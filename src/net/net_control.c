@@ -267,6 +267,37 @@ list_devices(const net_obs_t* obs, char* out, u32 cap)
 	return used;
 }
 
+static u32
+list_remotes(const net_obs_t* obs, char* out, u32 cap)
+{
+	net_remote_stat_t	stats[NET_OBS_REMOTES_MAX];
+	u32			n = obs->wait_hook.remotes ?
+				    obs->wait_hook.remotes(obs->wait_hook.user, stats, NET_OBS_REMOTES_MAX,
+							   os_now_ms()) : 0;
+	u32			used = 0;
+
+	put(out, cap, &used, "[");
+	for (u32 i = 0; i < n; i++)
+	{
+		char error[2 * sizeof(stats[0].error) + 2];
+
+		log_json_escape(error, sizeof(error), stats[i].error);
+		put(out, cap, &used, "%s{\"name\":\"%s\",\"ok\":%s,\"age_ms\":", i ? "," : "", stats[i].name,
+		    stats[i].ok ? "true" : "false");
+		if (stats[i].replied)
+			put(out, cap, &used, "%llu", (unsigned long long)stats[i].age_ms);
+		else
+			put(out, cap, &used, "null");
+		put(out, cap, &used, ",\"sent\":%llu,\"ok_replies\":%llu,\"failed\":%llu,\"dropped\":%llu,"
+				     "\"queued\":%u,\"last_error\":\"%s\"}",
+		    (unsigned long long)stats[i].sent, (unsigned long long)stats[i].answered,
+		    (unsigned long long)stats[i].failed, (unsigned long long)stats[i].dropped,
+		    stats[i].queued, error);
+	}
+	put(out, cap, &used, "]");
+	return used;
+}
+
 /* Value of the query parameter `name` (a decimal number); `*out` keeps its default when absent. */
 static bool
 query_uint(const char* query, const char* name, u32 max, u32* out)
@@ -500,6 +531,14 @@ net_control_handle(net_obs_t* obs, const char* method, const char* path, const c
 		p += len;
 		if (*p == '/')
 			p++;
+	}
+	if (nseg == 1 && seg_len[0] == 7 && memcmp(seg[0], "remotes", 7) == 0)
+	{
+		if (!get)
+			return fail(out, cap, status, 405, "method not allowed");
+		used = list_remotes(obs, out, cap);
+		*status = 200;
+		return used < cap ? used : fail(out, cap, status, 500, "response too large");
 	}
 	if (nseg < 1 || seg_len[0] != 7 || memcmp(seg[0], "devices", 7) != 0 || nseg > 6)
 		return fail(out, cap, status, 404, "unknown path");

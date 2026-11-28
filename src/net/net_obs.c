@@ -380,6 +380,40 @@ net_obs_render_metrics(const net_obs_t* obs, char* out, u32 size)
 	for (u32 i = 0; i < obs->device_count; i++)
 		put(out, size, &used, "mogbus_device_comm_errors_total{unit=\"%u\"} %u\n",
 		    obs->devices[i]->unit_id, obs->devices[i]->diag_comm_error_count);
+
+	if (obs->wait_hook.remotes)
+	{
+		net_remote_stat_t	stats[NET_OBS_REMOTES_MAX];
+		u32			n = obs->wait_hook.remotes(obs->wait_hook.user, stats,
+								   NET_OBS_REMOTES_MAX, os_now_ms());
+
+		if (n > 0)
+		{
+			put(out, size, &used, "# HELP mogbus_remote_up 1 when the last request to a remote PLC got a reply.\n"
+					      "# TYPE mogbus_remote_up gauge\n");
+			for (u32 i = 0; i < n; i++)
+				put(out, size, &used, "mogbus_remote_up{remote=\"%s\"} %d\n", stats[i].name, stats[i].ok);
+			put(out, size, &used, "# HELP mogbus_remote_reply_age_seconds Time since a remote PLC last answered (absent before the first reply).\n"
+					      "# TYPE mogbus_remote_reply_age_seconds gauge\n");
+			for (u32 i = 0; i < n; i++)
+			{
+				if (stats[i].replied)
+					put(out, size, &used, "mogbus_remote_reply_age_seconds{remote=\"%s\"} %g\n",
+					    stats[i].name, stats[i].age_ms / 1000.0);
+			}
+			put(out, size, &used, "# HELP mogbus_remote_requests_total Requests to a remote PLC, by outcome.\n"
+					      "# TYPE mogbus_remote_requests_total counter\n");
+			for (u32 i = 0; i < n; i++)
+				put(out, size, &used, "mogbus_remote_requests_total{remote=\"%s\",result=\"sent\"} %llu\n"
+						      "mogbus_remote_requests_total{remote=\"%s\",result=\"ok\"} %llu\n"
+						      "mogbus_remote_requests_total{remote=\"%s\",result=\"failed\"} %llu\n"
+						      "mogbus_remote_requests_total{remote=\"%s\",result=\"dropped\"} %llu\n",
+				    stats[i].name, (unsigned long long)stats[i].sent,
+				    stats[i].name, (unsigned long long)stats[i].answered,
+				    stats[i].name, (unsigned long long)stats[i].failed,
+				    stats[i].name, (unsigned long long)stats[i].dropped);
+		}
+	}
 	return used < size ? used : 0;
 }
 
@@ -821,14 +855,17 @@ net_poll(net_obs_t* obs, os_wait_entry_t* fds, u32 count, int timeout_ms)
 	net_poll_group_t*		group = obs ? obs->group : NULL;
 	u64				now_ms = os_now_ms();
 	u32				n = count;
+	u32				http_end;
 	bool				slot_free = false;
 	int				rc;
 
+	if ((http && os_socket_valid(http->listen_fd)) ||
+	    (obs && obs->wait_hook.gather))
+		all = all_buf;
+	if (all == all_buf && count)
+		memcpy(all, fds, count * sizeof(*fds));
 	if (http && os_socket_valid(http->listen_fd))
 	{
-		all = all_buf;
-		if (count)
-			memcpy(all, fds, count * sizeof(*fds));
 		for (u32 i = 0; i < NET_OBS_HTTP_CONNS && n < NET_OBS_POLL_MAX; i++)
 		{
 			struct net_http_conn_t* conn = &http->conns[i];
@@ -855,6 +892,12 @@ net_poll(net_obs_t* obs, os_wait_entry_t* fds, u32 count, int timeout_ms)
 			all[n++] = (os_wait_entry_t){ .fd = http->listen_fd, .events = OS_WAIT_IN };
 		}
 	}
+	http_end = n;
+	if (obs &&
+	    obs->wait_hook.gather &&
+	    n < NET_OBS_POLL_MAX)
+		n += obs->wait_hook.gather(obs->wait_hook.user, &all[n], NET_OBS_POLL_MAX - n, now_ms,
+					   &timeout_ms);
 
 	if (group && group->phase == NET_POLL_GATHER)
 	{
@@ -903,10 +946,14 @@ net_poll(net_obs_t* obs, os_wait_entry_t* fds, u32 count, int timeout_ms)
 		for (u32 i = 0; i < count; i++)
 			fds[i].revents = rc > 0 ? all[i].revents : 0;
 	}
+	if (rc >= 0 &&
+	    obs &&
+	    obs->wait_hook.ready)
+		obs->wait_hook.ready(obs->wait_hook.user, os_now_ms());
 	if (rc <= 0)
 		return rc;
 
-	for (u32 i = count; i < n; i++)
+	for (u32 i = count; i < http_end; i++)
 	{
 		struct net_http_conn_t* conn = owner[i];
 

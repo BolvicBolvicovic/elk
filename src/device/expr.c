@@ -3,6 +3,7 @@
  * @brief Evaluator for compiled machine expressions.
  */
 #include "device/expr.h"
+#include "device/remote.h"
 #include <math.h>
 
 /** @brief Maximum nesting depth of an expression tree. */
@@ -82,6 +83,18 @@ eval_node(const expr_node_t* nodes, u16 index, expr_ctx_t* ctx, val_t* out, u16 
 		return true;
 	case EXPR_ELAPSED_MS:
 		*out = (val_t){ .type = VAL_NUM, .n = (f64)ctx->elapsed_ms };
+		return true;
+	case EXPR_REMOTE_OK:
+		*out = (val_t){ .type = VAL_BOOL,
+				.b = ctx->dev->remote_ops &&
+				     ctx->dev->remote_ops->ok(ctx->dev->remote_ops->user, (u8)node->address) };
+		return true;
+	case EXPR_REMOTE_AGE_MS:
+		*out = (val_t){ .type = VAL_NUM,
+				.n = ctx->dev->remote_ops ?
+				     ctx->dev->remote_ops->age_ms(ctx->dev->remote_ops->user,
+								  (u8)node->address, ctx->now_ms) :
+				     REMOTE_AGE_NEVER };
 		return true;
 	case EXPR_ADD:
 	case EXPR_SUB:

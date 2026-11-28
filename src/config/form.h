@@ -11,6 +11,7 @@
  * The opt_* functions leave `out` untouched when the option is absent.
  */
 
+#include "device/remote.h"
 #include "vlib/arena.h"
 #include "vlib/c_types.h"
 #include "third_party/s7/s7.h"
@@ -25,6 +26,8 @@ struct form_ctx_t
 	char		err[1024];	/**< message of the first failure; config_load copies it to config_t.error */
 	arena_t*	scratch;	/**< temporary storage for copied form text */
 	void*		machine_state;	/**< opaque config_machine parser state */
+	char		remote_names[REMOTE_MAX][REMOTE_NAME_MAX];	/**< remotes statements may name, by index */
+	u32		remote_count;
 };
 
 /**

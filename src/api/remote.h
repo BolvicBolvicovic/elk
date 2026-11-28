@@ -1,0 +1,97 @@
+/**
+ * @file
+ * @brief Remotes of a context: real PLCs mogbus is the master of, driven without ever blocking.
+ *
+ * Point actions and machines queue requests through remote_ops_t; this module sends them one at
+ * a time per remote with the stepwise client, from the context's own wait loop (see
+ * net_wait_hook_t), and delivers the replies into points and variables. Nothing here allocates
+ * after remote_hub_add().
+ */
+#ifndef API_REMOTE_H
+#define API_REMOTE_H
+
+#include "client/client.h"
+#include "device/remote.h"
+#include "net/net_obs.h"
+#include "vlib/arena.h"
+
+typedef struct remote_request_t remote_request_t;
+typedef struct remote_t remote_t;
+typedef struct remote_hub_t remote_hub_t;
+
+/** @brief Requests a remote holds waiting behind the one in flight; more are dropped. */
+enum
+{
+	REMOTE_QUEUE_MAX = 16,
+	REMOTE_ERROR_MAX = 256,
+};
+
+/** @brief One queued or in-flight request. */
+struct remote_request_t
+{
+	bool		write;
+	u8		unit;
+	u8		space;		/**< of the remote point */
+	u8		pdu_len;
+	u8		pdu[5];
+	remote_dest_t	dest;		/**< reads */
+};
+
+/** @brief One remote: its client, queue and state. */
+struct remote_t
+{
+	char		name[REMOTE_NAME_MAX];
+	client_t*	client;
+	u8		unit;		/**< default unit id */
+	char		endpoint[96];	/**< e.g. "tcp 127.0.0.1:502", for people */
+	remote_request_t queue[REMOTE_QUEUE_MAX];
+	u32		head;
+	u32		count;
+	remote_request_t current;
+	bool		busy;
+	bool		ok;		/**< the last request got a reply */
+	bool		ever;		/**< a reply has arrived at least once */
+	bool		down_logged;
+	bool		drop_logged;
+	bool		deliver_logged;
+	u64		last_ok_ms;
+	u64		sent;
+	u64		replied;	/**< replies without an exception */
+	u64		failed;		/**< timeouts, I/O errors, malformed replies and exceptions */
+	u64		dropped;	/**< requests refused because the queue was full */
+	char		error[REMOTE_ERROR_MAX];	/**< why the last request failed; "" otherwise */
+};
+
+/** @brief The remotes of one context and the ops devices call. */
+struct remote_hub_t
+{
+	remote_t*	remotes[REMOTE_MAX];
+	u32		count;
+	remote_ops_t	ops;
+};
+
+/** @brief Prepares an empty hub whose ops operate on itself. */
+void		remote_hub_init(remote_hub_t* hub);
+
+/**
+ * @brief Adds a remote that owns `client` (freed by remote_hub_close()).
+ *
+ * @return NULL or a static error text (bad name, duplicate, too many, out of memory); on failure
+ *         the caller still owns `client`.
+ */
+const char*	remote_hub_add(remote_hub_t* hub, arena_t* arena, const char* name, client_t* client,
+			       u8 unit, const char* endpoint);
+
+/** @brief Index of the remote called `name`, or REMOTE_MAX. */
+u32		remote_hub_find(const remote_hub_t* hub, const char* name);
+
+/** @brief Steps every remote without blocking: starts queued requests, completes finished ones. */
+void		remote_hub_pump(remote_hub_t* hub, u64 now_ms);
+
+/** @brief The hook a server's wait calls: pumps, then appends the descriptors of the requests in flight. */
+net_wait_hook_t	remote_hub_wait_hook(remote_hub_t* hub);
+
+/** @brief Closes every client. */
+void		remote_hub_close(remote_hub_t* hub);
+
+#endif

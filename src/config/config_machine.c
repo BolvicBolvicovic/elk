@@ -170,6 +170,7 @@ static bool compile_logical(compile_t*, s7_pointer, const expr_form_t*, val_type
 static bool compile_unary(compile_t*, s7_pointer, const expr_form_t*, val_type_t*, u16*);
 static bool compile_not(compile_t*, s7_pointer, const expr_form_t*, val_type_t*, u16*);
 static bool compile_if(compile_t*, s7_pointer, const expr_form_t*, val_type_t*, u16*);
+static bool compile_remote_state(compile_t*, s7_pointer, const expr_form_t*, val_type_t*, u16*);
 
 /**
  * @brief Lengths are s7 list lengths including the head; point forms validate their own
@@ -182,6 +183,8 @@ static const expr_form_t EXPR_FORMS[] = {
 	{ "holding",   EXPR_POINT,      compile_point,   OPERAND_NONE, RESULT_NUM,  SPACE_HOLDING,  2, 2 },
 	{ "now-ms",    EXPR_NOW_MS,     compile_nullary, OPERAND_NONE, RESULT_NUM,  SPACE_COUNT,    1, 1 },
 	{ "elapsed-ms", EXPR_ELAPSED_MS, compile_nullary, OPERAND_NONE, RESULT_NUM, SPACE_COUNT,    1, 1 },
+	{ "remote-ok?", EXPR_REMOTE_OK, compile_remote_state, OPERAND_NONE, RESULT_BOOL, SPACE_COUNT, 2, 2 },
+	{ "remote-age-ms", EXPR_REMOTE_AGE_MS, compile_remote_state, OPERAND_NONE, RESULT_NUM, SPACE_COUNT, 2, 2 },
 	{ "+",         EXPR_ADD,        compile_binary,  OPERAND_NUMBERS,   RESULT_NUM,  SPACE_COUNT, 3, 3 },
 	{ "-",         EXPR_SUB,        compile_binary,  OPERAND_NUMBERS,   RESULT_NUM,  SPACE_COUNT, 3, 3 },
 	{ "*",         EXPR_MUL,        compile_binary,  OPERAND_NUMBERS,   RESULT_NUM,  SPACE_COUNT, 3, 3 },
@@ -423,7 +426,8 @@ statement_form(s7_pointer form)
 	const char* head = form_head_name(form);
 
 	return head && (strcmp(head, "set!") == 0 || strcmp(head, "when") == 0 ||
-			strcmp(head, "unless") == 0);
+			strcmp(head, "unless") == 0 || strcmp(head, "remote-write") == 0 ||
+			strcmp(head, "remote-read") == 0);
 }
 
 static bool compile_expr(compile_t* c, s7_pointer form, val_type_t* type, u16* root);
@@ -641,6 +645,43 @@ compile_if(compile_t* c, s7_pointer form, const expr_form_t* spec,
 	return add_node(c, form, node, root);
 }
 
+/** @brief Looks up the remote a statement or expression names; fails with the list of known ones. */
+static bool
+find_remote(compile_t* c, s7_pointer form, s7_pointer name, u8* index)
+{
+	if (!s7_is_string(name))
+		return fail_at(c, form, "the remote must be named by a string like \"plc\"");
+	for (u32 i = 0; i < c->ctx->remote_count; i++)
+	{
+		if (strcmp(c->ctx->remote_names[i], s7_string(name)) != 0)
+			continue;
+		*index = (u8)i;
+		return true;
+	}
+	return fail_at(c, form, "unknown remote '%s'; declare it with (remote \"%s\" ...)",
+		       s7_string(name), s7_string(name));
+}
+
+static bool
+compile_remote_state(compile_t* c, s7_pointer form, const expr_form_t* spec,
+		     val_type_t* type, u16* root)
+{
+	expr_node_t	node = { 0 };
+	u8		remote = 0;
+
+	if (s7_list_length(c->ctx->sc, form) != 2)
+		return fail_at(c, form, "expected (%s \"REMOTE\")", spec->name);
+	if (!find_remote(c, form, s7_cadr(form), &remote))
+		return false;
+	node.kind    = spec->kind;
+	node.a       = EXPR_NO_CHILD;
+	node.b       = EXPR_NO_CHILD;
+	node.c       = EXPR_NO_CHILD;
+	node.address = remote;
+	*type = form_type(spec, VAL_NUM);
+	return add_node(c, form, node, root);
+}
+
 static bool
 compile_expr(compile_t* c, s7_pointer form, val_type_t* type, u16* root)
 {
@@ -721,42 +762,41 @@ add_stmt(compile_t* c, s7_pointer form, machine_stmt_t stmt, bool top, u16 ref_i
 	return true;
 }
 
+/**
+ * @brief Reads the target of a set! or an `into`: `self`, a variable or a point.
+ *
+ * Fills the target fields of `stmt` and `*target_type`; `*ref_index` is the machine point
+ * reference to resolve at the end of the device (0 for actions, which resolve at once).
+ */
 static bool
-compile_set(compile_t* c, s7_pointer form, bool top)
+parse_target(compile_t* c, s7_pointer target, const char* what, machine_stmt_t* stmt,
+	     val_type_t* target_type, u16* ref_index)
 {
-	val_type_t	value_type = VAL_NUM;
-	val_type_t	target_type = VAL_NUM;
-	machine_stmt_t	stmt = { .kind = STMT_SET };
-	s7_pointer	target = s7_cadr(form);
-	const char*	tname = NULL;
-	u16		root = 0;
-	u16		ref_index = 0;
-	u16		index = 0;
+	const char* tname = NULL;
 
-	if (s7_list_length(c->ctx->sc, form) != 3)
-		return fail_at(c, form, "expected (set! TARGET EXPR)");
+	*ref_index = 0;
 	if (s7_is_symbol(target) &&
 	    strcmp(s7_symbol_name(target), "self") == 0)
 	{
 		if (!c->action_dev)
 			return fail_at(c, target, "self is only valid in point actions");
-		stmt.target_kind = TARGET_POINT;
-		stmt.space = (u8)c->self_space;
-		stmt.address = c->self_address;
-		target_type = space_is_bit(c->self_space) ? VAL_BOOL : VAL_NUM;
+		stmt->target_kind = TARGET_POINT;
+		stmt->space = (u8)c->self_space;
+		stmt->address = c->self_address;
+		*target_type = space_is_bit(c->self_space) ? VAL_BOOL : VAL_NUM;
 	}
 	else if (s7_is_symbol(target))
 	{
 		tname = s7_symbol_name(target);
 		if (!name_ok(tname))
 			return fail_at(c, target, "bad variable name");
-		stmt.var_index = find_var(c->def, tname);
-		if (stmt.var_index == MACHINE_MAX_VARS)
+		stmt->var_index = find_var(c->def, tname);
+		if (stmt->var_index == MACHINE_MAX_VARS)
 			return fail_at(c, target, "unknown variable name");
-		if (stmt.var_index < c->param_count)
+		if (stmt->var_index < c->param_count)
 			return fail_at(c, target, "a param is read-only");
-		stmt.target_kind = TARGET_VAR;
-		target_type = c->def->vars[stmt.var_index].initial.type;
+		stmt->target_kind = TARGET_VAR;
+		*target_type = c->def->vars[stmt->var_index].initial.type;
 	}
 	else if (s7_is_pair(target))
 	{
@@ -765,26 +805,122 @@ compile_set(compile_t* c, s7_pointer form, bool top)
 
 		if (!parse_point_form(c, target, &space, &address))
 			return false;
-		stmt.target_kind = TARGET_POINT;
-		stmt.space = (u8)space;
-		stmt.address = address;
-		target_type = space_is_bit(space) ? VAL_BOOL : VAL_NUM;
+		stmt->target_kind = TARGET_POINT;
+		stmt->space = (u8)space;
+		stmt->address = address;
+		*target_type = space_is_bit(space) ? VAL_BOOL : VAL_NUM;
 		if (c->action_dev)
 		{
-			if (!action_point_ok(c, target, space, address, "set! target"))
+			if (!action_point_ok(c, target, space, address, what))
 				return false;
 		}
-		else if (!add_point_ref(c, target, space, address, EMITTED_NONE, &ref_index))
+		else if (!add_point_ref(c, target, space, address, EMITTED_NONE, ref_index))
 			return false;
 	}
 	else
-		return fail_at(c, target, "set! target must be a variable or a point");
+		return fail_at(c, target, "%s must be a variable or a point", what);
+	return true;
+}
 
+static bool
+compile_set(compile_t* c, s7_pointer form, bool top)
+{
+	val_type_t	value_type = VAL_NUM;
+	val_type_t	target_type = VAL_NUM;
+	machine_stmt_t	stmt = { .kind = STMT_SET };
+	u16		root = 0;
+	u16		ref_index = 0;
+	u16		index = 0;
+
+	if (s7_list_length(c->ctx->sc, form) != 3)
+		return fail_at(c, form, "expected (set! TARGET EXPR)");
+	if (!parse_target(c, s7_cadr(form), "set! target", &stmt, &target_type, &ref_index))
+		return false;
 	if (!compile_expr(c, s7_caddr(form), &value_type, &root))
 		return false;
 	if (value_type != target_type)
 		return fail_at(c, form, "assignment value has the wrong type");
 	stmt.expr_root = root;
+	stmt.first_child = EXPR_NO_CHILD;
+	return add_stmt(c, form, stmt, top, ref_index, &index);
+}
+
+/** @brief Reads the optional trailing (unit N) of a remote statement; `form` is the statement. */
+static bool
+parse_remote_unit(compile_t* c, s7_pointer form, s7_pointer unit_form, machine_stmt_t* stmt)
+{
+	if (!is_head(unit_form, "unit") ||
+	    s7_list_length(c->ctx->sc, unit_form) != 2 ||
+	    !s7_is_integer(s7_cadr(unit_form)) ||
+	    s7_integer(s7_cadr(unit_form)) < 1 ||
+	    s7_integer(s7_cadr(unit_form)) > 247)
+		return fail_at(c, form, "expected the option (unit N) with N from 1 to 247");
+	stmt->remote_unit = (u8)s7_integer(s7_cadr(unit_form));
+	return true;
+}
+
+/* (remote-write "NAME" (holding N) EXPR [(unit N)]) */
+static bool
+compile_remote_write(compile_t* c, s7_pointer form, bool top)
+{
+	machine_stmt_t	stmt = { .kind = STMT_REMOTE_WRITE };
+	space_kind_t	space = SPACE_COUNT;
+	val_type_t	value_type = VAL_NUM;
+	s32		length = s7_list_length(c->ctx->sc, form);
+	u16		index = 0;
+
+	if (length != 4 && length != 5)
+		return fail_at(c, form, "expected (remote-write \"REMOTE\" (holding N) VALUE [(unit N)])");
+	if (!find_remote(c, form, s7_cadr(form), &stmt.remote) ||
+	    !parse_point_form(c, s7_caddr(form), &space, &stmt.remote_address))
+		return false;
+	if (space != SPACE_COIL && space != SPACE_HOLDING)
+		return fail_at(c, form, "a remote can only be written at a coil or a holding register");
+	stmt.remote_space = (u8)space;
+	if (!compile_expr(c, s7_cadddr(form), &value_type, &stmt.expr_root))
+		return false;
+	if (value_type != (space == SPACE_COIL ? VAL_BOOL : VAL_NUM))
+		return fail_at(c, form, "the value of a %s must be a %s", space_name(space),
+			       space == SPACE_COIL ? "boolean" : "number");
+	if (length == 5 &&
+	    !parse_remote_unit(c, form, s7_list_ref(c->ctx->sc, form, 4), &stmt))
+		return false;
+	stmt.first_child = EXPR_NO_CHILD;
+	return add_stmt(c, form, stmt, top, 0, &index);
+}
+
+/* (remote-read "NAME" (input N) (into TARGET) [(unit N)]) */
+static bool
+compile_remote_read(compile_t* c, s7_pointer form, bool top)
+{
+	machine_stmt_t	stmt = { .kind = STMT_REMOTE_READ };
+	space_kind_t	space = SPACE_COUNT;
+	val_type_t	target_type = VAL_NUM;
+	s7_pointer	into = NULL;
+	s32		length = s7_list_length(c->ctx->sc, form);
+	u16		ref_index = 0;
+	u16		index = 0;
+
+	if (length != 4 && length != 5)
+		return fail_at(c, form, "expected (remote-read \"REMOTE\" (input N) (into TARGET) [(unit N)])");
+	into = s7_cadddr(form);
+	if (!find_remote(c, form, s7_cadr(form), &stmt.remote) ||
+	    !parse_point_form(c, s7_caddr(form), &space, &stmt.remote_address))
+		return false;
+	stmt.remote_space = (u8)space;
+	if (!is_head(into, "into") ||
+	    s7_list_length(c->ctx->sc, into) != 2)
+		return fail_at(c, form, "expected (into TARGET) after the remote point");
+	if (!parse_target(c, s7_cadr(into), "into target", &stmt, &target_type, &ref_index))
+		return false;
+	if (target_type != (space_is_bit(space) ? VAL_BOOL : VAL_NUM))
+		return fail_at(c, form, "a %s reads a %s, the target takes a %s", space_name(space),
+			       space_is_bit(space) ? "boolean" : "number",
+			       target_type == VAL_BOOL ? "boolean" : "number");
+	if (length == 5 &&
+	    !parse_remote_unit(c, form, s7_list_ref(c->ctx->sc, form, 4), &stmt))
+		return false;
+	stmt.expr_root = EXPR_NO_CHILD;
 	stmt.first_child = EXPR_NO_CHILD;
 	return add_stmt(c, form, stmt, top, ref_index, &index);
 }
@@ -836,6 +972,10 @@ compile_stmt(compile_t* c, s7_pointer form, bool top)
 		return compile_set(c, form, top);
 	if (is_head(form, "when") || is_head(form, "unless"))
 		return compile_guard(c, form, top);
+	if (is_head(form, "remote-write"))
+		return compile_remote_write(c, form, top);
+	if (is_head(form, "remote-read"))
+		return compile_remote_read(c, form, top);
 	return fail_at(c, form, "expression form used as statement");
 }
 
@@ -1423,6 +1563,8 @@ static bool
 action_body_head(const char* head)
 {
 	return strcmp(head, "set!") == 0 ||
+	       strcmp(head, "remote-write") == 0 ||
+	       strcmp(head, "remote-read") == 0 ||
 	       strcmp(head, "when") == 0 ||
 	       strcmp(head, "unless") == 0 ||
 	       strcmp(head, "var") == 0 ||
@@ -1724,7 +1866,8 @@ check_set_points(form_ctx_t* ctx, const machine_state_t* state, const device_t* 
 		const char* text = NULL;
 		const char* state_name = NULL;
 
-		if (stmt->kind != STMT_SET || stmt->target_kind != TARGET_POINT)
+		if ((stmt->kind != STMT_SET && stmt->kind != STMT_REMOTE_READ) ||
+		    stmt->target_kind != TARGET_POINT)
 			continue;
 		target = machine_check_target_point(dev, (space_kind_t)stmt->space,
 						   stmt->address, owners,

@@ -96,7 +96,8 @@ device_finalize_actions(const device_t* dev)
 			const machine_stmt_t* stmt = &inst->statements[s];
 			u32 index = 0;
 
-			if (stmt->kind != STMT_SET || stmt->target_kind != TARGET_POINT)
+			if ((stmt->kind != STMT_SET && stmt->kind != STMT_REMOTE_READ) ||
+			    stmt->target_kind != TARGET_POINT)
 				continue;
 			index = device_find_point(dev, (space_kind_t)stmt->space, stmt->address);
 			if (index != DEVICE_MAX_POINTS &&

@@ -1,0 +1,603 @@
+/* Remotes: (remote ...) config, the remote-* statements and expressions in actions and machines,
+ * and the runtime that talks to a real PLC (here a second library server on its own thread)
+ * without ever blocking the slave side. */
+#define _GNU_SOURCE
+#include "vtest.h"
+#include "tests/tests_utils/test_case.h"
+#include "config/config.h"
+#include "mogbus.h"
+#include "os/os_time.h"
+#include "tests/tests_utils/test_support.h"
+#include <pthread.h>
+#include <stdatomic.h>
+#include <stdio.h>
+#include <string.h>
+#include <unistd.h>
+
+typedef struct svc_t svc_t;
+
+/** @brief A context with one server stepped on its own thread. */
+struct svc_t
+{
+	mogbus_t*		ctx;
+	mogbus_server_t*	server;
+	u16			port;
+	pthread_t		thread;
+	bool			running;
+	atomic_bool		stop;
+};
+
+static void*
+svc_thread(void* arg)
+{
+	svc_t* s = arg;
+
+	while (!atomic_load(&s->stop))
+		(void)mogbus_server_step(s->server, 200);	/* long: only a remote reply can end it early */
+	return NULL;
+}
+
+static bool
+add_point(mogbus_device_t* dev, mogbus_space_t space, uint32_t address, double value)
+{
+	mogbus_point_t p = { .space = space, .address = address,
+			     .type = space == MOGBUS_COIL || space == MOGBUS_DISCRETE ? MOGBUS_TYPE_BOOL : MOGBUS_TYPE_U16,
+			     .value = value };
+
+	return mogbus_device_add_point(dev, &p) == MOGBUS_OK;
+}
+
+/* The PLC: holding 3 = 77, holding 5 = 0, input 3 = 1234, coil 4 = off, discrete 2 = on. */
+static bool
+plc_start(svc_t* s, bool serve)
+{
+	mogbus_device_t*	dev;
+	mogbus_server_options_t	o = mogbus_server_options_defaults();
+
+	memset(s, 0, sizeof(*s));
+	s->port = ts_free_port();
+	mogbus_create(&s->ctx);
+	if (!s->ctx || !s->port)
+		return false;
+	mogbus_add_device(s->ctx, 1, "plc", &dev);
+	if (!dev ||
+	    !add_point(dev, MOGBUS_HOLDING, 3, 77) ||
+	    !add_point(dev, MOGBUS_HOLDING, 5, 0) ||
+	    !add_point(dev, MOGBUS_INPUT, 3, 1234) ||
+	    !add_point(dev, MOGBUS_COIL, 4, 0) ||
+	    !add_point(dev, MOGBUS_DISCRETE, 2, 1))
+		return false;
+	o.port = s->port;
+	mogbus_server_create(s->ctx, &o, &s->server);
+	if (!s->server)
+		return false;
+	if (serve)
+		s->running = pthread_create(&s->thread, NULL, svc_thread, s) == 0;
+	return !serve || s->running;
+}
+
+/* Loads `text` as a config of a new context and serves its first server. */
+static bool
+main_start(svc_t* s, const char* text, char* error, size_t error_cap)
+{
+	char	path[64];
+	FILE*	f;
+
+	memset(s, 0, sizeof(*s));
+	mogbus_create(&s->ctx);
+	if (!s->ctx ||
+	    !ts_temp_file(path, sizeof(path), "/tmp/mogbus-remote-XXXXXX") ||
+	    !(f = fopen(path, "wb")))
+		return false;
+	fputs(text, f);
+	fclose(f);
+	if (mogbus_load_config(s->ctx, path) != MOGBUS_OK)
+	{
+		snprintf(error, error_cap, "%s", mogbus_last_error(s->ctx));
+		unlink(path);
+		return false;
+	}
+	unlink(path);
+	mogbus_server_create_from_config(s->ctx, &s->server);
+	if (!s->server)
+		return false;
+	s->running = pthread_create(&s->thread, NULL, svc_thread, s) == 0;
+	return s->running;
+}
+
+static void
+svc_stop(svc_t* s)
+{
+	if (s->running)
+	{
+		atomic_store(&s->stop, true);
+		pthread_join(s->thread, NULL);
+	}
+	if (s->server)
+		mogbus_server_close(s->server);
+	mogbus_destroy(s->ctx);
+	memset(s, 0, sizeof(*s));
+}
+
+static mogbus_client_t*
+open_client(u16 port)
+{
+	mogbus_client_options_t	o = mogbus_client_options_defaults();
+	mogbus_client_t*	c = NULL;
+
+	o.port       = port;
+	o.timeout_ms = 2000;
+	mogbus_client_open(&o, &c);
+	return c;
+}
+
+static bool
+holding_is(mogbus_client_t* c, uint16_t address, uint16_t want, u32 within_ms)
+{
+	for (u64 end = os_now_ms() + within_ms;; usleep(5000))
+	{
+		uint16_t v = 0xFFFF;
+
+		if (mogbus_client_read_holding_registers(c, 1, address, 1, &v) == MOGBUS_OK && v == want)
+			return true;
+		if (os_now_ms() > end)
+			return false;
+	}
+}
+
+static bool
+coil_is(mogbus_client_t* c, uint16_t address, bool want, u32 within_ms)
+{
+	for (u64 end = os_now_ms() + within_ms;; usleep(5000))
+	{
+		uint8_t v = 2;
+
+		if (mogbus_client_read_coils(c, 1, address, 1, &v) == MOGBUS_OK && v == want)
+			return true;
+		if (os_now_ms() > end)
+			return false;
+	}
+}
+
+/* ---- config ---- */
+
+static bool
+load_text(const char* text, config_t* config, char* err, u32 err_size)
+{
+	char		path[] = "/tmp/mogbus-remote-cfg-XXXXXX";
+	arena_t*	persist = ARENA_ALLOC();
+	arena_t*	scratch = ARENA_ALLOC();
+	int		fd = mkstemp(path);
+	FILE*		f = fd >= 0 ? fdopen(fd, "wb") : NULL;
+	bool		ok;
+
+	if (!f)
+		return false;
+	fputs(text, f);
+	fclose(f);
+	ok = config_load(persist, scratch, path, config);
+	if (!ok)
+		snprintf(err, err_size, "%s", config->error);
+	unlink(path);
+	arena_release(scratch);
+	return ok;
+}
+
+#define EXPECT_ERROR(text, fragment)							\
+	do {										\
+		static config_t	c;							\
+		char		e[1024] = "";						\
+		memset(&c, 0, sizeof(c));						\
+		ASSERT_FAILURE(load_text((text), &c, e, sizeof(e)));			\
+		if (strstr(e, (fragment)) == NULL)					\
+			fprintf(stderr, "wanted '%s' in: %s\n", (fragment), e);		\
+		ASSERT_EQ(strstr(e, (fragment)) != NULL);				\
+	} while (0)
+
+#define REMOTE	"(remote \"plc\" (port 4242))\n"
+#define DEVICE(body)	"(device (unit-id 1) (holding 0 (static 0)) (coil 0 (static #f)) " body ")"
+
+TEST(RemoteConfigIsRead)
+{
+	static config_t	c;
+	char		e[1024] = "";
+
+	memset(&c, 0, sizeof(c));
+	/* Declared after the device that uses it: remotes are read first. */
+	ASSERT_EQ(load_text(DEVICE("(coil 1 (static #f) (on-write (remote-write \"b\" (holding 1) 2)))")
+			    "(remote \"a\" (mode udp) (host \"10.0.0.7\") (port 502) (unit-id 9) (timeout-ms 250) (retries 2)"
+			    " (byte-timeout-ms 40))\n"
+			    "(remote \"b\" (mode rtu) (path \"/dev/ttyUSB0\") (baud 19200) (parity even) (stop-bits 2))\n",
+			    &c, e, sizeof(e)));
+	ASSERT_EQ(c.remote_count == 2 && c.remote_base == 0);
+	ASSERT_EQ(strcmp(c.remotes[0].name, "a") == 0 && c.remotes[0].mode == CONFIG_REMOTE_UDP);
+	ASSERT_EQ(strcmp(c.remotes[0].host, "10.0.0.7") == 0 && c.remotes[0].port == 502 && c.remotes[0].unit_id == 9);
+	ASSERT_EQ(c.remotes[0].timeout_ms == 250 && c.remotes[0].retries == 2 && c.remotes[0].byte_timeout_ms == 40);
+	ASSERT_EQ(c.remotes[1].mode == CONFIG_REMOTE_RTU && strcmp(c.remotes[1].path, "/dev/ttyUSB0") == 0);
+	ASSERT_EQ(c.remotes[1].baud == 19200 && c.remotes[1].parity == PARITY_EVEN && c.remotes[1].stop_bits == 2);
+	ASSERT_EQ(c.remotes[1].unit_id == 1 && c.remotes[1].timeout_ms == 1000 && c.remotes[1].retries == 0);
+}
+
+TEST(RemoteConfigErrors)
+{
+	EXPECT_ERROR("(remote)\n" DEVICE(""), "expected (remote \"NAME\"");
+	EXPECT_ERROR("(remote plc (port 1))\n" DEVICE(""), "expected (remote \"NAME\"");
+	EXPECT_ERROR("(remote \"a b\" (port 1))\n" DEVICE(""), "name 'a b' must be");
+	EXPECT_ERROR(REMOTE REMOTE DEVICE(""), "declared more than once");
+	EXPECT_ERROR("(remote \"plc\")\n" DEVICE(""), "a port is required");
+	EXPECT_ERROR("(remote \"plc\" (port 1) (mode ftp))\n" DEVICE(""), "expected one of");
+	EXPECT_ERROR("(remote \"plc\" (port 1) (bogus 1))\n" DEVICE(""), "bogus");
+	EXPECT_ERROR("(remote \"plc\" (port 1) (host \"plc.example\"))\n" DEVICE(""), "must be an IP address");
+	EXPECT_ERROR("(remote \"plc\" (port 1) (path \"/dev/x\"))\n" DEVICE(""), "path is not valid in tcp mode");
+	EXPECT_ERROR("(remote \"plc\" (mode rtu))\n" DEVICE(""), "needs (path");
+	EXPECT_ERROR("(remote \"plc\" (mode rtu) (path \"/dev/x\") (port 1))\n" DEVICE(""), "port is not valid in rtu mode");
+	EXPECT_ERROR("(remote \"plc\" (mode rtu) (path \"/dev/x\") (data-bits 7))\n" DEVICE(""), "8 data bits");
+	EXPECT_ERROR("(remote \"plc\" (mode rtu) (path \"/dev/x\") (baud 1234))\n" DEVICE(""), "standard termios rate");
+	EXPECT_ERROR("(remote \"plc\" (mode udp) (port 1) (tls (ca-certificate \"x\")))\n" DEVICE(""), "tls");
+	EXPECT_ERROR("(remote \"plc\" (port 1) (unit-id 0))\n" DEVICE(""), "unit-id");
+	EXPECT_ERROR("(remote \"plc\" (mode rtu-tcp) (port 1) (unit-id 248))\n" DEVICE(""), "unit-id");
+	EXPECT_ERROR("(remote \"plc\" (port 1) (retries 11))\n" DEVICE(""), "retries");
+	EXPECT_ERROR("(remote \"plc\" (port 1) (timeout-ms 0))\n" DEVICE(""), "timeout-ms");
+	EXPECT_ERROR(REMOTE "(remote \"a\" (port 1))(remote \"b\" (port 1))(remote \"c\" (port 1))(remote \"d\" (port 1))"
+		     "(remote \"e\" (port 1))(remote \"f\" (port 1))(remote \"g\" (port 1))(remote \"h\" (port 1))\n"
+		     DEVICE(""), "too many (remote ...) forms");
+}
+
+TEST(RemoteStatementErrors)
+{
+	EXPECT_ERROR(REMOTE DEVICE("(holding 1 (static 0) (on-write (remote-write \"nope\" (holding 1) 1)))"),
+		     "unknown remote 'nope'");
+	EXPECT_ERROR(REMOTE DEVICE("(holding 1 (static 0) (on-write (remote-write plc (holding 1) 1)))"),
+		     "named by a string");
+	EXPECT_ERROR(REMOTE DEVICE("(holding 1 (static 0) (on-write (remote-write \"plc\" (input 1) 1)))"),
+		     "only be written at a coil or a holding register");
+	EXPECT_ERROR(REMOTE DEVICE("(holding 1 (static 0) (on-write (remote-write \"plc\" (coil 1) 1)))"),
+		     "must be a boolean");
+	EXPECT_ERROR(REMOTE DEVICE("(holding 1 (static 0) (on-write (remote-write \"plc\" (holding 1) #t)))"),
+		     "must be a number");
+	EXPECT_ERROR(REMOTE DEVICE("(holding 1 (static 0) (on-write (remote-write \"plc\" (holding 1))))"),
+		     "expected (remote-write");
+	EXPECT_ERROR(REMOTE DEVICE("(holding 1 (static 0) (on-write (remote-write \"plc\" (holding 1) 1 (unit 0))))"),
+		     "(unit N)");
+	EXPECT_ERROR(REMOTE DEVICE("(holding 1 (static 0) (on-write (remote-read \"plc\" (input 1) (holding 1))))"),
+		     "expected (into TARGET)");
+	EXPECT_ERROR(REMOTE DEVICE("(holding 1 (static 0) (on-write (remote-read \"plc\" (coil 1) (into (holding 1)))))"),
+		     "reads a boolean");
+	EXPECT_ERROR(REMOTE DEVICE("(holding 1 (static 0) (on-write (remote-read \"plc\" (input 1) (into (holding 9)))))"),
+		     "into target must name the first address of a configured point");
+	EXPECT_ERROR(REMOTE DEVICE("(holding 1 (static 0) (on-write (remote-read \"plc\" (input 1) (into nope))))"),
+		     "unknown variable name");
+	EXPECT_ERROR(REMOTE DEVICE("(holding 1 (static 0) (on-write (set! self (remote-ok? \"plc\"))))"),
+		     "assignment value has the wrong type");
+	EXPECT_ERROR(REMOTE DEVICE("(holding 1 (static 0) (on-write (set! self (remote-age-ms \"x\"))))"),
+		     "unknown remote 'x'");
+	EXPECT_ERROR(REMOTE DEVICE("(holding 1 (static 0) (on-write (set! self (remote-ok?))))"),
+		     "expected (remote-ok? \"REMOTE\")");
+	/* A machine owns the into target: it cannot also be the target of an action. */
+	EXPECT_ERROR(REMOTE DEVICE("(holding 2 (static 0)) (holding 3 (static 0) (on-read (remote-read \"plc\" (input 1) (into (holding 2)))))"
+				   "(machine m (initial a) (state a (on-tick (set! (holding 2) 1))))"),
+		     "driven by a machine");
+}
+
+TEST(RemoteStatementsCompileInActionsDefinedActionsAndMachines)
+{
+	static config_t	c;
+	char		e[1024] = "";
+
+	memset(&c, 0, sizeof(c));
+	ASSERT_EQ(load_text(REMOTE
+			    "(define-action ping (remote-write \"plc\" (coil 2) #t (unit 3)))\n"
+			    DEVICE("(coil 1 (static #f) (on-write (ping)))"
+				   "(holding 2 (static 0) (on-read (var n 0)"
+				   "   (remote-read \"plc\" (input 4) (into n))"
+				   "   (set! self (if (remote-ok? \"plc\") n (remote-age-ms \"plc\")))))"
+				   "(holding 3 (static 0))(holding 4 (static 0))"
+				   "(machine poll (initial run) (var v 0)"
+				   "  (state run (on-tick (remote-read \"plc\" (holding 8) (into (holding 3)))"
+				   "                      (remote-read \"plc\" (input 8) (into v))"
+				   "                      (remote-write \"plc\" (holding 9) v)"
+				   "                      (set! (holding 4) (remote-age-ms \"plc\")))))"),
+			    &c, e, sizeof(e)));
+}
+
+/* ---- runtime ---- */
+
+static void
+config_text(char* out, size_t cap, u16 plc_port, u16 main_port, const char* options)
+{
+	snprintf(out, cap,
+		 "(remote \"plc\" (host \"127.0.0.1\") (port %u) (unit-id 1) %s)\n"
+		 "(server (mode tcp) (port %u))\n"
+		 "(device (unit-id 1)\n"
+		 "  (coil 0 (static #f)\n"
+		 "    (on-write (when self\n"
+		 "      (remote-write \"plc\" (holding 5) 1)\n"
+		 "      (remote-write \"plc\" (coil 4) #t)\n"
+		 "      (remote-read \"plc\" (input 3) (into (holding 7)))\n"
+		 "      (remote-read \"plc\" (discrete 2) (into (coil 6))))))\n"
+		 "  (coil 6 (static #f))\n"
+		 "  (holding 7 (static 0))\n"
+		 "  (coil 2 (static #f) (on-read (set! self (remote-ok? \"plc\"))))\n"
+		 "  (holding 9 (static 0) (on-read (set! self (min 60000 (remote-age-ms \"plc\"))))))\n",
+		 plc_port, options, main_port);
+}
+
+TEST(RemoteWriteAndReadReachThePlc)
+{
+	svc_t			plc;
+	svc_t			main;
+	char			text[2048];
+	char			error[1024] = "";
+	mogbus_client_t*	slave;
+	mogbus_client_t*	direct;
+	mogbus_remote_info_t	info;
+	u64			start;
+
+	ASSERT_EQ(plc_start(&plc, true));
+	ASSERT_EQ(plc.port != 0);
+	/* The main side needs its own port, found before the config is written. */
+	{
+		u16 main_port = ts_free_port();
+
+		config_text(text, sizeof(text), plc.port, main_port, "(timeout-ms 500)");
+		ASSERT_EQ(main_start(&main, text, error, sizeof(error)));
+		main.port = main_port;
+	}
+	slave  = open_client(main.port);
+	direct = open_client(plc.port);
+	ASSERT_EQ(slave != NULL && direct != NULL);
+
+	/* Before the first request the remote is unknown: not ok, age "never". */
+	ASSERT_EQ(coil_is(slave, 2, false, 0));
+	ASSERT_EQ(holding_is(slave, 9, 60000, 0));
+	ASSERT_EQ(mogbus_remote_count(main.ctx) == 1);
+
+	start = os_now_ms();
+	ASSERT_EQ(mogbus_client_write_coil(slave, 1, 0, true) == MOGBUS_OK);
+	ASSERT_EQ(os_now_ms() - start < 150);		/* the slave answered without waiting for the PLC */
+	ASSERT_EQ(holding_is(direct, 5, 1, 2000));	/* remote-write */
+	ASSERT_EQ(coil_is(direct, 4, true, 2000));
+	ASSERT_EQ(holding_is(slave, 7, 1234, 2000));	/* remote-read into a point */
+	ASSERT_EQ(coil_is(slave, 6, true, 2000));
+	ASSERT_EQ(coil_is(slave, 2, true, 2000));	/* remote-ok? */
+	ASSERT_EQ(holding_is(slave, 9, 0, 0) || coil_is(slave, 2, true, 0));
+
+	ASSERT_EQ(mogbus_remote_info(main.ctx, "plc", &info) == MOGBUS_OK);
+	ASSERT_EQ(info.ok && info.has_replied && info.sent == 4 && info.replied == 4 && info.failed == 0);
+	ASSERT_EQ(info.dropped == 0 && info.queued == 0 && info.last_error[0] == '\0');
+	ASSERT_EQ(strcmp(info.name, "plc") == 0 && info.unit_id == 1);
+	ASSERT_EQ(strstr(info.endpoint, "tcp 127.0.0.1:") == info.endpoint);
+
+	mogbus_client_close(slave);
+	mogbus_client_close(direct);
+	svc_stop(&main);
+	svc_stop(&plc);
+}
+
+TEST(RemoteUnreachableNeverBlocksTheSlave)
+{
+	svc_t			plc;
+	svc_t			main;
+	char			text[2048];
+	char			error[1024] = "";
+	mogbus_client_t*	slave;
+	mogbus_remote_info_t	info;
+	u16			main_port = ts_free_port();
+	u64			worst = 0;
+
+	/* A PLC that accepts connections (the kernel does) and never answers. */
+	ASSERT_EQ(plc_start(&plc, false));
+	config_text(text, sizeof(text), plc.port, main_port, "(timeout-ms 3000)");
+	ASSERT_EQ(main_start(&main, text, error, sizeof(error)));
+	main.port = main_port;
+	slave = open_client(main.port);
+	ASSERT_EQ(slave != NULL);
+
+	for (u32 i = 0; i < 12; i++)
+	{
+		u64		t = os_now_ms();
+		uint8_t		coil = 9;
+		uint16_t	age = 0;
+
+		ASSERT_EQ(mogbus_client_write_coil(slave, 1, 0, true) == MOGBUS_OK);
+		ASSERT_EQ(mogbus_client_read_coils(slave, 1, 2, 1, &coil) == MOGBUS_OK && coil == 0);
+		ASSERT_EQ(mogbus_client_read_holding_registers(slave, 1, 9, 1, &age) == MOGBUS_OK);
+		if (os_now_ms() - t > worst)
+			worst = os_now_ms() - t;
+	}
+	ASSERT_EQ(worst < 200);	/* three slave requests per round; the PLC's 3 s timeout never shows */
+
+	ASSERT_EQ(mogbus_remote_info(main.ctx, "plc", &info) == MOGBUS_OK);
+	ASSERT_EQ(!info.ok && !info.has_replied);
+	ASSERT_EQ(info.sent == 1);			/* one in flight, the rest waits */
+	ASSERT_EQ(info.queued == 16 && info.dropped == 12 * 4 - 1 - 16);
+	mogbus_client_close(slave);
+	svc_stop(&main);
+	svc_stop(&plc);
+}
+
+TEST(RemoteDeadPortFailsFastAndRecovers)
+{
+	svc_t			plc;
+	svc_t			main;
+	char			text[2048];
+	char			error[1024] = "";
+	mogbus_client_t*	slave;
+	mogbus_client_t*	direct;
+	mogbus_remote_info_t	info;
+	u16			main_port = ts_free_port();
+	u16			plc_port = ts_free_port();
+	u64			end;
+
+	/* Nothing listens on the PLC port: connections are refused, requests fail, the slave is fine. */
+	config_text(text, sizeof(text), plc_port, main_port, "(timeout-ms 200)");
+	ASSERT_EQ(main_start(&main, text, error, sizeof(error)));
+	main.port = main_port;
+	slave = open_client(main.port);
+	ASSERT_EQ(slave != NULL);
+	ASSERT_EQ(mogbus_client_write_coil(slave, 1, 0, true) == MOGBUS_OK);
+	for (end = os_now_ms() + 2000; os_now_ms() < end;)
+	{
+		if (mogbus_remote_info(main.ctx, "plc", &info) == MOGBUS_OK && info.failed >= 4)
+			break;
+		usleep(5000);
+	}
+	ASSERT_EQ(info.failed == 4 && !info.ok && strstr(info.last_error, "connect") != NULL);
+	ASSERT_EQ(coil_is(slave, 2, false, 0));
+
+	/* The PLC comes up on that port: the next requests reconnect by themselves. */
+	ASSERT_EQ(plc_start(&plc, false));
+	svc_stop(&plc);
+	{
+		mogbus_device_t*	dev;
+		mogbus_server_options_t	o = mogbus_server_options_defaults();
+
+		memset(&plc, 0, sizeof(plc));
+		mogbus_create(&plc.ctx);
+		mogbus_add_device(plc.ctx, 1, "plc", &dev);
+		ASSERT_EQ(dev && add_point(dev, MOGBUS_HOLDING, 5, 0) && add_point(dev, MOGBUS_COIL, 4, 0) &&
+			  add_point(dev, MOGBUS_INPUT, 3, 1234) && add_point(dev, MOGBUS_DISCRETE, 2, 1));
+		o.port = plc_port;
+		mogbus_server_create(plc.ctx, &o, &plc.server);
+		ASSERT_EQ(plc.server != NULL);
+		plc.running = pthread_create(&plc.thread, NULL, svc_thread, &plc) == 0;
+		ASSERT_EQ(plc.running);
+	}
+	direct = open_client(plc_port);
+	ASSERT_EQ(direct != NULL);
+	ASSERT_EQ(mogbus_client_write_coil(slave, 1, 0, true) == MOGBUS_OK);
+	ASSERT_EQ(holding_is(direct, 5, 1, 2000));
+	ASSERT_EQ(coil_is(slave, 2, true, 2000));
+	mogbus_client_close(direct);
+	mogbus_client_close(slave);
+	svc_stop(&main);
+	svc_stop(&plc);
+}
+
+TEST(RemoteMachineReadsIntoAVariableAndAPoint)
+{
+	svc_t			plc;
+	svc_t			main;
+	char			text[2048];
+	char			error[1024] = "";
+	mogbus_client_t*	slave;
+	u16			main_port = ts_free_port();
+
+	ASSERT_EQ(plc_start(&plc, true));
+	snprintf(text, sizeof(text),
+		 "(remote \"plc\" (port %u))\n"
+		 "(server (mode tcp) (port %u))\n"
+		 "(device (unit-id 1)\n"
+		 "  (holding 0 (static 0))\n"
+		 "  (holding 1 (static 0))\n"
+		 "  (coil 0 (static #f))\n"
+		 "  (machine poll (initial run) (var seen 0)\n"
+		 "    (state run (on-tick (remote-read \"plc\" (input 3) (into seen))\n"
+		 "                        (remote-read \"plc\" (holding 3) (into (holding 1)))\n"
+		 "                        (set! (holding 0) seen)\n"
+		 "                        (set! (coil 0) (remote-ok? \"plc\"))))))\n",
+		 plc.port, main_port);
+	ASSERT_EQ(main_start(&main, text, error, sizeof(error)));
+	main.port = main_port;
+	slave = open_client(main.port);
+	ASSERT_EQ(slave != NULL);
+	ASSERT_EQ(holding_is(slave, 0, 1234, 2000));	/* machine variable, filled by a reply */
+	ASSERT_EQ(holding_is(slave, 1, 77, 2000));	/* machine point, filled by a reply */
+	ASSERT_EQ(coil_is(slave, 0, true, 2000));
+	mogbus_client_close(slave);
+	svc_stop(&main);
+	svc_stop(&plc);
+}
+
+TEST(RemoteApiDeclaresAndReportsRemotes)
+{
+	mogbus_t*		ctx = NULL;
+	mogbus_client_options_t	o = mogbus_client_options_defaults();
+	mogbus_remote_info_t	info;
+
+	ASSERT_EQ(mogbus_create(&ctx) == MOGBUS_OK);
+	o.port = 4242;
+	ASSERT_EQ(mogbus_remote_count(ctx) == 0);
+	ASSERT_EQ(mogbus_context_add_remote(ctx, "plc", &o, 7) == MOGBUS_OK);
+	ASSERT_EQ(mogbus_remote_count(ctx) == 1);
+	ASSERT_EQ(mogbus_remote_info(ctx, "plc", &info) == MOGBUS_OK);
+	ASSERT_EQ(!info.ok && !info.has_replied && info.unit_id == 7 && info.sent == 0);
+	ASSERT_EQ(strcmp(info.endpoint, "tcp 127.0.0.1:4242") == 0);
+	ASSERT_EQ(mogbus_remote_info_at(ctx, 0, &info) == MOGBUS_OK && strcmp(info.name, "plc") == 0);
+	ASSERT_EQ(mogbus_remote_info_at(ctx, 1, &info) == MOGBUS_ERR_INVALID);
+	ASSERT_EQ(mogbus_remote_info(ctx, "nope", &info) == MOGBUS_ERR_INVALID);
+
+	ASSERT_EQ(mogbus_context_add_remote(ctx, "plc", &o, 1) == MOGBUS_ERR_INVALID);		/* duplicate */
+	ASSERT_EQ(strstr(mogbus_last_error(ctx), "already exists") != NULL);
+	ASSERT_EQ(mogbus_context_add_remote(ctx, "bad name", &o, 1) == MOGBUS_ERR_INVALID);
+	ASSERT_EQ(mogbus_context_add_remote(ctx, "x", &o, 0) == MOGBUS_ERR_INVALID);
+	ASSERT_EQ(mogbus_context_add_remote(ctx, NULL, &o, 1) == MOGBUS_ERR_INVALID);
+	ASSERT_EQ(mogbus_context_add_remote(ctx, "x", NULL, 1) == MOGBUS_ERR_INVALID);
+	o.host = "plc.example";
+	ASSERT_EQ(mogbus_context_add_remote(ctx, "x", &o, 1) == MOGBUS_ERR_INVALID);
+	ASSERT_EQ(strstr(mogbus_last_error(ctx), "IP address") != NULL);
+	o.host = "127.0.0.1";
+	o.port = 0;
+	ASSERT_EQ(mogbus_context_add_remote(ctx, "x", &o, 1) == MOGBUS_ERR_INVALID);
+	o.port = 1;
+	for (u32 i = 1; i < MOGBUS_MAX_REMOTES; i++)
+	{
+		char name[8];
+
+		snprintf(name, sizeof(name), "r%u", i);
+		ASSERT_EQ(mogbus_context_add_remote(ctx, name, &o, 1) == MOGBUS_OK);
+	}
+	ASSERT_EQ(mogbus_context_add_remote(ctx, "one-too-many", &o, 1) == MOGBUS_ERR_INVALID);
+	ASSERT_EQ(strstr(mogbus_last_error(ctx), "too many remotes") != NULL);
+	mogbus_destroy(ctx);
+}
+
+TEST(RemoteDeclaredWithTheApiIsUsableFromAConfig)
+{
+	svc_t			plc;
+	svc_t			main;
+	mogbus_client_options_t	o = mogbus_client_options_defaults();
+	mogbus_client_t*	slave;
+	mogbus_client_t*	direct;
+	mogbus_server_options_t	so = mogbus_server_options_defaults();
+	char			path[64];
+	FILE*			f;
+	char			text[512];
+
+	ASSERT_EQ(plc_start(&plc, true));
+	memset(&main, 0, sizeof(main));
+	mogbus_create(&main.ctx);
+	o.port = plc.port;
+	ASSERT_EQ(mogbus_context_add_remote(main.ctx, "plc", &o, 1) == MOGBUS_OK);
+	snprintf(text, sizeof(text),
+		 "(device (unit-id 1) (coil 0 (static #f) (on-write (remote-write \"plc\" (holding 5) 9))))\n");
+	ASSERT_EQ(ts_temp_file(path, sizeof(path), "/tmp/mogbus-remote-XXXXXX"));
+	f = fopen(path, "wb");
+	ASSERT_EQ(f != NULL);
+	fputs(text, f);
+	fclose(f);
+	ASSERT_EQ(mogbus_load_config(main.ctx, path) == MOGBUS_OK);
+	/* A file may not declare the name again. */
+	f = fopen(path, "wb");
+	fputs("(remote \"plc\" (port 1))\n(device (unit-id 2))\n", f);
+	fclose(f);
+	ASSERT_EQ(mogbus_load_config(main.ctx, path) == MOGBUS_ERR_CONFIG);
+	ASSERT_EQ(strstr(mogbus_last_error(main.ctx), "declared more than once") != NULL);
+	unlink(path);
+
+	main.port = ts_free_port();
+	so.port   = main.port;
+	mogbus_server_create(main.ctx, &so, &main.server);
+	ASSERT_EQ(main.server != NULL);
+	main.running = pthread_create(&main.thread, NULL, svc_thread, &main) == 0;
+	ASSERT_EQ(main.running);
+	slave  = open_client(main.port);
+	direct = open_client(plc.port);
+	ASSERT_EQ(slave != NULL && direct != NULL);
+	ASSERT_EQ(mogbus_client_write_coil(slave, 1, 0, true) == MOGBUS_OK);
+	ASSERT_EQ(holding_is(direct, 5, 9, 2000));
+	mogbus_client_close(slave);
+	mogbus_client_close(direct);
+	svc_stop(&main);
+	svc_stop(&plc);
+}

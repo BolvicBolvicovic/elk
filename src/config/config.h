@@ -10,11 +10,14 @@
 #include "vlib/arena.h"
 #include "device/device.h"
 #include "server/server.h"
+#include "device/remote.h"
 #include "os/os_serial.h"
 #include <stdbool.h>
 
 typedef enum config_tls_version_t config_tls_version_t;
 typedef struct config_t config_t;
+typedef enum config_remote_mode_t config_remote_mode_t;
+typedef struct config_remote_t config_remote_t;
 /** @brief One (server ...) section; defined inside config_t. */
 typedef struct config_server_t config_server_t;
 
@@ -26,6 +29,43 @@ enum config_tls_version_t
 {
 	CONFIG_TLS_VERSION_1_2,
 	CONFIG_TLS_VERSION_1_3,
+};
+
+/** @brief Framing and carrier of a (remote ...); the values match the client's modes. */
+enum config_remote_mode_t
+{
+	CONFIG_REMOTE_TCP,
+	CONFIG_REMOTE_UDP,
+	CONFIG_REMOTE_RTU_TCP,
+	CONFIG_REMOTE_RTU_UDP,
+	CONFIG_REMOTE_ASCII_TCP,
+	CONFIG_REMOTE_ASCII_UDP,
+	CONFIG_REMOTE_RTU,
+	CONFIG_REMOTE_ASCII,
+};
+
+/** @brief One (remote "NAME" ...): the PLC mogbus is the master of, with the client settings. */
+struct config_remote_t
+{
+	char		name[REMOTE_NAME_MAX];
+	config_remote_mode_t mode;
+	char		host[256];		/**< "" = 127.0.0.1 */
+	u16		port;			/**< 0 is 802 with TLS */
+	char		path[128];		/**< serial modes */
+	u32		baud;
+	u32		data_bits;
+	parity_t	parity;
+	u32		stop_bits;
+	u32		unit_id;		/**< default unit of the calls */
+	u32		timeout_ms;
+	u32		retries;
+	u32		byte_timeout_ms;
+	bool		tls;
+	char		tls_ca_file[SERVER_TLS_PATH_MAX];
+	char		tls_cert_file[SERVER_TLS_PATH_MAX];
+	char		tls_key_file[SERVER_TLS_PATH_MAX];
+	char		tls_server_name[256];
+	bool		tls_verify;
 };
 
 /**
@@ -75,6 +115,9 @@ struct config_t
 	} servers[SERVER_MAX_SERVERS];
 	u32		device_count;
 	device_t*	devices[SERVER_MAX_DEVICES];
+	u32		remote_count;
+	config_remote_t	remotes[REMOTE_MAX];	/**< in file order; actions name them by index (the first is `remote_base`) */
+	u32		remote_base;		/**< remotes the context already had: the file's remotes follow them */
 };
 
 /** @brief Maps a parity name to its enum value. */
@@ -88,5 +131,15 @@ bool		config_parity_from_name(const char* name, parity_t* out);
  * On failure returns false and leaves a message a human can act on in out->error.
  */
 bool	config_load(arena_t* persistent, arena_t* scratch, const char* path, config_t* out);
+
+/**
+ * @brief config_load() for a context that already has remotes.
+ *
+ * `known` holds the `known_count` names of those remotes, in index order: actions may name them
+ * too, and a (remote ...) of the file may not reuse a name. The file's remotes get the indices
+ * after them (config_t.remote_base).
+ */
+bool	config_load_remotes(arena_t* persistent, arena_t* scratch, const char* path,
+			    const char (*known)[REMOTE_NAME_MAX], u32 known_count, config_t* out);
 
 #endif

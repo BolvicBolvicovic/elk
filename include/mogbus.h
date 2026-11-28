@@ -72,6 +72,7 @@ typedef enum mogbus_parity_t mogbus_parity_t;
 typedef enum mogbus_tls_version_t mogbus_tls_version_t;
 typedef struct mogbus_server_options_t mogbus_server_options_t;
 typedef struct mogbus_client_options_t mogbus_client_options_t;
+typedef struct mogbus_remote_info_t mogbus_remote_info_t;
 typedef struct mogbus_client_file_record_t mogbus_client_file_record_t;
 typedef struct mogbus_request_t mogbus_request_t;
 typedef enum mogbus_frame_direction_t mogbus_frame_direction_t;
@@ -122,6 +123,7 @@ MOGBUS_API const char*	mogbus_version(void);
  */
 #define MOGBUS_MAX_DEVICES	16
 #define MOGBUS_MAX_SERVERS	8	/**< Maximum number of servers in one context. */
+#define MOGBUS_MAX_REMOTES	8	/**< Maximum number of remotes in one context. */
 #define MOGBUS_MAX_POINTS	8192	/**< Maximum number of points of one device. */
 
 /* ---- Context ---- */
@@ -1578,6 +1580,82 @@ typedef void (*mogbus_connection_fn)(void* user, mogbus_server_t* server, const 
  * @return MOGBUS_OK, or MOGBUS_ERR_INVALID if @p server is NULL or already closed.
  */
 MOGBUS_API mogbus_result_t	mogbus_server_set_connection_hook(mogbus_server_t* server, mogbus_connection_fn fn, void* user);
+
+/* ---- Remotes ---- */
+
+/**
+ * @brief State and counters of one remote, see mogbus_remote_info().
+ *
+ * `ok` is true while the last request of the remote got a reply (a Modbus exception counts: the
+ * PLC answered). `age_ms` is the time since that reply, meaningful only when `has_replied`.
+ */
+struct mogbus_remote_info_t
+{
+	char		name[32];	/**< name actions use, e.g. "plc" */
+	char		endpoint[96];	/**< where it is, e.g. "tcp 127.0.0.1:4242" or "rtu /dev/ttyUSB0" */
+	uint8_t		unit_id;	/**< unit id of calls that do not name one */
+	bool		ok;		/**< the last request got a reply */
+	bool		has_replied;	/**< a reply has arrived at least once */
+	uint64_t	age_ms;		/**< milliseconds since the last reply; 0 when has_replied is false */
+	uint64_t	sent;		/**< requests started */
+	uint64_t	replied;	/**< requests answered without an exception */
+	uint64_t	failed;		/**< timeouts, connection errors, malformed replies and exceptions */
+	uint64_t	dropped;	/**< requests refused because the queue was full */
+	uint32_t	queued;		/**< requests waiting behind the one in flight (the queue holds 16) */
+	char		last_error[256]; /**< why the last failed request failed; "" when it did not */
+};
+
+/**
+ * @brief Declares a remote: a real PLC the context is the master of (the `(remote ...)` form of a config).
+ *
+ * Point actions and machines then reach it with `remote-write`, `remote-read`, `remote-ok?` and
+ * `remote-age-ms` (config files, or forms added with mogbus_device_add_forms()). Requests are
+ * queued (16 per remote), sent one at a time and completed on later steps of the context's wait
+ * loop: nothing ever blocks a server. The client connects lazily and reconnects after a failure.
+ *
+ * The options are those of mogbus_client_open() (TLS and serial lines included); network modes
+ * need an IP literal as host, since a name would be resolved while the servers wait. A remote
+ * cannot be removed; it lives until mogbus_destroy().
+ *
+ * @param ctx Context.
+ * @param name 1 to 31 letters, digits, '.', '-' or '_'; unique in the context.
+ * @param options Client settings; strings are copied.
+ * @param unit_id Unit id used by calls that do not name one: 1-255 in the MBAP modes, 1-247 in
+ *        the RTU and ASCII modes.
+ * @return MOGBUS_OK, MOGBUS_ERR_INVALID (bad name, duplicate, more than MOGBUS_MAX_REMOTES,
+ *         invalid options, host that is not an IP address, bad unit id), MOGBUS_ERR_UNSUPPORTED or
+ *         MOGBUS_ERR_NOMEM. The message is in mogbus_last_error().
+ */
+MOGBUS_API mogbus_result_t	mogbus_context_add_remote(mogbus_t* ctx, const char* name,
+							  const mogbus_client_options_t* options,
+							  uint8_t unit_id);
+
+/**
+ * @brief Returns how many remotes the context has (declared in config files or with mogbus_context_add_remote()).
+ * @param ctx Context.
+ * @return The count.
+ */
+MOGBUS_API size_t		mogbus_remote_count(const mogbus_t* ctx);
+
+/**
+ * @brief Reads the state of the remote called @p name.
+ * @param ctx Context.
+ * @param name Remote name.
+ * @param out Receives the state.
+ * @return MOGBUS_OK, or MOGBUS_ERR_INVALID for a NULL argument or an unknown name.
+ */
+MOGBUS_API mogbus_result_t	mogbus_remote_info(const mogbus_t* ctx, const char* name,
+						   mogbus_remote_info_t* out);
+
+/**
+ * @brief Reads the state of remote number @p index, in declaration order.
+ * @param ctx Context.
+ * @param index Below mogbus_remote_count().
+ * @param out Receives the state.
+ * @return MOGBUS_OK, or MOGBUS_ERR_INVALID for a NULL argument or an index out of range.
+ */
+MOGBUS_API mogbus_result_t	mogbus_remote_info_at(const mogbus_t* ctx, size_t index,
+						      mogbus_remote_info_t* out);
 
 /* ---- Logging (process-wide) ---- */
 
