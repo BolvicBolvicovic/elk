@@ -1963,7 +1963,24 @@ class Context:
         context is closed. The settings are those of Client; network modes need an IP address as
         `host`.
         @param name 1 to 31 letters, digits, `.`, `-` or `_`; unique in the context.
+        @param mode Framing and carrier as for Client: `"tcp"`, `"udp"`, `"rtu-tcp"`, `"rtu-udp"`, `"ascii-tcp"`, `"ascii-udp"`, `"rtu-device"` or `"ascii-device"`.
+        @param host IP address of the PLC (network modes); a host name is refused.
+        @param port Port of the PLC; defaults to 1502, or 802 with `tls`.
         @param unit Unit id of calls that do not name one.
+        @param timeout_ms How long to wait for each reply.
+        @param retries Extra attempts after a timeout.
+        @param path Serial modes: the device, for example `/dev/ttyUSB0`.
+        @param baud Serial modes: the speed; 0 keeps the device's.
+        @param data_bits Serial modes: 7 or 8 (RTU always uses 8).
+        @param parity Serial modes: parity.
+        @param stop_bits Serial modes: 1 or 2.
+        @param byte_timeout_ms Stream modes: longest gap between the bytes of one reply; 0 is off.
+        @param tls TLS over TCP (`"tcp"` mode only).
+        @param tls_ca_file TLS: PEM file of the CA(s) trusted; None is the system trust store.
+        @param tls_cert_file TLS: PEM client certificate.
+        @param tls_key_file TLS: PEM private key; None means it is in `tls_cert_file`.
+        @param tls_server_name TLS: name to verify and send as SNI; None is `host`.
+        @param tls_verify TLS: verify the server certificate (the default); False trusts anyone.
         @return The state of the new remote.
         @throws MogbusError If the name is taken or invalid, the limit of 8 is reached, the options are invalid or
                 the host is not an IP address.

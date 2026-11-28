@@ -294,6 +294,20 @@ Point actions: registers that change when a client reads or writes them, unit 1 
 
 See [point actions](../config/actions/index.md), [`on-read`](../config/actions/on-read.md) and [`on-write`](../config/actions/on-write.md).
 
+## [`remote-plc.scm`](https://github.com/BolvicBolvicovic/mogbus/blob/main/profiles/remote-plc.scm)
+
+A slave in front of a real PLC (here at `127.0.0.1:1503`): tests connect to unit 1 on port 1502 and mogbus is the master of the PLC behind it. Coil 0 and holding 0 are forwarded to the PLC when a test writes them, input 0 shows the PLC's input 0 as of the last reply, and coil 8 and holding 8 tell the test whether the PLC answers and how long ago. Change the address and the points to your PLC.
+
+```scheme
+(remote "plc" (host "127.0.0.1") (port 1503) (timeout-ms 500) (retries 1))
+
+(device (unit-id 1)
+  (coil 0 (static #f)
+    (on-write (remote-write "plc" (coil 0) self))))
+```
+
+See [Remotes](../config/remote/index.md).
+
 ## See also
 
 - [Using a profile](using-profiles.md)

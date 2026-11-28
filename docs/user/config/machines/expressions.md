@@ -11,6 +11,7 @@ The numbers, booleans, variables, point reads and operators that expressions are
 (bit-and A B)  (bit-or A B)  (bit-xor A B)  (shift A N)  (bit-set? A N)
 (< A B)  (<= A B)  (> A B)  (>= A B)  (= A B)
 (not A)  (if COND THEN ELSE)  (and A B ...)  (or A B ...)
+(remote-ok? "REMOTE")  (remote-age-ms "REMOTE")
 ```
 
 ## Valid in
@@ -44,6 +45,8 @@ For example `(bit-and (holding 0) 255)` is the low byte of a 16-bit register and
 Evaluation fails (see Errors) when `B` of `mod` is 0, when a bit operand is negative, fractional,
 not a number or 2^53 or more, or when a shift or bit index is out of range. A failed expression
 skips the statement that contains it; the machine keeps running.
+
+`(remote-ok? "REMOTE")` is a boolean and `(remote-age-ms "REMOTE")` a number: whether a [remote PLC](../remote/index.md) answered its last request and how long ago.
 
 There are exactly two types: **number** and **boolean**. There is no implicit conversion: arithmetic
 (`+`, `-`, `*`, `/`, `min`, `max`, `mod`, `abs`, `floor`, `round`, `truncate`, the bit operators and `shift`) and ordering comparisons (`<`, `<=`, `>`, `>=`) need numbers; `=`

@@ -1,0 +1,74 @@
+# Remotes
+
+A remote is a real PLC that mogbus is the master of. Your tests talk to mogbus as they would to any
+simulated slave; mogbus, in turn, writes to and reads from the PLC behind it, so you can see how the
+PLC behaves when its master misbehaves: a device that stops answering, answers late, or reports
+nonsense (tests, then mogbus, then the PLC, then its sensors). Type in the box to narrow the list.
+
+```scheme
+(remote "plc" (mode tcp) (host "192.168.1.20") (port 502) (unit-id 1) (timeout-ms 500))
+
+(device (unit-id 1)
+  (coil 0 (static #f)
+    (on-write (when self
+                (remote-write "plc" (holding 5) 1)                    ; sent, not awaited
+                (remote-read  "plc" (input 3) (into (holding 7))))))  ; (holding 7) is updated when the reply arrives
+  (holding 7 (static 0)))
+```
+
+A [`(remote ...)`](remote.md) form declares the PLC with the options of a Modbus client. Point
+[actions](../actions/index.md) and [machines](../machines/index.md) then use four things:
+[`remote-write`](remote-write.md) and [`remote-read`](remote-read.md) are statements,
+[`remote-ok?`](remote-ok.md) and [`remote-age-ms`](remote-age-ms.md) are expressions that tell the logic
+whether the PLC is alive.
+
+## It never blocks the server
+
+Actions run inside the server step, while the context lock is held, so a call that waited for the PLC
+would freeze every server, connection and HTTP endpoint of the context. Remote calls therefore only
+queue a request and return at once:
+
+- Each remote keeps a queue of 16 requests, allocated when the config is loaded. The requests of a
+  remote are sent one at a time, in order, on a connection the remote opens by itself the first time it is
+  needed and reopens after a failure.
+- The sockets of the requests in flight are part of the wait of the servers, so a reply wakes the loop
+  at once and is stored in its destination (the `into` point or variable) on that step.
+- When the queue is full the new request is dropped, counted (`dropped`) and logged once.
+- Each attempt has the `timeout-ms` of the remote; a timed-out request is repeated `retries` times,
+  and the next request starts after it. A PLC that is unplugged or silent therefore costs the slave
+  side nothing but a growing queue.
+- A host name would be resolved while the servers wait, so network remotes need an IP address as
+  `host`.
+
+The slave side is unchanged by all this: every [fault](../faults/index.md) of a device still applies
+to the requests of your tests, and none applies to the requests mogbus makes to the PLC.
+
+## What the logic sees
+
+`(remote-ok? "plc")` is true while the last request got a reply (a Modbus exception reply counts: the PLC
+answered); it is false before the first request and after a timeout or a connection error.
+`(remote-age-ms "plc")` is the time since that reply, and 4294967295 before the first one, so
+`(> (remote-age-ms "plc") 2000)` is also true for a PLC that never answered.
+
+The same state is on `/metrics` ([`mogbus_remote_up`](../../observability/metrics/mogbus-remote-up.md)
+and its siblings), on [`GET /api/remotes`](../../observability/api/api-list-remotes.md), in
+`mogbus --check=verbose`, and for the library in
+[C](../../library/library-remotes.md) and [Python](../../python/python-remotes.md).
+
+## Limits
+
+- Eight remotes per context and 16 queued requests per remote.
+- One coil or one register per request: `remote-write` uses function code 05 or 06 and `remote-read`
+  01, 02, 03 or 04 for a count of 1.
+- A read delivers 0 to 65535 for a register (a signed 16-bit point stores it as the point's type) and a
+  boolean for a coil or a discrete input.
+- A machine calls its remote statements on every tick, which is every request your tests make (there is
+  no background thread); guard them with `when` and a variable so one is queued only when needed.
+- Remote calls are not made for host reads and writes (library, control API, web UI): actions and
+  machine ticks run only for Modbus client requests, as always.
+
+## See also
+
+- [point actions](../actions/index.md)
+- [machines](../machines/index.md)
+- [`remote-plc.scm`](https://github.com/BolvicBolvicovic/mogbus/blob/main/profiles/remote-plc.scm), a profile that fronts a PLC

@@ -18,8 +18,9 @@ outstanding work is listed here. When an item is done, document it there and rem
     tests would use a com0com pair.
   - Native COM tests with com0com on `windows-latest` (needs the COM-port wait above).
   - OpenSSL (or Schannel) for TLS.
-- Gateway/forwarder: a device whose tables are served by a real remote Modbus device. Why: pymodbus
-  has `RemoteDeviceContext` for TCP-to-serial gateways.
+- Transparent gateway: a device whose tables are served by a real remote Modbus device for every
+  function code, without a statement per point (remotes forward single coils and registers from
+  actions and machines only). Why: pymodbus has `RemoteDeviceContext` for TCP-to-serial gateways.
 
 ## Platforms and integration (gaps compared with libmodbus)
 
