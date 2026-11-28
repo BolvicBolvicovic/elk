@@ -17,16 +17,18 @@ manual mode a client switches it with a coil.
 
 ## Three routes through the same steps
 
-Every step shows its code as tabs, and the choice is remembered from step to step:
+Every step shows its code as tabs, and the choice is remembered from step to step. The three routes can
+do the same things; they differ in who writes the description:
 
-- **Scheme / Bash**: a config file and the `mogbus` program. No programming. A config can also describe things that need no code at all: values that move by themselves, state machines, faults.
-- **C**: your own program holds the devices and runs the server ([Embedding mogbus in C](../library/library-start.md)).
+- **Scheme / Bash**: a config file and the `mogbus` program. No programming. A config also describes things that need no code at all: values that move by themselves, state machines, faults, point actions.
+- **C**: your own program holds the devices and runs the server ([Embedding mogbus in C](../library/library-start.md)). Points, behaviours and faults are fields of structs and function calls; machines and point actions, which are a small language of their own, are handed over as the same text a config holds (`mogbus_device_add_forms()`).
 - **Python**: the same in Python, with the `mogbus` package ([Using mogbus from Python](../python/python-start.md)).
 
 All three routes end up with the same station, on the same Modbus address, and you can mix them: a C or
 Python program can load a config file with `mogbus_load_config()` / `Context.load_config()` and still use
-its host side (hooks, `set_value`). Where a feature exists only in a config file (machines, faults), the
-page says so in one sentence and shows how the other routes get it.
+its host side (hooks, `set_value`). The one thing a config cannot do is run code of yours: hooks, and the
+host loop that plays a plant, are C and Python only, and the page where they appear says what a config
+does instead.
 
 ## Before you start
 

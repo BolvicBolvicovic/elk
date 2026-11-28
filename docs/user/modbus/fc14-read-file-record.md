@@ -55,6 +55,10 @@ request:   14 07 06 0001 0000 0002
 response:  14 06 05 06 1234 5678
 ```
 
+```bash
+./tools/modbus_probe.py read-file 1 0 2     # file 1, record 0, 2 registers: [4660, 22136]
+```
+
 ```python
 from pymodbus.pdu.file_message import FileRecord
 

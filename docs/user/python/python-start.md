@@ -17,7 +17,7 @@ generated from the docstrings of the package; these pages do not repeat it.
 
 ## Pages
 
-- [Devices and points](python-device.md): points of every kind, strings, ramps, file records, a FIFO, a device from a config file.
+- [Devices and points](python-device.md): points of every kind, strings, behaviours (ramp, sine, lag, noise, degradation), faults, machines and actions from config text, file records, a FIFO, a device from a config file.
 - [Serving](python-serve.md): server options and transports, `serve`, probing.
 - [Host writes](python-simulate.md): host writes against client writes.
 - [Hooks](python-hooks.md): the access hook, post-write hook, a vendor function code, frame and connection hooks.

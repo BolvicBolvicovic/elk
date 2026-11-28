@@ -1,6 +1,6 @@
 # Devices and points in Python
 
-Create a context, add the pumping-station device to it and describe its points, strings, a ramp, an event log and a FIFO, either in code or from a config file.
+Create a context, add the pumping-station device to it and describe its points, strings, ramps and other behaviours, faults, machines, an event log and a FIFO, either in code or from a config file.
 
 ## Context and device
 
@@ -63,6 +63,52 @@ stops being automatic when something writes it: a client write turns it static, 
 \ref mogbus::core::Device::set_value "Device.set_value()" makes it host-owned (the [tutorial](../tutorial/tutorial-simulate.md) pins it that
 way).
 
+## Sine, lag, noise and degradation
+
+The other behaviours are arguments of `add_point()` too, as the classes \ref mogbus::core::Sine "Sine", \ref mogbus::core::Lag "Lag", \ref mogbus::core::Noise "Noise" and \ref mogbus::core::Degradation "Degradation" (a dict with the same keys works as well). `noise` and `degradation` modify a static, ramp, sine or lag value:
+
+```python
+# Outflow in m3/h: 40 plus or minus 6 over a two-minute period, with some gaussian noise.
+dev.add_point("input", 2, "f32", sine=mogbus.Sine(40, 6, 120000),
+              noise=mogbus.Noise(0.8, every_ms=500, distribution="gaussian"))
+# Motor current in tenths of an ampere: follows the "pump running" bit, 63% of the gap every 1.5 s.
+dev.add_point("input", 4, "u16", lag=mogbus.Lag(("discrete", 2), 1500, gain=120))
+# A sensor that drifts after an hour and fails its reads (exception 04) after six.
+dev.add_point("input", 8, "u16", 500,
+              degradation=mogbus.Degradation(after_ms=3_600_000, drift_per_hour=6, fail_after_ms=21_600_000))
+```
+
+A `Lag` target is a number or `(table, address)` of the point to follow. A point has one of `ramp`, `sine`, `lag` and `clock`. The values mean what the config forms mean ([sine](../config/behaviours/sine.md), [lag](../config/behaviours/lag.md), [noise](../config/behaviours/noise.md), [degradation](../config/behaviours/degradation.md)), and \ref mogbus::core::Device::points "Device.points()" reports them back in `PointInfo`.
+
+## Faults
+
+\ref mogbus::core::Device::set_fault "Device.set_fault()" sets a fault on a device with the options of the config `(fault ...)` form ([reference](../config/faults/index.md)), replacing the fault of that kind, and \ref mogbus::core::Device::clear_fault "Device.clear_fault()" removes it:
+
+```python
+dev.set_fault("exception", code=6, percent=30)              # three answers in ten are "server device busy"
+dev.set_fault("delay", delay_ms=800, percent=2)
+dev.set_fault("sensor-disconnect", schedule=[(5000, 100)])  # fail 5 s after the start, for 100 requests
+dev.clear_fault("exception")
+```
+
+It applies from the next request and raises `MogbusError` for what the config loader would reject, and for a fault that a running server of the device cannot honour (`disconnect` on UDP or serial, `mode="checksum"` on Modbus TCP or UDP). A schedule is a list of `(after_ms, count)` steps and excludes `percent`. `Device.info().faults` lists the faults of the device.
+
+## Machines and actions from config text
+
+State machines that drive points, and actions that run when a client reads or writes a point, are a small language of their own, so \ref mogbus::core::Device::add_forms "Device.add_forms()" takes them as the text a `(device ...)` form would hold (and top-level `(define-action ...)` forms):
+
+```python
+dev.add_forms("""
+(holding 20 (static 0)
+  (on-read (set! self (+ self 1))))              ; a counter that grows at every client read
+(machine alarm
+  (initial ok)
+  (state ok (on-tick (set! (discrete 0) (> (input 0) 4)))))
+""")
+```
+
+The text is read as data and never evaluated, and means what it means in a config ([machines](../config/machines/index.md), [actions](../config/actions/index.md)). The points it names must exist when it is added. `(unit-id ...)`, `(any-unit ...)` and `(servers ...)` are rejected, and so is a fault of a kind the device already has (use `set_fault()`). A failing form raises `MogbusError` naming it; forms before it stay applied. Adding a machine restarts the machines of the device. A library built without the config parser raises `MogbusError` with status `UNSUPPORTED`.
+
 ## File records and a FIFO
 
 Besides the four tables a device can hold *file records* (clients read them with function code 0x14
@@ -113,9 +159,9 @@ arguments you pass override its fields (`mogbus.serve(config=path, port=0, mode=
 idle_timeout_ms=500)`); `port=0` in a network mode picks a free loopback port, and without a config you
 get TCP on a free port.
 
-A config is where machines (a pump model written as expressions) and faults on schedules live, which
-the Python API cannot create; the host side (`set_value()`, hooks) still works on the devices it loads,
-so a profile and a few lines of Python often replace a whole model class. To mix both, load a file into
+A config is the shortest way to describe a device that needs no code of yours, and the host side
+(`set_value()`, hooks) still works on the devices it loads, so a profile and a few lines of Python often
+replace a whole model class. To mix both, load a file into
 a context you already have with \ref mogbus::core::Context::load_config "Context.load_config()"; its
 `(server ...)` section is then available from
 \ref mogbus::core::Context::config_server_options "Context.config_server_options()", which [serving](python-serve.md) uses.

@@ -93,8 +93,8 @@ Dependencies point one way: `server → net → modbus → device → util → o
 option defaults shared with `api`. `server.h` includes the `net` headers for the per-transport option structs it embeds, so config sees them
 transitively; `tools/check_deps.sh` checks direct includes, and config itself uses nothing from `net`.
 A host that builds `server_options_t` itself can drop `config/` and `server_config.c`: `WITH_CONFIG=0`
-does exactly that (plus s7 and `main.c`); `api` then compiles its two config entry points as stubs that
-fail with `built without config support`. `tools/check_deps.sh` enforces that only `server_config.{c,h}` includes `config/` and that `main.c` includes only `mogbus.h`.
+does exactly that (plus s7 and `main.c`); `api` then compiles its config entry points (`mogbus_load_config`,
+`mogbus_device_add_forms`, ...) as stubs that fail with `MOGBUS_ERR_UNSUPPORTED`. `tools/check_deps.sh` enforces that only `server_config.{c,h}` includes `config/` and that `main.c` includes only `mogbus.h`.
 `net_tls` wraps OpenSSL and keeps its headers out of other modules; `net_tls_ctx_t` is a
 caller-owned struct holding the `SSL_CTX*` plus its own pool of 32 `net_tls_conn_t` sessions
 (handshake/want flags and deadline), so there is no process-global TLS state. In a no-TLS build `net_tls_stub.c`

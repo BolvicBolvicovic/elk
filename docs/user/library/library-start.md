@@ -8,7 +8,7 @@ From Python, see [Using mogbus from Python](../python/python-start.md): a `ctype
 
 ## Pages
 
-- [Devices and points](library-device.md): context, points of every type, strings, ramps, file records, FIFOs, devices from a config file.
+- [Devices and points](library-device.md): context, points of every type, strings, behaviours (ramp, sine, lag, noise, degradation), faults, machines and actions from config text, file records, FIFOs, devices from a config file.
 - [Servers](library-serve.md): options, several servers, your own loop or event loop, probing, the HTTP endpoint.
 - [Host writes](library-simulate.md): client writes against host writes, decoded and raw values, strings.
 - [Hooks](library-hooks.md): the access hook, the post-write hook, vendor function codes, frame and connection hooks.

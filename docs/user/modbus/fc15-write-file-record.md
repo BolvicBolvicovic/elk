@@ -54,6 +54,11 @@ request:   14 07 06 0001 000A 0002
 response:  14 06 05 06 ABCD EF01
 ```
 
+```bash
+./tools/modbus_probe.py write-file 1 10 0xABCD 0xEF01   # file 1, record 10
+./tools/modbus_probe.py read-file 1 10 2                # [43981, 61185]
+```
+
 ## See also
 
 - [Read File Record (0x14)](fc14-read-file-record.md)

@@ -162,8 +162,9 @@ OK
 ```
 
 The test sets the level with `set_value` on the device of the running station: it is the same call a
-program of step 3 uses to play the sensor. Faults come from the config (as in `test_busy_station`) or from
-the control API of [step 5](tutorial-faults.md). Fixtures for pytest, the habits that keep tests reliable (one
+program of step 3 uses to play the sensor. Faults come from the config (as in `test_busy_station`), from
+`Device.set_fault()` on the running station (`self.station.device(1).set_fault("exception", code=6)`; in
+C `mogbus_device_set_fault()`) or from the control API of [step 5](tutorial-faults.md). Fixtures for pytest, the habits that keep tests reliable (one
 context per test, simulated time as a function, `probe()` for readiness, assertions on the metrics of
 [step 6](tutorial-observe.md)) are in [Testing with mogbus in Python](../python/python-testing.md).
 

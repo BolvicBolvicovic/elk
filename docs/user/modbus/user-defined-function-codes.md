@@ -42,7 +42,7 @@ None: any code that is not built in gets exception 01.
   `exception`, `corrupt`, `disconnect` and `restart` apply. `sensor-disconnect` affects only
   function codes 02 and 04.
 - A user-defined code changes no device state: `(registers ...)` only reads.
-- The `(on ...)` patterns are config-only; a host program can define a code answered by a callback instead (below). `mogbus_device_info()` lists both kinds.
+- The `(on ...)` patterns are config text: from C and Python add a `(function-code ...)` form with `mogbus_device_add_forms()` / `Device.add_forms()`. A host program can also define a code answered by a callback instead (below). `mogbus_device_info()` lists both kinds.
 
 ### Programmable from C and Python
 
@@ -189,6 +189,12 @@ See @ref mogbus_device_add_function_code "mogbus_device_add_function_code()" and
 ```text
 request:   41 01
 response:  41 04 56 45 4E 44
+```
+
+Send any function code with a hex payload and print the reply PDU as hex, exceptions included:
+
+```bash
+./tools/modbus_probe.py raw 0x41 01         # 4104564e44
 ```
 
 Ask for it with the [mogbus client](#calling-a-user-defined-code-with-the-mogbus-client): `mogbus_client_request()` with a `mogbus_request_t` (unit 1, code 0x41, data `01`) in C, `c.request(0x41, b"\x01")` in Python; both return the reply data `04 56 45 4E 44`, and an exception answer is `MOGBUS_ERR_EXCEPTION` or @ref mogbus::core::ModbusException "ModbusException". Silence (a `(no-response)` action or a `drop` fault) is a timeout.

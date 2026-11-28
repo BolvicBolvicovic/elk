@@ -1,9 +1,10 @@
 # Step 4: Guard clients and keep records
 
-> **Summary:** Make the station refuse what the real PLC would refuse, keep an event log and an alarm history that clients can read, and answer a vendor function code, with hooks in C and Python and with fixed config keys where the config can do it.
+> **Summary:** Make the station refuse what the real PLC would refuse, keep an event log and an alarm history that clients can read, and answer a vendor function code, with hooks in C and Python and with point actions in a config, and say plainly where a config cannot do it.
 
-The real controller does not accept every write, and it keeps records a data logger reads. Two kinds of
-*hooks*, functions of your program that mogbus calls on a Modbus client request, do this in C and Python:
+The real controller does not accept every write, and it keeps records a data logger reads. In C and
+Python, two kinds of *hooks*, functions of your program that mogbus calls on a Modbus client request, do
+this:
 
 - The *access hook* runs before a client request touches the device. It returns 0 to let the request through, or a Modbus exception code to refuse it. A refused write changes nothing.
 - The *written hook* runs after a client write was accepted and stored.
@@ -11,8 +12,20 @@ The real controller does not accept every write, and it keeps records a data log
 Hooks see only what a Modbus client does. Your own `set_value` and `write` calls (step 3) never call them,
 so a hook can change the device without calling itself again.
 
-The config has no hooks. It has the fixed equivalents mentioned below: [`(access read-only)`](../config/points/access.md)
-to refuse every write to a point, `file` and `fifo` data (step 1) and `function-code`.
+A config has no hooks, because it holds no code of yours. What it has instead is
+[point actions](../config/actions/index.md): statements attached to a point with `on-read` and `on-write`
+that run when a client reads or writes it. They cover part of what the hooks do here, and the page says
+where they stop:
+
+| | Hooks (C, Python) | Actions (config; also `add_forms` in C and Python) |
+|---|---|---|
+| Refuse a write with an exception code of your choice | yes, the access hook | no: an action runs after the write was stored and can only put another value back |
+| React after an accepted write | yes, the written hook | yes, `on-write` |
+| Write other points | yes | yes, with `set!` |
+| Write file records and FIFO queues | yes | no: statements reach points and variables only |
+| Plain refusal of every write | no need | `(access read-only)`, exception 02 |
+
+`file` and `fifo` data (step 1) and `function-code` (below) are config forms too.
 
 ## Refuse writes and record them
 
@@ -22,7 +35,50 @@ The station of this step has two rules and two records:
 - After an accepted write of the mode, the event log (file 1) holds the number of mode changes in record 0 and the latest mode in record 1, and the alarm history (FIFO 0) holds the last modes, up to 31 of them.
 
 The programs below load `station.scm` of step 1 and then play both the station and a client that tries it.
-For the C route the client is a second program, `try_guard.c`.
+For the C route the client is a second program, `try_guard.c`. The config route cannot do the first rule
+and the two records as they are written (see the table above), so its station, `guard.scm`, does the
+closest thing with an action: it puts a mode that does not exist back to the last good one, and it keeps
+the number of accepted mode changes and the latest mode in two more input registers, 30 and 31, in place
+of the file and the FIFO.
+
+```scheme
+; guard.scm - the pump station of step 1, with the mode guarded by an action.
+
+(server (mode tcp) (port 1502))
+
+(device
+  (name "Pump station")
+  (unit-id 1)
+
+  ; The mode: after every client write, a value that is not 0, 1 or 2 is put back to the last
+  ; good mode, and every accepted write is counted in input 30 and recorded in input 31.
+  (holding 2 (type u16) (static 1)
+    (on-write
+      (var last 1)
+      (var bad #f)
+      (set! bad (> self 2))
+      (when bad
+        (set! self last))
+      (unless bad
+        (set! last self)
+        (set! (input 30) (+ (input 30) 1))
+        (set! (input 31) self))))
+
+  (holding 0 (type float32) (static 2.5))      ; level setpoint in metres
+  (holding 10 (type string) (length 8) (access read-only) (static "NORTH-01"))  ; site name
+  (coil 0)
+  (discrete 0)
+  (discrete 1)
+  (discrete 2)
+  (input 0 (type float32) (static 2.5))
+  (input 2 (type float32) (static 40))
+  (input 4 (type u16) (static 0))
+  (input 10 (type u32) (static 0))
+
+  ; The mode changes of the actions: how many were accepted, and the latest mode.
+  (input 30 (type u16) (static 0))
+  (input 31 (type u16) (static 1)))
+```
 
 ```c
 /* guard.c - serve the pump station and guard what clients write to it. */
@@ -199,6 +255,7 @@ with mogbus.Context() as ctx:
             print("alarm history:", plc.read_fifo(0))
 ```
 
+- **Scheme / Bash.** `on-write` is the [action](../config/actions/on-write.md) that runs after a client write was stored. `self` is the value just written; `(var ...)` items are the action's own variables, which keep their value between runs (here `last`, the last good mode). The action stores the check in `bad` first, because putting the value back changes `self`. The counter and the latest mode are other points, written with `set!`. A write of 7 is answered like any accepted write, and the mode reads back as the last good one. Actions can also be added to a device built in code, with @ref mogbus_device_add_forms "mogbus_device_add_forms()" (Python \ref mogbus::core::Device::add_forms "Device.add_forms()"), if you prefer them to hooks.
 - **Hook arguments.** The access passed to a hook is a @ref mogbus_access_t "mogbus_access_t" (Python \ref mogbus::core::Access "Access"): the `kind` (read or write), the `target` (a table, a file record, a FIFO), the table `space`, the first `address`, the `count` and, for a write, the `values` that are about to be stored, starting at that address. A write of several registers can cover the mode register without starting there, which is why the hooks compute `2 - address`.
 - **C.** @ref mogbus_device_set_access_hook "mogbus_device_set_access_hook()" and @ref mogbus_device_set_written_hook "mogbus_device_set_written_hook()" take your function and one pointer, `user`, that mogbus hands back on every call; the program passes its `history` structure that way. The hook returns `uint8_t`: 0 or an exception code.
 - **Python.** \ref mogbus::core::Device::set_access_hook "Device.set_access_hook()" and \ref mogbus::core::Device::set_written_hook "Device.set_written_hook()" take any function that accepts an `Access`. The access hook returns `None` or an exception code.
@@ -218,6 +275,27 @@ mode 7 refused: exception 3
 event log: [2, 1]
 alarm history: [2, 1]
 ```
+
+For the Scheme route, start `./mogbus guard.scm` and use the probe tool (no program is needed):
+
+```bash
+./tools/modbus_probe.py write-reg 2 7     # not a mode: the action puts the last good one back
+./tools/modbus_probe.py holding 2 1       # still mode 1
+./tools/modbus_probe.py write-reg 2 2
+./tools/modbus_probe.py write-reg 2 1
+./tools/modbus_probe.py input 30 2        # accepted changes, latest mode
+```
+
+```text
+ok
+[1]
+ok
+ok
+[2, 1]
+```
+
+The write of 7 is answered `ok` and not refused with exception 03: that is the difference from the hooks,
+and why a config cannot be a strict guard. Only the two accepted writes are counted.
 
 For the C route, build `guard.c` and `try_guard.c`, start `./guard` in one terminal and run this client in
 another:
@@ -395,9 +473,10 @@ code to refuse, and `MOGBUS_FUNCTION_NO_RESPONSE` (Python `None`) to stay silent
 
 ## Watching traffic
 
-Two more hooks are only in the library: a *frame hook* per server shows every frame the server receives and
+Two more hooks exist only in C and Python, and a config has no equivalent for rewriting or dropping
+frames: a *frame hook* per server shows every frame the server receives and
 sends and lets a test rewrite or drop them, and a *connection hook* tells you when a client connects or
-leaves. See [hooks in C](../library/library-hooks.md#watching-and-rewriting-frames) and [hooks in
+leaves. For plain watching, `mogbus -v` logs every request ([step 6](tutorial-observe.md)). See [hooks in C](../library/library-hooks.md#watching-and-rewriting-frames) and [hooks in
 Python](../python/python-hooks.md#watching-and-rewriting-frames). `mogbus --decode` and
 [`mogbus_decode_frame()`](../modbus/decoding-frames.md) turn captured bytes into text.
 

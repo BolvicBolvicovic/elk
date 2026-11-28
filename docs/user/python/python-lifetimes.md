@@ -80,8 +80,8 @@ urllib.request.urlopen(urllib.request.Request(
 with the fault injected: function 0x03 failed with exception 06
 ```
 
-The Python calls change a device from inside the process; the HTTP API is for other processes and for
-faults, which the Python API cannot define (faults and machines come from config files or this API).
+The Python calls change a device from inside the process (`Device.set_fault()` sets the same faults);
+the HTTP API is for other processes.
 The control API has no authentication, so keep it on loopback. `http_ui=True` serves the
 [web UI](../observability/web-ui.md) on the same endpoint, handy to watch the station while a test
 runs.

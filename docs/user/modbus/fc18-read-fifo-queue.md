@@ -49,6 +49,10 @@ request:   18 0064
 response:  18 0008 0003 1234 5678 002A
 ```
 
+```bash
+./tools/modbus_probe.py read-fifo 100       # [4660, 22136, 42]
+```
+
 ## See also
 
 - [Config reference: FIFO queues](../config/device/fifo.md)

@@ -11,6 +11,10 @@ Examples (server on localhost:1502):
   ./tools/modbus_probe.py coil 0 8               read 8 coils
   ./tools/modbus_probe.py write-reg 0 1234       write holding register 0
   ./tools/modbus_probe.py write-coil 0 on        switch coil 0 on
+  ./tools/modbus_probe.py read-file 1 1 3        read 3 records of file 1 from record 1 (FC 20)
+  ./tools/modbus_probe.py write-file 1 1 10 20   write records 1 and 2 of file 1 (FC 21)
+  ./tools/modbus_probe.py read-fifo 0            read the FIFO queue at pointer address 0 (FC 24)
+  ./tools/modbus_probe.py raw 0x2B 0E0100        send function code 0x2B with a hex payload, print the reply
   ./tools/modbus_probe.py --unit 2 input 0 2     talk to the device with unit id 2
 
 Load and stability test: `load` runs --clients threads, each with its own TCP connection, sending
@@ -38,15 +42,16 @@ EXCEPTIONS = {1: "illegal function", 2: "illegal data address", 3: "illegal data
 _transaction = 0
 
 
-def request(sock, unit, pdu):
-    """Sends one request PDU and returns the response PDU. Raises on exception responses."""
+def request(sock, unit, pdu, raise_on_exception=True):
+    """Sends one request PDU and returns the response PDU. Raises on exception responses unless
+    raise_on_exception is false (the raw command prints them)."""
     global _transaction
     _transaction = (_transaction + 1) & 0xFFFF
     sock.sendall(struct.pack(">HHHB", _transaction, 0, len(pdu) + 1, unit) + pdu)
     header = recv_exact(sock, 7)
     tid, proto, length, _unit = struct.unpack(">HHHB", header)
     body = recv_exact(sock, length - 1)
-    if body[0] & 0x80:
+    if body[0] & 0x80 and raise_on_exception:
         raise RuntimeError("exception 0x%02X: %s" % (body[1], EXCEPTIONS.get(body[1], "?")))
     return body
 
@@ -93,6 +98,41 @@ def decode(words, kind, low_first, little=False):
         group = words[i:i + width][::-1] if low_first else words[i:i + width]
         out.append(struct.unpack(fmt, struct.pack(">%dH" % width, *group))[0])
     return out
+
+
+def read_file_records(sock, unit, file_number, record, length):
+    """FC 20 with one sub-request: returns the register values of the records."""
+    sub = struct.pack(">BHHH", 6, file_number, record, length)
+    body = request(sock, unit, struct.pack(">BB", 0x14, len(sub)) + sub)
+    # body: FC, response data length, then per sub-request: length, reference type 6, the data
+    group_length = body[2]
+    data = body[4:3 + group_length]
+    return list(struct.unpack(">%dH" % (len(data) // 2), data))
+
+
+def write_file_records(sock, unit, file_number, record, values):
+    """FC 21 with one sub-request; the device echoes the request."""
+    sub = struct.pack(">BHHH", 6, file_number, record, len(values)) + struct.pack(">%dH" % len(values), *values)
+    return request(sock, unit, struct.pack(">BB", 0x15, len(sub)) + sub)
+
+
+def read_fifo(sock, unit, address):
+    """FC 24: returns the values queued at the FIFO pointer address."""
+    body = request(sock, unit, struct.pack(">BH", 0x18, address))
+    # body: FC, byte count (2), FIFO count (2), then the values
+    count = struct.unpack(">H", body[3:5])[0]
+    return list(struct.unpack(">%dH" % count, body[5:5 + count * 2]))
+
+
+def parse_hex(text):
+    """Bytes from a hex string; spaces, colons and a 0x prefix are ignored."""
+    text = text.replace(" ", "").replace(":", "")
+    if text.lower().startswith("0x"):
+        text = text[2:]
+    try:
+        return bytes.fromhex(text)
+    except ValueError:
+        raise RuntimeError("not a hex string: %r" % text) from None
 
 
 LOAD_FC = {"input": 0x04, "holding": 0x03}
@@ -242,6 +282,19 @@ def run(args, sock):
         on = args.value.lower() in ("on", "1", "true", "yes")
         request(sock, unit, struct.pack(">BHH", 5, args.address, 0xFF00 if on else 0))
         print("ok")
+    elif args.command == "read-file":
+        print(read_file_records(sock, unit, args.file, args.record, args.count))
+    elif args.command == "write-file":
+        write_file_records(sock, unit, args.file, args.record, args.values)
+        print("ok")
+    elif args.command == "read-fifo":
+        print(read_fifo(sock, unit, args.address))
+    elif args.command == "raw":
+        function = int(args.function, 0)
+        if not 1 <= function <= 127:
+            raise RuntimeError("function code must be 1-127")
+        reply = request(sock, unit, bytes([function]) + parse_hex(args.payload), raise_on_exception=False)
+        print(reply.hex())
 
 
 def main():
@@ -271,6 +324,19 @@ def main():
     p = sub.add_parser("write-coil")
     p.add_argument("address", type=int)
     p.add_argument("value", help="on or off")
+    p = sub.add_parser("read-file", help="read file records (FC 20)")
+    p.add_argument("file", type=int)
+    p.add_argument("record", type=int)
+    p.add_argument("count", type=int, nargs="?", default=1, help="records to read")
+    p = sub.add_parser("write-file", help="write file records (FC 21)")
+    p.add_argument("file", type=int)
+    p.add_argument("record", type=int)
+    p.add_argument("values", type=lambda v: int(v, 0) & 0xFFFF, nargs="+", help="register values")
+    p = sub.add_parser("read-fifo", help="read a FIFO queue (FC 24)")
+    p.add_argument("address", type=int, help="FIFO pointer address")
+    p = sub.add_parser("raw", help="send any function code with a hex payload, print the reply PDU as hex")
+    p.add_argument("function", help="function code, for example 0x2B or 43")
+    p.add_argument("payload", nargs="?", default="", help="hex bytes after the function code")
     p = sub.add_parser("load", help="multi-client load and stability test")
     for opt, kw in (("--host", {}), ("--port", {"type": int}), ("--timeout", {"type": float})):
         p.add_argument(opt, default=argparse.SUPPRESS, help=argparse.SUPPRESS, **kw)

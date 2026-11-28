@@ -62,9 +62,9 @@ The site name is a string point: `length` registers of two ASCII characters, hol
 
 Host code can still change a read-only point, which is what lets the station update things clients must not write; [host writes](library-simulate.md) shows how.
 
-## Ramps and clock fields
+## Behaviours
 
-Not everything needs the host to move it. A point of `kind = MOGBUS_POINT_RAMP` follows a ramp over time, evaluated when it is read, and `MOGBUS_POINT_CLOCK` shows a field of the wall clock. In the station, the inlet temperature (input 6) climbs from 12 to 18 degrees in steps of 0.5 every second and bounces back, and input 20 shows the current minute of the hour in UTC:
+Not everything needs the host to move it. A point of `kind = MOGBUS_POINT_RAMP` follows a ramp over time, evaluated when it is read, `MOGBUS_POINT_SINE` follows a sine wave, `MOGBUS_POINT_LAG` a first-order lag towards a goal, and `MOGBUS_POINT_CLOCK` shows a field of the wall clock. `noise` and `degradation` modify a static, ramp, sine or lag value. All of them mean what the config forms of the same names mean ([ramp](../config/behaviours/ramp.md), [sine](../config/behaviours/sine.md), [lag](../config/behaviours/lag.md), [noise](../config/behaviours/noise.md), [degradation](../config/behaviours/degradation.md), [clock](../config/behaviours/clock.md)). In the station, the inlet temperature (input 6) climbs from 12 to 18 degrees in steps of 0.5 every second and bounces back, and input 20 shows the current minute of the hour in UTC:
 
 ```c
 { .space = MOGBUS_INPUT, .address = IN_INLET_TEMP, .type = MOGBUS_TYPE_F32, .kind = MOGBUS_POINT_RAMP,
@@ -73,7 +73,53 @@ Not everything needs the host to move it. A point of `kind = MOGBUS_POINT_RAMP` 
   .clock_field = MOGBUS_CLOCK_MINUTE, .clock_utc = true },
 ```
 
-`mode` is `MOGBUS_RAMP_WRAP`, `BOUNCE` or `HOLD`. A clock point needs an integer register type (`MOGBUS_CLOCK_UNIX` needs 32 bits). Both stop being automatic if something writes them: a client write turns a ramp into a static value, and a host @ref mogbus_device_set_value "mogbus_device_set_value()" makes it host-owned. Machines (state machines that drive points) and faults exist only in config files; a code-built device and a config-loaded one can live in the same context, see the last section.
+`mode` is `MOGBUS_RAMP_WRAP`, `BOUNCE` or `HOLD`. A clock point needs an integer register type (`MOGBUS_CLOCK_UNIX` needs 32 bits). Every behaviour stops being automatic if something writes it: a client write turns it into a static value, and a host @ref mogbus_device_set_value "mogbus_device_set_value()" makes it host-owned.
+
+The other behaviours are a struct each in the point. This outflow wanders around 40 m3/h with some gaussian noise, and this motor current follows the "pump running" bit with a lag (a `gain` of 0 means 1, and `every_ms` of 0 means 1000):
+
+```c
+{ .space = MOGBUS_INPUT, .address = 2, .type = MOGBUS_TYPE_F32, .kind = MOGBUS_POINT_SINE,
+  .sine = { .offset = 40, .amplitude = 6, .period_ms = 120000 },
+  .noise = { .amplitude = 0.8, .every_ms = 500, .gaussian = true } },
+{ .space = MOGBUS_INPUT, .address = 4, .type = MOGBUS_TYPE_U16, .kind = MOGBUS_POINT_LAG,
+  .lag = { .target_is_point = true, .target_space = MOGBUS_DISCRETE, .target_address = 2,
+           .tau_ms = 1500, .gain = 120 } },
+```
+
+A lag follows either a constant (`.target`) or another point. The followed point may be added before or after the lag, and one that does not exist reads as 0; a point cannot follow itself. `degradation` ages a sensor: `.degradation = { .after_ms = 3600000, .drift_per_hour = 6, .has_fail = true, .fail_after_ms = 21600000 }` drifts after an hour and fails reads with exception 04 after six. @ref mogbus_device_add_point "mogbus_device_add_point()" rejects what the config loader would reject (a period outside 1 to 86400000, a negative noise amplitude, noise on a bit, a point that follows itself, ...), and @ref mogbus_device_point_at "mogbus_device_point_at()" reports the parameters back.
+
+## Faults
+
+A fault changes what the device does with an answer: it arrives late, never arrives, becomes an exception, is corrupted, closes the connection, restarts the device or makes the sensors fail. A @ref mogbus_fault_t "mogbus_fault_t" has the options of the config `(fault ...)` form ([reference](../config/faults/index.md)); start from @ref mogbus_fault_defaults "mogbus_fault_defaults()" and set what the kind needs:
+
+```c
+mogbus_fault_t busy = mogbus_fault_defaults(MOGBUS_FAULT_EXCEPTION);
+
+busy.code = 6;      /* server device busy */
+busy.percent = 30;  /* three answers in ten */
+if (mogbus_device_set_fault(dev, MOGBUS_FAULT_EXCEPTION, &busy) != MOGBUS_OK)
+	fprintf(stderr, "error: %s\n", mogbus_last_error(ctx));
+```
+
+@ref mogbus_device_set_fault "mogbus_device_set_fault()" replaces the fault of that kind (from a config or an earlier call) and takes effect with the next request; @ref mogbus_device_clear_fault "mogbus_device_clear_fault()" removes it. A fixed, repeatable failure uses a schedule instead of a percent: set `schedule_count` (at most `MOGBUS_FAULT_MAX_STEPS`) and the `after_ms` and `count` of each step, and leave `percent` at 0. The call fails with `MOGBUS_ERR_INVALID` for what the config loader would reject, and for a fault that a server already serving the device cannot honour (`disconnect` on UDP or serial, `checksum` corruption on Modbus TCP or UDP); a server created later is not checked. Faults set this way are listed by @ref mogbus_device_info "mogbus_device_info()" like the ones of a config, and the HTTP control API ([step 5 of the tutorial](../tutorial/tutorial-faults.md)) sets and clears the same faults from outside.
+
+## Machines and actions from config text
+
+State machines that drive points, and actions that run when a client reads or writes a point, are a small language compiled by the config parser, so there is no C builder for them. @ref mogbus_device_add_forms "mogbus_device_add_forms()" takes the text and adds it to a device that already exists. The text is what goes inside a `(device ...)` form, and may start with `(define-action ...)` forms:
+
+```c
+const char* text =
+	"(holding 20 (static 0)\n"
+	"  (on-read (set! self (+ self 1))))\n"        /* a counter that grows at every client read */
+	"(machine alarm\n"
+	"  (initial ok)\n"
+	"  (state ok (on-tick (set! (discrete 0) (> (input 0) 4)))))\n";
+
+if (mogbus_device_add_forms(dev, text) != MOGBUS_OK)
+	fprintf(stderr, "error: %s\n", mogbus_last_error(ctx));
+```
+
+The forms are read as data and never evaluated, and mean what they mean in a config ([machines](../config/machines/index.md), [actions](../config/actions/index.md)). The points they name must exist when the text is added, so add the points first. `(unit-id ...)`, `(any-unit ...)` and `(servers ...)` are rejected because the device already has them, and so is a fault of a kind the device already has. The forms are applied in order and a failing one stops the call with `MOGBUS_ERR_CONFIG` and a message that names it; forms before it stay applied, and machines added by the failing call are dropped. Adding a machine restarts the machines of the device, and their random draws use seed 0. A library built with `WITH_CONFIG=0` returns `MOGBUS_ERR_UNSUPPORTED`.
 
 ## File records and a FIFO
 
@@ -88,7 +134,7 @@ return error != MOGBUS_OK ? error : mogbus_device_add_fifo(st->dev, FIFO_ADDRESS
 
 ## Building the device from a config file
 
-The same station can be written as a config file (see [the tutorial](../tutorial/tutorial-start.md)). @ref mogbus_load_config "mogbus_load_config()" adds the devices of a file to the context and remembers its `(server ...)` section; on failure the context is unchanged and `mogbus_last_error(ctx)` says why. A config can describe what the API cannot build: machines, faults and user-defined function codes matched by request pattern. Code-built and loaded devices can be mixed in one context.
+The same station can be written as a config file (see [the tutorial](../tutorial/tutorial-start.md)). @ref mogbus_load_config "mogbus_load_config()" adds the devices of a file to the context and remembers its `(server ...)` section; on failure the context is unchanged and `mogbus_last_error(ctx)` says why. Everything a config describes, a program can also build: points and behaviours with @ref mogbus_device_add_point "mogbus_device_add_point()", faults with @ref mogbus_device_set_fault "mogbus_device_set_fault()", and machines, actions and user-defined function codes matched by request pattern with @ref mogbus_device_add_forms "mogbus_device_add_forms()". Code-built and loaded devices can be mixed in one context.
 
 The tutorial program takes `--config FILE`. `main()` loads the file before it builds the station, so the station is added next to the devices of the file. In the excerpt, `config` is the path from the command line, `options` the server options the program will use (step 2) and `from_config` a temporary of the same type:
 
