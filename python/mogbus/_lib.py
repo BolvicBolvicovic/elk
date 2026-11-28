@@ -144,6 +144,23 @@ class ClientOptionsC(ctypes.Structure):
     ]
 
 
+class RemoteInfoC(ctypes.Structure):
+    _fields_ = [
+        ("name", ctypes.c_char * 32),
+        ("endpoint", ctypes.c_char * 96),
+        ("unit_id", ctypes.c_uint8),
+        ("ok", ctypes.c_bool),
+        ("has_replied", ctypes.c_bool),
+        ("age_ms", ctypes.c_uint64),
+        ("sent", ctypes.c_uint64),
+        ("replied", ctypes.c_uint64),
+        ("failed", ctypes.c_uint64),
+        ("dropped", ctypes.c_uint64),
+        ("queued", ctypes.c_uint32),
+        ("last_error", ctypes.c_char * 256),
+    ]
+
+
 class ClientFileRecordC(ctypes.Structure):
     _fields_ = [
         ("file", ctypes.c_uint16),
@@ -307,6 +324,10 @@ _sig("mogbus_server_check", _c.c_int, _ptr, _p(ServerOptionsC))
 _sig("mogbus_probe", _c.c_int, _p(ServerOptionsC), _c.c_uint8, _c.c_uint32)
 _sig("mogbus_client_options_defaults", ClientOptionsC)
 _sig("mogbus_client_open", _c.c_int, _p(ClientOptionsC), _p(_ptr))
+_sig("mogbus_context_add_remote", _c.c_int, _ptr, _c.c_char_p, _p(ClientOptionsC), _c.c_uint8)
+_sig("mogbus_remote_count", _c.c_size_t, _ptr)
+_sig("mogbus_remote_info", _c.c_int, _ptr, _c.c_char_p, _p(RemoteInfoC))
+_sig("mogbus_remote_info_at", _c.c_int, _ptr, _c.c_size_t, _p(RemoteInfoC))
 _sig("mogbus_client_close", None, _ptr)
 _sig("mogbus_client_last_error", _c.c_char_p, _ptr)
 _sig("mogbus_client_last_exception", _c.c_uint8, _ptr)

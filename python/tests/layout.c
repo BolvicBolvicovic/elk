@@ -21,6 +21,7 @@ main(void)
 	typedef mogbus_poll_fd_t PF;
 	typedef mogbus_client_file_record_t CF;
 	typedef mogbus_request_t RQ;
+	typedef mogbus_remote_info_t RI;
 
 	SIZE(O);
 	F(O, mode); F(O, bind_address); F(O, port); F(O, path); F(O, fd); F(O, seed);
@@ -62,6 +63,9 @@ main(void)
 	F(CF, file); F(CF, record); F(CF, length); F(CF, values);
 	SIZE(RQ);
 	F(RQ, unit); F(RQ, function_code); F(RQ, data); F(RQ, data_len); F(RQ, reply); F(RQ, reply_cap); F(RQ, reply_len);
+	SIZE(RI);
+	F(RI, name); F(RI, endpoint); F(RI, unit_id); F(RI, ok); F(RI, has_replied); F(RI, age_ms); F(RI, sent);
+	F(RI, replied); F(RI, failed); F(RI, dropped); F(RI, queued); F(RI, last_error);
 	printf("faults_count %d\n", MOGBUS_FAULT_KIND_COUNT);
 	printf("space_count %d\n", MOGBUS_SPACE_COUNT);
 	return 0;

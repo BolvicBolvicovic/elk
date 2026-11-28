@@ -608,6 +608,40 @@ class DeviceInfo:
 
 
 @dataclass
+class RemoteInfo:
+    """@brief State and counters of one remote (a PLC the context is the master of), from Context.remotes.
+    @param name Name the actions use, for example `"plc"`.
+    @param endpoint Where it is, for example `"tcp 127.0.0.1:4242"`.
+    @param unit_id Unit id of calls that do not name one.
+    @param ok True while the last request got a reply (a Modbus exception counts).
+    @param age_ms Milliseconds since that reply; None before the first one.
+    @param sent Requests started.
+    @param replied Requests answered without an exception.
+    @param failed Timeouts, connection errors, malformed replies and exceptions.
+    @param dropped Requests refused because the queue (16) was full.
+    @param queued Requests waiting behind the one in flight.
+    @param last_error Why the last failed request failed; `""` when it did not.
+    """
+    name: str
+    endpoint: str
+    unit_id: int
+    ok: bool
+    age_ms: Optional[int]
+    sent: int
+    replied: int
+    failed: int
+    dropped: int
+    queued: int
+    last_error: str
+
+    @classmethod
+    def _from_c(cls, c) -> "RemoteInfo":
+        return cls(c.name.decode(errors="replace"), c.endpoint.decode(errors="replace"), c.unit_id,
+                   bool(c.ok), c.age_ms if c.has_replied else None, c.sent, c.replied, c.failed,
+                   c.dropped, c.queued, c.last_error.decode(errors="replace"))
+
+
+@dataclass
 class ServerOptions:
     """@brief Server settings, with the defaults of a config file: TCP on `127.0.0.1:1502`.
 
@@ -1914,6 +1948,63 @@ class Context:
             self._check_open()
             return lib.mogbus_device_count(self._h)
 
+    def add_remote(self, name: str, mode: Union[str, int, Mode] = "tcp", host: str = "127.0.0.1",
+                   port: Optional[int] = None, unit: int = 1, timeout_ms: int = 1000, retries: int = 0,
+                   path: Optional[str] = None, baud: int = 0, data_bits: int = 8,
+                   parity: Union[str, int, Parity] = Parity.NONE, stop_bits: int = 1,
+                   byte_timeout_ms: int = 0, tls: bool = False, tls_ca_file: Optional[str] = None,
+                   tls_cert_file: Optional[str] = None, tls_key_file: Optional[str] = None,
+                   tls_server_name: Optional[str] = None, tls_verify: bool = True) -> RemoteInfo:
+        """@brief Declares a remote: a real PLC this context is the master of (the `(remote ...)` form of a config).
+
+        Point actions and machines reach it with `remote-write`, `remote-read`, `remote-ok?` and
+        `remote-age-ms`. Requests are queued (16 per remote), sent one at a time and completed on
+        later steps of the context's wait loop, so no server ever blocks. A remote lives until the
+        context is closed. The settings are those of Client; network modes need an IP address as
+        `host`.
+        @param name 1 to 31 letters, digits, `.`, `-` or `_`; unique in the context.
+        @param unit Unit id of calls that do not name one.
+        @return The state of the new remote.
+        @throws MogbusError If the name is taken or invalid, the limit of 8 is reached, the options are invalid or
+                the host is not an IP address.
+        """
+        c = _client_options(mode, host, port, timeout_ms, retries, path, baud, data_bits, parity, stop_bits,
+                            byte_timeout_ms, tls, tls_ca_file, tls_cert_file, tls_key_file, tls_server_name,
+                            tls_verify)
+        with self._lock:
+            self._check_open()
+            code = lib.mogbus_context_add_remote(self._h, _text(name), ctypes.byref(c), _u(unit, "unit", 256))
+            if code:
+                raise _fail(self._h, code, "cannot add the remote")
+            return self.remote(name)
+
+    @property
+    def remotes(self) -> List[RemoteInfo]:
+        """@brief The state of every remote, in declaration order (config files first as they were read).
+        """
+        with self._lock:
+            self._check_open()
+            out = []
+            for i in range(lib.mogbus_remote_count(self._h)):
+                info = _lib.RemoteInfoC()
+                if lib.mogbus_remote_info_at(self._h, i, ctypes.byref(info)) == 0:
+                    out.append(RemoteInfo._from_c(info))
+            return out
+
+    def remote(self, name: str) -> RemoteInfo:
+        """@brief The state of the remote called `name`.
+        @param name Remote name.
+        @return A snapshot; call again for fresh counters.
+        @throws MogbusError If there is no such remote.
+        """
+        with self._lock:
+            self._check_open()
+            info = _lib.RemoteInfoC()
+            code = lib.mogbus_remote_info(self._h, _text(name), ctypes.byref(info))
+            if code:
+                raise MogbusError(f"no remote named {name!r}", Status(code))
+            return RemoteInfo._from_c(info)
+
     def config_server_options(self) -> Optional[ServerOptions]:
         """@brief The `(server ...)` section of the loaded config as ServerOptions.
         @return The options, or None when no config is loaded.
@@ -2405,6 +2496,32 @@ class DeviceIdentification(NamedTuple):
     objects: Dict[int, bytes]
 
 
+def _client_options(mode, host, port, timeout_ms, retries, path, baud, data_bits, parity, stop_bits,
+                    byte_timeout_ms, tls, tls_ca_file, tls_cert_file, tls_key_file, tls_server_name,
+                    tls_verify):
+    """Builds the mogbus_client_options_t of Client and Context.add_remote()."""
+    c = _lib.ClientOptionsC()
+    c.mode = int(_coerce(Mode, mode, "mode"))
+    host_b, path_b = _text(host), _text(path)
+    c.host = host_b
+    if port is None:
+        port = 802 if tls else 1502
+    c.port = _u(port, "port", 1 << 16)
+    c.path = path_b
+    c.baud = _u(baud, "baud", 1 << 32)
+    c.data_bits = _u(data_bits, "data_bits", 1 << 32)
+    c.parity = int(_coerce(Parity, parity, "parity"))
+    c.stop_bits = _u(stop_bits, "stop_bits", 1 << 32)
+    c.tls_enabled = bool(tls)
+    c.timeout_ms = _u(timeout_ms, "timeout_ms", 1 << 32)
+    c.retries = _u(retries, "retries", 1 << 32)
+    c.byte_timeout_ms = _u(byte_timeout_ms, "byte_timeout_ms", 1 << 32)
+    tls_bytes = [_text(v) for v in (tls_ca_file, tls_cert_file, tls_key_file, tls_server_name)]
+    c.tls_ca_file, c.tls_cert_file, c.tls_key_file, c.tls_server_name = tls_bytes
+    c.tls_verify = bool(tls_verify)
+    return c
+
+
 class Client:
     """@brief A Modbus client (master): a connection to one endpoint, wrapping `mogbus_client_*`.
 
@@ -2454,25 +2571,9 @@ class Client:
                  tls_verify: bool = True):
         self._h = None
         self._lock = threading.RLock()
-        c = _lib.ClientOptionsC()
-        c.mode = int(_coerce(Mode, mode, "mode"))
-        host_b, path_b = _text(host), _text(path)
-        c.host = host_b
-        if port is None:
-            port = 802 if tls else 1502
-        c.port = _u(port, "port", 1 << 16)
-        c.path = path_b
-        c.baud = _u(baud, "baud", 1 << 32)
-        c.data_bits = _u(data_bits, "data_bits", 1 << 32)
-        c.parity = int(_coerce(Parity, parity, "parity"))
-        c.stop_bits = _u(stop_bits, "stop_bits", 1 << 32)
-        c.tls_enabled = bool(tls)
-        c.timeout_ms = _u(timeout_ms, "timeout_ms", 1 << 32)
-        c.retries = _u(retries, "retries", 1 << 32)
-        c.byte_timeout_ms = _u(byte_timeout_ms, "byte_timeout_ms", 1 << 32)
-        tls_bytes = [_text(v) for v in (tls_ca_file, tls_cert_file, tls_key_file, tls_server_name)]
-        c.tls_ca_file, c.tls_cert_file, c.tls_key_file, c.tls_server_name = tls_bytes
-        c.tls_verify = bool(tls_verify)
+        c = _client_options(mode, host, port, timeout_ms, retries, path, baud, data_bits, parity,
+                            stop_bits, byte_timeout_ms, tls, tls_ca_file, tls_cert_file, tls_key_file,
+                            tls_server_name, tls_verify)
         self.unit = _u(unit, "unit", 256)
         out = ctypes.c_void_p()
         code = lib.mogbus_client_open(ctypes.byref(c), ctypes.byref(out))
