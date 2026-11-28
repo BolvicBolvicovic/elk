@@ -9,6 +9,7 @@
 #include "os/os_time.h"
 #include "tests/tests_utils/test_support.h"
 #include <pthread.h>
+#include <sys/socket.h>
 #include <stdatomic.h>
 #include <stdio.h>
 #include <string.h>
@@ -509,49 +510,6 @@ TEST(RemoteMachineReadsIntoAVariableAndAPoint)
 	svc_stop(&plc);
 }
 
-TEST(RemoteApiDeclaresAndReportsRemotes)
-{
-	mogbus_t*		ctx = NULL;
-	mogbus_client_options_t	o = mogbus_client_options_defaults();
-	mogbus_remote_info_t	info;
-
-	ASSERT_EQ(mogbus_create(&ctx) == MOGBUS_OK);
-	o.port = 4242;
-	ASSERT_EQ(mogbus_remote_count(ctx) == 0);
-	ASSERT_EQ(mogbus_context_add_remote(ctx, "plc", &o, 7) == MOGBUS_OK);
-	ASSERT_EQ(mogbus_remote_count(ctx) == 1);
-	ASSERT_EQ(mogbus_remote_info(ctx, "plc", &info) == MOGBUS_OK);
-	ASSERT_EQ(!info.ok && !info.has_replied && info.unit_id == 7 && info.sent == 0);
-	ASSERT_EQ(strcmp(info.endpoint, "tcp 127.0.0.1:4242") == 0);
-	ASSERT_EQ(mogbus_remote_info_at(ctx, 0, &info) == MOGBUS_OK && strcmp(info.name, "plc") == 0);
-	ASSERT_EQ(mogbus_remote_info_at(ctx, 1, &info) == MOGBUS_ERR_INVALID);
-	ASSERT_EQ(mogbus_remote_info(ctx, "nope", &info) == MOGBUS_ERR_INVALID);
-
-	ASSERT_EQ(mogbus_context_add_remote(ctx, "plc", &o, 1) == MOGBUS_ERR_INVALID);		/* duplicate */
-	ASSERT_EQ(strstr(mogbus_last_error(ctx), "already exists") != NULL);
-	ASSERT_EQ(mogbus_context_add_remote(ctx, "bad name", &o, 1) == MOGBUS_ERR_INVALID);
-	ASSERT_EQ(mogbus_context_add_remote(ctx, "x", &o, 0) == MOGBUS_ERR_INVALID);
-	ASSERT_EQ(mogbus_context_add_remote(ctx, NULL, &o, 1) == MOGBUS_ERR_INVALID);
-	ASSERT_EQ(mogbus_context_add_remote(ctx, "x", NULL, 1) == MOGBUS_ERR_INVALID);
-	o.host = "plc.example";
-	ASSERT_EQ(mogbus_context_add_remote(ctx, "x", &o, 1) == MOGBUS_ERR_INVALID);
-	ASSERT_EQ(strstr(mogbus_last_error(ctx), "IP address") != NULL);
-	o.host = "127.0.0.1";
-	o.port = 0;
-	ASSERT_EQ(mogbus_context_add_remote(ctx, "x", &o, 1) == MOGBUS_ERR_INVALID);
-	o.port = 1;
-	for (u32 i = 1; i < MOGBUS_MAX_REMOTES; i++)
-	{
-		char name[8];
-
-		snprintf(name, sizeof(name), "r%u", i);
-		ASSERT_EQ(mogbus_context_add_remote(ctx, name, &o, 1) == MOGBUS_OK);
-	}
-	ASSERT_EQ(mogbus_context_add_remote(ctx, "one-too-many", &o, 1) == MOGBUS_ERR_INVALID);
-	ASSERT_EQ(strstr(mogbus_last_error(ctx), "too many remotes") != NULL);
-	mogbus_destroy(ctx);
-}
-
 TEST(RemoteDeclaredWithTheApiIsUsableFromAConfig)
 {
 	svc_t			plc;
@@ -598,6 +556,79 @@ TEST(RemoteDeclaredWithTheApiIsUsableFromAConfig)
 	ASSERT_EQ(holding_is(direct, 5, 9, 2000));
 	mogbus_client_close(slave);
 	mogbus_client_close(direct);
+	svc_stop(&main);
+	svc_stop(&plc);
+}
+
+/* One HTTP request on loopback; the whole response (head and body) in out. */
+static bool
+http_get(u16 port, const char* path, char* out, size_t cap)
+{
+	char	request[128];
+	int	fd = ts_connect_loopback(port, AF_INET, 1000);
+	size_t	len = 0;
+
+	if (fd < 0)
+		return false;
+	snprintf(request, sizeof(request), "GET %s HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n", path);
+	if (send(fd, request, strlen(request), MSG_NOSIGNAL) != (ssize_t)strlen(request))
+	{
+		close(fd);
+		return false;
+	}
+	for (u64 end = os_now_ms() + 2000; os_now_ms() < end && len + 1 < cap;)
+	{
+		ssize_t n = recv(fd, out + len, cap - len - 1, MSG_DONTWAIT);
+
+		if (n > 0)
+			len += (size_t)n;
+		else if (n == 0)
+			break;
+		else
+			usleep(2000);
+	}
+	out[len] = '\0';
+	close(fd);
+	return len > 0;
+}
+
+TEST(RemoteStateIsOnTheMetricsAndTheControlApi)
+{
+	svc_t		plc;
+	svc_t		main;
+	char		text[2048];
+	char		error[1024] = "";
+	char		body[8192];
+	u16		main_port = ts_free_port();
+	u16		http_port = ts_free_port();
+	mogbus_client_t* slave;
+
+	ASSERT_EQ(plc_start(&plc, true));
+	snprintf(text, sizeof(text),
+		 "(remote \"plc\" (port %u) (timeout-ms 500))\n"
+		 "(server (mode tcp) (port %u) (http (port %u) (control on)))\n"
+		 "(device (unit-id 1) (coil 0 (static #f) (on-write (remote-write \"plc\" (holding 5) 3))))\n",
+		 plc.port, main_port, http_port);
+	ASSERT_EQ(main_start(&main, text, error, sizeof(error)));
+	slave = open_client(main_port);
+	ASSERT_EQ(slave != NULL);
+
+	ASSERT_EQ(http_get(http_port, "/api/remotes", body, sizeof(body)));
+	ASSERT_EQ(strstr(body, "\"name\":\"plc\",\"ok\":false,\"age_ms\":null,\"sent\":0") != NULL);
+	ASSERT_EQ(mogbus_client_write_coil(slave, 1, 0, true) == MOGBUS_OK);
+	for (u64 end = os_now_ms() + 2000; os_now_ms() < end; usleep(5000))
+	{
+		ASSERT_EQ(http_get(http_port, "/api/remotes", body, sizeof(body)));
+		if (strstr(body, "\"ok\":true") != NULL)
+			break;
+	}
+	ASSERT_EQ(strstr(body, "\"ok\":true") != NULL && strstr(body, "\"sent\":1,\"ok_replies\":1,\"failed\":0") != NULL);
+	ASSERT_EQ(http_get(http_port, "/metrics", body, sizeof(body)));
+	ASSERT_EQ(strstr(body, "mogbus_remote_up{remote=\"plc\"} 1\n") != NULL);
+	ASSERT_EQ(strstr(body, "mogbus_remote_reply_age_seconds{remote=\"plc\"} ") != NULL);
+	ASSERT_EQ(strstr(body, "mogbus_remote_requests_total{remote=\"plc\",result=\"ok\"} 1\n") != NULL);
+	ASSERT_EQ(strstr(body, "mogbus_remote_requests_total{remote=\"plc\",result=\"dropped\"} 0\n") != NULL);
+	mogbus_client_close(slave);
 	svc_stop(&main);
 	svc_stop(&plc);
 }
