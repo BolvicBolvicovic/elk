@@ -99,6 +99,14 @@
                 "docs/user/observability/metrics/mogbus-device-faults-total.md",
                 "docs/user/observability/metrics/mogbus-device-comm-errors-total.md"
               ]
+            },
+            {
+              "title": "Remotes",
+              "entries": [
+                "docs/user/observability/metrics/mogbus-remote-up.md",
+                "docs/user/observability/metrics/mogbus-remote-reply-age-seconds.md",
+                "docs/user/observability/metrics/mogbus-remote-requests-total.md"
+              ]
             }
           ]
         },
@@ -131,6 +139,12 @@
                 "docs/user/observability/api/api-list-actions.md",
                 "docs/user/observability/api/api-set-action-param.md"
               ]
+            },
+            {
+              "title": "Remotes",
+              "entries": [
+                "docs/user/observability/api/api-list-remotes.md"
+              ]
             }
           ]
         }
@@ -146,6 +160,7 @@
         "docs/user/library/library-hooks.md",
         "docs/user/library/library-lifetimes.md",
         "docs/user/library/library-client.md",
+        "docs/user/library/library-remotes.md",
         "docs/user/python/python-start.md",
         "docs/user/python/python-device.md",
         "docs/user/python/python-serve.md",
@@ -154,7 +169,8 @@
         "docs/user/python/python-lifetimes.md",
         "docs/user/python/python-testing.md",
         "docs/user/python/python-client.md",
-        "docs/user/python/python-asyncio.md"
+        "docs/user/python/python-asyncio.md",
+        "docs/user/python/python-remotes.md"
       ]
     },
     {
@@ -489,6 +505,22 @@
             }
           ]
         },
+        {
+          "index": "docs/user/config/remote/index.md",
+          "title": "Remotes",
+          "groups": [
+            {
+              "title": "Remotes",
+              "entries": [
+                "docs/user/config/remote/remote.md",
+                "docs/user/config/remote/remote-write.md",
+                "docs/user/config/remote/remote-read.md",
+                "docs/user/config/remote/remote-ok.md",
+                "docs/user/config/remote/remote-age-ms.md"
+              ]
+            }
+          ]
+        },
         {"page": "docs/user/config/errors.md", "errors": true, "errors_from": ["docs/user/config/format.md"]},
         "docs/user/command-line.md",
         {
@@ -499,7 +531,7 @@
           "pyapi": "python/mogbus/core.py",
           "title": "Python API",
           "groups": [
-            {"title": "Context and devices", "items": ["Context", "Device", "DeviceInfo", "PointInfo", "ActionInfo", "FaultInfo", "CustomFunctionCode", "Access", "Ramp", "Sine", "Lag", "Noise", "Degradation"]},
+            {"title": "Context and devices", "items": ["Context", "Device", "DeviceInfo", "PointInfo", "ActionInfo", "FaultInfo", "RemoteInfo", "CustomFunctionCode", "Access", "Ramp", "Sine", "Lag", "Noise", "Degradation"]},
             {"title": "Servers", "items": ["serve", "Served", "Server", "ServerOptions", "probe", "probe_or_raise", "RtuTiming", "rtu_timing", "Frame", "Connection"]},
             {"title": "Decoding frames", "items": ["decode_frame"]},
             {"title": "Register values", "items": ["registers_to_value", "value_to_registers", "registers_to_text", "text_to_registers"]},

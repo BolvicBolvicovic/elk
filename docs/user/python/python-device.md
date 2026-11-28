@@ -107,7 +107,7 @@ dev.add_forms("""
 """)
 ```
 
-The text is read as data and never evaluated, and means what it means in a config ([machines](../config/machines/index.md), [actions](../config/actions/index.md)). The points it names must exist when it is added. `(unit-id ...)`, `(any-unit ...)` and `(servers ...)` are rejected, and so is a fault of a kind the device already has (use `set_fault()`). A failing form raises `MogbusError` naming it; forms before it stay applied. Adding a machine restarts the machines of the device. A library built without the config parser raises `MogbusError` with status `UNSUPPORTED`.
+The text is read as data and never evaluated, and means what it means in a config ([machines](../config/machines/index.md), [actions](../config/actions/index.md)). The points it names, and the [remotes](python-remotes.md) it names, must exist when it is added. `(unit-id ...)`, `(any-unit ...)` and `(servers ...)` are rejected, and so is a fault of a kind the device already has (use `set_fault()`). A failing form raises `MogbusError` naming it; forms before it stay applied. Adding a machine restarts the machines of the device. A library built without the config parser raises `MogbusError` with status `UNSUPPORTED`.
 
 ## File records and a FIFO
 

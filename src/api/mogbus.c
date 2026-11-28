@@ -7,6 +7,7 @@
  * API itself never calls malloc.
  */
 #include "mogbus.h"
+#include "api/remote.h"
 #include "build_config.h"
 #include "client/client.h"
 #include "device/action.h"
@@ -96,6 +97,11 @@ _Static_assert(sizeof(((mogbus_device_info_t*)0)->custom_fcs) /
 _Static_assert((int)MOGBUS_LOG_TEXT == (int)LOG_FORMAT_TEXT &&
 	       (int)MOGBUS_LOG_JSON == (int)LOG_FORMAT_JSON, "log format enum");
 
+_Static_assert(MOGBUS_MAX_REMOTES == REMOTE_MAX, "remote limit");
+#if WITH_CONFIG
+_Static_assert((int)CONFIG_REMOTE_TCP == 0 && (int)CONFIG_REMOTE_ASCII == 7, "remote mode enum");
+#endif
+
 #define VERSION_STRING_(a, b, c)	#a "." #b "." #c
 #define VERSION_STRING(a, b, c)		VERSION_STRING_(a, b, c)
 
@@ -143,6 +149,7 @@ struct mogbus_t
 #endif
 	net_poll_group_t group;		/**< scratch of the shared wait of mogbus_step() */
 	view_t		view;		/**< live register view, open while a server asked for it */
+	remote_hub_t	remotes;	/**< PLCs the context is the master of, see mogbus_context_add_remote() */
 	device_t*	devices[SERVER_MAX_DEVICES];
 	u32		device_count;
 	mogbus_server_t* servers[MOGBUS_MAX_SERVERS];
@@ -226,6 +233,7 @@ mogbus_create(mogbus_t** out)
 	}
 	ctx->arena      = arena;
 	ctx->group.lock = &ctx->lock;
+	remote_hub_init(&ctx->remotes);
 	*out = ctx;
 	return MOGBUS_OK;
 }
@@ -241,6 +249,7 @@ mogbus_destroy(mogbus_t* ctx)
 			mogbus_server_close(ctx->servers[i]);
 	}
 	view_close(&ctx->view);
+	remote_hub_close(&ctx->remotes);
 	os_mutex_destroy(&ctx->lock);
 	arena_release(ctx->arena);	/* the context lives in its own arena */
 }
@@ -270,12 +279,77 @@ device_conflict(const mogbus_t* ctx, const device_t* dev)
 	return NULL;
 }
 
+/** @brief Text for people about where a remote is, e.g. "tcp 127.0.0.1:4242". */
+static void
+describe_endpoint(const mogbus_client_options_t* o, char* out, size_t size)
+{
+	static const char* const names[] = {
+		[MOGBUS_MODE_TCP] = "tcp", [MOGBUS_MODE_UDP] = "udp", [MOGBUS_MODE_RTU_TCP] = "rtu-tcp",
+		[MOGBUS_MODE_RTU_UDP] = "rtu-udp", [MOGBUS_MODE_ASCII_TCP] = "ascii-tcp",
+		[MOGBUS_MODE_ASCII_UDP] = "ascii-udp", [MOGBUS_MODE_RTU_DEVICE] = "rtu",
+		[MOGBUS_MODE_ASCII_DEVICE] = "ascii",
+	};
+	const char* mode = (unsigned)o->mode < sizeof(names) / sizeof(names[0]) && names[o->mode] ?
+			   names[o->mode] : "?";
+
+	if (o->mode == MOGBUS_MODE_RTU_DEVICE ||
+	    o->mode == MOGBUS_MODE_ASCII_DEVICE)
+		snprintf(out, size, "%s %s", mode, o->path ? o->path : "");
+	else
+		snprintf(out, size, "%s%s %s:%u", mode, o->tls_enabled ? "+tls" : "",
+			 o->host ? o->host : "127.0.0.1", o->port);
+}
+
 #if WITH_CONFIG
+/** @brief Opens the client of a (remote ...) of a config; false with the failure in ctx. */
+static bool
+open_config_remote(mogbus_t* ctx, const config_remote_t* r, client_t** out, char* endpoint, size_t size)
+{
+	static const mogbus_mode_t	modes[] = {
+		[CONFIG_REMOTE_TCP]       = MOGBUS_MODE_TCP,       [CONFIG_REMOTE_UDP]       = MOGBUS_MODE_UDP,
+		[CONFIG_REMOTE_RTU_TCP]   = MOGBUS_MODE_RTU_TCP,   [CONFIG_REMOTE_RTU_UDP]   = MOGBUS_MODE_RTU_UDP,
+		[CONFIG_REMOTE_ASCII_TCP] = MOGBUS_MODE_ASCII_TCP, [CONFIG_REMOTE_ASCII_UDP] = MOGBUS_MODE_ASCII_UDP,
+		[CONFIG_REMOTE_RTU]       = MOGBUS_MODE_RTU_DEVICE,
+		[CONFIG_REMOTE_ASCII]     = MOGBUS_MODE_ASCII_DEVICE,
+	};
+	mogbus_client_options_t	o = mogbus_client_options_defaults();
+	mogbus_client_t*	c = NULL;
+
+	o.mode            = modes[r->mode];
+	o.host            = r->host[0] ? r->host : "127.0.0.1";
+	o.port            = r->port;
+	o.path            = r->path;
+	o.baud            = r->baud;
+	o.data_bits       = r->data_bits;
+	o.parity          = (mogbus_parity_t)r->parity;
+	o.stop_bits       = r->stop_bits;
+	o.timeout_ms      = r->timeout_ms;
+	o.retries         = r->retries;
+	o.byte_timeout_ms = r->byte_timeout_ms;
+	o.tls_enabled     = r->tls;
+	o.tls_ca_file     = r->tls_ca_file[0] ? r->tls_ca_file : NULL;
+	o.tls_cert_file   = r->tls_cert_file[0] ? r->tls_cert_file : NULL;
+	o.tls_key_file    = r->tls_key_file[0] ? r->tls_key_file : NULL;
+	o.tls_server_name = r->tls_server_name[0] ? r->tls_server_name : NULL;
+	o.tls_verify      = r->tls ? r->tls_verify : true;
+	describe_endpoint(&o, endpoint, size);
+	if (mogbus_client_open(&o, &c) != MOGBUS_OK)
+	{
+		fail(ctx, MOGBUS_ERR_CONFIG, "remote '%s': %s", r->name, mogbus_last_error(NULL));
+		return false;
+	}
+	*out = (client_t*)c;
+	return true;
+}
+
 mogbus_result_t
 mogbus_load_config(mogbus_t* ctx, const char* path)
 {
 	config_t	loaded;
 	arena_t*	scratch = ARENA_ALLOC();
+	char		known[REMOTE_MAX][REMOTE_NAME_MAX];
+	client_t*	clients[REMOTE_MAX] = { NULL };
+	char		endpoints[REMOTE_MAX][96];
 	u32		pos;
 	mogbus_result_t	error   = MOGBUS_ERR_CONFIG;
 	LOCK(ctx);
@@ -283,7 +357,10 @@ mogbus_load_config(mogbus_t* ctx, const char* path)
 	pos = arena_pos(ctx->arena);
 	if (!scratch)
 		return fail(ctx, MOGBUS_ERR_NOMEM, "out of memory allocating scratch arena");
-	if (!config_load(ctx->arena, scratch, path, &loaded))
+	for (u32 i = 0; i < ctx->remotes.count; i++)
+		memcpy(known[i], ctx->remotes.remotes[i]->name, REMOTE_NAME_MAX);
+	if (!config_load_remotes(ctx->arena, scratch, path, (const char (*)[REMOTE_NAME_MAX])known,
+				 ctx->remotes.count, &loaded))
 	{
 		fail(ctx, MOGBUS_ERR_CONFIG, "%s", loaded.error);
 		goto done;
@@ -317,9 +394,27 @@ mogbus_load_config(mogbus_t* ctx, const char* path)
 			goto done;
 		}
 	}
+	for (u32 i = 0; i < loaded.remote_count; i++)
+	{
+		if (!open_config_remote(ctx, &loaded.remotes[i], &clients[i], endpoints[i], sizeof(endpoints[i])))
+			goto done;
+	}
+	for (u32 i = 0; i < loaded.remote_count; i++)
+	{
+		const char* text = remote_hub_add(&ctx->remotes, ctx->arena, loaded.remotes[i].name, clients[i],
+						  (u8)loaded.remotes[i].unit_id, endpoints[i]);
+
+		if (text)
+		{
+			fail(ctx, MOGBUS_ERR_CONFIG, "remote '%s': %s", loaded.remotes[i].name, text);
+			goto done;
+		}
+		clients[i] = NULL;
+	}
 	for (u32 i = 0; i < loaded.device_count; i++)
 	{
 		loaded.devices[i]->owner = ctx;
+		loaded.devices[i]->remote_ops = &ctx->remotes.ops;
 		ctx->devices[ctx->device_count++] = loaded.devices[i];
 	}
 	ctx->config     = loaded;
@@ -330,6 +425,8 @@ done:
 	/* Give back what a rejected load took from the context arena. */
 	if (error != MOGBUS_OK)
 		arena_pop_to(ctx->arena, pos);
+	for (u32 i = 0; i < REMOTE_MAX; i++)
+		client_free(clients[i]);
 	arena_release(scratch);
 	return error;
 }
@@ -342,6 +439,99 @@ mogbus_load_config(mogbus_t* ctx, const char* path)
 	return fail(ctx, MOGBUS_ERR_UNSUPPORTED, "built without config support");
 }
 #endif
+
+mogbus_result_t
+mogbus_context_add_remote(mogbus_t* ctx, const char* name, const mogbus_client_options_t* options,
+			  uint8_t unit_id)
+{
+	mogbus_client_t*	client = NULL;
+	char			endpoint[96];
+	const char*		text;
+	bool			serial;
+	LOCK(ctx);
+
+	if (!name ||
+	    !options)
+		return fail(ctx, MOGBUS_ERR_INVALID, "a remote needs a name and client options");
+	serial = options->mode == MOGBUS_MODE_RTU_DEVICE || options->mode == MOGBUS_MODE_ASCII_DEVICE;
+	if (!serial &&
+	    options->host &&
+	    !os_ip_is_literal(options->host))
+		return fail(ctx, MOGBUS_ERR_INVALID,
+			    "remote host '%s' must be an IP address (a name would be resolved while the servers wait)",
+			    options->host);
+	if (unit_id == 0 ||
+	    (options->mode != MOGBUS_MODE_TCP && options->mode != MOGBUS_MODE_UDP && unit_id > 247))
+		return fail(ctx, MOGBUS_ERR_INVALID, "remote unit id %u is outside the valid range", unit_id);
+	if (ctx->remotes.count >= REMOTE_MAX)
+		return fail(ctx, MOGBUS_ERR_INVALID, "too many remotes (max %d per context)", MOGBUS_MAX_REMOTES);
+	if (mogbus_client_open(options, &client) != MOGBUS_OK)
+		return fail(ctx, MOGBUS_ERR_INVALID, "%s", mogbus_last_error(NULL));
+	describe_endpoint(options, endpoint, sizeof(endpoint));
+	text = remote_hub_add(&ctx->remotes, ctx->arena, name, (client_t*)client, unit_id, endpoint);
+	if (text)
+	{
+		mogbus_client_close(client);
+		return fail(ctx, MOGBUS_ERR_INVALID, "remote '%s': %s", name, text);
+	}
+	return MOGBUS_OK;
+}
+
+size_t
+mogbus_remote_count(const mogbus_t* ctx)
+{
+	LOCK(ctx);
+	return ctx->remotes.count;
+}
+
+static mogbus_result_t
+fill_remote_info(const remote_t* r, mogbus_remote_info_t* out)
+{
+	u64 now = os_now_ms();
+
+	memset(out, 0, sizeof(*out));
+	snprintf(out->name, sizeof(out->name), "%s", r->name);
+	snprintf(out->endpoint, sizeof(out->endpoint), "%s", r->endpoint);
+	out->unit_id     = r->unit;
+	out->ok          = r->ok;
+	out->has_replied = r->ever;
+	out->age_ms      = r->ever && now > r->last_ok_ms ? now - r->last_ok_ms : 0;
+	out->sent        = r->sent;
+	out->replied     = r->replied;
+	out->failed      = r->failed;
+	out->dropped     = r->dropped;
+	out->queued      = r->count;
+	snprintf(out->last_error, sizeof(out->last_error), "%s", r->error);
+	return MOGBUS_OK;
+}
+
+mogbus_result_t
+mogbus_remote_info_at(const mogbus_t* ctx, size_t index, mogbus_remote_info_t* out)
+{
+	LOCK(ctx);
+
+	if (!ctx ||
+	    !out ||
+	    index >= ctx->remotes.count)
+		return MOGBUS_ERR_INVALID;
+	return fill_remote_info(ctx->remotes.remotes[index], out);
+}
+
+mogbus_result_t
+mogbus_remote_info(const mogbus_t* ctx, const char* name, mogbus_remote_info_t* out)
+{
+	u32 index;
+	LOCK(ctx);
+
+	if (!ctx ||
+	    !name ||
+	    !out)
+		return MOGBUS_ERR_INVALID;
+	index = remote_hub_find(&ctx->remotes, name);
+	if (index == REMOTE_MAX)
+		return MOGBUS_ERR_INVALID;
+	return fill_remote_info(ctx->remotes.remotes[index], out);
+}
 
 mogbus_result_t
 mogbus_add_device(mogbus_t* ctx, uint8_t unit_id, const char* name, mogbus_device_t** out)
@@ -360,6 +550,7 @@ mogbus_add_device(mogbus_t* ctx, uint8_t unit_id, const char* name, mogbus_devic
 		return fail(ctx, MOGBUS_ERR_NOMEM, "out of memory while creating a device");
 	dev->unit_id = unit_id;
 	dev->owner   = ctx;
+	dev->remote_ops = &ctx->remotes.ops;
 	strcpy(dev->name, name ? name : "unnamed");
 	ctx->devices[ctx->device_count++] = dev;
 	*out = (mogbus_device_t*)dev;
@@ -885,6 +1076,7 @@ mogbus_device_add_forms(mogbus_device_t* handle, const char* text)
 	device_t*	dev     = (device_t*)handle;
 	mogbus_t*	ctx     = dev ? dev->owner : NULL;
 	config_t	scratch_config;
+	char		known[REMOTE_MAX][REMOTE_NAME_MAX];
 	arena_t*	scratch = NULL;
 	mogbus_result_t	result  = MOGBUS_OK;
 	LOCK(owner_of(handle));
@@ -895,7 +1087,10 @@ mogbus_device_add_forms(mogbus_device_t* handle, const char* text)
 	scratch = ARENA_ALLOC();
 	if (!scratch)
 		return fail(ctx, MOGBUS_ERR_NOMEM, "out of memory allocating scratch arena");
-	if (!config_add_forms(scratch, text, dev, &scratch_config))
+	for (u32 i = 0; i < ctx->remotes.count; i++)
+		memcpy(known[i], ctx->remotes.remotes[i]->name, REMOTE_NAME_MAX);
+	if (!config_add_forms(scratch, text, (const char (*)[REMOTE_NAME_MAX])known, ctx->remotes.count,
+			      dev, &scratch_config))
 		result = fail(ctx, MOGBUS_ERR_CONFIG, "%s", scratch_config.error);
 	arena_release(scratch);
 	return result;
@@ -1487,6 +1682,7 @@ create_server(mogbus_t* ctx, server_options_t o, mogbus_server_t** out)
 	}
 	s->ctx        = ctx;
 	s->server.obs.lock = &ctx->lock;
+	s->server.obs.wait_hook = remote_hub_wait_hook(&ctx->remotes);
 	s->in_use     = true;
 	s->frame_fn   = NULL;
 	s->frame_user = NULL;

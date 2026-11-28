@@ -22,6 +22,8 @@ typedef enum net_close_reason_t net_close_reason_t;
 typedef struct net_obs_t net_obs_t;
 typedef enum net_poll_phase_t net_poll_phase_t;
 typedef struct net_poll_group_t net_poll_group_t;
+typedef struct net_wait_hook_t net_wait_hook_t;
+typedef struct net_remote_stat_t net_remote_stat_t;
 
 /** @brief Limits of the metrics and HTTP endpoint. */
 enum
@@ -36,6 +38,7 @@ enum
 	NET_OBS_HOSTS_MAX	= 256,	/**< allowed Host names, comma-separated, with the NUL */
 	NET_OBS_HOSTS_COUNT	= 8,	/**< most allowed Host names */
 	NET_OBS_HTTP_TIMEOUT_MS	= 2000,	/**< a connection must be done within this */
+	NET_OBS_REMOTES_MAX	= 8,	/**< remotes shown by the metrics and the control API */
 	NET_OBS_POLL_MAX	= 64,	/**< transport fds plus endpoint fds per wait */
 	NET_OBS_GROUP_MAX	= 512,	/**< most entries one shared group wait takes (8 servers of 38 entries each fit) */
 };
@@ -114,6 +117,40 @@ typedef void (*net_conn_fn)(void* user, u64 id, const char* peer, net_close_reas
 /** @brief Upper bounds of the response latency histogram, in milliseconds. */
 extern const u32 NET_OBS_LATENCY_MS[NET_OBS_LATENCY_BUCKETS];
 
+/** @brief State of one remote (a PLC the context is the master of) for the metrics and the control API. */
+struct net_remote_stat_t
+{
+	char	name[32];
+	bool	ok;		/**< the last request got a reply */
+	bool	replied;	/**< a reply has arrived at least once */
+	u64	age_ms;		/**< since that reply */
+	u64	sent;
+	u64	answered;	/**< replies without an exception */
+	u64	failed;
+	u64	dropped;
+	u32	queued;
+	char	error[256];	/**< why the last request failed; "" otherwise */
+};
+
+/**
+ * @brief Lets the host add descriptors to every wait of a server and run its own non-blocking
+ *        work when the wait returns (the API uses it to step the remotes of a context), and
+ *        reports the state of those remotes.
+ *
+ * Both functions run with the context lock held, in every phase of a group step that waits or
+ * gathers, so they must be cheap and idempotent. NULL functions do nothing.
+ */
+struct net_wait_hook_t
+{
+	void*	user;
+	/** @brief Appends at most `cap` entries to `out`, lowers `*timeout_ms` to its own next deadline; returns how many. */
+	u32	(*gather)(void* user, os_wait_entry_t* out, u32 cap, u64 now_ms, int* timeout_ms);
+	/** @brief Runs after the wait returned (events or timeout). */
+	void	(*ready)(void* user, u64 now_ms);
+	/** @brief Fills the state of the remotes for the metrics and the control API; returns how many. */
+	u32	(*remotes)(void* user, net_remote_stat_t* out, u32 cap, u64 now_ms);
+};
+
 /**
  * @brief Observability state of one server.
  *
@@ -128,6 +165,7 @@ struct net_obs_t
 	_Atomic bool	ready;		/**< serving; false before start and once stopping (stop may come from another thread) */
 	os_mutex_t*	lock;		/**< context lock, released around the wait in net_poll(); NULL = none */
 	net_poll_group_t* group;	/**< shared wait while a group step runs, else NULL */
+	net_wait_hook_t	wait_hook;	/**< extra descriptors and work around the wait, set by the host after net_obs_init() */
 	net_frame_fn	frame_fn;	/**< frame hook, or NULL; set by the host after net_obs_init() */
 	void*		frame_user;
 	net_conn_fn	conn_fn;	/**< connection hook, or NULL; set by the host after net_obs_init() */

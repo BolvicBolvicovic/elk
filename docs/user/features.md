@@ -12,6 +12,7 @@ The features at a glance: protocols, data types, behaviours, faults, observabili
 | Clients | Up to 32 TCP connections at a time; UDP modes answer any number of peers on one socket. A delayed response never blocks other clients. |
 | Writes | Clients can write coils and holding registers, except points marked `(access read-only)`. Writing a ramp freezes it at the written value. |
 | Observability | `(server (http ...))` serves `/healthz`, `/readyz` and Prometheus `/metrics`; `--log-format json` writes one JSON object per log line, with structured request events under `-v`. `(http (control on))` adds an opt-in JSON API to read and write registers and set or clear faults while the server runs. |
+| Remotes | `(remote "plc" ...)` makes mogbus the master of a real PLC behind its slave side: actions and machines `remote-write`, `remote-read` and check `remote-ok?` without ever blocking a server, so you see how the PLC behaves when its master acts on problematic devices. |
 | Embedding | `libmogbus.a` / `libmogbus.so` with a small C API (`include/mogbus.h`), and a Python package on top of it (`python/`, for pytest and scripts); both include a Modbus client (master) for every network transport and serial lines, with typed calls, raw requests, timeouts, retries and reconnects; the `mogbus` binary is itself a client of the C API. |
 
 ## How it is built

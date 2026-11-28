@@ -5,6 +5,7 @@
 #include "config/config.h"
 #include "config/config_device.h"
 #include "config/config_machine.h"
+#include "config/config_remote.h"
 #include "device/machine.h"
 #include "os/os_serial.h"
 #include "os/os_socket.h"
@@ -689,7 +690,7 @@ parse_top_level_form(form_ctx_t* ctx, s7_pointer form, arena_t* arena, u64 now_m
 	const char*	head = form_head_name(form);
 
 	if (!head)
-		return form_fail(ctx, "expected (server ...) or (device ...), got %s", form_text(ctx, form));
+		return form_fail(ctx, "expected (server ...), (remote ...) or (device ...), got %s", form_text(ctx, form));
 
 	if (strcmp(head, "server") == 0)
 	{
@@ -707,8 +708,11 @@ parse_top_level_form(form_ctx_t* ctx, s7_pointer form, arena_t* arena, u64 now_m
 	if (strcmp(head, "define-action") == 0)
 		return config_action_define(ctx, form);
 
+	if (strcmp(head, "remote") == 0)
+		return true;	/* read before the devices, see parse_forms() */
+
 	if (strcmp(head, "device") != 0)
-		return form_fail(ctx, "unknown top-level form '%s'. Use (server ...), (define-action ...) or (device ...)", head);
+		return form_fail(ctx, "unknown top-level form '%s'. Use (server ...), (remote ...), (define-action ...) or (device ...)", head);
 
 	if (config->device_count >= SERVER_MAX_DEVICES)
 		return form_fail(ctx, "too many devices (max %d)", SERVER_MAX_DEVICES);
@@ -722,6 +726,16 @@ parse_forms(form_ctx_t* ctx, s7_pointer forms, arena_t* arena, config_t* config)
 {
 	u64	now_ms = os_now_ms();
 
+	/* Remotes first, so an action may name one declared further down the file. */
+	for (s7_pointer p = forms; s7_is_pair(p); p = s7_cdr(p))
+	{
+		const char* head = form_head_name(s7_car(p));
+
+		if (head &&
+		    strcmp(head, "remote") == 0 &&
+		    !config_remote_parse(ctx, s7_car(p), config))
+			return false;
+	}
 	for (s7_pointer p = forms; s7_is_pair(p); p = s7_cdr(p))
 	{
 		if (!parse_top_level_form(ctx, s7_car(p), arena, now_ms, config))
@@ -816,12 +830,23 @@ read_forms(form_ctx_t* ctx, const char* text, s7_pointer* forms)
 bool
 config_load(arena_t* persistent, arena_t* scratch, const char* path, config_t* out)
 {
-	form_ctx_t	ctx    = { .sc = NULL, .scratch = scratch, .machine_state = NULL };
+	return config_load_remotes(persistent, scratch, path, NULL, 0, out);
+}
+
+bool
+config_load_remotes(arena_t* persistent, arena_t* scratch, const char* path,
+		    const char (*known)[REMOTE_NAME_MAX], u32 known_count, config_t* out)
+{
+	form_ctx_t	ctx    = { .sc = NULL, .scratch = scratch, .machine_state = NULL,
+				   .remote_count = known_count };
 	s7_pointer	forms  = NULL;
 	char*		text   = readfile(scratch, path);
 	bool		ok     = false;
 
 	memset(out, 0, sizeof(*out));
+	out->remote_base = known_count;
+	for (u32 i = 0; i < known_count && i < REMOTE_MAX; i++)
+		memcpy(ctx.remote_names[i], known[i], REMOTE_NAME_MAX);
 	if (!text)
 		form_fail(&ctx, "cannot read file '%s'", path);
 	else if (!(ctx.sc = s7_init()))
@@ -837,13 +862,17 @@ config_load(arena_t* persistent, arena_t* scratch, const char* path, config_t* o
 }
 
 bool
-config_add_forms(arena_t* scratch, const char* text, device_t* dev, config_t* out)
+config_add_forms(arena_t* scratch, const char* text, const char (*known)[REMOTE_NAME_MAX],
+		 u32 known_count, device_t* dev, config_t* out)
 {
-	form_ctx_t	ctx    = { .sc = NULL, .scratch = scratch, .machine_state = NULL };
+	form_ctx_t	ctx    = { .sc = NULL, .scratch = scratch, .machine_state = NULL,
+				   .remote_count = known_count };
 	s7_pointer	forms  = NULL;
 	bool		ok     = false;
 
 	memset(out, 0, sizeof(*out));
+	for (u32 i = 0; i < known_count && i < REMOTE_MAX; i++)
+		memcpy(ctx.remote_names[i], known[i], REMOTE_NAME_MAX);
 	if (!(ctx.sc = s7_init()))
 		form_fail(&ctx, "cannot start the Scheme reader");
 	else

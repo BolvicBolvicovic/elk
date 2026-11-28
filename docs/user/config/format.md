@@ -28,19 +28,20 @@ produce an error message.
 
 ```scheme
 (server ...)    ; optional; several, each with (id "NAME"), run together
+(remote ...)    ; optional; PLCs mogbus is the master of, up to 8
 
 (device ...)    ; one or more
 (device ...)
 ```
 
-Anything else at the top level is rejected with `unknown top-level form`: only `(server ...)` and
-`(device ...)` are allowed there. `mogbus --check FILE` reads the file, reports the first problem
+Anything else at the top level is rejected with `unknown top-level form`: only `(server ...)`, `(remote ...)`,
+`(define-action ...)` and `(device ...)` are allowed there. `mogbus --check FILE` reads the file, reports the first problem
 and exits. Messages say what is wrong and show the entry; every entry page lists its own messages
 under Errors, and the [error index](errors.md) lists them all.
 
 ## Errors
 
-- `unknown top-level form`: only `(server ...)` and `(device ...)` are allowed at the top level of the file.
+- `unknown top-level form`: only `(server ...)`, `(remote ...)`, `(define-action ...)` and `(device ...)` are allowed at the top level of the file.
 
 ## How to read the reference
 
@@ -54,6 +55,7 @@ The reference has one page per key or form, grouped by where the key is written:
 | [Behaviours](behaviours/index.md) | How a point's value moves: static, ramp, sine, lag, clock, noise, degradation |
 | [Faults](faults/index.md) | `(fault ...)`: delays, drops, exceptions, corruption, disconnects, restarts |
 | [Machines](machines/index.md) | `(machine ...)`: scripted state machines that drive points |
+| [Remotes](remote/index.md) | `(remote ...)`: real PLCs that actions and machines write to and read from |
 
 Each page starts with a one-sentence summary. After it, only the sections that apply appear, always
 in this order: Syntax (the form), Default, Valid in (where the key may be written), Behaviour,

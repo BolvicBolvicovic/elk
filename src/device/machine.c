@@ -3,6 +3,7 @@
  * @brief Machine runtime: states, transitions, timers and on-write handlers, evaluated at request time.
  */
 #include "device/machine.h"
+#include "device/remote.h"
 #include "util/log.h"
 #include <math.h>
 #include <stdarg.h>
@@ -132,6 +133,12 @@ validate_expr(const machine_def_t* def, u16 root, const char* machine, const cha
 	case EXPR_NOW_MS:
 	case EXPR_ELAPSED_MS:
 		*out = VAL_NUM;
+		break;
+	case EXPR_REMOTE_OK:
+	case EXPR_REMOTE_AGE_MS:
+		if (node->address >= REMOTE_MAX)
+			return machine_error(machine, state, "remote index is out of range");
+		*out = node->kind == EXPR_REMOTE_OK ? VAL_BOOL : VAL_NUM;
 		break;
 	case EXPR_ADD:
 	case EXPR_SUB:
@@ -290,10 +297,31 @@ validate_statement(const machine_def_t* def, u16 index, const char* machine, con
 
 	switch (stmt->kind)
 	{
-	case STMT_SET:
+	case STMT_REMOTE_WRITE:
 		error = validate_expr(def, stmt->expr_root, machine, state, v, &value_type);
 		if (error)
 			return error;
+		if (stmt->remote >= REMOTE_MAX ||
+		    (stmt->remote_space != SPACE_COIL && stmt->remote_space != SPACE_HOLDING))
+			return machine_error(machine, state, "remote-write needs a remote and a coil or holding point");
+		if (value_type != (space_is_bit((space_kind_t)stmt->remote_space) ? VAL_BOOL : VAL_NUM))
+			return machine_error(machine, state, "remote-write value has the wrong type");
+		break;
+	case STMT_SET:
+	case STMT_REMOTE_READ:
+		if (stmt->kind == STMT_REMOTE_READ)
+		{
+			if (stmt->remote >= REMOTE_MAX ||
+			    stmt->remote_space >= SPACE_COUNT)
+				return machine_error(machine, state, "remote-read needs a remote and a point");
+			value_type = space_is_bit((space_kind_t)stmt->remote_space) ? VAL_BOOL : VAL_NUM;
+		}
+		else
+		{
+			error = validate_expr(def, stmt->expr_root, machine, state, v, &value_type);
+			if (error)
+				return error;
+		}
 		if (stmt->target_kind == TARGET_VAR)
 		{
 			if (stmt->var_index >= def->var_count)
@@ -566,7 +594,8 @@ validate_state_register_targets(const validation_t* v)
 			const machine_stmt_t* stmt = &def->statements[i];
 			u32 index = 0;
 
-			if (stmt->kind != STMT_SET || stmt->target_kind != TARGET_POINT)
+			if ((stmt->kind != STMT_SET && stmt->kind != STMT_REMOTE_READ) ||
+			    stmt->target_kind != TARGET_POINT)
 				continue;
 			index = device_find_point(v->dev, (space_kind_t)stmt->space, stmt->address);
 			if (index != DEVICE_MAX_POINTS && v->reg_owner[index] != 0)
@@ -614,7 +643,8 @@ mark_point_owner(device_t* dev, const machine_def_t* def, u16 index, u8* seen)
 		return;
 	seen[index] = 1;
 	stmt = &def->statements[index];
-	if (stmt->kind == STMT_SET && stmt->target_kind == TARGET_POINT)
+	if ((stmt->kind == STMT_SET || stmt->kind == STMT_REMOTE_READ) &&
+	    stmt->target_kind == TARGET_POINT)
 	{
 		point = device_find_point(dev, (space_kind_t)stmt->space, stmt->address);
 		if (point != DEVICE_MAX_POINTS)
@@ -745,8 +775,40 @@ machine_exec_statements(device_t* dev, const machine_stmt_t* statements, const e
 		const machine_stmt_t* stmt = &statements[first + i];
 		val_t value = { 0 };
 
+		if (stmt->kind == STMT_REMOTE_READ)
+		{
+			remote_dest_t dest = {
+				.dev = dev,
+				.to_point = stmt->target_kind == TARGET_POINT,
+				.host = host_writes,
+				.space = stmt->space,
+				.address = stmt->address,
+				.var = stmt->target_kind == TARGET_VAR ? &ctx->vars[stmt->var_index] : NULL,
+			};
+
+			if (dev->remote_ops)
+				(void)dev->remote_ops->read(dev->remote_ops->user, stmt->remote, stmt->remote_unit,
+							    (space_kind_t)stmt->remote_space,
+							    stmt->remote_address, &dest);
+			continue;
+		}
 		if (!expr_eval(nodes, stmt->expr_root, ctx, &value))
 			return false;
+		if (stmt->kind == STMT_REMOTE_WRITE)
+		{
+			/* A holding register takes -32768..65535; the request is queued, never awaited. */
+			if (value.type == VAL_NUM &&
+			    !(value.n >= -32768.0 && value.n <= 65535.0))
+			{
+				ctx->failure = EXPR_FAIL_RANGE;
+				return false;
+			}
+			if (dev->remote_ops)
+				(void)dev->remote_ops->write(dev->remote_ops->user, stmt->remote, stmt->remote_unit,
+							     (space_kind_t)stmt->remote_space,
+							     stmt->remote_address, &value);
+			continue;
+		}
 		if (stmt->kind == STMT_SET)
 		{
 			if (stmt->target_kind == TARGET_VAR)

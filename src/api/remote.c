@@ -1,0 +1,338 @@
+/**
+ * @file
+ * @brief Remotes of a context: queues, stepwise requests and delivery of replies.
+ */
+#include "api/remote.h"
+#include "os/os_time.h"
+#include "util/log.h"
+#include <stdio.h>
+#include <string.h>
+
+static remote_hub_t*
+hub_of(void* user)
+{
+	return user;
+}
+
+static void
+pump_one(remote_t* r, u64 now_ms);
+
+/* Queues one request and starts it at once when the remote is idle; false (counted, logged once)
+ * when the queue is full or the remote unknown. */
+static bool
+enqueue(remote_hub_t* hub, u8 index, remote_request_t* req, u8 unit)
+{
+	remote_t* r = index < hub->count ? hub->remotes[index] : NULL;
+
+	if (!r)
+		return false;
+	req->unit = unit ? unit : r->unit;
+	if (r->count >= REMOTE_QUEUE_MAX)
+	{
+		r->dropped++;
+		if (!r->drop_logged)
+		{
+			r->drop_logged = true;
+			LOG_WARN("remote '%s': request queue full (%d), dropping requests (logged once)",
+				 r->name, REMOTE_QUEUE_MAX);
+		}
+		return false;
+	}
+	r->queue[(r->head + r->count++) % REMOTE_QUEUE_MAX] = *req;
+	pump_one(r, os_now_ms());
+	return true;
+}
+
+static bool
+op_write(void* user, u8 remote, u8 unit, space_kind_t space, u32 address, const val_t* value)
+{
+	remote_request_t	req = { .write = true, .space = (u8)space, .pdu_len = 5 };
+	u16			raw;
+
+	if (value->type == VAL_BOOL)
+		raw = value->b ? 0xFF00 : 0x0000;
+	else
+		raw = (u16)((s64)(value->n < 0 ? value->n - 0.5 : value->n + 0.5) & 0xFFFF);
+	req.pdu[0] = space == SPACE_COIL ? 0x05 : 0x06;
+	req.pdu[1] = (u8)(address >> 8);
+	req.pdu[2] = (u8)address;
+	req.pdu[3] = (u8)(raw >> 8);
+	req.pdu[4] = (u8)raw;
+	return enqueue(hub_of(user), remote, &req, unit);
+}
+
+static bool
+op_read(void* user, u8 remote, u8 unit, space_kind_t space, u32 address, const remote_dest_t* dest)
+{
+	static const u8		codes[SPACE_COUNT] = {
+		[SPACE_COIL] = 0x01, [SPACE_DISCRETE] = 0x02, [SPACE_INPUT] = 0x04, [SPACE_HOLDING] = 0x03,
+	};
+	remote_request_t	req = { .write = false, .space = (u8)space, .pdu_len = 5, .dest = *dest };
+
+	req.pdu[0] = codes[space];
+	req.pdu[1] = (u8)(address >> 8);
+	req.pdu[2] = (u8)address;
+	req.pdu[3] = 0;
+	req.pdu[4] = 1;
+	return enqueue(hub_of(user), remote, &req, unit);
+}
+
+static bool
+op_ok(void* user, u8 remote)
+{
+	remote_hub_t* hub = hub_of(user);
+
+	return remote < hub->count && hub->remotes[remote]->ok;
+}
+
+static f64
+op_age_ms(void* user, u8 remote, u64 now_ms)
+{
+	remote_hub_t*	hub = hub_of(user);
+	remote_t*	r   = remote < hub->count ? hub->remotes[remote] : NULL;
+
+	if (!r || !r->ever)
+		return REMOTE_AGE_NEVER;
+	return (f64)(now_ms > r->last_ok_ms ? now_ms - r->last_ok_ms : 0);
+}
+
+void
+remote_hub_init(remote_hub_t* hub)
+{
+	memset(hub, 0, sizeof(*hub));
+	hub->ops = (remote_ops_t){ .user = hub, .write = op_write, .read = op_read, .ok = op_ok,
+				   .age_ms = op_age_ms };
+}
+
+const char*
+remote_hub_add(remote_hub_t* hub, arena_t* arena, const char* name, client_t* client, u8 unit,
+	       const char* endpoint)
+{
+	remote_t* r = NULL;
+
+	if (!name ||
+	    name[0] == '\0' ||
+	    strlen(name) >= REMOTE_NAME_MAX ||
+	    strspn(name, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-_") != strlen(name))
+		return "a remote name is 1 to 31 letters, digits, '.', '-' or '_'";
+	if (remote_hub_find(hub, name) != REMOTE_MAX)
+		return "a remote with this name already exists";
+	if (hub->count >= REMOTE_MAX)
+		return "too many remotes (max 8 per context)";
+	r = ARENA_PUSH_ARRAY_ALIGNED(arena, remote_t, 1, 16);
+	if (!r)
+		return "out of memory while creating a remote";
+	memset(r, 0, sizeof(*r));
+	strcpy(r->name, name);
+	r->client = client;
+	r->unit   = unit;
+	snprintf(r->endpoint, sizeof(r->endpoint), "%s", endpoint);
+	hub->remotes[hub->count++] = r;
+	return NULL;
+}
+
+u32
+remote_hub_find(const remote_hub_t* hub, const char* name)
+{
+	for (u32 i = 0; i < hub->count; i++)
+	{
+		if (strcmp(hub->remotes[i]->name, name) == 0)
+			return i;
+	}
+	return REMOTE_MAX;
+}
+
+void
+remote_hub_close(remote_hub_t* hub)
+{
+	for (u32 i = 0; i < hub->count; i++)
+	{
+		client_free(hub->remotes[i]->client);
+		hub->remotes[i]->client = NULL;
+	}
+}
+
+/* Puts a read reply in its destination: the value of the one coil or register asked for. */
+static void
+deliver(remote_t* r, const remote_request_t* req, const u8* reply, u32 len)
+{
+	const remote_dest_t*	d = &req->dest;
+	bool			bit = req->space == SPACE_COIL || req->space == SPACE_DISCRETE;
+	val_t			value;
+	bool			ok;
+
+	if (bit)
+		value = (val_t){ .type = VAL_BOOL, .b = (reply[2] & 1) != 0 };
+	else
+		value = (val_t){ .type = VAL_NUM, .n = (f64)(((u32)reply[2] << 8) | reply[3]) };
+	(void)len;
+	if (!d->to_point)
+	{
+		*d->var = value;
+		return;
+	}
+	ok = d->host ?
+	     device_set_point_host(d->dev, (space_kind_t)d->space, d->address, &value) :
+	     device_set_point(d->dev, (space_kind_t)d->space, d->address, &value);
+	if (!ok &&
+	    !r->deliver_logged)
+	{
+		r->deliver_logged = true;
+		LOG_WARN("remote '%s': cannot store a reply in %s %u of device '%s' (logged once)", r->name,
+			 space_name((space_kind_t)d->space), d->address, d->dev->name);
+	}
+}
+
+static void
+complete(remote_t* r, client_status_t st, const u8* reply, u32 len, u64 now_ms)
+{
+	bool answered = st == CLIENT_OK || st == CLIENT_EXCEPTION;
+
+	r->busy = false;
+	if (st == CLIENT_OK &&
+	    !r->current.write)
+	{
+		/* A read of one point answers with a byte count and its data. */
+		bool bit = r->current.space == SPACE_COIL || r->current.space == SPACE_DISCRETE;
+
+		if (len < (bit ? 3u : 4u) ||
+		    reply[1] != (bit ? 1u : 2u))
+		{
+			client_set_error(r->client, "malformed reply to a read of one point");
+			st       = CLIENT_FRAME;
+			answered = false;
+		}
+		else
+			deliver(r, &r->current, reply, len);
+	}
+	if (answered)
+	{
+		r->ok         = true;
+		r->ever       = true;
+		r->last_ok_ms = now_ms;
+		if (r->down_logged)
+			LOG_INFO("remote '%s' answers again", r->name);
+		r->down_logged = false;
+	}
+	else
+		r->ok = false;
+	if (st == CLIENT_OK)
+	{
+		r->replied++;
+		r->error[0] = '\0';
+		return;
+	}
+	r->failed++;
+	snprintf(r->error, sizeof(r->error), "%s", client_error(r->client));
+	if (!r->down_logged &&
+	    !answered)
+	{
+		r->down_logged = true;
+		LOG_WARN("remote '%s': %s", r->name, r->error);
+	}
+}
+
+/* Starts the next queued request when idle and steps the one in flight, until one has to wait. */
+static void
+pump_one(remote_t* r, u64 now_ms)
+{
+	for (u32 guard = 0; guard <= REMOTE_QUEUE_MAX; guard++)
+	{
+		u8		reply[16];
+		u32		len = 0;
+		client_status_t	st;
+
+		if (!r->busy)
+		{
+			if (r->count == 0)
+				return;
+			r->current = r->queue[r->head];
+			r->head    = (r->head + 1) % REMOTE_QUEUE_MAX;
+			r->count--;
+			r->sent++;
+			r->busy = true;
+			st = client_begin(r->client, r->current.unit, r->current.pdu, r->current.pdu_len);
+			if (st != CLIENT_OK)
+			{
+				complete(r, st, reply, 0, now_ms);
+				continue;
+			}
+		}
+		st = client_step(r->client, reply, sizeof(reply), &len);
+		if (st == CLIENT_PENDING)
+			return;
+		complete(r, st, reply, len, now_ms);
+	}
+}
+
+void
+remote_hub_pump(remote_hub_t* hub, u64 now_ms)
+{
+	for (u32 i = 0; i < hub->count; i++)
+		pump_one(hub->remotes[i], now_ms);
+}
+
+static u32
+wait_gather(void* user, os_wait_entry_t* out, u32 cap, u64 now_ms, int* timeout_ms)
+{
+	remote_hub_t*	hub = hub_of(user);
+	u32		n   = 0;
+
+	remote_hub_pump(hub, now_ms);
+	for (u32 i = 0; i < hub->count && n < cap; i++)
+	{
+		remote_t*	r = hub->remotes[i];
+		os_wait_entry_t	e;
+		u64		until = 0;
+		u64		left;
+
+		if (!r->busy ||
+		    !client_wait_entry(r->client, &e, &until))
+			continue;
+		left = until > now_ms ? until - now_ms : 0;
+		if (*timeout_ms < 0 || left < (u64)*timeout_ms)
+			*timeout_ms = (int)left;
+		if (os_socket_valid(e.fd))
+			out[n++] = e;
+	}
+	return n;
+}
+
+static void
+wait_ready(void* user, u64 now_ms)
+{
+	remote_hub_pump(hub_of(user), now_ms);
+}
+
+static u32
+wait_remotes(void* user, net_remote_stat_t* out, u32 cap, u64 now_ms)
+{
+	remote_hub_t*	hub = hub_of(user);
+	u32		n   = hub->count < cap ? hub->count : cap;
+
+	for (u32 i = 0; i < n; i++)
+	{
+		const remote_t* r = hub->remotes[i];
+
+		out[i] = (net_remote_stat_t){
+			.ok       = r->ok,
+			.replied  = r->ever,
+			.age_ms   = r->ever && now_ms > r->last_ok_ms ? now_ms - r->last_ok_ms : 0,
+			.sent     = r->sent,
+			.answered = r->replied,
+			.failed   = r->failed,
+			.dropped  = r->dropped,
+			.queued   = r->count,
+		};
+		snprintf(out[i].name, sizeof(out[i].name), "%s", r->name);
+		snprintf(out[i].error, sizeof(out[i].error), "%s", r->error);
+	}
+	return n;
+}
+
+net_wait_hook_t
+remote_hub_wait_hook(remote_hub_t* hub)
+{
+	return (net_wait_hook_t){ .user = hub, .gather = wait_gather, .ready = wait_ready,
+				  .remotes = wait_remotes };
+}

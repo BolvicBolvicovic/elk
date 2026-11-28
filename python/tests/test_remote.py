@@ -1,0 +1,112 @@
+"""Context.add_remote(): mogbus as the master of a PLC behind its slave side."""
+import os
+import socket
+import tempfile
+import time
+import unittest
+
+import mogbus
+from mogbus import Client, MogbusError
+
+
+def free_port():
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+def wait_for(check, seconds=3.0):
+    end = time.time() + seconds
+    while time.time() < end:
+        if check():
+            return True
+        time.sleep(0.01)
+    return check()
+
+
+CONFIG = """
+(device (unit-id 1)
+  (coil 0 (static #f)
+    (on-write (when self
+      (remote-write "plc" (holding 5) 7)
+      (remote-read "plc" (input 3) (into (holding 7))))))
+  (holding 7 (static 0))
+  (coil 2 (static #f) (on-read (set! self (remote-ok? "plc")))))
+"""
+
+
+class RemoteTest(unittest.TestCase):
+    def plc(self):
+        ctx = mogbus.Context()
+        self.addCleanup(ctx.close)
+        dev = ctx.add_device(1, "plc")
+        dev.add_point("holding", 5, "u16", 0)
+        dev.add_point("input", 3, "u16", 1234)
+        port = free_port()
+        self.addCleanup(ctx.serve(mode="tcp", port=port).start().close)
+        return ctx, port
+
+    def test_remote_state_and_actions(self):
+        _, plc_port = self.plc()
+        ctx = mogbus.Context()
+        self.addCleanup(ctx.close)
+        info = ctx.add_remote("plc", port=plc_port, timeout_ms=500)
+        self.assertEqual((info.name, info.ok, info.age_ms, info.sent, info.unit_id), ("plc", False, None, 0, 1))
+        self.assertEqual(info.endpoint, f"tcp 127.0.0.1:{plc_port}")
+        with tempfile.NamedTemporaryFile("w", suffix=".scm", delete=False) as f:
+            f.write(CONFIG)
+        self.addCleanup(os.unlink, f.name)
+        ctx.load_config(f.name)
+        port = free_port()
+        self.addCleanup(ctx.serve(mode="tcp", port=port).start().close)
+
+        with Client(port=port) as slave, Client(port=plc_port) as direct:
+            self.assertEqual(slave.read_coils(2, 1, unit=1), [False])
+            slave.write_coil(0, True, unit=1)
+            self.assertTrue(wait_for(lambda: direct.read_holding_registers(5, 1, unit=1) == [7]))
+            self.assertTrue(wait_for(lambda: slave.read_holding_registers(7, 1, unit=1) == [1234]))
+            self.assertTrue(wait_for(lambda: slave.read_coils(2, 1, unit=1) == [True]))
+        info = ctx.remote("plc")
+        self.assertTrue(info.ok)
+        self.assertEqual((info.sent, info.replied, info.failed, info.dropped), (2, 2, 0, 0))
+        self.assertIsNotNone(info.age_ms)
+        self.assertEqual([r.name for r in ctx.remotes], ["plc"])
+
+    def test_errors(self):
+        with mogbus.Context() as ctx:
+            ctx.add_remote("plc", port=4242)
+            with self.assertRaises(MogbusError):
+                ctx.add_remote("plc", port=4242)
+            with self.assertRaises(MogbusError):
+                ctx.add_remote("bad name", port=4242)
+            with self.assertRaises(MogbusError) as raised:
+                ctx.add_remote("named", host="plc.example", port=4242)
+            self.assertIn("IP address", str(raised.exception))
+            with self.assertRaises(MogbusError):
+                ctx.add_remote("serial", mode="rtu-device")
+            with self.assertRaises(MogbusError):
+                ctx.remote("nope")
+            self.assertEqual(len(ctx.remotes), 1)
+
+    def test_a_dead_plc_shows_in_the_state(self):
+        ctx = mogbus.Context()
+        self.addCleanup(ctx.close)
+        ctx.add_remote("plc", port=free_port(), timeout_ms=200)
+        with tempfile.NamedTemporaryFile("w", suffix=".scm", delete=False) as f:
+            f.write(CONFIG)
+        self.addCleanup(os.unlink, f.name)
+        ctx.load_config(f.name)
+        port = free_port()
+        self.addCleanup(ctx.serve(mode="tcp", port=port).start().close)
+        with Client(port=port) as slave:
+            start = time.time()
+            slave.write_coil(0, True, unit=1)
+            self.assertLess(time.time() - start, 0.15)
+            self.assertTrue(wait_for(lambda: ctx.remote("plc").failed >= 2))
+        info = ctx.remote("plc")
+        self.assertFalse(info.ok)
+        self.assertIn("connect", info.last_error)
+
+
+if __name__ == "__main__":
+    unittest.main()

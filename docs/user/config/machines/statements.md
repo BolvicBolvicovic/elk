@@ -1,6 +1,6 @@
 # Machine statements
 
-The statements a handler can contain: `set!`, `when` and `unless`.
+The statements a handler can contain: `set!`, `when` and `unless`, and the [remote](../remote/index.md) statements `remote-write` and `remote-read`.
 
 ## Syntax
 
@@ -8,6 +8,8 @@ The statements a handler can contain: `set!`, `when` and `unless`.
 (set! TARGET EXPR)
 (when EXPR STATEMENT ...)
 (unless EXPR STATEMENT ...)
+(remote-write "REMOTE" (holding ADDR) EXPR)      ; see Remotes
+(remote-read "REMOTE" (input ADDR) (into TARGET))
 ```
 
 ## Valid in
@@ -19,6 +21,8 @@ The statements a handler can contain: `set!`, `when` and `unless`.
 `TARGET` is a variable name or a [point accessor](points.md). A guard runs its body when its condition
 is true (`when`) or false (`unless`); guards can nest. The condition must be a boolean, and `set!` needs
 matching types. At most 128 statements per machine, nested ones included.
+
+[`remote-write`](../remote/remote-write.md) and [`remote-read`](../remote/remote-read.md) queue a request to a real PLC and return at once; a `remote-read` fills its `into` target (a point or a variable) when the reply arrives, so a machine that polls the PLC should guard the call, because every tick queues one.
 
 ## Examples
 

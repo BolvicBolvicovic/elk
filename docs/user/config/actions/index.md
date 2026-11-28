@@ -16,6 +16,7 @@ points. Inside it, [self](self.md) is the attached point.
 - Every use is its own instance with its own params and variables.
 - A failed action (budget exhausted, division by zero, a point that cannot be read or written) is
   logged once per instance and failure kind and the request is answered with exception 04.
+- An action can also write to and read from a real PLC behind mogbus with the [remote](../remote/index.md) statements, without ever blocking the server.
 - Writing a point from an action works like a host write: the point freezes like after a client
   write, and no hook, machine on-write handler or other action runs because of it.
 - A device holds at most 256 action instances and a file at most 64 definitions. The statement,

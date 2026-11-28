@@ -51,6 +51,8 @@ enum machine_role_t
 enum machine_stmt_kind_t
 {
 	STMT_SET, STMT_WHEN, STMT_UNLESS,
+	STMT_REMOTE_WRITE,	/**< queue a write to a remote: the remote point is remote_*, the value expr_root */
+	STMT_REMOTE_READ,	/**< queue a read of a remote point; the reply goes to the `into` target (target_kind, var_index or space/address) */
 };
 
 /** @brief What a machine statement assigns to. */
@@ -100,6 +102,10 @@ struct machine_stmt_t
 	u32	address;		/**< TARGET_POINT */
 	u16	first_child;		/**< STMT_WHEN/UNLESS: first child statement */
 	u16	child_count;		/**< number of child statements */
+	u8	remote;			/**< STMT_REMOTE_*: remote index of the context */
+	u8	remote_unit;		/**< STMT_REMOTE_*: unit id; 0 = the remote's default */
+	u8	remote_space;		/**< STMT_REMOTE_*: numeric space_kind_t value of the remote point */
+	u32	remote_address;		/**< STMT_REMOTE_* */
 };
 
 /** @brief Statements a machine runs when a client writes a watched point. */

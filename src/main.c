@@ -635,6 +635,13 @@ run(const cli_t* cli, mogbus_t* ctx)
 	{
 		for (size_t i = 0; i < count; i++)
 			print_summary(ctx, &options[i]);
+		for (size_t i = 0; i < mogbus_remote_count(ctx); i++)
+		{
+			mogbus_remote_info_t remote;
+
+			if (mogbus_remote_info_at(ctx, i, &remote) == MOGBUS_OK)
+				printf("remote %s: %s, unit %u\n", remote.name, remote.endpoint, remote.unit_id);
+		}
 	}
 	if (cli->check != CHECK_OFF)
 		return run_check(cli, ctx, options, count);

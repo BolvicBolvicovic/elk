@@ -137,6 +137,7 @@ class LayoutTest(unittest.TestCase):
         expected.update(mine("CF", _lib.ClientFileRecordC, []))
         expected.update(mine("RQ", _lib.RequestC, []))
         expected.update(mine("FL", _lib.FaultC, [("schedule[0]", _lib._FaultStep)]))
+        expected.update(mine("RI", _lib.RemoteInfoC, []))
         for key in ("faults_count", "space_count", "fault_steps"):
             self.assertIn(key, c)
         self.assertEqual(c.pop("faults_count"), (7,))
@@ -166,7 +167,8 @@ class LayoutTest(unittest.TestCase):
                               ("PF", "mogbus_poll_fd_t", _lib.PollFdC),
                               ("CF", "mogbus_client_file_record_t", _lib.ClientFileRecordC),
                               ("RQ", "mogbus_request_t", _lib.RequestC),
-                              ("FL", "mogbus_fault_t", _lib.FaultC)):
+                              ("FL", "mogbus_fault_t", _lib.FaultC),
+                              ("RI", "mogbus_remote_info_t", _lib.RemoteInfoC)):
             want = header_fields(text, tag)
             have = set()
             for name, _ in cls._fields_:

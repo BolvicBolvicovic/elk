@@ -285,6 +285,7 @@ struct device_t
 	u32		server_count;		/**< names in `servers`; 0 = served by the servers that have no id */
 	char		servers[DEVICE_MAX_SERVERS][DEVICE_SERVER_NAME_MAX];	/**< ids of the servers that serve the device */
 	void*		owner;			/**< API context that holds the device (set by the API) */
+	const struct remote_ops_t* remote_ops;	/**< remotes of the context for point actions and machines, or NULL */
 	u8		exception_status;	/**< FC 07 (Read Exception Status) response byte */
 	u8		server_id;		/**< FC 17 (Report Server ID) server ID byte */
 	u8		run_indicator;		/**< FC 17 Run Indicator Status (0xFF run, 0x00 off) */

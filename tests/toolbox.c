@@ -498,6 +498,29 @@ TEST(ToolboxAddFormsTakesTopLevelDefineAction)
 		  action.params[0].number == 5);
 	mogbus_destroy(ctx);
 }
+TEST(ToolboxAddFormsNamesTheRemotesOfTheContext)
+{
+	mogbus_t*		ctx = NULL;
+	mogbus_device_t*	dev = new_device(&ctx);
+	mogbus_client_options_t	o   = mogbus_client_options_defaults();
+	mogbus_remote_info_t	info;
+	static const u8		write[] = { FC_WRITE_SINGLE_REGISTER, 0x00, 0x00, 0x00, 0x2A };
+	u8			resp[MODBUS_MAX_PDU];
+	fault_decision_t	decision;
+
+	ASSERT_EQ(dev != NULL);
+	o.port = 1;
+	ASSERT_EQ(mogbus_context_add_remote(ctx, "plc", &o, 1) == MOGBUS_OK);
+	ASSERT_EQ(mogbus_device_add_forms(dev, "(holding 1 (static 0) (on-write (remote-write \"nope\" (holding 0) self)))")
+		  == MOGBUS_ERR_CONFIG);
+	ASSERT_EQ(strstr(mogbus_last_error(ctx), "nope") != NULL);
+	ASSERT_EQ(mogbus_device_add_forms(dev, "(holding 0 (static 0) (on-write (remote-write \"plc\" (holding 3) self)))")
+		  == MOGBUS_OK);
+	ASSERT_EQ(handle(dev, write, sizeof(write), resp, &decision) == sizeof(write));
+	ASSERT_EQ(mogbus_remote_info(ctx, "plc", &info) == MOGBUS_OK);
+	ASSERT_EQ(info.queued + info.sent == 1);
+	mogbus_destroy(ctx);
+}
 #else
 TEST(ToolboxAddFormsNeedsConfigSupport)
 {
