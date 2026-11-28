@@ -21,6 +21,7 @@ main(void)
 	typedef mogbus_poll_fd_t PF;
 	typedef mogbus_client_file_record_t CF;
 	typedef mogbus_request_t RQ;
+	typedef mogbus_fault_t FL;
 
 	SIZE(O);
 	F(O, mode); F(O, bind_address); F(O, port); F(O, path); F(O, fd); F(O, seed);
@@ -34,12 +35,20 @@ main(void)
 	F(P, space); F(P, address); F(P, type); F(P, word_order); F(P, kind); F(P, value); F(P, ramp);
 	F(P, ramp.from); F(P, ramp.to); F(P, ramp.step); F(P, ramp.every_ms); F(P, ramp.mode);
 	F(P, byte_order); F(P, length); F(P, text); F(P, read_only); F(P, clock_field); F(P, clock_utc); F(P, note);
+	F(P, sine); F(P, lag); F(P, noise); F(P, degradation);
+	F(P, sine.offset); F(P, sine.amplitude); F(P, sine.period_ms); F(P, sine.phase_deg);
+	F(P, lag.target_is_point); F(P, lag.target); F(P, lag.target_space); F(P, lag.target_address);
+	F(P, lag.tau_ms); F(P, lag.has_initial); F(P, lag.initial); F(P, lag.gain); F(P, lag.offset);
+	F(P, noise.amplitude); F(P, noise.every_ms); F(P, noise.gaussian);
+	F(P, degradation.after_ms); F(P, degradation.drift_per_hour); F(P, degradation.noise_growth_per_hour);
+	F(P, degradation.has_stuck); F(P, degradation.stuck_after_ms); F(P, degradation.has_fail);
+	F(P, degradation.fail_after_ms);
 
 	SIZE(I);
 	F(I, name); F(I, unit_id); F(I, any_unit); F(I, point_count); F(I, faults); F(I, custom_fc_count);
 	F(I, custom_fcs);
 	F(I, faults[0].present); F(I, faults[0].scheduled); F(I, faults[0].percent);
-	F(I, faults[0].delay_ms); F(I, faults[0].exception_code);
+	F(I, faults[0].delay_ms); F(I, faults[0].code);
 	F(I, custom_fcs[0].code); F(I, custom_fcs[0].name);
 	SIZE(A);
 	F(A, kind); F(A, space); F(A, address); F(A, count); F(A, values); F(A, function_code);
@@ -62,6 +71,10 @@ main(void)
 	F(CF, file); F(CF, record); F(CF, length); F(CF, values);
 	SIZE(RQ);
 	F(RQ, unit); F(RQ, function_code); F(RQ, data); F(RQ, data_len); F(RQ, reply); F(RQ, reply_cap); F(RQ, reply_len);
+	SIZE(FL);
+	F(FL, percent); F(FL, delay_ms); F(FL, code); F(FL, mode); F(FL, schedule_count); F(FL, schedule);
+	F(FL, schedule[0].after_ms); F(FL, schedule[0].count);
+	printf("fault_steps %d\n", MOGBUS_FAULT_MAX_STEPS);
 	printf("faults_count %d\n", MOGBUS_FAULT_KIND_COUNT);
 	printf("space_count %d\n", MOGBUS_SPACE_COUNT);
 	return 0;

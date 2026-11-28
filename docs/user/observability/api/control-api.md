@@ -62,7 +62,7 @@ request with an `Origin` header must come from the same `http://host:port` with
 ```bash
 curl -s -X PUT -d '{"values":[1234]}' http://127.0.0.1:9102/api/devices/1/holding/0
 curl -s http://127.0.0.1:9102/api/devices/1/holding/0?count=1
-curl -s -X PUT -d '{"exception_code":6}' http://127.0.0.1:9102/api/devices/1/faults/exception
+curl -s -X PUT -d '{"code":6}' http://127.0.0.1:9102/api/devices/1/faults/exception
 curl -s -X DELETE http://127.0.0.1:9102/api/devices/1/faults/exception
 curl -s -X PUT -d '{"name":"step","value":5}' http://127.0.0.1:9102/api/devices/1/actions/holding/0/read
 ```

@@ -835,3 +835,23 @@ config_load(arena_t* persistent, arena_t* scratch, const char* path, config_t* o
 		memcpy(out->error, ctx.err, sizeof(out->error));
 	return ok;
 }
+
+bool
+config_add_forms(arena_t* scratch, const char* text, device_t* dev, config_t* out)
+{
+	form_ctx_t	ctx    = { .sc = NULL, .scratch = scratch, .machine_state = NULL };
+	s7_pointer	forms  = NULL;
+	bool		ok     = false;
+
+	memset(out, 0, sizeof(*out));
+	if (!(ctx.sc = s7_init()))
+		form_fail(&ctx, "cannot start the Scheme reader");
+	else
+	{
+		ok = read_forms(&ctx, text, &forms) && config_device_add_forms(&ctx, forms, dev);
+		s7_free(ctx.sc);
+	}
+	if (!ok)
+		memcpy(out->error, ctx.err, sizeof(out->error));
+	return ok;
+}

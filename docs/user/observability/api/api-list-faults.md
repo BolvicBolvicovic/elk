@@ -15,7 +15,7 @@ GET /api/devices/{unit}/faults
 ## Behaviour
 
 - Returns the faults of the device itself, one object per kind with `kind`, `percent`, `scheduled`
-  and the kind's own fields (`delay_ms`, `exception_code`, `mode`).
+  and the kind's own fields (`delay_ms`, `code`, `mode`).
 - Faults that a machine state adds are not listed.
 
 ## Errors

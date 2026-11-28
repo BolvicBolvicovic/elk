@@ -2032,7 +2032,7 @@ TEST(NetHttpControlChangesRegistersAndFaults)
 
 	/* An exception fault set over HTTP shows up on the wire and is gone after DELETE. */
 	ok = ok && http_send_binary(http_port, "PUT", "/api/devices/1/faults/exception",
-				    "{\"exception_code\":6}", text, sizeof(text)) &&
+				    "{\"code\":6}", text, sizeof(text)) &&
 	     strncmp(text, "HTTP/1.1 200 OK", 15) == 0;
 	ok = ok && exchange(&client, 1, req, 5, resp, &len) && len == 2 &&
 	     resp[0] == (FC_READ_HOLDING_REGISTERS | 0x80) && resp[1] == 6;

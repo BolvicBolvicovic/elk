@@ -449,7 +449,7 @@ mogbus_device_info(const mogbus_device_t* handle, mogbus_device_info_t* out)
 		out->faults[i].scheduled      = fault->schedule_id != 0;
 		out->faults[i].percent        = fault->percent;
 		out->faults[i].delay_ms       = fault->delay_ms;
-		out->faults[i].exception_code = fault->exception_code;
+		out->faults[i].code = fault->exception_code;
 	}
 	out->custom_fc_count = dev->custom_fc_count;
 	for (u32 i = 0; i < dev->custom_fc_count; i++)
@@ -478,8 +478,41 @@ mogbus_device_point_at(const mogbus_device_t* handle, uint32_t index, mogbus_poi
 	out->byte_order  = (mogbus_byte_order_t)point->byte_order;
 	out->kind        = point->kind == POINT_RAMP    ? MOGBUS_POINT_RAMP :
 			   point->kind == POINT_CLOCK   ? MOGBUS_POINT_CLOCK :
+			   point->kind == POINT_MODEL &&
+			   point->model.shape == MODEL_SINE ? MOGBUS_POINT_SINE :
+			   point->kind == POINT_MODEL &&
+			   point->model.shape == MODEL_LAG ? MOGBUS_POINT_LAG :
 			   point->kind == POINT_MODEL   ? MOGBUS_POINT_MODEL :
 			   point->kind == POINT_MACHINE ? MOGBUS_POINT_MACHINE : MOGBUS_POINT_STATIC;
+	if (point->model.shape == MODEL_SINE)
+	{
+		out->sine.offset    = point->model.offset;
+		out->sine.amplitude = point->model.amplitude;
+		out->sine.period_ms = point->model.period_ms;
+		out->sine.phase_deg = point->model.phase_deg;
+	}
+	if (point->model.shape == MODEL_LAG)
+	{
+		out->lag.target_is_point = point->model.target_is_point;
+		out->lag.target          = point->model.target_value;
+		out->lag.target_space    = (mogbus_space_t)point->model.target_space;
+		out->lag.target_address  = point->model.target_address;
+		out->lag.tau_ms          = point->model.tau_ms;
+		out->lag.has_initial     = point->model.has_initial;
+		out->lag.initial         = point->model.initial;
+		out->lag.gain            = point->model.gain;
+		out->lag.offset          = point->model.offset;
+	}
+	out->noise.amplitude = point->model.noise.amplitude;
+	out->noise.every_ms  = point->model.noise.every_ms;
+	out->noise.gaussian  = point->model.noise.gaussian;
+	out->degradation.after_ms              = point->model.degradation.after_ms;
+	out->degradation.drift_per_hour        = point->model.degradation.drift_per_hour;
+	out->degradation.noise_growth_per_hour = point->model.degradation.noise_growth_per_hour;
+	out->degradation.has_stuck             = point->model.degradation.has_stuck;
+	out->degradation.stuck_after_ms        = point->model.degradation.stuck_after_ms;
+	out->degradation.has_fail              = point->model.degradation.has_fail;
+	out->degradation.fail_after_ms         = point->model.degradation.fail_after_ms;
 	out->length      = point->length;
 	out->read_only   = point->read_only;
 	out->clock_field = (mogbus_clock_field_t)point->clock_field;
@@ -605,7 +638,11 @@ mogbus_device_add_point(mogbus_device_t* handle, const mogbus_point_t* in)
 	    (unsigned)in->type > MOGBUS_TYPE_STRING ||
 	    (unsigned)in->word_order > MOGBUS_WORDS_LOW_FIRST ||
 	    (unsigned)in->byte_order > MOGBUS_BYTES_LITTLE ||
-	    (unsigned)in->kind > MOGBUS_POINT_CLOCK ||
+	    (in->kind != MOGBUS_POINT_STATIC &&
+	     in->kind != MOGBUS_POINT_RAMP &&
+	     in->kind != MOGBUS_POINT_CLOCK &&
+	     in->kind != MOGBUS_POINT_SINE &&
+	     in->kind != MOGBUS_POINT_LAG) ||
 	    (unsigned)in->clock_field > MOGBUS_CLOCK_UNIX ||
 	    (unsigned)in->ramp.mode > MOGBUS_RAMP_HOLD)
 	{
@@ -628,7 +665,8 @@ mogbus_device_add_point(mogbus_device_t* handle, const mogbus_point_t* in)
 		point.length = (u16)in->length;
 		point.text   = in->text;
 	}
-	point.kind    = in->kind == MOGBUS_POINT_CLOCK ? POINT_CLOCK : (point_kind_t)in->kind;
+	point.kind    = in->kind == MOGBUS_POINT_CLOCK ? POINT_CLOCK :
+			in->kind == MOGBUS_POINT_RAMP  ? POINT_RAMP : POINT_STATIC;
 	point.clock_field = (clock_field_t)in->clock_field;
 	point.clock_utc   = in->clock_utc;
 	if (in->kind == MOGBUS_POINT_CLOCK)
@@ -647,6 +685,44 @@ mogbus_device_add_point(mogbus_device_t* handle, const mogbus_point_t* in)
 			.mode     = (ramp_mode_t)in->ramp.mode,
 		};
 	}
+	else if (in->kind == MOGBUS_POINT_SINE ||
+		 in->kind == MOGBUS_POINT_LAG)
+	{
+		model_t*	model = &point.model;
+
+		if (space_is_bit(point.space) ||
+		    point.type == VT_STRING)
+			return fail(ctx, MOGBUS_ERR_INVALID, "sine and lag points need a register type");
+		point.kind = POINT_MODEL;
+		if (in->kind == MOGBUS_POINT_SINE)
+		{
+			model->shape     = MODEL_SINE;
+			model->offset    = in->sine.offset;
+			model->amplitude = in->sine.amplitude;
+			model->period_ms = in->sine.period_ms;
+			model->phase_deg = in->sine.phase_deg;
+		}
+		else
+		{
+			if ((unsigned)in->lag.target_space >= SPACE_COUNT ||
+			    in->lag.target_address >= 65536)
+				return fail(ctx, MOGBUS_ERR_INVALID, "lag target has an invalid table or address");
+			if (in->lag.target_is_point &&
+			    (space_kind_t)in->lag.target_space == point.space &&
+			    in->lag.target_address == point.address)
+				return fail(ctx, MOGBUS_ERR_INVALID, "a lag cannot follow itself");
+			model->shape           = MODEL_LAG;
+			model->target_is_point = in->lag.target_is_point;
+			model->target_value    = in->lag.target_is_point ? 0 : in->lag.target;
+			model->target_space    = (u32)in->lag.target_space;
+			model->target_address  = in->lag.target_address;
+			model->tau_ms          = in->lag.tau_ms;
+			model->has_initial     = in->lag.has_initial;
+			model->initial         = in->lag.has_initial ? in->lag.initial : 0;
+			model->gain            = in->lag.gain != 0 ? in->lag.gain : 1.0;
+			model->offset          = in->lag.offset;
+		}
+	}
 	else if (space_is_bit(point.space))
 		point.static_value = in->value != 0 ? 1.0 : 0.0;
 	else
@@ -661,9 +737,179 @@ mogbus_device_add_point(mogbus_device_t* handle, const mogbus_point_t* in)
 		point.static_value = in->value;
 	}
 
+	if (in->kind != MOGBUS_POINT_CLOCK)
+	{
+		model_t*	model = &point.model;
+
+		if (in->noise.amplitude != 0)
+		{
+			if (in->noise.every_ms > 86400000)
+				return fail(ctx, MOGBUS_ERR_INVALID, "noise every_ms must be between 1 and 86400000");
+			model->noise.amplitude = in->noise.amplitude;
+			model->noise.every_ms  = in->noise.every_ms != 0 ? in->noise.every_ms : 1000;
+			model->noise.gaussian  = in->noise.gaussian;
+		}
+		if (!(in->degradation.noise_growth_per_hour >= 0))
+			return fail(ctx, MOGBUS_ERR_INVALID, "degradation noise growth must be 0 or more");
+		model->degradation.after_ms              = in->degradation.after_ms;
+		model->degradation.drift_per_hour        = in->degradation.drift_per_hour;
+		model->degradation.noise_growth_per_hour = in->degradation.noise_growth_per_hour;
+		model->degradation.has_stuck             = in->degradation.has_stuck;
+		model->degradation.stuck_after_ms        = in->degradation.stuck_after_ms;
+		model->degradation.has_fail              = in->degradation.has_fail;
+		model->degradation.fail_after_ms         = in->degradation.fail_after_ms;
+		/* A static value with noise or degradation is evaluated like a model; a ramp keeps its own kind. */
+		if (point.kind == POINT_STATIC &&
+		    (model->noise.amplitude > 0 ||
+		     model_has_degradation(model)))
+			point.kind = POINT_MODEL;
+	}
+	else if (in->noise.amplitude != 0 ||
+		 in->degradation.drift_per_hour != 0 ||
+		 in->degradation.noise_growth_per_hour != 0 ||
+		 in->degradation.has_stuck ||
+		 in->degradation.has_fail)
+		return fail(ctx, MOGBUS_ERR_INVALID, "clock points cannot have noise or degradation");
+
 	error = device_add_point(dev, &point);
 	return error ? fail(ctx, MOGBUS_ERR_INVALID, "%s", error) : MOGBUS_OK;
 }
+
+mogbus_fault_t
+mogbus_fault_defaults(mogbus_fault_kind_t kind)
+{
+	(void)kind;
+	return (mogbus_fault_t){ .percent = 100, .mode = MOGBUS_CORRUPT_PDU };
+}
+
+mogbus_result_t
+mogbus_device_set_fault(mogbus_device_t* handle, mogbus_fault_kind_t kind, const mogbus_fault_t* in)
+{
+	device_t*	dev   = (device_t*)handle;
+	mogbus_t*	ctx   = dev ? dev->owner : NULL;
+	fault_t		fault = { 0 };
+	const char*	error = NULL;
+	bool		any_server = false;
+	LOCK(owner_of(handle));
+
+	if (!dev ||
+	    !in ||
+	    (unsigned)kind >= FAULT_KIND_COUNT)
+		return fail(ctx, MOGBUS_ERR_INVALID, "device, fault and a valid fault kind are required");
+	if (kind != MOGBUS_FAULT_DELAY &&
+	    in->delay_ms != 0)
+		return fail(ctx, MOGBUS_ERR_INVALID, "delay_ms is only valid for kind delay");
+	if (kind != MOGBUS_FAULT_EXCEPTION &&
+	    in->code != 0)
+		return fail(ctx, MOGBUS_ERR_INVALID, "code is only valid for kind exception");
+	if (in->schedule_count > MOGBUS_FAULT_MAX_STEPS)
+		return fail(ctx, MOGBUS_ERR_INVALID, "a schedule has at most %d steps", MOGBUS_FAULT_MAX_STEPS);
+	if (in->schedule_count != 0 &&
+	    in->percent != 0)
+		return fail(ctx, MOGBUS_ERR_INVALID, "percent cannot be combined with a schedule");
+	if ((unsigned)in->mode > MOGBUS_CORRUPT_CHECKSUM)
+		return fail(ctx, MOGBUS_ERR_INVALID, "invalid corrupt mode");
+	fault.delay_ms       = in->delay_ms;
+	fault.exception_code = in->code;
+	fault.percent        = in->schedule_count != 0 ? 100 : in->percent;
+	fault.corrupt_mode   = kind == MOGBUS_FAULT_CORRUPT ? (fault_corrupt_mode_t)(in->mode + 1) :
+			       FAULT_CORRUPT_NONE;
+	for (u32 i = 0; i < in->schedule_count; i++)
+	{
+		if (in->schedule[i].after_ms > 86400000 ||
+		    in->schedule[i].count < 1 ||
+		    in->schedule[i].count > 1000000)
+			return fail(ctx, MOGBUS_ERR_INVALID,
+				    "schedule step %u: after_ms must be 0-86400000 and count 1-1000000", i + 1);
+		fault.schedule[i] = (fault_schedule_step_t){
+			.after_ms = in->schedule[i].after_ms,
+			.count    = in->schedule[i].count,
+		};
+	}
+	if (in->schedule_count != 0)
+	{
+		fault.schedule_count = (u8)in->schedule_count;
+		fault.schedule_id    = fault_schedule_hash(&fault);
+	}
+	for (u32 i = 0; i < MOGBUS_MAX_SERVERS; i++)
+	{
+		const mogbus_server_t*	server = ctx->servers[i];
+		server_mode_t		mode;
+		bool			serves = false;
+
+		if (!server ||
+		    !server->in_use)
+			continue;
+		for (u32 d = 0; d < server->device_count; d++)
+			serves = serves || server->devices[d] == dev;
+		if (!serves)
+			continue;
+		mode = server->server.mode;
+		any_server = true;
+		error = fault_check((fault_kind_t)kind, &fault,
+				    mode == SERVER_MODE_TCP ||
+				    mode == SERVER_MODE_RTU_TCP ||
+				    mode == SERVER_MODE_ASCII_TCP,
+				    mode == SERVER_MODE_TCP ||
+				    mode == SERVER_MODE_UDP);
+		if (error)
+			return fail(ctx, MOGBUS_ERR_INVALID, "%s", error);
+	}
+	if (!any_server)
+	{
+		error = fault_check((fault_kind_t)kind, &fault, true, false);
+		if (error)
+			return fail(ctx, MOGBUS_ERR_INVALID, "%s", error);
+	}
+	fault_set_install(&dev->faults, &dev->fault_runtime, (fault_kind_t)kind, &fault);
+	return MOGBUS_OK;
+}
+
+mogbus_result_t
+mogbus_device_clear_fault(mogbus_device_t* handle, mogbus_fault_kind_t kind)
+{
+	device_t*	dev = (device_t*)handle;
+	LOCK(owner_of(handle));
+
+	if (!dev ||
+	    (unsigned)kind >= FAULT_KIND_COUNT)
+		return fail(owner_of(handle), MOGBUS_ERR_INVALID, "device and a valid fault kind are required");
+	fault_set_remove(&dev->faults, &dev->fault_runtime, (fault_kind_t)kind);
+	return MOGBUS_OK;
+}
+
+#if WITH_CONFIG
+mogbus_result_t
+mogbus_device_add_forms(mogbus_device_t* handle, const char* text)
+{
+	device_t*	dev     = (device_t*)handle;
+	mogbus_t*	ctx     = dev ? dev->owner : NULL;
+	config_t	scratch_config;
+	arena_t*	scratch = NULL;
+	mogbus_result_t	result  = MOGBUS_OK;
+	LOCK(owner_of(handle));
+
+	if (!dev ||
+	    !text)
+		return fail(ctx, MOGBUS_ERR_INVALID, "device and text are required");
+	scratch = ARENA_ALLOC();
+	if (!scratch)
+		return fail(ctx, MOGBUS_ERR_NOMEM, "out of memory allocating scratch arena");
+	if (!config_add_forms(scratch, text, dev, &scratch_config))
+		result = fail(ctx, MOGBUS_ERR_CONFIG, "%s", scratch_config.error);
+	arena_release(scratch);
+	return result;
+}
+#else
+mogbus_result_t
+mogbus_device_add_forms(mogbus_device_t* handle, const char* text)
+{
+	(void)text;
+	LOCK(owner_of(handle));
+	return fail(owner_of(handle), MOGBUS_ERR_UNSUPPORTED,
+		    "this library was built without config support (WITH_CONFIG=0)");
+}
+#endif
 
 mogbus_result_t
 mogbus_device_read(mogbus_device_t* handle, mogbus_space_t space, uint32_t address,

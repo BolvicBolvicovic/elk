@@ -410,18 +410,24 @@ device_tick(device_t* dev, u64 now_ms)
 }
 
 void
-device_reset_models(device_t* dev, u64 now_ms)
+device_reset_models_from(device_t* dev, u32 first, u64 now_ms)
 {
-	for (u32 i = 0; i < dev->point_count; i++)
+	for (u32 i = first; i < dev->point_count; i++)
 	{
 		if (point_is_timed(&dev->points[i]))
 			model_reset(&dev->points[i].model);
 	}
-	for (u32 i = 0; i < dev->point_count; i++)
+	for (u32 i = first; i < dev->point_count; i++)
 	{
 		if (point_is_timed(&dev->points[i]))
 			point_apply(dev, i, now_ms);
 	}
+}
+
+void
+device_reset_models(device_t* dev, u64 now_ms)
+{
+	device_reset_models_from(dev, 0, now_ms);
 }
 
 bool

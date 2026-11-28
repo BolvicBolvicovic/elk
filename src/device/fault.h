@@ -173,4 +173,26 @@ const char*	fault_corrupt_mode_name(fault_corrupt_mode_t mode);
  */
 const char*	fault_check(fault_kind_t kind, const fault_t* fault, bool tcp_like, bool mbap);
 
+/**
+ * @brief The stable, nonzero schedule_id of the schedule steps in `fault` (FNV-1a over count and steps).
+ *
+ * Set `schedule_count` and `schedule` first; the runtime notices a changed definition by its id.
+ */
+u64		fault_schedule_hash(const fault_t* fault);
+
+/**
+ * @brief Installs `fault` as the fault of its kind, replacing any earlier one, and restarts that
+ *        kind's schedule progress.
+ *
+ * The caller checks the fault with fault_check() first.
+ */
+void		fault_set_install(fault_set_t* set, fault_runtime_t* runtime, fault_kind_t kind,
+				  const fault_t* fault);
+
+/**
+ * @brief Removes the fault of a kind and its schedule progress.
+ * @return false if the kind was not set.
+ */
+bool		fault_set_remove(fault_set_t* set, fault_runtime_t* runtime, fault_kind_t kind);
+
 #endif

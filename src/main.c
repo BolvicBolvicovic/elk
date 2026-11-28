@@ -304,7 +304,7 @@ fault_text(const mogbus_device_info_t* info, char* buf, size_t size)
 			case MOGBUS_FAULT_DELAY      : snprintf(part, sizeof(part), "delay %s by %u ms",
 								trigger, info->faults[i].delay_ms); break;
 			case MOGBUS_FAULT_EXCEPTION  : snprintf(part, sizeof(part), "exception %u on %s",
-								info->faults[i].exception_code, trigger); break;
+								info->faults[i].code, trigger); break;
 			case MOGBUS_FAULT_CORRUPT    : snprintf(part, sizeof(part), "corrupt %s", trigger); break;
 			case MOGBUS_FAULT_DISCONNECT : snprintf(part, sizeof(part), "disconnect %s", trigger); break;
 			case MOGBUS_FAULT_RESTART    : snprintf(part, sizeof(part), "restart %s", trigger); break;

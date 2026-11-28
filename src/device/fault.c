@@ -4,6 +4,7 @@
  */
 #include "device/fault.h"
 #include <stddef.h>
+#include <string.h>
 
 static const char* const KIND_NAMES[FAULT_KIND_COUNT] = {
 	[FAULT_DELAY]             = "delay",
@@ -39,14 +40,59 @@ fault_check(fault_kind_t kind, const fault_t* fault, bool tcp_like, bool mbap)
 	if (kind == FAULT_EXCEPTION &&
 	    (fault->exception_code < FAULT_MIN_EXCEPTION ||
 	     fault->exception_code > FAULT_MAX_EXCEPTION))
-		return "exception_code must be 1-11";
+		return "code must be 1-11";
 	if (kind == FAULT_EXCEPTION && fault->exception_code == 9)
-		return "exception_code 9 is reserved";
+		return "code 9 is reserved";
 	if (kind == FAULT_CORRUPT && fault->corrupt_mode == FAULT_CORRUPT_CHECKSUM && mbap)
 		return "corrupt mode checksum is not valid in this mode (MBAP frames have no checksum)";
 	if (kind == FAULT_DISCONNECT && !tcp_like)
 		return "disconnect is not valid in this mode (TCP-like transports only)";
 	return NULL;
+}
+
+static u64
+hash_u32(u64 hash, u32 value)
+{
+	for (u32 i = 0; i < 4; i++)
+	{
+		hash ^= (u8)(value >> (i * 8));
+		hash *= 1099511628211ULL; /* FNV-1a 64-bit prime */
+	}
+	return hash;
+}
+
+u64
+fault_schedule_hash(const fault_t* fault)
+{
+	u64	hash = 14695981039346656037ULL; /* FNV-1a 64-bit offset basis */
+
+	hash = hash_u32(hash, fault->schedule_count);
+	for (u32 i = 0; i < fault->schedule_count; i++)
+	{
+		hash = hash_u32(hash, fault->schedule[i].after_ms);
+		hash = hash_u32(hash, fault->schedule[i].count);
+	}
+	return hash ? hash : 1;
+}
+
+void
+fault_set_install(fault_set_t* set, fault_runtime_t* runtime, fault_kind_t kind,
+		  const fault_t* fault)
+{
+	set->by_kind[kind]      = *fault;
+	set->present           |= FAULT_BIT(kind);
+	runtime->by_kind[kind]  = (fault_schedule_state_t){ 0 };
+}
+
+bool
+fault_set_remove(fault_set_t* set, fault_runtime_t* runtime, fault_kind_t kind)
+{
+	if ((set->present & FAULT_BIT(kind)) == 0)
+		return false;
+	set->present &= (u8)~FAULT_BIT(kind);
+	memset(&set->by_kind[kind], 0, sizeof(set->by_kind[kind]));
+	runtime->by_kind[kind] = (fault_schedule_state_t){ 0 };
+	return true;
 }
 
 static void

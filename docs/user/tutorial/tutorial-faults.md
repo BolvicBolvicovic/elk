@@ -121,7 +121,7 @@ with mogbus.Context() as ctx:
     with ctx.serve(options).start():
         with mogbus.Client(port=1502, unit=1) as plc:
             # Make every answer an exception 06 (server device busy).
-            control("PUT", "/api/devices/1/faults/exception", '{"exception_code": 6, "percent": 100}')
+            control("PUT", "/api/devices/1/faults/exception", '{"code": 6, "percent": 100}')
             try:
                 plc.read_holding_registers(0, 2)
             except mogbus.ModbusException as exc:
@@ -162,7 +162,7 @@ level falls again from 4.5; with `station.scm` of step 1 it stays at 4.5.) Fault
 device busy), to find out what its client does, then clears the fault:
 
 ```bash
-curl -s -X PUT -d '{"exception_code":6,"percent":100}' localhost:9102/api/devices/1/faults/exception
+curl -s -X PUT -d '{"code":6,"percent":100}' localhost:9102/api/devices/1/faults/exception
 ./tools/modbus_probe.py holding 2 1
 curl -s -X DELETE localhost:9102/api/devices/1/faults/exception
 ./tools/modbus_probe.py holding 2 1

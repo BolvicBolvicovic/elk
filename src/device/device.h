@@ -389,6 +389,9 @@ void		device_tick(device_t* dev, u64 now_ms);
  */
 void		device_reset_models(device_t* dev, u64 now_ms);
 
+/** @brief device_reset_models() for the points from index `first` on; earlier models keep running. */
+void		device_reset_models_from(device_t* dev, u32 first, u64 now_ms);
+
 /**
  * @brief True when a read of [address, address+count) covers a point whose degradation has
  *        failed it, at the device time of the last device_tick().

@@ -13,7 +13,7 @@ class _FaultInfo(ctypes.Structure):
         ("scheduled", ctypes.c_bool),
         ("percent", ctypes.c_uint32),
         ("delay_ms", ctypes.c_uint32),
-        ("exception_code", ctypes.c_uint8),
+        ("code", ctypes.c_uint8),
     ]
 
 
@@ -63,6 +63,64 @@ class _Ramp(ctypes.Structure):
     ]
 
 
+class _Sine(ctypes.Structure):
+    _fields_ = [
+        ("offset", ctypes.c_double),
+        ("amplitude", ctypes.c_double),
+        ("period_ms", ctypes.c_uint32),
+        ("phase_deg", ctypes.c_double),
+    ]
+
+
+class _Lag(ctypes.Structure):
+    _fields_ = [
+        ("target_is_point", ctypes.c_bool),
+        ("target", ctypes.c_double),
+        ("target_space", ctypes.c_int),
+        ("target_address", ctypes.c_uint32),
+        ("tau_ms", ctypes.c_uint32),
+        ("has_initial", ctypes.c_bool),
+        ("initial", ctypes.c_double),
+        ("gain", ctypes.c_double),
+        ("offset", ctypes.c_double),
+    ]
+
+
+class _Noise(ctypes.Structure):
+    _fields_ = [
+        ("amplitude", ctypes.c_double),
+        ("every_ms", ctypes.c_uint32),
+        ("gaussian", ctypes.c_bool),
+    ]
+
+
+class _Degradation(ctypes.Structure):
+    _fields_ = [
+        ("after_ms", ctypes.c_uint32),
+        ("drift_per_hour", ctypes.c_double),
+        ("noise_growth_per_hour", ctypes.c_double),
+        ("has_stuck", ctypes.c_bool),
+        ("stuck_after_ms", ctypes.c_uint32),
+        ("has_fail", ctypes.c_bool),
+        ("fail_after_ms", ctypes.c_uint32),
+    ]
+
+
+class _FaultStep(ctypes.Structure):
+    _fields_ = [("after_ms", ctypes.c_uint32), ("count", ctypes.c_uint32)]
+
+
+class FaultC(ctypes.Structure):
+    _fields_ = [
+        ("percent", ctypes.c_uint32),
+        ("delay_ms", ctypes.c_uint32),
+        ("code", ctypes.c_uint8),
+        ("mode", ctypes.c_int),
+        ("schedule_count", ctypes.c_uint32),
+        ("schedule", _FaultStep * 8),
+    ]
+
+
 class PointC(ctypes.Structure):
     _fields_ = [
         ("space", ctypes.c_int),
@@ -79,6 +137,10 @@ class PointC(ctypes.Structure):
         ("clock_field", ctypes.c_int),
         ("clock_utc", ctypes.c_bool),
         ("note", ctypes.c_char_p),
+        ("sine", _Sine),
+        ("lag", _Lag),
+        ("noise", _Noise),
+        ("degradation", _Degradation),
     ]
 
 
@@ -274,6 +336,9 @@ _sig("mogbus_device_set_action_param", _c.c_int, _ptr, _c.c_int, _c.c_uint32, _c
 _sig("mogbus_device_get_action_param", _c.c_int, _ptr, _c.c_int, _c.c_uint32, _c.c_bool, _c.c_char_p,
      _p(_c.c_double))
 _sig("mogbus_device_add_point", _c.c_int, _ptr, _p(PointC))
+_sig("mogbus_device_set_fault", _c.c_int, _ptr, _c.c_int, _p(FaultC))
+_sig("mogbus_device_clear_fault", _c.c_int, _ptr, _c.c_int)
+_sig("mogbus_device_add_forms", _c.c_int, _ptr, _c.c_char_p)
 _sig("mogbus_device_read", _c.c_int, _ptr, _c.c_int, _c.c_uint32, _c.c_uint32, _p(_c.c_uint16))
 _sig("mogbus_device_write", _c.c_int, _ptr, _c.c_int, _c.c_uint32, _c.c_uint32, _p(_c.c_uint16))
 _sig("mogbus_device_get_value", _c.c_int, _ptr, _c.c_int, _c.c_uint32, _p(_c.c_double))

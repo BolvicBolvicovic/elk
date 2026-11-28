@@ -43,7 +43,7 @@ The classes mirror `mogbus.h`: Context is `mogbus_create`/`mogbus_destroy`, Cont
 Device.add_point `mogbus_device_add_point`, Device.read/write `mogbus_device_read/write` (raw
 registers), Device.get_value/set_value `mogbus_device_get_value/set_value` (decoded),
 Device.get_string/set_string `mogbus_device_get_string/set_string`, Device.set_access_hook
-`mogbus_device_set_access_hook`, Device.set_written_hook `mogbus_device_set_written_hook`, Device.add_function_code `mogbus_device_add_function_code`, Device.info `mogbus_device_info`, Device.points `mogbus_device_point_at`, Device.actions `mogbus_device_action_at`, Device.set_action_param/get_action_param `mogbus_device_set_action_param`/`mogbus_device_get_action_param`, Context.serve
+`mogbus_device_set_access_hook`, Device.set_written_hook `mogbus_device_set_written_hook`, Device.add_function_code `mogbus_device_add_function_code`, Device.set_fault/clear_fault `mogbus_device_set_fault`/`mogbus_device_clear_fault`, Device.add_forms `mogbus_device_add_forms`, Device.info `mogbus_device_info`, Device.points `mogbus_device_point_at`, Device.actions `mogbus_device_action_at`, Device.set_action_param/get_action_param `mogbus_device_set_action_param`/`mogbus_device_get_action_param`, Context.serve
 `mogbus_server_create`, Context.serve_config `mogbus_server_create_from_config`, Server.step/run/stop/close
 `mogbus_server_step/run/stop/close`, Server.metrics `mogbus_server_metrics`, Server.set_frame_hook `mogbus_server_set_frame_hook`, Server.set_connection_hook `mogbus_server_set_connection_hook`, probe `mogbus_probe`,
 Client `mogbus_client_*` (a Modbus master, independent of every Context), decode_frame `mogbus_decode_frame`, rtu_timing `mogbus_rtu_timing` and the set_log_* functions `mogbus_set_log_level/format/sink`.
@@ -73,7 +73,7 @@ import threading
 import time
 import traceback
 from dataclasses import dataclass, field
-from typing import Any, Callable, Dict, Iterator, List, NamedTuple, Optional, Sequence, Union
+from typing import Any, Callable, Dict, Iterator, List, NamedTuple, Optional, Sequence, Tuple, Union
 
 from . import _lib
 from ._lib import lib
@@ -277,6 +277,17 @@ class FaultKind(enum.IntEnum):
     SENSOR_DISCONNECT = 6
 
 
+class CorruptMode(enum.IntEnum):
+    """@brief How a `corrupt` fault damages the response; see Device.set_fault().
+    """
+    ## Flip one byte of the response PDU.
+    PDU = 0
+    ## Flip one register value before it is encoded.
+    REGISTER = 1
+    ## Damage the CRC or LRC (serial and RTU/ASCII-over-IP modes only).
+    CHECKSUM = 2
+
+
 class Status(enum.IntEnum):
     """@brief Why a call of the C library failed; see MogbusError.status.
     """
@@ -374,6 +385,12 @@ def _coerce(cls, value, what):
             pass
     names = ", ".join(m.name.lower().replace("_", "-") for m in cls)
     raise MogbusError(f"invalid {what} {value!r} (expected one of: {names})")
+
+
+def _coerce_choice(value, choices, what):
+    if isinstance(value, str) and value.strip().lower() in choices:
+        return value.strip().lower()
+    raise MogbusError(f"invalid {what} {value!r} (expected one of: {', '.join(choices)})")
 
 
 def _u(value, what, limit):
@@ -527,18 +544,99 @@ class Ramp:
             raise MogbusError(f"invalid ramp: {exc}") from None
 
 
+def _from_dict(cls, value, what):
+    if isinstance(value, cls):
+        return value
+    if not isinstance(value, dict):
+        raise MogbusError(f"{what} must be a {cls.__name__} or a dict, got {value!r}")
+    try:
+        return cls(**value)
+    except TypeError as exc:
+        raise MogbusError(f"invalid {what}: {exc}") from None
+
+
+@dataclass
+class Sine:
+    """@brief A point that follows a sine wave of the time since the device started.
+
+    The value is `offset + amplitude * sin(2 pi t / period + phase)`. Anywhere a Sine is accepted a
+    dict with the same keys works.
+    @param offset Centre value.
+    @param amplitude Peak distance from the centre.
+    @param period_ms Milliseconds per cycle, 1-86400000.
+    @param phase_deg Starting angle in degrees.
+    """
+    offset: float
+    amplitude: float
+    period_ms: int
+    phase_deg: float = 0.0
+
+
+@dataclass
+class Lag:
+    """@brief A first-order lag: the point closes 63% of the distance to its goal every `tau_ms`.
+
+    The goal is `gain * target + offset`. Anywhere a Lag is accepted a dict with the same keys works.
+    @param target A number, or `(space, address)` to follow the point that starts there (a bit counts as 0 or 1); it cannot be the point itself, and one that does not exist reads as 0.
+    @param tau_ms Time constant, 1-86400000.
+    @param initial Value at start and after a restart; None starts at the goal.
+    @param gain Multiplier of the target.
+    @param offset Added to `gain * target`.
+    """
+    target: Union[float, Tuple[Union[str, int, Space], int]]
+    tau_ms: int
+    initial: Optional[float] = None
+    gain: float = 1.0
+    offset: float = 0.0
+
+
+@dataclass
+class Noise:
+    """@brief Noise on a static, ramp, sine or lag value (registers only).
+
+    The sample is a fixed function of the unit id, the point's position and the time, so it is
+    reproducible. Anywhere a Noise is accepted a dict with the same keys works.
+    @param amplitude Uniform: the value moves within +-amplitude; gaussian: the standard deviation (limited to +-4 times it). 0 or more.
+    @param every_ms A new sample every this many milliseconds, 1-86400000.
+    @param distribution `"uniform"` (default) or `"gaussian"`.
+    """
+    amplitude: float
+    every_ms: int = 1000
+    distribution: str = "uniform"
+
+
+@dataclass
+class Degradation:
+    """@brief Sensor ageing: the value drifts, gets noisier, sticks and finally fails.
+
+    Times are milliseconds since the device started, so a restart repairs the sensor. At least one
+    effect is required; coils and discrete inputs support `stuck_after_ms` and `fail_after_ms` only.
+    Anywhere a Degradation is accepted a dict with the same keys works.
+    @param after_ms Drift and noise growth start here.
+    @param drift_per_hour Added to the value per hour after `after_ms`.
+    @param noise_growth_per_hour Added to the noise amplitude per hour after `after_ms`; 0 or more.
+    @param stuck_after_ms From here on the value stays as it was; None for never.
+    @param fail_after_ms From here on client reads of the point answer exception 04; None for never.
+    """
+    after_ms: int = 0
+    drift_per_hour: float = 0.0
+    noise_growth_per_hour: float = 0.0
+    stuck_after_ms: Optional[int] = None
+    fail_after_ms: Optional[int] = None
+
+
 @dataclass
 class FaultInfo:
     """@brief One fault of a device as the config defined it; see DeviceInfo.faults.
     @param scheduled True when the fault fires on a schedule rather than by percent.
     @param percent Percent of requests it affects (percent faults).
     @param delay_ms Delay of a `delay` fault, in milliseconds.
-    @param exception_code Code of an `exception` fault.
+    @param code Code of an `exception` fault.
     """
     scheduled: bool
     percent: int
     delay_ms: int
-    exception_code: int
+    code: int
 
 
 @dataclass
@@ -562,6 +660,11 @@ class PointInfo:
     @param length Registers of a string point, else 0.
     @param read_only True when Modbus writes to the point are refused.
     @param note The note of the point; empty when none.
+    @param kind How the value behaves: `"static"`, `"ramp"`, `"clock"`, `"sine"`, `"lag"`, `"model"` (a static value with noise or degradation) or `"machine"`.
+    @param sine The Sine parameters of a sine point, else None.
+    @param lag The Lag parameters of a lag point, else None.
+    @param noise The Noise of the point, None when it has none.
+    @param degradation The Degradation of the point, None when it has none.
     """
     space: Space
     address: int
@@ -571,6 +674,11 @@ class PointInfo:
     length: int
     read_only: bool
     note: str = ""
+    kind: str = "static"
+    sine: Optional[Sine] = None
+    lag: Optional[Lag] = None
+    noise: Optional[Noise] = None
+    degradation: Optional[Degradation] = None
 
 
 @dataclass
@@ -801,10 +909,12 @@ class Device:
     @_locked
     def add_point(self, space, address, type="u16", value=0, word_order="high-first", ramp=None,
                   byte_order="big", length=0, text=None, read_only=False, clock=None,
-                  clock_utc=False, note=None):
+                  clock_utc=False, note=None, sine=None, lag=None, noise=None, degradation=None):
         """@brief Adds a point to a table.
 
-        A point is static (`value`), a ramp (`ramp`) or a clock (`clock`); the three are exclusive. A
+        A point is static (`value`), a ramp (`ramp`), a sine wave (`sine`), a lag (`lag`) or a clock
+        (`clock`); the five are exclusive. `noise` and `degradation` modify a static, ramp, sine or lag
+        value. A
         multi-register type occupies consecutive addresses; an address that is already owned is rejected.
         `u64`/`s64` values are stored as floats here, so integers above 2^53 round (read() is exact).
         `byte_order="little"` swaps the two bytes inside every register of the point.
@@ -821,6 +931,10 @@ class Device:
         @param clock `"year"`, `"month"`, `"day"`, `"weekday"`, `"hour"`, `"minute"`, `"second"` or `"unix"`: an integer register that shows that field of the wall clock (`"unix"` needs 32 bits and is always UTC); excludes `ramp`.
         @param clock_utc Show the clock field in UTC rather than local time.
         @param note A short note (at most 127 bytes of UTF-8) shown next to the point in the register view and the web UI.
+        @param sine A Sine or dict: the point follows a sine wave (registers only).
+        @param lag A Lag or dict: the point follows a goal with a first-order lag (registers only).
+        @param noise A Noise or dict added to the value (registers only).
+        @param degradation A Degradation or dict that ages the value.
         @throws MogbusError If the point is invalid, overlaps another or does not fit the table.
         """
         p = _lib.PointC()
@@ -837,12 +951,53 @@ class Device:
             if p.type != ValueType.STRING:
                 raise MogbusError("text only applies to type \"string\"")
             p.text = text.encode("latin-1")
+        if sum(x is not None for x in (clock, ramp, sine, lag)) > 1:
+            raise MogbusError("a point has only one of ramp, sine, lag and clock")
+        if noise is not None:
+            n = _from_dict(Noise, noise, "noise")
+            p.noise.amplitude = float(n.amplitude)
+            p.noise.every_ms = _u(n.every_ms, "noise every_ms", 1 << 32)
+            p.noise.gaussian = _coerce_choice(n.distribution, ("uniform", "gaussian"),
+                                              "noise distribution") == "gaussian"
+        if degradation is not None:
+            g = _from_dict(Degradation, degradation, "degradation")
+            p.degradation.after_ms = _u(g.after_ms, "degradation after_ms", 1 << 32)
+            p.degradation.drift_per_hour = float(g.drift_per_hour)
+            p.degradation.noise_growth_per_hour = float(g.noise_growth_per_hour)
+            if g.stuck_after_ms is not None:
+                p.degradation.has_stuck = True
+                p.degradation.stuck_after_ms = _u(g.stuck_after_ms, "degradation stuck_after_ms", 1 << 32)
+            if g.fail_after_ms is not None:
+                p.degradation.has_fail = True
+                p.degradation.fail_after_ms = _u(g.fail_after_ms, "degradation fail_after_ms", 1 << 32)
         if clock is not None:
-            if ramp is not None:
-                raise MogbusError("a point cannot have both a ramp and a clock")
             p.kind = 2
             p.clock_field = int(_coerce(ClockField, clock, "clock field"))
             p.clock_utc = bool(clock_utc)
+        elif sine is not None:
+            w = _from_dict(Sine, sine, "sine")
+            p.kind = 5
+            p.sine.offset = float(w.offset)
+            p.sine.amplitude = float(w.amplitude)
+            p.sine.period_ms = _u(w.period_ms, "sine period_ms", 1 << 32)
+            p.sine.phase_deg = float(w.phase_deg)
+        elif lag is not None:
+            g = _from_dict(Lag, lag, "lag")
+            p.kind = 6
+            if isinstance(g.target, (tuple, list)):
+                if len(g.target) != 2:
+                    raise MogbusError("a lag target is a number or (space, address)")
+                p.lag.target_is_point = True
+                p.lag.target_space = int(_coerce(Space, g.target[0], "lag target space"))
+                p.lag.target_address = _u(g.target[1], "lag target address", 65536)
+            else:
+                p.lag.target = float(g.target)
+            p.lag.tau_ms = _u(g.tau_ms, "lag tau_ms", 1 << 32)
+            if g.initial is not None:
+                p.lag.has_initial = True
+                p.lag.initial = float(g.initial)
+            p.lag.gain = float(g.gain)
+            p.lag.offset = float(g.offset)
         elif ramp is None:
             p.kind = 0
             p.value = float(value)
@@ -942,6 +1097,73 @@ class Device:
         """
         if lib.mogbus_device_set_any_unit(self._live(), bool(on)):
             raise MogbusError("another device of the context already answers any unit id")
+
+    @_locked
+    def set_fault(self, kind, percent=None, delay_ms=0, code=0, mode="pdu", schedule=None) -> None:
+        """@brief Sets a fault on this device, replacing the fault of that kind it had.
+
+        The options are those of a config `(fault ...)` form. The fault applies from the next request.
+        @param kind A FaultKind or its name: `"delay"`, `"drop"`, `"exception"`, `"corrupt"`, `"disconnect"`, `"restart"` or `"sensor-disconnect"`.
+        @param percent Chance per request, 0-100; default 100. Not with `schedule`.
+        @param delay_ms `delay` only: milliseconds 1-60000, required.
+        @param code `exception` only: the Modbus exception code 1-8, 10 or 11, required.
+        @param mode `corrupt` only: a CorruptMode or `"pdu"` (default), `"register"` or `"checksum"`.
+        @param schedule A list of steps, each `(after_ms, count)` or `{"after_ms": ..., "count": ...}` (at most 8): the fault fires for `count` consecutive requests per step instead of by percent.
+        @throws MogbusError If an option is missing, out of range, belongs to another kind, or a running server serving the device cannot honour the fault (`disconnect` needs a TCP-like transport, `checksum` corruption a transport with a checksum).
+        """
+        k = int(_coerce(FaultKind, kind, "fault kind"))
+        c = _lib.FaultC()
+        steps = list(schedule) if schedule is not None else []
+        if len(steps) > 8:
+            raise MogbusError("a schedule has at most 8 steps")
+        if steps and percent is not None:
+            raise MogbusError("percent cannot be combined with a schedule")
+        c.percent = 0 if steps else _u(100 if percent is None else percent, "percent", 1 << 32)
+        c.delay_ms = _u(delay_ms, "delay_ms", 1 << 32)
+        c.code = _u(code, "code", 256)
+        c.mode = int(_coerce(CorruptMode, mode, "corrupt mode"))
+        c.schedule_count = len(steps)
+        for i, step in enumerate(steps):
+            if isinstance(step, dict):
+                if set(step) != {"after_ms", "count"}:
+                    raise MogbusError(f"a schedule step needs exactly after_ms and count, got {step!r}")
+                after, count = step["after_ms"], step["count"]
+            else:
+                try:
+                    after, count = step
+                except (TypeError, ValueError):
+                    raise MogbusError(f"a schedule step is (after_ms, count), got {step!r}") from None
+            c.schedule[i].after_ms = _u(after, "schedule after_ms", 1 << 32)
+            c.schedule[i].count = _u(count, "schedule count", 1 << 32)
+        result = lib.mogbus_device_set_fault(self._live(), k, ctypes.byref(c))
+        if result:
+            raise _fail(self._ctx._h, result, "cannot set the fault")
+
+    @_locked
+    def clear_fault(self, kind) -> None:
+        """@brief Removes the fault of a kind from this device (a no-op when it has none).
+        @param kind A FaultKind or its name.
+        """
+        k = int(_coerce(FaultKind, kind, "fault kind"))
+        result = lib.mogbus_device_clear_fault(self._live(), k)
+        if result:
+            raise _fail(self._ctx._h, result, "cannot clear the fault")
+
+    @_locked
+    def add_forms(self, text: str) -> None:
+        """@brief Adds what config text describes to this device: points with `on-read`/`on-write` actions, machines, faults and the other items of a `(device ...)` body.
+
+        The text is read as data with the config parser, never evaluated, and means what it means in a
+        config file; top-level `(define-action ...)` forms are accepted too. `(unit-id ...)`,
+        `(any-unit ...)` and `(servers ...)` are rejected, and so is a `(fault ...)` of a kind the device
+        already has (use set_fault()). Forms before a failing one stay applied. Adding a machine restarts
+        the machines of the device.
+        @param text The forms, for example `"(holding 5 (static 0)) (machine m ...)"`.
+        @throws MogbusError If the text does not parse or is invalid (the message names the form), or the library was built without config support.
+        """
+        result = lib.mogbus_device_add_forms(self._live(), _text(text))
+        if result:
+            raise _fail(self._ctx._h, result, "cannot add the forms")
 
     @_locked
     def add_server(self, server_id: str) -> None:
@@ -1297,7 +1519,7 @@ class Device:
             raise MogbusError("cannot read device info")
         faults = {
             FaultKind(i).name.lower().replace("_", "-"):
-                FaultInfo(f.scheduled, f.percent, f.delay_ms, f.exception_code)
+                FaultInfo(f.scheduled, f.percent, f.delay_ms, f.code)
             for i, f in enumerate(c.faults) if f.present
         }
         fcs = [CustomFunctionCode(c.custom_fcs[i].code, _decode(c.custom_fcs[i].name) or "")
@@ -1318,9 +1540,27 @@ class Device:
         out = []
         c = _lib.PointC()
         while lib.mogbus_device_point_at(self._live(), len(out), ctypes.byref(c)):
+            kind = ("static", "ramp", "clock", "model", "machine", "sine", "lag")[c.kind]
+            sine = Sine(c.sine.offset, c.sine.amplitude, c.sine.period_ms, c.sine.phase_deg) \
+                if kind == "sine" else None
+            lag = None
+            if kind == "lag":
+                target = (Space(c.lag.target_space), c.lag.target_address) if c.lag.target_is_point \
+                    else c.lag.target
+                lag = Lag(target, c.lag.tau_ms, c.lag.initial if c.lag.has_initial else None,
+                          c.lag.gain, c.lag.offset)
+            noise = Noise(c.noise.amplitude, c.noise.every_ms,
+                          "gaussian" if c.noise.gaussian else "uniform") if c.noise.amplitude else None
+            d = c.degradation
+            degradation = None
+            if d.drift_per_hour or d.noise_growth_per_hour or d.has_stuck or d.has_fail:
+                degradation = Degradation(d.after_ms, d.drift_per_hour, d.noise_growth_per_hour,
+                                          d.stuck_after_ms if d.has_stuck else None,
+                                          d.fail_after_ms if d.has_fail else None)
             out.append(PointInfo(Space(c.space), c.address, ValueType(c.type), WordOrder(c.word_order),
                                  ByteOrder(c.byte_order), c.length, bool(c.read_only),
-                                 (c.note or b"").decode("utf-8", "replace")))
+                                 (c.note or b"").decode("utf-8", "replace"), kind, sine, lag, noise,
+                                 degradation))
         return out
 
     @_locked

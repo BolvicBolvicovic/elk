@@ -22,17 +22,6 @@ static const fault_corrupt_mode_t CORRUPT_MODE_VALUES[] = {
 	FAULT_CORRUPT_PDU, FAULT_CORRUPT_REGISTER, FAULT_CORRUPT_CHECKSUM,
 };
 
-static u64
-schedule_hash_u32(u64 hash, u32 value)
-{
-	for (u32 i = 0; i < 4; i++)
-	{
-		hash ^= (u8)(value >> (i * 8));
-		hash *= 1099511628211ULL; /* FNV-1a 64-bit prime */
-	}
-	return hash;
-}
-
 /**
  * @brief Parses (schedule (step (after-ms N) (count N)) ...) into `fault`.
  *
@@ -44,7 +33,6 @@ parse_fault_schedule(form_ctx_t* ctx, s7_pointer form, fault_t* fault)
 	static const char* const keys[] = { "after-ms", "count" };
 	s7_pointer		 p     = s7_cdr(form);
 	u32			 count = 0;
-	u64			 hash  = 14695981039346656037ULL; /* FNV-1a 64-bit offset basis */
 
 	for (; s7_is_pair(p); p = s7_cdr(p))
 	{
@@ -83,14 +71,8 @@ parse_fault_schedule(form_ctx_t* ctx, s7_pointer form, fault_t* fault)
 	if (count == 0)
 		return form_fail(ctx, "%s: schedule needs at least one (step ...)", form_text(ctx, form));
 
-	hash = schedule_hash_u32(hash, count);
-	for (u32 i = 0; i < count; i++)
-	{
-		hash = schedule_hash_u32(hash, fault->schedule[i].after_ms);
-		hash = schedule_hash_u32(hash, fault->schedule[i].count);
-	}
 	fault->schedule_count = (u8)count;
-	fault->schedule_id    = hash ? hash : 1;
+	fault->schedule_id    = fault_schedule_hash(fault);
 	return true;
 }
 

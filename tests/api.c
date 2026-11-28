@@ -1454,7 +1454,7 @@ TEST(ApiEnumeratesDevicesAndDescribesThem)
 	ASSERT_EQ(info.faults[MOGBUS_FAULT_DELAY].present && !info.faults[MOGBUS_FAULT_DELAY].scheduled);
 	ASSERT_EQ(info.faults[MOGBUS_FAULT_DELAY].percent == 25 && info.faults[MOGBUS_FAULT_DELAY].delay_ms == 40);
 	ASSERT_EQ(info.faults[MOGBUS_FAULT_EXCEPTION].present && info.faults[MOGBUS_FAULT_EXCEPTION].percent == 10);
-	ASSERT_EQ(info.faults[MOGBUS_FAULT_EXCEPTION].exception_code == 6);
+	ASSERT_EQ(info.faults[MOGBUS_FAULT_EXCEPTION].code == 6);
 	ASSERT_EQ(info.faults[MOGBUS_FAULT_DROP].present && info.faults[MOGBUS_FAULT_DROP].scheduled);
 	ASSERT_EQ(info.faults[MOGBUS_FAULT_SENSOR_DISCONNECT].present);
 	ASSERT_EQ(!info.faults[MOGBUS_FAULT_CORRUPT].present && !info.faults[MOGBUS_FAULT_DISCONNECT].present);
@@ -1477,7 +1477,7 @@ TEST(ApiEnumeratesDevicesAndDescribesThem)
 		ASSERT_EQ(pt.space == MOGBUS_HOLDING && pt.address == 2 && pt.type == MOGBUS_TYPE_U16 &&
 			  pt.kind == MOGBUS_POINT_STATIC);
 		ASSERT_EQ(mogbus_device_point_at(mogbus_device_at(ctx, 1), 1, &pt));
-		ASSERT_EQ(pt.space == MOGBUS_INPUT && pt.kind == MOGBUS_POINT_MODEL);
+		ASSERT_EQ(pt.space == MOGBUS_INPUT && pt.kind == MOGBUS_POINT_SINE);
 		ASSERT_EQ(!mogbus_device_point_at(NULL, 0, &pt) &&
 			  !mogbus_device_point_at(mogbus_device_at(ctx, 0), 0, NULL));
 	}

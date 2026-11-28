@@ -26,7 +26,7 @@ PUT /api/devices/{unit}/faults/{kind}
 | Kind | Field |
 |---|---|
 | `delay` | `delay_ms`, 1 to 60000, required |
-| `exception` | `exception_code`, one of 1 to 8, 10, 11, required |
+| `exception` | `code`, one of 1 to 8, 10, 11, required |
 | `corrupt` | `mode`: `pdu`, `register` or `checksum`, default `pdu` |
 
 - `checksum` is refused in `tcp` and `udp`, and `disconnect` outside `tcp`, `rtu-tcp` and
@@ -48,7 +48,7 @@ PUT /api/devices/{unit}/faults/{kind}
 
 ```bash
 curl -s -X PUT -d '{"delay_ms":250,"percent":100}' http://127.0.0.1:9102/api/devices/1/faults/delay
-curl -s -X PUT -d '{"exception_code":6}' http://127.0.0.1:9102/api/devices/1/faults/exception
+curl -s -X PUT -d '{"code":6}' http://127.0.0.1:9102/api/devices/1/faults/exception
 ```
 
 ```json

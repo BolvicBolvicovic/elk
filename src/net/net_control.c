@@ -53,7 +53,7 @@ struct body_t
 
 static const char* const BODY_KEYS[F_COUNT] = {
 	[F_VALUES] = "values", [F_VALUE] = "value", [F_PERCENT] = "percent",
-	[F_DELAY_MS] = "delay_ms", [F_EXCEPTION_CODE] = "exception_code", [F_MODE] = "mode", [F_NAME] = "name",
+	[F_DELAY_MS] = "delay_ms", [F_EXCEPTION_CODE] = "code", [F_MODE] = "mode", [F_NAME] = "name",
 };
 
 static const char*
@@ -414,7 +414,7 @@ list_faults(const device_t* dev, char* out, u32 cap)
 		if (k == FAULT_DELAY)
 			put(out, cap, &used, ",\"delay_ms\":%u", f->delay_ms);
 		if (k == FAULT_EXCEPTION)
-			put(out, cap, &used, ",\"exception_code\":%u", f->exception_code);
+			put(out, cap, &used, ",\"code\":%u", f->exception_code);
 		if (k == FAULT_CORRUPT)
 			put(out, cap, &used, ",\"mode\":\"%s\"", fault_corrupt_mode_name(f->corrupt_mode));
 		put(out, cap, &used, "}");
@@ -463,9 +463,7 @@ put_fault(net_obs_t* obs, device_t* dev, fault_kind_t kind, const body_t* b, cha
 	error = fault_check(kind, &fault, obs->control.tcp_like, obs->control.mbap);
 	if (error)
 		return fail(out, cap, status, 422, error);
-	dev->faults.by_kind[kind]       = fault;
-	dev->faults.present            |= FAULT_BIT(kind);
-	dev->fault_runtime.by_kind[kind] = (fault_schedule_state_t){ 0 };
+	fault_set_install(&dev->faults, &dev->fault_runtime, kind, &fault);
 	LOG_INFO("control: device %u fault %s set", dev->unit_id, fault_kind_name(kind));
 	return done(out, cap, status);
 }
@@ -630,11 +628,8 @@ net_control_handle(net_obs_t* obs, const char* method, const char* path, const c
 			return fail(out, cap, status, 404, "unknown fault kind");
 		if (del)
 		{
-			if ((dev->faults.present & FAULT_BIT(kind)) == 0)
+			if (!fault_set_remove(&dev->faults, &dev->fault_runtime, kind))
 				return fail(out, cap, status, 404, "fault is not set");
-			dev->faults.present &= (u8)~FAULT_BIT(kind);
-			memset(&dev->faults.by_kind[kind], 0, sizeof(dev->faults.by_kind[kind]));
-			dev->fault_runtime.by_kind[kind] = (fault_schedule_state_t){ 0 };
 			LOG_INFO("control: device %u fault %s cleared", dev->unit_id, fault_kind_name(kind));
 			return done(out, cap, status);
 		}

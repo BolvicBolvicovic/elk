@@ -123,7 +123,9 @@ class LayoutTest(unittest.TestCase):
 
         expected = {}
         expected.update(mine("O", _lib.ServerOptionsC, []))
-        expected.update(mine("P", _lib.PointC, [("ramp", _lib._Ramp)]))
+        expected.update(mine("P", _lib.PointC, [("ramp", _lib._Ramp), ("sine", _lib._Sine),
+                                                ("lag", _lib._Lag), ("noise", _lib._Noise),
+                                                ("degradation", _lib._Degradation)]))
         expected.update(mine("I", _lib.DeviceInfoC, [("faults[0]", _lib._FaultInfo),
                                                      ("custom_fcs[0]", _lib._CustomFc)]))
         expected.update(mine("A", _lib.AccessC, []))
@@ -134,10 +136,12 @@ class LayoutTest(unittest.TestCase):
         expected.update(mine("PF", _lib.PollFdC, []))
         expected.update(mine("CF", _lib.ClientFileRecordC, []))
         expected.update(mine("RQ", _lib.RequestC, []))
-        for key in ("faults_count", "space_count"):
+        expected.update(mine("FL", _lib.FaultC, [("schedule[0]", _lib._FaultStep)]))
+        for key in ("faults_count", "space_count", "fault_steps"):
             self.assertIn(key, c)
         self.assertEqual(c.pop("faults_count"), (7,))
         self.assertEqual(c.pop("space_count"), (4,))
+        self.assertEqual(c.pop("fault_steps"), (8,))
         self.assertEqual(c, expected)
 
         # The field lists come from the header itself, so a field added to a C struct without
@@ -146,7 +150,9 @@ class LayoutTest(unittest.TestCase):
         if not header.exists():
             self.skipTest("include/mogbus.h not found")
         text = header.read_text()
-        nested = {"P": {"ramp": _lib._Ramp},
+        nested = {"P": {"ramp": _lib._Ramp, "sine": _lib._Sine, "lag": _lib._Lag, "noise": _lib._Noise,
+                        "degradation": _lib._Degradation},
+                  "FL": {"schedule": _lib._FaultStep},
                   "I": {"faults": _lib._FaultInfo, "custom_fcs": _lib._CustomFc},
                   "AC": {"params": _lib._ActionParam}}
         for key, tag, cls in (("O", "mogbus_server_options_t", _lib.ServerOptionsC),
@@ -159,7 +165,8 @@ class LayoutTest(unittest.TestCase):
                               ("CO", "mogbus_client_options_t", _lib.ClientOptionsC),
                               ("PF", "mogbus_poll_fd_t", _lib.PollFdC),
                               ("CF", "mogbus_client_file_record_t", _lib.ClientFileRecordC),
-                              ("RQ", "mogbus_request_t", _lib.RequestC)):
+                              ("RQ", "mogbus_request_t", _lib.RequestC),
+                              ("FL", "mogbus_fault_t", _lib.FaultC)):
             want = header_fields(text, tag)
             have = set()
             for name, _ in cls._fields_:

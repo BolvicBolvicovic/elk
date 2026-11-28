@@ -89,4 +89,13 @@ bool		config_parity_from_name(const char* name, parity_t* out);
  */
 bool	config_load(arena_t* persistent, arena_t* scratch, const char* path, config_t* out);
 
+/**
+ * @brief Reads config text and adds its device forms to an existing device (see
+ *        config_device_add_forms()).
+ *
+ * `text` is read as data, never evaluated. On failure returns false and leaves the message in
+ * out->error; nothing else of `out` is used.
+ */
+bool	config_add_forms(arena_t* scratch, const char* text, device_t* dev, config_t* out);
+
 #endif

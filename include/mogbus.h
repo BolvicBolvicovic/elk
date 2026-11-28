@@ -58,6 +58,8 @@ typedef enum mogbus_value_type_t mogbus_value_type_t;
 typedef enum mogbus_word_order_t mogbus_word_order_t;
 typedef enum mogbus_byte_order_t mogbus_byte_order_t;
 typedef enum mogbus_point_kind_t mogbus_point_kind_t;
+typedef enum mogbus_corrupt_mode_t mogbus_corrupt_mode_t;
+typedef struct mogbus_fault_t mogbus_fault_t;
 typedef enum mogbus_ramp_mode_t mogbus_ramp_mode_t;
 typedef enum mogbus_clock_field_t mogbus_clock_field_t;
 typedef struct mogbus_point_t mogbus_point_t;
@@ -246,8 +248,10 @@ enum mogbus_point_kind_t
 	MOGBUS_POINT_STATIC,	/**< `value` until a client writes another one */
 	MOGBUS_POINT_RAMP,	/**< follows `ramp` over time (registers only) */
 	MOGBUS_POINT_CLOCK,	/**< shows `clock_field` of the wall clock (integer registers only) */
-	MOGBUS_POINT_MODEL,	/**< follows a config model (sine, lag, noise); reported by mogbus_device_point_at() only */
-	MOGBUS_POINT_MACHINE,	/**< driven by a config machine; reported by mogbus_device_point_at() only */
+	MOGBUS_POINT_MODEL,	/**< a static value with noise or degradation; reported by mogbus_device_point_at() only */
+	MOGBUS_POINT_MACHINE,	/**< driven by a machine; reported by mogbus_device_point_at() only */
+	MOGBUS_POINT_SINE,	/**< follows `sine` over time (registers only) */
+	MOGBUS_POINT_LAG,	/**< follows `lag`, a first-order lag towards a goal (registers only) */
 };
 
 /** @brief Which wall-clock value a MOGBUS_POINT_CLOCK point shows. */
@@ -302,7 +306,8 @@ struct mogbus_point_t
 	uint32_t		address;	/**< first address, below 65536 */
 	mogbus_value_type_t	type;		/**< register encoding */
 	mogbus_word_order_t	word_order;	/**< 32- and 64-bit types only */
-	mogbus_point_kind_t	kind;		/**< static, ramp or clock */
+	mogbus_point_kind_t	kind;		/**< static, ramp, sine, lag or clock; noise and degradation
+						     apply to the first four */
 	double			value;		/**< MOGBUS_POINT_STATIC; bits: nonzero = on */
 	/** @brief Ramp parameters, used when `kind` is MOGBUS_POINT_RAMP. */
 	struct
@@ -324,14 +329,74 @@ struct mogbus_point_t
 	const char*		note;		/**< short human note shown next to the point in the register
 						     view and the web UI; at most 127 bytes, copied; NULL or
 						     empty means none; mogbus_device_point_at() returns it */
+	/** @brief Sine parameters, used when `kind` is MOGBUS_POINT_SINE: `offset + amplitude * sin(2 pi t / period + phase)`. */
+	struct
+	{
+		double			offset;		/**< centre value; finite */
+		double			amplitude;	/**< peak distance from the centre; finite */
+		uint32_t		period_ms;	/**< milliseconds per cycle, 1 to 86400000 */
+		double			phase_deg;	/**< starting angle in degrees; finite */
+	} sine;					/**< MOGBUS_POINT_SINE */
+	/**
+	 * @brief Lag parameters, used when `kind` is MOGBUS_POINT_LAG.
+	 *
+	 * The value closes 63% of the distance to `gain * target + offset` every `tau_ms`. The target is
+	 * the constant `target`, or the current value of the point at `target_space`/`target_address`
+	 * when `target_is_point` is set (a bit point counts as 0 or 1). A target point that does not exist
+	 * (yet) reads as 0; it cannot be the point itself.
+	 */
+	struct
+	{
+		bool			target_is_point;	/**< follow a point instead of the constant `target` */
+		double			target;		/**< constant goal */
+		mogbus_space_t		target_space;	/**< table of the followed point */
+		uint32_t		target_address;	/**< first address of the followed point */
+		uint32_t		tau_ms;		/**< time constant, 1 to 86400000 */
+		bool			has_initial;	/**< start at `initial` instead of at the goal */
+		double			initial;	/**< value at start and after a restart; finite */
+		double			gain;		/**< multiplier of the target; 0 means 1 */
+		double			offset;		/**< added to `gain * target` */
+	} lag;					/**< MOGBUS_POINT_LAG */
+	/**
+	 * @brief Noise added to a static, ramp, sine or lag value (registers only).
+	 *
+	 * Off while `amplitude` is 0. The sample is a fixed function of the unit id, the point's position
+	 * and the time, so it is reproducible and ignores the server seed.
+	 */
+	struct
+	{
+		double			amplitude;	/**< uniform: +-amplitude; gaussian: standard deviation, limited
+							     to +-4 times it; 0 or more */
+		uint32_t		every_ms;	/**< a new sample every this many ms, 1 to 86400000; 0 means 1000 */
+		bool			gaussian;	/**< gaussian instead of uniform */
+	} noise;
+	/**
+	 * @brief Sensor ageing on a static, ramp, sine or lag value; times are ms since the device
+	 *        started, so a restart repairs it.
+	 *
+	 * Off while no effect is set: `drift_per_hour`, `noise_growth_per_hour`, `has_stuck`, `has_fail`.
+	 * Coils and discrete inputs (static only) support `stuck` and `fail` only.
+	 */
+	struct
+	{
+		uint32_t		after_ms;	/**< drift and noise growth start here */
+		double			drift_per_hour;	/**< added to the value per hour after `after_ms`; finite */
+		double			noise_growth_per_hour;	/**< added to the noise amplitude per hour after
+								     `after_ms`; 0 or more */
+		bool			has_stuck;	/**< the value freezes from `stuck_after_ms` on */
+		uint32_t		stuck_after_ms;
+		bool			has_fail;	/**< reads of the point answer exception 04 from `fail_after_ms` on */
+		uint32_t		fail_after_ms;
+	} degradation;
 };
 
 /**
  * @brief Adds an empty device to the context.
  *
- * Points support static values, ramps and wall-clock fields. Machines, faults and user-defined
- * function codes are only available through config files (mogbus_load_config()); code-built and
- * loaded devices can be mixed in one context, which holds up to MOGBUS_MAX_DEVICES devices.
+ * Points support static values, ramps, sine waves, lags, noise, degradation and wall-clock fields;
+ * faults come from mogbus_device_set_fault(). Machines and point actions come from config text
+ * (mogbus_device_add_forms()); code-built and loaded devices can be mixed in one context, which holds
+ * up to MOGBUS_MAX_DEVICES devices.
  *
  * @param ctx Context.
  * @param unit_id Modbus unit id. Two devices may share one only when they are assigned to
@@ -395,7 +460,7 @@ MOGBUS_API size_t		mogbus_device_count(const mogbus_t* ctx);
  */
 MOGBUS_API mogbus_device_t*	mogbus_device_at(mogbus_t* ctx, size_t index);
 
-/** @brief Fault kinds a config file can attach to a device (see docs/user/config/faults/fault.md). */
+/** @brief Fault kinds a device can have (see docs/user/config/faults/fault.md). */
 enum mogbus_fault_kind_t
 {
 	MOGBUS_FAULT_DELAY,
@@ -408,15 +473,58 @@ enum mogbus_fault_kind_t
 	MOGBUS_FAULT_KIND_COUNT,
 };
 
+/** @brief How a corrupt fault damages the response. */
+enum mogbus_corrupt_mode_t
+{
+	MOGBUS_CORRUPT_PDU,		/**< flip one byte of the response PDU */
+	MOGBUS_CORRUPT_REGISTER,	/**< flip one register value before it is encoded */
+	MOGBUS_CORRUPT_CHECKSUM,	/**< damage the CRC or LRC (serial and RTU/ASCII-over-IP modes only) */
+};
+
+/** @brief Maximum number of steps in a fault schedule. */
+#define MOGBUS_FAULT_MAX_STEPS	8
+
+/**
+ * @brief One fault, the same options as a config `(fault ...)` form.
+ *
+ * Start from mogbus_fault_defaults() and change what you need. A fault fires on `percent` of the
+ * responses, or by a fixed schedule when `schedule_count` is not 0 (then `percent` must be 0): the
+ * first step starts `after_ms` after the device started (or last restarted), fires for `count`
+ * consecutive requests, and every later step starts `after_ms` after the request that completed the
+ * previous one.
+ */
+struct mogbus_fault_t
+{
+	uint32_t		percent;	/**< chance per request, 0 to 100 (not with a schedule) */
+	uint32_t		delay_ms;	/**< MOGBUS_FAULT_DELAY only: 1 to 60000, required */
+	uint8_t			code;		/**< MOGBUS_FAULT_EXCEPTION only: 1-8, 10 or 11, required */
+	mogbus_corrupt_mode_t	mode;		/**< MOGBUS_FAULT_CORRUPT only; ignored by other kinds */
+	uint32_t		schedule_count;	/**< 0 (use percent) to MOGBUS_FAULT_MAX_STEPS */
+	/** @brief One step of the schedule. */
+	struct
+	{
+		uint32_t	after_ms;	/**< wait before the step, 0 to 86400000 */
+		uint32_t	count;		/**< consecutive requests the step affects, 1 to 1000000 */
+	} schedule[MOGBUS_FAULT_MAX_STEPS];
+};
+
+/**
+ * @brief Returns the defaults of a fault of one kind: `percent` 100, no schedule, corrupt mode pdu,
+ *        and `delay_ms` and `code` 0 (set the one the kind needs).
+ * @param kind Fault kind; an invalid kind returns the same defaults.
+ * @return The defaults.
+ */
+MOGBUS_API mogbus_fault_t	mogbus_fault_defaults(mogbus_fault_kind_t kind);
+
 /**
  * @brief A snapshot of what a device is made of.
  *
  * Points are counted per address space (index with mogbus_space_t); faults are indexed by
  * mogbus_fault_kind_t and only those configured on the device itself are listed. A fault fires
  * on `percent` of the responses, or by a fixed schedule when `scheduled` is set (percent is
- * then meaningless). delay_ms is set for MOGBUS_FAULT_DELAY and exception_code for
- * MOGBUS_FAULT_EXCEPTION. Faults come only from a config loaded with mogbus_load_config(); the C API
- * cannot add them. User-defined function codes come from the config or from
+ * then meaningless). delay_ms is set for MOGBUS_FAULT_DELAY and code for
+ * MOGBUS_FAULT_EXCEPTION. Faults come from a config (mogbus_load_config(), mogbus_device_add_forms())
+ * or from mogbus_device_set_fault(). User-defined function codes come from the config or from
  * mogbus_device_add_function_code(); the latter are listed with an empty name.
  */
 struct mogbus_device_info_t
@@ -432,7 +540,7 @@ struct mogbus_device_info_t
 		bool		scheduled;	/**< fires by schedule, not by percent */
 		uint32_t	percent;	/**< share of responses, 0-100 */
 		uint32_t	delay_ms;	/**< MOGBUS_FAULT_DELAY only */
-		uint8_t		exception_code;	/**< MOGBUS_FAULT_EXCEPTION only */
+		uint8_t		code;		/**< MOGBUS_FAULT_EXCEPTION only */
 	} faults[MOGBUS_FAULT_KIND_COUNT];	/**< indexed by mogbus_fault_kind_t */
 	uint32_t	custom_fc_count;	/**< user-defined function codes, from (function-code ...) or mogbus_device_add_function_code() */
 	/** @brief One user-defined function code of the device. */
@@ -533,13 +641,71 @@ MOGBUS_API mogbus_result_t	mogbus_device_set_any_unit(mogbus_device_t* dev, bool
 MOGBUS_API bool		mogbus_device_info(const mogbus_device_t* dev, mogbus_device_info_t* out);
 
 /**
+ * @brief Sets the fault of one kind on a device, replacing the fault of that kind it had (from a
+ *        config or an earlier call) and restarting its schedule.
+ *
+ * It changes what the device does from the next request on, with the same semantics as a config
+ * `(fault ...)` form (see the fault pages of the config reference). Like the HTTP control API it is
+ * a host call: requests already answered are not affected.
+ *
+ * @param dev Device.
+ * @param kind Fault kind.
+ * @param fault Fault options; copied. Fields the kind does not use must be 0.
+ * @return MOGBUS_OK, or MOGBUS_ERR_INVALID for an invalid kind, a missing required field
+ *         (`delay_ms`, `code`), a field outside its range, an option of another kind, a schedule
+ *         together with a percent, or a fault that a running server serving the device cannot
+ *         honour (`disconnect` needs a TCP-like transport, a `checksum` corruption needs a
+ *         transport with a checksum). A server created afterwards is not checked. The message is
+ *         in mogbus_last_error() of the device's context.
+ */
+MOGBUS_API mogbus_result_t	mogbus_device_set_fault(mogbus_device_t* dev, mogbus_fault_kind_t kind,
+							const mogbus_fault_t* fault);
+
+/**
+ * @brief Removes the fault of one kind from a device.
+ * @param dev Device.
+ * @param kind Fault kind.
+ * @return MOGBUS_OK (also when the kind was not set), or MOGBUS_ERR_INVALID for an invalid
+ *         device or kind.
+ */
+MOGBUS_API mogbus_result_t	mogbus_device_clear_fault(mogbus_device_t* dev, mogbus_fault_kind_t kind);
+
+/**
+ * @brief Adds what config text describes to an existing device.
+ *
+ * @p text holds the forms that go inside a `(device ...)` body, for example points with
+ * `on-read`/`on-write` actions, `(machine ...)`, `(fault ...)`, `(file ...)`, `(function-code ...)`,
+ * and top-level `(define-action ...)` forms that those points use. It is read as data with the same
+ * parser as a config file (never evaluated) and means the same as it does there. The device already
+ * has its unit id, name and servers, so `(unit-id ...)`, `(any-unit ...)` and `(servers ...)` are
+ * rejected; use mogbus_add_device(), mogbus_device_set_any_unit() and mogbus_device_add_server().
+ * A `(fault ...)` of a kind the device already has is rejected, use mogbus_device_set_fault() to
+ * replace one.
+ *
+ * Forms are applied in order. If one fails, the forms before it stay applied (the device is not
+ * rolled back) and the points of the failing form are not added. Adding a `(machine ...)` restarts
+ * all machines of the device at their initial state (the seed of earlier machines is kept, otherwise
+ * it is 0). The points a machine or action names must exist when the text is added (points of
+ * earlier calls count).
+ *
+ * @param dev Device.
+ * @param text Config forms as NUL-terminated text.
+ * @return MOGBUS_OK, MOGBUS_ERR_INVALID for a NULL argument, MOGBUS_ERR_CONFIG for text that does
+ *         not parse or is invalid (the message names the form), MOGBUS_ERR_NOMEM, or
+ *         MOGBUS_ERR_UNSUPPORTED when the library was built without config support
+ *         (`WITH_CONFIG=0`). The message is in mogbus_last_error() of the device's context.
+ */
+MOGBUS_API mogbus_result_t	mogbus_device_add_forms(mogbus_device_t* dev, const char* text);
+
+/**
  * @brief Describes the point at an index of the device's points, in definition order.
  *
- * The index runs from 0 to the sum of mogbus_device_info() `point_count` minus one. Only the
- * layout fields are filled (`space`, `address`, `type`, `word_order`, `byte_order`, `length`,
- * `read_only`, `clock_field`, `clock_utc`); `value`, `ramp` and `text` are zero, and read the
- * current value with mogbus_device_get_value() or mogbus_device_get_string(). `kind` also takes
- * MOGBUS_POINT_MODEL and MOGBUS_POINT_MACHINE for points a config made that way.
+ * The index runs from 0 to the sum of mogbus_device_info() `point_count` minus one. The layout
+ * fields are filled (`space`, `address`, `type`, `word_order`, `byte_order`, `length`, `read_only`,
+ * `clock_field`, `clock_utc`) and, for a point with a time behaviour, its parameters (`sine`,
+ * `lag`, `noise`, `degradation`); `value`, `ramp` and `text` are zero, and read the current value with
+ * mogbus_device_get_value() or mogbus_device_get_string(). `kind` also takes MOGBUS_POINT_MODEL for
+ * a static value with noise or degradation, and MOGBUS_POINT_MACHINE for a point a machine drives.
  *
  * @param dev Device.
  * @param index Position of the point.

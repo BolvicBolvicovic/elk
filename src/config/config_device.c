@@ -1357,6 +1357,31 @@ parse_item(form_ctx_t* ctx, s7_pointer item, device_t* dev)
 	return entry->parse(ctx, item, dev);
 }
 
+/** @brief Checks that the lag targets of the points from index `first` on are other configured points. */
+static bool
+check_lag_targets(form_ctx_t* ctx, const device_t* dev, u32 first)
+{
+	for (u32 i = first; i < dev->point_count; i++)
+	{
+		const point_t*	point = &dev->points[i];
+		u32		target = 0;
+
+		if (!model_needs_target(&point->model))
+			continue;
+
+		target = device_find_point(dev, (space_kind_t)point->model.target_space,
+					   point->model.target_address);
+		if (target == DEVICE_MAX_POINTS)
+			return form_fail(ctx, "device '%s': %s %u: lag target %s %u is not the first address of a configured point",
+					 dev->name, space_name(point->space), point->address,
+					 SPACE_NAMES[point->model.target_space], point->model.target_address);
+		if (target == i)
+			return form_fail(ctx, "device '%s': %s %u: a lag cannot follow itself",
+					 dev->name, space_name(point->space), point->address);
+	}
+	return true;
+}
+
 bool
 config_parse_device(form_ctx_t* ctx, s7_pointer form, arena_t* arena,
 		    u64 start_ms, device_t** out)
@@ -1386,24 +1411,8 @@ config_parse_device(form_ctx_t* ctx, s7_pointer form, arena_t* arena,
 		return form_fail(ctx, "device '%s': missing (unit-id N); every device must set its Modbus unit id",
 				 dev->name);
 
-	for (u32 i = 0; i < dev->point_count; i++)
-	{
-		const point_t*	point = &dev->points[i];
-		u32		target = 0;
-
-		if (!model_needs_target(&point->model))
-			continue;
-
-		target = device_find_point(dev, (space_kind_t)point->model.target_space,
-					   point->model.target_address);
-		if (target == DEVICE_MAX_POINTS)
-			return form_fail(ctx, "device '%s': %s %u: lag target %s %u is not the first address of a configured point",
-					 dev->name, space_name(point->space), point->address,
-					 SPACE_NAMES[point->model.target_space], point->model.target_address);
-		if (target == i)
-			return form_fail(ctx, "device '%s': %s %u: a lag cannot follow itself",
-					 dev->name, space_name(point->space), point->address);
-	}
+	if (!check_lag_targets(ctx, dev, 0))
+		return false;
 	device_reset_models(dev, dev->start_ms);
 
 	if (!config_machine_check_points(ctx, dev) ||
@@ -1412,4 +1421,51 @@ config_parse_device(form_ctx_t* ctx, s7_pointer form, arena_t* arena,
 
 	*out = dev;
 	return true;
+}
+
+bool
+config_device_add_forms(form_ctx_t* ctx, s7_pointer forms, device_t* dev)
+{
+	static const char* const REJECTED[] = { "unit-id", "any-unit", "servers" };
+	u32		first_point   = dev->point_count;
+	u16		old_machines  = dev->machines ? dev->machines->count : 0;
+	bool		was_final     = dev->machines && dev->machines->finalized;
+	bool		ok            = true;
+
+	if (was_final)
+		dev->machines->finalized = false;
+	for (s7_pointer p = forms; ok && s7_is_pair(p); p = s7_cdr(p))
+	{
+		const char*	head = form_head_name(s7_car(p));
+
+		for (u32 i = 0; head && i < ARRAY_COUNT(REJECTED); i++)
+		{
+			if (strcmp(head, REJECTED[i]) == 0)
+				ok = form_fail(ctx, "%s: the device already exists; set %s through the API instead",
+					       form_text(ctx, s7_car(p)), head);
+		}
+		if (!ok)
+			break;
+		if (head && strcmp(head, "define-action") == 0)
+			ok = config_action_define(ctx, s7_car(p));
+		else
+			ok = parse_item(ctx, s7_car(p), dev);
+	}
+	if (ok && !s7_is_null(ctx->sc, forms) && !s7_is_pair(forms))
+		ok = form_fail(ctx, "expected a list of device forms");
+	ok = ok &&
+	     check_lag_targets(ctx, dev, first_point) &&
+	     config_machine_check_points(ctx, dev) &&
+	     config_action_compile(ctx, dev);
+	if (ok)
+		device_reset_models_from(dev, first_point, dev->start_ms);
+	if (!ok && dev->machines)
+		dev->machines->count = old_machines;	/* machines whose references were never checked */
+	if (ok && dev->machines)
+		ok = config_machine_finalize(ctx, dev) && config_action_finalize(ctx, dev);
+	else if (ok)
+		ok = config_action_finalize(ctx, dev);
+	if (!ok && was_final && dev->machines)
+		device_finalize_machines(dev);
+	return ok;
 }

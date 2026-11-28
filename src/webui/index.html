@@ -237,7 +237,7 @@ td.num { font-size: 16px; font-weight: 600; }
 <div class="frow"><label for="fkind">Kind</label><select id="fkind"></select><span></span><span></span></div>
 <div class="frow"><label for="fpercent">Percent</label><input id="fpercent" value="100"><span></span><span></span></div>
 <div class="frow" id="fdelay_l"><label for="fdelay">delay_ms</label><input id="fdelay" value="100"><span></span><span></span></div>
-<div class="frow" id="fcode_l"><label for="fcode">exception_code</label><input id="fcode" value="4"><span></span><span></span></div>
+<div class="frow" id="fcode_l"><label for="fcode">code</label><input id="fcode" value="4"><span></span><span></span></div>
 <div class="frow" id="fmode_l"><label for="fmode">Mode</label><select id="fmode"><option>pdu</option><option>register</option><option>checksum</option></select><span></span><span></span></div>
 <div class="frow"><span></span><button id="fset" type="button" style="justify-self:start">Set fault</button><span></span><span></span></div>
 </div>
@@ -840,7 +840,7 @@ td.num { font-size: 16px; font-weight: 600; }
       j.faults.forEach(function (f) {
         var tr = el("tr"), d = [], b = el("button", "Clear"), td = el("td");
         if (f.delay_ms !== undefined) { d.push("delay_ms " + f.delay_ms); }
-        if (f.exception_code !== undefined) { d.push("exception_code " + f.exception_code); }
+        if (f.code !== undefined) { d.push("code " + f.code); }
         if (f.mode !== undefined) { d.push("mode " + f.mode); }
         if (f.scheduled) { d.push("scheduled"); }
         tr.appendChild(el("td", f.kind));
@@ -942,7 +942,7 @@ td.num { font-size: 16px; font-weight: 600; }
   $("fset").addEventListener("click", function () {
     var k = $("fkind").value, b = { percent: num("fpercent") };
     if (k === "delay") { b.delay_ms = num("fdelay"); }
-    if (k === "exception") { b.exception_code = num("fcode"); }
+    if (k === "exception") { b.code = num("fcode"); }
     if (k === "corrupt") { b.mode = $("fmode").value; }
     if (Object.keys(b).some(function (n) { return n !== "mode" && isNaN(b[n]); })) { say("ferr", "Fields must be numbers"); return; }
     api("PUT", base() + "/faults/" + k, b).then(function () { say("ferr", "Set " + k, false); loadFaults(); })

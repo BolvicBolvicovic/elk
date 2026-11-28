@@ -63,7 +63,7 @@ value, and a value write holds the point until the device restarts.
 ### Inject faults
 
 The faults panel lists the faults of the device with a `Clear` button each, and a form to set one:
-the kind, `percent`, and `delay_ms`, `exception_code` or `mode` where the kind takes them
+the kind, `percent`, and `delay_ms`, `code` or `mode` where the kind takes them
 ([Set a fault](api/api-set-fault.md)). Faults that come from a schedule are marked `scheduled`;
 setting a fault over one replaces it.
 

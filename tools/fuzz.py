@@ -89,7 +89,7 @@ def http_seeds():
         ('PUT /api/devices/1/actions/holding/0/read', '{"name":"step","value":5}'),
         ('PUT /api/devices/1/actions/holding/0/read', '{"name":"on","value":0}'),
         ('PUT /api/devices/1/faults/delay', '{"delay_ms":100,"percent":50}'),
-        ('PUT /api/devices/1/faults/exception', '{"exception_code":6}'),
+        ('PUT /api/devices/1/faults/exception', '{"code":6}'),
         ('PUT /api/devices/1/faults/corrupt', '{"mode":"checksum"}'),
         ('PUT /api/devices/1/faults/disconnect', '{}'),
         ('PUT /api/devices/1/faults/drop', '{"percent":10}'),

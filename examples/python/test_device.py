@@ -26,6 +26,6 @@ def test_set_value_and_fault(meter):
     # A fault is injected over the HTTP control API; the client now gets exception 06 (busy).
     req = urllib.request.Request(
         f"http://127.0.0.1:{meter.http_port}/api/devices/1/faults/exception",
-        data=json.dumps({"exception_code": 6}).encode(), method="PUT")
+        data=json.dumps({"code": 6}).encode(), method="PUT")
     assert urllib.request.urlopen(req, timeout=2).status == 200
     assert read_registers(meter.port, 3, 0, 1) == bytes([0x83, 6])
