@@ -208,6 +208,11 @@ class AddFormsTest(unittest.TestCase):
         self.addCleanup(self.ctx.close)
         self.dev = self.ctx.add_device(1)
         self.dev.add_point("holding", 0, "u16", 5)
+        try:
+            self.dev.add_forms("")
+        except MogbusError as exc:
+            self.assertEqual(exc.status, mogbus.Status.UNSUPPORTED)
+            self.skipTest("the library was built without config support")
 
     def test_points_actions_and_faults(self):
         self.dev.add_forms("""
