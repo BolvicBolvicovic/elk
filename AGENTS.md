@@ -17,7 +17,7 @@ Details live in `docs/`: `docs/dev/architecture.md` (layers, coding rules), `doc
 
 ## Focused tests
 - `./mogbus-tests --list`; `./mogbus-tests -s <suite> -t <test>`; `make tests WHAT=c SUITES=obs`; `make tests WHAT=python`.
-- Do not trust a whole-suite run of the vtest binary: it exits 0 even on failure. `tools/run_tests.sh` runs each test in its own process, in parallel, and fails correctly. Integration tests must use free ports (`ts_free_port`) and never share fixed resources, since any two tests may run at once. `MOGBUS_BIN=/path ./tools/run_tests.sh ./mogbus-tests` overrides the binary.
+- vtest exits 1 when any test fails, but a whole-suite run shares one process, so one crash or hang takes the rest down: use `tools/run_tests.sh`, which runs each test in its own process, in parallel. Integration tests must use free ports (`ts_free_port`) and never share fixed resources, since any two tests may run at once. `MOGBUS_BIN=/path ./tools/run_tests.sh ./mogbus-tests` overrides the binary.
 - After touching locking, also run `tests/threads.c` under `-fsanitize=thread`.
 - After doc/theme changes that look stale, `rm -rf build/docs && make docs` (must be warning-free, no broken links).
 

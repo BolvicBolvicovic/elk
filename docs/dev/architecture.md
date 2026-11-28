@@ -407,9 +407,8 @@ Robustness evidence beyond the unit tests:
 objects (compiled `-fPIC -fvisibility=hidden`, so only `MOGBUS_API` symbols are exported), and
 `make lib-check` builds `examples/embed_tcp.c` and `examples/tutorial/pump_station.c` against both, runs them and checks the exported symbols.
 `make tests` builds both `mogbus` (used by integration tests)
-and `mogbus-tests`, and `lib-check`, and runs the tests through `tools/run_tests.sh`: vtest always exits 0
-for whole suites, so the script runs each test by
-name and fails if any one fails. `tests/tcp_server.c` and the other `*_server.c` integration files start the real binary on a private
+and `mogbus-tests`, and `lib-check`, and runs the tests through `tools/run_tests.sh`, which runs each test by
+name in its own process (a crash or hang stays in one test) and fails if any one fails. `tests/tcp_server.c` and the other `*_server.c` integration files start the real binary on a private
 loopback port and exercise the documented protocol behaviour of each transport (routing, exceptions,
 faults, connection limit, malformed frames and datagrams); override the binary with `MOGBUS_BIN`. Tests run in parallel with
 `RUN_TESTS_JOBS` workers (default `nproc`) through `xargs -P`, one test per process; integration tests

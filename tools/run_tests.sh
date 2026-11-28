@@ -1,6 +1,6 @@
 #!/bin/sh
-# vlib's vtest always exits 0 when running whole suites, even if tests fail.
-# Running tests one by one (-s suite -t name) gives a real exit code per test.
+# Runs tests one by one (-s suite -t name) so a crash or hang stays in one test and
+# each test gets its own exit code.
 # Every test runs in its own process and integration tests pick free ports, so
 # xargs -P workers take single tests from one queue. The queue starts with the
 # slowest tests of the previous run (durations cached in BIN.times, or
