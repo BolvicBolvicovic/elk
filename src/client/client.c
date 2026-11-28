@@ -2,9 +2,11 @@
  * @file
  * @brief Modbus client transport: framing, connection handling, deadlines and retries.
  *
- * Nonblocking descriptors with os_wait() deadlines. Stream carriers (TCP, serial) are closed on
- * a timeout so a late reply can never be taken for the next one; datagram carriers drop what
- * arrives before a request is sent.
+ * One request is a small state machine (connect, TLS handshake, send, receive) advanced by
+ * client_step() without ever blocking; client_request() is client_begin() plus client_step()
+ * until it is done, waiting on client_wait_entry() in between. Stream carriers (TCP, serial)
+ * are closed on a timeout so a late reply can never be taken for the next one; datagram
+ * carriers drop what arrives before a request is sent.
  */
 #include "client/client.h"
 #include "modbus/ascii.h"
@@ -40,6 +42,18 @@ enum
 	PARSE_BAD   = -1,	/* malformed */
 };
 
+/** @brief Where the request in flight is; every state but OP_IDLE is advanced by client_step(). */
+enum
+{
+	OP_IDLE,
+	OP_CONNECT,	/* serial open, or name resolution */
+	OP_OPEN,	/* start connecting to addrs[op_addr] */
+	OP_CONNECTING,	/* waiting for the socket to become writable */
+	OP_HANDSHAKE,	/* TLS */
+	OP_SEND,
+	OP_RECV,
+};
+
 /** @brief One client: its arena (which holds this struct), settings, descriptor and receive buffer. */
 struct client_t
 {
@@ -64,6 +78,21 @@ struct client_t
 	u8		rx[MODBUS_ASCII_MAX_FRAME];
 	u8		decoded[MODBUS_MAX_PDU + 2];
 	char		error[CLIENT_ERROR_MAX];
+	/* the request in flight */
+	u8		op;
+	u8		op_unit;
+	bool		op_broadcast;
+	bool		op_started;	/* a byte of the reply has arrived */
+	u32		op_attempts;	/* attempts left after the current one */
+	u32		op_addr;	/* index into addrs of the address being tried */
+	u32		op_req_len;
+	u32		op_frame_len;
+	u32		op_sent;
+	u64		op_deadline;	/* of the attempt */
+	u64		op_conn_deadline; /* of the address being tried */
+	u64		op_last_byte_ms;
+	u8		op_req[MODBUS_MAX_PDU];
+	u8		op_frame[MODBUS_ASCII_MAX_FRAME];
 };
 
 /* client_new() has no client to own its message, so each thread keeps the last one. */
@@ -301,31 +330,6 @@ client_free(client_t* c)
 	arena_release(c->arena);	/* the client lives in its own arena */
 }
 
-static int
-remaining_ms(u64 deadline)
-{
-	u64 now = os_now_ms();
-
-	return deadline > now ? (int)(deadline - now) : 0;
-}
-
-/* Waits for events on the carrier: > 0 ready, 0 timed out, -1 failed. */
-static int
-wait_for(const client_t* c, u32 events, u64 deadline)
-{
-	os_wait_entry_t pfd = { .fd = os_socket_valid(c->sock) ? c->sock : (os_socket_t)c->ser,
-				.events = events };
-
-	for (;;)
-	{
-		int n = os_wait(&pfd, 1, remaining_ms(deadline));
-
-		if (n < 0 && os_interrupted())
-			continue;
-		return n;
-	}
-}
-
 /* Like os_socket_recv(): bytes, 0 at the end of the stream, -1 on error or when it would block
  * (would_block()); the TLS session is read through net_tls. */
 static s64
@@ -378,98 +382,139 @@ wait_events(const client_t* c, u32 fallback)
 	return events ? events : fallback;
 }
 
-/* Connects the socket to one address within the deadline. */
-static client_status_t
-connect_addr(client_t* c, const os_addr_t* addr, u64 deadline)
+static bool
+past(u64 deadline)
 {
-	int rc;
-	int so_error;
-
-	c->sock = os_socket_open(addr, is_datagram(c));
-	if (!os_socket_valid(c->sock))
-		return fail(c, CLIENT_IO, "socket: %s", os_last_error_text());
-	rc       = os_connect(c->sock, addr);
-	so_error = rc < 0 ? os_last_error() : 0;
-	if (rc > 0)
-	{
-		if (wait_for(c, OS_WAIT_OUT, deadline) <= 0)
-		{
-			disconnect(c);
-			return fail(c, CLIENT_IO, "connect %s:%u: timed out", c->host, c->o.port);
-		}
-		so_error = os_connect_status(c->sock);
-	}
-	if (so_error != 0)
-	{
-		disconnect(c);
-		return fail(c, CLIENT_IO, "connect %s:%u: %s", c->host, c->o.port,
-			    os_error_text(so_error));
-	}
-	if (!is_datagram(c))
-		(void)os_tcp_nodelay(c->sock);
-	return CLIENT_OK;
+	return os_now_ms() >= deadline;
 }
 
-static client_status_t
-connect_until(client_t* c, u64 deadline)
+static int
+remaining_ms(u64 deadline)
 {
-	client_status_t st = CLIENT_IO;
+	u64 now = os_now_ms();
 
-	if (c->connected)
-		return CLIENT_OK;
-	c->rx_len = 0;
-	if (is_serial(c))
+	return deadline > now ? (int)(deadline - now) : 0;
+}
+
+/* Gives up on the address being tried: the next one, or the failure when none is left. */
+static client_status_t
+next_addr(client_t* c)
+{
+	disconnect(c);
+	if (++c->op_addr < c->addr_count)
 	{
-		c->ser = os_serial_open(false, "client", c->path, c->o.baud, c->o.data_bits,
-					c->o.parity, c->o.stop_bits, &c->slave, NULL, 0);
-		if (c->ser == OS_SERIAL_INVALID)
-			return fail(c, CLIENT_IO, "cannot open serial device '%s'", c->path);
-		c->connected = true;
-		return CLIENT_OK;
+		c->op = OP_OPEN;
+		return CLIENT_PENDING;
 	}
+	return CLIENT_IO;
+}
 
-	/* A name is resolved on every connect, so a changed address is picked up. This blocks
-	 * for as long as the resolver takes. */
-	if (!c->literal)
+/* Advances the connect and TLS handshake states (OP_CONNECT to OP_HANDSHAKE) by what is possible
+ * now: CLIENT_PENDING while the request goes on (c->op says where), a failure otherwise. */
+static client_status_t
+step_connect(client_t* c)
+{
+	switch (c->op)
 	{
-		c->addr_count = os_resolve(c->host, c->o.port, is_datagram(c), c->addrs, CLIENT_ADDR_MAX);
-		if (c->addr_count == 0)
-			return fail(c, CLIENT_IO, "cannot resolve host '%s'", c->host);
-	}
-	/* The first address that accepts wins; each one gets an equal share of what is left. */
-	for (u32 i = 0; i < c->addr_count; i++)
-	{
-		u64 now = os_now_ms();
-		u64 slice = i + 1 == c->addr_count ?
-			    deadline :
-			    now + remaining_ms(deadline) / (c->addr_count - i);
-
-		st = connect_addr(c, &c->addrs[i], slice);
-		if (st == CLIENT_OK)
-			break;
-	}
-	if (st != CLIENT_OK)
-		return st;
-
-	if (c->o.tls)
-	{
-		c->tls = net_tls_client_conn_new(&c->tls_ctx, (int)c->sock, c->tls_name);
-		if (!c->tls)
+		case OP_CONNECT:
+			c->rx_len = 0;
+			if (is_serial(c))
+			{
+				c->ser = os_serial_open(false, "client", c->path, c->o.baud, c->o.data_bits,
+							c->o.parity, c->o.stop_bits, &c->slave, NULL, 0);
+				if (c->ser == OS_SERIAL_INVALID)
+					return fail(c, CLIENT_IO, "cannot open serial device '%s'", c->path);
+				c->connected = true;
+				c->op        = OP_SEND;
+				return CLIENT_PENDING;
+			}
+			/* A name is resolved on every connect, so a changed address is picked up. This
+			 * blocks for as long as the resolver takes. */
+			if (!c->literal)
+			{
+				c->addr_count = os_resolve(c->host, c->o.port, is_datagram(c), c->addrs,
+							   CLIENT_ADDR_MAX);
+				if (c->addr_count == 0)
+					return fail(c, CLIENT_IO, "cannot resolve host '%s'", c->host);
+			}
+			c->op_addr = 0;
+			c->op      = OP_OPEN;
+			return CLIENT_PENDING;
+		case OP_OPEN:
 		{
-			fail(c, CLIENT_IO, "TLS: %s", c->tls_ctx.error);
-			disconnect(c);
-			return CLIENT_IO;
+			/* Each address gets an equal share of what is left. */
+			u64 now  = os_now_ms();
+			u64 left = c->op_deadline > now ? c->op_deadline - now : 0;
+			int rc;
+
+			c->op_conn_deadline = now + left / (c->addr_count - c->op_addr);
+			c->sock = os_socket_open(&c->addrs[c->op_addr], is_datagram(c));
+			if (!os_socket_valid(c->sock))
+			{
+				fail(c, CLIENT_IO, "socket: %s", os_last_error_text());
+				return next_addr(c);
+			}
+			rc = os_connect(c->sock, &c->addrs[c->op_addr]);
+			if (rc < 0)
+			{
+				fail(c, CLIENT_IO, "connect %s:%u: %s", c->host, c->o.port,
+				     os_error_text(os_last_error()));
+				return next_addr(c);
+			}
+			c->op = OP_CONNECTING;
+			return CLIENT_PENDING;
 		}
-		for (;;)
+		case OP_CONNECTING:
+		{
+			os_wait_entry_t	pfd = { .fd = c->sock, .events = OS_WAIT_OUT };
+			int		so_error;
+
+			if (os_wait(&pfd, 1, 0) <= 0)
+			{
+				if (!past(c->op_conn_deadline))
+					return CLIENT_PENDING;
+				fail(c, CLIENT_IO, "connect %s:%u: timed out", c->host, c->o.port);
+				return next_addr(c);
+			}
+			so_error = os_connect_status(c->sock);
+			if (so_error != 0)
+			{
+				fail(c, CLIENT_IO, "connect %s:%u: %s", c->host, c->o.port,
+				     os_error_text(so_error));
+				return next_addr(c);
+			}
+			if (!is_datagram(c))
+				(void)os_tcp_nodelay(c->sock);
+			if (!c->o.tls)
+			{
+				c->connected = true;
+				c->op        = OP_SEND;
+				return CLIENT_PENDING;
+			}
+			c->tls = net_tls_client_conn_new(&c->tls_ctx, (int)c->sock, c->tls_name);
+			if (!c->tls)
+			{
+				fail(c, CLIENT_IO, "TLS: %s", c->tls_ctx.error);
+				disconnect(c);
+				return CLIENT_IO;
+			}
+			c->op = OP_HANDSHAKE;
+			return CLIENT_PENDING;
+		}
+		default:	/* OP_HANDSHAKE */
 		{
 			net_tls_status_t hs = net_tls_conn_handshake(c->tls);
 
 			if (hs == NET_TLS_OK)
-				break;
+			{
+				c->connected = true;
+				c->op        = OP_SEND;
+				return CLIENT_PENDING;
+			}
 			if (hs == NET_TLS_WANT_READ || hs == NET_TLS_WANT_WRITE)
 			{
-				if (wait_for(c, net_tls_conn_poll_events(c->tls), deadline) > 0)
-					continue;
+				if (!past(c->op_deadline))
+					return CLIENT_PENDING;
 				fail(c, CLIENT_IO, "TLS handshake with %s:%u timed out", c->host, c->o.port);
 			}
 			else
@@ -479,16 +524,87 @@ connect_until(client_t* c, u64 deadline)
 			return CLIENT_IO;
 		}
 	}
-	c->connected = true;
-	return CLIENT_OK;
+}
+
+bool
+client_wait_entry(const client_t* c, os_wait_entry_t* entry, u64* deadline_ms)
+{
+	u32 events;
+
+	if (!c || c->op == OP_IDLE)
+		return false;
+	*deadline_ms = c->op_deadline;
+	switch (c->op)
+	{
+		case OP_CONNECTING:
+			*entry = (os_wait_entry_t){ .fd = c->sock, .events = OS_WAIT_OUT };
+			*deadline_ms = c->op_conn_deadline;
+			return true;
+		case OP_HANDSHAKE:
+			events = net_tls_conn_poll_events(c->tls);
+			break;
+		case OP_SEND:
+			events = wait_events(c, OS_WAIT_OUT);
+			break;
+		case OP_RECV:
+			events = wait_events(c, OS_WAIT_IN);
+			if (c->op_started &&
+			    c->o.byte_timeout_ms &&
+			    c->op_last_byte_ms + c->o.byte_timeout_ms < c->op_deadline)
+				*deadline_ms = c->op_last_byte_ms + c->o.byte_timeout_ms;
+			break;
+		default:	/* nothing to wait for: step again */
+			*entry = (os_wait_entry_t){ .fd = OS_SOCKET_INVALID };
+			*deadline_ms = 0;
+			return true;
+	}
+	*entry = (os_wait_entry_t){ .fd = os_socket_valid(c->sock) ? c->sock : (os_socket_t)c->ser,
+				    .events = (short)events };
+	return true;
+}
+
+/* Waits for the request in flight to be ready to step, up to its deadline. */
+static void
+wait_op(const client_t* c)
+{
+	os_wait_entry_t	pfd;
+	u64		until;
+
+	if (!client_wait_entry(c, &pfd, &until))
+		return;
+	for (;;)
+	{
+		int n = os_wait(&pfd, 1, remaining_ms(until));
+
+		if (n < 0 && os_interrupted())
+			continue;
+		return;
+	}
 }
 
 client_status_t
 client_connect(client_t* c)
 {
+	client_status_t	st = CLIENT_PENDING;
+
 	if (!c)
 		return CLIENT_INVALID;
-	return connect_until(c, os_now_ms() + c->o.timeout_ms);
+	if (c->connected)
+		return CLIENT_OK;
+	if (c->op != OP_IDLE)
+		return fail(c, CLIENT_INVALID, "a request is in flight");
+	c->op_deadline = os_now_ms() + c->o.timeout_ms;
+	c->op          = OP_CONNECT;
+	while (c->op != OP_SEND && st == CLIENT_PENDING)
+	{
+		u8 before = c->op;
+
+		st = step_connect(c);
+		if (st == CLIENT_PENDING && c->op == before)
+			wait_op(c);
+	}
+	c->op = OP_IDLE;
+	return st == CLIENT_PENDING ? CLIENT_OK : st;
 }
 
 /* Reply length of an RTU response whose first bytes are in buf: 1 known (*need), 0 need more
@@ -604,57 +720,69 @@ parse(client_t* c, u8 unit, u16 tid, const u8** pdu, u32* pdu_len, u32* used)
 	}
 }
 
-/* One attempt: connect if needed, send, wait for the reply PDU (copied to reply). */
-static client_status_t
-exchange(client_t* c, u8 unit, const u8* req, u32 req_len, bool broadcast,
-	 u8* reply, u32 reply_cap, u32* reply_len)
+/* Starts one attempt: frames the request and begins at the connection. */
+static void
+begin_attempt(client_t* c)
 {
-	u64		deadline = os_now_ms() + c->o.timeout_ms;
-	u8		frame[MODBUS_ASCII_MAX_FRAME];
-	u32		frame_len;
-	u32		sent = 0;
-	client_status_t	st;
-	u8		scratch[16];
-	bool		started = false;	/* a byte of the reply has arrived */
-	u64		last_byte_ms = 0;
+	u8 unit = c->op_unit;
 
-	st = connect_until(c, deadline);
-	if (st != CLIENT_OK)
-		return st;
-
+	c->op_deadline = os_now_ms() + c->o.timeout_ms;
 	if (is_rtu(c))
-		frame_len = modbus_rtu_encode(frame, unit, req, req_len);
+		c->op_frame_len = modbus_rtu_encode(c->op_frame, unit, c->op_req, c->op_req_len);
 	else if (is_ascii(c))
-		frame_len = modbus_ascii_encode(frame, unit, req, req_len);
+		c->op_frame_len = modbus_ascii_encode(c->op_frame, unit, c->op_req, c->op_req_len);
 	else
 	{
 		mbap_header_t header = { .transaction = ++c->tid,
-					 .length      = (u16)(req_len + 1),
+					 .length      = (u16)(c->op_req_len + 1),
 					 .unit        = unit };
 
-		mbap_encode(frame, &header);
-		memcpy(frame + MBAP_HEADER_SIZE, req, req_len);
-		frame_len = MBAP_HEADER_SIZE + req_len;
+		mbap_encode(c->op_frame, &header);
+		memcpy(c->op_frame + MBAP_HEADER_SIZE, c->op_req, c->op_req_len);
+		c->op_frame_len = MBAP_HEADER_SIZE + c->op_req_len;
 	}
+	c->op_sent    = 0;
+	c->op_started = false;
+	c->rx_len     = 0;
+	c->op         = c->connected ? OP_SEND : OP_CONNECT;
+	if (c->connected && (is_datagram(c) || is_serial(c)))
+	{
+		/* Anything already waiting belongs to an earlier request. */
+		u8 scratch[16];
 
-	/* Anything already waiting belongs to an earlier request. */
-	c->rx_len = 0;
-	if (is_datagram(c) || is_serial(c))
 		while (carrier_read(c, scratch, sizeof(scratch)) > 0)
 			;
+	}
+}
 
-	while (sent < frame_len)
+/* Sends and receives (OP_SEND, OP_RECV) as far as the carrier allows: CLIENT_PENDING when it
+ * would block, CLIENT_OK with the reply PDU copied, or a failure. */
+static client_status_t
+step_exchange(client_t* c, u8* reply, u32 reply_cap, u32* reply_len)
+{
+	u8 unit = c->op_unit;
+
+	while (c->op == OP_SEND)
 	{
-		s64 n = carrier_write(c, frame + sent, frame_len - sent);
+		s64 n;
 
+		if (c->op_sent == c->op_frame_len)
+		{
+			if (c->op_broadcast)
+			{
+				*reply_len = 0;
+				return CLIENT_OK;
+			}
+			c->op = OP_RECV;
+			break;
+		}
+		n = carrier_write(c, c->op_frame + c->op_sent, c->op_frame_len - c->op_sent);
 		if (n < 0 && would_block(c))
 		{
-			if (wait_for(c, wait_events(c, OS_WAIT_OUT), deadline) <= 0)
-			{
-				disconnect(c);
-				return fail(c, CLIENT_IO, "send: timed out");
-			}
-			continue;
+			if (!past(c->op_deadline))
+				return CLIENT_PENDING;
+			disconnect(c);
+			return fail(c, CLIENT_IO, "send: timed out");
 		}
 		if (n <= 0)
 		{
@@ -662,12 +790,7 @@ exchange(client_t* c, u8 unit, const u8* req, u32 req_len, bool broadcast,
 			disconnect(c);
 			return CLIENT_IO;
 		}
-		sent += (u32)n;
-	}
-	if (broadcast)
-	{
-		*reply_len = 0;
-		return CLIENT_OK;
+		c->op_sent += (u32)n;
 	}
 
 	for (;;)
@@ -709,20 +832,21 @@ exchange(client_t* c, u8 unit, const u8* req, u32 req_len, bool broadcast,
 			return CLIENT_FRAME;
 		}
 
-		u64 wait_until = deadline;
-		bool stalled = false;
+		n = carrier_read(c, c->rx + c->rx_len, (u32)sizeof(c->rx) - c->rx_len);
+		if (n < 0 && would_block(c))
+		{
+			u64	wait_until = c->op_deadline;
+			bool	stalled    = false;
 
-		if (started &&
-		    c->o.byte_timeout_ms &&
-		    last_byte_ms + c->o.byte_timeout_ms < deadline)
-		{
-			wait_until = last_byte_ms + c->o.byte_timeout_ms;
-			stalled    = true;
-		}
-		/* Bytes the TLS session already decrypted are not on the socket. */
-		if ((!c->tls || net_tls_conn_pending(c->tls) == 0) &&
-		    wait_for(c, wait_events(c, OS_WAIT_IN), wait_until) <= 0)
-		{
+			if (c->op_started &&
+			    c->o.byte_timeout_ms &&
+			    c->op_last_byte_ms + c->o.byte_timeout_ms < wait_until)
+			{
+				wait_until = c->op_last_byte_ms + c->o.byte_timeout_ms;
+				stalled    = true;
+			}
+			if (!past(wait_until))
+				return CLIENT_PENDING;
 			if (!is_datagram(c) && !is_serial(c))
 				disconnect(c);	/* a late reply must not answer the next request */
 			if (stalled)
@@ -731,13 +855,10 @@ exchange(client_t* c, u8 unit, const u8* req, u32 req_len, bool broadcast,
 			return fail(c, CLIENT_TIMEOUT, "no reply from unit %u within %u ms", unit,
 				    c->o.timeout_ms);
 		}
-		n = carrier_read(c, c->rx + c->rx_len, (u32)sizeof(c->rx) - c->rx_len);
-		if (n < 0 && would_block(c))
-			continue;
 		if (n > 0)
 		{
-			started      = true;
-			last_byte_ms = os_now_ms();
+			c->op_started      = true;
+			c->op_last_byte_ms = os_now_ms();
 		}
 		if (n < 0 || (n == 0 && !is_datagram(c)))
 		{
@@ -753,43 +874,111 @@ exchange(client_t* c, u8 unit, const u8* req, u32 req_len, bool broadcast,
 }
 
 client_status_t
-client_request(client_t* c, u8 unit, const u8* req, u32 req_len, u8* reply, u32 reply_cap, u32* reply_len)
+client_begin(client_t* c, u8 unit, const u8* req, u32 req_len)
 {
-	client_status_t	st;
-	bool		broadcast;
-	u32		attempts;
+	bool rtu_or_ascii;
 
 	if (!c)
 		return CLIENT_INVALID;
+	if (c->op != OP_IDLE)
+		return fail(c, CLIENT_INVALID, "a request is already in flight");
 	c->error[0] = '\0';
-	if (!req || req_len == 0 || req_len > MODBUS_MAX_PDU || !reply_len || (reply_cap && !reply))
+	if (!req || req_len == 0 || req_len > MODBUS_MAX_PDU)
 		return fail(c, CLIENT_INVALID, "a request needs 1 to %d bytes and a reply length", MODBUS_MAX_PDU);
-	broadcast = unit == 0 && (is_rtu(c) || is_ascii(c));
-	if (unit == 0 && !broadcast)
+	rtu_or_ascii   = is_rtu(c) || is_ascii(c);
+	c->op_broadcast = unit == 0 && rtu_or_ascii;
+	if (unit == 0 && !c->op_broadcast)
 		return fail(c, CLIENT_INVALID, "unit 0 is only the broadcast address in the RTU and ASCII modes");
-	if ((is_rtu(c) || is_ascii(c)) && unit > 247)
+	if (rtu_or_ascii && unit > 247)
 		return fail(c, CLIENT_INVALID, "unit %u is outside 1-247", unit);
 
-	*reply_len = 0;
-	attempts   = 1 + c->o.retries;
-	do
-		st = exchange(c, unit, req, req_len, broadcast, reply, reply_cap, reply_len);
-	while (st == CLIENT_TIMEOUT && --attempts > 0);
-	if (st != CLIENT_OK)
-		return st;
-	if (broadcast)
-		return CLIENT_OK;
+	c->op_unit     = unit;
+	c->op_req_len  = req_len;
+	c->op_attempts = c->o.retries;
+	memcpy(c->op_req, req, req_len);
+	begin_attempt(c);
+	return CLIENT_OK;
+}
 
-	if (*reply_len >= 1 && reply[0] == (req[0] | 0x80))
+client_status_t
+client_step(client_t* c, u8* reply, u32 reply_cap, u32* reply_len)
+{
+	client_status_t st;
+
+	if (!c || !reply_len || (reply_cap && !reply))
+		return CLIENT_INVALID;
+	if (c->op == OP_IDLE)
+		return fail(c, CLIENT_INVALID, "no request in flight");
+	*reply_len = 0;
+	for (;;)
+	{
+		u8 before = c->op;
+
+		st = c->op < OP_SEND ? step_connect(c) : step_exchange(c, reply, reply_cap, reply_len);
+		if (st == CLIENT_PENDING)
+		{
+			if (c->op != before)	/* moved on: keep going until something has to be waited for */
+				continue;
+			return CLIENT_PENDING;
+		}
+		if (st == CLIENT_TIMEOUT && c->op_attempts > 0)
+		{
+			c->op_attempts--;
+			begin_attempt(c);
+			continue;
+		}
+		break;
+	}
+	c->op = OP_IDLE;
+	if (st != CLIENT_OK || c->op_broadcast)
+		return st;
+
+	if (*reply_len >= 1 && reply[0] == (c->op_req[0] | 0x80))
 	{
 		if (*reply_len < 2)
 			return fail(c, CLIENT_FRAME, "exception reply without a code");
 		c->exception = reply[1];
 		return fail(c, CLIENT_EXCEPTION, "unit %u answered function code 0x%02X with exception 0x%02X",
-			    unit, req[0], reply[1]);
+			    c->op_unit, c->op_req[0], reply[1]);
 	}
-	if (*reply_len < 1 || reply[0] != req[0])
+	if (*reply_len < 1 || reply[0] != c->op_req[0])
 		return fail(c, CLIENT_FRAME, "reply to function code 0x%02X has function code 0x%02X",
-			    req[0], *reply_len ? reply[0] : 0);
+			    c->op_req[0], *reply_len ? reply[0] : 0);
 	return CLIENT_OK;
+}
+
+void
+client_cancel(client_t* c)
+{
+	if (!c || c->op == OP_IDLE)
+		return;
+	/* A half-sent or unanswered stream request must not be followed by another on the same
+	 * connection. */
+	if (!is_datagram(c) && !is_serial(c))
+		disconnect(c);
+	c->op = OP_IDLE;
+}
+
+bool
+client_busy(const client_t* c)
+{
+	return c && c->op != OP_IDLE;
+}
+
+client_status_t
+client_request(client_t* c, u8 unit, const u8* req, u32 req_len, u8* reply, u32 reply_cap, u32* reply_len)
+{
+	client_status_t	st;
+
+	if (!c)
+		return CLIENT_INVALID;
+	if (!reply_len || (reply_cap && !reply))
+		return fail(c, CLIENT_INVALID, "a request needs 1 to %d bytes and a reply length", MODBUS_MAX_PDU);
+	*reply_len = 0;
+	st = client_begin(c, unit, req, req_len);
+	if (st != CLIENT_OK)
+		return st;
+	while ((st = client_step(c, reply, reply_cap, reply_len)) == CLIENT_PENDING)
+		wait_op(c);
+	return st;
 }
