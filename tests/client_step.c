@@ -166,7 +166,12 @@ TEST(StepConnectRefusedFailsWithoutBlocking)
 	ASSERT_EQ(c != NULL);
 	ASSERT_EQ(client_begin(c, 1, read_holding_0_2, sizeof(read_holding_0_2)) == CLIENT_OK);
 	ASSERT_EQ(drive(c, NULL, reply, &n, &steps) == CLIENT_IO);
+#ifdef _WIN32
+	/* Windows retries the SYN after a reset and reports the refusal after about two seconds. */
+	ASSERT_EQ(os_now_ms() - start < 4000);
+#else
 	ASSERT_EQ(os_now_ms() - start < 2000);
+#endif
 	ASSERT_EQ(strstr(client_error(c), "connect") != NULL);
 	ASSERT_EQ(!client_busy(c));
 	client_free(c);
