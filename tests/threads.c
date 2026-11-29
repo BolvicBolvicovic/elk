@@ -73,8 +73,6 @@ reentrant_fc(void* user, mogbus_device_t* dev, uint8_t unit, uint8_t fc, const u
 	return 0;
 }
 
-static fx_t fixture;
-
 static void*
 serve_thread(void* arg)
 {
@@ -146,7 +144,7 @@ fx_stop(fx_t* fx)
 	return start;
 }
 
-/* DEFER callback: fx is static, a deferred cleanup runs after the test function returned. */
+/* DEFER callback: fx_stop() reports the time, a cleanup returns nothing. */
 static void
 fx_cleanup(void* fx)
 {
@@ -171,6 +169,7 @@ TEST(HostThreadsAndClientShareARunningServer)
 	hammer_t		b = { .address = 1 };
 	mogbus_client_t*	client;
 	bool			reads_ok = true;
+	fx_t			fixture = { 0 };
 
 	DEFER(fx_cleanup, &fixture);
 	ASSERT_EQ(fx_start(&fixture));
@@ -203,6 +202,7 @@ TEST(CallbacksMayCallBackIntoTheContext)
 	uint8_t			reply[8];
 	size_t			reply_len = 0;
 	double			value = 0;
+	fx_t			fixture = { 0 };
 
 	DEFER(fx_cleanup, &fixture);
 	ASSERT_EQ(fx_start(&fixture));
