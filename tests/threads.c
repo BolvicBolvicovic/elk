@@ -30,6 +30,7 @@ struct fx_t
 	mogbus_server_t*	server;
 	u16			port;
 	pthread_t		thread;
+	bool			serving;
 	atomic_int		hook_calls;
 	atomic_int		fc_calls;
 };
@@ -71,6 +72,8 @@ reentrant_fc(void* user, mogbus_device_t* dev, uint8_t unit, uint8_t fc, const u
 	*reply_len = 1;
 	return 0;
 }
+
+static fx_t fixture;
 
 static void*
 serve_thread(void* arg)
@@ -120,7 +123,8 @@ fx_start(fx_t* fx)
 	o.port = fx->port;
 	if (mogbus_server_create(fx->ctx, &o, &fx->server) != MOGBUS_OK)
 		return false;
-	return pthread_create(&fx->thread, NULL, serve_thread, fx) == 0;
+	fx->serving = pthread_create(&fx->thread, NULL, serve_thread, fx) == 0;
+	return fx->serving;
 }
 
 /* Stops from this thread (not a signal); returns how long mogbus_server_run took to return. */
@@ -129,12 +133,24 @@ fx_stop(fx_t* fx)
 {
 	u64 start = os_now_ms();
 
-	mogbus_server_stop(fx->server);
-	pthread_join(fx->thread, NULL);
+	if (fx->serving)
+	{
+		mogbus_server_stop(fx->server);
+		pthread_join(fx->thread, NULL);
+		fx->serving = false;
+	}
 	start = os_now_ms() - start;
-	mogbus_destroy(fx->ctx);
+	if (fx->ctx)
+		mogbus_destroy(fx->ctx);
 	fx->ctx = NULL;
 	return start;
+}
+
+/* DEFER callback: fx is static, a deferred cleanup runs after the test function returned. */
+static void
+fx_cleanup(void* fx)
+{
+	(void)fx_stop(fx);
 }
 
 static mogbus_client_t*
@@ -151,16 +167,17 @@ client_for(const fx_t* fx)
 
 TEST(HostThreadsAndClientShareARunningServer)
 {
-	fx_t			fx;
 	hammer_t		a = { .address = 0 };
 	hammer_t		b = { .address = 1 };
 	mogbus_client_t*	client;
 	bool			reads_ok = true;
 
-	ASSERT_EQ(fx_start(&fx));
-	a.fx = b.fx = &fx;
-	client = client_for(&fx);
+	DEFER(fx_cleanup, &fixture);
+	ASSERT_EQ(fx_start(&fixture));
+	a.fx = b.fx = &fixture;
+	client = client_for(&fixture);
 	ASSERT_EQ(client != NULL);
+	DEFER(ts_defer_client_close, client);
 	ASSERT_EQ(pthread_create(&a.thread, NULL, hammer_thread, &a), 0);
 	ASSERT_EQ(pthread_create(&b.thread, NULL, hammer_thread, &b), 0);
 	for (u32 i = 0; i < CLIENT_READS; i++)
@@ -174,37 +191,36 @@ TEST(HostThreadsAndClientShareARunningServer)
 	}
 	pthread_join(a.thread, NULL);
 	pthread_join(b.thread, NULL);
-	mogbus_client_close(client);
 	ASSERT_EQ(a.ok && b.ok);
 	ASSERT_EQ(reads_ok);
-	ASSERT_EQ(fx_stop(&fx) < STOP_BOUND_MS);
+	ASSERT_EQ(fx_stop(&fixture) < STOP_BOUND_MS);
 }
 
 TEST(CallbacksMayCallBackIntoTheContext)
 {
-	fx_t			fx;
 	mogbus_client_t*	client;
 	uint16_t		regs[1] = { 0 };
 	uint8_t			reply[8];
 	size_t			reply_len = 0;
 	double			value = 0;
 
-	ASSERT_EQ(fx_start(&fx));
-	ASSERT_EQ(mogbus_device_set_access_hook(fx.dev, reentrant_access, &fx), MOGBUS_OK);
-	ASSERT_EQ(mogbus_device_add_function_code(fx.dev, CUSTOM_FC, reentrant_fc, &fx), MOGBUS_OK);
-	client = client_for(&fx);
+	DEFER(fx_cleanup, &fixture);
+	ASSERT_EQ(fx_start(&fixture));
+	ASSERT_EQ(mogbus_device_set_access_hook(fixture.dev, reentrant_access, &fixture), MOGBUS_OK);
+	ASSERT_EQ(mogbus_device_add_function_code(fixture.dev, CUSTOM_FC, reentrant_fc, &fixture), MOGBUS_OK);
+	client = client_for(&fixture);
 	ASSERT_EQ(client != NULL);
+	DEFER(ts_defer_client_close, client);
 	ASSERT_EQ(mogbus_client_read_holding_registers(client, 1, 0, 1, regs), MOGBUS_OK);
 	ASSERT_EQ(mogbus_client_read_holding_registers(client, 1, 0, 1, regs), MOGBUS_OK);
-	ASSERT_EQ(atomic_load(&fx.hook_calls), 2);
-	ASSERT_EQ(mogbus_device_get_value(fx.dev, MOGBUS_HOLDING, 2, &value) == MOGBUS_OK && value == 2);
+	ASSERT_EQ(atomic_load(&fixture.hook_calls), 2);
+	ASSERT_EQ(mogbus_device_get_value(fixture.dev, MOGBUS_HOLDING, 2, &value) == MOGBUS_OK && value == 2);
 	{
 		mogbus_request_t request = { .unit = 1, .function_code = CUSTOM_FC, .reply = reply, .reply_cap = sizeof(reply) };
 
 		ASSERT_EQ(mogbus_client_request(client, &request), MOGBUS_OK);
 		reply_len = request.reply_len;
 	}
-	ASSERT_EQ(reply_len == 1 && reply[0] == 0x2a && atomic_load(&fx.fc_calls) == 1);
-	mogbus_client_close(client);
-	ASSERT_EQ(fx_stop(&fx) < STOP_BOUND_MS);
+	ASSERT_EQ(reply_len == 1 && reply[0] == 0x2a && atomic_load(&fixture.fc_calls) == 1);
+	ASSERT_EQ(fx_stop(&fixture) < STOP_BOUND_MS);
 }

@@ -2,6 +2,7 @@
  * the state a remote reports before it has been asked anything. */
 #include "vtest.h"
 #include "mogbus.h"
+#include "tests/tests_utils/test_support.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -12,6 +13,7 @@ TEST(RemoteApiDeclaresAndReportsRemotes)
 	mogbus_remote_info_t	info;
 
 	ASSERT_EQ(mogbus_create(&ctx), MOGBUS_OK);
+	DEFER(ts_defer_destroy, ctx);
 	o.port = 4242;
 	ASSERT_EQ(mogbus_remote_count(ctx), 0);
 	ASSERT_EQ(mogbus_context_add_remote(ctx, "plc", &o, 7), MOGBUS_OK);
@@ -45,5 +47,4 @@ TEST(RemoteApiDeclaresAndReportsRemotes)
 	}
 	ASSERT_EQ(mogbus_context_add_remote(ctx, "one-too-many", &o, 1), MOGBUS_ERR_INVALID);
 	ASSERT_EQ(strstr(mogbus_last_error(ctx), "too many remotes") != NULL);
-	mogbus_destroy(ctx);
 }
