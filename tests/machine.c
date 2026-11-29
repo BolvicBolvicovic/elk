@@ -1116,6 +1116,7 @@ TEST(MachineValidatesExpressionTypesAndCycles)
 	for (bad_t bad = ROOT_OUT_OF_RANGE; bad <= WHEN_NUM_CONDITION; bad++)
 	{
 		arena_t*	arena = ARENA_ALLOC();
+		DEFER(ts_defer_arena_release, &arena);
 		machine_def_t*	def   = simple_def(arena);
 		char		name[32];
 		u16		root  = 99;
@@ -1180,7 +1181,6 @@ TEST(MachineValidatesExpressionTypesAndCycles)
 		snprintf(name, sizeof(name), "invalid expression %d", (int)bad);
 		test_case = name;
 		expect_def_error(arena, def);
-		arena_release(arena);
 	}
 	test_case = 0;
 }

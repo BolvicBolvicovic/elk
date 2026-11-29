@@ -373,6 +373,7 @@ run_pdu_cases(const pdu_case_t* cases, u32 count)
 	{
 		const pdu_case_t*	c     = &cases[i];
 		arena_t*		arena = ARENA_ALLOC();
+		DEFER(ts_defer_arena_release, &arena);
 		device_t*		dev   = NULL;
 		rng_t			rng;
 		fault_decision_t	decision = { 0 };
@@ -413,7 +414,6 @@ run_pdu_cases(const pdu_case_t* cases, u32 count)
 
 			ASSERT_MSG(ok, "pdu case '%s' step %u failed", c->name, j);
 		}
-		arena_release(arena);
 	}
 }
 
@@ -706,6 +706,7 @@ TEST(DiagnosticsRestartCommunicationsClearsCountersAndEventLog)
 	for (u32 i = 0; i < ARRAY_COUNT(cases); i++)
 	{
 		arena_t*	arena = ARENA_ALLOC();
+		DEFER(ts_defer_arena_release, &arena);
 		device_t*	dev   = make_device(arena);
 		u8		req[5];
 		u8		resp[MODBUS_MAX_PDU];
@@ -746,7 +747,6 @@ TEST(DiagnosticsRestartCommunicationsClearsCountersAndEventLog)
 		ASSERT_EQ(resp[4] == 0 && resp[5] == 0);
 		ASSERT_EQ(resp[6] == 0 && resp[7] == 1);
 		ASSERT_EQ(memcmp(resp + 8, log, log_len) == 0);
-		arena_release(arena);
 	}
 }
 
@@ -1613,6 +1613,7 @@ TEST(ReadDeviceIdentificationStreamsAndSpecificObjects)
 	for (u32 i = 0; i < ARRAY_COUNT(cases); i++)
 	{
 		arena_t*	arena = ARENA_ALLOC();
+		DEFER(ts_defer_arena_release, &arena);
 		device_t*	dev   = make_device(arena);
 		u8		req[] = { FC_ENCAPSULATED_INTERFACE_TRANSPORT, 0x0E, cases[i].code, cases[i].obj };
 		u8		resp[MODBUS_MAX_PDU];
@@ -1654,7 +1655,6 @@ TEST(ReadDeviceIdentificationStreamsAndSpecificObjects)
 		if (cases[i].exc != 0)
 		{
 			ASSERT_EQ(len == 2 && resp[0] == 0xAB && resp[1] == cases[i].exc);
-			arena_release(arena);
 			continue;
 		}
 		ASSERT_EQ(len <= MODBUS_MAX_PDU);
@@ -1670,7 +1670,6 @@ TEST(ReadDeviceIdentificationStreamsAndSpecificObjects)
 			assert_mei_object(resp, &off, o->id, o->value);
 		}
 		ASSERT_EQ(len == off);
-		arena_release(arena);
 	}
 }
 
@@ -1905,6 +1904,7 @@ TEST(InjectedExceptionsAreCountedByCode)
 	for (u32 i = 0; i < ARRAY_COUNT(cases); i++)
 	{
 		arena_t*		arena = ARENA_ALLOC();
+		DEFER(ts_defer_arena_release, &arena);
 		device_t*		dev   = make_device(arena);
 		rng_t			rng;
 		fault_decision_t	decision = { 0 };
@@ -1921,7 +1921,6 @@ TEST(InjectedExceptionsAreCountedByCode)
 		ASSERT_EQ(run(dev, fc11, sizeof(fc11), resp) == 5);
 		ASSERT_EQ(get_be16(resp + 3) == 0);
 		assert_exception_counters(dev, 1, cases[i].busy, cases[i].nak);
-		arena_release(arena);
 	}
 }
 

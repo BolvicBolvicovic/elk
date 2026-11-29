@@ -58,12 +58,6 @@ static ts_server_t g_server = {
 	.ready_needle	= "listening on"
 };
 
-static void
-fixture_cleanup(void)
-{
-	ts_server_cleanup(&g_server);
-}
-
 static bool
 fixture_start(void)
 {
@@ -109,26 +103,6 @@ fixture_start(void)
 	    !ts_write_config(&g_server, "/tmp/mogbus-machine-e2e-XXXXXX", config))
 		return false;
 	return ts_server_start(&g_server, argv);
-}
-
-static bool
-fixture_stop(void)
-{
-	bool ok = ts_server_stop(&g_server);
-
-	g_server.probe_port = 0;
-	return ok;
-}
-
-SETUP_SUITE()
-{
-	(void)_ss_arena;
-	atexit(fixture_cleanup);
-}
-
-PRE_TEST()
-{
-	(void)fixture_stop();
 }
 
 static bool
@@ -340,6 +314,7 @@ TEST(MachineE2EStartRunTripAndReset)
 	u16		setpoint = 0;
 	bool		ok = fixture_start();
 
+	DEFER(ts_defer_server_cleanup, &g_server);
 	if (ok)
 		ok = client_open(&client);
 	if (ok)
@@ -412,6 +387,6 @@ TEST(MachineE2EStartRunTripAndReset)
 	}
 
 	client_close(&client);
-	bool stopped = fixture_stop();
+	bool stopped = ts_server_stop(&g_server);
 	ASSERT_EQ(ok && stopped);
 }
