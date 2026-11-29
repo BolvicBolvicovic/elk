@@ -306,7 +306,7 @@ server_start_with_bind(const char* bind, const char* server_options, const char*
 
 	if (!bind)
 		return false;
-	DEFER(ts_defer_server_cleanup, &g_server);
+	vtest_defer(ts_defer_server_cleanup, &g_server, __LINE__);	/* the server outlives this helper */
 	g_server.probe_port   = ts_free_port();
 	g_server.probe_family = strcmp(bind, "::1") == 0 ? AF_INET6 : AF_INET;
 	g_server.nofile       = g_server_nofile;
@@ -1275,7 +1275,7 @@ TEST(NetPartialSendLargeResponse)
 					 "(device (unit-id 1) (holding 0 (count 125) (static 13124)))");
 
 	ok = ok && client_open(g_server.probe_port, NET_RECV_TIMEOUT_MS, &client);
-	DEFER(ts_defer_close_fd, TS_FD(client.fd));
+	DEFER(ts_defer_close_fd, &client.fd);
 	if (ok)
 		ok = set_small_send_buffer(client.fd, 1024);
 	if (ok)
@@ -2147,7 +2147,7 @@ TEST(NetHttpPortInUseFailsToStart)
 
 	ASSERT_EQ(server_start("", "(device (unit-id 1) (holding 0 (static 5)))"));
 	busy = ts_connect_loopback(g_server.probe_port, AF_INET, 1000);
-	DEFER(ts_defer_close_fd, TS_FD(busy));
+	DEFER(ts_defer_close_fd, &busy);
 	ASSERT_EQ(busy >= 0);
 	http_port = g_server.probe_port;	/* the running Modbus listener holds this TCP port */
 	snprintf(options, sizeof(options), "(http (port %u))", http_port);

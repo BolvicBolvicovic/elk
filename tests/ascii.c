@@ -624,7 +624,7 @@ TEST(AsciiServerPendingDelayedResponseHangupStopsWithoutSpin)
 	/* Issue #51: POLLHUP with an undeliverable delayed response must stop the
 	 * server, not spin through poll() until the delay expires. */
 	arena_t*	arena = ARENA_ALLOC();
-	DEFER(ts_defer_arena_release, arena);
+	DEFER(ts_defer_arena_release, &arena);
 	device_t*	dev   = ascii_make_device(arena, 1, 0x3344);
 	ascii_child_t	child = { 0 };
 	u8		req[] = { FC_READ_HOLDING_REGISTERS, 0x00, 0x00, 0x00, 0x01 };
@@ -680,7 +680,7 @@ TEST(AsciiServerEofAfterDelayedRequestSendsResponse)
 {
 	/* EOF without HUP must still drain the queued delayed response. */
 	arena_t*	arena = ARENA_ALLOC();
-	DEFER(ts_defer_arena_release, arena);
+	DEFER(ts_defer_arena_release, &arena);
 	device_t*	dev   = ascii_make_device(arena, 1, 0x5678);
 	ascii_child_t	child = { 0 };
 	u8		req[] = { FC_READ_HOLDING_REGISTERS, 0x00, 0x00, 0x00, 0x01 };
@@ -748,7 +748,7 @@ TEST(AsciiServerRecoversFromOddInput)
 	for (u32 i = 0; i < ARRAY_COUNT(cases); i++)
 	{
 		arena_t*	arena = ARENA_ALLOC();
-		DEFER(ts_defer_arena_release, arena);
+		DEFER(ts_defer_arena_release, &arena);
 		device_t*	dev   = ascii_make_device(arena, 1, 0x3344);
 		device_t*	devices[] = { dev };
 		ascii_child_t	child = { 0 };
@@ -804,7 +804,7 @@ TEST(AsciiServerRecoversFromOddInput)
 TEST(AsciiServerDelayedResponseKeepsQueuedRequest)
 {
 	arena_t*	arena = ARENA_ALLOC();
-	DEFER(ts_defer_arena_release, arena);
+	DEFER(ts_defer_arena_release, &arena);
 	device_t*	dev1  = ascii_make_device(arena, 1, 0x3344);
 	device_t*	dev2  = ascii_make_device(arena, 2, 0xABCD);
 	ascii_child_t	child = { 0 };

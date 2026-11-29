@@ -395,7 +395,7 @@ TEST(RtuCliDeviceOpenDoesNotBlockOnFifoWithoutWriter)
 	ASSERT_EQ(fd >= 0);
 	close(fd);
 	unlink(fifo_path);
-	ts_defer_remove(fifo_path);
+	DEFER(ts_defer_unlink, fifo_path);
 	ASSERT_EQ(mkfifo(fifo_path, 0600), 0);
 	DEFER(ts_defer_server_cleanup, &g_rtu_cli);
 	ASSERT_EQ(rtu_cli_write_server_config("rtu-device", fifo_path, "",
@@ -480,8 +480,8 @@ TEST(RtuCliRtuDeviceSets8N1RawTermiosAndPreservesBaud)
 	if (!bin)
 		bin = "./mogbus";
 	ASSERT_EQ(openpty(&master_fd, &slave_fd, name, NULL, NULL), 0);
-	DEFER(ts_defer_close_fd, TS_FD(master_fd));
-	DEFER(ts_defer_close_fd, TS_FD(slave_fd));
+	DEFER(ts_defer_close_fd, &master_fd);
+	DEFER(ts_defer_close_fd, &slave_fd);
 
 	/* Preconfigure a weird/non-8N1 state with a known baud rate. The server
 	 * must leave the tty in 8N1 raw mode while preserving baud. */

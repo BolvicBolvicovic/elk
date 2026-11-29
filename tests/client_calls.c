@@ -299,7 +299,7 @@ TEST(ClientRemainingCallsArgumentChecks)
 	uint16_t		a, b, d;
 
 	mogbus_client_open(&o, &c);
-	DEFER(ts_defer_client_close, c);
+	DEFER(ts_defer_client_close, &c);
 	ASSERT_EQ(c != NULL);
 	ASSERT_EQ(mogbus_client_read_exception_status(c, 0, &status8), MOGBUS_ERR_INVALID);
 	ASSERT_EQ(mogbus_client_read_exception_status(c, 1, NULL), MOGBUS_ERR_INVALID);
@@ -593,19 +593,19 @@ TEST(ClientHostNames)
 	o.port       = fixture.port;
 	o.timeout_ms = 1000;
 	ASSERT_EQ(mogbus_client_open(&o, &c), MOGBUS_OK);
-	DEFER(ts_defer_client_close, c);
+	DEFER(ts_defer_client_close, &c);
 	ASSERT_EQ(mogbus_client_read_holding_registers(c, 1, 3, 1, &v) == MOGBUS_OK && v == 103);
 	ASSERT_EQ(mogbus_client_read_holding_registers(c, 1, 4, 1, &v) == MOGBUS_OK && v == 104);
 
 	o.host = "LocalHost";
+	ts_defer_client_close(&c);
 	ASSERT_EQ(mogbus_client_open(&o, &c), MOGBUS_OK);
-	DEFER(ts_defer_client_close, c);
 	ASSERT_EQ(mogbus_client_read_holding_registers(c, 1, 3, 1, &v) == MOGBUS_OK && v == 103);
 
 	/* Resolution happens at connect time: opening a client for an unknown name works. */
 	o.host = "no-such-host.invalid";
+	ts_defer_client_close(&c);
 	ASSERT_EQ(mogbus_client_open(&o, &c), MOGBUS_OK);
-	DEFER(ts_defer_client_close, c);
 	ASSERT_EQ(mogbus_client_connect(c), MOGBUS_ERR_IO);
 	ASSERT_EQ(strstr(mogbus_client_last_error(c), "no-such-host.invalid") != NULL);
 
@@ -642,13 +642,13 @@ TEST(ClientTlsMutualAuthentication)
 	ASSERT_EQ(fx_start(&fixture, MOGBUS_MODE_TCP, true));
 	o = tls_options(&fixture);
 	ASSERT_EQ(mogbus_client_open(&o, &c), MOGBUS_OK);
-	DEFER(ts_defer_client_close, c);
+	DEFER(ts_defer_client_close, &c);
 	exercise_remaining_calls(c);
 
 	/* The certificate names 127.0.0.1 and localhost: both reach it, the name is checked. */
 	o.host = "localhost";
+	ts_defer_client_close(&c);
 	ASSERT_EQ(mogbus_client_open(&o, &c), MOGBUS_OK);
-	DEFER(ts_defer_client_close, c);
 	ASSERT_EQ(mogbus_client_connect(c), MOGBUS_OK);
 
 	/* No key file: the key is looked for in the certificate file, which holds none. */
@@ -671,30 +671,30 @@ TEST(ClientTlsRejectsWhatItCannotTrust)
 	o = tls_options(&fixture);
 	o.tls_ca_file = TLS_CLIENT_CERT;
 	ASSERT_EQ(mogbus_client_open(&o, &c), MOGBUS_OK);
-	DEFER(ts_defer_client_close, c);
+	DEFER(ts_defer_client_close, &c);
 	ASSERT_EQ(mogbus_client_read_holding_registers(c, 1, 0, 1, &v), MOGBUS_ERR_IO);
 	ASSERT_EQ(strstr(mogbus_client_last_error(c), "certificate verify failed") != NULL);
 
 	/* A name the certificate does not carry. */
 	o = tls_options(&fixture);
 	o.tls_server_name = "wrong.example";
+	ts_defer_client_close(&c);
 	ASSERT_EQ(mogbus_client_open(&o, &c), MOGBUS_OK);
-	DEFER(ts_defer_client_close, c);
 	ASSERT_EQ(mogbus_client_read_holding_registers(c, 1, 0, 1, &v), MOGBUS_ERR_IO);
 	ASSERT_EQ(strstr(mogbus_client_last_error(c), "hostname mismatch") != NULL);
 
 	/* ... which is fine when verification is off. */
 	o.tls_verify = false;
+	ts_defer_client_close(&c);
 	ASSERT_EQ(mogbus_client_open(&o, &c), MOGBUS_OK);
-	DEFER(ts_defer_client_close, c);
 	ASSERT_EQ(mogbus_client_read_holding_registers(c, 1, 0, 1, &v) == MOGBUS_OK && v == 100);
 
 	/* The server requires a client certificate and this client has none. */
 	o = tls_options(&fixture);
 	o.tls_cert_file = NULL;
 	o.tls_key_file  = NULL;
+	ts_defer_client_close(&c);
 	ASSERT_EQ(mogbus_client_open(&o, &c), MOGBUS_OK);
-	DEFER(ts_defer_client_close, c);
 	ASSERT_EQ(mogbus_client_read_holding_registers(c, 1, 0, 1, &v), MOGBUS_ERR_IO);
 	ASSERT_EQ(mogbus_client_last_error(c)[0] != '\0');
 
@@ -720,7 +720,7 @@ TEST(ClientTlsAgainstPlainServerFailsCleanly)
 	o = tls_options(&fixture);
 	o.timeout_ms = 500;
 	ASSERT_EQ(mogbus_client_open(&o, &c), MOGBUS_OK);
-	DEFER(ts_defer_client_close, c);
+	DEFER(ts_defer_client_close, &c);
 	r = mogbus_client_read_holding_registers(c, 1, 0, 1, &v);
 	ASSERT_EQ(r == MOGBUS_ERR_IO || r == MOGBUS_ERR_TIMEOUT);
 }
@@ -734,7 +734,7 @@ TEST(ClientTlsDefaultPort)
 	o.tls_enabled = true;
 	o.tls_ca_file = TLS_CA;
 	ASSERT_EQ(mogbus_client_open(&o, &c), MOGBUS_OK);
-	DEFER(ts_defer_client_close, c);
+	DEFER(ts_defer_client_close, &c);
 	o.tls_enabled = false;
 	ASSERT_EQ(mogbus_client_open(&o, &c), MOGBUS_ERR_INVALID);
 }
@@ -841,7 +841,7 @@ TEST(ClientConfiguredValuesAndDeviceIdFollowUp)
 		 "  (holding 0 (static 1)))\n",
 		 port, big[0], big[1], big[2]);
 	ASSERT_EQ(ts_temp_file(path, sizeof(path), "/tmp/mogbus-calls-XXXXXX"));
-	ts_defer_remove(path);
+	DEFER(ts_defer_unlink, path);
 	f = fopen(path, "w");
 	ASSERT_EQ(f != NULL);
 	fputs(text, f);
@@ -864,7 +864,7 @@ TEST(ClientConfiguredValuesAndDeviceIdFollowUp)
 		o.port = port;
 		mogbus_client_open(&o, &c);
 	}
-	DEFER(ts_defer_client_close, c);
+	DEFER(ts_defer_client_close, &c);
 	ASSERT_EQ(c != NULL);
 	ASSERT_EQ(mogbus_client_read_exception_status(c, 1, &status8) == MOGBUS_OK && status8 == 5);
 	ASSERT_EQ(mogbus_client_report_server_id(c, 1, buf, sizeof(buf), &n), MOGBUS_OK);

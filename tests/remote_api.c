@@ -13,7 +13,7 @@ TEST(RemoteApiDeclaresAndReportsRemotes)
 	mogbus_remote_info_t	info;
 
 	ASSERT_EQ(mogbus_create(&ctx), MOGBUS_OK);
-	DEFER(ts_defer_destroy, ctx);
+	DEFER(ts_defer_destroy, &ctx);
 	o.port = 4242;
 	ASSERT_EQ(mogbus_remote_count(ctx), 0);
 	ASSERT_EQ(mogbus_context_add_remote(ctx, "plc", &o, 7), MOGBUS_OK);

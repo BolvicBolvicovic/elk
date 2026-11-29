@@ -87,11 +87,11 @@ TEST(MultiServerAnswersOnEveryTransport)
 	ASSERT_EQ(start(NULL));
 
 	tcp = ts_connect_loopback(tcp_port, AF_INET, 1000);
-	DEFER(ts_defer_close_fd, TS_FD(tcp));
+	DEFER(ts_defer_close_fd, &tcp);
 	rtu = ts_connect_loopback(rtu_port, AF_INET, 1000);
-	DEFER(ts_defer_close_fd, TS_FD(rtu));
+	DEFER(ts_defer_close_fd, &rtu);
 	udp = ts_udp_loopback(udp_port, AF_INET, 1000);
-	DEFER(ts_defer_close_fd, TS_FD(udp));
+	DEFER(ts_defer_close_fd, &udp);
 	ASSERT(tcp >= 0 && rtu >= 0 && udp >= 0);
 
 	tid = ts_next_tid();

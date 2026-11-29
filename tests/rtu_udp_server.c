@@ -39,7 +39,7 @@ server_start(const char* server_options, const char* devices)
 	char*	    argv[3];
 	int	    n;
 
-	DEFER(ts_defer_server_cleanup, &g_fx);
+	vtest_defer(ts_defer_server_cleanup, &g_fx, __LINE__);	/* the server outlives this helper */
 	g_fx.probe_port = ts_free_port();
 	ASSERT(g_fx.probe_port != 0);
 	n = snprintf(config, sizeof(config), "(server (mode rtu-udp) (port %u) (bind \"127.0.0.1\") %s)\n%s\n",
@@ -134,7 +134,7 @@ TEST(RtuUdpWriteThenRead)
 
 	server_start("", "(device (unit-id 1) (holding 0 (static 0)))\n");
 	fd = client_open();
-	DEFER(ts_defer_close_fd, TS_FD(fd));
+	DEFER(ts_defer_close_fd, &fd);
 	ASSERT(fd >= 0);
 	ASSERT_EQ(exchange(fd, 1, WRITE_HOLDING_0, sizeof(WRITE_HOLDING_0), resp, &len));
 	ASSERT_EQ(len == 5 && resp[0] == FC_WRITE_SINGLE_REGISTER);
@@ -152,7 +152,7 @@ TEST(RtuUdpBadCrcAndShortDatagramsAreIgnoredAndBadCrcIsCounted)
 
 	server_start("", "(device (unit-id 1) (holding 0 (static 7)))\n");
 	fd = client_open();
-	DEFER(ts_defer_close_fd, TS_FD(fd));
+	DEFER(ts_defer_close_fd, &fd);
 	ASSERT(fd >= 0);
 	ASSERT_EQ(comm_errors(fd, 1), 0);
 
@@ -181,7 +181,7 @@ TEST(RtuUdpIgnoresUnknownUnit)
 	server_start("", "(device (unit-id 1) (holding 0 (static 11)))\n"
 			 "(device (unit-id 2) (holding 0 (static 22)))\n");
 	fd = client_open();
-	DEFER(ts_defer_close_fd, TS_FD(fd));
+	DEFER(ts_defer_close_fd, &fd);
 	ASSERT(fd >= 0);
 	ASSERT_EQ(send_frame(fd, 9, READ_HOLDING_0, sizeof(READ_HOLDING_0)));
 	ASSERT_EQ(silent(fd));
@@ -200,7 +200,7 @@ TEST(RtuUdpBroadcastGetsNoResponseAndIsIgnoredByDefault)
 
 	server_start("", "(device (unit-id 1) (holding 0 (static 0)))\n");
 	fd = client_open();
-	DEFER(ts_defer_close_fd, TS_FD(fd));
+	DEFER(ts_defer_close_fd, &fd);
 	ASSERT(fd >= 0);
 	ASSERT_EQ(send_frame(fd, 0, WRITE_HOLDING_0, sizeof(WRITE_HOLDING_0)));
 	ASSERT_EQ(silent(fd));
@@ -218,7 +218,7 @@ TEST(RtuUdpBroadcastExecuteWritesEveryDeviceWithoutResponse)
 	server_start("(broadcast-execute on)", "(device (unit-id 1) (holding 0 (static 0)))\n"
 					       "(device (unit-id 2) (holding 0 (static 0)))\n");
 	fd = client_open();
-	DEFER(ts_defer_close_fd, TS_FD(fd));
+	DEFER(ts_defer_close_fd, &fd);
 	ASSERT(fd >= 0);
 	ASSERT_EQ(send_frame(fd, 0, WRITE_HOLDING_0, sizeof(WRITE_HOLDING_0)));
 	ASSERT_EQ(silent(fd));
@@ -238,7 +238,7 @@ TEST(RtuUdpDropsOversizedDatagram)
 
 	server_start("", "(device (unit-id 1) (holding 0 (static 7)))\n");
 	fd = client_open();
-	DEFER(ts_defer_close_fd, TS_FD(fd));
+	DEFER(ts_defer_close_fd, &fd);
 	ASSERT(fd >= 0);
 
 	/* A valid frame followed by trailing bytes that overflow the receive buffer, so the
@@ -262,7 +262,7 @@ TEST(RtuUdpRejectsTwoFramesInOneDatagram)
 
 	server_start("", "(device (unit-id 1) (holding 0 (static 0)))\n");
 	fd = client_open();
-	DEFER(ts_defer_close_fd, TS_FD(fd));
+	DEFER(ts_defer_close_fd, &fd);
 	ASSERT(fd >= 0);
 
 	/* Two valid write frames back to back are one invalid datagram: nothing is
@@ -288,7 +288,7 @@ TEST(RtuUdpDropFaultStillAppliesWrites)
 			 "  (fault (kind drop) (percent 100)))\n"
 			 "(device (unit-id 2) (holding 0 (static 5)))\n");
 	fd = client_open();
-	DEFER(ts_defer_close_fd, TS_FD(fd));
+	DEFER(ts_defer_close_fd, &fd);
 	ASSERT(fd >= 0);
 	ASSERT_EQ(send_frame(fd, 1, WRITE_HOLDING_0, sizeof(WRITE_HOLDING_0)));
 	ASSERT_EQ(silent(fd));
@@ -309,7 +309,7 @@ TEST(RtuUdpCorruptChecksumFaultProducesBadCrc)
 	server_start("", "(device (unit-id 1) (holding 0 (static 1))\n"
 			 "  (fault (kind corrupt) (mode checksum) (percent 100)))\n");
 	fd = client_open();
-	DEFER(ts_defer_close_fd, TS_FD(fd));
+	DEFER(ts_defer_close_fd, &fd);
 	ASSERT(fd >= 0);
 	ASSERT_EQ(send_frame(fd, 1, READ_HOLDING_0, sizeof(READ_HOLDING_0)));
 	got = ts_udp_recv(fd, raw, sizeof(raw), RECV_TIMEOUT_MS);

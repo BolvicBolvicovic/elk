@@ -146,7 +146,7 @@ TEST(ServerObjectsTwoTcpServersInOneProcess)
 	int			ca;
 	int			cb;
 
-	DEFER(ts_defer_arena_release, arena);
+	DEFER(ts_defer_arena_release, &arena);
 	ASSERT_EQ(dev_a != NULL && dev_b != NULL);
 	ASSERT_EQ(oa.port != 0 && ob.port != 0 && oa.port != ob.port);
 	ASSERT_EQ(tcp_server_init(&sa, &oa), 0);
@@ -154,9 +154,9 @@ TEST(ServerObjectsTwoTcpServersInOneProcess)
 	ASSERT_EQ(tcp_server_init(&sb, &ob), 0);
 	DEFER(close_tcp, &sb);
 	ca = ts_connect_loopback(oa.port, AF_INET, 1000);
-	DEFER(ts_defer_close_fd, TS_FD(ca));
+	DEFER(ts_defer_close_fd, &ca);
 	cb = ts_connect_loopback(ob.port, AF_INET, 1000);
-	DEFER(ts_defer_close_fd, TS_FD(cb));
+	DEFER(ts_defer_close_fd, &cb);
 	ASSERT_EQ(ca >= 0 && cb >= 0);
 
 	/* Each server answers from its own device, stepped alternately by the test. */
@@ -184,7 +184,7 @@ TEST(ServerObjectsStepZeroIsNonblockingAndWaitIsBounded)
 	u64			t0;
 	u64			elapsed;
 
-	DEFER(ts_defer_arena_release, arena);
+	DEFER(ts_defer_arena_release, &arena);
 	ASSERT_EQ(dev != NULL && o.port != 0);
 	ASSERT_EQ(tcp_server_init(&s, &o), 0);
 	DEFER(close_tcp, &s);
@@ -210,7 +210,7 @@ TEST(ServerObjectsStopEndsSteppingAndCloseIsIdempotent)
 	tcp_server_options_t	o = tcp_options(&dev, 1, ts_free_port());
 	u64			t0;
 
-	DEFER(ts_defer_arena_release, arena);
+	DEFER(ts_defer_arena_release, &arena);
 	ASSERT_EQ(dev != NULL && o.port != 0);
 	ASSERT_EQ(tcp_server_init(&s, &o), 0);
 	DEFER(close_tcp, &s);
@@ -235,7 +235,7 @@ TEST(ServerObjectsInitFailureReportsAndLeavesNothingOpen)
 	static tcp_server_t	second;
 	tcp_server_options_t	o = tcp_options(&dev, 1, ts_free_port());
 
-	DEFER(ts_defer_arena_release, arena);
+	DEFER(ts_defer_arena_release, &arena);
 	ASSERT_EQ(tcp_server_init(&first, &o), 0);
 	DEFER(close_tcp, &first);
 	ASSERT_EQ(tcp_server_init(&second, &o) != 0);	/* port in use */
@@ -275,15 +275,15 @@ TEST(ServerObjectsRunReturnsPromptlyWhenHostStopsFromSignalHandler)
 	int			status = 0;
 	u64			t0;
 
-	DEFER(ts_defer_arena_release, arena);
+	DEFER(ts_defer_arena_release, &arena);
 	ASSERT_EQ(dev != NULL && o.port != 0);
 	pid = fork();
 	ASSERT_EQ(pid >= 0);
 	if (pid > 0)
 	{
 		g_child = pid;
-		DEFER(kill_child, NULL);
 	}
+	DEFER(kill_child, NULL);	/* the child never returns: it ends with _exit() */
 	if (pid == 0)
 	{
 		static tcp_server_t	server;
@@ -303,7 +303,7 @@ TEST(ServerObjectsRunReturnsPromptlyWhenHostStopsFromSignalHandler)
 		if (probe < 0)
 			usleep(10000);
 	}
-	DEFER(ts_defer_close_fd, TS_FD(probe));
+	DEFER(ts_defer_close_fd, &probe);
 	ASSERT_EQ(probe >= 0);
 	usleep(50000);	/* let the child accept and enter poll() */
 	t0 = os_now_ms();
@@ -360,12 +360,12 @@ TEST(ServerObjectsTwoRtuServersSteppedFromHostEndOnEofOrStop)
 	u16			va = 0;
 	u16			vb = 0;
 
-	DEFER(ts_defer_arena_release, arena);
+	DEFER(ts_defer_arena_release, &arena);
 	ASSERT_EQ(socketpair(AF_UNIX, SOCK_STREAM, 0, pa), 0);
-	DEFER(ts_defer_close_fd, TS_FD(pa[1]));	/* pa[0] is closed by the test: the peer's EOF is what it checks */
+	DEFER(ts_defer_close_fd, &pa[1]);	/* pa[0] is closed by the test: the peer's EOF is what it checks */
 	ASSERT_EQ(socketpair(AF_UNIX, SOCK_STREAM, 0, pb), 0);
-	DEFER(ts_defer_close_fd, TS_FD(pb[0]));
-	DEFER(ts_defer_close_fd, TS_FD(pb[1]));
+	DEFER(ts_defer_close_fd, &pb[0]);
+	DEFER(ts_defer_close_fd, &pb[1]);
 	oa.fd = pa[1];
 	ob.fd = pb[1];
 	ASSERT_EQ(rtu_server_init(&sa, &oa), 0);
@@ -408,11 +408,11 @@ TEST(ServerObjectsAsciiServerSteppedFromHost)
 	u32			len = 0;
 	u64			deadline = os_now_ms() + PUMP_TIMEOUT_MS;
 
-	DEFER(ts_defer_arena_release, arena);
+	DEFER(ts_defer_arena_release, &arena);
 	ASSERT_EQ(dev != NULL);
 	ASSERT_EQ(socketpair(AF_UNIX, SOCK_STREAM, 0, fds), 0);
-	DEFER(ts_defer_close_fd, TS_FD(fds[0]));
-	DEFER(ts_defer_close_fd, TS_FD(fds[1]));
+	DEFER(ts_defer_close_fd, &fds[0]);
+	DEFER(ts_defer_close_fd, &fds[1]);
 	o.fd = fds[1];
 	ASSERT_EQ(ascii_server_init(&s, &o), 0);
 	DEFER(close_ascii, &s);
@@ -447,7 +447,7 @@ TEST(ServerObjectsRtuTcpAndAsciiTcpStopAndReopen)
 					       .seed = 1, .devices = &dev, .device_count = 1 };
 	u64				t0;
 
-	DEFER(ts_defer_arena_release, arena);
+	DEFER(ts_defer_arena_release, &arena);
 	ASSERT_EQ(rtu_tcp_server_init(&r, &ro), 0);
 	DEFER(close_rtu_tcp, &r);
 	ASSERT_EQ(ascii_tcp_server_init(&a, &ao), 0);
@@ -535,7 +535,7 @@ TEST(ServerObjectsTwoTlsServersInOneProcessKeepSeparateSessionPools)
 				     .ca_certificate = TLS_CA,
 				     .require_client_certificate = true };
 	ob.tls = oa.tls;
-	DEFER(ts_defer_arena_release, arena);
+	DEFER(ts_defer_arena_release, &arena);
 	ASSERT_EQ(dev_a != NULL && dev_b != NULL);
 	ASSERT_EQ(tcp_server_init(&sa, &oa), 0);
 	DEFER(close_tcp, &sa);

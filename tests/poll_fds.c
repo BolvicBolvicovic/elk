@@ -92,7 +92,7 @@ TEST(PollFdsServerServesAClient)
 	int			timeout = -1;
 	int			fd = -1;
 
-	DEFER(ts_defer_destroy, ctx);
+	DEFER(ts_defer_destroy, &ctx);
 	ASSERT(s[0] != NULL);
 	ASSERT_EQ(mogbus_server_poll_fds(s[0], fds, TABLE_MAX, &n, &timeout), MOGBUS_OK);
 	ASSERT_EQ(n, 1);
@@ -101,7 +101,7 @@ TEST(PollFdsServerServesAClient)
 	ASSERT_EQ(mogbus_server_poll_fds(s[0], NULL, 0, &n, &timeout), MOGBUS_ERR_INVALID);
 	ASSERT_EQ(n, 1);
 	fd = ts_connect_loopback(port[0], AF_INET, 1000);
-	DEFER(ts_defer_close_fd, TS_FD(fd));
+	DEFER(ts_defer_close_fd, &fd);
 	ASSERT(fd >= 0);
 	ASSERT(ask(fd, ctx, s[0], 0x1234));
 	ASSERT_EQ(mogbus_server_poll_fds(s[0], fds, TABLE_MAX, &n, &timeout), MOGBUS_OK);
@@ -119,11 +119,11 @@ TEST(PollFdsContextServesTwoServers)
 	int			a;
 	int			b;
 
-	DEFER(ts_defer_destroy, ctx);
+	DEFER(ts_defer_destroy, &ctx);
 	a = ts_connect_loopback(port[0], AF_INET, 1000);
-	DEFER(ts_defer_close_fd, TS_FD(a));
+	DEFER(ts_defer_close_fd, &a);
 	b = ts_connect_loopback(port[1], AF_INET, 1000);
-	DEFER(ts_defer_close_fd, TS_FD(b));
+	DEFER(ts_defer_close_fd, &b);
 	ASSERT(a >= 0 && b >= 0);
 	ASSERT(ask(a, ctx, NULL, 0x1234));
 	ASSERT(ask(b, ctx, NULL, 0x1234));
@@ -142,7 +142,7 @@ TEST(PollFdsStopMeansStepNow)
 	size_t			n = 0;
 	int			timeout = -1;
 
-	DEFER(ts_defer_destroy, ctx);
+	DEFER(ts_defer_destroy, &ctx);
 	mogbus_stop(ctx);
 	ASSERT_EQ(mogbus_poll_fds(ctx, fds, TABLE_MAX, &n, &timeout), MOGBUS_OK);
 	ASSERT_EQ(timeout, 0);

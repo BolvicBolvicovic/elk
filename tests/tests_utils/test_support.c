@@ -1037,29 +1037,45 @@ ts_ascii_recv_frames(int fd, u32 expected, u8* addrs, u8 (*pdus)[MODBUS_MAX_PDU]
 void
 ts_defer_destroy(void* ctx)
 {
-	if (ctx)
-		mogbus_destroy(ctx);
+	mogbus_t** p = ctx;
+
+	if (*p) {
+		mogbus_destroy(*p);
+		*p = NULL;
+	}
 }
 
 void
 ts_defer_server_close(void* server)
 {
-	if (server)
-		mogbus_server_close(server);
+	mogbus_server_t** p = server;
+
+	if (*p) {
+		mogbus_server_close(*p);
+		*p = NULL;
+	}
 }
 
 void
 ts_defer_client_close(void* client)
 {
-	if (client)
-		mogbus_client_close(client);
+	mogbus_client_t** p = client;
+
+	if (*p) {
+		mogbus_client_close(*p);
+		*p = NULL;
+	}
 }
 
 void
 ts_defer_close_fd(void* fd)
 {
-	if ((intptr_t)fd >= 0)
-		close((int)(intptr_t)fd);
+	int* p = fd;
+
+	if (*p >= 0) {
+		close(*p);
+		*p = -1;
+	}
 }
 
 void
@@ -1071,8 +1087,12 @@ ts_defer_server_cleanup(void* server)
 void
 ts_defer_arena_release(void* arena)
 {
-	if (arena)
-		arena_release(arena);
+	arena_t** p = arena;
+
+	if (*p) {
+		arena_release(*p);
+		*p = NULL;
+	}
 }
 
 void

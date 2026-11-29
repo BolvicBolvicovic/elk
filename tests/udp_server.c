@@ -38,7 +38,7 @@ server_start(const char* server_options, const char* devices)
 	char*	    argv[3];
 	int	    n;
 
-	DEFER(ts_defer_server_cleanup, &g_fx);
+	vtest_defer(ts_defer_server_cleanup, &g_fx, __LINE__);	/* the server outlives this helper */
 	g_fx.probe_port = ts_free_port();
 	ASSERT(g_fx.probe_port != 0);
 	n = snprintf(config, sizeof(config), "(server (mode udp) (port %u) (bind \"127.0.0.1\") %s)\n%s\n",
@@ -98,7 +98,7 @@ TEST(UdpWriteThenRead)
 
 	server_start("", "(device (unit-id 1) (holding 0 (static 0)))\n");
 	fd = client_open();
-	DEFER(ts_defer_close_fd, TS_FD(fd));
+	DEFER(ts_defer_close_fd, &fd);
 	ASSERT(fd >= 0);
 	ASSERT_EQ(exchange(fd, 1, write_pdu, sizeof(write_pdu), resp, &len));
 	ASSERT_EQ(len == 5 && resp[0] == FC_WRITE_SINGLE_REGISTER);
@@ -116,7 +116,7 @@ TEST(UdpRoutesByUnitAndUnknownUnitGetsGatewayException)
 	server_start("", "(device (unit-id 1) (holding 0 (static 11)))\n"
 			 "(device (unit-id 2) (holding 0 (static 22)))\n");
 	fd = client_open();
-	DEFER(ts_defer_close_fd, TS_FD(fd));
+	DEFER(ts_defer_close_fd, &fd);
 	ASSERT(fd >= 0);
 	ASSERT_EQ(exchange(fd, 2, READ_HOLDING_0, sizeof(READ_HOLDING_0), resp, &len));
 	ASSERT_EQ(get_be16(resp + 2), 22);
@@ -137,7 +137,7 @@ TEST(UdpAnyUnitDeviceAnswersUnknownUnits)
 	server_start("", "(device (unit-id 1) (holding 0 (static 11)))\n"
 			 "(device (unit-id 2) (any-unit on) (holding 0 (static 22)))\n");
 	fd = client_open();
-	DEFER(ts_defer_close_fd, TS_FD(fd));
+	DEFER(ts_defer_close_fd, &fd);
 	ASSERT(fd >= 0);
 	ASSERT_EQ(exchange(fd, 1, READ_HOLDING_0, sizeof(READ_HOLDING_0), resp, &len));
 	ASSERT_EQ(get_be16(resp + 2), 11);
@@ -159,7 +159,7 @@ TEST(UdpIgnoresMalformedDatagramsAndKeepsServing)
 
 	server_start("", "(device (unit-id 1) (holding 0 (static 7)))\n");
 	fd = client_open();
-	DEFER(ts_defer_close_fd, TS_FD(fd));
+	DEFER(ts_defer_close_fd, &fd);
 	ASSERT(fd >= 0);
 
 	/* Bad protocol id. */
@@ -196,7 +196,7 @@ TEST(UdpDropsOversizedDatagram)
 
 	server_start("", "(device (unit-id 1) (holding 0 (static 7)))\n");
 	fd = client_open();
-	DEFER(ts_defer_close_fd, TS_FD(fd));
+	DEFER(ts_defer_close_fd, &fd);
 	ASSERT(fd >= 0);
 
 	/* A valid ADU followed by trailing bytes that overflow the receive buffer, so the
@@ -222,9 +222,9 @@ TEST(UdpDelayFaultDoesNotBlockOtherPeers)
 			 "  (fault (kind delay) (delay-ms 500) (percent 100)))\n"
 			 "(device (unit-id 2) (holding 0 (static 22)))\n");
 	slow = client_open();
-	DEFER(ts_defer_close_fd, TS_FD(slow));
+	DEFER(ts_defer_close_fd, &slow);
 	fast = client_open();
-	DEFER(ts_defer_close_fd, TS_FD(fast));
+	DEFER(ts_defer_close_fd, &fast);
 	ASSERT(slow >= 0 && fast >= 0);
 
 	start = os_now_ms();
@@ -253,7 +253,7 @@ TEST(UdpDropFaultStillAppliesWrites)
 			 "  (fault (kind drop) (percent 100)))\n"
 			 "(device (unit-id 2) (holding 0 (static 5)))\n");
 	fd = client_open();
-	DEFER(ts_defer_close_fd, TS_FD(fd));
+	DEFER(ts_defer_close_fd, &fd);
 	ASSERT(fd >= 0);
 	ASSERT_EQ(ts_mbap_send(fd, 1, ts_next_tid(), write_pdu, sizeof(write_pdu)));
 	ASSERT_EQ(silent(fd));
@@ -272,9 +272,9 @@ TEST(UdpRepliesToEachPeerSeparately)
 
 	server_start("", "(device (unit-id 1) (holding 0 (static 33)))\n");
 	a = client_open();
-	DEFER(ts_defer_close_fd, TS_FD(a));
+	DEFER(ts_defer_close_fd, &a);
 	b = client_open();
-	DEFER(ts_defer_close_fd, TS_FD(b));
+	DEFER(ts_defer_close_fd, &b);
 	ASSERT(a >= 0 && b >= 0);
 
 	/* Interleaved requests from two source ports each get their own reply. */
@@ -297,7 +297,7 @@ TEST(UdpExceptionFaultReplacesResponse)
 	server_start("", "(device (unit-id 1) (holding 0 (static 1))\n"
 			 "  (fault (kind exception) (code 6) (percent 100)))\n");
 	fd = client_open();
-	DEFER(ts_defer_close_fd, TS_FD(fd));
+	DEFER(ts_defer_close_fd, &fd);
 	ASSERT(fd >= 0);
 	ASSERT_EQ(exchange(fd, 1, READ_HOLDING_0, sizeof(READ_HOLDING_0), resp, &len));
 	ASSERT_EQ(len == 2 && resp[0] == (FC_READ_HOLDING_REGISTERS | 0x80) && resp[1] == 6);

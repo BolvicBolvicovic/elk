@@ -38,7 +38,7 @@ server_start(const char* server_options, const char* devices)
 	char*	    argv[3];
 	int	    n;
 
-	DEFER(ts_defer_server_cleanup, &g_fx);
+	vtest_defer(ts_defer_server_cleanup, &g_fx, __LINE__);	/* the server outlives this helper */
 	g_fx.probe_port = ts_free_port();
 	ASSERT(g_fx.probe_port != 0);
 	n = snprintf(config, sizeof(config), "(server (mode ascii-udp) (port %u) (bind \"127.0.0.1\") %s)\n%s\n",
@@ -147,7 +147,7 @@ TEST(AsciiUdpWriteThenRead)
 
 	server_start("", "(device (unit-id 1) (holding 0 (static 0)))\n");
 	fd = client_open();
-	DEFER(ts_defer_close_fd, TS_FD(fd));
+	DEFER(ts_defer_close_fd, &fd);
 	ASSERT(fd >= 0);
 	ASSERT_EQ(exchange(fd, 1, write_pdu, sizeof(write_pdu), resp, &len));
 	ASSERT_EQ(len == 5 && resp[0] == FC_WRITE_SINGLE_REGISTER);
@@ -165,7 +165,7 @@ TEST(AsciiUdpRoutesByUnit)
 	server_start("", "(device (unit-id 1) (holding 0 (static 11)))\n"
 			 "(device (unit-id 2) (holding 0 (static 22)))\n");
 	fd = client_open();
-	DEFER(ts_defer_close_fd, TS_FD(fd));
+	DEFER(ts_defer_close_fd, &fd);
 	ASSERT(fd >= 0);
 	ASSERT_EQ(exchange(fd, 2, READ_HOLDING_0, sizeof(READ_HOLDING_0), resp, &len));
 	ASSERT_EQ(get_be16(resp + 2), 22);
@@ -182,7 +182,7 @@ TEST(AsciiUdpAcceptsLowercaseRequestAndRepliesUppercase)
 
 	server_start("", "(device (unit-id 1) (holding 0 (static 43981)))\n");
 	fd = client_open();
-	DEFER(ts_defer_close_fd, TS_FD(fd));
+	DEFER(ts_defer_close_fd, &fd);
 	ASSERT(fd >= 0);
 	ASSERT_EQ(send_raw(fd, ":010300000001fb\r\n"));
 	got = ts_udp_recv(fd, raw, sizeof(raw), RECV_TIMEOUT_MS);
@@ -200,7 +200,7 @@ TEST(AsciiUdpBadLrcIsSilentAndCountsForEveryDevice)
 	server_start("", "(device (unit-id 1) (holding 0 (static 1)))\n"
 			 "(device (unit-id 2) (holding 0 (static 2)))\n");
 	fd = client_open();
-	DEFER(ts_defer_close_fd, TS_FD(fd));
+	DEFER(ts_defer_close_fd, &fd);
 	ASSERT(fd >= 0);
 	ASSERT_EQ(send_raw(fd, ":010300000001FA\r\n"));
 	ASSERT_EQ(silent(fd));
@@ -217,7 +217,7 @@ TEST(AsciiUdpMalformedDatagramsAreSilentCountedAndNotResynchronized)
 
 	server_start("", "(device (unit-id 1) (holding 0 (static 7)))\n");
 	fd = client_open();
-	DEFER(ts_defer_close_fd, TS_FD(fd));
+	DEFER(ts_defer_close_fd, &fd);
 	ASSERT(fd >= 0);
 
 	/* Valid frame without CR LF, with only CR, and with trailing bytes. */
@@ -244,7 +244,7 @@ TEST(AsciiUdpUnknownUnitAndBroadcastAreSilentAndUncounted)
 
 	server_start("", "(device (unit-id 1) (holding 0 (static 0)))\n");
 	fd = client_open();
-	DEFER(ts_defer_close_fd, TS_FD(fd));
+	DEFER(ts_defer_close_fd, &fd);
 	ASSERT(fd >= 0);
 	ASSERT_EQ(send_request(fd, 9, READ_HOLDING_0, sizeof(READ_HOLDING_0)));
 	ASSERT_EQ(send_request(fd, 0, write_pdu, sizeof(write_pdu)));
@@ -264,7 +264,7 @@ TEST(AsciiUdpRejectsChangeAsciiDelimiter)
 
 	server_start("", "(device (unit-id 1) (holding 0 (static 0)))\n");
 	fd = client_open();
-	DEFER(ts_defer_close_fd, TS_FD(fd));
+	DEFER(ts_defer_close_fd, &fd);
 	ASSERT(fd >= 0);
 	ASSERT_EQ(exchange(fd, 1, req, sizeof(req), resp, &len));
 	ASSERT_EQ(len == 2 && resp[0] == (FC_DIAGNOSTICS | 0x80) && resp[1] == EXC_ILLEGAL_DATA_VALUE);
@@ -280,7 +280,7 @@ TEST(AsciiUdpDropsOversizedDatagram)
 
 	server_start("", "(device (unit-id 1) (holding 0 (static 7)))\n");
 	fd = client_open();
-	DEFER(ts_defer_close_fd, TS_FD(fd));
+	DEFER(ts_defer_close_fd, &fd);
 	ASSERT(fd >= 0);
 
 	/* A valid frame followed by padding that overflows the receive buffer: the
@@ -307,7 +307,7 @@ TEST(AsciiUdpDropFaultStillAppliesWrites)
 			 "  (fault (kind drop) (percent 100)))\n"
 			 "(device (unit-id 2) (holding 0 (static 5)))\n");
 	fd = client_open();
-	DEFER(ts_defer_close_fd, TS_FD(fd));
+	DEFER(ts_defer_close_fd, &fd);
 	ASSERT(fd >= 0);
 	ASSERT_EQ(send_request(fd, 1, write_pdu, sizeof(write_pdu)));
 	ASSERT_EQ(silent(fd));
@@ -329,7 +329,7 @@ TEST(AsciiUdpChecksumCorruptFaultDamagesLrcOnly)
 	server_start("", "(device (unit-id 1) (holding 0 (static 9))\n"
 			 "  (fault (kind corrupt) (mode checksum) (percent 100)))\n");
 	fd = client_open();
-	DEFER(ts_defer_close_fd, TS_FD(fd));
+	DEFER(ts_defer_close_fd, &fd);
 	ASSERT(fd >= 0);
 	ASSERT_EQ(send_request(fd, 1, READ_HOLDING_0, sizeof(READ_HOLDING_0)));
 	got = ts_udp_recv(fd, raw, sizeof(raw), RECV_TIMEOUT_MS);

@@ -46,7 +46,7 @@ TEST(ObsCountsRequestsByOutcomeDeviceAndFault)
 	fault_decision_t	delayed = { .delay_ms = 30 };
 	fault_decision_t	dropped = { .drop = true };
 
-	DEFER(ts_defer_arena_release, arena);
+	DEFER(ts_defer_arena_release, &arena);
 	ASSERT_EQ(net_obs_init(&obs, "tcp", devs, 2, NULL, 0), 0);
 	net_obs_request(&obs, "peer", devs[0], 1, 3, OK_RESP, sizeof(OK_RESP), &delayed);
 	net_obs_request(&obs, "peer", devs[1], 2, 3, EXC_RESP, sizeof(EXC_RESP), NULL);
@@ -82,7 +82,7 @@ TEST(ObsRendersPrometheusText)
 	char		tiny[64];
 	u32		len;
 
-	DEFER(ts_defer_arena_release, arena);
+	DEFER(ts_defer_arena_release, &arena);
 	ASSERT_EQ(net_obs_init(&obs, "rtu-udp", devs, 1, NULL, 0), 0);
 	obs.ready = true;
 	net_obs_request(&obs, NULL, devs[0], 7, 3, EXC_RESP, sizeof(EXC_RESP), NULL);
@@ -153,7 +153,7 @@ TEST(ObsHttpServesHealthReadinessAndMetrics)
 	u16		port = ts_free_port();
 	static char	resp[NET_OBS_HTTP_OUT + 512];
 
-	DEFER(ts_defer_arena_release, arena);
+	DEFER(ts_defer_arena_release, &arena);
 	ASSERT_EQ(port != 0 && net_obs_init(&obs, "tcp", devs, 1, "127.0.0.1", port) == 0);
 	DEFER(obs_close, &obs);
 	ASSERT_EQ(http_get(&obs, port, "GET /healthz HTTP/1.1\r\nHost: x\r\n\r\n", resp, sizeof(resp)));
@@ -174,6 +174,13 @@ TEST(ObsHttpServesHealthReadinessAndMetrics)
 	ASSERT_EQ(strncmp(resp, "HTTP/1.1 405 ", 13) == 0);
 }
 
+static void
+close_stalled(void* fds)
+{
+	for (u32 i = 0; i < NET_OBS_HTTP_CONNS; i++)
+		ts_defer_close_fd(&((int*)fds)[i]);
+}
+
 TEST(ObsHttpClosesStalledAndOversizedClients)
 {
 	arena_t*	arena = ARENA_ALLOC();
@@ -186,15 +193,17 @@ TEST(ObsHttpClosesStalledAndOversizedClients)
 	int		fd;
 	u64		deadline;
 
-	DEFER(ts_defer_arena_release, arena);
+	DEFER(ts_defer_arena_release, &arena);
 	ASSERT_EQ(port != 0 && net_obs_init(&obs, "tcp", devs, 1, "127.0.0.1", port) == 0);
 	DEFER(obs_close, &obs);
+	for (u32 i = 0; i < NET_OBS_HTTP_CONNS; i++)
+		stalled[i] = -1;
+	DEFER(close_stalled, stalled);
 	/* Fill every slot with a client that never sends; they must not block a later probe for
 	 * longer than the connection timeout. */
 	for (u32 i = 0; i < NET_OBS_HTTP_CONNS; i++)
 	{
 		stalled[i] = ts_connect_loopback(port, AF_INET, 1000);
-		DEFER(ts_defer_close_fd, TS_FD(stalled[i]));
 		ASSERT_EQ(stalled[i] >= 0);
 	}
 	deadline = os_now_ms() + NET_OBS_HTTP_TIMEOUT_MS + 500;
@@ -211,7 +220,7 @@ TEST(ObsHttpClosesStalledAndOversizedClients)
 	memset(big, 'a', sizeof(big));
 	memcpy(big, "GET /", 5);
 	fd = ts_connect_loopback(port, AF_INET, 1000);
-	DEFER(ts_defer_close_fd, TS_FD(fd));
+	DEFER(ts_defer_close_fd, &fd);
 	ASSERT_EQ(fd >= 0 && send(fd, big, sizeof(big), MSG_NOSIGNAL) == (ssize_t)sizeof(big));
 	deadline = os_now_ms() + 1000;
 	while (os_now_ms() < deadline)
@@ -292,7 +301,7 @@ TEST(ObsControlIsOffByDefault)
 	u16		value = 1;
 	char		resp[1024];
 
-	DEFER(ts_defer_arena_release, arena);
+	DEFER(ts_defer_arena_release, &arena);
 	ASSERT_EQ(port != 0 && net_obs_init(&obs, "tcp", devs, 1, "127.0.0.1", port) == 0);
 	DEFER(obs_close, &obs);
 	ASSERT_EQ(control(&obs, port, "GET", "/api/devices", "", resp, sizeof(resp)));
@@ -313,7 +322,7 @@ TEST(ObsControlWritesReadOnlyPoints)
 	u16		value = 0;
 	static char	resp[NET_OBS_HTTP_OUT];
 
-	DEFER(ts_defer_arena_release, arena);
+	DEFER(ts_defer_arena_release, &arena);
 	devs[0]->points[0].read_only = true;
 	ASSERT_EQ(port != 0 && net_obs_init(&obs, "tcp", devs, 1, "127.0.0.1", port) == 0);
 	DEFER(obs_close, &obs);
@@ -334,7 +343,7 @@ TEST(ObsControlReadsAndWritesDevices)
 	u16		port = ts_free_port();
 	static char	resp[NET_OBS_HTTP_OUT];
 
-	DEFER(ts_defer_arena_release, arena);
+	DEFER(ts_defer_arena_release, &arena);
 	ASSERT_EQ(port != 0 && net_obs_init(&obs, "tcp", devs, 1, "127.0.0.1", port) == 0);
 	DEFER(obs_close, &obs);
 	obs.control.enabled = true;
@@ -415,7 +424,7 @@ TEST(ObsControlSetsAndClearsFaults)
 	u8			out[260];
 	fault_decision_t	decision;
 
-	DEFER(ts_defer_arena_release, arena);
+	DEFER(ts_defer_arena_release, &arena);
 	ASSERT_EQ(port != 0 && net_obs_init(&obs, "tcp", devs, 1, "127.0.0.1", port) == 0);
 	DEFER(obs_close, &obs);
 	obs.control.enabled  = true;
@@ -506,7 +515,7 @@ TEST(ObsControlLimitsAndCountsRequests)
 	u32		len = 0;
 	u64		deadline;
 
-	DEFER(ts_defer_arena_release, arena);
+	DEFER(ts_defer_arena_release, &arena);
 	ASSERT_EQ(port != 0 && net_obs_init(&obs, "tcp", devs, 1, "127.0.0.1", port) == 0);
 	DEFER(obs_close, &obs);
 	obs.control.enabled = true;
@@ -526,7 +535,7 @@ TEST(ObsControlLimitsAndCountsRequests)
 
 	/* A body that arrives after the head is waited for. */
 	fd = ts_connect_loopback(port, AF_INET, 1000);
-	DEFER(ts_defer_close_fd, TS_FD(fd));
+	DEFER(ts_defer_close_fd, &fd);
 	ASSERT_EQ(fd >= 0 && send(fd, head, sizeof(head) - 1, MSG_NOSIGNAL) == (ssize_t)sizeof(head) - 1);
 	for (u32 i = 0; i < 5; i++)
 		(void)net_poll(&obs, NULL, 0, 10);
@@ -587,7 +596,7 @@ TEST(ObsHostCheckProtectsApiAndPage)
 	device_t*	devs[] = { make_device(arena, 1, "a") };
 	net_obs_t	obs;
 
-	DEFER(ts_defer_arena_release, arena);
+	DEFER(ts_defer_arena_release, &arena);
 	/* Loopback bind: only loopback names. */
 	guarded_obs(&obs, devs, "127.0.0.1", "", true);
 	ASSERT_EQ(feed_status(&obs, "GET /api/devices HTTP/1.1\r\nHost: localhost:9102\r\n\r\n"),
@@ -665,7 +674,7 @@ TEST(ObsOriginCheckProtectsStateChanges)
 	char		request[512];
 	u16		value = 0;
 
-	DEFER(ts_defer_arena_release, arena);
+	DEFER(ts_defer_arena_release, &arena);
 	guarded_obs(&obs, devs, "127.0.0.1", "", true);
 #define PUT_WITH(headers) \
 	(snprintf(request, sizeof(request), "%s%s\r\n{\"values\":[9]}", put, headers), feed_status(&obs, request))
@@ -709,7 +718,7 @@ TEST(ObsServesWebPageOnlyWithUi)
 	net_obs_t	obs;
 	char		want[32];
 
-	DEFER(ts_defer_arena_release, arena);
+	DEFER(ts_defer_arena_release, &arena);
 	guarded_obs(&obs, devs, "127.0.0.1", "", false);
 	ASSERT_EQ(feed_status(&obs, "GET / HTTP/1.1\r\nHost: localhost\r\n\r\n"), 404);
 	ASSERT_EQ(g_conn.ext, NULL);
@@ -747,7 +756,7 @@ TEST(ObsListsPointsInPages)
 	u32		from = 0;
 	char		request[160];
 
-	DEFER(ts_defer_arena_release, arena);
+	DEFER(ts_defer_arena_release, &arena);
 	devs[0]->unit_id = 3;
 	ASSERT_EQ(device_add_point(devs[0], &p), NULL);		/* holding 0 */
 	p.address = 10;
@@ -829,7 +838,7 @@ TEST(ObsPointNotesAreListedAndNeverOverflowAPage)
 	u32		from = 0;
 	char		request[160];
 
-	DEFER(ts_defer_arena_release, arena);
+	DEFER(ts_defer_arena_release, &arena);
 	devs[0]->unit_id = 3;
 	ASSERT_EQ(device_add_point(devs[0], &p), NULL);
 	p.address = 1;
@@ -882,7 +891,7 @@ TEST(ObsWebPageHasTheMainElements)
 		"id=\"rate\"", "id=\"zoomin\"", "id=\"zoomout\"", "id=\"winlabel\"", "id=\"live\"", "id=\"pscroll\"", "id=\"measure\"", "id=\"padd\"", "id=\"padd_space\"", "id=\"padd_list\"", "id=\"padd_go\"", "</html>",
 	};
 
-	DEFER(ts_defer_arena_release, arena);
+	DEFER(ts_defer_arena_release, &arena);
 	guarded_obs(&obs, devs, "127.0.0.1", "", true);
 	ASSERT_EQ(feed_status(&obs, "GET / HTTP/1.1\r\nHost: localhost\r\n\r\n") == 200 && g_conn.ext != NULL);
 	for (u32 i = 0; i < sizeof(ids) / sizeof(ids[0]); i++)

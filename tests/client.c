@@ -303,7 +303,7 @@ TEST(ClientOptionsAndOpenErrors)
 	{
 		mogbus_client_t* c = NULL;
 		mogbus_client_open(&o, &c);
-		DEFER(ts_defer_client_close, c);
+		DEFER(ts_defer_client_close, &c);
 
 		ASSERT_EQ(c != NULL);
 		ASSERT_EQ(strlen(mogbus_last_error(NULL)), 0);	/* a success clears it */
@@ -322,7 +322,7 @@ TEST(ClientArgumentChecks)
 	size_t			n = 7;
 
 	mogbus_client_open(&o, &c);
-	DEFER(ts_defer_client_close, c);
+	DEFER(ts_defer_client_close, &c);
 	ASSERT_EQ(c != NULL);
 	ASSERT_EQ(mogbus_client_read_holding_registers(c, 1, 0, 0, regs), MOGBUS_ERR_INVALID);
 	ASSERT_EQ(mogbus_client_read_holding_registers(c, 1, 0, 126, regs), MOGBUS_ERR_INVALID);
@@ -345,7 +345,7 @@ TEST(ClientTcpEveryCall)
 	DEFER(fx_stop, &fixture);
 	ASSERT_EQ(fx_start(&fixture, MOGBUS_MODE_TCP));
 	c = client_for(&fixture, 0);
-	DEFER(ts_defer_client_close, c);
+	DEFER(ts_defer_client_close, &c);
 	ASSERT_EQ(c != NULL);
 	ASSERT_EQ(mogbus_client_connect(c), MOGBUS_OK);
 	exercise_all_calls(c);
@@ -367,7 +367,7 @@ TEST(ClientFramingOverNetworkModes)
 		DEFER(fx_stop, &fixture);
 	ASSERT_EQ(fx_start(&fixture, modes[m]));
 		c = client_for(&fixture, 0);
-		DEFER(ts_defer_client_close, c);
+		DEFER(ts_defer_client_close, &c);
 		ASSERT_EQ(c != NULL);
 		exercise_all_calls(c);
 		fx_stop(&fixture);
@@ -385,7 +385,7 @@ TEST(ClientExceptionReply)
 	DEFER(fx_stop, &fixture);
 	ASSERT_EQ(fx_start(&fixture, MOGBUS_MODE_TCP));
 	c = client_for(&fixture, 0);
-	DEFER(ts_defer_client_close, c);
+	DEFER(ts_defer_client_close, &c);
 	ASSERT_EQ(c != NULL);
 	ASSERT_EQ(mogbus_client_read_holding_registers(c, 1, 5000, 1, regs), MOGBUS_ERR_EXCEPTION);
 	ASSERT_EQ(mogbus_client_last_exception(c), 2);
@@ -411,7 +411,7 @@ TEST(ClientTimeoutRetriesAndRecovery)
 	DEFER(fx_stop, &fixture);
 	ASSERT_EQ(fx_start(&fixture, MOGBUS_MODE_TCP));
 	c = client_for(&fixture, 2);
-	DEFER(ts_defer_client_close, c);
+	DEFER(ts_defer_client_close, &c);
 	ASSERT_EQ(c != NULL);
 	t0 = os_now_ms();
 	ASSERT_EQ(ask(c, SILENT_FC, NULL, 0, NULL, 0, &n), MOGBUS_ERR_TIMEOUT);
@@ -422,8 +422,8 @@ TEST(ClientTimeoutRetriesAndRecovery)
 	ASSERT_EQ(mogbus_client_read_holding_registers(c, 1, 2, 1, regs) == MOGBUS_OK && regs[0] == 102);
 
 	/* retries are per call: 1 + 5 attempts */
+	ts_defer_client_close(&c);
 	c = client_for(&fixture, 5);
-	DEFER(ts_defer_client_close, c);
 	ASSERT_EQ(ask(c, SILENT_FC, NULL, 0, NULL, 0, &n), MOGBUS_ERR_TIMEOUT);
 	ASSERT_EQ(atomic_load(&fixture.silent_hits), 3 + 6);
 }
@@ -437,7 +437,7 @@ TEST(ClientUdpTimeoutThenWorks)
 	DEFER(fx_stop, &fixture);
 	ASSERT_EQ(fx_start(&fixture, MOGBUS_MODE_UDP));
 	c = client_for(&fixture, 0);
-	DEFER(ts_defer_client_close, c);
+	DEFER(ts_defer_client_close, &c);
 	ASSERT_EQ(ask(c, SILENT_FC, NULL, 0, NULL, 0, &n), MOGBUS_ERR_TIMEOUT);
 	ASSERT_EQ(mogbus_client_read_holding_registers(c, 1, 3, 1, regs) == MOGBUS_OK && regs[0] == 103);
 }
@@ -450,7 +450,7 @@ TEST(ClientReconnectsAfterServerRestart)
 	DEFER(fx_stop, &fixture);
 	ASSERT_EQ(fx_start(&fixture, MOGBUS_MODE_TCP));
 	c = client_for(&fixture, 0);
-	DEFER(ts_defer_client_close, c);
+	DEFER(ts_defer_client_close, &c);
 	ASSERT_EQ(mogbus_client_read_holding_registers(c, 1, 0, 1, regs), MOGBUS_OK);
 
 	server_down(&fixture);
@@ -476,7 +476,7 @@ TEST(ClientRawRequestAndBroadcast)
 	DEFER(fx_stop, &fixture);
 	ASSERT_EQ(fx_start(&fixture, MOGBUS_MODE_RTU_TCP));
 	c = client_for(&fixture, 0);
-	DEFER(ts_defer_client_close, c);
+	DEFER(ts_defer_client_close, &c);
 	for (size_t i = 0; i < sizeof(data); i++)
 		data[i] = (uint8_t)i;
 	/* the largest request the protocol allows, the largest reply, a reply buffer that is too small */
@@ -522,7 +522,7 @@ serial_round_trip(mogbus_mode_t server_mode, mogbus_mode_t client_mode)
 	co.path       = mogbus_server_pty_name(fixture.server);
 	co.timeout_ms = 2000;
 	mogbus_client_open(&co, &c);
-	DEFER(ts_defer_client_close, c);
+	DEFER(ts_defer_client_close, &c);
 	ASSERT_EQ(c != NULL);
 	ASSERT_EQ(mogbus_client_read_holding_registers(c, 1, 0, 2, regs), MOGBUS_OK);
 	ASSERT_EQ(regs[0] == 4242 && regs[1] == 4242);
@@ -555,7 +555,7 @@ TEST(ClientSerialDeviceMissing)
 	o.mode = MOGBUS_MODE_RTU_DEVICE;
 	o.path = "/nonexistent/ttyX";
 	mogbus_client_open(&o, &c);
-	DEFER(ts_defer_client_close, c);
+	DEFER(ts_defer_client_close, &c);
 	ASSERT_EQ(c != NULL);
 	ASSERT_EQ(mogbus_client_connect(c), MOGBUS_ERR_IO);
 	ASSERT_EQ(strstr(mogbus_client_last_error(c), "/nonexistent/ttyX") != NULL);
@@ -573,9 +573,9 @@ TEST(ClientIsIndependentOfAnyContext)
 	DEFER(fx_stop, &fixture);
 	ASSERT_EQ(fx_start(&fixture, MOGBUS_MODE_TCP));
 	a = client_for(&fixture, 0);
-	DEFER(ts_defer_client_close, a);
+	DEFER(ts_defer_client_close, &a);
 	b = client_for(&fixture, 0);
-	DEFER(ts_defer_client_close, b);
+	DEFER(ts_defer_client_close, &b);
 	ASSERT_EQ(mogbus_client_read_holding_registers(a, 1, 6, 1, x) == MOGBUS_OK && x[0] == 106);
 	ASSERT_EQ(mogbus_client_read_holding_registers(b, 1, 7, 1, y) == MOGBUS_OK && y[0] == 107);
 	ASSERT_EQ(mogbus_client_read_holding_registers(a, 1, 6, 1, x), MOGBUS_OK);

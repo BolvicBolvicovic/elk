@@ -138,7 +138,7 @@ TEST(ExprReadsVarsAndTime)
 TEST(ExprReadsPointsAndPropagatesFailure)
 {
 	arena_t* arena = ARENA_ALLOC();
-	DEFER(ts_defer_arena_release, arena);
+	DEFER(ts_defer_arena_release, &arena);
 	device_t* dev = device_new(arena, 0);
 	point_t holding = {
 		.space = SPACE_HOLDING, .address = 10, .type = VT_U16,

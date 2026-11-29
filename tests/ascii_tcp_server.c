@@ -75,7 +75,7 @@ server_start_with_bind(const char* bind, int family, const char* options, const 
 	const char* bin = getenv("MOGBUS_BIN");
 	char*       argv[3];
 
-	DEFER(ts_defer_server_cleanup, &g_fx);
+	vtest_defer(ts_defer_server_cleanup, &g_fx, __LINE__);	/* the server outlives this helper */
 	g_fx.probe_port   = ts_free_port();
 	g_fx.probe_family = family;
 	ASSERT(g_fx.probe_port != 0);
@@ -128,7 +128,7 @@ TEST(AsciiTcpServesReadHoldingRegisters)
 
 	server_start("", "(device (unit-id 1) (holding 0 (static 4660)))");
 	fd = connect_port(AF_INET, 100, 2000);
-	DEFER(ts_defer_close_fd, TS_FD(fd));
+	DEFER(ts_defer_close_fd, &fd);
 	ASSERT(fd >= 0);
 	ASSERT_EQ(send_ascii_request(fd, 1, req, sizeof(req)));
 	ASSERT_EQ(recv_ascii_response(fd, &addr, pdu, &pdu_len, 2000));
@@ -149,7 +149,7 @@ TEST(AsciiTcpAnswersTwoFramesInOneWrite)
 		     "  (holding 0 (static 4660))\n"
 		     "  (holding 1 (static 22136)))");
 	fd = connect_port(AF_INET, 100, 2000);
-	DEFER(ts_defer_close_fd, TS_FD(fd));
+	DEFER(ts_defer_close_fd, &fd);
 	ASSERT(fd >= 0);
 	len1 = modbus_ascii_encode(frames, 1, req1, sizeof(req1));
 	len2 = modbus_ascii_encode(frames + len1, 1, req2, sizeof(req2));
@@ -172,7 +172,7 @@ TEST(AsciiTcpWaitsForLfAfterTrailingCr)
 
 	server_start("", "(device (unit-id 1) (holding 0 (static 4660)))");
 	fd = connect_port(AF_INET, 100, 2000);
-	DEFER(ts_defer_close_fd, TS_FD(fd));
+	DEFER(ts_defer_close_fd, &fd);
 	ASSERT(fd >= 0);
 	len = modbus_ascii_encode(frame, 1, req, sizeof(req));
 	ASSERT(len > 1);
@@ -196,7 +196,7 @@ TEST(AsciiTcpBadLrcIsSilentAndCountsForEveryDevice)
 	server_start("", "(device (unit-id 1) (holding 0 (static 1)))\n"
 		     "(device (unit-id 2) (holding 0 (static 2)))");
 	fd = connect_port(AF_INET, 100, 2000);
-	DEFER(ts_defer_close_fd, TS_FD(fd));
+	DEFER(ts_defer_close_fd, &fd);
 	ASSERT(fd >= 0);
 	ASSERT_EQ(send_all_fd(fd, (const u8*)bad_lrc, sizeof(bad_lrc) - 1));
 	ASSERT_EQ(recv_nothing(fd, 250));
@@ -222,7 +222,7 @@ TEST(AsciiTcpUnitZeroBroadcastIsNotProcessed)
 
 	server_start("", "(device (unit-id 1) (holding 0 (static 0)))");
 	fd = connect_port(AF_INET, 100, 2000);
-	DEFER(ts_defer_close_fd, TS_FD(fd));
+	DEFER(ts_defer_close_fd, &fd);
 	ASSERT(fd >= 0);
 	ASSERT_EQ(send_ascii_request(fd, 0, write_req, sizeof(write_req)));
 	ASSERT_EQ(recv_nothing(fd, 250));
@@ -245,7 +245,7 @@ TEST(AsciiTcpDelayedFaultDoesNotExpireQueuedFrame)
 	server_start("", "(device (unit-id 1) (holding 0 (static 42))\n"
 		     "  (fault (kind delay) (delay-ms 1200) (percent 100)))");
 	fd = connect_port(AF_INET, 100, 2000);
-	DEFER(ts_defer_close_fd, TS_FD(fd));
+	DEFER(ts_defer_close_fd, &fd);
 	ASSERT(fd >= 0);
 	len1 = modbus_ascii_encode(frames, 1, req, sizeof(req));
 	len2 = modbus_ascii_encode(frames + len1, 1, req, sizeof(req));
@@ -273,7 +273,7 @@ TEST(AsciiTcpDisconnectFaultClosesClient)
 	server_start("", "(device (unit-id 1) (holding 0 (static 42))\n"
 		     "  (fault (kind disconnect) (percent 100)))");
 	fd = connect_port(AF_INET, 100, 2000);
-	DEFER(ts_defer_close_fd, TS_FD(fd));
+	DEFER(ts_defer_close_fd, &fd);
 	ASSERT(fd >= 0);
 	ASSERT_EQ(send_ascii_request(fd, 1, req, sizeof(req)));
 	ASSERT_EQ(ts_wait_eof(fd, 2000));

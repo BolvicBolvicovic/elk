@@ -80,7 +80,7 @@ TEST(ServerFacadeTcpServesOneRequestThenStops)
 	u32		len = 0;
 	int		fd;
 
-	DEFER(ts_defer_arena_release, arena);
+	DEFER(ts_defer_arena_release, &arena);
 	ASSERT_EQ(dev != NULL && o.port != 0);
 	ASSERT_EQ(server_init(s, &o), 0);
 	DEFER(facade_close, s);
@@ -115,7 +115,7 @@ TEST(ServerFacadeServesAnExistingFdInRtuAndAsciiModes)
 	device_t*	dev   = make_device(arena, 3, 0xABCD);
 	static const server_mode_t modes[] = { SERVER_MODE_RTU_FD, SERVER_MODE_ASCII_FD };
 
-	DEFER(ts_defer_arena_release, arena);
+	DEFER(ts_defer_arena_release, &arena);
 	ASSERT_EQ(dev != NULL);
 	for (u32 i = 0; i < 2; i++)
 	{
@@ -135,8 +135,8 @@ TEST(ServerFacadeServesAnExistingFdInRtuAndAsciiModes)
 		bool		sent;
 
 		ASSERT_EQ(socketpair(AF_UNIX, SOCK_STREAM, 0, pair), 0);
-		DEFER(ts_defer_close_fd, TS_FD(pair[0]));
-		DEFER(ts_defer_close_fd, TS_FD(pair[1]));
+		DEFER(ts_defer_close_fd, &pair[0]);
+		DEFER(ts_defer_close_fd, &pair[1]);
 		o.fd = pair[1];
 		ASSERT_EQ(server_init(s, &o), 0);
 		DEFER(facade_close, s);
@@ -174,7 +174,7 @@ TEST(ServerFacadeOpensPtyAndReportsSlaveName)
 	};
 	const char*	name;
 
-	DEFER(ts_defer_arena_release, arena);
+	DEFER(ts_defer_arena_release, &arena);
 	ASSERT_EQ(dev != NULL);
 	ASSERT_EQ(server_init(s, &o), 0);
 	DEFER(facade_close, s);
@@ -208,6 +208,12 @@ TEST(ServerFacadeCheckTlsOnlyValidatesWhenEnabled)
 }
 
 #if WITH_CONFIG
+static void
+release_arena(void* arena)
+{
+	arena_release(arena);
+}
+
 static bool
 load_text(const char* text, config_t* config, char* err, u32 err_size)
 {
@@ -217,11 +223,11 @@ load_text(const char* text, config_t* config, char* err, u32 err_size)
 	int		fd      = mkstemp(path);
 	bool		ok;
 
-	DEFER(ts_defer_arena_release, persist);
-	DEFER(ts_defer_arena_release, scratch);
+	vtest_defer(release_arena, persist, __LINE__);	/* config points into it: ends with the test */
+	DEFER(ts_defer_arena_release, &scratch);
 	if (fd < 0)
 		return false;
-	ts_defer_remove(path);
+	DEFER(ts_defer_unlink, path);
 	ok = write(fd, text, strlen(text)) >= 0;
 	close(fd);
 	if (!ok)

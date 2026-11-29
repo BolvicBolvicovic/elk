@@ -103,17 +103,22 @@ bool	ts_ascii_recv_response(int fd, u8* addr, u8* pdu, u32* pdu_len, u32 timeout
 bool	ts_ascii_recv_frames(int fd, u32 expected, u8* addrs, u8 (*pdus)[MODBUS_MAX_PDU],
 			     u32* lens, u32 timeout_ms);
 
-/* Cleanup callbacks for vtest's DEFER(fn, arg). Deferred cleanups run LIFO when the test fails and
- * also after the test function has returned, so arg must not point into the test's stack frame:
- * pass pointers to heap/arena/static objects, or values (see TS_FD). */
-void	ts_defer_destroy(void* ctx);		/* arg: the mogbus_t* (NULL ok) */
-void	ts_defer_server_close(void* server);	/* arg: the mogbus_server_t* (NULL ok) */
-void	ts_defer_client_close(void* client);	/* arg: the mogbus_client_t* (NULL ok) */
-void	ts_defer_close_fd(void* fd);		/* arg: TS_FD(fd), the descriptor value; skipped when < 0 */
-void	ts_defer_server_cleanup(void* server);	/* arg: the ts_server_t* (a global or static) */
-void	ts_defer_arena_release(void* arena);	/* arg: the arena_t* (NULL ok) */
-void	ts_defer_unlink(void* path);		/* use ts_defer_remove() */
-void	ts_defer_remove(const char* path);	/* unlink path (copied) when the test ends; NULL or "" ok */
-#define TS_FD(fd) ((void*)(intptr_t)(fd))
+/* Cleanup callbacks for vtest's DEFER(fn, arg). DEFER is bound to its enclosing block and runs
+ * when the block exits, with the block's locals alive: pass the address of the variable, so the
+ * cleanup sees its current value, and a test that closes early just resets it (NULL, or -1 for
+ * a descriptor). Several DEFERs of one variable in one block would all see its last value:
+ * close it and reset it before reassigning, or use another variable. A helper that returns the
+ * resource to its caller cannot DEFER it: it registers a test-end cleanup with vtest_defer(fn,
+ * arg, __LINE__), whose arg must outlive the helper (heap, arena or static object). */
+void	ts_defer_destroy(void* ctx);		/* arg: a mogbus_t** (*arg NULL ok), reset to NULL */
+void	ts_defer_server_close(void* server);	/* arg: a mogbus_server_t** (*arg NULL ok), reset to NULL */
+void	ts_defer_client_close(void* client);	/* arg: a mogbus_client_t** (*arg NULL ok), reset to NULL */
+void	ts_defer_close_fd(void* fd);		/* arg: an int*; closed and set to -1 when >= 0 */
+void	ts_defer_server_cleanup(void* server);	/* arg: the ts_server_t* */
+void	ts_defer_arena_release(void* arena);	/* arg: an arena_t** (*arg NULL ok), reset to NULL */
+void	ts_defer_unlink(void* path);		/* arg: a char* path buffer; unlinked when non-empty */
+/* Only for a helper that must register a test-end cleanup from a function that returns: copies
+ * the path and calls vtest_defer directly. In a test body use DEFER(ts_defer_unlink, path). */
+void	ts_defer_remove(const char* path);	/* NULL or "" ok */
 
 #endif

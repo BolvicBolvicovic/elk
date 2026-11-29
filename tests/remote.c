@@ -339,6 +339,7 @@ TEST(RemoteWriteAndReadReachThePlc)
 	u64			start;
 
 	DEFER(svc_stop, &plc);
+	DEFER(svc_stop, &primary);
 	ASSERT_EQ(plc_start(&plc, true));
 	ASSERT_EQ(plc.port != 0);
 	/* The main side needs its own port, found before the config is written. */
@@ -346,14 +347,13 @@ TEST(RemoteWriteAndReadReachThePlc)
 		u16 main_port = ts_free_port();
 
 		config_text(text, sizeof(text), plc.port, main_port, "(timeout-ms 500)");
-		DEFER(svc_stop, &primary);
 		ASSERT_EQ(main_start(&primary, text, error, sizeof(error)));
 		primary.port = main_port;
 	}
 	slave  = open_client(primary.port);
-	DEFER(ts_defer_client_close, slave);
+	DEFER(ts_defer_client_close, &slave);
 	direct = open_client(plc.port);
-	DEFER(ts_defer_client_close, direct);
+	DEFER(ts_defer_client_close, &direct);
 	ASSERT_EQ(slave != NULL && direct != NULL);
 
 	/* Before the first request the remote is unknown: not ok, age "never". */
@@ -396,7 +396,7 @@ TEST(RemoteUnreachableNeverBlocksTheSlave)
 	ASSERT_EQ(main_start(&primary, text, error, sizeof(error)));
 	primary.port = main_port;
 	slave = open_client(primary.port);
-	DEFER(ts_defer_client_close, slave);
+	DEFER(ts_defer_client_close, &slave);
 	ASSERT_EQ(slave != NULL);
 
 	for (u32 i = 0; i < 12; i++)
@@ -436,7 +436,7 @@ TEST(RemoteDeadPortFailsFastAndRecovers)
 	ASSERT_EQ(main_start(&primary, text, error, sizeof(error)));
 	primary.port = main_port;
 	slave = open_client(primary.port);
-	DEFER(ts_defer_client_close, slave);
+	DEFER(ts_defer_client_close, &slave);
 	ASSERT_EQ(slave != NULL);
 	ASSERT_EQ(mogbus_client_write_coil(slave, 1, 0, true), MOGBUS_OK);
 	for (end = os_now_ms() + 2000; os_now_ms() < end;)
@@ -468,7 +468,7 @@ TEST(RemoteDeadPortFailsFastAndRecovers)
 		ASSERT_EQ(plc.running);
 	}
 	direct = open_client(plc_port);
-	DEFER(ts_defer_client_close, direct);
+	DEFER(ts_defer_client_close, &direct);
 	ASSERT_EQ(direct != NULL);
 	ASSERT_EQ(mogbus_client_write_coil(slave, 1, 0, true), MOGBUS_OK);
 	ASSERT_EQ(holding_is(direct, 5, 1, 2000));
@@ -501,7 +501,7 @@ TEST(RemoteMachineReadsIntoAVariableAndAPoint)
 	ASSERT_EQ(main_start(&primary, text, error, sizeof(error)));
 	primary.port = main_port;
 	slave = open_client(primary.port);
-	DEFER(ts_defer_client_close, slave);
+	DEFER(ts_defer_client_close, &slave);
 	ASSERT_EQ(slave != NULL);
 	ASSERT_EQ(holding_is(slave, 0, 1234, 2000));	/* machine variable, filled by a reply */
 	ASSERT_EQ(holding_is(slave, 1, 77, 2000));	/* machine point, filled by a reply */
@@ -528,7 +528,7 @@ TEST(RemoteDeclaredWithTheApiIsUsableFromAConfig)
 	snprintf(text, sizeof(text),
 		 "(device (unit-id 1) (coil 0 (static #f) (on-write (remote-write \"plc\" (holding 5) 9))))\n");
 	ASSERT_EQ(ts_temp_file(path, sizeof(path), "/tmp/mogbus-remote-XXXXXX"));
-	ts_defer_remove(path);
+	DEFER(ts_defer_unlink, path);
 	f = fopen(path, "wb");
 	ASSERT_EQ(f != NULL);
 	fputs(text, f);
@@ -548,9 +548,9 @@ TEST(RemoteDeclaredWithTheApiIsUsableFromAConfig)
 	primary.running = pthread_create(&primary.thread, NULL, svc_thread, &primary) == 0;
 	ASSERT_EQ(primary.running);
 	slave  = open_client(primary.port);
-	DEFER(ts_defer_client_close, slave);
+	DEFER(ts_defer_client_close, &slave);
 	direct = open_client(plc.port);
-	DEFER(ts_defer_client_close, direct);
+	DEFER(ts_defer_client_close, &direct);
 	ASSERT_EQ(slave != NULL && direct != NULL);
 	ASSERT_EQ(mogbus_client_write_coil(slave, 1, 0, true), MOGBUS_OK);
 	ASSERT_EQ(holding_is(direct, 5, 9, 2000));
@@ -607,7 +607,7 @@ TEST(RemoteStateIsOnTheMetricsAndTheControlApi)
 	DEFER(svc_stop, &primary);
 	ASSERT_EQ(main_start(&primary, text, error, sizeof(error)));
 	slave = open_client(main_port);
-	DEFER(ts_defer_client_close, slave);
+	DEFER(ts_defer_client_close, &slave);
 	ASSERT_EQ(slave != NULL);
 
 	ASSERT_EQ(http_get(http_port, "/api/remotes", body, sizeof(body)));

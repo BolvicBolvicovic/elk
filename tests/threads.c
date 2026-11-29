@@ -177,7 +177,7 @@ TEST(HostThreadsAndClientShareARunningServer)
 	a.fx = b.fx = &fixture;
 	client = client_for(&fixture);
 	ASSERT_EQ(client != NULL);
-	DEFER(ts_defer_client_close, client);
+	DEFER(ts_defer_client_close, &client);
 	ASSERT_EQ(pthread_create(&a.thread, NULL, hammer_thread, &a), 0);
 	ASSERT_EQ(pthread_create(&b.thread, NULL, hammer_thread, &b), 0);
 	for (u32 i = 0; i < CLIENT_READS; i++)
@@ -210,7 +210,7 @@ TEST(CallbacksMayCallBackIntoTheContext)
 	ASSERT_EQ(mogbus_device_add_function_code(fixture.dev, CUSTOM_FC, reentrant_fc, &fixture), MOGBUS_OK);
 	client = client_for(&fixture);
 	ASSERT_EQ(client != NULL);
-	DEFER(ts_defer_client_close, client);
+	DEFER(ts_defer_client_close, &client);
 	ASSERT_EQ(mogbus_client_read_holding_registers(client, 1, 0, 1, regs), MOGBUS_OK);
 	ASSERT_EQ(mogbus_client_read_holding_registers(client, 1, 0, 1, regs), MOGBUS_OK);
 	ASSERT_EQ(atomic_load(&fixture.hook_calls), 2);

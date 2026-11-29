@@ -71,7 +71,7 @@ server_start_with_bind(const char* bind, int family, const char* server_options,
 	const char* bin = getenv("MOGBUS_BIN");
 	char*       argv[3];
 
-	DEFER(ts_defer_server_cleanup, &g_fx);
+	vtest_defer(ts_defer_server_cleanup, &g_fx, __LINE__);	/* the server outlives this helper */
 	g_fx.probe_port   = ts_free_port();
 	g_fx.probe_family = family;
 	ASSERT(g_fx.probe_port != 0);
@@ -133,7 +133,7 @@ TEST(RtuOverTcpWriteThenRead)
 		     "  (holding 0 (static 0))\n"
 		     "  (holding 1 (static 0)))\n");
 	fd = connect_port(100, 2000);
-	DEFER(ts_defer_close_fd, TS_FD(fd));
+	DEFER(ts_defer_close_fd, &fd);
 	ASSERT(fd >= 0);
 
 	flen = modbus_rtu_encode(frame, 7, write_pdu, sizeof(write_pdu));
@@ -160,7 +160,7 @@ TEST(RtuOverTcpBadCrcGetsNoResponse)
 
 	server_start("", "(device (unit-id 1) (holding 0 (static 1)))\n");
 	fd = connect_port(100, 2000);
-	DEFER(ts_defer_close_fd, TS_FD(fd));
+	DEFER(ts_defer_close_fd, &fd);
 	ASSERT(fd >= 0);
 
 	flen = modbus_rtu_encode(frame, 1, req_pdu, sizeof(req_pdu));
@@ -180,7 +180,7 @@ TEST(RtuOverTcpUnknownUnitGetsNoResponse)
 
 	server_start("", "(device (unit-id 1) (holding 0 (static 1)))\n");
 	fd = connect_port(100, 2000);
-	DEFER(ts_defer_close_fd, TS_FD(fd));
+	DEFER(ts_defer_close_fd, &fd);
 	ASSERT(fd >= 0);
 
 	flen = modbus_rtu_encode(frame, 99, req_pdu, sizeof(req_pdu));
@@ -199,7 +199,7 @@ TEST(RtuOverTcpBroadcastGetsNoResponse)
 
 	server_start("(baud 9600)", "(device (unit-id 1) (holding 0 (static 0)))\n");
 	fd = connect_port(100, 2000);
-	DEFER(ts_defer_close_fd, TS_FD(fd));
+	DEFER(ts_defer_close_fd, &fd);
 	ASSERT(fd >= 0);
 
 	flen = modbus_rtu_encode(frame, 0, req_pdu, sizeof(req_pdu));
@@ -221,7 +221,7 @@ TEST(RtuOverTcpBroadcastExecuteWritesAllDevicesWithoutResponse)
 		     "(device (unit-id 1) (holding 0 (static 0)))\n"
 		     "(device (unit-id 2) (holding 0 (static 0)))\n");
 	fd = connect_port(100, 2000);
-	DEFER(ts_defer_close_fd, TS_FD(fd));
+	DEFER(ts_defer_close_fd, &fd);
 	ASSERT(fd >= 0);
 
 	flen = modbus_rtu_encode(frame, 0, write_pdu, sizeof(write_pdu));
@@ -262,7 +262,7 @@ TEST(RtuOverTcpHalfCloseAfterRequestSendsResponse)
 			 cases[c].fault);
 		server_start("", devices);
 		fd = connect_port(100, 2000);
-		DEFER(ts_defer_close_fd, TS_FD(fd));
+		DEFER(ts_defer_close_fd, &fd);
 		ASSERT(fd >= 0);
 
 		flen = modbus_rtu_encode(frame, 1, req_pdu, sizeof(req_pdu));
@@ -289,7 +289,7 @@ TEST(RtuOverTcpFragmentedRequest)
 
 	server_start("", "(device (unit-id 1) (holding 0 (static 4660)))\n");
 	fd = connect_port(100, 2000);
-	DEFER(ts_defer_close_fd, TS_FD(fd));
+	DEFER(ts_defer_close_fd, &fd);
 	ASSERT(fd >= 0);
 
 	flen = modbus_rtu_encode(frame, 1, req_pdu, sizeof(req_pdu));
@@ -319,7 +319,7 @@ TEST(RtuOverTcpPipelinedRequests)
 		     "  (holding 0 (static 4660))\n"
 		     "  (holding 1 (static 22136)))\n");
 	fd = connect_port(100, 2000);
-	DEFER(ts_defer_close_fd, TS_FD(fd));
+	DEFER(ts_defer_close_fd, &fd);
 	ASSERT(fd >= 0);
 
 	len1 = modbus_rtu_encode(frame1, 1, req1, sizeof(req1));
@@ -356,7 +356,7 @@ TEST(RtuOverTcpPipelinedRequestsWithBaudGetResponses)
 		     "  (holding 0 (static 4660))\n"
 		     "  (holding 1 (static 22136)))\n");
 	fd = connect_port(100, 2000);
-	DEFER(ts_defer_close_fd, TS_FD(fd));
+	DEFER(ts_defer_close_fd, &fd);
 	ASSERT(fd >= 0);
 
 	len1 = modbus_rtu_encode(frame1, 1, req1, sizeof(req1));
@@ -393,7 +393,7 @@ TEST(RtuOverTcpDropFaultStillAppliesWrites)
 		     "(device (unit-id 1) (holding 0 (static 0))\n"
 		     "  (fault (kind drop) (percent 50)))\n");
 	fd = connect_port(100, 2000);
-	DEFER(ts_defer_close_fd, TS_FD(fd));
+	DEFER(ts_defer_close_fd, &fd);
 	ASSERT(fd >= 0);
 
 	for (u32 i = 0; i < 40 && !dropped; i++)
@@ -434,7 +434,7 @@ TEST(RtuOverTcpLargeFc16Frame)
 
 	server_start("", "(device (unit-id 1) (holding 0 (count 125) (static 0)))\n");
 	fd = connect_port(100, 2000);
-	DEFER(ts_defer_close_fd, TS_FD(fd));
+	DEFER(ts_defer_close_fd, &fd);
 	ASSERT(fd >= 0);
 
 	req_pdu[0] = FC_WRITE_MULTIPLE_REGISTERS;
@@ -482,7 +482,7 @@ TEST(RtuOverTcpIncompleteFc16SplitIsAnswered)
 		server_start("(baud 9600)",
 			     "(device (unit-id 1) (holding 0 (count 16) (static 0)))\n");
 		fd = connect_port(100, 2000);
-		DEFER(ts_defer_close_fd, TS_FD(fd));
+		DEFER(ts_defer_close_fd, &fd);
 		ASSERT(fd >= 0);
 		flen = modbus_rtu_encode(frame, 1, pdu, sizeof(pdu));
 		ASSERT(flen > split_after);
@@ -507,7 +507,7 @@ TEST(RtuOverTcpIncompleteFc08SplitAnswered)
 
 	server_start("", "(device (unit-id 1) (holding 0 (static 0)))\n");
 	fd = connect_port(100, 2000);
-	DEFER(ts_defer_close_fd, TS_FD(fd));
+	DEFER(ts_defer_close_fd, &fd);
 	ASSERT(fd >= 0);
 	flen = modbus_rtu_encode(frame, 1, pdu, sizeof(pdu));
 	ASSERT(flen > 4);
@@ -533,7 +533,7 @@ TEST(RtuOverTcpTruncatedFrameDoesNotLoseValidRequest)
 
 	server_start("(baud 9600)", "(device (unit-id 1) (holding 0 (static 4386)))\n");
 	fd = connect_port(100, 2000);
-	DEFER(ts_defer_close_fd, TS_FD(fd));
+	DEFER(ts_defer_close_fd, &fd);
 	ASSERT(fd >= 0);
 	good_len = modbus_rtu_encode(good, 1, req, sizeof(req));
 	ASSERT_EQ(send_all_fd(fd, trunc, sizeof(trunc)));
@@ -557,7 +557,7 @@ TEST(RtuOverTcpDisconnectFaultClosesConnection)
 		     "(device (unit-id 1) (holding 0 (static 5))\n"
 		     "  (fault (kind disconnect) (percent 100)))\n");
 	fd = connect_port(100, 2000);
-	DEFER(ts_defer_close_fd, TS_FD(fd));
+	DEFER(ts_defer_close_fd, &fd);
 	ASSERT(fd >= 0);
 
 	/* Broadcast and unknown units are silent even when a device has a disconnect fault. */
@@ -586,7 +586,7 @@ TEST(RtuOverTcpIdleTimeoutClosesConnection)
 	server_start("(idle-timeout-ms 100)",
 		     "(device (unit-id 1) (holding 0 (static 5)))\n");
 	fd = connect_port(100, 2000);
-	DEFER(ts_defer_close_fd, TS_FD(fd));
+	DEFER(ts_defer_close_fd, &fd);
 	ASSERT(fd >= 0);
 
 	flen = modbus_rtu_encode(frame, 1, req_pdu, sizeof(req_pdu));
@@ -596,7 +596,7 @@ TEST(RtuOverTcpIdleTimeoutClosesConnection)
 
 	/* Server should still accept a new connection after idle close. */
 	probe = connect_port(100, 2000);
-	DEFER(ts_defer_close_fd, TS_FD(probe));
+	DEFER(ts_defer_close_fd, &probe);
 	ASSERT(probe >= 0);
 	ASSERT_EQ(send_all_fd(probe, frame, flen));
 	ASSERT_EQ(recv_rtu_resp(probe, &addr, resp, &plen, 2000));
@@ -615,7 +615,7 @@ TEST(RtuOverTcpAnyUnitDeviceAnswersWithTheRequestAddress)
 	server_start("", "(device (unit-id 1) (holding 0 (static 11)))\n"
 			 "(device (unit-id 2) (any-unit on) (holding 0 (static 22)))\n");
 	fd = connect_port(100, 2000);
-	DEFER(ts_defer_close_fd, TS_FD(fd));
+	DEFER(ts_defer_close_fd, &fd);
 	ASSERT(fd >= 0);
 
 	/* exact match wins; recv_rtu_resp verifies the CRC */

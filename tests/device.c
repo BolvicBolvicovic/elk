@@ -34,7 +34,7 @@ static_point(space_kind_t space, u32 address, value_type_t type, f64 value)
 TEST(DeviceStoresStaticValue)
 {
 	arena_t*	arena = ARENA_ALLOC();
-	DEFER(ts_defer_arena_release, arena);
+	DEFER(ts_defer_arena_release, &arena);
 	device_t*	dev   = fresh_device(arena);
 	point_t		p     = static_point(SPACE_HOLDING, 10, VT_U16, 42);
 	u16		out   = 0;
@@ -47,7 +47,7 @@ TEST(DeviceStoresStaticValue)
 TEST(DeviceRejectsUndefinedAndOutOfRange)
 {
 	arena_t*	arena = ARENA_ALLOC();
-	DEFER(ts_defer_arena_release, arena);
+	DEFER(ts_defer_arena_release, &arena);
 	device_t*	dev   = fresh_device(arena);
 	point_t		p     = static_point(SPACE_HOLDING, 10, VT_U16, 1);
 	u16		out[4];
@@ -62,7 +62,7 @@ TEST(DeviceRejectsUndefinedAndOutOfRange)
 TEST(DeviceRejectsOverlapAndWrongType)
 {
 	arena_t*	arena = ARENA_ALLOC();
-	DEFER(ts_defer_arena_release, arena);
+	DEFER(ts_defer_arena_release, &arena);
 	device_t*	dev   = fresh_device(arena);
 	point_t		wide  = static_point(SPACE_INPUT, 0, VT_F32, 1.5);
 	point_t		clash = static_point(SPACE_INPUT, 1, VT_U16, 1);
@@ -78,7 +78,7 @@ TEST(DeviceRejectsOverlapAndWrongType)
 TEST(DeviceRejectsBadRamp)
 {
 	arena_t*	arena = ARENA_ALLOC();
-	DEFER(ts_defer_arena_release, arena);
+	DEFER(ts_defer_arena_release, &arena);
 	device_t*	dev   = fresh_device(arena);
 	point_t		p     = static_point(SPACE_INPUT, 0, VT_U16, 0);
 
@@ -95,7 +95,7 @@ TEST(DeviceRejectsBadRamp)
 TEST(DeviceRejectsRampWithTooManySteps)
 {
 	arena_t*	arena = ARENA_ALLOC();
-	DEFER(ts_defer_arena_release, arena);
+	DEFER(ts_defer_arena_release, &arena);
 	device_t*	dev   = fresh_device(arena);
 	point_t		p     = static_point(SPACE_INPUT, 0, VT_U16, 0);
 
@@ -107,7 +107,7 @@ TEST(DeviceRejectsRampWithTooManySteps)
 TEST(DeviceTickMovesRamp)
 {
 	arena_t*	arena = ARENA_ALLOC();
-	DEFER(ts_defer_arena_release, arena);
+	DEFER(ts_defer_arena_release, &arena);
 	device_t*	dev   = fresh_device(arena);
 	point_t		p     = static_point(SPACE_INPUT, 0, VT_U16, 0);
 	u16		out   = 99;
@@ -124,7 +124,7 @@ TEST(DeviceTickMovesRamp)
 TEST(WritingFreezesRamp)
 {
 	arena_t*	arena = ARENA_ALLOC();
-	DEFER(ts_defer_arena_release, arena);
+	DEFER(ts_defer_arena_release, &arena);
 	device_t*	dev   = fresh_device(arena);
 	point_t		p     = static_point(SPACE_HOLDING, 0, VT_U16, 0);
 	u16		value = 500;
@@ -143,7 +143,7 @@ TEST(WritingFreezesRamp)
 TEST(WriteToUndefinedAddressChangesNothing)
 {
 	arena_t*	arena = ARENA_ALLOC();
-	DEFER(ts_defer_arena_release, arena);
+	DEFER(ts_defer_arena_release, &arena);
 	device_t*	dev   = fresh_device(arena);
 	point_t		p     = static_point(SPACE_HOLDING, 0, VT_U16, 7);
 	u16		values[2] = { 1, 2 };
@@ -484,7 +484,7 @@ TEST(FaultScheduleOverridesPercent)
 TEST(DeviceRestartRestoresPointsAndClearsScheduleRuntime)
 {
 	arena_t*	arena = ARENA_ALLOC();
-	DEFER(ts_defer_arena_release, arena);
+	DEFER(ts_defer_arena_release, &arena);
 	device_t*	dev   = device_new(arena, 1000);
 	point_t		static_p = static_point(SPACE_HOLDING, 0, VT_U16, 10);
 	point_t		ramp_p   = static_point(SPACE_INPUT, 1, VT_U16, 0);
@@ -538,7 +538,7 @@ TEST(DeviceRestartRestoresPointsAndClearsScheduleRuntime)
 TEST(DeviceRestartPreservesRestartScheduleProgressOnly)
 {
 	arena_t*	arena = ARENA_ALLOC();
-	DEFER(ts_defer_arena_release, arena);
+	DEFER(ts_defer_arena_release, &arena);
 	device_t*	dev   = device_new(arena, 0);
 	rng_t		rng;
 	fault_decision_t d = { 0 };
@@ -570,7 +570,7 @@ TEST(DeviceRestartPreservesRestartScheduleProgressOnly)
 TEST(FileRecordStoreAndRead)
 {
 	arena_t*	arena = ARENA_ALLOC();
-	DEFER(ts_defer_arena_release, arena);
+	DEFER(ts_defer_arena_release, &arena);
 	device_t*	dev   = fresh_device(arena);
 	u16		data[] = { 0x1234, 0x5678, 0x0009 };
 	u16		out[3] = { 0, 0, 0 };
@@ -588,7 +588,7 @@ TEST(FileRecordStoreAndRead)
 TEST(FileRecordRejectsOverlapAndBadRange)
 {
 	arena_t*	arena = ARENA_ALLOC();
-	DEFER(ts_defer_arena_release, arena);
+	DEFER(ts_defer_arena_release, &arena);
 	device_t*	dev   = fresh_device(arena);
 	u16		data[] = { 1, 2, 3 };
 
@@ -601,7 +601,7 @@ TEST(FileRecordRejectsOverlapAndBadRange)
 TEST(FileRecordReadSpansMultipleSegments)
 {
 	arena_t*	arena = ARENA_ALLOC();
-	DEFER(ts_defer_arena_release, arena);
+	DEFER(ts_defer_arena_release, &arena);
 	device_t*	dev   = fresh_device(arena);
 	u16		data1[] = { 0x1111, 0x2222 };
 	u16		data2[] = { 0x3333, 0x4444 };
@@ -616,7 +616,7 @@ TEST(FileRecordReadSpansMultipleSegments)
 TEST(FileRecordStorageLimits)
 {
 	arena_t*	arena = ARENA_ALLOC();
-	DEFER(ts_defer_arena_release, arena);
+	DEFER(ts_defer_arena_release, &arena);
 	device_t*	dev   = fresh_device(arena);
 	u16		value = 1;
 
@@ -633,7 +633,7 @@ TEST(FileRecordStorageLimits)
 TEST(FileRecordWriteAndReadBack)
 {
 	arena_t*	arena = ARENA_ALLOC();
-	DEFER(ts_defer_arena_release, arena);
+	DEFER(ts_defer_arena_release, &arena);
 	device_t*	dev   = fresh_device(arena);
 	u16		data[] = { 0x1111, 0x2222, 0x3333 };
 	u16		next[] = { 0xAAAA, 0xBBBB };
@@ -648,7 +648,7 @@ TEST(FileRecordWriteAndReadBack)
 TEST(FileRecordWriteRejectsUndefinedAndLeavesUnchanged)
 {
 	arena_t*	arena = ARENA_ALLOC();
-	DEFER(ts_defer_arena_release, arena);
+	DEFER(ts_defer_arena_release, &arena);
 	device_t*	dev   = fresh_device(arena);
 	u16		data[] = { 0x0102, 0x0304 };
 	u16		next[] = { 0xAAAA, 0xBBBB };
@@ -665,7 +665,7 @@ TEST(FileRecordWriteRejectsUndefinedAndLeavesUnchanged)
 TEST(FileRecordWriteSpansMultipleSegments)
 {
 	arena_t*	arena = ARENA_ALLOC();
-	DEFER(ts_defer_arena_release, arena);
+	DEFER(ts_defer_arena_release, &arena);
 	device_t*	dev   = fresh_device(arena);
 	u16		data1[] = { 0x1111, 0x2222 };
 	u16		data2[] = { 0x3333, 0x4444 };
@@ -682,7 +682,7 @@ TEST(FileRecordWriteSpansMultipleSegments)
 TEST(FileRecordCanWriteChecksDefinedRange)
 {
 	arena_t*	arena = ARENA_ALLOC();
-	DEFER(ts_defer_arena_release, arena);
+	DEFER(ts_defer_arena_release, &arena);
 	device_t*	dev   = fresh_device(arena);
 	u16		data1[] = { 0x1111, 0x2222 };
 	u16		data2[] = { 0x3333, 0x4444 };
@@ -698,7 +698,7 @@ TEST(FileRecordCanWriteChecksDefinedRange)
 TEST(FifoQueueStoreAndRead)
 {
 	arena_t*	arena  = ARENA_ALLOC();
-	DEFER(ts_defer_arena_release, arena);
+	DEFER(ts_defer_arena_release, &arena);
 	device_t*	dev    = fresh_device(arena);
 	u16		data[] = { 0x1234, 0x5678, 0x0003 };
 	u16		none[] = { 0 };
@@ -718,7 +718,7 @@ TEST(FifoQueueStoreAndRead)
 TEST(FifoQueueReadIsNonDestructive)
 {
 	arena_t*	arena  = ARENA_ALLOC();
-	DEFER(ts_defer_arena_release, arena);
+	DEFER(ts_defer_arena_release, &arena);
 	device_t*	dev    = fresh_device(arena);
 	u16		data[] = { 0x0001, 0x0002 };
 	u16		out[2] = { 0, 0 };
@@ -736,7 +736,7 @@ TEST(FifoQueueReadIsNonDestructive)
 TEST(FifoQueueRejectsDuplicateTooManyAndTooLarge)
 {
 	arena_t*	arena  = ARENA_ALLOC();
-	DEFER(ts_defer_arena_release, arena);
+	DEFER(ts_defer_arena_release, &arena);
 	device_t*	dev    = fresh_device(arena);
 	u16		data[DEVICE_MAX_FIFO_VALUES + 1];
 	u16		one    = 1;
@@ -757,7 +757,7 @@ TEST(FifoQueueRejectsDuplicateTooManyAndTooLarge)
 TEST(CanopenObjectStoreFindReadAndWrite)
 {
 	arena_t*		arena = ARENA_ALLOC();
-	DEFER(ts_defer_arena_release, arena);
+	DEFER(ts_defer_arena_release, &arena);
 	device_t*		dev   = fresh_device(arena);
 	u8			data[] = { 0x11, 0x22, 0x33, 0x44 };
 	u8			out[4] = { 0, 0, 0, 0 };
@@ -784,7 +784,7 @@ TEST(CanopenObjectStoreFindReadAndWrite)
 TEST(CanopenObjectReadWriteRejectOutOfRange)
 {
 	arena_t*	arena = ARENA_ALLOC();
-	DEFER(ts_defer_arena_release, arena);
+	DEFER(ts_defer_arena_release, &arena);
 	device_t*	dev   = fresh_device(arena);
 	u8		data[] = { 1, 2, 3 };
 	u8		in[]   = { 9, 9, 9 };
@@ -806,7 +806,7 @@ TEST(CanopenObjectReadWriteRejectOutOfRange)
 TEST(CanopenObjectRejectsDuplicatesAndBounds)
 {
 	arena_t*	arena = ARENA_ALLOC();
-	DEFER(ts_defer_arena_release, arena);
+	DEFER(ts_defer_arena_release, &arena);
 	device_t*	dev   = fresh_device(arena);
 	u8		data[DEVICE_MAX_CANOPEN_OBJECT_BYTES];
 	u8		one   = 1;
@@ -1072,7 +1072,7 @@ TEST(DecodeValueHandlesNonFiniteAndWordOrder)
 TEST(DevicePointAccessOnlyAtFirstAddress)
 {
 	arena_t*	arena = ARENA_ALLOC();
-	DEFER(ts_defer_arena_release, arena);
+	DEFER(ts_defer_arena_release, &arena);
 	device_t*	dev   = fresh_device(arena);
 	point_t		p     = static_point(SPACE_HOLDING, 10, VT_U32, 0x11223344u);
 	val_t		in    = { .type = VAL_NUM, .n = 99 };
@@ -1099,7 +1099,7 @@ TEST(DevicePointAccessOnlyAtFirstAddress)
 TEST(DeviceFindPointMatchesFirstAddressOnly)
 {
 	arena_t*	arena = ARENA_ALLOC();
-	DEFER(ts_defer_arena_release, arena);
+	DEFER(ts_defer_arena_release, &arena);
 	device_t*	dev   = fresh_device(arena);
 	point_t		wide  = static_point(SPACE_HOLDING, 10, VT_U32, 0x11223344u);
 	point_t		next  = static_point(SPACE_HOLDING, 12, VT_U16, 5);
@@ -1118,7 +1118,7 @@ TEST(DeviceFindPointMatchesFirstAddressOnly)
 TEST(DevicePointAccessEnforcesValueTypes)
 {
 	arena_t*	arena   = ARENA_ALLOC();
-	DEFER(ts_defer_arena_release, arena);
+	DEFER(ts_defer_arena_release, &arena);
 	device_t*	dev     = fresh_device(arena);
 	point_t		coil    = static_point(SPACE_COIL, 1, VT_BOOL, 0);
 	point_t		reg     = static_point(SPACE_HOLDING, 2, VT_U16, 7);
@@ -1151,7 +1151,7 @@ TEST(DevicePointAccessEnforcesValueTypes)
 TEST(MasterWriteRejectsMachinePoint)
 {
 	arena_t*	arena  = ARENA_ALLOC();
-	DEFER(ts_defer_arena_release, arena);
+	DEFER(ts_defer_arena_release, &arena);
 	device_t*	dev    = fresh_device(arena);
 	point_t		p      = static_point(SPACE_HOLDING, 0, VT_U32, 5);
 	val_t		in     = { .type = VAL_NUM, .n = 100 };
@@ -1180,7 +1180,7 @@ TEST(MasterWriteRejectsMachinePoint)
 TEST(MasterWriteRejectsRangeContainingMachinePoint)
 {
 	arena_t*	arena   = ARENA_ALLOC();
-	DEFER(ts_defer_arena_release, arena);
+	DEFER(ts_defer_arena_release, &arena);
 	device_t*	dev     = fresh_device(arena);
 	point_t		ramp    = static_point(SPACE_HOLDING, 0, VT_U16, 0);
 	point_t		machine = static_point(SPACE_HOLDING, 1, VT_U16, 0);
@@ -1236,7 +1236,7 @@ read_word(device_t* dev, space_kind_t space, u32 address)
 TEST(SinePointEncodesThroughItsTypeAndFreezesOnWrite)
 {
 	arena_t*	arena = ARENA_ALLOC();
-	DEFER(ts_defer_arena_release, arena);
+	DEFER(ts_defer_arena_release, &arena);
 	device_t*	dev   = fresh_device(arena);
 	model_t		sine  = { .shape = MODEL_SINE, .offset = 100, .amplitude = 50, .period_ms = 4000 };
 	point_t		p     = model_point(SPACE_INPUT, 0, VT_S16, &sine);
@@ -1265,7 +1265,7 @@ TEST(SinePointEncodesThroughItsTypeAndFreezesOnWrite)
 TEST(LagFollowsAWritableSetpointAndRestartResetsIt)
 {
 	arena_t*	arena = ARENA_ALLOC();
-	DEFER(ts_defer_arena_release, arena);
+	DEFER(ts_defer_arena_release, &arena);
 	device_t*	dev   = fresh_device(arena);
 	point_t		sp    = static_point(SPACE_HOLDING, 1, VT_U16, 200);
 	model_t		lag   = { .shape = MODEL_LAG, .gain = 1, .tau_ms = 1000, .initial = 200,
@@ -1297,7 +1297,7 @@ TEST(LagFollowsAWritableSetpointAndRestartResetsIt)
 TEST(HostWriteClaimsAModeledPointAndNoisyStaticIsModeled)
 {
 	arena_t*	arena = ARENA_ALLOC();
-	DEFER(ts_defer_arena_release, arena);
+	DEFER(ts_defer_arena_release, &arena);
 	device_t*	dev   = fresh_device(arena);
 	model_t		noisy = { .shape = MODEL_BASE,
 				  .noise = { .amplitude = 5, .every_ms = 100 } };
@@ -1321,7 +1321,7 @@ TEST(HostWriteClaimsAModeledPointAndNoisyStaticIsModeled)
 TEST(ModelsAreRejectedOnBitTablesAndWithBadNumbers)
 {
 	arena_t*	arena = ARENA_ALLOC();
-	DEFER(ts_defer_arena_release, arena);
+	DEFER(ts_defer_arena_release, &arena);
 	device_t*	dev   = fresh_device(arena);
 	model_t		sine  = { .shape = MODEL_SINE, .amplitude = 1, .period_ms = 0 };
 	model_t		lag   = { .shape = MODEL_LAG, .tau_ms = 0 };
@@ -1367,7 +1367,7 @@ make_failing_device(arena_t* arena)
 TEST(DegradationFailAnswersException04OnReadsCoveringThePoint)
 {
 	arena_t*	arena = ARENA_ALLOC();
-	DEFER(ts_defer_arena_release, arena);
+	DEFER(ts_defer_arena_release, &arena);
 	device_t*	dev   = make_failing_device(arena);
 	u8		in0[5]   = { 0x04, 0, 0, 0, 1 };
 	u8		in01[5]  = { 0x04, 0, 0, 0, 2 };
@@ -1425,7 +1425,7 @@ TEST(DegradationFailAnswersException04OnReadsCoveringThePoint)
 TEST(DegradationFailAppliesToUserDefinedRegistersAndSurvivesAHostClaim)
 {
 	arena_t*	arena = ARENA_ALLOC();
-	DEFER(ts_defer_arena_release, arena);
+	DEFER(ts_defer_arena_release, &arena);
 	device_t*	dev   = make_failing_device(arena);
 	device_custom_fc_t	fc = { .code = 0x41, .case_count = 2 };
 	val_t		v = { .type = VAL_NUM, .n = 5 };
@@ -1455,7 +1455,7 @@ TEST(DegradationFailAppliesToUserDefinedRegistersAndSurvivesAHostClaim)
 TEST(DegradationDriftAndStuckMoveAndFreezeAPoint)
 {
 	arena_t*	arena = ARENA_ALLOC();
-	DEFER(ts_defer_arena_release, arena);
+	DEFER(ts_defer_arena_release, &arena);
 	device_t*	dev   = fresh_device(arena);
 	model_t		m     = { .shape = MODEL_SINE, .offset = 1000, .amplitude = 100,
 			      .period_ms = 4000,
@@ -1482,7 +1482,7 @@ TEST(DegradationDriftAndStuckMoveAndFreezeAPoint)
 TEST(DegradationIsRejectedForDriftOnBitsAndBadNumbers)
 {
 	arena_t*	arena = ARENA_ALLOC();
-	DEFER(ts_defer_arena_release, arena);
+	DEFER(ts_defer_arena_release, &arena);
 	device_t*	dev   = fresh_device(arena);
 	model_t		m     = { .degradation = { .drift_per_hour = 1 } };
 	point_t		p     = model_point(SPACE_COIL, 0, VT_BOOL, &m);
@@ -1505,7 +1505,7 @@ TEST(DegradationIsRejectedForDriftOnBitsAndBadNumbers)
 TEST(ExactStaticSixtyFourBitIntegersSurviveRestartAndClientReads)
 {
 	arena_t*	arena = ARENA_ALLOC();
-	DEFER(ts_defer_arena_release, arena);
+	DEFER(ts_defer_arena_release, &arena);
 	device_t*	dev   = fresh_device(arena);
 	point_t		p     = static_point(SPACE_HOLDING, 0, VT_U64, 0);
 	u16		w[4]  = { 0 };
@@ -1534,7 +1534,7 @@ TEST(ExactStaticSixtyFourBitIntegersSurviveRestartAndClientReads)
 TEST(StringPointStoresTextPadsAndRestartsToConfiguredText)
 {
 	arena_t*	arena = ARENA_ALLOC();
-	DEFER(ts_defer_arena_release, arena);
+	DEFER(ts_defer_arena_release, &arena);
 	device_t*	dev   = fresh_device(arena);
 	point_t		p     = static_point(SPACE_HOLDING, 10, VT_STRING, 0);
 	u16		w[3]  = { 0 };
@@ -1571,7 +1571,7 @@ TEST(StringPointStoresTextPadsAndRestartsToConfiguredText)
 TEST(StringPointByteOrderPaddingAndRejections)
 {
 	arena_t*	arena = ARENA_ALLOC();
-	DEFER(ts_defer_arena_release, arena);
+	DEFER(ts_defer_arena_release, &arena);
 	device_t*	dev   = fresh_device(arena);
 	point_t		p     = static_point(SPACE_INPUT, 0, VT_STRING, 0);
 	u16		w[2]  = { 0 };
@@ -1612,7 +1612,7 @@ TEST(StringPointByteOrderPaddingAndRejections)
 TEST(SixtyFourBitPointsReadAndWriteAsDecodedValues)
 {
 	arena_t*	arena = ARENA_ALLOC();
-	DEFER(ts_defer_arena_release, arena);
+	DEFER(ts_defer_arena_release, &arena);
 	device_t*	dev   = fresh_device(arena);
 	point_t		p     = static_point(SPACE_HOLDING, 0, VT_F64, 2.5);
 	val_t		in    = { .type = VAL_NUM, .n = -7.25 };

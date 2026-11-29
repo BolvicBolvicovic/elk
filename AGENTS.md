@@ -18,7 +18,7 @@ Details live in `docs/`: `docs/dev/architecture.md` (layers, coding rules), `doc
 ## Focused tests
 - `./mogbus-tests --list`; `./mogbus-tests -s <suite> -t <test>`; `make tests WHAT=c SUITES=obs`; `make tests WHAT=python`.
 - vtest exits 1 when any test fails, but a whole-suite run shares one process, so one crash or hang takes the rest down: use `tools/run_tests.sh`, which runs each test in its own process, in parallel. Integration tests must use free ports (`ts_free_port`) and never share fixed resources, since any two tests may run at once. `MOGBUS_BIN=/path ./tools/run_tests.sh ./mogbus-tests` overrides the binary.
-- Writing tests: prefer typed `ASSERT_EQ(a, b)` (prints both sides; `ASSERT_EQ(a, b, n)` for bytes), `ASSERT_MSG` for context, and `DEFER` with the `ts_defer_*` helpers (`tests/tests_utils/test_support.h`) for cleanup; see `docs/dev/architecture.md`.
+- Writing tests: prefer typed `ASSERT_EQ(a, b)` (prints both sides; `ASSERT_EQ(a, b, n)` for bytes), `ASSERT_MSG` for context, and block-bound `DEFER(fn, &var)` with the `ts_defer_*` helpers (`tests/tests_utils/test_support.h`, they take the variable's address and see its current value) for cleanup; a helper that hands a resource back registers a test-end cleanup with `vtest_defer(fn, arg, __LINE__)` instead; see `docs/dev/architecture.md`.
 - After touching locking, also run `tests/threads.c` under `-fsanitize=thread`.
 - After doc/theme changes that look stale, `rm -rf build/docs && make docs` (must be warning-free, no broken links).
 

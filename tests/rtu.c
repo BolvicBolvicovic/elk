@@ -110,7 +110,7 @@ TEST(RtuEncodeRejectsOversizedPdu)
 TEST(RtuChecksumCorruptDamagesCrcButNotPdu)
 {
 	arena_t*		arena = ARENA_ALLOC();
-	DEFER(ts_defer_arena_release, arena);
+	DEFER(ts_defer_arena_release, &arena);
 	device_t*		dev   = device_new(arena, 0);
 	point_t			p     = { 0 };
 	rtu_framer_t		framer;
@@ -156,7 +156,7 @@ TEST(RtuChecksumCorruptDamagesCrcButNotPdu)
 TEST(RtuPduCorruptKeepsValidCrcWithWrongData)
 {
 	arena_t*		arena = ARENA_ALLOC();
-	DEFER(ts_defer_arena_release, arena);
+	DEFER(ts_defer_arena_release, &arena);
 	device_t*		dev   = device_new(arena, 0);
 	point_t			p     = { 0 };
 	rng_t			rng;
@@ -275,7 +275,7 @@ TEST(RtuMei13FrameDispatchedAsCanopen)
 {
 	static const u8	obj[] = { 0x11, 0x22, 0x33, 0x44 };
 	arena_t*	arena = ARENA_ALLOC();
-	DEFER(ts_defer_arena_release, arena);
+	DEFER(ts_defer_arena_release, &arena);
 	device_t*	dev   = device_new(arena, 0);
 	const u8	pdu[] = { FC_ENCAPSULATED_INTERFACE_TRANSPORT, 0x0D, 0x00, 0x00,
 			  0x05, 0x60, 0x41, 0x00, 0x00, 0x00, 0x00, 0x01 };

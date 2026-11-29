@@ -28,8 +28,8 @@ struct rtu_child_t
 	int	fd;	/* test side of socketpair */
 };
 
-/* A deferred argument must not point into the test's stack, where its rtu_child_t lives: the
- * children still alive are mirrored here so DEFER can close their socket and reap them. */
+/* The calling test's rtu_child_t is gone when its cleanup runs: the children still alive are
+ * mirrored here, in static slots, so vtest_defer can close their socket and reap them. */
 static struct { pid_t pid; int fd; } g_live[8];
 
 static void
@@ -62,7 +62,7 @@ child_track(const rtu_child_t* child)
 			continue;
 		g_live[i].pid = child->pid;
 		g_live[i].fd  = child->fd;
-		DEFER(child_abort, &g_live[i]);
+		vtest_defer(child_abort, &g_live[i], __LINE__);	/* ends with the calling test */
 		return;
 	}
 }
@@ -342,7 +342,7 @@ TEST(RtuServerWriteAndReadBack)
 	u32		len = 0;
 	bool		ok = false;
 
-	DEFER(ts_defer_arena_release, arena);
+	DEFER(ts_defer_arena_release, &arena);
 	ASSERT_EQ(dev != NULL);
 	{
 		device_t* devices[] = { dev };
@@ -376,7 +376,7 @@ TEST(RtuServerBadCrcIsIgnored)
 	u32		len = 0;
 	bool		ok = false;
 
-	DEFER(ts_defer_arena_release, arena);
+	DEFER(ts_defer_arena_release, &arena);
 	ASSERT_EQ(dev != NULL);
 	{
 		device_t* devices[] = { dev };
@@ -406,7 +406,7 @@ TEST(RtuServerUnknownUnitNoResponse)
 	u32		len = 0;
 	bool		ok = false;
 
-	DEFER(ts_defer_arena_release, arena);
+	DEFER(ts_defer_arena_release, &arena);
 	ASSERT_EQ(dev != NULL);
 	{
 		device_t* devices[] = { dev };
@@ -438,7 +438,7 @@ TEST(RtuServerBroadcastNoResponse)
 	u32		len = 0;
 	bool		ok = false;
 
-	DEFER(ts_defer_arena_release, arena);
+	DEFER(ts_defer_arena_release, &arena);
 	ASSERT_EQ(dev != NULL);
 	{
 		device_t* devices[] = { dev };
@@ -471,7 +471,7 @@ TEST(RtuServerBroadcastExecuteWritesAllDevicesWithoutResponse)
 	u32		len  = 0;
 	bool		ok   = false;
 
-	DEFER(ts_defer_arena_release, arena);
+	DEFER(ts_defer_arena_release, &arena);
 	ASSERT_EQ(dev1 != NULL && dev2 != NULL);
 	{
 		device_t* devices[] = { dev1, dev2 };
@@ -503,7 +503,7 @@ TEST(RtuServerExceptionResponseHasRtuCrc)
 	u32		len = 0;
 	bool		ok = false;
 
-	DEFER(ts_defer_arena_release, arena);
+	DEFER(ts_defer_arena_release, &arena);
 	ASSERT_EQ(dev != NULL);
 	{
 		device_t* devices[] = { dev };
@@ -582,7 +582,7 @@ TEST(RtuServerShortJunkThenValidRequest)
 	u32		len = 0;
 	bool		ok = true;
 
-	DEFER(ts_defer_arena_release, arena);
+	DEFER(ts_defer_arena_release, &arena);
 	ASSERT_EQ(dev != NULL);
 	{
 		device_t* devices[] = { dev };
@@ -634,7 +634,7 @@ TEST(RtuServerValidFramePlusTrailingByteThenValidRequest)
 	u32		len = 0;
 	bool		ok = false;
 
-	DEFER(ts_defer_arena_release, arena);
+	DEFER(ts_defer_arena_release, &arena);
 	ASSERT_EQ(dev != NULL);
 	{
 		device_t* devices[] = { dev };
@@ -673,7 +673,7 @@ TEST(RtuServerCoalescedValidRequests)
 	u32		got = 0;
 	bool		ok = false;
 
-	DEFER(ts_defer_arena_release, arena);
+	DEFER(ts_defer_arena_release, &arena);
 	ASSERT_EQ(dev != NULL);
 	{
 		point_t p = { 0 };
@@ -722,7 +722,7 @@ TEST(RtuServerValidRequestFollowedByPartialFrame)
 	u32		second_len = 0;
 	bool		ok = false;
 
-	DEFER(ts_defer_arena_release, arena);
+	DEFER(ts_defer_arena_release, &arena);
 	ASSERT_EQ(dev != NULL);
 	{
 		device_t* devices[] = { dev };
@@ -767,7 +767,7 @@ TEST(RtuServerPendingDelayedResponseHangupNoSpin)
 		u64		cpu_after = 0;
 		bool		ok;
 
-		DEFER(ts_defer_arena_release, arena);
+		DEFER(ts_defer_arena_release, &arena);
 		ASSERT_EQ(dev != NULL);
 		set_fault(dev, FAULT_DELAY, 500, 100);
 		ASSERT_EQ(rtu_child_start(&child, devices, 1, cases[c].gap_ms));
@@ -813,7 +813,7 @@ TEST(RtuServerPrefixValidCrcDoesNotSplitLongFc16)
 	u32		prefix_len = 0;
 	bool		found = false;
 
-	DEFER(ts_defer_arena_release, arena);
+	DEFER(ts_defer_arena_release, &arena);
 	ASSERT_EQ(dev != NULL);
 
 	pdu[0] = FC_WRITE_MULTIPLE_REGISTERS;
@@ -937,7 +937,7 @@ TEST(RtuServerFragmentedFramesAcrossGaps)
 		u32		off = 0;
 		bool		ok = true;
 
-		DEFER(ts_defer_arena_release, arena);
+		DEFER(ts_defer_arena_release, &arena);
 		ASSERT_EQ(dev != NULL);
 		ASSERT_EQ(rtu_child_start_opts(&child, devices, 1, cases[c].frame_gap_ms, cases[c].baud));
 		for (u32 i = 0; cases[c].chunks[i] != 0 && ok; i++)
@@ -984,7 +984,7 @@ TEST(RtuServerBaudT15GapDiscardsPartialFrame)
 	u32		len = 0;
 	u32		flen = 0;
 
-	DEFER(ts_defer_arena_release, arena);
+	DEFER(ts_defer_arena_release, &arena);
 	ASSERT_EQ(dev != NULL);
 	{
 		device_t* devices[] = { dev };
@@ -1022,7 +1022,7 @@ TEST(RtuServerFrameGapOverrideBeatsBaud)
 	u32		flen = 0;
 	bool		ok = false;
 
-	DEFER(ts_defer_arena_release, arena);
+	DEFER(ts_defer_arena_release, &arena);
 	ASSERT_EQ(dev != NULL);
 	{
 		device_t* devices[] = { dev };
@@ -1059,7 +1059,7 @@ TEST(RtuServerMaxSizeFc16AndFc03)
 	u32		len = 0;
 	bool		ok = false;
 
-	DEFER(ts_defer_arena_release, arena);
+	DEFER(ts_defer_arena_release, &arena);
 	ASSERT_EQ(dev != NULL);
 
 	{
@@ -1107,7 +1107,7 @@ TEST(RtuServerDelayAndDropFaultsOverRtu)
 	u64		start = 0;
 	bool		ok = false;
 
-	DEFER(ts_defer_arena_release, arena);
+	DEFER(ts_defer_arena_release, &arena);
 	ASSERT_EQ(dev_delay != NULL && dev_drop != NULL);
 	set_fault(dev_delay, FAULT_DELAY, 250, 100);
 	set_fault(dev_drop, FAULT_DROP, 0, 100);
@@ -1147,7 +1147,7 @@ TEST(RtuCorruptFaultSendsValidCrcWithWrongData)
 	u32		len = 0;
 	bool		ok = false;
 
-	DEFER(ts_defer_arena_release, arena);
+	DEFER(ts_defer_arena_release, &arena);
 	ASSERT_EQ(dev != NULL);
 	set_fault(dev, FAULT_CORRUPT, 0, 100);
 	{
@@ -1243,7 +1243,7 @@ TEST(RtuServerSupportedFunctionCodesFraming)
 	rtu_child_t	child = { 0 };
 	u16		rec = 0xBEEF;
 
-	DEFER(ts_defer_arena_release, arena);
+	DEFER(ts_defer_arena_release, &arena);
 	ASSERT_EQ(dev != NULL);
 	dev->unit_id = 1;
 	strcpy(dev->name, "rtu-fc-all");
@@ -1335,7 +1335,7 @@ TEST(RtuServerMei13AndExtendedDeviceIdObjects)
 	u32		got = 0;
 	u32		len = 0;
 
-	DEFER(ts_defer_arena_release, arena);
+	DEFER(ts_defer_arena_release, &arena);
 	ASSERT_EQ(dev != NULL);
 	dev->unit_id = 1;
 	strcpy(dev->name, "rtu-fc43-extra");
@@ -1396,7 +1396,7 @@ TEST(RtuServerUnitIdEdges)
 	u32		len = 0;
 	bool		ok = false;
 
-	DEFER(ts_defer_arena_release, arena);
+	DEFER(ts_defer_arena_release, &arena);
 	ASSERT_EQ(dev1 != NULL && dev247 != NULL);
 	{
 		device_t* devices[] = { dev1, dev247 };
@@ -1449,7 +1449,7 @@ TEST(RtuDiagnosticsListenOnlySuppressesResponsesUntilRestart)
 	u32		len   = 0;
 	bool		ok    = false;
 
-	DEFER(ts_defer_arena_release, arena);
+	DEFER(ts_defer_arena_release, &arena);
 	ASSERT_EQ(dev != NULL);
 	ASSERT_EQ(rtu_child_start(&child, &dev, 1, 20));
 
@@ -1549,7 +1549,7 @@ TEST(RtuBadCrcIncrementsBusCommErrorForEveryDevice)
 	u32		len   = 0;
 	bool		ok    = false;
 
-	DEFER(ts_defer_arena_release, arena);
+	DEFER(ts_defer_arena_release, &arena);
 	ASSERT_EQ(dev1 != NULL && dev2 != NULL);
 	ASSERT_EQ(rtu_child_start(&child, devices, 2, 20));
 
@@ -1595,7 +1595,7 @@ TEST(RtuServerReadWriteMultipleRegistersResponseMatchesPduShape)
 	u8		addr = 0;
 	u32		len = 0;
 
-	DEFER(ts_defer_arena_release, arena);
+	DEFER(ts_defer_arena_release, &arena);
 	ASSERT_EQ(dev != NULL);
 	{
 		point_t		p = { 0 };
@@ -1647,7 +1647,7 @@ TEST(RtuServerReadWriteMultipleRegistersSingleAndCoalesced)
 	u32		got = 0;
 	bool		ok = false;
 
-	DEFER(ts_defer_arena_release, arena);
+	DEFER(ts_defer_arena_release, &arena);
 	ASSERT_EQ(dev != NULL);
 	{
 		point_t		p = { 0 };
@@ -1735,7 +1735,7 @@ TEST(RtuServerEofAfterRequestSendsResponse)
 		u64		start = 0;
 		bool		ok = false;
 
-		DEFER(ts_defer_arena_release, arena);
+		DEFER(ts_defer_arena_release, &arena);
 		ASSERT_EQ(dev != NULL);
 		if (cases[c].delay_ms > 0)
 			set_fault(dev, FAULT_DELAY, cases[c].delay_ms, 100);
@@ -1780,7 +1780,7 @@ TEST(RtuServerBaudIncompleteFc16SplitIsAnswered)
 		u32		frame_len = 0;
 		bool		ok;
 
-		DEFER(ts_defer_arena_release, arena);
+		DEFER(ts_defer_arena_release, &arena);
 		ASSERT_EQ(dev != NULL);
 		pdu[0] = FC_WRITE_MULTIPLE_REGISTERS;
 		put_be16(pdu + 1, 0);
@@ -1825,7 +1825,7 @@ TEST(RtuServerBaudIncompleteFc08SplitAnswered)
 	u32		len = 0;
 	u32		frame_len = 0;
 
-	DEFER(ts_defer_arena_release, arena);
+	DEFER(ts_defer_arena_release, &arena);
 	ASSERT_EQ(dev != NULL);
 	{
 		device_t* devices[] = { dev };
@@ -1860,7 +1860,7 @@ TEST(RtuServerBaudTruncatedFrameDoesNotLoseValidRequest)
 	u32		len = 0;
 	u32		good_len = 0;
 
-	DEFER(ts_defer_arena_release, arena);
+	DEFER(ts_defer_arena_release, &arena);
 	ASSERT_EQ(dev != NULL);
 	{
 		device_t* devices[] = { dev };
@@ -1903,7 +1903,7 @@ TEST(RtuServerBroadcastDoesNotConsumeFaultScheduleStep)
 	u8		addr = 0;
 	u32		len = 0;
 
-	DEFER(ts_defer_arena_release, arena);
+	DEFER(ts_defer_arena_release, &arena);
 	ASSERT_EQ(dev != NULL);
 	dev->faults.by_kind[FAULT_EXCEPTION] = (fault_t){
 		.exception_code = EXC_SLAVE_DEVICE_BUSY,
@@ -2035,7 +2035,7 @@ TEST(RtuCharTimingSilenceBetweenCharacters)
 		u32		len = 0;
 		bool		ok;
 
-		DEFER(ts_defer_arena_release, arena);
+		DEFER(ts_defer_arena_release, &arena);
 		ASSERT_EQ(dev != NULL);
 		ASSERT_EQ(rtu_child_start_char(&child, devices, 300, cases[c].char_timing));
 		ok = send_two_chunks(child.fd, 300, cases[c].idle_us);
@@ -2066,10 +2066,10 @@ TEST(RtuCharTimingOnPty)
 	int		master;
 	bool		ok;
 
-	DEFER(ts_defer_arena_release, arena);
+	DEFER(ts_defer_arena_release, &arena);
 	ASSERT_EQ(dev != NULL);
 	master = os_serial_open(true, "RTU", NULL, 300, 8, PARITY_NONE, 1, &slave, name, sizeof(name));
-	DEFER(ts_defer_close_fd, TS_FD(master));
+	DEFER(ts_defer_close_fd, &master);
 	ASSERT(master >= 0);
 	ASSERT_EQ(rtu_child_fork_char(&child, master, -1, devices, 300, true));
 	child.fd = slave;
@@ -2103,7 +2103,7 @@ TEST(RtuCharTimingPacesTheReply)
 		u64		line_us = 45ULL * rtu_char_us(bauds[b]);
 		bool		ok;
 
-		DEFER(ts_defer_arena_release, arena);
+		DEFER(ts_defer_arena_release, &arena);
 		ASSERT_EQ(dev != NULL);
 		ASSERT_EQ(rtu_child_start_char(&child, devices, bauds[b], true));
 		ok = send_rtu_req(child.fd, 1, req, sizeof(req));

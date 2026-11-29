@@ -39,7 +39,7 @@ TEST(ViewTableShowsHeaderRateAndPoints)
 	view_t		view = { .interval_ms = 250, .table = true };
 
 	mogbus_create(&ctx);
-	DEFER(ts_defer_destroy, ctx);
+	DEFER(ts_defer_destroy, &ctx);
 	devices[0] = make_device(ctx, 7, 3);
 	view_render_table(&view, devices, 1, 24, 80, 1000, out, sizeof(out));
 	ASSERT_EQ(strstr(out, "mogbus  1 device, 3 points  refresh 250 ms, achieved -") != NULL);
@@ -64,7 +64,7 @@ TEST(ViewTableFitsTheTerminalHeight)
 	view_t		view = { .interval_ms = 1000, .table = true };
 
 	mogbus_create(&ctx);
-	DEFER(ts_defer_destroy, ctx);
+	DEFER(ts_defer_destroy, &ctx);
 	devices[0] = make_device(ctx, 1, 40);
 	view_render_table(&view, devices, 1, 10, 80, 1000, out, sizeof(out));
 	ASSERT_EQ(view.height, 10);
@@ -81,7 +81,7 @@ TEST(ViewTableCutsLinesToTheWidthAndKeepsALogPane)
 	view_t		view = { .interval_ms = 1000, .table = true };
 
 	mogbus_create(&ctx);
-	DEFER(ts_defer_destroy, ctx);
+	DEFER(ts_defer_destroy, &ctx);
 	devices[0] = make_device(ctx, 1, 2);
 	snprintf(view.log[0], VIEW_LOG_WIDTH, "[warn] something went wrong");
 	view.log_count = 1;
@@ -115,7 +115,7 @@ TEST(ViewShowsPointNotes)
 	size_t		n;
 
 	mogbus_create(&ctx);
-	DEFER(ts_defer_destroy, ctx);
+	DEFER(ts_defer_destroy, &ctx);
 	mogbus_add_device(ctx, 2, "d", &dev);
 	ASSERT_EQ(mogbus_device_add_point(dev, &p), MOGBUS_OK);
 	ASSERT_EQ(mogbus_device_add_point(dev, &q), MOGBUS_OK);
@@ -152,7 +152,7 @@ TEST(ViewLinesPrintTheSnapshotThenOnlyChanges)
 	size_t		n;
 
 	mogbus_create(&ctx);
-	DEFER(ts_defer_destroy, ctx);
+	DEFER(ts_defer_destroy, &ctx);
 	devices[0] = make_device(ctx, 7, 2);
 	view_render_lines(&view, devices, 1, true, 1000, f);
 	mogbus_device_set_value((mogbus_device_t*)devices[0], MOGBUS_HOLDING, 1, 5);
