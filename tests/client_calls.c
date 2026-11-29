@@ -108,13 +108,8 @@ fx_start(fx_t* fx, mogbus_mode_t mode, bool tls)
 	mogbus_add_device(fx->ctx, 1, "calls", &dev);
 	if (!dev)
 		return false;
-	for (uint32_t i = 0; i < 10; i++)
-	{
-		mogbus_point_t p = { .space = MOGBUS_HOLDING, .address = i, .type = MOGBUS_TYPE_U16, .value = 100 + i };
-
-		if (mogbus_device_add_point(dev, &p) != MOGBUS_OK)
-			return false;
-	}
+	if (!ts_add_u16_points(dev, MOGBUS_HOLDING, 10, 100))
+		return false;
 	return mogbus_device_add_file_record(dev, 1, 0, 5, file) == MOGBUS_OK &&
 	       mogbus_device_add_fifo(dev, 100, 3, fifo) == MOGBUS_OK &&
 	       mogbus_device_add_canopen_object(dev, 5, 0x2000, 0, 4, obj) == MOGBUS_OK &&

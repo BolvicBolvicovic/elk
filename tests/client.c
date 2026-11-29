@@ -133,20 +133,10 @@ fx_start(fx_t* fx, mogbus_mode_t mode)
 	mogbus_add_device(fx->ctx, 1, "client-test", &dev);
 	if (!dev)
 		return false;
-	for (uint32_t i = 0; i < 40; i++)
-	{
-		mogbus_point_t p = { .space = MOGBUS_HOLDING, .address = i, .type = MOGBUS_TYPE_U16, .value = 100 + i };
-
-		if (mogbus_device_add_point(dev, &p) != MOGBUS_OK)
-			return false;
-	}
-	for (uint32_t i = 0; i < 4; i++)
-	{
-		mogbus_point_t p = { .space = MOGBUS_INPUT, .address = i, .type = MOGBUS_TYPE_U16, .value = 200 + i };
-
-		if (mogbus_device_add_point(dev, &p) != MOGBUS_OK)
-			return false;
-	}
+	if (!ts_add_u16_points(dev, MOGBUS_HOLDING, 40, 100))
+		return false;
+	if (!ts_add_u16_points(dev, MOGBUS_INPUT, 4, 200))
+		return false;
 	for (uint32_t i = 0; i < COIL_COUNT; i++)
 	{
 		mogbus_point_t p = { .space = MOGBUS_COIL, .address = i, .type = MOGBUS_TYPE_BOOL, .value = i & 1 };

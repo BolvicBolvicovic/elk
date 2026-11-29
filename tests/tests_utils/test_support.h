@@ -2,6 +2,7 @@
 #define TESTS_TESTS_UTILS_TEST_SUPPORT_H
 
 #include "device/device.h"
+#include "mogbus.h"
 #include "modbus/mbap.h"
 #include "tests/tests_utils/test_os.h"
 #include "vlib/bits.h"
@@ -133,5 +134,8 @@ void	ts_defer_remove(const char* path);	/* NULL or "" ok */
 /* A device (name "test") with one static u16 point; NULL on failure. */
 device_t*	ts_make_device(arena_t* arena, u8 unit, space_kind_t space, u32 address, u16 value);
 #define ts_make_holding_device(arena, unit, value)	ts_make_device(arena, unit, SPACE_HOLDING, 0, value)
+
+/* Adds `count` public-API u16 points of `space` at addresses 0.., with values base + address. */
+bool	ts_add_u16_points(mogbus_device_t* dev, mogbus_space_t space, u32 count, u16 base);
 
 #endif

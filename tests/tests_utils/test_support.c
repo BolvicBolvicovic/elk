@@ -1168,3 +1168,16 @@ ts_make_device(arena_t* arena, u8 unit, space_kind_t space, u32 address, u16 val
 	p.static_value = (f64)value;
 	return device_add_point(dev, &p) == NULL ? dev : NULL;
 }
+
+bool
+ts_add_u16_points(mogbus_device_t* dev, mogbus_space_t space, u32 count, u16 base)
+{
+	for (u32 i = 0; i < count; i++)
+	{
+		mogbus_point_t p = { .space = space, .address = i, .type = MOGBUS_TYPE_U16, .value = base + i };
+
+		if (mogbus_device_add_point(dev, &p) != MOGBUS_OK)
+			return false;
+	}
+	return true;
+}
