@@ -1,5 +1,6 @@
 #include "vtest.h"
 #include "tests/tests_utils/test_support.h"
+#include "tests/tests_utils/test_config.h"
 #include "tests/tests_utils/test_case.h"
 #include "build_config.h"
 #include "config/config.h"
@@ -14,42 +15,11 @@
 #include <time.h>
 #include <unistd.h>
 
-/* Writes `text` to a temp file, loads it, and returns the load result. */
-static bool
-load_text(const char* text, config_t* config, char* err, u32 err_size)
-{
-	char		path[]  = "/tmp/mogbus-test-XXXXXX";
-	arena_t*	persist = ARENA_ALLOC();	/* intentionally kept: config points into it */
-	arena_t*	scratch = ARENA_ALLOC();
-	int			fd      = mkstemp(path);
-	FILE*		f       = fd >= 0 ? fdopen(fd, "wb") : NULL;
-	bool		ok      = false;
-
-	if (!f)
-	{
-		if (fd >= 0)
-			close(fd);
-		unlink(path);
-		snprintf(err, err_size, "cannot create a temporary config file");
-		arena_release(scratch);
-		return false;
-	}
-
-	fputs(text, f);
-	fclose(f);
-	ok = config_load(persist, scratch, path, config);
-	if (!ok)
-		snprintf(err, err_size, "%s", config->error);
-	unlink(path);
-	arena_release(scratch);
-	return ok;
-}
-
 #define EXPECT_ERROR(text, fragment)							\
 	do {										\
 		config_t	c = { 0 };						\
 		char		e[1024] = "";						\
-		ASSERT_FAILURE(load_text((text), &c, e, sizeof(e)));			\
+		ASSERT_FAILURE(ts_load_config_text((text), &c, e, sizeof(e)));			\
 		ASSERT_EQ(strstr(e, (fragment)) != NULL);				\
 	} while (0)
 
@@ -62,7 +32,7 @@ load_ok(const char* text)
 {
 	config_t	c = { 0 };
 	char		e[512] = "";
-	bool		ok = load_text(text, &c, e, sizeof(e));
+	bool		ok = ts_load_config_text(text, &c, e, sizeof(e));
 
 	ASSERT_MSG(ok, "config failed to load: %s -- got: %s", text, e);
 	return c;
@@ -104,7 +74,7 @@ run_mode_cases(const char* mode, const struct cfg_case* cases, u32 count)
 			if (row[k])
 				dst[k][n] = '\0';
 		}
-		ok = load_text(text, &c, e, sizeof(e));
+		ok = ts_load_config_text(text, &c, e, sizeof(e));
 		pass = cases[i].error ? !ok && strstr(e, error) != NULL : ok;
 		ASSERT_MSG(pass, "config case failed (expected %s): %s\n  got: %s",
 			  cases[i].error ? error : "to load", text, e);
@@ -157,7 +127,7 @@ TEST(ConfigLoadsServerAndDevice)
 	char		err[256] = "";
 	u16		out[2] = { 0, 0 };
 
-	ASSERT_SUCCESS(load_text(
+	ASSERT_SUCCESS(ts_load_config_text(
 		"; a comment\n"
 		"(server (mode tcp) (port 1600) (bind \"127.0.0.1\") (seed 5))\n"
 		"(device (name \"Test\") (unit-id 4)\n"
@@ -454,7 +424,7 @@ TEST(ConfigRejectsDuplicateFaultKind)
 
 	for (u32 i = 0; i < ARRAY_COUNT(texts); i++)
 	{
-		ASSERT_FAILURE(load_text(texts[i], &config, err, sizeof(err)));
+		ASSERT_FAILURE(ts_load_config_text(texts[i], &config, err, sizeof(err)));
 		ASSERT_EQ(strstr(err, "only one is allowed per kind") != NULL);
 		ASSERT_EQ(strstr(err, kinds[i]) != NULL);
 	}
@@ -483,7 +453,7 @@ TEST(ConfigDisconnectFaultModeRestrictions)
 		}
 		else
 		{
-			ASSERT_FAILURE(load_text(text, &config, err, sizeof(err)));
+			ASSERT_FAILURE(ts_load_config_text(text, &config, err, sizeof(err)));
 			ASSERT_EQ(strstr(err, "(fault (kind disconnect)) is not valid") != NULL);
 			ASSERT_EQ(strstr(err, SERVER_MODES[i].name) != NULL);
 		}
@@ -637,7 +607,7 @@ TEST(ConfigExceptionStatus)
 
 	char		err[256] = "";
 
-	ASSERT_FAILURE(load_text("(device (unit-id 1) (exception-status 256) (holding 0))", &config, err, sizeof(err)));
+	ASSERT_FAILURE(ts_load_config_text("(device (unit-id 1) (exception-status 256) (holding 0))", &config, err, sizeof(err)));
 	ASSERT_EQ(strstr(err, "between 0 and 255") != NULL);
 }
 
@@ -701,7 +671,7 @@ TEST(ConfigServerIdAdditionalData)
 	hex[sizeof(hex) - 1] = '\0';
 	snprintf(text, sizeof(text), "(device (unit-id 1) (server-id-additional-data \"%s\"))", hex);
 
-	ASSERT_FAILURE(load_text(text, &config, err, sizeof(err)));
+	ASSERT_FAILURE(ts_load_config_text(text, &config, err, sizeof(err)));
 	ASSERT_EQ(strstr(err, "too many hex digits") != NULL);
 	ASSERT_EQ(strstr(err, "249 bytes") != NULL);
 }
@@ -783,7 +753,7 @@ TEST(ConfigDeviceIdentification)
 	memset(longv, 'x', 245);
 	longv[245] = '\0';
 	snprintf(text, sizeof(text), "(device (unit-id 1) (vendor-name \"%s\") (holding 0))", longv);
-	ASSERT_FAILURE(load_text(text, &config, err, sizeof(err)));
+	ASSERT_FAILURE(ts_load_config_text(text, &config, err, sizeof(err)));
 	ASSERT_EQ(strstr(err, "vendor-name is too long") != NULL);
 	ASSERT_EQ(strstr(err, "FC 43 / 0x2B MEI 14") != NULL);
 
@@ -994,7 +964,7 @@ TEST(ConfigCanopenObjects)
 	hex[sizeof(hex) - 1] = '\0';
 	snprintf(text, sizeof(text), "(device (unit-id 1) (canopen-object 1 0 0 \"%s\"))", hex);
 
-	ASSERT_FAILURE(load_text(text, &config, err, sizeof(err)));
+	ASSERT_FAILURE(ts_load_config_text(text, &config, err, sizeof(err)));
 	ASSERT_EQ(strstr(err, "too many hex digits") != NULL);
 	ASSERT_EQ(strstr(err, "238 bytes") != NULL);
 
@@ -1357,7 +1327,7 @@ TEST(ConfigSerialModesRejectReservedUnitIds)
 		{
 			snprintf(text, sizeof(text), "(server (mode %s)%s) (device (unit-id %u) (holding 0))",
 				 SERVER_MODES[i].name, SERVER_MODES[i].path_option, ids[j]);
-			ASSERT_FAILURE(load_text(text, &config, err, sizeof(err)));
+			ASSERT_FAILURE(ts_load_config_text(text, &config, err, sizeof(err)));
 			snprintf(fragment, sizeof(fragment), "unit-id %u is not valid for RTU/ASCII", ids[j]);
 			ASSERT_EQ(strstr(err, fragment) != NULL);
 		}
@@ -1582,7 +1552,7 @@ load_random_deadline(u32 seed, bool server_first, config_t* config, char* err, u
 		snprintf(text, sizeof(text), "%s %s", server, RANDOM_MACHINE_DEVICE);
 	else
 		snprintf(text, sizeof(text), "%s %s", RANDOM_MACHINE_DEVICE, server);
-	ASSERT_SUCCESS(load_text(text, config, err, err_size));
+	ASSERT_SUCCESS(ts_load_config_text(text, config, err, err_size));
 	ASSERT_EQ(config->servers[0].seed, seed);
 	ASSERT_SUCCESS(config->device_count == 1 &&
 		       config->devices[0]->machines != NULL &&
@@ -1948,7 +1918,7 @@ load_expr_case(const expr_case_t* ec, config_t* config, char* err, u32 err_size)
 		 " (machine m (initial idle) (var n 0) (var b #f)"
 		 "  (state idle (on-enter (set! %s %s)))))",
 		 ec->type == VAL_NUM ? "n" : "b", ec->expr);
-	return load_text(text, config, err, err_size);
+	return ts_load_config_text(text, config, err, err_size);
 }
 
 TEST(ConfigMachineExpressionHeadsCompileFromTable)
@@ -2890,7 +2860,7 @@ TEST(ConfigSeveralServersTable)
 		bool		ok;
 
 		test_case = cases[i].name;
-		ok = load_text(cases[i].text, &c, e, sizeof(e));
+		ok = ts_load_config_text(cases[i].text, &c, e, sizeof(e));
 		if (cases[i].error)
 		{
 			ASSERT_EQ(!ok);
@@ -2947,10 +2917,10 @@ TEST(ConfigAtMostEightServers)
 		{
 			(void)snprintf(text + n, sizeof(text) - n,
 				       "(device (unit-id 1) (servers \"s0\" \"s1\" \"s2\" \"s3\" \"s4\" \"s5\" \"s6\" \"s7\") (holding 0))");
-			ASSERT_EQ(load_text(text, &c, e, sizeof(e)));
+			ASSERT_EQ(ts_load_config_text(text, &c, e, sizeof(e)));
 			ASSERT_EQ(c.server_count, 8);
 		}
 	}
 	snprintf(text + n, sizeof(text) - n, "(device (unit-id 1) (servers \"s0\") (holding 0))");
-	ASSERT_EQ(!load_text(text, &c, e, sizeof(e)) && strstr(e, "too many (server") != NULL);
+	ASSERT_EQ(!ts_load_config_text(text, &c, e, sizeof(e)) && strstr(e, "too many (server") != NULL);
 }

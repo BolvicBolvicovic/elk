@@ -1,4 +1,5 @@
 #include "vtest.h"
+#include "tests/tests_utils/test_config.h"
 #include "config/config.h"
 #include "device/action.h"
 #include "modbus/pdu.h"
@@ -13,36 +14,6 @@
 #include <string.h>
 #include <unistd.h>
 
-/* Writes `text` to a temp file and loads it; the arenas outlive the test on purpose. */
-static bool
-load_text(const char* text, config_t* config, char* err, u32 err_size)
-{
-	char		path[]  = "/tmp/mogbus-actions-XXXXXX";
-	arena_t*	persist = ARENA_ALLOC();
-	arena_t*	scratch = ARENA_ALLOC();
-	int		fd      = mkstemp(path);
-	FILE*		f       = fd >= 0 ? fdopen(fd, "wb") : NULL;
-	bool		ok      = false;
-
-	if (!f)
-	{
-		if (fd >= 0)
-			close(fd);
-		unlink(path);
-		snprintf(err, err_size, "cannot create a temporary config file");
-		arena_release(scratch);
-		return false;
-	}
-	fputs(text, f);
-	fclose(f);
-	ok = config_load(persist, scratch, path, config);
-	if (!ok)
-		snprintf(err, err_size, "%s", config->error);
-	unlink(path);
-	arena_release(scratch);
-	return ok;
-}
-
 static device_t*
 load_device(const char* text)
 {
@@ -51,7 +22,7 @@ load_device(const char* text)
 	bool		ok = false;
 
 	memset(&c, 0, sizeof(c));
-	ok = load_text(text, &c, e, sizeof(e));
+	ok = ts_load_config_text(text, &c, e, sizeof(e));
 	ASSERT_MSG(ok, "config failed to load: %s -- got: %s", text, e);
 	return c.devices[0];
 }
@@ -60,7 +31,7 @@ load_device(const char* text)
 	do {										\
 		config_t	c = { 0 };						\
 		char		e[1024] = "";						\
-		ASSERT_FAILURE(load_text((text), &c, e, sizeof(e)));			\
+		ASSERT_FAILURE(ts_load_config_text((text), &c, e, sizeof(e)));			\
 		ASSERT_MSG(strstr(e, (fragment)) != NULL, "wanted '%s' in: %s",	\
 			   (fragment), e);						\
 	} while (0)
@@ -457,7 +428,7 @@ TEST(ActionLimits)
 	for (u32 i = 0; i < 256; i++)
 		n += (u32)snprintf(text + n, sizeof(text) - n, " (coil %u (on-read (set! self #t)))", i);
 	snprintf(text + n, sizeof(text) - n, ")");
-	ASSERT_SUCCESS(load_text(text, &cfg, err, sizeof(err)));
+	ASSERT_SUCCESS(ts_load_config_text(text, &cfg, err, sizeof(err)));
 	ASSERT_EQ(cfg.devices[0]->actions->count, 256);
 }
 
@@ -468,7 +439,7 @@ TEST(ActionDefinitionsAreSharedByDevicesAndSeparateInstances)
 	u16		value = 0;
 
 	memset(&c, 0, sizeof(c));
-	ASSERT_SUCCESS(load_text(SERVER COUNTER_ACTION
+	ASSERT_SUCCESS(ts_load_config_text(SERVER COUNTER_ACTION
 		"(device (unit-id 1) (holding 0 (static 0) (on-read (counter))))"
 		"(device (unit-id 2) (holding 0 (static 0) (on-read (counter))))", &c, e, sizeof(e)));
 	ASSERT_SUCCESS(read_first(c.devices[0], 1000, 3, 0, 1, &value) == 0 && value == 1);

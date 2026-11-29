@@ -8,6 +8,7 @@
 #include "mogbus.h"
 #include "os/os_time.h"
 #include "tests/tests_utils/test_support.h"
+#include "tests/tests_utils/test_config.h"
 #include <pthread.h>
 #include <sys/socket.h>
 #include <stdatomic.h>
@@ -166,34 +167,12 @@ coil_is(mogbus_client_t* c, uint16_t address, bool want, u32 within_ms)
 
 /* ---- config ---- */
 
-static bool
-load_text(const char* text, config_t* config, char* err, u32 err_size)
-{
-	char		path[] = "/tmp/mogbus-remote-cfg-XXXXXX";
-	arena_t*	persist = ARENA_ALLOC();
-	arena_t*	scratch = ARENA_ALLOC();
-	int		fd = mkstemp(path);
-	FILE*		f = fd >= 0 ? fdopen(fd, "wb") : NULL;
-	bool		ok;
-
-	if (!f)
-		return false;
-	fputs(text, f);
-	fclose(f);
-	ok = config_load(persist, scratch, path, config);
-	if (!ok)
-		snprintf(err, err_size, "%s", config->error);
-	unlink(path);
-	arena_release(scratch);
-	return ok;
-}
-
 #define EXPECT_ERROR(text, fragment)							\
 	do {										\
 		static config_t	c;							\
 		char		e[1024] = "";						\
 		memset(&c, 0, sizeof(c));						\
-		ASSERT_FAILURE(load_text((text), &c, e, sizeof(e)));			\
+		ASSERT_FAILURE(ts_load_config_text((text), &c, e, sizeof(e)));			\
 		ASSERT_MSG(strstr(e, (fragment)) != NULL, "wanted '%s' in: %s",	\
 			   (fragment), e);						\
 	} while (0)
@@ -208,7 +187,7 @@ TEST(RemoteConfigIsRead)
 
 	memset(&c, 0, sizeof(c));
 	/* Declared after the device that uses it: remotes are read first. */
-	ASSERT_EQ(load_text(DEVICE("(coil 1 (static #f) (on-write (remote-write \"b\" (holding 1) 2)))")
+	ASSERT_EQ(ts_load_config_text(DEVICE("(coil 1 (static #f) (on-write (remote-write \"b\" (holding 1) 2)))")
 			    "(remote \"a\" (mode udp) (host \"10.0.0.7\") (port 502) (unit-id 9) (timeout-ms 250) (retries 2)"
 			    " (byte-timeout-ms 40))\n"
 			    "(remote \"b\" (mode rtu) (path \"/dev/ttyUSB0\") (baud 19200) (parity even) (stop-bits 2))\n",
@@ -289,7 +268,7 @@ TEST(RemoteStatementsCompileInActionsDefinedActionsAndMachines)
 	char		e[1024] = "";
 
 	memset(&c, 0, sizeof(c));
-	ASSERT_EQ(load_text(REMOTE
+	ASSERT_EQ(ts_load_config_text(REMOTE
 			    "(define-action ping (remote-write \"plc\" (coil 2) #t (unit 3)))\n"
 			    DEVICE("(coil 1 (static #f) (on-write (ping)))"
 				   "(holding 2 (static 0) (on-read (var n 0)"

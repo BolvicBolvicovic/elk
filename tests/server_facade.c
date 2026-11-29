@@ -13,6 +13,7 @@
 #include "server/server_config.h"
 #endif
 #include "tests/tests_utils/test_support.h"
+#include "tests/tests_utils/test_config.h"
 #include "os/os_time.h"
 #include "vlib/arena.h"
 #include <poll.h>
@@ -209,43 +210,13 @@ TEST(ServerFacadeCheckTlsOnlyValidatesWhenEnabled)
 }
 
 #if WITH_CONFIG
-static void
-release_arena(void* arena)
-{
-	arena_release(arena);
-}
-
-static bool
-load_text(const char* text, config_t* config, char* err, u32 err_size)
-{
-	char		path[]  = "/tmp/mogbus-test-XXXXXX";
-	arena_t*	persist = ARENA_ALLOC();	/* kept: config points into it */
-	arena_t*	scratch = ARENA_ALLOC();
-	int		fd      = mkstemp(path);
-	bool		ok;
-
-	vtest_defer(release_arena, persist, __LINE__);	/* config points into it: ends with the test */
-	DEFER(ts_defer_arena_release, &scratch);
-	if (fd < 0)
-		return false;
-	DEFER(ts_defer_unlink, path);
-	ok = write(fd, text, strlen(text)) >= 0;
-	close(fd);
-	if (!ok)
-		return false;
-	ok = config_load(persist, scratch, path, config);
-	if (!ok)
-		snprintf(err, err_size, "%s", config->error);
-	return ok;
-}
-
 TEST(ServerOptionsFromConfigMapsEachTransport)
 {
 	config_t	c = { 0 };
 	char		err[256] = "";
 	server_options_t o;
 
-	ASSERT_EQ(load_text("(server (mode tcp) (bind \"0.0.0.0\") (port 1777) (seed 9) "
+	ASSERT_EQ(ts_load_config_text("(server (mode tcp) (bind \"0.0.0.0\") (port 1777) (seed 9) "
 			    "(idle-timeout-ms 500)) (device (unit-id 4) (holding 0))",
 			    &c, err, sizeof(err)));
 	o = server_options_from_config(&c, 0);
@@ -255,7 +226,7 @@ TEST(ServerOptionsFromConfigMapsEachTransport)
 	ASSERT_EQ(o.device_count == 1 && o.devices == c.devices && o.devices[0]->unit_id == 4);
 
 	memset(&c, 0, sizeof(c));
-	ASSERT_EQ(load_text("(server (mode rtu-tcp) (port 1888) (baud 19200) (frame-gap-ms 7) "
+	ASSERT_EQ(ts_load_config_text("(server (mode rtu-tcp) (port 1888) (baud 19200) (frame-gap-ms 7) "
 			    "(broadcast-execute on)) (device (unit-id 1) (holding 0))",
 			    &c, err, sizeof(err)));
 	o = server_options_from_config(&c, 0);
@@ -263,7 +234,7 @@ TEST(ServerOptionsFromConfigMapsEachTransport)
 	ASSERT_EQ(o.frame_gap_ms == 7 && o.broadcast_execute);
 
 	memset(&c, 0, sizeof(c));
-	ASSERT_EQ(load_text("(server (mode rtu-device) (path \"/dev/ttyS9\") (baud 9600) "
+	ASSERT_EQ(ts_load_config_text("(server (mode rtu-device) (path \"/dev/ttyS9\") (baud 9600) "
 			    "(parity even) (stop-bits 2) (strict-t15 on)) "
 			    "(device (unit-id 1) (holding 0))", &c, err, sizeof(err)));
 	o = server_options_from_config(&c, 0);
@@ -271,13 +242,13 @@ TEST(ServerOptionsFromConfigMapsEachTransport)
 	ASSERT_EQ(o.baud == 9600 && o.parity == PARITY_EVEN && o.stop_bits == 2 && o.strict_t15);
 
 	memset(&c, 0, sizeof(c));
-	ASSERT_EQ(load_text("(server (mode ascii-device) (path \"/dev/ttyS8\") (data-bits 7) "
+	ASSERT_EQ(ts_load_config_text("(server (mode ascii-device) (path \"/dev/ttyS8\") (data-bits 7) "
 			    "(parity even)) (device (unit-id 1) (holding 0))", &c, err, sizeof(err)));
 	o = server_options_from_config(&c, 0);
 	ASSERT_EQ(o.mode == SERVER_MODE_ASCII_DEVICE && o.data_bits == 7 && o.parity == PARITY_EVEN);
 
 	memset(&c, 0, sizeof(c));
-	ASSERT_EQ(load_text("(server (mode ascii-tcp) (port 1999)) (device (unit-id 1) (holding 0))",
+	ASSERT_EQ(ts_load_config_text("(server (mode ascii-tcp) (port 1999)) (device (unit-id 1) (holding 0))",
 			    &c, err, sizeof(err)));
 	o = server_options_from_config(&c, 0);
 	ASSERT_EQ(o.mode == SERVER_MODE_ASCII_TCP && o.port == 1999);
