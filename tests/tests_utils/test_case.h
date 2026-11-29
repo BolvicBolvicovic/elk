@@ -6,8 +6,6 @@
 #define TESTS_TESTS_UTILS_TEST_CASE_H
 
 #include "vtest.h"
-#include <setjmp.h>
-#include <stdio.h>
 
 static const char* test_case;
 
@@ -18,10 +16,8 @@ static const char* test_case;
 		if (!(eq))                                              \
 		{                                                       \
 			if (test_case)                                  \
-				fprintf(stderr, "case: %s\n", test_case);\
-			g_assert_ctx.line      = __LINE__;              \
-			g_assert_ctx.assertion = #eq;                   \
-			longjmp(g_assert_ctx.jmpbuffer, 1);             \
+				vtest_fail_msg(__LINE__, #eq, "case: %s", test_case); \
+			vtest_fail(__LINE__, #eq);                      \
 		}                                                       \
 	} while (0)
 

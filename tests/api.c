@@ -71,7 +71,8 @@ TEST(ApiCharTimingIsValidated)
 	mogbus_server_options_t	o = mogbus_server_options_defaults();
 
 	ASSERT_EQ(!o.char_timing);
-	mogbus_create(&ctx);
+	ASSERT_EQ(mogbus_create(&ctx) == MOGBUS_OK);
+	DEFER(ts_defer_destroy, ctx);
 	mogbus_add_device(ctx, 1, "d", &dev);
 	ASSERT_EQ(mogbus_device_add_point(dev, &p) == MOGBUS_OK);
 	o.char_timing = true;
@@ -82,7 +83,6 @@ TEST(ApiCharTimingIsValidated)
 		  strstr(mogbus_last_error(ctx), "needs a baud") != NULL);
 	o.baud = 9600;
 	ASSERT_EQ(mogbus_server_check(ctx, &o) == MOGBUS_OK);
-	mogbus_destroy(ctx);
 }
 
 TEST(ApiShowRegistersMsIsValidated)
@@ -93,7 +93,8 @@ TEST(ApiShowRegistersMsIsValidated)
 	mogbus_server_options_t	o = mogbus_server_options_defaults();
 	static const uint32_t	values[] = { 0, 1, 9, 10, 1000, 60000, 60001 };
 
-	mogbus_create(&ctx);
+	ASSERT_EQ(mogbus_create(&ctx) == MOGBUS_OK);
+	DEFER(ts_defer_destroy, ctx);
 	mogbus_add_device(ctx, 1, "d", &dev);
 	ASSERT_EQ(mogbus_device_add_point(dev, &p) == MOGBUS_OK);
 	for (size_t i = 0; i < sizeof(values) / sizeof(values[0]); i++)
@@ -105,7 +106,6 @@ TEST(ApiShowRegistersMsIsValidated)
 	o.show_registers_ms = 5;
 	ASSERT_EQ(mogbus_server_check(ctx, &o) == MOGBUS_ERR_INVALID &&
 		  strstr(mogbus_last_error(ctx), "show_registers_ms") != NULL);
-	mogbus_destroy(ctx);
 }
 
 TEST(ApiDevicesPointsAndValues)

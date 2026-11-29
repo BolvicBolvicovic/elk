@@ -1,6 +1,8 @@
 #define _GNU_SOURCE
 #include "tests/tests_utils/test_support.h"
 #include "tests/tests_utils/test_os.h"
+#include "mogbus.h"
+#include "vlib/arena.h"
 #include "modbus/ascii.h"
 #include "modbus/rtu.h"
 #include "os/os_time.h"
@@ -1029,4 +1031,57 @@ ts_ascii_recv_frames(int fd, u32 expected, u8* addrs, u8 (*pdus)[MODBUS_MAX_PDU]
 		}
 	}
 	return true;
+}
+
+void
+ts_defer_destroy(void* ctx)
+{
+	if (ctx)
+		mogbus_destroy(ctx);
+}
+
+void
+ts_defer_server_close(void* server)
+{
+	if (server)
+		mogbus_server_close(server);
+}
+
+void
+ts_defer_client_close(void* client)
+{
+	if (client)
+		mogbus_client_close(client);
+}
+
+void
+ts_defer_close_fd(void* fd)
+{
+	int* p = fd;
+
+	if (*p >= 0)
+	{
+		close(*p);
+		*p = -1;
+	}
+}
+
+void
+ts_defer_server_cleanup(void* server)
+{
+	ts_server_cleanup(server);
+}
+
+void
+ts_defer_arena_release(void* arena)
+{
+	if (arena)
+		arena_release(arena);
+}
+
+void
+ts_defer_unlink(void* path)
+{
+	if (((char*)path)[0])
+		unlink(path);
 }
