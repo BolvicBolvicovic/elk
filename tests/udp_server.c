@@ -312,16 +312,16 @@ TEST(UdpPortInUseFailsToStart)
 			       .flags = TS_CAPTURE_STDERR | TS_NULL_STDIN | TS_EXIT_IS_READY };
 	char*	    argv[3];
 	int	    status = 0;
-	bool	    ok;
 
 	server_start("", "(device (unit-id 1) (holding 0 (static 1)))\n");
+	DEFER(ts_defer_server_cleanup, &second);
 	argv[0] = (char*)(bin ? bin : "./mogbus");
 	argv[1] = g_fx.config;
 	argv[2] = NULL;
 	ASSERT_EQ(ts_server_start(&second, argv));
-	ok = ts_wait_pid(second.pid, &status, 5000);
+	ASSERT(ts_wait_pid(second.pid, &status, 5000));
 	second.pid = -1;
-	ts_server_cleanup(&second);
-	ASSERT_EQ(ok && WIFEXITED(status) && WEXITSTATUS(status) == 2);
+	ASSERT(WIFEXITED(status));
+	ASSERT_EQ(WEXITSTATUS(status), 2);
 	server_stop();
 }

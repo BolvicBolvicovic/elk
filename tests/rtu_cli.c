@@ -580,9 +580,11 @@ rtu_cli_pty_line_flags(const char* options, const char* devices, struct termios*
 	if (!bin)
 		bin = "./mogbus";
 	if (openpty(&master_fd, &slave_fd, name, NULL, NULL) < 0)
-		goto done;
+		return false;
+	DEFER(ts_defer_close_fd, &master_fd);
+	DEFER(ts_defer_close_fd, &slave_fd);
 	if (tcgetattr(slave_fd, &tio) != 0)
-		goto done;
+		return false;
 	cfmakeraw(&tio);
 	cfsetispeed(&tio, B19200);
 	cfsetospeed(&tio, B19200);
@@ -591,12 +593,10 @@ rtu_cli_pty_line_flags(const char* options, const char* devices, struct termios*
 	tio.c_cflag &= ~CMSPAR;
 #endif
 	tio.c_cflag |= CS7 | PARENB | PARODD | CSTOPB | CRTSCTS;
-	if (tcsetattr(slave_fd, TCSANOW, &tio) != 0)
-		goto done;
-	if (!rtu_cli_write_server_config("rtu-device", name, options, devices))
-		goto done;
-	if (!rtu_cli_verbose() && !rtu_cli_capture_stderr())
-		goto done;
+	if (tcsetattr(slave_fd, TCSANOW, &tio) != 0 ||
+	    !rtu_cli_write_server_config("rtu-device", name, options, devices) ||
+	    (!rtu_cli_verbose() && !rtu_cli_capture_stderr()))
+		return false;
 
 	argv[argc++] = (char*)bin;
 	argv[argc++] = fx->config;
@@ -604,7 +604,7 @@ rtu_cli_pty_line_flags(const char* options, const char* devices, struct termios*
 
 	pid = fork();
 	if (pid < 0)
-		goto done;
+		return false;
 	if (pid == 0)
 	{
 		close(master_fd);
@@ -642,11 +642,6 @@ rtu_cli_pty_line_flags(const char* options, const char* devices, struct termios*
 	}
 	fx->pid = -1;
 
-done:
-	if (master_fd >= 0)
-		close(master_fd);
-	if (slave_fd >= 0)
-		close(slave_fd);
 	rtu_cli_stop(); /* cleans config/stderr paths; the child was already reaped */
 	return ok;
 }
