@@ -88,8 +88,8 @@ read_holding_tcp(tcp_server_t* a, tcp_server_t* b, int fd, u16 tid, u16* value)
 	return true;
 }
 
-/* DEFER callbacks for servers that live in static storage. Every close is idempotent, but none may
- * run on a struct whose init was never reached, so each is registered right after a successful init. */
+/* DEFER callbacks for the servers. Every close is idempotent, but none may run on a struct whose
+ * init was never reached, so each is registered right after a successful init. */
 static void
 close_tcp(void* s)
 {
@@ -137,8 +137,8 @@ TEST(ServerObjectsTwoTcpServersInOneProcess)
 	arena_t*		arena = ARENA_ALLOC();
 	device_t*		dev_a = make_device(arena, 1, 0x1111);
 	device_t*		dev_b = make_device(arena, 1, 0x2222);
-	static tcp_server_t	sa;
-	static tcp_server_t	sb;
+	tcp_server_t	sa;
+	tcp_server_t	sb;
 	tcp_server_options_t	oa = tcp_options(&dev_a, 1, ts_free_port());
 	tcp_server_options_t	ob = tcp_options(&dev_b, 1, ts_free_port());
 	u16			va = 0;
@@ -179,7 +179,7 @@ TEST(ServerObjectsStepZeroIsNonblockingAndWaitIsBounded)
 {
 	arena_t*		arena = ARENA_ALLOC();
 	device_t*		dev   = make_device(arena, 1, 1);
-	static tcp_server_t	s;
+	tcp_server_t	s;
 	tcp_server_options_t	o = tcp_options(&dev, 1, ts_free_port());
 	u64			t0;
 	u64			elapsed;
@@ -205,8 +205,8 @@ TEST(ServerObjectsStopEndsSteppingAndCloseIsIdempotent)
 {
 	arena_t*		arena = ARENA_ALLOC();
 	device_t*		dev   = make_device(arena, 1, 1);
-	static tcp_server_t	s;
-	static tcp_server_t	again;
+	tcp_server_t	s;
+	tcp_server_t	again;
 	tcp_server_options_t	o = tcp_options(&dev, 1, ts_free_port());
 	u64			t0;
 
@@ -231,8 +231,8 @@ TEST(ServerObjectsInitFailureReportsAndLeavesNothingOpen)
 {
 	arena_t*		arena = ARENA_ALLOC();
 	device_t*		dev   = make_device(arena, 1, 1);
-	static tcp_server_t	first;
-	static tcp_server_t	second;
+	tcp_server_t	first;
+	tcp_server_t	second;
 	tcp_server_options_t	o = tcp_options(&dev, 1, ts_free_port());
 
 	DEFER(ts_defer_arena_release, &arena);
@@ -244,18 +244,19 @@ TEST(ServerObjectsInitFailureReportsAndLeavesNothingOpen)
 
 #ifndef _WIN32	/* a forked child and SIGTERM; the binary's stop request is covered by tcp_server.c */
 static tcp_server_t* volatile g_child_server;
-static pid_t g_child;		/* a child to kill and reap when the test ends; 0 once it is reaped */
 
+/* arg: a pid_t*, 0 when there is nothing to kill or the child is reaped. */
 static void
-kill_child(void* unused)
+kill_child(void* arg)
 {
-	(void)unused;
-	if (g_child > 0)
+	pid_t* pid = arg;
+
+	if (*pid > 0)
 	{
-		kill(g_child, SIGKILL);
-		waitpid(g_child, NULL, 0);
+		kill(*pid, SIGKILL);
+		waitpid(*pid, NULL, 0);
 	}
-	g_child = 0;
+	*pid = 0;
 }
 
 static void
@@ -279,14 +280,10 @@ TEST(ServerObjectsRunReturnsPromptlyWhenHostStopsFromSignalHandler)
 	ASSERT_EQ(dev != NULL && o.port != 0);
 	pid = fork();
 	ASSERT_EQ(pid >= 0);
-	if (pid > 0)
-	{
-		g_child = pid;
-	}
-	DEFER(kill_child, NULL);	/* the child never returns: it ends with _exit() */
+	DEFER(kill_child, &pid);	/* the child never returns: it ends with _exit() */
 	if (pid == 0)
 	{
-		static tcp_server_t	server;
+		tcp_server_t	server;
 		struct sigaction	sa = { 0 };
 
 		/* Same arrangement as the binary: the host owns the handler. */
@@ -309,7 +306,7 @@ TEST(ServerObjectsRunReturnsPromptlyWhenHostStopsFromSignalHandler)
 	t0 = os_now_ms();
 	kill(pid, SIGTERM);
 	ASSERT_EQ(ts_wait_pid(pid, &status, 1000));
-	g_child = 0;
+	pid = 0;
 	ASSERT_EQ(WIFEXITED(status) && WEXITSTATUS(status) == 0);
 	ASSERT_EQ(os_now_ms() - t0 < 500);
 }
@@ -352,8 +349,8 @@ TEST(ServerObjectsTwoRtuServersSteppedFromHostEndOnEofOrStop)
 	device_t*		dev_b = make_device(arena, 1, 0xBBBB);
 	int			pa[2];
 	int			pb[2];
-	static rtu_server_t	sa;
-	static rtu_server_t	sb;
+	rtu_server_t	sa;
+	rtu_server_t	sb;
 	rtu_server_t*		both[2] = { &sa, &sb };
 	rtu_server_options_t	oa = { .seed = 1, .frame_gap_ms = 2, .devices = &dev_a, .device_count = 1 };
 	rtu_server_options_t	ob = { .seed = 1, .frame_gap_ms = 2, .devices = &dev_b, .device_count = 1 };
@@ -400,7 +397,7 @@ TEST(ServerObjectsAsciiServerSteppedFromHost)
 	arena_t*		arena = ARENA_ALLOC();
 	device_t*		dev   = make_device(arena, 1, 0x0A0B);
 	int			fds[2];
-	static ascii_server_t	s;
+	ascii_server_t	s;
 	ascii_server_options_t	o = { .seed = 1, .devices = &dev, .device_count = 1 };
 	u8			req[] = { FC_READ_HOLDING_REGISTERS, 0x00, 0x00, 0x00, 0x01 };
 	u8			resp[MODBUS_MAX_PDU];
@@ -439,8 +436,8 @@ TEST(ServerObjectsRtuTcpAndAsciiTcpStopAndReopen)
 {
 	arena_t*			arena = ARENA_ALLOC();
 	device_t*			dev   = make_device(arena, 1, 1);
-	static rtu_tcp_server_t		r;
-	static ascii_tcp_server_t	a;
+	rtu_tcp_server_t		r;
+	ascii_tcp_server_t	a;
 	rtu_tcp_server_options_t	ro = { .bind_address = "127.0.0.1", .port = ts_free_port(),
 					       .seed = 1, .devices = &dev, .device_count = 1 };
 	ascii_tcp_server_options_t	ao = { .bind_address = "127.0.0.1", .port = ts_free_port(),
@@ -479,25 +476,18 @@ TEST(ServerObjectsRtuTcpAndAsciiTcpStopAndReopen)
 #define TLS_CLIENT_CERT	"tests/tls/client.pem"
 #define TLS_CLIENT_KEY	"tests/tls/client.key"
 
-/* Runs in a forked child: the blocking TLS client needs the parent's loop to
- * keep stepping the servers while it handshakes. */
-static pid_t g_tls_pids[2];	/* children still to be reaped; 0 once reaped */
-
+/* arg: a pid_t[2], an entry 0 when the child is reaped. */
 static void
-kill_tls_children(void* unused)
+kill_tls_children(void* arg)
 {
-	(void)unused;
+	pid_t* pids = arg;
+
 	for (u32 i = 0; i < 2; i++)
-	{
-		if (g_tls_pids[i] > 0)
-		{
-			kill(g_tls_pids[i], SIGKILL);
-			waitpid(g_tls_pids[i], NULL, 0);
-		}
-		g_tls_pids[i] = 0;
-	}
+		kill_child(&pids[i]);
 }
 
+/* Runs in a forked child: the blocking TLS client needs the parent's loop to
+ * keep stepping the servers while it handshakes. */
 static void
 tls_child(u16 port, u16 expected)
 {
@@ -522,10 +512,11 @@ TEST(ServerObjectsTwoTlsServersInOneProcessKeepSeparateSessionPools)
 	arena_t*		arena = ARENA_ALLOC();
 	device_t*		dev_a = make_device(arena, 1, 0x1234);
 	device_t*		dev_b = make_device(arena, 1, 0x5678);
-	static tcp_server_t	sa;
-	static tcp_server_t	sb;
+	tcp_server_t	sa;
+	tcp_server_t	sb;
 	tcp_server_options_t	oa = tcp_options(&dev_a, 1, ts_free_port());
 	tcp_server_options_t	ob = tcp_options(&dev_b, 1, ts_free_port());
+	pid_t			pids[2] = { 0, 0 };
 	bool			done[2] = { false, false };
 	bool			ok[2]   = { false, false };
 	u64			deadline = os_now_ms() + 5000;
@@ -541,15 +532,15 @@ TEST(ServerObjectsTwoTlsServersInOneProcessKeepSeparateSessionPools)
 	DEFER(close_tcp, &sa);
 	ASSERT_EQ(tcp_server_init(&sb, &ob), 0);
 	DEFER(close_tcp, &sb);
-	DEFER(kill_tls_children, NULL);
+	DEFER(kill_tls_children, pids);
 
-	g_tls_pids[0] = fork();
-	ASSERT_EQ(g_tls_pids[0] >= 0);
-	if (g_tls_pids[0] == 0)
+	pids[0] = fork();
+	ASSERT_EQ(pids[0] >= 0);
+	if (pids[0] == 0)
 		tls_child(oa.port, 0x1234);
-	g_tls_pids[1] = fork();
-	ASSERT_EQ(g_tls_pids[1] >= 0);
-	if (g_tls_pids[1] == 0)
+	pids[1] = fork();
+	ASSERT_EQ(pids[1] >= 0);
+	if (pids[1] == 0)
 		tls_child(ob.port, 0x5678);
 
 	while ((!done[0] || !done[1]) && os_now_ms() < deadline)
@@ -560,10 +551,10 @@ TEST(ServerObjectsTwoTlsServersInOneProcessKeepSeparateSessionPools)
 		{
 			int status = 0;
 
-			if (!done[i] && waitpid(g_tls_pids[i], &status, WNOHANG) == g_tls_pids[i])
+			if (!done[i] && waitpid(pids[i], &status, WNOHANG) == pids[i])
 			{
 				done[i] = true;
-				g_tls_pids[i] = 0;
+				pids[i] = 0;
 				ok[i] = WIFEXITED(status) && WEXITSTATUS(status) == 0;
 			}
 		}

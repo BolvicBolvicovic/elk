@@ -55,9 +55,6 @@ struct raw_t
 	u32		stall_ms;
 };
 
-static fx_t	fixture;
-static raw_t	raw;
-
 static void*
 server_thread(void* arg)
 {
@@ -124,8 +121,7 @@ fx_start(fx_t* fx, mogbus_mode_t mode, bool tls)
 	       server_up(fx);
 }
 
-/* Stops the server and destroys the context; safe to call twice. A DEFER callback runs after the
- * test function has returned, so the fixture is static. */
+/* Stops the server and destroys the context; safe to call twice and on a half-started fixture. */
 static void
 fx_stop(void* arg)
 {
@@ -271,19 +267,19 @@ TEST(ClientRemainingCallsOverNetworkModes)
 					       MOGBUS_MODE_ASCII_TCP, MOGBUS_MODE_RTU_UDP,
 					       MOGBUS_MODE_ASCII_UDP };
 
-	DEFER(fx_stop, &fixture);
 	for (size_t i = 0; i < sizeof(modes) / sizeof(modes[0]); i++)
 	{
 		mogbus_client_t*	c;
+		fx_t			fixture = { 0 };
 		char			label[32];
 
+		DEFER(fx_stop, &fixture);
 		snprintf(label, sizeof(label), "mode %d", (int)modes[i]);
 		test_case = label;
 		ASSERT_EQ(fx_start(&fixture, modes[i], false));
 		c = client_for(&fixture);
 		ASSERT_EQ(c != NULL);
 		exercise_remaining_calls(c);
-		fx_stop(&fixture);
 	}
 	test_case = 0;
 }
@@ -428,7 +424,7 @@ raw_start(raw_t* r)
 }
 
 /* Closes the client, ends the thread and the listener, then clears *r; safe to call twice and on a
- * raw_t that never started (DEFER callback: r is static). */
+ * raw_t that never started. */
 static void
 raw_stop(void* arg)
 {
@@ -488,6 +484,7 @@ TEST(ClientRepliesAreValidatedStrictly)
 	mogbus_client_file_record_t rec = { .file = 1, .record = 0, .length = 1, .values = w };
 	const uint8_t	canopen[] = { 0x00, 0x00, 0x05, 0x20, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 };
 
+	raw_t			raw = { 0 };
 	DEFER(raw_stop, &raw);
 	raw_reply(&raw, bad_status, sizeof(bad_status));
 	raw_reply(&raw, bad_diag_sub, sizeof(bad_diag_sub));
@@ -543,6 +540,7 @@ TEST(ClientByteTimeout)
 	uint16_t	v = 0;
 	u64		start;
 
+	raw_t			raw = { 0 };
 	DEFER(raw_stop, &raw);
 	/* A gap inside the reply longer than the byte timeout fails at once, well before timeout_ms. */
 	raw_reply(&raw, reply, sizeof(reply));
@@ -587,6 +585,7 @@ TEST(ClientHostNames)
 	mogbus_client_t*	c = NULL;
 	uint16_t		v = 0;
 
+	fx_t			fixture = { 0 };
 	DEFER(fx_stop, &fixture);
 	ASSERT_EQ(fx_start(&fixture, MOGBUS_MODE_TCP, false));
 	o.host       = "localhost";	/* may resolve to ::1 first: the next address is tried */
@@ -638,6 +637,7 @@ TEST(ClientTlsMutualAuthentication)
 	mogbus_client_options_t	o;
 	mogbus_client_t*	c = NULL;
 
+	fx_t			fixture = { 0 };
 	DEFER(fx_stop, &fixture);
 	ASSERT_EQ(fx_start(&fixture, MOGBUS_MODE_TCP, true));
 	o = tls_options(&fixture);
@@ -664,6 +664,7 @@ TEST(ClientTlsRejectsWhatItCannotTrust)
 	mogbus_client_t*	c = NULL;
 	uint16_t		v = 0;
 
+	fx_t			fixture = { 0 };
 	DEFER(fx_stop, &fixture);
 	ASSERT_EQ(fx_start(&fixture, MOGBUS_MODE_TCP, true));
 
@@ -715,6 +716,7 @@ TEST(ClientTlsAgainstPlainServerFailsCleanly)
 	uint16_t		v = 0;
 	mogbus_result_t		r;
 
+	fx_t			fixture = { 0 };
 	DEFER(fx_stop, &fixture);
 	ASSERT_EQ(fx_start(&fixture, MOGBUS_MODE_TCP, false));
 	o = tls_options(&fixture);
@@ -741,12 +743,12 @@ TEST(ClientTlsDefaultPort)
 
 TEST(ProbeEchoesOverTls)
 {
+	fx_t			fixture = { 0 };
 	mogbus_server_options_t	o = mogbus_server_options_defaults();
 	mogbus_device_t*	dev;
 
 	/* A TLS server without client certificates: a real FC 08 echo over TLS. */
 	DEFER(fx_stop, &fixture);
-	memset(&fixture, 0, sizeof(fixture));
 	fixture.port = ts_free_port();
 	mogbus_create(&fixture.ctx);
 	ASSERT_EQ(fixture.ctx != NULL);
@@ -812,6 +814,7 @@ walk_ids(const uint8_t* objects, size_t len, uint8_t* ids, size_t* count)
 
 TEST(ClientConfiguredValuesAndDeviceIdFollowUp)
 {
+	fx_t			fixture = { 0 };
 	char			path[64];
 	char			text[2048];
 	char			big[3][201];
@@ -848,7 +851,6 @@ TEST(ClientConfiguredValuesAndDeviceIdFollowUp)
 	fclose(f);
 
 	ASSERT_EQ(mogbus_create(&ctx), MOGBUS_OK);
-	memset(&fixture, 0, sizeof(fixture));
 	fixture.ctx = ctx;
 	DEFER(fx_stop, &fixture);
 	ASSERT_EQ(mogbus_load_config(ctx, path), MOGBUS_OK);

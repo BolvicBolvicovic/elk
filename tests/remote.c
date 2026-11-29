@@ -28,9 +28,6 @@ struct svc_t
 	atomic_bool		stop;
 };
 
-static svc_t	plc;
-static svc_t	primary;
-
 static void*
 svc_thread(void* arg)
 {
@@ -109,7 +106,7 @@ main_start(svc_t* s, const char* text, char* error, size_t error_cap)
 	return s->running;
 }
 
-/* Safe to call twice. A DEFER callback runs after the test function has returned: the svc_t are static. */
+/* Safe to call twice and on a service that never started. */
 static void
 svc_stop(void* arg)
 {
@@ -331,6 +328,8 @@ config_text(char* out, size_t cap, u16 plc_port, u16 main_port, const char* opti
 
 TEST(RemoteWriteAndReadReachThePlc)
 {
+	svc_t			plc = { 0 };
+	svc_t			primary = { 0 };
 	char			text[2048];
 	char			error[1024] = "";
 	mogbus_client_t*	slave;
@@ -381,6 +380,8 @@ TEST(RemoteWriteAndReadReachThePlc)
 
 TEST(RemoteUnreachableNeverBlocksTheSlave)
 {
+	svc_t			plc = { 0 };
+	svc_t			primary = { 0 };
 	char			text[2048];
 	char			error[1024] = "";
 	mogbus_client_t*	slave;
@@ -421,6 +422,8 @@ TEST(RemoteUnreachableNeverBlocksTheSlave)
 
 TEST(RemoteDeadPortFailsFastAndRecovers)
 {
+	svc_t			plc = { 0 };
+	svc_t			primary = { 0 };
 	char			text[2048];
 	char			error[1024] = "";
 	mogbus_client_t*	slave;
@@ -456,7 +459,6 @@ TEST(RemoteDeadPortFailsFastAndRecovers)
 		mogbus_device_t*	dev;
 		mogbus_server_options_t	o = mogbus_server_options_defaults();
 
-		memset(&plc, 0, sizeof(plc));
 		mogbus_create(&plc.ctx);
 		mogbus_add_device(plc.ctx, 1, "plc", &dev);
 		ASSERT_EQ(dev && add_point(dev, MOGBUS_HOLDING, 5, 0) && add_point(dev, MOGBUS_COIL, 4, 0) &&
@@ -477,6 +479,8 @@ TEST(RemoteDeadPortFailsFastAndRecovers)
 
 TEST(RemoteMachineReadsIntoAVariableAndAPoint)
 {
+	svc_t			plc = { 0 };
+	svc_t			primary = { 0 };
 	char			text[2048];
 	char			error[1024] = "";
 	mogbus_client_t*	slave;
@@ -510,6 +514,8 @@ TEST(RemoteMachineReadsIntoAVariableAndAPoint)
 
 TEST(RemoteDeclaredWithTheApiIsUsableFromAConfig)
 {
+	svc_t			plc = { 0 };
+	svc_t			primary = { 0 };
 	mogbus_client_options_t	o = mogbus_client_options_defaults();
 	mogbus_client_t*	slave;
 	mogbus_client_t*	direct;
@@ -521,7 +527,6 @@ TEST(RemoteDeclaredWithTheApiIsUsableFromAConfig)
 	DEFER(svc_stop, &plc);
 	ASSERT_EQ(plc_start(&plc, true));
 	DEFER(svc_stop, &primary);
-	memset(&primary, 0, sizeof(primary));
 	mogbus_create(&primary.ctx);
 	o.port = plc.port;
 	ASSERT_EQ(mogbus_context_add_remote(primary.ctx, "plc", &o, 1), MOGBUS_OK);
@@ -590,6 +595,8 @@ http_get(u16 port, const char* path, char* out, size_t cap)
 
 TEST(RemoteStateIsOnTheMetricsAndTheControlApi)
 {
+	svc_t			plc = { 0 };
+	svc_t			primary = { 0 };
 	char		text[2048];
 	char		error[1024] = "";
 	char		body[8192];

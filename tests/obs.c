@@ -16,7 +16,7 @@
 #include <unistd.h>
 #endif
 
-/* DEFER callback: obs lives in static storage because cleanups run after the test function returned. */
+/* DEFER callback; net_obs_t holds the connection buffers (over 100 KB), so the tests keep it static, off the stack. */
 static void
 obs_close(void* obs)
 {

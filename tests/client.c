@@ -35,8 +35,6 @@ struct fx_t
 	atomic_int		silent_hits;
 };
 
-static fx_t fixture;
-
 /* One request on unit 1; *n gets the reply length. */
 static mogbus_result_t
 ask(mogbus_client_t* c, uint8_t fc, const uint8_t* data, size_t data_len, uint8_t* reply, size_t reply_cap, size_t* n)
@@ -169,8 +167,7 @@ fx_start(fx_t* fx, mogbus_mode_t mode)
 	       server_up(fx);
 }
 
-/* Stops the server and destroys the context; safe to call twice. A DEFER callback runs after the
- * test function has returned, so the fixture is static. */
+/* Stops the server and destroys the context; safe on a half-started fixture. */
 static void
 fx_stop(void* arg)
 {
@@ -341,6 +338,7 @@ TEST(ClientArgumentChecks)
 TEST(ClientTcpEveryCall)
 {
 	mogbus_client_t*	c;
+	fx_t			fixture = { 0 };
 
 	DEFER(fx_stop, &fixture);
 	ASSERT_EQ(fx_start(&fixture, MOGBUS_MODE_TCP));
@@ -362,15 +360,15 @@ TEST(ClientFramingOverNetworkModes)
 	for (size_t m = 0; m < sizeof(modes) / sizeof(modes[0]); m++)
 	{
 		mogbus_client_t*	c;
+		fx_t			fixture = { 0 };
 
 		test_case = names[m];
 		DEFER(fx_stop, &fixture);
-	ASSERT_EQ(fx_start(&fixture, modes[m]));
+		ASSERT_EQ(fx_start(&fixture, modes[m]));
 		c = client_for(&fixture, 0);
 		DEFER(ts_defer_client_close, &c);
 		ASSERT_EQ(c != NULL);
 		exercise_all_calls(c);
-		fx_stop(&fixture);
 	}
 	test_case = NULL;
 }
@@ -381,6 +379,7 @@ TEST(ClientExceptionReply)
 	uint16_t		regs[4];
 	size_t			n = 9;
 	uint8_t			reply[4];
+	fx_t			fixture = { 0 };
 
 	DEFER(fx_stop, &fixture);
 	ASSERT_EQ(fx_start(&fixture, MOGBUS_MODE_TCP));
@@ -407,6 +406,7 @@ TEST(ClientTimeoutRetriesAndRecovery)
 	uint16_t		regs[1];
 	size_t			n = 0;
 	u64			t0;
+	fx_t			fixture = { 0 };
 
 	DEFER(fx_stop, &fixture);
 	ASSERT_EQ(fx_start(&fixture, MOGBUS_MODE_TCP));
@@ -433,6 +433,7 @@ TEST(ClientUdpTimeoutThenWorks)
 	mogbus_client_t*	c;
 	uint16_t		regs[1];
 	size_t			n = 0;
+	fx_t			fixture = { 0 };
 
 	DEFER(fx_stop, &fixture);
 	ASSERT_EQ(fx_start(&fixture, MOGBUS_MODE_UDP));
@@ -446,6 +447,7 @@ TEST(ClientReconnectsAfterServerRestart)
 {
 	mogbus_client_t*	c;
 	uint16_t		regs[1];
+	fx_t			fixture = { 0 };
 
 	DEFER(fx_stop, &fixture);
 	ASSERT_EQ(fx_start(&fixture, MOGBUS_MODE_TCP));
@@ -472,6 +474,7 @@ TEST(ClientRawRequestAndBroadcast)
 	size_t			n = 99;
 	uint8_t			data[252];
 	uint16_t		regs[1];
+	fx_t			fixture = { 0 };
 
 	DEFER(fx_stop, &fixture);
 	ASSERT_EQ(fx_start(&fixture, MOGBUS_MODE_RTU_TCP));
@@ -502,9 +505,9 @@ serial_round_trip(mogbus_mode_t server_mode, mogbus_mode_t client_mode)
 	mogbus_client_t*	c = NULL;
 	uint16_t		regs[2];
 	uint16_t		w = 77;
+	fx_t			fixture = { 0 };
 
 	ASSERT_EQ(mogbus_create(&ctx), MOGBUS_OK);
-	memset(&fixture, 0, sizeof(fixture));
 	fixture.ctx = ctx;
 	DEFER(fx_stop, &fixture);
 	mogbus_add_device(ctx, 1, "serial", &dev);
@@ -569,6 +572,7 @@ TEST(ClientIsIndependentOfAnyContext)
 	mogbus_client_t*	b;
 	uint16_t		x[1];
 	uint16_t		y[1];
+	fx_t			fixture = { 0 };
 
 	DEFER(fx_stop, &fixture);
 	ASSERT_EQ(fx_start(&fixture, MOGBUS_MODE_TCP));

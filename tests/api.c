@@ -1188,28 +1188,6 @@ sink_fn(void* user, mogbus_log_level_t level, const char* message)
 	snprintf(s->last, sizeof(s->last), "%s", message);
 }
 
-/* A descriptor or context in static storage, released once: the test closes it on purpose in the
- * middle (and checks what that does), the DEFER cleans up when it never got there. */
-static void
-close_slot(void* slot)
-{
-	int* fd = slot;
-
-	if (*fd >= 0)
-		close(*fd);
-	*fd = -1;
-}
-
-static void
-destroy_slot(void* slot)
-{
-	mogbus_t** ctx = slot;
-
-	if (*ctx)
-		mogbus_destroy(*ctx);
-	*ctx = NULL;
-}
-
 /* The sink and the level are process-wide and the sink points into the test's frame. */
 static void
 reset_log(void* unused)
@@ -2318,21 +2296,16 @@ TEST(ApiFrameHookSeesRewritesAndDropsFramesOnEveryTransport)
 		{ "tx-too-long", { { .action = FRAME_PASS }, { .action = FRAME_TOO_LONG } },              -1,     2, true,  false },
 		{ "rx-bad-sum",  { { .action = FRAME_BAD_CHECKSUM }, { .action = FRAME_PASS } },          -1,     1, false, true  },
 	};
-	/* Static slots: this test runs a few dozen servers, more than a DEFER stack holds. */
-	static mogbus_t*	ctx;
-	static int		pair[2] = { -1, -1 };
-	static int		sock = -1;
 	char name[64];
 
-	DEFER(destroy_slot, &ctx);
-	DEFER(close_slot, &pair[0]);
-	DEFER(close_slot, &pair[1]);
-	DEFER(close_slot, &sock);
 	DEFER(reset_log, NULL);
 	for (u32 m = 0; m < sizeof(modes) / sizeof(modes[0]); m++)
 	{
 		for (u32 c = 0; c < sizeof(cases) / sizeof(cases[0]); c++)
 		{
+			mogbus_t*	ctx = NULL;
+			int		pair[2] = { -1, -1 };
+			int		sock = -1;
 			mogbus_device_t* dev = NULL;
 			mogbus_point_t	p0 = holding(0, 0x1111);
 			mogbus_point_t	p1 = holding(1, 0x2222);
@@ -2349,6 +2322,10 @@ TEST(ApiFrameHookSeesRewritesAndDropsFramesOnEveryTransport)
 #endif
 			snprintf(name, sizeof(name), "%s %s", modes[m].name, cases[c].name);
 			test_case = name;
+			DEFER(ts_defer_close_fd, &pair[0]);
+			DEFER(ts_defer_close_fd, &pair[1]);
+			DEFER(ts_defer_close_fd, &sock);
+			DEFER(ts_defer_destroy, &ctx);
 			ASSERT_EQ(mogbus_create(&ctx), MOGBUS_OK);
 			mogbus_add_device(ctx, 1, "frames", &dev);
 			memset(&frame_log, 0, sizeof(frame_log));
@@ -2407,10 +2384,6 @@ TEST(ApiFrameHookSeesRewritesAndDropsFramesOnEveryTransport)
 
 			mogbus_set_log_sink(NULL, NULL);
 			mogbus_server_close(server);
-			close_slot(&sock);
-			close_slot(&pair[0]);
-			close_slot(&pair[1]);
-			destroy_slot(&ctx);
 		}
 	}
 	test_case = 0;
@@ -2678,7 +2651,7 @@ TEST(ApiConnectionHookReportsOpenAndCloseOnTcpTransports)
 
 	for (u32 m = 0; m < ARRAY_COUNT(modes); m++)
 	{
-		static mogbus_t*	ctx;
+		mogbus_t*		ctx = NULL;
 		mogbus_device_t*	dev = NULL;
 		mogbus_point_t		p0  = holding(0, 0x1111);
 		mogbus_server_options_t	o   = mogbus_server_options_defaults();
@@ -2686,11 +2659,15 @@ TEST(ApiConnectionHookReportsOpenAndCloseOnTcpTransports)
 		char			peer[64];
 		char			peer2[64];
 		uint64_t		id1;
-		static int		c1 = -1, c2 = -1, c3 = -1, c4 = -1;
+		int			c1 = -1, c2 = -1, c3 = -1, c4 = -1;
 
 		test_case = modes[m].name;
 		memset(&conn_log, 0, sizeof(conn_log));
-		DEFER(destroy_slot, &ctx);
+		DEFER(ts_defer_close_fd, &c1);
+		DEFER(ts_defer_close_fd, &c2);
+		DEFER(ts_defer_close_fd, &c3);
+		DEFER(ts_defer_close_fd, &c4);
+		DEFER(ts_defer_destroy, &ctx);
 		ASSERT_EQ(mogbus_create(&ctx) == MOGBUS_OK);
 		ASSERT_EQ(mogbus_add_device(ctx, 1, "conn", &dev) == MOGBUS_OK && mogbus_device_add_point(dev, &p0) == MOGBUS_OK);
 		o.mode            = modes[m].mode;
@@ -2703,7 +2680,6 @@ TEST(ApiConnectionHookReportsOpenAndCloseOnTcpTransports)
 
 		/* Open, then the client leaves. */
 		c1 = ts_connect_loopback(o.port, AF_INET, 1000);
-		DEFER(close_slot, &c1);
 		ASSERT_EQ(c1 >= 0);
 		conn_local_peer(c1, peer, sizeof(peer));
 		ASSERT_EQ(conn_wait(server, 1));
@@ -2713,14 +2689,13 @@ TEST(ApiConnectionHookReportsOpenAndCloseOnTcpTransports)
 		id1 = conn_log.ev[0].id;
 		ASSERT_EQ(frame_roundtrip(server, modes[m].mode, c1) == 0x1111);
 		ASSERT_EQ(conn_log.n == 1);
-		close_slot(&c1);
+		ts_defer_close_fd(&c1);
 		ASSERT_EQ(conn_wait(server, 2));
 		ASSERT_EQ(!conn_log.ev[1].connected && conn_log.ev[1].id == id1 && conn_log.ev[1].reason == MOGBUS_CLOSE_PEER);
 		ASSERT_EQ(strcmp(conn_log.ev[1].peer, peer) == 0);
 
 		/* The slot is reused by the next client: a new id; it idles out. */
 		c2 = ts_connect_loopback(o.port, AF_INET, 1000);
-		DEFER(close_slot, &c2);
 		ASSERT_EQ(c2 >= 0);
 		conn_local_peer(c2, peer2, sizeof(peer2));
 		ASSERT_EQ(conn_wait(server, 3));
@@ -2728,22 +2703,20 @@ TEST(ApiConnectionHookReportsOpenAndCloseOnTcpTransports)
 		ASSERT_EQ(conn_wait(server, 4));
 		ASSERT_EQ(!conn_log.ev[3].connected && conn_log.ev[3].id == conn_log.ev[2].id);
 		ASSERT_EQ(conn_log.ev[3].reason == MOGBUS_CLOSE_IDLE_TIMEOUT);
-		close_slot(&c2);
+		ts_defer_close_fd(&c2);
 
 		/* A connection made while no hook is installed is never announced, nor is its close. */
 		ASSERT_EQ(mogbus_server_set_connection_hook(server, NULL, NULL) == MOGBUS_OK);
 		c4 = ts_connect_loopback(o.port, AF_INET, 1000);
-		DEFER(close_slot, &c4);
 		ASSERT_EQ(c4 >= 0);
 		conn_steps(server, 100);
 		ASSERT_EQ(mogbus_server_set_connection_hook(server, conn_hook, NULL) == MOGBUS_OK);
-		close_slot(&c4);
+		ts_defer_close_fd(&c4);
 		conn_steps(server, 100);
 		ASSERT_EQ(conn_log.n == 4);
 
 		/* Closing the server reports the client that is still connected. */
 		c3 = ts_connect_loopback(o.port, AF_INET, 1000);
-		DEFER(close_slot, &c3);
 		ASSERT_EQ(c3 >= 0);
 		ASSERT_EQ(conn_wait(server, 5));
 		ASSERT_EQ(conn_log.ev[4].connected);
@@ -2751,8 +2724,8 @@ TEST(ApiConnectionHookReportsOpenAndCloseOnTcpTransports)
 		ASSERT_EQ(conn_log.n == 6);
 		ASSERT_EQ(!conn_log.ev[5].connected && conn_log.ev[5].id == conn_log.ev[4].id);
 		ASSERT_EQ(conn_log.ev[5].reason == MOGBUS_CLOSE_SERVER_STOP && conn_log.ev[5].server == server);
-		close_slot(&c3);
-		destroy_slot(&ctx);
+		ts_defer_close_fd(&c3);
+		ts_defer_destroy(&ctx);
 		ASSERT_EQ(conn_log.n == 6);
 	}
 	test_case = 0;

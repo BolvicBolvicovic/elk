@@ -16,7 +16,6 @@ enum
 
 typedef struct fx_t fx_t;
 
-/* One fixture, static because a DEFER callback runs after the test function has returned. */
 struct fx_t
 {
 	mogbus_t*		ctx;
@@ -24,8 +23,6 @@ struct fx_t
 	client_t*		client;
 	u16			port;
 };
-
-static fx_t fixture;
 
 static bool
 fx_start(fx_t* fx, mogbus_mode_t mode)
@@ -53,7 +50,7 @@ fx_start(fx_t* fx, mogbus_mode_t mode)
 	return fx->server != NULL;
 }
 
-/* Releases whatever the fixture holds; safe to call twice and on a half-started fixture. */
+/* Releases whatever the fixture holds; safe on a half-started fixture. */
 static void
 fx_stop(void* arg)
 {
@@ -121,14 +118,15 @@ TEST(StepReadAcrossFramings)
 		{ CLIENT_ASCII_UDP, MOGBUS_MODE_ASCII_UDP, "ascii-udp" },
 	};
 
-	DEFER(fx_stop, &fixture);
 	for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); i++)
 	{
+		fx_t		fixture = { 0 };
 		client_t*	c;
 		u8		reply[253];
 		u32		n = 0;
 		u32		steps;
 
+		DEFER(fx_stop, &fixture);
 		test_case = cases[i].name;
 		ASSERT_EQ(fx_start(&fixture, cases[i].s));
 		c = client_open(&fixture, cases[i].c, fixture.port, 1000, 0);
@@ -142,7 +140,6 @@ TEST(StepReadAcrossFramings)
 		/* The connection is reused for the next request. */
 		ASSERT_EQ(client_begin(c, 1, read_holding_0_2, sizeof(read_holding_0_2)) == CLIENT_OK);
 		ASSERT_EQ(drive(c, &fixture, reply, &n, &steps) == CLIENT_OK && n == 6);
-		fx_stop(&fixture);
 	}
 	test_case = NULL;
 }
@@ -154,6 +151,7 @@ TEST(StepReportsAnExceptionAndAnInvalidRequest)
 	u32		n = 0;
 	u32		steps;
 	const u8	bad[] = { 0x03, 0x01, 0x00, 0x00, 0x01 };	/* holding 256: no such point */
+	fx_t		fixture = { 0 };
 
 	DEFER(fx_stop, &fixture);
 	ASSERT_EQ(fx_start(&fixture, MOGBUS_MODE_TCP));
@@ -175,6 +173,7 @@ TEST(StepConnectRefusedFailsWithoutBlocking)
 	u32		n = 0;
 	u32		steps;
 	u64		start = os_now_ms();
+	fx_t		fixture = { 0 };
 
 	DEFER(fx_stop, &fixture);
 	c = client_open(&fixture, CLIENT_TCP, ts_free_port(), 5000, 0);
@@ -198,6 +197,7 @@ TEST(StepTimesOutAndRetries)
 	u32		n = 0;
 	u32		steps;
 	u64		start;
+	fx_t		fixture = { 0 };
 
 	/* A server that is never stepped accepts nothing and answers nothing. */
 	DEFER(fx_stop, &fixture);
@@ -223,6 +223,7 @@ TEST(StepCancelAllowsANewRequest)
 	u8		reply[253];
 	u32		n = 0;
 	u32		steps;
+	fx_t		fixture = { 0 };
 
 	DEFER(fx_stop, &fixture);
 	ASSERT_EQ(fx_start(&fixture, MOGBUS_MODE_TCP));
