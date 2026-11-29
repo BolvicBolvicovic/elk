@@ -86,6 +86,7 @@ TEST(ServerFacadeTcpServesOneRequestThenStops)
 	DEFER(facade_close, s);
 	ASSERT_EQ(server_pty_name(s), NULL);
 	fd = ts_connect_loopback(o.port, AF_INET, 1000);
+	DEFER(ts_defer_close_fd, &fd);
 	ASSERT_EQ(fd >= 0);
 	ASSERT_EQ(ts_mbap_send(fd, 1, 7, READ_HOLDING, sizeof(READ_HOLDING)));
 	ASSERT_EQ(pump(s, fd));
@@ -97,7 +98,7 @@ TEST(ServerFacadeTcpServesOneRequestThenStops)
 	ASSERT_EQ(server_step(s, 0), NET_STEP_DONE);
 	server_close(s);
 	server_close(s);
-	close(fd);
+	ts_defer_close_fd(&fd);
 
 	/* The listener is gone: the port can be taken again, and a busy port reports 2. */
 	ASSERT_EQ(server_init(s, &o), 0);
