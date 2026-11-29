@@ -1335,6 +1335,7 @@ TEST(NetDropFaultStillAppliesWrites)
 	u8	 resp[MODBUS_MAX_PDU];
 	u32	 len     = 0;
 	bool	 dropped = false;
+	bool	 served  = false;
 
 	ASSERT(server_start("(seed 1)",
 			    "(device (unit-id 1) (holding 0 (static 0))\n"
@@ -1351,15 +1352,13 @@ TEST(NetDropFaultStillAppliesWrites)
 	ASSERT(dropped);
 
 	/* Read until a response gets through, then check the write took effect. */
-	for (u32 i = 0; i < NET_MAX_ATTEMPTS; i++)
+	for (u32 i = 0; i < NET_MAX_ATTEMPTS && !served; i++)
 	{
 		read_pdu(req, FC_READ_HOLDING_REGISTERS, 0, 1);
-		if (exchange(&client, 1, req, 5, resp, &len) && len == 4)
-		{
-			ASSERT_EQ(register_value(resp, len, 0), 1234);
-			break;
-		}
+		served = exchange(&client, 1, req, 5, resp, &len) && len == 4;
 	}
+	ASSERT_MSG(served, "no read got through the drop fault");
+	ASSERT_EQ(register_value(resp, len, 0), 1234);
 
 	client_close(&client);
 	server_stop();
