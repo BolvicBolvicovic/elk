@@ -29,11 +29,6 @@ SETUP_SUITE()
 	(void)_ss_arena;
 }
 
-PRE_TEST()
-{
-	ts_server_cleanup(&g_multi);
-}
-
 static const char*
 mogbus_bin(void)
 {
@@ -87,12 +82,16 @@ TEST(MultiServerAnswersOnEveryTransport)
 	u8	addr = 0;
 	u16	tid;
 
+	DEFER(ts_defer_server_cleanup, &g_multi);
 	ASSERT_EQ(write_config(&tcp_port, &rtu_port, &udp_port));
 	ASSERT_EQ(start(NULL));
 
 	tcp = ts_connect_loopback(tcp_port, AF_INET, 1000);
+	DEFER(ts_defer_close_fd, TS_FD(tcp));
 	rtu = ts_connect_loopback(rtu_port, AF_INET, 1000);
+	DEFER(ts_defer_close_fd, TS_FD(rtu));
 	udp = ts_udp_loopback(udp_port, AF_INET, 1000);
+	DEFER(ts_defer_close_fd, TS_FD(udp));
 	ASSERT(tcp >= 0 && rtu >= 0 && udp >= 0);
 
 	tid = ts_next_tid();
@@ -121,9 +120,6 @@ TEST(MultiServerAnswersOnEveryTransport)
 		  ts_file_contains(g_multi.stderr_path, "[gateway] RTU-over-TCP listening on") &&
 		  ts_file_contains(g_multi.stderr_path, "[legacy] listening on UDP"));
 
-	close(tcp);
-	close(rtu);
-	close(udp);
 	ASSERT_EQ(ts_server_stop(&g_multi));
 }
 
@@ -144,6 +140,7 @@ TEST(MultiServerCheckShowsEachServerAndItsDevices)
 	u16	tcp_port, rtu_port, udp_port;
 	char	out[4096];
 
+	DEFER(ts_defer_server_cleanup, &g_multi);
 	ASSERT_EQ(write_config(&tcp_port, &rtu_port, &udp_port));
 	ASSERT_EQ(run_mogbus("--check=verbose", out, sizeof(out)), 0);
 	ASSERT_EQ(strstr(out, "[plant] 1 device on 127.0.0.1:") != NULL);
@@ -151,7 +148,6 @@ TEST(MultiServerCheckShowsEachServerAndItsDevices)
 	ASSERT_EQ(strstr(out, "[legacy] 1 device, UDP") != NULL);
 	ASSERT_EQ(strstr(out, "unit 1   meter") != NULL && strstr(out, "unit 2   sensor") != NULL);
 	ASSERT_EQ(strstr(out, "config OK") != NULL);
-	ts_server_cleanup(&g_multi);
 }
 
 TEST(MultiServerHealthProbesTheFirstOrTheSelectedServer)
@@ -159,6 +155,7 @@ TEST(MultiServerHealthProbesTheFirstOrTheSelectedServer)
 	u16	tcp_port, rtu_port, udp_port;
 	char	out[4096];
 
+	DEFER(ts_defer_server_cleanup, &g_multi);
 	ASSERT_EQ(write_config(&tcp_port, &rtu_port, &udp_port));
 	ASSERT_EQ(start(NULL));
 	ASSERT_EQ(run_mogbus("--health", out, sizeof(out)), 0);
@@ -171,7 +168,6 @@ TEST(MultiServerHealthProbesTheFirstOrTheSelectedServer)
 	/* The stop removed the config; write it again on fresh ports where nothing listens: unhealthy. */
 	ASSERT_EQ(write_config(&tcp_port, &rtu_port, &udp_port));
 	ASSERT_EQ(run_mogbus("--health --timeout-ms 200 --server legacy", out, sizeof(out)), 1);
-	ts_server_cleanup(&g_multi);
 }
 
 TEST(MultiServerRefusesClashingPorts)
@@ -180,6 +176,7 @@ TEST(MultiServerRefusesClashingPorts)
 	char	out[4096];
 	u16	port = ts_free_port();
 
+	DEFER(ts_defer_server_cleanup, &g_multi);
 	g_multi.probe_port = port;
 	snprintf(config, sizeof(config),
 		 "(server (id \"a\") (mode tcp) (port %u))\n"
@@ -188,5 +185,4 @@ TEST(MultiServerRefusesClashingPorts)
 	ASSERT_EQ(ts_write_config(&g_multi, "/tmp/mogbus-multi-XXXXXX", config));
 	ASSERT_EQ(run_mogbus("--check", out, sizeof(out)), 1);
 	ASSERT_EQ(strstr(out, "both listen on TCP port") != NULL);
-	ts_server_cleanup(&g_multi);
 }

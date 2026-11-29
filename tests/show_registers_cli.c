@@ -33,11 +33,6 @@ SETUP_SUITE()
 	(void)_ss_arena;
 }
 
-PRE_TEST()
-{
-	ts_server_cleanup(&g_show);
-}
-
 static const char*
 mogbus_bin(void)
 {
@@ -131,7 +126,10 @@ show_write_holding(u16 address, u16 value)
 
 TEST(ShowRegistersPrintsSnapshotThenOnlyChanges)
 {
-	bool ok = show_start("--show-registers=50", false);
+	bool ok;
+
+	DEFER(ts_defer_server_cleanup, &g_show);
+	ok = show_start("--show-registers=50", false);
 
 	ok = ok &&
 	     show_wait("unit 7 holding 10 = 5") &&
@@ -152,7 +150,10 @@ TEST(ShowRegistersPrintsSnapshotThenOnlyChanges)
 
 TEST(ShowRegistersPrintsJsonLinesWithLogFormatJson)
 {
-	bool ok = show_start("-r", true);
+	bool ok;
+
+	DEFER(ts_defer_server_cleanup, &g_show);
+	ok = show_start("-r", true);
 
 	ok = ok &&
 	     show_wait("{\"unit\":7,\"space\":\"holding\",\"address\":10,\"value\":5}") &&
@@ -173,8 +174,10 @@ cli_status(const char* flag, const char* config)
 
 TEST(ShowRegistersRejectsAnIntervalOutOfRange)
 {
-	bool ok = show_write_config();
+	bool ok;
 
+	DEFER(ts_defer_server_cleanup, &g_show);
+	ok = show_write_config();
 	ok = ok &&
 	     cli_status("--show-registers=9", g_show.config) == 2 &&
 	     cli_status("--show-registers=60001", g_show.config) == 2 &&

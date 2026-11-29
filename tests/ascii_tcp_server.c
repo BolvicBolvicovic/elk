@@ -13,8 +13,8 @@
 #include <unistd.h>
 
 /* Integration tests for raw Modbus ASCII over TCP. Each test starts the real
- * server binary on a dynamic loopback port; PRE_TEST guarantees cleanup even
- * when an assertion fails. Readiness is detected on stderr, without a probe
+ * server binary on a dynamic loopback port; server_start() defers its
+ * cleanup, so a failing assertion leaves nothing behind. Readiness is detected on stderr, without a probe
  * client that would occupy a connection slot. */
 
 static ts_server_t g_fx = {
@@ -75,6 +75,7 @@ server_start_with_bind(const char* bind, int family, const char* options, const 
 	const char* bin = getenv("MOGBUS_BIN");
 	char*       argv[3];
 
+	DEFER(ts_defer_server_cleanup, &g_fx);
 	g_fx.probe_port   = ts_free_port();
 	g_fx.probe_family = family;
 	ASSERT(g_fx.probe_port != 0);
@@ -113,21 +114,9 @@ server_stop(void)
 	g_fx.probe_port = 0;
 }
 
-static void
-server_cleanup(void)
-{
-	ts_server_cleanup(&g_fx);
-}
-
 SETUP_SUITE()
 {
 	(void)_ss_arena;
-	atexit(server_cleanup);
-}
-
-PRE_TEST()
-{
-	server_stop();
 }
 
 TEST(AsciiTcpServesReadHoldingRegisters)
@@ -139,12 +128,12 @@ TEST(AsciiTcpServesReadHoldingRegisters)
 
 	server_start("", "(device (unit-id 1) (holding 0 (static 4660)))");
 	fd = connect_port(AF_INET, 100, 2000);
+	DEFER(ts_defer_close_fd, TS_FD(fd));
 	ASSERT(fd >= 0);
 	ASSERT_EQ(send_ascii_request(fd, 1, req, sizeof(req)));
 	ASSERT_EQ(recv_ascii_response(fd, &addr, pdu, &pdu_len, 2000));
 	ASSERT_EQ(addr == 1 && pdu[0] == FC_READ_HOLDING_REGISTERS);
 	ASSERT_EQ(pdu_len == 4 && get_be16(pdu + 2) == 4660);
-	close(fd);
 	server_stop();
 }
 
@@ -160,6 +149,7 @@ TEST(AsciiTcpAnswersTwoFramesInOneWrite)
 		     "  (holding 0 (static 4660))\n"
 		     "  (holding 1 (static 22136)))");
 	fd = connect_port(AF_INET, 100, 2000);
+	DEFER(ts_defer_close_fd, TS_FD(fd));
 	ASSERT(fd >= 0);
 	len1 = modbus_ascii_encode(frames, 1, req1, sizeof(req1));
 	len2 = modbus_ascii_encode(frames + len1, 1, req2, sizeof(req2));
@@ -170,7 +160,6 @@ TEST(AsciiTcpAnswersTwoFramesInOneWrite)
 	ASSERT_EQ(addr == 1 && pdu_len == 4 && get_be16(pdu + 2) == 4660);
 	ASSERT_EQ(recv_ascii_response(fd, &addr, pdu, &pdu_len, 2000));
 	ASSERT_EQ(addr == 1 && pdu_len == 4 && get_be16(pdu + 2) == 22136);
-	close(fd);
 	server_stop();
 }
 
@@ -183,6 +172,7 @@ TEST(AsciiTcpWaitsForLfAfterTrailingCr)
 
 	server_start("", "(device (unit-id 1) (holding 0 (static 4660)))");
 	fd = connect_port(AF_INET, 100, 2000);
+	DEFER(ts_defer_close_fd, TS_FD(fd));
 	ASSERT(fd >= 0);
 	len = modbus_ascii_encode(frame, 1, req, sizeof(req));
 	ASSERT(len > 1);
@@ -192,7 +182,6 @@ TEST(AsciiTcpWaitsForLfAfterTrailingCr)
 	ASSERT_EQ(send_all_fd(fd, frame + len - 1, 1));
 	ASSERT_EQ(recv_ascii_response(fd, &addr, pdu, &pdu_len, 2000));
 	ASSERT_EQ(addr == 1 && get_be16(pdu + 2) == 4660);
-	close(fd);
 	server_stop();
 }
 
@@ -207,6 +196,7 @@ TEST(AsciiTcpBadLrcIsSilentAndCountsForEveryDevice)
 	server_start("", "(device (unit-id 1) (holding 0 (static 1)))\n"
 		     "(device (unit-id 2) (holding 0 (static 2)))");
 	fd = connect_port(AF_INET, 100, 2000);
+	DEFER(ts_defer_close_fd, TS_FD(fd));
 	ASSERT(fd >= 0);
 	ASSERT_EQ(send_all_fd(fd, (const u8*)bad_lrc, sizeof(bad_lrc) - 1));
 	ASSERT_EQ(recv_nothing(fd, 250));
@@ -219,7 +209,6 @@ TEST(AsciiTcpBadLrcIsSilentAndCountsForEveryDevice)
 		ASSERT_EQ(pdu_len == 5 && get_be16(pdu + 1) == DIAG_SUB_RETURN_BUS_COMM_ERROR_COUNT);
 		ASSERT_EQ(get_be16(pdu + 3), 1);
 	}
-	close(fd);
 	server_stop();
 }
 
@@ -233,13 +222,13 @@ TEST(AsciiTcpUnitZeroBroadcastIsNotProcessed)
 
 	server_start("", "(device (unit-id 1) (holding 0 (static 0)))");
 	fd = connect_port(AF_INET, 100, 2000);
+	DEFER(ts_defer_close_fd, TS_FD(fd));
 	ASSERT(fd >= 0);
 	ASSERT_EQ(send_ascii_request(fd, 0, write_req, sizeof(write_req)));
 	ASSERT_EQ(recv_nothing(fd, 250));
 	ASSERT_EQ(send_ascii_request(fd, 1, read_req, sizeof(read_req)));
 	ASSERT_EQ(recv_ascii_response(fd, &addr, pdu, &pdu_len, 2000));
 	ASSERT_EQ(addr == 1 && get_be16(pdu + 2) == 0);
-	close(fd);
 	server_stop();
 }
 
@@ -256,6 +245,7 @@ TEST(AsciiTcpDelayedFaultDoesNotExpireQueuedFrame)
 	server_start("", "(device (unit-id 1) (holding 0 (static 42))\n"
 		     "  (fault (kind delay) (delay-ms 1200) (percent 100)))");
 	fd = connect_port(AF_INET, 100, 2000);
+	DEFER(ts_defer_close_fd, TS_FD(fd));
 	ASSERT(fd >= 0);
 	len1 = modbus_ascii_encode(frames, 1, req, sizeof(req));
 	len2 = modbus_ascii_encode(frames + len1, 1, req, sizeof(req));
@@ -270,7 +260,6 @@ TEST(AsciiTcpDelayedFaultDoesNotExpireQueuedFrame)
 	second_resp_ms = (u64)os_now_ms();
 	ASSERT_EQ(addr == 1 && get_be16(pdu + 2) == 42);
 	ASSERT_EQ(second_resp_ms - first_resp_ms >= 1000 && second_resp_ms - first_resp_ms < 1600);
-	close(fd);
 	server_stop();
 }
 
@@ -284,10 +273,10 @@ TEST(AsciiTcpDisconnectFaultClosesClient)
 	server_start("", "(device (unit-id 1) (holding 0 (static 42))\n"
 		     "  (fault (kind disconnect) (percent 100)))");
 	fd = connect_port(AF_INET, 100, 2000);
+	DEFER(ts_defer_close_fd, TS_FD(fd));
 	ASSERT(fd >= 0);
 	ASSERT_EQ(send_ascii_request(fd, 1, req, sizeof(req)));
 	ASSERT_EQ(ts_wait_eof(fd, 2000));
 	ASSERT_EQ(!recv_ascii_response(fd, &addr, pdu, &pdu_len, 200));
-	close(fd);
 	server_stop();
 }
