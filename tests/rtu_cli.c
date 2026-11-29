@@ -124,12 +124,6 @@ rtu_cli_start_with_args_capture_stdout(char* const argv[])
 }
 
 static bool
-send_all_fd(int fd, const u8* buf, u32 len)
-{
-	return ts_send_fd(fd, buf, len);
-}
-
-static bool
 recv_rtu_resp_fd(int fd, u8* addr, u8* pdu, u32* pdu_len, u32 timeout_ms)
 {
 	return ts_rtu_recv(fd, addr, pdu, pdu_len, timeout_ms, false);
@@ -237,7 +231,7 @@ TEST(RtuCliConfigFrameGapAffectsResponseTiming)
 	flen = modbus_rtu_encode(frame, 1, pdu, sizeof(pdu));
 	ASSERT_EQ(flen > 4);
 
-	ok = send_all_fd(g_rtu_cli.master_fd, frame, flen / 2);
+	ok = ts_send_fd(g_rtu_cli.master_fd, frame, flen / 2);
 	if (ok)
 	{
 		u8 tmp_addr = 0;
@@ -248,7 +242,7 @@ TEST(RtuCliConfigFrameGapAffectsResponseTiming)
 	if (ok)
 	{
 		start = os_now_ms();
-		ok = send_all_fd(g_rtu_cli.master_fd, frame + flen / 2, flen - (flen / 2));
+		ok = ts_send_fd(g_rtu_cli.master_fd, frame + flen / 2, flen - (flen / 2));
 		ok = ok && recv_rtu_resp_fd(g_rtu_cli.master_fd, &addr, resp, &len, 1000);
 		ok = ok && (os_now_ms() - start) >= 200;
 		ok = ok && addr == 1 && get_be16(resp + 2) == 7;
@@ -690,16 +684,16 @@ TEST(RtuCliConfigBaudAffectsRtuTiming)
 
 	for (u32 i = 0; i < flen && ok; i++)
 	{
-		ok = send_all_fd(g_rtu_cli.master_fd, frame + i, 1);
+		ok = ts_send_fd(g_rtu_cli.master_fd, frame + i, 1);
 		if (ok && i + 1 < flen)
 			usleep(1000); /* < t3.5 */
 	}
 	if (ok) ok = recv_rtu_resp_fd(g_rtu_cli.master_fd, &addr, resp, &len, 1000);
 	if (ok) ok = addr == 1 && get_be16(resp + 2) == 4660;
 
-	if (ok) ok = send_all_fd(g_rtu_cli.master_fd, frame, flen / 2);
+	if (ok) ok = ts_send_fd(g_rtu_cli.master_fd, frame, flen / 2);
 	if (ok) usleep(20000); /* > t3.5 */
-	if (ok) ok = send_all_fd(g_rtu_cli.master_fd, frame + flen / 2, flen - flen / 2);
+	if (ok) ok = ts_send_fd(g_rtu_cli.master_fd, frame + flen / 2, flen - flen / 2);
 	if (ok)
 	{
 		u8 tmp_addr = 0, tmp_pdu[MODBUS_MAX_PDU];
@@ -731,7 +725,7 @@ TEST(RtuCliConfigFrameGapBeatsBaud)
 	flen = modbus_rtu_encode(frame, 1, req, sizeof(req));
 	ASSERT(flen > 4);
 
-	ok = send_all_fd(g_rtu_cli.master_fd, frame, flen / 2);
+	ok = ts_send_fd(g_rtu_cli.master_fd, frame, flen / 2);
 	if (ok)
 	{
 		u8 tmp_addr = 0, tmp_pdu[MODBUS_MAX_PDU];
@@ -739,7 +733,7 @@ TEST(RtuCliConfigFrameGapBeatsBaud)
 		ok = !recv_rtu_resp_fd(g_rtu_cli.master_fd, &tmp_addr, tmp_pdu, &tmp_len, 30); /* > t3.5, < override */
 	}
 	if (ok) usleep(30000);
-	if (ok) ok = send_all_fd(g_rtu_cli.master_fd, frame + flen / 2, flen - flen / 2);
+	if (ok) ok = ts_send_fd(g_rtu_cli.master_fd, frame + flen / 2, flen - flen / 2);
 	if (ok) ok = recv_rtu_resp_fd(g_rtu_cli.master_fd, &addr, resp, &len, 1200);
 	if (ok) ok = addr == 1 && get_be16(resp + 2) == 4660;
 
@@ -766,7 +760,7 @@ TEST(RtuCliPtyDefaultUsesUnknownBaudFallback)
 
 	flen = modbus_rtu_encode(frame, 1, req, sizeof(req));
 	ASSERT(flen > 4);
-	ok = send_all_fd(g_rtu_cli.master_fd, frame, flen / 2);
+	ok = ts_send_fd(g_rtu_cli.master_fd, frame, flen / 2);
 	if (ok)
 	{
 		u8 tmp_addr = 0, tmp_pdu[MODBUS_MAX_PDU];
@@ -775,7 +769,7 @@ TEST(RtuCliPtyDefaultUsesUnknownBaudFallback)
 		ok = !recv_rtu_resp_fd(g_rtu_cli.master_fd, &tmp_addr, tmp_pdu, &tmp_len, 5);
 	}
 	if (ok) usleep(5000);
-	if (ok) ok = send_all_fd(g_rtu_cli.master_fd, frame + flen / 2, flen - flen / 2);
+	if (ok) ok = ts_send_fd(g_rtu_cli.master_fd, frame + flen / 2, flen - flen / 2);
 	if (ok) ok = recv_rtu_resp_fd(g_rtu_cli.master_fd, &addr, resp, &len, 1000);
 	if (ok) ok = addr == 1 && get_be16(resp + 2) == 4660;
 

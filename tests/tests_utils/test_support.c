@@ -1113,3 +1113,38 @@ ts_defer_remove(const char* path)
 	snprintf(slot, sizeof(slots[0]), "%s", path ? path : "");
 	vtest_defer(ts_defer_unlink, slot, __LINE__);
 }
+
+/* Network-mode fixtures */
+
+bool
+ts_listener_start(ts_server_t* s, const char* mode, const char* bind, int family,
+		  const char* tmpl, const char* options, const char* devices)
+{
+	const char* bin = getenv("MOGBUS_BIN");
+	char	    config[2048];
+	char*	    argv[3];
+	int	    n;
+
+	vtest_defer(ts_defer_server_cleanup, s, __LINE__);	/* the server outlives this helper */
+	s->probe_port   = ts_free_port();
+	s->probe_family = family;
+	if (s->probe_port == 0)
+		return false;
+	n = snprintf(config, sizeof(config), "(server (mode %s) (port %u) (bind \"%s\") %s)\n%s\n",
+		     mode, s->probe_port, bind, options ? options : "", devices);
+	if (n <= 0 || (size_t)n >= sizeof(config) || !ts_write_config(s, tmpl, config))
+		return false;
+	argv[0] = (char*)(bin ? bin : "./mogbus");
+	argv[1] = s->config;
+	argv[2] = NULL;
+	return ts_server_start(s, argv);
+}
+
+bool
+ts_listener_stop(ts_server_t* s)
+{
+	bool ok = ts_server_stop(s);
+
+	s->probe_port = 0;
+	return ok;
+}

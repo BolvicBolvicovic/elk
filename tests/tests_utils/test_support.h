@@ -55,6 +55,14 @@ bool	ts_server_start(ts_server_t* s, char* const argv[]);
 bool	ts_server_stop(ts_server_t* s);		/* asserts via the caller's return value */
 void	ts_server_cleanup(ts_server_t* s);		/* best effort, never asserts */
 
+/* Starts the binary on a free loopback port with the config
+ * `(server (mode M) (port P) (bind B) options)` followed by `devices` (written through the
+ * mkstemp template `tmpl`); the cleanup is deferred to test end. ts_listener_stop() also
+ * clears probe_port. */
+bool	ts_listener_start(ts_server_t* s, const char* mode, const char* bind, int family,
+			  const char* tmpl, const char* options, const char* devices);
+bool	ts_listener_stop(ts_server_t* s);
+
 /* Runs argv without a shell, `input` (may be NULL) on stdin; stdout and stderr, merged, land in
  * out (NUL-terminated, truncated at cap). Returns the exit status, or -1 when it did not run. */
 int	ts_exec(char* const argv[], const char* input, char* out, size_t cap);

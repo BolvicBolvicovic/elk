@@ -98,12 +98,6 @@ clients_defer_close(void* pool)
 }
 
 static bool
-send_all(int fd, const u8* buf, u32 len)
-{
-	return ts_send_socket(fd, buf, len);
-}
-
-static bool
 send_request(client_t* client, u8 unit, u16 tid, const u8* pdu, u32 pdu_len)
 {
 	return ts_mbap_send(client->fd, unit, tid, pdu, pdu_len);
@@ -946,7 +940,7 @@ TEST(NetBadMbapHeaderClosesConnection)
 
 		DEFER(ts_defer_close_fd, &client.fd);
 		ASSERT(client_open(g_server.probe_port, NET_RECV_TIMEOUT_MS, &client));
-		ASSERT(send_all(client.fd, bad, sizeof(bad)));
+		ASSERT(ts_send_socket(client.fd, bad, sizeof(bad)));
 		got = recv(client.fd, &byte, 1, 0);
 		ASSERT_EQ(got, 0);	/* server closed, no exception response */
 	}
@@ -992,7 +986,7 @@ TEST(NetMbapLengthBoundariesOverWire)
 
 		DEFER(ts_defer_close_fd, &client.fd);
 		ASSERT(client_open(g_server.probe_port, NET_RECV_TIMEOUT_MS, &client));
-		ASSERT(send_all(client.fd, frame, frame_len));
+		ASSERT(ts_send_socket(client.fd, frame, frame_len));
 		ASSERT(recv_reply(&client, 1, header.transaction, resp, &got));
 		if (i == 0)
 		{
@@ -1033,7 +1027,7 @@ TEST(NetFragmentedAndCoalescedRequests)
 		read_pdu(req1 + MBAP_HEADER_SIZE, FC_READ_HOLDING_REGISTERS, 0, 1);
 		for (u32 i = 0; i < sizeof(req1); i++)
 		{
-			ASSERT(send_all(client.fd, req1 + i, 1));
+			ASSERT(ts_send_socket(client.fd, req1 + i, 1));
 			if (i == 2)
 				usleep(2000);	/* split inside MBAP header */
 		}
@@ -1059,7 +1053,7 @@ TEST(NetFragmentedAndCoalescedRequests)
 		memcpy(buf + sizeof(req1), req2, sizeof(req2));
 		memcpy(buf + sizeof(req1) + sizeof(req2), req3, 3);
 		/* Two full requests plus the first 3 bytes of a third request in one segment. */
-		ASSERT(send_all(client.fd, buf, sizeof(buf)));
+		ASSERT(ts_send_socket(client.fd, buf, sizeof(buf)));
 	}
 	ASSERT(recv_reply(&client, 1, tid1, resp, &len));
 	ASSERT_EQ(len, 4);
@@ -1077,7 +1071,7 @@ TEST(NetFragmentedAndCoalescedRequests)
 		mbap_encode(req3, &h3);
 		read_pdu(req3 + MBAP_HEADER_SIZE, FC_READ_HOLDING_REGISTERS, 0, 1);
 		memcpy(tail, req3 + 3, sizeof(tail));
-		ASSERT(send_all(client.fd, tail, sizeof(tail)));
+		ASSERT(ts_send_socket(client.fd, tail, sizeof(tail)));
 		ASSERT(recv_reply(&client, 1, h3.transaction, resp, &len));
 		ASSERT_EQ(len, 4);
 		ASSERT_EQ(register_value(resp, len, 0), 0x1111);
@@ -1107,7 +1101,7 @@ TEST(NetMaxSizePduBothDirections)
 
 		mbap_encode(req, &h);
 		read_pdu(req + MBAP_HEADER_SIZE, FC_READ_COILS, 0, 2000);
-		ASSERT(send_all(client.fd, req, MBAP_HEADER_SIZE + 5));
+		ASSERT(ts_send_socket(client.fd, req, MBAP_HEADER_SIZE + 5));
 		ASSERT(recv_reply(&client, 1, h.transaction, resp, &len));
 		ASSERT_EQ(len, 252);
 		ASSERT_EQ(resp[0], FC_READ_COILS);
@@ -1122,7 +1116,7 @@ TEST(NetMaxSizePduBothDirections)
 
 		mbap_encode(req, &h);
 		read_pdu(req + MBAP_HEADER_SIZE, FC_READ_HOLDING_REGISTERS, 0, 125);
-		ASSERT(send_all(client.fd, req, MBAP_HEADER_SIZE + 5));
+		ASSERT(ts_send_socket(client.fd, req, MBAP_HEADER_SIZE + 5));
 		ASSERT(recv_reply(&client, 1, h.transaction, resp, &len));
 		ASSERT_EQ(len, 252);
 		ASSERT_EQ(resp[0], FC_READ_HOLDING_REGISTERS);
@@ -1142,7 +1136,7 @@ TEST(NetMaxSizePduBothDirections)
 		req[MBAP_HEADER_SIZE + 5] = 246;
 		for (u32 i = 0; i < 123; i++)
 			put_be16(req + MBAP_HEADER_SIZE + 6 + i * 2, (u16)(0x2000 + i));
-		ASSERT(send_all(client.fd, req, MBAP_HEADER_SIZE + 252));
+		ASSERT(ts_send_socket(client.fd, req, MBAP_HEADER_SIZE + 252));
 		ASSERT(recv_reply(&client, 1, h.transaction, resp, &len));
 		ASSERT_EQ(len, 5);
 		ASSERT_EQ(resp[0], FC_WRITE_MULTIPLE_REGISTERS);
@@ -1153,7 +1147,7 @@ TEST(NetMaxSizePduBothDirections)
 
 		mbap_encode(req, &h);
 		read_pdu(req + MBAP_HEADER_SIZE, FC_READ_HOLDING_REGISTERS, 122, 1);
-		ASSERT(send_all(client.fd, req, MBAP_HEADER_SIZE + 5));
+		ASSERT(ts_send_socket(client.fd, req, MBAP_HEADER_SIZE + 5));
 		ASSERT(recv_reply(&client, 1, h.transaction, resp, &len));
 		ASSERT_EQ(len, 4);
 		ASSERT_EQ(register_value(resp, len, 0), 0x2000 + 122);
@@ -1169,7 +1163,7 @@ TEST(NetMaxSizePduBothDirections)
 		put_be16(req + MBAP_HEADER_SIZE + 3, 1968);
 		req[MBAP_HEADER_SIZE + 5] = 246;
 		memset(req + MBAP_HEADER_SIZE + 6, 0xAA, 246);
-		ASSERT(send_all(client.fd, req, MBAP_HEADER_SIZE + 252));
+		ASSERT(ts_send_socket(client.fd, req, MBAP_HEADER_SIZE + 252));
 		ASSERT(recv_reply(&client, 1, h.transaction, resp, &len));
 		ASSERT_EQ(len, 5);
 		ASSERT_EQ(resp[0], FC_WRITE_MULTIPLE_COILS);
@@ -1180,7 +1174,7 @@ TEST(NetMaxSizePduBothDirections)
 
 		mbap_encode(req, &h);
 		read_pdu(req + MBAP_HEADER_SIZE, FC_READ_COILS, 0, 8);
-		ASSERT(send_all(client.fd, req, MBAP_HEADER_SIZE + 5));
+		ASSERT(ts_send_socket(client.fd, req, MBAP_HEADER_SIZE + 5));
 		ASSERT(recv_reply(&client, 1, h.transaction, resp, &len));
 		ASSERT_EQ(len, 3);
 		ASSERT_EQ(resp[2], 0xAA);
@@ -1206,7 +1200,7 @@ TEST(NetPartialSendLargeResponse)
 
 	mbap_encode(req, &h);
 	read_pdu(req + MBAP_HEADER_SIZE, FC_READ_HOLDING_REGISTERS, 0, 125);
-	ASSERT(send_all(client.fd, req, MBAP_HEADER_SIZE + 5));
+	ASSERT(ts_send_socket(client.fd, req, MBAP_HEADER_SIZE + 5));
 	ASSERT(recv_reply(&client, 1, tid, resp, &len));
 	ASSERT_EQ(len, 252);
 	ASSERT_EQ(resp[0], FC_READ_HOLDING_REGISTERS);
@@ -1234,7 +1228,7 @@ TEST(NetClientDisconnectDuringDelayedResponse)
 
 	mbap_encode(req, &h);
 	read_pdu(req + MBAP_HEADER_SIZE, FC_READ_HOLDING_REGISTERS, 0, 1);
-	ASSERT(send_all(client.fd, req, sizeof(req)));
+	ASSERT(ts_send_socket(client.fd, req, sizeof(req)));
 	usleep(50000);
 	client_close(&client);	/* disconnect while response is delayed/pending */
 	usleep(400000);
@@ -1266,7 +1260,7 @@ TEST(NetClientHalfCloseDuringDelayedResponse)
 
 	mbap_encode(req, &h);
 	read_pdu(req + MBAP_HEADER_SIZE, FC_READ_HOLDING_REGISTERS, 0, 1);
-	ASSERT(send_all(client.fd, req, sizeof(req)));
+	ASSERT(ts_send_socket(client.fd, req, sizeof(req)));
 	usleep(50000);
 	ASSERT_EQ(shutdown(client.fd, SHUT_WR), 0);	/* half-close: client done sending */
 	ASSERT(recv_reply(&client, 1, tid, resp, &len));

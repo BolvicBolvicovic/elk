@@ -33,30 +33,8 @@ static const u8 READ_HOLDING_0[] = { FC_READ_HOLDING_REGISTERS, 0x00, 0x00, 0x00
 static void
 server_start(const char* server_options, const char* devices)
 {
-	const char* bin = getenv("MOGBUS_BIN");
-	char	    config[2048];
-	char*	    argv[3];
-	int	    n;
-
-	vtest_defer(ts_defer_server_cleanup, &g_fx, __LINE__);	/* the server outlives this helper */
-	g_fx.probe_port = ts_free_port();
-	ASSERT(g_fx.probe_port != 0);
-	n = snprintf(config, sizeof(config), "(server (mode udp) (port %u) (bind \"127.0.0.1\") %s)\n%s\n",
-		     g_fx.probe_port, server_options, devices);
-	ASSERT(n > 0 && (size_t)n < sizeof(config));
-	ASSERT_EQ(ts_write_config(&g_fx, "/tmp/mogbus-udp-XXXXXX", config));
-
-	argv[0] = (char*)(bin ? bin : "./mogbus");
-	argv[1] = g_fx.config;
-	argv[2] = NULL;
-	ASSERT_EQ(ts_server_start(&g_fx, argv));
-}
-
-static void
-server_stop(void)
-{
-	ASSERT_EQ(ts_server_stop(&g_fx));
-	g_fx.probe_port = 0;
+	ASSERT_EQ(ts_listener_start(&g_fx, "udp", "127.0.0.1", AF_INET, "/tmp/mogbus-udp-XXXXXX",
+				    server_options, devices));
 }
 
 static int
@@ -104,7 +82,7 @@ TEST(UdpWriteThenRead)
 	ASSERT_EQ(len == 5 && resp[0] == FC_WRITE_SINGLE_REGISTER);
 	ASSERT_EQ(exchange(fd, 1, READ_HOLDING_0, sizeof(READ_HOLDING_0), resp, &len));
 	ASSERT_EQ(get_be16(resp + 2), 1234);
-	server_stop();
+	ASSERT_EQ(ts_listener_stop(&g_fx));
 }
 
 TEST(UdpRoutesByUnitAndUnknownUnitGetsGatewayException)
@@ -125,7 +103,7 @@ TEST(UdpRoutesByUnitAndUnknownUnitGetsGatewayException)
 	ASSERT_EQ(exchange(fd, 9, READ_HOLDING_0, sizeof(READ_HOLDING_0), resp, &len));
 	ASSERT_EQ(len == 2 && resp[0] == (FC_READ_HOLDING_REGISTERS | 0x80) &&
 		  resp[1] == EXC_GATEWAY_TARGET_FAILED);
-	server_stop();
+	ASSERT_EQ(ts_listener_stop(&g_fx));
 }
 
 TEST(UdpAnyUnitDeviceAnswersUnknownUnits)
@@ -147,7 +125,7 @@ TEST(UdpAnyUnitDeviceAnswersUnknownUnits)
 	ASSERT_EQ(resp[0] == FC_READ_HOLDING_REGISTERS && len == 4 && get_be16(resp + 2) == 22);
 	ASSERT_EQ(exchange(fd, 255, READ_HOLDING_0, sizeof(READ_HOLDING_0), resp, &len));
 	ASSERT_EQ(resp[0] == FC_READ_HOLDING_REGISTERS && get_be16(resp + 2) == 22);
-	server_stop();
+	ASSERT_EQ(ts_listener_stop(&g_fx));
 }
 
 TEST(UdpIgnoresMalformedDatagramsAndKeepsServing)
@@ -184,7 +162,7 @@ TEST(UdpIgnoresMalformedDatagramsAndKeepsServing)
 
 	ASSERT_EQ(exchange(fd, 1, READ_HOLDING_0, sizeof(READ_HOLDING_0), resp, &len));
 	ASSERT_EQ(get_be16(resp + 2), 7);
-	server_stop();
+	ASSERT_EQ(ts_listener_stop(&g_fx));
 }
 
 TEST(UdpDropsOversizedDatagram)
@@ -207,7 +185,7 @@ TEST(UdpDropsOversizedDatagram)
 
 	ASSERT_EQ(exchange(fd, 1, READ_HOLDING_0, sizeof(READ_HOLDING_0), resp, &len));
 	ASSERT_EQ(get_be16(resp + 2), 7);
-	server_stop();
+	ASSERT_EQ(ts_listener_stop(&g_fx));
 }
 
 TEST(UdpDelayFaultDoesNotBlockOtherPeers)
@@ -238,7 +216,7 @@ TEST(UdpDelayFaultDoesNotBlockOtherPeers)
 	ASSERT_EQ(get_be16(resp + 2), 11);
 	ASSERT_EQ(fast_ms < 300);
 	ASSERT_EQ(delayed_ms >= 400);
-	server_stop();
+	ASSERT_EQ(ts_listener_stop(&g_fx));
 }
 
 TEST(UdpDropFaultStillAppliesWrites)
@@ -259,7 +237,7 @@ TEST(UdpDropFaultStillAppliesWrites)
 	ASSERT_EQ(silent(fd));
 	ASSERT_EQ(exchange(fd, 2, READ_HOLDING_0, sizeof(READ_HOLDING_0), resp, &len));
 	ASSERT_EQ(get_be16(resp + 2), 5);
-	server_stop();
+	ASSERT_EQ(ts_listener_stop(&g_fx));
 }
 
 TEST(UdpRepliesToEachPeerSeparately)
@@ -285,7 +263,7 @@ TEST(UdpRepliesToEachPeerSeparately)
 	ASSERT_EQ(ts_udp_mbap_recv(a, 1, tid_a, resp, &len, RECV_TIMEOUT_MS));
 	ASSERT_EQ(get_be16(resp + 2), 33);
 	ASSERT_EQ(silent(a) && silent(b));
-	server_stop();
+	ASSERT_EQ(ts_listener_stop(&g_fx));
 }
 
 TEST(UdpExceptionFaultReplacesResponse)
@@ -301,7 +279,7 @@ TEST(UdpExceptionFaultReplacesResponse)
 	ASSERT(fd >= 0);
 	ASSERT_EQ(exchange(fd, 1, READ_HOLDING_0, sizeof(READ_HOLDING_0), resp, &len));
 	ASSERT_EQ(len == 2 && resp[0] == (FC_READ_HOLDING_REGISTERS | 0x80) && resp[1] == 6);
-	server_stop();
+	ASSERT_EQ(ts_listener_stop(&g_fx));
 }
 
 /* A second server on a port already bound must fail to start (exit 2), not share it. */
@@ -323,5 +301,5 @@ TEST(UdpPortInUseFailsToStart)
 	second.pid = -1;
 	ASSERT(WIFEXITED(status));
 	ASSERT_EQ(WEXITSTATUS(status), 2);
-	server_stop();
+	ASSERT_EQ(ts_listener_stop(&g_fx));
 }

@@ -352,23 +352,6 @@ struct ascii_child_t
 };
 
 static bool
-send_all_fd(int fd, const u8* buf, u32 len)
-{
-	while (len > 0)
-	{
-		ssize_t sent = write(fd, buf, len);
-
-		if (sent < 0 && errno == EINTR)
-			continue;
-		if (sent <= 0)
-			return false;
-		buf += sent;
-		len -= (u32)sent;
-	}
-	return true;
-}
-
-static bool
 recv_ascii_resp(int fd, u8* addr, u8* pdu, u32* pdu_len, u32 timeout_ms)
 {
 	u8		buf[MODBUS_ASCII_MAX_FRAME * 2];
@@ -653,7 +636,7 @@ TEST(AsciiServerPendingDelayedResponseHangupStopsWithoutSpin)
 	}
 
 	flen = modbus_ascii_encode(frame, 1, req, sizeof(req));
-	ok = flen > 0 && send_all_fd(child.fd, frame, flen);
+	ok = flen > 0 && ts_send_fd(child.fd, frame, flen);
 	usleep(120000); /* let the server queue the delayed response */
 #if defined(__linux__)
 	if (ok) ok = ascii_child_cpu_ms(child.pid, &cpu_before);
@@ -710,7 +693,7 @@ TEST(AsciiServerEofAfterDelayedRequestSendsResponse)
 
 	flen = modbus_ascii_encode(frame, 1, req, sizeof(req));
 	start = os_now_ms();
-	ok = flen > 0 && send_all_fd(child.fd, frame, flen);
+	ok = flen > 0 && ts_send_fd(child.fd, frame, flen);
 	if (ok) ok = shutdown(child.fd, SHUT_WR) == 0;
 	if (ok) ok = recv_ascii_resp(child.fd, &addr, pdu, &pdu_len, 1500);
 	if (ok) ok = (os_now_ms() - start) >= 180;
@@ -776,22 +759,22 @@ TEST(AsciiServerRecoversFromOddInput)
 			/* drop LRC and CRLF of the first copy: no terminator */
 			memcpy(both, frame, flen - 3);
 			memcpy(both + flen - 3, frame, flen);
-			ok = send_all_fd(child.fd, both, 2 * flen - 3);
+			ok = ts_send_fd(child.fd, both, 2 * flen - 3);
 			break;
 		case STALE_PARTIAL:
-			ok = send_all_fd(child.fd, frame, flen - 3);
+			ok = ts_send_fd(child.fd, frame, flen - 3);
 			if (ok) usleep(1100000); /* beyond the 1 s inter-character timeout */
-			if (ok) ok = send_all_fd(child.fd, frame, flen);
+			if (ok) ok = ts_send_fd(child.fd, frame, flen);
 			break;
 		case SPLIT_CR_LF:
-			ok = flen > 0 && send_all_fd(child.fd, frame, flen - 1);
+			ok = flen > 0 && ts_send_fd(child.fd, frame, flen - 1);
 			if (ok) usleep(100000); /* the server has buffered the trailing CR */
-			if (ok) ok = send_all_fd(child.fd, frame + flen - 1, 1);
+			if (ok) ok = ts_send_fd(child.fd, frame + flen - 1, 1);
 			break;
 		case WHITESPACE:
-			ok = send_all_fd(child.fd, (const u8*)gap, sizeof(gap) - 1);
+			ok = ts_send_fd(child.fd, (const u8*)gap, sizeof(gap) - 1);
 			if (ok) usleep(50000); /* a whitespace-only read is not a bad frame */
-			if (ok) ok = send_all_fd(child.fd, frame, flen);
+			if (ok) ok = ts_send_fd(child.fd, frame, flen);
 			break;
 		}
 		if (ok)
@@ -800,8 +783,8 @@ TEST(AsciiServerRecoversFromOddInput)
 		{
 			flen = modbus_ascii_encode(frame, 1, diag, sizeof(diag));
 			if (cases[i].odd == WHITESPACE)
-				ok = send_all_fd(child.fd, (const u8*)gap, sizeof(gap) - 1);
-			if (ok) ok = send_all_fd(child.fd, frame, flen);
+				ok = ts_send_fd(child.fd, (const u8*)gap, sizeof(gap) - 1);
+			if (ok) ok = ts_send_fd(child.fd, frame, flen);
 			if (ok) ok = recv_ascii_expect(child.fd, FC_DIAGNOSTICS, 5, 0, 3);
 		}
 		if (!ok)
@@ -837,11 +820,11 @@ TEST(AsciiServerDelayedResponseKeepsQueuedRequest)
 	}
 
 	flen = modbus_ascii_encode(frame, 1, req, sizeof(req));
-	ok = flen > 0 && send_all_fd(child.fd, frame, flen);
+	ok = flen > 0 && ts_send_fd(child.fd, frame, flen);
 	usleep(100000); /* first response is queued with a 1200 ms delay */
 	queued_ms = os_now_ms();
 	flen = modbus_ascii_encode(frame, 2, req, sizeof(req));
-	if (ok) ok = send_all_fd(child.fd, frame, flen);
+	if (ok) ok = ts_send_fd(child.fd, frame, flen);
 
 	if (ok) ok = recv_ascii_resps(child.fd, 2, addrs, pdus, lens, 2000);
 	if (ok) ok = os_now_ms() - queued_ms >= 1000; /* crossed the idle timeout */
@@ -855,7 +838,7 @@ TEST(AsciiServerDelayedResponseKeepsQueuedRequest)
 	if (ok)
 	{
 		flen = modbus_ascii_encode(frame, 2, diag, sizeof(diag));
-		ok = flen > 0 && send_all_fd(child.fd, frame, flen);
+		ok = flen > 0 && ts_send_fd(child.fd, frame, flen);
 	}
 	if (ok) ok = recv_ascii_resp(child.fd, &addrs[0], pdus[0], &lens[0], 1500);
 	if (ok)

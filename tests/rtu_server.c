@@ -61,23 +61,6 @@ set_fault(device_t* dev, fault_kind_t kind, u32 delay_ms, u32 percent)
 }
 
 static bool
-send_all_fd(int fd, const u8* buf, u32 len)
-{
-	while (len > 0)
-	{
-		ssize_t sent = write(fd, buf, len);
-
-		if (sent < 0 && errno == EINTR)
-			continue;
-		if (sent <= 0)
-			return false;
-		buf += sent;
-		len -= (u32)sent;
-	}
-	return true;
-}
-
-static bool
 recv_none_fd(int fd, u32 timeout_ms)
 {
 	struct pollfd	pfd = { .fd = fd, .events = POLLIN };
@@ -190,7 +173,7 @@ send_rtu_req(int fd, u8 addr, const u8* pdu, u32 pdu_len)
 
 	if (len == 0)
 		return false;
-	return send_all_fd(fd, frame, len);
+	return ts_send_fd(fd, frame, len);
 }
 
 static bool
@@ -364,7 +347,7 @@ TEST(RtuServerBadCrcIsIgnored)
 
 	frame_len = modbus_rtu_encode(frame, 1, pdu, sizeof(pdu));
 	frame[frame_len - 1] ^= 0xFF;
-	ok = send_all_fd(child.fd, frame, frame_len);
+	ok = ts_send_fd(child.fd, frame, frame_len);
 	if (ok) ok = recv_none_fd(child.fd, 150);
 	if (ok) ok = send_rtu_req(child.fd, 1, pdu, sizeof(pdu));
 	if (ok) ok = recv_rtu_resp(child.fd, &addr, resp, &len, 500);
@@ -581,7 +564,7 @@ TEST(RtuServerShortJunkThenValidRequest)
 		u64	cpu_after = 0;
 #endif
 
-		ok = send_all_fd(child.fd, junk, junk_len);
+		ok = ts_send_fd(child.fd, junk, junk_len);
 		ok = ok && recv_none_fd(child.fd, 60);
 		/* After gap elapses, server must drop short junk and return to poll(). */
 #if defined(__linux__)
@@ -629,7 +612,7 @@ TEST(RtuServerValidFramePlusTrailingByteThenValidRequest)
 	frame_len = modbus_rtu_encode(frame, 1, req, sizeof(req));
 	ASSERT(frame_len > 0 && frame_len < sizeof(frame));
 	frame[frame_len] = 0x00; /* stray trailing byte in same write */
-	ok = send_all_fd(child.fd, frame, frame_len + 1);
+	ok = ts_send_fd(child.fd, frame, frame_len + 1);
 	ok = ok && recv_rtu_resp(child.fd, &addr, resp, &len, 500);
 	ok = ok && addr == 1 && len == 4 && get_be16(resp + 2) == 0x1122;
 
@@ -678,7 +661,7 @@ TEST(RtuServerCoalescedValidRequests)
 	req[2] = 0x01; /* read address 1 */
 	flen += modbus_rtu_encode(frame + flen, 1, req, sizeof(req));
 	/* Two full frames in one write; server processes first, then next after gap. */
-	ok = send_all_fd(child.fd, frame, flen);
+	ok = ts_send_fd(child.fd, frame, flen);
 	ASSERT_EQ(ok);
 	ASSERT_EQ(recv_rtu_resp_buf(child.fd, buf, &got, &addr, resp, &len, 800));
 	ASSERT_EQ(addr, 1);
@@ -720,7 +703,7 @@ TEST(RtuServerValidRequestFollowedByPartialFrame)
 	second_len = modbus_rtu_encode(wire + first_len, 1, req, sizeof(req));
 	ASSERT(second_len > 3);
 	/* First valid frame plus partial second frame in one write. */
-	ok = send_all_fd(child.fd, wire, first_len + 3);
+	ok = ts_send_fd(child.fd, wire, first_len + 3);
 	ok = ok && recv_rtu_resp(child.fd, &addr, resp, &len, 800);
 	ok = ok && addr == 1 && get_be16(resp + 2) == 0x7788;
 	/* Partial tail must be discarded after gap; server recovers. */
@@ -859,7 +842,7 @@ TEST(RtuServerPrefixValidCrcDoesNotSplitLongFc16)
 		ASSERT_EQ(rtu_child_start(&child, devices, 1, 20));
 	}
 
-	ASSERT_EQ(send_all_fd(child.fd, req, frame_len));
+	ASSERT_EQ(ts_send_fd(child.fd, req, frame_len));
 	ASSERT_EQ(recv_rtu_resp(child.fd, &addr, resp, &len, 800));
 	ASSERT_EQ(addr, 1);
 	ASSERT_EQ(len, 5);
@@ -932,7 +915,7 @@ TEST(RtuServerFragmentedFramesAcrossGaps)
 		ASSERT_EQ(rtu_child_start_opts(&child, devices, 1, cases[c].frame_gap_ms, cases[c].baud));
 		for (u32 i = 0; cases[c].chunks[i] != 0 && ok; i++)
 		{
-			ok = send_all_fd(child.fd, frame + off, cases[c].chunks[i]);
+			ok = ts_send_fd(child.fd, frame + off, cases[c].chunks[i]);
 			off += cases[c].chunks[i];
 			if (cases[c].chunks[i + 1] != 0)
 				usleep(cases[c].pause_us);
@@ -984,10 +967,10 @@ TEST(RtuServerBaudT15GapDiscardsPartialFrame)
 
 	flen = modbus_rtu_encode(frame, 1, req, sizeof(req));
 	ASSERT(flen > 4);
-	ASSERT_EQ(send_all_fd(child.fd, frame, 2));
+	ASSERT_EQ(ts_send_fd(child.fd, frame, 2));
 	usleep(5000); /* let server read first chunk */
 	usleep(20000); /* total > t1.5 (13.75ms), < t3.5 (32.08ms) */
-	ASSERT_EQ(send_all_fd(child.fd, frame + 2, flen - 2));
+	ASSERT_EQ(ts_send_fd(child.fd, frame + 2, flen - 2));
 	ASSERT_EQ(recv_none_fd(child.fd, 120));
 
 	ASSERT_EQ(send_rtu_req(child.fd, 1, req, sizeof(req)));
@@ -1023,7 +1006,7 @@ TEST(RtuServerFrameGapOverrideBeatsBaud)
 
 	flen = modbus_rtu_encode(frame, 1, req, sizeof(req));
 	ASSERT(flen > 4);
-	ok = send_all_fd(child.fd, frame, flen / 2);
+	ok = ts_send_fd(child.fd, frame, flen / 2);
 	if (ok)
 	{
 		u8 tmp_a = 0, tmp_p[MODBUS_MAX_PDU];
@@ -1031,7 +1014,7 @@ TEST(RtuServerFrameGapOverrideBeatsBaud)
 		ok = !recv_rtu_resp(child.fd, &tmp_a, tmp_p, &tmp_l, 30); /* > t3.5, < override */
 	}
 	if (ok) usleep(30000);
-	if (ok) ok = send_all_fd(child.fd, frame + flen / 2, flen - flen / 2);
+	if (ok) ok = ts_send_fd(child.fd, frame + flen / 2, flen - flen / 2);
 	if (ok) ok = recv_rtu_resp(child.fd, &addr, resp, &len, 1200);
 	if (ok) ok = addr == 1 && get_be16(resp + 2) == 0x3344;
 
@@ -1352,7 +1335,7 @@ TEST(RtuServerMei13AndExtendedDeviceIdObjects)
 	ASSERT_EQ(f1 > 0 && f2 > 0);
 	memcpy(both, frame1, f1);
 	memcpy(both + f1, frame2, f2);
-	ASSERT_EQ(send_all_fd(child.fd, both, f1 + f2));
+	ASSERT_EQ(ts_send_fd(child.fd, both, f1 + f2));
 
 	ASSERT_EQ(recv_rtu_resp_buf(child.fd, buf, &got, &addr, resp, &len, 1200));
 	ASSERT_EQ(addr == 1 && len == 14);
@@ -1556,7 +1539,7 @@ TEST(RtuBadCrcIncrementsBusCommErrorForEveryDevice)
 	frame_len = modbus_rtu_encode(frame, 1, pdu, sizeof(pdu));
 	ASSERT_EQ(frame_len, sizeof(pdu) + 3);
 	frame[frame_len - 2] ^= 0xFF; /* CRC low byte: a complete but corrupt frame */
-	ok = send_all_fd(child.fd, frame, frame_len);
+	ok = ts_send_fd(child.fd, frame, frame_len);
 	usleep(100000); /* let the server process the inter-frame gap */
 
 	for (u32 i = 0; ok && i < 2; i++)
@@ -1683,7 +1666,7 @@ TEST(RtuServerReadWriteMultipleRegistersSingleAndCoalesced)
 	/* Two coalesced FC 23 requests in one write. */
 	wire_len  = modbus_rtu_encode(wire, 1, pdu1, sizeof(pdu1));
 	wire_len += modbus_rtu_encode(wire + wire_len, 1, pdu2, sizeof(pdu2));
-	ok = send_all_fd(child.fd, wire, wire_len);
+	ok = ts_send_fd(child.fd, wire, wire_len);
 	ASSERT_EQ(ok);
 
 	ASSERT_EQ(recv_rtu_resp_buf(child.fd, buf, &got, &addr, resp, &len, 800));
@@ -1801,9 +1784,9 @@ TEST(RtuServerBaudIncompleteFc16SplitIsAnswered)
 
 		frame_len = modbus_rtu_encode(frame, 1, pdu, sizeof(pdu));
 		ASSERT(frame_len > split_after);
-		ok = send_all_fd(child.fd, frame, split_after);
+		ok = ts_send_fd(child.fd, frame, split_after);
 		usleep(6000); /* cross one t3.5 gap, within two-gap window */
-		ok = ok && send_all_fd(child.fd, frame + split_after, frame_len - split_after);
+		ok = ok && ts_send_fd(child.fd, frame + split_after, frame_len - split_after);
 		ok = ok && recv_rtu_resp(child.fd, &addr, resp, &len, 1500);
 		ok = ok && addr == 1 && len == 5 && resp[0] == FC_WRITE_MULTIPLE_REGISTERS &&
 		     get_be16(resp + 1) == 0 && get_be16(resp + 3) == 8;
@@ -1839,9 +1822,9 @@ TEST(RtuServerBaudIncompleteFc08SplitAnswered)
 
 	frame_len = modbus_rtu_encode(frame, 1, pdu, sizeof(pdu));
 	ASSERT(frame_len > 4);
-	ASSERT_EQ(send_all_fd(child.fd, frame, 4));
+	ASSERT_EQ(ts_send_fd(child.fd, frame, 4));
 	usleep(6000);
-	ASSERT_EQ(send_all_fd(child.fd, frame + 4, frame_len - 4));
+	ASSERT_EQ(ts_send_fd(child.fd, frame + 4, frame_len - 4));
 	ASSERT_EQ(recv_rtu_resp(child.fd, &addr, resp, &len, 1500));
 	ASSERT_EQ(addr, 1);
 	ASSERT_EQ(len, sizeof(pdu));
@@ -1874,7 +1857,7 @@ TEST(RtuServerBaudTruncatedFrameDoesNotLoseValidRequest)
 	}
 
 	good_len = modbus_rtu_encode(good, 1, req, sizeof(req));
-	ASSERT_EQ(send_all_fd(child.fd, trunc, sizeof(trunc)));
+	ASSERT_EQ(ts_send_fd(child.fd, trunc, sizeof(trunc)));
 	/* Time the gap from when the server has read the truncated bytes: if it
 	 * read both writes at once (busy machine) there would be no silence at all. */
 	{
@@ -1889,7 +1872,7 @@ TEST(RtuServerBaudTruncatedFrameDoesNotLoseValidRequest)
 		ASSERT_EQ(unread, 0);
 	}
 	usleep(7000); /* between one and two 5 ms gaps: truncated bytes are kept */
-	ASSERT_EQ(send_all_fd(child.fd, good, good_len));
+	ASSERT_EQ(ts_send_fd(child.fd, good, good_len));
 	ASSERT_EQ(recv_rtu_resp(child.fd, &addr, resp, &len, 1500));
 	ASSERT_EQ(addr, 1);
 	ASSERT_EQ(len, 4);
@@ -1992,10 +1975,10 @@ send_two_chunks(int fd, u32 baud, u32 idle_us)
 	u32	flen = modbus_rtu_encode(frame, 1, req, sizeof(req));
 	u32	tail = 2;
 
-	if (!send_all_fd(fd, frame, flen - tail))
+	if (!ts_send_fd(fd, frame, flen - tail))
 		return false;
 	usleep(idle_us + tail * rtu_char_us(baud));
-	return send_all_fd(fd, frame + flen - tail, tail);
+	return ts_send_fd(fd, frame + flen - tail, tail);
 }
 
 static bool

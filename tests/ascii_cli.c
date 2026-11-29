@@ -131,12 +131,6 @@ ascii_cli_start_device(const char* devices)
 }
 
 static bool
-send_all_fd(int fd, const u8* buf, u32 len)
-{
-	return ts_send_fd(fd, buf, len);
-}
-
-static bool
 send_ascii_req_fd(int fd, u8 addr, const u8* pdu, u32 pdu_len)
 {
 	return ts_ascii_send(fd, addr, pdu, pdu_len, false);
@@ -290,7 +284,7 @@ TEST(AsciiCliSilentOnBroadcastAndUnknownUnit)
 
 	both_len = modbus_ascii_encode(both, 0, req, sizeof(req));
 	both_len += modbus_ascii_encode(both + both_len, 2, req, sizeof(req));
-	ok = send_all_fd(g_ascii_cli.master_fd, both, both_len);
+	ok = ts_send_fd(g_ascii_cli.master_fd, both, both_len);
 	ok = ok && expect_silence_fd(g_ascii_cli.master_fd, 200);
 	ok = ok && send_ascii_req_fd(g_ascii_cli.master_fd, 1, req, sizeof(req));
 	ok = ok && recv_ascii_frames_fd(g_ascii_cli.master_fd, 1, addrs, pdus, lens,
@@ -313,7 +307,7 @@ TEST(AsciiCliSilentOnBadLrc)
 	DEFER(ts_defer_server_cleanup, &g_ascii_cli);
 	ASSERT_EQ(ascii_cli_start_device("(device (unit-id 1) (holding 0 (static 4660)))\n"));
 
-	ok = send_all_fd(g_ascii_cli.master_fd, (const u8*)bad, sizeof(bad) - 1);
+	ok = ts_send_fd(g_ascii_cli.master_fd, (const u8*)bad, sizeof(bad) - 1);
 	ok = ok && expect_silence_fd(g_ascii_cli.master_fd, 200);
 	ok = ok && send_ascii_req_fd(g_ascii_cli.master_fd, 1, req, sizeof(req));
 	ok = ok && recv_ascii_frames_fd(g_ascii_cli.master_fd, 1, addrs, pdus, lens,
@@ -339,17 +333,17 @@ TEST(AsciiCliCommErrorsIgnoreInterFrameWhitespace)
 	DEFER(ts_defer_server_cleanup, &g_ascii_cli);
 	ASSERT_EQ(ascii_cli_start_device("(device (unit-id 1) (holding 0 (static 4660)))\n"));
 
-	ok = send_all_fd(g_ascii_cli.master_fd, (const u8*)bad_lrc, sizeof(bad_lrc) - 1);
+	ok = ts_send_fd(g_ascii_cli.master_fd, (const u8*)bad_lrc, sizeof(bad_lrc) - 1);
 	ok = ok && expect_silence_fd(g_ascii_cli.master_fd, 100);
 	if (ok) ok = ascii_cli_comm_error_count(&count) && count == 1;
 
 	/* A whitespace-only gap between frames is not a malformed frame. */
-	if (ok) ok = send_all_fd(g_ascii_cli.master_fd, (const u8*)gap, sizeof(gap) - 1);
+	if (ok) ok = ts_send_fd(g_ascii_cli.master_fd, (const u8*)gap, sizeof(gap) - 1);
 	if (ok) ok = expect_silence_fd(g_ascii_cli.master_fd, 100);
 	if (ok) ok = ascii_cli_comm_error_count(&count) && count == 1;
 
 	/* A frame discarded by the scanner (lone LF) still counts as one error. */
-	if (ok) ok = send_all_fd(g_ascii_cli.master_fd, (const u8*)bad_framing,
+	if (ok) ok = ts_send_fd(g_ascii_cli.master_fd, (const u8*)bad_framing,
 				 sizeof(bad_framing) - 1);
 	if (ok) ok = expect_silence_fd(g_ascii_cli.master_fd, 100);
 	if (ok) ok = ascii_cli_comm_error_count(&count) && count == 2;
@@ -384,7 +378,7 @@ TEST(AsciiCliProcessesMultipleFramesInOneWrite)
 
 	both_len = modbus_ascii_encode(both, 1, req0, sizeof(req0));
 	both_len += modbus_ascii_encode(both + both_len, 1, req1, sizeof(req1));
-	ok = send_all_fd(g_ascii_cli.master_fd, both, both_len);
+	ok = ts_send_fd(g_ascii_cli.master_fd, both, both_len);
 	ok = ok && recv_ascii_frames_fd(g_ascii_cli.master_fd, 2, addrs, pdus, lens,
 					ASCII_CLI_IO_TIMEOUT_MS);
 	ok = ok && addrs[0] == 1 && lens[0] == 4 && get_be16(pdus[0] + 2) == 0x1234;

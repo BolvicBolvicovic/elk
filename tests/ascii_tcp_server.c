@@ -27,12 +27,6 @@ static ts_server_t g_fx = {
 };
 
 static bool
-send_all_fd(int fd, const u8* buf, u32 len)
-{
-	return ts_send_socket(fd, buf, len);
-}
-
-static bool
 recv_ascii_frame(int fd, u8* frame, u32* len, u32 timeout_ms)
 {
 	return ts_ascii_recv_frame(fd, frame, len, timeout_ms, true);
@@ -57,47 +51,17 @@ send_ascii_request(int fd, u8 unit, const u8* pdu, u32 pdu_len)
 }
 
 static void
-write_cfg_with_bind(const char* bind, const char* options, const char* devices)
-{
-	char config[2048];
-	int  n;
-
-	n = snprintf(config, sizeof(config),
-		     "(server (mode ascii-tcp) (port %u) (bind \"%s\") %s)\n%s\n",
-		     g_fx.probe_port, bind, options ? options : "", devices);
-	ASSERT(n > 0 && (size_t)n < sizeof(config));
-	ASSERT_EQ(ts_write_config(&g_fx, "/tmp/mogbus-asciitcp-XXXXXX", config));
-}
-
-static void
-server_start_with_bind(const char* bind, int family, const char* options, const char* devices)
-{
-	const char* bin = getenv("MOGBUS_BIN");
-	char*       argv[3];
-
-	vtest_defer(ts_defer_server_cleanup, &g_fx, __LINE__);	/* the server outlives this helper */
-	g_fx.probe_port   = ts_free_port();
-	g_fx.probe_family = family;
-	ASSERT(g_fx.probe_port != 0);
-	write_cfg_with_bind(bind, options, devices);
-
-	argv[0] = (char*)(bin ? bin : "./mogbus");
-	argv[1] = g_fx.config;
-	argv[2] = NULL;
-	ASSERT_EQ(ts_server_start(&g_fx, argv));
-}
-
-static void
 server_start(const char* options, const char* devices)
 {
-	server_start_with_bind("127.0.0.1", AF_INET, options, devices);
+	ASSERT_EQ(ts_listener_start(&g_fx, "ascii-tcp", "127.0.0.1", AF_INET, "/tmp/mogbus-asciitcp-XXXXXX",
+				  options, devices));
 }
 
 static void
 server_start_v6(void)
 {
-	server_start_with_bind("::1", AF_INET6, "",
-			       "(device (unit-id 1) (holding 0 (static 4660)))");
+	ASSERT_EQ(ts_listener_start(&g_fx, "ascii-tcp", "::1", AF_INET6, "/tmp/mogbus-asciitcp-XXXXXX", "",
+				  "(device (unit-id 1) (holding 0 (static 4660)))"));
 }
 
 static int
@@ -105,13 +69,6 @@ connect_port(int family, u32 tries, u32 timeout_ms)
 {
 	(void)tries;	/* readiness is established by stderr polling at startup */
 	return ts_connect_loopback(g_fx.probe_port, family, timeout_ms);
-}
-
-static void
-server_stop(void)
-{
-	ASSERT_EQ(ts_server_stop(&g_fx));
-	g_fx.probe_port = 0;
 }
 
 SETUP_SUITE()
@@ -134,7 +91,7 @@ TEST(AsciiTcpServesReadHoldingRegisters)
 	ASSERT_EQ(recv_ascii_response(fd, &addr, pdu, &pdu_len, 2000));
 	ASSERT_EQ(addr == 1 && pdu[0] == FC_READ_HOLDING_REGISTERS);
 	ASSERT_EQ(pdu_len == 4 && get_be16(pdu + 2) == 4660);
-	server_stop();
+	ASSERT_EQ(ts_listener_stop(&g_fx));
 }
 
 TEST(AsciiTcpAnswersTwoFramesInOneWrite)
@@ -154,13 +111,13 @@ TEST(AsciiTcpAnswersTwoFramesInOneWrite)
 	len1 = modbus_ascii_encode(frames, 1, req1, sizeof(req1));
 	len2 = modbus_ascii_encode(frames + len1, 1, req2, sizeof(req2));
 	ASSERT(len1 > 0 && len2 > 0);
-	ASSERT_EQ(send_all_fd(fd, frames, len1 + len2));
+	ASSERT_EQ(ts_send_socket(fd, frames, len1 + len2));
 
 	ASSERT_EQ(recv_ascii_response(fd, &addr, pdu, &pdu_len, 2000));
 	ASSERT_EQ(addr == 1 && pdu_len == 4 && get_be16(pdu + 2) == 4660);
 	ASSERT_EQ(recv_ascii_response(fd, &addr, pdu, &pdu_len, 2000));
 	ASSERT_EQ(addr == 1 && pdu_len == 4 && get_be16(pdu + 2) == 22136);
-	server_stop();
+	ASSERT_EQ(ts_listener_stop(&g_fx));
 }
 
 TEST(AsciiTcpWaitsForLfAfterTrailingCr)
@@ -176,13 +133,13 @@ TEST(AsciiTcpWaitsForLfAfterTrailingCr)
 	ASSERT(fd >= 0);
 	len = modbus_ascii_encode(frame, 1, req, sizeof(req));
 	ASSERT(len > 1);
-	ASSERT_EQ(send_all_fd(fd, frame, len - 1)); /* CR, but no LF yet */
+	ASSERT_EQ(ts_send_socket(fd, frame, len - 1)); /* CR, but no LF yet */
 	usleep(100000);
 	ASSERT_EQ(recv_nothing(fd, 100));
-	ASSERT_EQ(send_all_fd(fd, frame + len - 1, 1));
+	ASSERT_EQ(ts_send_socket(fd, frame + len - 1, 1));
 	ASSERT_EQ(recv_ascii_response(fd, &addr, pdu, &pdu_len, 2000));
 	ASSERT_EQ(addr == 1 && get_be16(pdu + 2) == 4660);
-	server_stop();
+	ASSERT_EQ(ts_listener_stop(&g_fx));
 }
 
 TEST(AsciiTcpBadLrcIsSilentAndCountsForEveryDevice)
@@ -198,7 +155,7 @@ TEST(AsciiTcpBadLrcIsSilentAndCountsForEveryDevice)
 	fd = connect_port(AF_INET, 100, 2000);
 	DEFER(ts_defer_close_fd, &fd);
 	ASSERT(fd >= 0);
-	ASSERT_EQ(send_all_fd(fd, (const u8*)bad_lrc, sizeof(bad_lrc) - 1));
+	ASSERT_EQ(ts_send_socket(fd, (const u8*)bad_lrc, sizeof(bad_lrc) - 1));
 	ASSERT_EQ(recv_nothing(fd, 250));
 
 	for (u8 unit = 1; unit <= 2; unit++)
@@ -209,7 +166,7 @@ TEST(AsciiTcpBadLrcIsSilentAndCountsForEveryDevice)
 		ASSERT_EQ(pdu_len == 5 && get_be16(pdu + 1) == DIAG_SUB_RETURN_BUS_COMM_ERROR_COUNT);
 		ASSERT_EQ(get_be16(pdu + 3), 1);
 	}
-	server_stop();
+	ASSERT_EQ(ts_listener_stop(&g_fx));
 }
 
 TEST(AsciiTcpUnitZeroBroadcastIsNotProcessed)
@@ -229,7 +186,7 @@ TEST(AsciiTcpUnitZeroBroadcastIsNotProcessed)
 	ASSERT_EQ(send_ascii_request(fd, 1, read_req, sizeof(read_req)));
 	ASSERT_EQ(recv_ascii_response(fd, &addr, pdu, &pdu_len, 2000));
 	ASSERT_EQ(addr == 1 && get_be16(pdu + 2) == 0);
-	server_stop();
+	ASSERT_EQ(ts_listener_stop(&g_fx));
 }
 
 TEST(AsciiTcpDelayedFaultDoesNotExpireQueuedFrame)
@@ -251,7 +208,7 @@ TEST(AsciiTcpDelayedFaultDoesNotExpireQueuedFrame)
 	len2 = modbus_ascii_encode(frames + len1, 1, req, sizeof(req));
 	ASSERT(len1 > 0 && len2 > 0);
 	start_ms = (u64)os_now_ms();
-	ASSERT_EQ(send_all_fd(fd, frames, len1 + len2));
+	ASSERT_EQ(ts_send_socket(fd, frames, len1 + len2));
 
 	ASSERT_EQ(recv_ascii_response(fd, &addr, pdu, &pdu_len, 3000));
 	first_resp_ms = (u64)os_now_ms();
@@ -260,7 +217,7 @@ TEST(AsciiTcpDelayedFaultDoesNotExpireQueuedFrame)
 	second_resp_ms = (u64)os_now_ms();
 	ASSERT_EQ(addr == 1 && get_be16(pdu + 2) == 42);
 	ASSERT_EQ(second_resp_ms - first_resp_ms >= 1000 && second_resp_ms - first_resp_ms < 1600);
-	server_stop();
+	ASSERT_EQ(ts_listener_stop(&g_fx));
 }
 
 TEST(AsciiTcpDisconnectFaultClosesClient)
@@ -278,5 +235,5 @@ TEST(AsciiTcpDisconnectFaultClosesClient)
 	ASSERT_EQ(send_ascii_request(fd, 1, req, sizeof(req)));
 	ASSERT_EQ(ts_wait_eof(fd, 2000));
 	ASSERT_EQ(!recv_ascii_response(fd, &addr, pdu, &pdu_len, 200));
-	server_stop();
+	ASSERT_EQ(ts_listener_stop(&g_fx));
 }
