@@ -1,6 +1,6 @@
 /* Network integration tests: run the real server binary and talk to it over loopback.
- * Each test starts a server on a private port and stops it before asserting; server_start()
- * also defers its cleanup, so an assertion in the middle of a test cannot leave a child behind.
+ * Each test starts a server on a private port and stops it at the end; server_start() also
+ * defers its cleanup, so a failing assertion cannot leave a child behind.
  * Readiness comes from stderr log polling, so capacity tests never need a probe client. */
 #include "vtest.h"
 #include "build_config.h"
@@ -47,17 +47,6 @@ static u32 g_server_nofile = 0;
 static bool g_server_json_logs = false;
 static bool g_server_web = false;
 
-/* Separate fixture for --check runs, which exit instead of listening. */
-#if WITH_TLS
-static ts_server_t g_tls_check = {
-	.pid		= -1,
-	.master_fd	= -1,
-	.flags		= TS_CAPTURE_STDERR | TS_NULL_STDIN | TS_NULL_STDOUT | TS_EXIT_IS_READY,
-	.label		= "tls check",
-	.ready_needle	= "config OK"
-};
-#endif
-
 /* --- socket helpers --- */
 
 static bool
@@ -90,6 +79,22 @@ client_close(client_t* client)
 		close(client->fd);
 		client->fd = -1;
 	}
+}
+
+/* Slots of a client_t array start at fd -1; closes every one. */
+enum
+{
+	CLIENT_POOL	= 32,
+	EMFILE_HELD_MAX	= 24
+};
+
+static void
+clients_defer_close(void* pool)
+{
+	client_t* clients = pool;
+
+	for (u32 i = 0; i < CLIENT_POOL; i++)
+		client_close(&clients[i]);
 }
 
 static bool
@@ -149,44 +154,41 @@ static bool
 tls_check_run(const char* tls_options, int expected_status, const char* stderr_needle)
 {
 	const char* bin   = getenv("MOGBUS_BIN");
+	ts_server_t check = {
+		.pid		= -1,
+		.master_fd	= -1,
+		.flags		= TS_CAPTURE_STDERR | TS_CAPTURE_STDOUT | TS_NULL_STDIN | TS_EXIT_IS_READY,
+		.label		= "tls check",
+		.ready_needle	= "config OK"
+	};
 	char	    config[512];
-	char*	    argv[] = { (char*)(bin ? bin : "./mogbus"), "--check=verbose",
-			       g_tls_check.config, NULL };
+	char*	    argv[] = { (char*)(bin ? bin : "./mogbus"), "--check=verbose", check.config, NULL };
 	int	    status = 0;
 	bool	    ok;
 
+	DEFER(ts_defer_server_cleanup, &check);
 	if (snprintf(config, sizeof(config),
 		     "(server (mode tcp) (bind \"127.0.0.1\") %s)\n"
 		     "(device (unit-id 1) (holding 0 (static 1)))\n",
-		     tls_options) >= (int)sizeof(config))
-		return false;
-	if (!ts_write_config(&g_tls_check, "/tmp/mogbus-tlscheck-XXXXXX", config) ||
-	    !ts_temp_file(g_tls_check.stderr_path, sizeof(g_tls_check.stderr_path),
+		     tls_options) >= (int)sizeof(config) ||
+	    !ts_write_config(&check, "/tmp/mogbus-tlscheck-XXXXXX", config) ||
+	    !ts_temp_file(check.stderr_path, sizeof(check.stderr_path),
 			  "/tmp/mogbus-tlscheckerr-XXXXXX") ||
-	    !ts_temp_file(g_tls_check.stdout_path, sizeof(g_tls_check.stdout_path),
-			  "/tmp/mogbus-tlscheckout-XXXXXX"))
-		goto fail;
+	    !ts_temp_file(check.stdout_path, sizeof(check.stdout_path),
+			  "/tmp/mogbus-tlscheckout-XXXXXX") ||
+	    !ts_server_start(&check, argv))
+		return false;
 
-	g_tls_check.flags = TS_CAPTURE_STDERR | TS_CAPTURE_STDOUT | TS_NULL_STDIN |
-			    TS_EXIT_IS_READY;
-	if (!ts_server_start(&g_tls_check, argv))
-		goto fail;
-
-	ok = ts_wait_pid(g_tls_check.pid, &status, 5000);
-	g_tls_check.pid = -1;
+	ok = ts_wait_pid(check.pid, &status, 5000);
+	check.pid = -1;
 	ok = ok && WIFEXITED(status) && WEXITSTATUS(status) == expected_status;
 	if (stderr_needle)
-		ok = ok && ts_file_contains(g_tls_check.stderr_path, stderr_needle);
+		ok = ok && ts_file_contains(check.stderr_path, stderr_needle);
 	if (expected_status == 0)
-		ok = ok && ts_file_contains(g_tls_check.stdout_path, "config OK");
+		ok = ok && ts_file_contains(check.stdout_path, "config OK");
 	else
-		ok = ok && !ts_file_contains(g_tls_check.stdout_path, "config OK");
-	ok = ts_server_stop(&g_tls_check) && ok;
-	return ok;
-
-fail:
-	ts_server_cleanup(&g_tls_check);
-	return false;
+		ok = ok && !ts_file_contains(check.stdout_path, "config OK");
+	return ts_server_stop(&check) && ok;
 }
 
 enum
@@ -199,6 +201,21 @@ enum
 };
 _Static_assert(TLS_PIPELINE_BYTES > MBAP_MAX_FRAME,
 	       "pipelined TLS test must exceed the server receive buffer");
+
+static void
+tls_defer_close(void* client)
+{
+	tls_client_close(client);
+}
+
+static void
+tls_defer_close_fillers(void* fillers)
+{
+	tls_client_t* clients = fillers;
+
+	for (u32 i = 0; i < TLS_DISCONNECT_FILLERS; i++)
+		tls_client_close(&clients[i]);
+}
 
 static bool
 tls_send_request(tls_client_t* client, u8 unit, u16 tid, const u8* pdu, u32 pdu_len)
@@ -374,27 +391,21 @@ TEST(NetHealthFlagProbesTheRunningServer)
 	char	missing[80] = "/tmp/mogbus-health-XXXXXX";
 	char	text[160];
 	int	fd;
-	int	up   = -2;
-	int	down = -2;
-	bool	ok   = server_start("", "(device (unit-id 7) (holding 0 (static 1)))");
 
-	if (ok)
-		up = health_status(g_server.config);
+	ASSERT(server_start("", "(device (unit-id 7) (holding 0 (static 1)))"));
+	ASSERT_EQ(health_status(g_server.config), 0);
 	server_stop();
 
 	fd = mkstemp(missing);
-	ok = ok && fd >= 0;
-	if (fd >= 0)
-	{
-		snprintf(text, sizeof(text),
-			 "(server (mode tcp) (port %u))\n(device (unit-id 7) (holding 0 (static 1)))\n",
-			 ts_free_port());
-		ok = ok && write(fd, text, strlen(text)) == (ssize_t)strlen(text);
-		close(fd);
-		down = health_status(missing);
-		unlink(missing);
-	}
-	ASSERT_EQ(ok && up == 0 && down == 1);
+	DEFER(ts_defer_close_fd, &fd);
+	DEFER(ts_defer_unlink, missing);
+	ASSERT(fd >= 0);
+	snprintf(text, sizeof(text),
+		 "(server (mode tcp) (port %u))\n(device (unit-id 7) (holding 0 (static 1)))\n",
+		 ts_free_port());
+	ASSERT_EQ(write(fd, text, strlen(text)), (ssize_t)strlen(text));
+	ts_defer_close_fd(&fd);
+	ASSERT_EQ(health_status(missing), 1);
 }
 
 TEST(NetPersistentConnectionServesRequestsInOrder)
@@ -402,37 +413,36 @@ TEST(NetPersistentConnectionServesRequestsInOrder)
 	client_t client = { .fd = -1 };
 	u8	 req[8];
 	u8	 resp[MODBUS_MAX_PDU];
-	u32	 len  = 0;
-	bool	 ok   = server_start("",
-				     "(device (name \"basic\") (unit-id 1)\n"
-				     "  (holding 0 (static 4660))\n"
-				     "  (input 0 (static 7))\n"
-				     "  (coil 0 (static on)))");
+	u32	 len = 0;
 
-	ok = ok && client_open(g_server.probe_port, NET_RECV_TIMEOUT_MS, &client);
+	ASSERT(server_start("",
+			    "(device (name \"basic\") (unit-id 1)\n"
+			    "  (holding 0 (static 4660))\n"
+			    "  (input 0 (static 7))\n"
+			    "  (coil 0 (static on)))"));
+	DEFER(ts_defer_close_fd, &client.fd);
+	ASSERT(client_open(g_server.probe_port, NET_RECV_TIMEOUT_MS, &client));
 
-	if (ok)
-	{
-		read_pdu(req, FC_READ_HOLDING_REGISTERS, 0, 1);
-		ok = exchange(&client, 1, req, 5, resp, &len) && len == 4 &&
-		     resp[0] == FC_READ_HOLDING_REGISTERS && register_value(resp, len, 0) == 0x1234;
-	}
-	if (ok)
-	{
-		read_pdu(req, FC_READ_INPUT_REGISTERS, 0, 1);
-		ok = exchange(&client, 1, req, 5, resp, &len) && len == 4 &&
-		     resp[0] == FC_READ_INPUT_REGISTERS && register_value(resp, len, 0) == 7;
-	}
-	if (ok)
-	{
-		read_pdu(req, FC_READ_COILS, 0, 1);
-		ok = exchange(&client, 1, req, 5, resp, &len) && len == 3 &&
-		     resp[0] == FC_READ_COILS && resp[2] == 1;
-	}
+	read_pdu(req, FC_READ_HOLDING_REGISTERS, 0, 1);
+	ASSERT(exchange(&client, 1, req, 5, resp, &len));
+	ASSERT_EQ(len, 4);
+	ASSERT_EQ(resp[0], FC_READ_HOLDING_REGISTERS);
+	ASSERT_EQ(register_value(resp, len, 0), 0x1234);
+
+	read_pdu(req, FC_READ_INPUT_REGISTERS, 0, 1);
+	ASSERT(exchange(&client, 1, req, 5, resp, &len));
+	ASSERT_EQ(len, 4);
+	ASSERT_EQ(resp[0], FC_READ_INPUT_REGISTERS);
+	ASSERT_EQ(register_value(resp, len, 0), 7);
+
+	read_pdu(req, FC_READ_COILS, 0, 1);
+	ASSERT(exchange(&client, 1, req, 5, resp, &len));
+	ASSERT_EQ(len, 3);
+	ASSERT_EQ(resp[0], FC_READ_COILS);
+	ASSERT_EQ(resp[2], 1);
 
 	client_close(&client);
 	server_stop();
-	ASSERT_EQ(ok);
 }
 
 TEST(NetPipelinedRequestsGetAnswersInOrder)
@@ -443,28 +453,26 @@ TEST(NetPipelinedRequestsGetAnswersInOrder)
 	u32	 len    = 0;
 	u16	 first  = ts_next_tid();
 	u16	 second = ts_next_tid();
-	bool	 ok     = server_start("",
-				      "(device (unit-id 1) (holding 0 (static 11)) (holding 1 (static 22)))");
 
-	ok = ok && client_open(g_server.probe_port, NET_RECV_TIMEOUT_MS, &client);
+	ASSERT(server_start("",
+			    "(device (unit-id 1) (holding 0 (static 11)) (holding 1 (static 22)))"));
+	DEFER(ts_defer_close_fd, &client.fd);
+	ASSERT(client_open(g_server.probe_port, NET_RECV_TIMEOUT_MS, &client));
 
-	if (ok)
-	{
-		read_pdu(req, FC_READ_HOLDING_REGISTERS, 0, 1);
-		ok = send_request(&client, 1, first, req, 5);
-		read_pdu(req, FC_READ_HOLDING_REGISTERS, 1, 1);
-		ok = ok && send_request(&client, 1, second, req, 5);
-	}
-	if (ok)
-		ok = recv_reply(&client, 1, first, resp, &len) &&
-		     len == 4 && register_value(resp, len, 0) == 11;
-	if (ok)
-		ok = recv_reply(&client, 1, second, resp, &len) &&
-		     len == 4 && register_value(resp, len, 0) == 22;
+	read_pdu(req, FC_READ_HOLDING_REGISTERS, 0, 1);
+	ASSERT(send_request(&client, 1, first, req, 5));
+	read_pdu(req, FC_READ_HOLDING_REGISTERS, 1, 1);
+	ASSERT(send_request(&client, 1, second, req, 5));
+
+	ASSERT(recv_reply(&client, 1, first, resp, &len));
+	ASSERT_EQ(len, 4);
+	ASSERT_EQ(register_value(resp, len, 0), 11);
+	ASSERT(recv_reply(&client, 1, second, resp, &len));
+	ASSERT_EQ(len, 4);
+	ASSERT_EQ(register_value(resp, len, 0), 22);
 
 	client_close(&client);
 	server_stop();
-	ASSERT_EQ(ok);
 }
 
 #if WITH_TLS
@@ -473,95 +481,80 @@ TEST(NetTlsMutualAuthServesMbapRead)
 	tls_client_t	client = { .fd = -1, .ssl = NULL };
 	u8		req[8];
 	u8		resp[MODBUS_MAX_PDU];
-	u32		len  = 0;
-	u16		tid  = ts_next_tid();
-	bool		ok   = server_start(TLS_SERVER_OPTIONS,
-					    "(device (unit-id 1) (holding 0 (static 4660)) "
-					    "(holding 1 (static 7)))");
+	u32		len = 0;
+	u16		tid = ts_next_tid();
 
-	ok = ok && tls_client_open(g_server.probe_port, TLS_CLIENT_CERT_PATH, TLS_CLIENT_KEY_PATH,
-				   TLS_CA_PATH, &client);
-	if (ok)
-	{
-		read_pdu(req, FC_READ_HOLDING_REGISTERS, 0, 2);
-		ok = tls_send_request(&client, 1, tid, req, 5) &&
-		     tls_recv_reply(&client, 1, tid, resp, &len) &&
-		     len == 6 &&
-		     resp[0] == FC_READ_HOLDING_REGISTERS &&
-		     register_value(resp, len, 0) == 4660 &&
-		     register_value(resp, len, 1) == 7;
-	}
-	if (!ok)
-		fprintf(stderr, "net test: TLS client: %s\n", tls_client_error());
+	ASSERT(server_start(TLS_SERVER_OPTIONS,
+			    "(device (unit-id 1) (holding 0 (static 4660)) "
+			    "(holding 1 (static 7)))"));
+	DEFER(tls_defer_close, &client);
+	ASSERT_MSG(tls_client_open(g_server.probe_port, TLS_CLIENT_CERT_PATH, TLS_CLIENT_KEY_PATH,
+				   TLS_CA_PATH, &client),
+		   "TLS client: %s", tls_client_error());
+
+	read_pdu(req, FC_READ_HOLDING_REGISTERS, 0, 2);
+	ASSERT_MSG(tls_send_request(&client, 1, tid, req, 5) &&
+		   tls_recv_reply(&client, 1, tid, resp, &len),
+		   "TLS client: %s", tls_client_error());
+	ASSERT_EQ(len, 6);
+	ASSERT_EQ(resp[0], FC_READ_HOLDING_REGISTERS);
+	ASSERT_EQ(register_value(resp, len, 0), 4660);
+	ASSERT_EQ(register_value(resp, len, 1), 7);
 
 	tls_client_close(&client);
 	server_stop();
-	ASSERT_EQ(ok);
 }
 
 TEST(NetTlsGracefulShutdownSendsCloseNotify)
 {
-	tls_client_t	client = { .fd = -1, .ssl = NULL };
-	bool		ok     = server_start(TLS_SERVER_OPTIONS,
-					      "(device (unit-id 1) (holding 0 (static 4660)))");
+	tls_client_t client = { .fd = -1, .ssl = NULL };
 
-	if (ok)
-		ok = tls_client_open(g_server.probe_port, TLS_CLIENT_CERT_PATH, TLS_CLIENT_KEY_PATH,
-				     TLS_CA_PATH, &client);
+	ASSERT(server_start(TLS_SERVER_OPTIONS,
+			    "(device (unit-id 1) (holding 0 (static 4660)))"));
+	DEFER(tls_defer_close, &client);
+	ASSERT_MSG(tls_client_open(g_server.probe_port, TLS_CLIENT_CERT_PATH, TLS_CLIENT_KEY_PATH,
+				   TLS_CA_PATH, &client),
+		   "TLS client: %s", tls_client_error());
 	server_stop();
-	if (ok)
-		ok = tls_client_wait_close_notify(&client, 2000);
-	if (!ok)
-		fprintf(stderr, "net test: TLS client: %s\n", tls_client_error());
-
-	tls_client_close(&client);
-	ASSERT_EQ(ok);
+	ASSERT_MSG(tls_client_wait_close_notify(&client, 2000), "TLS client: %s", tls_client_error());
 }
 
 TEST(NetTlsIdleTimeoutSendsCloseNotify)
 {
-	tls_client_t	client = { .fd = -1, .ssl = NULL };
-	bool		ok     = server_start(TLS_IDLE_SERVER_OPTIONS,
-					      "(device (unit-id 1) (holding 0 (static 4660)))");
+	tls_client_t client = { .fd = -1, .ssl = NULL };
 
-	if (ok)
-		ok = tls_client_open(g_server.probe_port, TLS_CLIENT_CERT_PATH, TLS_CLIENT_KEY_PATH,
-				     TLS_CA_PATH, &client);
-	if (ok)
-		ok = tls_client_wait_close_notify(&client, 2000);
-	if (!ok)
-		fprintf(stderr, "net test: TLS client: %s\n", tls_client_error());
+	ASSERT(server_start(TLS_IDLE_SERVER_OPTIONS,
+			    "(device (unit-id 1) (holding 0 (static 4660)))"));
+	DEFER(tls_defer_close, &client);
+	ASSERT_MSG(tls_client_open(g_server.probe_port, TLS_CLIENT_CERT_PATH, TLS_CLIENT_KEY_PATH,
+				   TLS_CA_PATH, &client),
+		   "TLS client: %s", tls_client_error());
+	ASSERT_MSG(tls_client_wait_close_notify(&client, 2000), "TLS client: %s", tls_client_error());
 
 	tls_client_close(&client);
 	server_stop();
-	ASSERT_EQ(ok);
 }
 
 TEST(NetTlsLogsAuthenticatedPeerSubject)
 {
-	tls_client_t	client = { .fd = -1, .ssl = NULL };
-	bool		ok     = server_start(TLS_SERVER_OPTIONS,
-					      "(device (unit-id 1) (holding 0 (static 4660)))");
+	tls_client_t client = { .fd = -1, .ssl = NULL };
 
-	if (ok)
-		ok = tls_client_open(g_server.probe_port, TLS_CLIENT_CERT_PATH, TLS_CLIENT_KEY_PATH,
-				     TLS_CA_PATH, &client);
-	if (ok)
+	ASSERT(server_start(TLS_SERVER_OPTIONS,
+			    "(device (unit-id 1) (holding 0 (static 4660)))"));
+	DEFER(tls_defer_close, &client);
+	ASSERT_MSG(tls_client_open(g_server.probe_port, TLS_CLIENT_CERT_PATH, TLS_CLIENT_KEY_PATH,
+				   TLS_CA_PATH, &client),
+		   "TLS client: %s", tls_client_error());
+	for (u32 i = 0; i < 100; i++)
 	{
-		for (u32 i = 0; i < 100; i++)
-		{
-			if (ts_file_contains(g_server.stderr_path, "CN=mogbus test client"))
-				break;
-			usleep(20000);
-		}
-		ok = ts_file_contains(g_server.stderr_path, "CN=mogbus test client");
+		if (ts_file_contains(g_server.stderr_path, "CN=mogbus test client"))
+			break;
+		usleep(20000);
 	}
-	if (!ok)
-		fprintf(stderr, "net test: TLS client: %s\n", tls_client_error());
+	ASSERT(ts_file_contains(g_server.stderr_path, "CN=mogbus test client"));
 
 	tls_client_close(&client);
 	server_stop();
-	ASSERT_EQ(ok);
 }
 
 TEST(NetTlsRejectsPlaintextClient)
@@ -569,22 +562,19 @@ TEST(NetTlsRejectsPlaintextClient)
 	client_t	client = { .fd = -1 };
 	u8		req[8];
 	u8		resp[MODBUS_MAX_PDU];
-	u32		len  = 0;
-	u16		tid  = ts_next_tid();
-	bool		ok   = server_start(TLS_SERVER_OPTIONS,
-					    "(device (unit-id 1) (holding 0 (static 4660)))");
+	u32		len = 0;
+	u16		tid = ts_next_tid();
 
-	ok = ok && client_open(g_server.probe_port, NET_RECV_TIMEOUT_MS, &client);
-	if (ok)
-	{
-		read_pdu(req, FC_READ_HOLDING_REGISTERS, 0, 1);
-		ok = send_request(&client, 1, tid, req, 5) &&
-		     !recv_reply(&client, 1, tid, resp, &len);
-	}
+	ASSERT(server_start(TLS_SERVER_OPTIONS,
+			    "(device (unit-id 1) (holding 0 (static 4660)))"));
+	DEFER(ts_defer_close_fd, &client.fd);
+	ASSERT(client_open(g_server.probe_port, NET_RECV_TIMEOUT_MS, &client));
+	read_pdu(req, FC_READ_HOLDING_REGISTERS, 0, 1);
+	ASSERT(send_request(&client, 1, tid, req, 5));
+	ASSERT(!recv_reply(&client, 1, tid, resp, &len));
 
 	client_close(&client);
 	server_stop();
-	ASSERT_EQ(ok);
 }
 
 TEST(NetTlsRejectsClientWithoutCertificate)
@@ -592,29 +582,27 @@ TEST(NetTlsRejectsClientWithoutCertificate)
 	tls_client_t	client = { .fd = -1, .ssl = NULL };
 	u8		req[8];
 	u8		resp[MODBUS_MAX_PDU];
-	u32		len      = 0;
-	u16		tid      = ts_next_tid();
-	bool		rejected = false;
-	bool		ok       = server_start(TLS_SERVER_OPTIONS,
-					       "(device (unit-id 1) (holding 0 (static 4660)))");
+	u32		len = 0;
+	u16		tid = ts_next_tid();
+	bool		rejected;
+
+	ASSERT(server_start(TLS_SERVER_OPTIONS,
+			    "(device (unit-id 1) (holding 0 (static 4660)))"));
+	DEFER(tls_defer_close, &client);
 
 	/* OpenSSL may reject the anonymous client during the handshake (client-side
 	 * failure), or complete the handshake and then close without serving MBAP. */
-	if (ok)
+	rejected = !tls_client_open(g_server.probe_port, NULL, NULL, TLS_CA_PATH, &client);
+	if (!rejected)
 	{
-		rejected = !tls_client_open(g_server.probe_port, NULL, NULL, TLS_CA_PATH, &client);
-		if (!rejected)
-		{
-			read_pdu(req, FC_READ_HOLDING_REGISTERS, 0, 1);
-			(void)tls_send_request(&client, 1, tid, req, 5);
-			rejected = !tls_recv_reply(&client, 1, tid, resp, &len);
-		}
+		read_pdu(req, FC_READ_HOLDING_REGISTERS, 0, 1);
+		(void)tls_send_request(&client, 1, tid, req, 5);
+		rejected = !tls_recv_reply(&client, 1, tid, resp, &len);
 	}
-	ok = ok && rejected;
+	ASSERT(rejected);
 
 	tls_client_close(&client);
 	server_stop();
-	ASSERT_EQ(ok);
 }
 
 TEST(NetTlsPipelinedRequestsBeyondRxBuffer)
@@ -623,197 +611,163 @@ TEST(NetTlsPipelinedRequestsBeyondRxBuffer)
 	u8		frames[TLS_PIPELINE_COUNT][TLS_PIPELINE_FRAME_LEN];
 	u16		tids[TLS_PIPELINE_COUNT];
 	u8		resp[MODBUS_MAX_PDU];
-	u32		len  = 0;
-	bool		ok   = server_start(TLS_SERVER_OPTIONS,
-					    "(device (unit-id 1) (holding 0 (static 4660)))");
+	u32		len = 0;
 
-	if (ok)
-		ok = tls_client_open(g_server.probe_port, TLS_CLIENT_CERT_PATH, TLS_CLIENT_KEY_PATH,
-				     TLS_CA_PATH, &client);
-	if (ok)
+	ASSERT(server_start(TLS_SERVER_OPTIONS,
+			    "(device (unit-id 1) (holding 0 (static 4660)))"));
+	DEFER(tls_defer_close, &client);
+	ASSERT_MSG(tls_client_open(g_server.probe_port, TLS_CLIENT_CERT_PATH, TLS_CLIENT_KEY_PATH,
+				   TLS_CA_PATH, &client),
+		   "TLS client: %s", tls_client_error());
+
+	for (u32 i = 0; i < TLS_PIPELINE_COUNT; i++)
+		tids[i] = ts_next_tid();
+	tls_build_pipeline(frames, tids);
+	ASSERT_MSG(tls_client_write_record(&client, &frames[0][0], TLS_PIPELINE_BYTES),
+		   "TLS client: %s", tls_client_error());
+	for (u32 i = 0; i < TLS_PIPELINE_COUNT; i++)
 	{
-		for (u32 i = 0; i < TLS_PIPELINE_COUNT; i++)
-			tids[i] = ts_next_tid();
-		tls_build_pipeline(frames, tids);
-		ok = tls_client_write_record(&client, &frames[0][0], TLS_PIPELINE_BYTES);
+		ASSERT_MSG(tls_recv_reply(&client, 1, tids[i], resp, &len),
+			   "TLS client: %s", tls_client_error());
+		ASSERT_EQ(len, 4);
+		ASSERT_EQ(register_value(resp, len, 0), 4660);
 	}
-	if (ok)
-	{
-		for (u32 i = 0; i < TLS_PIPELINE_COUNT && ok; i++)
-		{
-			ok = tls_recv_reply(&client, 1, tids[i], resp, &len) &&
-			     len == 4 && register_value(resp, len, 0) == 4660;
-		}
-	}
-	if (!ok)
-		fprintf(stderr, "net test: TLS client: %s\n", tls_client_error());
 
 	tls_client_close(&client);
 	server_stop();
-	ASSERT_EQ(ok);
 }
 
 TEST(NetTlsDelayedFaultHonoredWithBufferedRequests)
 {
-	tls_client_t	client  = { .fd = -1, .ssl = NULL };
+	tls_client_t	client = { .fd = -1, .ssl = NULL };
 	u8		frames[TLS_PIPELINE_COUNT][TLS_PIPELINE_FRAME_LEN];
 	u8		extra_req[8];
 	u16		tids[TLS_PIPELINE_COUNT];
 	u16		extra_tid;
 	u8		resp[MODBUS_MAX_PDU];
-	u32		len     = 0;
-	u64		start   = 0;
-	u64		elapsed = 0;
-	bool		ok      = server_start(TLS_SERVER_OPTIONS,
-					       "(device (unit-id 1) (holding 0 (static 4660)) "
-					       " (fault (kind delay) (delay-ms 400) (percent 100)))");
+	u32		len = 0;
+	u64		start;
+	u64		elapsed;
 
-	if (ok)
-		ok = tls_client_open(g_server.probe_port, TLS_CLIENT_CERT_PATH, TLS_CLIENT_KEY_PATH,
-				     TLS_CA_PATH, &client);
-	if (ok)
-	{
-		for (u32 i = 0; i < TLS_PIPELINE_COUNT; i++)
-			tids[i] = ts_next_tid();
-		extra_tid = ts_next_tid();
-		tls_build_pipeline(frames, tids);
-		start = os_now_ms();
-		ok = tls_client_write_record(&client, &frames[0][0], TLS_PIPELINE_BYTES);
-		/* Let the server queue the delayed reply first, then make the socket
-		 * readable again. That event must not send the reply before its due time. */
-		if (ok)
-			usleep(100000);
-		if (ok)
-		{
-			read_pdu(extra_req, FC_READ_HOLDING_REGISTERS, 0, 1);
-			ok = tls_send_request(&client, 1, extra_tid, extra_req, 5);
-		}
-	}
-	if (ok)
-	{
-		ok = tls_recv_reply(&client, 1, tids[0], resp, &len) &&
-		     len == 4 && register_value(resp, len, 0) == 4660;
-		elapsed = os_now_ms() - start;
-		ok = ok && elapsed >= 200;
-	}
-	if (!ok)
-		fprintf(stderr, "net test: TLS client: %s (elapsed %llu ms)\n",
-			tls_client_error(), (unsigned long long)elapsed);
+	ASSERT(server_start(TLS_SERVER_OPTIONS,
+			    "(device (unit-id 1) (holding 0 (static 4660)) "
+			    " (fault (kind delay) (delay-ms 400) (percent 100)))"));
+	DEFER(tls_defer_close, &client);
+	ASSERT_MSG(tls_client_open(g_server.probe_port, TLS_CLIENT_CERT_PATH, TLS_CLIENT_KEY_PATH,
+				   TLS_CA_PATH, &client),
+		   "TLS client: %s", tls_client_error());
+
+	for (u32 i = 0; i < TLS_PIPELINE_COUNT; i++)
+		tids[i] = ts_next_tid();
+	extra_tid = ts_next_tid();
+	tls_build_pipeline(frames, tids);
+	start = os_now_ms();
+	ASSERT_MSG(tls_client_write_record(&client, &frames[0][0], TLS_PIPELINE_BYTES),
+		   "TLS client: %s", tls_client_error());
+	/* Let the server queue the delayed reply first, then make the socket
+	 * readable again. That event must not send the reply before its due time. */
+	usleep(100000);
+	read_pdu(extra_req, FC_READ_HOLDING_REGISTERS, 0, 1);
+	ASSERT_MSG(tls_send_request(&client, 1, extra_tid, extra_req, 5),
+		   "TLS client: %s", tls_client_error());
+
+	ASSERT_MSG(tls_recv_reply(&client, 1, tids[0], resp, &len),
+		   "TLS client: %s", tls_client_error());
+	elapsed = os_now_ms() - start;
+	ASSERT_EQ(len, 4);
+	ASSERT_EQ(register_value(resp, len, 0), 4660);
+	ASSERT_MSG(elapsed >= 200, "elapsed %llu ms", (unsigned long long)elapsed);
 
 	tls_client_close(&client);
 	server_stop();
-	ASSERT_EQ(ok);
 }
 
 TEST(NetTlsClientDisconnectDuringDelayedResponse)
 {
-	tls_client_t	client  = { .fd = -1, .ssl = NULL };
-	tls_client_t	probe   = { .fd = -1, .ssl = NULL };
+	tls_client_t	client = { .fd = -1, .ssl = NULL };
+	tls_client_t	probe  = { .fd = -1, .ssl = NULL };
 	tls_client_t	fillers[TLS_DISCONNECT_FILLERS];
-	u32		opened  = 0;
 	u8		req[8];
 	u8		resp[MODBUS_MAX_PDU];
-	u32		len     = 0;
-	u16		tid     = ts_next_tid();
+	u32		len = 0;
+	u16		tid = ts_next_tid();
 	u16		probe_tid;
-	bool		ok      = server_start(TLS_SERVER_OPTIONS,
-					       "(device (unit-id 1) (holding 0 (static 4660)) "
-					       " (fault (kind delay) (delay-ms 300) (percent 100)))");
 
 	for (u32 i = 0; i < TLS_DISCONNECT_FILLERS; i++)
 		fillers[i] = (tls_client_t){ .fd = -1, .ssl = NULL };
+	ASSERT(server_start(TLS_SERVER_OPTIONS,
+			    "(device (unit-id 1) (holding 0 (static 4660)) "
+			    " (fault (kind delay) (delay-ms 300) (percent 100)))"));
+	DEFER(tls_defer_close, &client);
+	DEFER(tls_defer_close, &probe);
+	DEFER(tls_defer_close_fillers, fillers);
 
 	/* Occupy every slot but one before the delayed client connects. */
-	for (u32 i = 0; ok && i < TLS_DISCONNECT_FILLERS; i++)
-	{
-		ok = tls_client_open(g_server.probe_port, TLS_CLIENT_CERT_PATH, TLS_CLIENT_KEY_PATH,
-				     TLS_CA_PATH, &fillers[i]);
-		if (ok)
-			opened++;
-	}
-	if (ok)
-		ok = tls_client_open(g_server.probe_port, TLS_CLIENT_CERT_PATH, TLS_CLIENT_KEY_PATH,
-				     TLS_CA_PATH, &client);
-	if (ok)
-	{
-		read_pdu(req, FC_READ_HOLDING_REGISTERS, 0, 1);
-		ok = tls_send_request(&client, 1, tid, req, 5);
-	}
-	if (ok)
-	{
-		usleep(50000);
-		tls_client_close(&client);
-		/* Reconnect before the queued 300 ms reply becomes due, with a timeout
-		 * shorter than the remaining delay. */
-		usleep(50000);
-	}
-	if (ok)
-		ok = tls_client_open_timeout(g_server.probe_port, TLS_CLIENT_CERT_PATH,
-					     TLS_CLIENT_KEY_PATH, TLS_CA_PATH,
-					     TLS_PROBE_TIMEOUT_MS, &probe);
-	if (ok)
-	{
-		probe_tid = ts_next_tid();
-		read_pdu(req, FC_READ_HOLDING_REGISTERS, 0, 1);
-		ok = tls_send_request(&probe, 1, probe_tid, req, 5) &&
-		     tls_recv_reply(&probe, 1, probe_tid, resp, &len) &&
-		     len == 4 && register_value(resp, len, 0) == 4660;
-	}
-	if (!ok)
-		fprintf(stderr, "net test: TLS client: %s\n", tls_client_error());
+	for (u32 i = 0; i < TLS_DISCONNECT_FILLERS; i++)
+		ASSERT_MSG(tls_client_open(g_server.probe_port, TLS_CLIENT_CERT_PATH,
+					   TLS_CLIENT_KEY_PATH, TLS_CA_PATH, &fillers[i]),
+			   "TLS client: %s", tls_client_error());
+	ASSERT_MSG(tls_client_open(g_server.probe_port, TLS_CLIENT_CERT_PATH, TLS_CLIENT_KEY_PATH,
+				   TLS_CA_PATH, &client),
+		   "TLS client: %s", tls_client_error());
+	read_pdu(req, FC_READ_HOLDING_REGISTERS, 0, 1);
+	ASSERT_MSG(tls_send_request(&client, 1, tid, req, 5),
+		   "TLS client: %s", tls_client_error());
 
-	tls_client_close(&probe);
+	usleep(50000);
 	tls_client_close(&client);
-	for (u32 i = 0; i < opened; i++)
-		tls_client_close(&fillers[i]);
+	/* Reconnect before the queued 300 ms reply becomes due, with a timeout
+	 * shorter than the remaining delay. */
+	usleep(50000);
+	ASSERT_MSG(tls_client_open_timeout(g_server.probe_port, TLS_CLIENT_CERT_PATH,
+					   TLS_CLIENT_KEY_PATH, TLS_CA_PATH,
+					   TLS_PROBE_TIMEOUT_MS, &probe),
+		   "TLS client: %s", tls_client_error());
+
+	probe_tid = ts_next_tid();
+	read_pdu(req, FC_READ_HOLDING_REGISTERS, 0, 1);
+	ASSERT_MSG(tls_send_request(&probe, 1, probe_tid, req, 5) &&
+		   tls_recv_reply(&probe, 1, probe_tid, resp, &len),
+		   "TLS client: %s", tls_client_error());
+	ASSERT_EQ(len, 4);
+	ASSERT_EQ(register_value(resp, len, 0), 4660);
+
 	server_stop();
-	ASSERT_EQ(ok);
 }
 
 TEST(NetTlsHandshakeTimeoutFreesSlots)
 {
 	client_t	fillers[TLS_HANDSHAKE_FILLERS];
-	tls_client_t	client   = { .fd = -1, .ssl = NULL };
+	tls_client_t	client = { .fd = -1, .ssl = NULL };
 	u8		req[8];
 	u8		resp[MODBUS_MAX_PDU];
-	u32		len      = 0;
-	u16		tid      = ts_next_tid();
-	u32		opened   = 0;
-	bool		ok       = server_start(TLS_SHORT_HANDSHAKE_OPTIONS,
-						"(device (unit-id 1) (holding 0 (static 4660)))");
+	u32		len = 0;
+	u16		tid = ts_next_tid();
 
 	for (u32 i = 0; i < TLS_HANDSHAKE_FILLERS; i++)
 		fillers[i].fd = -1;
+	ASSERT(server_start(TLS_SHORT_HANDSHAKE_OPTIONS,
+			    "(device (unit-id 1) (holding 0 (static 4660)))"));
+	DEFER(clients_defer_close, fillers);
+	DEFER(tls_defer_close, &client);
 
 	/* Raw sockets that never send a ClientHello occupy every server slot. */
-	for (u32 i = 0; ok && i < TLS_HANDSHAKE_FILLERS; i++)
-	{
-		ok = client_open(g_server.probe_port, NET_RECV_TIMEOUT_MS, &fillers[i]);
-		if (ok)
-			opened++;
-	}
+	for (u32 i = 0; i < TLS_HANDSHAKE_FILLERS; i++)
+		ASSERT(client_open(g_server.probe_port, NET_RECV_TIMEOUT_MS, &fillers[i]));
+	for (u32 i = 0; i < TLS_HANDSHAKE_FILLERS; i++)
+		ASSERT(wait_for_server_close(&fillers[i], 2000));
 
-	for (u32 i = 0; ok && i < opened; i++)
-		ok = wait_for_server_close(&fillers[i], 2000);
+	ASSERT_MSG(tls_client_open(g_server.probe_port, TLS_CLIENT_CERT_PATH,
+				   TLS_CLIENT_KEY_PATH, TLS_CA_PATH, &client),
+		   "TLS client: %s", tls_client_error());
+	read_pdu(req, FC_READ_HOLDING_REGISTERS, 0, 1);
+	ASSERT_MSG(tls_send_request(&client, 1, tid, req, 5) &&
+		   tls_recv_reply(&client, 1, tid, resp, &len),
+		   "TLS client: %s", tls_client_error());
+	ASSERT_EQ(len, 4);
+	ASSERT_EQ(register_value(resp, len, 0), 4660);
 
-	if (ok)
-		ok = tls_client_open(g_server.probe_port, TLS_CLIENT_CERT_PATH,
-				     TLS_CLIENT_KEY_PATH, TLS_CA_PATH, &client);
-	if (ok)
-	{
-		read_pdu(req, FC_READ_HOLDING_REGISTERS, 0, 1);
-		ok = tls_send_request(&client, 1, tid, req, 5) &&
-		     tls_recv_reply(&client, 1, tid, resp, &len) &&
-		     len == 4 && register_value(resp, len, 0) == 4660;
-	}
-	if (!ok)
-		fprintf(stderr, "net test: TLS client: %s\n", tls_client_error());
-
-	tls_client_close(&client);
-	for (u32 i = 0; i < opened; i++)
-		client_close(&fillers[i]);
 	server_stop();
-	ASSERT_EQ(ok && opened == TLS_HANDSHAKE_FILLERS);
 }
 #endif
 
@@ -823,23 +777,21 @@ TEST(NetUnitIdRoutingAndGatewayException)
 	u8	 req[8];
 	u8	 resp[MODBUS_MAX_PDU];
 	u32	 len = 0;
-	bool	 ok  = server_start("",
-				    "(device (unit-id 1) (holding 0 (static 4369)))\n"
-				    "(device (unit-id 2) (holding 0 (static 8738)))");
 
-	ok = ok && client_open(g_server.probe_port, NET_RECV_TIMEOUT_MS, &client) &&
-	     reads_register(&client, 1, 0, 0x1111) &&
-	     reads_register(&client, 2, 0, 0x2222);
-	if (ok)
-	{
-		read_pdu(req, FC_READ_HOLDING_REGISTERS, 0, 1);
-		ok = exchange(&client, 3, req, 5, resp, &len) &&
-		     exception_is(resp, len, FC_READ_HOLDING_REGISTERS, EXC_GATEWAY_TARGET_FAILED);
-	}
+	ASSERT(server_start("",
+			    "(device (unit-id 1) (holding 0 (static 4369)))\n"
+			    "(device (unit-id 2) (holding 0 (static 8738)))"));
+	DEFER(ts_defer_close_fd, &client.fd);
+	ASSERT(client_open(g_server.probe_port, NET_RECV_TIMEOUT_MS, &client));
+	ASSERT(reads_register(&client, 1, 0, 0x1111));
+	ASSERT(reads_register(&client, 2, 0, 0x2222));
+
+	read_pdu(req, FC_READ_HOLDING_REGISTERS, 0, 1);
+	ASSERT(exchange(&client, 3, req, 5, resp, &len));
+	ASSERT(exception_is(resp, len, FC_READ_HOLDING_REGISTERS, EXC_GATEWAY_TARGET_FAILED));
 
 	client_close(&client);
 	server_stop();
-	ASSERT_EQ(ok);
 }
 
 TEST(NetTcpUnitZeroIsNotBroadcast)
@@ -847,43 +799,43 @@ TEST(NetTcpUnitZeroIsNotBroadcast)
 	client_t client = { .fd = -1 };
 	u8	 req[8];
 	u8	 resp[MODBUS_MAX_PDU];
-	u32	 len  = 0;
+	u32	 len = 0;
+
 	/* broadcast-execute is rejected in tcp mode, so unit 0 is just a unit id. */
-	bool	 ok   = server_start("",
-				     "(device (unit-id 1) (holding 0 (static 11)))\n"
-				     "(device (unit-id 2) (holding 0 (static 22)))");
+	ASSERT(server_start("",
+			    "(device (unit-id 1) (holding 0 (static 11)))\n"
+			    "(device (unit-id 2) (holding 0 (static 22)))"));
+	DEFER(ts_defer_close_fd, &client.fd);
+	ASSERT(client_open(g_server.probe_port, NET_RECV_TIMEOUT_MS, &client));
 
-	ok = ok && client_open(g_server.probe_port, NET_RECV_TIMEOUT_MS, &client);
-
-	if (ok)
-	{
-		write_pdu(req, 0, 42);
-		ok = exchange(&client, 0, req, 5, resp, &len) &&
-		     exception_is(resp, len, FC_WRITE_SINGLE_REGISTER, EXC_GATEWAY_TARGET_FAILED);
-	}
-	ok = ok && reads_register(&client, 1, 0, 11) && reads_register(&client, 2, 0, 22);
+	write_pdu(req, 0, 42);
+	ASSERT(exchange(&client, 0, req, 5, resp, &len));
+	ASSERT(exception_is(resp, len, FC_WRITE_SINGLE_REGISTER, EXC_GATEWAY_TARGET_FAILED));
+	ASSERT(reads_register(&client, 1, 0, 11));
+	ASSERT(reads_register(&client, 2, 0, 22));
 
 	client_close(&client);
 	server_stop();
-	ASSERT_EQ(ok);
 }
 
 TEST(NetAnyUnitDeviceAnswersUnknownUnitsAndExactMatchWins)
 {
 	client_t client = { .fd = -1 };
-	bool	 ok   = server_start("",
-				     "(device (unit-id 1) (holding 0 (static 11)))\n"
-				     "(device (unit-id 5) (any-unit on) (holding 0 (static 55)))");
 
-	ok = ok && client_open(g_server.probe_port, NET_RECV_TIMEOUT_MS, &client);
+	ASSERT(server_start("",
+			    "(device (unit-id 1) (holding 0 (static 11)))\n"
+			    "(device (unit-id 5) (any-unit on) (holding 0 (static 55)))"));
+	DEFER(ts_defer_close_fd, &client.fd);
+	ASSERT(client_open(g_server.probe_port, NET_RECV_TIMEOUT_MS, &client));
 	/* exchange() only succeeds when the reply echoes the request's unit id */
-	ok = ok && reads_register(&client, 1, 0, 11) && reads_register(&client, 5, 0, 55) &&
-	     reads_register(&client, 9, 0, 55) && reads_register(&client, 0, 0, 55) &&
-	     reads_register(&client, 255, 0, 55);
+	ASSERT(reads_register(&client, 1, 0, 11));
+	ASSERT(reads_register(&client, 5, 0, 55));
+	ASSERT(reads_register(&client, 9, 0, 55));
+	ASSERT(reads_register(&client, 0, 0, 55));
+	ASSERT(reads_register(&client, 255, 0, 55));
 
 	client_close(&client);
 	server_stop();
-	ASSERT_EQ(ok);
 }
 
 TEST(NetExceptionsOverWire)
@@ -892,115 +844,95 @@ TEST(NetExceptionsOverWire)
 	u8	 req[8];
 	u8	 resp[MODBUS_MAX_PDU];
 	u32	 len = 0;
-	bool	 ok  = server_start("", "(device (unit-id 1) (holding 1) (input 0))");
 
-	ok = ok && client_open(g_server.probe_port, NET_RECV_TIMEOUT_MS, &client);
+	ASSERT(server_start("", "(device (unit-id 1) (holding 1) (input 0))"));
+	DEFER(ts_defer_close_fd, &client.fd);
+	ASSERT(client_open(g_server.probe_port, NET_RECV_TIMEOUT_MS, &client));
 
-	if (ok)
-	{
-		req[0] = 0x2B; /* MEI, but missing payload */
-		ok = exchange(&client, 1, req, 1, resp, &len) &&
-		     exception_is(resp, len, 0x2B, EXC_ILLEGAL_DATA_VALUE);
-	}
-	if (ok)
-	{
-		read_pdu(req, FC_READ_HOLDING_REGISTERS, 0, 0);
-		ok = exchange(&client, 1, req, 5, resp, &len) &&
-		     exception_is(resp, len, FC_READ_HOLDING_REGISTERS, EXC_ILLEGAL_DATA_VALUE);
-	}
-	if (ok)
-	{
-		read_pdu(req, FC_READ_HOLDING_REGISTERS, 7, 1);
-		ok = exchange(&client, 1, req, 5, resp, &len) &&
-		     exception_is(resp, len, FC_READ_HOLDING_REGISTERS, EXC_ILLEGAL_DATA_ADDRESS);
-	}
-	if (ok)
-	{
-		write_pdu(req, 0, 1);	/* input 0 exists, holding 0 does not */
-		ok = exchange(&client, 1, req, 5, resp, &len) &&
-		     exception_is(resp, len, FC_WRITE_SINGLE_REGISTER, EXC_ILLEGAL_DATA_ADDRESS);
-	}
-	if (ok)
-	{
-		/* Diagnostics subfunction 0x0000 echoes the request; supported subfunctions work. */
-		req[0] = FC_DIAGNOSTICS;
-		put_be16(req + 1, 0x0000);
-		put_be16(req + 3, 0xBEEF);
-		ok = exchange(&client, 1, req, 5, resp, &len) && len == 5 &&
-		     memcmp(resp, req, 5) == 0;
-	}
-	if (ok)
-	{
-		put_be16(req + 1, 0x0001);
-		put_be16(req + 3, 0x0000);
-		ok = exchange(&client, 1, req, 5, resp, &len) && len == 5 &&
-		     memcmp(resp, req, 5) == 0;
-	}
-	if (ok)
-	{
-		put_be16(req + 1, 0x0002);
-		ok = exchange(&client, 1, req, 5, resp, &len) && len == 5 &&
-		     get_be16(resp + 1) == 0x0002;
-	}
-	if (ok)
-	{
-		put_be16(req + 1, 0x0013);
-		ok = exchange(&client, 1, req, 5, resp, &len) &&
-		     exception_is(resp, len, FC_DIAGNOSTICS, EXC_ILLEGAL_FUNCTION);
-	}
+	req[0] = 0x2B; /* MEI, but missing payload */
+	ASSERT(exchange(&client, 1, req, 1, resp, &len));
+	ASSERT(exception_is(resp, len, 0x2B, EXC_ILLEGAL_DATA_VALUE));
+
+	read_pdu(req, FC_READ_HOLDING_REGISTERS, 0, 0);
+	ASSERT(exchange(&client, 1, req, 5, resp, &len));
+	ASSERT(exception_is(resp, len, FC_READ_HOLDING_REGISTERS, EXC_ILLEGAL_DATA_VALUE));
+
+	read_pdu(req, FC_READ_HOLDING_REGISTERS, 7, 1);
+	ASSERT(exchange(&client, 1, req, 5, resp, &len));
+	ASSERT(exception_is(resp, len, FC_READ_HOLDING_REGISTERS, EXC_ILLEGAL_DATA_ADDRESS));
+
+	write_pdu(req, 0, 1);	/* input 0 exists, holding 0 does not */
+	ASSERT(exchange(&client, 1, req, 5, resp, &len));
+	ASSERT(exception_is(resp, len, FC_WRITE_SINGLE_REGISTER, EXC_ILLEGAL_DATA_ADDRESS));
+
+	/* Diagnostics subfunction 0x0000 echoes the request; supported subfunctions work. */
+	req[0] = FC_DIAGNOSTICS;
+	put_be16(req + 1, 0x0000);
+	put_be16(req + 3, 0xBEEF);
+	ASSERT(exchange(&client, 1, req, 5, resp, &len));
+	ASSERT_EQ(len, 5);
+	ASSERT_EQ(memcmp(resp, req, 5), 0);
+
+	put_be16(req + 1, 0x0001);
+	put_be16(req + 3, 0x0000);
+	ASSERT(exchange(&client, 1, req, 5, resp, &len));
+	ASSERT_EQ(len, 5);
+	ASSERT_EQ(memcmp(resp, req, 5), 0);
+
+	put_be16(req + 1, 0x0002);
+	ASSERT(exchange(&client, 1, req, 5, resp, &len));
+	ASSERT_EQ(len, 5);
+	ASSERT_EQ(get_be16(resp + 1), 0x0002);
+
+	put_be16(req + 1, 0x0013);
+	ASSERT(exchange(&client, 1, req, 5, resp, &len));
+	ASSERT(exception_is(resp, len, FC_DIAGNOSTICS, EXC_ILLEGAL_FUNCTION));
 
 	client_close(&client);
 	server_stop();
-	ASSERT_EQ(ok);
 }
 
 TEST(NetDiagnosticsListenOnlySilenceOverWire)
 {
 	client_t	client = { .fd = -1 };
 	u8		req[8];
-	bool		ok  = server_start("", "(device (unit-id 1) (holding 0 (static 4660)))");
 
-	ok = ok && client_open(g_server.probe_port, NET_SHORT_TIMEOUT_MS, &client);
-	if (ok)
-	{
-		req[0] = FC_DIAGNOSTICS;
-		put_be16(req + 1, 0x0004);
-		put_be16(req + 3, 0x0000);
-		ok = send_request(&client, 1, ts_next_tid(), req, 5) &&
-		     recv_none(&client, NET_SHORT_TIMEOUT_MS);
-	}
-	if (ok)
-	{
-		read_pdu(req, FC_READ_HOLDING_REGISTERS, 0, 1);
-		ok = send_request(&client, 1, ts_next_tid(), req, 5) &&
-		     recv_none(&client, NET_SHORT_TIMEOUT_MS);
-	}
-	if (ok)
-	{
-		req[0] = FC_DIAGNOSTICS;
-		put_be16(req + 1, 0x0001);
-		put_be16(req + 3, 0xFF00);
-		ok = send_request(&client, 1, ts_next_tid(), req, 5) &&
-		     recv_none(&client, NET_SHORT_TIMEOUT_MS);
-	}
-	ok = ok && reads_register(&client, 1, 0, 0x1234);
+	ASSERT(server_start("", "(device (unit-id 1) (holding 0 (static 4660)))"));
+	DEFER(ts_defer_close_fd, &client.fd);
+	ASSERT(client_open(g_server.probe_port, NET_SHORT_TIMEOUT_MS, &client));
+
+	req[0] = FC_DIAGNOSTICS;
+	put_be16(req + 1, 0x0004);
+	put_be16(req + 3, 0x0000);
+	ASSERT(send_request(&client, 1, ts_next_tid(), req, 5));
+	ASSERT(recv_none(&client, NET_SHORT_TIMEOUT_MS));
+
+	read_pdu(req, FC_READ_HOLDING_REGISTERS, 0, 1);
+	ASSERT(send_request(&client, 1, ts_next_tid(), req, 5));
+	ASSERT(recv_none(&client, NET_SHORT_TIMEOUT_MS));
+
+	req[0] = FC_DIAGNOSTICS;
+	put_be16(req + 1, 0x0001);
+	put_be16(req + 3, 0xFF00);
+	ASSERT(send_request(&client, 1, ts_next_tid(), req, 5));
+	ASSERT(recv_none(&client, NET_SHORT_TIMEOUT_MS));
+	ASSERT(reads_register(&client, 1, 0, 0x1234));
 
 	client_close(&client);
 	server_stop();
-	ASSERT_EQ(ok);
 }
 
 TEST(NetBadMbapHeaderClosesConnection)
 {
-	bool ok = server_start("", "(device (unit-id 1) (holding 0))");
+	ASSERT(server_start("", "(device (unit-id 1) (holding 0))"));
 
-	for (u32 i = 0; i < 4 && ok; i++)
+	for (u32 i = 0; i < 4; i++)
 	{
 		client_t	client = { .fd = -1 };
 		u8		bad[MBAP_HEADER_SIZE];
 		mbap_header_t	header = { .transaction = 1, .protocol = 0, .length = 2, .unit = 1 };
 		char		byte = 0;
-		ssize_t		got  = 0;
+		ssize_t		got;
 
 		if (i == 0)
 			header.protocol = 1;
@@ -1012,27 +944,21 @@ TEST(NetBadMbapHeaderClosesConnection)
 			header.length = 255;
 		mbap_encode(bad, &header);
 
-		ok = client_open(g_server.probe_port, NET_RECV_TIMEOUT_MS, &client);
-		if (!ok)
-			break;
-
-		ok = send_all(client.fd, bad, sizeof(bad));
-		if (ok)
-			got = recv(client.fd, &byte, 1, 0);
-		ok = ok && got == 0;	/* server closed, no exception response */
-
-		client_close(&client);
+		DEFER(ts_defer_close_fd, &client.fd);
+		ASSERT(client_open(g_server.probe_port, NET_RECV_TIMEOUT_MS, &client));
+		ASSERT(send_all(client.fd, bad, sizeof(bad)));
+		got = recv(client.fd, &byte, 1, 0);
+		ASSERT_EQ(got, 0);	/* server closed, no exception response */
 	}
 
 	server_stop();
-	ASSERT_EQ(ok);
 }
 
 TEST(NetMbapLengthBoundariesOverWire)
 {
-	bool ok = server_start("", "(device (unit-id 1) (holding 0 (static 4660)))");
+	ASSERT(server_start("", "(device (unit-id 1) (holding 0 (static 4660)))"));
 
-	for (u32 i = 0; i < 2 && ok; i++)
+	for (u32 i = 0; i < 2; i++)
 	{
 		client_t	client = { .fd = -1 };
 		u8		frame[MBAP_HEADER_SIZE + MODBUS_MAX_PDU];
@@ -1040,6 +966,7 @@ TEST(NetMbapLengthBoundariesOverWire)
 		mbap_header_t	header = { .transaction = (u16)(10 + i), .protocol = 0, .unit = 1 };
 		u32		pdu_len = 0;
 		u32		frame_len = 0;
+		u32		got = 0;
 
 		if (i == 0)
 		{
@@ -1063,25 +990,25 @@ TEST(NetMbapLengthBoundariesOverWire)
 			frame_len = MBAP_HEADER_SIZE + pdu_len;
 		}
 
-		ok = client_open(g_server.probe_port, NET_RECV_TIMEOUT_MS, &client);
-		if (ok)
-			ok = send_all(client.fd, frame, frame_len);
-		if (ok)
+		DEFER(ts_defer_close_fd, &client.fd);
+		ASSERT(client_open(g_server.probe_port, NET_RECV_TIMEOUT_MS, &client));
+		ASSERT(send_all(client.fd, frame, frame_len));
+		ASSERT(recv_reply(&client, 1, header.transaction, resp, &got));
+		if (i == 0)
 		{
-			u32 got = 0;
-
-			ok = recv_reply(&client, 1, header.transaction, resp, &got);
-			if (ok && i == 0)
-				ok = got == 2 && resp[0] == FC_READ_EXCEPTION_STATUS && resp[1] == 0;
-			if (ok && i == 1)
-				ok = got == 2 && resp[0] == (u8)(FC_READ_HOLDING_REGISTERS | 0x80) &&
-				     resp[1] == EXC_ILLEGAL_DATA_VALUE;
+			ASSERT_EQ(got, 2);
+			ASSERT_EQ(resp[0], FC_READ_EXCEPTION_STATUS);
+			ASSERT_EQ(resp[1], 0);
 		}
-		client_close(&client);
+		else
+		{
+			ASSERT_EQ(got, 2);
+			ASSERT_EQ(resp[0], (u8)(FC_READ_HOLDING_REGISTERS | 0x80));
+			ASSERT_EQ(resp[1], EXC_ILLEGAL_DATA_VALUE);
+		}
 	}
 
 	server_stop();
-	ASSERT_EQ(ok);
 }
 
 TEST(NetFragmentedAndCoalescedRequests)
@@ -1093,29 +1020,28 @@ TEST(NetFragmentedAndCoalescedRequests)
 	u32		len = 0;
 	u16		tid1 = ts_next_tid();
 	u16		tid2 = ts_next_tid();
-	bool		ok = server_start("",
-					 "(device (unit-id 1) (holding 0 (static 4369)) (holding 1 (static 8738)))");
 
-	ok = ok && client_open(g_server.probe_port, NET_RECV_TIMEOUT_MS, &client);
+	ASSERT(server_start("",
+			    "(device (unit-id 1) (holding 0 (static 4369)) (holding 1 (static 8738)))"));
+	DEFER(ts_defer_close_fd, &client.fd);
+	ASSERT(client_open(g_server.probe_port, NET_RECV_TIMEOUT_MS, &client));
 
-	if (ok)
 	{
 		mbap_header_t	h = { .transaction = tid1, .length = 6, .unit = 1 };
 
 		mbap_encode(req1, &h);
 		read_pdu(req1 + MBAP_HEADER_SIZE, FC_READ_HOLDING_REGISTERS, 0, 1);
-		for (u32 i = 0; i < sizeof(req1) && ok; i++)
+		for (u32 i = 0; i < sizeof(req1); i++)
 		{
-			ok = send_all(client.fd, req1 + i, 1);
-			if (ok && i == 2)
+			ASSERT(send_all(client.fd, req1 + i, 1));
+			if (i == 2)
 				usleep(2000);	/* split inside MBAP header */
 		}
 	}
-	if (ok)
-		ok = recv_reply(&client, 1, tid1, resp, &len) && len == 4 &&
-		     register_value(resp, len, 0) == 0x1111;
+	ASSERT(recv_reply(&client, 1, tid1, resp, &len));
+	ASSERT_EQ(len, 4);
+	ASSERT_EQ(register_value(resp, len, 0), 0x1111);
 
-	if (ok)
 	{
 		mbap_header_t	h1 = { .transaction = tid1, .length = 6, .unit = 1 };
 		mbap_header_t	h2 = { .transaction = tid2, .length = 6, .unit = 1 };
@@ -1133,15 +1059,15 @@ TEST(NetFragmentedAndCoalescedRequests)
 		memcpy(buf + sizeof(req1), req2, sizeof(req2));
 		memcpy(buf + sizeof(req1) + sizeof(req2), req3, 3);
 		/* Two full requests plus the first 3 bytes of a third request in one segment. */
-		ok = send_all(client.fd, buf, sizeof(buf));
+		ASSERT(send_all(client.fd, buf, sizeof(buf)));
 	}
-	if (ok)
-		ok = recv_reply(&client, 1, tid1, resp, &len) && len == 4 &&
-		     register_value(resp, len, 0) == 0x1111;
-	if (ok)
-		ok = recv_reply(&client, 1, tid2, resp, &len) && len == 4 &&
-		     register_value(resp, len, 0) == 0x2222;
-	if (ok)
+	ASSERT(recv_reply(&client, 1, tid1, resp, &len));
+	ASSERT_EQ(len, 4);
+	ASSERT_EQ(register_value(resp, len, 0), 0x1111);
+	ASSERT(recv_reply(&client, 1, tid2, resp, &len));
+	ASSERT_EQ(len, 4);
+	ASSERT_EQ(register_value(resp, len, 0), 0x2222);
+
 	{
 		/* Complete the third request whose header was already sent. */
 		u8		tail[MBAP_HEADER_SIZE + 5 - 3];
@@ -1151,15 +1077,14 @@ TEST(NetFragmentedAndCoalescedRequests)
 		mbap_encode(req3, &h3);
 		read_pdu(req3 + MBAP_HEADER_SIZE, FC_READ_HOLDING_REGISTERS, 0, 1);
 		memcpy(tail, req3 + 3, sizeof(tail));
-		ok = send_all(client.fd, tail, sizeof(tail));
-		if (ok)
-			ok = recv_reply(&client, 1, h3.transaction, resp, &len) && len == 4 &&
-			     register_value(resp, len, 0) == 0x1111;
+		ASSERT(send_all(client.fd, tail, sizeof(tail)));
+		ASSERT(recv_reply(&client, 1, h3.transaction, resp, &len));
+		ASSERT_EQ(len, 4);
+		ASSERT_EQ(register_value(resp, len, 0), 0x1111);
 	}
 
 	client_close(&client);
 	server_stop();
-	ASSERT_EQ(ok);
 }
 
 TEST(NetMaxSizePduBothDirections)
@@ -1168,44 +1093,45 @@ TEST(NetMaxSizePduBothDirections)
 	u8		req[MBAP_HEADER_SIZE + MODBUS_MAX_PDU];
 	u8		resp[MODBUS_MAX_PDU];
 	u32		len = 0;
-	bool		ok = server_start("",
-					 "(device (unit-id 1)"
-					 "  (coil 0 (count 2000) (static on))"
-					 "  (holding 0 (count 125) (static 4660)))");
 
-	ok = ok && client_open(g_server.probe_port, NET_RECV_TIMEOUT_MS, &client);
+	ASSERT(server_start("",
+			    "(device (unit-id 1)"
+			    "  (coil 0 (count 2000) (static on))"
+			    "  (holding 0 (count 125) (static 4660)))"));
+	DEFER(ts_defer_close_fd, &client.fd);
+	ASSERT(client_open(g_server.probe_port, NET_RECV_TIMEOUT_MS, &client));
 
 	/* FC 01: 2000 bits -> response PDU is 252 bytes (max read bits). */
-	if (ok)
 	{
 		mbap_header_t	h = { .transaction = ts_next_tid(), .length = 6, .unit = 1 };
 
 		mbap_encode(req, &h);
 		read_pdu(req + MBAP_HEADER_SIZE, FC_READ_COILS, 0, 2000);
-		ok = send_all(client.fd, req, MBAP_HEADER_SIZE + 5) &&
-		     recv_reply(&client, 1, h.transaction, resp, &len);
-		ok = ok && len == 252 && resp[0] == FC_READ_COILS && resp[1] == 250;
-		for (u32 i = 0; ok && i < 250; i++)
-			ok = resp[2 + i] == 0xFF;
+		ASSERT(send_all(client.fd, req, MBAP_HEADER_SIZE + 5));
+		ASSERT(recv_reply(&client, 1, h.transaction, resp, &len));
+		ASSERT_EQ(len, 252);
+		ASSERT_EQ(resp[0], FC_READ_COILS);
+		ASSERT_EQ(resp[1], 250);
+		for (u32 i = 0; i < 250; i++)
+			ASSERT_EQ(resp[2 + i], 0xFF);
 	}
 
 	/* FC 03: 125 registers -> response PDU is 252 bytes (max read registers). */
-	if (ok)
 	{
 		mbap_header_t	h = { .transaction = ts_next_tid(), .length = 6, .unit = 1 };
 
 		mbap_encode(req, &h);
 		read_pdu(req + MBAP_HEADER_SIZE, FC_READ_HOLDING_REGISTERS, 0, 125);
-		ok = send_all(client.fd, req, MBAP_HEADER_SIZE + 5) &&
-		     recv_reply(&client, 1, h.transaction, resp, &len);
-		ok = ok && len == 252 && resp[0] == FC_READ_HOLDING_REGISTERS &&
-		     resp[1] == 250;
-		for (u32 i = 0; ok && i < 125; i++)
-			ok = get_be16(resp + 2 + i * 2) == 4660;
+		ASSERT(send_all(client.fd, req, MBAP_HEADER_SIZE + 5));
+		ASSERT(recv_reply(&client, 1, h.transaction, resp, &len));
+		ASSERT_EQ(len, 252);
+		ASSERT_EQ(resp[0], FC_READ_HOLDING_REGISTERS);
+		ASSERT_EQ(resp[1], 250);
+		for (u32 i = 0; i < 125; i++)
+			ASSERT_EQ(get_be16(resp + 2 + i * 2), 4660);
 	}
 
 	/* FC 16: 123 registers -> request PDU is 252 bytes (max write registers). */
-	if (ok)
 	{
 		mbap_header_t	h = { .transaction = ts_next_tid(), .length = 253, .unit = 1 };
 
@@ -1216,24 +1142,24 @@ TEST(NetMaxSizePduBothDirections)
 		req[MBAP_HEADER_SIZE + 5] = 246;
 		for (u32 i = 0; i < 123; i++)
 			put_be16(req + MBAP_HEADER_SIZE + 6 + i * 2, (u16)(0x2000 + i));
-		ok = send_all(client.fd, req, MBAP_HEADER_SIZE + 252) &&
-		     recv_reply(&client, 1, h.transaction, resp, &len);
-		ok = ok && len == 5 && resp[0] == FC_WRITE_MULTIPLE_REGISTERS &&
-		     get_be16(resp + 3) == 123;
+		ASSERT(send_all(client.fd, req, MBAP_HEADER_SIZE + 252));
+		ASSERT(recv_reply(&client, 1, h.transaction, resp, &len));
+		ASSERT_EQ(len, 5);
+		ASSERT_EQ(resp[0], FC_WRITE_MULTIPLE_REGISTERS);
+		ASSERT_EQ(get_be16(resp + 3), 123);
 	}
-	if (ok)
 	{
 		mbap_header_t	h = { .transaction = ts_next_tid(), .length = 6, .unit = 1 };
 
 		mbap_encode(req, &h);
 		read_pdu(req + MBAP_HEADER_SIZE, FC_READ_HOLDING_REGISTERS, 122, 1);
-		ok = send_all(client.fd, req, MBAP_HEADER_SIZE + 5) &&
-		     recv_reply(&client, 1, h.transaction, resp, &len);
-		ok = ok && len == 4 && register_value(resp, len, 0) == 0x2000 + 122;
+		ASSERT(send_all(client.fd, req, MBAP_HEADER_SIZE + 5));
+		ASSERT(recv_reply(&client, 1, h.transaction, resp, &len));
+		ASSERT_EQ(len, 4);
+		ASSERT_EQ(register_value(resp, len, 0), 0x2000 + 122);
 	}
 
 	/* FC 15: 1968 bits -> request PDU is 252 bytes (max write bits). */
-	if (ok)
 	{
 		mbap_header_t	h = { .transaction = ts_next_tid(), .length = 253, .unit = 1 };
 
@@ -1243,25 +1169,25 @@ TEST(NetMaxSizePduBothDirections)
 		put_be16(req + MBAP_HEADER_SIZE + 3, 1968);
 		req[MBAP_HEADER_SIZE + 5] = 246;
 		memset(req + MBAP_HEADER_SIZE + 6, 0xAA, 246);
-		ok = send_all(client.fd, req, MBAP_HEADER_SIZE + 252) &&
-		     recv_reply(&client, 1, h.transaction, resp, &len);
-		ok = ok && len == 5 && resp[0] == FC_WRITE_MULTIPLE_COILS &&
-		     get_be16(resp + 3) == 1968;
+		ASSERT(send_all(client.fd, req, MBAP_HEADER_SIZE + 252));
+		ASSERT(recv_reply(&client, 1, h.transaction, resp, &len));
+		ASSERT_EQ(len, 5);
+		ASSERT_EQ(resp[0], FC_WRITE_MULTIPLE_COILS);
+		ASSERT_EQ(get_be16(resp + 3), 1968);
 	}
-	if (ok)
 	{
 		mbap_header_t	h = { .transaction = ts_next_tid(), .length = 6, .unit = 1 };
 
 		mbap_encode(req, &h);
 		read_pdu(req + MBAP_HEADER_SIZE, FC_READ_COILS, 0, 8);
-		ok = send_all(client.fd, req, MBAP_HEADER_SIZE + 5) &&
-		     recv_reply(&client, 1, h.transaction, resp, &len);
-		ok = ok && len == 3 && resp[2] == 0xAA;
+		ASSERT(send_all(client.fd, req, MBAP_HEADER_SIZE + 5));
+		ASSERT(recv_reply(&client, 1, h.transaction, resp, &len));
+		ASSERT_EQ(len, 3);
+		ASSERT_EQ(resp[2], 0xAA);
 	}
 
 	client_close(&client);
 	server_stop();
-	ASSERT_EQ(ok);
 }
 
 TEST(NetPartialSendLargeResponse)
@@ -1271,26 +1197,20 @@ TEST(NetPartialSendLargeResponse)
 	u8		resp[MODBUS_MAX_PDU];
 	u32		len = 0;
 	u16		tid = ts_next_tid();
-	bool		ok = server_start("",
-					 "(device (unit-id 1) (holding 0 (count 125) (static 13124)))");
+	mbap_header_t	h   = { .transaction = tid, .length = 6, .unit = 1 };
 
-	ok = ok && client_open(g_server.probe_port, NET_RECV_TIMEOUT_MS, &client);
+	ASSERT(server_start("", "(device (unit-id 1) (holding 0 (count 125) (static 13124)))"));
 	DEFER(ts_defer_close_fd, &client.fd);
-	if (ok)
-		ok = set_small_send_buffer(client.fd, 1024);
-	if (ok)
-	{
-		mbap_header_t	h = { .transaction = tid, .length = 6, .unit = 1 };
+	ASSERT(client_open(g_server.probe_port, NET_RECV_TIMEOUT_MS, &client));
+	ASSERT(set_small_send_buffer(client.fd, 1024));
 
-		mbap_encode(req, &h);
-		read_pdu(req + MBAP_HEADER_SIZE, FC_READ_HOLDING_REGISTERS, 0, 125);
-		ok = send_all(client.fd, req, MBAP_HEADER_SIZE + 5);
-	}
-	if (ok)
-		ok = recv_reply(&client, 1, tid, resp, &len);
-	ASSERT_EQ(ok);
+	mbap_encode(req, &h);
+	read_pdu(req + MBAP_HEADER_SIZE, FC_READ_HOLDING_REGISTERS, 0, 125);
+	ASSERT(send_all(client.fd, req, MBAP_HEADER_SIZE + 5));
+	ASSERT(recv_reply(&client, 1, tid, resp, &len));
 	ASSERT_EQ(len, 252);
-	ASSERT_EQ(resp[0] == FC_READ_HOLDING_REGISTERS && resp[1] == 250);
+	ASSERT_EQ(resp[0], FC_READ_HOLDING_REGISTERS);
+	ASSERT_EQ(resp[1], 250);
 	for (u32 i = 0; i < 125; i++)
 		ASSERT_EQ(get_be16(resp + 2 + i * 2), 13124);
 
@@ -1303,37 +1223,28 @@ TEST(NetClientDisconnectDuringDelayedResponse)
 	client_t	probe = { .fd = -1 };
 	u8		req[MBAP_HEADER_SIZE + 5];
 	u16		tid = ts_next_tid();
-	bool		ok = server_start("",
-					 "(device (unit-id 1) (holding 0 (static 9))"
-					 "  (fault (kind delay) (delay-ms 300) (percent 100)))");
+	mbap_header_t	h   = { .transaction = tid, .length = 6, .unit = 1 };
 
-	ok = ok && client_open(g_server.probe_port, NET_RECV_TIMEOUT_MS, &client);
-	if (ok)
-	{
-		mbap_header_t	h = { .transaction = tid, .length = 6, .unit = 1 };
+	ASSERT(server_start("",
+			    "(device (unit-id 1) (holding 0 (static 9))"
+			    "  (fault (kind delay) (delay-ms 300) (percent 100)))"));
+	DEFER(ts_defer_close_fd, &client.fd);
+	DEFER(ts_defer_close_fd, &probe.fd);
+	ASSERT(client_open(g_server.probe_port, NET_RECV_TIMEOUT_MS, &client));
 
-		mbap_encode(req, &h);
-		read_pdu(req + MBAP_HEADER_SIZE, FC_READ_HOLDING_REGISTERS, 0, 1);
-		ok = send_all(client.fd, req, sizeof(req));
-	}
-	if (ok)
-	{
-		usleep(50000);
-		client_close(&client);	/* disconnect while response is delayed/pending */
-		usleep(400000);
-	}
+	mbap_encode(req, &h);
+	read_pdu(req + MBAP_HEADER_SIZE, FC_READ_HOLDING_REGISTERS, 0, 1);
+	ASSERT(send_all(client.fd, req, sizeof(req)));
+	usleep(50000);
+	client_close(&client);	/* disconnect while response is delayed/pending */
+	usleep(400000);
 
 	/* Server should remain healthy and serve other clients. */
-	if (ok)
-		ok = client_open(g_server.probe_port, NET_RECV_TIMEOUT_MS, &probe);
-	if (ok)
-	{
-		ok = reads_register(&probe, 1, 0, 9);
-	}
+	ASSERT(client_open(g_server.probe_port, NET_RECV_TIMEOUT_MS, &probe));
+	ASSERT(reads_register(&probe, 1, 0, 9));
 
 	client_close(&probe);
 	server_stop();
-	ASSERT_EQ(ok);
 }
 
 TEST(NetClientHalfCloseDuringDelayedResponse)
@@ -1344,91 +1255,77 @@ TEST(NetClientHalfCloseDuringDelayedResponse)
 	u8		resp[MODBUS_MAX_PDU];
 	u32		len = 0;
 	u16		tid = ts_next_tid();
-	bool		ok = server_start("",
-					 "(device (unit-id 1) (holding 0 (static 9))"
-					 "  (fault (kind delay) (delay-ms 300) (percent 100)))");
+	mbap_header_t	h   = { .transaction = tid, .length = 6, .unit = 1 };
 
-	ok = ok && client_open(g_server.probe_port, NET_RECV_TIMEOUT_MS, &client);
-	if (ok)
-	{
-		mbap_header_t	h = { .transaction = tid, .length = 6, .unit = 1 };
+	ASSERT(server_start("",
+			    "(device (unit-id 1) (holding 0 (static 9))"
+			    "  (fault (kind delay) (delay-ms 300) (percent 100)))"));
+	DEFER(ts_defer_close_fd, &client.fd);
+	DEFER(ts_defer_close_fd, &probe.fd);
+	ASSERT(client_open(g_server.probe_port, NET_RECV_TIMEOUT_MS, &client));
 
-		mbap_encode(req, &h);
-		read_pdu(req + MBAP_HEADER_SIZE, FC_READ_HOLDING_REGISTERS, 0, 1);
-		ok = send_all(client.fd, req, sizeof(req));
-	}
-	if (ok)
-	{
-		usleep(50000);
-		ok = shutdown(client.fd, SHUT_WR) == 0;	/* half-close: client done sending */
-	}
-	if (ok)
-		ok = recv_reply(&client, 1, tid, resp, &len) && len == 4 &&
-		     register_value(resp, len, 0) == 9;
+	mbap_encode(req, &h);
+	read_pdu(req + MBAP_HEADER_SIZE, FC_READ_HOLDING_REGISTERS, 0, 1);
+	ASSERT(send_all(client.fd, req, sizeof(req)));
+	usleep(50000);
+	ASSERT_EQ(shutdown(client.fd, SHUT_WR), 0);	/* half-close: client done sending */
+	ASSERT(recv_reply(&client, 1, tid, resp, &len));
+	ASSERT_EQ(len, 4);
+	ASSERT_EQ(register_value(resp, len, 0), 9);
 
 	/* After response delivery, server should close and remain healthy. */
-	if (ok)
-		ok = wait_for_server_close(&client, 1500);
-	if (ok)
-		ok = client_open(g_server.probe_port, NET_RECV_TIMEOUT_MS, &probe);
-	if (ok)
-	{
-		ok = reads_register(&probe, 1, 0, 9);
-	}
+	ASSERT(wait_for_server_close(&client, 1500));
+	ASSERT(client_open(g_server.probe_port, NET_RECV_TIMEOUT_MS, &probe));
+	ASSERT(reads_register(&probe, 1, 0, 9));
 
 	client_close(&probe);
 	client_close(&client);
 	server_stop();
-	ASSERT_EQ(ok);
 }
 
 TEST(NetDelayFaultDoesNotBlockOtherClients)
 {
-	client_t	delayed   = { .fd = -1 };
-	client_t	fast      = { .fd = -1 };
+	client_t	delayed = { .fd = -1 };
+	client_t	fast    = { .fd = -1 };
 	u8		req[8];
 	u8		resp[MODBUS_MAX_PDU];
-	u32		len       = 0;
-	u16		delayed_tid = 0;
-	u16		fast_tid  = 0;
-	u64		start     = 0;
-	u64		fast_ms   = 0;
-	u64		delayed_ms = 0;
-	bool		ok        = server_start("",
-						"(device (unit-id 1) (holding 0 (static 11))\n"
-						"  (fault (kind delay) (delay-ms 600) (percent 100)))\n"
-						"(device (unit-id 2) (holding 0 (static 22)))");
+	u32		len = 0;
+	u16		delayed_tid;
+	u16		fast_tid;
+	u64		start;
+	u64		fast_ms;
+	u64		delayed_ms;
 
-	ok = ok && client_open(g_server.probe_port, NET_RECV_TIMEOUT_MS, &delayed);
-	ok = ok && client_open(g_server.probe_port, NET_RECV_TIMEOUT_MS, &fast);
+	ASSERT(server_start("",
+			    "(device (unit-id 1) (holding 0 (static 11))\n"
+			    "  (fault (kind delay) (delay-ms 600) (percent 100)))\n"
+			    "(device (unit-id 2) (holding 0 (static 22)))"));
+	DEFER(ts_defer_close_fd, &delayed.fd);
+	DEFER(ts_defer_close_fd, &fast.fd);
+	ASSERT(client_open(g_server.probe_port, NET_RECV_TIMEOUT_MS, &delayed));
+	ASSERT(client_open(g_server.probe_port, NET_RECV_TIMEOUT_MS, &fast));
 
-	if (ok)
-	{
-		delayed_tid = ts_next_tid();
-		fast_tid    = ts_next_tid();
-		read_pdu(req, FC_READ_HOLDING_REGISTERS, 0, 1);
-		start = os_now_ms();
-		ok = send_request(&delayed, 1, delayed_tid, req, 5);
-		ok = ok && send_request(&fast, 2, fast_tid, req, 5);
-	}
-	if (ok)
-	{
-		ok = recv_reply(&fast, 2, fast_tid, resp, &len) &&
-		     len == 4 && register_value(resp, len, 0) == 22;
-		fast_ms = os_now_ms() - start;
-	}
-	if (ok)
-	{
-		ok = recv_reply(&delayed, 1, delayed_tid, resp, &len) &&
-		     len == 4 && register_value(resp, len, 0) == 11;
-		delayed_ms = os_now_ms() - start;
-	}
-	ok = ok && fast_ms < 300 && delayed_ms >= 500;
+	delayed_tid = ts_next_tid();
+	fast_tid    = ts_next_tid();
+	read_pdu(req, FC_READ_HOLDING_REGISTERS, 0, 1);
+	start = os_now_ms();
+	ASSERT(send_request(&delayed, 1, delayed_tid, req, 5));
+	ASSERT(send_request(&fast, 2, fast_tid, req, 5));
+
+	ASSERT(recv_reply(&fast, 2, fast_tid, resp, &len));
+	fast_ms = os_now_ms() - start;
+	ASSERT_EQ(len, 4);
+	ASSERT_EQ(register_value(resp, len, 0), 22);
+	ASSERT(recv_reply(&delayed, 1, delayed_tid, resp, &len));
+	delayed_ms = os_now_ms() - start;
+	ASSERT_EQ(len, 4);
+	ASSERT_EQ(register_value(resp, len, 0), 11);
+	ASSERT(fast_ms < 300);
+	ASSERT(delayed_ms >= 500);
 
 	client_close(&delayed);
 	client_close(&fast);
 	server_stop();
-	ASSERT_EQ(ok);
 }
 
 TEST(NetDropFaultStillAppliesWrites)
@@ -1438,34 +1335,34 @@ TEST(NetDropFaultStillAppliesWrites)
 	u8	 resp[MODBUS_MAX_PDU];
 	u32	 len     = 0;
 	bool	 dropped = false;
-	bool	 ok      = server_start("(seed 1)",
-					"(device (unit-id 1) (holding 0 (static 0))\n"
-					"  (fault (kind drop) (percent 50)))");
 
-	ok = ok && client_open(g_server.probe_port, NET_SHORT_TIMEOUT_MS, &client);
+	ASSERT(server_start("(seed 1)",
+			    "(device (unit-id 1) (holding 0 (static 0))\n"
+			    "  (fault (kind drop) (percent 50)))"));
+	DEFER(ts_defer_close_fd, &client.fd);
+	ASSERT(client_open(g_server.probe_port, NET_SHORT_TIMEOUT_MS, &client));
 
 	/* A dropped request makes exchange() time out. Repeat until one is dropped. */
-	for (u32 i = 0; ok && i < NET_MAX_ATTEMPTS && !dropped; i++)
+	for (u32 i = 0; i < NET_MAX_ATTEMPTS && !dropped; i++)
 	{
 		write_pdu(req, 0, 1234);
 		dropped = !exchange(&client, 1, req, 5, resp, &len);
 	}
+	ASSERT(dropped);
 
 	/* Read until a response gets through, then check the write took effect. */
-	for (u32 i = 0; ok && dropped && i < NET_MAX_ATTEMPTS; i++)
+	for (u32 i = 0; i < NET_MAX_ATTEMPTS; i++)
 	{
 		read_pdu(req, FC_READ_HOLDING_REGISTERS, 0, 1);
 		if (exchange(&client, 1, req, 5, resp, &len) && len == 4)
 		{
-			ok = register_value(resp, len, 0) == 1234;
+			ASSERT_EQ(register_value(resp, len, 0), 1234);
 			break;
 		}
 	}
-	ok = ok && dropped;
 
 	client_close(&client);
 	server_stop();
-	ASSERT_EQ(ok);
 }
 
 /* One server, one device per fault combination: each unit checks that its faults reach the wire
@@ -1477,53 +1374,53 @@ TEST(NetFaultsReachTheWire)
 	u8	 resp[MODBUS_MAX_PDU];
 	u32	 len = 0;
 	u64	 start;
-	bool	 ok  = server_start("(seed 3)",
-				    "(device (unit-id 1) (holding 0 (static 42))"
-				    "  (fault (kind exception) (code 6) (percent 100)))"
-				    "(device (unit-id 2) (holding 0 (static 42))"
-				    "  (fault (kind corrupt) (percent 100)))"
-				    "(device (unit-id 3) (holding 0 (static 42))"
-				    "  (fault (kind delay) (delay-ms 300) (percent 100))"
-				    "  (fault (kind corrupt) (percent 100)))"
-				    "(device (unit-id 4) (holding 0 (static 42))"
-				    "  (fault (kind exception) (code 6) (percent 100))"
-				    "  (fault (kind corrupt) (percent 100)))"
-				    "(device (unit-id 5) (holding 0 (static 42))"
-				    "  (fault (kind drop) (percent 100))"
-				    "  (fault (kind exception) (code 6) (percent 100)))");
 
-	ok = ok && client_open(g_server.probe_port, NET_RECV_TIMEOUT_MS, &client);
+	ASSERT(server_start("(seed 3)",
+			    "(device (unit-id 1) (holding 0 (static 42))"
+			    "  (fault (kind exception) (code 6) (percent 100)))"
+			    "(device (unit-id 2) (holding 0 (static 42))"
+			    "  (fault (kind corrupt) (percent 100)))"
+			    "(device (unit-id 3) (holding 0 (static 42))"
+			    "  (fault (kind delay) (delay-ms 300) (percent 100))"
+			    "  (fault (kind corrupt) (percent 100)))"
+			    "(device (unit-id 4) (holding 0 (static 42))"
+			    "  (fault (kind exception) (code 6) (percent 100))"
+			    "  (fault (kind corrupt) (percent 100)))"
+			    "(device (unit-id 5) (holding 0 (static 42))"
+			    "  (fault (kind drop) (percent 100))"
+			    "  (fault (kind exception) (code 6) (percent 100)))"));
+	DEFER(ts_defer_close_fd, &client.fd);
+	ASSERT(client_open(g_server.probe_port, NET_RECV_TIMEOUT_MS, &client));
 	read_pdu(req, FC_READ_HOLDING_REGISTERS, 0, 1);
 
 	/* exception alone */
-	ok = ok && exchange(&client, 1, req, 5, resp, &len) &&
-	     exception_is(resp, len, FC_READ_HOLDING_REGISTERS, EXC_SLAVE_DEVICE_BUSY);
+	ASSERT(exchange(&client, 1, req, 5, resp, &len));
+	ASSERT(exception_is(resp, len, FC_READ_HOLDING_REGISTERS, EXC_SLAVE_DEVICE_BUSY));
 	/* corrupt alone: the byte count is inverted, the data is intact */
-	ok = ok && exchange(&client, 2, req, 5, resp, &len) &&
-	     len == 4 &&
-	     resp[0] == FC_READ_HOLDING_REGISTERS &&
-	     resp[1] == (0x02 ^ 0xFF) &&
-	     register_value(resp, len, 0) == 42;
+	ASSERT(exchange(&client, 2, req, 5, resp, &len));
+	ASSERT_EQ(len, 4);
+	ASSERT_EQ(resp[0], FC_READ_HOLDING_REGISTERS);
+	ASSERT_EQ(resp[1], (0x02 ^ 0xFF));
+	ASSERT_EQ(register_value(resp, len, 0), 42);
 	/* delay then corrupt */
 	start = os_now_ms();
-	ok = ok && exchange(&client, 3, req, 5, resp, &len) &&
-	     os_now_ms() - start >= 300 &&
-	     len == 4 &&
-	     resp[0] == FC_READ_HOLDING_REGISTERS &&
-	     resp[1] == (0x02 ^ 0xFF) &&
-	     register_value(resp, len, 0) == 42;
+	ASSERT(exchange(&client, 3, req, 5, resp, &len));
+	ASSERT(os_now_ms() - start >= 300);
+	ASSERT_EQ(len, 4);
+	ASSERT_EQ(resp[0], FC_READ_HOLDING_REGISTERS);
+	ASSERT_EQ(resp[1], (0x02 ^ 0xFF));
+	ASSERT_EQ(register_value(resp, len, 0), 42);
 	/* exception, then corrupt */
-	ok = ok && exchange(&client, 4, req, 5, resp, &len) &&
-	     len == 2 &&
-	     resp[0] == (FC_READ_HOLDING_REGISTERS | 0x80) &&
-	     resp[1] == (EXC_SLAVE_DEVICE_BUSY ^ 0xFF);
+	ASSERT(exchange(&client, 4, req, 5, resp, &len));
+	ASSERT_EQ(len, 2);
+	ASSERT_EQ(resp[0], (FC_READ_HOLDING_REGISTERS | 0x80));
+	ASSERT_EQ(resp[1], (EXC_SLAVE_DEVICE_BUSY ^ 0xFF));
 	/* drop wins over exception: no reply */
-	ok = ok && send_request(&client, 5, ts_next_tid(), req, 5) &&
-	     ts_no_data(client.fd, 200);
+	ASSERT(send_request(&client, 5, ts_next_tid(), req, 5));
+	ASSERT(ts_no_data(client.fd, 200));
 
 	client_close(&client);
 	server_stop();
-	ASSERT_EQ(ok);
 }
 
 TEST(NetDisconnectFaultClosesClient)
@@ -1531,68 +1428,52 @@ TEST(NetDisconnectFaultClosesClient)
 	client_t client = { .fd = -1 };
 	u8	 req[8];
 	u8	 resp[MODBUS_MAX_PDU];
-	u32	 len  = 0;
-	bool	 ok   = server_start("(seed 3)",
-				     "(device (unit-id 1) (holding 0 (static 42))"
-				     "  (fault (kind disconnect) (percent 100)))");
+	u32	 len = 0;
 
-	ok = ok && client_open(g_server.probe_port, NET_RECV_TIMEOUT_MS, &client);
-	if (ok)
-	{
-		read_pdu(req, FC_READ_HOLDING_REGISTERS, 0, 1);
-		ok = send_request(&client, 1, ts_next_tid(), req, 5) &&
-		     wait_for_server_close(&client, 2000) &&
-		     !recv_reply(&client, 1, 0, resp, &len);
-	}
+	ASSERT(server_start("(seed 3)",
+			    "(device (unit-id 1) (holding 0 (static 42))"
+			    "  (fault (kind disconnect) (percent 100)))"));
+	DEFER(ts_defer_close_fd, &client.fd);
+	ASSERT(client_open(g_server.probe_port, NET_RECV_TIMEOUT_MS, &client));
+
+	read_pdu(req, FC_READ_HOLDING_REGISTERS, 0, 1);
+	ASSERT(send_request(&client, 1, ts_next_tid(), req, 5));
+	ASSERT(wait_for_server_close(&client, 2000));
+	ASSERT(!recv_reply(&client, 1, 0, resp, &len));
 
 	client_close(&client);
 	server_stop();
-	ASSERT_EQ(ok);
 }
 
 TEST(NetConnectionLimit)
 {
-	client_t clients[32];
-	bool	 ok    = server_start("", "(device (unit-id 1) (holding 0 (static 5)))");
-	u32	 opened = 0;
+	client_t clients[CLIENT_POOL];
+	client_t extra = { .fd = -1 };
 
-	for (u32 i = 0; i < 32; i++)
-	{
+	for (u32 i = 0; i < CLIENT_POOL; i++)
 		clients[i].fd = -1;
-		ok = ok && client_open(g_server.probe_port, NET_RECV_TIMEOUT_MS, &clients[i]);
-		if (!ok)
-			break;
-		opened++;
-	}
-	if (ok)
-	{
-		ok = reads_register(&clients[0], 1, 0, 5);
-	}
+	ASSERT(server_start("", "(device (unit-id 1) (holding 0 (static 5)))"));
+	DEFER(clients_defer_close, clients);
+	DEFER(ts_defer_close_fd, &extra.fd);
+
+	for (u32 i = 0; i < CLIENT_POOL; i++)
+		ASSERT(client_open(g_server.probe_port, NET_RECV_TIMEOUT_MS, &clients[i]));
+	ASSERT(reads_register(&clients[0], 1, 0, 5));
 
 	/* The 33rd connection is either refused outright, closed by the server,
 	 * or left unserviced in the TCP backlog under load. A served Modbus response
 	 * would mean the server exceeded its connection limit. */
-	if (ok)
+	if (client_open(g_server.probe_port, NET_SHORT_TIMEOUT_MS, &extra))
 	{
-		client_t extra = { .fd = -1 };
-		bool	 open  = client_open(g_server.probe_port, NET_SHORT_TIMEOUT_MS, &extra);
+		u8  extra_req[8];
+		u8  extra_resp[MODBUS_MAX_PDU];
+		u32 extra_len = 0;
 
-		if (open)
-		{
-			u8  extra_req[8];
-			u8  extra_resp[MODBUS_MAX_PDU];
-			u32 extra_len = 0;
-
-			read_pdu(extra_req, FC_READ_HOLDING_REGISTERS, 0, 1);
-			ok = !exchange(&extra, 1, extra_req, 5, extra_resp, &extra_len);
-			client_close(&extra);
-		}
+		read_pdu(extra_req, FC_READ_HOLDING_REGISTERS, 0, 1);
+		ASSERT(!exchange(&extra, 1, extra_req, 5, extra_resp, &extra_len));
 	}
 
-	for (u32 i = 0; i < opened; i++)
-		client_close(&clients[i]);
 	server_stop();
-	ASSERT_EQ(ok && opened == 32);
 }
 
 TEST(NetGetComEventCounterUnknownUnitDoesNotCount)
@@ -1601,24 +1482,21 @@ TEST(NetGetComEventCounterUnknownUnitDoesNotCount)
 	u8	 req[8];
 	u8	 resp[MODBUS_MAX_PDU];
 	u32	 len = 0;
-	bool	 ok  = server_start("", "(device (unit-id 1) (holding 0 (static 1)))");
 
-	ok = ok && client_open(g_server.probe_port, NET_RECV_TIMEOUT_MS, &client);
-	if (ok)
-	{
-		req[0] = FC_GET_COM_EVENT_COUNTER;
-		ok = exchange(&client, 3, req, 1, resp, &len) &&
-		     exception_is(resp, len, FC_GET_COM_EVENT_COUNTER, EXC_GATEWAY_TARGET_FAILED);
-	}
-	if (ok)
-	{
-		ok = exchange(&client, 1, req, 1, resp, &len) && len == 5 &&
-		     resp[3] == 0x00 && resp[4] == 0x00;
-	}
+	ASSERT(server_start("", "(device (unit-id 1) (holding 0 (static 1)))"));
+	DEFER(ts_defer_close_fd, &client.fd);
+	ASSERT(client_open(g_server.probe_port, NET_RECV_TIMEOUT_MS, &client));
+
+	req[0] = FC_GET_COM_EVENT_COUNTER;
+	ASSERT(exchange(&client, 3, req, 1, resp, &len));
+	ASSERT(exception_is(resp, len, FC_GET_COM_EVENT_COUNTER, EXC_GATEWAY_TARGET_FAILED));
+	ASSERT(exchange(&client, 1, req, 1, resp, &len));
+	ASSERT_EQ(len, 5);
+	ASSERT_EQ(resp[3], 0x00);
+	ASSERT_EQ(resp[4], 0x00);
 
 	client_close(&client);
 	server_stop();
-	ASSERT_EQ(ok);
 }
 
 #ifndef _WIN32	/* /proc and RLIMIT_NOFILE */
@@ -1657,51 +1535,45 @@ TEST(NetPipelinedRequestsAreAnsweredPromptly)
 	client_t client = { .fd = -1 };
 	u8	 req[8];
 	u8	 resp[MODBUS_MAX_PDU];
-	u32	 len      = 0;
-	u16	 first    = ts_next_tid();
-	u16	 second   = ts_next_tid();
-	u64	 start_ms = 0;
-	u64	 elapsed  = 0;
-	bool	 ok       = server_start("",
-					"(device (unit-id 1) (holding 0 (static 11)) (holding 1 (static 22)))");
+	u32	 len    = 0;
+	u16	 first  = ts_next_tid();
+	u16	 second = ts_next_tid();
+	u64	 start_ms;
+	int	 yes = 1;
 
-	ok = ok && client_open(g_server.probe_port, NET_RECV_TIMEOUT_MS, &client);
-	if (ok)
-	{
-		int yes = 1;
+	ASSERT(server_start("",
+			    "(device (unit-id 1) (holding 0 (static 11)) (holding 1 (static 22)))"));
+	DEFER(ts_defer_close_fd, &client.fd);
+	ASSERT(client_open(g_server.probe_port, NET_RECV_TIMEOUT_MS, &client));
 
-		setsockopt(client.fd, IPPROTO_TCP, TCP_NODELAY, &yes, sizeof(yes));
-		read_pdu(req, FC_READ_HOLDING_REGISTERS, 0, 1);
-		ok = send_request(&client, 1, first, req, 5);
-		read_pdu(req, FC_READ_HOLDING_REGISTERS, 1, 1);
-		ok = ok && send_request(&client, 1, second, req, 5);
-		start_ms = os_now_ms();
-	}
-	if (ok)
-		ok = recv_reply(&client, 1, first, resp, &len) &&
-		     len == 4 && register_value(resp, len, 0) == 11;
-	if (ok)
-		ok = recv_reply(&client, 1, second, resp, &len) &&
-		     len == 4 && register_value(resp, len, 0) == 22;
-	if (ok)
-		elapsed = os_now_ms() - start_ms;
-	ok = ok && elapsed < 250;
+	setsockopt(client.fd, IPPROTO_TCP, TCP_NODELAY, &yes, sizeof(yes));
+	read_pdu(req, FC_READ_HOLDING_REGISTERS, 0, 1);
+	ASSERT(send_request(&client, 1, first, req, 5));
+	read_pdu(req, FC_READ_HOLDING_REGISTERS, 1, 1);
+	ASSERT(send_request(&client, 1, second, req, 5));
+	start_ms = os_now_ms();
+
+	ASSERT(recv_reply(&client, 1, first, resp, &len));
+	ASSERT_EQ(len, 4);
+	ASSERT_EQ(register_value(resp, len, 0), 11);
+	ASSERT(recv_reply(&client, 1, second, resp, &len));
+	ASSERT_EQ(len, 4);
+	ASSERT_EQ(register_value(resp, len, 0), 22);
+	ASSERT(os_now_ms() - start_ms < 250);
 
 	client_close(&client);
 	server_stop();
-	ASSERT_EQ(ok);
 }
 
 TEST(NetAcceptEmfileBackoffDoesNotBusyLoop)
 {
-	client_t	held[24];
+	client_t	held[CLIENT_POOL];
 	client_t	client = { .fd = -1 };
-	u32		opened  = 0;
 	unsigned long long utime0 = 0;
 	unsigned long long utime1 = 0;
-	bool		ok      = false;
+	bool		recovered = false;
 
-	for (u32 i = 0; i < (u32)(sizeof(held) / sizeof(held[0])); i++)
+	for (u32 i = 0; i < CLIENT_POOL; i++)
 		held[i].fd = -1;
 
 	/* Low RLIMIT_NOFILE: server can start, but accept() will eventually hit EMFILE.
@@ -1710,66 +1582,58 @@ TEST(NetAcceptEmfileBackoffDoesNotBusyLoop)
 	 * Hold only a few clients beyond that point: every extra one waits in the
 	 * listen backlog and costs another 1 s accept backoff during recovery. */
 	g_server_nofile = 20;
-	ok = server_start("", "(device (unit-id 1) (holding 0 (static 5)))");
+	ASSERT(server_start("", "(device (unit-id 1) (holding 0 (static 5)))"));
+	DEFER(clients_defer_close, held);
+	DEFER(ts_defer_close_fd, &client.fd);
 
-	for (u32 i = 0; ok && i < (u32)(sizeof(held) / sizeof(held[0])); i++)
-	{
+	for (u32 i = 0; i < EMFILE_HELD_MAX; i++)
 		if (!client_open(g_server.probe_port, 200, &held[i]))
 		{
 			held[i].fd = -1;
 			break;
 		}
-		opened++;
-	}
 
-	if (ok)
-	{
-		ok = proc_utime_ticks(g_server.pid, &utime0);
-		usleep(300000);
-		ok = ok && proc_utime_ticks(g_server.pid, &utime1);
-		/* 300ms window: a real busy loop burns far more than a few ticks.
-		 * Allow generous headroom for slow CI/schedulers. */
-		ok = ok && (utime1 - utime0) < 150;
-	}
-	ok = ok && ts_file_contains(g_server.stderr_path, "accept failed");
+	ASSERT(proc_utime_ticks(g_server.pid, &utime0));
+	usleep(300000);
+	ASSERT(proc_utime_ticks(g_server.pid, &utime1));
+	/* 300ms window: a real busy loop burns far more than a few ticks.
+	 * Allow generous headroom for slow CI/schedulers. */
+	ASSERT(utime1 - utime0 < 150);
+	ASSERT(ts_file_contains(g_server.stderr_path, "accept failed"));
 
 	/* Release pressure and verify the server recovers after backoff. */
-	for (u32 i = 0; i < opened; i++)
-		client_close(&held[i]);
-	for (u32 i = 0; ok && i < 30; i++)
+	clients_defer_close(held);
+	for (u32 i = 0; i < 30 && !recovered; i++)
 	{
 		client_close(&client);
-		client.fd = -1;
 		if (!client_open(g_server.probe_port, NET_RECV_TIMEOUT_MS, &client))
 		{
 			usleep(100000);
 			continue;
 		}
-		if (reads_register(&client, 1, 0, 5))
-			break;
-		if (i == 29)
-			ok = false;
-		usleep(100000);
+		recovered = reads_register(&client, 1, 0, 5);
+		if (!recovered)
+			usleep(100000);
 	}
+	ASSERT(recovered);
 
 	client_close(&client);
 	server_stop();
-	ASSERT_EQ(ok);
 }
 #endif
 
 TEST(NetIdleTimeoutClosesIdleClient)
 {
 	client_t client = { .fd = -1 };
-	bool	 ok     = server_start("(idle-timeout-ms 100)",
-				      "(device (unit-id 1) (holding 0 (static 7)))");
 
-	ok = ok && client_open(g_server.probe_port, NET_RECV_TIMEOUT_MS, &client);
-	ok = ok && wait_for_server_close(&client, 1500);
+	ASSERT(server_start("(idle-timeout-ms 100)",
+			    "(device (unit-id 1) (holding 0 (static 7)))"));
+	DEFER(ts_defer_close_fd, &client.fd);
+	ASSERT(client_open(g_server.probe_port, NET_RECV_TIMEOUT_MS, &client));
+	ASSERT(wait_for_server_close(&client, 1500));
 
 	client_close(&client);
 	server_stop();
-	ASSERT_EQ(ok);
 }
 
 TEST(NetIdleTimeoutDoesNotCloseDelayedResponseClient)
@@ -1777,77 +1641,67 @@ TEST(NetIdleTimeoutDoesNotCloseDelayedResponseClient)
 	client_t client = { .fd = -1 };
 	u8	 req[8];
 	u8	 resp[MODBUS_MAX_PDU];
-	u32	 len    = 0;
-	u64	 start  = 0;
-	u64	 elapsed = 0;
-	bool	 ok     = server_start("(idle-timeout-ms 100)",
-				      "(device (unit-id 1) (holding 0 (static 11))"
-				      "  (fault (kind delay) (delay-ms 500) (percent 100)))");
+	u32	 len = 0;
+	u64	 start;
+	u64	 elapsed;
 
-	ok = ok && client_open(g_server.probe_port, 2000, &client);
-	if (ok)
-	{
-		read_pdu(req, FC_READ_HOLDING_REGISTERS, 0, 1);
-		start = os_now_ms();
-		ok = exchange(&client, 1, req, 5, resp, &len);
-		elapsed = os_now_ms() - start;
-	}
-	ok = ok && len == 4 && register_value(resp, len, 0) == 11;
-	ok = ok && elapsed >= 400;
+	ASSERT(server_start("(idle-timeout-ms 100)",
+			    "(device (unit-id 1) (holding 0 (static 11))"
+			    "  (fault (kind delay) (delay-ms 500) (percent 100)))"));
+	DEFER(ts_defer_close_fd, &client.fd);
+	ASSERT(client_open(g_server.probe_port, 2000, &client));
+
+	read_pdu(req, FC_READ_HOLDING_REGISTERS, 0, 1);
+	start = os_now_ms();
+	ASSERT(exchange(&client, 1, req, 5, resp, &len));
+	elapsed = os_now_ms() - start;
+	ASSERT_EQ(len, 4);
+	ASSERT_EQ(register_value(resp, len, 0), 11);
+	ASSERT(elapsed >= 400);
 
 	client_close(&client);
 	server_stop();
-	ASSERT_EQ(ok);
 }
 
 TEST(NetIdleTimeoutFreesSlotsForNewClients)
 {
-	client_t clients[32];
+	client_t clients[CLIENT_POOL];
 	client_t extra = { .fd = -1 };
-	bool	 ok     = server_start("(idle-timeout-ms 100)",
-				      "(device (unit-id 1) (holding 0 (static 5)))");
-	u32	 opened = 0;
+	bool	 served = false;
 
-	for (u32 i = 0; i < 32; i++)
-	{
+	for (u32 i = 0; i < CLIENT_POOL; i++)
 		clients[i].fd = -1;
-		ok = ok && client_open(g_server.probe_port, NET_RECV_TIMEOUT_MS, &clients[i]);
-		if (!ok)
-			break;
-		opened++;
-	}
+	ASSERT(server_start("(idle-timeout-ms 100)",
+			    "(device (unit-id 1) (holding 0 (static 5)))"));
+	DEFER(clients_defer_close, clients);
+	DEFER(ts_defer_close_fd, &extra.fd);
 
-	for (u32 i = 0; ok && i < opened; i++)
-		ok = wait_for_server_close(&clients[i], 5000);
+	for (u32 i = 0; i < CLIENT_POOL; i++)
+		ASSERT(client_open(g_server.probe_port, NET_RECV_TIMEOUT_MS, &clients[i]));
+	for (u32 i = 0; i < CLIENT_POOL; i++)
+		ASSERT(wait_for_server_close(&clients[i], 5000));
 
 	/* After idle timeout closes them, a new client should be served. */
-	for (u32 i = 0; ok && i < 100; i++)
+	for (u32 i = 0; i < 100 && !served; i++)
 	{
 		client_close(&extra);
-		extra.fd = -1;
 		if (!client_open(g_server.probe_port, NET_RECV_TIMEOUT_MS, &extra))
 		{
 			usleep(50000);
 			continue;
 		}
-		if (reads_register(&extra, 1, 0, 5))
-			break;
-		if (i == 99)
-			ok = false;
-		usleep(50000);
+		served = reads_register(&extra, 1, 0, 5);
+		if (!served)
+			usleep(50000);
 	}
+	ASSERT(served);
 
-	client_close(&extra);
-	for (u32 i = 0; i < opened; i++)
-		client_close(&clients[i]);
 	server_stop();
-	ASSERT_EQ(ok && opened == 32);
 }
 
 TEST(NetTcpIpv6LoopbackServesRequest)
 {
-	client_t	client = { .fd = -1 };
-	bool		ok;
+	client_t client = { .fd = -1 };
 
 	if (!ts_ipv6_loopback_available())
 	{
@@ -1855,13 +1709,13 @@ TEST(NetTcpIpv6LoopbackServesRequest)
 		return;
 	}
 
-	ok = server_start_with_bind("::1", "", "(device (unit-id 1) (holding 0 (static 42)))");
-	ok = ok && client_open_v6(g_server.probe_port, NET_RECV_TIMEOUT_MS, &client);
-	ok = ok && reads_register(&client, 1, 0, 42);
+	ASSERT(server_start_with_bind("::1", "", "(device (unit-id 1) (holding 0 (static 42)))"));
+	DEFER(ts_defer_close_fd, &client.fd);
+	ASSERT(client_open_v6(g_server.probe_port, NET_RECV_TIMEOUT_MS, &client));
+	ASSERT(reads_register(&client, 1, 0, 42));
 
 	client_close(&client);
 	server_stop();
-	ASSERT_EQ(ok);
 }
 
 #if WITH_TLS
@@ -1938,32 +1792,33 @@ TEST(NetHttpEndpointServesMetricsAndJsonLogs)
 	u8		req[8];
 	u8		resp[MODBUS_MAX_PDU];
 	u32		len = 0;
-	bool		ok;
 
 	snprintf(options, sizeof(options), "(http (port %u))", http_port);
 	g_server_json_logs = true;
-	ok = server_start(options, "(device (unit-id 1) (holding 0 (static 5))"
-				   " (fault (kind delay) (delay-ms 20) (percent 100)))");
-	ok = ok && client_open(g_server.probe_port, NET_RECV_TIMEOUT_MS, &client);
+	ASSERT(server_start(options, "(device (unit-id 1) (holding 0 (static 5))"
+				     " (fault (kind delay) (delay-ms 20) (percent 100)))"));
+	DEFER(ts_defer_close_fd, &client.fd);
+	ASSERT(client_open(g_server.probe_port, NET_RECV_TIMEOUT_MS, &client));
 	read_pdu(req, FC_READ_HOLDING_REGISTERS, 0, 1);
-	ok = ok && exchange(&client, 1, req, 5, resp, &len) && len == 4;
+	ASSERT(exchange(&client, 1, req, 5, resp, &len));
+	ASSERT_EQ(len, 4);
 	read_pdu(req, FC_READ_HOLDING_REGISTERS, 9, 1);
-	ok = ok && exchange(&client, 1, req, 5, resp, &len) && resp[0] == (FC_READ_HOLDING_REGISTERS | 0x80);
+	ASSERT(exchange(&client, 1, req, 5, resp, &len));
+	ASSERT_EQ(resp[0], (FC_READ_HOLDING_REGISTERS | 0x80));
 	client_close(&client);
-	ok = ok && http_get_binary(http_port, "/readyz", text, sizeof(text)) &&
-	     strncmp(text, "HTTP/1.1 200 OK", 15) == 0;
-	ok = ok && http_get_binary(http_port, "/metrics", text, sizeof(text));
-	ok = ok && strstr(text, "\nmogbus_requests_total{fc=\"3\"} 2\n") != NULL;
-	ok = ok && strstr(text, "\nmogbus_device_exceptions_total{unit=\"1\",code=\"2\"} 1\n") != NULL;
-	ok = ok && strstr(text, "\nmogbus_device_faults_total{unit=\"1\",kind=\"delay\"} 2\n") != NULL;
-	ok = ok && strstr(text, "\nmogbus_response_latency_seconds_bucket{le=\"0.01\"} 0\n") != NULL;
-	ok = ok && strstr(text, "\nmogbus_response_latency_seconds_bucket{le=\"0.025\"} 2\n") != NULL;
-	ok = ok && ts_file_contains(g_server.stderr_path, "\"event\":\"request\",\"transport\":\"tcp\"");
-	ok = ok && ts_file_contains(g_server.stderr_path,
-				    "\"result\":\"exception\",\"exception\":2,\"latency_ms\":20,\"faults\":[\"delay\"]");
-	ok = ok && ts_file_contains(g_server.stderr_path, "{\"ts\":\"");
+	ASSERT(http_get_binary(http_port, "/readyz", text, sizeof(text)));
+	ASSERT(strncmp(text, "HTTP/1.1 200 OK", 15) == 0);
+	ASSERT(http_get_binary(http_port, "/metrics", text, sizeof(text)));
+	ASSERT(strstr(text, "\nmogbus_requests_total{fc=\"3\"} 2\n") != NULL);
+	ASSERT(strstr(text, "\nmogbus_device_exceptions_total{unit=\"1\",code=\"2\"} 1\n") != NULL);
+	ASSERT(strstr(text, "\nmogbus_device_faults_total{unit=\"1\",kind=\"delay\"} 2\n") != NULL);
+	ASSERT(strstr(text, "\nmogbus_response_latency_seconds_bucket{le=\"0.01\"} 0\n") != NULL);
+	ASSERT(strstr(text, "\nmogbus_response_latency_seconds_bucket{le=\"0.025\"} 2\n") != NULL);
+	ASSERT(ts_file_contains(g_server.stderr_path, "\"event\":\"request\",\"transport\":\"tcp\""));
+	ASSERT(ts_file_contains(g_server.stderr_path,
+				"\"result\":\"exception\",\"exception\":2,\"latency_ms\":20,\"faults\":[\"delay\"]"));
+	ASSERT(ts_file_contains(g_server.stderr_path, "{\"ts\":\""));
 	server_stop();
-	ASSERT_EQ(ok);
 }
 
 /* One HTTP request with a JSON body against the running binary's endpoint. */
@@ -2006,40 +1861,47 @@ TEST(NetHttpControlChangesRegistersAndFaults)
 	u8		req[8];
 	u8		resp[MODBUS_MAX_PDU];
 	u32		len = 0;
-	bool		ok;
 
 	snprintf(options, sizeof(options), "(http (port %u) (control on))", http_port);
-	ok = server_start(options, "(device (unit-id 1) (holding 0 (static 5)))");
-	ok = ok && ts_file_contains(g_server.stderr_path, "HTTP control API enabled");
-	ok = ok && client_open(g_server.probe_port, NET_RECV_TIMEOUT_MS, &client);
+	ASSERT(server_start(options, "(device (unit-id 1) (holding 0 (static 5)))"));
+	DEFER(ts_defer_close_fd, &client.fd);
+	ASSERT(ts_file_contains(g_server.stderr_path, "HTTP control API enabled"));
+	ASSERT(client_open(g_server.probe_port, NET_RECV_TIMEOUT_MS, &client));
 
 	/* A holding register written over HTTP is what a Modbus client reads next. */
-	ok = ok && http_send_binary(http_port, "PUT", "/api/devices/1/holding/0", "{\"values\":[77]}",
-				    text, sizeof(text)) && strncmp(text, "HTTP/1.1 200 OK", 15) == 0;
+	ASSERT(http_send_binary(http_port, "PUT", "/api/devices/1/holding/0", "{\"values\":[77]}",
+				text, sizeof(text)));
+	ASSERT(strncmp(text, "HTTP/1.1 200 OK", 15) == 0);
 	read_pdu(req, FC_READ_HOLDING_REGISTERS, 0, 1);
-	ok = ok && exchange(&client, 1, req, 5, resp, &len) && len == 4 && resp[3] == 77;
+	ASSERT(exchange(&client, 1, req, 5, resp, &len));
+	ASSERT_EQ(len, 4);
+	ASSERT_EQ(resp[3], 77);
 
 	/* An exception fault set over HTTP shows up on the wire and is gone after DELETE. */
-	ok = ok && http_send_binary(http_port, "PUT", "/api/devices/1/faults/exception",
-				    "{\"code\":6}", text, sizeof(text)) &&
-	     strncmp(text, "HTTP/1.1 200 OK", 15) == 0;
-	ok = ok && exchange(&client, 1, req, 5, resp, &len) && len == 2 &&
-	     resp[0] == (FC_READ_HOLDING_REGISTERS | 0x80) && resp[1] == 6;
-	ok = ok && http_send_binary(http_port, "DELETE", "/api/devices/1/faults/exception", "",
-				    text, sizeof(text)) && strncmp(text, "HTTP/1.1 200 OK", 15) == 0;
-	ok = ok && exchange(&client, 1, req, 5, resp, &len) && len == 4 && resp[3] == 77;
+	ASSERT(http_send_binary(http_port, "PUT", "/api/devices/1/faults/exception",
+				"{\"code\":6}", text, sizeof(text)));
+	ASSERT(strncmp(text, "HTTP/1.1 200 OK", 15) == 0);
+	ASSERT(exchange(&client, 1, req, 5, resp, &len));
+	ASSERT_EQ(len, 2);
+	ASSERT_EQ(resp[0], (FC_READ_HOLDING_REGISTERS | 0x80));
+	ASSERT_EQ(resp[1], 6);
+	ASSERT(http_send_binary(http_port, "DELETE", "/api/devices/1/faults/exception", "",
+				text, sizeof(text)));
+	ASSERT(strncmp(text, "HTTP/1.1 200 OK", 15) == 0);
+	ASSERT(exchange(&client, 1, req, 5, resp, &len));
+	ASSERT_EQ(len, 4);
+	ASSERT_EQ(resp[3], 77);
 
 	/* The Modbus side is visible over HTTP, and the endpoint counts its requests. */
-	ok = ok && http_send_binary(http_port, "GET", "/api/devices/1/holding/0", "", text, sizeof(text)) &&
-	     strstr(text, "{\"values\":[77]}") != NULL;
-	ok = ok && http_send_binary(http_port, "GET", "/api/devices/1/holding/4", "", text, sizeof(text)) &&
-	     strncmp(text, "HTTP/1.1 422 ", 13) == 0;
-	ok = ok && http_get_binary(http_port, "/metrics", text, sizeof(text)) &&
-	     strstr(text, "\nmogbus_control_requests_total{result=\"ok\"} 4\n") != NULL &&
-	     strstr(text, "\nmogbus_control_requests_total{result=\"error\"} 1\n") != NULL;
+	ASSERT(http_send_binary(http_port, "GET", "/api/devices/1/holding/0", "", text, sizeof(text)));
+	ASSERT(strstr(text, "{\"values\":[77]}") != NULL);
+	ASSERT(http_send_binary(http_port, "GET", "/api/devices/1/holding/4", "", text, sizeof(text)));
+	ASSERT(strncmp(text, "HTTP/1.1 422 ", 13) == 0);
+	ASSERT(http_get_binary(http_port, "/metrics", text, sizeof(text)));
+	ASSERT(strstr(text, "\nmogbus_control_requests_total{result=\"ok\"} 4\n") != NULL);
+	ASSERT(strstr(text, "\nmogbus_control_requests_total{result=\"error\"} 1\n") != NULL);
 	client_close(&client);
 	server_stop();
-	ASSERT_EQ(ok);
 }
 
 /* `mogbus -w` turns the UI and the control API on for a config that only has (http ...). */
@@ -2051,32 +1913,36 @@ TEST(NetWebFlagServesPageAndGuardsApi)
 	static char	text[262144];	/* the page is about 72 KB */
 	const char*	body;
 	unsigned	length = 0;
-	bool		ok;
 
 	snprintf(options, sizeof(options), "(http (port %u))", http_port);
 	g_server_web = true;
-	ok = server_start(options, "(device (unit-id 1) (holding 0 (static 5)))");
-	ok = ok && ts_file_contains(g_server.stderr_path, "HTTP control API enabled");
+	ASSERT(server_start(options, "(device (unit-id 1) (holding 0 (static 5)))"));
+	ASSERT(ts_file_contains(g_server.stderr_path, "HTTP control API enabled"));
 	snprintf(req, sizeof(req), "GET / HTTP/1.1\r\nHost: 127.0.0.1:%u\r\n\r\n", http_port);
-	ok = ok && http_raw(http_port, req, text, sizeof(text)) && strncmp(text, "HTTP/1.1 200 OK", 15) == 0 &&
-	     strstr(text, "Content-Type: text/html; charset=utf-8\r\n") != NULL &&
-	     strstr(text, "Content-Security-Policy: ") != NULL;
-	body = ok ? strstr(text, "\r\n\r\n") : NULL;
-	ok = ok && body && strstr(text, "Content-Length: ") &&
-	     sscanf(strstr(text, "Content-Length: ") + 16, "%u", &length) == 1 &&
-	     length > 100 && strlen(body + 4) == length &&
-	     strncmp(body + 4, "<!doctype html>", 15) == 0 && strstr(body, "</html>") != NULL;
+	ASSERT(http_raw(http_port, req, text, sizeof(text)));
+	ASSERT(strncmp(text, "HTTP/1.1 200 OK", 15) == 0);
+	ASSERT(strstr(text, "Content-Type: text/html; charset=utf-8\r\n") != NULL);
+	ASSERT(strstr(text, "Content-Security-Policy: ") != NULL);
+	body = strstr(text, "\r\n\r\n");
+	ASSERT(body != NULL);
+	ASSERT(strstr(text, "Content-Length: ") != NULL);
+	ASSERT_EQ(sscanf(strstr(text, "Content-Length: ") + 16, "%u", &length), 1);
+	ASSERT(length > 100);
+	ASSERT_EQ(strlen(body + 4), (size_t)length);
+	ASSERT(strncmp(body + 4, "<!doctype html>", 15) == 0);
+	ASSERT(strstr(body, "</html>") != NULL);
 	snprintf(req, sizeof(req), "GET /api/devices HTTP/1.1\r\nHost: localhost:%u\r\n\r\n", http_port);
-	ok = ok && http_raw(http_port, req, text, sizeof(text)) && strncmp(text, "HTTP/1.1 200 OK", 15) == 0;
+	ASSERT(http_raw(http_port, req, text, sizeof(text)));
+	ASSERT(strncmp(text, "HTTP/1.1 200 OK", 15) == 0);
 	/* A rebinding name is refused, on the page and on the API. */
-	ok = ok && http_raw(http_port, "GET / HTTP/1.1\r\nHost: evil.example\r\n\r\n", text, sizeof(text)) &&
-	     strncmp(text, "HTTP/1.1 403 ", 13) == 0;
-	ok = ok && http_raw(http_port, "GET /api/devices HTTP/1.1\r\nHost: evil.example\r\n\r\n", text,
-			    sizeof(text)) && strncmp(text, "HTTP/1.1 403 ", 13) == 0;
-	ok = ok && http_get_binary(http_port, "/healthz", text, sizeof(text)) &&
-	     strncmp(text, "HTTP/1.1 200 OK", 15) == 0;
+	ASSERT(http_raw(http_port, "GET / HTTP/1.1\r\nHost: evil.example\r\n\r\n", text, sizeof(text)));
+	ASSERT(strncmp(text, "HTTP/1.1 403 ", 13) == 0);
+	ASSERT(http_raw(http_port, "GET /api/devices HTTP/1.1\r\nHost: evil.example\r\n\r\n", text,
+			sizeof(text)));
+	ASSERT(strncmp(text, "HTTP/1.1 403 ", 13) == 0);
+	ASSERT(http_get_binary(http_port, "/healthz", text, sizeof(text)));
+	ASSERT(strncmp(text, "HTTP/1.1 200 OK", 15) == 0);
 	server_stop();
-	ASSERT_EQ(ok);
 }
 
 /* (http (ui on) (allowed-host ...)) in the config, without any CLI flag. */
@@ -2085,19 +1951,17 @@ TEST(NetHttpUiFromConfigAndAllowedHost)
 	u16		http_port = ts_free_port();
 	char		options[128];
 	static char	text[8192];
-	bool		ok;
 
 	snprintf(options, sizeof(options), "(http (port %u) (ui on) (allowed-host \"sim.lab\"))", http_port);
-	ok = server_start(options, "(device (unit-id 1) (holding 0 (static 5)))");
-	ok = ok && ts_file_contains(g_server.stderr_path, "HTTP control API enabled");
-	ok = ok && http_raw(http_port, "GET / HTTP/1.1\r\nHost: SIM.lab:9102\r\n\r\n", text, sizeof(text)) &&
-	     strncmp(text, "HTTP/1.1 200 OK", 15) == 0;
-	ok = ok && http_raw(http_port, "GET /api/devices HTTP/1.1\r\nHost: sim.lab\r\n\r\n", text, sizeof(text)) &&
-	     strncmp(text, "HTTP/1.1 200 OK", 15) == 0;
-	ok = ok && http_raw(http_port, "GET / HTTP/1.1\r\nHost: other.lab\r\n\r\n", text, sizeof(text)) &&
-	     strncmp(text, "HTTP/1.1 403 ", 13) == 0;
+	ASSERT(server_start(options, "(device (unit-id 1) (holding 0 (static 5)))"));
+	ASSERT(ts_file_contains(g_server.stderr_path, "HTTP control API enabled"));
+	ASSERT(http_raw(http_port, "GET / HTTP/1.1\r\nHost: SIM.lab:9102\r\n\r\n", text, sizeof(text)));
+	ASSERT(strncmp(text, "HTTP/1.1 200 OK", 15) == 0);
+	ASSERT(http_raw(http_port, "GET /api/devices HTTP/1.1\r\nHost: sim.lab\r\n\r\n", text, sizeof(text)));
+	ASSERT(strncmp(text, "HTTP/1.1 200 OK", 15) == 0);
+	ASSERT(http_raw(http_port, "GET / HTTP/1.1\r\nHost: other.lab\r\n\r\n", text, sizeof(text)));
+	ASSERT(strncmp(text, "HTTP/1.1 403 ", 13) == 0);
 	server_stop();
-	ASSERT_EQ(ok);
 }
 
 TEST(NetHttpPageIsNotServedWithoutUi)
@@ -2105,14 +1969,12 @@ TEST(NetHttpPageIsNotServedWithoutUi)
 	u16		http_port = ts_free_port();
 	char		options[64];
 	static char	text[4096];
-	bool		ok;
 
 	snprintf(options, sizeof(options), "(http (port %u) (control on))", http_port);
-	ok = server_start(options, "(device (unit-id 1) (holding 0 (static 5)))");
-	ok = ok && http_raw(http_port, "GET / HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n", text, sizeof(text)) &&
-	     strncmp(text, "HTTP/1.1 404 ", 13) == 0;
+	ASSERT(server_start(options, "(device (unit-id 1) (holding 0 (static 5)))"));
+	ASSERT(http_raw(http_port, "GET / HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n", text, sizeof(text)));
+	ASSERT(strncmp(text, "HTTP/1.1 404 ", 13) == 0);
 	server_stop();
-	ASSERT_EQ(ok);
 }
 
 TEST(NetHttpControlIsOffUnlessEnabled)
@@ -2120,49 +1982,45 @@ TEST(NetHttpControlIsOffUnlessEnabled)
 	u16		http_port = ts_free_port();
 	char		options[64];
 	static char	text[4096];
-	bool		ok;
 
 	snprintf(options, sizeof(options), "(http (port %u))", http_port);
-	ok = server_start(options, "(device (unit-id 1) (holding 0 (static 5)))");
-	ok = ok && http_send_binary(http_port, "PUT", "/api/devices/1/holding/0", "{\"values\":[77]}",
-				    text, sizeof(text)) && strncmp(text, "HTTP/1.1 404 ", 13) == 0;
-	ok = ok && !ts_file_contains(g_server.stderr_path, "control API enabled");
+	ASSERT(server_start(options, "(device (unit-id 1) (holding 0 (static 5)))"));
+	ASSERT(http_send_binary(http_port, "PUT", "/api/devices/1/holding/0", "{\"values\":[77]}",
+				text, sizeof(text)));
+	ASSERT(strncmp(text, "HTTP/1.1 404 ", 13) == 0);
+	ASSERT(!ts_file_contains(g_server.stderr_path, "control API enabled"));
 	server_stop();
-	ASSERT_EQ(ok);
 }
 
 /* The HTTP endpoint opens before the transport: a taken port fails start-up with status 2. */
 TEST(NetHttpPortInUseFailsToStart)
 {
-	int	busy = -1;
-	u16	http_port = 0;
-	char	options[64];
-	static ts_server_t second = { .pid = -1, .master_fd = -1, .label = "http clash",
-				      .flags = TS_CAPTURE_STDERR | TS_NULL_STDIN | TS_EXIT_IS_READY };
-	char	config[256];
-	const char* bin = getenv("MOGBUS_BIN");
-	char*	argv[3];
-	int	status = 0;
-	bool	ok;
+	int		busy = -1;
+	char		config[256];
+	const char*	bin = getenv("MOGBUS_BIN");
+	char*		argv[3];
+	int		status = 0;
+	ts_server_t	second = { .pid = -1, .master_fd = -1, .label = "http clash",
+				   .flags = TS_CAPTURE_STDERR | TS_NULL_STDIN | TS_EXIT_IS_READY };
 
-	ASSERT_EQ(server_start("", "(device (unit-id 1) (holding 0 (static 5)))"));
+	ASSERT(server_start("", "(device (unit-id 1) (holding 0 (static 5)))"));
 	busy = ts_connect_loopback(g_server.probe_port, AF_INET, 1000);
 	DEFER(ts_defer_close_fd, &busy);
-	ASSERT_EQ(busy >= 0);
-	http_port = g_server.probe_port;	/* the running Modbus listener holds this TCP port */
-	snprintf(options, sizeof(options), "(http (port %u))", http_port);
-	snprintf(config, sizeof(config), "(server (mode tcp) (port %u) %s)\n(device (unit-id 1) (holding 0))\n",
-		 ts_free_port(), options);
+	ASSERT(busy >= 0);
+	/* the running Modbus listener holds this TCP port */
+	snprintf(config, sizeof(config),
+		 "(server (mode tcp) (port %u) (http (port %u)))\n(device (unit-id 1) (holding 0))\n",
+		 ts_free_port(), g_server.probe_port);
 	DEFER(ts_defer_server_cleanup, &second);
-	ASSERT_EQ(ts_write_config(&second, "/tmp/mogbus-http-XXXXXX", config));
+	ASSERT(ts_write_config(&second, "/tmp/mogbus-http-XXXXXX", config));
 	argv[0] = (char*)(bin ? bin : "./mogbus");
 	argv[1] = second.config;
 	argv[2] = NULL;
-	ASSERT_EQ(ts_server_start(&second, argv));
-	ok = ts_wait_pid(second.pid, &status, 5000);
+	ASSERT(ts_server_start(&second, argv));
+	ASSERT(ts_wait_pid(second.pid, &status, 5000));
 	second.pid = -1;
-	ok = ok && WIFEXITED(status) && WEXITSTATUS(status) == 2;
-	ok = ok && ts_file_contains(second.stderr_path, "cannot listen for HTTP");
-	ASSERT_EQ(ok);
+	ASSERT(WIFEXITED(status));
+	ASSERT_EQ(WEXITSTATUS(status), 2);
+	ASSERT(ts_file_contains(second.stderr_path, "cannot listen for HTTP"));
 	server_stop();
 }
