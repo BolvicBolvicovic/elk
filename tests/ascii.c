@@ -461,26 +461,6 @@ recv_ascii_resps(int fd, u32 expected, u8* addrs, u8 pdus[][MODBUS_MAX_PDU], u32
 	return false;
 }
 
-static device_t*
-ascii_make_device(arena_t* arena, u8 unit, u16 value)
-{
-	device_t*	dev = device_new(arena, 0);
-	point_t		p   = { 0 };
-
-	if (!dev)
-		return NULL;
-	dev->unit_id = unit;
-	strcpy(dev->name, "ascii-test");
-	p.space = SPACE_HOLDING;
-	p.address = 0;
-	p.type = VT_U16;
-	p.kind = POINT_STATIC;
-	p.static_value = (f64)value;
-	if (device_add_point(dev, &p) != NULL)
-		return NULL;
-	return dev;
-}
-
 static bool
 ascii_child_start(ascii_child_t* child, device_t** devices, u32 device_count)
 {
@@ -615,7 +595,7 @@ TEST(AsciiServerPendingDelayedResponseHangupStopsWithoutSpin)
 	 * server, not spin through poll() until the delay expires. */
 	arena_t*	arena = ARENA_ALLOC();
 	DEFER(ts_defer_arena_release, &arena);
-	device_t*	dev   = ascii_make_device(arena, 1, 0x3344);
+	device_t*	dev   = ts_make_holding_device(arena, 1, 0x3344);
 	ascii_child_t	child = { .pid = -1, .fd = -1 };
 	DEFER(ascii_child_cleanup, &child);
 	u8		req[] = { FC_READ_HOLDING_REGISTERS, 0x00, 0x00, 0x00, 0x01 };
@@ -672,7 +652,7 @@ TEST(AsciiServerEofAfterDelayedRequestSendsResponse)
 	/* EOF without HUP must still drain the queued delayed response. */
 	arena_t*	arena = ARENA_ALLOC();
 	DEFER(ts_defer_arena_release, &arena);
-	device_t*	dev   = ascii_make_device(arena, 1, 0x5678);
+	device_t*	dev   = ts_make_holding_device(arena, 1, 0x5678);
 	ascii_child_t	child = { .pid = -1, .fd = -1 };
 	DEFER(ascii_child_cleanup, &child);
 	u8		req[] = { FC_READ_HOLDING_REGISTERS, 0x00, 0x00, 0x00, 0x01 };
@@ -741,7 +721,7 @@ TEST(AsciiServerRecoversFromOddInput)
 	{
 		arena_t*	arena = ARENA_ALLOC();
 		DEFER(ts_defer_arena_release, &arena);
-		device_t*	dev   = ascii_make_device(arena, 1, 0x3344);
+		device_t*	dev   = ts_make_holding_device(arena, 1, 0x3344);
 		device_t*	devices[] = { dev };
 		ascii_child_t	child = { .pid = -1, .fd = -1 };
 		DEFER(ascii_child_cleanup, &child);
@@ -798,8 +778,8 @@ TEST(AsciiServerDelayedResponseKeepsQueuedRequest)
 {
 	arena_t*	arena = ARENA_ALLOC();
 	DEFER(ts_defer_arena_release, &arena);
-	device_t*	dev1  = ascii_make_device(arena, 1, 0x3344);
-	device_t*	dev2  = ascii_make_device(arena, 2, 0xABCD);
+	device_t*	dev1  = ts_make_holding_device(arena, 1, 0x3344);
+	device_t*	dev2  = ts_make_holding_device(arena, 2, 0xABCD);
 	ascii_child_t	child = { .pid = -1, .fd = -1 };
 	DEFER(ascii_child_cleanup, &child);
 	u8		req[] = { FC_READ_HOLDING_REGISTERS, 0x00, 0x00, 0x00, 0x01 };

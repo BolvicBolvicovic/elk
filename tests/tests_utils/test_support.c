@@ -1148,3 +1148,23 @@ ts_listener_stop(ts_server_t* s)
 	s->probe_port = 0;
 	return ok;
 }
+
+/* Devices */
+
+device_t*
+ts_make_device(arena_t* arena, u8 unit, space_kind_t space, u32 address, u16 value)
+{
+	device_t*	dev = device_new(arena, 0);
+	point_t		p   = { 0 };
+
+	if (!dev)
+		return NULL;
+	dev->unit_id = unit;
+	strcpy(dev->name, "test");
+	p.space = space;
+	p.address = address;
+	p.type = VT_U16;
+	p.kind = POINT_STATIC;
+	p.static_value = (f64)value;
+	return device_add_point(dev, &p) == NULL ? dev : NULL;
+}

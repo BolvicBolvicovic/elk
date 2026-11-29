@@ -1,6 +1,7 @@
 #ifndef TESTS_TESTS_UTILS_TEST_SUPPORT_H
 #define TESTS_TESTS_UTILS_TEST_SUPPORT_H
 
+#include "device/device.h"
 #include "modbus/mbap.h"
 #include "tests/tests_utils/test_os.h"
 #include "vlib/bits.h"
@@ -128,5 +129,9 @@ void	ts_defer_unlink(void* path);		/* arg: a char* path buffer; unlinked when no
 /* Only for a helper that must register a test-end cleanup from a function that returns: copies
  * the path and calls vtest_defer directly. In a test body use DEFER(ts_defer_unlink, path). */
 void	ts_defer_remove(const char* path);	/* NULL or "" ok */
+
+/* A device (name "test") with one static u16 point; NULL on failure. */
+device_t*	ts_make_device(arena_t* arena, u8 unit, space_kind_t space, u32 address, u16 value);
+#define ts_make_holding_device(arena, unit, value)	ts_make_device(arena, unit, SPACE_HOLDING, 0, value)
 
 #endif

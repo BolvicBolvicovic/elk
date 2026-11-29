@@ -234,26 +234,6 @@ recv_rtu_resp(int fd, u8* addr, u8* pdu, u32* pdu_len, u32 timeout_ms)
 	return recv_rtu_resp_buf(fd, buf, &got, addr, pdu, pdu_len, timeout_ms);
 }
 
-static device_t*
-make_device(arena_t* arena, u8 unit, space_kind_t space, u32 address, u16 value)
-{
-	device_t*	dev = device_new(arena, 0);
-	point_t		p   = { 0 };
-
-	if (!dev)
-		return NULL;
-	dev->unit_id = unit;
-	strcpy(dev->name, "rtu-test");
-	p.space = space;
-	p.address = address;
-	p.type = VT_U16;
-	p.kind = POINT_STATIC;
-	p.static_value = (f64)value;
-	if (device_add_point(dev, &p) != NULL)
-		return NULL;
-	return dev;
-}
-
 /* Unit 1 with `count` static holding registers 0..count-1 holding base+address. */
 static device_t*
 make_holding_device(arena_t* arena, const char* name, u32 count, u16 base)
@@ -293,7 +273,7 @@ TEST(RtuGapElapsedHandlesStaleClockSample)
 TEST(RtuServerWriteAndReadBack)
 {
 	arena_t*	arena = ARENA_ALLOC();
-	device_t*	dev   = make_device(arena, 1, SPACE_HOLDING, 1, 0);
+	device_t*	dev   = ts_make_device(arena, 1, SPACE_HOLDING, 1, 0);
 	rtu_child_t	child = { 0 };
 	u8		write_req[] = { FC_WRITE_SINGLE_REGISTER, 0x00, 0x01, 0x00, 0x2A };
 	u8		read_req[] = { FC_READ_HOLDING_REGISTERS, 0x00, 0x01, 0x00, 0x01 };
@@ -327,7 +307,7 @@ TEST(RtuServerWriteAndReadBack)
 TEST(RtuServerBadCrcIsIgnored)
 {
 	arena_t*	arena = ARENA_ALLOC();
-	device_t*	dev   = make_device(arena, 1, SPACE_HOLDING, 0, 7);
+	device_t*	dev   = ts_make_device(arena, 1, SPACE_HOLDING, 0, 7);
 	rtu_child_t	child = { 0 };
 	u8		frame[MODBUS_RTU_MAX_FRAME];
 	u8		pdu[] = { FC_READ_HOLDING_REGISTERS, 0x00, 0x00, 0x00, 0x01 };
@@ -360,7 +340,7 @@ TEST(RtuServerBadCrcIsIgnored)
 TEST(RtuServerUnknownUnitNoResponse)
 {
 	arena_t*	arena = ARENA_ALLOC();
-	device_t*	dev   = make_device(arena, 1, SPACE_HOLDING, 0, 9);
+	device_t*	dev   = ts_make_device(arena, 1, SPACE_HOLDING, 0, 9);
 	rtu_child_t	child = { 0 };
 	u8		req[] = { FC_READ_HOLDING_REGISTERS, 0x00, 0x00, 0x00, 0x01 };
 	u8		resp[MODBUS_MAX_PDU];
@@ -392,7 +372,7 @@ TEST(RtuServerUnknownUnitNoResponse)
 TEST(RtuServerBroadcastNoResponse)
 {
 	arena_t*	arena = ARENA_ALLOC();
-	device_t*	dev   = make_device(arena, 1, SPACE_HOLDING, 0, 0);
+	device_t*	dev   = ts_make_device(arena, 1, SPACE_HOLDING, 0, 0);
 	rtu_child_t	child = { 0 };
 	u8		req[] = { FC_WRITE_SINGLE_REGISTER, 0x00, 0x00, 0x00, 0x05 };
 	u8		read_req[] = { FC_READ_HOLDING_REGISTERS, 0x00, 0x00, 0x00, 0x01 };
@@ -425,8 +405,8 @@ TEST(RtuServerBroadcastNoResponse)
 TEST(RtuServerBroadcastExecuteWritesAllDevicesWithoutResponse)
 {
 	arena_t*	arena = ARENA_ALLOC();
-	device_t*	dev1  = make_device(arena, 1, SPACE_HOLDING, 0, 0);
-	device_t*	dev2  = make_device(arena, 2, SPACE_HOLDING, 0, 0);
+	device_t*	dev1  = ts_make_device(arena, 1, SPACE_HOLDING, 0, 0);
+	device_t*	dev2  = ts_make_device(arena, 2, SPACE_HOLDING, 0, 0);
 	rtu_child_t	child = { 0 };
 	u8		write_req[] = { FC_WRITE_SINGLE_REGISTER, 0x00, 0x00, 0x00, 0x2A };
 	u8		read_req[]  = { FC_READ_HOLDING_REGISTERS, 0x00, 0x00, 0x00, 0x01 };
@@ -460,7 +440,7 @@ TEST(RtuServerBroadcastExecuteWritesAllDevicesWithoutResponse)
 TEST(RtuServerExceptionResponseHasRtuCrc)
 {
 	arena_t*	arena = ARENA_ALLOC();
-	device_t*	dev   = make_device(arena, 1, SPACE_HOLDING, 0, 0);
+	device_t*	dev   = ts_make_device(arena, 1, SPACE_HOLDING, 0, 0);
 	rtu_child_t	child = { 0 };
 	u8		req[] = { FC_READ_HOLDING_REGISTERS, 0x00, 0x05, 0x00, 0x01 };
 	u8		resp[MODBUS_MAX_PDU];
@@ -540,7 +520,7 @@ rtu_child_cpu_ms(pid_t pid, u64* out_ms)
 TEST(RtuServerShortJunkThenValidRequest)
 {
 	arena_t*	arena = ARENA_ALLOC();
-	device_t*	dev   = make_device(arena, 1, SPACE_HOLDING, 0, 0xBEEF);
+	device_t*	dev   = ts_make_device(arena, 1, SPACE_HOLDING, 0, 0xBEEF);
 	rtu_child_t	child = { 0 };
 	u8		req[] = { FC_READ_HOLDING_REGISTERS, 0x00, 0x00, 0x00, 0x01 };
 	u8		resp[MODBUS_MAX_PDU];
@@ -591,7 +571,7 @@ TEST(RtuServerShortJunkThenValidRequest)
 TEST(RtuServerValidFramePlusTrailingByteThenValidRequest)
 {
 	arena_t*	arena = ARENA_ALLOC();
-	device_t*	dev   = make_device(arena, 1, SPACE_HOLDING, 0, 0x1122);
+	device_t*	dev   = ts_make_device(arena, 1, SPACE_HOLDING, 0, 0x1122);
 	rtu_child_t	child = { 0 };
 	u8		req[] = { FC_READ_HOLDING_REGISTERS, 0x00, 0x00, 0x00, 0x01 };
 	u8		frame[MODBUS_RTU_MAX_FRAME + 1];
@@ -629,7 +609,7 @@ TEST(RtuServerValidFramePlusTrailingByteThenValidRequest)
 TEST(RtuServerCoalescedValidRequests)
 {
 	arena_t*	arena = ARENA_ALLOC();
-	device_t*	dev   = make_device(arena, 1, SPACE_HOLDING, 0, 0x3344);
+	device_t*	dev   = ts_make_device(arena, 1, SPACE_HOLDING, 0, 0x3344);
 	rtu_child_t	child = { 0 };
 	u8		req[] = { FC_READ_HOLDING_REGISTERS, 0x00, 0x00, 0x00, 0x01 };
 	u8		frame[MODBUS_RTU_MAX_FRAME * 2];
@@ -680,7 +660,7 @@ TEST(RtuServerCoalescedValidRequests)
 TEST(RtuServerValidRequestFollowedByPartialFrame)
 {
 	arena_t*	arena = ARENA_ALLOC();
-	device_t*	dev   = make_device(arena, 1, SPACE_HOLDING, 0, 0x7788);
+	device_t*	dev   = ts_make_device(arena, 1, SPACE_HOLDING, 0, 0x7788);
 	rtu_child_t	child = { 0 };
 	u8		req[] = { FC_READ_HOLDING_REGISTERS, 0x00, 0x00, 0x00, 0x01 };
 	u8		wire[MODBUS_RTU_MAX_FRAME * 2];
@@ -729,7 +709,7 @@ TEST(RtuServerPendingDelayedResponseHangupNoSpin)
 	for (u32 c = 0; c < sizeof(cases) / sizeof(cases[0]); c++)
 	{
 		arena_t*	arena = ARENA_ALLOC();
-		device_t*	dev   = make_device(arena, 1, SPACE_HOLDING, 0, 0x3344);
+		device_t*	dev   = ts_make_device(arena, 1, SPACE_HOLDING, 0, 0x3344);
 		device_t*	devices[] = { dev };
 		rtu_child_t	child = { 0 };
 		u8		req[] = { FC_READ_HOLDING_REGISTERS, 0x00, 0x00, 0x00, 0x01 };
@@ -897,7 +877,7 @@ TEST(RtuServerFragmentedFramesAcrossGaps)
 	for (u32 c = 0; c < sizeof(cases) / sizeof(cases[0]); c++)
 	{
 		arena_t*	arena = ARENA_ALLOC();
-		device_t*	dev   = make_device(arena, 1, SPACE_HOLDING, 0, 0x55AA);
+		device_t*	dev   = ts_make_device(arena, 1, SPACE_HOLDING, 0, 0x55AA);
 		device_t*	devices[] = { dev };
 		rtu_child_t	child = { 0 };
 		u8		req[] = { FC_READ_HOLDING_REGISTERS, 0x00, 0x00, 0x00, 0x01 };
@@ -948,7 +928,7 @@ TEST(RtuServerBaudT15GapDiscardsPartialFrame)
 	 * between t1.5 and t3.5 inside an incomplete frame discards it, but the server
 	 * must recover on the next clean frame. Default behavior no longer enforces t1.5. */
 	arena_t*	arena = ARENA_ALLOC();
-	device_t*	dev   = make_device(arena, 1, SPACE_HOLDING, 0, 0x7788);
+	device_t*	dev   = ts_make_device(arena, 1, SPACE_HOLDING, 0, 0x7788);
 	rtu_child_t	child = { 0 };
 	u8		req[] = { FC_READ_HOLDING_REGISTERS, 0x00, 0x00, 0x00, 0x01 };
 	u8		frame[MODBUS_RTU_MAX_FRAME];
@@ -986,7 +966,7 @@ TEST(RtuServerFrameGapOverrideBeatsBaud)
 	/* Baud-derived t3.5 would be ~4ms at 9600, but explicit frame-gap-ms override
 	 * should keep fragments together for the configured gap. */
 	arena_t*	arena = ARENA_ALLOC();
-	device_t*	dev   = make_device(arena, 1, SPACE_HOLDING, 0, 0x3344);
+	device_t*	dev   = ts_make_device(arena, 1, SPACE_HOLDING, 0, 0x3344);
 	rtu_child_t	child = { 0 };
 	u8		req[] = { FC_READ_HOLDING_REGISTERS, 0x00, 0x00, 0x00, 0x01 };
 	u8		frame[MODBUS_RTU_MAX_FRAME];
@@ -1073,8 +1053,8 @@ TEST(RtuServerMaxSizeFc16AndFc03)
 TEST(RtuServerDelayAndDropFaultsOverRtu)
 {
 	arena_t*	arena = ARENA_ALLOC();
-	device_t*	dev_delay = make_device(arena, 1, SPACE_HOLDING, 0, 0x1111);
-	device_t*	dev_drop  = make_device(arena, 2, SPACE_HOLDING, 0, 0x2222);
+	device_t*	dev_delay = ts_make_device(arena, 1, SPACE_HOLDING, 0, 0x1111);
+	device_t*	dev_drop  = ts_make_device(arena, 2, SPACE_HOLDING, 0, 0x2222);
 	rtu_child_t	child = { 0 };
 	u8		req[] = { FC_READ_HOLDING_REGISTERS, 0x00, 0x00, 0x00, 0x01 };
 	u8		resp[MODBUS_MAX_PDU];
@@ -1115,7 +1095,7 @@ TEST(RtuServerDelayAndDropFaultsOverRtu)
 TEST(RtuCorruptFaultSendsValidCrcWithWrongData)
 {
 	arena_t*	arena = ARENA_ALLOC();
-	device_t*	dev   = make_device(arena, 1, SPACE_HOLDING, 0, 0x1234);
+	device_t*	dev   = ts_make_device(arena, 1, SPACE_HOLDING, 0, 0x1234);
 	rtu_child_t	child = { 0 };
 	u8		req[] = { FC_READ_HOLDING_REGISTERS, 0x00, 0x00, 0x00, 0x01 };
 	u8		diag[] = { FC_DIAGNOSTICS, 0x00, 0x0C, 0x00, 0x00 };
@@ -1367,8 +1347,8 @@ TEST(RtuServerMei13AndExtendedDeviceIdObjects)
 TEST(RtuServerUnitIdEdges)
 {
 	arena_t*	arena = ARENA_ALLOC();
-	device_t*	dev1   = make_device(arena, 1, SPACE_HOLDING, 0, 0x0001);
-	device_t*	dev247 = make_device(arena, 247, SPACE_HOLDING, 0, 0x00F7);
+	device_t*	dev1   = ts_make_device(arena, 1, SPACE_HOLDING, 0, 0x0001);
+	device_t*	dev247 = ts_make_device(arena, 247, SPACE_HOLDING, 0, 0x00F7);
 	rtu_child_t	child = { 0 };
 	u8		req[] = { FC_READ_HOLDING_REGISTERS, 0x00, 0x00, 0x00, 0x01 };
 	u8		resp[MODBUS_MAX_PDU];
@@ -1422,7 +1402,7 @@ TEST(RtuServerUnitIdEdges)
 TEST(RtuDiagnosticsListenOnlySuppressesResponsesUntilRestart)
 {
 	arena_t*	arena = ARENA_ALLOC();
-	device_t*	dev   = make_device(arena, 1, SPACE_HOLDING, 0, 0x1234);
+	device_t*	dev   = ts_make_device(arena, 1, SPACE_HOLDING, 0, 0x1234);
 	rtu_child_t	child = { 0 };
 	u8		req[5];
 	u8		resp[MODBUS_MAX_PDU];
@@ -1518,8 +1498,8 @@ TEST(RtuDiagnosticsListenOnlySuppressesResponsesUntilRestart)
 TEST(RtuBadCrcIncrementsBusCommErrorForEveryDevice)
 {
 	arena_t*	arena = ARENA_ALLOC();
-	device_t*	dev1  = make_device(arena, 1, SPACE_HOLDING, 0, 0x1234);
-	device_t*	dev2  = make_device(arena, 2, SPACE_HOLDING, 0, 0x5678);
+	device_t*	dev1  = ts_make_device(arena, 1, SPACE_HOLDING, 0, 0x1234);
+	device_t*	dev2  = ts_make_device(arena, 2, SPACE_HOLDING, 0, 0x5678);
 	device_t*	devices[] = { dev1, dev2 };
 	rtu_child_t	child = { 0 };
 	u8		frame[MODBUS_RTU_MAX_FRAME];
@@ -1560,7 +1540,7 @@ TEST(RtuServerReadWriteMultipleRegistersResponseMatchesPduShape)
 {
 	/* Same request/response shape as PDU test ReadWriteMultipleRegistersSuccessAndReadback. */
 	arena_t*	arena = ARENA_ALLOC();
-	device_t*	dev   = make_device(arena, 1, SPACE_HOLDING, 0, 0x1234);
+	device_t*	dev   = ts_make_device(arena, 1, SPACE_HOLDING, 0, 0x1234);
 	rtu_child_t	child = { 0 };
 	u8		req[] = {
 		FC_READ_WRITE_MULTIPLE_REGISTERS,
@@ -1618,7 +1598,7 @@ TEST(RtuServerReadWriteMultipleRegistersResponseMatchesPduShape)
 TEST(RtuServerReadWriteMultipleRegistersSingleAndCoalesced)
 {
 	arena_t*	arena = ARENA_ALLOC();
-	device_t*	dev   = make_device(arena, 1, SPACE_HOLDING, 0, 0x1234);
+	device_t*	dev   = ts_make_device(arena, 1, SPACE_HOLDING, 0, 0x1234);
 	rtu_child_t	child = { 0 };
 	u8		pdu1[12] = { FC_READ_WRITE_MULTIPLE_REGISTERS };
 	u8		pdu2[12] = { FC_READ_WRITE_MULTIPLE_REGISTERS };
@@ -1711,7 +1691,7 @@ TEST(RtuServerEofAfterRequestSendsResponse)
 	for (u32 c = 0; c < sizeof(cases) / sizeof(cases[0]); c++)
 	{
 		arena_t*	arena = ARENA_ALLOC();
-		device_t*	dev   = make_device(arena, 1, SPACE_HOLDING, 0, cases[c].value);
+		device_t*	dev   = ts_make_device(arena, 1, SPACE_HOLDING, 0, cases[c].value);
 		rtu_child_t	child = { 0 };
 		u8		req[] = { FC_READ_HOLDING_REGISTERS, 0x00, 0x00, 0x00, 0x01 };
 		u8		resp[MODBUS_MAX_PDU];
@@ -1803,7 +1783,7 @@ TEST(RtuServerBaudIncompleteFc08SplitAnswered)
 	/* Issue #49: FC 08 request length cannot be derived from header alone;
 	 * in baud-derived auto mode a split request must still be answered. */
 	arena_t*	arena = ARENA_ALLOC();
-	device_t*	dev   = make_device(arena, 1, SPACE_HOLDING, 0, 0x1234);
+	device_t*	dev   = ts_make_device(arena, 1, SPACE_HOLDING, 0, 0x1234);
 	rtu_child_t	child = { 0 };
 	u8		pdu[] = { FC_DIAGNOSTICS, 0x00, 0x00, 0x12, 0x34 };
 	u8		frame[MODBUS_RTU_MAX_FRAME];
@@ -1838,7 +1818,7 @@ TEST(RtuServerBaudTruncatedFrameDoesNotLoseValidRequest)
 	/* Issue #49: a truncated frame followed by a valid request within two
 	 * t3.5 gaps must not lose the valid request. */
 	arena_t*	arena = ARENA_ALLOC();
-	device_t*	dev   = make_device(arena, 1, SPACE_HOLDING, 0, 0xBEEF);
+	device_t*	dev   = ts_make_device(arena, 1, SPACE_HOLDING, 0, 0xBEEF);
 	rtu_child_t	child = { 0 };
 	u8		req[] = { FC_READ_HOLDING_REGISTERS, 0x00, 0x00, 0x00, 0x01 };
 	u8		good[MODBUS_RTU_MAX_FRAME];
@@ -1885,7 +1865,7 @@ TEST(RtuServerBaudTruncatedFrameDoesNotLoseValidRequest)
 TEST(RtuServerBroadcastDoesNotConsumeFaultScheduleStep)
 {
 	arena_t*	arena = ARENA_ALLOC();
-	device_t*	dev   = make_device(arena, 1, SPACE_HOLDING, 0, 0x0001);
+	device_t*	dev   = ts_make_device(arena, 1, SPACE_HOLDING, 0, 0x0001);
 	rtu_child_t	child = { 0 };
 	u8		req[] = { FC_READ_HOLDING_REGISTERS, 0x00, 0x00, 0x00, 0x01 };
 	u8		resp[MODBUS_MAX_PDU];
@@ -2016,7 +1996,7 @@ TEST(RtuCharTimingSilenceBetweenCharacters)
 	for (u32 c = 0; c < sizeof(cases) / sizeof(cases[0]); c++)
 	{
 		arena_t*	arena = ARENA_ALLOC();
-		device_t*	dev   = make_device(arena, 1, SPACE_HOLDING, 0, 0x4321);
+		device_t*	dev   = ts_make_device(arena, 1, SPACE_HOLDING, 0, 0x4321);
 		device_t*	devices[] = { dev };
 		rtu_child_t	child = { 0 };
 		u8		resp[MODBUS_MAX_PDU];
@@ -2048,7 +2028,7 @@ TEST(RtuCharTimingOnPty)
 {
 	/* The same model through a real PTY pair: the peer's pacing is the only line timing. */
 	arena_t*	arena = ARENA_ALLOC();
-	device_t*	dev   = make_device(arena, 1, SPACE_HOLDING, 0, 0x4321);
+	device_t*	dev   = ts_make_device(arena, 1, SPACE_HOLDING, 0, 0x4321);
 	device_t*	devices[] = { dev };
 	rtu_child_t	child = { .pid = -1, .fd = -1 };
 	char		name[128];

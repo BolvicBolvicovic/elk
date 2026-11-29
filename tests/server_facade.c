@@ -22,23 +22,6 @@
 #include <sys/socket.h>
 #include <unistd.h>
 
-static device_t*
-make_device(arena_t* arena, u8 unit, u16 value)
-{
-	device_t*	dev = device_new(arena, 0);
-	point_t		p   = { 0 };
-
-	if (!dev)
-		return NULL;
-	dev->unit_id = unit;
-	strcpy(dev->name, "facade");
-	p.space = SPACE_HOLDING;
-	p.type = VT_U16;
-	p.kind = POINT_STATIC;
-	p.static_value = (f64)value;
-	return device_add_point(dev, &p) == NULL ? dev : NULL;
-}
-
 static void
 facade_close(void* server)
 {
@@ -67,7 +50,7 @@ static const u8 READ_HOLDING[] = { FC_READ_HOLDING_REGISTERS, 0x00, 0x00, 0x00, 
 TEST(ServerFacadeTcpServesOneRequestThenStops)
 {
 	arena_t*	arena = ARENA_ALLOC();
-	device_t*	dev   = make_device(arena, 1, 0x1234);
+	device_t*	dev   = ts_make_holding_device(arena, 1, 0x1234);
 	server_t*	s     = ARENA_PUSH_ARRAY_ALIGNED(arena, server_t, 1, _Alignof(server_t));
 	server_options_t o = {
 		.mode = SERVER_MODE_TCP,
@@ -114,7 +97,7 @@ TEST(ServerFacadeTcpServesOneRequestThenStops)
 TEST(ServerFacadeServesAnExistingFdInRtuAndAsciiModes)
 {
 	arena_t*	arena = ARENA_ALLOC();
-	device_t*	dev   = make_device(arena, 3, 0xABCD);
+	device_t*	dev   = ts_make_holding_device(arena, 3, 0xABCD);
 	static const server_mode_t modes[] = { SERVER_MODE_RTU_FD, SERVER_MODE_ASCII_FD };
 
 	DEFER(ts_defer_arena_release, &arena);
@@ -165,7 +148,7 @@ TEST(ServerFacadeServesAnExistingFdInRtuAndAsciiModes)
 TEST(ServerFacadeOpensPtyAndReportsSlaveName)
 {
 	arena_t*	arena = ARENA_ALLOC();
-	device_t*	dev   = make_device(arena, 1, 1);
+	device_t*	dev   = ts_make_holding_device(arena, 1, 1);
 	server_t*	s     = ARENA_PUSH_ARRAY_ALIGNED(arena, server_t, 1, _Alignof(server_t));
 	server_t	other;
 	server_options_t o = {
