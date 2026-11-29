@@ -31,7 +31,7 @@ struct tcp_mode_t
 	const char*	baud;		/* option text the mode used in the broadcast test */
 	const char*	disconnect_opts;	/* broadcast-execute exists only for RTU */
 	u32		(*encode)(u8* buf, u8 addr, const u8* pdu, u32 pdu_len);
-	bool		(*recv)(int fd, u8* addr, u8* pdu, u32* pdu_len, u32 timeout_ms);
+	bool		(*recv_frame)(int fd, u8* addr, u8* pdu, u32* pdu_len, u32 timeout_ms);
 };
 
 static ts_server_t g_fx = {
@@ -92,7 +92,7 @@ expect_read_answer(const tcp_mode_t* m, int fd, u8 unit, u16 want)
 	u8 pdu[MODBUS_MAX_PDU], addr = 0;
 	u32 pdu_len = 0;
 
-	ASSERT_EQ(m->recv(fd, &addr, pdu, &pdu_len, 2000));
+	ASSERT_EQ(m->recv_frame(fd, &addr, pdu, &pdu_len, 2000));
 	ASSERT_EQ(addr, unit);
 	ASSERT_EQ(pdu[0], FC_READ_HOLDING_REGISTERS);
 	ASSERT_EQ(pdu_len, 4);
@@ -127,7 +127,7 @@ TEST_WITH_ARG(TcpFamilyWriteThenRead, _m)
 
 	expect_read(m, fd, 7, 0, 4660);
 	send_req(m, fd, 7, write_pdu, sizeof(write_pdu));
-	ASSERT_EQ(m->recv(fd, &addr, pdu, &pdu_len, 2000));
+	ASSERT_EQ(m->recv_frame(fd, &addr, pdu, &pdu_len, 2000));
 	ASSERT_EQ(addr, 7);
 	ASSERT_EQ(pdu[0], FC_WRITE_SINGLE_REGISTER);
 	expect_read(m, fd, 7, 1, 42);
@@ -148,7 +148,7 @@ TEST_WITH_ARG(TcpFamilyUnknownUnitGetsNoResponse, _m)
 	ASSERT(fd >= 0);
 
 	send_req(m, fd, 99, req, sizeof(req));
-	ASSERT_EQ(m->recv(fd, &addr, pdu, &pdu_len, 250), false);
+	ASSERT_EQ(m->recv_frame(fd, &addr, pdu, &pdu_len, 250), false);
 	ASSERT_EQ(ts_listener_stop(&g_fx));
 }
 
@@ -166,7 +166,7 @@ TEST_WITH_ARG(TcpFamilyBroadcastIsSilentAndNotExecuted, _m)
 	ASSERT(fd >= 0);
 
 	send_req(m, fd, 0, write_req, sizeof(write_req));
-	ASSERT_EQ(m->recv(fd, &addr, pdu, &pdu_len, 250), false);
+	ASSERT_EQ(m->recv_frame(fd, &addr, pdu, &pdu_len, 250), false);
 	expect_read(m, fd, 1, 0, 0);
 	ASSERT_EQ(ts_listener_stop(&g_fx));
 }
@@ -277,10 +277,10 @@ TEST_WITH_ARG(TcpFamilyDelayedFaultDoesNotExpireQueuedFrame, _m)
 	start_ms = (u64)os_now_ms();
 	ASSERT_EQ(ts_send_socket(fd, frames, len1 + len2));
 
-	ASSERT_EQ(m->recv(fd, &addr, pdu, &pdu_len, 3000));
+	ASSERT_EQ(m->recv_frame(fd, &addr, pdu, &pdu_len, 3000));
 	first_resp_ms = (u64)os_now_ms();
 	ASSERT_EQ(first_resp_ms - start_ms >= 1100 && get_be16(pdu + 2) == 42);
-	ASSERT_EQ(m->recv(fd, &addr, pdu, &pdu_len, 3000));
+	ASSERT_EQ(m->recv_frame(fd, &addr, pdu, &pdu_len, 3000));
 	second_resp_ms = (u64)os_now_ms();
 	ASSERT_EQ(addr == 1 && get_be16(pdu + 2) == 42);
 	ASSERT_EQ(second_resp_ms - first_resp_ms >= 1000 && second_resp_ms - first_resp_ms < 1600);
@@ -308,7 +308,7 @@ TEST_WITH_ARG(TcpFamilyDropFaultStillAppliesWrites, _m)
 	for (u32 i = 0; i < 40 && !dropped; i++)
 	{
 		send_req(m, fd, 1, write_pdu, sizeof(write_pdu));
-		dropped = !m->recv(fd, &addr, resp, &plen, 120);
+		dropped = !m->recv_frame(fd, &addr, resp, &plen, 120);
 	}
 	ASSERT_EQ(dropped);
 
@@ -317,7 +317,7 @@ TEST_WITH_ARG(TcpFamilyDropFaultStillAppliesWrites, _m)
 	for (u32 i = 0; i < 40 && !seen; i++)
 	{
 		send_req(m, fd, 1, read_pdu, sizeof(read_pdu));
-		while (m->recv(fd, &addr, resp, &plen, 300))
+		while (m->recv_frame(fd, &addr, resp, &plen, 300))
 		{
 			if (resp[0] != FC_READ_HOLDING_REGISTERS)
 				continue;
@@ -351,7 +351,7 @@ TEST_WITH_ARG(TcpFamilyLargeFc16Frame, _m)
 	for (u32 i = 0; i < 123; i++)
 		put_be16(req_pdu + 6 + i * 2, (u16)(0x2000 + i));
 	send_req(m, fd, 1, req_pdu, sizeof(req_pdu));
-	ASSERT_EQ(m->recv(fd, &addr, resp, &plen, 2000));
+	ASSERT_EQ(m->recv_frame(fd, &addr, resp, &plen, 2000));
 	ASSERT_EQ(resp[0], FC_WRITE_MULTIPLE_REGISTERS);
 	ASSERT_EQ(get_be16(resp + 3), 123);
 
@@ -382,7 +382,7 @@ TEST_WITH_ARG(TcpFamilyDisconnectFaultClosesConnection, _m)
 
 	send_req(m, fd, 1, req, sizeof(req));
 	ASSERT_EQ(ts_wait_eof(fd, 2000));
-	ASSERT_EQ(!m->recv(fd, &addr, pdu, &pdu_len, 200));
+	ASSERT_EQ(!m->recv_frame(fd, &addr, pdu, &pdu_len, 200));
 	ASSERT_EQ(ts_listener_stop(&g_fx));
 }
 

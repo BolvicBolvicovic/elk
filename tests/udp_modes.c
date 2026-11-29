@@ -26,7 +26,7 @@ struct udp_mode_t
 	const char* name;
 	const char* tmpl;
 	const char* ready_needle;
-	bool (*send)(int fd, u8 unit, const u8* pdu, u32 pdu_len);
+	bool (*send_frame)(int fd, u8 unit, const u8* pdu, u32 pdu_len);
 	bool (*exchange)(int fd, u8 unit, const u8* req, u32 req_len, u8* resp, u32* resp_len);
 	/** Valid frame followed by padding that overflows the server's receive buffer. */
 	bool (*send_oversized)(int fd);
@@ -146,7 +146,7 @@ TEST_WITH_ARG(UdpModesDropFaultStillAppliesWrites, _m)
 	fd = client_open();
 	DEFER(ts_defer_close_fd, &fd);
 	ASSERT(fd >= 0);
-	ASSERT_EQ(m->send(fd, 1, WRITE_HOLDING_0, sizeof(WRITE_HOLDING_0)));
+	ASSERT_EQ(m->send_frame(fd, 1, WRITE_HOLDING_0, sizeof(WRITE_HOLDING_0)));
 	ASSERT_EQ(udp_silent(fd));
 	ASSERT_EQ(m->exchange(fd, 2, READ_HOLDING_0, sizeof(READ_HOLDING_0), resp, &len));
 	ASSERT_EQ(get_be16(resp + 2), 5);
