@@ -568,6 +568,13 @@ ascii_child_stop(ascii_child_t* child)
 	return ok;
 }
 
+/* DEFER adapter: reaps the child and closes its socket if the test did not stop it. */
+static void
+ascii_child_cleanup(void* child)
+{
+	(void)ascii_child_stop(child);
+}
+
 #if defined(__linux__)
 static bool
 ascii_child_cpu_ms(pid_t pid, u64* out_ms)
@@ -626,7 +633,8 @@ TEST(AsciiServerPendingDelayedResponseHangupStopsWithoutSpin)
 	arena_t*	arena = ARENA_ALLOC();
 	DEFER(ts_defer_arena_release, &arena);
 	device_t*	dev   = ascii_make_device(arena, 1, 0x3344);
-	ascii_child_t	child = { 0 };
+	ascii_child_t	child = { .pid = -1, .fd = -1 };
+	DEFER(ascii_child_cleanup, &child);
 	u8		req[] = { FC_READ_HOLDING_REGISTERS, 0x00, 0x00, 0x00, 0x01 };
 	u8		frame[MODBUS_ASCII_MAX_FRAME];
 	u32		flen = 0;
@@ -682,7 +690,8 @@ TEST(AsciiServerEofAfterDelayedRequestSendsResponse)
 	arena_t*	arena = ARENA_ALLOC();
 	DEFER(ts_defer_arena_release, &arena);
 	device_t*	dev   = ascii_make_device(arena, 1, 0x5678);
-	ascii_child_t	child = { 0 };
+	ascii_child_t	child = { .pid = -1, .fd = -1 };
+	DEFER(ascii_child_cleanup, &child);
 	u8		req[] = { FC_READ_HOLDING_REGISTERS, 0x00, 0x00, 0x00, 0x01 };
 	u8		frame[MODBUS_ASCII_MAX_FRAME];
 	u8		pdu[MODBUS_MAX_PDU];
@@ -751,7 +760,8 @@ TEST(AsciiServerRecoversFromOddInput)
 		DEFER(ts_defer_arena_release, &arena);
 		device_t*	dev   = ascii_make_device(arena, 1, 0x3344);
 		device_t*	devices[] = { dev };
-		ascii_child_t	child = { 0 };
+		ascii_child_t	child = { .pid = -1, .fd = -1 };
+		DEFER(ascii_child_cleanup, &child);
 		u8		frame[MODBUS_ASCII_MAX_FRAME];
 		u8		both[MODBUS_ASCII_MAX_FRAME * 2];
 		u32		flen;
@@ -807,7 +817,8 @@ TEST(AsciiServerDelayedResponseKeepsQueuedRequest)
 	DEFER(ts_defer_arena_release, &arena);
 	device_t*	dev1  = ascii_make_device(arena, 1, 0x3344);
 	device_t*	dev2  = ascii_make_device(arena, 2, 0xABCD);
-	ascii_child_t	child = { 0 };
+	ascii_child_t	child = { .pid = -1, .fd = -1 };
+	DEFER(ascii_child_cleanup, &child);
 	u8		req[] = { FC_READ_HOLDING_REGISTERS, 0x00, 0x00, 0x00, 0x01 };
 	u8		diag[] = { FC_DIAGNOSTICS, 0x00, 0x0C, 0x00, 0x00 };
 	u8		frame[MODBUS_ASCII_MAX_FRAME];
