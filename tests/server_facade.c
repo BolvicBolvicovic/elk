@@ -38,6 +38,12 @@ make_device(arena_t* arena, u8 unit, u16 value)
 	return device_add_point(dev, &p) == NULL ? dev : NULL;
 }
 
+static void
+facade_close(void* server)
+{
+	server_close(server);
+}
+
 /* Steps the server until fd is readable. */
 static bool
 pump(server_t* server, int fd)
@@ -61,6 +67,7 @@ TEST(ServerFacadeTcpServesOneRequestThenStops)
 {
 	arena_t*	arena = ARENA_ALLOC();
 	device_t*	dev   = make_device(arena, 1, 0x1234);
+	server_t*	s     = ARENA_PUSH_ARRAY_ALIGNED(arena, server_t, 1, _Alignof(server_t));
 	server_options_t o = {
 		.mode = SERVER_MODE_TCP,
 		.bind_address = "127.0.0.1",
@@ -69,37 +76,36 @@ TEST(ServerFacadeTcpServesOneRequestThenStops)
 		.devices = &dev,
 		.device_count = 1,
 	};
-	server_t	s;
 	u8		resp[MODBUS_MAX_PDU];
 	u32		len = 0;
 	int		fd;
 
+	DEFER(ts_defer_arena_release, arena);
 	ASSERT_EQ(dev != NULL && o.port != 0);
-	ASSERT_EQ(server_init(&s, &o), 0);
-	ASSERT_EQ(server_pty_name(&s), NULL);
+	ASSERT_EQ(server_init(s, &o), 0);
+	DEFER(facade_close, s);
+	ASSERT_EQ(server_pty_name(s), NULL);
 	fd = ts_connect_loopback(o.port, AF_INET, 1000);
 	ASSERT_EQ(fd >= 0);
 	ASSERT_EQ(ts_mbap_send(fd, 1, 7, READ_HOLDING, sizeof(READ_HOLDING)));
-	ASSERT_EQ(pump(&s, fd));
+	ASSERT_EQ(pump(s, fd));
 	ASSERT_EQ(ts_mbap_recv(fd, 1, 7, resp, &len, 1000));
 	ASSERT_EQ(len == 4 && resp[0] == FC_READ_HOLDING_REGISTERS);
 	ASSERT_EQ(resp[2] == 0x12 && resp[3] == 0x34);
 
-	server_stop(&s);
-	ASSERT_EQ(server_step(&s, 0), NET_STEP_DONE);
-	server_close(&s);
-	server_close(&s);
+	server_stop(s);
+	ASSERT_EQ(server_step(s, 0), NET_STEP_DONE);
+	server_close(s);
+	server_close(s);
 	close(fd);
 
 	/* The listener is gone: the port can be taken again, and a busy port reports 2. */
-	ASSERT_EQ(server_init(&s, &o), 0);
+	ASSERT_EQ(server_init(s, &o), 0);
 	{
 		server_t other;
 
 		ASSERT_EQ(server_init(&other, &o), 2);
 	}
-	server_close(&s);
-	arena_release(arena);
 }
 
 #ifndef _WIN32	/* fd and PTY modes do not exist on Windows */
@@ -109,12 +115,13 @@ TEST(ServerFacadeServesAnExistingFdInRtuAndAsciiModes)
 	device_t*	dev   = make_device(arena, 3, 0xABCD);
 	static const server_mode_t modes[] = { SERVER_MODE_RTU_FD, SERVER_MODE_ASCII_FD };
 
+	DEFER(ts_defer_arena_release, arena);
 	ASSERT_EQ(dev != NULL);
 	for (u32 i = 0; i < 2; i++)
 	{
 		bool		ascii = modes[i] == SERVER_MODE_ASCII_FD;
 		int		pair[2];
-		server_t	s;
+		server_t*	s = ARENA_PUSH_ARRAY_ALIGNED(arena, server_t, 1, _Alignof(server_t));
 		server_options_t o = {
 			.mode = modes[i],
 			.seed = 1,
@@ -128,27 +135,27 @@ TEST(ServerFacadeServesAnExistingFdInRtuAndAsciiModes)
 		bool		sent;
 
 		ASSERT_EQ(socketpair(AF_UNIX, SOCK_STREAM, 0, pair), 0);
+		DEFER(ts_defer_close_fd, TS_FD(pair[0]));
+		DEFER(ts_defer_close_fd, TS_FD(pair[1]));
 		o.fd = pair[1];
-		ASSERT_EQ(server_init(&s, &o), 0);
-		ASSERT_EQ(server_pty_name(&s), NULL);
+		ASSERT_EQ(server_init(s, &o), 0);
+		DEFER(facade_close, s);
+		ASSERT_EQ(server_pty_name(s), NULL);
 		sent = ascii ? ts_ascii_send(pair[0], 3, READ_HOLDING, sizeof(READ_HOLDING), true) :
 			       ts_rtu_send(pair[0], 3, READ_HOLDING, sizeof(READ_HOLDING), true);
 		ASSERT_EQ(sent);
-		ASSERT_EQ(pump(&s, pair[0]));
+		ASSERT_EQ(pump(s, pair[0]));
 		if (ascii)
 			ASSERT_EQ(ts_ascii_recv_response(pair[0], &addr, resp, &len, 500, true));
 		else
 			ASSERT_EQ(ts_rtu_recv(pair[0], &addr, resp, &len, 500, true));
 		ASSERT_EQ(addr == 3 && len == 4 && resp[2] == 0xAB && resp[3] == 0xCD);
 
-		server_stop(&s);
-		ASSERT_EQ(server_serve(&s), 0);	/* returns at once, closes */
+		server_stop(s);
+		ASSERT_EQ(server_serve(s), 0);	/* returns at once, closes */
 		/* The fd stays the host's: the peer sees no EOF until the host closes it. */
 		ASSERT_EQ(write(pair[1], "x", 1), 1);
-		close(pair[0]);
-		close(pair[1]);
 	}
-	arena_release(arena);
 }
 #endif
 
@@ -157,7 +164,8 @@ TEST(ServerFacadeOpensPtyAndReportsSlaveName)
 {
 	arena_t*	arena = ARENA_ALLOC();
 	device_t*	dev   = make_device(arena, 1, 1);
-	server_t	s;
+	server_t*	s     = ARENA_PUSH_ARRAY_ALIGNED(arena, server_t, 1, _Alignof(server_t));
+	server_t	other;
 	server_options_t o = {
 		.mode = SERVER_MODE_RTU_PTY,
 		.stop_bits = 1,
@@ -166,21 +174,22 @@ TEST(ServerFacadeOpensPtyAndReportsSlaveName)
 	};
 	const char*	name;
 
+	DEFER(ts_defer_arena_release, arena);
 	ASSERT_EQ(dev != NULL);
-	ASSERT_EQ(server_init(&s, &o), 0);
-	name = server_pty_name(&s);
+	ASSERT_EQ(server_init(s, &o), 0);
+	DEFER(facade_close, s);
+	name = server_pty_name(s);
 	ASSERT_EQ(name != NULL && strncmp(name, "/dev/pts/", 9) == 0);
 	ASSERT_EQ(access(name, F_OK), 0);
-	ASSERT_EQ(server_step(&s, 0), NET_STEP_CONTINUE);
-	server_close(&s);
-	server_close(&s);
-	ASSERT_EQ(server_pty_name(&s), NULL);
+	ASSERT_EQ(server_step(s, 0), NET_STEP_CONTINUE);
+	server_close(s);
+	server_close(s);
+	ASSERT_EQ(server_pty_name(s), NULL);
 
 	o.mode = SERVER_MODE_ASCII_DEVICE;
 	o.path = "/nonexistent/mogbus-tty";
 	o.data_bits = 8;
-	ASSERT_EQ(server_init(&s, &o), 1);
-	arena_release(arena);
+	ASSERT_EQ(server_init(&other, &o), 1);
 }
 #endif
 
@@ -208,14 +217,18 @@ load_text(const char* text, config_t* config, char* err, u32 err_size)
 	int		fd      = mkstemp(path);
 	bool		ok;
 
-	if (fd < 0 || write(fd, text, strlen(text)) < 0)
+	DEFER(ts_defer_arena_release, persist);
+	DEFER(ts_defer_arena_release, scratch);
+	if (fd < 0)
 		return false;
+	ts_defer_remove(path);
+	ok = write(fd, text, strlen(text)) >= 0;
 	close(fd);
+	if (!ok)
+		return false;
 	ok = config_load(persist, scratch, path, config);
 	if (!ok)
 		snprintf(err, err_size, "%s", config->error);
-	unlink(path);
-	arena_release(scratch);
 	return ok;
 }
 

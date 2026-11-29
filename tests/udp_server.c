@@ -13,7 +13,7 @@
 #include <unistd.h>
 
 /* Integration tests for Modbus UDP. Each test starts the real binary on a loopback
- * port; the fixture cleans up on failure (PRE_TEST/atexit). The port comes from
+ * port; server_start() defers its cleanup. The port comes from
  * ts_free_port (a TCP probe; UDP ports are a separate space, so a clash is possible
  * but rare). Readiness comes from the stderr "listening on UDP" line. */
 
@@ -38,6 +38,7 @@ server_start(const char* server_options, const char* devices)
 	char*	    argv[3];
 	int	    n;
 
+	DEFER(ts_defer_server_cleanup, &g_fx);
 	g_fx.probe_port = ts_free_port();
 	ASSERT(g_fx.probe_port != 0);
 	n = snprintf(config, sizeof(config), "(server (mode udp) (port %u) (bind \"127.0.0.1\") %s)\n%s\n",
@@ -56,12 +57,6 @@ server_stop(void)
 {
 	ASSERT_EQ(ts_server_stop(&g_fx));
 	g_fx.probe_port = 0;
-}
-
-static void
-server_cleanup(void)
-{
-	ts_server_cleanup(&g_fx);
 }
 
 static int
@@ -92,12 +87,6 @@ silent(int fd)
 SETUP_SUITE()
 {
 	(void)_ss_arena;
-	atexit(server_cleanup);
-}
-
-PRE_TEST()
-{
-	server_stop();
 }
 
 TEST(UdpWriteThenRead)
@@ -109,12 +98,12 @@ TEST(UdpWriteThenRead)
 
 	server_start("", "(device (unit-id 1) (holding 0 (static 0)))\n");
 	fd = client_open();
+	DEFER(ts_defer_close_fd, TS_FD(fd));
 	ASSERT(fd >= 0);
 	ASSERT_EQ(exchange(fd, 1, write_pdu, sizeof(write_pdu), resp, &len));
 	ASSERT_EQ(len == 5 && resp[0] == FC_WRITE_SINGLE_REGISTER);
 	ASSERT_EQ(exchange(fd, 1, READ_HOLDING_0, sizeof(READ_HOLDING_0), resp, &len));
 	ASSERT_EQ(get_be16(resp + 2), 1234);
-	close(fd);
 	server_stop();
 }
 
@@ -127,6 +116,7 @@ TEST(UdpRoutesByUnitAndUnknownUnitGetsGatewayException)
 	server_start("", "(device (unit-id 1) (holding 0 (static 11)))\n"
 			 "(device (unit-id 2) (holding 0 (static 22)))\n");
 	fd = client_open();
+	DEFER(ts_defer_close_fd, TS_FD(fd));
 	ASSERT(fd >= 0);
 	ASSERT_EQ(exchange(fd, 2, READ_HOLDING_0, sizeof(READ_HOLDING_0), resp, &len));
 	ASSERT_EQ(get_be16(resp + 2), 22);
@@ -135,7 +125,6 @@ TEST(UdpRoutesByUnitAndUnknownUnitGetsGatewayException)
 	ASSERT_EQ(exchange(fd, 9, READ_HOLDING_0, sizeof(READ_HOLDING_0), resp, &len));
 	ASSERT_EQ(len == 2 && resp[0] == (FC_READ_HOLDING_REGISTERS | 0x80) &&
 		  resp[1] == EXC_GATEWAY_TARGET_FAILED);
-	close(fd);
 	server_stop();
 }
 
@@ -148,6 +137,7 @@ TEST(UdpAnyUnitDeviceAnswersUnknownUnits)
 	server_start("", "(device (unit-id 1) (holding 0 (static 11)))\n"
 			 "(device (unit-id 2) (any-unit on) (holding 0 (static 22)))\n");
 	fd = client_open();
+	DEFER(ts_defer_close_fd, TS_FD(fd));
 	ASSERT(fd >= 0);
 	ASSERT_EQ(exchange(fd, 1, READ_HOLDING_0, sizeof(READ_HOLDING_0), resp, &len));
 	ASSERT_EQ(get_be16(resp + 2), 11);
@@ -157,7 +147,6 @@ TEST(UdpAnyUnitDeviceAnswersUnknownUnits)
 	ASSERT_EQ(resp[0] == FC_READ_HOLDING_REGISTERS && len == 4 && get_be16(resp + 2) == 22);
 	ASSERT_EQ(exchange(fd, 255, READ_HOLDING_0, sizeof(READ_HOLDING_0), resp, &len));
 	ASSERT_EQ(resp[0] == FC_READ_HOLDING_REGISTERS && get_be16(resp + 2) == 22);
-	close(fd);
 	server_stop();
 }
 
@@ -170,6 +159,7 @@ TEST(UdpIgnoresMalformedDatagramsAndKeepsServing)
 
 	server_start("", "(device (unit-id 1) (holding 0 (static 7)))\n");
 	fd = client_open();
+	DEFER(ts_defer_close_fd, TS_FD(fd));
 	ASSERT(fd >= 0);
 
 	/* Bad protocol id. */
@@ -194,7 +184,6 @@ TEST(UdpIgnoresMalformedDatagramsAndKeepsServing)
 
 	ASSERT_EQ(exchange(fd, 1, READ_HOLDING_0, sizeof(READ_HOLDING_0), resp, &len));
 	ASSERT_EQ(get_be16(resp + 2), 7);
-	close(fd);
 	server_stop();
 }
 
@@ -207,6 +196,7 @@ TEST(UdpDropsOversizedDatagram)
 
 	server_start("", "(device (unit-id 1) (holding 0 (static 7)))\n");
 	fd = client_open();
+	DEFER(ts_defer_close_fd, TS_FD(fd));
 	ASSERT(fd >= 0);
 
 	/* A valid ADU followed by trailing bytes that overflow the receive buffer, so the
@@ -217,7 +207,6 @@ TEST(UdpDropsOversizedDatagram)
 
 	ASSERT_EQ(exchange(fd, 1, READ_HOLDING_0, sizeof(READ_HOLDING_0), resp, &len));
 	ASSERT_EQ(get_be16(resp + 2), 7);
-	close(fd);
 	server_stop();
 }
 
@@ -233,7 +222,9 @@ TEST(UdpDelayFaultDoesNotBlockOtherPeers)
 			 "  (fault (kind delay) (delay-ms 500) (percent 100)))\n"
 			 "(device (unit-id 2) (holding 0 (static 22)))\n");
 	slow = client_open();
+	DEFER(ts_defer_close_fd, TS_FD(slow));
 	fast = client_open();
+	DEFER(ts_defer_close_fd, TS_FD(fast));
 	ASSERT(slow >= 0 && fast >= 0);
 
 	start = os_now_ms();
@@ -247,8 +238,6 @@ TEST(UdpDelayFaultDoesNotBlockOtherPeers)
 	ASSERT_EQ(get_be16(resp + 2), 11);
 	ASSERT_EQ(fast_ms < 300);
 	ASSERT_EQ(delayed_ms >= 400);
-	close(slow);
-	close(fast);
 	server_stop();
 }
 
@@ -264,12 +253,12 @@ TEST(UdpDropFaultStillAppliesWrites)
 			 "  (fault (kind drop) (percent 100)))\n"
 			 "(device (unit-id 2) (holding 0 (static 5)))\n");
 	fd = client_open();
+	DEFER(ts_defer_close_fd, TS_FD(fd));
 	ASSERT(fd >= 0);
 	ASSERT_EQ(ts_mbap_send(fd, 1, ts_next_tid(), write_pdu, sizeof(write_pdu)));
 	ASSERT_EQ(silent(fd));
 	ASSERT_EQ(exchange(fd, 2, READ_HOLDING_0, sizeof(READ_HOLDING_0), resp, &len));
 	ASSERT_EQ(get_be16(resp + 2), 5);
-	close(fd);
 	server_stop();
 }
 
@@ -283,7 +272,9 @@ TEST(UdpRepliesToEachPeerSeparately)
 
 	server_start("", "(device (unit-id 1) (holding 0 (static 33)))\n");
 	a = client_open();
+	DEFER(ts_defer_close_fd, TS_FD(a));
 	b = client_open();
+	DEFER(ts_defer_close_fd, TS_FD(b));
 	ASSERT(a >= 0 && b >= 0);
 
 	/* Interleaved requests from two source ports each get their own reply. */
@@ -294,8 +285,6 @@ TEST(UdpRepliesToEachPeerSeparately)
 	ASSERT_EQ(ts_udp_mbap_recv(a, 1, tid_a, resp, &len, RECV_TIMEOUT_MS));
 	ASSERT_EQ(get_be16(resp + 2), 33);
 	ASSERT_EQ(silent(a) && silent(b));
-	close(a);
-	close(b);
 	server_stop();
 }
 
@@ -308,10 +297,10 @@ TEST(UdpExceptionFaultReplacesResponse)
 	server_start("", "(device (unit-id 1) (holding 0 (static 1))\n"
 			 "  (fault (kind exception) (code 6) (percent 100)))\n");
 	fd = client_open();
+	DEFER(ts_defer_close_fd, TS_FD(fd));
 	ASSERT(fd >= 0);
 	ASSERT_EQ(exchange(fd, 1, READ_HOLDING_0, sizeof(READ_HOLDING_0), resp, &len));
 	ASSERT_EQ(len == 2 && resp[0] == (FC_READ_HOLDING_REGISTERS | 0x80) && resp[1] == 6);
-	close(fd);
 	server_stop();
 }
 

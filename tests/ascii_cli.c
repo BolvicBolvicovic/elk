@@ -189,6 +189,7 @@ TEST(AsciiCliServesOverPtyDevice)
 	u32 lens[1] = { 0 };
 	bool ok = false;
 
+	DEFER(ts_defer_server_cleanup, &g_ascii_cli);
 	ASSERT_EQ(ascii_cli_start_device("(device (unit-id 1) (holding 0 (static 4660)))\n"));
 
 	ok = send_ascii_req_fd(g_ascii_cli.master_fd, 1, req, sizeof(req));
@@ -208,6 +209,7 @@ TEST(AsciiCliLineFlagsAndServing)
 	 * that the configured line still serves. */
 	static const char* const options[] = { "", "(data-bits 7) (parity even) (stop-bits 1)" };
 
+	DEFER(ts_defer_server_cleanup, &g_ascii_cli);
 	for (u32 c = 0; c < sizeof(options) / sizeof(options[0]); c++)
 	{
 		struct termios tio;
@@ -249,6 +251,7 @@ TEST(AsciiCliChangeDelimiterRejectedAndCrlfFramingUnchanged)
 	u32 lens[1] = { 0 };
 	bool ok = false;
 
+	DEFER(ts_defer_server_cleanup, &g_ascii_cli);
 	ASSERT_EQ(ascii_cli_start_device("(device (unit-id 1) (holding 0 (static 4660)))\n"));
 
 	ok = send_ascii_req_fd(g_ascii_cli.master_fd, 1, delimiter_req, sizeof(delimiter_req));
@@ -282,6 +285,7 @@ TEST(AsciiCliSilentOnBroadcastAndUnknownUnit)
 	u32 both_len = 0;
 	bool ok = false;
 
+	DEFER(ts_defer_server_cleanup, &g_ascii_cli);
 	ASSERT_EQ(ascii_cli_start_device("(device (unit-id 1) (holding 0 (static 4660)))\n"));
 
 	both_len = modbus_ascii_encode(both, 0, req, sizeof(req));
@@ -306,6 +310,7 @@ TEST(AsciiCliSilentOnBadLrc)
 	u32 lens[1] = { 0 };
 	bool ok = false;
 
+	DEFER(ts_defer_server_cleanup, &g_ascii_cli);
 	ASSERT_EQ(ascii_cli_start_device("(device (unit-id 1) (holding 0 (static 4660)))\n"));
 
 	ok = send_all_fd(g_ascii_cli.master_fd, (const u8*)bad, sizeof(bad) - 1);
@@ -331,6 +336,7 @@ TEST(AsciiCliCommErrorsIgnoreInterFrameWhitespace)
 	u16		count = 0;
 	bool		ok = false;
 
+	DEFER(ts_defer_server_cleanup, &g_ascii_cli);
 	ASSERT_EQ(ascii_cli_start_device("(device (unit-id 1) (holding 0 (static 4660)))\n"));
 
 	ok = send_all_fd(g_ascii_cli.master_fd, (const u8*)bad_lrc, sizeof(bad_lrc) - 1);
@@ -372,6 +378,7 @@ TEST(AsciiCliProcessesMultipleFramesInOneWrite)
 	u32 both_len = 0;
 	bool ok = false;
 
+	DEFER(ts_defer_server_cleanup, &g_ascii_cli);
 	ASSERT_EQ(ascii_cli_start_device(
 		"(device (unit-id 1) (holding 0 (static 4660)) (holding 1 (static 1234)))\n"));
 
@@ -392,6 +399,7 @@ TEST(AsciiCliFaultDropSuppressesResponse)
 	u8 req[] = { FC_READ_HOLDING_REGISTERS, 0x00, 0x00, 0x00, 0x01 };
 	bool ok = false;
 
+	DEFER(ts_defer_server_cleanup, &g_ascii_cli);
 	ASSERT_EQ(ascii_cli_start_device(
 		"(device (unit-id 1) (holding 0 (static 7)) (fault (kind drop) (percent 100)))\n"));
 
@@ -438,6 +446,7 @@ TEST(AsciiCliConfigModeValidatesUnitIdsAndRejectsRemovedFlags)
 	const char* valid = "(device (unit-id 1) (holding 0 (static 1)))\n";
 	bool ok = true;
 
+	DEFER(ts_defer_server_cleanup, &g_ascii_cli);
 	if (!bin)
 		bin = "./mogbus";
 

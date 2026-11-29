@@ -49,6 +49,20 @@ rtu_cli_stop(void)
 	ASSERT_EQ(ts_server_stop(&g_rtu_cli));
 }
 
+/* Kills and reaps a child the test forked itself, unless the test already reaped it. */
+static void
+reap_child(void* pid)
+{
+	pid_t	child  = (pid_t)(intptr_t)pid;
+	int	status = 0;
+
+	if (child > 0 && waitpid(child, &status, WNOHANG) == 0)
+	{
+		kill(child, SIGKILL);
+		waitpid(child, &status, 0);
+	}
+}
+
 static bool
 rtu_cli_write_config(const char* text)
 {
@@ -191,6 +205,7 @@ TEST(RtuCliServesRtuOverPtyDevice)
 	u32 len = 0;
 	bool ok = false;
 
+	DEFER(ts_defer_server_cleanup, &g_rtu_cli);
 	ASSERT_EQ(rtu_cli_start_pty("", "(device (unit-id 1) (holding 0 (static 4660)))\n"));
 
 	ok = send_rtu_req_fd(g_rtu_cli.master_fd, 1, req, sizeof(req));
@@ -216,6 +231,7 @@ TEST(RtuCliConfigFrameGapAffectsResponseTiming)
 	bool ok = false;
 	u64 start;
 
+	DEFER(ts_defer_server_cleanup, &g_rtu_cli);
 	ASSERT_EQ(rtu_cli_start_pty("(frame-gap-ms 300)",
 				    "(device (unit-id 1) (holding 0 (static 7)))\n"));
 	flen = modbus_rtu_encode(frame, 1, pdu, sizeof(pdu));
@@ -249,6 +265,7 @@ TEST(RtuCliCheckSkipsReservedUnitIdWarningWithoutSerialMode)
 	int status = 0;
 	bool ok;
 
+	DEFER(ts_defer_server_cleanup, &g_rtu_cli);
 	ASSERT_EQ(rtu_cli_write_config("(device (unit-id 0) (holding 0))\n"));
 	ok = rtu_cli_start_with_args(argv, true);
 	ASSERT_EQ(ok);
@@ -256,8 +273,6 @@ TEST(RtuCliCheckSkipsReservedUnitIdWarningWithoutSerialMode)
 	ASSERT_EQ(WIFEXITED(status) && WEXITSTATUS(status) == 0);
 	ASSERT_EQ(!rtu_cli_file_contains(g_rtu_cli.stderr_path, "not valid for RTU"));
 	ASSERT_EQ(!rtu_cli_file_contains(g_rtu_cli.stderr_path, "warning:"));
-	g_rtu_cli.pid = -1;
-	rtu_cli_stop();
 }
 
 TEST(CliVersionPrintsLibraryVersion)
@@ -346,6 +361,7 @@ TEST(RtuCliPtyModePrintsSlavePathAndServesRequests)
 	bool ok;
 	struct termios tio;
 
+	DEFER(ts_defer_server_cleanup, &g_rtu_cli);
 	ASSERT_EQ(rtu_cli_start_real_pty("(frame-gap-ms 5)"));
 	g_rtu_cli.master_fd = rtu_cli_open_printed_slave();
 	ASSERT(g_rtu_cli.master_fd >= 0);
@@ -379,7 +395,9 @@ TEST(RtuCliDeviceOpenDoesNotBlockOnFifoWithoutWriter)
 	ASSERT_EQ(fd >= 0);
 	close(fd);
 	unlink(fifo_path);
+	ts_defer_remove(fifo_path);
 	ASSERT_EQ(mkfifo(fifo_path, 0600), 0);
+	DEFER(ts_defer_server_cleanup, &g_rtu_cli);
 	ASSERT_EQ(rtu_cli_write_server_config("rtu-device", fifo_path, "",
 					      "(device (unit-id 1) (holding 0 (static 1)))\n"));
 	if (!rtu_cli_verbose())
@@ -422,8 +440,6 @@ TEST(RtuCliDeviceOpenDoesNotBlockOnFifoWithoutWriter)
 		waitpid(pid, &status, 0);
 	}
 
-	unlink(fifo_path);
-	rtu_cli_stop();
 	ASSERT_EQ(ok);
 }
 
@@ -464,6 +480,8 @@ TEST(RtuCliRtuDeviceSets8N1RawTermiosAndPreservesBaud)
 	if (!bin)
 		bin = "./mogbus";
 	ASSERT_EQ(openpty(&master_fd, &slave_fd, name, NULL, NULL), 0);
+	DEFER(ts_defer_close_fd, TS_FD(master_fd));
+	DEFER(ts_defer_close_fd, TS_FD(slave_fd));
 
 	/* Preconfigure a weird/non-8N1 state with a known baud rate. The server
 	 * must leave the tty in 8N1 raw mode while preserving baud. */
@@ -475,6 +493,7 @@ TEST(RtuCliRtuDeviceSets8N1RawTermiosAndPreservesBaud)
 	tio.c_cflag |= CS7 | PARENB | CSTOPB | CRTSCTS;
 	tio.c_iflag |= IXON | IXOFF | IXANY;
 	ASSERT_EQ(tcsetattr(slave_fd, TCSANOW, &tio), 0);
+	DEFER(ts_defer_server_cleanup, &g_rtu_cli);
 	ASSERT_EQ(rtu_cli_write_server_config("rtu-device", name, "",
 					      "(device (unit-id 1) (holding 0 (static 1)))\n"));
 	if (!rtu_cli_verbose())
@@ -500,6 +519,7 @@ TEST(RtuCliRtuDeviceSets8N1RawTermiosAndPreservesBaud)
 		execv(argv[0], argv);
 		_exit(127);
 	}
+	DEFER(reap_child, (void*)(intptr_t)pid);
 	ASSERT_EQ(pid > 0);
 
 	/* The startup log line is emitted after the device is opened and configured. */
@@ -521,11 +541,6 @@ TEST(RtuCliRtuDeviceSets8N1RawTermiosAndPreservesBaud)
 		kill(pid, SIGKILL);
 		waitpid(pid, &status, 0);
 	}
-	if (master_fd >= 0)
-		close(master_fd);
-	if (slave_fd >= 0)
-		close(slave_fd);
-	rtu_cli_stop();
 	ASSERT_EQ(ok);
 }
 
@@ -650,6 +665,7 @@ TEST(RtuCliLineFlagsFromConfig)
 		{ "(stop-bits 1)", 0 },
 	};
 
+	DEFER(ts_defer_server_cleanup, &g_rtu_cli);
 	for (u32 c = 0; c < sizeof(cases) / sizeof(cases[0]); c++)
 	{
 		struct termios after;
@@ -672,6 +688,7 @@ TEST(RtuCliConfigBaudAffectsRtuTiming)
 	u32 flen = 0;
 	bool ok = true;
 
+	DEFER(ts_defer_server_cleanup, &g_rtu_cli);
 	ASSERT_EQ(rtu_cli_start_pty("(baud 9600)",
 				    "(device (unit-id 1) (holding 0 (static 4660)))\n"));
 	flen = modbus_rtu_encode(frame, 1, req, sizeof(req));
@@ -713,6 +730,7 @@ TEST(RtuCliConfigFrameGapBeatsBaud)
 	u32 flen = 0;
 	bool ok = false;
 
+	DEFER(ts_defer_server_cleanup, &g_rtu_cli);
 	ASSERT_EQ(rtu_cli_start_pty("(baud 9600) (frame-gap-ms 80)",
 				    "(device (unit-id 1) (holding 0 (static 4660)))\n"));
 	flen = modbus_rtu_encode(frame, 1, req, sizeof(req));
@@ -745,6 +763,7 @@ TEST(RtuCliPtyDefaultUsesUnknownBaudFallback)
 	bool ok = false;
 
 	/* Real rtu-pty config path: #42 regression (master fd must not auto-detect 38400). */
+	DEFER(ts_defer_server_cleanup, &g_rtu_cli);
 	ASSERT_EQ(rtu_cli_start_real_pty(""));
 	ASSERT_EQ(rtu_cli_stderr_contains("frame gap 20 ms (default; baud unknown)"));
 	g_rtu_cli.master_fd = rtu_cli_open_printed_slave();
@@ -771,6 +790,7 @@ TEST(RtuCliPtyDefaultUsesUnknownBaudFallback)
 
 TEST(RtuCliConfigBaudOnPtyLogsDerivedTiming)
 {
+	DEFER(ts_defer_server_cleanup, &g_rtu_cli);
 	ASSERT_EQ(rtu_cli_start_real_pty("(baud 9600)"));
 	ASSERT_EQ(rtu_cli_stderr_contains("baud 9600, t3.5 4011 us (frame gap 5 ms)"));
 	rtu_cli_stop();
@@ -785,6 +805,7 @@ TEST(RtuCliBroadcastExecuteFromConfigEnablesExecution)
 	u32		len  = 0;
 	bool		ok = false;
 
+	DEFER(ts_defer_server_cleanup, &g_rtu_cli);
 	ASSERT_EQ(rtu_cli_start_pty("(broadcast-execute on)",
 				    "(device (unit-id 1) (holding 0 (static 0)))\n"
 				    "(device (unit-id 2) (holding 0 (static 0)))\n"));
@@ -808,14 +829,13 @@ TEST(RtuCliCheckTcpRejectsSerialLineConfig)
 	char* argv[] = { (char*)(bin ? bin : "./mogbus"), "--check", g_rtu_cli.config, NULL };
 	int status = 0;
 
+	DEFER(ts_defer_server_cleanup, &g_rtu_cli);
 	ASSERT_EQ(rtu_cli_write_config("(server (mode tcp) (parity even) (stop-bits 2))\n"
 				       "(device (unit-id 1) (holding 0))\n"));
 	ASSERT_EQ(rtu_cli_start_with_args(argv, true));
 	ASSERT_EQ(wait_for_process_exit(g_rtu_cli.pid, &status, 2000));
 	ASSERT_EQ(WIFEXITED(status) && WEXITSTATUS(status) == 1);
 	ASSERT_EQ(rtu_cli_stderr_contains("parity is not valid in tcp mode"));
-	g_rtu_cli.pid = -1;
-	rtu_cli_stop();
 }
 
 static bool
@@ -864,6 +884,7 @@ TEST(RtuCliCheckSummarizesConfiguredModes)
 		{ "rtu-tcp", NULL, "(broadcast-execute on)", { "RTU-over-TCP", "broadcast-execute on" } },
 	};
 
+	DEFER(ts_defer_server_cleanup, &g_rtu_cli);
 	if (!bin)
 		bin = "./mogbus";
 	for (u32 c = 0; c < sizeof(cases) / sizeof(cases[0]); c++)
@@ -885,6 +906,7 @@ TEST(RtuCliCheckPrintsNothingUnlessVerbose)
 	int status = 0;
 	bool ok;
 
+	DEFER(ts_defer_server_cleanup, &g_rtu_cli);
 	ASSERT_EQ(rtu_cli_write_config("(device (unit-id 1) (holding 0 (static 1)))\n"));
 	ok = rtu_cli_start_with_args_capture_stdout(quiet) &&
 	     wait_for_process_exit(g_rtu_cli.pid, &status, 2000) &&
@@ -913,6 +935,7 @@ TEST(RtuCliAcceptsOnlyGenericOptionsAndRejectsServerFlags)
 	const char valid[] = "(device (unit-id 1) (holding 0 (static 1)))\n";
 	bool ok = true;
 
+	DEFER(ts_defer_server_cleanup, &g_rtu_cli);
 	if (!bin)
 		bin = "./mogbus";
 

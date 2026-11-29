@@ -1,6 +1,6 @@
 /* Network integration tests: run the real server binary and talk to it over loopback.
- * Each test starts a server on a private port and stops it before asserting, so a failed
- * assertion cannot leave a child behind. PRE_TEST/atexit clean up leftovers from failures.
+ * Each test starts a server on a private port and stops it before asserting; server_start()
+ * also defers its cleanup, so an assertion in the middle of a test cannot leave a child behind.
  * Readiness comes from stderr log polling, so capacity tests never need a probe client. */
 #include "vtest.h"
 #include "build_config.h"
@@ -306,6 +306,7 @@ server_start_with_bind(const char* bind, const char* server_options, const char*
 
 	if (!bind)
 		return false;
+	DEFER(ts_defer_server_cleanup, &g_server);
 	g_server.probe_port   = ts_free_port();
 	g_server.probe_family = strcmp(bind, "::1") == 0 ? AF_INET6 : AF_INET;
 	g_server.nofile       = g_server_nofile;
@@ -349,21 +350,9 @@ server_stop(void)
 	g_server_web = false;
 }
 
-static void
-server_cleanup(void)
-{
-	ts_server_cleanup(&g_server);
-}
-
 SETUP_SUITE()
 {
 	(void)_ss_arena;
-	atexit(server_cleanup);
-}
-
-PRE_TEST()
-{
-	server_stop();
 }
 
 /* --- tests --- */
@@ -1286,6 +1275,7 @@ TEST(NetPartialSendLargeResponse)
 					 "(device (unit-id 1) (holding 0 (count 125) (static 13124)))");
 
 	ok = ok && client_open(g_server.probe_port, NET_RECV_TIMEOUT_MS, &client);
+	DEFER(ts_defer_close_fd, TS_FD(client.fd));
 	if (ok)
 		ok = set_small_send_buffer(client.fd, 1024);
 	if (ok)
@@ -1304,7 +1294,6 @@ TEST(NetPartialSendLargeResponse)
 	for (u32 i = 0; i < 125; i++)
 		ASSERT_EQ(get_be16(resp + 2 + i * 2), 13124);
 
-	client_close(&client);
 	server_stop();
 }
 
@@ -2148,8 +2137,8 @@ TEST(NetHttpPortInUseFailsToStart)
 	int	busy = -1;
 	u16	http_port = 0;
 	char	options[64];
-	ts_server_t second = { .pid = -1, .master_fd = -1, .label = "http clash",
-			       .flags = TS_CAPTURE_STDERR | TS_NULL_STDIN | TS_EXIT_IS_READY };
+	static ts_server_t second = { .pid = -1, .master_fd = -1, .label = "http clash",
+				      .flags = TS_CAPTURE_STDERR | TS_NULL_STDIN | TS_EXIT_IS_READY };
 	char	config[256];
 	const char* bin = getenv("MOGBUS_BIN");
 	char*	argv[3];
@@ -2158,12 +2147,13 @@ TEST(NetHttpPortInUseFailsToStart)
 
 	ASSERT_EQ(server_start("", "(device (unit-id 1) (holding 0 (static 5)))"));
 	busy = ts_connect_loopback(g_server.probe_port, AF_INET, 1000);
+	DEFER(ts_defer_close_fd, TS_FD(busy));
 	ASSERT_EQ(busy >= 0);
-	close(busy);
 	http_port = g_server.probe_port;	/* the running Modbus listener holds this TCP port */
 	snprintf(options, sizeof(options), "(http (port %u))", http_port);
 	snprintf(config, sizeof(config), "(server (mode tcp) (port %u) %s)\n(device (unit-id 1) (holding 0))\n",
 		 ts_free_port(), options);
+	DEFER(ts_defer_server_cleanup, &second);
 	ASSERT_EQ(ts_write_config(&second, "/tmp/mogbus-http-XXXXXX", config));
 	argv[0] = (char*)(bin ? bin : "./mogbus");
 	argv[1] = second.config;
@@ -2173,7 +2163,6 @@ TEST(NetHttpPortInUseFailsToStart)
 	second.pid = -1;
 	ok = ok && WIFEXITED(status) && WEXITSTATUS(status) == 2;
 	ok = ok && ts_file_contains(second.stderr_path, "cannot listen for HTTP");
-	ts_server_cleanup(&second);
 	ASSERT_EQ(ok);
 	server_stop();
 }
