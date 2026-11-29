@@ -175,25 +175,28 @@ wait_for_process_exit(pid_t pid, int* status, u32 timeout_ms)
 	return ts_wait_pid(pid, status, timeout_ms);
 }
 
+#define ASCII_CLI_RECV(n)	ASSERT_EQ(recv_ascii_frames_fd(g_ascii_cli.master_fd, (n), addrs, pdus, lens, \
+							ASCII_CLI_IO_TIMEOUT_MS))
+
 TEST(AsciiCliServesOverPtyDevice)
 {
 	u8 req[] = { FC_READ_HOLDING_REGISTERS, 0x00, 0x00, 0x00, 0x01 };
 	u8 addrs[1] = { 0 };
 	u8 pdus[1][MODBUS_MAX_PDU] = { { 0 } };
 	u32 lens[1] = { 0 };
-	bool ok = false;
 
 	DEFER(ts_defer_server_cleanup, &g_ascii_cli);
 	ASSERT_EQ(ascii_cli_start_device("(device (unit-id 1) (holding 0 (static 4660)))\n"));
 
-	ok = send_ascii_req_fd(g_ascii_cli.master_fd, 1, req, sizeof(req));
-	ok = ok && recv_ascii_frames_fd(g_ascii_cli.master_fd, 1, addrs, pdus, lens,
-					ASCII_CLI_IO_TIMEOUT_MS);
-	ok = ok && addrs[0] == 1 && lens[0] == 4 && pdus[0][0] == FC_READ_HOLDING_REGISTERS &&
-	     pdus[0][1] == 2 && get_be16(pdus[0] + 2) == 0x1234;
+	ASSERT_EQ(send_ascii_req_fd(g_ascii_cli.master_fd, 1, req, sizeof(req)));
+	ASCII_CLI_RECV(1);
+	ASSERT_EQ(addrs[0], 1);
+	ASSERT_EQ(lens[0], 4);
+	ASSERT_EQ(pdus[0][0], FC_READ_HOLDING_REGISTERS);
+	ASSERT_EQ(pdus[0][1], 2);
+	ASSERT_EQ(get_be16(pdus[0] + 2), 0x1234);
 
 	ascii_cli_stop();
-	ASSERT_EQ(ok);
 }
 
 TEST(AsciiCliLineFlagsAndServing)
@@ -211,27 +214,26 @@ TEST(AsciiCliLineFlagsAndServing)
 		u8 addrs[1] = { 0 };
 		u8 pdus[1][MODBUS_MAX_PDU] = { { 0 } };
 		u32 lens[1] = { 0 };
-		bool ok;
 
 		ASSERT_EQ(ascii_cli_start_device_with_options(
 			options[c], "(device (unit-id 1) (holding 0 (static 4660)))\n", true));
-		ok = tcgetattr(g_ascii_cli.master_fd, &tio) == 0;
-		ok = ok && (tio.c_cflag & CSIZE) == CS8;
-		ok = ok && (tio.c_cflag & (PARENB | PARODD | CSTOPB | CRTSCTS)) == 0;
+		ASSERT_MSG(tcgetattr(g_ascii_cli.master_fd, &tio) == 0, "case \"%s\"", options[c]);
+		ASSERT_MSG((tio.c_cflag & CSIZE) == CS8, "case \"%s\": data bits", options[c]);
+		ASSERT_MSG((tio.c_cflag & (PARENB | PARODD | CSTOPB | CRTSCTS)) == 0,
+			   "case \"%s\": parity/stop/flow flags", options[c]);
 #ifdef CMSPAR
-		ok = ok && (tio.c_cflag & CMSPAR) == 0;
+		ASSERT_MSG((tio.c_cflag & CMSPAR) == 0, "case \"%s\": CMSPAR", options[c]);
 #endif
-		ok = ok && (tio.c_cflag & (CLOCAL | CREAD)) == (CLOCAL | CREAD);
-		ok = ok && cfgetispeed(&tio) == B19200 && cfgetospeed(&tio) == B19200;
-		ok = ok && send_ascii_req_fd(g_ascii_cli.master_fd, 1, req, sizeof(req));
-		ok = ok && recv_ascii_frames_fd(g_ascii_cli.master_fd, 1, addrs, pdus, lens,
-						ASCII_CLI_IO_TIMEOUT_MS);
-		ok = ok && addrs[0] == 1 && lens[0] == 4 && get_be16(pdus[0] + 2) == 0x1234;
-		if (!ok)
-			fprintf(stderr, "ascii line flags case failed: \"%s\"\n", options[c]);
+		ASSERT_MSG((tio.c_cflag & (CLOCAL | CREAD)) == (CLOCAL | CREAD),
+			   "case \"%s\": CLOCAL/CREAD", options[c]);
+		ASSERT_MSG(cfgetispeed(&tio) == B19200 && cfgetospeed(&tio) == B19200,
+			   "case \"%s\": speed", options[c]);
+		ASSERT_EQ(send_ascii_req_fd(g_ascii_cli.master_fd, 1, req, sizeof(req)));
+		ASCII_CLI_RECV(1);
+		ASSERT_MSG(addrs[0] == 1 && lens[0] == 4 && get_be16(pdus[0] + 2) == 0x1234,
+			   "case \"%s\": reply", options[c]);
 
 		ascii_cli_stop();
-		ASSERT_EQ(ok);
 	}
 }
 
@@ -243,30 +245,31 @@ TEST(AsciiCliChangeDelimiterRejectedAndCrlfFramingUnchanged)
 	u8 addrs[1] = { 0 };
 	u8 pdus[1][MODBUS_MAX_PDU] = { { 0 } };
 	u32 lens[1] = { 0 };
-	bool ok = false;
 
 	DEFER(ts_defer_server_cleanup, &g_ascii_cli);
 	ASSERT_EQ(ascii_cli_start_device("(device (unit-id 1) (holding 0 (static 4660)))\n"));
 
-	ok = send_ascii_req_fd(g_ascii_cli.master_fd, 1, delimiter_req, sizeof(delimiter_req));
-	ok = ok && recv_ascii_frames_fd(g_ascii_cli.master_fd, 1, addrs, pdus, lens,
-					ASCII_CLI_IO_TIMEOUT_MS);
-	ok = ok && addrs[0] == 1 && lens[0] == 2 &&
-	     pdus[0][0] == (FC_DIAGNOSTICS | 0x80) && pdus[0][1] == EXC_ILLEGAL_DATA_VALUE;
+	ASSERT_EQ(send_ascii_req_fd(g_ascii_cli.master_fd, 1, delimiter_req, sizeof(delimiter_req)));
+	ASCII_CLI_RECV(1);
+	ASSERT_EQ(addrs[0], 1);
+	ASSERT_EQ(lens[0], 2);
+	ASSERT_EQ(pdus[0][0], FC_DIAGNOSTICS | 0x80);
+	ASSERT_EQ(pdus[0][1], EXC_ILLEGAL_DATA_VALUE);
 
-	ok = ok && send_ascii_req_fd(g_ascii_cli.master_fd, 1, register_req, sizeof(register_req));
-	ok = ok && recv_ascii_frames_fd(g_ascii_cli.master_fd, 1, addrs, pdus, lens,
-					ASCII_CLI_IO_TIMEOUT_MS);
-	ok = ok && addrs[0] == 1 && lens[0] == 5 && get_be16(pdus[0] + 3) == 0;
+	ASSERT_EQ(send_ascii_req_fd(g_ascii_cli.master_fd, 1, register_req, sizeof(register_req)));
+	ASCII_CLI_RECV(1);
+	ASSERT_EQ(addrs[0], 1);
+	ASSERT_EQ(lens[0], 5);
+	ASSERT_EQ(get_be16(pdus[0] + 3), 0);
 
 	/* Framing is still CR LF: a normal request gets its normal answer. */
-	ok = ok && send_ascii_req_fd(g_ascii_cli.master_fd, 1, read_req, sizeof(read_req));
-	ok = ok && recv_ascii_frames_fd(g_ascii_cli.master_fd, 1, addrs, pdus, lens,
-					ASCII_CLI_IO_TIMEOUT_MS);
-	ok = ok && addrs[0] == 1 && lens[0] == 4 && get_be16(pdus[0] + 2) == 0x1234;
+	ASSERT_EQ(send_ascii_req_fd(g_ascii_cli.master_fd, 1, read_req, sizeof(read_req)));
+	ASCII_CLI_RECV(1);
+	ASSERT_EQ(addrs[0], 1);
+	ASSERT_EQ(lens[0], 4);
+	ASSERT_EQ(get_be16(pdus[0] + 2), 0x1234);
 
 	ascii_cli_stop();
-	ASSERT_EQ(ok);
 }
 
 TEST(AsciiCliSilentOnBroadcastAndUnknownUnit)
@@ -277,22 +280,20 @@ TEST(AsciiCliSilentOnBroadcastAndUnknownUnit)
 	u32 lens[1] = { 0 };
 	u8 both[MODBUS_ASCII_MAX_FRAME * 2];
 	u32 both_len = 0;
-	bool ok = false;
 
 	DEFER(ts_defer_server_cleanup, &g_ascii_cli);
 	ASSERT_EQ(ascii_cli_start_device("(device (unit-id 1) (holding 0 (static 4660)))\n"));
 
 	both_len = modbus_ascii_encode(both, 0, req, sizeof(req));
 	both_len += modbus_ascii_encode(both + both_len, 2, req, sizeof(req));
-	ok = ts_send_fd(g_ascii_cli.master_fd, both, both_len);
-	ok = ok && expect_silence_fd(g_ascii_cli.master_fd, 200);
-	ok = ok && send_ascii_req_fd(g_ascii_cli.master_fd, 1, req, sizeof(req));
-	ok = ok && recv_ascii_frames_fd(g_ascii_cli.master_fd, 1, addrs, pdus, lens,
-					ASCII_CLI_IO_TIMEOUT_MS);
-	ok = ok && addrs[0] == 1 && get_be16(pdus[0] + 2) == 0x1234;
+	ASSERT_EQ(ts_send_fd(g_ascii_cli.master_fd, both, both_len));
+	ASSERT_EQ(expect_silence_fd(g_ascii_cli.master_fd, 200));
+	ASSERT_EQ(send_ascii_req_fd(g_ascii_cli.master_fd, 1, req, sizeof(req)));
+	ASCII_CLI_RECV(1);
+	ASSERT_EQ(addrs[0], 1);
+	ASSERT_EQ(get_be16(pdus[0] + 2), 0x1234);
 
 	ascii_cli_stop();
-	ASSERT_EQ(ok);
 }
 
 TEST(AsciiCliSilentOnBadLrc)
@@ -302,20 +303,18 @@ TEST(AsciiCliSilentOnBadLrc)
 	u8 addrs[1] = { 0 };
 	u8 pdus[1][MODBUS_MAX_PDU] = { { 0 } };
 	u32 lens[1] = { 0 };
-	bool ok = false;
 
 	DEFER(ts_defer_server_cleanup, &g_ascii_cli);
 	ASSERT_EQ(ascii_cli_start_device("(device (unit-id 1) (holding 0 (static 4660)))\n"));
 
-	ok = ts_send_fd(g_ascii_cli.master_fd, (const u8*)bad, sizeof(bad) - 1);
-	ok = ok && expect_silence_fd(g_ascii_cli.master_fd, 200);
-	ok = ok && send_ascii_req_fd(g_ascii_cli.master_fd, 1, req, sizeof(req));
-	ok = ok && recv_ascii_frames_fd(g_ascii_cli.master_fd, 1, addrs, pdus, lens,
-					ASCII_CLI_IO_TIMEOUT_MS);
-	ok = ok && addrs[0] == 1 && get_be16(pdus[0] + 2) == 0x1234;
+	ASSERT_EQ(ts_send_fd(g_ascii_cli.master_fd, (const u8*)bad, sizeof(bad) - 1));
+	ASSERT_EQ(expect_silence_fd(g_ascii_cli.master_fd, 200));
+	ASSERT_EQ(send_ascii_req_fd(g_ascii_cli.master_fd, 1, req, sizeof(req)));
+	ASCII_CLI_RECV(1);
+	ASSERT_EQ(addrs[0], 1);
+	ASSERT_EQ(get_be16(pdus[0] + 2), 0x1234);
 
 	ascii_cli_stop();
-	ASSERT_EQ(ok);
 }
 
 TEST(AsciiCliCommErrorsIgnoreInterFrameWhitespace)
@@ -328,37 +327,38 @@ TEST(AsciiCliCommErrorsIgnoreInterFrameWhitespace)
 	u8		pdus[1][MODBUS_MAX_PDU] = { { 0 } };
 	u32		lens[1] = { 0 };
 	u16		count = 0;
-	bool		ok = false;
 
 	DEFER(ts_defer_server_cleanup, &g_ascii_cli);
 	ASSERT_EQ(ascii_cli_start_device("(device (unit-id 1) (holding 0 (static 4660)))\n"));
 
-	ok = ts_send_fd(g_ascii_cli.master_fd, (const u8*)bad_lrc, sizeof(bad_lrc) - 1);
-	ok = ok && expect_silence_fd(g_ascii_cli.master_fd, 100);
-	if (ok) ok = ascii_cli_comm_error_count(&count) && count == 1;
+	ASSERT_EQ(ts_send_fd(g_ascii_cli.master_fd, (const u8*)bad_lrc, sizeof(bad_lrc) - 1));
+	ASSERT_EQ(expect_silence_fd(g_ascii_cli.master_fd, 100));
+	ASSERT_EQ(ascii_cli_comm_error_count(&count));
+	ASSERT_EQ(count, 1);
 
 	/* A whitespace-only gap between frames is not a malformed frame. */
-	if (ok) ok = ts_send_fd(g_ascii_cli.master_fd, (const u8*)gap, sizeof(gap) - 1);
-	if (ok) ok = expect_silence_fd(g_ascii_cli.master_fd, 100);
-	if (ok) ok = ascii_cli_comm_error_count(&count) && count == 1;
+	ASSERT_EQ(ts_send_fd(g_ascii_cli.master_fd, (const u8*)gap, sizeof(gap) - 1));
+	ASSERT_EQ(expect_silence_fd(g_ascii_cli.master_fd, 100));
+	ASSERT_EQ(ascii_cli_comm_error_count(&count));
+	ASSERT_EQ(count, 1);
 
 	/* A frame discarded by the scanner (lone LF) still counts as one error. */
-	if (ok) ok = ts_send_fd(g_ascii_cli.master_fd, (const u8*)bad_framing,
-				 sizeof(bad_framing) - 1);
-	if (ok) ok = expect_silence_fd(g_ascii_cli.master_fd, 100);
-	if (ok) ok = ascii_cli_comm_error_count(&count) && count == 2;
+	ASSERT_EQ(ts_send_fd(g_ascii_cli.master_fd, (const u8*)bad_framing, sizeof(bad_framing) - 1));
+	ASSERT_EQ(expect_silence_fd(g_ascii_cli.master_fd, 100));
+	ASSERT_EQ(ascii_cli_comm_error_count(&count));
+	ASSERT_EQ(count, 2);
 
 	/* A decoded request returning an exception is not a communication error. */
-	if (ok) ok = send_ascii_req_fd(g_ascii_cli.master_fd, 1, bad_addr, sizeof(bad_addr));
-	if (ok) ok = recv_ascii_frames_fd(g_ascii_cli.master_fd, 1, addrs, pdus, lens,
-					  ASCII_CLI_IO_TIMEOUT_MS);
-	if (ok)
-		ok = addrs[0] == 1 && lens[0] == 2 &&
-		     (pdus[0][0] & 0x80) != 0 && pdus[0][1] == EXC_ILLEGAL_DATA_ADDRESS;
-	if (ok) ok = ascii_cli_comm_error_count(&count) && count == 2;
+	ASSERT_EQ(send_ascii_req_fd(g_ascii_cli.master_fd, 1, bad_addr, sizeof(bad_addr)));
+	ASCII_CLI_RECV(1);
+	ASSERT_EQ(addrs[0], 1);
+	ASSERT_EQ(lens[0], 2);
+	ASSERT_EQ(pdus[0][0] & 0x80, 0x80);
+	ASSERT_EQ(pdus[0][1], EXC_ILLEGAL_DATA_ADDRESS);
+	ASSERT_EQ(ascii_cli_comm_error_count(&count));
+	ASSERT_EQ(count, 2);
 
 	ascii_cli_stop();
-	ASSERT_EQ(ok);
 }
 
 TEST(AsciiCliProcessesMultipleFramesInOneWrite)
@@ -370,7 +370,6 @@ TEST(AsciiCliProcessesMultipleFramesInOneWrite)
 	u32 lens[2] = { 0 };
 	u8 both[MODBUS_ASCII_MAX_FRAME * 2];
 	u32 both_len = 0;
-	bool ok = false;
 
 	DEFER(ts_defer_server_cleanup, &g_ascii_cli);
 	ASSERT_EQ(ascii_cli_start_device(
@@ -378,51 +377,49 @@ TEST(AsciiCliProcessesMultipleFramesInOneWrite)
 
 	both_len = modbus_ascii_encode(both, 1, req0, sizeof(req0));
 	both_len += modbus_ascii_encode(both + both_len, 1, req1, sizeof(req1));
-	ok = ts_send_fd(g_ascii_cli.master_fd, both, both_len);
-	ok = ok && recv_ascii_frames_fd(g_ascii_cli.master_fd, 2, addrs, pdus, lens,
-					ASCII_CLI_IO_TIMEOUT_MS);
-	ok = ok && addrs[0] == 1 && lens[0] == 4 && get_be16(pdus[0] + 2) == 0x1234;
-	ok = ok && addrs[1] == 1 && lens[1] == 4 && get_be16(pdus[1] + 2) == 0x04D2;
+	ASSERT_EQ(ts_send_fd(g_ascii_cli.master_fd, both, both_len));
+	ASCII_CLI_RECV(2);
+	ASSERT_EQ(addrs[0], 1);
+	ASSERT_EQ(lens[0], 4);
+	ASSERT_EQ(get_be16(pdus[0] + 2), 0x1234);
+	ASSERT_EQ(addrs[1], 1);
+	ASSERT_EQ(lens[1], 4);
+	ASSERT_EQ(get_be16(pdus[1] + 2), 0x04D2);
 
 	ascii_cli_stop();
-	ASSERT_EQ(ok);
 }
 
 TEST(AsciiCliFaultDropSuppressesResponse)
 {
 	u8 req[] = { FC_READ_HOLDING_REGISTERS, 0x00, 0x00, 0x00, 0x01 };
-	bool ok = false;
 
 	DEFER(ts_defer_server_cleanup, &g_ascii_cli);
 	ASSERT_EQ(ascii_cli_start_device(
 		"(device (unit-id 1) (holding 0 (static 7)) (fault (kind drop) (percent 100)))\n"));
 
-	ok = send_ascii_req_fd(g_ascii_cli.master_fd, 1, req, sizeof(req));
-	ok = ok && expect_silence_fd(g_ascii_cli.master_fd, 250);
+	ASSERT_EQ(send_ascii_req_fd(g_ascii_cli.master_fd, 1, req, sizeof(req)));
+	ASSERT_EQ(expect_silence_fd(g_ascii_cli.master_fd, 250));
 
 	ascii_cli_stop();
-	ASSERT_EQ(ok);
 }
 
-static bool
+static void
 ascii_cli_run_check(const char* config_text, char* const argv[],
 		    int expected_status, const char* stderr_needle)
 {
 	int status = 0;
 
-	if (!ascii_cli_write_config(config_text) || !ascii_cli_capture_stderr())
-		return false;
-	if (!ascii_cli_start_with_args(argv))
-		return false;
-	if (!wait_for_process_exit(g_ascii_cli.pid, &status, 2000))
-		return false;
+	ASSERT_EQ(ascii_cli_write_config(config_text));
+	ASSERT_EQ(ascii_cli_capture_stderr());
+	ASSERT_EQ(ascii_cli_start_with_args(argv));
+	ASSERT_EQ(wait_for_process_exit(g_ascii_cli.pid, &status, 2000));
 	g_ascii_cli.pid = -1;
-	if (!WIFEXITED(status) || WEXITSTATUS(status) != expected_status)
-		return false;
-	if (stderr_needle && !ascii_cli_file_contains(g_ascii_cli.stderr_path, stderr_needle))
-		return false;
+	ASSERT_MSG(WIFEXITED(status) && WEXITSTATUS(status) == expected_status,
+		   "status %d, expected %d", status, expected_status);
+	if (stderr_needle)
+		ASSERT_MSG(ascii_cli_file_contains(g_ascii_cli.stderr_path, stderr_needle),
+			   "stderr lacks \"%s\"", stderr_needle);
 	ascii_cli_stop();
-	return true;
 }
 
 TEST(AsciiCliConfigModeValidatesUnitIdsAndRejectsRemovedFlags)
@@ -438,7 +435,6 @@ TEST(AsciiCliConfigModeValidatesUnitIdsAndRejectsRemovedFlags)
 	const char* ascii_broadcast = "(server (mode ascii-pty) (broadcast-execute on))\n"
 				      "(device (unit-id 1) (holding 0 (static 1)))\n";
 	const char* valid = "(device (unit-id 1) (holding 0 (static 1)))\n";
-	bool ok = true;
 
 	DEFER(ts_defer_server_cleanup, &g_ascii_cli);
 	if (!bin)
@@ -447,30 +443,27 @@ TEST(AsciiCliConfigModeValidatesUnitIdsAndRejectsRemovedFlags)
 	{
 		char* argv[] = { (char*)bin, "--check", g_ascii_cli.config, NULL };
 
-		ok = ok && ascii_cli_run_check(ascii_reserved, argv, 1,
-					       "not valid for RTU/ASCII");
+		ascii_cli_run_check(ascii_reserved, argv, 1, "not valid for RTU/ASCII");
 	}
 	{
 		char* argv[] = { (char*)bin, "--check", g_ascii_cli.config, NULL };
 
-		ok = ok && ascii_cli_run_check(ascii_valid, argv, 0, NULL);
+		ascii_cli_run_check(ascii_valid, argv, 0, NULL);
 	}
 	{
 		char* argv[] = { (char*)bin, "--check", g_ascii_cli.config, NULL };
 
-		ok = ok && ascii_cli_run_check(ascii_7e1, argv, 0, NULL);
+		ascii_cli_run_check(ascii_7e1, argv, 0, NULL);
 	}
 	{
 		char* argv[] = { (char*)bin, "--check", g_ascii_cli.config, NULL };
 
-		ok = ok && ascii_cli_run_check(ascii_broadcast, argv, 1,
-					       "ASCII never executes unit-0 broadcasts");
+		ascii_cli_run_check(ascii_broadcast, argv, 1, "ASCII never executes unit-0 broadcasts");
 	}
 	{
 		char* argv[] = { (char*)bin, "--ascii-pty", "--port", "1502",
 				 g_ascii_cli.config, NULL };
 
-		ok = ok && ascii_cli_run_check(valid, argv, 2, "unknown option");
+		ascii_cli_run_check(valid, argv, 2, "unknown option");
 	}
-	ASSERT_EQ(ok);
 }

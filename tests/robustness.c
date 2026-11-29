@@ -50,7 +50,8 @@ struct fixture_t
 	u16			port;
 };
 
-static bool
+/* Asserts on every step; the caller DEFERs fixture_stop on `f` (zeroed) before calling it. */
+static void
 fixture_start(fixture_t* f, mogbus_mode_t mode)
 {
 	mogbus_point_t		p = { .space = MOGBUS_HOLDING, .address = 0, .type = MOGBUS_TYPE_U16,
@@ -61,21 +62,23 @@ fixture_start(fixture_t* f, mogbus_mode_t mode)
 	mogbus_create(&f->ctx);
 	f->mode = mode;
 	f->port = ts_free_port();
-	if (f->ctx)
-		mogbus_add_device(f->ctx, 1, "robust", &dev);
-	if (!dev || mogbus_device_add_point(dev, &p) != MOGBUS_OK)
-		return false;
+	ASSERT_MSG(f->ctx, "mode %d: no context", (int)mode);
+	mogbus_add_device(f->ctx, 1, "robust", &dev);
+	ASSERT_MSG(dev, "mode %d: no device", (int)mode);
+	ASSERT_MSG(mogbus_device_add_point(dev, &p) == MOGBUS_OK, "mode %d: add point", (int)mode);
 	o.mode = mode;
 	o.port = f->port;
 	mogbus_server_create(f->ctx, &o, &f->server);
-	return f->server != NULL;
+	ASSERT_MSG(f->server, "mode %d: no server", (int)mode);
 }
 
 static void
-fixture_stop(fixture_t* f)
+fixture_stop(void* fixture)
 {
-	mogbus_server_close(f->server);
-	mogbus_destroy(f->ctx);
+	fixture_t* f = fixture;
+
+	ts_defer_server_close(&f->server);
+	ts_defer_destroy(&f->ctx);
 }
 
 static bool
@@ -168,68 +171,62 @@ expect_reply(fixture_t* f, int fd)
 }
 
 /* A valid request on a fresh client gets the right answer. */
-static bool
+static void
 still_answers(fixture_t* f)
 {
 	u8	req[MODBUS_ASCII_MAX_FRAME];
 	u32	len = encode_request(f->mode, req);
 	int	fd = client_open(f);
-	bool	ok;
 
+	DEFER(ts_defer_close_fd, &fd);
+	ASSERT_MSG(fd >= 0, "mode %d: connect", (int)f->mode);
 	step_for(f, 30);	/* let RTU see a frame gap and the server accept */
-	ok = fd >= 0 && send(fd, req, len, MSG_NOSIGNAL) == (ssize_t)len && expect_reply(f, fd);
-	if (fd >= 0)
-		close(fd);
-	return ok;
+	ASSERT_MSG(send(fd, req, len, MSG_NOSIGNAL) == (ssize_t)len, "mode %d: send", (int)f->mode);
+	ASSERT_MSG(expect_reply(f, fd), "mode %d: no valid reply", (int)f->mode);
 }
 
-static bool
+static void
 fragmented_request_is_answered(mogbus_mode_t mode)
 {
-	fixture_t	f;
+	fixture_t	f = { 0 };
 	u8		req[MODBUS_ASCII_MAX_FRAME];
 	u32		len;
-	int		fd;
-	bool		ok;
+	int		fd = -1;
 
-	if (!fixture_start(&f, mode))
-		return false;
+	DEFER(fixture_stop, &f);
+	DEFER(ts_defer_close_fd, &fd);
+	fixture_start(&f, mode);
 	len = encode_request(mode, req);
 	fd  = client_open(&f);
-	ok  = fd >= 0;
+	ASSERT_MSG(fd >= 0, "mode %d: connect", (int)mode);
 	step_for(&f, 10);
 	/* One byte per send, the server stepping in between (well under the RTU frame gap). */
-	for (u32 i = 0; ok && i < len; i++)
+	for (u32 i = 0; i < len; i++)
 	{
-		ok = send(fd, req + i, 1, MSG_NOSIGNAL) == 1;
+		ASSERT_MSG(send(fd, req + i, 1, MSG_NOSIGNAL) == 1, "mode %d: byte %u", (int)mode, i);
 		(void)mogbus_server_step(f.server, 0);
 	}
-	ok = ok && expect_reply(&f, fd);
-	if (fd >= 0)
-		close(fd);
-	fixture_stop(&f);
-	return ok;
+	ASSERT_MSG(expect_reply(&f, fd), "mode %d: no reply", (int)mode);
 }
 
-static bool
+static void
 survives_stream_garbage(mogbus_mode_t mode)
 {
-	fixture_t	f;
-	bool		ok;
+	fixture_t	f = { 0 };
 
-	if (!fixture_start(&f, mode))
-		return false;
-	ok = true;
-	for (u32 round = 0; ok && round < 20; round++)
+	DEFER(fixture_stop, &f);
+	fixture_start(&f, mode);
+	for (u32 round = 0; round < 20; round++)
 	{
 		u8	garbage[700];
 		u32	len = 1 + next_byte() % sizeof(garbage);
 		int	fd = client_open(&f);
 
-		ok = fd >= 0;
+		DEFER(ts_defer_close_fd, &fd);
+		ASSERT_MSG(fd >= 0, "mode %d round %u: connect", (int)mode, round);
 		fill_garbage(garbage, len);
 		/* Random chunks; a send may fail once MBAP has closed the connection, which is fine. */
-		for (u32 sent = 0; ok && sent < len;)
+		for (u32 sent = 0; sent < len;)
 		{
 			u32 chunk = 1 + next_byte() % 64;
 
@@ -240,48 +237,46 @@ survives_stream_garbage(mogbus_mode_t mode)
 			sent += chunk;
 			(void)mogbus_server_step(f.server, 0);
 		}
-		if (fd >= 0)
-			close(fd);
+		close(fd);
+		fd = -1;
 		step_for(&f, 5);
-		ok = ok && still_answers(&f);
+		still_answers(&f);
 	}
-	fixture_stop(&f);
-	return ok;
 }
 
-static bool
+static void
 survives_datagram_garbage(mogbus_mode_t mode)
 {
-	fixture_t	f;
+	fixture_t	f = { 0 };
 	u8		req[MODBUS_ASCII_MAX_FRAME];
 	u32		len;
-	int		fd;
-	bool		ok;
+	int		fd = -1;
 
-	if (!fixture_start(&f, mode))
-		return false;
+	DEFER(fixture_stop, &f);
+	DEFER(ts_defer_close_fd, &fd);
+	fixture_start(&f, mode);
 	fd = client_open(&f);
-	ok = fd >= 0;
-	for (u32 i = 0; ok && i < 200; i++)
+	ASSERT_MSG(fd >= 0, "mode %d: connect", (int)mode);
+	for (u32 i = 0; i < 200; i++)
 	{
 		u8	garbage[600];
 		u32	glen = 1 + next_byte() % sizeof(garbage);
 
 		fill_garbage(garbage, glen);
-		ok = send(fd, garbage, glen, MSG_NOSIGNAL) == (ssize_t)glen;
+		ASSERT_MSG(send(fd, garbage, glen, MSG_NOSIGNAL) == (ssize_t)glen,
+			   "mode %d: garbage datagram %u", (int)mode, i);
 		(void)mogbus_server_step(f.server, 0);
 	}
 	/* A valid frame split over two datagrams is two malformed datagrams: no reply at all. */
 	len = encode_request(mode, req);
-	ok = ok && send(fd, req, len / 2, MSG_NOSIGNAL) == (ssize_t)(len / 2);
-	ok = ok && send(fd, req + len / 2, len - len / 2, MSG_NOSIGNAL) == (ssize_t)(len - len / 2);
+	ASSERT_MSG(send(fd, req, len / 2, MSG_NOSIGNAL) == (ssize_t)(len / 2), "mode %d: first half", (int)mode);
+	ASSERT_MSG(send(fd, req + len / 2, len - len / 2, MSG_NOSIGNAL) == (ssize_t)(len - len / 2),
+		   "mode %d: second half", (int)mode);
 	step_for(&f, 50);
-	ok = ok && ts_no_data(fd, 1);
-	if (fd >= 0)
-		close(fd);
-	ok = ok && still_answers(&f);
-	fixture_stop(&f);
-	return ok;
+	ASSERT_MSG(ts_no_data(fd, 1), "mode %d: reply to split datagrams", (int)mode);
+	close(fd);
+	fd = -1;
+	still_answers(&f);
 }
 
 static const mogbus_mode_t STREAM_MODES[] = { MOGBUS_MODE_TCP, MOGBUS_MODE_RTU_TCP, MOGBUS_MODE_ASCII_TCP };
@@ -290,21 +285,16 @@ static const mogbus_mode_t DATAGRAM_MODES[] = { MOGBUS_MODE_UDP, MOGBUS_MODE_RTU
 TEST(RobustStreamTransportsAnswerAByteAtATimeRequest)
 {
 	for (u32 i = 0; i < sizeof(STREAM_MODES) / sizeof(STREAM_MODES[0]); i++)
-	{
-		bool ok = fragmented_request_is_answered(STREAM_MODES[i]);
-
-		ASSERT_MSG(ok, "mode %d failed", (int)STREAM_MODES[i]);
-	}
+		fragmented_request_is_answered(STREAM_MODES[i]);
 }
 
 TEST(RobustEveryTransportSurvivesGarbage)
 {
 	for (u32 i = 0; i < 6; i++)
 	{
-		bool stream = i < 3;
-		mogbus_mode_t mode = stream ? STREAM_MODES[i] : DATAGRAM_MODES[i - 3];
-		bool ok = stream ? survives_stream_garbage(mode) : survives_datagram_garbage(mode);
-
-		ASSERT_MSG(ok, "mode %d failed", (int)mode);
+		if (i < 3)
+			survives_stream_garbage(STREAM_MODES[i]);
+		else
+			survives_datagram_garbage(DATAGRAM_MODES[i - 3]);
 	}
 }
