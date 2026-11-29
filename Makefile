@@ -233,7 +233,7 @@ endif
 ifeq ($(WITH_CONFIG),0)
 TEST_SRCS   := $(filter-out tests/actions.c tests/config.c tests/remote.c tests/ascii_cli.c tests/decode_cli.c tests/rtu_cli.c tests/show_registers_cli.c tests/multi_server_cli.c tests/host_name_cli.c tests/tcp_server.c \
                             tests/machine_e2e.c tests/ascii_tcp_server.c tests/rtu_tcp_server.c \
-                            tests/udp_server.c tests/%_udp_server.c tests/tests_utils/test_config.c,$(TEST_SRCS))
+                            tests/udp_server.c tests/udp_modes.c tests/%_udp_server.c tests/tests_utils/test_config.c,$(TEST_SRCS))
 endif
 # These need a PTY or termios (no PTY exists on Windows) or the TLS client; everything else builds for
 # Windows through tests/tests_utils/test_support_win32.c and the POSIX name shims in

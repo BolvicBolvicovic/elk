@@ -5,6 +5,7 @@
 #include "modbus/pdu.h"
 #include "os/os_time.h"
 #include "tests/tests_utils/test_support.h"
+#include "tests/tests_utils/udp_framing.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -16,9 +17,6 @@
  * port; server_start() defers its cleanup. The port comes from
  * ts_free_port (a TCP probe; UDP ports are a separate space, so a clash is possible
  * but rare). Readiness comes from the stderr "listening on UDP" line. */
-
-#define RECV_TIMEOUT_MS	1000
-#define QUIET_MS	200
 
 static ts_server_t g_fx = {
 	.pid		= -1,
@@ -43,46 +41,9 @@ client_open(void)
 	return ts_udp_loopback(g_fx.probe_port, AF_INET, RECV_TIMEOUT_MS);
 }
 
-/* One request/response; false when no valid reply arrives in time. */
-static bool
-exchange(int fd, u8 unit, const u8* req, u32 req_len, u8* resp, u32* resp_len)
-{
-	u16 tid = ts_next_tid();
-
-	return ts_mbap_send(fd, unit, tid, req, req_len) &&
-	       ts_udp_mbap_recv(fd, unit, tid, resp, resp_len, RECV_TIMEOUT_MS);
-}
-
-/* True when nothing arrives within QUIET_MS. */
-static bool
-silent(int fd)
-{
-	u8 buf[MBAP_MAX_FRAME];
-
-	return ts_udp_recv(fd, buf, sizeof(buf), QUIET_MS) < 0;
-}
-
 SETUP_SUITE()
 {
 	(void)_ss_arena;
-}
-
-TEST(UdpWriteThenRead)
-{
-	u8  write_pdu[] = { FC_WRITE_SINGLE_REGISTER, 0x00, 0x00, 0x04, 0xD2 };
-	u8  resp[MODBUS_MAX_PDU];
-	u32 len = 0;
-	int fd;
-
-	server_start("", "(device (unit-id 1) (holding 0 (static 0)))\n");
-	fd = client_open();
-	DEFER(ts_defer_close_fd, &fd);
-	ASSERT(fd >= 0);
-	ASSERT_EQ(exchange(fd, 1, write_pdu, sizeof(write_pdu), resp, &len));
-	ASSERT_EQ(len == 5 && resp[0] == FC_WRITE_SINGLE_REGISTER);
-	ASSERT_EQ(exchange(fd, 1, READ_HOLDING_0, sizeof(READ_HOLDING_0), resp, &len));
-	ASSERT_EQ(get_be16(resp + 2), 1234);
-	ASSERT_EQ(ts_listener_stop(&g_fx));
 }
 
 TEST(UdpRoutesByUnitAndUnknownUnitGetsGatewayException)
@@ -96,11 +57,11 @@ TEST(UdpRoutesByUnitAndUnknownUnitGetsGatewayException)
 	fd = client_open();
 	DEFER(ts_defer_close_fd, &fd);
 	ASSERT(fd >= 0);
-	ASSERT_EQ(exchange(fd, 2, READ_HOLDING_0, sizeof(READ_HOLDING_0), resp, &len));
+	ASSERT_EQ(mbap_udp_exchange(fd, 2, READ_HOLDING_0, sizeof(READ_HOLDING_0), resp, &len));
 	ASSERT_EQ(get_be16(resp + 2), 22);
-	ASSERT_EQ(exchange(fd, 1, READ_HOLDING_0, sizeof(READ_HOLDING_0), resp, &len));
+	ASSERT_EQ(mbap_udp_exchange(fd, 1, READ_HOLDING_0, sizeof(READ_HOLDING_0), resp, &len));
 	ASSERT_EQ(get_be16(resp + 2), 11);
-	ASSERT_EQ(exchange(fd, 9, READ_HOLDING_0, sizeof(READ_HOLDING_0), resp, &len));
+	ASSERT_EQ(mbap_udp_exchange(fd, 9, READ_HOLDING_0, sizeof(READ_HOLDING_0), resp, &len));
 	ASSERT_EQ(len == 2 && resp[0] == (FC_READ_HOLDING_REGISTERS | 0x80) &&
 		  resp[1] == EXC_GATEWAY_TARGET_FAILED);
 	ASSERT_EQ(ts_listener_stop(&g_fx));
@@ -117,13 +78,13 @@ TEST(UdpAnyUnitDeviceAnswersUnknownUnits)
 	fd = client_open();
 	DEFER(ts_defer_close_fd, &fd);
 	ASSERT(fd >= 0);
-	ASSERT_EQ(exchange(fd, 1, READ_HOLDING_0, sizeof(READ_HOLDING_0), resp, &len));
+	ASSERT_EQ(mbap_udp_exchange(fd, 1, READ_HOLDING_0, sizeof(READ_HOLDING_0), resp, &len));
 	ASSERT_EQ(get_be16(resp + 2), 11);
-	ASSERT_EQ(exchange(fd, 2, READ_HOLDING_0, sizeof(READ_HOLDING_0), resp, &len));
+	ASSERT_EQ(mbap_udp_exchange(fd, 2, READ_HOLDING_0, sizeof(READ_HOLDING_0), resp, &len));
 	ASSERT_EQ(get_be16(resp + 2), 22);
-	ASSERT_EQ(exchange(fd, 9, READ_HOLDING_0, sizeof(READ_HOLDING_0), resp, &len));
+	ASSERT_EQ(mbap_udp_exchange(fd, 9, READ_HOLDING_0, sizeof(READ_HOLDING_0), resp, &len));
 	ASSERT_EQ(resp[0] == FC_READ_HOLDING_REGISTERS && len == 4 && get_be16(resp + 2) == 22);
-	ASSERT_EQ(exchange(fd, 255, READ_HOLDING_0, sizeof(READ_HOLDING_0), resp, &len));
+	ASSERT_EQ(mbap_udp_exchange(fd, 255, READ_HOLDING_0, sizeof(READ_HOLDING_0), resp, &len));
 	ASSERT_EQ(resp[0] == FC_READ_HOLDING_REGISTERS && get_be16(resp + 2) == 22);
 	ASSERT_EQ(ts_listener_stop(&g_fx));
 }
@@ -144,46 +105,23 @@ TEST(UdpIgnoresMalformedDatagramsAndKeepsServing)
 	n = ts_mbap_encode(frame, 1, 1, READ_HOLDING_0, sizeof(READ_HOLDING_0));
 	frame[3] = 1;
 	ASSERT_EQ(send(fd, frame, n, 0), (ssize_t)n);
-	ASSERT_EQ(silent(fd));
+	ASSERT_EQ(udp_silent(fd));
 
 	/* Length field larger than the datagram, and smaller than it. */
 	n = ts_mbap_encode(frame, 1, 2, READ_HOLDING_0, sizeof(READ_HOLDING_0));
 	ASSERT_EQ(send(fd, frame, n - 1, 0), (ssize_t)(n - 1));
-	ASSERT_EQ(silent(fd));
+	ASSERT_EQ(udp_silent(fd));
 	frame[n] = 0;
 	ASSERT_EQ(send(fd, frame, n + 1, 0), (ssize_t)(n + 1));
-	ASSERT_EQ(silent(fd));
+	ASSERT_EQ(udp_silent(fd));
 
 	/* Shorter than a header, header only, and an empty datagram. */
 	ASSERT_EQ(send(fd, frame, 3, 0), 3);
 	ASSERT_EQ(send(fd, frame, MBAP_HEADER_SIZE, 0), MBAP_HEADER_SIZE);
 	ASSERT_EQ(send(fd, frame, 0, 0), 0);
-	ASSERT_EQ(silent(fd));
+	ASSERT_EQ(udp_silent(fd));
 
-	ASSERT_EQ(exchange(fd, 1, READ_HOLDING_0, sizeof(READ_HOLDING_0), resp, &len));
-	ASSERT_EQ(get_be16(resp + 2), 7);
-	ASSERT_EQ(ts_listener_stop(&g_fx));
-}
-
-TEST(UdpDropsOversizedDatagram)
-{
-	u8  frame[MBAP_MAX_FRAME + 100] = { 0 };
-	u8  resp[MODBUS_MAX_PDU];
-	u32 len = 0;
-	int fd;
-
-	server_start("", "(device (unit-id 1) (holding 0 (static 7)))\n");
-	fd = client_open();
-	DEFER(ts_defer_close_fd, &fd);
-	ASSERT(fd >= 0);
-
-	/* A valid ADU followed by trailing bytes that overflow the receive buffer, so the
-	 * kernel truncates it on read; it must be dropped, not answered from the prefix. */
-	(void)ts_mbap_encode(frame, 1, 3, READ_HOLDING_0, sizeof(READ_HOLDING_0));
-	ASSERT_EQ(send(fd, frame, 300, 0), 300);
-	ASSERT_EQ(silent(fd));
-
-	ASSERT_EQ(exchange(fd, 1, READ_HOLDING_0, sizeof(READ_HOLDING_0), resp, &len));
+	ASSERT_EQ(mbap_udp_exchange(fd, 1, READ_HOLDING_0, sizeof(READ_HOLDING_0), resp, &len));
 	ASSERT_EQ(get_be16(resp + 2), 7);
 	ASSERT_EQ(ts_listener_stop(&g_fx));
 }
@@ -207,7 +145,7 @@ TEST(UdpDelayFaultDoesNotBlockOtherPeers)
 
 	start = os_now_ms();
 	ASSERT_EQ(ts_mbap_send(slow, 1, tid_slow, READ_HOLDING_0, sizeof(READ_HOLDING_0)));
-	ASSERT_EQ(exchange(fast, 2, READ_HOLDING_0, sizeof(READ_HOLDING_0), resp, &len));
+	ASSERT_EQ(mbap_udp_exchange(fast, 2, READ_HOLDING_0, sizeof(READ_HOLDING_0), resp, &len));
 	fast_ms = os_now_ms() - start;
 	ASSERT_EQ(get_be16(resp + 2), 22);
 
@@ -216,27 +154,6 @@ TEST(UdpDelayFaultDoesNotBlockOtherPeers)
 	ASSERT_EQ(get_be16(resp + 2), 11);
 	ASSERT_EQ(fast_ms < 300);
 	ASSERT_EQ(delayed_ms >= 400);
-	ASSERT_EQ(ts_listener_stop(&g_fx));
-}
-
-TEST(UdpDropFaultStillAppliesWrites)
-{
-	u8  write_pdu[] = { FC_WRITE_SINGLE_REGISTER, 0x00, 0x00, 0x04, 0xD2 };
-	u8  resp[MODBUS_MAX_PDU];
-	u32 len = 0;
-	int fd;
-
-	/* Device 1 drops every response; device 2 shares nothing but proves liveness. */
-	server_start("", "(device (unit-id 1) (holding 0 (static 0))\n"
-			 "  (fault (kind drop) (percent 100)))\n"
-			 "(device (unit-id 2) (holding 0 (static 5)))\n");
-	fd = client_open();
-	DEFER(ts_defer_close_fd, &fd);
-	ASSERT(fd >= 0);
-	ASSERT_EQ(ts_mbap_send(fd, 1, ts_next_tid(), write_pdu, sizeof(write_pdu)));
-	ASSERT_EQ(silent(fd));
-	ASSERT_EQ(exchange(fd, 2, READ_HOLDING_0, sizeof(READ_HOLDING_0), resp, &len));
-	ASSERT_EQ(get_be16(resp + 2), 5);
 	ASSERT_EQ(ts_listener_stop(&g_fx));
 }
 
@@ -262,7 +179,7 @@ TEST(UdpRepliesToEachPeerSeparately)
 	ASSERT_EQ(get_be16(resp + 2), 33);
 	ASSERT_EQ(ts_udp_mbap_recv(a, 1, tid_a, resp, &len, RECV_TIMEOUT_MS));
 	ASSERT_EQ(get_be16(resp + 2), 33);
-	ASSERT_EQ(silent(a) && silent(b));
+	ASSERT_EQ(udp_silent(a) && udp_silent(b));
 	ASSERT_EQ(ts_listener_stop(&g_fx));
 }
 
@@ -277,29 +194,8 @@ TEST(UdpExceptionFaultReplacesResponse)
 	fd = client_open();
 	DEFER(ts_defer_close_fd, &fd);
 	ASSERT(fd >= 0);
-	ASSERT_EQ(exchange(fd, 1, READ_HOLDING_0, sizeof(READ_HOLDING_0), resp, &len));
+	ASSERT_EQ(mbap_udp_exchange(fd, 1, READ_HOLDING_0, sizeof(READ_HOLDING_0), resp, &len));
 	ASSERT_EQ(len == 2 && resp[0] == (FC_READ_HOLDING_REGISTERS | 0x80) && resp[1] == 6);
 	ASSERT_EQ(ts_listener_stop(&g_fx));
 }
 
-/* A second server on a port already bound must fail to start (exit 2), not share it. */
-TEST(UdpPortInUseFailsToStart)
-{
-	const char* bin    = getenv("MOGBUS_BIN");
-	ts_server_t second = { .pid = -1, .master_fd = -1, .label = "udp second",
-			       .flags = TS_CAPTURE_STDERR | TS_NULL_STDIN | TS_EXIT_IS_READY };
-	char*	    argv[3];
-	int	    status = 0;
-
-	server_start("", "(device (unit-id 1) (holding 0 (static 1)))\n");
-	DEFER(ts_defer_server_cleanup, &second);
-	argv[0] = (char*)(bin ? bin : "./mogbus");
-	argv[1] = g_fx.config;
-	argv[2] = NULL;
-	ASSERT_EQ(ts_server_start(&second, argv));
-	ASSERT(ts_wait_pid(second.pid, &status, 5000));
-	second.pid = -1;
-	ASSERT(WIFEXITED(status));
-	ASSERT_EQ(WEXITSTATUS(status), 2);
-	ASSERT_EQ(ts_listener_stop(&g_fx));
-}
