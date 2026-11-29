@@ -112,6 +112,7 @@ TEST(ApiDevicesPointsAndValues)
 {
 	mogbus_t*	ctx = NULL;
 	mogbus_create(&ctx);
+	DEFER(ts_defer_destroy, ctx);
 	mogbus_device_t* dev;
 	mogbus_point_t	p;
 	uint16_t	words[2] = { 0, 0 };
@@ -156,13 +157,13 @@ TEST(ApiDevicesPointsAndValues)
 	words[0] = 1;
 	ASSERT_EQ(mogbus_device_write(dev, MOGBUS_COIL, 3, 1, words) != MOGBUS_OK);	/* host-owned now */
 	ASSERT_EQ(mogbus_device_set_value(dev, MOGBUS_HOLDING, 5, 1) != MOGBUS_OK);	/* no point there */
-	mogbus_destroy(ctx);
 }
 
 TEST(ApiReadOnlyPointsRefuseClientsButNotTheHost)
 {
 	mogbus_t*	ctx = NULL;
 	mogbus_create(&ctx);
+	DEFER(ts_defer_destroy, ctx);
 	mogbus_device_t* dev = NULL;
 	mogbus_add_device(ctx, 1, "ro", &dev);
 	mogbus_point_t	p = holding(0, 5);
@@ -178,13 +179,13 @@ TEST(ApiReadOnlyPointsRefuseClientsButNotTheHost)
 	ASSERT_EQ(mogbus_device_get_value(dev, MOGBUS_HOLDING, 0, &v) == MOGBUS_OK && v == 77);
 	ASSERT_EQ(mogbus_device_set_value(dev, MOGBUS_HOLDING, 0, 12), MOGBUS_OK);
 	ASSERT_EQ(mogbus_device_get_value(dev, MOGBUS_HOLDING, 0, &v) == MOGBUS_OK && v == 12);
-	mogbus_destroy(ctx);
 }
 
 TEST(ApiClockPointsShowTheWallClock)
 {
 	mogbus_t*	ctx = NULL;
 	mogbus_create(&ctx);
+	DEFER(ts_defer_destroy, ctx);
 	mogbus_device_t* dev = NULL;
 	mogbus_add_device(ctx, 1, "clock", &dev);
 	mogbus_point_t	p = { .space = MOGBUS_HOLDING, .type = MOGBUS_TYPE_U16, .kind = MOGBUS_POINT_CLOCK,
@@ -197,7 +198,6 @@ TEST(ApiClockPointsShowTheWallClock)
 	p.clock_field = MOGBUS_CLOCK_UNIX;
 	ASSERT_EQ(mogbus_device_add_point(dev, &p) != MOGBUS_OK);
 	ASSERT_EQ(strstr(mogbus_last_error(ctx), "32-bit") != NULL);
-	mogbus_destroy(ctx);
 }
 
 /* ---- access hook ---- */
@@ -249,6 +249,7 @@ hook_device(mogbus_t** ctx)
 	mogbus_point_t		p   = holding(0, 1);
 
 	mogbus_create(ctx);
+	DEFER(ts_defer_destroy, *ctx);
 	mogbus_add_device(*ctx, 1, "hook", &dev);
 	for (uint32_t i = 0; i < 4; i++)
 	{
@@ -279,7 +280,6 @@ TEST(ApiAccessHookRefreshesValuesBeforeAClientRead)
 	ASSERT_EQ(hook_log.last.space == MOGBUS_HOLDING && hook_log.last.address == 0);
 	ASSERT_EQ(hook_log.last.count == 2 && hook_log.last.values == NULL);
 	ASSERT_EQ(hook_log.last.function_code, FC_READ_HOLDING_REGISTERS);
-	mogbus_destroy(ctx);
 }
 
 TEST(ApiAccessHookReadExceptionAnswersIt)
@@ -292,7 +292,6 @@ TEST(ApiAccessHookReadExceptionAnswersIt)
 	hook_log.answer = 6;
 	ASSERT_EQ(hook_pdu(dev, req, sizeof(req), resp), 2);
 	ASSERT_EQ(resp[0] == (FC_READ_HOLDING_REGISTERS | 0x80) && resp[1] == 6);
-	mogbus_destroy(ctx);
 }
 
 TEST(ApiAccessHookWriteVetoChangesNothing)
@@ -314,7 +313,6 @@ TEST(ApiAccessHookWriteVetoChangesNothing)
 	ASSERT_EQ(hook_pdu(dev, req, sizeof(req), resp), 5);
 	ASSERT_EQ(mogbus_device_read(dev, MOGBUS_HOLDING, 0, 3, words), MOGBUS_OK);
 	ASSERT_EQ(words[0] == 7 && words[1] == 8 && words[2] == 9);
-	mogbus_destroy(ctx);
 }
 
 TEST(ApiAccessHookSeesSingleCoilAndMaskWriteResults)
@@ -335,7 +333,6 @@ TEST(ApiAccessHookSeesSingleCoilAndMaskWriteResults)
 	ASSERT_EQ(hook_log.last.function_code, FC_MASK_WRITE_REGISTER);
 	ASSERT_EQ(hook_pdu(dev, single, sizeof(single), resp), 5);
 	ASSERT_EQ(hook_log.values[0] == 0x1234 && hook_log.last.function_code == FC_WRITE_SINGLE_REGISTER);
-	mogbus_destroy(ctx);
 }
 
 TEST(ApiAccessHookReadWriteMultipleWritesFirst)
@@ -350,7 +347,6 @@ TEST(ApiAccessHookReadWriteMultipleWritesFirst)
 	ASSERT_EQ(hook_log.calls == 2 && hook_log.order[0] == MOGBUS_ACCESS_WRITE);
 	ASSERT_EQ(hook_log.order[1], MOGBUS_ACCESS_READ);
 	ASSERT_EQ(resp[2] == 0 && resp[3] == 100);
-	mogbus_destroy(ctx);
 }
 
 TEST(ApiAccessHookIsSkippedForBadRangesAndHostCalls)
@@ -370,7 +366,6 @@ TEST(ApiAccessHookIsSkippedForBadRangesAndHostCalls)
 	ASSERT_EQ(mogbus_device_set_value(dev, MOGBUS_HOLDING, 1, 3), MOGBUS_OK);
 	ASSERT_EQ(mogbus_device_read(dev, MOGBUS_HOLDING, 0, 1, &word), MOGBUS_OK);
 	ASSERT_EQ(hook_log.calls, 0);
-	mogbus_destroy(ctx);
 }
 
 TEST(ApiAccessHookCanBeReplacedAndCleared)
@@ -385,7 +380,6 @@ TEST(ApiAccessHookCanBeReplacedAndCleared)
 	ASSERT_EQ(mogbus_device_set_access_hook(dev, NULL, NULL), MOGBUS_OK);
 	ASSERT_EQ(hook_pdu(dev, req, sizeof(req), resp) == 4 && hook_log.calls == 1);
 	ASSERT_EQ(mogbus_device_set_access_hook(NULL, test_hook, NULL) != MOGBUS_OK);
-	mogbus_destroy(ctx);
 }
 
 static struct written_log_t
@@ -455,7 +449,6 @@ TEST(ApiWrittenHookRunsAfterEachClientWriteFunction)
 	/* the hook's own host writes did not recurse, and reads are not notified */
 	ASSERT_EQ(hook_pdu(dev, read, sizeof(read), resp) == 4 && written_log.calls == 6);
 	ASSERT_EQ(mogbus_device_get_value(dev, MOGBUS_HOLDING, 3, &v) == MOGBUS_OK && v == 6);
-	mogbus_destroy(ctx);
 }
 
 TEST(ApiWrittenHookRunsOncePerFileRecordSubRequest)
@@ -491,7 +484,6 @@ TEST(ApiWrittenHookRunsOncePerFileRecordSubRequest)
 	hook_log.answer = 4;
 	ASSERT_EQ(hook_pdu(dev, again, sizeof(again), resp) == 2 && resp[1] == 4);
 	ASSERT_EQ(written_log.calls, 2);
-	mogbus_destroy(ctx);
 }
 
 TEST(ApiWrittenHookIsSkippedForVetoesExceptionsAndHostWrites)
@@ -523,13 +515,13 @@ TEST(ApiWrittenHookIsSkippedForVetoesExceptionsAndHostWrites)
 	ASSERT_EQ(mogbus_device_set_written_hook(dev, NULL, NULL), MOGBUS_OK);
 	ASSERT_EQ(hook_pdu(dev, write, sizeof(write), resp) == 5 && written_log.calls == 1);
 	ASSERT_EQ(mogbus_device_set_written_hook(NULL, test_written, NULL) != MOGBUS_OK);
-	mogbus_destroy(ctx);
 }
 
 TEST(ApiWrittenHookRunsOncePerDeviceOnBroadcastExecute)
 {
 	mogbus_t*	ctx = NULL;
 	mogbus_create(&ctx);
+	DEFER(ts_defer_destroy, ctx);
 	mogbus_device_t* a = NULL;
 	mogbus_add_device(ctx, 1, "a", &a);
 	mogbus_device_t* b = NULL;
@@ -554,13 +546,13 @@ TEST(ApiWrittenHookRunsOncePerDeviceOnBroadcastExecute)
 	rtu_framer_handle_frame(&framer, &fctx, 0, frame, len);
 	ASSERT_EQ(written_log.calls == 2 && !framer.pending.active);
 	ASSERT_EQ(written_log.values[0][0] == 0x2A && written_log.values[1][0] == 0x2A);
-	mogbus_destroy(ctx);
 }
 
 TEST(ApiLastErrorKeepsTheMostRecentFailure)
 {
 	mogbus_t*	ctx = NULL;
 	mogbus_create(&ctx);
+	DEFER(ts_defer_destroy, ctx);
 	mogbus_point_t	p = holding(0, 1);
 	mogbus_device_t* dev;
 
@@ -578,13 +570,13 @@ TEST(ApiLastErrorKeepsTheMostRecentFailure)
 	ASSERT_EQ(mogbus_last_error(ctx)[0] != '\0');
 	ASSERT_EQ(mogbus_device_add_point(dev, &p) == MOGBUS_ERR_INVALID && strstr(mogbus_last_error(ctx), "already used"));
 	ASSERT_EQ(mogbus_probe(NULL, 1, 100) == MOGBUS_ERR_INVALID && mogbus_last_error(NULL)[0] != '\0');
-	mogbus_destroy(ctx);
 }
 
 TEST(ApiRejectsBadInput)
 {
 	mogbus_t*	ctx = NULL;
 	mogbus_create(&ctx);
+	DEFER(ts_defer_destroy, ctx);
 	mogbus_device_t* dev;
 	mogbus_point_t	p;
 	char		name[100];
@@ -633,13 +625,13 @@ TEST(ApiRejectsBadInput)
 		ASSERT_EQ(mogbus_add_device(ctx, (uint8_t)unit, NULL, &(mogbus_device_t*){ NULL }), MOGBUS_OK);
 	ASSERT_EQ(mogbus_add_device(ctx, 100, NULL, &(mogbus_device_t*){ NULL }) != MOGBUS_OK);
 	ASSERT_EQ(strstr(mogbus_last_error(ctx), "too many devices") != NULL);
-	mogbus_destroy(ctx);
 }
 
 TEST(ApiServesDevicesOverTcpAndRejectsBadServers)
 {
 	mogbus_t*	ctx = NULL;
 	mogbus_create(&ctx);
+	DEFER(ts_defer_destroy, ctx);
 	mogbus_device_t* dev;
 	mogbus_point_t	p = holding(0, 0x1234);
 	mogbus_server_options_t o = mogbus_server_options_defaults();
@@ -662,6 +654,7 @@ TEST(ApiServesDevicesOverTcpAndRejectsBadServers)
 	ASSERT_EQ(mogbus_server_create(ctx, &o, &(mogbus_server_t*){ NULL }) != MOGBUS_OK && mogbus_last_error(ctx)[0]);	/* port in use */
 
 	fd = ts_connect_loopback(o.port, AF_INET, 1000);
+	DEFER(ts_defer_close_fd, TS_FD(fd));
 	ASSERT_EQ(fd >= 0);
 	ASSERT_EQ(ts_mbap_send(fd, 1, 7, READ_HOLDING, sizeof(READ_HOLDING)));
 	ASSERT_EQ(pump(server, fd));
@@ -674,7 +667,6 @@ TEST(ApiServesDevicesOverTcpAndRejectsBadServers)
 	ASSERT_EQ(pump(server, fd));
 	ASSERT_EQ(ts_mbap_recv(fd, 1, 8, resp, &len, 1000));
 	ASSERT_EQ(resp[2] == 0x43 && resp[3] == 0x21);
-	close(fd);
 
 	mogbus_server_stop(server);
 	ASSERT_EQ(mogbus_server_step(server, 0), MOGBUS_STEP_DONE);
@@ -698,7 +690,6 @@ TEST(ApiServesDevicesOverTcpAndRejectsBadServers)
 	o.bind_address = "01234567890123456789012345678901234567890123456789012345678901234567890123456789"
 			 "01234567890123456789012345678901234567890123456789";
 	ASSERT_EQ(mogbus_server_create(ctx, &o, &(mogbus_server_t*){ NULL }) != MOGBUS_OK && strstr(mogbus_last_error(ctx), "too long"));
-	mogbus_destroy(ctx);	/* closes `other` */
 }
 
 /* Runs mogbus_probe() == MOGBUS_OK on a thread (it blocks) while this thread steps the server. */
@@ -751,6 +742,7 @@ TEST(ApiProbeAnswersOnEveryNetworkMode)
 	{
 		mogbus_t*	ctx = NULL;
 		mogbus_create(&ctx);
+		DEFER(ts_defer_destroy, ctx);
 		mogbus_server_options_t o = mogbus_server_options_defaults();
 		mogbus_server_t* server;
 
@@ -762,7 +754,6 @@ TEST(ApiProbeAnswersOnEveryNetworkMode)
 		ASSERT_EQ(probe_child(server, &o, 9));
 		o.bind_address = "0.0.0.0";	/* a wildcard bind is probed through loopback */
 		ASSERT_EQ(probe_child(server, &o, 9));
-		mogbus_destroy(ctx);
 	}
 }
 
@@ -785,6 +776,7 @@ TEST(ApiProbeFailsWhenTheUnitIsUnknownOrSilent)
 {
 	mogbus_t*	ctx = NULL;
 	mogbus_create(&ctx);
+	DEFER(ts_defer_destroy, ctx);
 	mogbus_server_options_t o = mogbus_server_options_defaults();
 	mogbus_server_t* server;
 
@@ -795,7 +787,6 @@ TEST(ApiProbeFailsWhenTheUnitIsUnknownOrSilent)
 	ASSERT_EQ(server != NULL);
 	ASSERT_EQ(!probe_child(server, &o, 10));
 	ASSERT_EQ(probe_child(server, &o, 9));
-	mogbus_destroy(ctx);
 }
 
 /* Steps the server until `fd` has a full HTTP response (the endpoint closes after it). */
@@ -837,6 +828,7 @@ TEST(ApiServesHealthAndMetricsOverHttp)
 {
 	mogbus_t*	ctx = NULL;
 	mogbus_create(&ctx);
+	DEFER(ts_defer_destroy, ctx);
 	mogbus_device_t* dev;
 	mogbus_point_t	p = holding(0, 0x1234);
 	mogbus_server_options_t o = mogbus_server_options_defaults();
@@ -859,9 +851,9 @@ TEST(ApiServesHealthAndMetricsOverHttp)
 	ASSERT_EQ(server != NULL);
 
 	fd = ts_connect_loopback(o.port, AF_INET, 1000);
+	DEFER(ts_defer_close_fd, TS_FD(fd));
 	ASSERT_EQ(fd >= 0 && ts_mbap_send(fd, 1, 9, READ_HOLDING, sizeof(READ_HOLDING)));
 	ASSERT_EQ(pump(server, fd) && ts_mbap_recv(fd, 1, 9, resp, &len, 1000));
-	close(fd);
 
 	ASSERT_EQ(http_get(server, o.http_port, "/healthz", text, sizeof(text)));
 	ASSERT_EQ(strncmp(text, "HTTP/1.1 200 OK", 15) == 0);
@@ -892,7 +884,6 @@ TEST(ApiServesHealthAndMetricsOverHttp)
 	mogbus_server_stop(server);
 	ASSERT_EQ(mogbus_server_step(server, 0), MOGBUS_STEP_DONE);
 	mogbus_server_close(server);
-	mogbus_destroy(ctx);
 }
 
 TEST(ApiBindsHostNames)
@@ -909,6 +900,7 @@ TEST(ApiBindsHostNames)
 	int		fd;
 
 	mogbus_create(&ctx);
+	DEFER(ts_defer_destroy, ctx);
 	ASSERT_EQ(ctx != NULL);
 	mogbus_add_device(ctx, 1, "names", &dev);
 	ASSERT_EQ(dev != NULL && mogbus_device_add_point(dev, &p) == MOGBUS_OK);
@@ -921,10 +913,10 @@ TEST(ApiBindsHostNames)
 	ASSERT_EQ(mogbus_server_check(ctx, &o), MOGBUS_OK);
 	ASSERT_EQ(mogbus_server_create(ctx, &o, &server) == MOGBUS_OK && server != NULL);
 	fd = ts_connect_loopback(o.port, AF_INET, 1000);
+	DEFER(ts_defer_close_fd, TS_FD(fd));
 	ASSERT_EQ(fd >= 0 && ts_mbap_send(fd, 1, 9, READ_HOLDING, sizeof(READ_HOLDING)));
 	ASSERT_EQ(pump(server, fd) && ts_mbap_recv(fd, 1, 9, resp, &len, 1000));
 	ASSERT_EQ(len == 4 && resp[2] == 0x12 && resp[3] == 0x34);
-	close(fd);
 	ASSERT_EQ(http_get(server, o.http_port, "/healthz", text, sizeof(text)));
 	ASSERT_EQ(strncmp(text, "HTTP/1.1 200 OK", 15) == 0);
 	mogbus_server_close(server);
@@ -935,9 +927,9 @@ TEST(ApiBindsHostNames)
 	o.port = ts_free_port();
 	ASSERT_EQ(mogbus_server_create(ctx, &o, &server) == MOGBUS_OK && server != NULL);
 	fd = ts_udp_loopback(o.port, AF_INET, 1000);
+	DEFER(ts_defer_close_fd, TS_FD(fd));
 	ASSERT_EQ(fd >= 0 && ts_mbap_send(fd, 1, 7, READ_HOLDING, sizeof(READ_HOLDING)));
 	ASSERT_EQ(pump(server, fd) && ts_udp_mbap_recv(fd, 1, 7, resp, &len, 1000));
-	close(fd);
 	mogbus_server_close(server);
 
 	/* A name that does not resolve fails with its own message, in check and in create. */
@@ -954,7 +946,6 @@ TEST(ApiBindsHostNames)
 	ASSERT_EQ(strstr(mogbus_last_error(ctx), "does not resolve") != NULL);
 	o.http_bind_address = "bad host!";
 	ASSERT_EQ(mogbus_server_check(ctx, &o), MOGBUS_ERR_INVALID);
-	mogbus_destroy(ctx);
 }
 
 TEST(ApiServesDevicesOverDatagramModes)
@@ -965,6 +956,7 @@ TEST(ApiServesDevicesOverDatagramModes)
 	{
 		mogbus_t*	ctx = NULL;
 		mogbus_create(&ctx);
+		DEFER(ts_defer_destroy, ctx);
 		mogbus_device_t* dev;
 		mogbus_point_t	p = holding(0, 0x1234);
 		mogbus_server_options_t o = mogbus_server_options_defaults();
@@ -986,6 +978,7 @@ TEST(ApiServesDevicesOverDatagramModes)
 		ASSERT_EQ(server != NULL);
 
 		fd = ts_udp_loopback(o.port, AF_INET, 1000);
+		DEFER(ts_defer_close_fd, TS_FD(fd));
 		ASSERT_EQ(fd >= 0);
 		if (modes[c] == MOGBUS_MODE_UDP)
 		{
@@ -1009,7 +1002,6 @@ TEST(ApiServesDevicesOverDatagramModes)
 				ASSERT_EQ(modbus_rtu_decode(raw, (u32)got, &addr, &pdu, &pdu_len));
 		}
 		ASSERT_EQ(addr == 1 && pdu_len == 4 && pdu[2] == 0x12 && pdu[3] == 0x34);
-		close(fd);
 
 		mogbus_server_stop(server);
 		ASSERT_EQ(mogbus_server_step(server, 0), MOGBUS_STEP_DONE);
@@ -1019,7 +1011,6 @@ TEST(ApiServesDevicesOverDatagramModes)
 		ASSERT_EQ(mogbus_server_create(ctx, &o, &(mogbus_server_t*){ NULL }) != MOGBUS_OK && mogbus_last_error(ctx)[0]);
 		o.mode = (mogbus_mode_t)99;
 		ASSERT_EQ(mogbus_server_create(ctx, &o, &(mogbus_server_t*){ NULL }) != MOGBUS_OK && mogbus_last_error(ctx)[0]);
-		mogbus_destroy(ctx);
 	}
 }
 
@@ -1027,6 +1018,7 @@ TEST(ApiAnyUnitAllowsOnlyOneDeviceAndShowsInInfo)
 {
 	mogbus_t*		ctx = NULL;
 	mogbus_create(&ctx);
+	DEFER(ts_defer_destroy, ctx);
 	mogbus_device_t*	a = NULL;
 	mogbus_add_device(ctx, 1, "a", &a);
 	mogbus_device_t*	b = NULL;
@@ -1044,7 +1036,6 @@ TEST(ApiAnyUnitAllowsOnlyOneDeviceAndShowsInInfo)
 	ASSERT_EQ(mogbus_device_set_any_unit(b, true), MOGBUS_OK);
 	ASSERT_EQ(mogbus_device_info(b, &info) && info.any_unit);
 	ASSERT_EQ(mogbus_device_set_any_unit(NULL, true) != MOGBUS_OK);
-	mogbus_destroy(ctx);
 }
 
 #if WITH_CONFIG
@@ -1056,6 +1047,7 @@ TEST(ApiLoadsConfigAndServesFromIt)
 	int		cfd = mkstemp(path);
 	mogbus_t*	ctx = NULL;
 	mogbus_create(&ctx);
+	DEFER(ts_defer_destroy, ctx);
 	mogbus_device_t* dev;
 	mogbus_server_t* server;
 	u16		port = ts_free_port();
@@ -1064,12 +1056,13 @@ TEST(ApiLoadsConfigAndServesFromIt)
 	double		v = 0;
 	int		fd;
 
+	DEFER(ts_defer_close_fd, TS_FD(cfd));
+	ts_defer_remove(path);
 	ASSERT_EQ(cfd >= 0 && ctx != NULL);
 	snprintf(text, sizeof(text),
 		 "(server (mode tcp) (port %u))\n"
 		 "(device (name \"cfg\") (unit-id 4) (holding 0 (static 77)))\n", port);
 	ASSERT_EQ(write(cfd, text, strlen(text)), (ssize_t)strlen(text));
-	close(cfd);
 
 	ASSERT_EQ(mogbus_server_create_from_config(ctx, &(mogbus_server_t*){ NULL }) != MOGBUS_OK);	/* nothing loaded */
 	ASSERT_EQ(strstr(mogbus_last_error(ctx), "no config") != NULL);
@@ -1093,6 +1086,7 @@ TEST(ApiLoadsConfigAndServesFromIt)
 	mogbus_server_create_from_config(ctx, &server);
 	ASSERT_EQ(server != NULL);
 	fd = ts_connect_loopback(port, AF_INET, 1000);
+	DEFER(ts_defer_close_fd, TS_FD(fd));
 	ASSERT_EQ(fd >= 0);
 	ASSERT_EQ(ts_mbap_send(fd, 5, 1, READ_HOLDING, sizeof(READ_HOLDING)));
 	ASSERT_EQ(pump(server, fd));
@@ -1102,22 +1096,19 @@ TEST(ApiLoadsConfigAndServesFromIt)
 	ASSERT_EQ(pump(server, fd));
 	ASSERT_EQ(ts_mbap_recv(fd, 4, 2, resp, &len, 1000));
 	ASSERT_EQ(len == 4 && resp[3] == 77);
-	close(fd);
-	mogbus_destroy(ctx);
-	unlink(path);
 }
 #else
 TEST(ApiConfigFunctionsFailWithoutConfigSupport)
 {
 	mogbus_t*	ctx = NULL;
 	mogbus_create(&ctx);
+	DEFER(ts_defer_destroy, ctx);
 
 	ASSERT_EQ(ctx != NULL);
 	ASSERT_EQ(mogbus_load_config(ctx, "/nonexistent/mogbus.scm") != MOGBUS_OK);
 	ASSERT_EQ(mogbus_last_error(ctx), "built without config support");
 	ASSERT_EQ(mogbus_server_create_from_config(ctx, &(mogbus_server_t*){ NULL }) != MOGBUS_OK);
 	ASSERT_EQ(mogbus_last_error(ctx), "built without config support");
-	mogbus_destroy(ctx);
 }
 #endif
 
@@ -1131,6 +1122,7 @@ TEST(ApiServesAnExistingFdInRtuAndAsciiModes)
 		bool		ascii = modes[i] == MOGBUS_MODE_ASCII_FD;
 		mogbus_t*	ctx = NULL;
 		mogbus_create(&ctx);
+		DEFER(ts_defer_destroy, ctx);
 		mogbus_device_t* dev = NULL;
 		mogbus_add_device(ctx, 3, "fd", &dev);
 		mogbus_point_t	p = holding(0, 0xABCD);
@@ -1144,6 +1136,8 @@ TEST(ApiServesAnExistingFdInRtuAndAsciiModes)
 
 		ASSERT_EQ(dev != NULL && mogbus_device_add_point(dev, &p) == MOGBUS_OK);
 		ASSERT_EQ(socketpair(AF_UNIX, SOCK_STREAM, 0, pair), 0);
+		DEFER(ts_defer_close_fd, TS_FD(pair[0]));
+		DEFER(ts_defer_close_fd, TS_FD(pair[1]));
 		o.mode = modes[i];
 		o.fd = pair[1];
 		o.frame_gap_ms = 2;
@@ -1163,9 +1157,6 @@ TEST(ApiServesAnExistingFdInRtuAndAsciiModes)
 		ASSERT_EQ(mogbus_server_run(server), 0);	/* returns at once */
 		mogbus_server_close(server);
 		ASSERT_EQ(write(pair[1], "x", 1), 1);		/* the fd stayed ours */
-		close(pair[0]);
-		close(pair[1]);
-		mogbus_destroy(ctx);
 	}
 }
 #endif
@@ -1188,11 +1179,43 @@ sink_fn(void* user, mogbus_log_level_t level, const char* message)
 	snprintf(s->last, sizeof(s->last), "%s", message);
 }
 
+/* A descriptor or context in static storage, released once: the test closes it on purpose in the
+ * middle (and checks what that does), the DEFER cleans up when it never got there. */
+static void
+close_slot(void* slot)
+{
+	int* fd = slot;
+
+	if (*fd >= 0)
+		close(*fd);
+	*fd = -1;
+}
+
+static void
+destroy_slot(void* slot)
+{
+	mogbus_t** ctx = slot;
+
+	if (*ctx)
+		mogbus_destroy(*ctx);
+	*ctx = NULL;
+}
+
+/* The sink and the level are process-wide and the sink points into the test's frame. */
+static void
+reset_log(void* unused)
+{
+	(void)unused;
+	mogbus_set_log_sink(NULL, NULL);
+	mogbus_set_log_level(MOGBUS_LOG_INFO);
+}
+
 TEST(ApiLogSinkReceivesServerLogs)
 {
 	sink_t		sink = { 0 };
 	mogbus_t*	ctx = NULL;
 	mogbus_create(&ctx);
+	DEFER(ts_defer_destroy, ctx);
 	mogbus_device_t* dev = NULL;
 	mogbus_add_device(ctx, 1, NULL, &dev);
 	mogbus_point_t	p = holding(0, 1);
@@ -1201,6 +1224,7 @@ TEST(ApiLogSinkReceivesServerLogs)
 
 	ASSERT_EQ(dev != NULL && mogbus_device_add_point(dev, &p) == MOGBUS_OK);
 	o.port = ts_free_port();
+	DEFER(reset_log, NULL);
 	mogbus_set_log_sink(sink_fn, &sink);
 	mogbus_server_create(ctx, &o, &server);
 	ASSERT_EQ(server != NULL);
@@ -1215,9 +1239,6 @@ TEST(ApiLogSinkReceivesServerLogs)
 		mogbus_server_close(server);
 		ASSERT_EQ(sink.count, before);
 	}
-	mogbus_set_log_level(MOGBUS_LOG_INFO);
-	mogbus_set_log_sink(NULL, NULL);
-	mogbus_destroy(ctx);
 }
 
 TEST(ApiRtuTimingMatchesTheServer)
@@ -1249,6 +1270,7 @@ TEST(ApiFailuresSetOutToNullAndKeepText)
 	uint16_t		words[1];
 
 	ASSERT_EQ(mogbus_create(&ctx) == MOGBUS_OK && ctx != NULL);
+	DEFER(ts_defer_destroy, ctx);
 	ASSERT_EQ(mogbus_add_device(ctx, 1, "this name is much too long for a device, it has more than 63 bytes", &dev),
 		  MOGBUS_ERR_INVALID);
 	ASSERT_EQ(dev == NULL && strstr(mogbus_last_error(ctx), "too long") != NULL);
@@ -1258,13 +1280,13 @@ TEST(ApiFailuresSetOutToNullAndKeepText)
 	ASSERT_EQ(mogbus_add_device(ctx, 1, "ok", &dev) == MOGBUS_OK && dev != NULL);
 	ASSERT_EQ(mogbus_device_read(dev, MOGBUS_HOLDING, 0, 1, words), MOGBUS_ERR_INVALID);
 	ASSERT_EQ(strstr(mogbus_last_error(ctx), "undefined") != NULL);
-	mogbus_destroy(ctx);
 }
 
 TEST(ApiServerCheckValidatesWithoutOpeningAnything)
 {
 	mogbus_t*	ctx = NULL;
 	mogbus_create(&ctx);
+	DEFER(ts_defer_destroy, ctx);
 	mogbus_device_t* dev;
 	mogbus_point_t	p = holding(0, 1);
 	mogbus_server_options_t o = mogbus_server_options_defaults();
@@ -1322,7 +1344,6 @@ TEST(ApiServerCheckValidatesWithoutOpeningAnything)
 	o.tls_require_client_certificate = false;
 	ASSERT_EQ(mogbus_server_check(ctx, &o), MOGBUS_OK);
 #endif
-	mogbus_destroy(ctx);
 }
 
 #if WITH_CONFIG
@@ -1334,6 +1355,7 @@ write_config(char* path, const char* text)
 
 	if (fd >= 0)
 		close(fd);
+	ts_defer_remove(path);	/* the file lives until the calling test ends */
 	return ok;
 }
 
@@ -1342,6 +1364,7 @@ TEST(ApiConfigServerOptionsRoundTrip)
 	char		path[] = "/tmp/mogbus-api-XXXXXX";
 	mogbus_t*	ctx = NULL;
 	mogbus_create(&ctx);
+	DEFER(ts_defer_destroy, ctx);
 	mogbus_server_options_t o;
 
 	ASSERT_EQ(ctx != NULL && mogbus_config_server_options(ctx, &o) != MOGBUS_OK);	/* nothing loaded */
@@ -1356,10 +1379,9 @@ TEST(ApiConfigServerOptionsRoundTrip)
 	ASSERT_EQ(o.baud == 19200 && o.frame_gap_ms == 0 && o.seed == 42);
 	ASSERT_EQ(o.data_bits == 8 && o.parity == MOGBUS_PARITY_EVEN && o.stop_bits == 2);
 	ASSERT_EQ(o.strict_t15 && o.broadcast_execute && !o.tls_enabled && o.fd == -1);
-	mogbus_destroy(ctx);
-	unlink(path);
 
 	mogbus_create(&ctx);
+	DEFER(ts_defer_destroy, ctx);
 	strcpy(path, "/tmp/mogbus-api-XXXXXX");
 	ASSERT_EQ(write_config(path,
 		"(server (mode ascii-device) (path \"/dev/ttyUSB8\") (data-bits 7) (parity even))\n"
@@ -1367,10 +1389,9 @@ TEST(ApiConfigServerOptionsRoundTrip)
 	ASSERT_EQ(mogbus_load_config(ctx, path), MOGBUS_OK);
 	ASSERT_EQ(mogbus_config_server_options(ctx, &o), MOGBUS_OK);
 	ASSERT_EQ(o.mode == MOGBUS_MODE_ASCII_DEVICE && o.data_bits == 7 && o.stop_bits == 1);
-	mogbus_destroy(ctx);
-	unlink(path);
 
 	mogbus_create(&ctx);
+	DEFER(ts_defer_destroy, ctx);
 	strcpy(path, "/tmp/mogbus-api-XXXXXX");
 	ASSERT_EQ(write_config(path,
 		"(server (mode ascii-tcp) (port 4321) (bind \"0.0.0.0\") (idle-timeout-ms 1500))\n"
@@ -1380,11 +1401,10 @@ TEST(ApiConfigServerOptionsRoundTrip)
 	ASSERT_EQ(o.mode == MOGBUS_MODE_ASCII_TCP && o.port == 4321 && o.idle_timeout_ms == 1500);
 	ASSERT_EQ(strcmp(o.bind_address, "0.0.0.0") == 0 && o.path == NULL);
 	ASSERT_EQ(mogbus_server_check(ctx, &o), MOGBUS_OK);
-	mogbus_destroy(ctx);
-	unlink(path);
 
 #if WITH_TLS
 	mogbus_create(&ctx);
+	DEFER(ts_defer_destroy, ctx);
 	strcpy(path, "/tmp/mogbus-api-XXXXXX");
 	ASSERT_EQ(write_config(path,
 		"(server (mode tcp) (port 4802) (tls (certificate \"tests/tls/server.pem\")\n"
@@ -1400,11 +1420,10 @@ TEST(ApiConfigServerOptionsRoundTrip)
 	ASSERT_EQ(o.tls_handshake_timeout_ms == 777 && o.tls_require_client_certificate);
 	ASSERT_EQ(o.tls_min_version == MOGBUS_TLS_1_3 && o.tls_ciphers_1_2 == NULL);
 	ASSERT_EQ(mogbus_server_check(ctx, &o), MOGBUS_OK);
-	mogbus_destroy(ctx);
-	unlink(path);
 
 	/* Without a CA and without required client certificates TLS still works. */
 	mogbus_create(&ctx);
+	DEFER(ts_defer_destroy, ctx);
 	strcpy(path, "/tmp/mogbus-api-XXXXXX");
 	ASSERT_EQ(write_config(path,
 		"(server (mode tcp) (tls (certificate \"tests/tls/server.pem\")\n"
@@ -1413,8 +1432,6 @@ TEST(ApiConfigServerOptionsRoundTrip)
 	ASSERT_EQ(mogbus_load_config(ctx, path), MOGBUS_OK);
 	ASSERT_EQ(mogbus_config_server_options(ctx, &o) == MOGBUS_OK && o.tls_ca_certificate == NULL);
 	ASSERT_EQ(mogbus_server_check(ctx, &o), MOGBUS_OK);
-	mogbus_destroy(ctx);
-	unlink(path);
 #endif
 }
 
@@ -1423,6 +1440,7 @@ TEST(ApiEnumeratesDevicesAndDescribesThem)
 	char		path[] = "/tmp/mogbus-api-XXXXXX";
 	mogbus_t*	ctx = NULL;
 	mogbus_create(&ctx);
+	DEFER(ts_defer_destroy, ctx);
 	mogbus_device_info_t info;
 	mogbus_point_t	p = holding(0, 1);
 
@@ -1482,8 +1500,6 @@ TEST(ApiEnumeratesDevicesAndDescribesThem)
 		ASSERT_EQ(!mogbus_device_point_at(NULL, 0, &pt) &&
 			  !mogbus_device_point_at(mogbus_device_at(ctx, 0), 0, NULL));
 	}
-	mogbus_destroy(ctx);
-	unlink(path);
 }
 
 TEST(ApiLoadConfigRejectsSecondAnyUnitDevice)
@@ -1491,6 +1507,7 @@ TEST(ApiLoadConfigRejectsSecondAnyUnitDevice)
 	char		path[] = "/tmp/mogbus-api-XXXXXX";
 	mogbus_t*	ctx = NULL;
 	mogbus_create(&ctx);
+	DEFER(ts_defer_destroy, ctx);
 	mogbus_device_t* a = NULL;
 	mogbus_add_device(ctx, 1, "a", &a);
 
@@ -1501,18 +1518,16 @@ TEST(ApiLoadConfigRejectsSecondAnyUnitDevice)
 	ASSERT_EQ(mogbus_device_set_any_unit(a, false), MOGBUS_OK);
 	ASSERT_EQ(mogbus_load_config(ctx, path), MOGBUS_OK);
 	ASSERT_EQ(mogbus_device_set_any_unit(a, true) != MOGBUS_OK);
-	mogbus_destroy(ctx);
-	unlink(path);
 }
 #else
 TEST(ApiConfigOptionsAreUnavailableWithoutConfigSupport)
 {
 	mogbus_t*	ctx = NULL;
 	mogbus_create(&ctx);
+	DEFER(ts_defer_destroy, ctx);
 	mogbus_server_options_t o;
 
 	ASSERT_EQ(ctx != NULL && mogbus_config_server_options(ctx, &o) != MOGBUS_OK);
-	mogbus_destroy(ctx);
 }
 #endif
 
@@ -1520,6 +1535,7 @@ TEST(ApiSixtyFourBitByteOrderAndStringPoints)
 {
 	mogbus_t*	ctx = NULL;
 	mogbus_create(&ctx);
+	DEFER(ts_defer_destroy, ctx);
 	mogbus_device_t* dev;
 	mogbus_point_t	p;
 	uint16_t	w[4] = { 0 };
@@ -1579,7 +1595,6 @@ TEST(ApiSixtyFourBitByteOrderAndStringPoints)
 	p = (mogbus_point_t){ .space = MOGBUS_HOLDING, .address = 100, .type = MOGBUS_TYPE_U16,
 			      .byte_order = (mogbus_byte_order_t)7 };
 	ASSERT_EQ(mogbus_device_add_point(dev, &p) != MOGBUS_OK);
-	mogbus_destroy(ctx);
 }
 
 /* ---- host API for file records, FIFO queues and CANopen objects, and their hook ---- */
@@ -1640,6 +1655,7 @@ target_device(mogbus_t** ctx)
 	uint8_t			obj[]   = { 1, 2, 3, 4 };
 
 	mogbus_create(ctx);
+	DEFER(ts_defer_destroy, *ctx);
 	mogbus_add_device(*ctx, 1, "targets", &dev);
 	ASSERT_EQ(mogbus_device_add_file_record(dev, 1, 0, 3, file1), MOGBUS_OK);
 	ASSERT_EQ(mogbus_device_add_file_record(dev, 2, 5, 1, file2), MOGBUS_OK);
@@ -1654,6 +1670,7 @@ TEST(ApiHostFileRecordFifoAndCanopenFunctions)
 {
 	mogbus_t*	ctx = NULL;
 	mogbus_create(&ctx);
+	DEFER(ts_defer_destroy, ctx);
 	mogbus_device_t* dev = NULL;
 	mogbus_add_device(ctx, 1, "host", &dev);
 	uint16_t	in[3]  = { 1, 2, 3 };
@@ -1703,7 +1720,6 @@ TEST(ApiHostFileRecordFifoAndCanopenFunctions)
 	ASSERT_EQ(mogbus_device_add_canopen_object(dev, 128, 0x6041, 2, 4, bin) != MOGBUS_OK);
 	ASSERT_EQ(mogbus_device_add_canopen_object(dev, 5, 0x6041, 2, 0, bin) != MOGBUS_OK);
 	ASSERT_EQ(mogbus_device_add_canopen_object(dev, 5, 0x6041, 2, 239, bin) != MOGBUS_OK);
-	mogbus_destroy(ctx);
 }
 
 TEST(ApiAccessHookFileRecordReadRunsPerSubRequestAndRefreshes)
@@ -1737,7 +1753,6 @@ TEST(ApiAccessHookFileRecordReadRunsPerSubRequestAndRefreshes)
 	target_log.answer    = 6;
 	ASSERT_EQ(hook_pdu(dev, req, sizeof(req), resp) == 2 && resp[0] == (FC_READ_FILE_RECORD | 0x80) && resp[1] == 6);
 	ASSERT_EQ(target_log.calls, 2);
-	mogbus_destroy(ctx);
 }
 
 TEST(ApiAccessHookFileRecordSkippedForInvalidRequests)
@@ -1757,7 +1772,6 @@ TEST(ApiAccessHookFileRecordSkippedForInvalidRequests)
 	ASSERT_EQ(hook_pdu(dev, bad_shape, sizeof(bad_shape), resp) == 2 && resp[1] == 3);
 	ASSERT_EQ(hook_pdu(dev, bad_write, sizeof(bad_write), resp) == 2 && resp[1] == 2);
 	ASSERT_EQ(target_log.calls, 0);
-	mogbus_destroy(ctx);
 }
 
 TEST(ApiAccessHookFileRecordWriteVetoWritesNothing)
@@ -1789,7 +1803,6 @@ TEST(ApiAccessHookFileRecordWriteVetoWritesNothing)
 	ASSERT_EQ(target_log.calls, 2);
 	ASSERT_EQ(mogbus_device_read_file_records(dev, 1, 0, 3, out), MOGBUS_OK);
 	ASSERT_EQ(out[0] == 77 && out[1] == 88 && out[2] == 30);
-	mogbus_destroy(ctx);
 }
 
 TEST(ApiAccessHookFifoRefreshesBeforeTheRead)
@@ -1816,7 +1829,6 @@ TEST(ApiAccessHookFifoRefreshesBeforeTheRead)
 	target_log.veto_call = 1;
 	target_log.answer    = 6;
 	ASSERT_EQ(hook_pdu(dev, req, sizeof(req), resp) == 2 && resp[0] == (FC_READ_FIFO_QUEUE | 0x80) && resp[1] == 6);
-	mogbus_destroy(ctx);
 }
 
 TEST(ApiAccessHookCanopenReadRefreshesAndWriteVetoUsesAbortCode)
@@ -1871,7 +1883,6 @@ TEST(ApiAccessHookCanopenReadRefreshesAndWriteVetoUsesAbortCode)
 	ASSERT_EQ(hook_pdu(dev, write, sizeof(write), resp), 12);
 	ASSERT_EQ(mogbus_device_read_canopen(dev, 5, 0x6041, 0, 0, 4, out), MOGBUS_OK);
 	ASSERT_EQ(out[0] == 0xAB && out[1] == 0x11 && out[2] == 0x22 && out[3] == 4);
-	mogbus_destroy(ctx);
 }
 
 TEST(ApiHostCallsNeverRunTheTargetHook)
@@ -1887,7 +1898,6 @@ TEST(ApiHostCallsNeverRunTheTargetHook)
 	ASSERT_EQ(mogbus_device_write_canopen(dev, 5, 0x6041, 0, 0, 1, &byte), MOGBUS_OK);
 	ASSERT_EQ(mogbus_device_read_canopen(dev, 5, 0x6041, 0, 0, 1, &byte), MOGBUS_OK);
 	ASSERT_EQ(target_log.calls, 0);
-	mogbus_destroy(ctx);
 }
 
 /* ---- Programmable user-defined function codes ---- */
@@ -1950,6 +1960,7 @@ function_device(mogbus_t** ctx, int* user)
 	mogbus_point_t	p = holding(0, 7);
 
 	mogbus_create(ctx);
+	DEFER(ts_defer_destroy, *ctx);
 	mogbus_add_device(*ctx, 1, "fn", &dev);
 	(void)mogbus_device_add_point(dev, &p);
 	memset(&fn_log, 0, sizeof(fn_log));
@@ -1974,7 +1985,6 @@ TEST(ApiFunctionCodeAnswersWithTheCallbackReply)
 	ASSERT_EQ(mogbus_device_info(dev, &info));
 	ASSERT_EQ(info.custom_fc_count == 1 && info.custom_fcs[0].code == 0x41 && info.custom_fcs[0].name[0] == 0);
 	ASSERT_EQ(((device_t*)dev)->message_count == 2 && ((device_t*)dev)->com_event_count == 2);
-	mogbus_destroy(ctx);
 }
 
 TEST(ApiFunctionCodeExceptionNoResponseAndBrokenCallbacks)
@@ -2001,7 +2011,6 @@ TEST(ApiFunctionCodeExceptionNoResponseAndBrokenCallbacks)
 	ASSERT_EQ(resp[0] == 0xC1 && resp[1] == 4);
 	ASSERT_EQ(hook_pdu(dev, empty, sizeof(empty), resp), 2);
 	ASSERT_EQ(resp[0] == 0x41 && resp[1] == 7 && fn_log.len == 0);
-	mogbus_destroy(ctx);
 }
 
 static int
@@ -2028,7 +2037,6 @@ TEST(ApiFunctionCodeRejectsBuiltinDuplicatesAndTheLimit)
 	for (uint8_t c = 0x42; c <= 0x48; c++)
 		ASSERT_EQ(mogbus_device_add_function_code(dev, c, noop_fn, NULL), MOGBUS_OK);
 	ASSERT_EQ(mogbus_device_add_function_code(dev, 0x49, noop_fn, NULL) != MOGBUS_OK);	/* ninth */
-	mogbus_destroy(ctx);
 }
 
 #if WITH_CONFIG
@@ -2037,6 +2045,7 @@ TEST(ApiFunctionCodeConflictsWithConfigAndSharesFaultsAndListenOnly)
 	char		path[] = "/tmp/mogbus-api-XXXXXX";
 	mogbus_t*	ctx = NULL;
 	mogbus_create(&ctx);
+	DEFER(ts_defer_destroy, ctx);
 	mogbus_device_t* dev = NULL;
 	mogbus_device_info_t info;
 	u8		resp[MODBUS_MAX_PDU];
@@ -2071,8 +2080,6 @@ TEST(ApiFunctionCodeConflictsWithConfigAndSharesFaultsAndListenOnly)
 		ASSERT_EQ(modbus_handle_pdu((device_t*)dev, 0, req, sizeof(req), resp), 0);
 		ASSERT_EQ(fn_log.calls, before);
 	}
-	mogbus_destroy(ctx);
-	unlink(path);
 }
 #endif
 
@@ -2295,21 +2302,26 @@ TEST(ApiFrameHookSeesRewritesAndDropsFramesOnEveryTransport)
 		{ "tx-too-long", { { .action = FRAME_PASS }, { .action = FRAME_TOO_LONG } },              -1,     2, true,  false },
 		{ "rx-bad-sum",  { { .action = FRAME_BAD_CHECKSUM }, { .action = FRAME_PASS } },          -1,     1, false, true  },
 	};
+	/* Static slots: this test runs a few dozen servers, more than a DEFER stack holds. */
+	static mogbus_t*	ctx;
+	static int		pair[2] = { -1, -1 };
+	static int		sock = -1;
 	char name[64];
 
+	DEFER(destroy_slot, &ctx);
+	DEFER(close_slot, &pair[0]);
+	DEFER(close_slot, &pair[1]);
+	DEFER(close_slot, &sock);
+	DEFER(reset_log, NULL);
 	for (u32 m = 0; m < sizeof(modes) / sizeof(modes[0]); m++)
 	{
 		for (u32 c = 0; c < sizeof(cases) / sizeof(cases[0]); c++)
 		{
-			mogbus_t*	ctx = NULL;
-			mogbus_create(&ctx);
 			mogbus_device_t* dev = NULL;
-			mogbus_add_device(ctx, 1, "frames", &dev);
 			mogbus_point_t	p0 = holding(0, 0x1111);
 			mogbus_point_t	p1 = holding(1, 0x2222);
 			mogbus_server_options_t o = mogbus_server_options_defaults();
 			mogbus_server_t* server;
-			int		pair[2] = { -1, -1 };
 			int		fd;
 			unsigned	calls;
 
@@ -2321,6 +2333,8 @@ TEST(ApiFrameHookSeesRewritesAndDropsFramesOnEveryTransport)
 #endif
 			snprintf(name, sizeof(name), "%s %s", modes[m].name, cases[c].name);
 			test_case = name;
+			ASSERT_EQ(mogbus_create(&ctx), MOGBUS_OK);
+			mogbus_add_device(ctx, 1, "frames", &dev);
 			memset(&frame_log, 0, sizeof(frame_log));
 			memcpy(frame_log.rule, cases[c].rule, sizeof(frame_log.rule));
 			ASSERT_EQ(dev != NULL && mogbus_device_add_point(dev, &p0) == MOGBUS_OK &&
@@ -2339,8 +2353,9 @@ TEST(ApiFrameHookSeesRewritesAndDropsFramesOnEveryTransport)
 			ASSERT_EQ(server != NULL);
 			if (!modes[m].fd)
 			{
-				fd = modes[m].datagram ? ts_udp_loopback(o.port, AF_INET, 1000) :
-							 ts_connect_loopback(o.port, AF_INET, 1000);
+				sock = modes[m].datagram ? ts_udp_loopback(o.port, AF_INET, 1000) :
+							   ts_connect_loopback(o.port, AF_INET, 1000);
+				fd   = sock;
 				ASSERT_EQ(fd >= 0);
 			}
 			ASSERT_EQ(mogbus_server_set_frame_hook(NULL, frame_hook, &frame_log) != MOGBUS_OK);
@@ -2375,11 +2390,11 @@ TEST(ApiFrameHookSeesRewritesAndDropsFramesOnEveryTransport)
 			ASSERT_EQ(frame_log.calls == calls);
 
 			mogbus_set_log_sink(NULL, NULL);
-			close(fd);
 			mogbus_server_close(server);
-			if (modes[m].fd)
-				close(pair[1]);
-			mogbus_destroy(ctx);
+			close_slot(&sock);
+			close_slot(&pair[0]);
+			close_slot(&pair[1]);
+			destroy_slot(&ctx);
 		}
 	}
 	test_case = 0;
@@ -2428,6 +2443,7 @@ TEST(ApiServersServeTheirAssignedDevicesTogether)
 {
 	mogbus_t*	ctx = NULL;
 	mogbus_create(&ctx);
+	DEFER(ts_defer_destroy, ctx);
 	mogbus_device_t* one;
 	mogbus_device_t* two;
 	mogbus_point_t	p1 = holding(0, 11);
@@ -2496,7 +2512,9 @@ TEST(ApiServersServeTheirAssignedDevicesTogether)
 	ASSERT_EQ(mogbus_server_create(ctx, &a, &(mogbus_server_t*){ NULL }) != MOGBUS_OK && strstr(mogbus_last_error(ctx), "already exists") != NULL);
 
 	tcp = ts_connect_loopback(a.port, AF_INET, 1000);
+	DEFER(ts_defer_close_fd, TS_FD(tcp));
 	udp = ts_udp_loopback(b.port, AF_INET, 1000);
+	DEFER(ts_defer_close_fd, TS_FD(udp));
 	ASSERT_EQ(tcp >= 0 && udp >= 0);
 
 	/* One mogbus_step() serves both transports; unit 1 is on both, unit 2 only on UDP. */
@@ -2517,9 +2535,6 @@ TEST(ApiServersServeTheirAssignedDevicesTogether)
 	mogbus_stop(ctx);
 	ASSERT_EQ(mogbus_step(ctx, 0), MOGBUS_STEP_DONE);
 	ASSERT_EQ(mogbus_run(ctx), 0);
-	close(tcp);
-	close(udp);
-	mogbus_destroy(ctx);
 }
 
 #if WITH_CONFIG
@@ -2530,6 +2545,7 @@ TEST(ApiLoadsSeveralServersFromAConfig)
 	int		cfd = mkstemp(path);
 	mogbus_t*	ctx = NULL;
 	mogbus_create(&ctx);
+	DEFER(ts_defer_destroy, ctx);
 	mogbus_server_options_t o;
 	mogbus_server_t* s0;
 	mogbus_server_t* s1;
@@ -2539,6 +2555,8 @@ TEST(ApiLoadsSeveralServersFromAConfig)
 	int		tcp;
 	int		udp;
 
+	DEFER(ts_defer_close_fd, TS_FD(cfd));
+	ts_defer_remove(path);
 	ASSERT_EQ(cfd >= 0 && ctx != NULL);
 	ASSERT_EQ(mogbus_config_server_count(ctx), 0);
 	snprintf(text, sizeof(text),
@@ -2548,7 +2566,6 @@ TEST(ApiLoadsSeveralServersFromAConfig)
 		 "(device (name \"b\") (unit-id 1) (servers \"u\") (holding 0 (static 6)))\n",
 		 tcp_port, udp_port);
 	ASSERT_EQ(write(cfd, text, strlen(text)), (ssize_t)strlen(text));
-	close(cfd);
 
 	ASSERT_EQ(mogbus_load_config(ctx, path), MOGBUS_OK);
 	ASSERT_EQ(mogbus_config_server_count(ctx), 2);
@@ -2567,14 +2584,12 @@ TEST(ApiLoadsSeveralServersFromAConfig)
 	mogbus_server_create_from_config_at(ctx, 1, &s1);
 	ASSERT_EQ(s0 != NULL && s1 != NULL);
 	tcp = ts_connect_loopback(tcp_port, AF_INET, 1000);
+	DEFER(ts_defer_close_fd, TS_FD(tcp));
 	udp = ts_udp_loopback(udp_port, AF_INET, 1000);
+	DEFER(ts_defer_close_fd, TS_FD(udp));
 	ASSERT_EQ(tcp >= 0 && udp >= 0);
 	ASSERT_EQ(mbap_read(ctx, tcp, false, 1, &exception), 5);
 	ASSERT_EQ(mbap_read(ctx, udp, true, 1, &exception), 6);
-	close(tcp);
-	close(udp);
-	mogbus_destroy(ctx);
-	unlink(path);
 }
 #endif
 
@@ -2647,7 +2662,7 @@ TEST(ApiConnectionHookReportsOpenAndCloseOnTcpTransports)
 
 	for (u32 m = 0; m < ARRAY_COUNT(modes); m++)
 	{
-		mogbus_t*		ctx = NULL;
+		static mogbus_t*	ctx;
 		mogbus_device_t*	dev = NULL;
 		mogbus_point_t		p0  = holding(0, 0x1111);
 		mogbus_server_options_t	o   = mogbus_server_options_defaults();
@@ -2655,10 +2670,11 @@ TEST(ApiConnectionHookReportsOpenAndCloseOnTcpTransports)
 		char			peer[64];
 		char			peer2[64];
 		uint64_t		id1;
-		int			c1, c2, c3, c4;
+		static int		c1 = -1, c2 = -1, c3 = -1, c4 = -1;
 
 		test_case = modes[m].name;
 		memset(&conn_log, 0, sizeof(conn_log));
+		DEFER(destroy_slot, &ctx);
 		ASSERT_EQ(mogbus_create(&ctx) == MOGBUS_OK);
 		ASSERT_EQ(mogbus_add_device(ctx, 1, "conn", &dev) == MOGBUS_OK && mogbus_device_add_point(dev, &p0) == MOGBUS_OK);
 		o.mode            = modes[m].mode;
@@ -2671,6 +2687,7 @@ TEST(ApiConnectionHookReportsOpenAndCloseOnTcpTransports)
 
 		/* Open, then the client leaves. */
 		c1 = ts_connect_loopback(o.port, AF_INET, 1000);
+		DEFER(close_slot, &c1);
 		ASSERT_EQ(c1 >= 0);
 		conn_local_peer(c1, peer, sizeof(peer));
 		ASSERT_EQ(conn_wait(server, 1));
@@ -2680,13 +2697,14 @@ TEST(ApiConnectionHookReportsOpenAndCloseOnTcpTransports)
 		id1 = conn_log.ev[0].id;
 		ASSERT_EQ(frame_roundtrip(server, modes[m].mode, c1) == 0x1111);
 		ASSERT_EQ(conn_log.n == 1);
-		close(c1);
+		close_slot(&c1);
 		ASSERT_EQ(conn_wait(server, 2));
 		ASSERT_EQ(!conn_log.ev[1].connected && conn_log.ev[1].id == id1 && conn_log.ev[1].reason == MOGBUS_CLOSE_PEER);
 		ASSERT_EQ(strcmp(conn_log.ev[1].peer, peer) == 0);
 
 		/* The slot is reused by the next client: a new id; it idles out. */
 		c2 = ts_connect_loopback(o.port, AF_INET, 1000);
+		DEFER(close_slot, &c2);
 		ASSERT_EQ(c2 >= 0);
 		conn_local_peer(c2, peer2, sizeof(peer2));
 		ASSERT_EQ(conn_wait(server, 3));
@@ -2694,20 +2712,22 @@ TEST(ApiConnectionHookReportsOpenAndCloseOnTcpTransports)
 		ASSERT_EQ(conn_wait(server, 4));
 		ASSERT_EQ(!conn_log.ev[3].connected && conn_log.ev[3].id == conn_log.ev[2].id);
 		ASSERT_EQ(conn_log.ev[3].reason == MOGBUS_CLOSE_IDLE_TIMEOUT);
-		close(c2);
+		close_slot(&c2);
 
 		/* A connection made while no hook is installed is never announced, nor is its close. */
 		ASSERT_EQ(mogbus_server_set_connection_hook(server, NULL, NULL) == MOGBUS_OK);
 		c4 = ts_connect_loopback(o.port, AF_INET, 1000);
+		DEFER(close_slot, &c4);
 		ASSERT_EQ(c4 >= 0);
 		conn_steps(server, 100);
 		ASSERT_EQ(mogbus_server_set_connection_hook(server, conn_hook, NULL) == MOGBUS_OK);
-		close(c4);
+		close_slot(&c4);
 		conn_steps(server, 100);
 		ASSERT_EQ(conn_log.n == 4);
 
 		/* Closing the server reports the client that is still connected. */
 		c3 = ts_connect_loopback(o.port, AF_INET, 1000);
+		DEFER(close_slot, &c3);
 		ASSERT_EQ(c3 >= 0);
 		ASSERT_EQ(conn_wait(server, 5));
 		ASSERT_EQ(conn_log.ev[4].connected);
@@ -2715,8 +2735,8 @@ TEST(ApiConnectionHookReportsOpenAndCloseOnTcpTransports)
 		ASSERT_EQ(conn_log.n == 6);
 		ASSERT_EQ(!conn_log.ev[5].connected && conn_log.ev[5].id == conn_log.ev[4].id);
 		ASSERT_EQ(conn_log.ev[5].reason == MOGBUS_CLOSE_SERVER_STOP && conn_log.ev[5].server == server);
-		close(c3);
-		mogbus_destroy(ctx);
+		close_slot(&c3);
+		destroy_slot(&ctx);
 		ASSERT_EQ(conn_log.n == 6);
 	}
 	test_case = 0;
@@ -2733,19 +2753,19 @@ TEST(ApiConnectionHookAcceptsNoConnectionTransportsAndNeverFires)
 
 	memset(&conn_log, 0, sizeof(conn_log));
 	ASSERT_EQ(mogbus_create(&ctx), MOGBUS_OK);
+	DEFER(ts_defer_destroy, ctx);
 	ASSERT_EQ(mogbus_add_device(ctx, 1, "udp", &dev) == MOGBUS_OK && mogbus_device_add_point(dev, &p0) == MOGBUS_OK);
 	o.mode = MOGBUS_MODE_UDP;
 	o.port = ts_free_port();
 	ASSERT_EQ(mogbus_server_create(ctx, &o, &server), MOGBUS_OK);
 	ASSERT_EQ(mogbus_server_set_connection_hook(server, conn_hook, NULL), MOGBUS_OK);
 	fd = ts_udp_loopback(o.port, AF_INET, 1000);
+	DEFER(ts_defer_close_fd, TS_FD(fd));
 	ASSERT_EQ(fd >= 0);
 	ASSERT_EQ(frame_roundtrip(server, MOGBUS_MODE_UDP, fd), 0x1111);
-	close(fd);
 	mogbus_server_close(server);
 	ASSERT_EQ(conn_log.n, 0);
 	ASSERT_EQ(mogbus_server_set_connection_hook(server, conn_hook, NULL) != MOGBUS_OK);	/* closed */
-	mogbus_destroy(ctx);
 }
 
 #if WITH_CONFIG
@@ -2767,13 +2787,16 @@ TEST(ApiConnectionHookReportsDisconnectFault)
 		memset(&conn_log, 0, sizeof(conn_log));
 		ASSERT_EQ(write_config(path, "(device (unit-id 1) (holding 0 (static 7))\n"
 					     "  (fault (kind disconnect) (percent 100)))\n"));
-		ASSERT_EQ(mogbus_create(&ctx) == MOGBUS_OK && mogbus_load_config(ctx, path) == MOGBUS_OK);
+		ASSERT_EQ(mogbus_create(&ctx), MOGBUS_OK);
+		DEFER(ts_defer_destroy, ctx);
+		ASSERT_EQ(mogbus_load_config(ctx, path), MOGBUS_OK);
 		o.mode         = modes[m].mode;
 		o.port         = ts_free_port();
 		o.frame_gap_ms = 2;
 		ASSERT_EQ(mogbus_server_create(ctx, &o, &server) == MOGBUS_OK);
 		ASSERT_EQ(mogbus_server_set_connection_hook(server, conn_hook, NULL) == MOGBUS_OK);
 		fd = ts_connect_loopback(o.port, AF_INET, 1000);
+		DEFER(ts_defer_close_fd, TS_FD(fd));
 		ASSERT_EQ(fd >= 0);
 		ASSERT_EQ(conn_wait(server, 1));
 		ASSERT_EQ(frame_send(modes[m].mode, fd));
@@ -2782,9 +2805,6 @@ TEST(ApiConnectionHookReportsDisconnectFault)
 		ASSERT_EQ(conn_log.ev[1].reason == MOGBUS_CLOSE_DISCONNECT_FAULT);
 		conn_steps(server, 100);
 		ASSERT_EQ(conn_log.n == 2);
-		close(fd);
-		mogbus_destroy(ctx);
-		unlink(path);
 	}
 	test_case = 0;
 }
@@ -2802,19 +2822,19 @@ TEST(ApiConnectionHookReportsErrorForBadMbapHeader)
 
 	memset(&conn_log, 0, sizeof(conn_log));
 	ASSERT_EQ(mogbus_create(&ctx), MOGBUS_OK);
+	DEFER(ts_defer_destroy, ctx);
 	ASSERT_EQ(mogbus_add_device(ctx, 1, "bad", &dev) == MOGBUS_OK && mogbus_device_add_point(dev, &p0) == MOGBUS_OK);
 	o.port = ts_free_port();
 	ASSERT_EQ(mogbus_server_create(ctx, &o, &server), MOGBUS_OK);
 	ASSERT_EQ(mogbus_server_set_connection_hook(server, conn_hook, NULL), MOGBUS_OK);
 	fd = ts_connect_loopback(o.port, AF_INET, 1000);
+	DEFER(ts_defer_close_fd, TS_FD(fd));
 	ASSERT_EQ(fd >= 0);
 	ASSERT_EQ(conn_wait(server, 1));
 	ASSERT_EQ(ts_send_socket(fd, bad, sizeof(bad)));
 	ASSERT_EQ(conn_wait(server, 2));
 	ASSERT_EQ(!conn_log.ev[1].connected && conn_log.ev[1].id == conn_log.ev[0].id);
 	ASSERT_EQ(conn_log.ev[1].reason, MOGBUS_CLOSE_ERROR);
-	close(fd);
-	mogbus_destroy(ctx);
 }
 
 #if WITH_TLS
@@ -2830,6 +2850,7 @@ TEST(ApiConnectionHookReportsTlsHandshakeFailureAndTimeout)
 
 	memset(&conn_log, 0, sizeof(conn_log));
 	ASSERT_EQ(mogbus_create(&ctx), MOGBUS_OK);
+	DEFER(ts_defer_destroy, ctx);
 	ASSERT_EQ(mogbus_add_device(ctx, 1, "tls", &dev) == MOGBUS_OK && mogbus_device_add_point(dev, &p0) == MOGBUS_OK);
 	o.port                           = ts_free_port();
 	o.tls_enabled                    = true;
@@ -2842,22 +2863,21 @@ TEST(ApiConnectionHookReportsTlsHandshakeFailureAndTimeout)
 
 	/* Plaintext instead of a ClientHello. */
 	fd = ts_connect_loopback(o.port, AF_INET, 1000);
+	DEFER(ts_defer_close_fd, TS_FD(fd));
 	ASSERT_EQ(fd >= 0);
 	ASSERT_EQ(conn_wait(server, 1));
 	ASSERT_EQ(ts_send_socket(fd, garbage, sizeof(garbage) - 1));
 	ASSERT_EQ(conn_wait(server, 2));
 	ASSERT_EQ(!conn_log.ev[1].connected && conn_log.ev[1].id == conn_log.ev[0].id);
 	ASSERT_EQ(conn_log.ev[1].reason, MOGBUS_CLOSE_TLS);
-	close(fd);
 
 	/* Silence past the handshake timeout. */
 	fd = ts_connect_loopback(o.port, AF_INET, 1000);
+	DEFER(ts_defer_close_fd, TS_FD(fd));
 	ASSERT_EQ(fd >= 0);
 	ASSERT_EQ(conn_wait(server, 3));
 	ASSERT_EQ(conn_wait(server, 4));
 	ASSERT_EQ(!conn_log.ev[3].connected && conn_log.ev[3].id == conn_log.ev[2].id);
 	ASSERT_EQ(conn_log.ev[3].id != conn_log.ev[0].id && conn_log.ev[3].reason == MOGBUS_CLOSE_TLS);
-	close(fd);
-	mogbus_destroy(ctx);
 }
 #endif
