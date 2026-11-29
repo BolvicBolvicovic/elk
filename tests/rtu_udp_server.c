@@ -2,9 +2,9 @@
 #include "vtest.h"
 #include "modbus/bytes.h"
 #include "modbus/pdu.h"
-#include "modbus/rtu.h"
 #include "os/os_time.h"
 #include "tests/tests_utils/test_support.h"
+#include "modbus/rtu.h"
 #include "tests/tests_utils/udp_framing.h"
 #include <stdio.h>
 #include <stdlib.h>

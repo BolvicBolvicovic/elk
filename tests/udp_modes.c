@@ -4,6 +4,8 @@
 #include "modbus/mbap.h"
 #include "modbus/pdu.h"
 #include "tests/tests_utils/test_support.h"
+#include "modbus/ascii.h"
+#include "modbus/rtu.h"
 #include "tests/tests_utils/udp_framing.h"
 #include <stdio.h>
 #include <stdlib.h>
