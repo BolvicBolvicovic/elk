@@ -1,4 +1,5 @@
 #include "vtest.h"
+#include "tests/tests_utils/test_support.h"
 #include "tests/tests_utils/test_case.h"
 #include "build_config.h"
 #include "config/config.h"
@@ -861,10 +862,10 @@ TEST(ConfigMissingFileIsAnError)
 	arena_t*	persist = ARENA_ALLOC();
 	arena_t*	scratch = ARENA_ALLOC();
 
+	DEFER(ts_defer_arena_release, persist);
+	DEFER(ts_defer_arena_release, scratch);
 	ASSERT_FAILURE(config_load(persist, scratch, "/nonexistent/file.scm", &config));
 	ASSERT_EQ(strstr(config.error, "cannot read") != NULL);
-	arena_release(persist);
-	arena_release(scratch);
 }
 
 TEST(ConfigBoolWords)

@@ -58,6 +58,7 @@ TEST(ToolboxSetAndClearFaultChangeTheResponse)
 {
 	mogbus_t*		ctx = NULL;
 	mogbus_device_t*	dev = new_device(&ctx);
+	DEFER(ts_defer_destroy, ctx);
 	mogbus_device_info_t	info;
 	mogbus_fault_t		f = mogbus_fault_defaults(MOGBUS_FAULT_EXCEPTION);
 	mogbus_point_t		p = { .space = MOGBUS_HOLDING, .address = 0, .type = MOGBUS_TYPE_U16, .value = 7 };
@@ -99,13 +100,13 @@ TEST(ToolboxSetAndClearFaultChangeTheResponse)
 	ASSERT_EQ(decide(dev, READ_HOLDING, sizeof(READ_HOLDING)).exception_code, 0);
 	ASSERT_EQ(mogbus_device_info(dev, &info) && !info.faults[MOGBUS_FAULT_EXCEPTION].present);
 	ASSERT_EQ(mogbus_device_clear_fault(dev, MOGBUS_FAULT_EXCEPTION), MOGBUS_OK);	/* idempotent */
-	mogbus_destroy(ctx);
 }
 
 TEST(ToolboxFaultScheduleFiresForItsCountOnly)
 {
 	mogbus_t*		ctx = NULL;
 	mogbus_device_t*	dev = new_device(&ctx);
+	DEFER(ts_defer_destroy, ctx);
 	mogbus_fault_t		f = mogbus_fault_defaults(MOGBUS_FAULT_DROP);
 	mogbus_device_info_t	info;
 	mogbus_point_t		p = { .space = MOGBUS_HOLDING, .address = 0, .type = MOGBUS_TYPE_U16 };
@@ -120,7 +121,6 @@ TEST(ToolboxFaultScheduleFiresForItsCountOnly)
 	ASSERT_EQ(decide(dev, READ_HOLDING, sizeof(READ_HOLDING)).drop);
 	ASSERT_EQ(decide(dev, READ_HOLDING, sizeof(READ_HOLDING)).drop);
 	ASSERT_EQ(!decide(dev, READ_HOLDING, sizeof(READ_HOLDING)).drop);
-	mogbus_destroy(ctx);
 }
 
 TEST(ToolboxSetFaultRejectsInvalidFaults)
@@ -149,6 +149,7 @@ TEST(ToolboxSetFaultRejectsInvalidFaults)
 	};
 	mogbus_t*		ctx = NULL;
 	mogbus_device_t*	dev = new_device(&ctx);
+	DEFER(ts_defer_destroy, ctx);
 	mogbus_fault_t		f;
 
 	ASSERT_EQ(dev != NULL);
@@ -175,13 +176,13 @@ TEST(ToolboxSetFaultRejectsInvalidFaults)
 	ASSERT_EQ(mogbus_device_set_fault(dev, MOGBUS_FAULT_DROP, NULL), MOGBUS_ERR_INVALID);
 	ASSERT_EQ(mogbus_device_clear_fault(dev, MOGBUS_FAULT_KIND_COUNT), MOGBUS_ERR_INVALID);
 	ASSERT_EQ(mogbus_device_clear_fault(NULL, MOGBUS_FAULT_DROP), MOGBUS_ERR_INVALID);
-	mogbus_destroy(ctx);
 }
 
 TEST(ToolboxFaultsAreCheckedAgainstTheServersOfTheDevice)
 {
 	mogbus_t*		ctx = NULL;
 	mogbus_device_t*	dev = new_device(&ctx);
+	DEFER(ts_defer_destroy, ctx);
 	mogbus_server_options_t	o = mogbus_server_options_defaults();
 	mogbus_server_t*	server = NULL;
 	mogbus_fault_t		f = mogbus_fault_defaults(MOGBUS_FAULT_DISCONNECT);
@@ -209,23 +210,21 @@ TEST(ToolboxFaultsAreCheckedAgainstTheServersOfTheDevice)
 	ASSERT_EQ(mogbus_device_set_fault(dev, MOGBUS_FAULT_DISCONNECT, &f), MOGBUS_OK);
 	fd = ts_connect_loopback(o.port, AF_INET, 1000);
 	ASSERT_EQ(fd >= 0);
+	DEFER(ts_defer_close_fd, TS_FD(fd));
 	ASSERT_EQ(ts_mbap_send(fd, 1, 7, READ_HOLDING, sizeof(READ_HOLDING)));
 	for (int i = 0; i < 50; i++)
 		(void)mogbus_server_step(server, 10);
 	ASSERT_EQ(!ts_mbap_recv(fd, 1, 7, resp, &len, 200));
-	close(fd);
 
 	ASSERT_EQ(mogbus_device_clear_fault(dev, MOGBUS_FAULT_DISCONNECT), MOGBUS_OK);
 	fd = ts_connect_loopback(o.port, AF_INET, 1000);
 	ASSERT_EQ(fd >= 0);
+	DEFER(ts_defer_close_fd, TS_FD(fd));
 	ASSERT_EQ(ts_mbap_send(fd, 1, 8, READ_HOLDING, sizeof(READ_HOLDING)));
 	for (int i = 0; i < 50; i++)
 		(void)mogbus_server_step(server, 10);
 	ASSERT_EQ(ts_mbap_recv(fd, 1, 8, resp, &len, 1000));
 	ASSERT_EQ(len == 4 && resp[2] == 0x12 && resp[3] == 0x34);
-	close(fd);
-	mogbus_server_close(server);
-	mogbus_destroy(ctx);
 }
 
 /* Reads one holding register through the Modbus path; returns the response length. */
@@ -242,6 +241,7 @@ TEST(ToolboxSineAndLagPoints)
 {
 	mogbus_t*		ctx = NULL;
 	mogbus_device_t*	dev = new_device(&ctx);
+	DEFER(ts_defer_destroy, ctx);
 	mogbus_point_t		p;
 	double			v = 0;
 
@@ -276,13 +276,13 @@ TEST(ToolboxSineAndLagPoints)
 	ASSERT_EQ(mogbus_device_point_at(dev, 2, &p) && p.kind == MOGBUS_POINT_LAG);
 	ASSERT_EQ(p.lag.target_is_point && p.lag.target_address == 1 && p.lag.tau_ms == 86400000);
 	ASSERT_EQ(p.lag.has_initial && p.lag.initial == 100 && p.lag.gain == 1);
-	mogbus_destroy(ctx);
 }
 
 TEST(ToolboxSineAndLagRejectBadParameters)
 {
 	mogbus_t*		ctx = NULL;
 	mogbus_device_t*	dev = new_device(&ctx);
+	DEFER(ts_defer_destroy, ctx);
 	mogbus_point_t		sine = { .space = MOGBUS_INPUT, .address = 0, .type = MOGBUS_TYPE_U16,
 					 .kind = MOGBUS_POINT_SINE, .sine = { .amplitude = 1, .period_ms = 1000 } };
 	mogbus_point_t		lag = { .space = MOGBUS_INPUT, .address = 0, .type = MOGBUS_TYPE_U16,
@@ -314,13 +314,13 @@ TEST(ToolboxSineAndLagRejectBadParameters)
 	lag.lag.target_address = 0;
 	lag.lag.target = 1.0 / 0.0;
 	ASSERT_EQ(mogbus_device_add_point(dev, &lag), MOGBUS_ERR_INVALID);
-	mogbus_destroy(ctx);
 }
 
 TEST(ToolboxNoiseStaysInsideItsAmplitudeAndDegradationFailsReads)
 {
 	mogbus_t*		ctx = NULL;
 	mogbus_device_t*	dev = new_device(&ctx);
+	DEFER(ts_defer_destroy, ctx);
 	mogbus_point_t		p;
 	u8			resp[MODBUS_MAX_PDU];
 	double			v = 0;
@@ -364,13 +364,13 @@ TEST(ToolboxNoiseStaysInsideItsAmplitudeAndDegradationFailsReads)
 	p = (mogbus_point_t){ .space = MOGBUS_COIL, .address = 1, .type = MOGBUS_TYPE_BOOL,
 			      .noise = { .amplitude = 1 } };
 	ASSERT_EQ(mogbus_device_add_point(dev, &p), MOGBUS_ERR_INVALID);
-	mogbus_destroy(ctx);
 }
 
 TEST(ToolboxNoiseAndDegradationRejectBadParameters)
 {
 	mogbus_t*		ctx = NULL;
 	mogbus_device_t*	dev = new_device(&ctx);
+	DEFER(ts_defer_destroy, ctx);
 	mogbus_point_t		p = { .space = MOGBUS_HOLDING, .address = 0, .type = MOGBUS_TYPE_U16 };
 
 	ASSERT_EQ(dev != NULL);
@@ -393,7 +393,6 @@ TEST(ToolboxNoiseAndDegradationRejectBadParameters)
 	p.kind = (mogbus_point_kind_t)99;
 	p.noise.amplitude = 0;
 	ASSERT_EQ(mogbus_device_add_point(dev, &p), MOGBUS_ERR_INVALID);
-	mogbus_destroy(ctx);
 }
 
 #if WITH_CONFIG
@@ -401,6 +400,7 @@ TEST(ToolboxAddFormsAddsPointsActionsAndFaults)
 {
 	mogbus_t*		ctx = NULL;
 	mogbus_device_t*	dev = new_device(&ctx);
+	DEFER(ts_defer_destroy, ctx);
 	mogbus_device_info_t	info;
 	mogbus_action_t		action;
 	mogbus_point_t		p = { .space = MOGBUS_HOLDING, .address = 0, .type = MOGBUS_TYPE_U16, .value = 5 };
@@ -424,13 +424,13 @@ TEST(ToolboxAddFormsAddsPointsActionsAndFaults)
 	/* The same kind twice is rejected like in a config; set_fault is the way to replace it. */
 	ASSERT_EQ(mogbus_device_add_forms(dev, "(fault (kind exception) (code 4))"), MOGBUS_ERR_CONFIG);
 	ASSERT_EQ(strstr(mogbus_last_error(ctx), "only one") != NULL);
-	mogbus_destroy(ctx);
 }
 
 TEST(ToolboxAddFormsRunsAMachine)
 {
 	mogbus_t*		ctx = NULL;
 	mogbus_device_t*	dev = new_device(&ctx);
+	DEFER(ts_defer_destroy, ctx);
 	mogbus_point_t		p = { .space = MOGBUS_HOLDING, .address = 0, .type = MOGBUS_TYPE_U16 };
 	double			v = 0;
 
@@ -450,13 +450,13 @@ TEST(ToolboxAddFormsRunsAMachine)
 	ASSERT_EQ(mogbus_device_get_value(dev, MOGBUS_HOLDING, 1, &v) == MOGBUS_OK && v == 3);
 	usleep(100000);
 	ASSERT_EQ(mogbus_device_get_value(dev, MOGBUS_HOLDING, 0, &v) == MOGBUS_OK && (v == 1 || v == 2));
-	mogbus_destroy(ctx);
 }
 
 TEST(ToolboxAddFormsRejectsWhatTheDeviceAlreadyHas)
 {
 	mogbus_t*		ctx = NULL;
 	mogbus_device_t*	dev = new_device(&ctx);
+	DEFER(ts_defer_destroy, ctx);
 	mogbus_point_t		p = { .space = MOGBUS_HOLDING, .address = 0, .type = MOGBUS_TYPE_U16 };
 	mogbus_device_info_t	info;
 
@@ -472,13 +472,13 @@ TEST(ToolboxAddFormsRejectsWhatTheDeviceAlreadyHas)
 	ASSERT_EQ(mogbus_device_add_forms(NULL, "(holding 2)"), MOGBUS_ERR_INVALID);
 	ASSERT_EQ(mogbus_device_info(dev, &info) && info.unit_id == 1 && info.point_count[MOGBUS_HOLDING] == 1);
 	ASSERT_EQ(mogbus_device_add_forms(dev, ""), MOGBUS_OK);
-	mogbus_destroy(ctx);
 }
 
 TEST(ToolboxAddFormsTakesTopLevelDefineAction)
 {
 	mogbus_t*		ctx = NULL;
 	mogbus_device_t*	dev = new_device(&ctx);
+	DEFER(ts_defer_destroy, ctx);
 	mogbus_action_t		action;
 
 	ASSERT_EQ(dev != NULL);
@@ -487,12 +487,12 @@ TEST(ToolboxAddFormsTakesTopLevelDefineAction)
 	ASSERT_EQ(mogbus_device_action_at(dev, 0, &action) && !action.on_write && strcmp(action.name, "bump") == 0);
 	ASSERT_EQ(action.param_count == 1 && strcmp(action.params[0].name, "step") == 0 &&
 		  action.params[0].number == 5);
-	mogbus_destroy(ctx);
 }
 TEST(ToolboxAddFormsNamesTheRemotesOfTheContext)
 {
 	mogbus_t*		ctx = NULL;
 	mogbus_device_t*	dev = new_device(&ctx);
+	DEFER(ts_defer_destroy, ctx);
 	mogbus_client_options_t	o   = mogbus_client_options_defaults();
 	mogbus_remote_info_t	info;
 	static const u8		write[] = { FC_WRITE_SINGLE_REGISTER, 0x00, 0x00, 0x00, 0x2A };
@@ -510,17 +510,16 @@ TEST(ToolboxAddFormsNamesTheRemotesOfTheContext)
 	ASSERT_EQ(handle(dev, write, sizeof(write), resp, &decision), sizeof(write));
 	ASSERT_EQ(mogbus_remote_info(ctx, "plc", &info), MOGBUS_OK);
 	ASSERT_EQ(info.queued + info.sent, 1);
-	mogbus_destroy(ctx);
 }
 #else
 TEST(ToolboxAddFormsNeedsConfigSupport)
 {
 	mogbus_t*		ctx = NULL;
 	mogbus_device_t*	dev = new_device(&ctx);
+	DEFER(ts_defer_destroy, ctx);
 
 	ASSERT_EQ(dev != NULL);
 	ASSERT_EQ(mogbus_device_add_forms(dev, "(holding 1 (static 7))"), MOGBUS_ERR_UNSUPPORTED);
 	ASSERT_EQ(strstr(mogbus_last_error(ctx), "WITH_CONFIG") != NULL);
-	mogbus_destroy(ctx);
 }
 #endif

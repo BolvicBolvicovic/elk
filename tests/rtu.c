@@ -1,4 +1,5 @@
 #include "vtest.h"
+#include "tests/tests_utils/test_support.h"
 #include "modbus/rtu.h"
 #include "modbus/pdu.h"
 #include "net/rtu_framer.h"
@@ -109,6 +110,7 @@ TEST(RtuEncodeRejectsOversizedPdu)
 TEST(RtuChecksumCorruptDamagesCrcButNotPdu)
 {
 	arena_t*		arena = ARENA_ALLOC();
+	DEFER(ts_defer_arena_release, arena);
 	device_t*		dev   = device_new(arena, 0);
 	point_t			p     = { 0 };
 	rtu_framer_t		framer;
@@ -149,12 +151,12 @@ TEST(RtuChecksumCorruptDamagesCrcButNotPdu)
 	ASSERT_EQ(framer.pending.buf[expected_len - 1], (u8)(expected[expected_len - 1] ^ 0xFF));
 	ASSERT_FAILURE(modbus_rtu_decode(framer.pending.buf, framer.pending.len,
 					 &addr, &pdu, &pdu_len));
-	arena_release(arena);
 }
 
 TEST(RtuPduCorruptKeepsValidCrcWithWrongData)
 {
 	arena_t*		arena = ARENA_ALLOC();
+	DEFER(ts_defer_arena_release, arena);
 	device_t*		dev   = device_new(arena, 0);
 	point_t			p     = { 0 };
 	rng_t			rng;
@@ -188,7 +190,6 @@ TEST(RtuPduCorruptKeepsValidCrcWithWrongData)
 	ASSERT_SUCCESS(modbus_rtu_decode(frame, frame_len, &addr, &pdu, &pdu_len));
 	ASSERT_EQ(addr == 1 && pdu_len == resp_len);
 	ASSERT_EQ(pdu, resp, resp_len);
-	arena_release(arena);
 }
 
 TEST(RtuRequestLenSupportedFunctionCodes)
@@ -274,6 +275,7 @@ TEST(RtuMei13FrameDispatchedAsCanopen)
 {
 	static const u8	obj[] = { 0x11, 0x22, 0x33, 0x44 };
 	arena_t*	arena = ARENA_ALLOC();
+	DEFER(ts_defer_arena_release, arena);
 	device_t*	dev   = device_new(arena, 0);
 	const u8	pdu[] = { FC_ENCAPSULATED_INTERFACE_TRANSPORT, 0x0D, 0x00, 0x00,
 			  0x05, 0x60, 0x41, 0x00, 0x00, 0x00, 0x00, 0x01 };
@@ -297,7 +299,6 @@ TEST(RtuMei13FrameDispatchedAsCanopen)
 	ASSERT_EQ(modbus_handle_pdu(dev, 0, decoded, pdu_len, resp), 13);
 	ASSERT_EQ(resp[0] == FC_ENCAPSULATED_INTERFACE_TRANSPORT && resp[1] == 0x0D);
 	ASSERT_EQ(resp[10] == 0x00 && resp[11] == 0x01 && resp[12] == 0x11);
-	arena_release(arena);
 }
 
 TEST(RtuCoalescedVariableLengthMei13Frames)

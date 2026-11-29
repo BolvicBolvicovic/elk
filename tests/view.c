@@ -1,5 +1,6 @@
 /* The live register view: the table drawn for a fake terminal size and the line output. */
 #include "vtest.h"
+#include "tests/tests_utils/test_support.h"
 #include "mogbus.h"
 #include "view/view.h"
 #include <stdio.h>
@@ -38,6 +39,7 @@ TEST(ViewTableShowsHeaderRateAndPoints)
 	view_t		view = { .interval_ms = 250, .table = true };
 
 	mogbus_create(&ctx);
+	DEFER(ts_defer_destroy, ctx);
 	devices[0] = make_device(ctx, 7, 3);
 	view_render_table(&view, devices, 1, 24, 80, 1000, out, sizeof(out));
 	ASSERT_EQ(strstr(out, "mogbus  1 device, 3 points  refresh 250 ms, achieved -") != NULL);
@@ -52,7 +54,6 @@ TEST(ViewTableShowsHeaderRateAndPoints)
 	view_render_table(&view, devices, 1, 24, 80, 1500, out, sizeof(out));
 	ASSERT_EQ(strncmp(out, "\r\x1b[4A", 5) == 0);
 	ASSERT_EQ(strstr(out, "achieved 2.00/s") != NULL);
-	mogbus_destroy(ctx);
 }
 
 TEST(ViewTableFitsTheTerminalHeight)
@@ -63,13 +64,13 @@ TEST(ViewTableFitsTheTerminalHeight)
 	view_t		view = { .interval_ms = 1000, .table = true };
 
 	mogbus_create(&ctx);
+	DEFER(ts_defer_destroy, ctx);
 	devices[0] = make_device(ctx, 1, 40);
 	view_render_table(&view, devices, 1, 10, 80, 1000, out, sizeof(out));
 	ASSERT_EQ(view.height, 10);
 	ASSERT_EQ(count_char(out, '\n'), 9);
 	ASSERT_EQ(strstr(out, "... 33 more points") != NULL);
 	ASSERT_EQ(strstr(out, "holding       6  u16") != NULL && strstr(out, "holding       7  u16") == NULL);
-	mogbus_destroy(ctx);
 }
 
 TEST(ViewTableCutsLinesToTheWidthAndKeepsALogPane)
@@ -80,6 +81,7 @@ TEST(ViewTableCutsLinesToTheWidthAndKeepsALogPane)
 	view_t		view = { .interval_ms = 1000, .table = true };
 
 	mogbus_create(&ctx);
+	DEFER(ts_defer_destroy, ctx);
 	devices[0] = make_device(ctx, 1, 2);
 	snprintf(view.log[0], VIEW_LOG_WIDTH, "[warn] something went wrong");
 	view.log_count = 1;
@@ -94,7 +96,6 @@ TEST(ViewTableCutsLinesToTheWidthAndKeepsALogPane)
 	view.pane = 0;
 	view_render_close(&view, out, sizeof(out));
 	ASSERT_EQ(out, "\n\x1b[?25h");
-	mogbus_destroy(ctx);
 }
 
 TEST(ViewShowsPointNotes)
@@ -114,6 +115,7 @@ TEST(ViewShowsPointNotes)
 	size_t		n;
 
 	mogbus_create(&ctx);
+	DEFER(ts_defer_destroy, ctx);
 	mogbus_add_device(ctx, 2, "d", &dev);
 	ASSERT_EQ(mogbus_device_add_point(dev, &p), MOGBUS_OK);
 	ASSERT_EQ(mogbus_device_add_point(dev, &q), MOGBUS_OK);
@@ -137,7 +139,6 @@ TEST(ViewShowsPointNotes)
 	p.address = 9;
 	p.note = "01234567890123456789012345678901234567890123456789012345678901230123456789012345678901234567890123456789012345678901234567890123";
 	ASSERT_EQ(mogbus_device_add_point(dev, &p) != MOGBUS_OK);
-	mogbus_destroy(ctx);
 }
 
 TEST(ViewLinesPrintTheSnapshotThenOnlyChanges)
@@ -151,6 +152,7 @@ TEST(ViewLinesPrintTheSnapshotThenOnlyChanges)
 	size_t		n;
 
 	mogbus_create(&ctx);
+	DEFER(ts_defer_destroy, ctx);
 	devices[0] = make_device(ctx, 7, 2);
 	view_render_lines(&view, devices, 1, true, 1000, f);
 	mogbus_device_set_value((mogbus_device_t*)devices[0], MOGBUS_HOLDING, 1, 5);
@@ -161,5 +163,4 @@ TEST(ViewLinesPrintTheSnapshotThenOnlyChanges)
 	fclose(f);
 	ASSERT_EQ(strstr(text, "unit 7 holding 0 = 100\nunit 7 holding 1 = 101\nunit 7 holding 1 = 5\n") != NULL);
 	ASSERT_EQ(count_char(text, '\n'), 3);
-	mogbus_destroy(ctx);
 }

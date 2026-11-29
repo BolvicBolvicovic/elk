@@ -1,4 +1,5 @@
 #include "vtest.h"
+#include "tests/tests_utils/test_support.h"
 #include "tests/tests_utils/test_case.h"
 #include "device/machine.h"
 #include "modbus/pdu.h"
@@ -126,6 +127,7 @@ assert_exception_counters(device_t* dev, u16 exceptions, u16 busy, u16 nak)
 TEST(ReadHoldingRegisters)
 {
 	arena_t*	arena = ARENA_ALLOC();
+	DEFER(ts_defer_arena_release, arena);
 	device_t*	dev   = make_device(arena);
 	u8		req[]  = { 0x03, 0x00, 0x00, 0x00, 0x02 };
 	u8		resp[MODBUS_MAX_PDU];
@@ -133,36 +135,36 @@ TEST(ReadHoldingRegisters)
 
 	ASSERT_EQ(run(dev, req, sizeof(req), resp), sizeof(want));
 	ASSERT_EQ(resp, want, sizeof(want));
-	arena_release(arena);
 }
 
 TEST(ReadInputRegister)
 {
 	arena_t*	arena = ARENA_ALLOC();
+	DEFER(ts_defer_arena_release, arena);
 	device_t*	dev   = make_device(arena);
 	u8		req[]  = { 0x04, 0x00, 0x00, 0x00, 0x01 };
 	u8		resp[MODBUS_MAX_PDU];
 
 	ASSERT_EQ(run(dev, req, sizeof(req), resp), 4);
 	ASSERT_EQ(resp[2] == 0x00 && resp[3] == 0x07);
-	arena_release(arena);
 }
 
 TEST(ReadDiscreteInputsPacksBitsLsbFirst)
 {
 	arena_t*	arena = ARENA_ALLOC();
+	DEFER(ts_defer_arena_release, arena);
 	device_t*	dev   = make_device(arena);
 	u8		req[]  = { 0x02, 0x00, 0x00, 0x00, 0x03 };
 	u8		resp[MODBUS_MAX_PDU];
 
 	ASSERT_EQ(run(dev, req, sizeof(req), resp), 3);
 	ASSERT_EQ(resp[1] == 1 && resp[2] == 0x05);	/* on,off,on = 0b101 */
-	arena_release(arena);
 }
 
 TEST(WriteSingleCoilThenRead)
 {
 	arena_t*	arena = ARENA_ALLOC();
+	DEFER(ts_defer_arena_release, arena);
 	device_t*	dev   = make_device(arena);
 	u8		write[] = { 0x05, 0x00, 0x03, 0xFF, 0x00 };
 	u8		read[]  = { 0x01, 0x00, 0x00, 0x00, 0x0A };
@@ -172,24 +174,24 @@ TEST(WriteSingleCoilThenRead)
 	ASSERT_EQ(resp, write, 5);
 	ASSERT_EQ(run(dev, read, sizeof(read), resp), 4);
 	ASSERT_EQ(resp[1] == 2 && resp[2] == 0x08 && resp[3] == 0x00);
-	arena_release(arena);
 }
 
 TEST(WriteSingleCoilRejectsOddValue)
 {
 	arena_t*	arena = ARENA_ALLOC();
+	DEFER(ts_defer_arena_release, arena);
 	device_t*	dev   = make_device(arena);
 	u8		req[]  = { 0x05, 0x00, 0x00, 0x12, 0x34 };
 	u8		resp[MODBUS_MAX_PDU];
 
 	ASSERT_EQ(run(dev, req, sizeof(req), resp), 2);
 	ASSERT_EQ(resp[0] == 0x85 && resp[1] == EXC_ILLEGAL_DATA_VALUE);
-	arena_release(arena);
 }
 
 TEST(WriteMultipleRegisters)
 {
 	arena_t*	arena = ARENA_ALLOC();
+	DEFER(ts_defer_arena_release, arena);
 	device_t*	dev   = make_device(arena);
 	u8		write[] = { 0x10, 0x00, 0x00, 0x00, 0x02, 0x04, 0xAA, 0xBB, 0xCC, 0xDD };
 	u8		read[]  = { 0x03, 0x00, 0x00, 0x00, 0x02 };
@@ -199,12 +201,12 @@ TEST(WriteMultipleRegisters)
 	ASSERT_EQ(resp[0] == 0x10 && resp[4] == 0x02);
 	run(dev, read, sizeof(read), resp);
 	ASSERT_EQ(resp[2] == 0xAA && resp[3] == 0xBB && resp[4] == 0xCC && resp[5] == 0xDD);
-	arena_release(arena);
 }
 
 TEST(WriteMultipleCoils)
 {
 	arena_t*	arena = ARENA_ALLOC();
+	DEFER(ts_defer_arena_release, arena);
 	device_t*	dev   = make_device(arena);
 	u8		write[] = { 0x0F, 0x00, 0x00, 0x00, 0x0A, 0x02, 0xFF, 0x01 };
 	u8		read[]  = { 0x01, 0x00, 0x00, 0x00, 0x0A };
@@ -213,36 +215,36 @@ TEST(WriteMultipleCoils)
 	ASSERT_EQ(run(dev, write, sizeof(write), resp), 5);
 	run(dev, read, sizeof(read), resp);
 	ASSERT_EQ(resp[2] == 0xFF && resp[3] == 0x01);
-	arena_release(arena);
 }
 
 TEST(WriteToReadOnlyTableIsAnAddressError)
 {
 	arena_t*	arena = ARENA_ALLOC();
+	DEFER(ts_defer_arena_release, arena);
 	device_t*	dev   = make_device(arena);
 	u8		req[]  = { 0x06, 0x00, 0x05, 0x00, 0x01 };	/* holding 5 is not defined */
 	u8		resp[MODBUS_MAX_PDU];
 
 	ASSERT_EQ(run(dev, req, sizeof(req), resp), 2);
 	ASSERT_EQ(resp[0] == 0x86 && resp[1] == EXC_ILLEGAL_DATA_ADDRESS);
-	arena_release(arena);
 }
 
 TEST(ReadUndefinedAddressIsAnAddressError)
 {
 	arena_t*	arena = ARENA_ALLOC();
+	DEFER(ts_defer_arena_release, arena);
 	device_t*	dev   = make_device(arena);
 	u8		req[]  = { 0x03, 0x00, 0x01, 0x00, 0x02 };	/* 1 ok, 2 undefined */
 	u8		resp[MODBUS_MAX_PDU];
 
 	ASSERT_EQ(run(dev, req, sizeof(req), resp), 2);
 	ASSERT_EQ(resp[0] == 0x83 && resp[1] == EXC_ILLEGAL_DATA_ADDRESS);
-	arena_release(arena);
 }
 
 TEST(QuantityLimitsAreValueErrors)
 {
 	arena_t*	arena = ARENA_ALLOC();
+	DEFER(ts_defer_arena_release, arena);
 	device_t*	dev   = make_device(arena);
 	u8		zero[]  = { 0x03, 0x00, 0x00, 0x00, 0x00 };
 	u8		big[]   = { 0x03, 0x00, 0x00, 0x00, 0x7E };	/* 126 > 125 */
@@ -252,12 +254,12 @@ TEST(QuantityLimitsAreValueErrors)
 	ASSERT_EQ(resp[0] == 0x83 && resp[1] == EXC_ILLEGAL_DATA_VALUE);
 	run(dev, big, sizeof(big), resp);
 	ASSERT_EQ(resp[0] == 0x83 && resp[1] == EXC_ILLEGAL_DATA_VALUE);
-	arena_release(arena);
 }
 
 TEST(ShortOrMismatchedRequestsAreValueErrors)
 {
 	arena_t*	arena = ARENA_ALLOC();
+	DEFER(ts_defer_arena_release, arena);
 	device_t*	dev   = make_device(arena);
 	u8		short_req[]   = { 0x03, 0x00 };
 	u8		bad_count[]   = { 0x10, 0x00, 0x00, 0x00, 0x02, 0x02, 0x00, 0x01 };	/* bytes != 2*qty */
@@ -267,19 +269,18 @@ TEST(ShortOrMismatchedRequestsAreValueErrors)
 	ASSERT_EQ(resp[0] == 0x83 && resp[1] == EXC_ILLEGAL_DATA_VALUE);
 	run(dev, bad_count, sizeof(bad_count), resp);
 	ASSERT_EQ(resp[0] == 0x90 && resp[1] == EXC_ILLEGAL_DATA_VALUE);
-	arena_release(arena);
 }
 
 TEST(UnknownFunctionIsIllegalFunction)
 {
 	arena_t*	arena = ARENA_ALLOC();
+	DEFER(ts_defer_arena_release, arena);
 	device_t*	dev   = make_device(arena);
 	u8		req[]  = { 0x44, 0x00, 0x01, 0x00 };
 	u8		resp[MODBUS_MAX_PDU];
 
 	ASSERT_EQ(run(dev, req, sizeof(req), resp), 2);
 	ASSERT_EQ(resp[0] == 0xC4 && resp[1] == EXC_ILLEGAL_FUNCTION);
-	arena_release(arena);
 }
 
 typedef enum {
@@ -463,6 +464,7 @@ TEST(ReadExceptionStatusAndReportServerId)
 TEST(ReportServerIdAcceptsMaxAdditionalData)
 {
 	arena_t*	arena = ARENA_ALLOC();
+	DEFER(ts_defer_arena_release, arena);
 	device_t*	dev   = make_device(arena);
 	u8		req[] = { FC_REPORT_SERVER_ID };
 	u8		resp[MODBUS_MAX_PDU];
@@ -476,7 +478,6 @@ TEST(ReportServerIdAcceptsMaxAdditionalData)
 	ASSERT_EQ(resp[1], 2 + DEVICE_SERVER_ID_ADDITIONAL_DATA_MAX);
 	ASSERT_EQ(resp[2] == dev->server_id && resp[3] == dev->run_indicator);
 	ASSERT_EQ(resp + 4, dev->server_id_additional_data, DEVICE_SERVER_ID_ADDITIONAL_DATA_MAX);
-	arena_release(arena);
 }
 
 TEST(GetComEventCounterAndLog)
@@ -516,6 +517,7 @@ TEST(GetComEventCounterAndLog)
 TEST(GetComEventLogReportsMaximumEvents)
 {
 	arena_t*	arena = ARENA_ALLOC();
+	DEFER(ts_defer_arena_release, arena);
 	device_t*	dev   = make_device(arena);
 	u8		req[] = { FC_GET_COM_EVENT_LOG };
 	u8		resp[MODBUS_MAX_PDU];
@@ -532,7 +534,6 @@ TEST(GetComEventLogReportsMaximumEvents)
 	ASSERT_EQ(resp[2] == 0x00 && resp[3] == 0x00);
 	for (u32 i = 0; i < DEVICE_MAX_COM_EVENTS; i++)
 		ASSERT_EQ(resp[8 + i], (u8)(i + 1));
-	arena_release(arena);
 }
 
 #define BYTES(...) { __VA_ARGS__ }, sizeof((const u8[]){ __VA_ARGS__ })
@@ -678,6 +679,7 @@ TEST(DiagnosticsReturnQueryDataEchoesRequest)
 	};
 	static const u32 lens[] = { 5, 7 };
 	arena_t*	arena = ARENA_ALLOC();
+	DEFER(ts_defer_arena_release, arena);
 	device_t*	dev   = make_device(arena);
 	u8		resp[MODBUS_MAX_PDU];
 
@@ -686,7 +688,6 @@ TEST(DiagnosticsReturnQueryDataEchoesRequest)
 		ASSERT_EQ(run(dev, reqs[i], lens[i], resp), lens[i]);
 		ASSERT_EQ(resp, reqs[i], lens[i]);
 	}
-	arena_release(arena);
 }
 
 TEST(DiagnosticsRestartCommunicationsClearsCountersAndEventLog)
@@ -752,6 +753,7 @@ TEST(DiagnosticsRestartCommunicationsClearsCountersAndEventLog)
 TEST(DiagnosticsRejectsMalformedRequest)
 {
 	arena_t*	arena = ARENA_ALLOC();
+	DEFER(ts_defer_arena_release, arena);
 	device_t*	dev   = make_device(arena);
 	u8		short_req[] = { FC_DIAGNOSTICS, 0x00, 0x00, 0x12 };
 	u8		odd_data[]  = { FC_DIAGNOSTICS, 0x00, 0x00, 0x12, 0x34, 0x00 };
@@ -761,12 +763,12 @@ TEST(DiagnosticsRejectsMalformedRequest)
 	ASSERT_EQ(exception_response_is(resp, 2, EXC_ILLEGAL_DATA_VALUE));
 	ASSERT_EQ(run(dev, odd_data, sizeof(odd_data), resp), 2);
 	ASSERT_EQ(exception_response_is(resp, 2, EXC_ILLEGAL_DATA_VALUE));
-	arena_release(arena);
 }
 
 TEST(DiagnosticsUnsupportedSubfunctionIsIllegalFunction)
 {
 	arena_t*	arena = ARENA_ALLOC();
+	DEFER(ts_defer_arena_release, arena);
 	device_t*	dev   = make_device(arena);
 	u8		req[]  = { FC_DIAGNOSTICS, 0x00, 0x13, 0x00, 0x00 };
 	u8		vendor[] = { FC_DIAGNOSTICS, 0x00, 0x15, 0x00, 0x00 };
@@ -779,7 +781,6 @@ TEST(DiagnosticsUnsupportedSubfunctionIsIllegalFunction)
 	ASSERT_EQ(exception_response_is(resp, 2, EXC_ILLEGAL_FUNCTION));
 	ASSERT_EQ(run(dev, short_req, sizeof(short_req), resp), 2);
 	ASSERT_EQ(exception_response_is(resp, 2, EXC_ILLEGAL_FUNCTION));
-	arena_release(arena);
 }
 
 TEST(DiagnosticsReservedDataWordMustBeZero)
@@ -799,6 +800,7 @@ TEST(DiagnosticsReservedDataWordMustBeZero)
 		DIAG_SUB_CLEAR_OVERRUN_COUNTER_AND_FLAG,
 	};
 	arena_t*	arena = ARENA_ALLOC();
+	DEFER(ts_defer_arena_release, arena);
 	device_t*	dev   = make_device(arena);
 	u8		req[6];
 	u8		resp[MODBUS_MAX_PDU];
@@ -816,12 +818,12 @@ TEST(DiagnosticsReservedDataWordMustBeZero)
 	ASSERT_EQ(exception_response_is(resp, 2, EXC_ILLEGAL_DATA_VALUE));
 	ASSERT_EQ(run(dev, req, 6, resp), 2);
 	ASSERT_EQ(exception_response_is(resp, 2, EXC_ILLEGAL_DATA_VALUE));
-	arena_release(arena);
 }
 
 TEST(DiagnosticsListenOnlyMonitorsMessageCountWithoutResponses)
 {
 	arena_t*		arena = ARENA_ALLOC();
+	DEFER(ts_defer_arena_release, arena);
 	device_t*		dev   = make_device(arena);
 	rng_t			rng;
 	fault_decision_t	decision = { 0 };
@@ -865,12 +867,12 @@ TEST(DiagnosticsListenOnlyMonitorsMessageCountWithoutResponses)
 	diagnostic_request(req, DIAG_SUB_RETURN_SLAVE_MESSAGE_COUNT, 0x0000);
 	ASSERT_EQ(run(dev, req, sizeof(req), resp), 5);
 	ASSERT_EQ(get_be16(resp + 3), (u16)(count + 5));
-	arena_release(arena);
 }
 
 TEST(DiagnosticsRestartFromListenOnlyIsProcessedWithoutResponse)
 {
 	arena_t*		arena = ARENA_ALLOC();
+	DEFER(ts_defer_arena_release, arena);
 	device_t*		dev   = make_device(arena);
 	rng_t			rng;
 	fault_decision_t	decision = { 0 };
@@ -926,12 +928,12 @@ TEST(DiagnosticsRestartFromListenOnlyIsProcessedWithoutResponse)
 	decision = (fault_decision_t){ 0 };
 	ASSERT_EQ(run_request(dev, &rng, read, sizeof(read), resp, &decision), 4);
 	ASSERT_EQ(!decision.drop);
-	arena_release(arena);
 }
 
 TEST(DiagnosticsRestartCommunicationsRejectsInvalidShapeAndValue)
 {
 	arena_t*	arena = ARENA_ALLOC();
+	DEFER(ts_defer_arena_release, arena);
 	device_t*	dev   = make_device(arena);
 	u8		req[6];
 	u8		resp[MODBUS_MAX_PDU];
@@ -946,13 +948,13 @@ TEST(DiagnosticsRestartCommunicationsRejectsInvalidShapeAndValue)
 	ASSERT_EQ(exception_response_is(resp, 2, EXC_ILLEGAL_DATA_VALUE));
 	ASSERT_EQ(run(dev, req, 6, resp), 2);
 	ASSERT_EQ(exception_response_is(resp, 2, EXC_ILLEGAL_DATA_VALUE));
-	arena_release(arena);
 }
 
 TEST(DiagnosticsChangeAsciiDelimiterIsIllegalDataValue)
 {
 	static const u16	values[] = { 0x0000, 0x0023, 0x2300, 0x2323 };
 	arena_t*		arena = ARENA_ALLOC();
+	DEFER(ts_defer_arena_release, arena);
 	device_t*		dev   = make_device(arena);
 	u8			req[6];
 	u8			resp[MODBUS_MAX_PDU];
@@ -979,12 +981,12 @@ TEST(DiagnosticsChangeAsciiDelimiterIsIllegalDataValue)
 	diagnostic_request(req, DIAG_SUB_READ_DIAGNOSTIC_REGISTER, 0x0000);
 	ASSERT_EQ(run(dev, req, 5, resp), 5);
 	ASSERT_EQ(get_be16(resp + 3), 0);
-	arena_release(arena);
 }
 
 TEST(DiagnosticsClearOverrunCounterAndFlag)
 {
 	arena_t*	arena = ARENA_ALLOC();
+	DEFER(ts_defer_arena_release, arena);
 	device_t*	dev   = make_device(arena);
 	u8		req[5];
 	u8		resp[MODBUS_MAX_PDU];
@@ -1008,12 +1010,12 @@ TEST(DiagnosticsClearOverrunCounterAndFlag)
 	diagnostic_request(req, DIAG_SUB_CLEAR_OVERRUN_COUNTER_AND_FLAG, 0x0001);
 	ASSERT_EQ(run(dev, req, 5, resp), 2);
 	ASSERT_EQ(exception_response_is(resp, 2, EXC_ILLEGAL_DATA_VALUE));
-	arena_release(arena);
 }
 
 TEST(DiagnosticsClearCountersResetsAllDiagnostics)
 {
 	arena_t*	arena = ARENA_ALLOC();
+	DEFER(ts_defer_arena_release, arena);
 	device_t*	dev   = make_device(arena);
 	u8		req[5];
 	u8		resp[MODBUS_MAX_PDU];
@@ -1038,12 +1040,12 @@ TEST(DiagnosticsClearCountersResetsAllDiagnostics)
 	ASSERT_EQ(dev->diag_no_response_count == 0 && dev->diag_nak_count == 0);
 	ASSERT_EQ(dev->diag_busy_count == 0 && dev->diag_overrun_count == 0);
 	ASSERT_EQ(dev->com_event_count, 12);
-	arena_release(arena);
 }
 
 TEST(DiagnosticsCounterSubfunctionsReflectRecordedEvents)
 {
 	arena_t*	arena = ARENA_ALLOC();
+	DEFER(ts_defer_arena_release, arena);
 	device_t*	dev   = make_device(arena);
 	rng_t		rng;
 	fault_decision_t	decision = { 0 };
@@ -1105,7 +1107,6 @@ TEST(DiagnosticsCounterSubfunctionsReflectRecordedEvents)
 	diagnostic_request(req, DIAG_SUB_RETURN_BUS_CHAR_OVERRUN_COUNT, 0x0000);
 	ASSERT_EQ(run(dev, req, sizeof(req), resp), 5);
 	ASSERT_EQ(get_be16(resp + 3), 0);
-	arena_release(arena);
 }
 
 TEST(MbapHeaderRoundTripAndValidation)
@@ -1131,6 +1132,7 @@ TEST(MbapHeaderRoundTripAndValidation)
 TEST(ReadFileRecordMultipleSubRequestsExceedPduSize)
 {
 	arena_t*	arena = ARENA_ALLOC();
+	DEFER(ts_defer_arena_release, arena);
 	device_t*	dev   = device_new(arena, 0);
 	u16		data[126];
 	u8		req[2 + 7 * 35];
@@ -1156,12 +1158,12 @@ TEST(ReadFileRecordMultipleSubRequestsExceedPduSize)
 
 	ASSERT_EQ(run(dev, req, sizeof(req), resp), 2);
 	ASSERT_EQ(resp[0] == 0x94 && resp[1] == EXC_ILLEGAL_DATA_VALUE);
-	arena_release(arena);
 }
 
 TEST(MaskWriteRegisterAppliesFormulaAndEchoes)
 {
 	arena_t*	arena = ARENA_ALLOC();
+	DEFER(ts_defer_arena_release, arena);
 	device_t*	dev   = make_device(arena);
 	u8		req[]  = { FC_MASK_WRITE_REGISTER, 0x00, 0x00, 0xF2, 0x02, 0x00, 0x25 };
 	u8		read[] = { 0x03, 0x00, 0x00, 0x00, 0x01 };
@@ -1172,12 +1174,12 @@ TEST(MaskWriteRegisterAppliesFormulaAndEchoes)
 	ASSERT_EQ(resp, req, sizeof(req));
 	ASSERT_EQ(run(dev, read, sizeof(read), resp), 4);
 	ASSERT_EQ(resp[2] == 0x12 && resp[3] == 0x25);
-	arena_release(arena);
 }
 
 TEST(MaskWriteRegisterUnavailableAddressIsAddressError)
 {
 	arena_t*	arena = ARENA_ALLOC();
+	DEFER(ts_defer_arena_release, arena);
 	device_t*	dev   = make_device(arena);
 	u8		missing[]  = { FC_MASK_WRITE_REGISTER, 0x00, 0x05, 0xFF, 0xFF, 0x00, 0x00 };
 	u8		readonly[] = { FC_MASK_WRITE_REGISTER, 0x00, 0x00, 0xFF, 0xFF, 0x00, 0x00 };
@@ -1199,12 +1201,12 @@ TEST(MaskWriteRegisterUnavailableAddressIsAddressError)
 	device_add_point(dev, &p);
 	run(dev, readonly, sizeof(readonly), resp);
 	ASSERT_EQ(resp[0] == 0x96 && resp[1] == EXC_ILLEGAL_DATA_ADDRESS);
-	arena_release(arena);
 }
 
 TEST(ReadWriteMultipleRegistersRejectsMalformedRequest)
 {
 	arena_t*	arena = ARENA_ALLOC();
+	DEFER(ts_defer_arena_release, arena);
 	device_t*	dev   = make_device(arena);
 	u8		resp[MODBUS_MAX_PDU];
 	u8		short_req[] = { FC_READ_WRITE_MULTIPLE_REGISTERS, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01 };
@@ -1229,12 +1231,12 @@ TEST(ReadWriteMultipleRegistersRejectsMalformedRequest)
 	ASSERT_EQ(resp[0] == 0x97 && resp[1] == EXC_ILLEGAL_DATA_VALUE);
 	run(dev, bad_len, sizeof(bad_len), resp);
 	ASSERT_EQ(resp[0] == 0x97 && resp[1] == EXC_ILLEGAL_DATA_VALUE);
-	arena_release(arena);
 }
 
 TEST(ReadWriteMultipleRegistersUnavailableAddressIsAllOrNothing)
 {
 	arena_t*	arena = ARENA_ALLOC();
+	DEFER(ts_defer_arena_release, arena);
 	device_t*	dev   = device_new(arena, 0);
 	point_t		p     = { 0 };
 	u8		resp[MODBUS_MAX_PDU];
@@ -1275,12 +1277,12 @@ TEST(ReadWriteMultipleRegistersUnavailableAddressIsAllOrNothing)
 	out[0] = 0;
 	ASSERT_SUCCESS(device_read(dev, SPACE_HOLDING, 2, 1, out));
 	ASSERT_EQ(out[0], 30);
-	arena_release(arena);
 }
 
 TEST(ReadWriteMultipleRegistersRejectsNonHoldingTarget)
 {
 	arena_t*	arena = ARENA_ALLOC();
+	DEFER(ts_defer_arena_release, arena);
 	device_t*	dev   = device_new(arena, 0);
 	point_t		p     = { 0 };
 	u8		req[]  = {
@@ -1300,12 +1302,12 @@ TEST(ReadWriteMultipleRegistersRejectsNonHoldingTarget)
 
 	run(dev, req, sizeof(req), resp);
 	ASSERT_EQ(resp[0] == 0x97 && resp[1] == EXC_ILLEGAL_DATA_ADDRESS);
-	arena_release(arena);
 }
 
 TEST(ReadFifoQueueMaxCount)
 {
 	arena_t*	arena = ARENA_ALLOC();
+	DEFER(ts_defer_arena_release, arena);
 	device_t*	dev   = device_new(arena, 0);
 	u16		data[DEVICE_MAX_FIFO_VALUES];
 	u8		req[] = { FC_READ_FIFO_QUEUE, 0x00, 0x05 };
@@ -1321,12 +1323,12 @@ TEST(ReadFifoQueueMaxCount)
 	ASSERT_EQ(get_be16(resp + 3), DEVICE_MAX_FIFO_VALUES);
 	ASSERT_EQ(get_be16(resp + 5), 1);
 	ASSERT_EQ(get_be16(resp + 5 + 2 * (DEVICE_MAX_FIFO_VALUES - 1)), DEVICE_MAX_FIFO_VALUES);
-	arena_release(arena);
 }
 
 TEST(ReadFifoQueueUnconfiguredPointerIsAddressError)
 {
 	arena_t*	arena = ARENA_ALLOC();
+	DEFER(ts_defer_arena_release, arena);
 	device_t*	dev   = device_new(arena, 0);
 	u16		data[] = { 1 };
 	u8		req[] = { FC_READ_FIFO_QUEUE, 0x00, 0x02 };
@@ -1335,7 +1337,6 @@ TEST(ReadFifoQueueUnconfiguredPointerIsAddressError)
 	ASSERT_EQ(device_add_fifo(dev, 1, 1, data), NULL);
 	ASSERT_EQ(run(dev, req, sizeof(req), resp), 2);
 	ASSERT_EQ(resp[0] == 0x98 && resp[1] == EXC_ILLEGAL_DATA_ADDRESS);
-	arena_release(arena);
 }
 
 static void
@@ -1413,6 +1414,7 @@ TEST(CanopenUpload)
 {
 	static const u8 obj[] = { 0x11, 0x22, 0x33, 0x44 };
 	arena_t*	arena = ARENA_ALLOC();
+	DEFER(ts_defer_arena_release, arena);
 	device_t*	dev   = make_device(arena);
 	u8		req[MODBUS_MAX_PDU];
 	u8		resp[MODBUS_MAX_PDU];
@@ -1426,7 +1428,6 @@ TEST(CanopenUpload)
 	ASSERT_EQ(len, 12);
 	ASSERT_EQ(run(dev, req, len, resp), sizeof(want));
 	ASSERT_EQ(resp, want, sizeof(want));
-	arena_release(arena);
 }
 
 TEST(CanopenDownloadAndReadback)
@@ -1434,6 +1435,7 @@ TEST(CanopenDownloadAndReadback)
 	static const u8 obj[]  = { 0x11, 0x22, 0x33, 0x44 };
 	static const u8 data[] = { 0xAA, 0xBB, 0xCC };
 	arena_t*	arena = ARENA_ALLOC();
+	DEFER(ts_defer_arena_release, arena);
 	device_t*	dev   = make_device(arena);
 	u8		req[MODBUS_MAX_PDU];
 	u8		resp[MODBUS_MAX_PDU];
@@ -1453,13 +1455,13 @@ TEST(CanopenDownloadAndReadback)
 	len = canopen_req(req, 0, 0, 5, 0x6041, 0, 1, 3, NULL);
 	ASSERT_EQ(run(dev, req, len, resp), sizeof(want));
 	ASSERT_EQ(resp, want, sizeof(want));
-	arena_release(arena);
 }
 
 TEST(CanopenErrors)
 {
 	static const u8 obj[] = { 0x11, 0x22, 0x33, 0x44 };
 	arena_t*	arena = ARENA_ALLOC();
+	DEFER(ts_defer_arena_release, arena);
 	device_t*	dev   = make_device(arena);
 	u8		req[MODBUS_MAX_PDU];
 	u8		resp[MODBUS_MAX_PDU];
@@ -1493,13 +1495,13 @@ TEST(CanopenErrors)
 
 	ASSERT_EQ(run(dev, req, 2, resp), 2);
 	ASSERT_EQ(resp[0] == 0xAB && resp[1] == EXC_ILLEGAL_DATA_VALUE);
-	arena_release(arena);
 }
 
 TEST(CanopenUnsupportedOptions)
 {
 	static const u8 obj[] = { 0x11, 0x22, 0x33, 0x44 };
 	arena_t*	arena = ARENA_ALLOC();
+	DEFER(ts_defer_arena_release, arena);
 	device_t*	dev   = make_device(arena);
 	u8		req[MODBUS_MAX_PDU];
 	u8		resp[MODBUS_MAX_PDU];
@@ -1530,13 +1532,13 @@ TEST(CanopenUnsupportedOptions)
 	put_be16(req + len, 0); len += 2;
 	put_be16(req + len, 1); len += 2;
 	ASSERT_EQ(canopen_ae(resp, run(dev, req, len, resp), 0x00));
-	arena_release(arena);
 }
 
 TEST(CanopenNetworkIdEcho)
 {
 	static const u8 obj[] = { 0x11, 0x22, 0x33, 0x44 };
 	arena_t*	arena = ARENA_ALLOC();
+	DEFER(ts_defer_arena_release, arena);
 	device_t*	dev   = make_device(arena);
 	u8		req[MODBUS_MAX_PDU];
 	u8		resp[MODBUS_MAX_PDU];
@@ -1550,7 +1552,6 @@ TEST(CanopenNetworkIdEcho)
 	ASSERT_EQ(len, 13);
 	ASSERT_EQ(run(dev, req, len, resp), sizeof(want));
 	ASSERT_EQ(resp, want, sizeof(want));
-	arena_release(arena);
 }
 
 typedef enum {
@@ -1676,6 +1677,7 @@ TEST(ReadDeviceIdentificationStreamsAndSpecificObjects)
 TEST(ReadDeviceIdentificationErrors)
 {
 	arena_t*	arena = ARENA_ALLOC();
+	DEFER(ts_defer_arena_release, arena);
 	device_t*	dev   = make_device(arena);
 	u8		bad_mei[] = { FC_ENCAPSULATED_INTERFACE_TRANSPORT, 0x0F, 0x01, 0x00 };
 	u8		bad_mei_short[] = { FC_ENCAPSULATED_INTERFACE_TRANSPORT, 0x0F, 0x01 };
@@ -1708,12 +1710,12 @@ TEST(ReadDeviceIdentificationErrors)
 	ASSERT_EQ(resp[0] == 0xAB && resp[1] == EXC_ILLEGAL_DATA_ADDRESS);
 	run(dev, bad_obj, sizeof(bad_obj), resp);
 	ASSERT_EQ(resp[0] == 0xAB && resp[1] == EXC_ILLEGAL_DATA_ADDRESS);
-	arena_release(arena);
 }
 
 TEST(ReadDeviceIdentificationStreamRestartsAtObject0)
 {
 	arena_t*	arena = ARENA_ALLOC();
+	DEFER(ts_defer_arena_release, arena);
 	device_t*	dev   = make_device(arena);
 	u8		basic[] = { FC_ENCAPSULATED_INTERFACE_TRANSPORT, 0x0E, 0x01, 0x03 };
 	u8		regular[] = { FC_ENCAPSULATED_INTERFACE_TRANSPORT, 0x0E, 0x02, 0x07 };
@@ -1754,12 +1756,12 @@ TEST(ReadDeviceIdentificationStreamRestartsAtObject0)
 	assert_mei_object(resp, &off, 0x01, "mogbus");
 	assert_mei_object(resp, &off, 0x02, "1.0");
 	assert_mei_object(resp, &off, 0x04, "Simulator");
-	arena_release(arena);
 }
 
 TEST(ExceptionFaultReplacesResponseAfterProcessing)
 {
 	arena_t*		arena = ARENA_ALLOC();
+	DEFER(ts_defer_arena_release, arena);
 	device_t*		dev   = make_device(arena);
 	rng_t			rng;
 	fault_decision_t	decision = { 0 };
@@ -1779,12 +1781,12 @@ TEST(ExceptionFaultReplacesResponseAfterProcessing)
 
 	ASSERT_EQ(modbus_handle_request(dev, &rng, 0, NULL, 0, resp, &decision), 2);
 	ASSERT_EQ(resp[0] == 0x80 && resp[1] == EXC_SLAVE_DEVICE_BUSY);
-	arena_release(arena);
 }
 
 TEST(CorruptFaultFlipsPayloadAfterProcessing)
 {
 	arena_t*		arena = ARENA_ALLOC();
+	DEFER(ts_defer_arena_release, arena);
 	device_t*		dev   = make_device(arena);
 	rng_t			rng;
 	fault_decision_t	decision = { 0 };
@@ -1805,12 +1807,12 @@ TEST(CorruptFaultFlipsPayloadAfterProcessing)
 	ASSERT_EQ(resp[0] == FC_WRITE_SINGLE_REGISTER && resp[1] == (0x00 ^ 0xFF));
 	ASSERT_SUCCESS(device_read(dev, SPACE_HOLDING, 0, 1, &value));
 	ASSERT_EQ(value, 0x1122);
-	arena_release(arena);
 }
 
 TEST(FaultsAtZeroPercentLeaveResponsesUntouched)
 {
 	arena_t*		arena = ARENA_ALLOC();
+	DEFER(ts_defer_arena_release, arena);
 	device_t*		dev   = make_device(arena);
 	rng_t			rng;
 	fault_decision_t	decision = { 0 };
@@ -1829,12 +1831,12 @@ TEST(FaultsAtZeroPercentLeaveResponsesUntouched)
 	ASSERT_EQ(modbus_handle_request(dev, &rng, 0, req, sizeof(req), resp, &decision),
 		  sizeof(want));
 	ASSERT_EQ(resp, want, sizeof(want));
-	arena_release(arena);
 }
 
 TEST(MultipleFaultsCombineInOneResponse)
 {
 	arena_t*		arena = ARENA_ALLOC();
+	DEFER(ts_defer_arena_release, arena);
 	device_t*		dev   = make_device(arena);
 	rng_t			rng;
 	fault_decision_t	decision = { 0 };
@@ -1858,12 +1860,12 @@ TEST(MultipleFaultsCombineInOneResponse)
 	ASSERT_EQ(modbus_handle_request(dev, &rng, 0, req, sizeof(req), resp, &decision), 2);
 	ASSERT_EQ(decision.drop && decision.exception_code == EXC_MEMORY_PARITY_ERROR);
 	ASSERT_EQ(!decision.disconnect);
-	arena_release(arena);
 }
 
 TEST(SilentRequestSuppressesDisconnectFault)
 {
 	arena_t*		arena = ARENA_ALLOC();
+	DEFER(ts_defer_arena_release, arena);
 	device_t*		dev   = make_device(arena);
 	rng_t			rng;
 	fault_decision_t	decision = { 0 };
@@ -1879,7 +1881,6 @@ TEST(SilentRequestSuppressesDisconnectFault)
 	rng_seed(&rng, 24);
 	ASSERT_EQ(modbus_handle_request(dev, &rng, 0, read, sizeof(read), resp, &decision), 0);
 	ASSERT_EQ(decision.drop && !decision.disconnect);
-	arena_release(arena);
 }
 
 TEST(InjectedExceptionsAreCountedByCode)
@@ -1927,6 +1928,7 @@ TEST(InjectedExceptionsAreCountedByCode)
 TEST(InjectedExceptionReplacesRealExceptionAccounting)
 {
 	arena_t*		arena = ARENA_ALLOC();
+	DEFER(ts_defer_arena_release, arena);
 	device_t*		dev   = make_device(arena);
 	rng_t			rng;
 	fault_decision_t	decision = { 0 };
@@ -1938,12 +1940,12 @@ TEST(InjectedExceptionReplacesRealExceptionAccounting)
 	ASSERT_EQ(run_request(dev, &rng, bad_addr, sizeof(bad_addr), resp, &decision), 2);
 	ASSERT_EQ(resp[1], EXC_SLAVE_DEVICE_BUSY);
 	assert_exception_counters(dev, 1, 1, 0);
-	arena_release(arena);
 }
 
 TEST(InjectedExceptionOnRestartIsCounted)
 {
 	arena_t*		arena = ARENA_ALLOC();
+	DEFER(ts_defer_arena_release, arena);
 	device_t*		dev   = make_device(arena);
 	rng_t			rng;
 	fault_decision_t	decision = { 0 };
@@ -1957,12 +1959,12 @@ TEST(InjectedExceptionOnRestartIsCounted)
 	ASSERT_EQ(resp[1] == EXC_SLAVE_DEVICE_BUSY && !decision.drop);
 	ASSERT_EQ(dev->com_event_count, 0);
 	assert_exception_counters(dev, 1, 1, 0);
-	arena_release(arena);
 }
 
 TEST(InjectedExceptionInListenOnlyIsSilent)
 {
 	arena_t*		arena = ARENA_ALLOC();
+	DEFER(ts_defer_arena_release, arena);
 	device_t*		dev   = make_device(arena);
 	rng_t			rng;
 	fault_decision_t	decision = { 0 };
@@ -1983,12 +1985,12 @@ TEST(InjectedExceptionInListenOnlyIsSilent)
 
 	dev->listen_only = false; /* test-only: allow counter reads while faulted */
 	assert_exception_counters(dev, 0, 0, 0);
-	arena_release(arena);
 }
 
 TEST(CorruptFaultDoesNotCountException)
 {
 	arena_t*		arena = ARENA_ALLOC();
+	DEFER(ts_defer_arena_release, arena);
 	device_t*		dev   = make_device(arena);
 	rng_t			rng;
 	fault_decision_t	decision = { 0 };
@@ -2003,12 +2005,12 @@ TEST(CorruptFaultDoesNotCountException)
 	ASSERT_EQ(run(dev, fc11, sizeof(fc11), resp), 5);
 	ASSERT_EQ(get_be16(resp + 3), 1);
 	assert_exception_counters(dev, 0, 0, 0);
-	arena_release(arena);
 }
 
 TEST(RegisterCorruptFlipsRegisterValuesWithoutMutatingTables)
 {
 	arena_t*		arena = ARENA_ALLOC();
+	DEFER(ts_defer_arena_release, arena);
 	device_t*		dev   = make_device(arena);
 	rng_t			rng;
 	fault_decision_t	decision = { 0 };
@@ -2059,12 +2061,12 @@ TEST(RegisterCorruptFlipsRegisterValuesWithoutMutatingTables)
 
 	len = run_request(dev, &rng, coils, sizeof(coils), resp, &decision);
 	ASSERT_EQ(len == 3 && memcmp(resp, normal_coils, 3) == 0);
-	arena_release(arena);
 }
 
 TEST(SensorDisconnectFailsInputReadsOnly)
 {
 	arena_t*		arena = ARENA_ALLOC();
+	DEFER(ts_defer_arena_release, arena);
 	device_t*		dev   = make_device(arena);
 	rng_t			rng;
 	fault_decision_t	decision = { 0 };
@@ -2097,12 +2099,12 @@ TEST(SensorDisconnectFailsInputReadsOnly)
 	ASSERT_EQ(resp[0], (FC_READ_INPUT_REGISTERS | 0x80));
 	ASSERT_EQ(resp[1], EXC_ILLEGAL_DATA_ADDRESS);
 	ASSERT_EQ(decision.exception_code, 0);
-	arena_release(arena);
 }
 
 TEST(SensorDisconnectYieldsToGenericException)
 {
 	arena_t*		arena = ARENA_ALLOC();
+	DEFER(ts_defer_arena_release, arena);
 	device_t*		dev   = make_device(arena);
 	rng_t			rng;
 	fault_decision_t	decision = { 0 };
@@ -2117,12 +2119,12 @@ TEST(SensorDisconnectYieldsToGenericException)
 	ASSERT_EQ(resp[1], EXC_GATEWAY_TARGET_FAILED);
 	ASSERT_EQ(decision.exception_code, EXC_GATEWAY_TARGET_FAILED);
 	ASSERT_EQ(decision.sensor_disconnect);
-	arena_release(arena);
 }
 
 TEST(RestartFaultKeepsResponseAndResetsDeviceAfterwards)
 {
 	arena_t*		arena = ARENA_ALLOC();
+	DEFER(ts_defer_arena_release, arena);
 	device_t*		dev   = make_device(arena);
 	rng_t			rng;
 	fault_decision_t	decision = { 0 };
@@ -2150,12 +2152,12 @@ TEST(RestartFaultKeepsResponseAndResetsDeviceAfterwards)
 	ASSERT_EQ(decision.restart);
 	ASSERT_EQ(dev->message_count, 3);
 	ASSERT_EQ(dev->diag_exception_count, 5);
-	arena_release(arena);
 }
 
 TEST(RestartFaultAppliesEvenWhenResponseIsDroppedOrDelayed)
 {
 	arena_t*		arena = ARENA_ALLOC();
+	DEFER(ts_defer_arena_release, arena);
 	device_t*		dev   = make_device(arena);
 	rng_t			rng;
 	fault_decision_t	decision = { 0 };
@@ -2181,12 +2183,12 @@ TEST(RestartFaultAppliesEvenWhenResponseIsDroppedOrDelayed)
 	ASSERT_EQ(decision.restart && decision.delay_ms == 250 && !decision.drop);
 	ASSERT_SUCCESS(device_read(dev, SPACE_HOLDING, 0, 1, &out));
 	ASSERT_EQ(out, 0x1234);
-	arena_release(arena);
 }
 
 TEST(ScheduledFaultFiresThroughRepeatedRequests)
 {
 	arena_t*		arena = ARENA_ALLOC();
+	DEFER(ts_defer_arena_release, arena);
 	device_t*		dev   = make_device(arena);
 	rng_t			rng;
 	fault_decision_t	decision = { 0 };
@@ -2207,12 +2209,12 @@ TEST(ScheduledFaultFiresThroughRepeatedRequests)
 	ASSERT_EQ(!decision.drop);
 	ASSERT_EQ(run_request_at(dev, &rng, 1000, read, sizeof(read), resp, &decision), 4);
 	ASSERT_EQ(!decision.drop);
-	arena_release(arena);
 }
 
 TEST(ScheduledRestartFiresExactlyCountAndDoesNotRearm)
 {
 	arena_t*		arena = ARENA_ALLOC();
+	DEFER(ts_defer_arena_release, arena);
 	device_t*		dev   = make_device(arena);
 	rng_t			rng;
 	fault_decision_t	decision = { 0 };
@@ -2243,12 +2245,12 @@ TEST(ScheduledRestartFiresExactlyCountAndDoesNotRearm)
 	ASSERT_EQ(!decision.restart && decision.sensor_disconnect);
 	ASSERT_EQ(run_request_at(dev, &rng, 1000, read, sizeof(read), resp, &decision), 4);
 	ASSERT_EQ(!decision.restart && !decision.sensor_disconnect);
-	arena_release(arena);
 }
 
 TEST(DroppedInjectedExceptionOnlyCountsNoResponse)
 {
 	arena_t*		arena = ARENA_ALLOC();
+	DEFER(ts_defer_arena_release, arena);
 	device_t*		dev   = make_device(arena);
 	rng_t			rng;
 	fault_decision_t	decision = { 0 };
@@ -2265,12 +2267,12 @@ TEST(DroppedInjectedExceptionOnlyCountsNoResponse)
 	ASSERT_EQ(run(dev, req, sizeof(req), resp), 5);
 	ASSERT_EQ(get_be16(resp + 3), 1);
 	assert_exception_counters(dev, 0, 0, 0);
-	arena_release(arena);
 }
 
 TEST(WriteToMachineOwnedPointReturnsIllegalDataAddress)
 {
 	arena_t* arena = ARENA_ALLOC();
+	DEFER(ts_defer_arena_release, arena);
 	device_t* dev = make_device(arena);
 	u8 req[] = { FC_WRITE_SINGLE_REGISTER, 0, 0, 0xAB, 0xCD };
 	u8 resp[MODBUS_MAX_PDU] = { 0 };
@@ -2282,12 +2284,12 @@ TEST(WriteToMachineOwnedPointReturnsIllegalDataAddress)
 		  resp[1] == EXC_ILLEGAL_DATA_ADDRESS);
 	ASSERT_SUCCESS(device_read(dev, SPACE_HOLDING, 0, 1, &value));
 	ASSERT_EQ(value, 0x1234);
-	arena_release(arena);
 }
 
 TEST(StateFaultOverlayReplacesDeviceFaultInPduResponse)
 {
 	arena_t*		arena = ARENA_ALLOC();
+	DEFER(ts_defer_arena_release, arena);
 	device_t*		dev   = make_device(arena);
 	machine_def_t*		def   = ARENA_PUSH_STRUCT(arena, machine_def_t);
 	rng_t			rng;
@@ -2314,12 +2316,12 @@ TEST(StateFaultOverlayReplacesDeviceFaultInPduResponse)
 	ASSERT_EQ(decision.exception_code, EXC_SLAVE_DEVICE_BUSY);
 	ASSERT_EQ(resp[1], EXC_SLAVE_DEVICE_BUSY);
 	ASSERT_EQ(decision.delay_ms, 12); /* unmentioned kinds keep the device fault */
-	arena_release(arena);
 }
 
 TEST(WriteMultipleRegistersWithMachinePointFailsAllOrNothing)
 {
 	arena_t* arena = ARENA_ALLOC();
+	DEFER(ts_defer_arena_release, arena);
 	device_t* dev = make_device(arena);
 	machine_def_t* def = ARENA_PUSH_STRUCT(arena, machine_def_t);
 	u8 req[] = { FC_WRITE_MULTIPLE_REGISTERS, 0, 0, 0, 2, 4, 0, 0xAA, 0, 0xBB };
@@ -2358,12 +2360,12 @@ TEST(WriteMultipleRegistersWithMachinePointFailsAllOrNothing)
 	ASSERT_SUCCESS(device_read(dev, SPACE_HOLDING, 0, 2, out));
 	ASSERT_EQ(out[0] == 0x1234 && out[1] == 0x5678);
 	ASSERT_EQ(dev->machines->vars[0][0].n, 0); /* rejected write runs no on-write handler */
-	arena_release(arena);
 }
 
 TEST(StateRegisterIsReadOnlyToModbusClients)
 {
 	arena_t* arena = ARENA_ALLOC();
+	DEFER(ts_defer_arena_release, arena);
 	device_t* dev = make_device(arena);
 	machine_def_t* def = ARENA_PUSH_STRUCT(arena, machine_def_t);
 	u8 read[] = { FC_READ_HOLDING_REGISTERS, 0, 1, 0, 1 };
@@ -2391,12 +2393,12 @@ TEST(StateRegisterIsReadOnlyToModbusClients)
 		  resp[1] == EXC_ILLEGAL_DATA_ADDRESS);
 	ASSERT_SUCCESS(device_read(dev, SPACE_HOLDING, 1, 1, &value));
 	ASSERT_EQ(value, 0);
-	arena_release(arena);
 }
 
 TEST(OnWriteHandlerRunsInSuccessfulModbusWriteRequest)
 {
 	arena_t*		arena = ARENA_ALLOC();
+	DEFER(ts_defer_arena_release, arena);
 	device_t*		dev   = make_device(arena);
 	machine_def_t*		def   = ARENA_PUSH_STRUCT(arena, machine_def_t);
 	rng_t			rng;
@@ -2446,12 +2448,12 @@ TEST(OnWriteHandlerRunsInSuccessfulModbusWriteRequest)
 	ASSERT_EQ(dev->machines->current[0], 0);
 	ASSERT_EQ(dev->machines->advanced_to[0], 0);
 	ASSERT_EQ(dev->machines->entered_at[0], 0);
-	arena_release(arena);
 }
 
 TEST(SilentRequestsDoNotConsumeFaultScheduleSteps)
 {
 	arena_t*		arena = ARENA_ALLOC();
+	DEFER(ts_defer_arena_release, arena);
 	device_t*		dev   = make_device(arena);
 	rng_t			rng;
 	fault_decision_t	decision = { 0 };
@@ -2469,7 +2471,6 @@ TEST(SilentRequestsDoNotConsumeFaultScheduleSteps)
 	dev->listen_only = false;
 	ASSERT_EQ(modbus_handle_request(dev, &rng, 0, read, sizeof(read), resp, &decision), 2);
 	ASSERT_EQ(resp[0] == 0x83 && resp[1] == 0x05);
-	arena_release(arena);
 }
 
 /* User-defined function code 0x41 on make_device(): holding 0-1 = 0x1234 0x5678, coils 0-9 off. */
@@ -2507,6 +2508,7 @@ custom_call(device_t* dev, const u8* req, u32 len, u8* resp)
 TEST(UserDefinedFunctionCodeActions)
 {
 	arena_t*	arena = ARENA_ALLOC();
+	DEFER(ts_defer_arena_release, arena);
 	device_t*	dev = make_custom_fc_device(arena);
 	u8		resp[MODBUS_MAX_PDU];
 	const u8	reply[]  = { 0x41, 0x01 };
@@ -2538,12 +2540,12 @@ TEST(UserDefinedFunctionCodeActions)
 	ASSERT_EQ(len == 2 && resp[0] == 0xC1 && resp[1] == EXC_ILLEGAL_DATA_VALUE);
 	len = custom_call(dev, empty, sizeof(empty), resp);
 	ASSERT_EQ(len == 2 && resp[1] == EXC_ILLEGAL_DATA_VALUE);
-	arena_release(arena);
 }
 
 TEST(UserDefinedFunctionCodesKeepBuiltinsAndUnknownCodes)
 {
 	arena_t*		arena = ARENA_ALLOC();
+	DEFER(ts_defer_arena_release, arena);
 	device_t*		dev = make_custom_fc_device(arena);
 	device_custom_fc_t	shadow = { .code = FC_READ_HOLDING_REGISTERS, .case_count = 1 };
 	u8			resp[MODBUS_MAX_PDU];
@@ -2559,12 +2561,12 @@ TEST(UserDefinedFunctionCodesKeepBuiltinsAndUnknownCodes)
 	len = custom_call(dev, other, sizeof(other), resp);
 	ASSERT_EQ(len == 2 && resp[0] == 0xC2 && resp[1] == EXC_ILLEGAL_FUNCTION);
 	ASSERT_EQ(device_add_custom_fc(dev, &shadow) != NULL);	/* duplicate code */
-	arena_release(arena);
 }
 
 TEST(UserDefinedFunctionCodesGoThroughFaultsAndCounters)
 {
 	arena_t*		arena = ARENA_ALLOC();
+	DEFER(ts_defer_arena_release, arena);
 	device_t*		dev = make_custom_fc_device(arena);
 	u8			resp[MODBUS_MAX_PDU];
 	const u8		reply[] = { 0x41, 0x01 };
@@ -2583,12 +2585,12 @@ TEST(UserDefinedFunctionCodesGoThroughFaultsAndCounters)
 	set_fault(dev, FAULT_EXCEPTION, 0, EXC_DEVICE_BUSY, 100);
 	len = modbus_handle_request(dev, &rng, 0, reply, sizeof(reply), resp, &decision);
 	ASSERT_EQ(len == 2 && resp[0] == 0xC1 && resp[1] == EXC_DEVICE_BUSY);
-	arena_release(arena);
 }
 
 TEST(ReadHoldingRegistersReturnsSixtyFourBitAndStringBytes)
 {
 	arena_t*	arena = ARENA_ALLOC();
+	DEFER(ts_defer_arena_release, arena);
 	device_t*	dev   = make_device(arena);
 	point_t		p     = { .space = SPACE_HOLDING, .kind = POINT_STATIC, .type = VT_U64,
 				  .address = 100, .static_exact = true,
@@ -2630,7 +2632,6 @@ TEST(ReadHoldingRegistersReturnsSixtyFourBitAndStringBytes)
 		ASSERT_SUCCESS(device_get_string(dev, SPACE_HOLDING, 120, text, sizeof(text)));
 		ASSERT_EQ(text, "Hi");
 	}
-	arena_release(arena);
 }
 
 /* Holding 0 = 100 (read-only), holding 1 = 200, holding 2 = 300 (read-only), holding 3 = 400;
@@ -2683,6 +2684,7 @@ assert_regs(device_t* dev, u16 a, u16 b, u16 c, u16 d)
 TEST(ReadOnlyHoldingRefusesEveryClientWrite)
 {
 	arena_t*	arena = ARENA_ALLOC();
+	DEFER(ts_defer_arena_release, arena);
 	device_t*	dev   = make_read_only_device(arena);
 	u8		resp[MODBUS_MAX_PDU];
 	u8		fc06[]   = { 0x06, 0x00, 0x00, 0x00, 0x09 };
@@ -2722,12 +2724,12 @@ TEST(ReadOnlyHoldingRefusesEveryClientWrite)
 	/* A read-only register may be read with FC 23 while another range is written. */
 	ASSERT_EQ(run(dev, fc23rd, sizeof(fc23rd), resp), 10);
 	assert_regs(dev, 100, 8, 300, 9);
-	arena_release(arena);
 }
 
 TEST(ReadOnlyCoilRefusesClientWrites)
 {
 	arena_t*	arena = ARENA_ALLOC();
+	DEFER(ts_defer_arena_release, arena);
 	device_t*	dev   = make_read_only_device(arena);
 	u8		resp[MODBUS_MAX_PDU];
 	u8		fc05[]   = { 0x05, 0x00, 0x00, 0x00, 0x00 };
@@ -2747,24 +2749,24 @@ TEST(ReadOnlyCoilRefusesClientWrites)
 	ASSERT_EQ(run(dev, fc15ok, sizeof(fc15ok), resp), 5);
 	ASSERT_SUCCESS(device_read(dev, SPACE_COIL, 0, 4, out));
 	ASSERT_EQ(out[0] == 1 && out[1] == 1 && out[2] == 0 && out[3] == 1);
-	arena_release(arena);
 }
 
 TEST(ReadOnlyRefusalCountsAsException)
 {
 	arena_t*	arena = ARENA_ALLOC();
+	DEFER(ts_defer_arena_release, arena);
 	device_t*	dev   = make_read_only_device(arena);
 	u8		resp[MODBUS_MAX_PDU];
 	u8		fc06[] = { 0x06, 0x00, 0x00, 0x00, 0x09 };
 
 	ASSERT_EQ(run(dev, fc06, sizeof(fc06), resp), 2);
 	assert_exception_counters(dev, 1, 0, 0);
-	arena_release(arena);
 }
 
 TEST(ReadOnlyRampKeepsMovingAfterRefusedWrite)
 {
 	arena_t*	arena = ARENA_ALLOC();
+	DEFER(ts_defer_arena_release, arena);
 	device_t*	dev   = make_read_only_device(arena);
 	u8		resp[MODBUS_MAX_PDU];
 	u8		fc06[] = { 0x06, 0x00, 0x0A, 0x00, 0x09 };
@@ -2776,12 +2778,12 @@ TEST(ReadOnlyRampKeepsMovingAfterRefusedWrite)
 	device_tick(dev, 7000);
 	ASSERT_SUCCESS(device_read(dev, SPACE_HOLDING, 10, 1, &out));
 	ASSERT_EQ(out, 7);
-	arena_release(arena);
 }
 
 TEST(HostWriteIgnoresReadOnly)
 {
 	arena_t*	arena = ARENA_ALLOC();
+	DEFER(ts_defer_arena_release, arena);
 	device_t*	dev   = make_read_only_device(arena);
 	u16		value = 42;
 	u16		out   = 0;
@@ -2791,5 +2793,4 @@ TEST(HostWriteIgnoresReadOnly)
 	ASSERT_EQ(out, 42);
 	ASSERT_FAILURE(device_client_write(dev, SPACE_HOLDING, 0, 1, &value));
 	ASSERT_SUCCESS(device_client_write(dev, SPACE_HOLDING, 1, 1, &value));
-	arena_release(arena);
 }

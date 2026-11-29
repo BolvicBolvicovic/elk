@@ -1,4 +1,5 @@
 #include "vtest.h"
+#include "tests/tests_utils/test_support.h"
 #include "device/expr.h"
 #include <math.h>
 
@@ -137,6 +138,7 @@ TEST(ExprReadsVarsAndTime)
 TEST(ExprReadsPointsAndPropagatesFailure)
 {
 	arena_t* arena = ARENA_ALLOC();
+	DEFER(ts_defer_arena_release, arena);
 	device_t* dev = device_new(arena, 0);
 	point_t holding = {
 		.space = SPACE_HOLDING, .address = 10, .type = VT_U16,
@@ -178,7 +180,6 @@ TEST(ExprReadsPointsAndPropagatesFailure)
 	ASSERT_EQ(out.type == VAL_BOOL && !out.b);
 	ASSERT_EQ(ctx.budget, 4);
 	expect_failure(nodes, 4, &ctx);
-	arena_release(arena);
 }
 
 TEST(ExprArithmeticOperators)
