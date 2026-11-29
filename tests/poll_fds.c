@@ -116,9 +116,14 @@ TEST(PollFdsContextServesTwoServers)
 	mogbus_poll_fd_t	fds[TABLE_MAX];
 	size_t			n = 0;
 	int			timeout = -1;
-	int			a = ts_connect_loopback(port[0], AF_INET, 1000);
-	int			b = ts_connect_loopback(port[1], AF_INET, 1000);
+	int			a;
+	int			b;
 
+	DEFER(ts_defer_destroy, ctx);
+	a = ts_connect_loopback(port[0], AF_INET, 1000);
+	DEFER(ts_defer_close_fd, TS_FD(a));
+	b = ts_connect_loopback(port[1], AF_INET, 1000);
+	DEFER(ts_defer_close_fd, TS_FD(b));
 	ASSERT(a >= 0 && b >= 0);
 	ASSERT(ask(a, ctx, NULL, 0x1234));
 	ASSERT(ask(b, ctx, NULL, 0x1234));
@@ -126,9 +131,6 @@ TEST(PollFdsContextServesTwoServers)
 	ASSERT_EQ(n, 4);
 	ASSERT_EQ(mogbus_poll_fds(ctx, fds, 3, &n, &timeout), MOGBUS_ERR_INVALID);
 	ASSERT_EQ(n, 4);
-	close(a);
-	close(b);
-	mogbus_destroy(ctx);
 }
 
 TEST(PollFdsStopMeansStepNow)
@@ -140,6 +142,7 @@ TEST(PollFdsStopMeansStepNow)
 	size_t			n = 0;
 	int			timeout = -1;
 
+	DEFER(ts_defer_destroy, ctx);
 	mogbus_stop(ctx);
 	ASSERT_EQ(mogbus_poll_fds(ctx, fds, TABLE_MAX, &n, &timeout), MOGBUS_OK);
 	ASSERT_EQ(timeout, 0);
@@ -147,5 +150,4 @@ TEST(PollFdsStopMeansStepNow)
 	ASSERT_EQ(mogbus_poll_fds(ctx, fds, TABLE_MAX, &n, &timeout), MOGBUS_OK);
 	ASSERT(n == 0 && timeout == 0);
 	ASSERT_EQ(mogbus_poll_fds(NULL, fds, TABLE_MAX, &n, &timeout), MOGBUS_ERR_INVALID);
-	mogbus_destroy(ctx);
 }

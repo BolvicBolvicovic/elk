@@ -34,7 +34,9 @@ struct fx_t
 	u16			port;
 	bool			tls;		/* serve TLS with client certificates required */
 	pthread_t		thread;
+	bool			serving;
 	atomic_bool		stop;
+	mogbus_client_t*	client;		/* client_for(); closed by fx_stop() */
 };
 
 /* A server that answers each MBAP request with the next canned PDU, optionally slowly. */
@@ -43,6 +45,8 @@ struct raw_t
 	int		listener;
 	u16		port;
 	pthread_t	thread;
+	bool		started;
+	mogbus_client_t* client;	/* closed by raw_stop(), before the thread is joined */
 	u8		pdus[8][260];
 	u32		lens[8];
 	u32		count;
@@ -50,6 +54,9 @@ struct raw_t
 	u32		split_at;	/* bytes of the first reply sent before the stall; 0 = no stall */
 	u32		stall_ms;
 };
+
+static fx_t	fixture;
+static raw_t	raw;
 
 static void*
 server_thread(void* arg)
@@ -80,7 +87,8 @@ server_up(fx_t* fx)
 	if (!fx->server)
 		return false;
 	atomic_store(&fx->stop, false);
-	return pthread_create(&fx->thread, NULL, server_thread, fx) == 0;
+	fx->serving = pthread_create(&fx->thread, NULL, server_thread, fx) == 0;
+	return fx->serving;
 }
 
 /* Unit 1: holding 0-9 = 100+i, file 1 records 0-4 = 10..14, FIFO 100 = {0x1234, 0x5678, 42},
@@ -116,31 +124,40 @@ fx_start(fx_t* fx, mogbus_mode_t mode, bool tls)
 	       server_up(fx);
 }
 
+/* Stops the server and destroys the context; safe to call twice. A DEFER callback runs after the
+ * test function has returned, so the fixture is static. */
 static void
-fx_stop(fx_t* fx)
+fx_stop(void* arg)
 {
-	if (fx->server)
+	fx_t* fx = arg;
+
+	if (fx->client)
+		mogbus_client_close(fx->client);
+	fx->client = NULL;
+	if (fx->serving)
 	{
 		atomic_store(&fx->stop, true);
 		pthread_join(fx->thread, NULL);
-		mogbus_server_close(fx->server);
-		fx->server = NULL;
+		fx->serving = false;
 	}
-	mogbus_destroy(fx->ctx);
+	if (fx->server)
+		mogbus_server_close(fx->server);
+	fx->server = NULL;
+	if (fx->ctx)
+		mogbus_destroy(fx->ctx);
 	fx->ctx = NULL;
 }
 
 static mogbus_client_t*
-client_for(const fx_t* fx)
+client_for(fx_t* fx)
 {
 	mogbus_client_options_t o = mogbus_client_options_defaults();
-	mogbus_client_t*	c = NULL;
 
 	o.mode       = fx->mode;
 	o.port       = fx->port;
 	o.timeout_ms = 1000;
-	mogbus_client_open(&o, &c);
-	return c;
+	mogbus_client_open(&o, &fx->client);
+	return fx->client;
 }
 
 /* Each of the calls, in whatever framing the client uses. */
@@ -254,20 +271,19 @@ TEST(ClientRemainingCallsOverNetworkModes)
 					       MOGBUS_MODE_ASCII_TCP, MOGBUS_MODE_RTU_UDP,
 					       MOGBUS_MODE_ASCII_UDP };
 
+	DEFER(fx_stop, &fixture);
 	for (size_t i = 0; i < sizeof(modes) / sizeof(modes[0]); i++)
 	{
-		fx_t			fx;
 		mogbus_client_t*	c;
 		char			label[32];
 
 		snprintf(label, sizeof(label), "mode %d", (int)modes[i]);
 		test_case = label;
-		ASSERT_EQ(fx_start(&fx, modes[i], false));
-		c = client_for(&fx);
+		ASSERT_EQ(fx_start(&fixture, modes[i], false));
+		c = client_for(&fixture);
 		ASSERT_EQ(c != NULL);
 		exercise_remaining_calls(c);
-		mogbus_client_close(c);
-		fx_stop(&fx);
+		fx_stop(&fixture);
 	}
 	test_case = 0;
 }
@@ -283,6 +299,7 @@ TEST(ClientRemainingCallsArgumentChecks)
 	uint16_t		a, b, d;
 
 	mogbus_client_open(&o, &c);
+	DEFER(ts_defer_client_close, c);
 	ASSERT_EQ(c != NULL);
 	ASSERT_EQ(mogbus_client_read_exception_status(c, 0, &status8), MOGBUS_ERR_INVALID);
 	ASSERT_EQ(mogbus_client_read_exception_status(c, 1, NULL), MOGBUS_ERR_INVALID);
@@ -327,7 +344,6 @@ TEST(ClientRemainingCallsArgumentChecks)
 		/* 2 x (7 + 200) bytes do not fit one request */
 		ASSERT_EQ(mogbus_client_write_file_records(c, 1, big, 2), MOGBUS_ERR_INVALID);
 	}
-	mogbus_client_close(c);
 }
 
 /* ---- raw server ---- */
@@ -407,14 +423,27 @@ raw_start(raw_t* r)
 	    getsockname(r->listener, (struct sockaddr*)&addr, &len) != 0)
 		return false;
 	r->port = ntohs(addr.sin_port);
-	return pthread_create(&r->thread, NULL, raw_thread, r) == 0;
+	r->started = pthread_create(&r->thread, NULL, raw_thread, r) == 0;
+	return r->started;
 }
 
+/* Closes the client, ends the thread and the listener, then clears *r; safe to call twice and on a
+ * raw_t that never started (DEFER callback: r is static). */
 static void
-raw_stop(raw_t* r)
+raw_stop(void* arg)
 {
-	pthread_join(r->thread, NULL);
-	close(r->listener);
+	raw_t* r = arg;
+
+	if (r->client)
+		mogbus_client_close(r->client);
+	if (r->started)
+	{
+		shutdown(r->listener, SHUT_RDWR);	/* wakes accept() when no client ever came */
+		pthread_join(r->thread, NULL);
+	}
+	if (r->listener > 0)
+		close(r->listener);
+	memset(r, 0, sizeof(*r));
 }
 
 static void
@@ -425,16 +454,15 @@ raw_reply(raw_t* r, const u8* pdu, u32 len)
 }
 
 static mogbus_client_t*
-raw_client(const raw_t* r, uint32_t timeout_ms, uint32_t byte_timeout_ms)
+raw_client(raw_t* r, uint32_t timeout_ms, uint32_t byte_timeout_ms)
 {
 	mogbus_client_options_t o = mogbus_client_options_defaults();
-	mogbus_client_t*	c = NULL;
 
 	o.port            = r->port;
 	o.timeout_ms      = timeout_ms;
 	o.byte_timeout_ms = byte_timeout_ms;
-	mogbus_client_open(&o, &c);
-	return c;
+	mogbus_client_open(&o, &r->client);
+	return r->client;
 }
 
 TEST(ClientRepliesAreValidatedStrictly)
@@ -451,7 +479,6 @@ TEST(ClientRepliesAreValidatedStrictly)
 	static const u8 bad_canopen[] = { 0x2B, 0x0D, 0x09, 0x00, 0x05, 0x20, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 };
 	static const u8 more_stuck[] = { 0x2B, 0x0E, 0x01, 0x81, 0xFF, 0x00, 0x01, 0x00, 0x01, 'a' };
 	static const u8 bad_objects[] = { 0x2B, 0x0E, 0x01, 0x81, 0x00, 0x00, 0x02, 0x00, 0x01, 'a' };
-	raw_t		r;
 	mogbus_client_t* c;
 	uint8_t		status8 = 0;
 	uint8_t		buf[64];
@@ -461,17 +488,17 @@ TEST(ClientRepliesAreValidatedStrictly)
 	mogbus_client_file_record_t rec = { .file = 1, .record = 0, .length = 1, .values = w };
 	const uint8_t	canopen[] = { 0x00, 0x00, 0x05, 0x20, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 };
 
-	memset(&r, 0, sizeof(r));
-	raw_reply(&r, bad_status, sizeof(bad_status));
-	raw_reply(&r, bad_diag_sub, sizeof(bad_diag_sub));
-	raw_reply(&r, bad_diag_len, sizeof(bad_diag_len));
-	raw_reply(&r, bad_counter, sizeof(bad_counter));
-	raw_reply(&r, bad_log, sizeof(bad_log));
-	raw_reply(&r, bad_server_id, sizeof(bad_server_id));
-	raw_reply(&r, bad_file_type, sizeof(bad_file_type));
-	raw_reply(&r, bad_file_len, sizeof(bad_file_len));
-	ASSERT_EQ(raw_start(&r));
-	c = raw_client(&r, 1000, 0);
+	DEFER(raw_stop, &raw);
+	raw_reply(&raw, bad_status, sizeof(bad_status));
+	raw_reply(&raw, bad_diag_sub, sizeof(bad_diag_sub));
+	raw_reply(&raw, bad_diag_len, sizeof(bad_diag_len));
+	raw_reply(&raw, bad_counter, sizeof(bad_counter));
+	raw_reply(&raw, bad_log, sizeof(bad_log));
+	raw_reply(&raw, bad_server_id, sizeof(bad_server_id));
+	raw_reply(&raw, bad_file_type, sizeof(bad_file_type));
+	raw_reply(&raw, bad_file_len, sizeof(bad_file_len));
+	ASSERT_EQ(raw_start(&raw));
+	c = raw_client(&raw, 1000, 0);
 	ASSERT_EQ(c != NULL);
 	ASSERT_EQ(mogbus_client_read_exception_status(c, 1, &status8), MOGBUS_ERR_FRAME);
 	ASSERT_EQ(mogbus_client_diagnostics(c, 1, 0x000A, (const uint8_t[]){ 0, 0 }, 2, buf, sizeof(buf), &n),
@@ -484,17 +511,15 @@ TEST(ClientRepliesAreValidatedStrictly)
 	ASSERT_EQ(mogbus_client_report_server_id(c, 1, buf, sizeof(buf), &n), MOGBUS_ERR_FRAME);
 	ASSERT_EQ(mogbus_client_read_file_records(c, 1, &rec, 1), MOGBUS_ERR_FRAME);
 	ASSERT_EQ(mogbus_client_read_file_records(c, 1, &rec, 1), MOGBUS_ERR_FRAME);
-	mogbus_client_close(c);
-	raw_stop(&r);
+	raw_stop(&raw);
 
-	memset(&r, 0, sizeof(r));
-	raw_reply(&r, bad_fifo, sizeof(bad_fifo));
-	raw_reply(&r, bad_canopen, sizeof(bad_canopen));
-	raw_reply(&r, more_stuck, sizeof(more_stuck));
-	raw_reply(&r, more_stuck, sizeof(more_stuck));
-	raw_reply(&r, bad_objects, sizeof(bad_objects));
-	ASSERT_EQ(raw_start(&r));
-	c = raw_client(&r, 1000, 0);
+	raw_reply(&raw, bad_fifo, sizeof(bad_fifo));
+	raw_reply(&raw, bad_canopen, sizeof(bad_canopen));
+	raw_reply(&raw, more_stuck, sizeof(more_stuck));
+	raw_reply(&raw, more_stuck, sizeof(more_stuck));
+	raw_reply(&raw, bad_objects, sizeof(bad_objects));
+	ASSERT_EQ(raw_start(&raw));
+	c = raw_client(&raw, 1000, 0);
 	ASSERT_EQ(c != NULL);
 	ASSERT_EQ(mogbus_client_read_fifo(c, 1, 100, w, 8, &n), MOGBUS_ERR_FRAME);
 	ASSERT_EQ(mogbus_client_canopen_request(c, 1, canopen, sizeof(canopen), buf, sizeof(buf), &n),
@@ -506,8 +531,7 @@ TEST(ClientRepliesAreValidatedStrictly)
 		  MOGBUS_ERR_FRAME);
 	ASSERT_EQ(mogbus_client_read_device_identification(c, 1, 1, 0, buf, sizeof(buf), &n, NULL),
 		  MOGBUS_ERR_FRAME);
-	mogbus_client_close(c);
-	raw_stop(&r);
+	raw_stop(&raw);
 }
 
 /* ---- byte timeout ---- */
@@ -515,87 +539,80 @@ TEST(ClientRepliesAreValidatedStrictly)
 TEST(ClientByteTimeout)
 {
 	static const u8 reply[] = { 0x03, 0x02, 0x00, 0x2A };
-	raw_t		r;
 	mogbus_client_t* c;
 	uint16_t	v = 0;
 	u64		start;
 
+	DEFER(raw_stop, &raw);
 	/* A gap inside the reply longer than the byte timeout fails at once, well before timeout_ms. */
-	memset(&r, 0, sizeof(r));
-	raw_reply(&r, reply, sizeof(reply));
-	r.split_at = 9;
-	r.stall_ms = 600;
-	ASSERT_EQ(raw_start(&r));
-	c = raw_client(&r, 3000, 100);
+	raw_reply(&raw, reply, sizeof(reply));
+	raw.split_at = 9;
+	raw.stall_ms = 600;
+	ASSERT_EQ(raw_start(&raw));
+	c = raw_client(&raw, 3000, 100);
 	ASSERT_EQ(c != NULL);
 	start = os_now_ms();
 	ASSERT_EQ(mogbus_client_read_holding_registers(c, 1, 0, 1, &v), MOGBUS_ERR_TIMEOUT);
 	ASSERT_EQ(os_now_ms() - start < 450);
 	ASSERT_EQ(strstr(mogbus_client_last_error(c), "stalled") != NULL);
-	mogbus_client_close(c);
-	raw_stop(&r);
+	raw_stop(&raw);
 
 	/* Without it, or with a longer one, the slow reply is accepted. */
 	for (uint32_t byte_timeout = 0; byte_timeout <= 1000; byte_timeout += 1000)
 	{
-		memset(&r, 0, sizeof(r));
-		raw_reply(&r, reply, sizeof(reply));
-		r.split_at = 9;
-		r.stall_ms = 200;
-		ASSERT_EQ(raw_start(&r));
-		c = raw_client(&r, 3000, byte_timeout);
+		raw_reply(&raw, reply, sizeof(reply));
+		raw.split_at = 9;
+		raw.stall_ms = 200;
+		ASSERT_EQ(raw_start(&raw));
+		c = raw_client(&raw, 3000, byte_timeout);
 		ASSERT_EQ(mogbus_client_read_holding_registers(c, 1, 0, 1, &v) == MOGBUS_OK && v == 0x2A);
-		mogbus_client_close(c);
-		raw_stop(&r);
+		raw_stop(&raw);
 	}
 
 	/* The byte timeout only starts with the first byte: a late first byte is the overall timeout's. */
-	memset(&r, 0, sizeof(r));
-	raw_reply(&r, reply, sizeof(reply));
-	r.first_delay_ms = 250;
-	ASSERT_EQ(raw_start(&r));
-	c = raw_client(&r, 3000, 50);
+	raw_reply(&raw, reply, sizeof(reply));
+	raw.first_delay_ms = 250;
+	ASSERT_EQ(raw_start(&raw));
+	c = raw_client(&raw, 3000, 50);
 	v = 0;
 	ASSERT_EQ(mogbus_client_read_holding_registers(c, 1, 0, 1, &v) == MOGBUS_OK && v == 0x2A);
-	mogbus_client_close(c);
-	raw_stop(&r);
+	raw_stop(&raw);
 }
 
 /* ---- host names ---- */
 
 TEST(ClientHostNames)
 {
-	fx_t			fx;
 	mogbus_client_options_t	o = mogbus_client_options_defaults();
 	mogbus_client_t*	c = NULL;
 	uint16_t		v = 0;
 
-	ASSERT_EQ(fx_start(&fx, MOGBUS_MODE_TCP, false));
+	DEFER(fx_stop, &fixture);
+	ASSERT_EQ(fx_start(&fixture, MOGBUS_MODE_TCP, false));
 	o.host       = "localhost";	/* may resolve to ::1 first: the next address is tried */
-	o.port       = fx.port;
+	o.port       = fixture.port;
 	o.timeout_ms = 1000;
 	ASSERT_EQ(mogbus_client_open(&o, &c), MOGBUS_OK);
+	DEFER(ts_defer_client_close, c);
 	ASSERT_EQ(mogbus_client_read_holding_registers(c, 1, 3, 1, &v) == MOGBUS_OK && v == 103);
 	ASSERT_EQ(mogbus_client_read_holding_registers(c, 1, 4, 1, &v) == MOGBUS_OK && v == 104);
-	mogbus_client_close(c);
 
 	o.host = "LocalHost";
 	ASSERT_EQ(mogbus_client_open(&o, &c), MOGBUS_OK);
+	DEFER(ts_defer_client_close, c);
 	ASSERT_EQ(mogbus_client_read_holding_registers(c, 1, 3, 1, &v) == MOGBUS_OK && v == 103);
-	mogbus_client_close(c);
 
 	/* Resolution happens at connect time: opening a client for an unknown name works. */
 	o.host = "no-such-host.invalid";
 	ASSERT_EQ(mogbus_client_open(&o, &c), MOGBUS_OK);
+	DEFER(ts_defer_client_close, c);
 	ASSERT_EQ(mogbus_client_connect(c), MOGBUS_ERR_IO);
 	ASSERT_EQ(strstr(mogbus_client_last_error(c), "no-such-host.invalid") != NULL);
-	mogbus_client_close(c);
 
 	o.host = "bad host!";
 	ASSERT_EQ(mogbus_client_open(&o, &c) == MOGBUS_ERR_INVALID && c == NULL);
 	o.host = "";
 	ASSERT_EQ(mogbus_client_open(&o, &c), MOGBUS_ERR_INVALID);
-	fx_stop(&fx);
 }
 
 /* ---- TLS ---- */
@@ -618,97 +635,94 @@ tls_options(const fx_t* fx)
 
 TEST(ClientTlsMutualAuthentication)
 {
-	fx_t			fx;
 	mogbus_client_options_t	o;
 	mogbus_client_t*	c = NULL;
 
-	ASSERT_EQ(fx_start(&fx, MOGBUS_MODE_TCP, true));
-	o = tls_options(&fx);
+	DEFER(fx_stop, &fixture);
+	ASSERT_EQ(fx_start(&fixture, MOGBUS_MODE_TCP, true));
+	o = tls_options(&fixture);
 	ASSERT_EQ(mogbus_client_open(&o, &c), MOGBUS_OK);
+	DEFER(ts_defer_client_close, c);
 	exercise_remaining_calls(c);
-	mogbus_client_close(c);
 
 	/* The certificate names 127.0.0.1 and localhost: both reach it, the name is checked. */
 	o.host = "localhost";
 	ASSERT_EQ(mogbus_client_open(&o, &c), MOGBUS_OK);
+	DEFER(ts_defer_client_close, c);
 	ASSERT_EQ(mogbus_client_connect(c), MOGBUS_OK);
-	mogbus_client_close(c);
 
 	/* No key file: the key is looked for in the certificate file, which holds none. */
 	o.host         = "127.0.0.1";
 	o.tls_key_file = NULL;
 	ASSERT_EQ(mogbus_client_open(&o, &c) != MOGBUS_OK && c == NULL);
 	ASSERT_EQ(strstr(mogbus_last_error(NULL), "TLS") != NULL);
-	fx_stop(&fx);
 }
 
 TEST(ClientTlsRejectsWhatItCannotTrust)
 {
-	fx_t			fx;
 	mogbus_client_options_t	o;
 	mogbus_client_t*	c = NULL;
 	uint16_t		v = 0;
 
-	ASSERT_EQ(fx_start(&fx, MOGBUS_MODE_TCP, true));
+	DEFER(fx_stop, &fixture);
+	ASSERT_EQ(fx_start(&fixture, MOGBUS_MODE_TCP, true));
 
 	/* A trust anchor that did not sign the server certificate. */
-	o = tls_options(&fx);
+	o = tls_options(&fixture);
 	o.tls_ca_file = TLS_CLIENT_CERT;
 	ASSERT_EQ(mogbus_client_open(&o, &c), MOGBUS_OK);
+	DEFER(ts_defer_client_close, c);
 	ASSERT_EQ(mogbus_client_read_holding_registers(c, 1, 0, 1, &v), MOGBUS_ERR_IO);
 	ASSERT_EQ(strstr(mogbus_client_last_error(c), "certificate verify failed") != NULL);
-	mogbus_client_close(c);
 
 	/* A name the certificate does not carry. */
-	o = tls_options(&fx);
+	o = tls_options(&fixture);
 	o.tls_server_name = "wrong.example";
 	ASSERT_EQ(mogbus_client_open(&o, &c), MOGBUS_OK);
+	DEFER(ts_defer_client_close, c);
 	ASSERT_EQ(mogbus_client_read_holding_registers(c, 1, 0, 1, &v), MOGBUS_ERR_IO);
 	ASSERT_EQ(strstr(mogbus_client_last_error(c), "hostname mismatch") != NULL);
-	mogbus_client_close(c);
 
 	/* ... which is fine when verification is off. */
 	o.tls_verify = false;
 	ASSERT_EQ(mogbus_client_open(&o, &c), MOGBUS_OK);
+	DEFER(ts_defer_client_close, c);
 	ASSERT_EQ(mogbus_client_read_holding_registers(c, 1, 0, 1, &v) == MOGBUS_OK && v == 100);
-	mogbus_client_close(c);
 
 	/* The server requires a client certificate and this client has none. */
-	o = tls_options(&fx);
+	o = tls_options(&fixture);
 	o.tls_cert_file = NULL;
 	o.tls_key_file  = NULL;
 	ASSERT_EQ(mogbus_client_open(&o, &c), MOGBUS_OK);
+	DEFER(ts_defer_client_close, c);
 	ASSERT_EQ(mogbus_client_read_holding_registers(c, 1, 0, 1, &v), MOGBUS_ERR_IO);
 	ASSERT_EQ(mogbus_client_last_error(c)[0] != '\0');
-	mogbus_client_close(c);
 
 	/* Missing or invalid files fail the open. */
-	o = tls_options(&fx);
+	o = tls_options(&fixture);
 	o.tls_ca_file = "/nonexistent/ca.pem";
 	ASSERT_EQ(mogbus_client_open(&o, &c) != MOGBUS_OK && c == NULL);
-	o = tls_options(&fx);
+	o = tls_options(&fixture);
 	o.mode = MOGBUS_MODE_RTU_TCP;
 	ASSERT_EQ(mogbus_client_open(&o, &c), MOGBUS_ERR_INVALID);
 	ASSERT_EQ(strstr(mogbus_last_error(NULL), "tcp mode") != NULL);
-	fx_stop(&fx);
 }
 
 TEST(ClientTlsAgainstPlainServerFailsCleanly)
 {
-	fx_t			fx;
 	mogbus_client_options_t	o;
 	mogbus_client_t*	c = NULL;
 	uint16_t		v = 0;
 	mogbus_result_t		r;
 
-	ASSERT_EQ(fx_start(&fx, MOGBUS_MODE_TCP, false));
-	o = tls_options(&fx);
+	DEFER(fx_stop, &fixture);
+	ASSERT_EQ(fx_start(&fixture, MOGBUS_MODE_TCP, false));
+	o = tls_options(&fixture);
 	o.timeout_ms = 500;
 	ASSERT_EQ(mogbus_client_open(&o, &c), MOGBUS_OK);
+	DEFER(ts_defer_client_close, c);
 	r = mogbus_client_read_holding_registers(c, 1, 0, 1, &v);
 	ASSERT_EQ(r == MOGBUS_ERR_IO || r == MOGBUS_ERR_TIMEOUT);
-	mogbus_client_close(c);
-	fx_stop(&fx);
 }
 
 TEST(ClientTlsDefaultPort)
@@ -720,49 +734,48 @@ TEST(ClientTlsDefaultPort)
 	o.tls_enabled = true;
 	o.tls_ca_file = TLS_CA;
 	ASSERT_EQ(mogbus_client_open(&o, &c), MOGBUS_OK);
-	mogbus_client_close(c);
+	DEFER(ts_defer_client_close, c);
 	o.tls_enabled = false;
 	ASSERT_EQ(mogbus_client_open(&o, &c), MOGBUS_ERR_INVALID);
 }
 
 TEST(ProbeEchoesOverTls)
 {
-	fx_t			fx;
-	fx_t			plain;
 	mogbus_server_options_t	o = mogbus_server_options_defaults();
 	mogbus_device_t*	dev;
 
 	/* A TLS server without client certificates: a real FC 08 echo over TLS. */
-	memset(&fx, 0, sizeof(fx));
-	fx.port = ts_free_port();
-	mogbus_create(&fx.ctx);
-	ASSERT_EQ(fx.ctx != NULL);
-	mogbus_add_device(fx.ctx, 1, "probe", &dev);
+	DEFER(fx_stop, &fixture);
+	memset(&fixture, 0, sizeof(fixture));
+	fixture.port = ts_free_port();
+	mogbus_create(&fixture.ctx);
+	ASSERT_EQ(fixture.ctx != NULL);
+	mogbus_add_device(fixture.ctx, 1, "probe", &dev);
 	ASSERT_EQ(dev != NULL);
 	o.mode            = MOGBUS_MODE_TCP;
-	o.port            = fx.port;
+	o.port            = fixture.port;
 	o.tls_enabled     = true;
 	o.tls_certificate = TLS_CERT;
 	o.tls_private_key = TLS_KEY;
 	o.tls_require_client_certificate = false;
-	mogbus_server_create(fx.ctx, &o, &fx.server);
-	ASSERT_EQ(fx.server != NULL);
-	atomic_store(&fx.stop, false);
-	ASSERT_EQ(pthread_create(&fx.thread, NULL, server_thread, &fx), 0);
+	mogbus_server_create(fixture.ctx, &o, &fixture.server);
+	ASSERT_EQ(fixture.server != NULL);
+	atomic_store(&fixture.stop, false);
+	fixture.serving = pthread_create(&fixture.thread, NULL, server_thread, &fixture) == 0;
+	ASSERT_EQ(fixture.serving);
 	ASSERT_EQ(mogbus_probe(&o, 1, 2000), MOGBUS_OK);
 	/* An unknown unit is an exception reply, which still shows the server alive. */
 	ASSERT_EQ(mogbus_probe(&o, 9, 2000), MOGBUS_OK);
-	fx_stop(&fx);
+	fx_stop(&fixture);
 
 	/* A plain server on the port: connecting is not enough. */
-	ASSERT_EQ(fx_start(&plain, MOGBUS_MODE_TCP, false));
-	o.port = plain.port;
+	ASSERT_EQ(fx_start(&fixture, MOGBUS_MODE_TCP, false));
+	o.port = fixture.port;
 	ASSERT_EQ(mogbus_probe(&o, 1, 500), MOGBUS_ERR_PROBE);
 	ASSERT_EQ(mogbus_last_error(NULL)[0] != '\0');
 	/* With client certificates required the probe has none and only connects. */
 	o.tls_require_client_certificate = true;
 	ASSERT_EQ(mogbus_probe(&o, 1, 500), MOGBUS_OK);
-	fx_stop(&plain);
 }
 
 #else
@@ -806,7 +819,6 @@ TEST(ClientConfiguredValuesAndDeviceIdFollowUp)
 	u16			port = ts_free_port();
 	mogbus_t*		ctx = NULL;
 	mogbus_server_t*	server = NULL;
-	fx_t			fx;
 	mogbus_client_t*	c;
 	uint8_t			status8 = 0;
 	uint8_t			buf[1024];
@@ -836,13 +848,15 @@ TEST(ClientConfiguredValuesAndDeviceIdFollowUp)
 	fclose(f);
 
 	ASSERT_EQ(mogbus_create(&ctx), MOGBUS_OK);
+	memset(&fixture, 0, sizeof(fixture));
+	fixture.ctx = ctx;
+	DEFER(fx_stop, &fixture);
 	ASSERT_EQ(mogbus_load_config(ctx, path), MOGBUS_OK);
 	ASSERT_EQ(mogbus_server_create_from_config(ctx, &server), MOGBUS_OK);
-	memset(&fx, 0, sizeof(fx));
-	fx.ctx    = ctx;
-	fx.server = server;
-	atomic_store(&fx.stop, false);
-	ASSERT_EQ(pthread_create(&fx.thread, NULL, server_thread, &fx), 0);
+	fixture.server = server;
+	atomic_store(&fixture.stop, false);
+	fixture.serving = pthread_create(&fixture.thread, NULL, server_thread, &fixture) == 0;
+	ASSERT_EQ(fixture.serving);
 
 	{
 		mogbus_client_options_t o = mogbus_client_options_defaults();
@@ -850,6 +864,7 @@ TEST(ClientConfiguredValuesAndDeviceIdFollowUp)
 		o.port = port;
 		mogbus_client_open(&o, &c);
 	}
+	DEFER(ts_defer_client_close, c);
 	ASSERT_EQ(c != NULL);
 	ASSERT_EQ(mogbus_client_read_exception_status(c, 1, &status8) == MOGBUS_OK && status8 == 5);
 	ASSERT_EQ(mogbus_client_report_server_id(c, 1, buf, sizeof(buf), &n), MOGBUS_OK);
@@ -880,10 +895,6 @@ TEST(ClientConfiguredValuesAndDeviceIdFollowUp)
 	ASSERT_EQ(mogbus_client_read_device_id(c, 1, buf, sizeof(buf), &n), MOGBUS_OK);
 	walk_ids(buf, n, ids, &id_count);
 	ASSERT_EQ(id_count, 3);
-	mogbus_client_close(c);
-
-	fx.ctx = ctx;
-	fx_stop(&fx);
 }
 
 #endif
