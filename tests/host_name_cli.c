@@ -29,17 +29,18 @@ check_config(const char* config)
 
 TEST(HostNameCheckResolvesServerAndHttpAddresses)
 {
-	ASSERT_EQ(check_config("(server (mode tcp) (bind \"localhost\") (port 1502))" DEV) == 0);
-	ASSERT_EQ(g_out[0] == '\0');
-	ASSERT_EQ(check_config("(server (mode udp) (bind \"localhost\") (port 1502))" DEV) == 0);
-	ASSERT_EQ(check_config("(server (mode tcp) (http (bind \"localhost\") (port 9102)))" DEV) == 0);
+	ASSERT_EQ(check_config("(server (mode tcp) (bind \"localhost\") (port 1502))" DEV), 0);
+	ASSERT_EQ(g_out[0], '\0');
+	ASSERT_EQ(check_config("(server (mode udp) (bind \"localhost\") (port 1502))" DEV), 0);
+	ASSERT_EQ(check_config("(server (mode tcp) (http (bind \"localhost\") (port 9102)))" DEV),
+		  0);
 }
 
 TEST(HostNameCheckRejectsUnresolvableAndMalformedNames)
 {
-	ASSERT_EQ(check_config("(server (mode tcp) (bind \"mogbus-no-such-host.invalid\"))" DEV) == 1);
+	ASSERT_EQ(check_config("(server (mode tcp) (bind \"mogbus-no-such-host.invalid\"))" DEV), 1);
 	ASSERT_EQ(strstr(g_out, "bind address 'mogbus-no-such-host.invalid' is not an IP address and does not resolve") != NULL);
-	ASSERT_EQ(check_config("(server (mode tcp) (http (bind \"mogbus-no-such-host.invalid\")))" DEV) == 1);
+	ASSERT_EQ(check_config("(server (mode tcp) (http (bind \"mogbus-no-such-host.invalid\")))" DEV), 1);
 	ASSERT_EQ(strstr(g_out, "HTTP bind address 'mogbus-no-such-host.invalid'") != NULL);
 	ASSERT_EQ(check_config("(server (mode tcp) (bind \"bad host!\"))" DEV) != 0);
 	ASSERT_EQ(strstr(g_out, "or a host name") != NULL);

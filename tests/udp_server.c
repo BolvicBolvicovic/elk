@@ -113,7 +113,7 @@ TEST(UdpWriteThenRead)
 	ASSERT_EQ(exchange(fd, 1, write_pdu, sizeof(write_pdu), resp, &len));
 	ASSERT_EQ(len == 5 && resp[0] == FC_WRITE_SINGLE_REGISTER);
 	ASSERT_EQ(exchange(fd, 1, READ_HOLDING_0, sizeof(READ_HOLDING_0), resp, &len));
-	ASSERT_EQ(get_be16(resp + 2) == 1234);
+	ASSERT_EQ(get_be16(resp + 2), 1234);
 	close(fd);
 	server_stop();
 }
@@ -129,9 +129,9 @@ TEST(UdpRoutesByUnitAndUnknownUnitGetsGatewayException)
 	fd = client_open();
 	ASSERT(fd >= 0);
 	ASSERT_EQ(exchange(fd, 2, READ_HOLDING_0, sizeof(READ_HOLDING_0), resp, &len));
-	ASSERT_EQ(get_be16(resp + 2) == 22);
+	ASSERT_EQ(get_be16(resp + 2), 22);
 	ASSERT_EQ(exchange(fd, 1, READ_HOLDING_0, sizeof(READ_HOLDING_0), resp, &len));
-	ASSERT_EQ(get_be16(resp + 2) == 11);
+	ASSERT_EQ(get_be16(resp + 2), 11);
 	ASSERT_EQ(exchange(fd, 9, READ_HOLDING_0, sizeof(READ_HOLDING_0), resp, &len));
 	ASSERT_EQ(len == 2 && resp[0] == (FC_READ_HOLDING_REGISTERS | 0x80) &&
 		  resp[1] == EXC_GATEWAY_TARGET_FAILED);
@@ -150,9 +150,9 @@ TEST(UdpAnyUnitDeviceAnswersUnknownUnits)
 	fd = client_open();
 	ASSERT(fd >= 0);
 	ASSERT_EQ(exchange(fd, 1, READ_HOLDING_0, sizeof(READ_HOLDING_0), resp, &len));
-	ASSERT_EQ(get_be16(resp + 2) == 11);
+	ASSERT_EQ(get_be16(resp + 2), 11);
 	ASSERT_EQ(exchange(fd, 2, READ_HOLDING_0, sizeof(READ_HOLDING_0), resp, &len));
-	ASSERT_EQ(get_be16(resp + 2) == 22);
+	ASSERT_EQ(get_be16(resp + 2), 22);
 	ASSERT_EQ(exchange(fd, 9, READ_HOLDING_0, sizeof(READ_HOLDING_0), resp, &len));
 	ASSERT_EQ(resp[0] == FC_READ_HOLDING_REGISTERS && len == 4 && get_be16(resp + 2) == 22);
 	ASSERT_EQ(exchange(fd, 255, READ_HOLDING_0, sizeof(READ_HOLDING_0), resp, &len));
@@ -175,25 +175,25 @@ TEST(UdpIgnoresMalformedDatagramsAndKeepsServing)
 	/* Bad protocol id. */
 	n = ts_mbap_encode(frame, 1, 1, READ_HOLDING_0, sizeof(READ_HOLDING_0));
 	frame[3] = 1;
-	ASSERT_EQ(send(fd, frame, n, 0) == (ssize_t)n);
+	ASSERT_EQ(send(fd, frame, n, 0), (ssize_t)n);
 	ASSERT_EQ(silent(fd));
 
 	/* Length field larger than the datagram, and smaller than it. */
 	n = ts_mbap_encode(frame, 1, 2, READ_HOLDING_0, sizeof(READ_HOLDING_0));
-	ASSERT_EQ(send(fd, frame, n - 1, 0) == (ssize_t)(n - 1));
+	ASSERT_EQ(send(fd, frame, n - 1, 0), (ssize_t)(n - 1));
 	ASSERT_EQ(silent(fd));
 	frame[n] = 0;
-	ASSERT_EQ(send(fd, frame, n + 1, 0) == (ssize_t)(n + 1));
+	ASSERT_EQ(send(fd, frame, n + 1, 0), (ssize_t)(n + 1));
 	ASSERT_EQ(silent(fd));
 
 	/* Shorter than a header, header only, and an empty datagram. */
-	ASSERT_EQ(send(fd, frame, 3, 0) == 3);
-	ASSERT_EQ(send(fd, frame, MBAP_HEADER_SIZE, 0) == MBAP_HEADER_SIZE);
-	ASSERT_EQ(send(fd, frame, 0, 0) == 0);
+	ASSERT_EQ(send(fd, frame, 3, 0), 3);
+	ASSERT_EQ(send(fd, frame, MBAP_HEADER_SIZE, 0), MBAP_HEADER_SIZE);
+	ASSERT_EQ(send(fd, frame, 0, 0), 0);
 	ASSERT_EQ(silent(fd));
 
 	ASSERT_EQ(exchange(fd, 1, READ_HOLDING_0, sizeof(READ_HOLDING_0), resp, &len));
-	ASSERT_EQ(get_be16(resp + 2) == 7);
+	ASSERT_EQ(get_be16(resp + 2), 7);
 	close(fd);
 	server_stop();
 }
@@ -212,11 +212,11 @@ TEST(UdpDropsOversizedDatagram)
 	/* A valid ADU followed by trailing bytes that overflow the receive buffer, so the
 	 * kernel truncates it on read; it must be dropped, not answered from the prefix. */
 	(void)ts_mbap_encode(frame, 1, 3, READ_HOLDING_0, sizeof(READ_HOLDING_0));
-	ASSERT_EQ(send(fd, frame, 300, 0) == 300);
+	ASSERT_EQ(send(fd, frame, 300, 0), 300);
 	ASSERT_EQ(silent(fd));
 
 	ASSERT_EQ(exchange(fd, 1, READ_HOLDING_0, sizeof(READ_HOLDING_0), resp, &len));
-	ASSERT_EQ(get_be16(resp + 2) == 7);
+	ASSERT_EQ(get_be16(resp + 2), 7);
 	close(fd);
 	server_stop();
 }
@@ -240,11 +240,11 @@ TEST(UdpDelayFaultDoesNotBlockOtherPeers)
 	ASSERT_EQ(ts_mbap_send(slow, 1, tid_slow, READ_HOLDING_0, sizeof(READ_HOLDING_0)));
 	ASSERT_EQ(exchange(fast, 2, READ_HOLDING_0, sizeof(READ_HOLDING_0), resp, &len));
 	fast_ms = os_now_ms() - start;
-	ASSERT_EQ(get_be16(resp + 2) == 22);
+	ASSERT_EQ(get_be16(resp + 2), 22);
 
 	ASSERT_EQ(ts_udp_mbap_recv(slow, 1, tid_slow, resp, &len, 2000));
 	delayed_ms = os_now_ms() - start;
-	ASSERT_EQ(get_be16(resp + 2) == 11);
+	ASSERT_EQ(get_be16(resp + 2), 11);
 	ASSERT_EQ(fast_ms < 300);
 	ASSERT_EQ(delayed_ms >= 400);
 	close(slow);
@@ -268,7 +268,7 @@ TEST(UdpDropFaultStillAppliesWrites)
 	ASSERT_EQ(ts_mbap_send(fd, 1, ts_next_tid(), write_pdu, sizeof(write_pdu)));
 	ASSERT_EQ(silent(fd));
 	ASSERT_EQ(exchange(fd, 2, READ_HOLDING_0, sizeof(READ_HOLDING_0), resp, &len));
-	ASSERT_EQ(get_be16(resp + 2) == 5);
+	ASSERT_EQ(get_be16(resp + 2), 5);
 	close(fd);
 	server_stop();
 }
@@ -290,9 +290,9 @@ TEST(UdpRepliesToEachPeerSeparately)
 	ASSERT_EQ(ts_mbap_send(a, 1, tid_a, READ_HOLDING_0, sizeof(READ_HOLDING_0)));
 	ASSERT_EQ(ts_mbap_send(b, 1, tid_b, READ_HOLDING_0, sizeof(READ_HOLDING_0)));
 	ASSERT_EQ(ts_udp_mbap_recv(b, 1, tid_b, resp, &len, RECV_TIMEOUT_MS));
-	ASSERT_EQ(get_be16(resp + 2) == 33);
+	ASSERT_EQ(get_be16(resp + 2), 33);
 	ASSERT_EQ(ts_udp_mbap_recv(a, 1, tid_a, resp, &len, RECV_TIMEOUT_MS));
-	ASSERT_EQ(get_be16(resp + 2) == 33);
+	ASSERT_EQ(get_be16(resp + 2), 33);
 	ASSERT_EQ(silent(a) && silent(b));
 	close(a);
 	close(b);

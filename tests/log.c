@@ -29,12 +29,12 @@ TEST(LogSinkReceivesFormattedLines)
 	log_set_sink(capture, &c);
 	LOG_INFO("listening on %s:%u", "127.0.0.1", 1502u);
 	ASSERT_EQ(c.count == 1 && c.level == LOG_LEVEL_INFO);
-	ASSERT_EQ(strcmp(c.last, "listening on 127.0.0.1:1502") == 0);
+	ASSERT_EQ(c.last, "listening on 127.0.0.1:1502");
 	LOG_WARN("bad %d", 7);
 	ASSERT_EQ(c.count == 2 && c.level == LOG_LEVEL_WARN && strcmp(c.last, "bad 7") == 0);
 	log_set_sink(NULL, NULL);
 	LOG_WARN("back to stderr");
-	ASSERT_EQ(c.count == 2);
+	ASSERT_EQ(c.count, 2);
 }
 
 TEST(LogLevelFiltersLines)
@@ -43,18 +43,18 @@ TEST(LogLevelFiltersLines)
 
 	log_set_sink(capture, &c);
 	LOG_DEBUG("hidden by default");
-	ASSERT_EQ(c.count == 0);
+	ASSERT_EQ(c.count, 0);
 	log_set_level(LOG_LEVEL_DEBUG);
 	LOG_DEBUG("shown");
 	ASSERT_EQ(c.count == 1 && c.level == LOG_LEVEL_DEBUG);
 	log_set_level(LOG_LEVEL_WARN);
 	LOG_INFO("hidden");
 	LOG_WARN("shown");
-	ASSERT_EQ(c.count == 2);
+	ASSERT_EQ(c.count, 2);
 	log_set_level(LOG_LEVEL_OFF);
 	LOG_WARN("hidden");
 	log_write(LOG_LEVEL_OFF, "never a real level");
-	ASSERT_EQ(c.count == 2);
+	ASSERT_EQ(c.count, 2);
 	log_set_sink(NULL, NULL);
 }
 
@@ -78,7 +78,7 @@ TEST(LogJsonFormatEscapesAndAddsFields)
 	log_set_sink(capture, &c);
 	log_set_format(LOG_FORMAT_JSON);
 	LOG_INFO("name \"%s\"\tback\\slash", "x");
-	ASSERT_EQ(c.count == 1);
+	ASSERT_EQ(c.count, 1);
 	ASSERT_EQ(strncmp(c.last, "{\"ts\":\"", 7) == 0);
 	ASSERT_EQ(strstr(c.last, "\"level\":\"info\",\"msg\":\"name \\\"x\\\"\\u0009back\\\\slash\"}") != NULL);
 	log_set_level(LOG_LEVEL_DEBUG);
@@ -86,7 +86,7 @@ TEST(LogJsonFormatEscapesAndAddsFields)
 	ASSERT_EQ(strstr(c.last, "\"msg\":\"req\",\"event\":\"request\",\"unit\":1}") != NULL);
 	log_set_format(LOG_FORMAT_TEXT);
 	log_write_fields(LOG_LEVEL_DEBUG, "\"event\":\"request\"", "plain %d", 5);
-	ASSERT_EQ(strcmp(c.last, "plain 5") == 0);
+	ASSERT_EQ(c.last, "plain 5");
 	log_set_sink(NULL, NULL);
 }
 

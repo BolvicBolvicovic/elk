@@ -43,9 +43,9 @@ TEST(ViewTableShowsHeaderRateAndPoints)
 	ASSERT_EQ(strstr(out, "mogbus  1 device, 3 points  refresh 250 ms, achieved -") != NULL);
 	ASSERT_EQ(strstr(out, "UNIT  TABLE") != NULL);
 	ASSERT_EQ(strstr(out, "7     holding       1  u16     101") != NULL);
-	ASSERT_EQ(view.height == 5);
+	ASSERT_EQ(view.height, 5);
 	ASSERT_EQ(out[0] == '\r' && strstr(out, "\x1b[J") != NULL);
-	ASSERT_EQ(strstr(out, "more point") == NULL);
+	ASSERT_EQ(strstr(out, "more point"), NULL);
 
 	/* The second frame moves back over the first one and reports the achieved rate. */
 	view.last_ms = 1000;
@@ -65,8 +65,8 @@ TEST(ViewTableFitsTheTerminalHeight)
 	mogbus_create(&ctx);
 	devices[0] = make_device(ctx, 1, 40);
 	view_render_table(&view, devices, 1, 10, 80, 1000, out, sizeof(out));
-	ASSERT_EQ(view.height == 10);
-	ASSERT_EQ(count_char(out, '\n') == 9);
+	ASSERT_EQ(view.height, 10);
+	ASSERT_EQ(count_char(out, '\n'), 9);
 	ASSERT_EQ(strstr(out, "... 33 more points") != NULL);
 	ASSERT_EQ(strstr(out, "holding       6  u16") != NULL && strstr(out, "holding       7  u16") == NULL);
 	mogbus_destroy(ctx);
@@ -90,10 +90,10 @@ TEST(ViewTableCutsLinesToTheWidthAndKeepsALogPane)
 	ASSERT_EQ(view.height == 2 + 2 + 2 && view.pane == 2);
 	/* Closing erases the pane (its lines go to stderr once) and shows the cursor. */
 	view_render_close(&view, out, sizeof(out));
-	ASSERT_EQ(strcmp(out, "\r\x1b[1A\x1b[J\x1b[?25h") == 0);
+	ASSERT_EQ(out, "\r\x1b[1A\x1b[J\x1b[?25h");
 	view.pane = 0;
 	view_render_close(&view, out, sizeof(out));
-	ASSERT_EQ(strcmp(out, "\n\x1b[?25h") == 0);
+	ASSERT_EQ(out, "\n\x1b[?25h");
 	mogbus_destroy(ctx);
 }
 
@@ -115,8 +115,8 @@ TEST(ViewShowsPointNotes)
 
 	mogbus_create(&ctx);
 	mogbus_add_device(ctx, 2, "d", &dev);
-	ASSERT_EQ(mogbus_device_add_point(dev, &p) == MOGBUS_OK);
-	ASSERT_EQ(mogbus_device_add_point(dev, &q) == MOGBUS_OK);
+	ASSERT_EQ(mogbus_device_add_point(dev, &p), MOGBUS_OK);
+	ASSERT_EQ(mogbus_device_add_point(dev, &q), MOGBUS_OK);
 	ASSERT_EQ(mogbus_device_point_at(dev, 0, &back) && strcmp(back.note, "Setpoint \"C\"") == 0);
 	ASSERT_EQ(mogbus_device_point_at(dev, 1, &back) && back.note == NULL);
 	devices[0] = (device_t*)dev;
@@ -160,6 +160,6 @@ TEST(ViewLinesPrintTheSnapshotThenOnlyChanges)
 	text[n] = '\0';
 	fclose(f);
 	ASSERT_EQ(strstr(text, "unit 7 holding 0 = 100\nunit 7 holding 1 = 101\nunit 7 holding 1 = 5\n") != NULL);
-	ASSERT_EQ(count_char(text, '\n') == 3);
+	ASSERT_EQ(count_char(text, '\n'), 3);
 	mogbus_destroy(ctx);
 }

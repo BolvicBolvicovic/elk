@@ -131,7 +131,7 @@ TEST(ExprReadsVarsAndTime)
 	ASSERT_EQ(out.type == VAL_NUM && out.n == 1234);
 	ASSERT_SUCCESS(expr_eval(nodes, 3, &ctx, &out));
 	ASSERT_EQ(out.type == VAL_NUM && out.n == 56);
-	ASSERT_EQ(ctx.budget == 4);
+	ASSERT_EQ(ctx.budget, 4);
 }
 
 TEST(ExprReadsPointsAndPropagatesFailure)
@@ -176,7 +176,7 @@ TEST(ExprReadsPointsAndPropagatesFailure)
 	ASSERT_EQ(out.type == VAL_BOOL && out.b);
 	ASSERT_SUCCESS(expr_eval(nodes, 3, &ctx, &out));
 	ASSERT_EQ(out.type == VAL_BOOL && !out.b);
-	ASSERT_EQ(ctx.budget == 4);
+	ASSERT_EQ(ctx.budget, 4);
 	expect_failure(nodes, 4, &ctx);
 	arena_release(arena);
 }
@@ -213,7 +213,7 @@ TEST(ExprArithmeticOperators)
 	ASSERT_EQ(out.type == VAL_NUM && out.n == 2);
 	ASSERT_SUCCESS(expr_eval(nodes, 7, &ctx, &out));
 	ASSERT_EQ(out.type == VAL_NUM && out.n == 2);
-	ASSERT_EQ(ctx.budget == 8);
+	ASSERT_EQ(ctx.budget, 8);
 }
 
 TEST(ExprComparisonOperators)
@@ -248,7 +248,7 @@ TEST(ExprComparisonOperators)
 	ASSERT_EQ(out.type == VAL_BOOL && out.b);
 	ASSERT_SUCCESS(expr_eval(nodes, 7, &ctx, &out));
 	ASSERT_EQ(out.type == VAL_BOOL && !out.b);
-	ASSERT_EQ(ctx.budget == 32 - 8 * 3);
+	ASSERT_EQ(ctx.budget, 32 - 8 * 3);
 }
 
 TEST(ExprBooleanOperators)
@@ -288,9 +288,9 @@ expect_value(const expr_node_t* nodes, u16 root, u32 budget, val_type_t type, f6
 	val_t		out = { 0 };
 
 	ASSERT_SUCCESS(expr_eval(nodes, root, &ctx, &out));
-	ASSERT_EQ(out.type == type);
-	ASSERT_EQ((type == VAL_BOOL ? (f64)out.b : out.n) == want);
-	ASSERT_EQ(ctx.budget == 0);	/* only the evaluated nodes are charged */
+	ASSERT_EQ(out.type, type);
+	ASSERT_EQ((type == VAL_BOOL ? (f64)out.b : out.n), want);
+	ASSERT_EQ(ctx.budget, 0);	/* only the evaluated nodes are charged */
 }
 
 TEST(ExprIfEvaluatesOnlyTheChosenBranch)
@@ -488,12 +488,12 @@ TEST(ExprModIsFlooredAndFailsOnZero)
 	expr_failure_t why;
 
 	ASSERT_EQ(eval2(EXPR_MOD, 7, 3, &why).n == 1 && why == EXPR_FAIL_NONE);
-	ASSERT_EQ(eval2(EXPR_MOD, -7, 3, &why).n == 2);
-	ASSERT_EQ(eval2(EXPR_MOD, 7, -3, &why).n == -2);
-	ASSERT_EQ(eval2(EXPR_MOD, -7, -3, &why).n == -1);
-	ASSERT_EQ(eval2(EXPR_MOD, 5.5, 2, &why).n == 1.5);
+	ASSERT_EQ(eval2(EXPR_MOD, -7, 3, &why).n, 2);
+	ASSERT_EQ(eval2(EXPR_MOD, 7, -3, &why).n, -2);
+	ASSERT_EQ(eval2(EXPR_MOD, -7, -3, &why).n, -1);
+	ASSERT_EQ(eval2(EXPR_MOD, 5.5, 2, &why).n, 1.5);
 	eval2(EXPR_MOD, 5, 0, &why);
-	ASSERT_EQ(why == EXPR_FAIL_DIV_ZERO);
+	ASSERT_EQ(why, EXPR_FAIL_DIV_ZERO);
 }
 
 TEST(ExprRoundingAndAbs)
@@ -522,7 +522,7 @@ TEST(ExprRoundingAndAbs)
 	}
 	bad[0].a = 1;
 	expect_failure(bad, 0, &bad_ctx);
-	ASSERT_EQ(bad_ctx.failure == EXPR_FAIL_TYPE);
+	ASSERT_EQ(bad_ctx.failure, EXPR_FAIL_TYPE);
 }
 
 TEST(ExprBitOperators)
@@ -530,35 +530,35 @@ TEST(ExprBitOperators)
 	expr_failure_t why;
 	const f64 max = 9007199254740991.0;
 
-	ASSERT_EQ(eval2(EXPR_BIT_AND, 12, 10, &why).n == 8);
-	ASSERT_EQ(eval2(EXPR_BIT_OR, 12, 10, &why).n == 14);
-	ASSERT_EQ(eval2(EXPR_BIT_XOR, 12, 10, &why).n == 6);
-	ASSERT_EQ(eval2(EXPR_BIT_AND, max, max, &why).n == max);
-	ASSERT_EQ(eval2(EXPR_BIT_XOR, max, 1, &why).n == max - 1);
-	ASSERT_EQ(eval2(EXPR_SHIFT, 3, 4, &why).n == 48);
-	ASSERT_EQ(eval2(EXPR_SHIFT, 48, -4, &why).n == 3);
-	ASSERT_EQ(eval2(EXPR_SHIFT, max, -53, &why).n == 0);
-	ASSERT_EQ(eval2(EXPR_SHIFT, 1, 52, &why).n == 4503599627370496.0);
-	ASSERT_EQ(eval2(EXPR_SHIFT, 0, 53, &why).n == 0);
+	ASSERT_EQ(eval2(EXPR_BIT_AND, 12, 10, &why).n, 8);
+	ASSERT_EQ(eval2(EXPR_BIT_OR, 12, 10, &why).n, 14);
+	ASSERT_EQ(eval2(EXPR_BIT_XOR, 12, 10, &why).n, 6);
+	ASSERT_EQ(eval2(EXPR_BIT_AND, max, max, &why).n, max);
+	ASSERT_EQ(eval2(EXPR_BIT_XOR, max, 1, &why).n, max - 1);
+	ASSERT_EQ(eval2(EXPR_SHIFT, 3, 4, &why).n, 48);
+	ASSERT_EQ(eval2(EXPR_SHIFT, 48, -4, &why).n, 3);
+	ASSERT_EQ(eval2(EXPR_SHIFT, max, -53, &why).n, 0);
+	ASSERT_EQ(eval2(EXPR_SHIFT, 1, 52, &why).n, 4503599627370496.0);
+	ASSERT_EQ(eval2(EXPR_SHIFT, 0, 53, &why).n, 0);
 
 	eval2(EXPR_BIT_AND, 1.5, 1, &why);
-	ASSERT_EQ(why == EXPR_FAIL_RANGE);
+	ASSERT_EQ(why, EXPR_FAIL_RANGE);
 	eval2(EXPR_BIT_OR, 1, -1, &why);
-	ASSERT_EQ(why == EXPR_FAIL_RANGE);
+	ASSERT_EQ(why, EXPR_FAIL_RANGE);
 	eval2(EXPR_BIT_XOR, max + 1, 1, &why);
-	ASSERT_EQ(why == EXPR_FAIL_RANGE);
+	ASSERT_EQ(why, EXPR_FAIL_RANGE);
 	eval2(EXPR_BIT_AND, NAN, 1, &why);
-	ASSERT_EQ(why == EXPR_FAIL_RANGE);
+	ASSERT_EQ(why, EXPR_FAIL_RANGE);
 	eval2(EXPR_SHIFT, 1, 53, &why);
-	ASSERT_EQ(why == EXPR_FAIL_RANGE);
+	ASSERT_EQ(why, EXPR_FAIL_RANGE);
 	eval2(EXPR_SHIFT, 4503599627370496.0, 1, &why);
-	ASSERT_EQ(why == EXPR_FAIL_RANGE);
+	ASSERT_EQ(why, EXPR_FAIL_RANGE);
 	eval2(EXPR_SHIFT, 1, 54, &why);
-	ASSERT_EQ(why == EXPR_FAIL_RANGE);
+	ASSERT_EQ(why, EXPR_FAIL_RANGE);
 	eval2(EXPR_SHIFT, 1, -54, &why);
-	ASSERT_EQ(why == EXPR_FAIL_RANGE);
+	ASSERT_EQ(why, EXPR_FAIL_RANGE);
 	eval2(EXPR_SHIFT, 1, 0.5, &why);
-	ASSERT_EQ(why == EXPR_FAIL_RANGE);
+	ASSERT_EQ(why, EXPR_FAIL_RANGE);
 }
 
 TEST(ExprBitSetTestsOneBit)
@@ -572,11 +572,11 @@ TEST(ExprBitSetTestsOneBit)
 	out = eval2(EXPR_BIT_SET, 9007199254740991.0, 52, &why);
 	ASSERT_EQ(out.type == VAL_BOOL && out.b);
 	eval2(EXPR_BIT_SET, 5, 53, &why);
-	ASSERT_EQ(why == EXPR_FAIL_RANGE);
+	ASSERT_EQ(why, EXPR_FAIL_RANGE);
 	eval2(EXPR_BIT_SET, 5, -1, &why);
-	ASSERT_EQ(why == EXPR_FAIL_RANGE);
+	ASSERT_EQ(why, EXPR_FAIL_RANGE);
 	eval2(EXPR_BIT_SET, 5, 1.5, &why);
-	ASSERT_EQ(why == EXPR_FAIL_RANGE);
+	ASSERT_EQ(why, EXPR_FAIL_RANGE);
 	eval2(EXPR_BIT_SET, -5, 1, &why);
-	ASSERT_EQ(why == EXPR_FAIL_RANGE);
+	ASSERT_EQ(why, EXPR_FAIL_RANGE);
 }

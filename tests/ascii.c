@@ -42,7 +42,7 @@ TEST(AsciiLrcIsTwosComplementSum)
 	};
 
 	for (u32 i = 0; i < ARRAY_COUNT(cases); i++)
-		ASSERT_EQ(modbus_ascii_lrc(cases[i].frame, cases[i].len) == cases[i].lrc);
+		ASSERT_EQ(modbus_ascii_lrc(cases[i].frame, cases[i].len), cases[i].lrc);
 }
 
 TEST(AsciiEncodeBuildsUppercaseFrame)
@@ -52,8 +52,8 @@ TEST(AsciiEncodeBuildsUppercaseFrame)
 	u8 buf[MODBUS_ASCII_MAX_FRAME];
 	u32 len = modbus_ascii_encode(buf, 0x01, pdu, sizeof(pdu));
 
-	ASSERT_EQ(len == sizeof(expected) - 1);
-	ASSERT_EQ(memcmp(buf, expected, len) == 0);
+	ASSERT_EQ(len, sizeof(expected) - 1);
+	ASSERT_EQ(buf, expected, len);
 }
 
 TEST(AsciiEncodeRejectsEmptyAndOversizedPdu)
@@ -62,8 +62,8 @@ TEST(AsciiEncodeRejectsEmptyAndOversizedPdu)
 	u8 buf[MODBUS_ASCII_MAX_FRAME + 4];
 
 	memset(pdu, 0, sizeof(pdu));
-	ASSERT_EQ(modbus_ascii_encode(buf, 1, pdu, 0) == 0);
-	ASSERT_EQ(modbus_ascii_encode(buf, 1, pdu, sizeof(pdu)) == 0);
+	ASSERT_EQ(modbus_ascii_encode(buf, 1, pdu, 0), 0);
+	ASSERT_EQ(modbus_ascii_encode(buf, 1, pdu, sizeof(pdu)), 0);
 }
 
 TEST(AsciiCorruptLrcChangesLrcAndKeepsUppercaseHex)
@@ -77,11 +77,11 @@ TEST(AsciiCorruptLrcChangesLrcAndKeepsUppercaseHex)
 	u32		pdu_len = 0;
 	u32		len = modbus_ascii_encode(frame, 0x01, pdu, sizeof(pdu));
 
-	ASSERT_EQ(len == 17);
+	ASSERT_EQ(len, 17);
 	old_low = frame[len - 3];
 	modbus_ascii_corrupt_lrc(frame, len);
 	ASSERT_EQ(frame[len - 3] != old_low);
-	ASSERT_EQ(frame[len - 3] == (u8)(old_low + 1));
+	ASSERT_EQ(frame[len - 3], (u8)(old_low + 1));
 	ASSERT_EQ(frame[0] == ':' && frame[len - 2] == '\r' && frame[len - 1] == '\n');
 	for (u32 i = 1; i + 2 < len; i++)
 	{
@@ -100,16 +100,16 @@ TEST(AsciiCorruptLrcCyclesNineAndFifteen)
 	u8	short_frame[] = ":0\r\n";
 
 	modbus_ascii_corrupt_lrc(nine, sizeof(nine) - 1);
-	ASSERT_EQ(nine[4] == 'A');
+	ASSERT_EQ(nine[4], 'A');
 	modbus_ascii_corrupt_lrc(fifteen, sizeof(fifteen) - 1);
-	ASSERT_EQ(fifteen[4] == '0');
+	ASSERT_EQ(fifteen[4], '0');
 	modbus_ascii_corrupt_lrc(zero, sizeof(zero) - 1);
-	ASSERT_EQ(zero[4] == '1');
+	ASSERT_EQ(zero[4], '1');
 	modbus_ascii_corrupt_lrc(letter, sizeof(letter) - 1);
-	ASSERT_EQ(letter[4] == 'B');
+	ASSERT_EQ(letter[4], 'B');
 
 	modbus_ascii_corrupt_lrc(short_frame, sizeof(short_frame) - 1);
-	ASSERT_EQ(short_frame[1] == '0');
+	ASSERT_EQ(short_frame[1], '0');
 }
 
 TEST(AsciiPendingResponseBufferHoldsMaximumFrame)
@@ -127,11 +127,11 @@ TEST(AsciiPendingResponseBufferHoldsMaximumFrame)
 	for (u32 i = 0; i < sizeof(pdu); i++)
 		pdu[i] = (u8)(i * 7 + 0x31);
 	len = modbus_ascii_encode(pending.buf, 0x5A, pdu, sizeof(pdu));
-	ASSERT_EQ(len == MODBUS_ASCII_MAX_FRAME);
+	ASSERT_EQ(len, MODBUS_ASCII_MAX_FRAME);
 	ASSERT_EQ(modbus_ascii_decode(pending.buf, len, decoded, &addr, &out, &pdu_len));
-	ASSERT_EQ(addr == 0x5A);
-	ASSERT_EQ(pdu_len == MODBUS_MAX_PDU);
-	ASSERT_EQ(memcmp(out, pdu, sizeof(pdu)) == 0);
+	ASSERT_EQ(addr, 0x5A);
+	ASSERT_EQ(pdu_len, MODBUS_MAX_PDU);
+	ASSERT_EQ(out, pdu, sizeof(pdu));
 
 	pending.active = true;
 	pending.len    = len;
@@ -152,9 +152,9 @@ TEST(AsciiDecodeRoundTrip)
 	u32 frame_len = modbus_ascii_encode(buf, 0x11, pdu, sizeof(pdu));
 
 	ASSERT_SUCCESS(modbus_ascii_decode(buf, frame_len, decoded, &addr, &out, &out_len));
-	ASSERT_EQ(addr == 0x11);
-	ASSERT_EQ(out_len == sizeof(pdu));
-	ASSERT_EQ(memcmp(out, pdu, sizeof(pdu)) == 0);
+	ASSERT_EQ(addr, 0x11);
+	ASSERT_EQ(out_len, sizeof(pdu));
+	ASSERT_EQ(out, pdu, sizeof(pdu));
 }
 
 TEST(AsciiDecodeAcceptsLowercaseHex)
@@ -233,10 +233,10 @@ TEST(AsciiScanFindsCompleteFrameAndPartial)
 	const char frame[] = ":010300000001FB\r\n";
 	u32 len = 0;
 
-	ASSERT_EQ(modbus_ascii_scan((const u8*)frame, sizeof(frame) - 1, &len) ==
+	ASSERT_EQ(modbus_ascii_scan((const u8*)frame, sizeof(frame) - 1, &len),
 		  MODBUS_ASCII_SCAN_FRAME);
-	ASSERT_EQ(len == sizeof(frame) - 1);
-	ASSERT_EQ(modbus_ascii_scan((const u8*)frame, sizeof(frame) - 3, &len) ==
+	ASSERT_EQ(len, sizeof(frame) - 1);
+	ASSERT_EQ(modbus_ascii_scan((const u8*)frame, sizeof(frame) - 3, &len),
 		  MODBUS_ASCII_SCAN_NONE);
 }
 
@@ -247,10 +247,8 @@ TEST(AsciiScanWaitsForLfAfterCr)
 	u32		len = 0;
 
 	/* A split before CR or between CR and LF must not discard the frame. */
-	ASSERT_EQ(modbus_ascii_scan((const u8*)frame, flen - 2, &len) ==
-		  MODBUS_ASCII_SCAN_NONE);
-	ASSERT_EQ(modbus_ascii_scan((const u8*)frame, flen - 1, &len) ==
-		  MODBUS_ASCII_SCAN_NONE);
+	ASSERT_EQ(modbus_ascii_scan((const u8*)frame, flen - 2, &len), MODBUS_ASCII_SCAN_NONE);
+	ASSERT_EQ(modbus_ascii_scan((const u8*)frame, flen - 1, &len), MODBUS_ASCII_SCAN_NONE);
 
 	/* One byte at a time: no partial prefix is a discard, and the last byte
 	 * completes the frame. */
@@ -259,11 +257,11 @@ TEST(AsciiScanWaitsForLfAfterCr)
 		modbus_ascii_scan_t scan = modbus_ascii_scan((const u8*)frame, n, &len);
 
 		if (n < flen)
-			ASSERT_EQ(scan == MODBUS_ASCII_SCAN_NONE);
+			ASSERT_EQ(scan, MODBUS_ASCII_SCAN_NONE);
 		else
 		{
-			ASSERT_EQ(scan == MODBUS_ASCII_SCAN_FRAME);
-			ASSERT_EQ(len == flen);
+			ASSERT_EQ(scan, MODBUS_ASCII_SCAN_FRAME);
+			ASSERT_EQ(len, flen);
 		}
 	}
 }
@@ -276,17 +274,17 @@ TEST(AsciiScanDiscardsGarbageAndBadTerminators)
 	const char lone_lf[] = ":0103\n";
 	u32 len = 0;
 
-	ASSERT_EQ(modbus_ascii_scan((const u8*)garbage, sizeof(garbage) - 1, &len) ==
+	ASSERT_EQ(modbus_ascii_scan((const u8*)garbage, sizeof(garbage) - 1, &len),
 		  MODBUS_ASCII_SCAN_DISCARD);
-	ASSERT_EQ(len == 4);
-	ASSERT_EQ(modbus_ascii_scan((const u8*)trailing_cr, sizeof(trailing_cr) - 1, &len) ==
+	ASSERT_EQ(len, 4);
+	ASSERT_EQ(modbus_ascii_scan((const u8*)trailing_cr, sizeof(trailing_cr) - 1, &len),
 		  MODBUS_ASCII_SCAN_NONE);
-	ASSERT_EQ(modbus_ascii_scan((const u8*)cr_not_lf, sizeof(cr_not_lf) - 1, &len) ==
+	ASSERT_EQ(modbus_ascii_scan((const u8*)cr_not_lf, sizeof(cr_not_lf) - 1, &len),
 		  MODBUS_ASCII_SCAN_DISCARD);
-	ASSERT_EQ(len == sizeof(cr_not_lf) - 2); /* through CR, not the following byte */
-	ASSERT_EQ(modbus_ascii_scan((const u8*)lone_lf, sizeof(lone_lf) - 1, &len) ==
+	ASSERT_EQ(len, sizeof(cr_not_lf) - 2); /* through CR, not the following byte */
+	ASSERT_EQ(modbus_ascii_scan((const u8*)lone_lf, sizeof(lone_lf) - 1, &len),
 		  MODBUS_ASCII_SCAN_DISCARD);
-	ASSERT_EQ(len == sizeof(lone_lf) - 1);
+	ASSERT_EQ(len, sizeof(lone_lf) - 1);
 }
 
 TEST(AsciiScanSkipsInterFrameWhitespace)
@@ -296,15 +294,15 @@ TEST(AsciiScanSkipsInterFrameWhitespace)
 	const char junk_gap[] = "\r\njunk:010300000001FB\r\n";
 	u32 len = 0;
 
-	ASSERT_EQ(modbus_ascii_scan((const u8*)gap_only, sizeof(gap_only) - 1, &len) ==
+	ASSERT_EQ(modbus_ascii_scan((const u8*)gap_only, sizeof(gap_only) - 1, &len),
 		  MODBUS_ASCII_SCAN_SKIP);
-	ASSERT_EQ(len == sizeof(gap_only) - 1);
-	ASSERT_EQ(modbus_ascii_scan((const u8*)gap_frame, sizeof(gap_frame) - 1, &len) ==
+	ASSERT_EQ(len, sizeof(gap_only) - 1);
+	ASSERT_EQ(modbus_ascii_scan((const u8*)gap_frame, sizeof(gap_frame) - 1, &len),
 		  MODBUS_ASCII_SCAN_SKIP);
-	ASSERT_EQ(len == sizeof("\r\n ") - 1);
-	ASSERT_EQ(modbus_ascii_scan((const u8*)junk_gap, sizeof(junk_gap) - 1, &len) ==
+	ASSERT_EQ(len, sizeof("\r\n ") - 1);
+	ASSERT_EQ(modbus_ascii_scan((const u8*)junk_gap, sizeof(junk_gap) - 1, &len),
 		  MODBUS_ASCII_SCAN_DISCARD);
-	ASSERT_EQ(len == sizeof("\r\njunk") - 1);
+	ASSERT_EQ(len, sizeof("\r\njunk") - 1);
 }
 
 TEST(AsciiScanDiscardsOversizedFrameAndResyncs)
@@ -317,16 +315,14 @@ TEST(AsciiScanDiscardsOversizedFrameAndResyncs)
 	oversized[0] = ':';
 	oversized[sizeof(oversized) - 2] = '\r';
 	oversized[sizeof(oversized) - 1] = '\n';
-	ASSERT_EQ(modbus_ascii_scan(oversized, sizeof(oversized), &len) ==
-		  MODBUS_ASCII_SCAN_DISCARD);
-	ASSERT_EQ(len == sizeof(oversized));
+	ASSERT_EQ(modbus_ascii_scan(oversized, sizeof(oversized), &len), MODBUS_ASCII_SCAN_DISCARD);
+	ASSERT_EQ(len, sizeof(oversized));
 
 	memset(full, '0', sizeof(full));
 	full[0] = ':';
 	full[sizeof(full) - 1] = ':';
-	ASSERT_EQ(modbus_ascii_scan(full, sizeof(full), &len) ==
-		  MODBUS_ASCII_SCAN_DISCARD);
-	ASSERT_EQ(len == sizeof(full) - 1);
+	ASSERT_EQ(modbus_ascii_scan(full, sizeof(full), &len), MODBUS_ASCII_SCAN_DISCARD);
+	ASSERT_EQ(len, sizeof(full) - 1);
 }
 
 TEST(AsciiScanResyncsAtSecondColon)
@@ -340,12 +336,10 @@ TEST(AsciiScanResyncsAtSecondColon)
 
 	memcpy(buf, stale, stale_len);
 	memcpy(buf + stale_len, good, good_len);
-	ASSERT_EQ(modbus_ascii_scan(buf, stale_len + good_len, &len) ==
-		  MODBUS_ASCII_SCAN_DISCARD);
-	ASSERT_EQ(len == stale_len);
-	ASSERT_EQ(modbus_ascii_scan(buf + stale_len, good_len, &len) ==
-		  MODBUS_ASCII_SCAN_FRAME);
-	ASSERT_EQ(len == good_len);
+	ASSERT_EQ(modbus_ascii_scan(buf, stale_len + good_len, &len), MODBUS_ASCII_SCAN_DISCARD);
+	ASSERT_EQ(len, stale_len);
+	ASSERT_EQ(modbus_ascii_scan(buf + stale_len, good_len, &len), MODBUS_ASCII_SCAN_FRAME);
+	ASSERT_EQ(len, good_len);
 }
 
 #ifndef _WIN32	/* the server tests below fork and use socketpair() */

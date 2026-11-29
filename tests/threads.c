@@ -161,8 +161,8 @@ TEST(HostThreadsAndClientShareARunningServer)
 	a.fx = b.fx = &fx;
 	client = client_for(&fx);
 	ASSERT_EQ(client != NULL);
-	ASSERT_EQ(pthread_create(&a.thread, NULL, hammer_thread, &a) == 0);
-	ASSERT_EQ(pthread_create(&b.thread, NULL, hammer_thread, &b) == 0);
+	ASSERT_EQ(pthread_create(&a.thread, NULL, hammer_thread, &a), 0);
+	ASSERT_EQ(pthread_create(&b.thread, NULL, hammer_thread, &b), 0);
 	for (u32 i = 0; i < CLIENT_READS; i++)
 	{
 		uint16_t regs[2] = { 0, 0 };
@@ -190,18 +190,18 @@ TEST(CallbacksMayCallBackIntoTheContext)
 	double			value = 0;
 
 	ASSERT_EQ(fx_start(&fx));
-	ASSERT_EQ(mogbus_device_set_access_hook(fx.dev, reentrant_access, &fx) == MOGBUS_OK);
-	ASSERT_EQ(mogbus_device_add_function_code(fx.dev, CUSTOM_FC, reentrant_fc, &fx) == MOGBUS_OK);
+	ASSERT_EQ(mogbus_device_set_access_hook(fx.dev, reentrant_access, &fx), MOGBUS_OK);
+	ASSERT_EQ(mogbus_device_add_function_code(fx.dev, CUSTOM_FC, reentrant_fc, &fx), MOGBUS_OK);
 	client = client_for(&fx);
 	ASSERT_EQ(client != NULL);
-	ASSERT_EQ(mogbus_client_read_holding_registers(client, 1, 0, 1, regs) == MOGBUS_OK);
-	ASSERT_EQ(mogbus_client_read_holding_registers(client, 1, 0, 1, regs) == MOGBUS_OK);
-	ASSERT_EQ(atomic_load(&fx.hook_calls) == 2);
+	ASSERT_EQ(mogbus_client_read_holding_registers(client, 1, 0, 1, regs), MOGBUS_OK);
+	ASSERT_EQ(mogbus_client_read_holding_registers(client, 1, 0, 1, regs), MOGBUS_OK);
+	ASSERT_EQ(atomic_load(&fx.hook_calls), 2);
 	ASSERT_EQ(mogbus_device_get_value(fx.dev, MOGBUS_HOLDING, 2, &value) == MOGBUS_OK && value == 2);
 	{
 		mogbus_request_t request = { .unit = 1, .function_code = CUSTOM_FC, .reply = reply, .reply_cap = sizeof(reply) };
 
-		ASSERT_EQ(mogbus_client_request(client, &request) == MOGBUS_OK);
+		ASSERT_EQ(mogbus_client_request(client, &request), MOGBUS_OK);
 		reply_len = request.reply_len;
 	}
 	ASSERT_EQ(reply_len == 1 && reply[0] == 0x2a && atomic_load(&fx.fc_calls) == 1);

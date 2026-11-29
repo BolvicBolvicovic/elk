@@ -271,7 +271,7 @@ TEST(CliVersionPrintsLibraryVersion)
 	f = popen(cmd, "r");
 	ASSERT_EQ(f != NULL);
 	ASSERT_EQ(fgets(line, sizeof(line), f) != NULL);
-	ASSERT_EQ(pclose(f) == 0);
+	ASSERT_EQ(pclose(f), 0);
 	ASSERT_EQ(strncmp(line, want, strlen(want)) == 0);
 }
 
@@ -379,7 +379,7 @@ TEST(RtuCliDeviceOpenDoesNotBlockOnFifoWithoutWriter)
 	ASSERT_EQ(fd >= 0);
 	close(fd);
 	unlink(fifo_path);
-	ASSERT_EQ(mkfifo(fifo_path, 0600) == 0);
+	ASSERT_EQ(mkfifo(fifo_path, 0600), 0);
 	ASSERT_EQ(rtu_cli_write_server_config("rtu-device", fifo_path, "",
 					      "(device (unit-id 1) (holding 0 (static 1)))\n"));
 	if (!rtu_cli_verbose())
@@ -463,18 +463,18 @@ TEST(RtuCliRtuDeviceSets8N1RawTermiosAndPreservesBaud)
 
 	if (!bin)
 		bin = "./mogbus";
-	ASSERT_EQ(openpty(&master_fd, &slave_fd, name, NULL, NULL) == 0);
+	ASSERT_EQ(openpty(&master_fd, &slave_fd, name, NULL, NULL), 0);
 
 	/* Preconfigure a weird/non-8N1 state with a known baud rate. The server
 	 * must leave the tty in 8N1 raw mode while preserving baud. */
-	ASSERT_EQ(tcgetattr(slave_fd, &tio) == 0);
+	ASSERT_EQ(tcgetattr(slave_fd, &tio), 0);
 	cfmakeraw(&tio);
 	cfsetispeed(&tio, B19200);
 	cfsetospeed(&tio, B19200);
 	tio.c_cflag &= ~(CSIZE | PARENB | CSTOPB | CLOCAL | CREAD | CRTSCTS);
 	tio.c_cflag |= CS7 | PARENB | CSTOPB | CRTSCTS;
 	tio.c_iflag |= IXON | IXOFF | IXANY;
-	ASSERT_EQ(tcsetattr(slave_fd, TCSANOW, &tio) == 0);
+	ASSERT_EQ(tcsetattr(slave_fd, TCSANOW, &tio), 0);
 	ASSERT_EQ(rtu_cli_write_server_config("rtu-device", name, "",
 					      "(device (unit-id 1) (holding 0 (static 1)))\n"));
 	if (!rtu_cli_verbose())
@@ -508,7 +508,7 @@ TEST(RtuCliRtuDeviceSets8N1RawTermiosAndPreservesBaud)
 		ok = rtu_cli_stderr_contains("RTU listening on");
 	if (ok)
 	{
-		ASSERT_EQ(tcgetattr(slave_fd, &after) == 0);
+		ASSERT_EQ(tcgetattr(slave_fd, &after), 0);
 		ok = rtu_termios_is_8n1_raw(&after);
 		ok = ok && cfgetispeed(&after) == B19200;
 		ok = ok && cfgetospeed(&after) == B19200;
@@ -656,9 +656,7 @@ TEST(RtuCliLineFlagsFromConfig)
 		bool ok = rtu_cli_pty_line_flags(cases[c].options, "(device (unit-id 1) (holding 0))\n", &after) &&
 			  rtu_cli_line_flags_match(&after, cases[c].flags);
 
-		if (!ok)
-			fprintf(stderr, "line flags case failed: \"%s\"\n", cases[c].options);
-		ASSERT_EQ(ok);
+		ASSERT_MSG(ok, "line flags case failed: \"%s\"", cases[c].options);
 	}
 }
 
@@ -874,9 +872,7 @@ TEST(RtuCliCheckSummarizesConfiguredModes)
 		bool ok = rtu_cli_write_server_config(cases[c].mode, cases[c].target, cases[c].options, devices) &&
 			  rtu_cli_expect_cli_success(argv, cases[c].needles);
 
-		if (!ok)
-			fprintf(stderr, "check summary case failed: %s %s\n", cases[c].mode, cases[c].options);
-		ASSERT_EQ(ok);
+		ASSERT_MSG(ok, "check summary case failed: %s %s", cases[c].mode, cases[c].options);
 	}
 }
 

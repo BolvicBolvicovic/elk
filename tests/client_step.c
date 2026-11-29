@@ -144,13 +144,13 @@ TEST(StepReportsAnExceptionAndAnInvalidRequest)
 	ASSERT_EQ(fx_start(&fx, MOGBUS_MODE_TCP));
 	c = client_open(CLIENT_TCP, fx.port, 1000, 0);
 	ASSERT_EQ(c != NULL);
-	ASSERT_EQ(client_step(c, reply, sizeof(reply), &n) == CLIENT_INVALID);	/* nothing started */
-	ASSERT_EQ(client_begin(c, 0, bad, sizeof(bad)) == CLIENT_INVALID);	/* unit 0 over TCP */
-	ASSERT_EQ(client_begin(c, 1, bad, 0) == CLIENT_INVALID);
-	ASSERT_EQ(client_begin(c, 1, bad, sizeof(bad)) == CLIENT_OK);
-	ASSERT_EQ(client_begin(c, 1, bad, sizeof(bad)) == CLIENT_INVALID);	/* one at a time */
-	ASSERT_EQ(drive(c, &fx, reply, &n, &steps) == CLIENT_EXCEPTION);
-	ASSERT_EQ(client_exception(c) == 2);
+	ASSERT_EQ(client_step(c, reply, sizeof(reply), &n), CLIENT_INVALID);	/* nothing started */
+	ASSERT_EQ(client_begin(c, 0, bad, sizeof(bad)), CLIENT_INVALID);	/* unit 0 over TCP */
+	ASSERT_EQ(client_begin(c, 1, bad, 0), CLIENT_INVALID);
+	ASSERT_EQ(client_begin(c, 1, bad, sizeof(bad)), CLIENT_OK);
+	ASSERT_EQ(client_begin(c, 1, bad, sizeof(bad)), CLIENT_INVALID);	/* one at a time */
+	ASSERT_EQ(drive(c, &fx, reply, &n, &steps), CLIENT_EXCEPTION);
+	ASSERT_EQ(client_exception(c), 2);
 	client_free(c);
 	fx_stop(&fx);
 }
@@ -164,8 +164,8 @@ TEST(StepConnectRefusedFailsWithoutBlocking)
 	u64		start = os_now_ms();
 
 	ASSERT_EQ(c != NULL);
-	ASSERT_EQ(client_begin(c, 1, read_holding_0_2, sizeof(read_holding_0_2)) == CLIENT_OK);
-	ASSERT_EQ(drive(c, NULL, reply, &n, &steps) == CLIENT_IO);
+	ASSERT_EQ(client_begin(c, 1, read_holding_0_2, sizeof(read_holding_0_2)), CLIENT_OK);
+	ASSERT_EQ(drive(c, NULL, reply, &n, &steps), CLIENT_IO);
 #ifdef _WIN32
 	/* Windows retries the SYN after a reset and reports the refusal after about two seconds. */
 	ASSERT_EQ(os_now_ms() - start < 4000);
@@ -191,8 +191,8 @@ TEST(StepTimesOutAndRetries)
 	c = client_open(CLIENT_UDP, fx.port, 100, 1);
 	ASSERT_EQ(c != NULL);
 	start = os_now_ms();
-	ASSERT_EQ(client_begin(c, 1, read_holding_0_2, sizeof(read_holding_0_2)) == CLIENT_OK);
-	ASSERT_EQ(drive(c, NULL, reply, &n, &steps) == CLIENT_TIMEOUT);
+	ASSERT_EQ(client_begin(c, 1, read_holding_0_2, sizeof(read_holding_0_2)), CLIENT_OK);
+	ASSERT_EQ(drive(c, NULL, reply, &n, &steps), CLIENT_TIMEOUT);
 	ASSERT_EQ(os_now_ms() - start >= 190);	/* two attempts of 100 ms */
 	ASSERT_EQ(steps > 0);
 	client_free(c);
@@ -200,7 +200,7 @@ TEST(StepTimesOutAndRetries)
 	/* The same client object serves a working request afterwards. */
 	c = client_open(CLIENT_UDP, fx.port, 1000, 0);
 	ASSERT_EQ(c != NULL);
-	ASSERT_EQ(client_begin(c, 1, read_holding_0_2, sizeof(read_holding_0_2)) == CLIENT_OK);
+	ASSERT_EQ(client_begin(c, 1, read_holding_0_2, sizeof(read_holding_0_2)), CLIENT_OK);
 	ASSERT_EQ(drive(c, &fx, reply, &n, &steps) == CLIENT_OK && n == 6);
 	client_free(c);
 	fx_stop(&fx);
@@ -217,11 +217,11 @@ TEST(StepCancelAllowsANewRequest)
 	ASSERT_EQ(fx_start(&fx, MOGBUS_MODE_TCP));
 	c = client_open(CLIENT_TCP, fx.port, 1000, 0);
 	ASSERT_EQ(c != NULL);
-	ASSERT_EQ(client_begin(c, 1, read_holding_0_2, sizeof(read_holding_0_2)) == CLIENT_OK);
-	ASSERT_EQ(client_step(c, reply, sizeof(reply), &n) == CLIENT_PENDING);
+	ASSERT_EQ(client_begin(c, 1, read_holding_0_2, sizeof(read_holding_0_2)), CLIENT_OK);
+	ASSERT_EQ(client_step(c, reply, sizeof(reply), &n), CLIENT_PENDING);
 	client_cancel(c);
 	ASSERT_EQ(!client_busy(c));
-	ASSERT_EQ(client_begin(c, 1, read_holding_0_2, sizeof(read_holding_0_2)) == CLIENT_OK);
+	ASSERT_EQ(client_begin(c, 1, read_holding_0_2, sizeof(read_holding_0_2)), CLIENT_OK);
 	ASSERT_EQ(drive(c, &fx, reply, &n, &steps) == CLIENT_OK && n == 6);
 	client_free(c);
 	fx_stop(&fx);

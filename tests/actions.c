@@ -52,9 +52,7 @@ load_device(const char* text)
 
 	memset(&c, 0, sizeof(c));
 	ok = load_text(text, &c, e, sizeof(e));
-	if (!ok)
-		fprintf(stderr, "config failed to load: %s\n  got: %s\n", text, e);
-	ASSERT_EQ(ok);
+	ASSERT_MSG(ok, "config failed to load: %s -- got: %s", text, e);
 	return c.devices[0];
 }
 
@@ -63,9 +61,8 @@ load_device(const char* text)
 		config_t	c = { 0 };						\
 		char		e[1024] = "";						\
 		ASSERT_FAILURE(load_text((text), &c, e, sizeof(e)));			\
-		if (strstr(e, (fragment)) == NULL)					\
-			fprintf(stderr, "wanted '%s' in: %s\n", (fragment), e);		\
-		ASSERT_EQ(strstr(e, (fragment)) != NULL);				\
+		ASSERT_MSG(strstr(e, (fragment)) != NULL, "wanted '%s' in: %s",	\
+			   (fragment), e);						\
 	} while (0)
 
 #define SERVER "(server (mode tcp) (port 15021))\n"
@@ -135,7 +132,7 @@ TEST(ActionOnReadCounterRunsOncePerRead)
 	ASSERT_SUCCESS(read_first(dev, 1004, 3, 1, 1, &value) == 0 && value == 2);
 	ASSERT_SUCCESS(read_first(dev, 1005, 3, 1, 1, &value) == 0 && value == 0);
 	/* The point froze like after a client write, and no machine owns it. */
-	ASSERT_EQ(dev->points[device_find_point(dev, SPACE_HOLDING, 0)].kind == POINT_STATIC);
+	ASSERT_EQ(dev->points[device_find_point(dev, SPACE_HOLDING, 0)].kind, POINT_STATIC);
 }
 
 TEST(ActionInlineBodyAndAddressOrder)
@@ -154,7 +151,7 @@ TEST(ActionInlineBodyAndAddressOrder)
 	ASSERT_EQ(resp[3] == 2 && resp[5] == 4);
 	/* Reading only the second point never runs the first action. */
 	ASSERT_SUCCESS(read_first(dev, 1002, 3, 1, 1, NULL) == 0);
-	ASSERT_EQ(host_u16(dev, SPACE_HOLDING, 0) == 2);
+	ASSERT_EQ(host_u16(dev, SPACE_HOLDING, 0), 2);
 }
 
 TEST(ActionOnReadOnDiscreteAndCoilFunctionCodes)
@@ -186,8 +183,8 @@ TEST(ActionOnReadRunsOnReadWriteMultipleRegistersReadHalf)
 	request(dev, 1000, req, 12, resp);
 	ASSERT_EQ(resp[0] == 0x17 && resp[1] == 2 && resp[3] == 1);
 	request(dev, 1001, req, 12, resp);
-	ASSERT_EQ(resp[3] == 2);
-	ASSERT_EQ(host_u16(dev, SPACE_HOLDING, 10) == 7);
+	ASSERT_EQ(resp[3], 2);
+	ASSERT_EQ(host_u16(dev, SPACE_HOLDING, 10), 7);
 }
 
 TEST(ActionOnReadRunsInUserDefinedRegistersAction)
@@ -202,7 +199,7 @@ TEST(ActionOnReadRunsInUserDefinedRegistersAction)
 	request(dev, 1000, req, 1, resp);
 	ASSERT_EQ(resp[0] == 0x41 && resp[1] == 2 && resp[3] == 1);
 	request(dev, 1001, req, 1, resp);
-	ASSERT_EQ(resp[3] == 2);
+	ASSERT_EQ(resp[3], 2);
 }
 
 TEST(ActionWideAndSecondRegisterOverlapRunOncePerRequest)
@@ -216,7 +213,7 @@ TEST(ActionWideAndSecondRegisterOverlapRunOncePerRequest)
 	request(dev, 1000, req, 5, resp);
 	ASSERT_EQ(resp[1] == 4 && resp[5] == 1);
 	request(dev, 1001, req, 5, resp);
-	ASSERT_EQ(resp[5] == 2);
+	ASSERT_EQ(resp[5], 2);
 	/* A read of the second register alone still covers the point. */
 	req[2] = 1;
 	req[4] = 1;
@@ -241,8 +238,8 @@ TEST(ActionAccessHookVetoStopsActions)
 	u16		value = 0;
 
 	dev->access_fn = veto;
-	ASSERT_EQ(read_first(dev, 1000, 3, 0, 1, &value) == 2);
-	ASSERT_EQ(host_u16(dev, SPACE_HOLDING, 0) == 0);
+	ASSERT_EQ(read_first(dev, 1000, 3, 0, 1, &value), 2);
+	ASSERT_EQ(host_u16(dev, SPACE_HOLDING, 0), 0);
 	dev->access_fn = NULL;
 	ASSERT_SUCCESS(read_first(dev, 1001, 3, 0, 1, &value) == 0 && value == 1);
 }
@@ -257,11 +254,11 @@ TEST(ActionHostAccessNeverRunsActions)
 	u16		w = 5;
 	val_t		v = { 0 };
 
-	ASSERT_EQ(host_u16(dev, SPACE_HOLDING, 0) == 0);
+	ASSERT_EQ(host_u16(dev, SPACE_HOLDING, 0), 0);
 	ASSERT_SUCCESS(device_get_point(dev, SPACE_HOLDING, 0, &v));
-	ASSERT_EQ(v.n == 0);
+	ASSERT_EQ(v.n, 0);
 	ASSERT_SUCCESS(device_write(dev, SPACE_HOLDING, 1, 1, &w));
-	ASSERT_EQ(host_u16(dev, SPACE_HOLDING, 2) == 0);
+	ASSERT_EQ(host_u16(dev, SPACE_HOLDING, 2), 0);
 }
 
 TEST(ActionOnWriteRunsAfterClientWrite)
@@ -271,10 +268,10 @@ TEST(ActionOnWriteRunsAfterClientWrite)
 		" (holding 0 (static 5))"
 		" (coil 3 (static #f) (on-write (when self (set! (holding 0) 0)))))");
 
-	ASSERT_EQ(write_single(dev, 1000, 5, 3, 0x0000) == 0);
-	ASSERT_EQ(host_u16(dev, SPACE_HOLDING, 0) == 5);
-	ASSERT_EQ(write_single(dev, 1001, 5, 3, 0xFF00) == 0);
-	ASSERT_EQ(host_u16(dev, SPACE_HOLDING, 0) == 0);
+	ASSERT_EQ(write_single(dev, 1000, 5, 3, 0x0000), 0);
+	ASSERT_EQ(host_u16(dev, SPACE_HOLDING, 0), 5);
+	ASSERT_EQ(write_single(dev, 1001, 5, 3, 0xFF00), 0);
+	ASSERT_EQ(host_u16(dev, SPACE_HOLDING, 0), 0);
 }
 
 TEST(ActionOnWriteDoesNotChainOrRecurse)
@@ -285,11 +282,11 @@ TEST(ActionOnWriteDoesNotChainOrRecurse)
 		" (holding 1 (static 0) (on-write (set! (holding 2) 9)))"
 		" (holding 2 (static 0)))");
 
-	ASSERT_EQ(write_single(dev, 1000, 6, 0, 10) == 0);
+	ASSERT_EQ(write_single(dev, 1000, 6, 0, 10), 0);
 	/* self was stored (10) and then incremented once by the action; holding 1's action did not run. */
-	ASSERT_EQ(host_u16(dev, SPACE_HOLDING, 0) == 11);
-	ASSERT_EQ(host_u16(dev, SPACE_HOLDING, 1) == 7);
-	ASSERT_EQ(host_u16(dev, SPACE_HOLDING, 2) == 0);
+	ASSERT_EQ(host_u16(dev, SPACE_HOLDING, 0), 11);
+	ASSERT_EQ(host_u16(dev, SPACE_HOLDING, 1), 7);
+	ASSERT_EQ(host_u16(dev, SPACE_HOLDING, 2), 0);
 }
 
 TEST(ActionFailureAnswersException04)
@@ -300,11 +297,11 @@ TEST(ActionFailureAnswersException04)
 		" (holding 1 (static 0) (on-write (set! self (/ 1 0))))"
 		" (holding 2 (static 3)))");
 
-	ASSERT_EQ(read_first(dev, 1000, 3, 0, 1, NULL) == 4);
-	ASSERT_EQ(read_first(dev, 1001, 3, 2, 1, NULL) == 0);
+	ASSERT_EQ(read_first(dev, 1000, 3, 0, 1, NULL), 4);
+	ASSERT_EQ(read_first(dev, 1001, 3, 2, 1, NULL), 0);
 	/* The write stays applied, the answer is exception 04. */
-	ASSERT_EQ(write_single(dev, 1002, 6, 1, 8) == 4);
-	ASSERT_EQ(host_u16(dev, SPACE_HOLDING, 1) == 8);
+	ASSERT_EQ(write_single(dev, 1002, 6, 1, 8), 4);
+	ASSERT_EQ(host_u16(dev, SPACE_HOLDING, 1), 8);
 }
 
 TEST(ActionRangeFailureAnswersException04)
@@ -314,9 +311,9 @@ TEST(ActionRangeFailureAnswersException04)
 		" (holding 0 (static 0) (on-read (set! self (bit-and 0.5 1))))"
 		" (holding 1 (static 0) (on-read (set! self (bit-and 6 3)))))");
 
-	ASSERT_EQ(read_first(dev, 1000, 3, 0, 1, NULL) == 4);
-	ASSERT_EQ(read_first(dev, 1001, 3, 1, 1, NULL) == 0);
-	ASSERT_EQ(host_u16(dev, SPACE_HOLDING, 1) == 2);
+	ASSERT_EQ(read_first(dev, 1000, 3, 0, 1, NULL), 4);
+	ASSERT_EQ(read_first(dev, 1001, 3, 1, 1, NULL), 0);
+	ASSERT_EQ(host_u16(dev, SPACE_HOLDING, 1), 2);
 }
 
 TEST(ActionNowAndElapsedMs)
@@ -346,7 +343,7 @@ TEST(ActionRestartResetsVarsKeepsParams)
 	ASSERT_SUCCESS(read_first(dev, 1001, 3, 0, 1, &value) == 0 && value == 9);
 	device_restart(dev, 2000);
 	ASSERT_SUCCESS(device_action_param_get(dev, SPACE_HOLDING, 0, ACTION_ON_READ, "step", &got));
-	ASSERT_EQ(got.n == 7);
+	ASSERT_EQ(got.n, 7);
 	/* var n went back to 0 and the point to its configured value; the param stayed 7. */
 	ASSERT_SUCCESS(read_first(dev, 2001, 3, 0, 1, &value) == 0 && value == 7);
 }
@@ -374,7 +371,7 @@ TEST(ActionParamGetSetRules)
 	ASSERT_FAILURE(device_action_param_set(dev, SPACE_HOLDING, 0, ACTION_ON_READ, "on", &num));
 	ASSERT_SUCCESS(device_action_param_set(dev, SPACE_HOLDING, 0, ACTION_ON_READ, "on", &flag));
 	ASSERT_SUCCESS(read_first(dev, 1000, 3, 0, 1, NULL) == 0);
-	ASSERT_EQ(host_u16(dev, SPACE_HOLDING, 0) == 0);
+	ASSERT_EQ(host_u16(dev, SPACE_HOLDING, 0), 0);
 }
 
 TEST(ActionConfigErrors)
@@ -461,7 +458,7 @@ TEST(ActionLimits)
 		n += (u32)snprintf(text + n, sizeof(text) - n, " (coil %u (on-read (set! self #t)))", i);
 	snprintf(text + n, sizeof(text) - n, ")");
 	ASSERT_SUCCESS(load_text(text, &cfg, err, sizeof(err)));
-	ASSERT_EQ(cfg.devices[0]->actions->count == 256);
+	ASSERT_EQ(cfg.devices[0]->actions->count, 256);
 }
 
 TEST(ActionDefinitionsAreSharedByDevicesAndSeparateInstances)
@@ -512,13 +509,20 @@ TEST(ActionPublicParamSetGet)
 	ASSERT_SUCCESS(mogbus_device_get_action_param(h, MOGBUS_HOLDING, 0, false, "on", &v) == MOGBUS_OK && v == 0);
 	ASSERT_SUCCESS(read_first(dev, 1001, 3, 0, 1, &value) == 0 && value == 0);
 	/* Rejected: a boolean takes 0 or 1, the value must be finite, and the target must exist. */
-	ASSERT_EQ(mogbus_device_set_action_param(h, MOGBUS_HOLDING, 0, false, "on", 2) == MOGBUS_ERR_INVALID);
-	ASSERT_EQ(mogbus_device_set_action_param(h, MOGBUS_HOLDING, 0, false, "level", (double)NAN) == MOGBUS_ERR_INVALID);
-	ASSERT_EQ(mogbus_device_set_action_param(h, MOGBUS_HOLDING, 0, false, "nope", 1) == MOGBUS_ERR_INVALID);
-	ASSERT_EQ(mogbus_device_set_action_param(h, MOGBUS_HOLDING, 0, true, "on", 1) == MOGBUS_ERR_INVALID);
-	ASSERT_EQ(mogbus_device_set_action_param(h, MOGBUS_HOLDING, 5, false, "on", 1) == MOGBUS_ERR_INVALID);
-	ASSERT_EQ(mogbus_device_get_action_param(h, MOGBUS_HOLDING, 0, false, "nope", &v) == MOGBUS_ERR_INVALID);
-	ASSERT_EQ(mogbus_device_set_action_param(NULL, MOGBUS_HOLDING, 0, false, "on", 1) == MOGBUS_ERR_INVALID);
+	ASSERT_EQ(mogbus_device_set_action_param(h, MOGBUS_HOLDING, 0, false, "on", 2),
+		  MOGBUS_ERR_INVALID);
+	ASSERT_EQ(mogbus_device_set_action_param(h, MOGBUS_HOLDING, 0, false, "level", (double)NAN),
+		  MOGBUS_ERR_INVALID);
+	ASSERT_EQ(mogbus_device_set_action_param(h, MOGBUS_HOLDING, 0, false, "nope", 1),
+		  MOGBUS_ERR_INVALID);
+	ASSERT_EQ(mogbus_device_set_action_param(h, MOGBUS_HOLDING, 0, true, "on", 1),
+		  MOGBUS_ERR_INVALID);
+	ASSERT_EQ(mogbus_device_set_action_param(h, MOGBUS_HOLDING, 5, false, "on", 1),
+		  MOGBUS_ERR_INVALID);
+	ASSERT_EQ(mogbus_device_get_action_param(h, MOGBUS_HOLDING, 0, false, "nope", &v),
+		  MOGBUS_ERR_INVALID);
+	ASSERT_EQ(mogbus_device_set_action_param(NULL, MOGBUS_HOLDING, 0, false, "on", 1),
+		  MOGBUS_ERR_INVALID);
 	/* A restart keeps the current parameter values. */
 	device_restart(dev, 2000);
 	ASSERT_SUCCESS(mogbus_device_get_action_param(h, MOGBUS_HOLDING, 0, false, "level", &v) == MOGBUS_OK && v == 7);
@@ -561,33 +565,41 @@ TEST(ActionHttpListAndSetParam)
 
 	net_obs_init(&obs, "tcp", devs, 1, NULL, 0);
 	obs.control.enabled = true;
-	ASSERT_EQ(http_do(&obs, "GET", "/api/devices/1/actions", "", &body) == 200);
-	ASSERT_EQ(strcmp(body, "{\"actions\":[{\"space\":\"coil\",\"address\":4,\"event\":\"write\",\"name\":\"\",\"params\":[]},"
-			 "{\"space\":\"holding\",\"address\":0,\"event\":\"read\",\"name\":\"gate\",\"params\":["
-			 "{\"name\":\"on\",\"type\":\"bool\",\"value\":1},{\"name\":\"level\",\"type\":\"number\",\"value\":1.5}]}],"
-			 "\"next\":null}") == 0);
+	ASSERT_EQ(http_do(&obs, "GET", "/api/devices/1/actions", "", &body), 200);
+	ASSERT_EQ(body,
+		  "{\"actions\":[{\"space\":\"coil\",\"address\":4,\"event\":\"write\",\"name\":\"\",\"params\":[]}," "{\"space\":\"holding\",\"address\":0,\"event\":\"read\",\"name\":\"gate\",\"params\":[" "{\"name\":\"on\",\"type\":\"bool\",\"value\":1},{\"name\":\"level\",\"type\":\"number\",\"value\":1.5}]}]," "\"next\":null}");
 	ASSERT_EQ(http_do(&obs, "GET", "/api/devices/1/actions?from=1&limit=1", "", &body) == 200 &&
 		  strstr(body, "\"gate\"") != NULL && strstr(body, "\"coil\"") == NULL);
 	ASSERT_EQ(http_do(&obs, "GET", "/api/devices/1/actions?limit=1", "", &body) == 200 &&
 		  strstr(body, "\"next\":1") != NULL);
-	ASSERT_EQ(http_do(&obs, "GET", "/api/devices/1/actions?limit=0", "", &body) == 400);
-	ASSERT_EQ(http_do(&obs, "PUT", "/api/devices/1/actions/holding/0/read", "{\"name\":\"level\",\"value\":9}", &body) == 200);
+	ASSERT_EQ(http_do(&obs, "GET", "/api/devices/1/actions?limit=0", "", &body), 400);
+	ASSERT_EQ(http_do(&obs, "PUT", "/api/devices/1/actions/holding/0/read", "{\"name\":\"level\",\"value\":9}", &body),
+		  200);
 	ASSERT_SUCCESS(read_first(dev, 1000, 3, 0, 1, &value) == 0 && value == 9);
-	ASSERT_EQ(http_do(&obs, "PUT", "/api/devices/1/actions/holding/0/read", "{\"name\":\"on\",\"value\":0}", &body) == 200);
+	ASSERT_EQ(http_do(&obs, "PUT", "/api/devices/1/actions/holding/0/read", "{\"name\":\"on\",\"value\":0}", &body), 200);
 	ASSERT_EQ(http_do(&obs, "GET", "/api/devices/1/actions", "", &body) == 200 &&
 		  strstr(body, "\"name\":\"on\",\"type\":\"bool\",\"value\":0") != NULL);
-	ASSERT_EQ(http_do(&obs, "PUT", "/api/devices/1/actions/holding/0/read", "{\"name\":\"on\",\"value\":2}", &body) == 422);
-	ASSERT_EQ(http_do(&obs, "PUT", "/api/devices/1/actions/holding/0/read", "{\"name\":\"nope\",\"value\":1}", &body) == 404);
-	ASSERT_EQ(http_do(&obs, "PUT", "/api/devices/1/actions/holding/0/write", "{\"name\":\"on\",\"value\":1}", &body) == 404);
-	ASSERT_EQ(http_do(&obs, "PUT", "/api/devices/1/actions/holding/0/later", "{\"name\":\"on\",\"value\":1}", &body) == 404);
-	ASSERT_EQ(http_do(&obs, "PUT", "/api/devices/1/actions/flash/0/read", "{\"name\":\"on\",\"value\":1}", &body) == 404);
-	ASSERT_EQ(http_do(&obs, "PUT", "/api/devices/1/actions/holding/0/read", "{\"value\":1}", &body) == 400);
-	ASSERT_EQ(http_do(&obs, "PUT", "/api/devices/1/actions/holding/0/read", "{\"name\":1,\"value\":1}", &body) == 400);
-	ASSERT_EQ(http_do(&obs, "PUT", "/api/devices/1/actions/holding/0/read", "{\"name\":\"on\",\"values\":[1]}", &body) == 400);
-	ASSERT_EQ(http_do(&obs, "PUT", "/api/devices/1/holding/0/value", "{\"name\":\"on\",\"value\":1}", &body) == 400);
-	ASSERT_EQ(http_do(&obs, "POST", "/api/devices/1/actions", "", &body) == 405);
-	ASSERT_EQ(http_do(&obs, "GET", "/api/devices/1/actions/holding/0/read", "", &body) == 405);
-	ASSERT_EQ(http_do(&obs, "PUT", "/api/devices/1/actions/holding/0", "{}", &body) == 404);
+	ASSERT_EQ(http_do(&obs, "PUT", "/api/devices/1/actions/holding/0/read", "{\"name\":\"on\",\"value\":2}", &body),
+		  422);
+	ASSERT_EQ(http_do(&obs, "PUT", "/api/devices/1/actions/holding/0/read", "{\"name\":\"nope\",\"value\":1}", &body),
+		  404);
+	ASSERT_EQ(http_do(&obs, "PUT", "/api/devices/1/actions/holding/0/write", "{\"name\":\"on\",\"value\":1}", &body),
+		  404);
+	ASSERT_EQ(http_do(&obs, "PUT", "/api/devices/1/actions/holding/0/later", "{\"name\":\"on\",\"value\":1}", &body),
+		  404);
+	ASSERT_EQ(http_do(&obs, "PUT", "/api/devices/1/actions/flash/0/read", "{\"name\":\"on\",\"value\":1}", &body),
+		  404);
+	ASSERT_EQ(http_do(&obs, "PUT", "/api/devices/1/actions/holding/0/read", "{\"value\":1}", &body),
+		  400);
+	ASSERT_EQ(http_do(&obs, "PUT", "/api/devices/1/actions/holding/0/read", "{\"name\":1,\"value\":1}", &body),
+		  400);
+	ASSERT_EQ(http_do(&obs, "PUT", "/api/devices/1/actions/holding/0/read", "{\"name\":\"on\",\"values\":[1]}", &body),
+		  400);
+	ASSERT_EQ(http_do(&obs, "PUT", "/api/devices/1/holding/0/value", "{\"name\":\"on\",\"value\":1}", &body),
+		  400);
+	ASSERT_EQ(http_do(&obs, "POST", "/api/devices/1/actions", "", &body), 405);
+	ASSERT_EQ(http_do(&obs, "GET", "/api/devices/1/actions/holding/0/read", "", &body), 405);
+	ASSERT_EQ(http_do(&obs, "PUT", "/api/devices/1/actions/holding/0", "{}", &body), 404);
 	ASSERT_EQ(obs.metrics.control_requests[0] + obs.metrics.control_requests[1] > 10);
 }
 
@@ -625,7 +637,7 @@ TEST(ActionHttpListPagesWithinTheResponseLimit)
 		const char*	p;
 
 		snprintf(path, sizeof(path), "/api/devices/1/actions?from=%u&limit=256", from);
-		ASSERT_EQ(http_do(&obs, "GET", path, "", &body) == 200);
+		ASSERT_EQ(http_do(&obs, "GET", path, "", &body), 200);
 		for (p = body; (p = strstr(p, "\"event\":")) != NULL; p++)
 			seen++;
 		pages++;

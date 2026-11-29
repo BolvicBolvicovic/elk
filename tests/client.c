@@ -195,57 +195,57 @@ exercise_all_calls(mogbus_client_t* c)
 	size_t		n = 0;
 	uint8_t		reply[8];
 
-	ASSERT_EQ(mogbus_client_read_holding_registers(c, 1, 0, 5, regs) == MOGBUS_OK);
+	ASSERT_EQ(mogbus_client_read_holding_registers(c, 1, 0, 5, regs), MOGBUS_OK);
 	for (int i = 0; i < 5; i++)
-		ASSERT_EQ(regs[i] == 100 + i);
-	ASSERT_EQ(mogbus_client_read_input_registers(c, 1, 1, 3, regs) == MOGBUS_OK);
+		ASSERT_EQ(regs[i], 100 + i);
+	ASSERT_EQ(mogbus_client_read_input_registers(c, 1, 1, 3, regs), MOGBUS_OK);
 	ASSERT_EQ(regs[0] == 201 && regs[1] == 202 && regs[2] == 203);
-	ASSERT_EQ(mogbus_client_read_coils(c, 1, 0, COIL_COUNT, bits) == MOGBUS_OK);
+	ASSERT_EQ(mogbus_client_read_coils(c, 1, 0, COIL_COUNT, bits), MOGBUS_OK);
 	for (int i = 0; i < COIL_COUNT; i++)
-		ASSERT_EQ(bits[i] == (i & 1));
-	ASSERT_EQ(mogbus_client_read_discrete_inputs(c, 1, 0, 8, bits) == MOGBUS_OK);
+		ASSERT_EQ(bits[i], (i & 1));
+	ASSERT_EQ(mogbus_client_read_discrete_inputs(c, 1, 0, 8, bits), MOGBUS_OK);
 	for (int i = 0; i < 8; i++)
-		ASSERT_EQ(bits[i] == !(i & 1));
+		ASSERT_EQ(bits[i], !(i & 1));
 
-	ASSERT_EQ(mogbus_client_write_coil(c, 1, 0, true) == MOGBUS_OK);
-	ASSERT_EQ(mogbus_client_read_coils(c, 1, 0, 2, bits) == MOGBUS_OK);
+	ASSERT_EQ(mogbus_client_write_coil(c, 1, 0, true), MOGBUS_OK);
+	ASSERT_EQ(mogbus_client_read_coils(c, 1, 0, 2, bits), MOGBUS_OK);
 	ASSERT_EQ(bits[0] == 1 && bits[1] == 1);
-	ASSERT_EQ(mogbus_client_write_register(c, 1, 0, 0xBEEF) == MOGBUS_OK);
-	ASSERT_EQ(mogbus_client_read_holding_registers(c, 1, 0, 1, regs) == MOGBUS_OK);
-	ASSERT_EQ(regs[0] == 0xBEEF);
+	ASSERT_EQ(mogbus_client_write_register(c, 1, 0, 0xBEEF), MOGBUS_OK);
+	ASSERT_EQ(mogbus_client_read_holding_registers(c, 1, 0, 1, regs), MOGBUS_OK);
+	ASSERT_EQ(regs[0], 0xBEEF);
 
 	{
 		uint8_t on[11] = { 1, 0, 1, 1, 0, 0, 0, 1, 1, 1, 0 };
 
-		ASSERT_EQ(mogbus_client_write_coils(c, 1, 2, 11, on) == MOGBUS_OK);
-		ASSERT_EQ(mogbus_client_read_coils(c, 1, 2, 11, bits) == MOGBUS_OK);
-		ASSERT_EQ(memcmp(bits, on, 11) == 0);
+		ASSERT_EQ(mogbus_client_write_coils(c, 1, 2, 11, on), MOGBUS_OK);
+		ASSERT_EQ(mogbus_client_read_coils(c, 1, 2, 11, bits), MOGBUS_OK);
+		ASSERT_EQ(bits, on, 11);
 	}
 	{
 		uint16_t w[3] = { 11, 22, 33 };
 
-		ASSERT_EQ(mogbus_client_write_registers(c, 1, 10, 3, w) == MOGBUS_OK);
-		ASSERT_EQ(mogbus_client_read_holding_registers(c, 1, 10, 3, regs) == MOGBUS_OK);
-		ASSERT_EQ(memcmp(regs, w, sizeof(w)) == 0);
+		ASSERT_EQ(mogbus_client_write_registers(c, 1, 10, 3, w), MOGBUS_OK);
+		ASSERT_EQ(mogbus_client_read_holding_registers(c, 1, 10, 3, regs), MOGBUS_OK);
+		ASSERT_EQ(regs, w, sizeof(w));
 	}
-	ASSERT_EQ(mogbus_client_write_register(c, 1, 20, 0x00F0) == MOGBUS_OK);
-	ASSERT_EQ(mogbus_client_mask_write_register(c, 1, 20, 0x00FF, 0x0F00) == MOGBUS_OK);
-	ASSERT_EQ(mogbus_client_read_holding_registers(c, 1, 20, 1, regs) == MOGBUS_OK);
-	ASSERT_EQ(regs[0] == 0x0FF0);
+	ASSERT_EQ(mogbus_client_write_register(c, 1, 20, 0x00F0), MOGBUS_OK);
+	ASSERT_EQ(mogbus_client_mask_write_register(c, 1, 20, 0x00FF, 0x0F00), MOGBUS_OK);
+	ASSERT_EQ(mogbus_client_read_holding_registers(c, 1, 20, 1, regs), MOGBUS_OK);
+	ASSERT_EQ(regs[0], 0x0FF0);
 	{
 		uint16_t w[2] = { 7, 8 };
 
-		ASSERT_EQ(mogbus_client_read_write_registers(c, 1, 30, 2, back, 30, 2, w) == MOGBUS_OK);
+		ASSERT_EQ(mogbus_client_read_write_registers(c, 1, 30, 2, back, 30, 2, w), MOGBUS_OK);
 		ASSERT_EQ(back[0] == 7 && back[1] == 8);
 	}
 
-	ASSERT_EQ(mogbus_client_read_device_id(c, 1, ids, sizeof(ids), &ids_len) == MOGBUS_OK);
+	ASSERT_EQ(mogbus_client_read_device_id(c, 1, ids, sizeof(ids), &ids_len), MOGBUS_OK);
 	ASSERT_EQ(ids_len >= 3 && ids[0] == 0);
 
 	{
 		uint8_t data[3] = { 1, 2, 3 };
 
-		ASSERT_EQ(ask(c, CUSTOM_FC, data, 3, reply, sizeof(reply), &n) == MOGBUS_OK);
+		ASSERT_EQ(ask(c, CUSTOM_FC, data, 3, reply, sizeof(reply), &n), MOGBUS_OK);
 		ASSERT_EQ(n == 3 && reply[0] == 3 && reply[1] == 2 && reply[2] == 1);
 	}
 }
@@ -292,9 +292,9 @@ TEST(ClientOptionsAndOpenErrors)
 		mogbus_client_open(&o, &c);
 
 		ASSERT_EQ(c != NULL);
-		ASSERT_EQ(strlen(mogbus_last_error(NULL)) == 0);	/* a success clears it */
-		ASSERT_EQ(strcmp(mogbus_client_last_error(c), "") == 0);
-		ASSERT_EQ(mogbus_client_last_exception(c) == 0);
+		ASSERT_EQ(strlen(mogbus_last_error(NULL)), 0);	/* a success clears it */
+		ASSERT_EQ(mogbus_client_last_error(c), "");
+		ASSERT_EQ(mogbus_client_last_exception(c), 0);
 		mogbus_client_close(c);
 	}
 	mogbus_client_close(NULL);
@@ -310,17 +310,17 @@ TEST(ClientArgumentChecks)
 	size_t			n = 7;
 
 	ASSERT_EQ(c != NULL);
-	ASSERT_EQ(mogbus_client_read_holding_registers(c, 1, 0, 0, regs) == MOGBUS_ERR_INVALID);
-	ASSERT_EQ(mogbus_client_read_holding_registers(c, 1, 0, 126, regs) == MOGBUS_ERR_INVALID);
-	ASSERT_EQ(mogbus_client_read_holding_registers(c, 0, 0, 1, regs) == MOGBUS_ERR_INVALID);
+	ASSERT_EQ(mogbus_client_read_holding_registers(c, 1, 0, 0, regs), MOGBUS_ERR_INVALID);
+	ASSERT_EQ(mogbus_client_read_holding_registers(c, 1, 0, 126, regs), MOGBUS_ERR_INVALID);
+	ASSERT_EQ(mogbus_client_read_holding_registers(c, 0, 0, 1, regs), MOGBUS_ERR_INVALID);
 	ASSERT_EQ(strlen(mogbus_client_last_error(c)) > 0);
-	ASSERT_EQ(mogbus_client_read_coils(c, 1, 0, 2001, bits) == MOGBUS_ERR_INVALID);
-	ASSERT_EQ(mogbus_client_write_registers(c, 1, 0, 124, regs) == MOGBUS_ERR_INVALID);
-	ASSERT_EQ(mogbus_client_write_coils(c, 1, 0, 1969, bits) == MOGBUS_ERR_INVALID);
-	ASSERT_EQ(ask(c, 0, NULL, 0, NULL, 0, &n) == MOGBUS_ERR_INVALID);
-	ASSERT_EQ(n == 0);
-	ASSERT_EQ(mogbus_client_request(c, NULL) == MOGBUS_ERR_INVALID);
-	ASSERT_EQ(mogbus_client_read_coils(NULL, 1, 0, 1, bits) == MOGBUS_ERR_INVALID);
+	ASSERT_EQ(mogbus_client_read_coils(c, 1, 0, 2001, bits), MOGBUS_ERR_INVALID);
+	ASSERT_EQ(mogbus_client_write_registers(c, 1, 0, 124, regs), MOGBUS_ERR_INVALID);
+	ASSERT_EQ(mogbus_client_write_coils(c, 1, 0, 1969, bits), MOGBUS_ERR_INVALID);
+	ASSERT_EQ(ask(c, 0, NULL, 0, NULL, 0, &n), MOGBUS_ERR_INVALID);
+	ASSERT_EQ(n, 0);
+	ASSERT_EQ(mogbus_client_request(c, NULL), MOGBUS_ERR_INVALID);
+	ASSERT_EQ(mogbus_client_read_coils(NULL, 1, 0, 1, bits), MOGBUS_ERR_INVALID);
 	/* nothing was sent, so the unreachable default endpoint was never tried */
 	mogbus_client_close(c);
 }
@@ -333,7 +333,7 @@ TEST(ClientTcpEveryCall)
 	ASSERT_EQ(fx_start(&fx, MOGBUS_MODE_TCP));
 	c = client_for(&fx, 0);
 	ASSERT_EQ(c != NULL);
-	ASSERT_EQ(mogbus_client_connect(c) == MOGBUS_OK);
+	ASSERT_EQ(mogbus_client_connect(c), MOGBUS_OK);
 	exercise_all_calls(c);
 	mogbus_client_close(c);
 	fx_stop(&fx);
@@ -374,18 +374,18 @@ TEST(ClientExceptionReply)
 	ASSERT_EQ(fx_start(&fx, MOGBUS_MODE_TCP));
 	c = client_for(&fx, 0);
 	ASSERT_EQ(c != NULL);
-	ASSERT_EQ(mogbus_client_read_holding_registers(c, 1, 5000, 1, regs) == MOGBUS_ERR_EXCEPTION);
-	ASSERT_EQ(mogbus_client_last_exception(c) == 2);
+	ASSERT_EQ(mogbus_client_read_holding_registers(c, 1, 5000, 1, regs), MOGBUS_ERR_EXCEPTION);
+	ASSERT_EQ(mogbus_client_last_exception(c), 2);
 	ASSERT_EQ(strstr(mogbus_client_last_error(c), "exception 0x02") != NULL);
 	/* an exception is an answer: the connection stays usable */
 	ASSERT_EQ(mogbus_client_read_holding_registers(c, 1, 1, 1, regs) == MOGBUS_OK && regs[0] == 101);
-	ASSERT_EQ(mogbus_client_write_register(c, 1, 5000, 1) == MOGBUS_ERR_EXCEPTION);
-	ASSERT_EQ(mogbus_client_read_holding_registers(c, 9, 0, 1, regs) == MOGBUS_ERR_EXCEPTION);
-	ASSERT_EQ(mogbus_client_last_exception(c) == 11);	/* unknown unit: gateway target */
-	ASSERT_EQ(ask(c, 0x7F, NULL, 0, reply, sizeof(reply), &n) == MOGBUS_ERR_EXCEPTION);
+	ASSERT_EQ(mogbus_client_write_register(c, 1, 5000, 1), MOGBUS_ERR_EXCEPTION);
+	ASSERT_EQ(mogbus_client_read_holding_registers(c, 9, 0, 1, regs), MOGBUS_ERR_EXCEPTION);
+	ASSERT_EQ(mogbus_client_last_exception(c), 11);	/* unknown unit: gateway target */
+	ASSERT_EQ(ask(c, 0x7F, NULL, 0, reply, sizeof(reply), &n), MOGBUS_ERR_EXCEPTION);
 	ASSERT_EQ(mogbus_client_last_exception(c) == 1 && n == 0);
-	ASSERT_EQ(ask(c, REFUSING_FC, NULL, 0, reply, sizeof(reply), &n) == MOGBUS_ERR_EXCEPTION);
-	ASSERT_EQ(mogbus_client_last_exception(c) == 5);
+	ASSERT_EQ(ask(c, REFUSING_FC, NULL, 0, reply, sizeof(reply), &n), MOGBUS_ERR_EXCEPTION);
+	ASSERT_EQ(mogbus_client_last_exception(c), 5);
 	mogbus_client_close(c);
 	fx_stop(&fx);
 }
@@ -402,9 +402,9 @@ TEST(ClientTimeoutRetriesAndRecovery)
 	c = client_for(&fx, 2);
 	ASSERT_EQ(c != NULL);
 	t0 = os_now_ms();
-	ASSERT_EQ(ask(c, SILENT_FC, NULL, 0, NULL, 0, &n) == MOGBUS_ERR_TIMEOUT);
+	ASSERT_EQ(ask(c, SILENT_FC, NULL, 0, NULL, 0, &n), MOGBUS_ERR_TIMEOUT);
 	ASSERT_EQ(os_now_ms() - t0 >= 3 * CALL_TIMEOUT_MS - 20);
-	ASSERT_EQ(atomic_load(&fx.silent_hits) == 3);	/* the call and its two retries */
+	ASSERT_EQ(atomic_load(&fx.silent_hits), 3);	/* the call and its two retries */
 	ASSERT_EQ(strstr(mogbus_client_last_error(c), "no reply") != NULL);
 	/* the connection was dropped with the timeout, so the next call reconnects and works */
 	ASSERT_EQ(mogbus_client_read_holding_registers(c, 1, 2, 1, regs) == MOGBUS_OK && regs[0] == 102);
@@ -412,8 +412,8 @@ TEST(ClientTimeoutRetriesAndRecovery)
 
 	/* retries are per call: 1 + 5 attempts */
 	c = client_for(&fx, 5);
-	ASSERT_EQ(ask(c, SILENT_FC, NULL, 0, NULL, 0, &n) == MOGBUS_ERR_TIMEOUT);
-	ASSERT_EQ(atomic_load(&fx.silent_hits) == 3 + 6);
+	ASSERT_EQ(ask(c, SILENT_FC, NULL, 0, NULL, 0, &n), MOGBUS_ERR_TIMEOUT);
+	ASSERT_EQ(atomic_load(&fx.silent_hits), 3 + 6);
 	mogbus_client_close(c);
 	fx_stop(&fx);
 }
@@ -427,7 +427,7 @@ TEST(ClientUdpTimeoutThenWorks)
 
 	ASSERT_EQ(fx_start(&fx, MOGBUS_MODE_UDP));
 	c = client_for(&fx, 0);
-	ASSERT_EQ(ask(c, SILENT_FC, NULL, 0, NULL, 0, &n) == MOGBUS_ERR_TIMEOUT);
+	ASSERT_EQ(ask(c, SILENT_FC, NULL, 0, NULL, 0, &n), MOGBUS_ERR_TIMEOUT);
 	ASSERT_EQ(mogbus_client_read_holding_registers(c, 1, 3, 1, regs) == MOGBUS_OK && regs[0] == 103);
 	mogbus_client_close(c);
 	fx_stop(&fx);
@@ -441,14 +441,14 @@ TEST(ClientReconnectsAfterServerRestart)
 
 	ASSERT_EQ(fx_start(&fx, MOGBUS_MODE_TCP));
 	c = client_for(&fx, 0);
-	ASSERT_EQ(mogbus_client_read_holding_registers(c, 1, 0, 1, regs) == MOGBUS_OK);
+	ASSERT_EQ(mogbus_client_read_holding_registers(c, 1, 0, 1, regs), MOGBUS_OK);
 
 	server_down(&fx);
-	ASSERT_EQ(mogbus_client_read_holding_registers(c, 1, 0, 1, regs) == MOGBUS_ERR_IO);
+	ASSERT_EQ(mogbus_client_read_holding_registers(c, 1, 0, 1, regs), MOGBUS_ERR_IO);
 	ASSERT_EQ(strlen(mogbus_client_last_error(c)) > 0);
 	/* nobody listens: connecting fails too, and says so */
-	ASSERT_EQ(mogbus_client_read_holding_registers(c, 1, 0, 1, regs) == MOGBUS_ERR_IO);
-	ASSERT_EQ(mogbus_client_connect(c) == MOGBUS_ERR_IO);
+	ASSERT_EQ(mogbus_client_read_holding_registers(c, 1, 0, 1, regs), MOGBUS_ERR_IO);
+	ASSERT_EQ(mogbus_client_connect(c), MOGBUS_ERR_IO);
 	ASSERT_EQ(strstr(mogbus_client_last_error(c), "connect") != NULL);
 
 	ASSERT_EQ(server_up(&fx));
@@ -471,13 +471,13 @@ TEST(ClientRawRequestAndBroadcast)
 	for (size_t i = 0; i < sizeof(data); i++)
 		data[i] = (uint8_t)i;
 	/* the largest request the protocol allows, the largest reply, a reply buffer that is too small */
-	ASSERT_EQ(ask(c, CUSTOM_FC, data, sizeof(data), reply, sizeof(reply), &n) == MOGBUS_OK);
+	ASSERT_EQ(ask(c, CUSTOM_FC, data, sizeof(data), reply, sizeof(reply), &n), MOGBUS_OK);
 	ASSERT_EQ(n == sizeof(data) && reply[0] == 251 && reply[251] == 0);
-	ASSERT_EQ(ask(c, CUSTOM_FC, data, 10, reply, 4, &n) == MOGBUS_ERR_FRAME);
-	ASSERT_EQ(n == 0);
-	ASSERT_EQ(ask(c, CUSTOM_FC, data, 253, reply, sizeof(reply), &n) == MOGBUS_ERR_INVALID);
+	ASSERT_EQ(ask(c, CUSTOM_FC, data, 10, reply, 4, &n), MOGBUS_ERR_FRAME);
+	ASSERT_EQ(n, 0);
+	ASSERT_EQ(ask(c, CUSTOM_FC, data, 253, reply, sizeof(reply), &n), MOGBUS_ERR_INVALID);
 	/* unit 0 broadcasts on RTU: sent, nothing awaited, nothing executed (broadcast-execute is off) */
-	ASSERT_EQ(mogbus_client_write_register(c, 0, 0, 1) == MOGBUS_OK);
+	ASSERT_EQ(mogbus_client_write_register(c, 0, 0, 1), MOGBUS_OK);
 	ASSERT_EQ(mogbus_client_read_holding_registers(c, 1, 0, 1, regs) == MOGBUS_OK && regs[0] == 100);
 	mogbus_client_close(c);
 	fx_stop(&fx);
@@ -501,24 +501,24 @@ serial_round_trip(mogbus_mode_t server_mode, mogbus_mode_t client_mode)
 
 	ASSERT_EQ(dev != NULL && mogbus_device_add_point(dev, &p) == MOGBUS_OK);
 	p.address = 1;
-	ASSERT_EQ(mogbus_device_add_point(dev, &p) == MOGBUS_OK);
+	ASSERT_EQ(mogbus_device_add_point(dev, &p), MOGBUS_OK);
 	so.mode    = server_mode;
 	mogbus_server_create(ctx, &so, &fx.server);
 	ASSERT_EQ(fx.server != NULL);
 	atomic_store(&fx.stop, false);
-	ASSERT_EQ(pthread_create(&fx.thread, NULL, server_thread, &fx) == 0);
+	ASSERT_EQ(pthread_create(&fx.thread, NULL, server_thread, &fx), 0);
 
 	co.mode       = client_mode;
 	co.path       = mogbus_server_pty_name(fx.server);
 	co.timeout_ms = 2000;
 	mogbus_client_open(&co, &c);
 	ASSERT_EQ(c != NULL);
-	ASSERT_EQ(mogbus_client_read_holding_registers(c, 1, 0, 2, regs) == MOGBUS_OK);
+	ASSERT_EQ(mogbus_client_read_holding_registers(c, 1, 0, 2, regs), MOGBUS_OK);
 	ASSERT_EQ(regs[0] == 4242 && regs[1] == 4242);
-	ASSERT_EQ(mogbus_client_write_registers(c, 1, 1, 1, &w) == MOGBUS_OK);
+	ASSERT_EQ(mogbus_client_write_registers(c, 1, 1, 1, &w), MOGBUS_OK);
 	ASSERT_EQ(mogbus_client_read_holding_registers(c, 1, 0, 2, regs) == MOGBUS_OK && regs[1] == 77);
-	ASSERT_EQ(mogbus_client_read_holding_registers(c, 1, 900, 1, regs) == MOGBUS_ERR_EXCEPTION);
-	ASSERT_EQ(mogbus_client_last_exception(c) == 2);
+	ASSERT_EQ(mogbus_client_read_holding_registers(c, 1, 900, 1, regs), MOGBUS_ERR_EXCEPTION);
+	ASSERT_EQ(mogbus_client_last_exception(c), 2);
 	mogbus_client_close(c);
 	fx_stop(&fx);
 }
@@ -547,7 +547,7 @@ TEST(ClientSerialDeviceMissing)
 	o.path = "/nonexistent/ttyX";
 	mogbus_client_open(&o, &c);
 	ASSERT_EQ(c != NULL);
-	ASSERT_EQ(mogbus_client_connect(c) == MOGBUS_ERR_IO);
+	ASSERT_EQ(mogbus_client_connect(c), MOGBUS_ERR_IO);
 	ASSERT_EQ(strstr(mogbus_client_last_error(c), "/nonexistent/ttyX") != NULL);
 	mogbus_client_close(c);
 }
@@ -567,7 +567,7 @@ TEST(ClientIsIndependentOfAnyContext)
 	b = client_for(&fx, 0);
 	ASSERT_EQ(mogbus_client_read_holding_registers(a, 1, 6, 1, x) == MOGBUS_OK && x[0] == 106);
 	ASSERT_EQ(mogbus_client_read_holding_registers(b, 1, 7, 1, y) == MOGBUS_OK && y[0] == 107);
-	ASSERT_EQ(mogbus_client_read_holding_registers(a, 1, 6, 1, x) == MOGBUS_OK);
+	ASSERT_EQ(mogbus_client_read_holding_registers(a, 1, 6, 1, x), MOGBUS_OK);
 	mogbus_client_close(a);
 	mogbus_client_close(b);
 	fx_stop(&fx);

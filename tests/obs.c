@@ -39,7 +39,7 @@ TEST(ObsCountsRequestsByOutcomeDeviceAndFault)
 	fault_decision_t	delayed = { .delay_ms = 30 };
 	fault_decision_t	dropped = { .drop = true };
 
-	ASSERT_EQ(net_obs_init(&obs, "tcp", devs, 2, NULL, 0) == 0);
+	ASSERT_EQ(net_obs_init(&obs, "tcp", devs, 2, NULL, 0), 0);
 	net_obs_request(&obs, "peer", devs[0], 1, 3, OK_RESP, sizeof(OK_RESP), &delayed);
 	net_obs_request(&obs, "peer", devs[1], 2, 3, EXC_RESP, sizeof(EXC_RESP), NULL);
 	net_obs_request(&obs, "peer", devs[1], 2, 6, OK_RESP, sizeof(OK_RESP), &dropped);
@@ -55,12 +55,12 @@ TEST(ObsCountsRequestsByOutcomeDeviceAndFault)
 		  obs.metrics.responses[NET_RESULT_DROPPED] == 1 &&
 		  obs.metrics.responses[NET_RESULT_NONE] == 1);
 	ASSERT_EQ(obs.metrics.device[0].requests == 1 && obs.metrics.device[1].requests == 2);
-	ASSERT_EQ(obs.metrics.device[1].exceptions[EXC_ILLEGAL_DATA_ADDRESS] == 1);
+	ASSERT_EQ(obs.metrics.device[1].exceptions[EXC_ILLEGAL_DATA_ADDRESS], 1);
 	ASSERT_EQ(obs.metrics.device[0].faults[FAULT_DELAY] == 1 && obs.metrics.device[1].faults[FAULT_DROP] == 1);
 	/* Only answered requests have a latency: 30 ms lands in the 50 ms bucket, 0 ms in the first. */
 	ASSERT_EQ(obs.metrics.latency_count == 2 && obs.metrics.latency_sum_ms == 30);
 	ASSERT_EQ(obs.metrics.latency_bucket[0] == 1 && obs.metrics.latency_bucket[4] == 1);
-	ASSERT_EQ(obs.metrics.frames_rejected == 1);
+	ASSERT_EQ(obs.metrics.frames_rejected, 1);
 	ASSERT_EQ(obs.metrics.connections_total == 2 && obs.metrics.connections_active == 1);
 	net_obs_close(&obs);
 	arena_release(arena);
@@ -75,7 +75,7 @@ TEST(ObsRendersPrometheusText)
 	char		tiny[64];
 	u32		len;
 
-	ASSERT_EQ(net_obs_init(&obs, "rtu-udp", devs, 1, NULL, 0) == 0);
+	ASSERT_EQ(net_obs_init(&obs, "rtu-udp", devs, 1, NULL, 0), 0);
 	obs.ready = true;
 	net_obs_request(&obs, NULL, devs[0], 7, 3, EXC_RESP, sizeof(EXC_RESP), NULL);
 	len = net_obs_render_metrics(&obs, out, sizeof(out));
@@ -88,7 +88,7 @@ TEST(ObsRendersPrometheusText)
 	ASSERT_EQ(strstr(out, "mogbus_device_info{unit=\"7\",name=\"Meter \\\"A\\\"\\\\1\"} 1\n") != NULL);
 	ASSERT_EQ(strstr(out, "mogbus_response_latency_seconds_bucket{le=\"+Inf\"} 1\n") != NULL);
 	ASSERT_EQ(strstr(out, "# TYPE mogbus_response_latency_seconds histogram\n") != NULL);
-	ASSERT_EQ(net_obs_render_metrics(&obs, tiny, sizeof(tiny)) == 0);
+	ASSERT_EQ(net_obs_render_metrics(&obs, tiny, sizeof(tiny)), 0);
 	net_obs_close(&obs);
 	arena_release(arena);
 }
@@ -218,8 +218,8 @@ TEST(ObsInitFailsWhenThePortIsTaken)
 	net_obs_t	b;
 	u16		port = ts_free_port();
 
-	ASSERT_EQ(net_obs_init(&a, "tcp", NULL, 0, "127.0.0.1", port) == 0);
-	ASSERT_EQ(net_obs_init(&b, "tcp", NULL, 0, "127.0.0.1", port) == -1);
+	ASSERT_EQ(net_obs_init(&a, "tcp", NULL, 0, "127.0.0.1", port), 0);
+	ASSERT_EQ(net_obs_init(&b, "tcp", NULL, 0, "127.0.0.1", port), -1);
 	net_obs_close(&b);
 	net_obs_close(&a);
 }
@@ -332,8 +332,8 @@ TEST(ObsControlReadsAndWritesDevices)
 
 	ASSERT_EQ(control(&obs, port, "GET", "/api/devices", "", resp, sizeof(resp)));
 	ASSERT_EQ(status_is(resp, 200) && strstr(resp, "Content-Type: application/json") != NULL);
-	ASSERT_EQ(strcmp(body_of(resp), "[{\"unit\":3,\"name\":\"ctl \\\"dev\\\"\","
-				       "\"points\":{\"coil\":1,\"discrete\":0,\"input\":0,\"holding\":2}}]") == 0);
+	ASSERT_EQ(body_of(resp),
+		  "[{\"unit\":3,\"name\":\"ctl \\\"dev\\\"\"," "\"points\":{\"coil\":1,\"discrete\":0,\"input\":0,\"holding\":2}}]");
 
 	ASSERT_EQ(control(&obs, port, "PUT", "/api/devices/3/holding/0", " { \"values\" : [ 7 ] } ", resp, sizeof(resp)));
 	ASSERT_EQ(status_is(resp, 200) && strcmp(body_of(resp), "{\"ok\":true}") == 0);
@@ -348,7 +348,7 @@ TEST(ObsControlReadsAndWritesDevices)
 	ASSERT_EQ(control(&obs, port, "PUT", "/api/devices/3/coil/0", "{\"values\":[1]}", resp, sizeof(resp)));
 	ASSERT_EQ(status_is(resp, 200));
 	ASSERT_EQ(control(&obs, port, "GET", "/api/devices/3/coil/0", "", resp, sizeof(resp)));
-	ASSERT_EQ(strcmp(body_of(resp), "{\"values\":[1]}") == 0);
+	ASSERT_EQ(body_of(resp), "{\"values\":[1]}");
 
 	/* Decoded values: get, host-side set; the point is then host-owned and a raw write is refused. */
 	ASSERT_EQ(control(&obs, port, "GET", "/api/devices/3/holding/10/value", "", resp, sizeof(resp)));
@@ -356,7 +356,7 @@ TEST(ObsControlReadsAndWritesDevices)
 	ASSERT_EQ(control(&obs, port, "PUT", "/api/devices/3/holding/10/value", "{\"value\": -12.25}", resp, sizeof(resp)));
 	ASSERT_EQ(status_is(resp, 200));
 	ASSERT_EQ(control(&obs, port, "GET", "/api/devices/3/holding/10/value", "", resp, sizeof(resp)));
-	ASSERT_EQ(strcmp(body_of(resp), "{\"value\":-12.25}") == 0);
+	ASSERT_EQ(body_of(resp), "{\"value\":-12.25}");
 	ASSERT_EQ(control(&obs, port, "PUT", "/api/devices/3/holding/10", "{\"values\":[1,2]}", resp, sizeof(resp)));
 	ASSERT_EQ(status_is(resp, 422));
 	ASSERT_EQ(control(&obs, port, "PUT", "/api/devices/3/holding/0/value", "{\"values\":[1]}", resp, sizeof(resp)));
@@ -414,33 +414,33 @@ TEST(ObsControlSetsAndClearsFaults)
 	rng_seed(&rng, 1);
 
 	net_handle_pdu(&obs, NULL, devs[0], devs[0]->unit_id, &rng, 1, req, sizeof(req), out, &decision);
-	ASSERT_EQ(decision.exception_code == 0);
+	ASSERT_EQ(decision.exception_code, 0);
 	ASSERT_EQ(control(&obs, port, "PUT", "/api/devices/3/faults/exception", "{\"code\":6}", resp, sizeof(resp)));
 	ASSERT_EQ(status_is(resp, 200));
 	net_handle_pdu(&obs, NULL, devs[0], devs[0]->unit_id, &rng, 2, req, sizeof(req), out, &decision);
-	ASSERT_EQ(decision.exception_code == 6);
+	ASSERT_EQ(decision.exception_code, 6);
 	ASSERT_EQ(control(&obs, port, "GET", "/api/devices/3/faults", "", resp, sizeof(resp)));
-	ASSERT_EQ(strcmp(body_of(resp), "{\"faults\":[{\"kind\":\"exception\",\"percent\":100,"
-					"\"scheduled\":false,\"code\":6}]}") == 0);
+	ASSERT_EQ(body_of(resp),
+		  "{\"faults\":[{\"kind\":\"exception\",\"percent\":100," "\"scheduled\":false,\"code\":6}]}");
 
 	/* A later PUT replaces the kind; percent 0 never fires. */
 	ASSERT_EQ(control(&obs, port, "PUT", "/api/devices/3/faults/exception", "{\"code\":4,\"percent\":0}", resp, sizeof(resp)));
 	ASSERT_EQ(status_is(resp, 200));
 	net_handle_pdu(&obs, NULL, devs[0], devs[0]->unit_id, &rng, 3, req, sizeof(req), out, &decision);
-	ASSERT_EQ(decision.exception_code == 0);
+	ASSERT_EQ(decision.exception_code, 0);
 
 	ASSERT_EQ(control(&obs, port, "DELETE", "/api/devices/3/faults/exception", "", resp, sizeof(resp)));
 	ASSERT_EQ(status_is(resp, 200) && (devs[0]->faults.present & FAULT_BIT(FAULT_EXCEPTION)) == 0);
 	ASSERT_EQ(control(&obs, port, "DELETE", "/api/devices/3/faults/exception", "", resp, sizeof(resp)));
 	ASSERT_EQ(status_is(resp, 404));
 	ASSERT_EQ(control(&obs, port, "GET", "/api/devices/3/faults", "", resp, sizeof(resp)));
-	ASSERT_EQ(strcmp(body_of(resp), "{\"faults\":[]}") == 0);
+	ASSERT_EQ(body_of(resp), "{\"faults\":[]}");
 
 	/* Every kind takes its own fields and validates like the config. */
 	ASSERT_EQ(control(&obs, port, "PUT", "/api/devices/3/faults/delay", "{\"delay_ms\":250}", resp, sizeof(resp)));
 	ASSERT_EQ(status_is(resp, 200));
 	net_handle_pdu(&obs, NULL, devs[0], devs[0]->unit_id, &rng, 4, req, sizeof(req), out, &decision);
-	ASSERT_EQ(decision.delay_ms == 250);
+	ASSERT_EQ(decision.delay_ms, 250);
 	ASSERT_EQ(control(&obs, port, "PUT", "/api/devices/3/faults/drop", "{}", resp, sizeof(resp)));
 	ASSERT_EQ(status_is(resp, 200));
 	net_handle_pdu(&obs, NULL, devs[0], devs[0]->unit_id, &rng, 5, req, sizeof(req), out, &decision);
@@ -520,7 +520,7 @@ TEST(ObsControlLimitsAndCountsRequests)
 	ASSERT_EQ(fd >= 0 && send(fd, head, sizeof(head) - 1, MSG_NOSIGNAL) == (ssize_t)sizeof(head) - 1);
 	for (u32 i = 0; i < 5; i++)
 		(void)net_poll(&obs, NULL, 0, 10);
-	ASSERT_EQ(send(fd, "{\"values\":[5]}", 14, MSG_NOSIGNAL) == 14);
+	ASSERT_EQ(send(fd, "{\"values\":[5]}", 14, MSG_NOSIGNAL), 14);
 	deadline = os_now_ms() + 2000;
 	while (os_now_ms() < deadline && len == 0)
 	{
@@ -582,56 +582,70 @@ TEST(ObsHostCheckProtectsApiAndPage)
 
 	/* Loopback bind: only loopback names. */
 	guarded_obs(&obs, devs, "127.0.0.1", "", true);
-	ASSERT_EQ(feed_status(&obs, "GET /api/devices HTTP/1.1\r\nHost: localhost:9102\r\n\r\n") == 200);
-	ASSERT_EQ(feed_status(&obs, "GET /api/devices HTTP/1.1\r\nhost: LOCALHOST\r\n\r\n") == 200);
-	ASSERT_EQ(feed_status(&obs, "GET /api/devices HTTP/1.1\r\nHost: 127.0.0.1:1\r\n\r\n") == 200);
-	ASSERT_EQ(feed_status(&obs, "GET /api/devices HTTP/1.1\r\nHost: [::1]:9102\r\n\r\n") == 200);
-	ASSERT_EQ(feed_status(&obs, "GET /api/devices HTTP/1.0\r\n\r\n") == 200);	/* no Host */
-	ASSERT_EQ(feed_status(&obs, "GET /api/devices HTTP/1.1\r\nHost: evil.example\r\n\r\n") == 403);
+	ASSERT_EQ(feed_status(&obs, "GET /api/devices HTTP/1.1\r\nHost: localhost:9102\r\n\r\n"),
+		  200);
+	ASSERT_EQ(feed_status(&obs, "GET /api/devices HTTP/1.1\r\nhost: LOCALHOST\r\n\r\n"), 200);
+	ASSERT_EQ(feed_status(&obs, "GET /api/devices HTTP/1.1\r\nHost: 127.0.0.1:1\r\n\r\n"), 200);
+	ASSERT_EQ(feed_status(&obs, "GET /api/devices HTTP/1.1\r\nHost: [::1]:9102\r\n\r\n"), 200);
+	ASSERT_EQ(feed_status(&obs, "GET /api/devices HTTP/1.0\r\n\r\n"), 200);	/* no Host */
+	ASSERT_EQ(feed_status(&obs, "GET /api/devices HTTP/1.1\r\nHost: evil.example\r\n\r\n"),
+		  403);
 	ASSERT_EQ(strstr(g_conn.out, "{\"error\":\"host not allowed\"}") != NULL);
-	ASSERT_EQ(feed_status(&obs, "GET /api/devices HTTP/1.1\r\nHost: localhost.evil.example\r\n\r\n") == 403);
-	ASSERT_EQ(feed_status(&obs, "GET /api/devices HTTP/1.1\r\nHost: 10.0.0.5\r\n\r\n") == 403);
-	ASSERT_EQ(feed_status(&obs, "GET /api/devices HTTP/1.1\r\nHost: [fe80::1]:9102\r\n\r\n") == 403);
-	ASSERT_EQ(feed_status(&obs, "GET /api/devices HTTP/1.1\r\nHost: \r\n\r\n") == 403);
-	ASSERT_EQ(feed_status(&obs, "GET / HTTP/1.1\r\nHost: evil.example\r\n\r\n") == 403);
-	ASSERT_EQ(feed_status(&obs, "GET / HTTP/1.1\r\nHost: localhost:9102\r\n\r\n") == 200);
+	ASSERT_EQ(feed_status(&obs, "GET /api/devices HTTP/1.1\r\nHost: localhost.evil.example\r\n\r\n"),
+		  403);
+	ASSERT_EQ(feed_status(&obs, "GET /api/devices HTTP/1.1\r\nHost: 10.0.0.5\r\n\r\n"), 403);
+	ASSERT_EQ(feed_status(&obs, "GET /api/devices HTTP/1.1\r\nHost: [fe80::1]:9102\r\n\r\n"),
+		  403);
+	ASSERT_EQ(feed_status(&obs, "GET /api/devices HTTP/1.1\r\nHost: \r\n\r\n"), 403);
+	ASSERT_EQ(feed_status(&obs, "GET / HTTP/1.1\r\nHost: evil.example\r\n\r\n"), 403);
+	ASSERT_EQ(feed_status(&obs, "GET / HTTP/1.1\r\nHost: localhost:9102\r\n\r\n"), 200);
 	/* Probes are never checked. */
-	ASSERT_EQ(feed_status(&obs, "GET /healthz HTTP/1.1\r\nHost: evil.example\r\n\r\n") == 200);
-	ASSERT_EQ(feed_status(&obs, "GET /readyz HTTP/1.1\r\nHost: evil.example\r\n\r\n") == 503);
-	ASSERT_EQ(feed_status(&obs, "GET /metrics HTTP/1.1\r\nHost: prometheus.svc:9102\r\n\r\n") == 200);
+	ASSERT_EQ(feed_status(&obs, "GET /healthz HTTP/1.1\r\nHost: evil.example\r\n\r\n"), 200);
+	ASSERT_EQ(feed_status(&obs, "GET /readyz HTTP/1.1\r\nHost: evil.example\r\n\r\n"), 503);
+	ASSERT_EQ(feed_status(&obs, "GET /metrics HTTP/1.1\r\nHost: prometheus.svc:9102\r\n\r\n"),
+		  200);
 
 	/* A specific bind address is accepted, other IPs are not. */
 	guarded_obs(&obs, devs, "192.168.1.5", "", true);
-	ASSERT_EQ(feed_status(&obs, "GET /api/devices HTTP/1.1\r\nHost: 192.168.1.5:9102\r\n\r\n") == 200);
-	ASSERT_EQ(feed_status(&obs, "GET /api/devices HTTP/1.1\r\nHost: 192.168.1.6\r\n\r\n") == 403);
+	ASSERT_EQ(feed_status(&obs, "GET /api/devices HTTP/1.1\r\nHost: 192.168.1.5:9102\r\n\r\n"),
+		  200);
+	ASSERT_EQ(feed_status(&obs, "GET /api/devices HTTP/1.1\r\nHost: 192.168.1.6\r\n\r\n"), 403);
 	guarded_obs(&obs, devs, "fe80::1", "", true);
-	ASSERT_EQ(feed_status(&obs, "GET /api/devices HTTP/1.1\r\nHost: [fe80::1]:9102\r\n\r\n") == 200);
+	ASSERT_EQ(feed_status(&obs, "GET /api/devices HTTP/1.1\r\nHost: [fe80::1]:9102\r\n\r\n"), 200);
 
 	/* A bind that is a host name is the name the Host header must carry (loopback names always pass);
 	 * a client using the resolved IP address needs (allowed-host). */
 	guarded_obs(&obs, devs, "myhost.lab", "", true);
-	ASSERT_EQ(feed_status(&obs, "GET /api/devices HTTP/1.1\r\nHost: myhost.lab:9102\r\n\r\n") == 200);
-	ASSERT_EQ(feed_status(&obs, "GET /api/devices HTTP/1.1\r\nHost: MyHost.Lab\r\n\r\n") == 200);
-	ASSERT_EQ(feed_status(&obs, "GET /api/devices HTTP/1.1\r\nHost: localhost:9102\r\n\r\n") == 200);
-	ASSERT_EQ(feed_status(&obs, "GET /api/devices HTTP/1.1\r\nHost: other.lab\r\n\r\n") == 403);
-	ASSERT_EQ(feed_status(&obs, "GET /api/devices HTTP/1.1\r\nHost: myhost.lab.evil.example\r\n\r\n") == 403);
-	ASSERT_EQ(feed_status(&obs, "GET /api/devices HTTP/1.1\r\nHost: 10.0.0.5\r\n\r\n") == 403);
+	ASSERT_EQ(feed_status(&obs, "GET /api/devices HTTP/1.1\r\nHost: myhost.lab:9102\r\n\r\n"),
+		  200);
+	ASSERT_EQ(feed_status(&obs, "GET /api/devices HTTP/1.1\r\nHost: MyHost.Lab\r\n\r\n"), 200);
+	ASSERT_EQ(feed_status(&obs, "GET /api/devices HTTP/1.1\r\nHost: localhost:9102\r\n\r\n"),
+		  200);
+	ASSERT_EQ(feed_status(&obs, "GET /api/devices HTTP/1.1\r\nHost: other.lab\r\n\r\n"), 403);
+	ASSERT_EQ(feed_status(&obs, "GET /api/devices HTTP/1.1\r\nHost: myhost.lab.evil.example\r\n\r\n"),
+		  403);
+	ASSERT_EQ(feed_status(&obs, "GET /api/devices HTTP/1.1\r\nHost: 10.0.0.5\r\n\r\n"), 403);
 	guarded_obs(&obs, devs, "localhost", "", true);
-	ASSERT_EQ(feed_status(&obs, "GET /api/devices HTTP/1.1\r\nHost: localhost:9102\r\n\r\n") == 200);
-	ASSERT_EQ(feed_status(&obs, "GET /api/devices HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n") == 200);
-	ASSERT_EQ(feed_status(&obs, "GET /api/devices HTTP/1.1\r\nHost: evil.example\r\n\r\n") == 403);
+	ASSERT_EQ(feed_status(&obs, "GET /api/devices HTTP/1.1\r\nHost: localhost:9102\r\n\r\n"),
+		  200);
+	ASSERT_EQ(feed_status(&obs, "GET /api/devices HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n"), 200);
+	ASSERT_EQ(feed_status(&obs, "GET /api/devices HTTP/1.1\r\nHost: evil.example\r\n\r\n"),
+		  403);
 
 	/* A wildcard bind accepts any IP literal, but a name only when allowed. */
 	guarded_obs(&obs, devs, "0.0.0.0", "sim.lab,Mogbus", true);
-	ASSERT_EQ(feed_status(&obs, "GET /api/devices HTTP/1.1\r\nHost: 10.1.2.3:9102\r\n\r\n") == 200);
-	ASSERT_EQ(feed_status(&obs, "GET /api/devices HTTP/1.1\r\nHost: [fd00::5]:9102\r\n\r\n") == 200);
-	ASSERT_EQ(feed_status(&obs, "GET /api/devices HTTP/1.1\r\nHost: SIM.lab:80\r\n\r\n") == 200);
-	ASSERT_EQ(feed_status(&obs, "GET /api/devices HTTP/1.1\r\nHost: mogbus\r\n\r\n") == 200);
-	ASSERT_EQ(feed_status(&obs, "GET /api/devices HTTP/1.1\r\nHost: other.lab\r\n\r\n") == 403);
-	ASSERT_EQ(feed_status(&obs, "GET /api/devices HTTP/1.1\r\nHost: 10.1.2.3.evil.example\r\n\r\n") == 403);
+	ASSERT_EQ(feed_status(&obs, "GET /api/devices HTTP/1.1\r\nHost: 10.1.2.3:9102\r\n\r\n"),
+		  200);
+	ASSERT_EQ(feed_status(&obs, "GET /api/devices HTTP/1.1\r\nHost: [fd00::5]:9102\r\n\r\n"),
+		  200);
+	ASSERT_EQ(feed_status(&obs, "GET /api/devices HTTP/1.1\r\nHost: SIM.lab:80\r\n\r\n"), 200);
+	ASSERT_EQ(feed_status(&obs, "GET /api/devices HTTP/1.1\r\nHost: mogbus\r\n\r\n"), 200);
+	ASSERT_EQ(feed_status(&obs, "GET /api/devices HTTP/1.1\r\nHost: other.lab\r\n\r\n"), 403);
+	ASSERT_EQ(feed_status(&obs, "GET /api/devices HTTP/1.1\r\nHost: 10.1.2.3.evil.example\r\n\r\n"),
+		  403);
 	guarded_obs(&obs, devs, "::", "", true);
-	ASSERT_EQ(feed_status(&obs, "GET /api/devices HTTP/1.1\r\nHost: [fd00::5]\r\n\r\n") == 200);
-	ASSERT_EQ(feed_status(&obs, "GET /api/devices HTTP/1.1\r\nHost: sim.lab\r\n\r\n") == 403);
+	ASSERT_EQ(feed_status(&obs, "GET /api/devices HTTP/1.1\r\nHost: [fd00::5]\r\n\r\n"), 200);
+	ASSERT_EQ(feed_status(&obs, "GET /api/devices HTTP/1.1\r\nHost: sim.lab\r\n\r\n"), 403);
 	arena_release(arena);
 }
 
@@ -655,7 +669,7 @@ TEST(ObsOriginCheckProtectsStateChanges)
 			   "Content-Type: application/json\r\n") == 403);
 	ASSERT_EQ(PUT_WITH("Host: localhost:9102\r\nOrigin: https://localhost:9102\r\n"
 			   "Content-Type: application/json\r\n") == 403);
-	ASSERT_EQ(PUT_WITH("Host: localhost:9102\r\nOrigin: null\r\nContent-Type: application/json\r\n") == 403);
+	ASSERT_EQ(PUT_WITH("Host: localhost:9102\r\nOrigin: null\r\nContent-Type: application/json\r\n"), 403);
 	/* Same origin but a form content type, or none, cannot be a fetch of ours. */
 	ASSERT_EQ(PUT_WITH("Host: localhost:9102\r\nOrigin: http://localhost:9102\r\n"
 			   "Content-Type: text/plain\r\n") == 403);
@@ -666,7 +680,7 @@ TEST(ObsOriginCheckProtectsStateChanges)
 			   "Content-Type: application/jsonx\r\n") == 403);
 	ASSERT_EQ(device_read(devs[0], SPACE_HOLDING, 0, 1, &value) && value == 0);
 	/* Accepted: no Origin (curl, scripts), or the page's own origin with JSON. */
-	ASSERT_EQ(PUT_WITH("Host: localhost:9102\r\n") == 200);
+	ASSERT_EQ(PUT_WITH("Host: localhost:9102\r\n"), 200);
 	ASSERT_EQ(PUT_WITH("Host: localhost:9102\r\nOrigin: http://localhost:9102\r\n"
 			   "Content-Type: application/json\r\n") == 200);
 	ASSERT_EQ(PUT_WITH("host: LocalHost:9102\r\norigin: http://localhost:9102\r\n"
@@ -689,11 +703,11 @@ TEST(ObsServesWebPageOnlyWithUi)
 	char		want[32];
 
 	guarded_obs(&obs, devs, "127.0.0.1", "", false);
-	ASSERT_EQ(feed_status(&obs, "GET / HTTP/1.1\r\nHost: localhost\r\n\r\n") == 404);
-	ASSERT_EQ(g_conn.ext == NULL);
+	ASSERT_EQ(feed_status(&obs, "GET / HTTP/1.1\r\nHost: localhost\r\n\r\n"), 404);
+	ASSERT_EQ(g_conn.ext, NULL);
 
 	guarded_obs(&obs, devs, "127.0.0.1", "", true);
-	ASSERT_EQ(feed_status(&obs, "GET / HTTP/1.1\r\nHost: localhost\r\n\r\n") == 200);
+	ASSERT_EQ(feed_status(&obs, "GET / HTTP/1.1\r\nHost: localhost\r\n\r\n"), 200);
 	ASSERT_EQ(g_conn.ext != NULL && g_conn.ext_len > 100);
 	ASSERT_EQ(strstr(g_conn.out, "Content-Type: text/html; charset=utf-8\r\n") != NULL);
 	ASSERT_EQ(strstr(g_conn.out, "Cache-Control: no-store\r\n") != NULL);
@@ -702,15 +716,15 @@ TEST(ObsServesWebPageOnlyWithUi)
 	ASSERT_EQ(strstr(g_conn.out, "Content-Security-Policy: default-src 'self'; ") != NULL);
 	ASSERT_EQ(strstr(g_conn.out, "frame-ancestors 'none'") != NULL);
 	/* The body is not in out[]: the head ends the buffer and the page is sent from ext. */
-	ASSERT_EQ(strstr(g_conn.out, "\r\n\r\n") == g_conn.out + g_conn.out_len - 4);
-	ASSERT_EQ(memcmp(g_conn.ext, "<!doctype html>", 15) == 0);
+	ASSERT_EQ((void*)strstr(g_conn.out, "\r\n\r\n"), g_conn.out + g_conn.out_len - 4);
+	ASSERT_EQ(g_conn.ext, "<!doctype html>", 15);
 	snprintf(want, sizeof(want), "Content-Length: %u\r\n", g_conn.ext_len);
 	ASSERT_EQ(strstr(g_conn.out, want) != NULL);
 	/* The page also answers under /index.html; HEAD gets the head only. */
 	ASSERT_EQ(feed_status(&obs, "GET /index.html HTTP/1.1\r\nHost: localhost\r\n\r\n") == 200 && g_conn.ext != NULL);
 	ASSERT_EQ(feed_status(&obs, "HEAD / HTTP/1.1\r\nHost: localhost\r\n\r\n") == 200 && g_conn.ext == NULL);
-	ASSERT_EQ(feed_status(&obs, "GET /other HTTP/1.1\r\nHost: localhost\r\n\r\n") == 404);
-	ASSERT_EQ(feed_status(&obs, "POST / HTTP/1.1\r\nHost: localhost\r\n\r\n") == 405);
+	ASSERT_EQ(feed_status(&obs, "GET /other HTTP/1.1\r\nHost: localhost\r\n\r\n"), 404);
+	ASSERT_EQ(feed_status(&obs, "POST / HTTP/1.1\r\nHost: localhost\r\n\r\n"), 405);
 	ASSERT_EQ(feed_status(&obs, "GET / HTTP/1.1\r\nHost: evil.example\r\n\r\n") == 403 && g_conn.ext == NULL);
 	arena_release(arena);
 }
@@ -727,48 +741,54 @@ TEST(ObsListsPointsInPages)
 	char		request[160];
 
 	devs[0]->unit_id = 3;
-	ASSERT_EQ(device_add_point(devs[0], &p) == NULL);		/* holding 0 */
+	ASSERT_EQ(device_add_point(devs[0], &p), NULL);		/* holding 0 */
 	p.address = 10;
 	p.type    = VT_F32;
-	ASSERT_EQ(device_add_point(devs[0], &p) == NULL);		/* holding 10-11 */
+	ASSERT_EQ(device_add_point(devs[0], &p), NULL);		/* holding 10-11 */
 	p.space   = SPACE_COIL;
 	p.type    = VT_BOOL;
 	p.address = 0;
-	ASSERT_EQ(device_add_point(devs[0], &p) == NULL);
+	ASSERT_EQ(device_add_point(devs[0], &p), NULL);
 	p = (point_t){ .kind = POINT_STATIC, .space = SPACE_HOLDING, .type = VT_U16 };
 	guarded_obs(&obs, devs, "127.0.0.1", "", false);
-	ASSERT_EQ(feed_status(&obs, "GET /api/devices/3/points?space=holding HTTP/1.1\r\n\r\n") == 200);
+	ASSERT_EQ(feed_status(&obs, "GET /api/devices/3/points?space=holding HTTP/1.1\r\n\r\n"), 200);
 	ASSERT_EQ(strstr(g_conn.out,
 			 "{\"points\":[{\"address\":0,\"registers\":1,\"type\":\"u16\",\"kind\":\"static\","
 			 "\"read_only\":false,\"word_order\":\"high-first\",\"byte_order\":\"big\"},"
 			 "{\"address\":10,\"registers\":2,\"type\":\"float32\"") != NULL);
 	ASSERT_EQ(strstr(g_conn.out, "],\"next\":null}") != NULL);
-	ASSERT_EQ(feed_status(&obs, "GET /api/devices/3/points?space=coil HTTP/1.1\r\n\r\n") == 200);
+	ASSERT_EQ(feed_status(&obs, "GET /api/devices/3/points?space=coil HTTP/1.1\r\n\r\n"), 200);
 	ASSERT_EQ(strstr(g_conn.out, "\"type\":\"bit\"") != NULL);
-	ASSERT_EQ(feed_status(&obs, "GET /api/devices/3/points?space=input HTTP/1.1\r\n\r\n") == 200);
+	ASSERT_EQ(feed_status(&obs, "GET /api/devices/3/points?space=input HTTP/1.1\r\n\r\n"), 200);
 	ASSERT_EQ(strstr(g_conn.out, "{\"points\":[],\"next\":null}") != NULL);
 	/* A page stops at `limit`; `next` is where the following page starts. */
-	ASSERT_EQ(feed_status(&obs, "GET /api/devices/3/points?space=holding&limit=1 HTTP/1.1\r\n\r\n") == 200);
+	ASSERT_EQ(feed_status(&obs, "GET /api/devices/3/points?space=holding&limit=1 HTTP/1.1\r\n\r\n"), 200);
 	ASSERT_EQ(strstr(g_conn.out, "],\"next\":10}") != NULL);
-	ASSERT_EQ(feed_status(&obs, "GET /api/devices/3/points?limit=1&space=holding&from=10 HTTP/1.1\r\n\r\n") == 200);
+	ASSERT_EQ(feed_status(&obs, "GET /api/devices/3/points?limit=1&space=holding&from=10 HTTP/1.1\r\n\r\n"), 200);
 	ASSERT_EQ(strstr(g_conn.out, "{\"points\":[{\"address\":10,") != NULL &&
 		  strstr(g_conn.out, "],\"next\":null}") != NULL);
 	/* Bad requests are refused, never truncated. */
-	ASSERT_EQ(feed_status(&obs, "GET /api/devices/9/points?space=holding HTTP/1.1\r\n\r\n") == 404);
-	ASSERT_EQ(feed_status(&obs, "GET /api/devices/3/points HTTP/1.1\r\n\r\n") == 400);
-	ASSERT_EQ(feed_status(&obs, "GET /api/devices/3/points?space=tape HTTP/1.1\r\n\r\n") == 400);
-	ASSERT_EQ(feed_status(&obs, "GET /api/devices/3/points?space=holding&limit=201 HTTP/1.1\r\n\r\n") == 400);
-	ASSERT_EQ(feed_status(&obs, "GET /api/devices/3/points?space=holding&limit=0 HTTP/1.1\r\n\r\n") == 400);
-	ASSERT_EQ(feed_status(&obs, "GET /api/devices/3/points?space=holding&from=65536 HTTP/1.1\r\n\r\n") == 400);
-	ASSERT_EQ(feed_status(&obs, "GET /api/devices/3/points/x?space=holding HTTP/1.1\r\n\r\n") == 404);
-	ASSERT_EQ(feed_status(&obs, "POST /api/devices/3/points?space=holding HTTP/1.1\r\nContent-Length: 0\r\n\r\n") == 405);
+	ASSERT_EQ(feed_status(&obs, "GET /api/devices/9/points?space=holding HTTP/1.1\r\n\r\n"),
+		  404);
+	ASSERT_EQ(feed_status(&obs, "GET /api/devices/3/points HTTP/1.1\r\n\r\n"), 400);
+	ASSERT_EQ(feed_status(&obs, "GET /api/devices/3/points?space=tape HTTP/1.1\r\n\r\n"), 400);
+	ASSERT_EQ(feed_status(&obs, "GET /api/devices/3/points?space=holding&limit=201 HTTP/1.1\r\n\r\n"),
+		  400);
+	ASSERT_EQ(feed_status(&obs, "GET /api/devices/3/points?space=holding&limit=0 HTTP/1.1\r\n\r\n"),
+		  400);
+	ASSERT_EQ(feed_status(&obs, "GET /api/devices/3/points?space=holding&from=65536 HTTP/1.1\r\n\r\n"),
+		  400);
+	ASSERT_EQ(feed_status(&obs, "GET /api/devices/3/points/x?space=holding HTTP/1.1\r\n\r\n"),
+		  404);
+	ASSERT_EQ(feed_status(&obs, "POST /api/devices/3/points?space=holding HTTP/1.1\r\nContent-Length: 0\r\n\r\n"),
+		  405);
 
 	/* The most points a device can have, walked page by page at the largest limit. */
 	big->unit_id = 4;
 	for (u32 a = 0; a < DEVICE_MAX_POINTS; a++)
 	{
 		p.address = a;
-		ASSERT_EQ(device_add_point(big, &p) == NULL);
+		ASSERT_EQ(device_add_point(big, &p), NULL);
 	}
 	devs[0] = big;
 	guarded_obs(&obs, devs, "127.0.0.1", "", false);
@@ -778,16 +798,16 @@ TEST(ObsListsPointsInPages)
 
 		snprintf(request, sizeof(request),
 			 "GET /api/devices/4/points?space=holding&from=%u&limit=200 HTTP/1.1\r\n\r\n", from);
-		ASSERT_EQ(feed_status(&obs, request) == 200);
+		ASSERT_EQ(feed_status(&obs, request), 200);
 		for (const char* q = g_conn.out; (q = strstr(q, "{\"address\":")) != NULL; q++)
 			seen++;
 		next = strstr(g_conn.out, "],\"next\":");
 		ASSERT_EQ(next != NULL);
 		if (strncmp(next, "],\"next\":null}", 14) == 0)
 			break;
-		ASSERT_EQ(sscanf(next + 9, "%u", &from) == 1);
+		ASSERT_EQ(sscanf(next + 9, "%u", &from), 1);
 	}
-	ASSERT_EQ(seen == DEVICE_MAX_POINTS);
+	ASSERT_EQ(seen, DEVICE_MAX_POINTS);
 	arena_release(arena);
 }
 
@@ -803,14 +823,14 @@ TEST(ObsPointNotesAreListedAndNeverOverflowAPage)
 	char		request[160];
 
 	devs[0]->unit_id = 3;
-	ASSERT_EQ(device_add_point(devs[0], &p) == NULL);
+	ASSERT_EQ(device_add_point(devs[0], &p), NULL);
 	p.address = 1;
 	p.note    = NULL;
-	ASSERT_EQ(device_add_point(devs[0], &p) == NULL);
+	ASSERT_EQ(device_add_point(devs[0], &p), NULL);
 	guarded_obs(&obs, devs, "127.0.0.1", "", false);
-	ASSERT_EQ(feed_status(&obs, "GET /api/devices/3/points?space=holding HTTP/1.1\r\n\r\n") == 200);
+	ASSERT_EQ(feed_status(&obs, "GET /api/devices/3/points?space=holding HTTP/1.1\r\n\r\n"), 200);
 	ASSERT_EQ(strstr(g_conn.out, "\"byte_order\":\"big\",\"note\":\"Setpoint \\\"x\\\"\"},{\"address\":1,") != NULL);
-	ASSERT_EQ(strstr(g_conn.out, "\"note\"") == strstr(g_conn.out, "\"note\":\"Setpoint"));
+	ASSERT_EQ((void*)strstr(g_conn.out, "\"note\""), strstr(g_conn.out, "\"note\":\"Setpoint"));
 
 	/* The longest notes, all control bytes (six bytes each once escaped): pages end early. */
 	memset(note, 1, DEVICE_NOTE_MAX - 1);
@@ -819,7 +839,7 @@ TEST(ObsPointNotesAreListedAndNeverOverflowAPage)
 	for (u32 a = 2; a < 400; a++)
 	{
 		p.address = a;
-		ASSERT_EQ(device_add_point(devs[0], &p) == NULL);
+		ASSERT_EQ(device_add_point(devs[0], &p), NULL);
 	}
 	p.address = 400;
 	memset(note, 'x', DEVICE_NOTE_MAX);
@@ -831,16 +851,16 @@ TEST(ObsPointNotesAreListedAndNeverOverflowAPage)
 
 		snprintf(request, sizeof(request),
 			 "GET /api/devices/3/points?space=holding&from=%u&limit=200 HTTP/1.1\r\n\r\n", from);
-		ASSERT_EQ(feed_status(&obs, request) == 200);
+		ASSERT_EQ(feed_status(&obs, request), 200);
 		for (const char* q = g_conn.out; (q = strstr(q, "{\"address\":")) != NULL; q++)
 			seen++;
 		next = strstr(g_conn.out, "],\"next\":");
 		ASSERT_EQ(next != NULL);
 		if (strncmp(next, "],\"next\":null}", 14) == 0)
 			break;
-		ASSERT_EQ(sscanf(next + 9, "%u", &from) == 1);
+		ASSERT_EQ(sscanf(next + 9, "%u", &from), 1);
 	}
-	ASSERT_EQ(seen == 400);
+	ASSERT_EQ(seen, 400);
 	arena_release(arena);
 }
 

@@ -162,7 +162,7 @@ TEST(AsciiUdpWriteThenRead)
 	ASSERT_EQ(exchange(fd, 1, write_pdu, sizeof(write_pdu), resp, &len));
 	ASSERT_EQ(len == 5 && resp[0] == FC_WRITE_SINGLE_REGISTER);
 	ASSERT_EQ(exchange(fd, 1, READ_HOLDING_0, sizeof(READ_HOLDING_0), resp, &len));
-	ASSERT_EQ(get_be16(resp + 2) == 1234);
+	ASSERT_EQ(get_be16(resp + 2), 1234);
 	close(fd);
 	server_stop();
 }
@@ -178,9 +178,9 @@ TEST(AsciiUdpRoutesByUnit)
 	fd = client_open();
 	ASSERT(fd >= 0);
 	ASSERT_EQ(exchange(fd, 2, READ_HOLDING_0, sizeof(READ_HOLDING_0), resp, &len));
-	ASSERT_EQ(get_be16(resp + 2) == 22);
+	ASSERT_EQ(get_be16(resp + 2), 22);
 	ASSERT_EQ(exchange(fd, 1, READ_HOLDING_0, sizeof(READ_HOLDING_0), resp, &len));
-	ASSERT_EQ(get_be16(resp + 2) == 11);
+	ASSERT_EQ(get_be16(resp + 2), 11);
 	close(fd);
 	server_stop();
 }
@@ -214,8 +214,8 @@ TEST(AsciiUdpBadLrcIsSilentAndCountsForEveryDevice)
 	ASSERT(fd >= 0);
 	ASSERT_EQ(send_raw(fd, ":010300000001FA\r\n"));
 	ASSERT_EQ(silent(fd));
-	ASSERT_EQ(comm_errors(fd, 1) == 1);
-	ASSERT_EQ(comm_errors(fd, 2) == 1);
+	ASSERT_EQ(comm_errors(fd, 1), 1);
+	ASSERT_EQ(comm_errors(fd, 2), 1);
 	close(fd);
 	server_stop();
 }
@@ -238,10 +238,10 @@ TEST(AsciiUdpMalformedDatagramsAreSilentCountedAndNotResynchronized)
 	ASSERT_EQ(send_raw(fd, ":010300000001FB\r\n:010300000001FB\r\n"));
 	ASSERT_EQ(send_raw(fd, "x:010300000001FB\r\n"));
 	ASSERT_EQ(silent(fd));
-	ASSERT_EQ(comm_errors(fd, 1) == 5);
+	ASSERT_EQ(comm_errors(fd, 1), 5);
 
 	ASSERT_EQ(exchange(fd, 1, READ_HOLDING_0, sizeof(READ_HOLDING_0), resp, &len));
-	ASSERT_EQ(get_be16(resp + 2) == 7);
+	ASSERT_EQ(get_be16(resp + 2), 7);
 	close(fd);
 	server_stop();
 }
@@ -260,8 +260,8 @@ TEST(AsciiUdpUnknownUnitAndBroadcastAreSilentAndUncounted)
 	ASSERT_EQ(send_request(fd, 0, write_pdu, sizeof(write_pdu)));
 	ASSERT_EQ(silent(fd));
 	ASSERT_EQ(exchange(fd, 1, READ_HOLDING_0, sizeof(READ_HOLDING_0), resp, &len));
-	ASSERT_EQ(get_be16(resp + 2) == 0);
-	ASSERT_EQ(comm_errors(fd, 1) == 0);
+	ASSERT_EQ(get_be16(resp + 2), 0);
+	ASSERT_EQ(comm_errors(fd, 1), 0);
 	close(fd);
 	server_stop();
 }
@@ -297,11 +297,11 @@ TEST(AsciiUdpDropsOversizedDatagram)
 	 * truncated datagram must be dropped, not answered from its prefix. */
 	memset(big, '0', sizeof(big));
 	memcpy(big, ":010300000001FB\r\n", 17);
-	ASSERT_EQ(send(fd, big, sizeof(big), 0) == (ssize_t)sizeof(big));
+	ASSERT_EQ(send(fd, big, sizeof(big), 0), (ssize_t)sizeof(big));
 	ASSERT_EQ(silent(fd));
 
 	ASSERT_EQ(exchange(fd, 1, READ_HOLDING_0, sizeof(READ_HOLDING_0), resp, &len));
-	ASSERT_EQ(get_be16(resp + 2) == 7);
+	ASSERT_EQ(get_be16(resp + 2), 7);
 	close(fd);
 	server_stop();
 }
@@ -322,7 +322,7 @@ TEST(AsciiUdpDropFaultStillAppliesWrites)
 	ASSERT_EQ(send_request(fd, 1, write_pdu, sizeof(write_pdu)));
 	ASSERT_EQ(silent(fd));
 	ASSERT_EQ(exchange(fd, 2, READ_HOLDING_0, sizeof(READ_HOLDING_0), resp, &len));
-	ASSERT_EQ(get_be16(resp + 2) == 5);
+	ASSERT_EQ(get_be16(resp + 2), 5);
 	close(fd);
 	server_stop();
 }

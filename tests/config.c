@@ -63,9 +63,7 @@ load_ok(const char* text)
 	char		e[512] = "";
 	bool		ok = load_text(text, &c, e, sizeof(e));
 
-	if (!ok)
-		fprintf(stderr, "config failed to load: %s\n  got: %s\n", text, e);
-	ASSERT_EQ(ok);
+	ASSERT_MSG(ok, "config failed to load: %s -- got: %s", text, e);
 	return c;
 }
 
@@ -107,10 +105,8 @@ run_mode_cases(const char* mode, const struct cfg_case* cases, u32 count)
 		}
 		ok = load_text(text, &c, e, sizeof(e));
 		pass = cases[i].error ? !ok && strstr(e, error) != NULL : ok;
-		if (!pass)
-			fprintf(stderr, "config case failed (expected %s): %s\n  got: %s\n",
-				cases[i].error ? error : "to load", text, e);
-		ASSERT_EQ(pass);
+		ASSERT_MSG(pass, "config case failed (expected %s): %s\n  got: %s",
+			  cases[i].error ? error : "to load", text, e);
 	}
 }
 
@@ -169,15 +165,15 @@ TEST(ConfigLoadsServerAndDevice)
 		"  (coil 3 (static on)))\n", &config, err, sizeof(err)));
 
 	ASSERT_EQ(config.servers[0].port == 1600 && config.servers[0].seed == 5);
-	ASSERT_EQ(strcmp(config.servers[0].bind_address, "127.0.0.1") == 0);
-	ASSERT_EQ(config.device_count == 1);
+	ASSERT_EQ(config.servers[0].bind_address, "127.0.0.1");
+	ASSERT_EQ(config.device_count, 1);
 	ASSERT_EQ(config.devices[0]->unit_id == 4 && strcmp(config.devices[0]->name, "Test") == 0);
 	ASSERT_SUCCESS(device_read(config.devices[0], SPACE_HOLDING, 0, 1, out));
-	ASSERT_EQ(out[0] == 42);
+	ASSERT_EQ(out[0], 42);
 	ASSERT_SUCCESS(device_read(config.devices[0], SPACE_INPUT, 0, 2, out));
 	ASSERT_EQ(out[0] == 0x3F80 && out[1] == 0);
 	ASSERT_SUCCESS(device_read(config.devices[0], SPACE_COIL, 3, 1, out));
-	ASSERT_EQ(out[0] == 1);
+	ASSERT_EQ(out[0], 1);
 }
 
 TEST(ConfigCountExpandsConsecutiveAddresses)
@@ -187,7 +183,7 @@ TEST(ConfigCountExpandsConsecutiveAddresses)
 
 	config = load_ok("(device (unit-id 1) (coil 0 (count 16) (static on)) (holding 10 (type u32) (count 2) (static 7)))");
 	ASSERT_SUCCESS(device_read(config.devices[0], SPACE_COIL, 0, 16, out));
-	ASSERT_EQ(out[15] == 1);
+	ASSERT_EQ(out[15], 1);
 	ASSERT_SUCCESS(device_read(config.devices[0], SPACE_HOLDING, 10, 4, out));
 	ASSERT_EQ(out[1] == 7 && out[3] == 7);
 	ASSERT_FAILURE(device_read(config.devices[0], SPACE_HOLDING, 14, 1, out));
@@ -200,10 +196,10 @@ TEST(ConfigPointNoteIsKeptAndSharedByCount)
 
 	config = load_ok("(device (unit-id 1) (note \"device\") (holding 0 (count 3) (static 1) (note \"Flow\")) (holding 10 (static 1)))");
 	dev = config.devices[0];
-	ASSERT_EQ(dev->point_count == 4);
+	ASSERT_EQ(dev->point_count, 4);
 	ASSERT_EQ(strcmp(dev->points[0].note, "Flow") == 0 && dev->points[1].note == dev->points[0].note &&
 		  dev->points[2].note == dev->points[0].note);
-	ASSERT_EQ(dev->points[3].note == NULL);
+	ASSERT_EQ(dev->points[3].note, NULL);
 	EXPECT_ERROR("(device (unit-id 1) (holding 0 (static 1) (note \"01234567890123456789012345678901234567890123456789012345678901230123456789012345678901234567890123456789012345678901234567890123\")))",
 		     "note is longer than 127 bytes");
 }
@@ -341,24 +337,24 @@ TEST(ConfigErrorsAreReadable)
 TEST(ConfigDefaults)
 {
 	config_t	config = load_ok("(device (unit-id 1) (holding 0))");
-	ASSERT_EQ(config.servers[0].port == SERVER_DEFAULT_PORT);
-	ASSERT_EQ(config.servers[0].idle_timeout_ms == SERVER_DEFAULT_IDLE_TIMEOUT_MS);
-	ASSERT_EQ(config.servers[0].frame_gap_ms == 0);
-	ASSERT_EQ(config.servers[0].baud == 0);
-	ASSERT_EQ(config.servers[0].strict_t15 == false);
-	ASSERT_EQ(config.servers[0].broadcast_execute == false);
-	ASSERT_EQ(config.servers[0].data_bits == 8);
-	ASSERT_EQ(config.servers[0].parity == PARITY_NONE);
-	ASSERT_EQ(config.servers[0].stop_bits == 1);
-	ASSERT_EQ(config.devices[0]->unit_id == 1);
+	ASSERT_EQ(config.servers[0].port, SERVER_DEFAULT_PORT);
+	ASSERT_EQ(config.servers[0].idle_timeout_ms, SERVER_DEFAULT_IDLE_TIMEOUT_MS);
+	ASSERT_EQ(config.servers[0].frame_gap_ms, 0);
+	ASSERT_EQ(config.servers[0].baud, 0);
+	ASSERT_EQ(config.servers[0].strict_t15, false);
+	ASSERT_EQ(config.servers[0].broadcast_execute, false);
+	ASSERT_EQ(config.servers[0].data_bits, 8);
+	ASSERT_EQ(config.servers[0].parity, PARITY_NONE);
+	ASSERT_EQ(config.servers[0].stop_bits, 1);
+	ASSERT_EQ(config.devices[0]->unit_id, 1);
 
 	config = load_ok("(device (unit-id 1) (holding 0))");
-	ASSERT_EQ(config.servers[0].mode == SERVER_MODE_TCP);
-	ASSERT_EQ(config.servers[0].path[0] == '\0');
+	ASSERT_EQ(config.servers[0].mode, SERVER_MODE_TCP);
+	ASSERT_EQ(config.servers[0].path[0], '\0');
 
 	config = load_ok("(server (mode tcp))" DEV);
-	ASSERT_EQ(config.servers[0].port == SERVER_DEFAULT_PORT);
-	ASSERT_EQ(config.servers[0].tls_enabled == false);
+	ASSERT_EQ(config.servers[0].port, SERVER_DEFAULT_PORT);
+	ASSERT_EQ(config.servers[0].tls_enabled, false);
 }
 
 TEST(ConfigDeviceRequiresUnitId)
@@ -373,7 +369,7 @@ TEST(ConfigDeviceRequiresUnitId)
 	};
 	run_cases(cases, ARRAY_COUNT(cases));
 	config = load_ok("(device (unit-id 0) (holding 0))");
-	ASSERT_EQ(config.devices[0]->unit_id == 0);
+	ASSERT_EQ(config.devices[0]->unit_id, 0);
 }
 
 TEST(ConfigAnyUnitDefaultsOffAllowsOneDevice)
@@ -384,29 +380,29 @@ TEST(ConfigAnyUnitDefaultsOffAllowsOneDevice)
 	ASSERT_EQ(!config.devices[0]->any_unit);
 	config = load_ok("(device (unit-id 1) (holding 0)) (device (unit-id 2) (any-unit on) (holding 0))");
 	ASSERT_EQ(!config.devices[0]->any_unit && config.devices[1]->any_unit);
-	ASSERT_EQ(config.devices[1]->unit_id == 2);
+	ASSERT_EQ(config.devices[1]->unit_id, 2);
 	config = load_ok("(device (unit-id 1) (any-unit on) (holding 0)) (device (unit-id 2) (any-unit off) (holding 0))");
 }
 
 TEST(ConfigFaultIsParsed)
 {
 	config_t	config = load_ok("(device (unit-id 1) (fault (kind delay) (delay-ms 300) (percent 40)) (holding 0))");
-	ASSERT_EQ(config.devices[0]->faults.present == FAULT_BIT(FAULT_DELAY));
-	ASSERT_EQ(config.devices[0]->faults.by_kind[FAULT_DELAY].delay_ms == 300);
-	ASSERT_EQ(config.devices[0]->faults.by_kind[FAULT_DELAY].percent == 40);
+	ASSERT_EQ(config.devices[0]->faults.present, FAULT_BIT(FAULT_DELAY));
+	ASSERT_EQ(config.devices[0]->faults.by_kind[FAULT_DELAY].delay_ms, 300);
+	ASSERT_EQ(config.devices[0]->faults.by_kind[FAULT_DELAY].percent, 40);
 }
 
 TEST(ConfigFaultExceptionAndCorruptAreParsed)
 {
 	config_t	config = load_ok("(device (unit-id 1) (fault (kind exception) (code 4)) (holding 0))");
-	ASSERT_EQ(config.devices[0]->faults.present == FAULT_BIT(FAULT_EXCEPTION));
-	ASSERT_EQ(config.devices[0]->faults.by_kind[FAULT_EXCEPTION].exception_code == 4);
-	ASSERT_EQ(config.devices[0]->faults.by_kind[FAULT_EXCEPTION].percent == 100);
+	ASSERT_EQ(config.devices[0]->faults.present, FAULT_BIT(FAULT_EXCEPTION));
+	ASSERT_EQ(config.devices[0]->faults.by_kind[FAULT_EXCEPTION].exception_code, 4);
+	ASSERT_EQ(config.devices[0]->faults.by_kind[FAULT_EXCEPTION].percent, 100);
 
 	config = load_ok("(device (unit-id 1) (fault (kind corrupt) (percent 25)) (holding 0))");
-	ASSERT_EQ(config.devices[0]->faults.present == FAULT_BIT(FAULT_CORRUPT));
-	ASSERT_EQ(config.devices[0]->faults.by_kind[FAULT_CORRUPT].exception_code == 0);
-	ASSERT_EQ(config.devices[0]->faults.by_kind[FAULT_CORRUPT].percent == 25);
+	ASSERT_EQ(config.devices[0]->faults.present, FAULT_BIT(FAULT_CORRUPT));
+	ASSERT_EQ(config.devices[0]->faults.by_kind[FAULT_CORRUPT].exception_code, 0);
+	ASSERT_EQ(config.devices[0]->faults.by_kind[FAULT_CORRUPT].percent, 25);
 }
 
 TEST(ConfigFaultAcceptsEveryStandardExceptionCode)
@@ -420,7 +416,7 @@ TEST(ConfigFaultAcceptsEveryStandardExceptionCode)
 		snprintf(text, sizeof(text), "(device (unit-id 1) (fault (kind exception) (code %u)) (holding 0))",
 			 codes[i]);
 		config = load_ok(text);
-		ASSERT_EQ(config.devices[0]->faults.by_kind[FAULT_EXCEPTION].exception_code == codes[i]);
+		ASSERT_EQ(config.devices[0]->faults.by_kind[FAULT_EXCEPTION].exception_code, codes[i]);
 	}
 }
 
@@ -431,16 +427,15 @@ TEST(ConfigAcceptsMultipleDifferentFaultKinds)
 		     " (fault (kind exception) (code 4) (percent 10))"
 		     " (fault (kind corrupt) (percent 5))"
 		     " (fault (kind disconnect) (percent 1)) (holding 0))");
-	ASSERT_EQ(config.devices[0]->faults.present ==
-		  (FAULT_BIT(FAULT_DELAY) | FAULT_BIT(FAULT_DROP) | FAULT_BIT(FAULT_EXCEPTION) |
-		   FAULT_BIT(FAULT_CORRUPT) | FAULT_BIT(FAULT_DISCONNECT)));
-	ASSERT_EQ(config.devices[0]->faults.by_kind[FAULT_DELAY].delay_ms == 200);
-	ASSERT_EQ(config.devices[0]->faults.by_kind[FAULT_DELAY].percent == 30);
-	ASSERT_EQ(config.devices[0]->faults.by_kind[FAULT_DROP].percent == 20);
-	ASSERT_EQ(config.devices[0]->faults.by_kind[FAULT_EXCEPTION].exception_code == 4);
-	ASSERT_EQ(config.devices[0]->faults.by_kind[FAULT_EXCEPTION].percent == 10);
-	ASSERT_EQ(config.devices[0]->faults.by_kind[FAULT_CORRUPT].percent == 5);
-	ASSERT_EQ(config.devices[0]->faults.by_kind[FAULT_DISCONNECT].percent == 1);
+	ASSERT_EQ(config.devices[0]->faults.present,
+		  (FAULT_BIT(FAULT_DELAY) | FAULT_BIT(FAULT_DROP) | FAULT_BIT(FAULT_EXCEPTION) | FAULT_BIT(FAULT_CORRUPT) | FAULT_BIT(FAULT_DISCONNECT)));
+	ASSERT_EQ(config.devices[0]->faults.by_kind[FAULT_DELAY].delay_ms, 200);
+	ASSERT_EQ(config.devices[0]->faults.by_kind[FAULT_DELAY].percent, 30);
+	ASSERT_EQ(config.devices[0]->faults.by_kind[FAULT_DROP].percent, 20);
+	ASSERT_EQ(config.devices[0]->faults.by_kind[FAULT_EXCEPTION].exception_code, 4);
+	ASSERT_EQ(config.devices[0]->faults.by_kind[FAULT_EXCEPTION].percent, 10);
+	ASSERT_EQ(config.devices[0]->faults.by_kind[FAULT_CORRUPT].percent, 5);
+	ASSERT_EQ(config.devices[0]->faults.by_kind[FAULT_DISCONNECT].percent, 1);
 }
 
 TEST(ConfigRejectsDuplicateFaultKind)
@@ -482,8 +477,8 @@ TEST(ConfigDisconnectFaultModeRestrictions)
 		if (tcp_like)
 		{
 			config = load_ok(text);
-			ASSERT_EQ(config.devices[0]->faults.present == FAULT_BIT(FAULT_DISCONNECT));
-			ASSERT_EQ(config.devices[0]->faults.by_kind[FAULT_DISCONNECT].percent == 20);
+			ASSERT_EQ(config.devices[0]->faults.present, FAULT_BIT(FAULT_DISCONNECT));
+			ASSERT_EQ(config.devices[0]->faults.by_kind[FAULT_DISCONNECT].percent, 20);
 		}
 		else
 		{
@@ -497,12 +492,12 @@ TEST(ConfigDisconnectFaultModeRestrictions)
 TEST(ConfigFaultRestartAndSensorDisconnectAreParsed)
 {
 	config_t	config = load_ok("(device (unit-id 1) (fault (kind restart) (percent 40)) (holding 0))");
-	ASSERT_EQ(config.devices[0]->faults.present == FAULT_BIT(FAULT_RESTART));
-	ASSERT_EQ(config.devices[0]->faults.by_kind[FAULT_RESTART].percent == 40);
+	ASSERT_EQ(config.devices[0]->faults.present, FAULT_BIT(FAULT_RESTART));
+	ASSERT_EQ(config.devices[0]->faults.by_kind[FAULT_RESTART].percent, 40);
 
 	config = load_ok("(device (unit-id 1) (fault (kind sensor-disconnect) (percent 60)) (holding 0))");
-	ASSERT_EQ(config.devices[0]->faults.present == FAULT_BIT(FAULT_SENSOR_DISCONNECT));
-	ASSERT_EQ(config.devices[0]->faults.by_kind[FAULT_SENSOR_DISCONNECT].percent == 60);
+	ASSERT_EQ(config.devices[0]->faults.present, FAULT_BIT(FAULT_SENSOR_DISCONNECT));
+	ASSERT_EQ(config.devices[0]->faults.by_kind[FAULT_SENSOR_DISCONNECT].percent, 60);
 }
 
 TEST(ConfigFaultCorruptModesAreParsed)
@@ -522,14 +517,14 @@ TEST(ConfigFaultCorruptModesAreParsed)
 	for (u32 i = 0; i < ARRAY_COUNT(cases); i++)
 	{
 		config = load_ok(cases[i].text);
-		ASSERT_EQ(config.devices[0]->faults.present == FAULT_BIT(FAULT_CORRUPT));
-		ASSERT_EQ(config.devices[0]->faults.by_kind[FAULT_CORRUPT].corrupt_mode ==
+		ASSERT_EQ(config.devices[0]->faults.present, FAULT_BIT(FAULT_CORRUPT));
+		ASSERT_EQ(config.devices[0]->faults.by_kind[FAULT_CORRUPT].corrupt_mode,
 			  cases[i].mode);
 	}
 
 	config = load_ok("(server (mode rtu-tcp))"
 		     " (device (unit-id 1) (fault (kind corrupt) (mode checksum) (percent 10)) (holding 0))");
-	ASSERT_EQ(config.devices[0]->faults.by_kind[FAULT_CORRUPT].corrupt_mode ==
+	ASSERT_EQ(config.devices[0]->faults.by_kind[FAULT_CORRUPT].corrupt_mode,
 		  FAULT_CORRUPT_CHECKSUM);
 }
 
@@ -550,7 +545,7 @@ TEST(ConfigCorruptChecksumModeRestrictions)
 		else
 		{
 			config = load_ok(text);
-			ASSERT_EQ(config.devices[0]->faults.by_kind[FAULT_CORRUPT].corrupt_mode ==
+			ASSERT_EQ(config.devices[0]->faults.by_kind[FAULT_CORRUPT].corrupt_mode,
 				  FAULT_CORRUPT_CHECKSUM);
 		}
 	}
@@ -573,8 +568,7 @@ TEST(ConfigRejectsChecksumOverlayInTcpEvenWhenInactive)
 		const fault_set_t* overlay =
 			&config.devices[0]->machines->defs[0].states[0].faults;
 
-		ASSERT_EQ(overlay->by_kind[FAULT_CORRUPT].corrupt_mode ==
-			  FAULT_CORRUPT_CHECKSUM);
+		ASSERT_EQ(overlay->by_kind[FAULT_CORRUPT].corrupt_mode, FAULT_CORRUPT_CHECKSUM);
 	}
 }
 
@@ -587,7 +581,7 @@ TEST(ConfigFaultScheduleIsParsed)
 		     " (schedule (step (after-ms 100) (count 2))"
 		     "           (step (after-ms 50) (count 3)))) (holding 0))");
 	fault = &config.devices[0]->faults.by_kind[FAULT_DROP];
-	ASSERT_EQ(config.devices[0]->faults.present == FAULT_BIT(FAULT_DROP));
+	ASSERT_EQ(config.devices[0]->faults.present, FAULT_BIT(FAULT_DROP));
 	ASSERT_EQ(fault->schedule_count == 2 && fault->schedule_id != 0);
 	ASSERT_EQ(fault->schedule[0].after_ms == 100 && fault->schedule[0].count == 2);
 	ASSERT_EQ(fault->schedule[1].after_ms == 50 && fault->schedule[1].count == 3);
@@ -635,10 +629,10 @@ EXPECT_ERROR(gen_text(text, sizeof(text), "(device (unit-id 1) (fault (kind drop
 TEST(ConfigExceptionStatus)
 {
 	config_t	config = load_ok("(device (unit-id 1) (exception-status 255) (holding 0))");
-	ASSERT_EQ(config.devices[0]->exception_status == 255);
+	ASSERT_EQ(config.devices[0]->exception_status, 255);
 
 	config = load_ok("(device (unit-id 1) (holding 0))");
-	ASSERT_EQ(config.devices[0]->exception_status == 0);
+	ASSERT_EQ(config.devices[0]->exception_status, 0);
 
 	char		err[256] = "";
 
@@ -649,12 +643,12 @@ TEST(ConfigExceptionStatus)
 TEST(ConfigReportServerId)
 {
 	config_t	config = load_ok("(device (unit-id 1) (server-id 42) (run-indicator 0) (holding 0))");
-	ASSERT_EQ(config.devices[0]->server_id == 42);
-	ASSERT_EQ(config.devices[0]->run_indicator == 0);
+	ASSERT_EQ(config.devices[0]->server_id, 42);
+	ASSERT_EQ(config.devices[0]->run_indicator, 0);
 
 	config = load_ok("(device (unit-id 1) (holding 0))");
-	ASSERT_EQ(config.devices[0]->server_id == 0);
-	ASSERT_EQ(config.devices[0]->run_indicator == 0xFF);
+	ASSERT_EQ(config.devices[0]->server_id, 0);
+	ASSERT_EQ(config.devices[0]->run_indicator, 0xFF);
 
 	static const struct cfg_case cases[] = {
 		{ "(device (unit-id 1) (server-id 256) (holding 0))", "between 0 and 255" },
@@ -666,17 +660,17 @@ TEST(ConfigReportServerId)
 TEST(ConfigServerIdAdditionalData)
 {
 	config_t	config = load_ok("(device (unit-id 1) (server-id-additional-data \"00fFa510\") (holding 0))");
-	ASSERT_EQ(config.devices[0]->server_id_additional_data_len == 4);
-	ASSERT_EQ(config.devices[0]->server_id_additional_data[0] == 0x00);
-	ASSERT_EQ(config.devices[0]->server_id_additional_data[1] == 0xFF);
-	ASSERT_EQ(config.devices[0]->server_id_additional_data[2] == 0xA5);
-	ASSERT_EQ(config.devices[0]->server_id_additional_data[3] == 0x10);
+	ASSERT_EQ(config.devices[0]->server_id_additional_data_len, 4);
+	ASSERT_EQ(config.devices[0]->server_id_additional_data[0], 0x00);
+	ASSERT_EQ(config.devices[0]->server_id_additional_data[1], 0xFF);
+	ASSERT_EQ(config.devices[0]->server_id_additional_data[2], 0xA5);
+	ASSERT_EQ(config.devices[0]->server_id_additional_data[3], 0x10);
 
 	config = load_ok("(device (unit-id 1) (server-id-additional-data \"\") (holding 0))");
-	ASSERT_EQ(config.devices[0]->server_id_additional_data_len == 0);
+	ASSERT_EQ(config.devices[0]->server_id_additional_data_len, 0);
 
 	config = load_ok("(device (unit-id 1) (holding 0))");
-	ASSERT_EQ(config.devices[0]->server_id_additional_data_len == 0);
+	ASSERT_EQ(config.devices[0]->server_id_additional_data_len, 0);
 
 	char		hex[2 * (DEVICE_SERVER_ID_ADDITIONAL_DATA_MAX + 1) + 1];
 	char		text[sizeof(hex) + 64];
@@ -687,9 +681,11 @@ TEST(ConfigServerIdAdditionalData)
 	snprintf(text, sizeof(text), "(device (unit-id 1) (server-id-additional-data \"%s\"))", hex);
 
 	config = load_ok(text);
-	ASSERT_EQ(config.devices[0]->server_id_additional_data_len == DEVICE_SERVER_ID_ADDITIONAL_DATA_MAX);
-	ASSERT_EQ(config.devices[0]->server_id_additional_data[0] == 0xA0);
-	ASSERT_EQ(config.devices[0]->server_id_additional_data[DEVICE_SERVER_ID_ADDITIONAL_DATA_MAX - 1] == 0xA8);
+	ASSERT_EQ(config.devices[0]->server_id_additional_data_len,
+		  DEVICE_SERVER_ID_ADDITIONAL_DATA_MAX);
+	ASSERT_EQ(config.devices[0]->server_id_additional_data[0], 0xA0);
+	ASSERT_EQ(config.devices[0]->server_id_additional_data[DEVICE_SERVER_ID_ADDITIONAL_DATA_MAX - 1],
+		  0xA8);
 
 	static const struct cfg_case cases[] = {
 		{ "(device (unit-id 1) (server-id-additional-data \"abc\"))", "even number of hex digits" },
@@ -712,13 +708,13 @@ TEST(ConfigServerIdAdditionalData)
 TEST(ConfigComStatus)
 {
 	config_t	config = load_ok("(device (unit-id 1) (com-status 65535) (holding 0))");
-	ASSERT_EQ(config.devices[0]->com_status == 0xFFFF);
+	ASSERT_EQ(config.devices[0]->com_status, 0xFFFF);
 
 	config = load_ok("(device (unit-id 1) (com-status 0) (holding 0))");
-	ASSERT_EQ(config.devices[0]->com_status == 0);
+	ASSERT_EQ(config.devices[0]->com_status, 0);
 
 	config = load_ok("(device (unit-id 1) (holding 0))");
-	ASSERT_EQ(config.devices[0]->com_status == 0);
+	ASSERT_EQ(config.devices[0]->com_status, 0);
 
 	static const struct cfg_case cases[] = {
 		{ "(device (unit-id 1) (com-status 1) (holding 0))", "must be 0 (ready) or 65535 (busy)" },
@@ -733,21 +729,21 @@ TEST(ConfigComStatus)
 TEST(ConfigComEvents)
 {
 	config_t	config = load_ok("(device (unit-id 1) (com-event 0) (com-event 255) (com-event 7) (holding 0))");
-	ASSERT_EQ(config.devices[0]->com_event_log_count == 3);
-	ASSERT_EQ(config.devices[0]->com_events[0] == 0);
-	ASSERT_EQ(config.devices[0]->com_events[1] == 255);
-	ASSERT_EQ(config.devices[0]->com_events[2] == 7);
+	ASSERT_EQ(config.devices[0]->com_event_log_count, 3);
+	ASSERT_EQ(config.devices[0]->com_events[0], 0);
+	ASSERT_EQ(config.devices[0]->com_events[1], 255);
+	ASSERT_EQ(config.devices[0]->com_events[2], 7);
 
 	config = load_ok("(device (unit-id 1) (holding 0))");
-	ASSERT_EQ(config.devices[0]->com_event_log_count == 0);
+	ASSERT_EQ(config.devices[0]->com_event_log_count, 0);
 
 	char		text[1024];
 
 	gen_text(text, sizeof(text), "(device (unit-id 1) (holding 0)", " (com-event @)", DEVICE_MAX_COM_EVENTS, ")");
 	config = load_ok(text);
-	ASSERT_EQ(config.devices[0]->com_event_log_count == DEVICE_MAX_COM_EVENTS);
+	ASSERT_EQ(config.devices[0]->com_event_log_count, DEVICE_MAX_COM_EVENTS);
 	for (u32 i = 0; i < DEVICE_MAX_COM_EVENTS; i++)
-		ASSERT_EQ(config.devices[0]->com_events[i] == (u8)i);
+		ASSERT_EQ(config.devices[0]->com_events[i], (u8)i);
 
 	gen_text(text, sizeof(text), "(device (unit-id 1) (holding 0)", " (com-event @)", DEVICE_MAX_COM_EVENTS + 1, ")");
 	EXPECT_ERROR(text, "too many (com-event ...) entries (max 64)");
@@ -763,21 +759,21 @@ TEST(ConfigComEvents)
 TEST(ConfigDeviceIdentification)
 {
 	config_t	config = load_ok("(device (unit-id 1) (holding 0))");
-	ASSERT_EQ(strcmp(config.devices[0]->device_id[DEVICE_ID_VENDOR_NAME], "mogbus") == 0);
-	ASSERT_EQ(strcmp(config.devices[0]->device_id[DEVICE_ID_PRODUCT_CODE], "mogbus") == 0);
-	ASSERT_EQ(strcmp(config.devices[0]->device_id[DEVICE_ID_MAJOR_MINOR_REVISION], "1.0") == 0);
-	ASSERT_EQ(config.devices[0]->device_id[DEVICE_ID_VENDOR_URL][0] == '\0');
+	ASSERT_EQ(config.devices[0]->device_id[DEVICE_ID_VENDOR_NAME], "mogbus");
+	ASSERT_EQ(config.devices[0]->device_id[DEVICE_ID_PRODUCT_CODE], "mogbus");
+	ASSERT_EQ(config.devices[0]->device_id[DEVICE_ID_MAJOR_MINOR_REVISION], "1.0");
+	ASSERT_EQ(config.devices[0]->device_id[DEVICE_ID_VENDOR_URL][0], '\0');
 
 	config = load_ok("(device (unit-id 1) (vendor-name \"Acme\") (product-code \"P1\") (major-minor-revision \"2.3\")"
 	     "        (vendor-url \"https://acme.invalid\") (product-name \"Sim\")"
 	     "        (model-name \"M\") (user-application-name \"App\") (holding 0))");
-	ASSERT_EQ(strcmp(config.devices[0]->device_id[DEVICE_ID_VENDOR_NAME], "Acme") == 0);
-	ASSERT_EQ(strcmp(config.devices[0]->device_id[DEVICE_ID_PRODUCT_CODE], "P1") == 0);
-	ASSERT_EQ(strcmp(config.devices[0]->device_id[DEVICE_ID_MAJOR_MINOR_REVISION], "2.3") == 0);
+	ASSERT_EQ(config.devices[0]->device_id[DEVICE_ID_VENDOR_NAME], "Acme");
+	ASSERT_EQ(config.devices[0]->device_id[DEVICE_ID_PRODUCT_CODE], "P1");
+	ASSERT_EQ(config.devices[0]->device_id[DEVICE_ID_MAJOR_MINOR_REVISION], "2.3");
 	ASSERT_EQ(strcmp(config.devices[0]->device_id[DEVICE_ID_VENDOR_URL], "https://acme.invalid") == 0);
-	ASSERT_EQ(strcmp(config.devices[0]->device_id[DEVICE_ID_PRODUCT_NAME], "Sim") == 0);
-	ASSERT_EQ(strcmp(config.devices[0]->device_id[DEVICE_ID_MODEL_NAME], "M") == 0);
-	ASSERT_EQ(strcmp(config.devices[0]->device_id[DEVICE_ID_USER_APPLICATION_NAME], "App") == 0);
+	ASSERT_EQ(config.devices[0]->device_id[DEVICE_ID_PRODUCT_NAME], "Sim");
+	ASSERT_EQ(config.devices[0]->device_id[DEVICE_ID_MODEL_NAME], "M");
+	ASSERT_EQ(config.devices[0]->device_id[DEVICE_ID_USER_APPLICATION_NAME], "App");
 
 	char		err[512] = "";
 	char		text[512];
@@ -796,23 +792,23 @@ TEST(ConfigDeviceIdentification)
 	maxv[244] = '\0';
 	snprintf(text, sizeof(text), "(device (unit-id 1) (vendor-name \"%s\") (holding 0))", maxv);
 	config = load_ok(text);
-	ASSERT_EQ(strlen(config.devices[0]->device_id[DEVICE_ID_VENDOR_NAME]) == 244);
+	ASSERT_EQ(strlen(config.devices[0]->device_id[DEVICE_ID_VENDOR_NAME]), 244);
 }
 
 TEST(ConfigDeviceIdObject)
 {
 	config_t	config = load_ok("(device (unit-id 1) (holding 0))");
-	ASSERT_EQ(config.devices[0]->extended_id_count == 0);
+	ASSERT_EQ(config.devices[0]->extended_id_count, 0);
 
 	config = load_ok("(device (unit-id 1) (device-id-object 200 \"last\") (device-id-object 128 \"first\")"
 	     "        (device-id-object 150 \"middle\") (holding 0))");
-	ASSERT_EQ(config.devices[0]->extended_id_count == 3);
-	ASSERT_EQ(config.devices[0]->extended_id[0].id == 128);
-	ASSERT_EQ(strcmp(config.devices[0]->extended_id[0].value, "first") == 0);
-	ASSERT_EQ(config.devices[0]->extended_id[1].id == 150);
-	ASSERT_EQ(strcmp(config.devices[0]->extended_id[1].value, "middle") == 0);
-	ASSERT_EQ(config.devices[0]->extended_id[2].id == 200);
-	ASSERT_EQ(strcmp(config.devices[0]->extended_id[2].value, "last") == 0);
+	ASSERT_EQ(config.devices[0]->extended_id_count, 3);
+	ASSERT_EQ(config.devices[0]->extended_id[0].id, 128);
+	ASSERT_EQ(config.devices[0]->extended_id[0].value, "first");
+	ASSERT_EQ(config.devices[0]->extended_id[1].id, 150);
+	ASSERT_EQ(config.devices[0]->extended_id[1].value, "middle");
+	ASSERT_EQ(config.devices[0]->extended_id[2].id, 200);
+	ASSERT_EQ(config.devices[0]->extended_id[2].value, "last");
 
 	char		text[2048];
 	u32		off = 0;
@@ -824,11 +820,11 @@ TEST(ConfigDeviceIdObject)
 				    " (device-id-object %u \"v%u\")", 128 + i, i);
 	off += (u32)snprintf(text + off, sizeof(text) - off, " (holding 0))");
 	config = load_ok(text);
-	ASSERT_EQ(config.devices[0]->extended_id_count == DEVICE_MAX_EXTENDED_IDS);
-	ASSERT_EQ(config.devices[0]->extended_id[0].id == 128);
-	ASSERT_EQ(config.devices[0]->extended_id[DEVICE_MAX_EXTENDED_IDS - 1].id == 159);
+	ASSERT_EQ(config.devices[0]->extended_id_count, DEVICE_MAX_EXTENDED_IDS);
+	ASSERT_EQ(config.devices[0]->extended_id[0].id, 128);
+	ASSERT_EQ(config.devices[0]->extended_id[DEVICE_MAX_EXTENDED_IDS - 1].id, 159);
 	snprintf(buf, sizeof(buf), "v%d", DEVICE_MAX_EXTENDED_IDS - 1);
-	ASSERT_EQ(strcmp(config.devices[0]->extended_id[DEVICE_MAX_EXTENDED_IDS - 1].value, buf) == 0);
+	ASSERT_EQ(config.devices[0]->extended_id[DEVICE_MAX_EXTENDED_IDS - 1].value, buf);
 
 	config = (config_t){ 0 };
 	off = 0;
@@ -878,11 +874,11 @@ TEST(ConfigBoolWords)
 
 	config = load_ok("(device (unit-id 1) (coil 0 (static yes)) (coil 1 (static #f)) (coil 2 (static 1)))");
 	device_read(config.devices[0], SPACE_COIL, 0, 1, &out);
-	ASSERT_EQ(out == 1);
+	ASSERT_EQ(out, 1);
 	device_read(config.devices[0], SPACE_COIL, 1, 1, &out);
-	ASSERT_EQ(out == 0);
+	ASSERT_EQ(out, 0);
 	device_read(config.devices[0], SPACE_COIL, 2, 1, &out);
-	ASSERT_EQ(out == 1);
+	ASSERT_EQ(out, 1);
 }
 
 TEST(ConfigFileRecords)
@@ -920,10 +916,10 @@ TEST(ConfigFifoQueues)
 	     "  (fifo 0 (values 4660 22136))"
 	     "  (fifo 1000 (values)))");
 	ASSERT_SUCCESS(device_read_fifo(config.devices[0], 0, &count, out));
-	ASSERT_EQ(count == 2);
+	ASSERT_EQ(count, 2);
 	ASSERT_EQ(out[0] == 0x1234 && out[1] == 0x5678);
 	ASSERT_SUCCESS(device_read_fifo(config.devices[0], 1000, &count, out));
-	ASSERT_EQ(count == 0);
+	ASSERT_EQ(count, 0);
 
 	static const struct cfg_case cases[] = {
 		{ "(device (unit-id 1) (fifo))", "expected (fifo ADDRESS (values" },
@@ -946,11 +942,11 @@ TEST(ConfigCanopenObjects)
 	config = load_ok("(device (unit-id 1)"
 	     "  (canopen-object 5 #x6041 0 \"00fFa510\")"
 	     "  (canopen-object 127 0 255 \"aB\"))");
-	ASSERT_EQ(config.devices[0]->canopen_object_count == 2);
+	ASSERT_EQ(config.devices[0]->canopen_object_count, 2);
 	obj = device_find_canopen_object(config.devices[0], 5, 0x6041, 0);
 	ASSERT_SUCCESS(obj != NULL);
 	ASSERT_EQ(obj->node_id == 5 && obj->index == 0x6041 && obj->subindex == 0);
-	ASSERT_EQ(obj->length == 4);
+	ASSERT_EQ(obj->length, 4);
 	ASSERT_EQ(obj->data[0] == 0x00 && obj->data[1] == 0xFF && obj->data[2] == 0xA5 && obj->data[3] == 0x10);
 	ASSERT_SUCCESS(device_canopen_read(config.devices[0], 5, 0x6041, 0, 1, 2, out));
 	ASSERT_EQ(out[0] == 0xFF && out[1] == 0xA5);
@@ -970,9 +966,9 @@ TEST(ConfigCanopenObjects)
 	config = load_ok(text);
 	obj = device_find_canopen_object(config.devices[0], 1, 0, 0);
 	ASSERT_SUCCESS(obj != NULL);
-	ASSERT_EQ(obj->length == DEVICE_MAX_CANOPEN_OBJECT_BYTES);
-	ASSERT_EQ(obj->data[0] == 0xA0);
-	ASSERT_EQ(obj->data[DEVICE_MAX_CANOPEN_OBJECT_BYTES - 1] == 0xA7);
+	ASSERT_EQ(obj->length, DEVICE_MAX_CANOPEN_OBJECT_BYTES);
+	ASSERT_EQ(obj->data[0], 0xA0);
+	ASSERT_EQ(obj->data[DEVICE_MAX_CANOPEN_OBJECT_BYTES - 1], 0xA7);
 
 	static const struct cfg_case cases[] = {
 		{ "(device (unit-id 1) (canopen-object 1 0 0))", "expected (canopen-object NODE INDEX" },
@@ -1039,7 +1035,7 @@ TEST(ConfigServerBind)
 
 		if (strcmp(config.servers[0].bind_address, loads[i].bind) != 0)
 			fprintf(stderr, "wrong bind for: %s\n", loads[i].text);
-		ASSERT_EQ(strcmp(config.servers[0].bind_address, loads[i].bind) == 0);
+		ASSERT_EQ(config.servers[0].bind_address, loads[i].bind);
 	}
 	EXPECT_ERROR("(server (mode tcp) (bind \"bad host!\"))" DEV, "or a host name");
 	EXPECT_ERROR("(server (mode tcp) (bind \"\"))" DEV, "or a host name");
@@ -1119,7 +1115,7 @@ TEST(ConfigServerLineKeys)
 
 		if (got[loads[i].key] != loads[i].value)
 			fprintf(stderr, "wrong value for: %s\n", loads[i].text);
-		ASSERT_EQ(got[loads[i].key] == loads[i].value);
+		ASSERT_EQ(got[loads[i].key], loads[i].value);
 	}
 	run_cases(rejects, ARRAY_COUNT(rejects));
 }
@@ -1147,26 +1143,26 @@ TEST(ConfigServerModeAndPath)
 		snprintf(text, sizeof(text), "(server (mode %s)%s)" DEV,
 			 SERVER_MODES[i].name, SERVER_MODES[i].path_option);
 		config = load_ok(text);
-		ASSERT_EQ(config.servers[0].mode == SERVER_MODES[i].mode);
+		ASSERT_EQ(config.servers[0].mode, SERVER_MODES[i].mode);
 		if (*SERVER_MODES[i].path_option)
-			ASSERT_EQ(strcmp(config.servers[0].path, "/dev/ttyS0") == 0);
+			ASSERT_EQ(config.servers[0].path, "/dev/ttyS0");
 		else
-			ASSERT_EQ(config.servers[0].path[0] == '\0');
+			ASSERT_EQ(config.servers[0].path[0], '\0');
 	}
 
 	config = load_ok("(server (mode rtu-device) (path \"/dev/ttyUSB0\"))" DEV);
-	ASSERT_EQ(config.servers[0].mode == SERVER_MODE_RTU_DEVICE);
-	ASSERT_EQ(strcmp(config.servers[0].path, "/dev/ttyUSB0") == 0);
+	ASSERT_EQ(config.servers[0].mode, SERVER_MODE_RTU_DEVICE);
+	ASSERT_EQ(config.servers[0].path, "/dev/ttyUSB0");
 	config = load_ok("(server (mode ascii-device) (path \"/dev/ttyUSB1\"))" DEV);
-	ASSERT_EQ(config.servers[0].mode == SERVER_MODE_ASCII_DEVICE);
-	ASSERT_EQ(strcmp(config.servers[0].path, "/dev/ttyUSB1") == 0);
+	ASSERT_EQ(config.servers[0].mode, SERVER_MODE_ASCII_DEVICE);
+	ASSERT_EQ(config.servers[0].path, "/dev/ttyUSB1");
 	run_cases(cases, ARRAY_COUNT(cases));
 
 	memset(path, 'x', SERVER_PATH_MAX - 1);
 	path[SERVER_PATH_MAX - 1] = '\0';
 	snprintf(text, sizeof(text), "(server (mode rtu-device) (path \"%s\"))" DEV, path);
 	config = load_ok(text);
-	ASSERT_EQ(strlen(config.servers[0].path) == SERVER_PATH_MAX - 1);
+	ASSERT_EQ(strlen(config.servers[0].path), SERVER_PATH_MAX - 1);
 
 	memset(path, 'x', SERVER_PATH_MAX);
 	path[SERVER_PATH_MAX] = '\0';
@@ -1188,17 +1184,17 @@ TEST(ConfigTlsFullFormIsParsed)
 		     "       (tls1-2-ciphers \"ECDHE-RSA-AES128-GCM-SHA256\")\n"
 		     "       (tls1-3-ciphersuites \"TLS_AES_128_GCM_SHA256\")))\n"
 		     "(device (unit-id 1) (holding 0))");
-	ASSERT_EQ(config.servers[0].mode == SERVER_MODE_TCP);
-	ASSERT_EQ(config.servers[0].port == CONFIG_DEFAULT_TLS_PORT);
+	ASSERT_EQ(config.servers[0].mode, SERVER_MODE_TCP);
+	ASSERT_EQ(config.servers[0].port, CONFIG_DEFAULT_TLS_PORT);
 	ASSERT_EQ(config.servers[0].tls_enabled);
-	ASSERT_EQ(strcmp(config.servers[0].tls_certificate, "/tmp/server.pem") == 0);
-	ASSERT_EQ(strcmp(config.servers[0].tls_private_key, "/tmp/server.key") == 0);
-	ASSERT_EQ(strcmp(config.servers[0].tls_ca_certificate, "/tmp/ca.pem") == 0);
-	ASSERT_EQ(config.servers[0].tls_require_client_certificate == false);
-	ASSERT_EQ(config.servers[0].tls_min_version == CONFIG_TLS_VERSION_1_3);
-	ASSERT_EQ(config.servers[0].tls_handshake_timeout_ms == 250);
-	ASSERT_EQ(strcmp(config.servers[0].tls1_2_ciphers, "ECDHE-RSA-AES128-GCM-SHA256") == 0);
-	ASSERT_EQ(strcmp(config.servers[0].tls1_3_ciphersuites, "TLS_AES_128_GCM_SHA256") == 0);
+	ASSERT_EQ(config.servers[0].tls_certificate, "/tmp/server.pem");
+	ASSERT_EQ(config.servers[0].tls_private_key, "/tmp/server.key");
+	ASSERT_EQ(config.servers[0].tls_ca_certificate, "/tmp/ca.pem");
+	ASSERT_EQ(config.servers[0].tls_require_client_certificate, false);
+	ASSERT_EQ(config.servers[0].tls_min_version, CONFIG_TLS_VERSION_1_3);
+	ASSERT_EQ(config.servers[0].tls_handshake_timeout_ms, 250);
+	ASSERT_EQ(config.servers[0].tls1_2_ciphers, "ECDHE-RSA-AES128-GCM-SHA256");
+	ASSERT_EQ(config.servers[0].tls1_3_ciphersuites, "TLS_AES_128_GCM_SHA256");
 }
 
 TEST(ConfigTlsDefaultsAndExplicitPort)
@@ -1206,21 +1202,22 @@ TEST(ConfigTlsDefaultsAndExplicitPort)
 	config_t	config = load_ok("(server (tls (certificate \"cert.pem\") (private-key \"key.pem\")\n"
 		     "             (ca-certificate \"ca.pem\")))\n"
 		     "(device (unit-id 1) (holding 0))");
-	ASSERT_EQ(config.servers[0].port == CONFIG_DEFAULT_TLS_PORT);
+	ASSERT_EQ(config.servers[0].port, CONFIG_DEFAULT_TLS_PORT);
 	ASSERT_EQ(config.servers[0].tls_enabled);
-	ASSERT_EQ(config.servers[0].tls_require_client_certificate == true);
-	ASSERT_EQ(config.servers[0].tls_min_version == CONFIG_TLS_VERSION_1_2);
-	ASSERT_EQ(config.servers[0].tls_handshake_timeout_ms == SERVER_DEFAULT_TLS_HANDSHAKE_TIMEOUT_MS);
-	ASSERT_EQ(config.servers[0].tls1_2_ciphers[0] == '\0');
-	ASSERT_EQ(config.servers[0].tls1_3_ciphersuites[0] == '\0');
+	ASSERT_EQ(config.servers[0].tls_require_client_certificate, true);
+	ASSERT_EQ(config.servers[0].tls_min_version, CONFIG_TLS_VERSION_1_2);
+	ASSERT_EQ(config.servers[0].tls_handshake_timeout_ms,
+		  SERVER_DEFAULT_TLS_HANDSHAKE_TIMEOUT_MS);
+	ASSERT_EQ(config.servers[0].tls1_2_ciphers[0], '\0');
+	ASSERT_EQ(config.servers[0].tls1_3_ciphersuites[0], '\0');
 
 	config = load_ok("(server (mode tcp) (port 1802)\n"
 		     "        (tls (certificate \"cert.pem\") (private-key \"key.pem\")\n"
 		     "             (require-client-certificate off)))\n"
 		     "(device (unit-id 1) (holding 0))");
-	ASSERT_EQ(config.servers[0].port == 1802);
-	ASSERT_EQ(config.servers[0].tls_ca_certificate[0] == '\0');
-	ASSERT_EQ(config.servers[0].tls_require_client_certificate == false);
+	ASSERT_EQ(config.servers[0].port, 1802);
+	ASSERT_EQ(config.servers[0].tls_ca_certificate[0], '\0');
+	ASSERT_EQ(config.servers[0].tls_require_client_certificate, false);
 }
 
 TEST(ConfigTlsOptions)
@@ -1228,22 +1225,22 @@ TEST(ConfigTlsOptions)
 	config_t	config = load_ok("(server (tls (certificate \"cert.pem\") (private-key \"key.pem\") "
 	     "             (ca-certificate \"ca.pem\") "
 	     "             (handshake-timeout-ms 250)))" DEV);
-	ASSERT_EQ(config.servers[0].tls_handshake_timeout_ms == 250);
+	ASSERT_EQ(config.servers[0].tls_handshake_timeout_ms, 250);
 
 	config = load_ok("(server (tls (certificate \"cert.pem\") (private-key \"key.pem\") "
 	     "             (ca-certificate \"ca.pem\") "
 	     "             (handshake-timeout-ms 1)))" DEV);
-	ASSERT_EQ(config.servers[0].tls_handshake_timeout_ms == 1);
+	ASSERT_EQ(config.servers[0].tls_handshake_timeout_ms, 1);
 
 	config = load_ok("(server (tls (certificate \"cert.pem\") (private-key \"key.pem\") "
 	     "             (ca-certificate \"ca.pem\") "
 	     "             (handshake-timeout-ms 86400000)))" DEV);
-	ASSERT_EQ(config.servers[0].tls_handshake_timeout_ms == 86400000);
+	ASSERT_EQ(config.servers[0].tls_handshake_timeout_ms, 86400000);
 
 	config = load_ok("(server (tls (certificate \"cert.pem\") (private-key \"key.pem\") "
 		     "(require-client-certificate off) (min-version tls1.2))) "
 		     "(device (unit-id 1) (holding 0))");
-	ASSERT_EQ(config.servers[0].tls_min_version == CONFIG_TLS_VERSION_1_2);
+	ASSERT_EQ(config.servers[0].tls_min_version, CONFIG_TLS_VERSION_1_2);
 
 	char	path[SERVER_TLS_PATH_MAX + 2];
 	char	text[SERVER_TLS_PATH_MAX + 160];
@@ -1379,7 +1376,7 @@ TEST(ConfigSerialModesAcceptUnitIdBoundaries)
 			snprintf(text, sizeof(text), "(server (mode %s)%s) (device (unit-id %u) (holding 0))",
 				 SERVER_MODES[i].name, SERVER_MODES[i].path_option, ids[j]);
 			config = load_ok(text);
-			ASSERT_EQ(config.devices[0]->unit_id == ids[j]);
+			ASSERT_EQ(config.devices[0]->unit_id, ids[j]);
 		}
 	}
 }
@@ -1394,8 +1391,8 @@ TEST(ConfigTcpModeAcceptsFullUnitIdRange)
 	{
 		snprintf(text, sizeof(text), "(server (mode tcp)) (device (unit-id %u) (holding 0))", ids[i]);
 		config = load_ok(text);
-		ASSERT_EQ(config.servers[0].mode == SERVER_MODE_TCP);
-		ASSERT_EQ(config.devices[0]->unit_id == ids[i]);
+		ASSERT_EQ(config.servers[0].mode, SERVER_MODE_TCP);
+		ASSERT_EQ(config.devices[0]->unit_id, ids[i]);
 	}
 }
 
@@ -1449,13 +1446,13 @@ TEST(ConfigRtuTcpAcceptsListenAndTimingOptions)
 	config_t	config = load_ok("(server (mode rtu-tcp) (port 1503) (bind \"127.0.0.1\") (seed 4)"
 		     " (idle-timeout-ms 500) (baud 9600) (frame-gap-ms 20) (broadcast-execute on))"
 		     " (device (unit-id 1) (holding 0))");
-	ASSERT_EQ(config.servers[0].port == 1503);
-	ASSERT_EQ(strcmp(config.servers[0].bind_address, "127.0.0.1") == 0);
-	ASSERT_EQ(config.servers[0].seed == 4);
-	ASSERT_EQ(config.servers[0].idle_timeout_ms == 500);
-	ASSERT_EQ(config.servers[0].baud == 9600);
-	ASSERT_EQ(config.servers[0].frame_gap_ms == 20);
-	ASSERT_EQ(config.servers[0].broadcast_execute == true);
+	ASSERT_EQ(config.servers[0].port, 1503);
+	ASSERT_EQ(config.servers[0].bind_address, "127.0.0.1");
+	ASSERT_EQ(config.servers[0].seed, 4);
+	ASSERT_EQ(config.servers[0].idle_timeout_ms, 500);
+	ASSERT_EQ(config.servers[0].baud, 9600);
+	ASSERT_EQ(config.servers[0].frame_gap_ms, 20);
+	ASSERT_EQ(config.servers[0].broadcast_execute, true);
 }
 
 TEST(ConfigSerialModesRejectTcpListenOptions)
@@ -1485,43 +1482,43 @@ TEST(ConfigAsciiModeAcceptsLineSettings)
 {
 	config_t	config = load_ok("(server (mode ascii-pty) (seed 3) (baud 115200)"
 		     " (data-bits 7) (parity even) (stop-bits 1))" DEV);
-	ASSERT_EQ(config.servers[0].baud == 115200);
-	ASSERT_EQ(config.servers[0].seed == 3);
-	ASSERT_EQ(config.servers[0].data_bits == 7);
-	ASSERT_EQ(config.servers[0].parity == PARITY_EVEN);
-	ASSERT_EQ(config.servers[0].stop_bits == 1);
+	ASSERT_EQ(config.servers[0].baud, 115200);
+	ASSERT_EQ(config.servers[0].seed, 3);
+	ASSERT_EQ(config.servers[0].data_bits, 7);
+	ASSERT_EQ(config.servers[0].parity, PARITY_EVEN);
+	ASSERT_EQ(config.servers[0].stop_bits, 1);
 
 	config = load_ok("(server (mode ascii-device) (path \"/dev/ttyS0\") (data-bits 8)"
 		     " (parity odd) (stop-bits 2))" DEV);
-	ASSERT_EQ(config.servers[0].data_bits == 8);
-	ASSERT_EQ(config.servers[0].parity == PARITY_ODD);
-	ASSERT_EQ(config.servers[0].stop_bits == 2);
+	ASSERT_EQ(config.servers[0].data_bits, 8);
+	ASSERT_EQ(config.servers[0].parity, PARITY_ODD);
+	ASSERT_EQ(config.servers[0].stop_bits, 2);
 }
 
 TEST(ConfigAsciiTcpAcceptsListenOptions)
 {
 	config_t	config = load_ok("(server (mode ascii-tcp))" DEV);
-	ASSERT_EQ(config.servers[0].mode == SERVER_MODE_ASCII_TCP);
-	ASSERT_EQ(config.servers[0].port == SERVER_DEFAULT_PORT);
-	ASSERT_EQ(strcmp(config.servers[0].bind_address, "127.0.0.1") == 0);
+	ASSERT_EQ(config.servers[0].mode, SERVER_MODE_ASCII_TCP);
+	ASSERT_EQ(config.servers[0].port, SERVER_DEFAULT_PORT);
+	ASSERT_EQ(config.servers[0].bind_address, "127.0.0.1");
 
 	config = load_ok("(server (mode ascii-tcp) (port 1503) (bind \"::1\") (seed 4) (idle-timeout-ms 500))"
 		     " (device (unit-id 1) (holding 0))");
-	ASSERT_EQ(config.servers[0].port == 1503);
-	ASSERT_EQ(strcmp(config.servers[0].bind_address, "::1") == 0);
-	ASSERT_EQ(config.servers[0].seed == 4);
-	ASSERT_EQ(config.servers[0].idle_timeout_ms == 500);
+	ASSERT_EQ(config.servers[0].port, 1503);
+	ASSERT_EQ(config.servers[0].bind_address, "::1");
+	ASSERT_EQ(config.servers[0].seed, 4);
+	ASSERT_EQ(config.servers[0].idle_timeout_ms, 500);
 }
 
 TEST(ConfigSerialModesAcceptSerialOptions)
 {
 	config_t	config = load_ok("(server (mode rtu-pty) (strict-t15 on) (parity even) (stop-bits 2) (baud 9600))"
 		     " (device (unit-id 1) (holding 0))");
-	ASSERT_EQ(config.servers[0].strict_t15 == true);
-	ASSERT_EQ(config.servers[0].parity == PARITY_EVEN);
-	ASSERT_EQ(config.servers[0].stop_bits == 2);
-	ASSERT_EQ(config.servers[0].baud == 9600);
-	ASSERT_EQ(config.servers[0].char_timing == false);
+	ASSERT_EQ(config.servers[0].strict_t15, true);
+	ASSERT_EQ(config.servers[0].parity, PARITY_EVEN);
+	ASSERT_EQ(config.servers[0].stop_bits, 2);
+	ASSERT_EQ(config.servers[0].baud, 9600);
+	ASSERT_EQ(config.servers[0].char_timing, false);
 }
 
 TEST(ConfigCharTiming)
@@ -1529,11 +1526,11 @@ TEST(ConfigCharTiming)
 	config_t	config = load_ok("(server (mode rtu-pty) (baud 9600) (char-timing on))"
 		     " (device (unit-id 1) (holding 0))");
 
-	ASSERT_EQ(config.servers[0].char_timing == true);
+	ASSERT_EQ(config.servers[0].char_timing, true);
 	/* A device takes its baud from the tty when the config has none. */
 	config = load_ok("(server (mode rtu-device) (path \"/dev/ttyS0\") (char-timing on))"
 		     " (device (unit-id 1) (holding 0))");
-	ASSERT_EQ(config.servers[0].char_timing == true);
+	ASSERT_EQ(config.servers[0].char_timing, true);
 }
 
 TEST(ConfigNonFiniteStatic)
@@ -1585,7 +1582,7 @@ load_random_deadline(u32 seed, bool server_first, config_t* config, char* err, u
 	else
 		snprintf(text, sizeof(text), "%s %s", RANDOM_MACHINE_DEVICE, server);
 	ASSERT_SUCCESS(load_text(text, config, err, err_size));
-	ASSERT_EQ(config->servers[0].seed == seed);
+	ASSERT_EQ(config->servers[0].seed, seed);
 	ASSERT_SUCCESS(config->device_count == 1 &&
 		       config->devices[0]->machines != NULL &&
 		       config->devices[0]->machines->count == 1);
@@ -1617,14 +1614,14 @@ TEST(ConfigMachineLoadsCompiledDefinitionAndRuns)
 	ASSERT_EQ(def->vars[0].initial.n == 5 && def->vars[1].initial.b == true);
 	ASSERT_EQ(def->state_count == 2 && def->transition_count == 1);
 	ASSERT_EQ(def->transitions[0].from == 0 && def->transitions[0].to == 1);
-	ASSERT_EQ(def->transitions[0].after_kind == AFTER_LITERAL);
-	ASSERT_EQ(def->transitions[0].after_literal_ms == 10);
+	ASSERT_EQ(def->transitions[0].after_kind, AFTER_LITERAL);
+	ASSERT_EQ(def->transitions[0].after_literal_ms, 10);
 
 	ASSERT_SUCCESS(device_read(dev, SPACE_HOLDING, 0, 1, out));
-	ASSERT_EQ(out[0] == 5);
+	ASSERT_EQ(out[0], 5);
 	device_tick(dev, dev->start_ms + 20);
 	ASSERT_SUCCESS(device_read(dev, SPACE_HOLDING, 0, 1, out));
-	ASSERT_EQ(out[0] == 42);
+	ASSERT_EQ(out[0], 42);
 }
 
 TEST(ConfigMachineStorageIsLazyPerDevice)
@@ -1635,12 +1632,12 @@ TEST(ConfigMachineStorageIsLazyPerDevice)
 		     "  (machine m (initial idle)"
 		     "    (state idle (on-tick (set! (holding 0) 7)))))");
 
-	ASSERT_EQ(config.device_count == 2);
-	ASSERT_EQ(strcmp(config.devices[0]->name, "plain") == 0);
-	ASSERT_EQ(config.devices[0]->machines == NULL);
-	ASSERT_EQ(strcmp(config.devices[1]->name, "driven") == 0);
+	ASSERT_EQ(config.device_count, 2);
+	ASSERT_EQ(config.devices[0]->name, "plain");
+	ASSERT_EQ(config.devices[0]->machines, NULL);
+	ASSERT_EQ(config.devices[1]->name, "driven");
 	ASSERT_SUCCESS(config.devices[1]->machines != NULL);
-	ASSERT_EQ(config.devices[1]->machines->count == 1);
+	ASSERT_EQ(config.devices[1]->machines->count, 1);
 }
 
 TEST(ConfigMachineSeedIgnoresServerFormOrder)
@@ -1657,7 +1654,7 @@ TEST(ConfigMachineSeedIgnoresServerFormOrder)
 	last_offset  = load_random_deadline(5, false, &last, err, sizeof(err));
 	other_offset = load_random_deadline(6, false, &other, err, sizeof(err));
 
-	ASSERT_EQ(first_offset == last_offset);
+	ASSERT_EQ(first_offset, last_offset);
 	ASSERT_EQ(first_offset != other_offset);
 }
 
@@ -1685,10 +1682,10 @@ TEST(ConfigMachineResolvesForwardPointsAndNestedGuards)
 		     "  (holding 0))");
 
 	ASSERT_SUCCESS(device_read(config.devices[0], SPACE_HOLDING, 0, 1, out));
-	ASSERT_EQ(out[0] == 0);
+	ASSERT_EQ(out[0], 0);
 	device_tick(config.devices[0], config.devices[0]->start_ms);
 	ASSERT_SUCCESS(device_read(config.devices[0], SPACE_HOLDING, 0, 1, out));
-	ASSERT_EQ(out[0] == 3); /* the nested false guard did not run */
+	ASSERT_EQ(out[0], 3); /* the nested false guard did not run */
 }
 
 TEST(ConfigMachineRejects)
@@ -2000,8 +1997,8 @@ TEST(ConfigMachineExpressionHeadsCompileFromTable)
 			       config.devices[0]->machines != NULL &&
 			       config.devices[0]->machines->count == 1);
 		def = &config.devices[0]->machines->defs[0];
-		ASSERT_EQ(def->node_count == CASES[i].nodes);
-		ASSERT_EQ(def->nodes[def->node_count - 1].kind == CASES[i].kind);
+		ASSERT_EQ(def->node_count, CASES[i].nodes);
+		ASSERT_EQ(def->nodes[def->node_count - 1].kind, CASES[i].kind);
 	}
 }
 
@@ -2064,7 +2061,7 @@ TEST(ConfigMachineNumberOperatorsEvaluate)
 	};
 
 	for (u32 i = 0; i < ARRAY_COUNT(CASES); i++)
-		ASSERT_EQ(run_holding_expr(CASES[i].expr) == CASES[i].want);
+		ASSERT_EQ(run_holding_expr(CASES[i].expr), CASES[i].want);
 }
 
 TEST(ConfigMachineNumberOperatorsRejectBadOperands)
@@ -2136,33 +2133,33 @@ TEST(ConfigMachinePhase2Loads)
 	ASSERT_EQ(def->has_state_register);
 	ASSERT_EQ(def->state_register_space == SPACE_HOLDING &&
 		  def->state_register_address == 1);
-	ASSERT_EQ(def->write_handler_count == 1);
+	ASSERT_EQ(def->write_handler_count, 1);
 	ASSERT_EQ(def->write_handlers[0].space == SPACE_HOLDING &&
 		  def->write_handlers[0].address == 2);
-	ASSERT_EQ(def->states[0].faults.present == FAULT_BIT(FAULT_DROP));
-	ASSERT_EQ(def->states[0].faults.by_kind[FAULT_DROP].percent == 100);
-	ASSERT_EQ(def->states[1].faults.present == FAULT_BIT(FAULT_EXCEPTION));
-	ASSERT_EQ(def->states[1].faults.by_kind[FAULT_EXCEPTION].exception_code == 4);
-	ASSERT_EQ(def->states[1].faults.by_kind[FAULT_EXCEPTION].percent == 100);
-	ASSERT_EQ(dev->points[1].kind == POINT_MACHINE);
+	ASSERT_EQ(def->states[0].faults.present, FAULT_BIT(FAULT_DROP));
+	ASSERT_EQ(def->states[0].faults.by_kind[FAULT_DROP].percent, 100);
+	ASSERT_EQ(def->states[1].faults.present, FAULT_BIT(FAULT_EXCEPTION));
+	ASSERT_EQ(def->states[1].faults.by_kind[FAULT_EXCEPTION].exception_code, 4);
+	ASSERT_EQ(def->states[1].faults.by_kind[FAULT_EXCEPTION].percent, 100);
+	ASSERT_EQ(dev->points[1].kind, POINT_MACHINE);
 	ASSERT_SUCCESS(device_read(dev, SPACE_HOLDING, 1, 1, &out));
-	ASSERT_EQ(out == 0);
+	ASSERT_EQ(out, 0);
 	effective = device_effective_faults(dev);
-	ASSERT_EQ(effective.present == FAULT_BIT(FAULT_DROP));
-	ASSERT_EQ(effective.by_kind[FAULT_DROP].percent == 100);
+	ASSERT_EQ(effective.present, FAULT_BIT(FAULT_DROP));
+	ASSERT_EQ(effective.by_kind[FAULT_DROP].percent, 100);
 
 	ASSERT_SUCCESS(device_write(dev, SPACE_HOLDING, 2, 1, &word));
 	ASSERT_SUCCESS(device_read(dev, SPACE_HOLDING, 0, 1, &out));
-	ASSERT_EQ(out == 9);
-	ASSERT_EQ(dev->machines->current[0] == 0); /* on-write does not fire transitions */
+	ASSERT_EQ(out, 9);
+	ASSERT_EQ(dev->machines->current[0], 0); /* on-write does not fire transitions */
 
 	device_tick(dev, dev->start_ms + 100);
-	ASSERT_EQ(dev->machines->current[0] == 1);
+	ASSERT_EQ(dev->machines->current[0], 1);
 	ASSERT_SUCCESS(device_read(dev, SPACE_HOLDING, 1, 1, &out));
-	ASSERT_EQ(out == 1);
+	ASSERT_EQ(out, 1);
 	effective = device_effective_faults(dev);
-	ASSERT_EQ(effective.present == FAULT_BIT(FAULT_EXCEPTION));
-	ASSERT_EQ(effective.by_kind[FAULT_EXCEPTION].exception_code == 4);
+	ASSERT_EQ(effective.present, FAULT_BIT(FAULT_EXCEPTION));
+	ASSERT_EQ(effective.by_kind[FAULT_EXCEPTION].exception_code, 4);
 }
 
 TEST(ConfigMachineInputStateRegisterLoads)
@@ -2176,14 +2173,14 @@ TEST(ConfigMachineInputStateRegisterLoads)
 		     "  (state idle) (state done)"
 		     "  (transition idle done (after-ms 5))))");
 	dev = config.devices[0];
-	ASSERT_EQ(dev->machines->defs[0].state_register_space == SPACE_INPUT);
-	ASSERT_EQ(dev->machines->defs[0].state_register_address == 3);
+	ASSERT_EQ(dev->machines->defs[0].state_register_space, SPACE_INPUT);
+	ASSERT_EQ(dev->machines->defs[0].state_register_address, 3);
 	ASSERT_SUCCESS(device_read(dev, SPACE_INPUT, 3, 1, &out));
-	ASSERT_EQ(out == 0);
+	ASSERT_EQ(out, 0);
 	device_tick(dev, dev->start_ms + 5);
-	ASSERT_EQ(dev->machines->current[0] == 1);
+	ASSERT_EQ(dev->machines->current[0], 1);
 	ASSERT_SUCCESS(device_read(dev, SPACE_INPUT, 3, 1, &out));
-	ASSERT_EQ(out == 1);
+	ASSERT_EQ(out, 1);
 }
 
 TEST(ConfigMachinePhase2Ordering)
@@ -2280,10 +2277,10 @@ TEST(ConfigDatagramModes)
 
 		snprintf(text, sizeof(text), "(server (mode %s))" DEV, modes[m].name);
 		config = load_ok(text);
-		ASSERT_EQ(config.servers[0].mode == modes[m].mode);
-		ASSERT_EQ(config.servers[0].port == 1502);
-		ASSERT_EQ(strcmp(config.servers[0].bind_address, "127.0.0.1") == 0);
-		ASSERT_EQ(config.servers[0].broadcast_execute == false);
+		ASSERT_EQ(config.servers[0].mode, modes[m].mode);
+		ASSERT_EQ(config.servers[0].port, 1502);
+		ASSERT_EQ(config.servers[0].bind_address, "127.0.0.1");
+		ASSERT_EQ(config.servers[0].broadcast_execute, false);
 
 		snprintf(text, sizeof(text),
 			 "(server (mode %s) (port 1503) (bind \"::1\") (seed 9)%s)"
@@ -2291,9 +2288,9 @@ TEST(ConfigDatagramModes)
 			 modes[m].name, modes[m].extra_option, modes[m].first_unit, modes[m].last_unit);
 		config = load_ok(text);
 		ASSERT_EQ(config.servers[0].mode == modes[m].mode && config.servers[0].port == 1503 && config.servers[0].seed == 9);
-		ASSERT_EQ(strcmp(config.servers[0].bind_address, "::1") == 0);
-		ASSERT_EQ(config.device_count == 2);
-		ASSERT_EQ(config.servers[0].broadcast_execute == (modes[m].extra_option[0] != '\0'));
+		ASSERT_EQ(config.servers[0].bind_address, "::1");
+		ASSERT_EQ(config.device_count, 2);
+		ASSERT_EQ(config.servers[0].broadcast_execute, (modes[m].extra_option[0] != '\0'));
 
 		run_mode_cases(modes[m].name, common, ARRAY_COUNT(common));
 		if (modes[m].mode != SERVER_MODE_RTU_UDP)
@@ -2311,7 +2308,7 @@ TEST(ConfigHttpEndpointDefaultsAndAllModes)
 	ASSERT_EQ(!config.servers[0].http_enabled);
 	config = load_ok("(server (http))" DEV);
 	ASSERT_EQ(config.servers[0].http_enabled && config.servers[0].http_port == 9102);
-	ASSERT_EQ(strcmp(config.servers[0].http_bind_address, "127.0.0.1") == 0);
+	ASSERT_EQ(config.servers[0].http_bind_address, "127.0.0.1");
 	ASSERT_EQ(!config.servers[0].http_control);
 	config = load_ok("(server (http (control on)))" DEV);
 	ASSERT_EQ(config.servers[0].http_enabled && config.servers[0].http_control);
@@ -2351,11 +2348,11 @@ TEST(ConfigHttpUiAndAllowedHosts)
 	ASSERT_EQ(!config.servers[0].http_ui && !config.servers[0].http_control);
 	config = load_ok("(server (http (allowed-host \"sim.lab\") (allowed-host \"mogbus-1\")))"
 		     " (device (unit-id 1) (holding 0))");
-	ASSERT_EQ(strcmp(config.servers[0].http_allowed_hosts, "sim.lab,mogbus-1") == 0);
+	ASSERT_EQ(config.servers[0].http_allowed_hosts, "sim.lab,mogbus-1");
 	config = load_ok("(server (http (allowed-host \"a\") (allowed-host \"b\") (allowed-host \"c\")"
 		     " (allowed-host \"d\") (allowed-host \"e\") (allowed-host \"f\") (allowed-host \"g\")"
 		     " (allowed-host \"h\")))" DEV);
-	ASSERT_EQ(strcmp(config.servers[0].http_allowed_hosts, "a,b,c,d,e,f,g,h") == 0);
+	ASSERT_EQ(config.servers[0].http_allowed_hosts, "a,b,c,d,e,f,g,h");
 	static const struct cfg_case cases[] = {
 		{ "(server (http (allowed-host \"a\") (allowed-host \"b\") (allowed-host \"c\")"
 		    " (allowed-host \"d\") (allowed-host \"e\") (allowed-host \"f\") (allowed-host \"g\")"
@@ -2374,13 +2371,13 @@ TEST(ConfigShowRegisters)
 {
 	config_t config = load_ok("(server (mode tcp))" DEV);
 
-	ASSERT_EQ(config.servers[0].show_registers_ms == 0);
+	ASSERT_EQ(config.servers[0].show_registers_ms, 0);
 	config = load_ok("(server (mode tcp) (show-registers 250))" DEV);
-	ASSERT_EQ(config.servers[0].show_registers_ms == 250);
+	ASSERT_EQ(config.servers[0].show_registers_ms, 250);
 	config = load_ok("(server (mode udp) (show-registers 10))" DEV);
-	ASSERT_EQ(config.servers[0].show_registers_ms == 10);
+	ASSERT_EQ(config.servers[0].show_registers_ms, 10);
 	config = load_ok("(server (mode rtu-pty) (show-registers 60000))" DEV);
-	ASSERT_EQ(config.servers[0].show_registers_ms == 60000);
+	ASSERT_EQ(config.servers[0].show_registers_ms, 60000);
 	static const struct cfg_case cases[] = {
 		{ "(server (show-registers 9))" DEV, "show-registers" },
 		{ "(server (show-registers 60001))" DEV, "show-registers" },
@@ -2401,7 +2398,7 @@ TEST(ConfigUserDefinedFunctionCodes)
 		     "   (on \"02\" (registers holding 0 1))"
 		     "   (on \"\" (exception 4)))"
 		     " (function-code 100 (echo)))");
-	ASSERT_EQ(config.devices[0]->custom_fc_count == 2);
+	ASSERT_EQ(config.devices[0]->custom_fc_count, 2);
 	fc = device_find_custom_fc(config.devices[0], 0x41);
 	ASSERT_EQ(fc != NULL && strcmp(fc->name, "Vendor status") == 0 && fc->case_count == 3);
 	ASSERT_EQ(fc->cases[0].prefix_len == 2 && fc->cases[0].prefix[0] == 0x01 && fc->cases[0].prefix[1] == 0x0A);
@@ -2441,7 +2438,7 @@ TEST(ConfigUserDefinedFunctionCodeErrors)
 TEST(ConfigBuiltinFunctionCodesMatchThePduHandler)
 {
 	for (u32 fc = 0; fc < 256; fc++)
-		ASSERT_EQ(config_fc_is_builtin((u8)fc) == modbus_fc_is_builtin((u8)fc));
+		ASSERT_EQ(config_fc_is_builtin((u8)fc), modbus_fc_is_builtin((u8)fc));
 }
 
 TEST(ConfigParsesSineLagAndNoise)
@@ -2462,18 +2459,18 @@ TEST(ConfigParsesSineLagAndNoise)
 	ASSERT_EQ(dev->points[4].kind == POINT_MODEL && dev->points[4].model.noise.gaussian);
 	ASSERT_EQ(dev->points[5].kind == POINT_RAMP && dev->points[5].model.noise.every_ms == 1000);
 	ASSERT_SUCCESS(device_read(dev, SPACE_INPUT, 0, 1, &w));
-	ASSERT_EQ(w == 200);
+	ASSERT_EQ(w, 200);
 	device_tick(dev, dev->start_ms + 1000);
 	ASSERT_SUCCESS(device_read(dev, SPACE_INPUT, 0, 1, &w));
-	ASSERT_EQ(w == 263);
+	ASSERT_EQ(w, 263);
 	ASSERT_SUCCESS(device_read(dev, SPACE_INPUT, 1, 1, &w));
-	ASSERT_EQ(w == 15);
+	ASSERT_EQ(w, 15);
 
 	/* a lag without (initial ...) starts at its goal, even if the target is declared later */
 	config = load_ok("(device (unit-id 1) (input 0 (lag (target (holding 1)) (tau-ms 1000)))"
 		     " (holding 1 (static 300)))");
 	ASSERT_SUCCESS(device_read(config.devices[0], SPACE_INPUT, 0, 1, &w));
-	ASSERT_EQ(w == 300);
+	ASSERT_EQ(w, 300);
 }
 
 TEST(ConfigMachinesCannotDriveModeledPoints)
@@ -2545,9 +2542,9 @@ TEST(ConfigParsesSixtyFourBitTypesWordOrderAndByteOrder)
 	ASSERT_SUCCESS(device_read(config.devices[0], SPACE_HOLDING, 16, 2, w));
 	ASSERT_EQ(w[0] == 0xC03F && w[1] == 0);
 	ASSERT_SUCCESS(device_read(config.devices[0], SPACE_HOLDING, 18, 1, w));
-	ASSERT_EQ(w[0] == 0x3412);
+	ASSERT_EQ(w[0], 0x3412);
 	ASSERT_SUCCESS(device_read(config.devices[0], SPACE_HOLDING, 20, 1, w));
-	ASSERT_EQ(w[0] == 0x7FF8);
+	ASSERT_EQ(w[0], 0x7FF8);
 }
 
 TEST(ConfigStaticSixtyFourBitIntegersAreExact)
@@ -2590,9 +2587,9 @@ TEST(ConfigParsesStringPoints)
 	ASSERT_SUCCESS(device_read(config.devices[0], SPACE_INPUT, 20, 2, w));
 	ASSERT_EQ(w[0] == 0x4241 && w[1] == 0x4443);
 	ASSERT_SUCCESS(device_get_string(config.devices[0], SPACE_HOLDING, 32, text, sizeof(text)));
-	ASSERT_EQ(strcmp(text, "X") == 0);
+	ASSERT_EQ(text, "X");
 	ASSERT_SUCCESS(device_get_string(config.devices[0], SPACE_HOLDING, 40, text, sizeof(text)));
-	ASSERT_EQ(text[0] == '\0');
+	ASSERT_EQ(text[0], '\0');
 }
 
 TEST(ConfigRejectsBadPointOptions)
@@ -2729,19 +2726,19 @@ TEST(ConfigClockPointsShowTheWallClock)
 	dev->wall_fixed_ms += 2 * 3600 * 1000 + 3000;
 	device_tick(dev, dev->start_ms + 2);
 	ASSERT_SUCCESS(device_read(dev, SPACE_HOLDING, 0, 1, out));
-	ASSERT_EQ(out[0] == 2025);
+	ASSERT_EQ(out[0], 2025);
 	ASSERT_SUCCESS(device_read(dev, SPACE_HOLDING, 6, 1, out));
-	ASSERT_EQ(out[0] == 59); /* 2025-01-01 00:45:59 */
+	ASSERT_EQ(out[0], 59); /* 2025-01-01 00:45:59 */
 
 	/* A client write freezes the point; a restart makes it live again. */
 	ASSERT_SUCCESS(device_client_write(dev, SPACE_HOLDING, 6, 1, &nine));
 	dev->wall_fixed_ms += 1000;
 	device_tick(dev, dev->start_ms + 3);
 	ASSERT_SUCCESS(device_read(dev, SPACE_HOLDING, 6, 1, out));
-	ASSERT_EQ(out[0] == 9);
+	ASSERT_EQ(out[0], 9);
 	device_restart(dev, dev->start_ms + 4);
 	ASSERT_SUCCESS(device_read(dev, SPACE_HOLDING, 6, 1, out));
-	ASSERT_EQ(out[0] == 0);
+	ASSERT_EQ(out[0], 0);
 }
 
 #ifndef _WIN32
@@ -2896,15 +2893,11 @@ TEST(ConfigSeveralServersTable)
 		if (cases[i].error)
 		{
 			ASSERT_EQ(!ok);
-			if (!strstr(e, cases[i].error))
-				fprintf(stderr, "got: %s\n", e);
-			ASSERT_EQ(strstr(e, cases[i].error) != NULL);
+			ASSERT_MSG(strstr(e, cases[i].error) != NULL, "case: %s, got: %s", test_case, e);
 		}
 		else
 		{
-			if (!ok)
-				fprintf(stderr, "got: %s\n", e);
-			ASSERT_EQ(ok);
+			ASSERT_MSG(ok, "case: %s, got: %s", test_case, e);
 		}
 	}
 	test_case = 0;
@@ -2917,7 +2910,7 @@ TEST(ConfigServersListsAndDefaults)
 	/* No (server ...): one default server, and devices need no assignment. */
 	c = load_ok(DEV);
 	ASSERT_EQ(c.server_count == 1 && c.servers[0].id[0] == '\0' && c.servers[0].port == SERVER_DEFAULT_PORT);
-	ASSERT_EQ(c.devices[0]->server_count == 0);
+	ASSERT_EQ(c.devices[0]->server_count, 0);
 
 	/* One named server is assigned to every device that lists none. */
 	c = load_ok("(server (id \"main\") (port 1601))" DEV " (device (unit-id 2) (holding 0))");
@@ -2954,7 +2947,7 @@ TEST(ConfigAtMostEightServers)
 			(void)snprintf(text + n, sizeof(text) - n,
 				       "(device (unit-id 1) (servers \"s0\" \"s1\" \"s2\" \"s3\" \"s4\" \"s5\" \"s6\" \"s7\") (holding 0))");
 			ASSERT_EQ(load_text(text, &c, e, sizeof(e)));
-			ASSERT_EQ(c.server_count == 8);
+			ASSERT_EQ(c.server_count, 8);
 		}
 	}
 	snprintf(text + n, sizeof(text) - n, "(device (unit-id 1) (servers \"s0\") (holding 0))");

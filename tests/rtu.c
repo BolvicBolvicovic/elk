@@ -28,7 +28,7 @@ TEST(RtuCrcKnownVectors)
 	};
 
 	for (u32 i = 0; i < ARRAY_COUNT(cases); i++)
-		ASSERT_EQ(modbus_crc16(cases[i].frame, 6) == cases[i].crc);
+		ASSERT_EQ(modbus_crc16(cases[i].frame, 6), cases[i].crc);
 }
 
 TEST(RtuEncodeBuildsFrame)
@@ -38,11 +38,11 @@ TEST(RtuEncodeBuildsFrame)
 	u32      len = 0;
 
 	len = modbus_rtu_encode(buf, 0x01, pdu, sizeof(pdu));
-	ASSERT_EQ(len == 8);
-	ASSERT_EQ(buf[0] == 0x01);
-	ASSERT_EQ(memcmp(buf + 1, pdu, sizeof(pdu)) == 0);
-	ASSERT_EQ(buf[6] == 0xC5);
-	ASSERT_EQ(buf[7] == 0xCD);
+	ASSERT_EQ(len, 8);
+	ASSERT_EQ(buf[0], 0x01);
+	ASSERT_EQ(buf + 1, pdu, sizeof(pdu));
+	ASSERT_EQ(buf[6], 0xC5);
+	ASSERT_EQ(buf[7], 0xCD);
 }
 
 TEST(RtuDecodeRoundTripsFramesAndExceptions)
@@ -65,9 +65,9 @@ TEST(RtuDecodeRoundTripsFramesAndExceptions)
 		u32	len     = modbus_rtu_encode(buf, cases[i].addr, cases[i].pdu, cases[i].len);
 
 		ASSERT_SUCCESS(modbus_rtu_decode(buf, len, &addr, &out, &out_len));
-		ASSERT_EQ(addr == cases[i].addr);
-		ASSERT_EQ(out_len == cases[i].len);
-		ASSERT_EQ(memcmp(out, cases[i].pdu, cases[i].len) == 0);
+		ASSERT_EQ(addr, cases[i].addr);
+		ASSERT_EQ(out_len, cases[i].len);
+		ASSERT_EQ(out, cases[i].pdu, cases[i].len);
 	}
 }
 
@@ -103,7 +103,7 @@ TEST(RtuEncodeRejectsOversizedPdu)
 	u8 buf[MODBUS_RTU_MAX_FRAME + 4];
 
 	memset(pdu, 0, sizeof(pdu));
-	ASSERT_EQ(modbus_rtu_encode(buf, 1, pdu, sizeof(pdu)) == 0);
+	ASSERT_EQ(modbus_rtu_encode(buf, 1, pdu, sizeof(pdu)), 0);
 }
 
 TEST(RtuChecksumCorruptDamagesCrcButNotPdu)
@@ -134,8 +134,8 @@ TEST(RtuChecksumCorruptDamagesCrcButNotPdu)
 	rng_seed(&rng, 1);
 
 	resp_len = modbus_handle_request(dev, &rng, 0, req, sizeof(req), resp, &decision);
-	ASSERT_EQ(resp_len == 4);
-	ASSERT_EQ(decision.corrupt == FAULT_CORRUPT_CHECKSUM);
+	ASSERT_EQ(resp_len, 4);
+	ASSERT_EQ(decision.corrupt, FAULT_CORRUPT_CHECKSUM);
 	ASSERT_EQ(resp[0] == FC_READ_HOLDING_REGISTERS && resp[1] == 0x02);
 	ASSERT_EQ(resp[2] == 0x12 && resp[3] == 0x34);
 
@@ -144,10 +144,9 @@ TEST(RtuChecksumCorruptDamagesCrcButNotPdu)
 				   decision.corrupt == FAULT_CORRUPT_CHECKSUM));
 	expected_len = modbus_rtu_encode(expected, 1, resp, resp_len);
 	ASSERT_EQ(framer.pending.active && framer.pending.len == expected_len);
-	ASSERT_EQ(memcmp(framer.pending.buf + 1, resp, resp_len) == 0);
-	ASSERT_EQ(memcmp(framer.pending.buf, expected, expected_len - 1) == 0);
-	ASSERT_EQ(framer.pending.buf[expected_len - 1] ==
-		  (u8)(expected[expected_len - 1] ^ 0xFF));
+	ASSERT_EQ(framer.pending.buf + 1, resp, resp_len);
+	ASSERT_EQ(framer.pending.buf, expected, expected_len - 1);
+	ASSERT_EQ(framer.pending.buf[expected_len - 1], (u8)(expected[expected_len - 1] ^ 0xFF));
 	ASSERT_FAILURE(modbus_rtu_decode(framer.pending.buf, framer.pending.len,
 					 &addr, &pdu, &pdu_len));
 	arena_release(arena);
@@ -180,15 +179,15 @@ TEST(RtuPduCorruptKeepsValidCrcWithWrongData)
 	rng_seed(&rng, 2);
 
 	resp_len = modbus_handle_request(dev, &rng, 0, req, sizeof(req), resp, &decision);
-	ASSERT_EQ(resp_len == 4);
-	ASSERT_EQ(decision.corrupt == FAULT_CORRUPT_PDU);
+	ASSERT_EQ(resp_len, 4);
+	ASSERT_EQ(decision.corrupt, FAULT_CORRUPT_PDU);
 	ASSERT_EQ(resp[0] == FC_READ_HOLDING_REGISTERS && resp[1] == (0x02 ^ 0xFF));
 	ASSERT_EQ(resp[2] == 0x12 && resp[3] == 0x34);
 
 	frame_len = modbus_rtu_encode(frame, 1, resp, resp_len);
 	ASSERT_SUCCESS(modbus_rtu_decode(frame, frame_len, &addr, &pdu, &pdu_len));
 	ASSERT_EQ(addr == 1 && pdu_len == resp_len);
-	ASSERT_EQ(memcmp(pdu, resp, resp_len) == 0);
+	ASSERT_EQ(pdu, resp, resp_len);
 	arena_release(arena);
 }
 
@@ -252,16 +251,16 @@ TEST(RtuRequestLenSupportedFunctionCodes)
 						       cases[i].pdu_len);
 		u32	got = 0;
 
-		ASSERT_EQ(frame_len == 1 + cases[i].pdu_len + 2);
+		ASSERT_EQ(frame_len, 1 + cases[i].pdu_len + 2);
 		if (cases[i].has_length)
 		{
 			ASSERT_SUCCESS(modbus_rtu_request_len(frame, frame_len, &got));
-			ASSERT_EQ(got == frame_len);
+			ASSERT_EQ(got, frame_len);
 
 			/* Trailing bytes from a coalesced write must not change the answer. */
 			got = 0;
 			ASSERT_SUCCESS(modbus_rtu_request_len(frame, frame_len + 3, &got));
-			ASSERT_EQ(got == frame_len);
+			ASSERT_EQ(got, frame_len);
 		}
 		else
 		{
@@ -287,15 +286,15 @@ TEST(RtuMei13FrameDispatchedAsCanopen)
 	u32		expected = 0;
 
 	ASSERT_EQ(dev != NULL);
-	ASSERT_EQ(device_add_canopen_object(dev, 5, 0x6041, 0, sizeof(obj), obj) == NULL);
+	ASSERT_EQ(device_add_canopen_object(dev, 5, 0x6041, 0, sizeof(obj), obj), NULL);
 	frame_len = modbus_rtu_encode(frame, 1, pdu, sizeof(pdu));
-	ASSERT_EQ(frame_len == 15);
+	ASSERT_EQ(frame_len, 15);
 	ASSERT_SUCCESS(modbus_rtu_request_len(frame, frame_len, &expected));
-	ASSERT_EQ(expected == frame_len);
+	ASSERT_EQ(expected, frame_len);
 	ASSERT_SUCCESS(modbus_rtu_decode(frame, frame_len, &addr, &decoded, &pdu_len));
 	ASSERT_EQ(addr == 1 && pdu_len == sizeof(pdu));
-	ASSERT_EQ(memcmp(decoded, pdu, sizeof(pdu)) == 0);
-	ASSERT_EQ(modbus_handle_pdu(dev, 0, decoded, pdu_len, resp) == 13);
+	ASSERT_EQ(decoded, pdu, sizeof(pdu));
+	ASSERT_EQ(modbus_handle_pdu(dev, 0, decoded, pdu_len, resp), 13);
 	ASSERT_EQ(resp[0] == FC_ENCAPSULATED_INTERFACE_TRANSPORT && resp[1] == 0x0D);
 	ASSERT_EQ(resp[10] == 0x00 && resp[11] == 0x01 && resp[12] == 0x11);
 	arena_release(arena);
@@ -324,16 +323,16 @@ TEST(RtuCoalescedVariableLengthMei13Frames)
 	memcpy(both + f1, frame2, f2);
 
 	ASSERT_EQ((modbus_rtu_next_frame(both, f1 + f2, &got) == MODBUS_RTU_FRAME_FOUND));
-	ASSERT_EQ(got == f1);
+	ASSERT_EQ(got, f1);
 	ASSERT_SUCCESS(modbus_rtu_decode(both, got, &addr, &decoded, &pdu_len));
 	ASSERT_EQ(addr == 1 && pdu_len == sizeof(pdu1));
-	ASSERT_EQ(memcmp(decoded, pdu1, sizeof(pdu1)) == 0);
+	ASSERT_EQ(decoded, pdu1, sizeof(pdu1));
 
 	ASSERT_EQ((modbus_rtu_next_frame(both + f1, f2, &got) == MODBUS_RTU_FRAME_FOUND));
-	ASSERT_EQ(got == f2);
+	ASSERT_EQ(got, f2);
 	ASSERT_SUCCESS(modbus_rtu_decode(both + f1, got, &addr, &decoded, &pdu_len));
 	ASSERT_EQ(addr == 1 && pdu_len == sizeof(pdu2));
-	ASSERT_EQ(memcmp(decoded, pdu2, sizeof(pdu2)) == 0);
+	ASSERT_EQ(decoded, pdu2, sizeof(pdu2));
 }
 
 TEST(RtuRequestLenRejectsUnsupportedAndTruncated)
@@ -372,7 +371,7 @@ TEST(RtuRequestLenFc23ValidAndMalformed)
 	u32	len = 0;
 
 	ASSERT_SUCCESS(modbus_rtu_request_len(valid, sizeof(valid), &len));
-	ASSERT_EQ(len == 1 + 12 + 2); /* addr + pdu + crc */
+	ASSERT_EQ(len, 1 + 12 + 2); /* addr + pdu + crc */
 
 	/* Boundary: max read qty 0x007D, max write qty 0x0079 with byte count 0xF2. */
 	{
@@ -389,7 +388,7 @@ TEST(RtuRequestLenFc23ValidAndMalformed)
 		for (i = 0; i < sizeof(boundary); i++)
 			(void)boundary[i];
 		ASSERT_SUCCESS(modbus_rtu_request_len(boundary, sizeof(boundary), &got));
-		ASSERT_EQ(got == sizeof(boundary));
+		ASSERT_EQ(got, sizeof(boundary));
 	}
 
 	/* Malformed: missing byte count / truncated before byte count field. */
@@ -413,7 +412,7 @@ TEST(RtuRequestLenFc23ValidAndMalformed)
 		 * does not read beyond byte count field except header; returns computed
 		 * frame length. The caller compares to buffer. Here buf_len is short. */
 		ASSERT_SUCCESS(modbus_rtu_request_len(trunc_payload, sizeof(trunc_payload), &len));
-		ASSERT_EQ(len == 1 + 10 + 4 + 2);
+		ASSERT_EQ(len, 1 + 10 + 4 + 2);
 	}
 
 	/* Malformed: byte count makes PDU exceed MODBUS_MAX_PDU. */
@@ -435,36 +434,36 @@ TEST(RtuRequestLenFc23ValidAndMalformed)
 					 0x00, 0x00, 0x00 };
 		len = 0;
 		ASSERT_SUCCESS(modbus_rtu_request_len(zero_write, sizeof(zero_write), &len));
-		ASSERT_EQ(len == 1 + 10 + 2);
+		ASSERT_EQ(len, 1 + 10 + 2);
 	}
 }
 
 TEST(RtuTimingT35T15SpecValues)
 {
 	/* Modbus over Serial Line spec: t3.5 fixed above 19200, else 3.5 char times. */
-	ASSERT_EQ(rtu_t35_us(0) == 0);
-	ASSERT_EQ(rtu_t15_us(0) == 0);
-	ASSERT_EQ(rtu_t35_us(9600) == 4011); /* ceil(3.5*11/9600*1e6) */
-	ASSERT_EQ(rtu_t15_us(9600) == 1719); /* ceil(1.5*11/9600*1e6) */
-	ASSERT_EQ(rtu_t35_us(19200) == 2006); /* ceil(3.5*11/19200*1e6) */
-	ASSERT_EQ(rtu_t15_us(19200) == 860);
-	ASSERT_EQ(rtu_t35_us(19201) == 1750);
-	ASSERT_EQ(rtu_t15_us(19201) == 750);
-	ASSERT_EQ(rtu_t35_us(115200) == 1750);
-	ASSERT_EQ(rtu_t15_us(115200) == 750);
+	ASSERT_EQ(rtu_t35_us(0), 0);
+	ASSERT_EQ(rtu_t15_us(0), 0);
+	ASSERT_EQ(rtu_t35_us(9600), 4011); /* ceil(3.5*11/9600*1e6) */
+	ASSERT_EQ(rtu_t15_us(9600), 1719); /* ceil(1.5*11/9600*1e6) */
+	ASSERT_EQ(rtu_t35_us(19200), 2006); /* ceil(3.5*11/19200*1e6) */
+	ASSERT_EQ(rtu_t15_us(19200), 860);
+	ASSERT_EQ(rtu_t35_us(19201), 1750);
+	ASSERT_EQ(rtu_t15_us(19201), 750);
+	ASSERT_EQ(rtu_t35_us(115200), 1750);
+	ASSERT_EQ(rtu_t15_us(115200), 750);
 }
 
 TEST(RtuEffectiveGapMsResolution)
 {
 	/* Explicit override wins for compatibility. */
-	ASSERT_EQ(rtu_effective_gap_ms(20, 115200) == 20);
-	ASSERT_EQ(rtu_effective_gap_ms(1, 9600) == 1);
+	ASSERT_EQ(rtu_effective_gap_ms(20, 115200), 20);
+	ASSERT_EQ(rtu_effective_gap_ms(1, 9600), 1);
 
 	/* Auto mode derives from baud (ceil to whole ms for poll scheduling). */
-	ASSERT_EQ(rtu_effective_gap_ms(0, 9600) == 5);
-	ASSERT_EQ(rtu_effective_gap_ms(0, 19200) == 3);
-	ASSERT_EQ(rtu_effective_gap_ms(0, 115200) == 2);
+	ASSERT_EQ(rtu_effective_gap_ms(0, 9600), 5);
+	ASSERT_EQ(rtu_effective_gap_ms(0, 19200), 3);
+	ASSERT_EQ(rtu_effective_gap_ms(0, 115200), 2);
 
 	/* No override and no baud: conservative PTY/pipe fallback. */
-	ASSERT_EQ(rtu_effective_gap_ms(0, 0) == RTU_DEFAULT_FRAME_GAP_MS);
+	ASSERT_EQ(rtu_effective_gap_ms(0, 0), RTU_DEFAULT_FRAME_GAP_MS);
 }

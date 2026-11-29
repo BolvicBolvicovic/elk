@@ -1299,10 +1299,10 @@ TEST(NetPartialSendLargeResponse)
 	if (ok)
 		ok = recv_reply(&client, 1, tid, resp, &len);
 	ASSERT_EQ(ok);
-	ASSERT_EQ(len == 252);
+	ASSERT_EQ(len, 252);
 	ASSERT_EQ(resp[0] == FC_READ_HOLDING_REGISTERS && resp[1] == 250);
 	for (u32 i = 0; i < 125; i++)
-		ASSERT_EQ(get_be16(resp + 2 + i * 2) == 13124);
+		ASSERT_EQ(get_be16(resp + 2 + i * 2), 13124);
 
 	client_close(&client);
 	server_stop();

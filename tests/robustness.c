@@ -293,9 +293,7 @@ TEST(RobustStreamTransportsAnswerAByteAtATimeRequest)
 	{
 		bool ok = fragmented_request_is_answered(STREAM_MODES[i]);
 
-		if (!ok)
-			fprintf(stderr, "mode %d failed\n", (int)STREAM_MODES[i]);
-		ASSERT_EQ(ok);
+		ASSERT_MSG(ok, "mode %d failed", (int)STREAM_MODES[i]);
 	}
 }
 
@@ -307,8 +305,6 @@ TEST(RobustEveryTransportSurvivesGarbage)
 		mogbus_mode_t mode = stream ? STREAM_MODES[i] : DATAGRAM_MODES[i - 3];
 		bool ok = stream ? survives_stream_garbage(mode) : survives_datagram_garbage(mode);
 
-		if (!ok)
-			fprintf(stderr, "mode %d failed\n", (int)mode);
-		ASSERT_EQ(ok);
+		ASSERT_MSG(ok, "mode %d failed", (int)mode);
 	}
 }

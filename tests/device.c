@@ -37,9 +37,9 @@ TEST(DeviceStoresStaticValue)
 	point_t		p     = static_point(SPACE_HOLDING, 10, VT_U16, 42);
 	u16		out   = 0;
 
-	ASSERT_EQ(device_add_point(dev, &p) == NULL);
+	ASSERT_EQ(device_add_point(dev, &p), NULL);
 	ASSERT_EQ(device_read(dev, SPACE_HOLDING, 10, 1, &out));
-	ASSERT_EQ(out == 42);
+	ASSERT_EQ(out, 42);
 	arena_release(arena);
 }
 
@@ -116,7 +116,7 @@ TEST(DeviceTickMovesRamp)
 
 	device_tick(dev, 3500);
 	device_read(dev, SPACE_INPUT, 0, 1, &out);
-	ASSERT_EQ(out == 30);
+	ASSERT_EQ(out, 30);
 	arena_release(arena);
 }
 
@@ -135,7 +135,7 @@ TEST(WritingFreezesRamp)
 	ASSERT_SUCCESS(device_write(dev, SPACE_HOLDING, 0, 1, &value));
 	device_tick(dev, 7000);
 	device_read(dev, SPACE_HOLDING, 0, 1, &out);
-	ASSERT_EQ(out == 500);
+	ASSERT_EQ(out, 500);
 	arena_release(arena);
 }
 
@@ -150,7 +150,7 @@ TEST(WriteToUndefinedAddressChangesNothing)
 	device_add_point(dev, &p);
 	ASSERT_FAILURE(device_write(dev, SPACE_HOLDING, 0, 2, values));
 	device_read(dev, SPACE_HOLDING, 0, 1, &out);
-	ASSERT_EQ(out == 7);
+	ASSERT_EQ(out, 7);
 	arena_release(arena);
 }
 
@@ -243,7 +243,7 @@ TEST(FaultExceptionDecisionUsesCodeAtHundredPercent)
 	{
 		fault_decision_t	d = decide(&set, &rng);
 
-		ASSERT_EQ(d.exception_code == EXC_SLAVE_DEVICE_BUSY);
+		ASSERT_EQ(d.exception_code, EXC_SLAVE_DEVICE_BUSY);
 		ASSERT_EQ(!d.drop && !d.disconnect && d.delay_ms == 0 && !d.corrupt);
 	}
 
@@ -337,7 +337,7 @@ TEST(FaultDecisionsAreDeterministicForSeed)
 		fault_decision_t	a = decide(&set, &first);
 		fault_decision_t	b = decide(&set, &second);
 
-		ASSERT_EQ(a.exception_code == b.exception_code);
+		ASSERT_EQ(a.exception_code, b.exception_code);
 	}
 
 	set.present = 0;
@@ -345,7 +345,7 @@ TEST(FaultDecisionsAreDeterministicForSeed)
 	rng_seed(&first, 4321);
 	rng_seed(&second, 4321);
 	for (u32 i = 0; i < 100; i++)
-		ASSERT_EQ(decide(&set, &first).corrupt == decide(&set, &second).corrupt);
+		ASSERT_EQ(decide(&set, &first).corrupt, decide(&set, &second).corrupt);
 
 	set.present = 0;
 	add_fault(&set, FAULT_DELAY, 100, 0, 50);
@@ -359,7 +359,7 @@ TEST(FaultDecisionsAreDeterministicForSeed)
 		fault_decision_t	b = decide(&set, &second);
 
 		ASSERT_EQ(a.drop == b.drop && a.disconnect == b.disconnect);
-		ASSERT_EQ(a.delay_ms == b.delay_ms);
+		ASSERT_EQ(a.delay_ms, b.delay_ms);
 	}
 }
 
@@ -372,19 +372,19 @@ TEST(FaultCorruptModeDefaultsToPduAndReportsConfiguredMode)
 	add_fault(&set, FAULT_CORRUPT, 0, 0, 100);
 	rng_seed(&rng, 1);
 	d = decide(&set, &rng);
-	ASSERT_EQ(d.corrupt == FAULT_CORRUPT_PDU);
+	ASSERT_EQ(d.corrupt, FAULT_CORRUPT_PDU);
 
 	set.by_kind[FAULT_CORRUPT].corrupt_mode = FAULT_CORRUPT_REGISTER;
 	d = decide(&set, &rng);
-	ASSERT_EQ(d.corrupt == FAULT_CORRUPT_REGISTER);
+	ASSERT_EQ(d.corrupt, FAULT_CORRUPT_REGISTER);
 
 	set.by_kind[FAULT_CORRUPT].corrupt_mode = FAULT_CORRUPT_CHECKSUM;
 	d = decide(&set, &rng);
-	ASSERT_EQ(d.corrupt == FAULT_CORRUPT_CHECKSUM);
+	ASSERT_EQ(d.corrupt, FAULT_CORRUPT_CHECKSUM);
 
 	set.by_kind[FAULT_CORRUPT].percent = 0;
 	d = decide(&set, &rng);
-	ASSERT_EQ(d.corrupt == FAULT_CORRUPT_NONE);
+	ASSERT_EQ(d.corrupt, FAULT_CORRUPT_NONE);
 }
 
 TEST(FaultRestartAndSensorDisconnectDoNotDrop)
@@ -444,7 +444,7 @@ TEST(FaultScheduleResetsOnKindAbsenceAndDefinitionChange)
 	add_scheduled_fault(&set, FAULT_DROP, steps, ARRAY_COUNT(steps), 7);
 	rng_seed(&rng, 4);
 	ASSERT_EQ(fault_decide_at(&set, &rng, &runtime, start + 100, start).drop);
-	ASSERT_EQ(state->remaining == 2);
+	ASSERT_EQ(state->remaining, 2);
 
 	/* Removing the kind clears its progress; re-adding arms from start again. */
 	set.present &= (u8)~FAULT_BIT(FAULT_DROP);
@@ -453,7 +453,7 @@ TEST(FaultScheduleResetsOnKindAbsenceAndDefinitionChange)
 	set.present |= FAULT_BIT(FAULT_DROP);
 	ASSERT_EQ(!fault_decide_at(&set, &rng, &runtime, start + 99, start).drop);
 	ASSERT_EQ(fault_decide_at(&set, &rng, &runtime, start + 100, start).drop);
-	ASSERT_EQ(state->remaining == 2);
+	ASSERT_EQ(state->remaining, 2);
 
 	/* A changed definition id restarts that kind's progress. */
 	set.by_kind[FAULT_DROP].schedule_id = 8;
@@ -499,7 +499,7 @@ TEST(DeviceRestartRestoresPointsAndClearsScheduleRuntime)
 	ASSERT_SUCCESS(device_write(dev, SPACE_HOLDING, 0, 1, &written));
 	device_tick(dev, 2000);
 	ASSERT_SUCCESS(device_read(dev, SPACE_INPUT, 1, 1, &out));
-	ASSERT_EQ(out == 10);
+	ASSERT_EQ(out, 10);
 
 	add_scheduled_fault(&dev->faults, FAULT_DROP, steps, ARRAY_COUNT(steps), 11);
 	{
@@ -519,18 +519,18 @@ TEST(DeviceRestartRestoresPointsAndClearsScheduleRuntime)
 	ASSERT_EQ(dev->message_count == 7 && dev->diag_exception_count == 3);
 	for (u32 i = 0; i < FAULT_KIND_COUNT; i++)
 	{
-		ASSERT_EQ(dev->fault_runtime.by_kind[i].schedule_id == 0);
-		ASSERT_EQ(dev->fault_runtime.by_kind[i].step == 0);
-		ASSERT_EQ(dev->fault_runtime.by_kind[i].remaining == 0);
+		ASSERT_EQ(dev->fault_runtime.by_kind[i].schedule_id, 0);
+		ASSERT_EQ(dev->fault_runtime.by_kind[i].step, 0);
+		ASSERT_EQ(dev->fault_runtime.by_kind[i].remaining, 0);
 	}
 
 	ASSERT_SUCCESS(device_read(dev, SPACE_HOLDING, 0, 1, &out));
-	ASSERT_EQ(out == 10);
+	ASSERT_EQ(out, 10);
 	ASSERT_SUCCESS(device_read(dev, SPACE_INPUT, 1, 1, &out));
-	ASSERT_EQ(out == 0);
+	ASSERT_EQ(out, 0);
 	device_tick(dev, 6000);
 	ASSERT_SUCCESS(device_read(dev, SPACE_INPUT, 1, 1, &out));
-	ASSERT_EQ(out == 10);
+	ASSERT_EQ(out, 10);
 	arena_release(arena);
 }
 
@@ -573,12 +573,12 @@ TEST(FileRecordStoreAndRead)
 	u16		data[] = { 0x1234, 0x5678, 0x0009 };
 	u16		out[3] = { 0, 0, 0 };
 
-	ASSERT_EQ(device_add_file_record(dev, 1, 0, 2, data) == NULL);
-	ASSERT_EQ(device_add_file_record(dev, 1, 10, 1, data + 2) == NULL);
+	ASSERT_EQ(device_add_file_record(dev, 1, 0, 2, data), NULL);
+	ASSERT_EQ(device_add_file_record(dev, 1, 10, 1, data + 2), NULL);
 	ASSERT_SUCCESS(device_read_file_records(dev, 1, 0, 2, out));
 	ASSERT_EQ(out[0] == 0x1234 && out[1] == 0x5678);
 	ASSERT_SUCCESS(device_read_file_records(dev, 1, 10, 1, out));
-	ASSERT_EQ(out[0] == 0x0009);
+	ASSERT_EQ(out[0], 0x0009);
 	ASSERT_FAILURE(device_read_file_records(dev, 1, 2, 1, out));	/* undefined */
 	ASSERT_FAILURE(device_read_file_records(dev, 2, 0, 1, out));	/* unknown file */
 	arena_release(arena);
@@ -590,7 +590,7 @@ TEST(FileRecordRejectsOverlapAndBadRange)
 	device_t*	dev   = fresh_device(arena);
 	u16		data[] = { 1, 2, 3 };
 
-	ASSERT_EQ(device_add_file_record(dev, 4, 5, 2, data) == NULL);
+	ASSERT_EQ(device_add_file_record(dev, 4, 5, 2, data), NULL);
 	ASSERT_FAILURE(device_add_file_record(dev, 4, 6, 1, data) == NULL);	/* overlap */
 	ASSERT_FAILURE(device_add_file_record(dev, 4, 0x270F, 2, data) == NULL);/* past 9999 */
 	ASSERT_FAILURE(device_add_file_record(dev, 4, 0, 0, data) == NULL);
@@ -605,8 +605,8 @@ TEST(FileRecordReadSpansMultipleSegments)
 	u16		data2[] = { 0x3333, 0x4444 };
 	u16		out[4]  = { 0, 0, 0, 0 };
 
-	ASSERT_EQ(device_add_file_record(dev, 1, 0, 2, data1) == NULL);
-	ASSERT_EQ(device_add_file_record(dev, 1, 2, 2, data2) == NULL);
+	ASSERT_EQ(device_add_file_record(dev, 1, 0, 2, data1), NULL);
+	ASSERT_EQ(device_add_file_record(dev, 1, 2, 2, data2), NULL);
 	ASSERT_SUCCESS(device_read_file_records(dev, 1, 0, 4, out));
 	ASSERT_EQ(out[0] == 0x1111 && out[1] == 0x2222 && out[2] == 0x3333 && out[3] == 0x4444);
 	arena_release(arena);
@@ -619,12 +619,12 @@ TEST(FileRecordStorageLimits)
 	u16		value = 1;
 
 	for (u32 i = 0; i < DEVICE_MAX_FILES; i++)
-		ASSERT_EQ(device_add_file_record(dev, (u16)(i + 1), 0, 1, &value) == NULL);
+		ASSERT_EQ(device_add_file_record(dev, (u16)(i + 1), 0, 1, &value), NULL);
 	ASSERT_FAILURE(device_add_file_record(dev, 99, 0, 1, &value) == NULL);
 
 	dev = fresh_device(arena);
 	for (u32 i = 0; i < DEVICE_MAX_FILE_SEGMENTS; i++)
-		ASSERT_EQ(device_add_file_record(dev, 1, (u16)(i * 2), 1, &value) == NULL);
+		ASSERT_EQ(device_add_file_record(dev, 1, (u16)(i * 2), 1, &value), NULL);
 	ASSERT_FAILURE(device_add_file_record(dev, 1, 200, 1, &value) == NULL);
 	arena_release(arena);
 }
@@ -637,7 +637,7 @@ TEST(FileRecordWriteAndReadBack)
 	u16		next[] = { 0xAAAA, 0xBBBB };
 	u16		out[3] = { 0, 0, 0 };
 
-	ASSERT_EQ(device_add_file_record(dev, 1, 0, 3, data) == NULL);
+	ASSERT_EQ(device_add_file_record(dev, 1, 0, 3, data), NULL);
 	ASSERT_SUCCESS(device_write_file_records(dev, 1, 1, 2, next));
 	ASSERT_SUCCESS(device_read_file_records(dev, 1, 0, 3, out));
 	ASSERT_EQ(out[0] == 0x1111 && out[1] == 0xAAAA && out[2] == 0xBBBB);
@@ -652,7 +652,7 @@ TEST(FileRecordWriteRejectsUndefinedAndLeavesUnchanged)
 	u16		next[] = { 0xAAAA, 0xBBBB };
 	u16		out[2] = { 0, 0 };
 
-	ASSERT_EQ(device_add_file_record(dev, 1, 0, 2, data) == NULL);
+	ASSERT_EQ(device_add_file_record(dev, 1, 0, 2, data), NULL);
 	ASSERT_FAILURE(device_write_file_records(dev, 2, 0, 1, next));	/* unknown file */
 	ASSERT_FAILURE(device_write_file_records(dev, 1, 2, 1, next));	/* undefined record */
 	ASSERT_FAILURE(device_write_file_records(dev, 1, 1, 2, next));	/* spans undefined */
@@ -670,8 +670,8 @@ TEST(FileRecordWriteSpansMultipleSegments)
 	u16		next[]  = { 0xAAAA, 0xBBBB, 0xCCCC, 0xDDDD };
 	u16		out[4]  = { 0, 0, 0, 0 };
 
-	ASSERT_EQ(device_add_file_record(dev, 1, 0, 2, data1) == NULL);
-	ASSERT_EQ(device_add_file_record(dev, 1, 2, 2, data2) == NULL);
+	ASSERT_EQ(device_add_file_record(dev, 1, 0, 2, data1), NULL);
+	ASSERT_EQ(device_add_file_record(dev, 1, 2, 2, data2), NULL);
 	ASSERT_SUCCESS(device_write_file_records(dev, 1, 0, 4, next));
 	ASSERT_SUCCESS(device_read_file_records(dev, 1, 0, 4, out));
 	ASSERT_EQ(out[0] == 0xAAAA && out[1] == 0xBBBB && out[2] == 0xCCCC && out[3] == 0xDDDD);
@@ -685,8 +685,8 @@ TEST(FileRecordCanWriteChecksDefinedRange)
 	u16		data1[] = { 0x1111, 0x2222 };
 	u16		data2[] = { 0x3333, 0x4444 };
 
-	ASSERT_EQ(device_add_file_record(dev, 1, 0, 2, data1) == NULL);
-	ASSERT_EQ(device_add_file_record(dev, 1, 2, 2, data2) == NULL);
+	ASSERT_EQ(device_add_file_record(dev, 1, 0, 2, data1), NULL);
+	ASSERT_EQ(device_add_file_record(dev, 1, 2, 2, data2), NULL);
 	ASSERT_SUCCESS(device_can_write_file_records(dev, 1, 0, 4));
 	ASSERT_FAILURE(device_can_write_file_records(dev, 1, 1, 4));
 	ASSERT_FAILURE(device_can_write_file_records(dev, 2, 0, 1));
@@ -703,13 +703,13 @@ TEST(FifoQueueStoreAndRead)
 	u16		out[3] = { 0, 0, 0 };
 	u16		count  = 0xFFFF;
 
-	ASSERT_EQ(device_add_fifo(dev, 10, 3, data) == NULL);
-	ASSERT_EQ(device_add_fifo(dev, 20, 0, none) == NULL);
+	ASSERT_EQ(device_add_fifo(dev, 10, 3, data), NULL);
+	ASSERT_EQ(device_add_fifo(dev, 20, 0, none), NULL);
 	ASSERT_SUCCESS(device_read_fifo(dev, 10, &count, out));
-	ASSERT_EQ(count == 3);
+	ASSERT_EQ(count, 3);
 	ASSERT_EQ(out[0] == 0x1234 && out[1] == 0x5678 && out[2] == 0x0003);
 	ASSERT_SUCCESS(device_read_fifo(dev, 20, &count, out));
-	ASSERT_EQ(count == 0);
+	ASSERT_EQ(count, 0);
 	ASSERT_FAILURE(device_read_fifo(dev, 11, &count, out));
 	arena_release(arena);
 }
@@ -722,7 +722,7 @@ TEST(FifoQueueReadIsNonDestructive)
 	u16		out[2] = { 0, 0 };
 	u16		count  = 0;
 
-	ASSERT_EQ(device_add_fifo(dev, 1, 2, data) == NULL);
+	ASSERT_EQ(device_add_fifo(dev, 1, 2, data), NULL);
 	ASSERT_SUCCESS(device_read_fifo(dev, 1, &count, out));
 	ASSERT_EQ(count == 2 && out[0] == 1 && out[1] == 2);
 	out[0] = out[1] = 0;
@@ -743,12 +743,12 @@ TEST(FifoQueueRejectsDuplicateTooManyAndTooLarge)
 		data[i] = (u16)i;
 
 	ASSERT_FAILURE(device_add_fifo(dev, 1, DEVICE_MAX_FIFO_VALUES + 1, data) == NULL);
-	ASSERT_EQ(device_add_fifo(dev, 1, DEVICE_MAX_FIFO_VALUES, data) == NULL);
+	ASSERT_EQ(device_add_fifo(dev, 1, DEVICE_MAX_FIFO_VALUES, data), NULL);
 	ASSERT_FAILURE(device_add_fifo(dev, 1, 0, &one) == NULL);
 
 	dev = fresh_device(arena);
 	for (u32 i = 0; i < DEVICE_MAX_FIFOS; i++)
-		ASSERT_EQ(device_add_fifo(dev, (u16)i, 1, &one) == NULL);
+		ASSERT_EQ(device_add_fifo(dev, (u16)i, 1, &one), NULL);
 	ASSERT_FAILURE(device_add_fifo(dev, 99, 1, &one) == NULL);
 	arena_release(arena);
 }
@@ -762,13 +762,13 @@ TEST(CanopenObjectStoreFindReadAndWrite)
 	u8			next[] = { 0xAA, 0xBB };
 	const device_canopen_object_t* obj = NULL;
 
-	ASSERT_EQ(device_add_canopen_object(dev, 5, 0x6041, 0, sizeof(data), data) == NULL);
-	ASSERT_EQ(dev->canopen_object_count == 1);
+	ASSERT_EQ(device_add_canopen_object(dev, 5, 0x6041, 0, sizeof(data), data), NULL);
+	ASSERT_EQ(dev->canopen_object_count, 1);
 	obj = device_find_canopen_object(dev, 5, 0x6041, 0);
 	ASSERT_SUCCESS(obj != NULL);
 	ASSERT_EQ(obj->node_id == 5 && obj->index == 0x6041 && obj->subindex == 0);
-	ASSERT_EQ(obj->length == sizeof(data));
-	ASSERT_EQ(memcmp(obj->data, data, sizeof(data)) == 0);
+	ASSERT_EQ(obj->length, sizeof(data));
+	ASSERT_EQ(obj->data, data, sizeof(data));
 	ASSERT_SUCCESS(device_find_canopen_object(dev, 5, 0x6041, 1) == NULL);
 	ASSERT_SUCCESS(device_find_canopen_object(dev, 6, 0x6041, 0) == NULL);
 
@@ -788,14 +788,14 @@ TEST(CanopenObjectReadWriteRejectOutOfRange)
 	u8		in[]   = { 9, 9, 9 };
 	u8		out[3] = { 0, 0, 0 };
 
-	ASSERT_EQ(device_add_canopen_object(dev, 1, 0, 0, sizeof(data), data) == NULL);
+	ASSERT_EQ(device_add_canopen_object(dev, 1, 0, 0, sizeof(data), data), NULL);
 	ASSERT_FAILURE(device_canopen_read(dev, 2, 0, 0, 0, 1, out));
 	ASSERT_FAILURE(device_canopen_write(dev, 2, 0, 0, 0, 1, in));
 	ASSERT_FAILURE(device_canopen_read(dev, 1, 0, 0, 2, 2, out));
 	ASSERT_FAILURE(device_canopen_write(dev, 1, 0, 0, 2, 2, in));
 	ASSERT_FAILURE(device_canopen_read(dev, 1, 0, 0, 4, 0, out));
 	ASSERT_SUCCESS(device_canopen_read(dev, 1, 0, 0, 2, 1, out));
-	ASSERT_EQ(out[0] == 3);
+	ASSERT_EQ(out[0], 3);
 	ASSERT_SUCCESS(device_canopen_write(dev, 1, 0, 0, 3, 0, in));	/* empty range at the end */
 	ASSERT_SUCCESS(device_canopen_read(dev, 1, 0, 0, 0, 3, out));
 	ASSERT_EQ(out[0] == 1 && out[1] == 2 && out[2] == 3);
@@ -814,14 +814,14 @@ TEST(CanopenObjectRejectsDuplicatesAndBounds)
 	ASSERT_FAILURE(device_add_canopen_object(dev, 128, 0, 0, 1, &one) == NULL);
 	ASSERT_FAILURE(device_add_canopen_object(dev, 1, 0, 0, 0, &one) == NULL);
 	ASSERT_FAILURE(device_add_canopen_object(dev, 1, 0, 0, DEVICE_MAX_CANOPEN_OBJECT_BYTES + 1, data) == NULL);
-	ASSERT_EQ(device_add_canopen_object(dev, 1, 0, 0, DEVICE_MAX_CANOPEN_OBJECT_BYTES, data) == NULL);
+	ASSERT_EQ(device_add_canopen_object(dev, 1, 0, 0, DEVICE_MAX_CANOPEN_OBJECT_BYTES, data), NULL);
 	ASSERT_FAILURE(device_add_canopen_object(dev, 1, 0, 0, 1, &one) == NULL);	/* duplicate */
-	ASSERT_EQ(device_add_canopen_object(dev, 1, 0, 1, 1, &one) == NULL);
-	ASSERT_EQ(device_add_canopen_object(dev, 2, 0, 0, 1, &one) == NULL);
+	ASSERT_EQ(device_add_canopen_object(dev, 1, 0, 1, 1, &one), NULL);
+	ASSERT_EQ(device_add_canopen_object(dev, 2, 0, 0, 1, &one), NULL);
 
 	dev = fresh_device(arena);
 	for (u32 i = 0; i < DEVICE_MAX_CANOPEN_OBJECTS; i++)
-		ASSERT_EQ(device_add_canopen_object(dev, 1, (u16)i, 0, 1, &one) == NULL);
+		ASSERT_EQ(device_add_canopen_object(dev, 1, (u16)i, 0, 1, &one), NULL);
 	ASSERT_FAILURE(device_add_canopen_object(dev, 1, 1000, 0, 1, &one) == NULL);
 	arena_release(arena);
 }
@@ -881,14 +881,14 @@ TEST(EncodeFloat32PreservesNonFiniteAndMapsOutOfRange)
 	u32	raw  = 0;
 	f32	real = 0;
 
-	ASSERT_EQ(encode_value(VT_F32, WORDS_HIGH_FIRST, BYTES_BIG, NAN, w) == 2);
+	ASSERT_EQ(encode_value(VT_F32, WORDS_HIGH_FIRST, BYTES_BIG, NAN, w), 2);
 	raw = ((u32)w[0] << 16) | w[1];
 	memcpy(&real, &raw, sizeof(real));
 	ASSERT_EQ(isnan(real));
 
 	for (u32 i = 0; i < ARRAY_COUNT(cases); i++)
 	{
-		ASSERT_EQ(encode_value(VT_F32, WORDS_HIGH_FIRST, BYTES_BIG, cases[i].in, w) == 2);
+		ASSERT_EQ(encode_value(VT_F32, WORDS_HIGH_FIRST, BYTES_BIG, cases[i].in, w), 2);
 		ASSERT_EQ(w[0] == cases[i].high && w[1] == 0x0000);
 	}
 
@@ -920,7 +920,7 @@ TEST(EncodeIntegersClampRoundAndBoolIsOneBit)
 	{
 		u16	w[4] = { 0, 0, 0, 0 };
 
-		ASSERT_EQ(encode_value(cases[i].type, WORDS_HIGH_FIRST, BYTES_BIG, cases[i].in, w) ==
+		ASSERT_EQ(encode_value(cases[i].type, WORDS_HIGH_FIRST, BYTES_BIG, cases[i].in, w),
 			  value_width(cases[i].type));
 		ASSERT_EQ(w[0] == cases[i].w0 && w[1] == cases[i].w1);
 	}
@@ -932,12 +932,12 @@ check_value_round_trip(value_type_t type, word_order_t order, byte_order_t bytes
 	u16	words[4] = { 0 };
 	f64	decoded = 0;
 
-	ASSERT_EQ(encode_value(type, order, bytes, value, words) == value_width(type));
+	ASSERT_EQ(encode_value(type, order, bytes, value, words), value_width(type));
 	decoded = decode_value(type, order, bytes, words);
 	if (isnan(value))
 		ASSERT_EQ(isnan(decoded));
 	else
-		ASSERT_EQ(decoded == value);
+		ASSERT_EQ(decoded, value);
 }
 
 TEST(DecodeValueRoundTripsEveryTypeWordOrderAndByteOrder)
@@ -973,28 +973,28 @@ TEST(EncodeValueMatchesTheFourCommonThirtyTwoBitLayouts)
 	u16	w[4] = { 0 };
 
 	/* 1.5f = 0x3FC00000: ABCD = 3F C0 00 00 */
-	ASSERT_EQ(encode_value(VT_F32, WORDS_HIGH_FIRST, BYTES_BIG, 1.5, w) == 2);
+	ASSERT_EQ(encode_value(VT_F32, WORDS_HIGH_FIRST, BYTES_BIG, 1.5, w), 2);
 	ASSERT_EQ(w[0] == 0x3FC0 && w[1] == 0x0000);
-	ASSERT_EQ(encode_value(VT_F32, WORDS_LOW_FIRST, BYTES_BIG, 1.5, w) == 2);
+	ASSERT_EQ(encode_value(VT_F32, WORDS_LOW_FIRST, BYTES_BIG, 1.5, w), 2);
 	ASSERT_EQ(w[0] == 0x0000 && w[1] == 0x3FC0);
-	ASSERT_EQ(encode_value(VT_F32, WORDS_HIGH_FIRST, BYTES_LITTLE, 1.5, w) == 2);
+	ASSERT_EQ(encode_value(VT_F32, WORDS_HIGH_FIRST, BYTES_LITTLE, 1.5, w), 2);
 	ASSERT_EQ(w[0] == 0xC03F && w[1] == 0x0000);
-	ASSERT_EQ(encode_value(VT_F32, WORDS_LOW_FIRST, BYTES_LITTLE, 1.5, w) == 2);
+	ASSERT_EQ(encode_value(VT_F32, WORDS_LOW_FIRST, BYTES_LITTLE, 1.5, w), 2);
 	ASSERT_EQ(w[0] == 0x0000 && w[1] == 0xC03F);
 
 	/* 0x12345678: ABCD, CDAB, BADC, DCBA */
-	ASSERT_EQ(encode_value(VT_U32, WORDS_HIGH_FIRST, BYTES_BIG, 0x12345678, w) == 2);
+	ASSERT_EQ(encode_value(VT_U32, WORDS_HIGH_FIRST, BYTES_BIG, 0x12345678, w), 2);
 	ASSERT_EQ(w[0] == 0x1234 && w[1] == 0x5678);
-	ASSERT_EQ(encode_value(VT_U32, WORDS_LOW_FIRST, BYTES_BIG, 0x12345678, w) == 2);
+	ASSERT_EQ(encode_value(VT_U32, WORDS_LOW_FIRST, BYTES_BIG, 0x12345678, w), 2);
 	ASSERT_EQ(w[0] == 0x5678 && w[1] == 0x1234);
-	ASSERT_EQ(encode_value(VT_U32, WORDS_HIGH_FIRST, BYTES_LITTLE, 0x12345678, w) == 2);
+	ASSERT_EQ(encode_value(VT_U32, WORDS_HIGH_FIRST, BYTES_LITTLE, 0x12345678, w), 2);
 	ASSERT_EQ(w[0] == 0x3412 && w[1] == 0x7856);
-	ASSERT_EQ(encode_value(VT_U32, WORDS_LOW_FIRST, BYTES_LITTLE, 0x12345678, w) == 2);
+	ASSERT_EQ(encode_value(VT_U32, WORDS_LOW_FIRST, BYTES_LITTLE, 0x12345678, w), 2);
 	ASSERT_EQ(w[0] == 0x7856 && w[1] == 0x3412);
 
 	/* 16-bit: only the byte order matters */
-	ASSERT_EQ(encode_value(VT_U16, WORDS_LOW_FIRST, BYTES_LITTLE, 0x1234, w) == 1);
-	ASSERT_EQ(w[0] == 0x3412);
+	ASSERT_EQ(encode_value(VT_U16, WORDS_LOW_FIRST, BYTES_LITTLE, 0x1234, w), 1);
+	ASSERT_EQ(w[0], 0x3412);
 }
 
 TEST(EncodeBitsLaysOutSixtyFourBitValuesInEveryOrder)
@@ -1004,16 +1004,16 @@ TEST(EncodeBitsLaysOutSixtyFourBitValuesInEveryOrder)
 
 	encode_bits(4, WORDS_HIGH_FIRST, BYTES_BIG, raw, w);
 	ASSERT_EQ(w[0] == 0x0102 && w[1] == 0x0304 && w[2] == 0x0506 && w[3] == 0x0708);
-	ASSERT_EQ(decode_bits(4, WORDS_HIGH_FIRST, BYTES_BIG, w) == raw);
+	ASSERT_EQ(decode_bits(4, WORDS_HIGH_FIRST, BYTES_BIG, w), raw);
 	encode_bits(4, WORDS_LOW_FIRST, BYTES_BIG, raw, w);
 	ASSERT_EQ(w[0] == 0x0708 && w[1] == 0x0506 && w[2] == 0x0304 && w[3] == 0x0102);
-	ASSERT_EQ(decode_bits(4, WORDS_LOW_FIRST, BYTES_BIG, w) == raw);
+	ASSERT_EQ(decode_bits(4, WORDS_LOW_FIRST, BYTES_BIG, w), raw);
 	encode_bits(4, WORDS_HIGH_FIRST, BYTES_LITTLE, raw, w);
 	ASSERT_EQ(w[0] == 0x0201 && w[1] == 0x0403 && w[2] == 0x0605 && w[3] == 0x0807);
-	ASSERT_EQ(decode_bits(4, WORDS_HIGH_FIRST, BYTES_LITTLE, w) == raw);
+	ASSERT_EQ(decode_bits(4, WORDS_HIGH_FIRST, BYTES_LITTLE, w), raw);
 	encode_bits(4, WORDS_LOW_FIRST, BYTES_LITTLE, raw, w);
 	ASSERT_EQ(w[0] == 0x0807 && w[1] == 0x0605 && w[2] == 0x0403 && w[3] == 0x0201);
-	ASSERT_EQ(decode_bits(4, WORDS_LOW_FIRST, BYTES_LITTLE, w) == raw);
+	ASSERT_EQ(decode_bits(4, WORDS_LOW_FIRST, BYTES_LITTLE, w), raw);
 }
 
 TEST(Encode64BitIntegersClampAndFloat64KeepsNonFinite)
@@ -1021,15 +1021,15 @@ TEST(Encode64BitIntegersClampAndFloat64KeepsNonFinite)
 	u16	w[4] = { 0 };
 
 	encode_value(VT_U64, WORDS_HIGH_FIRST, BYTES_BIG, -5, w);
-	ASSERT_EQ(decode_bits(4, WORDS_HIGH_FIRST, BYTES_BIG, w) == 0);
+	ASSERT_EQ(decode_bits(4, WORDS_HIGH_FIRST, BYTES_BIG, w), 0);
 	encode_value(VT_U64, WORDS_HIGH_FIRST, BYTES_BIG, 1e30, w);
-	ASSERT_EQ(decode_bits(4, WORDS_HIGH_FIRST, BYTES_BIG, w) == UINT64_MAX);
+	ASSERT_EQ(decode_bits(4, WORDS_HIGH_FIRST, BYTES_BIG, w), UINT64_MAX);
 	encode_value(VT_U64, WORDS_HIGH_FIRST, BYTES_BIG, NAN, w);
-	ASSERT_EQ(decode_bits(4, WORDS_HIGH_FIRST, BYTES_BIG, w) == 0);
+	ASSERT_EQ(decode_bits(4, WORDS_HIGH_FIRST, BYTES_BIG, w), 0);
 	encode_value(VT_S64, WORDS_HIGH_FIRST, BYTES_BIG, 1e30, w);
-	ASSERT_EQ(decode_bits(4, WORDS_HIGH_FIRST, BYTES_BIG, w) == (u64)INT64_MAX);
+	ASSERT_EQ(decode_bits(4, WORDS_HIGH_FIRST, BYTES_BIG, w), (u64)INT64_MAX);
 	encode_value(VT_S64, WORDS_HIGH_FIRST, BYTES_BIG, -1e30, w);
-	ASSERT_EQ(decode_bits(4, WORDS_HIGH_FIRST, BYTES_BIG, w) == (u64)INT64_MIN);
+	ASSERT_EQ(decode_bits(4, WORDS_HIGH_FIRST, BYTES_BIG, w), (u64)INT64_MIN);
 	encode_value(VT_F64, WORDS_HIGH_FIRST, BYTES_BIG, -INFINITY, w);
 	ASSERT_EQ(isinf(decode_value(VT_F64, WORDS_HIGH_FIRST, BYTES_BIG, w)));
 	/* 1.0 = 0x3FF0000000000000 */
@@ -1041,29 +1041,29 @@ TEST(DecodeValueHandlesNonFiniteAndWordOrder)
 {
 	u16	words[4] = { 0x1234, 0x5678 };
 
-	ASSERT_EQ(decode_value(VT_U32, WORDS_HIGH_FIRST, BYTES_BIG, words) == 0x12345678u);
-	ASSERT_EQ(decode_value(VT_S32, WORDS_HIGH_FIRST, BYTES_BIG, words) == 0x12345678);
+	ASSERT_EQ(decode_value(VT_U32, WORDS_HIGH_FIRST, BYTES_BIG, words), 0x12345678u);
+	ASSERT_EQ(decode_value(VT_S32, WORDS_HIGH_FIRST, BYTES_BIG, words), 0x12345678);
 	words[0] = 0x5678;
 	words[1] = 0x1234;
-	ASSERT_EQ(decode_value(VT_U32, WORDS_LOW_FIRST, BYTES_BIG, words) == 0x12345678u);
-	ASSERT_EQ(decode_value(VT_S32, WORDS_LOW_FIRST, BYTES_BIG, words) == 0x12345678);
+	ASSERT_EQ(decode_value(VT_U32, WORDS_LOW_FIRST, BYTES_BIG, words), 0x12345678u);
+	ASSERT_EQ(decode_value(VT_S32, WORDS_LOW_FIRST, BYTES_BIG, words), 0x12345678);
 
 	words[0] = 0xFFFF;
 	words[1] = 0xFFFF;
-	ASSERT_EQ(decode_value(VT_U16, WORDS_HIGH_FIRST, BYTES_BIG, words) == 65535);
-	ASSERT_EQ(decode_value(VT_S16, WORDS_HIGH_FIRST, BYTES_BIG, words) == -1);
-	ASSERT_EQ(decode_value(VT_U32, WORDS_HIGH_FIRST, BYTES_BIG, words) == 4294967295u);
-	ASSERT_EQ(decode_value(VT_S32, WORDS_HIGH_FIRST, BYTES_BIG, words) == -1);
-	ASSERT_EQ(decode_value(VT_BOOL, WORDS_HIGH_FIRST, BYTES_BIG, words) == 1);
+	ASSERT_EQ(decode_value(VT_U16, WORDS_HIGH_FIRST, BYTES_BIG, words), 65535);
+	ASSERT_EQ(decode_value(VT_S16, WORDS_HIGH_FIRST, BYTES_BIG, words), -1);
+	ASSERT_EQ(decode_value(VT_U32, WORDS_HIGH_FIRST, BYTES_BIG, words), 4294967295u);
+	ASSERT_EQ(decode_value(VT_S32, WORDS_HIGH_FIRST, BYTES_BIG, words), -1);
+	ASSERT_EQ(decode_value(VT_BOOL, WORDS_HIGH_FIRST, BYTES_BIG, words), 1);
 	words[0] = 0;
-	ASSERT_EQ(decode_value(VT_BOOL, WORDS_HIGH_FIRST, BYTES_BIG, words) == 0);
+	ASSERT_EQ(decode_value(VT_BOOL, WORDS_HIGH_FIRST, BYTES_BIG, words), 0);
 
-	ASSERT_EQ(encode_value(VT_F32, WORDS_HIGH_FIRST, BYTES_BIG, NAN, words) == 2);
+	ASSERT_EQ(encode_value(VT_F32, WORDS_HIGH_FIRST, BYTES_BIG, NAN, words), 2);
 	ASSERT_EQ(isnan(decode_value(VT_F32, WORDS_HIGH_FIRST, BYTES_BIG, words)));
-	ASSERT_EQ(encode_value(VT_F32, WORDS_LOW_FIRST, BYTES_BIG, INFINITY, words) == 2);
+	ASSERT_EQ(encode_value(VT_F32, WORDS_LOW_FIRST, BYTES_BIG, INFINITY, words), 2);
 	ASSERT_EQ(isinf(decode_value(VT_F32, WORDS_LOW_FIRST, BYTES_BIG, words)));
 	ASSERT_EQ(decode_value(VT_F32, WORDS_LOW_FIRST, BYTES_BIG, words) > 0);
-	ASSERT_EQ(encode_value(VT_F32, WORDS_LOW_FIRST, BYTES_BIG, -INFINITY, words) == 2);
+	ASSERT_EQ(encode_value(VT_F32, WORDS_LOW_FIRST, BYTES_BIG, -INFINITY, words), 2);
 	ASSERT_EQ(isinf(decode_value(VT_F32, WORDS_LOW_FIRST, BYTES_BIG, words)));
 	ASSERT_EQ(decode_value(VT_F32, WORDS_LOW_FIRST, BYTES_BIG, words) < 0);
 }
@@ -1077,7 +1077,7 @@ TEST(DevicePointAccessOnlyAtFirstAddress)
 	val_t		out   = { 0 };
 	u16		words[2];
 
-	ASSERT_EQ(device_add_point(dev, &p) == NULL);
+	ASSERT_EQ(device_add_point(dev, &p), NULL);
 
 	ASSERT_SUCCESS(device_get_point(dev, SPACE_HOLDING, 10, &out));
 	ASSERT_EQ(out.type == VAL_NUM && out.n == 0x11223344u);
@@ -1102,15 +1102,15 @@ TEST(DeviceFindPointMatchesFirstAddressOnly)
 	point_t		wide  = static_point(SPACE_HOLDING, 10, VT_U32, 0x11223344u);
 	point_t		next  = static_point(SPACE_HOLDING, 12, VT_U16, 5);
 
-	ASSERT_EQ(device_add_point(dev, &wide) == NULL);
-	ASSERT_EQ(device_add_point(dev, &next) == NULL);
-	ASSERT_EQ(device_find_point(dev, SPACE_HOLDING, 10) == 0);
-	ASSERT_EQ(device_find_point(dev, SPACE_HOLDING, 12) == 1);
-	ASSERT_EQ(device_find_point(dev, SPACE_HOLDING, 11) == DEVICE_MAX_POINTS);
-	ASSERT_EQ(device_find_point(dev, SPACE_HOLDING, 9) == DEVICE_MAX_POINTS);
-	ASSERT_EQ(device_find_point(dev, SPACE_INPUT, 10) == DEVICE_MAX_POINTS);
-	ASSERT_EQ(device_find_point(dev, SPACE_HOLDING, ADDRESS_SPACE_SIZE) == DEVICE_MAX_POINTS);
-	ASSERT_EQ(device_find_point(dev, (space_kind_t)SPACE_COUNT, 0) == DEVICE_MAX_POINTS);
+	ASSERT_EQ(device_add_point(dev, &wide), NULL);
+	ASSERT_EQ(device_add_point(dev, &next), NULL);
+	ASSERT_EQ(device_find_point(dev, SPACE_HOLDING, 10), 0);
+	ASSERT_EQ(device_find_point(dev, SPACE_HOLDING, 12), 1);
+	ASSERT_EQ(device_find_point(dev, SPACE_HOLDING, 11), DEVICE_MAX_POINTS);
+	ASSERT_EQ(device_find_point(dev, SPACE_HOLDING, 9), DEVICE_MAX_POINTS);
+	ASSERT_EQ(device_find_point(dev, SPACE_INPUT, 10), DEVICE_MAX_POINTS);
+	ASSERT_EQ(device_find_point(dev, SPACE_HOLDING, ADDRESS_SPACE_SIZE), DEVICE_MAX_POINTS);
+	ASSERT_EQ(device_find_point(dev, (space_kind_t)SPACE_COUNT, 0), DEVICE_MAX_POINTS);
 	arena_release(arena);
 }
 
@@ -1125,8 +1125,8 @@ TEST(DevicePointAccessEnforcesValueTypes)
 	val_t		bad     = { .type = (val_type_t)99, .n = 1 };
 	val_t		out     = { 0 };
 
-	ASSERT_EQ(device_add_point(dev, &coil) == NULL);
-	ASSERT_EQ(device_add_point(dev, &reg) == NULL);
+	ASSERT_EQ(device_add_point(dev, &coil), NULL);
+	ASSERT_EQ(device_add_point(dev, &reg), NULL);
 
 	ASSERT_SUCCESS(device_get_point(dev, SPACE_COIL, 1, &out));
 	ASSERT_EQ(out.type == VAL_BOOL && !out.b && out.n == 0);
@@ -1157,17 +1157,17 @@ TEST(MasterWriteRejectsMachinePoint)
 	u16		words[2] = { 1, 0 };
 
 	p.kind = POINT_MACHINE;
-	ASSERT_EQ(device_add_point(dev, &p) == NULL);
-	ASSERT_EQ(dev->points[0].kind == POINT_MACHINE);
+	ASSERT_EQ(device_add_point(dev, &p), NULL);
+	ASSERT_EQ(dev->points[0].kind, POINT_MACHINE);
 
 	ASSERT_SUCCESS(device_set_point(dev, SPACE_HOLDING, 0, &in));
-	ASSERT_EQ(dev->points[0].kind == POINT_MACHINE);
+	ASSERT_EQ(dev->points[0].kind, POINT_MACHINE);
 	ASSERT_SUCCESS(device_get_point(dev, SPACE_HOLDING, 0, &out));
 	ASSERT_EQ(out.type == VAL_NUM && out.n == 100);
 
 	ASSERT_FAILURE(device_write(dev, SPACE_HOLDING, 0, 2, words));
 	ASSERT_FAILURE(device_range_writable(dev, SPACE_HOLDING, 0, 2));
-	ASSERT_EQ(dev->points[0].kind == POINT_MACHINE);
+	ASSERT_EQ(dev->points[0].kind, POINT_MACHINE);
 	ASSERT_SUCCESS(device_get_point(dev, SPACE_HOLDING, 0, &out));
 	ASSERT_EQ(out.type == VAL_NUM && out.n == 100);
 	device_tick(dev, 5000);
@@ -1190,22 +1190,22 @@ TEST(MasterWriteRejectsRangeContainingMachinePoint)
 	ramp.ramp = (ramp_params_t){ .from = 0, .to = 100, .step = 10,
 				     .every_ms = 1000, .mode = RAMP_WRAP };
 	machine.kind = POINT_MACHINE;
-	ASSERT_EQ(device_add_point(dev, &ramp) == NULL);
-	ASSERT_EQ(device_add_point(dev, &machine) == NULL);
-	ASSERT_EQ(device_add_point(dev, &fixed) == NULL);
+	ASSERT_EQ(device_add_point(dev, &ramp), NULL);
+	ASSERT_EQ(device_add_point(dev, &machine), NULL);
+	ASSERT_EQ(device_add_point(dev, &fixed), NULL);
 
 	ASSERT_FAILURE(device_write(dev, SPACE_HOLDING, 0, 3, words));
-	ASSERT_EQ(dev->points[0].kind == POINT_RAMP);
-	ASSERT_EQ(dev->points[1].kind == POINT_MACHINE);
-	ASSERT_EQ(dev->points[2].kind == POINT_STATIC);
+	ASSERT_EQ(dev->points[0].kind, POINT_RAMP);
+	ASSERT_EQ(dev->points[1].kind, POINT_MACHINE);
+	ASSERT_EQ(dev->points[2].kind, POINT_STATIC);
 	ASSERT_SUCCESS(device_read(dev, SPACE_HOLDING, 0, 3, out));
 	ASSERT_EQ(out[0] == 0 && out[1] == 0 && out[2] == 0);
 
 	ASSERT_SUCCESS(device_write(dev, SPACE_HOLDING, 0, 1, words));
 	ASSERT_SUCCESS(device_write(dev, SPACE_HOLDING, 2, 1, &words[2]));
-	ASSERT_EQ(dev->points[0].kind == POINT_STATIC);
-	ASSERT_EQ(dev->points[1].kind == POINT_MACHINE);
-	ASSERT_EQ(dev->points[2].kind == POINT_STATIC);
+	ASSERT_EQ(dev->points[0].kind, POINT_STATIC);
+	ASSERT_EQ(dev->points[1].kind, POINT_MACHINE);
+	ASSERT_EQ(dev->points[2].kind, POINT_STATIC);
 
 	device_tick(dev, 7000);
 	ASSERT_SUCCESS(device_read(dev, SPACE_HOLDING, 0, 3, out));
@@ -1240,24 +1240,24 @@ TEST(SinePointEncodesThroughItsTypeAndFreezesOnWrite)
 	point_t		p     = model_point(SPACE_INPUT, 0, VT_S16, &sine);
 	u16		w     = 77;
 
-	ASSERT_EQ(device_add_point(dev, &p) == NULL);
-	ASSERT_EQ(read_word(dev, SPACE_INPUT, 0) == 100);
+	ASSERT_EQ(device_add_point(dev, &p), NULL);
+	ASSERT_EQ(read_word(dev, SPACE_INPUT, 0), 100);
 	device_tick(dev, 1000);
-	ASSERT_EQ(read_word(dev, SPACE_INPUT, 0) == 150);
+	ASSERT_EQ(read_word(dev, SPACE_INPUT, 0), 150);
 	device_tick(dev, 3000);
-	ASSERT_EQ(read_word(dev, SPACE_INPUT, 0) == 50);
+	ASSERT_EQ(read_word(dev, SPACE_INPUT, 0), 50);
 
 	/* a point declared as holding is writable; the write freezes the model */
 	p = model_point(SPACE_HOLDING, 0, VT_U16, &sine);
-	ASSERT_EQ(device_add_point(dev, &p) == NULL);
+	ASSERT_EQ(device_add_point(dev, &p), NULL);
 	ASSERT_SUCCESS(device_write(dev, SPACE_HOLDING, 0, 1, &w));
 	device_tick(dev, 1000);
-	ASSERT_EQ(read_word(dev, SPACE_HOLDING, 0) == 77);
+	ASSERT_EQ(read_word(dev, SPACE_HOLDING, 0), 77);
 
 	device_restart(dev, 10000);
-	ASSERT_EQ(read_word(dev, SPACE_HOLDING, 0) == 100);
+	ASSERT_EQ(read_word(dev, SPACE_HOLDING, 0), 100);
 	device_tick(dev, 11000);
-	ASSERT_EQ(read_word(dev, SPACE_HOLDING, 0) == 150);
+	ASSERT_EQ(read_word(dev, SPACE_HOLDING, 0), 150);
 	arena_release(arena);
 }
 
@@ -1274,22 +1274,22 @@ TEST(LagFollowsAWritableSetpointAndRestartResetsIt)
 	u8		rd[5]  = { 0x04, 0, 0, 0, 1 };
 	u8		resp[260];
 
-	ASSERT_EQ(device_add_point(dev, &sp) == NULL);
-	ASSERT_EQ(device_add_point(dev, &temp) == NULL);
+	ASSERT_EQ(device_add_point(dev, &sp), NULL);
+	ASSERT_EQ(device_add_point(dev, &temp), NULL);
 	device_reset_models(dev, 0);
 
-	ASSERT_EQ(modbus_handle_pdu(dev, 0, rd, 5, resp) == 4);
+	ASSERT_EQ(modbus_handle_pdu(dev, 0, rd, 5, resp), 4);
 	ASSERT_EQ(resp[2] == 0 && resp[3] == 200);
-	ASSERT_EQ(modbus_handle_pdu(dev, 10000, req, 5, resp) == 5);
-	ASSERT_EQ(modbus_handle_pdu(dev, 11000, rd, 5, resp) == 4);
+	ASSERT_EQ(modbus_handle_pdu(dev, 10000, req, 5, resp), 5);
+	ASSERT_EQ(modbus_handle_pdu(dev, 11000, rd, 5, resp), 4);
 	/* 200 + 100 * (1 - 1/e) = 263.2 after one tau at the new setpoint */
-	ASSERT_EQ(((resp[2] << 8) | resp[3]) == 263);
-	ASSERT_EQ(modbus_handle_pdu(dev, 60000, rd, 5, resp) == 4);
-	ASSERT_EQ(((resp[2] << 8) | resp[3]) == 300);
+	ASSERT_EQ(((resp[2] << 8) | resp[3]), 263);
+	ASSERT_EQ(modbus_handle_pdu(dev, 60000, rd, 5, resp), 4);
+	ASSERT_EQ(((resp[2] << 8) | resp[3]), 300);
 
 	device_restart(dev, 70000);
-	ASSERT_EQ(read_word(dev, SPACE_INPUT, 0) == 200);
-	ASSERT_EQ(read_word(dev, SPACE_HOLDING, 1) == 200);
+	ASSERT_EQ(read_word(dev, SPACE_INPUT, 0), 200);
+	ASSERT_EQ(read_word(dev, SPACE_HOLDING, 1), 200);
 	arena_release(arena);
 }
 
@@ -1303,7 +1303,7 @@ TEST(HostWriteClaimsAModeledPointAndNoisyStaticIsModeled)
 	val_t		v     = { .type = VAL_NUM, .n = 42 };
 
 	p.static_value = 1000;
-	ASSERT_EQ(device_add_point(dev, &p) == NULL);
+	ASSERT_EQ(device_add_point(dev, &p), NULL);
 	for (u64 t = 0; t < 5000; t += 100)
 	{
 		device_tick(dev, t);
@@ -1312,8 +1312,8 @@ TEST(HostWriteClaimsAModeledPointAndNoisyStaticIsModeled)
 	}
 	ASSERT_SUCCESS(device_set_point(dev, SPACE_INPUT, 0, &v));
 	device_tick(dev, 9000);
-	ASSERT_EQ(read_word(dev, SPACE_INPUT, 0) == 42);
-	ASSERT_EQ(dev->points[0].kind == POINT_MACHINE);
+	ASSERT_EQ(read_word(dev, SPACE_INPUT, 0), 42);
+	ASSERT_EQ(dev->points[0].kind, POINT_MACHINE);
 	arena_release(arena);
 }
 
@@ -1346,19 +1346,19 @@ make_failing_device(arena_t* arena)
 	point_t		p    = model_point(SPACE_INPUT, 0, VT_U16, &fail);
 
 	p.static_value = 7;
-	ASSERT_EQ(device_add_point(dev, &p) == NULL);
+	ASSERT_EQ(device_add_point(dev, &p), NULL);
 	p = static_point(SPACE_INPUT, 1, VT_U16, 8);
-	ASSERT_EQ(device_add_point(dev, &p) == NULL);
+	ASSERT_EQ(device_add_point(dev, &p), NULL);
 	p = model_point(SPACE_HOLDING, 0, VT_U16, &fail);
-	ASSERT_EQ(device_add_point(dev, &p) == NULL);
+	ASSERT_EQ(device_add_point(dev, &p), NULL);
 	p = static_point(SPACE_HOLDING, 1, VT_U16, 9);
-	ASSERT_EQ(device_add_point(dev, &p) == NULL);
+	ASSERT_EQ(device_add_point(dev, &p), NULL);
 	p = model_point(SPACE_COIL, 0, VT_BOOL, &fail);
-	ASSERT_EQ(device_add_point(dev, &p) == NULL);
+	ASSERT_EQ(device_add_point(dev, &p), NULL);
 	p = static_point(SPACE_COIL, 1, VT_BOOL, 1);
-	ASSERT_EQ(device_add_point(dev, &p) == NULL);
+	ASSERT_EQ(device_add_point(dev, &p), NULL);
 	p = model_point(SPACE_DISCRETE, 0, VT_BOOL, &fail);
-	ASSERT_EQ(device_add_point(dev, &p) == NULL);
+	ASSERT_EQ(device_add_point(dev, &p), NULL);
 	device_reset_models(dev, 0);
 	return dev;
 }
@@ -1381,37 +1381,37 @@ TEST(DegradationFailAnswersException04OnReadsCoveringThePoint)
 	u8		resp[260];
 
 	/* before the failure time everything reads normally */
-	ASSERT_EQ(modbus_handle_pdu(dev, 4999, in0, 5, resp) == 4);
-	ASSERT_EQ(resp[3] == 7);
-	ASSERT_EQ(modbus_handle_pdu(dev, 4999, coil, 5, resp) == 3);
-	ASSERT_EQ(dev->diag_exception_count == 0);
+	ASSERT_EQ(modbus_handle_pdu(dev, 4999, in0, 5, resp), 4);
+	ASSERT_EQ(resp[3], 7);
+	ASSERT_EQ(modbus_handle_pdu(dev, 4999, coil, 5, resp), 3);
+	ASSERT_EQ(dev->diag_exception_count, 0);
 
-	ASSERT_EQ(modbus_handle_pdu(dev, 5000, in0, 5, resp) == 2);
+	ASSERT_EQ(modbus_handle_pdu(dev, 5000, in0, 5, resp), 2);
 	ASSERT_EQ(resp[0] == 0x84 && resp[1] == 0x04);
 	ASSERT_EQ(modbus_handle_pdu(dev, 5000, in01, 5, resp) == 2 && resp[1] == 0x04);
-	ASSERT_EQ(modbus_handle_pdu(dev, 5000, hold, 5, resp) == 2);
+	ASSERT_EQ(modbus_handle_pdu(dev, 5000, hold, 5, resp), 2);
 	ASSERT_EQ(resp[0] == 0x83 && resp[1] == 0x04);
-	ASSERT_EQ(modbus_handle_pdu(dev, 5000, coil, 5, resp) == 2);
+	ASSERT_EQ(modbus_handle_pdu(dev, 5000, coil, 5, resp), 2);
 	ASSERT_EQ(resp[0] == 0x81 && resp[1] == 0x04);
-	ASSERT_EQ(modbus_handle_pdu(dev, 5000, disc, 5, resp) == 2);
+	ASSERT_EQ(modbus_handle_pdu(dev, 5000, disc, 5, resp), 2);
 	ASSERT_EQ(resp[0] == 0x82 && resp[1] == 0x04);
-	ASSERT_EQ(modbus_handle_pdu(dev, 5000, rw, 12, resp) == 2);
+	ASSERT_EQ(modbus_handle_pdu(dev, 5000, rw, 12, resp), 2);
 	ASSERT_EQ(resp[0] == 0x97 && resp[1] == 0x04);
-	ASSERT_EQ(dev->diag_exception_count == 6);
+	ASSERT_EQ(dev->diag_exception_count, 6);
 	/* the read-write function does not write when its read fails */
-	ASSERT_EQ(read_word(dev, SPACE_HOLDING, 1) == 9);
+	ASSERT_EQ(read_word(dev, SPACE_HOLDING, 1), 9);
 
 	/* other addresses still read; an undefined address stays exception 02 */
 	ASSERT_EQ(modbus_handle_pdu(dev, 5000, in1, 5, resp) == 4 && resp[3] == 8);
 	ASSERT_EQ(modbus_handle_pdu(dev, 5000, hold1, 5, resp) == 4 && resp[3] == 9);
 	ASSERT_EQ(modbus_handle_pdu(dev, 5000, coil1, 5, resp) == 3 && resp[2] == 1);
-	ASSERT_EQ(modbus_handle_pdu(dev, 5000, rw_ok, 12, resp) == 4);
+	ASSERT_EQ(modbus_handle_pdu(dev, 5000, rw_ok, 12, resp), 4);
 	in1[4] = 9;
 	ASSERT_EQ(modbus_handle_pdu(dev, 5000, in1, 5, resp) == 2 && resp[1] == 0x02);
 
 	/* writes are not affected, and the written value is still refused on read */
-	ASSERT_EQ(modbus_handle_pdu(dev, 6000, wr, 5, resp) == 5);
-	ASSERT_EQ(read_word(dev, SPACE_HOLDING, 0) == 0x42);
+	ASSERT_EQ(modbus_handle_pdu(dev, 6000, wr, 5, resp), 5);
+	ASSERT_EQ(read_word(dev, SPACE_HOLDING, 0), 0x42);
 	ASSERT_EQ(modbus_handle_pdu(dev, 6000, hold, 5, resp) == 2 && resp[1] == 0x04);
 
 	/* a restart heals the device and the timeline starts again */
@@ -1436,12 +1436,12 @@ TEST(DegradationFailAppliesToUserDefinedRegistersAndSurvivesAHostClaim)
 		.action = CUSTOM_REGISTERS, .space = SPACE_HOLDING, .address = 1, .count = 1 };
 	fc.cases[1] = (struct device_custom_case_t){ .prefix = { 0x02 }, .prefix_len = 1,
 		.action = CUSTOM_REGISTERS, .space = SPACE_HOLDING, .address = 0, .count = 2 };
-	ASSERT_EQ(device_add_custom_fc(dev, &fc) == NULL);
+	ASSERT_EQ(device_add_custom_fc(dev, &fc), NULL);
 
-	ASSERT_EQ(modbus_handle_pdu(dev, 9000, ok, 2, resp) == 4);
-	ASSERT_EQ(modbus_handle_pdu(dev, 9000, bad, 2, resp) == 2);
+	ASSERT_EQ(modbus_handle_pdu(dev, 9000, ok, 2, resp), 4);
+	ASSERT_EQ(modbus_handle_pdu(dev, 9000, bad, 2, resp), 2);
 	ASSERT_EQ(resp[0] == 0xC1 && resp[1] == 0x04);
-	ASSERT_EQ(dev->diag_exception_count == 1);
+	ASSERT_EQ(dev->diag_exception_count, 1);
 
 	/* the host claiming the point removes model effects but not the failure */
 	ASSERT_SUCCESS(device_set_point(dev, SPACE_INPUT, 0, &v));
@@ -1461,20 +1461,20 @@ TEST(DegradationDriftAndStuckMoveAndFreezeAPoint)
 					       .has_stuck = true, .stuck_after_ms = 6000 } };
 	point_t		p     = model_point(SPACE_INPUT, 0, VT_U16, &m);
 
-	ASSERT_EQ(device_add_point(dev, &p) == NULL);
+	ASSERT_EQ(device_add_point(dev, &p), NULL);
 	device_reset_models(dev, 0);
-	ASSERT_EQ(read_word(dev, SPACE_INPUT, 0) == 1000);
+	ASSERT_EQ(read_word(dev, SPACE_INPUT, 0), 1000);
 	device_tick(dev, 3000);
 	/* sine at 3000 ms is 900; drift 3600/h over 2000 ms is +2 */
-	ASSERT_EQ(read_word(dev, SPACE_INPUT, 0) == 902);
+	ASSERT_EQ(read_word(dev, SPACE_INPUT, 0), 902);
 	device_tick(dev, 6000);
-	ASSERT_EQ(read_word(dev, SPACE_INPUT, 0) == 1005);
+	ASSERT_EQ(read_word(dev, SPACE_INPUT, 0), 1005);
 	device_tick(dev, 7000);
-	ASSERT_EQ(read_word(dev, SPACE_INPUT, 0) == 1005);
+	ASSERT_EQ(read_word(dev, SPACE_INPUT, 0), 1005);
 	device_restart(dev, 100000);
-	ASSERT_EQ(read_word(dev, SPACE_INPUT, 0) == 1000);
+	ASSERT_EQ(read_word(dev, SPACE_INPUT, 0), 1000);
 	device_tick(dev, 103000);
-	ASSERT_EQ(read_word(dev, SPACE_INPUT, 0) == 902);
+	ASSERT_EQ(read_word(dev, SPACE_INPUT, 0), 902);
 	arena_release(arena);
 }
 
@@ -1497,7 +1497,7 @@ TEST(DegradationIsRejectedForDriftOnBitsAndBadNumbers)
 	ASSERT_EQ(device_add_point(dev, &p) != NULL);
 	m.degradation = (struct model_degradation_t){ .has_stuck = true, .stuck_after_ms = 10 };
 	p = model_point(SPACE_COIL, 0, VT_BOOL, &m);
-	ASSERT_EQ(device_add_point(dev, &p) == NULL);
+	ASSERT_EQ(device_add_point(dev, &p), NULL);
 	arena_release(arena);
 }
 
@@ -1510,12 +1510,12 @@ TEST(ExactStaticSixtyFourBitIntegersSurviveRestartAndClientReads)
 
 	p.static_raw   = UINT64_MAX - 1;
 	p.static_exact = true;
-	ASSERT_EQ(device_add_point(dev, &p) == NULL);
+	ASSERT_EQ(device_add_point(dev, &p), NULL);
 	p = static_point(SPACE_HOLDING, 4, VT_S64, 0);
 	p.order        = WORDS_LOW_FIRST;
 	p.static_raw   = (u64)INT64_MAX;
 	p.static_exact = true;
-	ASSERT_EQ(device_add_point(dev, &p) == NULL);
+	ASSERT_EQ(device_add_point(dev, &p), NULL);
 
 	ASSERT_SUCCESS(device_read(dev, SPACE_HOLDING, 0, 4, w));
 	ASSERT_EQ(w[0] == 0xFFFF && w[1] == 0xFFFF && w[2] == 0xFFFF && w[3] == 0xFFFE);
@@ -1526,7 +1526,7 @@ TEST(ExactStaticSixtyFourBitIntegersSurviveRestartAndClientReads)
 	ASSERT_SUCCESS(device_write(dev, SPACE_HOLDING, 0, 4, w));
 	device_restart(dev, 10);
 	ASSERT_SUCCESS(device_read(dev, SPACE_HOLDING, 0, 4, w));
-	ASSERT_EQ(w[3] == 0xFFFE);
+	ASSERT_EQ(w[3], 0xFFFE);
 	arena_release(arena);
 }
 
@@ -1540,11 +1540,11 @@ TEST(StringPointStoresTextPadsAndRestartsToConfiguredText)
 
 	p.length = 3;
 	p.text   = "ABCDE";
-	ASSERT_EQ(device_add_point(dev, &p) == NULL);
+	ASSERT_EQ(device_add_point(dev, &p), NULL);
 	ASSERT_SUCCESS(device_read(dev, SPACE_HOLDING, 10, 3, w));
 	ASSERT_EQ(w[0] == 0x4142 && w[1] == 0x4344 && w[2] == 0x4500);
 	ASSERT_SUCCESS(device_get_string(dev, SPACE_HOLDING, 10, out, sizeof(out)));
-	ASSERT_EQ(strcmp(out, "ABCDE") == 0);
+	ASSERT_EQ(out, "ABCDE");
 	ASSERT_FAILURE(device_get_string(dev, SPACE_HOLDING, 10, out, 5));
 	ASSERT_FAILURE(device_get_string(dev, SPACE_HOLDING, 11, out, sizeof(out)));
 
@@ -1554,16 +1554,16 @@ TEST(StringPointStoresTextPadsAndRestartsToConfiguredText)
 	w[2] = 0;
 	ASSERT_SUCCESS(device_write(dev, SPACE_HOLDING, 10, 3, w));
 	ASSERT_SUCCESS(device_get_string(dev, SPACE_HOLDING, 10, out, sizeof(out)));
-	ASSERT_EQ(strcmp(out, "HI") == 0);
+	ASSERT_EQ(out, "HI");
 
 	ASSERT_SUCCESS(device_set_string(dev, SPACE_HOLDING, 10, "XYZ"));
 	ASSERT_FAILURE(device_set_string(dev, SPACE_HOLDING, 10, "TOO LONG!"));
 	ASSERT_SUCCESS(device_get_string(dev, SPACE_HOLDING, 10, out, sizeof(out)));
-	ASSERT_EQ(strcmp(out, "XYZ") == 0);
+	ASSERT_EQ(out, "XYZ");
 
 	device_restart(dev, 10);
 	ASSERT_SUCCESS(device_get_string(dev, SPACE_HOLDING, 10, out, sizeof(out)));
-	ASSERT_EQ(strcmp(out, "ABCDE") == 0);
+	ASSERT_EQ(out, "ABCDE");
 	arena_release(arena);
 }
 
@@ -1580,11 +1580,11 @@ TEST(StringPointByteOrderPaddingAndRejections)
 	p.text       = "AB";
 	p.padding    = ' ';
 	p.byte_order = BYTES_LITTLE;
-	ASSERT_EQ(device_add_point(dev, &p) == NULL);
+	ASSERT_EQ(device_add_point(dev, &p), NULL);
 	ASSERT_SUCCESS(device_read(dev, SPACE_INPUT, 0, 2, w));
 	ASSERT_EQ(w[0] == 0x4241 && w[1] == 0x2020);
 	ASSERT_SUCCESS(device_get_string(dev, SPACE_INPUT, 0, out, sizeof(out)));
-	ASSERT_EQ(strcmp(out, "AB  ") == 0);
+	ASSERT_EQ(out, "AB  ");
 	ASSERT_FAILURE(device_get_point(dev, SPACE_INPUT, 0, &val));
 	ASSERT_FAILURE(device_set_point(dev, SPACE_INPUT, 0, &val));
 
@@ -1594,7 +1594,7 @@ TEST(StringPointByteOrderPaddingAndRejections)
 	p.length = 124;
 	ASSERT_EQ(device_add_point(dev, &p) != NULL);
 	p.length = 123;
-	ASSERT_EQ(device_add_point(dev, &p) == NULL);
+	ASSERT_EQ(device_add_point(dev, &p), NULL);
 	p = static_point(SPACE_HOLDING, 300, VT_STRING, 0);
 	p.length = 1;
 	p.text   = "ABC";
@@ -1619,12 +1619,12 @@ TEST(SixtyFourBitPointsReadAndWriteAsDecodedValues)
 
 	p.byte_order = BYTES_LITTLE;
 	p.order      = WORDS_LOW_FIRST;
-	ASSERT_EQ(device_add_point(dev, &p) == NULL);
+	ASSERT_EQ(device_add_point(dev, &p), NULL);
 	ASSERT_SUCCESS(device_get_point(dev, SPACE_HOLDING, 0, &out));
-	ASSERT_EQ(out.n == 2.5);
+	ASSERT_EQ(out.n, 2.5);
 	ASSERT_SUCCESS(device_set_point(dev, SPACE_HOLDING, 0, &in));
 	ASSERT_SUCCESS(device_get_point(dev, SPACE_HOLDING, 0, &out));
-	ASSERT_EQ(out.n == -7.25);
+	ASSERT_EQ(out.n, -7.25);
 	ASSERT_SUCCESS(device_read(dev, SPACE_HOLDING, 0, 4, w));
 	/* -7.25 = 0xC01D000000000000; low word first, bytes swapped in each register */
 	ASSERT_EQ(w[0] == 0 && w[1] == 0 && w[2] == 0 && w[3] == 0x1DC0);

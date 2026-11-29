@@ -47,10 +47,8 @@ TEST(RampValuesAtKnownTimes)
 			bool ok = NEAR(ramp_value(&cases[i].r, cases[i].start, cases[i].at[j].now),
 				       cases[i].at[j].want);
 
-			if (!ok)
-				fprintf(stderr, "ramp '%s' at %llu\n", cases[i].name,
-					(unsigned long long)cases[i].at[j].now);
-			ASSERT_EQ(ok);
+			ASSERT_MSG(ok, "ramp '%s' at %llu", cases[i].name,
+				  (unsigned long long)cases[i].at[j].now);
 		}
 }
 
@@ -83,9 +81,7 @@ TEST(SineFollowsFormulaPhaseAndStart)
 
 		bool	ok = NEAR(model_value(&m, 0, 0, cases[i].start, cases[i].now, 0), cases[i].want);
 
-		if (!ok)
-			fprintf(stderr, "sine case %u\n", i);
-		ASSERT_EQ(ok);
+		ASSERT_MSG(ok, "sine case %u", i);
 	}
 }
 
@@ -136,8 +132,8 @@ TEST(NoiseStaysInBoundsAndIsDeterministic)
 		f64	v = model_value(&m, 50, 0, 0, slot * 100, 7);
 
 		ASSERT_EQ(v >= 48 && v <= 52);
-		ASSERT_EQ(v == model_value(&m, 50, 0, 0, slot * 100, 7));
-		ASSERT_EQ(v == model_value(&m, 50, 0, 0, slot * 100 + 99, 7));
+		ASSERT_EQ(v, model_value(&m, 50, 0, 0, slot * 100, 7));
+		ASSERT_EQ(v, model_value(&m, 50, 0, 0, slot * 100 + 99, 7));
 		varies = varies || v != first;
 	}
 	ASSERT_EQ(varies);
@@ -251,7 +247,7 @@ TEST(DegradationStuckKeepsDriftAndNoiseAtTheFreezeInstant)
 
 	ASSERT_EQ(fabs(held - 2) <= 1.0);
 	for (u64 t = 2010; t < 20000; t += 10)
-		ASSERT_EQ(model_value(&m, 0, 0, 0, t, 9) == held);
+		ASSERT_EQ(model_value(&m, 0, 0, 0, t, 9), held);
 }
 
 TEST(DegradationFlagsDescribeTheEffects)

@@ -190,9 +190,8 @@ load_text(const char* text, config_t* config, char* err, u32 err_size)
 		char		e[1024] = "";						\
 		memset(&c, 0, sizeof(c));						\
 		ASSERT_FAILURE(load_text((text), &c, e, sizeof(e)));			\
-		if (strstr(e, (fragment)) == NULL)					\
-			fprintf(stderr, "wanted '%s' in: %s\n", (fragment), e);		\
-		ASSERT_EQ(strstr(e, (fragment)) != NULL);				\
+		ASSERT_MSG(strstr(e, (fragment)) != NULL, "wanted '%s' in: %s",	\
+			   (fragment), e);						\
 	} while (0)
 
 #define REMOTE	"(remote \"plc\" (port 4242))\n"
@@ -351,10 +350,10 @@ TEST(RemoteWriteAndReadReachThePlc)
 	/* Before the first request the remote is unknown: not ok, age "never". */
 	ASSERT_EQ(coil_is(slave, 2, false, 0));
 	ASSERT_EQ(holding_is(slave, 9, 60000, 0));
-	ASSERT_EQ(mogbus_remote_count(main.ctx) == 1);
+	ASSERT_EQ(mogbus_remote_count(main.ctx), 1);
 
 	start = os_now_ms();
-	ASSERT_EQ(mogbus_client_write_coil(slave, 1, 0, true) == MOGBUS_OK);
+	ASSERT_EQ(mogbus_client_write_coil(slave, 1, 0, true), MOGBUS_OK);
 	ASSERT_EQ(os_now_ms() - start < 150);		/* the slave answered without waiting for the PLC */
 	ASSERT_EQ(holding_is(direct, 5, 1, 2000));	/* remote-write */
 	ASSERT_EQ(coil_is(direct, 4, true, 2000));
@@ -363,11 +362,11 @@ TEST(RemoteWriteAndReadReachThePlc)
 	ASSERT_EQ(coil_is(slave, 2, true, 2000));	/* remote-ok? */
 	ASSERT_EQ(holding_is(slave, 9, 0, 0) || coil_is(slave, 2, true, 0));
 
-	ASSERT_EQ(mogbus_remote_info(main.ctx, "plc", &info) == MOGBUS_OK);
+	ASSERT_EQ(mogbus_remote_info(main.ctx, "plc", &info), MOGBUS_OK);
 	ASSERT_EQ(info.ok && info.has_replied && info.sent == 4 && info.replied == 4 && info.failed == 0);
 	ASSERT_EQ(info.dropped == 0 && info.queued == 0 && info.last_error[0] == '\0');
 	ASSERT_EQ(strcmp(info.name, "plc") == 0 && info.unit_id == 1);
-	ASSERT_EQ(strstr(info.endpoint, "tcp 127.0.0.1:") == info.endpoint);
+	ASSERT_EQ((void*)strstr(info.endpoint, "tcp 127.0.0.1:"), info.endpoint);
 
 	mogbus_client_close(slave);
 	mogbus_client_close(direct);
@@ -400,17 +399,17 @@ TEST(RemoteUnreachableNeverBlocksTheSlave)
 		uint8_t		coil = 9;
 		uint16_t	age = 0;
 
-		ASSERT_EQ(mogbus_client_write_coil(slave, 1, 0, true) == MOGBUS_OK);
+		ASSERT_EQ(mogbus_client_write_coil(slave, 1, 0, true), MOGBUS_OK);
 		ASSERT_EQ(mogbus_client_read_coils(slave, 1, 2, 1, &coil) == MOGBUS_OK && coil == 0);
-		ASSERT_EQ(mogbus_client_read_holding_registers(slave, 1, 9, 1, &age) == MOGBUS_OK);
+		ASSERT_EQ(mogbus_client_read_holding_registers(slave, 1, 9, 1, &age), MOGBUS_OK);
 		if (os_now_ms() - t > worst)
 			worst = os_now_ms() - t;
 	}
 	ASSERT_EQ(worst < 200);	/* three slave requests per round; the PLC's 3 s timeout never shows */
 
-	ASSERT_EQ(mogbus_remote_info(main.ctx, "plc", &info) == MOGBUS_OK);
+	ASSERT_EQ(mogbus_remote_info(main.ctx, "plc", &info), MOGBUS_OK);
 	ASSERT_EQ(!info.ok && !info.has_replied);
-	ASSERT_EQ(info.sent == 1);			/* one in flight, the rest waits */
+	ASSERT_EQ(info.sent, 1);			/* one in flight, the rest waits */
 	ASSERT_EQ(info.queued == 16 && info.dropped == 12 * 4 - 1 - 16);
 	mogbus_client_close(slave);
 	svc_stop(&main);
@@ -436,7 +435,7 @@ TEST(RemoteDeadPortFailsFastAndRecovers)
 	main.port = main_port;
 	slave = open_client(main.port);
 	ASSERT_EQ(slave != NULL);
-	ASSERT_EQ(mogbus_client_write_coil(slave, 1, 0, true) == MOGBUS_OK);
+	ASSERT_EQ(mogbus_client_write_coil(slave, 1, 0, true), MOGBUS_OK);
 	for (end = os_now_ms() + 2000; os_now_ms() < end;)
 	{
 		if (mogbus_remote_info(main.ctx, "plc", &info) == MOGBUS_OK && info.failed >= 4)
@@ -466,7 +465,7 @@ TEST(RemoteDeadPortFailsFastAndRecovers)
 	}
 	direct = open_client(plc_port);
 	ASSERT_EQ(direct != NULL);
-	ASSERT_EQ(mogbus_client_write_coil(slave, 1, 0, true) == MOGBUS_OK);
+	ASSERT_EQ(mogbus_client_write_coil(slave, 1, 0, true), MOGBUS_OK);
 	ASSERT_EQ(holding_is(direct, 5, 1, 2000));
 	ASSERT_EQ(coil_is(slave, 2, true, 2000));
 	mogbus_client_close(direct);
@@ -526,7 +525,7 @@ TEST(RemoteDeclaredWithTheApiIsUsableFromAConfig)
 	memset(&main, 0, sizeof(main));
 	mogbus_create(&main.ctx);
 	o.port = plc.port;
-	ASSERT_EQ(mogbus_context_add_remote(main.ctx, "plc", &o, 1) == MOGBUS_OK);
+	ASSERT_EQ(mogbus_context_add_remote(main.ctx, "plc", &o, 1), MOGBUS_OK);
 	snprintf(text, sizeof(text),
 		 "(device (unit-id 1) (coil 0 (static #f) (on-write (remote-write \"plc\" (holding 5) 9))))\n");
 	ASSERT_EQ(ts_temp_file(path, sizeof(path), "/tmp/mogbus-remote-XXXXXX"));
@@ -534,12 +533,12 @@ TEST(RemoteDeclaredWithTheApiIsUsableFromAConfig)
 	ASSERT_EQ(f != NULL);
 	fputs(text, f);
 	fclose(f);
-	ASSERT_EQ(mogbus_load_config(main.ctx, path) == MOGBUS_OK);
+	ASSERT_EQ(mogbus_load_config(main.ctx, path), MOGBUS_OK);
 	/* A file may not declare the name again. */
 	f = fopen(path, "wb");
 	fputs("(remote \"plc\" (port 1))\n(device (unit-id 2))\n", f);
 	fclose(f);
-	ASSERT_EQ(mogbus_load_config(main.ctx, path) == MOGBUS_ERR_CONFIG);
+	ASSERT_EQ(mogbus_load_config(main.ctx, path), MOGBUS_ERR_CONFIG);
 	ASSERT_EQ(strstr(mogbus_last_error(main.ctx), "declared more than once") != NULL);
 	unlink(path);
 
@@ -552,7 +551,7 @@ TEST(RemoteDeclaredWithTheApiIsUsableFromAConfig)
 	slave  = open_client(main.port);
 	direct = open_client(plc.port);
 	ASSERT_EQ(slave != NULL && direct != NULL);
-	ASSERT_EQ(mogbus_client_write_coil(slave, 1, 0, true) == MOGBUS_OK);
+	ASSERT_EQ(mogbus_client_write_coil(slave, 1, 0, true), MOGBUS_OK);
 	ASSERT_EQ(holding_is(direct, 5, 9, 2000));
 	mogbus_client_close(slave);
 	mogbus_client_close(direct);
@@ -615,7 +614,7 @@ TEST(RemoteStateIsOnTheMetricsAndTheControlApi)
 
 	ASSERT_EQ(http_get(http_port, "/api/remotes", body, sizeof(body)));
 	ASSERT_EQ(strstr(body, "\"name\":\"plc\",\"ok\":false,\"age_ms\":null,\"sent\":0") != NULL);
-	ASSERT_EQ(mogbus_client_write_coil(slave, 1, 0, true) == MOGBUS_OK);
+	ASSERT_EQ(mogbus_client_write_coil(slave, 1, 0, true), MOGBUS_OK);
 	for (u64 end = os_now_ms() + 2000; os_now_ms() < end; usleep(5000))
 	{
 		ASSERT_EQ(http_get(http_port, "/api/remotes", body, sizeof(body)));

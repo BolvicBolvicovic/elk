@@ -149,14 +149,14 @@ TEST(RtuOverTcpWriteThenRead)
 	flen = modbus_rtu_encode(frame, 7, write_pdu, sizeof(write_pdu));
 	ASSERT_EQ(send_all_fd(fd, frame, flen));
 	ASSERT_EQ(recv_rtu_resp(fd, &addr, resp, &plen, 2000));
-	ASSERT_EQ(addr == 7);
-	ASSERT_EQ(resp[0] == FC_WRITE_SINGLE_REGISTER);
+	ASSERT_EQ(addr, 7);
+	ASSERT_EQ(resp[0], FC_WRITE_SINGLE_REGISTER);
 
 	flen = modbus_rtu_encode(frame, 7, read_pdu, sizeof(read_pdu));
 	ASSERT_EQ(send_all_fd(fd, frame, flen));
 	ASSERT_EQ(recv_rtu_resp(fd, &addr, resp, &plen, 2000));
-	ASSERT_EQ(resp[0] == FC_READ_HOLDING_REGISTERS);
-	ASSERT_EQ(get_be16(resp + 2) == 42);
+	ASSERT_EQ(resp[0], FC_READ_HOLDING_REGISTERS);
+	ASSERT_EQ(get_be16(resp + 2), 42);
 
 	close(fd);
 	server_stop();
@@ -176,7 +176,7 @@ TEST(RtuOverTcpBadCrcGetsNoResponse)
 	flen = modbus_rtu_encode(frame, 1, req_pdu, sizeof(req_pdu));
 	frame[flen - 1] ^= 0xFF;
 	ASSERT_EQ(send_all_fd(fd, frame, flen));
-	ASSERT_EQ(recv_rtu_resp(fd, &addr, resp, &plen, 250) == false);
+	ASSERT_EQ(recv_rtu_resp(fd, &addr, resp, &plen, 250), false);
 
 	close(fd);
 	server_stop();
@@ -195,7 +195,7 @@ TEST(RtuOverTcpUnknownUnitGetsNoResponse)
 
 	flen = modbus_rtu_encode(frame, 99, req_pdu, sizeof(req_pdu));
 	ASSERT_EQ(send_all_fd(fd, frame, flen));
-	ASSERT_EQ(recv_rtu_resp(fd, &addr, resp, &plen, 250) == false);
+	ASSERT_EQ(recv_rtu_resp(fd, &addr, resp, &plen, 250), false);
 
 	close(fd);
 	server_stop();
@@ -214,7 +214,7 @@ TEST(RtuOverTcpBroadcastGetsNoResponse)
 
 	flen = modbus_rtu_encode(frame, 0, req_pdu, sizeof(req_pdu));
 	ASSERT_EQ(send_all_fd(fd, frame, flen));
-	ASSERT_EQ(recv_rtu_resp(fd, &addr, resp, &plen, 250) == false);
+	ASSERT_EQ(recv_rtu_resp(fd, &addr, resp, &plen, 250), false);
 
 	close(fd);
 	server_stop();
@@ -236,15 +236,15 @@ TEST(RtuOverTcpBroadcastExecuteWritesAllDevicesWithoutResponse)
 
 	flen = modbus_rtu_encode(frame, 0, write_pdu, sizeof(write_pdu));
 	ASSERT_EQ(send_all_fd(fd, frame, flen));
-	ASSERT_EQ(recv_rtu_resp(fd, &addr, resp, &plen, 250) == false);
+	ASSERT_EQ(recv_rtu_resp(fd, &addr, resp, &plen, 250), false);
 
 	for (u8 unit = 1; unit <= 2; unit++)
 	{
 		flen = modbus_rtu_encode(frame, unit, read_pdu, sizeof(read_pdu));
 		ASSERT_EQ(send_all_fd(fd, frame, flen));
 		ASSERT_EQ(recv_rtu_resp(fd, &addr, resp, &plen, 2000));
-		ASSERT_EQ(addr == unit);
-		ASSERT_EQ(get_be16(resp + 2) == 42);
+		ASSERT_EQ(addr, unit);
+		ASSERT_EQ(get_be16(resp + 2), 42);
 	}
 
 	close(fd);
@@ -279,11 +279,11 @@ TEST(RtuOverTcpHalfCloseAfterRequestSendsResponse)
 		ASSERT(flen > 0);
 		start = (u64)os_now_ms();
 		ASSERT_EQ(send_all_fd(fd, frame, flen));
-		ASSERT_EQ(shutdown(fd, SHUT_WR) == 0);
+		ASSERT_EQ(shutdown(fd, SHUT_WR), 0);
 		ASSERT_EQ(recv_rtu_resp(fd, &addr, resp, &plen, 2000));
 		ASSERT_EQ(os_now_ms() - start >= cases[c].min_elapsed_ms);
 		ASSERT_EQ(addr == 1 && resp[0] == FC_READ_HOLDING_REGISTERS && plen == 4);
-		ASSERT_EQ(get_be16(resp + 2) == 4660);
+		ASSERT_EQ(get_be16(resp + 2), 4660);
 		ASSERT_EQ(wait_for_eof_fd(fd, 2000));
 
 		close(fd);
@@ -309,9 +309,9 @@ TEST(RtuOverTcpFragmentedRequest)
 		usleep(2000);
 	}
 	ASSERT_EQ(recv_rtu_resp(fd, &addr, resp, &plen, 2000));
-	ASSERT_EQ(addr == 1);
-	ASSERT_EQ(resp[0] == FC_READ_HOLDING_REGISTERS);
-	ASSERT_EQ(get_be16(resp + 2) == 4660);
+	ASSERT_EQ(addr, 1);
+	ASSERT_EQ(resp[0], FC_READ_HOLDING_REGISTERS);
+	ASSERT_EQ(get_be16(resp + 2), 4660);
 
 	close(fd);
 	server_stop();
@@ -339,13 +339,13 @@ TEST(RtuOverTcpPipelinedRequests)
 	ASSERT_EQ(send_all_fd(fd, all, len1 + len2));
 
 	ASSERT_EQ(recv_rtu_resp(fd, &addr, resp, &plen, 2000));
-	ASSERT_EQ(addr == 1);
-	ASSERT_EQ(resp[0] == FC_READ_HOLDING_REGISTERS);
-	ASSERT_EQ(get_be16(resp + 2) == 4660);
+	ASSERT_EQ(addr, 1);
+	ASSERT_EQ(resp[0], FC_READ_HOLDING_REGISTERS);
+	ASSERT_EQ(get_be16(resp + 2), 4660);
 	ASSERT_EQ(recv_rtu_resp(fd, &addr, resp, &plen, 2000));
-	ASSERT_EQ(addr == 1);
-	ASSERT_EQ(resp[0] == FC_READ_HOLDING_REGISTERS);
-	ASSERT_EQ(get_be16(resp + 2) == 22136);
+	ASSERT_EQ(addr, 1);
+	ASSERT_EQ(resp[0], FC_READ_HOLDING_REGISTERS);
+	ASSERT_EQ(get_be16(resp + 2), 22136);
 
 	close(fd);
 	server_stop();
@@ -377,14 +377,14 @@ TEST(RtuOverTcpPipelinedRequestsWithBaudGetResponses)
 	ASSERT_EQ(send_all_fd(fd, frame2, len2));
 
 	ASSERT_EQ(recv_rtu_resp(fd, &addr, resp, &plen, 2000));
-	ASSERT_EQ(addr == 1);
-	ASSERT_EQ(resp[0] == FC_READ_HOLDING_REGISTERS);
-	ASSERT_EQ(get_be16(resp + 2) == 4660);
+	ASSERT_EQ(addr, 1);
+	ASSERT_EQ(resp[0], FC_READ_HOLDING_REGISTERS);
+	ASSERT_EQ(get_be16(resp + 2), 4660);
 
 	ASSERT_EQ(recv_rtu_resp(fd, &addr, resp, &plen, 2000));
-	ASSERT_EQ(addr == 1);
-	ASSERT_EQ(resp[0] == FC_READ_HOLDING_REGISTERS);
-	ASSERT_EQ(get_be16(resp + 2) == 22136);
+	ASSERT_EQ(addr, 1);
+	ASSERT_EQ(resp[0], FC_READ_HOLDING_REGISTERS);
+	ASSERT_EQ(get_be16(resp + 2), 22136);
 
 	close(fd);
 	server_stop();
@@ -419,7 +419,7 @@ TEST(RtuOverTcpDropFaultStillAppliesWrites)
 		ASSERT_EQ(send_all_fd(fd, frame, flen));
 		if (recv_rtu_resp(fd, &addr, resp, &plen, 300))
 		{
-			ASSERT_EQ(get_be16(resp + 2) == 1234);
+			ASSERT_EQ(get_be16(resp + 2), 1234);
 			close(fd);
 			server_stop();
 			return;
@@ -451,13 +451,13 @@ TEST(RtuOverTcpLargeFc16Frame)
 	ASSERT(flen > 0);
 	ASSERT_EQ(send_all_fd(fd, frame, flen));
 	ASSERT_EQ(recv_rtu_resp(fd, &addr, resp, &plen, 2000));
-	ASSERT_EQ(resp[0] == FC_WRITE_MULTIPLE_REGISTERS);
-	ASSERT_EQ(get_be16(resp + 3) == 123);
+	ASSERT_EQ(resp[0], FC_WRITE_MULTIPLE_REGISTERS);
+	ASSERT_EQ(get_be16(resp + 3), 123);
 
 	flen = modbus_rtu_encode(frame, 1, read_pdu, sizeof(read_pdu));
 	ASSERT_EQ(send_all_fd(fd, frame, flen));
 	ASSERT_EQ(recv_rtu_resp(fd, &addr, resp, &plen, 2000));
-	ASSERT_EQ(get_be16(resp + 2) == 0x2000 + 122);
+	ASSERT_EQ(get_be16(resp + 2), 0x2000 + 122);
 
 	close(fd);
 	server_stop();
@@ -521,9 +521,9 @@ TEST(RtuOverTcpIncompleteFc08SplitAnswered)
 	ASSERT_EQ(recv_rtu_resp(fd, &addr, resp, &plen, 2000));
 	close(fd);
 	server_stop();
-	ASSERT_EQ(addr == 1);
-	ASSERT_EQ(plen == sizeof(pdu));
-	ASSERT_EQ(memcmp(resp, pdu, sizeof(pdu)) == 0);
+	ASSERT_EQ(addr, 1);
+	ASSERT_EQ(plen, sizeof(pdu));
+	ASSERT_EQ(resp, pdu, sizeof(pdu));
 }
 
 TEST(RtuOverTcpTruncatedFrameDoesNotLoseValidRequest)
@@ -546,9 +546,9 @@ TEST(RtuOverTcpTruncatedFrameDoesNotLoseValidRequest)
 	ASSERT_EQ(recv_rtu_resp(fd, &addr, resp, &plen, 2000));
 	close(fd);
 	server_stop();
-	ASSERT_EQ(addr == 1);
-	ASSERT_EQ(resp[0] == FC_READ_HOLDING_REGISTERS);
-	ASSERT_EQ(get_be16(resp + 2) == 4386);
+	ASSERT_EQ(addr, 1);
+	ASSERT_EQ(resp[0], FC_READ_HOLDING_REGISTERS);
+	ASSERT_EQ(get_be16(resp + 2), 4386);
 }
 
 TEST(RtuOverTcpDisconnectFaultClosesConnection)
@@ -603,7 +603,7 @@ TEST(RtuOverTcpIdleTimeoutClosesConnection)
 	ASSERT(probe >= 0);
 	ASSERT_EQ(send_all_fd(probe, frame, flen));
 	ASSERT_EQ(recv_rtu_resp(probe, &addr, resp, &plen, 2000));
-	ASSERT_EQ(get_be16(resp + 2) == 5);
+	ASSERT_EQ(get_be16(resp + 2), 5);
 
 	close(probe);
 	close(fd);

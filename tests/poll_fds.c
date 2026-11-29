@@ -25,9 +25,9 @@ host_wait_step(mogbus_t* ctx, mogbus_server_t* server)
 	int			timeout = -1;
 
 	if (server)
-		ASSERT(mogbus_server_poll_fds(server, fds, TABLE_MAX, &n, &timeout) == MOGBUS_OK);
+		ASSERT_EQ(mogbus_server_poll_fds(server, fds, TABLE_MAX, &n, &timeout), MOGBUS_OK);
 	else
-		ASSERT(mogbus_poll_fds(ctx, fds, TABLE_MAX, &n, &timeout) == MOGBUS_OK);
+		ASSERT_EQ(mogbus_poll_fds(ctx, fds, TABLE_MAX, &n, &timeout), MOGBUS_OK);
 	ASSERT(timeout >= 0 && timeout <= 1000);
 	for (size_t i = 0; i < n; i++)
 		p[i] = (struct pollfd){ .fd = (int)fds[i].fd,
@@ -90,22 +90,22 @@ TEST(PollFdsServerServesAClient)
 	mogbus_poll_fd_t	fds[TABLE_MAX];
 	size_t			n = 0;
 	int			timeout = -1;
-	int			fd;
+	int			fd = -1;
 
+	DEFER(ts_defer_destroy, ctx);
 	ASSERT(s[0] != NULL);
-	ASSERT(mogbus_server_poll_fds(s[0], fds, TABLE_MAX, &n, &timeout) == MOGBUS_OK);
-	ASSERT(n == 1);
-	ASSERT(fds[0].events == MOGBUS_POLL_IN);
+	ASSERT_EQ(mogbus_server_poll_fds(s[0], fds, TABLE_MAX, &n, &timeout), MOGBUS_OK);
+	ASSERT_EQ(n, 1);
+	ASSERT_EQ(fds[0].events, MOGBUS_POLL_IN);
 	ASSERT(timeout > 0 && timeout <= 1000);
-	ASSERT(mogbus_server_poll_fds(s[0], NULL, 0, &n, &timeout) == MOGBUS_ERR_INVALID);
-	ASSERT(n == 1);
+	ASSERT_EQ(mogbus_server_poll_fds(s[0], NULL, 0, &n, &timeout), MOGBUS_ERR_INVALID);
+	ASSERT_EQ(n, 1);
 	fd = ts_connect_loopback(port[0], AF_INET, 1000);
+	DEFER(ts_defer_close_fd, TS_FD(fd));
 	ASSERT(fd >= 0);
 	ASSERT(ask(fd, ctx, s[0], 0x1234));
-	ASSERT(mogbus_server_poll_fds(s[0], fds, TABLE_MAX, &n, &timeout) == MOGBUS_OK);
-	ASSERT(n == 2);	/* listener and the client connection */
-	close(fd);
-	mogbus_destroy(ctx);
+	ASSERT_EQ(mogbus_server_poll_fds(s[0], fds, TABLE_MAX, &n, &timeout), MOGBUS_OK);
+	ASSERT_EQ(n, 2);	/* listener and the client connection */
 }
 
 TEST(PollFdsContextServesTwoServers)
@@ -122,10 +122,10 @@ TEST(PollFdsContextServesTwoServers)
 	ASSERT(a >= 0 && b >= 0);
 	ASSERT(ask(a, ctx, NULL, 0x1234));
 	ASSERT(ask(b, ctx, NULL, 0x1234));
-	ASSERT(mogbus_poll_fds(ctx, fds, TABLE_MAX, &n, &timeout) == MOGBUS_OK);
-	ASSERT(n == 4);
-	ASSERT(mogbus_poll_fds(ctx, fds, 3, &n, &timeout) == MOGBUS_ERR_INVALID);
-	ASSERT(n == 4);
+	ASSERT_EQ(mogbus_poll_fds(ctx, fds, TABLE_MAX, &n, &timeout), MOGBUS_OK);
+	ASSERT_EQ(n, 4);
+	ASSERT_EQ(mogbus_poll_fds(ctx, fds, 3, &n, &timeout), MOGBUS_ERR_INVALID);
+	ASSERT_EQ(n, 4);
 	close(a);
 	close(b);
 	mogbus_destroy(ctx);
@@ -141,11 +141,11 @@ TEST(PollFdsStopMeansStepNow)
 	int			timeout = -1;
 
 	mogbus_stop(ctx);
-	ASSERT(mogbus_poll_fds(ctx, fds, TABLE_MAX, &n, &timeout) == MOGBUS_OK);
-	ASSERT(timeout == 0);
-	ASSERT(mogbus_step(ctx, 0) == MOGBUS_STEP_DONE);
-	ASSERT(mogbus_poll_fds(ctx, fds, TABLE_MAX, &n, &timeout) == MOGBUS_OK);
+	ASSERT_EQ(mogbus_poll_fds(ctx, fds, TABLE_MAX, &n, &timeout), MOGBUS_OK);
+	ASSERT_EQ(timeout, 0);
+	ASSERT_EQ(mogbus_step(ctx, 0), MOGBUS_STEP_DONE);
+	ASSERT_EQ(mogbus_poll_fds(ctx, fds, TABLE_MAX, &n, &timeout), MOGBUS_OK);
 	ASSERT(n == 0 && timeout == 0);
-	ASSERT(mogbus_poll_fds(NULL, fds, TABLE_MAX, &n, &timeout) == MOGBUS_ERR_INVALID);
+	ASSERT_EQ(mogbus_poll_fds(NULL, fds, TABLE_MAX, &n, &timeout), MOGBUS_ERR_INVALID);
 	mogbus_destroy(ctx);
 }

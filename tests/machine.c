@@ -284,9 +284,9 @@ TEST(MachineBigTickEqualsManySmallTicks)
 		device_tick(steps, 1000 + i * 10);
 
 	ASSERT_EQ(once->machines->current[0] == 1 && once->machines->entered_at[0] == 11000);
-	ASSERT_EQ(once->machines->current[0] == steps->machines->current[0]);
-	ASSERT_EQ(once->machines->entered_at[0] == steps->machines->entered_at[0]);
-	ASSERT_EQ(once->machines->advanced_to[0] == steps->machines->advanced_to[0]);
+	ASSERT_EQ(once->machines->current[0], steps->machines->current[0]);
+	ASSERT_EQ(once->machines->entered_at[0], steps->machines->entered_at[0]);
+	ASSERT_EQ(once->machines->advanced_to[0], steps->machines->advanced_to[0]);
 	arena_release(arena);
 }
 
@@ -315,9 +315,9 @@ TEST(MachineWhenTransitionsUseDeclarationOrder)
 	prepare(second, 0);
 	device_tick(first, 10);
 	device_tick(second, 10);
-	ASSERT_EQ(first->machines->current[0] == 2);
-	ASSERT_EQ(second->machines->current[0] == 1);
-	ASSERT_EQ(first->machines->entered_at[0] == 10);
+	ASSERT_EQ(first->machines->current[0], 2);
+	ASSERT_EQ(second->machines->current[0], 1);
+	ASSERT_EQ(first->machines->entered_at[0], 10);
 	arena_release(arena);
 }
 
@@ -338,9 +338,9 @@ TEST(MachineEarliestAfterDeadlineFiresAndTiesKeepOrder)
 	prepare(dev, 0);
 
 	device_tick(dev, 900);
-	ASSERT_EQ(dev->machines->current[0] == 2);
-	ASSERT_EQ(dev->machines->entered_at[0] == 600);
-	ASSERT_EQ(dev->machines->advanced_to[0] == 900);
+	ASSERT_EQ(dev->machines->current[0], 2);
+	ASSERT_EQ(dev->machines->entered_at[0], 600);
+	ASSERT_EQ(dev->machines->advanced_to[0], 900);
 	arena_release(arena);
 }
 
@@ -362,7 +362,7 @@ TEST(MachineWhenAfterTransitionRequiresBothConditions)
 	prepare(dev, 0);
 
 	device_tick(dev, 500);
-	ASSERT_EQ(dev->machines->current[0] == 0);
+	ASSERT_EQ(dev->machines->current[0], 0);
 	device_tick(dev, 1000);
 	ASSERT_EQ(dev->machines->current[0] == 1 && dev->machines->entered_at[0] == 1000);
 	arena_release(arena);
@@ -384,8 +384,8 @@ TEST(MachineDueAfterTransitionWinsOverReadyWhenTransition)
 
 	/* Both transitions are due; the after-only one fires first, at its deadline. */
 	device_tick(dev, 2500);
-	ASSERT_EQ(dev->machines->current[0] == 1);
-	ASSERT_EQ(dev->machines->entered_at[0] == 2000);
+	ASSERT_EQ(dev->machines->current[0], 1);
+	ASSERT_EQ(dev->machines->entered_at[0], 2000);
 	arena_release(arena);
 }
 
@@ -463,25 +463,25 @@ TEST(MachineHandlersObserveOrderNowAndElapsed)
 	ASSERT_SUCCESS(device_add_machine(dev, def) == NULL);
 	prepare(dev, 0);
 
-	ASSERT_EQ(num_var_value(dev, 0, V_ORDER) == 1);
-	ASSERT_EQ(num_var_value(dev, 0, V_ENTER_NOW) == 5000);
-	ASSERT_EQ(num_var_value(dev, 0, V_ENTER_ELAPSED) == 0);
+	ASSERT_EQ(num_var_value(dev, 0, V_ORDER), 1);
+	ASSERT_EQ(num_var_value(dev, 0, V_ENTER_NOW), 5000);
+	ASSERT_EQ(num_var_value(dev, 0, V_ENTER_ELAPSED), 0);
 
 	device_tick(dev, 6000);
-	ASSERT_EQ(dev->machines->current[0] == 1);
-	ASSERT_EQ(num_var_value(dev, 0, V_EXIT_NOW) == 6000);
-	ASSERT_EQ(num_var_value(dev, 0, V_EXIT_ELAPSED) == 1000);
-	ASSERT_EQ(num_var_value(dev, 0, V_ORDER) == 13); /* exit set 3, enter added 10 */
-	ASSERT_EQ(num_var_value(dev, 0, V_ENTER_NOW) == 6000);
-	ASSERT_EQ(num_var_value(dev, 0, V_ENTER_ELAPSED) == 0);
-	ASSERT_EQ(num_var_value(dev, 0, V_TICK_NOW) == 6000);
-	ASSERT_EQ(num_var_value(dev, 0, V_TICK_ELAPSED) == 0);
-	ASSERT_EQ(num_var_value(dev, 0, V_TICK_COUNT) == 1);
+	ASSERT_EQ(dev->machines->current[0], 1);
+	ASSERT_EQ(num_var_value(dev, 0, V_EXIT_NOW), 6000);
+	ASSERT_EQ(num_var_value(dev, 0, V_EXIT_ELAPSED), 1000);
+	ASSERT_EQ(num_var_value(dev, 0, V_ORDER), 13); /* exit set 3, enter added 10 */
+	ASSERT_EQ(num_var_value(dev, 0, V_ENTER_NOW), 6000);
+	ASSERT_EQ(num_var_value(dev, 0, V_ENTER_ELAPSED), 0);
+	ASSERT_EQ(num_var_value(dev, 0, V_TICK_NOW), 6000);
+	ASSERT_EQ(num_var_value(dev, 0, V_TICK_ELAPSED), 0);
+	ASSERT_EQ(num_var_value(dev, 0, V_TICK_COUNT), 1);
 
 	device_tick(dev, 8000);
-	ASSERT_EQ(num_var_value(dev, 0, V_TICK_NOW) == 8000);
-	ASSERT_EQ(num_var_value(dev, 0, V_TICK_ELAPSED) == 2000);
-	ASSERT_EQ(num_var_value(dev, 0, V_TICK_COUNT) == 2);
+	ASSERT_EQ(num_var_value(dev, 0, V_TICK_NOW), 8000);
+	ASSERT_EQ(num_var_value(dev, 0, V_TICK_ELAPSED), 2000);
+	ASSERT_EQ(num_var_value(dev, 0, V_TICK_COUNT), 2);
 	arena_release(arena);
 }
 
@@ -519,19 +519,19 @@ TEST(MachineOnExitElapsedUsesLastTickNotStateEntry)
 	prepare(dev, 0);
 
 	device_tick(dev, 1500); /* last tick: elapsed 500, distinct from state entry at 1000 */
-	ASSERT_EQ(num_var_value(dev, 0, V_TICK_ELAPSED) == 500);
-	ASSERT_EQ(num_var_value(dev, 0, V_TICK_NOW) == 1500);
-	ASSERT_EQ(dev->machines->entered_at[0] == 1000);
-	ASSERT_EQ(dev->machines->advanced_to[0] == 1500);
+	ASSERT_EQ(num_var_value(dev, 0, V_TICK_ELAPSED), 500);
+	ASSERT_EQ(num_var_value(dev, 0, V_TICK_NOW), 1500);
+	ASSERT_EQ(dev->machines->entered_at[0], 1000);
+	ASSERT_EQ(dev->machines->advanced_to[0], 1500);
 
 	device_tick(dev, 2500); /* after transition fires at deadline 2000 */
-	ASSERT_EQ(dev->machines->current[0] == 1);
-	ASSERT_EQ(dev->machines->entered_at[0] == 2000);
-	ASSERT_EQ(dev->machines->advanced_to[0] == 2500);
-	ASSERT_EQ(num_var_value(dev, 0, V_EXIT_ELAPSED) == 500);
-	ASSERT_EQ(num_var_value(dev, 0, V_EXIT_NOW) == 2000);
-	ASSERT_EQ(num_var_value(dev, 0, V_TICK_ELAPSED) == 500);
-	ASSERT_EQ(num_var_value(dev, 0, V_TICK_NOW) == 1500); /* new state has no on-tick */
+	ASSERT_EQ(dev->machines->current[0], 1);
+	ASSERT_EQ(dev->machines->entered_at[0], 2000);
+	ASSERT_EQ(dev->machines->advanced_to[0], 2500);
+	ASSERT_EQ(num_var_value(dev, 0, V_EXIT_ELAPSED), 500);
+	ASSERT_EQ(num_var_value(dev, 0, V_EXIT_NOW), 2000);
+	ASSERT_EQ(num_var_value(dev, 0, V_TICK_ELAPSED), 500);
+	ASSERT_EQ(num_var_value(dev, 0, V_TICK_NOW), 1500); /* new state has no on-tick */
 	arena_release(arena);
 }
 
@@ -554,20 +554,20 @@ TEST(MachineSeesMasterWritesOnNextTick)
 	def->states[0].on_tick_count = 1;
 	ASSERT_SUCCESS(device_add_machine(dev, def) == NULL);
 	prepare(dev, 0);
-	ASSERT_EQ(dev->points[0].kind == POINT_STATIC);
-	ASSERT_EQ(dev->points[1].kind == POINT_MACHINE);
+	ASSERT_EQ(dev->points[0].kind, POINT_STATIC);
+	ASSERT_EQ(dev->points[1].kind, POINT_MACHINE);
 
 	words = 20;
 	ASSERT_SUCCESS(device_write(dev, SPACE_HOLDING, 10, 1, &words));
 	device_tick(dev, 100);
 	ASSERT_SUCCESS(device_read(dev, SPACE_HOLDING, 11, 1, &words));
-	ASSERT_EQ(words == 21);
+	ASSERT_EQ(words, 21);
 
 	words = 30;
 	ASSERT_SUCCESS(device_write(dev, SPACE_HOLDING, 10, 1, &words));
 	device_tick(dev, 200);
 	ASSERT_SUCCESS(device_read(dev, SPACE_HOLDING, 11, 1, &words));
-	ASSERT_EQ(words == 31);
+	ASSERT_EQ(words, 31);
 	arena_release(arena);
 }
 
@@ -594,7 +594,7 @@ TEST(MachineSeesRampAfterTick)
 
 	device_tick(dev, 4500);
 	ASSERT_SUCCESS(device_read(dev, SPACE_HOLDING, 1, 1, &words));
-	ASSERT_EQ(words == 30); /* ramp ran first, at 3000 ms after start */
+	ASSERT_EQ(words, 30); /* ramp ran first, at 3000 ms after start */
 	arena_release(arena);
 }
 
@@ -637,9 +637,9 @@ TEST(MachinesAdvanceInDeclarationOrder)
 	device_tick(forward, 10);
 	device_tick(reverse, 10);
 	ASSERT_SUCCESS(device_read(forward, SPACE_HOLDING, 1, 1, &words));
-	ASSERT_EQ(words == 6);
+	ASSERT_EQ(words, 6);
 	ASSERT_SUCCESS(device_read(reverse, SPACE_HOLDING, 1, 1, &words));
-	ASSERT_EQ(words == 1); /* consumer ran before producer */
+	ASSERT_EQ(words, 1); /* consumer ran before producer */
 	arena_release(arena);
 }
 
@@ -676,14 +676,14 @@ TEST(MachineRandomDeadlinesAreDeterministicAndPrivate)
 
 	deadline = devices[0]->machines->deadline[0][0] - 5000;
 	ASSERT_EQ(deadline >= 100 && deadline <= 1000);
-	ASSERT_EQ(deadline == devices[1]->machines->deadline[0][0] - 5000);
+	ASSERT_EQ(deadline, devices[1]->machines->deadline[0][0] - 5000);
 	ASSERT_EQ(deadline != devices[2]->machines->deadline[0][0] - 5000);
 	ASSERT_EQ(deadline != devices[3]->machines->deadline[0][0] - 5000);
 
 	device_tick(devices[0], 5000 + deadline - 1);
-	ASSERT_EQ(devices[0]->machines->current[0] == 0);
+	ASSERT_EQ(devices[0]->machines->current[0], 0);
 	device_tick(devices[0], 5000 + deadline);
-	ASSERT_EQ(devices[0]->machines->current[0] == 1);
+	ASSERT_EQ(devices[0]->machines->current[0], 1);
 	arena_release(arena);
 }
 
@@ -707,15 +707,15 @@ TEST(MachineFiringCapStopsTickAndWarnsOnce)
 	prepare(dev, 0);
 
 	device_tick(dev, 1000);
-	ASSERT_EQ(dev->machines->current[0] == 0); /* 64 even firings */
-	ASSERT_EQ(dev->machines->entered_at[0] == 1000);
-	ASSERT_EQ(dev->machines->advanced_to[0] == 1000);
-	ASSERT_EQ(dev->machines->deadline[0][0] == 1001);
-	ASSERT_EQ(num_var_value(dev, 0, tick_count) == 0);
+	ASSERT_EQ(dev->machines->current[0], 0); /* 64 even firings */
+	ASSERT_EQ(dev->machines->entered_at[0], 1000);
+	ASSERT_EQ(dev->machines->advanced_to[0], 1000);
+	ASSERT_EQ(dev->machines->deadline[0][0], 1001);
+	ASSERT_EQ(num_var_value(dev, 0, tick_count), 0);
 	ASSERT_EQ(dev->machines->cap_warned[0]);
 	device_tick(dev, 2000);
 	ASSERT_EQ(dev->machines->cap_warned[0]);
-	ASSERT_EQ(dev->machines->entered_at[0] == 2000);
+	ASSERT_EQ(dev->machines->entered_at[0], 2000);
 	arena_release(arena);
 }
 
@@ -754,11 +754,11 @@ TEST(MachineBudgetExhaustionAbortsRemainingStatements)
 	prepare(dev, 0);
 
 	device_tick(dev, 100);
-	ASSERT_EQ(num_var_value(dev, 0, vars[0]) == 151);
-	ASSERT_EQ(num_var_value(dev, 0, vars[1]) == 151);
-	ASSERT_EQ(num_var_value(dev, 0, vars[2]) == 151);
-	ASSERT_EQ(num_var_value(dev, 0, vars[3]) == 0);
-	ASSERT_EQ(num_var_value(dev, 0, vars[4]) == 0);
+	ASSERT_EQ(num_var_value(dev, 0, vars[0]), 151);
+	ASSERT_EQ(num_var_value(dev, 0, vars[1]), 151);
+	ASSERT_EQ(num_var_value(dev, 0, vars[2]), 151);
+	ASSERT_EQ(num_var_value(dev, 0, vars[3]), 0);
+	ASSERT_EQ(num_var_value(dev, 0, vars[4]), 0);
 	ASSERT_EQ(dev->machines->warned[0][0][1] & 2); /* budget warning once */
 	arena_release(arena);
 }
@@ -792,9 +792,9 @@ TEST(MachineDivisionByZeroAbortsHandler)
 	prepare(dev, 0);
 
 	device_tick(dev, 1);
-	ASSERT_EQ(num_var_value(dev, 0, vars[0]) == 7);
-	ASSERT_EQ(num_var_value(dev, 0, vars[1]) == 0);
-	ASSERT_EQ(num_var_value(dev, 0, vars[2]) == 0);
+	ASSERT_EQ(num_var_value(dev, 0, vars[0]), 7);
+	ASSERT_EQ(num_var_value(dev, 0, vars[1]), 0);
+	ASSERT_EQ(num_var_value(dev, 0, vars[2]), 0);
 	ASSERT_EQ(dev->machines->warned[0][0][1] & 4); /* division warning */
 	arena_release(arena);
 }
@@ -853,14 +853,14 @@ TEST(MachineAbortedGuardSkipsBody)
 	prepare(unless_dev, 0);
 
 	device_tick(when_dev, 1);
-	ASSERT_EQ(num_var_value(when_dev, 0, when_vars[2]) == 2); /* earlier effect kept */
-	ASSERT_EQ(num_var_value(when_dev, 0, when_vars[0]) == 0); /* WHEN body skipped */
-	ASSERT_EQ(num_var_value(when_dev, 0, when_vars[1]) == 0); /* handler aborted */
+	ASSERT_EQ(num_var_value(when_dev, 0, when_vars[2]), 2); /* earlier effect kept */
+	ASSERT_EQ(num_var_value(when_dev, 0, when_vars[0]), 0); /* WHEN body skipped */
+	ASSERT_EQ(num_var_value(when_dev, 0, when_vars[1]), 0); /* handler aborted */
 	ASSERT_EQ(when_dev->machines->warned[0][0][1] & 4); /* division warning */
 	device_tick(unless_dev, 1);
-	ASSERT_EQ(num_var_value(unless_dev, 0, unless_vars[2]) == 2); /* earlier effect kept */
-	ASSERT_EQ(num_var_value(unless_dev, 0, unless_vars[0]) == 0); /* aborted UNLESS skips body */
-	ASSERT_EQ(num_var_value(unless_dev, 0, unless_vars[1]) == 0); /* handler aborted */
+	ASSERT_EQ(num_var_value(unless_dev, 0, unless_vars[2]), 2); /* earlier effect kept */
+	ASSERT_EQ(num_var_value(unless_dev, 0, unless_vars[0]), 0); /* aborted UNLESS skips body */
+	ASSERT_EQ(num_var_value(unless_dev, 0, unless_vars[1]), 0); /* handler aborted */
 	ASSERT_EQ(unless_dev->machines->warned[0][0][1] & 4); /* division warning */
 	arena_release(arena);
 }
@@ -884,9 +884,9 @@ TEST(MachineFailedPointAccessAbortsHandler)
 	prepare(dev, 0);
 
 	device_tick(dev, 1);
-	ASSERT_EQ(num_var_value(dev, 0, vars[0]) == 7);
-	ASSERT_EQ(num_var_value(dev, 0, vars[1]) == 0);
-	ASSERT_EQ(num_var_value(dev, 0, vars[2]) == 0);
+	ASSERT_EQ(num_var_value(dev, 0, vars[0]), 7);
+	ASSERT_EQ(num_var_value(dev, 0, vars[1]), 0);
+	ASSERT_EQ(num_var_value(dev, 0, vars[2]), 0);
 	ASSERT_EQ(dev->machines->warned[0][0][1] & 8); /* point warning */
 	arena_release(arena);
 }
@@ -942,7 +942,7 @@ TEST(MachineOwnershipAllowsOneMachineManyStatesButNotTwoMachines)
 	ASSERT_SUCCESS(device_add_point(conflict, &point) == NULL);
 	ASSERT_SUCCESS(device_add_machine(shared, one) == NULL);
 	prepare(shared, 0);
-	ASSERT_EQ(shared->points[0].kind == POINT_MACHINE);
+	ASSERT_EQ(shared->points[0].kind, POINT_MACHINE);
 
 	ASSERT_SUCCESS(device_add_machine(conflict, one) == NULL);
 	ASSERT_SUCCESS(device_add_machine(conflict, two) == NULL);
@@ -950,7 +950,7 @@ TEST(MachineOwnershipAllowsOneMachineManyStatesButNotTwoMachines)
 	error = device_finalize_machines(conflict);
 	ASSERT_FAILURE(error == NULL);
 	ASSERT_SUCCESS(strstr(error, "another machine") != NULL);
-	ASSERT_EQ(conflict->points[0].kind == POINT_STATIC);
+	ASSERT_EQ(conflict->points[0].kind, POINT_STATIC);
 	arena_release(arena);
 }
 
@@ -1215,15 +1215,15 @@ TEST(DeviceWithoutMachinesTicksNormally)
 	arena_t* arena = ARENA_ALLOC();
 	device_t* dev = device_new(arena, 0);
 
-	ASSERT_EQ(dev->machines == NULL);
+	ASSERT_EQ(dev->machines, NULL);
 	ASSERT_SUCCESS(device_finalize_machines(dev) == NULL);
-	ASSERT_EQ(dev->machines == NULL);
+	ASSERT_EQ(dev->machines, NULL);
 	device_tick(dev, 100);
-	ASSERT_EQ(dev->machines == NULL);
+	ASSERT_EQ(dev->machines, NULL);
 
 	ASSERT_SUCCESS(device_add_machine(dev, simple_def(arena)) == NULL);
 	ASSERT_SUCCESS(dev->machines != NULL);
-	ASSERT_EQ(dev->machines->count == 1);
+	ASSERT_EQ(dev->machines->count, 1);
 	arena_release(arena);
 }
 
@@ -1252,14 +1252,14 @@ TEST(MachineOnWriteRunsInSameRequestWithoutTransition)
 	ASSERT_SUCCESS(device_add_machine(dev, def) == NULL);
 	prepare(dev, 0);
 
-	ASSERT_EQ(num_var_value(dev, 0, V_SEEN) == 0);
+	ASSERT_EQ(num_var_value(dev, 0, V_SEEN), 0);
 	ASSERT_SUCCESS(device_write(dev, SPACE_HOLDING, 0, 1, &word));
-	ASSERT_EQ(num_var_value(dev, 0, V_SEEN) == 8); /* sees the just-written value */
-	ASSERT_EQ(dev->machines->current[0] == 0);
-	ASSERT_EQ(dev->machines->advanced_to[0] == 1000); /* no tick happened */
+	ASSERT_EQ(num_var_value(dev, 0, V_SEEN), 8); /* sees the just-written value */
+	ASSERT_EQ(dev->machines->current[0], 0);
+	ASSERT_EQ(dev->machines->advanced_to[0], 1000); /* no tick happened */
 
 	device_tick(dev, 1100);
-	ASSERT_EQ(dev->machines->current[0] == 1);
+	ASSERT_EQ(dev->machines->current[0], 1);
 	arena_release(arena);
 }
 
@@ -1285,7 +1285,7 @@ TEST(MachineOnWriteWatchesEveryWordOfPoint)
 	prepare(dev, 0);
 
 	ASSERT_SUCCESS(device_write(dev, SPACE_HOLDING, 1, 1, &word));
-	ASSERT_EQ(num_var_value(dev, 0, V_SEEN) == 1);
+	ASSERT_EQ(num_var_value(dev, 0, V_SEEN), 1);
 	arena_release(arena);
 }
 
@@ -1314,16 +1314,16 @@ TEST(MachineStateRegisterTracksTransitionsAndIsReadOnly)
 	prepare(dev, 0);
 
 	ASSERT_SUCCESS(device_read(dev, SPACE_HOLDING, 1, 1, &out));
-	ASSERT_EQ(out == 0);
+	ASSERT_EQ(out, 0);
 	device_tick(dev, 1100);
-	ASSERT_EQ(dev->machines->current[0] == 1);
+	ASSERT_EQ(dev->machines->current[0], 1);
 	ASSERT_SUCCESS(device_read(dev, SPACE_HOLDING, 1, 1, &out));
-	ASSERT_EQ(out == 1);
-	ASSERT_EQ(num_var_value(dev, 0, V_SEEN) == 1);
-	ASSERT_EQ(dev->points[0].kind == POINT_MACHINE);
+	ASSERT_EQ(out, 1);
+	ASSERT_EQ(num_var_value(dev, 0, V_SEEN), 1);
+	ASSERT_EQ(dev->points[0].kind, POINT_MACHINE);
 	ASSERT_FAILURE(device_write(dev, SPACE_HOLDING, 1, 1, &word));
 	ASSERT_SUCCESS(device_read(dev, SPACE_HOLDING, 1, 1, &out));
-	ASSERT_EQ(out == 1);
+	ASSERT_EQ(out, 1);
 	arena_release(arena);
 }
 
@@ -1356,16 +1356,16 @@ TEST(EffectiveFaultsFollowActiveStateAndFirstMachineWins)
 	prepare(dev, 0);
 
 	effective = device_effective_faults(dev);
-	ASSERT_EQ(effective.by_kind[FAULT_DELAY].delay_ms == 5);
-	ASSERT_EQ(effective.by_kind[FAULT_DROP].percent == 100);
-	ASSERT_EQ((effective.present & FAULT_BIT(FAULT_EXCEPTION)) == 0);
+	ASSERT_EQ(effective.by_kind[FAULT_DELAY].delay_ms, 5);
+	ASSERT_EQ(effective.by_kind[FAULT_DROP].percent, 100);
+	ASSERT_EQ((effective.present & FAULT_BIT(FAULT_EXCEPTION)), 0);
 
 	device_tick(dev, 100);
 	effective = device_effective_faults(dev);
-	ASSERT_EQ(effective.by_kind[FAULT_DELAY].delay_ms == 5);
-	ASSERT_EQ(effective.by_kind[FAULT_DROP].percent == 0); /* second machine's overlay now applies */
-	ASSERT_EQ(effective.by_kind[FAULT_EXCEPTION].exception_code == 4);
-	ASSERT_EQ(device_machine_fault_present(dev, FAULT_DISCONNECT) == false);
+	ASSERT_EQ(effective.by_kind[FAULT_DELAY].delay_ms, 5);
+	ASSERT_EQ(effective.by_kind[FAULT_DROP].percent, 0); /* second machine's overlay now applies */
+	ASSERT_EQ(effective.by_kind[FAULT_EXCEPTION].exception_code, 4);
+	ASSERT_EQ(device_machine_fault_present(dev, FAULT_DISCONNECT), false);
 	arena_release(arena);
 }
 
@@ -1408,8 +1408,8 @@ TEST(MachineOnWriteRunsMachinesInDeclarationOrder)
 
 	ASSERT_SUCCESS(device_write(dev, SPACE_HOLDING, 0, 2, words));
 	ASSERT_SUCCESS(device_read(dev, SPACE_HOLDING, 2, 1, &out));
-	ASSERT_EQ(out == 7); /* first machine ran before the second read the point */
-	ASSERT_EQ(num_var_value(dev, 1, 0) == 7);
+	ASSERT_EQ(out, 7); /* first machine ran before the second read the point */
+	ASSERT_EQ(num_var_value(dev, 1, 0), 7);
 	arena_release(arena);
 }
 
@@ -1436,11 +1436,11 @@ TEST(MachineOnWriteWarningsUseCurrentState)
 	prepare(dev, 0);
 
 	ASSERT_SUCCESS(device_write(dev, SPACE_HOLDING, 0, 1, &word));
-	ASSERT_EQ(dev->machines->current[0] == 1);
+	ASSERT_EQ(dev->machines->current[0], 1);
 	ASSERT_EQ((dev->machines->warned[0][1][MACHINE_ROLE_WRITE] & 4) != 0);
-	ASSERT_EQ(dev->machines->warned[0][0][MACHINE_ROLE_WRITE] == 0);
-	ASSERT_EQ(dev->machines->warned[0][1][MACHINE_ROLE_TICK] == 0);
-	ASSERT_EQ(num_var_value(dev, 0, 0) == 0);
+	ASSERT_EQ(dev->machines->warned[0][0][MACHINE_ROLE_WRITE], 0);
+	ASSERT_EQ(dev->machines->warned[0][1][MACHINE_ROLE_TICK], 0);
+	ASSERT_EQ(num_var_value(dev, 0, 0), 0);
 	arena_release(arena);
 }
 
@@ -1471,8 +1471,8 @@ TEST(MachineOnWriteUsesRequestTickTime)
 	device_tick(dev, 2000);
 	device_tick(dev, 5000);
 	ASSERT_SUCCESS(device_write(dev, SPACE_HOLDING, 0, 1, &word));
-	ASSERT_EQ(num_var_value(dev, 0, V_NOW) == 5000);
-	ASSERT_EQ(num_var_value(dev, 0, V_ELAPSED) == 0); /* elapsed counts from the same tick */
+	ASSERT_EQ(num_var_value(dev, 0, V_NOW), 5000);
+	ASSERT_EQ(num_var_value(dev, 0, V_ELAPSED), 0); /* elapsed counts from the same tick */
 	arena_release(arena);
 }
 
@@ -1503,16 +1503,16 @@ TEST(MachineStateRegisterInitializesBeforeInitialOnEnter)
 	ASSERT_SUCCESS(device_add_machine(dev, def) == NULL);
 	prepare(dev, 0);
 
-	ASSERT_EQ(dev->machines->current[0] == 1);
+	ASSERT_EQ(dev->machines->current[0], 1);
 	ASSERT_SUCCESS(device_read(dev, SPACE_INPUT, 3, 1, &out));
-	ASSERT_EQ(out == 1);
-	ASSERT_EQ(num_var_value(dev, 0, V_SEEN) == 1);
+	ASSERT_EQ(out, 1);
+	ASSERT_EQ(num_var_value(dev, 0, V_SEEN), 1);
 
 	device_tick(dev, 10);
-	ASSERT_EQ(dev->machines->current[0] == 0);
+	ASSERT_EQ(dev->machines->current[0], 0);
 	ASSERT_SUCCESS(device_read(dev, SPACE_INPUT, 3, 1, &out));
-	ASSERT_EQ(out == 0);
-	ASSERT_EQ(num_var_value(dev, 0, V_SEEN) == 0);
+	ASSERT_EQ(out, 0);
+	ASSERT_EQ(num_var_value(dev, 0, V_SEEN), 0);
 	arena_release(arena);
 }
 
@@ -1573,40 +1573,40 @@ TEST(DeviceRestartResetsMachineStateVarsTimersAndKeepsRng)
 	ASSERT_SUCCESS(device_add_machine(dev, def) == NULL);
 	prepare(dev, 42);
 
-	ASSERT_EQ(dev->machines->current[0] == 0);
+	ASSERT_EQ(dev->machines->current[0], 0);
 	ASSERT_SUCCESS(device_read(dev, SPACE_HOLDING, 0, 1, &out));
-	ASSERT_EQ(out == 0);
+	ASSERT_EQ(out, 0);
 	ASSERT_SUCCESS(device_read(dev, SPACE_HOLDING, 1, 1, &out));
-	ASSERT_EQ(out == 11);
-	ASSERT_EQ(num_var_value(dev, 0, V_COUNTER) == 7);
+	ASSERT_EQ(out, 11);
+	ASSERT_EQ(num_var_value(dev, 0, V_COUNTER), 7);
 
 	device_tick(dev, 2000);
-	ASSERT_EQ(dev->machines->current[0] == 1);
+	ASSERT_EQ(dev->machines->current[0], 1);
 	ASSERT_SUCCESS(device_read(dev, SPACE_HOLDING, 0, 1, &out));
-	ASSERT_EQ(out == 1);
+	ASSERT_EQ(out, 1);
 	ASSERT_SUCCESS(device_read(dev, SPACE_HOLDING, 1, 1, &out));
-	ASSERT_EQ(out == 22);
-	ASSERT_EQ(num_var_value(dev, 0, V_COUNTER) == 55);
+	ASSERT_EQ(out, 22);
+	ASSERT_EQ(num_var_value(dev, 0, V_COUNTER), 55);
 
 	rng_before = dev->machines->rng;
 	device_restart(dev, 5000);
 	ASSERT_EQ(dev->start_ms == 5000 && dev->now_ms == 5000);
-	ASSERT_EQ(dev->machines->current[0] == 0);
-	ASSERT_EQ(dev->machines->entered_at[0] == 5000);
-	ASSERT_EQ(dev->machines->advanced_to[0] == 5000);
-	ASSERT_EQ(memcmp(&rng_before, &dev->machines->rng, sizeof(rng_before)) == 0);
+	ASSERT_EQ(dev->machines->current[0], 0);
+	ASSERT_EQ(dev->machines->entered_at[0], 5000);
+	ASSERT_EQ(dev->machines->advanced_to[0], 5000);
+	ASSERT_EQ(&rng_before, &dev->machines->rng, sizeof(rng_before));
 
 	ASSERT_SUCCESS(device_read(dev, SPACE_HOLDING, 0, 1, &out));
-	ASSERT_EQ(out == 0);
+	ASSERT_EQ(out, 0);
 	ASSERT_SUCCESS(device_read(dev, SPACE_HOLDING, 1, 1, &out));
-	ASSERT_EQ(out == 11);
-	ASSERT_EQ(num_var_value(dev, 0, V_COUNTER) == 7);
-	ASSERT_EQ(dev->points[0].kind == POINT_MACHINE);
-	ASSERT_EQ(dev->points[1].kind == POINT_MACHINE);
+	ASSERT_EQ(out, 11);
+	ASSERT_EQ(num_var_value(dev, 0, V_COUNTER), 7);
+	ASSERT_EQ(dev->points[0].kind, POINT_MACHINE);
+	ASSERT_EQ(dev->points[1].kind, POINT_MACHINE);
 
 	device_tick(dev, 6000);
-	ASSERT_EQ(dev->machines->current[0] == 1);
-	ASSERT_EQ(dev->machines->entered_at[0] == 6000);
+	ASSERT_EQ(dev->machines->current[0], 1);
+	ASSERT_EQ(dev->machines->entered_at[0], 6000);
 	arena_release(arena);
 }
 
@@ -1628,12 +1628,11 @@ TEST(EffectiveFaultsKeepUnmentionedDeviceFaults)
 	prepare(dev, 0);
 
 	effective = device_effective_faults(dev);
-	ASSERT_EQ(effective.by_kind[FAULT_DELAY].delay_ms == 25);
-	ASSERT_EQ(effective.by_kind[FAULT_EXCEPTION].exception_code == 8);
-	ASSERT_EQ(effective.by_kind[FAULT_DROP].percent == 100);
-	ASSERT_EQ(effective.present == (FAULT_BIT(FAULT_DELAY) |
-				       FAULT_BIT(FAULT_EXCEPTION) |
-				       FAULT_BIT(FAULT_DROP)));
+	ASSERT_EQ(effective.by_kind[FAULT_DELAY].delay_ms, 25);
+	ASSERT_EQ(effective.by_kind[FAULT_EXCEPTION].exception_code, 8);
+	ASSERT_EQ(effective.by_kind[FAULT_DROP].percent, 100);
+	ASSERT_EQ(effective.present,
+		  (FAULT_BIT(FAULT_DELAY) | FAULT_BIT(FAULT_EXCEPTION) | FAULT_BIT(FAULT_DROP)));
 	arena_release(arena);
 }
 
@@ -1680,14 +1679,14 @@ TEST(OverlayWithIdenticalScheduleRestartsProgress)
 
 	for (u32 i = 0; i < 5; i++)
 	{
-		ASSERT_EQ(modbus_handle_request(dev, &rng, 10, req, sizeof(req), resp, &decision) == 2);
+		ASSERT_EQ(modbus_handle_request(dev, &rng, 10, req, sizeof(req), resp, &decision), 2);
 		ASSERT_EQ(resp[0] == 0x83 && resp[1] == 4);
 	}
-	ASSERT_EQ(modbus_handle_request(dev, &rng, 50, req, sizeof(req), resp, &decision) == 4);
+	ASSERT_EQ(modbus_handle_request(dev, &rng, 50, req, sizeof(req), resp, &decision), 4);
 
 	device_tick(dev, 100);
-	ASSERT_EQ(dev->machines->current[0] == 1);
-	ASSERT_EQ(modbus_handle_request(dev, &rng, 100, req, sizeof(req), resp, &decision) == 2);
+	ASSERT_EQ(dev->machines->current[0], 1);
+	ASSERT_EQ(modbus_handle_request(dev, &rng, 100, req, sizeof(req), resp, &decision), 2);
 	ASSERT_EQ(resp[0] == 0x83 && resp[1] == 6);
 	arena_release(arena);
 }
@@ -1714,10 +1713,10 @@ TEST(OverlayScheduleAfterMsCountsFromActivation)
 	prepare(dev, 0);
 
 	device_tick(dev, 120000);
-	ASSERT_EQ(dev->machines->current[0] == 1);
-	ASSERT_EQ(modbus_handle_request(dev, &rng, 120000, req, sizeof(req), resp, &decision) == 4);
-	ASSERT_EQ(modbus_handle_request(dev, &rng, 129999, req, sizeof(req), resp, &decision) == 4);
-	ASSERT_EQ(modbus_handle_request(dev, &rng, 130000, req, sizeof(req), resp, &decision) == 2);
+	ASSERT_EQ(dev->machines->current[0], 1);
+	ASSERT_EQ(modbus_handle_request(dev, &rng, 120000, req, sizeof(req), resp, &decision), 4);
+	ASSERT_EQ(modbus_handle_request(dev, &rng, 129999, req, sizeof(req), resp, &decision), 4);
+	ASSERT_EQ(modbus_handle_request(dev, &rng, 130000, req, sizeof(req), resp, &decision), 2);
 	ASSERT_EQ(resp[0] == 0x84 && resp[1] == 4);
 	arena_release(arena);
 }

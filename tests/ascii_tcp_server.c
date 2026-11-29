@@ -217,7 +217,7 @@ TEST(AsciiTcpBadLrcIsSilentAndCountsForEveryDevice)
 		ASSERT_EQ(recv_ascii_response(fd, &addr, pdu, &pdu_len, 2000));
 		ASSERT_EQ(addr == unit && pdu[0] == FC_DIAGNOSTICS);
 		ASSERT_EQ(pdu_len == 5 && get_be16(pdu + 1) == DIAG_SUB_RETURN_BUS_COMM_ERROR_COUNT);
-		ASSERT_EQ(get_be16(pdu + 3) == 1);
+		ASSERT_EQ(get_be16(pdu + 3), 1);
 	}
 	close(fd);
 	server_stop();

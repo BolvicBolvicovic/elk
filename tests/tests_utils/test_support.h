@@ -7,6 +7,7 @@
 #include "vlib/c_types.h"
 #include <stdbool.h>
 #include <stddef.h>
+#include <stdint.h>
 #include <sys/types.h>
 
 /* Shared infrastructure for integration tests that run the real server binary.
@@ -102,13 +103,17 @@ bool	ts_ascii_recv_response(int fd, u8* addr, u8* pdu, u32* pdu_len, u32 timeout
 bool	ts_ascii_recv_frames(int fd, u32 expected, u8* addrs, u8 (*pdus)[MODBUS_MAX_PDU],
 			     u32* lens, u32 timeout_ms);
 
-/* Cleanup callbacks for vtest's DEFER(fn, arg), run LIFO when the test returns or fails. */
+/* Cleanup callbacks for vtest's DEFER(fn, arg). Deferred cleanups run LIFO when the test fails and
+ * also after the test function has returned, so arg must not point into the test's stack frame:
+ * pass pointers to heap/arena/static objects, or values (see TS_FD). */
 void	ts_defer_destroy(void* ctx);		/* arg: the mogbus_t* (NULL ok) */
 void	ts_defer_server_close(void* server);	/* arg: the mogbus_server_t* (NULL ok) */
 void	ts_defer_client_close(void* client);	/* arg: the mogbus_client_t* (NULL ok) */
-void	ts_defer_close_fd(void* fd);		/* arg: &int local; skipped while < 0, reset to -1 */
-void	ts_defer_server_cleanup(void* server);	/* arg: the ts_server_t*; ts_server_cleanup() */
+void	ts_defer_close_fd(void* fd);		/* arg: TS_FD(fd), the descriptor value; skipped when < 0 */
+void	ts_defer_server_cleanup(void* server);	/* arg: the ts_server_t* (a global or static) */
 void	ts_defer_arena_release(void* arena);	/* arg: the arena_t* (NULL ok) */
-void	ts_defer_unlink(void* path);		/* arg: the path (char array local), skipped when empty */
+void	ts_defer_unlink(void* path);		/* use ts_defer_remove() */
+void	ts_defer_remove(const char* path);	/* unlink path (copied) when the test ends; NULL or "" ok */
+#define TS_FD(fd) ((void*)(intptr_t)(fd))
 
 #endif

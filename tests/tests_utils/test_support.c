@@ -2,6 +2,7 @@
 #include "tests/tests_utils/test_support.h"
 #include "tests/tests_utils/test_os.h"
 #include "mogbus.h"
+#include "vtest.h"
 #include "vlib/arena.h"
 #include "modbus/ascii.h"
 #include "modbus/rtu.h"
@@ -1057,13 +1058,8 @@ ts_defer_client_close(void* client)
 void
 ts_defer_close_fd(void* fd)
 {
-	int* p = fd;
-
-	if (*p >= 0)
-	{
-		close(*p);
-		*p = -1;
-	}
+	if ((intptr_t)fd >= 0)
+		close((int)(intptr_t)fd);
 }
 
 void
@@ -1084,4 +1080,16 @@ ts_defer_unlink(void* path)
 {
 	if (((char*)path)[0])
 		unlink(path);
+}
+
+/* A test has at most 32 DEFERs, so a ring of 32 slots never reuses a live one. */
+void
+ts_defer_remove(const char* path)
+{
+	static char	slots[32][256];
+	static unsigned	next;
+	char*		slot = slots[next++ % 32];
+
+	snprintf(slot, sizeof(slots[0]), "%s", path ? path : "");
+	vtest_defer(ts_defer_unlink, slot, __LINE__);
 }

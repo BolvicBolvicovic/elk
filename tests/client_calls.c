@@ -160,21 +160,23 @@ exercise_remaining_calls(mogbus_client_t* c)
 		const uint8_t	echo[6] = { 0xAB, 0xCD, 0xEF, 0x01, 0x23, 0x45 };
 
 		/* Sub-function 0 echoes data of any length (the stream framer must not assume 2). */
-		ASSERT_EQ(mogbus_client_diagnostics(c, 1, 0x0000, echo, sizeof(echo), buf, sizeof(buf), &n) == MOGBUS_OK);
+		ASSERT_EQ(mogbus_client_diagnostics(c, 1, 0x0000, echo, sizeof(echo), buf, sizeof(buf), &n), MOGBUS_OK);
 		ASSERT_EQ(n == sizeof(echo) && memcmp(buf, echo, n) == 0);
-		ASSERT_EQ(mogbus_client_diagnostics(c, 1, 0x000A, (const uint8_t[]){ 0, 0 }, 2, buf, sizeof(buf), &n) == MOGBUS_OK);
+		ASSERT_EQ(mogbus_client_diagnostics(c, 1, 0x000A, (const uint8_t[]){ 0, 0 }, 2, buf, sizeof(buf), &n), MOGBUS_OK);
 		ASSERT_EQ(n == 2 && buf[0] == 0 && buf[1] == 0);
-		ASSERT_EQ(mogbus_client_diagnostics(c, 1, 0x000B, (const uint8_t[]){ 0, 0 }, 2, buf, sizeof(buf), &n) == MOGBUS_OK);
-		ASSERT_EQ(n == 2);
-		ASSERT_EQ(mogbus_client_diagnostics(c, 1, 0x0003, (const uint8_t[]){ 0x0A, 0 }, 2, buf, sizeof(buf), &n) == MOGBUS_ERR_EXCEPTION);
-		ASSERT_EQ(mogbus_client_last_exception(c) == 3);
+		ASSERT_EQ(mogbus_client_diagnostics(c, 1, 0x000B, (const uint8_t[]){ 0, 0 }, 2, buf, sizeof(buf), &n),
+			  MOGBUS_OK);
+		ASSERT_EQ(n, 2);
+		ASSERT_EQ(mogbus_client_diagnostics(c, 1, 0x0003, (const uint8_t[]){ 0x0A, 0 }, 2, buf, sizeof(buf), &n),
+			  MOGBUS_ERR_EXCEPTION);
+		ASSERT_EQ(mogbus_client_last_exception(c), 3);
 	}
 
 	ASSERT_EQ(mogbus_client_get_comm_event_counter(c, 1, &status, &count) == MOGBUS_OK && status == 0);
-	ASSERT_EQ(mogbus_client_get_comm_event_log(c, 1, &status, &count, &messages, buf, 64, &n) == MOGBUS_OK);
+	ASSERT_EQ(mogbus_client_get_comm_event_log(c, 1, &status, &count, &messages, buf, 64, &n), MOGBUS_OK);
 	ASSERT_EQ(status == 0 && n == 0 && messages >= 1);
 
-	ASSERT_EQ(mogbus_client_report_server_id(c, 1, buf, sizeof(buf), &n) == MOGBUS_OK);
+	ASSERT_EQ(mogbus_client_report_server_id(c, 1, buf, sizeof(buf), &n), MOGBUS_OK);
 	ASSERT_EQ(n == 2 && buf[0] == 0 && buf[1] == 0xFF);
 
 	{
@@ -183,31 +185,31 @@ exercise_remaining_calls(mogbus_client_t* c)
 		mogbus_client_file_record_t two[2] = { { .file = 1, .record = 0, .length = 2, .values = a },
 						       { .file = 1, .record = 4, .length = 1, .values = b } };
 
-		ASSERT_EQ(mogbus_client_read_file_records(c, 1, two, 2) == MOGBUS_OK);
+		ASSERT_EQ(mogbus_client_read_file_records(c, 1, two, 2), MOGBUS_OK);
 		ASSERT_EQ(a[0] == 10 && a[1] == 11 && b[0] == 14);
 
 		a[0] = 0xAAAA;
 		a[1] = 0xBBBB;
-		ASSERT_EQ(mogbus_client_write_file_records(c, 1, &two[0], 1) == MOGBUS_OK);
+		ASSERT_EQ(mogbus_client_write_file_records(c, 1, &two[0], 1), MOGBUS_OK);
 		a[0] = a[1] = 0;
-		ASSERT_EQ(mogbus_client_read_file_records(c, 1, &two[0], 1) == MOGBUS_OK);
+		ASSERT_EQ(mogbus_client_read_file_records(c, 1, &two[0], 1), MOGBUS_OK);
 		ASSERT_EQ(a[0] == 0xAAAA && a[1] == 0xBBBB);
 
 		two[1].file = 9;	/* not configured */
-		ASSERT_EQ(mogbus_client_read_file_records(c, 1, two, 2) == MOGBUS_ERR_EXCEPTION);
-		ASSERT_EQ(mogbus_client_last_exception(c) == 2);
-		ASSERT_EQ(mogbus_client_write_file_records(c, 1, &two[1], 1) == MOGBUS_ERR_EXCEPTION);
-		ASSERT_EQ(mogbus_client_last_exception(c) == 2);
+		ASSERT_EQ(mogbus_client_read_file_records(c, 1, two, 2), MOGBUS_ERR_EXCEPTION);
+		ASSERT_EQ(mogbus_client_last_exception(c), 2);
+		ASSERT_EQ(mogbus_client_write_file_records(c, 1, &two[1], 1), MOGBUS_ERR_EXCEPTION);
+		ASSERT_EQ(mogbus_client_last_exception(c), 2);
 	}
 
 	{
 		uint16_t v[31];
 
-		ASSERT_EQ(mogbus_client_read_fifo(c, 1, 100, v, 31, &n) == MOGBUS_OK);
+		ASSERT_EQ(mogbus_client_read_fifo(c, 1, 100, v, 31, &n), MOGBUS_OK);
 		ASSERT_EQ(n == 3 && v[0] == 0x1234 && v[1] == 0x5678 && v[2] == 42);
-		ASSERT_EQ(mogbus_client_read_fifo(c, 1, 101, v, 31, &n) == MOGBUS_ERR_EXCEPTION);
-		ASSERT_EQ(mogbus_client_last_exception(c) == 2);
-		ASSERT_EQ(mogbus_client_read_fifo(c, 1, 100, v, 2, &n) == MOGBUS_ERR_FRAME);
+		ASSERT_EQ(mogbus_client_read_fifo(c, 1, 101, v, 31, &n), MOGBUS_ERR_EXCEPTION);
+		ASSERT_EQ(mogbus_client_last_exception(c), 2);
+		ASSERT_EQ(mogbus_client_read_fifo(c, 1, 100, v, 2, &n), MOGBUS_ERR_FRAME);
 	}
 
 	{
@@ -217,29 +219,32 @@ exercise_remaining_calls(mogbus_client_t* c)
 		const uint8_t	absent[] = { 0x00, 0x00, 0x06, 0x20, 0x00, 0x00, 0x00, 0x00, 0x00, 0x04 };
 		uint8_t		reply[260];
 
-		ASSERT_EQ(mogbus_client_canopen_request(c, 1, read, sizeof(read), reply, sizeof(reply), &n) == MOGBUS_OK);
+		ASSERT_EQ(mogbus_client_canopen_request(c, 1, read, sizeof(read), reply, sizeof(reply), &n), MOGBUS_OK);
 		ASSERT_EQ(n == 14 && reply[0] == 0x00 && reply[2] == 0x05 && memcmp(reply + 10, "\xDE\xAD\xBE\xEF", 4) == 0);
-		ASSERT_EQ(mogbus_client_canopen_request(c, 1, write, sizeof(write), reply, sizeof(reply), &n) == MOGBUS_OK);
+		ASSERT_EQ(mogbus_client_canopen_request(c, 1, write, sizeof(write), reply, sizeof(reply), &n), MOGBUS_OK);
 		ASSERT_EQ(n == 10 && reply[0] == 0x01);
-		ASSERT_EQ(mogbus_client_canopen_request(c, 1, read, sizeof(read), reply, sizeof(reply), &n) == MOGBUS_OK);
-		ASSERT_EQ(memcmp(reply + 10, "\x11\x22\xBE\xEF", 4) == 0);
+		ASSERT_EQ(mogbus_client_canopen_request(c, 1, read, sizeof(read), reply, sizeof(reply), &n),
+			  MOGBUS_OK);
+		ASSERT_EQ(reply + 10, "\x11\x22\xBE\xEF", 4);
 
 		/* A CANopen failure is AB FF len 0D CE <code, little endian>: code 0xFFFF000B. */
-		ASSERT_EQ(mogbus_client_canopen_request(c, 1, absent, sizeof(absent), reply, sizeof(reply), &n) == MOGBUS_ERR_EXCEPTION);
-		ASSERT_EQ(mogbus_client_last_exception(c) == 0xFF);
+		ASSERT_EQ(mogbus_client_canopen_request(c, 1, absent, sizeof(absent), reply, sizeof(reply), &n),
+			  MOGBUS_ERR_EXCEPTION);
+		ASSERT_EQ(mogbus_client_last_exception(c), 0xFF);
 		ASSERT_EQ(n == 9 && reply[0] == 0xFF && reply[3] == 0x0D && reply[4] == 0xCE);
-		ASSERT_EQ(memcmp(reply + 5, "\x0B\x00\xFF\xFF", 4) == 0);
+		ASSERT_EQ(reply + 5, "\x0B\x00\xFF\xFF", 4);
 	}
 
 	{
 		uint8_t level = 0;
 
-		ASSERT_EQ(mogbus_client_read_device_identification(c, 1, 4, 0, buf, sizeof(buf), &n, &level) == MOGBUS_OK);
+		ASSERT_EQ(mogbus_client_read_device_identification(c, 1, 4, 0, buf, sizeof(buf), &n, &level), MOGBUS_OK);
 		ASSERT_EQ(n == 8 && buf[0] == 0 && buf[1] == 6 && memcmp(buf + 2, "mogbus", 6) == 0 && level == 0x81);
-		ASSERT_EQ(mogbus_client_read_device_identification(c, 1, 3, 0, buf, sizeof(buf), &n, NULL) == MOGBUS_OK);
+		ASSERT_EQ(mogbus_client_read_device_identification(c, 1, 3, 0, buf, sizeof(buf), &n, NULL), MOGBUS_OK);
 		ASSERT_EQ(n >= 3 && buf[0] == 0);
-		ASSERT_EQ(mogbus_client_read_device_identification(c, 1, 4, 0x90, buf, sizeof(buf), &n, NULL) == MOGBUS_ERR_EXCEPTION);
-		ASSERT_EQ(mogbus_client_last_exception(c) == 2);
+		ASSERT_EQ(mogbus_client_read_device_identification(c, 1, 4, 0x90, buf, sizeof(buf), &n, NULL),
+			  MOGBUS_ERR_EXCEPTION);
+		ASSERT_EQ(mogbus_client_last_exception(c), 2);
 	}
 }
 
@@ -279,18 +284,21 @@ TEST(ClientRemainingCallsArgumentChecks)
 
 	mogbus_client_open(&o, &c);
 	ASSERT_EQ(c != NULL);
-	ASSERT_EQ(mogbus_client_read_exception_status(c, 0, &status8) == MOGBUS_ERR_INVALID);
-	ASSERT_EQ(mogbus_client_read_exception_status(c, 1, NULL) == MOGBUS_ERR_INVALID);
-	ASSERT_EQ(mogbus_client_diagnostics(c, 1, 0, buf, 251, buf, 4, &n) == MOGBUS_ERR_INVALID);
-	ASSERT_EQ(mogbus_client_diagnostics(c, 1, 0, NULL, 2, buf, 4, &n) == MOGBUS_ERR_INVALID);
-	ASSERT_EQ(mogbus_client_get_comm_event_counter(c, 1, NULL, &a) == MOGBUS_ERR_INVALID);
-	ASSERT_EQ(mogbus_client_get_comm_event_log(c, 0, &a, &b, &d, buf, 64, &n) == MOGBUS_ERR_INVALID);
-	ASSERT_EQ(mogbus_client_report_server_id(c, 1, buf, 4, NULL) == MOGBUS_ERR_INVALID);
-	ASSERT_EQ(mogbus_client_read_fifo(c, 1, 0, v, 31, NULL) == MOGBUS_ERR_INVALID);
-	ASSERT_EQ(mogbus_client_canopen_request(c, 1, buf, 0, buf, 4, &n) == MOGBUS_ERR_INVALID);
-	ASSERT_EQ(mogbus_client_canopen_request(c, 1, buf, 252, buf, 4, &n) == MOGBUS_ERR_INVALID);
-	ASSERT_EQ(mogbus_client_read_device_identification(c, 1, 0, 0, buf, 4, &n, NULL) == MOGBUS_ERR_INVALID);
-	ASSERT_EQ(mogbus_client_read_device_identification(c, 1, 5, 0, buf, 4, &n, NULL) == MOGBUS_ERR_INVALID);
+	ASSERT_EQ(mogbus_client_read_exception_status(c, 0, &status8), MOGBUS_ERR_INVALID);
+	ASSERT_EQ(mogbus_client_read_exception_status(c, 1, NULL), MOGBUS_ERR_INVALID);
+	ASSERT_EQ(mogbus_client_diagnostics(c, 1, 0, buf, 251, buf, 4, &n), MOGBUS_ERR_INVALID);
+	ASSERT_EQ(mogbus_client_diagnostics(c, 1, 0, NULL, 2, buf, 4, &n), MOGBUS_ERR_INVALID);
+	ASSERT_EQ(mogbus_client_get_comm_event_counter(c, 1, NULL, &a), MOGBUS_ERR_INVALID);
+	ASSERT_EQ(mogbus_client_get_comm_event_log(c, 0, &a, &b, &d, buf, 64, &n),
+		  MOGBUS_ERR_INVALID);
+	ASSERT_EQ(mogbus_client_report_server_id(c, 1, buf, 4, NULL), MOGBUS_ERR_INVALID);
+	ASSERT_EQ(mogbus_client_read_fifo(c, 1, 0, v, 31, NULL), MOGBUS_ERR_INVALID);
+	ASSERT_EQ(mogbus_client_canopen_request(c, 1, buf, 0, buf, 4, &n), MOGBUS_ERR_INVALID);
+	ASSERT_EQ(mogbus_client_canopen_request(c, 1, buf, 252, buf, 4, &n), MOGBUS_ERR_INVALID);
+	ASSERT_EQ(mogbus_client_read_device_identification(c, 1, 0, 0, buf, 4, &n, NULL),
+		  MOGBUS_ERR_INVALID);
+	ASSERT_EQ(mogbus_client_read_device_identification(c, 1, 5, 0, buf, 4, &n, NULL),
+		  MOGBUS_ERR_INVALID);
 
 	{
 		mogbus_client_file_record_t ok   = { .file = 1, .record = 0, .length = 2, .values = v };
@@ -305,17 +313,19 @@ TEST(ClientRemainingCallsArgumentChecks)
 		mogbus_client_file_record_t big[2] = { { .file = 1, .record = 0, .length = 100, .values = wide },
 						       { .file = 1, .record = 200, .length = 100, .values = wide } };
 
-		ASSERT_EQ(mogbus_client_read_file_records(c, 1, &ok, 0) == MOGBUS_ERR_INVALID);
-		ASSERT_EQ(mogbus_client_read_file_records(c, 1, NULL, 1) == MOGBUS_ERR_INVALID);
-		ASSERT_EQ(mogbus_client_read_file_records(c, 1, &ok, 36) == MOGBUS_ERR_INVALID);
-		ASSERT_EQ(mogbus_client_write_file_records(c, 1, &ok, 0) == MOGBUS_ERR_INVALID);
+		ASSERT_EQ(mogbus_client_read_file_records(c, 1, &ok, 0), MOGBUS_ERR_INVALID);
+		ASSERT_EQ(mogbus_client_read_file_records(c, 1, NULL, 1), MOGBUS_ERR_INVALID);
+		ASSERT_EQ(mogbus_client_read_file_records(c, 1, &ok, 36), MOGBUS_ERR_INVALID);
+		ASSERT_EQ(mogbus_client_write_file_records(c, 1, &ok, 0), MOGBUS_ERR_INVALID);
 		for (size_t i = 0; i < sizeof(bad) / sizeof(bad[0]); i++)
 		{
-			ASSERT_EQ(mogbus_client_read_file_records(c, 1, &bad[i], 1) == MOGBUS_ERR_INVALID);
-			ASSERT_EQ(mogbus_client_write_file_records(c, 1, &bad[i], 1) == MOGBUS_ERR_INVALID);
+			ASSERT_EQ(mogbus_client_read_file_records(c, 1, &bad[i], 1),
+				  MOGBUS_ERR_INVALID);
+			ASSERT_EQ(mogbus_client_write_file_records(c, 1, &bad[i], 1),
+				  MOGBUS_ERR_INVALID);
 		}
 		/* 2 x (7 + 200) bytes do not fit one request */
-		ASSERT_EQ(mogbus_client_write_file_records(c, 1, big, 2) == MOGBUS_ERR_INVALID);
+		ASSERT_EQ(mogbus_client_write_file_records(c, 1, big, 2), MOGBUS_ERR_INVALID);
 	}
 	mogbus_client_close(c);
 }
@@ -463,14 +473,17 @@ TEST(ClientRepliesAreValidatedStrictly)
 	ASSERT_EQ(raw_start(&r));
 	c = raw_client(&r, 1000, 0);
 	ASSERT_EQ(c != NULL);
-	ASSERT_EQ(mogbus_client_read_exception_status(c, 1, &status8) == MOGBUS_ERR_FRAME);
-	ASSERT_EQ(mogbus_client_diagnostics(c, 1, 0x000A, (const uint8_t[]){ 0, 0 }, 2, buf, sizeof(buf), &n) == MOGBUS_ERR_FRAME);
-	ASSERT_EQ(mogbus_client_diagnostics(c, 1, 0x000A, (const uint8_t[]){ 0, 0 }, 2, buf, sizeof(buf), &n) == MOGBUS_ERR_FRAME);
-	ASSERT_EQ(mogbus_client_get_comm_event_counter(c, 1, &x, &y) == MOGBUS_ERR_FRAME);
-	ASSERT_EQ(mogbus_client_get_comm_event_log(c, 1, &x, &y, &z, buf, 64, &n) == MOGBUS_ERR_FRAME);
-	ASSERT_EQ(mogbus_client_report_server_id(c, 1, buf, sizeof(buf), &n) == MOGBUS_ERR_FRAME);
-	ASSERT_EQ(mogbus_client_read_file_records(c, 1, &rec, 1) == MOGBUS_ERR_FRAME);
-	ASSERT_EQ(mogbus_client_read_file_records(c, 1, &rec, 1) == MOGBUS_ERR_FRAME);
+	ASSERT_EQ(mogbus_client_read_exception_status(c, 1, &status8), MOGBUS_ERR_FRAME);
+	ASSERT_EQ(mogbus_client_diagnostics(c, 1, 0x000A, (const uint8_t[]){ 0, 0 }, 2, buf, sizeof(buf), &n),
+		  MOGBUS_ERR_FRAME);
+	ASSERT_EQ(mogbus_client_diagnostics(c, 1, 0x000A, (const uint8_t[]){ 0, 0 }, 2, buf, sizeof(buf), &n),
+		  MOGBUS_ERR_FRAME);
+	ASSERT_EQ(mogbus_client_get_comm_event_counter(c, 1, &x, &y), MOGBUS_ERR_FRAME);
+	ASSERT_EQ(mogbus_client_get_comm_event_log(c, 1, &x, &y, &z, buf, 64, &n),
+		  MOGBUS_ERR_FRAME);
+	ASSERT_EQ(mogbus_client_report_server_id(c, 1, buf, sizeof(buf), &n), MOGBUS_ERR_FRAME);
+	ASSERT_EQ(mogbus_client_read_file_records(c, 1, &rec, 1), MOGBUS_ERR_FRAME);
+	ASSERT_EQ(mogbus_client_read_file_records(c, 1, &rec, 1), MOGBUS_ERR_FRAME);
 	mogbus_client_close(c);
 	raw_stop(&r);
 
@@ -483,12 +496,16 @@ TEST(ClientRepliesAreValidatedStrictly)
 	ASSERT_EQ(raw_start(&r));
 	c = raw_client(&r, 1000, 0);
 	ASSERT_EQ(c != NULL);
-	ASSERT_EQ(mogbus_client_read_fifo(c, 1, 100, w, 8, &n) == MOGBUS_ERR_FRAME);
-	ASSERT_EQ(mogbus_client_canopen_request(c, 1, canopen, sizeof(canopen), buf, sizeof(buf), &n) == MOGBUS_ERR_FRAME);
+	ASSERT_EQ(mogbus_client_read_fifo(c, 1, 100, w, 8, &n), MOGBUS_ERR_FRAME);
+	ASSERT_EQ(mogbus_client_canopen_request(c, 1, canopen, sizeof(canopen), buf, sizeof(buf), &n),
+		  MOGBUS_ERR_FRAME);
 	/* "more follows" pointing at an object not after the last one is a loop */
-	ASSERT_EQ(mogbus_client_read_device_identification(c, 1, 1, 0, buf, sizeof(buf), &n, NULL) == MOGBUS_ERR_FRAME);
-	ASSERT_EQ(mogbus_client_read_device_identification(c, 1, 4, 0, buf, sizeof(buf), &n, NULL) == MOGBUS_ERR_FRAME);
-	ASSERT_EQ(mogbus_client_read_device_identification(c, 1, 1, 0, buf, sizeof(buf), &n, NULL) == MOGBUS_ERR_FRAME);
+	ASSERT_EQ(mogbus_client_read_device_identification(c, 1, 1, 0, buf, sizeof(buf), &n, NULL),
+		  MOGBUS_ERR_FRAME);
+	ASSERT_EQ(mogbus_client_read_device_identification(c, 1, 4, 0, buf, sizeof(buf), &n, NULL),
+		  MOGBUS_ERR_FRAME);
+	ASSERT_EQ(mogbus_client_read_device_identification(c, 1, 1, 0, buf, sizeof(buf), &n, NULL),
+		  MOGBUS_ERR_FRAME);
 	mogbus_client_close(c);
 	raw_stop(&r);
 }
@@ -512,7 +529,7 @@ TEST(ClientByteTimeout)
 	c = raw_client(&r, 3000, 100);
 	ASSERT_EQ(c != NULL);
 	start = os_now_ms();
-	ASSERT_EQ(mogbus_client_read_holding_registers(c, 1, 0, 1, &v) == MOGBUS_ERR_TIMEOUT);
+	ASSERT_EQ(mogbus_client_read_holding_registers(c, 1, 0, 1, &v), MOGBUS_ERR_TIMEOUT);
 	ASSERT_EQ(os_now_ms() - start < 450);
 	ASSERT_EQ(strstr(mogbus_client_last_error(c), "stalled") != NULL);
 	mogbus_client_close(c);
@@ -557,27 +574,27 @@ TEST(ClientHostNames)
 	o.host       = "localhost";	/* may resolve to ::1 first: the next address is tried */
 	o.port       = fx.port;
 	o.timeout_ms = 1000;
-	ASSERT_EQ(mogbus_client_open(&o, &c) == MOGBUS_OK);
+	ASSERT_EQ(mogbus_client_open(&o, &c), MOGBUS_OK);
 	ASSERT_EQ(mogbus_client_read_holding_registers(c, 1, 3, 1, &v) == MOGBUS_OK && v == 103);
 	ASSERT_EQ(mogbus_client_read_holding_registers(c, 1, 4, 1, &v) == MOGBUS_OK && v == 104);
 	mogbus_client_close(c);
 
 	o.host = "LocalHost";
-	ASSERT_EQ(mogbus_client_open(&o, &c) == MOGBUS_OK);
+	ASSERT_EQ(mogbus_client_open(&o, &c), MOGBUS_OK);
 	ASSERT_EQ(mogbus_client_read_holding_registers(c, 1, 3, 1, &v) == MOGBUS_OK && v == 103);
 	mogbus_client_close(c);
 
 	/* Resolution happens at connect time: opening a client for an unknown name works. */
 	o.host = "no-such-host.invalid";
-	ASSERT_EQ(mogbus_client_open(&o, &c) == MOGBUS_OK);
-	ASSERT_EQ(mogbus_client_connect(c) == MOGBUS_ERR_IO);
+	ASSERT_EQ(mogbus_client_open(&o, &c), MOGBUS_OK);
+	ASSERT_EQ(mogbus_client_connect(c), MOGBUS_ERR_IO);
 	ASSERT_EQ(strstr(mogbus_client_last_error(c), "no-such-host.invalid") != NULL);
 	mogbus_client_close(c);
 
 	o.host = "bad host!";
 	ASSERT_EQ(mogbus_client_open(&o, &c) == MOGBUS_ERR_INVALID && c == NULL);
 	o.host = "";
-	ASSERT_EQ(mogbus_client_open(&o, &c) == MOGBUS_ERR_INVALID);
+	ASSERT_EQ(mogbus_client_open(&o, &c), MOGBUS_ERR_INVALID);
 	fx_stop(&fx);
 }
 
@@ -607,14 +624,14 @@ TEST(ClientTlsMutualAuthentication)
 
 	ASSERT_EQ(fx_start(&fx, MOGBUS_MODE_TCP, true));
 	o = tls_options(&fx);
-	ASSERT_EQ(mogbus_client_open(&o, &c) == MOGBUS_OK);
+	ASSERT_EQ(mogbus_client_open(&o, &c), MOGBUS_OK);
 	exercise_remaining_calls(c);
 	mogbus_client_close(c);
 
 	/* The certificate names 127.0.0.1 and localhost: both reach it, the name is checked. */
 	o.host = "localhost";
-	ASSERT_EQ(mogbus_client_open(&o, &c) == MOGBUS_OK);
-	ASSERT_EQ(mogbus_client_connect(c) == MOGBUS_OK);
+	ASSERT_EQ(mogbus_client_open(&o, &c), MOGBUS_OK);
+	ASSERT_EQ(mogbus_client_connect(c), MOGBUS_OK);
 	mogbus_client_close(c);
 
 	/* No key file: the key is looked for in the certificate file, which holds none. */
@@ -637,22 +654,22 @@ TEST(ClientTlsRejectsWhatItCannotTrust)
 	/* A trust anchor that did not sign the server certificate. */
 	o = tls_options(&fx);
 	o.tls_ca_file = TLS_CLIENT_CERT;
-	ASSERT_EQ(mogbus_client_open(&o, &c) == MOGBUS_OK);
-	ASSERT_EQ(mogbus_client_read_holding_registers(c, 1, 0, 1, &v) == MOGBUS_ERR_IO);
+	ASSERT_EQ(mogbus_client_open(&o, &c), MOGBUS_OK);
+	ASSERT_EQ(mogbus_client_read_holding_registers(c, 1, 0, 1, &v), MOGBUS_ERR_IO);
 	ASSERT_EQ(strstr(mogbus_client_last_error(c), "certificate verify failed") != NULL);
 	mogbus_client_close(c);
 
 	/* A name the certificate does not carry. */
 	o = tls_options(&fx);
 	o.tls_server_name = "wrong.example";
-	ASSERT_EQ(mogbus_client_open(&o, &c) == MOGBUS_OK);
-	ASSERT_EQ(mogbus_client_read_holding_registers(c, 1, 0, 1, &v) == MOGBUS_ERR_IO);
+	ASSERT_EQ(mogbus_client_open(&o, &c), MOGBUS_OK);
+	ASSERT_EQ(mogbus_client_read_holding_registers(c, 1, 0, 1, &v), MOGBUS_ERR_IO);
 	ASSERT_EQ(strstr(mogbus_client_last_error(c), "hostname mismatch") != NULL);
 	mogbus_client_close(c);
 
 	/* ... which is fine when verification is off. */
 	o.tls_verify = false;
-	ASSERT_EQ(mogbus_client_open(&o, &c) == MOGBUS_OK);
+	ASSERT_EQ(mogbus_client_open(&o, &c), MOGBUS_OK);
 	ASSERT_EQ(mogbus_client_read_holding_registers(c, 1, 0, 1, &v) == MOGBUS_OK && v == 100);
 	mogbus_client_close(c);
 
@@ -660,8 +677,8 @@ TEST(ClientTlsRejectsWhatItCannotTrust)
 	o = tls_options(&fx);
 	o.tls_cert_file = NULL;
 	o.tls_key_file  = NULL;
-	ASSERT_EQ(mogbus_client_open(&o, &c) == MOGBUS_OK);
-	ASSERT_EQ(mogbus_client_read_holding_registers(c, 1, 0, 1, &v) == MOGBUS_ERR_IO);
+	ASSERT_EQ(mogbus_client_open(&o, &c), MOGBUS_OK);
+	ASSERT_EQ(mogbus_client_read_holding_registers(c, 1, 0, 1, &v), MOGBUS_ERR_IO);
 	ASSERT_EQ(mogbus_client_last_error(c)[0] != '\0');
 	mogbus_client_close(c);
 
@@ -671,7 +688,7 @@ TEST(ClientTlsRejectsWhatItCannotTrust)
 	ASSERT_EQ(mogbus_client_open(&o, &c) != MOGBUS_OK && c == NULL);
 	o = tls_options(&fx);
 	o.mode = MOGBUS_MODE_RTU_TCP;
-	ASSERT_EQ(mogbus_client_open(&o, &c) == MOGBUS_ERR_INVALID);
+	ASSERT_EQ(mogbus_client_open(&o, &c), MOGBUS_ERR_INVALID);
 	ASSERT_EQ(strstr(mogbus_last_error(NULL), "tcp mode") != NULL);
 	fx_stop(&fx);
 }
@@ -687,7 +704,7 @@ TEST(ClientTlsAgainstPlainServerFailsCleanly)
 	ASSERT_EQ(fx_start(&fx, MOGBUS_MODE_TCP, false));
 	o = tls_options(&fx);
 	o.timeout_ms = 500;
-	ASSERT_EQ(mogbus_client_open(&o, &c) == MOGBUS_OK);
+	ASSERT_EQ(mogbus_client_open(&o, &c), MOGBUS_OK);
 	r = mogbus_client_read_holding_registers(c, 1, 0, 1, &v);
 	ASSERT_EQ(r == MOGBUS_ERR_IO || r == MOGBUS_ERR_TIMEOUT);
 	mogbus_client_close(c);
@@ -702,10 +719,10 @@ TEST(ClientTlsDefaultPort)
 	o.port        = 0;
 	o.tls_enabled = true;
 	o.tls_ca_file = TLS_CA;
-	ASSERT_EQ(mogbus_client_open(&o, &c) == MOGBUS_OK);
+	ASSERT_EQ(mogbus_client_open(&o, &c), MOGBUS_OK);
 	mogbus_client_close(c);
 	o.tls_enabled = false;
-	ASSERT_EQ(mogbus_client_open(&o, &c) == MOGBUS_ERR_INVALID);
+	ASSERT_EQ(mogbus_client_open(&o, &c), MOGBUS_ERR_INVALID);
 }
 
 TEST(ProbeEchoesOverTls)
@@ -731,20 +748,20 @@ TEST(ProbeEchoesOverTls)
 	mogbus_server_create(fx.ctx, &o, &fx.server);
 	ASSERT_EQ(fx.server != NULL);
 	atomic_store(&fx.stop, false);
-	ASSERT_EQ(pthread_create(&fx.thread, NULL, server_thread, &fx) == 0);
-	ASSERT_EQ(mogbus_probe(&o, 1, 2000) == MOGBUS_OK);
+	ASSERT_EQ(pthread_create(&fx.thread, NULL, server_thread, &fx), 0);
+	ASSERT_EQ(mogbus_probe(&o, 1, 2000), MOGBUS_OK);
 	/* An unknown unit is an exception reply, which still shows the server alive. */
-	ASSERT_EQ(mogbus_probe(&o, 9, 2000) == MOGBUS_OK);
+	ASSERT_EQ(mogbus_probe(&o, 9, 2000), MOGBUS_OK);
 	fx_stop(&fx);
 
 	/* A plain server on the port: connecting is not enough. */
 	ASSERT_EQ(fx_start(&plain, MOGBUS_MODE_TCP, false));
 	o.port = plain.port;
-	ASSERT_EQ(mogbus_probe(&o, 1, 500) == MOGBUS_ERR_PROBE);
+	ASSERT_EQ(mogbus_probe(&o, 1, 500), MOGBUS_ERR_PROBE);
 	ASSERT_EQ(mogbus_last_error(NULL)[0] != '\0');
 	/* With client certificates required the probe has none and only connects. */
 	o.tls_require_client_certificate = true;
-	ASSERT_EQ(mogbus_probe(&o, 1, 500) == MOGBUS_OK);
+	ASSERT_EQ(mogbus_probe(&o, 1, 500), MOGBUS_OK);
 	fx_stop(&plain);
 }
 
@@ -777,7 +794,7 @@ walk_ids(const uint8_t* objects, size_t len, uint8_t* ids, size_t* count)
 		ids[(*count)++] = objects[i];
 		i += 2u + objects[i + 1];
 	}
-	ASSERT_EQ(i == len);
+	ASSERT_EQ(i, len);
 }
 
 TEST(ClientConfiguredValuesAndDeviceIdFollowUp)
@@ -812,20 +829,20 @@ TEST(ClientConfiguredValuesAndDeviceIdFollowUp)
 		 "  (holding 0 (static 1)))\n",
 		 port, big[0], big[1], big[2]);
 	ASSERT_EQ(ts_temp_file(path, sizeof(path), "/tmp/mogbus-calls-XXXXXX"));
+	ts_defer_remove(path);
 	f = fopen(path, "w");
 	ASSERT_EQ(f != NULL);
 	fputs(text, f);
 	fclose(f);
 
-	ASSERT_EQ(mogbus_create(&ctx) == MOGBUS_OK);
-	ASSERT_EQ(mogbus_load_config(ctx, path) == MOGBUS_OK);
-	unlink(path);
-	ASSERT_EQ(mogbus_server_create_from_config(ctx, &server) == MOGBUS_OK);
+	ASSERT_EQ(mogbus_create(&ctx), MOGBUS_OK);
+	ASSERT_EQ(mogbus_load_config(ctx, path), MOGBUS_OK);
+	ASSERT_EQ(mogbus_server_create_from_config(ctx, &server), MOGBUS_OK);
 	memset(&fx, 0, sizeof(fx));
 	fx.ctx    = ctx;
 	fx.server = server;
 	atomic_store(&fx.stop, false);
-	ASSERT_EQ(pthread_create(&fx.thread, NULL, server_thread, &fx) == 0);
+	ASSERT_EQ(pthread_create(&fx.thread, NULL, server_thread, &fx), 0);
 
 	{
 		mogbus_client_options_t o = mogbus_client_options_defaults();
@@ -835,33 +852,34 @@ TEST(ClientConfiguredValuesAndDeviceIdFollowUp)
 	}
 	ASSERT_EQ(c != NULL);
 	ASSERT_EQ(mogbus_client_read_exception_status(c, 1, &status8) == MOGBUS_OK && status8 == 5);
-	ASSERT_EQ(mogbus_client_report_server_id(c, 1, buf, sizeof(buf), &n) == MOGBUS_OK);
+	ASSERT_EQ(mogbus_client_report_server_id(c, 1, buf, sizeof(buf), &n), MOGBUS_OK);
 	ASSERT_EQ(n == 4 && buf[0] == 7 && buf[1] == 0 && buf[2] == 0xAA && buf[3] == 0xBB);
 	ASSERT_EQ(mogbus_client_get_comm_event_counter(c, 1, &status, &events) == MOGBUS_OK && status == 0xFFFF);
-	ASSERT_EQ(mogbus_client_get_comm_event_log(c, 1, &status, &events, &messages, buf, 64, &n) == MOGBUS_OK);
+	ASSERT_EQ(mogbus_client_get_comm_event_log(c, 1, &status, &events, &messages, buf, 64, &n), MOGBUS_OK);
 	ASSERT_EQ(status == 0xFFFF && n == 2 && buf[0] == 128 && buf[1] == 255);
 
 	/* 627 bytes of objects over several replies, joined in order. */
-	ASSERT_EQ(mogbus_client_read_device_identification(c, 1, 3, 0, buf, sizeof(buf), &n, &level) == MOGBUS_OK);
+	ASSERT_EQ(mogbus_client_read_device_identification(c, 1, 3, 0, buf, sizeof(buf), &n, &level), MOGBUS_OK);
 	walk_ids(buf, n, ids, &id_count);
 	ASSERT_EQ(n > 253 && level == 0x83);
 	ASSERT_EQ(id_count == 6 && ids[0] == 0 && ids[1] == 1 && ids[2] == 2 && ids[3] == 128 &&
 		  ids[4] == 129 && ids[5] == 130);
 	/* Starting later starts later. */
-	ASSERT_EQ(mogbus_client_read_device_identification(c, 1, 3, 129, buf, sizeof(buf), &n, NULL) == MOGBUS_OK);
+	ASSERT_EQ(mogbus_client_read_device_identification(c, 1, 3, 129, buf, sizeof(buf), &n, NULL), MOGBUS_OK);
 	walk_ids(buf, n, ids, &id_count);
 	ASSERT_EQ(id_count == 2 && ids[0] == 129 && ids[1] == 130);
-	ASSERT_EQ(mogbus_client_read_device_identification(c, 1, 2, 0, buf, sizeof(buf), &n, NULL) == MOGBUS_OK);
+	ASSERT_EQ(mogbus_client_read_device_identification(c, 1, 2, 0, buf, sizeof(buf), &n, NULL), MOGBUS_OK);
 	walk_ids(buf, n, ids, &id_count);
-	ASSERT_EQ(id_count == 3);
-	ASSERT_EQ(mogbus_client_read_device_identification(c, 1, 4, 130, buf, sizeof(buf), &n, NULL) == MOGBUS_OK);
+	ASSERT_EQ(id_count, 3);
+	ASSERT_EQ(mogbus_client_read_device_identification(c, 1, 4, 130, buf, sizeof(buf), &n, NULL),
+		  MOGBUS_OK);
 	ASSERT_EQ(n == 202 && buf[0] == 130 && buf[1] == 200);
 	/* The buffer is too small for all the replies. */
-	ASSERT_EQ(mogbus_client_read_device_identification(c, 1, 3, 0, buf, 300, &n, NULL) == MOGBUS_ERR_FRAME);
+	ASSERT_EQ(mogbus_client_read_device_identification(c, 1, 3, 0, buf, 300, &n, NULL), MOGBUS_ERR_FRAME);
 	/* The old call is basic only, and still works. */
-	ASSERT_EQ(mogbus_client_read_device_id(c, 1, buf, sizeof(buf), &n) == MOGBUS_OK);
+	ASSERT_EQ(mogbus_client_read_device_id(c, 1, buf, sizeof(buf), &n), MOGBUS_OK);
 	walk_ids(buf, n, ids, &id_count);
-	ASSERT_EQ(id_count == 3);
+	ASSERT_EQ(id_count, 3);
 	mogbus_client_close(c);
 
 	fx.ctx = ctx;

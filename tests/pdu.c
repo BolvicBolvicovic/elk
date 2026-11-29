@@ -113,14 +113,14 @@ assert_exception_counters(device_t* dev, u16 exceptions, u16 busy, u16 nak)
 	u8	resp[MODBUS_MAX_PDU];
 
 	diagnostic_request(req, DIAG_SUB_RETURN_BUS_EXCEPTION_ERROR_COUNT, 0);
-	ASSERT_EQ(run(dev, req, sizeof(req), resp) == 5);
-	ASSERT_EQ(get_be16(resp + 3) == exceptions);
+	ASSERT_EQ(run(dev, req, sizeof(req), resp), 5);
+	ASSERT_EQ(get_be16(resp + 3), exceptions);
 	diagnostic_request(req, DIAG_SUB_RETURN_SLAVE_BUSY_COUNT, 0);
-	ASSERT_EQ(run(dev, req, sizeof(req), resp) == 5);
-	ASSERT_EQ(get_be16(resp + 3) == busy);
+	ASSERT_EQ(run(dev, req, sizeof(req), resp), 5);
+	ASSERT_EQ(get_be16(resp + 3), busy);
 	diagnostic_request(req, DIAG_SUB_RETURN_SLAVE_NAK_COUNT, 0);
-	ASSERT_EQ(run(dev, req, sizeof(req), resp) == 5);
-	ASSERT_EQ(get_be16(resp + 3) == nak);
+	ASSERT_EQ(run(dev, req, sizeof(req), resp), 5);
+	ASSERT_EQ(get_be16(resp + 3), nak);
 }
 
 TEST(ReadHoldingRegisters)
@@ -131,8 +131,8 @@ TEST(ReadHoldingRegisters)
 	u8		resp[MODBUS_MAX_PDU];
 	u8		want[] = { 0x03, 0x04, 0x12, 0x34, 0x56, 0x78 };
 
-	ASSERT_EQ(run(dev, req, sizeof(req), resp) == sizeof(want));
-	ASSERT_EQ(memcmp(resp, want, sizeof(want)) == 0);
+	ASSERT_EQ(run(dev, req, sizeof(req), resp), sizeof(want));
+	ASSERT_EQ(resp, want, sizeof(want));
 	arena_release(arena);
 }
 
@@ -143,7 +143,7 @@ TEST(ReadInputRegister)
 	u8		req[]  = { 0x04, 0x00, 0x00, 0x00, 0x01 };
 	u8		resp[MODBUS_MAX_PDU];
 
-	ASSERT_EQ(run(dev, req, sizeof(req), resp) == 4);
+	ASSERT_EQ(run(dev, req, sizeof(req), resp), 4);
 	ASSERT_EQ(resp[2] == 0x00 && resp[3] == 0x07);
 	arena_release(arena);
 }
@@ -155,7 +155,7 @@ TEST(ReadDiscreteInputsPacksBitsLsbFirst)
 	u8		req[]  = { 0x02, 0x00, 0x00, 0x00, 0x03 };
 	u8		resp[MODBUS_MAX_PDU];
 
-	ASSERT_EQ(run(dev, req, sizeof(req), resp) == 3);
+	ASSERT_EQ(run(dev, req, sizeof(req), resp), 3);
 	ASSERT_EQ(resp[1] == 1 && resp[2] == 0x05);	/* on,off,on = 0b101 */
 	arena_release(arena);
 }
@@ -168,9 +168,9 @@ TEST(WriteSingleCoilThenRead)
 	u8		read[]  = { 0x01, 0x00, 0x00, 0x00, 0x0A };
 	u8		resp[MODBUS_MAX_PDU];
 
-	ASSERT_EQ(run(dev, write, sizeof(write), resp) == 5);
-	ASSERT_EQ(memcmp(resp, write, 5) == 0);
-	ASSERT_EQ(run(dev, read, sizeof(read), resp) == 4);
+	ASSERT_EQ(run(dev, write, sizeof(write), resp), 5);
+	ASSERT_EQ(resp, write, 5);
+	ASSERT_EQ(run(dev, read, sizeof(read), resp), 4);
 	ASSERT_EQ(resp[1] == 2 && resp[2] == 0x08 && resp[3] == 0x00);
 	arena_release(arena);
 }
@@ -182,7 +182,7 @@ TEST(WriteSingleCoilRejectsOddValue)
 	u8		req[]  = { 0x05, 0x00, 0x00, 0x12, 0x34 };
 	u8		resp[MODBUS_MAX_PDU];
 
-	ASSERT_EQ(run(dev, req, sizeof(req), resp) == 2);
+	ASSERT_EQ(run(dev, req, sizeof(req), resp), 2);
 	ASSERT_EQ(resp[0] == 0x85 && resp[1] == EXC_ILLEGAL_DATA_VALUE);
 	arena_release(arena);
 }
@@ -195,7 +195,7 @@ TEST(WriteMultipleRegisters)
 	u8		read[]  = { 0x03, 0x00, 0x00, 0x00, 0x02 };
 	u8		resp[MODBUS_MAX_PDU];
 
-	ASSERT_EQ(run(dev, write, sizeof(write), resp) == 5);
+	ASSERT_EQ(run(dev, write, sizeof(write), resp), 5);
 	ASSERT_EQ(resp[0] == 0x10 && resp[4] == 0x02);
 	run(dev, read, sizeof(read), resp);
 	ASSERT_EQ(resp[2] == 0xAA && resp[3] == 0xBB && resp[4] == 0xCC && resp[5] == 0xDD);
@@ -210,7 +210,7 @@ TEST(WriteMultipleCoils)
 	u8		read[]  = { 0x01, 0x00, 0x00, 0x00, 0x0A };
 	u8		resp[MODBUS_MAX_PDU];
 
-	ASSERT_EQ(run(dev, write, sizeof(write), resp) == 5);
+	ASSERT_EQ(run(dev, write, sizeof(write), resp), 5);
 	run(dev, read, sizeof(read), resp);
 	ASSERT_EQ(resp[2] == 0xFF && resp[3] == 0x01);
 	arena_release(arena);
@@ -223,7 +223,7 @@ TEST(WriteToReadOnlyTableIsAnAddressError)
 	u8		req[]  = { 0x06, 0x00, 0x05, 0x00, 0x01 };	/* holding 5 is not defined */
 	u8		resp[MODBUS_MAX_PDU];
 
-	ASSERT_EQ(run(dev, req, sizeof(req), resp) == 2);
+	ASSERT_EQ(run(dev, req, sizeof(req), resp), 2);
 	ASSERT_EQ(resp[0] == 0x86 && resp[1] == EXC_ILLEGAL_DATA_ADDRESS);
 	arena_release(arena);
 }
@@ -235,7 +235,7 @@ TEST(ReadUndefinedAddressIsAnAddressError)
 	u8		req[]  = { 0x03, 0x00, 0x01, 0x00, 0x02 };	/* 1 ok, 2 undefined */
 	u8		resp[MODBUS_MAX_PDU];
 
-	ASSERT_EQ(run(dev, req, sizeof(req), resp) == 2);
+	ASSERT_EQ(run(dev, req, sizeof(req), resp), 2);
 	ASSERT_EQ(resp[0] == 0x83 && resp[1] == EXC_ILLEGAL_DATA_ADDRESS);
 	arena_release(arena);
 }
@@ -277,7 +277,7 @@ TEST(UnknownFunctionIsIllegalFunction)
 	u8		req[]  = { 0x44, 0x00, 0x01, 0x00 };
 	u8		resp[MODBUS_MAX_PDU];
 
-	ASSERT_EQ(run(dev, req, sizeof(req), resp) == 2);
+	ASSERT_EQ(run(dev, req, sizeof(req), resp), 2);
 	ASSERT_EQ(resp[0] == 0xC4 && resp[1] == EXC_ILLEGAL_FUNCTION);
 	arena_release(arena);
 }
@@ -410,9 +410,7 @@ run_pdu_cases(const pdu_case_t* cases, u32 count)
 			bool			ok  = len == s->resp_len &&
 						      memcmp(resp, s->resp, len) == 0;
 
-			if (!ok)
-				fprintf(stderr, "pdu case '%s' step %u failed\n", c->name, j);
-			ASSERT_EQ(ok);
+			ASSERT_MSG(ok, "pdu case '%s' step %u failed", c->name, j);
 		}
 		arena_release(arena);
 	}
@@ -473,12 +471,11 @@ TEST(ReportServerIdAcceptsMaxAdditionalData)
 	for (u32 i = 0; i < DEVICE_SERVER_ID_ADDITIONAL_DATA_MAX; i++)
 		dev->server_id_additional_data[i] = (u8)(0xA0 + i % 16);
 
-	ASSERT_EQ(run(dev, req, sizeof(req), resp) == MODBUS_MAX_PDU);
-	ASSERT_EQ(resp[0] == FC_REPORT_SERVER_ID);
-	ASSERT_EQ(resp[1] == 2 + DEVICE_SERVER_ID_ADDITIONAL_DATA_MAX);
+	ASSERT_EQ(run(dev, req, sizeof(req), resp), MODBUS_MAX_PDU);
+	ASSERT_EQ(resp[0], FC_REPORT_SERVER_ID);
+	ASSERT_EQ(resp[1], 2 + DEVICE_SERVER_ID_ADDITIONAL_DATA_MAX);
 	ASSERT_EQ(resp[2] == dev->server_id && resp[3] == dev->run_indicator);
-	ASSERT_EQ(memcmp(resp + 4, dev->server_id_additional_data,
-			 DEVICE_SERVER_ID_ADDITIONAL_DATA_MAX) == 0);
+	ASSERT_EQ(resp + 4, dev->server_id_additional_data, DEVICE_SERVER_ID_ADDITIONAL_DATA_MAX);
 	arena_release(arena);
 }
 
@@ -529,12 +526,12 @@ TEST(GetComEventLogReportsMaximumEvents)
 		dev->com_event_log_count++;
 	}
 
-	ASSERT_EQ(run(dev, req, sizeof(req), resp) == 8 + DEVICE_MAX_COM_EVENTS);
-	ASSERT_EQ(resp[0] == FC_GET_COM_EVENT_LOG);
-	ASSERT_EQ(resp[1] == 6 + DEVICE_MAX_COM_EVENTS);
+	ASSERT_EQ(run(dev, req, sizeof(req), resp), 8 + DEVICE_MAX_COM_EVENTS);
+	ASSERT_EQ(resp[0], FC_GET_COM_EVENT_LOG);
+	ASSERT_EQ(resp[1], 6 + DEVICE_MAX_COM_EVENTS);
 	ASSERT_EQ(resp[2] == 0x00 && resp[3] == 0x00);
 	for (u32 i = 0; i < DEVICE_MAX_COM_EVENTS; i++)
-		ASSERT_EQ(resp[8 + i] == (u8)(i + 1));
+		ASSERT_EQ(resp[8 + i], (u8)(i + 1));
 	arena_release(arena);
 }
 
@@ -686,8 +683,8 @@ TEST(DiagnosticsReturnQueryDataEchoesRequest)
 
 	for (u32 i = 0; i < ARRAY_COUNT(lens); i++)
 	{
-		ASSERT_EQ(run(dev, reqs[i], lens[i], resp) == lens[i]);
-		ASSERT_EQ(memcmp(resp, reqs[i], lens[i]) == 0);
+		ASSERT_EQ(run(dev, reqs[i], lens[i], resp), lens[i]);
+		ASSERT_EQ(resp, reqs[i], lens[i]);
 	}
 	arena_release(arena);
 }
@@ -760,9 +757,9 @@ TEST(DiagnosticsRejectsMalformedRequest)
 	u8		odd_data[]  = { FC_DIAGNOSTICS, 0x00, 0x00, 0x12, 0x34, 0x00 };
 	u8		resp[MODBUS_MAX_PDU];
 
-	ASSERT_EQ(run(dev, short_req, sizeof(short_req), resp) == 2);
+	ASSERT_EQ(run(dev, short_req, sizeof(short_req), resp), 2);
 	ASSERT_EQ(exception_response_is(resp, 2, EXC_ILLEGAL_DATA_VALUE));
-	ASSERT_EQ(run(dev, odd_data, sizeof(odd_data), resp) == 2);
+	ASSERT_EQ(run(dev, odd_data, sizeof(odd_data), resp), 2);
 	ASSERT_EQ(exception_response_is(resp, 2, EXC_ILLEGAL_DATA_VALUE));
 	arena_release(arena);
 }
@@ -776,11 +773,11 @@ TEST(DiagnosticsUnsupportedSubfunctionIsIllegalFunction)
 	u8		short_req[] = { FC_DIAGNOSTICS, 0x00, 0x13, 0x00 };
 	u8		resp[MODBUS_MAX_PDU];
 
-	ASSERT_EQ(run(dev, req, sizeof(req), resp) == 2);
+	ASSERT_EQ(run(dev, req, sizeof(req), resp), 2);
 	ASSERT_EQ(exception_response_is(resp, 2, EXC_ILLEGAL_FUNCTION));
-	ASSERT_EQ(run(dev, vendor, sizeof(vendor), resp) == 2);
+	ASSERT_EQ(run(dev, vendor, sizeof(vendor), resp), 2);
 	ASSERT_EQ(exception_response_is(resp, 2, EXC_ILLEGAL_FUNCTION));
-	ASSERT_EQ(run(dev, short_req, sizeof(short_req), resp) == 2);
+	ASSERT_EQ(run(dev, short_req, sizeof(short_req), resp), 2);
 	ASSERT_EQ(exception_response_is(resp, 2, EXC_ILLEGAL_FUNCTION));
 	arena_release(arena);
 }
@@ -809,15 +806,15 @@ TEST(DiagnosticsReservedDataWordMustBeZero)
 	for (u32 i = 0; i < ARRAY_COUNT(subfunctions); i++)
 	{
 		diagnostic_request(req, subfunctions[i], 0x0001);
-		ASSERT_EQ(run(dev, req, 5, resp) == 2);
+		ASSERT_EQ(run(dev, req, 5, resp), 2);
 		ASSERT_EQ(exception_response_is(resp, 2, EXC_ILLEGAL_DATA_VALUE));
 	}
 	ASSERT_EQ(!dev->listen_only);
 
 	diagnostic_request(req, DIAG_SUB_RETURN_BUS_MESSAGE_COUNT, 0x0000);
-	ASSERT_EQ(run(dev, req, 4, resp) == 2);
+	ASSERT_EQ(run(dev, req, 4, resp), 2);
 	ASSERT_EQ(exception_response_is(resp, 2, EXC_ILLEGAL_DATA_VALUE));
-	ASSERT_EQ(run(dev, req, 6, resp) == 2);
+	ASSERT_EQ(run(dev, req, 6, resp), 2);
 	ASSERT_EQ(exception_response_is(resp, 2, EXC_ILLEGAL_DATA_VALUE));
 	arena_release(arena);
 }
@@ -835,39 +832,39 @@ TEST(DiagnosticsListenOnlyMonitorsMessageCountWithoutResponses)
 
 	rng_seed(&rng, 1);
 	diagnostic_request(req, DIAG_SUB_LISTEN_ONLY_MODE, 0x0000);
-	ASSERT_EQ(run_request(dev, &rng, req, sizeof(req), resp, &decision) == 0);
+	ASSERT_EQ(run_request(dev, &rng, req, sizeof(req), resp, &decision), 0);
 	ASSERT_EQ(decision.drop);
 	ASSERT_EQ(dev->listen_only);
 	count = dev->message_count;
 
 	decision = (fault_decision_t){ 0 };
-	ASSERT_EQ(run_request(dev, &rng, read, sizeof(read), resp, &decision) == 0);
+	ASSERT_EQ(run_request(dev, &rng, read, sizeof(read), resp, &decision), 0);
 	ASSERT_EQ(decision.drop);
-	ASSERT_EQ(dev->message_count == (u16)(count + 1));
-	ASSERT_EQ(dev->com_event_count == 0);
-	ASSERT_EQ(dev->diag_exception_count == 0);
+	ASSERT_EQ(dev->message_count, (u16)(count + 1));
+	ASSERT_EQ(dev->com_event_count, 0);
+	ASSERT_EQ(dev->diag_exception_count, 0);
 
 	decision = (fault_decision_t){ 0 };
 	diagnostic_request(req, DIAG_SUB_RETURN_BUS_MESSAGE_COUNT, 0x0000);
-	ASSERT_EQ(run_request(dev, &rng, req, sizeof(req), resp, &decision) == 0);
+	ASSERT_EQ(run_request(dev, &rng, req, sizeof(req), resp, &decision), 0);
 	ASSERT_EQ(decision.drop);
-	ASSERT_EQ(dev->message_count == (u16)(count + 2));
+	ASSERT_EQ(dev->message_count, (u16)(count + 2));
 
 	decision = (fault_decision_t){ 0 };
 	diagnostic_request(req, DIAG_SUB_RETURN_SLAVE_MESSAGE_COUNT, 0x0000);
-	ASSERT_EQ(run_request(dev, &rng, req, sizeof(req), resp, &decision) == 0);
+	ASSERT_EQ(run_request(dev, &rng, req, sizeof(req), resp, &decision), 0);
 	ASSERT_EQ(decision.drop);
-	ASSERT_EQ(dev->message_count == (u16)(count + 3));
-	ASSERT_EQ(dev->diag_no_response_count == 4);
+	ASSERT_EQ(dev->message_count, (u16)(count + 3));
+	ASSERT_EQ(dev->diag_no_response_count, 4);
 
 	/* Read the counters only after leaving listen-only; a restart would reset them. */
 	dev->listen_only = false;
 	diagnostic_request(req, DIAG_SUB_RETURN_BUS_MESSAGE_COUNT, 0x0000);
-	ASSERT_EQ(run(dev, req, sizeof(req), resp) == 5);
-	ASSERT_EQ(get_be16(resp + 3) == (u16)(count + 4));
+	ASSERT_EQ(run(dev, req, sizeof(req), resp), 5);
+	ASSERT_EQ(get_be16(resp + 3), (u16)(count + 4));
 	diagnostic_request(req, DIAG_SUB_RETURN_SLAVE_MESSAGE_COUNT, 0x0000);
-	ASSERT_EQ(run(dev, req, sizeof(req), resp) == 5);
-	ASSERT_EQ(get_be16(resp + 3) == (u16)(count + 5));
+	ASSERT_EQ(run(dev, req, sizeof(req), resp), 5);
+	ASSERT_EQ(get_be16(resp + 3), (u16)(count + 5));
 	arena_release(arena);
 }
 
@@ -885,49 +882,49 @@ TEST(DiagnosticsRestartFromListenOnlyIsProcessedWithoutResponse)
 
 	rng_seed(&rng, 1);
 	diagnostic_request(req, DIAG_SUB_LISTEN_ONLY_MODE, 0x0000);
-	ASSERT_EQ(run_request(dev, &rng, req, sizeof(req), resp, &decision) == 0);
+	ASSERT_EQ(run_request(dev, &rng, req, sizeof(req), resp, &decision), 0);
 	ASSERT_EQ(decision.drop);
 	ASSERT_EQ(dev->listen_only);
-	ASSERT_EQ(dev->diag_no_response_count == 1);
+	ASSERT_EQ(dev->diag_no_response_count, 1);
 
 	message_count   = dev->message_count;
 	exception_count = dev->diag_exception_count;
 	decision        = (fault_decision_t){ 0 };
-	ASSERT_EQ(run_request(dev, &rng, read, sizeof(read), resp, &decision) == 0);
+	ASSERT_EQ(run_request(dev, &rng, read, sizeof(read), resp, &decision), 0);
 	ASSERT_EQ(decision.drop);
-	ASSERT_EQ(dev->message_count == (u16)(message_count + 1));
-	ASSERT_EQ(dev->diag_exception_count == exception_count);
-	ASSERT_EQ(dev->diag_no_response_count == 2);
+	ASSERT_EQ(dev->message_count, (u16)(message_count + 1));
+	ASSERT_EQ(dev->diag_exception_count, exception_count);
+	ASSERT_EQ(dev->diag_no_response_count, 2);
 
 	decision = (fault_decision_t){ 0 };
 	diagnostic_request(req, DIAG_SUB_RESTART_COMMUNICATIONS, 0x0000);
-	ASSERT_EQ(run_request(dev, &rng, req, sizeof(req), resp, &decision) == 0);
+	ASSERT_EQ(run_request(dev, &rng, req, sizeof(req), resp, &decision), 0);
 	ASSERT_EQ(decision.drop);
 	ASSERT_EQ(!dev->listen_only);
-	ASSERT_EQ(dev->message_count == 0);
-	ASSERT_EQ(dev->diag_no_response_count == 1);
+	ASSERT_EQ(dev->message_count, 0);
+	ASSERT_EQ(dev->diag_no_response_count, 1);
 
 	decision = (fault_decision_t){ 0 };
-	ASSERT_EQ(run_request(dev, &rng, read, sizeof(read), resp, &decision) == 4);
+	ASSERT_EQ(run_request(dev, &rng, read, sizeof(read), resp, &decision), 4);
 	ASSERT_EQ(!decision.drop);
-	ASSERT_EQ(dev->diag_no_response_count == 1);
+	ASSERT_EQ(dev->diag_no_response_count, 1);
 
 	decision = (fault_decision_t){ 0 };
 	diagnostic_request(req, DIAG_SUB_LISTEN_ONLY_MODE, 0x0000);
-	ASSERT_EQ(run_request(dev, &rng, req, sizeof(req), resp, &decision) == 0);
+	ASSERT_EQ(run_request(dev, &rng, req, sizeof(req), resp, &decision), 0);
 	ASSERT_EQ(decision.drop);
-	ASSERT_EQ(dev->diag_no_response_count == 2);
+	ASSERT_EQ(dev->diag_no_response_count, 2);
 
 	decision = (fault_decision_t){ 0 };
 	diagnostic_request(req, DIAG_SUB_RESTART_COMMUNICATIONS, 0xFF00);
-	ASSERT_EQ(run_request(dev, &rng, req, sizeof(req), resp, &decision) == 0);
+	ASSERT_EQ(run_request(dev, &rng, req, sizeof(req), resp, &decision), 0);
 	ASSERT_EQ(decision.drop);
 	ASSERT_EQ(!dev->listen_only);
-	ASSERT_EQ(dev->com_event_count == 0);
-	ASSERT_EQ(dev->diag_no_response_count == 1);
+	ASSERT_EQ(dev->com_event_count, 0);
+	ASSERT_EQ(dev->diag_no_response_count, 1);
 
 	decision = (fault_decision_t){ 0 };
-	ASSERT_EQ(run_request(dev, &rng, read, sizeof(read), resp, &decision) == 4);
+	ASSERT_EQ(run_request(dev, &rng, read, sizeof(read), resp, &decision), 4);
 	ASSERT_EQ(!decision.drop);
 	arena_release(arena);
 }
@@ -940,14 +937,14 @@ TEST(DiagnosticsRestartCommunicationsRejectsInvalidShapeAndValue)
 	u8		resp[MODBUS_MAX_PDU];
 
 	diagnostic_request(req, DIAG_SUB_RESTART_COMMUNICATIONS, 0x1234);
-	ASSERT_EQ(run(dev, req, 5, resp) == 2);
+	ASSERT_EQ(run(dev, req, 5, resp), 2);
 	ASSERT_EQ(exception_response_is(resp, 2, EXC_ILLEGAL_DATA_VALUE));
 	ASSERT_EQ(!dev->listen_only && dev->diagnostic_register == 0);
 
 	diagnostic_request(req, DIAG_SUB_RESTART_COMMUNICATIONS, 0x0000);
-	ASSERT_EQ(run(dev, req, 4, resp) == 2);
+	ASSERT_EQ(run(dev, req, 4, resp), 2);
 	ASSERT_EQ(exception_response_is(resp, 2, EXC_ILLEGAL_DATA_VALUE));
-	ASSERT_EQ(run(dev, req, 6, resp) == 2);
+	ASSERT_EQ(run(dev, req, 6, resp), 2);
 	ASSERT_EQ(exception_response_is(resp, 2, EXC_ILLEGAL_DATA_VALUE));
 	arena_release(arena);
 }
@@ -961,27 +958,27 @@ TEST(DiagnosticsChangeAsciiDelimiterIsIllegalDataValue)
 	u8			resp[MODBUS_MAX_PDU];
 
 	diagnostic_request(req, DIAG_SUB_READ_DIAGNOSTIC_REGISTER, 0x0000);
-	ASSERT_EQ(run(dev, req, 5, resp) == 5);
-	ASSERT_EQ(get_be16(resp + 1) == DIAG_SUB_READ_DIAGNOSTIC_REGISTER);
-	ASSERT_EQ(get_be16(resp + 3) == 0);
+	ASSERT_EQ(run(dev, req, 5, resp), 5);
+	ASSERT_EQ(get_be16(resp + 1), DIAG_SUB_READ_DIAGNOSTIC_REGISTER);
+	ASSERT_EQ(get_be16(resp + 3), 0);
 
 	for (u32 i = 0; i < ARRAY_COUNT(values); i++)
 	{
 		diagnostic_request(req, DIAG_SUB_CHANGE_ASCII_DELIMITER, values[i]);
-		ASSERT_EQ(run(dev, req, 5, resp) == 2);
+		ASSERT_EQ(run(dev, req, 5, resp), 2);
 		ASSERT_EQ(exception_response_is(resp, 2, EXC_ILLEGAL_DATA_VALUE));
-		ASSERT_EQ(dev->diagnostic_register == 0);
+		ASSERT_EQ(dev->diagnostic_register, 0);
 	}
 
 	diagnostic_request(req, DIAG_SUB_CHANGE_ASCII_DELIMITER, 0x2300);
-	ASSERT_EQ(run(dev, req, 3, resp) == 2);
+	ASSERT_EQ(run(dev, req, 3, resp), 2);
 	ASSERT_EQ(exception_response_is(resp, 2, EXC_ILLEGAL_DATA_VALUE));
-	ASSERT_EQ(run(dev, req, 6, resp) == 2);
+	ASSERT_EQ(run(dev, req, 6, resp), 2);
 	ASSERT_EQ(exception_response_is(resp, 2, EXC_ILLEGAL_DATA_VALUE));
 
 	diagnostic_request(req, DIAG_SUB_READ_DIAGNOSTIC_REGISTER, 0x0000);
-	ASSERT_EQ(run(dev, req, 5, resp) == 5);
-	ASSERT_EQ(get_be16(resp + 3) == 0);
+	ASSERT_EQ(run(dev, req, 5, resp), 5);
+	ASSERT_EQ(get_be16(resp + 3), 0);
 	arena_release(arena);
 }
 
@@ -995,21 +992,21 @@ TEST(DiagnosticsClearOverrunCounterAndFlag)
 	dev->diag_overrun_count  = 5;
 	dev->diagnostic_register = DIAG_REG_CHARACTER_OVERRUN;
 	diagnostic_request(req, DIAG_SUB_RETURN_BUS_CHAR_OVERRUN_COUNT, 0x0000);
-	ASSERT_EQ(run(dev, req, 5, resp) == 5);
-	ASSERT_EQ(get_be16(resp + 3) == 5);
+	ASSERT_EQ(run(dev, req, 5, resp), 5);
+	ASSERT_EQ(get_be16(resp + 3), 5);
 
 	diagnostic_request(req, DIAG_SUB_CLEAR_OVERRUN_COUNTER_AND_FLAG, 0x0000);
-	ASSERT_EQ(run(dev, req, 5, resp) == 5);
-	ASSERT_EQ(memcmp(resp, req, 5) == 0);
-	ASSERT_EQ(dev->diag_overrun_count == 0);
-	ASSERT_EQ(dev->diagnostic_register == 0);
+	ASSERT_EQ(run(dev, req, 5, resp), 5);
+	ASSERT_EQ(resp, req, 5);
+	ASSERT_EQ(dev->diag_overrun_count, 0);
+	ASSERT_EQ(dev->diagnostic_register, 0);
 
 	diagnostic_request(req, DIAG_SUB_RETURN_BUS_CHAR_OVERRUN_COUNT, 0x0000);
-	ASSERT_EQ(run(dev, req, 5, resp) == 5);
-	ASSERT_EQ(get_be16(resp + 3) == 0);
+	ASSERT_EQ(run(dev, req, 5, resp), 5);
+	ASSERT_EQ(get_be16(resp + 3), 0);
 
 	diagnostic_request(req, DIAG_SUB_CLEAR_OVERRUN_COUNTER_AND_FLAG, 0x0001);
-	ASSERT_EQ(run(dev, req, 5, resp) == 2);
+	ASSERT_EQ(run(dev, req, 5, resp), 2);
 	ASSERT_EQ(exception_response_is(resp, 2, EXC_ILLEGAL_DATA_VALUE));
 	arena_release(arena);
 }
@@ -1032,15 +1029,15 @@ TEST(DiagnosticsClearCountersResetsAllDiagnostics)
 	dev->com_event_count        = 11;
 
 	diagnostic_request(req, DIAG_SUB_CLEAR_COUNTERS, 0x0000);
-	ASSERT_EQ(run(dev, req, sizeof(req), resp) == sizeof(req));
-	ASSERT_EQ(memcmp(resp, req, sizeof(req)) == 0);
+	ASSERT_EQ(run(dev, req, sizeof(req), resp), sizeof(req));
+	ASSERT_EQ(resp, req, sizeof(req));
 	ASSERT_EQ(!dev->listen_only);
-	ASSERT_EQ(dev->diagnostic_register == 0);
-	ASSERT_EQ(dev->message_count == 0);
+	ASSERT_EQ(dev->diagnostic_register, 0);
+	ASSERT_EQ(dev->message_count, 0);
 	ASSERT_EQ(dev->diag_comm_error_count == 0 && dev->diag_exception_count == 0);
 	ASSERT_EQ(dev->diag_no_response_count == 0 && dev->diag_nak_count == 0);
 	ASSERT_EQ(dev->diag_busy_count == 0 && dev->diag_overrun_count == 0);
-	ASSERT_EQ(dev->com_event_count == 12);
+	ASSERT_EQ(dev->com_event_count, 12);
 	arena_release(arena);
 }
 
@@ -1058,56 +1055,56 @@ TEST(DiagnosticsCounterSubfunctionsReflectRecordedEvents)
 	u16		expected    = 0;
 
 	rng_seed(&rng, 1);
-	ASSERT_EQ(run(dev, bad_fc, sizeof(bad_fc), resp) == 2);
-	ASSERT_EQ(resp[1] == EXC_ILLEGAL_FUNCTION);
-	ASSERT_EQ(run(dev, bad_sub, sizeof(bad_sub), resp) == 2);
-	ASSERT_EQ(resp[1] == EXC_ILLEGAL_FUNCTION);
-	ASSERT_EQ(run(dev, bad_addr, sizeof(bad_addr), resp) == 2);
-	ASSERT_EQ(resp[1] == EXC_ILLEGAL_DATA_ADDRESS);
+	ASSERT_EQ(run(dev, bad_fc, sizeof(bad_fc), resp), 2);
+	ASSERT_EQ(resp[1], EXC_ILLEGAL_FUNCTION);
+	ASSERT_EQ(run(dev, bad_sub, sizeof(bad_sub), resp), 2);
+	ASSERT_EQ(resp[1], EXC_ILLEGAL_FUNCTION);
+	ASSERT_EQ(run(dev, bad_addr, sizeof(bad_addr), resp), 2);
+	ASSERT_EQ(resp[1], EXC_ILLEGAL_DATA_ADDRESS);
 	diagnostic_request(req, DIAG_SUB_READ_DIAGNOSTIC_REGISTER, 0x0000);
-	ASSERT_EQ(run(dev, req, 4, resp) == 2);
-	ASSERT_EQ(resp[1] == EXC_ILLEGAL_DATA_VALUE);
+	ASSERT_EQ(run(dev, req, 4, resp), 2);
+	ASSERT_EQ(resp[1], EXC_ILLEGAL_DATA_VALUE);
 
 	diagnostic_request(req, DIAG_SUB_LISTEN_ONLY_MODE, 0x0000);
-	ASSERT_EQ(run_request(dev, &rng, req, 5, resp, &decision) == 0);
+	ASSERT_EQ(run_request(dev, &rng, req, 5, resp, &decision), 0);
 	ASSERT_EQ(decision.drop);
 	dev->listen_only = false; /* test-only: allow counter responses to be read */
 
 	diagnostic_request(req, DIAG_SUB_RETURN_BUS_MESSAGE_COUNT, 0x0000);
 	expected = (u16)(dev->message_count + 1);
-	ASSERT_EQ(run(dev, req, sizeof(req), resp) == 5);
-	ASSERT_EQ(get_be16(resp + 1) == DIAG_SUB_RETURN_BUS_MESSAGE_COUNT);
+	ASSERT_EQ(run(dev, req, sizeof(req), resp), 5);
+	ASSERT_EQ(get_be16(resp + 1), DIAG_SUB_RETURN_BUS_MESSAGE_COUNT);
 	ASSERT_EQ(get_be16(resp + 3) == expected && dev->message_count == expected);
 
 	diagnostic_request(req, DIAG_SUB_RETURN_BUS_COMM_ERROR_COUNT, 0x0000);
-	ASSERT_EQ(run(dev, req, sizeof(req), resp) == 5);
-	ASSERT_EQ(get_be16(resp + 3) == 0);
+	ASSERT_EQ(run(dev, req, sizeof(req), resp), 5);
+	ASSERT_EQ(get_be16(resp + 3), 0);
 
 	diagnostic_request(req, DIAG_SUB_RETURN_BUS_EXCEPTION_ERROR_COUNT, 0x0000);
-	ASSERT_EQ(run(dev, req, sizeof(req), resp) == 5);
-	ASSERT_EQ(get_be16(resp + 3) == 4);
+	ASSERT_EQ(run(dev, req, sizeof(req), resp), 5);
+	ASSERT_EQ(get_be16(resp + 3), 4);
 
 	diagnostic_request(req, DIAG_SUB_RETURN_SLAVE_MESSAGE_COUNT, 0x0000);
 	expected = (u16)(dev->message_count + 1);
-	ASSERT_EQ(run(dev, req, sizeof(req), resp) == 5);
-	ASSERT_EQ(get_be16(resp + 1) == DIAG_SUB_RETURN_SLAVE_MESSAGE_COUNT);
+	ASSERT_EQ(run(dev, req, sizeof(req), resp), 5);
+	ASSERT_EQ(get_be16(resp + 1), DIAG_SUB_RETURN_SLAVE_MESSAGE_COUNT);
 	ASSERT_EQ(get_be16(resp + 3) == expected && dev->message_count == expected);
 
 	diagnostic_request(req, DIAG_SUB_RETURN_SLAVE_NO_RESPONSE_COUNT, 0x0000);
-	ASSERT_EQ(run(dev, req, sizeof(req), resp) == 5);
-	ASSERT_EQ(get_be16(resp + 3) == 1);
+	ASSERT_EQ(run(dev, req, sizeof(req), resp), 5);
+	ASSERT_EQ(get_be16(resp + 3), 1);
 
 	diagnostic_request(req, DIAG_SUB_RETURN_SLAVE_NAK_COUNT, 0x0000);
-	ASSERT_EQ(run(dev, req, sizeof(req), resp) == 5);
-	ASSERT_EQ(get_be16(resp + 3) == 0);
+	ASSERT_EQ(run(dev, req, sizeof(req), resp), 5);
+	ASSERT_EQ(get_be16(resp + 3), 0);
 
 	diagnostic_request(req, DIAG_SUB_RETURN_SLAVE_BUSY_COUNT, 0x0000);
-	ASSERT_EQ(run(dev, req, sizeof(req), resp) == 5);
-	ASSERT_EQ(get_be16(resp + 3) == 0);
+	ASSERT_EQ(run(dev, req, sizeof(req), resp), 5);
+	ASSERT_EQ(get_be16(resp + 3), 0);
 
 	diagnostic_request(req, DIAG_SUB_RETURN_BUS_CHAR_OVERRUN_COUNT, 0x0000);
-	ASSERT_EQ(run(dev, req, sizeof(req), resp) == 5);
-	ASSERT_EQ(get_be16(resp + 3) == 0);
+	ASSERT_EQ(run(dev, req, sizeof(req), resp), 5);
+	ASSERT_EQ(get_be16(resp + 3), 0);
 	arena_release(arena);
 }
 
@@ -1121,7 +1118,7 @@ TEST(MbapHeaderRoundTripAndValidation)
 	mbap_decode(buf, &out);
 	ASSERT_EQ(out.transaction == 0xABCD && out.length == 6 && out.unit == 17);
 	ASSERT_SUCCESS(mbap_is_valid(&out));
-	ASSERT_EQ(mbap_frame_size(&out) == 12);
+	ASSERT_EQ(mbap_frame_size(&out), 12);
 
 	out.protocol = 1;
 	ASSERT_FAILURE(mbap_is_valid(&out));
@@ -1141,7 +1138,7 @@ TEST(ReadFileRecordMultipleSubRequestsExceedPduSize)
 
 	for (u32 i = 0; i < 126; i++)
 		data[i] = (u16)i;
-	ASSERT_EQ(device_add_file_record(dev, 1, 0, 126, data) == NULL);
+	ASSERT_EQ(device_add_file_record(dev, 1, 0, 126, data), NULL);
 
 	/* 35 sub-requests * (2-byte sub-resp header + 2*3 data bytes) = 280 bytes,
 	 * plus FC + resp-data-length = 282, which exceeds MODBUS_MAX_PDU. */
@@ -1157,7 +1154,7 @@ TEST(ReadFileRecordMultipleSubRequestsExceedPduSize)
 		put_be16(sub + 5, 3);
 	}
 
-	ASSERT_EQ(run(dev, req, sizeof(req), resp) == 2);
+	ASSERT_EQ(run(dev, req, sizeof(req), resp), 2);
 	ASSERT_EQ(resp[0] == 0x94 && resp[1] == EXC_ILLEGAL_DATA_VALUE);
 	arena_release(arena);
 }
@@ -1171,9 +1168,9 @@ TEST(MaskWriteRegisterAppliesFormulaAndEchoes)
 	u8		resp[MODBUS_MAX_PDU];
 
 	/* holding[0] starts at 0x1234: (0x1234 & 0xF202) | (0x0025 & ~0xF202) = 0x1225 */
-	ASSERT_EQ(run(dev, req, sizeof(req), resp) == sizeof(req));
-	ASSERT_EQ(memcmp(resp, req, sizeof(req)) == 0);
-	ASSERT_EQ(run(dev, read, sizeof(read), resp) == 4);
+	ASSERT_EQ(run(dev, req, sizeof(req), resp), sizeof(req));
+	ASSERT_EQ(resp, req, sizeof(req));
+	ASSERT_EQ(run(dev, read, sizeof(read), resp), 4);
 	ASSERT_EQ(resp[2] == 0x12 && resp[3] == 0x25);
 	arena_release(arena);
 }
@@ -1274,10 +1271,10 @@ TEST(ReadWriteMultipleRegistersUnavailableAddressIsAllOrNothing)
 	run(dev, bad_write, sizeof(bad_write), resp);
 	ASSERT_EQ(resp[0] == 0x97 && resp[1] == EXC_ILLEGAL_DATA_ADDRESS);
 	ASSERT_SUCCESS(device_read(dev, SPACE_HOLDING, 0, 1, out));
-	ASSERT_EQ(out[0] == 10);
+	ASSERT_EQ(out[0], 10);
 	out[0] = 0;
 	ASSERT_SUCCESS(device_read(dev, SPACE_HOLDING, 2, 1, out));
-	ASSERT_EQ(out[0] == 30);
+	ASSERT_EQ(out[0], 30);
 	arena_release(arena);
 }
 
@@ -1316,14 +1313,14 @@ TEST(ReadFifoQueueMaxCount)
 
 	for (u32 i = 0; i < ARRAY_COUNT(data); i++)
 		data[i] = (u16)(i + 1);
-	ASSERT_EQ(device_add_fifo(dev, 5, DEVICE_MAX_FIFO_VALUES, data) == NULL);
+	ASSERT_EQ(device_add_fifo(dev, 5, DEVICE_MAX_FIFO_VALUES, data), NULL);
 
-	ASSERT_EQ(run(dev, req, sizeof(req), resp) == 5 + 2 * DEVICE_MAX_FIFO_VALUES);
-	ASSERT_EQ(resp[0] == FC_READ_FIFO_QUEUE);
-	ASSERT_EQ(get_be16(resp + 1) == 2 + 2 * DEVICE_MAX_FIFO_VALUES);
-	ASSERT_EQ(get_be16(resp + 3) == DEVICE_MAX_FIFO_VALUES);
-	ASSERT_EQ(get_be16(resp + 5) == 1);
-	ASSERT_EQ(get_be16(resp + 5 + 2 * (DEVICE_MAX_FIFO_VALUES - 1)) == DEVICE_MAX_FIFO_VALUES);
+	ASSERT_EQ(run(dev, req, sizeof(req), resp), 5 + 2 * DEVICE_MAX_FIFO_VALUES);
+	ASSERT_EQ(resp[0], FC_READ_FIFO_QUEUE);
+	ASSERT_EQ(get_be16(resp + 1), 2 + 2 * DEVICE_MAX_FIFO_VALUES);
+	ASSERT_EQ(get_be16(resp + 3), DEVICE_MAX_FIFO_VALUES);
+	ASSERT_EQ(get_be16(resp + 5), 1);
+	ASSERT_EQ(get_be16(resp + 5 + 2 * (DEVICE_MAX_FIFO_VALUES - 1)), DEVICE_MAX_FIFO_VALUES);
 	arena_release(arena);
 }
 
@@ -1335,8 +1332,8 @@ TEST(ReadFifoQueueUnconfiguredPointerIsAddressError)
 	u8		req[] = { FC_READ_FIFO_QUEUE, 0x00, 0x02 };
 	u8		resp[MODBUS_MAX_PDU];
 
-	ASSERT_EQ(device_add_fifo(dev, 1, 1, data) == NULL);
-	ASSERT_EQ(run(dev, req, sizeof(req), resp) == 2);
+	ASSERT_EQ(device_add_fifo(dev, 1, 1, data), NULL);
+	ASSERT_EQ(run(dev, req, sizeof(req), resp), 2);
 	ASSERT_EQ(resp[0] == 0x98 && resp[1] == EXC_ILLEGAL_DATA_ADDRESS);
 	arena_release(arena);
 }
@@ -1346,9 +1343,9 @@ assert_mei_object(const u8* resp, u32* offset, u8 id, const char* value)
 {
 	u32 len = (u32)strlen(value);
 
-	ASSERT_EQ(resp[(*offset)++] == id);
-	ASSERT_EQ(resp[(*offset)++] == (u8)len);
-	ASSERT_EQ(memcmp(resp + *offset, value, len) == 0);
+	ASSERT_EQ(resp[(*offset)++], id);
+	ASSERT_EQ(resp[(*offset)++], (u8)len);
+	ASSERT_EQ(resp + *offset, value, len);
 	*offset += len;
 }
 
@@ -1424,11 +1421,11 @@ TEST(CanopenUpload)
 			   0x00, 0x00, 0x00, 0x02, 0x11, 0x22 };
 	u32		len = 0;
 
-	ASSERT_EQ(device_add_canopen_object(dev, 5, 0x6041, 0, sizeof(obj), obj) == NULL);
+	ASSERT_EQ(device_add_canopen_object(dev, 5, 0x6041, 0, sizeof(obj), obj), NULL);
 	len = canopen_req(req, 0, 0, 5, 0x6041, 0, 0, 2, NULL);
-	ASSERT_EQ(len == 12);
-	ASSERT_EQ(run(dev, req, len, resp) == sizeof(want));
-	ASSERT_EQ(memcmp(resp, want, sizeof(want)) == 0);
+	ASSERT_EQ(len, 12);
+	ASSERT_EQ(run(dev, req, len, resp), sizeof(want));
+	ASSERT_EQ(resp, want, sizeof(want));
 	arena_release(arena);
 }
 
@@ -1445,17 +1442,17 @@ TEST(CanopenDownloadAndReadback)
 			   0x00, 0x01, 0x00, 0x03, 0xAA, 0xBB, 0xCC };
 	u32		len = 0;
 
-	ASSERT_EQ(device_add_canopen_object(dev, 5, 0x6041, 0, sizeof(obj), obj) == NULL);
+	ASSERT_EQ(device_add_canopen_object(dev, 5, 0x6041, 0, sizeof(obj), obj), NULL);
 	len = canopen_req(req, CANOPEN_CTRL_ACCESS, 0, 5, 0x6041, 0, 1, 3, data);
-	ASSERT_EQ(len == 15);
-	ASSERT_EQ(run(dev, req, len, resp) == 12);
+	ASSERT_EQ(len, 15);
+	ASSERT_EQ(run(dev, req, len, resp), 12);
 	ASSERT_EQ(resp[0] == FC_ENCAPSULATED_INTERFACE_TRANSPORT && resp[1] == MEI_TYPE_CANOPEN);
 	ASSERT_EQ(resp[2] == CANOPEN_CTRL_ACCESS && resp[3] == 0);
 	ASSERT_EQ(resp[10] == 0x00 && resp[11] == 0x00); /* count echoed as zero */
 
 	len = canopen_req(req, 0, 0, 5, 0x6041, 0, 1, 3, NULL);
-	ASSERT_EQ(run(dev, req, len, resp) == sizeof(want));
-	ASSERT_EQ(memcmp(resp, want, sizeof(want)) == 0);
+	ASSERT_EQ(run(dev, req, len, resp), sizeof(want));
+	ASSERT_EQ(resp, want, sizeof(want));
 	arena_release(arena);
 }
 
@@ -1468,7 +1465,7 @@ TEST(CanopenErrors)
 	u8		resp[MODBUS_MAX_PDU];
 	u32		len = 0;
 
-	ASSERT_EQ(device_add_canopen_object(dev, 5, 0x6041, 0, sizeof(obj), obj) == NULL);
+	ASSERT_EQ(device_add_canopen_object(dev, 5, 0x6041, 0, sizeof(obj), obj), NULL);
 
 	len = canopen_req(req, 0, 0, 6, 0x6041, 0, 0, 1, NULL);
 	ASSERT_EQ(canopen_ce(resp, run(dev, req, len, resp), CANOPEN_ERR_OBJECT_NOT_FOUND));
@@ -1491,10 +1488,10 @@ TEST(CanopenErrors)
 
 	len = canopen_req(req, 0, 0, 5, 0x6041, 0, 0, 1, NULL);
 	req[3] = 0x01;
-	ASSERT_EQ(run(dev, req, len, resp) == 2);
+	ASSERT_EQ(run(dev, req, len, resp), 2);
 	ASSERT_EQ(resp[0] == 0xAB && resp[1] == EXC_ILLEGAL_DATA_VALUE);
 
-	ASSERT_EQ(run(dev, req, 2, resp) == 2);
+	ASSERT_EQ(run(dev, req, 2, resp), 2);
 	ASSERT_EQ(resp[0] == 0xAB && resp[1] == EXC_ILLEGAL_DATA_VALUE);
 	arena_release(arena);
 }
@@ -1508,7 +1505,7 @@ TEST(CanopenUnsupportedOptions)
 	u8		resp[MODBUS_MAX_PDU];
 	u32		len = 0;
 
-	ASSERT_EQ(device_add_canopen_object(dev, 5, 0x6041, 0, sizeof(obj), obj) == NULL);
+	ASSERT_EQ(device_add_canopen_object(dev, 5, 0x6041, 0, sizeof(obj), obj), NULL);
 
 	len = canopen_req(req, CANOPEN_CTRL_ENCODED_DATA, 0, 5, 0x6041, 0, 0, 2, NULL);
 	ASSERT_EQ(canopen_ae(resp, run(dev, req, len, resp), 0x00));
@@ -1548,11 +1545,11 @@ TEST(CanopenNetworkIdEcho)
 			   0x00, 0x00, 0x00, 0x00, 0x02, 0x11, 0x22 };
 	u32		len = 0;
 
-	ASSERT_EQ(device_add_canopen_object(dev, 5, 0x6041, 0, sizeof(obj), obj) == NULL);
+	ASSERT_EQ(device_add_canopen_object(dev, 5, 0x6041, 0, sizeof(obj), obj), NULL);
 	len = canopen_req(req, CANOPEN_CTRL_NETWORK_ID, 9, 5, 0x6041, 0, 0, 2, NULL);
-	ASSERT_EQ(len == 13);
-	ASSERT_EQ(run(dev, req, len, resp) == sizeof(want));
-	ASSERT_EQ(memcmp(resp, want, sizeof(want)) == 0);
+	ASSERT_EQ(len, 13);
+	ASSERT_EQ(run(dev, req, len, resp), sizeof(want));
+	ASSERT_EQ(resp, want, sizeof(want));
 	arena_release(arena);
 }
 
@@ -1727,21 +1724,21 @@ TEST(ReadDeviceIdentificationStreamRestartsAtObject0)
 	strcpy(dev->device_id[DEVICE_ID_PRODUCT_NAME], "Simulator");
 
 	run(dev, basic, sizeof(basic), resp);
-	ASSERT_EQ(resp[0] == FC_ENCAPSULATED_INTERFACE_TRANSPORT);
-	ASSERT_EQ(resp[2] == 0x01);
-	ASSERT_EQ(resp[3] == 0x82);
-	ASSERT_EQ(resp[4] == 0x00);
-	ASSERT_EQ(resp[6] == 0x03);
+	ASSERT_EQ(resp[0], FC_ENCAPSULATED_INTERFACE_TRANSPORT);
+	ASSERT_EQ(resp[2], 0x01);
+	ASSERT_EQ(resp[3], 0x82);
+	ASSERT_EQ(resp[4], 0x00);
+	ASSERT_EQ(resp[6], 0x03);
 	assert_mei_object(resp, &off, 0x00, "mogbus");
 	assert_mei_object(resp, &off, 0x01, "mogbus");
 	assert_mei_object(resp, &off, 0x02, "1.0");
 
 	off = 7;
 	run(dev, regular, sizeof(regular), resp);
-	ASSERT_EQ(resp[2] == 0x02);
-	ASSERT_EQ(resp[3] == 0x82);
-	ASSERT_EQ(resp[4] == 0x00);
-	ASSERT_EQ(resp[6] == 0x04);
+	ASSERT_EQ(resp[2], 0x02);
+	ASSERT_EQ(resp[3], 0x82);
+	ASSERT_EQ(resp[4], 0x00);
+	ASSERT_EQ(resp[6], 0x04);
 	assert_mei_object(resp, &off, 0x00, "mogbus");
 	assert_mei_object(resp, &off, 0x01, "mogbus");
 	assert_mei_object(resp, &off, 0x02, "1.0");
@@ -1749,10 +1746,10 @@ TEST(ReadDeviceIdentificationStreamRestartsAtObject0)
 
 	off = 7;
 	run(dev, extended, sizeof(extended), resp);
-	ASSERT_EQ(resp[2] == 0x03);
-	ASSERT_EQ(resp[3] == 0x82);
-	ASSERT_EQ(resp[4] == 0x00);
-	ASSERT_EQ(resp[6] == 0x04);
+	ASSERT_EQ(resp[2], 0x03);
+	ASSERT_EQ(resp[3], 0x82);
+	ASSERT_EQ(resp[4], 0x00);
+	ASSERT_EQ(resp[6], 0x04);
 	assert_mei_object(resp, &off, 0x00, "mogbus");
 	assert_mei_object(resp, &off, 0x01, "mogbus");
 	assert_mei_object(resp, &off, 0x02, "1.0");
@@ -1772,15 +1769,15 @@ TEST(ExceptionFaultReplacesResponseAfterProcessing)
 
 	set_fault(dev, FAULT_EXCEPTION, 0, EXC_SLAVE_DEVICE_BUSY, 100);
 	rng_seed(&rng, 1);
-	ASSERT_EQ(modbus_handle_request(dev, &rng, 0, write, sizeof(write), resp, &decision) == 2);
+	ASSERT_EQ(modbus_handle_request(dev, &rng, 0, write, sizeof(write), resp, &decision), 2);
 	ASSERT_EQ(resp[0] == (FC_WRITE_SINGLE_REGISTER | 0x80) && resp[1] == EXC_SLAVE_DEVICE_BUSY);
 	ASSERT_EQ(decision.exception_code == EXC_SLAVE_DEVICE_BUSY && !decision.corrupt);
 	ASSERT_SUCCESS(device_read(dev, SPACE_HOLDING, 0, 1, &value));
-	ASSERT_EQ(value == 0xABCD);
+	ASSERT_EQ(value, 0xABCD);
 	ASSERT_EQ(dev->message_count == 1 && dev->com_event_count == 0);
 	ASSERT_EQ(dev->diag_exception_count == 1 && dev->diag_busy_count == 1);
 
-	ASSERT_EQ(modbus_handle_request(dev, &rng, 0, NULL, 0, resp, &decision) == 2);
+	ASSERT_EQ(modbus_handle_request(dev, &rng, 0, NULL, 0, resp, &decision), 2);
 	ASSERT_EQ(resp[0] == 0x80 && resp[1] == EXC_SLAVE_DEVICE_BUSY);
 	arena_release(arena);
 }
@@ -1798,16 +1795,16 @@ TEST(CorruptFaultFlipsPayloadAfterProcessing)
 
 	set_fault(dev, FAULT_CORRUPT, 0, 0, 100);
 	rng_seed(&rng, 2);
-	ASSERT_EQ(modbus_handle_request(dev, &rng, 0, read, sizeof(read), resp, &decision) == 6);
+	ASSERT_EQ(modbus_handle_request(dev, &rng, 0, read, sizeof(read), resp, &decision), 6);
 	ASSERT_EQ(resp[0] == FC_READ_HOLDING_REGISTERS && resp[1] == (0x04 ^ 0xFF));
 	ASSERT_EQ(resp[2] == 0x12 && resp[3] == 0x34 && resp[4] == 0x56 && resp[5] == 0x78);
 	ASSERT_EQ(decision.corrupt && decision.exception_code == 0);
 
 	rng_seed(&rng, 3);
-	ASSERT_EQ(modbus_handle_request(dev, &rng, 0, write, sizeof(write), resp, &decision) == 5);
+	ASSERT_EQ(modbus_handle_request(dev, &rng, 0, write, sizeof(write), resp, &decision), 5);
 	ASSERT_EQ(resp[0] == FC_WRITE_SINGLE_REGISTER && resp[1] == (0x00 ^ 0xFF));
 	ASSERT_SUCCESS(device_read(dev, SPACE_HOLDING, 0, 1, &value));
-	ASSERT_EQ(value == 0x1122);
+	ASSERT_EQ(value, 0x1122);
 	arena_release(arena);
 }
 
@@ -1823,13 +1820,15 @@ TEST(FaultsAtZeroPercentLeaveResponsesUntouched)
 
 	rng_seed(&rng, 4);
 	set_fault(dev, FAULT_EXCEPTION, 0, EXC_MEMORY_PARITY_ERROR, 0);
-	ASSERT_EQ(modbus_handle_request(dev, &rng, 0, req, sizeof(req), resp, &decision) == sizeof(want));
-	ASSERT_EQ(memcmp(resp, want, sizeof(want)) == 0);
+	ASSERT_EQ(modbus_handle_request(dev, &rng, 0, req, sizeof(req), resp, &decision),
+		  sizeof(want));
+	ASSERT_EQ(resp, want, sizeof(want));
 
 	dev->faults.present = 0;
 	set_fault(dev, FAULT_CORRUPT, 0, 0, 0);
-	ASSERT_EQ(modbus_handle_request(dev, &rng, 0, req, sizeof(req), resp, &decision) == sizeof(want));
-	ASSERT_EQ(memcmp(resp, want, sizeof(want)) == 0);
+	ASSERT_EQ(modbus_handle_request(dev, &rng, 0, req, sizeof(req), resp, &decision),
+		  sizeof(want));
+	ASSERT_EQ(resp, want, sizeof(want));
 	arena_release(arena);
 }
 
@@ -1846,9 +1845,9 @@ TEST(MultipleFaultsCombineInOneResponse)
 	set_fault(dev, FAULT_EXCEPTION, 0, EXC_SLAVE_DEVICE_BUSY, 100);
 	set_fault(dev, FAULT_CORRUPT, 0, 0, 100);
 	rng_seed(&rng, 21);
-	ASSERT_EQ(modbus_handle_request(dev, &rng, 0, req, sizeof(req), resp, &decision) == 2);
-	ASSERT_EQ(resp[0] == (FC_READ_HOLDING_REGISTERS | 0x80));
-	ASSERT_EQ(resp[1] == (EXC_SLAVE_DEVICE_BUSY ^ 0xFF)); /* corrupt applies to the exception */
+	ASSERT_EQ(modbus_handle_request(dev, &rng, 0, req, sizeof(req), resp, &decision), 2);
+	ASSERT_EQ(resp[0], (FC_READ_HOLDING_REGISTERS | 0x80));
+	ASSERT_EQ(resp[1], (EXC_SLAVE_DEVICE_BUSY ^ 0xFF)); /* corrupt applies to the exception */
 	ASSERT_EQ(decision.delay_ms == 150 && decision.exception_code == EXC_SLAVE_DEVICE_BUSY);
 	ASSERT_EQ(decision.corrupt && !decision.drop && !decision.disconnect);
 
@@ -1856,7 +1855,7 @@ TEST(MultipleFaultsCombineInOneResponse)
 	set_fault(dev, FAULT_DROP, 0, 0, 100);
 	set_fault(dev, FAULT_EXCEPTION, 0, EXC_MEMORY_PARITY_ERROR, 100);
 	rng_seed(&rng, 22);
-	ASSERT_EQ(modbus_handle_request(dev, &rng, 0, req, sizeof(req), resp, &decision) == 2);
+	ASSERT_EQ(modbus_handle_request(dev, &rng, 0, req, sizeof(req), resp, &decision), 2);
 	ASSERT_EQ(decision.drop && decision.exception_code == EXC_MEMORY_PARITY_ERROR);
 	ASSERT_EQ(!decision.disconnect);
 	arena_release(arena);
@@ -1874,11 +1873,11 @@ TEST(SilentRequestSuppressesDisconnectFault)
 
 	set_fault(dev, FAULT_DISCONNECT, 0, 0, 100);
 	rng_seed(&rng, 23);
-	ASSERT_EQ(modbus_handle_request(dev, &rng, 0, listen, sizeof(listen), resp, &decision) == 0);
+	ASSERT_EQ(modbus_handle_request(dev, &rng, 0, listen, sizeof(listen), resp, &decision), 0);
 	ASSERT_EQ(dev->listen_only && decision.drop && !decision.disconnect);
 
 	rng_seed(&rng, 24);
-	ASSERT_EQ(modbus_handle_request(dev, &rng, 0, read, sizeof(read), resp, &decision) == 0);
+	ASSERT_EQ(modbus_handle_request(dev, &rng, 0, read, sizeof(read), resp, &decision), 0);
 	ASSERT_EQ(decision.drop && !decision.disconnect);
 	arena_release(arena);
 }
@@ -1936,8 +1935,8 @@ TEST(InjectedExceptionReplacesRealExceptionAccounting)
 
 	set_fault(dev, FAULT_EXCEPTION, 0, EXC_SLAVE_DEVICE_BUSY, 100);
 	rng_seed(&rng, 1);
-	ASSERT_EQ(run_request(dev, &rng, bad_addr, sizeof(bad_addr), resp, &decision) == 2);
-	ASSERT_EQ(resp[1] == EXC_SLAVE_DEVICE_BUSY);
+	ASSERT_EQ(run_request(dev, &rng, bad_addr, sizeof(bad_addr), resp, &decision), 2);
+	ASSERT_EQ(resp[1], EXC_SLAVE_DEVICE_BUSY);
 	assert_exception_counters(dev, 1, 1, 0);
 	arena_release(arena);
 }
@@ -1954,9 +1953,9 @@ TEST(InjectedExceptionOnRestartIsCounted)
 	set_fault(dev, FAULT_EXCEPTION, 0, EXC_SLAVE_DEVICE_BUSY, 100);
 	rng_seed(&rng, 1);
 	diagnostic_request(restart, DIAG_SUB_RESTART_COMMUNICATIONS, 0x0000);
-	ASSERT_EQ(run_request(dev, &rng, restart, sizeof(restart), resp, &decision) == 2);
+	ASSERT_EQ(run_request(dev, &rng, restart, sizeof(restart), resp, &decision), 2);
 	ASSERT_EQ(resp[1] == EXC_SLAVE_DEVICE_BUSY && !decision.drop);
-	ASSERT_EQ(dev->com_event_count == 0);
+	ASSERT_EQ(dev->com_event_count, 0);
 	assert_exception_counters(dev, 1, 1, 0);
 	arena_release(arena);
 }
@@ -1973,12 +1972,12 @@ TEST(InjectedExceptionInListenOnlyIsSilent)
 
 	diagnostic_request(listen, DIAG_SUB_LISTEN_ONLY_MODE, 0x0000);
 	rng_seed(&rng, 1);
-	ASSERT_EQ(run_request(dev, &rng, listen, sizeof(listen), resp, &decision) == 0);
+	ASSERT_EQ(run_request(dev, &rng, listen, sizeof(listen), resp, &decision), 0);
 	ASSERT_EQ(dev->listen_only && decision.drop);
 
 	set_fault(dev, FAULT_EXCEPTION, 0, EXC_SLAVE_DEVICE_BUSY, 100);
 	decision = (fault_decision_t){ 0 };
-	ASSERT_EQ(run_request(dev, &rng, read, sizeof(read), resp, &decision) == 2);
+	ASSERT_EQ(run_request(dev, &rng, read, sizeof(read), resp, &decision), 2);
 	ASSERT_EQ(resp[1] == EXC_SLAVE_DEVICE_BUSY && decision.drop);
 	ASSERT_EQ(!decision.disconnect && dev->diag_no_response_count == 2);
 
@@ -1999,10 +1998,10 @@ TEST(CorruptFaultDoesNotCountException)
 
 	set_fault(dev, FAULT_CORRUPT, 0, 0, 100);
 	rng_seed(&rng, 1);
-	ASSERT_EQ(run_request(dev, &rng, read, sizeof(read), resp, &decision) == 4);
+	ASSERT_EQ(run_request(dev, &rng, read, sizeof(read), resp, &decision), 4);
 	ASSERT_EQ(resp[0] == FC_READ_HOLDING_REGISTERS && resp[1] == (0x02 ^ 0xFF));
-	ASSERT_EQ(run(dev, fc11, sizeof(fc11), resp) == 5);
-	ASSERT_EQ(get_be16(resp + 3) == 1);
+	ASSERT_EQ(run(dev, fc11, sizeof(fc11), resp), 5);
+	ASSERT_EQ(get_be16(resp + 3), 1);
 	assert_exception_counters(dev, 0, 0, 0);
 	arena_release(arena);
 }
@@ -2026,13 +2025,13 @@ TEST(RegisterCorruptFlipsRegisterValuesWithoutMutatingTables)
 	u16			out[2] = { 0, 0 };
 	u32			len = 0;
 
-	ASSERT_EQ(run(dev, coils, sizeof(coils), normal_coils) == 3);
+	ASSERT_EQ(run(dev, coils, sizeof(coils), normal_coils), 3);
 	set_corrupt_fault(dev, FAULT_CORRUPT_REGISTER, 100);
 	rng_seed(&rng, 31);
 
 	len = run_request(dev, &rng, read_holding, sizeof(read_holding), resp, &decision);
-	ASSERT_EQ(len == 6);
-	ASSERT_EQ(decision.corrupt == FAULT_CORRUPT_REGISTER);
+	ASSERT_EQ(len, 6);
+	ASSERT_EQ(decision.corrupt, FAULT_CORRUPT_REGISTER);
 	ASSERT_EQ(resp[0] == FC_READ_HOLDING_REGISTERS && resp[1] == 0x04);
 	ASSERT_EQ(resp[2] == (0x12 ^ 0xFF) && resp[3] == 0x34);
 	ASSERT_EQ(resp[4] == 0x56 && resp[5] == 0x78);
@@ -2040,23 +2039,23 @@ TEST(RegisterCorruptFlipsRegisterValuesWithoutMutatingTables)
 	ASSERT_EQ(out[0] == 0x1234 && out[1] == 0x5678);
 
 	len = run_request(dev, &rng, read_input, sizeof(read_input), resp, &decision);
-	ASSERT_EQ(len == 4);
+	ASSERT_EQ(len, 4);
 	ASSERT_EQ(resp[0] == FC_READ_INPUT_REGISTERS && resp[1] == 0x02);
 	ASSERT_EQ(resp[2] == (0x00 ^ 0xFF) && resp[3] == 0x07);
 	ASSERT_SUCCESS(device_read(dev, SPACE_INPUT, 0, 1, out));
-	ASSERT_EQ(out[0] == 7);
+	ASSERT_EQ(out[0], 7);
 
 	len = run_request(dev, &rng, read_write, sizeof(read_write), resp, &decision);
-	ASSERT_EQ(len == 4);
+	ASSERT_EQ(len, 4);
 	ASSERT_EQ(resp[2] == (0x12 ^ 0xFF) && resp[3] == 0x34);
 	ASSERT_SUCCESS(device_read(dev, SPACE_HOLDING, 1, 1, out));
-	ASSERT_EQ(out[0] == 0x1122);
+	ASSERT_EQ(out[0], 0x1122);
 
 	len = run_request(dev, &rng, write, sizeof(write), resp, &decision);
 	ASSERT_EQ(len == 5 && resp[0] == FC_WRITE_SINGLE_REGISTER);
 	ASSERT_EQ(resp[3] == (0xAB ^ 0xFF) && resp[4] == 0xCD);
 	ASSERT_SUCCESS(device_read(dev, SPACE_HOLDING, 1, 1, out));
-	ASSERT_EQ(out[0] == 0xABCD);
+	ASSERT_EQ(out[0], 0xABCD);
 
 	len = run_request(dev, &rng, coils, sizeof(coils), resp, &decision);
 	ASSERT_EQ(len == 3 && memcmp(resp, normal_coils, 3) == 0);
@@ -2078,29 +2077,26 @@ TEST(SensorDisconnectFailsInputReadsOnly)
 	set_fault(dev, FAULT_SENSOR_DISCONNECT, 0, 0, 100);
 	rng_seed(&rng, 32);
 
-	ASSERT_EQ(run_request(dev, &rng, read_discrete, sizeof(read_discrete), resp,
-			      &decision) == 2);
-	ASSERT_EQ(resp[0] == (FC_READ_DISCRETE_INPUTS | 0x80));
-	ASSERT_EQ(resp[1] == EXC_SLAVE_DEVICE_FAILURE);
+	ASSERT_EQ(run_request(dev, &rng, read_discrete, sizeof(read_discrete), resp, &decision), 2);
+	ASSERT_EQ(resp[0], (FC_READ_DISCRETE_INPUTS | 0x80));
+	ASSERT_EQ(resp[1], EXC_SLAVE_DEVICE_FAILURE);
 	ASSERT_EQ(decision.sensor_disconnect);
-	ASSERT_EQ(decision.exception_code == EXC_SLAVE_DEVICE_FAILURE);
+	ASSERT_EQ(decision.exception_code, EXC_SLAVE_DEVICE_FAILURE);
 
-	ASSERT_EQ(run_request(dev, &rng, read_input, sizeof(read_input), resp,
-			      &decision) == 2);
-	ASSERT_EQ(resp[0] == (FC_READ_INPUT_REGISTERS | 0x80));
-	ASSERT_EQ(resp[1] == EXC_SLAVE_DEVICE_FAILURE);
+	ASSERT_EQ(run_request(dev, &rng, read_input, sizeof(read_input), resp, &decision), 2);
+	ASSERT_EQ(resp[0], (FC_READ_INPUT_REGISTERS | 0x80));
+	ASSERT_EQ(resp[1], EXC_SLAVE_DEVICE_FAILURE);
 
-	ASSERT_EQ(run_request(dev, &rng, read_holding, sizeof(read_holding), resp,
-			      &decision) == 4);
+	ASSERT_EQ(run_request(dev, &rng, read_holding, sizeof(read_holding), resp, &decision), 4);
 	ASSERT_EQ(resp[0] == FC_READ_HOLDING_REGISTERS && resp[1] == 0x02);
 	ASSERT_EQ(resp[2] == 0x12 && resp[3] == 0x34);
 	ASSERT_EQ(decision.sensor_disconnect && decision.exception_code == 0);
 
 	/* A real exception is never replaced by the sensor-disconnect fault. */
-	ASSERT_EQ(run_request(dev, &rng, bad_input, sizeof(bad_input), resp, &decision) == 2);
-	ASSERT_EQ(resp[0] == (FC_READ_INPUT_REGISTERS | 0x80));
-	ASSERT_EQ(resp[1] == EXC_ILLEGAL_DATA_ADDRESS);
-	ASSERT_EQ(decision.exception_code == 0);
+	ASSERT_EQ(run_request(dev, &rng, bad_input, sizeof(bad_input), resp, &decision), 2);
+	ASSERT_EQ(resp[0], (FC_READ_INPUT_REGISTERS | 0x80));
+	ASSERT_EQ(resp[1], EXC_ILLEGAL_DATA_ADDRESS);
+	ASSERT_EQ(decision.exception_code, 0);
 	arena_release(arena);
 }
 
@@ -2116,10 +2112,10 @@ TEST(SensorDisconnectYieldsToGenericException)
 	set_fault(dev, FAULT_EXCEPTION, 0, EXC_GATEWAY_TARGET_FAILED, 100);
 	set_fault(dev, FAULT_SENSOR_DISCONNECT, 0, 0, 100);
 	rng_seed(&rng, 33);
-	ASSERT_EQ(run_request(dev, &rng, read_input, sizeof(read_input), resp, &decision) == 2);
-	ASSERT_EQ(resp[0] == (FC_READ_INPUT_REGISTERS | 0x80));
-	ASSERT_EQ(resp[1] == EXC_GATEWAY_TARGET_FAILED);
-	ASSERT_EQ(decision.exception_code == EXC_GATEWAY_TARGET_FAILED);
+	ASSERT_EQ(run_request(dev, &rng, read_input, sizeof(read_input), resp, &decision), 2);
+	ASSERT_EQ(resp[0], (FC_READ_INPUT_REGISTERS | 0x80));
+	ASSERT_EQ(resp[1], EXC_GATEWAY_TARGET_FAILED);
+	ASSERT_EQ(decision.exception_code, EXC_GATEWAY_TARGET_FAILED);
 	ASSERT_EQ(decision.sensor_disconnect);
 	arena_release(arena);
 }
@@ -2136,24 +2132,24 @@ TEST(RestartFaultKeepsResponseAndResetsDeviceAfterwards)
 	u16			out = 0;
 
 	rng_seed(&rng, 34);
-	ASSERT_EQ(run(dev, write, sizeof(write), resp) == 5);
+	ASSERT_EQ(run(dev, write, sizeof(write), resp), 5);
 	ASSERT_SUCCESS(device_read(dev, SPACE_HOLDING, 0, 1, &out));
-	ASSERT_EQ(out == 0xABCD);
+	ASSERT_EQ(out, 0xABCD);
 	dev->diag_exception_count = 5;
 
 	set_fault(dev, FAULT_RESTART, 0, 0, 100);
-	ASSERT_EQ(run_request_at(dev, &rng, 2000, read, sizeof(read), resp, &decision) == 4);
+	ASSERT_EQ(run_request_at(dev, &rng, 2000, read, sizeof(read), resp, &decision), 4);
 	ASSERT_EQ(resp[0] == FC_READ_HOLDING_REGISTERS && resp[1] == 0x02);
 	ASSERT_EQ(resp[2] == 0xAB && resp[3] == 0xCD);
 	ASSERT_EQ(decision.restart && !decision.drop && !decision.disconnect);
-	ASSERT_EQ(dev->start_ms == 2000);
+	ASSERT_EQ(dev->start_ms, 2000);
 
 	decision = (fault_decision_t){ 0 };
-	ASSERT_EQ(run_request_at(dev, &rng, 3000, read, sizeof(read), resp, &decision) == 4);
+	ASSERT_EQ(run_request_at(dev, &rng, 3000, read, sizeof(read), resp, &decision), 4);
 	ASSERT_EQ(resp[2] == 0x12 && resp[3] == 0x34);
 	ASSERT_EQ(decision.restart);
-	ASSERT_EQ(dev->message_count == 3);
-	ASSERT_EQ(dev->diag_exception_count == 5);
+	ASSERT_EQ(dev->message_count, 3);
+	ASSERT_EQ(dev->diag_exception_count, 5);
 	arena_release(arena);
 }
 
@@ -2169,22 +2165,22 @@ TEST(RestartFaultAppliesEvenWhenResponseIsDroppedOrDelayed)
 	u16			out = 0;
 
 	rng_seed(&rng, 37);
-	ASSERT_EQ(run(dev, write, sizeof(write), resp) == 5);
+	ASSERT_EQ(run(dev, write, sizeof(write), resp), 5);
 	set_fault(dev, FAULT_RESTART, 0, 0, 100);
 	set_fault(dev, FAULT_DROP, 0, 0, 100);
-	ASSERT_EQ(run_request(dev, &rng, read, sizeof(read), resp, &decision) == 4);
+	ASSERT_EQ(run_request(dev, &rng, read, sizeof(read), resp, &decision), 4);
 	ASSERT_EQ(decision.restart && decision.drop);
 	ASSERT_SUCCESS(device_read(dev, SPACE_HOLDING, 0, 1, &out));
-	ASSERT_EQ(out == 0x1234);
+	ASSERT_EQ(out, 0x1234);
 
-	ASSERT_EQ(run(dev, write, sizeof(write), resp) == 5);
+	ASSERT_EQ(run(dev, write, sizeof(write), resp), 5);
 	dev->faults.present &= (u8)~FAULT_BIT(FAULT_DROP);
 	set_fault(dev, FAULT_DELAY, 250, 0, 100);
 	decision = (fault_decision_t){ 0 };
-	ASSERT_EQ(run_request(dev, &rng, read, sizeof(read), resp, &decision) == 4);
+	ASSERT_EQ(run_request(dev, &rng, read, sizeof(read), resp, &decision), 4);
 	ASSERT_EQ(decision.restart && decision.delay_ms == 250 && !decision.drop);
 	ASSERT_SUCCESS(device_read(dev, SPACE_HOLDING, 0, 1, &out));
-	ASSERT_EQ(out == 0x1234);
+	ASSERT_EQ(out, 0x1234);
 	arena_release(arena);
 }
 
@@ -2201,15 +2197,15 @@ TEST(ScheduledFaultFiresThroughRepeatedRequests)
 	set_scheduled_fault(dev, FAULT_DROP, steps, ARRAY_COUNT(steps), 41);
 	rng_seed(&rng, 35);
 
-	ASSERT_EQ(run_request_at(dev, &rng, 5, read, sizeof(read), resp, &decision) == 4);
+	ASSERT_EQ(run_request_at(dev, &rng, 5, read, sizeof(read), resp, &decision), 4);
 	ASSERT_EQ(!decision.drop);
-	ASSERT_EQ(run_request_at(dev, &rng, 10, read, sizeof(read), resp, &decision) == 4);
+	ASSERT_EQ(run_request_at(dev, &rng, 10, read, sizeof(read), resp, &decision), 4);
 	ASSERT_EQ(decision.drop);
-	ASSERT_EQ(run_request_at(dev, &rng, 11, read, sizeof(read), resp, &decision) == 4);
+	ASSERT_EQ(run_request_at(dev, &rng, 11, read, sizeof(read), resp, &decision), 4);
 	ASSERT_EQ(decision.drop);
-	ASSERT_EQ(run_request_at(dev, &rng, 12, read, sizeof(read), resp, &decision) == 4);
+	ASSERT_EQ(run_request_at(dev, &rng, 12, read, sizeof(read), resp, &decision), 4);
 	ASSERT_EQ(!decision.drop);
-	ASSERT_EQ(run_request_at(dev, &rng, 1000, read, sizeof(read), resp, &decision) == 4);
+	ASSERT_EQ(run_request_at(dev, &rng, 1000, read, sizeof(read), resp, &decision), 4);
 	ASSERT_EQ(!decision.drop);
 	arena_release(arena);
 }
@@ -2230,22 +2226,22 @@ TEST(ScheduledRestartFiresExactlyCountAndDoesNotRearm)
 			    ARRAY_COUNT(sensor_steps), 43);
 	rng_seed(&rng, 36);
 
-	ASSERT_EQ(run_request_at(dev, &rng, 5, read, sizeof(read), resp, &decision) == 4);
+	ASSERT_EQ(run_request_at(dev, &rng, 5, read, sizeof(read), resp, &decision), 4);
 	ASSERT_EQ(!decision.restart && !decision.sensor_disconnect);
 
-	ASSERT_EQ(run_request_at(dev, &rng, 10, read, sizeof(read), resp, &decision) == 4);
+	ASSERT_EQ(run_request_at(dev, &rng, 10, read, sizeof(read), resp, &decision), 4);
 	ASSERT_EQ(decision.restart && decision.sensor_disconnect);
 
 	/* The restart preserved its own progress, but reset the other kind. */
-	ASSERT_EQ(run_request_at(dev, &rng, 10, read, sizeof(read), resp, &decision) == 4);
+	ASSERT_EQ(run_request_at(dev, &rng, 10, read, sizeof(read), resp, &decision), 4);
 	ASSERT_EQ(decision.restart && !decision.sensor_disconnect);
-	ASSERT_EQ(run_request_at(dev, &rng, 19, read, sizeof(read), resp, &decision) == 4);
+	ASSERT_EQ(run_request_at(dev, &rng, 19, read, sizeof(read), resp, &decision), 4);
 	ASSERT_EQ(!decision.restart && !decision.sensor_disconnect);
-	ASSERT_EQ(run_request_at(dev, &rng, 20, read, sizeof(read), resp, &decision) == 4);
+	ASSERT_EQ(run_request_at(dev, &rng, 20, read, sizeof(read), resp, &decision), 4);
 	ASSERT_EQ(!decision.restart && decision.sensor_disconnect);
-	ASSERT_EQ(run_request_at(dev, &rng, 21, read, sizeof(read), resp, &decision) == 4);
+	ASSERT_EQ(run_request_at(dev, &rng, 21, read, sizeof(read), resp, &decision), 4);
 	ASSERT_EQ(!decision.restart && decision.sensor_disconnect);
-	ASSERT_EQ(run_request_at(dev, &rng, 1000, read, sizeof(read), resp, &decision) == 4);
+	ASSERT_EQ(run_request_at(dev, &rng, 1000, read, sizeof(read), resp, &decision), 4);
 	ASSERT_EQ(!decision.restart && !decision.sensor_disconnect);
 	arena_release(arena);
 }
@@ -2263,11 +2259,11 @@ TEST(DroppedInjectedExceptionOnlyCountsNoResponse)
 	set_fault(dev, FAULT_DROP, 0, 0, 100);
 	set_fault(dev, FAULT_EXCEPTION, 0, EXC_SLAVE_DEVICE_BUSY, 100);
 	rng_seed(&rng, 1);
-	ASSERT_EQ(run_request(dev, &rng, read, sizeof(read), resp, &decision) == 2);
+	ASSERT_EQ(run_request(dev, &rng, read, sizeof(read), resp, &decision), 2);
 	ASSERT_EQ(decision.drop && !decision.disconnect);
 	diagnostic_request(req, DIAG_SUB_RETURN_SLAVE_NO_RESPONSE_COUNT, 0);
-	ASSERT_EQ(run(dev, req, sizeof(req), resp) == 5);
-	ASSERT_EQ(get_be16(resp + 3) == 1);
+	ASSERT_EQ(run(dev, req, sizeof(req), resp), 5);
+	ASSERT_EQ(get_be16(resp + 3), 1);
 	assert_exception_counters(dev, 0, 0, 0);
 	arena_release(arena);
 }
@@ -2281,11 +2277,11 @@ TEST(WriteToMachineOwnedPointReturnsIllegalDataAddress)
 	u16 value = 0;
 
 	dev->points[0].kind = POINT_MACHINE;
-	ASSERT_EQ(run(dev, req, sizeof(req), resp) == 2);
+	ASSERT_EQ(run(dev, req, sizeof(req), resp), 2);
 	ASSERT_EQ(resp[0] == (FC_WRITE_SINGLE_REGISTER | 0x80) &&
 		  resp[1] == EXC_ILLEGAL_DATA_ADDRESS);
 	ASSERT_SUCCESS(device_read(dev, SPACE_HOLDING, 0, 1, &value));
-	ASSERT_EQ(value == 0x1234);
+	ASSERT_EQ(value, 0x1234);
 	arena_release(arena);
 }
 
@@ -2314,10 +2310,10 @@ TEST(StateFaultOverlayReplacesDeviceFaultInPduResponse)
 	ASSERT_SUCCESS(device_finalize_machines(dev) == NULL);
 
 	rng_seed(&rng, 1);
-	ASSERT_EQ(run_request(dev, &rng, read, sizeof(read), resp, &decision) == 2);
-	ASSERT_EQ(decision.exception_code == EXC_SLAVE_DEVICE_BUSY);
-	ASSERT_EQ(resp[1] == EXC_SLAVE_DEVICE_BUSY);
-	ASSERT_EQ(decision.delay_ms == 12); /* unmentioned kinds keep the device fault */
+	ASSERT_EQ(run_request(dev, &rng, read, sizeof(read), resp, &decision), 2);
+	ASSERT_EQ(decision.exception_code, EXC_SLAVE_DEVICE_BUSY);
+	ASSERT_EQ(resp[1], EXC_SLAVE_DEVICE_BUSY);
+	ASSERT_EQ(decision.delay_ms, 12); /* unmentioned kinds keep the device fault */
 	arena_release(arena);
 }
 
@@ -2356,12 +2352,12 @@ TEST(WriteMultipleRegistersWithMachinePointFailsAllOrNothing)
 	ASSERT_SUCCESS(device_add_machine(dev, def) == NULL);
 	ASSERT_SUCCESS(device_finalize_machines(dev) == NULL);
 
-	ASSERT_EQ(run(dev, req, sizeof(req), resp) == 2);
+	ASSERT_EQ(run(dev, req, sizeof(req), resp), 2);
 	ASSERT_EQ(resp[0] == (FC_WRITE_MULTIPLE_REGISTERS | 0x80) &&
 		  resp[1] == EXC_ILLEGAL_DATA_ADDRESS);
 	ASSERT_SUCCESS(device_read(dev, SPACE_HOLDING, 0, 2, out));
 	ASSERT_EQ(out[0] == 0x1234 && out[1] == 0x5678);
-	ASSERT_EQ(dev->machines->vars[0][0].n == 0); /* rejected write runs no on-write handler */
+	ASSERT_EQ(dev->machines->vars[0][0].n, 0); /* rejected write runs no on-write handler */
 	arena_release(arena);
 }
 
@@ -2386,15 +2382,15 @@ TEST(StateRegisterIsReadOnlyToModbusClients)
 	ASSERT_SUCCESS(device_add_machine(dev, def) == NULL);
 	ASSERT_SUCCESS(device_finalize_machines(dev) == NULL);
 
-	ASSERT_EQ(run(dev, read, sizeof(read), resp) == 4);
+	ASSERT_EQ(run(dev, read, sizeof(read), resp), 4);
 	ASSERT_EQ(resp[0] == FC_READ_HOLDING_REGISTERS &&
 		  resp[1] == 2 && resp[2] == 0 && resp[3] == 0);
 
-	ASSERT_EQ(run(dev, write, sizeof(write), resp) == 2);
+	ASSERT_EQ(run(dev, write, sizeof(write), resp), 2);
 	ASSERT_EQ(resp[0] == (FC_WRITE_SINGLE_REGISTER | 0x80) &&
 		  resp[1] == EXC_ILLEGAL_DATA_ADDRESS);
 	ASSERT_SUCCESS(device_read(dev, SPACE_HOLDING, 1, 1, &value));
-	ASSERT_EQ(value == 0);
+	ASSERT_EQ(value, 0);
 	arena_release(arena);
 }
 
@@ -2439,17 +2435,17 @@ TEST(OnWriteHandlerRunsInSuccessfulModbusWriteRequest)
 	ASSERT_SUCCESS(device_finalize_machines(dev) == NULL);
 
 	rng_seed(&rng, 1);
-	ASSERT_EQ(modbus_handle_request(dev, &rng, 0, write, sizeof(write), resp, &decision) == 5);
-	ASSERT_EQ(memcmp(resp, write, sizeof(write)) == 0); /* normal echo response */
+	ASSERT_EQ(modbus_handle_request(dev, &rng, 0, write, sizeof(write), resp, &decision), 5);
+	ASSERT_EQ(resp, write, sizeof(write)); /* normal echo response */
 	ASSERT_EQ(decision.exception_code == 0 && !decision.drop &&
 		  !decision.disconnect && !decision.corrupt);
 	ASSERT_SUCCESS(device_read(dev, SPACE_HOLDING, 0, 1, &written));
-	ASSERT_EQ(written == 0xABCD);
+	ASSERT_EQ(written, 0xABCD);
 	ASSERT_SUCCESS(device_read(dev, SPACE_HOLDING, 1, 1, &side_effect));
-	ASSERT_EQ(side_effect == 0xABCD); /* handler saw the just-written value */
-	ASSERT_EQ(dev->machines->current[0] == 0);
-	ASSERT_EQ(dev->machines->advanced_to[0] == 0);
-	ASSERT_EQ(dev->machines->entered_at[0] == 0);
+	ASSERT_EQ(side_effect, 0xABCD); /* handler saw the just-written value */
+	ASSERT_EQ(dev->machines->current[0], 0);
+	ASSERT_EQ(dev->machines->advanced_to[0], 0);
+	ASSERT_EQ(dev->machines->entered_at[0], 0);
 	arena_release(arena);
 }
 
@@ -2465,13 +2461,13 @@ TEST(SilentRequestsDoNotConsumeFaultScheduleSteps)
 	fault_schedule_step_t	steps[]  = { { .after_ms = 0, .count = 1 } };
 
 	rng_seed(&rng, 5);
-	ASSERT_EQ(modbus_handle_request(dev, &rng, 0, listen, sizeof(listen), resp, &decision) == 0);
+	ASSERT_EQ(modbus_handle_request(dev, &rng, 0, listen, sizeof(listen), resp, &decision), 0);
 	set_scheduled_fault(dev, FAULT_EXCEPTION, steps, 1, 1);
 	dev->faults.by_kind[FAULT_EXCEPTION].exception_code = EXC_ACKNOWLEDGE;
-	ASSERT_EQ(modbus_handle_request(dev, &rng, 0, read, sizeof(read), resp, &decision) == 2);
+	ASSERT_EQ(modbus_handle_request(dev, &rng, 0, read, sizeof(read), resp, &decision), 2);
 	ASSERT_EQ(decision.drop);
 	dev->listen_only = false;
-	ASSERT_EQ(modbus_handle_request(dev, &rng, 0, read, sizeof(read), resp, &decision) == 2);
+	ASSERT_EQ(modbus_handle_request(dev, &rng, 0, read, sizeof(read), resp, &decision), 2);
 	ASSERT_EQ(resp[0] == 0x83 && resp[1] == 0x05);
 	arena_release(arena);
 }
@@ -2498,7 +2494,7 @@ make_custom_fc_device(arena_t* arena)
 	fc.cases[6] = (struct device_custom_case_t){ .prefix = { 0x07 }, .prefix_len = 1,
 		.action = CUSTOM_REGISTERS, .space = SPACE_HOLDING, .address = 500, .count = 1 };
 	fc.case_count = 7;
-	ASSERT_EQ(device_add_custom_fc(dev, &fc) == NULL);
+	ASSERT_EQ(device_add_custom_fc(dev, &fc), NULL);
 	return dev;
 }
 
@@ -2535,7 +2531,7 @@ TEST(UserDefinedFunctionCodeActions)
 	ASSERT_EQ(len == sizeof(echo) && memcmp(resp, echo, sizeof(echo)) == 0);
 	len = custom_call(dev, exc, sizeof(exc), resp);
 	ASSERT_EQ(len == 2 && resp[0] == 0xC1 && resp[1] == 0x04);
-	ASSERT_EQ(custom_call(dev, silent, sizeof(silent), resp) == 0);
+	ASSERT_EQ(custom_call(dev, silent, sizeof(silent), resp), 0);
 	len = custom_call(dev, undef, sizeof(undef), resp);
 	ASSERT_EQ(len == 2 && resp[0] == 0xC1 && resp[1] == EXC_ILLEGAL_DATA_ADDRESS);
 	len = custom_call(dev, nomatch, sizeof(nomatch), resp);
@@ -2557,7 +2553,7 @@ TEST(UserDefinedFunctionCodesKeepBuiltinsAndUnknownCodes)
 
 	/* Config rejects redefining a built-in code; even if a device had one, the built-in wins. */
 	shadow.cases[0] = (struct device_custom_case_t){ .action = CUSTOM_ECHO };
-	ASSERT_EQ(device_add_custom_fc(dev, &shadow) == NULL);
+	ASSERT_EQ(device_add_custom_fc(dev, &shadow), NULL);
 	len = custom_call(dev, read, sizeof(read), resp);
 	ASSERT_EQ(len == 4 && resp[0] == FC_READ_HOLDING_REGISTERS && get_be16(resp + 2) == 0x1234);
 	len = custom_call(dev, other, sizeof(other), resp);
@@ -2580,9 +2576,9 @@ TEST(UserDefinedFunctionCodesGoThroughFaultsAndCounters)
 
 	rng_seed(&rng, 1);
 	(void)custom_call(dev, reply, sizeof(reply), resp);
-	ASSERT_EQ(dev->com_event_count == (u16)(events + 1));
+	ASSERT_EQ(dev->com_event_count, (u16)(events + 1));
 	(void)custom_call(dev, nomatch, sizeof(nomatch), resp);
-	ASSERT_EQ(dev->diag_exception_count == 1);
+	ASSERT_EQ(dev->diag_exception_count, 1);
 
 	set_fault(dev, FAULT_EXCEPTION, 0, EXC_DEVICE_BUSY, 100);
 	len = modbus_handle_request(dev, &rng, 0, reply, sizeof(reply), resp, &decision);
@@ -2603,24 +2599,24 @@ TEST(ReadHoldingRegistersReturnsSixtyFourBitAndStringBytes)
 	u8		want_le[] = { 0x03, 0x08, 2, 1, 4, 3, 6, 5, 8, 7 };
 	u8		want_str[] = { 0x03, 0x06, 'A', 'B', 'C', 'D', 'E', 0 };
 
-	ASSERT_EQ(device_add_point(dev, &p) == NULL);
-	ASSERT_EQ(run(dev, req, sizeof(req), resp) == sizeof(want64));
-	ASSERT_EQ(memcmp(resp, want64, sizeof(want64)) == 0);
+	ASSERT_EQ(device_add_point(dev, &p), NULL);
+	ASSERT_EQ(run(dev, req, sizeof(req), resp), sizeof(want64));
+	ASSERT_EQ(resp, want64, sizeof(want64));
 
 	p.address    = 110;
 	p.byte_order = BYTES_LITTLE;
-	ASSERT_EQ(device_add_point(dev, &p) == NULL);
+	ASSERT_EQ(device_add_point(dev, &p), NULL);
 	req[2] = 110;
-	ASSERT_EQ(run(dev, req, sizeof(req), resp) == sizeof(want_le));
-	ASSERT_EQ(memcmp(resp, want_le, sizeof(want_le)) == 0);
+	ASSERT_EQ(run(dev, req, sizeof(req), resp), sizeof(want_le));
+	ASSERT_EQ(resp, want_le, sizeof(want_le));
 
 	p = (point_t){ .space = SPACE_HOLDING, .kind = POINT_STATIC, .type = VT_STRING,
 		       .address = 120, .length = 3, .text = "ABCDE" };
-	ASSERT_EQ(device_add_point(dev, &p) == NULL);
+	ASSERT_EQ(device_add_point(dev, &p), NULL);
 	req[2] = 120;
 	req[4] = 3;
-	ASSERT_EQ(run(dev, req, sizeof(req), resp) == sizeof(want_str));
-	ASSERT_EQ(memcmp(resp, want_str, sizeof(want_str)) == 0);
+	ASSERT_EQ(run(dev, req, sizeof(req), resp), sizeof(want_str));
+	ASSERT_EQ(resp, want_str, sizeof(want_str));
 
 	/* A client writes the text with FC 16, then reads it back. */
 	{
@@ -2628,11 +2624,11 @@ TEST(ReadHoldingRegistersReturnsSixtyFourBitAndStringBytes)
 		u8	want_hi[] = { 0x03, 0x06, 'H', 'i', 0, 0, 0, 0 };
 		char	text[8];
 
-		ASSERT_EQ(run(dev, write, sizeof(write), resp) == 5);
-		ASSERT_EQ(run(dev, req, sizeof(req), resp) == sizeof(want_hi));
-		ASSERT_EQ(memcmp(resp, want_hi, sizeof(want_hi)) == 0);
+		ASSERT_EQ(run(dev, write, sizeof(write), resp), 5);
+		ASSERT_EQ(run(dev, req, sizeof(req), resp), sizeof(want_hi));
+		ASSERT_EQ(resp, want_hi, sizeof(want_hi));
 		ASSERT_SUCCESS(device_get_string(dev, SPACE_HOLDING, 120, text, sizeof(text)));
-		ASSERT_EQ(strcmp(text, "Hi") == 0);
+		ASSERT_EQ(text, "Hi");
 	}
 	arena_release(arena);
 }
@@ -2698,33 +2694,33 @@ TEST(ReadOnlyHoldingRefusesEveryClientWrite)
 	u8		fc23ok[] = { 0x17, 0x00, 0x00, 0x00, 0x02, 0x00, 0x03, 0x00, 0x01, 0x02, 0x00, 0x09 };
 	u8		fc23rd[] = { 0x17, 0x00, 0x00, 0x00, 0x04, 0x00, 0x01, 0x00, 0x01, 0x02, 0x00, 0x08 };
 
-	ASSERT_EQ(run(dev, fc06, sizeof(fc06), resp) == 2);
+	ASSERT_EQ(run(dev, fc06, sizeof(fc06), resp), 2);
 	ASSERT_EQ(resp[0] == 0x86 && resp[1] == EXC_ILLEGAL_DATA_ADDRESS);
 	assert_regs(dev, 100, 200, 300, 400);
 
 	/* One read-only register in the middle of the range rejects the whole write. */
-	ASSERT_EQ(run(dev, fc16, sizeof(fc16), resp) == 2);
+	ASSERT_EQ(run(dev, fc16, sizeof(fc16), resp), 2);
 	ASSERT_EQ(resp[0] == 0x90 && resp[1] == EXC_ILLEGAL_DATA_ADDRESS);
 	assert_regs(dev, 100, 200, 300, 400);
 
-	ASSERT_EQ(run(dev, fc22, sizeof(fc22), resp) == 2);
+	ASSERT_EQ(run(dev, fc22, sizeof(fc22), resp), 2);
 	ASSERT_EQ(resp[0] == 0x96 && resp[1] == EXC_ILLEGAL_DATA_ADDRESS);
 	assert_regs(dev, 100, 200, 300, 400);
 
 	/* FC 23: the write range is checked like an undefined one, nothing is written or read. */
-	ASSERT_EQ(run(dev, fc23, sizeof(fc23), resp) == 2);
+	ASSERT_EQ(run(dev, fc23, sizeof(fc23), resp), 2);
 	ASSERT_EQ(resp[0] == 0x97 && resp[1] == EXC_ILLEGAL_DATA_ADDRESS);
 	assert_regs(dev, 100, 200, 300, 400);
 
 	/* Reads are unaffected, and so are the writable neighbours. */
-	ASSERT_EQ(run(dev, fc16ok, sizeof(fc16ok), resp) == 5);
-	ASSERT_EQ(run(dev, fc22ok, sizeof(fc22ok), resp) == 7);
-	ASSERT_EQ(run(dev, fc23ok, sizeof(fc23ok), resp) == 6);
+	ASSERT_EQ(run(dev, fc16ok, sizeof(fc16ok), resp), 5);
+	ASSERT_EQ(run(dev, fc22ok, sizeof(fc22ok), resp), 7);
+	ASSERT_EQ(run(dev, fc23ok, sizeof(fc23ok), resp), 6);
 	ASSERT_EQ(resp[2] == 0 && resp[3] == 100 && resp[4] == 0 && resp[5] == 207);
 	assert_regs(dev, 100, 207, 300, 9);
 
 	/* A read-only register may be read with FC 23 while another range is written. */
-	ASSERT_EQ(run(dev, fc23rd, sizeof(fc23rd), resp) == 10);
+	ASSERT_EQ(run(dev, fc23rd, sizeof(fc23rd), resp), 10);
 	assert_regs(dev, 100, 8, 300, 9);
 	arena_release(arena);
 }
@@ -2740,15 +2736,15 @@ TEST(ReadOnlyCoilRefusesClientWrites)
 	u8		fc15ok[] = { 0x0F, 0x00, 0x03, 0x00, 0x01, 0x01, 0x01 };
 	u16		out[4];
 
-	ASSERT_EQ(run(dev, fc05, sizeof(fc05), resp) == 2);
+	ASSERT_EQ(run(dev, fc05, sizeof(fc05), resp), 2);
 	ASSERT_EQ(resp[0] == 0x85 && resp[1] == EXC_ILLEGAL_DATA_ADDRESS);
-	ASSERT_EQ(run(dev, fc15, sizeof(fc15), resp) == 2);
+	ASSERT_EQ(run(dev, fc15, sizeof(fc15), resp), 2);
 	ASSERT_EQ(resp[0] == 0x8F && resp[1] == EXC_ILLEGAL_DATA_ADDRESS);
 	ASSERT_SUCCESS(device_read(dev, SPACE_COIL, 0, 4, out));
 	ASSERT_EQ(out[0] == 1 && out[1] == 0 && out[2] == 0 && out[3] == 0);
 
-	ASSERT_EQ(run(dev, fc05b, sizeof(fc05b), resp) == 5);
-	ASSERT_EQ(run(dev, fc15ok, sizeof(fc15ok), resp) == 5);
+	ASSERT_EQ(run(dev, fc05b, sizeof(fc05b), resp), 5);
+	ASSERT_EQ(run(dev, fc15ok, sizeof(fc15ok), resp), 5);
 	ASSERT_SUCCESS(device_read(dev, SPACE_COIL, 0, 4, out));
 	ASSERT_EQ(out[0] == 1 && out[1] == 1 && out[2] == 0 && out[3] == 1);
 	arena_release(arena);
@@ -2761,7 +2757,7 @@ TEST(ReadOnlyRefusalCountsAsException)
 	u8		resp[MODBUS_MAX_PDU];
 	u8		fc06[] = { 0x06, 0x00, 0x00, 0x00, 0x09 };
 
-	ASSERT_EQ(run(dev, fc06, sizeof(fc06), resp) == 2);
+	ASSERT_EQ(run(dev, fc06, sizeof(fc06), resp), 2);
 	assert_exception_counters(dev, 1, 0, 0);
 	arena_release(arena);
 }
@@ -2775,11 +2771,11 @@ TEST(ReadOnlyRampKeepsMovingAfterRefusedWrite)
 	u16		out = 0;
 
 	device_tick(dev, 3000);
-	ASSERT_EQ(run(dev, fc06, sizeof(fc06), resp) == 2);
-	ASSERT_EQ(resp[1] == EXC_ILLEGAL_DATA_ADDRESS);
+	ASSERT_EQ(run(dev, fc06, sizeof(fc06), resp), 2);
+	ASSERT_EQ(resp[1], EXC_ILLEGAL_DATA_ADDRESS);
 	device_tick(dev, 7000);
 	ASSERT_SUCCESS(device_read(dev, SPACE_HOLDING, 10, 1, &out));
-	ASSERT_EQ(out == 7);
+	ASSERT_EQ(out, 7);
 	arena_release(arena);
 }
 
@@ -2792,7 +2788,7 @@ TEST(HostWriteIgnoresReadOnly)
 
 	ASSERT_SUCCESS(device_write(dev, SPACE_HOLDING, 0, 1, &value));
 	ASSERT_SUCCESS(device_read(dev, SPACE_HOLDING, 0, 1, &out));
-	ASSERT_EQ(out == 42);
+	ASSERT_EQ(out, 42);
 	ASSERT_FAILURE(device_client_write(dev, SPACE_HOLDING, 0, 1, &value));
 	ASSERT_SUCCESS(device_client_write(dev, SPACE_HOLDING, 1, 1, &value));
 	arena_release(arena);

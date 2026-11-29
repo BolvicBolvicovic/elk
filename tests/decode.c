@@ -249,7 +249,7 @@ check_vector(const vector_t* v, decode_framing_t framing, decode_framing_t as, d
 	char	want[64];
 
 	ASSERT_EQ(len > 0);
-	ASSERT_EQ(run(frame, len, as, dir, false) == DECODE_OK);
+	ASSERT_EQ(run(frame, len, as, dir, false), DECODE_OK);
 	snprintf(want, sizeof(want), "framing: %s\n", framing_text(framing));
 	ASSERT_EQ(strstr(g_text, want) != NULL);
 	snprintf(want, sizeof(want), "direction: %s\n", direction);
@@ -261,14 +261,14 @@ check_vector(const vector_t* v, decode_framing_t framing, decode_framing_t as, d
 			printf("pdu %s as %s: missing '%s' in:\n%s\n", v->pdu, framing_text(framing), v->want[k], g_text);
 		ASSERT_EQ(strstr(g_text, v->want[k]) != NULL);
 	}
-	ASSERT_EQ(run(frame, len, as, dir, true) == DECODE_OK);
+	ASSERT_EQ(run(frame, len, as, dir, true), DECODE_OK);
 	if (!json_valid(g_json))
 		printf("invalid JSON: %s\n", g_json);
 	ASSERT_EQ(json_valid(g_json));
 	snprintf(want, sizeof(want), "\"direction\":\"%s\"", direction);
 	ASSERT_EQ(strstr(g_json, want) != NULL);
 	ASSERT_EQ(strstr(g_json, "\"ok\":true") != NULL);
-	ASSERT_EQ(g_json[0] == '{');
+	ASSERT_EQ(g_json[0], '{');
 }
 
 TEST(DecodeEveryFunctionCodeAutoDetectsFramingAndDirection)
@@ -309,14 +309,14 @@ TEST(DecodeAutoDirectionExplainsItself)
 	u32	pdu_len = from_hex("05 00 AC FF 00", pdu);
 	u32	len     = wrap(DECODE_FRAMING_RTU, pdu, pdu_len, frame);
 
-	ASSERT_EQ(run(frame, len, DECODE_FRAMING_RTU, DECODE_DIRECTION_AUTO, false) == DECODE_OK);
+	ASSERT_EQ(run(frame, len, DECODE_FRAMING_RTU, DECODE_DIRECTION_AUTO, false), DECODE_OK);
 	ASSERT_EQ(strstr(g_text, "direction_reason: length and fields fit both a request and a response; assumed request") != NULL);
 	pdu_len = from_hex("03 06 02 2B 00 00 00 64", pdu);
 	len     = wrap(DECODE_FRAMING_RTU, pdu, pdu_len, frame);
-	ASSERT_EQ(run(frame, len, DECODE_FRAMING_RTU, DECODE_DIRECTION_AUTO, false) == DECODE_OK);
+	ASSERT_EQ(run(frame, len, DECODE_FRAMING_RTU, DECODE_DIRECTION_AUTO, false), DECODE_OK);
 	ASSERT_EQ(strstr(g_text, "direction_reason: length and byte count fit the response layout") != NULL);
-	ASSERT_EQ(run(frame, len, DECODE_FRAMING_RTU, DECODE_DIRECTION_RESPONSE, false) == DECODE_OK);
-	ASSERT_EQ(strstr(g_text, "direction_reason") == NULL);
+	ASSERT_EQ(run(frame, len, DECODE_FRAMING_RTU, DECODE_DIRECTION_RESPONSE, false), DECODE_OK);
+	ASSERT_EQ(strstr(g_text, "direction_reason"), NULL);
 }
 
 TEST(DecodeFramingDetectionReasons)
@@ -327,23 +327,23 @@ TEST(DecodeFramingDetectionReasons)
 	u32	len;
 
 	len = wrap(DECODE_FRAMING_MBAP, pdu, pdu_len, frame);
-	ASSERT_EQ(run(frame, len, DECODE_FRAMING_AUTO, DECODE_DIRECTION_AUTO, false) == DECODE_OK);
+	ASSERT_EQ(run(frame, len, DECODE_FRAMING_AUTO, DECODE_DIRECTION_AUTO, false), DECODE_OK);
 	ASSERT_EQ(strstr(g_text, "framing_reason: protocol id is 0 and the length field matches") != NULL);
 	ASSERT_EQ(strstr(g_text, "transaction: 4660 (0x1234)") != NULL);
 	ASSERT_EQ(strstr(g_text, "length: 6\n") != NULL);
 	ASSERT_EQ(strstr(g_text, "unit: 1\n") != NULL);
 	len = wrap(DECODE_FRAMING_RTU, pdu, pdu_len, frame);
-	ASSERT_EQ(run(frame, len, DECODE_FRAMING_AUTO, DECODE_DIRECTION_AUTO, false) == DECODE_OK);
+	ASSERT_EQ(run(frame, len, DECODE_FRAMING_AUTO, DECODE_DIRECTION_AUTO, false), DECODE_OK);
 	ASSERT_EQ(strstr(g_text, "framing_reason: the CRC matches") != NULL);
 	ASSERT_EQ(strstr(g_text, "crc_ok: true") != NULL);
 	len = wrap(DECODE_FRAMING_ASCII, pdu, pdu_len, frame);
-	ASSERT_EQ(run(frame, len, DECODE_FRAMING_AUTO, DECODE_DIRECTION_AUTO, false) == DECODE_OK);
+	ASSERT_EQ(run(frame, len, DECODE_FRAMING_AUTO, DECODE_DIRECTION_AUTO, false), DECODE_OK);
 	ASSERT_EQ(strstr(g_text, "framing_reason: starts with ':' and the LRC matches") != NULL);
 	ASSERT_EQ(strstr(g_text, "lrc_ok: true") != NULL);
 	/* lowercase hex is accepted, as on the wire */
 	for (u32 i = 0; i < len; i++)
 		frame[i] = (u8)(frame[i] >= 'A' && frame[i] <= 'F' ? frame[i] | 0x20 : frame[i]);
-	ASSERT_EQ(run(frame, len, DECODE_FRAMING_AUTO, DECODE_DIRECTION_AUTO, false) == DECODE_OK);
+	ASSERT_EQ(run(frame, len, DECODE_FRAMING_AUTO, DECODE_DIRECTION_AUTO, false), DECODE_OK);
 }
 
 TEST(DecodeAmbiguousFramingListsEveryCandidate)
@@ -354,20 +354,21 @@ TEST(DecodeAmbiguousFramingListsEveryCandidate)
 
 	frame[10] = (u8)(crc & 0xFF);
 	frame[11] = (u8)(crc >> 8);
-	ASSERT_EQ(run(frame, 12, DECODE_FRAMING_AUTO, DECODE_DIRECTION_AUTO, false) == DECODE_OK);
+	ASSERT_EQ(run(frame, 12, DECODE_FRAMING_AUTO, DECODE_DIRECTION_AUTO, false), DECODE_OK);
 	ASSERT_EQ(strstr(g_text, "ambiguous: true") != NULL);
 	ASSERT_EQ(strstr(g_text, "candidates:") != NULL);
 	ASSERT_EQ(strstr(g_text, "framing: mbap") != NULL);
 	ASSERT_EQ(strstr(g_text, "framing: rtu") != NULL);
-	ASSERT_EQ(run(frame, 12, DECODE_FRAMING_AUTO, DECODE_DIRECTION_AUTO, true) == DECODE_OK);
+	ASSERT_EQ(run(frame, 12, DECODE_FRAMING_AUTO, DECODE_DIRECTION_AUTO, true), DECODE_OK);
 	ASSERT_EQ(json_valid(g_json));
 	ASSERT_EQ(strstr(g_json, "\"ambiguous\":true") != NULL);
 	ASSERT_EQ(strstr(g_json, "\"candidates\":[{") != NULL);
 	/* Forcing a framing decodes just that one. */
-	ASSERT_EQ(run(frame, 12, DECODE_FRAMING_RTU, DECODE_DIRECTION_AUTO, false) == DECODE_MALFORMED);
-	ASSERT_EQ(strstr(g_text, "ambiguous") == NULL);
-	ASSERT_EQ(run(frame, 12, DECODE_FRAMING_MBAP, DECODE_DIRECTION_AUTO, false) == DECODE_OK);
-	ASSERT_EQ(strstr(g_text, "ambiguous") == NULL);
+	ASSERT_EQ(run(frame, 12, DECODE_FRAMING_RTU, DECODE_DIRECTION_AUTO, false),
+		  DECODE_MALFORMED);
+	ASSERT_EQ(strstr(g_text, "ambiguous"), NULL);
+	ASSERT_EQ(run(frame, 12, DECODE_FRAMING_MBAP, DECODE_DIRECTION_AUTO, false), DECODE_OK);
+	ASSERT_EQ(strstr(g_text, "ambiguous"), NULL);
 }
 
 /* ---- damaged frames ---- */
@@ -380,21 +381,21 @@ TEST(DecodeBadChecksumsAreReportedButStillDecoded)
 	u32	len     = wrap(DECODE_FRAMING_RTU, pdu, pdu_len, frame);
 
 	frame[len - 1] ^= 0x01;
-	ASSERT_EQ(run(frame, len, DECODE_FRAMING_AUTO, DECODE_DIRECTION_AUTO, false) == DECODE_MALFORMED);
+	ASSERT_EQ(run(frame, len, DECODE_FRAMING_AUTO, DECODE_DIRECTION_AUTO, false), DECODE_MALFORMED);
 	ASSERT_EQ(strstr(g_text, "framing: rtu") != NULL);
 	ASSERT_EQ(strstr(g_text, "crc_ok: false") != NULL);
 	ASSERT_EQ(strstr(g_text, "crc_expected:") != NULL);
 	ASSERT_EQ(strstr(g_text, "errors:\n  - CRC mismatch") != NULL);
 	ASSERT_EQ(strstr(g_text, "quantity: 3") != NULL);
 	ASSERT_EQ(strstr(g_text, "ok: false") != NULL);
-	ASSERT_EQ(run(frame, len, DECODE_FRAMING_AUTO, DECODE_DIRECTION_AUTO, true) == DECODE_MALFORMED);
+	ASSERT_EQ(run(frame, len, DECODE_FRAMING_AUTO, DECODE_DIRECTION_AUTO, true), DECODE_MALFORMED);
 	ASSERT_EQ(json_valid(g_json));
 	ASSERT_EQ(strstr(g_json, "\"crc_ok\":false") != NULL);
 	ASSERT_EQ(strstr(g_json, "\"errors\":[\"CRC mismatch") != NULL);
 
 	len = wrap(DECODE_FRAMING_ASCII, pdu, pdu_len, frame);
 	frame[len - 3] = frame[len - 3] == '0' ? '1' : '0';
-	ASSERT_EQ(run(frame, len, DECODE_FRAMING_AUTO, DECODE_DIRECTION_AUTO, false) == DECODE_MALFORMED);
+	ASSERT_EQ(run(frame, len, DECODE_FRAMING_AUTO, DECODE_DIRECTION_AUTO, false), DECODE_MALFORMED);
 	ASSERT_EQ(strstr(g_text, "framing: ascii") != NULL);
 	ASSERT_EQ(strstr(g_text, "lrc_ok: false") != NULL);
 	ASSERT_EQ(strstr(g_text, "LRC mismatch") != NULL);
@@ -419,18 +420,18 @@ TEST(DecodeMalformedAsciiFrames)
 	{
 		const u8* frame = (const u8*)cases[i].frame;
 
-		ASSERT_EQ(run(frame, (u32)strlen(cases[i].frame), DECODE_FRAMING_ASCII, DECODE_DIRECTION_AUTO, false) ==
+		ASSERT_EQ(run(frame, (u32)strlen(cases[i].frame), DECODE_FRAMING_ASCII, DECODE_DIRECTION_AUTO, false),
 			  DECODE_MALFORMED);
 		if (!strstr(g_text, cases[i].problem))
 			printf("missing '%s' in:\n%s\n", cases[i].problem, g_text);
 		ASSERT_EQ(strstr(g_text, cases[i].problem) != NULL);
 		ASSERT_EQ(strstr(g_text, "ok: false") != NULL);
-		ASSERT_EQ(run(frame, (u32)strlen(cases[i].frame), DECODE_FRAMING_ASCII, DECODE_DIRECTION_AUTO, true) ==
+		ASSERT_EQ(run(frame, (u32)strlen(cases[i].frame), DECODE_FRAMING_ASCII, DECODE_DIRECTION_AUTO, true),
 			  DECODE_MALFORMED);
 		ASSERT_EQ(json_valid(g_json));
 	}
 	/* An unterminated frame is still decoded. */
-	ASSERT_EQ(run((const u8*)":010300000001FB", 15, DECODE_FRAMING_ASCII, DECODE_DIRECTION_AUTO, false) ==
+	ASSERT_EQ(run((const u8*)":010300000001FB", 15, DECODE_FRAMING_ASCII, DECODE_DIRECTION_AUTO, false),
 		  DECODE_MALFORMED);
 	ASSERT_EQ(strstr(g_text, "quantity: 1") != NULL);
 }
@@ -443,24 +444,26 @@ TEST(DecodeMalformedMbapHeaders)
 	static const u8	header_only[]  = { 0, 1, 0, 0, 0, 1, 1 };
 	static const u8	cut_header[]   = { 0, 1, 0 };
 
-	ASSERT_EQ(run(short_length, sizeof(short_length), DECODE_FRAMING_MBAP, DECODE_DIRECTION_AUTO, false) ==
+	ASSERT_EQ(run(short_length, sizeof(short_length), DECODE_FRAMING_MBAP, DECODE_DIRECTION_AUTO, false),
 		  DECODE_MALFORMED);
 	ASSERT_EQ(strstr(g_text, "the length field says 2 bytes follow it, the frame has 6") != NULL);
-	ASSERT_EQ(run(long_length, sizeof(long_length), DECODE_FRAMING_MBAP, DECODE_DIRECTION_AUTO, false) ==
+	ASSERT_EQ(run(long_length, sizeof(long_length), DECODE_FRAMING_MBAP, DECODE_DIRECTION_AUTO, false),
 		  DECODE_MALFORMED);
 	ASSERT_EQ(strstr(g_text, "the length field says 9 bytes follow it, the frame has 6") != NULL);
 	ASSERT_EQ(strstr(g_text, "quantity: 1") != NULL);
-	ASSERT_EQ(run(bad_protocol, sizeof(bad_protocol), DECODE_FRAMING_MBAP, DECODE_DIRECTION_AUTO, false) ==
+	ASSERT_EQ(run(bad_protocol, sizeof(bad_protocol), DECODE_FRAMING_MBAP, DECODE_DIRECTION_AUTO, false),
 		  DECODE_MALFORMED);
 	ASSERT_EQ(strstr(g_text, "protocol id is 0x0007, Modbus uses 0") != NULL);
-	ASSERT_EQ(run(header_only, sizeof(header_only), DECODE_FRAMING_MBAP, DECODE_DIRECTION_AUTO, false) ==
+	ASSERT_EQ(run(header_only, sizeof(header_only), DECODE_FRAMING_MBAP, DECODE_DIRECTION_AUTO, false),
 		  DECODE_MALFORMED);
 	ASSERT_EQ(strstr(g_text, "empty PDU") != NULL);
-	ASSERT_EQ(run(cut_header, sizeof(cut_header), DECODE_FRAMING_MBAP, DECODE_DIRECTION_AUTO, false) ==
+	ASSERT_EQ(run(cut_header, sizeof(cut_header), DECODE_FRAMING_MBAP, DECODE_DIRECTION_AUTO, false),
 		  DECODE_MALFORMED);
 	ASSERT_EQ(strstr(g_text, "truncated at byte 2: protocol needs 2 bytes, 1 left") != NULL);
-	ASSERT_EQ(run(cut_header, 0, DECODE_FRAMING_AUTO, DECODE_DIRECTION_AUTO, false) == DECODE_MALFORMED);
-	ASSERT_EQ(run(cut_header, 0, DECODE_FRAMING_AUTO, DECODE_DIRECTION_AUTO, true) == DECODE_MALFORMED);
+	ASSERT_EQ(run(cut_header, 0, DECODE_FRAMING_AUTO, DECODE_DIRECTION_AUTO, false),
+		  DECODE_MALFORMED);
+	ASSERT_EQ(run(cut_header, 0, DECODE_FRAMING_AUTO, DECODE_DIRECTION_AUTO, true),
+		  DECODE_MALFORMED);
 	ASSERT_EQ(json_valid(g_json));
 }
 
@@ -473,13 +476,13 @@ TEST(DecodeTruncatedPdusSayWhereTheyBreak)
 
 	pdu_len = from_hex("03 00 00 00", pdu);
 	len     = wrap(DECODE_FRAMING_RTU, pdu, pdu_len, frame);
-	ASSERT_EQ(run(frame, len, DECODE_FRAMING_RTU, DECODE_DIRECTION_REQUEST, false) == DECODE_MALFORMED);
+	ASSERT_EQ(run(frame, len, DECODE_FRAMING_RTU, DECODE_DIRECTION_REQUEST, false), DECODE_MALFORMED);
 	ASSERT_EQ(strstr(g_text, "address: 0 (0x0000)") != NULL);
 	ASSERT_EQ(strstr(g_text, "truncated at byte 4: quantity needs 2 bytes, 1 left") != NULL);
 
 	pdu_len = from_hex("10 00 01 00 02 04 00 0A", pdu);
 	len     = wrap(DECODE_FRAMING_MBAP, pdu, pdu_len, frame);
-	ASSERT_EQ(run(frame, len, DECODE_FRAMING_MBAP, DECODE_DIRECTION_REQUEST, false) == DECODE_MALFORMED);
+	ASSERT_EQ(run(frame, len, DECODE_FRAMING_MBAP, DECODE_DIRECTION_REQUEST, false), DECODE_MALFORMED);
 	ASSERT_EQ(strstr(g_text, "byte_count: 4") != NULL);
 	ASSERT_EQ(strstr(g_text, "values: 10\n") != NULL || strstr(g_text, "values: 10  [hex 000A]") != NULL);
 	ASSERT_EQ(strstr(g_text, "truncated at byte 13: the register data announces 4 bytes, 2 left") != NULL);
@@ -509,7 +512,7 @@ TEST(DecodeDeviceIdRequestCutAfterMeiType)
 
 	copy[5] = 0x03;	/* MBAP length that matches: unit, 2B 0E, a request cut after the MEI type */
 	memcpy(copy + 7, (const u8[]){ 0x2B, 0x0E }, 2);
-	ASSERT_EQ(run(copy, 9, DECODE_FRAMING_MBAP, DECODE_DIRECTION_REQUEST, false) == DECODE_MALFORMED);
+	ASSERT_EQ(run(copy, 9, DECODE_FRAMING_MBAP, DECODE_DIRECTION_REQUEST, false), DECODE_MALFORMED);
 }
 
 TEST(DecodeUnexpectedTrailingBytes)
@@ -519,7 +522,7 @@ TEST(DecodeUnexpectedTrailingBytes)
 	u32	pdu_len = from_hex("03 00 00 00 01 EE FF", pdu);
 	u32	len     = wrap(DECODE_FRAMING_RTU, pdu, pdu_len, frame);
 
-	ASSERT_EQ(run(frame, len, DECODE_FRAMING_RTU, DECODE_DIRECTION_REQUEST, false) == DECODE_MALFORMED);
+	ASSERT_EQ(run(frame, len, DECODE_FRAMING_RTU, DECODE_DIRECTION_REQUEST, false), DECODE_MALFORMED);
 	ASSERT_EQ(strstr(g_text, "2 unexpected trailing bytes at byte 6 after the request") != NULL);
 	ASSERT_EQ(strstr(g_text, "extra: EE FF") != NULL);
 }
@@ -531,10 +534,10 @@ TEST(DecodeValuesAServerWouldRefuseAreWarningsNotErrors)
 	u32	pdu_len = from_hex("03 00 00 00 00", pdu);
 	u32	len     = wrap(DECODE_FRAMING_RTU, pdu, pdu_len, frame);
 
-	ASSERT_EQ(run(frame, len, DECODE_FRAMING_RTU, DECODE_DIRECTION_REQUEST, false) == DECODE_OK);
+	ASSERT_EQ(run(frame, len, DECODE_FRAMING_RTU, DECODE_DIRECTION_REQUEST, false), DECODE_OK);
 	ASSERT_EQ(strstr(g_text, "warnings:\n  - quantity 0 is outside 1..125") != NULL);
 	ASSERT_EQ(strstr(g_text, "ok: true") != NULL);
-	ASSERT_EQ(run(frame, len, DECODE_FRAMING_RTU, DECODE_DIRECTION_REQUEST, true) == DECODE_OK);
+	ASSERT_EQ(run(frame, len, DECODE_FRAMING_RTU, DECODE_DIRECTION_REQUEST, true), DECODE_OK);
 	ASSERT_EQ(json_valid(g_json));
 	ASSERT_EQ(strstr(g_json, "\"warnings\":[\"quantity 0") != NULL);
 }
@@ -615,7 +618,7 @@ TEST(DecodeCutsOutputToTheBufferAndNeverOverflows)
 	u32	len     = wrap(DECODE_FRAMING_RTU, pdu, pdu_len, frame);
 	u32	full;
 
-	ASSERT_EQ(run(frame, len, DECODE_FRAMING_RTU, DECODE_DIRECTION_AUTO, false) == DECODE_OK);
+	ASSERT_EQ(run(frame, len, DECODE_FRAMING_RTU, DECODE_DIRECTION_AUTO, false), DECODE_OK);
 	full = (u32)strlen(g_text);
 	for (u32 cap = 1; cap <= full + 1; cap++)
 	{
@@ -626,11 +629,11 @@ TEST(DecodeCutsOutputToTheBufferAndNeverOverflows)
 		decode_status_t status = decode_frame(frame, len, DECODE_FRAMING_RTU, DECODE_DIRECTION_AUTO, false, buf,
 						      cap, &out_len);
 
-		ASSERT_EQ(status == (cap > full ? DECODE_OK : DECODE_TRUNCATED));
+		ASSERT_EQ(status, (cap > full ? DECODE_OK : DECODE_TRUNCATED));
 		ASSERT_EQ(out_len < cap);
-		ASSERT_EQ(buf[out_len] == '\0');
+		ASSERT_EQ(buf[out_len], '\0');
 		ASSERT_EQ(strncmp(buf, g_text, out_len) == 0);
-		ASSERT_EQ((u8)buf[cap] == 0xA5);
+		ASSERT_EQ((u8)buf[cap], 0xA5);
 	}
 }
 
@@ -640,12 +643,16 @@ TEST(DecodeRejectsBadArguments)
 	char	out[64];
 	u32	len = 0;
 
-	ASSERT_EQ(decode_frame(frame, 8, DECODE_FRAMING_RTU, DECODE_DIRECTION_AUTO, false, NULL, 64, &len) == DECODE_INVALID);
-	ASSERT_EQ(decode_frame(frame, 8, DECODE_FRAMING_RTU, DECODE_DIRECTION_AUTO, false, out, 0, &len) == DECODE_INVALID);
-	ASSERT_EQ(decode_frame(frame, 8, DECODE_FRAMING_RTU, DECODE_DIRECTION_AUTO, false, out, 64, NULL) == DECODE_INVALID);
-	ASSERT_EQ(decode_frame(NULL, 8, DECODE_FRAMING_RTU, DECODE_DIRECTION_AUTO, false, out, 64, &len) == DECODE_INVALID);
-	ASSERT_EQ(decode_frame(frame, DECODE_MAX_FRAME + 1, DECODE_FRAMING_RTU, DECODE_DIRECTION_AUTO, false, out, 64,
-			       &len) == DECODE_INVALID);
+	ASSERT_EQ(decode_frame(frame, 8, DECODE_FRAMING_RTU, DECODE_DIRECTION_AUTO, false, NULL, 64, &len),
+		  DECODE_INVALID);
+	ASSERT_EQ(decode_frame(frame, 8, DECODE_FRAMING_RTU, DECODE_DIRECTION_AUTO, false, out, 0, &len),
+		  DECODE_INVALID);
+	ASSERT_EQ(decode_frame(frame, 8, DECODE_FRAMING_RTU, DECODE_DIRECTION_AUTO, false, out, 64, NULL),
+		  DECODE_INVALID);
+	ASSERT_EQ(decode_frame(NULL, 8, DECODE_FRAMING_RTU, DECODE_DIRECTION_AUTO, false, out, 64, &len),
+		  DECODE_INVALID);
+	ASSERT_EQ(decode_frame(frame, DECODE_MAX_FRAME + 1, DECODE_FRAMING_RTU, DECODE_DIRECTION_AUTO, false, out, 64, &len),
+		  DECODE_INVALID);
 }
 
 /* ---- the public function ---- */
@@ -659,28 +666,28 @@ TEST(DecodePublicFunctionMapsResults)
 	u32		len     = wrap(DECODE_FRAMING_RTU, pdu, pdu_len, frame);
 	size_t		out_len = 0;
 
-	ASSERT_EQ(mogbus_decode_frame(frame, len, MOGBUS_FRAMING_AUTO, MOGBUS_DIRECTION_AUTO, false, out, sizeof(out),
-				      &out_len) == MOGBUS_OK);
-	ASSERT_EQ(out_len == strlen(out));
+	ASSERT_EQ(mogbus_decode_frame(frame, len, MOGBUS_FRAMING_AUTO, MOGBUS_DIRECTION_AUTO, false, out, sizeof(out), &out_len),
+		  MOGBUS_OK);
+	ASSERT_EQ(out_len, strlen(out));
 	ASSERT_EQ(strstr(out, "Read Holding Registers") != NULL);
-	ASSERT_EQ(mogbus_decode_frame(frame, len, MOGBUS_FRAMING_RTU, MOGBUS_DIRECTION_REQUEST, true, out, sizeof(out),
-				      &out_len) == MOGBUS_OK);
+	ASSERT_EQ(mogbus_decode_frame(frame, len, MOGBUS_FRAMING_RTU, MOGBUS_DIRECTION_REQUEST, true, out, sizeof(out), &out_len),
+		  MOGBUS_OK);
 	ASSERT_EQ(json_valid(out));
 	frame[len - 1] ^= 0xFF;
-	ASSERT_EQ(mogbus_decode_frame(frame, len, MOGBUS_FRAMING_AUTO, MOGBUS_DIRECTION_AUTO, false, out, sizeof(out),
-				      &out_len) == MOGBUS_ERR_FRAME);
+	ASSERT_EQ(mogbus_decode_frame(frame, len, MOGBUS_FRAMING_AUTO, MOGBUS_DIRECTION_AUTO, false, out, sizeof(out), &out_len),
+		  MOGBUS_ERR_FRAME);
 	ASSERT_EQ(strstr(out, "CRC mismatch") != NULL);
-	ASSERT_EQ(mogbus_decode_frame(frame, len, MOGBUS_FRAMING_AUTO, MOGBUS_DIRECTION_AUTO, false, out, 16,
-				      &out_len) == MOGBUS_ERR_NOMEM);
-	ASSERT_EQ(out_len == 15);
-	ASSERT_EQ(mogbus_decode_frame(frame, len, MOGBUS_FRAMING_AUTO, MOGBUS_DIRECTION_AUTO, false, NULL, 16,
-				      &out_len) == MOGBUS_ERR_INVALID);
-	ASSERT_EQ(mogbus_decode_frame(frame, 5000, MOGBUS_FRAMING_AUTO, MOGBUS_DIRECTION_AUTO, false, out, sizeof(out),
-				      &out_len) == MOGBUS_ERR_INVALID);
-	ASSERT_EQ(mogbus_decode_frame(frame, len, (mogbus_framing_t)9, MOGBUS_DIRECTION_AUTO, false, out, sizeof(out),
-				      &out_len) == MOGBUS_ERR_INVALID);
-	ASSERT_EQ(mogbus_decode_frame(frame, len, MOGBUS_FRAMING_AUTO, (mogbus_direction_t)9, false, out, sizeof(out),
-				      &out_len) == MOGBUS_ERR_INVALID);
-	ASSERT_EQ(mogbus_decode_frame(frame, len, MOGBUS_FRAMING_AUTO, MOGBUS_DIRECTION_AUTO, false, out, sizeof(out),
-				      NULL) == MOGBUS_ERR_FRAME);
+	ASSERT_EQ(mogbus_decode_frame(frame, len, MOGBUS_FRAMING_AUTO, MOGBUS_DIRECTION_AUTO, false, out, 16, &out_len),
+		  MOGBUS_ERR_NOMEM);
+	ASSERT_EQ(out_len, 15);
+	ASSERT_EQ(mogbus_decode_frame(frame, len, MOGBUS_FRAMING_AUTO, MOGBUS_DIRECTION_AUTO, false, NULL, 16, &out_len),
+		  MOGBUS_ERR_INVALID);
+	ASSERT_EQ(mogbus_decode_frame(frame, 5000, MOGBUS_FRAMING_AUTO, MOGBUS_DIRECTION_AUTO, false, out, sizeof(out), &out_len),
+		  MOGBUS_ERR_INVALID);
+	ASSERT_EQ(mogbus_decode_frame(frame, len, (mogbus_framing_t)9, MOGBUS_DIRECTION_AUTO, false, out, sizeof(out), &out_len),
+		  MOGBUS_ERR_INVALID);
+	ASSERT_EQ(mogbus_decode_frame(frame, len, MOGBUS_FRAMING_AUTO, (mogbus_direction_t)9, false, out, sizeof(out), &out_len),
+		  MOGBUS_ERR_INVALID);
+	ASSERT_EQ(mogbus_decode_frame(frame, len, MOGBUS_FRAMING_AUTO, MOGBUS_DIRECTION_AUTO, false, out, sizeof(out), NULL),
+		  MOGBUS_ERR_FRAME);
 }

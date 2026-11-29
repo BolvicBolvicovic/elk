@@ -149,7 +149,7 @@ TEST(RtuUdpWriteThenRead)
 	ASSERT_EQ(exchange(fd, 1, WRITE_HOLDING_0, sizeof(WRITE_HOLDING_0), resp, &len));
 	ASSERT_EQ(len == 5 && resp[0] == FC_WRITE_SINGLE_REGISTER);
 	ASSERT_EQ(exchange(fd, 1, READ_HOLDING_0, sizeof(READ_HOLDING_0), resp, &len));
-	ASSERT_EQ(get_be16(resp + 2) == 1234);
+	ASSERT_EQ(get_be16(resp + 2), 1234);
 	close(fd);
 	server_stop();
 }
@@ -164,21 +164,21 @@ TEST(RtuUdpBadCrcAndShortDatagramsAreIgnoredAndBadCrcIsCounted)
 	server_start("", "(device (unit-id 1) (holding 0 (static 7)))\n");
 	fd = client_open();
 	ASSERT(fd >= 0);
-	ASSERT_EQ(comm_errors(fd, 1) == 0);
+	ASSERT_EQ(comm_errors(fd, 1), 0);
 
 	n = modbus_rtu_encode(frame, 1, READ_HOLDING_0, sizeof(READ_HOLDING_0));
 	frame[n - 1] ^= 0xFF;
-	ASSERT_EQ(send(fd, frame, n, 0) == (ssize_t)n);
+	ASSERT_EQ(send(fd, frame, n, 0), (ssize_t)n);
 	ASSERT_EQ(silent(fd));
 
 	/* Too short to be a frame: ignored and not counted; empty datagram likewise. */
-	ASSERT_EQ(send(fd, frame, 3, 0) == 3);
-	ASSERT_EQ(send(fd, frame, 0, 0) == 0);
+	ASSERT_EQ(send(fd, frame, 3, 0), 3);
+	ASSERT_EQ(send(fd, frame, 0, 0), 0);
 	ASSERT_EQ(silent(fd));
 
-	ASSERT_EQ(comm_errors(fd, 1) == 1);
+	ASSERT_EQ(comm_errors(fd, 1), 1);
 	ASSERT_EQ(exchange(fd, 1, READ_HOLDING_0, sizeof(READ_HOLDING_0), resp, &len));
-	ASSERT_EQ(get_be16(resp + 2) == 7);
+	ASSERT_EQ(get_be16(resp + 2), 7);
 	close(fd);
 	server_stop();
 }
@@ -196,9 +196,9 @@ TEST(RtuUdpIgnoresUnknownUnit)
 	ASSERT_EQ(send_frame(fd, 9, READ_HOLDING_0, sizeof(READ_HOLDING_0)));
 	ASSERT_EQ(silent(fd));
 	ASSERT_EQ(exchange(fd, 2, READ_HOLDING_0, sizeof(READ_HOLDING_0), resp, &len));
-	ASSERT_EQ(get_be16(resp + 2) == 22);
+	ASSERT_EQ(get_be16(resp + 2), 22);
 	ASSERT_EQ(exchange(fd, 1, READ_HOLDING_0, sizeof(READ_HOLDING_0), resp, &len));
-	ASSERT_EQ(get_be16(resp + 2) == 11);
+	ASSERT_EQ(get_be16(resp + 2), 11);
 	close(fd);
 	server_stop();
 }
@@ -215,7 +215,7 @@ TEST(RtuUdpBroadcastGetsNoResponseAndIsIgnoredByDefault)
 	ASSERT_EQ(send_frame(fd, 0, WRITE_HOLDING_0, sizeof(WRITE_HOLDING_0)));
 	ASSERT_EQ(silent(fd));
 	ASSERT_EQ(exchange(fd, 1, READ_HOLDING_0, sizeof(READ_HOLDING_0), resp, &len));
-	ASSERT_EQ(get_be16(resp + 2) == 0);
+	ASSERT_EQ(get_be16(resp + 2), 0);
 	close(fd);
 	server_stop();
 }
@@ -233,9 +233,9 @@ TEST(RtuUdpBroadcastExecuteWritesEveryDeviceWithoutResponse)
 	ASSERT_EQ(send_frame(fd, 0, WRITE_HOLDING_0, sizeof(WRITE_HOLDING_0)));
 	ASSERT_EQ(silent(fd));
 	ASSERT_EQ(exchange(fd, 1, READ_HOLDING_0, sizeof(READ_HOLDING_0), resp, &len));
-	ASSERT_EQ(get_be16(resp + 2) == 1234);
+	ASSERT_EQ(get_be16(resp + 2), 1234);
 	ASSERT_EQ(exchange(fd, 2, READ_HOLDING_0, sizeof(READ_HOLDING_0), resp, &len));
-	ASSERT_EQ(get_be16(resp + 2) == 1234);
+	ASSERT_EQ(get_be16(resp + 2), 1234);
 	close(fd);
 	server_stop();
 }
@@ -255,11 +255,11 @@ TEST(RtuUdpDropsOversizedDatagram)
 	 * kernel truncates it on read; it must be dropped, not answered from the prefix. */
 	n = modbus_rtu_encode(frame, 1, READ_HOLDING_0, sizeof(READ_HOLDING_0));
 	ASSERT_EQ(n > 0);
-	ASSERT_EQ(send(fd, frame, 300, 0) == 300);
+	ASSERT_EQ(send(fd, frame, 300, 0), 300);
 	ASSERT_EQ(silent(fd));
 
 	ASSERT_EQ(exchange(fd, 1, READ_HOLDING_0, sizeof(READ_HOLDING_0), resp, &len));
-	ASSERT_EQ(get_be16(resp + 2) == 7);
+	ASSERT_EQ(get_be16(resp + 2), 7);
 	close(fd);
 	server_stop();
 }
@@ -279,12 +279,12 @@ TEST(RtuUdpRejectsTwoFramesInOneDatagram)
 	 * executed (the register stays 0) and no reply is sent. */
 	n = modbus_rtu_encode(frame, 1, WRITE_HOLDING_0, sizeof(WRITE_HOLDING_0));
 	n += modbus_rtu_encode(frame + n, 1, WRITE_HOLDING_0, sizeof(WRITE_HOLDING_0));
-	ASSERT_EQ(send(fd, frame, n, 0) == (ssize_t)n);
+	ASSERT_EQ(send(fd, frame, n, 0), (ssize_t)n);
 	ASSERT_EQ(silent(fd));
 
 	ASSERT_EQ(exchange(fd, 1, READ_HOLDING_0, sizeof(READ_HOLDING_0), resp, &len));
-	ASSERT_EQ(get_be16(resp + 2) == 0);
-	ASSERT_EQ(comm_errors(fd, 1) == 1);
+	ASSERT_EQ(get_be16(resp + 2), 0);
+	ASSERT_EQ(comm_errors(fd, 1), 1);
 	close(fd);
 	server_stop();
 }
@@ -303,7 +303,7 @@ TEST(RtuUdpDropFaultStillAppliesWrites)
 	ASSERT_EQ(send_frame(fd, 1, WRITE_HOLDING_0, sizeof(WRITE_HOLDING_0)));
 	ASSERT_EQ(silent(fd));
 	ASSERT_EQ(exchange(fd, 2, READ_HOLDING_0, sizeof(READ_HOLDING_0), resp, &len));
-	ASSERT_EQ(get_be16(resp + 2) == 5);
+	ASSERT_EQ(get_be16(resp + 2), 5);
 	close(fd);
 	server_stop();
 }
@@ -323,7 +323,7 @@ TEST(RtuUdpCorruptChecksumFaultProducesBadCrc)
 	ASSERT(fd >= 0);
 	ASSERT_EQ(send_frame(fd, 1, READ_HOLDING_0, sizeof(READ_HOLDING_0)));
 	got = ts_udp_recv(fd, raw, sizeof(raw), RECV_TIMEOUT_MS);
-	ASSERT_EQ(got == 7);	/* addr + 1 fc + 1 byte count + 2 data + CRC */
+	ASSERT_EQ(got, 7);	/* addr + 1 fc + 1 byte count + 2 data + CRC */
 	ASSERT_EQ(!modbus_rtu_decode(raw, (u32)got, &addr, &pdu, &pdu_len));
 	raw[got - 1] ^= 0xFF;	/* undoing the flip restores a valid frame */
 	ASSERT_EQ(modbus_rtu_decode(raw, (u32)got, &addr, &pdu, &pdu_len));

@@ -75,8 +75,8 @@ TEST(ServerFacadeTcpServesOneRequestThenStops)
 	int		fd;
 
 	ASSERT_EQ(dev != NULL && o.port != 0);
-	ASSERT_EQ(server_init(&s, &o) == 0);
-	ASSERT_EQ(server_pty_name(&s) == NULL);
+	ASSERT_EQ(server_init(&s, &o), 0);
+	ASSERT_EQ(server_pty_name(&s), NULL);
 	fd = ts_connect_loopback(o.port, AF_INET, 1000);
 	ASSERT_EQ(fd >= 0);
 	ASSERT_EQ(ts_mbap_send(fd, 1, 7, READ_HOLDING, sizeof(READ_HOLDING)));
@@ -86,17 +86,17 @@ TEST(ServerFacadeTcpServesOneRequestThenStops)
 	ASSERT_EQ(resp[2] == 0x12 && resp[3] == 0x34);
 
 	server_stop(&s);
-	ASSERT_EQ(server_step(&s, 0) == NET_STEP_DONE);
+	ASSERT_EQ(server_step(&s, 0), NET_STEP_DONE);
 	server_close(&s);
 	server_close(&s);
 	close(fd);
 
 	/* The listener is gone: the port can be taken again, and a busy port reports 2. */
-	ASSERT_EQ(server_init(&s, &o) == 0);
+	ASSERT_EQ(server_init(&s, &o), 0);
 	{
 		server_t other;
 
-		ASSERT_EQ(server_init(&other, &o) == 2);
+		ASSERT_EQ(server_init(&other, &o), 2);
 	}
 	server_close(&s);
 	arena_release(arena);
@@ -127,10 +127,10 @@ TEST(ServerFacadeServesAnExistingFdInRtuAndAsciiModes)
 		u32		len = 0;
 		bool		sent;
 
-		ASSERT_EQ(socketpair(AF_UNIX, SOCK_STREAM, 0, pair) == 0);
+		ASSERT_EQ(socketpair(AF_UNIX, SOCK_STREAM, 0, pair), 0);
 		o.fd = pair[1];
-		ASSERT_EQ(server_init(&s, &o) == 0);
-		ASSERT_EQ(server_pty_name(&s) == NULL);
+		ASSERT_EQ(server_init(&s, &o), 0);
+		ASSERT_EQ(server_pty_name(&s), NULL);
 		sent = ascii ? ts_ascii_send(pair[0], 3, READ_HOLDING, sizeof(READ_HOLDING), true) :
 			       ts_rtu_send(pair[0], 3, READ_HOLDING, sizeof(READ_HOLDING), true);
 		ASSERT_EQ(sent);
@@ -142,9 +142,9 @@ TEST(ServerFacadeServesAnExistingFdInRtuAndAsciiModes)
 		ASSERT_EQ(addr == 3 && len == 4 && resp[2] == 0xAB && resp[3] == 0xCD);
 
 		server_stop(&s);
-		ASSERT_EQ(server_serve(&s) == 0);	/* returns at once, closes */
+		ASSERT_EQ(server_serve(&s), 0);	/* returns at once, closes */
 		/* The fd stays the host's: the peer sees no EOF until the host closes it. */
-		ASSERT_EQ(write(pair[1], "x", 1) == 1);
+		ASSERT_EQ(write(pair[1], "x", 1), 1);
 		close(pair[0]);
 		close(pair[1]);
 	}
@@ -167,19 +167,19 @@ TEST(ServerFacadeOpensPtyAndReportsSlaveName)
 	const char*	name;
 
 	ASSERT_EQ(dev != NULL);
-	ASSERT_EQ(server_init(&s, &o) == 0);
+	ASSERT_EQ(server_init(&s, &o), 0);
 	name = server_pty_name(&s);
 	ASSERT_EQ(name != NULL && strncmp(name, "/dev/pts/", 9) == 0);
-	ASSERT_EQ(access(name, F_OK) == 0);
-	ASSERT_EQ(server_step(&s, 0) == NET_STEP_CONTINUE);
+	ASSERT_EQ(access(name, F_OK), 0);
+	ASSERT_EQ(server_step(&s, 0), NET_STEP_CONTINUE);
 	server_close(&s);
 	server_close(&s);
-	ASSERT_EQ(server_pty_name(&s) == NULL);
+	ASSERT_EQ(server_pty_name(&s), NULL);
 
 	o.mode = SERVER_MODE_ASCII_DEVICE;
 	o.path = "/nonexistent/mogbus-tty";
 	o.data_bits = 8;
-	ASSERT_EQ(server_init(&s, &o) == 1);
+	ASSERT_EQ(server_init(&s, &o), 1);
 	arena_release(arena);
 }
 #endif

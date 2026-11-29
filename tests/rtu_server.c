@@ -311,11 +311,11 @@ TEST(RtuGapElapsedHandlesStaleClockSample)
 {
 	/* The loop samples the clock before read_available(), so last_rx_ms can be
 	 * newer than now_ms. That must not look like an elapsed gap. */
-	ASSERT_EQ(rtu_gap_elapsed(1000, 1001, 20) == false);
-	ASSERT_EQ(rtu_gap_elapsed(0, ~0ULL, 20) == false);
-	ASSERT_EQ(rtu_gap_elapsed(1000, 1000, 20) == false);
-	ASSERT_EQ(rtu_gap_elapsed(1019, 1000, 20) == false);
-	ASSERT_EQ(rtu_gap_elapsed(1020, 1000, 20) == true);
+	ASSERT_EQ(rtu_gap_elapsed(1000, 1001, 20), false);
+	ASSERT_EQ(rtu_gap_elapsed(0, ~0ULL, 20), false);
+	ASSERT_EQ(rtu_gap_elapsed(1000, 1000, 20), false);
+	ASSERT_EQ(rtu_gap_elapsed(1019, 1000, 20), false);
+	ASSERT_EQ(rtu_gap_elapsed(1020, 1000, 20), true);
 }
 
 TEST(RtuServerWriteAndReadBack)
@@ -671,7 +671,7 @@ TEST(RtuServerCoalescedValidRequests)
 		p.type = VT_U16;
 		p.kind = POINT_STATIC;
 		p.static_value = 0x5566;
-		ASSERT_EQ(device_add_point(dev, &p) == NULL);
+		ASSERT_EQ(device_add_point(dev, &p), NULL);
 		ASSERT_EQ(rtu_child_start(&child, devices, 1, 20));
 	}
 
@@ -682,13 +682,13 @@ TEST(RtuServerCoalescedValidRequests)
 	ok = send_all_fd(child.fd, frame, flen);
 	ASSERT_EQ(ok);
 	ASSERT_EQ(recv_rtu_resp_buf(child.fd, buf, &got, &addr, resp, &len, 800));
-	ASSERT_EQ(addr == 1);
-	ASSERT_EQ(resp[0] == FC_READ_HOLDING_REGISTERS);
-	ASSERT_EQ(get_be16(resp + 2) == 0x3344);
+	ASSERT_EQ(addr, 1);
+	ASSERT_EQ(resp[0], FC_READ_HOLDING_REGISTERS);
+	ASSERT_EQ(get_be16(resp + 2), 0x3344);
 	ASSERT_EQ(recv_rtu_resp_buf(child.fd, buf, &got, &addr, resp, &len, 800));
-	ASSERT_EQ(addr == 1);
-	ASSERT_EQ(resp[0] == FC_READ_HOLDING_REGISTERS);
-	ASSERT_EQ(get_be16(resp + 2) == 0x5566);
+	ASSERT_EQ(addr, 1);
+	ASSERT_EQ(resp[0], FC_READ_HOLDING_REGISTERS);
+	ASSERT_EQ(get_be16(resp + 2), 0x5566);
 	ASSERT_EQ(recv_none_fd(child.fd, 100));
 
 	ASSERT_EQ(rtu_child_stop(&child));
@@ -811,7 +811,7 @@ TEST(RtuServerPrefixValidCrcDoesNotSplitLongFc16)
 		put_be16(pdu + 6 + i * 2, (u16)(0x3000 + i));
 
 	frame_len = modbus_rtu_encode(frame, 1, pdu, sizeof(pdu));
-	ASSERT_EQ(frame_len == 1 + sizeof(pdu) + 2);
+	ASSERT_EQ(frame_len, 1 + sizeof(pdu) + 2);
 
 	/* Construct a request whose full frame is valid, but some shorter prefix also
 	 * has a valid CRC. The bug accepted the shortest prefix. Brute-force a data
@@ -859,26 +859,26 @@ TEST(RtuServerPrefixValidCrcDoesNotSplitLongFc16)
 
 	ASSERT_EQ(send_all_fd(child.fd, req, frame_len));
 	ASSERT_EQ(recv_rtu_resp(child.fd, &addr, resp, &len, 800));
-	ASSERT_EQ(addr == 1);
-	ASSERT_EQ(len == 5);
-	ASSERT_EQ(resp[0] == FC_WRITE_MULTIPLE_REGISTERS);
-	ASSERT_EQ(get_be16(resp + 1) == 0);
-	ASSERT_EQ(get_be16(resp + 3) == 123);
+	ASSERT_EQ(addr, 1);
+	ASSERT_EQ(len, 5);
+	ASSERT_EQ(resp[0], FC_WRITE_MULTIPLE_REGISTERS);
+	ASSERT_EQ(get_be16(resp + 1), 0);
+	ASSERT_EQ(get_be16(resp + 3), 123);
 
 	{
 		u8 read_req[] = { FC_READ_HOLDING_REGISTERS, 0x00, 0x00, 0x00, 123 };
 
 		ASSERT_EQ(send_rtu_req(child.fd, 1, read_req, sizeof(read_req)));
 		ASSERT_EQ(recv_rtu_resp(child.fd, &addr, resp, &len, 800));
-		ASSERT_EQ(addr == 1);
-		ASSERT_EQ(resp[0] == FC_READ_HOLDING_REGISTERS);
-		ASSERT_EQ(resp[1] == 123 * 2);
+		ASSERT_EQ(addr, 1);
+		ASSERT_EQ(resp[0], FC_READ_HOLDING_REGISTERS);
+		ASSERT_EQ(resp[1], 123 * 2);
 		for (u32 i = 0; i < 123; i++)
 		{
 			u16 expected = get_be16(req + 7 + i * 2); /* frame: addr+fc+start+qty+bc + data */
 			u16 got = get_be16(resp + 2 + i * 2);
 
-			ASSERT_EQ(got == expected);
+			ASSERT_EQ(got, expected);
 		}
 	}
 
@@ -988,8 +988,8 @@ TEST(RtuServerBaudT15GapDiscardsPartialFrame)
 
 	ASSERT_EQ(send_rtu_req(child.fd, 1, req, sizeof(req)));
 	ASSERT_EQ(recv_rtu_resp(child.fd, &addr, resp, &len, 1200));
-	ASSERT_EQ(addr == 1);
-	ASSERT_EQ(get_be16(resp + 2) == 0x7788);
+	ASSERT_EQ(addr, 1);
+	ASSERT_EQ(get_be16(resp + 2), 0x7788);
 
 	ASSERT_EQ(rtu_child_stop(&child));
 	arena_release(arena);
@@ -1250,9 +1250,9 @@ TEST(RtuServerSupportedFunctionCodesFraming)
 			point_t p = { 0 };
 			p.space = seeds[i].s; p.address = seeds[i].a; p.type = seeds[i].t;
 			p.kind = POINT_STATIC; p.static_value = seeds[i].v;
-			ASSERT_EQ(device_add_point(dev, &p) == NULL);
+			ASSERT_EQ(device_add_point(dev, &p), NULL);
 		}
-		ASSERT_EQ(device_add_file_record(dev, 1, 0, 1, &rec) == NULL);
+		ASSERT_EQ(device_add_file_record(dev, 1, 0, 1, &rec), NULL);
 	}
 	{
 		device_t* devices[] = { dev };
@@ -1271,9 +1271,7 @@ TEST(RtuServerSupportedFunctionCodesFraming)
 
 		if (ok && cases[c].check_reg >= 0)
 			ok = rtu_expect_fc03(&child, 1, (u16)cases[c].check_reg, cases[c].check_val);
-		if (!ok)
-			fprintf(stderr, "function code case failed: %s\n", cases[c].name);
-		ASSERT_EQ(ok);
+		ASSERT_MSG(ok, "function code case failed: %s", cases[c].name);
 	}
 
 	{
@@ -1290,11 +1288,11 @@ TEST(RtuServerSupportedFunctionCodesFraming)
 		ASSERT_EQ(resp[2] == 0x01 && resp[3] == 0x81);
 		ASSERT_EQ(resp[4] == 0x00 && resp[5] == 0x00 && resp[6] == 0x03);
 		ASSERT_EQ(resp[7] == 0x00 && resp[8] == name_len);
-		ASSERT_EQ(memcmp(resp + 9, "mogbus", name_len) == 0);
+		ASSERT_EQ(resp + 9, "mogbus", name_len);
 		ASSERT_EQ(resp[9 + name_len] == 0x01 && resp[10 + name_len] == name_len);
-		ASSERT_EQ(memcmp(resp + 11 + name_len, "mogbus", name_len) == 0);
+		ASSERT_EQ(resp + 11 + name_len, "mogbus", name_len);
 		ASSERT_EQ(resp[11 + 2 * name_len] == 0x02 && resp[12 + 2 * name_len] == 3);
-		ASSERT_EQ(memcmp(resp + 13 + 2 * name_len, "1.0", 3) == 0);
+		ASSERT_EQ(resp + 13 + 2 * name_len, "1.0", 3);
 	}
 
 	ASSERT_EQ(rtu_child_stop(&child));
@@ -1334,7 +1332,7 @@ TEST(RtuServerMei13AndExtendedDeviceIdObjects)
 	dev->extended_id[1].id = 0x80;
 	strcpy(dev->extended_id[1].value, "First");
 	dev->extended_id_count = 2;
-	ASSERT_EQ(device_add_canopen_object(dev, 5, 0x6041, 0, sizeof(obj), obj) == NULL);
+	ASSERT_EQ(device_add_canopen_object(dev, 5, 0x6041, 0, sizeof(obj), obj), NULL);
 	ASSERT_EQ(rtu_child_start(&child, devices, 1, 20));
 
 	/* Both frames in one write: the framer derives the variable MEI 0x0D
@@ -1367,8 +1365,8 @@ TEST(RtuServerMei13AndExtendedDeviceIdObjects)
 	ASSERT_EQ(send_rtu_req(child.fd, 1, pdu4, sizeof(pdu4)));
 	ASSERT_EQ(recv_rtu_resp(child.fd, &addr, resp, &len, 1200));
 	ASSERT_EQ(addr == 1 && len == 2);
-	ASSERT_EQ(resp[0] == (u8)(FC_ENCAPSULATED_INTERFACE_TRANSPORT | 0x80));
-	ASSERT_EQ(resp[1] == EXC_ILLEGAL_DATA_ADDRESS);
+	ASSERT_EQ(resp[0], (u8)(FC_ENCAPSULATED_INTERFACE_TRANSPORT | 0x80));
+	ASSERT_EQ(resp[1], EXC_ILLEGAL_DATA_ADDRESS);
 
 	ASSERT_EQ(rtu_child_stop(&child));
 	arena_release(arena);
@@ -1543,7 +1541,7 @@ TEST(RtuBadCrcIncrementsBusCommErrorForEveryDevice)
 	ASSERT_EQ(rtu_child_start(&child, devices, 2, 20));
 
 	frame_len = modbus_rtu_encode(frame, 1, pdu, sizeof(pdu));
-	ASSERT_EQ(frame_len == sizeof(pdu) + 3);
+	ASSERT_EQ(frame_len, sizeof(pdu) + 3);
 	frame[frame_len - 2] ^= 0xFF; /* CRC low byte: a complete but corrupt frame */
 	ok = send_all_fd(child.fd, frame, frame_len);
 	usleep(100000); /* let the server process the inter-frame gap */
@@ -1595,15 +1593,15 @@ TEST(RtuServerReadWriteMultipleRegistersResponseMatchesPduShape)
 		p.type = VT_U16;
 		p.kind = POINT_STATIC;
 		p.static_value = 0x5678;
-		ASSERT_EQ(device_add_point(dev, &p) == NULL);
+		ASSERT_EQ(device_add_point(dev, &p), NULL);
 		ASSERT_EQ(rtu_child_start(&child, devices, 1, 20));
 	}
 
 	ASSERT_EQ(send_rtu_req(child.fd, 1, req, sizeof(req)));
 	ASSERT_EQ(recv_rtu_resp(child.fd, &addr, resp, &len, 800));
-	ASSERT_EQ(addr == 1);
-	ASSERT_EQ(len == sizeof(expected));
-	ASSERT_EQ(memcmp(resp, expected, sizeof(expected)) == 0);
+	ASSERT_EQ(addr, 1);
+	ASSERT_EQ(len, sizeof(expected));
+	ASSERT_EQ(resp, expected, sizeof(expected));
 
 	/* Verify write took effect via FC 03, same as PDU readback. */
 	{
@@ -1612,9 +1610,9 @@ TEST(RtuServerReadWriteMultipleRegistersResponseMatchesPduShape)
 
 		ASSERT_EQ(send_rtu_req(child.fd, 1, read_req, sizeof(read_req)));
 		ASSERT_EQ(recv_rtu_resp(child.fd, &addr, resp, &len, 800));
-		ASSERT_EQ(addr == 1);
-		ASSERT_EQ(len == sizeof(read_expected));
-		ASSERT_EQ(memcmp(resp, read_expected, sizeof(read_expected)) == 0);
+		ASSERT_EQ(addr, 1);
+		ASSERT_EQ(len, sizeof(read_expected));
+		ASSERT_EQ(resp, read_expected, sizeof(read_expected));
 	}
 
 	ASSERT_EQ(rtu_child_stop(&child));
@@ -1647,7 +1645,7 @@ TEST(RtuServerReadWriteMultipleRegistersSingleAndCoalesced)
 		p.type = VT_U16;
 		p.kind = POINT_STATIC;
 		p.static_value = 0;
-		ASSERT_EQ(device_add_point(dev, &p) == NULL);
+		ASSERT_EQ(device_add_point(dev, &p), NULL);
 		ASSERT_EQ(rtu_child_start(&child, devices, 1, 20));
 	}
 
@@ -1674,18 +1672,18 @@ TEST(RtuServerReadWriteMultipleRegistersSingleAndCoalesced)
 	ASSERT_EQ(ok);
 
 	ASSERT_EQ(recv_rtu_resp_buf(child.fd, buf, &got, &addr, resp, &len, 800));
-	ASSERT_EQ(addr == 1);
-	ASSERT_EQ(len == 4);
-	ASSERT_EQ(resp[0] == FC_READ_WRITE_MULTIPLE_REGISTERS);
-	ASSERT_EQ(resp[1] == 2);
-	ASSERT_EQ(get_be16(resp + 2) == 0x1234);
+	ASSERT_EQ(addr, 1);
+	ASSERT_EQ(len, 4);
+	ASSERT_EQ(resp[0], FC_READ_WRITE_MULTIPLE_REGISTERS);
+	ASSERT_EQ(resp[1], 2);
+	ASSERT_EQ(get_be16(resp + 2), 0x1234);
 
 	ASSERT_EQ(recv_rtu_resp_buf(child.fd, buf, &got, &addr, resp, &len, 800));
-	ASSERT_EQ(addr == 1);
-	ASSERT_EQ(len == 4);
-	ASSERT_EQ(resp[0] == FC_READ_WRITE_MULTIPLE_REGISTERS);
-	ASSERT_EQ(resp[1] == 2);
-	ASSERT_EQ(get_be16(resp + 2) == 0x002A);
+	ASSERT_EQ(addr, 1);
+	ASSERT_EQ(len, 4);
+	ASSERT_EQ(resp[0], FC_READ_WRITE_MULTIPLE_REGISTERS);
+	ASSERT_EQ(resp[1], 2);
+	ASSERT_EQ(get_be16(resp + 2), 0x002A);
 	ASSERT_EQ(recv_none_fd(child.fd, 100));
 
 	/* Both writes took effect. */
@@ -1695,9 +1693,9 @@ TEST(RtuServerReadWriteMultipleRegistersSingleAndCoalesced)
 		ASSERT_EQ(send_rtu_req(child.fd, 1, read_req, sizeof(read_req)));
 		ASSERT_EQ(recv_rtu_resp(child.fd, &addr, resp, &len, 800));
 		ASSERT_EQ(addr == 1 && resp[0] == FC_READ_HOLDING_REGISTERS);
-		ASSERT_EQ(resp[1] == 4);
-		ASSERT_EQ(get_be16(resp + 2) == 0x0BAD);
-		ASSERT_EQ(get_be16(resp + 4) == 0x002A);
+		ASSERT_EQ(resp[1], 4);
+		ASSERT_EQ(get_be16(resp + 2), 0x0BAD);
+		ASSERT_EQ(get_be16(resp + 4), 0x002A);
 	}
 
 	ASSERT_EQ(rtu_child_stop(&child));
@@ -1827,9 +1825,9 @@ TEST(RtuServerBaudIncompleteFc08SplitAnswered)
 	usleep(6000);
 	ASSERT_EQ(send_all_fd(child.fd, frame + 4, frame_len - 4));
 	ASSERT_EQ(recv_rtu_resp(child.fd, &addr, resp, &len, 1500));
-	ASSERT_EQ(addr == 1);
-	ASSERT_EQ(len == sizeof(pdu));
-	ASSERT_EQ(memcmp(resp, pdu, sizeof(pdu)) == 0);
+	ASSERT_EQ(addr, 1);
+	ASSERT_EQ(len, sizeof(pdu));
+	ASSERT_EQ(resp, pdu, sizeof(pdu));
 
 	ASSERT_EQ(rtu_child_stop(&child));
 	arena_release(arena);
@@ -1865,19 +1863,19 @@ TEST(RtuServerBaudTruncatedFrameDoesNotLoseValidRequest)
 
 		for (int i = 0; i < 1000 && unread > 0; i++)
 		{
-			ASSERT_EQ(ioctl(child.fd, SIOCOUTQ, &unread) == 0);
+			ASSERT_EQ(ioctl(child.fd, SIOCOUTQ, &unread), 0);
 			if (unread > 0)
 				usleep(1000);
 		}
-		ASSERT_EQ(unread == 0);
+		ASSERT_EQ(unread, 0);
 	}
 	usleep(7000); /* between one and two 5 ms gaps: truncated bytes are kept */
 	ASSERT_EQ(send_all_fd(child.fd, good, good_len));
 	ASSERT_EQ(recv_rtu_resp(child.fd, &addr, resp, &len, 1500));
-	ASSERT_EQ(addr == 1);
-	ASSERT_EQ(len == 4);
-	ASSERT_EQ(resp[0] == FC_READ_HOLDING_REGISTERS);
-	ASSERT_EQ(get_be16(resp + 2) == 0xBEEF);
+	ASSERT_EQ(addr, 1);
+	ASSERT_EQ(len, 4);
+	ASSERT_EQ(resp[0], FC_READ_HOLDING_REGISTERS);
+	ASSERT_EQ(get_be16(resp + 2), 0xBEEF);
 
 	ASSERT_EQ(rtu_child_stop(&child));
 	arena_release(arena);

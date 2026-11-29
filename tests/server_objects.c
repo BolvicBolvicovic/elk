@@ -116,8 +116,8 @@ TEST(ServerObjectsTwoTcpServersInOneProcess)
 
 	ASSERT_EQ(dev_a != NULL && dev_b != NULL);
 	ASSERT_EQ(oa.port != 0 && ob.port != 0 && oa.port != ob.port);
-	ASSERT_EQ(tcp_server_init(&sa, &oa) == 0);
-	ASSERT_EQ(tcp_server_init(&sb, &ob) == 0);
+	ASSERT_EQ(tcp_server_init(&sa, &oa), 0);
+	ASSERT_EQ(tcp_server_init(&sb, &ob), 0);
 	ca = ts_connect_loopback(oa.port, AF_INET, 1000);
 	cb = ts_connect_loopback(ob.port, AF_INET, 1000);
 	ASSERT_EQ(ca >= 0 && cb >= 0);
@@ -127,15 +127,15 @@ TEST(ServerObjectsTwoTcpServersInOneProcess)
 	{
 		ASSERT_EQ(read_holding_tcp(&sa, &sb, ca, tid, &va));
 		ASSERT_EQ(read_holding_tcp(&sa, &sb, cb, tid, &vb));
-		ASSERT_EQ(va == 0x1111);
-		ASSERT_EQ(vb == 0x2222);
+		ASSERT_EQ(va, 0x1111);
+		ASSERT_EQ(vb, 0x2222);
 	}
 
 	/* Stopping one leaves the other serving. */
 	tcp_server_stop(&sa);
-	ASSERT_EQ(tcp_server_step(&sa, 0) == NET_STEP_DONE);
+	ASSERT_EQ(tcp_server_step(&sa, 0), NET_STEP_DONE);
 	ASSERT_EQ(read_holding_tcp(NULL, &sb, cb, 9, &vb));
-	ASSERT_EQ(vb == 0x2222);
+	ASSERT_EQ(vb, 0x2222);
 
 	close(ca);
 	close(cb);
@@ -154,16 +154,16 @@ TEST(ServerObjectsStepZeroIsNonblockingAndWaitIsBounded)
 	u64			elapsed;
 
 	ASSERT_EQ(dev != NULL && o.port != 0);
-	ASSERT_EQ(tcp_server_init(&s, &o) == 0);
+	ASSERT_EQ(tcp_server_init(&s, &o), 0);
 
 	t0 = os_now_ms();
 	for (u32 i = 0; i < 20; i++)
-		ASSERT_EQ(tcp_server_step(&s, 0) == NET_STEP_CONTINUE);
+		ASSERT_EQ(tcp_server_step(&s, 0), NET_STEP_CONTINUE);
 	elapsed = os_now_ms() - t0;
 	ASSERT_EQ(elapsed < 100);	/* idle servers would otherwise wait 1 s per step */
 
 	t0 = os_now_ms();
-	ASSERT_EQ(tcp_server_step(&s, 60) == NET_STEP_CONTINUE);
+	ASSERT_EQ(tcp_server_step(&s, 60), NET_STEP_CONTINUE);
 	elapsed = os_now_ms() - t0;
 	ASSERT_EQ(elapsed >= 40 && elapsed < 500);
 
@@ -181,17 +181,17 @@ TEST(ServerObjectsStopEndsSteppingAndCloseIsIdempotent)
 	u64			t0;
 
 	ASSERT_EQ(dev != NULL && o.port != 0);
-	ASSERT_EQ(tcp_server_init(&s, &o) == 0);
-	ASSERT_EQ(tcp_server_step(&s, 0) == NET_STEP_CONTINUE);
+	ASSERT_EQ(tcp_server_init(&s, &o), 0);
+	ASSERT_EQ(tcp_server_step(&s, 0), NET_STEP_CONTINUE);
 	tcp_server_stop(&s);
 	t0 = os_now_ms();
-	ASSERT_EQ(tcp_server_step(&s, -1) == NET_STEP_DONE);
+	ASSERT_EQ(tcp_server_step(&s, -1), NET_STEP_DONE);
 	ASSERT_EQ(os_now_ms() - t0 < 200);	/* does not wait for the poll timeout */
 	tcp_server_close(&s);
 	tcp_server_close(&s);
 
 	/* The listener is really gone: the same port can be bound again. */
-	ASSERT_EQ(tcp_server_init(&again, &o) == 0);
+	ASSERT_EQ(tcp_server_init(&again, &o), 0);
 	tcp_server_close(&again);
 	arena_release(arena);
 }
@@ -204,7 +204,7 @@ TEST(ServerObjectsInitFailureReportsAndLeavesNothingOpen)
 	tcp_server_t		second;
 	tcp_server_options_t	o = tcp_options(&dev, 1, ts_free_port());
 
-	ASSERT_EQ(tcp_server_init(&first, &o) == 0);
+	ASSERT_EQ(tcp_server_init(&first, &o), 0);
 	ASSERT_EQ(tcp_server_init(&second, &o) != 0);	/* port in use */
 	tcp_server_close(&second);
 	tcp_server_close(&first);
@@ -312,12 +312,12 @@ TEST(ServerObjectsTwoRtuServersSteppedFromHostEndOnEofOrStop)
 	u16			va = 0;
 	u16			vb = 0;
 
-	ASSERT_EQ(socketpair(AF_UNIX, SOCK_STREAM, 0, pa) == 0);
-	ASSERT_EQ(socketpair(AF_UNIX, SOCK_STREAM, 0, pb) == 0);
+	ASSERT_EQ(socketpair(AF_UNIX, SOCK_STREAM, 0, pa), 0);
+	ASSERT_EQ(socketpair(AF_UNIX, SOCK_STREAM, 0, pb), 0);
 	oa.fd = pa[1];
 	ob.fd = pb[1];
-	ASSERT_EQ(rtu_server_init(&sa, &oa) == 0);
-	ASSERT_EQ(rtu_server_init(&sb, &ob) == 0);
+	ASSERT_EQ(rtu_server_init(&sa, &oa), 0);
+	ASSERT_EQ(rtu_server_init(&sb, &ob), 0);
 
 	ASSERT_EQ(rtu_exchange(both, 2, pa[0], 1, &va));
 	ASSERT_EQ(rtu_exchange(both, 2, pb[0], 1, &vb));
@@ -330,11 +330,11 @@ TEST(ServerObjectsTwoRtuServersSteppedFromHostEndOnEofOrStop)
 
 		for (u32 i = 0; i < 50 && rc == NET_STEP_CONTINUE; i++)
 			rc = rtu_server_step(&sa, 10);
-		ASSERT_EQ(rc == NET_STEP_DONE);
+		ASSERT_EQ(rc, NET_STEP_DONE);
 	}
-	ASSERT_EQ(rtu_server_step(&sb, 0) == NET_STEP_CONTINUE);
+	ASSERT_EQ(rtu_server_step(&sb, 0), NET_STEP_CONTINUE);
 	rtu_server_stop(&sb);
-	ASSERT_EQ(rtu_server_step(&sb, 0) == NET_STEP_DONE);
+	ASSERT_EQ(rtu_server_step(&sb, 0), NET_STEP_DONE);
 	rtu_server_close(&sa);
 	rtu_server_close(&sa);
 	rtu_server_close(&sb);
@@ -360,15 +360,15 @@ TEST(ServerObjectsAsciiServerSteppedFromHost)
 	u64			deadline = os_now_ms() + PUMP_TIMEOUT_MS;
 
 	ASSERT_EQ(dev != NULL);
-	ASSERT_EQ(socketpair(AF_UNIX, SOCK_STREAM, 0, fds) == 0);
+	ASSERT_EQ(socketpair(AF_UNIX, SOCK_STREAM, 0, fds), 0);
 	o.fd = fds[1];
-	ASSERT_EQ(ascii_server_init(&s, &o) == 0);
+	ASSERT_EQ(ascii_server_init(&s, &o), 0);
 	ASSERT_EQ(ts_ascii_send(fds[0], 1, req, sizeof(req), true));
 	while (os_now_ms() < deadline)
 	{
 		struct pollfd pfd = { .fd = fds[0], .events = POLLIN };
 
-		ASSERT_EQ(ascii_server_step(&s, 1) == NET_STEP_CONTINUE);
+		ASSERT_EQ(ascii_server_step(&s, 1), NET_STEP_CONTINUE);
 		if (poll(&pfd, 1, 0) > 0)
 			break;
 	}
@@ -376,7 +376,7 @@ TEST(ServerObjectsAsciiServerSteppedFromHost)
 	ASSERT_EQ(addr == 1 && len == 4 && resp[2] == 0x0A && resp[3] == 0x0B);
 
 	ascii_server_stop(&s);
-	ASSERT_EQ(ascii_server_step(&s, -1) == NET_STEP_DONE);
+	ASSERT_EQ(ascii_server_step(&s, -1), NET_STEP_DONE);
 	ascii_server_close(&s);
 	ascii_server_close(&s);
 	close(fds[0]);
@@ -397,26 +397,26 @@ TEST(ServerObjectsRtuTcpAndAsciiTcpStopAndReopen)
 					       .seed = 1, .devices = &dev, .device_count = 1 };
 	u64				t0;
 
-	ASSERT_EQ(rtu_tcp_server_init(&r, &ro) == 0);
-	ASSERT_EQ(ascii_tcp_server_init(&a, &ao) == 0);
+	ASSERT_EQ(rtu_tcp_server_init(&r, &ro), 0);
+	ASSERT_EQ(ascii_tcp_server_init(&a, &ao), 0);
 	t0 = os_now_ms();
 	for (u32 i = 0; i < 10; i++)
 	{
-		ASSERT_EQ(rtu_tcp_server_step(&r, 0) == NET_STEP_CONTINUE);
-		ASSERT_EQ(ascii_tcp_server_step(&a, 0) == NET_STEP_CONTINUE);
+		ASSERT_EQ(rtu_tcp_server_step(&r, 0), NET_STEP_CONTINUE);
+		ASSERT_EQ(ascii_tcp_server_step(&a, 0), NET_STEP_CONTINUE);
 	}
 	ASSERT_EQ(os_now_ms() - t0 < 100);
 	rtu_tcp_server_stop(&r);
 	ascii_tcp_server_stop(&a);
-	ASSERT_EQ(rtu_tcp_server_step(&r, -1) == NET_STEP_DONE);
-	ASSERT_EQ(ascii_tcp_server_step(&a, -1) == NET_STEP_DONE);
+	ASSERT_EQ(rtu_tcp_server_step(&r, -1), NET_STEP_DONE);
+	ASSERT_EQ(ascii_tcp_server_step(&a, -1), NET_STEP_DONE);
 	rtu_tcp_server_close(&r);
 	rtu_tcp_server_close(&r);
 	ascii_tcp_server_close(&a);
 	ascii_tcp_server_close(&a);
 
-	ASSERT_EQ(rtu_tcp_server_init(&r, &ro) == 0);
-	ASSERT_EQ(ascii_tcp_server_init(&a, &ao) == 0);
+	ASSERT_EQ(rtu_tcp_server_init(&r, &ro), 0);
+	ASSERT_EQ(ascii_tcp_server_init(&a, &ao), 0);
 	rtu_tcp_server_close(&r);
 	ascii_tcp_server_close(&a);
 	arena_release(arena);
@@ -470,8 +470,8 @@ TEST(ServerObjectsTwoTlsServersInOneProcessKeepSeparateSessionPools)
 				     .require_client_certificate = true };
 	ob.tls = oa.tls;
 	ASSERT_EQ(dev_a != NULL && dev_b != NULL);
-	ASSERT_EQ(tcp_server_init(&sa, &oa) == 0);
-	ASSERT_EQ(tcp_server_init(&sb, &ob) == 0);
+	ASSERT_EQ(tcp_server_init(&sa, &oa), 0);
+	ASSERT_EQ(tcp_server_init(&sb, &ob), 0);
 
 	pids[0] = fork();
 	ASSERT_EQ(pids[0] >= 0);

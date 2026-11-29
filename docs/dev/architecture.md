@@ -438,6 +438,12 @@ described above, `python` runs `python-tests` and `python-examples`, `docs` runs
 merge base with `origin/main` plus uncommitted and untracked files (`tools/changes.sh scope`, which prints its
 choice); when the `CI` environment variable is set the default is `c`, and CI jobs for Python and docs keep their
 own targets. `SUITES=a,b` limits the `c` scope to those vtest suites (`RUN_TESTS_SUITES` for `run_tests.sh`).
+Writing tests (vtest, `vlib/vtest.h`):
+
+- Prefer `ASSERT_EQ(a, b)`: it prints both sides on failure, and the type of `a` picks the comparison (signed or unsigned integers, floating point, `char*` as strings, other pointers by address), so put the computed value first and a literal second. `ASSERT_EQ(a, b, n)` compares `n` bytes and prints the first difference. `ASSERT_EQ(cond)` is a plain `ASSERT`; keep it for compound conditions.
+- `ASSERT_MSG(cond, fmt, ...)` adds context (the input, the error text) that the failing expression does not show.
+- Release what a test acquires with `DEFER(fn, arg)` instead of cleanup code at the end, so a failing assert does not leak sockets, threads or servers into the rest of a whole-suite run. Deferred cleanups run last in, first out (defer in the order you acquire) and, on success, after the test function has returned: `arg` must never point into the test's stack frame (ASan reports a use after return). `tests/tests_utils/test_support.h` has the callbacks: `ts_defer_destroy` (a `mogbus_t*`), `ts_defer_server_close`, `ts_defer_client_close`, `ts_defer_server_cleanup` (a global `ts_server_t*`), `ts_defer_arena_release`, `ts_defer_close_fd` (pass the descriptor by value, `DEFER(ts_defer_close_fd, TS_FD(fd))`, and do not close it yourself too) and `ts_defer_remove(path)` (a call, not a macro: it copies the path).
+- A table-driven test that includes `tests/tests_utils/test_case.h` sets `test_case` before each row; its `ASSERT` names the row in the failure output. The typed `ASSERT_EQ(a, b)` does not, so inside such a loop use `ASSERT_EQ(cond)` or `ASSERT_MSG(..., "case: %s", test_case)`.
 `make asan` builds separate `.asan.o` objects and runs the tests under ASan + UBSan; s7 is
 compiled without sanitizers because UBSan reports a misaligned load in its `local_strncmp`.
 Compilations emit `.d` dependency files (`-MMD -MP`), so editing a header rebuilds every

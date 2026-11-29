@@ -145,7 +145,7 @@ TEST(MultiServerCheckShowsEachServerAndItsDevices)
 	char	out[4096];
 
 	ASSERT_EQ(write_config(&tcp_port, &rtu_port, &udp_port));
-	ASSERT_EQ(run_mogbus("--check=verbose", out, sizeof(out)) == 0);
+	ASSERT_EQ(run_mogbus("--check=verbose", out, sizeof(out)), 0);
 	ASSERT_EQ(strstr(out, "[plant] 1 device on 127.0.0.1:") != NULL);
 	ASSERT_EQ(strstr(out, "[gateway] 1 device, RTU-over-TCP") != NULL);
 	ASSERT_EQ(strstr(out, "[legacy] 1 device, UDP") != NULL);
@@ -161,16 +161,16 @@ TEST(MultiServerHealthProbesTheFirstOrTheSelectedServer)
 
 	ASSERT_EQ(write_config(&tcp_port, &rtu_port, &udp_port));
 	ASSERT_EQ(start(NULL));
-	ASSERT_EQ(run_mogbus("--health", out, sizeof(out)) == 0);
-	ASSERT_EQ(run_mogbus("--health --server legacy", out, sizeof(out)) == 0);
-	ASSERT_EQ(run_mogbus("--health --server gateway", out, sizeof(out)) == 0);
-	ASSERT_EQ(run_mogbus("--health --server nope", out, sizeof(out)) == 2);
+	ASSERT_EQ(run_mogbus("--health", out, sizeof(out)), 0);
+	ASSERT_EQ(run_mogbus("--health --server legacy", out, sizeof(out)), 0);
+	ASSERT_EQ(run_mogbus("--health --server gateway", out, sizeof(out)), 0);
+	ASSERT_EQ(run_mogbus("--health --server nope", out, sizeof(out)), 2);
 	ASSERT_EQ(strstr(out, "no server with id 'nope'") != NULL);
 	ASSERT_EQ(ts_server_stop(&g_multi));
 
 	/* The stop removed the config; write it again on fresh ports where nothing listens: unhealthy. */
 	ASSERT_EQ(write_config(&tcp_port, &rtu_port, &udp_port));
-	ASSERT_EQ(run_mogbus("--health --timeout-ms 200 --server legacy", out, sizeof(out)) == 1);
+	ASSERT_EQ(run_mogbus("--health --timeout-ms 200 --server legacy", out, sizeof(out)), 1);
 	ts_server_cleanup(&g_multi);
 }
 
@@ -186,7 +186,7 @@ TEST(MultiServerRefusesClashingPorts)
 		 "(server (id \"b\") (mode rtu-tcp) (port %u))\n"
 		 "(device (unit-id 1) (servers \"a\" \"b\") (holding 0))\n", port, port);
 	ASSERT_EQ(ts_write_config(&g_multi, "/tmp/mogbus-multi-XXXXXX", config));
-	ASSERT_EQ(run_mogbus("--check", out, sizeof(out)) == 1);
+	ASSERT_EQ(run_mogbus("--check", out, sizeof(out)), 1);
 	ASSERT_EQ(strstr(out, "both listen on TCP port") != NULL);
 	ts_server_cleanup(&g_multi);
 }
