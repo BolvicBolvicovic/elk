@@ -872,7 +872,8 @@ TEST(ApiServesHealthAndMetricsOverHttp)
 	ASSERT_EQ(strstr(text, "\nmogbus_device_responses_total{unit=\"1\",result=\"ok\"} 1\n") != NULL);
 	ASSERT_EQ(strstr(text, "\nmogbus_connections_total 1\n") != NULL);
 
-	ASSERT_EQ(mogbus_server_metrics(server, text, sizeof(text)), strlen(text));
+	len = (u32)mogbus_server_metrics(server, text, sizeof(text));
+	ASSERT_EQ(len, strlen(text));
 	ASSERT_EQ(strstr(text, "\nmogbus_ready 1\n") != NULL);
 	ASSERT_EQ(mogbus_server_metrics(server, text, 16), 0);
 
