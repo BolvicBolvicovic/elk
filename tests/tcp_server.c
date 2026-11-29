@@ -144,7 +144,7 @@ static const char	TLS_IDLE_SERVER_OPTIONS[] =
 	"(idle-timeout-ms 200)";
 
 /* Runs the real binary with --check and verifies its status and captured output. */
-static bool
+static void
 tls_check_run(const char* tls_options, int expected_status, const char* stderr_needle)
 {
 	const char* bin   = getenv("MOGBUS_BIN");
@@ -158,31 +158,27 @@ tls_check_run(const char* tls_options, int expected_status, const char* stderr_n
 	char	    config[512];
 	char*	    argv[] = { (char*)(bin ? bin : "./mogbus"), "--check=verbose", check.config, NULL };
 	int	    status = 0;
-	bool	    ok;
 
 	DEFER(ts_defer_server_cleanup, &check);
-	if (snprintf(config, sizeof(config),
-		     "(server (mode tcp) (bind \"127.0.0.1\") %s)\n"
-		     "(device (unit-id 1) (holding 0 (static 1)))\n",
-		     tls_options) >= (int)sizeof(config) ||
-	    !ts_write_config(&check, "/tmp/mogbus-tlscheck-XXXXXX", config) ||
-	    !ts_temp_file(check.stderr_path, sizeof(check.stderr_path),
-			  "/tmp/mogbus-tlscheckerr-XXXXXX") ||
-	    !ts_temp_file(check.stdout_path, sizeof(check.stdout_path),
-			  "/tmp/mogbus-tlscheckout-XXXXXX") ||
-	    !ts_server_start(&check, argv))
-		return false;
+	ASSERT_EQ(snprintf(config, sizeof(config),
+			   "(server (mode tcp) (bind \"127.0.0.1\") %s)\n"
+			   "(device (unit-id 1) (holding 0 (static 1)))\n",
+			   tls_options) < (int)sizeof(config));
+	ASSERT_EQ(ts_write_config(&check, "/tmp/mogbus-tlscheck-XXXXXX", config));
+	ASSERT_EQ(ts_temp_file(check.stderr_path, sizeof(check.stderr_path),
+			       "/tmp/mogbus-tlscheckerr-XXXXXX"));
+	ASSERT_EQ(ts_temp_file(check.stdout_path, sizeof(check.stdout_path),
+			       "/tmp/mogbus-tlscheckout-XXXXXX"));
+	ASSERT_EQ(ts_server_start(&check, argv));
 
-	ok = ts_wait_pid(check.pid, &status, 5000);
+	ASSERT_EQ(ts_wait_pid(check.pid, &status, 5000));
 	check.pid = -1;
-	ok = ok && WIFEXITED(status) && WEXITSTATUS(status) == expected_status;
+	ASSERT_MSG(WIFEXITED(status) && WEXITSTATUS(status) == expected_status,
+		   "status %d, expected %d", status, expected_status);
 	if (stderr_needle)
-		ok = ok && ts_file_contains(check.stderr_path, stderr_needle);
-	if (expected_status == 0)
-		ok = ok && ts_file_contains(check.stdout_path, "config OK");
-	else
-		ok = ok && !ts_file_contains(check.stdout_path, "config OK");
-	return ts_server_stop(&check) && ok;
+		ASSERT_EQ(ts_file_contains(check.stderr_path, stderr_needle));
+	ASSERT_EQ(ts_file_contains(check.stdout_path, "config OK"), expected_status == 0);
+	ASSERT_EQ(ts_server_stop(&check));
 }
 
 enum
@@ -1728,14 +1724,14 @@ TEST(NetTlsCheckRejectsInvalidTlsOptions)
 		"(ca-certificate \"" TLS_CA_PATH "\") "
 		"(tls1-2-ciphers \"NO_SUCH_CIPHER\"))";
 
-	ASSERT_EQ(tls_check_run(missing, 1, "cannot load server certificate"));
-	ASSERT_EQ(tls_check_run(mismatch, 1, "key values mismatch"));
-	ASSERT_EQ(tls_check_run(ciphers, 1, "invalid TLS 1.2 cipher list"));
+	tls_check_run(missing, 1, "cannot load server certificate");
+	tls_check_run(mismatch, 1, "key values mismatch");
+	tls_check_run(ciphers, 1, "invalid TLS 1.2 cipher list");
 }
 
 TEST(NetTlsCheckAcceptsValidTlsConfig)
 {
-	ASSERT_EQ(tls_check_run(TLS_SERVER_OPTIONS, 0, NULL));
+	tls_check_run(TLS_SERVER_OPTIONS, 0, NULL);
 }
 #endif
 

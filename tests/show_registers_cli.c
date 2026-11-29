@@ -126,41 +126,34 @@ show_write_holding(u16 address, u16 value)
 
 TEST(ShowRegistersPrintsSnapshotThenOnlyChanges)
 {
-	bool ok;
-
 	DEFER(ts_defer_server_cleanup, &g_show);
-	ok = show_start("--show-registers=50", false);
+	ASSERT_EQ(show_start("--show-registers=50", false));
 
-	ok = ok &&
-	     show_wait("unit 7 holding 10 = 5") &&
-	     show_wait("unit 7 holding 11 = 1.5") &&
-	     show_wait("unit 7 holding 20 = \"Hi\"") &&
-	     show_wait("unit 7 coil 0 = 1") &&
-	     show_write_holding(10, 42) &&
-	     show_wait("unit 7 holding 10 = 42");
+	ASSERT_EQ(show_wait("unit 7 holding 10 = 5"));
+	ASSERT_EQ(show_wait("unit 7 holding 11 = 1.5"));
+	ASSERT_EQ(show_wait("unit 7 holding 20 = \"Hi\""));
+	ASSERT_EQ(show_wait("unit 7 coil 0 = 1"));
+	ASSERT_EQ(show_write_holding(10, 42));
+	ASSERT_EQ(show_wait("unit 7 holding 10 = 42"));
 	/* Let several more intervals pass: nothing unchanged may be printed again. */
 	usleep(300000);
-	ok = ok &&
-	     show_count("holding 10 = 5") == 1 &&
-	     show_count("holding 10 = 42") == 1 &&
-	     show_count("holding 11 = 1.5") == 1 &&
-	     show_count("coil 0 = 1") == 1;
-	ASSERT_EQ(ts_server_stop(&g_show) && ok);
+	ASSERT_EQ(show_count("holding 10 = 5"), 1);
+	ASSERT_EQ(show_count("holding 10 = 42"), 1);
+	ASSERT_EQ(show_count("holding 11 = 1.5"), 1);
+	ASSERT_EQ(show_count("coil 0 = 1"), 1);
+	ASSERT_EQ(ts_server_stop(&g_show));
 }
 
 TEST(ShowRegistersPrintsJsonLinesWithLogFormatJson)
 {
-	bool ok;
-
 	DEFER(ts_defer_server_cleanup, &g_show);
-	ok = show_start("-r", true);
+	ASSERT_EQ(show_start("-r", true));
 
-	ok = ok &&
-	     show_wait("{\"unit\":7,\"space\":\"holding\",\"address\":10,\"value\":5}") &&
-	     show_wait("{\"unit\":7,\"space\":\"holding\",\"address\":20,\"value\":\"Hi\"}") &&
-	     show_write_holding(10, 43) &&
-	     show_wait("{\"unit\":7,\"space\":\"holding\",\"address\":10,\"value\":43}");
-	ASSERT_EQ(ts_server_stop(&g_show) && ok);
+	ASSERT_EQ(show_wait("{\"unit\":7,\"space\":\"holding\",\"address\":10,\"value\":5}"));
+	ASSERT_EQ(show_wait("{\"unit\":7,\"space\":\"holding\",\"address\":20,\"value\":\"Hi\"}"));
+	ASSERT_EQ(show_write_holding(10, 43));
+	ASSERT_EQ(show_wait("{\"unit\":7,\"space\":\"holding\",\"address\":10,\"value\":43}"));
+	ASSERT_EQ(ts_server_stop(&g_show));
 }
 
 static int
@@ -174,14 +167,11 @@ cli_status(const char* flag, const char* config)
 
 TEST(ShowRegistersRejectsAnIntervalOutOfRange)
 {
-	bool ok;
-
 	DEFER(ts_defer_server_cleanup, &g_show);
-	ok = show_write_config();
-	ok = ok &&
-	     cli_status("--show-registers=9", g_show.config) == 2 &&
-	     cli_status("--show-registers=60001", g_show.config) == 2 &&
-	     cli_status("--show-registers=abc", g_show.config) == 2 &&
-	     cli_status("--show-registers=", g_show.config) == 2;
-	ASSERT_EQ(ts_server_stop(&g_show) && ok);
+	ASSERT_EQ(show_write_config());
+	ASSERT_EQ(cli_status("--show-registers=9", g_show.config), 2);
+	ASSERT_EQ(cli_status("--show-registers=60001", g_show.config), 2);
+	ASSERT_EQ(cli_status("--show-registers=abc", g_show.config), 2);
+	ASSERT_EQ(cli_status("--show-registers=", g_show.config), 2);
+	ASSERT_EQ(ts_server_stop(&g_show));
 }

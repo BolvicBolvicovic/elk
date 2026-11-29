@@ -197,18 +197,18 @@ TEST(RtuCliServesRtuOverPtyDevice)
 	u8 resp[MODBUS_MAX_PDU];
 	u8 addr = 0;
 	u32 len = 0;
-	bool ok = false;
 
 	DEFER(ts_defer_server_cleanup, &g_rtu_cli);
 	ASSERT_EQ(rtu_cli_start_pty("", "(device (unit-id 1) (holding 0 (static 4660)))\n"));
 
-	ok = send_rtu_req_fd(g_rtu_cli.master_fd, 1, req, sizeof(req));
-	ok = ok && recv_rtu_resp_fd(g_rtu_cli.master_fd, &addr, resp, &len, 1000);
-	ok = ok && addr == 1 && len == 4 && resp[0] == FC_READ_HOLDING_REGISTERS &&
-	     get_be16(resp + 2) == 0x1234;
+	ASSERT_EQ(send_rtu_req_fd(g_rtu_cli.master_fd, 1, req, sizeof(req)));
+	ASSERT_EQ(recv_rtu_resp_fd(g_rtu_cli.master_fd, &addr, resp, &len, 1000));
+	ASSERT_EQ(addr, 1);
+	ASSERT_EQ(len, 4);
+	ASSERT_EQ(resp[0], FC_READ_HOLDING_REGISTERS);
+	ASSERT_EQ(get_be16(resp + 2), 0x1234);
 
 	rtu_cli_stop();
-	ASSERT_EQ(ok);
 }
 
 TEST(RtuCliConfigFrameGapAffectsResponseTiming)
@@ -222,7 +222,9 @@ TEST(RtuCliConfigFrameGapAffectsResponseTiming)
 	u8 resp[MODBUS_MAX_PDU];
 	u8 addr = 0;
 	u32 len = 0;
-	bool ok = false;
+	u8 tmp_addr = 0;
+	u8 tmp_pdu[MODBUS_MAX_PDU];
+	u32 tmp_len = 0;
 	u64 start;
 
 	DEFER(ts_defer_server_cleanup, &g_rtu_cli);
@@ -231,25 +233,18 @@ TEST(RtuCliConfigFrameGapAffectsResponseTiming)
 	flen = modbus_rtu_encode(frame, 1, pdu, sizeof(pdu));
 	ASSERT_EQ(flen > 4);
 
-	ok = ts_send_fd(g_rtu_cli.master_fd, frame, flen / 2);
-	if (ok)
-	{
-		u8 tmp_addr = 0;
-		u8 tmp_pdu[MODBUS_MAX_PDU];
-		u32 tmp_len = 0;
-		ok = !recv_rtu_resp_fd(g_rtu_cli.master_fd, &tmp_addr, tmp_pdu, &tmp_len, 80);
-	}
-	if (ok)
-	{
-		start = os_now_ms();
-		ok = ts_send_fd(g_rtu_cli.master_fd, frame + flen / 2, flen - (flen / 2));
-		ok = ok && recv_rtu_resp_fd(g_rtu_cli.master_fd, &addr, resp, &len, 1000);
-		ok = ok && (os_now_ms() - start) >= 200;
-		ok = ok && addr == 1 && get_be16(resp + 2) == 7;
-	}
+	ASSERT_EQ(ts_send_fd(g_rtu_cli.master_fd, frame, flen / 2));
+	ASSERT_MSG(!recv_rtu_resp_fd(g_rtu_cli.master_fd, &tmp_addr, tmp_pdu, &tmp_len, 80),
+		   "reply before the frame gap elapsed");
+	start = os_now_ms();
+	ASSERT_EQ(ts_send_fd(g_rtu_cli.master_fd, frame + flen / 2, flen - (flen / 2)));
+	ASSERT_EQ(recv_rtu_resp_fd(g_rtu_cli.master_fd, &addr, resp, &len, 1000));
+	ASSERT_MSG(os_now_ms() - start >= 200, "reply after %llu ms, before the frame gap",
+		   (unsigned long long)(os_now_ms() - start));
+	ASSERT_EQ(addr, 1);
+	ASSERT_EQ(get_be16(resp + 2), 7);
 
 	rtu_cli_stop();
-	ASSERT_EQ(ok);
 }
 
 TEST(RtuCliCheckSkipsReservedUnitIdWarningWithoutSerialMode)
@@ -257,12 +252,10 @@ TEST(RtuCliCheckSkipsReservedUnitIdWarningWithoutSerialMode)
 	const char* bin = getenv("MOGBUS_BIN");
 	char* argv[] = { (char*)(bin ? bin : "./mogbus"), "--check", g_rtu_cli.config, NULL };
 	int status = 0;
-	bool ok;
 
 	DEFER(ts_defer_server_cleanup, &g_rtu_cli);
 	ASSERT_EQ(rtu_cli_write_config("(device (unit-id 0) (holding 0))\n"));
-	ok = rtu_cli_start_with_args(argv, true);
-	ASSERT_EQ(ok);
+	ASSERT_EQ(rtu_cli_start_with_args(argv, true));
 	ASSERT_EQ(wait_for_process_exit(g_rtu_cli.pid, &status, 2000));
 	ASSERT_EQ(WIFEXITED(status) && WEXITSTATUS(status) == 0);
 	ASSERT_EQ(!rtu_cli_file_contains(g_rtu_cli.stderr_path, "not valid for RTU"));
@@ -352,7 +345,6 @@ TEST(RtuCliPtyModePrintsSlavePathAndServesRequests)
 	u8 resp[MODBUS_MAX_PDU];
 	u8 addr = 0;
 	u32 len = 0;
-	bool ok;
 	struct termios tio;
 
 	DEFER(ts_defer_server_cleanup, &g_rtu_cli);
@@ -364,11 +356,12 @@ TEST(RtuCliPtyModePrintsSlavePathAndServesRequests)
 		cfmakeraw(&tio);
 		(void)tcsetattr(g_rtu_cli.master_fd, TCSANOW, &tio);
 	}
-	ok = send_rtu_req_fd(g_rtu_cli.master_fd, 1, req, sizeof(req));
-	ok = ok && recv_rtu_resp_fd(g_rtu_cli.master_fd, &addr, resp, &len, 1500);
-	ok = ok && addr == 1 && len == 4 && get_be16(resp + 2) == 0x1234;
+	ASSERT_EQ(send_rtu_req_fd(g_rtu_cli.master_fd, 1, req, sizeof(req)));
+	ASSERT_EQ(recv_rtu_resp_fd(g_rtu_cli.master_fd, &addr, resp, &len, 1500));
+	ASSERT_EQ(addr, 1);
+	ASSERT_EQ(len, 4);
+	ASSERT_EQ(get_be16(resp + 2), 0x1234);
 	rtu_cli_stop();
-	ASSERT_EQ(ok);
 }
 
 
@@ -381,7 +374,6 @@ TEST(RtuCliDeviceOpenDoesNotBlockOnFifoWithoutWriter)
 	int fd;
 	pid_t pid;
 	int status = 0;
-	bool ok;
 
 	if (!bin)
 		bin = "./mogbus";
@@ -418,23 +410,17 @@ TEST(RtuCliDeviceOpenDoesNotBlockOnFifoWithoutWriter)
 		execv(argv[0], argv);
 		_exit(127);
 	}
+	DEFER(reap_child, (void*)(intptr_t)pid);
 	ASSERT_EQ(pid > 0);
 
 	/* A blocking open() would never reach the "listening" log line, which is
 	 * emitted just before the RTU poll loop. A FIFO opened O_RDWR has no EOF
 	 * on Linux, so terminate the process after confirming it started. */
-	ok = rtu_cli_wait_startup(pid);
-	if (ok && !rtu_cli_verbose())
-		ok = rtu_cli_stderr_contains("RTU listening on");
+	ASSERT_EQ(rtu_cli_wait_startup(pid));
+	if (!rtu_cli_verbose())
+		ASSERT_EQ(rtu_cli_stderr_contains("RTU listening on"));
 	kill(pid, SIGTERM);
-	ok = ok && wait_for_process_exit(pid, &status, 3000);
-	if (!ok && waitpid(pid, &status, WNOHANG) != pid)
-	{
-		kill(pid, SIGKILL);
-		waitpid(pid, &status, 0);
-	}
-
-	ASSERT_EQ(ok);
+	ASSERT_EQ(wait_for_process_exit(pid, &status, 3000));
 }
 
 static bool
@@ -469,7 +455,6 @@ TEST(RtuCliRtuDeviceSets8N1RawTermiosAndPreservesBaud)
 	struct termios after;
 	pid_t pid;
 	int status = 0;
-	bool ok = false;
 
 	if (!bin)
 		bin = "./mogbus";
@@ -517,25 +502,16 @@ TEST(RtuCliRtuDeviceSets8N1RawTermiosAndPreservesBaud)
 	ASSERT_EQ(pid > 0);
 
 	/* The startup log line is emitted after the device is opened and configured. */
-	ok = rtu_cli_wait_startup(pid);
-	if (ok && !rtu_cli_verbose())
-		ok = rtu_cli_stderr_contains("RTU listening on");
-	if (ok)
-	{
-		ASSERT_EQ(tcgetattr(slave_fd, &after), 0);
-		ok = rtu_termios_is_8n1_raw(&after);
-		ok = ok && cfgetispeed(&after) == B19200;
-		ok = ok && cfgetospeed(&after) == B19200;
-	}
+	ASSERT_EQ(rtu_cli_wait_startup(pid));
+	if (!rtu_cli_verbose())
+		ASSERT_EQ(rtu_cli_stderr_contains("RTU listening on"));
+	ASSERT_EQ(tcgetattr(slave_fd, &after), 0);
+	ASSERT_EQ(rtu_termios_is_8n1_raw(&after));
+	ASSERT_EQ(cfgetispeed(&after), B19200);
+	ASSERT_EQ(cfgetospeed(&after), B19200);
 
 	kill(pid, SIGTERM);
 	wait_for_process_exit(pid, &status, 3000);
-	if (waitpid(pid, &status, WNOHANG) != pid)
-	{
-		kill(pid, SIGKILL);
-		waitpid(pid, &status, 0);
-	}
-	ASSERT_EQ(ok);
 }
 
 static bool
@@ -556,7 +532,7 @@ rtu_cli_line_flags_match(const struct termios* tio, tcflag_t set)
 
 /* Starts the server on a PTY slave preconfigured with non-default line flags,
  * then returns the slave's termios so tests can inspect the applied flags. */
-static bool
+static void
 rtu_cli_pty_line_flags(const char* options, const char* devices, struct termios* after)
 {
 	rtu_cli_t* fx = &g_rtu_cli;
@@ -569,16 +545,13 @@ rtu_cli_pty_line_flags(const char* options, const char* devices, struct termios*
 	struct termios tio;
 	pid_t pid;
 	int status = 0;
-	bool ok = false;
 
 	if (!bin)
 		bin = "./mogbus";
-	if (openpty(&master_fd, &slave_fd, name, NULL, NULL) < 0)
-		return false;
+	ASSERT_EQ(openpty(&master_fd, &slave_fd, name, NULL, NULL), 0);
 	DEFER(ts_defer_close_fd, &master_fd);
 	DEFER(ts_defer_close_fd, &slave_fd);
-	if (tcgetattr(slave_fd, &tio) != 0)
-		return false;
+	ASSERT_EQ(tcgetattr(slave_fd, &tio), 0);
 	cfmakeraw(&tio);
 	cfsetispeed(&tio, B19200);
 	cfsetospeed(&tio, B19200);
@@ -587,18 +560,17 @@ rtu_cli_pty_line_flags(const char* options, const char* devices, struct termios*
 	tio.c_cflag &= ~CMSPAR;
 #endif
 	tio.c_cflag |= CS7 | PARENB | PARODD | CSTOPB | CRTSCTS;
-	if (tcsetattr(slave_fd, TCSANOW, &tio) != 0 ||
-	    !rtu_cli_write_server_config("rtu-device", name, options, devices) ||
-	    (!rtu_cli_verbose() && !rtu_cli_capture_stderr()))
-		return false;
+	ASSERT_EQ(tcsetattr(slave_fd, TCSANOW, &tio), 0);
+	ASSERT_EQ(rtu_cli_write_server_config("rtu-device", name, options, devices));
+	if (!rtu_cli_verbose())
+		ASSERT_EQ(rtu_cli_capture_stderr());
 
 	argv[argc++] = (char*)bin;
 	argv[argc++] = fx->config;
 	argv[argc] = NULL;
 
 	pid = fork();
-	if (pid < 0)
-		return false;
+	ASSERT_EQ(pid >= 0);
 	if (pid == 0)
 	{
 		close(master_fd);
@@ -618,14 +590,13 @@ rtu_cli_pty_line_flags(const char* options, const char* devices, struct termios*
 		execv(argv[0], argv);
 		_exit(127);
 	}
-	fx->pid = pid;
-	ok = rtu_cli_wait_startup(pid);
-	if (ok && !rtu_cli_verbose())
-		ok = rtu_cli_stderr_contains("RTU listening on");
-	if (ok)
-		ok = tcgetattr(slave_fd, after) == 0;
-	ok = ok && cfgetispeed(after) == B19200;
-	ok = ok && cfgetospeed(after) == B19200;
+	fx->pid = pid;	/* the caller's ts_defer_server_cleanup reaps it on an early exit */
+	ASSERT_MSG(rtu_cli_wait_startup(pid), "case \"%s\": no startup", options);
+	if (!rtu_cli_verbose())
+		ASSERT_MSG(rtu_cli_stderr_contains("RTU listening on"), "case \"%s\": no listen line", options);
+	ASSERT_MSG(tcgetattr(slave_fd, after) == 0, "case \"%s\": tcgetattr", options);
+	ASSERT_MSG(cfgetispeed(after) == B19200, "case \"%s\": input speed", options);
+	ASSERT_MSG(cfgetospeed(after) == B19200, "case \"%s\": output speed", options);
 
 	kill(pid, SIGTERM);
 	if (!wait_for_process_exit(pid, &status, 3000) &&
@@ -637,7 +608,6 @@ rtu_cli_pty_line_flags(const char* options, const char* devices, struct termios*
 	fx->pid = -1;
 
 	rtu_cli_stop(); /* cleans config/stderr paths; the child was already reaped */
-	return ok;
 }
 
 TEST(RtuCliLineFlagsFromConfig)
@@ -658,10 +628,10 @@ TEST(RtuCliLineFlagsFromConfig)
 	for (u32 c = 0; c < sizeof(cases) / sizeof(cases[0]); c++)
 	{
 		struct termios after;
-		bool ok = rtu_cli_pty_line_flags(cases[c].options, "(device (unit-id 1) (holding 0))\n", &after) &&
-			  rtu_cli_line_flags_match(&after, cases[c].flags);
 
-		ASSERT_MSG(ok, "line flags case failed: \"%s\"", cases[c].options);
+		rtu_cli_pty_line_flags(cases[c].options, "(device (unit-id 1) (holding 0))\n", &after);
+		ASSERT_MSG(rtu_cli_line_flags_match(&after, cases[c].flags),
+			   "line flags case failed: \"%s\"", cases[c].options);
 	}
 }
 
@@ -675,37 +645,35 @@ TEST(RtuCliConfigBaudAffectsRtuTiming)
 	u8 addr = 0;
 	u32 len = 0;
 	u32 flen = 0;
-	bool ok = true;
+	u8 tmp_addr = 0, tmp_pdu[MODBUS_MAX_PDU];
+	u32 tmp_len = 0;
 
 	DEFER(ts_defer_server_cleanup, &g_rtu_cli);
 	ASSERT_EQ(rtu_cli_start_pty("(baud 9600)",
 				    "(device (unit-id 1) (holding 0 (static 4660)))\n"));
 	flen = modbus_rtu_encode(frame, 1, req, sizeof(req));
 
-	for (u32 i = 0; i < flen && ok; i++)
+	for (u32 i = 0; i < flen; i++)
 	{
-		ok = ts_send_fd(g_rtu_cli.master_fd, frame + i, 1);
-		if (ok && i + 1 < flen)
+		ASSERT_MSG(ts_send_fd(g_rtu_cli.master_fd, frame + i, 1), "byte %u", i);
+		if (i + 1 < flen)
 			usleep(1000); /* < t3.5 */
 	}
-	if (ok) ok = recv_rtu_resp_fd(g_rtu_cli.master_fd, &addr, resp, &len, 1000);
-	if (ok) ok = addr == 1 && get_be16(resp + 2) == 4660;
+	ASSERT_EQ(recv_rtu_resp_fd(g_rtu_cli.master_fd, &addr, resp, &len, 1000));
+	ASSERT_EQ(addr, 1);
+	ASSERT_EQ(get_be16(resp + 2), 4660);
 
-	if (ok) ok = ts_send_fd(g_rtu_cli.master_fd, frame, flen / 2);
-	if (ok) usleep(20000); /* > t3.5 */
-	if (ok) ok = ts_send_fd(g_rtu_cli.master_fd, frame + flen / 2, flen - flen / 2);
-	if (ok)
-	{
-		u8 tmp_addr = 0, tmp_pdu[MODBUS_MAX_PDU];
-		u32 tmp_len = 0;
-		ok = !recv_rtu_resp_fd(g_rtu_cli.master_fd, &tmp_addr, tmp_pdu, &tmp_len, 120);
-	}
-	if (ok) ok = send_rtu_req_fd(g_rtu_cli.master_fd, 1, req, sizeof(req));
-	if (ok) ok = recv_rtu_resp_fd(g_rtu_cli.master_fd, &addr, resp, &len, 800);
-	if (ok) ok = addr == 1 && get_be16(resp + 2) == 4660;
+	ASSERT_EQ(ts_send_fd(g_rtu_cli.master_fd, frame, flen / 2));
+	usleep(20000); /* > t3.5 */
+	ASSERT_EQ(ts_send_fd(g_rtu_cli.master_fd, frame + flen / 2, flen - flen / 2));
+	ASSERT_MSG(!recv_rtu_resp_fd(g_rtu_cli.master_fd, &tmp_addr, tmp_pdu, &tmp_len, 120),
+		   "reply to a frame split by a gap above t3.5");
+	ASSERT_EQ(send_rtu_req_fd(g_rtu_cli.master_fd, 1, req, sizeof(req)));
+	ASSERT_EQ(recv_rtu_resp_fd(g_rtu_cli.master_fd, &addr, resp, &len, 800));
+	ASSERT_EQ(addr, 1);
+	ASSERT_EQ(get_be16(resp + 2), 4660);
 
 	rtu_cli_stop();
-	ASSERT_EQ(ok);
 }
 
 TEST(RtuCliConfigFrameGapBeatsBaud)
@@ -717,7 +685,8 @@ TEST(RtuCliConfigFrameGapBeatsBaud)
 	u8 addr = 0;
 	u32 len = 0;
 	u32 flen = 0;
-	bool ok = false;
+	u8 tmp_addr = 0, tmp_pdu[MODBUS_MAX_PDU];
+	u32 tmp_len = 0;
 
 	DEFER(ts_defer_server_cleanup, &g_rtu_cli);
 	ASSERT_EQ(rtu_cli_start_pty("(baud 9600) (frame-gap-ms 80)",
@@ -725,20 +694,16 @@ TEST(RtuCliConfigFrameGapBeatsBaud)
 	flen = modbus_rtu_encode(frame, 1, req, sizeof(req));
 	ASSERT(flen > 4);
 
-	ok = ts_send_fd(g_rtu_cli.master_fd, frame, flen / 2);
-	if (ok)
-	{
-		u8 tmp_addr = 0, tmp_pdu[MODBUS_MAX_PDU];
-		u32 tmp_len = 0;
-		ok = !recv_rtu_resp_fd(g_rtu_cli.master_fd, &tmp_addr, tmp_pdu, &tmp_len, 30); /* > t3.5, < override */
-	}
-	if (ok) usleep(30000);
-	if (ok) ok = ts_send_fd(g_rtu_cli.master_fd, frame + flen / 2, flen - flen / 2);
-	if (ok) ok = recv_rtu_resp_fd(g_rtu_cli.master_fd, &addr, resp, &len, 1200);
-	if (ok) ok = addr == 1 && get_be16(resp + 2) == 4660;
+	ASSERT_EQ(ts_send_fd(g_rtu_cli.master_fd, frame, flen / 2));
+	ASSERT_MSG(!recv_rtu_resp_fd(g_rtu_cli.master_fd, &tmp_addr, tmp_pdu, &tmp_len, 30), /* > t3.5, < override */
+		   "reply before the explicit frame gap");
+	usleep(30000);
+	ASSERT_EQ(ts_send_fd(g_rtu_cli.master_fd, frame + flen / 2, flen - flen / 2));
+	ASSERT_EQ(recv_rtu_resp_fd(g_rtu_cli.master_fd, &addr, resp, &len, 1200));
+	ASSERT_EQ(addr, 1);
+	ASSERT_EQ(get_be16(resp + 2), 4660);
 
 	rtu_cli_stop();
-	ASSERT_EQ(ok);
 }
 
 TEST(RtuCliPtyDefaultUsesUnknownBaudFallback)
@@ -749,7 +714,8 @@ TEST(RtuCliPtyDefaultUsesUnknownBaudFallback)
 	u8 addr = 0;
 	u32 len = 0;
 	u32 flen = 0;
-	bool ok = false;
+	u8 tmp_addr = 0, tmp_pdu[MODBUS_MAX_PDU];
+	u32 tmp_len = 0;
 
 	/* Real rtu-pty config path: #42 regression (master fd must not auto-detect 38400). */
 	DEFER(ts_defer_server_cleanup, &g_rtu_cli);
@@ -760,21 +726,17 @@ TEST(RtuCliPtyDefaultUsesUnknownBaudFallback)
 
 	flen = modbus_rtu_encode(frame, 1, req, sizeof(req));
 	ASSERT(flen > 4);
-	ok = ts_send_fd(g_rtu_cli.master_fd, frame, flen / 2);
-	if (ok)
-	{
-		u8 tmp_addr = 0, tmp_pdu[MODBUS_MAX_PDU];
-		u32 tmp_len = 0;
-		/* Would be split at baud-derived 2ms for PTY master default 38400; 20ms fallback keeps it together. */
-		ok = !recv_rtu_resp_fd(g_rtu_cli.master_fd, &tmp_addr, tmp_pdu, &tmp_len, 5);
-	}
-	if (ok) usleep(5000);
-	if (ok) ok = ts_send_fd(g_rtu_cli.master_fd, frame + flen / 2, flen - flen / 2);
-	if (ok) ok = recv_rtu_resp_fd(g_rtu_cli.master_fd, &addr, resp, &len, 1000);
-	if (ok) ok = addr == 1 && get_be16(resp + 2) == 4660;
+	ASSERT_EQ(ts_send_fd(g_rtu_cli.master_fd, frame, flen / 2));
+	/* Would be split at baud-derived 2ms for PTY master default 38400; 20ms fallback keeps it together. */
+	ASSERT_MSG(!recv_rtu_resp_fd(g_rtu_cli.master_fd, &tmp_addr, tmp_pdu, &tmp_len, 5),
+		   "reply before the fallback frame gap");
+	usleep(5000);
+	ASSERT_EQ(ts_send_fd(g_rtu_cli.master_fd, frame + flen / 2, flen - flen / 2));
+	ASSERT_EQ(recv_rtu_resp_fd(g_rtu_cli.master_fd, &addr, resp, &len, 1000));
+	ASSERT_EQ(addr, 1);
+	ASSERT_EQ(get_be16(resp + 2), 4660);
 
 	rtu_cli_stop();
-	ASSERT_EQ(ok);
 }
 
 TEST(RtuCliConfigBaudOnPtyLogsDerivedTiming)
@@ -792,24 +754,23 @@ TEST(RtuCliBroadcastExecuteFromConfigEnablesExecution)
 	u8		resp[MODBUS_MAX_PDU];
 	u8		addr = 0;
 	u32		len  = 0;
-	bool		ok = false;
 
 	DEFER(ts_defer_server_cleanup, &g_rtu_cli);
 	ASSERT_EQ(rtu_cli_start_pty("(broadcast-execute on)",
 				    "(device (unit-id 1) (holding 0 (static 0)))\n"
 				    "(device (unit-id 2) (holding 0 (static 0)))\n"));
 
-	ok = send_rtu_req_fd(g_rtu_cli.master_fd, 0, write_req, sizeof(write_req));
-	ok = ok && recv_none_fd(g_rtu_cli.master_fd, 200);
-	for (u8 unit = 1; unit <= 2 && ok; unit++)
+	ASSERT_EQ(send_rtu_req_fd(g_rtu_cli.master_fd, 0, write_req, sizeof(write_req)));
+	ASSERT_EQ(recv_none_fd(g_rtu_cli.master_fd, 200));
+	for (u8 unit = 1; unit <= 2; unit++)
 	{
-		ok = send_rtu_req_fd(g_rtu_cli.master_fd, unit, read_req, sizeof(read_req));
-		ok = ok && recv_rtu_resp_fd(g_rtu_cli.master_fd, &addr, resp, &len, 1000);
-		ok = ok && addr == unit && get_be16(resp + 2) == 0x002A;
+		ASSERT_MSG(send_rtu_req_fd(g_rtu_cli.master_fd, unit, read_req, sizeof(read_req)), "unit %u", unit);
+		ASSERT_MSG(recv_rtu_resp_fd(g_rtu_cli.master_fd, &addr, resp, &len, 1000), "unit %u", unit);
+		ASSERT_MSG(addr == unit && get_be16(resp + 2) == 0x002A, "unit %u: addr %u value %u",
+			   unit, addr, get_be16(resp + 2));
 	}
 
 	rtu_cli_stop();
-	ASSERT_EQ(ok);
 }
 
 TEST(RtuCliCheckTcpRejectsSerialLineConfig)
@@ -827,33 +788,32 @@ TEST(RtuCliCheckTcpRejectsSerialLineConfig)
 	ASSERT_EQ(rtu_cli_stderr_contains("parity is not valid in tcp mode"));
 }
 
-static bool
+static void
 rtu_cli_expect_cli_error(char* const argv[], const char* message)
 {
 	int status = 0;
-	bool ok = rtu_cli_start_with_args(argv, true);
 
-	ok = ok && wait_for_process_exit(g_rtu_cli.pid, &status, 2000);
-	ok = ok && WIFEXITED(status) && WEXITSTATUS(status) == 2;
-	ok = ok && rtu_cli_stderr_contains(message);
+	ASSERT_EQ(rtu_cli_start_with_args(argv, true));
+	ASSERT_EQ(wait_for_process_exit(g_rtu_cli.pid, &status, 2000));
 	g_rtu_cli.pid = -1;
+	ASSERT_MSG(WIFEXITED(status) && WEXITSTATUS(status) == 2, "status %d, expected exit 2", status);
+	ASSERT_MSG(rtu_cli_stderr_contains(message), "stderr lacks \"%s\"", message);
 	rtu_cli_stop();
-	return ok;
 }
 
-static bool
+static void
 rtu_cli_expect_cli_success(char* const argv[], const char* const* needles)
 {
 	int status = 0;
-	bool ok = rtu_cli_start_with_args_capture_stdout(argv);
 
-	ok = ok && wait_for_process_exit(g_rtu_cli.pid, &status, 2000);
-	ok = ok && WIFEXITED(status) && WEXITSTATUS(status) == 0;
-	for (u32 i = 0; ok && needles && needles[i]; i++)
-		ok = rtu_cli_file_contains(g_rtu_cli.stdout_path, needles[i]);
+	ASSERT_EQ(rtu_cli_start_with_args_capture_stdout(argv));
+	ASSERT_EQ(wait_for_process_exit(g_rtu_cli.pid, &status, 2000));
 	g_rtu_cli.pid = -1;
+	ASSERT_MSG(WIFEXITED(status) && WEXITSTATUS(status) == 0, "status %d, expected exit 0", status);
+	for (u32 i = 0; needles && needles[i]; i++)
+		ASSERT_MSG(rtu_cli_file_contains(g_rtu_cli.stdout_path, needles[i]),
+			   "stdout lacks \"%s\"", needles[i]);
 	rtu_cli_stop();
-	return ok;
 }
 
 TEST(RtuCliCheckSummarizesConfiguredModes)
@@ -879,10 +839,10 @@ TEST(RtuCliCheckSummarizesConfiguredModes)
 	for (u32 c = 0; c < sizeof(cases) / sizeof(cases[0]); c++)
 	{
 		char* argv[] = { (char*)bin, "--check=verbose", g_rtu_cli.config, NULL };
-		bool ok = rtu_cli_write_server_config(cases[c].mode, cases[c].target, cases[c].options, devices) &&
-			  rtu_cli_expect_cli_success(argv, cases[c].needles);
 
-		ASSERT_MSG(ok, "check summary case failed: %s %s", cases[c].mode, cases[c].options);
+		ASSERT_MSG(rtu_cli_write_server_config(cases[c].mode, cases[c].target, cases[c].options, devices),
+			   "check summary case: %s %s", cases[c].mode, cases[c].options);
+		rtu_cli_expect_cli_success(argv, cases[c].needles);
 	}
 }
 
@@ -893,23 +853,21 @@ TEST(RtuCliCheckPrintsNothingUnlessVerbose)
 	char* verbose[] = { (char*)(bin ? bin : "./mogbus"), "--check=verbose", g_rtu_cli.config, NULL };
 	char* bad[]     = { (char*)(bin ? bin : "./mogbus"), "--check=loud", g_rtu_cli.config, NULL };
 	int status = 0;
-	bool ok;
 
 	DEFER(ts_defer_server_cleanup, &g_rtu_cli);
 	ASSERT_EQ(rtu_cli_write_config("(device (unit-id 1) (holding 0 (static 1)))\n"));
-	ok = rtu_cli_start_with_args_capture_stdout(quiet) &&
-	     wait_for_process_exit(g_rtu_cli.pid, &status, 2000) &&
-	     WIFEXITED(status) && WEXITSTATUS(status) == 0 &&
-	     !rtu_cli_file_contains(g_rtu_cli.stdout_path, "config OK") &&
-	     !rtu_cli_file_contains(g_rtu_cli.stdout_path, "device");
+	ASSERT_EQ(rtu_cli_start_with_args_capture_stdout(quiet));
+	ASSERT_EQ(wait_for_process_exit(g_rtu_cli.pid, &status, 2000));
 	g_rtu_cli.pid = -1;
+	ASSERT_MSG(WIFEXITED(status) && WEXITSTATUS(status) == 0, "status %d, expected exit 0", status);
+	ASSERT_EQ(!rtu_cli_file_contains(g_rtu_cli.stdout_path, "config OK"));
+	ASSERT_EQ(!rtu_cli_file_contains(g_rtu_cli.stdout_path, "device"));
 	rtu_cli_stop();
-	ASSERT_EQ(ok);
 
 	ASSERT_EQ(rtu_cli_write_config("(device (unit-id 1) (holding 0 (static 1)))\n"));
-	ASSERT_EQ(rtu_cli_expect_cli_success(verbose, (const char* const[]){ "1 device", "config OK", NULL }));
+	rtu_cli_expect_cli_success(verbose, (const char* const[]){ "1 device", "config OK", NULL });
 	ASSERT_EQ(rtu_cli_write_config("(device (unit-id 1) (holding 0 (static 1)))\n"));
-	ASSERT_EQ(rtu_cli_expect_cli_error(bad, "--check takes no value"));
+	rtu_cli_expect_cli_error(bad, "--check takes no value");
 }
 
 TEST(RtuCliAcceptsOnlyGenericOptionsAndRejectsServerFlags)
@@ -922,7 +880,6 @@ TEST(RtuCliAcceptsOnlyGenericOptionsAndRejectsServerFlags)
 		"--parity", "--stop-bits"
 	};
 	const char valid[] = "(device (unit-id 1) (holding 0 (static 1)))\n";
-	bool ok = true;
 
 	DEFER(ts_defer_server_cleanup, &g_rtu_cli);
 	if (!bin)
@@ -934,36 +891,35 @@ TEST(RtuCliAcceptsOnlyGenericOptionsAndRejectsServerFlags)
 				 g_rtu_cli.config, NULL };
 
 		ASSERT_EQ(rtu_cli_write_config(valid));
-		ok = ok && rtu_cli_expect_cli_error(argv, "unknown option");
+		rtu_cli_expect_cli_error(argv, "unknown option");
 	}
 
 	{
 		char* argv[] = { (char*)bin, "--help", NULL };
 
-		ok = ok && rtu_cli_expect_cli_success(argv, (const char* const[]){ "defined in (server ...)", NULL });
+		rtu_cli_expect_cli_success(argv, (const char* const[]){ "defined in (server ...)", NULL });
 	}
 	{
 		char* argv[] = { (char*)bin, "-h", NULL };
 
-		ok = ok && rtu_cli_expect_cli_success(argv, (const char* const[]){ "Usage: mogbus", NULL });
+		rtu_cli_expect_cli_success(argv, (const char* const[]){ "Usage: mogbus", NULL });
 	}
 	{
 		char* argv[] = { (char*)bin, "--check=verbose", g_rtu_cli.config, NULL };
 
 		ASSERT_EQ(rtu_cli_write_config(valid));
-		ok = ok && rtu_cli_expect_cli_success(argv, (const char* const[]){ "config OK", NULL });
+		rtu_cli_expect_cli_success(argv, (const char* const[]){ "config OK", NULL });
 	}
 	{
 		char* argv[] = { (char*)bin, "--verbose", "-c", g_rtu_cli.config, NULL };
 
 		ASSERT_EQ(rtu_cli_write_config(valid));
-		ok = ok && rtu_cli_expect_cli_success(argv, NULL);
+		rtu_cli_expect_cli_success(argv, NULL);
 	}
 	{
 		char* argv[] = { (char*)bin, "-v", "--check=verbose", g_rtu_cli.config, NULL };
 
 		ASSERT_EQ(rtu_cli_write_config(valid));
-		ok = ok && rtu_cli_expect_cli_success(argv, (const char* const[]){ "config OK", NULL });
+		rtu_cli_expect_cli_success(argv, (const char* const[]){ "config OK", NULL });
 	}
-	ASSERT_EQ(ok);
 }
