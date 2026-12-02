@@ -64,6 +64,25 @@ by `tools/check_docs.sh examples` when checking a no-TLS binary.
 without config support`. `make WITH_CONFIG=0 tests` runs the tests that do not need config or the
 binary. See [Embedding mogbus in C](library/library-start.md).
 
+## WebAssembly sandbox
+
+`make wasm` compiles the same library with Emscripten against the wasm OS layer and writes
+`build/wasm/mogbus.mjs` plus `mogbus.wasm`. There are no OS sockets: transports run over a virtual
+in-instance network, so a web page can load a config, run its servers and talk Modbus to them
+without a backend, a socket or a second thread. The config loader is included; TLS and serial are
+not. `make wasm-test` runs a Node smoke test that loads Scheme configs, starts their servers and
+exchanges Modbus TCP and UDP frames with a remote over the virtual network.
+
+```bash
+make wasm          # needs emcc on PATH
+make wasm-test     # needs node
+```
+
+The page calls the flat `mb_*` exports and drives `mb_step(ctx, 0)` from its own loop; config text
+comes from `mogbus_load_config_text()` (`Context.load_config_text()` in Python), so a config kept
+in an editor buffer needs no file. See [WebAssembly sandbox](../dev/wasm.md) for the layer and its
+limits.
+
 ## Install
 
 `make install` builds `mogbus` and both libraries and copies them under `$(DESTDIR)$(PREFIX)` (`PREFIX` defaults to `/usr/local`, `DESTDIR` to empty; `BINDIR`, `LIBDIR`, `INCLUDEDIR` and `DATADIR` can be overridden, for example `LIBDIR=/usr/lib64`):

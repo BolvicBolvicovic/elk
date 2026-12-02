@@ -143,6 +143,20 @@ bool	config_load_remotes(arena_t* persistent, arena_t* scratch, const char* path
 			    const char (*known)[REMOTE_NAME_MAX], u32 known_count, config_t* out);
 
 /**
+ * @brief Reads Scheme config text (not a file).
+ *
+ * Same as config_load(), with the text in memory; used by hosts that keep the config in a string
+ * (the WebAssembly sandbox, an editor). `text` is NUL-terminated and read as data.
+ */
+bool	config_load_text(arena_t* persistent, arena_t* scratch, const char* text, config_t* out);
+
+/**
+ * @brief config_load_text() for a context that already has remotes; see config_load_remotes().
+ */
+bool	config_load_text_remotes(arena_t* persistent, arena_t* scratch, const char* text,
+				 const char (*known)[REMOTE_NAME_MAX], u32 known_count, config_t* out);
+
+/**
  * @brief Reads config text and adds its device forms to an existing device (see
  *        config_device_add_forms()).
  *

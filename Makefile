@@ -11,11 +11,11 @@ PLATFORM    ?= posix
 PYTHON      ?= python3
 ifeq ($(PLATFORM),posix)
 EXE         =
-OTHER_PLATFORM_SRCS = $(SRC_DIR)/os/%_win32.c
+OTHER_PLATFORM_SRCS = $(SRC_DIR)/os/%_win32.c $(SRC_DIR)/os/%_wasm.c
 else ifeq ($(PLATFORM),win32)
 CROSS       ?= x86_64-w64-mingw32-
 EXE         = .exe
-OTHER_PLATFORM_SRCS = $(SRC_DIR)/os/%_posix.c
+OTHER_PLATFORM_SRCS = $(SRC_DIR)/os/%_posix.c $(SRC_DIR)/os/%_wasm.c
 ifeq ($(origin AR),default)
 AR          = $(CROSS)ar
 endif
@@ -199,7 +199,8 @@ SAN_FLAGS   =
 endif
 
 SRC_DIR     = src
-TREE_SRCS   = $(filter-out $(OTHER_PLATFORM_SRCS),$(shell find $(SRC_DIR) -name '*.c' ! -name main.c | LC_ALL=C sort))
+TREE_ALL_SRCS = $(shell find $(SRC_DIR) -name '*.c' ! -name main.c ! -path '$(SRC_DIR)/wasm/*' | LC_ALL=C sort)
+TREE_SRCS   = $(filter-out $(OTHER_PLATFORM_SRCS),$(TREE_ALL_SRCS))
 MAIN        = $(SRC_DIR)/main.c
 ifeq ($(WITH_TLS),1)
 SRCS        = $(filter-out $(SRC_DIR)/net/net_tls_stub.c,$(TREE_SRCS))
@@ -575,6 +576,52 @@ fuzz: $(FUZZ_BINS)
 fuzz-run: fuzz
 	python3 tools/fuzz.py $(FUZZ_SECONDS) $(FUZZ_NAMES)
 
+# WebAssembly sandbox: the same library compiled by Emscripten against the wasm OS layer
+# (src/os/os_*_wasm.c), where os_socket is a fixed in-instance virtual network and os_wait is a
+# nonblocking readiness scan. `make wasm` writes build/wasm/mogbus.mjs and mogbus.wasm; the page
+# imports the module, calls mb_* and drives mogbus_step() from its own loop. TLS and serial are
+# out (no OpenSSL, no PTYs); the config loader (s7) is in, so a Scheme config runs in the page.
+WASM_CC      ?= emcc
+WASM_DIR      = build/wasm
+WASM_OBJ_DIR  = $(WASM_DIR)/obj
+WASM_OUT      = $(WASM_DIR)/mogbus.mjs
+WASM_CFLAGS   = -std=gnu11 -O2 -g -Werror -Wextra -Wall -Wformat=2 -Wshadow \
+		-DWITH_TLS=0 -DWITH_CONFIG=1 -I. -Isrc -Iinclude $(REPRO_FLAGS)
+WASM_S7_CFLAGS = -std=gnu11 -O2 -g -w -DWITH_SYSTEM_EXTRAS=0 -DWITH_C_LOADER=0 -I. -Isrc -Iinclude $(REPRO_FLAGS)
+WASM_SRCS     = $(filter-out $(SRC_DIR)/os/%_posix.c $(SRC_DIR)/os/%_win32.c $(SRC_DIR)/net/net_tls.c,$(TREE_ALL_SRCS)) \
+		$(SRC_DIR)/wasm/sandbox.c
+WASM_OBJS     = $(patsubst $(SRC_DIR)/%.c,$(WASM_OBJ_DIR)/%.o,$(WASM_SRCS)) \
+		$(WASM_OBJ_DIR)/third_party/s7/s7.o
+WASM_DEPS     = $(WASM_OBJS:.o=.d)
+# The flat C surface of src/wasm/sandbox.c plus the virtual-network controls; runtime malloc is
+# exported so a page can copy variable-length buffers without a C helper.
+WASM_EXPORTS  = _mb_version,_mb_now_ms,_mb_create,_mb_destroy,_mb_last_error,_mb_load_config,_mb_step,_mb_stop,_mb_server_count,_mb_server_start,_mb_server_start_all,_mb_add_device,_mb_device_add_forms,_mb_device_set_value,_mb_device_get_value,_mb_buffer,_mb_buffer_size,_mb_net_connect,_mb_net_send,_mb_net_recv,_mb_net_readable,_mb_net_close,_mb_net_udp_open,_mb_net_udp_send,_mb_net_udp_recv,_mb_net_reset,_malloc,_free
+WASM_LDFLAGS  = -O2 -g --no-entry -sMODULARIZE=1 -sEXPORT_ES6=1 -sEXPORT_NAME=createMogbusModule \
+		-sENVIRONMENT=web,worker,node -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=33554432 \
+		-sSTACK_SIZE=1048576 -sNO_EXIT_RUNTIME=1 -sEXPORTED_FUNCTIONS=$(WASM_EXPORTS) \
+		-sEXPORTED_RUNTIME_METHODS='["UTF8ToString","stringToUTF8","lengthBytesUTF8","HEAPU8"]'
+
+wasm: $(WASM_OUT)
+
+# Proves a config runs in the page: loads Scheme text, starts the server and talks Modbus TCP to it
+# over the virtual network. Needs node, not a browser.
+wasm-test: $(WASM_OUT)
+	node tools/wasm_smoke.mjs
+
+$(WASM_OUT): $(WASM_OBJS) $(WEBUI_DATA) Makefile
+	@mkdir -p $(dir $@)
+	$(WASM_CC) $(WASM_LDFLAGS) $(WASM_OBJS) -o $@ -lm
+
+$(WASM_OBJ_DIR)/third_party/s7/s7.o: third_party/s7/s7.c
+	@mkdir -p $(dir $@)
+	$(WASM_CC) $(WASM_S7_CFLAGS) -c $< -o $@
+
+$(WASM_OBJ_DIR)/%.o: $(SRC_DIR)/%.c
+	@mkdir -p $(dir $@)
+	$(WASM_CC) $(WASM_CFLAGS) -MMD -MP -c $< -o $@
+
+$(WASM_OBJ_DIR)/webui/webui.o: $(WEBUI_DATA)
+
 # Documentation site in build/docs (needs doxygen and python3; warnings are errors): Doxygen XML
 # and the source browser (build/docs/internals), a check that every file, struct, union, enum and
 # opaque typedef has a brief, then tools/docs/build.py renders the site from the XML.
@@ -584,7 +631,7 @@ docs:
 	python3 tools/docs/build.py
 
 clean:
-	$(RM) -r $(DIST_DIR) build/docs $(FUZZ_DIR)
+	$(RM) -r $(DIST_DIR) build/docs $(FUZZ_DIR) $(WASM_DIR)
 	rm -f $(REV_STAMP) $(WEBUI_DATA) $(WEBUI_DATA).tmp
 	rm -f $(ALL_OBJS) $(ALL_DEPS) $(ALL_LIBS) $(BUILD_STAMP) $(BIN) $(TESTS) $(ASAN_BIN) $(ASAN_TESTS) \
 		$(LIB_STATIC) $(LIB_SHARED) $(EXAMPLE_SO) $(EXAMPLE_A) $(CLIENT_SO) $(CLIENT_A) $(TUTORIAL_SO) $(TUTORIAL_A) $(TESTS).times $(ASAN_TESTS).times \
@@ -598,5 +645,6 @@ commands:
 	bear -- $(MAKE)
 
 -include $(DEPS)
+-include $(WASM_DEPS)
 
-.PHONY: all dev lib install uninstall python python-tests python-examples lib-check tests tests-c tests-python tests-docs asan dist docs fuzz fuzz-run clean distclean re commands FORCE
+.PHONY: all dev lib install uninstall python python-tests python-examples lib-check tests tests-c tests-python tests-docs asan dist docs fuzz fuzz-run wasm wasm-test clean distclean re commands FORCE

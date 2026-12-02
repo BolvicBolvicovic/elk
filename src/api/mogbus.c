@@ -342,8 +342,12 @@ open_config_remote(mogbus_t* ctx, const config_remote_t* r, client_t** out, char
 	return true;
 }
 
-mogbus_result_t
-mogbus_load_config(mogbus_t* ctx, const char* path)
+/**
+ * @brief Shared body of mogbus_load_config() and mogbus_load_config_text(): exactly one of path
+ *        and text is non-NULL.
+ */
+static mogbus_result_t
+load_config(mogbus_t* ctx, const char* path, const char* text)
 {
 	config_t	loaded;
 	arena_t*	scratch = ARENA_ALLOC();
@@ -352,6 +356,7 @@ mogbus_load_config(mogbus_t* ctx, const char* path)
 	char		endpoints[REMOTE_MAX][96];
 	u32		pos;
 	mogbus_result_t	error   = MOGBUS_ERR_CONFIG;
+	bool		ok;
 	LOCK(ctx);
 
 	pos = arena_pos(ctx->arena);
@@ -359,8 +364,12 @@ mogbus_load_config(mogbus_t* ctx, const char* path)
 		return fail(ctx, MOGBUS_ERR_NOMEM, "out of memory allocating scratch arena");
 	for (u32 i = 0; i < ctx->remotes.count; i++)
 		memcpy(known[i], ctx->remotes.remotes[i]->name, REMOTE_NAME_MAX);
-	if (!config_load_remotes(ctx->arena, scratch, path, (const char (*)[REMOTE_NAME_MAX])known,
-				 ctx->remotes.count, &loaded))
+	ok = text ?
+	     config_load_text_remotes(ctx->arena, scratch, text, (const char (*)[REMOTE_NAME_MAX])known,
+				      ctx->remotes.count, &loaded) :
+	     config_load_remotes(ctx->arena, scratch, path, (const char (*)[REMOTE_NAME_MAX])known,
+				 ctx->remotes.count, &loaded);
+	if (!ok)
 	{
 		fail(ctx, MOGBUS_ERR_CONFIG, "%s", loaded.error);
 		goto done;
@@ -401,12 +410,12 @@ mogbus_load_config(mogbus_t* ctx, const char* path)
 	}
 	for (u32 i = 0; i < loaded.remote_count; i++)
 	{
-		const char* text = remote_hub_add(&ctx->remotes, ctx->arena, loaded.remotes[i].name, clients[i],
-						  (u8)loaded.remotes[i].unit_id, endpoints[i]);
+		const char* err = remote_hub_add(&ctx->remotes, ctx->arena, loaded.remotes[i].name, clients[i],
+						 (u8)loaded.remotes[i].unit_id, endpoints[i]);
 
-		if (text)
+		if (err)
 		{
-			fail(ctx, MOGBUS_ERR_CONFIG, "remote '%s': %s", loaded.remotes[i].name, text);
+			fail(ctx, MOGBUS_ERR_CONFIG, "remote '%s': %s", loaded.remotes[i].name, err);
 			goto done;
 		}
 		clients[i] = NULL;
@@ -430,12 +439,42 @@ done:
 	arena_release(scratch);
 	return error;
 }
+
+mogbus_result_t
+mogbus_load_config(mogbus_t* ctx, const char* path)
+{
+	if (!path)
+	{
+		LOCK(ctx);
+		return fail(ctx, MOGBUS_ERR_INVALID, "a config path is required");
+	}
+	return load_config(ctx, path, NULL);
+}
+
+mogbus_result_t
+mogbus_load_config_text(mogbus_t* ctx, const char* text)
+{
+	if (!text)
+	{
+		LOCK(ctx);
+		return fail(ctx, MOGBUS_ERR_INVALID, "config text is required");
+	}
+	return load_config(ctx, NULL, text);
+}
 #else
 mogbus_result_t
 mogbus_load_config(mogbus_t* ctx, const char* path)
 {
 	LOCK(ctx);
 	(void)path;
+	return fail(ctx, MOGBUS_ERR_UNSUPPORTED, "built without config support");
+}
+
+mogbus_result_t
+mogbus_load_config_text(mogbus_t* ctx, const char* text)
+{
+	LOCK(ctx);
+	(void)text;
 	return fail(ctx, MOGBUS_ERR_UNSUPPORTED, "built without config support");
 }
 #endif

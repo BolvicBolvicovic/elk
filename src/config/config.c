@@ -827,20 +827,17 @@ read_forms(form_ctx_t* ctx, const char* text, s7_pointer* forms)
 	return true;
 }
 
-bool
-config_load(arena_t* persistent, arena_t* scratch, const char* path, config_t* out)
-{
-	return config_load_remotes(persistent, scratch, path, NULL, 0, out);
-}
-
-bool
-config_load_remotes(arena_t* persistent, arena_t* scratch, const char* path,
-		    const char (*known)[REMOTE_NAME_MAX], u32 known_count, config_t* out)
+/**
+ * @brief Shared body of config_load() and config_load_text(): `text` is NULL when a file could not
+ *        be read, and `path` names it in the message.
+ */
+static bool
+config_parse(arena_t* persistent, arena_t* scratch, const char* text, const char* path,
+	     const char (*known)[REMOTE_NAME_MAX], u32 known_count, config_t* out)
 {
 	form_ctx_t	ctx    = { .sc = NULL, .scratch = scratch, .machine_state = NULL,
 				   .remote_count = known_count };
 	s7_pointer	forms  = NULL;
-	char*		text   = readfile(scratch, path);
 	bool		ok     = false;
 
 	memset(out, 0, sizeof(*out));
@@ -848,7 +845,7 @@ config_load_remotes(arena_t* persistent, arena_t* scratch, const char* path,
 	for (u32 i = 0; i < known_count && i < REMOTE_MAX; i++)
 		memcpy(ctx.remote_names[i], known[i], REMOTE_NAME_MAX);
 	if (!text)
-		form_fail(&ctx, "cannot read file '%s'", path);
+		form_fail(&ctx, "cannot read file '%s'", path ? path : "(config text)");
 	else if (!(ctx.sc = s7_init()))
 		form_fail(&ctx, "cannot start the Scheme reader");
 	else
@@ -859,6 +856,32 @@ config_load_remotes(arena_t* persistent, arena_t* scratch, const char* path,
 	if (!ok)
 		memcpy(out->error, ctx.err, sizeof(out->error));
 	return ok;
+}
+
+bool
+config_load(arena_t* persistent, arena_t* scratch, const char* path, config_t* out)
+{
+	return config_load_remotes(persistent, scratch, path, NULL, 0, out);
+}
+
+bool
+config_load_remotes(arena_t* persistent, arena_t* scratch, const char* path,
+		    const char (*known)[REMOTE_NAME_MAX], u32 known_count, config_t* out)
+{
+	return config_parse(persistent, scratch, readfile(scratch, path), path, known, known_count, out);
+}
+
+bool
+config_load_text(arena_t* persistent, arena_t* scratch, const char* text, config_t* out)
+{
+	return config_load_text_remotes(persistent, scratch, text, NULL, 0, out);
+}
+
+bool
+config_load_text_remotes(arena_t* persistent, arena_t* scratch, const char* text,
+			 const char (*known)[REMOTE_NAME_MAX], u32 known_count, config_t* out)
+{
+	return config_parse(persistent, scratch, text, NULL, known, known_count, out);
 }
 
 bool

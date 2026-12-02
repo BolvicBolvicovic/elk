@@ -2903,6 +2903,27 @@ TEST(ConfigServersListsAndDefaults)
 	ASSERT_EQ(c.devices[0]->machines->seed == 5 && c.devices[1]->machines->seed == 9);
 }
 
+TEST(ConfigTextLoadsWithoutAFile)
+{
+	config_t	config = { 0 };
+	arena_t*	persist = ARENA_ALLOC();
+	arena_t*	scratch = ARENA_ALLOC();
+	u16		value = 0;
+
+	DEFER(ts_defer_arena_release, &persist);
+	DEFER(ts_defer_arena_release, &scratch);
+	ASSERT_EQ(config_load_text(persist, scratch,
+		"(server (port 1602)) (device (unit-id 3) (holding 0 (static 42)))", &config));
+	ASSERT_EQ(config.server_count, 1);
+	ASSERT_EQ(config.devices[0] != NULL && config.devices[0]->unit_id == 3);
+	ASSERT_EQ(device_read(config.devices[0], SPACE_HOLDING, 0, 1, &value));
+	ASSERT_EQ(value, 42);
+
+	/* The in-memory path reports a broken text like the file path does. */
+	ASSERT_FAILURE(config_load_text(persist, scratch, "(device (unit-id 1)", &config));
+	ASSERT_EQ(strstr(config.error, "syntax error") != NULL);
+}
+
 TEST(ConfigAtMostEightServers)
 {
 	char		text[4096] = "";

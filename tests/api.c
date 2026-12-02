@@ -1106,6 +1106,33 @@ TEST(ApiLoadsConfigAndServesFromIt)
 	ASSERT_EQ(ts_mbap_recv(fd, 4, 2, resp, &len, 1000));
 	ASSERT_EQ(len == 4 && resp[3] == 77);
 }
+
+TEST(ApiLoadsConfigText)
+{
+	mogbus_t*		ctx = NULL;
+	mogbus_server_options_t	options;
+	double			v = 0;
+	char			text[256];
+
+	mogbus_create(&ctx);
+	DEFER(ts_defer_destroy, &ctx);
+	ASSERT_EQ(ctx != NULL);
+	ASSERT_EQ(mogbus_load_config_text(ctx, NULL), MOGBUS_ERR_INVALID);
+	ASSERT_EQ(strstr(mogbus_last_error(ctx), "config text") != NULL);
+	snprintf(text, sizeof(text),
+		 "(server (mode tcp) (port %u))\n"
+		 "(device (name \"text\") (unit-id 6) (holding 0 (static 88)))\n", ts_free_port());
+	ASSERT_EQ(mogbus_load_config_text(ctx, text), MOGBUS_OK);
+	ASSERT_EQ(mogbus_config_server_count(ctx), 1);
+	ASSERT_EQ(mogbus_config_server_options(ctx, &options), MOGBUS_OK);
+	ASSERT_EQ(options.mode, MOGBUS_MODE_TCP);
+	ASSERT_EQ(mogbus_find_device(ctx, 6) != NULL);
+	ASSERT_EQ(mogbus_device_get_value(mogbus_find_device(ctx, 6), MOGBUS_HOLDING, 0, &v) == MOGBUS_OK && v == 88);
+
+	/* A broken text reports CONFIG and adds nothing. */
+	ASSERT_EQ(mogbus_load_config_text(ctx, "(device (unit-id 7) (holding 0)"), MOGBUS_ERR_CONFIG);
+	ASSERT_EQ(mogbus_find_device(ctx, 7), NULL);
+}
 #else
 TEST(ApiConfigFunctionsFailWithoutConfigSupport)
 {
@@ -1115,6 +1142,8 @@ TEST(ApiConfigFunctionsFailWithoutConfigSupport)
 
 	ASSERT_EQ(ctx != NULL);
 	ASSERT_EQ(mogbus_load_config(ctx, "/nonexistent/mogbus.scm") != MOGBUS_OK);
+	ASSERT_EQ(mogbus_last_error(ctx), "built without config support");
+	ASSERT_EQ(mogbus_load_config_text(ctx, "(device)") != MOGBUS_OK);
 	ASSERT_EQ(mogbus_last_error(ctx), "built without config support");
 	ASSERT_EQ(mogbus_server_create_from_config(ctx, &(mogbus_server_t*){ NULL }) != MOGBUS_OK);
 	ASSERT_EQ(mogbus_last_error(ctx), "built without config support");

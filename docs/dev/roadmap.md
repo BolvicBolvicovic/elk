@@ -33,5 +33,5 @@ outstanding work is listed here. When an item is done, document it there and rem
 
 - An interactive sandbox on the project website: edit a config, run it, and talk to it with a client
   in the browser. Why: trying mogbus without installing anything lowers the barrier for new users.
-  The likely route is a WebAssembly build of the library (the OS layer is already isolated in
-  `src/os/`), with the network transports replaced by an in-page transport.
+  The WebAssembly library and its virtual in-page network are done (see [WebAssembly sandbox](wasm.md));
+  what remains is the editor, the client UI and wiring them into `website/index.html`.

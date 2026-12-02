@@ -547,6 +547,7 @@
       "items": [
         "CONTRIBUTING.md",
         "docs/dev/architecture.md",
+        "docs/dev/wasm.md",
         "docs/dev/roadmap.md",
         "docs/dev/release.md",
         "docs/dev/docs.md",

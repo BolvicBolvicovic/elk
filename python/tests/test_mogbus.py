@@ -429,6 +429,18 @@ class ConfigTest(unittest.TestCase):
                 with self.assertRaises(MogbusError):
                     ctx.load_config(Path(tmp) / "missing.scm")
 
+    def test_load_config_text(self):
+        port = free_port()
+        with mogbus.Context() as ctx:
+            ctx.load_config_text(CONFIG.format(port=port))
+            self.assertEqual(ctx.config_server_options().port, port)
+            self.assertEqual(ctx.find_device(7).get_value("holding", 0), 42)
+        with mogbus.Context() as ctx:
+            with self.assertRaises(MogbusError) as caught:
+                ctx.load_config_text("(device (unit-id 1) (holding 0 (statik 1)))")
+            self.assertEqual(caught.exception.status, mogbus.Status.CONFIG)
+            self.assertEqual(len(ctx.devices), 0)
+
     def test_load_config_error_carries_the_loader_message(self):
         with mogbus.Context() as ctx, tempfile.TemporaryDirectory() as tmp:
             bad = Path(tmp) / "bad.scm"
