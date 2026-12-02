@@ -579,7 +579,7 @@ fuzz-run: fuzz
 # and the source browser (build/docs/internals), a check that every file, struct, union, enum and
 # opaque typedef has a brief, then tools/docs/build.py renders the site from the XML.
 docs:
-	mkdir -p build/docs && doxygen Doxyfile
+	mkdir -p website/docs && doxygen Doxyfile
 	./tools/check_docs.sh briefs
 	python3 tools/docs/build.py
 

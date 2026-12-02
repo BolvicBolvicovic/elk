@@ -2,7 +2,7 @@
 # Documentation checks, run from the repository root.
 #   check_docs.sh briefs        fails when a file, struct, union, enum or opaque/function-pointer
 #                               typedef has no Doxygen brief (reads the XML `doxygen Doxyfile`
-#                               wrote to build/docs/xml with python3; make docs runs it first)
+#                               wrote to website/docs/xml with python3; make docs runs it first)
 #   check_docs.sh examples BIN  extracts fenced ```scheme blocks from README.md and docs/ and runs
 #                               BIN --check on blocks that look like complete configs (contain a
 #                               top-level (device ...) form)
@@ -11,7 +11,7 @@ set -eu
 cd "$(dirname "$0")/.."
 
 briefs() {
-	out=build/docs/xml
+	out=website/docs/xml
 	[ -d "$out" ] || { echo "check_docs: $out missing (run doxygen Doxyfile first)" >&2; exit 1; }
 
 python3 -I - "$out" <<'EOF'

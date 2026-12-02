@@ -2,6 +2,7 @@
 *.d
 *.asan.o
 /mogbus
+/build
 mogbus-tests
 mogbus-asan
 mogbus-asan-tests
@@ -19,7 +20,7 @@ examples/client_function_code_static
 mogbus*-tests.times
 dist/
 .revision
-build/docs
+website/docs
 python/mogbus/libmogbus.so
 __pycache__/
 *.egg-info/

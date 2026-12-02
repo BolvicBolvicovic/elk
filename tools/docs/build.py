@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Build the mogbus documentation site from Doxygen's XML.
 
-Input:  build/docs/xml (Doxygen XML), docs/site.json (navigation manifest), include/mogbus.h
-Output: build/docs/*.html plus assets/ (stylesheet, script, search index, images)
+Input:  website/docs/xml (Doxygen XML), docs/site.json (navigation manifest), include/mogbus.h
+Output: website/docs/*.html plus assets/ (stylesheet, script, search index, images)
 
 Standard library only and deterministic: no timestamps, everything sorted by the manifest
 or by source order. Any broken link, page missing from the manifest or malformed reference
@@ -1751,8 +1751,8 @@ def search_index(site):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument('--xml', default=str(ROOT / 'build/docs/xml'))
-    ap.add_argument('--out', default=str(ROOT / 'build/docs'))
+    ap.add_argument('--xml', default=str(ROOT / 'website/docs/xml'))
+    ap.add_argument('--out', default=str(ROOT / 'website/docs'))
     ap.add_argument('--manifest', default=str(ROOT / 'docs/site.json'))
     ap.add_argument('--no-internals', action='store_true',
                     help='do not link to or check the Doxygen HTML in OUT/internals')
