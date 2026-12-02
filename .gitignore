@@ -19,7 +19,7 @@ examples/client_function_code_static
 mogbus*-tests.times
 dist/
 .revision
-build/
+build/docs
 python/mogbus/libmogbus.so
 __pycache__/
 *.egg-info/
