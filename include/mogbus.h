@@ -195,6 +195,18 @@ MOGBUS_API const char*	mogbus_last_error(const mogbus_t* ctx);
  */
 MOGBUS_API mogbus_result_t	mogbus_load_config(mogbus_t* ctx, const char* path);
 
+/**
+ * @brief Loads config text (the bytes of a config file) into the context.
+ *
+ * Same as mogbus_load_config() with the file already in memory, for a host that keeps the config
+ * in a string or an editor buffer. The text is read as data, never evaluated.
+ *
+ * @param ctx Context.
+ * @param text NUL-terminated Scheme config text.
+ * @return MOGBUS_OK, MOGBUS_ERR_INVALID for NULL text, or see mogbus_load_config().
+ */
+MOGBUS_API mogbus_result_t	mogbus_load_config_text(mogbus_t* ctx, const char* text);
+
 /* ---- Devices ---- */
 
 /** @brief The four Modbus data tables. */

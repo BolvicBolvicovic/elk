@@ -826,7 +826,7 @@ TEST(ConfigDeviceIdObject)
 	EXPECT_ERROR(text, "device-id-object text is too long");
 }
 
-TEST(ConfigMissingFileIsAnError)
+TEST(ConfigWithoutTextIsAnError)
 {
 	config_t	config = { 0 };
 	arena_t*	persist = ARENA_ALLOC();
@@ -834,8 +834,8 @@ TEST(ConfigMissingFileIsAnError)
 
 	DEFER(ts_defer_arena_release, &persist);
 	DEFER(ts_defer_arena_release, &scratch);
-	ASSERT_FAILURE(config_load(persist, scratch, "/nonexistent/file.scm", &config));
-	ASSERT_EQ(strstr(config.error, "cannot read") != NULL);
+	ASSERT_FAILURE(config_load(persist, scratch, NULL, NULL, 0, &config));
+	ASSERT_EQ(strstr(config.error, "no config text") != NULL);
 }
 
 TEST(ConfigBoolWords)

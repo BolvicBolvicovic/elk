@@ -11,7 +11,7 @@
 #include "os/os_socket.h"
 #include "os/os_time.h"
 #include "vlib/macros.h"
-#include "vlib/readfile.h"
+#include <stdio.h>
 #include <string.h>
 
 /**
@@ -828,19 +828,12 @@ read_forms(form_ctx_t* ctx, const char* text, s7_pointer* forms)
 }
 
 bool
-config_load(arena_t* persistent, arena_t* scratch, const char* path, config_t* out)
-{
-	return config_load_remotes(persistent, scratch, path, NULL, 0, out);
-}
-
-bool
-config_load_remotes(arena_t* persistent, arena_t* scratch, const char* path,
-		    const char (*known)[REMOTE_NAME_MAX], u32 known_count, config_t* out)
+config_load(arena_t* persistent, arena_t* scratch, const char* text,
+	    const char (*known)[REMOTE_NAME_MAX], u32 known_count, config_t* out)
 {
 	form_ctx_t	ctx    = { .sc = NULL, .scratch = scratch, .machine_state = NULL,
 				   .remote_count = known_count };
 	s7_pointer	forms  = NULL;
-	char*		text   = readfile(scratch, path);
 	bool		ok     = false;
 
 	memset(out, 0, sizeof(*out));
@@ -848,7 +841,7 @@ config_load_remotes(arena_t* persistent, arena_t* scratch, const char* path,
 	for (u32 i = 0; i < known_count && i < REMOTE_MAX; i++)
 		memcpy(ctx.remote_names[i], known[i], REMOTE_NAME_MAX);
 	if (!text)
-		form_fail(&ctx, "cannot read file '%s'", path);
+		form_fail(&ctx, "no config text");
 	else if (!(ctx.sc = s7_init()))
 		form_fail(&ctx, "cannot start the Scheme reader");
 	else

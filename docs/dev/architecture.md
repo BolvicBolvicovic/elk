@@ -347,7 +347,7 @@ sockets in flight and their deadline to the wait table (so `mogbus_poll_fds()` i
 pumps again after the wait returns, and `remotes` reports the state for `/metrics` and `GET /api/remotes`.
 A reply is delivered by `device_set_point[_host]()` or into the variable on that step, with the
 context lock held. Host names are refused (the resolver would block the servers). The config adds
-`config_remote.c`; `config_load_remotes()` takes the names of the remotes a context already has so
+`config_remote.c`; `config_load()` takes the names of the remotes a context already has so
 actions compile against them, and statements store the remote index, never a pointer.
 
 ### Observability (`net/net_obs.c`)

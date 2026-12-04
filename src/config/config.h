@@ -124,23 +124,19 @@ struct config_t
 bool		config_parity_from_name(const char* name, parity_t* out);
 
 /**
- * @brief Reads a Scheme config file.
+ * @brief Reads Scheme config text (the bytes of a config file, NUL-terminated).
  *
  * - persistent: arena that keeps the devices (must outlive the config)
  * - scratch   : arena for temporary data; may be cleared afterwards
- * On failure returns false and leaves a message a human can act on in out->error.
+ * - known     : the `known_count` names of the remotes a context already has, in index order
+ *               (NULL when there are none): actions may name them too, and a (remote ...) of the
+ *               text may not reuse a name. The text's remotes get the indices after them
+ *               (config_t.remote_base).
+ * The text is read as data, never evaluated. On failure returns false and leaves a message a human
+ * can act on in out->error.
  */
-bool	config_load(arena_t* persistent, arena_t* scratch, const char* path, config_t* out);
-
-/**
- * @brief config_load() for a context that already has remotes.
- *
- * `known` holds the `known_count` names of those remotes, in index order: actions may name them
- * too, and a (remote ...) of the file may not reuse a name. The file's remotes get the indices
- * after them (config_t.remote_base).
- */
-bool	config_load_remotes(arena_t* persistent, arena_t* scratch, const char* path,
-			    const char (*known)[REMOTE_NAME_MAX], u32 known_count, config_t* out);
+bool	config_load(arena_t* persistent, arena_t* scratch, const char* text,
+		    const char (*known)[REMOTE_NAME_MAX], u32 known_count, config_t* out);
 
 /**
  * @brief Reads config text and adds its device forms to an existing device (see

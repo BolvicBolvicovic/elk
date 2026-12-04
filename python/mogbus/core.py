@@ -2146,6 +2146,17 @@ class Context:
             if code:
                 raise _fail(self._h, code, "cannot load config")
 
+    def load_config_text(self, text: str) -> None:
+        """@brief Loads config text (the contents of a `.scm` file), same as load_config().
+        @param text Scheme config text; it is read as data, never evaluated.
+        @throws MogbusError If the text is invalid; the message names the line.
+        """
+        with self._lock:
+            self._check_open()
+            code = lib.mogbus_load_config_text(self._h, _text(text))
+            if code:
+                raise _fail(self._h, code, "cannot load config text")
+
     def add_device(self, unit_id: int, name: Optional[str] = None) -> Device:
         """@brief Adds an empty device.
         @param unit_id Unit id, 0-255 (RTU and ASCII answer 1-247).

@@ -1049,6 +1049,22 @@ TEST(ApiAnyUnitAllowsOnlyOneDeviceAndShowsInInfo)
 
 #if WITH_CONFIG
 
+TEST(ApiLoadsConfigText)
+{
+	mogbus_t*	ctx = NULL;
+	double		v   = 0;
+
+	mogbus_create(&ctx);
+	DEFER(ts_defer_destroy, &ctx);
+	ASSERT_EQ(mogbus_load_config_text(ctx, NULL), MOGBUS_ERR_INVALID);
+	ASSERT_EQ(mogbus_load_config_text(ctx, "(device (unit-id 3) (holding 0 (statik 1)))"), MOGBUS_ERR_CONFIG);
+	ASSERT_EQ(mogbus_device_count(ctx), (size_t)0);
+	ASSERT_EQ(mogbus_load_config_text(ctx, "(device (unit-id 3) (holding 0 (static 9)))"), MOGBUS_OK);
+	ASSERT_EQ(mogbus_device_get_value(mogbus_find_device(ctx, 3), MOGBUS_HOLDING, 0, &v), MOGBUS_OK);
+	ASSERT_EQ(v, 9.0);
+	ASSERT_EQ(mogbus_load_config(ctx, NULL), MOGBUS_ERR_CONFIG);
+}
+
 TEST(ApiLoadsConfigAndServesFromIt)
 {
 	char		path[] = "/tmp/mogbus-api-XXXXXX";
