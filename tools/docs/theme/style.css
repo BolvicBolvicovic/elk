@@ -1,4 +1,5 @@
-/* mogbus documentation theme: three columns (navigation, reading column, examples/TOC).
+/* mogbus documentation theme: three columns (collapsible navigation, reading column,
+   examples or TOC plus page graph).
    No frameworks, system fonts, light and dark. */
 
 :root {
@@ -32,6 +33,7 @@
   --shadow: 0 1px 2px rgba(20, 30, 50, .06), 0 6px 20px rgba(20, 30, 50, .08);
   --nav-w: 17rem;
   --right-w: 25rem;
+  --side-w: 17rem;
   --top-h: 3.5rem;
   --measure: 72ch;
   --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", sans-serif;
@@ -183,6 +185,10 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 2rem 0; }
   font-size: .72rem; font-weight: 650; letter-spacing: .08em; text-transform: uppercase; color: var(--fg-faint);
 }
 .nav-section:first-child { margin-top: 0; }
+.sidenav details.nav-group > summary.nav-section { margin-right: 0; padding: .2rem .6rem .2rem 0; border-radius: 6px; }
+.sidenav details.nav-group > summary.nav-section:hover { color: var(--fg-muted); }
+.sidenav details.nav-group > summary.nav-section::after { top: .55rem; right: .7rem; }
+.sidenav details.nav-group:not([open]) > summary.nav-section { margin-bottom: 0; }
 .sidenav details > summary { list-style: none; cursor: pointer; position: relative; }
 .sidenav details > summary::-webkit-details-marker { display: none; }
 .sidenav details > summary a { padding-right: 1.8rem; }
@@ -209,16 +215,19 @@ main { flex: 1; min-width: 0; padding: 0 clamp(1.25rem, 4vw, 3.5rem); }
     max-width: none;
     align-content: start;
   }
-  .doc .toc, .doc .ex {
+  .doc .side, .doc .ex {
     grid-column: 2; grid-row: 1 / span 40;
     position: sticky; top: calc(var(--top-h) + 1.5rem);
     align-self: start;
     max-height: calc(100vh - var(--top-h) - 3rem); overflow: auto;
   }
-  .doc.guide { grid-template-columns: minmax(0, 1fr) 15rem; }
-  .doc.guide:not(:has(.toc)) { grid-template-columns: minmax(0, 1fr); }
+  .doc.guide { grid-template-columns: minmax(0, 1fr) var(--side-w); }
   .doc .ex { max-width: 44rem; }
-  .doc.guide .toc { margin-top: 3.2rem; }
+  /* guide pages: TOC on top (scrolls on its own), graph docked below it */
+  .doc.guide .side { margin-top: 3.2rem; display: flex; flex-direction: column; gap: 1.5rem; overflow: visible; }
+  .doc.guide .side .toc { flex: 0 1 auto; min-height: 0; overflow: auto; scrollbar-width: thin; }
+  .doc.guide .side .graph { flex: none; }
+  body:has(.doc.guide) .graph-fab { display: none; }
   /* the sticky column of an API item or entry starts at its own block */
   .api-item { display: grid; grid-template-columns: minmax(0, var(--measure)) var(--right-w); column-gap: 3.5rem; }
   .api-item > * { grid-column: 1; min-width: 0; }
@@ -227,7 +236,7 @@ main { flex: 1; min-width: 0; padding: 0 clamp(1.25rem, 4vw, 3.5rem); }
   .doc.apipage > * { grid-column: 1; }
 }
 @media (max-width: 1359.98px) {
-  .doc .toc { display: none; }
+  .doc .side .toc { display: none; }
   .doc .ex { margin: 1.25rem 0 1.5rem; }
 }
 .doc > p, .doc .doc-p { max-width: var(--measure); }
@@ -401,6 +410,63 @@ blockquote { margin: 1.25rem 0; padding: .2rem 1.1rem; border-left: 3px solid va
 .toc a:hover { color: var(--fg); text-decoration: none; }
 .toc a.active { color: var(--accent); border-left-color: var(--accent); background: var(--accent-soft); font-weight: 600; }
 
+/* ---- page graph (graph.js) ----
+   Docked under the TOC on wide guide pages; elsewhere (entry and API pages, narrow screens) a
+   floating card opened by the round button at the bottom right. */
+.graph-fab {
+  position: fixed; right: 1.25rem; bottom: 1.25rem; z-index: 22;
+  width: 2.8rem; height: 2.8rem; border-radius: 50%; cursor: pointer;
+  display: inline-grid; place-items: center;
+  color: var(--fg-muted); background: var(--bg); border: 1px solid var(--line); box-shadow: var(--shadow);
+}
+.graph-fab:hover, body.graph-open .graph-fab { color: var(--accent); border-color: var(--accent); }
+.graph-fab svg { width: 1.3rem; height: 1.3rem; }
+.side-float { position: fixed; right: 1.25rem; bottom: 4.8rem; z-index: 22; width: min(24rem, calc(100vw - 2.5rem)); }
+.side-float .graph { background: var(--bg); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow); padding: .55rem .7rem .7rem; }
+body:not(.graph-open) .side-float { display: none; }
+@media (max-width: 1359.98px) {
+  .doc .side { position: fixed; right: 1.25rem; bottom: 4.8rem; z-index: 22; width: min(24rem, calc(100vw - 2.5rem)); }
+  .doc .side .graph { background: var(--bg); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow); padding: .55rem .7rem .7rem; }
+  body:not(.graph-open) .doc .side { display: none; }
+}
+.graph-head { display: flex; align-items: center; gap: .4rem; margin-bottom: .45rem; }
+.graph-title { font-size: .72rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--fg-faint); margin-right: auto; }
+.graph-head button {
+  font: 600 .72rem var(--font); color: var(--fg-muted); background: none; cursor: pointer;
+  border: 1px solid var(--line); border-radius: 6px; padding: .12rem .42rem; line-height: 1.4;
+}
+.graph-head button:hover { color: var(--fg); background: var(--bg-hover); }
+.graph-head button[aria-pressed="true"] { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
+.graph-head .graph-max { padding: .12rem .35rem; }
+.graph-svg {
+  display: block; width: 100%; height: 16rem; touch-action: none; cursor: grab;
+  background: var(--bg-soft); border: 1px solid var(--line); border-radius: 8px;
+}
+.graph-svg.dragging { cursor: grabbing; }
+.graph-svg .ge { stroke: var(--line); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.graph-svg .ge.hi { stroke: var(--accent); stroke-opacity: .7; }
+.graph-svg .gn { fill: var(--fg-faint); cursor: pointer; }
+.graph-svg .gn.k-entry, .graph-svg .gn.k-api { fill: color-mix(in srgb, var(--fg-faint) 60%, var(--bg-soft)); }
+.graph-svg .gn.hi { fill: var(--accent); }
+.graph-svg .gn.cur { fill: var(--accent); stroke: var(--accent-soft); stroke-width: 3; vector-effect: non-scaling-stroke; }
+.graph-svg .gl {
+  font: 500 11px var(--font); fill: var(--fg-muted); text-anchor: middle; pointer-events: none;
+  paint-order: stroke; stroke: var(--bg-soft); stroke-width: 3px; stroke-linejoin: round;
+}
+.graph-svg .gl.cur { fill: var(--fg); font-weight: 650; }
+.graph-svg.focus .gn:not(.hi):not(.cur), .graph-svg.focus .ge:not(.hi), .graph-svg.focus .gl:not(.hi):not(.cur) { opacity: .25; }
+.graph-hint { font-size: .72rem; color: var(--fg-faint); margin-top: .35rem; min-height: 1.1em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* enlarged: a dialog-sized overlay, whatever the mode */
+body.graph-big::after { content: ""; position: fixed; inset: 0; background: #0007; z-index: 39; }
+body.graph-big .graph {
+  position: fixed; inset: calc(var(--top-h) + 2vh) 4vw 4vh; z-index: 40; display: flex; flex-direction: column;
+  background: var(--bg); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow); padding: .7rem .9rem .9rem;
+}
+body.graph-big .side-float, body.graph-big .doc .side { display: block; }
+/* sticky and fixed columns are stacking contexts: lift them above the backdrop */
+body.graph-big .side-float, body.graph-big .doc .side { z-index: 41; }
+body.graph-big .graph-svg { flex: 1; height: auto; }
+
 /* ---- home ---- */
 .kind-home .doc h1 { font-size: clamp(2.2rem, 4vw, 3rem); }
 .kind-home .doc > .lead, .kind-home .doc h1 + p { font-size: 1.2rem; color: var(--fg-muted); }
@@ -425,7 +491,7 @@ blockquote { margin: 1.25rem 0; padding: .2rem 1.1rem; border-left: 3px solid va
   .facts { gap: .8rem 1.5rem; }
 }
 @media print {
-  .topbar, .sidenav, .toc, .pager, .copy { display: none; }
+  .topbar, .sidenav, .side, .graph-fab, .pager, .copy { display: none; }
   .code { border: 1px solid #ccc; background: #f6f6f6; }
   .code pre { color: #000; }
 }

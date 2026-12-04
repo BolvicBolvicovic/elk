@@ -1,5 +1,5 @@
-/* mogbus docs: theme toggle, menu, code (highlight, copy, language tabs), search, index filter,
-   table-of-contents highlighting. Vanilla JS, no dependencies. */
+/* mogbus docs: theme toggle, menu (collapsible sections), code (highlight, copy, language tabs),
+   search, index filter, table-of-contents highlighting. Vanilla JS, no dependencies. */
 (function () {
   'use strict';
   var doc = document;
@@ -41,8 +41,26 @@
       a.addEventListener('click', function () { doc.body.classList.remove('nav-open'); });
     });
   }
+  /* ---- collapsible navigation: remember what the reader opened or closed ---- */
+  var navState = {};
+  try { navState = JSON.parse(store('mogbus-nav') || '{}') || {}; } catch (e) { navState = {}; }
+  $$('.sidenav details[data-key]').forEach(function (d) {
+    var key = d.getAttribute('data-key');
+    /* the branch holding the current page always starts open */
+    if (!$('[aria-current="page"]', d) && key in navState) { d.open = navState[key]; }
+    d.addEventListener('toggle', function () {
+      navState[key] = d.open;
+      store('mogbus-nav', JSON.stringify(navState));
+    });
+  });
   var cur = $('.sidenav a[aria-current="page"]');
-  if (cur && cur.scrollIntoView) { cur.scrollIntoView({ block: 'center' }); }
+  var nav = $('.sidenav');
+  if (cur && nav) {
+    /* centre the current page in the navigation only: scrollIntoView would also scroll the
+       window when the (collapsed) navigation is shorter than the screen */
+    var nr = nav.getBoundingClientRect(), cr = cur.getBoundingClientRect();
+    nav.scrollTop += cr.top - nr.top - (nav.clientHeight - cr.height) / 2;
+  }
 
   /* ---- syntax highlighting: a tiny tokenizer per language ---- */
   var KW = {

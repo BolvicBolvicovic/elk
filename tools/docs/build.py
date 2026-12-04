@@ -2,7 +2,7 @@
 """Build the mogbus documentation site from Doxygen's XML.
 
 Input:  website/docs/xml (Doxygen XML), docs/site.json (navigation manifest), include/mogbus.h
-Output: website/docs/*.html plus assets/ (stylesheet, script, search index, images)
+Output: website/docs/*.html plus assets/ (stylesheet, scripts, search index, page graph, images)
 
 Standard library only and deterministic: no timestamps, everything sorted by the manifest
 or by source order. Any broken link, page missing from the manifest or malformed reference
@@ -1607,7 +1607,12 @@ def nav_html(site, cur):
     out = []
     for stitle, nodes in site.nav:
         if stitle:
-            out.append('<div class="nav-section">%s</div>' % esc(stitle))
+            # every section collapses; the one holding the current page starts open (site.js
+            # restores the reader's choice for the others)
+            here = any(cur is n.get('page') or cur in (n.get('children') or []) or
+                       (cur.kind == 'api' and cur.api['idx'] == n.get('api')) for n in nodes)
+            out.append('<details class="nav-group" data-key="%s"%s><summary class="nav-section">%s</summary>' %
+                       (esc(stitle), ' open' if here else '', esc(stitle)))
         out.append('<ul>')
         for n in nodes:
             if 'api' in n:
@@ -1617,8 +1622,8 @@ def nav_html(site, cur):
                     continue
                 kids = api_pages[1:]
                 open_ = ' open' if cur.kind == 'api' and cur.api['idx'] == n['api'] else ''
-                out.append('<li><details%s><summary><a href="%s"%s>%s</a></summary><ul>' %
-                           (open_, esc(root + parent.url), cur_attr(cur, parent), esc(site.apis[n['api']]['title'])))
+                out.append('<li><details data-key="%s"%s><summary><a href="%s"%s>%s</a></summary><ul>' %
+                           (esc(parent.url), open_, esc(root + parent.url), cur_attr(cur, parent), esc(site.apis[n['api']]['title'])))
                 for k in kids:
                     out.append('<li><a href="%s"%s>%s</a></li>' % (esc(root + k.url), cur_attr(cur, k), esc(k.title)))
                 out.append('</ul></details></li>')
@@ -1627,8 +1632,8 @@ def nav_html(site, cur):
             kids = n.get('children')
             if kids:
                 open_ = ' open' if (cur is p or cur in kids) else ''
-                out.append('<li><details%s><summary><a href="%s"%s>%s</a></summary><ul>' %
-                           (open_, esc(root + p.url), cur_attr(cur, p), p.title_html or esc(p.title)))
+                out.append('<li><details data-key="%s"%s><summary><a href="%s"%s>%s</a></summary><ul>' %
+                           (esc(p.url), open_, esc(root + p.url), cur_attr(cur, p), p.title_html or esc(p.title)))
                 for k in kids:
                     out.append('<li><a href="%s"%s>%s</a></li>' %
                                (esc(root + k.url), cur_attr(cur, k), k.title_html or esc(k.title)))
@@ -1637,6 +1642,8 @@ def nav_html(site, cur):
                 out.append('<li><a href="%s"%s>%s</a></li>' %
                            (esc(root + p.url), cur_attr(cur, p), (getattr(p, 'nav_title', '') and esc(p.nav_title)) or p.title_html or esc(p.title)))
         out.append('</ul>')
+        if stitle:
+            out.append('</details>')
     return ''.join(out)
 
 
@@ -1649,7 +1656,7 @@ def toc_html(page):
     if len(items) < 2:
         return ''
     lis = ''.join('<li class="l%d"><a href="#%s">%s</a></li>' % (l, esc(i), esc(t)) for l, i, t in items)
-    return '<aside class="toc" aria-label="On this page"><div class="toc-title">On this page</div><ul>%s</ul></aside>' % lis
+    return '<nav class="toc" aria-label="Contents"><div class="toc-title">On this page</div><ul>%s</ul></nav>' % lis
 
 
 TEMPLATE = """<!doctype html>
@@ -1680,9 +1687,12 @@ TEMPLATE = """<!doctype html>
 {pager}
 </article>
 </main>
+{side}
 </div>
 <script src="{root}assets/search-index.js"></script>
 <script src="{root}assets/site.js"></script>
+<script src="{root}assets/graph-index.js"></script>
+<script src="{root}assets/graph.js"></script>
 </body>
 </html>
 """
@@ -1726,16 +1736,20 @@ def write_page(site, page, order):
             '<a class="next" href="%s"><span>Next</span>%s</a>' % (esc(root + nxt.url), nxt.title_html or esc(nxt.title)) if nxt else '')
     entry = page.kind in ('entry', 'api')
     cls = {'entry': 'entry', 'api': 'apipage'}.get(page.kind, 'guide')
-    toc = '' if entry else toc_html(page)
+    graph = '<div class="graph" data-page="%s"></div>' % esc(page.url)
     body = page.body
-    if toc:
-        # the TOC sits right after the title so it shares the grid's right column
-        body = toc + body
+    side = ''
+    if entry:
+        # the right column holds the examples: the graph floats behind a toggle (graph.js)
+        side = '<aside class="side side-float" aria-label="Page graph">%s</aside>' % graph
+    else:
+        # TOC and graph sit right after the title so they share the grid's right column
+        body = '<aside class="side" aria-label="Page outline and graph">%s%s</aside>' % (toc_html(page), graph) + body
     html_ = TEMPLATE.format(
         title=esc(('%s · mogbus' % page.title) if page.kind != 'home' else 'mogbus documentation'),
         desc=esc(page.summary[:200]), root=root, kind=page.kind, nav=nav_html(site, page),
         cls=cls, crumbs=crumbs_for(site, page),
-        h1=page.title_html or esc(page.title), body=body, pager=pager)
+        h1=page.title_html or esc(page.title), body=body, pager=pager, side=side)
     path = site.out / page.url
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(html_)
@@ -1747,6 +1761,23 @@ def search_index(site):
         recs.append({'t': p.title, 's': p.section, 'd': p.summary[:200], 'u': p.url,
                      'h': [[i, t] for (l, i, t) in p.headings if l == 2 or p.kind == 'api']})
     return recs
+
+
+def page_graph(site):
+    """Pages as nodes, links in the page bodies (not navigation, pager or crumbs) as undirected
+    edges; sorted so the output is reproducible."""
+    pages = sorted(site.pages, key=lambda p: p.url)
+    num = {p.url: i for i, p in enumerate(pages)}
+    edges = set()
+    for p in pages:
+        base = posixpath.dirname(p.url)
+        for href in re.findall(r'href="([^"#]+)', p.body):
+            if re.match(r'^[a-z]+:', href):
+                continue
+            j = num.get(posixpath.normpath(posixpath.join(base, html.unescape(href))))
+            if j is not None and j != num[p.url]:
+                edges.add((min(num[p.url], j), max(num[p.url], j)))
+    return {'n': [[p.url, p.title, p.section, p.kind] for p in pages], 'e': sorted(edges)}
 
 
 def main():
@@ -1822,6 +1853,8 @@ def main():
         data = json.dumps(idx, sort_keys=True, separators=(',', ':'), ensure_ascii=False)
         (site.out / 'assets' / 'search-index.json').write_text(data)
         (site.out / 'assets' / 'search-index.js').write_text('window.MOGBUS_INDEX=%s;\n' % data)
+        data = json.dumps(page_graph(site), separators=(',', ':'), ensure_ascii=False)
+        (site.out / 'assets' / 'graph-index.js').write_text('window.MOGBUS_GRAPH=%s;\n' % data)
         if site.errors:
             raise Fail()
     except Fail:

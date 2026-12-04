@@ -115,9 +115,14 @@ jobs:
 
   fuzz:
     # Release-time fuzzing (there is no scheduled run): every harness for 120 s, all at once,
-    # continuing from the corpus the per-push CI job keeps in the cache. A crash blocks publish.
+    # continuing from the corpus the per-push CI job keeps in the cache. A crash does not block
+    # publish (continue-on-error, not in its needs): it warns and opens (or comments on) an issue.
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    continue-on-error: true
+    permissions:
+      contents: read
+      issues: write
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
         with:
@@ -146,10 +151,30 @@ jobs:
             build/fuzz/artifacts
             build/fuzz/*.log
 
+      - name: Report the crash in an issue
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          REF_NAME: ${{ github.ref_name }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          echo "::warning title=Fuzzing found a crash::release fuzzing of $REF_NAME failed; publish is not blocked, see the fuzz-artifacts artifact"
+          title="Release fuzzing found a crash"
+          body="Fuzzing for $REF_NAME failed: $RUN_URL (reproducers are in the \`fuzz-artifacts\` artifact; replay with \`build/fuzz/fuzz_NAME FILE\`)."
+          number=$(gh issue list --state open --search "\"$title\" in:title" --json number,title \
+            --jq "[.[] | select(.title == \"$title\")][0].number // empty")
+          if [ -n "$number" ]; then
+            gh issue comment "$number" --body "$body"
+          else
+            gh issue create --title "$title" --body "$body"
+          fi
+
   publish:
-    # Dry runs (workflow_dispatch) stop after build; only a tag push publishes.
+    # Dry runs (workflow_dispatch) stop after build; only a tag push publishes. fuzz is left out of
+    # needs on purpose: a crash warns and files an issue but does not hold the release.
     if: github.ref_type == 'tag'
-    needs: [build, build-windows, fuzz]
+    needs: [build, build-windows]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:

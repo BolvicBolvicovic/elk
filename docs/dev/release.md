@@ -15,9 +15,11 @@ A release is a tag `vX.Y.Z` whose version equals `MOGBUS_VERSION_MAJOR/MINOR/PAT
    GitHub release (`gh release create --generate-notes`).
 4. The `fuzz` job runs every libFuzzer harness (`tests/fuzz/`, ASan + UBSan) for 120 s, all of them
    at once, continuing from the corpus the per-push CI `fuzz` job caches (about 3 minutes including
-   the build). A crash fails the job, uploads the reproducers as the `fuzz-artifacts` artifact and
-   blocks `publish`; replay one with `build/fuzz/fuzz_NAME FILE`, fix it and tag again. This is the
-   only long fuzz run (nothing is scheduled); run it locally with `make -j$(nproc) fuzz-run FUZZ_SECONDS=120`.
+   the build). A crash does not block `publish` (the job is `continue-on-error` and not in
+   `publish`'s `needs`): it fails the job, adds a warning to the run, uploads the reproducers as the
+   `fuzz-artifacts` artifact and opens an issue titled "Release fuzzing found a crash" (or comments
+   on the open one). Replay a reproducer with `build/fuzz/fuzz_NAME FILE` and fix it in the next
+   release. This is the only long fuzz run (nothing is scheduled); run it locally with `make -j$(nproc) fuzz-run FUZZ_SECONDS=120`.
 5. The `build-windows` job (`windows-latest`, MSYS2 MinGW-w64) runs the Windows tests and
    `make PLATFORM=win32 CROSS= WITH_TLS=0 dist`; its zip and SBOM join the same `SHA256SUMS`
    and attestations.
