@@ -11,11 +11,11 @@ PLATFORM    ?= posix
 PYTHON      ?= python3
 ifeq ($(PLATFORM),posix)
 EXE         =
-OTHER_PLATFORM_SRCS = $(SRC_DIR)/os/%_win32.c
+OTHER_PLATFORM_SRCS = $(SRC_DIR)/os/%_win32.c $(SRC_DIR)/os/%_wasm.c $(SRC_DIR)/wasm/%
 else ifeq ($(PLATFORM),win32)
 CROSS       ?= x86_64-w64-mingw32-
 EXE         = .exe
-OTHER_PLATFORM_SRCS = $(SRC_DIR)/os/%_posix.c
+OTHER_PLATFORM_SRCS = $(SRC_DIR)/os/%_posix.c $(SRC_DIR)/os/%_wasm.c $(SRC_DIR)/wasm/%
 ifeq ($(origin AR),default)
 AR          = $(CROSS)ar
 endif
@@ -312,7 +312,7 @@ $(BIN): $(BUILD_STAMP) $(MAIN_OBJ) $(LIB_VARIANT)
 	$(CC) $(CFLAGS) $(SAN_FLAGS) $(LINK_FLAGS) $(filter-out $(BUILD_STAMP),$^) -o $@ $(LIBS)
 endif
 
-# `make tests` runs the scopes selected by WHAT (comma-separated: c, python, docs, all, auto;
+# `make tests` runs the scopes selected by WHAT (comma-separated: c, python, docs, wasm, all, auto;
 # tools/changes.sh explains its choice on stderr). auto picks scopes from the changed files;
 # when CI is set the default is c. SUITES (comma-separated vtest suite names, empty = all) limits
 # the c scope.
@@ -332,6 +332,9 @@ tests: $(addprefix tests-,$(TEST_SCOPES))
 tests-python: python-tests python-examples $(PROGRAMS)
 tests-docs: docs $(PROGRAMS)
 	./tools/check_docs.sh examples ./$(BIN)
+tests-wasm:
+	@if command -v $(WASM_CC) >/dev/null 2>&1; then $(MAKE) wasm-test; \
+	else echo "tests: wasm skipped ($(WASM_CC) not found; see docs/dev/wasm.md)"; fi
 
 # Windows tests run under Wine; the toolchain shims and the nm export check are Linux-only.
 ifeq ($(PLATFORM),win32)
@@ -575,6 +578,52 @@ fuzz: $(FUZZ_BINS)
 fuzz-run: fuzz
 	python3 tools/fuzz.py $(FUZZ_SECONDS) $(FUZZ_NAMES)
 
+# WebAssembly build for the browser playground (Emscripten; see docs/dev/wasm.md). The OS layer is
+# the posix one except sockets and os_wait (an in-instance virtual network, src/os/os_socket_wasm.c)
+# and serial (the portable stub of os_serial_win32.c). Every MOGBUS_API function is exported.
+WASM_CC       ?= emcc
+WASM_DIR       = build/wasm
+WASM_SRCS      = $(filter-out $(SRC_DIR)/os/%_win32.c $(SRC_DIR)/os/os_socket_posix.c \
+		 $(SRC_DIR)/os/os_wait_posix.c $(SRC_DIR)/os/os_serial_posix.c $(SRC_DIR)/net/net_tls.c \
+		 $(SRC_DIR)/wasm/%,$(shell find $(SRC_DIR) -name '*.c' ! -name main.c | LC_ALL=C sort)) \
+		 $(SRC_DIR)/os/os_serial_win32.c $(wildcard $(SRC_DIR)/wasm/*.c)
+WASM_OBJS      = $(patsubst %.c,$(WASM_DIR)/%.o,$(WASM_SRCS)) $(WASM_DIR)/third_party/s7/s7.o
+WASM_CFLAGS    = -std=gnu11 -O2 -Werror -Wextra -Wall -Wformat=2 -Wshadow -DWITH_TLS=0 -DWITH_CONFIG=1 \
+		 -I. -Isrc -Iinclude $(REPRO_FLAGS)
+WASM_API_SED   = s/^MOGBUS_API[^(]*[ \t*]\(mogbus_[a-z0-9_]*\)(.*/_\1/p
+WASM_OWN_SED   = s/^\(wasm_[a-z0-9_]*\)(.*/_\1/p
+WASM_EXPORTS   = $(shell { sed -n '$(WASM_API_SED)' include/mogbus.h; \
+		 sed -n '$(WASM_OWN_SED)' $(wildcard $(SRC_DIR)/wasm/*.c); echo _malloc; echo _free; } | \
+		 LC_ALL=C sort | paste -sd, -)
+WASM_LDFLAGS   = -O2 --no-entry -sMODULARIZE=1 -sEXPORT_ES6=1 -sEXPORT_NAME=createMogbus \
+		 -sENVIRONMENT=web,worker,node -sALLOW_MEMORY_GROWTH=1 -sSTACK_SIZE=1048576 \
+		 -sEXPORTED_FUNCTIONS=$(WASM_EXPORTS) \
+		 -sEXPORTED_RUNTIME_METHODS=UTF8ToString,stringToUTF8,lengthBytesUTF8,HEAPU8,HEAPU16,HEAP32,HEAPF64
+
+wasm: $(WASM_DIR)/mogbus.mjs
+
+# Node smoke test (tests/wasm/smoke.c): the same objects as the module, linked into a program.
+wasm-test: $(WASM_DIR)/smoke.js
+	node $(WASM_DIR)/smoke.js
+
+$(WASM_DIR)/smoke.js: $(WASM_OBJS) $(WASM_DIR)/tests/wasm/smoke.o
+	$(WASM_CC) -O2 -sENVIRONMENT=node -sALLOW_MEMORY_GROWTH=1 -sSTACK_SIZE=1048576 $^ -o $@ -lm
+
+$(WASM_DIR)/mogbus.mjs: $(WASM_OBJS) include/mogbus.h
+	$(WASM_CC) $(WASM_LDFLAGS) $(WASM_OBJS) -o $@ -lm
+
+$(WASM_DIR)/third_party/s7/s7.o: third_party/s7/s7.c
+	@mkdir -p $(dir $@)
+	$(WASM_CC) -std=gnu11 -O2 -w -DWITH_SYSTEM_EXTRAS=0 -DWITH_C_LOADER=0 $(REPRO_FLAGS) -c $< -o $@
+
+$(WASM_DIR)/%.o: %.c
+	@mkdir -p $(dir $@)
+	$(WASM_CC) $(WASM_CFLAGS) -MMD -MP -c $< -o $@
+
+$(WASM_DIR)/src/webui/webui.o: $(WEBUI_DATA)
+
+-include $(WASM_OBJS:.o=.d)
+
 # Documentation site in build/docs (needs doxygen and python3; warnings are errors): Doxygen XML
 # and the source browser (build/docs/internals), a check that every file, struct, union, enum and
 # opaque typedef has a brief, then tools/docs/build.py renders the site from the XML.
@@ -584,7 +633,7 @@ docs:
 	python3 tools/docs/build.py
 
 clean:
-	$(RM) -r $(DIST_DIR) build/docs $(FUZZ_DIR)
+	$(RM) -r $(DIST_DIR) build/docs $(FUZZ_DIR) $(WASM_DIR)
 	rm -f $(REV_STAMP) $(WEBUI_DATA) $(WEBUI_DATA).tmp
 	rm -f $(ALL_OBJS) $(ALL_DEPS) $(ALL_LIBS) $(BUILD_STAMP) $(BIN) $(TESTS) $(ASAN_BIN) $(ASAN_TESTS) \
 		$(LIB_STATIC) $(LIB_SHARED) $(EXAMPLE_SO) $(EXAMPLE_A) $(CLIENT_SO) $(CLIENT_A) $(TUTORIAL_SO) $(TUTORIAL_A) $(TESTS).times $(ASAN_TESTS).times \
@@ -599,4 +648,4 @@ commands:
 
 -include $(DEPS)
 
-.PHONY: all dev lib install uninstall python python-tests python-examples lib-check tests tests-c tests-python tests-docs asan dist docs fuzz fuzz-run clean distclean re commands FORCE
+.PHONY: all dev lib install uninstall python python-tests python-examples lib-check tests tests-c tests-python tests-docs asan dist docs fuzz fuzz-run wasm wasm-test tests-wasm clean distclean re commands FORCE

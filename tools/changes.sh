@@ -16,9 +16,10 @@
 #                                 docker - code changed, or the Dockerfile, .dockerignore or
 #                                          deploy/ changed
 #   changes.sh scope WHAT       Resolves the WHAT value of `make tests` into scopes (c, python,
-#                               docs): prints them (space-separated) on stdout and a one-line
+#                               docs, wasm): prints them (space-separated) on stdout and a one-line
 #                               explanation on stderr; exits 1 on an invalid WHAT. WHAT is a
-#                               comma-separated list of c, python, docs, all, auto. `auto` looks
+#                               comma-separated list of c, python, docs, wasm, all, auto (wasm
+#                               needs emcc, so only an explicit wasm or all selects it). `auto` looks
 #                               at the files changed versus the merge base with origin/main plus
 #                               uncommitted and untracked ones; without git, origin or any
 #                               recognised change it falls back to c.
@@ -140,15 +141,15 @@ changed_files() {
 
 scope() {
 	what=$1
-	valid='c, python, docs, all, auto'
+	valid='c, python, docs, wasm, all, auto'
 	scopes=''
 	auto=0
 	oldifs=$IFS
 	IFS=,
 	for w in $what; do
 		case "$w" in
-		c|python|docs) scopes="$scopes $w" ;;
-		all) scopes="$scopes c python docs" ;;
+		c|python|docs|wasm) scopes="$scopes $w" ;;
+		all) scopes="$scopes c python docs wasm" ;;
 		auto) auto=1 ;;
 		*) printf 'make tests: unknown WHAT value "%s" (valid: %s)\n' "$w" "$valid" >&2; return 1 ;;
 		esac
@@ -171,7 +172,7 @@ scope() {
 		return 1
 	fi
 	out=''
-	for s in c python docs; do
+	for s in c python docs wasm; do
 		case " $scopes " in *" $s "*) out=${out:+$out,}$s ;; esac
 	done
 	[ -n "$msg" ] || msg="tests: WHAT=$what -> $out"

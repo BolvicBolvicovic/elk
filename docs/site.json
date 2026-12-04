@@ -550,6 +550,7 @@
         "docs/dev/roadmap.md",
         "docs/dev/release.md",
         "docs/dev/docs.md",
+        "docs/dev/wasm.md",
         "AGENTS.md",
         "SECURITY.md",
         "NOTICE.md"

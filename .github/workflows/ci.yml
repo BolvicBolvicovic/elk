@@ -201,6 +201,29 @@ jobs:
       - name: Windows cross build, tests and interop under Wine
         run: PYMODBUS=1 ./tools/win32_check.sh
 
+  wasm:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          submodules: true
+
+      # emsdk pinned by commit (tag 6.0.13); `activate` writes the .emscripten config emcc reads.
+      - name: Install Emscripten
+        run: |
+          git clone https://github.com/emscripten-core/emsdk.git "$RUNNER_TEMP/emsdk"
+          git -C "$RUNNER_TEMP/emsdk" checkout --quiet 35659964bc2762fffec0d257997fb61475f765b7
+          "$RUNNER_TEMP/emsdk/emsdk" install 6.0.13
+          "$RUNNER_TEMP/emsdk/emsdk" activate 6.0.13
+          echo "$RUNNER_TEMP/emsdk/upstream/emscripten" >> "$GITHUB_PATH"
+
+      # The library compiled for the browser playground, and the Node smoke test (tests/wasm/smoke.c).
+      - name: WebAssembly build and smoke test
+        run: make -j"$(nproc)" wasm wasm-test
+
   windows-native:
     needs: changes
     if: needs.changes.outputs.code == 'true'
