@@ -145,10 +145,13 @@ MOGBUS_API mogbus_result_t	mogbus_create(mogbus_t** out);
 MOGBUS_API void		mogbus_destroy(mogbus_t* ctx);
 
 /**
- * @brief Status of a fallible call (see mogbus_last_error()).
+ * @brief Result of every fallible call: the one result code of the whole library.
  *
- * The `mogbus` binary maps MOGBUS_ERR_SERIAL to exit status 1 and MOGBUS_ERR_LISTEN to 2. A TLS
- * setup failure is also logged at WARN, like the transports log their own start-up errors.
+ * Every layer of mogbus reports its failures with these values, so the code a call returns is the
+ * precise reason, whatever part of the library it comes from; mogbus_result_name() names it and
+ * mogbus_last_error() gives the text. Handle the codes you expect and leave the rest to a default
+ * case. The `mogbus` binary maps MOGBUS_ERR_SERIAL to exit status 1 and MOGBUS_ERR_LISTEN to 2. A
+ * TLS setup failure is also logged at WARN, like the transports log their own start-up errors.
  */
 enum mogbus_result_t
 {
@@ -157,14 +160,21 @@ enum mogbus_result_t
 	MOGBUS_ERR_SERIAL,	/**< the serial device or PTY could not be opened */
 	MOGBUS_ERR_LISTEN,	/**< the listener could not start (port in use) or TLS setup failed */
 	MOGBUS_ERR_CONFIG,	/**< a config file could not be read or is invalid */
-	MOGBUS_ERR_UNSUPPORTED,	/**< the library was built without config support */
-	MOGBUS_ERR_NOMEM,	/**< the context arena is exhausted */
-	MOGBUS_ERR_PROBE,	/**< mogbus_probe(): connection, send or reply failure */
-	MOGBUS_ERR_IO,		/**< client: connect, send or receive failed, or the server closed the connection */
-	MOGBUS_ERR_TIMEOUT,	/**< client: no reply within the timeout (after the retries) */
-	MOGBUS_ERR_EXCEPTION,	/**< client: the server answered with a Modbus exception, see mogbus_client_last_exception() */
-	MOGBUS_ERR_FRAME,	/**< client: malformed reply, or one that does not answer the request; mogbus_decode_frame(): the frame is malformed (its text is still written) */
+	MOGBUS_ERR_UNSUPPORTED,	/**< not in this build or on this platform: config support, TLS, serial lines */
+	MOGBUS_ERR_NOMEM,	/**< the memory is exhausted (an arena, or the output buffer of mogbus_decode_frame()) */
+	MOGBUS_ERR_IO,		/**< connect, send, receive or wait failed, or the peer closed the connection */
+	MOGBUS_ERR_TIMEOUT,	/**< no reply within the timeout (after the retries) */
+	MOGBUS_ERR_EXCEPTION,	/**< the server answered with a Modbus exception, see mogbus_client_last_exception() */
+	MOGBUS_ERR_FRAME,	/**< malformed reply, or one that does not answer the request; mogbus_decode_frame(): the frame is malformed (its text is still written) */
+	MOGBUS_PENDING,		/**< not an error: a stepwise operation is not finished yet (internal; no public call returns it) */
 };
+
+/**
+ * @brief Name of a result code, e.g. "MOGBUS_ERR_TIMEOUT", for logs and bug reports.
+ * @param result Any value.
+ * @return The constant's name, or "MOGBUS_RESULT_UNKNOWN" for a value out of range.
+ */
+MOGBUS_API const char*	mogbus_result_name(mogbus_result_t result);
 
 /**
  * @brief Message of the most recent failed call on a context.
@@ -1158,7 +1168,7 @@ MOGBUS_API mogbus_result_t	mogbus_device_write_canopen(mogbus_device_t* dev, uin
 
 /* ---- Server ---- */
 
-/** @brief Transport a server uses. New modes are appended, so values stay stable. */
+/** @brief Transport of a server, a client or a remote. New modes are appended, so values stay stable. */
 enum mogbus_mode_t
 {
 	MOGBUS_MODE_TCP,		/**< Modbus TCP (MBAP), optionally TLS */
@@ -1174,6 +1184,16 @@ enum mogbus_mode_t
 	MOGBUS_MODE_ASCII_UDP,		/**< Modbus ASCII: one CRLF-terminated frame per datagram */
 	MOGBUS_MODE_RTU_UDP,		/**< RTU frames, one per UDP datagram */
 };
+
+/**
+ * @brief Name of a mode, as the config's `(mode NAME)` spells it, e.g. "rtu-tcp".
+ *
+ * Servers, clients and remotes share the modes and their names; a client or remote takes the
+ * network modes and MOGBUS_MODE_RTU_DEVICE / MOGBUS_MODE_ASCII_DEVICE for a serial line.
+ * @param mode Any value.
+ * @return The name, or "" for a value out of range.
+ */
+MOGBUS_API const char*	mogbus_mode_name(mogbus_mode_t mode);
 
 /** @brief Serial line parity; mark and space need CMSPAR support. */
 enum mogbus_parity_t
@@ -1357,7 +1377,8 @@ MOGBUS_API mogbus_result_t	mogbus_server_check(mogbus_t* ctx, const mogbus_serve
  * @param timeout_ms Time to wait for the reply.
  * @return MOGBUS_OK for the echo or a Modbus exception reply; MOGBUS_ERR_INVALID for a serial or
  *         fd mode, unit 0, a bind address that is neither an IP address nor a resolvable host name or NULL options;
- *         MOGBUS_ERR_PROBE for a timeout, a refused connection or a malformed reply. With no
+ *         MOGBUS_ERR_IO when the connection, send or receive fails, MOGBUS_ERR_TIMEOUT when no
+ *         reply comes in time, MOGBUS_ERR_FRAME for a malformed or unexpected reply. With no
  *         context the message is kept per thread: mogbus_last_error(NULL).
  */
 MOGBUS_API mogbus_result_t	mogbus_probe(const mogbus_server_options_t* options, uint8_t unit_id,

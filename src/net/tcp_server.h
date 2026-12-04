@@ -81,15 +81,15 @@ struct tcp_server_t
 /**
  * @brief Resets *server, sets up TLS (if enabled) and the listener.
  *
- * Returns 0, or 2 if it could not start (nothing is left open then).
+ * Returns MOGBUS_OK, or MOGBUS_ERR_LISTEN if it could not start (nothing is left open then).
  */
-s32	tcp_server_init(tcp_server_t* server, const tcp_server_options_t* options);
+mogbus_result_t	tcp_server_init(tcp_server_t* server, const tcp_server_options_t* options);
 
 /**
  * @brief One poll iteration, waiting at most max_wait_ms (-1 = until the server's own next
  *        deadline, at most 1 s; 0 = nonblocking).
  *
- * A delayed response never stalls other clients. Returns NET_STEP_CONTINUE, or NET_STEP_DONE
+ * A delayed response never stalls other clients. Returns MOGBUS_STEP_CONTINUE, or MOGBUS_STEP_DONE
  * once tcp_server_stop was called.
  */
 s32	tcp_server_step(tcp_server_t* server, s32 max_wait_ms);
@@ -98,7 +98,7 @@ s32	tcp_server_step(tcp_server_t* server, s32 max_wait_ms);
  * @brief Asks the server to finish; only sets a flag, so it is safe from a signal handler or
  *        another thread.
  *
- * The next step returns NET_STEP_DONE.
+ * The next step returns MOGBUS_STEP_DONE.
  */
 void	tcp_server_stop(tcp_server_t* server);
 
@@ -110,11 +110,10 @@ void	tcp_server_stop(tcp_server_t* server);
 void	tcp_server_close(tcp_server_t* server);
 
 /**
- * @brief Init, step until stopped, close.
+ * @brief Init, step until stopped, close; no signal handlers are installed.
  *
- * The binary stops it from its signal handler; no signal handlers are installed here. Returns
- * 0 after a clean stop, non-zero if the server could not start.
+ * Returns MOGBUS_OK after a clean stop, the failure of the init, or MOGBUS_ERR_IO if a wait failed.
  */
-s32	tcp_server_run(tcp_server_t* server, const tcp_server_options_t* options);
+mogbus_result_t	tcp_server_run(tcp_server_t* server, const tcp_server_options_t* options);
 
 #endif

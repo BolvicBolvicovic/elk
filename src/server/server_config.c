@@ -40,8 +40,7 @@ server_options_from_config(config_t* config, u32 index)
 			.ca_certificate             = srv->tls_ca_certificate[0] ?
 						      srv->tls_ca_certificate : NULL,
 			.require_client_certificate = srv->tls_require_client_certificate,
-			.min_version                = srv->tls_min_version == CONFIG_TLS_VERSION_1_3 ?
-						      NET_TLS_VERSION_1_3 : NET_TLS_VERSION_1_2,
+			.min_version                = srv->tls_min_version,
 			.tls1_2_ciphers             = srv->tls1_2_ciphers[0] ? srv->tls1_2_ciphers : NULL,
 			.tls1_3_ciphersuites        = srv->tls1_3_ciphersuites[0] ?
 						      srv->tls1_3_ciphersuites : NULL,

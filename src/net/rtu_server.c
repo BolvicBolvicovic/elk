@@ -278,7 +278,7 @@ rtu_server_step(rtu_server_t* server, s32 max_wait_ms)
 	u64		now_ms = os_now_ms();
 
 	if (net_stop_requested(server->options.obs, server->stop))
-		return NET_STEP_DONE;
+		return MOGBUS_STEP_DONE;
 
 	rtu_process_gap_due(server, now_ms);
 	rtu_build_poll(server, &pfd, &timeout, now_ms, gap_ms);
@@ -288,16 +288,16 @@ rtu_server_step(rtu_server_t* server, s32 max_wait_ms)
 	{
 		if (os_interrupted() ||
 		    net_poll_gathering(server->options.obs))
-			return NET_STEP_CONTINUE;	/* the caller re-checks stop */
+			return MOGBUS_STEP_CONTINUE;	/* the caller re-checks stop */
 		LOG_WARN("RTU poll failed: %s", os_last_error_text());
-		return NET_STEP_ERROR;
+		return MOGBUS_STEP_ERROR;
 	}
 
 	now_ms = os_now_ms();
 	if (!rtu_handle_revents(server, pfd.revents, now_ms))
-		return NET_STEP_DONE;
+		return MOGBUS_STEP_DONE;
 	rtu_process_gap_due(server, now_ms);
-	return NET_STEP_CONTINUE;
+	return MOGBUS_STEP_CONTINUE;
 }
 
 void
@@ -306,7 +306,7 @@ rtu_server_stop(rtu_server_t* server)
 	server->stop = 1;
 }
 
-s32
+mogbus_result_t
 rtu_server_init(rtu_server_t* server, const rtu_server_options_t* options)
 {
 	memset(server, 0, sizeof(*server));
@@ -318,7 +318,7 @@ rtu_server_init(rtu_server_t* server, const rtu_server_options_t* options)
 	server->pace_tx = server->ctx.char_timing && os_serial_baud(options->fd) == 0;
 	rtu_log_startup(options, rtu_effective_gap_ms(options->frame_gap_ms, options->baud));
 	server->open = true;
-	return 0;
+	return MOGBUS_OK;
 }
 
 void
@@ -330,15 +330,16 @@ rtu_server_close(rtu_server_t* server)
 	LOG_INFO("RTU stopped");
 }
 
-s32
+mogbus_result_t
 rtu_server_run(rtu_server_t* server, const rtu_server_options_t* options)
 {
-	s32 rc = rtu_server_init(server, options);
+	mogbus_result_t	rc = rtu_server_init(server, options);
+	s32		step;
 
-	if (rc != 0)
+	if (rc != MOGBUS_OK)
 		return rc;
-	while ((rc = rtu_server_step(server, -1)) == NET_STEP_CONTINUE)
+	while ((step = rtu_server_step(server, -1)) == MOGBUS_STEP_CONTINUE)
 		;
 	rtu_server_close(server);
-	return rc == NET_STEP_ERROR ? 1 : 0;
+	return step == MOGBUS_STEP_ERROR ? MOGBUS_ERR_IO : MOGBUS_OK;
 }

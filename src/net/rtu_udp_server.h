@@ -52,15 +52,15 @@ struct rtu_udp_server_t
 /**
  * @brief Resets *server and binds the socket.
  *
- * Returns 0, or 2 if it could not start.
+ * Returns MOGBUS_OK, or MOGBUS_ERR_LISTEN if it could not start.
  */
-s32	rtu_udp_server_init(rtu_udp_server_t* server, const rtu_udp_server_options_t* options);
+mogbus_result_t	rtu_udp_server_init(rtu_udp_server_t* server, const rtu_udp_server_options_t* options);
 
 /**
  * @brief One poll iteration, waiting at most max_wait_ms (-1 = until the next delayed response
  *        is due, at most 1 s; 0 = nonblocking).
  *
- * Returns NET_STEP_CONTINUE, or NET_STEP_DONE once rtu_udp_server_stop was called.
+ * Returns MOGBUS_STEP_CONTINUE, or MOGBUS_STEP_DONE once rtu_udp_server_stop was called.
  */
 s32	rtu_udp_server_step(rtu_udp_server_t* server, s32 max_wait_ms);
 
@@ -75,10 +75,10 @@ void	rtu_udp_server_stop(rtu_udp_server_t* server);
 void	rtu_udp_server_close(rtu_udp_server_t* server);
 
 /**
- * @brief Init, step until stopped, close.
+ * @brief Init, step until stopped, close; no signal handlers are installed.
  *
- * Returns 0 after a clean stop, non-zero if the server could not start.
+ * Returns MOGBUS_OK after a clean stop, the failure of the init, or MOGBUS_ERR_IO if a wait failed.
  */
-s32	rtu_udp_server_run(rtu_udp_server_t* server, const rtu_udp_server_options_t* options);
+mogbus_result_t	rtu_udp_server_run(rtu_udp_server_t* server, const rtu_udp_server_options_t* options);
 
 #endif

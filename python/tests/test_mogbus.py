@@ -68,6 +68,16 @@ class VersionTest(unittest.TestCase):
         c = _lib.lib.mogbus_server_options_defaults()
         self.assertEqual(ServerOptions._from_c(c), ServerOptions())
 
+    def test_enums_match_c(self):
+        from mogbus import _lib
+        for s in mogbus.Status:
+            prefix = "MOGBUS_" if s in (mogbus.Status.OK, mogbus.Status.PENDING) else "MOGBUS_ERR_"
+            self.assertEqual(_lib.lib.mogbus_result_name(s), (prefix + s.name).encode())
+        self.assertEqual(_lib.lib.mogbus_result_name(len(mogbus.Status)), b"MOGBUS_RESULT_UNKNOWN")
+        for m in mogbus.Mode:
+            self.assertEqual(_lib.lib.mogbus_mode_name(m), m.name.lower().replace("_", "-").encode())
+        self.assertEqual(_lib.lib.mogbus_mode_name(len(mogbus.Mode)), b"")
+
 
 def header_fields(text, tag):
     """Field names of `struct TAG { ... };` in mogbus.h; nested anonymous structs

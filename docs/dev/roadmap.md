@@ -64,7 +64,7 @@ Today `src/net` is Modbus-specific end to end. The layer order is `server -> net
 transports sit on top of the protocol instead of under it:
 
 - Every server file is one framing times one medium (`tcp`, `rtu`, `ascii`, `rtu-tcp`, `ascii-tcp`,
-  `udp`, `rtu-udp`, `ascii-udp`), and `server_mode_t` enumerates that product. MBAP parsing
+  `udp`, `rtu-udp`, `ascii-udp`), and `mogbus_mode_t` enumerates that product. MBAP parsing
   (`net_mbap_respond`), the RTU framer (`rtu_framer.c`, t3.5 gaps) and ASCII scanning live inside
   the transports.
 - `net_common.h` includes `modbus/mbap.h` and `modbus/ascii.h`; `pending_response_t` is sized by

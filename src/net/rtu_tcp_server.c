@@ -299,7 +299,7 @@ rtu_tcp_server_step(rtu_tcp_server_t* server, s32 max_wait_ms)
 	u64		now_ms = os_now_ms();
 
 	if (net_stop_requested(server->options.obs, server->stop))
-		return NET_STEP_DONE;
+		return MOGBUS_STEP_DONE;
 
 	net_tcp_pool_close_idle(&server->pool, now_ms);
 	for (u32 i = 0; i < ARRAY_COUNT(server->conns); i++)
@@ -315,7 +315,7 @@ rtu_tcp_server_step(rtu_tcp_server_t* server, s32 max_wait_ms)
 	if (max_wait_ms >= 0)
 		timeout = MIN(timeout, max_wait_ms);
 	if (net_poll(server->options.obs, fds, count, timeout) < 0)
-		return NET_STEP_CONTINUE;	/* EINTR: the caller re-checks stop */
+		return MOGBUS_STEP_CONTINUE;	/* EINTR: the caller re-checks stop */
 	now_ms = os_now_ms();
 	net_tcp_pool_close_idle(&server->pool, now_ms);
 	for (u32 i = 0; i < count; i++)
@@ -332,7 +332,7 @@ rtu_tcp_server_step(rtu_tcp_server_t* server, s32 max_wait_ms)
 		}
 		conn_handle_revents(server, conn, revents);
 	}
-	return NET_STEP_CONTINUE;
+	return MOGBUS_STEP_CONTINUE;
 }
 
 void
@@ -341,7 +341,7 @@ rtu_tcp_server_stop(rtu_tcp_server_t* server)
 	server->stop = 1;
 }
 
-s32
+mogbus_result_t
 rtu_tcp_server_init(rtu_tcp_server_t* server, const rtu_tcp_server_options_t* options)
 {
 	memset(server, 0, sizeof(*server));
@@ -366,9 +366,9 @@ rtu_tcp_server_init(rtu_tcp_server_t* server, const rtu_tcp_server_options_t* op
 	}
 
 	if (net_tcp_pool_listen(&server->pool, options->bind_address, options->port) < 0)
-		return 2;
+		return MOGBUS_ERR_LISTEN;
 	rtu_tcp_log_startup(options, server->gap_ms);
-	return 0;
+	return MOGBUS_OK;
 }
 
 void
@@ -381,15 +381,16 @@ rtu_tcp_server_close(rtu_tcp_server_t* server)
 		LOG_INFO("RTU-over-TCP stopped");
 }
 
-s32
+mogbus_result_t
 rtu_tcp_server_run(rtu_tcp_server_t* server, const rtu_tcp_server_options_t* options)
 {
-	s32 rc = rtu_tcp_server_init(server, options);
+	mogbus_result_t	rc = rtu_tcp_server_init(server, options);
+	s32		step;
 
-	if (rc != 0)
+	if (rc != MOGBUS_OK)
 		return rc;
-	while (rtu_tcp_server_step(server, -1) == NET_STEP_CONTINUE)
+	while ((step = rtu_tcp_server_step(server, -1)) == MOGBUS_STEP_CONTINUE)
 		;
 	rtu_tcp_server_close(server);
-	return 0;
+	return step == MOGBUS_STEP_ERROR ? MOGBUS_ERR_IO : MOGBUS_OK;
 }

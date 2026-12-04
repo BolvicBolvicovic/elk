@@ -455,7 +455,7 @@ tcp_server_step(tcp_server_t* server, s32 max_wait_ms)
 	u64		now_ms  = os_now_ms();
 
 	if (net_stop_requested(server->options.obs, server->stop))
-		return NET_STEP_DONE;
+		return MOGBUS_STEP_DONE;
 
 	net_tcp_pool_close_idle(&server->pool, now_ms);
 	close_stalled_handshakes(server, now_ms);
@@ -463,14 +463,14 @@ tcp_server_step(tcp_server_t* server, s32 max_wait_ms)
 	if (max_wait_ms >= 0)
 		timeout = MIN(timeout, max_wait_ms);
 	if (net_poll(server->options.obs, fds, count, timeout) < 0)
-		return NET_STEP_CONTINUE;	/* EINTR: the caller re-checks stop */
+		return MOGBUS_STEP_CONTINUE;	/* EINTR: the caller re-checks stop */
 
 	now_ms = os_now_ms();
 	net_tcp_pool_close_idle(&server->pool, now_ms);
 	close_stalled_handshakes(server, now_ms);
 	for (u32 i = 0; i < count; i++)
 		serve_ready(server, &fds[i], owners[i], now_ms);
-	return NET_STEP_CONTINUE;
+	return MOGBUS_STEP_CONTINUE;
 }
 
 void
@@ -479,7 +479,7 @@ tcp_server_stop(tcp_server_t* server)
 	server->stop = 1;
 }
 
-s32
+mogbus_result_t
 tcp_server_init(tcp_server_t* server, const tcp_server_options_t* options)
 {
 	memset(server, 0, sizeof(*server));
@@ -503,14 +503,14 @@ tcp_server_init(tcp_server_t* server, const tcp_server_options_t* options)
 		if (!net_tls_ctx_init(&server->tls, &options->tls))
 		{
 			LOG_WARN("cannot configure TLS: %s", server->tls.error);
-			return 2;
+			return MOGBUS_ERR_LISTEN;
 		}
 	}
 
 	if (net_tcp_pool_listen(&server->pool, options->bind_address, options->port) < 0)
 	{
 		tcp_server_close(server);
-		return 2;
+		return MOGBUS_ERR_LISTEN;
 	}
 
 	LOG_INFO("listening on %s:%u (%u device%s). Ctrl-C to stop.", options->bind_address,
@@ -520,7 +520,7 @@ tcp_server_init(tcp_server_t* server, const tcp_server_options_t* options)
 			 options->tls.certificate, options->tls.private_key,
 			 options->tls.ca_certificate ? options->tls.ca_certificate : "(none)",
 			 options->tls.require_client_certificate ? "required" : "optional");
-	return 0;
+	return MOGBUS_OK;
 }
 
 void
@@ -534,15 +534,16 @@ tcp_server_close(tcp_server_t* server)
 		LOG_INFO("stopped");
 }
 
-s32
+mogbus_result_t
 tcp_server_run(tcp_server_t* server, const tcp_server_options_t* options)
 {
-	s32 rc = tcp_server_init(server, options);
+	mogbus_result_t	rc = tcp_server_init(server, options);
+	s32		step;
 
-	if (rc != 0)
+	if (rc != MOGBUS_OK)
 		return rc;
-	while (tcp_server_step(server, -1) == NET_STEP_CONTINUE)
+	while ((step = tcp_server_step(server, -1)) == MOGBUS_STEP_CONTINUE)
 		;
 	tcp_server_close(server);
-	return 0;
+	return step == MOGBUS_STEP_ERROR ? MOGBUS_ERR_IO : MOGBUS_OK;
 }

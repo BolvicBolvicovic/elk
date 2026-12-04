@@ -768,7 +768,7 @@ TEST(ProbeEchoesOverTls)
 	/* A plain server on the port: connecting is not enough. */
 	ASSERT_EQ(fx_start(&fixture, MOGBUS_MODE_TCP, false));
 	o.port = fixture.port;
-	ASSERT_EQ(mogbus_probe(&o, 1, 500), MOGBUS_ERR_PROBE);
+	ASSERT_EQ(mogbus_probe(&o, 1, 500), MOGBUS_ERR_IO);
 	ASSERT_EQ(mogbus_last_error(NULL)[0] != '\0');
 	/* With client certificates required the probe has none and only connects. */
 	o.tls_require_client_certificate = true;

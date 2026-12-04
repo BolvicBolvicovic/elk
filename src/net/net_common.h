@@ -5,6 +5,7 @@
 #ifndef NET_COMMON_H
 #define NET_COMMON_H
 
+#include "mogbus.h"
 #include "modbus/ascii.h"
 #include "modbus/mbap.h"
 #include "vlib/c_types.h"
@@ -31,19 +32,6 @@ struct pending_response_t
 	u32	len;
 	u32	sent;
 	u64	due_ms;
-};
-
-/**
- * @brief Result of every X_server_step().
- *
- * The net layer never installs signal handlers; a host stops a server with X_server_stop() and
- * keeps stepping until a non-zero result.
- */
-enum
-{
-	NET_STEP_CONTINUE = 0,
-	NET_STEP_DONE     = 1,	/**< stopped, or the byte-stream peer went away */
-	NET_STEP_ERROR    = 2,	/**< wait failed */
 };
 
 /**

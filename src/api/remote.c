@@ -184,12 +184,12 @@ deliver(remote_t* r, const remote_request_t* req, const u8* reply, u32 len)
 }
 
 static void
-complete(remote_t* r, client_status_t st, const u8* reply, u32 len, u64 now_ms)
+complete(remote_t* r, mogbus_result_t st, const u8* reply, u32 len, u64 now_ms)
 {
-	bool answered = st == CLIENT_OK || st == CLIENT_EXCEPTION;
+	bool answered = st == MOGBUS_OK || st == MOGBUS_ERR_EXCEPTION;
 
 	r->busy = false;
-	if (st == CLIENT_OK &&
+	if (st == MOGBUS_OK &&
 	    !r->current.write)
 	{
 		/* A read of one point answers with a byte count and its data. */
@@ -199,7 +199,7 @@ complete(remote_t* r, client_status_t st, const u8* reply, u32 len, u64 now_ms)
 		    reply[1] != (bit ? 1u : 2u))
 		{
 			client_set_error(r->client, "malformed reply to a read of one point");
-			st       = CLIENT_FRAME;
+			st       = MOGBUS_ERR_FRAME;
 			answered = false;
 		}
 		else
@@ -216,7 +216,7 @@ complete(remote_t* r, client_status_t st, const u8* reply, u32 len, u64 now_ms)
 	}
 	else
 		r->ok = false;
-	if (st == CLIENT_OK)
+	if (st == MOGBUS_OK)
 	{
 		r->replied++;
 		r->error[0] = '\0';
@@ -240,7 +240,7 @@ pump_one(remote_t* r, u64 now_ms)
 	{
 		u8		reply[16];
 		u32		len = 0;
-		client_status_t	st;
+		mogbus_result_t	st;
 
 		if (!r->busy)
 		{
@@ -252,14 +252,14 @@ pump_one(remote_t* r, u64 now_ms)
 			r->sent++;
 			r->busy = true;
 			st = client_begin(r->client, r->current.unit, r->current.pdu, r->current.pdu_len);
-			if (st != CLIENT_OK)
+			if (st != MOGBUS_OK)
 			{
 				complete(r, st, reply, 0, now_ms);
 				continue;
 			}
 		}
 		st = client_step(r->client, reply, sizeof(reply), &len);
-		if (st == CLIENT_PENDING)
+		if (st == MOGBUS_PENDING)
 			return;
 		complete(r, st, reply, len, now_ms);
 	}

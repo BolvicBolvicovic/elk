@@ -6,7 +6,7 @@ Declares a real PLC that point actions and machines can write to and read from.
 
 ```scheme
 (remote "NAME"
-  (mode tcp)               ; tcp, udp, rtu-tcp, rtu-udp, ascii-tcp, ascii-udp, rtu or ascii
+  (mode tcp)               ; tcp, udp, rtu-tcp, rtu-udp, ascii-tcp, ascii-udp, rtu-device or ascii-device
   (host "127.0.0.1")       ; network modes: an IP address
   (port 502)
   (unit-id 1)
@@ -36,7 +36,7 @@ the arguments of the Python `Client`), and their meaning is the same:
 
 | Option | Meaning |
 |---|---|
-| `mode` | Framing and carrier: `tcp` (MBAP), `udp`, `rtu-tcp`, `rtu-udp`, `ascii-tcp`, `ascii-udp`, or a serial line with `rtu` or `ascii` |
+| `mode` | Framing and carrier: `tcp` (MBAP), `udp`, `rtu-tcp`, `rtu-udp`, `ascii-tcp`, `ascii-udp`, or a serial line with `rtu-device` or `ascii-device` (the names of the server modes) |
 | `host`, `port` | Network modes. `host` must be an IP address, because a name would be resolved while the servers wait. `port` is required (802 with `tls`) |
 | `path`, `baud`, `data-bits`, `parity`, `stop-bits` | Serial modes. `path` is required; RTU uses 8 data bits; `parity` is `none`, `even`, `odd`, `mark` or `space` |
 | `unit-id` | The unit the calls ask when they do not name one: 1 to 255 in `tcp` and `udp`, 1 to 247 elsewhere |
@@ -59,9 +59,9 @@ after a failure. Serial lines are not available on Windows.
 - `remote 'NAME' is declared more than once`: names are unique, also against remotes declared in code.
 - `remote 'NAME': a port is required (port N)`: network remotes need a port, except with `tls`.
 - `remote 'NAME': host 'HOST' must be an IP address (a name would be resolved while the servers wait)`: write the address.
-- `remote 'NAME': OPTION is not valid in MODE mode`: for example `path` in `tcp` mode or `port` in `rtu` mode.
+- `remote 'NAME': OPTION is not valid in MODE mode`: for example `path` in `tcp` mode or `port` in `rtu-device` mode.
 - `remote 'NAME': MODE mode needs (path "DEVICE")`: serial modes need the device.
-- `remote 'NAME': rtu mode uses 8 data bits`: RTU frames are 8-bit.
+- `remote 'NAME': rtu-device mode uses 8 data bits`: RTU frames are 8-bit.
 - `remote 'NAME': tls is only valid in tcp mode`: TLS wraps MBAP only.
 - `tls: built without TLS support`: the binary was built with `WITH_TLS=0`.
 
@@ -70,7 +70,7 @@ after a failure. Serial lines are not available on Windows.
 ```scheme
 (remote "plc" (host "10.0.0.20") (port 502) (unit-id 3) (timeout-ms 300) (retries 1))
 
-(remote "drive" (mode rtu) (path "/dev/ttyUSB0") (baud 19200) (parity even) (unit-id 7))
+(remote "drive" (mode rtu-device) (path "/dev/ttyUSB0") (baud 19200) (parity even) (unit-id 7))
 
 (device (unit-id 1)
   (holding 0 (static 0)

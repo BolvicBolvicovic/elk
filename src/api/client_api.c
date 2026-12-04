@@ -19,22 +19,6 @@ impl(mogbus_client_t* c)
 	return (client_t*)c;
 }
 
-static mogbus_result_t
-to_error(client_status_t st)
-{
-	switch (st)
-	{
-		case CLIENT_OK       : return MOGBUS_OK;
-		case CLIENT_NOMEM    : return MOGBUS_ERR_NOMEM;
-		case CLIENT_UNSUPPORTED: return MOGBUS_ERR_UNSUPPORTED;
-		case CLIENT_IO       : return MOGBUS_ERR_IO;
-		case CLIENT_TIMEOUT  : return MOGBUS_ERR_TIMEOUT;
-		case CLIENT_EXCEPTION: return MOGBUS_ERR_EXCEPTION;
-		case CLIENT_FRAME    : return MOGBUS_ERR_FRAME;
-		default              : return MOGBUS_ERR_INVALID;
-	}
-}
-
 mogbus_client_options_t
 mogbus_client_options_defaults(void)
 {
@@ -61,20 +45,7 @@ mogbus_client_open(const mogbus_client_options_t* options, mogbus_client_t** out
 		client_detached_errorf("options are required");
 		return MOGBUS_ERR_INVALID;
 	}
-	switch (options->mode)
-	{
-		case MOGBUS_MODE_TCP         : o.mode = CLIENT_TCP; break;
-		case MOGBUS_MODE_UDP         : o.mode = CLIENT_UDP; break;
-		case MOGBUS_MODE_RTU_TCP     : o.mode = CLIENT_RTU_TCP; break;
-		case MOGBUS_MODE_RTU_UDP     : o.mode = CLIENT_RTU_UDP; break;
-		case MOGBUS_MODE_ASCII_TCP   : o.mode = CLIENT_ASCII_TCP; break;
-		case MOGBUS_MODE_ASCII_UDP   : o.mode = CLIENT_ASCII_UDP; break;
-		case MOGBUS_MODE_RTU_DEVICE  : o.mode = CLIENT_RTU_SERIAL; break;
-		case MOGBUS_MODE_ASCII_DEVICE: o.mode = CLIENT_ASCII_SERIAL; break;
-		default:
-			client_detached_errorf("mode %d is not a client mode", (int)options->mode);
-			return MOGBUS_ERR_INVALID;
-	}
+	o.mode       = options->mode;
 	o.host       = options->host;
 	o.port       = options->port;
 	o.path       = options->path;
@@ -91,7 +62,7 @@ mogbus_client_open(const mogbus_client_options_t* options, mogbus_client_t** out
 	o.tls_key_file    = options->tls_key_file;
 	o.tls_server_name = options->tls_server_name;
 	o.tls_verify      = options->tls_verify;
-	return to_error(client_new(&o, (client_t**)out));
+	return client_new(&o, (client_t**)out);
 }
 
 void
@@ -115,14 +86,14 @@ mogbus_client_last_exception(const mogbus_client_t* client)
 mogbus_result_t
 mogbus_client_connect(mogbus_client_t* client)
 {
-	return to_error(client_connect(impl(client)));
+	return client_connect(impl(client));
 }
 
 /* Sends req and leaves the whole reply PDU (function code first) in reply. */
 static mogbus_result_t
 call(mogbus_client_t* client, u8 unit, const u8* req, u32 req_len, u8* reply, u32* reply_len)
 {
-	return to_error(client_request(impl(client), unit, req, req_len, reply, MODBUS_MAX_PDU, reply_len));
+	return client_request(impl(client), unit, req, req_len, reply, MODBUS_MAX_PDU, reply_len);
 }
 
 /* A malformed or out-of-range call: the message goes to the client like any failure. */

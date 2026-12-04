@@ -33,56 +33,16 @@ static const char READ_ALL_FORMS[] =
 	"                   (apply format #f info)"
 	"                   (object->string info))))))";
 
-static const char* const PARITY_NAMES[] = { "none", "even", "odd", "mark", "space" };
-/** @brief Indexed by every server_mode_t so messages never read past the table. */
-static const char* const MODE_NAMES[] = {
-	[SERVER_MODE_TCP]          = "tcp",
-	[SERVER_MODE_RTU_PTY]      = "rtu-pty",
-	[SERVER_MODE_RTU_DEVICE]   = "rtu-device",
-	[SERVER_MODE_RTU_TCP]      = "rtu-tcp",
-	[SERVER_MODE_ASCII_PTY]    = "ascii-pty",
-	[SERVER_MODE_ASCII_DEVICE] = "ascii-device",
-	[SERVER_MODE_ASCII_TCP]    = "ascii-tcp",
-	[SERVER_MODE_RTU_FD]       = "rtu-fd",
-	[SERVER_MODE_ASCII_FD]     = "ascii-fd",
-	[SERVER_MODE_UDP]          = "udp",
-	[SERVER_MODE_ASCII_UDP]    = "ascii-udp",
-	[SERVER_MODE_RTU_UDP]      = "rtu-udp",
-};
-/** @brief What (mode ...) accepts, in selection order; the _FD modes are host-only. */
-static const char* const CONFIG_MODE_NAMES[] = {
-	"tcp", "rtu-pty", "rtu-device", "rtu-tcp", "ascii-pty", "ascii-device", "ascii-tcp", "udp",
-	"ascii-udp", "rtu-udp",
-};
-static const server_mode_t CONFIG_MODE_VALUES[] = {
-	SERVER_MODE_TCP, SERVER_MODE_RTU_PTY, SERVER_MODE_RTU_DEVICE, SERVER_MODE_RTU_TCP,
-	SERVER_MODE_ASCII_PTY, SERVER_MODE_ASCII_DEVICE, SERVER_MODE_ASCII_TCP, SERVER_MODE_UDP,
-	SERVER_MODE_ASCII_UDP,
-	SERVER_MODE_RTU_UDP,
-};
 #if WITH_TLS
-static const char* const TLS_VERSION_NAMES[] = { "tls1.2", "tls1.3" };
+static const char* const TLS_VERSION_NAMES[] = { [MOGBUS_TLS_1_2] = "tls1.2", [MOGBUS_TLS_1_3] = "tls1.3" };
 #endif
-
-bool
-config_parity_from_name(const char* name, parity_t* out)
-{
-	for (u32 i = 0; i < ARRAY_COUNT(PARITY_NAMES); i++)
-	{
-		if (strcmp(name, PARITY_NAMES[i]) != 0)
-			continue;
-		*out = (parity_t)i;
-		return true;
-	}
-	return false;
-}
 
 static void
 config_server_defaults(config_server_t* srv)
 {
 	memset(srv, 0, sizeof(*srv));
 	strcpy(srv->bind_address, "127.0.0.1");
-	srv->mode              = SERVER_MODE_TCP;
+	srv->mode              = MOGBUS_MODE_TCP;
 	srv->port              = SERVER_DEFAULT_PORT;
 	srv->idle_timeout_ms   = SERVER_DEFAULT_IDLE_TIMEOUT_MS;
 	srv->baud              = SERVER_DEFAULT_BAUD;	/* frame gap 0: auto, derived from baud or the default gap */
@@ -90,7 +50,7 @@ config_server_defaults(config_server_t* srv)
 	srv->parity            = PARITY_NONE;
 	srv->stop_bits         = 1;
 	srv->tls_require_client_certificate = true;
-	srv->tls_min_version   = CONFIG_TLS_VERSION_1_2;
+	srv->tls_min_version   = MOGBUS_TLS_1_2;
 	srv->tls_handshake_timeout_ms = SERVER_DEFAULT_TLS_HANDSHAKE_TIMEOUT_MS;
 }
 
@@ -120,7 +80,7 @@ parse_tls(form_ctx_t* ctx, s7_pointer options, config_server_t* srv)
 	const char*	ciphers = NULL;
 	const char*	ciphersuites = NULL;
 	bool		require_client = true;
-	u32		version = CONFIG_TLS_VERSION_1_2;
+	u32		version = MOGBUS_TLS_1_2;
 	s64		handshake_timeout = SERVER_DEFAULT_TLS_HANDSHAKE_TIMEOUT_MS;
 
 	if (!form_check_keys(ctx, options, keys, ARRAY_COUNT(keys), "tls"))
@@ -179,7 +139,7 @@ parse_tls(form_ctx_t* ctx, s7_pointer options, config_server_t* srv)
 		strcpy(srv->tls1_3_ciphersuites, ciphersuites);
 	srv->tls_enabled               = true;
 	srv->tls_require_client_certificate = require_client;
-	srv->tls_min_version           = (config_tls_version_t)version;
+	srv->tls_min_version           = (mogbus_tls_version_t)version;
 	srv->tls_handshake_timeout_ms  = (u32)handshake_timeout;
 	return true;
 }
@@ -261,9 +221,8 @@ parse_server(form_ctx_t* ctx, s7_pointer form, config_server_t* srv)
 	s64		baud              = srv->baud;
 	s64		data_bits         = srv->data_bits;
 	s64		stop_bits         = srv->stop_bits;
-	u32		parity            = srv->parity;
-	u32		mode              = srv->mode;
-	u32		mode_index        = 0;
+	parity_t	parity            = srv->parity;
+	mogbus_mode_t	mode              = srv->mode;
 	bool		strict_t15        = srv->strict_t15;
 	bool		char_timing       = srv->char_timing;
 	bool		broadcast_execute = srv->broadcast_execute;
@@ -294,64 +253,58 @@ parse_server(form_ctx_t* ctx, s7_pointer form, config_server_t* srv)
 	if (id)
 		strcpy(srv->id, id);
 
-	if (!form_opt_choice(ctx, options, "mode", CONFIG_MODE_NAMES, ARRAY_COUNT(CONFIG_MODE_NAMES),
-			     &mode_index))
+	if (!form_opt_mode(ctx, options, "mode", MODE_CONFIG, &mode))
 		return false;
-	if (!form_is_absent(ctx, form_find(ctx, options, "mode")))
-		mode = CONFIG_MODE_VALUES[mode_index];
 
 	if (!form_opt_string(ctx, options, "path", &path))
 		return false;
 
 	switch (mode)
 	{
-		case SERVER_MODE_TCP:
+		case MOGBUS_MODE_TCP:
 			allowed = tcp_keys;
 			allowed_count = ARRAY_COUNT(tcp_keys);
 			break;
-		case SERVER_MODE_UDP:
+		case MOGBUS_MODE_UDP:
 			allowed = udp_keys;
 			allowed_count = ARRAY_COUNT(udp_keys);
 			break;
-		case SERVER_MODE_ASCII_UDP:
+		case MOGBUS_MODE_ASCII_UDP:
 			allowed = ascii_udp_keys;
 			allowed_count = ARRAY_COUNT(ascii_udp_keys);
 			break;
-		case SERVER_MODE_RTU_UDP:
+		case MOGBUS_MODE_RTU_UDP:
 			allowed = rtu_udp_keys;
 			allowed_count = ARRAY_COUNT(rtu_udp_keys);
 			break;
-		case SERVER_MODE_ASCII_TCP:
+		case MOGBUS_MODE_ASCII_TCP:
 			allowed = ascii_tcp_keys;
 			allowed_count = ARRAY_COUNT(ascii_tcp_keys);
 			break;
-		case SERVER_MODE_RTU_TCP:
+		case MOGBUS_MODE_RTU_TCP:
 			allowed = rtu_tcp_keys;
 			allowed_count = ARRAY_COUNT(rtu_tcp_keys);
 			break;
-		case SERVER_MODE_RTU_PTY:
-		case SERVER_MODE_RTU_DEVICE:
+		case MOGBUS_MODE_RTU_PTY:
+		case MOGBUS_MODE_RTU_DEVICE:
 			allowed = rtu_serial_keys;
 			allowed_count = ARRAY_COUNT(rtu_serial_keys);
 			break;
-		case SERVER_MODE_ASCII_PTY:
-		case SERVER_MODE_ASCII_DEVICE:
+		case MOGBUS_MODE_ASCII_PTY:
+		case MOGBUS_MODE_ASCII_DEVICE:
 			allowed = ascii_keys;
 			allowed_count = ARRAY_COUNT(ascii_keys);
 			break;
-		case SERVER_MODE_RTU_FD:
-		case SERVER_MODE_ASCII_FD:
-			break;	/* host-only modes; MODE_NAMES never yields them */
+		case MOGBUS_MODE_RTU_FD:
+		case MOGBUS_MODE_ASCII_FD:
+			break;	/* host-only modes; MODE_CONFIG never yields them */
 	}
 	/* ASCII never executes broadcasts; call that out instead of relying on the
 	 * generic mode check below. */
-	if ((mode == SERVER_MODE_ASCII_PTY ||
-	     mode == SERVER_MODE_ASCII_DEVICE ||
-	     mode == SERVER_MODE_ASCII_TCP ||
-	     mode == SERVER_MODE_ASCII_UDP) &&
+	if (mode_is(mode, MODE_ASCII) &&
 	    !form_is_absent(ctx, form_find(ctx, options, "broadcast-execute")))
 		return form_fail(ctx, "server: broadcast-execute is not valid in %s mode (ASCII never executes unit-0 broadcasts)",
-				 MODE_NAMES[mode]);
+				 mogbus_mode_name(mode));
 
 	/* Check presence, not value: even a default-valued option is rejected when
 	 * the mode does not support it. (path) has its own required/forbidden checks below. */
@@ -372,7 +325,7 @@ parse_server(form_ctx_t* ctx, s7_pointer form, config_server_t* srv)
 			break;
 		}
 		if (!supported)
-			return form_fail(ctx, "server: %s is not valid in %s mode", keys[i], MODE_NAMES[mode]);
+			return form_fail(ctx, "server: %s is not valid in %s mode", keys[i], mogbus_mode_name(mode));
 	}
 
 #if WITH_TLS
@@ -416,7 +369,7 @@ parse_server(form_ctx_t* ctx, s7_pointer form, config_server_t* srv)
 
 	if (char_timing &&
 	    baud == 0 &&
-	    mode == SERVER_MODE_RTU_PTY)
+	    mode == MOGBUS_MODE_RTU_PTY)
 		return form_fail(ctx, "server: char-timing needs (baud N) in rtu-pty mode");
 
 	if (!form_opt_bool(ctx, options, "broadcast-execute", &broadcast_execute))
@@ -425,7 +378,7 @@ parse_server(form_ctx_t* ctx, s7_pointer form, config_server_t* srv)
 	if (!form_opt_int(ctx, options, "data-bits", 7, 8, &data_bits))
 		return false;
 
-	if (!form_opt_choice(ctx, options, "parity", PARITY_NAMES, ARRAY_COUNT(PARITY_NAMES), &parity))
+	if (!form_opt_parity(ctx, options, "parity", &parity))
 		return false;
 
 	if (!form_opt_int(ctx, options, "stop-bits", 1, 2, &stop_bits))
@@ -443,13 +396,12 @@ parse_server(form_ctx_t* ctx, s7_pointer form, config_server_t* srv)
 		return form_fail(ctx, "server: bind address '%s' is not an IPv4 or IPv6 address or a host name "
 				 "(letters, digits, '.', '-' and '_')", bind);
 
-	if ((mode == SERVER_MODE_RTU_DEVICE || mode == SERVER_MODE_ASCII_DEVICE) &&
+	if (mode_is(mode, MODE_SERIAL) &&
 	    !path)
 		return form_fail(ctx, "server: (path ...) is required in rtu-device and ascii-device modes");
 
 	if (path &&
-	    mode != SERVER_MODE_RTU_DEVICE &&
-	    mode != SERVER_MODE_ASCII_DEVICE)
+	    !mode_is(mode, MODE_SERIAL))
 		return form_fail(ctx, "server: (path ...) is only valid in rtu-device and ascii-device modes");
 
 	if (path && strlen(path) >= SERVER_PATH_MAX)
@@ -460,11 +412,11 @@ parse_server(form_ctx_t* ctx, s7_pointer form, config_server_t* srv)
 	if (path)
 		strcpy(srv->path, path);
 
-	srv->mode              = (server_mode_t)mode;
+	srv->mode              = mode;
 	srv->port              = (u16)(srv->tls_enabled && !port_given ? CONFIG_DEFAULT_TLS_PORT : port);
 	if (srv->http_enabled &&
 	    srv->http_port == srv->port &&
-	    (mode == SERVER_MODE_TCP || mode == SERVER_MODE_RTU_TCP || mode == SERVER_MODE_ASCII_TCP))
+	    mode_is(mode, MODE_TCP))
 		return form_fail(ctx, "http: port %u is already the Modbus server port", srv->port);
 	srv->seed              = (u32)seed;
 	srv->idle_timeout_ms   = (u32)idle;
@@ -475,7 +427,7 @@ parse_server(form_ctx_t* ctx, s7_pointer form, config_server_t* srv)
 	srv->char_timing       = char_timing;
 	srv->broadcast_execute = broadcast_execute;
 	srv->data_bits         = (u32)data_bits;
-	srv->parity            = (parity_t)parity;
+	srv->parity            = parity;
 	srv->stop_bits         = (u32)stop_bits;
 	return true;
 }
@@ -526,9 +478,7 @@ check_server_devices(form_ctx_t* ctx, const config_t* config)
 		const device_t*		devs[SERVER_MAX_DEVICES];
 		u32			n = server_devices(config, s, devs);
 		const device_t*		any = NULL;
-		bool			tcp_like = srv->mode == SERVER_MODE_TCP ||
-						   srv->mode == SERVER_MODE_RTU_TCP ||
-						   srv->mode == SERVER_MODE_ASCII_TCP;
+		bool			tcp_like = mode_is(srv->mode, MODE_TCP);
 
 		if (n == 0)
 			return form_fail(ctx, "server '%s' serves no device; add (servers \"%s\") to a device",
@@ -561,22 +511,20 @@ check_server_devices(form_ctx_t* ctx, const config_t* config)
 			bool		base_disconnect =
 				(dev->faults.present & FAULT_BIT(FAULT_DISCONNECT)) != 0;
 
-			if (srv->mode != SERVER_MODE_TCP &&
-			    srv->mode != SERVER_MODE_UDP &&
+			if (!mode_is(srv->mode, MODE_MBAP) &&
 			    (id == 0 || id > 247))
 				return form_fail(ctx, "device '%s': unit-id %u is not valid for RTU/ASCII (allowed: 1-247; 0 is broadcast, 248-255 reserved)",
 						 dev->name, id);
-			if ((srv->mode == SERVER_MODE_TCP ||
-			     srv->mode == SERVER_MODE_UDP) &&
+			if (mode_is(srv->mode, MODE_MBAP) &&
 			    (base_checksum ||
 			     device_machine_corrupt_mode_present(dev, FAULT_CORRUPT_CHECKSUM)))
 				return form_fail(ctx, "device '%s': corrupt mode checksum is not valid in %s mode (MBAP frames have no checksum)",
-						 dev->name, MODE_NAMES[srv->mode]);
+						 dev->name, mogbus_mode_name(srv->mode));
 			if (!tcp_like &&
 			    (base_disconnect ||
 			     device_machine_fault_present(dev, FAULT_DISCONNECT)))
 				return form_fail(ctx, "device '%s': (fault (kind disconnect)) is not valid in %s mode (TCP-like transports only)",
-						 dev->name, MODE_NAMES[srv->mode]);
+						 dev->name, mogbus_mode_name(srv->mode));
 		}
 	}
 	return true;
@@ -604,28 +552,12 @@ server_listeners(const config_server_t* srv, struct listener_t* out)
 {
 	u32 n = 0;
 
-	switch (srv->mode)
-	{
-		case SERVER_MODE_TCP:
-		case SERVER_MODE_RTU_TCP:
-		case SERVER_MODE_ASCII_TCP:
-			out[n++] = (struct listener_t){ LISTEN_TCP, srv->bind_address, srv->port };
-			break;
-		case SERVER_MODE_UDP:
-		case SERVER_MODE_RTU_UDP:
-		case SERVER_MODE_ASCII_UDP:
-			out[n++] = (struct listener_t){ LISTEN_UDP, srv->bind_address, srv->port };
-			break;
-		case SERVER_MODE_RTU_DEVICE:
-		case SERVER_MODE_ASCII_DEVICE:
-			out[n++] = (struct listener_t){ LISTEN_SERIAL, srv->path, 0 };
-			break;
-		case SERVER_MODE_RTU_PTY:
-		case SERVER_MODE_ASCII_PTY:
-		case SERVER_MODE_RTU_FD:
-		case SERVER_MODE_ASCII_FD:
-			break;
-	}
+	if (mode_is(srv->mode, MODE_TCP))
+		out[n++] = (struct listener_t){ LISTEN_TCP, srv->bind_address, srv->port };
+	else if (mode_is(srv->mode, MODE_UDP))
+		out[n++] = (struct listener_t){ LISTEN_UDP, srv->bind_address, srv->port };
+	else if (mode_is(srv->mode, MODE_SERIAL))
+		out[n++] = (struct listener_t){ LISTEN_SERIAL, srv->path, 0 };
 	if (srv->http_enabled)
 		out[n++] = (struct listener_t){ LISTEN_TCP, srv->http_bind_address, srv->http_port };
 	return n;

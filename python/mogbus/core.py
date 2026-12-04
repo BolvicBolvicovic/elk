@@ -206,7 +206,7 @@ class ClockField(enum.IntEnum):
 
 
 class Mode(enum.IntEnum):
-    """@brief The transport a server uses. The names are the config's mode names (`"rtu-tcp"` is `RTU_TCP`).
+    """@brief The transport of a server, a client or a remote. The names are the config's mode names (`"rtu-tcp"` is `RTU_TCP`).
     """
     ## Modbus TCP (MBAP), optionally TLS.
     TCP = 0
@@ -289,7 +289,8 @@ class CorruptMode(enum.IntEnum):
 
 
 class Status(enum.IntEnum):
-    """@brief Why a call of the C library failed; see MogbusError.status.
+    """@brief Why a call of the C library failed; see MogbusError.status. Every part of the library (servers,
+    clients, probes, the frame decoder) reports one of these codes; result_name() gives the C constant's name.
     """
     ## No error.
     OK = 0
@@ -301,20 +302,20 @@ class Status(enum.IntEnum):
     LISTEN = 3
     ## A config file could not be read or is invalid.
     CONFIG = 4
-    ## The library was built without config support.
+    ## Not in this build or on this platform: config support, TLS, serial lines.
     UNSUPPORTED = 5
-    ## The context arena is exhausted.
+    ## The memory is exhausted (an arena, or the output buffer of decode_frame()).
     NOMEM = 6
-    ## A probe could not connect, send or get a valid reply.
-    PROBE = 7
-    ## A client could not connect, send or receive, or the server closed the connection.
-    IO = 8
-    ## A client got no reply within its timeout (after the retries).
-    TIMEOUT = 9
+    ## Connect, send, receive or wait failed, or the peer closed the connection (clients, probe()).
+    IO = 7
+    ## No reply within the timeout (after the retries).
+    TIMEOUT = 8
     ## A client got a Modbus exception reply; see ModbusException.
-    EXCEPTION = 10
-    ## A client got a malformed reply, or one that does not answer the request (mogbus_decode_frame(): a malformed frame, which decode_frame() reports in its result instead).
-    FRAME = 11
+    EXCEPTION = 9
+    ## A malformed reply, or one that does not answer the request (mogbus_decode_frame(): a malformed frame, which decode_frame() reports in its result instead).
+    FRAME = 10
+    ## Not an error: a stepwise operation is not finished yet (internal; no call returns it).
+    PENDING = 11
 
 
 class LogLevel(enum.IntEnum):

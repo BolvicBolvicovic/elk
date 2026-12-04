@@ -65,18 +65,18 @@ rtu_udp_server_step(rtu_udp_server_t* server, s32 max_wait_ms)
 	u64		now_ms  = os_now_ms();
 
 	if (net_stop_requested(server->options.obs, server->stop))
-		return NET_STEP_DONE;
+		return MOGBUS_STEP_DONE;
 
 	net_udp_flush_due(&server->udp, now_ms);
 	net_udp_poll_timeout(&server->udp, now_ms, &timeout);
 	if (max_wait_ms >= 0)
 		timeout = MIN(timeout, max_wait_ms);
 	if (net_poll(server->options.obs, &pfd, 1, timeout) < 0)
-		return NET_STEP_CONTINUE;	/* EINTR: the caller re-checks stop */
+		return MOGBUS_STEP_CONTINUE;	/* EINTR: the caller re-checks stop */
 
 	net_udp_flush_due(&server->udp, os_now_ms());
 	if (!(pfd.revents & OS_WAIT_IN))
-		return NET_STEP_CONTINUE;
+		return MOGBUS_STEP_CONTINUE;
 	for (u32 i = 0; i < NET_UDP_MAX_BURST; i++)
 	{
 		u8		buf[MODBUS_RTU_MAX_FRAME];
@@ -90,7 +90,7 @@ rtu_udp_server_step(rtu_udp_server_t* server, s32 max_wait_ms)
 		else
 			net_obs_rejected(server->options.obs);
 	}
-	return NET_STEP_CONTINUE;
+	return MOGBUS_STEP_CONTINUE;
 }
 
 void
@@ -99,7 +99,7 @@ rtu_udp_server_stop(rtu_udp_server_t* server)
 	server->stop = 1;
 }
 
-s32
+mogbus_result_t
 rtu_udp_server_init(rtu_udp_server_t* server, const rtu_udp_server_options_t* options)
 {
 	memset(server, 0, sizeof(*server));
@@ -108,11 +108,11 @@ rtu_udp_server_init(rtu_udp_server_t* server, const rtu_udp_server_options_t* op
 	rtu_framer_init(&server->framer);
 	rng_seed(&server->rng, options->seed);
 	if (net_udp_open(&server->udp, options->bind_address, options->port) < 0)
-		return 2;
+		return MOGBUS_ERR_LISTEN;
 
 	LOG_INFO("RTU-over-UDP listening on %s:%u (%u device%s). Ctrl-C to stop.", options->bind_address,
 		 options->port, options->device_count, options->device_count == 1 ? "" : "s");
-	return 0;
+	return MOGBUS_OK;
 }
 
 void
@@ -125,15 +125,16 @@ rtu_udp_server_close(rtu_udp_server_t* server)
 		LOG_INFO("RTU-over-UDP stopped");
 }
 
-s32
+mogbus_result_t
 rtu_udp_server_run(rtu_udp_server_t* server, const rtu_udp_server_options_t* options)
 {
-	s32 rc = rtu_udp_server_init(server, options);
+	mogbus_result_t	rc = rtu_udp_server_init(server, options);
+	s32		step;
 
-	if (rc != 0)
+	if (rc != MOGBUS_OK)
 		return rc;
-	while (rtu_udp_server_step(server, -1) == NET_STEP_CONTINUE)
+	while ((step = rtu_udp_server_step(server, -1)) == MOGBUS_STEP_CONTINUE)
 		;
 	rtu_udp_server_close(server);
-	return 0;
+	return step == MOGBUS_STEP_ERROR ? MOGBUS_ERR_IO : MOGBUS_OK;
 }

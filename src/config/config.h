@@ -14,9 +14,7 @@
 #include "os/os_serial.h"
 #include <stdbool.h>
 
-typedef enum config_tls_version_t config_tls_version_t;
 typedef struct config_t config_t;
-typedef enum config_remote_mode_t config_remote_mode_t;
 typedef struct config_remote_t config_remote_t;
 /** @brief One (server ...) section; defined inside config_t. */
 typedef struct config_server_t config_server_t;
@@ -24,31 +22,11 @@ typedef struct config_server_t config_server_t;
 #define CONFIG_DEFAULT_FRAME_GAP_MS	20	/**< fallback when baud is unknown and no explicit gap is set */
 #define CONFIG_DEFAULT_TLS_PORT		802	/**< IANA mbap-s; plaintext TCP stays on 1502 */
 
-/** @brief Minimum TLS version accepted by a TLS-enabled TCP server. */
-enum config_tls_version_t
-{
-	CONFIG_TLS_VERSION_1_2,
-	CONFIG_TLS_VERSION_1_3,
-};
-
-/** @brief Framing and carrier of a (remote ...); the values match the client's modes. */
-enum config_remote_mode_t
-{
-	CONFIG_REMOTE_TCP,
-	CONFIG_REMOTE_UDP,
-	CONFIG_REMOTE_RTU_TCP,
-	CONFIG_REMOTE_RTU_UDP,
-	CONFIG_REMOTE_ASCII_TCP,
-	CONFIG_REMOTE_ASCII_UDP,
-	CONFIG_REMOTE_RTU,
-	CONFIG_REMOTE_ASCII,
-};
-
 /** @brief One (remote "NAME" ...): the PLC mogbus is the master of, with the client settings. */
 struct config_remote_t
 {
 	char		name[REMOTE_NAME_MAX];
-	config_remote_mode_t mode;
+	mogbus_mode_t	mode;			/**< a client mode (util/mode.h MODE_CLIENT) */
 	char		host[256];		/**< "" = 127.0.0.1 */
 	u16		port;			/**< 0 is 802 with TLS */
 	char		path[128];		/**< serial modes */
@@ -82,7 +60,7 @@ struct config_t
 	struct config_server_t
 	{
 		char		id[SERVER_ID_MAX];	/**< (id "NAME"); "" = unnamed (only with a single server) */
-		server_mode_t	mode;
+		mogbus_mode_t	mode;
 		char		bind_address[SERVER_BIND_MAX];
 		char		path[SERVER_PATH_MAX];
 		u16		port;
@@ -109,7 +87,7 @@ struct config_t
 		char		tls_private_key[SERVER_TLS_PATH_MAX];
 		char		tls_ca_certificate[SERVER_TLS_PATH_MAX];
 		bool		tls_require_client_certificate;
-		config_tls_version_t tls_min_version;
+		mogbus_tls_version_t tls_min_version;
 		char		tls1_2_ciphers[SERVER_TLS_CIPHER_MAX];
 		char		tls1_3_ciphersuites[SERVER_TLS_CIPHER_MAX];
 	} servers[SERVER_MAX_SERVERS];
@@ -119,9 +97,6 @@ struct config_t
 	config_remote_t	remotes[REMOTE_MAX];	/**< in file order; actions name them by index (the first is `remote_base`) */
 	u32		remote_base;		/**< remotes the context already had: the file's remotes follow them */
 };
-
-/** @brief Maps a parity name to its enum value. */
-bool		config_parity_from_name(const char* name, parity_t* out);
 
 /**
  * @brief Reads Scheme config text (the bytes of a config file, NUL-terminated).

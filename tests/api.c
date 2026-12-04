@@ -63,6 +63,26 @@ TEST(ApiVersionAndDefaults)
 	mogbus_destroy(NULL);
 }
 
+TEST(ApiResultAndModeNames)
+{
+	mogbus_client_options_t	c = mogbus_client_options_defaults();
+	mogbus_client_t*	client = NULL;
+
+	ASSERT_EQ(mogbus_result_name(MOGBUS_OK), "MOGBUS_OK");
+	ASSERT_EQ(mogbus_result_name(MOGBUS_ERR_TIMEOUT), "MOGBUS_ERR_TIMEOUT");
+	ASSERT_EQ(mogbus_result_name(MOGBUS_PENDING), "MOGBUS_PENDING");
+	ASSERT_EQ(mogbus_result_name((mogbus_result_t)-1), "MOGBUS_RESULT_UNKNOWN");
+	ASSERT_EQ(mogbus_result_name((mogbus_result_t)(MOGBUS_PENDING + 1)), "MOGBUS_RESULT_UNKNOWN");
+	ASSERT_EQ(mogbus_mode_name(MOGBUS_MODE_TCP), "tcp");
+	ASSERT_EQ(mogbus_mode_name(MOGBUS_MODE_RTU_DEVICE), "rtu-device");
+	ASSERT_EQ(mogbus_mode_name(MOGBUS_MODE_RTU_UDP), "rtu-udp");
+	ASSERT_EQ(mogbus_mode_name((mogbus_mode_t)(MOGBUS_MODE_RTU_UDP + 1)), "");
+	/* A server-only mode is not a client mode. */
+	c.mode = MOGBUS_MODE_RTU_PTY;
+	ASSERT_EQ(mogbus_client_open(&c, &client), MOGBUS_ERR_INVALID);
+	ASSERT_EQ(client == NULL && strstr(mogbus_last_error(NULL), "not a client mode") != NULL);
+}
+
 TEST(ApiCharTimingIsValidated)
 {
 	mogbus_t*		ctx = NULL;

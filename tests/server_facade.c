@@ -53,7 +53,7 @@ TEST(ServerFacadeTcpServesOneRequestThenStops)
 	device_t*	dev   = ts_make_holding_device(arena, 1, 0x1234);
 	server_t*	s     = ARENA_PUSH_ARRAY_ALIGNED(arena, server_t, 1, _Alignof(server_t));
 	server_options_t o = {
-		.mode = SERVER_MODE_TCP,
+		.mode = MOGBUS_MODE_TCP,
 		.bind_address = "127.0.0.1",
 		.port = ts_free_port(),
 		.seed = 1,
@@ -66,7 +66,7 @@ TEST(ServerFacadeTcpServesOneRequestThenStops)
 
 	DEFER(ts_defer_arena_release, &arena);
 	ASSERT_EQ(dev != NULL && o.port != 0);
-	ASSERT_EQ(server_init(s, &o), 0);
+	ASSERT_EQ(server_init(s, &o), MOGBUS_OK);
 	DEFER(facade_close, s);
 	ASSERT_EQ(server_pty_name(s), NULL);
 	fd = ts_connect_loopback(o.port, AF_INET, 1000);
@@ -79,17 +79,17 @@ TEST(ServerFacadeTcpServesOneRequestThenStops)
 	ASSERT_EQ(resp[2] == 0x12 && resp[3] == 0x34);
 
 	server_stop(s);
-	ASSERT_EQ(server_step(s, 0), NET_STEP_DONE);
+	ASSERT_EQ(server_step(s, 0), MOGBUS_STEP_DONE);
 	server_close(s);
 	server_close(s);
 	ts_defer_close_fd(&fd);
 
 	/* The listener is gone: the port can be taken again, and a busy port reports 2. */
-	ASSERT_EQ(server_init(s, &o), 0);
+	ASSERT_EQ(server_init(s, &o), MOGBUS_OK);
 	{
 		server_t other;
 
-		ASSERT_EQ(server_init(&other, &o), 2);
+		ASSERT_EQ(server_init(&other, &o), MOGBUS_ERR_LISTEN);
 	}
 }
 
@@ -98,13 +98,13 @@ TEST(ServerFacadeServesAnExistingFdInRtuAndAsciiModes)
 {
 	arena_t*	arena = ARENA_ALLOC();
 	device_t*	dev   = ts_make_holding_device(arena, 3, 0xABCD);
-	static const server_mode_t modes[] = { SERVER_MODE_RTU_FD, SERVER_MODE_ASCII_FD };
+	static const mogbus_mode_t modes[] = { MOGBUS_MODE_RTU_FD, MOGBUS_MODE_ASCII_FD };
 
 	DEFER(ts_defer_arena_release, &arena);
 	ASSERT_EQ(dev != NULL);
 	for (u32 i = 0; i < 2; i++)
 	{
-		bool		ascii = modes[i] == SERVER_MODE_ASCII_FD;
+		bool		ascii = modes[i] == MOGBUS_MODE_ASCII_FD;
 		int		pair[2];
 		server_t*	s = ARENA_PUSH_ARRAY_ALIGNED(arena, server_t, 1, _Alignof(server_t));
 		server_options_t o = {
@@ -123,7 +123,7 @@ TEST(ServerFacadeServesAnExistingFdInRtuAndAsciiModes)
 		DEFER(ts_defer_close_fd, &pair[0]);
 		DEFER(ts_defer_close_fd, &pair[1]);
 		o.fd = pair[1];
-		ASSERT_EQ(server_init(s, &o), 0);
+		ASSERT_EQ(server_init(s, &o), MOGBUS_OK);
 		DEFER(facade_close, s);
 		ASSERT_EQ(server_pty_name(s), NULL);
 		sent = ascii ? ts_ascii_send(pair[0], 3, READ_HOLDING, sizeof(READ_HOLDING), true) :
@@ -137,7 +137,7 @@ TEST(ServerFacadeServesAnExistingFdInRtuAndAsciiModes)
 		ASSERT_EQ(addr == 3 && len == 4 && resp[2] == 0xAB && resp[3] == 0xCD);
 
 		server_stop(s);
-		ASSERT_EQ(server_serve(s), 0);	/* returns at once, closes */
+		ASSERT_EQ(server_serve(s), MOGBUS_OK);	/* returns at once, closes */
 		/* The fd stays the host's: the peer sees no EOF until the host closes it. */
 		ASSERT_EQ(write(pair[1], "x", 1), 1);
 	}
@@ -152,7 +152,7 @@ TEST(ServerFacadeOpensPtyAndReportsSlaveName)
 	server_t*	s     = ARENA_PUSH_ARRAY_ALIGNED(arena, server_t, 1, _Alignof(server_t));
 	server_t	other;
 	server_options_t o = {
-		.mode = SERVER_MODE_RTU_PTY,
+		.mode = MOGBUS_MODE_RTU_PTY,
 		.stop_bits = 1,
 		.devices = &dev,
 		.device_count = 1,
@@ -161,26 +161,26 @@ TEST(ServerFacadeOpensPtyAndReportsSlaveName)
 
 	DEFER(ts_defer_arena_release, &arena);
 	ASSERT_EQ(dev != NULL);
-	ASSERT_EQ(server_init(s, &o), 0);
+	ASSERT_EQ(server_init(s, &o), MOGBUS_OK);
 	DEFER(facade_close, s);
 	name = server_pty_name(s);
 	ASSERT_EQ(name != NULL && strncmp(name, "/dev/pts/", 9) == 0);
 	ASSERT_EQ(access(name, F_OK), 0);
-	ASSERT_EQ(server_step(s, 0), NET_STEP_CONTINUE);
+	ASSERT_EQ(server_step(s, 0), MOGBUS_STEP_CONTINUE);
 	server_close(s);
 	server_close(s);
 	ASSERT_EQ(server_pty_name(s), NULL);
 
-	o.mode = SERVER_MODE_ASCII_DEVICE;
+	o.mode = MOGBUS_MODE_ASCII_DEVICE;
 	o.path = "/nonexistent/mogbus-tty";
 	o.data_bits = 8;
-	ASSERT_EQ(server_init(&other, &o), 1);
+	ASSERT_EQ(server_init(&other, &o), MOGBUS_ERR_SERIAL);
 }
 #endif
 
 TEST(ServerFacadeCheckTlsOnlyValidatesWhenEnabled)
 {
-	server_options_t o = { .mode = SERVER_MODE_TCP };
+	server_options_t o = { .mode = MOGBUS_MODE_TCP };
 	net_tls_ctx_t	tls;
 
 	memset(&tls, 0, sizeof(tls));
@@ -203,7 +203,7 @@ TEST(ServerOptionsFromConfigMapsEachTransport)
 			    "(idle-timeout-ms 500)) (device (unit-id 4) (holding 0))",
 			    &c, err, sizeof(err)));
 	o = server_options_from_config(&c, 0);
-	ASSERT_EQ(o.mode == SERVER_MODE_TCP && o.port == 1777 && o.seed == 9);
+	ASSERT_EQ(o.mode == MOGBUS_MODE_TCP && o.port == 1777 && o.seed == 9);
 	ASSERT_EQ(strcmp(o.bind_address, "0.0.0.0") == 0 && o.idle_timeout_ms == 500);
 	ASSERT_EQ(!o.tls_enabled && o.fd == -1);
 	ASSERT_EQ(o.device_count == 1 && o.devices == c.devices && o.devices[0]->unit_id == 4);
@@ -213,7 +213,7 @@ TEST(ServerOptionsFromConfigMapsEachTransport)
 			    "(broadcast-execute on)) (device (unit-id 1) (holding 0))",
 			    &c, err, sizeof(err)));
 	o = server_options_from_config(&c, 0);
-	ASSERT_EQ(o.mode == SERVER_MODE_RTU_TCP && o.port == 1888 && o.baud == 19200);
+	ASSERT_EQ(o.mode == MOGBUS_MODE_RTU_TCP && o.port == 1888 && o.baud == 19200);
 	ASSERT_EQ(o.frame_gap_ms == 7 && o.broadcast_execute);
 
 	memset(&c, 0, sizeof(c));
@@ -221,19 +221,19 @@ TEST(ServerOptionsFromConfigMapsEachTransport)
 			    "(parity even) (stop-bits 2) (strict-t15 on)) "
 			    "(device (unit-id 1) (holding 0))", &c, err, sizeof(err)));
 	o = server_options_from_config(&c, 0);
-	ASSERT_EQ(o.mode == SERVER_MODE_RTU_DEVICE && strcmp(o.path, "/dev/ttyS9") == 0);
+	ASSERT_EQ(o.mode == MOGBUS_MODE_RTU_DEVICE && strcmp(o.path, "/dev/ttyS9") == 0);
 	ASSERT_EQ(o.baud == 9600 && o.parity == PARITY_EVEN && o.stop_bits == 2 && o.strict_t15);
 
 	memset(&c, 0, sizeof(c));
 	ASSERT_EQ(ts_load_config_text("(server (mode ascii-device) (path \"/dev/ttyS8\") (data-bits 7) "
 			    "(parity even)) (device (unit-id 1) (holding 0))", &c, err, sizeof(err)));
 	o = server_options_from_config(&c, 0);
-	ASSERT_EQ(o.mode == SERVER_MODE_ASCII_DEVICE && o.data_bits == 7 && o.parity == PARITY_EVEN);
+	ASSERT_EQ(o.mode == MOGBUS_MODE_ASCII_DEVICE && o.data_bits == 7 && o.parity == PARITY_EVEN);
 
 	memset(&c, 0, sizeof(c));
 	ASSERT_EQ(ts_load_config_text("(server (mode ascii-tcp) (port 1999)) (device (unit-id 1) (holding 0))",
 			    &c, err, sizeof(err)));
 	o = server_options_from_config(&c, 0);
-	ASSERT_EQ(o.mode == SERVER_MODE_ASCII_TCP && o.port == 1999);
+	ASSERT_EQ(o.mode == MOGBUS_MODE_ASCII_TCP && o.port == 1999);
 }
 #endif

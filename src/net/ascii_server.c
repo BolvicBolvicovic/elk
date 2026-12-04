@@ -280,7 +280,7 @@ ascii_server_step(ascii_server_t* server, s32 max_wait_ms)
 	u64		now_ms = os_now_ms();
 
 	if (net_stop_requested(server->options.obs, server->stop))
-		return NET_STEP_DONE;
+		return MOGBUS_STEP_DONE;
 
 	ascii_build_poll(server, &pfd, &timeout, now_ms);
 	if (max_wait_ms >= 0)
@@ -289,13 +289,13 @@ ascii_server_step(ascii_server_t* server, s32 max_wait_ms)
 	{
 		if (os_interrupted() ||
 		    net_poll_gathering(server->options.obs))
-			return NET_STEP_CONTINUE;	/* the caller re-checks stop */
+			return MOGBUS_STEP_CONTINUE;	/* the caller re-checks stop */
 		LOG_WARN("ASCII poll failed: %s", os_last_error_text());
-		return NET_STEP_ERROR;
+		return MOGBUS_STEP_ERROR;
 	}
 	now_ms = os_now_ms();
 	return ascii_handle_revents(server, pfd.revents, now_ms) ?
-	       NET_STEP_CONTINUE : NET_STEP_DONE;
+	       MOGBUS_STEP_CONTINUE : MOGBUS_STEP_DONE;
 }
 
 void
@@ -304,7 +304,7 @@ ascii_server_stop(ascii_server_t* server)
 	server->stop = 1;
 }
 
-s32
+mogbus_result_t
 ascii_server_init(ascii_server_t* server, const ascii_server_options_t* options)
 {
 	memset(server, 0, sizeof(*server));
@@ -312,7 +312,7 @@ ascii_server_init(ascii_server_t* server, const ascii_server_options_t* options)
 	rng_seed(&server->rng, options->seed);
 	ascii_log_startup(options);
 	server->open = true;
-	return 0;
+	return MOGBUS_OK;
 }
 
 void
@@ -324,15 +324,16 @@ ascii_server_close(ascii_server_t* server)
 	LOG_INFO("ASCII stopped");
 }
 
-s32
+mogbus_result_t
 ascii_server_run(ascii_server_t* server, const ascii_server_options_t* options)
 {
-	s32 rc = ascii_server_init(server, options);
+	mogbus_result_t	rc = ascii_server_init(server, options);
+	s32		step;
 
-	if (rc != 0)
+	if (rc != MOGBUS_OK)
 		return rc;
-	while ((rc = ascii_server_step(server, -1)) == NET_STEP_CONTINUE)
+	while ((step = ascii_server_step(server, -1)) == MOGBUS_STEP_CONTINUE)
 		;
 	ascii_server_close(server);
-	return rc == NET_STEP_ERROR ? 1 : 0;
+	return step == MOGBUS_STEP_ERROR ? MOGBUS_ERR_IO : MOGBUS_OK;
 }

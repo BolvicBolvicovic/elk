@@ -70,15 +70,15 @@ struct ascii_tcp_server_t
 /**
  * @brief Resets *server and opens the listener.
  *
- * Returns 0, or 2 if it could not start.
+ * Returns MOGBUS_OK, or MOGBUS_ERR_LISTEN if it could not start.
  */
-s32	ascii_tcp_server_init(ascii_tcp_server_t* server, const ascii_tcp_server_options_t* options);
+mogbus_result_t	ascii_tcp_server_init(ascii_tcp_server_t* server, const ascii_tcp_server_options_t* options);
 
 /**
  * @brief One poll iteration, waiting at most max_wait_ms (-1 = until the next deadline, at
  *        most 1 s; 0 = nonblocking).
  *
- * Returns NET_STEP_CONTINUE, NET_STEP_DONE after ascii_tcp_server_stop, or NET_STEP_ERROR if
+ * Returns MOGBUS_STEP_CONTINUE, MOGBUS_STEP_DONE after ascii_tcp_server_stop, or MOGBUS_STEP_ERROR if
  * poll failed.
  */
 s32	ascii_tcp_server_step(ascii_tcp_server_t* server, s32 max_wait_ms);
@@ -86,7 +86,7 @@ s32	ascii_tcp_server_step(ascii_tcp_server_t* server, s32 max_wait_ms);
 /**
  * @brief async-signal-safe; only sets a flag.
  *
- * The next step returns NET_STEP_DONE.
+ * The next step returns MOGBUS_STEP_DONE.
  */
 void	ascii_tcp_server_stop(ascii_tcp_server_t* server);
 
@@ -98,11 +98,10 @@ void	ascii_tcp_server_stop(ascii_tcp_server_t* server);
 void	ascii_tcp_server_close(ascii_tcp_server_t* server);
 
 /**
- * @brief Init, step until stopped, close.
+ * @brief Init, step until stopped, close; no signal handlers are installed.
  *
- * No signal handlers are installed. Returns 0 after a clean stop, non-zero on startup/runtime
- * error.
+ * Returns MOGBUS_OK after a clean stop, the failure of the init, or MOGBUS_ERR_IO if a wait failed.
  */
-s32	ascii_tcp_server_run(ascii_tcp_server_t* server, const ascii_tcp_server_options_t* options);
+mogbus_result_t	ascii_tcp_server_run(ascii_tcp_server_t* server, const ascii_tcp_server_options_t* options);
 
 #endif

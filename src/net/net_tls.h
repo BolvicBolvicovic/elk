@@ -11,6 +11,7 @@
 #define NET_TLS_H
 
 #include "build_config.h"
+#include "mogbus.h"
 #include "vlib/c_types.h"
 #include "os/os_wait.h"
 #include <stdbool.h>
@@ -21,7 +22,6 @@ typedef struct ssl_ctx_st SSL_CTX;
 typedef struct bio_method_st BIO_METHOD;
 /** @brief OpenSSL connection, forward-declared so callers need no OpenSSL headers. */
 typedef struct ssl_st SSL;
-typedef enum net_tls_version_t net_tls_version_t;
 typedef enum net_tls_status_t net_tls_status_t;
 typedef struct net_tls_config_t net_tls_config_t;
 typedef struct net_tls_client_config_t net_tls_client_config_t;
@@ -33,13 +33,6 @@ enum
 {
 	NET_TLS_MAX_SESSIONS = 32,	/**< matches the TCP servers' connection slots */
 	NET_TLS_ERROR_MAX    = 192,	/**< size of the error text kept by a context or session */
-};
-
-/** @brief Minimum TLS protocol version. */
-enum net_tls_version_t
-{
-	NET_TLS_VERSION_1_2,
-	NET_TLS_VERSION_1_3,
 };
 
 /** @brief I/O outcome for a nonblocking TLS session. */
@@ -59,7 +52,7 @@ struct net_tls_config_t
 	const char*	private_key;
 	const char*	ca_certificate;		/**< NULL when client certs are not verified */
 	bool		require_client_certificate;
-	net_tls_version_t min_version;
+	mogbus_tls_version_t min_version;
 	const char*	tls1_2_ciphers;		/**< NULL = OpenSSL default */
 	const char*	tls1_3_ciphersuites;	/**< NULL = OpenSSL default */
 };

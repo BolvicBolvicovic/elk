@@ -74,22 +74,22 @@ struct rtu_tcp_server_t
 /**
  * @brief Resets *server and opens the listener.
  *
- * Returns 0, or 2 if it could not start.
+ * Returns MOGBUS_OK, or MOGBUS_ERR_LISTEN if it could not start.
  */
-s32	rtu_tcp_server_init(rtu_tcp_server_t* server, const rtu_tcp_server_options_t* options);
+mogbus_result_t	rtu_tcp_server_init(rtu_tcp_server_t* server, const rtu_tcp_server_options_t* options);
 
 /**
  * @brief One poll iteration, waiting at most max_wait_ms (-1 = until the next deadline, at
  *        most 1 s; 0 = nonblocking).
  *
- * Returns NET_STEP_CONTINUE, or NET_STEP_DONE after rtu_tcp_server_stop.
+ * Returns MOGBUS_STEP_CONTINUE, or MOGBUS_STEP_DONE after rtu_tcp_server_stop.
  */
 s32	rtu_tcp_server_step(rtu_tcp_server_t* server, s32 max_wait_ms);
 
 /**
  * @brief async-signal-safe; only sets a flag.
  *
- * The next step returns NET_STEP_DONE.
+ * The next step returns MOGBUS_STEP_DONE.
  */
 void	rtu_tcp_server_stop(rtu_tcp_server_t* server);
 
@@ -101,11 +101,10 @@ void	rtu_tcp_server_stop(rtu_tcp_server_t* server);
 void	rtu_tcp_server_close(rtu_tcp_server_t* server);
 
 /**
- * @brief Init, step until stopped, close.
+ * @brief Init, step until stopped, close; no signal handlers are installed.
  *
- * No signal handlers are installed. Returns 0 after a clean stop, non-zero if the server could
- * not start.
+ * Returns MOGBUS_OK after a clean stop, the failure of the init, or MOGBUS_ERR_IO if a wait failed.
  */
-s32	rtu_tcp_server_run(rtu_tcp_server_t* server, const rtu_tcp_server_options_t* options);
+mogbus_result_t	rtu_tcp_server_run(rtu_tcp_server_t* server, const rtu_tcp_server_options_t* options);
 
 #endif

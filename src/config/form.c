@@ -326,3 +326,35 @@ form_opt_choice(form_ctx_t* ctx, s7_pointer options, const char* key,
 
 	return form_get_choice(ctx, found, choices, count, out);
 }
+
+bool
+form_opt_mode(form_ctx_t* ctx, s7_pointer options, const char* key, u32 traits, mogbus_mode_t* out)
+{
+	s7_pointer	found = form_find(ctx, options, key);
+	char		list[256];
+
+	if (form_is_absent(ctx, found))
+		return true;
+	if (!value_form_ok(ctx, found))
+		return false;
+	if (s7_is_symbol(s7_cadr(found)) &&
+	    mode_from_name(s7_symbol_name(s7_cadr(found)), traits, out))
+		return true;
+	mode_list(traits, list, sizeof(list));
+	return form_fail(ctx, "%s: expected one of: %s", form_text(ctx, found), list);
+}
+
+bool
+form_opt_parity(form_ctx_t* ctx, s7_pointer options, const char* key, parity_t* out)
+{
+	static const char* const names[] = {
+		[PARITY_NONE] = "none", [PARITY_EVEN] = "even", [PARITY_ODD] = "odd",
+		[PARITY_MARK] = "mark", [PARITY_SPACE] = "space",
+	};
+	u32 index = *out;
+
+	if (!form_opt_choice(ctx, options, key, names, ARRAY_COUNT(names), &index))
+		return false;
+	*out = (parity_t)index;
+	return true;
+}

@@ -16,10 +16,10 @@
 #include "net/tcp_server.h"
 #include "net/udp_server.h"
 #include "os/os_serial.h"
+#include "util/mode.h"
 #include "vlib/c_types.h"
 #include <stdbool.h>
 
-typedef enum server_mode_t server_mode_t;
 typedef struct device_t device_t;
 typedef struct server_options_t server_options_t;
 typedef struct server_t server_t;
@@ -44,28 +44,6 @@ enum
 };
 
 /**
- * @brief Transport selected by (server (mode NAME)) or by a host program.
- *
- * The *_FD modes serve an already-open byte-stream fd (socketpair, PTY master, ...) borrowed from the host;
- * the config file cannot select them.
- */
-enum server_mode_t
-{
-	SERVER_MODE_TCP,
-	SERVER_MODE_RTU_PTY,
-	SERVER_MODE_RTU_DEVICE,
-	SERVER_MODE_RTU_TCP,
-	SERVER_MODE_ASCII_PTY,
-	SERVER_MODE_ASCII_DEVICE,
-	SERVER_MODE_ASCII_TCP,
-	SERVER_MODE_RTU_FD,
-	SERVER_MODE_ASCII_FD,
-	SERVER_MODE_UDP,
-	SERVER_MODE_ASCII_UDP,
-	SERVER_MODE_RTU_UDP,
-};
-
-/**
  * @brief What to run, independent of any config file.
  *
  * Strings and devices are borrowed and must outlive the server. Fields a mode does not use are
@@ -74,7 +52,7 @@ enum server_mode_t
 struct server_options_t
 {
 	const char*	id;			/**< names the server in logs and device assignments; NULL = none */
-	server_mode_t	mode;
+	mogbus_mode_t	mode;			/**< any mode; the *_FD ones serve a host fd and a config cannot select them */
 	const char*	bind_address;		/**< TCP-family and UDP modes */
 	u16		port;			/**< TCP-family and UDP modes */
 	const char*	path;			/**< *_DEVICE modes */
@@ -89,7 +67,7 @@ struct server_options_t
 	u32		data_bits;		/**< ASCII serial modes: 7 or 8 (RTU always uses 8) */
 	parity_t	parity;			/**< serial modes */
 	u32		stop_bits;		/**< serial modes */
-	bool		tls_enabled;		/**< SERVER_MODE_TCP only */
+	bool		tls_enabled;		/**< MOGBUS_MODE_TCP only */
 	u32		tls_handshake_timeout_ms;
 	net_tls_config_t tls;
 	const char*	http_bind_address;	/**< HTTP health/metrics endpoint; NULL = off */
@@ -109,7 +87,7 @@ struct server_options_t
  */
 struct server_t
 {
-	server_mode_t	mode;
+	mogbus_mode_t	mode;
 	/** @brief The transport selected by `mode`; only that member is in use. */
 	union
 	{
@@ -133,12 +111,14 @@ struct server_t
 /**
  * @brief Opens the PTY/serial device when the mode needs one, then starts the transport.
  *
- * Returns 0, 1 if the serial fd could not be opened/configured, or 2 if a TCP/UDP listener or
- * TLS context could not be created. Nothing is left open on failure.
+ * Returns MOGBUS_OK, MOGBUS_ERR_SERIAL if the serial fd could not be opened/configured,
+ * MOGBUS_ERR_UNSUPPORTED for an fd mode on a platform without serial lines, MOGBUS_ERR_INVALID for
+ * character timing without a baud rate, or MOGBUS_ERR_LISTEN if a TCP/UDP listener, the HTTP
+ * endpoint or the TLS context could not be created. Nothing is left open on failure.
  */
-s32	server_init(server_t* server, const server_options_t* options);
+mogbus_result_t	server_init(server_t* server, const server_options_t* options);
 
-/** @brief One poll iteration (see NET_STEP_* in net/net_common.h). */
+/** @brief One poll iteration: a MOGBUS_STEP_* value (include/mogbus.h). */
 s32	server_step(server_t* server, s32 max_wait_ms);
 
 /**
@@ -148,12 +128,12 @@ s32	server_step(server_t* server, s32 max_wait_ms);
  * @param count Number of entries in @p servers.
  * @param group Scratch for the shared wait, caller-owned.
  * @param max_wait_ms Longest wait; negative = until the nearest deadline of any server (at most 1 s).
- * @return NET_STEP_CONTINUE while some server is live, NET_STEP_DONE once every one has finished
- *         (or when there is none), NET_STEP_ERROR if a wait or a server failed.
+ * @return MOGBUS_STEP_CONTINUE while some server is live, MOGBUS_STEP_DONE once every one has finished
+ *         (or when there is none), MOGBUS_STEP_ERROR if a wait or a server failed.
  */
 s32	server_group_step(server_t** servers, u32 count, net_poll_group_t* group, s32 max_wait_ms);
 
-/** @brief Asks the server to stop; async-signal-safe, the next step returns NET_STEP_DONE. */
+/** @brief Asks the server to stop; async-signal-safe, the next step returns MOGBUS_STEP_DONE. */
 void	server_stop(server_t* server);
 
 /**
@@ -163,21 +143,18 @@ void	server_stop(server_t* server);
  */
 void	server_close(server_t* server);
 
-/** @brief The config word of a mode ("tcp", "rtu-udp", ...); "" when out of range. */
-const char*	server_mode_name(server_mode_t mode);
-
 /** @brief PTY slave path in PTY modes, else NULL. */
 const char*	server_pty_name(const server_t* server);
 
 /**
  * @brief Steps until stopped or the byte-stream peer goes away, then closes.
  *
- * Returns 0 after a clean stop, 1 on a poll error.
+ * Returns MOGBUS_OK after a clean stop, MOGBUS_ERR_IO on a poll error.
  */
-s32	server_serve(server_t* server);
+mogbus_result_t	server_serve(server_t* server);
 
-/** @brief server_init + server_serve; non-zero if it could not start. */
-s32	server_run(server_t* server, const server_options_t* options);
+/** @brief server_init + server_serve: the failure of either. */
+mogbus_result_t	server_run(server_t* server, const server_options_t* options);
 
 /**
  * @brief True when TLS is off or a TLS context can be created from the options (creates and

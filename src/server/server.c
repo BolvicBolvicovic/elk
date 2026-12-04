@@ -11,31 +11,10 @@
 
 _Static_assert((int)NET_OBS_MAX_DEVICES == (int)SERVER_MAX_DEVICES, "metrics keep one slot per device");
 
-static const char* const MODE_NAMES[] = {
-	[SERVER_MODE_TCP]          = "tcp",
-	[SERVER_MODE_RTU_PTY]      = "rtu-pty",
-	[SERVER_MODE_RTU_DEVICE]   = "rtu-device",
-	[SERVER_MODE_RTU_TCP]      = "rtu-tcp",
-	[SERVER_MODE_ASCII_PTY]    = "ascii-pty",
-	[SERVER_MODE_ASCII_DEVICE] = "ascii-device",
-	[SERVER_MODE_ASCII_TCP]    = "ascii-tcp",
-	[SERVER_MODE_RTU_FD]       = "rtu-fd",
-	[SERVER_MODE_ASCII_FD]     = "ascii-fd",
-	[SERVER_MODE_UDP]          = "udp",
-	[SERVER_MODE_ASCII_UDP]    = "ascii-udp",
-	[SERVER_MODE_RTU_UDP]      = "rtu-udp",
-};
-
-const char*
-server_mode_name(server_mode_t mode)
-{
-	return (u32)mode < ARRAY_COUNT(MODE_NAMES) ? MODE_NAMES[mode] : "";
-}
-
-static s32
+static mogbus_result_t
 server_open(server_t* server, const server_options_t* options)
 {
-	s32 rc = 0;
+	mogbus_result_t rc = MOGBUS_OK;
 	int fd = options->fd;
 
 	memset(server, 0, sizeof(*server));
@@ -46,11 +25,11 @@ server_open(server_t* server, const server_options_t* options)
 	server->fd       = -1;
 	server->slave_fd = -1;
 	/* The endpoint opens first so a port clash fails start-up like a transport listener. */
-	if (net_obs_init(&server->obs, MODE_NAMES[options->mode], options->devices,
+	if (net_obs_init(&server->obs, mogbus_mode_name(options->mode), options->devices,
 			 options->device_count, options->http_bind_address, options->http_port) != 0)
 	{
 		net_obs_close(&server->obs);
-		return 2;
+		return MOGBUS_ERR_LISTEN;
 	}
 	if ((options->http_control || options->http_ui) && options->http_bind_address)
 	{
@@ -59,18 +38,15 @@ server_open(server_t* server, const server_options_t* options)
 		if (options->http_allowed_hosts)
 			snprintf(server->obs.control.allowed_hosts, sizeof(server->obs.control.allowed_hosts), "%s",
 				 options->http_allowed_hosts);
-		server->obs.control.tcp_like = options->mode == SERVER_MODE_TCP ||
-					       options->mode == SERVER_MODE_RTU_TCP ||
-					       options->mode == SERVER_MODE_ASCII_TCP;
-		server->obs.control.mbap     = options->mode == SERVER_MODE_TCP ||
-					       options->mode == SERVER_MODE_UDP;
+		server->obs.control.tcp_like = mode_is(options->mode, MODE_TCP);
+		server->obs.control.mbap     = mode_is(options->mode, MODE_MBAP);
 		LOG_WARN("HTTP control API enabled on %s:%u: anyone who can reach this port can change "
 			 "device state and faults", options->http_bind_address, options->http_port);
 	}
 
 	switch (options->mode)
 	{
-		case SERVER_MODE_TCP:
+		case MOGBUS_MODE_TCP:
 		{
 			tcp_server_options_t o = {
 				.bind_address             = options->bind_address,
@@ -88,7 +64,7 @@ server_open(server_t* server, const server_options_t* options)
 			rc = tcp_server_init(&server->tcp, &o);
 			break;
 		}
-		case SERVER_MODE_UDP:
+		case MOGBUS_MODE_UDP:
 		{
 			udp_server_options_t o = {
 				.bind_address = options->bind_address,
@@ -102,7 +78,7 @@ server_open(server_t* server, const server_options_t* options)
 			rc = udp_server_init(&server->udp, &o);
 			break;
 		}
-		case SERVER_MODE_ASCII_UDP:
+		case MOGBUS_MODE_ASCII_UDP:
 		{
 			ascii_udp_server_options_t o = {
 				.bind_address = options->bind_address,
@@ -116,7 +92,7 @@ server_open(server_t* server, const server_options_t* options)
 			rc = ascii_udp_server_init(&server->ascii_udp, &o);
 			break;
 		}
-		case SERVER_MODE_RTU_UDP:
+		case MOGBUS_MODE_RTU_UDP:
 		{
 			rtu_udp_server_options_t o = {
 				.bind_address      = options->bind_address,
@@ -131,7 +107,7 @@ server_open(server_t* server, const server_options_t* options)
 			rc = rtu_udp_server_init(&server->rtu_udp, &o);
 			break;
 		}
-		case SERVER_MODE_RTU_TCP:
+		case MOGBUS_MODE_RTU_TCP:
 		{
 			rtu_tcp_server_options_t o = {
 				.bind_address      = options->bind_address,
@@ -149,7 +125,7 @@ server_open(server_t* server, const server_options_t* options)
 			rc = rtu_tcp_server_init(&server->rtu_tcp, &o);
 			break;
 		}
-		case SERVER_MODE_ASCII_TCP:
+		case MOGBUS_MODE_ASCII_TCP:
 		{
 			ascii_tcp_server_options_t o = {
 				.bind_address    = options->bind_address,
@@ -164,9 +140,9 @@ server_open(server_t* server, const server_options_t* options)
 			rc = ascii_tcp_server_init(&server->ascii_tcp, &o);
 			break;
 		}
-		case SERVER_MODE_RTU_PTY:
-		case SERVER_MODE_RTU_DEVICE:
-		case SERVER_MODE_RTU_FD:
+		case MOGBUS_MODE_RTU_PTY:
+		case MOGBUS_MODE_RTU_DEVICE:
+		case MOGBUS_MODE_RTU_FD:
 		{
 			rtu_server_options_t o = {
 				.seed              = options->seed,
@@ -180,20 +156,20 @@ server_open(server_t* server, const server_options_t* options)
 				.obs               = &server->obs,
 			};
 
-			if (options->mode != SERVER_MODE_RTU_FD)
+			if (options->mode != MOGBUS_MODE_RTU_FD)
 			{
-				fd = os_serial_open(options->mode == SERVER_MODE_RTU_PTY, "RTU",
+				fd = os_serial_open(options->mode == MOGBUS_MODE_RTU_PTY, "RTU",
 						    options->path, options->baud, 8, options->parity,
 						    options->stop_bits, &server->slave_fd,
 						    server->pty_name, sizeof(server->pty_name));
 				if (fd < 0)
-					return 1;
+					return MOGBUS_ERR_SERIAL;
 				server->fd = fd;
 				/* PTY master/slave have no real UART baud; only auto-detect on real tty devices. */
-				if (o.baud == 0 && options->mode == SERVER_MODE_RTU_DEVICE)
+				if (o.baud == 0 && options->mode == MOGBUS_MODE_RTU_DEVICE)
 					o.baud = os_serial_baud(fd);
 				if (o.char_timing &&
-				    options->mode == SERVER_MODE_RTU_DEVICE &&
+				    options->mode == MOGBUS_MODE_RTU_DEVICE &&
 				    !os_serial_low_latency(fd))
 					LOG_WARN("RTU: no low-latency mode on %s; characters are dated as late as the driver delivers them",
 						 options->path);
@@ -201,21 +177,21 @@ server_open(server_t* server, const server_options_t* options)
 			else if (!os_serial_supported())
 			{
 				fprintf(stderr, "RTU fd mode is not supported on this platform\n");
-				return 1;
+				return MOGBUS_ERR_UNSUPPORTED;
 			}
 			if (o.char_timing &&
 			    o.baud == 0)
 			{
 				fprintf(stderr, "RTU: character timing needs a known baud rate\n");
-				return 1;
+				return MOGBUS_ERR_INVALID;
 			}
 			o.fd = fd;
 			rc = rtu_server_init(&server->rtu, &o);
 			break;
 		}
-		case SERVER_MODE_ASCII_PTY:
-		case SERVER_MODE_ASCII_DEVICE:
-		case SERVER_MODE_ASCII_FD:
+		case MOGBUS_MODE_ASCII_PTY:
+		case MOGBUS_MODE_ASCII_DEVICE:
+		case MOGBUS_MODE_ASCII_FD:
 		{
 			ascii_server_options_t o = {
 				.seed         = options->seed,
@@ -224,38 +200,38 @@ server_open(server_t* server, const server_options_t* options)
 				.obs          = &server->obs,
 			};
 
-			if (options->mode != SERVER_MODE_ASCII_FD)
+			if (options->mode != MOGBUS_MODE_ASCII_FD)
 			{
 				/* Baud sets only the serial line speed here; it never affects ASCII framing. */
-				fd = os_serial_open(options->mode == SERVER_MODE_ASCII_PTY, "ASCII",
+				fd = os_serial_open(options->mode == MOGBUS_MODE_ASCII_PTY, "ASCII",
 						    options->path, options->baud, options->data_bits,
 						    options->parity, options->stop_bits, &server->slave_fd,
 						    server->pty_name, sizeof(server->pty_name));
 				if (fd < 0)
-					return 1;
+					return MOGBUS_ERR_SERIAL;
 				server->fd = fd;
 			}
 			else if (!os_serial_supported())
 			{
 				fprintf(stderr, "ASCII fd mode is not supported on this platform\n");
-				return 1;
+				return MOGBUS_ERR_UNSUPPORTED;
 			}
 			o.fd = fd;
 			rc = ascii_server_init(&server->ascii, &o);
 			break;
 		}
 	}
-	if (rc != 0)
+	if (rc != MOGBUS_OK)
 		server_close(server);
 	else
 		server->obs.ready = true;
 	return rc;
 }
 
-s32
+mogbus_result_t
 server_init(server_t* server, const server_options_t* options)
 {
-	s32 rc = server_open(server, options);
+	mogbus_result_t rc = server_open(server, options);
 
 	log_set_prefix(NULL);
 	return rc;
@@ -266,20 +242,20 @@ step_transport(server_t* server, s32 max_wait_ms)
 {
 	switch (server->mode)
 	{
-		case SERVER_MODE_TCP:		return tcp_server_step(&server->tcp, max_wait_ms);
-		case SERVER_MODE_UDP:		return udp_server_step(&server->udp, max_wait_ms);
-		case SERVER_MODE_ASCII_UDP:	return ascii_udp_server_step(&server->ascii_udp, max_wait_ms);
-		case SERVER_MODE_RTU_UDP:	return rtu_udp_server_step(&server->rtu_udp, max_wait_ms);
-		case SERVER_MODE_RTU_TCP:	return rtu_tcp_server_step(&server->rtu_tcp, max_wait_ms);
-		case SERVER_MODE_ASCII_TCP:	return ascii_tcp_server_step(&server->ascii_tcp, max_wait_ms);
-		case SERVER_MODE_RTU_PTY:
-		case SERVER_MODE_RTU_DEVICE:
-		case SERVER_MODE_RTU_FD:	return rtu_server_step(&server->rtu, max_wait_ms);
-		case SERVER_MODE_ASCII_PTY:
-		case SERVER_MODE_ASCII_DEVICE:
-		case SERVER_MODE_ASCII_FD:	return ascii_server_step(&server->ascii, max_wait_ms);
+		case MOGBUS_MODE_TCP:		return tcp_server_step(&server->tcp, max_wait_ms);
+		case MOGBUS_MODE_UDP:		return udp_server_step(&server->udp, max_wait_ms);
+		case MOGBUS_MODE_ASCII_UDP:	return ascii_udp_server_step(&server->ascii_udp, max_wait_ms);
+		case MOGBUS_MODE_RTU_UDP:	return rtu_udp_server_step(&server->rtu_udp, max_wait_ms);
+		case MOGBUS_MODE_RTU_TCP:	return rtu_tcp_server_step(&server->rtu_tcp, max_wait_ms);
+		case MOGBUS_MODE_ASCII_TCP:	return ascii_tcp_server_step(&server->ascii_tcp, max_wait_ms);
+		case MOGBUS_MODE_RTU_PTY:
+		case MOGBUS_MODE_RTU_DEVICE:
+		case MOGBUS_MODE_RTU_FD:	return rtu_server_step(&server->rtu, max_wait_ms);
+		case MOGBUS_MODE_ASCII_PTY:
+		case MOGBUS_MODE_ASCII_DEVICE:
+		case MOGBUS_MODE_ASCII_FD:	return ascii_server_step(&server->ascii, max_wait_ms);
 	}
-	return NET_STEP_ERROR;
+	return MOGBUS_STEP_ERROR;
 }
 
 s32
@@ -297,7 +273,7 @@ s32
 server_group_step(server_t** servers, u32 count, net_poll_group_t* group, s32 max_wait_ms)
 {
 	u32	live   = 0;
-	s32	result = NET_STEP_CONTINUE;
+	s32	result = MOGBUS_STEP_CONTINUE;
 	int	timeout;
 	int	rc;
 
@@ -314,13 +290,13 @@ server_group_step(server_t** servers, u32 count, net_poll_group_t* group, s32 ma
 		s->obs.group = group;
 		switch (server_step(s, max_wait_ms))
 		{
-			case NET_STEP_DONE:	s->done = true; break;
-			case NET_STEP_ERROR:	result = NET_STEP_ERROR; break;
+			case MOGBUS_STEP_DONE:	s->done = true; break;
+			case MOGBUS_STEP_ERROR:	result = MOGBUS_STEP_ERROR; break;
 			default:		live++; break;
 		}
 	}
 	if (live > 0 &&
-	    result == NET_STEP_CONTINUE)
+	    result == MOGBUS_STEP_CONTINUE)
 	{
 		timeout = group->timeout_ms < 0 ? 1000 : group->timeout_ms;
 		if (max_wait_ms >= 0 &&
@@ -335,7 +311,7 @@ server_group_step(server_t** servers, u32 count, net_poll_group_t* group, s32 ma
 		    !os_interrupted())
 		{
 			LOG_WARN("poll failed: %s", os_last_error_text());
-			result = NET_STEP_ERROR;
+			result = MOGBUS_STEP_ERROR;
 		}
 		else if (rc >= 0)
 		{
@@ -351,8 +327,8 @@ server_group_step(server_t** servers, u32 count, net_poll_group_t* group, s32 ma
 					continue;
 				switch (server_step(s, 0))
 				{
-					case NET_STEP_DONE:	s->done = true; break;
-					case NET_STEP_ERROR:	result = NET_STEP_ERROR; break;
+					case MOGBUS_STEP_DONE:	s->done = true; break;
+					case MOGBUS_STEP_ERROR:	result = MOGBUS_STEP_ERROR; break;
 					default:		live++; break;
 				}
 			}
@@ -363,15 +339,15 @@ server_group_step(server_t** servers, u32 count, net_poll_group_t* group, s32 ma
 		if (servers[i])
 			servers[i]->obs.group = NULL;
 	}
-	if (result == NET_STEP_ERROR)
+	if (result == MOGBUS_STEP_ERROR)
 		return result;
 	for (u32 i = 0; i < count; i++)
 	{
 		if (servers[i] &&
 		    !servers[i]->done)
-			return NET_STEP_CONTINUE;
+			return MOGBUS_STEP_CONTINUE;
 	}
-	return NET_STEP_DONE;
+	return MOGBUS_STEP_DONE;
 }
 
 void
@@ -380,18 +356,18 @@ server_stop(server_t* server)
 	server->obs.ready = false;
 	switch (server->mode)
 	{
-		case SERVER_MODE_TCP:		tcp_server_stop(&server->tcp); break;
-		case SERVER_MODE_UDP:		udp_server_stop(&server->udp); break;
-		case SERVER_MODE_ASCII_UDP:	ascii_udp_server_stop(&server->ascii_udp); break;
-		case SERVER_MODE_RTU_UDP:	rtu_udp_server_stop(&server->rtu_udp); break;
-		case SERVER_MODE_RTU_TCP:	rtu_tcp_server_stop(&server->rtu_tcp); break;
-		case SERVER_MODE_ASCII_TCP:	ascii_tcp_server_stop(&server->ascii_tcp); break;
-		case SERVER_MODE_RTU_PTY:
-		case SERVER_MODE_RTU_DEVICE:
-		case SERVER_MODE_RTU_FD:	rtu_server_stop(&server->rtu); break;
-		case SERVER_MODE_ASCII_PTY:
-		case SERVER_MODE_ASCII_DEVICE:
-		case SERVER_MODE_ASCII_FD:	ascii_server_stop(&server->ascii); break;
+		case MOGBUS_MODE_TCP:		tcp_server_stop(&server->tcp); break;
+		case MOGBUS_MODE_UDP:		udp_server_stop(&server->udp); break;
+		case MOGBUS_MODE_ASCII_UDP:	ascii_udp_server_stop(&server->ascii_udp); break;
+		case MOGBUS_MODE_RTU_UDP:	rtu_udp_server_stop(&server->rtu_udp); break;
+		case MOGBUS_MODE_RTU_TCP:	rtu_tcp_server_stop(&server->rtu_tcp); break;
+		case MOGBUS_MODE_ASCII_TCP:	ascii_tcp_server_stop(&server->ascii_tcp); break;
+		case MOGBUS_MODE_RTU_PTY:
+		case MOGBUS_MODE_RTU_DEVICE:
+		case MOGBUS_MODE_RTU_FD:	rtu_server_stop(&server->rtu); break;
+		case MOGBUS_MODE_ASCII_PTY:
+		case MOGBUS_MODE_ASCII_DEVICE:
+		case MOGBUS_MODE_ASCII_FD:	ascii_server_stop(&server->ascii); break;
 	}
 }
 
@@ -401,18 +377,18 @@ server_close(server_t* server)
 	log_set_prefix(server->id);
 	switch (server->mode)
 	{
-		case SERVER_MODE_TCP:		tcp_server_close(&server->tcp); break;
-		case SERVER_MODE_UDP:		udp_server_close(&server->udp); break;
-		case SERVER_MODE_ASCII_UDP:	ascii_udp_server_close(&server->ascii_udp); break;
-		case SERVER_MODE_RTU_UDP:	rtu_udp_server_close(&server->rtu_udp); break;
-		case SERVER_MODE_RTU_TCP:	rtu_tcp_server_close(&server->rtu_tcp); break;
-		case SERVER_MODE_ASCII_TCP:	ascii_tcp_server_close(&server->ascii_tcp); break;
-		case SERVER_MODE_RTU_PTY:
-		case SERVER_MODE_RTU_DEVICE:
-		case SERVER_MODE_RTU_FD:	rtu_server_close(&server->rtu); break;
-		case SERVER_MODE_ASCII_PTY:
-		case SERVER_MODE_ASCII_DEVICE:
-		case SERVER_MODE_ASCII_FD:	ascii_server_close(&server->ascii); break;
+		case MOGBUS_MODE_TCP:		tcp_server_close(&server->tcp); break;
+		case MOGBUS_MODE_UDP:		udp_server_close(&server->udp); break;
+		case MOGBUS_MODE_ASCII_UDP:	ascii_udp_server_close(&server->ascii_udp); break;
+		case MOGBUS_MODE_RTU_UDP:	rtu_udp_server_close(&server->rtu_udp); break;
+		case MOGBUS_MODE_RTU_TCP:	rtu_tcp_server_close(&server->rtu_tcp); break;
+		case MOGBUS_MODE_ASCII_TCP:	ascii_tcp_server_close(&server->ascii_tcp); break;
+		case MOGBUS_MODE_RTU_PTY:
+		case MOGBUS_MODE_RTU_DEVICE:
+		case MOGBUS_MODE_RTU_FD:	rtu_server_close(&server->rtu); break;
+		case MOGBUS_MODE_ASCII_PTY:
+		case MOGBUS_MODE_ASCII_DEVICE:
+		case MOGBUS_MODE_ASCII_FD:	ascii_server_close(&server->ascii); break;
 	}
 	net_obs_close(&server->obs);
 	if (server->slave_fd >= 0)
@@ -430,23 +406,23 @@ server_pty_name(const server_t* server)
 	return server->slave_fd >= 0 ? server->pty_name : NULL;
 }
 
-s32
+mogbus_result_t
 server_serve(server_t* server)
 {
 	s32 rc;
 
-	while ((rc = server_step(server, -1)) == NET_STEP_CONTINUE)
+	while ((rc = server_step(server, -1)) == MOGBUS_STEP_CONTINUE)
 		;
 	server_close(server);
-	return rc == NET_STEP_ERROR ? 1 : 0;
+	return rc == MOGBUS_STEP_ERROR ? MOGBUS_ERR_IO : MOGBUS_OK;
 }
 
-s32
+mogbus_result_t
 server_run(server_t* server, const server_options_t* options)
 {
-	s32 rc = server_init(server, options);
+	mogbus_result_t rc = server_init(server, options);
 
-	return rc != 0 ? rc : server_serve(server);
+	return rc != MOGBUS_OK ? rc : server_serve(server);
 }
 
 bool

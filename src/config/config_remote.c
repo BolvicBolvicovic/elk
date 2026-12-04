@@ -8,17 +8,6 @@
 #include "vlib/macros.h"
 #include <string.h>
 
-static const char* const MODE_NAMES[] = {
-	"tcp", "udp", "rtu-tcp", "rtu-udp", "ascii-tcp", "ascii-udp", "rtu", "ascii",
-};
-static const char* const PARITY_NAMES[] = { "none", "even", "odd", "mark", "space" };
-
-static bool
-is_serial(config_remote_mode_t mode)
-{
-	return mode == CONFIG_REMOTE_RTU || mode == CONFIG_REMOTE_ASCII;
-}
-
 static bool
 copy_text(form_ctx_t* ctx, const char* what, const char* value, char* out, u32 size)
 {
@@ -42,7 +31,7 @@ parse_tls(form_ctx_t* ctx, s7_pointer options, config_remote_t* r)
 	const char*	name = NULL;
 	bool		verify = true;
 
-	if (r->mode != CONFIG_REMOTE_TCP)
+	if (r->mode != MOGBUS_MODE_TCP)
 		return form_fail(ctx, "remote '%s': tls is only valid in tcp mode", r->name);
 	if (!form_check_keys(ctx, options, keys, ARRAY_COUNT(keys), "tls") ||
 	    !form_opt_string(ctx, options, "ca-certificate", &ca) ||
@@ -76,8 +65,7 @@ config_remote_parse(form_ctx_t* ctx, s7_pointer form, config_t* config)
 	s7_pointer	options = NULL;
 	const char*	name = NULL;
 	const char*	text = NULL;
-	u32		mode = CONFIG_REMOTE_TCP;
-	u32		parity = PARITY_NONE;
+	parity_t	parity = PARITY_NONE;
 	s64		port = 0;
 	s64		baud = 0;
 	s64		data_bits = 8;
@@ -87,6 +75,7 @@ config_remote_parse(form_ctx_t* ctx, s7_pointer form, config_t* config)
 	s64		retries = 0;
 	s64		byte_timeout = 0;
 	s7_pointer	tls_form = NULL;
+	bool		serial;
 
 	if (ctx->remote_count >= REMOTE_MAX)
 		return form_fail(ctx, "too many (remote ...) forms (max %d)", REMOTE_MAX);
@@ -111,33 +100,32 @@ config_remote_parse(form_ctx_t* ctx, s7_pointer form, config_t* config)
 	options = s7_cddr(form);
 	if (!form_check_keys(ctx, options, keys, ARRAY_COUNT(keys), "remote"))
 		return false;
-	if (!form_opt_choice(ctx, options, "mode", MODE_NAMES, ARRAY_COUNT(MODE_NAMES), &mode))
+	r->mode = MOGBUS_MODE_TCP;
+	if (!form_opt_mode(ctx, options, "mode", MODE_CLIENT, &r->mode))
 		return false;
-	r->mode = (config_remote_mode_t)mode;
+	serial = mode_is(r->mode, MODE_SERIAL);
 
 	for (u32 i = 0; i < ARRAY_COUNT(network_only); i++)
 	{
-		if (is_serial(r->mode) &&
+		if (serial &&
 		    !form_is_absent(ctx, form_find(ctx, options, network_only[i])))
 			return form_fail(ctx, "remote '%s': %s is not valid in %s mode", name, network_only[i],
-					 MODE_NAMES[mode]);
+					 mogbus_mode_name(r->mode));
 	}
 	for (u32 i = 0; i < ARRAY_COUNT(serial_only); i++)
 	{
-		if (!is_serial(r->mode) &&
+		if (!serial &&
 		    !form_is_absent(ctx, form_find(ctx, options, serial_only[i])))
 			return form_fail(ctx, "remote '%s': %s is not valid in %s mode", name, serial_only[i],
-					 MODE_NAMES[mode]);
+					 mogbus_mode_name(r->mode));
 	}
 
 	if (!form_opt_int(ctx, options, "port", 1, 65535, &port) ||
 	    !form_opt_int(ctx, options, "baud", 1, 4000000, &baud) ||
 	    !form_opt_int(ctx, options, "data-bits", 7, 8, &data_bits) ||
-	    !form_opt_choice(ctx, options, "parity", PARITY_NAMES, ARRAY_COUNT(PARITY_NAMES), &parity) ||
+	    !form_opt_parity(ctx, options, "parity", &parity) ||
 	    !form_opt_int(ctx, options, "stop-bits", 1, 2, &stop_bits) ||
-	    !form_opt_int(ctx, options, "unit-id", 1, is_serial(r->mode) ||
-			  r->mode == CONFIG_REMOTE_RTU_TCP || r->mode == CONFIG_REMOTE_RTU_UDP ||
-			  r->mode == CONFIG_REMOTE_ASCII_TCP || r->mode == CONFIG_REMOTE_ASCII_UDP ? 247 : 255,
+	    !form_opt_int(ctx, options, "unit-id", 1, mode_is(r->mode, MODE_MBAP) ? 255 : 247,
 			  &unit) ||
 	    !form_opt_int(ctx, options, "timeout-ms", 1, 86400000, &timeout) ||
 	    !form_opt_int(ctx, options, "retries", 0, 10, &retries) ||
@@ -160,15 +148,15 @@ config_remote_parse(form_ctx_t* ctx, s7_pointer form, config_t* config)
 	text = NULL;
 	if (!form_opt_string(ctx, options, "path", &text))
 		return false;
-	if (is_serial(r->mode))
+	if (serial)
 	{
 		if (!text)
-			return form_fail(ctx, "remote '%s': %s mode needs (path \"DEVICE\")", name, MODE_NAMES[mode]);
+			return form_fail(ctx, "remote '%s': %s mode needs (path \"DEVICE\")", name, mogbus_mode_name(r->mode));
 		if (!copy_text(ctx, "path", text, r->path, sizeof(r->path)))
 			return false;
-		if (r->mode == CONFIG_REMOTE_RTU &&
+		if (mode_is(r->mode, MODE_RTU) &&
 		    data_bits != 8)
-			return form_fail(ctx, "remote '%s': rtu mode uses 8 data bits", name);
+			return form_fail(ctx, "remote '%s': %s mode uses 8 data bits", name, mogbus_mode_name(r->mode));
 	}
 
 	tls_form = form_find(ctx, options, "tls");
@@ -181,7 +169,7 @@ config_remote_parse(form_ctx_t* ctx, s7_pointer form, config_t* config)
 		return form_fail(ctx, "tls: built without TLS support");
 #endif
 	}
-	if (!is_serial(r->mode) &&
+	if (!serial &&
 	    port == 0 &&
 	    !r->tls)
 		return form_fail(ctx, "remote '%s': a port is required (port N)", name);
@@ -189,7 +177,7 @@ config_remote_parse(form_ctx_t* ctx, s7_pointer form, config_t* config)
 	r->port            = (u16)port;
 	r->baud            = (u32)baud;
 	r->data_bits       = (u32)data_bits;
-	r->parity          = (parity_t)parity;
+	r->parity          = parity;
 	r->stop_bits       = (u32)stop_bits;
 	r->unit_id         = (u32)unit;
 	r->timeout_ms      = (u32)timeout;

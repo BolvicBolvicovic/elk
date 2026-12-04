@@ -10,47 +10,19 @@
 #ifndef CLIENT_H
 #define CLIENT_H
 
+#include "mogbus.h"
 #include "os/os_serial.h"
 #include "os/os_wait.h"
 #include "vlib/c_types.h"
 #include <stdbool.h>
 
-typedef enum client_mode_t client_mode_t;
-typedef enum client_status_t client_status_t;
 typedef struct client_options_t client_options_t;
 typedef struct client_t client_t;
-
-/** @brief Framing and carrier of a client. */
-enum client_mode_t
-{
-	CLIENT_TCP,
-	CLIENT_UDP,
-	CLIENT_RTU_TCP,
-	CLIENT_RTU_UDP,
-	CLIENT_ASCII_TCP,
-	CLIENT_ASCII_UDP,
-	CLIENT_RTU_SERIAL,
-	CLIENT_ASCII_SERIAL,
-};
-
-/** @brief Outcome of a client call. */
-enum client_status_t
-{
-	CLIENT_OK,
-	CLIENT_INVALID,		/**< bad argument or options */
-	CLIENT_NOMEM,
-	CLIENT_UNSUPPORTED,	/**< TLS in a build without it, or serial lines on a platform without them */
-	CLIENT_IO,		/**< connect, send or receive failed, or the peer closed */
-	CLIENT_TIMEOUT,		/**< no complete reply before the deadline (after the retries) */
-	CLIENT_EXCEPTION,	/**< the server answered with a Modbus exception; see client_exception() */
-	CLIENT_FRAME,		/**< malformed reply, or a reply that does not answer the request */
-	CLIENT_PENDING,		/**< client_step(): the request is not finished, wait and step again */
-};
 
 /** @brief Client settings; strings are copied by client_new(). */
 struct client_options_t
 {
-	client_mode_t	mode;
+	mogbus_mode_t	mode;		/**< a network mode, MOGBUS_MODE_RTU_DEVICE or MOGBUS_MODE_ASCII_DEVICE */
 	const char*	host;		/**< IP literal or host name (resolved at connect time); NULL = 127.0.0.1 */
 	u16		port;		/**< 0 is 802 with TLS and invalid otherwise */
 	const char*	path;		/**< serial modes */
@@ -61,7 +33,7 @@ struct client_options_t
 	u32		timeout_ms;	/**< per attempt; 0 = 1000 */
 	u32		retries;	/**< extra attempts after a timeout */
 	u32		byte_timeout_ms; /**< stream carriers: longest gap between the bytes of a reply; 0 = off */
-	bool		tls;		/**< TLS over TCP: CLIENT_TCP only, needs a build with TLS */
+	bool		tls;		/**< TLS over TCP: MOGBUS_MODE_TCP only, needs a build with TLS */
 	const char*	tls_ca_file;	/**< PEM; NULL = the system trust store */
 	const char*	tls_cert_file;	/**< PEM client certificate, or NULL */
 	const char*	tls_key_file;	/**< PEM key; NULL = the key is in tls_cert_file */
@@ -76,24 +48,24 @@ struct client_options_t
  * (client_detached_error()).
  * @param options Settings.
  * @param out Receives the client, NULL on failure.
- * @return CLIENT_OK, CLIENT_INVALID, CLIENT_NOMEM or CLIENT_UNSUPPORTED.
+ * @return MOGBUS_OK, MOGBUS_ERR_INVALID, MOGBUS_ERR_NOMEM or MOGBUS_ERR_UNSUPPORTED.
  */
-client_status_t	client_new(const client_options_t* options, client_t** out);
+mogbus_result_t	client_new(const client_options_t* options, client_t** out);
 
 /** @brief Closes the connection and releases the client's memory; NULL is ignored. */
 void		client_free(client_t* c);
 
 /** @brief Connects now (a no-op when connected); the text of a failure is client_error(). */
-client_status_t	client_connect(client_t* c);
+mogbus_result_t	client_connect(client_t* c);
 
 /**
  * @brief Sends the PDU `req` (function code first) to `unit` and waits for the reply PDU.
  *
  * Reconnects first when needed and repeats a timed-out attempt `retries` times. Unit 0 on the
  * serial/RTU/ASCII modes is a broadcast: the frame is sent, nothing is awaited, *reply_len is 0.
- * On CLIENT_EXCEPTION the reply is still copied and client_exception() holds the code.
+ * On MOGBUS_ERR_EXCEPTION the reply is still copied and client_exception() holds the code.
  */
-client_status_t	client_request(client_t* c, u8 unit, const u8* req, u32 req_len,
+mogbus_result_t	client_request(client_t* c, u8 unit, const u8* req, u32 req_len,
 			       u8* reply, u32 reply_cap, u32* reply_len);
 
 /**
@@ -101,9 +73,9 @@ client_status_t	client_request(client_t* c, u8 unit, const u8* req, u32 req_len,
  *
  * Takes the same arguments (copied) and applies the same checks as client_request(); nothing is
  * connected or sent yet. One request at a time per client.
- * @return CLIENT_OK when started, CLIENT_INVALID for a bad request or one already in flight.
+ * @return MOGBUS_OK when started, MOGBUS_ERR_INVALID for a bad request or one already in flight.
  */
-client_status_t	client_begin(client_t* c, u8 unit, const u8* req, u32 req_len);
+mogbus_result_t	client_begin(client_t* c, u8 unit, const u8* req, u32 req_len);
 
 /**
  * @brief Advances the request of client_begin() by what the carrier allows now; never blocks.
@@ -111,10 +83,10 @@ client_status_t	client_begin(client_t* c, u8 unit, const u8* req, u32 req_len);
  * Connects (a host name is resolved on the spot, which can block: use an IP literal when it
  * must not), handshakes TLS, sends, reads and retries after a timeout, exactly as
  * client_request() does. Call it again when the descriptor of client_wait_entry() is ready or
- * its deadline has passed. On CLIENT_OK the reply PDU is in `reply`; the other results are
- * those of client_request(). CLIENT_PENDING is the only one that leaves the request running.
+ * its deadline has passed. On MOGBUS_OK the reply PDU is in `reply`; the other results are
+ * those of client_request(). MOGBUS_PENDING is the only one that leaves the request running.
  */
-client_status_t	client_step(client_t* c, u8* reply, u32 reply_cap, u32* reply_len);
+mogbus_result_t	client_step(client_t* c, u8* reply, u32 reply_cap, u32* reply_len);
 
 /**
  * @brief What a pending request waits for: the descriptor and events, and the absolute time
@@ -134,7 +106,7 @@ void		client_cancel(client_t* c);
 /** @brief Text of the last failed call on this client; "" before the first failure. */
 const char*	client_error(const client_t* c);
 
-/** @brief Exception code of the last CLIENT_EXCEPTION. */
+/** @brief Exception code of the last MOGBUS_ERR_EXCEPTION. */
 u8		client_exception(const client_t* c);
 
 /** @brief Sets the text of client_error() for a failure detected above the transport. */

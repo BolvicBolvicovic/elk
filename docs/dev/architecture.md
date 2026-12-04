@@ -55,13 +55,13 @@ src/            the program, one folder per module (headers next to their .c fil
   config/       reads the config file, checks it, builds devices
   device/       data tables, points, ramps, value encoding, faults
   modbus/       Modbus TCP MBAP, RTU CRC/framing, ASCII hex/LRC framing, and PDU handlers
-  webui/        the built-in browser page (index.html embedded as a byte array at build time)
+  webui/        the built-in browser page: index.html, style.css and js/ modules, merged, minified and embedded as a byte array at build time
   net/          TCP, RTU byte-stream, ASCII byte-stream, RTU-over-TCP, ASCII-over-TCP, UDP, ASCII-over-UDP and RTU-over-UDP network loops; OpenSSL TLS wrapper or no-TLS stub
   view/         the live register view (terminal table or lines) behind show_registers_ms
   decode/       the frame decoder (captured MBAP/RTU/ASCII frames as text or JSON)
   api/          the public C API implementation (top layer)
   server/       transport-independent server facade and the config adapter
-  util/         arena implementation, clock, random numbers, logging
+  util/         arena implementation, clock, random numbers, logging, result names, transport modes
 profiles/       ready-made device profiles
 tests/          unit tests and integration tests (vtest); tests/fuzz/ has the libFuzzer harnesses (make fuzz-run)
 tools/          modbus_probe.py (client and `load` test), fuzz.py, changes.sh, check_deps.sh, check_docs.sh, check_reproducible.sh, check_toolchain.sh, gen_sbom.sh, run_tests.sh
@@ -78,9 +78,9 @@ vlib/           git submodule: the vlib toolchain (arena allocator, test framewo
 | `src/device` | `device`, `machine`, `action`, `expr`, `behaviour`, `encode`, `fault`, `remote.h` | the device model and compiled machine runtime; knows nothing about Modbus framing, TCP or Scheme. `remote.h` is the only thing it knows about remotes: `remote_ops_t`, four callbacks (`write`, `read`, `ok`, `age_ms`) that point actions and machines call through `device_t.remote_ops`, and `remote_dest_t`, where a reply goes (a point or a stable `val_t*` of an action or machine variable). It includes no client |
 | `src/modbus` | `mbap`, `pdu`, `rtu`, `ascii`, `bytes.h` | TCP MBAP, RTU CRC/frame codec, ASCII hex/LRC codec and delimiter scan, function codes, exceptions; knows nothing about sockets or Scheme |
 | `src/net` | `tcp_server`, `net_tls`/`net_tls_stub`, `net_tcp_pool`, `rtu_server`, `ascii_server`, `ascii_tcp_server`, `rtu_tcp_server`, `udp_server`, `ascii_udp_server`, `rtu_udp_server`, `net_udp`, `rtu_framer`, `net_common` | TCP sockets, optional TLS for MBAP/TCP (OpenSSL wrapper or no-TLS stub), shared TCP accept/idle/wait-table connection pool, RTU byte stream, ASCII byte stream, ASCII-over-TCP, RTU-over-TCP, shared RTU rx/framing, `poll` loops, delayed sending, shared dispatch/helpers |
-| `src/webui` | `webui`, `index.html` | the web page served on `/` of the HTTP endpoint (a vanilla-JS client of `/api/`): `index.html` is turned into a C array by a Makefile rule (`od` and `awk`, no other tools) in the gitignored `page_data.h`; knows nothing of the other modules |
+| `src/webui` | `webui`, `index.html`, `style.css`, `logo.html`, `js/*.js` | the web page served on `/` of the HTTP endpoint (a vanilla-JS client of `/api/`): the markup in `index.html`, the stylesheet and one file per JavaScript module, merged and minified by `tools/webui_bundle.sh` and turned into a C array by a Makefile rule (`sh`, `awk` and `od`, no other tools) in the gitignored `page_data.h` (see [Web UI sources](webui.md)); knows nothing of the other modules |
 | `src/config` | `form`, `config_device`, `config_machine`, `config_fault`, `config` | s7 reading, option checking, error messages |
-| `src/server` | `server` (with the transport enum `server_mode_t` and the limits and option defaults), `server_config` | transport-independent facade: `server_options_t`/`server_t` (`init/step/stop/close/serve/run`), PTY/serial open and baud auto-detect, TLS validation (`server_check_tls`); `server_config` is the only file that reads `config_t` |
+| `src/server` | `server` (with the transport enum `mogbus_mode_t` and the limits and option defaults), `server_config` | transport-independent facade: `server_options_t`/`server_t` (`init/step/stop/close/serve/run`), PTY/serial open and baud auto-detect, TLS validation (`server_check_tls`); `server_config` is the only file that reads `config_t` |
 | `src/view` | `view` | the live register view of a context (`show_registers_ms`): a terminal table redrawn in place (ANSI sequences, size from `os_console_terminal`, log lines kept in a pane below it through a log sink) or snapshot-then-changes text/JSON lines; renders into a buffer so tests can use a fake terminal size; knows only `device`, `util` and `os` |
 | `src/decode` | `decode` | the frame decoder behind `mogbus --decode`, `mogbus_decode_frame()` and Python `decode_frame()`: writes the ADU (MBAP, RTU, ASCII) and PDU fields of every supported function code as text or JSON into a caller buffer, with no allocation and no context. One walk feeds a small writer for both formats; framing is detected from the bytes (protocol id and length, CRC, `:` and LRC), the direction by decoding the PDU both ways with the output muted and comparing the structural problems and the refused values each reading finds; knows only the `modbus` codecs, `util` and `os` |
 | `src/client` | `client` | the Modbus client (master): one request/reply exchange, stepwise (`client_begin`/`client_step`/`client_wait_entry`, never blocking) or blocking (`client_request()` is the same state machine driven by a wait), over TCP (optionally TLS through `net_tls`), UDP or a serial line in every framing (MBAP, RTU, ASCII), lazy connect (names are resolved with `os_resolve` at connect time, the first address that connects wins), reconnect after an error, deadlines, byte timeouts and timeout retries; owns its arena and shares nothing with the servers; knows only the `modbus` codecs, `net/net_tls.h`, `util` and `os` |
@@ -89,7 +89,7 @@ vlib/           git submodule: the vlib toolchain (arena allocator, test framewo
 
 Dependencies point one way: `server → net → modbus → device → util → os`, `net → webui` (webui includes only util and os), `config → device → util`, every layer may also use `os`, and `os` includes no other module (only vlib),
 `server_config → server, config`, `view → device, util, os`, `decode → modbus, util, os`, `main → api` (only through `include/mogbus.h`), and `client → modbus, util, os` and `net/net_tls.h` only (no server, no device), and `api → client, server_config, server, view, config, decode, net, modbus, device, util, os` (`net` only for the RTU timing helpers, `modbus` only for the probe's codecs). `config` includes only
-`server/server.h` among the server headers (never `server_config.h`), for the transport enum `server_mode_t` and the array limits and
+`server/server.h` among the server headers (never `server_config.h`), for the transport enum `mogbus_mode_t` and the array limits and
 option defaults shared with `api`. `server.h` includes the `net` headers for the per-transport option structs it embeds, so config sees them
 transitively; `tools/check_deps.sh` checks direct includes, and config itself uses nothing from `net`.
 A host that builds `server_options_t` itself can drop `config/` and `server_config.c`: `WITH_CONFIG=0`
@@ -178,21 +178,21 @@ no user config form is evaluated, and request handling never touches s7.
 Every transport is a self-contained object with no process-global state, so one process can host
 several servers and drive them from its own loop:
 
-- `X_server_init(&s, &options)` sets up the listener/socket/TLS (0 on success, 2 if a TCP listener,
+- `X_server_init(&s, &options)` sets up the listener/socket/TLS (`MOGBUS_OK`, or `MOGBUS_ERR_LISTEN` if a TCP listener,
   a UDP socket or a TLS context could not be created) and `X_server_close(&s)` releases it (idempotent; devices and the
   RTU/ASCII fd stay the caller's).
 - `X_server_step(&s, max_wait_ms)` runs one poll iteration (`-1` = until the server's next deadline,
-  at most 1 s; `0` = nonblocking) and returns `NET_STEP_CONTINUE`, `NET_STEP_DONE` (stopped, or the
-  RTU/ASCII peer closed the fd) or `NET_STEP_ERROR` (RTU/ASCII poll failure).
+  at most 1 s; `0` = nonblocking) and returns `MOGBUS_STEP_CONTINUE`, `MOGBUS_STEP_DONE` (stopped, or the
+  RTU/ASCII peer closed the fd) or `MOGBUS_STEP_ERROR` (RTU/ASCII poll failure).
 - `X_server_stop(&s)` only sets an `os_stop_flag_t` (`volatile sig_atomic_t`), so it is async-signal-safe; the next step
-  returns `NET_STEP_DONE`. A signal that interrupts `poll()` makes the step return, so a run loop sees
+  returns `MOGBUS_STEP_DONE`. A signal that interrupts `poll()` makes the step return, so a run loop sees
   the flag at once.
 - `X_server_run(&s, &options)` is init + step loop + close for the binary.
 
-`server/server` wraps all eight transport servers behind one `server_t` selected by `server_mode_t`: `server_init`
+`server/server` wraps all eight transport servers behind one `server_t` selected by `mogbus_mode_t`: `server_init`
 opens the PTY/serial fd for the `*_pty`/`*_device` modes (and auto-detects a real tty's baud),
 `server_pty_name` exposes the PTY slave path, `server_close` also closes fds it opened, and
-`server_serve`/`server_run` are the step loop (exit 1 only on a poll error). The `*_fd` modes serve an
+`server_serve`/`server_run` are the step loop (`MOGBUS_ERR_IO` only on a poll error). The `*_fd` modes serve an
 fd the host already owns (socketpair, PTY master) and never close it; the config file cannot select them.
 
 The net layer installs no signal handlers. `main.c` calls `mogbus_stop_on_signals(&g_server)`, which
@@ -381,6 +381,21 @@ faults arrive as flags (`tcp_like`, `mbap`) set by `server_init()`.
   (`os_X.h`) with its implementation in `os_X_<platform>.c`; `PLATFORM ?= posix` selects
   `os_*_posix.c`, `PLATFORM=win32` selects `os_*_win32.c` (see [Windows build](#windows-build)).
 - No `malloc`/`free` in project code: vlib arenas only, and no allocation per request.
+- One result enum: every fallible internal function (client, servers, transports, decoder, probe)
+  returns the public `mogbus_result_t`, so the API passes codes through without converting them;
+  `src/util/result.c` holds its only name table (`mogbus_result_name()`). A caller switches on the
+  codes it handles and leaves the rest to `default`. `MOGBUS_PENDING` is the stepwise "not finished"
+  of `client_step()`, never returned by a public call. Outcomes that are not failures keep their own
+  enums: `MOGBUS_STEP_*` of a server step, `net_result_t` (what happened to a request, for metrics),
+  `net_tls_status_t` (want-read/want-write of a nonblocking session), `expr_failure_t` (why a machine expression stopped, reported as text) and
+  `machine_target_status_t` (target lookup while compiling, turned into a config message).
+  Helpers with a single failure reason (a listener that cannot open) return `bool` or 0/-1 and
+  their caller picks the code.
+- One transport enum: servers, clients, remotes and the config all use `mogbus_mode_t`;
+  `src/util/mode.c` is its only table of names (as the config spells them) and traits (`mode_is()`
+  with `MODE_TCP`, `MODE_UDP`, `MODE_SERIAL`, `MODE_PTY`, `MODE_FD`, `MODE_MBAP`, `MODE_RTU`,
+  `MODE_ASCII`; `MODE_CONFIG` / `MODE_CLIENT` are what a server form / a client or remote accepts).
+  The config parses `(mode NAME)` straight to the enum (`form_opt_mode()`).
 - Compiled with `-Wall -Wextra -Werror`.
 - Doc comments use Doxygen: every source file starts with `/** @file @brief ... */`; a type,
   function or macro gets `/** @brief One sentence. Details. */` above it; members get `/**< ... */`

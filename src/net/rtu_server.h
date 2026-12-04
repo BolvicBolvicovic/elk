@@ -65,23 +65,23 @@ struct rtu_server_t
 /**
  * @brief Resets *server for options->fd (borrowed, not closed).
  *
- * Returns 0.
+ * Returns MOGBUS_OK.
  */
-s32	rtu_server_init(rtu_server_t* server, const rtu_server_options_t* options);
+mogbus_result_t	rtu_server_init(rtu_server_t* server, const rtu_server_options_t* options);
 
 /**
  * @brief One poll iteration, waiting at most max_wait_ms (-1 = until the next frame/response
  *        deadline, at most 1 s; 0 = nonblocking).
  *
- * Returns NET_STEP_CONTINUE; NET_STEP_DONE after rtu_server_stop or when the peer closed the
- * fd; NET_STEP_ERROR if poll failed.
+ * Returns MOGBUS_STEP_CONTINUE; MOGBUS_STEP_DONE after rtu_server_stop or when the peer closed the
+ * fd; MOGBUS_STEP_ERROR if poll failed.
  */
 s32	rtu_server_step(rtu_server_t* server, s32 max_wait_ms);
 
 /**
  * @brief async-signal-safe; only sets a flag.
  *
- * The next step returns NET_STEP_DONE.
+ * The next step returns MOGBUS_STEP_DONE.
  */
 void	rtu_server_stop(rtu_server_t* server);
 
@@ -93,10 +93,10 @@ void	rtu_server_stop(rtu_server_t* server);
 void	rtu_server_close(rtu_server_t* server);
 
 /**
- * @brief Init, step until stopped or the peer closes the fd, close.
+ * @brief Init, step until stopped, close; no signal handlers are installed.
  *
- * Returns 0 after a clean stop, non-zero on runtime error.
+ * Returns MOGBUS_OK after a clean stop, the failure of the init, or MOGBUS_ERR_IO if a wait failed.
  */
-s32	rtu_server_run(rtu_server_t* server, const rtu_server_options_t* options);
+mogbus_result_t	rtu_server_run(rtu_server_t* server, const rtu_server_options_t* options);
 
 #endif

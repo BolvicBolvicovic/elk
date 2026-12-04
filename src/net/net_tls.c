@@ -117,7 +117,7 @@ net_tls_ctx_init(net_tls_ctx_t* out, const net_tls_config_t* config)
 		return tls_fail(NULL, out, "cannot create TLS context");
 
 	if (SSL_CTX_set_min_proto_version(ctx,
-					  config->min_version == NET_TLS_VERSION_1_3 ?
+					  config->min_version == MOGBUS_TLS_1_3 ?
 					  TLS1_3_VERSION : TLS1_2_VERSION) != 1)
 		return tls_fail(ctx, out, "cannot set minimum TLS version");
 

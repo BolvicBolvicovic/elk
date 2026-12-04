@@ -62,7 +62,7 @@ fx_stop(void* arg)
 
 /* Replaces the fixture's client; the one before it is freed. */
 static client_t*
-client_open(fx_t* fx, client_mode_t mode, u16 port, u32 timeout_ms, u32 retries)
+client_open(fx_t* fx, mogbus_mode_t mode, u16 port, u32 timeout_ms, u32 retries)
 {
 	client_options_t	o = { .mode = mode, .host = "127.0.0.1", .port = port,
 				      .timeout_ms = timeout_ms, .retries = retries };
@@ -70,24 +70,24 @@ client_open(fx_t* fx, client_mode_t mode, u16 port, u32 timeout_ms, u32 retries)
 	if (fx->client)
 		client_free(fx->client);
 	fx->client = NULL;
-	if (client_new(&o, &fx->client) != CLIENT_OK)
+	if (client_new(&o, &fx->client) != MOGBUS_OK)
 		fx->client = NULL;
 	return fx->client;
 }
 
 /* Steps the request to its end, stepping the server (when there is one) in between; *steps counts
- * the calls that returned CLIENT_PENDING. Never waits inside client_step(). */
-static client_status_t
+ * the calls that returned MOGBUS_PENDING. Never waits inside client_step(). */
+static mogbus_result_t
 drive(client_t* c, fx_t* fx, u8* reply, u32* reply_len, u32* steps)
 {
 	*steps = 0;
 	for (u32 i = 0; i < STEP_LIMIT; i++)
 	{
-		client_status_t	st = client_step(c, reply, 253, reply_len);
+		mogbus_result_t	st = client_step(c, reply, 253, reply_len);
 		os_wait_entry_t	e;
 		u64		until;
 
-		if (st != CLIENT_PENDING)
+		if (st != MOGBUS_PENDING)
 			return st;
 		(*steps)++;
 		ASSERT_EQ(client_busy(c));
@@ -97,20 +97,17 @@ drive(client_t* c, fx_t* fx, u8* reply, u32* reply_len, u32* steps)
 		else
 			(void)os_wait(&e, 1, 1);
 	}
-	return CLIENT_PENDING;
+	return MOGBUS_PENDING;
 }
 
 static const u8 read_holding_0_2[] = { 0x03, 0x00, 0x00, 0x00, 0x02 };
 
 TEST(StepReadAcrossFramings)
 {
-	static const struct { client_mode_t c; mogbus_mode_t s; const char* name; } cases[] = {
-		{ CLIENT_TCP,       MOGBUS_MODE_TCP,       "tcp" },
-		{ CLIENT_RTU_TCP,   MOGBUS_MODE_RTU_TCP,   "rtu-tcp" },
-		{ CLIENT_ASCII_TCP, MOGBUS_MODE_ASCII_TCP, "ascii-tcp" },
-		{ CLIENT_UDP,       MOGBUS_MODE_UDP,       "udp" },
-		{ CLIENT_RTU_UDP,   MOGBUS_MODE_RTU_UDP,   "rtu-udp" },
-		{ CLIENT_ASCII_UDP, MOGBUS_MODE_ASCII_UDP, "ascii-udp" },
+	/* Client and server share the mode: the same value names the framing on both ends. */
+	static const mogbus_mode_t cases[] = {
+		MOGBUS_MODE_TCP, MOGBUS_MODE_RTU_TCP, MOGBUS_MODE_ASCII_TCP,
+		MOGBUS_MODE_UDP, MOGBUS_MODE_RTU_UDP, MOGBUS_MODE_ASCII_UDP,
 	};
 
 	for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); i++)
@@ -122,19 +119,19 @@ TEST(StepReadAcrossFramings)
 		u32		steps;
 
 		DEFER(fx_stop, &fixture);
-		test_case = cases[i].name;
-		ASSERT_EQ(fx_start(&fixture, cases[i].s));
-		c = client_open(&fixture, cases[i].c, fixture.port, 1000, 0);
+		test_case = mogbus_mode_name(cases[i]);
+		ASSERT_EQ(fx_start(&fixture, cases[i]));
+		c = client_open(&fixture, cases[i], fixture.port, 1000, 0);
 		ASSERT_EQ(c != NULL);
-		ASSERT_EQ(client_begin(c, 1, read_holding_0_2, sizeof(read_holding_0_2)) == CLIENT_OK);
+		ASSERT_EQ(client_begin(c, 1, read_holding_0_2, sizeof(read_holding_0_2)) == MOGBUS_OK);
 		ASSERT_EQ(client_busy(c));
-		ASSERT_EQ(drive(c, &fixture, reply, &n, &steps) == CLIENT_OK);
+		ASSERT_EQ(drive(c, &fixture, reply, &n, &steps) == MOGBUS_OK);
 		ASSERT_EQ(!client_busy(c));
 		ASSERT_EQ(n == 6 && reply[0] == 0x03 && reply[1] == 4 && reply[3] == 100 && reply[5] == 101);
 
 		/* The connection is reused for the next request. */
-		ASSERT_EQ(client_begin(c, 1, read_holding_0_2, sizeof(read_holding_0_2)) == CLIENT_OK);
-		ASSERT_EQ(drive(c, &fixture, reply, &n, &steps) == CLIENT_OK && n == 6);
+		ASSERT_EQ(client_begin(c, 1, read_holding_0_2, sizeof(read_holding_0_2)) == MOGBUS_OK);
+		ASSERT_EQ(drive(c, &fixture, reply, &n, &steps) == MOGBUS_OK && n == 6);
 	}
 	test_case = NULL;
 }
@@ -150,14 +147,14 @@ TEST(StepReportsAnExceptionAndAnInvalidRequest)
 
 	DEFER(fx_stop, &fixture);
 	ASSERT_EQ(fx_start(&fixture, MOGBUS_MODE_TCP));
-	c = client_open(&fixture, CLIENT_TCP, fixture.port, 1000, 0);
+	c = client_open(&fixture, MOGBUS_MODE_TCP, fixture.port, 1000, 0);
 	ASSERT_EQ(c != NULL);
-	ASSERT_EQ(client_step(c, reply, sizeof(reply), &n), CLIENT_INVALID);	/* nothing started */
-	ASSERT_EQ(client_begin(c, 0, bad, sizeof(bad)), CLIENT_INVALID);	/* unit 0 over TCP */
-	ASSERT_EQ(client_begin(c, 1, bad, 0), CLIENT_INVALID);
-	ASSERT_EQ(client_begin(c, 1, bad, sizeof(bad)), CLIENT_OK);
-	ASSERT_EQ(client_begin(c, 1, bad, sizeof(bad)), CLIENT_INVALID);	/* one at a time */
-	ASSERT_EQ(drive(c, &fixture, reply, &n, &steps), CLIENT_EXCEPTION);
+	ASSERT_EQ(client_step(c, reply, sizeof(reply), &n), MOGBUS_ERR_INVALID);	/* nothing started */
+	ASSERT_EQ(client_begin(c, 0, bad, sizeof(bad)), MOGBUS_ERR_INVALID);	/* unit 0 over TCP */
+	ASSERT_EQ(client_begin(c, 1, bad, 0), MOGBUS_ERR_INVALID);
+	ASSERT_EQ(client_begin(c, 1, bad, sizeof(bad)), MOGBUS_OK);
+	ASSERT_EQ(client_begin(c, 1, bad, sizeof(bad)), MOGBUS_ERR_INVALID);	/* one at a time */
+	ASSERT_EQ(drive(c, &fixture, reply, &n, &steps), MOGBUS_ERR_EXCEPTION);
 	ASSERT_EQ(client_exception(c), 2);
 }
 
@@ -171,10 +168,10 @@ TEST(StepConnectRefusedFailsWithoutBlocking)
 	fx_t		fixture = { 0 };
 
 	DEFER(fx_stop, &fixture);
-	c = client_open(&fixture, CLIENT_TCP, ts_free_port(), 5000, 0);
+	c = client_open(&fixture, MOGBUS_MODE_TCP, ts_free_port(), 5000, 0);
 	ASSERT_EQ(c != NULL);
-	ASSERT_EQ(client_begin(c, 1, read_holding_0_2, sizeof(read_holding_0_2)), CLIENT_OK);
-	ASSERT_EQ(drive(c, NULL, reply, &n, &steps), CLIENT_IO);
+	ASSERT_EQ(client_begin(c, 1, read_holding_0_2, sizeof(read_holding_0_2)), MOGBUS_OK);
+	ASSERT_EQ(drive(c, NULL, reply, &n, &steps), MOGBUS_ERR_IO);
 #ifdef _WIN32
 	/* Windows retries the SYN after a reset and reports the refusal after about two seconds. */
 	ASSERT_EQ(os_now_ms() - start < 4000);
@@ -197,19 +194,19 @@ TEST(StepTimesOutAndRetries)
 	/* A server that is never stepped accepts nothing and answers nothing. */
 	DEFER(fx_stop, &fixture);
 	ASSERT_EQ(fx_start(&fixture, MOGBUS_MODE_UDP));
-	c = client_open(&fixture, CLIENT_UDP, fixture.port, 100, 1);
+	c = client_open(&fixture, MOGBUS_MODE_UDP, fixture.port, 100, 1);
 	ASSERT_EQ(c != NULL);
 	start = os_now_ms();
-	ASSERT_EQ(client_begin(c, 1, read_holding_0_2, sizeof(read_holding_0_2)), CLIENT_OK);
-	ASSERT_EQ(drive(c, NULL, reply, &n, &steps), CLIENT_TIMEOUT);
+	ASSERT_EQ(client_begin(c, 1, read_holding_0_2, sizeof(read_holding_0_2)), MOGBUS_OK);
+	ASSERT_EQ(drive(c, NULL, reply, &n, &steps), MOGBUS_ERR_TIMEOUT);
 	ASSERT_EQ(os_now_ms() - start >= 190);	/* two attempts of 100 ms */
 	ASSERT_EQ(steps > 0);
 
 	/* The same client object serves a working request afterwards. */
-	c = client_open(&fixture, CLIENT_UDP, fixture.port, 1000, 0);
+	c = client_open(&fixture, MOGBUS_MODE_UDP, fixture.port, 1000, 0);
 	ASSERT_EQ(c != NULL);
-	ASSERT_EQ(client_begin(c, 1, read_holding_0_2, sizeof(read_holding_0_2)), CLIENT_OK);
-	ASSERT_EQ(drive(c, &fixture, reply, &n, &steps) == CLIENT_OK && n == 6);
+	ASSERT_EQ(client_begin(c, 1, read_holding_0_2, sizeof(read_holding_0_2)), MOGBUS_OK);
+	ASSERT_EQ(drive(c, &fixture, reply, &n, &steps) == MOGBUS_OK && n == 6);
 }
 
 TEST(StepCancelAllowsANewRequest)
@@ -222,12 +219,12 @@ TEST(StepCancelAllowsANewRequest)
 
 	DEFER(fx_stop, &fixture);
 	ASSERT_EQ(fx_start(&fixture, MOGBUS_MODE_TCP));
-	c = client_open(&fixture, CLIENT_TCP, fixture.port, 1000, 0);
+	c = client_open(&fixture, MOGBUS_MODE_TCP, fixture.port, 1000, 0);
 	ASSERT_EQ(c != NULL);
-	ASSERT_EQ(client_begin(c, 1, read_holding_0_2, sizeof(read_holding_0_2)), CLIENT_OK);
-	ASSERT_EQ(client_step(c, reply, sizeof(reply), &n), CLIENT_PENDING);
+	ASSERT_EQ(client_begin(c, 1, read_holding_0_2, sizeof(read_holding_0_2)), MOGBUS_OK);
+	ASSERT_EQ(client_step(c, reply, sizeof(reply), &n), MOGBUS_PENDING);
 	client_cancel(c);
 	ASSERT_EQ(!client_busy(c));
-	ASSERT_EQ(client_begin(c, 1, read_holding_0_2, sizeof(read_holding_0_2)), CLIENT_OK);
-	ASSERT_EQ(drive(c, &fixture, reply, &n, &steps) == CLIENT_OK && n == 6);
+	ASSERT_EQ(client_begin(c, 1, read_holding_0_2, sizeof(read_holding_0_2)), MOGBUS_OK);
+	ASSERT_EQ(drive(c, &fixture, reply, &n, &steps) == MOGBUS_OK && n == 6);
 }

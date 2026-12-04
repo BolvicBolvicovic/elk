@@ -57,25 +57,11 @@ _Static_assert((int)MOGBUS_POINT_STATIC == (int)POINT_STATIC &&
 _Static_assert((int)MOGBUS_RAMP_WRAP == (int)RAMP_WRAP &&
 	       (int)MOGBUS_RAMP_BOUNCE == (int)RAMP_BOUNCE &&
 	       (int)MOGBUS_RAMP_HOLD == (int)RAMP_HOLD, "ramp mode enum");
-_Static_assert((int)MOGBUS_MODE_TCP == (int)SERVER_MODE_TCP &&
-	       (int)MOGBUS_MODE_RTU_PTY == (int)SERVER_MODE_RTU_PTY &&
-	       (int)MOGBUS_MODE_RTU_DEVICE == (int)SERVER_MODE_RTU_DEVICE &&
-	       (int)MOGBUS_MODE_RTU_TCP == (int)SERVER_MODE_RTU_TCP &&
-	       (int)MOGBUS_MODE_ASCII_PTY == (int)SERVER_MODE_ASCII_PTY &&
-	       (int)MOGBUS_MODE_ASCII_DEVICE == (int)SERVER_MODE_ASCII_DEVICE &&
-	       (int)MOGBUS_MODE_ASCII_TCP == (int)SERVER_MODE_ASCII_TCP &&
-	       (int)MOGBUS_MODE_RTU_FD == (int)SERVER_MODE_RTU_FD &&
-	       (int)MOGBUS_MODE_ASCII_FD == (int)SERVER_MODE_ASCII_FD &&
-	       (int)MOGBUS_MODE_UDP == (int)SERVER_MODE_UDP &&
-	       (int)MOGBUS_MODE_ASCII_UDP == (int)SERVER_MODE_ASCII_UDP &&
-	       (int)MOGBUS_MODE_RTU_UDP == (int)SERVER_MODE_RTU_UDP, "mode enum");
 _Static_assert((int)MOGBUS_PARITY_NONE == (int)PARITY_NONE &&
 	       (int)MOGBUS_PARITY_EVEN == (int)PARITY_EVEN &&
 	       (int)MOGBUS_PARITY_ODD == (int)PARITY_ODD &&
 	       (int)MOGBUS_PARITY_MARK == (int)PARITY_MARK &&
 	       (int)MOGBUS_PARITY_SPACE == (int)PARITY_SPACE, "parity enum");
-_Static_assert((int)MOGBUS_TLS_1_2 == (int)NET_TLS_VERSION_1_2 &&
-	       (int)MOGBUS_TLS_1_3 == (int)NET_TLS_VERSION_1_3, "tls version enum");
 _Static_assert((int)MOGBUS_LOG_DEBUG == (int)LOG_LEVEL_DEBUG &&
 	       (int)MOGBUS_LOG_INFO == (int)LOG_LEVEL_INFO &&
 	       (int)MOGBUS_LOG_WARN == (int)LOG_LEVEL_WARN &&
@@ -88,9 +74,6 @@ _Static_assert((int)MOGBUS_FAULT_DELAY == (int)FAULT_DELAY &&
 	       (int)MOGBUS_FAULT_RESTART == (int)FAULT_RESTART &&
 	       (int)MOGBUS_FAULT_SENSOR_DISCONNECT == (int)FAULT_SENSOR_DISCONNECT &&
 	       (int)MOGBUS_FAULT_KIND_COUNT == (int)FAULT_KIND_COUNT, "fault kind enum");
-_Static_assert((int)MOGBUS_STEP_CONTINUE == (int)NET_STEP_CONTINUE &&
-	       (int)MOGBUS_STEP_DONE == (int)NET_STEP_DONE &&
-	       (int)MOGBUS_STEP_ERROR == (int)NET_STEP_ERROR, "step results");
 _Static_assert((int)MOGBUS_MAX_DEVICES == (int)SERVER_MAX_DEVICES, "device limit");
 _Static_assert(sizeof(((mogbus_device_info_t*)0)->custom_fcs) /
 	       sizeof(((mogbus_device_info_t*)0)->custom_fcs[0]) == DEVICE_MAX_CUSTOM_FCS,
@@ -99,9 +82,6 @@ _Static_assert((int)MOGBUS_LOG_TEXT == (int)LOG_FORMAT_TEXT &&
 	       (int)MOGBUS_LOG_JSON == (int)LOG_FORMAT_JSON, "log format enum");
 
 _Static_assert(MOGBUS_MAX_REMOTES == REMOTE_MAX, "remote limit");
-#if WITH_CONFIG
-_Static_assert((int)CONFIG_REMOTE_TCP == 0 && (int)CONFIG_REMOTE_ASCII == 7, "remote mode enum");
-#endif
 
 #define VERSION_STRING_(a, b, c)	#a "." #b "." #c
 #define VERSION_STRING(a, b, c)		VERSION_STRING_(a, b, c)
@@ -285,17 +265,9 @@ device_conflict(const mogbus_t* ctx, const device_t* dev)
 static void
 describe_endpoint(const mogbus_client_options_t* o, char* out, size_t size)
 {
-	static const char* const names[] = {
-		[MOGBUS_MODE_TCP] = "tcp", [MOGBUS_MODE_UDP] = "udp", [MOGBUS_MODE_RTU_TCP] = "rtu-tcp",
-		[MOGBUS_MODE_RTU_UDP] = "rtu-udp", [MOGBUS_MODE_ASCII_TCP] = "ascii-tcp",
-		[MOGBUS_MODE_ASCII_UDP] = "ascii-udp", [MOGBUS_MODE_RTU_DEVICE] = "rtu",
-		[MOGBUS_MODE_ASCII_DEVICE] = "ascii",
-	};
-	const char* mode = (unsigned)o->mode < sizeof(names) / sizeof(names[0]) && names[o->mode] ?
-			   names[o->mode] : "?";
+	const char* mode = mogbus_mode_name(o->mode);
 
-	if (o->mode == MOGBUS_MODE_RTU_DEVICE ||
-	    o->mode == MOGBUS_MODE_ASCII_DEVICE)
+	if (mode_is(o->mode, MODE_SERIAL))
 		snprintf(out, size, "%s %s", mode, o->path ? o->path : "");
 	else
 		snprintf(out, size, "%s%s %s:%u", mode, o->tls_enabled ? "+tls" : "",
@@ -307,17 +279,10 @@ describe_endpoint(const mogbus_client_options_t* o, char* out, size_t size)
 static bool
 open_config_remote(mogbus_t* ctx, const config_remote_t* r, client_t** out, char* endpoint, size_t size)
 {
-	static const mogbus_mode_t	modes[] = {
-		[CONFIG_REMOTE_TCP]       = MOGBUS_MODE_TCP,       [CONFIG_REMOTE_UDP]       = MOGBUS_MODE_UDP,
-		[CONFIG_REMOTE_RTU_TCP]   = MOGBUS_MODE_RTU_TCP,   [CONFIG_REMOTE_RTU_UDP]   = MOGBUS_MODE_RTU_UDP,
-		[CONFIG_REMOTE_ASCII_TCP] = MOGBUS_MODE_ASCII_TCP, [CONFIG_REMOTE_ASCII_UDP] = MOGBUS_MODE_ASCII_UDP,
-		[CONFIG_REMOTE_RTU]       = MOGBUS_MODE_RTU_DEVICE,
-		[CONFIG_REMOTE_ASCII]     = MOGBUS_MODE_ASCII_DEVICE,
-	};
 	mogbus_client_options_t	o = mogbus_client_options_defaults();
 	mogbus_client_t*	c = NULL;
 
-	o.mode            = modes[r->mode];
+	o.mode            = r->mode;
 	o.host            = r->host[0] ? r->host : "127.0.0.1";
 	o.port            = r->port;
 	o.path            = r->path;
@@ -485,7 +450,7 @@ mogbus_context_add_remote(mogbus_t* ctx, const char* name, const mogbus_client_o
 	if (!name ||
 	    !options)
 		return fail(ctx, MOGBUS_ERR_INVALID, "a remote needs a name and client options");
-	serial = options->mode == MOGBUS_MODE_RTU_DEVICE || options->mode == MOGBUS_MODE_ASCII_DEVICE;
+	serial = mode_is(options->mode, MODE_SERIAL);
 	if (!serial &&
 	    options->host &&
 	    !os_ip_is_literal(options->host))
@@ -493,7 +458,7 @@ mogbus_context_add_remote(mogbus_t* ctx, const char* name, const mogbus_client_o
 			    "remote host '%s' must be an IP address (a name would be resolved while the servers wait)",
 			    options->host);
 	if (unit_id == 0 ||
-	    (options->mode != MOGBUS_MODE_TCP && options->mode != MOGBUS_MODE_UDP && unit_id > 247))
+	    (!mode_is(options->mode, MODE_MBAP) && unit_id > 247))
 		return fail(ctx, MOGBUS_ERR_INVALID, "remote unit id %u is outside the valid range", unit_id);
 	if (ctx->remotes.count >= REMOTE_MAX)
 		return fail(ctx, MOGBUS_ERR_INVALID, "too many remotes (max %d per context)", MOGBUS_MAX_REMOTES);
@@ -1057,7 +1022,7 @@ mogbus_device_set_fault(mogbus_device_t* handle, mogbus_fault_kind_t kind, const
 	for (u32 i = 0; i < MOGBUS_MAX_SERVERS; i++)
 	{
 		const mogbus_server_t*	server = ctx->servers[i];
-		server_mode_t		mode;
+		mogbus_mode_t		mode;
 		bool			serves = false;
 
 		if (!server ||
@@ -1070,11 +1035,7 @@ mogbus_device_set_fault(mogbus_device_t* handle, mogbus_fault_kind_t kind, const
 		mode = server->server.mode;
 		any_server = true;
 		error = fault_check((fault_kind_t)kind, &fault,
-				    mode == SERVER_MODE_TCP ||
-				    mode == SERVER_MODE_RTU_TCP ||
-				    mode == SERVER_MODE_ASCII_TCP,
-				    mode == SERVER_MODE_TCP ||
-				    mode == SERVER_MODE_UDP);
+				    mode_is(mode, MODE_TCP), mode_is(mode, MODE_MBAP));
 		if (error)
 			return fail(ctx, MOGBUS_ERR_INVALID, "%s", error);
 	}
@@ -1578,12 +1539,12 @@ validate_options(mogbus_t* ctx, server_options_t* o, struct strings_t* st, devic
 			return fail(ctx, MOGBUS_ERR_INVALID, "a server with id '%s' already exists", o->id);
 	}
 	o->id = copy_string(ctx, st->id, sizeof(st->id), o->id, "server id", &ok);
-	if ((o->mode == SERVER_MODE_RTU_DEVICE || o->mode == SERVER_MODE_ASCII_DEVICE) &&
+	if (mode_is(o->mode, MODE_SERIAL) &&
 	    (!o->path || !o->path[0]))
 	{
 		return fail(ctx, MOGBUS_ERR_INVALID, "this mode needs a device path");
 	}
-	if ((o->mode == SERVER_MODE_RTU_FD || o->mode == SERVER_MODE_ASCII_FD) && o->fd < 0)
+	if (mode_is(o->mode, MODE_FD) && o->fd < 0)
 	{
 		return fail(ctx, MOGBUS_ERR_INVALID, "this mode needs an open fd");
 	}
@@ -1593,13 +1554,11 @@ validate_options(mogbus_t* ctx, server_options_t* o, struct strings_t* st, devic
 		return fail(ctx, MOGBUS_ERR_INVALID, "show_registers_ms must be 0 or 10 to 60000");
 	}
 	if (o->char_timing &&
-	    o->mode != SERVER_MODE_RTU_PTY &&
-	    o->mode != SERVER_MODE_RTU_DEVICE &&
-	    o->mode != SERVER_MODE_RTU_FD)
+	    !(mode_is(o->mode, MODE_RTU) && mode_is(o->mode, MODE_STREAM)))
 		return fail(ctx, MOGBUS_ERR_INVALID, "char_timing is only valid in the RTU serial modes");
 	if (o->char_timing &&
 	    o->baud == 0 &&
-	    o->mode != SERVER_MODE_RTU_DEVICE)
+	    o->mode != MOGBUS_MODE_RTU_DEVICE)
 		return fail(ctx, MOGBUS_ERR_INVALID, "char_timing needs a baud rate");
 	if ((o->data_bits != 7 && o->data_bits != 8) ||
 	    (o->stop_bits != 1 && o->stop_bits != 2) ||
@@ -1620,12 +1579,7 @@ validate_options(mogbus_t* ctx, server_options_t* o, struct strings_t* st, devic
 
 		if (host &&
 		    i == 0 &&
-		    (o->mode == SERVER_MODE_RTU_PTY ||
-		     o->mode == SERVER_MODE_RTU_DEVICE ||
-		     o->mode == SERVER_MODE_RTU_FD ||
-		     o->mode == SERVER_MODE_ASCII_PTY ||
-		     o->mode == SERVER_MODE_ASCII_DEVICE ||
-		     o->mode == SERVER_MODE_ASCII_FD))
+		    mode_is(o->mode, MODE_STREAM))
 			continue;
 		if (host &&
 		    !os_ip_is_literal(host) &&
@@ -1682,7 +1636,7 @@ options_to_public(const server_options_t* o)
 	return (mogbus_server_options_t){
 		.id                             = o->id,
 		.show_registers_ms              = o->show_registers_ms,
-		.mode                           = (mogbus_mode_t)o->mode,
+		.mode                           = o->mode,
 		.bind_address                   = o->bind_address,
 		.port                           = o->port,
 		.http_bind_address              = o->http_bind_address,
@@ -1719,7 +1673,7 @@ create_server(mogbus_t* ctx, server_options_t o, mogbus_server_t** out)
 {
 	mogbus_server_t*	s     = NULL;
 	mogbus_result_t		error = MOGBUS_OK;
-	s32			rc    = 0;
+	mogbus_result_t		rc    = MOGBUS_OK;
 
 	*out = NULL;
 	for (u32 i = 0; i < MOGBUS_MAX_SERVERS && !s; i++)
@@ -1750,13 +1704,17 @@ create_server(mogbus_t* ctx, server_options_t o, mogbus_server_t** out)
 	o.devices      = s->devices;
 	o.device_count = s->device_count;
 	rc = server_init(&s->server, &o);
-	if (rc != 0)
+	switch (rc)
 	{
-		if (rc == 1)
-			return fail(ctx, MOGBUS_ERR_SERIAL, "cannot open the serial device or PTY");
-		return fail(ctx, MOGBUS_ERR_LISTEN,
-			    "cannot listen on %s:%u (address in use, invalid, or TLS setup failed)",
-			    o.bind_address ? o.bind_address : "", o.port);
+		case MOGBUS_OK:
+			break;
+		case MOGBUS_ERR_SERIAL:
+			return fail(ctx, rc, "cannot open the serial device or PTY");
+		case MOGBUS_ERR_LISTEN:
+			return fail(ctx, rc, "cannot listen on %s:%u (address in use, invalid, or TLS setup failed)",
+				    o.bind_address ? o.bind_address : "", o.port);
+		default:
+			return fail(ctx, rc, "cannot start the %s server", mogbus_mode_name(o.mode));
 	}
 	s->ctx        = ctx;
 	s->options    = o;
@@ -1776,7 +1734,7 @@ static bool
 options_from_public(mogbus_t* ctx, const mogbus_server_options_t* in, server_options_t* o)
 {
 	if (!in ||
-	    (unsigned)in->mode > MOGBUS_MODE_RTU_UDP ||
+	    (unsigned)in->mode >= MODE_COUNT ||
 	    (unsigned)in->parity > MOGBUS_PARITY_SPACE ||
 	    (unsigned)in->tls_min_version > MOGBUS_TLS_1_3)
 	{
@@ -1786,7 +1744,7 @@ options_from_public(mogbus_t* ctx, const mogbus_server_options_t* in, server_opt
 	*o = (server_options_t){
 		.id                       = in->id,
 		.show_registers_ms        = in->show_registers_ms,
-		.mode                     = (server_mode_t)in->mode,
+		.mode                     = in->mode,
 		.bind_address             = in->bind_address ? in->bind_address : "127.0.0.1",
 		.http_bind_address        = in->http_bind_address,
 		.http_port                = in->http_port,
@@ -1813,7 +1771,7 @@ options_from_public(mogbus_t* ctx, const mogbus_server_options_t* in, server_opt
 			.private_key                = in->tls_private_key,
 			.ca_certificate             = in->tls_ca_certificate,
 			.require_client_certificate = in->tls_require_client_certificate,
-			.min_version                = (net_tls_version_t)in->tls_min_version,
+			.min_version                = in->tls_min_version,
 			.tls1_2_ciphers             = in->tls_ciphers_1_2,
 			.tls1_3_ciphersuites        = in->tls_ciphersuites_1_3,
 		},
@@ -1971,7 +1929,7 @@ poll_fds_of(mogbus_t* ctx, server_t* const* servers, u32 n, mogbus_poll_fd_t* ou
 		    s->done)
 			continue;
 		s->obs.group = group;
-		if (server_step(s, -1) == NET_STEP_CONTINUE)
+		if (server_step(s, -1) == MOGBUS_STEP_CONTINUE)
 			live++;
 		else
 			ready = true;
@@ -2166,7 +2124,7 @@ frame_trampoline(void* user, net_frame_dir_t dir, const char* peer, u8* data, u3
 	mogbus_server_t*	server = user;
 	mogbus_frame_t		frame  = {
 		.direction = dir == NET_FRAME_SENT ? MOGBUS_FRAME_SENT : MOGBUS_FRAME_RECEIVED,
-		.mode      = (mogbus_mode_t)server->server.mode,
+		.mode      = server->server.mode,
 		.peer      = peer ? peer : "",
 		.data      = data,
 		.len       = len,
@@ -2199,7 +2157,7 @@ conn_trampoline(void* user, u64 id, const char* peer, net_close_reason_t reason)
 	mogbus_connection_t	event  = {
 		.connected = reason == NET_CLOSE_NONE,
 		.id        = id,
-		.mode      = (mogbus_mode_t)server->server.mode,
+		.mode      = server->server.mode,
 		.peer      = peer,
 		.reason    = (mogbus_close_reason_t)reason,
 	};

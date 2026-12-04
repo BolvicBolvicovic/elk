@@ -1527,7 +1527,7 @@ emit_frame(dec_t* d, const u8* data, u32 size, decode_framing_t framing, const c
 	flush_msgs(d);
 }
 
-decode_status_t
+mogbus_result_t
 decode_frame(const u8* data, u32 size, decode_framing_t framing, decode_direction_t direction,
 	     bool json, char* out, u32 cap, u32* len)
 {
@@ -1542,7 +1542,7 @@ decode_frame(const u8* data, u32 size, decode_framing_t framing, decode_directio
 	    !len ||
 	    (!data && size > 0) ||
 	    size > DECODE_MAX_FRAME)
-		return DECODE_INVALID;
+		return MOGBUS_ERR_INVALID;
 	out[0] = '\0';
 	*len   = 0;
 	if (json)
@@ -1596,6 +1596,6 @@ decode_frame(const u8* data, u32 size, decode_framing_t framing, decode_directio
 		d.out[d.len] = '\0';
 	*len = d.len;
 	if (d.trunc)
-		return DECODE_TRUNCATED;
-	return d.any_fatal ? DECODE_MALFORMED : DECODE_OK;
+		return MOGBUS_ERR_NOMEM;
+	return d.any_fatal ? MOGBUS_ERR_FRAME : MOGBUS_OK;
 }

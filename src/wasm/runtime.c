@@ -112,7 +112,7 @@ emit(const char* fmt, ...)
 /** @brief Emits `"field":offset`, comma-separated. */
 #define FIELD(type, field)	emit(",\"%s\":%zu", #field, offsetof(type, field))
 
-static inline const char* mode_name(int i)	{ return server_mode_name((server_mode_t)i); }
+static inline const char* mode_name(int i)	{ return mogbus_mode_name((mogbus_mode_t)i); }
 static inline const char* space(int i)		{ return space_name((space_kind_t)i); }
 static inline const char* fault_name(int i)	{ return fault_kind_name((fault_kind_t)i); }
 

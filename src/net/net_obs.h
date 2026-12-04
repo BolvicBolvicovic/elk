@@ -325,7 +325,7 @@ bool	net_obs_http_feed(net_obs_t* obs, struct net_http_conn_t* conn);
 int	net_poll(net_obs_t* obs, os_wait_entry_t* fds, u32 count, int timeout_ms);
 
 /**
- * @brief True if a transport's step should return NET_STEP_DONE for its stop flag.
+ * @brief True if a transport's step should return MOGBUS_STEP_DONE for its stop flag.
  *
  * In the replay phase of a group the wait already returned events for this server, so they are
  * served even when a stop arrived meanwhile (as a lone server does); the next gather ends it.

@@ -12,6 +12,8 @@
  */
 
 #include "device/remote.h"
+#include "os/os_serial.h"
+#include "util/mode.h"
 #include "vlib/arena.h"
 #include "vlib/c_types.h"
 #include "third_party/s7/s7.h"
@@ -101,6 +103,11 @@ bool		form_opt_string(form_ctx_t* ctx, s7_pointer options, const char* key, cons
 bool		form_opt_bool(form_ctx_t* ctx, s7_pointer options, const char* key, bool* out);
 bool		form_opt_choice(form_ctx_t* ctx, s7_pointer options, const char* key,
 				const char* const* choices, u32 count, u32* out);
+/** @brief A (key NAME) naming one of the modes with any of `traits` (see util/mode.h). */
+bool		form_opt_mode(form_ctx_t* ctx, s7_pointer options, const char* key, u32 traits,
+			      mogbus_mode_t* out);
+/** @brief A (key none|even|odd|mark|space): the one table of parity names. */
+bool		form_opt_parity(form_ctx_t* ctx, s7_pointer options, const char* key, parity_t* out);
 /** @} */
 
 #endif

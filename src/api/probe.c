@@ -15,6 +15,7 @@
 #include "os/os_socket.h"
 #include "os/os_time.h"
 #include "os/os_wait.h"
+#include "util/mode.h"
 #include <string.h>
 
 #define PROBE_TID	0x4D42
@@ -99,7 +100,7 @@ mogbus_probe(const mogbus_server_options_t* options, uint8_t unit_id, uint32_t t
 	u32		pdu_len = 0;
 	u64		deadline;
 	os_socket_t	fd;
-	bool		ok = false;
+	mogbus_result_t	result = MOGBUS_ERR_IO;	/* until it is known to be another failure or success */
 
 	client_detached_errorf("");
 	if (!options)
@@ -108,13 +109,8 @@ mogbus_probe(const mogbus_server_options_t* options, uint8_t unit_id, uint32_t t
 		return MOGBUS_ERR_INVALID;
 	}
 	mode     = options->mode;
-	datagram = mode == MOGBUS_MODE_UDP ||
-		   mode == MOGBUS_MODE_RTU_UDP ||
-		   mode == MOGBUS_MODE_ASCII_UDP;
-	if (!datagram &&
-	    mode != MOGBUS_MODE_TCP &&
-	    mode != MOGBUS_MODE_RTU_TCP &&
-	    mode != MOGBUS_MODE_ASCII_TCP)
+	datagram = mode_is(mode, MODE_UDP);
+	if (!mode_is(mode, MODE_NETWORK))
 	{
 		probe_err("health check needs a network mode");
 		return MOGBUS_ERR_INVALID;
@@ -143,7 +139,7 @@ mogbus_probe(const mogbus_server_options_t* options, uint8_t unit_id, uint32_t t
 	{
 		/* A real echo over TLS, without a client certificate and without verifying the
 		 * server: the probe only asks whether the local listener is alive. */
-		client_options_t	co = { .mode            = CLIENT_TCP,
+		client_options_t	co = { .mode            = MOGBUS_MODE_TCP,
 					       .host            = host,
 					       .port            = options->port,
 					       .tls             = true,
@@ -151,16 +147,18 @@ mogbus_probe(const mogbus_server_options_t* options, uint8_t unit_id, uint32_t t
 		client_t*		client = NULL;
 		u8			reply[MODBUS_MAX_PDU];
 		u32			reply_len = 0;
-		client_status_t		st;
+		mogbus_result_t		st = client_new(&co, &client);
 
-		if (client_new(&co, &client) != CLIENT_OK)
-			return MOGBUS_ERR_PROBE;	/* the text is client_detached_error() */
+		if (st != MOGBUS_OK)
+			return st;	/* the text is client_detached_error() */
 		st = client_request(client, unit_id, PROBE_REQUEST, sizeof(PROBE_REQUEST), reply,
 				    sizeof(reply), &reply_len);
-		if (st != CLIENT_OK && st != CLIENT_EXCEPTION)
+		if (st == MOGBUS_ERR_EXCEPTION)
+			st = MOGBUS_OK;
+		if (st != MOGBUS_OK)
 			probe_err("%s", client_error(client));
 		client_free(client);
-		return st == CLIENT_OK || st == CLIENT_EXCEPTION ? MOGBUS_OK : MOGBUS_ERR_PROBE;
+		return st;
 	}
 
 	switch (mode)
@@ -192,7 +190,7 @@ mogbus_probe(const mogbus_server_options_t* options, uint8_t unit_id, uint32_t t
 	if (fd == OS_SOCKET_INVALID)
 	{
 		probe_err("socket: %s", os_last_error_text());
-		return MOGBUS_ERR_PROBE;
+		return MOGBUS_ERR_IO;
 	}
 	{
 		int	rc       = os_connect(fd, &addr);
@@ -205,6 +203,7 @@ mogbus_probe(const mogbus_server_options_t* options, uint8_t unit_id, uint32_t t
 			if (os_wait(&pfd, 1, remaining_ms(deadline)) <= 0)
 			{
 				probe_err("connect %s:%u: timed out", host, options->port);
+				result = MOGBUS_ERR_TIMEOUT;
 				goto done;
 			}
 			so_error = os_connect_status(fd);
@@ -220,7 +219,7 @@ mogbus_probe(const mogbus_server_options_t* options, uint8_t unit_id, uint32_t t
 		/* Client certificates are required and the probe has none (the server's own
 		 * certificate is usually not valid for client authentication): an accepted
 		 * connection is as far as it goes. */
-		ok = true;
+		result = MOGBUS_OK;
 		goto done;
 	}
 	if (os_socket_send(fd, frame, frame_len) != (s64)frame_len)
@@ -238,6 +237,7 @@ mogbus_probe(const mogbus_server_options_t* options, uint8_t unit_id, uint32_t t
 		if (os_wait(&pfd, 1, remaining_ms(deadline)) <= 0)
 		{
 			probe_err("no reply from unit %u within %u ms", unit_id, timeout_ms);
+			result = MOGBUS_ERR_TIMEOUT;
 			goto done;
 		}
 		n = os_socket_recv(fd, rx + rx_len, sizeof(rx) - rx_len);
@@ -260,6 +260,7 @@ mogbus_probe(const mogbus_server_options_t* options, uint8_t unit_id, uint32_t t
 		if (parsed != 1)
 		{
 			probe_err("malformed reply from unit %u", unit_id);
+			result = MOGBUS_ERR_FRAME;
 			goto done;
 		}
 		break;
@@ -267,14 +268,16 @@ mogbus_probe(const mogbus_server_options_t* options, uint8_t unit_id, uint32_t t
 
 	/* The echo is the healthy answer; an exception reply still proves the server and the
 	 * unit are alive, so it counts too. */
-	if (pdu_len >= 2 && pdu[0] == (FC_DIAGNOSTICS | 0x80))
-		ok = true;
-	else if (pdu_len == sizeof(PROBE_REQUEST) && memcmp(pdu, PROBE_REQUEST, pdu_len) == 0)
-		ok = true;
+	if ((pdu_len >= 2 && pdu[0] == (FC_DIAGNOSTICS | 0x80)) ||
+	    (pdu_len == sizeof(PROBE_REQUEST) && memcmp(pdu, PROBE_REQUEST, pdu_len) == 0))
+		result = MOGBUS_OK;
 	else
+	{
 		probe_err("unexpected reply to the diagnostic request");
+		result = MOGBUS_ERR_FRAME;
+	}
 
 done:
 	os_socket_close(fd);
-	return ok ? MOGBUS_OK : MOGBUS_ERR_PROBE;
+	return result;
 }
