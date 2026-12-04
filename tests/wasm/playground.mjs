@@ -72,6 +72,8 @@ for (const ex of examples.filter((e) => python || e.nodes.every((n) => n.lang !=
 	rt.send({ type: 'run', nodes: examples.find((e) => e.title === 'C device and client').nodes.map((n, i) => ({ id: i, ...n })) });
 	await rt.next((m) => m.type === 'log' && /^setpoint 42, level \d+/.test(m.text), 4000);
 	check(true, 'a C client node reads a C device node every second (tick)');
+	const { state: owned } = await rt.next((m) => m.type === 'state');
+	check(owned.owners[2] === 0, 'the state names the node that added each device');
 	rt.send({ type: 'run', nodes: [{ id: 7, lang: 'c', source: '#include <mogbus.h>\nvoid setup(mogbus_t* ctx)\n{\n\tmogbus_nothing(ctx);\n}\n' }] });
 	const err = await rt.next((m) => m.type === 'error');
 	check(err.node === 7 && err.line === 4 && /mogbus_nothing/.test(err.text), `a C compile error names its node and line (${err.text})`);

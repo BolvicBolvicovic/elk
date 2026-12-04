@@ -31,7 +31,6 @@ outstanding work is listed here. When an item is done, document it there and rem
 
 ## Website
 
-- An interactive sandbox on the project website: edit a config, run it, and talk to it with a client
-  in the browser. Why: trying mogbus without installing anything lowers the barrier for new users.
-  The likely route is a WebAssembly build of the library (the OS layer is already isolated in
-  `src/os/`), with the network transports replaced by an in-page transport.
+- Line numbers in config errors. Why: the [playground](../user/playground.md) marks C and Python
+  errors on their line but a config error only names the key, and `mogbus --check` has the same
+  gap. The s7 reader knows the position of each form; the loader drops it.

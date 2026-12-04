@@ -148,7 +148,15 @@ function serverCard(s) {
 function deviceCard(d) {
 	const card = el('article', 'pg-card pg-device');
 	card.dataset.servers = JSON.stringify(d.servers);
-	card.append(el('h4', '', `${d.name || 'device'} `), el('p', 'pg-faint', `unit ${d.unit}`));
+	const head = el('h4', '', `${d.name || 'device'} `);
+	const owner = nodes.findIndex((n) => n.id === lastState?.owners?.[d.unit]);
+	if (owner >= 0) {
+		const code = el('button', 'pg-code-link', nodes[owner].name);
+		code.title = `Show the code of ${nodes[owner].name}, which adds this device`;
+		code.onclick = () => select(owner);
+		head.append(code);
+	}
+	card.append(head, el('p', 'pg-faint', `unit ${d.unit}`));
 	const table = el('table', 'pg-points');
 	for (const p of d.points.slice(0, 12)) {
 		const tr = el('tr');

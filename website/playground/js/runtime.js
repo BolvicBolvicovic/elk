@@ -53,10 +53,12 @@ async function run(nodes) {
 		mb.create();
 	}
 	const ticks = [];
+	const owners = {};	// unit id -> the node that added the device
 	for (const node of nodes) {
 		try {
 			const tick = await runners[node.lang](node);
 			if (tick) ticks.push({ node, tick });
+			for (const d of mb.snapshot().devices) owners[d.unit] ??= node.id;
 		} catch (err) {
 			postMessage({ type: 'error', node: node.id, text: err.message, line: err.line ?? null });
 			return;
@@ -80,7 +82,7 @@ async function run(nodes) {
 		}
 		if (now - lastState >= SNAPSHOT_MS) {
 			lastState = now;
-			postMessage({ type: 'state', state: mb.snapshot() });
+			postMessage({ type: 'state', state: { ...mb.snapshot(), owners } });
 		}
 	}, STEP_MS);
 }
