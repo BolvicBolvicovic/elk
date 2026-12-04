@@ -117,6 +117,8 @@ emit(const char* fmt, ...)
 static inline const char* mode_name(int i)	{ return mogbus_mode_name((mogbus_mode_t)i); }
 static inline const char* space(int i)		{ return space_name((space_kind_t)i); }
 static inline const char* fault_name(int i)	{ return fault_kind_name((fault_kind_t)i); }
+/* mogbus_corrupt_mode_t is the internal mode minus one (FAULT_CORRUPT_NONE has no public value). */
+static inline const char* corrupt_mode(int i)	{ return fault_corrupt_mode_name((fault_corrupt_mode_t)(i + 1)); }
 
 /** @brief Emits `,"key":[names...]` from the library's own name function. */
 static inline void
@@ -165,6 +167,7 @@ wasm_layout(void)
 	FIELD(mogbus_fault_t, percent);
 	FIELD(mogbus_fault_t, delay_ms);
 	FIELD(mogbus_fault_t, code);
+	FIELD(mogbus_fault_t, mode);
 	emit("},\"remote\":{\"size\":%zu", sizeof(mogbus_remote_info_t));
 	FIELD(mogbus_remote_info_t, name);
 	FIELD(mogbus_remote_info_t, endpoint);
@@ -181,6 +184,7 @@ wasm_layout(void)
 	names("modes", mode_name, MOGBUS_MODE_RTU_UDP + 1);
 	names("spaces", space, MOGBUS_SPACE_COUNT);
 	names("faults", fault_name, MOGBUS_FAULT_KIND_COUNT);
+	names("corrupt_modes", corrupt_mode, MOGBUS_CORRUPT_CHECKSUM + 1);
 	emit("}");
 	return g_layout.text;
 }
