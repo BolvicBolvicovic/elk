@@ -31,7 +31,7 @@ function start() {
 		waiters.push({ match, resolve });
 		setTimeout(() => reject(new Error(`timeout waiting; log: ${logs.join(' | ')}`)), ms);
 	});
-	return { w, next, send: (m) => w.postMessage(m) };
+	return { w, next, logs, send: (m) => w.postMessage(m) };
 }
 
 function check(ok, what) {
@@ -49,8 +49,9 @@ for (const ex of examples) {
 	const rt = start();
 	await rt.next((m) => m.type === 'ready');
 	rt.send({ type: 'run', nodes: ex.nodes.map((n, i) => ({ id: i, ...n })) });
-	const { state } = await rt.next((m) => m.type === 'state' || m.type === 'error');
-	check(state && state.servers.length > 0 && state.devices.length > 0, `${ex.title}: servers and devices run`);
+	const first = await rt.next((m) => m.type === 'state' || m.type === 'error');
+	const state = first.state;
+	check(state && state.servers.length > 0 && state.devices.length > 0, `${ex.title}: servers and devices run${first.text ? ` (${first.text})` : ''}`);
 	const server = state.servers[0];
 	const dev = state.devices.find((d) => server.id === '' ? d.servers.length === 0 : d.servers.includes(server.id));
 	const point = dev.points.find((p) => p.spaceName === 'holding');
@@ -62,11 +63,23 @@ for (const ex of examples) {
 {
 	const rt = start();
 	await rt.next((m) => m.type === 'ready');
+	rt.send({ type: 'run', nodes: examples.find((e) => e.title === 'C device and client').nodes.map((n, i) => ({ id: i, ...n })) });
+	await rt.next((m) => m.type === 'log' && /^setpoint 42, level \d+/.test(m.text), 4000);
+	check(true, 'a C client node reads a C device node every second (tick)');
+	rt.send({ type: 'run', nodes: [{ id: 7, lang: 'c', source: '#include <mogbus.h>\nvoid setup(mogbus_t* ctx)\n{\n\tmogbus_nothing(ctx);\n}\n' }] });
+	const err = await rt.next((m) => m.type === 'error');
+	check(err.node === 7 && err.line === 4 && /mogbus_nothing/.test(err.text), `a C compile error names its node and line (${err.text})`);
+	await rt.w.terminate();
+}
+
+{
+	const rt = start();
+	await rt.next((m) => m.type === 'ready');
 	rt.send({ type: 'run', nodes: [{ id: 1, lang: 'scheme', source: '(server (mode tcp) (port 1502))\n(device (unit-id 1)\n  (holding 0 (statik 1)))\n' }] });
 	const err = await rt.next((m) => m.type === 'error');
 	check(err.node === 1 && err.text.includes("'statik'"), `a config error names its node and the mistake (${err.text})`);
 
-	rt.send({ type: 'run', nodes: [{ id: 2, lang: 'scheme', source: examples[0].nodes[0].source }] });
+	rt.send({ type: 'run', nodes: [{ id: 2, lang: 'scheme', source: examples.find((e) => e.title === 'Pump station').nodes[0].source }] });
 	await rt.next((m) => m.type === 'state');
 	rt.send({ type: 'value', unit: 1, space: 3, address: 0, value: 7 });
 	let reply = await request(rt, { mode: 'tcp', port: 1502, fc: 3, address: 0 });

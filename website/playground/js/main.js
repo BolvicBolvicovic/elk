@@ -11,6 +11,8 @@ const el = (tag, cls, text) => {
 	return e;
 };
 
+const LANGS = { scheme: 'Scheme', c: 'C', python: 'Python' };
+
 let worker = null;
 let layout = null;
 let nodes = [];
@@ -99,7 +101,7 @@ function renderNodes() {
 		const tab = el('button', 'pg-node', `${n.name}`);
 		tab.setAttribute('role', 'tab');
 		tab.setAttribute('aria-selected', String(i === selected));
-		tab.append(el('small', '', ` ${templates[n.lang]?.label ?? n.lang}`));
+		tab.append(el('small', '', ` ${LANGS[n.lang] ?? n.lang}`));
 		tab.onclick = () => select(i);
 		const del = el('button', 'pg-del', '×');
 		del.title = `Remove ${n.name}`;
@@ -317,7 +319,7 @@ $('example').onchange = () => load(examples[$('example').value]);
 $('add').onchange = () => {
 	const t = templates[$('add').value];
 	if (!t) return;
-	nodes.push({ id: nextId++, lang: $('add').value, name: `${t.name} ${nodes.length + 1}`, source: t.source });
+	nodes.push({ id: nextId++, lang: t.lang ?? $('add').value, name: `${t.name} ${nodes.length + 1}`, source: t.source });
 	$('add').value = '';
 	select(nodes.length - 1);
 };

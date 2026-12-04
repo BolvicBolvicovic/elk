@@ -593,12 +593,16 @@ WASM_CFLAGS    = -std=gnu11 -O2 -Werror -Wextra -Wall -Wformat=2 -Wshadow -DWITH
 WASM_API_SED   = s/^MOGBUS_API[^(]*[ \t*]\(mogbus_[a-z0-9_]*\)(.*/_\1/p
 WASM_OWN_SED   = s/^\(wasm_[a-z0-9_]*\)(.*/_\1/p
 WASM_EXPORTS   = $(shell { sed -n '$(WASM_API_SED)' include/mogbus.h; \
-		 sed -n '$(WASM_OWN_SED)' $(wildcard $(SRC_DIR)/wasm/*.c); echo _malloc; echo _free; } | \
+		 sed -n '$(WASM_OWN_SED)' $(wildcard $(SRC_DIR)/wasm/*.c); echo _malloc; echo _free; \
+		 printf '_%s\n' $(WASM_LIBC); } | \
 		 LC_ALL=C sort | paste -sd, -)
+# libc functions a C node of the playground may call (it links against the library's own libc).
+WASM_LIBC      = printf puts putchar snprintf strlen strcmp strncmp strcpy strncpy memset memcpy memcmp \
+		 abs atoi sqrt sin cos fabs floor ceil pow
 WASM_LDFLAGS   = -O2 --no-entry -sMODULARIZE=1 -sEXPORT_ES6=1 -sEXPORT_NAME=createMogbus \
 		 -sENVIRONMENT=web,worker,node -sALLOW_MEMORY_GROWTH=1 -sSTACK_SIZE=1048576 \
-		 -sEXPORTED_FUNCTIONS=$(WASM_EXPORTS) \
-		 -sEXPORTED_RUNTIME_METHODS=UTF8ToString,stringToUTF8,lengthBytesUTF8,HEAPU8,HEAPU16,HEAP32,HEAPF64
+		 -sALLOW_TABLE_GROWTH=1 -sEXPORTED_FUNCTIONS=$(WASM_EXPORTS) \
+		 -sEXPORTED_RUNTIME_METHODS=UTF8ToString,stringToUTF8,lengthBytesUTF8,HEAPU8,HEAPU16,HEAP32,HEAPF64,wasmMemory,wasmTable
 
 wasm: $(WASM_DIR)/mogbus.mjs
 
@@ -610,17 +614,38 @@ wasm-test: $(WASM_DIR)/smoke.js playground
 $(WASM_DIR)/smoke.js: $(WASM_OBJS) $(WASM_DIR)/tests/wasm/smoke.o
 	$(WASM_CC) -O2 -sENVIRONMENT=node -sALLOW_MEMORY_GROWTH=1 -sSTACK_SIZE=1048576 $^ -o $@ -lm
 
-# The playground page (website/playground/) loads the module from its own directory; the copies are
-# gitignored. `make site` builds the whole website: docs and playground.
+# The playground page (website/playground/) loads the module, the C compiler and the headers from
+# its own directory; the copies are gitignored. `make site` builds the whole website.
 PLAYGROUND_DIR = website/playground
+PLAYGROUND_FILES = $(WASM_DIR)/mogbus.mjs $(WASM_DIR)/mogbus.wasm $(WASM_DIR)/cc.wasm $(WASM_DIR)/c-headers.json
 
-playground: $(WASM_DIR)/mogbus.mjs
-	cp $(WASM_DIR)/mogbus.mjs $(WASM_DIR)/mogbus.wasm $(PLAYGROUND_DIR)/
+playground: $(PLAYGROUND_FILES)
+	cp $(PLAYGROUND_FILES) $(PLAYGROUND_DIR)/
 	node tests/wasm/playground.mjs
+
+# C nodes are compiled in the page by xcc (MIT), pinned here and patched by tools/xcc.patch so its
+# output links into the library's memory and function table. The native wcc builds cc.wasm, the
+# compiler as WebAssembly, which the page runs.
+XCC_COMMIT = 761375d2841ec3648dd3d53dd6a3b9a2f9e2eb55
+XCC_DIR    = build/xcc
+
+$(XCC_DIR)/wcc: tools/xcc.patch
+	rm -rf $(XCC_DIR) && mkdir -p $(XCC_DIR)
+	curl -sSfL https://github.com/tyfkda/xcc/archive/$(XCC_COMMIT).tar.gz | tar xz --strip-components=1 -C $(XCC_DIR)
+	patch -s -d $(XCC_DIR) -p1 < tools/xcc.patch
+	env -u CC -u CFLAGS -u LDFLAGS $(MAKE) -C $(XCC_DIR) wcc
+
+$(WASM_DIR)/cc.wasm: $(XCC_DIR)/wcc
+	env -u CC -u CFLAGS -u LDFLAGS $(MAKE) -C $(XCC_DIR) wcc-gen2
+	@mkdir -p $(dir $@)
+	cp $(XCC_DIR)/cc.wasm $@
+
+$(WASM_DIR)/c-headers.json: $(XCC_DIR)/wcc include/mogbus.h tools/playground_headers.py
+	python3 tools/playground_headers.py $@ $(XCC_DIR)/include include/mogbus.h
 
 site: docs playground
 
-$(WASM_DIR)/mogbus.mjs: $(WASM_OBJS) include/mogbus.h
+$(WASM_DIR)/mogbus.mjs: $(WASM_OBJS) include/mogbus.h Makefile
 	$(WASM_CC) $(WASM_LDFLAGS) $(WASM_OBJS) -o $@ -lm
 
 $(WASM_DIR)/third_party/s7/s7.o: third_party/s7/s7.c

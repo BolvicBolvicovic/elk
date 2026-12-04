@@ -4,9 +4,11 @@
 
 import createMogbus from '../mogbus.mjs';
 import { Mogbus } from './mogbus.js';
+import { runC } from './c.js';
 
 const STEP_MS = 10;
 const SNAPSHOT_MS = 250;
+const TICK_MS = 1000;
 
 const log = (level, text, node = null) => postMessage({ type: 'log', level, text, node });
 
@@ -15,44 +17,55 @@ const mb = new Mogbus(await createMogbus({
 	printErr: (t) => log('warn', t),
 }));
 
-// How each language runs a node. Each returns nothing and throws an Error whose `line` (1-based,
-// optional) points into the node's source.
+// How each language runs a node: it adds devices and servers to the context and may return a
+// tick() to call every second. Errors are thrown; a compiler error carries the source `line`.
 const runners = {
 	scheme: (node) => mb.loadConfig(node.source),
-	c: () => { throw new Error('C nodes are not available yet'); },
+	c: async (node) => {
+		const exports = await runC(mb, node.source);
+		exports.setup(mb.ctx);
+		return exports.tick;
+	},
 	python: () => { throw new Error('Python nodes are not available yet'); },
 };
 
 let timer = 0;
 
-function run(nodes) {
+async function run(nodes) {
 	clearInterval(timer);
 	mb.destroy();
 	mb.create();
+	const ticks = [];
 	for (const node of nodes) {
 		try {
-			runners[node.lang](node);
+			const tick = await runners[node.lang](node);
+			if (tick) ticks.push({ node, tick });
 		} catch (err) {
-			postMessage({ type: 'error', node: node.id, text: err.message, line: err.line ?? lineOf(err.message) });
+			postMessage({ type: 'error', node: node.id, text: err.message, line: err.line ?? null });
 			return;
 		}
 	}
 	log('info', `running ${nodes.length} node${nodes.length === 1 ? '' : 's'}`);
-	let last = 0;
+	let lastState = 0;
+	let lastTick = performance.now();
 	timer = setInterval(() => {
 		mb.m._wasm_step();
 		const now = performance.now();
-		if (now - last >= SNAPSHOT_MS) {
-			last = now;
+		if (now - lastTick >= TICK_MS) {
+			lastTick = now;
+			for (const t of ticks) {
+				try {
+					t.tick();
+				} catch (err) {
+					log('error', `${err.message} (in tick)`);
+				}
+			}
+		}
+		if (now - lastState >= SNAPSHOT_MS) {
+			lastState = now;
 			postMessage({ type: 'state', state: mb.snapshot() });
 		}
 	}, STEP_MS);
-}
-
-// The config loader names the line in its messages ("line 3: ...").
-function lineOf(text) {
-	const m = /\bline (\d+)/.exec(text);
-	return m ? Number(m[1]) : null;
 }
 
 const commands = {
@@ -62,9 +75,9 @@ const commands = {
 	request: (req) => postMessage({ type: 'reply', id: req.id, values: mb.request(req) }),
 };
 
-globalThis.onmessage = ({ data }) => {
+globalThis.onmessage = async ({ data }) => {
 	try {
-		commands[data.type](data);
+		await commands[data.type](data);
 	} catch (err) {
 		if (data.type === 'request') postMessage({ type: 'reply', id: data.id, error: err.message });
 		else log('error', err.message);

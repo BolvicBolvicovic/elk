@@ -27,9 +27,23 @@ can put devices on a server an earlier node started. An error stops the run, sel
 failed and shows the message under the editor.
 
 - **Scheme config**: a [config file](config/format.md), exactly as `mogbus --config` reads it.
+- **C device**, **C client**: C against the real [library API](library/library-start.md) (`#include
+  <mogbus.h>`), compiled in the page. The node defines `void setup(mogbus_t* ctx)`, called once on
+  **Run** with the shared context, and may define `void tick(void)`, called every second while it
+  runs. `printf` writes to the log. Blocking client calls work: while one waits, the servers of the
+  page answer it. A compile error points at its line.
+
+### C nodes
+
+The C compiler is [xcc](https://github.com/tyfkda/xcc), a small C11 compiler. A node is linked
+against the library itself, so every `mogbus_*` function and type works as in a native program.
+The C library is limited to `printf`, `puts`, `putchar`, `snprintf`, the `str*`/`mem*` basics,
+`abs`, `atoi` and a few `<math.h>` functions; there is no `malloc` and no files. Each node has
+256 KiB for its globals and stack, and room for 64 function pointers (hooks).
 
 ## Limits
 
 - Serial ports, PTYs and TLS are not available; every network mode is (TCP, UDP and the RTU and
   ASCII framings over both). Host names resolve to `127.0.0.1`.
-- At most 128 sockets; long-running loops stop when you press **Run** again.
+- At most 128 sockets. A node that loops forever (a C `setup()` or `tick()`) stops when you press
+  **Run** again.

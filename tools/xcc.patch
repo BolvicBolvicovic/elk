@@ -1,0 +1,149 @@
+Changes to xcc (https://github.com/tyfkda/xcc, MIT licence) for the mogbus playground, applied by
+`make playground` to XCC_COMMIT of the Makefile. They let wcc link a user module into the
+library's instance: --import-env imports env.memory and env.__indirect_function_table,
+--global-base places data and stack in a region the host allocated, --table-base moves the
+module's function-pointer entries after the host's. Candidates for upstreaming.
+
+diff -ru xcc-main/src/wcc/wasm_linker.c xcc-patched/src/wcc/wasm_linker.c
+--- xcc-main/src/wcc/wasm_linker.c	2026-11-28 10:27:45.000000000 +0100
++++ xcc-patched/src/wcc/wasm_linker.c	2026-12-04 08:09:46.441769218 +0100
+@@ -639,6 +639,7 @@
+   }
+ }
+ 
++static inline bool funcref_table_exist(WasmLinker *linker);
+ static void out_import_section(WasmLinker *linker) {
+   DataStorage imports_section;
+   data_init(&imports_section);
+@@ -664,6 +665,24 @@
+     ++imports_count;
+   }
+ 
++  if (wcc_import_env) {
++    static const char env[] = "env", mem[] = "memory", tbl[] = "__indirect_function_table";
++    data_string(&imports_section, env, 3);
++    data_string(&imports_section, mem, sizeof(mem) - 1);
++    data_push(&imports_section, IMPORT_MEMORY);
++    data_uleb128(&imports_section, -1, 0);  // no max
++    data_uleb128(&imports_section, -1, 1);  // min pages
++    ++imports_count;
++    if (linker->indirect_functions->len > 0 || funcref_table_exist(linker)) {
++      data_string(&imports_section, env, 3);
++      data_string(&imports_section, tbl, sizeof(tbl) - 1);
++      data_push(&imports_section, IMPORT_TABLE);
++      data_push(&imports_section, WT_FUNCREF);
++      data_push(&imports_section, 0x00);
++      data_uleb128(&imports_section, -1, 1);
++      ++imports_count;
++    }
++  }
+   if (imports_count > 0) {
+     data_close_chunk(&imports_section, imports_count);
+     data_close_chunk(&imports_section, -1);
+@@ -731,6 +750,8 @@
+   Vector *indirect_functions = linker->indirect_functions;
+   if (indirect_functions->len == 0 && !funcref_table_exist(linker))
+     return;
++  if (wcc_import_env)
++    return;
+ 
+   DataStorage table_section;
+   data_init(&table_section);
+@@ -747,6 +768,8 @@
+ }
+ 
+ static void out_memory_section(WasmLinker *linker) {
++  if (wcc_import_env)
++    return;
+   DataStorage memory_section;
+   data_init(&memory_section);
+   data_open_chunk(&memory_section);
+@@ -851,7 +874,7 @@
+     }
+     ++num_exports;
+   }
+-  {  // WASI requires `memory` export.
++  if (!wcc_import_env) {  // WASI requires `memory` export.
+     static const char name[] = "memory";
+     data_string(&exports_section, name, sizeof(name) - 1);  // export name
+     data_uleb128(&exports_section, -1, IMPORT_MEMORY);  // export kind
+@@ -1223,14 +1246,14 @@
+   if (!resolve_symbols(linker) || !enumerate_unresolved(linker))
+     return false;
+ 
+-  uint32_t data_end_address = remap_data_address(linker, stack_size);
++  uint32_t data_end_address = remap_data_address(linker, wcc_global_base + stack_size);
+   uint32_t address_bottom = ALIGN(data_end_address, 16);
+   {
+     SymbolInfo *spsym = table_get(&linker->defined, linker->sp_name);
+     if (spsym != NULL) {
+       if (spsym->kind != SIK_SYMTAB_GLOBAL)
+         error("illegal symbol for stack pointer: %.*s", NAMES(linker->sp_name));
+-      spsym->global.ivalue = stack_size;
++      spsym->global.ivalue = wcc_global_base + stack_size;
+     }
+ 
+     SymbolInfo *heapbasesym = table_get(&linker->defined, linker->heapbase_name);
+diff -ru xcc-main/src/wcc/wcc.c xcc-patched/src/wcc/wcc.c
+--- xcc-main/src/wcc/wcc.c	2026-11-28 10:27:45.000000000 +0100
++++ xcc-patched/src/wcc/wcc.c	2026-12-04 08:12:54.454915608 +0100
+@@ -284,6 +284,15 @@
+   fprintf(stderr, "Warning: unknown option: %s\n", arg_bak);
+ }
+ 
++uint32_t wcc_table_base = 1, wcc_global_base = 0;
++static char *wcc_endp;
++static uint32_t parse_u32(char *p) {
++  int base = 10;
++  if (p[0] == '0' && (p[1] == 'x' || p[1] == 'X')) { base = 16; p += 2; }
++  return strtoul(p, &wcc_endp, base);
++}
++bool wcc_import_env;
++
+ static void parse_options(int argc, char *argv[], Options *opts) {
+   enum {
+     OPT_HELP = 128,
+@@ -292,6 +301,9 @@
+     OPT_VERBOSE,
+     OPT_ENTRY_POINT,
+     OPT_STACK_SIZE,
++    OPT_GLOBAL_BASE,
++    OPT_TABLE_BASE,
++    OPT_IMPORT_ENV,
+     OPT_IMPORT_MODULE_NAME,
+     OPT_NODEFAULTLIBS,
+     OPT_NOSTDLIB,
+@@ -329,6 +341,9 @@
+     {"-verbose", no_argument, OPT_VERBOSE},
+     {"-entry-point", required_argument, OPT_ENTRY_POINT},
+     {"-stack-size", required_argument, OPT_STACK_SIZE},
++    {"-global-base", required_argument, OPT_GLOBAL_BASE},
++    {"-table-base", required_argument, OPT_TABLE_BASE},
++    {"-import-env", no_argument, OPT_IMPORT_ENV},
+     {"-help", no_argument, OPT_HELP},
+     {"v", no_argument, OPT_VERSION},
+     {"-version", no_argument, OPT_VERSION},
+@@ -478,6 +493,9 @@
+         opts->stack_size = size;
+       }
+       break;
++    case OPT_GLOBAL_BASE: wcc_global_base = parse_u32(optarg); break;
++    case OPT_TABLE_BASE: wcc_table_base = parse_u32(optarg); break;
++    case OPT_IMPORT_ENV: wcc_import_env = true; break;
+     case OPT_IMPORT_MODULE_NAME:
+       opts->linker_opts.import_module_name = optarg;
+       break;
+diff -ru xcc-main/src/wcc/wcc.h xcc-patched/src/wcc/wcc.h
+--- xcc-main/src/wcc/wcc.h	2026-11-28 10:27:45.000000000 +0100
++++ xcc-patched/src/wcc/wcc.h	2026-12-04 08:09:42.732237942 +0100
+@@ -23,7 +23,9 @@
+ 
+ #define I32_SIZE  (4)  //sizeof(int32_t)
+ 
+-#define INDIRECT_FUNCTION_TABLE_START_INDEX  (1)  // To avoid 0, which is used as NULL.
++#define INDIRECT_FUNCTION_TABLE_START_INDEX  (wcc_table_base)  // 1 by default: avoids 0 (NULL)
++extern uint32_t wcc_table_base, wcc_global_base;
++extern bool wcc_import_env;  // import env.memory and env.__indirect_function_table
+ 
+ extern const char VA_ARGS_NAME[];
+ 

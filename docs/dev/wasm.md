@@ -20,6 +20,21 @@ TLS is off (`net_tls_stub.c`), the config loader is on. Every `MOGBUS_API` funct
 [`src/wasm/runtime.c`](https://github.com/BolvicBolvicovic/mogbus/blob/main/src/wasm/runtime.c), so
 there is no export list to maintain.
 
+## C nodes of the playground
+
+`make playground` also builds the in-page C compiler: it downloads xcc at the `XCC_COMMIT` pinned in
+the Makefile, applies [`tools/xcc.patch`](https://github.com/BolvicBolvicovic/mogbus/blob/main/tools/xcc.patch),
+builds the native `wcc` and with it `cc.wasm` (xcc compiled by itself, a WASI program). The patch
+adds three linker options: `--import-env` (import `env.memory` and `env.__indirect_function_table`),
+`--global-base` and `--table-base`. With them, `website/playground/js/c.js` mallocs a region in the
+library's memory, grows its function table, compiles the node for that region and table range, and
+instantiates it with the library's memory, table and exports as `env`. The node calls the library
+directly and the library calls the node's hooks through the shared table. The library is linked
+with `-sALLOW_TABLE_GROWTH=1`, exports `wasmMemory`/`wasmTable`, and exports the libc functions of
+`WASM_LIBC` for the nodes. [`tools/playground_headers.py`](https://github.com/BolvicBolvicovic/mogbus/blob/main/tools/playground_headers.py)
+bundles xcc's libc headers and `include/mogbus.h` into `c-headers.json`, the compiler's
+in-memory `/usr/include`.
+
 ## Blocking calls in a single thread
 
 A browser page cannot sleep inside wasm. The page attaches its contexts with `wasm_attach()` and

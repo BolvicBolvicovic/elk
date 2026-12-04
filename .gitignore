@@ -35,3 +35,5 @@ examples/tutorial/pump_station_shared
 examples/tutorial/pump_station_static
 website/playground/mogbus.mjs
 website/playground/mogbus.wasm
+website/playground/cc.wasm
+website/playground/c-headers.json
