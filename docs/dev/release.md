@@ -2,7 +2,7 @@
 
 A release is a tag `vX.Y.Z` whose version equals `MOGBUS_VERSION_MAJOR/MINOR/PATCH` in
 `include/mogbus.h` (the single source of truth; `mogbus_version()` and `mogbus --version` read it).
-`.github/workflows/release.yml` builds, tests and publishes everything from that tag.
+`.github/workflows/release.yml` builds, tests, fuzzes and publishes everything from that tag.
 
 ## Cutting a release
 
@@ -13,10 +13,15 @@ A release is a tag `vX.Y.Z` whose version equals `MOGBUS_VERSION_MAJOR/MINOR/PAT
    `SOURCE_DATE_EPOCH` set to the tagged commit time. The `publish` job then writes a combined
    `SHA256SUMS`, creates build provenance attestations (`actions/attest-build-provenance`) and the
    GitHub release (`gh release create --generate-notes`).
-4. The `build-windows` job (`windows-latest`, MSYS2 MinGW-w64) runs the Windows tests and
+4. The `fuzz` job runs every libFuzzer harness (`tests/fuzz/`, ASan + UBSan) for 120 s, all of them
+   at once, continuing from the corpus the per-push CI `fuzz` job caches (about 3 minutes including
+   the build). A crash fails the job, uploads the reproducers as the `fuzz-artifacts` artifact and
+   blocks `publish`; replay one with `build/fuzz/fuzz_NAME FILE`, fix it and tag again. This is the
+   only long fuzz run (nothing is scheduled); run it locally with `make -j$(nproc) fuzz-run FUZZ_SECONDS=120`.
+5. The `build-windows` job (`windows-latest`, MSYS2 MinGW-w64) runs the Windows tests and
    `make PLATFORM=win32 CROSS= WITH_TLS=0 dist`; its zip and SBOM join the same `SHA256SUMS`
    and attestations.
-5. Dry run: start the workflow manually (`workflow_dispatch`); it builds and uploads workflow
+6. Dry run: start the workflow manually (`workflow_dispatch`); it builds, tests, fuzzes and uploads workflow
    artifacts only and publishes nothing.
 
 Releases are x86_64 only for now: the test framework (`vlib/vtest.h`) uses x86

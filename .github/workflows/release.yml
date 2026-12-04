@@ -1,6 +1,6 @@
 name: Release
 
-# Tag vX.Y.Z (must match MOGBUS_VERSION_* in include/mogbus.h) builds, tests and
+# Tag vX.Y.Z (must match MOGBUS_VERSION_* in include/mogbus.h) builds, tests, fuzzes and
 # publishes versioned tarballs and a Windows zip, SPDX SBOMs, checksums and build provenance.
 # workflow_dispatch is a dry run: it builds and uploads workflow artifacts only.
 on:
@@ -113,10 +113,43 @@ jobs:
             dist/*.spdx.json
           if-no-files-found: error
 
+  fuzz:
+    # Release-time fuzzing (there is no scheduled run): every harness for 120 s, all at once,
+    # continuing from the corpus the per-push CI job keeps in the cache. A crash blocks publish.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          submodules: true
+          persist-credentials: false
+
+      - name: Install clang and libFuzzer
+        run: sudo apt-get update && sudo apt-get install -y clang "libclang-rt-$(clang -dumpversion | cut -d. -f1)-dev"
+
+      - uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
+        with:
+          path: build/fuzz/corpus
+          key: fuzz-corpus-${{ github.run_id }}
+          restore-keys: fuzz-corpus-
+
+      # One job per harness (FUZZ_JOBS), so the run takes FUZZ_SECONDS once instead of one wave
+      # per nproc harnesses.
+      - name: Fuzz every parser for 120 s in parallel (ASan + UBSan)
+        run: FUZZ_JOBS="$(ls tests/fuzz/fuzz_*.c | wc -l)" make -j"$(nproc)" fuzz-run FUZZ_SECONDS=120
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: fuzz-artifacts
+          path: |
+            build/fuzz/artifacts
+            build/fuzz/*.log
+
   publish:
     # Dry runs (workflow_dispatch) stop after build; only a tag push publishes.
     if: github.ref_type == 'tag'
-    needs: [build, build-windows]
+    needs: [build, build-windows, fuzz]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:

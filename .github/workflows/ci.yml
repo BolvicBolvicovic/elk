@@ -341,7 +341,7 @@ jobs:
           restore-keys: fuzz-corpus-
 
       - name: Fuzz every parser for 30 s in parallel (ASan + UBSan)
-        run: make fuzz-run FUZZ_SECONDS=30
+        run: make -j"$(nproc)" fuzz-run FUZZ_SECONDS=30
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()

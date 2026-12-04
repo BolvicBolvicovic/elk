@@ -408,8 +408,10 @@ Robustness evidence beyond the unit tests:
   them in `build/fuzz/`, `make fuzz-run FUZZ_SECONDS=N` seeds them with one valid request per FC
   and runs each (`tools/fuzz.py`) for N s, in parallel (at most `FUZZ_JOBS`, default `nproc`); the CI `fuzz` job runs
   30 s each per push, restoring and saving the corpus (`build/fuzz/corpus`) with `actions/cache`, and
-  uploads crash reproducers. `.github/workflows/fuzz-nightly.yml` runs 600 s daily on the same corpus and
-  opens (or comments on) the issue "Nightly fuzzing found a crash" on failure. Replay one with `build/fuzz/fuzz_NAME FILE`.
+  uploads crash reproducers. The longer run happens only at release: the `fuzz` job of
+  `.github/workflows/release.yml` runs every harness for 120 s at once (`FUZZ_JOBS` = number of
+  harnesses) on the same corpus, and a crash blocks `publish` (see [Releases](release.md)); there is no
+  scheduled fuzzing. Replay a reproducer with `build/fuzz/fuzz_NAME FILE`.
 - **Malformed and fragmented frames:** `tests/robustness.c` runs every network transport in-process
   through the API: a request sent one byte at a time is answered, and after seeded random garbage
   (biased to frame-start bytes) in random chunks or datagrams, and frames split across datagrams,
