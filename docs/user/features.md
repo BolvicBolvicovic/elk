@@ -21,7 +21,7 @@ Plain C (gnu11) with the [vlib](https://github.com/BolvicBolvicovic/vlib) toolch
 from vlib arenas; the embedded s7 interpreter manages its own memory internally and is only alive
 while the config is read. Linux first (the OS calls live in `src/os`); on Windows run it in
 [Docker Desktop or WSL2](windows/windows-route.md), or try the experimental
-[native build](windows/windows-native.md) of the network modes.
+[native build](windows/windows-native.md) of the network modes and COM ports.
 
 ## Where to read more
 

@@ -141,6 +141,12 @@ os_serial_supported(void)
 }
 
 bool
+os_serial_fd_supported(void)
+{
+	return true;
+}
+
+bool
 os_baud_is_standard(u32 baud)
 {
 	speed_t	speed;
