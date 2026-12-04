@@ -2,6 +2,7 @@
 // All mogbus work happens in the runtime worker; this file only renders and sends commands.
 
 import { examples, templates } from './examples.js';
+import { createEditor } from './editor.js';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, text) => {
@@ -59,7 +60,6 @@ const handlers = {
 
 function run() {
 	showError('');
-	saveEditor();
 	lastState = null;
 	lastRequests = new Map();
 	render({ servers: [], devices: [], remotes: [] });
@@ -81,15 +81,14 @@ function load(example) {
 	select(0);
 }
 
-function saveEditor() {
-	if (nodes[selected]) nodes[selected].source = $('editor').value;
-}
+const editor = createEditor($('editor'), {
+	onChange: (text) => { if (nodes[selected]) nodes[selected].source = text; },
+	onRun: () => { if (!$('run').disabled) run(); },
+});
 
 function select(i) {
-	saveEditor();
 	selected = i;
-	$('editor').value = nodes[i]?.source ?? '';
-	$('editor').disabled = !nodes[i];
+	editor.show(nodes[i]);
 	renderNodes();
 }
 
@@ -106,10 +105,9 @@ function renderNodes() {
 		const del = el('button', 'pg-del', '×');
 		del.title = `Remove ${n.name}`;
 		del.onclick = () => {
+			editor.forget(n);
 			nodes.splice(i, 1);
-			selected = Math.min(selected, nodes.length - 1);
-			$('editor').value = nodes[selected]?.source ?? '';
-			renderNodes();
+			select(Math.max(0, Math.min(selected, nodes.length - 1)));
 		};
 		li.append(tab, del);
 		list.append(li);
@@ -119,12 +117,7 @@ function renderNodes() {
 function showError(text, line) {
 	$('error').hidden = !text;
 	$('error').textContent = text;
-	if (line) {
-		const ed = $('editor');
-		const start = ed.value.split('\n').slice(0, line - 1).join('\n').length + (line > 1 ? 1 : 0);
-		ed.focus();
-		ed.setSelectionRange(start, ed.value.indexOf('\n', start) < 0 ? ed.value.length : ed.value.indexOf('\n', start));
-	}
+	editor.mark(line, text);
 }
 
 // ---- blueprint -----------------------------------------------------------------------------
@@ -326,8 +319,8 @@ $('add').onchange = () => {
 $('run').onclick = run;
 $('client').onsubmit = sendRequest;
 $('c-fc').onchange = updateClientFields;
-$('editor').oninput = saveEditor;
 document.addEventListener('keydown', (e) => {
+	if (e.defaultPrevented) return;	// handled by the editor
 	if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); if (!$('run').disabled) run(); }
 });
 window.addEventListener('resize', () => lastState && drawEdges(lastState));

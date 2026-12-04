@@ -19,6 +19,21 @@ page. Servers listen on a network that exists only inside the page.
      click a fault to clear it.
 5. Edit the code and press **Run** again: everything restarts from the code.
 
+## Editor
+
+The editor completes as you type, from the same sources as this documentation; Ctrl+Space opens
+the list anywhere. Each suggestion shows its signature or syntax and a one-line summary, and config
+keys link to their reference page.
+
+- Scheme: after `(`, only the keys valid in the surrounding form (inside `(holding ...)`, the
+  behaviours; inside `(ramp ...)`, `from`, `to`, `step`, ...).
+- C: every `mogbus_*` function, type and constant; a function is inserted with its parameters as
+  placeholders (Tab moves to the next one). After `.` or `->`, struct fields.
+- Python: after `mogbus.`, the package's classes and functions; after `ctx.`, `dev.` or any name
+  assigned from them (`dev = ctx.add_device(...)`), that class's methods.
+
+An error is marked on its line, with the message under the editor.
+
 ## Nodes
 
 A playground is a list of nodes, shown as tabs above the editor. **+ Add** creates one from a

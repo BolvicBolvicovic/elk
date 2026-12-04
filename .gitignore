@@ -39,3 +39,5 @@ website/playground/cc.wasm
 website/playground/c-headers.json
 website/playground/libmogbus.so
 website/playground/py/
+website/playground/codemirror.js
+website/playground/completions.json

@@ -623,16 +623,34 @@ WASM_PY_DIR     = build/wasm-py
 WASM_PY_FLAGS   = -fPIC -fwasm-exceptions -sSUPPORT_LONGJMP=wasm
 WASM_PY_OBJS    = $(patsubst $(WASM_DIR)/%,$(WASM_PY_DIR)/%,$(WASM_OBJS))
 
-# The playground page (website/playground/) loads the module, the C compiler and the headers from
-# its own directory; the copies are gitignored. `make site` builds the whole website.
+# The playground page (website/playground/) loads the module, the C compiler, the editor and the
+# data they need from its own directory; the copies are gitignored. The tools that make them are in
+# tools/playground/. `make site` builds the whole website.
 PLAYGROUND_DIR = website/playground
 PLAYGROUND_FILES = $(WASM_DIR)/mogbus.mjs $(WASM_DIR)/mogbus.wasm $(WASM_DIR)/cc.wasm $(WASM_DIR)/c-headers.json \
-		   $(WASM_DIR)/libmogbus.so
+		   $(WASM_DIR)/libmogbus.so $(WASM_DIR)/codemirror.js $(WASM_DIR)/completions.json
 
 playground: $(PLAYGROUND_FILES) $(PYODIDE_NODE)
 	cp $(PLAYGROUND_FILES) $(PLAYGROUND_DIR)/
 	mkdir -p $(PLAYGROUND_DIR)/py/mogbus && cp python/mogbus/*.py $(PLAYGROUND_DIR)/py/mogbus/
 	PYODIDE_DIR=$(abspath $(dir $(PYODIDE_NODE))) node tests/wasm/playground.mjs
+	node tests/wasm/editor.mjs
+
+# The editor is CodeMirror (MIT), bundled with the versions locked in tools/playground/; completion
+# data comes from mogbus.h, the Python package and the config reference (see completions.py).
+EDITOR_DIR = build/editor
+
+$(WASM_DIR)/codemirror.js: tools/playground/editor.js tools/playground/package.json tools/playground/package-lock.json
+	rm -rf $(EDITOR_DIR) && mkdir -p $(EDITOR_DIR) $(dir $@)
+	cp $^ $(EDITOR_DIR)/
+	cd $(EDITOR_DIR) && npm ci --silent --no-audit --no-fund
+	$(EDITOR_DIR)/node_modules/.bin/esbuild $(EDITOR_DIR)/editor.js --bundle --format=esm --minify \
+		--legal-comments=eof --outfile=$@
+
+$(WASM_DIR)/completions.json: tools/playground/completions.py include/mogbus.h python/mogbus/core.py docs/site.json \
+			      $(shell find docs/user/config -name '*.md' | sort)
+	@mkdir -p $(dir $@)
+	python3 tools/playground/completions.py $@
 
 
 $(PYODIDE_NODE): website/playground/js/python.js
@@ -655,25 +673,28 @@ $(WASM_PY_DIR)/src/webui/webui.o: $(WEBUI_DATA)
 
 -include $(WASM_PY_OBJS:.o=.d)
 
-# C nodes are compiled in the page by xcc (MIT), pinned here and patched by tools/xcc.patch so its
+# C nodes are compiled in the page by xcc (MIT), pinned here and patched by tools/playground/xcc.patch so its
 # output links into the library's memory and function table. The native wcc builds cc.wasm, the
 # compiler as WebAssembly, which the page runs.
 XCC_COMMIT = 761375d2841ec3648dd3d53dd6a3b9a2f9e2eb55
 XCC_DIR    = build/xcc
+XCC_AR    ?= $(if $(shell command -v llvm-ar),llvm-ar,emar)# xcc archives its libc with llvm-ar
 
-$(XCC_DIR)/wcc: tools/xcc.patch
+$(XCC_DIR)/wcc: tools/playground/xcc.patch
 	rm -rf $(XCC_DIR) && mkdir -p $(XCC_DIR)
 	curl -sSfL https://github.com/tyfkda/xcc/archive/$(XCC_COMMIT).tar.gz | tar xz --strip-components=1 -C $(XCC_DIR)
-	patch -s -d $(XCC_DIR) -p1 < tools/xcc.patch
-	env -u CC -u CFLAGS -u LDFLAGS $(MAKE) -C $(XCC_DIR) wcc
+	patch -s -d $(XCC_DIR) -p1 < tools/playground/xcc.patch
+	mkdir -p $(XCC_DIR)/bin && printf '#!/bin/sh\nexec "%s" "$$@"\n' "$$(command -v $(XCC_AR))" > $(XCC_DIR)/bin/llvm-ar
+	chmod +x $(XCC_DIR)/bin/llvm-ar
+	env -u CC -u CFLAGS -u LDFLAGS PATH="$(abspath $(XCC_DIR))/bin:$$PATH" $(MAKE) -C $(XCC_DIR) wcc
 
 $(WASM_DIR)/cc.wasm: $(XCC_DIR)/wcc
 	env -u CC -u CFLAGS -u LDFLAGS $(MAKE) -C $(XCC_DIR) wcc-gen2
 	@mkdir -p $(dir $@)
 	cp $(XCC_DIR)/cc.wasm $@
 
-$(WASM_DIR)/c-headers.json: $(XCC_DIR)/wcc include/mogbus.h tools/playground_headers.py
-	python3 tools/playground_headers.py $@ $(XCC_DIR)/include include/mogbus.h
+$(WASM_DIR)/c-headers.json: $(XCC_DIR)/wcc include/mogbus.h tools/playground/headers.py
+	python3 tools/playground/headers.py $@ $(XCC_DIR)/include include/mogbus.h
 
 site: docs playground
 
@@ -703,7 +724,7 @@ docs:
 	python3 tools/docs/build.py
 
 clean:
-	$(RM) -r $(DIST_DIR) build/docs $(FUZZ_DIR) $(WASM_DIR) build/wasm-py build/pyodide
+	$(RM) -r $(DIST_DIR) build/docs $(FUZZ_DIR) $(WASM_DIR) build/wasm-py build/pyodide $(EDITOR_DIR)
 	rm -f $(REV_STAMP) $(WEBUI_DATA) $(WEBUI_DATA).tmp
 	rm -f $(ALL_OBJS) $(ALL_DEPS) $(ALL_LIBS) $(BUILD_STAMP) $(BIN) $(TESTS) $(ASAN_BIN) $(ASAN_TESTS) \
 		$(LIB_STATIC) $(LIB_SHARED) $(EXAMPLE_SO) $(EXAMPLE_A) $(CLIENT_SO) $(CLIENT_A) $(TUTORIAL_SO) $(TUTORIAL_A) $(TESTS).times $(ASAN_TESTS).times \

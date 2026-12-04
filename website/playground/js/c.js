@@ -1,7 +1,7 @@
 // C nodes: compiled in the worker by xcc (cc.wasm, a C compiler built as WebAssembly) and linked
 // into the library's own instance: the module shares the library's memory and function table and
 // imports the mogbus_* (and a few libc) functions straight from it, so it calls the real library and
-// the library can call its hooks. Built by `make playground` (see tools/xcc.patch).
+// the library can call its hooks. Built by `make playground` (see tools/playground/xcc.patch).
 
 import { fetchBytes } from './mogbus.js';
 

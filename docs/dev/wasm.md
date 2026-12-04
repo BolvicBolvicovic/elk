@@ -23,7 +23,7 @@ there is no export list to maintain.
 ## C nodes of the playground
 
 `make playground` also builds the in-page C compiler: it downloads xcc at the `XCC_COMMIT` pinned in
-the Makefile, applies [`tools/xcc.patch`](https://github.com/BolvicBolvicovic/mogbus/blob/main/tools/xcc.patch),
+the Makefile, applies [`tools/playground/xcc.patch`](https://github.com/BolvicBolvicovic/mogbus/blob/main/tools/playground/xcc.patch),
 builds the native `wcc` and with it `cc.wasm` (xcc compiled by itself, a WASI program). The patch
 adds three linker options: `--import-env` (import `env.memory` and `env.__indirect_function_table`),
 `--global-base` and `--table-base`. With them, `website/playground/js/c.js` mallocs a region in the
@@ -31,7 +31,7 @@ library's memory, grows its function table, compiles the node for that region an
 instantiates it with the library's memory, table and exports as `env`. The node calls the library
 directly and the library calls the node's hooks through the shared table. The library is linked
 with `-sALLOW_TABLE_GROWTH=1`, exports `wasmMemory`/`wasmTable`, and exports the libc functions of
-`WASM_LIBC` for the nodes. [`tools/playground_headers.py`](https://github.com/BolvicBolvicovic/mogbus/blob/main/tools/playground_headers.py)
+`WASM_LIBC` for the nodes. [`tools/playground/headers.py`](https://github.com/BolvicBolvicovic/mogbus/blob/main/tools/playground/headers.py)
 bundles xcc's libc headers and `include/mogbus.h` into `c-headers.json`, the compiler's
 in-memory `/usr/include`.
 
@@ -48,6 +48,19 @@ with: CI pins it in
 bump both together. A run with a Python node then uses Pyodide's instance for everything: the JS
 `Mogbus` class takes the side module's exports from Pyodide's dynamic linker, C nodes link into
 Pyodide's memory and table, and the context is created by Python.
+
+## Editor of the playground
+
+The editor is CodeMirror 6, bundled by esbuild from the versions locked in
+[`tools/playground/package.json`](https://github.com/BolvicBolvicovic/mogbus/blob/main/tools/playground/package.json)
+into `codemirror.js` (the entry `tools/playground/editor.js` re-exports only what the page uses).
+[`tools/playground/completions.py`](https://github.com/BolvicBolvicovic/mogbus/blob/main/tools/playground/completions.py)
+writes `completions.json` from the single sources: the declarations and briefs of
+`include/mogbus.h`, the public API of `python/mogbus/core.py` (with return annotations, so the
+page can follow `dev = ctx.add_device()`), and the config reference entries of `docs/site.json`
+(title, summary, syntax, Valid in, and the rows of their Behaviour tables). A new function, method
+or config key therefore completes once it is documented. `tests/wasm/editor.mjs` checks the
+completion sources in Node.
 
 ## Blocking calls in a single thread
 

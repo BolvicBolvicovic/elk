@@ -53,18 +53,10 @@ body.pg {
 .pg-nodes li.on .pg-node { background: var(--accent-soft); }
 .pg-node small { color: var(--fg-faint); }
 .pg-del { color: var(--fg-faint) !important; }
-#editor {
-  flex: 1;
-  min-height: 12rem;
-  resize: none;
-  border: 0;
-  outline: none;
-  padding: .75rem 1rem;
-  background: var(--code-bg);
-  color: var(--code-fg);
-  font: .9rem/1.5 var(--mono);
-  tab-size: 2;
-}
+.pg-editor { flex: 1; min-height: 12rem; overflow: hidden; background: var(--code-bg); }
+.pg-doc { max-width: 32rem; padding: .25rem .5rem; font-size: .85rem; }
+.pg-doc pre { margin: 0 0 .35rem; white-space: pre-wrap; font-family: var(--mono); }
+.pg-doc p { margin: 0 0 .35rem; }
 .pg-error { margin: 0; padding: .5rem 1rem; background: var(--warn-bg); border-top: 1px solid var(--warn-bd); font-family: var(--mono); font-size: .85rem; white-space: pre-wrap; }
 
 /* What runs: blueprint, client, log. */
