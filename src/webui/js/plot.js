@@ -1,0 +1,400 @@
+/* Plot: up to MAX points (series) drawn over a time window, with zoom, pan, a history scrollbar, a
+   measured band and a legend. A series is { space, pt, c (colour index), buf (samples {t, v}), last
+   (text of the last value) }; poll.js fills buf through sample().
+   Exports MAX, init(hooks), series(), find(space, address), toggle(space, pt, on), addAll(space, pts),
+   sample(ser, t, v, text), draw(), reset(), freeze().
+   hooks: refresh() (read the values now), changed() (the selection changed). */
+const plot = (function (dom, codec, session) {
+  const MAX = 8, KEEP = 30000, WINDOW_MS = 300000;
+  const WINDOWS = [1000, 2000, 5000, 10000, 30000, 60000, 120000, 300000];
+  const TSTEPS = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 15000, 30000, 60000, 120000, 300000, 600000];
+  var $ = dom.$, el = dom.el, clear = dom.clear, svg = dom.svg;
+  var hooks = null, sel = [], win = 4;
+  var origin = Date.now(), live = true, viewEnd = 0, meas = null, geo = null, drag = null, scrolling = false;
+
+  function series() { return sel; }
+  function find(space, address) {
+    for (var i = 0; i < sel.length; i++) {
+      if (sel[i].space === space && sel[i].pt.address === address) { return sel[i]; }
+    }
+    return null;
+  }
+  /* Adds a series in the first free colour; false when MAX are already plotted. */
+  function push(space, pt) {
+    var i, used = {};
+    if (sel.length >= MAX) { return false; }
+    sel.forEach(function (x) { used[x.c] = true; });
+    for (i = 0; used[i]; i++) { }
+    if (!sel.length) { origin = nowT(); }
+    sel.push({ space: space, pt: pt, c: i, buf: [], last: "" });
+    return true;
+  }
+  function changed() { hooks.changed(); updateMeasure(); requestDraw(); }
+  /* A Plot checkbox of the table. */
+  function toggle(space, pt, on) {
+    var ser = find(space, pt.address);
+    if (!on) {
+      if (ser) { sel.splice(sel.indexOf(ser), 1); }
+    } else if (!ser) {
+      if (push(space, pt)) { dom.say("message", "", false); hooks.refresh(); }
+      else { dom.say("message", "At most " + MAX + " points can be plotted; remove one first"); }
+    }
+    changed();
+  }
+  /* Plots the points pts of space that are not yet; returns how many did not fit. */
+  function addAll(space, pts) {
+    var added = 0, skipped = 0;
+    pts.forEach(function (pt) {
+      if (find(space, pt.address) !== null) { return; }
+      if (push(space, pt)) { added++; } else { skipped++; }
+    });
+    if (added) { hooks.refresh(); }
+    changed();
+    return skipped;
+  }
+  /* Device change: no series, the clock restarts. */
+  function reset() {
+    sel = [];
+    origin = Date.now();
+    meas = null;
+    updateMeasure();
+    requestDraw();
+  }
+  function sample(ser, t, v, text) {
+    ser.buf.push({ t: t, v: v });
+    /* Trim in batches: a shift() per sample would be quadratic at 10 ms. */
+    if (ser.buf.length > KEEP + 500 || ser.buf[0].t < t - WINDOW_MS - 5000) {
+      var cut = Math.max(0, ser.buf.length - KEEP), n = 0;
+      while (n < ser.buf.length && ser.buf[n].t < t - WINDOW_MS) { n++; }
+      ser.buf.splice(0, Math.max(cut, n));
+    }
+    ser.last = text;
+  }
+
+  function fmt(v) { return String(Number(v.toPrecision(6))); }
+  /* Round tick step (1, 2 or 5 times a power of ten) giving about n intervals over span. */
+  function nice(span, n) {
+    var raw = span / n, mag = Math.pow(10, Math.floor(Math.log10(raw))), f = raw / mag;
+    return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 5 ? 5 : 10) * mag;
+  }
+  function fmtSpan(ms) { return ms >= 60000 ? ms / 60000 + " min" : ms / 1000 + " s"; }
+  function pad(n, w) { return String(n).padStart(w || 2, "0"); }
+  /* Elapsed time since the plot started (origin): m:ss, h:mm:ss from one hour, with milliseconds when asked. */
+  function fmtClock(t, ms) {
+    var e = Math.max(0, Math.round(t - origin)), sec = Math.floor(e / 1000), h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60);
+    return (h ? h + ":" + pad(m) : String(m)) + ":" + pad(sec % 60) + (ms ? "." + pad(e % 1000, 3) : "");
+  }
+  function fmtDur(ms) {
+    var t;
+    if (ms < 1000) { return Math.round(ms) + " ms"; }
+    if (ms < 60000) { return (ms / 1000).toFixed(3) + " s"; }
+    t = Math.round(ms / 100);
+    return Math.floor(t / 600) + ":" + pad(Math.floor(t % 600 / 10)) + "." + t % 10 + " min";
+  }
+  function tstep(span) {
+    var k = 0;
+    while (k < TSTEPS.length - 1 && TSTEPS[k] * 6 < span) { k++; }
+    return TSTEPS[k];
+  }
+  function nearest(buf, t) {
+    var a = 0, b = buf.length, m;
+    if (!b) { return null; }
+    while (a < b) { m = (a + b) >> 1; if (buf[m].t < t) { a = m + 1; } else { b = m; } }
+    return a > 0 && (a === buf.length || t - buf[a - 1].t <= buf[a].t - t) ? buf[a - 1] : buf[a];
+  }
+
+  function setWindow(i, f) {
+    var tA = viewEnd - WINDOWS[win] * (1 - f), j = Math.max(0, Math.min(WINDOWS.length - 1, i));
+    /* Not live: the time under the anchor (fraction f of the plot width) stays put; live: the right edge stays at now. */
+    win = j;
+    if (!live) { viewEnd = tA + WINDOWS[win] * (1 - f); clampView(); }
+    try { localStorage.setItem("mogbus.window", String(WINDOWS[win])); } catch (e) { /* storage unavailable */ }
+    $("winlabel").textContent = "window " + fmtSpan(WINDOWS[win]);
+    $("zoomin").disabled = win === 0;
+    $("zoomout").disabled = win === WINDOWS.length - 1;
+    requestDraw();
+  }
+
+  /* The plot shows a window ending at viewEnd. Live follows now (the strip chart: data enters on the right);
+     any manual pan leaves live mode and the view then stays at fixed absolute times while samples keep arriving.
+     Drawing is decoupled from sampling: samples, pans and zoom only mark the chart dirty, and one animation
+     frame draws it; only live mode redraws every frame to keep sliding. */
+  var raf = null, dirty = false, frozenNow = 0;
+  function sliding() { return session.view === "plot" && !session.paused && live && !document.hidden && sel.length > 0; }
+  function frame() {
+    raf = null;
+    if (dirty || sliding()) { dirty = false; drawPlot(); }
+    if (sliding()) { raf = requestAnimationFrame(frame); }
+  }
+  function requestDraw() {
+    dirty = true;
+    if (raf === null) { raf = requestAnimationFrame(frame); }
+  }
+  /* Pause or resume: while paused the time stands still at the moment of the click. */
+  function freeze() { frozenNow = Date.now(); requestDraw(); }
+  function nowT() { return session.paused ? frozenNow : Date.now(); }
+  function oldestT() {
+    var o = null;
+    sel.forEach(function (ser) { if (ser.buf.length && (o === null || ser.buf[0].t < o)) { o = ser.buf[0].t; } });
+    return o;
+  }
+  /* Earliest right edge that keeps the view inside the kept history. */
+  function lowEnd() { var o = oldestT(), n = nowT(); return o === null ? n : Math.min(o + WINDOWS[win], n); }
+  function clampView() {
+    if (live) { return; }
+    viewEnd = Math.max(viewEnd, lowEnd());
+    if (viewEnd >= nowT()) { live = true; }
+  }
+  function syncLive() {
+    $("live").setAttribute("aria-pressed", String(live));
+    requestDraw();
+  }
+  function panBy(dt) {
+    if (live) { viewEnd = nowT(); live = false; }
+    viewEnd += dt;
+    clampView();
+    syncLive();
+  }
+  function goLive() { live = true; syncLive(); }
+
+  /* The measured band: elapsed time and, per plotted series, the nearest sample at both edges. */
+  function updateMeasure() {
+    var m = $("measure");
+    clear(m);
+    m.className = meas ? "" : "muted";
+    if (!meas) { m.textContent = "Drag on the chart to measure a time span; Esc clears"; return; }
+    m.appendChild(el("div", "Δt = " + fmtDur(meas.b - meas.a) + "   (" + fmtClock(meas.a, true) + " → " + fmtClock(meas.b, true) + ")"));
+    sel.forEach(function (ser) {
+      var pa = nearest(ser.buf, meas.a), pb = nearest(ser.buf, meas.b), row = el("div", "", "item"), sw = el("span", "", "sw"), txt;
+      sw.style.background = "var(--c" + ser.c + ")";
+      if (pa && pb && pa.v !== null && pb.v !== null) {
+        txt = ser.space + " " + ser.pt.address + ": " + fmt(pa.v) + " → " + fmt(pb.v) + "  (Δ " + (pb.v - pa.v > 0 ? "+" : "") + fmt(Number((pb.v - pa.v).toPrecision(10))) + ")";
+      } else { txt = ser.space + " " + ser.pt.address + ": no sample"; }
+      row.appendChild(sw);
+      row.appendChild(el("span", txt));
+      m.appendChild(row);
+    });
+  }
+  function clearMeasure() { meas = null; updateMeasure(); requestDraw(); }
+  function timeAt(clientX) {
+    var r = $("plot").getBoundingClientRect(), x = (clientX - r.left) * geo.W / r.width;
+    return geo.t0 + Math.max(0, Math.min(1, (x - geo.L) / geo.plotW)) * geo.span;
+  }
+
+  /* Rebuilt only when the selection changes, so a click on a remove button is never lost to a redraw. */
+  var legendKey = null;
+  function buildLegend() {
+    var legend = $("legend");
+    clear(legend);
+    legendKey = sel.map(function (x) { return x.space + x.pt.address; }).join();
+    sel.forEach(function (ser) {
+      var item = el("span", "", "item"), sw = el("span", "", "sw"), rm = el("button", "×");
+      sw.style.background = "var(--c" + ser.c + ")";
+      item.appendChild(sw);
+      item.appendChild(el("span", ser.space + " " + ser.pt.address + " (" + ser.pt.type + ")"));
+      ser.valEl = el("span", "-", "num");
+      item.appendChild(ser.valEl);
+      rm.type = "button";
+      rm.setAttribute("aria-label", "Remove " + ser.space + " " + ser.pt.address + " from the plot");
+      rm.addEventListener("click", function () {
+        sel.splice(sel.indexOf(ser), 1);
+        changed();
+      });
+      item.appendChild(rm);
+      legend.appendChild(item);
+    });
+  }
+
+  function drawPlot() {
+    var host = $("plot"), W = Math.max(320, host.clientWidth || 720), H = 300, L = 56, R = 10, T = 10, B = 24;
+    var span = WINDOWS[win], end, t0, lo = Infinity, hi = -Infinity, s, i, y, step, plotW = W - L - R;
+    var all = [], low, wasLive = live, lastX = -1e9;
+    if (session.view !== "plot") { return; }
+    geo = null;
+    clampView();
+    if (live !== wasLive) { $("live").setAttribute("aria-pressed", String(live)); }
+    end = live ? nowT() : viewEnd;
+    t0 = end - span;
+    low = lowEnd();
+    $("pscroll").disabled = !sel.length;
+    $("pscroll").max = Math.max(0, nowT() - low);
+    if (!scrolling) { $("pscroll").value = live ? Math.max(0, nowT() - low) : viewEnd - low; }
+    $("vrange").textContent = sel.length ? fmtClock(t0, span <= 5000) + " – " + fmtClock(end, span <= 5000) : "";
+    clear(host);
+    if (legendKey !== sel.map(function (x) { return x.space + x.pt.address; }).join()) { buildLegend(); }
+    sel.forEach(function (ser) { ser.valEl.textContent = ser.last === "" ? "-" : ser.last; });
+    if (!sel.length) { host.appendChild(el("p", "Tick Plot on points in the table, or add one below, to plot them", "muted")); return; }
+    geo = { L: L, W: W, plotW: plotW, t0: t0, span: span };
+    function px(t) { return L + (t - t0) / span * plotW; }
+    /* One pass per series: the visible samples, reduced to the minimum and maximum of every pixel column. */
+    sel.forEach(function (ser) {
+      var buf = ser.buf, a = 0, b = buf.length, m, segs = [], cur = null, col = -1, mn = null, mx = null, p, x;
+      while (a < b) { m = (a + b) >> 1; if (buf[m].t < t0) { a = m + 1; } else { b = m; } }
+      function flush() {
+        if (mn === null) { return; }
+        if (mn === mx) { cur.push(mn); }
+        else if (mn.t < mx.t) { cur.push(mn, mx); }
+        else { cur.push(mx, mn); }
+        mn = mx = null;
+      }
+      for (; a < buf.length && buf[a].t <= end; a++) {
+        p = buf[a];
+        if (p.v === null) { flush(); cur = null; col = -1; continue; }
+        if (!cur) { cur = []; segs.push(cur); }
+        x = Math.floor(px(p.t));
+        if (x !== col) { flush(); col = x; mn = mx = p; }
+        else { if (p.v < mn.v) { mn = p; } if (p.v > mx.v) { mx = p; } }
+        if (p.v < lo) { lo = p.v; }
+        if (p.v > hi) { hi = p.v; }
+      }
+      flush();
+      all.push(segs);
+    });
+    if (lo > hi) { lo = 0; hi = 1; }
+    if (lo === hi) { lo -= 1; hi += 1; }
+    step = nice(hi - lo, 4);
+    lo = Math.floor(lo / step) * step;
+    hi = Math.ceil(hi / step) * step;
+    if (lo === hi) { hi = lo + step; }
+    function py(v) { return T + (hi - v) / (hi - lo) * (H - T - B); }
+    s = svg("svg", { viewBox: "0 0 " + W + " " + H, role: "img", "aria-label": "Plot of the selected points, " + fmtSpan(span) + " window" });
+    for (i = 0; lo + i * step <= hi + step / 2; i++) {
+      y = lo + i * step;
+      s.appendChild(svg("line", { x1: L, x2: W - R, y1: py(y), y2: py(y), "class": "grid" }));
+      s.appendChild(svg("text", { x: L - 4, y: py(y) + 4, "text-anchor": "end", "class": "tick" }, fmt(y)));
+    }
+    /* Gridlines sit at multiples of the step counted from the plot start, so they stay with the data. */
+    step = tstep(span);
+    var xlabels = [], nowLabel = null;
+    for (i = Math.ceil((t0 - origin) / step); origin + i * step <= end; i++) {
+      var tt = origin + i * step, x = px(tt);
+      if (x < L) { continue; }
+      s.appendChild(svg("line", { x1: x, x2: x, y1: T, y2: H - B, "class": "grid" }));
+      if (tt >= origin && x < W - R && x - lastX >= (step < 1000 ? 84 : 62)) {
+        lastX = x;
+        xlabels.push(s.appendChild(svg("text", { x: x, y: H - 8, "text-anchor": "middle", "class": "tick" }, fmtClock(tt, step < 1000))));
+      }
+    }
+    if (live) {
+      s.appendChild(svg("line", { x1: W - R, x2: W - R, y1: T, y2: H - B, "class": "nowline" }));
+      nowLabel = s.appendChild(svg("text", { x: W - R, y: H - 8, "text-anchor": "end", "class": "tick" }, "now"));
+    }
+    if (meas) {
+      var xa = px(meas.a), xb = px(meas.b);
+      if (xb > L && xa < W - R) {
+        s.appendChild(svg("rect", { x: Math.max(L, xa), y: T, width: Math.min(W - R, xb) - Math.max(L, xa), height: H - T - B, "class": "band" }));
+        if (xa >= L) { s.appendChild(svg("line", { x1: xa, x2: xa, y1: T, y2: H - B, "class": "edge" })); }
+        if (xb <= W - R) { s.appendChild(svg("line", { x1: xb, x2: xb, y1: T, y2: H - B, "class": "edge" })); }
+      }
+    }
+    sel.forEach(function (ser, n) {
+      var color = "var(--c" + ser.c + ")", bit = codec.isBit(ser.space);
+      all[n].forEach(function (seg) {
+        var e, k, d;
+        if (seg.length === 1) {
+          e = svg("circle", { cx: px(seg[0].t), cy: py(seg[0].v), r: 2 });
+          e.style.fill = color;
+        } else {
+          d = "M" + px(seg[0].t).toFixed(1) + " " + py(seg[0].v).toFixed(1);
+          for (k = 1; k < seg.length; k++) {
+            if (bit) { d += "H" + px(seg[k].t).toFixed(1) + "V" + py(seg[k].v).toFixed(1); }
+            else { d += "L" + px(seg[k].t).toFixed(1) + " " + py(seg[k].v).toFixed(1); }
+          }
+          e = svg("path", { d: d, "class": "line" });
+          e.style.stroke = color;
+        }
+        s.appendChild(e);
+      });
+    });
+    host.appendChild(s);
+    /* Measured once attached: a time label within 8 px of the "now" label (or the right edge) is dropped. */
+    var xlimit = W - R - (nowLabel ? nowLabel.getComputedTextLength() : 0) - 8;
+    xlabels.forEach(function (t) {
+      if (Number(t.getAttribute("x")) + t.getComputedTextLength() / 2 > xlimit) { s.removeChild(t); }
+    });
+  }
+
+  function init(h) {
+    var saved = null, wheelAt = 0, plotEl = $("plot");
+    hooks = h;
+    try { saved = Number(localStorage.getItem("mogbus.window")); } catch (e) { saved = null; }
+    if (WINDOWS.indexOf(saved) >= 0) { win = WINDOWS.indexOf(saved); }
+    $("zoomin").addEventListener("click", function () { setWindow(win - 1, 0.5); });
+    $("zoomout").addEventListener("click", function () { setWindow(win + 1, 0.5); });
+    setWindow(win, 0.5);
+    updateMeasure();
+    plotEl.addEventListener("wheel", function (ev) {
+      var now = Date.now(), u = ev.deltaMode === 1 ? 16 : ev.deltaMode === 2 ? 400 : 1, d = 0, r, f;
+      ev.preventDefault();
+      /* Horizontal wheel/trackpad (or Shift+wheel) pans; vertical wheel zooms. */
+      if (Math.abs(ev.deltaX) > Math.abs(ev.deltaY)) { d = ev.deltaX; }
+      else if (ev.shiftKey) { d = ev.deltaY; }
+      if (d !== 0) {
+        if (geo) { panBy(d * u / geo.plotW * geo.span); }
+        return;
+      }
+      if (Math.abs(ev.deltaY) < 4 || now - wheelAt < 120) { return; }
+      wheelAt = now;
+      r = plotEl.getBoundingClientRect();
+      f = geo ? Math.max(0, Math.min(1, ((ev.clientX - r.left) * geo.W / r.width - geo.L) / geo.plotW)) : 0.5;
+      setWindow(win + (ev.deltaY < 0 ? -1 : 1), f);
+    }, { passive: false });
+    plotEl.addEventListener("keydown", function (ev) {
+      var k = ev.key, span = WINDOWS[win];
+      if (k === "ArrowLeft") { panBy(-span / 10); }
+      else if (k === "ArrowRight") { panBy(span / 10); }
+      else if (k === "Home") { panBy(-1e12); }
+      else if (k === "End") { goLive(); }
+      else { return; }
+      ev.preventDefault();
+    });
+    $("live").addEventListener("click", goLive);
+    $("preset").addEventListener("click", function () {
+      sel.forEach(function (ser) { ser.buf = []; });
+      origin = nowT();
+      live = true;
+      meas = null;
+      updateMeasure();
+      syncLive();
+    });
+    $("pscroll").addEventListener("input", function () {
+      var low = lowEnd();
+      live = false;
+      viewEnd = low + Number(this.value);
+      clampView();
+      syncLive();
+    });
+    $("pscroll").addEventListener("pointerdown", function () { scrolling = true; });
+    $("pscroll").addEventListener("pointerup", function () { scrolling = false; requestDraw(); });
+    $("pscroll").addEventListener("pointercancel", function () { scrolling = false; });
+    /* Drag on the chart to measure: the band keeps plot times. A click without movement clears it. */
+    plotEl.addEventListener("pointerdown", function (ev) {
+      if (ev.button !== 0 || !geo) { return; }
+      drag = { id: ev.pointerId, x: ev.clientX, t: timeAt(ev.clientX), moved: false };
+      try { plotEl.setPointerCapture(ev.pointerId); } catch (e) { /* synthetic pointer */ }
+    });
+    plotEl.addEventListener("pointermove", function (ev) {
+      var t;
+      if (!drag || ev.pointerId !== drag.id || !geo) { return; }
+      if (!drag.moved && Math.abs(ev.clientX - drag.x) < 3) { return; }
+      drag.moved = true;
+      t = timeAt(ev.clientX);
+      meas = { a: Math.min(drag.t, t), b: Math.max(drag.t, t) };
+      updateMeasure();
+      requestDraw();
+    });
+    function endDrag(ev) {
+      if (!drag || ev.pointerId !== drag.id) { return; }
+      if (!drag.moved && meas) { clearMeasure(); }
+      drag = null;
+    }
+    plotEl.addEventListener("pointerup", endDrag);
+    plotEl.addEventListener("pointercancel", endDrag);
+    document.addEventListener("keydown", function (ev) {
+      if (ev.key === "Escape" && meas) { clearMeasure(); }
+    });
+    document.addEventListener("visibilitychange", requestDraw);
+  }
+
+  return { MAX, init, series, find, toggle, addAll, sample, draw: requestDraw, reset, freeze };
+}(dom, codec, session));

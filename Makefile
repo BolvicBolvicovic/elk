@@ -412,13 +412,18 @@ endif
 $(TESTS): $(BUILD_STAMP) $(TEST_OBJS) $(CFG_S7_OBJ)
 	$(CC) $(CFLAGS) $(SAN_FLAGS) $(LINK_FLAGS) $(filter-out $(BUILD_STAMP),$^) -o $@ $(LIBS)
 
-# The web page becomes a C array with POSIX tools only (od, awk): the same bytes on every host, no
-# paths or timestamps. It is included by src/webui/webui.c and removed by `make clean`.
+# The web page: tools/webui_bundle.sh merges src/webui (index.html with its stylesheet, scripts and
+# fragments) into one minified page, which becomes a C array, all with POSIX tools only (sh, awk,
+# od): the same bytes on every host, no paths or timestamps. It is included by src/webui/webui.c and
+# removed by `make clean`.
 WEBUI_DATA  = src/webui/page_data.h
-$(WEBUI_DATA): src/webui/index.html
-	od -An -v -tu1 $< | awk 'BEGIN { print "/** @file\n * @brief Generated from index.html by the Makefile: the web page bytes. */"; print "static const unsigned char webui_index_html[] = {" } \
+WEBUI_SRCS  = $(sort $(wildcard src/webui/*.html src/webui/*.css src/webui/js/*.js))
+$(WEBUI_DATA): tools/webui_bundle.sh $(WEBUI_SRCS)
+	sh tools/webui_bundle.sh src/webui/index.html > $@.page
+	od -An -v -tu1 $@.page | awk 'BEGIN { print "/** @file\n * @brief Generated from src/webui by tools/webui_bundle.sh and the Makefile: the web page bytes. */"; print "static const unsigned char webui_index_html[] = {" } \
 		{ for (i = 1; i <= NF; i++) { printf "%s,", $$i; if (++n % 20 == 0) printf "\n" } } \
 		END { print "\n};" }' > $@.tmp
+	rm -f $@.page
 	mv $@.tmp $@
 
 src/webui/webui$(OBJEXT): $(WEBUI_DATA)
@@ -725,7 +730,7 @@ docs:
 
 clean:
 	$(RM) -r $(DIST_DIR) build/docs $(FUZZ_DIR) $(WASM_DIR) build/wasm-py build/pyodide $(EDITOR_DIR)
-	rm -f $(REV_STAMP) $(WEBUI_DATA) $(WEBUI_DATA).tmp
+	rm -f $(REV_STAMP) $(WEBUI_DATA) $(WEBUI_DATA).tmp $(WEBUI_DATA).page
 	rm -f $(ALL_OBJS) $(ALL_DEPS) $(ALL_LIBS) $(BUILD_STAMP) $(BIN) $(TESTS) $(ASAN_BIN) $(ASAN_TESTS) \
 		$(LIB_STATIC) $(LIB_SHARED) $(EXAMPLE_SO) $(EXAMPLE_A) $(CLIENT_SO) $(CLIENT_A) $(TUTORIAL_SO) $(TUTORIAL_A) $(TESTS).times $(ASAN_TESTS).times \
 		python/mogbus/libmogbus.so mogbus mogbus.exe mogbus-tests mogbus-tests.exe mogbus-tests.exe.times mogbus.dll libmogbus.dll.a

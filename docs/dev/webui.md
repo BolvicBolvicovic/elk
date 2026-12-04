@@ -1,0 +1,80 @@
+# Web UI sources
+
+The [web UI](../user/observability/web-ui.md) is served as one self-contained page, but its sources
+are split: the markup, the stylesheet and one file per JavaScript module. The build merges and
+minifies them into that page and embeds it in the library.
+
+## Layout
+
+| File | Content |
+|---|---|
+| [`src/webui/index.html`](https://github.com/BolvicBolvicovic/mogbus/blob/main/src/webui/index.html) | the markup, with directives that pull in the rest |
+| [`src/webui/style.css`](https://github.com/BolvicBolvicovic/mogbus/blob/main/src/webui/style.css) | the stylesheet (dark theme on `:root`, light theme on `[data-theme="light"]`) |
+| [`src/webui/logo.html`](https://github.com/BolvicBolvicovic/mogbus/blob/main/src/webui/logo.html) | the two logo SVGs of the header (the favicon is a copy of the first) |
+| [`src/webui/js/`](https://github.com/BolvicBolvicovic/mogbus/blob/main/src/webui/js) | the JavaScript modules, below |
+| [`src/webui/webui.c`](https://github.com/BolvicBolvicovic/mogbus/blob/main/src/webui/webui.c) | serves the page on `/` and `/index.html` from the generated `page_data.h` |
+
+`page_data.h` is generated and gitignored. Edit the sources and rebuild; the Makefile rule depends on
+every `src/webui/*.html`, `*.css` and `js/*.js`, so a new file is picked up without a Makefile change.
+
+## Modules
+
+Each module is one file that declares one name, a function called with the modules it uses and
+returning its interface:
+
+```js
+const table = (function (dom, api, codec, session) {
+  /* private state and functions */
+  return { init, load, rows, showValue, showError, syncChecks };
+}(dom, api, codec, session));
+```
+
+The arguments are the module's whole dependency list; it reaches nothing else, and nothing reaches
+its private state. A module that must call one loaded after it (the table asks the poller to
+refresh, the plot tells the table its selection changed) takes those calls as hooks in `init()`,
+which `main.js` wires. The comment at the top of each file lists its exports and hooks.
+
+| Module | Uses | Role |
+|---|---|---|
+| `theme_init.js` | | in `<head>`: applies the saved or system theme before the first paint |
+| `dom.js` | | `$`, `el`, `svg`, `clear`, `say` (status text), `number` (parse an input) |
+| `api.js` | | `call()` (one control API request), `all()` (every page of a paged list) |
+| `codec.js` | | the table names, `isBit()`, `decode()` (registers to text by type, byte and word order) |
+| `session.js` | | the only shared state: device, table, view, pause and the reply generation `gen` |
+| `theme.js` | dom | favicon and theme button |
+| `table.js` | dom, api, codec, session | the points table and its pages |
+| `plot.js` | dom, codec, session | the series, the chart and its zoom, pan, scrollbar, measure and legend |
+| `plot_add.js` | dom, api, codec, session, plot | the Add point combobox |
+| `faults.js` | dom, api, session | the faults card and tile |
+| `actions.js` | dom, api, session | the actions card |
+| `writer.js` | dom, api, session | the write form |
+| `poll.js` | dom, api, codec, session, table, plot, faults | the timer, the batched reads, the rate |
+| `main.js` | all | wiring, header controls, tabs, device tiles, start-up |
+
+`index.html` lists the modules in this order. The rules of the page hold in every module: text
+reaches the DOM only through `textContent` (never `innerHTML`), no external resources, no framework,
+and `tests/obs.c` checks that the main element ids are in the served page.
+
+## Build
+
+[`tools/webui_bundle.sh`](https://github.com/BolvicBolvicovic/mogbus/blob/main/tools/webui_bundle.sh)
+(POSIX `sh` and `awk`, so it runs on every build host: Linux, the MinGW cross build, MSYS2,
+Emscripten) reads `index.html` and writes the page; the Makefile turns it into the byte array with
+`od` and `awk`. Directives, each alone on its line:
+
+| Directive | Becomes |
+|---|---|
+| `<link rel="stylesheet" href="F">` | `<style>` with F inlined |
+| `<script src="F"></script>` | consecutive ones: one `<script>` with the files in order inside one `"use strict"` function, so module names stay out of the global scope |
+| `<!--#include file="F" -->` | the markup of F |
+
+Minifying is line-based and conservative: indentation, trailing blanks, empty lines and comments
+that start a line go; line breaks stay, so automatic semicolons and HTML whitespace keep their
+meaning, and a comment after code stays. The script refuses what this could break, naming the file
+and line: a template literal over several lines (an odd number of backticks on a line), a line
+ending in a backslash, a `/*` comment after code that does not end on its line, `</script` in a
+script or `</style` in a stylesheet, an HTML comment over several lines, and inline `<script>`,
+`<style>`, `<pre>` or `<textarea>` in the markup. The output depends only on the source bytes, so
+builds stay reproducible.
+
+To look at the page as served: `sh tools/webui_bundle.sh src/webui/index.html > /tmp/page.html`.

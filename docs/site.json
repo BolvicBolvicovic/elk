@@ -552,6 +552,7 @@
         "docs/dev/release.md",
         "docs/dev/docs.md",
         "docs/dev/wasm.md",
+        "docs/dev/webui.md",
         "AGENTS.md",
         "SECURITY.md",
         "NOTICE.md"
