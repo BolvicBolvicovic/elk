@@ -33,3 +33,5 @@ python/build/
 src/webui/page_data.h
 examples/tutorial/pump_station_shared
 examples/tutorial/pump_station_static
+website/playground/mogbus.mjs
+website/playground/mogbus.wasm

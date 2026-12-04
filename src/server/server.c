@@ -26,6 +26,12 @@ static const char* const MODE_NAMES[] = {
 	[SERVER_MODE_RTU_UDP]      = "rtu-udp",
 };
 
+const char*
+server_mode_name(server_mode_t mode)
+{
+	return (u32)mode < ARRAY_COUNT(MODE_NAMES) ? MODE_NAMES[mode] : "";
+}
+
 static s32
 server_open(server_t* server, const server_options_t* options)
 {

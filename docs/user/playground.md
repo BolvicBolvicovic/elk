@@ -1,0 +1,35 @@
+# Playground
+
+The [playground](https://bolvicbolvicovic.github.io/mogbus/playground/) runs mogbus in your
+browser: the library is compiled to WebAssembly, so nothing is installed and nothing leaves the
+page. Servers listen on a network that exists only inside the page.
+
+## Using it
+
+1. Pick an **Example** (or keep the first one) and press **Run** (Ctrl+Enter).
+2. The right side shows what runs: servers on the left, devices on the right, a line from each
+   device to the servers that serve it. A line lights up while its server answers requests.
+3. Talk to a server with the **Client** bar: pick the server, the unit id, a function, an address,
+   then **Send**. Replies and errors appear in the log below.
+4. Change things while they run:
+   - click a holding register or coil value to set it from the device side (the point then belongs
+     to the host, so clients can no longer write it; see
+     [host and client writes](library/library-device.md));
+   - **+ fault** on a device adds a [fault](config/faults/index.md) (delay, drop, exception, ...);
+     click a fault to clear it.
+5. Edit the code and press **Run** again: everything restarts from the code.
+
+## Nodes
+
+A playground is a list of nodes, shown as tabs above the editor. **+ Add** creates one from a
+template. Every node adds devices and servers to the same context, in tab order, so a later node
+can put devices on a server an earlier node started. An error stops the run, selects the node that
+failed and shows the message under the editor.
+
+- **Scheme config**: a [config file](config/format.md), exactly as `mogbus --config` reads it.
+
+## Limits
+
+- Serial ports, PTYs and TLS are not available; every network mode is (TCP, UDP and the RTU and
+  ASCII framings over both). Host names resolve to `127.0.0.1`.
+- At most 128 sockets; long-running loops stop when you press **Run** again.

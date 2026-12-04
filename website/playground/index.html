@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>mogbus playground</title>
+<link rel="icon" href="../docs/assets/mogbus-logo.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../docs/assets/style.css">
+<link rel="stylesheet" href="playground.css">
+</head>
+<body class="pg">
+<header class="pg-bar">
+  <a class="pg-home" href="../"><img src="../docs/assets/mogbus-logo.svg" alt="" width="22" height="22">mogbus</a>
+  <span class="pg-title">playground</span>
+  <label class="pg-field">Example <select id="example"></select></label>
+  <button id="run" class="pg-primary" disabled title="Run every node (Ctrl+Enter)">Run</button>
+  <span id="status" class="pg-status">loading…</span>
+  <a class="pg-help" href="../docs/user/playground.html">Help</a>
+</header>
+
+<main class="pg-main">
+  <section class="pg-code" aria-label="Code">
+    <div class="pg-nodes">
+      <ul id="nodes" role="tablist"></ul>
+      <select id="add" aria-label="Add a node"><option value="">+ Add</option></select>
+    </div>
+    <textarea id="editor" spellcheck="false" autocomplete="off" aria-label="Code of the selected node"></textarea>
+    <p id="error" class="pg-error" role="alert" hidden></p>
+  </section>
+
+  <section class="pg-view" aria-label="What runs">
+    <div id="blueprint" class="pg-blueprint">
+      <svg id="edges" aria-hidden="true"></svg>
+      <div class="pg-col"><h3>Servers</h3><div id="servers"></div></div>
+      <div class="pg-col"><h3>Devices</h3><div id="devices"></div></div>
+      <div class="pg-col" id="remotes-col" hidden><h3>Remotes</h3><div id="remotes"></div></div>
+      <p id="empty" class="pg-empty">Nothing runs yet. Pick an example and press <b>Run</b>.</p>
+    </div>
+
+    <form id="client" class="pg-client" autocomplete="off">
+      <strong>Client</strong>
+      <select id="c-server" aria-label="Server"></select>
+      <label>unit <input id="c-unit" type="number" min="0" max="255" value="1"></label>
+      <select id="c-fc" aria-label="Function">
+        <option value="3">read holding</option>
+        <option value="4">read input</option>
+        <option value="1">read coils</option>
+        <option value="2">read discrete</option>
+        <option value="6">write register</option>
+        <option value="5">write coil</option>
+      </select>
+      <label>address <input id="c-address" type="number" min="0" max="65535" value="0"></label>
+      <label id="c-count-l">count <input id="c-count" type="number" min="1" max="125" value="2"></label>
+      <label id="c-value-l" hidden>value <input id="c-value" type="number" min="0" max="65535" value="1"></label>
+      <button type="submit">Send</button>
+    </form>
+
+    <ol id="log" class="pg-log" aria-live="polite"></ol>
+  </section>
+</main>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

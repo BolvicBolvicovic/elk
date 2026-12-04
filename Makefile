@@ -602,12 +602,23 @@ WASM_LDFLAGS   = -O2 --no-entry -sMODULARIZE=1 -sEXPORT_ES6=1 -sEXPORT_NAME=crea
 
 wasm: $(WASM_DIR)/mogbus.mjs
 
-# Node smoke test (tests/wasm/smoke.c): the same objects as the module, linked into a program.
-wasm-test: $(WASM_DIR)/smoke.js
+# Node smoke test (tests/wasm/smoke.c): the same objects as the module, linked into a program; the
+# playground target adds the runtime test of the page (tests/wasm/playground.mjs).
+wasm-test: $(WASM_DIR)/smoke.js playground
 	node $(WASM_DIR)/smoke.js
 
 $(WASM_DIR)/smoke.js: $(WASM_OBJS) $(WASM_DIR)/tests/wasm/smoke.o
 	$(WASM_CC) -O2 -sENVIRONMENT=node -sALLOW_MEMORY_GROWTH=1 -sSTACK_SIZE=1048576 $^ -o $@ -lm
+
+# The playground page (website/playground/) loads the module from its own directory; the copies are
+# gitignored. `make site` builds the whole website: docs and playground.
+PLAYGROUND_DIR = website/playground
+
+playground: $(WASM_DIR)/mogbus.mjs
+	cp $(WASM_DIR)/mogbus.mjs $(WASM_DIR)/mogbus.wasm $(PLAYGROUND_DIR)/
+	node tests/wasm/playground.mjs
+
+site: docs playground
 
 $(WASM_DIR)/mogbus.mjs: $(WASM_OBJS) include/mogbus.h
 	$(WASM_CC) $(WASM_LDFLAGS) $(WASM_OBJS) -o $@ -lm
@@ -648,4 +659,4 @@ commands:
 
 -include $(DEPS)
 
-.PHONY: all dev lib install uninstall python python-tests python-examples lib-check tests tests-c tests-python tests-docs asan dist docs fuzz fuzz-run wasm wasm-test tests-wasm clean distclean re commands FORCE
+.PHONY: all dev lib install uninstall python python-tests python-examples lib-check tests tests-c tests-python tests-docs asan dist docs fuzz fuzz-run wasm wasm-test tests-wasm playground site clean distclean re commands FORCE

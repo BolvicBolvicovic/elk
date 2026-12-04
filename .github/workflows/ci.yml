@@ -30,6 +30,7 @@ on:
       - 'NOTICE.md'
       - 'AGENTS.md'
       - 'docs/**'
+      - 'website/**'
       - '.github/workflows/ci.yml'
   pull_request:
     paths:
@@ -56,6 +57,7 @@ on:
       - 'NOTICE.md'
       - 'AGENTS.md'
       - 'docs/**'
+      - 'website/**'
       - '.github/workflows/ci.yml'
   workflow_dispatch:
 
@@ -211,17 +213,12 @@ jobs:
         with:
           submodules: true
 
-      # emsdk pinned by commit (tag 6.0.13); `activate` writes the .emscripten config emcc reads.
-      - name: Install Emscripten
-        run: |
-          git clone https://github.com/emscripten-core/emsdk.git "$RUNNER_TEMP/emsdk"
-          git -C "$RUNNER_TEMP/emsdk" checkout --quiet 35659964bc2762fffec0d257997fb61475f765b7
-          "$RUNNER_TEMP/emsdk/emsdk" install 6.0.13
-          "$RUNNER_TEMP/emsdk/emsdk" activate 6.0.13
-          echo "$RUNNER_TEMP/emsdk/upstream/emscripten" >> "$GITHUB_PATH"
+      - name: Install Emscripten (pinned in tools/install_emsdk.sh)
+        run: ./tools/install_emsdk.sh
 
-      # The library compiled for the browser playground, and the Node smoke test (tests/wasm/smoke.c).
-      - name: WebAssembly build and smoke test
+      # The library compiled for the browser playground, the Node smoke test (tests/wasm/smoke.c)
+      # and the playground runtime test (tests/wasm/playground.mjs).
+      - name: WebAssembly build and tests
         run: make -j"$(nproc)" wasm wasm-test
 
   windows-native:
@@ -401,7 +398,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.docs == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
         with:
@@ -412,6 +409,15 @@ jobs:
 
       - name: Documentation site builds (Doxygen warnings and broken links are errors)
         run: make docs
+
+      # The playground page needs the wasm module next to it (a build output, gitignored).
+      - name: Install Emscripten for the playground (main only)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: ./tools/install_emsdk.sh
+
+      - name: Build the playground (main only)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: make -j"$(nproc)" playground
 
       - name: Upload the site for GitHub Pages (main only)
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'

@@ -163,6 +163,9 @@ void	server_stop(server_t* server);
  */
 void	server_close(server_t* server);
 
+/** @brief The config word of a mode ("tcp", "rtu-udp", ...); "" when out of range. */
+const char*	server_mode_name(server_mode_t mode);
+
 /** @brief PTY slave path in PTY modes, else NULL. */
 const char*	server_pty_name(const server_t* server);
 

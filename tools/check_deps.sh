@@ -11,7 +11,8 @@ set -eu
 #   decode -> modbus, util (a frame decoder; no device state, server or net)
 #   api -> client, config, decode, device, modbus, net, server, view, util
 #   main.c -> mogbus.h only (the binary is a pure client of the public API)
-#   wasm -> mogbus.h and os/ only (the browser playground runtime, built by `make wasm`)
+#   wasm -> mogbus.h, device, server, os (the browser playground runtime, built by `make wasm`;
+#           device and server only for their name tables)
 # Only src/server/server_config.{c,h} may use config/, and config/ may use only
 # server.h from server/ (the transport enum and the limits; server.h includes net/ headers
 # itself, so config sees them transitively, but this check looks at direct includes only), so
@@ -148,7 +149,7 @@ check_tree() {
 	check_layer "$root" api    "api client config decode device modbus net server view util os"
 	check_layer "$root" util   "util os"
 	check_layer "$root" os     "os"
-	check_layer "$root" wasm   "os"
+	check_layer "$root" wasm   "wasm device server os"
 	check_extra_rules "$root"
 	check_os_headers "$root"
 	check_main "$root"

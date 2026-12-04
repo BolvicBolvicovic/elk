@@ -47,8 +47,10 @@ tags() {
 	case $1 in
 	src/*.c|src/*.h|include/*.h|examples/*.c|tests/*.c|tests/*.h)
 		t="$t cfile" ;;
+	website/playground/js/*)
+		t="$t code" ;;	# tested by the wasm job (tests/wasm/playground.mjs); code also builds the docs
 	Doxyfile|README.md|CONTRIBUTING.md|SECURITY.md|NOTICE.md|AGENTS.md|docs/*|\
-	third_party/doxygen-awesome-css/*|tools/docs/*)
+	third_party/doxygen-awesome-css/*|tools/docs/*|website/*)
 		t="$t site" ;;
 	Dockerfile|.dockerignore|deploy/*)
 		t="$t docker" ;;

@@ -174,7 +174,7 @@
     padding: .15rem .55rem;
     border-radius: 6px;
   }
-  /* Mount point for future interactive WASM / live sandbox */
+  /* Playground teaser */
   #sandbox-viewport {
     min-height: 24rem;
     display: grid;
@@ -289,7 +289,7 @@
   </a>
 
   <nav class="lp-topbar-actions" aria-label="Primary">
-    <a class="lp-nav-link lp-hide-mobile" href="#sandbox">Sandbox</a>
+    <a class="lp-nav-link lp-hide-mobile" href="#sandbox">Playground</a>
     <a class="lp-nav-link lp-hide-mobile" href="#features">Features</a>
     <a class="lp-nav-link lp-hide-mobile" href="https://github.com/BolvicBolvicovic/mogbus" rel="noopener">GitHub</a>
     <a class="lp-btn lp-btn-primary lp-btn-sm" href="docs/index.html">Documentation &rarr;</a>
@@ -309,7 +309,7 @@
       <div class="lp-cta-row">
         <a class="lp-btn lp-btn-primary" href="docs/index.html">Read the Docs</a>
         <a class="lp-btn lp-btn-secondary" href="docs/user/get-started.html">5-Minute Quickstart</a>
-        <a class="lp-btn lp-btn-secondary" href="#sandbox">Try Sandbox</a>
+        <a class="lp-btn lp-btn-secondary" href="playground/">Try it in the browser</a>
       </div>
     </div>
 
@@ -329,11 +329,11 @@
     </div>
   </section>
 
-  <!-- Future Sandbox Viewport -->
+  <!-- Playground: the page lives in playground/ and loads the wasm library only when opened. -->
   <section id="sandbox" class="lp-sandbox-sec" aria-labelledby="sandbox-heading">
     <div class="lp-sec-head">
-      <h2 id="sandbox-heading">Interactive Sandbox</h2>
-      <p>Edit a device config and send live Modbus requests directly in your browser.</p>
+      <h2 id="sandbox-heading">Playground</h2>
+      <p>Write devices and servers, run them, and send live Modbus requests, all in your browser.</p>
     </div>
 
     <div class="sandbox-frame">
@@ -342,17 +342,17 @@
           <span></span><span></span><span></span>
           <strong style="margin-left:.4rem;color:var(--fg);font-weight:600;">mogbus-sandbox</strong>
         </div>
-        <span class="sandbox-status">viewport: #sandbox-viewport</span>
+        <span class="sandbox-status">runs locally, nothing is sent anywhere</span>
       </div>
 
-      <!-- Mount your future interactive sandbox app inside #sandbox-viewport -->
-      <div id="sandbox-viewport" role="region" aria-label="Interactive sandbox viewport">
+      <div id="sandbox-viewport" role="region" aria-label="Playground">
         <div class="sandbox-placeholder">
-          <h3>Interactive Sandbox Coming Soon</h3>
+          <h3>The whole library, compiled to WebAssembly</h3>
           <p>
-            This viewport (<code>#sandbox-viewport</code>) is reserved for the browser-based <code>mogbus</code> playground. In the meantime, explore the ready-made device profiles and tutorials in the docs.
+            Describe devices in a config, see the servers and devices that run, set faults and talk to
+            them with a Modbus client. Nothing to install.
           </p>
-          <a class="lp-btn lp-btn-primary lp-btn-sm" href="docs/user/profiles/profile-catalog.html">Browse Device Profiles</a>
+          <a class="lp-btn lp-btn-primary lp-btn-sm" href="playground/">Open the playground</a>
         </div>
       </div>
     </div>
