@@ -35,6 +35,20 @@ with `-sALLOW_TABLE_GROWTH=1`, exports `wasmMemory`/`wasmTable`, and exports the
 bundles xcc's libc headers and `include/mogbus.h` into `c-headers.json`, the compiler's
 in-memory `/usr/include`.
 
+## Python nodes of the playground
+
+`make playground` also builds `libmogbus.so`, the library as an Emscripten side module, from a
+`-fPIC -fwasm-exceptions -sSUPPORT_LONGJMP=wasm` copy of the objects in `build/wasm-py/`, and copies
+`python/mogbus/*.py` next to the page. `website/playground/js/python.js` loads Pyodide (version
+`PYODIDE_VERSION` there; the Makefile reads it to install the same one from npm for the runtime
+test), writes the package and the side module into its file system and imports `mogbus` with
+`MOGBUS_LIB` pointing at it. The side module must be built by the Emscripten Pyodide was built
+with: CI pins it in
+[`tools/install_emsdk.sh`](https://github.com/BolvicBolvicovic/mogbus/blob/main/tools/install_emsdk.sh);
+bump both together. A run with a Python node then uses Pyodide's instance for everything: the JS
+`Mogbus` class takes the side module's exports from Pyodide's dynamic linker, C nodes link into
+Pyodide's memory and table, and the context is created by Python.
+
 ## Blocking calls in a single thread
 
 A browser page cannot sleep inside wasm. The page attaches its contexts with `wasm_attach()` and

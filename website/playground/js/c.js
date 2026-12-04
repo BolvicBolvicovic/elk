@@ -3,16 +3,10 @@
 // imports the mogbus_* (and a few libc) functions straight from it, so it calls the real library and
 // the library can call its hooks. Built by `make playground` (see tools/xcc.patch).
 
+import { fetchBytes } from './mogbus.js';
+
 const REGION = 256 * 1024;	// data and stack of one C node, malloc'd from the library
 const TABLE_SLOTS = 64;		// room for the node's function pointers (hooks)
-
-const readBytes = async (name) => {
-	const url = new URL(`../${name}`, import.meta.url);
-	if (url.protocol === 'file:') return new Uint8Array(await (await import('node:fs/promises')).readFile(url));
-	const res = await fetch(url);
-	if (!res.ok) throw new Error(`cannot load ${name}: ${res.status}`);
-	return new Uint8Array(await res.arrayBuffer());
-};
 
 let compiler = null;
 let headers = null;
@@ -20,7 +14,7 @@ let headers = null;
 async function load() {
 	if (compiler) return;
 	const encode = new TextEncoder();
-	const [cc, json] = await Promise.all([readBytes('cc.wasm'), readBytes('c-headers.json')]);
+	const [cc, json] = await Promise.all([fetchBytes('cc.wasm'), fetchBytes('c-headers.json')]);
 	compiler = await WebAssembly.compile(cc);
 	headers = Object.entries(JSON.parse(new TextDecoder().decode(json))).map(([p, text]) => [p, encode.encode(text)]);
 }

@@ -37,3 +37,5 @@ website/playground/mogbus.mjs
 website/playground/mogbus.wasm
 website/playground/cc.wasm
 website/playground/c-headers.json
+website/playground/libmogbus.so
+website/playground/py/

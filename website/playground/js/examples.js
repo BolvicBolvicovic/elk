@@ -55,9 +55,42 @@ void tick(void)
 }
 `;
 
+const pyDevice = `import mogbus
+
+
+def setup(ctx):
+    """Runs once when you press Run: add devices and servers to the shared context."""
+    dev = ctx.add_device(3, "Chiller")
+    dev.add_point("holding", 0, value=7, note="Setpoint")
+    dev.add_point("input", 0, ramp={"from": 0, "to": 50, "step": 1, "every_ms": 1000}, note="Temperature")
+    dev.set_written_hook(lambda access: print(f"a client wrote {list(access.values)} to holding {access.address}"))
+    dev.add_server("chiller")
+    ctx.serve(id="chiller", port=1520)
+`;
+
+const pyClient = `import mogbus
+
+client = None
+
+
+def setup(ctx):
+    """Runs once when you press Run, after the nodes before it."""
+    global client
+    client = mogbus.Client("tcp", port=1520, unit=3)
+
+
+def tick():
+    """Runs every second while the playground runs."""
+    setpoint = client.read_holding_registers(0, 1)[0]
+    temperature = client.read_input_registers(0, 1)[0]
+    print(f"setpoint {setpoint}, temperature {temperature}")
+`;
+
 export const templates = {
 	c: { label: 'C device', name: 'device', source: cDevice },
 	'c-client': { label: 'C client', lang: 'c', name: 'client', source: cClient },
+	python: { label: 'Python device', name: 'device', source: pyDevice },
+	'python-client': { label: 'Python client', lang: 'python', name: 'client', source: pyClient },
 	scheme: {
 		label: 'Scheme config',
 		name: 'config',
@@ -79,6 +112,13 @@ export const examples = [
 		nodes: [
 			{ lang: 'c', name: 'boiler', source: cDevice },
 			{ lang: 'c', name: 'client', source: cClient },
+		],
+	},
+	{
+		title: 'Python device and client',
+		nodes: [
+			{ lang: 'python', name: 'chiller', source: pyDevice },
+			{ lang: 'python', name: 'client', source: pyClient },
 		],
 	},
 	{

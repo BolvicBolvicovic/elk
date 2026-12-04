@@ -12,6 +12,7 @@ const runtime = fileURLToPath(new URL('../../website/playground/js/runtime.js', 
 // The browser worker globals (postMessage, onmessage) over node's parentPort.
 const bootstrap = `
 const { parentPort, workerData } = require('node:worker_threads');
+if (process.env.PYODIDE_DIR) globalThis.PYODIDE_URL = process.env.PYODIDE_DIR + '/pyodide.mjs';
 globalThis.postMessage = (m) => parentPort.postMessage(m);
 parentPort.on('message', (data) => globalThis.onmessage?.({ data }));
 import(workerData);
@@ -27,9 +28,10 @@ function start() {
 		if (i >= 0) waiters.splice(i, 1)[0].resolve(m);
 	});
 	w.on('error', (e) => { console.error(e); process.exit(1); });
-	const next = (match, ms = 5000) => new Promise((resolve, reject) => {
-		waiters.push({ match, resolve });
-		setTimeout(() => reject(new Error(`timeout waiting; log: ${logs.join(' | ')}`)), ms);
+	// Resolves with the next message that matches; register it before the action that causes it.
+	const next = (match, ms = 30000) => new Promise((resolve, reject) => {
+		const timer = setTimeout(() => reject(new Error(`timeout waiting; log: ${logs.join(' | ')}`)), ms);
+		waiters.push({ match, resolve: (m) => { clearTimeout(timer); resolve(m); } });
 	});
 	return { w, next, logs, send: (m) => w.postMessage(m) };
 }
@@ -45,7 +47,11 @@ const request = async (rt, req) => {
 	return rt.next((m) => m.type === 'reply' && m.id === id);
 };
 
-for (const ex of examples) {
+// Python needs Pyodide: `make playground` installs it and sets PYODIDE_DIR.
+const python = Boolean(process.env.PYODIDE_DIR);
+if (!python) console.log('skip Python nodes (PYODIDE_DIR is not set; run through make playground)');
+
+for (const ex of examples.filter((e) => python || e.nodes.every((n) => n.lang !== 'python'))) {
 	const rt = start();
 	await rt.next((m) => m.type === 'ready');
 	rt.send({ type: 'run', nodes: ex.nodes.map((n, i) => ({ id: i, ...n })) });
@@ -69,6 +75,29 @@ for (const ex of examples) {
 	rt.send({ type: 'run', nodes: [{ id: 7, lang: 'c', source: '#include <mogbus.h>\nvoid setup(mogbus_t* ctx)\n{\n\tmogbus_nothing(ctx);\n}\n' }] });
 	const err = await rt.next((m) => m.type === 'error');
 	check(err.node === 7 && err.line === 4 && /mogbus_nothing/.test(err.text), `a C compile error names its node and line (${err.text})`);
+	await rt.w.terminate();
+}
+
+if (python) {
+	const rt = start();
+	await rt.next((m) => m.type === 'ready');
+	rt.send({ type: 'run', nodes: examples.find((e) => e.title === 'Python device and client').nodes.map((n, i) => ({ id: i, ...n })) });
+	await rt.next((m) => m.type === 'log' && /^setpoint 7, temperature \d+/.test(m.text));
+	check(true, 'a Python client node reads a Python device node every second (tick)');
+	const hooked = rt.next((m) => m.type === 'log' && m.text === 'a client wrote [11] to holding 0');
+	const reply = await request(rt, { mode: 'tcp', port: 1520, unit: 3, fc: 6, address: 0, value: 11 });
+	await hooked;
+	check(!reply.error, 'a Python written hook runs on a client write');
+	rt.send({ type: 'run', nodes: [
+		{ id: 8, lang: 'scheme', source: '(server (id "s") (port 1530))\n(device (unit-id 4) (servers "s") (holding 0 (static 5)))' },
+		{ id: 9, lang: 'c', source: '#include <mogbus.h>\nvoid setup(mogbus_t* ctx)\n{\n\tmogbus_device_set_value(mogbus_find_device(ctx, 4), MOGBUS_HOLDING, 0, 6);\n}\n' },
+		{ id: 10, lang: 'python', source: 'def setup(ctx):\n    print("unit 4 holds", ctx.find_device(4).get_value("holding", 0))\n' },
+	] });
+	await rt.next((m) => m.type === 'log' && m.text === 'unit 4 holds 6.0');
+	check(true, 'Scheme, C and Python nodes share one context in the Python instance');
+	rt.send({ type: 'run', nodes: [{ id: 11, lang: 'python', source: 'import mogbus\n\ndef setup(ctx):\n    ctx.add_devise(1)\n' }] });
+	const err = await rt.next((m) => m.type === 'error');
+	check(err.node === 11 && err.line === 4 && /add_devise/.test(err.text), `a Python error names its node and line (${err.text})`);
 	await rt.w.terminate();
 }
 

@@ -614,14 +614,46 @@ wasm-test: $(WASM_DIR)/smoke.js playground
 $(WASM_DIR)/smoke.js: $(WASM_OBJS) $(WASM_DIR)/tests/wasm/smoke.o
 	$(WASM_CC) -O2 -sENVIRONMENT=node -sALLOW_MEMORY_GROWTH=1 -sSTACK_SIZE=1048576 $^ -o $@ -lm
 
+# Python nodes run in Pyodide (loaded from its CDN by the page, from npm by the runtime test) with the
+# library as an Emscripten side module, built from a -fPIC copy of the objects with Pyodide's
+# exception and longjmp flavour. The version lives in website/playground/js/python.js.
+PYODIDE_VERSION = $(shell sed -n "s/^const PYODIDE_VERSION = '\(.*\)';/\1/p" website/playground/js/python.js)
+PYODIDE_NODE    = build/pyodide/node_modules/pyodide/pyodide.mjs
+WASM_PY_DIR     = build/wasm-py
+WASM_PY_FLAGS   = -fPIC -fwasm-exceptions -sSUPPORT_LONGJMP=wasm
+WASM_PY_OBJS    = $(patsubst $(WASM_DIR)/%,$(WASM_PY_DIR)/%,$(WASM_OBJS))
+
 # The playground page (website/playground/) loads the module, the C compiler and the headers from
 # its own directory; the copies are gitignored. `make site` builds the whole website.
 PLAYGROUND_DIR = website/playground
-PLAYGROUND_FILES = $(WASM_DIR)/mogbus.mjs $(WASM_DIR)/mogbus.wasm $(WASM_DIR)/cc.wasm $(WASM_DIR)/c-headers.json
+PLAYGROUND_FILES = $(WASM_DIR)/mogbus.mjs $(WASM_DIR)/mogbus.wasm $(WASM_DIR)/cc.wasm $(WASM_DIR)/c-headers.json \
+		   $(WASM_DIR)/libmogbus.so
 
-playground: $(PLAYGROUND_FILES)
+playground: $(PLAYGROUND_FILES) $(PYODIDE_NODE)
 	cp $(PLAYGROUND_FILES) $(PLAYGROUND_DIR)/
-	node tests/wasm/playground.mjs
+	mkdir -p $(PLAYGROUND_DIR)/py/mogbus && cp python/mogbus/*.py $(PLAYGROUND_DIR)/py/mogbus/
+	PYODIDE_DIR=$(abspath $(dir $(PYODIDE_NODE))) node tests/wasm/playground.mjs
+
+
+$(PYODIDE_NODE): website/playground/js/python.js
+	npm install --silent --no-save --prefix build/pyodide pyodide@$(PYODIDE_VERSION)
+	touch $@
+
+$(WASM_DIR)/libmogbus.so: $(WASM_PY_OBJS)
+	@mkdir -p $(dir $@)
+	$(WASM_CC) -O2 $(WASM_PY_FLAGS) -sSIDE_MODULE=1 $^ -o $@ -lm
+
+$(WASM_PY_DIR)/third_party/s7/s7.o: third_party/s7/s7.c
+	@mkdir -p $(dir $@)
+	$(WASM_CC) -std=gnu11 -O2 -w $(WASM_PY_FLAGS) -DWITH_SYSTEM_EXTRAS=0 -DWITH_C_LOADER=0 $(REPRO_FLAGS) -c $< -o $@
+
+$(WASM_PY_DIR)/%.o: %.c
+	@mkdir -p $(dir $@)
+	$(WASM_CC) $(WASM_CFLAGS) $(WASM_PY_FLAGS) -MMD -MP -c $< -o $@
+
+$(WASM_PY_DIR)/src/webui/webui.o: $(WEBUI_DATA)
+
+-include $(WASM_PY_OBJS:.o=.d)
 
 # C nodes are compiled in the page by xcc (MIT), pinned here and patched by tools/xcc.patch so its
 # output links into the library's memory and function table. The native wcc builds cc.wasm, the
@@ -644,6 +676,8 @@ $(WASM_DIR)/c-headers.json: $(XCC_DIR)/wcc include/mogbus.h tools/playground_hea
 	python3 tools/playground_headers.py $@ $(XCC_DIR)/include include/mogbus.h
 
 site: docs playground
+
+$(WASM_DIR)/mogbus.wasm: $(WASM_DIR)/mogbus.mjs ;
 
 $(WASM_DIR)/mogbus.mjs: $(WASM_OBJS) include/mogbus.h Makefile
 	$(WASM_CC) $(WASM_LDFLAGS) $(WASM_OBJS) -o $@ -lm
@@ -669,7 +703,7 @@ docs:
 	python3 tools/docs/build.py
 
 clean:
-	$(RM) -r $(DIST_DIR) build/docs $(FUZZ_DIR) $(WASM_DIR)
+	$(RM) -r $(DIST_DIR) build/docs $(FUZZ_DIR) $(WASM_DIR) build/wasm-py build/pyodide
 	rm -f $(REV_STAMP) $(WEBUI_DATA) $(WEBUI_DATA).tmp
 	rm -f $(ALL_OBJS) $(ALL_DEPS) $(ALL_LIBS) $(BUILD_STAMP) $(BIN) $(TESTS) $(ASAN_BIN) $(ASAN_TESTS) \
 		$(LIB_STATIC) $(LIB_SHARED) $(EXAMPLE_SO) $(EXAMPLE_A) $(CLIENT_SO) $(CLIENT_A) $(TUTORIAL_SO) $(TUTORIAL_A) $(TESTS).times $(ASAN_TESTS).times \

@@ -1,6 +1,15 @@
 // The wasm library seen from JavaScript: one context, the public mogbus_* functions, and structs
 // read with the offsets the module itself reports (wasm_layout in src/wasm/runtime.c).
 
+// A file of the playground directory (next to index.html), as bytes.
+export async function fetchBytes(name) {
+	const url = new URL(`../${name}`, import.meta.url);
+	if (url.protocol === 'file:') return new Uint8Array(await (await import('node:fs/promises')).readFile(url));
+	const res = await fetch(url);
+	if (!res.ok) throw new Error(`cannot load ${name}: ${res.status}`);
+	return new Uint8Array(await res.arrayBuffer());
+}
+
 export class Mogbus {
 	constructor(mod) {
 		this.m = mod;

@@ -5,6 +5,7 @@
 import createMogbus from '../mogbus.mjs';
 import { Mogbus } from './mogbus.js';
 import { runC } from './c.js';
+import { loadPython } from './python.js';
 
 const STEP_MS = 10;
 const SNAPSHOT_MS = 250;
@@ -12,7 +13,7 @@ const TICK_MS = 1000;
 
 const log = (level, text, node = null) => postMessage({ type: 'log', level, text, node });
 
-const mb = new Mogbus(await createMogbus({
+let mb = new Mogbus(await createMogbus({
 	print: (t) => log('info', t),
 	printErr: (t) => log('warn', t),
 }));
@@ -26,15 +27,31 @@ const runners = {
 		exports.setup(mb.ctx);
 		return exports.tick;
 	},
-	python: () => { throw new Error('Python nodes are not available yet'); },
+	python: (node) => python.run(node),
 };
 
 let timer = 0;
+let python = null;	// once a run had a Python node, every later run uses Pyodide's instance
 
 async function run(nodes) {
 	clearInterval(timer);
-	mb.destroy();
-	mb.create();
+	if (!python && nodes.some((n) => n.lang === 'python')) {
+		mb.destroy();
+		log('info', 'loading Python (the first time downloads about 7 MB)');
+		try {
+			python = await loadPython(log);
+		} catch (err) {
+			postMessage({ type: 'error', node: nodes.find((n) => n.lang === 'python').id, text: `cannot load Python: ${err.message}`, line: null });
+			return;
+		}
+		mb = new Mogbus(python.M);
+	}
+	if (python) {
+		mb.ctx = python.context();
+	} else {
+		mb.destroy();
+		mb.create();
+	}
 	const ticks = [];
 	for (const node of nodes) {
 		try {

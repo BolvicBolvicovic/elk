@@ -4,8 +4,9 @@
 # emcc on PATH works.
 set -eu
 
-EMSDK_COMMIT=35659964bc2762fffec0d257997fb61475f765b7	# tag 6.0.13
-EMSDK_VERSION=6.0.13
+EMSDK_COMMIT=0939a8fc46e98816b0b62ec69568f59791d7f1a6
+EMSDK_VERSION=5.0.3	# the Emscripten of the Pyodide in website/playground/js/python.js: the
+			# Python side module (libmogbus.so) must be built with the same one
 dir=${1:-${RUNNER_TEMP:-/tmp}/emsdk}
 
 git clone --quiet https://github.com/emscripten-core/emsdk.git "$dir"
