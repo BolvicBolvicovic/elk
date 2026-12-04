@@ -20,6 +20,8 @@ page. Servers listen on a network that exists only inside the page.
      to the host, so clients can no longer write it; see
      [host and client writes](library/library-device.md));
    - **+ fault** on a device adds a [fault](config/faults/index.md) (delay, drop, exception, ...);
+     the form shows only the fields of the chosen kind (`delay_ms` for delay, `code` for exception,
+     `mode` for corrupt);
      click a fault to clear it.
 5. While it runs, **Run** turns into **Pause**: the page stops stepping the servers and calling
    `tick()` until **Resume**, so the client nodes go quiet. **Restart** (or

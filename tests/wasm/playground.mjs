@@ -120,12 +120,17 @@ if (python) {
 	reply = await request(rt, { mode: 'tcp', port: 1502, fc: 6, address: 1, value: 9 });
 	const { state } = await rt.next((m) => m.type === 'state' && m.state.devices[0].points.find((p) => p.spaceName === 'holding' && p.address === 1)?.value === 9);
 	check(!reply.error && state.servers[0].requests >= 3, 'a client write reaches the device and counts as traffic');
-	rt.send({ type: 'fault', unit: 1, kind: 1, params: { percent: 100, delay_ms: 0, code: 0 } });
+	// The page sends only the fields of the kind (FAULT_FIELDS in main.js).
+	rt.send({ type: 'fault', unit: 1, kind: 1, params: { percent: 100 } });
 	reply = await request(rt, { mode: 'tcp', port: 1502, fc: 3, address: 0 });
 	check(Boolean(reply.error), `a drop fault set from the page drops the reply (${reply.error})`);
 	rt.send({ type: 'fault', unit: 1, kind: 1 });
 	reply = await request(rt, { mode: 'tcp', port: 1502, fc: 3, address: 0 });
 	check(!reply.error, 'clearing the fault restores replies');
+	rt.send({ type: 'fault', unit: 1, kind: 3, params: { percent: 100, mode: 1 } });
+	reply = await request(rt, { mode: 'tcp', port: 1502, fc: 3, address: 0 });
+	check(!reply.error && reply.values?.[0] !== 7, `a corrupt fault keeps its mode: register flips the value (${reply.error ?? reply.values})`);
+	rt.send({ type: 'fault', unit: 1, kind: 3 });
 	await rt.w.terminate();
 }
 console.log('playground runtime test passed');

@@ -75,13 +75,15 @@ export class Mogbus {
 			throw new Error(this.error());
 	}
 
-	setFault(unit, kind, { percent, delay_ms, code }) {
+	// Only the fields given are written: mogbus_device_set_fault rejects fields the kind does not use.
+	setFault(unit, kind, { percent, delay_ms, code, mode }) {
 		const F = this.L.fault;
 		const rc = this.scratch(F.size, (f) => {
 			this.m._mogbus_fault_defaults(f, kind);
-			this.m.HEAP32[(f + F.percent) >> 2] = percent;
-			this.m.HEAP32[(f + F.delay_ms) >> 2] = delay_ms;
-			this.m.HEAPU8[f + F.code] = code;
+			if (percent !== undefined) this.m.HEAP32[(f + F.percent) >> 2] = percent;
+			if (delay_ms !== undefined) this.m.HEAP32[(f + F.delay_ms) >> 2] = delay_ms;
+			if (code !== undefined) this.m.HEAPU8[f + F.code] = code;
+			if (mode !== undefined) this.m.HEAP32[(f + F.mode) >> 2] = mode;
 			return this.m._mogbus_device_set_fault(this.device(unit), kind, f);
 		});
 		if (rc !== 0) throw new Error(this.error());

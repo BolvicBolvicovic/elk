@@ -246,7 +246,7 @@ function editValue(td, unit, p) {
 }
 
 // The fields a fault kind uses (see docs/user/config/faults/).
-const FAULT_FIELDS = { delay: ['percent', 'delay_ms'], exception: ['percent', 'code'] };
+const FAULT_FIELDS = { delay: ['percent', 'delay_ms'], exception: ['percent', 'code'], corrupt: ['percent', 'mode'] };
 
 function faultControls(d) {
 	const box = el('div', 'pg-faults');
@@ -268,10 +268,15 @@ function faultControls(d) {
 		label.append(input);
 		return label;
 	};
-	const fields = { percent: field('percent', 100, 1, 100), delay_ms: field('delay_ms', 500, 1, 60000), code: field('code', 4, 1, 11) };
+	const modeLabel = el('label', '', 'mode ');
+	const mode = el('select');
+	layout.corrupt_modes.forEach((name, i) => mode.append(new Option(name, i)));
+	modeLabel.append(mode);
+	const fields = { percent: field('percent', 100, 1, 100), delay_ms: field('delay_ms', 500, 1, 60000), code: field('code', 4, 1, 11),
+			 mode: modeLabel };
+	const used = () => FAULT_FIELDS[layout.faults[kind.value]] ?? ['percent'];
 	const show = () => {
-		const used = FAULT_FIELDS[layout.faults[kind.value]] ?? ['percent'];
-		for (const [name, label] of Object.entries(fields)) label.hidden = !used.includes(name);
+		for (const [name, label] of Object.entries(fields)) label.hidden = !used().includes(name);
 	};
 	kind.onchange = show;
 	show();
@@ -279,9 +284,10 @@ function faultControls(d) {
 	form.append(kind, ...Object.values(fields), set);
 	form.onsubmit = (e) => {
 		e.preventDefault();
-		const v = (name) => Number(fields[name].querySelector('input').value);
-		worker.postMessage({ type: 'fault', unit: d.unit, kind: Number(kind.value),
-				     params: { percent: v('percent'), delay_ms: v('delay_ms'), code: v('code') } });
+		// Only the shown fields: the library rejects a field the kind does not use.
+		const params = {};
+		for (const name of used()) params[name] = Number(fields[name].querySelector('input, select').value);
+		worker.postMessage({ type: 'fault', unit: d.unit, kind: Number(kind.value), params });
 		add.open = false;
 	};
 	add.append(form);
