@@ -58,6 +58,12 @@ log_format(void)
 	return g_format;
 }
 
+const char*
+log_level_name(log_level_t level)
+{
+	return LEVEL_NAMES[level];
+}
+
 bool
 log_enabled(log_level_t level)
 {

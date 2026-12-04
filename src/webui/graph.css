@@ -1,0 +1,29 @@
+/* The graph of what runs (js/graph.js), shared by the web UI and the playground. The page sets the
+   colours on .graph: --g-card, --g-fg, --g-muted, --g-line, --g-accent, --g-accent-soft, --g-device,
+   --g-client, --g-bad, --g-log, --g-shadow and the font --g-mono. */
+.graph { position: relative; overflow: auto; padding: 16px; color: var(--g-fg); background-image: radial-gradient(var(--g-line) 1px, transparent 1px); background-size: 18px 18px; }
+.graph-cols { display: flex; align-items: flex-start; gap: 48px; }
+.graph-lines { position: absolute; left: 0; top: 0; pointer-events: none; overflow: visible; }
+.graph-lines path { fill: none; stroke: var(--g-muted); stroke-width: 1.5; }
+.graph-lines path.busy { stroke: var(--g-accent); stroke-width: 2.5; }
+.graph-col { flex: none; display: flex; flex-direction: column; gap: 12px; min-width: 13rem; }
+.graph-col h3 { margin: 0; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .08em; color: var(--g-muted); }
+.graph-col > div { display: flex; flex-direction: column; gap: 12px; }
+.graph-empty { margin: 48px 0; text-align: center; color: var(--g-muted); }
+.graph-card { position: relative; max-width: 24rem; padding: 8px 12px; background: var(--g-card); border: 1px solid var(--g-line); border-top: 3px solid var(--g-muted); border-radius: 8px; box-shadow: var(--g-shadow); }
+.graph-card h4 { margin: 0; font-size: 15px; }
+.graph-card p { margin: 2px 0; font-size: 13px; }
+.graph-card .mono { font-family: var(--g-mono); }
+.graph-card .faint { color: var(--g-muted); }
+.graph-server { border-top-color: var(--g-accent); }
+.graph-device { border-top-color: var(--g-device); }
+.graph-client { border-top-color: var(--g-client); }
+.graph-card.busy { box-shadow: 0 0 0 2px var(--g-accent-soft), var(--g-shadow); }
+.graph-card.on { border-color: var(--g-accent); }
+.graph-card.bad { border-top-color: var(--g-bad); }
+.graph-log { max-height: 9rem; width: 17rem; overflow: auto; margin: 6px 0 2px; padding: 4px 8px; list-style: none; background: var(--g-log); border: 1px solid var(--g-line); border-radius: 4px; font: 12px/1.45 var(--g-mono); }
+.graph-log li { white-space: pre-wrap; word-break: break-word; }
+.graph-log-info { color: var(--g-muted); }
+.graph-log-warn, .graph-log-error { color: var(--g-bad); }
+.graph-log-error { font-weight: 600; }
+@media (max-width: 900px) { .graph-cols { flex-direction: column; gap: 24px; } .graph-lines { display: none; } }

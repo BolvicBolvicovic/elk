@@ -113,7 +113,7 @@ print_usage(void)
 }
 
 /** @brief Parses a decimal number in [min, max]; false for anything else. */
-static bool
+static inline bool
 parse_number(const char* text, long min, long max, uint32_t* out)
 {
 	char*	end   = "";
@@ -280,37 +280,47 @@ parse_args(int argc, char** argv, cli_t* cli)
 	return true;
 }
 
+static const char* const FAULT_NAMES[MOGBUS_FAULT_KIND_COUNT] = {
+	[MOGBUS_FAULT_DELAY]             = "delay",
+	[MOGBUS_FAULT_DROP]              = "drop",
+	[MOGBUS_FAULT_EXCEPTION]         = "exception",
+	[MOGBUS_FAULT_CORRUPT]           = "corrupt",
+	[MOGBUS_FAULT_DISCONNECT]        = "disconnect",
+	[MOGBUS_FAULT_RESTART]           = "restart",
+	[MOGBUS_FAULT_SENSOR_DISCONNECT] = "sensor-disconnect",
+};
+
 static const char*
 fault_text(const mogbus_device_info_t* info, char* buf, size_t size)
 {
 	size_t used = 0;
 
 	buf[0] = '\0';
-	for (int i = 0; i < MOGBUS_FAULT_KIND_COUNT; i++)
+	for (mogbus_fault_kind_t kind = 0; kind < MOGBUS_FAULT_KIND_COUNT; kind++)
 	{
-		char	part[80];
-		char	trigger[40];
-		size_t	written;
+		const char*	trigger = "by schedule";
+		char		percent[40];
+		char		part[80];
+		size_t		written;
 
-		if (!info->faults[i].present)
+		if (!info->faults[kind].present)
 			continue;
-		if (info->faults[i].scheduled)
-			snprintf(trigger, sizeof(trigger), "by schedule");
-		else
-			snprintf(trigger, sizeof(trigger), "%u%% of responses", info->faults[i].percent);
-		switch ((mogbus_fault_kind_t)i)
+		if (!info->faults[kind].scheduled)
 		{
-			case MOGBUS_FAULT_DROP       : snprintf(part, sizeof(part), "drop %s", trigger); break;
-			case MOGBUS_FAULT_DELAY      : snprintf(part, sizeof(part), "delay %s by %u ms",
-								trigger, info->faults[i].delay_ms); break;
-			case MOGBUS_FAULT_EXCEPTION  : snprintf(part, sizeof(part), "exception %u on %s",
-								info->faults[i].code, trigger); break;
-			case MOGBUS_FAULT_CORRUPT    : snprintf(part, sizeof(part), "corrupt %s", trigger); break;
-			case MOGBUS_FAULT_DISCONNECT : snprintf(part, sizeof(part), "disconnect %s", trigger); break;
-			case MOGBUS_FAULT_RESTART    : snprintf(part, sizeof(part), "restart %s", trigger); break;
-			case MOGBUS_FAULT_SENSOR_DISCONNECT :
-				snprintf(part, sizeof(part), "sensor-disconnect %s", trigger); break;
-			default: continue;
+			snprintf(percent, sizeof(percent), "%u%% of responses", info->faults[kind].percent);
+			trigger = percent;
+		}
+		switch (kind)
+		{
+		case MOGBUS_FAULT_DELAY:
+		{
+			snprintf(part, sizeof(part), "delay %s by %u ms", trigger, info->faults[kind].delay_ms);
+		} break;
+		case MOGBUS_FAULT_EXCEPTION:
+		{
+			snprintf(part, sizeof(part), "exception %u on %s", info->faults[kind].code, trigger);
+		} break;
+		default: { snprintf(part, sizeof(part), "%s %s", FAULT_NAMES[kind], trigger); } break;
 		}
 		written = (size_t)snprintf(buf + used, size - used, "%s%s",
 					   used ? "; " : "", part);
@@ -321,9 +331,14 @@ fault_text(const mogbus_device_info_t* info, char* buf, size_t size)
 	return used == 0 ? "none" : buf;
 }
 
-static const char* const space_names[] = { "coil", "discrete", "input", "holding" };
+static const char* const SPACE_NAMES[MOGBUS_SPACE_COUNT] = {
+	[MOGBUS_COIL]     = "coil",
+	[MOGBUS_DISCRETE] = "discrete",
+	[MOGBUS_INPUT]    = "input",
+	[MOGBUS_HOLDING]  = "holding",
+};
 
-static void
+static inline void
 print_rtu_timing(const mogbus_server_options_t* options)
 {
 	uint32_t	t35_us;
@@ -339,7 +354,7 @@ print_rtu_timing(const mogbus_server_options_t* options)
 }
 
 /** @brief Prints `prefix` and http://HOST:PORT/ (IPv6 hosts in brackets), no newline. */
-static void
+static inline void
 print_url(const char* prefix, const char* host, uint16_t port)
 {
 	bool ipv6 = strchr(host, ':') != NULL;
@@ -348,7 +363,7 @@ print_url(const char* prefix, const char* host, uint16_t port)
 }
 
 /** @brief True if the server with this id (NULL: a server without id) serves the device. */
-static bool
+static inline bool
 serves(const mogbus_device_t* dev, const char* id)
 {
 	if (!id)
@@ -379,56 +394,62 @@ print_summary(mogbus_t* ctx, const mogbus_server_options_t* options)
 
 	switch (options->mode)
 	{
-		case MOGBUS_MODE_RTU_TCP:
-			printf("%zu device%s, RTU-over-TCP %s:%u",
-			       count, count == 1 ? "" : "s", options->bind_address, options->port);
-			print_rtu_timing(options);
-			if (options->broadcast_execute)
-				printf(", broadcast-execute on");
-			putchar('\n');
-			break;
-		case MOGBUS_MODE_UDP:
-			printf("%zu device%s, UDP %s:%u\n",
-			       count, count == 1 ? "" : "s", options->bind_address, options->port);
-			break;
-		case MOGBUS_MODE_ASCII_UDP:
-			printf("%zu device%s, ASCII-over-UDP %s:%u\n",
-			       count, count == 1 ? "" : "s", options->bind_address, options->port);
-			break;
-		case MOGBUS_MODE_RTU_UDP:
-			printf("%zu device%s, RTU-over-UDP %s:%u", count, count == 1 ? "" : "s",
-			       options->bind_address, options->port);
-			if (options->broadcast_execute)
-				printf(", broadcast-execute on");
-			putchar('\n');
-			break;
-		case MOGBUS_MODE_ASCII_TCP:
-			printf("%zu device%s, ASCII-over-TCP %s:%u\n",
-			       count, count == 1 ? "" : "s", options->bind_address, options->port);
-			break;
-		case MOGBUS_MODE_ASCII_PTY:
-		case MOGBUS_MODE_ASCII_DEVICE:
-			printf("%zu device%s, ASCII %s\n", count, count == 1 ? "" : "s", serial_path);
-			break;
-		case MOGBUS_MODE_RTU_PTY:
-		case MOGBUS_MODE_RTU_DEVICE:
-			printf("%zu device%s, RTU %s", count, count == 1 ? "" : "s", serial_path);
-			print_rtu_timing(options);
-			if (options->broadcast_execute)
-				printf(", broadcast-execute on");
-			putchar('\n');
-			break;
-		case MOGBUS_MODE_TCP:
-			printf("%zu device%s on %s:%u", count, count == 1 ? "" : "s",
-			       options->bind_address, options->port);
-			if (options->tls_enabled)
-				printf(" (TLS, client certificates %s)",
-				       options->tls_require_client_certificate ? "required" : "optional");
-			putchar('\n');
-			break;
-		case MOGBUS_MODE_RTU_FD:
-		case MOGBUS_MODE_ASCII_FD:
-			break;	/* host-only, never loaded from config */
+	case MOGBUS_MODE_RTU_TCP:
+	{
+		printf("%zu device%s, RTU-over-TCP %s:%u",
+		       count, count == 1 ? "" : "s", options->bind_address, options->port);
+		print_rtu_timing(options);
+		if (options->broadcast_execute)
+			printf(", broadcast-execute on");
+		putchar('\n');
+	} break;
+	case MOGBUS_MODE_UDP:
+	{
+		printf("%zu device%s, UDP %s:%u\n",
+		       count, count == 1 ? "" : "s", options->bind_address, options->port);
+	} break;
+	case MOGBUS_MODE_ASCII_UDP:
+	{
+		printf("%zu device%s, ASCII-over-UDP %s:%u\n",
+		       count, count == 1 ? "" : "s", options->bind_address, options->port);
+	} break;
+	case MOGBUS_MODE_RTU_UDP:
+	{
+		printf("%zu device%s, RTU-over-UDP %s:%u", count, count == 1 ? "" : "s",
+		       options->bind_address, options->port);
+		if (options->broadcast_execute)
+			printf(", broadcast-execute on");
+		putchar('\n');
+	} break;
+	case MOGBUS_MODE_ASCII_TCP:
+	{
+		printf("%zu device%s, ASCII-over-TCP %s:%u\n",
+		       count, count == 1 ? "" : "s", options->bind_address, options->port);
+	} break;
+	case MOGBUS_MODE_ASCII_PTY:
+	case MOGBUS_MODE_ASCII_DEVICE:
+	{
+		printf("%zu device%s, ASCII %s\n", count, count == 1 ? "" : "s", serial_path);
+	} break;
+	case MOGBUS_MODE_RTU_PTY:
+	case MOGBUS_MODE_RTU_DEVICE:
+	{
+		printf("%zu device%s, RTU %s", count, count == 1 ? "" : "s", serial_path);
+		print_rtu_timing(options);
+		if (options->broadcast_execute)
+			printf(", broadcast-execute on");
+		putchar('\n');
+	} break;
+	case MOGBUS_MODE_TCP:
+	{
+		printf("%zu device%s on %s:%u", count, count == 1 ? "" : "s",
+		       options->bind_address, options->port);
+		if (options->tls_enabled)
+			printf(" (TLS, client certificates %s)",
+			       options->tls_require_client_certificate ? "required" : "optional");
+		putchar('\n');
+	} break;
+	default: { } break;	/* the fd modes are host-only, never loaded from config */
 	}
 
 	if (options->http_bind_address)
@@ -467,7 +488,7 @@ print_summary(mogbus_t* ctx, const mogbus_server_options_t* options)
 
 			if (!mogbus_device_action_at(mogbus_device_at(ctx, i), a, &action))
 				break;
-			printf("           %s %u %s%s%s", space_names[action.space], action.address,
+			printf("           %s %u %s%s%s", SPACE_NAMES[action.space], action.address,
 			       action.on_write ? "on-write" : "on-read",
 			       action.name[0] ? " " : "", action.name);
 			for (uint32_t p = 0; p < action.param_count; p++)
@@ -649,16 +670,16 @@ run(const cli_t* cli, mogbus_t* ctx)
 }
 
 /** @brief A hex digit's value, or -1. */
-static int
+static inline int
 hex_value(char ch)
 {
-	if (ch >= '0' && ch <= '9')
-		return ch - '0';
-	if (ch >= 'a' && ch <= 'f')
-		return ch - 'a' + 10;
-	if (ch >= 'A' && ch <= 'F')
-		return ch - 'A' + 10;
-	return -1;
+	switch (ch)
+	{
+	case '0' ... '9': { return ch - '0'; } break;
+	case 'a' ... 'f': { return ch - 'a' + 10; } break;
+	case 'A' ... 'F': { return ch - 'A' + 10; } break;
+	default: { return -1; } break;
+	}
 }
 
 /**
@@ -698,14 +719,17 @@ parse_frame_text(const char* text, uint8_t* out, size_t cap, size_t* len)
 	{
 		int v;
 
-		if (*text == ' ' ||
-		    *text == '\t' ||
-		    *text == '\r' ||
-		    *text == '\n' ||
-		    *text == ':' ||
-		    *text == ',' ||
-		    *text == '-')
-			continue;
+		switch (*text)
+		{
+		case ' ':
+		case '\t':
+		case '\r':
+		case '\n':
+		case ':':
+		case ',':
+		case '-': { continue; } break;
+		default: { } break;
+		}
 		if (*text == '0' &&
 		    high < 0 &&
 		    (text[1] == 'x' || text[1] == 'X'))
@@ -795,11 +819,14 @@ run_decode(const cli_t* cli)
 		while (*p == ' ' ||
 		       *p == '\t')
 			p++;
-		if (*p == '\0' ||
-		    *p == '\n' ||
-		    *p == '\r' ||
-		    *p == '#')
-			continue;
+		switch (*p)
+		{
+		case '\0':
+		case '\n':
+		case '\r':
+		case '#': { continue; } break;
+		default: { } break;
+		}
 		one    = decode_one(cli, line, first);
 		status = one > status ? one : status;
 		first  = false;

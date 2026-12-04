@@ -7,10 +7,9 @@
 #include "modbus/bytes.h"
 #include "modbus/mbap.h"
 #include "modbus/mei_canopen.h"
+#include "util/log.h"
 #include "vlib/macros.h"
 #include <string.h>
-
-typedef struct pdu_entry_t pdu_entry_t;
 
 _Static_assert(MODBUS_MAX_PDU / 2 == DEVICE_MAX_RECORD_VALUES,
 	       "file record value limit must match Modbus PDU capacity");
@@ -66,7 +65,7 @@ access_write(device_t* dev, u8 fc, space_kind_t space, u32 address, u32 count, c
 }
 
 /** @brief Runs the host's hook for a non-table target (already validated); 0 or an exception. */
-static u8
+static inline u8
 access_call(device_t* dev, const device_access_t* access)
 {
 	return dev->access_fn ? dev->access_fn(dev->access_user, dev, access) : 0;
@@ -103,12 +102,14 @@ read_bits(device_t* dev, space_kind_t space, const u8* req, u32 req_len, u8* res
 
 	address = get_be16(req + 1);
 	qty     = get_be16(req + 3);
-	if (qty < 1 || qty > MB_MAX_READ_BITS)
+	if (qty < 1 ||
+	    qty > MB_MAX_READ_BITS)
 		return modbus_exception(resp, req[0], EXC_ILLEGAL_DATA_VALUE);
 
 	if (!device_read(dev, space, address, qty, bits))
 		return modbus_exception(resp, req[0], EXC_ILLEGAL_DATA_ADDRESS);
-	if (dev->access_fn || dev->actions)
+	if (dev->access_fn ||
+	    dev->actions)
 	{
 		u8 code = access_read(dev, req[0], space, address, qty);
 
@@ -142,12 +143,14 @@ read_registers(device_t* dev, space_kind_t space, const u8* req, u32 req_len, u8
 
 	address = get_be16(req + 1);
 	qty     = get_be16(req + 3);
-	if (qty < 1 || qty > MB_MAX_READ_REGISTERS)
+	if (qty < 1 ||
+	    qty > MB_MAX_READ_REGISTERS)
 		return modbus_exception(resp, req[0], EXC_ILLEGAL_DATA_VALUE);
 
 	if (!device_read(dev, space, address, qty, words))
 		return modbus_exception(resp, req[0], EXC_ILLEGAL_DATA_ADDRESS);
-	if (dev->access_fn || dev->actions)
+	if (dev->access_fn ||
+	    dev->actions)
 	{
 		u8 code = access_read(dev, req[0], space, address, qty);
 
@@ -181,7 +184,8 @@ write_single_coil(device_t* dev, const u8* req, u32 req_len, u8* resp)
 
 	address = get_be16(req + 1);
 	raw     = get_be16(req + 3);
-	if (raw != 0xFF00 && raw != 0x0000)
+	if (raw != 0xFF00 &&
+	    raw != 0x0000)
 		return modbus_exception(resp, req[0], EXC_ILLEGAL_DATA_VALUE);
 
 	bit = (raw == 0xFF00);
@@ -246,10 +250,12 @@ write_multiple_coils(device_t* dev, const u8* req, u32 req_len, u8* resp)
 
 	address = get_be16(req + 1);
 	qty     = get_be16(req + 3);
-	if (qty < 1 || qty > MB_MAX_WRITE_BITS)
+	if (qty < 1 ||
+	    qty > MB_MAX_WRITE_BITS)
 		return modbus_exception(resp, req[0], EXC_ILLEGAL_DATA_VALUE);
 
-	if (req[5] != (qty + 7) / 8 || req_len != 6 + (u32)req[5])
+	if (req[5] != (qty + 7) / 8 ||
+	    req_len != 6 + (u32)req[5])
 		return modbus_exception(resp, req[0], EXC_ILLEGAL_DATA_VALUE);
 
 	for (u32 i = 0; i < qty; i++)
@@ -286,10 +292,12 @@ write_multiple_registers(device_t* dev, const u8* req, u32 req_len, u8* resp)
 
 	address = get_be16(req + 1);
 	qty     = get_be16(req + 3);
-	if (qty < 1 || qty > MB_MAX_WRITE_REGISTERS)
+	if (qty < 1 ||
+	    qty > MB_MAX_WRITE_REGISTERS)
 		return modbus_exception(resp, req[0], EXC_ILLEGAL_DATA_VALUE);
 
-	if (req[5] != qty * 2 || req_len != 6 + (u32)req[5])
+	if (req[5] != qty * 2 ||
+	    req_len != 6 + (u32)req[5])
 		return modbus_exception(resp, req[0], EXC_ILLEGAL_DATA_VALUE);
 
 	for (u32 i = 0; i < qty; i++)
@@ -340,7 +348,8 @@ read_write_multiple_registers(device_t* dev, const u8* req, u32 req_len, u8* res
 	    write_qty > 0x0079)
 		return modbus_exception(resp, req[0], EXC_ILLEGAL_DATA_VALUE);
 
-	if (byte_count != write_qty * 2 || req_len != 10 + byte_count)
+	if (byte_count != write_qty * 2 ||
+	    req_len != 10 + byte_count)
 		return modbus_exception(resp, req[0], EXC_ILLEGAL_DATA_VALUE);
 
 	for (u32 i = 0; i < write_qty; i++)
@@ -560,7 +569,8 @@ write_file_record_shape_ok(const u8* req, u32 req_len, u32* byte_count)
 		return false;
 
 	*byte_count = req[1];
-	if (*byte_count < 0x09 || *byte_count > 0xFB)
+	if (*byte_count < 0x09 ||
+	    *byte_count > 0xFB)
 		return false;
 	if (req_len != 2 + *byte_count)
 		return false;
@@ -583,11 +593,14 @@ write_file_record_shape_ok(const u8* req, u32 req_len, u32* byte_count)
 		rec_len = get_be16(sr + 5);
 		sr_len  = 7 + rec_len * 2;
 
-		if (sr[0] != FILE_RECORD_REFERENCE || file_no < 0x0001)
+		if (sr[0] != FILE_RECORD_REFERENCE ||
+		    file_no < 0x0001)
 			return false;
-		if (rec_no > 0x270F || rec_no + rec_len - 1 > 0x270F)
+		if (rec_no > 0x270F ||
+		    rec_no + rec_len - 1 > 0x270F)
 			return false;
-		if (rec_len < 1 || sr_len > remain)
+		if (rec_len < 1 ||
+		    sr_len > remain)
 			return false;
 
 		offset += sr_len;
@@ -779,14 +792,12 @@ diagnostic_subfunction_supported(u16 subfunction)
 	case DIAG_SUB_RETURN_SLAVE_NAK_COUNT:
 	case DIAG_SUB_RETURN_SLAVE_BUSY_COUNT:
 	case DIAG_SUB_RETURN_BUS_CHAR_OVERRUN_COUNT:
-	case DIAG_SUB_CLEAR_OVERRUN_COUNTER_AND_FLAG:
-		return true;
-	default:
-		return false;
+	case DIAG_SUB_CLEAR_OVERRUN_COUNTER_AND_FLAG: { return true; } break;
+	default: { return false; } break;
 	}
 }
 
-static u32
+static inline u32
 diagnostic_counter_response(u8* resp, u16 subfunction, u16 value)
 {
 	resp[0] = FC_DIAGNOSTICS;
@@ -796,7 +807,7 @@ diagnostic_counter_response(u8* resp, u16 subfunction, u16 value)
 }
 
 /** @brief Shared reset for 0x0001 and 0x000A; listen-only state is deliberately not part of it. */
-static void
+static inline void
 clear_diagnostic_counters(device_t* dev)
 {
 	dev->message_count          = 0;
@@ -827,7 +838,8 @@ diagnostics(device_t* dev, const u8* req, u32 req_len, u8* resp)
 	/* Return Query Data keeps its original N x 2-byte echo shape. */
 	if (subfunction == DIAG_SUB_RETURN_QUERY_DATA)
 	{
-		if (req_len < 5 || (req_len % 2) == 0)
+		if (req_len < 5 ||
+		    (req_len % 2) == 0)
 			return modbus_exception(resp, req[0], EXC_ILLEGAL_DATA_VALUE);
 
 		memcpy(resp, req, req_len);
@@ -839,13 +851,16 @@ diagnostics(device_t* dev, const u8* req, u32 req_len, u8* resp)
 		return modbus_exception(resp, req[0], EXC_ILLEGAL_DATA_VALUE);
 
 	data = get_be16(req + 3);
-	if (subfunction != DIAG_SUB_RESTART_COMMUNICATIONS && data != 0)
+	if (subfunction != DIAG_SUB_RESTART_COMMUNICATIONS &&
+	    data != 0)
 		return modbus_exception(resp, req[0], EXC_ILLEGAL_DATA_VALUE);
 
 	switch (subfunction)
 	{
 	case DIAG_SUB_RESTART_COMMUNICATIONS:
-		if (data != 0x0000 && data != 0xFF00)
+	{
+		if (data != 0x0000 &&
+		    data != 0xFF00)
 			return modbus_exception(resp, req[0], EXC_ILLEGAL_DATA_VALUE);
 
 		was_listen_only      = dev->listen_only;
@@ -864,37 +879,59 @@ diagnostics(device_t* dev, const u8* req, u32 req_len, u8* resp)
 
 		memcpy(resp, req, 5);
 		return 5;
+	} break;
 	case DIAG_SUB_READ_DIAGNOSTIC_REGISTER:
+	{
 		return diagnostic_counter_response(resp, subfunction, dev->diagnostic_register);
+	} break;
 	case DIAG_SUB_LISTEN_ONLY_MODE:
+	{
 		dev->listen_only = true;
 		return 0;
+	} break;
 	case DIAG_SUB_CLEAR_COUNTERS:
+	{
 		clear_diagnostic_counters(dev);
 		memcpy(resp, req, 5);
 		return 5;
+	} break;
 	case DIAG_SUB_RETURN_BUS_MESSAGE_COUNT:
 	case DIAG_SUB_RETURN_SLAVE_MESSAGE_COUNT:
+	{
 		return diagnostic_counter_response(resp, subfunction, dev->message_count);
+	} break;
 	case DIAG_SUB_RETURN_BUS_COMM_ERROR_COUNT:
+	{
 		return diagnostic_counter_response(resp, subfunction, dev->diag_comm_error_count);
+	} break;
 	case DIAG_SUB_RETURN_BUS_EXCEPTION_ERROR_COUNT:
+	{
 		return diagnostic_counter_response(resp, subfunction, dev->diag_exception_count);
+	} break;
 	case DIAG_SUB_RETURN_SLAVE_NO_RESPONSE_COUNT:
+	{
 		return diagnostic_counter_response(resp, subfunction, dev->diag_no_response_count);
+	} break;
 	case DIAG_SUB_RETURN_SLAVE_NAK_COUNT:
+	{
 		return diagnostic_counter_response(resp, subfunction, dev->diag_nak_count);
+	} break;
 	case DIAG_SUB_RETURN_SLAVE_BUSY_COUNT:
+	{
 		return diagnostic_counter_response(resp, subfunction, dev->diag_busy_count);
+	} break;
 	case DIAG_SUB_RETURN_BUS_CHAR_OVERRUN_COUNT:
+	{
 		return diagnostic_counter_response(resp, subfunction, dev->diag_overrun_count);
+	} break;
 	case DIAG_SUB_CLEAR_OVERRUN_COUNTER_AND_FLAG:
+	{
 		dev->diag_overrun_count = 0;
 		dev->diagnostic_register &= (u16)~DIAG_REG_CHARACTER_OVERRUN;
 		memcpy(resp, req, 5);
 		return 5;
-	default:
-		return modbus_exception(resp, req[0], EXC_ILLEGAL_FUNCTION);
+	} break;
+	default: { return modbus_exception(resp, req[0], EXC_ILLEGAL_FUNCTION); } break;
 	}
 }
 
@@ -958,7 +995,7 @@ enum read_device_id_code
 	READ_DEVICE_ID_SPECIFIC = 0x04,
 };
 
-static const char*
+static inline const char*
 extended_id_value(const device_t* dev, u8 id)
 {
 	for (u32 i = 0; i < dev->extended_id_count; i++)
@@ -979,7 +1016,8 @@ next_extended_id(const device_t* dev, u32 from, u8* id, const char** value)
 	{
 		u8 candidate = dev->extended_id[i].id;
 
-		if (candidate >= from && (!found || candidate < best))
+		if (candidate >= from &&
+		    (!found || candidate < best))
 		{
 			best  = candidate;
 			found = dev->extended_id[i].value;
@@ -993,7 +1031,7 @@ next_extended_id(const device_t* dev, u32 from, u8* id, const char** value)
 	return true;
 }
 
-static bool
+static inline bool
 device_id_object_present(const device_t* dev, u8 id)
 {
 	if (id < DEVICE_ID_STANDARD_COUNT)
@@ -1026,7 +1064,8 @@ read_device_identification(device_t* dev, const u8* req, u32 req_len, u8* resp)
 	mei       = req[1];
 	read_code = req[2];
 	object_id = req[3];
-	if (read_code < READ_DEVICE_ID_BASIC || read_code > READ_DEVICE_ID_SPECIFIC)
+	if (read_code < READ_DEVICE_ID_BASIC ||
+	    read_code > READ_DEVICE_ID_SPECIFIC)
 		return modbus_exception(resp, req[0], EXC_ILLEGAL_DATA_VALUE);
 
 	for (u32 i = DEVICE_ID_VENDOR_URL; i < DEVICE_ID_STANDARD_COUNT; i++)
@@ -1040,7 +1079,29 @@ read_device_identification(device_t* dev, const u8* req, u32 req_len, u8* resp)
 	if (dev->extended_id_count > 0)
 		conformity = 0x83;
 
-	if (read_code == READ_DEVICE_ID_SPECIFIC)
+	/* Stream access: unknown object id restarts at object 0 (Modbus spec 6.21). */
+	switch (read_code)
+	{
+	case READ_DEVICE_ID_BASIC:
+	{
+		if (object_id > DEVICE_ID_MAJOR_MINOR_REVISION)
+			object_id = 0;
+		last = DEVICE_ID_MAJOR_MINOR_REVISION + 1;
+	} break;
+	case READ_DEVICE_ID_REGULAR:
+	{
+		if (object_id >= DEVICE_ID_STANDARD_COUNT ||
+		    !device_id_object_present(dev, object_id))
+			object_id = 0;
+		last = DEVICE_ID_STANDARD_COUNT;
+	} break;
+	case READ_DEVICE_ID_EXTENDED:
+	{
+		if (!device_id_object_present(dev, object_id))
+			object_id = 0;
+		last = 0x100;
+	} break;
+	case READ_DEVICE_ID_SPECIFIC:
 	{
 		if (object_id < DEVICE_ID_STANDARD_COUNT)
 		{
@@ -1053,33 +1114,11 @@ read_device_identification(device_t* dev, const u8* req, u32 req_len, u8* resp)
 			if (!value)
 				return modbus_exception(resp, req[0], EXC_ILLEGAL_DATA_ADDRESS);
 		}
-		id   = object_id;
 		last = object_id + 1;
+	} break;
+	default: { INVALID_CODE_PATH; } break;
 	}
-	else
-	{
-		/* Stream access: unknown object id restarts at object 0 (Modbus spec 6.21). */
-		if (read_code == READ_DEVICE_ID_BASIC)
-		{
-			if (object_id > DEVICE_ID_MAJOR_MINOR_REVISION)
-				object_id = 0;
-			last = DEVICE_ID_MAJOR_MINOR_REVISION + 1;
-		}
-		else if (read_code == READ_DEVICE_ID_REGULAR)
-		{
-			if (object_id >= DEVICE_ID_STANDARD_COUNT ||
-			    !device_id_object_present(dev, object_id))
-				object_id = 0;
-			last = DEVICE_ID_STANDARD_COUNT;
-		}
-		else
-		{
-			if (!device_id_object_present(dev, object_id))
-				object_id = 0;
-			last = 0x100;
-		}
-		id = object_id;
-	}
+	id = object_id;
 
 	resp[0] = req[0];
 	resp[1] = mei;
@@ -1163,11 +1202,13 @@ canopen_service(device_t* dev, const u8* req, u32 req_len, u8* resp)
 		return canopen_service_exception(resp, CANOPEN_ERR_INVALID_COUNT);
 
 	/* Gateway/command addressing needs services this simulator does not have. */
-	if (r.node == CANOPEN_COMMAND_NODE && r.index == CANOPEN_COMMAND_INDEX)
+	if (r.node == CANOPEN_COMMAND_NODE &&
+	    r.index == CANOPEN_COMMAND_INDEX)
 		return canopen_service_exception(resp, CANOPEN_ERR_SERVICE_NOT_SUPPORTED);
 	if (r.count == 0)
 		return canopen_service_exception(resp, CANOPEN_ERR_INVALID_COUNT);
-	if (!r.write && 12 + (r.has_network_id ? 1u : 0u) + r.count > MODBUS_MAX_PDU)
+	if (!r.write &&
+	    12 + (r.has_network_id ? 1u : 0u) + r.count > MODBUS_MAX_PDU)
 		return canopen_service_exception(resp, CANOPEN_ERR_RESPONSE_TOO_LARGE);
 
 	obj = device_find_canopen_object(dev, r.node, r.index, r.subindex);
@@ -1234,45 +1275,48 @@ encapsulated_interface_transport(device_t* dev, const u8* req, u32 req_len, u8* 
 {
 	if (req_len < 2)
 		return modbus_exception(resp, req[0], EXC_ILLEGAL_DATA_VALUE);
-	if (req[1] == MEI_TYPE_READ_DEVICE_ID)
-		return read_device_identification(dev, req, req_len, resp);
-	if (req[1] == MEI_TYPE_CANOPEN)
-		return canopen_service(dev, req, req_len, resp);
-	return modbus_exception(resp, req[0], EXC_ILLEGAL_FUNCTION);
+	switch (req[1])
+	{
+	case MEI_TYPE_READ_DEVICE_ID: { return read_device_identification(dev, req, req_len, resp); } break;
+	case MEI_TYPE_CANOPEN: { return canopen_service(dev, req, req_len, resp); } break;
+	default: { return modbus_exception(resp, req[0], EXC_ILLEGAL_FUNCTION); } break;
+	}
 }
 
 /** @brief Applies or withdraws the counters for one exception response. */
-static void
+static inline void
 account_exception(device_t* dev, u8 code, int delta)
 {
 	dev->diag_exception_count = (u16)(dev->diag_exception_count + delta);
-	if (code == EXC_DEVICE_BUSY)
-		dev->diag_busy_count = (u16)(dev->diag_busy_count + delta);
-	else if (code == EXC_DEVICE_NAK)
-		dev->diag_nak_count = (u16)(dev->diag_nak_count + delta);
+	switch (code)
+	{
+	case EXC_DEVICE_BUSY: { dev->diag_busy_count = (u16)(dev->diag_busy_count + delta); } break;
+	case EXC_DEVICE_NAK: { dev->diag_nak_count = (u16)(dev->diag_nak_count + delta); } break;
+	default: {} break;
+	}
 }
 
 /* --- dispatch --- */
 
-static u32
+static inline u32
 read_coils(device_t* dev, const u8* req, u32 req_len, u8* resp)
 {
 	return read_bits(dev, SPACE_COIL, req, req_len, resp);
 }
 
-static u32
+static inline u32
 read_discrete_inputs(device_t* dev, const u8* req, u32 req_len, u8* resp)
 {
 	return read_bits(dev, SPACE_DISCRETE, req, req_len, resp);
 }
 
-static u32
+static inline u32
 read_holding_registers(device_t* dev, const u8* req, u32 req_len, u8* resp)
 {
 	return read_registers(dev, SPACE_HOLDING, req, req_len, resp);
 }
 
-static u32
+static inline u32
 read_input_registers(device_t* dev, const u8* req, u32 req_len, u8* resp)
 {
 	return read_registers(dev, SPACE_INPUT, req, req_len, resp);
@@ -1281,47 +1325,36 @@ read_input_registers(device_t* dev, const u8* req, u32 req_len, u8* resp)
 /** @brief Handles one request PDU and returns the response length. */
 typedef u32 (*pdu_handler_t)(device_t*, const u8*, u32, u8*);
 
-/** @brief Maps a function code to its handler. */
-struct pdu_entry_t
-{
-	u8		fc;
-	pdu_handler_t	handle;
+/** @brief The handler of every function code mogbus implements, indexed by the code (NULL: none). */
+static const pdu_handler_t PDU_HANDLERS[FC_ENCAPSULATED_INTERFACE_TRANSPORT + 1] = {
+	[FC_READ_COILS]                       = read_coils,
+	[FC_READ_DISCRETE_INPUTS]             = read_discrete_inputs,
+	[FC_READ_HOLDING_REGISTERS]           = read_holding_registers,
+	[FC_READ_INPUT_REGISTERS]             = read_input_registers,
+	[FC_WRITE_SINGLE_COIL]                = write_single_coil,
+	[FC_WRITE_SINGLE_REGISTER]            = write_single_register,
+	[FC_READ_EXCEPTION_STATUS]            = read_exception_status,
+	[FC_DIAGNOSTICS]                      = diagnostics,
+	[FC_GET_COM_EVENT_COUNTER]            = get_com_event_counter,
+	[FC_GET_COM_EVENT_LOG]                = get_com_event_log,
+	[FC_REPORT_SERVER_ID]                 = report_server_id,
+	[FC_WRITE_MULTIPLE_COILS]             = write_multiple_coils,
+	[FC_WRITE_MULTIPLE_REGISTERS]         = write_multiple_registers,
+	[FC_READ_WRITE_MULTIPLE_REGISTERS]    = read_write_multiple_registers,
+	[FC_READ_FILE_RECORD]                 = read_file_record,
+	[FC_WRITE_FILE_RECORD]                = write_file_record,
+	[FC_MASK_WRITE_REGISTER]              = mask_write_register,
+	[FC_READ_FIFO_QUEUE]                  = read_fifo_queue,
+	[FC_ENCAPSULATED_INTERFACE_TRANSPORT] = encapsulated_interface_transport,
 };
 
-static const pdu_entry_t PDU_HANDLERS[] = {
-	{ FC_READ_COILS,                     read_coils                     },
-	{ FC_READ_DISCRETE_INPUTS,           read_discrete_inputs           },
-	{ FC_READ_HOLDING_REGISTERS,         read_holding_registers         },
-	{ FC_READ_INPUT_REGISTERS,           read_input_registers           },
-	{ FC_WRITE_SINGLE_COIL,              write_single_coil              },
-	{ FC_WRITE_SINGLE_REGISTER,          write_single_register          },
-	{ FC_READ_EXCEPTION_STATUS,          read_exception_status          },
-	{ FC_DIAGNOSTICS,                    diagnostics                    },
-	{ FC_GET_COM_EVENT_COUNTER,          get_com_event_counter          },
-	{ FC_GET_COM_EVENT_LOG,              get_com_event_log              },
-	{ FC_REPORT_SERVER_ID,               report_server_id               },
-	{ FC_WRITE_MULTIPLE_COILS,           write_multiple_coils           },
-	{ FC_WRITE_MULTIPLE_REGISTERS,       write_multiple_registers       },
-	{ FC_READ_WRITE_MULTIPLE_REGISTERS,  read_write_multiple_registers  },
-	{ FC_READ_FILE_RECORD,               read_file_record               },
-	{ FC_WRITE_FILE_RECORD,              write_file_record              },
-	{ FC_MASK_WRITE_REGISTER,            mask_write_register            },
-	{ FC_READ_FIFO_QUEUE,                read_fifo_queue                },
-	{ FC_ENCAPSULATED_INTERFACE_TRANSPORT, encapsulated_interface_transport },
-};
-
-static pdu_handler_t
+static inline pdu_handler_t
 find_pdu_handler(u8 fc)
 {
-	for (u32 i = 0; i < ARRAY_COUNT(PDU_HANDLERS); i++)
-	{
-		if (PDU_HANDLERS[i].fc == fc)
-			return PDU_HANDLERS[i].handle;
-	}
-	return NULL;
+	return fc < ARRAY_COUNT(PDU_HANDLERS) ? PDU_HANDLERS[fc] : NULL;
 }
 
-static bool
+static inline bool
 is_restart_request(const u8* req, u32 req_len)
 {
 	u16 data = 0;
@@ -1350,10 +1383,12 @@ custom_respond(device_t* dev, const device_custom_fc_t* fc, const u8* req, u32 r
 
 		if (result == DEVICE_CUSTOM_NO_RESPONSE)
 			return 0;
-		if (result >= 1 && result <= 255)
+		if (result >= 1 &&
+		    result <= 255)
 			return modbus_exception(resp, fc->code, (u8)result);
 		/* Any other result, or a reply longer than the PDU, is a broken callback. */
-		if (result != 0 || reply_len > MODBUS_MAX_PDU - 1)
+		if (result != 0 ||
+		    reply_len > MODBUS_MAX_PDU - 1)
 			return modbus_exception(resp, fc->code, EXC_SLAVE_DEVICE_FAILURE);
 		resp[0] = fc->code;
 		return 1 + reply_len;
@@ -1363,55 +1398,60 @@ custom_respond(device_t* dev, const device_custom_fc_t* fc, const u8* req, u32 r
 	{
 		const struct device_custom_case_t* c = &fc->cases[i];
 
-		if (c->prefix_len > data_len || memcmp(data, c->prefix, c->prefix_len) != 0)
+		if (c->prefix_len > data_len ||
+		    memcmp(data, c->prefix, c->prefix_len) != 0)
 			continue;
 		switch (c->action)
 		{
-			case CUSTOM_REPLY:
-				resp[0] = fc->code;
-				memcpy(resp + 1, c->reply, c->reply_len);
-				return 1 + c->reply_len;
-			case CUSTOM_ECHO:
-				resp[0] = fc->code;
-				memcpy(resp + 1, data, data_len);
-				return req_len;
-			case CUSTOM_EXCEPTION:
-				return modbus_exception(resp, fc->code, c->exception_code);
-			case CUSTOM_NO_RESPONSE:
-				return 0;
-			case CUSTOM_REGISTERS:
-			{
-				u16 words[MB_MAX_READ_BITS];
+		case CUSTOM_REPLY:
+		{
+			resp[0] = fc->code;
+			memcpy(resp + 1, c->reply, c->reply_len);
+			return 1 + c->reply_len;
+		} break;
+		case CUSTOM_ECHO:
+		{
+			resp[0] = fc->code;
+			memcpy(resp + 1, data, data_len);
+			return req_len;
+		} break;
+		case CUSTOM_EXCEPTION: { return modbus_exception(resp, fc->code, c->exception_code); } break;
+		case CUSTOM_NO_RESPONSE: { return 0; } break;
+		case CUSTOM_REGISTERS:
+		{
+			u16 words[MB_MAX_READ_BITS];
 
+			if (!device_read(dev, c->space, c->address, c->count, words))
+				return modbus_exception(resp, fc->code, EXC_ILLEGAL_DATA_ADDRESS);
+			if (dev->access_fn ||
+			    dev->actions)
+			{
+				u8 code = access_read(dev, fc->code, c->space, c->address, c->count);
+
+				if (code)
+					return modbus_exception(resp, fc->code, code);
 				if (!device_read(dev, c->space, c->address, c->count, words))
 					return modbus_exception(resp, fc->code, EXC_ILLEGAL_DATA_ADDRESS);
-				if (dev->access_fn || dev->actions)
-				{
-					u8 code = access_read(dev, fc->code, c->space, c->address, c->count);
-
-					if (code)
-						return modbus_exception(resp, fc->code, code);
-					if (!device_read(dev, c->space, c->address, c->count, words))
-						return modbus_exception(resp, fc->code, EXC_ILLEGAL_DATA_ADDRESS);
-				}
-				if (device_range_failed(dev, c->space, c->address, c->count))
-					return modbus_exception(resp, fc->code, EXC_SLAVE_DEVICE_FAILURE);
-				resp[0] = fc->code;
-				if (space_is_bit(c->space))
-				{
-					u32 bytes = (c->count + 7u) / 8u;
-
-					resp[1] = (u8)bytes;
-					memset(resp + 2, 0, bytes);
-					for (u32 b = 0; b < c->count; b++)
-						resp[2 + b / 8] |= (u8)((words[b] ? 1u : 0u) << (b % 8));
-					return 2 + bytes;
-				}
-				resp[1] = (u8)(2u * c->count);
-				for (u32 r = 0; r < c->count; r++)
-					put_be16(resp + 2 + 2 * r, words[r]);
-				return 2 + 2u * c->count;
 			}
+			if (device_range_failed(dev, c->space, c->address, c->count))
+				return modbus_exception(resp, fc->code, EXC_SLAVE_DEVICE_FAILURE);
+			resp[0] = fc->code;
+			if (space_is_bit(c->space))
+			{
+				u32 bytes = (c->count + 7u) / 8u;
+
+				resp[1] = (u8)bytes;
+				memset(resp + 2, 0, bytes);
+				for (u32 b = 0; b < c->count; b++)
+					resp[2 + b / 8] |= (u8)((words[b] ? 1u : 0u) << (b % 8));
+				return 2 + bytes;
+			}
+			resp[1] = (u8)(2u * c->count);
+			for (u32 r = 0; r < c->count; r++)
+				put_be16(resp + 2 + 2 * r, words[r]);
+			return 2 + 2u * c->count;
+		} break;
+		default: {} break;
 		}
 	}
 	return modbus_exception(resp, fc->code, EXC_ILLEGAL_DATA_VALUE);
@@ -1426,13 +1466,15 @@ modbus_fc_is_builtin(u8 fc)
 u32
 modbus_handle_pdu(device_t* dev, u64 now_ms, const u8* req, u32 req_len, u8* resp)
 {
-	pdu_handler_t	handler = NULL;
-	u32		resp_len = 0;
-	u8		fc       = 0;
+	pdu_handler_t			handler = NULL;
+	const device_custom_fc_t*	custom   = NULL;
+	u32				resp_len = 0;
+	u8				fc       = 0;
 
 	/* Listen-only monitors the bus but takes no action except Restart
 	 * Communications, and no response is sent for those requests either. */
-	if (dev->listen_only && !is_restart_request(req, req_len))
+	if (dev->listen_only &&
+	    !is_restart_request(req, req_len))
 	{
 		dev->message_count = (u16)(dev->message_count + 1);
 		return 0;
@@ -1449,10 +1491,11 @@ modbus_handle_pdu(device_t* dev, u64 now_ms, const u8* req, u32 req_len, u8* res
 	device_tick(dev, now_ms);
 
 	handler = find_pdu_handler(fc);
+	custom  = handler ? NULL : device_find_custom_fc(dev, fc);
 	if (handler)
 		resp_len = handler(dev, req, req_len, resp);
-	else if (device_find_custom_fc(dev, fc))
-		resp_len = custom_respond(dev, device_find_custom_fc(dev, fc), req, req_len, resp);
+	else if (custom)
+		resp_len = custom_respond(dev, custom, req, req_len, resp);
 	else
 	{
 		account_exception(dev, EXC_ILLEGAL_FUNCTION, 1);
@@ -1461,9 +1504,7 @@ modbus_handle_pdu(device_t* dev, u64 now_ms, const u8* req, u32 req_len, u8* res
 	if (resp_len == 0)
 		return 0;
 	if ((resp[0] & 0x80) != 0)
-	{
 		account_exception(dev, resp[1], 1);
-	}
 	else if (!is_restart_request(req, req_len) &&
 	         fc != FC_GET_COM_EVENT_COUNTER &&
 	         fc != FC_GET_COM_EVENT_LOG)
@@ -1479,7 +1520,8 @@ modbus_handle_request(device_t* dev, rng_t* rng, u64 now_ms,
 	u32	len            = modbus_handle_pdu(dev, now_ms, req, req_len, resp);
 	fault_set_t faults = device_effective_faults(dev);
 	u8	fc             = (req_len == 0) ? 0 : req[0];
-	bool	real_exception = len >= 2 && (resp[0] & 0x80) != 0;
+	bool	real_exception = len >= 2 &&
+				 (resp[0] & 0x80) != 0;
 	u8	real_code      = real_exception ? resp[1] : 0;
 	bool	counted_event  = len > 0 && !real_exception &&
 	                         !is_restart_request(req, req_len) &&
@@ -1493,7 +1535,8 @@ modbus_handle_request(device_t* dev, rng_t* rng, u64 now_ms,
 	if (rng != NULL)
 	{
 		fault_runtime_t scratch = dev->fault_runtime;
-		bool silent = len == 0 || dev->listen_only;
+		bool silent = len == 0 ||
+			      dev->listen_only;
 
 		*decision = fault_decide_at(&faults, rng, silent ? &scratch : &dev->fault_runtime,
 					    now_ms, dev->start_ms);
@@ -1518,10 +1561,12 @@ modbus_handle_request(device_t* dev, rng_t* rng, u64 now_ms,
 	switch (decision->corrupt)
 	{
 	case FAULT_CORRUPT_PDU:
+	{
 		if (len > 0)
 			resp[len > 1 ? 1 : 0] ^= 0xFF;
-		break;
+	} break;
 	case FAULT_CORRUPT_REGISTER:
+	{
 		/* Only register values/echoes are targeted; exceptions and bit
 		 * responses keep their shape, and the tables are never modified. */
 		if (len > 2 &&
@@ -1534,14 +1579,12 @@ modbus_handle_request(device_t* dev, rng_t* rng, u64 now_ms,
 		         (resp[0] & 0x80) == 0 &&
 		         fc == FC_WRITE_SINGLE_REGISTER)
 			resp[3] ^= 0xFF;
-		break;
-	case FAULT_CORRUPT_CHECKSUM:
-		/* Applied by the transport after framing. */
-		break;
-	case FAULT_CORRUPT_NONE:
-		break;
+	} break;
+	case FAULT_CORRUPT_CHECKSUM: {} break;	/* applied by the transport after framing */
+	default: {} break;
 	}
-	if (len == 0 || dev->listen_only)
+	if (len == 0 ||
+	    dev->listen_only)
 	{
 		/* A silent reply cannot justify closing the client's connection. */
 		decision->drop        = true;
@@ -1550,7 +1593,8 @@ modbus_handle_request(device_t* dev, rng_t* rng, u64 now_ms,
 	/* Counters follow the reply the master sees: a sent injected exception replaces
 	 * the real result's accounting, while a suppressed injected exception only counts
 	 * as silent. Real exception accounting is already done and is left unchanged. */
-	if (decision->exception_code != 0 && !decision->drop)
+	if (decision->exception_code != 0 &&
+	    !decision->drop)
 	{
 		if (real_exception)
 			account_exception(dev, real_code, -1);

@@ -20,13 +20,13 @@ enum
 	NET_TCP_LISTEN_BACKLOG	     = 64,
 };
 
-static net_tcp_conn_t*
+static inline net_tcp_conn_t*
 conn_at(net_tcp_pool_t* pool, u32 index)
 {
 	return (net_tcp_conn_t*)((u8*)pool->conns + (size_t)index * pool->conn_size);
 }
 
-static net_tcp_conn_t*
+static inline net_tcp_conn_t*
 find_free(net_tcp_pool_t* pool)
 {
 	for (u32 i = 0; i < pool->conn_count; i++)

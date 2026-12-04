@@ -54,6 +54,9 @@ void	log_set_format(log_format_t format);
  */
 void	log_set_prefix(const char* prefix);
 log_format_t	log_format(void);
+
+/** @brief Name of a level as log lines print it ("debug", "info", "warn", "off"). */
+const char*	log_level_name(log_level_t level);
 bool	log_enabled(log_level_t level);
 void	log_write(log_level_t level, const char* fmt, ...) __attribute__((format(printf, 2, 3)));
 
@@ -77,5 +80,8 @@ u32	log_json_escape(char* out, u32 size, const char* text);
 #define LOG_INFO(...)	do { if (log_enabled(LOG_LEVEL_INFO)) log_write(LOG_LEVEL_INFO, __VA_ARGS__); } while (0)
 #define LOG_WARN(...)	do { if (log_enabled(LOG_LEVEL_WARN)) log_write(LOG_LEVEL_WARN, __VA_ARGS__); } while (0)
 #define LOG_DEBUG(...)	do { if (log_enabled(LOG_LEVEL_DEBUG)) log_write(LOG_LEVEL_DEBUG, __VA_ARGS__); } while (0)
+
+/** @brief Marks a path that must never run (an impossible switch default): crashes in every build. */
+#define INVALID_CODE_PATH	__builtin_trap()
 
 #endif

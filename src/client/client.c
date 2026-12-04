@@ -18,6 +18,7 @@
 #include "os/os_socket.h"
 #include "os/os_time.h"
 #include "os/os_wait.h"
+#include "util/log.h"
 #include "util/mode.h"
 #include "vlib/arena.h"
 #include <stdarg.h>
@@ -154,25 +155,25 @@ client_set_error(client_t* c, const char* fmt, ...)
 	va_end(ap);
 }
 
-static bool
+static inline bool
 is_serial(const client_t* c)
 {
 	return mode_is(c->o.mode, MODE_SERIAL);
 }
 
-static bool
+static inline bool
 is_datagram(const client_t* c)
 {
 	return mode_is(c->o.mode, MODE_UDP);
 }
 
-static bool
+static inline bool
 is_rtu(const client_t* c)
 {
 	return mode_is(c->o.mode, MODE_RTU);
 }
 
-static bool
+static inline bool
 is_ascii(const client_t* c)
 {
 	return mode_is(c->o.mode, MODE_ASCII);
@@ -362,20 +363,20 @@ carrier_write(client_t* c, const void* buf, u32 len)
 }
 
 /* After a failed carrier call: true when waiting for the descriptor is the answer. */
-static bool
+static inline bool
 would_block(const client_t* c)
 {
 	return c->tls ? c->tls_retry : os_retry();
 }
 
-static const char*
+static inline const char*
 carrier_error_text(const client_t* c)
 {
 	return c->tls ? c->tls->error : os_last_error_text();
 }
 
 /* What to wait for after a would-block: what the TLS session asked for, else `fallback`. */
-static u32
+static inline u32
 wait_events(const client_t* c, u32 fallback)
 {
 	u32 events = c->tls ? net_tls_conn_poll_events(c->tls) : 0;
@@ -383,13 +384,13 @@ wait_events(const client_t* c, u32 fallback)
 	return events ? events : fallback;
 }
 
-static bool
+static inline bool
 past(u64 deadline)
 {
 	return os_now_ms() >= deadline;
 }
 
-static int
+static inline int
 remaining_ms(u64 deadline)
 {
 	u64 now = os_now_ms();
@@ -398,7 +399,7 @@ remaining_ms(u64 deadline)
 }
 
 /* Gives up on the address being tried: the next one, or the failure when none is left. */
-static mogbus_result_t
+static inline mogbus_result_t
 next_addr(client_t* c)
 {
 	disconnect(c);
@@ -417,113 +418,122 @@ step_connect(client_t* c)
 {
 	switch (c->op)
 	{
-		case OP_CONNECT:
-			c->rx_len = 0;
-			if (is_serial(c))
-			{
-				c->ser = os_serial_open(false, "client", c->path, c->o.baud, c->o.data_bits,
-							c->o.parity, c->o.stop_bits, &c->slave, NULL, 0);
-				if (c->ser == OS_SERIAL_INVALID)
-					return fail(c, MOGBUS_ERR_IO, "cannot open serial device '%s'", c->path);
-				c->connected = true;
-				c->op        = OP_SEND;
-				return MOGBUS_PENDING;
-			}
-			/* A name is resolved on every connect, so a changed address is picked up. This
-			 * blocks for as long as the resolver takes. */
-			if (!c->literal)
-			{
-				c->addr_count = os_resolve(c->host, c->o.port, is_datagram(c), c->addrs,
-							   CLIENT_ADDR_MAX);
-				if (c->addr_count == 0)
-					return fail(c, MOGBUS_ERR_IO, "cannot resolve host '%s'", c->host);
-			}
-			c->op_addr = 0;
-			c->op      = OP_OPEN;
-			return MOGBUS_PENDING;
-		case OP_OPEN:
+	case OP_CONNECT:
+	{
+		c->rx_len = 0;
+		if (is_serial(c))
 		{
-			/* Each address gets an equal share of what is left. */
-			u64 now  = os_now_ms();
-			u64 left = c->op_deadline > now ? c->op_deadline - now : 0;
-			int rc;
-
-			c->op_conn_deadline = now + left / (c->addr_count - c->op_addr);
-			c->sock = os_socket_open(&c->addrs[c->op_addr], is_datagram(c));
-			if (!os_socket_valid(c->sock))
-			{
-				fail(c, MOGBUS_ERR_IO, "socket: %s", os_last_error_text());
-				return next_addr(c);
-			}
-			rc = os_connect(c->sock, &c->addrs[c->op_addr]);
-			if (rc < 0)
-			{
-				fail(c, MOGBUS_ERR_IO, "connect %s:%u: %s", c->host, c->o.port,
-				     os_error_text(os_last_error()));
-				return next_addr(c);
-			}
-			c->op = OP_CONNECTING;
+			c->ser = os_serial_open(false, "client", c->path, c->o.baud, c->o.data_bits,
+						c->o.parity, c->o.stop_bits, &c->slave, NULL, 0);
+			if (c->ser == OS_SERIAL_INVALID)
+				return fail(c, MOGBUS_ERR_IO, "cannot open serial device '%s'", c->path);
+			c->connected = true;
+			c->op        = OP_SEND;
 			return MOGBUS_PENDING;
 		}
-		case OP_CONNECTING:
+		/* A name is resolved on every connect, so a changed address is picked up. This
+		 * blocks for as long as the resolver takes. */
+		if (!c->literal)
 		{
-			os_wait_entry_t	pfd = { .fd = c->sock, .events = OS_WAIT_OUT };
-			int		so_error;
+			c->addr_count = os_resolve(c->host, c->o.port, is_datagram(c), c->addrs,
+						   CLIENT_ADDR_MAX);
+			if (c->addr_count == 0)
+				return fail(c, MOGBUS_ERR_IO, "cannot resolve host '%s'", c->host);
+		}
+		c->op_addr = 0;
+		c->op      = OP_OPEN;
+		return MOGBUS_PENDING;
+	} break;
+	case OP_OPEN:
+	{
+		/* Each address gets an equal share of what is left. */
+		u64 now  = os_now_ms();
+		u64 left = c->op_deadline > now ? c->op_deadline - now : 0;
+		int rc;
 
-			if (os_wait(&pfd, 1, 0) <= 0)
-			{
-				if (!past(c->op_conn_deadline))
-					return MOGBUS_PENDING;
-				fail(c, MOGBUS_ERR_IO, "connect %s:%u: timed out", c->host, c->o.port);
-				return next_addr(c);
-			}
-			so_error = os_connect_status(c->sock);
-			if (so_error != 0)
-			{
-				fail(c, MOGBUS_ERR_IO, "connect %s:%u: %s", c->host, c->o.port,
-				     os_error_text(so_error));
-				return next_addr(c);
-			}
-			if (!is_datagram(c))
-				(void)os_tcp_nodelay(c->sock);
-			if (!c->o.tls)
-			{
-				c->connected = true;
-				c->op        = OP_SEND;
+		c->op_conn_deadline = now + left / (c->addr_count - c->op_addr);
+		c->sock = os_socket_open(&c->addrs[c->op_addr], is_datagram(c));
+		if (!os_socket_valid(c->sock))
+		{
+			fail(c, MOGBUS_ERR_IO, "socket: %s", os_last_error_text());
+			return next_addr(c);
+		}
+		rc = os_connect(c->sock, &c->addrs[c->op_addr]);
+		if (rc < 0)
+		{
+			fail(c, MOGBUS_ERR_IO, "connect %s:%u: %s", c->host, c->o.port,
+			     os_error_text(os_last_error()));
+			return next_addr(c);
+		}
+		c->op = OP_CONNECTING;
+		return MOGBUS_PENDING;
+	} break;
+	case OP_CONNECTING:
+	{
+		os_wait_entry_t	pfd = { .fd = c->sock, .events = OS_WAIT_OUT };
+		int		so_error;
+
+		if (os_wait(&pfd, 1, 0) <= 0)
+		{
+			if (!past(c->op_conn_deadline))
 				return MOGBUS_PENDING;
-			}
-			c->tls = net_tls_client_conn_new(&c->tls_ctx, (int)c->sock, c->tls_name);
-			if (!c->tls)
-			{
-				fail(c, MOGBUS_ERR_IO, "TLS: %s", c->tls_ctx.error);
-				disconnect(c);
-				return MOGBUS_ERR_IO;
-			}
-			c->op = OP_HANDSHAKE;
+			fail(c, MOGBUS_ERR_IO, "connect %s:%u: timed out", c->host, c->o.port);
+			return next_addr(c);
+		}
+		so_error = os_connect_status(c->sock);
+		if (so_error != 0)
+		{
+			fail(c, MOGBUS_ERR_IO, "connect %s:%u: %s", c->host, c->o.port,
+			     os_error_text(so_error));
+			return next_addr(c);
+		}
+		if (!is_datagram(c))
+			(void)os_tcp_nodelay(c->sock);
+		if (!c->o.tls)
+		{
+			c->connected = true;
+			c->op        = OP_SEND;
 			return MOGBUS_PENDING;
 		}
-		default:	/* OP_HANDSHAKE */
+		c->tls = net_tls_client_conn_new(&c->tls_ctx, (int)c->sock, c->tls_name);
+		if (!c->tls)
 		{
-			net_tls_status_t hs = net_tls_conn_handshake(c->tls);
-
-			if (hs == NET_TLS_OK)
-			{
-				c->connected = true;
-				c->op        = OP_SEND;
-				return MOGBUS_PENDING;
-			}
-			if (hs == NET_TLS_WANT_READ || hs == NET_TLS_WANT_WRITE)
-			{
-				if (!past(c->op_deadline))
-					return MOGBUS_PENDING;
-				fail(c, MOGBUS_ERR_IO, "TLS handshake with %s:%u timed out", c->host, c->o.port);
-			}
-			else
-				fail(c, MOGBUS_ERR_IO, "TLS handshake with %s:%u failed: %s", c->host, c->o.port,
-				     hs == NET_TLS_EOF ? "the server closed the connection" : c->tls->error);
+			fail(c, MOGBUS_ERR_IO, "TLS: %s", c->tls_ctx.error);
 			disconnect(c);
 			return MOGBUS_ERR_IO;
 		}
+		c->op = OP_HANDSHAKE;
+		return MOGBUS_PENDING;
+	} break;
+	case OP_HANDSHAKE:
+	{
+		net_tls_status_t hs = net_tls_conn_handshake(c->tls);
+
+		switch (hs)
+		{
+		case NET_TLS_OK:
+		{
+			c->connected = true;
+			c->op        = OP_SEND;
+			return MOGBUS_PENDING;
+		} break;
+		case NET_TLS_WANT_READ:
+		case NET_TLS_WANT_WRITE:
+		{
+			if (!past(c->op_deadline))
+				return MOGBUS_PENDING;
+			fail(c, MOGBUS_ERR_IO, "TLS handshake with %s:%u timed out", c->host, c->o.port);
+		} break;
+		default:
+		{
+			fail(c, MOGBUS_ERR_IO, "TLS handshake with %s:%u failed: %s", c->host, c->o.port,
+			     hs == NET_TLS_EOF ? "the server closed the connection" : c->tls->error);
+		} break;
+		}
+		disconnect(c);
+		return MOGBUS_ERR_IO;
+	} break;
+	default: { INVALID_CODE_PATH; } break;	/* OP_IDLE and the exchange states are not stepped here */
 	}
 }
 
@@ -537,27 +547,28 @@ client_wait_entry(const client_t* c, os_wait_entry_t* entry, u64* deadline_ms)
 	*deadline_ms = c->op_deadline;
 	switch (c->op)
 	{
-		case OP_CONNECTING:
-			*entry = (os_wait_entry_t){ .fd = c->sock, .events = OS_WAIT_OUT };
-			*deadline_ms = c->op_conn_deadline;
-			return true;
-		case OP_HANDSHAKE:
-			events = net_tls_conn_poll_events(c->tls);
-			break;
-		case OP_SEND:
-			events = wait_events(c, OS_WAIT_OUT);
-			break;
-		case OP_RECV:
-			events = wait_events(c, OS_WAIT_IN);
-			if (c->op_started &&
-			    c->o.byte_timeout_ms &&
-			    c->op_last_byte_ms + c->o.byte_timeout_ms < c->op_deadline)
-				*deadline_ms = c->op_last_byte_ms + c->o.byte_timeout_ms;
-			break;
-		default:	/* nothing to wait for: step again */
-			*entry = (os_wait_entry_t){ .fd = OS_SOCKET_INVALID };
-			*deadline_ms = 0;
-			return true;
+	case OP_CONNECTING:
+	{
+		*entry = (os_wait_entry_t){ .fd = c->sock, .events = OS_WAIT_OUT };
+		*deadline_ms = c->op_conn_deadline;
+		return true;
+	} break;
+	case OP_HANDSHAKE: { events = net_tls_conn_poll_events(c->tls); } break;
+	case OP_SEND: { events = wait_events(c, OS_WAIT_OUT); } break;
+	case OP_RECV:
+	{
+		events = wait_events(c, OS_WAIT_IN);
+		if (c->op_started &&
+		    c->o.byte_timeout_ms &&
+		    c->op_last_byte_ms + c->o.byte_timeout_ms < c->op_deadline)
+			*deadline_ms = c->op_last_byte_ms + c->o.byte_timeout_ms;
+	} break;
+	default:	/* nothing to wait for: step again */
+	{
+		*entry = (os_wait_entry_t){ .fd = OS_SOCKET_INVALID };
+		*deadline_ms = 0;
+		return true;
+	} break;
 	}
 	*entry = (os_wait_entry_t){ .fd = os_socket_valid(c->sock) ? c->sock : (os_socket_t)c->ser,
 				    .events = (short)events };
@@ -627,48 +638,45 @@ rtu_reply_len(const u8* buf, u32 len, u32* need)
 	}
 	switch (fc)
 	{
-		case FC_DIAGNOSTICS:
-			/* sub-function 0 echoes data of any length */
-			if (len < 4)
-				return 0;
-			if (get_be16(buf + 2) == 0)
-				return -1;
-			*need = 8;
-			return 1;
-		case FC_WRITE_SINGLE_COIL:
-		case FC_WRITE_SINGLE_REGISTER:
-		case FC_GET_COM_EVENT_COUNTER:
-		case FC_WRITE_MULTIPLE_COILS:
-		case FC_WRITE_MULTIPLE_REGISTERS:
-			*need = 8;
-			return 1;
-		case FC_MASK_WRITE_REGISTER:
-			*need = 10;
-			return 1;
-		case FC_READ_EXCEPTION_STATUS:
-			*need = 5;
-			return 1;
-		case FC_READ_COILS:
-		case FC_READ_DISCRETE_INPUTS:
-		case FC_READ_HOLDING_REGISTERS:
-		case FC_READ_INPUT_REGISTERS:
-		case FC_GET_COM_EVENT_LOG:
-		case FC_REPORT_SERVER_ID:
-		case FC_READ_FILE_RECORD:
-		case FC_WRITE_FILE_RECORD:
-		case FC_READ_WRITE_MULTIPLE_REGISTERS:
-			if (len < 3)
-				return 0;
-			*need = 5u + buf[2];
-			return 1;
-		case FC_READ_FIFO_QUEUE:
-			if (len < 4)
-				return 0;
-			*need = 6u + get_be16(buf + 2);
-			return 1;
-		default:
+	case FC_DIAGNOSTICS:
+	{
+		/* sub-function 0 echoes data of any length */
+		if (len < 4)
+			return 0;
+		if (get_be16(buf + 2) == 0)
 			return -1;
+		*need = 8;
+	} break;
+	case FC_WRITE_SINGLE_COIL:
+	case FC_WRITE_SINGLE_REGISTER:
+	case FC_GET_COM_EVENT_COUNTER:
+	case FC_WRITE_MULTIPLE_COILS:
+	case FC_WRITE_MULTIPLE_REGISTERS: { *need = 8; } break;
+	case FC_MASK_WRITE_REGISTER: { *need = 10; } break;
+	case FC_READ_EXCEPTION_STATUS: { *need = 5; } break;
+	case FC_READ_COILS:
+	case FC_READ_DISCRETE_INPUTS:
+	case FC_READ_HOLDING_REGISTERS:
+	case FC_READ_INPUT_REGISTERS:
+	case FC_GET_COM_EVENT_LOG:
+	case FC_REPORT_SERVER_ID:
+	case FC_READ_FILE_RECORD:
+	case FC_WRITE_FILE_RECORD:
+	case FC_READ_WRITE_MULTIPLE_REGISTERS:
+	{
+		if (len < 3)
+			return 0;
+		*need = 5u + buf[2];
+	} break;
+	case FC_READ_FIFO_QUEUE:
+	{
+		if (len < 4)
+			return 0;
+		*need = 6u + get_be16(buf + 2);
+	} break;
+	default: { return -1; } break;
 	}
+	return 1;
 }
 
 /* Looks for the reply to (unit, tid) at the start of c->rx. */
@@ -699,13 +707,13 @@ parse(client_t* c, u8 unit, u16 tid, const u8** pdu, u32* pdu_len, u32* used)
 
 		switch (modbus_ascii_scan(rx, len, &frame_len))
 		{
-			case MODBUS_ASCII_SCAN_NONE:
-				return PARSE_MORE;
-			case MODBUS_ASCII_SCAN_FRAME:
-				break;
-			default:
-				*used = frame_len;
-				return PARSE_SKIP;
+		case MODBUS_ASCII_SCAN_NONE: { return PARSE_MORE; } break;
+		case MODBUS_ASCII_SCAN_FRAME: { } break;
+		default:
+		{
+			*used = frame_len;
+			return PARSE_SKIP;
+		} break;
 		}
 		*used = frame_len;
 		if (!modbus_ascii_decode(rx, frame_len, c->decoded, &addr, pdu, pdu_len))
@@ -813,7 +821,9 @@ step_exchange(client_t* c, u8* reply, u32 reply_cap, u32* reply_len)
 		int		r       = c->rx_len ? parse(c, unit, c->tid, &pdu, &pdu_len, &used) : PARSE_MORE;
 		s64		n;
 
-		if (r == PARSE_REPLY)
+		switch (r)
+		{
+		case PARSE_REPLY:
 		{
 			if (pdu_len > reply_cap)
 				return fail(c, MOGBUS_ERR_FRAME, "reply of %u bytes does not fit the %u-byte buffer",
@@ -822,21 +832,31 @@ step_exchange(client_t* c, u8* reply, u32 reply_cap, u32* reply_len)
 			*reply_len = pdu_len;
 			c->rx_len  = 0;
 			return MOGBUS_OK;
-		}
-		if (r == PARSE_SKIP)
+		} break;
+		case PARSE_SKIP:
 		{
 			memmove(c->rx, c->rx + used, c->rx_len - used);
 			c->rx_len -= used;
 			continue;
-		}
-		if (r == PARSE_BAD && !is_datagram(c))
+		} break;
+		/* A datagram is one frame: a bad or short one is dropped. */
+		case PARSE_BAD:
 		{
-			fail(c, MOGBUS_ERR_FRAME, "malformed reply from unit %u", unit);
-			disconnect(c);
-			return MOGBUS_ERR_FRAME;
+			if (!is_datagram(c))
+			{
+				fail(c, MOGBUS_ERR_FRAME, "malformed reply from unit %u", unit);
+				disconnect(c);
+				return MOGBUS_ERR_FRAME;
+			}
+			c->rx_len = 0;
+		} break;
+		case PARSE_MORE:
+		{
+			if (is_datagram(c))
+				c->rx_len = 0;
+		} break;
+		default: { INVALID_CODE_PATH; } break;
 		}
-		if (r == PARSE_BAD || (r == PARSE_MORE && is_datagram(c)))
-			c->rx_len = 0;	/* a datagram is one frame: a bad or short one is dropped */
 		if (c->rx_len == sizeof(c->rx))
 		{
 			fail(c, MOGBUS_ERR_FRAME, "reply from unit %u is longer than any frame", unit);
@@ -895,7 +915,9 @@ client_begin(client_t* c, u8 unit, const u8* req, u32 req_len)
 	if (c->op != OP_IDLE)
 		return fail(c, MOGBUS_ERR_INVALID, "a request is already in flight");
 	c->error[0] = '\0';
-	if (!req || req_len == 0 || req_len > MODBUS_MAX_PDU)
+	if (!req ||
+	    req_len == 0 ||
+	    req_len > MODBUS_MAX_PDU)
 		return fail(c, MOGBUS_ERR_INVALID, "a request needs 1 to %d bytes and a reply length", MODBUS_MAX_PDU);
 	rtu_or_ascii   = is_rtu(c) || is_ascii(c);
 	c->op_broadcast = unit == 0 && rtu_or_ascii;
@@ -917,7 +939,9 @@ client_step(client_t* c, u8* reply, u32 reply_cap, u32* reply_len)
 {
 	mogbus_result_t st;
 
-	if (!c || !reply_len || (reply_cap && !reply))
+	if (!c ||
+	    !reply_len ||
+	    (reply_cap && !reply))
 		return MOGBUS_ERR_INVALID;
 	if (c->op == OP_IDLE)
 		return fail(c, MOGBUS_ERR_INVALID, "no request in flight");

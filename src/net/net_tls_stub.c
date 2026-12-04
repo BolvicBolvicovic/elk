@@ -11,7 +11,7 @@
  * direct callers get the same explanation.
  */
 
-static void
+static inline void
 tls_unavailable(char* error, u32 size)
 {
 	snprintf(error, size, "%s", "built without TLS support");
@@ -69,20 +69,6 @@ void
 net_tls_conn_close(net_tls_conn_t* conn)
 {
 	(void)conn;
-}
-
-bool
-net_tls_conn_handshake_done(const net_tls_conn_t* conn)
-{
-	(void)conn;
-	return false;
-}
-
-u64
-net_tls_conn_handshake_deadline(const net_tls_conn_t* conn)
-{
-	(void)conn;
-	return 0;
 }
 
 u32

@@ -121,7 +121,7 @@ static const baud_entry_t g_baud_table[] = {
 #endif
 };
 
-static bool
+static inline bool
 baud_to_speed(u32 baud, speed_t* out)
 {
 	for (u32 i = 0; i < (u32)(sizeof(g_baud_table) / sizeof(g_baud_table[0])); i++)
@@ -148,7 +148,7 @@ os_baud_is_standard(u32 baud)
 	return baud_to_speed(baud, &speed);
 }
 
-static u32
+static inline u32
 baud_from_speed(speed_t speed)
 {
 	for (u32 i = 0; i < (u32)(sizeof(g_baud_table) / sizeof(g_baud_table[0])); i++)
@@ -166,20 +166,17 @@ os_serial_line_flags(u32 data_bits, parity_t parity, u32 stop_bits, u32* clear, 
 	*set   = data_bits == 7 ? CS7 : CS8;
 #ifdef CMSPAR
 	*clear |= CMSPAR;
-#else
-	if (parity == PARITY_MARK || parity == PARITY_SPACE)
-		return false;
 #endif
-
-	if (parity != PARITY_NONE)
+	switch (parity)
 	{
-		*set |= PARENB;
-		if (parity == PARITY_ODD || parity == PARITY_MARK)
-			*set |= PARODD;
+	case PARITY_NONE: { } break;
+	case PARITY_EVEN: { *set |= PARENB; } break;
+	case PARITY_ODD: { *set |= PARENB | PARODD; } break;
 #ifdef CMSPAR
-		if (parity == PARITY_MARK || parity == PARITY_SPACE)
-			*set |= CMSPAR;
+	case PARITY_MARK: { *set |= PARENB | PARODD | CMSPAR; } break;
+	case PARITY_SPACE: { *set |= PARENB | CMSPAR; } break;
 #endif
+	default: { return false; } break;
 	}
 	if (stop_bits == 2)
 		*set |= CSTOPB;

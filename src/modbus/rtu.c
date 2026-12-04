@@ -79,7 +79,8 @@ modbus_rtu_decode(const u8* buf, u32 len, u8* addr, const u8** pdu, u32* pdu_len
 	u16 crc = 0;
 	u16 got = 0;
 
-	if (len < 4 || len > MODBUS_RTU_MAX_FRAME)
+	if (len < 4 ||
+	    len > MODBUS_RTU_MAX_FRAME)
 		return false;
 
 	crc = modbus_crc16(buf, len - 2);
@@ -110,40 +111,36 @@ modbus_rtu_request_len(const u8* buf, u32 buf_len, u32* frame_len)
 	case FC_READ_HOLDING_REGISTERS:
 	case FC_READ_INPUT_REGISTERS:
 	case FC_WRITE_SINGLE_COIL:
-	case FC_WRITE_SINGLE_REGISTER:
-		pdu_len = 5;
-		break;
+	case FC_WRITE_SINGLE_REGISTER: { pdu_len = 5; } break;
 	case FC_READ_EXCEPTION_STATUS:
 	case FC_GET_COM_EVENT_COUNTER:
 	case FC_GET_COM_EVENT_LOG:
-	case FC_REPORT_SERVER_ID:
-		pdu_len = 1;
-		break;
+	case FC_REPORT_SERVER_ID: { pdu_len = 1; } break;
 	case FC_WRITE_MULTIPLE_COILS:
 	case FC_WRITE_MULTIPLE_REGISTERS:
+	{
 		if (buf_len < 7)
 			return false;
 		pdu_len = 6 + (u32)buf[6];
-		break;
-	case FC_MASK_WRITE_REGISTER:
-		pdu_len = 7;
-		break;
+	} break;
+	case FC_MASK_WRITE_REGISTER: { pdu_len = 7; } break;
 	case FC_READ_WRITE_MULTIPLE_REGISTERS:
+	{
 		/* addr + fc + read addr/qty + write addr/qty + byte count */
 		if (buf_len < 11)
 			return false;
 		pdu_len = 10 + (u32)buf[10];
-		break;
-	case FC_READ_FIFO_QUEUE:
-		pdu_len = 3;
-		break;
+	} break;
+	case FC_READ_FIFO_QUEUE: { pdu_len = 3; } break;
 	case FC_READ_FILE_RECORD:
 	case FC_WRITE_FILE_RECORD:
+	{
 		if (buf_len < 3)
 			return false;
 		pdu_len = 2 + (u32)buf[2];
-		break;
+	} break;
 	case FC_ENCAPSULATED_INTERFACE_TRANSPORT:
+	{
 		if (buf_len < 3)
 			return false;
 		/* MEI 0x0E (device ID) is a fixed 4-byte PDU; MEI 0x0D (CANopen)
@@ -152,12 +149,12 @@ modbus_rtu_request_len(const u8* buf, u32 buf_len, u32* frame_len)
 			pdu_len = 4;
 		else if (!canopen_expected_pdu_len(buf + 1, buf_len - 1, &pdu_len))
 			return false;
-		break;
-	default:
-		return false;
+	} break;
+	default: { return false; } break;
 	}
 
-	if (pdu_len < 1 || pdu_len > MODBUS_MAX_PDU)
+	if (pdu_len < 1 ||
+	    pdu_len > MODBUS_MAX_PDU)
 		return false;
 
 	*frame_len = 1 + pdu_len + 2;
@@ -174,7 +171,8 @@ modbus_rtu_next_frame(const u8* rx, u32 rx_len, u32* frame_len)
 
 	if (modbus_rtu_request_len(rx, rx_len, &expected))
 	{
-		if (expected <= rx_len && modbus_rtu_decode(rx, expected, &addr, &pdu, &pdu_len))
+		if (expected <= rx_len &&
+		    modbus_rtu_decode(rx, expected, &addr, &pdu, &pdu_len))
 		{
 			*frame_len = expected;
 			return MODBUS_RTU_FRAME_FOUND;

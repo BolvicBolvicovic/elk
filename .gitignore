@@ -42,3 +42,4 @@ website/playground/libmogbus.so
 website/playground/py/
 website/playground/codemirror.js
 website/playground/completions.json
+website/playground/webui/

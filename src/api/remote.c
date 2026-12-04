@@ -73,13 +73,13 @@ op_read(remote_hub_t* hub, u8 remote, u8 unit, space_kind_t space, u32 address, 
 	return enqueue(hub, remote, &req, unit);
 }
 
-static bool
+static inline bool
 op_ok(remote_hub_t* hub, u8 remote)
 {
 	return remote < hub->count && hub->remotes[remote]->ok;
 }
 
-static f64
+static inline f64
 op_age_ms(remote_hub_t* hub, u8 remote, u64 now_ms)
 {
 	remote_t*	r   = remote < hub->count ? hub->remotes[remote] : NULL;
@@ -290,7 +290,7 @@ wait_gather(remote_hub_t* hub, os_wait_entry_t* out, u32 cap, u64 now_ms, int* t
 	return n;
 }
 
-static void
+static inline void
 wait_ready(remote_hub_t* hub, u64 now_ms)
 {
 	remote_hub_pump(hub, now_ms);

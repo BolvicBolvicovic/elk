@@ -19,26 +19,18 @@ canopen_element_size(u8 data_type)
 {
 	switch (data_type)
 	{
-	case 0x02: /* Unsigned24 */
-		return 3;
-	case 0x01: /* Unsigned16 */
-	case 0x11: /* Integer16 */
-		return 2;
-	case 0x03: /* Unsigned32 */
-	case 0x13: /* Integer32 */
-	case 0x20: /* Real32 */
-		return 4;
-	case 0x21: /* Real64 */
-		return 8;
-	case 0x00: /* Unsigned8 */
-	case 0x50: /* Visible string */
-	case 0x60: /* Domain */
-	default:
-		return 1;
+	case 0x02: { return 3; } break;	/* Unsigned24 */
+	case 0x01:			/* Unsigned16 */
+	case 0x11: { return 2; } break;	/* Integer16 */
+	case 0x03:			/* Unsigned32 */
+	case 0x13:			/* Integer32 */
+	case 0x20: { return 4; } break;	/* Real32 */
+	case 0x21: { return 8; } break;	/* Real64 */
+	default: { return 1; } break;	/* Unsigned8, Visible string (0x50), Domain (0x60) and unknown */
 	}
 }
 
-static u32
+static inline u32
 canopen_data_len(const canopen_request_t* req)
 {
 	if (!req->write)
@@ -48,8 +40,8 @@ canopen_data_len(const canopen_request_t* req)
 	return req->count;
 }
 
-static bool
-canopen_layout(const u8* pdu, u32 pdu_len, canopen_request_t* out)
+bool
+canopen_parse_header(const u8* pdu, u32 pdu_len, canopen_request_t* out)
 {
 	u32 off = 3; /* index of the reserved byte */
 
@@ -105,17 +97,11 @@ canopen_expected_pdu_len(const u8* pdu, u32 pdu_len, u32* expected)
 {
 	canopen_request_t req;
 
-	if (!canopen_layout(pdu, pdu_len, &req))
+	if (!canopen_parse_header(pdu, pdu_len, &req))
 		return false;
 
 	*expected = req.data_offset + req.data_len;
 	return true;
-}
-
-bool
-canopen_parse_header(const u8* pdu, u32 pdu_len, canopen_request_t* out)
-{
-	return canopen_layout(pdu, pdu_len, out);
 }
 
 bool
@@ -126,7 +112,7 @@ canopen_parse_request(const u8* pdu, u32 pdu_len, canopen_request_t* out)
 	if (!canopen_expected_pdu_len(pdu, pdu_len, &expected) ||
 	    expected != pdu_len)
 		return false;
-	return canopen_layout(pdu, pdu_len, out);
+	return canopen_parse_header(pdu, pdu_len, out);
 }
 
 u32

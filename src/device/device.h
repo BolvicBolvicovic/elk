@@ -514,12 +514,6 @@ bool		device_write_file_records(device_t* dev, u16 file_no, u16 record, u16 leng
 					  const u16* in);
 
 /**
- * @brief Adds a FIFO queue identified by `address` with `count` register values.
- *
- * Values are copied into the device arena and returned in order by FC 24. Returns NULL on
- * success, or a static error message.
- */
-/**
  * @brief Adds a user-defined function code (copied).
  *
  * The caller checks that the code is not one mogbus implements. Returns NULL on success, or a
@@ -530,6 +524,12 @@ const char*	device_add_custom_fc(device_t* dev, const device_custom_fc_t* fc);
 /** @brief The user-defined function code `code`, or NULL. */
 const device_custom_fc_t* device_find_custom_fc(const device_t* dev, u8 code);
 
+/**
+ * @brief Adds a FIFO queue identified by `address` with `count` register values.
+ *
+ * Values are copied into the device arena and returned in order by FC 24. Returns NULL on
+ * success, or a static error message.
+ */
 const char*	device_add_fifo(device_t* dev, u16 address, u16 count, const u16* values);
 
 /**

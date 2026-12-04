@@ -16,8 +16,21 @@ typedef struct validation_t validation_t;
 #define MACHINE_SEED_FACTOR	0x9E3779B97F4A7C15ULL
 #define MACHINE_FAULT_MASK	((1u << FAULT_KIND_COUNT) - 1)
 
-static const char* const handler_names[MACHINE_ROLE_COUNT] = {
-	"on-enter", "on-tick", "on-exit", "transition condition", "on-write",
+static const char* const HANDLER_NAMES[MACHINE_ROLE_COUNT] = {
+	[MACHINE_ROLE_ENTER] = "on-enter",
+	[MACHINE_ROLE_TICK]  = "on-tick",
+	[MACHINE_ROLE_EXIT]  = "on-exit",
+	[MACHINE_ROLE_WHEN]  = "transition condition",
+	[MACHINE_ROLE_WRITE] = "on-write",
+};
+
+/** @brief Why a set! point target is refused, by machine_target_status_t (OK has none). */
+static const char* const TARGET_ERRORS[MACHINE_TARGET_STATUS_COUNT] = {
+	[MACHINE_TARGET_OK]        = NULL,
+	[MACHINE_TARGET_NOT_FOUND] = "assignment target must be the first address of a configured point",
+	[MACHINE_TARGET_RAMP]      = "machine cannot drive a ramp or modeled point",
+	[MACHINE_TARGET_CONFLICT]  = "point is already driven by another machine",
+	[MACHINE_TARGET_STRING]    = "machine cannot drive a string point",
 };
 
 static _Thread_local char error_text[256];
@@ -31,11 +44,11 @@ machine_error(const char* machine, const char* state, const char* reason)
 	else if (machine)
 		snprintf(error_text, sizeof(error_text), "machine '%s': %s", machine, reason);
 	else
-		snprintf(error_text, sizeof(error_text), "%s", reason);
+		return reason;
 	return error_text;
 }
 
-static bool
+static inline bool
 name_ok(const char* name)
 {
 	return name[0] != '\0' && memchr(name, '\0', MACHINE_NAME_MAX) != NULL;
@@ -65,7 +78,8 @@ machine_check_target_point(const device_t* dev, space_kind_t space, u32 address,
 		result.status = MACHINE_TARGET_RAMP;
 		return result;
 	}
-	if (owners[result.index] != 0 && owners[result.index] != machine_id)
+	if (owners[result.index] != 0 &&
+	    owners[result.index] != machine_id)
 	{
 		result.status = MACHINE_TARGET_CONFLICT;
 		return result;
@@ -86,6 +100,14 @@ struct validation_t
 	u8		point_owner[DEVICE_MAX_POINTS]; /**< machine index + 1, from set! */
 	u8		reg_owner[DEVICE_MAX_POINTS];   /**< machine index + 1, from state registers */
 };
+
+/** @brief True when `child` names an existing node of `def`. */
+static inline bool
+child_ok(const machine_def_t* def, u16 child)
+{
+	return child != EXPR_NO_CHILD &&
+	       child < def->node_count;
+}
 
 static const char*
 validate_expr(const machine_def_t* def, u16 root, const char* machine, const char* state,
@@ -111,62 +133,55 @@ validate_expr(const machine_def_t* def, u16 root, const char* machine, const cha
 	switch (node->kind)
 	{
 	case EXPR_BOOL:
+	{
 		if (node->literal.type != VAL_BOOL)
 			return machine_error(machine, state, "boolean literal has the wrong value type");
 		*out = VAL_BOOL;
-		break;
+	} break;
 	case EXPR_NUM:
+	{
 		if (node->literal.type != VAL_NUM)
 			return machine_error(machine, state, "number literal has the wrong value type");
 		*out = VAL_NUM;
-		break;
+	} break;
 	case EXPR_VAR:
-		if (node->a == EXPR_NO_CHILD || node->a >= def->var_count)
+	{
+		if (node->a == EXPR_NO_CHILD ||
+		    node->a >= def->var_count)
 			return machine_error(machine, state, "expression variable index out of range");
 		*out = def->vars[node->a].initial.type;
-		break;
+	} break;
 	case EXPR_POINT:
-		if (node->space >= SPACE_COUNT || node->address >= ADDRESS_SPACE_SIZE)
+	{
+		if (node->space >= SPACE_COUNT ||
+		    node->address >= ADDRESS_SPACE_SIZE)
 			return machine_error(machine, state, "expression point address is out of range");
 		*out = space_is_bit((space_kind_t)node->space) ? VAL_BOOL : VAL_NUM;
-		break;
+	} break;
 	case EXPR_NOW_MS:
-	case EXPR_ELAPSED_MS:
-		*out = VAL_NUM;
-		break;
+	case EXPR_ELAPSED_MS: { *out = VAL_NUM; } break;
 	case EXPR_REMOTE_OK:
 	case EXPR_REMOTE_AGE_MS:
+	{
 		if (node->address >= REMOTE_MAX)
 			return machine_error(machine, state, "remote index is out of range");
 		*out = node->kind == EXPR_REMOTE_OK ? VAL_BOOL : VAL_NUM;
-		break;
+	} break;
 	case EXPR_ADD:
 	case EXPR_SUB:
 	case EXPR_MUL:
 	case EXPR_DIV:
 	case EXPR_MIN:
 	case EXPR_MAX:
-		if (node->a == EXPR_NO_CHILD || node->a >= def->node_count ||
-		    node->b == EXPR_NO_CHILD || node->b >= def->node_count)
-			return machine_error(machine, state, "expression child index out of range");
-		error = validate_expr(def, node->a, machine, state, v, &lhs);
-		if (error)
-			return error;
-		error = validate_expr(def, node->b, machine, state, v, &rhs);
-		if (error)
-			return error;
-		if (lhs != VAL_NUM || rhs != VAL_NUM)
-			return machine_error(machine, state, "arithmetic operands must be numbers");
-		*out = VAL_NUM;
-		break;
 	case EXPR_MOD:
 	case EXPR_BIT_AND:
 	case EXPR_BIT_OR:
 	case EXPR_BIT_XOR:
 	case EXPR_SHIFT:
 	case EXPR_BIT_SET:
-		if (node->a == EXPR_NO_CHILD || node->a >= def->node_count ||
-		    node->b == EXPR_NO_CHILD || node->b >= def->node_count)
+	{
+		if (!child_ok(def, node->a) ||
+		    !child_ok(def, node->b))
 			return machine_error(machine, state, "expression child index out of range");
 		error = validate_expr(def, node->a, machine, state, v, &lhs);
 		if (error)
@@ -174,15 +189,17 @@ validate_expr(const machine_def_t* def, u16 root, const char* machine, const cha
 		error = validate_expr(def, node->b, machine, state, v, &rhs);
 		if (error)
 			return error;
-		if (lhs != VAL_NUM || rhs != VAL_NUM)
+		if (lhs != VAL_NUM ||
+		    rhs != VAL_NUM)
 			return machine_error(machine, state, "arithmetic operands must be numbers");
 		*out = node->kind == EXPR_BIT_SET ? VAL_BOOL : VAL_NUM;
-		break;
+	} break;
 	case EXPR_ABS:
 	case EXPR_FLOOR:
 	case EXPR_ROUND:
 	case EXPR_TRUNCATE:
-		if (node->a == EXPR_NO_CHILD || node->a >= def->node_count)
+	{
+		if (!child_ok(def, node->a))
 			return machine_error(machine, state, "expression child index out of range");
 		error = validate_expr(def, node->a, machine, state, v, &lhs);
 		if (error)
@@ -190,13 +207,14 @@ validate_expr(const machine_def_t* def, u16 root, const char* machine, const cha
 		if (lhs != VAL_NUM)
 			return machine_error(machine, state, "arithmetic operands must be numbers");
 		*out = VAL_NUM;
-		break;
+	} break;
 	case EXPR_LT:
 	case EXPR_LE:
 	case EXPR_GT:
 	case EXPR_GE:
-		if (node->a == EXPR_NO_CHILD || node->a >= def->node_count ||
-		    node->b == EXPR_NO_CHILD || node->b >= def->node_count)
+	{
+		if (!child_ok(def, node->a) ||
+		    !child_ok(def, node->b))
 			return machine_error(machine, state, "expression child index out of range");
 		error = validate_expr(def, node->a, machine, state, v, &lhs);
 		if (error)
@@ -204,13 +222,15 @@ validate_expr(const machine_def_t* def, u16 root, const char* machine, const cha
 		error = validate_expr(def, node->b, machine, state, v, &rhs);
 		if (error)
 			return error;
-		if (lhs != VAL_NUM || rhs != VAL_NUM)
+		if (lhs != VAL_NUM ||
+		    rhs != VAL_NUM)
 			return machine_error(machine, state, "comparison operands must be numbers");
 		*out = VAL_BOOL;
-		break;
+	} break;
 	case EXPR_EQ:
-		if (node->a == EXPR_NO_CHILD || node->a >= def->node_count ||
-		    node->b == EXPR_NO_CHILD || node->b >= def->node_count)
+	{
+		if (!child_ok(def, node->a) ||
+		    !child_ok(def, node->b))
 			return machine_error(machine, state, "expression child index out of range");
 		error = validate_expr(def, node->a, machine, state, v, &lhs);
 		if (error)
@@ -221,11 +241,12 @@ validate_expr(const machine_def_t* def, u16 root, const char* machine, const cha
 		if (lhs != rhs)
 			return machine_error(machine, state, "equality operands must have the same type");
 		*out = VAL_BOOL;
-		break;
+	} break;
 	case EXPR_AND:
 	case EXPR_OR:
-		if (node->a == EXPR_NO_CHILD || node->a >= def->node_count ||
-		    node->b == EXPR_NO_CHILD || node->b >= def->node_count)
+	{
+		if (!child_ok(def, node->a) ||
+		    !child_ok(def, node->b))
 			return machine_error(machine, state, "expression child index out of range");
 		error = validate_expr(def, node->a, machine, state, v, &lhs);
 		if (error)
@@ -233,12 +254,14 @@ validate_expr(const machine_def_t* def, u16 root, const char* machine, const cha
 		error = validate_expr(def, node->b, machine, state, v, &rhs);
 		if (error)
 			return error;
-		if (lhs != VAL_BOOL || rhs != VAL_BOOL)
+		if (lhs != VAL_BOOL ||
+		    rhs != VAL_BOOL)
 			return machine_error(machine, state, "logical operands must be booleans");
 		*out = VAL_BOOL;
-		break;
+	} break;
 	case EXPR_NOT:
-		if (node->a == EXPR_NO_CHILD || node->a >= def->node_count)
+	{
+		if (!child_ok(def, node->a))
 			return machine_error(machine, state, "expression child index out of range");
 		error = validate_expr(def, node->a, machine, state, v, &lhs);
 		if (error)
@@ -246,11 +269,12 @@ validate_expr(const machine_def_t* def, u16 root, const char* machine, const cha
 		if (lhs != VAL_BOOL)
 			return machine_error(machine, state, "NOT operand must be a boolean");
 		*out = VAL_BOOL;
-		break;
+	} break;
 	case EXPR_IF:
-		if (node->a == EXPR_NO_CHILD || node->a >= def->node_count ||
-		    node->b == EXPR_NO_CHILD || node->b >= def->node_count ||
-		    node->c == EXPR_NO_CHILD || node->c >= def->node_count)
+	{
+		if (!child_ok(def, node->a) ||
+		    !child_ok(def, node->b) ||
+		    !child_ok(def, node->c))
 			return machine_error(machine, state, "expression child index out of range");
 		error = validate_expr(def, node->a, machine, state, v, &lhs);
 		if (error)
@@ -265,9 +289,8 @@ validate_expr(const machine_def_t* def, u16 root, const char* machine, const cha
 			return machine_error(machine, state, "IF condition must be a boolean");
 		if (rhs != *out)
 			return machine_error(machine, state, "IF branches must have the same type");
-		break;
-	default:
-		return machine_error(machine, state, "unknown expression kind");
+	} break;
+	default: { return machine_error(machine, state, "unknown expression kind"); } break;
 	}
 
 	v->expr_marks[root] = 2;
@@ -298,6 +321,7 @@ validate_statement(const machine_def_t* def, u16 index, const char* machine, con
 	switch (stmt->kind)
 	{
 	case STMT_REMOTE_WRITE:
+	{
 		error = validate_expr(def, stmt->expr_root, machine, state, v, &value_type);
 		if (error)
 			return error;
@@ -306,9 +330,10 @@ validate_statement(const machine_def_t* def, u16 index, const char* machine, con
 			return machine_error(machine, state, "remote-write needs a remote and a coil or holding point");
 		if (value_type != (space_is_bit((space_kind_t)stmt->remote_space) ? VAL_BOOL : VAL_NUM))
 			return machine_error(machine, state, "remote-write value has the wrong type");
-		break;
+	} break;
 	case STMT_SET:
 	case STMT_REMOTE_READ:
+	{
 		if (stmt->kind == STMT_REMOTE_READ)
 		{
 			if (stmt->remote >= REMOTE_MAX ||
@@ -322,41 +347,37 @@ validate_statement(const machine_def_t* def, u16 index, const char* machine, con
 			if (error)
 				return error;
 		}
-		if (stmt->target_kind == TARGET_VAR)
+		switch (stmt->target_kind)
+		{
+		case TARGET_VAR:
 		{
 			if (stmt->var_index >= def->var_count)
 				return machine_error(machine, state, "assignment variable index out of range");
 			target_type = def->vars[stmt->var_index].initial.type;
-		}
-		else if (stmt->target_kind == TARGET_POINT)
+		} break;
+		case TARGET_POINT:
 		{
 			point_index = device_find_point(v->dev, (space_kind_t)stmt->space, stmt->address);
-			if (point_index != DEVICE_MAX_POINTS && v->reg_owner[point_index] != 0)
+			if (point_index != DEVICE_MAX_POINTS &&
+			    v->reg_owner[point_index] != 0)
 				return machine_error(machine, state,
 						     "state register cannot be driven by a machine");
 			target = machine_check_target_point(v->dev, (space_kind_t)stmt->space,
 							    stmt->address, v->point_owner,
 							    (u8)(v->machine_index + 1));
-			if (target.status == MACHINE_TARGET_NOT_FOUND)
-				return machine_error(machine, state,
-						     "assignment target must be the first address of a configured point");
-			if (target.status == MACHINE_TARGET_STRING)
-				return machine_error(machine, state, "machine cannot drive a string point");
-			if (target.status == MACHINE_TARGET_RAMP)
-				return machine_error(machine, state, "machine cannot drive a ramp or modeled point");
-			if (target.status == MACHINE_TARGET_CONFLICT)
-				return machine_error(machine, state,
-						     "point is already driven by another machine");
+			if (target.status != MACHINE_TARGET_OK)
+				return machine_error(machine, state, TARGET_ERRORS[target.status]);
 			target_type = space_is_bit((space_kind_t)stmt->space) ? VAL_BOOL : VAL_NUM;
+		} break;
+		default: { return machine_error(machine, state, "unknown assignment target kind"); } break;
 		}
-		else
-			return machine_error(machine, state, "unknown assignment target kind");
 
 		if (value_type != target_type)
 			return machine_error(machine, state, "assignment value has the wrong type");
-		break;
+	} break;
 	case STMT_WHEN:
 	case STMT_UNLESS:
+	{
 		error = validate_expr(def, stmt->expr_root, machine, state, v, &value_type);
 		if (error)
 			return error;
@@ -370,9 +391,8 @@ validate_statement(const machine_def_t* def, u16 index, const char* machine, con
 			if (error)
 				return error;
 		}
-		break;
-	default:
-		return machine_error(machine, state, "unknown statement kind");
+	} break;
+	default: { return machine_error(machine, state, "unknown statement kind"); } break;
 	}
 
 	v->stmt_marks[index] = 2;
@@ -455,26 +475,32 @@ validate_machine(validation_t* v, u16 machine_index)
 		const machine_transition_def_t* t = &def->transitions[i];
 		const char* state_name = def->states[t->from < def->state_count ? t->from : 0].name;
 
-		if (t->from >= def->state_count || t->to >= def->state_count)
+		if (t->from >= def->state_count ||
+		    t->to >= def->state_count)
 			return machine_error(machine, NULL, "transition state index out of range");
-		if (!t->has_when && t->after_kind == AFTER_NONE)
+		if (!t->has_when &&
+		    t->after_kind == AFTER_NONE)
 			return machine_error(machine, state_name, "transition has no trigger");
-		if (t->after_kind == AFTER_LITERAL)
+		switch (t->after_kind)
 		{
-			if (t->after_literal_ms == 0 || t->after_literal_ms > MACHINE_AFTER_MAX_MS)
+		case AFTER_NONE: {} break;
+		case AFTER_LITERAL:
+		{
+			if (t->after_literal_ms == 0 ||
+			    t->after_literal_ms > MACHINE_AFTER_MAX_MS)
 				return machine_error(machine, state_name,
 						     "literal after-ms must be between 1 and 86400000");
-		}
-		else if (t->after_kind == AFTER_RANDOM)
+		} break;
+		case AFTER_RANDOM:
 		{
 			if (t->after_min_ms == 0 ||
 			    t->after_max_ms > MACHINE_AFTER_MAX_MS ||
 			    t->after_min_ms > t->after_max_ms)
 				return machine_error(machine, state_name,
 						     "random after-ms bounds must be between 1 and 86400000 with min <= max");
+		} break;
+		default: { return machine_error(machine, state_name, "unknown after-ms kind"); } break;
 		}
-		else if (t->after_kind != AFTER_NONE)
-			return machine_error(machine, state_name, "unknown after-ms kind");
 
 		if (t->has_when)
 		{
@@ -639,21 +665,29 @@ mark_point_owner(device_t* dev, const machine_def_t* def, u16 index, u8* seen)
 	const machine_stmt_t* stmt = NULL;
 	u32 point = 0;
 
-	if (index >= def->statement_count || seen[index])
+	if (index >= def->statement_count ||
+	    seen[index])
 		return;
 	seen[index] = 1;
 	stmt = &def->statements[index];
-	if ((stmt->kind == STMT_SET || stmt->kind == STMT_REMOTE_READ) &&
-	    stmt->target_kind == TARGET_POINT)
+	switch (stmt->kind)
 	{
+	case STMT_SET:
+	case STMT_REMOTE_READ:
+	{
+		if (stmt->target_kind != TARGET_POINT)
+			break;
 		point = device_find_point(dev, (space_kind_t)stmt->space, stmt->address);
 		if (point != DEVICE_MAX_POINTS)
 			dev->points[point].kind = POINT_MACHINE;
-	}
-	else if (stmt->kind == STMT_WHEN || stmt->kind == STMT_UNLESS)
+	} break;
+	case STMT_WHEN:
+	case STMT_UNLESS:
 	{
 		for (u32 i = 0; i < stmt->child_count; i++)
 			mark_point_owner(dev, def, (u16)(stmt->first_child + i), seen);
+	} break;
+	default: {} break;
 	}
 }
 
@@ -706,9 +740,10 @@ deadline_at(const machine_transition_def_t* t, u64 entered_at, rng_t* rng)
 {
 	u64 offset = 0;
 
-	if (t->after_kind == AFTER_LITERAL)
-		offset = t->after_literal_ms;
-	else if (t->after_kind == AFTER_RANDOM)
+	switch (t->after_kind)
+	{
+	case AFTER_LITERAL: { offset = t->after_literal_ms; } break;
+	case AFTER_RANDOM:
 	{
 		u64 span = t->after_max_ms - t->after_min_ms + 1;
 		u64 limit = UINT64_MAX - (UINT64_MAX % span);
@@ -717,6 +752,8 @@ deadline_at(const machine_transition_def_t* t, u64 entered_at, rng_t* rng)
 			offset = rng_next(rng);
 		while (offset >= limit);
 		offset = t->after_min_ms + offset % span;
+	} break;
+	default: {} break;
 	}
 	if (offset > UINT64_MAX - entered_at)
 		return UINT64_MAX;
@@ -732,7 +769,8 @@ draw_deadlines(machine_system_t* sys, u16 machine_index, u16 state_index, u64 en
 	{
 		const machine_transition_def_t* t = &def->transitions[i];
 
-		if (t->from != state_index || t->after_kind == AFTER_NONE)
+		if (t->from != state_index ||
+		    t->after_kind == AFTER_NONE)
 		{
 			sys->deadline[machine_index][i] = 0;
 			continue;
@@ -758,7 +796,7 @@ warn_once(machine_system_t* sys, u16 machine_index, u16 state_index, u8 role,
 	LOG_WARN("machine '%s', state '%s', %s: %s",
 		 sys->defs[machine_index].name,
 		 sys->defs[machine_index].states[state_index].name,
-		 handler_names[role], expr_failure_text(why));
+		 HANDLER_NAMES[role], expr_failure_text(why));
 }
 
 bool
@@ -775,7 +813,12 @@ machine_exec_statements(device_t* dev, const machine_stmt_t* statements, const e
 		const machine_stmt_t* stmt = &statements[first + i];
 		val_t value = { 0 };
 
-		if (stmt->kind == STMT_REMOTE_READ)
+		if (stmt->kind != STMT_REMOTE_READ &&
+		    !expr_eval(nodes, stmt->expr_root, ctx, &value))
+			return false;
+		switch (stmt->kind)
+		{
+		case STMT_REMOTE_READ:
 		{
 			remote_dest_t dest = {
 				.dev = dev,
@@ -790,11 +833,8 @@ machine_exec_statements(device_t* dev, const machine_stmt_t* statements, const e
 				(void)dev->remote_ops->read(dev->remote_ops->hub, stmt->remote, stmt->remote_unit,
 							    (space_kind_t)stmt->remote_space,
 							    stmt->remote_address, &dest);
-			continue;
-		}
-		if (!expr_eval(nodes, stmt->expr_root, ctx, &value))
-			return false;
-		if (stmt->kind == STMT_REMOTE_WRITE)
+		} break;
+		case STMT_REMOTE_WRITE:
 		{
 			/* A holding register takes -32768..65535; the request is queued, never awaited. */
 			if (value.type == VAL_NUM &&
@@ -807,9 +847,8 @@ machine_exec_statements(device_t* dev, const machine_stmt_t* statements, const e
 				(void)dev->remote_ops->write(dev->remote_ops->hub, stmt->remote, stmt->remote_unit,
 							     (space_kind_t)stmt->remote_space,
 							     stmt->remote_address, &value);
-			continue;
-		}
-		if (stmt->kind == STMT_SET)
+		} break;
+		case STMT_SET:
 		{
 			if (stmt->target_kind == TARGET_VAR)
 				ctx->vars[stmt->var_index] = value;
@@ -820,19 +859,21 @@ machine_exec_statements(device_t* dev, const machine_stmt_t* statements, const e
 				ctx->failure = EXPR_FAIL_POINT;
 				return false;
 			}
-			continue;
-		}
-
-		if (stmt->kind == STMT_WHEN || stmt->kind == STMT_UNLESS)
+		} break;
+		case STMT_WHEN:
+		case STMT_UNLESS:
 		{
 			bool take = value.type == VAL_BOOL && value.b;
 
 			if (stmt->kind == STMT_UNLESS)
 				take = !take;
-			if (take && !machine_exec_statements(dev, statements, nodes, stmt->first_child,
-							     stmt->child_count, ctx, host_writes,
-							     (u16)(depth + 1)))
+			if (take &&
+			    !machine_exec_statements(dev, statements, nodes, stmt->first_child,
+						     stmt->child_count, ctx, host_writes,
+						     (u16)(depth + 1)))
 				return false;
+		} break;
+		default: {} break;
 		}
 	}
 	return true;
@@ -865,25 +906,29 @@ run_handler(device_t* dev, machine_system_t* sys, u16 machine_index, u16 state_i
 	u16 first = 0;
 	u16 count = 0;
 
-	if (role == MACHINE_ROLE_ENTER)
+	switch (role)
+	{
+	case MACHINE_ROLE_ENTER:
 	{
 		first = state->on_enter_first;
 		count = state->on_enter_count;
-	}
-	else if (role == MACHINE_ROLE_TICK)
+	} break;
+	case MACHINE_ROLE_TICK:
 	{
 		first = state->on_tick_first;
 		count = state->on_tick_count;
-	}
-	else if (role == MACHINE_ROLE_EXIT)
+	} break;
+	case MACHINE_ROLE_EXIT:
 	{
 		first = state->on_exit_first;
 		count = state->on_exit_count;
+	} break;
+	default: {} break;
 	}
 	exec_statements(dev, sys, machine_index, state_index, role, first, count, &ctx);
 }
 
-static u64
+static inline u64
 elapsed_since(u64 now_ms, u64 from_ms)
 {
 	return now_ms > from_ms ? now_ms - from_ms : 0;
@@ -934,7 +979,8 @@ find_due_after(const machine_system_t* sys, u16 machine_index, u64 now_ms)
 			continue;
 		if (sys->deadline[machine_index][i] > now_ms)
 			continue;
-		if (best < 0 || sys->deadline[machine_index][i] < sys->deadline[machine_index][best])
+		if (best < 0 ||
+		    sys->deadline[machine_index][i] < sys->deadline[machine_index][best])
 			best = i;
 	}
 	return best;
@@ -957,9 +1003,11 @@ find_ready_when(device_t* dev, machine_system_t* sys, u16 machine_index, u64 now
 		};
 		val_t condition = { 0 };
 
-		if (t->from != sys->current[machine_index] || !t->has_when)
+		if (t->from != sys->current[machine_index] ||
+		    !t->has_when)
 			continue;
-		if (t->after_kind != AFTER_NONE && sys->deadline[machine_index][i] > now_ms)
+		if (t->after_kind != AFTER_NONE &&
+		    sys->deadline[machine_index][i] > now_ms)
 			continue;
 		if (!expr_eval(def->nodes, t->when_root, &ctx, &condition))
 		{
@@ -991,7 +1039,9 @@ device_machines_advance(device_t* dev, u64 now_ms)
 {
 	machine_system_t* sys = NULL;
 
-	if (!dev || !dev->machines || !dev->machines->finalized)
+	if (!dev ||
+	    !dev->machines ||
+	    !dev->machines->finalized)
 		return;
 	sys = dev->machines;
 
@@ -1034,7 +1084,10 @@ device_machines_on_write(device_t* dev, space_kind_t space, u32 address,
 {
 	machine_system_t* sys = NULL;
 
-	if (!dev || !dev->machines || !dev->machines->finalized || qty == 0)
+	if (!dev ||
+	    !dev->machines ||
+	    !dev->machines->finalized ||
+	    qty == 0)
 		return;
 	sys = dev->machines;
 	for (u16 m = 0; m < sys->count; m++)
@@ -1085,7 +1138,8 @@ device_effective_faults(const device_t* dev)
 		return effective;
 	effective = dev->faults;
 	sys = dev->machines;
-	if (!sys || !sys->finalized)
+	if (!sys ||
+	    !sys->finalized)
 		return effective;
 	for (u16 m = 0; m < sys->count; m++)
 	{
@@ -1100,7 +1154,8 @@ device_effective_faults(const device_t* dev)
 		{
 			u8 bit = FAULT_BIT(kind);
 
-			if ((overlay->present & bit) == 0 || (overridden & bit) != 0)
+			if ((overlay->present & bit) == 0 ||
+			    (overridden & bit) != 0)
 				continue;
 			effective.by_kind[kind] = overlay->by_kind[kind];
 			effective.by_kind[kind].source = ((u32)m << 16 | state) + 1;
@@ -1118,7 +1173,9 @@ device_machine_fault_present(const device_t* dev, fault_kind_t kind)
 	const machine_system_t* sys = NULL;
 	u8 bit = 0;
 
-	if (!dev || !dev->machines || kind >= FAULT_KIND_COUNT)
+	if (!dev ||
+	    !dev->machines ||
+	    kind >= FAULT_KIND_COUNT)
 		return false;
 	bit = FAULT_BIT(kind);
 	sys = dev->machines;

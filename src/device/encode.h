@@ -30,6 +30,7 @@ enum value_type_t
 	VT_S64,
 	VT_F64,
 	VT_STRING,
+	VT_COUNT,
 };
 
 /** @brief For 32- and 64-bit values, whether the most significant register comes first. */
@@ -37,6 +38,7 @@ enum word_order_t
 {
 	WORDS_HIGH_FIRST,
 	WORDS_LOW_FIRST,
+	WORDS_COUNT,
 };
 
 /** @brief Whether the two bytes inside every register of a point are swapped. */
@@ -44,7 +46,17 @@ enum byte_order_t
 {
 	BYTES_BIG,
 	BYTES_LITTLE,
+	BYTES_COUNT,
 };
+
+/** @brief Value type names as configs and the control API spell them, indexed by value_type_t. */
+extern const char* const VALUE_TYPE_NAMES[VT_COUNT];
+
+/** @brief Word order names as configs and the control API spell them, indexed by word_order_t. */
+extern const char* const WORD_ORDER_NAMES[WORDS_COUNT];
+
+/** @brief Byte order names as configs and the control API spell them, indexed by byte_order_t. */
+extern const char* const BYTE_ORDER_NAMES[BYTES_COUNT];
 
 /** @brief Number of 16-bit registers (or bits) a value of this type occupies; 0 for VT_STRING. */
 u32	value_width(value_type_t type);

@@ -11,19 +11,20 @@
 
 typedef struct item_entry_t item_entry_t;
 
-/** @brief Names the user writes, in the same order as the matching enums. */
-static const char* const TYPE_NAMES[]  = { "u16", "s16", "u32", "s32", "float32", "u64", "s64", "float64",
-	"string" };
-static const value_type_t TYPE_VALUES[ARRAY_COUNT(TYPE_NAMES)] = { VT_U16, VT_S16, VT_U32, VT_S32, VT_F32,
-	VT_U64, VT_S64, VT_F64, VT_STRING };
-static const char* const ORDER_NAMES[] = { "high-first", "low-first" };
-static const char* const BYTE_NAMES[]  = { "big", "little" };
+/** @brief Value types as the config spells them; VT_BOOL is implied by coils and discrete inputs. */
+static const char* const TYPE_NAMES[] = {
+	[VT_U16] = "u16", [VT_S16] = "s16", [VT_U32] = "u32", [VT_S32] = "s32", [VT_F32] = "float32",
+	[VT_U64] = "u64", [VT_S64] = "s64", [VT_F64] = "float64", [VT_STRING] = "string",
+};
+static const char* const CLOCK_NAMES[] = {
+	[CLOCK_YEAR] = "year", [CLOCK_MONTH] = "month", [CLOCK_DAY] = "day", [CLOCK_WEEKDAY] = "weekday",
+	[CLOCK_HOUR] = "hour", [CLOCK_MINUTE] = "minute", [CLOCK_SECOND] = "second", [CLOCK_UNIX] = "unix",
+};
+static const char* const RAMP_MODE_NAMES[] = { [RAMP_WRAP] = "wrap", [RAMP_BOUNCE] = "bounce", [RAMP_HOLD] = "hold" };
+/** @brief Option values that are not enums: the index is the meaning (0 the default). */
 static const char* const PADDING_NAMES[] = { "nul", "space" };
 static const char* const ACCESS_NAMES[]  = { "read-write", "read-only" };
-static const char* const CLOCK_NAMES[] = { "year", "month", "day", "weekday", "hour", "minute", "second", "unix" };
-static const char* const MODE_NAMES[]  = { "wrap", "bounce", "hold" };
 static const char* const DIST_NAMES[]  = { "uniform", "gaussian" };
-static const char* const SPACE_NAMES[] = { "coil", "discrete", "input", "holding" };
 
 /* --- simple device options --- */
 
@@ -47,8 +48,13 @@ static bool
 parse_device_id_string(form_ctx_t* ctx, s7_pointer item, device_t* dev, u32 id)
 {
 	static const char* const names[DEVICE_ID_STANDARD_COUNT] = {
-		"vendor-name", "product-code", "major-minor-revision",
-		"vendor-url", "product-name", "model-name", "user-application-name",
+		[DEVICE_ID_VENDOR_NAME]           = "vendor-name",
+		[DEVICE_ID_PRODUCT_CODE]          = "product-code",
+		[DEVICE_ID_MAJOR_MINOR_REVISION]  = "major-minor-revision",
+		[DEVICE_ID_VENDOR_URL]            = "vendor-url",
+		[DEVICE_ID_PRODUCT_NAME]          = "product-name",
+		[DEVICE_ID_MODEL_NAME]            = "model-name",
+		[DEVICE_ID_USER_APPLICATION_NAME] = "user-application-name",
 	};
 	const char*	value = NULL;
 
@@ -64,13 +70,13 @@ parse_device_id_string(form_ctx_t* ctx, s7_pointer item, device_t* dev, u32 id)
 	return true;
 }
 
-static bool parse_vendor_name(form_ctx_t* ctx, s7_pointer item, device_t* dev) { return parse_device_id_string(ctx, item, dev, DEVICE_ID_VENDOR_NAME); }
-static bool parse_product_code(form_ctx_t* ctx, s7_pointer item, device_t* dev) { return parse_device_id_string(ctx, item, dev, DEVICE_ID_PRODUCT_CODE); }
-static bool parse_major_minor_revision(form_ctx_t* ctx, s7_pointer item, device_t* dev) { return parse_device_id_string(ctx, item, dev, DEVICE_ID_MAJOR_MINOR_REVISION); }
-static bool parse_vendor_url(form_ctx_t* ctx, s7_pointer item, device_t* dev) { return parse_device_id_string(ctx, item, dev, DEVICE_ID_VENDOR_URL); }
-static bool parse_product_name(form_ctx_t* ctx, s7_pointer item, device_t* dev) { return parse_device_id_string(ctx, item, dev, DEVICE_ID_PRODUCT_NAME); }
-static bool parse_model_name(form_ctx_t* ctx, s7_pointer item, device_t* dev) { return parse_device_id_string(ctx, item, dev, DEVICE_ID_MODEL_NAME); }
-static bool parse_user_application_name(form_ctx_t* ctx, s7_pointer item, device_t* dev) { return parse_device_id_string(ctx, item, dev, DEVICE_ID_USER_APPLICATION_NAME); }
+static inline bool parse_vendor_name(form_ctx_t* ctx, s7_pointer item, device_t* dev) { return parse_device_id_string(ctx, item, dev, DEVICE_ID_VENDOR_NAME); }
+static inline bool parse_product_code(form_ctx_t* ctx, s7_pointer item, device_t* dev) { return parse_device_id_string(ctx, item, dev, DEVICE_ID_PRODUCT_CODE); }
+static inline bool parse_major_minor_revision(form_ctx_t* ctx, s7_pointer item, device_t* dev) { return parse_device_id_string(ctx, item, dev, DEVICE_ID_MAJOR_MINOR_REVISION); }
+static inline bool parse_vendor_url(form_ctx_t* ctx, s7_pointer item, device_t* dev) { return parse_device_id_string(ctx, item, dev, DEVICE_ID_VENDOR_URL); }
+static inline bool parse_product_name(form_ctx_t* ctx, s7_pointer item, device_t* dev) { return parse_device_id_string(ctx, item, dev, DEVICE_ID_PRODUCT_NAME); }
+static inline bool parse_model_name(form_ctx_t* ctx, s7_pointer item, device_t* dev) { return parse_device_id_string(ctx, item, dev, DEVICE_ID_MODEL_NAME); }
+static inline bool parse_user_application_name(form_ctx_t* ctx, s7_pointer item, device_t* dev) { return parse_device_id_string(ctx, item, dev, DEVICE_ID_USER_APPLICATION_NAME); }
 
 /** @brief Repeatable (device-id-object ID "Text"), stored in ascending ID order. */
 static bool
@@ -136,7 +142,7 @@ parse_unit_id(form_ctx_t* ctx, s7_pointer item, device_t* dev)
 	return true;
 }
 
-static bool
+static inline bool
 parse_any_unit(form_ctx_t* ctx, s7_pointer item, device_t* dev)
 {
 	return form_get_bool(ctx, item, &dev->any_unit);
@@ -203,7 +209,7 @@ parse_run_indicator(form_ctx_t* ctx, s7_pointer item, device_t* dev)
 	return true;
 }
 
-static int
+static inline int
 hex_digit(char c)
 {
 	if (c >= '0' && c <= '9')
@@ -346,7 +352,7 @@ parse_com_event(form_ctx_t* ctx, s7_pointer item, device_t* dev)
  *
  * It is checked and ignored; a note inside a point is kept and shown next to the point.
  */
-static bool
+static inline bool
 parse_note(form_ctx_t* ctx, s7_pointer item, device_t* dev)
 {
 	const char*	text = NULL;
@@ -355,7 +361,7 @@ parse_note(form_ctx_t* ctx, s7_pointer item, device_t* dev)
 	return form_get_string(ctx, item, &text);
 }
 
-static bool
+static inline bool
 parse_fault(form_ctx_t* ctx, s7_pointer item, device_t* dev)
 {
 	return config_parse_fault(ctx, item, &dev->faults, "device");
@@ -391,7 +397,7 @@ parse_ramp(form_ctx_t* ctx, s7_pointer item, point_t* point)
 	if (!form_opt_int(ctx, options, "every-ms", 1, 86400000, &every))
 		return false;
 
-	if (!form_opt_choice(ctx, options, "mode", MODE_NAMES, ARRAY_COUNT(MODE_NAMES), &mode))
+	if (!form_opt_choice(ctx, options, "mode", RAMP_MODE_NAMES, ARRAY_COUNT(RAMP_MODE_NAMES), &mode))
 		return false;
 
 	point->kind           = POINT_RAMP;
@@ -547,9 +553,9 @@ parse_lag_target(form_ctx_t* ctx, s7_pointer options, model_t* model)
 		return form_fail(ctx, "%s: expected a number or a point like (holding 1)",
 				 form_text(ctx, form));
 
-	for (u32 space = 0; space < ARRAY_COUNT(SPACE_NAMES); space++)
+	for (space_kind_t space = 0; space < SPACE_COUNT; space++)
 	{
-		if (strcmp(head, SPACE_NAMES[space]) != 0)
+		if (strcmp(head, space_name(space)) != 0)
 			continue;
 
 		address = (s64)s7_integer(s7_cadr(value));
@@ -778,17 +784,17 @@ parse_encoding(form_ctx_t* ctx, s7_pointer options, bool is_bit, point_t* point)
 	if (!form_opt_choice(ctx, options, "type", TYPE_NAMES, ARRAY_COUNT(TYPE_NAMES), &type))
 		return false;
 
-	if (!form_opt_choice(ctx, options, "word-order", ORDER_NAMES, ARRAY_COUNT(ORDER_NAMES), &order))
+	if (!form_opt_choice(ctx, options, "word-order", WORD_ORDER_NAMES, WORDS_COUNT, &order))
 		return false;
 
-	if (!form_opt_choice(ctx, options, "byte-order", BYTE_NAMES, ARRAY_COUNT(BYTE_NAMES), &bytes))
+	if (!form_opt_choice(ctx, options, "byte-order", BYTE_ORDER_NAMES, BYTES_COUNT, &bytes))
 		return false;
 
 	if (is_bit &&
 	    !form_is_absent(ctx, form_find(ctx, options, "byte-order")))
 		return form_fail(ctx, "coils and discrete inputs are single bits: remove (byte-order ...)");
 
-	point->type       = is_bit ? VT_BOOL : TYPE_VALUES[type];
+	point->type       = is_bit ? VT_BOOL : (value_type_t)type;
 	point->order      = (word_order_t)order;
 	point->byte_order = (byte_order_t)bytes;
 
@@ -810,9 +816,6 @@ parse_encoding(form_ctx_t* ctx, s7_pointer options, bool is_bit, point_t* point)
 	point->padding = padding == 1 ? ' ' : '\0';
 	return true;
 }
-
-/** @brief Point options that attach an action, indexed by action_event_t. */
-static const char* const ACTION_KEYS[] = { "on-read", "on-write" };
 
 static bool
 parse_point(form_ctx_t* ctx, s7_pointer item, device_t* dev, space_kind_t space)
@@ -873,18 +876,18 @@ parse_point(form_ctx_t* ctx, s7_pointer item, device_t* dev, space_kind_t space)
 		return form_fail(ctx, "%s: count %lld does not fit before address 65535",
 				 form_text(ctx, item), (long long)count);
 
-	for (u32 e = 0; e < ARRAY_COUNT(ACTION_KEYS); e++)
+	for (u32 e = 0; e < ACTION_EVENT_COUNT; e++)
 	{
-		s7_pointer found = form_find(ctx, options, ACTION_KEYS[e]);
+		s7_pointer found = form_find(ctx, options, ACTION_EVENT_NAMES[e]);
 
 		if (form_is_absent(ctx, found))
 			continue;
 		if (count != 1)
 			return form_fail(ctx, "%s: %s needs a single point (remove (count %lld))",
-					 form_text(ctx, item), ACTION_KEYS[e], (long long)count);
+					 form_text(ctx, item), ACTION_EVENT_NAMES[e], (long long)count);
 		if (point.type == VT_STRING)
 			return form_fail(ctx, "%s: %s is not valid on a string point",
-					 form_text(ctx, item), ACTION_KEYS[e]);
+					 form_text(ctx, item), ACTION_EVENT_NAMES[e]);
 		if (e == ACTION_ON_WRITE &&
 		    space != SPACE_COIL &&
 		    space != SPACE_HOLDING)
@@ -895,7 +898,7 @@ parse_point(form_ctx_t* ctx, s7_pointer item, device_t* dev, space_kind_t space)
 			return form_fail(ctx, "%s: on-write is not valid on a read-only point",
 					 form_text(ctx, item));
 		if (!s7_is_pair(s7_cdr(found)))
-			return form_fail(ctx, "%s: %s needs a body", form_text(ctx, item), ACTION_KEYS[e]);
+			return form_fail(ctx, "%s: %s needs a body", form_text(ctx, item), ACTION_EVENT_NAMES[e]);
 	}
 
 	for (s64 i = 0; i < count; i++)
@@ -913,9 +916,9 @@ parse_point(form_ctx_t* ctx, s7_pointer item, device_t* dev, space_kind_t space)
 		else
 			dev->points[dev->point_count - 1].note = shared;
 	}
-	for (u32 e = 0; e < ARRAY_COUNT(ACTION_KEYS); e++)
+	for (u32 e = 0; e < ACTION_EVENT_COUNT; e++)
 	{
-		s7_pointer found = form_find(ctx, options, ACTION_KEYS[e]);
+		s7_pointer found = form_find(ctx, options, ACTION_EVENT_NAMES[e]);
 
 		if (!form_is_absent(ctx, found) &&
 		    !config_action_defer(ctx, space, (u32)address, (action_event_t)e, s7_cdr(found)))
@@ -924,25 +927,25 @@ parse_point(form_ctx_t* ctx, s7_pointer item, device_t* dev, space_kind_t space)
 	return true;
 }
 
-static bool
+static inline bool
 parse_coil(form_ctx_t* ctx, s7_pointer item, device_t* dev)
 {
 	return parse_point(ctx, item, dev, SPACE_COIL);
 }
 
-static bool
+static inline bool
 parse_discrete(form_ctx_t* ctx, s7_pointer item, device_t* dev)
 {
 	return parse_point(ctx, item, dev, SPACE_DISCRETE);
 }
 
-static bool
+static inline bool
 parse_input(form_ctx_t* ctx, s7_pointer item, device_t* dev)
 {
 	return parse_point(ctx, item, dev, SPACE_INPUT);
 }
 
-static bool
+static inline bool
 parse_holding(form_ctx_t* ctx, s7_pointer item, device_t* dev)
 {
 	return parse_point(ctx, item, dev, SPACE_HOLDING);
@@ -1141,7 +1144,6 @@ parse_hex_bytes(form_ctx_t* ctx, s7_pointer value, const char* what, u8* out, u3
 static bool
 parse_custom_action(form_ctx_t* ctx, s7_pointer action, struct device_custom_case_t* c)
 {
-	static const char* const SPACES[] = { "coil", "discrete", "input", "holding" };
 	const char*	head = form_head_name(action);
 	long		len  = s7_list_length(ctx->sc, action);
 	u32		n    = 0;
@@ -1186,10 +1188,10 @@ parse_custom_action(form_ctx_t* ctx, s7_pointer action, struct device_custom_cas
 
 		c->action = CUSTOM_REGISTERS;
 		c->space  = SPACE_COUNT;
-		for (u32 i = 0; i < ARRAY_COUNT(SPACES); i++)
+		for (space_kind_t i = 0; i < SPACE_COUNT; i++)
 		{
-			if (strcmp(space, SPACES[i]) == 0)
-				c->space = (space_kind_t)i;
+			if (strcmp(space, space_name(i)) == 0)
+				c->space = i;
 		}
 		if (c->space == SPACE_COUNT)
 			return form_fail(ctx, "%s: the space must be coil, discrete, input or holding",
@@ -1276,7 +1278,7 @@ parse_function_code(form_ctx_t* ctx, s7_pointer item, device_t* dev)
 	return true;
 }
 
-static bool
+static inline bool
 parse_machine(form_ctx_t* ctx, s7_pointer item, device_t* dev)
 {
 	return config_machine_add(ctx, item, dev);
@@ -1326,7 +1328,7 @@ static const item_entry_t DEVICE_ITEMS[] = {
 	{ "machine",          parse_machine          },
 };
 
-static const item_entry_t*
+static inline const item_entry_t*
 find_item(const char* head)
 {
 	for (u32 i = 0; i < ARRAY_COUNT(DEVICE_ITEMS); i++)
@@ -1374,7 +1376,7 @@ check_lag_targets(form_ctx_t* ctx, const device_t* dev, u32 first)
 		if (target == DEVICE_MAX_POINTS)
 			return form_fail(ctx, "device '%s': %s %u: lag target %s %u is not the first address of a configured point",
 					 dev->name, space_name(point->space), point->address,
-					 SPACE_NAMES[point->model.target_space], point->model.target_address);
+					 space_name((space_kind_t)point->model.target_space), point->model.target_address);
 		if (target == i)
 			return form_fail(ctx, "device '%s': %s %u: a lag cannot follow itself",
 					 dev->name, space_name(point->space), point->address);

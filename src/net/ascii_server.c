@@ -27,7 +27,7 @@ enum
 	ASCII_INTERCHAR_TIMEOUT_MS = 1000,
 };
 
-static void
+static inline void
 ascii_consume(ascii_server_t* server, u32 n)
 {
 	if (n >= server->rx_len)
@@ -265,7 +265,7 @@ ascii_handle_revents(ascii_server_t* server, u32 revents, u64 now_ms)
 	return true;
 }
 
-static void
+static inline void
 ascii_log_startup(const ascii_server_options_t* options)
 {
 	LOG_INFO("ASCII listening on fd %d (%u device%s). Ctrl-C to stop.",

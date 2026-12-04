@@ -16,14 +16,14 @@ enum
 };
 
 /* Numeric types only: BOOL is a bit and STRING has its own calls. */
-static bool
+static inline bool
 numeric(mogbus_value_type_t type)
 {
 	return (unsigned)type <= MOGBUS_TYPE_F32 ||
 	       ((unsigned)type >= MOGBUS_TYPE_U64 && (unsigned)type <= MOGBUS_TYPE_F64);
 }
 
-static bool
+static inline bool
 orders_valid(mogbus_word_order_t word_order, mogbus_byte_order_t byte_order)
 {
 	return (unsigned)word_order <= MOGBUS_WORDS_LOW_FIRST &&

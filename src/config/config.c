@@ -55,7 +55,7 @@ config_server_defaults(config_server_t* srv)
 }
 
 #if WITH_TLS
-static bool
+static inline bool
 check_tls_path(form_ctx_t* ctx, const char* key, const char* value)
 {
 	if (!value[0])
@@ -198,20 +198,36 @@ parse_http(form_ctx_t* ctx, s7_pointer options, config_server_t* srv)
 	return true;
 }
 
+static const char* const TCP_KEYS[] = { "mode", "port", "bind", "seed", "idle-timeout-ms", "tls", "show-registers" };
+static const char* const UDP_KEYS[] = { "mode", "port", "bind", "seed", "show-registers" };
+static const char* const RTU_UDP_KEYS[] = { "mode", "port", "bind", "seed", "broadcast-execute", "show-registers" };
+static const char* const ASCII_TCP_KEYS[] = { "mode", "port", "bind", "seed", "idle-timeout-ms", "show-registers" };
+static const char* const RTU_TCP_KEYS[] = { "mode", "port", "bind", "seed", "idle-timeout-ms", "baud", "frame-gap-ms", "broadcast-execute", "show-registers" };
+static const char* const RTU_SERIAL_KEYS[] = { "mode", "seed", "baud", "frame-gap-ms", "strict-t15", "char-timing", "broadcast-execute", "parity", "stop-bits", "show-registers" };
+static const char* const ASCII_SERIAL_KEYS[] = { "mode", "seed", "baud", "data-bits", "parity", "stop-bits", "show-registers" };
+
+/** @brief The (server ...) keys each mode accepts; the host-only fd modes accept none. */
+static const struct
+{
+	const char* const*	keys;
+	u32			count;
+} MODE_KEYS[MODE_COUNT] = {
+	[MOGBUS_MODE_TCP]          = { TCP_KEYS,          ARRAY_COUNT(TCP_KEYS) },
+	[MOGBUS_MODE_UDP]          = { UDP_KEYS,          ARRAY_COUNT(UDP_KEYS) },
+	[MOGBUS_MODE_ASCII_UDP]    = { UDP_KEYS,          ARRAY_COUNT(UDP_KEYS) },
+	[MOGBUS_MODE_RTU_UDP]      = { RTU_UDP_KEYS,      ARRAY_COUNT(RTU_UDP_KEYS) },
+	[MOGBUS_MODE_ASCII_TCP]    = { ASCII_TCP_KEYS,    ARRAY_COUNT(ASCII_TCP_KEYS) },
+	[MOGBUS_MODE_RTU_TCP]      = { RTU_TCP_KEYS,      ARRAY_COUNT(RTU_TCP_KEYS) },
+	[MOGBUS_MODE_RTU_PTY]      = { RTU_SERIAL_KEYS,   ARRAY_COUNT(RTU_SERIAL_KEYS) },
+	[MOGBUS_MODE_RTU_DEVICE]   = { RTU_SERIAL_KEYS,   ARRAY_COUNT(RTU_SERIAL_KEYS) },
+	[MOGBUS_MODE_ASCII_PTY]    = { ASCII_SERIAL_KEYS, ARRAY_COUNT(ASCII_SERIAL_KEYS) },
+	[MOGBUS_MODE_ASCII_DEVICE] = { ASCII_SERIAL_KEYS, ARRAY_COUNT(ASCII_SERIAL_KEYS) },
+};
+
 static bool
 parse_server(form_ctx_t* ctx, s7_pointer form, config_server_t* srv)
 {
 	static const char* const keys[] = { "id", "mode", "path", "port", "bind", "seed", "idle-timeout-ms", "frame-gap-ms", "baud", "strict-t15", "char-timing", "broadcast-execute", "data-bits", "parity", "stop-bits", "tls", "http", "show-registers" };
-	static const char* const tcp_keys[] = { "mode", "port", "bind", "seed", "idle-timeout-ms", "tls", "show-registers" };
-	static const char* const udp_keys[] = { "mode", "port", "bind", "seed", "show-registers" };
-	static const char* const ascii_udp_keys[] = { "mode", "port", "bind", "seed", "show-registers" };
-	static const char* const rtu_udp_keys[] = { "mode", "port", "bind", "seed", "broadcast-execute", "show-registers" };
-	static const char* const ascii_tcp_keys[] = { "mode", "port", "bind", "seed", "idle-timeout-ms", "show-registers" };
-	static const char* const rtu_tcp_keys[] = { "mode", "port", "bind", "seed", "idle-timeout-ms", "baud", "frame-gap-ms", "broadcast-execute", "show-registers" };
-	static const char* const rtu_serial_keys[] = { "mode", "seed", "baud", "frame-gap-ms", "strict-t15", "char-timing", "broadcast-execute", "parity", "stop-bits", "show-registers" };
-	static const char* const ascii_keys[] = { "mode", "seed", "baud", "data-bits", "parity", "stop-bits", "show-registers" };
-	const char* const* allowed = NULL;
-	u32		allowed_count     = 0;
 	s7_pointer	options           = s7_cdr(form);
 	s64		port              = srv->port;
 	s64		seed              = srv->seed;
@@ -259,46 +275,6 @@ parse_server(form_ctx_t* ctx, s7_pointer form, config_server_t* srv)
 	if (!form_opt_string(ctx, options, "path", &path))
 		return false;
 
-	switch (mode)
-	{
-		case MOGBUS_MODE_TCP:
-			allowed = tcp_keys;
-			allowed_count = ARRAY_COUNT(tcp_keys);
-			break;
-		case MOGBUS_MODE_UDP:
-			allowed = udp_keys;
-			allowed_count = ARRAY_COUNT(udp_keys);
-			break;
-		case MOGBUS_MODE_ASCII_UDP:
-			allowed = ascii_udp_keys;
-			allowed_count = ARRAY_COUNT(ascii_udp_keys);
-			break;
-		case MOGBUS_MODE_RTU_UDP:
-			allowed = rtu_udp_keys;
-			allowed_count = ARRAY_COUNT(rtu_udp_keys);
-			break;
-		case MOGBUS_MODE_ASCII_TCP:
-			allowed = ascii_tcp_keys;
-			allowed_count = ARRAY_COUNT(ascii_tcp_keys);
-			break;
-		case MOGBUS_MODE_RTU_TCP:
-			allowed = rtu_tcp_keys;
-			allowed_count = ARRAY_COUNT(rtu_tcp_keys);
-			break;
-		case MOGBUS_MODE_RTU_PTY:
-		case MOGBUS_MODE_RTU_DEVICE:
-			allowed = rtu_serial_keys;
-			allowed_count = ARRAY_COUNT(rtu_serial_keys);
-			break;
-		case MOGBUS_MODE_ASCII_PTY:
-		case MOGBUS_MODE_ASCII_DEVICE:
-			allowed = ascii_keys;
-			allowed_count = ARRAY_COUNT(ascii_keys);
-			break;
-		case MOGBUS_MODE_RTU_FD:
-		case MOGBUS_MODE_ASCII_FD:
-			break;	/* host-only modes; MODE_CONFIG never yields them */
-	}
 	/* ASCII never executes broadcasts; call that out instead of relying on the
 	 * generic mode check below. */
 	if (mode_is(mode, MODE_ASCII) &&
@@ -317,9 +293,9 @@ parse_server(form_ctx_t* ctx, s7_pointer form, config_server_t* srv)
 		    strcmp(keys[i], "http") == 0 ||
 		    form_is_absent(ctx, form_find(ctx, options, keys[i])))
 			continue;
-		for (u32 j = 0; j < allowed_count; j++)
+		for (u32 j = 0; j < MODE_KEYS[mode].count; j++)
 		{
-			if (strcmp(keys[i], allowed[j]) != 0)
+			if (strcmp(keys[i], MODE_KEYS[mode].keys[j]) != 0)
 				continue;
 			supported = true;
 			break;
@@ -531,17 +507,22 @@ check_server_devices(form_ctx_t* ctx, const config_t* config)
 }
 
 /** @brief True for the addresses that listen on every interface. */
-static bool
+static inline bool
 bind_is_wildcard(const char* bind)
 {
 	return strcmp(bind, "0.0.0.0") == 0 || strcmp(bind, "::") == 0;
 }
 
+/** @brief What a listener binds. */
+enum listen_kind_t { LISTEN_TCP, LISTEN_UDP, LISTEN_SERIAL };
+
+/** @brief Listener kinds as the clash messages name them. */
+static const char* const LISTEN_NAMES[] = { [LISTEN_TCP] = "TCP", [LISTEN_UDP] = "UDP", [LISTEN_SERIAL] = "serial" };
+
 /** @brief One socket or serial device a server opens, for the clash check. */
 struct listener_t
 {
-	/** @brief What the listener binds. */
-	enum { LISTEN_TCP, LISTEN_UDP, LISTEN_SERIAL } kind;
+	enum listen_kind_t	kind;
 	const char*	bind;	/**< address, or the serial path */
 	u16		port;
 };
@@ -606,7 +587,7 @@ check_listener_clashes(form_ctx_t* ctx, const config_t* config)
 								 config->servers[a].id, config->servers[b].id, la[i].bind);
 					return form_fail(ctx, "servers '%s' and '%s' both listen on %s port %u (%s and %s)",
 							 config->servers[a].id, config->servers[b].id,
-							 la[i].kind == LISTEN_TCP ? "TCP" : "UDP", la[i].port,
+							 LISTEN_NAMES[la[i].kind], la[i].port,
 							 la[i].bind, lb[j].bind);
 				}
 			}

@@ -20,14 +20,14 @@ _Static_assert(sizeof(((os_addr_t*)0)->raw) >= sizeof(struct sockaddr_storage),
 	       "os_addr_t too small");
 _Static_assert(sizeof(os_socket_t) == sizeof(SOCKET), "os_socket_t is not a SOCKET");
 
-static int
+static inline int
 family_of(const os_addr_t* addr)
 {
 	return ((const struct sockaddr*)addr->raw)->sa_family;
 }
 
 /* Failure paths close the socket without losing the error the caller reports. */
-static os_socket_t
+static inline os_socket_t
 fail_close(SOCKET s)
 {
 	int saved = WSAGetLastError();
@@ -38,7 +38,7 @@ fail_close(SOCKET s)
 }
 
 /* Nonblocking and not inherited by child processes (the Winsock equivalent of SOCK_CLOEXEC). */
-static bool
+static inline bool
 prepare(SOCKET s)
 {
 	u_long on = 1;

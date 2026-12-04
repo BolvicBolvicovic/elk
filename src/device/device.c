@@ -15,12 +15,17 @@ space_is_bit(space_kind_t space)
 	return space == SPACE_COIL || space == SPACE_DISCRETE;
 }
 
+static const char* const SPACE_NAMES[SPACE_COUNT] = {
+	[SPACE_COIL]     = "coil",
+	[SPACE_DISCRETE] = "discrete",
+	[SPACE_INPUT]    = "input",
+	[SPACE_HOLDING]  = "holding",
+};
+
 const char*
 space_name(space_kind_t space)
 {
-	static const char* const names[SPACE_COUNT] = { "coil", "discrete", "input", "holding" };
-
-	return names[space];
+	return SPACE_NAMES[space];
 }
 
 const char*
@@ -124,7 +129,9 @@ device_new(arena_t* arena, u64 start_ms)
 bool
 point_is_timed(const point_t* point)
 {
-	return point->kind == POINT_RAMP || point->kind == POINT_MODEL || point->kind == POINT_CLOCK;
+	return point->kind == POINT_RAMP ||
+	       point->kind == POINT_MODEL ||
+	       point->kind == POINT_CLOCK;
 }
 
 u32
@@ -133,7 +140,7 @@ point_width(const point_t* point)
 	return point->type == VT_STRING ? point->length : value_width(point->type);
 }
 
-static void
+static inline void
 wall_refresh(device_t* dev)
 {
 	dev->wall_ms = dev->wall_fixed_ms != 0 ? dev->wall_fixed_ms : os_wall_ms();
@@ -152,14 +159,14 @@ clock_value(const point_t* point, s64 wall_ms)
 		return 0;
 	switch (point->clock_field)
 	{
-	case CLOCK_YEAR:	return c.year;
-	case CLOCK_MONTH:	return c.month;
-	case CLOCK_DAY:		return c.day;
-	case CLOCK_WEEKDAY:	return c.weekday;
-	case CLOCK_HOUR:	return c.hour;
-	case CLOCK_MINUTE:	return c.min;
-	case CLOCK_SECOND:	return c.sec;
-	default:		return 0;
+	case CLOCK_YEAR: { return c.year; } break;
+	case CLOCK_MONTH: { return c.month; } break;
+	case CLOCK_DAY: { return c.day; } break;
+	case CLOCK_WEEKDAY: { return c.weekday; } break;
+	case CLOCK_HOUR: { return c.hour; } break;
+	case CLOCK_MINUTE: { return c.min; } break;
+	case CLOCK_SECOND: { return c.sec; } break;
+	default: { return 0; } break;
 	}
 }
 
@@ -508,7 +515,7 @@ device_find_point(const device_t* dev, space_kind_t space, u32 address)
 }
 
 /** @brief True when [address, address+qty) is inside the table and fully defined. */
-static bool
+static inline bool
 range_is_defined(const space_t* space, u32 address, u32 qty)
 {
 	if (qty == 0 || address + qty > ADDRESS_SPACE_SIZE)
@@ -625,7 +632,8 @@ set_point(device_t* dev, space_kind_t space, u32 address, const val_t* in, bool 
 	u32		index = device_find_point(dev, space, address);
 	f64		value = 0;
 
-	if (index == DEVICE_MAX_POINTS || !in ||
+	if (index == DEVICE_MAX_POINTS ||
+	    !in ||
 	    dev->points[index].type == VT_STRING)
 		return false;
 	if (in->type != (space_is_bit(space) ? VAL_BOOL : VAL_NUM))
@@ -667,7 +675,8 @@ device_get_string(const device_t* dev, space_kind_t space, u32 address, char* ou
 
 	if (index == DEVICE_MAX_POINTS ||
 	    dev->points[index].type != VT_STRING ||
-	    !out || size == 0)
+	    !out ||
+	    size == 0)
 		return false;
 
 	point = &dev->points[index];
@@ -704,7 +713,7 @@ device_set_string(device_t* dev, space_kind_t space, u32 address, const char* te
 	return true;
 }
 
-static device_file_t*
+static inline device_file_t*
 find_file(const device_t* dev, u16 file_no)
 {
 	for (u32 i = 0; i < dev->file_count; i++)
@@ -853,7 +862,7 @@ device_write_file_records(device_t* dev, u16 file_no, u16 record, u16 length,
 	return true;
 }
 
-static device_fifo_t*
+static inline device_fifo_t*
 find_fifo(const device_t* dev, u16 address)
 {
 	for (u32 i = 0; i < dev->fifo_count; i++)
@@ -949,14 +958,16 @@ device_read_fifo(const device_t* dev, u16 address, u16* count, u16* out)
 	return true;
 }
 
-static device_canopen_object_t*
+static inline device_canopen_object_t*
 find_canopen_object(const device_t* dev, u8 node_id, u16 index, u8 subindex)
 {
 	for (u32 i = 0; i < dev->canopen_object_count; i++)
 	{
 		device_canopen_object_t* obj = &dev->canopen_objects[i];
 
-		if (obj->node_id == node_id && obj->index == index && obj->subindex == subindex)
+		if (obj->node_id == node_id &&
+		    obj->index == index &&
+		    obj->subindex == subindex)
 			return obj;
 	}
 	return NULL;

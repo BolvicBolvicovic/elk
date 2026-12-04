@@ -9,6 +9,18 @@ const PYODIDE_VERSION = '314.0.8';
 const LIB = '/mogbus/libmogbus.so';
 const FILE = 'node.py';
 
+// Reports every mogbus.Client to the page through _opened (set from JavaScript), so the graph
+// shows it with the node that runs it.
+const TRACK = `
+def _track(init):
+    def tracked(self, mode="tcp", host="127.0.0.1", port=None, *args, **kw):
+        init(self, mode, host, port, *args, **kw)
+        name = mode if isinstance(mode, str) else mogbus.Mode(mode).name.lower().replace("_", "-")
+        _opened(name, host, 1502 if port is None else port)
+    return tracked
+mogbus.Client.__init__ = _track(mogbus.Client.__init__)
+`;
+
 // A Python exception as an Error: its last traceback line, and the line in the node.
 function pyError(err) {
 	const lines = String(err.message).trim().split('\n');
@@ -18,19 +30,22 @@ function pyError(err) {
 	return e;
 }
 
-export async function loadPython(log) {
+// opened(mode, host, port) runs for each mogbus.Client a node creates (an AsyncClient makes one).
+export async function loadPython(log, stderr, opened) {
 	const url = globalThis.PYODIDE_URL ?? `https://cdn.jsdelivr.net/pyodide/v${PYODIDE_VERSION}/full/pyodide.mjs`;
 	const { loadPyodide } = await import(url);
 	const py = await loadPyodide({
 		indexURL: url.slice(0, url.lastIndexOf('/') + 1),
 		stdout: (t) => log('info', t),
-		stderr: (t) => log('warn', t),
+		stderr,
 	});
 	py.FS.mkdirTree('/mogbus/mogbus');
 	await Promise.all(['libmogbus.so', 'py/mogbus/__init__.py', 'py/mogbus/_lib.py', 'py/mogbus/core.py']
 		.map(async (f) => py.FS.writeFile(`/mogbus/${f.replace('py/', '')}`, await fetchBytes(f))));
 	const g = py.globals;
 	py.runPython(`import os, sys\nos.environ["MOGBUS_LIB"] = "${LIB}"\nsys.path.insert(0, "/mogbus")\nimport mogbus\nctx = None`);
+	g.set('_opened', opened);
+	py.runPython(TRACK);
 
 	// The library's functions as the main module names them (_mogbus_create), over Pyodide's heap.
 	const lib = py._module.LDSO.loadedLibsByName[LIB].exports;

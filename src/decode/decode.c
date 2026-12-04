@@ -14,6 +14,7 @@
 #include "modbus/mei_canopen.h"
 #include "modbus/pdu.h"
 #include "modbus/rtu.h"
+#include "vlib/macros.h"
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
@@ -21,6 +22,7 @@
 typedef struct dec_t dec_t;
 typedef struct cur_t cur_t;
 typedef enum dir_t dir_t;
+typedef struct canopen_error_name_t canopen_error_name_t;
 
 #define DEC_DEPTH	12
 #define DEC_MSGS	8
@@ -32,6 +34,7 @@ enum dir_t
 	DIR_REQUEST,
 	DIR_RESPONSE,
 	DIR_UNKNOWN,	/**< a function code mogbus does not define: the payload stays raw */
+	DIR_COUNT,
 };
 
 /** @brief The output writer, and the problems found while decoding one frame. */
@@ -104,7 +107,7 @@ put(dec_t* d, const char* fmt, ...)
 		d->len += (u32)n;
 }
 
-static void
+static inline void
 indent(dec_t* d)
 {
 	for (u32 i = 0; i < d->depth; i++)
@@ -193,7 +196,7 @@ w_str(dec_t* d, const char* key, const char* s)
 	}
 }
 
-static void
+static inline void
 w_bool(dec_t* d, const char* key, bool v)
 {
 	if (d->mute)
@@ -355,7 +358,7 @@ flush_msgs(dec_t* d)
 
 /* ---- cursor ---- */
 
-static u32
+static inline u32
 left(const cur_t* c)
 {
 	return c->n - c->pos;
@@ -438,118 +441,169 @@ finish(dec_t* d, cur_t* c, const char* what)
 
 /* ---- names ---- */
 
-static const char*
+static const char* const FC_NAMES[FC_ENCAPSULATED_INTERFACE_TRANSPORT + 1] = {
+	[FC_READ_COILS]                       = "Read Coils",
+	[FC_READ_DISCRETE_INPUTS]             = "Read Discrete Inputs",
+	[FC_READ_HOLDING_REGISTERS]           = "Read Holding Registers",
+	[FC_READ_INPUT_REGISTERS]             = "Read Input Registers",
+	[FC_WRITE_SINGLE_COIL]                = "Write Single Coil",
+	[FC_WRITE_SINGLE_REGISTER]            = "Write Single Register",
+	[FC_READ_EXCEPTION_STATUS]            = "Read Exception Status",
+	[FC_DIAGNOSTICS]                      = "Diagnostics",
+	[FC_GET_COM_EVENT_COUNTER]            = "Get Comm Event Counter",
+	[FC_GET_COM_EVENT_LOG]                = "Get Comm Event Log",
+	[FC_WRITE_MULTIPLE_COILS]             = "Write Multiple Coils",
+	[FC_WRITE_MULTIPLE_REGISTERS]         = "Write Multiple Registers",
+	[FC_REPORT_SERVER_ID]                 = "Report Server ID",
+	[FC_READ_FILE_RECORD]                 = "Read File Record",
+	[FC_WRITE_FILE_RECORD]                = "Write File Record",
+	[FC_MASK_WRITE_REGISTER]              = "Mask Write Register",
+	[FC_READ_WRITE_MULTIPLE_REGISTERS]    = "Read/Write Multiple Registers",
+	[FC_READ_FIFO_QUEUE]                  = "Read FIFO Queue",
+	[FC_ENCAPSULATED_INTERFACE_TRANSPORT] = "Encapsulated Interface Transport",
+};
+
+static const char* const EXCEPTION_NAMES[EXC_GATEWAY_TARGET_FAILED + 1] = {
+	[EXC_ILLEGAL_FUNCTION]         = "Illegal Function",
+	[EXC_ILLEGAL_DATA_ADDRESS]     = "Illegal Data Address",
+	[EXC_ILLEGAL_DATA_VALUE]       = "Illegal Data Value",
+	[EXC_SLAVE_DEVICE_FAILURE]     = "Slave Device Failure",
+	[EXC_ACKNOWLEDGE]              = "Acknowledge",
+	[EXC_SLAVE_DEVICE_BUSY]        = "Slave Device Busy",
+	[EXC_NEGATIVE_ACKNOWLEDGE]     = "Negative Acknowledge",
+	[EXC_MEMORY_PARITY_ERROR]      = "Memory Parity Error",
+	[0x09]                         = "reserved",
+	[EXC_GATEWAY_PATH_UNAVAILABLE] = "Gateway Path Unavailable",
+	[EXC_GATEWAY_TARGET_FAILED]    = "Gateway Target Device Failed to Respond",
+};
+
+static const char* const DIAG_NAMES[DIAG_SUB_CLEAR_OVERRUN_COUNTER_AND_FLAG + 1] = {
+	[DIAG_SUB_RETURN_QUERY_DATA]                = "Return Query Data",
+	[DIAG_SUB_RESTART_COMMUNICATIONS]           = "Restart Communications Option",
+	[DIAG_SUB_READ_DIAGNOSTIC_REGISTER]         = "Return Diagnostic Register",
+	[DIAG_SUB_CHANGE_ASCII_DELIMITER]           = "Change ASCII Input Delimiter",
+	[DIAG_SUB_LISTEN_ONLY_MODE]                 = "Force Listen Only Mode",
+	[DIAG_SUB_CLEAR_COUNTERS]                   = "Clear Counters and Diagnostic Register",
+	[DIAG_SUB_RETURN_BUS_MESSAGE_COUNT]         = "Return Bus Message Count",
+	[DIAG_SUB_RETURN_BUS_COMM_ERROR_COUNT]      = "Return Bus Communication Error Count",
+	[DIAG_SUB_RETURN_BUS_EXCEPTION_ERROR_COUNT] = "Return Bus Exception Error Count",
+	[DIAG_SUB_RETURN_SLAVE_MESSAGE_COUNT]       = "Return Server Message Count",
+	[DIAG_SUB_RETURN_SLAVE_NO_RESPONSE_COUNT]   = "Return Server No Response Count",
+	[DIAG_SUB_RETURN_SLAVE_NAK_COUNT]           = "Return Server NAK Count",
+	[DIAG_SUB_RETURN_SLAVE_BUSY_COUNT]          = "Return Server Busy Count",
+	[DIAG_SUB_RETURN_BUS_CHAR_OVERRUN_COUNT]    = "Return Bus Character Overrun Count",
+	[DIAG_SUB_CLEAR_OVERRUN_COUNTER_AND_FLAG]   = "Clear Overrun Counter and Flag",
+};
+
+static const char* const MEI_NAMES[MEI_TYPE_READ_DEVICE_ID + 1] = {
+	[MEI_TYPE_CANOPEN]        = "CANopen General Reference",
+	[MEI_TYPE_READ_DEVICE_ID] = "Read Device Identification",
+};
+
+static const char* const OBJECT_NAMES[DEVICE_ID_STANDARD_COUNT] = {
+	[DEVICE_ID_VENDOR_NAME]             = "VendorName",
+	[DEVICE_ID_PRODUCT_CODE]            = "ProductCode",
+	[DEVICE_ID_MAJOR_MINOR_REVISION]    = "MajorMinorRevision",
+	[DEVICE_ID_VENDOR_URL]              = "VendorUrl",
+	[DEVICE_ID_PRODUCT_NAME]            = "ProductName",
+	[DEVICE_ID_MODEL_NAME]              = "ModelName",
+	[DEVICE_ID_USER_APPLICATION_NAME]   = "UserApplicationName",
+};
+
+/** @brief Read Device Identification access codes. */
+static const char* const READ_DEVICE_ID_CODES[5] = {
+	[1] = "basic stream",
+	[2] = "regular stream",
+	[3] = "extended stream",
+	[4] = "individual object",
+};
+
+/** @brief Read Device Identification conformity levels. */
+static const char* const CONFORMITY_LEVELS[0x84] = {
+	[0x01] = "basic, stream",
+	[0x02] = "regular, stream",
+	[0x03] = "extended, stream",
+	[0x81] = "basic, stream and individual",
+	[0x82] = "regular, stream and individual",
+	[0x83] = "extended, stream and individual",
+};
+
+/** @brief One CANopen service error code and its text. */
+struct canopen_error_name_t
+{
+	u32		code;
+	const char*	name;
+};
+
+static const canopen_error_name_t CANOPEN_ERROR_NAMES[] = {
+	{ CANOPEN_ERR_OBJECT_NOT_FOUND,      "object does not exist" },
+	{ CANOPEN_ERR_INVALID_COUNT,         "invalid count or length" },
+	{ CANOPEN_ERR_LENGTH_TOO_HIGH,       "length exceeds the object" },
+	{ CANOPEN_ERR_ACCESS_REFUSED,        "access refused" },
+	{ CANOPEN_ERR_RESPONSE_TOO_LARGE,    "response too large" },
+	{ CANOPEN_ERR_SERVICE_NOT_SUPPORTED, "service not supported" },
+};
+
+/** @brief The two failure kinds of a CANopen extended exception. */
+static const char* const CANOPEN_FAILURES[0xCF] = {
+	[0xAE] = "unsupported option",
+	[0xCE] = "service failure",
+};
+
+static const char* const DIR_NAMES[DIR_COUNT] = {
+	[DIR_REQUEST]  = "request",
+	[DIR_RESPONSE] = "response",
+	[DIR_UNKNOWN]  = "unknown",
+};
+
+static const char* const FRAMING_NAMES[DECODE_FRAMING_ASCII + 1] = {
+	[DECODE_FRAMING_MBAP]  = "mbap",
+	[DECODE_FRAMING_RTU]   = "rtu",
+	[DECODE_FRAMING_ASCII] = "ascii",
+};
+
+/** @brief Why the auto-detection picked a framing when exactly one validates. */
+static const char* const FRAMING_REASONS[DECODE_FRAMING_ASCII + 1] = {
+	[DECODE_FRAMING_MBAP]  = "protocol id is 0 and the length field matches",
+	[DECODE_FRAMING_RTU]   = "the CRC matches",
+	[DECODE_FRAMING_ASCII] = "starts with ':' and the LRC matches",
+};
+
+/** @brief `table[index]` of a sparse name table, or `fallback` when out of range or unnamed. */
+#define NAME_OR(table, index, fallback) \
+	((u32)(index) < ARRAY_COUNT(table) && (table)[index] ? (table)[index] : (fallback))
+
+static inline const char*
 fc_name(u8 fc)
 {
-	switch (fc)
-	{
-		case FC_READ_COILS                    : return "Read Coils";
-		case FC_READ_DISCRETE_INPUTS          : return "Read Discrete Inputs";
-		case FC_READ_HOLDING_REGISTERS        : return "Read Holding Registers";
-		case FC_READ_INPUT_REGISTERS          : return "Read Input Registers";
-		case FC_WRITE_SINGLE_COIL             : return "Write Single Coil";
-		case FC_WRITE_SINGLE_REGISTER         : return "Write Single Register";
-		case FC_READ_EXCEPTION_STATUS         : return "Read Exception Status";
-		case FC_DIAGNOSTICS                   : return "Diagnostics";
-		case FC_GET_COM_EVENT_COUNTER         : return "Get Comm Event Counter";
-		case FC_GET_COM_EVENT_LOG             : return "Get Comm Event Log";
-		case FC_WRITE_MULTIPLE_COILS          : return "Write Multiple Coils";
-		case FC_WRITE_MULTIPLE_REGISTERS      : return "Write Multiple Registers";
-		case FC_REPORT_SERVER_ID              : return "Report Server ID";
-		case FC_READ_FILE_RECORD              : return "Read File Record";
-		case FC_WRITE_FILE_RECORD             : return "Write File Record";
-		case FC_MASK_WRITE_REGISTER           : return "Mask Write Register";
-		case FC_READ_WRITE_MULTIPLE_REGISTERS : return "Read/Write Multiple Registers";
-		case FC_READ_FIFO_QUEUE               : return "Read FIFO Queue";
-		case FC_ENCAPSULATED_INTERFACE_TRANSPORT: return "Encapsulated Interface Transport";
-		default:
-			if ((fc >= 65 && fc <= 72) ||
-			    (fc >= 100 && fc <= 110))
-				return "user-defined";
-			return "unknown";
-	}
+	if ((fc >= 65 && fc <= 72) ||
+	    (fc >= 100 && fc <= 110))
+		return "user-defined";
+	return NAME_OR(FC_NAMES, fc, "unknown");
 }
 
-static const char*
-exception_name(u8 code)
-{
-	switch (code)
-	{
-		case EXC_ILLEGAL_FUNCTION         : return "Illegal Function";
-		case EXC_ILLEGAL_DATA_ADDRESS     : return "Illegal Data Address";
-		case EXC_ILLEGAL_DATA_VALUE       : return "Illegal Data Value";
-		case EXC_SLAVE_DEVICE_FAILURE     : return "Slave Device Failure";
-		case EXC_ACKNOWLEDGE              : return "Acknowledge";
-		case EXC_SLAVE_DEVICE_BUSY        : return "Slave Device Busy";
-		case EXC_NEGATIVE_ACKNOWLEDGE     : return "Negative Acknowledge";
-		case EXC_MEMORY_PARITY_ERROR      : return "Memory Parity Error";
-		case 0x09                         : return "reserved";
-		case EXC_GATEWAY_PATH_UNAVAILABLE : return "Gateway Path Unavailable";
-		case EXC_GATEWAY_TARGET_FAILED    : return "Gateway Target Device Failed to Respond";
-		default                           : return "unknown";
-	}
-}
-
-static const char*
-diag_name(u16 sub_function)
-{
-	switch (sub_function)
-	{
-		case DIAG_SUB_RETURN_QUERY_DATA                : return "Return Query Data";
-		case DIAG_SUB_RESTART_COMMUNICATIONS           : return "Restart Communications Option";
-		case DIAG_SUB_READ_DIAGNOSTIC_REGISTER         : return "Return Diagnostic Register";
-		case DIAG_SUB_CHANGE_ASCII_DELIMITER           : return "Change ASCII Input Delimiter";
-		case DIAG_SUB_LISTEN_ONLY_MODE                 : return "Force Listen Only Mode";
-		case DIAG_SUB_CLEAR_COUNTERS                   : return "Clear Counters and Diagnostic Register";
-		case DIAG_SUB_RETURN_BUS_MESSAGE_COUNT         : return "Return Bus Message Count";
-		case DIAG_SUB_RETURN_BUS_COMM_ERROR_COUNT      : return "Return Bus Communication Error Count";
-		case DIAG_SUB_RETURN_BUS_EXCEPTION_ERROR_COUNT : return "Return Bus Exception Error Count";
-		case DIAG_SUB_RETURN_SLAVE_MESSAGE_COUNT       : return "Return Server Message Count";
-		case DIAG_SUB_RETURN_SLAVE_NO_RESPONSE_COUNT   : return "Return Server No Response Count";
-		case DIAG_SUB_RETURN_SLAVE_NAK_COUNT           : return "Return Server NAK Count";
-		case DIAG_SUB_RETURN_SLAVE_BUSY_COUNT          : return "Return Server Busy Count";
-		case DIAG_SUB_RETURN_BUS_CHAR_OVERRUN_COUNT    : return "Return Bus Character Overrun Count";
-		case DIAG_SUB_CLEAR_OVERRUN_COUNTER_AND_FLAG   : return "Clear Overrun Counter and Flag";
-		default                                        : return "unknown";
-	}
-}
-
-static const char*
-mei_name(u8 type)
-{
-	switch (type)
-	{
-		case MEI_TYPE_READ_DEVICE_ID : return "Read Device Identification";
-		case MEI_TYPE_CANOPEN        : return "CANopen General Reference";
-		default                      : return "unknown";
-	}
-}
-
-static const char*
+static inline const char*
 object_name(u8 id)
 {
-	static const char* const names[] = {
-		"VendorName", "ProductCode", "MajorMinorRevision", "VendorUrl", "ProductName",
-		"ModelName", "UserApplicationName",
-	};
-
-	if (id < sizeof(names) / sizeof(names[0]))
-		return names[id];
-	return id >= 0x80 ? "private" : "reserved";
+	return NAME_OR(OBJECT_NAMES, id, id >= 0x80 ? "private" : "reserved");
 }
 
-static const char*
+static inline const char*
 event_name(u8 event)
 {
-	if (event == 0x00)
-		return "communications restart";
-	if (event == 0x04)
-		return "entered listen only mode";
-	if (event & BIT7)
-		return "receive event";
-	if (event & BIT6)
-		return "send event";
-	return "unknown";
+	switch (event)
+	{
+	case 0x00: { return "communications restart"; } break;
+	case 0x04: { return "entered listen only mode"; } break;
+	default:
+	{
+		if (event & BIT7)
+			return "receive event";
+		if (event & BIT6)
+			return "send event";
+		return "unknown";
+	} break;
+	}
 }
 
 /* ---- PDU: requests ---- */
@@ -677,14 +731,12 @@ canopen(dec_t* d, cur_t* c, bool response)
 static void
 read_device_id(dec_t* d, cur_t* c, bool response)
 {
-	static const char* const codes[] = { "basic stream", "regular stream", "extended stream",
-					     "individual object" };
 	u32 code;
 
 	if (!need(d, c, 1, "read_device_id_code"))
 		return;
 	code = c->p[c->pos];
-	rd(d, c, "read_device_id_code", 1, true, code >= 1 && code <= 4 ? codes[code - 1] : "unknown");
+	rd(d, c, "read_device_id_code", 1, true, NAME_OR(READ_DEVICE_ID_CODES, code, "unknown"));
 	if (!response)
 	{
 		u32 id = rd(d, c, "object_id", 1, true, NULL);
@@ -698,13 +750,7 @@ read_device_id(dec_t* d, cur_t* c, bool response)
 		u32	more;
 		u32	count;
 
-		rd(d, c, "conformity_level", 1, true,
-		   level == 0x01 ? "basic, stream" :
-		   level == 0x02 ? "regular, stream" :
-		   level == 0x03 ? "extended, stream" :
-		   level == 0x81 ? "basic, stream and individual" :
-		   level == 0x82 ? "regular, stream and individual" :
-		   level == 0x83 ? "extended, stream and individual" : "unknown");
+		rd(d, c, "conformity_level", 1, true, NAME_OR(CONFORMITY_LEVELS, level, "unknown"));
 		more = rd(d, c, "more_follows", 1, true, NULL);
 		rd(d, c, "next_object_id", 1, true, NULL);
 		count = rd(d, c, "number_of_objects", 1, false, NULL);
@@ -743,160 +789,150 @@ decode_request(dec_t* d, cur_t* c, u8 fc)
 {
 	switch (fc)
 	{
-		case FC_READ_COILS:
-		case FC_READ_DISCRETE_INPUTS:
-			req_read(d, c, MB_MAX_READ_BITS);
-			break;
-		case FC_READ_HOLDING_REGISTERS:
-		case FC_READ_INPUT_REGISTERS:
-			req_read(d, c, MB_MAX_READ_REGISTERS);
-			break;
-		case FC_WRITE_SINGLE_COIL:
-		{
-			u32 value;
+	case FC_READ_COILS:
+	case FC_READ_DISCRETE_INPUTS: { req_read(d, c, MB_MAX_READ_BITS); } break;
+	case FC_READ_HOLDING_REGISTERS:
+	case FC_READ_INPUT_REGISTERS: { req_read(d, c, MB_MAX_READ_REGISTERS); } break;
+	case FC_WRITE_SINGLE_COIL:
+	{
+		u32 value;
 
-			rd(d, c, "address", 2, true, NULL);
-			value = rd(d, c, "value", 2, true,
-				   c->pos + 2 <= c->n ? (get_be16(c->p + c->pos) == 0xFF00 ? "ON" :
-					get_be16(c->p + c->pos) == 0 ? "OFF" : "invalid") : NULL);
-			if (!c->bad &&
-			    value != 0xFF00 &&
-			    value != 0)
-				msg(d, false, "coil value 0x%04X is neither FF00 nor 0000", value);
-			break;
-		}
-		case FC_WRITE_SINGLE_REGISTER:
-			rd(d, c, "address", 2, true, NULL);
-			rd(d, c, "value", 2, true, NULL);
-			break;
-		case FC_READ_EXCEPTION_STATUS:
-		case FC_GET_COM_EVENT_COUNTER:
-		case FC_GET_COM_EVENT_LOG:
-		case FC_REPORT_SERVER_ID:
-			break;
-		case FC_DIAGNOSTICS:
-		{
-			u32 sf = rd(d, c, "sub_function", 2, true, NULL);
+		rd(d, c, "address", 2, true, NULL);
+		value = rd(d, c, "value", 2, true,
+			   c->pos + 2 <= c->n ? (get_be16(c->p + c->pos) == 0xFF00 ? "ON" :
+				get_be16(c->p + c->pos) == 0 ? "OFF" : "invalid") : NULL);
+		if (!c->bad &&
+		    value != 0xFF00 &&
+		    value != 0)
+			msg(d, false, "coil value 0x%04X is neither FF00 nor 0000", value);
+	} break;
+	case FC_WRITE_SINGLE_REGISTER:
+	{
+		rd(d, c, "address", 2, true, NULL);
+		rd(d, c, "value", 2, true, NULL);
+	} break;
+	case FC_READ_EXCEPTION_STATUS:
+	case FC_GET_COM_EVENT_COUNTER:
+	case FC_GET_COM_EVENT_LOG:
+	case FC_REPORT_SERVER_ID: {} break;
+	case FC_DIAGNOSTICS:
+	{
+		u32 sf = rd(d, c, "sub_function", 2, true, NULL);
 
-			if (c->bad)
-				break;
-			w_str(d, "sub_function_text", diag_name((u16)sf));
-			rd(d, c, "data", 2, true,
-			   sf == DIAG_SUB_RESTART_COMMUNICATIONS && c->pos + 2 <= c->n &&
-			   get_be16(c->p + c->pos) == 0xFF00 ? "clear the event log" : NULL);
+		if (c->bad)
 			break;
-		}
-		case FC_WRITE_MULTIPLE_COILS:
-		{
-			u32		quantity;
-			u32		byte_count;
-			u32		got;
-			const u8*	data;
+		w_str(d, "sub_function_text", NAME_OR(DIAG_NAMES, sf, "unknown"));
+		rd(d, c, "data", 2, true,
+		   sf == DIAG_SUB_RESTART_COMMUNICATIONS && c->pos + 2 <= c->n &&
+		   get_be16(c->p + c->pos) == 0xFF00 ? "clear the event log" : NULL);
+	} break;
+	case FC_WRITE_MULTIPLE_COILS:
+	{
+		u32		quantity;
+		u32		byte_count;
+		u32		got;
+		const u8*	data;
 
-			rd(d, c, "address", 2, true, NULL);
-			quantity   = rd(d, c, "quantity", 2, false, NULL);
-			byte_count = rd(d, c, "byte_count", 1, false, NULL);
-			if (c->bad)
-				break;
-			data = grab(d, c, byte_count, &got, "the coil data");
-			w_hex(d, "data", data, got);
-			w_bits(d, "coils", data, quantity < got * 8 ? quantity : got * 8);
-			if (quantity == 0 ||
-			    quantity > MB_MAX_WRITE_BITS)
-				msg(d, false, "quantity %u is outside 1..%u", quantity, MB_MAX_WRITE_BITS);
-			else if (byte_count != (quantity + 7) / 8)
-				msg(d, false, "byte count %u does not match quantity %u (%u expected)", byte_count,
-				    quantity, (quantity + 7) / 8);
+		rd(d, c, "address", 2, true, NULL);
+		quantity   = rd(d, c, "quantity", 2, false, NULL);
+		byte_count = rd(d, c, "byte_count", 1, false, NULL);
+		if (c->bad)
 			break;
-		}
-		case FC_WRITE_MULTIPLE_REGISTERS:
-		{
-			u32		quantity;
-			u32		byte_count;
-			u32		got;
-			const u8*	data;
+		data = grab(d, c, byte_count, &got, "the coil data");
+		w_hex(d, "data", data, got);
+		w_bits(d, "coils", data, quantity < got * 8 ? quantity : got * 8);
+		if (quantity == 0 ||
+		    quantity > MB_MAX_WRITE_BITS)
+			msg(d, false, "quantity %u is outside 1..%u", quantity, MB_MAX_WRITE_BITS);
+		else if (byte_count != (quantity + 7) / 8)
+			msg(d, false, "byte count %u does not match quantity %u (%u expected)", byte_count,
+			    quantity, (quantity + 7) / 8);
+	} break;
+	case FC_WRITE_MULTIPLE_REGISTERS:
+	{
+		u32		quantity;
+		u32		byte_count;
+		u32		got;
+		const u8*	data;
 
-			rd(d, c, "address", 2, true, NULL);
-			quantity   = rd(d, c, "quantity", 2, false, NULL);
-			byte_count = rd(d, c, "byte_count", 1, false, NULL);
-			if (c->bad)
-				break;
-			data = grab(d, c, byte_count, &got, "the register data");
-			w_regs(d, "values", data, got);
-			if (quantity == 0 ||
-			    quantity > MB_MAX_WRITE_REGISTERS)
-				msg(d, false, "quantity %u is outside 1..%u", quantity, MB_MAX_WRITE_REGISTERS);
-			else if (byte_count != quantity * 2)
-				msg(d, false, "byte count %u does not match quantity %u (%u expected)", byte_count,
-				    quantity, quantity * 2);
+		rd(d, c, "address", 2, true, NULL);
+		quantity   = rd(d, c, "quantity", 2, false, NULL);
+		byte_count = rd(d, c, "byte_count", 1, false, NULL);
+		if (c->bad)
 			break;
-		}
-		case FC_READ_FILE_RECORD:
-			file_records(d, c, false, "sub_requests");
-			break;
-		case FC_WRITE_FILE_RECORD:
-			file_records(d, c, true, "sub_requests");
-			break;
-		case FC_MASK_WRITE_REGISTER:
-			rd(d, c, "address", 2, true, NULL);
-			rd(d, c, "and_mask", 2, true, NULL);
-			rd(d, c, "or_mask", 2, true, NULL);
-			break;
-		case FC_READ_WRITE_MULTIPLE_REGISTERS:
-		{
-			u32		read_quantity;
-			u32		write_quantity;
-			u32		byte_count;
-			u32		got;
-			const u8*	data;
+		data = grab(d, c, byte_count, &got, "the register data");
+		w_regs(d, "values", data, got);
+		if (quantity == 0 ||
+		    quantity > MB_MAX_WRITE_REGISTERS)
+			msg(d, false, "quantity %u is outside 1..%u", quantity, MB_MAX_WRITE_REGISTERS);
+		else if (byte_count != quantity * 2)
+			msg(d, false, "byte count %u does not match quantity %u (%u expected)", byte_count,
+			    quantity, quantity * 2);
+	} break;
+	case FC_READ_FILE_RECORD: { file_records(d, c, false, "sub_requests"); } break;
+	case FC_WRITE_FILE_RECORD: { file_records(d, c, true, "sub_requests"); } break;
+	case FC_MASK_WRITE_REGISTER:
+	{
+		rd(d, c, "address", 2, true, NULL);
+		rd(d, c, "and_mask", 2, true, NULL);
+		rd(d, c, "or_mask", 2, true, NULL);
+	} break;
+	case FC_READ_WRITE_MULTIPLE_REGISTERS:
+	{
+		u32		read_quantity;
+		u32		write_quantity;
+		u32		byte_count;
+		u32		got;
+		const u8*	data;
 
-			rd(d, c, "read_address", 2, true, NULL);
-			read_quantity = rd(d, c, "read_quantity", 2, false, NULL);
-			rd(d, c, "write_address", 2, true, NULL);
-			write_quantity = rd(d, c, "write_quantity", 2, false, NULL);
-			byte_count     = rd(d, c, "write_byte_count", 1, false, NULL);
-			if (c->bad)
-				break;
-			data = grab(d, c, byte_count, &got, "the register data");
-			w_regs(d, "values", data, got);
-			if (read_quantity == 0 ||
-			    read_quantity > MB_MAX_READ_REGISTERS ||
-			    write_quantity == 0 ||
-			    write_quantity > 121 ||
-			    byte_count != write_quantity * 2)
-				msg(d, false, "quantities %u/%u or byte count %u are out of range", read_quantity,
-				    write_quantity, byte_count);
+		rd(d, c, "read_address", 2, true, NULL);
+		read_quantity = rd(d, c, "read_quantity", 2, false, NULL);
+		rd(d, c, "write_address", 2, true, NULL);
+		write_quantity = rd(d, c, "write_quantity", 2, false, NULL);
+		byte_count     = rd(d, c, "write_byte_count", 1, false, NULL);
+		if (c->bad)
 			break;
-		}
-		case FC_READ_FIFO_QUEUE:
-			rd(d, c, "fifo_address", 2, true, NULL);
-			break;
-		case FC_ENCAPSULATED_INTERFACE_TRANSPORT:
-		{
-			u32 mei;
+		data = grab(d, c, byte_count, &got, "the register data");
+		w_regs(d, "values", data, got);
+		if (read_quantity == 0 ||
+		    read_quantity > MB_MAX_READ_REGISTERS ||
+		    write_quantity == 0 ||
+		    write_quantity > 121 ||
+		    byte_count != write_quantity * 2)
+			msg(d, false, "quantities %u/%u or byte count %u are out of range", read_quantity,
+			    write_quantity, byte_count);
+	} break;
+	case FC_READ_FIFO_QUEUE: { rd(d, c, "fifo_address", 2, true, NULL); } break;
+	case FC_ENCAPSULATED_INTERFACE_TRANSPORT:
+	{
+		u32 mei;
 
-			if (!need(d, c, 1, "mei_type"))
-				break;
-			mei = rd(d, c, "mei_type", 1, true, mei_name(c->p[c->pos]));
-			if (mei == MEI_TYPE_READ_DEVICE_ID)
-				read_device_id(d, c, false);
-			else if (mei == MEI_TYPE_CANOPEN)
-				canopen(d, c, false);
-			else if (left(c) > 0)
+		if (!need(d, c, 1, "mei_type"))
+			break;
+		mei = rd(d, c, "mei_type", 1, true, NAME_OR(MEI_NAMES, c->p[c->pos], "unknown"));
+		switch (mei)
+		{
+		case MEI_TYPE_READ_DEVICE_ID: { read_device_id(d, c, false); } break;
+		case MEI_TYPE_CANOPEN: { canopen(d, c, false); } break;
+		default:
+		{
+			if (left(c) > 0)
 			{
 				w_hex(d, "data", c->p + c->pos, left(c));
 				c->pos = c->n;
 				msg(d, false, "MEI type 0x%02X is not supported", mei);
 			}
-			break;
+		} break;
 		}
-		default:
-			if (left(c) > 0)
-			{
-				w_hex(d, "data", c->p + c->pos, left(c));
-				c->pos = c->n;
-			}
-			break;
+	} break;
+	default:
+	{
+		if (left(c) > 0)
+		{
+			w_hex(d, "data", c->p + c->pos, left(c));
+			c->pos = c->n;
+		}
+	} break;
 	}
 	finish(d, c, "the request");
 }
@@ -940,196 +976,189 @@ decode_response(dec_t* d, cur_t* c, u8 fc)
 {
 	switch (fc)
 	{
-		case FC_READ_COILS:
-		case FC_READ_DISCRETE_INPUTS:
-			resp_bit_data(d, c);
+	case FC_READ_COILS:
+	case FC_READ_DISCRETE_INPUTS: { resp_bit_data(d, c); } break;
+	case FC_READ_HOLDING_REGISTERS:
+	case FC_READ_INPUT_REGISTERS: { resp_register_data(d, c, "values"); } break;
+	case FC_WRITE_SINGLE_COIL:
+	case FC_WRITE_SINGLE_REGISTER:
+	{
+		rd(d, c, "address", 2, true, NULL);
+		rd(d, c, "value", 2, true, NULL);
+	} break;
+	case FC_READ_EXCEPTION_STATUS: { rd(d, c, "output_data", 1, true, NULL); } break;
+	case FC_DIAGNOSTICS:
+	{
+		u32 sf = rd(d, c, "sub_function", 2, true, NULL);
+
+		if (c->bad)
 			break;
-		case FC_READ_HOLDING_REGISTERS:
-		case FC_READ_INPUT_REGISTERS:
-			resp_register_data(d, c, "values");
+		w_str(d, "sub_function_text", NAME_OR(DIAG_NAMES, sf, "unknown"));
+		rd(d, c, "data", 2, true, NULL);
+	} break;
+	case FC_GET_COM_EVENT_COUNTER:
+	{
+		rd(d, c, "status", 2, true, c->pos + 2 <= c->n ?
+		   (get_be16(c->p + c->pos) == 0xFFFF ? "busy" :
+		    get_be16(c->p + c->pos) == 0 ? "ready" : "unknown") : NULL);
+		rd(d, c, "event_count", 2, false, NULL);
+	} break;
+	case FC_GET_COM_EVENT_LOG:
+	{
+		u32	byte_count = rd(d, c, "byte_count", 1, false, NULL);
+		cur_t	s;
+
+		if (c->bad)
 			break;
-		case FC_WRITE_SINGLE_COIL:
-		case FC_WRITE_SINGLE_REGISTER:
-			rd(d, c, "address", 2, true, NULL);
-			rd(d, c, "value", 2, true, NULL);
-			break;
-		case FC_READ_EXCEPTION_STATUS:
-			rd(d, c, "output_data", 1, true, NULL);
-			break;
-		case FC_DIAGNOSTICS:
+		s = sub(d, c, byte_count, "the event log");
+		rd(d, &s, "status", 2, true, s.pos + 2 <= s.n ?
+		   (get_be16(s.p + s.pos) == 0xFFFF ? "busy" :
+		    get_be16(s.p + s.pos) == 0 ? "ready" : "unknown") : NULL);
+		rd(d, &s, "event_count", 2, false, NULL);
+		rd(d, &s, "message_count", 2, false, NULL);
+		if (!s.bad)
 		{
-			u32 sf = rd(d, c, "sub_function", 2, true, NULL);
+			u32 i = 0;
 
-			if (c->bad)
-				break;
-			w_str(d, "sub_function_text", diag_name((u16)sf));
-			rd(d, c, "data", 2, true, NULL);
-			break;
-		}
-		case FC_GET_COM_EVENT_COUNTER:
-			rd(d, c, "status", 2, true, c->pos + 2 <= c->n ?
-			   (get_be16(c->p + c->pos) == 0xFFFF ? "busy" :
-			    get_be16(c->p + c->pos) == 0 ? "ready" : "unknown") : NULL);
-			rd(d, c, "event_count", 2, false, NULL);
-			break;
-		case FC_GET_COM_EVENT_LOG:
-		{
-			u32	byte_count = rd(d, c, "byte_count", 1, false, NULL);
-			cur_t	s;
-
-			if (c->bad)
-				break;
-			s = sub(d, c, byte_count, "the event log");
-			rd(d, &s, "status", 2, true, s.pos + 2 <= s.n ?
-			   (get_be16(s.p + s.pos) == 0xFFFF ? "busy" :
-			    get_be16(s.p + s.pos) == 0 ? "ready" : "unknown") : NULL);
-			rd(d, &s, "event_count", 2, false, NULL);
-			rd(d, &s, "message_count", 2, false, NULL);
-			if (!s.bad)
-			{
-				u32 i = 0;
-
-				w_open(d, "events", true);
-				while (left(&s) > 0 &&
-				       i < DEC_MAX_ITEMS)
-				{
-					w_open(d, NULL, false);
-					rd(d, &s, "event", 1, true, event_name(s.p[s.pos]));
-					w_close(d);
-					i++;
-				}
-				w_close(d);
-				if (byte_count > 64 + 6)
-					msg(d, false, "more than 64 events");
-			}
-			finish(d, &s, "the event log");
-			break;
-		}
-		case FC_WRITE_MULTIPLE_COILS:
-		case FC_WRITE_MULTIPLE_REGISTERS:
-			rd(d, c, "address", 2, true, NULL);
-			rd(d, c, "quantity", 2, false, NULL);
-			break;
-		case FC_REPORT_SERVER_ID:
-		{
-			u32	byte_count = rd(d, c, "byte_count", 1, false, NULL);
-			cur_t	s;
-
-			if (c->bad)
-				break;
-			s = sub(d, c, byte_count, "the server id data");
-			rd(d, &s, "server_id", 1, true, NULL);
-			rd(d, &s, "run_indicator", 1, true, s.pos < s.n ?
-			   (s.p[s.pos] == 0xFF ? "ON" : s.p[s.pos] == 0 ? "OFF" : "unknown") : NULL);
-			if (!s.bad &&
-			    left(&s) > 0)
-			{
-				w_hex(d, "additional_data", s.p + s.pos, left(&s));
-				s.pos = s.n;
-			}
-			break;
-		}
-		case FC_READ_FILE_RECORD:
-		{
-			u32	data_length = rd(d, c, "data_length", 1, false, NULL);
-			cur_t	s;
-			u32	i = 0;
-
-			if (c->bad)
-				break;
-			s = sub(d, c, data_length, "the sub-responses");
-			w_open(d, "sub_responses", true);
-			while (!s.bad &&
-			       left(&s) > 0 &&
+			w_open(d, "events", true);
+			while (left(&s) > 0 &&
 			       i < DEC_MAX_ITEMS)
 			{
-				u32 length;
-
 				w_open(d, NULL, false);
-				length = rd(d, &s, "file_response_length", 1, false, NULL);
-				if (length == 0)
-					msg(d, true, "file response length is 0");
-				else if (!s.bad)
-				{
-					u32		got;
-					u32		type = rd(d, &s, "reference_type", 1, true, NULL);
-					const u8*	data;
-
-					data = grab(d, &s, length - 1, &got, "the record data");
-					w_regs(d, "data", data, got);
-					if (type != 6)
-						msg(d, false, "reference type %u is not 6", type);
-					if (length % 2 == 0)
-						msg(d, false, "record data of %u bytes is not whole registers",
-						    length - 1);
-				}
+				rd(d, &s, "event", 1, true, event_name(s.p[s.pos]));
 				w_close(d);
 				i++;
 			}
 			w_close(d);
-			finish(d, &s, "the sub-responses");
-			break;
+			if (byte_count > 64 + 6)
+				msg(d, false, "more than 64 events");
 		}
-		case FC_WRITE_FILE_RECORD:
-			file_records(d, c, true, "sub_responses");
-			break;
-		case FC_MASK_WRITE_REGISTER:
-			rd(d, c, "address", 2, true, NULL);
-			rd(d, c, "and_mask", 2, true, NULL);
-			rd(d, c, "or_mask", 2, true, NULL);
-			break;
-		case FC_READ_WRITE_MULTIPLE_REGISTERS:
-			resp_register_data(d, c, "values");
-			break;
-		case FC_READ_FIFO_QUEUE:
-		{
-			u32	byte_count = rd(d, c, "byte_count", 2, false, NULL);
-			cur_t	s;
-			u32	count;
+		finish(d, &s, "the event log");
+	} break;
+	case FC_WRITE_MULTIPLE_COILS:
+	case FC_WRITE_MULTIPLE_REGISTERS:
+	{
+		rd(d, c, "address", 2, true, NULL);
+		rd(d, c, "quantity", 2, false, NULL);
+	} break;
+	case FC_REPORT_SERVER_ID:
+	{
+		u32	byte_count = rd(d, c, "byte_count", 1, false, NULL);
+		cur_t	s;
 
-			if (c->bad)
-				break;
-			s     = sub(d, c, byte_count, "the FIFO data");
-			count = rd(d, &s, "fifo_count", 2, false, NULL);
-			if (!s.bad)
+		if (c->bad)
+			break;
+		s = sub(d, c, byte_count, "the server id data");
+		rd(d, &s, "server_id", 1, true, NULL);
+		rd(d, &s, "run_indicator", 1, true, s.pos < s.n ?
+		   (s.p[s.pos] == 0xFF ? "ON" : s.p[s.pos] == 0 ? "OFF" : "unknown") : NULL);
+		if (!s.bad &&
+		    left(&s) > 0)
+		{
+			w_hex(d, "additional_data", s.p + s.pos, left(&s));
+			s.pos = s.n;
+		}
+	} break;
+	case FC_READ_FILE_RECORD:
+	{
+		u32	data_length = rd(d, c, "data_length", 1, false, NULL);
+		cur_t	s;
+		u32	i = 0;
+
+		if (c->bad)
+			break;
+		s = sub(d, c, data_length, "the sub-responses");
+		w_open(d, "sub_responses", true);
+		while (!s.bad &&
+		       left(&s) > 0 &&
+		       i < DEC_MAX_ITEMS)
+		{
+			u32 length;
+
+			w_open(d, NULL, false);
+			length = rd(d, &s, "file_response_length", 1, false, NULL);
+			if (length == 0)
+				msg(d, true, "file response length is 0");
+			else if (!s.bad)
 			{
 				u32		got;
-				const u8*	data = grab(d, &s, left(&s), &got, "the FIFO values");
+				u32		type = rd(d, &s, "reference_type", 1, true, NULL);
+				const u8*	data;
 
-				w_regs(d, "values", data, got);
-				if (byte_count != 2 + count * 2 ||
-				    count > 31)
-					msg(d, false, "FIFO count %u does not match byte count %u (31 values at most)",
-					    count, byte_count);
+				data = grab(d, &s, length - 1, &got, "the record data");
+				w_regs(d, "data", data, got);
+				if (type != 6)
+					msg(d, false, "reference type %u is not 6", type);
+				if (length % 2 == 0)
+					msg(d, false, "record data of %u bytes is not whole registers",
+					    length - 1);
 			}
-			break;
+			w_close(d);
+			i++;
 		}
-		case FC_ENCAPSULATED_INTERFACE_TRANSPORT:
-		{
-			u32 mei;
+		w_close(d);
+		finish(d, &s, "the sub-responses");
+	} break;
+	case FC_WRITE_FILE_RECORD: { file_records(d, c, true, "sub_responses"); } break;
+	case FC_MASK_WRITE_REGISTER:
+	{
+		rd(d, c, "address", 2, true, NULL);
+		rd(d, c, "and_mask", 2, true, NULL);
+		rd(d, c, "or_mask", 2, true, NULL);
+	} break;
+	case FC_READ_WRITE_MULTIPLE_REGISTERS: { resp_register_data(d, c, "values"); } break;
+	case FC_READ_FIFO_QUEUE:
+	{
+		u32	byte_count = rd(d, c, "byte_count", 2, false, NULL);
+		cur_t	s;
+		u32	count;
 
-			if (!need(d, c, 1, "mei_type"))
-				break;
-			mei = rd(d, c, "mei_type", 1, true, mei_name(c->p[c->pos]));
-			if (mei == MEI_TYPE_READ_DEVICE_ID)
-				read_device_id(d, c, true);
-			else if (mei == MEI_TYPE_CANOPEN)
-				canopen(d, c, true);
-			else if (left(c) > 0)
+		if (c->bad)
+			break;
+		s     = sub(d, c, byte_count, "the FIFO data");
+		count = rd(d, &s, "fifo_count", 2, false, NULL);
+		if (!s.bad)
+		{
+			u32		got;
+			const u8*	data = grab(d, &s, left(&s), &got, "the FIFO values");
+
+			w_regs(d, "values", data, got);
+			if (byte_count != 2 + count * 2 ||
+			    count > 31)
+				msg(d, false, "FIFO count %u does not match byte count %u (31 values at most)",
+				    count, byte_count);
+		}
+	} break;
+	case FC_ENCAPSULATED_INTERFACE_TRANSPORT:
+	{
+		u32 mei;
+
+		if (!need(d, c, 1, "mei_type"))
+			break;
+		mei = rd(d, c, "mei_type", 1, true, NAME_OR(MEI_NAMES, c->p[c->pos], "unknown"));
+		switch (mei)
+		{
+		case MEI_TYPE_READ_DEVICE_ID: { read_device_id(d, c, true); } break;
+		case MEI_TYPE_CANOPEN: { canopen(d, c, true); } break;
+		default:
+		{
+			if (left(c) > 0)
 			{
 				w_hex(d, "data", c->p + c->pos, left(c));
 				c->pos = c->n;
 				msg(d, false, "MEI type 0x%02X is not supported", mei);
 			}
-			break;
+		} break;
 		}
-		default:
-			if (left(c) > 0)
-			{
-				w_hex(d, "data", c->p + c->pos, left(c));
-				c->pos = c->n;
-			}
-			break;
+	} break;
+	default:
+	{
+		if (left(c) > 0)
+		{
+			w_hex(d, "data", c->p + c->pos, left(c));
+			c->pos = c->n;
+		}
+	} break;
 	}
 	finish(d, c, "the response");
 }
@@ -1147,33 +1176,33 @@ canopen_failure(dec_t* d, cur_t* c)
 	if (c->bad)
 		return;
 	s = sub(d, c, length, "the failure");
-	rd(d, &s, "mei_type", 1, true, s.pos < s.n ? mei_name(s.p[s.pos]) : NULL);
-	failure = rd(d, &s, "failure", 1, true,
-		     s.pos < s.n ? (s.p[s.pos] == 0xAE ? "unsupported option" :
-				    s.p[s.pos] == 0xCE ? "service failure" : "unknown") : NULL);
+	rd(d, &s, "mei_type", 1, true, s.pos < s.n ? NAME_OR(MEI_NAMES, s.p[s.pos], "unknown") : NULL);
+	failure = rd(d, &s, "failure", 1, true, s.pos < s.n ? NAME_OR(CANOPEN_FAILURES, s.p[s.pos], "unknown") : NULL);
 	if (s.bad)
 		return;
-	if (failure == 0xAE)
-		rd(d, &s, "supported_control", 1, true, NULL);
-	else if (failure == 0xCE &&
-		 need(d, &s, 4, "error_code"))
+	switch (failure)
 	{
-		u32		code = (u32)s.p[s.pos] | ((u32)s.p[s.pos + 1] << 8) | ((u32)s.p[s.pos + 2] << 16) |
-				       ((u32)s.p[s.pos + 3] << 24);
-		const char*	name;
+	case 0xAE: { rd(d, &s, "supported_control", 1, true, NULL); } break;
+	case 0xCE:
+	{
+		u32		code = 0;
+		const char*	name = NULL;
 
+		if (!need(d, &s, 4, "error_code"))
+			break;
+		code = (u32)s.p[s.pos] |
+		       ((u32)s.p[s.pos + 1] << 8) |
+		       ((u32)s.p[s.pos + 2] << 16) |
+		       ((u32)s.p[s.pos + 3] << 24);
 		s.pos += 4;
-		switch (code)
+		for (u32 i = 0; i < ARRAY_COUNT(CANOPEN_ERROR_NAMES); i++)
 		{
-			case CANOPEN_ERR_OBJECT_NOT_FOUND      : name = "object does not exist"; break;
-			case CANOPEN_ERR_INVALID_COUNT         : name = "invalid count or length"; break;
-			case CANOPEN_ERR_LENGTH_TOO_HIGH       : name = "length exceeds the object"; break;
-			case CANOPEN_ERR_ACCESS_REFUSED        : name = "access refused"; break;
-			case CANOPEN_ERR_RESPONSE_TOO_LARGE    : name = "response too large"; break;
-			case CANOPEN_ERR_SERVICE_NOT_SUPPORTED : name = "service not supported"; break;
-			default                                : name = NULL; break;
+			if (CANOPEN_ERROR_NAMES[i].code == code)
+				name = CANOPEN_ERROR_NAMES[i].name;
 		}
 		w_num(d, "error_code", code, 8, name);
+	} break;
+	default: {} break;
 	}
 	finish(d, &s, "the failure");
 }
@@ -1194,11 +1223,11 @@ decode_pdu(dec_t* d, const u8* pdu, u32 len, dir_t dir, const char* reason)
 	}
 	fc        = pdu[0];
 	exception = dir == DIR_RESPONSE &&
-		    (fc & 0x80);
+		    (fc & 0x80) != 0;
 	base      = exception ? (u8)(fc & 0x7F) : fc;
 	c.pos     = 1;
 	w_num(d, "function", base, 2, fc_name(base));
-	w_str(d, "direction", dir == DIR_REQUEST ? "request" : dir == DIR_RESPONSE ? "response" : "unknown");
+	w_str(d, "direction", NAME_OR(DIR_NAMES, dir, "unknown"));
 	if (reason)
 		w_str(d, "direction_reason", reason);
 	if (exception)
@@ -1208,18 +1237,20 @@ decode_pdu(dec_t* d, const u8* pdu, u32 len, dir_t dir, const char* reason)
 		    pdu[1] == 0xFF)
 			canopen_failure(d, &c);
 		else
-		{
-			rd(d, &c, "exception", 1, true, c.pos < c.n ? exception_name(c.p[c.pos]) : NULL);
-		}
+			rd(d, &c, "exception", 1, true, c.pos < c.n ? NAME_OR(EXCEPTION_NAMES, c.p[c.pos], "unknown") : NULL);
 		finish(d, &c, "the exception");
 		return;
 	}
-	if (dir == DIR_RESPONSE)
-		decode_response(d, &c, fc);
-	else if (dir == DIR_REQUEST)
-		decode_request(d, &c, fc);
-	else if (left(&c) > 0)
-		w_hex(d, "data", c.p + c.pos, left(&c));
+	switch (dir)
+	{
+	case DIR_REQUEST: { decode_request(d, &c, fc); } break;
+	case DIR_RESPONSE: { decode_response(d, &c, fc); } break;
+	default:
+	{
+		if (left(&c) > 0)
+			w_hex(d, "data", c.p + c.pos, left(&c));
+	} break;
+	}
 }
 
 /** @brief Problem level of reading `pdu` as `dir`: 0 clean, 1 refused values, 2 structural. */
@@ -1247,10 +1278,12 @@ pick_direction(dec_t* d, const u8* pdu, u32 len, decode_direction_t want, const 
 	u32	response;
 
 	*reason = NULL;
-	if (want == DECODE_DIRECTION_REQUEST)
-		return DIR_REQUEST;
-	if (want == DECODE_DIRECTION_RESPONSE)
-		return DIR_RESPONSE;
+	switch (want)
+	{
+	case DECODE_DIRECTION_REQUEST: { return DIR_REQUEST; } break;
+	case DECODE_DIRECTION_RESPONSE: { return DIR_RESPONSE; } break;
+	default: {} break;
+	}
 	if (len == 0)
 		return DIR_REQUEST;
 	fc = pdu[0];
@@ -1281,8 +1314,11 @@ pick_direction(dec_t* d, const u8* pdu, u32 len, decode_direction_t want, const 
 	}
 	if (len >= 2 &&
 	    pdu[1] == len - 2 &&
-	    (fc == FC_READ_COILS || fc == FC_READ_DISCRETE_INPUTS || fc == FC_READ_HOLDING_REGISTERS ||
-	     fc == FC_READ_INPUT_REGISTERS || fc == FC_READ_WRITE_MULTIPLE_REGISTERS))
+	    (fc == FC_READ_COILS ||
+	     fc == FC_READ_DISCRETE_INPUTS ||
+	     fc == FC_READ_HOLDING_REGISTERS ||
+	     fc == FC_READ_INPUT_REGISTERS ||
+	     fc == FC_READ_WRITE_MULTIPLE_REGISTERS))
 	{
 		*reason = "neither layout fits cleanly; the byte count matches the length, assumed response";
 		return DIR_RESPONSE;
@@ -1363,16 +1399,16 @@ emit_rtu(dec_t* d, const u8* data, u32 size, decode_direction_t want)
 	emit_pdu(d, data + 1, size - 3, want);
 }
 
-static int
+static inline int
 hex_digit(u8 ch)
 {
-	if (ch >= '0' && ch <= '9')
-		return ch - '0';
-	if (ch >= 'A' && ch <= 'F')
-		return ch - 'A' + 10;
-	if (ch >= 'a' && ch <= 'f')
-		return ch - 'a' + 10;
-	return -1;
+	switch (ch)
+	{
+	case '0' ... '9': { return ch - '0'; } break;
+	case 'A' ... 'F': { return ch - 'A' + 10; } break;
+	case 'a' ... 'f': { return ch - 'a' + 10; } break;
+	default: { return -1; } break;
+	}
 }
 
 static void
@@ -1463,7 +1499,7 @@ fits_mbap(const u8* p, u32 n)
 	       mbap_frame_size(&h) == n;
 }
 
-static bool
+static inline bool
 fits_rtu(const u8* p, u32 n)
 {
 	u8		addr;
@@ -1473,7 +1509,7 @@ fits_rtu(const u8* p, u32 n)
 	return modbus_rtu_decode(p, n, &addr, &pdu, &pdu_len);
 }
 
-static bool
+static inline bool
 fits_ascii(const u8* p, u32 n)
 {
 	u8		out[MODBUS_MAX_PDU + 2];
@@ -1484,45 +1520,36 @@ fits_ascii(const u8* p, u32 n)
 	return modbus_ascii_decode(p, n, out, &addr, &pdu, &pdu_len);
 }
 
-static const char*
-framing_name(decode_framing_t framing)
-{
-	return framing == DECODE_FRAMING_MBAP ? "mbap" : framing == DECODE_FRAMING_RTU ? "rtu" : "ascii";
-}
-
 /** @brief Writes `bytes`, `framing` and the ADU and PDU of `data` as `framing`. */
 static void
 emit_frame(dec_t* d, const u8* data, u32 size, decode_framing_t framing, const char* framing_reason,
 	   decode_direction_t want)
 {
 	w_num(d, "bytes", size, 0, NULL);
-	w_str(d, "framing", framing_name(framing));
+	w_str(d, "framing", NAME_OR(FRAMING_NAMES, framing, "ascii"));
 	if (framing_reason)
 		w_str(d, "framing_reason", framing_reason);
 	d->base = 0;
 	switch (framing)
 	{
-		case DECODE_FRAMING_MBAP:
-			if (size < MBAP_HEADER_SIZE)
-			{
-				cur_t c = { .p = data, .n = size, .pos = 0, .off = 0, .bad = false };
+	case DECODE_FRAMING_MBAP:
+	{
+		if (size < MBAP_HEADER_SIZE)
+		{
+			cur_t c = { .p = data, .n = size, .pos = 0, .off = 0, .bad = false };
 
-				w_open(d, "adu", false);
-				rd(d, &c, "transaction", 2, true, NULL);
-				rd(d, &c, "protocol", 2, true, NULL);
-				rd(d, &c, "length", 2, true, NULL);
-				rd(d, &c, "unit", 1, false, NULL);
-				w_close(d);
-			}
-			else
-				emit_mbap(d, data, size, want);
-			break;
-		case DECODE_FRAMING_RTU:
-			emit_rtu(d, data, size, want);
-			break;
-		default:
-			emit_ascii(d, data, size, want);
-			break;
+			w_open(d, "adu", false);
+			rd(d, &c, "transaction", 2, true, NULL);
+			rd(d, &c, "protocol", 2, true, NULL);
+			rd(d, &c, "length", 2, true, NULL);
+			rd(d, &c, "unit", 1, false, NULL);
+			w_close(d);
+		}
+		else
+			emit_mbap(d, data, size, want);
+	} break;
+	case DECODE_FRAMING_RTU: { emit_rtu(d, data, size, want); } break;
+	default: { emit_ascii(d, data, size, want); } break;
 	}
 	flush_msgs(d);
 }
@@ -1559,15 +1586,20 @@ decode_frame(const u8* data, u32 size, decode_framing_t framing, decode_directio
 		if (count == 1)
 		{
 			framing = found[0];
-			reason  = framing == DECODE_FRAMING_MBAP ? "protocol id is 0 and the length field matches" :
-				  framing == DECODE_FRAMING_RTU ? "the CRC matches" :
-				  "starts with ':' and the LRC matches";
+			reason  = FRAMING_REASONS[framing];
 		}
 		else if (count == 0)
 		{
-			framing = size > 0 && data[0] == ':' ? DECODE_FRAMING_ASCII :
-				  (size >= 8 && get_be16(data + 2) == 0 && get_be16(data + 4) >= 2 &&
-				   get_be16(data + 4) <= MODBUS_MAX_PDU + 1) ? DECODE_FRAMING_MBAP : DECODE_FRAMING_RTU;
+			if (size > 0 &&
+			    data[0] == ':')
+				framing = DECODE_FRAMING_ASCII;
+			else if (size >= 8 &&
+				 get_be16(data + 2) == 0 &&
+				 get_be16(data + 4) >= 2 &&
+				 get_be16(data + 4) <= MODBUS_MAX_PDU + 1)
+				framing = DECODE_FRAMING_MBAP;
+			else
+				framing = DECODE_FRAMING_RTU;
 			reason  = "no framing validates; assumed the closest one";
 		}
 	}

@@ -44,7 +44,8 @@ modbus_ascii_encode(u8* buf, u8 addr, const u8* pdu, u32 pdu_len)
 	u8	lrc;
 	u32	pos = 0;
 
-	if (pdu_len < 1 || pdu_len > MODBUS_MAX_PDU)
+	if (pdu_len < 1 ||
+	    pdu_len > MODBUS_MAX_PDU)
 		return 0;
 
 	binary[0] = addr;
@@ -75,13 +76,14 @@ modbus_ascii_corrupt_lrc(u8* frame, u32 len)
 	if (len < 5)
 		return;
 	digit = frame + len - 3;
-	if (*digit == '9')
-		*digit = 'A';
-	else if (*digit == 'F')
-		*digit = '0';
-	else if ((*digit >= '0' && *digit <= '8') ||
-		 (*digit >= 'A' && *digit <= 'E'))
-		*digit = (u8)(*digit + 1);
+	switch (*digit)
+	{
+	case '9': { *digit = 'A'; } break;
+	case 'F': { *digit = '0'; } break;
+	case '0' ... '8':
+	case 'A' ... 'E': { *digit = (u8)(*digit + 1); } break;
+	default: {} break;
+	}
 }
 
 bool
@@ -92,16 +94,20 @@ modbus_ascii_decode(const u8* frame, u32 len, u8* out, u8* addr,
 	u32	out_len;
 	u32	pos = 1;
 
-	if (len < 9 || len > MODBUS_ASCII_MAX_FRAME)
+	if (len < 9 ||
+	    len > MODBUS_ASCII_MAX_FRAME)
 		return false;
-	if (frame[0] != ':' || frame[len - 2] != '\r' || frame[len - 1] != '\n')
+	if (frame[0] != ':' ||
+	    frame[len - 2] != '\r' ||
+	    frame[len - 1] != '\n')
 		return false;
 
 	hex_len = len - 3; /* colon and CRLF */
 	if (hex_len % 2 != 0)
 		return false;
 	out_len = hex_len / 2;
-	if (out_len < 3 || out_len > MODBUS_MAX_PDU + 2)
+	if (out_len < 3 ||
+	    out_len > MODBUS_MAX_PDU + 2)
 		return false;
 
 	for (u32 i = 0; i < out_len; i++)
@@ -109,7 +115,8 @@ modbus_ascii_decode(const u8* frame, u32 len, u8* out, u8* addr,
 		u8	hi = 0;
 		u8	lo = 0;
 
-		if (!hex_value(frame[pos], &hi) || !hex_value(frame[pos + 1], &lo))
+		if (!hex_value(frame[pos], &hi) ||
+		    !hex_value(frame[pos + 1], &lo))
 			return false;
 		out[i] = (u8)((hi << 4) | lo);
 		pos += 2;
@@ -166,7 +173,8 @@ modbus_ascii_scan(const u8* rx, u32 rx_len, u32* len)
 			*len = i;
 			return MODBUS_ASCII_SCAN_DISCARD;
 		}
-		if (rx[i] != '\r' && rx[i] != '\n')
+		if (rx[i] != '\r' &&
+		    rx[i] != '\n')
 			continue;
 
 		/* A lone LF, or a CR followed by a non-LF byte, is malformed; a CR at

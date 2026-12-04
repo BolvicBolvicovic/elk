@@ -139,4 +139,7 @@ td.num { font-size: 16px; font-weight: 600; }
 .legend .item button { padding: 0 6px; min-height: 20px; }
 .legend span.sw, #measure span.sw { display: inline-block; width: 12px; height: 4px; border-radius: 2px; margin-right: 2px; }
 #measure .item { display: inline-flex; align-items: center; gap: 4px; margin-right: 16px; }
+/* The graph card (graph.css), coloured by the theme. */
+#graph { --g-card: var(--panel); --g-fg: var(--fg); --g-muted: var(--muted); --g-line: var(--line); --g-accent: var(--acc); --g-accent-soft: var(--hover); --g-device: var(--warn); --g-client: var(--ok); --g-bad: var(--bad); --g-log: var(--field); --g-shadow: 0 1px 3px var(--shadow); --g-mono: ui-monospace, "Cascadia Mono", Menlo, monospace; max-height: 30rem; margin: 0 -12px -10px; border-top: 1px solid var(--line2); border-radius: 0 0 6px 6px; background-color: var(--bg); }
+.graph-open { float: right; margin-left: 8px; font-size: 12px; }
 @media (max-width: 860px) { header { gap: 6px 12px; } main { padding: 8px; } input { width: 7rem; } }

@@ -126,7 +126,7 @@ bind_matches(vnet_addr_t bound, vnet_addr_t to)
 }
 
 /** @brief The socket of a kind bound to an address, or VNET_NONE. */
-static u32
+static inline u32
 find_bound(vnet_kind_t kind, vnet_addr_t to)
 {
 	for (u32 i = 0; i < VNET_MAX_SOCKETS; i++)
@@ -170,7 +170,7 @@ node_alloc(vnet_kind_t kind)
 }
 
 /** @brief Drops one TCP end; the peer reads what is buffered, then sees end of stream. */
-static void
+static inline void
 conn_close(u32 i)
 {
 	if (vnet[i].peer != VNET_NONE)
@@ -182,7 +182,7 @@ conn_close(u32 i)
 }
 
 /** @brief Copies into a ring in at most two pieces: bytes taken. */
-static u32
+static inline u32
 ring_push(vnet_node_t* n, const u8* data, u32 len)
 {
 	u32 take = MIN(len, VNET_RING - n->len);
@@ -195,7 +195,7 @@ ring_push(vnet_node_t* n, const u8* data, u32 len)
 	return take;
 }
 
-static u32
+static inline u32
 ring_pop(vnet_node_t* n, u8* out, u32 cap)
 {
 	u32 take = MIN(cap, n->len);
@@ -602,7 +602,7 @@ revents(os_socket_t s, short events)
 	{
 		r = n->len > 0 ? OS_WAIT_IN | OS_WAIT_OUT : OS_WAIT_OUT;
 	} break;
-	default: break;
+	default: { } break;
 	}
 	return r & (short)(events | OS_WAIT_ERR | OS_WAIT_HUP | OS_WAIT_INVAL);
 }

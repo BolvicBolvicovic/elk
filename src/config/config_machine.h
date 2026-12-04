@@ -9,6 +9,8 @@
 #include "device/action.h"
 #include "device/machine.h"
 
+/** @brief The point options that attach an action, as the config spells them, indexed by action_event_t. */
+
 /**
  * @brief Compiles one (machine ...) device item into a machine_def_t and stores a deep copy on
  *        the device.

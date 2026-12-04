@@ -32,7 +32,7 @@ rtu_tcp_init_ctx(rtu_tcp_server_t* server)
 	};
 }
 
-static void
+static inline void
 conn_close(rtu_tcp_server_t* server, rtu_tcp_conn_t* conn, net_close_reason_t reason)
 {
 	net_tcp_pool_close_conn(&server->pool, &conn->base, reason);
@@ -58,7 +58,7 @@ conn_on_accept(void* ctx, net_tcp_conn_t* base, u64 now_ms)
 	rtu_framer_init(&conn->framer);
 }
 
-static bool
+static inline bool
 conn_check_fault_disconnect(rtu_tcp_server_t* server, rtu_tcp_conn_t* conn)
 {
 	if (!os_socket_valid(conn->base.fd) || !conn->framer.fault_disconnect)
@@ -76,7 +76,7 @@ conn_skip_idle(void* ctx, const net_tcp_conn_t* base)
 	return conn->framer.pending.active;
 }
 
-static void
+static inline void
 conn_process_gap_due(rtu_tcp_server_t* server, rtu_tcp_conn_t* conn, u64 now_ms, u64 now_us)
 {
 	rtu_framer_ctx_t ctx = server->ctx;
@@ -85,7 +85,7 @@ conn_process_gap_due(rtu_tcp_server_t* server, rtu_tcp_conn_t* conn, u64 now_ms,
 	(void)conn_check_fault_disconnect(server, conn);
 }
 
-static void
+static inline void
 conn_process(rtu_tcp_server_t* server, rtu_tcp_conn_t* conn, u64 now_ms)
 {
 	rtu_framer_ctx_t ctx = server->ctx;

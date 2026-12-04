@@ -7,23 +7,32 @@ page. Servers listen on a network that exists only inside the page.
 ## Using it
 
 1. Pick an **Example** (or keep the first one) and press **Run** (Ctrl+Enter).
-2. The right side shows what runs: servers on the left, devices on the right, a line from each
-   device to the servers that serve it. A line lights up while its server answers requests.
-3. Talk to a server with the **Client** bar: pick the server, the unit id, a function, an address,
-   then **Send**. Replies and errors appear in the log below.
+2. The right side is the graph of what runs, one column each for the clients the nodes open, the
+   servers, the devices and the remotes, with a line from a client to the server it talks to and
+   from a server to each device it serves. A line lights up while its server answers requests.
+   Each node logs in its own card: the card of the client it opens, else the card of the first
+   device it adds (what `printf` or `print` writes, and the library's messages while it runs).
+3. Send a one-off request with the **One-off request** bar: pick the server, the unit id, a
+   function, an address, then **Send**. Its reply, its errors and what it causes the library to
+   print appear in the console below; the console shows nothing else, and the request gets no card.
 4. Change things while they run:
    - click a holding register or coil value to set it from the device side (the point then belongs
      to the host, so clients can no longer write it; see
      [host and client writes](library/library-device.md));
    - **+ fault** on a device adds a [fault](config/faults/index.md) (delay, drop, exception, ...);
      click a fault to clear it.
-5. Edit the code and press **Run** again: everything restarts from the code.
+5. While it runs, **Run** turns into **Pause**: the page stops stepping the servers and calling
+   `tick()` until **Resume**, so the client nodes go quiet. **Restart** (or
+   Ctrl+Enter) runs everything again from the code as it is now, with empty logs.
 
 ## Editor
 
 The editor completes as you type, from the same sources as this documentation; Ctrl+Space opens
 the list anywhere. Each suggestion shows its signature or syntax and a one-line summary, and config
-keys link to their reference page.
+keys link to their reference page. The code area and the completion list use the colours of the
+code blocks of this documentation, in the light and the dark theme: the typed part of each name is
+bold, the icon takes the colour of the kind of name (function, field, constant, type) and the
+selected row is a band of the accent colour.
 
 - Scheme: after `(`, only the keys valid in the surrounding form (inside `(holding ...)`, the
   behaviours; inside `(ramp ...)`, `from`, `to`, `step`, ...).
@@ -45,11 +54,11 @@ failed and shows the message under the editor.
 - **C device**, **C client**: C against the real [library API](library/library-start.md) (`#include
   <mogbus.h>`), compiled in the page. The node defines `void setup(mogbus_t* ctx)`, called once on
   **Run** with the shared context, and may define `void tick(void)`, called every second while it
-  runs. `printf` writes to the log. Blocking client calls work: while one waits, the servers of the
+  runs. `printf` writes to the node's card. Blocking client calls work: while one waits, the servers of the
   page answer it. A compile error points at its line.
 - **Python device**, **Python client**: Python with the real [Python package](python/python-start.md)
   (`import mogbus`). Same shape as C: `setup(ctx)` gets the shared `mogbus.Context`, `tick()` runs
-  every second, `print` writes to the log, and an exception points at its line.
+  every second, `print` writes to the node's card, and an exception points at its line.
 
 ### C nodes
 
@@ -74,4 +83,4 @@ thread mode and other calls that start a thread fail; servers made with `ctx.ser
 - Serial ports, PTYs and TLS are not available; every network mode is (TCP, UDP and the RTU and
   ASCII framings over both). Host names resolve to `127.0.0.1`.
 - At most 128 sockets. A node that loops forever (a C `setup()` or `tick()`) stops when you press
-  **Run** again.
+  **Restart**.

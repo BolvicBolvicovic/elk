@@ -1,5 +1,6 @@
-// The playground page: node list and editor, the blueprint of what runs, the client and the log.
-// All mogbus work happens in the runtime worker; this file only renders and sends commands.
+// The playground page: node list and editor, the graph of what runs, the one-off client and its
+// console. All mogbus work happens in the runtime worker; this file only renders and sends commands.
+// The graph is the web UI's (src/webui/js/graph.js, loaded by index.html as the global `graph`).
 
 import { examples, templates } from './examples.js';
 import { createEditor } from './editor.js';
@@ -13,6 +14,7 @@ const el = (tag, cls, text) => {
 };
 
 const LANGS = { scheme: 'Scheme', c: 'C', python: 'Python' };
+const LOG_LINES = 100;	// kept per node
 
 let worker = null;
 let layout = null;
@@ -20,8 +22,11 @@ let nodes = [];
 let selected = 0;
 let nextId = 1;
 let lastState = null;
-let lastRequests = new Map();
+let running = false;
+let paused = false;
+let nodeLogs = new Map();	// node id -> [{ level, text }], shown in the node's card
 const pending = new Map();
+const view = graph.create($('graph'), 'Nothing runs yet. Pick an example and press Run.');
 
 // ---- runtime -------------------------------------------------------------------------------
 
@@ -40,11 +45,21 @@ const handlers = {
 		$('run').disabled = false;
 		status('ready');
 	},
-	log: ({ level, text }) => log(level, text),
+	// A log line of a node goes to its card, one of a one-off request to the console, the
+	// runtime's own (node null) to the status.
+	log: ({ level, text, node }) => {
+		if (node === 'request') return log(level, text);
+		if (node === null || node === undefined) return status(text);
+		const lines = nodeLogs.get(node) ?? [];
+		lines.push({ level, text });
+		if (lines.length > LOG_LINES) lines.splice(0, lines.length - LOG_LINES);
+		nodeLogs.set(node, lines);
+	},
 	error: ({ node, text, line }) => {
 		const i = nodes.findIndex((n) => n.id === node);
 		if (i >= 0) select(i);
 		showError(line ? `line ${line}: ${text}` : text, line);
+		setRunning(false);
 		status('error');
 	},
 	state: ({ state }) => {
@@ -61,9 +76,10 @@ const handlers = {
 function run() {
 	showError('');
 	lastState = null;
-	lastRequests = new Map();
-	render({ servers: [], devices: [], remotes: [] });
+	nodeLogs = new Map();
+	render({ servers: [], devices: [], remotes: [], clients: [] });
 	status('starting…');
+	setRunning(true);
 	// A fresh worker per run: whatever the previous code did (even an endless loop) is gone.
 	startWorker();
 	const go = handlers.ready;
@@ -72,6 +88,24 @@ function run() {
 		handlers.ready = go;
 		worker.postMessage({ type: 'run', nodes: nodes.map(({ id, lang, source }) => ({ id, lang, source })) });
 	};
+}
+
+// Run before the first run and after an error; Pause/Resume with Restart next to it while running.
+function setRunning(on) {
+	running = on;
+	paused = false;
+	$('run').textContent = on ? 'Pause' : 'Run';
+	$('run').title = on ? 'Stop stepping the servers and the ticks; Resume goes on from here' : 'Run every node (Ctrl+Enter)';
+	$('run').setAttribute('aria-pressed', 'false');
+	$('restart').hidden = !on;
+}
+
+function pause() {
+	paused = !paused;
+	worker.postMessage({ type: paused ? 'pause' : 'resume' });
+	$('run').textContent = paused ? 'Resume' : 'Pause';
+	$('run').setAttribute('aria-pressed', String(paused));
+	status(paused ? 'paused' : 'running');
 }
 
 // ---- nodes and editor ----------------------------------------------------------------------
@@ -120,43 +154,62 @@ function showError(text, line) {
 	editor.mark(line, text);
 }
 
-// ---- blueprint -----------------------------------------------------------------------------
+// ---- graph ---------------------------------------------------------------------------------
 
+// A button that shows the code of node id (its tab), or nothing when the node is gone.
+function codeLink(id, what) {
+	const i = nodes.findIndex((n) => n.id === id);
+	if (i < 0) return [];
+	const b = el('button', 'pg-code-link', nodes[i].name);
+	b.title = `Show the code of ${nodes[i].name}, which ${what}`;
+	b.onclick = () => select(i);
+	return [b];
+}
+
+// Clients (one card per node that opened one), servers, devices, remotes. A node's log goes to its
+// client card, else to the first device it added; a node with neither shows no log.
 function render(state) {
-	const empty = !state.servers.length && !state.devices.length;
-	$('empty').hidden = !empty;
-	$('servers').replaceChildren(...state.servers.map(serverCard));
-	$('devices').replaceChildren(...state.devices.map(deviceCard));
-	$('remotes').replaceChildren(...state.remotes.map(remoteCard));
-	$('remotes-col').hidden = !state.remotes.length;
+	const serverId = (s) => `server:${s.id || `${s.mode}:${s.port}`}`;
+	const clientNodes = [...new Set(state.clients.map((c) => c.node))];
+	const logShown = new Set(clientNodes);
+	const clients = clientNodes.map((node) => {
+		const mine = state.clients.filter((c) => c.node === node);
+		return {
+			id: `client:${node}`, kind: 'client', title: `${mine[0].mode} client`, head: codeLink(node, 'runs this client'),
+			links: state.servers.filter((s) => mine.some((c) => c.mode === s.mode && c.port === s.port)).map(serverId),
+			lines: mine.map((c) => ({ text: `${c.mode} ${c.host}:${c.port}`, cls: 'mono' })),
+			log: nodeLogs.get(node),
+		};
+	});
+	const servers = state.servers.map((s) => ({
+		id: serverId(s), kind: 'server', title: s.id || 'server', count: s.requests,
+		links: state.devices.filter((d) => (d.servers.length ? d.servers.includes(s.id) : !s.id)).map((d) => `device:${d.unit}`),
+		lines: [{ text: `${s.mode} ${s.bind}:${s.port}`, cls: 'mono' },
+			{ text: `${s.connections} connection${s.connections === 1 ? '' : 's'} · ${s.requests} requests`, cls: 'faint' }],
+	}));
+	const devices = state.devices.map((d) => {
+		const owner = state.owners?.[d.unit];
+		const log = owner !== undefined && !logShown.has(owner) ? nodeLogs.get(owner) : undefined;
+		if (owner !== undefined) logShown.add(owner);
+		return {
+			id: `device:${d.unit}`, kind: 'device', title: d.name || 'device', head: codeLink(owner, 'adds this device'),
+			lines: [{ text: `unit ${d.unit}`, cls: 'faint' }], body: [pointTable(d), faultControls(d)], log,
+		};
+	});
+	const remotes = state.remotes.map((r) => ({
+		id: `remote:${r.name}`, kind: 'remote', title: r.name, bad: !r.ok,
+		lines: [{ text: r.endpoint, cls: 'mono' }, { text: r.error || (r.ok ? 'replying' : 'no reply yet'), cls: 'faint' }],
+	}));
+	view.render([
+		{ title: 'Clients', cards: clients },
+		{ title: 'Servers', cards: servers },
+		{ title: 'Devices', cards: devices },
+		{ title: 'Remotes', cards: remotes },
+	]);
 	renderClientServers(state.servers);
-	requestAnimationFrame(() => drawEdges(state));
 }
 
-function serverCard(s) {
-	const key = s.id || `${s.mode}:${s.port}`;
-	const busy = (s.requests - (lastRequests.get(key) ?? s.requests)) > 0;
-	lastRequests.set(key, s.requests);
-	const card = el('article', `pg-card pg-server${busy ? ' busy' : ''}`);
-	card.dataset.server = s.id;
-	card.append(el('h4', '', s.id || 'server'),
-		    el('p', 'pg-mono', `${s.mode} ${s.bind}:${s.port}`),
-		    el('p', 'pg-faint', `${s.connections} connection${s.connections === 1 ? '' : 's'} · ${s.requests} requests`));
-	return card;
-}
-
-function deviceCard(d) {
-	const card = el('article', 'pg-card pg-device');
-	card.dataset.servers = JSON.stringify(d.servers);
-	const head = el('h4', '', `${d.name || 'device'} `);
-	const owner = nodes.findIndex((n) => n.id === lastState?.owners?.[d.unit]);
-	if (owner >= 0) {
-		const code = el('button', 'pg-code-link', nodes[owner].name);
-		code.title = `Show the code of ${nodes[owner].name}, which adds this device`;
-		code.onclick = () => select(owner);
-		head.append(code);
-	}
-	card.append(head, el('p', 'pg-faint', `unit ${d.unit}`));
+function pointTable(d) {
 	const table = el('table', 'pg-points');
 	for (const p of d.points.slice(0, 12)) {
 		const tr = el('tr');
@@ -170,8 +223,7 @@ function deviceCard(d) {
 		table.append(tr);
 	}
 	if (d.points.length > 12) table.append(el('tr', '', `… ${d.points.length - 12} more`));
-	card.append(table, faultControls(d));
-	return card;
+	return table;
 }
 
 function formatValue(v) {
@@ -237,38 +289,7 @@ function faultControls(d) {
 	return box;
 }
 
-function remoteCard(r) {
-	const card = el('article', `pg-card pg-remote${r.ok ? '' : ' bad'}`);
-	card.append(el('h4', '', r.name), el('p', 'pg-mono', r.endpoint), el('p', 'pg-faint', r.error || (r.ok ? 'replying' : 'no reply yet')));
-	return card;
-}
-
-// Lines from each device to the servers that serve it: a device that names none is on every
-// server without an id (see docs/user/library/library-serve.md).
-function drawEdges(state) {
-	const svg = $('edges');
-	const box = $('blueprint').getBoundingClientRect();
-	svg.setAttribute('width', $('blueprint').scrollWidth);
-	svg.setAttribute('height', $('blueprint').scrollHeight);
-	svg.replaceChildren();
-	const servers = [...$('servers').children];
-	[...$('devices').children].forEach((card) => {
-		const ids = JSON.parse(card.dataset.servers);
-		for (const s of servers) {
-			if (ids.length ? !ids.includes(s.dataset.server) : s.dataset.server) continue;
-			const a = s.getBoundingClientRect();
-			const b = card.getBoundingClientRect();
-			const x1 = a.right - box.left + $('blueprint').scrollLeft, y1 = a.top + a.height / 2 - box.top + $('blueprint').scrollTop;
-			const x2 = b.left - box.left + $('blueprint').scrollLeft, y2 = b.top + 24 - box.top + $('blueprint').scrollTop;
-			const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-			path.setAttribute('d', `M${x1},${y1} C${x1 + 40},${y1} ${x2 - 40},${y2} ${x2},${y2}`);
-			if (s.classList.contains('busy')) path.classList.add('busy');
-			svg.append(path);
-		}
-	});
-}
-
-// ---- client and log ------------------------------------------------------------------------
+// ---- one-off client and console ------------------------------------------------------------
 
 function renderClientServers(servers) {
 	const sel = $('c-server');
@@ -289,7 +310,7 @@ function updateClientFields() {
 let requestId = 0;
 function sendRequest(e) {
 	e.preventDefault();
-	if (!worker || !$('c-server').value) return log('warn', 'nothing to talk to: run a server first');
+	if (!worker || !running || !$('c-server').value) return log('warn', 'nothing to talk to: run a server first');
 	const [mode, port] = $('c-server').value.split(' ');
 	const req = { type: 'request', id: ++requestId, mode, host: '127.0.0.1', port: Number(port),
 		      unit: Number($('c-unit').value), fc: Number($('c-fc').value), address: Number($('c-address').value),
@@ -324,15 +345,14 @@ $('add').onchange = () => {
 	$('add').value = '';
 	select(nodes.length - 1);
 };
-$('run').onclick = run;
+$('run').onclick = () => (running ? pause() : run());
+$('restart').onclick = run;
 $('client').onsubmit = sendRequest;
 $('c-fc').onchange = updateClientFields;
 document.addEventListener('keydown', (e) => {
 	if (e.defaultPrevented) return;	// handled by the editor
 	if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); if (!$('run').disabled) run(); }
 });
-window.addEventListener('resize', () => lastState && drawEdges(lastState));
-$('blueprint').addEventListener('scroll', () => lastState && drawEdges(lastState));
 
 load(examples[0]);
 updateClientFields();

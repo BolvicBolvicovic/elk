@@ -56,7 +56,7 @@ form_is_absent(form_ctx_t* ctx, s7_pointer found)
 	return s7_is_null(ctx->sc, found);
 }
 
-static bool
+static inline bool
 key_is_allowed(const char* key, const char* const* allowed, u32 count)
 {
 	for (u32 i = 0; i < count; i++)
@@ -82,6 +82,7 @@ key_count(s7_pointer options, const char* key)
 	return found;
 }
 
+/** @brief Writes the non-NULL `keys`, comma-separated (choice tables indexed by an enum may have holes). */
 static void
 join_keys(char* out, u32 out_size, const char* const* keys, u32 count)
 {
@@ -89,7 +90,10 @@ join_keys(char* out, u32 out_size, const char* const* keys, u32 count)
 
 	out[0] = '\0';
 	for (u32 i = 0; i < count && used + 1 < out_size; i++)
-		used += (u32)snprintf(out + used, out_size - used, "%s%s", i ? ", " : "", keys[i]);
+	{
+		if (keys[i])
+			used += (u32)snprintf(out + used, out_size - used, "%s%s", used ? ", " : "", keys[i]);
+	}
 }
 
 bool
@@ -138,7 +142,7 @@ form_need(form_ctx_t* ctx, s7_pointer options, const char* key, const char* wher
 }
 
 /** @brief A value form must look like (key value). */
-static bool
+static inline bool
 value_form_ok(form_ctx_t* ctx, s7_pointer form)
 {
 	if (s7_list_length(ctx->sc, form) == 2)
@@ -262,7 +266,8 @@ form_get_choice(form_ctx_t* ctx, s7_pointer form, const char* const* choices,
 
 	for (u32 i = 0; i < count; i++)
 	{
-		if (strcmp(s7_symbol_name(value), choices[i]) != 0)
+		if (!choices[i] ||
+		    strcmp(s7_symbol_name(value), choices[i]) != 0)
 			continue;
 		*out = i;
 		return true;

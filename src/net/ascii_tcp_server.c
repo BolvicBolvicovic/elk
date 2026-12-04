@@ -20,7 +20,7 @@
  * borrowed.
  */
 
-static void
+static inline void
 conn_close(ascii_tcp_server_t* server, ascii_tcp_conn_t* conn, net_close_reason_t reason)
 {
 	net_tcp_pool_close_conn(&server->pool, &conn->base, reason);
@@ -44,7 +44,7 @@ conn_skip_idle(void* ctx, const net_tcp_conn_t* base)
 	return conn->pending.active;
 }
 
-static void
+static inline void
 conn_consume(ascii_tcp_conn_t* conn, u32 n)
 {
 	if (n >= conn->rx_len)

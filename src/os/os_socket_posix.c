@@ -17,7 +17,7 @@
 _Static_assert(sizeof(((os_addr_t*)0)->raw) >= sizeof(struct sockaddr_storage),
 	       "os_addr_t too small");
 
-static int
+static inline int
 family_of(const os_addr_t* addr)
 {
 	return ((const struct sockaddr*)addr->raw)->sa_family;
@@ -120,7 +120,7 @@ os_addr_text(const os_addr_t* addr, char* out, u32 size)
 }
 
 /* Failure paths close the socket without losing the error the caller reports. */
-static os_socket_t
+static inline os_socket_t
 fail_close(int s)
 {
 	int saved = errno;

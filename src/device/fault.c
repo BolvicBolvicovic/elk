@@ -6,7 +6,7 @@
 #include <stddef.h>
 #include <string.h>
 
-static const char* const KIND_NAMES[FAULT_KIND_COUNT] = {
+const char* const FAULT_KIND_NAMES[FAULT_KIND_COUNT] = {
 	[FAULT_DELAY]             = "delay",
 	[FAULT_DROP]              = "drop",
 	[FAULT_EXCEPTION]         = "exception",
@@ -19,14 +19,21 @@ static const char* const KIND_NAMES[FAULT_KIND_COUNT] = {
 const char*
 fault_kind_name(fault_kind_t kind)
 {
-	return (unsigned)kind < FAULT_KIND_COUNT ? KIND_NAMES[kind] : "";
+	return (unsigned)kind < FAULT_KIND_COUNT ? FAULT_KIND_NAMES[kind] : "";
 }
+
+const char* const FAULT_CORRUPT_MODE_NAMES[FAULT_CORRUPT_MODE_COUNT] = {
+	[FAULT_CORRUPT_NONE]     = NULL,
+	[FAULT_CORRUPT_PDU]      = "pdu",
+	[FAULT_CORRUPT_REGISTER] = "register",
+	[FAULT_CORRUPT_CHECKSUM] = "checksum",
+};
 
 const char*
 fault_corrupt_mode_name(fault_corrupt_mode_t mode)
 {
-	return mode == FAULT_CORRUPT_REGISTER ? "register" :
-	       mode == FAULT_CORRUPT_CHECKSUM ? "checksum" : "pdu";
+	return (unsigned)mode < FAULT_CORRUPT_MODE_COUNT && FAULT_CORRUPT_MODE_NAMES[mode] ?
+	       FAULT_CORRUPT_MODE_NAMES[mode] : "pdu";
 }
 
 const char*
@@ -34,23 +41,39 @@ fault_check(fault_kind_t kind, const fault_t* fault, bool tcp_like, bool mbap)
 {
 	if (fault->percent > 100)
 		return "percent must be 0-100";
-	if (kind == FAULT_DELAY &&
-	    (fault->delay_ms < FAULT_MIN_DELAY_MS || fault->delay_ms > FAULT_MAX_DELAY_MS))
-		return "delay_ms must be 1-60000";
-	if (kind == FAULT_EXCEPTION &&
-	    (fault->exception_code < FAULT_MIN_EXCEPTION ||
-	     fault->exception_code > FAULT_MAX_EXCEPTION))
-		return "code must be 1-11";
-	if (kind == FAULT_EXCEPTION && fault->exception_code == 9)
-		return "code 9 is reserved";
-	if (kind == FAULT_CORRUPT && fault->corrupt_mode == FAULT_CORRUPT_CHECKSUM && mbap)
-		return "corrupt mode checksum is not valid in this mode (MBAP frames have no checksum)";
-	if (kind == FAULT_DISCONNECT && !tcp_like)
-		return "disconnect is not valid in this mode (TCP-like transports only)";
+	switch (kind)
+	{
+	case FAULT_DELAY:
+	{
+		if (fault->delay_ms < FAULT_MIN_DELAY_MS ||
+		    fault->delay_ms > FAULT_MAX_DELAY_MS)
+			return "delay_ms must be 1-60000";
+	} break;
+	case FAULT_EXCEPTION:
+	{
+		if (fault->exception_code < FAULT_MIN_EXCEPTION ||
+		    fault->exception_code > FAULT_MAX_EXCEPTION)
+			return "code must be 1-11";
+		if (fault->exception_code == 9)
+			return "code 9 is reserved";
+	} break;
+	case FAULT_CORRUPT:
+	{
+		if (fault->corrupt_mode == FAULT_CORRUPT_CHECKSUM &&
+		    mbap)
+			return "corrupt mode checksum is not valid in this mode (MBAP frames have no checksum)";
+	} break;
+	case FAULT_DISCONNECT:
+	{
+		if (!tcp_like)
+			return "disconnect is not valid in this mode (TCP-like transports only)";
+	} break;
+	default: {} break;
+	}
 	return NULL;
 }
 
-static u64
+static inline u64
 hash_u32(u64 hash, u32 value)
 {
 	for (u32 i = 0; i < 4; i++)
@@ -95,7 +118,7 @@ fault_set_remove(fault_set_t* set, fault_runtime_t* runtime, fault_kind_t kind)
 	return true;
 }
 
-static void
+static inline void
 schedule_advance(fault_schedule_state_t* state, const fault_t* fault, u64 from_ms)
 {
 	state->step++;

@@ -15,7 +15,7 @@
 #include "vlib/macros.h"
 #include <string.h>
 
-static void
+static inline void
 conn_close(tcp_server_t* server, tcp_conn_t* conn, net_close_reason_t reason)
 {
 	net_tcp_pool_close_conn(&server->pool, &conn->base, reason);
@@ -28,18 +28,25 @@ conn_tls_handshake(tcp_server_t* server, tcp_conn_t* conn)
 	net_tls_status_t	status;
 
 	status = net_tls_conn_handshake(conn->tls);
-	if (status == NET_TLS_OK)
+	switch (status)
+	{
+	case NET_TLS_OK:
 	{
 		conn->base.last_activity_ms = os_now_ms();
 		LOG_DEBUG("TLS handshake complete with %s", conn->base.peer);
 		if (net_tls_conn_peer_subject(conn->tls, subject, sizeof(subject)))
 			LOG_INFO("client %s authenticated TLS peer subject: %s", conn->base.peer, subject);
 		return true;
-	}
-	if (status == NET_TLS_WANT_READ || status == NET_TLS_WANT_WRITE)
-		return true;
-	if (status == NET_TLS_ERROR)
+	} break;
+	case NET_TLS_WANT_READ:
+	case NET_TLS_WANT_WRITE: { return true; } break;
+	case NET_TLS_ERROR:
+	{
 		LOG_WARN("client %s TLS handshake failed: %s", conn->base.peer, conn->tls->error);
+	} break;
+	case NET_TLS_EOF: { } break;
+	default: { INVALID_CODE_PATH; } break;
+	}
 	conn_close(server, conn, NET_CLOSE_TLS);
 	return false;
 }
@@ -91,7 +98,7 @@ conn_skip_idle(void* ctx, const net_tcp_conn_t* base)
 }
 
 /** @brief Removes the first `size` bytes of the receive buffer. */
-static void
+static inline void
 conn_consume(tcp_conn_t* conn, u32 size)
 {
 	memmove(conn->rx, conn->rx + size, conn->rx_len - size);
@@ -147,7 +154,9 @@ conn_process(tcp_server_t* server, tcp_conn_t* conn)
 	mbap_header_t	header = { 0 };
 	u32		frame  = 0;
 
-	while (os_socket_valid(conn->base.fd) && conn->tx_len == 0 && conn->rx_len >= MBAP_HEADER_SIZE)
+	while (os_socket_valid(conn->base.fd) &&
+	       conn->tx_len == 0 &&
+	       conn->rx_len >= MBAP_HEADER_SIZE)
 	{
 		mbap_decode(conn->rx, &header);
 		if (!mbap_is_valid(&header))
@@ -169,7 +178,7 @@ conn_process(tcp_server_t* server, tcp_conn_t* conn)
 	}
 }
 
-static void
+static inline void
 conn_tx_advance(tcp_server_t* server, tcp_conn_t* conn, u32 sent)
 {
 	conn->tx_sent         += sent;
@@ -281,14 +290,13 @@ close_stalled_handshakes(tcp_server_t* server, u64 now_ms)
 
 	for (u32 i = 0; i < ARRAY_COUNT(server->conns); i++)
 	{
-		tcp_conn_t*	conn     = &server->conns[i];
-		u64	deadline = net_tls_conn_handshake_deadline(conn->tls);
+		tcp_conn_t* conn = &server->conns[i];
 
 		if (!os_socket_valid(conn->base.fd) ||
 		    !conn->tls ||
-		    net_tls_conn_handshake_done(conn->tls) ||
-		    deadline == 0 ||
-		    now_ms < deadline)
+		    conn->tls->handshake_done ||
+		    conn->tls->handshake_deadline_ms == 0 ||
+		    now_ms < conn->tls->handshake_deadline_ms)
 			continue;
 
 		LOG_WARN("client %s TLS handshake exceeded %u ms, closing", conn->base.peer, timeout_ms);
@@ -301,11 +309,11 @@ close_stalled_handshakes(tcp_server_t* server, u64 now_ms)
  *
  * Only synthesize a wakeup while no response is pending, so delayed faults are honored.
  */
-static bool
+static inline bool
 conn_tls_has_buffered_input(const tcp_conn_t* conn)
 {
 	return conn->tls &&
-	       net_tls_conn_handshake_done(conn->tls) &&
+	       conn->tls->handshake_done &&
 	       conn->tx_len == 0 &&
 	       net_tls_conn_pending(conn->tls) > 0;
 }
@@ -328,10 +336,10 @@ build_poll_table(tcp_server_t* server, os_wait_entry_t* fds, net_tcp_conn_t** ow
 		u64	handshake_deadline;
 		u32	events = OS_WAIT_IN;
 
-		if (conn->tls && !net_tls_conn_handshake_done(conn->tls))
+		if (conn->tls && !conn->tls->handshake_done)
 		{
 			events = tls_events;
-			handshake_deadline = net_tls_conn_handshake_deadline(conn->tls);
+			handshake_deadline = conn->tls->handshake_deadline_ms;
 			if (handshake_deadline > 0)
 			{
 				if (handshake_deadline <= now_ms)
@@ -340,7 +348,9 @@ build_poll_table(tcp_server_t* server, os_wait_entry_t* fds, net_tcp_conn_t** ow
 					*timeout = MIN(*timeout, (int)(handshake_deadline - now_ms));
 			}
 		}
-		else if (conn->tls && conn->tx_len == 0 && (tls_events & OS_WAIT_OUT))
+		else if (conn->tls &&
+			 conn->tx_len == 0 &&
+			 (tls_events & OS_WAIT_OUT))
 			events = OS_WAIT_OUT;
 
 		/* Decrypted bytes may already be buffered inside OpenSSL. */
@@ -397,9 +407,9 @@ serve_ready(tcp_server_t* server, const os_wait_entry_t* fd, net_tcp_conn_t* own
 		return;
 	}
 
-	if (conn->tls && !net_tls_conn_handshake_done(conn->tls))
+	if (conn->tls && !conn->tls->handshake_done)
 	{
-		if (!conn_tls_handshake(server, conn) || !net_tls_conn_handshake_done(conn->tls))
+		if (!conn_tls_handshake(server, conn) || !conn->tls->handshake_done)
 			return;
 		if ((fd->revents & (OS_WAIT_IN | OS_WAIT_HUP)) != 0 ||
 		    conn_tls_has_buffered_input(conn))
@@ -410,7 +420,9 @@ serve_ready(tcp_server_t* server, const os_wait_entry_t* fd, net_tcp_conn_t* own
 	tls_events = conn->tls ? net_tls_conn_poll_events(conn->tls) : 0;
 
 	/** WANT_WRITE from SSL_read must be retried as a read, never as an empty write. */
-	if (conn->tls && conn->tx_len == 0 && tls_events != 0)
+	if (conn->tls &&
+	    conn->tx_len == 0 &&
+	    tls_events != 0)
 	{
 		conn_read(server, conn);
 		return;

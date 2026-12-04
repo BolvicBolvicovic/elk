@@ -80,7 +80,9 @@ bool		form_need(form_ctx_t* ctx, s7_pointer options, const char* key, const char
 
 /**
  * @name Readers for one (key value) form
- * Each returns false with a message in ctx->err when the value is missing or invalid.
+ * Each returns false with a message in ctx->err when the value is missing or invalid. A choice
+ * list is a name table indexed by an enum: `*out` is the index of the name, and NULL entries
+ * (values the config cannot spell) are skipped.
  * @{
  */
 bool		form_get_number(form_ctx_t* ctx, s7_pointer form, f64* out);

@@ -371,6 +371,36 @@ faults arrive as flags (`tcp_like`, `mbap`) set by `server_init()`.
 - No inheritance-style tricks. Polymorphism is a table of `{name, function}` (see
   `DEVICE_ITEMS` in `config_device.c` and `EXPR_FORMS` in `config_machine.c`) or a `switch`.
 - Guard clauses and early returns instead of nested `if`.
+- A `switch` replaces an `if`/`else if` chain that compares one value against constants. Layout:
+  `switch (x)` and `{` on their own lines, `case X:` at the switch's indentation, braces around
+  every case body, `} break;` after it even when the body returns, and a `default` on every switch
+  (`INVALID_CODE_PATH` from `src/util/log.h` for one that cannot happen; it crashes in every build):
+
+  ```c
+  switch (a)
+  {
+  case A:
+  {
+  	do_something();
+  	redo_something_else();
+  } break;
+  case B: { do_something(); } break;
+  case C: { return error; } break;
+  default: { INVALID_CODE_PATH; } break;
+  }
+  ```
+- Enum to name (and name to enum) goes through one designated-initializer table indexed by the
+  enum (`static const char* const NAMES[] = { [KIND_A] = "a", ... };`, sized by a `COUNT` member);
+  no `switch`-based name functions, no second table for the same enum (`src/util/result.c` and
+  `src/util/mode.c` own theirs). No arrays that only list enum values: loop from 0 to the `COUNT`
+  member or use the value in place.
+- No function that only returns a struct field: callers read the field. Allowed only when the
+  struct is forward-declared to the caller (the public `mogbus_*` accessors of opaque handles).
+- Small `static` functions (a few lines) are `static inline`, in headers too.
+- A string literal used only in a function is pointed at (`const char*`), never copied into a
+  buffer: it lives in the program anyway.
+- A map keyed by name or id on a hot path uses `vlib/swissmap.h` (fixed capacity, which fits the
+  fixed limits here); a short fixed linear scan stays a loop.
 - Imperative, top-to-bottom functions that do the job they need to do; a helper used once is
   usually inlined. The full style rules are in `AGENTS.md`.
 - OS calls live only in `src/os/`. Outside it no file may include `<poll.h>`, `<errno.h>`,
@@ -432,8 +462,8 @@ Robustness evidence beyond the unit tests:
   30 s each per push, restoring and saving the corpus (`build/fuzz/corpus`) with `actions/cache`, and
   uploads crash reproducers. The longer run happens only at release: the `fuzz` job of
   `.github/workflows/release.yml` runs every harness for 120 s at once (`FUZZ_JOBS` = number of
-  harnesses) on the same corpus, and a crash blocks `publish` (see [Releases](release.md)); there is no
-  scheduled fuzzing. Replay a reproducer with `build/fuzz/fuzz_NAME FILE`.
+  harnesses) on the same corpus; a crash does not block `publish` but warns and opens (or comments
+  on) a GitHub issue (see [Releases](release.md)); there is no scheduled fuzzing. Replay a reproducer with `build/fuzz/fuzz_NAME FILE`.
 - **Malformed and fragmented frames:** `tests/robustness.c` runs every network transport in-process
   through the API: a request sent one byte at a time is answered, and after seeded random garbage
   (biased to frame-start bytes) in random chunks or datagrams, and frames split across datagrams,

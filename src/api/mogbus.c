@@ -140,7 +140,7 @@ struct mogbus_t
 };
 
 /** @brief Locks a context (NULL is a no-op) and hands it back, for LOCK(). */
-static mogbus_t*
+static inline mogbus_t*
 lock_ctx(const mogbus_t* ctx)
 {
 	if (ctx)
@@ -148,7 +148,7 @@ lock_ctx(const mogbus_t* ctx)
 	return (mogbus_t*)ctx;
 }
 
-static void
+static inline void
 unlock_ctx(mogbus_t** held)
 {
 	if (*held)
@@ -229,7 +229,7 @@ mogbus_destroy(mogbus_t* ctx)
 	arena_release(ctx->arena);	/* the context lives in its own arena */
 }
 
-static device_t*
+static inline device_t*
 find_device(const mogbus_t* ctx, u8 unit)
 {
 	for (u32 i = 0; i < ctx->device_count; i++)
@@ -241,7 +241,7 @@ find_device(const mogbus_t* ctx, u8 unit)
 }
 
 /** @brief The first device that has the unit id of `dev` and shares a server with it, or NULL. */
-static device_t*
+static inline device_t*
 device_conflict(const mogbus_t* ctx, const device_t* dev)
 {
 	for (u32 i = 0; i < ctx->device_count; i++)
@@ -255,7 +255,7 @@ device_conflict(const mogbus_t* ctx, const device_t* dev)
 }
 
 /** @brief Text for people about where a remote is, e.g. "tcp 127.0.0.1:4242". */
-static void
+static inline void
 describe_endpoint(const mogbus_client_options_t* o, char* out, size_t size)
 {
 	const char* mode = mogbus_mode_name(o->mode);
@@ -707,7 +707,9 @@ mogbus_device_point_at(const mogbus_device_t* dev, uint32_t index, mogbus_point_
 	const point_t*	point;
 	LOCK(dev ? dev->owner : NULL);
 
-	if (!dev || !out || index >= dev->point_count)
+	if (!dev ||
+	    !out ||
+	    index >= dev->point_count)
 		return false;
 	point = &dev->points[index];
 	memset(out, 0, sizeof(*out));
@@ -716,14 +718,18 @@ mogbus_device_point_at(const mogbus_device_t* dev, uint32_t index, mogbus_point_
 	out->type        = (mogbus_value_type_t)point->type;
 	out->word_order  = (mogbus_word_order_t)point->order;
 	out->byte_order  = (mogbus_byte_order_t)point->byte_order;
-	out->kind        = point->kind == POINT_RAMP    ? MOGBUS_POINT_RAMP :
-			   point->kind == POINT_CLOCK   ? MOGBUS_POINT_CLOCK :
-			   point->kind == POINT_MODEL &&
-			   point->model.shape == MODEL_SINE ? MOGBUS_POINT_SINE :
-			   point->kind == POINT_MODEL &&
-			   point->model.shape == MODEL_LAG ? MOGBUS_POINT_LAG :
-			   point->kind == POINT_MODEL   ? MOGBUS_POINT_MODEL :
-			   point->kind == POINT_MACHINE ? MOGBUS_POINT_MACHINE : MOGBUS_POINT_STATIC;
+	switch (point->kind)
+	{
+	case POINT_RAMP: { out->kind = MOGBUS_POINT_RAMP; } break;
+	case POINT_CLOCK: { out->kind = MOGBUS_POINT_CLOCK; } break;
+	case POINT_MACHINE: { out->kind = MOGBUS_POINT_MACHINE; } break;
+	case POINT_MODEL:
+	{
+		out->kind = point->model.shape == MODEL_SINE ? MOGBUS_POINT_SINE :
+			    point->model.shape == MODEL_LAG  ? MOGBUS_POINT_LAG : MOGBUS_POINT_MODEL;
+	} break;
+	default: { out->kind = MOGBUS_POINT_STATIC; } break;
+	}
 	if (point->model.shape == MODEL_SINE)
 	{
 		out->sine.offset    = point->model.offset;
@@ -902,18 +908,22 @@ mogbus_device_add_point(mogbus_device_t* dev, const mogbus_point_t* in)
 		point.length = (u16)in->length;
 		point.text   = in->text;
 	}
-	point.kind    = in->kind == MOGBUS_POINT_CLOCK ? POINT_CLOCK :
-			in->kind == MOGBUS_POINT_RAMP  ? POINT_RAMP : POINT_STATIC;
 	point.clock_field = (clock_field_t)in->clock_field;
 	point.clock_utc   = in->clock_utc;
-	if (in->kind == MOGBUS_POINT_CLOCK)
+	switch (in->kind)
+	{
+	case MOGBUS_POINT_CLOCK:
+	{
+		point.kind         = POINT_CLOCK;
 		point.static_value = 0;
-	else if (in->kind == MOGBUS_POINT_RAMP)
+	} break;
+	case MOGBUS_POINT_RAMP:
 	{
 		if (space_is_bit(point.space))
 		{
 			return fail(ctx, MOGBUS_ERR_INVALID, "coils and discrete inputs can only be static");
 		}
+		point.kind = POINT_RAMP;
 		point.ramp = (ramp_params_t){
 			.from     = in->ramp.from,
 			.to       = in->ramp.to,
@@ -921,9 +931,9 @@ mogbus_device_add_point(mogbus_device_t* dev, const mogbus_point_t* in)
 			.every_ms = in->ramp.every_ms,
 			.mode     = (ramp_mode_t)in->ramp.mode,
 		};
-	}
-	else if (in->kind == MOGBUS_POINT_SINE ||
-		 in->kind == MOGBUS_POINT_LAG)
+	} break;
+	case MOGBUS_POINT_SINE:
+	case MOGBUS_POINT_LAG:
 	{
 		model_t*	model = &point.model;
 
@@ -959,19 +969,22 @@ mogbus_device_add_point(mogbus_device_t* dev, const mogbus_point_t* in)
 			model->gain            = in->lag.gain != 0 ? in->lag.gain : 1.0;
 			model->offset          = in->lag.offset;
 		}
-	}
-	else if (space_is_bit(point.space))
-		point.static_value = in->value != 0 ? 1.0 : 0.0;
-	else
+	} break;
+	default:
 	{
-		if (!isfinite(in->value) &&
-		    point.type != VT_F32 &&
-		    point.type != VT_F64)
+		point.kind = POINT_STATIC;
+		if (space_is_bit(point.space))
+			point.static_value = in->value != 0 ? 1.0 : 0.0;
+		else if (!isfinite(in->value) &&
+			 point.type != VT_F32 &&
+			 point.type != VT_F64)
 		{
 			return fail(ctx, MOGBUS_ERR_INVALID,
 				    "only float32 and float64 static values can be NaN or infinity");
 		}
-		point.static_value = in->value;
+		else
+			point.static_value = in->value;
+	} break;
 	}
 
 	if (in->kind != MOGBUS_POINT_CLOCK)
@@ -1638,7 +1651,6 @@ validate_options(mogbus_t* ctx, server_options_t* o, struct strings_t* st, devic
 	return MOGBUS_OK;
 }
 
-/** @brief Common tail of both create functions; the failure message is left in the context. */
 /** @brief A string option as the public struct shows it: NULL when unset or empty. */
 static inline const char*
 nonempty(const char* text)
@@ -1685,6 +1697,7 @@ options_to_public(const server_options_t* o)
 	};
 }
 
+/** @brief Common tail of both create functions; the failure message is left in the context. */
 static mogbus_result_t
 create_server(mogbus_t* ctx, server_options_t o, mogbus_server_t** out)
 {
@@ -1723,15 +1736,14 @@ create_server(mogbus_t* ctx, server_options_t o, mogbus_server_t** out)
 	rc = server_init(&s->server, &o);
 	switch (rc)
 	{
-		case MOGBUS_OK:
-			break;
-		case MOGBUS_ERR_SERIAL:
-			return fail(ctx, rc, "cannot open the serial device or PTY");
-		case MOGBUS_ERR_LISTEN:
-			return fail(ctx, rc, "cannot listen on %s:%u (address in use, invalid, or TLS setup failed)",
-				    o.bind_address ? o.bind_address : "", o.port);
-		default:
-			return fail(ctx, rc, "cannot start the %s server", mogbus_mode_name(o.mode));
+	case MOGBUS_OK: { } break;
+	case MOGBUS_ERR_SERIAL: { return fail(ctx, rc, "cannot open the serial device or PTY"); } break;
+	case MOGBUS_ERR_LISTEN:
+	{
+		return fail(ctx, rc, "cannot listen on %s:%u (address in use, invalid, or TLS setup failed)",
+			    o.bind_address ? o.bind_address : "", o.port);
+	} break;
+	default: { return fail(ctx, rc, "cannot start the %s server", mogbus_mode_name(o.mode)); } break;
 	}
 	s->ctx        = ctx;
 	s->options    = o;
@@ -2039,7 +2051,7 @@ mogbus_stop(mogbus_t* ctx)
 static mogbus_server_t* volatile* g_stop_slot;
 static mogbus_t* volatile* g_stop_ctx_slot;
 
-static void
+static inline void
 stop_from_signal(void)
 {
 	mogbus_server_t*	server = g_stop_slot ? *g_stop_slot : NULL;
@@ -2235,7 +2247,7 @@ static struct
 	void*		user;
 } g_log_sink;
 
-static void
+static inline void
 log_trampoline(void* ctx, log_level_t level, const char* message)
 {
 	(void)ctx;
@@ -2266,7 +2278,10 @@ size_t
 mogbus_server_metrics(const mogbus_server_t* server, char* out, size_t size)
 {
 	LOCK(server ? server->ctx : NULL);
-	if (!server || !server->in_use || !out || size == 0)
+	if (!server ||
+	    !server->in_use ||
+	    !out ||
+	    size == 0)
 		return 0;
 	return net_obs_render_metrics(&server->server.obs, out, size > UINT32_MAX ? UINT32_MAX : (u32)size);
 }

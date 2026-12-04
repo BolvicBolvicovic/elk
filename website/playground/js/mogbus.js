@@ -160,6 +160,13 @@ export class Mogbus {
 		return info;
 	}
 
+	// The endpoint of the mogbus_client_options_t at o (as a C node passes it to mogbus_client_open).
+	clientOptions(o) {
+		const { L } = this;
+		return { mode: L.modes[this.u32(o + L.client.mode)], host: this.str(this.ptr(o + L.client.host)) || '127.0.0.1',
+			 port: this.u16(o + L.client.port) };
+	}
+
 	// One request from the page's own client: open, ask, close. Blocking is fine in the worker:
 	// the runtime steps the servers while the call waits.
 	request({ mode, host, port, unit, fc, address, count, value }) {

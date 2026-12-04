@@ -47,6 +47,7 @@ enum expr_failure_t
 	EXPR_FAIL_POINT,
 	EXPR_FAIL_TYPE,
 	EXPR_FAIL_RANGE,	/**< bit operand not a whole number in 0..2^53-1, or shift/bit index out of range */
+	EXPR_FAIL_COUNT,
 };
 
 /** @brief Inputs and limits of one expression evaluation. */

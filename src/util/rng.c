@@ -6,7 +6,7 @@
 
 #define RNG_FALLBACK_SEED	0x9E3779B97F4A7C15ULL
 
-static u64
+static inline u64
 splitmix64(u64* x)
 {
 	u64	z = (*x += 0x9E3779B97F4A7C15ULL);
@@ -16,7 +16,7 @@ splitmix64(u64* x)
 	return z ^ (z >> 31);
 }
 
-static u64
+static inline u64
 rotl(u64 x, int k)
 {
 	return (x << k) | (x >> (64 - k));

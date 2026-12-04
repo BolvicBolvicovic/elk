@@ -35,6 +35,7 @@ body.pg {
 .pg button:hover { background: var(--bg-hover); }
 .pg-primary { background: var(--accent) !important; color: var(--accent-fg) !important; border-color: var(--accent) !important; font-weight: 600; }
 .pg-primary:disabled { opacity: .5; cursor: default; }
+.pg-primary[aria-pressed="true"] { background: var(--amber) !important; border-color: var(--amber) !important; color: #1c2333 !important; }
 
 .pg-main {
   flex: 1;
@@ -55,48 +56,29 @@ body.pg {
 .pg-del { color: var(--fg-faint) !important; }
 .pg-code-link { float: right; font-size: .75rem; font-weight: 400; padding: 0 .4rem !important; }
 .pg-editor { flex: 1; min-height: 12rem; overflow: hidden; background: var(--code-bg); }
-.pg-doc { max-width: 32rem; padding: .25rem .5rem; font-size: .85rem; }
-.pg-doc pre { margin: 0 0 .35rem; white-space: pre-wrap; font-family: var(--mono); }
+.pg-doc { max-width: 32rem; font-size: .85rem; }
+.pg-doc pre { margin: 0 0 .35rem; padding: 0; border: 0; background: none; color: var(--tok-attr); white-space: pre-wrap; font: .85rem/1.45 var(--mono); }
 .pg-doc p { margin: 0 0 .35rem; }
 .pg-error { margin: 0; padding: .5rem 1rem; background: var(--warn-bg); border-top: 1px solid var(--warn-bd); font-family: var(--mono); font-size: .85rem; white-space: pre-wrap; }
 
-/* What runs: blueprint, client, log. */
+/* What runs: the graph (webui/graph.css, from src/webui/), the one-off client and its console. */
 .pg-view { display: flex; flex-direction: column; min-height: 0; }
-.pg-blueprint {
-  position: relative;
+.pg-graph {
   flex: 1;
   min-height: 14rem;
-  overflow: auto;
-  display: flex;
-  gap: 4rem;
-  padding: 1rem;
-  background-image: radial-gradient(var(--line) 1px, transparent 1px);
-  background-size: 18px 18px;
+  --g-card: var(--bg);
+  --g-fg: var(--fg);
+  --g-muted: var(--fg-muted);
+  --g-line: var(--line);
+  --g-accent: var(--accent);
+  --g-accent-soft: var(--accent-soft);
+  --g-device: var(--amber);
+  --g-client: var(--tip-bd);
+  --g-bad: var(--warn-bd);
+  --g-log: var(--bg-soft);
+  --g-shadow: var(--shadow);
+  --g-mono: var(--mono);
 }
-#edges { position: absolute; left: 0; top: 0; pointer-events: none; overflow: visible; }
-#edges path { fill: none; stroke: var(--fg-faint); stroke-width: 1.5; }
-#edges path.busy { stroke: var(--accent); stroke-width: 2.5; }
-.pg-col { display: flex; flex-direction: column; gap: .75rem; min-width: 13rem; }
-.pg-col h3 { margin: 0; font-size: .75rem; text-transform: uppercase; letter-spacing: .06em; color: var(--fg-faint); }
-.pg-col > div { display: flex; flex-direction: column; gap: .75rem; }
-.pg-empty { position: absolute; inset: 40% 0 auto; text-align: center; color: var(--fg-muted); }
-
-.pg-card {
-  position: relative;
-  background: var(--bg);
-  border: 1px solid var(--line);
-  border-top: 3px solid var(--fg-faint);
-  border-radius: 8px;
-  padding: .5rem .75rem;
-  box-shadow: var(--shadow);
-  max-width: 24rem;
-}
-.pg-card h4 { margin: 0; font-size: .95rem; }
-.pg-card p { margin: .15rem 0; font-size: .85rem; }
-.pg-server { border-top-color: var(--accent); }
-.pg-server.busy { box-shadow: 0 0 0 2px var(--accent-soft), var(--shadow); }
-.pg-device { border-top-color: var(--amber); }
-.pg-remote.bad { border-top-color: var(--warn-bd); }
 .pg-mono { font-family: var(--mono); }
 .pg-faint { color: var(--fg-muted); }
 .pg-points { border-collapse: collapse; font-size: .85rem; margin: .25rem 0; }
@@ -129,6 +111,7 @@ body.pg {
   background: var(--bg-soft);
   font: .8rem/1.5 var(--mono);
 }
+.pg-log:empty::before { content: "One-off requests sent with Send, and what they print, show here. Each node logs in its card above."; color: var(--fg-faint); }
 .pg-log-ok { color: var(--fg); }
 .pg-log-info { color: var(--fg-muted); }
 .pg-log-warn, .pg-log-error { color: var(--amber); }
@@ -138,6 +121,4 @@ body.pg {
   body.pg { height: auto; }
   .pg-main { grid-template-columns: 1fr; }
   .pg-code { border-right: 0; border-bottom: 1px solid var(--line); height: 60vh; }
-  .pg-blueprint { flex-direction: column; gap: 1.5rem; }
-  #edges { display: none; }
 }

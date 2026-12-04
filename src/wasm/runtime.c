@@ -19,6 +19,8 @@
 
 #define WASM_EXPORT __attribute__((used, visibility("default")))
 
+typedef struct layout_t layout_t;
+
 /** @brief Limits of the runtime. */
 enum
 {
@@ -27,18 +29,18 @@ enum
 };
 
 /** @brief The JSON text wasm_layout() builds once. */
-typedef struct
+struct layout_t
 {
 	char	text[WASM_LAYOUT_SIZE];
 	size_t	len;
-} layout_t;
+};
 
 static mogbus_t*	g_contexts[WASM_MAX_CONTEXTS];
 static bool		g_stepping;
 static layout_t		g_layout;
 
 /** @brief One nonblocking step of every attached context; false when already inside one. */
-static bool
+static inline bool
 step_all(void* user)
 {
 	(void)user;
@@ -117,7 +119,7 @@ static inline const char* space(int i)		{ return space_name((space_kind_t)i); }
 static inline const char* fault_name(int i)	{ return fault_kind_name((fault_kind_t)i); }
 
 /** @brief Emits `,"key":[names...]` from the library's own name function. */
-static void
+static inline void
 names(const char* key, const char* (*name)(int), int count)
 {
 	emit(",\"%s\":[", key);

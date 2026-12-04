@@ -16,7 +16,7 @@ rtu_framer_init(rtu_framer_t* framer)
 	pending_response_clear(&framer->pending);
 }
 
-static bool
+static inline bool
 rtu_framer_keep_incomplete(u32 frame_gap_ms, u32 baud, bool char_timing)
 {
 	/* In baud-derived auto mode, read() boundaries do not reflect UART timing,
@@ -25,7 +25,7 @@ rtu_framer_keep_incomplete(u32 frame_gap_ms, u32 baud, bool char_timing)
 	return frame_gap_ms == 0 && baud != 0 && !char_timing;
 }
 
-static void
+static inline void
 clear_deferral(rtu_framer_t* framer)
 {
 	framer->gap_deferred = false;
@@ -51,7 +51,7 @@ rx_is_bad_frame(const u8* rx, u32 rx_len)
 	return !modbus_rtu_decode(rx, rx_len, &addr, &pdu, &pdu_len);
 }
 
-static void
+static inline void
 discard_rx(rtu_framer_t* framer, const rtu_framer_ctx_t* ctx)
 {
 	if (rx_is_bad_frame(framer->rx, framer->rx_len))

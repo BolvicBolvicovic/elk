@@ -1,7 +1,7 @@
 /* Wiring: connects the modules through their hooks, owns the header controls (device selector, Pause,
    Refresh now), the table and view tabs and the device tiles, then loads the device list. Exports
    nothing. */
-(function (dom, api, codec, session, table, plot, plotAdd, faults, actions, writer, poll) {
+(function (dom, api, codec, session, table, plot, plotAdd, faults, actions, writer, overview, poll) {
   var $ = dom.$, el = dom.el, devices = [];
 
   /* The Device and Points per table tiles. */
@@ -40,6 +40,12 @@
   plotAdd.init();
   faults.init();
   writer.init({ refresh: poll.refresh });
+  overview.init({
+    select: function (unit) {
+      $("device").value = String(unit);
+      $("device").dispatchEvent(new Event("change"));
+    },
+  });
   poll.init();
 
   $("pause").addEventListener("click", function () {
@@ -59,6 +65,7 @@
     faults.load();
     actions.load();
     plotAdd.fill();
+    overview.load();
   });
   tabs($("tabs"), codec.SPACES, session.space, function (space) {
     session.space = space;
@@ -80,12 +87,13 @@
       sel.appendChild(o);
     });
     devices = list;
+    session.unit = list.length ? list[0].unit : null;
+    overview.load();
     if (!list.length) { return; }
-    session.unit = list[0].unit;
     showDevice();
     table.load();
     actions.load();
     plotAdd.fill();
     poll.start();
   }).catch(function (e) { dom.say("message", "Cannot read /api/devices: " + e.message); });
-}(dom, api, codec, session, table, plot, plotAdd, faults, actions, writer, poll));
+}(dom, api, codec, session, table, plot, plotAdd, faults, actions, writer, overview, poll));

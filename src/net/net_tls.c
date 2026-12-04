@@ -13,7 +13,7 @@
 #include <stdio.h>
 #include <string.h>
 
-static void
+static inline void
 copy_last_error(char* out, u32 size)
 {
 	unsigned long code = ERR_get_error();
@@ -27,7 +27,7 @@ copy_last_error(char* out, u32 size)
 	ERR_clear_error();
 }
 
-static bool
+static inline bool
 tls_fail(SSL_CTX* ctx, net_tls_ctx_t* out, const char* what)
 {
 	char detail[NET_TLS_ERROR_MAX];
@@ -296,7 +296,7 @@ net_tls_client_conn_new(net_tls_ctx_t* ctx, int fd, const char* server_name)
 	return conn_new(ctx, fd, 0, server_name);
 }
 
-static void
+static inline void
 ssl_close(SSL* ssl)
 {
 	/* One nonblocking attempt: a peer that is not reading must not stall other
@@ -326,18 +326,6 @@ net_tls_ctx_close(net_tls_ctx_t* ctx)
 	if (ctx->bio_method)
 		BIO_meth_free(ctx->bio_method);
 	ctx->bio_method = NULL;
-}
-
-bool
-net_tls_conn_handshake_done(const net_tls_conn_t* conn)
-{
-	return conn && conn->handshake_done;
-}
-
-u64
-net_tls_conn_handshake_deadline(const net_tls_conn_t* conn)
-{
-	return conn ? conn->handshake_deadline_ms : 0;
 }
 
 u32
@@ -397,25 +385,26 @@ net_tls_conn_peer_subject(const net_tls_conn_t* conn, char* buf, u32 size)
 static net_tls_status_t
 io_status(SSL* ssl, int rc)
 {
-	int err = SSL_get_error(ssl, rc);
-
-	if (err == SSL_ERROR_NONE)
-		return NET_TLS_OK;
-	if (err == SSL_ERROR_WANT_READ)
-		return NET_TLS_WANT_READ;
-	if (err == SSL_ERROR_WANT_WRITE)
-		return NET_TLS_WANT_WRITE;
-	if (err == SSL_ERROR_ZERO_RETURN)
-		return NET_TLS_EOF;
-	/* A peer that drops without close_notify can surface as SSL_ERROR_SYSCALL
-	 * with an empty error queue and a stale errno; do not report it as a TLS
-	 * failure. */
-	if (err == SSL_ERROR_SYSCALL && ERR_peek_error() == 0)
-		return NET_TLS_EOF;
+	switch (SSL_get_error(ssl, rc))
+	{
+	case SSL_ERROR_NONE: { return NET_TLS_OK; } break;
+	case SSL_ERROR_WANT_READ: { return NET_TLS_WANT_READ; } break;
+	case SSL_ERROR_WANT_WRITE: { return NET_TLS_WANT_WRITE; } break;
+	case SSL_ERROR_ZERO_RETURN: { return NET_TLS_EOF; } break;
+	case SSL_ERROR_SYSCALL:
+	{
+		/* A peer that drops without close_notify can surface as SSL_ERROR_SYSCALL
+		 * with an empty error queue and a stale errno; do not report it as a TLS
+		 * failure. */
+		if (ERR_peek_error() == 0)
+			return NET_TLS_EOF;
+	} break;
+	default: { } break;
+	}
 	return NET_TLS_ERROR;
 }
 
-static void
+static inline void
 set_wants(net_tls_conn_t* conn, net_tls_status_t status)
 {
 	conn->want_read  = status == NET_TLS_WANT_READ;
@@ -433,9 +422,10 @@ net_tls_conn_handshake(net_tls_conn_t* conn)
 	ERR_clear_error();
 	rc = SSL_do_handshake(conn->ssl);
 	status = io_status(conn->ssl, rc);
-	if (status == NET_TLS_OK)
-		conn->handshake_done = true;
-	if (status == NET_TLS_ERROR)
+	switch (status)
+	{
+	case NET_TLS_OK: { conn->handshake_done = true; } break;
+	case NET_TLS_ERROR:
 	{
 		long verify = SSL_get_verify_result(conn->ssl);
 		u32  len;
@@ -445,6 +435,8 @@ net_tls_conn_handshake(net_tls_conn_t* conn)
 		if (verify != X509_V_OK && len < sizeof(conn->error))
 			snprintf(conn->error + len, sizeof(conn->error) - len, " (%s)",
 				 X509_verify_cert_error_string(verify));
+	} break;
+	default: { } break;
 	}
 	set_wants(conn, status);
 	return status;

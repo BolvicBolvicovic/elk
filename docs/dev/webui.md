@@ -10,6 +10,7 @@ minifies them into that page and embeds it in the library.
 |---|---|
 | [`src/webui/index.html`](https://github.com/BolvicBolvicovic/mogbus/blob/main/src/webui/index.html) | the markup, with directives that pull in the rest |
 | [`src/webui/style.css`](https://github.com/BolvicBolvicovic/mogbus/blob/main/src/webui/style.css) | the stylesheet (dark theme on `:root`, light theme on `[data-theme="light"]`) |
+| [`src/webui/graph.css`](https://github.com/BolvicBolvicovic/mogbus/blob/main/src/webui/graph.css) | the stylesheet of `graph.js`, coloured by `--g-*` variables the page sets |
 | [`src/webui/logo.html`](https://github.com/BolvicBolvicovic/mogbus/blob/main/src/webui/logo.html) | the two logo SVGs of the header (the favicon is a copy of the first) |
 | [`src/webui/js/`](https://github.com/BolvicBolvicovic/mogbus/blob/main/src/webui/js) | the JavaScript modules, below |
 | [`src/webui/webui.c`](https://github.com/BolvicBolvicovic/mogbus/blob/main/src/webui/webui.c) | serves the page on `/` and `/index.html` from the generated `page_data.h` |
@@ -48,12 +49,24 @@ which `main.js` wires. The comment at the top of each file lists its exports and
 | `faults.js` | dom, api, session | the faults card and tile |
 | `actions.js` | dom, api, session | the actions card |
 | `writer.js` | dom, api, session | the write form |
+| `graph.js` | dom | the graph of what runs (columns of cards, the lines between them, per-card logs), shared with the playground |
+| `overview.js` | dom, api, session, graph | the What runs card: draws the graph from the devices, remotes and metrics |
 | `poll.js` | dom, api, codec, session, table, plot, faults | the timer, the batched reads, the rate |
 | `main.js` | all | wiring, header controls, tabs, device tiles, start-up |
 
 `index.html` lists the modules in this order. The rules of the page hold in every module: text
 reaches the DOM only through `textContent` (never `innerHTML`), no external resources, no framework,
 and `tests/obs.c` checks that the main element ids are in the served page.
+
+## The graph, shared with the playground
+
+`graph.js` and `graph.css` are the only copy of the graph of what runs: the web UI draws it in its
+What runs card, and the [playground](../user/playground.md) draws its servers, devices, client nodes
+and their logs with it. `make playground` (or `make playground-webui` alone, after an edit) copies
+`dom.js`, `graph.js` and `graph.css` to `website/playground/webui/` (gitignored), where the page
+loads them as plain scripts and maps the `--g-*` colours to the site's theme. So `graph.js` uses
+nothing but `dom`, takes everything it draws as data (`create(host, empty).render(columns)`, see the
+comment at its top) and keeps no state of the web UI.
 
 ## Build
 

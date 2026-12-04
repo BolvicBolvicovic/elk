@@ -6,7 +6,9 @@
 <title>mogbus playground</title>
 <link rel="icon" href="../docs/assets/mogbus-logo.svg" type="image/svg+xml">
 <link rel="stylesheet" href="../docs/assets/style.css">
+<link rel="stylesheet" href="webui/graph.css">
 <link rel="stylesheet" href="playground.css">
+<script>try{var t=localStorage.getItem('mogbus-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
 </head>
 <body class="pg">
 <header class="pg-bar">
@@ -14,6 +16,7 @@
   <span class="pg-title">playground</span>
   <label class="pg-field">Example <select id="example"></select></label>
   <button id="run" class="pg-primary" disabled title="Run every node (Ctrl+Enter)">Run</button>
+  <button id="restart" hidden title="Run every node again from the start, with the code as it is now (Ctrl+Enter)">Restart</button>
   <span id="status" class="pg-status">loading…</span>
   <a class="pg-help" href="../docs/user/playground.html">Help</a>
 </header>
@@ -29,16 +32,10 @@
   </section>
 
   <section class="pg-view" aria-label="What runs">
-    <div id="blueprint" class="pg-blueprint">
-      <svg id="edges" aria-hidden="true"></svg>
-      <div class="pg-col"><h3>Servers</h3><div id="servers"></div></div>
-      <div class="pg-col"><h3>Devices</h3><div id="devices"></div></div>
-      <div class="pg-col" id="remotes-col" hidden><h3>Remotes</h3><div id="remotes"></div></div>
-      <p id="empty" class="pg-empty">Nothing runs yet. Pick an example and press <b>Run</b>.</p>
-    </div>
+    <div id="graph" class="pg-graph"></div>
 
     <form id="client" class="pg-client" autocomplete="off">
-      <strong>Client</strong>
+      <strong title="A one-off request: its result and the logs it causes go to the console below">One-off request</strong>
       <select id="c-server" aria-label="Server"></select>
       <label>unit <input id="c-unit" type="number" min="0" max="255" value="1"></label>
       <select id="c-fc" aria-label="Function">
@@ -55,10 +52,13 @@
       <button type="submit">Send</button>
     </form>
 
-    <ol id="log" class="pg-log" aria-live="polite"></ol>
+    <ol id="log" class="pg-log" aria-live="polite" aria-label="Console: one-off requests"></ol>
   </section>
 </main>
 
+<!-- The graph of the web UI (src/webui/, copied here by make playground). -->
+<script src="webui/dom.js"></script>
+<script src="webui/graph.js"></script>
 <script type="module" src="js/main.js"></script>
 </body>
 </html>

@@ -9,7 +9,12 @@
 
 static char error_text[256];
 
-static bool
+const char* const ACTION_EVENT_NAMES[ACTION_EVENT_COUNT] = {
+	[ACTION_ON_READ]  = "on-read",
+	[ACTION_ON_WRITE] = "on-write",
+};
+
+static inline bool
 before(space_kind_t space, u32 address, action_event_t event, const action_instance_t* other)
 {
 	if (space != other->space)
@@ -27,7 +32,9 @@ device_add_action(device_t* dev, space_kind_t space, u32 address, action_event_t
 	action_instance_t*	inst = NULL;
 	u16			pos = 0;
 
-	if (!dev || !dev->arena || !body)
+	if (!dev ||
+	    !dev->arena ||
+	    !body)
 		return "device has no storage for point actions";
 	if (!dev->actions)
 	{
@@ -67,7 +74,10 @@ device_add_action(device_t* dev, space_kind_t space, u32 address, action_event_t
 	inst->nodes = ARENA_PUSH_ARRAY(dev->arena, expr_node_t, body->node_count + 1u);
 	inst->defs = ARENA_PUSH_ARRAY(dev->arena, machine_var_def_t, body->var_count + 1u);
 	inst->vars = ARENA_PUSH_ARRAY(dev->arena, val_t, body->var_count + 1u);
-	if (!inst->statements || !inst->nodes || !inst->defs || !inst->vars)
+	if (!inst->statements ||
+	    !inst->nodes ||
+	    !inst->defs ||
+	    !inst->vars)
 	{
 		memmove(&sys->items[pos], &sys->items[pos + 1],
 			(size_t)(sys->count - pos - 1) * sizeof(sys->items[0]));
@@ -105,8 +115,7 @@ device_finalize_actions(const device_t* dev)
 				continue;
 			snprintf(error_text, sizeof(error_text),
 				 "%s %u %s: set! target %s %u is driven by a machine",
-				 space_name(inst->space), inst->address,
-				 inst->event == ACTION_ON_READ ? "on-read" : "on-write",
+				 space_name(inst->space), inst->address, ACTION_EVENT_NAMES[inst->event],
 				 space_name((space_kind_t)stmt->space), stmt->address);
 			return error_text;
 		}
@@ -138,8 +147,7 @@ run_instance(device_t* dev, action_instance_t* inst)
 		{
 			inst->warned |= bit;
 			LOG_WARN("device unit %u, %s %u %s%s%s%s: %s", dev->unit_id,
-				 space_name(inst->space), inst->address,
-				 inst->event == ACTION_ON_READ ? "on-read" : "on-write",
+				 space_name(inst->space), inst->address, ACTION_EVENT_NAMES[inst->event],
 				 inst->name[0] ? " (action '" : "", inst->name,
 				 inst->name[0] ? "')" : "", expr_failure_text(why));
 		}
@@ -210,7 +218,9 @@ device_actions_restart(device_t* dev)
 const action_instance_t*
 device_action_at(const device_t* dev, u32 index)
 {
-	if (!dev || !dev->actions || index >= dev->actions->count)
+	if (!dev ||
+	    !dev->actions ||
+	    index >= dev->actions->count)
 		return NULL;
 	return &dev->actions->items[index];
 }
@@ -219,7 +229,9 @@ static val_t*
 find_param(const device_t* dev, space_kind_t space, u32 address, action_event_t event,
 	   const char* name)
 {
-	if (!dev || !dev->actions || !name)
+	if (!dev ||
+	    !dev->actions ||
+	    !name)
 		return NULL;
 	for (u16 i = 0; i < dev->actions->count; i++)
 	{
@@ -257,7 +269,9 @@ device_action_param_set(device_t* dev, space_kind_t space, u32 address,
 {
 	val_t* value = find_param(dev, space, address, event, name);
 
-	if (!value || !in || in->type != value->type)
+	if (!value ||
+	    !in ||
+	    in->type != value->type)
 		return false;
 	*value = *in;
 	return true;

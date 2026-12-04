@@ -7,6 +7,7 @@
 <link rel="icon" id="favicon">
 <script src="js/theme_init.js"></script>
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="graph.css">
 </head>
 <body>
 <header>
@@ -26,6 +27,11 @@
 <div class="tile" id="kpi_ftile"><div class="k">Active faults</div><div class="v" id="kpi_faults">-</div><div class="sub" id="kpi_fsub"></div></div>
 </section>
 <div id="message" role="status" aria-live="polite"></div>
+
+<section class="card" id="graph_card">
+<h2>What runs</h2>
+<div id="graph"></div>
+</section>
 
 <section class="card">
 <div class="chead">
@@ -128,6 +134,8 @@
 <script src="js/faults.js"></script>
 <script src="js/actions.js"></script>
 <script src="js/writer.js"></script>
+<script src="js/graph.js"></script>
+<script src="js/overview.js"></script>
 <script src="js/poll.js"></script>
 <script src="js/main.js"></script>
 </body>

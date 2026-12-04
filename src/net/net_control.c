@@ -30,11 +30,14 @@ enum
 	ACTION_ENTRY_MAX     = 4096,	/* worst case of one listed action: 16 params with 63-char names */
 };
 
-static const char* const SPACE_NAMES[SPACE_COUNT] = {
-	[SPACE_COIL]     = "coil",
-	[SPACE_DISCRETE] = "discrete",
-	[SPACE_INPUT]    = "input",
-	[SPACE_HOLDING]  = "holding",
+static const char* const EVENT_NAMES[] = {
+	[ACTION_ON_READ]  = "read",
+	[ACTION_ON_WRITE] = "write",
+};
+
+static const char* const VAL_TYPE_NAMES[] = {
+	[VAL_BOOL] = "bool",
+	[VAL_NUM]  = "number",
 };
 
 /** @brief The JSON fields a request body may carry; a body with any other key is rejected. */
@@ -56,10 +59,13 @@ static const char* const BODY_KEYS[F_COUNT] = {
 	[F_DELAY_MS] = "delay_ms", [F_EXCEPTION_CODE] = "code", [F_MODE] = "mode", [F_NAME] = "name",
 };
 
-static const char*
+static inline const char*
 skip_ws(const char* p)
 {
-	while (*p == ' ' || *p == '\t' || *p == '\r' || *p == '\n')
+	while (*p == ' ' ||
+	       *p == '\t' ||
+	       *p == '\r' ||
+	       *p == '\n')
 		p++;
 	return p;
 }
@@ -92,7 +98,10 @@ read_string(const char* p, char* out, u32 size)
 		return NULL;
 	for (p++; *p != '"'; p++)
 	{
-		if (*p == '\0' || *p == '\\' || (u8)*p < 0x20 || n + 1 >= size)
+		if (*p == '\0' ||
+		    *p == '\\' ||
+		    (u8)*p < 0x20 ||
+		    n + 1 >= size)
 			return NULL;
 		out[n++] = *p;
 	}
@@ -136,11 +145,21 @@ parse_body(const char* p, body_t* b)
 		if (*p != ':')
 			return "malformed JSON object";
 		p = skip_ws(p + 1);
-		if (f == F_MODE)
+		switch (f)
+		{
+		case F_MODE:
+		{
 			p = read_string(p, b->mode, sizeof(b->mode));
-		else if (f == F_NAME)
+			if (!p)
+				return "mode must be a string";
+		} break;
+		case F_NAME:
+		{
 			p = read_string(p, b->name, sizeof(b->name));
-		else if (f == F_VALUES)
+			if (!p)
+				return "name must be a string";
+		} break;
+		case F_VALUES:
 		{
 			if (*p != '[')
 				return "values must be an array";
@@ -161,12 +180,14 @@ parse_body(const char* p, body_t* b)
 				p = skip_ws(p);
 			}
 			p++;
-		}
-		else
+		} break;
+		default:
+		{
 			p = read_number(p, &b->num[f]);
-		if (!p)
-			return f == F_MODE ? "mode must be a string" :
-			       f == F_NAME ? "name must be a string" : "field must be a number";
+			if (!p)
+				return "field must be a number";
+		} break;
+		}
 		b->has[f] = true;
 		p = skip_ws(p);
 	}
@@ -195,7 +216,7 @@ parse_uint(const char* s, u32 len, u32 max, u32* out)
 	return true;
 }
 
-static bool
+static inline bool
 whole(f64 v, f64 max)
 {
 	return v >= 0 && v <= max && v == floor(v);
@@ -217,7 +238,7 @@ put(char* out, u32 cap, u32* used, const char* fmt, ...)
 }
 
 /* Why a decoded value read or write was refused: string points have no numeric value. */
-static const char*
+static inline const char*
 value_refusal(const device_t* dev, space_kind_t space, u32 address)
 {
 	u32 idx = device_find_point(dev, space, address);
@@ -228,14 +249,14 @@ value_refusal(const device_t* dev, space_kind_t space, u32 address)
 	return "no point starts at this address";
 }
 
-static u32
+static inline u32
 fail(char* out, u32 cap, int* status, int code, const char* message)
 {
 	*status = code;
 	return (u32)snprintf(out, cap, "{\"error\":\"%s\"}", message);
 }
 
-static u32
+static inline u32
 done(char* out, u32 cap, int* status)
 {
 	*status = 200;
@@ -260,7 +281,7 @@ list_devices(const net_obs_t* obs, char* out, u32 cap)
 		put(out, cap, &used, "%s{\"unit\":%u,\"name\":\"%s\",\"points\":{", i ? "," : "",
 		    dev->unit_id, name);
 		for (u32 s = 0; s < SPACE_COUNT; s++)
-			put(out, cap, &used, "%s\"%s\":%u", s ? "," : "", SPACE_NAMES[s], points[s]);
+			put(out, cap, &used, "%s\"%s\":%u", s ? "," : "", space_name((space_kind_t)s), points[s]);
 		put(out, cap, &used, "}}");
 	}
 	put(out, cap, &used, "]");
@@ -326,10 +347,6 @@ static u32
 list_points(const device_t* dev, space_kind_t space, u32 from, u32 limit, char* out, u32 cap,
 	    int* status)
 {
-	static const char* const TYPES[] = {
-		[VT_U16] = "u16", [VT_S16] = "s16", [VT_U32] = "u32", [VT_S32] = "s32", [VT_F32] = "float32",
-		[VT_BOOL] = "bit", [VT_U64] = "u64", [VT_S64] = "s64", [VT_F64] = "float64", [VT_STRING] = "string",
-	};
 	static const char* const KINDS[] = {
 		[POINT_STATIC] = "static", [POINT_RAMP] = "ramp", [POINT_MODEL] = "model",
 		[POINT_MACHINE] = "machine", [POINT_CLOCK] = "clock",
@@ -366,10 +383,9 @@ list_points(const device_t* dev, space_kind_t space, u32 from, u32 limit, char* 
 		put(out, cap, &used,
 		    "%s{\"address\":%u,\"registers\":%u,\"type\":\"%s\",\"kind\":\"%s\",\"read_only\":%s,"
 		    "\"word_order\":\"%s\",\"byte_order\":\"%s\"%s%s%s}",
-		    n ? "," : "", a, point_width(pt), TYPES[pt->type],
+		    n ? "," : "", a, point_width(pt), VALUE_TYPE_NAMES[pt->type],
 		    KINDS[pt->kind], pt->read_only ? "true" : "false",
-		    pt->order == WORDS_LOW_FIRST ? "low-first" : "high-first",
-		    pt->byte_order == BYTES_LITTLE ? "little" : "big",
+		    WORD_ORDER_NAMES[pt->order], BYTE_ORDER_NAMES[pt->byte_order],
 		    pt->note ? ",\"note\":\"" : "", note, pt->note ? "\"" : "");
 		n++;
 	}
@@ -403,15 +419,15 @@ list_actions(const device_t* dev, u32 from, u32 limit, char* out, u32 cap, int* 
 		log_json_escape(name, sizeof(name), a->name);
 		put(out, cap, &used,
 		    "%s{\"space\":\"%s\",\"address\":%u,\"event\":\"%s\",\"name\":\"%s\",\"params\":[",
-		    n ? "," : "", SPACE_NAMES[a->space], a->address,
-		    a->event == ACTION_ON_WRITE ? "write" : "read", name);
+		    n ? "," : "", space_name(a->space), a->address,
+		    EVENT_NAMES[a->event], name);
 		for (u32 p = 0; p < a->param_count; p++)
 		{
 			const val_t* v = &a->vars[p];
 
 			log_json_escape(name, sizeof(name), a->defs[p].name);
 			put(out, cap, &used, "%s{\"name\":\"%s\",\"type\":\"%s\",\"value\":", p ? "," : "",
-			    name, v->type == VAL_BOOL ? "bool" : "number");
+			    name, VAL_TYPE_NAMES[v->type]);
 			if (v->type == VAL_BOOL)
 				put(out, cap, &used, "%d}", v->b ? 1 : 0);
 			else
@@ -442,12 +458,16 @@ list_faults(const device_t* dev, char* out, u32 cap)
 			continue;
 		put(out, cap, &used, "%s{\"kind\":\"%s\",\"percent\":%u,\"scheduled\":%s", first ? "" : ",",
 		    fault_kind_name((fault_kind_t)k), f->percent, f->schedule_id ? "true" : "false");
-		if (k == FAULT_DELAY)
-			put(out, cap, &used, ",\"delay_ms\":%u", f->delay_ms);
-		if (k == FAULT_EXCEPTION)
-			put(out, cap, &used, ",\"code\":%u", f->exception_code);
-		if (k == FAULT_CORRUPT)
+		switch (k)
+		{
+		case FAULT_DELAY: { put(out, cap, &used, ",\"delay_ms\":%u", f->delay_ms); } break;
+		case FAULT_EXCEPTION: { put(out, cap, &used, ",\"code\":%u", f->exception_code); } break;
+		case FAULT_CORRUPT:
+		{
 			put(out, cap, &used, ",\"mode\":\"%s\"", fault_corrupt_mode_name(f->corrupt_mode));
+		} break;
+		default: { } break;
+		}
 		put(out, cap, &used, "}");
 		first = false;
 	}
@@ -482,13 +502,13 @@ put_fault(net_obs_t* obs, device_t* dev, fault_kind_t kind, const body_t* b, cha
 		fault.exception_code = (u8)b->num[F_EXCEPTION_CODE];
 	if (kind == FAULT_CORRUPT)
 	{
-		if (!b->has[F_MODE] || strcmp(b->mode, "pdu") == 0)
-			fault.corrupt_mode = FAULT_CORRUPT_PDU;
-		else if (strcmp(b->mode, "register") == 0)
-			fault.corrupt_mode = FAULT_CORRUPT_REGISTER;
-		else if (strcmp(b->mode, "checksum") == 0)
-			fault.corrupt_mode = FAULT_CORRUPT_CHECKSUM;
-		else
+		fault.corrupt_mode = b->has[F_MODE] ? FAULT_CORRUPT_NONE : FAULT_CORRUPT_PDU;
+		for (fault_corrupt_mode_t m = FAULT_CORRUPT_PDU; b->has[F_MODE] && m < FAULT_CORRUPT_MODE_COUNT; m++)
+		{
+			if (strcmp(b->mode, fault_corrupt_mode_name(m)) == 0)
+				fault.corrupt_mode = m;
+		}
+		if (fault.corrupt_mode == FAULT_CORRUPT_NONE)
 			return fail(out, cap, status, 400, "mode must be pdu, register or checksum");
 	}
 	error = fault_check(kind, &fault, obs->control.tcp_like, obs->control.mbap);
@@ -530,7 +550,9 @@ net_control_handle(net_obs_t* obs, const char* method, const char* path, const c
 		if (*p == '/')
 			p++;
 	}
-	if (nseg == 1 && seg_len[0] == 7 && memcmp(seg[0], "remotes", 7) == 0)
+	if (nseg == 1 &&
+	    seg_len[0] == 7 &&
+	    memcmp(seg[0], "remotes", 7) == 0)
 	{
 		if (!get)
 			return fail(out, cap, status, 405, "method not allowed");
@@ -538,7 +560,10 @@ net_control_handle(net_obs_t* obs, const char* method, const char* path, const c
 		*status = 200;
 		return used < cap ? used : fail(out, cap, status, 500, "response too large");
 	}
-	if (nseg < 1 || seg_len[0] != 7 || memcmp(seg[0], "devices", 7) != 0 || nseg > 6)
+	if (nseg < 1 ||
+	    seg_len[0] != 7 ||
+	    memcmp(seg[0], "devices", 7) != 0 ||
+	    nseg > 6)
 		return fail(out, cap, status, 404, "unknown path");
 
 	*status = 200;
@@ -570,8 +595,8 @@ net_control_handle(net_obs_t* obs, const char* method, const char* path, const c
 			return fail(out, cap, status, 405, "method not allowed");
 		for (u32 s = 0; sp && (sp == query || sp[-1] == '&') && s < SPACE_COUNT; s++)
 		{
-			if (strlen(SPACE_NAMES[s]) == sp_len &&
-			    memcmp(SPACE_NAMES[s], sp + 6, sp_len) == 0)
+			if (strlen(space_name((space_kind_t)s)) == sp_len &&
+			    memcmp(space_name((space_kind_t)s), sp + 6, sp_len) == 0)
 				space = s;
 		}
 		if (space == SPACE_COUNT)
@@ -587,7 +612,7 @@ net_control_handle(net_obs_t* obs, const char* method, const char* path, const c
 	{
 		u32		from = 0;
 		u32		limit = ACTIONS_DEFAULT_LIMIT;
-		action_event_t	event = ACTION_ON_READ;
+		u32		event = 0;
 		val_t		current = { 0 };
 		val_t		next = { 0 };
 
@@ -607,26 +632,32 @@ net_control_handle(net_obs_t* obs, const char* method, const char* path, const c
 			return fail(out, cap, status, 405, "method not allowed");
 		for (u32 s = 0; s < SPACE_COUNT; s++)
 		{
-			if (strlen(SPACE_NAMES[s]) == seg_len[3] &&
-			    memcmp(SPACE_NAMES[s], seg[3], seg_len[3]) == 0)
+			if (strlen(space_name((space_kind_t)s)) == seg_len[3] &&
+			    memcmp(space_name((space_kind_t)s), seg[3], seg_len[3]) == 0)
 				space = s;
 		}
 		if (space == SPACE_COUNT)
 			return fail(out, cap, status, 404, "unknown space");
 		if (!parse_uint(seg[4], seg_len[4], 65535, &address))
 			return fail(out, cap, status, 400, "address must be a number from 0 to 65535");
-		if (seg_len[5] == 5 && memcmp(seg[5], "write", 5) == 0)
-			event = ACTION_ON_WRITE;
-		else if (seg_len[5] != 4 || memcmp(seg[5], "read", 4) != 0)
+		while (event < ARRAY_COUNT(EVENT_NAMES) &&
+		       (strlen(EVENT_NAMES[event]) != seg_len[5] ||
+			memcmp(EVENT_NAMES[event], seg[5], seg_len[5]) != 0))
+			event++;
+		if (event == ARRAY_COUNT(EVENT_NAMES))
 			return fail(out, cap, status, 404, "event must be read or write");
 		error = parse_body(body, &parsed);
 		if (error)
 			return fail(out, cap, status, 400, error);
-		if (!parsed.has[F_NAME] || !parsed.has[F_VALUE] || parsed.has[F_VALUES] ||
-		    parsed.has[F_PERCENT] || parsed.has[F_DELAY_MS] || parsed.has[F_EXCEPTION_CODE] ||
+		if (!parsed.has[F_NAME] ||
+		    !parsed.has[F_VALUE] ||
+		    parsed.has[F_VALUES] ||
+		    parsed.has[F_PERCENT] ||
+		    parsed.has[F_DELAY_MS] ||
+		    parsed.has[F_EXCEPTION_CODE] ||
 		    parsed.has[F_MODE])
 			return fail(out, cap, status, 400, "body must be {\"name\": STRING, \"value\": NUMBER}");
-		if (!device_action_param_get(dev, (space_kind_t)space, address, event, parsed.name, &current))
+		if (!device_action_param_get(dev, (space_kind_t)space, address, (action_event_t)event, parsed.name, &current))
 			return fail(out, cap, status, 404, "no such action parameter");
 		next.type = current.type;
 		if (current.type == VAL_BOOL)
@@ -638,9 +669,9 @@ net_control_handle(net_obs_t* obs, const char* method, const char* path, const c
 		}
 		else
 			next.n = parsed.num[F_VALUE];
-		device_action_param_set(dev, (space_kind_t)space, address, event, parsed.name, &next);
+		device_action_param_set(dev, (space_kind_t)space, address, (action_event_t)event, parsed.name, &next);
 		LOG_INFO("control: device %u action %s %u %s param set", dev->unit_id,
-			 SPACE_NAMES[space], address, event == ACTION_ON_WRITE ? "write" : "read");
+			 space_name((space_kind_t)space), address, EVENT_NAMES[event]);
 		return done(out, cap, status);
 	}
 
@@ -682,12 +713,14 @@ net_control_handle(net_obs_t* obs, const char* method, const char* path, const c
 
 	for (u32 s = 0; s < SPACE_COUNT; s++)
 	{
-		if (strlen(SPACE_NAMES[s]) == seg_len[2] && memcmp(SPACE_NAMES[s], seg[2], seg_len[2]) == 0)
+		if (strlen(space_name((space_kind_t)s)) == seg_len[2] &&
+		    memcmp(space_name((space_kind_t)s), seg[2], seg_len[2]) == 0)
 			space = s;
 	}
 	if (space == SPACE_COUNT)
 		return fail(out, cap, status, 404, "unknown space");
-	if (nseg < 4 || nseg > 5 ||
+	if (nseg < 4 ||
+	    nseg > 5 ||
 	    (nseg == 5 && (seg_len[4] != 5 || memcmp(seg[4], "value", 5) != 0)))
 		return fail(out, cap, status, 404, "unknown path");
 	if (!parse_uint(seg[3], seg_len[3], 65535, &address))
@@ -713,8 +746,12 @@ net_control_handle(net_obs_t* obs, const char* method, const char* path, const c
 		error = parse_body(body, &parsed);
 		if (error)
 			return fail(out, cap, status, 400, error);
-		if (!parsed.has[F_VALUE] || parsed.has[F_VALUES] || parsed.has[F_PERCENT] ||
-		    parsed.has[F_DELAY_MS] || parsed.has[F_EXCEPTION_CODE] || parsed.has[F_MODE] ||
+		if (!parsed.has[F_VALUE] ||
+		    parsed.has[F_VALUES] ||
+		    parsed.has[F_PERCENT] ||
+		    parsed.has[F_DELAY_MS] ||
+		    parsed.has[F_EXCEPTION_CODE] ||
+		    parsed.has[F_MODE] ||
 		    parsed.has[F_NAME])
 			return fail(out, cap, status, 400, "body must be {\"value\": NUMBER}");
 		if (space_is_bit((space_kind_t)space))
@@ -763,9 +800,14 @@ net_control_handle(net_obs_t* obs, const char* method, const char* path, const c
 		error = parse_body(body, &parsed);
 		if (error)
 			return fail(out, cap, status, 400, error);
-		if (!parsed.has[F_VALUES] || parsed.value_count == 0 ||
-		    parsed.has[F_VALUE] || parsed.has[F_PERCENT] || parsed.has[F_DELAY_MS] ||
-		    parsed.has[F_EXCEPTION_CODE] || parsed.has[F_MODE] || parsed.has[F_NAME])
+		if (!parsed.has[F_VALUES] ||
+		    parsed.value_count == 0 ||
+		    parsed.has[F_VALUE] ||
+		    parsed.has[F_PERCENT] ||
+		    parsed.has[F_DELAY_MS] ||
+		    parsed.has[F_EXCEPTION_CODE] ||
+		    parsed.has[F_MODE] ||
+		    parsed.has[F_NAME])
 			return fail(out, cap, status, 400, "body must be {\"values\": [NUMBER, ...]}");
 		if (parsed.value_count > (bits ? MAX_BITS : MAX_REGISTERS))
 			return fail(out, cap, status, 400, "too many values");

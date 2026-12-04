@@ -24,7 +24,7 @@ static const u8 PROBE_REQUEST[] = { FC_DIAGNOSTICS, 0x00, 0x00, 0xB0, 0x6B };
 
 #define probe_err client_detached_errorf
 
-static int
+static inline int
 remaining_ms(u64 deadline)
 {
 	u64 now = os_now_ms();
@@ -43,44 +43,46 @@ parse_reply(mogbus_mode_t mode, const u8* buf, u32 len, u8 unit, u8* out, const 
 
 	switch (mode)
 	{
-		case MOGBUS_MODE_RTU_TCP:
-		case MOGBUS_MODE_RTU_UDP:
-			if (!modbus_rtu_decode(buf, len, &addr, pdu, pdu_len))
-				return 0;
-			return addr == unit ? 1 : -1;
-		case MOGBUS_MODE_ASCII_TCP:
-		case MOGBUS_MODE_ASCII_UDP:
-		{
-			u32 frame_len = 0;
+	case MOGBUS_MODE_RTU_TCP:
+	case MOGBUS_MODE_RTU_UDP:
+	{
+		if (!modbus_rtu_decode(buf, len, &addr, pdu, pdu_len))
+			return 0;
+		return addr == unit ? 1 : -1;
+	} break;
+	case MOGBUS_MODE_ASCII_TCP:
+	case MOGBUS_MODE_ASCII_UDP:
+	{
+		u32 frame_len = 0;
 
-			switch (modbus_ascii_scan(buf, len, &frame_len))
-			{
-				case MODBUS_ASCII_SCAN_NONE : return 0;
-				case MODBUS_ASCII_SCAN_FRAME: break;
-				default                     : return -1;
-			}
-			if (!modbus_ascii_decode(buf, frame_len, out, &addr, pdu, pdu_len))
-				return -1;
-			return addr == unit ? 1 : -1;
-		}
-		default:
+		switch (modbus_ascii_scan(buf, len, &frame_len))
 		{
-			mbap_header_t header;
-
-			if (len < MBAP_HEADER_SIZE)
-				return 0;
-			mbap_decode(buf, &header);
-			if (!mbap_is_valid(&header) ||
-			    mbap_frame_size(&header) > MBAP_MAX_FRAME ||
-			    header.transaction != PROBE_TID ||
-			    header.unit != unit)
-				return -1;
-			if (len < mbap_frame_size(&header))
-				return 0;
-			*pdu     = buf + MBAP_HEADER_SIZE;
-			*pdu_len = mbap_frame_size(&header) - MBAP_HEADER_SIZE;
-			return 1;
+		case MODBUS_ASCII_SCAN_NONE: { return 0; } break;
+		case MODBUS_ASCII_SCAN_FRAME: { } break;
+		default: { return -1; } break;
 		}
+		if (!modbus_ascii_decode(buf, frame_len, out, &addr, pdu, pdu_len))
+			return -1;
+		return addr == unit ? 1 : -1;
+	} break;
+	default:
+	{
+		mbap_header_t header;
+
+		if (len < MBAP_HEADER_SIZE)
+			return 0;
+		mbap_decode(buf, &header);
+		if (!mbap_is_valid(&header) ||
+		    mbap_frame_size(&header) > MBAP_MAX_FRAME ||
+		    header.transaction != PROBE_TID ||
+		    header.unit != unit)
+			return -1;
+		if (len < mbap_frame_size(&header))
+			return 0;
+		*pdu     = buf + MBAP_HEADER_SIZE;
+		*pdu_len = mbap_frame_size(&header) - MBAP_HEADER_SIZE;
+		return 1;
+	} break;
 	}
 }
 
@@ -102,7 +104,7 @@ mogbus_probe(const mogbus_server_options_t* options, uint8_t unit_id, uint32_t t
 	os_socket_t	fd;
 	mogbus_result_t	result = MOGBUS_ERR_IO;	/* until it is known to be another failure or success */
 
-	client_detached_errorf("");
+	client_detached_errorf("%s", "");
 	if (!options)
 	{
 		probe_err("options are required");
@@ -163,26 +165,28 @@ mogbus_probe(const mogbus_server_options_t* options, uint8_t unit_id, uint32_t t
 
 	switch (mode)
 	{
-		case MOGBUS_MODE_RTU_TCP:
-		case MOGBUS_MODE_RTU_UDP:
-			frame_len = modbus_rtu_encode(frame, unit_id, PROBE_REQUEST, sizeof(PROBE_REQUEST));
-			break;
-		case MOGBUS_MODE_ASCII_TCP:
-		case MOGBUS_MODE_ASCII_UDP:
-			frame_len = modbus_ascii_encode(frame, unit_id, PROBE_REQUEST, sizeof(PROBE_REQUEST));
-			break;
-		default:
-		{
-			mbap_header_t header = {
-				.transaction = PROBE_TID,
-				.length      = (u16)(sizeof(PROBE_REQUEST) + 1),
-				.unit        = unit_id,
-			};
+	case MOGBUS_MODE_RTU_TCP:
+	case MOGBUS_MODE_RTU_UDP:
+	{
+		frame_len = modbus_rtu_encode(frame, unit_id, PROBE_REQUEST, sizeof(PROBE_REQUEST));
+	} break;
+	case MOGBUS_MODE_ASCII_TCP:
+	case MOGBUS_MODE_ASCII_UDP:
+	{
+		frame_len = modbus_ascii_encode(frame, unit_id, PROBE_REQUEST, sizeof(PROBE_REQUEST));
+	} break;
+	default:
+	{
+		mbap_header_t header = {
+			.transaction = PROBE_TID,
+			.length      = (u16)(sizeof(PROBE_REQUEST) + 1),
+			.unit        = unit_id,
+		};
 
-			mbap_encode(frame, &header);
-			memcpy(frame + MBAP_HEADER_SIZE, PROBE_REQUEST, sizeof(PROBE_REQUEST));
-			frame_len = MBAP_HEADER_SIZE + sizeof(PROBE_REQUEST);
-		}
+		mbap_encode(frame, &header);
+		memcpy(frame + MBAP_HEADER_SIZE, PROBE_REQUEST, sizeof(PROBE_REQUEST));
+		frame_len = MBAP_HEADER_SIZE + sizeof(PROBE_REQUEST);
+	} break;
 	}
 
 	deadline = os_now_ms() + timeout_ms;
@@ -255,7 +259,9 @@ mogbus_probe(const mogbus_server_options_t* options, uint8_t unit_id, uint32_t t
 		}
 		rx_len += (u32)n;
 		parsed  = parse_reply(mode, rx, rx_len, unit_id, decoded, &pdu, &pdu_len);
-		if (parsed == 0 && !datagram && rx_len < sizeof(rx))
+		if (parsed == 0 &&
+		    !datagram &&
+		    rx_len < sizeof(rx))
 			continue;
 		if (parsed != 1)
 		{

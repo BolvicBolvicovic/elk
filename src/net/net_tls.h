@@ -69,8 +69,8 @@ struct net_tls_client_config_t
 /**
  * @brief Per-connection state: SSL object, handshake/want flags and deadline.
  *
- * Only net_tls touches the members; the struct is public so the context can embed its session
- * pool without allocation.
+ * Only net_tls writes the members (callers read `handshake_done` and `handshake_deadline_ms`);
+ * the struct is public so the context can embed its session pool without allocation.
  */
 struct net_tls_conn_t
 {
@@ -131,8 +131,6 @@ net_tls_conn_t*	net_tls_conn_new(net_tls_ctx_t* ctx, int fd, u64 handshake_deadl
 /** @brief Sends a best-effort close_notify, then frees the session. */
 void		net_tls_conn_close(net_tls_conn_t* conn);
 
-bool		net_tls_conn_handshake_done(const net_tls_conn_t* conn);
-u64		net_tls_conn_handshake_deadline(const net_tls_conn_t* conn);
 /** @brief OS_WAIT_IN/OS_WAIT_OUT bits requested by OpenSSL; 0 when none. */
 u32		net_tls_conn_poll_events(const net_tls_conn_t* conn);
 int		net_tls_conn_pending(const net_tls_conn_t* conn);

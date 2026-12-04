@@ -260,7 +260,7 @@ rtu_log_startup(const rtu_server_options_t* options, u32 gap_ms)
 			 options->fd, options->device_count, options->device_count == 1 ? "" : "s", gap_ms);
 }
 
-static void
+static inline void
 rtu_process_gap_due(rtu_server_t* server, u64 now_ms)
 {
 	if (!rtu_framer_gap_due(&server->framer, server->read_closed, now_ms,

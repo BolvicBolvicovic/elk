@@ -69,6 +69,7 @@ enum machine_target_status_t
 	MACHINE_TARGET_RAMP,
 	MACHINE_TARGET_CONFLICT,
 	MACHINE_TARGET_STRING,
+	MACHINE_TARGET_STATUS_COUNT,
 };
 
 /** @brief A resolved statement target with the status of the lookup. */

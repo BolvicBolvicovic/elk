@@ -11,7 +11,7 @@
 #include "vlib/c_types.h"
 #include <stdbool.h>
 
-/** @brief Number of modes: mogbus_mode_t has no count member, so switches over it stay exhaustive. */
+/** @brief Number of modes, the size of tables indexed by mogbus_mode_t (a public enum without a count member). */
 enum { MODE_COUNT = MOGBUS_MODE_RTU_UDP + 1 };
 
 /** @brief What a mode is made of; mode_is() tests them. */

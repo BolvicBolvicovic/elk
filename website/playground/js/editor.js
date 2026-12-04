@@ -111,13 +111,62 @@ const LANGS = {
 	python: () => [CM.python(), CM.autocompletion({ override: [pythonSource] })],
 };
 
+// The code area is dark in both site themes (the --code-* and --tok-* colours of the docs' code
+// blocks), so the editor, its completion popup and its tooltips use those colours in both. The popup
+// follows nvim-cmp: label in the code colour with the typed part bold, the kind icon in the colour
+// of its token, the detail (prototype, parent form) muted, the selected row a clear accent band.
+const SELECTED = 'color-mix(in srgb, var(--accent) 38%, var(--code-bar))';
 const theme = CM.EditorView.theme({
 	'&': { height: '100%', background: 'var(--code-bg)', color: 'var(--code-fg)', fontSize: '.9rem' },
 	'.cm-scroller': { fontFamily: 'var(--mono)', lineHeight: '1.5' },
-	'.cm-gutters': { background: 'var(--code-bg)', color: 'var(--fg-faint)', border: 'none' },
-	'.cm-activeLine, .cm-activeLineGutter': { background: 'var(--bg-hover)' },
-	'&.cm-focused .cm-cursor': { borderLeftColor: 'var(--fg)' },
-});
+	'.cm-content': { caretColor: 'var(--code-fg)' },
+	'.cm-gutters': { background: 'var(--code-bg)', color: 'var(--tok-comment)', border: 'none' },
+	'.cm-activeLine, .cm-activeLineGutter': { background: 'color-mix(in srgb, var(--code-line) 45%, transparent)' },
+	'&.cm-focused .cm-cursor': { borderLeftColor: 'var(--code-fg)' },
+	'&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, .cm-selectionBackground, ::selection':
+		{ background: SELECTED },
+	'.cm-matchingBracket, &.cm-focused .cm-matchingBracket': { background: 'var(--code-line)', outline: '1px solid var(--tok-comment)' },
+	'.cm-selectionMatch': { background: 'var(--code-line)' },
+	'.cm-panels': { background: 'var(--code-bar)', color: 'var(--code-fg)', borderColor: 'var(--code-line)' },
+	'.cm-tooltip': {
+		background: 'var(--code-bar)', color: 'var(--code-fg)', border: '1px solid var(--code-line)',
+		borderRadius: '6px', boxShadow: '0 6px 20px rgba(0, 0, 0, .45)',
+	},
+	'.cm-tooltip a': { color: 'var(--tok-keyword)' },
+	'.cm-tooltip.cm-tooltip-autocomplete > ul': { fontFamily: 'var(--mono)', maxHeight: '16em', minWidth: '18em', borderRadius: '6px' },
+	'.cm-tooltip.cm-tooltip-autocomplete > ul > li': { padding: '2px 10px 2px 4px', lineHeight: '1.5' },
+	'.cm-tooltip.cm-tooltip-autocomplete > ul > li[aria-selected]': {
+		background: SELECTED, color: 'var(--code-fg)', boxShadow: 'inset 2px 0 0 var(--tok-keyword)',
+	},
+	'.cm-tooltip-autocomplete-disabled > ul > li[aria-selected]': { background: 'var(--code-line)' },
+	'.cm-completionLabel': { color: 'var(--code-fg)' },
+	'.cm-completionMatchedText': { textDecoration: 'none', fontWeight: '700', color: 'var(--tok-keyword)' },
+	'.cm-completionDetail': { marginLeft: '1.2em', fontStyle: 'normal', fontSize: '.85em', color: 'var(--tok-comment)' },
+	'.cm-completionIcon': { opacity: '1', width: '1.4em', paddingRight: '.4em', color: 'var(--tok-comment)' },
+	'.cm-completionIcon-function, .cm-completionIcon-method': { color: 'var(--tok-fn)' },
+	'.cm-completionIcon-property, .cm-completionIcon-variable': { color: 'var(--tok-attr)' },
+	'.cm-completionIcon-keyword': { color: 'var(--tok-keyword)' },
+	'.cm-completionIcon-constant, .cm-completionIcon-enum': { color: 'var(--tok-number)' },
+	'.cm-completionIcon-type, .cm-completionIcon-class, .cm-completionIcon-interface': { color: 'var(--tok-string)' },
+	'.cm-completionInfo': { padding: '6px 10px', maxWidth: '34rem' },
+	'.cm-tooltip.cm-completionInfo': { borderRadius: '6px' },
+	'.cm-diagnostic-error': { borderLeftColor: 'var(--warn-bd)' },
+}, { dark: true });
+
+// Token colours: the --tok-* palette of the docs' code blocks.
+const t = CM.tags;
+const highlight = CM.syntaxHighlighting(CM.HighlightStyle.define([
+	{ tag: [t.comment, t.lineComment, t.blockComment], color: 'var(--tok-comment)', fontStyle: 'italic' },
+	{ tag: [t.keyword, t.controlKeyword, t.operatorKeyword, t.definitionKeyword, t.moduleKeyword, t.modifier,
+		t.processingInstruction, t.meta, t.self], color: 'var(--tok-keyword)' },
+	{ tag: [t.string, t.special(t.string), t.character, t.regexp, t.escape], color: 'var(--tok-string)' },
+	{ tag: [t.number, t.bool, t.null, t.atom, t.constant(t.variableName)], color: 'var(--tok-number)' },
+	{ tag: [t.function(t.variableName), t.function(t.definition(t.variableName)), t.function(t.propertyName),
+		t.macroName, t.standard(t.variableName)], color: 'var(--tok-fn)' },
+	{ tag: [t.typeName, t.className, t.standard(t.typeName), t.namespace], color: 'var(--tok-attr)' },
+	{ tag: [t.propertyName, t.attributeName, t.labelName], color: 'var(--code-fg)' },
+	{ tag: t.invalid, color: 'var(--warn-bd)' },
+]));
 
 // The editor in `parent`; onChange(text) after every edit, onRun() on Ctrl+Enter.
 export function createEditor(parent, { onChange, onRun }) {
@@ -126,6 +175,7 @@ export function createEditor(parent, { onChange, onRun }) {
 		CM.basicSetup,
 		CM.keymap.of([{ key: 'Mod-Enter', run: () => (onRun(), true) }, CM.indentWithTab]),
 		theme,
+		highlight,
 		CM.EditorView.updateListener.of((u) => u.docChanged && onChange(u.state.doc.toString())),
 		...(LANGS[lang] ?? (() => []))(),
 	];

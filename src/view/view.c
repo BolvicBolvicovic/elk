@@ -16,30 +16,19 @@ enum
 	VIEW_FIXED_ROWS	= 2,						/**< title and column header */
 };
 
-static const char* const SPACE_NAMES[SPACE_COUNT] = {
-	[SPACE_COIL]     = "coil",
-	[SPACE_DISCRETE] = "discrete",
-	[SPACE_INPUT]    = "input",
-	[SPACE_HOLDING]  = "holding",
-};
-
 static const char* const TYPE_NAMES[] = {
 	[VT_U16] = "u16", [VT_S16] = "s16", [VT_U32] = "u32", [VT_S32] = "s32", [VT_F32] = "f32",
 	[VT_BOOL] = "bool", [VT_U64] = "u64", [VT_S64] = "s64", [VT_F64] = "f64", [VT_STRING] = "string",
 };
 
-static const char* const LEVEL_NAMES[] = {
-	[LOG_LEVEL_DEBUG] = "debug", [LOG_LEVEL_INFO] = "info", [LOG_LEVEL_WARN] = "warn",
-};
-
 /** @brief Keeps a log line for the pane; control characters would break the drawing. */
-static void
+static inline void
 view_log_sink(void* user, log_level_t level, const char* message)
 {
 	view_t*	view = user;
 	char*	slot = view->log[view->log_next];
 
-	snprintf(slot, VIEW_LOG_WIDTH, "[%s] %s", level < LOG_LEVEL_OFF ? LEVEL_NAMES[level] : "log", message);
+	snprintf(slot, VIEW_LOG_WIDTH, "[%s] %s", level < LOG_LEVEL_OFF ? log_level_name(level) : "log", message);
 	for (char* c = slot; *c; c++)
 	{
 		if ((unsigned char)*c < 0x20 ||
@@ -169,11 +158,11 @@ view_render_lines(view_t* view, device_t* const* devices, u32 count, bool all, u
 				if (point->note)
 					log_json_escape(escaped, sizeof(escaped), point->note);
 				fprintf(out, "{\"unit\":%u,\"space\":\"%s\",\"address\":%u,\"value\":%s%s%s%s}\n",
-					dev->unit_id, SPACE_NAMES[point->space], point->address, value,
+					dev->unit_id, space_name(point->space), point->address, value,
 					point->note ? ",\"note\":\"" : "", escaped, point->note ? "\"" : "");
 			}
 			else
-				fprintf(out, "unit %u %s %u = %s%s%s\n", dev->unit_id, SPACE_NAMES[point->space],
+				fprintf(out, "unit %u %s %u = %s%s%s\n", dev->unit_id, space_name(point->space),
 					point->address, value, point->note ? "  # " : "", point->note ? point->note : "");
 		}
 	}
@@ -279,7 +268,7 @@ view_render_table(view_t* view, device_t* const* devices, u32 count, u32 rows, u
 
 			point_text(dev, point, false, value, sizeof(value));
 			put_line(out, &len, size, true, cols, "%-4u  %-8s  %5u  %-6s  %-*s%s%s", dev->unit_id,
-				 SPACE_NAMES[point->space], point->address, TYPE_NAMES[point->type], (int)width, value,
+				 space_name(point->space), point->address, TYPE_NAMES[point->type], (int)width, value,
 				 notes ? "  " : "", point->note ? point->note : "");
 			view->height++;
 		}
@@ -317,11 +306,12 @@ view_render_table(view_t* view, device_t* const* devices, u32 count, u32 rows, u
 u32
 view_render_close(const view_t* view, char* out, u32 size)
 {
-	if (view->pane > 1)
-		return (u32)snprintf(out, size, "\r\x1b[%uA\x1b[J\x1b[?25h", view->pane - 1);
-	if (view->pane == 1)
-		return (u32)snprintf(out, size, "\r\x1b[J\x1b[?25h");
-	return (u32)snprintf(out, size, "\n\x1b[?25h");
+	switch (view->pane)
+	{
+	case 0: { return (u32)snprintf(out, size, "\n\x1b[?25h"); } break;
+	case 1: { return (u32)snprintf(out, size, "\r\x1b[J\x1b[?25h"); } break;
+	default: { return (u32)snprintf(out, size, "\r\x1b[%uA\x1b[J\x1b[?25h", view->pane - 1); } break;
+	}
 }
 
 void

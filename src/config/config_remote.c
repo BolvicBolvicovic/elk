@@ -8,7 +8,7 @@
 #include "vlib/macros.h"
 #include <string.h>
 
-static bool
+static inline bool
 copy_text(form_ctx_t* ctx, const char* what, const char* value, char* out, u32 size)
 {
 	if (!value[0])

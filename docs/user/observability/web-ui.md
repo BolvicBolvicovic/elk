@@ -28,6 +28,17 @@ panel. Everything it does goes through the [control API](api/control-api.md).
 The selector lists the configured devices. Switching device reloads the list and clears the plot
 selection, which belongs to the device.
 
+### See what runs
+
+The **What runs** card draws the server as a graph, the same one as the
+[playground](../playground.md): the connected Modbus clients, this server (its transport, open
+connections and answered requests), its devices (unit id and points per table) and the context's
+[remotes](../config/remote/index.md) (sent, ok and failed requests, the last error). A line goes from
+the clients to the server and from the server to each device; it lights up while requests come in.
+A remote that has not replied is marked. **show** on a device selects it. The graph reads
+[List devices](api/api-list-devices.md), [List remotes](api/api-list-remotes.md) and the
+[metrics](metrics/metrics.md) every second, and stops with **Pause**.
+
 ### Browse points
 
 One tab per table (`coil`, `discrete`, `input`, `holding`) lists the configured points, 50 per

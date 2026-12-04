@@ -11,7 +11,7 @@
  * @brief Index of the value to show after `ticks` steps, for a bouncing ramp that has `last +
  *        1` distinct values (indexes 0..last).
  */
-static u64
+static inline u64
 bounce_index(u64 ticks, u64 last)
 {
 	u64	phase  = 0;
@@ -38,15 +38,10 @@ ramp_value(const ramp_params_t* ramp, u64 start_ms, u64 now_ms)
 
 	switch (ramp->mode)
 	{
-	case RAMP_WRAP:
-		index = last == UINT64_MAX ? 0 : ticks % (last + 1);
-		break;
-	case RAMP_BOUNCE:
-		index = bounce_index(ticks, last);
-		break;
-	case RAMP_HOLD:
-		index = MIN(ticks, last);
-		break;
+	case RAMP_WRAP: { index = last == UINT64_MAX ? 0 : ticks % (last + 1); } break;
+	case RAMP_BOUNCE: { index = bounce_index(ticks, last); } break;
+	case RAMP_HOLD: { index = MIN(ticks, last); } break;
+	default: {} break;
 	}
 
 	return ramp->from + direction * ramp->step * (f64)index;
@@ -78,7 +73,7 @@ model_reset(model_t* model)
 }
 
 /** @brief Uniform number in [0, 1) from the top 53 bits of a random word. */
-static f64
+static inline f64
 unit_random(rng_t* rng)
 {
 	return (f64)(rng_next(rng) >> 11) * 0x1p-53;
@@ -114,16 +109,14 @@ model_value(model_t* model, f64 base, f64 target, u64 start_ms, u64 now_ms, u64 
 
 	switch (model->shape)
 	{
-	case MODEL_BASE:
-		break;
+	case MODEL_BASE: {} break;
 	case MODEL_SINE:
 	{
 		f64	turns = (f64)(elapsed % model->period_ms) / (f64)model->period_ms;
 
 		value = model->offset +
 			model->amplitude * sin(2.0 * M_PI * turns + model->phase_deg * M_PI / 180.0);
-		break;
-	}
+	} break;
 	case MODEL_LAG:
 	{
 		f64	goal = model->gain * (model->target_is_point ? target : model->target_value) +
@@ -141,8 +134,8 @@ model_value(model_t* model, f64 base, f64 target, u64 start_ms, u64 now_ms, u64 
 		if (now_ms > model->lag_ms)
 			model->lag_ms = now_ms;
 		value = model->lag_y;
-		break;
-	}
+	} break;
+	default: {} break;
 	}
 
 	if (elapsed > deg->after_ms)

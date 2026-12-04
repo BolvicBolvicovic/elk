@@ -11,7 +11,11 @@
 
 typedef struct canopen_request_t canopen_request_t;
 
-#define MEI_TYPE_CANOPEN	0x0D
+/** @brief The MEI type of the CANopen General Reference. */
+enum
+{
+	MEI_TYPE_CANOPEN = 0x0D,
+};
 
 /** @brief CiA 309-2 numbers protocol control bits MSB-first; these are the byte masks. */
 enum canopen_protocol_control
@@ -22,10 +26,10 @@ enum canopen_protocol_control
 	CANOPEN_CTRL_COUNTER       = BIT5,
 	CANOPEN_CTRL_EXTENDED_CTRL = BIT6,
 	CANOPEN_CTRL_EXTEND        = BIT7,
+	/** the options this simulator refuses */
+	CANOPEN_CTRL_UNSUPPORTED   = CANOPEN_CTRL_ENCODED_DATA | CANOPEN_CTRL_COUNTER |
+				     CANOPEN_CTRL_EXTENDED_CTRL | CANOPEN_CTRL_EXTEND,
 };
-
-#define CANOPEN_CTRL_UNSUPPORTED \
-	(CANOPEN_CTRL_ENCODED_DATA | CANOPEN_CTRL_COUNTER | CANOPEN_CTRL_EXTENDED_CTRL | CANOPEN_CTRL_EXTEND)
 
 /** @brief CANopen service error codes carried in the 4-byte extended exception field. */
 enum canopen_error_code

@@ -69,6 +69,7 @@ enum fault_corrupt_mode_t {
 	FAULT_CORRUPT_PDU,
 	FAULT_CORRUPT_REGISTER,
 	FAULT_CORRUPT_CHECKSUM,
+	FAULT_CORRUPT_MODE_COUNT,
 };
 
 /**
@@ -157,7 +158,13 @@ struct fault_runtime_t
 fault_decision_t	fault_decide_at(const fault_set_t* set, rng_t* rng,
 					fault_runtime_t* runtime, u64 now_ms, u64 start_ms);
 
-/** @brief Name of a fault kind as written in configs and URLs, e.g. "sensor-disconnect". */
+/** @brief Fault kind names as written in configs and URLs, indexed by fault_kind_t. */
+extern const char* const FAULT_KIND_NAMES[FAULT_KIND_COUNT];
+
+/** @brief Corrupt mode names as written in configs, indexed by the mode; FAULT_CORRUPT_NONE is NULL. */
+extern const char* const FAULT_CORRUPT_MODE_NAMES[FAULT_CORRUPT_MODE_COUNT];
+
+/** @brief Name of a fault kind as written in configs and URLs, e.g. "sensor-disconnect"; "" when out of range. */
 const char*	fault_kind_name(fault_kind_t kind);
 
 /** @brief Name of a corrupt mode ("pdu", "register", "checksum"); NONE reads as "pdu". */

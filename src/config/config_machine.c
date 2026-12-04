@@ -5,6 +5,7 @@
 #include "config/config_machine.h"
 #include "config/config_fault.h"
 #include "device/action.h"
+#include "util/log.h"
 #include "vlib/macros.h"
 #include <math.h>
 #include <stdarg.h>
@@ -32,9 +33,16 @@ enum
 	HANDLER_COUNT,
 };
 
+/** @brief Handler forms as the config spells them, indexed by HANDLER_*. */
 static const char* const HANDLER_NAMES[HANDLER_COUNT] = {
-	"on-enter", "on-tick", "on-exit", "on-write",
+	[HANDLER_ENTER] = "on-enter",
+	[HANDLER_TICK]  = "on-tick",
+	[HANDLER_EXIT]  = "on-exit",
+	[HANDLER_WRITE] = "on-write",
 };
+
+/** @brief Value types as the error messages name them. */
+static const char* const VAL_TYPE_NAMES[] = { [VAL_BOOL] = "boolean", [VAL_NUM] = "number" };
 
 #define MACHINE_POINT_REF_MAX \
 	(MACHINE_MAX_MACHINES * (MACHINE_MAX_STATEMENTS + MACHINE_MAX_EXPR_NODES + \
@@ -213,7 +221,7 @@ static const expr_form_t EXPR_FORMS[] = {
 	{ "if",        EXPR_IF,         compile_if,      OPERAND_BOOLEANS, RESULT_BRANCHES, SPACE_COUNT, 4, 4 },
 };
 
-static const expr_form_t*
+static inline const expr_form_t*
 find_expr_form(const char* head)
 {
 	for (u32 i = 0; i < ARRAY_COUNT(EXPR_FORMS); i++)
@@ -281,7 +289,7 @@ fail_at(compile_t* c, s7_pointer form, const char* fmt, ...)
 			 form_text(c->ctx, form), detail);
 }
 
-static bool
+static inline bool
 fail_machine(compile_t* c, const char* form, const char* reason)
 {
 	return form_fail(c->ctx, "machine '%s', %s: %s",
@@ -310,7 +318,7 @@ get_machine_state(form_ctx_t* ctx)
 	return state;
 }
 
-static bool
+static inline bool
 is_head(s7_pointer form, const char* head)
 {
 	const char* found = form_head_name(form);
@@ -338,7 +346,7 @@ parse_literal(form_ctx_t* ctx, s7_pointer form, val_t* out)
 	return false;
 }
 
-static u16
+static inline u16
 find_var(const machine_def_t* def, const char* name)
 {
 	for (u16 i = 0; i < def->var_count; i++)
@@ -349,7 +357,7 @@ find_var(const machine_def_t* def, const char* name)
 	return MACHINE_MAX_VARS;
 }
 
-static u16
+static inline u16
 find_state(const machine_def_t* def, const char* name)
 {
 	for (u16 i = 0; i < def->state_count; i++)
@@ -360,7 +368,7 @@ find_state(const machine_def_t* def, const char* name)
 	return MACHINE_MAX_STATES;
 }
 
-static bool
+static inline bool
 add_node(compile_t* c, s7_pointer form, expr_node_t node, u16* out)
 {
 	if (c->def->node_count >= MACHINE_MAX_EXPR_NODES)
@@ -420,7 +428,7 @@ parse_point_form(compile_t* c, s7_pointer form, space_kind_t* space, u32* addres
 	return true;
 }
 
-static bool
+static inline bool
 statement_form(s7_pointer form)
 {
 	const char* head = form_head_name(form);
@@ -433,17 +441,19 @@ statement_form(s7_pointer form)
 static bool compile_expr(compile_t* c, s7_pointer form, val_type_t* type, u16* root);
 static bool compile_stmt(compile_t* c, s7_pointer form, bool top);
 
-static val_type_t
+static inline val_type_t
 form_type(const expr_form_t* spec, val_type_t branch_type)
 {
-	if (spec->result == RESULT_BOOL)
-		return VAL_BOOL;
-	if (spec->result == RESULT_BRANCHES)
-		return branch_type;
-	return VAL_NUM;
+	switch (spec->result)
+	{
+	case RESULT_NUM:      { return VAL_NUM; } break;
+	case RESULT_BOOL:     { return VAL_BOOL; } break;
+	case RESULT_BRANCHES: { return branch_type; } break;
+	default:              { INVALID_CODE_PATH; } break;
+	}
 }
 
-static bool
+static inline bool
 boolean_operand_ok(const expr_form_t* spec, val_type_t type)
 {
 	return spec->operands != OPERAND_BOOLEANS || type == VAL_BOOL;
@@ -881,7 +891,7 @@ compile_remote_write(compile_t* c, s7_pointer form, bool top)
 		return false;
 	if (value_type != (space == SPACE_COIL ? VAL_BOOL : VAL_NUM))
 		return fail_at(c, form, "the value of a %s must be a %s", space_name(space),
-			       space == SPACE_COIL ? "boolean" : "number");
+			       VAL_TYPE_NAMES[space == SPACE_COIL ? VAL_BOOL : VAL_NUM]);
 	if (length == 5 &&
 	    !parse_remote_unit(c, form, s7_list_ref(c->ctx->sc, form, 4), &stmt))
 		return false;
@@ -915,8 +925,8 @@ compile_remote_read(compile_t* c, s7_pointer form, bool top)
 		return false;
 	if (target_type != (space_is_bit(space) ? VAL_BOOL : VAL_NUM))
 		return fail_at(c, form, "a %s reads a %s, the target takes a %s", space_name(space),
-			       space_is_bit(space) ? "boolean" : "number",
-			       target_type == VAL_BOOL ? "boolean" : "number");
+			       VAL_TYPE_NAMES[space_is_bit(space) ? VAL_BOOL : VAL_NUM],
+			       VAL_TYPE_NAMES[target_type]);
 	if (length == 5 &&
 	    !parse_remote_unit(c, form, s7_list_ref(c->ctx->sc, form, 4), &stmt))
 		return false;
@@ -984,20 +994,24 @@ set_handler_range(compile_t* c, u16 state_index, u8 handler, u16 first, u16 coun
 {
 	machine_state_def_t* state = &c->def->states[state_index];
 
-	if (handler == HANDLER_ENTER)
+	switch (handler)
+	{
+	case HANDLER_ENTER:
 	{
 		state->on_enter_first = first;
 		state->on_enter_count = count;
-	}
-	else if (handler == HANDLER_TICK)
+	} break;
+	case HANDLER_TICK:
 	{
 		state->on_tick_first = first;
 		state->on_tick_count = count;
-	}
-	else if (handler == HANDLER_EXIT)
+	} break;
+	case HANDLER_EXIT:
 	{
 		state->on_exit_first = first;
 		state->on_exit_count = count;
+	} break;
+	default: { INVALID_CODE_PATH; } break;	/* on-write handlers are machine-level */
 	}
 }
 
@@ -1559,7 +1573,7 @@ config_machine_add(form_ctx_t* ctx, s7_pointer form, device_t* dev)
 }
 
 /** @brief Heads a body cannot start a use of a defined action with. */
-static bool
+static inline bool
 action_body_head(const char* head)
 {
 	return strcmp(head, "set!") == 0 ||
@@ -1699,7 +1713,7 @@ compile_pending_action(form_ctx_t* ctx, machine_state_t* state, device_t* dev,
 
 	snprintf(owner, sizeof(owner), "device '%s': %s %u %s", dev->name,
 		 space_name(pending->space), pending->address,
-		 pending->event == ACTION_ON_READ ? "on-read" : "on-write");
+		 ACTION_EVENT_NAMES[pending->event]);
 	c.ctx = ctx;
 	c.state = state;
 	c.def = &def;
@@ -1724,7 +1738,7 @@ compile_pending_action(form_ctx_t* ctx, machine_state_t* state, device_t* dev,
 			return form_fail(ctx, "%s: unknown action %s", owner, head);
 		snprintf(owner, sizeof(owner), "device '%s': %s %u %s (action '%s')", dev->name,
 			 space_name(pending->space), pending->address,
-			 pending->event == ACTION_ON_READ ? "on-read" : "on-write", adef->name);
+			 ACTION_EVENT_NAMES[pending->event], adef->name);
 		if (!parse_action_header(&c, adef->body, true, &rest))
 			return false;
 		for (s7_pointer p = s7_cdr(first); s7_is_pair(p); p = s7_cdr(p))
@@ -1749,7 +1763,7 @@ compile_pending_action(form_ctx_t* ctx, machine_state_t* state, device_t* dev,
 				return fail_at(&c, arg, "param value must be a finite number, #t or #f");
 			if (value.type != def.vars[index].initial.type)
 				return fail_at(&c, arg, "param '%s' takes a %s", pname,
-					       def.vars[index].initial.type == VAL_BOOL ? "boolean" : "number");
+					       VAL_TYPE_NAMES[def.vars[index].initial.type]);
 			def.vars[index].initial = value;
 		}
 	}
@@ -1803,7 +1817,7 @@ config_action_finalize(form_ctx_t* ctx, device_t* dev)
 	return true;
 }
 
-static const char*
+static inline const char*
 ref_state_name(const machine_def_t* def, const point_ref_t* ref)
 {
 	return ref && ref->state_index < def->state_count ?
@@ -1877,25 +1891,38 @@ check_set_points(form_ctx_t* ctx, const machine_state_t* state, const device_t* 
 			ref = &state->point_refs[ref_index - 1];
 		text = ref ? ref->text : def->name;
 		state_name = ref_state_name(def, ref);
-		if (target.status == MACHINE_TARGET_NOT_FOUND)
+		switch (target.status)
+		{
+		case MACHINE_TARGET_OK: {} break;
+		case MACHINE_TARGET_NOT_FOUND:
+		{
 			return form_fail(ctx, "%s: machine '%s', state '%s': point %s %u is not the first address of a configured point",
 					 text, def->name, state_name,
 					 space_name((space_kind_t)stmt->space), stmt->address);
-		if (target.status == MACHINE_TARGET_STRING)
+		} break;
+		case MACHINE_TARGET_STRING:
+		{
 			return form_fail(ctx, "%s: machine '%s', state '%s': machine cannot drive a string point",
 					 text, def->name, state_name);
-		if (target.status == MACHINE_TARGET_RAMP)
+		} break;
+		case MACHINE_TARGET_RAMP:
+		{
 			return form_fail(ctx, "%s: machine '%s', state '%s': machine cannot drive a ramp or modeled point",
 					 text, def->name, state_name);
-		if (target.status == MACHINE_TARGET_CONFLICT)
+		} break;
+		case MACHINE_TARGET_CONFLICT:
+		{
 			return form_fail(ctx, "%s: machine '%s', state '%s': point %s %u is already driven by another machine",
 					 text, def->name, state_name,
 					 space_name((space_kind_t)stmt->space), stmt->address);
+		} break;
+		default: { INVALID_CODE_PATH; } break;
+		}
 	}
 	return true;
 }
 
-static const char*
+static inline const char*
 ref_text(const machine_state_t* state, u16 ref_index)
 {
 	return ref_index ? state->point_refs[ref_index - 1].text : NULL;

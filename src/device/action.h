@@ -19,7 +19,11 @@ enum action_event_t
 {
 	ACTION_ON_READ,
 	ACTION_ON_WRITE,
+	ACTION_EVENT_COUNT,
 };
+
+/** @brief Event names as configs spell them ("on-read", "on-write"), indexed by action_event_t. */
+extern const char* const ACTION_EVENT_NAMES[ACTION_EVENT_COUNT];
 
 /**
  * @brief One compiled point action attached to one point.

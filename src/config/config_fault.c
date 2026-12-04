@@ -7,21 +7,6 @@
 #include <stddef.h>
 #include <string.h>
 
-/** @brief Names the user writes, in the same order as the matching fault kinds. */
-static const char* const KIND_NAMES[] = {
-	"delay", "drop", "exception", "corrupt", "disconnect", "restart", "sensor-disconnect",
-};
-static const fault_kind_t KIND_VALUES[] = {
-	FAULT_DELAY, FAULT_DROP, FAULT_EXCEPTION, FAULT_CORRUPT, FAULT_DISCONNECT,
-	FAULT_RESTART, FAULT_SENSOR_DISCONNECT,
-};
-
-/** @brief Names the user writes, in the same order as the matching corrupt modes. */
-static const char* const CORRUPT_MODE_NAMES[] = { "pdu", "register", "checksum" };
-static const fault_corrupt_mode_t CORRUPT_MODE_VALUES[] = {
-	FAULT_CORRUPT_PDU, FAULT_CORRUPT_REGISTER, FAULT_CORRUPT_CHECKSUM,
-};
-
 /**
  * @brief Parses (schedule (step (after-ms N) (count N)) ...) into `fault`.
  *
@@ -87,7 +72,7 @@ config_parse_fault(form_ctx_t* ctx, s7_pointer item, fault_set_t* set, const cha
 	s7_pointer	percent_f     = NULL;
 	s7_pointer	schedule_f    = NULL;
 	u32		kind          = 0;
-	u32		corrupt_mode  = 0;
+	u32		corrupt_mode  = FAULT_CORRUPT_PDU;
 	fault_t*	fault         = NULL;
 	s64		delay         = 0;
 	s64		code          = 0;
@@ -97,11 +82,11 @@ config_parse_fault(form_ctx_t* ctx, s7_pointer item, fault_set_t* set, const cha
 		return false;
 	if (!form_need(ctx, options, "kind", "fault"))
 		return false;
-	if (!form_opt_choice(ctx, options, "kind", KIND_NAMES, ARRAY_COUNT(KIND_NAMES), &kind))
+	if (!form_opt_choice(ctx, options, "kind", FAULT_KIND_NAMES, FAULT_KIND_COUNT, &kind))
 		return false;
-	if ((set->present & FAULT_BIT(KIND_VALUES[kind])) != 0)
+	if ((set->present & FAULT_BIT(kind)) != 0)
 		return form_fail(ctx, "%s: %s already has a (fault (kind %s) ...); only one is allowed per kind",
-				 form_text(ctx, item), owner, KIND_NAMES[kind]);
+				 form_text(ctx, item), owner, FAULT_KIND_NAMES[kind]);
 
 	delay_f    = form_find(ctx, options, "delay-ms");
 	code_f     = form_find(ctx, options, "code");
@@ -118,8 +103,8 @@ config_parse_fault(form_ctx_t* ctx, s7_pointer item, fault_set_t* set, const cha
 		return form_fail(ctx, "%s: code is only valid for kind exception", form_text(ctx, code_f));
 	if (kind == FAULT_CORRUPT)
 	{
-		if (!form_opt_choice(ctx, options, "mode", CORRUPT_MODE_NAMES,
-				     ARRAY_COUNT(CORRUPT_MODE_NAMES), &corrupt_mode))
+		if (!form_opt_choice(ctx, options, "mode", FAULT_CORRUPT_MODE_NAMES,
+				     FAULT_CORRUPT_MODE_COUNT, &corrupt_mode))
 			return false;
 	}
 	else if (!form_is_absent(ctx, mode_f))
@@ -143,16 +128,16 @@ config_parse_fault(form_ctx_t* ctx, s7_pointer item, fault_set_t* set, const cha
 	if (!form_opt_int(ctx, options, "percent", 0, 100, &percent))
 		return false;
 
-	fault = &set->by_kind[KIND_VALUES[kind]];
+	fault = &set->by_kind[kind];
 	*fault = (fault_t){
 		.delay_ms       = (u32)delay,
 		.exception_code = (u8)code,
 		.percent        = (u32)percent,
-		.corrupt_mode   = kind == FAULT_CORRUPT ? CORRUPT_MODE_VALUES[corrupt_mode]
+		.corrupt_mode   = kind == FAULT_CORRUPT ? (fault_corrupt_mode_t)corrupt_mode
 							: FAULT_CORRUPT_NONE,
 	};
 	if (!form_is_absent(ctx, schedule_f) && !parse_fault_schedule(ctx, schedule_f, fault))
 		return false;
-	set->present |= FAULT_BIT(KIND_VALUES[kind]);
+	set->present |= FAULT_BIT(kind);
 	return true;
 }

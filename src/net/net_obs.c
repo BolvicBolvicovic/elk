@@ -94,7 +94,7 @@ net_obs_close(net_obs_t* obs)
 	obs->ready = false;
 }
 
-static s32
+static inline s32
 device_index(const net_obs_t* obs, const device_t* dev)
 {
 	for (u32 i = 0; dev && i < obs->device_count; i++)
@@ -252,7 +252,9 @@ label_escape(char* out, u32 size, const char* text)
 
 	for (const char* p = text ? text : ""; *p && used + 2 < size; p++)
 	{
-		if (*p == '\\' || *p == '"' || *p == '\n')
+		if (*p == '\\' ||
+		    *p == '"' ||
+		    *p == '\n')
 		{
 			out[used++] = '\\';
 			out[used++] = *p == '\n' ? 'n' : *p;
@@ -417,7 +419,7 @@ net_obs_render_metrics(const net_obs_t* obs, char* out, u32 size)
 	return used < size ? used : 0;
 }
 
-static void
+static inline void
 http_close(struct net_http_conn_t* conn)
 {
 	if (os_socket_valid(conn->fd))
@@ -446,7 +448,10 @@ net_obs_hosts_valid(const char* list)
 			if (*c == '\0')
 				break;
 		}
-		else if (isalnum((unsigned char)*c) || *c == '.' || *c == '-' || *c == '_')
+		else if (isalnum((unsigned char)*c) ||
+			 *c == '.' ||
+			 *c == '-' ||
+			 *c == '_')
 			len++;
 		else
 			return false;
@@ -455,7 +460,7 @@ net_obs_hosts_valid(const char* list)
 }
 
 /* Case-insensitive equality of `n` bytes (strncasecmp lives in a header only os/ may include). */
-static bool
+static inline bool
 ieq(const char* a, const char* b, u32 n)
 {
 	for (u32 i = 0; i < n; i++)
@@ -489,7 +494,9 @@ http_header(const struct net_http_conn_t* conn, const char* name, char* out, u32
 		v += name_len;
 		while (*v == ' ' || *v == '\t')
 			v++;
-		while (v[n] != '\0' && v[n] != '\r' && v[n] != '\n')
+		while (v[n] != '\0' &&
+		       v[n] != '\r' &&
+		       v[n] != '\n')
 			n++;
 		while (n > 0 && (v[n - 1] == ' ' || v[n - 1] == '\t'))
 			n--;
@@ -503,7 +510,7 @@ http_header(const struct net_http_conn_t* conn, const char* name, char* out, u32
 }
 
 /* Host header value without the port; an IPv6 literal keeps its brackets. */
-static u32
+static inline u32
 host_name_len(const char* host)
 {
 	if (host[0] == '[')
@@ -529,9 +536,10 @@ http_host_ok(const net_obs_t* obs, const struct net_http_conn_t* conn)
 
 	switch (http_header(conn, "host:", host, sizeof(host)))
 	{
-		case HEADER_ABSENT : return true;
-		case HEADER_FOUND  : break;
-		default            : return false;
+	case HEADER_ABSENT: { return true; } break;
+	case HEADER_FOUND: { } break;
+	case HEADER_TOO_LONG: { return false; } break;
+	default: { INVALID_CODE_PATH; } break;
 	}
 	len = host_name_len(host);
 	if (len == 0)
@@ -582,9 +590,10 @@ http_origin_ok(const struct net_http_conn_t* conn)
 
 	switch (http_header(conn, "origin:", origin, sizeof(origin)))
 	{
-		case HEADER_ABSENT : return true;
-		case HEADER_FOUND  : break;
-		default            : return false;
+	case HEADER_ABSENT: { return true; } break;
+	case HEADER_FOUND: { } break;
+	case HEADER_TOO_LONG: { return false; } break;
+	default: { INVALID_CODE_PATH; } break;
 	}
 	if (http_header(conn, "host:", host, sizeof(host)) != HEADER_FOUND ||
 	    strncmp(origin, "http://", 7) != 0 ||
@@ -699,15 +708,15 @@ http_respond(net_obs_t* obs, struct net_http_conn_t* conn, int forced)
 		code = 404, body_len = (u32)snprintf(body, cap, "not found; try /healthz, /readyz or /metrics\n");
 	switch (code)
 	{
-		case 400: status = "400 Bad Request"; break;
-		case 403: status = "403 Forbidden"; break;
-		case 404: status = "404 Not Found"; break;
-		case 405: status = "405 Method Not Allowed"; break;
-		case 413: status = "413 Payload Too Large"; break;
-		case 422: status = "422 Unprocessable Entity"; break;
-		case 500: status = "500 Internal Server Error"; break;
-		case 503: status = "503 Service Unavailable"; break;
-		default: break;
+	case 400: { status = "400 Bad Request"; } break;
+	case 403: { status = "403 Forbidden"; } break;
+	case 404: { status = "404 Not Found"; } break;
+	case 405: { status = "405 Method Not Allowed"; } break;
+	case 413: { status = "413 Payload Too Large"; } break;
+	case 422: { status = "422 Unprocessable Entity"; } break;
+	case 500: { status = "500 Internal Server Error"; } break;
+	case 503: { status = "503 Service Unavailable"; } break;
+	default: { } break;
 	}
 	n = snprintf(head, sizeof(head),
 		     "HTTP/1.1 %s\r\nContent-Type: %s\r\nContent-Length: %u\r\n%sConnection: close\r\n\r\n",

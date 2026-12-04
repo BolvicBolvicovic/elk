@@ -165,7 +165,8 @@ function compile(source, base, tableBase) {
 }
 
 // Compiles a C node and links it into the library's instance: returns its exports (setup, tick).
-export async function runC(mb, source) {
+// opened(options) runs before each mogbus_client_open() of the node, with the options' address.
+export async function runC(mb, source, opened) {
 	await load();
 	const M = mb.m;
 	const base = M._malloc(REGION);
@@ -178,7 +179,7 @@ export async function runC(mb, source) {
 		if (i.kind !== 'function') continue;
 		const f = M[`_${i.name}`];
 		if (!f) throw new Error(`${i.name}() is not available in the playground`);
-		env[i.name] = f;
+		env[i.name] = i.name === 'mogbus_client_open' ? (o, out) => (opened(o), f(o, out)) : f;
 	}
 	return new WebAssembly.Instance(module, { env }).exports;
 }

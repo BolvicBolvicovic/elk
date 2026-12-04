@@ -23,7 +23,8 @@ os_error_text(int code)
 							     NULL, (DWORD)code, 0, text,
 							     (DWORD)sizeof(text), NULL);
 
-	while (len > 0 && (text[len - 1] == '\r' || text[len - 1] == '\n' || text[len - 1] == ' '))
+	while (len > 0 &&
+	       (text[len - 1] == '\r' || text[len - 1] == '\n' || text[len - 1] == ' '))
 		len--;
 	if (len == 0)
 		snprintf(text, sizeof(text), "error %d", code);

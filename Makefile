@@ -635,7 +635,14 @@ PLAYGROUND_DIR = website/playground
 PLAYGROUND_FILES = $(WASM_DIR)/mogbus.mjs $(WASM_DIR)/mogbus.wasm $(WASM_DIR)/cc.wasm $(WASM_DIR)/c-headers.json \
 		   $(WASM_DIR)/libmogbus.so $(WASM_DIR)/codemirror.js $(WASM_DIR)/completions.json
 
-playground: $(PLAYGROUND_FILES) $(PYODIDE_NODE)
+# The graph of the page is the web UI's (docs/dev/webui.md): its files are served from webui/, not
+# kept twice; playground-webui alone refreshes them after an edit.
+PLAYGROUND_WEBUI = src/webui/js/dom.js src/webui/js/graph.js src/webui/graph.css
+
+playground-webui:
+	mkdir -p $(PLAYGROUND_DIR)/webui && cp $(PLAYGROUND_WEBUI) $(PLAYGROUND_DIR)/webui/
+
+playground: $(PLAYGROUND_FILES) $(PYODIDE_NODE) playground-webui
 	cp $(PLAYGROUND_FILES) $(PLAYGROUND_DIR)/
 	mkdir -p $(PLAYGROUND_DIR)/py/mogbus && cp python/mogbus/*.py $(PLAYGROUND_DIR)/py/mogbus/
 	PYODIDE_DIR=$(abspath $(dir $(PYODIDE_NODE))) node tests/wasm/playground.mjs
@@ -744,4 +751,4 @@ commands:
 
 -include $(DEPS)
 
-.PHONY: all dev lib install uninstall python python-tests python-examples lib-check tests tests-c tests-python tests-docs asan dist docs fuzz fuzz-run wasm wasm-test tests-wasm playground site clean distclean re commands FORCE
+.PHONY: all dev lib install uninstall python python-tests python-examples lib-check tests tests-c tests-python tests-docs asan dist docs fuzz fuzz-run wasm wasm-test tests-wasm playground playground-webui site clean distclean re commands FORCE
