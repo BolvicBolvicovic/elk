@@ -39,7 +39,8 @@ their over-TCP and over-UDP variants, and PTY or serial ports for RTU and ASCII 
 config: \ref mogbus::core::Context::config_server_options "Context.config_server_options()" returns the
 `(server ...)` section of a file loaded with `Context.load_config()` as `ServerOptions` (or `None`),
 \ref mogbus::core::Context::serve_config "Context.serve_config()" serves exactly that, and
-`check_server()` validates changes first. The example loads a profile into a second context,
+`check_server()` validates changes first. \ref mogbus::core::Context::running_servers "Context.running_servers"
+lists the options of every running server of the context. The example loads a profile into a second context,
 checks the same options in four transports (the keyword arguments of `check_server` override fields of
 the options), serves one of them and probes it:
 

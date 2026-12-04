@@ -124,6 +124,7 @@ struct mogbus_server_t
 	void*		frame_user;
 	mogbus_connection_fn conn_fn;	/**< connection hook of the host, or NULL */
 	void*		conn_user;
+	server_options_t options;	/**< as created; its strings point into `strings` */
 	/** @brief Copies of the option strings, so they outlive the caller's buffers. */
 	struct strings_t
 	{
@@ -1667,6 +1668,52 @@ validate_options(mogbus_t* ctx, server_options_t* o, struct strings_t* st, devic
 }
 
 /** @brief Common tail of both create functions; the failure message is left in the context. */
+/** @brief A string option as the public struct shows it: NULL when unset or empty. */
+static inline const char*
+nonempty(const char* text)
+{
+	return text && text[0] ? text : NULL;
+}
+
+/** @brief Internal server options as the public struct (strings borrowed from @p o). */
+static mogbus_server_options_t
+options_to_public(const server_options_t* o)
+{
+	return (mogbus_server_options_t){
+		.id                             = o->id,
+		.show_registers_ms              = o->show_registers_ms,
+		.mode                           = (mogbus_mode_t)o->mode,
+		.bind_address                   = o->bind_address,
+		.port                           = o->port,
+		.http_bind_address              = o->http_bind_address,
+		.http_port                      = o->http_port,
+		.http_control                   = o->http_control,
+		.http_ui                        = o->http_ui,
+		.http_allowed_hosts             = o->http_allowed_hosts,
+		.path                           = nonempty(o->path),
+		.fd                             = -1,
+		.seed                           = o->seed,
+		.idle_timeout_ms                = o->idle_timeout_ms,
+		.frame_gap_ms                   = o->frame_gap_ms,
+		.baud                           = o->baud,
+		.strict_t15                     = o->strict_t15,
+		.char_timing                    = o->char_timing,
+		.broadcast_execute              = o->broadcast_execute,
+		.data_bits                      = o->data_bits,
+		.parity                         = (mogbus_parity_t)o->parity,
+		.stop_bits                      = o->stop_bits,
+		.tls_enabled                    = o->tls_enabled,
+		.tls_handshake_timeout_ms       = o->tls_handshake_timeout_ms,
+		.tls_certificate                = nonempty(o->tls.certificate),
+		.tls_private_key                = nonempty(o->tls.private_key),
+		.tls_ca_certificate             = o->tls.ca_certificate,
+		.tls_require_client_certificate = o->tls.require_client_certificate,
+		.tls_min_version                = (mogbus_tls_version_t)o->tls.min_version,
+		.tls_ciphers_1_2                = o->tls.tls1_2_ciphers,
+		.tls_ciphersuites_1_3           = o->tls.tls1_3_ciphersuites,
+	};
+}
+
 static mogbus_result_t
 create_server(mogbus_t* ctx, server_options_t o, mogbus_server_t** out)
 {
@@ -1712,6 +1759,7 @@ create_server(mogbus_t* ctx, server_options_t o, mogbus_server_t** out)
 			    o.bind_address ? o.bind_address : "", o.port);
 	}
 	s->ctx        = ctx;
+	s->options    = o;
 	s->server.obs.lock = &ctx->lock;
 	s->server.obs.wait_hook = remote_hub_wait_hook(&ctx->remotes);
 	s->in_use     = true;
@@ -1839,39 +1887,7 @@ mogbus_config_server_options_at(mogbus_t* ctx, size_t index, mogbus_server_optio
 		return fail(ctx, MOGBUS_ERR_INVALID, "the config has %u server%s, no server %zu",
 			    ctx->config.server_count, ctx->config.server_count == 1 ? "" : "s", index);
 	o = server_options_from_config(&ctx->config, (u32)index);
-	*out = (mogbus_server_options_t){
-		.id                             = o.id,
-		.show_registers_ms              = o.show_registers_ms,
-		.mode                           = (mogbus_mode_t)o.mode,
-		.bind_address                   = o.bind_address,
-		.port                           = o.port,
-		.http_bind_address              = o.http_bind_address,
-		.http_port                      = o.http_port,
-		.http_control                   = o.http_control,
-		.http_ui                        = o.http_ui,
-		.http_allowed_hosts             = o.http_allowed_hosts,
-		.path                           = o.path[0] ? o.path : NULL,
-		.fd                             = -1,
-		.seed                           = o.seed,
-		.idle_timeout_ms                = o.idle_timeout_ms,
-		.frame_gap_ms                   = o.frame_gap_ms,
-		.baud                           = o.baud,
-		.strict_t15                     = o.strict_t15,
-		.char_timing                    = o.char_timing,
-		.broadcast_execute              = o.broadcast_execute,
-		.data_bits                      = o.data_bits,
-		.parity                         = (mogbus_parity_t)o.parity,
-		.stop_bits                      = o.stop_bits,
-		.tls_enabled                    = o.tls_enabled,
-		.tls_handshake_timeout_ms       = o.tls_handshake_timeout_ms,
-		.tls_certificate                = o.tls.certificate[0] ? o.tls.certificate : NULL,
-		.tls_private_key                = o.tls.private_key[0] ? o.tls.private_key : NULL,
-		.tls_ca_certificate             = o.tls.ca_certificate,
-		.tls_require_client_certificate = o.tls.require_client_certificate,
-		.tls_min_version                = (mogbus_tls_version_t)o.tls.min_version,
-		.tls_ciphers_1_2                = o.tls.tls1_2_ciphers,
-		.tls_ciphersuites_1_3           = o.tls.tls1_3_ciphersuites,
-	};
+	*out = options_to_public(&o);
 	return MOGBUS_OK;
 }
 
@@ -2210,6 +2226,31 @@ mogbus_server_pty_name(const mogbus_server_t* server)
 {
 	LOCK(server ? server->ctx : NULL);
 	return server_pty_name(&server->server);
+}
+
+mogbus_server_t*
+mogbus_server_at(mogbus_t* ctx, size_t index)
+{
+	LOCK(ctx);
+	for (u32 i = 0; ctx && i < MOGBUS_MAX_SERVERS; i++)
+	{
+		if (ctx->servers[i] &&
+		    ctx->servers[i]->in_use &&
+		    index-- == 0)
+			return ctx->servers[i];
+	}
+	return NULL;
+}
+
+mogbus_result_t
+mogbus_server_options(const mogbus_server_t* server, mogbus_server_options_t* out)
+{
+	if (!server ||
+	    !out)
+		return MOGBUS_ERR_INVALID;
+	LOCK(server->ctx);
+	*out = options_to_public(&server->options);
+	return MOGBUS_OK;
 }
 
 /** @brief The log sink is process-wide, like util/log itself. */

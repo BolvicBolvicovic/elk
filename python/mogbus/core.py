@@ -2284,6 +2284,21 @@ class Context:
                 return None
             return ServerOptions._from_c(c)
 
+    @property
+    def running_servers(self) -> List[ServerOptions]:
+        """@brief The options of every running server of the context, in creation order.
+        """
+        with self._lock:
+            self._check_open()
+            out = []
+            while True:
+                h = lib.mogbus_server_at(self._h, len(out))
+                if not h:
+                    return out
+                c = _lib.ServerOptionsC()
+                lib.mogbus_server_options(h, ctypes.byref(c))
+                out.append(ServerOptions._from_c(c))
+
     def check_server(self, options: Optional[ServerOptions] = None, **overrides) -> None:
         """@brief Validates options exactly as serve() would, without starting anything.
         @param options Server settings; default settings when None.

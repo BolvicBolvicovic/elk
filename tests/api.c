@@ -1023,6 +1023,46 @@ TEST(ApiServesDevicesOverDatagramModes)
 	}
 }
 
+TEST(ApiListsRunningServersWithTheirOptions)
+{
+	mogbus_t*		ctx = NULL;
+	mogbus_create(&ctx);
+	DEFER(ts_defer_destroy, &ctx);
+	mogbus_device_t*	dev = NULL;
+	mogbus_point_t		p = holding(0, 1);
+	mogbus_server_options_t	o = mogbus_server_options_defaults();
+	mogbus_server_options_t	got;
+	mogbus_server_t*	a = NULL;
+	mogbus_server_t*	b = NULL;
+
+	mogbus_add_device(ctx, 1, "dev", &dev);
+	ASSERT_EQ(mogbus_device_add_point(dev, &p), MOGBUS_OK);
+	ASSERT_EQ(mogbus_device_add_server(dev, "a"), MOGBUS_OK);
+	ASSERT_EQ(mogbus_device_add_server(dev, "b"), MOGBUS_OK);
+	ASSERT_EQ(mogbus_server_at(ctx, 0), NULL);
+	o.id   = "a";
+	o.port = ts_free_port();
+	ASSERT_MSG(mogbus_server_create(ctx, &o, &a) == MOGBUS_OK, "%s", mogbus_last_error(ctx));
+	o.id   = "b";
+	o.mode = MOGBUS_MODE_UDP;
+	o.port = ts_free_port();
+	ASSERT_EQ(mogbus_server_create(ctx, &o, &b), MOGBUS_OK);
+
+	ASSERT_EQ(mogbus_server_at(ctx, 0), a);
+	ASSERT_EQ(mogbus_server_at(ctx, 1), b);
+	ASSERT_EQ(mogbus_server_at(ctx, 2), NULL);
+	ASSERT_EQ(mogbus_server_options(b, &got), MOGBUS_OK);
+	ASSERT_EQ(strcmp(got.id, "b"), 0);
+	ASSERT_EQ(got.mode, MOGBUS_MODE_UDP);
+	ASSERT_EQ(got.port, o.port);
+	ASSERT_EQ(got.fd, -1);
+	ASSERT_EQ(mogbus_server_options(NULL, &got), MOGBUS_ERR_INVALID);
+
+	mogbus_server_close(a);
+	ASSERT_EQ(mogbus_server_at(ctx, 0), b);
+	ASSERT_EQ(mogbus_server_at(ctx, 1), NULL);
+}
+
 TEST(ApiAnyUnitAllowsOnlyOneDeviceAndShowsInInfo)
 {
 	mogbus_t*		ctx = NULL;

@@ -1613,6 +1613,29 @@ MOGBUS_API void		mogbus_server_close(mogbus_server_t* server);
 MOGBUS_API size_t	mogbus_server_metrics(const mogbus_server_t* server, char* out, size_t size);
 
 /**
+ * @brief Returns the running servers of a context, in creation order.
+ *
+ * Lets a host list what runs, including servers built by code it did not write (a config, a
+ * plugin, the browser playground).
+ *
+ * @param ctx Context.
+ * @param index Position, from 0.
+ * @return The server, or NULL past the last one.
+ */
+MOGBUS_API mogbus_server_t*	mogbus_server_at(mogbus_t* ctx, size_t index);
+
+/**
+ * @brief Returns the options a server was created with.
+ *
+ * Strings are borrowed from the server and live until mogbus_server_close(); `fd` is -1.
+ *
+ * @param server Server.
+ * @param out Receives the options.
+ * @return MOGBUS_OK, or MOGBUS_ERR_INVALID for a NULL argument.
+ */
+MOGBUS_API mogbus_result_t	mogbus_server_options(const mogbus_server_t* server, mogbus_server_options_t* out);
+
+/**
  * @brief Returns the PTY slave path of a *_PTY mode server.
  * @param server Server.
  * @return The path, borrowed from the server, or NULL in other modes.

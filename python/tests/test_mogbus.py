@@ -441,6 +441,18 @@ class ConfigTest(unittest.TestCase):
             self.assertEqual(caught.exception.status, mogbus.Status.CONFIG)
             self.assertEqual(len(ctx.devices), 0)
 
+    def test_running_servers(self):
+        port = free_port()
+        with mogbus.Context() as ctx:
+            self.assertEqual(ctx.running_servers, [])
+            ctx.load_config_text(CONFIG.format(port=port))
+            server = ctx.serve(port=port)
+            running = ctx.running_servers
+            self.assertEqual(len(running), 1)
+            self.assertEqual(running[0].port, port)
+            server.close()
+            self.assertEqual(ctx.running_servers, [])
+
     def test_load_config_error_carries_the_loader_message(self):
         with mogbus.Context() as ctx, tempfile.TemporaryDirectory() as tmp:
             bad = Path(tmp) / "bad.scm"

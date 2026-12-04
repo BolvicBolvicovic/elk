@@ -165,6 +165,8 @@ replace a whole model class. To mix both, load a file into
 a context you already have with \ref mogbus::core::Context::load_config "Context.load_config()"; its
 `(server ...)` section is then available from
 \ref mogbus::core::Context::config_server_options "Context.config_server_options()", which [serving](python-serve.md) uses.
+\ref mogbus::core::Context::load_config_text "Context.load_config_text()" takes the text of a config
+instead of a path.
 
 ## See also
 
