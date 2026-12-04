@@ -239,7 +239,7 @@ exercise_all_calls(mogbus_client_t* c)
 		ASSERT_EQ(back[0] == 7 && back[1] == 8);
 	}
 
-	ASSERT_EQ(mogbus_client_read_device_id(c, 1, ids, sizeof(ids), &ids_len), MOGBUS_OK);
+	ASSERT_EQ(mogbus_client_read_device_identification(c, 1, 1, 0, ids, sizeof(ids), &ids_len, NULL), MOGBUS_OK);
 	ASSERT_EQ(ids_len >= 3 && ids[0] == 0);
 
 	{

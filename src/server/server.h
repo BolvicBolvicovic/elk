@@ -20,7 +20,7 @@
 #include "vlib/c_types.h"
 #include <stdbool.h>
 
-typedef struct device_t device_t;
+typedef struct mogbus_device_t device_t;
 typedef struct server_options_t server_options_t;
 typedef struct server_t server_t;
 

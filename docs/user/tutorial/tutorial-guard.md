@@ -17,7 +17,7 @@ A config has no hooks, because it holds no code of yours. What it has instead is
 that run when a client reads or writes it. They cover part of what the hooks do here, and the page says
 where they stop:
 
-| | Hooks (C, Python) | Actions (config; also `add_forms` in C and Python) |
+| | Hooks (C, Python) | Actions (config) |
 |---|---|---|
 | Refuse a write with an exception code of your choice | yes, the access hook | no: an action runs after the write was stored and can only put another value back |
 | React after an accepted write | yes, the written hook | yes, `on-write` |
@@ -255,7 +255,7 @@ with mogbus.Context() as ctx:
             print("alarm history:", plc.read_fifo(0))
 ```
 
-- **Scheme / Bash.** `on-write` is the [action](../config/actions/on-write.md) that runs after a client write was stored. `self` is the value just written; `(var ...)` items are the action's own variables, which keep their value between runs (here `last`, the last good mode). The action stores the check in `bad` first, because putting the value back changes `self`. The counter and the latest mode are other points, written with `set!`. A write of 7 is answered like any accepted write, and the mode reads back as the last good one. Actions can also be added to a device built in code, with @ref mogbus_device_add_forms "mogbus_device_add_forms()" (Python \ref mogbus::core::Device::add_forms "Device.add_forms()"), if you prefer them to hooks.
+- **Scheme / Bash.** `on-write` is the [action](../config/actions/on-write.md) that runs after a client write was stored. `self` is the value just written; `(var ...)` items are the action's own variables, which keep their value between runs (here `last`, the last good mode). The action stores the check in `bad` first, because putting the value back changes `self`. The counter and the latest mode are other points, written with `set!`. A write of 7 is answered like any accepted write, and the mode reads back as the last good one. The `var` that an action keeps between runs is, in a hook, a variable of your program (here `history`).
 - **Hook arguments.** The access passed to a hook is a @ref mogbus_access_t "mogbus_access_t" (Python \ref mogbus::core::Access "Access"): the `kind` (read or write), the `target` (a table, a file record, a FIFO), the table `space`, the first `address`, the `count` and, for a write, the `values` that are about to be stored, starting at that address. A write of several registers can cover the mode register without starting there, which is why the hooks compute `2 - address`.
 - **C.** @ref mogbus_device_set_access_hook "mogbus_device_set_access_hook()" and @ref mogbus_device_set_written_hook "mogbus_device_set_written_hook()" take your function and one pointer, `user`, that mogbus hands back on every call; the program passes its `history` structure that way. The hook returns `uint8_t`: 0 or an exception code.
 - **Python.** \ref mogbus::core::Device::set_access_hook "Device.set_access_hook()" and \ref mogbus::core::Device::set_written_hook "Device.set_written_hook()" take any function that accepts an `Access`. The access hook returns `None` or an exception code.

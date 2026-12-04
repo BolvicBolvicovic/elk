@@ -103,23 +103,59 @@ if (mogbus_device_set_fault(dev, MOGBUS_FAULT_EXCEPTION, &busy) != MOGBUS_OK)
 
 @ref mogbus_device_set_fault "mogbus_device_set_fault()" replaces the fault of that kind (from a config or an earlier call) and takes effect with the next request; @ref mogbus_device_clear_fault "mogbus_device_clear_fault()" removes it. A fixed, repeatable failure uses a schedule instead of a percent: set `schedule_count` (at most `MOGBUS_FAULT_MAX_STEPS`) and the `after_ms` and `count` of each step, and leave `percent` at 0. The call fails with `MOGBUS_ERR_INVALID` for what the config loader would reject, and for a fault that a server already serving the device cannot honour (`disconnect` on UDP or serial, `checksum` corruption on Modbus TCP or UDP); a server created later is not checked. Faults set this way are listed by @ref mogbus_device_info "mogbus_device_info()" like the ones of a config, and the HTTP control API ([step 5 of the tutorial](../tutorial/tutorial-faults.md)) sets and clears the same faults from outside.
 
-## Machines and actions from config text
+## Machines and actions in code
 
-State machines that drive points, and actions that run when a client reads or writes a point, are a small language compiled by the config parser, so there is no C builder for them. @ref mogbus_device_add_forms "mogbus_device_add_forms()" takes the text and adds it to a device that already exists. The text is what goes inside a `(device ...)` form, and may start with `(define-action ...)` forms:
+A config file has [machines](../config/machines/index.md) and [point actions](../config/actions/index.md) so that it can hold some logic without code. A program already has code, so it gets the same effects with [hooks](library-hooks.md), functions of yours that mogbus calls on a Modbus client request, and with its own step loop. A machine and an action run at the moment a request arrives, and so does an access hook:
 
 ```c
-const char* text =
-	"(holding 20 (static 0)\n"
-	"  (on-read (set! self (+ self 1))))\n"        /* a counter that grows at every client read */
-	"(machine alarm\n"
-	"  (initial ok)\n"
-	"  (state ok (on-tick (set! (discrete 0) (> (input 0) 4)))))\n";
+/* Runs before every client request: what an on-read action and a machine of a config would do. */
+static uint8_t
+before_access(void* user, mogbus_device_t* dev, const mogbus_access_t* access)
+{
+	uint16_t count = 0;
+	double level = 0;
 
-if (mogbus_device_add_forms(dev, text) != MOGBUS_OK)
+	(void)user;
+	if (access->kind != MOGBUS_ACCESS_READ ||
+	    access->target != MOGBUS_TARGET_TABLE)
+		return 0;
+	/* (holding 20 (on-read (set! self (+ self 1)))): a counter that grows at every client read. */
+	if (access->space == MOGBUS_HOLDING &&
+	    access->address <= 20 && access->address + access->count > 20 &&
+	    mogbus_device_read(dev, MOGBUS_HOLDING, 20, 1, &count) == MOGBUS_OK)
+	{
+		count += 1;
+		mogbus_device_write(dev, MOGBUS_HOLDING, 20, 1, &count);
+	}
+	/* A machine whose on-tick sets the high-level alarm: (set! (discrete 0) (> (input 0) 4)). */
+	if (access->space == MOGBUS_DISCRETE &&
+	    mogbus_device_get_value(dev, MOGBUS_INPUT, 0, &level) == MOGBUS_OK)
+		mogbus_device_set_value(dev, MOGBUS_DISCRETE, 0, level > 4);
+	return 0;	/* or an exception code to refuse the request */
+}
+```
+
+```c
+if (mogbus_device_set_access_hook(dev, before_access, NULL) != MOGBUS_OK)
 	fprintf(stderr, "error: %s\n", mogbus_last_error(ctx));
 ```
 
-The forms are read as data and never evaluated, and mean what they mean in a config ([machines](../config/machines/index.md), [actions](../config/actions/index.md)). The points they name must exist when the text is added, so add the points first; the same goes for [remotes](library-remotes.md) named by `remote-write`, `remote-read`, `remote-ok?` and `remote-age-ms`. `(unit-id ...)`, `(any-unit ...)` and `(servers ...)` are rejected because the device already has them, and so is a fault of a kind the device already has. The forms are applied in order and a failing one stops the call with `MOGBUS_ERR_CONFIG` and a message that names it; forms before it stay applied, and machines added by the failing call are dropped. Adding a machine restarts the machines of the device, and their random draws use seed 0. A library built with `WITH_CONFIG=0` returns `MOGBUS_ERR_UNSUPPORTED`.
+What a config writes in its own language, and what a program uses instead:
+
+| Config | C |
+|---|---|
+| [`on-read`](../config/actions/on-read.md) action | access hook with `kind` read, before the answer is built |
+| `set!` of a point in an action (the point stays writable by clients) | @ref mogbus_device_write "mogbus_device_write()" |
+| [`on-write`](../config/actions/on-write.md) action, machine [`on-write`](../config/machines/on-write.md) | written hook (@ref mogbus_device_set_written_hook "mogbus_device_set_written_hook()"), after the write is stored; the access hook can also refuse the write with an exception, which an action cannot |
+| action `var` and [`param`](../config/actions/param.md), machine `var` | variables of your program, reached through the hook's `user` pointer |
+| machine states, `on-tick`, `transition` with `when` or `after-ms`, `elapsed-ms` | the access hook (at request time, like a machine) or your loop around @ref mogbus_server_step "mogbus_server_step()"; time from @ref mogbus_now_ms "mogbus_now_ms()" |
+| `set!` of a point in a machine (the machine owns it: client writes answer exception 02) | @ref mogbus_device_set_value "mogbus_device_set_value()" makes the point host-owned the same way |
+| machine [state faults](../config/machines/state-fault.md) | @ref mogbus_device_set_fault "mogbus_device_set_fault()" and @ref mogbus_device_clear_fault "mogbus_device_clear_fault()" when your state changes |
+| [`remote-write`](../config/remote/remote-write.md), [`remote-read`](../config/remote/remote-read.md) | @ref mogbus_remote_write "mogbus_remote_write()", @ref mogbus_remote_read "mogbus_remote_read()" ([remotes](library-remotes.md)); neither blocks, so a hook may call them |
+| [`remote-ok?`](../config/remote/remote-ok.md), [`remote-age-ms`](../config/remote/remote-age-ms.md) | @ref mogbus_remote_info "mogbus_remote_info()" |
+| [`function-code`](../config/device/function-code.md) patterns | @ref mogbus_device_add_function_code "mogbus_device_add_function_code()" with a callback |
+
+Hooks run on the thread that steps the server, with the context locked: keep them short and never block. Like actions, they run only for Modbus client requests, so the host writes they make do not call them again. A device that comes from a config file keeps its machines and actions, and a program may add hooks to it as well; @ref mogbus_device_action_at "mogbus_device_action_at()" and @ref mogbus_device_set_action_param "mogbus_device_set_action_param()" inspect and tune the actions of a loaded config. [Step 3 of the tutorial](../tutorial/tutorial-simulate.md) builds the same pump station with machines in a config and with a hook in C and Python.
 
 ## File records and a FIFO
 
@@ -134,7 +170,7 @@ return error != MOGBUS_OK ? error : mogbus_device_add_fifo(st->dev, FIFO_ADDRESS
 
 ## Building the device from a config file
 
-The same station can be written as a config file (see [the tutorial](../tutorial/tutorial-start.md)). @ref mogbus_load_config "mogbus_load_config()" adds the devices of a file to the context and remembers its `(server ...)` section; on failure the context is unchanged and `mogbus_last_error(ctx)` says why. @ref mogbus_load_config_text "mogbus_load_config_text()" does the same with the text of a config already in memory (an editor buffer, a string in a test). Everything a config describes, a program can also build: points and behaviours with @ref mogbus_device_add_point "mogbus_device_add_point()", faults with @ref mogbus_device_set_fault "mogbus_device_set_fault()", and machines, actions and user-defined function codes matched by request pattern with @ref mogbus_device_add_forms "mogbus_device_add_forms()". Code-built and loaded devices can be mixed in one context.
+The same station can be written as a config file (see [the tutorial](../tutorial/tutorial-start.md)). @ref mogbus_load_config "mogbus_load_config()" adds the devices of a file to the context and remembers its `(server ...)` section; on failure the context is unchanged and `mogbus_last_error(ctx)` says why. @ref mogbus_load_config_text "mogbus_load_config_text()" does the same with the text of a config already in memory (an editor buffer, a string in a test). Everything a config describes, a program can also build: points and behaviours with @ref mogbus_device_add_point "mogbus_device_add_point()", faults with @ref mogbus_device_set_fault "mogbus_device_set_fault()", user-defined function codes with @ref mogbus_device_add_function_code "mogbus_device_add_function_code()", and what machines and actions do with hooks ([above](#machines-and-actions-in-code)). Code-built and loaded devices can be mixed in one context.
 
 The tutorial program takes `--config FILE`. `main()` loads the file before it builds the station, so the station is added next to the devices of the file. In the excerpt, `config` is the path from the command line, `options` the server options the program will use (step 2) and `from_config` a temporary of the same type:
 

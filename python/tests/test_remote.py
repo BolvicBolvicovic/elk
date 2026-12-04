@@ -1,4 +1,4 @@
-"""Context.add_remote(): mogbus as the master of a PLC behind its slave side."""
+"""Context.add_remote(), remote_write() and remote_read(): mogbus as the master of a PLC behind its slave side."""
 import os
 import socket
 import tempfile
@@ -71,6 +71,53 @@ class RemoteTest(unittest.TestCase):
         self.assertEqual((info.sent, info.replied, info.failed, info.dropped), (2, 2, 0, 0))
         self.assertIsNotNone(info.age_ms)
         self.assertEqual([r.name for r in ctx.remotes], ["plc"])
+
+    def test_hooks_forward_to_the_plc(self):
+        """What the actions of CONFIG do, from a device built in code with hooks."""
+        _, plc_port = self.plc()
+        ctx = mogbus.Context()
+        self.addCleanup(ctx.close)
+        ctx.add_remote("plc", port=plc_port, timeout_ms=500)
+        dev = ctx.add_device(1)
+        dev.add_point("coil", 0, "bool", 0)
+        dev.add_point("holding", 7, "u16", 0)
+
+        def written(access):
+            if access.space == mogbus.Space.COIL and access.address == 0 and access.values[0]:
+                ctx.remote_write("plc", "holding", 5, 7)
+                ctx.remote_read("plc", "input", 3, dev, "holding", 7)
+
+        dev.set_written_hook(written)
+        port = free_port()
+        self.addCleanup(ctx.serve(mode="tcp", port=port).start().close)
+        with Client(port=port) as slave, Client(port=plc_port) as direct:
+            start = time.time()
+            slave.write_coil(0, True, unit=1)
+            self.assertLess(time.time() - start, 0.15)
+            self.assertTrue(wait_for(lambda: direct.read_holding_registers(5, 1, unit=1) == [7]))
+            self.assertTrue(wait_for(lambda: slave.read_holding_registers(7, 1, unit=1) == [1234]))
+        self.assertEqual(ctx.remote("plc").replied, 2)
+
+    def test_host_request_errors(self):
+        with mogbus.Context() as ctx, mogbus.Context() as other:
+            ctx.add_remote("plc", port=4242)
+            dev = ctx.add_device(1)
+            dev.add_point("holding", 7, "u16", 0)
+            stranger = other.add_device(1)
+            stranger.add_point("holding", 7, "u16", 0)
+            with self.assertRaisesRegex(MogbusError, "nope"):
+                ctx.remote_write("nope", "holding", 1, 1)
+            with self.assertRaises(MogbusError):
+                ctx.remote_write("plc", "input", 1, 1)
+            with self.assertRaises(MogbusError):
+                ctx.remote_write("plc", "holding", 1, 70000)
+            with self.assertRaises(MogbusError):
+                ctx.remote_read("plc", "coil", 1, dev, "holding", 7)
+            with self.assertRaises(MogbusError):
+                ctx.remote_read("plc", "input", 1, dev, "holding", 8)
+            with self.assertRaises(MogbusError):
+                ctx.remote_read("plc", "input", 1, stranger, "holding", 7)
+            self.assertEqual(ctx.remote("plc").sent + ctx.remote("plc").queued, 0)
 
     def test_errors(self):
         with mogbus.Context() as ctx:

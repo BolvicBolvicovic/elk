@@ -785,27 +785,3 @@ config_load(arena_t* persistent, arena_t* scratch, const char* text,
 		memcpy(out->error, ctx.err, sizeof(out->error));
 	return ok;
 }
-
-bool
-config_add_forms(arena_t* scratch, const char* text, const char (*known)[REMOTE_NAME_MAX],
-		 u32 known_count, device_t* dev, config_t* out)
-{
-	form_ctx_t	ctx    = { .sc = NULL, .scratch = scratch, .machine_state = NULL,
-				   .remote_count = known_count };
-	s7_pointer	forms  = NULL;
-	bool		ok     = false;
-
-	memset(out, 0, sizeof(*out));
-	for (u32 i = 0; i < known_count && i < REMOTE_MAX; i++)
-		memcpy(ctx.remote_names[i], known[i], REMOTE_NAME_MAX);
-	if (!(ctx.sc = s7_init()))
-		form_fail(&ctx, "cannot start the Scheme reader");
-	else
-	{
-		ok = read_forms(&ctx, text, &forms) && config_device_add_forms(&ctx, forms, dev);
-		s7_free(ctx.sc);
-	}
-	if (!ok)
-		memcpy(out->error, ctx.err, sizeof(out->error));
-	return ok;
-}

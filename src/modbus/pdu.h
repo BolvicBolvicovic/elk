@@ -45,6 +45,12 @@ enum modbus_mei_type
 	MEI_TYPE_READ_DEVICE_ID = 0x0E,
 };
 
+/** @brief Reference type of every FC 20/21 sub-request, the only one the specification defines. */
+enum
+{
+	FILE_RECORD_REFERENCE = 0x06,
+};
+
 /** @brief Public FC 08 diagnostics subfunctions. */
 enum modbus_diagnostics_subfunction
 {

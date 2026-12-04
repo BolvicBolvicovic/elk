@@ -18,7 +18,7 @@ make_device(mogbus_t* ctx, uint8_t unit, uint32_t points)
 
 		mogbus_device_add_point(dev, &p);
 	}
-	return (device_t*)dev;
+	return dev;
 }
 
 static u32
@@ -121,7 +121,7 @@ TEST(ViewShowsPointNotes)
 	ASSERT_EQ(mogbus_device_add_point(dev, &q), MOGBUS_OK);
 	ASSERT_EQ(mogbus_device_point_at(dev, 0, &back) && strcmp(back.note, "Setpoint \"C\"") == 0);
 	ASSERT_EQ(mogbus_device_point_at(dev, 1, &back) && back.note == NULL);
-	devices[0] = (device_t*)dev;
+	devices[0] = dev;
 	view_render_table(&view, devices, 1, 24, 80, 1000, out, sizeof(out));
 	ASSERT_EQ(strstr(out, "VALUE  NOTE") != NULL);
 	ASSERT_EQ(strstr(out, "u16     5      Setpoint \"C\"") != NULL);

@@ -94,7 +94,7 @@ option defaults shared with `api`. `server.h` includes the `net` headers for the
 transitively; `tools/check_deps.sh` checks direct includes, and config itself uses nothing from `net`.
 A host that builds `server_options_t` itself can drop `config/` and `server_config.c`: `WITH_CONFIG=0`
 does exactly that (plus s7 and `main.c`); `api` then compiles its config entry points (`mogbus_load_config`,
-`mogbus_device_add_forms`, ...) as stubs that fail with `MOGBUS_ERR_UNSUPPORTED`. `tools/check_deps.sh` enforces that only `server_config.{c,h}` includes `config/` and that `main.c` includes only `mogbus.h`.
+`mogbus_load_config_text`, ...) as stubs that fail with `MOGBUS_ERR_UNSUPPORTED`. `tools/check_deps.sh` enforces that only `server_config.{c,h}` includes `config/` and that `main.c` includes only `mogbus.h`.
 `net_tls` wraps OpenSSL and keeps its headers out of other modules; `net_tls_ctx_t` is a
 caller-owned struct holding the `SSL_CTX*` plus its own pool of 32 `net_tls_conn_t` sessions
 (handshake/want flags and deadline), so there is no process-global TLS state. In a no-TLS build `net_tls_stub.c`
@@ -396,6 +396,13 @@ faults arrive as flags (`tcp_like`, `mbap`) set by `server_init()`.
   with `MODE_TCP`, `MODE_UDP`, `MODE_SERIAL`, `MODE_PTY`, `MODE_FD`, `MODE_MBAP`, `MODE_RTU`,
   `MODE_ASCII`; `MODE_CONFIG` / `MODE_CLIENT` are what a server form / a client or remote accepts).
   The config parses `(mode NAME)` straight to the enum (`form_opt_mode()`).
+- Public handles are the internal structs: `device_t` is `struct mogbus_device_t` and `client_t` is
+  `struct mogbus_client_t` (their tags are the public names), `mogbus_t` and `mogbus_server_t` are
+  defined in `src/api/mogbus.c`, so a handle is used as is, without a cast or an accessor, and
+  `include/mogbus.h` stays opaque. Callbacks between layers take the typed object (`remote_ops_t`
+  and `net_wait_hook_t` take the `remote_hub_t*`, forward-declared where it is used); `void* user`
+  is only for host data of public hooks and for callbacks with several implementers
+  (`net_tcp_pool_t`, the log sink).
 - Compiled with `-Wall -Wextra -Werror`.
 - Doc comments use Doxygen: every source file starts with `/** @file @brief ... */`; a type,
   function or macro gets `/** @brief One sentence. Details. */` above it; members get `/**< ... */`

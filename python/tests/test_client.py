@@ -61,7 +61,7 @@ class ClientTest(unittest.TestCase):
                     c.mask_write_register(20, 0x00FF, 0x0F00)
                     self.assertEqual(c.read_holding_registers(20, 1), [0x0FF0])
                     self.assertEqual(c.read_write_registers(5, 2, 5, [7, 8]), [7, 8])
-                    self.assertIsInstance(c.read_device_id(), dict)
+                    self.assertIsInstance(c.read_device_identification().objects, dict)
                     self.assertEqual(c.request(0x41, b"\x01\x02\x03"), b"\x03\x02\x01")
 
     def test_remaining_calls_in_every_network_mode(self):
@@ -100,9 +100,9 @@ class ClientTest(unittest.TestCase):
                     ident = c.read_device_identification(4, 0)
                     self.assertEqual(ident.conformity, 0x81)
                     self.assertEqual(ident.objects, {0: b"mogbus"})
-                    self.assertEqual(set(c.read_device_id(read_code=3)) >= {0, 1, 2}, True)
+                    self.assertEqual(set(c.read_device_identification(read_code=3).objects) >= {0, 1, 2}, True)
                     with self.assertRaises(MogbusError):
-                        c.read_device_id(read_code=7)
+                        c.read_device_identification(read_code=7)
 
     def test_host_names_and_open_errors(self):
         port = self.serve()

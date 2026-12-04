@@ -172,13 +172,6 @@ fail(mogbus_t* ctx, mogbus_result_t code, const char* fmt, ...)
 	return code;
 }
 
-/** @brief The context a device handle belongs to; NULL for a NULL handle. */
-static mogbus_t*
-owner_of(const void* handle)
-{
-	return handle ? ((const device_t*)handle)->owner : NULL;
-}
-
 const char*
 mogbus_last_error(const mogbus_t* ctx)
 {
@@ -305,7 +298,7 @@ open_config_remote(mogbus_t* ctx, const config_remote_t* r, client_t** out, char
 		fail(ctx, MOGBUS_ERR_CONFIG, "remote '%s': %s", r->name, mogbus_last_error(NULL));
 		return false;
 	}
-	*out = (client_t*)c;
+	*out = c;
 	return true;
 }
 
@@ -465,7 +458,7 @@ mogbus_context_add_remote(mogbus_t* ctx, const char* name, const mogbus_client_o
 	if (mogbus_client_open(options, &client) != MOGBUS_OK)
 		return fail(ctx, MOGBUS_ERR_INVALID, "%s", mogbus_last_error(NULL));
 	describe_endpoint(options, endpoint, sizeof(endpoint));
-	text = remote_hub_add(&ctx->remotes, ctx->arena, name, (client_t*)client, unit_id, endpoint);
+	text = remote_hub_add(&ctx->remotes, ctx->arena, name, client, unit_id, endpoint);
 	if (text)
 	{
 		mogbus_client_close(client);
@@ -531,6 +524,69 @@ mogbus_remote_info(const mogbus_t* ctx, const char* name, mogbus_remote_info_t* 
 }
 
 mogbus_result_t
+mogbus_remote_write(mogbus_t* ctx, const char* name, uint8_t unit, mogbus_space_t space,
+		    uint32_t address, uint16_t value)
+{
+	u32	index;
+	val_t	v;
+	LOCK(ctx);
+
+	if (!ctx ||
+	    !name)
+		return MOGBUS_ERR_INVALID;
+	index = remote_hub_find(&ctx->remotes, name);
+	if (index == REMOTE_MAX)
+		return fail(ctx, MOGBUS_ERR_INVALID, "unknown remote '%s'", name);
+	if ((space != MOGBUS_COIL && space != MOGBUS_HOLDING) ||
+	    address > 0xFFFF ||
+	    unit > 247)
+		return fail(ctx, MOGBUS_ERR_INVALID,
+			    "a remote write needs a coil or holding register at 0-65535 and a unit of 0-247");
+	v = space == MOGBUS_COIL ? (val_t){ .type = VAL_BOOL, .b = value != 0 } :
+				   (val_t){ .type = VAL_NUM, .n = value };
+	if (!ctx->remotes.ops.write(ctx->remotes.ops.hub, (u8)index, unit, (space_kind_t)space, address, &v))
+		return fail(ctx, MOGBUS_ERR_INVALID, "remote '%s': request queue full", name);
+	return MOGBUS_OK;
+}
+
+mogbus_result_t
+mogbus_remote_read(mogbus_t* ctx, const char* name, uint8_t unit, mogbus_space_t space,
+		   uint32_t address, mogbus_device_t* dev, mogbus_space_t into_space,
+		   uint32_t into_address)
+{
+	u32		index;
+	u32		point;
+	remote_dest_t	dest;
+	LOCK(ctx);
+
+	if (!ctx ||
+	    !name ||
+	    !dev ||
+	    dev->owner != ctx)
+		return ctx ? fail(ctx, MOGBUS_ERR_INVALID, "a remote read needs a remote name and a device of the context") :
+			     MOGBUS_ERR_INVALID;
+	index = remote_hub_find(&ctx->remotes, name);
+	if (index == REMOTE_MAX)
+		return fail(ctx, MOGBUS_ERR_INVALID, "unknown remote '%s'", name);
+	if ((unsigned)space >= SPACE_COUNT ||
+	    address > 0xFFFF ||
+	    unit > 247)
+		return fail(ctx, MOGBUS_ERR_INVALID, "a remote read needs a table, an address of 0-65535 and a unit of 0-247");
+	point = (unsigned)into_space < SPACE_COUNT ?
+		device_find_point(dev, (space_kind_t)into_space, into_address) : DEVICE_MAX_POINTS;
+	if (point == DEVICE_MAX_POINTS ||
+	    dev->points[point].type == VT_STRING)
+		return fail(ctx, MOGBUS_ERR_INVALID, "the target must be the first address of a non-string point");
+	if (space_is_bit((space_kind_t)space) != space_is_bit((space_kind_t)into_space))
+		return fail(ctx, MOGBUS_ERR_INVALID, "a bit is read into a coil or discrete input, a register into a register");
+	dest = (remote_dest_t){ .dev = dev, .to_point = true, .host = true, .space = (u8)into_space,
+				.address = into_address };
+	if (!ctx->remotes.ops.read(ctx->remotes.ops.hub, (u8)index, unit, (space_kind_t)space, address, &dest))
+		return fail(ctx, MOGBUS_ERR_INVALID, "remote '%s': request queue full", name);
+	return MOGBUS_OK;
+}
+
+mogbus_result_t
 mogbus_add_device(mogbus_t* ctx, uint8_t unit_id, const char* name, mogbus_device_t** out)
 {
 	device_t*	dev = NULL;
@@ -550,7 +606,7 @@ mogbus_add_device(mogbus_t* ctx, uint8_t unit_id, const char* name, mogbus_devic
 	dev->remote_ops = &ctx->remotes.ops;
 	strcpy(dev->name, name ? name : "unnamed");
 	ctx->devices[ctx->device_count++] = dev;
-	*out = (mogbus_device_t*)dev;
+	*out = dev;
 	return MOGBUS_OK;
 }
 
@@ -558,17 +614,16 @@ mogbus_device_t*
 mogbus_find_device(mogbus_t* ctx, uint8_t unit_id)
 {
 	LOCK(ctx);
-	return (mogbus_device_t*)find_device(ctx, unit_id);
+	return find_device(ctx, unit_id);
 }
 
 mogbus_result_t
-mogbus_device_add_server(mogbus_device_t* handle, const char* id)
+mogbus_device_add_server(mogbus_device_t* dev, const char* id)
 {
-	device_t*	dev   = (device_t*)handle;
 	mogbus_t*	ctx   = dev->owner;
 	u32		count;
 	const char*	error;
-	LOCK(owner_of(handle));
+	LOCK(ctx);
 
 	count = dev->server_count;
 	error = device_add_server(dev, id);
@@ -591,10 +646,9 @@ mogbus_device_add_server(mogbus_device_t* handle, const char* id)
 }
 
 const char*
-mogbus_device_server_at(const mogbus_device_t* handle, size_t index)
+mogbus_device_server_at(const mogbus_device_t* dev, size_t index)
 {
-	const device_t* dev = (const device_t*)handle;
-	LOCK(owner_of(handle));
+	LOCK(dev ? dev->owner : NULL);
 
 	return index < dev->server_count ? dev->servers[index] : NULL;
 }
@@ -610,14 +664,13 @@ mogbus_device_t*
 mogbus_device_at(mogbus_t* ctx, size_t index)
 {
 	LOCK(ctx);
-	return index < ctx->device_count ? (mogbus_device_t*)ctx->devices[index] : NULL;
+	return index < ctx->device_count ? ctx->devices[index] : NULL;
 }
 
 bool
-mogbus_device_info(const mogbus_device_t* handle, mogbus_device_info_t* out)
+mogbus_device_info(const mogbus_device_t* dev, mogbus_device_info_t* out)
 {
-	const device_t*	dev = (const device_t*)handle;
-	LOCK(owner_of(handle));
+	LOCK(dev ? dev->owner : NULL);
 
 	if (!dev || !out)
 		return false;
@@ -649,11 +702,10 @@ mogbus_device_info(const mogbus_device_t* handle, mogbus_device_info_t* out)
 }
 
 bool
-mogbus_device_point_at(const mogbus_device_t* handle, uint32_t index, mogbus_point_t* out)
+mogbus_device_point_at(const mogbus_device_t* dev, uint32_t index, mogbus_point_t* out)
 {
-	const device_t*	dev = (const device_t*)handle;
 	const point_t*	point;
-	LOCK(owner_of(handle));
+	LOCK(dev ? dev->owner : NULL);
 
 	if (!dev || !out || index >= dev->point_count)
 		return false;
@@ -710,12 +762,12 @@ mogbus_device_point_at(const mogbus_device_t* handle, uint32_t index, mogbus_poi
 }
 
 bool
-mogbus_device_action_at(const mogbus_device_t* handle, uint32_t index, mogbus_action_t* out)
+mogbus_device_action_at(const mogbus_device_t* dev, uint32_t index, mogbus_action_t* out)
 {
 	const action_instance_t* inst;
-	LOCK(owner_of(handle));
+	LOCK(dev ? dev->owner : NULL);
 
-	inst = device_action_at((const device_t*)handle, index);
+	inst = device_action_at(dev, index);
 
 	if (!inst || !out)
 		return false;
@@ -736,10 +788,9 @@ mogbus_device_action_at(const mogbus_device_t* handle, uint32_t index, mogbus_ac
 }
 
 mogbus_result_t
-mogbus_device_set_action_param(mogbus_device_t* handle, mogbus_space_t space, uint32_t address,
+mogbus_device_set_action_param(mogbus_device_t* dev, mogbus_space_t space, uint32_t address,
 			       bool on_write, const char* name, double value)
 {
-	device_t*	dev = (device_t*)handle;
 	mogbus_t*	ctx = dev ? dev->owner : NULL;
 	action_event_t	event = on_write ? ACTION_ON_WRITE : ACTION_ON_READ;
 	val_t		current = { 0 };
@@ -772,10 +823,9 @@ mogbus_device_set_action_param(mogbus_device_t* handle, mogbus_space_t space, ui
 }
 
 mogbus_result_t
-mogbus_device_get_action_param(mogbus_device_t* handle, mogbus_space_t space, uint32_t address,
+mogbus_device_get_action_param(mogbus_device_t* dev, mogbus_space_t space, uint32_t address,
 			       bool on_write, const char* name, double* out)
 {
-	device_t*	dev = (device_t*)handle;
 	mogbus_t*	ctx = dev ? dev->owner : NULL;
 	val_t		v = { 0 };
 	LOCK(ctx);
@@ -811,13 +861,12 @@ mogbus_rtu_timing(uint32_t baud, uint32_t frame_gap_ms, uint32_t* t35_us, uint32
 }
 
 mogbus_result_t
-mogbus_device_add_point(mogbus_device_t* handle, const mogbus_point_t* in)
+mogbus_device_add_point(mogbus_device_t* dev, const mogbus_point_t* in)
 {
-	device_t*	dev   = (device_t*)handle;
 	mogbus_t*	ctx   = dev ? dev->owner : NULL;
 	point_t		point = { 0 };
 	const char*	error = NULL;
-	LOCK(owner_of(handle));
+	LOCK(ctx);
 
 	if (!dev ||
 	    !in)
@@ -971,14 +1020,13 @@ mogbus_fault_defaults(mogbus_fault_kind_t kind)
 }
 
 mogbus_result_t
-mogbus_device_set_fault(mogbus_device_t* handle, mogbus_fault_kind_t kind, const mogbus_fault_t* in)
+mogbus_device_set_fault(mogbus_device_t* dev, mogbus_fault_kind_t kind, const mogbus_fault_t* in)
 {
-	device_t*	dev   = (device_t*)handle;
 	mogbus_t*	ctx   = dev ? dev->owner : NULL;
 	fault_t		fault = { 0 };
 	const char*	error = NULL;
 	bool		any_server = false;
-	LOCK(owner_of(handle));
+	LOCK(ctx);
 
 	if (!dev ||
 	    !in ||
@@ -1050,126 +1098,89 @@ mogbus_device_set_fault(mogbus_device_t* handle, mogbus_fault_kind_t kind, const
 }
 
 mogbus_result_t
-mogbus_device_clear_fault(mogbus_device_t* handle, mogbus_fault_kind_t kind)
+mogbus_device_clear_fault(mogbus_device_t* dev, mogbus_fault_kind_t kind)
 {
-	device_t*	dev = (device_t*)handle;
-	LOCK(owner_of(handle));
+	mogbus_t*	ctx = dev ? dev->owner : NULL;
+	LOCK(ctx);
 
 	if (!dev ||
 	    (unsigned)kind >= FAULT_KIND_COUNT)
-		return fail(owner_of(handle), MOGBUS_ERR_INVALID, "device and a valid fault kind are required");
+		return fail(ctx, MOGBUS_ERR_INVALID, "device and a valid fault kind are required");
 	fault_set_remove(&dev->faults, &dev->fault_runtime, (fault_kind_t)kind);
 	return MOGBUS_OK;
 }
 
-#if WITH_CONFIG
 mogbus_result_t
-mogbus_device_add_forms(mogbus_device_t* handle, const char* text)
-{
-	device_t*	dev     = (device_t*)handle;
-	mogbus_t*	ctx     = dev ? dev->owner : NULL;
-	config_t	scratch_config;
-	char		known[REMOTE_MAX][REMOTE_NAME_MAX];
-	arena_t*	scratch = NULL;
-	mogbus_result_t	result  = MOGBUS_OK;
-	LOCK(owner_of(handle));
-
-	if (!dev ||
-	    !text)
-		return fail(ctx, MOGBUS_ERR_INVALID, "device and text are required");
-	scratch = ARENA_ALLOC();
-	if (!scratch)
-		return fail(ctx, MOGBUS_ERR_NOMEM, "out of memory allocating scratch arena");
-	for (u32 i = 0; i < ctx->remotes.count; i++)
-		memcpy(known[i], ctx->remotes.remotes[i]->name, REMOTE_NAME_MAX);
-	if (!config_add_forms(scratch, text, (const char (*)[REMOTE_NAME_MAX])known, ctx->remotes.count,
-			      dev, &scratch_config))
-		result = fail(ctx, MOGBUS_ERR_CONFIG, "%s", scratch_config.error);
-	arena_release(scratch);
-	return result;
-}
-#else
-mogbus_result_t
-mogbus_device_add_forms(mogbus_device_t* handle, const char* text)
-{
-	(void)text;
-	LOCK(owner_of(handle));
-	return fail(owner_of(handle), MOGBUS_ERR_UNSUPPORTED,
-		    "this library was built without config support (WITH_CONFIG=0)");
-}
-#endif
-
-mogbus_result_t
-mogbus_device_read(mogbus_device_t* handle, mogbus_space_t space, uint32_t address,
+mogbus_device_read(mogbus_device_t* dev, mogbus_space_t space, uint32_t address,
 		   uint32_t count, uint16_t* out)
 {
-	device_t*	dev = (device_t*)handle;
-	LOCK(owner_of(handle));
+	mogbus_t*	ctx = dev ? dev->owner : NULL;
+	LOCK(ctx);
 
 	if ((unsigned)space >= SPACE_COUNT ||
 	    count == 0 ||
 	    !out)
-		return fail(owner_of(dev), MOGBUS_ERR_INVALID, "invalid table, count or output buffer");
+		return fail(ctx, MOGBUS_ERR_INVALID, "invalid table, count or output buffer");
 	device_tick(dev, os_now_ms());
 	if (!device_read(dev, (space_kind_t)space, address, count, out))
-		return fail(owner_of(dev), MOGBUS_ERR_INVALID, "an address in %u..%u is undefined or out of range",
+		return fail(ctx, MOGBUS_ERR_INVALID, "an address in %u..%u is undefined or out of range",
 			    address, address + count - 1);
 	return MOGBUS_OK;
 }
 
 mogbus_result_t
-mogbus_device_write(mogbus_device_t* handle, mogbus_space_t space, uint32_t address,
+mogbus_device_write(mogbus_device_t* dev, mogbus_space_t space, uint32_t address,
 		    uint32_t count, const uint16_t* in)
 {
-	device_t*	dev = (device_t*)handle;
-	LOCK(owner_of(handle));
+	mogbus_t*	ctx = dev ? dev->owner : NULL;
+	LOCK(ctx);
 
 	if ((unsigned)space >= SPACE_COUNT ||
 	    count == 0 ||
 	    !in)
-		return fail(owner_of(dev), MOGBUS_ERR_INVALID, "invalid table, count or input buffer");
+		return fail(ctx, MOGBUS_ERR_INVALID, "invalid table, count or input buffer");
 	if (space_is_bit((space_kind_t)space))
 	{
 		for (u32 i = 0; i < count; i++)
 		{
 			if (in[i] > 1)
-				return fail(owner_of(dev), MOGBUS_ERR_INVALID, "bit tables accept only 0 or 1");
+				return fail(ctx, MOGBUS_ERR_INVALID, "bit tables accept only 0 or 1");
 		}
 	}
 	device_tick(dev, os_now_ms());
 	if (!device_write(dev, (space_kind_t)space, address, count, in))
-		return fail(owner_of(dev), MOGBUS_ERR_INVALID,
+		return fail(ctx, MOGBUS_ERR_INVALID,
 			    "an address in %u..%u is undefined, out of range or driven by a machine or the host",
 			    address, address + count - 1);
 	return MOGBUS_OK;
 }
 
 mogbus_result_t
-mogbus_device_get_value(mogbus_device_t* handle, mogbus_space_t space, uint32_t address, double* out)
+mogbus_device_get_value(mogbus_device_t* dev, mogbus_space_t space, uint32_t address, double* out)
 {
-	device_t*	dev = (device_t*)handle;
+	mogbus_t*	ctx = dev ? dev->owner : NULL;
 	val_t		val;
-	LOCK(owner_of(handle));
+	LOCK(ctx);
 
 	if ((unsigned)space >= SPACE_COUNT ||
 	    !out)
-		return fail(owner_of(dev), MOGBUS_ERR_INVALID, "invalid table or output pointer");
+		return fail(ctx, MOGBUS_ERR_INVALID, "invalid table or output pointer");
 	device_tick(dev, os_now_ms());
 	if (!device_get_point(dev, (space_kind_t)space, address, &val))
-		return fail(owner_of(dev), MOGBUS_ERR_INVALID, "no numeric point starts at address %u", address);
+		return fail(ctx, MOGBUS_ERR_INVALID, "no numeric point starts at address %u", address);
 	*out = val.type == VAL_BOOL ? (val.b ? 1.0 : 0.0) : val.n;
 	return MOGBUS_OK;
 }
 
 mogbus_result_t
-mogbus_device_set_value(mogbus_device_t* handle, mogbus_space_t space, uint32_t address, double value)
+mogbus_device_set_value(mogbus_device_t* dev, mogbus_space_t space, uint32_t address, double value)
 {
-	device_t*	dev = (device_t*)handle;
+	mogbus_t*	ctx = dev ? dev->owner : NULL;
 	val_t		val = { 0 };
-	LOCK(owner_of(handle));
+	LOCK(ctx);
 
 	if ((unsigned)space >= SPACE_COUNT)
-		return fail(owner_of(dev), MOGBUS_ERR_INVALID, "invalid table");
+		return fail(ctx, MOGBUS_ERR_INVALID, "invalid table");
 	device_tick(dev, os_now_ms());
 	if (space_is_bit((space_kind_t)space))
 	{
@@ -1182,19 +1193,20 @@ mogbus_device_set_value(mogbus_device_t* handle, mogbus_space_t space, uint32_t 
 		val.n    = value;
 	}
 	if (!device_set_point(dev, (space_kind_t)space, address, &val))
-		return fail(owner_of(dev), MOGBUS_ERR_INVALID, "no numeric point starts at address %u", address);
+		return fail(ctx, MOGBUS_ERR_INVALID, "no numeric point starts at address %u", address);
 	return MOGBUS_OK;
 }
 
 mogbus_result_t
-mogbus_device_get_string(mogbus_device_t* handle, mogbus_space_t space, uint32_t address,
+mogbus_device_get_string(mogbus_device_t* dev, mogbus_space_t space, uint32_t address,
 			 char* out, size_t size)
 {
-	LOCK(owner_of(handle));
+	mogbus_t*	ctx = dev ? dev->owner : NULL;
+	LOCK(ctx);
 	if ((unsigned)space >= SPACE_COUNT)
-		return fail(owner_of(handle), MOGBUS_ERR_INVALID, "invalid table");
-	if (!device_get_string((device_t*)handle, (space_kind_t)space, address, out, size))
-		return fail(owner_of(handle), MOGBUS_ERR_INVALID,
+		return fail(ctx, MOGBUS_ERR_INVALID, "invalid table");
+	if (!device_get_string(dev, (space_kind_t)space, address, out, size))
+		return fail(ctx, MOGBUS_ERR_INVALID,
 			    "no string point starts at address %u, or the buffer is too small", address);
 	return MOGBUS_OK;
 }
@@ -1227,7 +1239,7 @@ access_trampoline(void* user, device_t* dev, const device_access_t* in)
 		.data_len      = in->data_len,
 	};
 
-	return hook->fn(hook->user, (mogbus_device_t*)dev, &access);
+	return hook->fn(hook->user, dev, &access);
 }
 
 /** @brief The host's post-write hook and user pointer of one device, the `user` of its trampoline. */
@@ -1252,130 +1264,134 @@ written_trampoline(void* user, device_t* dev, const device_access_t* in)
 		.file          = in->file_no,
 	};
 
-	hook->fn(hook->user, (mogbus_device_t*)dev, &access);
+	hook->fn(hook->user, dev, &access);
 }
 
 mogbus_result_t
-mogbus_device_add_file_record(mogbus_device_t* handle, uint16_t file, uint16_t record, uint16_t count,
+mogbus_device_add_file_record(mogbus_device_t* dev, uint16_t file, uint16_t record, uint16_t count,
 			      const uint16_t* values)
 {
-	mogbus_t*	ctx   = handle ? ((device_t*)handle)->owner : NULL;
+	mogbus_t*	ctx   = dev ? dev->owner : NULL;
 	const char*	error = NULL;
-	LOCK(owner_of(handle));
+	LOCK(ctx);
 
-	if (!handle ||
+	if (!dev ||
 	    !values)
 		return fail(ctx, MOGBUS_ERR_INVALID, "device and values are required");
-	error = device_add_file_record((device_t*)handle, file, record, count, values);
+	error = device_add_file_record(dev, file, record, count, values);
 	return error ? fail(ctx, MOGBUS_ERR_INVALID, "%s", error) : MOGBUS_OK;
 }
 
 mogbus_result_t
-mogbus_device_read_file_records(mogbus_device_t* handle, uint16_t file, uint16_t record, uint16_t count,
+mogbus_device_read_file_records(mogbus_device_t* dev, uint16_t file, uint16_t record, uint16_t count,
 				uint16_t* out)
 {
-	LOCK(owner_of(handle));
-	if (!handle ||
+	mogbus_t*	ctx = dev ? dev->owner : NULL;
+	LOCK(ctx);
+	if (!dev ||
 	    !out)
-		return fail(owner_of(handle), MOGBUS_ERR_INVALID, "device and output buffer are required");
-	if (!device_read_file_records((device_t*)handle, file, record, count, out))
-		return fail(owner_of(handle), MOGBUS_ERR_INVALID,
+		return fail(ctx, MOGBUS_ERR_INVALID, "device and output buffer are required");
+	if (!device_read_file_records(dev, file, record, count, out))
+		return fail(ctx, MOGBUS_ERR_INVALID,
 			    "file %u records %u..%u are not all defined", file, record, record + count - 1);
 	return MOGBUS_OK;
 }
 
 mogbus_result_t
-mogbus_device_write_file_records(mogbus_device_t* handle, uint16_t file, uint16_t record, uint16_t count,
+mogbus_device_write_file_records(mogbus_device_t* dev, uint16_t file, uint16_t record, uint16_t count,
 				 const uint16_t* values)
 {
-	LOCK(owner_of(handle));
-	if (!handle ||
+	mogbus_t*	ctx = dev ? dev->owner : NULL;
+	LOCK(ctx);
+	if (!dev ||
 	    !values)
-		return fail(owner_of(handle), MOGBUS_ERR_INVALID, "device and values are required");
-	if (!device_write_file_records((device_t*)handle, file, record, count, values))
-		return fail(owner_of(handle), MOGBUS_ERR_INVALID,
+		return fail(ctx, MOGBUS_ERR_INVALID, "device and values are required");
+	if (!device_write_file_records(dev, file, record, count, values))
+		return fail(ctx, MOGBUS_ERR_INVALID,
 			    "file %u records %u..%u are not all defined", file, record, record + count - 1);
 	return MOGBUS_OK;
 }
 
 mogbus_result_t
-mogbus_device_add_fifo(mogbus_device_t* handle, uint16_t address, uint16_t count, const uint16_t* values)
+mogbus_device_add_fifo(mogbus_device_t* dev, uint16_t address, uint16_t count, const uint16_t* values)
 {
-	mogbus_t*	ctx   = handle ? ((device_t*)handle)->owner : NULL;
+	mogbus_t*	ctx   = dev ? dev->owner : NULL;
 	const char*	error = NULL;
-	LOCK(owner_of(handle));
+	LOCK(ctx);
 
-	if (!handle ||
+	if (!dev ||
 	    (count > 0 && !values))
 		return fail(ctx, MOGBUS_ERR_INVALID, "device and values are required");
-	error = device_add_fifo((device_t*)handle, address, count, values);
+	error = device_add_fifo(dev, address, count, values);
 	return error ? fail(ctx, MOGBUS_ERR_INVALID, "%s", error) : MOGBUS_OK;
 }
 
 mogbus_result_t
-mogbus_device_set_fifo(mogbus_device_t* handle, uint16_t address, uint16_t count, const uint16_t* values)
+mogbus_device_set_fifo(mogbus_device_t* dev, uint16_t address, uint16_t count, const uint16_t* values)
 {
-	LOCK(owner_of(handle));
-	if (!handle ||
+	mogbus_t*	ctx = dev ? dev->owner : NULL;
+	LOCK(ctx);
+	if (!dev ||
 	    (count > 0 && !values))
-		return fail(owner_of(handle), MOGBUS_ERR_INVALID, "device and values are required");
-	if (!device_set_fifo((device_t*)handle, address, count, values))
-		return fail(owner_of(handle), MOGBUS_ERR_INVALID,
+		return fail(ctx, MOGBUS_ERR_INVALID, "device and values are required");
+	if (!device_set_fifo(dev, address, count, values))
+		return fail(ctx, MOGBUS_ERR_INVALID,
 			    "no FIFO is defined at address %u, or it cannot hold %u values", address, count);
 	return MOGBUS_OK;
 }
 
 mogbus_result_t
-mogbus_device_add_canopen_object(mogbus_device_t* handle, uint8_t node, uint16_t index, uint8_t subindex,
+mogbus_device_add_canopen_object(mogbus_device_t* dev, uint8_t node, uint16_t index, uint8_t subindex,
 				 uint16_t length, const uint8_t* data)
 {
-	mogbus_t*	ctx   = handle ? ((device_t*)handle)->owner : NULL;
+	mogbus_t*	ctx   = dev ? dev->owner : NULL;
 	const char*	error = NULL;
-	LOCK(owner_of(handle));
+	LOCK(ctx);
 
-	if (!handle ||
+	if (!dev ||
 	    !data)
 		return fail(ctx, MOGBUS_ERR_INVALID, "device and data are required");
-	error = device_add_canopen_object((device_t*)handle, node, index, subindex, length, data);
+	error = device_add_canopen_object(dev, node, index, subindex, length, data);
 	return error ? fail(ctx, MOGBUS_ERR_INVALID, "%s", error) : MOGBUS_OK;
 }
 
 mogbus_result_t
-mogbus_device_read_canopen(mogbus_device_t* handle, uint8_t node, uint16_t index, uint8_t subindex,
+mogbus_device_read_canopen(mogbus_device_t* dev, uint8_t node, uint16_t index, uint8_t subindex,
 			   uint16_t offset, uint16_t count, uint8_t* out)
 {
-	LOCK(owner_of(handle));
-	if (!handle ||
+	mogbus_t*	ctx = dev ? dev->owner : NULL;
+	LOCK(ctx);
+	if (!dev ||
 	    !out)
-		return fail(owner_of(handle), MOGBUS_ERR_INVALID, "device and output buffer are required");
-	if (!device_canopen_read((device_t*)handle, node, index, subindex, offset, count, out))
-		return fail(owner_of(handle), MOGBUS_ERR_INVALID,
+		return fail(ctx, MOGBUS_ERR_INVALID, "device and output buffer are required");
+	if (!device_canopen_read(dev, node, index, subindex, offset, count, out))
+		return fail(ctx, MOGBUS_ERR_INVALID,
 			    "CANopen object %u:%04X:%u does not exist or the range is outside its length",
 			    node, index, subindex);
 	return MOGBUS_OK;
 }
 
 mogbus_result_t
-mogbus_device_write_canopen(mogbus_device_t* handle, uint8_t node, uint16_t index, uint8_t subindex,
+mogbus_device_write_canopen(mogbus_device_t* dev, uint8_t node, uint16_t index, uint8_t subindex,
 			    uint16_t offset, uint16_t count, const uint8_t* data)
 {
-	LOCK(owner_of(handle));
-	if (!handle ||
+	mogbus_t*	ctx = dev ? dev->owner : NULL;
+	LOCK(ctx);
+	if (!dev ||
 	    !data)
-		return fail(owner_of(handle), MOGBUS_ERR_INVALID, "device and data are required");
-	if (!device_canopen_write((device_t*)handle, node, index, subindex, offset, count, data))
-		return fail(owner_of(handle), MOGBUS_ERR_INVALID,
+		return fail(ctx, MOGBUS_ERR_INVALID, "device and data are required");
+	if (!device_canopen_write(dev, node, index, subindex, offset, count, data))
+		return fail(ctx, MOGBUS_ERR_INVALID,
 			    "CANopen object %u:%04X:%u does not exist or the range is outside its length",
 			    node, index, subindex);
 	return MOGBUS_OK;
 }
 
 mogbus_result_t
-mogbus_device_set_any_unit(mogbus_device_t* handle, bool on)
+mogbus_device_set_any_unit(mogbus_device_t* dev, bool on)
 {
-	device_t*	dev = (device_t*)handle;
-	mogbus_t*	ctx = owner_of(dev);
-	LOCK(owner_of(handle));
+	mogbus_t*	ctx = dev ? dev->owner : NULL;
+	LOCK(ctx);
 
 	if (!ctx)
 		return fail(ctx, MOGBUS_ERR_INVALID, "a device is required");
@@ -1391,11 +1407,11 @@ mogbus_device_set_any_unit(mogbus_device_t* handle, bool on)
 }
 
 mogbus_result_t
-mogbus_device_set_access_hook(mogbus_device_t* handle, mogbus_access_fn fn, void* user)
+mogbus_device_set_access_hook(mogbus_device_t* dev, mogbus_access_fn fn, void* user)
 {
-	device_t*		dev  = (device_t*)handle;
+	mogbus_t*		ctx  = dev ? dev->owner : NULL;
 	struct access_hook_t*	hook = NULL;
-	LOCK(owner_of(handle));
+	LOCK(ctx);
 
 	if (!dev)
 		return fail(NULL, MOGBUS_ERR_INVALID, "a device is required");
@@ -1408,7 +1424,7 @@ mogbus_device_set_access_hook(mogbus_device_t* handle, mogbus_access_fn fn, void
 	/* The holder is allocated once per device and reused by later calls. */
 	hook = dev->access_fn == access_trampoline ? dev->access_user : ARENA_PUSH_ARRAY_ALIGNED(dev->arena, struct access_hook_t, 1, _Alignof(struct access_hook_t));
 	if (!hook)
-		return fail(owner_of(dev), MOGBUS_ERR_NOMEM, "out of memory while installing the hook");
+		return fail(ctx, MOGBUS_ERR_NOMEM, "out of memory while installing the hook");
 	hook->fn         = fn;
 	hook->user       = user;
 	dev->access_fn   = access_trampoline;
@@ -1417,11 +1433,11 @@ mogbus_device_set_access_hook(mogbus_device_t* handle, mogbus_access_fn fn, void
 }
 
 mogbus_result_t
-mogbus_device_set_written_hook(mogbus_device_t* handle, mogbus_written_fn fn, void* user)
+mogbus_device_set_written_hook(mogbus_device_t* dev, mogbus_written_fn fn, void* user)
 {
-	device_t*		dev  = (device_t*)handle;
+	mogbus_t*		ctx  = dev ? dev->owner : NULL;
 	struct written_hook_t*	hook = NULL;
-	LOCK(owner_of(handle));
+	LOCK(ctx);
 
 	if (!dev)
 		return fail(NULL, MOGBUS_ERR_INVALID, "a device is required");
@@ -1433,7 +1449,7 @@ mogbus_device_set_written_hook(mogbus_device_t* handle, mogbus_written_fn fn, vo
 	}
 	hook = dev->written_fn == written_trampoline ? dev->written_user : ARENA_PUSH_ARRAY_ALIGNED(dev->arena, struct written_hook_t, 1, _Alignof(struct written_hook_t));
 	if (!hook)
-		return fail(owner_of(dev), MOGBUS_ERR_NOMEM, "out of memory while installing the hook");
+		return fail(ctx, MOGBUS_ERR_NOMEM, "out of memory while installing the hook");
 	hook->fn          = fn;
 	hook->user        = user;
 	dev->written_fn   = written_trampoline;
@@ -1442,14 +1458,15 @@ mogbus_device_set_written_hook(mogbus_device_t* handle, mogbus_written_fn fn, vo
 }
 
 mogbus_result_t
-mogbus_device_set_string(mogbus_device_t* handle, mogbus_space_t space, uint32_t address,
+mogbus_device_set_string(mogbus_device_t* dev, mogbus_space_t space, uint32_t address,
 			 const char* text)
 {
-	LOCK(owner_of(handle));
+	mogbus_t*	ctx = dev ? dev->owner : NULL;
+	LOCK(ctx);
 	if ((unsigned)space >= SPACE_COUNT)
-		return fail(owner_of(handle), MOGBUS_ERR_INVALID, "invalid table");
-	if (!device_set_string((device_t*)handle, (space_kind_t)space, address, text))
-		return fail(owner_of(handle), MOGBUS_ERR_INVALID,
+		return fail(ctx, MOGBUS_ERR_INVALID, "invalid table");
+	if (!device_set_string(dev, (space_kind_t)space, address, text))
+		return fail(ctx, MOGBUS_ERR_INVALID,
 			    "no string point starts at address %u, or the text is too long", address);
 	return MOGBUS_OK;
 }
@@ -2267,7 +2284,7 @@ function_trampoline(void* user, device_t* dev, u8 unit, u8 code, const u8* data,
 {
 	const struct function_hook_t*	hook = user;
 	size_t				out  = 0;
-	int				result = hook->fn(hook->user, (mogbus_device_t*)dev, unit, code, data, len,
+	int				result = hook->fn(hook->user, dev, unit, code, data, len,
 							  reply, cap, &out);
 
 	*reply_len = out > cap ? cap + 1 : (u32)out;
@@ -2275,29 +2292,29 @@ function_trampoline(void* user, device_t* dev, u8 unit, u8 code, const u8* data,
 }
 
 mogbus_result_t
-mogbus_device_add_function_code(mogbus_device_t* handle, uint8_t code, mogbus_function_fn fn, void* user)
+mogbus_device_add_function_code(mogbus_device_t* dev, uint8_t code, mogbus_function_fn fn, void* user)
 {
-	device_t*		dev  = (device_t*)handle;
+	mogbus_t*		ctx  = dev ? dev->owner : NULL;
 	struct function_hook_t*	hook = NULL;
 	device_custom_fc_t	entry = { 0 };
 	const char*		error = NULL;
-	LOCK(owner_of(handle));
+	LOCK(ctx);
 
 	if (!dev ||
 	    !fn ||
 	    code < 1 ||
 	    code > 127 ||
 	    modbus_fc_is_builtin(code))
-		return fail(owner_of(dev), MOGBUS_ERR_INVALID,
+		return fail(ctx, MOGBUS_ERR_INVALID,
 			    "function code %u must be 1-127, not built in, and have a callback", code);
 	hook = ARENA_PUSH_ARRAY_ALIGNED(dev->arena, struct function_hook_t, 1, _Alignof(struct function_hook_t));
 	if (!hook)
-		return fail(owner_of(dev), MOGBUS_ERR_NOMEM, "out of memory while adding the function code");
+		return fail(ctx, MOGBUS_ERR_NOMEM, "out of memory while adding the function code");
 	hook->fn   = fn;
 	hook->user = user;
 	entry.code = code;
 	entry.fn   = function_trampoline;
 	entry.user = hook;
 	error = device_add_custom_fc(dev, &entry);
-	return error ? fail(owner_of(dev), MOGBUS_ERR_INVALID, "%s", error) : MOGBUS_OK;
+	return error ? fail(ctx, MOGBUS_ERR_INVALID, "%s", error) : MOGBUS_OK;
 }

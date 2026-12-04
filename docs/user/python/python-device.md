@@ -93,21 +93,42 @@ dev.clear_fault("exception")
 
 It applies from the next request and raises `MogbusError` for what the config loader would reject, and for a fault that a running server of the device cannot honour (`disconnect` on UDP or serial, `mode="checksum"` on Modbus TCP or UDP). A schedule is a list of `(after_ms, count)` steps and excludes `percent`. `Device.info().faults` lists the faults of the device.
 
-## Machines and actions from config text
+## Machines and actions in code
 
-State machines that drive points, and actions that run when a client reads or writes a point, are a small language of their own, so \ref mogbus::core::Device::add_forms "Device.add_forms()" takes them as the text a `(device ...)` form would hold (and top-level `(define-action ...)` forms):
+A config file has [machines](../config/machines/index.md) and [point actions](../config/actions/index.md) so that it can hold some logic without code. A script already has code, so it gets the same effects with [hooks](python-hooks.md), functions of yours that mogbus calls on a Modbus client request, and with its own loop. A machine and an action run at the moment a request arrives, and so does an access hook:
 
 ```python
-dev.add_forms("""
-(holding 20 (static 0)
-  (on-read (set! self (+ self 1))))              ; a counter that grows at every client read
-(machine alarm
-  (initial ok)
-  (state ok (on-tick (set! (discrete 0) (> (input 0) 4)))))
-""")
+def before_access(access):
+    """Runs before every client request: what an on-read action and a machine of a config would do."""
+    if access.kind != mogbus.AccessKind.READ or access.target != mogbus.AccessTarget.TABLE:
+        return None
+    # (holding 20 (on-read (set! self (+ self 1)))): a counter that grows at every client read.
+    if access.space == mogbus.Space.HOLDING and access.address <= 20 < access.address + access.count:
+        dev.write("holding", 20, dev.read("holding", 20)[0] + 1)
+    # A machine whose on-tick sets the high-level alarm: (set! (discrete 0) (> (input 0) 4)).
+    if access.space == mogbus.Space.DISCRETE:
+        dev.set_value("discrete", 0, dev.get_value("input", 0) > 4)
+    return None  # or an exception code to refuse the request
+
+dev.set_access_hook(before_access)
 ```
 
-The text is read as data and never evaluated, and means what it means in a config ([machines](../config/machines/index.md), [actions](../config/actions/index.md)). The points it names, and the [remotes](python-remotes.md) it names, must exist when it is added. `(unit-id ...)`, `(any-unit ...)` and `(servers ...)` are rejected, and so is a fault of a kind the device already has (use `set_fault()`). A failing form raises `MogbusError` naming it; forms before it stay applied. Adding a machine restarts the machines of the device. A library built without the config parser raises `MogbusError` with status `UNSUPPORTED`.
+What a config writes in its own language, and what a script uses instead:
+
+| Config | Python |
+|---|---|
+| [`on-read`](../config/actions/on-read.md) action | access hook with `kind` READ, before the answer is built |
+| `set!` of a point in an action (the point stays writable by clients) | \ref mogbus::core::Device::write "Device.write()" |
+| [`on-write`](../config/actions/on-write.md) action, machine [`on-write`](../config/machines/on-write.md) | written hook (\ref mogbus::core::Device::set_written_hook "Device.set_written_hook()"), after the write is stored; the access hook can also refuse the write with an exception, which an action cannot |
+| action `var` and [`param`](../config/actions/param.md), machine `var` | variables of your script |
+| machine states, `on-tick`, `transition` with `when` or `after-ms`, `elapsed-ms` | the access hook (at request time, like a machine) or your own loop; time from `time.monotonic()` |
+| `set!` of a point in a machine (the machine owns it: client writes answer exception 02) | \ref mogbus::core::Device::set_value "Device.set_value()" makes the point host-owned the same way |
+| machine [state faults](../config/machines/state-fault.md) | `set_fault()` and `clear_fault()` when your state changes |
+| [`remote-write`](../config/remote/remote-write.md), [`remote-read`](../config/remote/remote-read.md) | \ref mogbus::core::Context::remote_write "Context.remote_write()", \ref mogbus::core::Context::remote_read "Context.remote_read()" ([remotes](python-remotes.md)); neither blocks, so a hook may call them |
+| [`remote-ok?`](../config/remote/remote-ok.md), [`remote-age-ms`](../config/remote/remote-age-ms.md) | \ref mogbus::core::Context::remote "Context.remote()" |
+| [`function-code`](../config/device/function-code.md) patterns | `add_function_code()` with a callback |
+
+A hook runs on the thread that serves, with the context locked: keep it short and never block. Like actions, hooks run only for Modbus client requests, so the host writes they make do not call them again. A device loaded from a config file keeps its machines and actions, and a script may add hooks to it as well; `Device.actions` and `set_action_param()` inspect and tune the actions of a loaded config. [Step 3 of the tutorial](../tutorial/tutorial-simulate.md) builds the same pump station with machines in a config and with a hook in C and Python.
 
 ## File records and a FIFO
 

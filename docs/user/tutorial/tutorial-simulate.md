@@ -7,12 +7,12 @@ current) is yours to model. All three routes can describe it and let mogbus comp
 request arrives; nothing runs between requests:
 
 - **Scheme / Bash**: the config file holds the behaviours of the points (sine, lag, noise, clock) and two *machines*, small state machines that own some points.
-- **C**: the program adds the same behaviours as points ([`mogbus_point_t`](../library/library-device.md#behaviours)) and hands the machines to the device as config text with @ref mogbus_device_add_forms "mogbus_device_add_forms()".
-- **Python**: the same, with `add_point(sine=..., lag=..., noise=...)` and \ref mogbus::core::Device::add_forms "Device.add_forms()".
+- **C**: the program adds the same behaviours as points ([`mogbus_point_t`](../library/library-device.md#behaviours)), and what the machines do is plain C in its server loop: it reads what clients wrote and publishes the measurements with `set_value`.
+- **Python**: the same, with `add_point(sine=..., lag=..., noise=...)` and a loop of the script.
 
-Machines are a small language of their own, so C and Python do not have a second way to write them: the
-text is the same on all three routes. A C or Python program can also be the plant itself and write the
-measurements with `set_value` ([below](#computing-the-process-in-your-own-code)).
+Machines are how a config holds logic without code. A program already has code, so it plays the plant
+itself; the [hooks](tutorial-guard.md) of step 4 are its way to react at the moment a request arrives, as
+machines and actions do.
 
 All routes model the same plant:
 
@@ -24,7 +24,7 @@ All routes model the same plant:
 ## The model
 
 Save this as `pump-station.scm`. It is the device of step 1 with live values and two *machines*. The C
-and Python programs below build the same device in code.
+and Python programs below build the same device in code and run the same process themselves.
 
 ```scheme
 ; pump-station.scm - the pump station of step 1 with live values and a process behind them.
@@ -99,35 +99,9 @@ and Python programs below build the same device in code.
 
 ```c
 /* simulate.c - build the pump station with live values and a process behind them, and serve it. */
+#include <stdbool.h>
 #include <stdio.h>
 #include "mogbus.h"
-
-/* The control logic, written in the language of the config: two machines. The text is what goes
- * inside a (device ...) form, so it is the same as the machines of pump-station.scm. */
-static const char* const MACHINES =
-	"(machine pump\n"
-	"  (initial stopped)\n"
-	"  (var seconds 0)\n"
-	"  (state stopped\n"
-	"    (on-enter (set! (discrete 2) #f))\n"
-	"    (on-tick (set! (input 0) (min 5 (+ (input 0) (/ (* 0.02 (elapsed-ms)) 1000))))))\n"
-	"  (state running\n"
-	"    (on-enter (set! (discrete 2) #t))\n"
-	"    (on-tick (set! (input 0) (max 0 (- (input 0) (/ (* 0.04 (elapsed-ms)) 1000))))\n"
-	"             (set! seconds (+ seconds (/ (elapsed-ms) 1000)))\n"
-	"             (set! (input 10) seconds)))\n"
-	"  (transition stopped running\n"
-	"    (when (or (and (= (holding 2) 1) (> (input 0) (+ (holding 0) 0.3)))\n"
-	"              (and (= (holding 2) 2) (coil 0)))))\n"
-	"  (transition running stopped\n"
-	"    (when (or (= (holding 2) 0)\n"
-	"              (and (= (holding 2) 1) (< (input 0) (- (holding 0) 0.3)))\n"
-	"              (and (= (holding 2) 2) (not (coil 0)))))))\n"
-	"(machine alarms\n"
-	"  (initial watching)\n"
-	"  (state watching\n"
-	"    (on-tick (set! (discrete 0) (> (input 0) 4))\n"
-	"             (set! (discrete 1) (< (input 0) 1)))))\n";
 
 int
 main(void)
@@ -148,7 +122,7 @@ main(void)
 	}
 
 	mogbus_point_t points[] = {
-		/* As in step 1: the points a client writes, and the ones the machines drive. */
+		/* As in step 1: the points a client writes, and the ones the program drives. */
 		{ .space = MOGBUS_HOLDING, .address = 0, .type = MOGBUS_TYPE_F32, .value = 2.5 },  /* setpoint, m */
 		{ .space = MOGBUS_HOLDING, .address = 2, .type = MOGBUS_TYPE_U16, .value = 1 },    /* mode */
 		{ .space = MOGBUS_HOLDING, .address = 10, .type = MOGBUS_TYPE_STRING, .length = 8,
@@ -186,13 +160,6 @@ main(void)
 		}
 	}
 
-	/* The machines drive points that exist now, so they are added last. */
-	if (mogbus_device_add_forms(dev, MACHINES) != MOGBUS_OK)
-	{
-		fprintf(stderr, "error: %s\n", mogbus_last_error(ctx));
-		return 1;
-	}
-
 	/* seed 7 makes the random parts repeat on every run. */
 	mogbus_server_options_t options = mogbus_server_options_defaults();
 
@@ -203,8 +170,61 @@ main(void)
 		return 1;
 	}
 
+	/* The state of the process, kept by the program: what the machines of the config keep. */
+	double level = 2.5;      /* tank level in metres */
+	bool pump = false;       /* the pump machine: true in its "running" state */
+	double run_seconds = 0;  /* its variable `seconds` */
+	uint64_t last_ms = mogbus_now_ms();
+
 	while (mogbus_server_step(server, 100) == MOGBUS_STEP_CONTINUE)
 	{
+		/* Seconds since the previous pass of this loop: the (elapsed-ms) of the machines. */
+		uint64_t now_ms = mogbus_now_ms();
+		double seconds = (double)(now_ms - last_ms) / 1000.0;
+
+		last_ms = now_ms;
+
+		/* What a client may have written: the setpoint (holding 0), the mode (holding 2)
+		 * and the run command (coil 0). The calls below can only fail when no point starts
+		 * at the address, and the points are there, so the results are not checked. */
+		double setpoint = 0;
+		double mode = 0;
+		double run_command = 0;
+
+		mogbus_device_get_value(dev, MOGBUS_HOLDING, 0, &setpoint);
+		mogbus_device_get_value(dev, MOGBUS_HOLDING, 2, &mode);
+		mogbus_device_get_value(dev, MOGBUS_COIL, 0, &run_command);
+
+		/* The on-tick of each state: the tank gains 2 cm per second while the pump is stopped
+		 * and loses 4 cm per second while it runs. */
+		if (pump)
+		{
+			level -= 0.04 * seconds;
+			run_seconds += seconds;
+		}
+		else
+			level += 0.02 * seconds;
+		if (level < 0)
+			level = 0;
+		if (level > 5)
+			level = 5;
+
+		/* The transitions. Start: auto mode (1) and the level above setpoint + 0.3 m, or
+		 * manual mode (2) and the run command on. Stop: mode off (0), or auto mode and the
+		 * level below setpoint - 0.3 m, or manual mode and the run command off. */
+		if (!pump &&
+		    ((mode == 1 && level > setpoint + 0.3) || (mode == 2 && run_command != 0)))
+			pump = true;
+		else if (pump &&
+			 (mode == 0 || (mode == 1 && level < setpoint - 0.3) || (mode == 2 && run_command == 0)))
+			pump = false;
+
+		/* Publish what the machines set. Clients can read these points but not write them. */
+		mogbus_device_set_value(dev, MOGBUS_INPUT, 0, level);          /* level, m */
+		mogbus_device_set_value(dev, MOGBUS_INPUT, 10, run_seconds);   /* run time, s */
+		mogbus_device_set_value(dev, MOGBUS_DISCRETE, 2, pump);        /* pump running */
+		mogbus_device_set_value(dev, MOGBUS_DISCRETE, 0, level > 4);   /* the alarms machine: high */
+		mogbus_device_set_value(dev, MOGBUS_DISCRETE, 1, level < 1);   /* and low */
 	}
 
 	mogbus_destroy(ctx);
@@ -217,38 +237,10 @@ main(void)
 import time
 import mogbus
 
-# The control logic, written in the language of the config: two machines. The text is what goes
-# inside a (device ...) form, so it is the same as the machines of pump-station.scm.
-MACHINES = """
-(machine pump
-  (initial stopped)
-  (var seconds 0)
-  (state stopped
-    (on-enter (set! (discrete 2) #f))
-    (on-tick (set! (input 0) (min 5 (+ (input 0) (/ (* 0.02 (elapsed-ms)) 1000))))))
-  (state running
-    (on-enter (set! (discrete 2) #t))
-    (on-tick (set! (input 0) (max 0 (- (input 0) (/ (* 0.04 (elapsed-ms)) 1000))))
-             (set! seconds (+ seconds (/ (elapsed-ms) 1000)))
-             (set! (input 10) seconds)))
-  (transition stopped running
-    (when (or (and (= (holding 2) 1) (> (input 0) (+ (holding 0) 0.3)))
-              (and (= (holding 2) 2) (coil 0)))))
-  (transition running stopped
-    (when (or (= (holding 2) 0)
-              (and (= (holding 2) 1) (< (input 0) (- (holding 0) 0.3)))
-              (and (= (holding 2) 2) (not (coil 0)))))))
-(machine alarms
-  (initial watching)
-  (state watching
-    (on-tick (set! (discrete 0) (> (input 0) 4))
-             (set! (discrete 1) (< (input 0) 1)))))
-"""
-
 with mogbus.Context() as ctx:
     dev = ctx.add_device(1, "Pump station")
 
-    # As in step 1: the points a client writes, and the ones the machines drive.
+    # As in step 1: the points a client writes, and the ones the script drives.
     dev.add_point("holding", 0, "f32", 2.5)   # level setpoint in metres
     dev.add_point("holding", 2, "u16", 1)     # mode: 0 off, 1 auto, 2 manual
     dev.add_point("holding", 10, "string", length=8, text="NORTH-01", read_only=True)
@@ -269,26 +261,69 @@ with mogbus.Context() as ctx:
     # Wall clock, seconds since 1970.
     dev.add_point("input", 20, "u32", clock="unix")
 
-    # The machines drive points that exist now, so they are added last.
-    dev.add_forms(MACHINES)
+    # The state of the process, kept by the script: what the machines of the config keep.
+    level = 2.5               # tank level in metres
+    pump = False              # the pump machine: True in its "running" state
+    run_seconds = 0.0         # its variable `seconds`
+    last = time.monotonic()
+    shown = last
 
     try:
         # seed 7 makes the random parts repeat on every run.
-        with ctx.serve(mogbus.ServerOptions(port=1502, seed=7)).start():
-            while True:  # the server runs on its own thread; show the tank once a second
-                time.sleep(1)
-                print(f"level {dev.get_value('input', 0):.2f} m, "
-                      f"pump {'running' if dev.get_value('discrete', 2) else 'stopped'}")
+        with ctx.serve(mogbus.ServerOptions(port=1502, seed=7)).start():  # serves on a background thread
+            while True:
+                time.sleep(0.1)
+                now = time.monotonic()
+                seconds = now - last   # the (elapsed-ms) of the machines, in seconds
+                last = now
+
+                # What a client may have written: the setpoint (holding 0), the mode (holding 2)
+                # and the run command (coil 0).
+                setpoint = dev.get_value("holding", 0)
+                mode = dev.get_value("holding", 2)
+                run_command = dev.get_value("coil", 0)
+
+                # The on-tick of each state: the tank gains 2 cm per second while the pump is
+                # stopped and loses 4 cm per second while it runs.
+                if pump:
+                    level -= 0.04 * seconds
+                    run_seconds += seconds
+                else:
+                    level += 0.02 * seconds
+                level = min(max(level, 0.0), 5.0)
+
+                # The transitions. Start: auto mode (1) and the level above setpoint + 0.3 m, or
+                # manual mode (2) and the run command on. Stop: mode off (0), or auto mode and the
+                # level below setpoint - 0.3 m, or manual mode and the run command off.
+                if not pump and ((mode == 1 and level > setpoint + 0.3) or (mode == 2 and run_command)):
+                    pump = True
+                elif pump and (mode == 0 or (mode == 1 and level < setpoint - 0.3)
+                               or (mode == 2 and not run_command)):
+                    pump = False
+
+                # Publish what the machines set. Clients can read these points but not write them.
+                dev.set_value("input", 0, level)           # level, m
+                dev.set_value("input", 10, run_seconds)    # run time, s
+                dev.set_value("discrete", 2, pump)         # pump running
+                dev.set_value("discrete", 0, level > 4)    # the alarms machine: high
+                dev.set_value("discrete", 1, level < 1)    # and low
+
+                if now - shown >= 1:   # show the tank once a second
+                    shown = now
+                    print(f"level {level:.2f} m, pump {'running' if pump else 'stopped'}")
     except KeyboardInterrupt:
-        pass             # Ctrl-C ends the script; the with blocks have closed everything
+        pass                  # Ctrl-C ends the script; the with blocks have closed everything
 ```
 
 - **Scheme / Bash.** `sine` and `noise` make the outflow wander around 40 m3/h, and `lag` makes the motor current follow the "pump running" bit like a real motor ([`sine`](../config/behaviours/sine.md), [`noise`](../config/behaviours/noise.md), [`lag`](../config/behaviours/lag.md), [`clock`](../config/behaviours/clock.md)). `(seed 7)` makes the random parts repeat on every run ([`seed`](../config/server/seed.md)). The `pump` machine is the control logic: its `transition` lines read the mode, the setpoint and the coil that a client can write, and `elapsed-ms` is the time since the machine last ran, so the result does not depend on how often a client polls. See [machines](../config/machines/index.md) and [expressions](../config/machines/expressions.md).
-- **C.** The behaviours are fields of the point: `.kind = MOGBUS_POINT_SINE` with `.sine`, `.kind = MOGBUS_POINT_LAG` with `.lag` (here following the discrete input 2, the "pump running" bit), and `.noise`, which also works on a static, ramp or lag point. A lag with no `gain` set has gain 1; here `.gain = 120` turns the bit into tenths of an ampere. @ref mogbus_device_add_forms "mogbus_device_add_forms()" reads the text of the machines with the config parser and adds them to the device: the points they name must exist, so it comes after the points. `options.seed` is the `(seed 7)` of the config.
-- **Python.** The same, with the `Sine`, `Lag` and `Noise` classes (dicts work too) and \ref mogbus::core::Device::add_forms "Device.add_forms()". The server runs on its own thread, and the loop of the script only prints the tank. `Ctrl-C` ends the script.
+- **C.** The behaviours are fields of the point: `.kind = MOGBUS_POINT_SINE` with `.sine`, `.kind = MOGBUS_POINT_LAG` with `.lag` (here following the discrete input 2, the "pump running" bit), and `.noise`, which also works on a static, ramp or lag point. A lag with no `gain` set has gain 1; here `.gain = 120` turns the bit into tenths of an ampere. `options.seed` is the `(seed 7)` of the config. The machines become the loop around @ref mogbus_server_step "mogbus_server_step()": the program keeps their state in its own variables, reads what a client may have written with @ref mogbus_device_get_value "mogbus_device_get_value()", and publishes what the machines would set with @ref mogbus_device_set_value "mogbus_device_set_value()". Both take the table and the first address of the point.
+- **Python.** The same, with the `Sine`, `Lag` and `Noise` classes (dicts work too), \ref mogbus::core::Device::get_value "Device.get_value()" and \ref mogbus::core::Device::set_value "Device.set_value()". The server runs on its own thread, and the loop of the script is the plant. `Ctrl-C` ends the script.
 
 If you load `pump-station.scm` with `mogbus_load_config()` / `Context.load_config()` in a C or Python
-program instead, you get the same station from the file: use whichever you prefer.
+program instead, you get the same station from the file, machines included: use whichever you prefer.
+The loop works the same on a device loaded from a file without machines, such as `station.scm` of step 1.
+A machine runs at the moment a request arrives; a program that wants exactly that does its computing in
+an [access hook](../library/library-device.md#machines-and-actions-in-code) instead of its loop.
 
 ## Watch it run
 
@@ -353,166 +388,6 @@ exception 0x02: illegal data address`. Writing a point that moves by itself with
 freezes it at the written value, which is how a test changes a sensor ([client
 writes](../config/behaviours/client-writes.md)).
 
-## Computing the process in your own code
-
-A C or Python program can also be the plant: it loads `station.scm` of step 1 (fixed values, no
-machines), computes the process itself between two passes of its server loop, and publishes the
-measurements with `set_value`. This is how a host program plays the part of a physical plant that is more
-than a few formulas, for example a simulation that already exists in your language. It is an alternative
-to the machines above, not an addition: use one or the other for a point. The config route has no
-equivalent, because the machines are its way to do the same.
-
-```c
-/* host_loop.c - serve the pump station and run its process from the host program. */
-#include <stdbool.h>
-#include <stdio.h>
-#include "mogbus.h"
-
-int
-main(void)
-{
-	mogbus_t* ctx = NULL;
-	mogbus_server_t* server = NULL;
-	mogbus_device_t* dev = NULL;
-
-	if (mogbus_create(&ctx) != MOGBUS_OK)
-	{
-		fprintf(stderr, "error: %s\n", mogbus_last_error(NULL));
-		return 1;
-	}
-	if (mogbus_load_config(ctx, "station.scm") != MOGBUS_OK)
-	{
-		fprintf(stderr, "error: %s\n", mogbus_last_error(ctx));
-		return 1;
-	}
-	dev = mogbus_find_device(ctx, 1); /* the device with unit id 1 */
-
-	mogbus_server_options_t options = mogbus_server_options_defaults();
-
-	if (mogbus_server_create(ctx, &options, &server) != MOGBUS_OK)
-	{
-		fprintf(stderr, "error: %s\n", mogbus_last_error(ctx));
-		return 1;
-	}
-
-	/* The state of the process, kept by the program. */
-	double level = 2.5;      /* tank level in metres */
-	bool pump = false;       /* true while the pump runs */
-	double run_seconds = 0;  /* how long the pump has run */
-	uint64_t last_ms = mogbus_now_ms();
-
-	while (mogbus_server_step(server, 100) == MOGBUS_STEP_CONTINUE)
-	{
-		/* Seconds since the previous pass of this loop. */
-		uint64_t now_ms = mogbus_now_ms();
-		double seconds = (double)(now_ms - last_ms) / 1000.0;
-
-		last_ms = now_ms;
-
-		/* What a client may have written: the setpoint (holding 0), the mode (holding 2)
-		 * and the run command (coil 0). The calls below can only fail when no point starts
-		 * at the address, and the points of step 1 are there, so the results are not checked. */
-		double setpoint = 0;
-		double mode = 0;
-		double run_command = 0;
-
-		mogbus_device_get_value(dev, MOGBUS_HOLDING, 0, &setpoint);
-		mogbus_device_get_value(dev, MOGBUS_HOLDING, 2, &mode);
-		mogbus_device_get_value(dev, MOGBUS_COIL, 0, &run_command);
-
-		/* Does the pump run? Mode 0 is off, 1 is auto (start 0.3 m above the setpoint, stop
-		 * 0.3 m below it), 2 is manual (follow the run command). */
-		if (mode == 0)
-			pump = false;
-		if (mode == 1 && level > setpoint + 0.3)
-			pump = true;
-		if (mode == 1 && level < setpoint - 0.3)
-			pump = false;
-		if (mode == 2)
-			pump = run_command != 0;
-
-		/* The tank gains 2 cm per second, and loses 4 cm per second while the pump runs. */
-		level += (pump ? -0.04 : 0.02) * seconds;
-		if (level < 0)
-			level = 0;
-		if (level > 5)
-			level = 5;
-		if (pump)
-			run_seconds += seconds;
-
-		/* Publish what a sensor would measure. Clients can read these but not write them. */
-		mogbus_device_set_value(dev, MOGBUS_INPUT, 0, level);                    /* level, m */
-		mogbus_device_set_value(dev, MOGBUS_INPUT, 4, pump ? 120 : 0);           /* motor 12.0 A */
-		mogbus_device_set_value(dev, MOGBUS_INPUT, 10, run_seconds);             /* run time, s */
-		mogbus_device_set_value(dev, MOGBUS_DISCRETE, 0, level > 4);             /* high alarm */
-		mogbus_device_set_value(dev, MOGBUS_DISCRETE, 1, level < 1);             /* low alarm */
-		mogbus_device_set_value(dev, MOGBUS_DISCRETE, 2, pump);                  /* pump running */
-	}
-
-	mogbus_destroy(ctx);
-	return 0;
-}
-```
-
-```python
-# host_loop.py - serve the pump station and run its process from the script.
-import time
-import mogbus
-
-with mogbus.Context() as ctx:
-    ctx.load_config("station.scm")
-    dev = ctx.find_device(1)  # the device with unit id 1
-
-    level = 2.5               # tank level in metres
-    pump = False              # True while the pump runs
-    run_seconds = 0.0         # how long the pump has run
-    last = time.monotonic()
-
-    try:
-        with ctx.serve(mogbus.ServerOptions(port=1502)).start():  # serves on a background thread
-            while True:
-                time.sleep(0.1)
-                now = time.monotonic()
-                seconds = now - last   # seconds since the previous pass of this loop
-                last = now
-
-                # What a client may have written: the setpoint (holding 0), the mode (holding 2)
-                # and the run command (coil 0).
-                setpoint = dev.get_value("holding", 0)
-                mode = dev.get_value("holding", 2)
-                run_command = dev.get_value("coil", 0)
-
-                # Does the pump run? Mode 0 is off, 1 is auto (start 0.3 m above the setpoint,
-                # stop 0.3 m below it), 2 is manual (follow the run command).
-                if mode == 0:
-                    pump = False
-                if mode == 1 and level > setpoint + 0.3:
-                    pump = True
-                if mode == 1 and level < setpoint - 0.3:
-                    pump = False
-                if mode == 2:
-                    pump = run_command != 0
-
-                # The tank gains 2 cm per second, and loses 4 cm per second while the pump runs.
-                level += (-0.04 if pump else 0.02) * seconds
-                level = min(max(level, 0.0), 5.0)
-                if pump:
-                    run_seconds += seconds
-
-                # Publish what a sensor would measure. Clients can read these but not write them.
-                dev.set_value("input", 0, level)                  # level, m
-                dev.set_value("input", 4, 120 if pump else 0)     # motor current, 12.0 A
-                dev.set_value("input", 10, run_seconds)           # run time, s
-                dev.set_value("discrete", 0, level > 4)           # high alarm
-                dev.set_value("discrete", 1, level < 1)           # low alarm
-                dev.set_value("discrete", 2, pump)                # pump running
-    except KeyboardInterrupt:
-        pass                  # Ctrl-C ends the script; the with blocks have closed everything
-```
-
-- **C.** `host_loop.c` loads `station.scm` of step 1 (without machines) and does the computing itself, between two calls of @ref mogbus_server_step "mogbus_server_step()". It reads what a client may have written with @ref mogbus_device_get_value "mogbus_device_get_value()" and publishes the measurements with @ref mogbus_device_set_value "mogbus_device_set_value()". Both take the table and the first address of the point.
-- **Python.** `host_loop.py` does the same, with \ref mogbus::core::Device::get_value "Device.get_value()" and \ref mogbus::core::Device::set_value "Device.set_value()". The server runs on its own thread, and the loop of the script is the plant. `Ctrl-C` ends the script.
-
 ## Who owns a point
 
 A point that a machine or the host program writes belongs to it, and a client write to it fails with
@@ -531,8 +406,8 @@ measure, and `write` (@ref mogbus_device_write "mogbus_device_write()", \ref mog
 side in C](../library/library-simulate.md) and [in Python](../python/python-simulate.md).
 
 A config can also run statements when a client reads or writes a point, for example a counter that
-increases at every read: [point actions](../config/actions/index.md). Step 4 shows them, and C and Python
-add them with `add_forms` like machines.
+increases at every read: [point actions](../config/actions/index.md). Step 4 shows them next to the hooks
+that do the same in C and Python.
 
 ## Next
 

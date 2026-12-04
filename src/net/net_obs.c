@@ -384,7 +384,7 @@ net_obs_render_metrics(const net_obs_t* obs, char* out, u32 size)
 	if (obs->wait_hook.remotes)
 	{
 		net_remote_stat_t	stats[NET_OBS_REMOTES_MAX];
-		u32			n = obs->wait_hook.remotes(obs->wait_hook.user, stats,
+		u32			n = obs->wait_hook.remotes(obs->wait_hook.hub, stats,
 								   NET_OBS_REMOTES_MAX, os_now_ms());
 
 		if (n > 0)
@@ -896,7 +896,7 @@ net_poll(net_obs_t* obs, os_wait_entry_t* fds, u32 count, int timeout_ms)
 	if (obs &&
 	    obs->wait_hook.gather &&
 	    n < NET_OBS_POLL_MAX)
-		n += obs->wait_hook.gather(obs->wait_hook.user, &all[n], NET_OBS_POLL_MAX - n, now_ms,
+		n += obs->wait_hook.gather(obs->wait_hook.hub, &all[n], NET_OBS_POLL_MAX - n, now_ms,
 					   &timeout_ms);
 
 	if (group && group->phase == NET_POLL_GATHER)
@@ -949,7 +949,7 @@ net_poll(net_obs_t* obs, os_wait_entry_t* fds, u32 count, int timeout_ms)
 	if (rc >= 0 &&
 	    obs &&
 	    obs->wait_hook.ready)
-		obs->wait_hook.ready(obs->wait_hook.user, os_now_ms());
+		obs->wait_hook.ready(obs->wait_hook.hub, os_now_ms());
 	if (rc <= 0)
 		return rc;
 

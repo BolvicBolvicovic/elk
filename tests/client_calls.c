@@ -888,10 +888,6 @@ TEST(ClientConfiguredValuesAndDeviceIdFollowUp)
 	ASSERT_EQ(n == 202 && buf[0] == 130 && buf[1] == 200);
 	/* The buffer is too small for all the replies. */
 	ASSERT_EQ(mogbus_client_read_device_identification(c, 1, 3, 0, buf, 300, &n, NULL), MOGBUS_ERR_FRAME);
-	/* The old call is basic only, and still works. */
-	ASSERT_EQ(mogbus_client_read_device_id(c, 1, buf, sizeof(buf), &n), MOGBUS_OK);
-	walk_ids(buf, n, ids, &id_count);
-	ASSERT_EQ(id_count, 3);
 }
 
 #endif

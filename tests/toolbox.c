@@ -1,8 +1,7 @@
-/* Toolbox parity: faults, behaviours and config forms driven from the public C API. */
+/* Toolbox parity: faults and behaviours driven from the public C API. */
 #define _GNU_SOURCE
 #include "vtest.h"
 #include "tests/tests_utils/test_case.h"
-#include "build_config.h"
 #include "mogbus.h"
 #include "modbus/pdu.h"
 #include "os/os_time.h"
@@ -33,7 +32,7 @@ handle(mogbus_device_t* dev, const u8* req, u32 len, u8* resp, fault_decision_t*
 	static rng_t	rng;
 
 	rng_seed(&rng, 1);
-	return modbus_handle_request((device_t*)dev, &rng, os_now_ms(), req, len, resp, decision);
+	return modbus_handle_request(dev, &rng, os_now_ms(), req, len, resp, decision);
 }
 
 static fault_decision_t
@@ -394,132 +393,3 @@ TEST(ToolboxNoiseAndDegradationRejectBadParameters)
 	p.noise.amplitude = 0;
 	ASSERT_EQ(mogbus_device_add_point(dev, &p), MOGBUS_ERR_INVALID);
 }
-
-#if WITH_CONFIG
-TEST(ToolboxAddFormsAddsPointsActionsAndFaults)
-{
-	mogbus_t*		ctx = NULL;
-	mogbus_device_t*	dev = new_device(&ctx);
-	DEFER(ts_defer_destroy, &ctx);
-	mogbus_device_info_t	info;
-	mogbus_action_t		action;
-	mogbus_point_t		p = { .space = MOGBUS_HOLDING, .address = 0, .type = MOGBUS_TYPE_U16, .value = 5 };
-	u8			resp[MODBUS_MAX_PDU];
-	fault_decision_t	decision;
-	const u8		write_coil[] = { FC_WRITE_SINGLE_COIL, 0x00, 0x00, 0xFF, 0x00 };
-	double			v = 0;
-
-	ASSERT_EQ(dev != NULL && mogbus_device_add_point(dev, &p) == MOGBUS_OK);
-	ASSERT_EQ(mogbus_device_add_forms(dev, "(holding 1 (static 7))\n" "(coil 0 (static #f)\n" "  (on-write (when self (set! (holding 0) 0) (set! self #f))))\n" "(fault (kind exception) (code 6) (percent 0))\n"),
-		  MOGBUS_OK);
-	ASSERT_EQ(mogbus_device_info(dev, &info));
-	ASSERT_EQ(info.point_count[MOGBUS_HOLDING] == 2 && info.point_count[MOGBUS_COIL] == 1);
-	ASSERT_EQ(info.faults[MOGBUS_FAULT_EXCEPTION].present && info.faults[MOGBUS_FAULT_EXCEPTION].code == 6);
-	ASSERT_EQ(mogbus_device_action_at(dev, 0, &action) && action.on_write && action.address == 0);
-
-	/* A client write of the coil runs the action: the holding register is cleared. */
-	handle(dev, write_coil, sizeof(write_coil), resp, &decision);
-	ASSERT_EQ(mogbus_device_get_value(dev, MOGBUS_HOLDING, 0, &v) == MOGBUS_OK && v == 0);
-
-	/* The same kind twice is rejected like in a config; set_fault is the way to replace it. */
-	ASSERT_EQ(mogbus_device_add_forms(dev, "(fault (kind exception) (code 4))"), MOGBUS_ERR_CONFIG);
-	ASSERT_EQ(strstr(mogbus_last_error(ctx), "only one") != NULL);
-}
-
-TEST(ToolboxAddFormsRunsAMachine)
-{
-	mogbus_t*		ctx = NULL;
-	mogbus_device_t*	dev = new_device(&ctx);
-	DEFER(ts_defer_destroy, &ctx);
-	mogbus_point_t		p = { .space = MOGBUS_HOLDING, .address = 0, .type = MOGBUS_TYPE_U16 };
-	double			v = 0;
-
-	ASSERT_EQ(dev != NULL && mogbus_device_add_point(dev, &p) == MOGBUS_OK);
-	ASSERT_EQ(mogbus_device_add_forms(dev, "(machine blink\n" "  (initial on)\n" "  (state on (on-enter (set! (holding 0) 1)))\n" "  (state off (on-enter (set! (holding 0) 2)))\n" "  (transition on off (after-ms 40))\n" "  (transition off on (after-ms 40)))\n"),
-		  MOGBUS_OK);
-	ASSERT_EQ(mogbus_device_get_value(dev, MOGBUS_HOLDING, 0, &v) == MOGBUS_OK && v == 1);
-	usleep(120000);
-	ASSERT_EQ(mogbus_device_get_value(dev, MOGBUS_HOLDING, 0, &v) == MOGBUS_OK && (v == 1 || v == 2));
-
-	/* A second call adds another machine; a broken one is rejected and the first keeps running. */
-	ASSERT_EQ(mogbus_device_add_forms(dev, "(holding 1 (static 0))"), MOGBUS_OK);
-	ASSERT_EQ(mogbus_device_add_forms(dev, "(machine broken (initial a) (state a (on-enter (set! (holding 9) 1))))"),
-		  MOGBUS_ERR_CONFIG);
-	ASSERT_EQ(mogbus_device_add_forms(dev, "(machine second (initial a) (state a (on-enter (set! (holding 1) 3))))"),
-		  MOGBUS_OK);
-	ASSERT_EQ(mogbus_device_get_value(dev, MOGBUS_HOLDING, 1, &v) == MOGBUS_OK && v == 3);
-	usleep(100000);
-	ASSERT_EQ(mogbus_device_get_value(dev, MOGBUS_HOLDING, 0, &v) == MOGBUS_OK && (v == 1 || v == 2));
-}
-
-TEST(ToolboxAddFormsRejectsWhatTheDeviceAlreadyHas)
-{
-	mogbus_t*		ctx = NULL;
-	mogbus_device_t*	dev = new_device(&ctx);
-	DEFER(ts_defer_destroy, &ctx);
-	mogbus_point_t		p = { .space = MOGBUS_HOLDING, .address = 0, .type = MOGBUS_TYPE_U16 };
-	mogbus_device_info_t	info;
-
-	ASSERT_EQ(dev != NULL && mogbus_device_add_point(dev, &p) == MOGBUS_OK);
-	ASSERT_EQ(mogbus_device_add_forms(dev, "(unit-id 9)"), MOGBUS_ERR_CONFIG);
-	ASSERT_EQ(strstr(mogbus_last_error(ctx), "unit-id") != NULL);
-	ASSERT_EQ(mogbus_device_add_forms(dev, "(any-unit on)"), MOGBUS_ERR_CONFIG);
-	ASSERT_EQ(mogbus_device_add_forms(dev, "(servers \"a\")"), MOGBUS_ERR_CONFIG);
-	ASSERT_EQ(mogbus_device_add_forms(dev, "(holding 0 (static 1))"), MOGBUS_ERR_CONFIG);	/* overlap */
-	ASSERT_EQ(mogbus_device_add_forms(dev, "(holding 1 (static 1)"), MOGBUS_ERR_CONFIG);	/* syntax */
-	ASSERT_EQ(mogbus_device_add_forms(dev, "(bogus 1)"), MOGBUS_ERR_CONFIG);
-	ASSERT_EQ(mogbus_device_add_forms(dev, NULL), MOGBUS_ERR_INVALID);
-	ASSERT_EQ(mogbus_device_add_forms(NULL, "(holding 2)"), MOGBUS_ERR_INVALID);
-	ASSERT_EQ(mogbus_device_info(dev, &info) && info.unit_id == 1 && info.point_count[MOGBUS_HOLDING] == 1);
-	ASSERT_EQ(mogbus_device_add_forms(dev, ""), MOGBUS_OK);
-}
-
-TEST(ToolboxAddFormsTakesTopLevelDefineAction)
-{
-	mogbus_t*		ctx = NULL;
-	mogbus_device_t*	dev = new_device(&ctx);
-	DEFER(ts_defer_destroy, &ctx);
-	mogbus_action_t		action;
-
-	ASSERT_EQ(dev != NULL);
-	ASSERT_EQ(mogbus_device_add_forms(dev, "(define-action bump (param step 1) (set! self (+ self step)))\n" "(holding 0 (static 0) (on-read (bump (step 5))))\n"),
-		  MOGBUS_OK);
-	ASSERT_EQ(mogbus_device_action_at(dev, 0, &action) && !action.on_write && strcmp(action.name, "bump") == 0);
-	ASSERT_EQ(action.param_count == 1 && strcmp(action.params[0].name, "step") == 0 &&
-		  action.params[0].number == 5);
-}
-TEST(ToolboxAddFormsNamesTheRemotesOfTheContext)
-{
-	mogbus_t*		ctx = NULL;
-	mogbus_device_t*	dev = new_device(&ctx);
-	DEFER(ts_defer_destroy, &ctx);
-	mogbus_client_options_t	o   = mogbus_client_options_defaults();
-	mogbus_remote_info_t	info;
-	static const u8		write[] = { FC_WRITE_SINGLE_REGISTER, 0x00, 0x00, 0x00, 0x2A };
-	u8			resp[MODBUS_MAX_PDU];
-	fault_decision_t	decision;
-
-	ASSERT_EQ(dev != NULL);
-	o.port = 1;
-	ASSERT_EQ(mogbus_context_add_remote(ctx, "plc", &o, 1), MOGBUS_OK);
-	ASSERT_EQ(mogbus_device_add_forms(dev, "(holding 1 (static 0) (on-write (remote-write \"nope\" (holding 0) self)))"),
-		  MOGBUS_ERR_CONFIG);
-	ASSERT_EQ(strstr(mogbus_last_error(ctx), "nope") != NULL);
-	ASSERT_EQ(mogbus_device_add_forms(dev, "(holding 0 (static 0) (on-write (remote-write \"plc\" (holding 3) self)))"),
-		  MOGBUS_OK);
-	ASSERT_EQ(handle(dev, write, sizeof(write), resp, &decision), sizeof(write));
-	ASSERT_EQ(mogbus_remote_info(ctx, "plc", &info), MOGBUS_OK);
-	ASSERT_EQ(info.queued + info.sent, 1);
-}
-#else
-TEST(ToolboxAddFormsNeedsConfigSupport)
-{
-	mogbus_t*		ctx = NULL;
-	mogbus_device_t*	dev = new_device(&ctx);
-	DEFER(ts_defer_destroy, &ctx);
-
-	ASSERT_EQ(dev != NULL);
-	ASSERT_EQ(mogbus_device_add_forms(dev, "(holding 1 (static 7))"), MOGBUS_ERR_UNSUPPORTED);
-	ASSERT_EQ(strstr(mogbus_last_error(ctx), "WITH_CONFIG") != NULL);
-}
-#endif

@@ -20,7 +20,10 @@ A [`(remote ...)`](remote.md) form declares the PLC with the options of a Modbus
 [actions](../actions/index.md) and [machines](../machines/index.md) then use four things:
 [`remote-write`](remote-write.md) and [`remote-read`](remote-read.md) are statements,
 [`remote-ok?`](remote-ok.md) and [`remote-age-ms`](remote-age-ms.md) are expressions that tell the logic
-whether the PLC is alive.
+whether the PLC is alive. A C or Python program queues the same requests from its own code, a hook
+included, with `mogbus_remote_write()` / `mogbus_remote_read()` (Python `Context.remote_write()` /
+`Context.remote_read()`), and reads the state with `mogbus_remote_info()`: see
+[C](../../library/library-remotes.md) and [Python](../../python/python-remotes.md).
 
 ## It never blocks the server
 
@@ -64,8 +67,9 @@ and its siblings), on [`GET /api/remotes`](../../observability/api/api-list-remo
   boolean for a coil or a discrete input.
 - A machine calls its remote statements on every tick, which is every request your tests make (there is
   no background thread); guard them with `when` and a variable so one is queued only when needed.
-- Remote calls are not made for host reads and writes (library, control API, web UI): actions and
-  machine ticks run only for Modbus client requests, as always.
+- Remote statements do not run for host reads and writes (library, control API, web UI): actions and
+  machine ticks run only for Modbus client requests, as always. A program's own `mogbus_remote_write()`
+  and `mogbus_remote_read()` calls are queued whenever it makes them.
 
 ## See also
 

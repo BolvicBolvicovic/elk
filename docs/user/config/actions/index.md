@@ -22,6 +22,8 @@ points. Inside it, [self](self.md) is the attached point.
 - A device holds at most 256 action instances and a file at most 64 definitions. The statement,
   expression and variable limits of a [machine](../machines/statements.md) apply to each action.
 
-From C and Python: a device built in code takes actions as config text with `mogbus_device_add_forms()` /
-`Device.add_forms()`; see [config text in C](../../library/library-device.md#machines-and-actions-from-config-text) and
-[in Python](../../python/python-device.md#machines-and-actions-from-config-text).
+Actions are how a config holds logic without code. A C or Python program does the same with hooks:
+an access hook in place of `on-read`, a written hook in place of `on-write`; see
+[machines and actions in C](../../library/library-device.md#machines-and-actions-in-code) and
+[in Python](../../python/python-device.md#machines-and-actions-in-code). A device loaded from a config
+keeps its actions, and the program can tune their params (`mogbus_device_set_action_param()`).

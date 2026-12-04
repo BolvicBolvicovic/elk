@@ -44,7 +44,7 @@ diagnostic counters of FC 08/0x0B/0x0C, [metrics](../../observability/http-endpo
 a user-defined request like any other). A `sensor-disconnect` fault changes only FC 02 and 04 reads,
 not user-defined codes. See [Modbus support](../../modbus/function-codes.md).
 
-The patterns are config text; a C or Python program adds a `(function-code ...)` form to a device with `mogbus_device_add_forms()` / `Device.add_forms()`. A host program that needs logic instead of patterns defines the code with a callback: see [user-defined function codes](../../modbus/user-defined-function-codes.md#programmable-from-c-and-python). `mogbus_device_info()` lists both kinds.
+The patterns are the config's way to answer a function code without code; a C or Python program defines the code with a callback instead: see [user-defined function codes](../../modbus/user-defined-function-codes.md#programmable-from-c-and-python). `mogbus_device_info()` lists both kinds.
 
 ## Errors
 

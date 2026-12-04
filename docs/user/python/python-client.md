@@ -41,11 +41,10 @@ with mogbus.Client(mode="tcp", host="127.0.0.1", port=1502, unit=1, timeout_ms=1
 | `write_file_records([(file, record, values), ...])` | 21 (0x15) | |
 | `read_fifo(address)` | 24 (0x18) | list of int |
 | `canopen_request(request)` | 43 (MEI 13) | the reply bytes after `2B 0D` |
-| `read_device_id(read_code=1, object_id=0)` | 43 (MEI 14) | dict of object id to bytes |
 | `read_device_identification(read_code=1, object_id=0)` | 43 (MEI 14) | `DeviceIdentification(conformity, objects)` |
 | `request(function_code, data=b"")` | any | the reply data as bytes |
 
-`read_device_id()` and `read_device_identification()` follow up a server that says more objects follow, so a device with many objects is read completely. `canopen_request()` takes and returns the raw bytes after `2B 0D`; a failure of the CANopen service raises \ref mogbus::core::ModbusException "ModbusException" with `code == 255` and the failure bytes in `.data`.
+`read_device_identification()` follows up a server that says more objects follow, so a device with many objects is read completely. `canopen_request()` takes and returns the raw bytes after `2B 0D`; a failure of the CANopen service raises \ref mogbus::core::ModbusException "ModbusException" with `code == 255` and the failure bytes in `.data`.
 
 ```python
 print(c.read_file_records([(1, 0, 2), (1, 4, 1)]))     # [[10, 11], [14]]

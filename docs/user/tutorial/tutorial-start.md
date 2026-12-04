@@ -21,7 +21,7 @@ Every step shows its code as tabs, and the choice is remembered from step to ste
 do the same things; they differ in who writes the description:
 
 - **Scheme / Bash**: a config file and the `mogbus` program. No programming. A config also describes things that need no code at all: values that move by themselves, state machines, faults, point actions.
-- **C**: your own program holds the devices and runs the server ([Embedding mogbus in C](../library/library-start.md)). Points, behaviours and faults are fields of structs and function calls; machines and point actions, which are a small language of their own, are handed over as the same text a config holds (`mogbus_device_add_forms()`).
+- **C**: your own program holds the devices and runs the server ([Embedding mogbus in C](../library/library-start.md)). Points, behaviours and faults are fields of structs and function calls; what the machines and point actions of a config do, your program does in plain C, in *hooks* that mogbus calls on a client request and in its own loop.
 - **Python**: the same in Python, with the `mogbus` package ([Using mogbus from Python](../python/python-start.md)).
 
 All three routes end up with the same station, on the same Modbus address, and you can mix them: a C or

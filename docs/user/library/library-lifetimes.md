@@ -110,7 +110,7 @@ The [Python package](../python/python-lifetimes.md#threads-and-locks) adds its o
 
 ## Where next
 
-- [Config reference](../config/format.md) for the forms `mogbus_device_add_forms()` takes (machines, actions, faults, user-defined function codes), and [profiles](../profiles/using-profiles.md) to load with `mogbus_load_config`.
+- [Config reference](../config/format.md) for what `mogbus_load_config()` reads (and what a program does instead with [hooks](library-hooks.md): [machines and actions in code](library-device.md#machines-and-actions-in-code)), and [profiles](../profiles/using-profiles.md) to load with `mogbus_load_config`.
 - [Transports](../transports/transports.md) for the serial, PTY and fd modes, and [TLS](../transports/transport-tls.md) to serve Modbus TCP over TLS from `mogbus_server_options_t`.
 - [Observability](../observability/logs.md) for the log fields, `/metrics` and the control API.
 - [Pumping station tutorial](../tutorial/tutorial-start.md), with the same program in config, C and Python.

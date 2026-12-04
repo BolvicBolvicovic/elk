@@ -24,6 +24,8 @@ typedef enum net_poll_phase_t net_poll_phase_t;
 typedef struct net_poll_group_t net_poll_group_t;
 typedef struct net_wait_hook_t net_wait_hook_t;
 typedef struct net_remote_stat_t net_remote_stat_t;
+/** @brief The remotes of an API context (src/api/remote.h), opaque to this layer. */
+typedef struct remote_hub_t remote_hub_t;
 
 /** @brief Limits of the metrics and HTTP endpoint. */
 enum
@@ -142,13 +144,13 @@ struct net_remote_stat_t
  */
 struct net_wait_hook_t
 {
-	void*	user;
+	remote_hub_t*	hub;
 	/** @brief Appends at most `cap` entries to `out`, lowers `*timeout_ms` to its own next deadline; returns how many. */
-	u32	(*gather)(void* user, os_wait_entry_t* out, u32 cap, u64 now_ms, int* timeout_ms);
+	u32	(*gather)(remote_hub_t* hub, os_wait_entry_t* out, u32 cap, u64 now_ms, int* timeout_ms);
 	/** @brief Runs after the wait returned (events or timeout). */
-	void	(*ready)(void* user, u64 now_ms);
+	void	(*ready)(remote_hub_t* hub, u64 now_ms);
 	/** @brief Fills the state of the remotes for the metrics and the control API; returns how many. */
-	u32	(*remotes)(void* user, net_remote_stat_t* out, u32 cap, u64 now_ms);
+	u32	(*remotes)(remote_hub_t* hub, net_remote_stat_t* out, u32 cap, u64 now_ms);
 };
 
 /**

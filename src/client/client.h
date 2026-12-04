@@ -17,7 +17,7 @@
 #include <stdbool.h>
 
 typedef struct client_options_t client_options_t;
-typedef struct client_t client_t;
+typedef struct mogbus_client_t client_t;
 
 /** @brief Client settings; strings are copied by client_new(). */
 struct client_options_t

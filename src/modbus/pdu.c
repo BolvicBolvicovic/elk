@@ -446,7 +446,7 @@ read_file_record_shape_ok(const u8* req, u32 req_len, u32* subreq_count, u32* re
 		u32		rec_no  = get_be16(sr + 3);
 		u32		rec_len = get_be16(sr + 5);
 
-		if (sr[0] != 0x06 ||
+		if (sr[0] != FILE_RECORD_REFERENCE ||
 		    file_no < 0x0001 ||
 		    rec_no > 0x270F ||
 		    rec_len < 1 ||
@@ -521,7 +521,7 @@ read_file_record_build(device_t* dev, const u8* req, u32 subreq_count, u32 resp_
 		device_read_file_records(dev, file_no, rec_no, rec_len, words);
 
 		resp[offset++] = (u8)(1 + rec_len * 2);
-		resp[offset++] = 0x06;
+		resp[offset++] = FILE_RECORD_REFERENCE;
 		for (u32 j = 0; j < rec_len; j++)
 		{
 			put_be16(resp + offset, words[j]);
@@ -583,7 +583,7 @@ write_file_record_shape_ok(const u8* req, u32 req_len, u32* byte_count)
 		rec_len = get_be16(sr + 5);
 		sr_len  = 7 + rec_len * 2;
 
-		if (sr[0] != 0x06 || file_no < 0x0001)
+		if (sr[0] != FILE_RECORD_REFERENCE || file_no < 0x0001)
 			return false;
 		if (rec_no > 0x270F || rec_no + rec_len - 1 > 0x270F)
 			return false;

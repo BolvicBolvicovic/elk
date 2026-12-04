@@ -28,7 +28,9 @@ typedef enum custom_action_t custom_action_t;
 typedef struct device_custom_fc_t device_custom_fc_t;
 typedef struct device_access_t device_access_t;
 typedef enum access_target_t access_target_t;
-typedef struct device_t device_t;
+typedef struct mogbus_device_t device_t;
+/** @brief The API context (include/mogbus.h), opaque to this layer. */
+typedef struct mogbus_t mogbus_t;
 /**
  * @brief Host callback of a user-defined function code: returns 0 to reply with `reply[0..*reply_len)`
  *        (at most `cap` bytes), 1-255 to answer that exception, DEVICE_CUSTOM_NO_RESPONSE for silence.
@@ -276,15 +278,20 @@ struct device_access_t
 	u32		data_len;	/**< bytes in `data` */
 };
 
-/** @brief One simulated device: its tables, points, faults, machines and counters. */
-struct device_t
+/**
+ * @brief One simulated device: its tables, points, faults, machines and counters.
+ *
+ * The tag is the public handle's (`mogbus_device_t` in include/mogbus.h), so a handle is a device
+ * without a cast.
+ */
+struct mogbus_device_t
 {
 	char		name[DEVICE_NAME_MAX];
 	u8		unit_id;
 	bool		any_unit;		/**< also answers every unit id no other device has */
 	u32		server_count;		/**< names in `servers`; 0 = served by the servers that have no id */
 	char		servers[DEVICE_MAX_SERVERS][DEVICE_SERVER_NAME_MAX];	/**< ids of the servers that serve the device */
-	void*		owner;			/**< API context that holds the device (set by the API) */
+	mogbus_t*	owner;			/**< API context that holds the device (set by the API) */
 	const struct remote_ops_t* remote_ops;	/**< remotes of the context for point actions and machines, or NULL */
 	u8		exception_status;	/**< FC 07 (Read Exception Status) response byte */
 	u8		server_id;		/**< FC 17 (Report Server ID) server ID byte */

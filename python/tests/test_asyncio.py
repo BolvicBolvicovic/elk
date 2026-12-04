@@ -298,7 +298,7 @@ class ThreadedServerTest(AsyncTestCase):
             self.assertEqual(raised.exception.code, 11)
             self.assertEqual(await c.read_holding_registers(0, 1, unit=1), [1234])
             self.assertEqual(await c.request(3, b"\x00\x00\x00\x01", unit=1), b"\x02\x04\xd2")
-            self.assertIn(0, await c.read_device_id(unit=1))
+            self.assertIn(0, (await c.read_device_identification(unit=1)).objects)
 
 
 class MirrorTest(unittest.TestCase):

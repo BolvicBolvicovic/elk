@@ -357,6 +357,67 @@ TEST(RemoteWriteAndReadReachThePlc)
 
 }
 
+/* What the on-write action of config_text() does for coil 0, from a written hook of a code-built device. */
+static void
+forward_coil(void* user, mogbus_device_t* dev, const mogbus_access_t* access)
+{
+	mogbus_t* ctx = user;
+
+	if (access->space != MOGBUS_COIL ||
+	    access->address != 0 ||
+	    !access->values[0])
+		return;
+	(void)mogbus_remote_write(ctx, "plc", 0, MOGBUS_HOLDING, 5, 1);
+	(void)mogbus_remote_write(ctx, "plc", 0, MOGBUS_COIL, 4, 1);
+	(void)mogbus_remote_read(ctx, "plc", 0, MOGBUS_INPUT, 3, dev, MOGBUS_HOLDING, 7);
+	(void)mogbus_remote_read(ctx, "plc", 0, MOGBUS_DISCRETE, 2, dev, MOGBUS_COIL, 6);
+}
+
+TEST(RemoteHostRequestsFromAHookReachThePlc)
+{
+	svc_t			plc = { 0 };
+	svc_t			primary = { 0 };
+	mogbus_client_options_t	ro = mogbus_client_options_defaults();
+	mogbus_server_options_t	so = mogbus_server_options_defaults();
+	mogbus_device_t*	dev = NULL;
+	mogbus_client_t*	slave;
+	mogbus_client_t*	direct;
+	mogbus_remote_info_t	info;
+	u64			start;
+
+	DEFER(svc_stop, &plc);
+	DEFER(svc_stop, &primary);
+	ASSERT_EQ(plc_start(&plc, true));
+	ASSERT_EQ(mogbus_create(&primary.ctx), MOGBUS_OK);
+	ro.port       = plc.port;
+	ro.timeout_ms = 500;
+	ASSERT_EQ(mogbus_context_add_remote(primary.ctx, "plc", &ro, 1), MOGBUS_OK);
+	ASSERT_EQ(mogbus_add_device(primary.ctx, 1, "main", &dev), MOGBUS_OK);
+	ASSERT_EQ(add_point(dev, MOGBUS_COIL, 0, 0) && add_point(dev, MOGBUS_COIL, 6, 0) &&
+		  add_point(dev, MOGBUS_HOLDING, 7, 0));
+	ASSERT_EQ(mogbus_device_set_written_hook(dev, forward_coil, primary.ctx), MOGBUS_OK);
+	primary.port = ts_free_port();
+	so.port      = primary.port;
+	ASSERT_EQ(primary.port != 0 && mogbus_server_create(primary.ctx, &so, &primary.server) == MOGBUS_OK);
+	primary.running = pthread_create(&primary.thread, NULL, svc_thread, &primary) == 0;
+	ASSERT_EQ(primary.running);
+	slave  = open_client(primary.port);
+	DEFER(ts_defer_client_close, &slave);
+	direct = open_client(plc.port);
+	DEFER(ts_defer_client_close, &direct);
+	ASSERT_EQ(slave != NULL && direct != NULL);
+
+	start = os_now_ms();
+	ASSERT_EQ(mogbus_client_write_coil(slave, 1, 0, true), MOGBUS_OK);
+	ASSERT_EQ(os_now_ms() - start < 150);		/* the hook queued, it did not wait for the PLC */
+	ASSERT_EQ(holding_is(direct, 5, 1, 2000));
+	ASSERT_EQ(coil_is(direct, 4, true, 2000));
+	ASSERT_EQ(holding_is(slave, 7, 1234, 2000));
+	ASSERT_EQ(coil_is(slave, 6, true, 2000));
+	ASSERT_EQ(mogbus_remote_info(primary.ctx, "plc", &info), MOGBUS_OK);
+	ASSERT_EQ(info.ok && info.sent == 4 && info.replied == 4 && info.failed == 0);
+}
+
 TEST(RemoteUnreachableNeverBlocksTheSlave)
 {
 	svc_t			plc = { 0 };

@@ -43,7 +43,7 @@ The classes mirror `mogbus.h`: Context is `mogbus_create`/`mogbus_destroy`, Cont
 Device.add_point `mogbus_device_add_point`, Device.read/write `mogbus_device_read/write` (raw
 registers), Device.get_value/set_value `mogbus_device_get_value/set_value` (decoded),
 Device.get_string/set_string `mogbus_device_get_string/set_string`, Device.set_access_hook
-`mogbus_device_set_access_hook`, Device.set_written_hook `mogbus_device_set_written_hook`, Device.add_function_code `mogbus_device_add_function_code`, Device.set_fault/clear_fault `mogbus_device_set_fault`/`mogbus_device_clear_fault`, Device.add_forms `mogbus_device_add_forms`, Device.info `mogbus_device_info`, Device.points `mogbus_device_point_at`, Device.actions `mogbus_device_action_at`, Device.set_action_param/get_action_param `mogbus_device_set_action_param`/`mogbus_device_get_action_param`, Context.serve
+`mogbus_device_set_access_hook`, Device.set_written_hook `mogbus_device_set_written_hook`, Device.add_function_code `mogbus_device_add_function_code`, Device.set_fault/clear_fault `mogbus_device_set_fault`/`mogbus_device_clear_fault`, Device.info `mogbus_device_info`, Device.points `mogbus_device_point_at`, Device.actions `mogbus_device_action_at`, Device.set_action_param/get_action_param `mogbus_device_set_action_param`/`mogbus_device_get_action_param`, Context.serve
 `mogbus_server_create`, Context.serve_config `mogbus_server_create_from_config`, Server.step/run/stop/close
 `mogbus_server_step/run/stop/close`, Server.metrics `mogbus_server_metrics`, Server.set_frame_hook `mogbus_server_set_frame_hook`, Server.set_connection_hook `mogbus_server_set_connection_hook`, probe `mogbus_probe`,
 Client `mogbus_client_*` (a Modbus master, independent of every Context), decode_frame `mogbus_decode_frame`, rtu_timing `mogbus_rtu_timing` and the set_log_* functions `mogbus_set_log_level/format/sink`.
@@ -1185,22 +1185,6 @@ class Device:
             raise _fail(self._ctx._h, result, "cannot clear the fault")
 
     @_locked
-    def add_forms(self, text: str) -> None:
-        """@brief Adds what config text describes to this device: points with `on-read`/`on-write` actions, machines, faults and the other items of a `(device ...)` body.
-
-        The text is read as data with the config parser, never evaluated, and means what it means in a
-        config file; top-level `(define-action ...)` forms are accepted too. `(unit-id ...)`,
-        `(any-unit ...)` and `(servers ...)` are rejected, and so is a `(fault ...)` of a kind the device
-        already has (use set_fault()). Forms before a failing one stay applied. Adding a machine restarts
-        the machines of the device.
-        @param text The forms, for example `"(holding 5 (static 0)) (machine m ...)"`.
-        @throws MogbusError If the text does not parse or is invalid (the message names the form), or the library was built without config support.
-        """
-        result = lib.mogbus_device_add_forms(self._live(), _text(text))
-        if result:
-            raise _fail(self._ctx._h, result, "cannot add the forms")
-
-    @_locked
     def add_server(self, server_id: str) -> None:
         """@brief Assigns this device to the server created with `ServerOptions(id=server_id)`.
 
@@ -2274,6 +2258,54 @@ class Context:
                 raise MogbusError(f"no remote named {name!r}", Status(code))
             return RemoteInfo._from_c(info)
 
+    def remote_write(self, name: str, space, address: int, value: int, unit: Optional[int] = None) -> None:
+        """@brief Queues a write of one coil (FC 05) or holding register (FC 06) of a remote; it is sent, not awaited.
+
+        The host counterpart of the `remote-write` statement: it never blocks, so a hook may call it (a
+        written hook that forwards a client write to the PLC). The writes of one remote are sent in the
+        order they were queued; the reply is only counted (remote()).
+        @param name Remote name.
+        @param space `"coil"` or `"holding"` (or a Space).
+        @param address Address on the remote, 0-65535.
+        @param value Coil: true or nonzero is on. Holding register: the raw value 0-65535.
+        @param unit Unit id 1-247 to address; None is the remote's own.
+        @throws MogbusError If the remote is unknown, an argument is invalid or its queue (16) is full.
+        """
+        sp = int(_coerce(Space, space, "space"))
+        with self._lock:
+            self._check_open()
+            code = lib.mogbus_remote_write(self._h, _text(name), _u(unit or 0, "unit", 248), sp,
+                                           _u(address, "address", 65536), _u(int(value), "value", 65536))
+            if code:
+                raise _fail(self._h, code, "cannot queue the remote write")
+
+    def remote_read(self, name: str, space, address: int, device: "Device", into_space, into_address: int,
+                    unit: Optional[int] = None) -> None:
+        """@brief Queues a read of one point of a remote; the reply is stored in a point of `device` when it arrives.
+
+        The host counterpart of the `remote-read` statement: it never blocks, so a hook may call it (an
+        access hook that refreshes a point from the PLC then answers with the previous reply). The reply
+        is stored on a later step like a host write: the point freezes as after a client write and no
+        hook runs. An exception, a timeout or a connection error stores nothing.
+        @param name Remote name.
+        @param space Table of the remote point.
+        @param address Address on the remote, 0-65535.
+        @param device Device of this context that receives the value.
+        @param into_space Table of the target point: a bit table for a bit, a register table for a register.
+        @param into_address First address of the target point (not a string).
+        @param unit Unit id 1-247 to address; None is the remote's own.
+        @throws MogbusError If the remote is unknown, an argument is invalid, the target point is missing or does not match, or the queue is full.
+        """
+        sp = int(_coerce(Space, space, "space"))
+        into = int(_coerce(Space, into_space, "space"))
+        with self._lock:
+            self._check_open()
+            code = lib.mogbus_remote_read(self._h, _text(name), _u(unit or 0, "unit", 248), sp,
+                                          _u(address, "address", 65536), device._live(), into,
+                                          _u(into_address, "address", 65536))
+            if code:
+                raise _fail(self._h, code, "cannot queue the remote read")
+
     def config_server_options(self) -> Optional[ServerOptions]:
         """@brief The `(server ...)` section of the loaded config as ServerOptions.
         @return The options, or None when no config is loaded.
@@ -3055,16 +3087,6 @@ class Client:
             i += 2 + raw[i + 1]
         return DeviceIdentification(level.value, objects)
 
-    def read_device_id(self, unit: Optional[int] = None, read_code: int = 1,
-                       object_id: int = 0) -> Dict[int, bytes]:
-        """@brief Reads device identification objects (function code 43, MEI type 14); the basic ones by default.
-        @param unit Unit id; the client's default when None.
-        @param read_code 1 basic (objects 0-2), 2 regular, 3 extended or 4 one object; see read_device_identification().
-        @param object_id First object to read.
-        @return The objects by id: 0 vendor name, 1 product code, 2 revision, then the others the code asks for.
-        """
-        return self.read_device_identification(read_code, object_id, unit).objects
-
     def read_exception_status(self, unit: Optional[int] = None) -> int:
         """@brief Reads the exception status byte (function code 07).
         @param unit Unit id; the client's default when None.
@@ -3391,16 +3413,6 @@ class AsyncClient:
         """
         return await self._call(self._client.read_write_registers, read_address, read_count,
                                 write_address, values, unit)
-
-    async def read_device_id(self, unit: Optional[int] = None, read_code: int = 1,
-                             object_id: int = 0) -> Dict[int, bytes]:
-        """@brief Reads device identification objects (function code 43), see Client.read_device_id().
-        @param unit Unit id; the client's default when None.
-        @param read_code 1 basic, 2 regular, 3 extended or 4 one object.
-        @param object_id First object to read.
-        @return The objects by id.
-        """
-        return await self._call(self._client.read_device_id, unit, read_code, object_id)
 
     async def read_device_identification(self, read_code: int = 1, object_id: int = 0,
                                          unit: Optional[int] = None) -> DeviceIdentification:

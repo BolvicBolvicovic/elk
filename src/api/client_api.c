@@ -7,17 +7,11 @@
 #include "client/client.h"
 #include "modbus/bytes.h"
 #include "modbus/mbap.h"
+#include "modbus/mei_canopen.h"
 #include "modbus/pdu.h"
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
-
-/* The public handle is the transport's client. */
-static client_t*
-impl(mogbus_client_t* c)
-{
-	return (client_t*)c;
-}
 
 mogbus_client_options_t
 mogbus_client_options_defaults(void)
@@ -62,43 +56,45 @@ mogbus_client_open(const mogbus_client_options_t* options, mogbus_client_t** out
 	o.tls_key_file    = options->tls_key_file;
 	o.tls_server_name = options->tls_server_name;
 	o.tls_verify      = options->tls_verify;
-	return client_new(&o, (client_t**)out);
+	return client_new(&o, out);
 }
 
 void
 mogbus_client_close(mogbus_client_t* client)
 {
-	client_free(impl(client));
+	client_free(client);
 }
 
 const char*
 mogbus_client_last_error(const mogbus_client_t* client)
 {
-	return client_error((const client_t*)client);
+	return client_error(client);
 }
 
 uint8_t
 mogbus_client_last_exception(const mogbus_client_t* client)
 {
-	return client_exception((const client_t*)client);
+	return client_exception(client);
 }
 
 mogbus_result_t
 mogbus_client_connect(mogbus_client_t* client)
 {
-	return client_connect(impl(client));
+	return client_connect(client);
 }
 
 /* Sends req and leaves the whole reply PDU (function code first) in reply. */
 static mogbus_result_t
 call(mogbus_client_t* client, u8 unit, const u8* req, u32 req_len, u8* reply, u32* reply_len)
 {
-	return client_request(impl(client), unit, req, req_len, reply, MODBUS_MAX_PDU, reply_len);
+	return client_request(client, unit, req, req_len, reply, MODBUS_MAX_PDU, reply_len);
 }
 
-/* A malformed or out-of-range call: the message goes to the client like any failure. */
-static mogbus_result_t __attribute__((format(printf, 2, 3)))
-reject(mogbus_client_t* client, const char* fmt, ...)
+/* Records the message on the client and returns `code`, so callers can `return fail(...)`:
+ * MOGBUS_ERR_INVALID for a malformed or out-of-range call, MOGBUS_ERR_FRAME for a reply that does
+ * not match the request or does not fit the caller's buffer. */
+static mogbus_result_t __attribute__((format(printf, 3, 4)))
+fail(mogbus_client_t* client, mogbus_result_t code, const char* fmt, ...)
 {
 	char		text[128];
 	va_list		ap;
@@ -106,30 +102,11 @@ reject(mogbus_client_t* client, const char* fmt, ...)
 	va_start(ap, fmt);
 	vsnprintf(text, sizeof(text), fmt, ap);
 	va_end(ap);
-	client_set_error(impl(client), "%s", text);
-	return MOGBUS_ERR_INVALID;
+	client_set_error(client, "%s", text);
+	return code;
 }
 
-/* A reply that parses but does not fit the caller's buffer. */
-static mogbus_result_t __attribute__((format(printf, 2, 3)))
-overflow(mogbus_client_t* client, const char* fmt, ...)
-{
-	char		text[128];
-	va_list		ap;
-
-	va_start(ap, fmt);
-	vsnprintf(text, sizeof(text), fmt, ap);
-	va_end(ap);
-	client_set_error(impl(client), "%s", text);
-	return MOGBUS_ERR_FRAME;
-}
-
-static mogbus_result_t
-bad_reply(mogbus_client_t* client, u8 fc)
-{
-	client_set_error(impl(client), "reply to function code 0x%02X does not match the request", fc);
-	return MOGBUS_ERR_FRAME;
-}
+#define BAD_REPLY	"reply to function code 0x%02X does not match the request"
 
 mogbus_result_t
 mogbus_client_request(mogbus_client_t* client, mogbus_request_t* request)
@@ -149,7 +126,7 @@ mogbus_client_request(mogbus_client_t* client, mogbus_request_t* request)
 	    request->data_len > sizeof(req) - 1 ||
 	    (request->data_len && !request->data) ||
 	    (request->reply_cap && !request->reply))
-		return reject(client, "a request needs a function code 1-127 and at most 252 data bytes");
+		return fail(client, MOGBUS_ERR_INVALID, "a request needs a function code 1-127 and at most 252 data bytes");
 	req[0] = request->function_code;
 	if (request->data_len)
 		memcpy(req + 1, request->data, request->data_len);
@@ -159,7 +136,7 @@ mogbus_client_request(mogbus_client_t* client, mogbus_request_t* request)
 	if (pdu_len == 0)
 		return MOGBUS_OK;	/* broadcast */
 	if (pdu_len - 1 > request->reply_cap)
-		return overflow(client, "reply of %u data bytes does not fit the %zu-byte buffer",
+		return fail(client, MOGBUS_ERR_FRAME, "reply of %u data bytes does not fit the %zu-byte buffer",
 				 pdu_len - 1, request->reply_cap);
 	if (pdu_len > 1)
 		memcpy(request->reply, pdu + 1, pdu_len - 1);
@@ -179,14 +156,14 @@ read_bits(mogbus_client_t* client, u8 fc, u8 unit, u16 address, u16 count, u8* v
 	if (!client)
 		return MOGBUS_ERR_INVALID;
 	if (unit == 0 || !values || count < 1 || count > MB_MAX_READ_BITS)
-		return reject(client, "read 1-%d bits from a unit other than 0 into a buffer", MB_MAX_READ_BITS);
+		return fail(client, MOGBUS_ERR_INVALID, "read 1-%d bits from a unit other than 0 into a buffer", MB_MAX_READ_BITS);
 	put_be16(req + 1, address);
 	put_be16(req + 3, count);
 	err = call(client, unit, req, sizeof(req), pdu, &pdu_len);
 	if (err != MOGBUS_OK)
 		return err;
 	if (pdu_len != 2 + bytes || pdu[1] != bytes)
-		return bad_reply(client, fc);
+		return fail(client, MOGBUS_ERR_FRAME, BAD_REPLY, fc);
 	for (u32 i = 0; i < count; i++)
 		values[i] = (pdu[2 + i / 8] >> (i % 8)) & 1;
 	return MOGBUS_OK;
@@ -203,7 +180,7 @@ read_registers(mogbus_client_t* client, u8 fc, u8 unit, u16 address, u16 count, 
 	if (!client)
 		return MOGBUS_ERR_INVALID;
 	if (unit == 0 || !values || count < 1 || count > MB_MAX_READ_REGISTERS)
-		return reject(client, "read 1-%d registers from a unit other than 0 into a buffer",
+		return fail(client, MOGBUS_ERR_INVALID, "read 1-%d registers from a unit other than 0 into a buffer",
 			      MB_MAX_READ_REGISTERS);
 	put_be16(req + 1, address);
 	put_be16(req + 3, count);
@@ -211,7 +188,7 @@ read_registers(mogbus_client_t* client, u8 fc, u8 unit, u16 address, u16 count, 
 	if (err != MOGBUS_OK)
 		return err;
 	if (pdu_len != 2u + 2u * count || pdu[1] != 2 * count)
-		return bad_reply(client, fc);
+		return fail(client, MOGBUS_ERR_FRAME, BAD_REPLY, fc);
 	for (u32 i = 0; i < count; i++)
 		values[i] = get_be16(pdu + 2 + 2 * i);
 	return MOGBUS_OK;
@@ -258,7 +235,7 @@ write_echo(mogbus_client_t* client, u8 unit, const u8* req, u32 req_len, u32 ech
 	if (err != MOGBUS_OK)
 		return err;
 	if (pdu_len != 0 && (pdu_len != echo_len || memcmp(pdu, req, echo_len) != 0))
-		return bad_reply(client, req[0]);
+		return fail(client, MOGBUS_ERR_FRAME, BAD_REPLY, req[0]);
 	return MOGBUS_OK;
 }
 
@@ -304,7 +281,7 @@ mogbus_client_write_coils(mogbus_client_t* client, uint8_t unit, uint16_t addres
 	if (!client)
 		return MOGBUS_ERR_INVALID;
 	if (!values || count < 1 || count > MB_MAX_WRITE_BITS)
-		return reject(client, "write 1-%d coils from a buffer", MB_MAX_WRITE_BITS);
+		return fail(client, MOGBUS_ERR_INVALID, "write 1-%d coils from a buffer", MB_MAX_WRITE_BITS);
 	put_be16(req + 1, address);
 	put_be16(req + 3, count);
 	req[5] = (u8)bytes;
@@ -323,7 +300,7 @@ mogbus_client_write_registers(mogbus_client_t* client, uint8_t unit, uint16_t ad
 	if (!client)
 		return MOGBUS_ERR_INVALID;
 	if (!values || count < 1 || count > MB_MAX_WRITE_REGISTERS)
-		return reject(client, "write 1-%d registers from a buffer", MB_MAX_WRITE_REGISTERS);
+		return fail(client, MOGBUS_ERR_INVALID, "write 1-%d registers from a buffer", MB_MAX_WRITE_REGISTERS);
 	put_be16(req + 1, address);
 	put_be16(req + 3, count);
 	req[5] = (u8)(2 * count);
@@ -351,7 +328,7 @@ mogbus_client_read_write_registers(mogbus_client_t* client, uint8_t unit, uint16
 	    read_count > MB_MAX_READ_REGISTERS ||
 	    write_count < 1 ||
 	    write_count > 121)
-		return reject(client, "read 1-%d and write 1-121 registers, from a unit other than 0, with buffers",
+		return fail(client, MOGBUS_ERR_INVALID, "read 1-%d and write 1-121 registers, from a unit other than 0, with buffers",
 			      MB_MAX_READ_REGISTERS);
 	put_be16(req + 1, read_address);
 	put_be16(req + 3, read_count);
@@ -364,16 +341,10 @@ mogbus_client_read_write_registers(mogbus_client_t* client, uint8_t unit, uint16
 	if (err != MOGBUS_OK)
 		return err;
 	if (pdu_len != 2u + 2u * read_count || pdu[1] != 2 * read_count)
-		return bad_reply(client, req[0]);
+		return fail(client, MOGBUS_ERR_FRAME, BAD_REPLY, req[0]);
 	for (u32 i = 0; i < read_count; i++)
 		read_values[i] = get_be16(pdu + 2 + 2 * i);
 	return MOGBUS_OK;
-}
-
-mogbus_result_t
-mogbus_client_read_device_id(mogbus_client_t* client, uint8_t unit, uint8_t* out, size_t cap, size_t* out_len)
-{
-	return mogbus_client_read_device_identification(client, unit, 1, 0, out, cap, out_len, NULL);
 }
 
 /* Walks `count` [id][length][value] objects at p; returns the bytes they take, or 0 when they do
@@ -407,12 +378,12 @@ mogbus_client_read_device_identification(mogbus_client_t* client, uint8_t unit, 
 	if (!client)
 		return MOGBUS_ERR_INVALID;
 	if (unit == 0 || !out_len || (cap && !out) || read_code < 1 || read_code > 4)
-		return reject(client, "read the device identification (code 1-4) from a unit other than 0 with a length");
+		return fail(client, MOGBUS_ERR_INVALID, "read the device identification (code 1-4) from a unit other than 0 with a length");
 
 	/* Every round returns at least one object and there are at most 256. */
 	for (u32 round = 0; round < 256; round++)
 	{
-		u8		req[4] = { FC_ENCAPSULATED_INTERFACE_TRANSPORT, 0x0E, read_code, next };
+		u8		req[4] = { FC_ENCAPSULATED_INTERFACE_TRANSPORT, MEI_TYPE_READ_DEVICE_ID, read_code, next };
 		u8		pdu[MODBUS_MAX_PDU];
 		u32		pdu_len = 0;
 		u8		last_id = 0;
@@ -423,22 +394,19 @@ mogbus_client_read_device_identification(mogbus_client_t* client, uint8_t unit, 
 			return err;
 		/* [2B][0E][code][conformity][more][next object][count] then the objects */
 		if (pdu_len < 7 ||
-		    pdu[1] != 0x0E ||
+		    pdu[1] != MEI_TYPE_READ_DEVICE_ID ||
 		    pdu[2] != read_code ||
 		    (pdu[4] != 0x00 && pdu[4] != 0xFF) ||
 		    pdu[6] == 0)
-			return bad_reply(client, req[0]);
+			return fail(client, MOGBUS_ERR_FRAME, BAD_REPLY, req[0]);
 		used = walk_objects(pdu + 7, pdu_len - 7, pdu[6], &last_id);
 		if (used == 0 ||
 		    used != pdu_len - 7 ||
 		    (pdu[4] == 0xFF && (read_code == 4 || pdu[5] <= last_id)))
-			return bad_reply(client, req[0]);
+			return fail(client, MOGBUS_ERR_FRAME, BAD_REPLY, req[0]);
 		if (total + used > cap)
-		{
-			client_set_error(impl(client), "the identification objects (%zu bytes) do not fit the %zu-byte buffer",
-					 total + used, cap);
-			return MOGBUS_ERR_FRAME;
-		}
+			return fail(client, MOGBUS_ERR_FRAME,
+				    "the identification objects (%zu bytes) do not fit the %zu-byte buffer", total + used, cap);
 		memcpy(out + total, pdu + 7, used);
 		total += used;
 		level  = pdu[3];
@@ -451,7 +419,7 @@ mogbus_client_read_device_identification(mogbus_client_t* client, uint8_t unit, 
 		}
 		next = pdu[5];
 	}
-	return bad_reply(client, FC_ENCAPSULATED_INTERFACE_TRANSPORT);
+	return fail(client, MOGBUS_ERR_FRAME, BAD_REPLY, FC_ENCAPSULATED_INTERFACE_TRANSPORT);
 }
 
 mogbus_result_t
@@ -465,12 +433,12 @@ mogbus_client_read_exception_status(mogbus_client_t* client, uint8_t unit, uint8
 	if (!client)
 		return MOGBUS_ERR_INVALID;
 	if (unit == 0 || !status)
-		return reject(client, "read the exception status of a unit other than 0 into a buffer");
+		return fail(client, MOGBUS_ERR_INVALID, "read the exception status of a unit other than 0 into a buffer");
 	err = call(client, unit, req, sizeof(req), pdu, &pdu_len);
 	if (err != MOGBUS_OK)
 		return err;
 	if (pdu_len != 2)
-		return bad_reply(client, req[0]);
+		return fail(client, MOGBUS_ERR_FRAME, BAD_REPLY, req[0]);
 	*status = pdu[1];
 	return MOGBUS_OK;
 }
@@ -492,7 +460,7 @@ mogbus_client_diagnostics(mogbus_client_t* client, uint8_t unit, uint16_t sub_fu
 	    (cap && !out) ||
 	    data_len > sizeof(req) - 3 ||
 	    (data_len && !data))
-		return reject(client, "send at most %zu data bytes with a reply length", sizeof(req) - 3);
+		return fail(client, MOGBUS_ERR_INVALID, "send at most %zu data bytes with a reply length", sizeof(req) - 3);
 	put_be16(req + 1, sub_function);
 	if (data_len)
 		memcpy(req + 3, data, data_len);
@@ -504,9 +472,9 @@ mogbus_client_diagnostics(mogbus_client_t* client, uint8_t unit, uint16_t sub_fu
 	if (pdu_len < 3 ||
 	    get_be16(pdu + 1) != sub_function ||
 	    (sub_function != 0 && pdu_len != 5))
-		return bad_reply(client, req[0]);
+		return fail(client, MOGBUS_ERR_FRAME, BAD_REPLY, req[0]);
 	if (pdu_len - 3 > cap)
-		return overflow(client, "reply of %u data bytes does not fit the %zu-byte buffer", pdu_len - 3, cap);
+		return fail(client, MOGBUS_ERR_FRAME, "reply of %u data bytes does not fit the %zu-byte buffer", pdu_len - 3, cap);
 	if (pdu_len > 3)
 		memcpy(out, pdu + 3, pdu_len - 3);
 	*out_len = pdu_len - 3;
@@ -525,12 +493,12 @@ mogbus_client_get_comm_event_counter(mogbus_client_t* client, uint8_t unit, uint
 	if (!client)
 		return MOGBUS_ERR_INVALID;
 	if (unit == 0 || !status || !event_count)
-		return reject(client, "read the event counter of a unit other than 0 into buffers");
+		return fail(client, MOGBUS_ERR_INVALID, "read the event counter of a unit other than 0 into buffers");
 	err = call(client, unit, req, sizeof(req), pdu, &pdu_len);
 	if (err != MOGBUS_OK)
 		return err;
 	if (pdu_len != 5)
-		return bad_reply(client, req[0]);
+		return fail(client, MOGBUS_ERR_FRAME, BAD_REPLY, req[0]);
 	*status      = get_be16(pdu + 1);
 	*event_count = get_be16(pdu + 3);
 	return MOGBUS_OK;
@@ -551,7 +519,7 @@ mogbus_client_get_comm_event_log(mogbus_client_t* client, uint8_t unit, uint16_t
 	if (!client)
 		return MOGBUS_ERR_INVALID;
 	if (unit == 0 || !status || !event_count || !message_count || !events_len || (cap && !events))
-		return reject(client, "read the event log of a unit other than 0 into buffers");
+		return fail(client, MOGBUS_ERR_INVALID, "read the event log of a unit other than 0 into buffers");
 	err = call(client, unit, req, sizeof(req), pdu, &pdu_len);
 	if (err != MOGBUS_OK)
 		return err;
@@ -560,9 +528,9 @@ mogbus_client_get_comm_event_log(mogbus_client_t* client, uint8_t unit, uint16_t
 	    pdu[1] < 6 ||
 	    pdu[1] > 6 + 64 ||
 	    pdu_len != 2u + pdu[1])
-		return bad_reply(client, req[0]);
+		return fail(client, MOGBUS_ERR_FRAME, BAD_REPLY, req[0]);
 	if (pdu[1] - 6u > cap)
-		return overflow(client, "the event log (%u bytes) does not fit the %zu-byte buffer", pdu[1] - 6u, cap);
+		return fail(client, MOGBUS_ERR_FRAME, "the event log (%u bytes) does not fit the %zu-byte buffer", pdu[1] - 6u, cap);
 	*status        = get_be16(pdu + 2);
 	*event_count   = get_be16(pdu + 4);
 	*message_count = get_be16(pdu + 6);
@@ -585,14 +553,14 @@ mogbus_client_report_server_id(mogbus_client_t* client, uint8_t unit, uint8_t* o
 	if (!client)
 		return MOGBUS_ERR_INVALID;
 	if (unit == 0 || !out_len || (cap && !out))
-		return reject(client, "read the server id of a unit other than 0 with a length");
+		return fail(client, MOGBUS_ERR_INVALID, "read the server id of a unit other than 0 with a length");
 	err = call(client, unit, req, sizeof(req), pdu, &pdu_len);
 	if (err != MOGBUS_OK)
 		return err;
 	if (pdu_len < 2 || pdu_len != 2u + pdu[1])
-		return bad_reply(client, req[0]);
+		return fail(client, MOGBUS_ERR_FRAME, BAD_REPLY, req[0]);
 	if (pdu[1] > cap)
-		return overflow(client, "the server id report (%u bytes) does not fit the %zu-byte buffer", pdu[1], cap);
+		return fail(client, MOGBUS_ERR_FRAME, "the server id report (%u bytes) does not fit the %zu-byte buffer", pdu[1], cap);
 	if (pdu[1])
 		memcpy(out, pdu + 2, pdu[1]);
 	*out_len = pdu[1];
@@ -622,12 +590,12 @@ mogbus_client_read_file_records(mogbus_client_t* client, uint8_t unit, const mog
 	if (!client)
 		return MOGBUS_ERR_INVALID;
 	if (unit == 0 || !records || count < 1 || count > 35)
-		return reject(client, "read 1-35 file records from a unit other than 0");
+		return fail(client, MOGBUS_ERR_INVALID, "read 1-35 file records from a unit other than 0");
 	for (size_t i = 0; i < count; i++)
 	{
 		if (!file_record_valid(&records[i]))
-			return reject(client, "file record %zu: file 1-65535, records 0-9999, length 1 or more, a buffer", i);
-		req[used] = 0x06;
+			return fail(client, MOGBUS_ERR_INVALID, "file record %zu: file 1-65535, records 0-9999, length 1 or more, a buffer", i);
+		req[used] = FILE_RECORD_REFERENCE;
 		put_be16(req + used + 1, records[i].file);
 		put_be16(req + used + 3, records[i].record);
 		put_be16(req + used + 5, records[i].length);
@@ -639,7 +607,7 @@ mogbus_client_read_file_records(mogbus_client_t* client, uint8_t unit, const mog
 		return err;
 	/* [14][data length] then per sub-request [1 + 2 x length][06][values] */
 	if (pdu_len < 2 || pdu_len != 2u + pdu[1])
-		return bad_reply(client, req[0]);
+		return fail(client, MOGBUS_ERR_FRAME, BAD_REPLY, req[0]);
 	used = 2;
 	for (size_t i = 0; i < count; i++)
 	{
@@ -647,14 +615,14 @@ mogbus_client_read_file_records(mogbus_client_t* client, uint8_t unit, const mog
 
 		if (used + 2 + bytes > pdu_len ||
 		    pdu[used] != 1 + bytes ||
-		    pdu[used + 1] != 0x06)
-			return bad_reply(client, req[0]);
+		    pdu[used + 1] != FILE_RECORD_REFERENCE)
+			return fail(client, MOGBUS_ERR_FRAME, BAD_REPLY, req[0]);
 		for (u32 v = 0; v < records[i].length; v++)
 			records[i].values[v] = get_be16(pdu + used + 2 + 2 * v);
 		used += 2 + bytes;
 	}
 	if (used != pdu_len)
-		return bad_reply(client, req[0]);
+		return fail(client, MOGBUS_ERR_FRAME, BAD_REPLY, req[0]);
 	return MOGBUS_OK;
 }
 
@@ -668,15 +636,15 @@ mogbus_client_write_file_records(mogbus_client_t* client, uint8_t unit, const mo
 	if (!client)
 		return MOGBUS_ERR_INVALID;
 	if (!records || count < 1)
-		return reject(client, "write at least one file record");
+		return fail(client, MOGBUS_ERR_INVALID, "write at least one file record");
 	for (size_t i = 0; i < count; i++)
 	{
 		if (!file_record_valid(&records[i]))
-			return reject(client, "file record %zu: file 1-65535, records 0-9999, length 1 or more, a buffer", i);
+			return fail(client, MOGBUS_ERR_INVALID, "file record %zu: file 1-65535, records 0-9999, length 1 or more, a buffer", i);
 		/* The request PDU holds 253 bytes: function code, byte count and at most 251 of records. */
 		if (used + 7 + 2u * records[i].length > sizeof(req))
-			return reject(client, "the file records do not fit one request (251 bytes)");
-		req[used] = 0x06;
+			return fail(client, MOGBUS_ERR_INVALID, "the file records do not fit one request (251 bytes)");
+		req[used] = FILE_RECORD_REFERENCE;
 		put_be16(req + used + 1, records[i].file);
 		put_be16(req + used + 3, records[i].record);
 		put_be16(req + used + 5, records[i].length);
@@ -703,21 +671,21 @@ mogbus_client_read_fifo(mogbus_client_t* client, uint8_t unit, uint16_t address,
 	if (!client)
 		return MOGBUS_ERR_INVALID;
 	if (unit == 0 || !count || (cap && !values))
-		return reject(client, "read a FIFO of a unit other than 0 with a count");
+		return fail(client, MOGBUS_ERR_INVALID, "read a FIFO of a unit other than 0 with a count");
 	put_be16(req + 1, address);
 	err = call(client, unit, req, sizeof(req), pdu, &pdu_len);
 	if (err != MOGBUS_OK)
 		return err;
 	/* [18][byte count 2][FIFO count 2][values], 31 at most */
 	if (pdu_len < 5)
-		return bad_reply(client, req[0]);
+		return fail(client, MOGBUS_ERR_FRAME, BAD_REPLY, req[0]);
 	n = get_be16(pdu + 3);
 	if (n > 31 ||
 	    get_be16(pdu + 1) != 2 + 2 * n ||
 	    pdu_len != 5 + 2 * n)
-		return bad_reply(client, req[0]);
+		return fail(client, MOGBUS_ERR_FRAME, BAD_REPLY, req[0]);
 	if (n > cap)
-		return overflow(client, "the FIFO holds %u values, more than the %zu-value buffer", n, cap);
+		return fail(client, MOGBUS_ERR_FRAME, "the FIFO holds %u values, more than the %zu-value buffer", n, cap);
 	for (u32 i = 0; i < n; i++)
 		values[i] = get_be16(pdu + 5 + 2 * i);
 	*count = n;
@@ -728,7 +696,7 @@ mogbus_result_t
 mogbus_client_canopen_request(mogbus_client_t* client, uint8_t unit, const uint8_t* request, size_t request_len,
 			      uint8_t* reply, size_t cap, size_t* reply_len)
 {
-	u8		req[MODBUS_MAX_PDU] = { FC_ENCAPSULATED_INTERFACE_TRANSPORT, 0x0D };
+	u8		req[MODBUS_MAX_PDU] = { FC_ENCAPSULATED_INTERFACE_TRANSPORT, MEI_TYPE_CANOPEN };
 	u8		pdu[MODBUS_MAX_PDU];
 	u32		pdu_len = 0;
 	mogbus_result_t	err;
@@ -742,7 +710,7 @@ mogbus_client_canopen_request(mogbus_client_t* client, uint8_t unit, const uint8
 	    request_len > sizeof(req) - 2 ||
 	    !reply_len ||
 	    (cap && !reply))
-		return reject(client, "send 1-%zu request bytes with a reply length", sizeof(req) - 2);
+		return fail(client, MOGBUS_ERR_INVALID, "send 1-%zu request bytes with a reply length", sizeof(req) - 2);
 	memcpy(req + 2, request, request_len);
 	err = call(client, unit, req, 2 + (u32)request_len, pdu, &pdu_len);
 	if (err == MOGBUS_ERR_EXCEPTION && pdu_len >= 2 && pdu_len - 1 <= cap)
@@ -755,10 +723,10 @@ mogbus_client_canopen_request(mogbus_client_t* client, uint8_t unit, const uint8
 	if (pdu_len == 0)
 		return MOGBUS_OK;	/* broadcast */
 	/* [2B][0D][control][00][network id][node][index 2][subindex][start 2][count 2][data] */
-	if (pdu_len < 12 || pdu[1] != 0x0D || pdu[2] != request[0])
-		return bad_reply(client, req[0]);
+	if (pdu_len < 12 || pdu[1] != MEI_TYPE_CANOPEN || pdu[2] != request[0])
+		return fail(client, MOGBUS_ERR_FRAME, BAD_REPLY, req[0]);
 	if (pdu_len - 2 > cap)
-		return overflow(client, "reply of %u bytes does not fit the %zu-byte buffer", pdu_len - 2, cap);
+		return fail(client, MOGBUS_ERR_FRAME, "reply of %u bytes does not fit the %zu-byte buffer", pdu_len - 2, cap);
 	memcpy(reply, pdu + 2, pdu_len - 2);
 	*reply_len = pdu_len - 2;
 	return MOGBUS_OK;

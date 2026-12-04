@@ -12,6 +12,7 @@
 #include "modbus/ascii.h"
 #include "modbus/bytes.h"
 #include "modbus/mbap.h"
+#include "modbus/pdu.h"
 #include "modbus/rtu.h"
 #include "net/net_tls.h"
 #include "os/os_socket.h"
@@ -55,8 +56,13 @@ enum
 	OP_RECV,
 };
 
-/** @brief One client: its arena (which holds this struct), settings, descriptor and receive buffer. */
-struct client_t
+/**
+ * @brief One client: its arena (which holds this struct), settings, descriptor and receive buffer.
+ *
+ * The tag is the public handle's (`mogbus_client_t` in include/mogbus.h), so a handle is a client
+ * without a cast.
+ */
+struct mogbus_client_t
 {
 	arena_t*	arena;
 	client_options_t o;
@@ -612,8 +618,8 @@ rtu_reply_len(const u8* buf, u32 len, u32* need)
 	if (len < 2)
 		return 0;
 	fc = buf[1];
-	if (fc == 0xAB)
-		return -1;	/* FC 43 extended failure: a variable length after the code */
+	if (fc == (FC_ENCAPSULATED_INTERFACE_TRANSPORT | 0x80))
+		return -1;	/* extended failure: a variable length after the code */
 	if (fc & 0x80)
 	{
 		*need = 5;
@@ -621,7 +627,7 @@ rtu_reply_len(const u8* buf, u32 len, u32* need)
 	}
 	switch (fc)
 	{
-		case 0x08:
+		case FC_DIAGNOSTICS:
 			/* sub-function 0 echoes data of any length */
 			if (len < 4)
 				return 0;
@@ -629,22 +635,33 @@ rtu_reply_len(const u8* buf, u32 len, u32* need)
 				return -1;
 			*need = 8;
 			return 1;
-		case 0x05: case 0x06: case 0x0B: case 0x0F: case 0x10:
+		case FC_WRITE_SINGLE_COIL:
+		case FC_WRITE_SINGLE_REGISTER:
+		case FC_GET_COM_EVENT_COUNTER:
+		case FC_WRITE_MULTIPLE_COILS:
+		case FC_WRITE_MULTIPLE_REGISTERS:
 			*need = 8;
 			return 1;
-		case 0x16:
+		case FC_MASK_WRITE_REGISTER:
 			*need = 10;
 			return 1;
-		case 0x07:
+		case FC_READ_EXCEPTION_STATUS:
 			*need = 5;
 			return 1;
-		case 0x01: case 0x02: case 0x03: case 0x04: case 0x0C: case 0x11:
-		case 0x14: case 0x15: case 0x17:
+		case FC_READ_COILS:
+		case FC_READ_DISCRETE_INPUTS:
+		case FC_READ_HOLDING_REGISTERS:
+		case FC_READ_INPUT_REGISTERS:
+		case FC_GET_COM_EVENT_LOG:
+		case FC_REPORT_SERVER_ID:
+		case FC_READ_FILE_RECORD:
+		case FC_WRITE_FILE_RECORD:
+		case FC_READ_WRITE_MULTIPLE_REGISTERS:
 			if (len < 3)
 				return 0;
 			*need = 5u + buf[2];
 			return 1;
-		case 0x18:
+		case FC_READ_FIFO_QUEUE:
 			if (len < 4)
 				return 0;
 			*need = 6u + get_be16(buf + 2);

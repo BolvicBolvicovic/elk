@@ -3,16 +3,11 @@
  * @brief Remotes of a context: queues, stepwise requests and delivery of replies.
  */
 #include "api/remote.h"
+#include "modbus/pdu.h"
 #include "os/os_time.h"
 #include "util/log.h"
 #include <stdio.h>
 #include <string.h>
-
-static remote_hub_t*
-hub_of(void* user)
-{
-	return user;
-}
 
 static void
 pump_one(remote_t* r, u64 now_ms);
@@ -44,7 +39,7 @@ enqueue(remote_hub_t* hub, u8 index, remote_request_t* req, u8 unit)
 }
 
 static bool
-op_write(void* user, u8 remote, u8 unit, space_kind_t space, u32 address, const val_t* value)
+op_write(remote_hub_t* hub, u8 remote, u8 unit, space_kind_t space, u32 address, const val_t* value)
 {
 	remote_request_t	req = { .write = true, .space = (u8)space, .pdu_len = 5 };
 	u16			raw;
@@ -53,19 +48,20 @@ op_write(void* user, u8 remote, u8 unit, space_kind_t space, u32 address, const 
 		raw = value->b ? 0xFF00 : 0x0000;
 	else
 		raw = (u16)((s64)(value->n < 0 ? value->n - 0.5 : value->n + 0.5) & 0xFFFF);
-	req.pdu[0] = space == SPACE_COIL ? 0x05 : 0x06;
+	req.pdu[0] = space == SPACE_COIL ? FC_WRITE_SINGLE_COIL : FC_WRITE_SINGLE_REGISTER;
 	req.pdu[1] = (u8)(address >> 8);
 	req.pdu[2] = (u8)address;
 	req.pdu[3] = (u8)(raw >> 8);
 	req.pdu[4] = (u8)raw;
-	return enqueue(hub_of(user), remote, &req, unit);
+	return enqueue(hub, remote, &req, unit);
 }
 
 static bool
-op_read(void* user, u8 remote, u8 unit, space_kind_t space, u32 address, const remote_dest_t* dest)
+op_read(remote_hub_t* hub, u8 remote, u8 unit, space_kind_t space, u32 address, const remote_dest_t* dest)
 {
 	static const u8		codes[SPACE_COUNT] = {
-		[SPACE_COIL] = 0x01, [SPACE_DISCRETE] = 0x02, [SPACE_INPUT] = 0x04, [SPACE_HOLDING] = 0x03,
+		[SPACE_COIL]    = FC_READ_COILS,            [SPACE_DISCRETE] = FC_READ_DISCRETE_INPUTS,
+		[SPACE_INPUT]   = FC_READ_INPUT_REGISTERS,  [SPACE_HOLDING]  = FC_READ_HOLDING_REGISTERS,
 	};
 	remote_request_t	req = { .write = false, .space = (u8)space, .pdu_len = 5, .dest = *dest };
 
@@ -74,21 +70,18 @@ op_read(void* user, u8 remote, u8 unit, space_kind_t space, u32 address, const r
 	req.pdu[2] = (u8)address;
 	req.pdu[3] = 0;
 	req.pdu[4] = 1;
-	return enqueue(hub_of(user), remote, &req, unit);
+	return enqueue(hub, remote, &req, unit);
 }
 
 static bool
-op_ok(void* user, u8 remote)
+op_ok(remote_hub_t* hub, u8 remote)
 {
-	remote_hub_t* hub = hub_of(user);
-
 	return remote < hub->count && hub->remotes[remote]->ok;
 }
 
 static f64
-op_age_ms(void* user, u8 remote, u64 now_ms)
+op_age_ms(remote_hub_t* hub, u8 remote, u64 now_ms)
 {
-	remote_hub_t*	hub = hub_of(user);
 	remote_t*	r   = remote < hub->count ? hub->remotes[remote] : NULL;
 
 	if (!r || !r->ever)
@@ -100,7 +93,7 @@ void
 remote_hub_init(remote_hub_t* hub)
 {
 	memset(hub, 0, sizeof(*hub));
-	hub->ops = (remote_ops_t){ .user = hub, .write = op_write, .read = op_read, .ok = op_ok,
+	hub->ops = (remote_ops_t){ .hub = hub, .write = op_write, .read = op_read, .ok = op_ok,
 				   .age_ms = op_age_ms };
 }
 
@@ -273,9 +266,8 @@ remote_hub_pump(remote_hub_t* hub, u64 now_ms)
 }
 
 static u32
-wait_gather(void* user, os_wait_entry_t* out, u32 cap, u64 now_ms, int* timeout_ms)
+wait_gather(remote_hub_t* hub, os_wait_entry_t* out, u32 cap, u64 now_ms, int* timeout_ms)
 {
-	remote_hub_t*	hub = hub_of(user);
 	u32		n   = 0;
 
 	remote_hub_pump(hub, now_ms);
@@ -299,15 +291,14 @@ wait_gather(void* user, os_wait_entry_t* out, u32 cap, u64 now_ms, int* timeout_
 }
 
 static void
-wait_ready(void* user, u64 now_ms)
+wait_ready(remote_hub_t* hub, u64 now_ms)
 {
-	remote_hub_pump(hub_of(user), now_ms);
+	remote_hub_pump(hub, now_ms);
 }
 
 static u32
-wait_remotes(void* user, net_remote_stat_t* out, u32 cap, u64 now_ms)
+wait_remotes(remote_hub_t* hub, net_remote_stat_t* out, u32 cap, u64 now_ms)
 {
-	remote_hub_t*	hub = hub_of(user);
 	u32		n   = hub->count < cap ? hub->count : cap;
 
 	for (u32 i = 0; i < n; i++)
@@ -333,6 +324,6 @@ wait_remotes(void* user, net_remote_stat_t* out, u32 cap, u64 now_ms)
 net_wait_hook_t
 remote_hub_wait_hook(remote_hub_t* hub)
 {
-	return (net_wait_hook_t){ .user = hub, .gather = wait_gather, .ready = wait_ready,
+	return (net_wait_hook_t){ .hub = hub, .gather = wait_gather, .ready = wait_ready,
 				  .remotes = wait_remotes };
 }

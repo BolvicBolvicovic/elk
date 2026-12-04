@@ -787,7 +787,7 @@ machine_exec_statements(device_t* dev, const machine_stmt_t* statements, const e
 			};
 
 			if (dev->remote_ops)
-				(void)dev->remote_ops->read(dev->remote_ops->user, stmt->remote, stmt->remote_unit,
+				(void)dev->remote_ops->read(dev->remote_ops->hub, stmt->remote, stmt->remote_unit,
 							    (space_kind_t)stmt->remote_space,
 							    stmt->remote_address, &dest);
 			continue;
@@ -804,7 +804,7 @@ machine_exec_statements(device_t* dev, const machine_stmt_t* statements, const e
 				return false;
 			}
 			if (dev->remote_ops)
-				(void)dev->remote_ops->write(dev->remote_ops->user, stmt->remote, stmt->remote_unit,
+				(void)dev->remote_ops->write(dev->remote_ops->hub, stmt->remote, stmt->remote_unit,
 							     (space_kind_t)stmt->remote_space,
 							     stmt->remote_address, &value);
 			continue;

@@ -234,9 +234,8 @@ and \ref mogbus::core::Device::info "Device.info()".
 A program does not have to build a device by hand: @ref mogbus_load_config "mogbus_load_config()" and
 \ref mogbus::core::Context::load_config "Context.load_config()" add the devices of a config file to a
 context. The next steps do this with `station.scm`, so the programs stay short. The host side
-(`set_value`, hooks) works on the devices it loads, and config text can be added to a device that was
-built in code with @ref mogbus_device_add_forms "mogbus_device_add_forms()" (Python
-\ref mogbus::core::Device::add_forms "Device.add_forms()"); step 3 does it for machines.
+(`set_value`, hooks) works on the devices it loads as on the devices it builds; step 3 shows how a
+program does with a hook what the machines of a config do.
 
 More on the API side: [points in C](../library/library-device.md), [points in Python](../python/python-device.md).
 

@@ -113,15 +113,4 @@ struct config_t
 bool	config_load(arena_t* persistent, arena_t* scratch, const char* text,
 		    const char (*known)[REMOTE_NAME_MAX], u32 known_count, config_t* out);
 
-/**
- * @brief Reads config text and adds its device forms to an existing device (see
- *        config_device_add_forms()).
- *
- * `text` is read as data, never evaluated. `known` holds the `known_count` names of the context's
- * remotes in index order, which actions of the forms may name. On failure returns false and leaves
- * the message in out->error; nothing else of `out` is used.
- */
-bool	config_add_forms(arena_t* scratch, const char* text, const char (*known)[REMOTE_NAME_MAX],
-			 u32 known_count, device_t* dev, config_t* out);
-
 #endif

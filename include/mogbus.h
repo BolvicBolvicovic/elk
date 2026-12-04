@@ -418,9 +418,10 @@ struct mogbus_point_t
  * @brief Adds an empty device to the context.
  *
  * Points support static values, ramps, sine waves, lags, noise, degradation and wall-clock fields;
- * faults come from mogbus_device_set_fault(). Machines and point actions come from config text
- * (mogbus_device_add_forms()); code-built and loaded devices can be mixed in one context, which holds
- * up to MOGBUS_MAX_DEVICES devices.
+ * faults come from mogbus_device_set_fault(). Machines and point actions are config forms
+ * (mogbus_load_config()); a program gets the same effects with hooks (mogbus_device_set_access_hook(),
+ * mogbus_device_set_written_hook()) and its own step loop. Code-built and loaded devices can be mixed
+ * in one context, which holds up to MOGBUS_MAX_DEVICES devices.
  *
  * @param ctx Context.
  * @param unit_id Modbus unit id. Two devices may share one only when they are assigned to
@@ -547,8 +548,7 @@ MOGBUS_API mogbus_fault_t	mogbus_fault_defaults(mogbus_fault_kind_t kind);
  * mogbus_fault_kind_t and only those configured on the device itself are listed. A fault fires
  * on `percent` of the responses, or by a fixed schedule when `scheduled` is set (percent is
  * then meaningless). delay_ms is set for MOGBUS_FAULT_DELAY and code for
- * MOGBUS_FAULT_EXCEPTION. Faults come from a config (mogbus_load_config(), mogbus_device_add_forms())
- * or from mogbus_device_set_fault(). User-defined function codes come from the config or from
+ * MOGBUS_FAULT_EXCEPTION. Faults come from a config (mogbus_load_config()) or from mogbus_device_set_fault(). User-defined function codes come from the config or from
  * mogbus_device_add_function_code(); the latter are listed with an empty name.
  */
 struct mogbus_device_info_t
@@ -693,33 +693,6 @@ MOGBUS_API mogbus_result_t	mogbus_device_set_fault(mogbus_device_t* dev, mogbus_
  *         device or kind.
  */
 MOGBUS_API mogbus_result_t	mogbus_device_clear_fault(mogbus_device_t* dev, mogbus_fault_kind_t kind);
-
-/**
- * @brief Adds what config text describes to an existing device.
- *
- * @p text holds the forms that go inside a `(device ...)` body, for example points with
- * `on-read`/`on-write` actions, `(machine ...)`, `(fault ...)`, `(file ...)`, `(function-code ...)`,
- * and top-level `(define-action ...)` forms that those points use. It is read as data with the same
- * parser as a config file (never evaluated) and means the same as it does there. The device already
- * has its unit id, name and servers, so `(unit-id ...)`, `(any-unit ...)` and `(servers ...)` are
- * rejected; use mogbus_add_device(), mogbus_device_set_any_unit() and mogbus_device_add_server().
- * A `(fault ...)` of a kind the device already has is rejected, use mogbus_device_set_fault() to
- * replace one.
- *
- * Forms are applied in order. If one fails, the forms before it stay applied (the device is not
- * rolled back) and the points of the failing form are not added. Adding a `(machine ...)` restarts
- * all machines of the device at their initial state (the seed of earlier machines is kept, otherwise
- * it is 0). The points a machine or action names must exist when the text is added (points of
- * earlier calls count).
- *
- * @param dev Device.
- * @param text Config forms as NUL-terminated text.
- * @return MOGBUS_OK, MOGBUS_ERR_INVALID for a NULL argument, MOGBUS_ERR_CONFIG for text that does
- *         not parse or is invalid (the message names the form), MOGBUS_ERR_NOMEM, or
- *         MOGBUS_ERR_UNSUPPORTED when the library was built without config support
- *         (`WITH_CONFIG=0`). The message is in mogbus_last_error() of the device's context.
- */
-MOGBUS_API mogbus_result_t	mogbus_device_add_forms(mogbus_device_t* dev, const char* text);
 
 /**
  * @brief Describes the point at an index of the device's points, in definition order.
@@ -1830,8 +1803,9 @@ struct mogbus_remote_info_t
 /**
  * @brief Declares a remote: a real PLC the context is the master of (the `(remote ...)` form of a config).
  *
- * Point actions and machines then reach it with `remote-write`, `remote-read`, `remote-ok?` and
- * `remote-age-ms` (config files, or forms added with mogbus_device_add_forms()). Requests are
+ * Point actions and machines of a config then reach it with `remote-write`, `remote-read`,
+ * `remote-ok?` and `remote-age-ms`; a program queues the same requests with mogbus_remote_write()
+ * and mogbus_remote_read() (from a hook too) and reads the state with mogbus_remote_info(). Requests are
  * queued (16 per remote), sent one at a time and completed on later steps of the context's wait
  * loop: nothing ever blocks a server. The client connects lazily and reconnects after a failure.
  *
@@ -1878,6 +1852,51 @@ MOGBUS_API mogbus_result_t	mogbus_remote_info(const mogbus_t* ctx, const char* n
  */
 MOGBUS_API mogbus_result_t	mogbus_remote_info_at(const mogbus_t* ctx, size_t index,
 						      mogbus_remote_info_t* out);
+
+/**
+ * @brief Queues a write of one coil (FC 05) or holding register (FC 06) of a remote; it is sent, not awaited.
+ *
+ * The host counterpart of the `remote-write` statement: it never blocks, so a hook may call it
+ * (for example a written hook that forwards a client write to the PLC). The writes of one remote
+ * are sent in the order they were queued; the reply is only counted (mogbus_remote_info()).
+ *
+ * @param ctx Context.
+ * @param name Remote name.
+ * @param unit Unit id to address, 1-247, or 0 for the remote's own unit id.
+ * @param space MOGBUS_COIL or MOGBUS_HOLDING.
+ * @param address Address on the remote, 0-65535.
+ * @param value Coil: nonzero is on. Holding register: the raw 16-bit value.
+ * @return MOGBUS_OK, or MOGBUS_ERR_INVALID for an unknown remote, a bad argument or a full queue
+ *         (16 requests; the request is dropped and counted). The message is in mogbus_last_error().
+ */
+MOGBUS_API mogbus_result_t	mogbus_remote_write(mogbus_t* ctx, const char* name, uint8_t unit,
+						    mogbus_space_t space, uint32_t address, uint16_t value);
+
+/**
+ * @brief Queues a read of one point of a remote; the reply is stored in a point of a device when it arrives.
+ *
+ * The host counterpart of the `remote-read` statement: it never blocks, so a hook may call it (an
+ * access hook that refreshes a point from the PLC then answers with the previous reply). The reply
+ * arrives on a later step of the context and is stored like a host write: the point freezes as
+ * after a client write (a ramp or other behaviour stops) and no hook runs. A reply that is an exception, a timeout or a
+ * connection error stores nothing.
+ *
+ * @param ctx Context.
+ * @param name Remote name.
+ * @param unit Unit id to address, 1-247, or 0 for the remote's own unit id.
+ * @param space Table of the remote point.
+ * @param address Address on the remote, 0-65535.
+ * @param dev Device of @p ctx that receives the value.
+ * @param into_space Table of the target point: a coil or discrete input for a bit, a register for
+ *        a register.
+ * @param into_address First address of the target point (not a string).
+ * @return MOGBUS_OK, or MOGBUS_ERR_INVALID for an unknown remote, a bad argument, a missing or
+ *         mismatched target point or a full queue. The message is in mogbus_last_error().
+ */
+MOGBUS_API mogbus_result_t	mogbus_remote_read(mogbus_t* ctx, const char* name, uint8_t unit,
+						   mogbus_space_t space, uint32_t address,
+						   mogbus_device_t* dev, mogbus_space_t into_space,
+						   uint32_t into_address);
 
 /* ---- Logging (process-wide) ---- */
 
@@ -2204,24 +2223,6 @@ MOGBUS_API mogbus_result_t	mogbus_client_read_write_registers(mogbus_client_t* c
 								   uint16_t read_address, uint16_t read_count,
 								   uint16_t* read_values, uint16_t write_address,
 								   uint16_t write_count, const uint16_t* write_values);
-
-/**
- * @brief Reads the basic device identification objects (function code 43, MEI type 14).
- *
- * The objects (vendor name, product code, revision: ids 0-2) are returned as the server sent
- * them, a list of [id][length][value bytes] triples. This is
- * mogbus_client_read_device_identification() with read code 1 and object 0: replies that do not
- * fit one PDU are followed up.
- *
- * @param client Client.
- * @param unit Unit id.
- * @param out Receives the object list.
- * @param cap Size of @p out; 252 is always enough.
- * @param out_len Receives the bytes written to @p out.
- * @return MOGBUS_OK or an error as for mogbus_client_request().
- */
-MOGBUS_API mogbus_result_t	mogbus_client_read_device_id(mogbus_client_t* client, uint8_t unit, uint8_t* out,
-							     size_t cap, size_t* out_len);
 
 /**
  * @brief Reads device identification objects (function code 43, MEI type 14), following up a

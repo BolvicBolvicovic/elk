@@ -272,7 +272,7 @@ list_remotes(const net_obs_t* obs, char* out, u32 cap)
 {
 	net_remote_stat_t	stats[NET_OBS_REMOTES_MAX];
 	u32			n = obs->wait_hook.remotes ?
-				    obs->wait_hook.remotes(obs->wait_hook.user, stats, NET_OBS_REMOTES_MAX,
+				    obs->wait_hook.remotes(obs->wait_hook.hub, stats, NET_OBS_REMOTES_MAX,
 							   os_now_ms()) : 0;
 	u32			used = 0;
 

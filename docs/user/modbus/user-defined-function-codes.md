@@ -42,7 +42,7 @@ None: any code that is not built in gets exception 01.
   `exception`, `corrupt`, `disconnect` and `restart` apply. `sensor-disconnect` affects only
   function codes 02 and 04.
 - A user-defined code changes no device state: `(registers ...)` only reads.
-- The `(on ...)` patterns are config text: from C and Python add a `(function-code ...)` form with `mogbus_device_add_forms()` / `Device.add_forms()`. A host program can also define a code answered by a callback instead (below). `mogbus_device_info()` lists both kinds.
+- The `(on ...)` patterns are config text; a C or Python program defines a code answered by a callback instead (below). `mogbus_device_info()` lists both kinds.
 
 ### Programmable from C and Python
 

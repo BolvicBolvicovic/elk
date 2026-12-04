@@ -259,7 +259,7 @@ test_hook(void* user, mogbus_device_t* dev, const mogbus_access_t* a)
 static uint32_t
 hook_pdu(mogbus_device_t* dev, const u8* req, u32 len, u8* resp)
 {
-	return modbus_handle_pdu((device_t*)dev, 0, req, len, resp);
+	return modbus_handle_pdu(dev, 0, req, len, resp);
 }
 
 static mogbus_device_t*
@@ -556,7 +556,7 @@ TEST(ApiWrittenHookRunsOncePerDeviceOnBroadcastExecute)
 	mogbus_device_t* b = NULL;
 	mogbus_add_device(ctx, 2, "b", &b);
 	mogbus_point_t	p = holding(0, 0);
-	device_t*	devices[2] = { (device_t*)a, (device_t*)b };
+	device_t*	devices[2] = { a, b };
 	rtu_framer_t	framer;
 	rng_t		rng;
 	rtu_framer_ctx_t fctx = { .devices = devices, .device_count = 2, .rng = &rng, .broadcast_execute = true };
@@ -2052,7 +2052,7 @@ TEST(ApiFunctionCodeAnswersWithTheCallbackReply)
 	ASSERT_EQ(hook_pdu(dev, req, sizeof(req), resp) == 5 && resp[4] == 9);
 	ASSERT_EQ(mogbus_device_info(dev, &info));
 	ASSERT_EQ(info.custom_fc_count == 1 && info.custom_fcs[0].code == 0x41 && info.custom_fcs[0].name[0] == 0);
-	ASSERT_EQ(((device_t*)dev)->message_count == 2 && ((device_t*)dev)->com_event_count == 2);
+	ASSERT_EQ(dev->message_count == 2 && dev->com_event_count == 2);
 }
 
 TEST(ApiFunctionCodeExceptionNoResponseAndBrokenCallbacks)
@@ -2070,7 +2070,7 @@ TEST(ApiFunctionCodeExceptionNoResponseAndBrokenCallbacks)
 
 	ASSERT_EQ(hook_pdu(dev, exc, sizeof(exc), resp), 2);
 	ASSERT_EQ(resp[0] == 0xC1 && resp[1] == 6);
-	ASSERT_EQ(((device_t*)dev)->diag_exception_count, 1);
+	ASSERT_EQ(dev->diag_exception_count, 1);
 	ASSERT_EQ(hook_pdu(dev, silent, sizeof(silent), resp), 0);
 	ASSERT_EQ(hook_pdu(dev, full, sizeof(full), resp), MODBUS_MAX_PDU);
 	ASSERT_EQ(resp[0] == 0x41 && resp[1] == 0xAB && resp[252] == 0xAB);
@@ -2136,9 +2136,9 @@ TEST(ApiFunctionCodeConflictsWithConfigAndSharesFaultsAndListenOnly)
 	ASSERT_EQ(info.custom_fcs[0].code == 66 && strcmp(info.custom_fcs[0].name, "cfg") == 0);
 	ASSERT_EQ(info.custom_fcs[1].code == 0x41 && info.custom_fcs[1].name[0] == 0);
 	rng_seed(&rng, 1);
-	ASSERT_EQ(modbus_handle_request((device_t*)dev, &rng, 0, req, sizeof(req), resp, &decision) > 0);
+	ASSERT_EQ(modbus_handle_request(dev, &rng, 0, req, sizeof(req), resp, &decision) > 0);
 	ASSERT_EQ(decision.exception_code, 6);	/* the fault still replaces the answer */
-	ASSERT_EQ(modbus_handle_request((device_t*)dev, &rng, 0, cfg, sizeof(cfg), resp, &decision),
+	ASSERT_EQ(modbus_handle_request(dev, &rng, 0, cfg, sizeof(cfg), resp, &decision),
 		  2);
 	ASSERT_EQ(decision.exception_code, 6);
 	/* listen-only: no call, no response */
@@ -2146,8 +2146,8 @@ TEST(ApiFunctionCodeConflictsWithConfigAndSharesFaultsAndListenOnly)
 		const u8 listen[] = { 0x08, 0x00, 0x04, 0x00, 0x00 };
 		int	 before   = fn_log.calls;
 
-		ASSERT_EQ(modbus_handle_pdu((device_t*)dev, 0, listen, sizeof(listen), resp), 0);
-		ASSERT_EQ(modbus_handle_pdu((device_t*)dev, 0, req, sizeof(req), resp), 0);
+		ASSERT_EQ(modbus_handle_pdu(dev, 0, listen, sizeof(listen), resp), 0);
+		ASSERT_EQ(modbus_handle_pdu(dev, 0, req, sizeof(req), resp), 0);
 		ASSERT_EQ(fn_log.calls, before);
 	}
 }
