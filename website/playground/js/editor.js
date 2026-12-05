@@ -22,27 +22,89 @@ function info(item) {
 
 const option = (item, extra = {}) => ({ label: item.label, type: item.type ?? 'keyword', detail: item.detail, info: info(item), ...extra });
 
-// Scheme: the keys valid inside the form around the cursor ("(ramp" inside "(holding ...)").
-function schemeSource(ctx) {
-	const word = ctx.matchBefore(/\([a-z0-9-]*/);
-	if (!word || (word.from === word.to && !ctx.explicit)) return null;
+// Scheme scanner over the text before the cursor: the stack of open forms, each with the names it
+// declares (`(var n 0)`, `(param n 0)`, the states of a machine) and the number of arguments seen
+// so far, and whether the end falls inside a string or a comment.
+const SCOPES = ['machine', 'define-action', 'on-read', 'on-write'];
+const ATOM = /[^\s()";]+/y;
+
+function schemeScan(text) {
 	const forms = [];
-	const text = ctx.state.doc.sliceString(0, word.from);
+	let inside = null;
 	for (let i = 0; i < text.length; i++) {
+		const top = forms.at(-1);
 		switch (text[i]) {
 		case ';': {
 			const end = text.indexOf('\n', i);
+			if (end < 0) inside = 'comment';
 			i = end < 0 ? text.length : end;
 		} break;
 		case '"': {
 			while (++i < text.length && text[i] !== '"') {
 				if (text[i] === '\\') i++;
 			}
+			if (i >= text.length) inside = 'string';
 		} break;
-		case '(': forms.push(/^\(([a-z0-9-]*)/.exec(text.slice(i, i + 64))[1]); break;
+		case '(': {
+			const m = /^\(([a-z0-9-]*)(?:[ \t\r\n]+([a-z][a-z0-9-]*))?/.exec(text.slice(i, i + 96));
+			if (top) top.args++;
+			if (top && SCOPES.includes(top.head) && m[2] && (m[1] === 'var' || m[1] === 'param')) top.names.push({ name: m[2], kind: m[1] });
+			if (top?.head === 'machine' && m[1] === 'state' && m[2]) top.states.push(m[2]);
+			forms.push({ head: m[1], name: m[2], parent: top?.head, args: 0, names: [], states: [] });
+			i += m[1].length;
+		} break;
 		case ')': forms.pop(); break;
+		default: {
+			if (/\s/.test(text[i])) break;
+			ATOM.lastIndex = i;
+			ATOM.exec(text);
+			i = ATOM.lastIndex - 1;
+			if (top) top.args++;
+		}
 		}
 	}
+	return { forms, inside };
+}
+
+// The user-defined names visible in the innermost form: variables and params of the enclosing
+// machine, action or inline body, `self`, and (where a state is expected) the machine's states.
+function schemeNames(forms) {
+	const top = forms.at(-1);
+	const label = (f) => `(${f.head}${f.name ? ` ${f.name}` : ' ...'})`;
+	switch (top?.head) {
+	case undefined: case 'var': case 'param': case 'machine': case 'define-action': case 'state': return [];
+	case 'initial': case 'transition': {
+		const machine = forms.findLast((f) => f.head === 'machine');
+		if (!machine || top.args >= (top.head === 'initial' ? 1 : 2)) return [];
+		return machine.states.map((name) => ({ label: name, type: 'constant', detail: `state of ${label(machine)}` }));
+	}
+	default: {
+		const out = [];
+		for (const f of forms.filter((f) => SCOPES.includes(f.head))) {
+			for (const n of f.names) out.push({ label: n.name, type: 'variable', detail: `${n.kind} ${n.kind === 'var' ? 'in' : 'of'} ${label(f)}` });
+			if (f.head !== 'machine' && f.parent !== 'machine') out.push({ label: 'self', type: 'variable', detail: `the point of ${label(f)}` });
+		}
+		return out;
+	}
+	}
+}
+
+// Scheme: the keys valid inside the form around the cursor ("(ramp" inside "(holding ...)"), and
+// on a bare symbol the user-defined names in scope.
+function schemeSource(ctx) {
+	const word = ctx.matchBefore(/\([a-z0-9-]*/);
+	if (!word) {
+		const sym = ctx.matchBefore(/[^\s()";]+/);
+		if (!sym && !ctx.explicit) return null;
+		const from = sym ? sym.from : ctx.pos;
+		const { forms, inside } = schemeScan(ctx.state.doc.sliceString(0, from));
+		if (inside) return null;
+		const seen = new Set();
+		const options = schemeNames(forms).filter((o) => !seen.has(o.label) && seen.add(o.label));
+		return options.length ? { from, options, validFor: /^[^\s()";]*$/ } : null;
+	}
+	if (word.from === word.to && !ctx.explicit) return null;
+	const forms = schemeScan(ctx.state.doc.sliceString(0, word.from)).forms.map((f) => f.head);
 	const parent = forms.at(-1) ?? '';
 	const seen = new Set();
 	const options = data.scheme.filter((k) => k.parents.includes(parent) && !seen.has(k.label) && seen.add(k.label))
