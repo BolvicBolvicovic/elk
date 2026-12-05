@@ -20,24 +20,29 @@ The start-up summary (and `--check=verbose`) prints the address, for example
 
 ## Using it
 
-The page has a device selector at the top, a `Table`/`Plot` switch, a refresh control and a faults
-panel. Everything it does goes through the [control API](api/control-api.md).
+The page opens on the overview, a graph of what runs. Each device has its own page with a
+`Table`/`Plot` switch, a refresh control, a write form and a faults panel. Everything the UI does
+goes through the [control API](api/control-api.md).
 
-### Pick a device
+### Pick a page
 
-The selector lists the configured devices. Switching device reloads the list and clears the plot
-selection, which belongs to the device.
+The **Show** selector at the top lists the overview and the configured devices. A device page has
+its own address, `#device/UNIT` (for example `http://127.0.0.1:9102/#device/1`), so it can be
+bookmarked and the browser's back button returns to the overview. Opening another device clears
+the plot selection, which belongs to the device.
 
 ### See what runs
 
-The **What runs** card draws the server as a graph, the same one as the
+The overview draws the server as a graph, the same one as the
 [playground](../playground.md): the connected Modbus clients, this server (its transport, open
 connections and answered requests), its devices (unit id and points per table) and the context's
 [remotes](../config/remote/index.md) (sent, ok and failed requests, the last error). A line goes from
 the clients to the server and from the server to each device; it lights up while requests come in.
-A remote that has not replied is marked. **show** on a device selects it. The graph reads
+A remote that has not replied is marked. A click on a device card (or its **open** button) opens
+that device's page. While the overview is shown, the graph reads
 [List devices](api/api-list-devices.md), [List remotes](api/api-list-remotes.md) and the
-[metrics](metrics/metrics.md) every second, and stops with **Pause**.
+[metrics](metrics/metrics.md) every second; it stops with **Pause**. A device page reads only its
+own points.
 
 ### Browse points
 

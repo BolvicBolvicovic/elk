@@ -1,6 +1,7 @@
-/* Wiring: connects the modules through their hooks, owns the header controls (device selector, Pause,
-   Refresh now), the table and view tabs and the device tiles, then loads the device list. Exports
-   nothing. */
+/* Wiring: connects the modules through their hooks, owns the pages (the overview on an empty hash,
+   a device on #device/UNIT, so the back button and links work), the header controls (page selector,
+   Pause, Refresh now), the table and view tabs and the device tiles, then loads the device list.
+   Exports nothing. */
 (function (dom, api, codec, session, table, plot, plotAdd, faults, actions, writer, overview, poll) {
   var $ = dom.$, el = dom.el, devices = [];
 
@@ -40,12 +41,7 @@
   plotAdd.init();
   faults.init();
   writer.init({ refresh: poll.refresh });
-  overview.init({
-    select: function (unit) {
-      $("device").value = String(unit);
-      $("device").dispatchEvent(new Event("change"));
-    },
-  });
+  overview.init({ select: function (unit) { location.hash = "#device/" + unit; } });
   poll.init();
 
   $("pause").addEventListener("click", function () {
@@ -56,17 +52,36 @@
     plot.freeze();
   });
   $("refresh").addEventListener("click", poll.refresh);
+  /* Shows the page the hash names; an unknown device falls back to the overview. */
+  function route() {
+    var m = /^#device\/(\d+)$/.exec(location.hash);
+    var unit = m && devices.some(function (d) { return String(d.unit) === m[1]; }) ? m[1] : null;
+    session.page = unit === null ? "overview" : "device";
+    $("overview_page").hidden = session.page !== "overview";
+    $("device_page").hidden = session.page !== "device";
+    $("device").value = unit === null ? "" : unit;
+    if (unit === null) {
+      poll.clearRate();
+      overview.load();
+      return;
+    }
+    if (unit !== String(session.unit)) {
+      session.unit = unit;
+      showDevice();
+      plot.reset();
+      plotAdd.reset();
+      table.load();
+      faults.load();
+      actions.load();
+      plotAdd.fill();
+    }
+    poll.start();
+    plot.draw();
+  }
   $("device").addEventListener("change", function () {
-    session.unit = this.value;
-    showDevice();
-    plot.reset();
-    plotAdd.reset();
-    table.load();
-    faults.load();
-    actions.load();
-    plotAdd.fill();
-    overview.load();
+    location.hash = this.value === "" ? "" : "#device/" + this.value;
   });
+  window.addEventListener("hashchange", route);
   tabs($("tabs"), codec.SPACES, session.space, function (space) {
     session.space = space;
     plotAdd.showSpace(space);
@@ -80,20 +95,15 @@
   });
 
   api.call("GET", "/api/devices").then(function (list) {
-    var sel = $("device");
+    var sel = $("device"), o = el("option", "Overview");
+    o.value = "";
+    sel.appendChild(o);
     list.forEach(function (d) {
-      var o = el("option", "unit " + d.unit + " - " + d.name);
+      o = el("option", "unit " + d.unit + " - " + d.name);
       o.value = d.unit;
       sel.appendChild(o);
     });
     devices = list;
-    session.unit = list.length ? list[0].unit : null;
-    overview.load();
-    if (!list.length) { return; }
-    showDevice();
-    table.load();
-    actions.load();
-    plotAdd.fill();
-    poll.start();
+    route();
   }).catch(function (e) { dom.say("message", "Cannot read /api/devices: " + e.message); });
 }(dom, api, codec, session, table, plot, plotAdd, faults, actions, writer, overview, poll));

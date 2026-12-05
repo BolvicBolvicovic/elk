@@ -1,6 +1,6 @@
 # Native Windows build (experimental)
 
-A native `mogbus.exe` that runs the network modes and serial COM ports without WSL2 or Docker, and `mogbus.dll` for embedding it from C or Python. It is experimental: the network modes are tested on Windows, COM ports under Wine, and TLS is not available yet.
+A native `mogbus.exe` that runs the network modes and serial COM ports without WSL2 or Docker, and `mogbus.dll` for embedding it from C or Python. It is experimental: the network modes and TLS are tested on Windows, COM ports under Wine.
 
 ## Download
 
@@ -8,11 +8,16 @@ The release assets include `mogbus-<version>-windows-x86_64.zip` (with a `.spdx.
 
 | Path | Content |
 |---|---|
-| `bin/mogbus.exe`, `bin/mogbus.dll` | the simulator (static, no MinGW DLLs needed) and the shared library |
+| `bin/mogbus.exe`, `bin/mogbus.dll` | the simulator and the shared library, both with TLS (OpenSSL linked in, no MinGW or OpenSSL DLLs needed) |
 | `lib/libmogbus.dll.a`, `lib/libmogbus.a` | import library for `mogbus.dll` and the static library (MinGW-w64) |
 | `include/mogbus.h` | the C API |
 | `profiles/`, `docs/` | example configs and these pages |
 | `README.md`, `LICENSE`, `NOTICE.md` | |
+| `licenses/openssl/LICENSE.txt` | OpenSSL's licence (Apache-2.0) |
+
+The static library does not contain OpenSSL: a program that links `lib/libmogbus.a` also links
+OpenSSL itself (`pkg-config --static --libs openssl` gives the libraries).
+`mogbus.dll` needs nothing besides Windows.
 
 The Python package finds `mogbus.dll` next to its sources or through `MOGBUS_LIB`.
 
@@ -20,7 +25,17 @@ The Python package finds `mogbus.dll` next to its sources or through `MOGBUS_LIB
 (`x86_64-w64-mingw32-gcc`, `x86_64-w64-mingw32-ar`; `CROSS=` selects another toolchain prefix, and
 `CROSS=` empty uses the plain `gcc` and `ar` of an MSYS2 MinGW shell on Windows). It
 produces `mogbus.exe` (statically linked, it needs no MinGW DLLs), `libmogbus.win32.a`, `mogbus.dll`
-with its import library `libmogbus.dll.a`, and `mogbus-tests.exe`. The programs use Winsock 2 and need
+with its import library `libmogbus.dll.a`, and `mogbus-tests.exe`.
+
+`WITH_TLS=1` adds TLS with OpenSSL, found through the toolchain's `pkg-config`
+(`x86_64-w64-mingw32-pkg-config` when cross-compiling, plain `pkg-config` with `CROSS=`), and
+`WITH_TLS=auto` (the default) turns it on when that finds OpenSSL. OpenSSL is linked statically into
+both `mogbus.exe` and `mogbus.dll`, so neither needs an OpenSSL DLL. In an MSYS2 MINGW64 shell:
+
+```sh
+pacman -S make mingw-w64-x86_64-gcc mingw-w64-x86_64-openssl mingw-w64-x86_64-pkgconf
+make PLATFORM=win32 CROSS= WITH_TLS=1
+``` The programs use Winsock 2 and need
 Windows 10 or later (or Wine).
 
 ## What works
@@ -29,14 +44,13 @@ Windows 10 or later (or Wine).
 |---|---|
 | `tcp`, `udp`, `rtu-tcp`, `rtu-udp`, `ascii-tcp`, `ascii-udp` | yes |
 | `(http ...)` endpoint, `--health`, config checks, the C library | yes |
-| TLS (`(tls ...)`) | no: build with `WITH_TLS=0`; configs with `(tls ...)` are rejected |
+| TLS (`(tls ...)`, TLS clients and remotes) | yes (the release zip, or a build with OpenSSL: `WITH_TLS=1`) |
 | Serial ports (`rtu-device`, `ascii-device`, serial client modes and remotes) | yes, with `(path "COM3")`; see [Serial ports](#serial-ports) |
 | PTY modes (`rtu-pty`, `ascii-pty`) | no: PTYs do not exist on Windows (`RTU PTY mode is not available on Windows`) |
 | `rtu-fd`, `ascii-fd` (embedding) | no: rejected with `fd mode is not supported on this platform` |
 | Python package | yes, against `mogbus.dll` |
 
-Ctrl-C, Ctrl-Break and closing the console stop the server cleanly. So does signalling the named event `Local\mogbus-stop-PID` (`PID` is the process id; `OpenEvent` and `SetEvent`), which works from any process of the same session, for example a service wrapper or a test harness, without sharing a console. TLS is the
-remaining work; until then use [WSL2](windows-wsl2.md) when you need it. UDP behaves like on Linux:
+Ctrl-C, Ctrl-Break and closing the console stop the server cleanly. So does signalling the named event `Local\mogbus-stop-PID` (`PID` is the process id; `OpenEvent` and `SetEvent`), which works from any process of the same session, for example a service wrapper or a test harness, without sharing a console. UDP behaves like on Linux:
 a datagram longer than the protocol allows is dropped and the server keeps serving, and an ICMP port
 unreachable from a vanished client does not disturb it.
 
@@ -69,11 +83,11 @@ When you embed the library and drive a server from your own event loop, COM port
 
 ## How it is tested
 
-The unit and integration tests run natively on Windows (every network mode, the command line, the
-Python package and the pymodbus interoperability script) and again under Wine on Linux. COM ports are
-tested under Wine, where two linked Linux PTYs play a null-modem cable between COM5 and COM6: a server
-on one end, a client on the other, in RTU and ASCII. Only the tests that need a PTY or termios stay
-Linux-only.
+The unit and integration tests run natively on Windows with TLS (every network mode, TLS servers and
+clients, the command line, the Python package and the pymodbus interoperability script) and again
+without TLS under Wine on Linux. COM ports are tested under Wine, where two linked Linux PTYs play a
+null-modem cable between COM5 and COM6: a server on one end, a client on the other, in RTU and ASCII.
+Only the tests that need a PTY or termios stay Linux-only.
 
 ## See also
 

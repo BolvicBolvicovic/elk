@@ -15,7 +15,6 @@ outstanding work is listed here. When an item is done, document it there and rem
   work on Windows. Remaining:
   - Native COM tests on `windows-latest`: install a com0com pair and run `tests/serial_pair.c` with
     `MOGBUS_TEST_SERIAL_PAIR=COMx,COMy` (today COM ports are tested only under Wine, through a PTY pair).
-  - OpenSSL (or Schannel) for TLS.
 - Transparent gateway: a device whose tables are served by a real remote Modbus device for every
   function code, without a statement per point (remotes forward single coils and registers from
   actions and machines only). Why: pymodbus has `RemoteDeviceContext` for TCP-to-serial gateways.

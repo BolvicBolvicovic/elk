@@ -129,7 +129,15 @@ REPRO_FLAGS = -ffile-prefix-map=$(CURDIR)=.
 GIT_REVISION ?= $(shell git describe --always --dirty 2>/dev/null)
 REV_STAMP   = .revision
 INC         = -I. -Isrc -Iinclude
+# A Windows build asks the cross toolchain's pkg-config (MSYS2 has CROSS= and plain pkg-config), so
+# WITH_TLS=auto never picks the host's OpenSSL; it links -static, so it needs the static library list.
+ifeq ($(PLATFORM),win32)
+PKG_CONFIG  ?= $(CROSS)pkg-config
+PKG_STATIC  = --static
+else
 PKG_CONFIG  ?= pkg-config
+PKG_STATIC  =
+endif
 
 # WITH_TLS=auto (default) enables TLS only when OpenSSL development files are
 # available. WITH_TLS=1 is an explicit request and fails early otherwise;
@@ -163,7 +171,7 @@ LIBS        += -lws2_32
 endif
 ifeq ($(WITH_TLS),1)
 OPENSSL_CFLAGS := $(shell $(PKG_CONFIG) --cflags openssl)
-OPENSSL_LIBS   := $(shell $(PKG_CONFIG) --libs openssl)
+OPENSSL_LIBS   := $(shell $(PKG_CONFIG) $(PKG_STATIC) --libs openssl)
 TLS_CFLAGS     += $(OPENSSL_CFLAGS)
 LIBS           += $(OPENSSL_LIBS)
 endif
@@ -235,10 +243,9 @@ TEST_SRCS   := $(filter-out tests/actions.c tests/config.c tests/remote.c tests/
                             tests/machine_e2e.c tests/ascii_tcp_server.c tests/rtu_tcp_server.c tests/tcp_family_server.c \
                             tests/udp_server.c tests/udp_modes.c tests/%_udp_server.c tests/tests_utils/test_config.c,$(TEST_SRCS))
 endif
-# These need a PTY or termios (no PTY exists on Windows) or the TLS client; everything else builds for
-# Windows through tests/tests_utils/test_support_win32.c and the POSIX name shims in
-# tests/tests_utils/compat/ (docs/dev/architecture.md).
-TESTS_POSIX_ONLY = tests/remote.c tests/ascii_cli.c tests/rtu_cli.c tests/rtu_server.c tests/serial.c tests/tests_utils/tls_client.c
+# These need a PTY or termios (no PTY exists on Windows); everything else builds for Windows through
+# tests/tests_utils/test_support_win32.c and the POSIX name shims in tests/tests_utils/compat/ (docs/dev/architecture.md).
+TESTS_POSIX_ONLY = tests/remote.c tests/ascii_cli.c tests/rtu_cli.c tests/rtu_server.c tests/serial.c
 ifeq ($(PLATFORM),win32)
 TEST_SRCS   := $(filter-out $(TESTS_POSIX_ONLY),$(TEST_SRCS))
 endif
@@ -364,9 +371,10 @@ endif
 
 # -pie is for executables only; relro/now stay.
 ifeq ($(PLATFORM),win32)
-# mogbus.dll plus its import library; libgcc is linked statically so the DLL needs nothing from MinGW.
+# mogbus.dll plus its import library; libgcc and OpenSSL are linked statically so the DLL needs nothing
+# from MinGW.
 $(LIB_SHARED): $(BUILD_STAMP) $(LIB_OBJS)
-	$(CC) $(CFLAGS) $(REPRO_FLAGS) -shared -static-libgcc -Wl,--out-implib,$(LIB_IMPORT) $(LDFLAGS) -Wl,--dynamicbase,--nxcompat,--high-entropy-va,--no-insert-timestamp $(filter-out $(BUILD_STAMP),$^) -o $@ $(LIBS)
+	$(CC) $(CFLAGS) $(REPRO_FLAGS) -shared -static -Wl,--out-implib,$(LIB_IMPORT) $(LDFLAGS) -Wl,--dynamicbase,--nxcompat,--high-entropy-va,--no-insert-timestamp $(filter-out $(BUILD_STAMP),$^) -o $@ $(LIBS)
 else
 $(LIB_SHARED): $(BUILD_STAMP) $(LIB_OBJS)
 	$(CC) $(CFLAGS) $(REPRO_FLAGS) -shared -Wl,-soname,$@ $(filter-out -pie,$(LDFLAGS)) -Wl,-z,relro,-z,now $(filter-out $(BUILD_STAMP),$^) -o $@ $(LIBS)
@@ -518,24 +526,30 @@ endif
 
 ifeq ($(PLATFORM),win32)
 # Windows: one zip with bin/ (mogbus.exe, mogbus.dll), lib/ (import library, static library as libmogbus.a so
-# -lmogbus finds it; the import library wins for dynamic linking), include/, profiles/ and docs/, plus the SPDX
-# SBOM and SHA256SUMS. Needs SOURCE_DATE_EPOCH or git history; see docs/dev/release.md.
+# -lmogbus finds it; the import library wins for dynamic linking), include/, profiles/, docs/ and, since OpenSSL
+# is linked in, its licence under licenses/openssl/, plus the SPDX SBOM and SHA256SUMS. Needs SOURCE_DATE_EPOCH
+# or git history; see docs/dev/release.md. OPENSSL_LICENSE defaults to where MSYS2 installs it.
 DIST_NAME   = mogbus-$(VERSION)-windows-x86_64
+OPENSSL_LICENSE ?= $(firstword $(wildcard $(shell $(PKG_CONFIG) --variable=prefix openssl 2>/dev/null)/share/licenses/openssl/LICENSE*))
 dist:
-ifneq ($(BUILD)$(SAN)$(WITH_CONFIG)$(WITH_TLS),prod010)
-	$(error make dist for PLATFORM=win32 needs BUILD=prod, SAN=0, WITH_CONFIG=1 and WITH_TLS=0)
+ifneq ($(BUILD)$(SAN)$(WITH_CONFIG)$(WITH_TLS),prod011)
+	$(error make dist for PLATFORM=win32 needs BUILD=prod, SAN=0, WITH_CONFIG=1 and WITH_TLS=1)
+endif
+ifeq ($(wildcard $(OPENSSL_LICENSE)),)
+	$(error make dist: OpenSSL's licence file not found; set OPENSSL_LICENSE=/path/to/LICENSE.txt)
 endif
 	@$(MAKE) $(BIN) lib
 	@epoch=$${SOURCE_DATE_EPOCH:-$$(git log -1 --format=%ct 2>/dev/null)}; \
 	[ -n "$$epoch" ] || { echo "make dist: set SOURCE_DATE_EPOCH (no git history)" >&2; exit 1; }; \
 	stage=$(DIST_DIR)/$(DIST_NAME); \
-	$(RM) -r $(DIST_DIR) && mkdir -p $$stage/bin $$stage/lib $$stage/include $$stage/profiles $$stage/docs && \
-	cp $(BIN) $(LIB_SHARED) $$stage/bin/ && \
+	$(RM) -r $(DIST_DIR) && mkdir -p $$stage/bin $$stage/lib $$stage/include $$stage/profiles $$stage/docs \
+		$$stage/licenses/openssl && \
+	cp $(BIN) $(LIB_SHARED) $$stage/bin/ && cp $(OPENSSL_LICENSE) $$stage/licenses/openssl/LICENSE.txt && \
 	cp $(LIB_IMPORT) $$stage/lib/ && cp $(LIB_STATIC) $$stage/lib/libmogbus.a && \
 	cp include/mogbus.h $$stage/include/ && cp profiles/*.scm $$stage/profiles/ && \
 	cp README.md LICENSE NOTICE.md $$stage/ && cp -R docs/user/. $$stage/docs/ && \
 	$(PYTHON) tools/make_zip.py $(DIST_DIR)/$(DIST_NAME).zip $(DIST_DIR) $(DIST_NAME) $$epoch && \
-	SOURCE_DATE_EPOCH=$$epoch ./tools/gen_sbom.sh $(DIST_DIR)/$(DIST_NAME).zip $$stage/bin/$(BIN) \
+	SOURCE_DATE_EPOCH=$$epoch PKG_CONFIG='$(PKG_CONFIG)' ./tools/gen_sbom.sh $(DIST_DIR)/$(DIST_NAME).zip $$stage/bin/$(BIN) \
 		$(VERSION) $(WITH_TLS) $(DIST_DIR)/$(DIST_NAME).spdx.json && \
 	$(RM) -r $$stage && \
 	(cd $(DIST_DIR) && sha256sum $(DIST_NAME).zip $(DIST_NAME).spdx.json > SHA256SUMS) && \
@@ -593,8 +607,11 @@ WASM_SRCS      = $(filter-out $(SRC_DIR)/os/%_win32.c $(SRC_DIR)/os/os_socket_po
 		 $(SRC_DIR)/wasm/%,$(shell find $(SRC_DIR) -name '*.c' ! -name main.c | LC_ALL=C sort)) \
 		 $(wildcard $(SRC_DIR)/wasm/*.c)
 WASM_OBJS      = $(patsubst %.c,$(WASM_DIR)/%.o,$(WASM_SRCS)) $(WASM_DIR)/third_party/s7/s7.o
+# One object set serves the module, the smoke test and the Pyodide side module, so every object
+# (and every link) uses Pyodide's flavour: position-independent, wasm exceptions and longjmp.
+WASM_EH_FLAGS  = -fPIC -fwasm-exceptions -sSUPPORT_LONGJMP=wasm
 WASM_CFLAGS    = -std=gnu11 -O2 -Werror -Wextra -Wall -Wformat=2 -Wshadow -DWITH_TLS=0 -DWITH_CONFIG=1 \
-		 -I. -Isrc -Iinclude $(REPRO_FLAGS)
+		 -I. -Isrc -Iinclude $(REPRO_FLAGS) $(WASM_EH_FLAGS)
 WASM_API_SED   = s/^MOGBUS_API[^(]*[ \t*]\(mogbus_[a-z0-9_]*\)(.*/_\1/p
 WASM_OWN_SED   = s/^\(wasm_[a-z0-9_]*\)(.*/_\1/p
 WASM_EXPORTS   = $(shell { sed -n '$(WASM_API_SED)' include/mogbus.h; \
@@ -604,7 +621,7 @@ WASM_EXPORTS   = $(shell { sed -n '$(WASM_API_SED)' include/mogbus.h; \
 # libc functions a C node of the playground may call (it links against the library's own libc).
 WASM_LIBC      = printf puts putchar snprintf strlen strcmp strncmp strcpy strncpy memset memcpy memcmp \
 		 abs atoi sqrt sin cos fabs floor ceil pow
-WASM_LDFLAGS   = -O2 --no-entry -sMODULARIZE=1 -sEXPORT_ES6=1 -sEXPORT_NAME=createMogbus \
+WASM_LDFLAGS   = -O2 $(WASM_EH_FLAGS) --no-entry -sMODULARIZE=1 -sEXPORT_ES6=1 -sEXPORT_NAME=createMogbus \
 		 -sENVIRONMENT=web,worker,node -sALLOW_MEMORY_GROWTH=1 -sSTACK_SIZE=1048576 \
 		 -sALLOW_TABLE_GROWTH=1 -sEXPORTED_FUNCTIONS=$(WASM_EXPORTS) \
 		 -sEXPORTED_RUNTIME_METHODS=UTF8ToString,stringToUTF8,lengthBytesUTF8,HEAPU8,HEAPU16,HEAP32,HEAPF64,wasmMemory,wasmTable
@@ -617,16 +634,13 @@ wasm-test: $(WASM_DIR)/smoke.js playground
 	node $(WASM_DIR)/smoke.js
 
 $(WASM_DIR)/smoke.js: $(WASM_OBJS) $(WASM_DIR)/tests/wasm/smoke.o
-	$(WASM_CC) -O2 -sENVIRONMENT=node -sALLOW_MEMORY_GROWTH=1 -sSTACK_SIZE=1048576 $^ -o $@ -lm
+	$(WASM_CC) -O2 $(WASM_EH_FLAGS) -sENVIRONMENT=node -sALLOW_MEMORY_GROWTH=1 -sSTACK_SIZE=1048576 $^ -o $@ -lm
 
 # Python nodes run in Pyodide (loaded from its CDN by the page, from npm by the runtime test) with the
-# library as an Emscripten side module, built from a -fPIC copy of the objects with Pyodide's
-# exception and longjmp flavour. The version lives in website/playground/js/python.js.
+# library as an Emscripten side module, linked from the same objects as the module (hence their
+# wasm exception handling, which every current browser and Node support). The version lives in website/playground/js/python.js.
 PYODIDE_VERSION = $(shell sed -n "s/^const PYODIDE_VERSION = '\(.*\)';/\1/p" website/playground/js/python.js)
 PYODIDE_NODE    = build/pyodide/node_modules/pyodide/pyodide.mjs
-WASM_PY_DIR     = build/wasm-py
-WASM_PY_FLAGS   = -fPIC -fwasm-exceptions -sSUPPORT_LONGJMP=wasm
-WASM_PY_OBJS    = $(patsubst $(WASM_DIR)/%,$(WASM_PY_DIR)/%,$(WASM_OBJS))
 
 # The playground page (website/playground/) loads the module, the C compiler, the editor and the
 # data they need from its own directory; the copies are gitignored. The tools that make them are in
@@ -669,21 +683,9 @@ $(PYODIDE_NODE): website/playground/js/python.js
 	npm install --silent --no-save --prefix build/pyodide pyodide@$(PYODIDE_VERSION)
 	touch $@
 
-$(WASM_DIR)/libmogbus.so: $(WASM_PY_OBJS)
+$(WASM_DIR)/libmogbus.so: $(WASM_OBJS)
 	@mkdir -p $(dir $@)
-	$(WASM_CC) -O2 $(WASM_PY_FLAGS) -sSIDE_MODULE=1 $^ -o $@ -lm
-
-$(WASM_PY_DIR)/third_party/s7/s7.o: third_party/s7/s7.c
-	@mkdir -p $(dir $@)
-	$(WASM_CC) -std=gnu11 -O2 -w $(WASM_PY_FLAGS) -DWITH_SYSTEM_EXTRAS=0 -DWITH_C_LOADER=0 $(REPRO_FLAGS) -c $< -o $@
-
-$(WASM_PY_DIR)/%.o: %.c
-	@mkdir -p $(dir $@)
-	$(WASM_CC) $(WASM_CFLAGS) $(WASM_PY_FLAGS) -MMD -MP -c $< -o $@
-
-$(WASM_PY_DIR)/src/webui/webui.o: $(WEBUI_DATA)
-
--include $(WASM_PY_OBJS:.o=.d)
+	$(WASM_CC) -O2 $(WASM_EH_FLAGS) -sSIDE_MODULE=1 $^ -o $@ -lm
 
 # C nodes are compiled in the page by xcc (MIT), pinned here and patched by tools/playground/xcc.patch so its
 # output links into the library's memory and function table. The native wcc builds cc.wasm, the
@@ -717,7 +719,7 @@ $(WASM_DIR)/mogbus.mjs: $(WASM_OBJS) include/mogbus.h Makefile
 
 $(WASM_DIR)/third_party/s7/s7.o: third_party/s7/s7.c
 	@mkdir -p $(dir $@)
-	$(WASM_CC) -std=gnu11 -O2 -w -DWITH_SYSTEM_EXTRAS=0 -DWITH_C_LOADER=0 $(REPRO_FLAGS) -c $< -o $@
+	$(WASM_CC) -std=gnu11 -O2 -w $(WASM_EH_FLAGS) -DWITH_SYSTEM_EXTRAS=0 -DWITH_C_LOADER=0 $(REPRO_FLAGS) -c $< -o $@
 
 $(WASM_DIR)/%.o: %.c
 	@mkdir -p $(dir $@)
@@ -736,7 +738,7 @@ docs:
 	python3 tools/docs/build.py
 
 clean:
-	$(RM) -r $(DIST_DIR) build/docs $(FUZZ_DIR) $(WASM_DIR) build/wasm-py build/pyodide $(EDITOR_DIR)
+	$(RM) -r $(DIST_DIR) build/docs $(FUZZ_DIR) $(WASM_DIR) build/pyodide $(EDITOR_DIR)
 	rm -f $(REV_STAMP) $(WEBUI_DATA) $(WEBUI_DATA).tmp $(WEBUI_DATA).page
 	rm -f $(ALL_OBJS) $(ALL_DEPS) $(ALL_LIBS) $(BUILD_STAMP) $(BIN) $(TESTS) $(ASAN_BIN) $(ASAN_TESTS) \
 		$(LIB_STATIC) $(LIB_SHARED) $(EXAMPLE_SO) $(EXAMPLE_A) $(CLIENT_SO) $(CLIENT_A) $(TUTORIAL_SO) $(TUTORIAL_A) $(TESTS).times $(ASAN_TESTS).times \

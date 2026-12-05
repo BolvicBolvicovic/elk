@@ -4,7 +4,7 @@
    Exports: create(host, empty) turns element host into a graph and returns { render(columns),
    redraw() }; empty is the text shown while no column has a card.
    A column is { title, cards }, a card { id, kind, title, links, lines, count, bad, on, head, body,
-   log }:
+   log, open }:
    - id: unique in the graph; links: ids of the cards of later columns it has a line to;
    - kind: "client", "server", "device" or "remote", which colours the card;
    - lines: text lines under the title, a string or { text, cls } ("mono", "faint");
@@ -12,9 +12,11 @@
      are its lines;
    - bad: a failing node; on: the selected node;
    - head, body: element lists the host adds after the title and under the lines;
-   - log: lines { level, text } shown newest first in a scrolled box ("info", "ok", "warn", "error").
-   A card that holds the focus or an open <details> is kept as it is, so a form in it survives the
-   next render. */
+   - log: lines { level, text } shown newest first in a scrolled box ("info", "ok", "warn", "error");
+   - open: called on a click on the card outside its controls (give the card a head button too, for
+     the keyboard).
+   A card that holds the focus or an open <details> is kept as it is and never leaves the page, so
+   a form in it (even an open dropdown) survives the next render. */
 const graph = (function (dom) {
   var el = dom.el;
 
@@ -22,7 +24,7 @@ const graph = (function (dom) {
     var lines = dom.svg("svg", { "class": "graph-lines", "aria-hidden": "true" });
     var cols = el("div", undefined, "graph-cols");
     var none = el("p", empty, "graph-empty");
-    var counts = {}, cards = {}, current = [];
+    var counts = {}, cards = {}, columnDivs = {}, current = [];
 
     function busy(c) {
       var was = counts[c.id];
@@ -43,6 +45,12 @@ const graph = (function (dom) {
           n.appendChild(typeof l === "string" ? el("p", l) : el("p", l.text, l.cls));
         });
         (c.body || []).forEach(function (x) { n.appendChild(x); });
+        if (c.open) {
+          n.classList.add("graph-open-card");
+          n.addEventListener("click", function (e) {
+            if (!e.target.closest("button, a, input, select, textarea, summary, label")) { c.open(); }
+          });
+        }
         if (c.log && c.log.length) {
           var ol = el("ol", undefined, "graph-log");
           ol.setAttribute("aria-label", "Log of " + c.title);
@@ -76,25 +84,39 @@ const graph = (function (dom) {
         });
       });
     }
+    /* Makes the children of parent exactly want, in order, without moving a child that stays:
+       detaching a kept card would close its open <select> and drop its focus. */
+    function place(parent, want) {
+      Array.prototype.slice.call(parent.children).forEach(function (x) {
+        if (want.indexOf(x) < 0) { parent.removeChild(x); }
+      });
+      want.forEach(function (x, i) {
+        if (parent.children[i] !== x) { parent.insertBefore(x, parent.children[i] || null); }
+      });
+    }
     /* Draws the columns that have cards; the lines follow on the next frame, once laid out. */
     function render(columns) {
-      var next = {};
+      var next = {}, nextColumns = {}, shown = [];
       current = [];
-      dom.clear(cols);
       columns.forEach(function (col) {
         if (!col.cards.length) { return; }
-        var list = el("div");
-        col.cards.forEach(function (c) {
+        var div = columnDivs[col.title];
+        if (!div) {
+          div = el("div", undefined, "graph-col");
+          div.appendChild(el("h3", col.title));
+          div.appendChild(el("div"));
+        }
+        place(div.lastChild, col.cards.map(function (c) {
           next[c.id] = card(c, busy(c));
-          list.appendChild(next[c.id]);
           current.push(c);
-        });
-        var div = el("div", undefined, "graph-col");
-        div.appendChild(el("h3", col.title));
-        div.appendChild(list);
-        cols.appendChild(div);
+          return next[c.id];
+        }));
+        nextColumns[col.title] = div;
+        shown.push(div);
       });
+      place(cols, shown);
       cards = next;
+      columnDivs = nextColumns;
       none.hidden = current.length > 0;
       requestAnimationFrame(redraw);
     }
