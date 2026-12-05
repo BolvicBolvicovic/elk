@@ -38,6 +38,14 @@
 /** @brief The public enums are mapped by value, so they must match the internal ones. */
 _Static_assert((int)VIEW_MAX_DEVICES == (int)SERVER_MAX_DEVICES, "view and context device limits differ");
 _Static_assert(MOGBUS_MAX_POINTS == DEVICE_MAX_POINTS, "public and internal point limits differ");
+_Static_assert((int)MOGBUS_EFFECT_STALE == (int)FAULT_EFFECT_STALE && (int)MOGBUS_EFFECT_SWAP == (int)FAULT_EFFECT_SWAP &&
+	       (int)MOGBUS_EFFECT_SET == (int)FAULT_EFFECT_SET && (int)MOGBUS_EFFECT_DROP == (int)FAULT_EFFECT_DROP &&
+	       (int)MOGBUS_EFFECT_DELAY_MS == (int)FAULT_EFFECT_DELAY_MS &&
+	       (int)MOGBUS_EFFECT_EXCEPTION == (int)FAULT_EFFECT_EXCEPTION &&
+	       (int)MOGBUS_EFFECT_COUNT == (int)FAULT_EFFECT_COUNT, "public and internal effect kinds differ");
+_Static_assert(MOGBUS_CUSTOM_FAULT_MAX == FAULT_MAX_CUSTOM && MOGBUS_CUSTOM_FAULT_NAME_MAX == FAULT_CUSTOM_NAME_MAX &&
+	       MOGBUS_CUSTOM_FAULT_MAX_EFFECTS == FAULT_MAX_EFFECTS && MOGBUS_CUSTOM_FAULT_MAX_FCS == FAULT_MAX_FCS &&
+	       MOGBUS_FAULT_MAX_STEPS == FAULT_MAX_SCHEDULE_STEPS, "public and internal custom fault limits differ");
 _Static_assert((int)MOGBUS_COIL == (int)SPACE_COIL &&
 	       (int)MOGBUS_DISCRETE == (int)SPACE_DISCRETE &&
 	       (int)MOGBUS_INPUT == (int)SPACE_INPUT &&
@@ -1134,6 +1142,142 @@ mogbus_device_clear_fault(mogbus_device_t* dev, mogbus_fault_kind_t kind)
 		return fail(ctx, MOGBUS_ERR_INVALID, "device and a valid fault kind are required");
 	fault_set_remove(&dev->faults, &dev->fault_runtime, (fault_kind_t)kind);
 	return MOGBUS_OK;
+}
+
+mogbus_custom_fault_t
+mogbus_custom_fault_defaults(void)
+{
+	mogbus_custom_fault_t out = { 0 };
+
+	out.percent = 100;
+	out.fire    = 1;
+	return out;
+}
+
+mogbus_result_t
+mogbus_device_set_custom_fault(mogbus_device_t* dev, const mogbus_custom_fault_t* in)
+{
+	mogbus_t*	ctx   = dev ? dev->owner : NULL;
+	fault_custom_t	fault = fault_custom_defaults();
+	const char*	error;
+	LOCK(ctx);
+
+	if (!dev ||
+	    !in)
+		return fail(ctx, MOGBUS_ERR_INVALID, "device and custom fault are required");
+	if (in->schedule_count > MOGBUS_FAULT_MAX_STEPS ||
+	    in->fc_count > MOGBUS_CUSTOM_FAULT_MAX_FCS ||
+	    in->effect_count > MOGBUS_CUSTOM_FAULT_MAX_EFFECTS)
+		return fail(ctx, MOGBUS_ERR_INVALID, "too many schedule steps, function codes or effects");
+	memcpy(fault.name, in->name, sizeof(fault.name));
+	fault.percent        = in->percent;
+	fault.every          = in->every;
+	fault.fire           = in->fire;
+	fault.schedule_count = (u8)in->schedule_count;
+	for (u32 i = 0; i < in->schedule_count; i++)
+	{
+		if (in->schedule[i].after_ms > 86400000 ||
+		    in->schedule[i].count < 1 ||
+		    in->schedule[i].count > 1000000)
+			return fail(ctx, MOGBUS_ERR_INVALID,
+				    "schedule step %u: after_ms must be 0-86400000 and count 1-1000000", i + 1);
+		fault.schedule[i] = (fault_schedule_step_t){
+			.after_ms = in->schedule[i].after_ms,
+			.count    = in->schedule[i].count,
+		};
+	}
+	fault.fc_count = (u8)in->fc_count;
+	memcpy(fault.fcs, in->fcs, sizeof(fault.fcs));
+	fault.address_filter = in->address_filter;
+	fault.address_first  = in->address_first;
+	fault.address_last   = in->address_last;
+	fault.effect_count   = (u8)in->effect_count;
+	for (u32 i = 0; i < in->effect_count; i++)
+	{
+		if ((unsigned)in->effects[i].kind >= MOGBUS_EFFECT_COUNT)
+			return fail(ctx, MOGBUS_ERR_INVALID, "effect %u: invalid effect kind", i + 1);
+		fault.effects[i] = (fault_effect_t){
+			.kind = (fault_effect_kind_t)in->effects[i].kind,
+			.a    = in->effects[i].a,
+			.b    = in->effects[i].b,
+		};
+	}
+	error = fault_custom_check(&fault);
+	if (error)
+		return fail(ctx, MOGBUS_ERR_INVALID, "%s", error);
+	if (dev->custom_faults.count >= FAULT_MAX_CUSTOM)
+	{
+		bool replaces = false;
+
+		for (u32 i = 0; i < dev->custom_faults.count; i++)
+			replaces = replaces || strncmp(dev->custom_faults.faults[i].name, fault.name,
+						       FAULT_CUSTOM_NAME_MAX) == 0;
+		if (!replaces)
+			return fail(ctx, MOGBUS_ERR_INVALID, "a device can have at most %d custom faults",
+				    (int)FAULT_MAX_CUSTOM);
+	}
+	if (!device_install_custom_fault(dev, &fault))
+		return fail(ctx, MOGBUS_ERR_NOMEM, "out of memory for the custom fault");
+	return MOGBUS_OK;
+}
+
+mogbus_result_t
+mogbus_device_clear_custom_fault(mogbus_device_t* dev, const char* name)
+{
+	mogbus_t*	ctx = dev ? dev->owner : NULL;
+	LOCK(ctx);
+
+	if (!dev ||
+	    !name)
+		return fail(ctx, MOGBUS_ERR_INVALID, "device and custom fault name are required");
+	if (!device_remove_custom_fault(dev, name))
+		return fail(ctx, MOGBUS_ERR_INVALID, "the device has no custom fault named '%s'", name);
+	return MOGBUS_OK;
+}
+
+uint32_t
+mogbus_device_custom_fault_count(const mogbus_device_t* dev)
+{
+	LOCK(dev ? dev->owner : NULL);
+
+	return dev ? dev->custom_faults.count : 0;
+}
+
+bool
+mogbus_device_custom_fault_at(const mogbus_device_t* dev, uint32_t index, mogbus_custom_fault_t* out)
+{
+	const fault_custom_t*	fault;
+	LOCK(dev ? dev->owner : NULL);
+
+	if (!dev ||
+	    !out ||
+	    index >= dev->custom_faults.count)
+		return false;
+	fault = &dev->custom_faults.faults[index];
+	memset(out, 0, sizeof(*out));
+	memcpy(out->name, fault->name, sizeof(out->name));
+	out->percent        = fault->percent;
+	out->every          = fault->every;
+	out->fire           = fault->fire;
+	out->schedule_count = fault->schedule_count;
+	for (u32 i = 0; i < fault->schedule_count; i++)
+	{
+		out->schedule[i].after_ms = fault->schedule[i].after_ms;
+		out->schedule[i].count    = fault->schedule[i].count;
+	}
+	out->fc_count = fault->fc_count;
+	memcpy(out->fcs, fault->fcs, sizeof(out->fcs));
+	out->address_filter = fault->address_filter;
+	out->address_first  = fault->address_first;
+	out->address_last   = fault->address_last;
+	out->effect_count   = fault->effect_count;
+	for (u32 i = 0; i < fault->effect_count; i++)
+	{
+		out->effects[i].kind = (mogbus_fault_effect_kind_t)fault->effects[i].kind;
+		out->effects[i].a    = fault->effects[i].a;
+		out->effects[i].b    = fault->effects[i].b;
+	}
+	return true;
 }
 
 mogbus_result_t

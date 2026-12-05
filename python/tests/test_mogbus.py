@@ -149,8 +149,12 @@ class LayoutTest(unittest.TestCase):
         expected.update(mine("RQ", _lib.RequestC, []))
         expected.update(mine("FL", _lib.FaultC, [("schedule[0]", _lib._FaultStep)]))
         expected.update(mine("RI", _lib.RemoteInfoC, []))
-        for key in ("faults_count", "space_count", "fault_steps"):
+        expected.update(mine("FE", _lib.FaultEffectC, []))
+        expected.update(mine("CU", _lib.CustomFaultC, [("schedule[0]", _lib._FaultStep)]))
+        for key in ("faults_count", "space_count", "fault_steps", "custom_fault_max", "effect_count"):
             self.assertIn(key, c)
+        self.assertEqual(c.pop("custom_fault_max"), (4, 32, 4, 8))
+        self.assertEqual(c.pop("effect_count"), (6,))
         self.assertEqual(c.pop("faults_count"), (7,))
         self.assertEqual(c.pop("space_count"), (4,))
         self.assertEqual(c.pop("fault_steps"), (8,))
@@ -165,6 +169,7 @@ class LayoutTest(unittest.TestCase):
         nested = {"P": {"ramp": _lib._Ramp, "sine": _lib._Sine, "lag": _lib._Lag, "noise": _lib._Noise,
                         "degradation": _lib._Degradation},
                   "FL": {"schedule": _lib._FaultStep},
+                  "CU": {"schedule": _lib._FaultStep},
                   "I": {"faults": _lib._FaultInfo, "custom_fcs": _lib._CustomFc},
                   "AC": {"params": _lib._ActionParam}}
         for key, tag, cls in (("O", "mogbus_server_options_t", _lib.ServerOptionsC),
@@ -180,7 +185,9 @@ class LayoutTest(unittest.TestCase):
                               ("CF", "mogbus_client_file_record_t", _lib.ClientFileRecordC),
                               ("RQ", "mogbus_request_t", _lib.RequestC),
                               ("FL", "mogbus_fault_t", _lib.FaultC),
-                              ("RI", "mogbus_remote_info_t", _lib.RemoteInfoC)):
+                              ("RI", "mogbus_remote_info_t", _lib.RemoteInfoC),
+                              ("FE", "mogbus_fault_effect_t", _lib.FaultEffectC),
+                              ("CU", "mogbus_custom_fault_t", _lib.CustomFaultC)):
             want = header_fields(text, tag)
             have = set()
             for name, _ in cls._fields_:

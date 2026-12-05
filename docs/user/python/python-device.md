@@ -93,6 +93,19 @@ dev.clear_fault("exception")
 
 It applies from the next request and raises `MogbusError` for what the config loader would reject, and for a fault that a running server of the device cannot honour (`disconnect` on UDP or serial, `mode="checksum"` on Modbus TCP or UDP). A schedule is a list of `(after_ms, count)` steps and excludes `percent`. `Device.info().faults` lists the faults of the device.
 
+### Custom faults
+
+\ref mogbus::core::Device::set_custom_fault "Device.set_custom_fault()" sets a [custom fault](../config/faults/custom.md): a name, the effects (an `Effect`, a kind name such as `"drop"`, or a tuple such as `("set", 0, 65535)`) and the trigger and filters of the config form. \ref mogbus::core::Device::clear_custom_fault "Device.clear_custom_fault()" removes one by name and \ref mogbus::core::Device::custom_faults "Device.custom_faults()" lists them (from a config or from code) as `CustomFault` objects:
+
+```python
+dev.set_custom_fault("flow-lies", [("set", 0, 65535)], every=4, function_codes=[3])
+dev.set_custom_fault("frozen", ["stale"], percent=20, address=(0, 9))
+dev.custom_faults()                  # [CustomFault(name="flow-lies", ...), ...]
+dev.clear_custom_fault("frozen")
+```
+
+A device has at most 4 custom faults; setting a name again replaces it. `MogbusError` is raised for what the config loader would reject, for a full table and for an unknown name in `clear_custom_fault()`. `percent` excludes `every` and `schedule`.
+
 ## Machines and actions in code
 
 A config file has [machines](../config/machines/index.md) and [point actions](../config/actions/index.md) so that it can hold some logic without code. A script already has code, so it gets the same effects with [hooks](python-hooks.md), functions of yours that mogbus calls on a Modbus client request, and with its own loop. A machine and an action run at the moment a request arrives, and so does an access hook:

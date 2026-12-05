@@ -410,3 +410,206 @@ TEST(ToolboxNoiseAndDegradationRejectBadParameters)
 	p.noise.amplitude = 0;
 	ASSERT_EQ(mogbus_device_add_point(dev, &p), MOGBUS_ERR_INVALID);
 }
+
+static mogbus_device_t*
+four_registers(mogbus_t** ctx)
+{
+	mogbus_device_t* dev = new_device(ctx);
+
+	for (uint32_t i = 0; dev && i < 4; i++)
+	{
+		mogbus_point_t p = { .space = MOGBUS_HOLDING, .address = i, .type = MOGBUS_TYPE_U16,
+				     .value = 10.0 * (i + 1) };
+
+		if (mogbus_device_add_point(dev, &p) != MOGBUS_OK)
+			return NULL;
+	}
+	return dev;
+}
+
+static mogbus_custom_fault_t
+custom(const char* name, mogbus_fault_effect_kind_t kind, uint32_t a, uint32_t b)
+{
+	mogbus_custom_fault_t f = mogbus_custom_fault_defaults();
+
+	snprintf(f.name, sizeof(f.name), "%s", name);
+	f.effect_count = 1;
+	f.effects[0]   = (mogbus_fault_effect_t){ .kind = kind, .a = a, .b = b };
+	return f;
+}
+
+TEST(ToolboxCustomFaultDefaults)
+{
+	mogbus_custom_fault_t f = mogbus_custom_fault_defaults();
+
+	ASSERT_EQ(f.percent, 100);
+	ASSERT_EQ(f.fire, 1);
+	ASSERT_EQ(f.every == 0 && f.schedule_count == 0 && f.fc_count == 0 && !f.address_filter);
+	ASSERT_EQ(f.effect_count, 0);
+	ASSERT_EQ(f.name[0], 0);
+}
+
+TEST(ToolboxCustomFaultSetsReplacesListsAndClears)
+{
+	mogbus_t*		ctx = NULL;
+	mogbus_device_t*	dev = four_registers(&ctx);
+	DEFER(ts_defer_destroy, &ctx);
+	mogbus_custom_fault_t	f = custom("temps", MOGBUS_EFFECT_SET, 1, 99);
+	mogbus_custom_fault_t	out;
+	u8			resp[MODBUS_MAX_PDU];
+	fault_decision_t	decision;
+	static const u8		req[] = { FC_READ_HOLDING_REGISTERS, 0x00, 0x00, 0x00, 0x03 };
+
+	ASSERT_EQ(dev != NULL);
+	ASSERT_EQ(mogbus_device_custom_fault_count(dev), 0);
+	f.fc_count = 1;
+	f.fcs[0]   = FC_READ_HOLDING_REGISTERS;
+	f.address_filter = true;
+	f.address_first  = 0;
+	f.address_last   = 3;
+	ASSERT_EQ(mogbus_device_set_custom_fault(dev, &f), MOGBUS_OK);
+	ASSERT_EQ(mogbus_device_custom_fault_count(dev), 1);
+	ASSERT_EQ(handle(dev, req, sizeof(req), resp, &decision), 8);
+	ASSERT_EQ(resp[4], 0);
+	ASSERT_EQ(resp[5], 99);	/* register 1 */
+
+	ASSERT_EQ(mogbus_device_custom_fault_at(dev, 0, &out));
+	ASSERT_EQ(strcmp(out.name, "temps"), 0);
+	ASSERT_EQ(out.percent, 100);
+	ASSERT_EQ(out.fc_count == 1 && out.fcs[0] == FC_READ_HOLDING_REGISTERS);
+	ASSERT_EQ(out.address_filter && out.address_first == 0 && out.address_last == 3);
+	ASSERT_EQ(out.effect_count, 1);
+	ASSERT_EQ(out.effects[0].kind, MOGBUS_EFFECT_SET);
+	ASSERT_EQ(out.effects[0].a, 1);
+	ASSERT_EQ(out.effects[0].b, 99);
+	ASSERT_EQ(!mogbus_device_custom_fault_at(dev, 1, &out));
+
+	f.effects[0].b = 77;	/* the same name replaces */
+	ASSERT_EQ(mogbus_device_set_custom_fault(dev, &f), MOGBUS_OK);
+	ASSERT_EQ(mogbus_device_custom_fault_count(dev), 1);
+	handle(dev, req, sizeof(req), resp, &decision);
+	ASSERT_EQ(resp[5], 77);
+
+	f = custom("every3", MOGBUS_EFFECT_DROP, 0, 0);
+	f.every = 3;
+	f.fire  = 2;
+	ASSERT_EQ(mogbus_device_set_custom_fault(dev, &f), MOGBUS_OK);
+	ASSERT_EQ(mogbus_device_custom_fault_count(dev), 2);
+	ASSERT_EQ(mogbus_device_custom_fault_at(dev, 1, &out) && out.every == 3 && out.fire == 2);
+
+	ASSERT_EQ(mogbus_device_clear_custom_fault(dev, "temps"), MOGBUS_OK);
+	ASSERT_EQ(mogbus_device_custom_fault_count(dev), 1);
+	ASSERT_EQ(mogbus_device_clear_custom_fault(dev, "temps"), MOGBUS_ERR_INVALID);
+	ASSERT_MSG(strstr(mogbus_last_error(ctx), "temps") != NULL, "%s", mogbus_last_error(ctx));
+	ASSERT_EQ(mogbus_device_clear_custom_fault(dev, "every3"), MOGBUS_OK);
+	ASSERT_EQ(mogbus_device_custom_fault_count(dev), 0);
+	handle(dev, req, sizeof(req), resp, &decision);
+	ASSERT_EQ(resp[5], 20);
+}
+
+TEST(ToolboxCustomFaultStaleEffectReplaysTheLastRealResponse)
+{
+	mogbus_t*		ctx = NULL;
+	mogbus_device_t*	dev = four_registers(&ctx);
+	DEFER(ts_defer_destroy, &ctx);
+	mogbus_custom_fault_t	f = custom("frozen", MOGBUS_EFFECT_STALE, 0, 0);
+	uint16_t		newer = 55;
+	u8			resp[MODBUS_MAX_PDU];
+	fault_decision_t	decision;
+	static const u8		req[] = { FC_READ_HOLDING_REGISTERS, 0x00, 0x00, 0x00, 0x01 };
+
+	ASSERT_EQ(dev != NULL);
+	f.every = 2;	/* the first of every 2 matching requests fires */
+	ASSERT_EQ(mogbus_device_set_custom_fault(dev, &f), MOGBUS_OK);
+	handle(dev, req, sizeof(req), resp, &decision);	/* fires, nothing cached: real value */
+	ASSERT_EQ(resp[3], 10);
+	handle(dev, req, sizeof(req), resp, &decision);	/* does not fire: caches 10 */
+	ASSERT_EQ(mogbus_device_write(dev, MOGBUS_HOLDING, 0, 1, &newer), MOGBUS_OK);
+	handle(dev, req, sizeof(req), resp, &decision);	/* fires: the cached 10 */
+	ASSERT_EQ(resp[3], 10);
+	ASSERT_EQ(decision.custom_fired, 1);
+}
+
+TEST(ToolboxCustomFaultRejectsInvalidFaults)
+{
+	mogbus_t*		ctx = NULL;
+	mogbus_device_t*	dev = four_registers(&ctx);
+	DEFER(ts_defer_destroy, &ctx);
+	mogbus_custom_fault_t	f;
+
+	ASSERT_EQ(dev != NULL);
+	f = custom("x", MOGBUS_EFFECT_DROP, 0, 0);
+	ASSERT_EQ(mogbus_device_set_custom_fault(NULL, &f), MOGBUS_ERR_INVALID);
+	ASSERT_EQ(mogbus_device_set_custom_fault(dev, NULL), MOGBUS_ERR_INVALID);
+	ASSERT_EQ(mogbus_device_clear_custom_fault(dev, NULL), MOGBUS_ERR_INVALID);
+	ASSERT_EQ(mogbus_device_clear_custom_fault(NULL, "x"), MOGBUS_ERR_INVALID);
+	ASSERT_EQ(mogbus_device_custom_fault_count(NULL), 0);
+	ASSERT_EQ(!mogbus_device_custom_fault_at(dev, 0, &f));
+
+	f = custom("", MOGBUS_EFFECT_DROP, 0, 0);
+	ASSERT_EQ(mogbus_device_set_custom_fault(dev, &f), MOGBUS_ERR_INVALID);
+	f = custom("bad name", MOGBUS_EFFECT_DROP, 0, 0);
+	ASSERT_EQ(mogbus_device_set_custom_fault(dev, &f), MOGBUS_ERR_INVALID);
+	f = custom("x", MOGBUS_EFFECT_DROP, 0, 0);
+	memset(f.name, 'a', sizeof(f.name));	/* no terminating NUL */
+	ASSERT_EQ(mogbus_device_set_custom_fault(dev, &f), MOGBUS_ERR_INVALID);
+	f = custom("noeffect", MOGBUS_EFFECT_DROP, 0, 0);
+	f.effect_count = 0;
+	ASSERT_EQ(mogbus_device_set_custom_fault(dev, &f), MOGBUS_ERR_INVALID);
+	f.effect_count = 5;
+	ASSERT_EQ(mogbus_device_set_custom_fault(dev, &f), MOGBUS_ERR_INVALID);
+	f = custom("kind", (mogbus_fault_effect_kind_t)99, 0, 0);
+	ASSERT_EQ(mogbus_device_set_custom_fault(dev, &f), MOGBUS_ERR_INVALID);
+	f = custom("two", MOGBUS_EFFECT_DROP, 0, 0);
+	f.every = 2;
+	f.schedule_count = 1;
+	f.schedule[0].count = 1;
+	ASSERT_EQ(mogbus_device_set_custom_fault(dev, &f), MOGBUS_ERR_INVALID);
+	f = custom("fire", MOGBUS_EFFECT_DROP, 0, 0);
+	f.every = 2;
+	f.fire  = 2;
+	ASSERT_EQ(mogbus_device_set_custom_fault(dev, &f), MOGBUS_ERR_INVALID);
+	f = custom("pct", MOGBUS_EFFECT_DROP, 0, 0);
+	f.percent = 101;
+	ASSERT_EQ(mogbus_device_set_custom_fault(dev, &f), MOGBUS_ERR_INVALID);
+	f = custom("swap", MOGBUS_EFFECT_SWAP, 1, 1);
+	ASSERT_EQ(mogbus_device_set_custom_fault(dev, &f), MOGBUS_ERR_INVALID);
+	f = custom("exc", MOGBUS_EFFECT_EXCEPTION, 9, 0);
+	ASSERT_EQ(mogbus_device_set_custom_fault(dev, &f), MOGBUS_ERR_INVALID);
+	ASSERT_MSG(mogbus_last_error(ctx)[0] != '\0', "an error message is expected");
+	f = custom("range", MOGBUS_EFFECT_DROP, 0, 0);
+	f.address_filter = true;
+	f.address_first  = 5;
+	f.address_last   = 1;
+	ASSERT_EQ(mogbus_device_set_custom_fault(dev, &f), MOGBUS_ERR_INVALID);
+	f = custom("step", MOGBUS_EFFECT_DROP, 0, 0);
+	f.schedule_count    = 1;
+	f.schedule[0].count = 0;
+	ASSERT_EQ(mogbus_device_set_custom_fault(dev, &f), MOGBUS_ERR_INVALID);
+	ASSERT_EQ(mogbus_device_custom_fault_count(dev), 0);
+}
+
+TEST(ToolboxCustomFaultTableFillsUp)
+{
+	mogbus_t*		ctx = NULL;
+	mogbus_device_t*	dev = four_registers(&ctx);
+	DEFER(ts_defer_destroy, &ctx);
+	mogbus_custom_fault_t	f;
+	char			name[8];
+
+	ASSERT_EQ(dev != NULL);
+	for (int i = 0; i < MOGBUS_CUSTOM_FAULT_MAX; i++)
+	{
+		snprintf(name, sizeof(name), "f%d", i);
+		f = custom(name, MOGBUS_EFFECT_STALE, 0, 0);
+		ASSERT_EQ(mogbus_device_set_custom_fault(dev, &f), MOGBUS_OK);
+	}
+	f = custom("extra", MOGBUS_EFFECT_DROP, 0, 0);
+	ASSERT_EQ(mogbus_device_set_custom_fault(dev, &f), MOGBUS_ERR_INVALID);
+	ASSERT_EQ(mogbus_device_custom_fault_count(dev), MOGBUS_CUSTOM_FAULT_MAX);
+	f = custom("f1", MOGBUS_EFFECT_DROP, 0, 0);	/* replacing still works when full */
+	ASSERT_EQ(mogbus_device_set_custom_fault(dev, &f), MOGBUS_OK);
+	ASSERT_EQ(mogbus_device_clear_custom_fault(dev, "f0"), MOGBUS_OK);
+	f = custom("extra", MOGBUS_EFFECT_DROP, 0, 0);
+	ASSERT_EQ(mogbus_device_set_custom_fault(dev, &f), MOGBUS_OK);
+}

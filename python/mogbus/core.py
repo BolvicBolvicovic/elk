@@ -43,7 +43,7 @@ The classes mirror `mogbus.h`: Context is `mogbus_create`/`mogbus_destroy`, Cont
 Device.add_point `mogbus_device_add_point`, Device.read/write `mogbus_device_read/write` (raw
 registers), Device.get_value/set_value `mogbus_device_get_value/set_value` (decoded),
 Device.get_string/set_string `mogbus_device_get_string/set_string`, Device.set_access_hook
-`mogbus_device_set_access_hook`, Device.set_written_hook `mogbus_device_set_written_hook`, Device.add_function_code `mogbus_device_add_function_code`, Device.set_fault/clear_fault `mogbus_device_set_fault`/`mogbus_device_clear_fault`, Device.info `mogbus_device_info`, Device.points `mogbus_device_point_at`, Device.actions `mogbus_device_action_at`, Device.set_action_param/get_action_param `mogbus_device_set_action_param`/`mogbus_device_get_action_param`, Context.serve
+`mogbus_device_set_access_hook`, Device.set_written_hook `mogbus_device_set_written_hook`, Device.add_function_code `mogbus_device_add_function_code`, Device.set_fault/clear_fault `mogbus_device_set_fault`/`mogbus_device_clear_fault`, Device.set_custom_fault/clear_custom_fault/custom_faults `mogbus_device_set_custom_fault`/`mogbus_device_clear_custom_fault`/`mogbus_device_custom_fault_at`, Device.info `mogbus_device_info`, Device.points `mogbus_device_point_at`, Device.actions `mogbus_device_action_at`, Device.set_action_param/get_action_param `mogbus_device_set_action_param`/`mogbus_device_get_action_param`, Context.serve
 `mogbus_server_create`, Context.serve_config `mogbus_server_create_from_config`, Server.step/run/stop/close
 `mogbus_server_step/run/stop/close`, Server.metrics `mogbus_server_metrics`, Server.set_frame_hook `mogbus_server_set_frame_hook`, Server.set_connection_hook `mogbus_server_set_connection_hook`, probe `mogbus_probe`,
 Client `mogbus_client_*` (a Modbus master, independent of every Context), decode_frame `mogbus_decode_frame`, rtu_timing `mogbus_rtu_timing` and the set_log_* functions `mogbus_set_log_level/format/sink`.
@@ -343,6 +343,23 @@ class CorruptMode(enum.IntEnum):
     REGISTER = 1
     ## Damage the CRC or LRC (serial and RTU/ASCII-over-IP modes only).
     CHECKSUM = 2
+
+
+class EffectKind(enum.IntEnum):
+    """@brief What one Effect of a custom fault does; see Device.set_custom_fault().
+    """
+    ## Replay the last real response of the same read (FC 01-04).
+    STALE = 0
+    ## Swap registers `a` and `b` in a register read response.
+    SWAP = 1
+    ## Replace register `a` by the value `b` in a register read response.
+    SET = 2
+    ## Send no response.
+    DROP = 3
+    ## Send the response `a` milliseconds late.
+    DELAY_MS = 4
+    ## Answer with exception `a`.
+    EXCEPTION = 5
 
 
 class Status(enum.IntEnum):
@@ -695,6 +712,40 @@ class FaultInfo:
     percent: int
     delay_ms: int
     code: int
+
+
+@dataclass
+class Effect:
+    """@brief One effect of a custom fault; see Device.set_custom_fault().
+    @param kind An EffectKind or its name (`"stale"`, `"swap"`, `"set"`, `"drop"`, `"delay-ms"`, `"exception"`).
+    @param a `swap`: first register address; `set`: register address; `delay-ms`: milliseconds; `exception`: the code.
+    @param b `swap`: second register address; `set`: the value 0-65535. 0 otherwise.
+    """
+    kind: EffectKind
+    a: int = 0
+    b: int = 0
+
+
+@dataclass
+class CustomFault:
+    """@brief A custom fault of a device as set by Device.set_custom_fault() or a config; see Device.custom_faults().
+    @param name Name, unique on the device.
+    @param effects The effects, applied in order.
+    @param percent Chance per matching request, 0-100 (100 with `every` or `schedule`).
+    @param every 0, or N: of each N consecutive matching requests the first `fire` fire.
+    @param fire How many of each `every` requests fire.
+    @param schedule A list of `(after_ms, count)` steps; empty when the fault is not scheduled.
+    @param function_codes Function codes the fault applies to; empty means all.
+    @param address The `(first, last)` address range the request must overlap, or None.
+    """
+    name: str
+    effects: List[Effect]
+    percent: int = 100
+    every: int = 0
+    fire: int = 1
+    schedule: List[Tuple[int, int]] = field(default_factory=list)
+    function_codes: List[int] = field(default_factory=list)
+    address: Optional[Tuple[int, int]] = None
 
 
 @dataclass
@@ -1273,6 +1324,110 @@ class Device:
         result = lib.mogbus_device_clear_fault(self._live(), k)
         if result:
             raise _fail(self._ctx._h, result, "cannot clear the fault")
+
+    @_locked
+    def set_custom_fault(self, name, effects, percent=None, every=0, fire=1, schedule=None,
+                         function_codes=None, address=None) -> None:
+        """@brief Sets a custom fault on this device, replacing the one of the same name.
+
+        The options are those of a config `(fault (kind custom) ...)` form. The fault applies from the next
+        request; at most 4 per device. Exactly one trigger: `percent` (default 100), `schedule` or `every`.
+        @param name Name of 1-31 letters, digits, `_` and `-`.
+        @param effects A list of 1-4 effects applied in order; each an Effect, an EffectKind or its name for effects without parameters, or a tuple `(kind, a, b)` (trailing zeros may be left out).
+        @param percent Chance per matching request, 0-100. Not with `every` or `schedule`.
+        @param every N (2-65535): of each N consecutive matching requests the first `fire` fire.
+        @param fire With `every`: 1 to every-1 (default 1).
+        @param schedule A list of steps, each `(after_ms, count)` or `{"after_ms": ..., "count": ...}` (at most 8), as for set_fault().
+        @param function_codes Function codes (1-127, at most 8) the fault applies to; None means all.
+        @param address A `(first, last)` address range; only requests whose range overlaps it match.
+        @throws MogbusError If an option is out of range or inconsistent, the name is invalid, or the device already has 4 other custom faults.
+        """
+        c = _lib.CustomFaultC()
+        steps = list(schedule) if schedule is not None else []
+        fcs = list(function_codes) if function_codes is not None else []
+        effects = list(effects)
+        if len(steps) > 8:
+            raise MogbusError("a schedule has at most 8 steps")
+        if len(fcs) > 8:
+            raise MogbusError("a custom fault filters on at most 8 function codes")
+        if len(effects) > 4:
+            raise MogbusError("a custom fault has at most 4 effects")
+        if (steps or every) and percent is not None:
+            raise MogbusError("percent cannot be combined with every or a schedule")
+        if not isinstance(name, str):
+            raise MogbusError(f"name must be a string, got {name!r}")
+        raw = name.encode()
+        if len(raw) > 31:
+            raise MogbusError("custom fault name must be at most 31 characters")
+        c.name = raw
+        c.percent = _u(100 if percent is None else percent, "percent", 1 << 32)
+        c.every = _u(every, "every", 1 << 32)
+        c.fire = _u(fire, "fire", 1 << 32)
+        c.schedule_count = len(steps)
+        for i, step in enumerate(steps):
+            if isinstance(step, dict):
+                if set(step) != {"after_ms", "count"}:
+                    raise MogbusError(f"a schedule step needs exactly after_ms and count, got {step!r}")
+                after, count = step["after_ms"], step["count"]
+            else:
+                try:
+                    after, count = step
+                except (TypeError, ValueError):
+                    raise MogbusError(f"a schedule step is (after_ms, count), got {step!r}") from None
+            c.schedule[i].after_ms = _u(after, "schedule after_ms", 1 << 32)
+            c.schedule[i].count = _u(count, "schedule count", 1 << 32)
+        c.fc_count = len(fcs)
+        for i, fc in enumerate(fcs):
+            c.fcs[i] = _u(fc, "function code", 256)
+        if address is not None:
+            try:
+                first, last = address
+            except (TypeError, ValueError):
+                raise MogbusError(f"address is (first, last), got {address!r}") from None
+            c.address_filter = True
+            c.address_first = _u(first, "address", 1 << 16)
+            c.address_last = _u(last, "address", 1 << 16)
+        c.effect_count = len(effects)
+        for i, effect in enumerate(effects):
+            if isinstance(effect, Effect):
+                kind, a, b = effect.kind, effect.a, effect.b
+            elif isinstance(effect, (tuple, list)) and 1 <= len(effect) <= 3:
+                kind, a, b = (list(effect) + [0, 0])[:3]
+            else:
+                kind, a, b = effect, 0, 0
+            c.effects[i].kind = int(_coerce(EffectKind, kind, "effect kind"))
+            c.effects[i].a = _u(a, "effect a", 1 << 32)
+            c.effects[i].b = _u(b, "effect b", 1 << 32)
+        result = lib.mogbus_device_set_custom_fault(self._live(), ctypes.byref(c))
+        if result:
+            raise _fail(self._ctx._h, result, "cannot set the custom fault")
+
+    @_locked
+    def clear_custom_fault(self, name) -> None:
+        """@brief Removes the custom fault of that name from this device.
+        @param name The name given to set_custom_fault() or the config.
+        @throws MogbusError If the device has no custom fault of that name.
+        """
+        result = lib.mogbus_device_clear_custom_fault(self._live(), _text(name))
+        if result:
+            raise _fail(self._ctx._h, result, "cannot clear the custom fault")
+
+    @_locked
+    def custom_faults(self) -> List[CustomFault]:
+        """@brief Lists the custom faults of this device (from a config or set_custom_fault()) in installation order.
+        @return A list of CustomFault.
+        """
+        out = []
+        c = _lib.CustomFaultC()
+        while lib.mogbus_device_custom_fault_at(self._live(), len(out), ctypes.byref(c)):
+            out.append(CustomFault(
+                name=c.name.decode(),
+                effects=[Effect(EffectKind(e.kind), e.a, e.b) for e in c.effects[:c.effect_count]],
+                percent=c.percent, every=c.every, fire=c.fire,
+                schedule=[(s.after_ms, s.count) for s in c.schedule[:c.schedule_count]],
+                function_codes=list(c.fcs[:c.fc_count]),
+                address=(c.address_first, c.address_last) if c.address_filter else None))
+        return out
 
     @_locked
     def add_server(self, server_id: str) -> None:

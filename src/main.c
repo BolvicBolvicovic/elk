@@ -280,6 +280,51 @@ parse_args(int argc, char** argv, cli_t* cli)
 	return true;
 }
 
+static const char* const EFFECT_NAMES[MOGBUS_EFFECT_COUNT] = {
+	[MOGBUS_EFFECT_STALE]     = "stale",
+	[MOGBUS_EFFECT_SWAP]      = "swap",
+	[MOGBUS_EFFECT_SET]       = "set",
+	[MOGBUS_EFFECT_DROP]      = "drop",
+	[MOGBUS_EFFECT_DELAY_MS]  = "delay-ms",
+	[MOGBUS_EFFECT_EXCEPTION] = "exception",
+};
+
+static void
+print_custom_fault(const mogbus_custom_fault_t* fault)
+{
+	printf("           custom fault '%s': ", fault->name);
+	if (fault->every != 0)
+		printf("%u of every %u matching requests", fault->fire, fault->every);
+	else if (fault->schedule_count != 0)
+		printf("by schedule");
+	else
+		printf("%u%% of matching requests", fault->percent);
+	if (fault->fc_count != 0)
+	{
+		printf(", FC");
+		for (uint32_t i = 0; i < fault->fc_count; i++)
+			printf(" %u", fault->fcs[i]);
+	}
+	if (fault->address_filter)
+		printf(", addresses %u-%u", fault->address_first, fault->address_last);
+	printf(", effects:");
+	for (uint32_t i = 0; i < fault->effect_count; i++)
+	{
+		const mogbus_fault_effect_t* effect = &fault->effects[i];
+
+		printf(" %s", EFFECT_NAMES[effect->kind]);
+		switch (effect->kind)
+		{
+		case MOGBUS_EFFECT_SWAP:
+		case MOGBUS_EFFECT_SET: { printf(" %u %u", effect->a, effect->b); } break;
+		case MOGBUS_EFFECT_DELAY_MS:
+		case MOGBUS_EFFECT_EXCEPTION: { printf(" %u", effect->a); } break;
+		default: { } break;
+		}
+	}
+	putchar('\n');
+}
+
 static const char* const FAULT_NAMES[MOGBUS_FAULT_KIND_COUNT] = {
 	[MOGBUS_FAULT_DELAY]             = "delay",
 	[MOGBUS_FAULT_DROP]              = "drop",
@@ -485,6 +530,13 @@ print_summary(mogbus_t* ctx, const mogbus_server_options_t* options)
 			if (info.gateway_unit)
 				printf(" as unit %u", info.gateway_unit);
 			putchar('\n');
+		}
+		for (uint32_t f = 0; f < mogbus_device_custom_fault_count(mogbus_device_at(ctx, i)); f++)
+		{
+			mogbus_custom_fault_t custom;
+
+			if (mogbus_device_custom_fault_at(mogbus_device_at(ctx, i), f, &custom))
+				print_custom_fault(&custom);
 		}
 		for (uint32_t f = 0; f < info.custom_fc_count; f++)
 			printf("           function code 0x%02X%s%s\n", info.custom_fcs[f].code,

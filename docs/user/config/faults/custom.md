@@ -64,6 +64,8 @@ A request that does not match neither rolls the dice nor advances `every` or a s
 
 **What custom faults do not change.** Like every fault, effects only change the response: the request is processed normally, writes apply, and the points keep their real values.
 
+**From C and Python.** The same faults can be built in code: `mogbus_custom_fault_t` and `mogbus_device_set_custom_fault()` in C ([library](../../library/library-device.md#custom-faults)), `Device.set_custom_fault()` in Python ([Python](../../python/python-device.md#custom-faults)). `--check=verbose` lists the custom faults of each device.
+
 ## Errors
 
 - `name is only valid for kind custom`, and the same for `every`, `fire`, `function-codes`, `address` and `effect`: these keys belong to custom faults only.

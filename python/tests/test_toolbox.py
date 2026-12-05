@@ -38,6 +38,42 @@ class FaultTest(unittest.TestCase):
         self.assertNotIn("exception", self.dev.info().faults)
         self.dev.clear_fault("exception")  # no-op
 
+    def test_custom_fault_reaches_the_wire_lists_and_clears(self):
+        sock = self.serve()
+        self.dev.set_custom_fault("lie", [("set", 0, 77)], function_codes=[3], address=(0, 0))
+        self.assertEqual(mbap_read(sock, 1, 0), [77])
+        faults = self.dev.custom_faults()
+        self.assertEqual(faults, [mogbus.CustomFault(
+            "lie", [mogbus.Effect(mogbus.EffectKind.SET, 0, 77)], function_codes=[3], address=(0, 0))])
+        self.dev.set_custom_fault("lie", [mogbus.Effect("exception", 6)], every=2)  # replaces
+        self.assertEqual(len(self.dev.custom_faults()), 1)
+        self.assertEqual(self.dev.custom_faults()[0].every, 2)
+        self.assertEqual(mbap_read(sock, 1, 0), ("exception", 6))
+        self.assertEqual(mbap_read(sock, 1, 0), [0x1234])
+        self.dev.clear_custom_fault("lie")
+        self.assertEqual(self.dev.custom_faults(), [])
+        self.assertEqual(mbap_read(sock, 1, 0), [0x1234])
+
+    def test_custom_fault_errors_raise(self):
+        with self.assertRaisesRegex(MogbusError, "name"):
+            self.dev.set_custom_fault("bad name", ["drop"])
+        with self.assertRaises(MogbusError):
+            self.dev.set_custom_fault("none", [])
+        with self.assertRaises(MogbusError):
+            self.dev.set_custom_fault("kind", ["nonsense"])
+        with self.assertRaises(MogbusError):
+            self.dev.set_custom_fault("both", ["drop"], percent=50, every=2)
+        with self.assertRaises(MogbusError):
+            self.dev.set_custom_fault("swap", [("swap", 1, 1)])
+        with self.assertRaisesRegex(MogbusError, "no custom fault"):
+            self.dev.clear_custom_fault("missing")
+        for i in range(4):
+            self.dev.set_custom_fault(f"f{i}", ["drop"], percent=0)
+        with self.assertRaisesRegex(MogbusError, "at most 4"):
+            self.dev.set_custom_fault("extra", ["drop"])
+        self.dev.set_custom_fault("f0", ["stale"])  # replacing works when full
+        self.assertEqual(len(self.dev.custom_faults()), 4)
+
     def test_percent_zero_never_fires_and_delay_is_reported(self):
         self.dev.set_fault("drop", percent=0)
         self.dev.set_fault("delay", delay_ms=250, percent=40)

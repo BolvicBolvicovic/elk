@@ -103,6 +103,26 @@ if (mogbus_device_set_fault(dev, MOGBUS_FAULT_EXCEPTION, &busy) != MOGBUS_OK)
 
 @ref mogbus_device_set_fault "mogbus_device_set_fault()" replaces the fault of that kind (from a config or an earlier call) and takes effect with the next request; @ref mogbus_device_clear_fault "mogbus_device_clear_fault()" removes it. A fixed, repeatable failure uses a schedule instead of a percent: set `schedule_count` (at most `MOGBUS_FAULT_MAX_STEPS`) and the `after_ms` and `count` of each step, and leave `percent` at 0. The call fails with `MOGBUS_ERR_INVALID` for what the config loader would reject, and for a fault that a server already serving the device cannot honour (`disconnect` on UDP or serial, `checksum` corruption on Modbus TCP or UDP); a server created later is not checked. Faults set this way are listed by @ref mogbus_device_info "mogbus_device_info()" like the ones of a config, and the HTTP control API ([step 5 of the tutorial](../tutorial/tutorial-faults.md)) sets and clears the same faults from outside.
 
+### Custom faults
+
+A [custom fault](../config/faults/custom.md) has a name, a trigger, optional function code and address filters and a list of effects (`stale`, `swap`, `set`, `drop`, `delay-ms`, `exception`). A @ref mogbus_custom_fault_t "mogbus_custom_fault_t" has the options of the config form; start from @ref mogbus_custom_fault_defaults "mogbus_custom_fault_defaults()", set the name and the effects:
+
+```c
+mogbus_custom_fault_t lie = mogbus_custom_fault_defaults();
+
+snprintf(lie.name, sizeof(lie.name), "flow-lies");
+lie.fc_count     = 1;
+lie.fcs[0]       = 3;
+lie.every        = 4;                       /* the first of every four matching reads... */
+lie.fire         = 1;
+lie.effect_count = 1;
+lie.effects[0]   = (mogbus_fault_effect_t){ .kind = MOGBUS_EFFECT_SET, .a = 0, .b = 65535 };
+if (mogbus_device_set_custom_fault(dev, &lie) != MOGBUS_OK)
+	fprintf(stderr, "%s\n", mogbus_last_error(ctx));
+```
+
+@ref mogbus_device_set_custom_fault "mogbus_device_set_custom_fault()" replaces the custom fault of the same name or adds one (a device has at most `MOGBUS_CUSTOM_FAULT_MAX`) and takes effect with the next request; it fails with `MOGBUS_ERR_INVALID` for what the config loader would reject, and with `MOGBUS_ERR_NOMEM` when the cache of a `stale` effect cannot be allocated. @ref mogbus_device_clear_custom_fault "mogbus_device_clear_custom_fault()" removes one by name (an unknown name is `MOGBUS_ERR_INVALID`), and @ref mogbus_device_custom_fault_count "mogbus_device_custom_fault_count()" with @ref mogbus_device_custom_fault_at "mogbus_device_custom_fault_at()" lists the custom faults of a device, from a config or from code.
+
 ## Machines and actions in code
 
 A config file has [machines](../config/machines/index.md) and [point actions](../config/actions/index.md) so that it can hold some logic without code. A program already has code, so it gets the same effects with [hooks](library-hooks.md), functions of yours that mogbus calls on a Modbus client request, and with its own step loop. A machine and an action run at the moment a request arrives, and so does an access hook:

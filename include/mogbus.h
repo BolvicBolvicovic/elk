@@ -60,6 +60,9 @@ typedef enum mogbus_byte_order_t mogbus_byte_order_t;
 typedef enum mogbus_point_kind_t mogbus_point_kind_t;
 typedef enum mogbus_corrupt_mode_t mogbus_corrupt_mode_t;
 typedef struct mogbus_fault_t mogbus_fault_t;
+typedef enum mogbus_fault_effect_kind_t mogbus_fault_effect_kind_t;
+typedef struct mogbus_fault_effect_t mogbus_fault_effect_t;
+typedef struct mogbus_custom_fault_t mogbus_custom_fault_t;
 typedef enum mogbus_ramp_mode_t mogbus_ramp_mode_t;
 typedef enum mogbus_clock_field_t mogbus_clock_field_t;
 typedef struct mogbus_point_t mogbus_point_t;
@@ -543,6 +546,74 @@ struct mogbus_fault_t
  */
 MOGBUS_API mogbus_fault_t	mogbus_fault_defaults(mogbus_fault_kind_t kind);
 
+/** @brief What one effect of a custom fault does; `a` and `b` of mogbus_fault_effect_t depend on it. */
+enum mogbus_fault_effect_kind_t
+{
+	MOGBUS_EFFECT_STALE,		/**< replay the last real response of the same read (FC 01-04); a and b unused */
+	MOGBUS_EFFECT_SWAP,		/**< swap registers a and b in a register read response (FC 03, 04, 23) */
+	MOGBUS_EFFECT_SET,		/**< replace register a by the value b in a register read response */
+	MOGBUS_EFFECT_DROP,		/**< the response is never sent; a and b unused */
+	MOGBUS_EFFECT_DELAY_MS,		/**< send the response a ms late (1 to 60000) */
+	MOGBUS_EFFECT_EXCEPTION,	/**< answer with exception a (1-8, 10 or 11) */
+	MOGBUS_EFFECT_COUNT,
+};
+
+/** @brief Limits of a custom fault. */
+enum
+{
+	MOGBUS_CUSTOM_FAULT_MAX		= 4,	/**< custom faults per device */
+	MOGBUS_CUSTOM_FAULT_NAME_MAX	= 32,	/**< name buffer size, including the terminating NUL */
+	MOGBUS_CUSTOM_FAULT_MAX_EFFECTS	= 4,	/**< effects per custom fault */
+	MOGBUS_CUSTOM_FAULT_MAX_FCS	= 8,	/**< function codes a custom fault can filter on */
+};
+
+/** @brief One effect of a custom fault. */
+struct mogbus_fault_effect_t
+{
+	mogbus_fault_effect_kind_t	kind;	/**< what the effect does */
+	uint32_t			a;	/**< see mogbus_fault_effect_kind_t; 0 when unused */
+	uint32_t			b;	/**< see mogbus_fault_effect_kind_t; 0 when unused */
+};
+
+/**
+ * @brief A user-defined fault, the same options as a config `(fault (kind custom) ...)` form.
+ *
+ * Start from mogbus_custom_fault_defaults(), set `name` and the effects, and change what you
+ * need. Exactly one trigger: `percent` (default 100), a schedule (`schedule_count` not 0, then
+ * `percent` must stay 100) or `every` (not 0, then `percent` must stay 100). With `every` N and
+ * `fire` K, the first K of each N consecutive matching requests fire. Requests that do not pass
+ * the function code and address filters never fire and do not advance a counter or schedule.
+ * The effects apply in order to the response of a request that fires.
+ */
+struct mogbus_custom_fault_t
+{
+	char			name[MOGBUS_CUSTOM_FAULT_NAME_MAX];	/**< unique per device; 1 to 31 of letters, digits, `_` and `-` */
+	uint32_t		percent;	/**< chance per matching request, 0 to 100 (100 with `every` or a schedule) */
+	uint32_t		every;		/**< 0 (off) or 2 to 65535 */
+	uint32_t		fire;		/**< with `every`: 1 to every-1, how many of each `every` requests fire */
+	uint32_t		schedule_count;	/**< 0 (no schedule) to MOGBUS_FAULT_MAX_STEPS */
+	/** @brief One step of the schedule, as in mogbus_fault_t. */
+	struct
+	{
+		uint32_t	after_ms;	/**< wait before the step, 0 to 86400000 */
+		uint32_t	count;		/**< consecutive requests the step affects, 1 to 1000000 */
+	} schedule[MOGBUS_FAULT_MAX_STEPS];
+	uint32_t		fc_count;	/**< function codes in `fcs`; 0 matches every function code */
+	uint8_t			fcs[MOGBUS_CUSTOM_FAULT_MAX_FCS];	/**< function codes, 1 to 127 */
+	bool			address_filter;	/**< only requests whose address range overlaps address_first..address_last match */
+	uint16_t		address_first;	/**< first address of the filter */
+	uint16_t		address_last;	/**< last address of the filter, not below address_first */
+	uint32_t		effect_count;	/**< 1 to MOGBUS_CUSTOM_FAULT_MAX_EFFECTS */
+	mogbus_fault_effect_t	effects[MOGBUS_CUSTOM_FAULT_MAX_EFFECTS];	/**< applied in order */
+};
+
+/**
+ * @brief Returns the defaults of a custom fault: empty name, `percent` 100, `fire` 1, no
+ *        schedule, no filters and no effects (add at least one).
+ * @return The defaults.
+ */
+MOGBUS_API mogbus_custom_fault_t	mogbus_custom_fault_defaults(void);
+
 /**
  * @brief A snapshot of what a device is made of.
  *
@@ -721,6 +792,50 @@ MOGBUS_API mogbus_result_t	mogbus_device_set_fault(mogbus_device_t* dev, mogbus_
  *         device or kind.
  */
 MOGBUS_API mogbus_result_t	mogbus_device_clear_fault(mogbus_device_t* dev, mogbus_fault_kind_t kind);
+
+/**
+ * @brief Sets a custom fault on a device: replaces the one of the same name or adds it.
+ *
+ * Same options as a config `(fault (kind custom) ...)` form (see docs/user/config/faults/custom.md).
+ * The fault applies from the next request; its trigger progress and stale cache restart. Like
+ * mogbus_device_set_fault() it is a host call. A device has at most MOGBUS_CUSTOM_FAULT_MAX.
+ *
+ * @param dev Device.
+ * @param fault Custom fault; copied.
+ * @return MOGBUS_OK, MOGBUS_ERR_INVALID for a NULL argument, an invalid fault (name, trigger,
+ *         range, filter or effect) or a full table (a new name when the device already has
+ *         MOGBUS_CUSTOM_FAULT_MAX), or MOGBUS_ERR_NOMEM when the stale cache cannot be
+ *         allocated. The message is in mogbus_last_error() of the device's context.
+ */
+MOGBUS_API mogbus_result_t	mogbus_device_set_custom_fault(mogbus_device_t* dev,
+							       const mogbus_custom_fault_t* fault);
+
+/**
+ * @brief Removes the custom fault of that name from a device.
+ * @param dev Device.
+ * @param name Name given to mogbus_device_set_custom_fault().
+ * @return MOGBUS_OK, or MOGBUS_ERR_INVALID for an invalid device or NULL name or when the device
+ *         has no custom fault of that name.
+ */
+MOGBUS_API mogbus_result_t	mogbus_device_clear_custom_fault(mogbus_device_t* dev, const char* name);
+
+/**
+ * @brief Returns how many custom faults a device has (from a config or
+ *        mogbus_device_set_custom_fault()); they are indexed 0..count-1 in installation order.
+ * @param dev Device.
+ * @return The count, 0 for a NULL device.
+ */
+MOGBUS_API uint32_t		mogbus_device_custom_fault_count(const mogbus_device_t* dev);
+
+/**
+ * @brief Reads one custom fault of a device.
+ * @param dev Device.
+ * @param index 0..mogbus_device_custom_fault_count()-1.
+ * @param out Receives the fault as it was set (a schedule or filter that is off reads as 0).
+ * @return true, or false (and @p out untouched) if @p index is out of range or an argument is NULL.
+ */
+MOGBUS_API bool			mogbus_device_custom_fault_at(const mogbus_device_t* dev, uint32_t index,
+							      mogbus_custom_fault_t* out);
 
 /**
  * @brief Describes the point at an index of the device's points, in definition order.
