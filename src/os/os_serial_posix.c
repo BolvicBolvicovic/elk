@@ -23,7 +23,7 @@
 #define OS_HAVE_OPENPTY 1
 #endif
 
-_Static_assert(sizeof(tcflag_t) == sizeof(u32), "tcflag_t is not 32 bits");
+_Static_assert(sizeof(tcflag_t) >= sizeof(u32), "tcflag_t is narrower than 32 bits");
 
 typedef struct baud_entry_t baud_entry_t;
 
@@ -279,7 +279,7 @@ set_tty_raw(os_serial_t fd, u32 baud, u32 data_bits, parity_t parity, u32 stop_b
 	}
 	cfsetispeed(&tio, ispeed);
 	cfsetospeed(&tio, ospeed);
-	tio.c_cflag &= ~(clear | CRTSCTS);
+	tio.c_cflag &= ~(tcflag_t)(clear | CRTSCTS);
 	tio.c_cflag |= set | CLOCAL | CREAD;
 	tio.c_iflag &= ~(IXON | IXOFF | IXANY);
 #ifdef ECHOE
