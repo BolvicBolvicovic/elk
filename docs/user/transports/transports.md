@@ -9,10 +9,10 @@ A config selects exactly one mode. Every mode serves the same devices and the sa
 |---|---|---|
 | [`tcp`](transport-tcp.md) | Modbus TCP (MBAP) over TCP (IP address or host name bind), optionally [TLS-wrapped](transport-tls.md) | `port`, `bind`, `seed`, `idle-timeout-ms`, `tls` |
 | [`rtu-pty`](transport-rtu.md) | Modbus RTU over a new Linux PTY (slave path printed at startup) | `seed`, `baud`, `frame-gap-ms`, `strict-t15`, `char-timing`, `broadcast-execute`, `parity`, `stop-bits` |
-| [`rtu-device`](transport-rtu.md) | Modbus RTU over an existing byte-stream device | `path`, plus the `rtu-pty` entries |
+| [`rtu-device`](transport-rtu.md) | Modbus RTU over an existing byte-stream device | `path`, `rs485`, `rts-active`, `rts-delay-before-us`, `rts-delay-after-us`, plus the `rtu-pty` entries |
 | [`rtu-tcp`](transport-rtu-tcp.md) | Modbus RTU frames over a TCP listen socket (IP address or host name bind) | `port`, `bind`, `seed`, `idle-timeout-ms`, `baud`, `frame-gap-ms`, `broadcast-execute` |
 | [`ascii-pty`](transport-ascii.md) | Modbus ASCII over a new Linux PTY (slave path printed at startup) | `seed`, `baud`, `data-bits`, `parity`, `stop-bits` |
-| [`ascii-device`](transport-ascii.md) | Modbus ASCII over an existing byte-stream device | `path`, plus the `ascii-pty` entries |
+| [`ascii-device`](transport-ascii.md) | Modbus ASCII over an existing byte-stream device | `path`, `rs485`, `rts-active`, `rts-delay-before-us`, `rts-delay-after-us`, plus the `ascii-pty` entries |
 | [`ascii-tcp`](transport-ascii-tcp.md) | Raw Modbus ASCII frames over a TCP listen socket (IP address or host name bind) | `port`, `bind`, `seed`, `idle-timeout-ms` |
 | [`udp`](transport-udp.md) | Modbus UDP: one MBAP ADU per datagram (IP address or host name bind) | `port`, `bind`, `seed` |
 | [`ascii-udp`](transport-ascii-udp.md) | Modbus ASCII: one `:`...CR LF frame per UDP datagram (IP address or host name bind) | `port`, `bind`, `seed` |

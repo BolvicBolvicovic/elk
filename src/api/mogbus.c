@@ -8,6 +8,7 @@
  */
 #include "mogbus.h"
 #include "api/remote.h"
+#include "api/rs485_api.h"
 #include "build_config.h"
 #include "client/client.h"
 #include "device/action.h"
@@ -283,6 +284,7 @@ open_config_remote(mogbus_t* ctx, const config_remote_t* r, client_t** out, char
 	o.data_bits       = r->data_bits;
 	o.parity          = (mogbus_parity_t)r->parity;
 	o.stop_bits       = r->stop_bits;
+	o.rs485           = rs485_to_public(&r->rs485);
 	o.timeout_ms      = r->timeout_ms;
 	o.retries         = r->retries;
 	o.byte_timeout_ms = r->byte_timeout_ms;
@@ -1631,6 +1633,12 @@ validate_options(mogbus_t* ctx, server_options_t* o, struct strings_t* st, devic
 	    o->baud == 0 &&
 	    o->mode != MOGBUS_MODE_RTU_DEVICE)
 		return fail(ctx, MOGBUS_ERR_INVALID, "char_timing needs a baud rate");
+	if (o->rs485.mode != RS485_OFF &&
+	    (o->mode != MOGBUS_MODE_RTU_DEVICE &&
+	     o->mode != MOGBUS_MODE_ASCII_DEVICE))
+		return fail(ctx, MOGBUS_ERR_INVALID, "rs485 is only valid in the rtu-device and ascii-device modes");
+	if (!os_rs485_valid(&o->rs485))
+		return fail(ctx, MOGBUS_ERR_INVALID, "invalid RS-485 settings (rs485 off or kernel, RTS delays 0 to 100000 microseconds)");
 	if ((o->data_bits != 7 && o->data_bits != 8) ||
 	    (o->stop_bits != 1 && o->stop_bits != 2) ||
 	    (unsigned)o->parity > PARITY_SPACE)
@@ -1726,6 +1734,7 @@ options_to_public(const server_options_t* o)
 		.data_bits                      = o->data_bits,
 		.parity                         = (mogbus_parity_t)o->parity,
 		.stop_bits                      = o->stop_bits,
+		.rs485                          = rs485_to_public(&o->rs485),
 		.tls_enabled                    = o->tls_enabled,
 		.tls_handshake_timeout_ms       = o->tls_handshake_timeout_ms,
 		.tls_certificate                = nonempty(o->tls.certificate),
@@ -1778,7 +1787,12 @@ create_server(mogbus_t* ctx, server_options_t o, mogbus_server_t** out)
 	switch (rc)
 	{
 	case MOGBUS_OK: { } break;
-	case MOGBUS_ERR_SERIAL: { return fail(ctx, rc, "cannot open the serial device or PTY"); } break;
+	case MOGBUS_ERR_SERIAL:
+	{
+		return fail(ctx, rc, o.rs485.mode != RS485_OFF ?
+			    "cannot open the serial device, or its driver refused RS-485 mode (see the log)" :
+			    "cannot open the serial device or PTY");
+	} break;
 	case MOGBUS_ERR_LISTEN:
 	{
 		return fail(ctx, rc, "cannot listen on %s:%u (address in use, invalid, or TLS setup failed)",
@@ -1806,9 +1820,10 @@ options_from_public(mogbus_t* ctx, const mogbus_server_options_t* in, server_opt
 	if (!in ||
 	    (unsigned)in->mode >= MODE_COUNT ||
 	    (unsigned)in->parity > MOGBUS_PARITY_SPACE ||
+	    (unsigned)in->rs485.mode > MOGBUS_RS485_KERNEL ||
 	    (unsigned)in->tls_min_version > MOGBUS_TLS_1_3)
 	{
-		fail(ctx, MOGBUS_ERR_INVALID, "invalid mode, parity or TLS version");
+		fail(ctx, MOGBUS_ERR_INVALID, "invalid mode, parity, RS-485 mode or TLS version");
 		return false;
 	}
 	*o = (server_options_t){
@@ -1834,6 +1849,7 @@ options_from_public(mogbus_t* ctx, const mogbus_server_options_t* in, server_opt
 		.data_bits                = in->data_bits,
 		.parity                   = (parity_t)in->parity,
 		.stop_bits                = in->stop_bits,
+		.rs485                    = rs485_from_public(&in->rs485),
 		.tls_enabled              = in->tls_enabled,
 		.tls_handshake_timeout_ms = in->tls_handshake_timeout_ms,
 		.tls = {

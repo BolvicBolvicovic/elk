@@ -1,4 +1,5 @@
 """mogbus.Client against a server of the same process, started on a background thread."""
+import os
 import socket
 import struct
 import threading
@@ -203,6 +204,31 @@ class ClientTest(unittest.TestCase):
                 c.read_holding_registers(70000, 1)
             with self.assertRaises(MogbusError):
                 c.write_register(0, 70000)
+
+    def test_rs485(self):
+        self.assertEqual(mogbus.Rs485.KERNEL, 1)
+        with self.assertRaises(MogbusError) as cm:
+            Client(rs485=mogbus.Rs485Options("kernel"))  # tcp is not a serial mode
+        self.assertEqual(cm.exception.status, Status.INVALID)
+        with self.assertRaises(MogbusError):
+            Client(mode="rtu-device", path="/dev/ttyUSB0",
+                   rs485=mogbus.Rs485Options("kernel", rts_delay_after_us=100001))
+        with self.assertRaises(MogbusError):
+            Client(mode="rtu-device", path="/dev/ttyUSB0", rs485=mogbus.Rs485Options("manual"))
+        Client(mode="rtu-device", path="/dev/ttyUSB0", rs485=mogbus.Rs485Options("off", rts_active_low=True)).close()
+
+    @unittest.skipUnless(hasattr(os, "openpty"), "needs a PTY")
+    def test_rs485_refused_by_a_pty(self):
+        master, slave = os.openpty()
+        self.addCleanup(os.close, master)
+        self.addCleanup(os.close, slave)
+        path = os.ttyname(slave)
+        # A PTY has no RS-485 driver: the first call fails with the serial error class.
+        with Client(mode="ascii-device", path=path, baud=19200, timeout_ms=200, 
+                    rs485=mogbus.Rs485Options(mogbus.Rs485.KERNEL, rts_delay_before_us=1500)) as c:
+            with self.assertRaisesRegex(MogbusError, "RS-485") as cm:
+                c.connect()
+            self.assertEqual(cm.exception.status, Status.IO)
 
     def test_open_errors_and_closed_client(self):
         with self.assertRaisesRegex(MogbusError, "not an ip"):

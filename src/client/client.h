@@ -39,6 +39,7 @@ struct client_options_t
 	const char*	tls_key_file;	/**< PEM key; NULL = the key is in tls_cert_file */
 	const char*	tls_server_name; /**< name to check and send as SNI; NULL = host */
 	bool		tls_verify;	/**< check the server certificate */
+	os_rs485_t	rs485;		/**< serial modes: RS-485 direction control; other modes reject anything but RS485_OFF */
 };
 
 /**

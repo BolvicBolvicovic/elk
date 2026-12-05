@@ -363,3 +363,27 @@ form_opt_parity(form_ctx_t* ctx, s7_pointer options, const char* key, parity_t* 
 	*out = (parity_t)index;
 	return true;
 }
+
+bool
+form_opt_rs485(form_ctx_t* ctx, s7_pointer options, os_rs485_t* rs485)
+{
+	static const char* const modes[] = {
+		[RS485_OFF] = "off", [RS485_KERNEL] = "kernel",
+	};
+	static const char* const polarity[] = { "high", "low" };
+	u32 mode = rs485->mode;
+	u32 low  = rs485->rts_active_low;
+	s64 before = rs485->delay_before_us;
+	s64 after  = rs485->delay_after_us;
+
+	if (!form_opt_choice(ctx, options, "rs485", modes, ARRAY_COUNT(modes), &mode) ||
+	    !form_opt_choice(ctx, options, "rts-active", polarity, ARRAY_COUNT(polarity), &low) ||
+	    !form_opt_int(ctx, options, "rts-delay-before-us", 0, 100000, &before) ||
+	    !form_opt_int(ctx, options, "rts-delay-after-us", 0, 100000, &after))
+		return false;
+	rs485->mode            = (rs485_t)mode;
+	rs485->rts_active_low  = low == 1;
+	rs485->delay_before_us = (u32)before;
+	rs485->delay_after_us  = (u32)after;
+	return true;
+}

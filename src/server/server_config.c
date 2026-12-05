@@ -27,6 +27,7 @@ server_options_from_config(config_t* config, u32 index)
 		.data_bits                = srv->data_bits,
 		.parity                   = srv->parity,
 		.stop_bits                = srv->stop_bits,
+		.rs485                    = srv->rs485,
 		.tls_enabled              = srv->tls_enabled,
 		.tls_handshake_timeout_ms = srv->tls_handshake_timeout_ms,
 		.http_bind_address = srv->http_enabled ? srv->http_bind_address : NULL,

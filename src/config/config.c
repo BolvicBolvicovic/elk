@@ -49,6 +49,7 @@ config_server_defaults(config_server_t* srv)
 	srv->data_bits         = 8;
 	srv->parity            = PARITY_NONE;
 	srv->stop_bits         = 1;
+	srv->rs485             = (os_rs485_t){ .mode = RS485_OFF };
 	srv->tls_require_client_certificate = true;
 	srv->tls_min_version   = MOGBUS_TLS_1_2;
 	srv->tls_handshake_timeout_ms = SERVER_DEFAULT_TLS_HANDSHAKE_TIMEOUT_MS;
@@ -205,6 +206,8 @@ static const char* const ASCII_TCP_KEYS[] = { "mode", "port", "bind", "seed", "i
 static const char* const RTU_TCP_KEYS[] = { "mode", "port", "bind", "seed", "idle-timeout-ms", "baud", "frame-gap-ms", "broadcast-execute", "show-registers" };
 static const char* const RTU_SERIAL_KEYS[] = { "mode", "seed", "baud", "frame-gap-ms", "strict-t15", "char-timing", "broadcast-execute", "parity", "stop-bits", "show-registers" };
 static const char* const ASCII_SERIAL_KEYS[] = { "mode", "seed", "baud", "data-bits", "parity", "stop-bits", "show-registers" };
+static const char* const RTU_DEVICE_KEYS[] = { "mode", "seed", "baud", "frame-gap-ms", "strict-t15", "char-timing", "broadcast-execute", "parity", "stop-bits", "show-registers", "rs485", "rts-active", "rts-delay-before-us", "rts-delay-after-us" };
+static const char* const ASCII_DEVICE_KEYS[] = { "mode", "seed", "baud", "data-bits", "parity", "stop-bits", "show-registers", "rs485", "rts-active", "rts-delay-before-us", "rts-delay-after-us" };
 
 /** @brief The (server ...) keys each mode accepts; the host-only fd modes accept none. */
 static const struct
@@ -219,15 +222,15 @@ static const struct
 	[MOGBUS_MODE_ASCII_TCP]    = { ASCII_TCP_KEYS,    ARRAY_COUNT(ASCII_TCP_KEYS) },
 	[MOGBUS_MODE_RTU_TCP]      = { RTU_TCP_KEYS,      ARRAY_COUNT(RTU_TCP_KEYS) },
 	[MOGBUS_MODE_RTU_PTY]      = { RTU_SERIAL_KEYS,   ARRAY_COUNT(RTU_SERIAL_KEYS) },
-	[MOGBUS_MODE_RTU_DEVICE]   = { RTU_SERIAL_KEYS,   ARRAY_COUNT(RTU_SERIAL_KEYS) },
+	[MOGBUS_MODE_RTU_DEVICE]   = { RTU_DEVICE_KEYS,   ARRAY_COUNT(RTU_DEVICE_KEYS) },
 	[MOGBUS_MODE_ASCII_PTY]    = { ASCII_SERIAL_KEYS, ARRAY_COUNT(ASCII_SERIAL_KEYS) },
-	[MOGBUS_MODE_ASCII_DEVICE] = { ASCII_SERIAL_KEYS, ARRAY_COUNT(ASCII_SERIAL_KEYS) },
+	[MOGBUS_MODE_ASCII_DEVICE] = { ASCII_DEVICE_KEYS, ARRAY_COUNT(ASCII_DEVICE_KEYS) },
 };
 
 static bool
 parse_server(form_ctx_t* ctx, s7_pointer form, config_server_t* srv)
 {
-	static const char* const keys[] = { "id", "mode", "path", "port", "bind", "seed", "idle-timeout-ms", "frame-gap-ms", "baud", "strict-t15", "char-timing", "broadcast-execute", "data-bits", "parity", "stop-bits", "tls", "http", "show-registers" };
+	static const char* const keys[] = { "id", "mode", "path", "port", "bind", "seed", "idle-timeout-ms", "frame-gap-ms", "baud", "strict-t15", "char-timing", "broadcast-execute", "data-bits", "parity", "stop-bits", "rs485", "rts-active", "rts-delay-before-us", "rts-delay-after-us", "tls", "http", "show-registers" };
 	s7_pointer	options           = s7_cdr(form);
 	s64		port              = srv->port;
 	s64		seed              = srv->seed;
@@ -238,6 +241,7 @@ parse_server(form_ctx_t* ctx, s7_pointer form, config_server_t* srv)
 	s64		data_bits         = srv->data_bits;
 	s64		stop_bits         = srv->stop_bits;
 	parity_t	parity            = srv->parity;
+	os_rs485_t	rs485             = srv->rs485;
 	mogbus_mode_t	mode              = srv->mode;
 	bool		strict_t15        = srv->strict_t15;
 	bool		char_timing       = srv->char_timing;
@@ -360,6 +364,9 @@ parse_server(form_ctx_t* ctx, s7_pointer form, config_server_t* srv)
 	if (!form_opt_int(ctx, options, "stop-bits", 1, 2, &stop_bits))
 		return false;
 
+	if (!form_opt_rs485(ctx, options, &rs485))
+		return false;
+
 	if (!form_opt_string(ctx, options, "bind", &bind))
 		return false;
 
@@ -405,6 +412,7 @@ parse_server(form_ctx_t* ctx, s7_pointer form, config_server_t* srv)
 	srv->data_bits         = (u32)data_bits;
 	srv->parity            = parity;
 	srv->stop_bits         = (u32)stop_bits;
+	srv->rs485             = rs485;
 	return true;
 }
 

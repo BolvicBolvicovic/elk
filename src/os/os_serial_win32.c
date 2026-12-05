@@ -396,14 +396,14 @@ os_serial_rs485(os_serial_t fd, const os_rs485_t* rs)
 	if (!port)
 		return false;
 	/* Toggle mode raises RTS while the driver sends and cannot delay or invert it. */
-	if (rs->enabled &&
+	if (rs->mode == RS485_KERNEL &&
 	    (rs->rts_active_low ||
-	     rs->delay_before_ms ||
-	     rs->delay_after_ms))
+	     rs->delay_before_us ||
+	     rs->delay_after_us))
 		return false;
 	if (!GetCommState(port->handle, &dcb))
 		return false;
-	dcb.fRtsControl = rs->enabled ? RTS_CONTROL_TOGGLE : RTS_CONTROL_DISABLE;
+	dcb.fRtsControl = rs->mode == RS485_KERNEL ? RTS_CONTROL_TOGGLE : RTS_CONTROL_DISABLE;
 	return SetCommState(port->handle, &dcb) != 0;
 }
 

@@ -11,6 +11,20 @@
 
 _Static_assert((int)NET_OBS_MAX_DEVICES == (int)SERVER_MAX_DEVICES, "metrics keep one slot per device");
 
+/** @brief Puts the opened serial device into the requested RS-485 mode; on failure closes it and says why. */
+static bool
+server_open_rs485(server_t* server, const server_options_t* options)
+{
+	if (options->rs485.mode == RS485_OFF)
+		return true;
+	if (os_serial_rs485(server->fd, &options->rs485))
+		return true;
+	fprintf(stderr, "RS-485 mode refused by %s: %s\n", options->path, os_last_error_text());
+	os_serial_close(server->fd);
+	server->fd = -1;
+	return false;
+}
+
 static mogbus_result_t
 server_open(server_t* server, const server_options_t* options)
 {
@@ -159,6 +173,9 @@ server_open(server_t* server, const server_options_t* options)
 			if (fd < 0)
 				return MOGBUS_ERR_SERIAL;
 			server->fd = fd;
+			if (options->mode == MOGBUS_MODE_RTU_DEVICE &&
+			    !server_open_rs485(server, options))
+				return MOGBUS_ERR_SERIAL;
 			/* PTY master/slave have no real UART baud; only auto-detect on real tty devices. */
 			if (o.baud == 0 && options->mode == MOGBUS_MODE_RTU_DEVICE)
 				o.baud = os_serial_baud(fd);
@@ -203,6 +220,9 @@ server_open(server_t* server, const server_options_t* options)
 			if (fd < 0)
 				return MOGBUS_ERR_SERIAL;
 			server->fd = fd;
+			if (options->mode == MOGBUS_MODE_ASCII_DEVICE &&
+			    !server_open_rs485(server, options))
+				return MOGBUS_ERR_SERIAL;
 		}
 		else if (!os_serial_fd_supported())
 		{

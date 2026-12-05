@@ -143,6 +143,7 @@ class LayoutTest(unittest.TestCase):
         expected.update(mine("AC", _lib.ActionC, [("params[0]", _lib._ActionParam)]))
         expected.update(mine("CN", _lib.ConnectionC, []))
         expected.update(mine("CO", _lib.ClientOptionsC, []))
+        expected.update(mine("RS", _lib.Rs485OptionsC, []))
         expected.update(mine("PF", _lib.PollFdC, []))
         expected.update(mine("CF", _lib.ClientFileRecordC, []))
         expected.update(mine("RQ", _lib.RequestC, []))
@@ -174,6 +175,7 @@ class LayoutTest(unittest.TestCase):
                               ("AC", "mogbus_action_t", _lib.ActionC),
                               ("CN", "mogbus_connection_t", _lib.ConnectionC),
                               ("CO", "mogbus_client_options_t", _lib.ClientOptionsC),
+                              ("RS", "mogbus_rs485_options_t", _lib.Rs485OptionsC),
                               ("PF", "mogbus_poll_fd_t", _lib.PollFdC),
                               ("CF", "mogbus_client_file_record_t", _lib.ClientFileRecordC),
                               ("RQ", "mogbus_request_t", _lib.RequestC),
@@ -471,6 +473,37 @@ class ConfigTest(unittest.TestCase):
                 ctx.load_config(bad)
             self.assertEqual(caught.exception.status, mogbus.Status.CONFIG)
             self.assertEqual(len(ctx.devices), 0)
+
+    def test_rs485_options(self):
+        opts = mogbus.ServerOptions(mode="rtu-device", path="/dev/ttyUSB0",
+                                    rs485=mogbus.Rs485Options("kernel", rts_active_low=True,
+                                                              rts_delay_before_us=1500, rts_delay_after_us=100000))
+        c, _keep = opts._to_c()
+        back = mogbus.ServerOptions._from_c(c)
+        self.assertEqual(back.rs485, mogbus.Rs485Options(mogbus.Rs485.KERNEL, True, 1500, 100000))
+        self.assertEqual(mogbus.ServerOptions().rs485, mogbus.Rs485Options())
+        self.assertEqual(mogbus.ServerOptions().rs485.mode, mogbus.Rs485.OFF)
+        with mogbus.Context() as ctx:
+            ctx.add_device(1).add_point("holding", 0)
+            ctx.check_server(mode="rtu-device", path="/dev/ttyUSB0", rs485=mogbus.Rs485Options("kernel"))
+            with self.assertRaises(MogbusError) as caught:
+                ctx.check_server(mode="tcp", port=0, rs485=mogbus.Rs485Options("kernel"))
+            self.assertEqual(caught.exception.status, mogbus.Status.INVALID)
+            with self.assertRaises(MogbusError):
+                ctx.check_server(mode="rtu-device", path="/dev/ttyUSB0",
+                                 rs485=mogbus.Rs485Options("kernel", rts_delay_before_us=100001))
+
+    @unittest.skipUnless(hasattr(os, "openpty"), "needs a PTY")
+    def test_rs485_refused_by_a_pty(self):
+        master, slave = os.openpty()
+        self.addCleanup(os.close, master)
+        self.addCleanup(os.close, slave)
+        with mogbus.Context() as ctx:
+            ctx.add_device(1).add_point("holding", 0)
+            with self.assertRaisesRegex(MogbusError, "RS-485") as caught:
+                ctx.serve(mode="rtu-device", path=os.ttyname(slave), baud=19200,
+                          rs485=mogbus.Rs485Options("kernel"))
+            self.assertEqual(caught.exception.status, mogbus.Status.SERIAL)
 
     def test_check_server_and_status(self):
         with mogbus.Context() as ctx:

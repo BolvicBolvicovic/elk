@@ -249,6 +249,43 @@ class Parity(enum.IntEnum):
     SPACE = 4
 
 
+class Rs485(enum.IntEnum):
+    """@brief How a serial line is switched between receiving and transmitting on an RS-485 bus.
+
+    Most USB adapters switch by themselves and need `OFF`.
+    """
+    ## Nothing: the adapter or the wiring handles the direction.
+    OFF = 0
+    ## The serial driver toggles RTS around each transmission (Linux TIOCSRS485, Windows RTS toggle); fails if the driver has no RS-485 support.
+    KERNEL = 1
+
+
+@dataclass
+class Rs485Options:
+    """@brief RS-485 direction control of a serial line (`rs485=` of ServerOptions, Client, AsyncClient and Context.add_remote).
+    @param mode An Rs485 or its name (`"off"`, `"kernel"`); only serial modes accept anything but off.
+    @param rts_active_low With the kernel mode: False asserts RTS while sending (the usual wiring), True while receiving; Windows supports only False.
+    @param rts_delay_before_us With the kernel mode: 0 to 100000, RTS to the first bit; the driver takes whole milliseconds, so it is rounded up; Windows supports only 0.
+    @param rts_delay_after_us With the kernel mode: 0 to 100000, last bit to RTS release; rounded up like the delay before; Windows supports only 0.
+    """
+    mode: Union[str, int, Rs485] = Rs485.OFF
+    rts_active_low: bool = False
+    rts_delay_before_us: int = 0
+    rts_delay_after_us: int = 0
+
+    def _to_c(self):
+        c = _lib.Rs485OptionsC()
+        c.mode = int(_coerce(Rs485, self.mode, "rs485 mode"))
+        c.rts_active_low = bool(self.rts_active_low)
+        c.rts_delay_before_us = _u(self.rts_delay_before_us, "rts_delay_before_us", 1 << 32)
+        c.rts_delay_after_us = _u(self.rts_delay_after_us, "rts_delay_after_us", 1 << 32)
+        return c
+
+    @classmethod
+    def _from_c(cls, c) -> "Rs485Options":
+        return cls(Rs485(c.mode), bool(c.rts_active_low), c.rts_delay_before_us, c.rts_delay_after_us)
+
+
 class TlsVersion(enum.IntEnum):
     """@brief Minimum TLS version of a TLS server.
     """
@@ -793,6 +830,7 @@ class ServerOptions:
     @param id Names the server (at most 31 bytes, unique in the context); it serves the devices that list it with `Device.add_server`, a server without one the devices that list none.
     @param show_registers_ms Show the point values of the context every this many milliseconds (10 to 60000; 0 is off): a live table when stdout is a terminal, text lines otherwise. Written by `mogbus_step()`, so it needs a stepping `Server`.
     @param char_timing RTU byte streams: date every character so t1.5 and t3.5 are measured between characters, and send replies at the line rate when the handle is not a real serial port; needs `baud` (a device may take it from the tty); supersedes `strict_t15`.
+    @param rs485 `*_DEVICE` modes only: RS-485 direction control, an Rs485Options; other modes reject anything but mode off.
     """
     mode: Union[str, int, Mode] = Mode.TCP
     bind_address: Optional[str] = "127.0.0.1"
@@ -825,6 +863,7 @@ class ServerOptions:
     id: Optional[str] = None
     show_registers_ms: int = 0
     char_timing: bool = False
+    rs485: Rs485Options = field(default_factory=Rs485Options)
 
     def _to_c(self):
         """Returns (struct, keepalive). The struct points into the bytes objects in keepalive."""
@@ -836,6 +875,10 @@ class ServerOptions:
                 value = int(_coerce(Mode, value, "mode"))
             elif f.name == "parity":
                 value = int(_coerce(Parity, value, "parity"))
+            elif f.name == "rs485":
+                if not isinstance(value, Rs485Options):
+                    raise MogbusError(f"rs485 must be an Rs485Options, got {value!r}")
+                value = value._to_c()
             elif f.name == "tls_min_version":
                 value = int(_coerce(TlsVersion, value, "tls_min_version"))
             elif f.name == "http_allowed_hosts":
@@ -875,6 +918,8 @@ class ServerOptions:
                 value = Mode(value)
             elif f.name == "parity":
                 value = Parity(value)
+            elif f.name == "rs485":
+                value = Rs485Options._from_c(value)
             elif f.name == "tls_min_version":
                 value = TlsVersion(value)
             elif isinstance(value, bytes):
@@ -2217,7 +2262,8 @@ class Context:
                    parity: Union[str, int, Parity] = Parity.NONE, stop_bits: int = 1,
                    byte_timeout_ms: int = 0, tls: bool = False, tls_ca_file: Optional[str] = None,
                    tls_cert_file: Optional[str] = None, tls_key_file: Optional[str] = None,
-                   tls_server_name: Optional[str] = None, tls_verify: bool = True) -> RemoteInfo:
+                   tls_server_name: Optional[str] = None, tls_verify: bool = True,
+                   rs485: Optional[Rs485Options] = None) -> RemoteInfo:
         """@brief Declares a remote: a real PLC this context is the master of (the `(remote ...)` form of a config).
 
         Point actions and machines reach it with `remote-write`, `remote-read`, `remote-ok?` and
@@ -2244,13 +2290,14 @@ class Context:
         @param tls_key_file TLS: PEM private key; None means it is in `tls_cert_file`.
         @param tls_server_name TLS: name to verify and send as SNI; None is `host`.
         @param tls_verify TLS: verify the server certificate (the default); False trusts anyone.
+        @param rs485 Serial modes: RS-485 direction control, an Rs485Options; None is off.
         @return The state of the new remote.
         @throws MogbusError If the name is taken or invalid, the limit of 8 is reached, the options are invalid or
                 the host is not an IP address.
         """
         c = _client_options(mode, host, port, timeout_ms, retries, path, baud, data_bits, parity, stop_bits,
                             byte_timeout_ms, tls, tls_ca_file, tls_cert_file, tls_key_file, tls_server_name,
-                            tls_verify)
+                            tls_verify, rs485)
         with self._lock:
             self._check_open()
             code = lib.mogbus_context_add_remote(self._h, _text(name), ctypes.byref(c), _u(unit, "unit", 256))
@@ -2841,7 +2888,7 @@ class DeviceIdentification(NamedTuple):
 
 def _client_options(mode, host, port, timeout_ms, retries, path, baud, data_bits, parity, stop_bits,
                     byte_timeout_ms, tls, tls_ca_file, tls_cert_file, tls_key_file, tls_server_name,
-                    tls_verify):
+                    tls_verify, rs485=None):
     """Builds the mogbus_client_options_t of Client and Context.add_remote()."""
     c = _lib.ClientOptionsC()
     c.mode = int(_coerce(Mode, mode, "mode"))
@@ -2862,6 +2909,9 @@ def _client_options(mode, host, port, timeout_ms, retries, path, baud, data_bits
     tls_bytes = [_text(v) for v in (tls_ca_file, tls_cert_file, tls_key_file, tls_server_name)]
     c.tls_ca_file, c.tls_cert_file, c.tls_key_file, c.tls_server_name = tls_bytes
     c.tls_verify = bool(tls_verify)
+    if rs485 is not None and not isinstance(rs485, Rs485Options):
+        raise MogbusError(f"rs485 must be an Rs485Options or None, got {rs485!r}")
+    c.rs485 = (rs485 or Rs485Options())._to_c()
     return c
 
 
@@ -2898,6 +2948,7 @@ class Client:
     @param tls_key_file PEM private key of `tls_cert_file`; None when the key is in that file.
     @param tls_server_name Name the server certificate must carry, also sent as SNI; `host` when None.
     @param tls_verify Check the server certificate (the default); False trusts anyone.
+    @param rs485 Serial modes: RS-485 direction control, an Rs485Options; None is off; other modes reject anything but mode off.
     @throws MogbusError If the options are invalid (not an address or host name, a server-only mode, ...).
 
     `host` may be a name: it is resolved when the client connects, which blocks for as long as the
@@ -2911,12 +2962,12 @@ class Client:
                  stop_bits: int = 1, byte_timeout_ms: int = 0, tls: bool = False,
                  tls_ca_file: Optional[str] = None, tls_cert_file: Optional[str] = None,
                  tls_key_file: Optional[str] = None, tls_server_name: Optional[str] = None,
-                 tls_verify: bool = True):
+                 tls_verify: bool = True, rs485: Optional[Rs485Options] = None):
         self._h = None
         self._lock = threading.RLock()
         c = _client_options(mode, host, port, timeout_ms, retries, path, baud, data_bits, parity,
                             stop_bits, byte_timeout_ms, tls, tls_ca_file, tls_cert_file, tls_key_file,
-                            tls_server_name, tls_verify)
+                            tls_server_name, tls_verify, rs485)
         self.unit = _u(unit, "unit", 256)
         out = ctypes.c_void_p()
         code = lib.mogbus_client_open(ctypes.byref(c), ctypes.byref(out))
@@ -3300,6 +3351,7 @@ class AsyncClient:
     @param tls_key_file PEM private key of `tls_cert_file`; None when the key is in that file.
     @param tls_server_name Name the server certificate must carry, also sent as SNI; `host` when None.
     @param tls_verify Check the server certificate (the default).
+    @param rs485 Serial modes: RS-485 direction control, an Rs485Options or None (see Client).
     @throws MogbusError If the options are invalid.
     """
 
@@ -3310,10 +3362,10 @@ class AsyncClient:
                  stop_bits: int = 1, byte_timeout_ms: int = 0, tls: bool = False,
                  tls_ca_file: Optional[str] = None, tls_cert_file: Optional[str] = None,
                  tls_key_file: Optional[str] = None, tls_server_name: Optional[str] = None,
-                 tls_verify: bool = True):
+                 tls_verify: bool = True, rs485: Optional[Rs485Options] = None):
         self._client = Client(mode, host, port, unit, timeout_ms, retries, path, baud, data_bits,
                               parity, stop_bits, byte_timeout_ms, tls, tls_ca_file, tls_cert_file,
-                              tls_key_file, tls_server_name, tls_verify)
+                              tls_key_file, tls_server_name, tls_verify, rs485)
         self._pool: Optional[concurrent.futures.ThreadPoolExecutor] = concurrent.futures.ThreadPoolExecutor(
             max_workers=1, thread_name_prefix="mogbus-client")
 

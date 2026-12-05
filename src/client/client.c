@@ -15,6 +15,8 @@
 #include "modbus/pdu.h"
 #include "modbus/rtu.h"
 #include "net/net_tls.h"
+#include "os/os_error.h"
+#include "os/os_serial.h"
 #include "os/os_socket.h"
 #include "os/os_time.h"
 #include "os/os_wait.h"
@@ -226,8 +228,19 @@ client_new(const client_options_t* options, client_t** out)
 	if (c->o.timeout_ms == 0)
 		c->o.timeout_ms = CLIENT_DEFAULT_TIMEOUT_MS;
 
+	if (!is_serial(c) &&
+	    options->rs485.mode != RS485_OFF)
+	{
+		client_detached_errorf("rs485 is only valid in the serial modes");
+		goto bad;
+	}
 	if (is_serial(c))
 	{
+		if (!os_rs485_valid(&options->rs485))
+		{
+			client_detached_errorf("invalid RS-485 settings (rs485 off or kernel, RTS delays 0 to 100000 us)");
+			goto bad;
+		}
 		if (!options->path ||
 		    options->path[0] == '\0' ||
 		    strlen(options->path) >= sizeof(c->path))
@@ -427,6 +440,18 @@ step_connect(client_t* c)
 						c->o.parity, c->o.stop_bits, &c->slave, NULL, 0);
 			if (c->ser == OS_SERIAL_INVALID)
 				return fail(c, MOGBUS_ERR_IO, "cannot open serial device '%s'", c->path);
+			if (c->o.rs485.mode != RS485_OFF)
+			{
+				if (!os_serial_rs485(c->ser, &c->o.rs485))
+				{
+					mogbus_result_t rc = fail(c, MOGBUS_ERR_IO, "RS-485 mode refused by %s: %s",
+								  c->path, os_last_error_text());
+
+					os_serial_close(c->ser);
+					c->ser = OS_SERIAL_INVALID;
+					return rc;
+				}
+			}
 			c->connected = true;
 			c->op        = OP_SEND;
 			return MOGBUS_PENDING;

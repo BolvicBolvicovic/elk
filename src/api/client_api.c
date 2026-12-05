@@ -4,6 +4,7 @@
  *        checking over the client transport.
  */
 #include "mogbus.h"
+#include "api/rs485_api.h"
 #include "client/client.h"
 #include "modbus/bytes.h"
 #include "modbus/mbap.h"
@@ -56,6 +57,7 @@ mogbus_client_open(const mogbus_client_options_t* options, mogbus_client_t** out
 	o.tls_key_file    = options->tls_key_file;
 	o.tls_server_name = options->tls_server_name;
 	o.tls_verify      = options->tls_verify;
+	o.rs485           = rs485_from_public(&options->rs485);
 	return client_new(&o, out);
 }
 
