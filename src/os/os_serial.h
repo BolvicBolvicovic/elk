@@ -13,7 +13,13 @@
 #include <stdbool.h>
 #include <stddef.h>
 
-/** @brief Serial device, PTY or byte-stream handle. */
+/**
+ * @brief Serial device, PTY or byte-stream handle.
+ *
+ * A file descriptor on POSIX. On Windows a small positive number naming one of the open COM
+ * ports of os_serial_win32.c; it goes into an os_wait_entry_t as is (os_wait() tells it from a
+ * SOCKET by its range).
+ */
 typedef int os_serial_t;
 typedef enum parity_t parity_t;
 
@@ -33,7 +39,7 @@ enum parity_t
 	PARITY_SPACE,
 };
 
-/** @brief False where serial devices, PTYs and byte-stream handles are not implemented (Windows). */
+/** @brief False where serial devices are not implemented (the wasm build). */
 bool		os_serial_supported(void);
 
 /**
@@ -63,7 +69,8 @@ u32		os_serial_baud(os_serial_t fd);
  *
  * baud 0 keeps the device's speed. For a PTY, the slave handle is stored in `slave_fd` (keep it
  * open so the master never sees a hangup) and its name in `name`. Prints the reason to stderr
- * and returns OS_SERIAL_INVALID on failure.
+ * and returns OS_SERIAL_INVALID on failure. Windows has no PTYs; its device paths are `COM3` or
+ * `\\.\COM12`.
  */
 os_serial_t	os_serial_open(bool pty, const char* label, const char* path, u32 baud,
 			       u32 data_bits, parity_t parity, u32 stop_bits,

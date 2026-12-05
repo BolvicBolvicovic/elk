@@ -39,7 +39,9 @@ the reply is also sent at the line rate: one character every 11 bit times, so a 
 9600 baud takes about 52 ms, as on the wire. It is scheduled through the poll timeout, so other
 servers keep running. On a real serial port the UART already takes that time, so the reply is
 written at once, and mogbus asks the driver for low-latency mode (Linux `ASYNC_LOW_LATENCY`) so
-received characters reach it sooner; a refusal is logged at warning level and ignored.
+received characters reach it sooner; a refusal is logged at warning level and ignored. Windows has
+no such request, so a COM port always logs that warning (an FTDI adapter's latency timer can be
+lowered in Device Manager instead).
 
 ### How the characters are dated
 
