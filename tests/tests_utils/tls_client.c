@@ -29,6 +29,10 @@ save_error(void)
 
 	if (code)
 		ERR_error_string_n(code, g_error, sizeof(g_error));
+#ifdef _WIN32	/* Winsock leaves errno alone */
+	else if (WSAGetLastError())
+		snprintf(g_error, sizeof(g_error), "Winsock error %d", WSAGetLastError());
+#endif
 	else
 		snprintf(g_error, sizeof(g_error), "%s", errno ? strerror(errno) : "TLS error");
 	if (!g_error[0])
