@@ -186,7 +186,7 @@ decide(const fault_set_t* set, rng_t* rng)
 {
 	fault_runtime_t runtime = { 0 };
 
-	return fault_decide_at(set, rng, &runtime, 0, 0);
+	return fault_decide_at(set, NULL, rng, &runtime, 0, 0, NULL, 0);
 }
 
 TEST(FaultNoneNeverFires)
@@ -423,14 +423,14 @@ TEST(FaultScheduleFiresExactStepCountsFromStart)
 	add_scheduled_fault(&set, FAULT_DROP, steps, ARRAY_COUNT(steps), 1);
 	rng_seed(&rng, 3);
 
-	ASSERT_EQ(!fault_decide_at(&set, &rng, &runtime, start + 99, start).drop);
-	ASSERT_EQ(fault_decide_at(&set, &rng, &runtime, start + 100, start).drop);
-	ASSERT_EQ(fault_decide_at(&set, &rng, &runtime, start + 101, start).drop);
+	ASSERT_EQ(!fault_decide_at(&set, NULL, &rng, &runtime, start + 99, start, NULL, 0).drop);
+	ASSERT_EQ(fault_decide_at(&set, NULL, &rng, &runtime, start + 100, start, NULL, 0).drop);
+	ASSERT_EQ(fault_decide_at(&set, NULL, &rng, &runtime, start + 101, start, NULL, 0).drop);
 	/* The second step waits after the request that completed the first one. */
-	ASSERT_EQ(!fault_decide_at(&set, &rng, &runtime, start + 150, start).drop);
-	ASSERT_EQ(fault_decide_at(&set, &rng, &runtime, start + 151, start).drop);
-	ASSERT_EQ(!fault_decide_at(&set, &rng, &runtime, start + 152, start).drop);
-	ASSERT_EQ(!fault_decide_at(&set, &rng, &runtime, start + 5000, start).drop);
+	ASSERT_EQ(!fault_decide_at(&set, NULL, &rng, &runtime, start + 150, start, NULL, 0).drop);
+	ASSERT_EQ(fault_decide_at(&set, NULL, &rng, &runtime, start + 151, start, NULL, 0).drop);
+	ASSERT_EQ(!fault_decide_at(&set, NULL, &rng, &runtime, start + 152, start, NULL, 0).drop);
+	ASSERT_EQ(!fault_decide_at(&set, NULL, &rng, &runtime, start + 5000, start, NULL, 0).drop);
 }
 
 TEST(FaultScheduleResetsOnKindAbsenceAndDefinitionChange)
@@ -444,23 +444,23 @@ TEST(FaultScheduleResetsOnKindAbsenceAndDefinitionChange)
 
 	add_scheduled_fault(&set, FAULT_DROP, steps, ARRAY_COUNT(steps), 7);
 	rng_seed(&rng, 4);
-	ASSERT_EQ(fault_decide_at(&set, &rng, &runtime, start + 100, start).drop);
+	ASSERT_EQ(fault_decide_at(&set, NULL, &rng, &runtime, start + 100, start, NULL, 0).drop);
 	ASSERT_EQ(state->remaining, 2);
 
 	/* Removing the kind clears its progress; re-adding arms from start again. */
 	set.present &= (u8)~FAULT_BIT(FAULT_DROP);
-	ASSERT_EQ(!fault_decide_at(&set, &rng, &runtime, start + 100, start).drop);
+	ASSERT_EQ(!fault_decide_at(&set, NULL, &rng, &runtime, start + 100, start, NULL, 0).drop);
 	ASSERT_EQ(state->schedule_id == 0 && state->step == 0 && state->remaining == 0);
 	set.present |= FAULT_BIT(FAULT_DROP);
-	ASSERT_EQ(!fault_decide_at(&set, &rng, &runtime, start + 99, start).drop);
-	ASSERT_EQ(fault_decide_at(&set, &rng, &runtime, start + 100, start).drop);
+	ASSERT_EQ(!fault_decide_at(&set, NULL, &rng, &runtime, start + 99, start, NULL, 0).drop);
+	ASSERT_EQ(fault_decide_at(&set, NULL, &rng, &runtime, start + 100, start, NULL, 0).drop);
 	ASSERT_EQ(state->remaining, 2);
 
 	/* A changed definition id restarts that kind's progress. */
 	set.by_kind[FAULT_DROP].schedule_id = 8;
-	ASSERT_EQ(!fault_decide_at(&set, &rng, &runtime, start + 50, start).drop);
+	ASSERT_EQ(!fault_decide_at(&set, NULL, &rng, &runtime, start + 50, start, NULL, 0).drop);
 	ASSERT_EQ(state->schedule_id == 8 && state->remaining == 0);
-	ASSERT_EQ(fault_decide_at(&set, &rng, &runtime, start + 100, start).drop);
+	ASSERT_EQ(fault_decide_at(&set, NULL, &rng, &runtime, start + 100, start, NULL, 0).drop);
 }
 
 TEST(FaultScheduleOverridesPercent)
@@ -474,11 +474,11 @@ TEST(FaultScheduleOverridesPercent)
 	add_scheduled_fault(&set, FAULT_DROP, steps, ARRAY_COUNT(steps), 9);
 	set.by_kind[FAULT_DROP].percent = 100;
 	rng_seed(&rng, 5);
-	ASSERT_EQ(!fault_decide_at(&set, &rng, &runtime, 99, start).drop);
-	ASSERT_EQ(fault_decide_at(&set, &rng, &runtime, 100, start).drop);
+	ASSERT_EQ(!fault_decide_at(&set, NULL, &rng, &runtime, 99, start, NULL, 0).drop);
+	ASSERT_EQ(fault_decide_at(&set, NULL, &rng, &runtime, 100, start, NULL, 0).drop);
 
 	set.by_kind[FAULT_DROP].percent = 0;
-	ASSERT_EQ(!fault_decide_at(&set, &rng, &runtime, 101, start).drop);
+	ASSERT_EQ(!fault_decide_at(&set, NULL, &rng, &runtime, 101, start, NULL, 0).drop);
 }
 
 TEST(DeviceRestartRestoresPointsAndClearsScheduleRuntime)
@@ -508,10 +508,10 @@ TEST(DeviceRestartRestoresPointsAndClearsScheduleRuntime)
 		rng_t rng;
 
 		rng_seed(&rng, 6);
-		ASSERT_EQ(fault_decide_at(&dev->faults, &rng, &dev->fault_runtime,
-					  2000, dev->start_ms).drop);
-		ASSERT_EQ(fault_decide_at(&dev->faults, &rng, &dev->fault_runtime,
-					  2000, dev->start_ms).drop);
+		ASSERT_EQ(fault_decide_at(&dev->faults, NULL, &rng, &dev->fault_runtime,
+					  2000, dev->start_ms, NULL, 0).drop);
+		ASSERT_EQ(fault_decide_at(&dev->faults, NULL, &rng, &dev->fault_runtime,
+					  2000, dev->start_ms, NULL, 0).drop);
 	}
 	dev->message_count = 7;
 	dev->diag_exception_count = 3;
@@ -551,19 +551,19 @@ TEST(DeviceRestartPreservesRestartScheduleProgressOnly)
 			    ARRAY_COUNT(sensor_steps), 22);
 	rng_seed(&rng, 7);
 
-	d = fault_decide_at(&dev->faults, &rng, &dev->fault_runtime, 100, dev->start_ms);
+	d = fault_decide_at(&dev->faults, NULL, &rng, &dev->fault_runtime, 100, dev->start_ms, NULL, 0);
 	ASSERT_EQ(d.restart && d.sensor_disconnect);
 	device_restart(dev, 100);
 
 	/* The restart kind keeps its progress: the second of two requests fires now. */
-	d = fault_decide_at(&dev->faults, &rng, &dev->fault_runtime, 100, dev->start_ms);
+	d = fault_decide_at(&dev->faults, NULL, &rng, &dev->fault_runtime, 100, dev->start_ms, NULL, 0);
 	ASSERT_EQ(d.restart && !d.sensor_disconnect);
 	device_restart(dev, 100);
 
 	/* The restart schedule is finished and does not re-arm; the other kind waits again. */
-	d = fault_decide_at(&dev->faults, &rng, &dev->fault_runtime, 199, dev->start_ms);
+	d = fault_decide_at(&dev->faults, NULL, &rng, &dev->fault_runtime, 199, dev->start_ms, NULL, 0);
 	ASSERT_EQ(!d.restart && !d.sensor_disconnect);
-	d = fault_decide_at(&dev->faults, &rng, &dev->fault_runtime, 200, dev->start_ms);
+	d = fault_decide_at(&dev->faults, NULL, &rng, &dev->fault_runtime, 200, dev->start_ms, NULL, 0);
 	ASSERT_EQ(!d.restart && d.sensor_disconnect);
 }
 

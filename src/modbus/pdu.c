@@ -1547,8 +1547,9 @@ modbus_finish_response(device_t* dev, rng_t* rng, u64 now_ms,
 		bool silent = len == 0 ||
 			      dev->listen_only;
 
-		*decision = fault_decide_at(&faults, rng, silent ? &scratch : &dev->fault_runtime,
-					    now_ms, dev->start_ms);
+		*decision = fault_decide_at(&faults, &dev->custom_faults, rng,
+					    silent ? &scratch : &dev->fault_runtime,
+					    now_ms, dev->start_ms, req, req_len);
 		if (silent)
 			decision->restart = false;
 	}
@@ -1566,6 +1567,14 @@ modbus_finish_response(device_t* dev, rng_t* rng, u64 now_ms,
 		len = modbus_exception(resp, fc, EXC_SLAVE_DEVICE_FAILURE);
 		decision->exception_code = EXC_SLAVE_DEVICE_FAILURE;
 	}
+
+	/* Custom effects edit the real response; decision->exception_code != 0 already
+	 * replaced it, and silent requests have nothing to edit or remember. */
+	if (rng != NULL &&
+	    len > 0 &&
+	    !dev->listen_only &&
+	    decision->exception_code == 0)
+		len = fault_custom_apply(&dev->custom_faults, decision, req, req_len, resp, len);
 
 	switch (decision->corrupt)
 	{

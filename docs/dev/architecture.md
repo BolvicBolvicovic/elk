@@ -43,7 +43,11 @@
    machines' active states; the earliest declared machine wins for each kind. A fired
    `sensor-disconnect` replaces successful FC 02/04 reads with exception 04 before sending, and a
    fired `restart` resets the device after the response is built. Schedule timing and limits are in
-   [config reference](../user/config/faults/index.md).
+   [config reference](../user/config/faults/index.md). Custom faults (`fault_custom_t`, device
+   base set only, not a `fault_kind_t`) are rolled after the built-in kinds so their RNG draw order
+   is stable, filtered by function code and address range, and applied by `fault_custom_apply()`
+   in `modbus_finish_response` before corrupt; their stale-response cache is allocated from the
+   device arena at install and cleared on restart, never on the request path.
 
 ## Project layout
 

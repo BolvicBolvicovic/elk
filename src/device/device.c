@@ -127,6 +127,18 @@ device_new(arena_t* arena, u64 start_ms)
 }
 
 bool
+device_install_custom_fault(device_t* dev, const fault_custom_t* fault)
+{
+	return fault_set_install_custom(&dev->custom_faults, &dev->fault_runtime, fault, dev->arena);
+}
+
+bool
+device_remove_custom_fault(device_t* dev, const char* name)
+{
+	return fault_set_remove_custom(&dev->custom_faults, &dev->fault_runtime, name);
+}
+
+bool
 point_is_timed(const point_t* point)
 {
 	return point->kind == POINT_RAMP ||
@@ -486,6 +498,7 @@ device_restart(device_t* dev, u64 now_ms)
 	device_reset_models(dev, now_ms);
 	device_machines_restart(dev, now_ms);
 	device_actions_restart(dev);
+	fault_custom_clear_stale(&dev->custom_faults);
 	/* Reboot re-arms every fault schedule from the new start time. The restart
 	 * kind keeps its own progress so a scheduled restart advances through its
 	 * steps and stops instead of re-arming itself forever; an overlay restart
