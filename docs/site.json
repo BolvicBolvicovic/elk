@@ -366,6 +366,7 @@
                 "docs/user/config/device/unit-id.md",
                 "docs/user/config/device/any-unit.md",
                 "docs/user/config/device/servers.md",
+                "docs/user/config/device/gateway.md",
                 "docs/user/config/device/name.md",
                 "docs/user/config/device/note.md"
               ]

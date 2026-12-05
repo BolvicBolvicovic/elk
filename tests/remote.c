@@ -601,6 +601,110 @@ TEST(RemoteDeclaredWithTheApiIsUsableFromAConfig)
 	ASSERT_EQ(holding_is(direct, 5, 9, 2000));
 }
 
+TEST(GatewayConfigIsRead)
+{
+	static config_t	c;
+	char		e[1024] = "";
+
+	memset(&c, 0, sizeof(c));
+	/* The remote may be declared after the device; the second form sets the upstream unit. */
+	ASSERT_EQ(ts_load_config_text("(device (unit-id 1) (name \"a\") (gateway \"b\" (unit-id 7)))\n"
+				      "(device (unit-id 2) (gateway \"a\") (note \"x\") (fault (kind delay) (delay-ms 5)))\n"
+				      "(remote \"a\" (port 1))(remote \"b\" (port 2))\n", &c, e, sizeof(e)));
+	ASSERT_EQ(c.device_count, 2);
+	ASSERT_EQ(c.devices[0]->gateway && c.devices[0]->gateway_remote == 1 && c.devices[0]->gateway_unit == 7);
+	ASSERT_EQ(c.devices[1]->gateway && c.devices[1]->gateway_remote == 0 && c.devices[1]->gateway_unit == 0);
+	ASSERT_EQ(c.devices[0]->point_count, 0);
+}
+
+TEST(GatewayConfigErrors)
+{
+	EXPECT_ERROR("(device (unit-id 1) (gateway \"nope\"))", "unknown remote 'nope'");
+	EXPECT_ERROR(REMOTE "(device (unit-id 1) (gateway plc))", "expected (gateway");
+	EXPECT_ERROR(REMOTE "(device (unit-id 1) (gateway))", "expected (gateway");
+	EXPECT_ERROR(REMOTE "(device (unit-id 1) (gateway \"plc\" (unit-id 256)))", "unit-id");
+	EXPECT_ERROR(REMOTE "(device (unit-id 1) (gateway \"plc\" (unit-id -1)))", "unit-id");
+	EXPECT_ERROR(REMOTE "(device (unit-id 1) (gateway \"plc\" (port 1)))", "unknown option 'port'");
+	EXPECT_ERROR(REMOTE "(device (unit-id 1) (gateway \"plc\") (gateway \"plc\"))", "gateway is given more than once");
+	EXPECT_ERROR(REMOTE "(device (unit-id 1) (gateway \"plc\") (holding 0 (static 0)))", "cannot also have");
+	EXPECT_ERROR(REMOTE "(device (unit-id 1) (coil 0 (static #f)) (gateway \"plc\"))", "cannot also have");
+	EXPECT_ERROR(REMOTE "(device (unit-id 1) (gateway \"plc\") (function-code #x41 (echo)))", "cannot also have");
+	EXPECT_ERROR(REMOTE "(device (unit-id 1) (gateway \"plc\") (machine m (initial a) (state a)))", "cannot also have");
+}
+
+TEST(GatewayDeviceFromAConfigForwardsToTheRemote)
+{
+	svc_t			plc = { 0 };
+	svc_t			gw = { 0 };
+	mogbus_client_t*	c;
+	mogbus_device_info_t	info;
+	u16			port;
+	char			text[512];
+	char			error[256] = "";
+	uint16_t		v = 0;
+
+	DEFER(svc_stop, &plc);
+	ASSERT_EQ(plc_start(&plc, true));
+	DEFER(svc_stop, &gw);
+	port = ts_free_port();
+	snprintf(text, sizeof(text),
+		 "(remote \"plc\" (host \"127.0.0.1\") (port %u) (timeout-ms 1000))\n"
+		 "(server (mode tcp) (port %u))\n"
+		 "(device (unit-id 5) (name \"front\") (gateway \"plc\" (unit-id 1)))\n",
+		 plc.port, port);
+	ASSERT_MSG(main_start(&gw, text, error, sizeof(error)), "%s", error);
+	ASSERT_EQ(mogbus_device_info(mogbus_device_at(gw.ctx, 0), &info));
+	ASSERT_EQ(info.gateway, "plc");
+	ASSERT_EQ(info.gateway_unit, 1);
+	c = open_client(port);
+	DEFER(ts_defer_client_close, &c);
+	ASSERT_EQ(c != NULL);
+	ASSERT_EQ(mogbus_client_read_holding_registers(c, 5, 3, 1, &v), MOGBUS_OK);
+	ASSERT_EQ(v, 77);
+}
+
+TEST(GatewayConfigUsesTheIndexAfterTheRemotesTheContextHad)
+{
+	svc_t			plc = { 0 };
+	svc_t			gw = { 0 };
+	mogbus_client_options_t	o = mogbus_client_options_defaults();
+	mogbus_client_t*	c;
+	char			path[64];
+	char			text[256];
+	FILE*			f;
+	uint16_t		v = 0;
+
+	DEFER(svc_stop, &plc);
+	ASSERT_EQ(plc_start(&plc, true));
+	DEFER(svc_stop, &gw);
+	mogbus_create(&gw.ctx);
+	o.port = 1;
+	ASSERT_EQ(mogbus_context_add_remote(gw.ctx, "dead", &o, 1), MOGBUS_OK);
+	snprintf(text, sizeof(text), "(remote \"plc\" (port %u))\n(device (unit-id 5) (gateway \"plc\" (unit-id 1)))\n", plc.port);
+	ASSERT_EQ(ts_temp_file(path, sizeof(path), "/tmp/mogbus-remote-XXXXXX"));
+	DEFER(ts_defer_unlink, path);
+	f = fopen(path, "wb");
+	ASSERT_EQ(f != NULL);
+	fputs(text, f);
+	fclose(f);
+	ASSERT_EQ(mogbus_load_config(gw.ctx, path), MOGBUS_OK);
+	{
+		mogbus_server_options_t so = mogbus_server_options_defaults();
+
+		gw.port = ts_free_port();
+		so.port = gw.port;
+		mogbus_server_create(gw.ctx, &so, &gw.server);
+	}
+	ASSERT_EQ(gw.server != NULL);
+	gw.running = pthread_create(&gw.thread, NULL, svc_thread, &gw) == 0;
+	ASSERT_EQ(gw.running);
+	c = open_client(gw.port);
+	DEFER(ts_defer_client_close, &c);
+	ASSERT_EQ(c != NULL);
+	ASSERT_EQ(mogbus_client_read_holding_registers(c, 5, 3, 1, &v), MOGBUS_OK);
+	ASSERT_EQ(v, 77);
+}
+
 /* One HTTP request on loopback; the whole response (head and body) in out. */
 static bool
 http_get(u16 port, const char* path, char* out, size_t cap)

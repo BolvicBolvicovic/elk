@@ -40,6 +40,7 @@ and the data answered by the less common function codes.
 | [`(file ...)`](file.md) | 0x14/0x15 file records |
 | [`(fifo ...)`](fifo.md) | 0x18 FIFO queues |
 | [`(function-code ...)`](function-code.md) | User-defined function codes |
+| [`(gateway "REMOTE")`](gateway.md) | Forward every request of the device to a remote PLC |
 
 ## Examples
 
