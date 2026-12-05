@@ -39,8 +39,10 @@ os_sleep_us(u32 us)
 {
 	u64 end = os_now_us() + us;
 
-	if (us >= 1000)
-		Sleep(us / 1000);
+	/* Sleep() can overshoot by a scheduler tick (~15 ms): only waits of 2 ms or more use it, and
+	 * one millisecond short so the spin below ends the wait. */
+	if (us >= 2000)
+		Sleep(us / 1000 - 1);
 	while (os_now_us() < end)
 		;
 }

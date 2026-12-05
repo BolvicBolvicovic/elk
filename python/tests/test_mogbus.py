@@ -505,6 +505,90 @@ class ConfigTest(unittest.TestCase):
                           rs485=mogbus.Rs485Options("kernel"))
             self.assertEqual(caught.exception.status, mogbus.Status.SERIAL)
 
+    def test_rs485_rts_mode_and_callback(self):
+        self.assertEqual(mogbus.Rs485.RTS, 2)
+        calls = []
+        opts = mogbus.ServerOptions(mode="rtu-device", path="/dev/ttyUSB0",
+                                    rs485=mogbus.Rs485Options("rts", rts_delay_before_us=500, set_rts=calls.append))
+        c, _keep = opts._to_c()
+        self.assertTrue(bool(c.rs485.set_rts))
+        c.rs485.set_rts(None, True)  # the trampoline, as the library would call it
+        c.rs485.set_rts(None, False)
+        self.assertEqual(calls, [True, False])
+        back = mogbus.ServerOptions._from_c(c)
+        self.assertEqual(back.rs485.mode, mogbus.Rs485.RTS)
+        self.assertEqual(back.rs485.rts_delay_before_us, 500)
+        with mogbus.Context() as ctx:
+            ctx.add_device(1).add_point("holding", 0)
+            ctx.check_server(opts)
+            ctx.check_server(mode="ascii-device", path="/dev/ttyUSB0", rs485=mogbus.Rs485Options("rts"))
+            for bad in (dict(mode="tcp", port=0, rs485=mogbus.Rs485Options("rts")),
+                        dict(mode="rtu-pty", rs485=mogbus.Rs485Options("rts")),
+                        dict(mode="rtu-device", path="/dev/ttyUSB0",
+                             rs485=mogbus.Rs485Options("kernel", set_rts=calls.append)),
+                        dict(mode="rtu-device", path="/dev/ttyUSB0",
+                             rs485=mogbus.Rs485Options("off", set_rts=calls.append))):
+                with self.assertRaises(MogbusError) as caught:
+                    ctx.check_server(**bad)
+                self.assertEqual(caught.exception.status, mogbus.Status.INVALID)
+            with self.assertRaises(MogbusError):
+                ctx.check_server(mode="rtu-device", path="/dev/ttyUSB0",
+                                 rs485=mogbus.Rs485Options("rts", set_rts="not callable"))
+
+    @unittest.skipUnless(hasattr(os, "openpty"), "needs a PTY")
+    def test_rs485_rts_without_callback_refused_by_a_pty(self):
+        master, slave = os.openpty()
+        self.addCleanup(os.close, master)
+        self.addCleanup(os.close, slave)
+        with mogbus.Context() as ctx:
+            ctx.add_device(1).add_point("holding", 0)
+            with self.assertRaisesRegex(MogbusError, "RS-485 RTS") as caught:
+                ctx.serve(mode="rtu-device", path=os.ttyname(slave), baud=19200,
+                          rs485=mogbus.Rs485Options("rts"))
+            self.assertEqual(caught.exception.status, mogbus.Status.SERIAL)
+
+    @unittest.skipUnless(hasattr(os, "openpty"), "needs a PTY")
+    def test_rs485_rts_callback_brackets_the_reply(self):
+        import fcntl
+        master, slave = os.openpty()
+        self.addCleanup(os.close, master)
+        self.addCleanup(os.close, slave)
+        flags = fcntl.fcntl(master, fcntl.F_GETFL)
+        fcntl.fcntl(master, fcntl.F_SETFL, flags | os.O_NONBLOCK)
+        received = bytearray()
+        events = []
+
+        def set_rts(transmit):
+            # Called inside the server step: look at the bus from here.
+            try:
+                received.extend(os.read(master, 256))
+            except BlockingIOError:
+                pass
+            events.append((transmit, time.monotonic(), len(received)))
+
+        before_us, after_us = 4000, 3000
+        with mogbus.Context() as ctx:
+            ctx.add_device(1).add_point("holding", 0, "u16", 7)
+            server = ctx.serve(mode="rtu-device", path=os.ttyname(slave), baud=19200,
+                               rs485=mogbus.Rs485Options("rts", rts_delay_before_us=before_us,
+                                                         rts_delay_after_us=after_us, set_rts=set_rts))
+            self.assertEqual([e[0] for e in events], [False])  # open: receive state
+            body = bytes([1, 3, 0, 0, 0, 1])
+            crc = 0xFFFF
+            for byte in body:
+                crc ^= byte
+                for _ in range(8):
+                    crc = (crc >> 1) ^ 0xA001 if crc & 1 else crc >> 1
+            os.write(master, body + struct.pack("<H", crc))
+            deadline = time.monotonic() + 3
+            while len(events) < 3 and time.monotonic() < deadline:
+                server.step(5)
+            self.assertEqual([e[0] for e in events], [False, True, False])
+            self.assertEqual(events[1][2], 0)  # nothing on the bus before RTS went up
+            self.assertEqual(events[2][2], 7)  # the whole reply before it went down
+            air = 7 * 10 / 19200
+            self.assertGreaterEqual(events[2][1] - events[1][1], (before_us + after_us) / 1e6 + air - 0.0005)
+
     def test_check_server_and_status(self):
         with mogbus.Context() as ctx:
             ctx.add_device(1).add_point("holding", 0)

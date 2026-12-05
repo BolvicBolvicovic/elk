@@ -146,12 +146,17 @@ class PointC(ctypes.Structure):
     ]
 
 
+RTS_FN = ctypes.CFUNCTYPE(None, ctypes.c_void_p, ctypes.c_bool)
+
+
 class Rs485OptionsC(ctypes.Structure):
     _fields_ = [
         ("mode", ctypes.c_int),
         ("rts_active_low", ctypes.c_bool),
         ("rts_delay_before_us", ctypes.c_uint32),
         ("rts_delay_after_us", ctypes.c_uint32),
+        ("set_rts", RTS_FN),
+        ("set_rts_user", ctypes.c_void_p),
     ]
 
 

@@ -2,9 +2,13 @@
  * no modem lines and no RS-485 driver, so the line calls must fail there without crashing. */
 #include "vtest.h"
 #include "mogbus.h"
+#include "modbus/ascii.h"
+#include "modbus/rtu.h"
 #include "os/os_serial.h"
 #include "os/os_time.h"
 #include "tests/tests_utils/test_support.h"
+#include <pthread.h>
+#include <stdatomic.h>
 #include <string.h>
 
 typedef struct pty_t pty_t;
@@ -137,6 +141,9 @@ TEST(ApiRs485ServerKernelModeFailsOnPty)
 	rs485_server_attempt(MOGBUS_MODE_RTU_DEVICE, p.name, MOGBUS_RS485_KERNEL, MOGBUS_ERR_SERIAL, "RS-485");
 	rs485_server_attempt(MOGBUS_MODE_ASCII_DEVICE, p.name, MOGBUS_RS485_OFF, MOGBUS_OK, NULL);
 	rs485_server_attempt(MOGBUS_MODE_ASCII_DEVICE, p.name, MOGBUS_RS485_KERNEL, MOGBUS_ERR_SERIAL, "RS-485");
+	/* Manual RTS needs the modem line (or a callback): a PTY has none. */
+	rs485_server_attempt(MOGBUS_MODE_RTU_DEVICE, p.name, MOGBUS_RS485_RTS, MOGBUS_ERR_SERIAL, "RS-485 RTS");
+	rs485_server_attempt(MOGBUS_MODE_ASCII_DEVICE, p.name, MOGBUS_RS485_RTS, MOGBUS_ERR_SERIAL, "RS-485 RTS");
 }
 
 TEST(ApiRs485ServerCheckRejectsNonDeviceModes)
@@ -166,6 +173,287 @@ TEST(ApiRs485ServerCheckRejectsNonDeviceModes)
 	o.rs485.rts_active_low = true;
 	o.mode = MOGBUS_MODE_TCP;
 	ASSERT_EQ(mogbus_server_check(ctx, &o), MOGBUS_OK);
+	/* Manual RTS is a device-mode feature like the kernel mode. */
+	o.rs485.mode = MOGBUS_RS485_RTS;
+	ASSERT_EQ(mogbus_server_check(ctx, &o), MOGBUS_ERR_INVALID);
+	o.mode = MOGBUS_MODE_ASCII_PTY;
+	ASSERT_EQ(mogbus_server_check(ctx, &o), MOGBUS_ERR_INVALID);
+	o.mode = MOGBUS_MODE_ASCII_DEVICE;
+	o.path = "/dev/ttyUSB0";
+	ASSERT_EQ(mogbus_server_check(ctx, &o), MOGBUS_OK);
+}
+
+static void
+rts_nop(void* user, bool transmit)
+{
+	(void)user;
+	(void)transmit;
+}
+
+TEST(ApiRs485CallbackNeedsRtsMode)
+{
+	mogbus_t*		ctx = NULL;
+	mogbus_device_t*	dev = NULL;
+	mogbus_server_options_t	o = mogbus_server_options_defaults();
+	mogbus_client_options_t	co = mogbus_client_options_defaults();
+	mogbus_client_t*	c = NULL;
+
+	ASSERT_EQ(mogbus_create(&ctx), MOGBUS_OK);
+	DEFER(ts_defer_destroy, &ctx);
+	ASSERT_EQ(mogbus_add_device(ctx, 1, "d", &dev), MOGBUS_OK);
+	o.mode = MOGBUS_MODE_RTU_DEVICE;
+	o.path = "/dev/ttyUSB0";
+	o.rs485.set_rts = rts_nop;
+	ASSERT_EQ(mogbus_server_check(ctx, &o), MOGBUS_ERR_INVALID);	/* mode off */
+	o.rs485.mode = MOGBUS_RS485_KERNEL;
+	ASSERT_EQ(mogbus_server_check(ctx, &o), MOGBUS_ERR_INVALID);
+	o.rs485.mode = MOGBUS_RS485_RTS;
+	ASSERT_EQ(mogbus_server_check(ctx, &o), MOGBUS_OK);
+
+	co.mode = MOGBUS_MODE_RTU_DEVICE;
+	co.path = "/dev/ttyUSB0";
+	co.rs485.set_rts = rts_nop;
+	ASSERT_EQ(mogbus_client_open(&co, &c), MOGBUS_ERR_INVALID);
+	co.rs485.mode = MOGBUS_RS485_KERNEL;
+	ASSERT_EQ(mogbus_client_open(&co, &c), MOGBUS_ERR_INVALID);
+	co.rs485.mode = MOGBUS_RS485_RTS;
+	ASSERT_EQ(mogbus_client_open(&co, &c), MOGBUS_OK);
+	mogbus_client_close(c);
+}
+
+/* What a callback saw: its state, when, and how many bytes the bus (the PTY master) had received. */
+enum
+{
+	BUS_EVENTS_MAX = 16,
+	BUS_BAUD       = 19200,
+	RTS_BEFORE_US  = 4000,
+	RTS_AFTER_US   = 3000,
+};
+
+typedef struct rts_event_t rts_event_t;
+typedef struct rts_bus_t rts_bus_t;
+
+struct rts_event_t
+{
+	bool	transmit;
+	u64	us;
+	u32	bus_bytes;
+};
+
+struct rts_bus_t
+{
+	os_serial_t	master;
+	bool		drain;		/* read the master on every call (the server tests) */
+	u8		rx[512];
+	u32		rx_len;
+	rts_event_t	events[BUS_EVENTS_MAX];
+	u32		count;
+};
+
+static void
+bus_rts(void* user, bool transmit)
+{
+	rts_bus_t*	b = user;
+	s64		n;
+
+	if (b->drain)
+	{
+		n = os_serial_read(b->master, b->rx + b->rx_len, sizeof(b->rx) - b->rx_len);
+		if (n > 0)
+			b->rx_len += (u32)n;
+	}
+	if (b->count < BUS_EVENTS_MAX)
+		b->events[b->count++] = (rts_event_t){ transmit, os_now_us(), b->rx_len };
+}
+
+static mogbus_rs485_options_t
+bus_options(rts_bus_t* bus)
+{
+	return (mogbus_rs485_options_t){ .mode = MOGBUS_RS485_RTS, .rts_delay_before_us = RTS_BEFORE_US,
+					 .rts_delay_after_us = RTS_AFTER_US, .set_rts = bus_rts,
+					 .set_rts_user = bus };
+}
+
+/* A device-mode server on a PTY slave with the callback; the master writes `request`, and the
+ * reply must be bracketed: RTS up before its first byte reaches the master, down after its last,
+ * no sooner than the delays and its air time allow. */
+static void
+rts_server_exchange(mogbus_mode_t mode, const u8* request, u32 request_len)
+{
+	pty_t			p = pty_open();
+	rts_bus_t		bus = { .drain = true };
+	mogbus_t*		ctx = NULL;
+	mogbus_device_t*	dev = NULL;
+	mogbus_server_t*	server = NULL;
+	mogbus_server_options_t	o = mogbus_server_options_defaults();
+	u64			t0;
+	u64			air_us;
+
+	DEFER(pty_close, &p);
+	ASSERT_MSG(p.master != OS_SERIAL_INVALID, "no PTY");
+	bus.master = p.master;
+	ASSERT_EQ(mogbus_create(&ctx), MOGBUS_OK);
+	DEFER(ts_defer_destroy, &ctx);
+	ASSERT_EQ(mogbus_add_device(ctx, 1, "d", &dev), MOGBUS_OK);
+	ASSERT_EQ(ts_add_u16_points(dev, MOGBUS_HOLDING, 1, 100));
+	o.mode  = mode;
+	o.path  = p.name;
+	o.baud  = BUS_BAUD;
+	o.rs485 = bus_options(&bus);
+	ASSERT_EQ(mogbus_server_create(ctx, &o, &server), MOGBUS_OK);
+	DEFER(ts_defer_server_close, &server);
+	/* The line starts in the receive state. */
+	ASSERT_EQ(bus.count, 1);
+	ASSERT_EQ(bus.events[0].transmit, false);
+
+	ASSERT_EQ(os_serial_write(p.master, request, request_len), (s64)request_len);
+	t0 = os_now_us();
+	while (bus.count < 3 &&
+	       os_now_us() - t0 < 3000000)
+		(void)mogbus_server_step(server, 5);
+	ASSERT_EQ(bus.count, 3);
+	ASSERT_EQ(bus.events[1].transmit, true);
+	ASSERT_EQ(bus.events[2].transmit, false);
+	/* Nothing on the bus when RTS went up; the whole reply when it went down. */
+	ASSERT_EQ(bus.events[1].bus_bytes, 0);
+	ASSERT_MSG(bus.events[2].bus_bytes >= 7, "reply of %u bytes", bus.events[2].bus_bytes);
+	air_us = (u64)bus.events[2].bus_bytes * 10 * 1000000 / BUS_BAUD;
+	ASSERT_MSG(bus.events[2].us >= bus.events[1].us + RTS_BEFORE_US + air_us + RTS_AFTER_US,
+		   "RTS up for %llu us, wanted at least %llu",
+		   (unsigned long long)(bus.events[2].us - bus.events[1].us),
+		   (unsigned long long)(RTS_BEFORE_US + air_us + RTS_AFTER_US));
+	/* The server is idle again and RTS stays released. */
+	for (u32 i = 0; i < 5; i++)
+		(void)mogbus_server_step(server, 5);
+	ASSERT_EQ(bus.count, 3);
+}
+
+TEST(ApiRs485RtsCallbackBracketsRtuReply)
+{
+	u8	pdu[5] = { 3, 0, 0, 0, 1 };
+	u8	frame[MODBUS_RTU_MAX_FRAME];
+
+	rts_server_exchange(MOGBUS_MODE_RTU_DEVICE, frame, modbus_rtu_encode(frame, 1, pdu, 5));
+}
+
+TEST(ApiRs485RtsCallbackBracketsAsciiReply)
+{
+	u8	pdu[5] = { 3, 0, 0, 0, 1 };
+	u8	frame[MODBUS_ASCII_MAX_FRAME];
+
+	rts_server_exchange(MOGBUS_MODE_ASCII_DEVICE, frame, modbus_ascii_encode(frame, 1, pdu, 5));
+}
+
+/* The PTY master as a device: waits for the whole request, then answers (or stays silent). */
+typedef struct peer_t peer_t;
+
+struct peer_t
+{
+	os_serial_t	master;
+	u32		request_len;
+	u8		reply[16];
+	u32		reply_len;	/* 0: stay silent */
+	atomic_bool	stop;
+	atomic_ullong	first_us;	/* when the first request byte arrived; 0 = none yet */
+};
+
+static void*
+peer_run(void* arg)
+{
+	peer_t*	peer = arg;
+	u8	buf[64];
+	u32	got = 0;
+
+	while (!atomic_load(&peer->stop) &&
+	       got < peer->request_len)
+	{
+		s64 n = os_serial_read(peer->master, buf + got, sizeof(buf) - got);
+
+		if (n > 0)
+		{
+			if (got == 0)
+				atomic_store(&peer->first_us, os_now_us());
+			got += (u32)n;
+		}
+		else
+			os_sleep_us(300);
+	}
+	if (got >= peer->request_len &&
+	    peer->reply_len)
+		(void)os_serial_write(peer->master, peer->reply, peer->reply_len);
+	return NULL;
+}
+
+/* One read-holding-register request by a client with the callback against a PTY peer. */
+static void
+rts_client_exchange(u32 baud, u32 timeout_ms, bool peer_answers, mogbus_result_t want)
+{
+	pty_t			p = pty_open();
+	peer_t			peer = { .request_len = 8 };
+	rts_bus_t		bus = { .drain = false };
+	mogbus_client_options_t	o = mogbus_client_options_defaults();
+	mogbus_client_t*	c = NULL;
+	pthread_t		thread;
+	uint16_t		regs[1] = { 0 };
+	u8			pdu[4] = { 3, 2, 0x12, 0x34 };
+	mogbus_result_t		rc;
+	u64			air_us = 8ull * 10 * 1000000 / baud;
+
+	DEFER(pty_close, &p);
+	ASSERT_MSG(p.master != OS_SERIAL_INVALID, "no PTY");
+	peer.master = p.master;
+	if (peer_answers)
+		peer.reply_len = modbus_rtu_encode(peer.reply, 1, pdu, 4);
+	o.mode  = MOGBUS_MODE_RTU_DEVICE;
+	o.path  = p.name;
+	o.baud  = baud;
+	o.timeout_ms = timeout_ms;
+	o.rs485 = bus_options(&bus);
+	ASSERT_EQ(mogbus_client_open(&o, &c), MOGBUS_OK);
+	DEFER(ts_defer_client_close, &c);
+	ASSERT_EQ(mogbus_client_connect(c), MOGBUS_OK);
+	ASSERT_EQ(bus.count, 1);
+	ASSERT_EQ(bus.events[0].transmit, false);
+
+	ASSERT_EQ(pthread_create(&thread, NULL, peer_run, &peer), 0);
+	rc = mogbus_client_read_holding_registers(c, 1, 0, 1, regs);
+	atomic_store(&peer.stop, true);
+	pthread_join(thread, NULL);
+	ASSERT_MSG(rc == want, "result %d (%s)", (int)rc, mogbus_client_last_error(c));
+	if (want == MOGBUS_OK)
+		ASSERT_EQ(regs[0], 0x1234);
+
+	ASSERT_EQ(bus.count, 3);
+	ASSERT_EQ(bus.events[1].transmit, true);
+	ASSERT_EQ(bus.events[2].transmit, false);
+	/* RTS is up before the first request byte reaches the bus, and down only after the delays and
+	 * the air time of the request. */
+	ASSERT_MSG(atomic_load(&peer.first_us) >= bus.events[1].us, "request seen before RTS went up");
+	ASSERT_MSG(bus.events[2].us >= bus.events[1].us + RTS_BEFORE_US + air_us + RTS_AFTER_US,
+		   "RTS up for %llu us, wanted at least %llu",
+		   (unsigned long long)(bus.events[2].us - bus.events[1].us),
+		   (unsigned long long)(RTS_BEFORE_US + air_us + RTS_AFTER_US));
+	if (!peer_answers)
+	{
+		/* The reply timeout runs from the release, not from the write. */
+		u64 end = os_now_us();
+
+		ASSERT_MSG(end + 5000 >= bus.events[2].us + (u64)timeout_ms * 1000,
+			   "gave up %llu us after the release, timeout %u ms",
+			   (unsigned long long)(end - bus.events[2].us), timeout_ms);
+	}
+}
+
+TEST(ApiRs485RtsClientBracketsRequest)
+{
+	rts_client_exchange(19200, 1000, true, MOGBUS_OK);
+}
+
+TEST(ApiRs485RtsClientTimeoutStartsAtRelease)
+{
+	/* 300 baud: the request alone takes about 267 ms on the line, more than the timeout. */
+	rts_client_exchange(300, 200, true, MOGBUS_OK);
+	rts_client_exchange(2400, 150, false, MOGBUS_ERR_TIMEOUT);
 }
 
 TEST(ApiRs485ClientKernelModeFailsOnPty)
@@ -186,6 +474,31 @@ TEST(ApiRs485ClientKernelModeFailsOnPty)
 	ASSERT_EQ(mogbus_client_connect(c), MOGBUS_ERR_IO);
 	ASSERT_MSG(strstr(mogbus_client_last_error(c), "RS-485") != NULL, "error: %s", mogbus_client_last_error(c));
 	ASSERT_MSG(strstr(mogbus_client_last_error(c), p.name) != NULL, "error: %s", mogbus_client_last_error(c));
+}
+
+TEST(ApiRs485ClientRtsModeFailsOnPty)
+{
+	pty_t			p = pty_open();
+	mogbus_client_options_t	o = mogbus_client_options_defaults();
+	mogbus_client_t*	c = NULL;
+
+	DEFER(pty_close, &p);
+	ASSERT_MSG(p.master != OS_SERIAL_INVALID, "no PTY");
+	o.path  = p.name;
+	o.baud  = 19200;
+	o.rs485.mode = MOGBUS_RS485_RTS;
+	o.timeout_ms = 200;
+	for (u32 i = 0; i < 2; i++)
+	{
+		o.mode = i ? MOGBUS_MODE_ASCII_DEVICE : MOGBUS_MODE_RTU_DEVICE;
+		ASSERT_EQ(mogbus_client_open(&o, &c), MOGBUS_OK);
+		DEFER(ts_defer_client_close, &c);
+		ASSERT_EQ(mogbus_client_connect(c), MOGBUS_ERR_IO);
+		ASSERT_MSG(strstr(mogbus_client_last_error(c), "RS-485 RTS control refused by") != NULL,
+			   "error: %s", mogbus_client_last_error(c));
+		mogbus_client_close(c);
+		c = NULL;
+	}
 }
 
 TEST(ApiRs485ClientRejectsNonSerialModes)

@@ -6,6 +6,7 @@
 #include "os/os_error.h"
 #include "os/os_wait.h"
 #include "util/log.h"
+#include "util/serial_rts.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -17,9 +18,12 @@ server_open_rs485(server_t* server, const server_options_t* options)
 {
 	if (options->rs485.mode == RS485_OFF)
 		return true;
-	if (os_serial_rs485(server->fd, &options->rs485))
+	if (options->rs485.mode == RS485_RTS ?
+	    serial_rts_open(server->fd, &options->rs485) :
+	    os_serial_rs485(server->fd, &options->rs485))
 		return true;
-	fprintf(stderr, "RS-485 mode refused by %s: %s\n", options->path, os_last_error_text());
+	fprintf(stderr, "RS-485 %s refused by %s: %s\n", options->rs485.mode == RS485_RTS ? "RTS control" : "mode",
+		options->path, os_last_error_text());
 	os_serial_close(server->fd);
 	server->fd = -1;
 	return false;
@@ -159,6 +163,8 @@ server_open(server_t* server, const server_options_t* options)
 			.strict_t15        = options->strict_t15,
 			.char_timing       = options->char_timing,
 			.broadcast_execute = options->broadcast_execute,
+			.rs485             = options->rs485,
+			.char_bits         = serial_char_bits(8, options->parity, options->stop_bits),
 			.devices           = options->devices,
 			.device_count      = options->device_count,
 			.obs               = &server->obs,
@@ -205,6 +211,9 @@ server_open(server_t* server, const server_options_t* options)
 	{
 		ascii_server_options_t o = {
 			.seed         = options->seed,
+			.baud         = options->baud,
+			.rs485        = options->rs485,
+			.char_bits    = serial_char_bits(options->data_bits, options->parity, options->stop_bits),
 			.devices      = options->devices,
 			.device_count = options->device_count,
 			.obs          = &server->obs,
@@ -223,6 +232,8 @@ server_open(server_t* server, const server_options_t* options)
 			if (options->mode == MOGBUS_MODE_ASCII_DEVICE &&
 			    !server_open_rs485(server, options))
 				return MOGBUS_ERR_SERIAL;
+			if (o.baud == 0 && options->mode == MOGBUS_MODE_ASCII_DEVICE)
+				o.baud = os_serial_baud(fd);
 		}
 		else if (!os_serial_fd_supported())
 		{

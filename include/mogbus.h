@@ -1215,15 +1215,30 @@ enum mogbus_rs485_t
 {
 	MOGBUS_RS485_OFF,	/**< nothing: the adapter or the wiring handles the direction */
 	MOGBUS_RS485_KERNEL,	/**< the serial driver toggles RTS around each transmission (Linux TIOCSRS485, Windows RTS toggle); fails if the driver has no RS-485 support */
+	MOGBUS_RS485_RTS,	/**< mogbus toggles RTS itself (or calls `set_rts`): assert, wait the delay before, send, wait until the last bit has left the UART, wait the delay after, release; works with any driver that has the RTS modem line */
 };
+
+/**
+ * @brief Switches the transmit-enable line of an RS-485 adapter (MOGBUS_RS485_RTS with a callback).
+ *
+ * It replaces the RTS modem line: mogbus calls it at open with false and around every
+ * transmission. It runs inside the server or client step with the context lock held, so it must
+ * return quickly and must not call mogbus functions on that context.
+ * @param user Pointer given as `set_rts_user`.
+ * @param transmit true to enable the transmitter, false to receive. This is the logical state:
+ *        `rts_active_low` is not applied to it.
+ */
+typedef void (*mogbus_rts_fn)(void* user, bool transmit);
 
 /** @brief RS-485 direction control of a serial line: the `rs485` member of the server and client options. */
 struct mogbus_rs485_options_t
 {
 	mogbus_rs485_t	mode;			/**< MOGBUS_RS485_OFF (zero) leaves the other fields unused */
 	bool		rts_active_low;		/**< false asserts RTS while sending (the usual wiring), true asserts it while receiving; Windows supports only false */
-	uint32_t	rts_delay_before_us;	/**< 0 to 100000, RTS to the first bit; the driver takes whole milliseconds, so it rounds up; Windows supports only 0 */
-	uint32_t	rts_delay_after_us;	/**< 0 to 100000, last bit to RTS release; rounded up like the delay before; Windows supports only 0 */
+	uint32_t	rts_delay_before_us;	/**< 0 to 100000, RTS to the first bit; MOGBUS_RS485_KERNEL: the driver takes whole milliseconds, so it rounds up, and Windows supports only 0; MOGBUS_RS485_RTS: exact */
+	uint32_t	rts_delay_after_us;	/**< 0 to 100000, last bit to RTS release; like the delay before */
+	mogbus_rts_fn	set_rts;		/**< MOGBUS_RS485_RTS only (MOGBUS_ERR_INVALID otherwise): called instead of driving the RTS line; NULL drives it */
+	void*		set_rts_user;		/**< first argument of `set_rts` */
 };
 
 /** @brief Minimum TLS version of a TLS server. */

@@ -28,7 +28,7 @@ u64	os_now_ms(void);
 /** @brief Monotonic time in microseconds; never goes backwards. */
 u64	os_now_us(void);
 
-/** @brief Sleeps at least `us` microseconds (restarted after signals); for short precise waits. */
+/** @brief Sleeps at least `us` microseconds (restarted after signals); for short precise waits (on Windows, waits under 2 ms only spin). */
 void	os_sleep_us(u32 us);
 
 typedef struct os_civil_t os_civil_t;

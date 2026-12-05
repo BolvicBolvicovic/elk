@@ -1,6 +1,6 @@
 # `(server (rts-active ...))`
 
-Sets the polarity of RTS in [RS-485 kernel mode](rs485.md).
+Sets the polarity of RTS in the [RS-485 kernel and rts modes](rs485.md).
 
 ## Syntax
 
@@ -20,8 +20,9 @@ Sets the polarity of RTS in [RS-485 kernel mode](rs485.md).
 ## Behaviour
 
 `high` asserts RTS while the server sends and drops it afterwards, the usual wiring. `low` does the
-opposite: RTS is asserted while the server receives. Only used with `(rs485 kernel)`. The Windows RTS
-toggle mode only knows `high`, so `low` makes the server fail to start there.
+opposite: RTS is asserted while the server receives. Only used with `(rs485 kernel)` and `(rs485 rts)`.
+The Windows RTS toggle mode of `kernel` only knows `high`, so `low` makes the server fail to start there;
+`rts` handles both polarities on every platform.
 
 ## Examples
 

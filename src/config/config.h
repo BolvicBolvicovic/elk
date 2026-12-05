@@ -76,7 +76,7 @@ struct config_t
 		u32		data_bits;		/**< ASCII byte streams: 7 or 8 */
 		parity_t	parity;			/**< RTU and ASCII byte streams: serial parity */
 		u32		stop_bits;		/**< RTU and ASCII byte streams: 1 or 2 */
-		os_rs485_t	rs485;			/**< DEVICE modes: (rs485 off|kernel), (rts-active low), (rts-delay-before-us N), (rts-delay-after-us N) */
+		os_rs485_t	rs485;			/**< DEVICE modes: (rs485 off|kernel|rts), (rts-active low), (rts-delay-before-us N), (rts-delay-after-us N) */
 		bool		http_enabled;		/**< (http ...): health, readiness and metrics endpoint */
 		u16		http_port;
 		bool		http_control;		/**< (http (control on)): runtime control API under /api/ */

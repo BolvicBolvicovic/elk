@@ -30,8 +30,6 @@ outstanding work is listed here. When an item is done, document it there and rem
 
 ## Platforms and integration (gaps compared with libmodbus)
 
-- RS-485 line control: `TIOCSRS485` and manual RTS toggling with a delay. Why: half-duplex
-  adapters need it, and libmodbus has `modbus_rtu_set_serial_mode` and RTS callbacks.
 - macOS and the BSDs. Why: libmodbus builds there natively. Needs a vlib arena backend check and
   `os_serial`/PTY differences.
 

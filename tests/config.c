@@ -1507,6 +1507,14 @@ TEST(ConfigRs485AcceptedInDeviceModes)
 	ASSERT_EQ(config.servers[0].rs485.rts_active_low, false);
 	ASSERT_EQ(config.servers[0].rs485.delay_before_us, 0);
 
+	config = load_ok("(server (mode rtu-device) (path \"/dev/ttyS0\") (rs485 rts) (rts-delay-before-us 500))" DEV);
+	ASSERT_EQ(config.servers[0].rs485.mode, RS485_RTS);
+	ASSERT_EQ(config.servers[0].rs485.delay_before_us, 500);
+	ASSERT_EQ(config.servers[0].rs485.set_rts == NULL);
+
+	config = load_ok("(server (mode ascii-device) (path \"/dev/ttyS0\") (rs485 rts))" DEV);
+	ASSERT_EQ(config.servers[0].rs485.mode, RS485_RTS);
+
 	config = load_ok("(server (mode rtu-device) (path \"/dev/ttyS0\") (rs485 off))" DEV);
 	ASSERT_EQ(config.servers[0].rs485.mode, RS485_OFF);
 	config = load_ok("(server (mode rtu-device) (path \"/dev/ttyS0\"))" DEV);
@@ -1523,7 +1531,7 @@ TEST(ConfigRs485Errors)
 		{ "(server (mode rtu-tcp) (rts-active low))" DEV, "rts-active is not valid in rtu-tcp mode" },
 		{ "(server (mode rtu-pty) (rts-delay-before-us 1))" DEV, "rts-delay-before-us is not valid in rtu-pty mode" },
 		{ "(server (mode ascii-udp) (rts-delay-after-us 1))" DEV, "rts-delay-after-us is not valid in ascii-udp mode" },
-		{ "(server (mode rtu-device) (path \"/dev/ttyS0\") (rs485 manual))" DEV, "expected one of: off, kernel" },
+		{ "(server (mode rtu-device) (path \"/dev/ttyS0\") (rs485 manual))" DEV, "expected one of: off, kernel, rts" },
 		{ "(server (mode rtu-device) (path \"/dev/ttyS0\") (rts-active up))" DEV, "expected one of: high, low" },
 		{ "(server (mode rtu-device) (path \"/dev/ttyS0\") (rts-delay-before-us 100001))" DEV, "rts-delay-before-us" },
 		{ "(server (mode ascii-device) (path \"/dev/ttyS0\") (rts-delay-after-us -1))" DEV, "rts-delay-after-us" },

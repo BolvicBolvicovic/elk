@@ -39,7 +39,7 @@ the arguments of the Python `Client`), and their meaning is the same:
 | `mode` | Framing and carrier: `tcp` (MBAP), `udp`, `rtu-tcp`, `rtu-udp`, `ascii-tcp`, `ascii-udp`, or a serial line with `rtu-device` or `ascii-device` (the names of the server modes) |
 | `host`, `port` | Network modes. `host` must be an IP address, because a name would be resolved while the servers wait. `port` is required (802 with `tls`) |
 | `path`, `baud`, `data-bits`, `parity`, `stop-bits` | Serial modes. `path` is required; RTU uses 8 data bits; `parity` is `none`, `even`, `odd`, `mark` or `space` |
-| `rs485`, `rts-active`, `rts-delay-before-us`, `rts-delay-after-us` | Serial modes: RS-485 direction control with the driver, as for a [server](../server/rs485.md): `rs485` is `off` (default) or `kernel`, `rts-active` is `high` (default) or `low`, the delays are 0 to 100000 microseconds |
+| `rs485`, `rts-active`, `rts-delay-before-us`, `rts-delay-after-us` | Serial modes: RS-485 direction control with the driver, as for a [server](../server/rs485.md): `rs485` is `off` (default), `kernel` (the driver toggles RTS) or `rts` (mogbus toggles RTS itself, with exact delays; the reply timeout then starts when RTS is released), `rts-active` is `high` (default) or `low`, the delays are 0 to 100000 microseconds |
 | `unit-id` | The unit the calls ask when they do not name one: 1 to 255 in `tcp` and `udp`, 1 to 247 elsewhere |
 | `timeout-ms` | How long to wait for each reply, 1 to 86400000 |
 | `retries` | Extra attempts after a timeout, 0 to 10; other errors are not retried |

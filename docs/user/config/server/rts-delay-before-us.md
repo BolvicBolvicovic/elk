@@ -1,6 +1,6 @@
 # `(server (rts-delay-before-us ...))`
 
-Sets how long RTS is held before the first bit of a transmission in [RS-485 kernel mode](rs485.md).
+Sets how long RTS is held before the first bit of a transmission in the [RS-485 kernel and rts modes](rs485.md).
 
 ## Syntax
 
@@ -21,9 +21,11 @@ Sets how long RTS is held before the first bit of a transmission in [RS-485 kern
 
 ## Behaviour
 
-Gives a slow transceiver time to switch to transmit before data goes out. The driver takes whole
-milliseconds, so the value is rounded up (1500 becomes 2 ms). Only used with `(rs485 kernel)`. The
-Windows RTS toggle mode has no delays, so a nonzero value makes the server fail to start there.
+Gives a slow transceiver time to switch to transmit before data goes out. With `(rs485 kernel)` the
+driver takes whole milliseconds, so the value is rounded up (1500 becomes 2 ms), and the Windows RTS
+toggle mode has no delays, so a nonzero value makes the server fail to start there. With
+`(rs485 rts)` the delay is exact microseconds on every platform (waits longer than 2 ms go through
+the server's poll deadline and shorter ones are spun, so they are as precise as the clock allows).
 
 ## Examples
 
