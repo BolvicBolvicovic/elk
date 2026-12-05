@@ -57,10 +57,12 @@ bool
 config_remote_parse(form_ctx_t* ctx, s7_pointer form, config_t* config)
 {
 	static const char* const keys[] = { "mode", "host", "port", "path", "baud", "data-bits", "parity",
-					    "stop-bits", "unit-id", "timeout-ms", "retries", "byte-timeout-ms",
-					    "tls" };
+					    "stop-bits", "rs485", "rts-active", "rts-delay-before-us",
+					    "rts-delay-after-us", "unit-id", "timeout-ms", "retries",
+					    "byte-timeout-ms", "tls" };
 	static const char* const network_only[] = { "host", "port", "tls" };
-	static const char* const serial_only[] = { "path", "baud", "data-bits", "parity", "stop-bits" };
+	static const char* const serial_only[] = { "path", "baud", "data-bits", "parity", "stop-bits", "rs485",
+					      "rts-active", "rts-delay-before-us", "rts-delay-after-us" };
 	config_remote_t* r = NULL;
 	s7_pointer	options = NULL;
 	const char*	name = NULL;
@@ -70,6 +72,10 @@ config_remote_parse(form_ctx_t* ctx, s7_pointer form, config_t* config)
 	s64		baud = 0;
 	s64		data_bits = 8;
 	s64		stop_bits = 1;
+	rs485_t		rs485 = RS485_OFF;
+	bool		rts_active_low = false;
+	s64		rts_before = 0;
+	s64		rts_after = 0;
 	s64		unit = 1;
 	s64		timeout = 1000;
 	s64		retries = 0;
@@ -125,6 +131,10 @@ config_remote_parse(form_ctx_t* ctx, s7_pointer form, config_t* config)
 	    !form_opt_int(ctx, options, "data-bits", 7, 8, &data_bits) ||
 	    !form_opt_parity(ctx, options, "parity", &parity) ||
 	    !form_opt_int(ctx, options, "stop-bits", 1, 2, &stop_bits) ||
+	    !form_opt_rs485(ctx, options, "rs485", &rs485) ||
+	    !form_opt_rts_active_low(ctx, options, "rts-active", &rts_active_low) ||
+	    !form_opt_int(ctx, options, "rts-delay-before-us", 0, 100000, &rts_before) ||
+	    !form_opt_int(ctx, options, "rts-delay-after-us", 0, 100000, &rts_after) ||
 	    !form_opt_int(ctx, options, "unit-id", 1, mode_is(r->mode, MODE_MBAP) ? 255 : 247,
 			  &unit) ||
 	    !form_opt_int(ctx, options, "timeout-ms", 1, 86400000, &timeout) ||
@@ -179,6 +189,10 @@ config_remote_parse(form_ctx_t* ctx, s7_pointer form, config_t* config)
 	r->data_bits       = (u32)data_bits;
 	r->parity          = parity;
 	r->stop_bits       = (u32)stop_bits;
+	r->rs485           = rs485;
+	r->rts_active_low  = rts_active_low;
+	r->rts_delay_before_us = (u32)rts_before;
+	r->rts_delay_after_us  = (u32)rts_after;
 	r->unit_id         = (u32)unit;
 	r->timeout_ms      = (u32)timeout;
 	r->retries         = (u32)retries;

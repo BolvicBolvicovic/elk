@@ -23,6 +23,7 @@ raw 8N1
 - `data-bits`
 - `parity`
 - `stop-bits`
+- `rs485`, `rts-active`, `rts-delay-before-us`, `rts-delay-after-us` (`ascii-device` only)
 
 ## Behaviour
 
@@ -79,6 +80,21 @@ is a tty, mogbus configures raw 8N1 (8 data bits, no parity, 1 stop bit, no flow
 traditional Modbus ASCII 7E1 line is opt-in: `(data-bits 7) (parity even) (stop-bits 1)` sets `CS7`,
 even parity and 1 stop bit. Serial line settings are accepted only in the PTY and device modes. On the native Windows build the
 device path is a COM port (`COM3`); see [Serial ports](../windows/windows-native.md#serial-ports).
+
+### RS-485
+
+On an RS-485 bus a device must switch its transceiver between receiving and transmitting. Most USB
+adapters with automatic direction control do it themselves and need no setting at all. When the
+transceiver's driver-enable pin hangs on RTS, `(rs485 kernel)` (`ascii-device` only) asks the serial
+driver to toggle RTS around each transmission: on Linux through the `TIOCSRS485` ioctl, on Windows
+through the driver's RTS toggle mode. The driver must support it; a PTY and many plain UARTs do not,
+and the server then fails to start with `RS-485 mode refused by PATH: REASON`.
+[`(rts-active high|low)`](../config/server/rts-active.md) sets the polarity and
+[`(rts-delay-before-us N)`](../config/server/rts-delay-before-us.md) and
+[`(rts-delay-after-us N)`](../config/server/rts-delay-after-us.md) hold RTS around the data
+(0 to 100000 microseconds, rounded up to whole milliseconds because the driver takes milliseconds).
+On Windows the toggle mode has neither delays nor inverted polarity, so those settings are refused
+there. See [rs485](../config/server/rs485.md).
 
 ## Errors
 

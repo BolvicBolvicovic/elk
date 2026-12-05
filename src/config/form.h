@@ -110,6 +110,12 @@ bool		form_opt_mode(form_ctx_t* ctx, s7_pointer options, const char* key, u32 tr
 			      mogbus_mode_t* out);
 /** @brief A (key none|even|odd|mark|space): the one table of parity names. */
 bool		form_opt_parity(form_ctx_t* ctx, s7_pointer options, const char* key, parity_t* out);
+
+/** @brief A (rs485 off|kernel): the one table of RS-485 mode names. */
+bool		form_opt_rs485(form_ctx_t* ctx, s7_pointer options, const char* key, rs485_t* out);
+
+/** @brief A (rts-active high|low): true when low. */
+bool		form_opt_rts_active_low(form_ctx_t* ctx, s7_pointer options, const char* key, bool* out);
 /** @} */
 
 #endif

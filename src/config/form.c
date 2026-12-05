@@ -363,3 +363,29 @@ form_opt_parity(form_ctx_t* ctx, s7_pointer options, const char* key, parity_t* 
 	*out = (parity_t)index;
 	return true;
 }
+
+bool
+form_opt_rs485(form_ctx_t* ctx, s7_pointer options, const char* key, rs485_t* out)
+{
+	static const char* const names[] = {
+		[RS485_OFF] = "off", [RS485_KERNEL] = "kernel",
+	};
+	u32 index = *out;
+
+	if (!form_opt_choice(ctx, options, key, names, ARRAY_COUNT(names), &index))
+		return false;
+	*out = (rs485_t)index;
+	return true;
+}
+
+bool
+form_opt_rts_active_low(form_ctx_t* ctx, s7_pointer options, const char* key, bool* out)
+{
+	static const char* const names[] = { "high", "low" };
+	u32 index = *out;
+
+	if (!form_opt_choice(ctx, options, key, names, ARRAY_COUNT(names), &index))
+		return false;
+	*out = index == 1;
+	return true;
+}

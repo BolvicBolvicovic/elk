@@ -31,6 +31,7 @@ main(void)
 	F(O, tls_handshake_timeout_ms); F(O, tls_certificate); F(O, tls_private_key);
 	F(O, tls_ca_certificate); F(O, tls_require_client_certificate); F(O, tls_min_version);
 	F(O, tls_ciphers_1_2); F(O, tls_ciphersuites_1_3); F(O, http_bind_address); F(O, http_port); F(O, http_control); F(O, http_ui); F(O, http_allowed_hosts); F(O, id); F(O, show_registers_ms); F(O, char_timing);
+	F(O, rs485); F(O, rts_active_low); F(O, rts_delay_before_us); F(O, rts_delay_after_us);
 
 	SIZE(P);
 	F(P, space); F(P, address); F(P, type); F(P, word_order); F(P, kind); F(P, value); F(P, ramp);
@@ -68,6 +69,7 @@ main(void)
 	F(PF, fd); F(PF, events);
 	F(CO, byte_timeout_ms); F(CO, tls_ca_file); F(CO, tls_cert_file); F(CO, tls_key_file);
 	F(CO, tls_server_name); F(CO, tls_verify);
+	F(CO, rs485); F(CO, rts_active_low); F(CO, rts_delay_before_us); F(CO, rts_delay_after_us);
 	SIZE(CF);
 	F(CF, file); F(CF, record); F(CF, length); F(CF, values);
 	SIZE(RQ);

@@ -1492,6 +1492,45 @@ TEST(ConfigSerialModesAcceptSerialOptions)
 	ASSERT_EQ(config.servers[0].char_timing, false);
 }
 
+TEST(ConfigRs485AcceptedInDeviceModes)
+{
+	config_t	config = load_ok("(server (mode rtu-device) (path \"/dev/ttyS0\") (rs485 kernel) (rts-active low)"
+		     " (rts-delay-before-us 1500) (rts-delay-after-us 100000))" DEV);
+
+	ASSERT_EQ(config.servers[0].rs485, RS485_KERNEL);
+	ASSERT_EQ(config.servers[0].rts_active_low, true);
+	ASSERT_EQ(config.servers[0].rts_delay_before_us, 1500);
+	ASSERT_EQ(config.servers[0].rts_delay_after_us, 100000);
+
+	config = load_ok("(server (mode ascii-device) (path \"/dev/ttyS0\") (rs485 kernel) (rts-active high))" DEV);
+	ASSERT_EQ(config.servers[0].rs485, RS485_KERNEL);
+	ASSERT_EQ(config.servers[0].rts_active_low, false);
+	ASSERT_EQ(config.servers[0].rts_delay_before_us, 0);
+
+	config = load_ok("(server (mode rtu-device) (path \"/dev/ttyS0\") (rs485 off))" DEV);
+	ASSERT_EQ(config.servers[0].rs485, RS485_OFF);
+	config = load_ok("(server (mode rtu-device) (path \"/dev/ttyS0\"))" DEV);
+	ASSERT_EQ(config.servers[0].rs485, RS485_OFF);
+	ASSERT_EQ(config.servers[0].rts_active_low, false);
+}
+
+TEST(ConfigRs485Errors)
+{
+	static const struct cfg_case cases[] = {
+		{ "(server (mode rtu-pty) (rs485 kernel))" DEV, "rs485 is not valid in rtu-pty mode" },
+		{ "(server (mode ascii-pty) (rs485 off))" DEV, "rs485 is not valid in ascii-pty mode" },
+		{ "(server (mode tcp) (rs485 kernel))" DEV, "rs485 is not valid in tcp mode" },
+		{ "(server (mode rtu-tcp) (rts-active low))" DEV, "rts-active is not valid in rtu-tcp mode" },
+		{ "(server (mode rtu-pty) (rts-delay-before-us 1))" DEV, "rts-delay-before-us is not valid in rtu-pty mode" },
+		{ "(server (mode ascii-udp) (rts-delay-after-us 1))" DEV, "rts-delay-after-us is not valid in ascii-udp mode" },
+		{ "(server (mode rtu-device) (path \"/dev/ttyS0\") (rs485 manual))" DEV, "expected one of: off, kernel" },
+		{ "(server (mode rtu-device) (path \"/dev/ttyS0\") (rts-active up))" DEV, "expected one of: high, low" },
+		{ "(server (mode rtu-device) (path \"/dev/ttyS0\") (rts-delay-before-us 100001))" DEV, "rts-delay-before-us" },
+		{ "(server (mode ascii-device) (path \"/dev/ttyS0\") (rts-delay-after-us -1))" DEV, "rts-delay-after-us" },
+	};
+	run_cases(cases, ARRAY_COUNT(cases));
+}
+
 TEST(ConfigCharTiming)
 {
 	config_t	config = load_ok("(server (mode rtu-pty) (baud 9600) (char-timing on))"

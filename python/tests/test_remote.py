@@ -135,6 +135,16 @@ class RemoteTest(unittest.TestCase):
                 ctx.remote("nope")
             self.assertEqual(len(ctx.remotes), 1)
 
+    def test_rs485_options(self):
+        with mogbus.Context() as ctx:
+            with self.assertRaises(MogbusError):
+                ctx.add_remote("tcp", port=4242, rs485="kernel")
+            with self.assertRaises(MogbusError):
+                ctx.add_remote("late", mode="rtu-device", path="/dev/ttyUSB0", rts_delay_before_us=100001)
+            ctx.add_remote("ok", mode="rtu-device", path="/dev/ttyUSB0", rs485=mogbus.Rs485.KERNEL,
+                           rts_active_low=True, rts_delay_after_us=2000)
+            self.assertEqual(len(ctx.remotes), 1)
+
     def test_a_dead_plc_shows_in_the_state(self):
         ctx = mogbus.Context()
         self.addCleanup(ctx.close)

@@ -329,7 +329,11 @@
                 "docs/user/config/server/broadcast-execute.md",
                 "docs/user/config/server/data-bits.md",
                 "docs/user/config/server/parity.md",
-                "docs/user/config/server/stop-bits.md"
+                "docs/user/config/server/stop-bits.md",
+                "docs/user/config/server/rs485.md",
+                "docs/user/config/server/rts-active.md",
+                "docs/user/config/server/rts-delay-before-us.md",
+                "docs/user/config/server/rts-delay-after-us.md"
               ]
             },
             {
@@ -539,7 +543,7 @@
             {"title": "Register values", "items": ["registers_to_value", "value_to_registers", "registers_to_text", "text_to_registers"]},
             {"title": "Client", "items": ["Client", "AsyncClient", "ModbusException", "CommEventCounter", "CommEventLog", "DeviceIdentification"]},
             {"title": "Logging and errors", "items": ["set_log_level", "set_log_format", "set_log_sink", "library_version", "MogbusError", "Status"]},
-            {"title": "Enumerations", "items": ["Space", "ValueType", "WordOrder", "ByteOrder", "RampMode", "ClockField", "AccessKind", "AccessTarget", "FrameDirection", "Framing", "Direction", "CloseReason", "Mode", "Parity", "TlsVersion", "FaultKind", "CorruptMode", "LogLevel", "LogFormat"]}
+            {"title": "Enumerations", "items": ["Space", "ValueType", "WordOrder", "ByteOrder", "RampMode", "ClockField", "AccessKind", "AccessTarget", "FrameDirection", "Framing", "Direction", "CloseReason", "Mode", "Parity", "Rs485", "TlsVersion", "FaultKind", "CorruptMode", "LogLevel", "LogFormat"]}
           ]
         }
       ]

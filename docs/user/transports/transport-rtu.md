@@ -26,6 +26,7 @@ Modbus RTU frames over a byte stream: a new Linux pseudo-terminal or an existing
 - `broadcast-execute`
 - `parity`
 - `stop-bits`
+- `rs485`, `rts-active`, `rts-delay-before-us`, `rts-delay-after-us` (`rtu-device` only)
 
 ## Behaviour
 
@@ -61,6 +62,21 @@ baud rate unless `(baud N)` is given. The default is 8N1.
 
 `(parity none|even|odd|mark|space)` and `(stop-bits 1|2)` change the line format; `mark` and `space`
 need `CMSPAR` support on the host. These apply only to ttys: non-tty fds skip termios setup.
+
+### RS-485
+
+On an RS-485 bus a device must switch its transceiver between receiving and transmitting. Most USB
+adapters with automatic direction control do it themselves and need no setting at all. When the
+transceiver's driver-enable pin hangs on RTS, `(rs485 kernel)` (`rtu-device` only) asks the serial
+driver to toggle RTS around each transmission: on Linux through the `TIOCSRS485` ioctl, on Windows
+through the driver's RTS toggle mode. The driver must support it; a PTY and many plain UARTs do not,
+and the server then fails to start with `RS-485 mode refused by PATH: REASON`.
+[`(rts-active high|low)`](../config/server/rts-active.md) sets the polarity and
+[`(rts-delay-before-us N)`](../config/server/rts-delay-before-us.md) and
+[`(rts-delay-after-us N)`](../config/server/rts-delay-after-us.md) hold RTS around the data
+(0 to 100000 microseconds, rounded up to whole milliseconds because the driver takes milliseconds).
+On Windows the toggle mode has neither delays nor inverted polarity, so those settings are refused
+there. See [rs485](../config/server/rs485.md).
 
 ### Frame boundaries
 

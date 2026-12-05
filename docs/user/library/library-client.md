@@ -25,9 +25,9 @@ if (mogbus_client_open(&o, &c) != MOGBUS_OK)
 | Mode | Fields |
 |---|---|
 | `MOGBUS_MODE_TCP`, `UDP`, `RTU_TCP`, `RTU_UDP`, `ASCII_TCP`, `ASCII_UDP` | `host`, `port` |
-| `MOGBUS_MODE_RTU_DEVICE`, `ASCII_DEVICE` (a serial line) | `path`, `baud`, `data_bits`, `parity`, `stop_bits` |
+| `MOGBUS_MODE_RTU_DEVICE`, `ASCII_DEVICE` (a serial line) | `path`, `baud`, `data_bits`, `parity`, `stop_bits`, and for an RS-485 bus `rs485`, `rts_active_low`, `rts_delay_before_us`, `rts_delay_after_us` |
 
-The other modes are for servers and are refused.
+The other modes are for servers and are refused. `rs485` is `MOGBUS_RS485_OFF` (the default) or `MOGBUS_RS485_KERNEL`, which asks the serial driver to toggle RTS around each transmission (see [RS-485](../transports/transport-rtu.md#rs-485)); any other mode with `rs485` set is refused with `MOGBUS_ERR_INVALID`, and a driver that cannot do it fails the first call with `MOGBUS_ERR_IO` and a message naming the device. The delays are 0 to 100000 microseconds.
 
 ### Host names
 

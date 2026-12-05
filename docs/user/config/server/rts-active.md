@@ -1,0 +1,37 @@
+# `(server (rts-active ...))`
+
+Sets the polarity of RTS in [RS-485 kernel mode](rs485.md).
+
+## Syntax
+
+```scheme
+(rts-active high|low)
+```
+
+## Default
+
+`high`
+
+## Valid in
+
+- `rtu-device`
+- `ascii-device`
+
+## Behaviour
+
+`high` asserts RTS while the server sends and drops it afterwards, the usual wiring. `low` does the
+opposite: RTS is asserted while the server receives. Only used with `(rs485 kernel)`. The Windows RTS
+toggle mode only knows `high`, so `low` makes the server fail to start there.
+
+## Examples
+
+```scheme
+(server (mode rtu-device) (path "/dev/ttyS1") (rs485 kernel) (rts-active low))
+(device (unit-id 1) (holding 0 (static 1)))
+```
+
+## See also
+
+- [rs485](rs485.md)
+- [rts-delay-before-us](rts-delay-before-us.md)
+- [rts-delay-after-us](rts-delay-after-us.md)

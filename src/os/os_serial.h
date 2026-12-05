@@ -22,6 +22,7 @@
  */
 typedef int os_serial_t;
 typedef enum parity_t parity_t;
+typedef enum rs485_t rs485_t;
 typedef struct os_rs485_t os_rs485_t;
 
 /** @brief Invalid serial handle. */
@@ -40,6 +41,13 @@ enum parity_t
 	PARITY_SPACE,
 };
 
+/** @brief How a serial line is switched between receiving and transmitting (RS-485). */
+enum rs485_t
+{
+	RS485_OFF,		/**< nothing: the adapter or the wiring handles the direction */
+	RS485_KERNEL,		/**< the serial driver toggles RTS around each transmission */
+};
+
 /** @brief Driver-side RS-485 settings: the kernel (or driver) toggles RTS around each transmission. */
 struct os_rs485_t
 {
@@ -48,6 +56,18 @@ struct os_rs485_t
 	u32	delay_before_ms;	/**< RTS to first bit */
 	u32	delay_after_ms;		/**< last bit to RTS release */
 };
+
+/** @brief Driver RS-485 settings from the public options: delays in microseconds, rounded up to whole milliseconds. */
+static inline os_rs485_t
+os_rs485_kernel(bool rts_active_low, u32 before_us, u32 after_us)
+{
+	return (os_rs485_t){
+		.enabled         = true,
+		.rts_active_low  = rts_active_low,
+		.delay_before_ms = (before_us + 999) / 1000,
+		.delay_after_ms  = (after_us + 999) / 1000,
+	};
+}
 
 /** @brief False where serial devices are not implemented (the wasm build). */
 bool		os_serial_supported(void);

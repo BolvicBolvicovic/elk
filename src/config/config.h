@@ -34,6 +34,10 @@ struct config_remote_t
 	u32		data_bits;
 	parity_t	parity;
 	u32		stop_bits;
+	rs485_t		rs485;			/**< serial modes */
+	bool		rts_active_low;
+	u32		rts_delay_before_us;
+	u32		rts_delay_after_us;
 	u32		unit_id;		/**< default unit of the calls */
 	u32		timeout_ms;
 	u32		retries;
@@ -75,6 +79,10 @@ struct config_t
 		u32		data_bits;		/**< ASCII byte streams: 7 or 8 */
 		parity_t	parity;			/**< RTU and ASCII byte streams: serial parity */
 		u32		stop_bits;		/**< RTU and ASCII byte streams: 1 or 2 */
+		rs485_t		rs485;			/**< DEVICE modes: (rs485 off|kernel) */
+		bool		rts_active_low;		/**< DEVICE modes: (rts-active low) */
+		u32		rts_delay_before_us;	/**< DEVICE modes: (rts-delay-before-us N), 0 to 100000 */
+		u32		rts_delay_after_us;	/**< DEVICE modes: (rts-delay-after-us N), 0 to 100000 */
 		bool		http_enabled;		/**< (http ...): health, readiness and metrics endpoint */
 		u16		http_port;
 		bool		http_control;		/**< (http (control on)): runtime control API under /api/ */

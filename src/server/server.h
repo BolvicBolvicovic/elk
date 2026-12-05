@@ -67,6 +67,10 @@ struct server_options_t
 	u32		data_bits;		/**< ASCII serial modes: 7 or 8 (RTU always uses 8) */
 	parity_t	parity;			/**< serial modes */
 	u32		stop_bits;		/**< serial modes */
+	rs485_t		rs485;			/**< DEVICE modes: RS-485 direction control */
+	bool		rts_active_low;		/**< rs485: RTS asserted while receiving */
+	u32		rts_delay_before_us;	/**< rs485: 0 to 100000 */
+	u32		rts_delay_after_us;	/**< rs485: 0 to 100000 */
 	bool		tls_enabled;		/**< MOGBUS_MODE_TCP only */
 	u32		tls_handshake_timeout_ms;
 	net_tls_config_t tls;

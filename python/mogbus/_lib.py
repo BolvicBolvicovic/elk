@@ -179,6 +179,10 @@ class ServerOptionsC(ctypes.Structure):
         ("id", ctypes.c_char_p),
         ("show_registers_ms", ctypes.c_uint32),
         ("char_timing", ctypes.c_bool),
+        ("rs485", ctypes.c_int),
+        ("rts_active_low", ctypes.c_bool),
+        ("rts_delay_before_us", ctypes.c_uint32),
+        ("rts_delay_after_us", ctypes.c_uint32),
     ]
 
 
@@ -205,6 +209,10 @@ class ClientOptionsC(ctypes.Structure):
         ("tls_key_file", ctypes.c_char_p),
         ("tls_server_name", ctypes.c_char_p),
         ("tls_verify", ctypes.c_bool),
+        ("rs485", ctypes.c_int),
+        ("rts_active_low", ctypes.c_bool),
+        ("rts_delay_before_us", ctypes.c_uint32),
+        ("rts_delay_after_us", ctypes.c_uint32),
     ]
 
 

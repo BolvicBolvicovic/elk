@@ -201,6 +201,32 @@ TEST(RemoteConfigIsRead)
 	ASSERT_EQ(c.remotes[1].unit_id == 1 && c.remotes[1].timeout_ms == 1000 && c.remotes[1].retries == 0);
 }
 
+TEST(RemoteConfigRs485)
+{
+	{
+		static config_t	cfg;
+		char		err[1024] = "";
+
+		memset(&cfg, 0, sizeof(cfg));
+		ASSERT_EQ(ts_load_config_text(DEVICE("")
+				    "(remote \"a\" (mode rtu-device) (path \"/dev/ttyUSB0\") (rs485 kernel) (rts-active low)"
+				    " (rts-delay-before-us 2000) (rts-delay-after-us 3000))\n"
+				    "(remote \"b\" (mode ascii-device) (path \"/dev/ttyUSB1\"))\n",
+				    &cfg, err, sizeof(err)));
+		ASSERT_EQ(cfg.remotes[0].rs485, RS485_KERNEL);
+		ASSERT_EQ(cfg.remotes[0].rts_active_low, true);
+		ASSERT_EQ(cfg.remotes[0].rts_delay_before_us, 2000);
+		ASSERT_EQ(cfg.remotes[0].rts_delay_after_us, 3000);
+		ASSERT_EQ(cfg.remotes[1].rs485, RS485_OFF);
+		ASSERT_EQ(cfg.remotes[1].rts_active_low, false);
+	}
+
+	EXPECT_ERROR("(remote \"plc\" (port 1) (rs485 kernel))\n" DEVICE(""), "rs485 is not valid in tcp mode");
+	EXPECT_ERROR("(remote \"plc\" (mode udp) (port 1) (rts-active low))\n" DEVICE(""), "rts-active is not valid in udp mode");
+	EXPECT_ERROR("(remote \"plc\" (mode rtu-device) (path \"/dev/x\") (rs485 auto))\n" DEVICE(""), "expected one of: off, kernel");
+	EXPECT_ERROR("(remote \"plc\" (mode rtu-device) (path \"/dev/x\") (rts-delay-after-us 100001))\n" DEVICE(""), "rts-delay-after-us");
+}
+
 TEST(RemoteConfigErrors)
 {
 	EXPECT_ERROR("(remote)\n" DEVICE(""), "expected (remote \"NAME\"");
