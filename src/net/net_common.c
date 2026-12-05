@@ -29,15 +29,64 @@ net_find_device(device_t** devices, u32 count, u8 unit, bool serial)
 
 u32
 net_handle_pdu(net_obs_t* obs, const char* peer, device_t* dev, u8 unit, rng_t* rng, u64 now_ms,
-	       const u8* req, u32 req_len, u8* resp, fault_decision_t* decision)
+	       const u8* req, u32 req_len, u8* resp, fault_decision_t* decision, net_forward_t* slot)
 {
 	u32 len;
 
 	dev->request_unit = unit;
-	len = modbus_handle_request(dev, rng, now_ms, req, req_len, resp, decision);
+	if (dev->gateway)
+	{
+		u8 exception = EXC_GATEWAY_PATH_UNAVAILABLE;
+
+		if (slot &&
+		    req_len >= 1 &&
+		    req_len <= REMOTE_PDU_MAX &&
+		    dev->remote_ops)
+		{
+			slot->dev        = dev;
+			slot->unit       = unit;
+			slot->fwd        = (remote_forward_t){ .state = REMOTE_FORWARD_WAITING, .req_len = req_len,
+								  .unit = dev->gateway_unit ? dev->gateway_unit : unit };
+			memcpy(slot->fwd.req, req, req_len);
+			if (dev->remote_ops->forward(dev->remote_ops->hub, dev->gateway_remote, &slot->fwd))
+			{
+				*decision = (fault_decision_t){ 0 };
+				return 0;
+			}
+			slot->fwd.state = REMOTE_FORWARD_IDLE;
+			exception       = EXC_SLAVE_DEVICE_BUSY;
+		}
+		len = modbus_exception(resp, req_len ? req[0] : 0, exception);
+		len = modbus_finish_response(dev, rng, now_ms, req, req_len, resp, len, decision);
+	}
+	else
+		len = modbus_handle_request(dev, rng, now_ms, req, req_len, resp, decision);
 
 	net_obs_request(obs, peer, dev, unit, req[0], resp, len, decision);
 	return len;
+}
+
+u32
+net_forward_finish(net_obs_t* obs, const char* peer, net_forward_t* slot, rng_t* rng, u64 now_ms,
+		   u8* resp, fault_decision_t* decision)
+{
+	device_t*	dev = slot->dev;
+	u32		len = slot->fwd.resp_len;
+
+	memcpy(resp, slot->fwd.resp, len);
+	len = modbus_finish_response(dev, rng, now_ms, slot->fwd.req, slot->fwd.req_len, resp, len, decision);
+	slot->fwd.state = REMOTE_FORWARD_IDLE;
+	net_obs_request(obs, peer, dev, slot->unit, slot->fwd.req[0], resp, len, decision);
+	return len;
+}
+
+void
+net_forward_cancel(net_forward_t* slot)
+{
+	if (slot->fwd.state == REMOTE_FORWARD_WAITING &&
+	    slot->dev->remote_ops)
+		slot->dev->remote_ops->cancel(slot->dev->remote_ops->hub, &slot->fwd);
+	slot->fwd.state = REMOTE_FORWARD_IDLE;
 }
 
 void
@@ -115,16 +164,31 @@ net_tcp_listen(const char* bind_address, u16 port, int backlog)
 	return OS_SOCKET_INVALID;
 }
 
+/* Wraps a response PDU in the MBAP header of its request and lets the frame hook see the frame. */
+static u32
+mbap_frame(net_obs_t* obs, const char* peer, const mbap_header_t* header, const u8* pdu, u32 pdu_len,
+	   u8* out, const fault_decision_t* decision)
+{
+	mbap_header_t reply = *header;
+
+	if (decision->drop ||
+	    pdu_len == 0)
+		return 0;
+	reply.length = (u16)(pdu_len + 1);
+	mbap_encode(out, &reply);
+	memcpy(out + MBAP_HEADER_SIZE, pdu, pdu_len);
+	return net_frame_trace(obs, NET_FRAME_SENT, peer, out, MBAP_HEADER_SIZE + pdu_len, MBAP_MAX_FRAME);
+}
+
 u32
 net_mbap_respond(net_obs_t* obs, device_t** devices, u32 count, rng_t* rng, u64 now_ms, const char* peer,
 		 const mbap_header_t* header, const u8* request, u8* out,
-		 fault_decision_t* decision)
+		 fault_decision_t* decision, net_forward_t* slot)
 {
 	u8		pdu[MODBUS_MAX_PDU];
 	device_t*	dev     = net_find_device(devices, count, header->unit, false);
 	u32		req_len = (u32)header->length - 1;
 	u32		pdu_len = 0;
-	mbap_header_t	reply   = *header;
 
 	if (!dev)
 	{
@@ -132,12 +196,25 @@ net_mbap_respond(net_obs_t* obs, device_t** devices, u32 count, rng_t* rng, u64 
 		net_obs_request(obs, peer, NULL, header->unit, request[0], pdu, pdu_len, NULL);
 	}
 	else
-		pdu_len = net_handle_pdu(obs, peer, dev, header->unit, rng, now_ms, request, req_len, pdu, decision);
+	{
+		pdu_len = net_handle_pdu(obs, peer, dev, header->unit, rng, now_ms, request, req_len, pdu, decision,
+					 slot);
+		if (slot &&
+		    slot->fwd.state != REMOTE_FORWARD_IDLE)
+		{
+			slot->header = *header;
+			return 0;
+		}
+	}
+	return mbap_frame(obs, peer, header, pdu, pdu_len, out, decision);
+}
 
-	if (decision->drop || pdu_len == 0)
-		return 0;
-	reply.length = (u16)(pdu_len + 1);
-	mbap_encode(out, &reply);
-	memcpy(out + MBAP_HEADER_SIZE, pdu, pdu_len);
-	return net_frame_trace(obs, NET_FRAME_SENT, peer, out, MBAP_HEADER_SIZE + pdu_len, MBAP_MAX_FRAME);
+u32
+net_mbap_forward_finish(net_obs_t* obs, rng_t* rng, u64 now_ms, const char* peer, net_forward_t* slot,
+			u8* out, fault_decision_t* decision)
+{
+	u8	pdu[MODBUS_MAX_PDU];
+	u32	pdu_len = net_forward_finish(obs, peer, slot, rng, now_ms, pdu, decision);
+
+	return mbap_frame(obs, peer, &slot->header, pdu, pdu_len, out, decision);
 }

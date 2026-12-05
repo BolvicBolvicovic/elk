@@ -48,7 +48,7 @@ struct tcp_server_options_t
  * @brief One client connection.
  *
  * A connection handles one request at a time: while a response is waiting to be sent (tx_len >
- * 0) no new request is read.
+ * 0) or a gateway device's request is upstream (`forward` not idle) no new request is read.
  */
 struct tcp_conn_t
 {
@@ -59,6 +59,7 @@ struct tcp_conn_t
 	u32		tx_len;
 	u32		tx_sent;
 	u64		tx_due_ms;	/**< do not send before this time (delay fault) */
+	net_forward_t	forward;	/**< the request a gateway device sent to its remote, if any */
 	net_tls_conn_t*	tls;		/**< NULL for plaintext connections; points into server->tls */
 };
 

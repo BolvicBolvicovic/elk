@@ -707,6 +707,8 @@ class DeviceInfo:
     @param point_counts Number of points per table, keyed `"coil"`, `"discrete"`, `"input"`, `"holding"`.
     @param faults The configured faults only, keyed by kind name (for example `"delay"`, `"sensor-disconnect"`).
     @param custom_function_codes The device's user-defined function codes.
+    @param gateway Name of the remote the device forwards every request to (Device.set_gateway()); None for an ordinary device.
+    @param gateway_unit Unit id sent to that remote; 0 means the unit of each request.
     """
     name: str
     unit_id: int
@@ -714,6 +716,8 @@ class DeviceInfo:
     point_counts: Dict[str, int]
     faults: Dict[str, FaultInfo]
     custom_function_codes: List[CustomFunctionCode]
+    gateway: Optional[str] = None
+    gateway_unit: int = 0
 
 
 @dataclass
@@ -1134,6 +1138,27 @@ class Device:
             raise MogbusError("another device of the context already answers any unit id")
 
     @_locked
+    def set_gateway(self, remote: Optional[str], unit: int = 0) -> None:
+        """@brief Makes this device a gateway to a remote of its context: every request, of any function code, is
+        forwarded as is and the remote's reply goes back to the client.
+
+        The remote comes from Context.add_remote() or a config. The server never blocks: the client's
+        connection waits for the reply while other clients are served. The device's faults apply to the
+        forwarded reply as to a local one. The client gets exception 0x0B when the remote does not answer in
+        time, 0x0A when it cannot be reached or answers garbage, 0x06 when its request queue (16, shared with
+        actions) is full; the remote's own exceptions pass through. Only the `tcp` mode forwards for now, other
+        modes answer 0x0A. A gateway device has no points, machines or function codes: add_point() and
+        add_function_code() fail on it.
+        @param remote Name of the remote, or None to make the device an ordinary one again.
+        @param unit Unit id sent to the remote; 0 means the unit of each request.
+        @throws MogbusError If the remote is unknown or the device already has points, machines or function codes.
+        """
+        unit = _u(unit, "unit", 256)
+        code = lib.mogbus_device_set_gateway(self._live(), None if remote is None else _text(remote), unit)
+        if code:
+            raise _fail(self._ctx._h, code, "cannot set the gateway")
+
+    @_locked
     def set_fault(self, kind, percent=None, delay_ms=0, code=0, mode="pdu", schedule=None) -> None:
         """@brief Sets a fault on this device, replacing the fault of that kind it had.
 
@@ -1549,7 +1574,9 @@ class Device:
             any_unit=bool(c.any_unit),
             point_counts={Space(i).name.lower(): c.point_count[i] for i in range(4)},
             faults=faults,
-            custom_function_codes=fcs)
+            custom_function_codes=fcs,
+            gateway=_decode(c.gateway),
+            gateway_unit=c.gateway_unit)
 
     @_locked
     def points(self) -> List[PointInfo]:

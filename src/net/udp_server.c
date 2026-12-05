@@ -41,7 +41,7 @@ handle_datagram(udp_server_t* server, const net_udp_peer_t* peer, u8* buf, u32 l
 
 	out_len = net_mbap_respond(server->options.obs, server->options.devices, server->options.device_count,
 				   &server->rng, now_ms, peer->text, &header,
-				   buf + MBAP_HEADER_SIZE, out, &decision);
+				   buf + MBAP_HEADER_SIZE, out, &decision, NULL);
 	if (out_len == 0)
 		return;
 	(void)net_udp_send_at(&server->udp, peer, out, out_len, now_ms + decision.delay_ms, now_ms);

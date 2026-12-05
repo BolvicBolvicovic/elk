@@ -13,6 +13,8 @@
 #include "device/value.h"
 
 typedef struct remote_dest_t remote_dest_t;
+typedef struct remote_forward_t remote_forward_t;
+typedef enum remote_forward_state_t remote_forward_state_t;
 typedef struct remote_ops_t remote_ops_t;
 /** @brief The remotes of a context (src/api/remote.h), opaque to devices. */
 typedef struct remote_hub_t remote_hub_t;
@@ -22,6 +24,32 @@ enum
 {
 	REMOTE_MAX      = 8,
 	REMOTE_NAME_MAX = 32,
+	REMOTE_PDU_MAX  = 253,	/**< largest Modbus PDU (MODBUS_MAX_PDU; device/ cannot include modbus/, api/remote.c checks it) */
+};
+
+/** @brief Progress of a remote_forward_t. */
+enum remote_forward_state_t
+{
+	REMOTE_FORWARD_IDLE,	/**< unused */
+	REMOTE_FORWARD_WAITING,	/**< queued or in flight at the remote */
+	REMOTE_FORWARD_DONE,	/**< `resp` holds the reply PDU: the remote's or a synthesized exception */
+};
+
+/**
+ * @brief One request PDU forwarded as is to a remote (a gateway device), and its reply.
+ *
+ * Owned by the transport slot that waits for it; it must stay at a stable address while WAITING.
+ * The reply is the remote's PDU (normal or exception), or an exception PDU the hub made up: 0x0B
+ * when the remote did not answer in time, 0x0A for any other failure.
+ */
+struct remote_forward_t
+{
+	remote_forward_state_t	state;
+	u8			unit;		/**< unit id sent to the remote; 0 = the remote's default */
+	u32			req_len;
+	u8			req[REMOTE_PDU_MAX];
+	u32			resp_len;
+	u8			resp[REMOTE_PDU_MAX];
 };
 
 /** @brief What remote_ops_t::age_ms returns for a remote that never answered. */
@@ -50,6 +78,17 @@ struct remote_ops_t
 	bool	(*ok)(remote_hub_t* hub, u8 remote);
 	/** @brief Milliseconds since the last reply, REMOTE_AGE_NEVER when there was none. */
 	f64	(*age_ms)(remote_hub_t* hub, u8 remote, u64 now_ms);
+	/**
+	 * @brief Queues `fwd` (already WAITING, request filled in) for `remote`; false when the queue
+	 *        is full or the remote unknown.
+	 */
+	bool	(*forward)(remote_hub_t* hub, u8 remote, remote_forward_t* fwd);
+	/**
+	 * @brief Forgets `fwd` whatever its state: removed from the queue, or detached from the request
+	 *        in flight (which still runs to its end so the stream stays in step). The slot is never
+	 *        touched afterwards.
+	 */
+	void	(*cancel)(remote_hub_t* hub, remote_forward_t* fwd);
 };
 
 #endif

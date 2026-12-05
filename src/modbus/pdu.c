@@ -1517,7 +1517,16 @@ modbus_handle_request(device_t* dev, rng_t* rng, u64 now_ms,
 		      const u8* req, u32 req_len, u8* resp,
 		      fault_decision_t* decision)
 {
-	u32	len            = modbus_handle_pdu(dev, now_ms, req, req_len, resp);
+	u32	len = modbus_handle_pdu(dev, now_ms, req, req_len, resp);
+
+	return modbus_finish_response(dev, rng, now_ms, req, req_len, resp, len, decision);
+}
+
+u32
+modbus_finish_response(device_t* dev, rng_t* rng, u64 now_ms,
+		       const u8* req, u32 req_len, u8* resp, u32 len,
+		       fault_decision_t* decision)
+{
 	fault_set_t faults = device_effective_faults(dev);
 	u8	fc             = (req_len == 0) ? 0 : req[0];
 	bool	real_exception = len >= 2 &&

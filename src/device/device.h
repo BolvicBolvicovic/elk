@@ -345,6 +345,9 @@ struct mogbus_device_t
 	/** @brief Host hook run after a Modbus client write was applied (NULL: none); the access carries the stored values. */
 	void		(*written_fn)(void* user, device_t* dev, const device_access_t* access);
 	void*		written_user;
+	bool		gateway;		/**< every request is forwarded to the remote `gateway_remote`; the device has no points, machines or function codes */
+	u8		gateway_remote;		/**< index of the remote in the context */
+	u8		gateway_unit;		/**< unit id sent upstream; 0 = the unit of the request */
 	u8		request_unit;		/**< unit id of the request being handled, set by net_handle_pdu() */
 };
 

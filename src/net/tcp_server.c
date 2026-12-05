@@ -15,6 +15,12 @@
 #include "vlib/macros.h"
 #include <string.h>
 
+static inline bool
+conn_forwarding(const tcp_conn_t* conn)
+{
+	return conn->forward.fwd.state != REMOTE_FORWARD_IDLE;
+}
+
 static inline void
 conn_close(tcp_server_t* server, tcp_conn_t* conn, net_close_reason_t reason)
 {
@@ -62,6 +68,7 @@ conn_on_close(void* ctx, net_tcp_conn_t* base)
 		net_tls_conn_close(conn->tls);
 		conn->tls = NULL;
 	}
+	net_forward_cancel(&conn->forward);
 	conn->rx_len = 0;
 	conn->tx_len = 0;
 }
@@ -94,7 +101,7 @@ conn_skip_idle(void* ctx, const net_tcp_conn_t* base)
 	const tcp_conn_t* conn = (const tcp_conn_t*)base;
 
 	(void)ctx;
-	return conn->tx_len > 0;
+	return conn->tx_len > 0 || conn_forwarding(conn);
 }
 
 /** @brief Removes the first `size` bytes of the receive buffer. */
@@ -132,7 +139,7 @@ handle_frame(tcp_server_t* server, tcp_conn_t* conn, u32 frame_size, u64 now_ms)
 	}
 	len = net_mbap_respond(server->options.obs, server->options.devices, server->options.device_count,
 			       &server->rng, now_ms, conn->base.peer, &header, frame + MBAP_HEADER_SIZE,
-			       conn->tx, &decision);
+			       conn->tx, &decision, &conn->forward);
 
 	if (decision.disconnect)
 	{
@@ -156,6 +163,7 @@ conn_process(tcp_server_t* server, tcp_conn_t* conn)
 
 	while (os_socket_valid(conn->base.fd) &&
 	       conn->tx_len == 0 &&
+	       !conn_forwarding(conn) &&
 	       conn->rx_len >= MBAP_HEADER_SIZE)
 	{
 		mbap_decode(conn->rx, &header);
@@ -176,6 +184,31 @@ conn_process(tcp_server_t* server, tcp_conn_t* conn)
 			return; /* a fault closed the connection */
 		conn_consume(conn, frame);
 	}
+}
+
+/** @brief Turns the finished forward of a gateway device into the queued response, like handle_frame(). */
+static void
+conn_forward_done(tcp_server_t* server, tcp_conn_t* conn, u64 now_ms)
+{
+	fault_decision_t	decision = { 0 };
+	u32			len      = net_mbap_forward_finish(server->options.obs, &server->rng, now_ms,
+								   conn->base.peer, &conn->forward, conn->tx, &decision);
+
+	conn->base.last_activity_ms = now_ms;
+	if (decision.disconnect)
+	{
+		conn_close(server, conn, NET_CLOSE_DISCONNECT_FAULT);
+		return;
+	}
+	if (len == 0)
+	{
+		conn_process(server, conn);	/* nothing to send: a pipelined request may be waiting */
+		return;
+	}
+
+	conn->tx_len    = len;
+	conn->tx_sent   = 0;
+	conn->tx_due_ms = now_ms + decision.delay_ms;
 }
 
 static inline void
@@ -315,6 +348,7 @@ conn_tls_has_buffered_input(const tcp_conn_t* conn)
 	return conn->tls &&
 	       conn->tls->handshake_done &&
 	       conn->tx_len == 0 &&
+	       !conn_forwarding(conn) &&
 	       net_tls_conn_pending(conn->tls) > 0;
 }
 
@@ -360,6 +394,14 @@ build_poll_table(tcp_server_t* server, os_wait_entry_t* fds, net_tcp_conn_t** ow
 			*timeout = 0;
 		}
 
+		if (conn_forwarding(conn))
+		{
+			/* The reply is still upstream, or ready to be finished: read nothing meanwhile. */
+			if (conn->forward.fwd.state == REMOTE_FORWARD_DONE)
+				*timeout = 0;
+			fds[i].events = conn->tls ? tls_events : 0;
+			continue;
+		}
 		if (conn->tx_len == 0)
 		{
 			fds[i].events = events;
@@ -480,6 +522,15 @@ tcp_server_step(tcp_server_t* server, s32 max_wait_ms)
 	now_ms = os_now_ms();
 	net_tcp_pool_close_idle(&server->pool, now_ms);
 	close_stalled_handshakes(server, now_ms);
+	/* The wait hook has stepped the remotes: forwarded replies that arrived are answered now. */
+	for (u32 i = 0; i < ARRAY_COUNT(server->conns); i++)
+	{
+		tcp_conn_t* conn = &server->conns[i];
+
+		if (os_socket_valid(conn->base.fd) &&
+		    conn->forward.fwd.state == REMOTE_FORWARD_DONE)
+			conn_forward_done(server, conn, now_ms);
+	}
 	for (u32 i = 0; i < count; i++)
 		serve_ready(server, &fds[i], owners[i], now_ms);
 	return MOGBUS_STEP_CONTINUE;

@@ -157,6 +157,32 @@ What a config writes in its own language, and what a program uses instead:
 
 Hooks run on the thread that steps the server, with the context locked: keep them short and never block. Like actions, they run only for Modbus client requests, so the host writes they make do not call them again. A device that comes from a config file keeps its machines and actions, and a program may add hooks to it as well; @ref mogbus_device_action_at "mogbus_device_action_at()" and @ref mogbus_device_set_action_param "mogbus_device_set_action_param()" inspect and tune the actions of a loaded config. [Step 3 of the tutorial](../tutorial/tutorial-simulate.md) builds the same pump station with machines in a config and with a hook in C and Python.
 
+## Gateway devices
+
+A gateway device has no tables of its own: every request it receives, of any function code (user-defined codes and FC 08 included), is forwarded as is to a [remote](library-remotes.md), a real PLC of the context, and the PLC's reply goes back to the client. Declare the remote first, then point the device at it:
+
+```c
+mogbus_client_options_t plc = mogbus_client_options_defaults();
+
+plc.host = "192.168.1.20";
+plc.timeout_ms = 500;
+mogbus_context_add_remote(ctx, "plc", &plc, 1);
+if (mogbus_device_set_gateway(dev, "plc", 0) != MOGBUS_OK)	/* 0: send the unit id of each request */
+	fprintf(stderr, "error: %s\n", mogbus_last_error(ctx));
+```
+
+```python
+ctx.add_remote("plc", host="192.168.1.20", timeout_ms=500)
+dev.set_gateway("plc")           # unit=0: send the unit id of each request; set_gateway(None) turns it off
+```
+
+- The unit id sent to the PLC is the one given to @ref mogbus_device_set_gateway "mogbus_device_set_gateway()", or the unit of the client's request when it is 0.
+- The server never blocks: the connection of the client waits for the reply (it reads no next request and is not closed as idle meanwhile), every other connection and server of the context keeps being served.
+- The PLC's exceptions pass through unchanged. When the PLC does not answer within the remote's `timeout-ms` (and retries) the client gets exception 0x0B, when it cannot be reached or answers garbage 0x0A, and when the remote's queue of 16 requests, shared with actions and [`mogbus_remote_write()`](library-remotes.md), is full 0x06.
+- The [faults](#faults) of the gateway device apply to the forwarded reply like to a local one: they are decided when the reply is ready, the request is always forwarded, and a delay counts from the moment the PLC's reply arrived. The request is recorded by the metrics and the access log when it completes.
+- A gateway device has no points, machines or user-defined function codes: @ref mogbus_device_add_point "mogbus_device_add_point()" and @ref mogbus_device_add_function_code "mogbus_device_add_function_code()" fail on it, and @ref mogbus_device_set_gateway "mogbus_device_set_gateway()" fails on a device that has any. @ref mogbus_device_info "mogbus_device_info()" reports the remote in `gateway` and `gateway_unit`.
+- Only the `tcp` mode (plain and TLS) forwards for now: a gateway device served by any other mode answers every request with exception 0x0A.
+
 ## File records and a FIFO
 
 Two more stores serve function codes that are not tables. At the end of `build_device()`, the program adds the event log as file 1 with records 1 to 100 (`zeros` is an array of 100 zero registers, the initial content), and a FIFO queue at pointer address 0 for the level history:

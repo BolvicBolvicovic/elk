@@ -6,6 +6,7 @@
 #define NET_COMMON_H
 
 #include "mogbus.h"
+#include "modbus/pdu.h"
 #include "modbus/ascii.h"
 #include "modbus/mbap.h"
 #include "vlib/c_types.h"
@@ -18,6 +19,7 @@ typedef struct rng_t rng_t;
 typedef struct fault_decision_t fault_decision_t;
 typedef struct net_obs_t net_obs_t;
 typedef struct pending_response_t pending_response_t;
+typedef struct net_forward_t net_forward_t;
 
 /**
  * @brief Shared delayed-response slot for byte-stream servers.
@@ -35,6 +37,23 @@ struct pending_response_t
 };
 
 /**
+ * @brief One request of a gateway device waiting for its remote, owned by the connection or peer
+ *        slot of a transport that supports forwarding.
+ *
+ * net_handle_pdu() and net_mbap_respond() start it (state WAITING, return 0), the context's
+ * remotes complete it (DONE) while the server waits, and net_forward_finish() or
+ * net_mbap_forward_finish() turn it into the reply. net_forward_cancel() abandons it. A transport
+ * that holds no slot passes NULL and a gateway device answers it with exception 0x0A.
+ */
+struct net_forward_t
+{
+	remote_forward_t	fwd;
+	device_t*		dev;
+	u8			unit;		/**< unit id of the request */
+	mbap_header_t		header;		/**< MBAP header of the request (MBAP transports) */
+};
+
+/**
  * @brief Returns the device with the given unit id, else the any-unit device, else NULL.
  *
  * With `serial` (RTU/ASCII) units 248-255 are reserved and never fall back to the any-unit
@@ -48,9 +67,25 @@ device_t*	net_find_device(device_t** devices, u32 count, u8 unit, bool serial);
  *
  * `peer` describes the client in logs (NULL for a byte stream); `unit` is the request's unit
  * id, which differs from the device's own for an any-unit device.
+ *
+ * A gateway device forwards the PDU through `slot` and returns 0 with the slot WAITING (nothing
+ * is recorded until net_forward_finish()); when the remote's queue is full it answers 0x06 and
+ * with a NULL `slot` 0x0A, at once.
  */
 u32		net_handle_pdu(net_obs_t* obs, const char* peer, device_t* dev, u8 unit, rng_t* rng, u64 now_ms,
-			       const u8* req, u32 req_len, u8* resp, fault_decision_t* decision);
+			       const u8* req, u32 req_len, u8* resp, fault_decision_t* decision,
+			       net_forward_t* slot);
+
+/**
+ * @brief Turns a DONE slot into the response PDU (faults, observability) and frees the slot.
+ *
+ * Returns the PDU length like net_handle_pdu(); `decision` is the fault decision for it.
+ */
+u32		net_forward_finish(net_obs_t* obs, const char* peer, net_forward_t* slot, rng_t* rng, u64 now_ms,
+				   u8* resp, fault_decision_t* decision);
+
+/** @brief Abandons a slot that is waiting (its connection or server goes away); idempotent. */
+void		net_forward_cancel(net_forward_t* slot);
 
 /**
  * @brief Counts one bus communication error (FC 08 subfunction 0x000C) for every device on the
@@ -89,13 +124,19 @@ u32		net_bind_addrs(const char* bind_address, u16 port, bool datagram, os_addr_t
  *        the complete reply frame to `out` (MBAP_MAX_FRAME bytes): unknown units get exception 0x0B
  *        like every MBAP transport.
  *
- * Returns the frame length, or 0 when nothing is to be sent (no response, drop fault or the frame
- * hook dropped it; the hook sees the finished frame).
- * `peer` is for logs.
+ * Returns the frame length, or 0 when nothing is to be sent (no response, drop fault, the frame
+ * hook dropped it, or a gateway device forwarded the request through `slot`, which is then
+ * WAITING; the hook sees the finished frame). `peer` is for logs; `slot` may be NULL, see
+ * net_handle_pdu().
  */
 u32		net_mbap_respond(net_obs_t* obs, device_t** devices, u32 count, rng_t* rng, u64 now_ms,
 				 const char* peer, const mbap_header_t* header,
-				 const u8* request, u8* out, fault_decision_t* decision);
+				 const u8* request, u8* out, fault_decision_t* decision,
+				 net_forward_t* slot);
+
+/** @brief net_forward_finish() for an MBAP transport: writes the complete reply frame to `out` like net_mbap_respond(). */
+u32		net_mbap_forward_finish(net_obs_t* obs, rng_t* rng, u64 now_ms, const char* peer,
+					net_forward_t* slot, u8* out, fault_decision_t* decision);
 
 /**
  * @brief Opens, binds, and listens on a nonblocking TCP socket. bind_address is an IP literal

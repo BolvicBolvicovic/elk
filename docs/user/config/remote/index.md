@@ -25,6 +25,11 @@ included, with `mogbus_remote_write()` / `mogbus_remote_read()` (Python `Context
 `Context.remote_read()`), and reads the state with `mogbus_remote_info()`: see
 [C](../../library/library-remotes.md) and [Python](../../python/python-remotes.md).
 
+A library program can also make a whole device a *gateway* to a remote, which forwards every request of
+every function code without a statement per point: see
+[gateway devices](../../library/library-device.md#gateway-devices) (for now `tcp` mode only; the config
+has no key for it yet).
+
 ## It never blocks the server
 
 Actions run inside the server step, while the context lock is held, so a call that waited for the PLC
