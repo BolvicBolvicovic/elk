@@ -51,6 +51,7 @@ struct ascii_tcp_conn_t
 	u32		rx_len;
 	u64		last_rx_ms;
 	pending_response_t pending;
+	net_forward_t	forward;	/**< the request a gateway device sent to its remote, if any */
 	bool		read_closed;
 };
 

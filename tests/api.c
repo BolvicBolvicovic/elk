@@ -572,7 +572,7 @@ TEST(ApiWrittenHookRunsOncePerDeviceOnBroadcastExecute)
 	ASSERT_EQ(mogbus_device_set_written_hook(b, test_written, NULL), MOGBUS_OK);
 	rng_seed(&rng, 1);
 	rtu_framer_init(&framer);
-	rtu_framer_handle_frame(&framer, &fctx, 0, frame, len);
+	rtu_framer_handle_frame(&framer, &fctx, 0, frame, len, NULL);
 	ASSERT_EQ(written_log.calls == 2 && !framer.pending.active);
 	ASSERT_EQ(written_log.values[0][0] == 0x2A && written_log.values[1][0] == 0x2A);
 }

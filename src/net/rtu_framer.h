@@ -35,7 +35,16 @@ struct rtu_framer_t
 	u64		last_char_us;	/**< char timing: estimated arrival of the newest character; 0 = none yet */
 	bool		skipping;	/**< char timing: t1.5 was exceeded, drop characters until t3.5 of silence */
 	pending_response_t	pending;
+	net_forward_t	forward;	/**< request of a gateway device upstream (byte streams; datagram servers keep their own) */
 };
+
+/** @brief True while a reply is queued or a forwarded request is upstream: no new frame is handled. */
+static inline bool
+rtu_framer_busy(const rtu_framer_t* framer)
+{
+	return framer->pending.active ||
+	       framer->forward.fwd.state != REMOTE_FORWARD_IDLE;
+}
 
 /**
  * @brief Shared RTU frame processing context.
@@ -72,9 +81,20 @@ bool	rtu_framer_queue(rtu_framer_t* framer, u8 addr, const u8* pdu, u32 pdu_len,
  *
  * Used by datagram transports, where the datagram is the frame. The caller has already shown the
  * frame to the frame hook; the reply is shown to it here, and a drop leaves nothing queued.
+ *
+ * `slot` (may be NULL) takes the request of a gateway device: it is then WAITING, nothing is
+ * queued, and rtu_framer_forward_done() queues the reply once the slot is DONE. Broadcasts are
+ * never forwarded.
  */
 void	rtu_framer_handle_frame(rtu_framer_t* framer, const rtu_framer_ctx_t* ctx, u64 now_ms,
-				const u8* frame, u32 len);
+				const u8* frame, u32 len, net_forward_t* slot);
+
+/**
+ * @brief Turns the DONE `slot` into the queued reply (faults, frame hook) like
+ *        rtu_framer_handle_frame(); `ctx->peer` is the client of that request.
+ */
+void	rtu_framer_forward_done(rtu_framer_t* framer, const rtu_framer_ctx_t* ctx, u64 now_ms,
+				net_forward_t* slot);
 
 /**
  * @brief Processes complete frames after a gap/EOF.
