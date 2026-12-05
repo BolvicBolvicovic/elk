@@ -14,7 +14,9 @@
 #include <poll.h>
 #include <signal.h>
 #include <string.h>
+#if defined(__linux__)
 #include <linux/sockios.h>
+#endif
 #include <sys/ioctl.h>
 #include <sys/socket.h>
 #include <sys/wait.h>
@@ -1824,7 +1826,12 @@ TEST(RtuServerBaudTruncatedFrameDoesNotLoseValidRequest)
 
 		for (int i = 0; i < 1000 && unread > 0; i++)
 		{
+#ifdef SIOCOUTQ
 			ASSERT_EQ(ioctl(child.fd, SIOCOUTQ, &unread), 0);
+#else
+			unread = 0;
+			usleep(5000);
+#endif
 			if (unread > 0)
 				usleep(1000);
 		}

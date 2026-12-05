@@ -40,6 +40,8 @@ profiles and change what you need.
   (master) in both to read and write any server over every transport. Whatever a config can
   describe (behaviours, faults, machines, point actions), C and Python can build too.
 - **Easy to deploy:** one binary, a hardened Docker image and Kubernetes manifests.
+- **Platforms:** Linux first; the binary also builds on macOS (the library and Python are not ported yet, see
+  [Build from source](docs/user/building.md#macos)) and natively on Windows ([experimental](docs/user/windows/windows-native.md)).
 
 See [What mogbus does](docs/user/features.md) for the full table.
 

@@ -89,8 +89,10 @@ TEST(SerialTxPendingOnPty)
 	ASSERT_MSG(p.master != OS_SERIAL_INVALID, "no PTY");
 	n = os_serial_tx_pending(p.master);
 	ASSERT_MSG(n >= -1, "tx_pending %lld", (long long)n);
+#if defined(__linux__)
 	/* Linux answers TIOCOUTQ on a PTY: nothing is queued yet. */
 	ASSERT_EQ(n, 0);
+#endif
 	ASSERT_EQ(os_serial_tx_pending(OS_SERIAL_INVALID), -1);
 }
 

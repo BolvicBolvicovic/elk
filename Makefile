@@ -8,6 +8,7 @@ endif
 # OS layer: src/os/os_*_<PLATFORM>.c are the only per-platform sources. PLATFORM=win32 cross-compiles
 # a native Windows build with MinGW-w64 (CROSS is the toolchain prefix); see docs/user/windows/windows-route.md.
 PLATFORM    ?= posix
+HOST_OS     := $(shell uname -s)
 PYTHON      ?= python3
 ifeq ($(PLATFORM),posix)
 EXE         =
@@ -104,6 +105,9 @@ CFLAGS      ?= -std=gnu11 $(OPT_FLAGS) -Werror -Wextra -Wall -Wformat=2 -Wshadow
 ifeq ($(PLATFORM),win32)
 # ASLR (dynamicbase, high-entropy-va) and DEP (nxcompat); static so the .exe needs no MinGW DLLs; no PE timestamp, so builds are reproducible.
 HARDEN_LDFLAGS = -static -Wl,--dynamicbase,--nxcompat,--high-entropy-va,--no-insert-timestamp
+else ifeq ($(HOST_OS),Darwin)
+# Apple's linker has no -z relro/now (relro and bind-now are the default) and no GNU-style -soname.
+HARDEN_LDFLAGS = -pie
 else
 HARDEN_LDFLAGS = -pie -Wl,-z,relro,-z,now
 endif
@@ -168,6 +172,8 @@ TLS_CFLAGS  = -DWITH_TLS=$(WITH_TLS) -DWITH_CONFIG=$(WITH_CONFIG)
 LIBS        = -lm
 ifeq ($(PLATFORM),win32)
 LIBS        += -lws2_32
+else ifneq ($(filter FreeBSD DragonFly OpenBSD NetBSD,$(HOST_OS)),)
+LIBS        += -lutil
 endif
 ifeq ($(WITH_TLS),1)
 OPENSSL_CFLAGS := $(shell $(PKG_CONFIG) --cflags openssl)
@@ -351,17 +357,29 @@ tests-c: $(TESTS) $(PROGRAMS)
 lib-check:
 	@echo "lib-check: skipped for PLATFORM=win32 (nm -D export check is Linux-only)"
 else
+# The shared library (.so) is not ported to macOS yet, so there lib-check (and its install check) is left out.
+ifeq ($(HOST_OS),Darwin)
+tests-c: $(TESTS) $(PROGRAMS)
+else
 tests-c: $(TESTS) $(PROGRAMS) lib-check
+endif
 ifeq ($(WITH_CONFIG),1)
 	./tools/check_toolchain.sh
 endif
 	RUN_TESTS_SUITES='$(SUITES)' ./tools/run_tests.sh ./$(TESTS)
 endif
 
+# Apple's ar has no D flag; ZERO_AR_DATE=1 zeroes the member timestamps instead.
+ifeq ($(HOST_OS),Darwin)
+AR_DETERMINISTIC = ZERO_AR_DATE=1 $(AR) rcs
+else
+AR_DETERMINISTIC = $(AR) rcsD
+endif
+
 # ar only adds members, so start from scratch to drop objects of another build mode.
 $(LIB_VARIANT): $(BUILD_STAMP) $(LIB_OBJS)
 	$(RM) $@
-	$(AR) rcsD $@ $(filter-out $(BUILD_STAMP),$^)
+	$(AR_DETERMINISTIC) $@ $(filter-out $(BUILD_STAMP),$^)
 
 # The user-facing archive is the current variant (the same file in a prod build).
 ifneq ($(LIB_VARIANT),$(LIB_STATIC))
@@ -451,6 +469,8 @@ $(REV_STAMP): FORCE
 
 ifeq ($(PLATFORM),win32)
 TEST_INC    = -Itests/tests_utils/compat -include tests/tests_utils/test_os.h
+else ifeq ($(HOST_OS),Darwin)
+TEST_INC    = -include tests/tests_utils/test_os.h
 endif
 tests/%$(OBJEXT): tests/%.c
 	$(CC) $(CFLAGS) $(SAN_FLAGS) $(TLS_CFLAGS) $(DEPFLAGS) -Wno-unused-function $(INC) $(TEST_INC) -Ivlib -c $< -o $@

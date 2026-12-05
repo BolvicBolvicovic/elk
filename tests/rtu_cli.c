@@ -5,11 +5,11 @@
 #include "modbus/pdu.h"
 #include "modbus/rtu.h"
 #include "os/os_time.h"
+#include "tests/tests_utils/test_pty.h"
 #include "tests/tests_utils/test_support.h"
 #include <errno.h>
 #include <fcntl.h>
 #include <poll.h>
-#include <pty.h>
 #include <signal.h>
 #include <stdbool.h>
 #include <stdio.h>

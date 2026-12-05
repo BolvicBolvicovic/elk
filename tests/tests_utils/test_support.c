@@ -16,12 +16,23 @@
 #include <netinet/in.h>
 #include <poll.h>
 #include <signal.h>
+#if defined(__linux__)
 #include <sys/prctl.h>
+#endif
 #include <sys/resource.h>
 #include <sys/socket.h>
 #include <sys/time.h>
 #include <sys/wait.h>
 #include <unistd.h>
+#endif
+
+#if defined(__APPLE__)
+/* No MSG_NOSIGNAL (macOS): a send to a closed peer must not kill the test process. */
+__attribute__((constructor)) static void
+ts_ignore_sigpipe(void)
+{
+	signal(SIGPIPE, SIG_IGN);
+}
 #endif
 
 /* Process and temporary-file helpers. */
@@ -261,7 +272,9 @@ ts_server_start(ts_server_t* s, char* const argv[])
 		}
 		if (s->flags & TS_DEATH_SIGNAL)
 		{
+#if defined(__linux__)
 			prctl(PR_SET_PDEATHSIG, SIGTERM);
+#endif
 			if (getppid() == 1)
 				_exit(0);
 		}

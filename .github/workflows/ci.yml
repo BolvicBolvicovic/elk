@@ -221,6 +221,34 @@ jobs:
       - name: WebAssembly build and tests
         run: make -j"$(nproc)" wasm wasm-test
 
+  # Binary and C tests on macOS (the shared library, install and Python are not ported yet). Apple
+  # clang, TLS through Homebrew OpenSSL; coreutils provides gtimeout for tools/run_tests.sh.
+  macos:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: macos-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          submodules: true
+
+      - name: Install OpenSSL, pkgconf and coreutils
+        run: brew install openssl@3 pkgconf coreutils
+
+      - name: Build mogbus and the test binary
+        run: |
+          export PKG_CONFIG_PATH="$(brew --prefix openssl@3)/lib/pkgconfig"
+          make -j3 WITH_TLS=1 all mogbus-tests
+
+      - name: Unit and integration tests
+        run: |
+          export PKG_CONFIG_PATH="$(brew --prefix openssl@3)/lib/pkgconfig"
+          make WITH_TLS=1 tests WHAT=c
+
+      - name: Profiles pass --check
+        run: for p in profiles/*.scm; do ./mogbus --check "$p"; done
+
   windows-native:
     needs: changes
     if: needs.changes.outputs.code == 'true'

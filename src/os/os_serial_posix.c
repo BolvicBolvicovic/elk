@@ -13,6 +13,14 @@
 #if defined(__linux__)
 #include <linux/serial.h>
 #include <pty.h>
+#define OS_HAVE_OPENPTY 1
+#elif defined(__APPLE__) || defined(__NetBSD__) || defined(__OpenBSD__)
+#include <util.h>
+#define OS_HAVE_OPENPTY 1
+#elif defined(__FreeBSD__) || defined(__DragonFly__)
+#include <sys/types.h>
+#include <libutil.h>
+#define OS_HAVE_OPENPTY 1
 #endif
 
 _Static_assert(sizeof(tcflag_t) == sizeof(u32), "tcflag_t is not 32 bits");
@@ -205,6 +213,10 @@ tty_is_pty(os_serial_t fd)
 			return true;
 		if (strncmp(name, "/dev/pts/", 9) == 0)
 			return true;
+		if (strncmp(name, "/dev/ttys", 9) == 0 ||
+		    strncmp(name, "/dev/pts", 8) == 0 ||
+		    strncmp(name, "/dev/ttyp", 9) == 0)
+			return true;
 	}
 #if defined(__linux__)
 	/* Fallback for master fds whose ttyname_r() may be non-PTS. */
@@ -301,7 +313,7 @@ os_serial_open(bool pty, const char* label, const char* path, u32 baud,
 	       u32 data_bits, parity_t parity, u32 stop_bits,
 	       os_serial_t* slave_fd, char* name, size_t name_size)
 {
-#if defined(__linux__)
+#if defined(OS_HAVE_OPENPTY)
 	char	pty_name[128];
 #endif
 	int	fd       = -1;
@@ -311,7 +323,7 @@ os_serial_open(bool pty, const char* label, const char* path, u32 baud,
 	*slave_fd = -1;
 	if (pty)
 	{
-#if defined(__linux__)
+#if defined(OS_HAVE_OPENPTY)
 		if (openpty(&fd, &slave, pty_name, NULL, NULL) < 0)
 		{
 			fprintf(stderr, "cannot create PTY: %s\n", strerror(errno));

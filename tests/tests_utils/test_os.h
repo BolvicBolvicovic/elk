@@ -1,7 +1,7 @@
 /** @file
  *  @brief Test-only POSIX socket and process names on Windows (MinGW-w64), so the integration
  *         tests build unchanged. Included through the shims in compat/ (`<sys/socket.h>`, `<poll.h>`,
- *         ...); on POSIX this file is empty. Sockets are plain `int`s in the tests (Windows hands
+ *         ...); on POSIX this file is empty except for the macOS MSG_NOSIGNAL fallback. Sockets are plain `int`s in the tests (Windows hands
  *         out small handle values), so close/read/write dispatch on whether the descriptor is a socket.
  */
 #ifndef TESTS_TESTS_UTILS_TEST_OS_H
@@ -74,6 +74,13 @@ typedef ULONG nfds_t;
 #define WEXITSTATUS(status) (status)
 #define WIFSIGNALED(status) 0
 #define WTERMSIG(status) 0
+
+#elif defined(__APPLE__)
+/* macOS has no MSG_NOSIGNAL; the tests ignore SIGPIPE instead (test_support.c). */
+#include <sys/socket.h>
+#ifndef MSG_NOSIGNAL
+#define MSG_NOSIGNAL 0
+#endif
 #endif
 
 #endif
