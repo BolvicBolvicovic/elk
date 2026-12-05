@@ -41,7 +41,12 @@ static const char* const VAL_TYPE_NAMES[] = {
 };
 
 /** @brief The JSON fields a request body may carry; a body with any other key is rejected. */
-enum { F_VALUES, F_VALUE, F_PERCENT, F_DELAY_MS, F_EXCEPTION_CODE, F_MODE, F_NAME, F_COUNT };
+enum {
+	F_VALUES, F_VALUE, F_PERCENT, F_DELAY_MS, F_EXCEPTION_CODE, F_MODE, F_NAME,
+	F_EVERY, F_FIRE, F_ADDRESS_FIRST, F_ADDRESS_LAST, F_FUNCTION_CODES, F_EFFECTS,	/* custom faults only */
+	F_COUNT,
+	F_FIRST_CUSTOM = F_EVERY,
+};
 
 /** @brief A parsed control request body. */
 struct body_t
@@ -52,11 +57,16 @@ struct body_t
 	f64	values[MAX_VALUES];
 	char	mode[16];
 	char	name[MACHINE_NAME_MAX];
+	u32	fc_count;
+	f64	fcs[FAULT_MAX_FCS];	/**< F_FUNCTION_CODES */
+	char	effects[160];		/**< F_EFFECTS: "stale; swap 0 1; delay-ms 200" */
 };
 
 static const char* const BODY_KEYS[F_COUNT] = {
 	[F_VALUES] = "values", [F_VALUE] = "value", [F_PERCENT] = "percent",
 	[F_DELAY_MS] = "delay_ms", [F_EXCEPTION_CODE] = "code", [F_MODE] = "mode", [F_NAME] = "name",
+	[F_EVERY] = "every", [F_FIRE] = "fire", [F_ADDRESS_FIRST] = "address_first",
+	[F_ADDRESS_LAST] = "address_last", [F_FUNCTION_CODES] = "function_codes", [F_EFFECTS] = "effects",
 };
 
 static inline const char*
@@ -159,6 +169,34 @@ parse_body(const char* p, body_t* b)
 			if (!p)
 				return "name must be a string";
 		} break;
+		case F_EFFECTS:
+		{
+			p = read_string(p, b->effects, sizeof(b->effects));
+			if (!p)
+				return "effects must be a string";
+		} break;
+		case F_FUNCTION_CODES:
+		{
+			if (*p != '[')
+				return "function_codes must be an array";
+			p = skip_ws(p + 1);
+			while (*p != ']')
+			{
+				if (b->fc_count > 0)
+				{
+					if (*p != ',')
+						return "malformed function_codes array";
+					p = skip_ws(p + 1);
+				}
+				if (b->fc_count >= FAULT_MAX_FCS)
+					return "too many function codes";
+				p = read_number(p, &b->fcs[b->fc_count++]);
+				if (!p)
+					return "function_codes must be numbers";
+				p = skip_ws(p);
+			}
+			p++;
+		} break;
 		case F_VALUES:
 		{
 			if (*p != '[')
@@ -220,6 +258,18 @@ static inline bool
 whole(f64 v, f64 max)
 {
 	return v >= 0 && v <= max && v == floor(v);
+}
+
+/* True when the body carries a field only custom faults take. */
+static bool
+has_custom_field(const body_t* b)
+{
+	for (u32 f = F_FIRST_CUSTOM; f < F_COUNT; f++)
+	{
+		if (b->has[f])
+			return true;
+	}
+	return false;
 }
 
 /* Bounded printf into the response: `*used` past `cap` marks an overflow. */
@@ -471,8 +521,177 @@ list_faults(const device_t* dev, char* out, u32 cap)
 		put(out, cap, &used, "}");
 		first = false;
 	}
-	put(out, cap, &used, "]}");
+	put(out, cap, &used, "]");
+	if (dev->custom_faults.count > 0)
+	{
+		put(out, cap, &used, ",\"custom\":[");
+		for (u32 i = 0; i < dev->custom_faults.count; i++)
+		{
+			const fault_custom_t* c = &dev->custom_faults.faults[i];
+
+			put(out, cap, &used, "%s{\"name\":\"%s\",\"percent\":%u,\"every\":%u,\"fire\":%u,"
+					     "\"scheduled\":%s,\"function_codes\":[", i ? "," : "", c->name, c->percent,
+			    c->every, c->every ? c->fire : 0, c->schedule_count ? "true" : "false");
+			for (u32 f = 0; f < c->fc_count; f++)
+				put(out, cap, &used, "%s%u", f ? "," : "", c->fcs[f]);
+			put(out, cap, &used, "]");
+			if (c->address_filter)
+				put(out, cap, &used, ",\"address_first\":%u,\"address_last\":%u", c->address_first,
+				    c->address_last);
+			put(out, cap, &used, ",\"effects\":\"");
+			for (u32 e = 0; e < c->effect_count; e++)
+			{
+				const fault_effect_t* fx = &c->effects[e];
+
+				put(out, cap, &used, "%s%s", e ? "; " : "", fault_effect_name(fx->kind));
+				switch (fx->kind)
+				{
+				case FAULT_EFFECT_SWAP:
+				case FAULT_EFFECT_SET: { put(out, cap, &used, " %u %u", fx->a, fx->b); } break;
+				case FAULT_EFFECT_DELAY_MS:
+				case FAULT_EFFECT_EXCEPTION: { put(out, cap, &used, " %u", fx->a); } break;
+				case FAULT_EFFECT_STALE:
+				case FAULT_EFFECT_DROP:
+				case FAULT_EFFECT_COUNT:
+				default: { } break;
+				}
+			}
+			put(out, cap, &used, "\"}");
+		}
+		put(out, cap, &used, "]");
+	}
+	put(out, cap, &used, "}");
 	return used;
+}
+
+/* Parses "stale; swap 0 1; delay-ms 200" into `fault->effects`. Returns NULL or a static message. */
+static const char*
+parse_effects(const char* text, fault_custom_t* fault)
+{
+	const char* p = text;
+
+	fault->effect_count = 0;
+	for (;;)
+	{
+		const char*		end;
+		u32			len;
+		u32			nargs = 0;
+		u32			args[2] = { 0, 0 };
+		fault_effect_kind_t	kind = FAULT_EFFECT_COUNT;
+
+		while (*p == ' ')
+			p++;
+		len = (u32)strcspn(p, " ;");
+		if (len == 0)
+			return "effects: empty effect";
+		for (u32 k = 0; k < FAULT_EFFECT_COUNT; k++)
+		{
+			if (strlen(fault_effect_name((fault_effect_kind_t)k)) == len &&
+			    memcmp(fault_effect_name((fault_effect_kind_t)k), p, len) == 0)
+				kind = (fault_effect_kind_t)k;
+		}
+		if (kind == FAULT_EFFECT_COUNT)
+			return "effects: unknown effect";
+		p += len;
+		for (;;)
+		{
+			while (*p == ' ')
+				p++;
+			len = (u32)strcspn(p, " ;");
+			if (len == 0)
+				break;
+			if (nargs >= 2 ||
+			    !parse_uint(p, len, 0xFFFFFFFFu, &args[nargs]))
+				return "effects: effect arguments must be up to two numbers";
+			nargs++;
+			p += len;
+		}
+		switch (kind)
+		{
+		case FAULT_EFFECT_SWAP:
+		case FAULT_EFFECT_SET: { end = nargs == 2 ? NULL : "effects: swap and set take two numbers"; } break;
+		case FAULT_EFFECT_DELAY_MS:
+		case FAULT_EFFECT_EXCEPTION: { end = nargs == 1 ? NULL : "effects: delay-ms and exception take one number"; } break;
+		case FAULT_EFFECT_STALE:
+		case FAULT_EFFECT_DROP: { end = nargs == 0 ? NULL : "effects: stale and drop take no arguments"; } break;
+		case FAULT_EFFECT_COUNT:
+		default: { end = "effects: unknown effect"; } break;
+		}
+		if (end)
+			return end;
+		if (fault->effect_count >= FAULT_MAX_EFFECTS)
+			return "effects: too many effects";
+		fault->effects[fault->effect_count++] = (fault_effect_t){ .kind = kind, .a = args[0], .b = args[1] };
+		if (*p == '\0')
+			return NULL;
+		p++;	/* the ';' */
+	}
+}
+
+static u32
+put_custom_fault(device_t* dev, const char* name, u32 name_len, const body_t* b, char* out, u32 cap,
+		 int* status)
+{
+	fault_custom_t	fault = fault_custom_defaults();
+	const char*	error;
+	bool		replaces = false;
+
+	if (b->has[F_VALUES] ||
+	    b->has[F_VALUE] ||
+	    b->has[F_NAME] ||
+	    b->has[F_DELAY_MS] ||
+	    b->has[F_EXCEPTION_CODE] ||
+	    b->has[F_MODE])
+		return fail(out, cap, status, 400, "field does not apply to a custom fault");
+	if (!b->has[F_EFFECTS])
+		return fail(out, cap, status, 400, "required field is missing");
+	if ((b->has[F_ADDRESS_FIRST] != b->has[F_ADDRESS_LAST]) ||
+	    (b->has[F_FIRE] && !b->has[F_EVERY]))
+		return fail(out, cap, status, 400, "address_first and address_last go together, and fire needs every");
+	if ((b->has[F_PERCENT] && !whole(b->num[F_PERCENT], 100)) ||
+	    (b->has[F_EVERY] && !whole(b->num[F_EVERY], 65535)) ||
+	    (b->has[F_FIRE] && !whole(b->num[F_FIRE], 65535)) ||
+	    (b->has[F_ADDRESS_FIRST] && !whole(b->num[F_ADDRESS_FIRST], 65535)) ||
+	    (b->has[F_ADDRESS_LAST] && !whole(b->num[F_ADDRESS_LAST], 65535)))
+		return fail(out, cap, status, 422, "field out of range");
+	if (name_len >= sizeof(fault.name))
+		return fail(out, cap, status, 422, "custom fault name must be at most 31 characters");
+	memcpy(fault.name, name, name_len);
+	if (b->has[F_PERCENT])
+		fault.percent = (u32)b->num[F_PERCENT];
+	if (b->has[F_EVERY])
+	{
+		fault.every = (u32)b->num[F_EVERY];
+		fault.fire  = b->has[F_FIRE] ? (u32)b->num[F_FIRE] : 1;
+	}
+	if (b->has[F_ADDRESS_FIRST])
+	{
+		fault.address_filter = true;
+		fault.address_first  = (u16)b->num[F_ADDRESS_FIRST];
+		fault.address_last   = (u16)b->num[F_ADDRESS_LAST];
+	}
+	for (u32 i = 0; i < b->fc_count; i++)
+	{
+		if (!whole(b->fcs[i], 255))
+			return fail(out, cap, status, 422, "function code must be 1-127");
+		fault.fcs[fault.fc_count++] = (u8)b->fcs[i];
+	}
+	error = parse_effects(b->effects, &fault);
+	if (error)
+		return fail(out, cap, status, 400, error);
+	error = fault_custom_check(&fault);
+	if (error)
+		return fail(out, cap, status, 422, error);
+	for (u32 i = 0; i < dev->custom_faults.count; i++)
+		replaces = replaces || strncmp(dev->custom_faults.faults[i].name, fault.name,
+					       FAULT_CUSTOM_NAME_MAX) == 0;
+	if (!replaces &&
+	    dev->custom_faults.count >= FAULT_MAX_CUSTOM)
+		return fail(out, cap, status, 422, "a device can have at most 4 custom faults");
+	if (!device_install_custom_fault(dev, &fault))
+		return fail(out, cap, status, 500, "out of memory for the custom fault");
+	LOG_INFO("control: device %u custom fault %s set", dev->unit_id, fault.name);
+	return done(out, cap, status);
 }
 
 static u32
@@ -483,6 +702,7 @@ put_fault(net_obs_t* obs, device_t* dev, fault_kind_t kind, const body_t* b, cha
 	const char*	error;
 
 	if ((b->has[F_VALUES] || b->has[F_VALUE] || b->has[F_NAME]) ||
+	    has_custom_field(b) ||
 	    (b->has[F_DELAY_MS] && kind != FAULT_DELAY) ||
 	    (b->has[F_EXCEPTION_CODE] && kind != FAULT_EXCEPTION) ||
 	    (b->has[F_MODE] && kind != FAULT_CORRUPT))
@@ -655,7 +875,8 @@ net_control_handle(net_obs_t* obs, const char* method, const char* path, const c
 		    parsed.has[F_PERCENT] ||
 		    parsed.has[F_DELAY_MS] ||
 		    parsed.has[F_EXCEPTION_CODE] ||
-		    parsed.has[F_MODE])
+		    parsed.has[F_MODE] ||
+		    has_custom_field(&parsed))
 			return fail(out, cap, status, 400, "body must be {\"name\": STRING, \"value\": NUMBER}");
 		if (!device_action_param_get(dev, (space_kind_t)space, address, (action_event_t)event, parsed.name, &current))
 			return fail(out, cap, status, 404, "no such action parameter");
@@ -685,6 +906,32 @@ net_control_handle(net_obs_t* obs, const char* method, const char* path, const c
 				return fail(out, cap, status, 405, "method not allowed");
 			used = list_faults(dev, out, cap);
 			return used < cap ? used : fail(out, cap, status, 500, "response too large");
+		}
+		if (nseg == 5 &&
+		    seg_len[3] == 6 &&
+		    memcmp(seg[3], "custom", 6) == 0)
+		{
+			char name[FAULT_CUSTOM_NAME_MAX];
+
+			if (!del &&
+			    !put_m)
+				return fail(out, cap, status, 405, "method not allowed");
+			if (seg_len[4] >= sizeof(name))
+				return fail(out, cap, status, del ? 404 : 422, del ? "fault is not set" :
+					    "custom fault name must be at most 31 characters");
+			memcpy(name, seg[4], seg_len[4]);
+			name[seg_len[4]] = '\0';
+			if (del)
+			{
+				if (!device_remove_custom_fault(dev, name))
+					return fail(out, cap, status, 404, "fault is not set");
+				LOG_INFO("control: device %u custom fault %s cleared", dev->unit_id, name);
+				return done(out, cap, status);
+			}
+			error = parse_body(body, &parsed);
+			if (error)
+				return fail(out, cap, status, 400, error);
+			return put_custom_fault(dev, seg[4], seg_len[4], &parsed, out, cap, status);
 		}
 		if (nseg != 4)
 			return fail(out, cap, status, 404, "unknown path");
@@ -752,7 +999,8 @@ net_control_handle(net_obs_t* obs, const char* method, const char* path, const c
 		    parsed.has[F_DELAY_MS] ||
 		    parsed.has[F_EXCEPTION_CODE] ||
 		    parsed.has[F_MODE] ||
-		    parsed.has[F_NAME])
+		    parsed.has[F_NAME] ||
+		    has_custom_field(&parsed))
 			return fail(out, cap, status, 400, "body must be {\"value\": NUMBER}");
 		if (space_is_bit((space_kind_t)space))
 		{
@@ -807,7 +1055,8 @@ net_control_handle(net_obs_t* obs, const char* method, const char* path, const c
 		    parsed.has[F_DELAY_MS] ||
 		    parsed.has[F_EXCEPTION_CODE] ||
 		    parsed.has[F_MODE] ||
-		    parsed.has[F_NAME])
+		    parsed.has[F_NAME] ||
+		    has_custom_field(&parsed))
 			return fail(out, cap, status, 400, "body must be {\"values\": [NUMBER, ...]}");
 		if (parsed.value_count > (bits ? MAX_BITS : MAX_REGISTERS))
 			return fail(out, cap, status, 400, "too many values");

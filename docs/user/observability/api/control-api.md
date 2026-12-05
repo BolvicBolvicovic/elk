@@ -44,7 +44,7 @@ request with an `Origin` header must come from the same `http://host:port` with
 | 200 | Done |
 | 400 | Malformed JSON, an unknown or misplaced field, a missing required field, a bad number in the URL, or `count`, `space`, `from` or `limit` out of range |
 | 403 | `Host` not allowed, or a cross-origin or non-JSON request with an `Origin` header (see Security) |
-| 404 | Unknown path, unit, space, fault kind, or action or param, or `DELETE` of a fault that is not set |
+| 404 | Unknown path, unit, space, fault kind, or action or param, or `DELETE` of a fault that is not set, also a custom one |
 | 405 | Wrong method for that path |
 | 413 | `Content-Length` over 1024 |
 | 422 | The device refuses: undefined or out-of-range address, a point driven by a machine or by the host, a fault value out of range or invalid for this transport, or a boolean action param given something other than 0 or 1 |

@@ -501,6 +501,101 @@ TEST(ObsControlSetsAndClearsFaults)
 	ASSERT_EQ(status_is(resp, 422));
 }
 
+TEST(ObsControlManagesCustomFaults)
+{
+	arena_t*		arena = ARENA_ALLOC();
+	device_t*		devs[] = { make_control_device(arena) };
+	static net_obs_t	obs;
+	u16			port = ts_free_port();
+	static char		resp[NET_OBS_HTTP_OUT];
+	rng_t			rng;
+	static const u8		req[] = { FC_READ_HOLDING_REGISTERS, 0x00, 0x00, 0x00, 0x01 };
+	u8			out[260];
+	fault_decision_t	decision;
+
+	DEFER(ts_defer_arena_release, &arena);
+	ASSERT_EQ(port != 0 && net_obs_init(&obs, "tcp", devs, 1, "127.0.0.1", port) == 0);
+	DEFER(obs_close, &obs);
+	obs.control.enabled  = true;
+	obs.control.tcp_like = true;
+	rng_seed(&rng, 1);
+
+	/* Set: the effect fires on the next request. */
+	ASSERT_EQ(control(&obs, port, "PUT", "/api/devices/3/faults/custom/flip",
+			  "{\"function_codes\":[3,4],\"address_first\":0,\"address_last\":5,"
+			  "\"effects\":\"set 0 77; delay-ms 200\"}", resp, sizeof(resp)));
+	ASSERT_EQ(status_is(resp, 200));
+	ASSERT_EQ(devs[0]->custom_faults.count, 1);
+	net_handle_pdu(&obs, NULL, devs[0], devs[0]->unit_id, &rng, 1, req, sizeof(req), out, &decision, NULL);
+	ASSERT_EQ(decision.custom_fired, 1);
+	ASSERT_EQ(decision.delay_ms, 200);
+	ASSERT_EQ(out[3], 77);
+
+	/* List: built-in output unchanged, custom array appended. */
+	ASSERT_EQ(control(&obs, port, "GET", "/api/devices/3/faults", "", resp, sizeof(resp)));
+	ASSERT_EQ(body_of(resp),
+		  "{\"faults\":[],\"custom\":[{\"name\":\"flip\",\"percent\":100,\"every\":0,\"fire\":0,"
+		  "\"scheduled\":false,\"function_codes\":[3,4],\"address_first\":0,\"address_last\":5,"
+		  "\"effects\":\"set 0 77; delay-ms 200\"}]}");
+
+	/* Replace by name: the new trigger (every 2, fire 1) fires on the first of each two requests. */
+	ASSERT_EQ(control(&obs, port, "PUT", "/api/devices/3/faults/custom/flip",
+			  "{\"every\":2,\"fire\":1,\"effects\":\"drop\"}", resp, sizeof(resp)));
+	ASSERT_EQ(status_is(resp, 200));
+	ASSERT_EQ(devs[0]->custom_faults.count, 1);
+	net_handle_pdu(&obs, NULL, devs[0], devs[0]->unit_id, &rng, 2, req, sizeof(req), out, &decision, NULL);
+	ASSERT_EQ(decision.drop, true);
+	net_handle_pdu(&obs, NULL, devs[0], devs[0]->unit_id, &rng, 3, req, sizeof(req), out, &decision, NULL);
+	ASSERT_EQ(decision.drop, false);
+
+	/* Errors. */
+	ASSERT_EQ(control(&obs, port, "PUT", "/api/devices/3/faults/custom/x", "{}", resp, sizeof(resp)));
+	ASSERT_EQ(status_is(resp, 400));
+	ASSERT_EQ(control(&obs, port, "PUT", "/api/devices/3/faults/custom/x", "{\"effects\":\"nope\"}", resp, sizeof(resp)));
+	ASSERT_EQ(status_is(resp, 400));
+	ASSERT_EQ(control(&obs, port, "PUT", "/api/devices/3/faults/custom/x", "{\"effects\":\"swap 1\"}", resp, sizeof(resp)));
+	ASSERT_EQ(status_is(resp, 400));
+	ASSERT_EQ(control(&obs, port, "PUT", "/api/devices/3/faults/custom/x", "{\"effects\":\"drop; drop; drop; drop; drop\"}", resp, sizeof(resp)));
+	ASSERT_EQ(status_is(resp, 400));
+	ASSERT_EQ(control(&obs, port, "PUT", "/api/devices/3/faults/custom/x", "{\"effects\":\"drop\",\"delay_ms\":5}", resp, sizeof(resp)));
+	ASSERT_EQ(status_is(resp, 400));
+	ASSERT_EQ(control(&obs, port, "PUT", "/api/devices/3/faults/custom/x", "{\"effects\":\"drop\",\"address_first\":1}", resp, sizeof(resp)));
+	ASSERT_EQ(status_is(resp, 400));
+	ASSERT_EQ(control(&obs, port, "PUT", "/api/devices/3/faults/custom/x", "{\"effects\":\"drop\",\"percent\":101}", resp, sizeof(resp)));
+	ASSERT_EQ(status_is(resp, 422));
+	ASSERT_EQ(control(&obs, port, "PUT", "/api/devices/3/faults/custom/x", "{\"effects\":\"drop\",\"every\":2,\"percent\":50}", resp, sizeof(resp)));
+	ASSERT_EQ(status_is(resp, 422));
+	ASSERT_EQ(control(&obs, port, "PUT", "/api/devices/3/faults/custom/x", "{\"effects\":\"exception 9\"}", resp, sizeof(resp)));
+	ASSERT_EQ(status_is(resp, 422));
+	ASSERT_EQ(control(&obs, port, "PUT", "/api/devices/3/faults/custom/x", "{\"effects\":\"drop\",\"function_codes\":[200]}", resp, sizeof(resp)));
+	ASSERT_EQ(status_is(resp, 422));
+	ASSERT_EQ(control(&obs, port, "PUT", "/api/devices/3/faults/custom/bad%20name", "{\"effects\":\"drop\"}", resp, sizeof(resp)));
+	ASSERT_EQ(status_is(resp, 422));
+	ASSERT_EQ(control(&obs, port, "PUT", "/api/devices/3/faults/drop", "{\"every\":2}", resp, sizeof(resp)));
+	ASSERT_EQ(status_is(resp, 400));
+	ASSERT_EQ(control(&obs, port, "GET", "/api/devices/3/faults/custom/flip", "", resp, sizeof(resp)));
+	ASSERT_EQ(status_is(resp, 405));
+	ASSERT_EQ(devs[0]->custom_faults.count, 1);
+
+	/* Capacity: four fit, a fifth is refused, a replacement still works. */
+	ASSERT_EQ(control(&obs, port, "PUT", "/api/devices/3/faults/custom/b", "{\"effects\":\"stale\"}", resp, sizeof(resp)));
+	ASSERT_EQ(status_is(resp, 200));
+	ASSERT_EQ(control(&obs, port, "PUT", "/api/devices/3/faults/custom/c", "{\"effects\":\"drop\"}", resp, sizeof(resp)));
+	ASSERT_EQ(control(&obs, port, "PUT", "/api/devices/3/faults/custom/d", "{\"effects\":\"drop\"}", resp, sizeof(resp)));
+	ASSERT_EQ(status_is(resp, 200));
+	ASSERT_EQ(control(&obs, port, "PUT", "/api/devices/3/faults/custom/e", "{\"effects\":\"drop\"}", resp, sizeof(resp)));
+	ASSERT_EQ(status_is(resp, 422));
+	ASSERT_EQ(control(&obs, port, "PUT", "/api/devices/3/faults/custom/d", "{\"effects\":\"drop\"}", resp, sizeof(resp)));
+	ASSERT_EQ(status_is(resp, 200));
+
+	/* Clear. */
+	ASSERT_EQ(control(&obs, port, "DELETE", "/api/devices/3/faults/custom/flip", "", resp, sizeof(resp)));
+	ASSERT_EQ(status_is(resp, 200));
+	ASSERT_EQ(control(&obs, port, "DELETE", "/api/devices/3/faults/custom/flip", "", resp, sizeof(resp)));
+	ASSERT_EQ(status_is(resp, 404));
+	ASSERT_EQ(devs[0]->custom_faults.count, 3);
+}
+
 TEST(ObsControlLimitsAndCountsRequests)
 {
 	arena_t*	arena = ARENA_ALLOC();

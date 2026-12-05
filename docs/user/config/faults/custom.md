@@ -32,6 +32,8 @@ Every `(effect ...)` line is optional on its own, but at least one is required a
 
 ## Behaviour
 
+Custom faults can also be set and cleared at runtime through the [HTTP control API](../../observability/api/api-set-custom-fault.md), the C library and Python.
+
 A device can have up to 4 custom faults, in addition to its built-in ones. Each needs a unique `name` of 1 to 31 letters, digits, `_` or `-`. Unlike the built-in kinds, several custom faults are allowed.
 
 **Triggers.** Exactly one of three:

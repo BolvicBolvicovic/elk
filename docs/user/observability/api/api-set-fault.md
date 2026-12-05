@@ -58,6 +58,7 @@ curl -s -X PUT -d '{"code":6}' http://127.0.0.1:9102/api/devices/1/faults/except
 ## See also
 
 - [Clear a fault](api-clear-fault.md)
+- [Set or clear a custom fault](api-set-custom-fault.md)
 - [List faults](api-list-faults.md)
 - [Faults on the wire](../../modbus/fault-effects.md)
 - [Config reference: faults](../../config/faults/index.md)

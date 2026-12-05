@@ -131,6 +131,7 @@
               "entries": [
                 "docs/user/observability/api/api-list-faults.md",
                 "docs/user/observability/api/api-set-fault.md",
+                "docs/user/observability/api/api-set-custom-fault.md",
                 "docs/user/observability/api/api-clear-fault.md"
               ]
             },

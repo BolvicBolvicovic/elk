@@ -18,15 +18,12 @@ outstanding work is listed here. When an item is done, document it there and rem
 
 ## Fault injection
 
-- Custom user-defined faults: a fault kind whose trigger and effect the user defines (for example
-  "answer with stale values", "swap two registers", "reply to every third request only"), declared
-  in config next to the built-in kinds of [Faults](../user/config/faults/index.md) (`delay`, `drop`,
-  `exception`, `corrupt`, `disconnect`, `restart`, `sensor-disconnect`) and buildable from C and
-  Python (toolbox parity: a `mogbus_fault_t` kind plus its Python counterpart). It must keep the
-  fault rules: shared `fault_set_install()`/`fault_check()` path, works with `percent` and
-  `schedule`, settable at runtime (C, Python, HTTP control API), never changes request processing
-  and never allocates on the request path. Why: the built-in kinds cover the communication layer,
-  but plant-specific misbehaviour today needs a machine or an action per point.
+- Custom faults inside machine `(state ...)` overlays. Why: custom faults belong to the device base
+  set only, so a machine cannot turn "stale values" or "swap two registers" on in one state; it
+  needs overlay-owned custom faults with their own trigger progress and stale cache.
+- Showing and editing custom faults in the web UI faults panel. Why: the panel lists and sets only
+  the built-in kinds, while custom faults are visible and settable only through the HTTP control
+  API, config, C and Python.
 
 ## Platforms and integration (gaps compared with libmodbus)
 
