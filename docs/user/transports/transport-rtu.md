@@ -53,7 +53,9 @@ Unit ids must be 1 to 247. Bad frames count in the FC 08 [`0x000C` error counter
 ### The line
 
 Device paths are opened with `O_NONBLOCK`, so start-up does not hang on a FIFO with no writer; the fd
-stays non-blocking for the poll loop. When the fd is a tty, mogbus configures raw mode (`CS8`,
+stays non-blocking for the poll loop. On the native Windows build the path is a COM port (`COM3`,
+`COM10`, ...), configured with the same line settings; see
+[Serial ports](../windows/windows-native.md#serial-ports). When the fd is a tty, mogbus configures raw mode (`CS8`,
 `CLOCAL|CREAD`, no flow control) with the selected parity and stop bits and preserves the existing
 baud rate unless `(baud N)` is given. The default is 8N1.
 
@@ -83,7 +85,8 @@ RTU uses inter-frame silence to find frame boundaries.
 
 | Message | Meaning |
 |---|---|
-| `serial ports are not supported on Windows yet` | device modes on the native Windows build |
+| `cannot open RTU device 'COM7': The system cannot find the file specified.` | the native Windows build found no such COM port (or another program holds it) |
+| `RTU PTY mode is not available on Windows` | `rtu-pty` on the native Windows build |
 | exit status 1 | the device or PTY could not be opened |
 
 ## Examples

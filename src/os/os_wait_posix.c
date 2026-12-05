@@ -17,6 +17,13 @@ _Static_assert(OS_WAIT_IN == POLLIN &&
 	       OS_WAIT_INVAL == POLLNVAL,
 	       "OS_WAIT_* must be the poll() bits");
 
+bool
+os_wait_watchable(os_socket_t fd)
+{
+	(void)fd;
+	return true;
+}
+
 int
 os_wait(os_wait_entry_t* entries, u32 count, int timeout_ms)
 {

@@ -607,6 +607,13 @@ revents(os_socket_t s, short events)
 	return r & (short)(events | OS_WAIT_ERR | OS_WAIT_HUP | OS_WAIT_INVAL);
 }
 
+bool
+os_wait_watchable(os_socket_t fd)
+{
+	(void)fd;
+	return true;
+}
+
 int
 os_wait(os_wait_entry_t* entries, u32 count, int timeout_ms)
 {

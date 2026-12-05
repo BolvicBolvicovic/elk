@@ -131,6 +131,10 @@ if (python) {
 	reply = await request(rt, { mode: 'tcp', port: 1502, fc: 3, address: 0 });
 	check(!reply.error && reply.values?.[0] !== 7, `a corrupt fault keeps its mode: register flips the value (${reply.error ?? reply.values})`);
 	rt.send({ type: 'fault', unit: 1, kind: 3 });
+	rt.send({ type: 'fault', unit: 1, kind: 4, params: { percent: 100 } });
+	reply = await request(rt, { mode: 'tcp', port: 1502, fc: 3, address: 0 });
+	check(Boolean(reply.error), `a disconnect fault set from the page closes the connection (${reply.error})`);
+	rt.send({ type: 'fault', unit: 1, kind: 4 });
 	await rt.w.terminate();
 }
 console.log('playground runtime test passed');

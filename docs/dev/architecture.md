@@ -73,7 +73,7 @@ vlib/           git submodule: the vlib toolchain (arena allocator, test framewo
 
 | Folder | Files | Responsibility |
 |---|---|---|
-| `src/os` | `os_socket`, `os_wait`, `os_mutex`, `os_serial`, `os_time`, `os_console`, `os_error` (each with an `os_X_posix.c` and an `os_X_win32.c`) | the only code that includes OS headers: nonblocking TCP/UDP sockets and address text, `os_wait` (event wait over sockets: its entry type is the platform's own `struct pollfd`/`WSAPOLLFD`, and the call is `poll()` on POSIX, `WSAPoll` on Windows), a recursive mutex with caller-owned storage (`os_mutex`: pthread, `CRITICAL_SECTION`), serial/PTY open and termios line setup with the baud table, monotonic and UTC clocks, the SIGINT/SIGTERM stop hook and the stop-flag type, the terminal size and ANSI check (`os_console_terminal`, which also turns on VT processing on Windows), and last-error classification (`os_retry()`, `os_interrupted()`, ...) so no other file reads `errno` |
+| `src/os` | `os_socket`, `os_wait`, `os_mutex`, `os_serial`, `os_time`, `os_console`, `os_error` (each with an `os_X_posix.c` and an `os_X_win32.c`) | the only code that includes OS headers: nonblocking TCP/UDP sockets and address text, `os_wait` (event wait over sockets and serial handles: its entry type is the platform's own `struct pollfd`/`WSAPOLLFD`, and the call is `poll()` on POSIX, `WSAPoll` on Windows, joined by `WaitForMultipleObjects` when the table holds COM ports), a recursive mutex with caller-owned storage (`os_mutex`: pthread, `CRITICAL_SECTION`), serial/PTY open and line setup (termios, Windows `DCB`) with the baud table, monotonic and UTC clocks, the SIGINT/SIGTERM stop hook and the stop-flag type, the terminal size and ANSI check (`os_console_terminal`, which also turns on VT processing on Windows), and last-error classification (`os_retry()`, `os_interrupted()`, ...) so no other file reads `errno` |
 | `src/util` | `rng`, `log`, `arena_impl` | reproducible dice, logging (stderr by default, or a host sink via `log_set_sink`; level via `log_set_level`) |
 | `src/device` | `device`, `machine`, `action`, `expr`, `behaviour`, `encode`, `fault`, `remote.h` | the device model and compiled machine runtime; knows nothing about Modbus framing, TCP or Scheme. `remote.h` is the only thing it knows about remotes: `remote_ops_t`, four callbacks (`write`, `read`, `ok`, `age_ms`) that point actions and machines call through `device_t.remote_ops`, and `remote_dest_t`, where a reply goes (a point or a stable `val_t*` of an action or machine variable). It includes no client |
 | `src/modbus` | `mbap`, `pdu`, `rtu`, `ascii`, `bytes.h` | TCP MBAP, RTU CRC/frame codec, ASCII hex/LRC codec and delimiter scan, function codes, exceptions; knows nothing about sockets or Scheme |
@@ -260,7 +260,7 @@ frame at t3.5 without deferring incomplete ones; `frame-gap-ms` still overrides 
 paces replies through the poll timeout (`rtu_server_t.pace_tx`/`tx_start_us`: a reply character j
 may be written once `(j+1)` character times have passed since the first attempt) when the handle is
 not a real tty (`os_serial_baud() == 0`), and `server.c` asks a real `rtu-device` for low latency
-(`os_serial_low_latency()`, `ASYNC_LOW_LATENCY` on Linux, a stub on Windows). Precision limits are in
+(`os_serial_low_latency()`, `ASYNC_LOW_LATENCY` on Linux, false on Windows, so `char-timing` logs a warning there). Precision limits are in
 `docs/user/config/server/char-timing.md`.
 After a gap, complete valid CRC frames are parsed/handled; bad CRC, unknown unit, and broadcast (unit 0)
 produce no response. Delayed fault responses use the same due-time poll pattern as TCP.
@@ -531,7 +531,7 @@ The vendored s7 is version 10.6. To update, replace `third_party/s7/s7.c` and `s
 ### Windows build
 
 `make PLATFORM=win32 WITH_TLS=0` cross-compiles a native Windows build on Linux with MinGW-w64 GCC
-(GNU C extensions rule out MSVC); it covers the network modes only. Users get it through
+(GNU C extensions rule out MSVC); it covers the network modes and COM ports, not PTYs, the `*_fd` modes or TLS. Users get it through
 [Windows](../user/windows/windows-route.md), which also documents Docker Desktop and WSL2 (including
 serial adapters through usbipd-win).
 
@@ -539,13 +539,28 @@ serial adapters through usbipd-win).
   `WSAStartup` on every socket creation, since it is reference counted; `ioctlsocket` `FIONBIO` plus a
   non-inheritable handle for nonblocking and close-on-exec; `SO_EXCLUSIVEADDRUSE` instead of
   `SO_REUSEADDR`; UDP `SIO_UDP_CONNRESET` off and `WSAEMSGSIZE` reported as cap + 1), `os_wait`
-  (`WSAPoll` over sockets in 50 ms slices, so the console handler's interrupt flag is seen like
-  `EINTR`; serial entries are flagged invalid), `os_time` (`QueryPerformanceCounter`,
+  (a sockets-only table is one `WSAPoll` in 50 ms slices, so the console handler's interrupt flag is
+  seen like `EINTR`; a table with COM ports polls each run of sockets with `WSAPoll(0)` and each port
+  directly, then waits with `WaitForMultipleObjects` on the ports' events plus one `WSAEventSelect`
+  event for all sockets, in the same slices; deadlines use the `QueryPerformanceCounter` clock, since
+  `GetTickCount` steps of 16 ms are too coarse for an RTU frame gap), `os_time` (`QueryPerformanceCounter`,
   `GetSystemTimePreciseAsFileTime`) and `os_console` (`SetConsoleCtrlHandler`). `os_socket_t` is the
   handle type (`uintptr_t` on Windows), compared only through `os_socket_valid()` and
   `OS_SOCKET_INVALID` outside `src/os`.
-- `os_serial_win32.c` is a stub (`os_serial_supported()` is false): serial ports, PTYs and the `*_fd`
-  modes fail with a clear message.
+- `os_serial_win32.c` keeps up to 32 open COM ports in fixed slots; an `os_serial_t` is
+  `0x40000000 + slot` (a positive int far above any `SOCKET` value), so it goes into an
+  `os_wait_entry_t` as is. Open: `CreateFile` (`COMn`, opened as `\\.\COMn`; a path starting with
+  `\\` is used as is) with `FILE_FLAG_OVERLAPPED`, the line format through `SetCommState` (no flow
+  control, RTS/DTR held on), `COMMTIMEOUTS` `{MAXDWORD, 0, 0}` so reads return at once,
+  `SetCommMask(EV_RXCHAR)` and `PurgeComm`. Reads ask `ClearCommError` for `cbInQue` and read only
+  that much (Wine lets an empty overlapped read wait); while nothing is queued one overlapped
+  `WaitCommEvent(EV_RXCHAR)` stays pending and its event is the readable signal. Writes copy into a
+  1 KiB per-port buffer and start one overlapped `WriteFile`; the port is writable again when it
+  completes, and close waits up to 500 ms for the last write. A port whose comm events fail (Wine on
+  a PTY) is polled every 1 ms instead. PTY modes fail with `PTY mode is not available on Windows`;
+  `os_serial_fd_supported()` is false (also in the wasm stub `os_serial_wasm.c`), so the `*_fd`
+  modes are rejected. A host loop cannot watch a COM port (`os_wait_watchable()`): on Windows
+  `mogbus_server_poll_fds()`/`mogbus_poll_fds()` leave them out and cap `timeout_ms` to 1 ms.
 - vlib arenas use their `VirtualAlloc` backend.
 - Toolchain: the MinGW `printf` format attribute is the old MSVCRT dialect, so `-Wno-format` applies
   to this platform and the Linux build keeps the format checks; `_FORTIFY_SOURCE=2` and

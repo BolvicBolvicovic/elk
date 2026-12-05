@@ -1975,6 +1975,13 @@ poll_fds_of(mogbus_t* ctx, server_t* const* servers, u32 n, mogbus_poll_fd_t* ou
 
 		if (!os_socket_valid(e->fd))
 			continue;
+		/* A COM port on Windows: the host cannot watch it, so it steps again soon instead. */
+		if (!os_wait_watchable(e->fd))
+		{
+			if (*timeout_ms > OS_WAIT_POLL_MS)
+				*timeout_ms = OS_WAIT_POLL_MS;
+			continue;
+		}
 		out[(*count)++] = (mogbus_poll_fd_t){
 			.fd     = (uint64_t)e->fd,
 			.events = ((e->events & OS_WAIT_IN) ? MOGBUS_POLL_IN : 0) |

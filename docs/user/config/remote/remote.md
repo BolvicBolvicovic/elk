@@ -49,7 +49,7 @@ The name is 1 to 31 letters, digits, `.`, `-` or `_` and is unique in the contex
 declared with the library before the file was loaded. At most 8 remotes per context.
 
 Nothing is connected when the file is loaded: the remote connects on its first request and reconnects
-after a failure. Serial lines are not available on Windows.
+after a failure. On the native Windows build a serial line's path is a COM port (`COM3`).
 
 ## Errors
 

@@ -1,9 +1,18 @@
 # Serial devices on Windows
 
-Serial modes (`rtu-device`, `ascii-device`) run in WSL2 with a USB serial adapter attached to it, and tools that only speak COM ports can reach mogbus through a serial-to-TCP bridge.
+Serial modes (`rtu-device`, `ascii-device`) run either in the native Windows build, which opens a COM
+port directly, or in WSL2 with a USB serial adapter attached to it. Tools that only speak COM ports
+can reach mogbus through a serial-to-TCP bridge.
 
 Docker Desktop cannot pass Windows COM ports (or USB devices) into containers, so serial modes need
-WSL2.
+the native build or WSL2.
+
+## Native build: open the COM port
+
+The simplest route: unpack the [native Windows build](windows-native.md) and give the port name as
+the path, for example `(server (mode rtu-device) (path "COM3"))`. The adapter stays a normal Windows
+COM port. Port names, line settings and limits are in
+[Serial ports](windows-native.md#serial-ports).
 
 ## Attach a USB adapter to WSL2
 
@@ -53,8 +62,9 @@ Use `(mode ascii-device)` for Modbus ASCII. The serial options are described in
 
 ## Windows software that only talks to a COM port
 
-Some Windows tools can only open a COM port. When mogbus runs in WSL, bridge that COM port to a
-network connection:
+Some Windows tools can only open a COM port. With the native build, a virtual null-modem pair (for
+example com0com) connects them: mogbus opens one end in `rtu-device` or `ascii-device` mode and the
+tool the other. When mogbus runs in WSL, bridge that COM port to a network connection instead:
 
 1. Run mogbus in `rtu-tcp` (or `ascii-tcp`) mode with `(bind "0.0.0.0")`, reachable from Windows as
    described in [Reaching mogbus from Windows](windows-networking.md).
@@ -73,4 +83,5 @@ timing-sensitive RTU clients may see frames split differently than on a real wir
 
 - [Modbus RTU over TCP](../transports/transport-rtu-tcp.md)
 - [Modbus ASCII over TCP](../transports/transport-ascii-tcp.md)
+- [Native Windows build](windows-native.md)
 - [WSL2](windows-wsl2.md)

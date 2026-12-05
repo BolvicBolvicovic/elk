@@ -77,13 +77,15 @@ with exception 03: the framing stays `CR LF`.
 `(baud N)` may set the serial line or PTY speed but never affects ASCII framing or timing. When the fd
 is a tty, mogbus configures raw 8N1 (8 data bits, no parity, 1 stop bit, no flow control). The
 traditional Modbus ASCII 7E1 line is opt-in: `(data-bits 7) (parity even) (stop-bits 1)` sets `CS7`,
-even parity and 1 stop bit. Serial line settings are accepted only in the PTY and device modes.
+even parity and 1 stop bit. Serial line settings are accepted only in the PTY and device modes. On the native Windows build the
+device path is a COM port (`COM3`); see [Serial ports](../windows/windows-native.md#serial-ports).
 
 ## Errors
 
 | Message | Meaning |
 |---|---|
-| `serial ports are not supported on Windows yet` | device modes on the native Windows build |
+| `cannot open ASCII device 'COM7': The system cannot find the file specified.` | the native Windows build found no such COM port (or another program holds it) |
+| `ASCII PTY mode is not available on Windows` | `ascii-pty` on the native Windows build |
 | exit status 1 | the device or PTY could not be opened |
 
 ## See also
