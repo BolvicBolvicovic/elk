@@ -64,6 +64,10 @@ page can follow `dev = ctx.add_device()`), and the config reference entries of `
 (title, summary, syntax, Valid in, and the rows of their Behaviour tables). A new function, method
 or config key therefore completes once it is documented. `tests/wasm/editor.mjs` checks the
 completion sources in Node.
+User names come from the code itself: C and Python walk the Lezer tree (`syntaxTree`, exported by
+the bundle) up from the cursor to collect the declarations of each enclosing scope; Scheme has no
+tree (a `StreamLanguage`), so its scanner tracks the enclosing forms and reads the `(var ...)`,
+`(param ...)` and `(state ...)` of the machine or action around the cursor.
 
 ## Blocking calls in a single thread
 
