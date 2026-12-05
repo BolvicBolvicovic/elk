@@ -12,7 +12,7 @@ Only the OS layer, as for Windows:
 | File | Role in the wasm build |
 |---|---|
 | [`os_socket_wasm.c`](https://github.com/BolvicBolvicovic/mogbus/blob/main/src/os/os_socket_wasm.c) | sockets and `os_wait()` over an in-instance virtual network (IPv4 only, host names resolve to `127.0.0.1`) |
-| [`os_serial_win32.c`](https://github.com/BolvicBolvicovic/mogbus/blob/main/src/os/os_serial_win32.c) | the portable "serial not supported" stub, shared with Windows |
+| [`os_serial_wasm.c`](https://github.com/BolvicBolvicovic/mogbus/blob/main/src/os/os_serial_wasm.c) | the "serial not supported" stub (no serial port, PTY or `*_fd` mode) |
 | `os_*_posix.c` | time, mutex, errors and console: Emscripten provides the POSIX calls they use |
 
 TLS is off (`net_tls_stub.c`), the config loader is on. Every `MOGBUS_API` function of

@@ -168,7 +168,7 @@ server_open(server_t* server, const server_options_t* options)
 				LOG_WARN("RTU: no low-latency mode on %s; characters are dated as late as the driver delivers them",
 					 options->path);
 		}
-		else if (!os_serial_supported())
+		else if (!os_serial_fd_supported())
 		{
 			fprintf(stderr, "RTU fd mode is not supported on this platform\n");
 			return MOGBUS_ERR_UNSUPPORTED;
@@ -204,7 +204,7 @@ server_open(server_t* server, const server_options_t* options)
 				return MOGBUS_ERR_SERIAL;
 			server->fd = fd;
 		}
-		else if (!os_serial_supported())
+		else if (!os_serial_fd_supported())
 		{
 			fprintf(stderr, "ASCII fd mode is not supported on this platform\n");
 			return MOGBUS_ERR_UNSUPPORTED;
