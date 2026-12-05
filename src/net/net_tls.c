@@ -264,7 +264,7 @@ conn_new(net_tls_ctx_t* ctx, os_socket_t sock, u64 handshake_deadline_ms, const 
 		bool ok = os_ip_is_literal(server_name) ?
 			  X509_VERIFY_PARAM_set1_ip_asc(param, server_name) == 1 :
 			  (SSL_set_tlsext_host_name(ssl, server_name) == 1 &&
-			   SSL_set1_host(ssl, server_name) == 1);
+			   X509_VERIFY_PARAM_set1_host(param, server_name, 0) == 1);
 
 		if (!ok)
 		{
