@@ -112,22 +112,147 @@ function schemeSource(ctx) {
 	return { from: word.from + 1, options, validFor: /^[a-z0-9 -]*$/ };
 }
 
+// C names in scope at a position, from the Lezer tree: file scope (functions anywhere, the rest
+// declared before the cursor), the parameters of the enclosing function, and the declarations of
+// every enclosing block before the cursor.
+const C_DECL = new Set(['Identifier', 'InitDeclarator', 'PointerDeclarator', 'ArrayDeclarator', 'FunctionDeclarator',
+	'ParenthesizedDeclarator', 'ReferenceDeclarator']);
+const C_TAGGED = new Set(['StructSpecifier', 'UnionSpecifier', 'EnumSpecifier']);
+const C_SKIPPED = /^(?:LineComment|BlockComment|String|RawString|CharLiteral|ConcatenatedString|SystemLibString)$/;
+
+// The name inside a declarator with its pointer depth and function declarator, or null.
+function cDeclared(node) {
+	let stars = 0, fn = null;
+	while (node) {
+		switch (node.name) {
+		case 'Identifier':
+		case 'TypeIdentifier': return { id: node, stars, fn: fn?.firstChild?.name === 'Identifier' ? fn : null };
+		case 'PointerDeclarator': stars++; break;
+		case 'FunctionDeclarator': fn ??= node; break;
+		default: break;
+		}
+		node = node.firstChild;
+		while (node && !C_DECL.has(node.name) && node.name !== 'TypeIdentifier') node = node.nextSibling;
+	}
+	return null;
+}
+
+function cNames(state, pos) {
+	const end = state.doc.length;
+	const text = (n) => state.doc.sliceString(n.from, n.to);
+	const tree = CM.ensureSyntaxTree(state, end, 50) ?? CM.syntaxTree(state);
+	const names = new Map();
+	const put = (id, type, detail, base = '', anywhere = false) => {
+		if (id.from <= pos && pos <= id.to) return;
+		if (id.to < pos || anywhere) names.set(text(id), { label: text(id), type, detail, base });
+	};
+
+	// The tag and enumerators a struct, union or enum specifier declares.
+	const tags = (spec) => {
+		for (let t = spec.firstChild; t; t = t.nextSibling) {
+			if (t.name === 'TypeIdentifier') put(t, 'type', spec.name === 'EnumSpecifier' ? 'enum' : 'struct');
+			if (t.name !== 'EnumeratorList') continue;
+			for (let e = t.firstChild; e; e = e.nextSibling) {
+				if (e.name === 'Enumerator') put(e.firstChild, 'constant', 'enumerator');
+			}
+		}
+	};
+
+	// A Declaration, TypeDefinition or ParameterDeclaration; `where` is "param", "local" or "".
+	const declare = (node, where, fnAnywhere) => {
+		let typed = false;
+		let first = null;
+		const found = [];
+		for (let c = node.firstChild; c; c = c.nextSibling) {
+			if (C_TAGGED.has(c.name)) {
+				typed = true;
+				tags(c);
+			} else if (C_DECL.has(c.name) || (c.name === 'TypeIdentifier' && typed)) {
+				first ??= c;
+				found.push(c);
+			} else if (c.name === 'TypeIdentifier' || c.name === 'PrimitiveType' || c.name === 'SizedTypeSpecifier') typed = true;
+		}
+		if (!first) return;
+		const base = text({ from: node.from, to: first.from }).replace(/^typedef\s+/, '').replace(/\s+/g, ' ').trim();
+		for (const d of found) {
+			const decl = cDeclared(d);
+			if (!decl) continue;
+			const type = `${base}${decl.stars ? ` ${'*'.repeat(decl.stars)}` : ''}`;
+			if (node.name === 'TypeDefinition') put(decl.id, 'type', 'typedef');
+			else if (decl.fn) put(decl.id, 'function', `${type} ${text(decl.fn).replace(/\s+/g, ' ')}`.slice(0, 80), '', fnAnywhere);
+			else put(decl.id, 'variable', where ? `${type} (${where})` : type, base);
+		}
+	};
+
+	const declaratorOf = (node) => {
+		let d = node.firstChild;
+		while (d && !C_DECL.has(d.name)) d = d.nextSibling;
+		return d;
+	};
+
+	const scan = (scope) => {
+		for (let c = scope.firstChild; c; c = c.nextSibling) {
+			switch (c.name) {
+			case 'Declaration':
+			case 'TypeDefinition': declare(c, scope.name === 'Program' ? '' : 'local', scope.name === 'Program'); break;
+			case 'StructSpecifier':
+			case 'UnionSpecifier':
+			case 'EnumSpecifier': tags(c); break;
+			case 'FunctionDefinition': {
+				const d = scope.name === 'Program' ? declaratorOf(c) : null;
+				const decl = d && cDeclared(d);
+				if (decl) put(decl.id, 'function', `${text({ from: c.from, to: d.from }).trim()} ${text(decl.fn ?? decl.id)}`.replace(/\s+/g, ' ').slice(0, 80), '', true);
+			} break;
+			case 'PreprocDirective': {
+				const name = c.firstChild?.nextSibling;
+				if (scope.name !== 'Program' || c.firstChild?.name !== '#define' || name?.name !== 'Identifier') break;
+				put(name, state.doc.sliceString(name.to, name.to + 1) === '(' ? 'function' : 'constant', 'macro');
+			} break;
+			default: break;
+			}
+		}
+	};
+
+	let scope = tree.topNode;
+	for (;;) {
+		scan(scope);
+		if (scope.name === 'FunctionDefinition') {
+			const list = cDeclared(declaratorOf(scope))?.fn?.getChild('ParameterList');
+			for (let p = list?.firstChild; p; p = p.nextSibling) {
+				if (p.name === 'ParameterDeclaration') declare(p, 'param', false);
+			}
+		}
+		let next = scope.firstChild;
+		while (next && !(next.from < pos && (pos < next.to || (next.to === end && state.doc.sliceString(next.to - 1, end) !== '}')))) next = next.nextSibling;
+		if (!next) break;
+		scope = next;
+	}
+	return names;
+}
+
 // C: functions (inserted with their parameters as placeholders), types, constants; struct fields
 // after `.` or `->`.
 function cSource(ctx) {
+	const skipped = CM.syntaxTree(ctx.state).resolve(ctx.pos, -1);
+	if (C_SKIPPED.test(skipped.name) && (/Comment$/.test(skipped.name) || ctx.pos < skipped.to)) return null;
 	const word = ctx.matchBefore(/[A-Za-z_]\w*/);
-	const member = ctx.matchBefore(/(\.|->)\w*/);
+	const member = ctx.matchBefore(/(\w+)\s*(\.|->)\w*/);
 	if (member) {
-		return { from: member.to - (member.text.match(/\w*$/)[0].length),
-			options: data.c.filter((i) => i.type === 'property').map((i) => option(i)), validFor: /^\w*$/ };
+		const owner = /^\w+/.exec(member.text)[0];
+		const type = /\bmogbus_\w+_t\b/.exec(cNames(ctx.state, member.from).get(owner)?.base ?? '')?.[0];
+		let fields = data.c.filter((i) => i.type === 'property');
+		if (fields.some((i) => i.detail === type)) fields = fields.filter((i) => i.detail === type);
+		return { from: member.to - (member.text.match(/\w*$/)[0].length), options: fields.map((i) => option(i)), validFor: /^\w*$/ };
 	}
 	if (!word && !ctx.explicit) return null;
-	const options = data.c.filter((i) => i.type !== 'property').map((i) => {
+	const mine = [...cNames(ctx.state, ctx.pos).values()].map((n) => ({ label: n.label, type: n.type, detail: n.detail, boost: 10 }));
+	const own = new Set(mine.map((n) => n.label));
+	const options = data.c.filter((i) => i.type !== 'property' && !own.has(i.label)).map((i) => {
 		if (i.type !== 'function') return option(i);
 		const params = i.params === 'void' ? [] : i.params.split(',').map((p) => p.trim().match(/(\w+)(\[\])?$/)?.[1] ?? 'arg');
 		return CM.snippetCompletion(`${i.label}(${params.map((p) => `\${${p}}`).join(', ')})`, option(i));
 	});
-	return { from: word ? word.from : ctx.pos, options, validFor: /^\w*$/ };
+	return { from: word ? word.from : ctx.pos, options: [...mine, ...options], validFor: /^\w*$/ };
 }
 
 // Python: after `mogbus.` the package's names; after `x.` the members of x's class, guessed from

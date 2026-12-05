@@ -72,6 +72,47 @@ check(typeof set.apply === 'function' && /double value/.test(set.detail), 'C: a 
 r = complete('c', 'options.po|');
 check(r.labels.includes('port') && !r.labels.includes('mogbus_create'), 'C: struct fields after a dot');
 
+const CSRC = `#define LIMIT 10
+#define SQ(x) ((x) * (x))
+typedef struct node { int v; } node_t;
+enum color { RED, GREEN = 2 };
+int counter;
+static const char *label = "x";
+int helper(int a);
+int later_global;
+int work(int count, char *name, int (*cb)(int), int arr[]) {
+	mogbus_ctx_t *ctx = NULL;
+	char buf[8];
+	int a, b = 2;
+	{ int inner = 1; }
+	for (int i = 0; i < 3; i++) { int body = i; |BODY| }
+	|AFTER|
+	int after_cursor;
+}
+int other(void) { int secret = 1; return secret; }
+int helper(int a) { return a; }
+`;
+const at = (mark) => complete('c', CSRC.replace(/\|(\w+)\|/g, (m, n) => (n === mark ? '|' : '')));
+r = at('AFTER');
+check(['count', 'name', 'cb', 'arr', 'ctx', 'buf', 'a', 'b'].every((n) => r.labels.includes(n)), 'C scope: parameters and earlier locals, pointers, arrays and `int a, b`');
+check(!r.labels.includes('after_cursor') && !r.labels.includes('inner') && !r.labels.includes('i') && !r.labels.includes('body'), 'C scope: no later local, closed block local or for variable');
+check(!r.labels.includes('secret'), 'C scope: no local of another function');
+check(['counter', 'label', 'helper', 'later_global', 'other', 'work', 'node_t', 'node', 'color', 'RED', 'GREEN', 'LIMIT', 'SQ'].every((n) => r.labels.includes(n)), 'C scope: globals, functions, typedefs, tags, enumerators and macros');
+check(r.labels.includes('mogbus_device_set_value') && r.labels.includes('MOGBUS_HOLDING'), 'C scope: mogbus.h items are still offered');
+check(r.result.options.find((o) => o.label === 'ctx').detail === 'mogbus_ctx_t * (local)' && r.result.options.find((o) => o.label === 'count').detail === 'int (param)', 'C scope: names carry their declared type');
+r = at('BODY');
+check(r.labels.includes('i') && r.labels.includes('body') && r.labels.includes('buf') && !r.labels.includes('after_cursor'), 'C scope: the for variable and body locals inside the loop');
+r = complete('c', 'int g;\nint f(int p) { int q = 1; fo| }');
+check(r.labels.includes('p') && r.labels.includes('q') && r.labels.includes('g') && !r.labels.includes('fo'), 'C scope: the identifier being typed is not offered as itself');
+r = complete('c', 'int f(int a) { int b = 1; |');
+check(r.labels.includes('a') && r.labels.includes('b'), 'C scope: an unfinished function still sees its names');
+r = complete('c', 'int f(int a) { // a|\n}');
+check(r.result === null, 'C scope: nothing inside a comment');
+r = complete('c', 'int f(void) { const char *s = "mog|"; }');
+check(r.result === null, 'C scope: nothing inside a string');
+r = complete('c', 'int f(void) { mogbus_server_options_t opts; mogbus_ctx_t *ctx; opts.|');
+check(r.labels.includes('port') && !r.labels.includes('retries') && !r.labels.includes('mogbus_create'), 'C scope: only the fields of the local\'s mogbus struct type');
+
 r = complete('python', 'import mogbus\nctx = mogbus.Context()\ndev = ctx.add_device(1)\ndev.add_p|');
 check(r.labels.includes('add_point') && r.result.options.every((o) => o.detail.startsWith('Device.')), 'Python: dev = ctx.add_device() gives Device members');
 r = complete('python', 'import mogbus\nc = mogbus.Client("tcp")\nc.read_h|');
