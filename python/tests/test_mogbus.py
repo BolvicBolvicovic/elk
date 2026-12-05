@@ -490,9 +490,14 @@ class ConfigTest(unittest.TestCase):
             with self.assertRaises(MogbusError):
                 ctx.check_server(mode="rtu-device", path="/dev/ttyUSB0", rs485="kernel",
                                  rts_delay_before_us=100001)
-            master, slave = os.openpty()
-            self.addCleanup(os.close, master)
-            self.addCleanup(os.close, slave)
+
+    @unittest.skipUnless(hasattr(os, "openpty"), "needs a PTY")
+    def test_rs485_refused_by_a_pty(self):
+        master, slave = os.openpty()
+        self.addCleanup(os.close, master)
+        self.addCleanup(os.close, slave)
+        with mogbus.Context() as ctx:
+            ctx.add_device(1).add_point("holding", 0)
             with self.assertRaisesRegex(MogbusError, "RS-485") as caught:
                 ctx.serve(mode="rtu-device", path=os.ttyname(slave), baud=19200, rs485="kernel")
             self.assertEqual(caught.exception.status, mogbus.Status.SERIAL)

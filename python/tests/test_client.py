@@ -215,6 +215,9 @@ class ClientTest(unittest.TestCase):
         with self.assertRaises(MogbusError):
             Client(mode="rtu-device", path="/dev/ttyUSB0", rs485="manual")
         Client(mode="rtu-device", path="/dev/ttyUSB0", rs485="off", rts_active_low=True).close()
+
+    @unittest.skipUnless(hasattr(os, "openpty"), "needs a PTY")
+    def test_rs485_refused_by_a_pty(self):
         master, slave = os.openpty()
         self.addCleanup(os.close, master)
         self.addCleanup(os.close, slave)
