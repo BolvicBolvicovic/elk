@@ -1022,7 +1022,9 @@ mogbus_device_add_point(mogbus_device_t* dev, const mogbus_point_t* in)
 		return fail(ctx, MOGBUS_ERR_INVALID, "clock points cannot have noise or degradation");
 
 	error = device_add_point(dev, &point);
-	return error ? fail(ctx, MOGBUS_ERR_INVALID, "%s", error) : MOGBUS_OK;
+	return error ?
+	    fail(ctx, MOGBUS_ERR_INVALID, "%s %u: %s", space_name(point.space), point.address, error) :
+	    MOGBUS_OK;
 }
 
 mogbus_fault_t

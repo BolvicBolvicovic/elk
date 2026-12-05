@@ -277,6 +277,23 @@ TEST(ToolboxSineAndLagPoints)
 	ASSERT_EQ(p.lag.has_initial && p.lag.initial == 100 && p.lag.gain == 1);
 }
 
+TEST(ToolboxPointTypeErrorsNameTheTableAndTheType)
+{
+	mogbus_t*		ctx = NULL;
+	mogbus_device_t*	dev = new_device(&ctx);
+	DEFER(ts_defer_destroy, &ctx);
+	mogbus_point_t		discrete = { .space = MOGBUS_DISCRETE, .address = 1, .value = 24 };
+	mogbus_point_t		holding = { .space = MOGBUS_HOLDING, .address = 7, .type = MOGBUS_TYPE_BOOL };
+
+	ASSERT_EQ(dev != NULL);
+	ASSERT_EQ(mogbus_device_add_point(dev, &discrete), MOGBUS_ERR_INVALID);
+	ASSERT_MSG(strstr(mogbus_last_error(ctx), "discrete 1: discrete inputs need type bool") != NULL,
+		   "got: %s", mogbus_last_error(ctx));
+	ASSERT_EQ(mogbus_device_add_point(dev, &holding), MOGBUS_ERR_INVALID);
+	ASSERT_MSG(strstr(mogbus_last_error(ctx), "holding 7: holding registers cannot be bool") != NULL,
+		   "got: %s", mogbus_last_error(ctx));
+}
+
 TEST(ToolboxSineAndLagRejectBadParameters)
 {
 	mogbus_t*		ctx = NULL;
