@@ -1,6 +1,6 @@
-/* The graph card: this server, its connected clients, its devices and the context's remotes, drawn
-   by graph.js from /api/devices, /api/remotes and /metrics, read again every second while not
-   paused and the tab is visible. A click on a device shows it.
+/* The overview page: this server, its connected clients, its devices and the context's remotes,
+   drawn by graph.js from /api/devices, /api/remotes and /metrics, read again every second while the
+   overview is on screen, not paused and the tab is visible. A click on a device card opens its page.
    Exports: init(hooks), load(). Hooks: select(unit). */
 const overview = (function (dom, api, session, graph) {
   var view = null, hooks = {}, busy = false;
@@ -36,12 +36,13 @@ const overview = (function (dom, api, session, graph) {
       { title: "Servers", cards: [server] },
       { title: "Devices", cards: devices.map(function (d) {
         var reqs = samples(metrics, "mogbus_device_requests_total").filter(function (s) { return s.labels === "{unit=\"" + d.unit + "\"}"; })[0];
-        var open = dom.el("button", "show", "link graph-open");
+        var open = dom.el("button", "open", "link graph-open");
         open.type = "button";
-        open.setAttribute("aria-label", "Show " + d.name);
+        open.setAttribute("aria-label", "Open " + d.name);
         open.addEventListener("click", function () { hooks.select(d.unit); });
         var counts = Object.keys(d.points).filter(function (k) { return d.points[k]; }).map(function (k) { return d.points[k] + " " + k; });
         return { id: "device:" + d.unit, kind: "device", title: d.name || "device", head: [open],
+                 open: function () { hooks.select(d.unit); },
                  on: String(d.unit) === String(session.unit), count: reqs ? reqs.value : undefined,
                  lines: [{ text: "unit " + d.unit, cls: "faint" }, { text: counts.join(" · ") || "no points", cls: "faint" }] };
       }) },
@@ -68,7 +69,7 @@ const overview = (function (dom, api, session, graph) {
   function init(h) {
     hooks = h;
     view = graph.create(dom.$("graph"), "No device.");
-    setInterval(function () { if (!session.paused && !document.hidden) { load(); } }, 1000);
+    setInterval(function () { if (session.page === "overview" && !session.paused && !document.hidden) { load(); } }, 1000);
   }
 
   return { init: init, load: load };

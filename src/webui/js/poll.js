@@ -72,7 +72,7 @@ const poll = (function (dom, api, codec, session, table, plot, faults) {
   }
   function start() {
     if (timer !== null) { clearInterval(timer); }
-    timer = setInterval(function () { if (!session.paused && !document.hidden && session.unit !== null) { refresh(); } }, every);
+    timer = setInterval(function () { if (session.page === "device" && !session.paused && !document.hidden && session.unit !== null) { refresh(); } }, every);
   }
   function init() {
     var sel = $("every"), saved = null;
