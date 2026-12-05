@@ -526,24 +526,30 @@ endif
 
 ifeq ($(PLATFORM),win32)
 # Windows: one zip with bin/ (mogbus.exe, mogbus.dll), lib/ (import library, static library as libmogbus.a so
-# -lmogbus finds it; the import library wins for dynamic linking), include/, profiles/ and docs/, plus the SPDX
-# SBOM and SHA256SUMS. Needs SOURCE_DATE_EPOCH or git history; see docs/dev/release.md.
+# -lmogbus finds it; the import library wins for dynamic linking), include/, profiles/, docs/ and, since OpenSSL
+# is linked in, its licence under licenses/openssl/, plus the SPDX SBOM and SHA256SUMS. Needs SOURCE_DATE_EPOCH
+# or git history; see docs/dev/release.md. OPENSSL_LICENSE defaults to where MSYS2 installs it.
 DIST_NAME   = mogbus-$(VERSION)-windows-x86_64
+OPENSSL_LICENSE ?= $(firstword $(wildcard $(shell $(PKG_CONFIG) --variable=prefix openssl 2>/dev/null)/share/licenses/openssl/LICENSE*))
 dist:
-ifneq ($(BUILD)$(SAN)$(WITH_CONFIG)$(WITH_TLS),prod010)
-	$(error make dist for PLATFORM=win32 needs BUILD=prod, SAN=0, WITH_CONFIG=1 and WITH_TLS=0)
+ifneq ($(BUILD)$(SAN)$(WITH_CONFIG)$(WITH_TLS),prod011)
+	$(error make dist for PLATFORM=win32 needs BUILD=prod, SAN=0, WITH_CONFIG=1 and WITH_TLS=1)
+endif
+ifeq ($(wildcard $(OPENSSL_LICENSE)),)
+	$(error make dist: OpenSSL's licence file not found; set OPENSSL_LICENSE=/path/to/LICENSE.txt)
 endif
 	@$(MAKE) $(BIN) lib
 	@epoch=$${SOURCE_DATE_EPOCH:-$$(git log -1 --format=%ct 2>/dev/null)}; \
 	[ -n "$$epoch" ] || { echo "make dist: set SOURCE_DATE_EPOCH (no git history)" >&2; exit 1; }; \
 	stage=$(DIST_DIR)/$(DIST_NAME); \
-	$(RM) -r $(DIST_DIR) && mkdir -p $$stage/bin $$stage/lib $$stage/include $$stage/profiles $$stage/docs && \
-	cp $(BIN) $(LIB_SHARED) $$stage/bin/ && \
+	$(RM) -r $(DIST_DIR) && mkdir -p $$stage/bin $$stage/lib $$stage/include $$stage/profiles $$stage/docs \
+		$$stage/licenses/openssl && \
+	cp $(BIN) $(LIB_SHARED) $$stage/bin/ && cp $(OPENSSL_LICENSE) $$stage/licenses/openssl/LICENSE.txt && \
 	cp $(LIB_IMPORT) $$stage/lib/ && cp $(LIB_STATIC) $$stage/lib/libmogbus.a && \
 	cp include/mogbus.h $$stage/include/ && cp profiles/*.scm $$stage/profiles/ && \
 	cp README.md LICENSE NOTICE.md $$stage/ && cp -R docs/user/. $$stage/docs/ && \
 	$(PYTHON) tools/make_zip.py $(DIST_DIR)/$(DIST_NAME).zip $(DIST_DIR) $(DIST_NAME) $$epoch && \
-	SOURCE_DATE_EPOCH=$$epoch ./tools/gen_sbom.sh $(DIST_DIR)/$(DIST_NAME).zip $$stage/bin/$(BIN) \
+	SOURCE_DATE_EPOCH=$$epoch PKG_CONFIG='$(PKG_CONFIG)' ./tools/gen_sbom.sh $(DIST_DIR)/$(DIST_NAME).zip $$stage/bin/$(BIN) \
 		$(VERSION) $(WITH_TLS) $(DIST_DIR)/$(DIST_NAME).spdx.json && \
 	$(RM) -r $$stage && \
 	(cd $(DIST_DIR) && sha256sum $(DIST_NAME).zip $(DIST_NAME).spdx.json > SHA256SUMS) && \

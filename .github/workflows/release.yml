@@ -82,6 +82,8 @@ jobs:
             git
             make
             mingw-w64-x86_64-gcc
+            mingw-w64-x86_64-openssl
+            mingw-w64-x86_64-pkgconf
             mingw-w64-x86_64-python
 
       - name: Check the tag matches the library version
@@ -97,13 +99,13 @@ jobs:
           fi
 
       - name: Unit and integration tests
-        run: make PLATFORM=win32 CROSS= WITH_TLS=0 WINE= tests WHAT=c
+        run: make PLATFORM=win32 CROSS= WITH_TLS=1 WINE= tests WHAT=c
 
       - name: Build the release zip and SBOM
         run: |
           SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)
           export SOURCE_DATE_EPOCH
-          make PLATFORM=win32 CROSS= WITH_TLS=0 PYTHON=python dist
+          make PLATFORM=win32 CROSS= WITH_TLS=1 PYTHON=python dist
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

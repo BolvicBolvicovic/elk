@@ -3,7 +3,8 @@ set -eu
 
 # SPDX 2.3 JSON SBOM for a release tarball, using only POSIX shell and binutils.
 # Usage: gen_sbom.sh TARBALL BINARY VERSION WITH_TLS OUTPUT
-# The timestamp comes from SOURCE_DATE_EPOCH, so the same inputs give the same bytes.
+# The timestamp comes from SOURCE_DATE_EPOCH, so the same inputs give the same bytes. The OpenSSL
+# version comes from PKG_CONFIG (default pkg-config; the Windows build passes its toolchain's).
 
 [ $# -eq 5 ] || { echo "usage: $0 TARBALL BINARY VERSION WITH_TLS OUTPUT" >&2; exit 2; }
 tarball=$1
@@ -37,7 +38,20 @@ holder=$(printf '%s' "$copyright" | sed 's/^Copyright ([cC]) [0-9, -]* //')
 glibc=$(getconf GNU_LIBC_VERSION 2>/dev/null | sed 's/^glibc //' || true)
 ssl=
 if [ "$with_tls" = 1 ]; then
-	ssl=$(pkg-config --modversion openssl 2>/dev/null || true)
+	ssl=$(${PKG_CONFIG:-pkg-config} --modversion openssl 2>/dev/null || true)
+fi
+# ELF (Linux) or PE (Windows .exe). A Windows build links OpenSSL statically, so it is a package of
+# the binary rather than one of the runtime libraries below.
+pe=0
+[ "$(head -c 2 "$binary")" != MZ ] || pe=1
+static_ssl=0
+if [ "$pe" = 1 ] && [ "$with_tls" = 1 ]; then
+	static_ssl=1
+	# OpenSSL 3.0 and later are Apache-2.0 (1.x had its own licence): refuse to guess.
+	case $ssl in
+	[3-9].*|[1-9][0-9].*) ;;
+	*) echo "gen_sbom.sh: OpenSSL version '$ssl' is unknown or older than 3.0" >&2; exit 1 ;;
+	esac
 fi
 
 {
@@ -91,13 +105,27 @@ cat <<JSON
       "comment": "Git submodule vlib/ (arena allocator and headers), unmodified, pinned to the commit in versionInfo and statically linked; it carries no license file."
     }
 JSON
-# ELF (Linux) or PE (Windows .exe): the runtime libraries the binary loads.
-if [ "$(head -c 2 "$binary")" = MZ ]; then
-	pe=1
+if [ "$static_ssl" = 1 ]; then
+cat <<JSON
+    ,{
+      "SPDXID": "SPDXRef-Package-openssl",
+      "name": "openssl",
+      "versionInfo": "$ssl",
+      "downloadLocation": "https://github.com/openssl/openssl/releases/tag/openssl-$ssl",
+      "homepage": "https://www.openssl.org",
+      "filesAnalyzed": false,
+      "licenseConcluded": "Apache-2.0",
+      "licenseDeclared": "Apache-2.0",
+      "copyrightText": "NOASSERTION",
+      "comment": "Statically linked into bin/mogbus.exe and bin/mogbus.dll from the build toolchain's OpenSSL; its licence is licenses/openssl/LICENSE.txt in the archive."
+    }
+JSON
+fi
+# The runtime libraries the binary loads.
+if [ "$pe" = 1 ]; then
 	bin_name=bin/mogbus.exe
 	needed=$(objdump -p "$binary" | sed -n 's/^[[:space:]]*DLL Name: //p' | LC_ALL=C sort -u)
 else
-	pe=0
 	bin_name=bin/mogbus
 	needed=$(readelf -d "$binary" | sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p' | LC_ALL=C sort)
 fi
@@ -143,6 +171,10 @@ cat <<JSON
     {"spdxElementId": "SPDXRef-File-mogbus-binary", "relationshipType": "STATIC_LINK", "relatedSpdxElement": "SPDXRef-Package-s7"},
     {"spdxElementId": "SPDXRef-File-mogbus-binary", "relationshipType": "STATIC_LINK", "relatedSpdxElement": "SPDXRef-Package-vlib"}
 JSON
+if [ "$static_ssl" = 1 ]; then
+	printf '    ,{"spdxElementId": "SPDXRef-Package-mogbus", "relationshipType": "CONTAINS", "relatedSpdxElement": "SPDXRef-Package-openssl"}\n'
+	printf '    ,{"spdxElementId": "SPDXRef-File-mogbus-binary", "relationshipType": "STATIC_LINK", "relatedSpdxElement": "SPDXRef-Package-openssl"}\n'
+fi
 for lib in $needed; do
 	id=$(printf '%s' "$lib" | sed 's/[^A-Za-z0-9.-]/-/g')
 	printf '    ,{"spdxElementId": "SPDXRef-File-mogbus-binary", "relationshipType": "DYNAMIC_LINK", "relatedSpdxElement": "SPDXRef-Dynamic-%s"}\n' "$id"
