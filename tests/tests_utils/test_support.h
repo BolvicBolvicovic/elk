@@ -90,6 +90,7 @@ bool	ts_no_data(int fd, u32 timeout_ms);
 
 /* loopback/network */
 u16	ts_free_port(void);
+u16	ts_refused_port(void);	/* bound for the test, never listening: every connect is refused */
 bool	ts_ipv6_loopback_available(void);
 int	ts_connect_loopback(u16 port, int family, u32 timeout_ms);
 
