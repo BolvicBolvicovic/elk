@@ -41,7 +41,7 @@ which `main.js` wires. The comment at the top of each file lists its exports and
 | `dom.js` | | `$`, `el`, `svg`, `clear`, `say` (status text), `number` (parse an input) |
 | `api.js` | | `call()` (one control API request), `all()` (every page of a paged list) |
 | `codec.js` | | the table names, `isBit()`, `decode()` (registers to text by type, byte and word order) |
-| `session.js` | | the only shared state: device, table, view, pause and the reply generation `gen` |
+| `session.js` | | the only shared state: page, device, table, view, pause and the reply generation `gen` |
 | `theme.js` | dom | favicon and theme button |
 | `table.js` | dom, api, codec, session | the points table and its pages |
 | `plot.js` | dom, codec, session | the series, the chart and its zoom, pan, scrollbar, measure and legend |
@@ -49,10 +49,10 @@ which `main.js` wires. The comment at the top of each file lists its exports and
 | `faults.js` | dom, api, session | the faults card and tile |
 | `actions.js` | dom, api, session | the actions card |
 | `writer.js` | dom, api, session | the write form |
-| `graph.js` | dom | the graph of what runs (columns of cards, the lines between them, per-card logs), shared with the playground |
-| `overview.js` | dom, api, session, graph | the What runs card: draws the graph from the devices, remotes and metrics |
+| `graph.js` | dom | the graph of what runs (columns of cards, the lines between them, per-card logs, clickable cards), shared with the playground |
+| `overview.js` | dom, api, session, graph | the overview page: draws the graph from the devices, remotes and metrics |
 | `poll.js` | dom, api, codec, session, table, plot, faults | the timer, the batched reads, the rate |
-| `main.js` | all | wiring, header controls, tabs, device tiles, start-up |
+| `main.js` | all | wiring, the pages (overview, or a device on `#device/UNIT`), header controls, tabs, device tiles, start-up |
 
 `index.html` lists the modules in this order. The rules of the page hold in every module: text
 reaches the DOM only through `textContent` (never `innerHTML`), no external resources, no framework,
@@ -60,8 +60,8 @@ and `tests/obs.c` checks that the main element ids are in the served page.
 
 ## The graph, shared with the playground
 
-`graph.js` and `graph.css` are the only copy of the graph of what runs: the web UI draws it in its
-What runs card, and the [playground](../user/playground.md) draws its servers, devices, client nodes
+`graph.js` and `graph.css` are the only copy of the graph of what runs: the web UI draws it on its
+overview page, and the [playground](../user/playground.md) draws its servers, devices, client nodes
 and their logs with it. `make playground` (or `make playground-webui` alone, after an edit) copies
 `dom.js`, `graph.js` and `graph.css` to `website/playground/webui/` (gitignored), where the page
 loads them as plain scripts and maps the `--g-*` colours to the site's theme. So `graph.js` uses

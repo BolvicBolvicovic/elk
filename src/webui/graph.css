@@ -27,3 +27,5 @@
 .graph-log-warn, .graph-log-error { color: var(--g-bad); }
 .graph-log-error { font-weight: 600; }
 @media (max-width: 900px) { .graph-cols { flex-direction: column; gap: 24px; } .graph-lines { display: none; } }
+.graph-open-card { cursor: pointer; }
+.graph-open-card:hover { border-color: var(--g-accent); }

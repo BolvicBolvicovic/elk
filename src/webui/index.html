@@ -14,23 +14,24 @@
 <h1>
 <!--#include file="logo.html" -->
 <span class="sr">mogbus</span></h1>
-<label>Device <select id="device"></select></label>
+<label>Show <select id="device"></select></label>
 <span class="grow"></span>
 <span id="status" class="live"><span class="dot"></span><span id="statustxt">live</span><span id="rate"></span></span>
 <button id="theme" type="button" aria-label="Toggle light and dark theme"></button>
 </header>
 <main>
+<div id="message" role="status" aria-live="polite"></div>
 
-<section id="kpis" aria-label="Overview">
+<section class="card" id="overview_page">
+<h2>What runs</h2>
+<div id="graph"></div>
+</section>
+
+<div id="device_page" hidden>
+<section id="kpis" aria-label="Device summary">
 <div class="tile"><div class="k">Device</div><div class="v" id="kpi_dev">-</div><div class="sub" id="kpi_dev_sub"></div></div>
 <div class="tile"><div class="k">Points per table</div><div class="counts"><span><b id="kpi_p_coil">-</b>coil</span><span><b id="kpi_p_discrete">-</b>discrete</span><span><b id="kpi_p_input">-</b>input</span><span><b id="kpi_p_holding">-</b>holding</span></div></div>
 <div class="tile" id="kpi_ftile"><div class="k">Active faults</div><div class="v" id="kpi_faults">-</div><div class="sub" id="kpi_fsub"></div></div>
-</section>
-<div id="message" role="status" aria-live="polite"></div>
-
-<section class="card" id="graph_card">
-<h2>What runs</h2>
-<div id="graph"></div>
 </section>
 
 <section class="card">
@@ -119,6 +120,7 @@
 </div>
 <div id="ferr" class="err" role="alert"></div>
 </section>
+</div>
 <p class="muted">No authentication: anyone who can reach this port can change device state.</p>
 
 </main>
