@@ -83,6 +83,13 @@ the kind, `percent`, and `delay_ms`, `code` or `mode` where the kind takes them
 ([Set a fault](api/api-set-fault.md)). Faults that come from a schedule are marked `scheduled`;
 setting a fault over one replaces it.
 
+[Custom faults](../config/faults/custom.md) are listed in the same table as kind `custom`, with the
+name, function codes, address range and effects in the details, and a `Clear` button each. Choose
+the kind `custom` in the form to set one: a name, a trigger (`percent`, or `every` N and `fire`), optional
+function codes (comma separated) and address range, and the effects string
+(`swap 0 1; set 5 100`), as in [Set or clear a custom fault](api/api-set-custom-fault.md). The
+`Active faults` tile of the overview counts them too.
+
 ### Change action params
 
 When the device has [point actions](../config/actions/index.md), an `Actions` panel lists each one

@@ -112,10 +112,16 @@
 </div>
 <div class="form" style="margin-top:10px">
 <div class="frow"><label for="fkind">Kind</label><select id="fkind"></select><span></span><span></span></div>
-<div class="frow"><label for="fpercent">Percent</label><input id="fpercent" value="100"><span></span><span></span></div>
+<div class="frow" id="fpercent_l"><label for="fpercent">Percent</label><input id="fpercent" value="100"><span></span><span></span></div>
 <div class="frow" id="fdelay_l"><label for="fdelay">delay_ms</label><input id="fdelay" value="100"><span></span><span></span></div>
 <div class="frow" id="fcode_l"><label for="fcode">code</label><input id="fcode" value="4"><span></span><span></span></div>
 <div class="frow" id="fmode_l"><label for="fmode">Mode</label><select id="fmode"><option>pdu</option><option>register</option><option>checksum</option></select><span></span><span></span></div>
+<div class="frow" id="fname_l"><label for="fname">Name</label><input id="fname" placeholder="stale-temps"><span></span><span></span></div>
+<div class="frow" id="ftrig_l"><label for="ftrig">Trigger</label><select id="ftrig"><option>percent</option><option>every</option></select><span></span><span></span></div>
+<div class="frow" id="fevery_l"><label for="fevery">every / fire</label><input id="fevery" value="3"><input id="ffire" value="1" aria-label="fire"><span></span></div>
+<div class="frow" id="ffcs_l"><label for="ffcs">Function codes</label><input id="ffcs" placeholder="3,4 (all)"><span></span><span></span></div>
+<div class="frow" id="faddr_l"><label for="faddr1">Address</label><input id="faddr1" placeholder="first (all)"><input id="faddr2" placeholder="last" aria-label="last address"><span></span></div>
+<div class="frow" id="feffects_l"><label for="feffects">Effects</label><input id="feffects" placeholder="swap 0 1; set 5 100"><span></span><span></span></div>
 <div class="frow"><span></span><button id="fset" type="button" style="justify-self:start">Set fault</button><span></span><span></span></div>
 </div>
 <div id="ferr" class="err" role="alert"></div>

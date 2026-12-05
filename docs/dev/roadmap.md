@@ -21,9 +21,6 @@ outstanding work is listed here. When an item is done, document it there and rem
 - Custom faults inside machine `(state ...)` overlays. Why: custom faults belong to the device base
   set only, so a machine cannot turn "stale values" or "swap two registers" on in one state; it
   needs overlay-owned custom faults with their own trigger progress and stale cache.
-- Showing and editing custom faults in the web UI faults panel. Why: the panel lists and sets only
-  the built-in kinds, while custom faults are visible and settable only through the HTTP control
-  API, config, C and Python.
 
 ## Platforms and integration (gaps compared with libmodbus)
 
