@@ -698,6 +698,13 @@ mogbus_device_info(const mogbus_device_t* dev, mogbus_device_info_t* out)
 		out->custom_fcs[i].code = dev->custom_fcs[i].code;
 		out->custom_fcs[i].name = dev->custom_fcs[i].name;
 	}
+	if (dev->gateway &&
+	    dev->owner &&
+	    dev->gateway_remote < dev->owner->remotes.count)
+	{
+		out->gateway      = dev->owner->remotes.remotes[dev->gateway_remote]->name;
+		out->gateway_unit = dev->gateway_unit;
+	}
 	return true;
 }
 
@@ -877,6 +884,8 @@ mogbus_device_add_point(mogbus_device_t* dev, const mogbus_point_t* in)
 	if (!dev ||
 	    !in)
 		return fail(ctx, MOGBUS_ERR_INVALID, "device and point are required");
+	if (dev->gateway)
+		return fail(ctx, MOGBUS_ERR_INVALID, "device '%s' is a gateway, it has no points", dev->name);
 	if ((unsigned)in->space >= SPACE_COUNT ||
 	    (unsigned)in->type > MOGBUS_TYPE_STRING ||
 	    (unsigned)in->word_order > MOGBUS_WORDS_LOW_FIRST ||
@@ -1399,6 +1408,36 @@ mogbus_device_write_canopen(mogbus_device_t* dev, uint8_t node, uint16_t index, 
 		return fail(ctx, MOGBUS_ERR_INVALID,
 			    "CANopen object %u:%04X:%u does not exist or the range is outside its length",
 			    node, index, subindex);
+	return MOGBUS_OK;
+}
+
+mogbus_result_t
+mogbus_device_set_gateway(mogbus_device_t* dev, const char* remote, uint8_t unit)
+{
+	mogbus_t*	ctx   = dev ? dev->owner : NULL;
+	u32		index = REMOTE_MAX;
+	LOCK(ctx);
+
+	if (!ctx)
+		return fail(ctx, MOGBUS_ERR_INVALID, "a device is required");
+	if (!remote)
+	{
+		dev->gateway      = false;
+		dev->gateway_unit = 0;
+		return MOGBUS_OK;
+	}
+	index = remote_hub_find(&ctx->remotes, remote);
+	if (index == REMOTE_MAX)
+		return fail(ctx, MOGBUS_ERR_INVALID, "unknown remote '%s'", remote);
+	if (dev->point_count > 0 ||
+	    dev->machines ||
+	    dev->actions ||
+	    dev->custom_fc_count > 0)
+		return fail(ctx, MOGBUS_ERR_INVALID,
+			    "device '%s' has points, machines or function codes, a gateway device has none", dev->name);
+	dev->gateway        = true;
+	dev->gateway_remote = (u8)index;
+	dev->gateway_unit   = unit;
 	return MOGBUS_OK;
 }
 
@@ -2331,6 +2370,8 @@ mogbus_device_add_function_code(mogbus_device_t* dev, uint8_t code, mogbus_funct
 	    modbus_fc_is_builtin(code))
 		return fail(ctx, MOGBUS_ERR_INVALID,
 			    "function code %u must be 1-127, not built in, and have a callback", code);
+	if (dev->gateway)
+		return fail(ctx, MOGBUS_ERR_INVALID, "device '%s' is a gateway, it has no function codes", dev->name);
 	hook = ARENA_PUSH_ARRAY_ALIGNED(dev->arena, struct function_hook_t, 1, _Alignof(struct function_hook_t));
 	if (!hook)
 		return fail(ctx, MOGBUS_ERR_NOMEM, "out of memory while adding the function code");

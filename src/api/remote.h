@@ -35,6 +35,8 @@ struct remote_request_t
 	u8		pdu_len;
 	u8		pdu[5];
 	remote_dest_t	dest;		/**< reads */
+	bool		forward;	/**< a forwarded request of a gateway device */
+	remote_forward_t* fwd;		/**< its slot: request sent as is, reply stored there; NULL once cancelled */
 };
 
 /** @brief One remote: its client, queue and state. */

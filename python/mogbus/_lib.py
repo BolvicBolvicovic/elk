@@ -30,6 +30,8 @@ class DeviceInfoC(ctypes.Structure):
         ("faults", _FaultInfo * 7),
         ("custom_fc_count", ctypes.c_uint32),
         ("custom_fcs", _CustomFc * 8),
+        ("gateway", ctypes.c_char_p),
+        ("gateway_unit", ctypes.c_uint8),
     ]
 
 
@@ -366,6 +368,7 @@ _sig("mogbus_device_get_string", _c.c_int, _ptr, _c.c_int, _c.c_uint32, _c.c_cha
 _sig("mogbus_device_set_string", _c.c_int, _ptr, _c.c_int, _c.c_uint32, _c.c_char_p)
 _sig("mogbus_device_add_server", _c.c_int, _ptr, _c.c_char_p)
 _sig("mogbus_device_set_any_unit", _c.c_int, _ptr, _c.c_bool)
+_sig("mogbus_device_set_gateway", _c.c_int, _ptr, _c.c_char_p, _c.c_uint8)
 _sig("mogbus_device_set_access_hook", _c.c_int, _ptr, ACCESS_FN, _ptr)
 _sig("mogbus_device_set_written_hook", _c.c_int, _ptr, WRITTEN_FN, _ptr)
 _sig("mogbus_device_add_function_code", _c.c_int, _ptr, _c.c_uint8, FUNCTION_FN, _ptr)

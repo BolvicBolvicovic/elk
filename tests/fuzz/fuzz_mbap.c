@@ -30,7 +30,7 @@ LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
 		return 0;
 	now_ms += 3;
 	len = net_mbap_respond(NULL, devices, 1, fuzz_rng(), now_ms, "fuzz", &header,
-			       frame + MBAP_HEADER_SIZE, out, &decision);
+			       frame + MBAP_HEADER_SIZE, out, &decision, NULL);
 	if (len == 0)
 		return 0;
 	FUZZ_CHECK(len > MBAP_HEADER_SIZE && len <= MBAP_MAX_FRAME);

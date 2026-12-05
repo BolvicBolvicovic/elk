@@ -47,7 +47,7 @@ main(void)
 
 	SIZE(I);
 	F(I, name); F(I, unit_id); F(I, any_unit); F(I, point_count); F(I, faults); F(I, custom_fc_count);
-	F(I, custom_fcs);
+	F(I, custom_fcs); F(I, gateway); F(I, gateway_unit);
 	F(I, faults[0].present); F(I, faults[0].scheduled); F(I, faults[0].percent);
 	F(I, faults[0].delay_ms); F(I, faults[0].code);
 	F(I, custom_fcs[0].code); F(I, custom_fcs[0].name);

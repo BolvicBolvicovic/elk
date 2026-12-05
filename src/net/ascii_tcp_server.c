@@ -89,7 +89,7 @@ conn_handle_frame(ascii_tcp_server_t* server, ascii_tcp_conn_t* conn, u64 now_ms
 	}
 
 	resp_len = net_handle_pdu(server->options.obs, conn->base.peer, dev, addr, &server->rng, now_ms, pdu, pdu_len,
-				  resp, &decision);
+				  resp, &decision, NULL);
 	if (decision.disconnect)
 	{
 		conn_close(server, conn, NET_CLOSE_DISCONNECT_FAULT);

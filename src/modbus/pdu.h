@@ -9,6 +9,7 @@
 #include "device/device.h"
 #include "device/action.h"
 #include "device/fault.h"
+#include "device/remote.h"
 #include "util/rng.h"
 
 /** @brief Supported function codes. */
@@ -107,6 +108,17 @@ u32	modbus_handle_pdu(device_t* dev, u64 now_ms, const u8* req, u32 req_len, u8*
 u32	modbus_handle_request(device_t* dev, rng_t* rng, u64 now_ms,
 			      const u8* req, u32 req_len, u8* resp,
 			      fault_decision_t* decision);
+
+/**
+ * @brief Decides the device's faults for a response and applies them to it: the second half of
+ *        modbus_handle_request().
+ *
+ * `resp` holds the `len` bytes of the response (0 = none) to `req`, with room for MODBUS_MAX_PDU;
+ * a gateway device passes the reply it got from its remote.
+ */
+u32	modbus_finish_response(device_t* dev, rng_t* rng, u64 now_ms,
+			       const u8* req, u32 req_len, u8* resp, u32 len,
+			       fault_decision_t* decision);
 
 /**
  * @brief Builds an exception response PDU.

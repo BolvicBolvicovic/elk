@@ -3,11 +3,14 @@
  * @brief Remotes of a context: queues, stepwise requests and delivery of replies.
  */
 #include "api/remote.h"
+#include "modbus/mbap.h"
 #include "modbus/pdu.h"
 #include "os/os_time.h"
 #include "util/log.h"
 #include <stdio.h>
 #include <string.h>
+
+_Static_assert(REMOTE_PDU_MAX == MODBUS_MAX_PDU, "a forwarded PDU must fit a Modbus PDU");
 
 static void
 pump_one(remote_t* r, u64 now_ms);
@@ -73,6 +76,37 @@ op_read(remote_hub_t* hub, u8 remote, u8 unit, space_kind_t space, u32 address, 
 	return enqueue(hub, remote, &req, unit);
 }
 
+static bool
+op_forward(remote_hub_t* hub, u8 remote, remote_forward_t* fwd)
+{
+	remote_request_t req = { .forward = true, .fwd = fwd };
+
+	return enqueue(hub, remote, &req, fwd->unit);
+}
+
+static void
+op_cancel(remote_hub_t* hub, remote_forward_t* fwd)
+{
+	for (u32 i = 0; i < hub->count; i++)
+	{
+		remote_t* r = hub->remotes[i];
+
+		if (r->busy &&
+		    r->current.fwd == fwd)
+			r->current.fwd = NULL;
+		for (u32 q = 0; q < r->count; q++)
+		{
+			if (r->queue[(r->head + q) % REMOTE_QUEUE_MAX].fwd != fwd)
+				continue;
+			for (u32 k = q + 1; k < r->count; k++)
+				r->queue[(r->head + k - 1) % REMOTE_QUEUE_MAX] = r->queue[(r->head + k) % REMOTE_QUEUE_MAX];
+			r->count--;
+			q--;
+		}
+	}
+	fwd->state = REMOTE_FORWARD_IDLE;
+}
+
 static inline bool
 op_ok(remote_hub_t* hub, u8 remote)
 {
@@ -94,7 +128,7 @@ remote_hub_init(remote_hub_t* hub)
 {
 	memset(hub, 0, sizeof(*hub));
 	hub->ops = (remote_ops_t){ .hub = hub, .write = op_write, .read = op_read, .ok = op_ok,
-				   .age_ms = op_age_ms };
+				   .age_ms = op_age_ms, .forward = op_forward, .cancel = op_cancel };
 }
 
 const char*
@@ -182,8 +216,27 @@ complete(remote_t* r, mogbus_result_t st, const u8* reply, u32 len, u64 now_ms)
 	bool answered = st == MOGBUS_OK || st == MOGBUS_ERR_EXCEPTION;
 
 	r->busy = false;
-	if (st == MOGBUS_OK &&
-	    !r->current.write)
+	if (r->current.forward)
+	{
+		remote_forward_t*	f = r->current.fwd;
+
+		if (f &&
+		    ((st == MOGBUS_OK && len >= 1) ||
+		     (st == MOGBUS_ERR_EXCEPTION && len >= 2)))
+		{
+			memcpy(f->resp, reply, len);
+			f->resp_len = len;
+		}
+		else if (f)
+			f->resp_len = modbus_exception(f->resp, f->req[0],
+						       st == MOGBUS_ERR_TIMEOUT ? EXC_GATEWAY_TARGET_FAILED :
+						       EXC_GATEWAY_PATH_UNAVAILABLE);
+		if (f)
+			f->state = REMOTE_FORWARD_DONE;
+		r->current.fwd = NULL;
+	}
+	else if (st == MOGBUS_OK &&
+		 !r->current.write)
 	{
 		/* A read of one point answers with a byte count and its data. */
 		bool bit = r->current.space == SPACE_COIL || r->current.space == SPACE_DISCRETE;
@@ -231,7 +284,7 @@ pump_one(remote_t* r, u64 now_ms)
 {
 	for (u32 guard = 0; guard <= REMOTE_QUEUE_MAX; guard++)
 	{
-		u8		reply[16];
+		u8		reply[REMOTE_PDU_MAX];
 		u32		len = 0;
 		mogbus_result_t	st;
 
@@ -244,7 +297,9 @@ pump_one(remote_t* r, u64 now_ms)
 			r->count--;
 			r->sent++;
 			r->busy = true;
-			st = client_begin(r->client, r->current.unit, r->current.pdu, r->current.pdu_len);
+			st = r->current.forward ?
+			     client_begin(r->client, r->current.unit, r->current.fwd->req, r->current.fwd->req_len) :
+			     client_begin(r->client, r->current.unit, r->current.pdu, r->current.pdu_len);
 			if (st != MOGBUS_OK)
 			{
 				complete(r, st, reply, 0, now_ms);

@@ -71,7 +71,7 @@ ascii_handle_frame(ascii_server_t* server, u64 now_ms, const u8* frame, u32 len)
 	}
 
 	resp_len = net_handle_pdu(server->options.obs, NULL, dev, addr, &server->rng, now_ms, pdu, pdu_len,
-				  resp, &decision);
+				  resp, &decision, NULL);
 	if (decision.drop)
 		return;
 

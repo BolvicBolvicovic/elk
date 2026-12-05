@@ -56,7 +56,7 @@ handle_datagram(ascii_udp_server_t* server, const net_udp_peer_t* peer, u8* buf,
 	}
 
 	resp_len = net_handle_pdu(server->options.obs, peer->text, dev, addr, &server->rng, now_ms, pdu, pdu_len,
-				  resp, &decision);
+				  resp, &decision, NULL);
 	if (decision.drop)
 		return;
 

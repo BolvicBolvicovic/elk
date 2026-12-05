@@ -573,6 +573,8 @@ struct mogbus_device_info_t
 		uint8_t		code;		/**< 1-127 */
 		const char*	name;		/**< borrowed; "" when unnamed */
 	} custom_fcs[8];
+	const char*	gateway;		/**< name of the remote the device forwards every request to (mogbus_device_set_gateway()); NULL for an ordinary device; borrowed */
+	uint8_t		gateway_unit;		/**< unit id sent to that remote; 0 = the unit of each request */
 };
 
 /** @brief One point action (`on-read` or `on-write`) of a device, from a config file. */
@@ -655,6 +657,30 @@ MOGBUS_API mogbus_result_t	mogbus_device_get_action_param(mogbus_device_t* dev, 
  *         already has it. The message is in mogbus_last_error().
  */
 MOGBUS_API mogbus_result_t	mogbus_device_set_any_unit(mogbus_device_t* dev, bool on);
+
+/**
+ * @brief Makes a device a gateway to one remote: every request it receives, of any function code,
+ *        is forwarded as is to the remote and the remote's reply goes back to the client.
+ *
+ * @p remote is a remote of the device's context (mogbus_context_add_remote() or a config). The
+ * server never blocks: the client's connection waits for the reply, other clients are served
+ * meanwhile. The device's faults apply to the forwarded reply as to a local one. When the remote
+ * does not answer in time the client gets exception 0x0B, when it cannot be reached or answers
+ * garbage 0x0A, when its request queue (16, shared with actions and machines) is full 0x06. The
+ * remote's own exceptions pass through unchanged. Only the `tcp` mode (plain and TLS) forwards
+ * for now; other modes answer a gateway device with exception 0x0A.
+ *
+ * A gateway device has no points, no machines and no user-defined function codes:
+ * mogbus_device_add_point() and mogbus_device_add_function_code() fail on it, and this call fails
+ * on a device that has any.
+ *
+ * @param dev Device.
+ * @param remote Name of the remote, or NULL to make the device an ordinary one again.
+ * @param unit Unit id sent to the remote; 0 = the unit of each request.
+ * @return MOGBUS_OK, or MOGBUS_ERR_INVALID if @p dev is NULL, the remote is unknown, or the device
+ *         has points, machines or function codes. The message is in mogbus_last_error().
+ */
+MOGBUS_API mogbus_result_t	mogbus_device_set_gateway(mogbus_device_t* dev, const char* remote, uint8_t unit);
 
 /**
  * @brief Fills a snapshot of a device's points and faults.

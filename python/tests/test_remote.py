@@ -155,5 +155,51 @@ class RemoteTest(unittest.TestCase):
         self.assertIn("connect", info.last_error)
 
 
+class GatewayTest(unittest.TestCase):
+    def test_gateway_forwards_every_function_code(self):
+        plc = mogbus.Context()
+        self.addCleanup(plc.close)
+        real = plc.add_device(1, "plc")
+        real.add_point("holding", 3, "u16", 77)
+        plc_port = free_port()
+        self.addCleanup(plc.serve(mode="tcp", port=plc_port).start().close)
+
+        ctx = mogbus.Context()
+        self.addCleanup(ctx.close)
+        ctx.add_remote("plc", port=plc_port, timeout_ms=500)
+        dev = ctx.add_device(5, "gw")
+        dev.set_gateway("plc", 1)
+        info = dev.info()
+        self.assertEqual((info.gateway, info.gateway_unit), ("plc", 1))
+        with self.assertRaises(MogbusError):
+            dev.add_point("holding", 0, "u16", 0)
+        with self.assertRaises(MogbusError):
+            dev.add_function_code(0x41, lambda request: b"")
+        port = free_port()
+        self.addCleanup(ctx.serve(mode="tcp", port=port).start().close)
+
+        with Client(port=port) as client:
+            self.assertEqual(client.read_holding_registers(3, 1, unit=5), [77])
+            self.assertEqual(client.request(8, b"\x00\x00\x12\x34", unit=5), b"\x00\x00\x12\x34")
+            with self.assertRaises(MogbusError):
+                client.read_holding_registers(99, 1, unit=5)   # the PLC's exception 02
+        self.assertEqual(ctx.remote("plc").sent, 3)
+
+        dev.set_gateway(None)
+        self.assertIsNone(dev.info().gateway)
+        dev.add_point("holding", 0, "u16", 0)
+
+    def test_gateway_errors(self):
+        with mogbus.Context() as ctx:
+            ctx.add_remote("plc", port=4242)
+            dev = ctx.add_device(1, "d")
+            with self.assertRaises(MogbusError) as raised:
+                dev.set_gateway("nope")
+            self.assertIn("nope", str(raised.exception))
+            dev.add_point("holding", 0, "u16", 0)
+            with self.assertRaises(MogbusError):
+                dev.set_gateway("plc")
+
+
 if __name__ == "__main__":
     unittest.main()
