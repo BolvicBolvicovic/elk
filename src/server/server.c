@@ -15,13 +15,9 @@ _Static_assert((int)NET_OBS_MAX_DEVICES == (int)SERVER_MAX_DEVICES, "metrics kee
 static bool
 server_open_rs485(server_t* server, const server_options_t* options)
 {
-	os_rs485_t rs;
-
-	if (options->rs485 == RS485_OFF)
+	if (options->rs485.mode == RS485_OFF)
 		return true;
-	rs = os_rs485_kernel(options->rts_active_low, options->rts_delay_before_us,
-			     options->rts_delay_after_us);
-	if (os_serial_rs485(server->fd, &rs))
+	if (os_serial_rs485(server->fd, &options->rs485))
 		return true;
 	fprintf(stderr, "RS-485 mode refused by %s: %s\n", options->path, os_last_error_text());
 	os_serial_close(server->fd);

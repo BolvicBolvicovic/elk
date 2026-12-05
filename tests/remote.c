@@ -213,12 +213,12 @@ TEST(RemoteConfigRs485)
 				    " (rts-delay-before-us 2000) (rts-delay-after-us 3000))\n"
 				    "(remote \"b\" (mode ascii-device) (path \"/dev/ttyUSB1\"))\n",
 				    &cfg, err, sizeof(err)));
-		ASSERT_EQ(cfg.remotes[0].rs485, RS485_KERNEL);
-		ASSERT_EQ(cfg.remotes[0].rts_active_low, true);
-		ASSERT_EQ(cfg.remotes[0].rts_delay_before_us, 2000);
-		ASSERT_EQ(cfg.remotes[0].rts_delay_after_us, 3000);
-		ASSERT_EQ(cfg.remotes[1].rs485, RS485_OFF);
-		ASSERT_EQ(cfg.remotes[1].rts_active_low, false);
+		ASSERT_EQ(cfg.remotes[0].rs485.mode, RS485_KERNEL);
+		ASSERT_EQ(cfg.remotes[0].rs485.rts_active_low, true);
+		ASSERT_EQ(cfg.remotes[0].rs485.delay_before_us, 2000);
+		ASSERT_EQ(cfg.remotes[0].rs485.delay_after_us, 3000);
+		ASSERT_EQ(cfg.remotes[1].rs485.mode, RS485_OFF);
+		ASSERT_EQ(cfg.remotes[1].rs485.rts_active_low, false);
 	}
 
 	EXPECT_ERROR("(remote \"plc\" (port 1) (rs485 kernel))\n" DEVICE(""), "rs485 is not valid in tcp mode");

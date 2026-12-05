@@ -111,11 +111,13 @@ bool		form_opt_mode(form_ctx_t* ctx, s7_pointer options, const char* key, u32 tr
 /** @brief A (key none|even|odd|mark|space): the one table of parity names. */
 bool		form_opt_parity(form_ctx_t* ctx, s7_pointer options, const char* key, parity_t* out);
 
-/** @brief A (rs485 off|kernel): the one table of RS-485 mode names. */
-bool		form_opt_rs485(form_ctx_t* ctx, s7_pointer options, const char* key, rs485_t* out);
-
-/** @brief A (rts-active high|low): true when low. */
-bool		form_opt_rts_active_low(form_ctx_t* ctx, s7_pointer options, const char* key, bool* out);
+/**
+ * @brief The four RS-485 keys: (rs485 off|kernel), (rts-active high|low), (rts-delay-before-us N)
+ * and (rts-delay-after-us N), 0 to 100000; the one table of RS-485 mode names.
+ *
+ * Keys that are absent leave the matching field of `rs485` as it is.
+ */
+bool		form_opt_rs485(form_ctx_t* ctx, s7_pointer options, os_rs485_t* rs485);
 /** @} */
 
 #endif

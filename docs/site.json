@@ -538,7 +538,7 @@
           "title": "Python API",
           "groups": [
             {"title": "Context and devices", "items": ["Context", "Device", "DeviceInfo", "PointInfo", "ActionInfo", "FaultInfo", "RemoteInfo", "CustomFunctionCode", "Access", "Ramp", "Sine", "Lag", "Noise", "Degradation"]},
-            {"title": "Servers", "items": ["serve", "Served", "Server", "ServerOptions", "probe", "probe_or_raise", "RtuTiming", "rtu_timing", "Frame", "Connection"]},
+            {"title": "Servers", "items": ["serve", "Served", "Server", "ServerOptions", "Rs485Options", "probe", "probe_or_raise", "RtuTiming", "rtu_timing", "Frame", "Connection"]},
             {"title": "Decoding frames", "items": ["decode_frame"]},
             {"title": "Register values", "items": ["registers_to_value", "value_to_registers", "registers_to_text", "text_to_registers"]},
             {"title": "Client", "items": ["Client", "AsyncClient", "ModbusException", "CommEventCounter", "CommEventLog", "DeviceIdentification"]},

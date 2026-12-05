@@ -41,7 +41,7 @@ pty_open(void)
 TEST(SerialRs485RefusedOnPty)
 {
 	pty_t		p = pty_open();
-	os_rs485_t	on = { .enabled = true, .delay_before_ms = 1, .delay_after_ms = 2 };
+	os_rs485_t	on = { .mode = RS485_KERNEL, .delay_before_us = 1000, .delay_after_us = 2000 };
 
 	DEFER(pty_close, &p);
 	ASSERT_MSG(p.master != OS_SERIAL_INVALID, "no PTY");
@@ -120,7 +120,7 @@ rs485_server_attempt(mogbus_mode_t mode, const char* path, mogbus_rs485_t rs485,
 	o.mode  = mode;
 	o.path  = path;
 	o.baud  = 19200;
-	o.rs485 = rs485;
+	o.rs485.mode = rs485;
 	ASSERT_EQ(mogbus_server_create(ctx, &o, &server), want);
 	DEFER(ts_defer_server_close, &server);
 	if (error_part)
@@ -148,7 +148,7 @@ TEST(ApiRs485ServerCheckRejectsNonDeviceModes)
 	ASSERT_EQ(mogbus_create(&ctx), MOGBUS_OK);
 	DEFER(ts_defer_destroy, &ctx);
 	ASSERT_EQ(mogbus_add_device(ctx, 1, "d", &dev), MOGBUS_OK);
-	o.rs485 = MOGBUS_RS485_KERNEL;
+	o.rs485.mode = MOGBUS_RS485_KERNEL;
 	ASSERT_EQ(mogbus_server_check(ctx, &o), MOGBUS_ERR_INVALID);	/* tcp */
 	ASSERT_MSG(strstr(mogbus_last_error(ctx), "rs485") != NULL, "error: %s", mogbus_last_error(ctx));
 	o.mode = MOGBUS_MODE_RTU_PTY;
@@ -156,14 +156,14 @@ TEST(ApiRs485ServerCheckRejectsNonDeviceModes)
 	o.mode = MOGBUS_MODE_RTU_DEVICE;
 	o.path = "/dev/ttyUSB0";
 	ASSERT_EQ(mogbus_server_check(ctx, &o), MOGBUS_OK);
-	o.rts_delay_after_us = 100001;
+	o.rs485.rts_delay_after_us = 100001;
 	ASSERT_EQ(mogbus_server_check(ctx, &o), MOGBUS_ERR_INVALID);
-	o.rts_delay_after_us = 0;
-	o.rs485 = (mogbus_rs485_t)7;
+	o.rs485.rts_delay_after_us = 0;
+	o.rs485.mode = (mogbus_rs485_t)7;
 	ASSERT_EQ(mogbus_server_check(ctx, &o), MOGBUS_ERR_INVALID);
 	/* Off ignores the other RS-485 fields in any mode. */
-	o.rs485 = MOGBUS_RS485_OFF;
-	o.rts_active_low = true;
+	o.rs485.mode = MOGBUS_RS485_OFF;
+	o.rs485.rts_active_low = true;
 	o.mode = MOGBUS_MODE_TCP;
 	ASSERT_EQ(mogbus_server_check(ctx, &o), MOGBUS_OK);
 }
@@ -179,7 +179,7 @@ TEST(ApiRs485ClientKernelModeFailsOnPty)
 	o.mode  = MOGBUS_MODE_RTU_DEVICE;
 	o.path  = p.name;
 	o.baud  = 19200;
-	o.rs485 = MOGBUS_RS485_KERNEL;
+	o.rs485.mode = MOGBUS_RS485_KERNEL;
 	o.timeout_ms = 200;
 	ASSERT_EQ(mogbus_client_open(&o, &c), MOGBUS_OK);
 	DEFER(ts_defer_client_close, &c);
@@ -193,14 +193,14 @@ TEST(ApiRs485ClientRejectsNonSerialModes)
 	mogbus_client_options_t	o = mogbus_client_options_defaults();
 	mogbus_client_t*	c = NULL;
 
-	o.rs485 = MOGBUS_RS485_KERNEL;
+	o.rs485.mode = MOGBUS_RS485_KERNEL;
 	ASSERT_EQ(mogbus_client_open(&o, &c), MOGBUS_ERR_INVALID);
 	ASSERT_EQ(c, NULL);
 	o.mode = MOGBUS_MODE_RTU_DEVICE;
 	o.path = "/dev/ttyUSB0";
-	o.rts_delay_before_us = 100001;
+	o.rs485.rts_delay_before_us = 100001;
 	ASSERT_EQ(mogbus_client_open(&o, &c), MOGBUS_ERR_INVALID);
-	o.rts_delay_before_us = 100000;
+	o.rs485.rts_delay_before_us = 100000;
 	ASSERT_EQ(mogbus_client_open(&o, &c), MOGBUS_OK);
 	mogbus_client_close(c);
 }

@@ -229,16 +229,14 @@ client_new(const client_options_t* options, client_t** out)
 		c->o.timeout_ms = CLIENT_DEFAULT_TIMEOUT_MS;
 
 	if (!is_serial(c) &&
-	    options->rs485 != RS485_OFF)
+	    options->rs485.mode != RS485_OFF)
 	{
 		client_detached_errorf("rs485 is only valid in the serial modes");
 		goto bad;
 	}
 	if (is_serial(c))
 	{
-		if ((unsigned)options->rs485 > RS485_KERNEL ||
-		    options->rts_delay_before_us > 100000 ||
-		    options->rts_delay_after_us > 100000)
+		if (!os_rs485_valid(&options->rs485))
 		{
 			client_detached_errorf("invalid RS-485 settings (rs485 off or kernel, RTS delays 0 to 100000 us)");
 			goto bad;
@@ -442,12 +440,9 @@ step_connect(client_t* c)
 						c->o.parity, c->o.stop_bits, &c->slave, NULL, 0);
 			if (c->ser == OS_SERIAL_INVALID)
 				return fail(c, MOGBUS_ERR_IO, "cannot open serial device '%s'", c->path);
-			if (c->o.rs485 != RS485_OFF)
+			if (c->o.rs485.mode != RS485_OFF)
 			{
-				os_rs485_t rs = os_rs485_kernel(c->o.rts_active_low, c->o.rts_delay_before_us,
-								c->o.rts_delay_after_us);
-
-				if (!os_serial_rs485(c->ser, &rs))
+				if (!os_serial_rs485(c->ser, &c->o.rs485))
 				{
 					mogbus_result_t rc = fail(c, MOGBUS_ERR_IO, "RS-485 mode refused by %s: %s",
 								  c->path, os_last_error_text());

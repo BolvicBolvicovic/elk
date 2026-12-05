@@ -72,6 +72,7 @@ typedef struct mogbus_access_t mogbus_access_t;
 typedef enum mogbus_mode_t mogbus_mode_t;
 typedef enum mogbus_parity_t mogbus_parity_t;
 typedef enum mogbus_rs485_t mogbus_rs485_t;
+typedef struct mogbus_rs485_options_t mogbus_rs485_options_t;
 typedef enum mogbus_tls_version_t mogbus_tls_version_t;
 typedef struct mogbus_server_options_t mogbus_server_options_t;
 typedef struct mogbus_client_options_t mogbus_client_options_t;
@@ -1216,6 +1217,15 @@ enum mogbus_rs485_t
 	MOGBUS_RS485_KERNEL,	/**< the serial driver toggles RTS around each transmission (Linux TIOCSRS485, Windows RTS toggle); fails if the driver has no RS-485 support */
 };
 
+/** @brief RS-485 direction control of a serial line: the `rs485` member of the server and client options. */
+struct mogbus_rs485_options_t
+{
+	mogbus_rs485_t	mode;			/**< MOGBUS_RS485_OFF (zero) leaves the other fields unused */
+	bool		rts_active_low;		/**< false asserts RTS while sending (the usual wiring), true asserts it while receiving; Windows supports only false */
+	uint32_t	rts_delay_before_us;	/**< 0 to 100000, RTS to the first bit; the driver takes whole milliseconds, so it rounds up; Windows supports only 0 */
+	uint32_t	rts_delay_after_us;	/**< 0 to 100000, last bit to RTS release; rounded up like the delay before; Windows supports only 0 */
+};
+
 /** @brief Minimum TLS version of a TLS server. */
 enum mogbus_tls_version_t
 {
@@ -1278,10 +1288,7 @@ struct mogbus_server_options_t
 	const char*	id;			/**< names the server: unique among the live servers of the context, at most 31 bytes; prefixes its log lines; NULL = none */
 	uint32_t	show_registers_ms;	/**< live register view of the context, 10 to 60000 ms; 0 = off (see below) */
 	bool		char_timing;		/**< RTU byte streams: date every character (t1.5 and t3.5 between them) and, off a real serial port, send replies at the line rate; needs `baud` (a device may take it from the tty); supersedes `strict_t15` */
-	mogbus_rs485_t	rs485;			/**< DEVICE modes only (other modes reject anything but MOGBUS_RS485_OFF): RS-485 direction control */
-	bool		rts_active_low;		/**< rs485: false asserts RTS while sending (the usual wiring), true asserts it while receiving; Windows supports only false */
-	uint32_t	rts_delay_before_us;	/**< rs485: 0 to 100000, RTS to the first bit; the driver takes whole milliseconds, so it rounds up; Windows supports only 0 */
-	uint32_t	rts_delay_after_us;	/**< rs485: 0 to 100000, last bit to RTS release; rounded up like the delay before; Windows supports only 0 */
+	mogbus_rs485_options_t rs485;		/**< DEVICE modes only (other modes reject anything but `mode` MOGBUS_RS485_OFF): RS-485 direction control */
 };
 
 /**
@@ -2030,10 +2037,7 @@ struct mogbus_client_options_t
 	const char*	tls_key_file;	/**< TLS: PEM private key; NULL = the key is in tls_cert_file */
 	const char*	tls_server_name; /**< TLS: name to verify and send as SNI; NULL = host */
 	bool		tls_verify;	/**< TLS: verify the server certificate (the default); false trusts anyone */
-	mogbus_rs485_t	rs485;		/**< serial modes only (other modes reject anything but MOGBUS_RS485_OFF): RS-485 direction control */
-	bool		rts_active_low;	/**< rs485: false asserts RTS while sending (the usual wiring), true asserts it while receiving; Windows supports only false */
-	uint32_t	rts_delay_before_us; /**< rs485: 0 to 100000, RTS to the first bit; rounded up to whole milliseconds; Windows supports only 0 */
-	uint32_t	rts_delay_after_us; /**< rs485: 0 to 100000, last bit to RTS release; rounded up to whole milliseconds; Windows supports only 0 */
+	mogbus_rs485_options_t rs485;	/**< serial modes only (other modes reject anything but `mode` MOGBUS_RS485_OFF): RS-485 direction control */
 };
 
 /**

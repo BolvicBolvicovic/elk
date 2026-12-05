@@ -391,12 +391,12 @@ os_serial_rs485(os_serial_t fd, const os_rs485_t* rs)
 #if defined(__linux__) && defined(TIOCSRS485)
 	struct serial_rs485	conf = { 0 };
 
-	if (rs->enabled)
+	if (rs->mode == RS485_KERNEL)
 	{
 		conf.flags = SER_RS485_ENABLED |
 			     (rs->rts_active_low ? SER_RS485_RTS_AFTER_SEND : SER_RS485_RTS_ON_SEND);
-		conf.delay_rts_before_send = rs->delay_before_ms;
-		conf.delay_rts_after_send  = rs->delay_after_ms;
+		conf.delay_rts_before_send = (rs->delay_before_us + 999) / 1000;
+		conf.delay_rts_after_send  = (rs->delay_after_us + 999) / 1000;
 	}
 	return ioctl(fd, TIOCSRS485, &conf) == 0;
 #else

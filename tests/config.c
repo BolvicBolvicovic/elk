@@ -1497,21 +1497,21 @@ TEST(ConfigRs485AcceptedInDeviceModes)
 	config_t	config = load_ok("(server (mode rtu-device) (path \"/dev/ttyS0\") (rs485 kernel) (rts-active low)"
 		     " (rts-delay-before-us 1500) (rts-delay-after-us 100000))" DEV);
 
-	ASSERT_EQ(config.servers[0].rs485, RS485_KERNEL);
-	ASSERT_EQ(config.servers[0].rts_active_low, true);
-	ASSERT_EQ(config.servers[0].rts_delay_before_us, 1500);
-	ASSERT_EQ(config.servers[0].rts_delay_after_us, 100000);
+	ASSERT_EQ(config.servers[0].rs485.mode, RS485_KERNEL);
+	ASSERT_EQ(config.servers[0].rs485.rts_active_low, true);
+	ASSERT_EQ(config.servers[0].rs485.delay_before_us, 1500);
+	ASSERT_EQ(config.servers[0].rs485.delay_after_us, 100000);
 
 	config = load_ok("(server (mode ascii-device) (path \"/dev/ttyS0\") (rs485 kernel) (rts-active high))" DEV);
-	ASSERT_EQ(config.servers[0].rs485, RS485_KERNEL);
-	ASSERT_EQ(config.servers[0].rts_active_low, false);
-	ASSERT_EQ(config.servers[0].rts_delay_before_us, 0);
+	ASSERT_EQ(config.servers[0].rs485.mode, RS485_KERNEL);
+	ASSERT_EQ(config.servers[0].rs485.rts_active_low, false);
+	ASSERT_EQ(config.servers[0].rs485.delay_before_us, 0);
 
 	config = load_ok("(server (mode rtu-device) (path \"/dev/ttyS0\") (rs485 off))" DEV);
-	ASSERT_EQ(config.servers[0].rs485, RS485_OFF);
+	ASSERT_EQ(config.servers[0].rs485.mode, RS485_OFF);
 	config = load_ok("(server (mode rtu-device) (path \"/dev/ttyS0\"))" DEV);
-	ASSERT_EQ(config.servers[0].rs485, RS485_OFF);
-	ASSERT_EQ(config.servers[0].rts_active_low, false);
+	ASSERT_EQ(config.servers[0].rs485.mode, RS485_OFF);
+	ASSERT_EQ(config.servers[0].rs485.rts_active_low, false);
 }
 
 TEST(ConfigRs485Errors)

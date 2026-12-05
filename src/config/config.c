@@ -49,7 +49,7 @@ config_server_defaults(config_server_t* srv)
 	srv->data_bits         = 8;
 	srv->parity            = PARITY_NONE;
 	srv->stop_bits         = 1;
-	srv->rs485             = RS485_OFF;
+	srv->rs485             = (os_rs485_t){ .mode = RS485_OFF };
 	srv->tls_require_client_certificate = true;
 	srv->tls_min_version   = MOGBUS_TLS_1_2;
 	srv->tls_handshake_timeout_ms = SERVER_DEFAULT_TLS_HANDSHAKE_TIMEOUT_MS;
@@ -241,10 +241,7 @@ parse_server(form_ctx_t* ctx, s7_pointer form, config_server_t* srv)
 	s64		data_bits         = srv->data_bits;
 	s64		stop_bits         = srv->stop_bits;
 	parity_t	parity            = srv->parity;
-	rs485_t		rs485             = srv->rs485;
-	s64		rts_before        = srv->rts_delay_before_us;
-	s64		rts_after         = srv->rts_delay_after_us;
-	bool		rts_active_low    = srv->rts_active_low;
+	os_rs485_t	rs485             = srv->rs485;
 	mogbus_mode_t	mode              = srv->mode;
 	bool		strict_t15        = srv->strict_t15;
 	bool		char_timing       = srv->char_timing;
@@ -367,10 +364,7 @@ parse_server(form_ctx_t* ctx, s7_pointer form, config_server_t* srv)
 	if (!form_opt_int(ctx, options, "stop-bits", 1, 2, &stop_bits))
 		return false;
 
-	if (!form_opt_rs485(ctx, options, "rs485", &rs485) ||
-	    !form_opt_rts_active_low(ctx, options, "rts-active", &rts_active_low) ||
-	    !form_opt_int(ctx, options, "rts-delay-before-us", 0, 100000, &rts_before) ||
-	    !form_opt_int(ctx, options, "rts-delay-after-us", 0, 100000, &rts_after))
+	if (!form_opt_rs485(ctx, options, &rs485))
 		return false;
 
 	if (!form_opt_string(ctx, options, "bind", &bind))
@@ -419,9 +413,6 @@ parse_server(form_ctx_t* ctx, s7_pointer form, config_server_t* srv)
 	srv->parity            = parity;
 	srv->stop_bits         = (u32)stop_bits;
 	srv->rs485             = rs485;
-	srv->rts_active_low    = rts_active_low;
-	srv->rts_delay_before_us = (u32)rts_before;
-	srv->rts_delay_after_us  = (u32)rts_after;
 	return true;
 }
 

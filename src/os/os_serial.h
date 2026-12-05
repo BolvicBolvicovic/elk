@@ -48,25 +48,22 @@ enum rs485_t
 	RS485_KERNEL,		/**< the serial driver toggles RTS around each transmission */
 };
 
-/** @brief Driver-side RS-485 settings: the kernel (or driver) toggles RTS around each transmission. */
+/** @brief RS-485 settings of a serial line; the one struct every layer passes along. */
 struct os_rs485_t
 {
-	bool	enabled;
-	bool	rts_active_low;		/**< false: RTS asserted while sending; true: asserted after */
-	u32	delay_before_ms;	/**< RTS to first bit */
-	u32	delay_after_ms;		/**< last bit to RTS release */
+	rs485_t	mode;			/**< RS485_OFF disables the driver mode */
+	bool	rts_active_low;		/**< false: RTS asserted while sending; true: asserted while receiving */
+	u32	delay_before_us;	/**< 0 to 100000, RTS to first bit; the drivers take whole milliseconds, so it is rounded up */
+	u32	delay_after_us;		/**< 0 to 100000, last bit to RTS release; rounded up like the delay before */
 };
 
-/** @brief Driver RS-485 settings from the public options: delays in microseconds, rounded up to whole milliseconds. */
-static inline os_rs485_t
-os_rs485_kernel(bool rts_active_low, u32 before_us, u32 after_us)
+/** @brief True when the mode is known and both delays are within 0 to 100000 us. */
+static inline bool
+os_rs485_valid(const os_rs485_t* rs)
 {
-	return (os_rs485_t){
-		.enabled         = true,
-		.rts_active_low  = rts_active_low,
-		.delay_before_ms = (before_us + 999) / 1000,
-		.delay_after_ms  = (after_us + 999) / 1000,
-	};
+	return (unsigned)rs->mode <= RS485_KERNEL &&
+	       rs->delay_before_us <= 100000 &&
+	       rs->delay_after_us <= 100000;
 }
 
 /** @brief False where serial devices are not implemented (the wasm build). */
