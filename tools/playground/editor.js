@@ -4,7 +4,7 @@ export { EditorView, keymap } from '@codemirror/view';
 export { EditorState } from '@codemirror/state';
 export { basicSetup } from 'codemirror';
 export { indentWithTab } from '@codemirror/commands';
-export { StreamLanguage, HighlightStyle, syntaxHighlighting } from '@codemirror/language';
+export { StreamLanguage, HighlightStyle, syntaxHighlighting, syntaxTree, ensureSyntaxTree } from '@codemirror/language';
 export { tags } from '@lezer/highlight';
 export { autocompletion, snippetCompletion, CompletionContext } from '@codemirror/autocomplete';
 export { setDiagnostics } from '@codemirror/lint';

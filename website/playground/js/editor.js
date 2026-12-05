@@ -102,10 +102,11 @@ function pythonSource(ctx) {
 	return { from: word ? word.from : ctx.pos, options: data.python.filter((i) => i.module).map((i) => option(i)), validFor: /^\w*$/ };
 }
 
-// The completion source of each language (exported for tests/wasm/editor.mjs).
+// The completion source and the language extensions of each language (exported for
+// tests/wasm/editor.mjs).
 export const sources = { scheme: schemeSource, c: cSource, python: pythonSource };
 
-const LANGS = {
+export const LANGS = {
 	scheme: () => [CM.StreamLanguage.define(CM.scheme), CM.autocompletion({ override: [schemeSource] })],
 	c: () => [CM.cpp(), CM.autocompletion({ override: [cSource] })],
 	python: () => [CM.python(), CM.autocompletion({ override: [pythonSource] })],

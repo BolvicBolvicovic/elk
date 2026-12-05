@@ -2,7 +2,7 @@
 // the cursor's context. Run by `make playground` after the bundle and completion data are copied.
 
 import { EditorState, CompletionContext } from '../../website/playground/codemirror.js';
-import { ready, sources } from '../../website/playground/js/editor.js';
+import { ready, sources, LANGS } from '../../website/playground/js/editor.js';
 
 await ready;
 
@@ -14,7 +14,7 @@ function check(ok, what) {
 // The labels offered at the `|` of text.
 function complete(lang, text) {
 	const pos = text.indexOf('|');
-	const state = EditorState.create({ doc: text.replace('|', '') });
+	const state = EditorState.create({ doc: text.replace('|', ''), extensions: LANGS[lang]() });
 	const result = sources[lang](new CompletionContext(state, pos, true));
 	return { labels: (result?.options ?? []).map((o) => o.label), result };
 }
