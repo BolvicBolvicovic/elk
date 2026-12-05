@@ -3,6 +3,7 @@
  * @brief POSIX clocks (clock_gettime).
  */
 #include "os/os_time.h"
+#include <errno.h>
 #include <time.h>
 
 u64
@@ -21,6 +22,16 @@ os_now_us(void)
 
 	clock_gettime(CLOCK_MONOTONIC, &ts);
 	return (u64)ts.tv_sec * 1000000 + (u64)ts.tv_nsec / 1000;
+}
+
+void
+os_sleep_us(u32 us)
+{
+	struct timespec req = { .tv_sec = us / 1000000, .tv_nsec = (long)(us % 1000000) * 1000 };
+
+	while (nanosleep(&req, &req) != 0 &&
+	       errno == EINTR)
+		;
 }
 
 s64
