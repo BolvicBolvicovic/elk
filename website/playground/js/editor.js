@@ -72,12 +72,20 @@ function schemeNames(forms) {
 	const top = forms.at(-1);
 	const label = (f) => `(${f.head}${f.name ? ` ${f.name}` : ' ...'})`;
 	switch (top?.head) {
-	case undefined: case 'var': case 'param': case 'machine': case 'define-action': case 'state': return [];
-	case 'initial': case 'transition': {
+	case undefined:
+	case 'var':
+	case 'param':
+	case 'machine':
+	case 'define-action':
+	case 'state': {
+		return [];
+	} break;
+	case 'initial':
+	case 'transition': {
 		const machine = forms.findLast((f) => f.head === 'machine');
 		if (!machine || top.args >= (top.head === 'initial' ? 1 : 2)) return [];
 		return machine.states.map((name) => ({ label: name, type: 'constant', detail: `state of ${label(machine)}` }));
-	}
+	} break;
 	default: {
 		const out = [];
 		for (const f of forms.filter((f) => SCOPES.includes(f.head))) {
@@ -85,7 +93,7 @@ function schemeNames(forms) {
 			if (f.head !== 'machine' && f.parent !== 'machine') out.push({ label: 'self', type: 'variable', detail: `the point of ${label(f)}` });
 		}
 		return out;
-	}
+	} break;
 	}
 }
 
@@ -236,10 +244,11 @@ function cSource(ctx) {
 	const skipped = CM.syntaxTree(ctx.state).resolve(ctx.pos, -1);
 	if (C_SKIPPED.test(skipped.name) && (/Comment$/.test(skipped.name) || ctx.pos < skipped.to)) return null;
 	const word = ctx.matchBefore(/[A-Za-z_]\w*/);
-	const member = ctx.matchBefore(/(\w+)\s*(\.|->)\w*/);
+	const member = ctx.matchBefore(/(\.|->)\w*/);
 	if (member) {
-		const owner = /^\w+/.exec(member.text)[0];
-		const type = /\bmogbus_\w+_t\b/.exec(cNames(ctx.state, member.from).get(owner)?.base ?? '')?.[0];
+		// The owner is a plain name (`opts.`); after `a[0].` or `f()->` every field is offered.
+		const owner = /(\w+)\s*$/.exec(ctx.state.doc.sliceString(Math.max(0, member.from - 64), member.from))?.[1];
+		const type = owner && /\bmogbus_\w+_t\b/.exec(cNames(ctx.state, member.from).get(owner)?.base ?? '')?.[0];
 		let fields = data.c.filter((i) => i.type === 'property');
 		if (fields.some((i) => i.detail === type)) fields = fields.filter((i) => i.detail === type);
 		return { from: member.to - (member.text.match(/\w*$/)[0].length), options: fields.map((i) => option(i)), validFor: /^\w*$/ };

@@ -71,6 +71,8 @@ const set = r.result.options.find((o) => o.label === 'mogbus_device_set_value');
 check(typeof set.apply === 'function' && /double value/.test(set.detail), 'C: a function inserts its parameters and shows its prototype');
 r = complete('c', 'options.po|');
 check(r.labels.includes('port') && !r.labels.includes('mogbus_create'), 'C: struct fields after a dot');
+r = complete('c', 'mogbus_server_options_t opts[2];\nopts[0].po|');
+check(r.labels.includes('port') && !r.labels.includes('mogbus_create'), 'C: struct fields after an index');
 
 const CSRC = `#define LIMIT 10
 #define SQ(x) ((x) * (x))
