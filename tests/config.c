@@ -2971,3 +2971,130 @@ TEST(ConfigAtMostEightServers)
 	snprintf(text + n, sizeof(text) - n, "(device (unit-id 1) (servers \"s0\") (holding 0))");
 	ASSERT_EQ(!ts_load_config_text(text, &c, e, sizeof(e)) && strstr(e, "too many (server") != NULL);
 }
+
+#define CUSTOM_DEV "(device (unit-id 1) (holding 0 (static 10)) (holding 1 (static 20))"
+
+TEST(ConfigCustomFaultParsesEveryForm)
+{
+	config_t	config = load_ok(CUSTOM_DEV
+		" (fault (kind custom) (name \"a\") (every 3) (fire 2) (effect drop))"
+		" (fault (kind custom) (name \"b\") (percent 25) (function-codes 3 4) (address 0 9)"
+		"  (effect stale) (effect swap 0 1) (effect set 2 7) (effect delay-ms 50))"
+		" (fault (kind custom) (name \"c\") (schedule (step (after-ms 100) (count 2))) (effect drop))"
+		" (fault (kind drop) (percent 10)))");
+	const device_t*	dev = config.devices[0];
+
+	ASSERT_EQ(dev->custom_faults.count, 3);
+	ASSERT_EQ(strcmp(dev->custom_faults.faults[0].name, "a"), 0);
+	ASSERT_EQ(dev->custom_faults.faults[0].every, 3);
+	ASSERT_EQ(dev->custom_faults.faults[0].fire, 2);
+	ASSERT_EQ(dev->custom_faults.faults[0].effect_count, 1);
+	ASSERT_EQ(dev->custom_faults.faults[1].percent, 25);
+	ASSERT_EQ(dev->custom_faults.faults[1].fc_count, 2);
+	ASSERT_EQ(dev->custom_faults.faults[1].fcs[1], 4);
+	ASSERT_EQ(dev->custom_faults.faults[1].address_filter);
+	ASSERT_EQ(dev->custom_faults.faults[1].address_last, 9);
+	ASSERT_EQ(dev->custom_faults.faults[1].effect_count, 4);
+	ASSERT_EQ(dev->custom_faults.faults[1].effects[2].kind, FAULT_EFFECT_SET);
+	ASSERT_EQ(dev->custom_faults.faults[1].effects[2].b, 7);
+	ASSERT_EQ(dev->custom_faults.faults[2].schedule_count, 1);
+	ASSERT_EQ(dev->faults.present, FAULT_BIT(FAULT_DROP));
+}
+
+TEST(ConfigCustomFaultErrors)
+{
+	static const struct cfg_case cases[] = {
+		{ CUSTOM_DEV " (fault (kind custom) (effect drop)))", "missing required option (name" },
+		{ CUSTOM_DEV " (fault (kind custom) (name \"a\")))", "at least one effect" },
+		{ CUSTOM_DEV " (fault (kind custom) (name \"a b\") (effect drop)))", "may only contain" },
+		{ CUSTOM_DEV " (fault (kind custom) (name \"\") (effect drop)))", "must not be empty" },
+		{ CUSTOM_DEV " (fault (kind custom) (name \"0123456789012345678901234567890123\") (effect drop)))",
+		  "at most 31 characters" },
+		{ CUSTOM_DEV " (fault (kind custom) (name 3) (effect drop)))", "expected text" },
+		{ CUSTOM_DEV " (fault (kind custom) (name \"a\") (effect drop))"
+		  " (fault (kind custom) (name \"a\") (effect drop)))", "already has a custom fault named 'a'" },
+		{ CUSTOM_DEV " (fault (kind custom) (name \"a\") (effect drop)) (fault (kind custom) (name \"b\") (effect drop))"
+		  " (fault (kind custom) (name \"c\") (effect drop)) (fault (kind custom) (name \"d\") (effect drop))"
+		  " (fault (kind custom) (name \"e\") (effect drop)))", "at most 4 custom faults" },
+		{ CUSTOM_DEV " (fault (kind custom) (name \"a\") (effect drop) (effect drop) (effect drop) (effect drop)"
+		  " (effect drop)))", "at most 4 effects" },
+		{ CUSTOM_DEV " (fault (kind custom) (name \"a\") (delay-ms 5) (effect drop)))", "not valid for kind custom" },
+		{ CUSTOM_DEV " (fault (kind custom) (name \"a\") (code 5) (effect drop)))", "not valid for kind custom" },
+		{ CUSTOM_DEV " (fault (kind custom) (name \"a\") (mode pdu) (effect drop)))", "not valid for kind custom" },
+		{ CUSTOM_DEV " (fault (kind drop) (name \"a\")))", "name is only valid for kind custom" },
+		{ CUSTOM_DEV " (fault (kind drop) (every 3)))", "every is only valid for kind custom" },
+		{ CUSTOM_DEV " (fault (kind drop) (fire 1)))", "fire is only valid for kind custom" },
+		{ CUSTOM_DEV " (fault (kind delay) (delay-ms 5) (function-codes 3)))",
+		  "function-codes is only valid for kind custom" },
+		{ CUSTOM_DEV " (fault (kind drop) (address 0 1)))", "address is only valid for kind custom" },
+		{ CUSTOM_DEV " (fault (kind drop) (effect drop)))", "effect is only valid for kind custom" },
+		{ CUSTOM_DEV " (fault (kind custom) (name \"a\") (percent 5) (every 3) (effect drop)))",
+		  "percent cannot be combined with every" },
+		{ CUSTOM_DEV " (fault (kind custom) (name \"a\") (percent 5) (schedule (step (after-ms 1) (count 1)))"
+		  " (effect drop)))", "percent cannot be combined with schedule" },
+		{ CUSTOM_DEV " (fault (kind custom) (name \"a\") (every 3) (schedule (step (after-ms 1) (count 1)))"
+		  " (effect drop)))", "every cannot be combined with schedule" },
+		{ CUSTOM_DEV " (fault (kind custom) (name \"a\") (fire 1) (effect drop)))", "fire needs (every N)" },
+		{ CUSTOM_DEV " (fault (kind custom) (name \"a\") (every 1) (effect drop)))", "between 2 and 65535" },
+		{ CUSTOM_DEV " (fault (kind custom) (name \"a\") (every 3) (fire 3) (effect drop)))", "fire must be 1 to every-1" },
+		{ CUSTOM_DEV " (fault (kind custom) (name \"a\") (percent 101) (effect drop)))", "between 0 and 100" },
+		{ CUSTOM_DEV " (fault (kind custom) (name \"a\") (function-codes) (effect drop)))", "at least one function code" },
+		{ CUSTOM_DEV " (fault (kind custom) (name \"a\") (function-codes 0) (effect drop)))", "between 1 and 127" },
+		{ CUSTOM_DEV " (fault (kind custom) (name \"a\") (function-codes 1 2 3 4 5 6 7 8 9) (effect drop)))",
+		  "at most 8 values" },
+		{ CUSTOM_DEV " (fault (kind custom) (name \"a\") (address 5) (effect drop)))", "expected (address FIRST LAST)" },
+		{ CUSTOM_DEV " (fault (kind custom) (name \"a\") (address 9 2) (effect drop)))", "must not be reversed" },
+		{ CUSTOM_DEV " (fault (kind custom) (name \"a\") (address 0 70000) (effect drop)))", "between 0 and 65535" },
+		{ CUSTOM_DEV " (fault (kind custom) (name \"a\") (effect bogus)))", "unknown effect 'bogus'" },
+		{ CUSTOM_DEV " (fault (kind custom) (name \"a\") (effect)))", "expected (effect NAME" },
+		{ CUSTOM_DEV " (fault (kind custom) (name \"a\") (effect swap 1)))", "effect swap takes 2 values" },
+		{ CUSTOM_DEV " (fault (kind custom) (name \"a\") (effect drop 1)))", "effect drop takes 0 values" },
+		{ CUSTOM_DEV " (fault (kind custom) (name \"a\") (effect swap 1 1)))", "two different addresses" },
+		{ CUSTOM_DEV " (fault (kind custom) (name \"a\") (effect set 1 70000)))", "value must be 0-65535" },
+		{ CUSTOM_DEV " (fault (kind custom) (name \"a\") (effect delay-ms 0)))", "delay-ms must be 1-60000" },
+		{ CUSTOM_DEV " (fault (kind custom) (name \"a\") (effect exception 9)))", "reserved" },
+		{ CUSTOM_DEV " (fault (kind custom) (name \"a\") (effect exception 12)))", "exception code must be 1-11" },
+		{ CUSTOM_DEV " (fault (kind custom) (name \"a\") (effect swap x y)))", "expected whole numbers" },
+		{ CUSTOM_DEV " (fault (kind custom) (name \"a\") (frob 1) (effect drop)))", "unknown option 'frob'" },
+		{ CUSTOM_DEV " (machine m (initial idle) (state idle (fault (kind custom) (name \"a\") (effect drop)))))",
+		  "custom faults are only valid in a device" },
+	};
+
+	run_mode_cases(NULL, cases, ARRAY_COUNT(cases));
+}
+
+TEST(ConfigCustomFaultFiresThroughARequest)
+{
+	config_t	config = load_ok(CUSTOM_DEV
+		" (fault (kind custom) (name \"swap\") (function-codes 3) (effect swap 0 1)))");
+	device_t*	dev = config.devices[0];
+	rng_t		rng;
+	u8		req[5] = { 3, 0, 0, 0, 2 };
+	u8		resp[MODBUS_MAX_PDU];
+	fault_decision_t decision;
+
+	rng_seed(&rng, 1);
+	ASSERT_EQ(modbus_handle_request(dev, &rng, 0, req, sizeof(req), resp, &decision), 6);
+	ASSERT_EQ(decision.custom_fired, 1);
+	ASSERT_EQ(resp[3], 20);
+	ASSERT_EQ(resp[5], 10);
+}
+
+TEST(ConfigCustomFaultEveryFireDropsTheRightRequests)
+{
+	config_t	config = load_ok(CUSTOM_DEV " (fault (kind custom) (name \"third\") (every 3) (fire 2) (effect drop)))");
+	device_t*	dev = config.devices[0];
+	rng_t		rng;
+	u8		req[5] = { 3, 0, 0, 0, 1 };
+	u8		resp[MODBUS_MAX_PDU];
+	fault_decision_t decision;
+	bool		dropped[6];
+
+	rng_seed(&rng, 1);
+	for (u32 i = 0; i < 6; i++)
+	{
+		(void)modbus_handle_request(dev, &rng, 0, req, sizeof(req), resp, &decision);
+		dropped[i] = decision.drop;
+	}
+	ASSERT_EQ(dropped[0] && dropped[1] && !dropped[2] && dropped[3] && dropped[4] && !dropped[5]);
+}

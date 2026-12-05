@@ -1190,7 +1190,7 @@ parse_state(compile_t* c, s7_pointer form)
 
 		if (is_head(handler_form, "fault"))
 		{
-			if (!config_parse_fault(c->ctx, handler_form, &state->faults, owner))
+			if (!config_parse_fault(c->ctx, handler_form, &state->faults, NULL, owner))
 				return false;
 			continue;
 		}
