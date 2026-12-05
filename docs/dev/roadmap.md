@@ -13,10 +13,9 @@ outstanding work is listed here. When an item is done, document it there and rem
 
 - Windows (see [Windows build](architecture.md#windows-build) for what exists). Why: many PLC and SCADA engineers
   work on Windows. Remaining:
-  - COM ports: a COM-port wait of its own (`os_wait` is now a bare `poll`/`WSAPoll` over sockets, so
-    this needs a separate wrapper again: overlapped COM I/O plus `WaitForMultipleObjects`, comm events) and `DCB`/`COMMTIMEOUTS` setup in `os_serial_win32.c`; there is no PTY on Windows, so
-    tests would use a com0com pair.
-  - Native COM tests with com0com on `windows-latest` (needs the COM-port wait above).
+  - COM port tests: a suite with a server and a client on the two ends of a null-modem pair, run in
+    CI under Wine (two bridged PTYs linked as COM ports) and natively with a com0com pair on
+    `windows-latest`; there is no PTY on Windows.
   - OpenSSL (or Schannel) for TLS.
 - Transparent gateway: a device whose tables are served by a real remote Modbus device for every
   function code, without a statement per point (remotes forward single coils and registers from
