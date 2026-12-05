@@ -245,7 +245,7 @@ TEST_SRCS   := $(filter-out tests/actions.c tests/config.c tests/remote.c tests/
 endif
 # These need a PTY or termios (no PTY exists on Windows); everything else builds for Windows through
 # tests/tests_utils/test_support_win32.c and the POSIX name shims in tests/tests_utils/compat/ (docs/dev/architecture.md).
-TESTS_POSIX_ONLY = tests/remote.c tests/ascii_cli.c tests/rtu_cli.c tests/rtu_server.c tests/serial.c
+TESTS_POSIX_ONLY = tests/remote.c tests/ascii_cli.c tests/rtu_cli.c tests/rtu_server.c tests/serial.c tests/serial_rs485.c
 ifeq ($(PLATFORM),win32)
 TEST_SRCS   := $(filter-out $(TESTS_POSIX_ONLY),$(TEST_SRCS))
 endif

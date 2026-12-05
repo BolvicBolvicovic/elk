@@ -22,6 +22,7 @@
  */
 typedef int os_serial_t;
 typedef enum parity_t parity_t;
+typedef struct os_rs485_t os_rs485_t;
 
 /** @brief Invalid serial handle. */
 enum
@@ -37,6 +38,15 @@ enum parity_t
 	PARITY_ODD,
 	PARITY_MARK,
 	PARITY_SPACE,
+};
+
+/** @brief Driver-side RS-485 settings: the kernel (or driver) toggles RTS around each transmission. */
+struct os_rs485_t
+{
+	bool	enabled;
+	bool	rts_active_low;		/**< false: RTS asserted while sending; true: asserted after */
+	u32	delay_before_ms;	/**< RTS to first bit */
+	u32	delay_after_ms;		/**< last bit to RTS release */
 };
 
 /** @brief False where serial devices are not implemented (the wasm build). */
@@ -84,6 +94,39 @@ os_serial_t	os_serial_open(bool pty, const char* label, const char* path, u32 ba
  * many USB adapters); the caller carries on with the driver's own latency.
  */
 bool		os_serial_low_latency(os_serial_t fd);
+
+/**
+ * @brief Switches the driver's RS-485 mode (Linux `TIOCSRS485`; Windows `RTS_CONTROL_TOGGLE`).
+ *
+ * Returns false when the handle is not a serial port or the driver refuses; errno is left for
+ * the os_error.h classifiers. On Linux a PTY fails with ENOTTY, as do many USB adapters
+ * (a driver without RS-485 support). Windows toggle mode has no delays and no inverted
+ * polarity, so nonzero delays or rts_active_low fail there; wasm always fails.
+ */
+bool		os_serial_rs485(os_serial_t fd, const os_rs485_t* rs);
+
+/**
+ * @brief Drives the RTS line by hand (asserted = logic "on"); polarity is the caller's business.
+ *
+ * Returns false when the handle has no modem lines: a PTY fails with ENOTTY on Linux.
+ */
+bool		os_serial_set_rts(os_serial_t fd, bool asserted);
+
+/**
+ * @brief Bytes written but not yet on the wire, or -1 when unsupported or failing.
+ *
+ * On Linux this is `TIOCOUTQ` and, when that is 0, 1 while the UART shift register is still
+ * busy (`TIOCSERGETLSR`, where the driver has it). A PTY answers its queue length (0 when empty).
+ * On Windows it is the driver's output queue (`cbOutQue`) only.
+ */
+s64		os_serial_tx_pending(os_serial_t fd);
+
+/**
+ * @brief Blocks until the output is transmitted (`tcdrain`, `FlushFileBuffers`).
+ *
+ * Returns false on error or where unsupported. Only for callers that may block.
+ */
+bool		os_serial_drain(os_serial_t fd);
 
 /** @brief Reads up to len bytes: bytes read, 0 at end of stream, -1 on error (see os_retry()). */
 s64		os_serial_read(os_serial_t fd, void* buf, u32 len);

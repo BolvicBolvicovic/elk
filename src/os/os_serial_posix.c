@@ -385,6 +385,79 @@ os_serial_low_latency(os_serial_t fd)
 #endif
 }
 
+bool
+os_serial_rs485(os_serial_t fd, const os_rs485_t* rs)
+{
+#if defined(__linux__) && defined(TIOCSRS485)
+	struct serial_rs485	conf = { 0 };
+
+	if (rs->enabled)
+	{
+		conf.flags = SER_RS485_ENABLED |
+			     (rs->rts_active_low ? SER_RS485_RTS_AFTER_SEND : SER_RS485_RTS_ON_SEND);
+		conf.delay_rts_before_send = rs->delay_before_ms;
+		conf.delay_rts_after_send  = rs->delay_after_ms;
+	}
+	return ioctl(fd, TIOCSRS485, &conf) == 0;
+#else
+	(void)fd;
+	(void)rs;
+	return false;
+#endif
+}
+
+bool
+os_serial_set_rts(os_serial_t fd, bool asserted)
+{
+#if defined(TIOCMBIS) && defined(TIOCMBIC)
+	int bits = TIOCM_RTS;
+
+	return ioctl(fd, asserted ? TIOCMBIS : TIOCMBIC, &bits) == 0;
+#else
+	(void)fd;
+	(void)asserted;
+	return false;
+#endif
+}
+
+s64
+os_serial_tx_pending(os_serial_t fd)
+{
+#ifdef TIOCOUTQ
+	int queued = 0;
+
+	if (ioctl(fd, TIOCOUTQ, &queued) != 0)
+		return -1;
+	if (queued > 0)
+		return queued;
+#if defined(TIOCSERGETLSR) && defined(TIOCSER_TEMT)
+	{
+		int lsr = 0;
+
+		if (ioctl(fd, TIOCSERGETLSR, &lsr) == 0 &&
+		    !(lsr & TIOCSER_TEMT))
+			return 1;
+	}
+#endif
+	return 0;
+#else
+	(void)fd;
+	return -1;
+#endif
+}
+
+bool
+os_serial_drain(os_serial_t fd)
+{
+	int r;
+
+	do
+		r = tcdrain(fd);
+	while (r != 0 &&
+	       errno == EINTR);
+	return r == 0;
+}
+
 s64
 os_serial_read(os_serial_t fd, void* buf, u32 len)
 {

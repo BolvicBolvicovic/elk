@@ -387,6 +387,57 @@ os_serial_low_latency(os_serial_t fd)
 	return false;
 }
 
+bool
+os_serial_rs485(os_serial_t fd, const os_rs485_t* rs)
+{
+	com_port_t*	port = port_get((uintptr_t)fd);
+	DCB		dcb  = { .DCBlength = sizeof(DCB) };
+
+	if (!port)
+		return false;
+	/* Toggle mode raises RTS while the driver sends and cannot delay or invert it. */
+	if (rs->enabled &&
+	    (rs->rts_active_low ||
+	     rs->delay_before_ms ||
+	     rs->delay_after_ms))
+		return false;
+	if (!GetCommState(port->handle, &dcb))
+		return false;
+	dcb.fRtsControl = rs->enabled ? RTS_CONTROL_TOGGLE : RTS_CONTROL_DISABLE;
+	return SetCommState(port->handle, &dcb) != 0;
+}
+
+bool
+os_serial_set_rts(os_serial_t fd, bool asserted)
+{
+	com_port_t* port = port_get((uintptr_t)fd);
+
+	return port &&
+	       EscapeCommFunction(port->handle, asserted ? SETRTS : CLRRTS) != 0;
+}
+
+s64
+os_serial_tx_pending(os_serial_t fd)
+{
+	com_port_t*	port   = port_get((uintptr_t)fd);
+	COMSTAT		stat   = { 0 };
+	DWORD		errors = 0;
+
+	if (!port ||
+	    !ClearCommError(port->handle, &errors, &stat))
+		return -1;
+	return stat.cbOutQue;
+}
+
+bool
+os_serial_drain(os_serial_t fd)
+{
+	com_port_t* port = port_get((uintptr_t)fd);
+
+	return port &&
+	       FlushFileBuffers(port->handle) != 0;
+}
+
 s64
 os_serial_read(os_serial_t fd, void* buf, u32 len)
 {

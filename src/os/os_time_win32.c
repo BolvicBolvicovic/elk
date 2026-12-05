@@ -34,6 +34,17 @@ os_now_us(void)
 	return ticks_scaled(1000000);
 }
 
+void
+os_sleep_us(u32 us)
+{
+	u64 end = os_now_us() + us;
+
+	if (us >= 1000)
+		Sleep(us / 1000);
+	while (os_now_us() < end)
+		;
+}
+
 s64
 os_wall_ms(void)
 {

@@ -70,6 +70,36 @@ os_serial_low_latency(os_serial_t fd)
 	return false;
 }
 
+bool
+os_serial_rs485(os_serial_t fd, const os_rs485_t* rs)
+{
+	(void)fd;
+	(void)rs;
+	return false;
+}
+
+bool
+os_serial_set_rts(os_serial_t fd, bool asserted)
+{
+	(void)fd;
+	(void)asserted;
+	return false;
+}
+
+s64
+os_serial_tx_pending(os_serial_t fd)
+{
+	(void)fd;
+	return -1;
+}
+
+bool
+os_serial_drain(os_serial_t fd)
+{
+	(void)fd;
+	return false;
+}
+
 s64
 os_serial_read(os_serial_t fd, void* buf, u32 len)
 {
