@@ -595,9 +595,10 @@ serial adapters through usbipd-win).
   cross-build check (`tools/win32_check.sh`: unit tests under Wine, `mogbus.exe` in every mode with the native
   `--health`, `modbus_probe.py` and pymodbus, with `WITH_TLS=0`), it needs no Windows runner and it is what to run locally
   without Windows. Both are gated by the `changes` job like the other build jobs.
-- Release: `make PLATFORM=win32 CROSS= WITH_TLS=0 dist` writes `dist/mogbus-<version>-windows-x86_64.zip`
+- Release: `make PLATFORM=win32 CROSS= WITH_TLS=1 dist` writes `dist/mogbus-<version>-windows-x86_64.zip`
   (`tools/make_zip.py`: sorted entries, `SOURCE_DATE_EPOCH` timestamps, fixed modes; PE links use
-  `--no-insert-timestamp`), the SBOM (`tools/gen_sbom.sh` reads PE imports with `objdump -p`) and `SHA256SUMS`; see [Releases](release.md).
+  `--no-insert-timestamp`), the SBOM (`tools/gen_sbom.sh` reads PE imports with `objdump -p` and lists
+  the statically linked OpenSSL as a package) and `SHA256SUMS`; `windows-native` builds it on every run; see [Releases](release.md).
 
 ## Roadmap
 

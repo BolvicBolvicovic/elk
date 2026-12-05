@@ -1,6 +1,6 @@
 # Native Windows build (experimental)
 
-A native `mogbus.exe` that runs the network modes and serial COM ports without WSL2 or Docker, and `mogbus.dll` for embedding it from C or Python. It is experimental: the network modes and TLS are tested on Windows, COM ports under Wine. The release zip is built without TLS for now; build from source with OpenSSL when you need it.
+A native `mogbus.exe` that runs the network modes and serial COM ports without WSL2 or Docker, and `mogbus.dll` for embedding it from C or Python. It is experimental: the network modes and TLS are tested on Windows, COM ports under Wine.
 
 ## Download
 
@@ -8,11 +8,16 @@ The release assets include `mogbus-<version>-windows-x86_64.zip` (with a `.spdx.
 
 | Path | Content |
 |---|---|
-| `bin/mogbus.exe`, `bin/mogbus.dll` | the simulator (static, no MinGW DLLs needed) and the shared library |
+| `bin/mogbus.exe`, `bin/mogbus.dll` | the simulator and the shared library, both with TLS (OpenSSL linked in, no MinGW or OpenSSL DLLs needed) |
 | `lib/libmogbus.dll.a`, `lib/libmogbus.a` | import library for `mogbus.dll` and the static library (MinGW-w64) |
 | `include/mogbus.h` | the C API |
 | `profiles/`, `docs/` | example configs and these pages |
 | `README.md`, `LICENSE`, `NOTICE.md` | |
+| `licenses/openssl/LICENSE.txt` | OpenSSL's licence (Apache-2.0) |
+
+The static library does not contain OpenSSL: a program that links `lib/libmogbus.a` also links
+OpenSSL itself (`pkg-config --static --libs openssl` gives the libraries).
+`mogbus.dll` needs nothing besides Windows.
 
 The Python package finds `mogbus.dll` next to its sources or through `MOGBUS_LIB`.
 
@@ -39,7 +44,7 @@ Windows 10 or later (or Wine).
 |---|---|
 | `tcp`, `udp`, `rtu-tcp`, `rtu-udp`, `ascii-tcp`, `ascii-udp` | yes |
 | `(http ...)` endpoint, `--health`, config checks, the C library | yes |
-| TLS (`(tls ...)`, TLS clients and remotes) | yes, in a build with OpenSSL (`WITH_TLS=1`); the release zip has no TLS yet and rejects `(tls ...)` |
+| TLS (`(tls ...)`, TLS clients and remotes) | yes (the release zip, or a build with OpenSSL: `WITH_TLS=1`) |
 | Serial ports (`rtu-device`, `ascii-device`, serial client modes and remotes) | yes, with `(path "COM3")`; see [Serial ports](#serial-ports) |
 | PTY modes (`rtu-pty`, `ascii-pty`) | no: PTYs do not exist on Windows (`RTU PTY mode is not available on Windows`) |
 | `rtu-fd`, `ascii-fd` (embedding) | no: rejected with `fd mode is not supported on this platform` |

@@ -261,6 +261,13 @@ jobs:
       - name: Python package tests and examples
         run: make PLATFORM=win32 CROSS= WITH_TLS=1 PYTHON=python python-tests python-examples
 
+      # The release zip as release.yml builds it (OpenSSL licence found, SBOM lists the static OpenSSL).
+      - name: Release zip and SBOM
+        run: |
+          SOURCE_DATE_EPOCH=1700000000 make PLATFORM=win32 CROSS= WITH_TLS=1 PYTHON=python dist
+          python -c "import sys, zipfile; n = zipfile.ZipFile(sys.argv[1]).namelist(); assert any(x.endswith('/licenses/openssl/LICENSE.txt') for x in n), n" dist/*.zip
+          grep -q '"SPDXRef-Package-openssl"' dist/*.spdx.json
+
       - name: pymodbus interoperability
         run: |
           python -m venv venv

@@ -20,8 +20,8 @@ A release is a tag `vX.Y.Z` whose version equals `MOGBUS_VERSION_MAJOR/MINOR/PAT
    `fuzz-artifacts` artifact and opens an issue titled "Release fuzzing found a crash" (or comments
    on the open one). Replay a reproducer with `build/fuzz/fuzz_NAME FILE` and fix it in the next
    release. This is the only long fuzz run (nothing is scheduled); run it locally with `make -j$(nproc) fuzz-run FUZZ_SECONDS=120`.
-5. The `build-windows` job (`windows-latest`, MSYS2 MinGW-w64) runs the Windows tests and
-   `make PLATFORM=win32 CROSS= WITH_TLS=0 dist`; its zip and SBOM join the same `SHA256SUMS`
+5. The `build-windows` job (`windows-latest`, MSYS2 MinGW-w64 and OpenSSL) runs the Windows tests and
+   `make PLATFORM=win32 CROSS= WITH_TLS=1 dist`; its zip and SBOM join the same `SHA256SUMS`
    and attestations.
 6. Dry run: start the workflow manually (`workflow_dispatch`); it builds, tests, fuzzes and uploads workflow
    artifacts only and publishes nothing.
@@ -57,15 +57,19 @@ and is omitted outside a git checkout (`GIT_REVISION=` also disables it). A tagg
 
 ## Windows zip
 
-`make PLATFORM=win32 CROSS= WITH_TLS=0 dist` (MSYS2 MinGW-w64 shell with Python; `BUILD=prod`,
-`WITH_CONFIG=1`, `WITH_TLS=0` required) writes `dist/mogbus-<version>-windows-x86_64.zip`, its
-`.spdx.json` and `dist/SHA256SUMS`. The zip has one top directory with `bin/` (`mogbus.exe`,
-`mogbus.dll`), `lib/` (`libmogbus.dll.a`, and `libmogbus.win32.a` renamed `libmogbus.a`), `include/mogbus.h`,
-`profiles/`, `docs/` (the user docs), `README.md`, `LICENSE` and `NOTICE.md`. It is reproducible for one
+`make PLATFORM=win32 CROSS= WITH_TLS=1 dist` (MSYS2 MinGW-w64 shell with Python, `mingw-w64-x86_64-openssl`
+and `pkgconf`; `BUILD=prod`, `WITH_CONFIG=1`, `WITH_TLS=1` required) writes
+`dist/mogbus-<version>-windows-x86_64.zip`, its `.spdx.json` and `dist/SHA256SUMS`. The zip has one top
+directory with `bin/` (`mogbus.exe`, `mogbus.dll`, OpenSSL linked into both), `lib/` (`libmogbus.dll.a`, and
+`libmogbus.win32.a` renamed `libmogbus.a`), `include/mogbus.h`, `profiles/`, `docs/` (the user docs),
+`licenses/openssl/LICENSE.txt`, `README.md`, `LICENSE` and `NOTICE.md`. OpenSSL's licence comes from
+`OPENSSL_LICENSE`, by default `<prefix>/share/licenses/openssl/LICENSE*` with the prefix from
+`pkg-config --variable=prefix openssl` (where MSYS2 installs it); `make dist` stops when it is missing. It is reproducible for one
 toolchain: `tools/make_zip.py` sorts the entries and fixes timestamps (`SOURCE_DATE_EPOCH`), modes and
 compression level (the bytes still depend on the zlib of the Python that writes it), and the PE links
 pass `--no-insert-timestamp`. The SBOM lists the imported system DLLs (`ws2_32.dll`, ...) instead of
-`DT_NEEDED` entries. Windows TLS is not shipped (the zip is a `WITH_TLS=0` build).
+`DT_NEEDED` entries, plus OpenSSL as a statically linked package (version from the toolchain's
+`pkg-config`, Apache-2.0; `gen_sbom.sh` refuses an OpenSSL older than 3.0, whose licence differs).
 
 ## Verifying a download
 
