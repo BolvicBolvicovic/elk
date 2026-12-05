@@ -585,13 +585,13 @@ fuzz-run: fuzz
 
 # WebAssembly build for the browser playground (Emscripten; see docs/dev/wasm.md). The OS layer is
 # the posix one except sockets and os_wait (an in-instance virtual network, src/os/os_socket_wasm.c)
-# and serial (the portable stub of os_serial_win32.c). Every MOGBUS_API function is exported.
+# and serial (the stub os_serial_wasm.c). Every MOGBUS_API function is exported.
 WASM_CC       ?= emcc
 WASM_DIR       = build/wasm
 WASM_SRCS      = $(filter-out $(SRC_DIR)/os/%_win32.c $(SRC_DIR)/os/os_socket_posix.c \
 		 $(SRC_DIR)/os/os_wait_posix.c $(SRC_DIR)/os/os_serial_posix.c $(SRC_DIR)/net/net_tls.c \
 		 $(SRC_DIR)/wasm/%,$(shell find $(SRC_DIR) -name '*.c' ! -name main.c | LC_ALL=C sort)) \
-		 $(SRC_DIR)/os/os_serial_win32.c $(wildcard $(SRC_DIR)/wasm/*.c)
+		 $(wildcard $(SRC_DIR)/wasm/*.c)
 WASM_OBJS      = $(patsubst %.c,$(WASM_DIR)/%.o,$(WASM_SRCS)) $(WASM_DIR)/third_party/s7/s7.o
 WASM_CFLAGS    = -std=gnu11 -O2 -Werror -Wextra -Wall -Wformat=2 -Wshadow -DWITH_TLS=0 -DWITH_CONFIG=1 \
 		 -I. -Isrc -Iinclude $(REPRO_FLAGS)

@@ -20,6 +20,12 @@ os_serial_supported(void)
 }
 
 bool
+os_serial_fd_supported(void)
+{
+	return false;
+}
+
+bool
 os_baud_is_standard(u32 baud)
 {
 	for (u32 i = 0; i < (u32)(sizeof(g_baud_table) / sizeof(g_baud_table[0])); i++)
