@@ -20,9 +20,34 @@ options.bind_address = "127.0.0.1";
 options.port = free_port();
 ```
 
-Every transport of the `mogbus` binary is a `mogbus_mode_t`: Modbus TCP (optionally TLS), RTU, ASCII, RTU-over-TCP, ASCII-over-TCP, and the UDP modes, plus PTY, serial-device and file-descriptor variants of RTU and ASCII. Clients and remotes use the same enum (the network modes, plus `MOGBUS_MODE_RTU_DEVICE` / `MOGBUS_MODE_ASCII_DEVICE` for a serial line), and @ref mogbus_mode_name "mogbus_mode_name()" gives the name a config uses for it, such as `rtu-tcp`. The serial device modes also read `rs485` (a @ref mogbus_rs485_options_t "mogbus_rs485_options_t": `mode`, `rts_active_low`, `rts_delay_before_us`, `rts_delay_after_us`; RS-485 direction control by the driver, see [RS-485](../transports/transport-rtu.md#rs-485)): `mogbus_server_check()` refuses `rs485.mode` in any other mode with `MOGBUS_ERR_INVALID`, and a driver without RS-485 support makes `mogbus_server_create()` fail with `MOGBUS_ERR_SERIAL`. Which fields a mode reads is listed on @ref mogbus_server_options_t "the options struct"; fields a mode does not use are ignored. Strings you pass are copied. TCP-family and UDP listeners bind to loopback unless you set `bind_address` to `0.0.0.0` on purpose. `bind_address` (and `http_bind_address`) is an IP address or a host name: a name is resolved with `getaddrinfo` when the server is created or checked (`mogbus_server_check`), IPv4 addresses first, and the first address that binds is used; a name that does not resolve fails with `MOGBUS_ERR_INVALID` (`bind address 'NAME' is not an IP address and does not resolve to one`). Resolution blocks the calling thread for as long as the system resolver takes.
+Every transport of the `mogbus` binary is a `mogbus_mode_t`: Modbus TCP (optionally TLS), RTU, ASCII, RTU-over-TCP, ASCII-over-TCP, and the UDP modes, plus PTY, serial-device and file-descriptor variants of RTU and ASCII. Clients and remotes use the same enum (the network modes, plus `MOGBUS_MODE_RTU_DEVICE` / `MOGBUS_MODE_ASCII_DEVICE` for a serial line), and @ref mogbus_mode_name "mogbus_mode_name()" gives the name a config uses for it, such as `rtu-tcp`. The serial device modes also read `rs485` (a @ref mogbus_rs485_options_t "mogbus_rs485_options_t": `mode`, `rts_active_low`, `rts_delay_before_us`, `rts_delay_after_us`, `set_rts`, `set_rts_user`; RS-485 direction control by the driver or by mogbus, see [RS-485](../transports/transport-rtu.md#rs-485) and [below](#rs-485-from-code)): `mogbus_server_check()` refuses `rs485.mode` in any other mode with `MOGBUS_ERR_INVALID`, and a driver without RS-485 support makes `mogbus_server_create()` fail with `MOGBUS_ERR_SERIAL`. Which fields a mode reads is listed on @ref mogbus_server_options_t "the options struct"; fields a mode does not use are ignored. Strings you pass are copied. TCP-family and UDP listeners bind to loopback unless you set `bind_address` to `0.0.0.0` on purpose. `bind_address` (and `http_bind_address`) is an IP address or a host name: a name is resolved with `getaddrinfo` when the server is created or checked (`mogbus_server_check`), IPv4 addresses first, and the first address that binds is used; a name that does not resolve fails with `MOGBUS_ERR_INVALID` (`bind address 'NAME' is not an IP address and does not resolve to one`). Resolution blocks the calling thread for as long as the system resolver takes.
 
 The `*_FD` modes take a byte-stream file descriptor you own (a socketpair or a PTY master), which makes a test harness possible without any network: one end is the simulator, the other the client under test. The library never closes it.
+
+### RS-485 from code
+
+`rs485.mode` is `MOGBUS_RS485_OFF`, `MOGBUS_RS485_KERNEL` (the driver toggles RTS) or `MOGBUS_RS485_RTS` (the server toggles RTS itself: assert, wait `rts_delay_before_us`, send, wait until the last bit has left the UART, wait `rts_delay_after_us`, release; the delays are exact microseconds and no new request is handled before the release). With `MOGBUS_RS485_RTS` you can set `rs485.set_rts`, a @ref mogbus_rts_fn "mogbus_rts_fn", to drive a GPIO or another direction pin instead of the RTS modem line:
+
+```c
+static void
+set_direction(void* user, bool transmit)
+{
+	gpio_write(*(int*)user, transmit);
+}
+
+static int pin = 17;
+mogbus_server_options_t o = mogbus_server_options_defaults();
+
+o.mode                    = MOGBUS_MODE_RTU_DEVICE;
+o.path                    = "/dev/ttyAMA0";
+o.baud                    = 19200;
+o.rs485.mode              = MOGBUS_RS485_RTS;
+o.rs485.rts_delay_after_us = 300;
+o.rs485.set_rts           = set_direction;
+o.rs485.set_rts_user      = &pin;
+```
+
+The server calls it with `false` when the line opens and with `true` and `false` around every reply. The argument is the logical state (`true` enables the transmitter); `rts_active_low` is not applied to it. The callback runs inside @ref mogbus_server_step "mogbus_server_step()" with the context lock held, so it must return quickly and must not call mogbus functions on that context. `set_rts` with another mode is `MOGBUS_ERR_INVALID`. Without a callback the RTS modem line is used, and a port without one (a PTY) makes @ref mogbus_server_create "mogbus_server_create()" fail with `MOGBUS_ERR_SERIAL`.
 
 If you loaded a config (see [devices and points](library-device.md#building-the-device-from-a-config-file)), @ref mogbus_config_server_options "mogbus_config_server_options()" gives you its `(server ...)` section as options, and @ref mogbus_server_create_from_config "mogbus_server_create_from_config()" creates the server from it directly. The tutorial program starts from the file's options when there is one, and lets `--port` override the port.
 

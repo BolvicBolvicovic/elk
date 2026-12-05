@@ -111,12 +111,31 @@ write_pending(rtu_server_t* server)
 {
 	s64	sent = 0;
 	u32	want;
+	bool	manual = serial_rts_on(&server->rts);
 	pending_response_t*	p = &server->framer.pending;
 
 	if (!p->active)
 		return true;
 	if (p->due_ms > os_now_ms())
 		return true;
+
+	if (manual)
+	{
+		/* RTS goes up before the first byte; the frame is written once the delay has passed and
+		 * the reply stays pending (no new request is handled) until RTS is released. */
+		if (p->sent < p->len &&
+		    server->rts.phase == RTS_IDLE)
+			serial_rts_begin(&server->rts);
+		if (serial_rts_advance(&server->rts) == RTS_IDLE)
+		{
+			pending_response_clear(p);
+			server->tx_start_us = 0;
+			return true;
+		}
+		if (p->sent >= p->len ||
+		    server->rts.phase != RTS_SEND)
+			return true;
+	}
 
 	want = p->len - p->sent;
 	if (server->pace_tx)
@@ -139,14 +158,22 @@ write_pending(rtu_server_t* server)
 	{
 		if (os_retry())
 			return true;
+		serial_rts_abort(&server->rts);
 		return false;
 	}
 
 	p->sent += (u32)sent;
 	if (p->sent >= p->len)
 	{
-		pending_response_clear(p);
 		server->tx_start_us = 0;
+		if (manual)
+		{
+			serial_rts_sent(&server->rts, p->len);
+			if (serial_rts_advance(&server->rts) == RTS_IDLE)
+				pending_response_clear(p);
+		}
+		else
+			pending_response_clear(p);
 	}
 	return true;
 }
@@ -174,6 +201,14 @@ rtu_build_poll(const rtu_server_t* server, os_wait_entry_t* pfd, int* timeout,
 		if (f->pending.due_ms > now_ms)
 		{
 			*timeout = (int)(f->pending.due_ms - now_ms);
+			return;
+		}
+		if (serial_rts_poll_ms(&server->rts) >= 0)
+		{
+			/* Turnaround in progress: wait for its deadline, or step now to spin the last stretch. */
+			*timeout = serial_rts_poll_ms(&server->rts);
+			if (*timeout == 0)
+				pfd->events |= OS_WAIT_OUT;
 			return;
 		}
 		if (server->pace_tx &&
@@ -351,6 +386,7 @@ rtu_server_init(rtu_server_t* server, const rtu_server_options_t* options)
 	rtu_server_init_ctx(server);
 	/* A real serial port already takes one character time per byte; anything else is paced here. */
 	server->pace_tx = server->ctx.char_timing && os_serial_baud(options->fd) == 0;
+	serial_rts_init(&server->rts, options->fd, &options->rs485, options->baud, options->char_bits);
 	rtu_log_startup(options, rtu_effective_gap_ms(options->frame_gap_ms, options->baud));
 	server->open = true;
 	return MOGBUS_OK;
@@ -362,6 +398,7 @@ rtu_server_close(rtu_server_t* server)
 	if (!server->open)
 		return;
 	server->open = false;
+	serial_rts_abort(&server->rts);
 	net_forward_cancel(&server->framer.forward);
 	LOG_INFO("RTU stopped");
 }

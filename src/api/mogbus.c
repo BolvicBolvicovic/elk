@@ -1638,7 +1638,7 @@ validate_options(mogbus_t* ctx, server_options_t* o, struct strings_t* st, devic
 	     o->mode != MOGBUS_MODE_ASCII_DEVICE))
 		return fail(ctx, MOGBUS_ERR_INVALID, "rs485 is only valid in the rtu-device and ascii-device modes");
 	if (!os_rs485_valid(&o->rs485))
-		return fail(ctx, MOGBUS_ERR_INVALID, "invalid RS-485 settings (rs485 off or kernel, RTS delays 0 to 100000 microseconds)");
+		return fail(ctx, MOGBUS_ERR_INVALID, "invalid RS-485 settings (rs485 off, kernel or rts, RTS delays 0 to 100000 microseconds, set_rts only with rts)");
 	if ((o->data_bits != 7 && o->data_bits != 8) ||
 	    (o->stop_bits != 1 && o->stop_bits != 2) ||
 	    (unsigned)o->parity > PARITY_SPACE)
@@ -1789,7 +1789,9 @@ create_server(mogbus_t* ctx, server_options_t o, mogbus_server_t** out)
 	case MOGBUS_OK: { } break;
 	case MOGBUS_ERR_SERIAL:
 	{
-		return fail(ctx, rc, o.rs485.mode != RS485_OFF ?
+		return fail(ctx, rc, o.rs485.mode == RS485_RTS ?
+			    "cannot open the serial device, or RS-485 RTS control was refused (see the log)" :
+			    o.rs485.mode != RS485_OFF ?
 			    "cannot open the serial device, or its driver refused RS-485 mode (see the log)" :
 			    "cannot open the serial device or PTY");
 	} break;
@@ -1820,7 +1822,7 @@ options_from_public(mogbus_t* ctx, const mogbus_server_options_t* in, server_opt
 	if (!in ||
 	    (unsigned)in->mode >= MODE_COUNT ||
 	    (unsigned)in->parity > MOGBUS_PARITY_SPACE ||
-	    (unsigned)in->rs485.mode > MOGBUS_RS485_KERNEL ||
+	    (unsigned)in->rs485.mode > MOGBUS_RS485_RTS ||
 	    (unsigned)in->tls_min_version > MOGBUS_TLS_1_3)
 	{
 		fail(ctx, MOGBUS_ERR_INVALID, "invalid mode, parity, RS-485 mode or TLS version");

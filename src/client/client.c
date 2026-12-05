@@ -22,6 +22,7 @@
 #include "os/os_wait.h"
 #include "util/log.h"
 #include "util/mode.h"
+#include "util/serial_rts.h"
 #include "vlib/arena.h"
 #include <stdarg.h>
 #include <stdio.h>
@@ -81,6 +82,7 @@ struct mogbus_client_t
 	os_socket_t	sock;
 	os_serial_t	ser;
 	os_serial_t	slave;		/* unused PTY slave of os_serial_open() */
+	serial_rts_t	rts;		/* RS485_RTS turnaround of the open serial line */
 	bool		connected;
 	u16		tid;
 	u8		exception;
@@ -238,7 +240,7 @@ client_new(const client_options_t* options, client_t** out)
 	{
 		if (!os_rs485_valid(&options->rs485))
 		{
-			client_detached_errorf("invalid RS-485 settings (rs485 off or kernel, RTS delays 0 to 100000 us)");
+			client_detached_errorf("invalid RS-485 settings (rs485 off, kernel or rts, RTS delays 0 to 100000 us, set_rts only with rts)");
 			goto bad;
 		}
 		if (!options->path ||
@@ -325,7 +327,10 @@ disconnect(client_t* c)
 	if (os_socket_valid(c->sock))
 		os_socket_close(c->sock);
 	if (c->ser != OS_SERIAL_INVALID)
+	{
+		serial_rts_abort(&c->rts);
 		os_serial_close(c->ser);
+	}
 	if (c->slave != OS_SERIAL_INVALID)
 		os_serial_close(c->slave);
 	c->sock      = OS_SOCKET_INVALID;
@@ -442,16 +447,23 @@ step_connect(client_t* c)
 				return fail(c, MOGBUS_ERR_IO, "cannot open serial device '%s'", c->path);
 			if (c->o.rs485.mode != RS485_OFF)
 			{
-				if (!os_serial_rs485(c->ser, &c->o.rs485))
+				bool manual = c->o.rs485.mode == RS485_RTS;
+
+				if (!(manual ? serial_rts_open(c->ser, &c->o.rs485) :
+					       os_serial_rs485(c->ser, &c->o.rs485)))
 				{
-					mogbus_result_t rc = fail(c, MOGBUS_ERR_IO, "RS-485 mode refused by %s: %s",
-								  c->path, os_last_error_text());
+					mogbus_result_t rc = fail(c, MOGBUS_ERR_IO, "RS-485 %s refused by %s: %s",
+								  manual ? "RTS control" : "mode", c->path,
+								  os_last_error_text());
 
 					os_serial_close(c->ser);
 					c->ser = OS_SERIAL_INVALID;
 					return rc;
 				}
 			}
+			serial_rts_init(&c->rts, c->ser, &c->o.rs485,
+					c->o.baud ? c->o.baud : os_serial_baud(c->ser),
+					serial_char_bits(c->o.data_bits, c->o.parity, c->o.stop_bits));
 			c->connected = true;
 			c->op        = OP_SEND;
 			return MOGBUS_PENDING;
@@ -579,7 +591,19 @@ client_wait_entry(const client_t* c, os_wait_entry_t* entry, u64* deadline_ms)
 		return true;
 	} break;
 	case OP_HANDSHAKE: { events = net_tls_conn_poll_events(c->tls); } break;
-	case OP_SEND: { events = wait_events(c, OS_WAIT_OUT); } break;
+	case OP_SEND:
+	{
+		int turnaround = serial_rts_poll_ms(&c->rts);
+
+		if (turnaround >= 0)
+		{
+			/* RTS is up: no descriptor to wait for, only the deadline of the turnaround. */
+			*entry = (os_wait_entry_t){ .fd = OS_SOCKET_INVALID };
+			*deadline_ms = turnaround ? os_now_ms() + (u64)turnaround : 0;
+			return true;
+		}
+		events = wait_events(c, OS_WAIT_OUT);
+	} break;
 	case OP_RECV:
 	{
 		events = wait_events(c, OS_WAIT_IN);
@@ -809,10 +833,20 @@ step_exchange(client_t* c, u8* reply, u32 reply_cap, u32* reply_len)
 
 	while (c->op == OP_SEND)
 	{
-		s64 n;
+		bool	manual = serial_rts_on(&c->rts);
+		s64	n;
 
 		if (c->op_sent == c->op_frame_len)
 		{
+			if (manual)
+			{
+				if (c->rts.phase == RTS_SEND)
+					serial_rts_sent(&c->rts, c->op_frame_len);
+				if (serial_rts_advance(&c->rts) != RTS_IDLE)
+					return MOGBUS_PENDING;
+				/* The reply is awaited from the moment RTS is released. */
+				c->op_deadline = os_now_ms() + c->o.timeout_ms;
+			}
 			if (c->op_broadcast)
 			{
 				*reply_len = 0;
@@ -820,6 +854,16 @@ step_exchange(client_t* c, u8* reply, u32 reply_cap, u32* reply_len)
 			}
 			c->op = OP_RECV;
 			break;
+		}
+		if (manual)
+		{
+			if (c->rts.phase == RTS_IDLE)
+			{
+				serial_rts_begin(&c->rts);
+				c->op_deadline = os_now_ms() + c->o.timeout_ms;
+			}
+			if (serial_rts_advance(&c->rts) != RTS_SEND)
+				return MOGBUS_PENDING;
 		}
 		n = carrier_write(c, c->op_frame + c->op_sent, c->op_frame_len - c->op_sent);
 		if (n < 0 && would_block(c))
@@ -1017,6 +1061,7 @@ client_cancel(client_t* c)
 	 * connection. */
 	if (!is_datagram(c) && !is_serial(c))
 		disconnect(c);
+	serial_rts_abort(&c->rts);
 	c->op = OP_IDLE;
 }
 

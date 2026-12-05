@@ -46,24 +46,31 @@ enum rs485_t
 {
 	RS485_OFF,		/**< nothing: the adapter or the wiring handles the direction */
 	RS485_KERNEL,		/**< the serial driver toggles RTS around each transmission */
+	RS485_RTS,		/**< mogbus toggles RTS itself around each transmission (util/serial_rts.h) */
 };
+
+/** @brief User RTS callback: `transmit` is the logical state (true = the line sends), polarity is the callback's business. */
+typedef void (*os_rts_fn)(void* user, bool transmit);
 
 /** @brief RS-485 settings of a serial line; the one struct every layer passes along. */
 struct os_rs485_t
 {
 	rs485_t	mode;			/**< RS485_OFF disables the driver mode */
 	bool	rts_active_low;		/**< false: RTS asserted while sending; true: asserted while receiving */
-	u32	delay_before_us;	/**< 0 to 100000, RTS to first bit; the drivers take whole milliseconds, so it is rounded up */
-	u32	delay_after_us;		/**< 0 to 100000, last bit to RTS release; rounded up like the delay before */
+	u32	delay_before_us;	/**< 0 to 100000, RTS to first bit; RS485_KERNEL: the drivers take whole milliseconds, so it is rounded up; RS485_RTS: exact */
+	u32	delay_after_us;		/**< 0 to 100000, last bit to RTS release; like the delay before */
+	os_rts_fn set_rts;		/**< RS485_RTS only: replaces the RTS ioctl; rts_active_low is not applied to its argument */
+	void*	set_rts_user;		/**< first argument of set_rts */
 };
 
-/** @brief True when the mode is known and both delays are within 0 to 100000 us. */
+/** @brief True when the mode is known, both delays are within 0 to 100000 us and set_rts only goes with RS485_RTS. */
 static inline bool
 os_rs485_valid(const os_rs485_t* rs)
 {
-	return (unsigned)rs->mode <= RS485_KERNEL &&
+	return (unsigned)rs->mode <= RS485_RTS &&
 	       rs->delay_before_us <= 100000 &&
-	       rs->delay_after_us <= 100000;
+	       rs->delay_after_us <= 100000 &&
+	       (!rs->set_rts || rs->mode == RS485_RTS);
 }
 
 /** @brief False where serial devices are not implemented (the wasm build). */
@@ -118,7 +125,8 @@ bool		os_serial_low_latency(os_serial_t fd);
  * Returns false when the handle is not a serial port or the driver refuses; errno is left for
  * the os_error.h classifiers. On Linux a PTY fails with ENOTTY, as do many USB adapters
  * (a driver without RS-485 support). Windows toggle mode has no delays and no inverted
- * polarity, so nonzero delays or rts_active_low fail there; wasm always fails.
+ * polarity, so nonzero delays or rts_active_low fail there; wasm always fails. Any mode but
+ * RS485_KERNEL switches the driver mode off (RS485_RTS leaves RTS to the caller).
  */
 bool		os_serial_rs485(os_serial_t fd, const os_rs485_t* rs);
 

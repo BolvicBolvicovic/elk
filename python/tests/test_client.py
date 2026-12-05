@@ -230,6 +230,51 @@ class ClientTest(unittest.TestCase):
                 c.connect()
             self.assertEqual(cm.exception.status, Status.IO)
 
+    def test_rs485_rts_client(self):
+        calls = []
+        with self.assertRaises(MogbusError):  # a callback only goes with the rts mode
+            Client(mode="rtu-device", path="/dev/ttyUSB0",
+                   rs485=mogbus.Rs485Options("kernel", set_rts=calls.append))
+        with self.assertRaises(MogbusError):
+            Client(rs485=mogbus.Rs485Options("rts"))  # tcp is not a serial mode
+        Client(mode="rtu-device", path="/dev/ttyUSB0",
+               rs485=mogbus.Rs485Options("rts", rts_delay_before_us=500, set_rts=calls.append)).close()
+        self.assertEqual(calls, [])  # nothing is opened before the first call
+
+    @unittest.skipUnless(hasattr(os, "openpty"), "needs a PTY")
+    def test_rs485_rts_callback_brackets_a_request(self):
+        master, slave = os.openpty()
+        self.addCleanup(os.close, master)
+        self.addCleanup(os.close, slave)
+        events = []
+        received = bytearray()
+
+        def peer():
+            deadline = time.monotonic() + 3
+            while len(received) < 8 and time.monotonic() < deadline:
+                try:
+                    received.extend(os.read(master, 64))
+                except BlockingIOError:
+                    time.sleep(0.0005)
+
+        import fcntl
+        fcntl.fcntl(master, fcntl.F_SETFL, fcntl.fcntl(master, fcntl.F_GETFL) | os.O_NONBLOCK)
+        thread = threading.Thread(target=peer)
+        with Client(mode="rtu-device", path=os.ttyname(slave), baud=19200, timeout_ms=150,
+                    rs485=mogbus.Rs485Options("rts", rts_delay_before_us=3000, rts_delay_after_us=2000,
+                                              set_rts=lambda t: events.append((t, time.monotonic())))) as c:
+            c.connect()
+            self.assertEqual([e[0] for e in events], [False])
+            thread.start()
+            with self.assertRaises(MogbusError) as cm:  # nobody answers
+                c.read_holding_registers(0, 1)
+            thread.join()
+            self.assertEqual(cm.exception.status, Status.TIMEOUT)
+        self.assertEqual([e[0] for e in events], [False, True, False])
+        self.assertEqual(len(received), 8)
+        air = 8 * 10 / 19200
+        self.assertGreaterEqual(events[2][1] - events[1][1], 0.005 + air - 0.0005)
+
     def test_open_errors_and_closed_client(self):
         with self.assertRaisesRegex(MogbusError, "not an ip"):
             Client(host="not an ip")

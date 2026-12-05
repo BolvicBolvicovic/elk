@@ -34,6 +34,7 @@ main(void)
 	F(O, tls_ciphers_1_2); F(O, tls_ciphersuites_1_3); F(O, http_bind_address); F(O, http_port); F(O, http_control); F(O, http_ui); F(O, http_allowed_hosts); F(O, id); F(O, show_registers_ms); F(O, char_timing);
 	SIZE(RS);
 	F(RS, mode); F(RS, rts_active_low); F(RS, rts_delay_before_us); F(RS, rts_delay_after_us);
+	F(RS, set_rts); F(RS, set_rts_user);
 	F(O, rs485);
 
 	SIZE(P);

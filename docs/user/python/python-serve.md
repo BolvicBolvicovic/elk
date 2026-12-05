@@ -66,6 +66,27 @@ RTU timing at 19200 baud: RtuTiming(t35_us=2006, gap_ms=3)
 \ref mogbus::core::rtu_timing "rtu_timing()" tells the t3.5 and inter-frame gap a serial server would
 use at a baud rate. Machines and faults are written in config files.
 
+### RS-485
+
+A serial server (`mode="rtu-device"` or `"ascii-device"`) switches an RS-485 transceiver through
+`rs485=Rs485Options(...)`: `"kernel"` lets the driver toggle RTS, `"rts"` makes mogbus toggle it itself
+(assert, `rts_delay_before_us`, send, wait for the last bit, `rts_delay_after_us`, release; exact
+delays, no new request meanwhile). With `"rts"`, `set_rts` replaces the RTS line:
+
+```python
+def direction(transmit: bool) -> None:
+    gpio.write(17, transmit)   # True: enable the transmitter
+
+opts = mogbus.ServerOptions(mode="rtu-device", path="/dev/ttyAMA0", baud=19200,
+                            rs485=mogbus.Rs485Options("rts", rts_delay_after_us=300, set_rts=direction))
+```
+
+It is called with `False` when the port opens and with `True` and `False` around every reply, on the
+thread that steps the server and with the context lock held: it must return quickly and must not call
+the same \ref mogbus::core::Context "Context". An exception it raises is printed. The `Server` (or
+`Client`, or the context for a remote) keeps the callback alive. See
+[RS-485](../transports/transport-rtu.md#rs-485).
+
 ## See also
 
 - [Serving from C](../library/library-serve.md)

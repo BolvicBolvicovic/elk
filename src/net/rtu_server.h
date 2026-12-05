@@ -9,6 +9,7 @@
 #include "net/rtu_framer.h"
 #include "os/os_console.h"
 #include "util/rng.h"
+#include "util/serial_rts.h"
 #include "vlib/c_types.h"
 #include <stdbool.h>
 
@@ -38,6 +39,8 @@ struct rtu_server_options_t
 	bool		strict_t15;	/**< opt-in: discard partial frames on t1.5 gaps */
 	bool		char_timing;	/**< opt-in: character-level t1.5/t3.5 and line-rate replies; needs baud, supersedes strict_t15 */
 	bool		broadcast_execute; /**< opt-in: execute unit-0 requests on all devices */
+	os_rs485_t	rs485;		/**< only RS485_RTS is acted on here (the driver mode is set when the port opens) */
+	u32		char_bits;	/**< line bits per character (serial_char_bits()); with baud, the air time of a reply under RS485_RTS */
 	device_t**	devices;
 	u32		device_count;
 	net_obs_t*	obs;		/**< metrics, request logs, HTTP endpoint; NULL = none */
@@ -59,6 +62,7 @@ struct rtu_server_t
 	bool			open;
 	bool			pace_tx;	/**< replies leave one character time apart */
 	u64			tx_start_us;	/**< when the paced reply began; 0 = not started */
+	serial_rts_t		rts;		/**< RS485_RTS turnaround of the reply in flight */
 	os_stop_flag_t	stop;
 };
 

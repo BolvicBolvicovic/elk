@@ -9,6 +9,7 @@
 #include "net/net_common.h"
 #include "os/os_console.h"
 #include "util/rng.h"
+#include "util/serial_rts.h"
 #include "vlib/c_types.h"
 #include <stdbool.h>
 
@@ -22,12 +23,16 @@ typedef struct ascii_server_t ascii_server_t;
  *
  * The fd is borrowed (not closed by the server). It should be connected to a PTY, serial port,
  * socketpair, or similar bidirectional byte stream. ASCII framing is delimiter-based (CRLF),
- * so there is no baud, frame-gap, or t1.5 setting here.
+ * so there is no frame-gap or t1.5 setting here; baud and char_bits only date the end of a reply
+ * under RS485_RTS.
  */
 struct ascii_server_options_t
 {
 	int		fd;
 	u32		seed;
+	u32		baud;		/**< serial line speed, only for the air time of a reply under RS485_RTS; 0 = unknown */
+	os_rs485_t	rs485;		/**< only RS485_RTS is acted on here (the driver mode is set when the port opens) */
+	u32		char_bits;	/**< line bits per character (serial_char_bits()); with baud, the air time of a reply under RS485_RTS */
 	device_t**	devices;
 	u32		device_count;
 	net_obs_t*	obs;		/**< metrics, request logs, HTTP endpoint; NULL = none */
@@ -47,6 +52,7 @@ struct ascii_server_t
 	u32			rx_len;
 	u64			last_rx_ms;
 	pending_response_t	pending;
+	serial_rts_t		rts;		/**< RS485_RTS turnaround of the reply in flight */
 	net_forward_t		forward;	/**< the request a gateway device sent to its remote, if any; frames received meanwhile are ignored */
 	bool			read_closed;
 	bool			open;

@@ -258,27 +258,47 @@ class Rs485(enum.IntEnum):
     OFF = 0
     ## The serial driver toggles RTS around each transmission (Linux TIOCSRS485, Windows RTS toggle); fails if the driver has no RS-485 support.
     KERNEL = 1
+    ## Mogbus toggles RTS itself, or calls `Rs485Options.set_rts`: assert, wait the delay before, send, wait until the last bit has left the UART, wait the delay after, release.
+    RTS = 2
 
 
 @dataclass
 class Rs485Options:
     """@brief RS-485 direction control of a serial line (`rs485=` of ServerOptions, Client, AsyncClient and Context.add_remote).
-    @param mode An Rs485 or its name (`"off"`, `"kernel"`); only serial modes accept anything but off.
-    @param rts_active_low With the kernel mode: False asserts RTS while sending (the usual wiring), True while receiving; Windows supports only False.
-    @param rts_delay_before_us With the kernel mode: 0 to 100000, RTS to the first bit; the driver takes whole milliseconds, so it is rounded up; Windows supports only 0.
-    @param rts_delay_after_us With the kernel mode: 0 to 100000, last bit to RTS release; rounded up like the delay before; Windows supports only 0.
+    @param mode An Rs485 or its name (`"off"`, `"kernel"`, `"rts"`); only serial modes accept anything but off.
+    @param rts_active_low With the kernel and rts modes: False asserts RTS while sending (the usual wiring), True while receiving; Windows supports only False in the kernel mode.
+    @param rts_delay_before_us 0 to 100000, RTS to the first bit. The kernel mode rounds it up to whole milliseconds (Windows supports only 0); the rts mode is exact.
+    @param rts_delay_after_us 0 to 100000, last bit to RTS release; like the delay before.
+    @param set_rts With the rts mode only: `set_rts(transmit)` is called instead of driving the RTS line, with True to enable the transmitter and False to receive (`rts_active_low` is not applied to it). It runs inside the server or client step with the context lock held: it must return quickly and must not call into the same Context. An exception it raises is printed with its traceback. It is not reported back by `Server.options`.
     """
     mode: Union[str, int, Rs485] = Rs485.OFF
     rts_active_low: bool = False
     rts_delay_before_us: int = 0
     rts_delay_after_us: int = 0
+    set_rts: Optional[Callable[[bool], None]] = None
 
     def _to_c(self):
+        """Returns the C struct; the callback object it points to lives as long as this instance."""
         c = _lib.Rs485OptionsC()
         c.mode = int(_coerce(Rs485, self.mode, "rs485 mode"))
         c.rts_active_low = bool(self.rts_active_low)
         c.rts_delay_before_us = _u(self.rts_delay_before_us, "rts_delay_before_us", 1 << 32)
         c.rts_delay_after_us = _u(self.rts_delay_after_us, "rts_delay_after_us", 1 << 32)
+        if self.set_rts is not None:
+            if not callable(self.set_rts):
+                raise MogbusError(f"set_rts must be callable or None, got {self.set_rts!r}")
+            hook = self.set_rts
+            cached = getattr(self, "_rts_ref", None)
+            if cached is None or cached[0] is not hook:
+                def trampoline(_user, transmit):
+                    try:
+                        hook(bool(transmit))
+                    except BaseException:  # an exception must not unwind into C
+                        traceback.print_exc()
+
+                cached = (hook, _lib.RTS_FN(trampoline))
+                self._rts_ref = cached
+            c.set_rts = cached[1]
         return c
 
     @classmethod
@@ -1737,6 +1757,7 @@ class Server:
         self._serving = False  # a serve() coroutine drives this server
         self._waiter: Optional["_Waiter"] = None
         self._frame_ref = None  # the C callback object, alive while the frame hook is installed
+        self._rs485 = None  # the Rs485Options of serve(): owns the RTS callback
         self._connection_ref = None  # same for the connection hook
         self.last_step_result: Optional[int] = None
 
@@ -2147,6 +2168,7 @@ class Context:
         if not self._h:
             raise MogbusError("cannot create a context (memory cannot be mapped)")
         self._servers: List[Server] = []
+        self._remote_rs485: List[Rs485Options] = []  # own the RTS callbacks of the remotes
         self._devices: Dict[int, Device] = {}
         self._waiter: Optional[_Waiter] = None
         self._serving_all = False
@@ -2303,6 +2325,8 @@ class Context:
             code = lib.mogbus_context_add_remote(self._h, _text(name), ctypes.byref(c), _u(unit, "unit", 256))
             if code:
                 raise _fail(self._h, code, "cannot add the remote")
+            if rs485 is not None:
+                self._remote_rs485.append(rs485)  # keeps the RTS callback alive
             return self.remote(name)
 
     @property
@@ -2438,7 +2462,9 @@ class Context:
             out = ctypes.c_void_p()
             code = lib.mogbus_server_create(self._h, ctypes.byref(c), ctypes.byref(out))
             del keep
-            return self._new_server(code, out.value)
+            server = self._new_server(code, out.value)
+            server._rs485 = options.rs485  # keeps the RTS callback alive
+            return server
 
     def serve_config(self) -> Server:
         """@brief Creates a server from the `(server ...)` section of the loaded config.
@@ -2948,7 +2974,7 @@ class Client:
     @param tls_key_file PEM private key of `tls_cert_file`; None when the key is in that file.
     @param tls_server_name Name the server certificate must carry, also sent as SNI; `host` when None.
     @param tls_verify Check the server certificate (the default); False trusts anyone.
-    @param rs485 Serial modes: RS-485 direction control, an Rs485Options; None is off; other modes reject anything but mode off.
+    @param rs485 Serial modes: RS-485 direction control, an Rs485Options (its `set_rts` callback runs on the calling thread with the client's lock held); None is off; other modes reject anything but mode off.
     @throws MogbusError If the options are invalid (not an address or host name, a server-only mode, ...).
 
     `host` may be a name: it is resolved when the client connects, which blocks for as long as the
@@ -2969,6 +2995,7 @@ class Client:
                             stop_bits, byte_timeout_ms, tls, tls_ca_file, tls_cert_file, tls_key_file,
                             tls_server_name, tls_verify, rs485)
         self.unit = _u(unit, "unit", 256)
+        self._rs485 = rs485  # keeps the RTS callback alive
         out = ctypes.c_void_p()
         code = lib.mogbus_client_open(ctypes.byref(c), ctypes.byref(out))
         self._h = out.value

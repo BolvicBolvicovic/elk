@@ -368,7 +368,7 @@ bool
 form_opt_rs485(form_ctx_t* ctx, s7_pointer options, os_rs485_t* rs485)
 {
 	static const char* const modes[] = {
-		[RS485_OFF] = "off", [RS485_KERNEL] = "kernel",
+		[RS485_OFF] = "off", [RS485_KERNEL] = "kernel", [RS485_RTS] = "rts",
 	};
 	static const char* const polarity[] = { "high", "low" };
 	u32 mode = rs485->mode;

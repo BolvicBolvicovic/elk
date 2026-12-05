@@ -25,9 +25,9 @@ if (mogbus_client_open(&o, &c) != MOGBUS_OK)
 | Mode | Fields |
 |---|---|
 | `MOGBUS_MODE_TCP`, `UDP`, `RTU_TCP`, `RTU_UDP`, `ASCII_TCP`, `ASCII_UDP` | `host`, `port` |
-| `MOGBUS_MODE_RTU_DEVICE`, `ASCII_DEVICE` (a serial line) | `path`, `baud`, `data_bits`, `parity`, `stop_bits`, and for an RS-485 bus the `rs485` member (a @ref mogbus_rs485_options_t "mogbus_rs485_options_t": `mode`, `rts_active_low`, `rts_delay_before_us`, `rts_delay_after_us`) |
+| `MOGBUS_MODE_RTU_DEVICE`, `ASCII_DEVICE` (a serial line) | `path`, `baud`, `data_bits`, `parity`, `stop_bits`, and for an RS-485 bus the `rs485` member (a @ref mogbus_rs485_options_t "mogbus_rs485_options_t": `mode`, `rts_active_low`, `rts_delay_before_us`, `rts_delay_after_us`, `set_rts`, `set_rts_user`) |
 
-The other modes are for servers and are refused. `rs485.mode` is `MOGBUS_RS485_OFF` (the default) or `MOGBUS_RS485_KERNEL`, which asks the serial driver to toggle RTS around each transmission (see [RS-485](../transports/transport-rtu.md#rs-485)); any other mode with `rs485.mode` set is refused with `MOGBUS_ERR_INVALID`, and a driver that cannot do it fails the first call with `MOGBUS_ERR_IO` and a message naming the device. The delays are 0 to 100000 microseconds.
+The other modes are for servers and are refused. `rs485.mode` is `MOGBUS_RS485_OFF` (the default), `MOGBUS_RS485_KERNEL`, which asks the serial driver to toggle RTS around each transmission, or `MOGBUS_RS485_RTS`, where the client toggles RTS itself (see [RS-485](../transports/transport-rtu.md#rs-485)); any other mode with `rs485.mode` set is refused with `MOGBUS_ERR_INVALID`, and a driver that cannot do it fails the first call with `MOGBUS_ERR_IO` and a message naming the device. The delays are 0 to 100000 microseconds; in the `RTS` mode they are exact, and the reply timeout starts when RTS has been released, not when the request was written, so a slow baud rate does not eat it. `rs485.set_rts` (only with `MOGBUS_RS485_RTS`, `MOGBUS_ERR_INVALID` otherwise) replaces the RTS line, as described for [servers](library-serve.md#rs-485-from-code); the client calls it on the thread that makes the call (or steps the remote), and it must not block.
 
 ### Host names
 

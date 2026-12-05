@@ -246,21 +246,48 @@ static bool
 ascii_write_pending(ascii_server_t* server)
 {
 	pending_response_t*	p = &server->pending;
+	bool		manual = serial_rts_on(&server->rts);
 	s64		sent;
 
 	if (!p->active || p->due_ms > os_now_ms())
 		return true;
+
+	if (manual)
+	{
+		/* As in the RTU server: the reply stays pending until RTS is released. */
+		if (p->sent < p->len &&
+		    server->rts.phase == RTS_IDLE)
+			serial_rts_begin(&server->rts);
+		if (serial_rts_advance(&server->rts) == RTS_IDLE)
+		{
+			pending_response_clear(p);
+			return true;
+		}
+		if (p->sent >= p->len ||
+		    server->rts.phase != RTS_SEND)
+			return true;
+	}
 
 	sent = os_serial_write(server->options.fd, p->buf + p->sent, p->len - p->sent);
 	if (sent < 0)
 	{
 		if (os_retry())
 			return true;
+		serial_rts_abort(&server->rts);
 		return false;
 	}
 	p->sent += (u32)sent;
 	if (p->sent >= p->len)
-		pending_response_clear(p);
+	{
+		if (manual)
+		{
+			serial_rts_sent(&server->rts, p->len);
+			if (serial_rts_advance(&server->rts) == RTS_IDLE)
+				pending_response_clear(p);
+		}
+		else
+			pending_response_clear(p);
+	}
 	return true;
 }
 
@@ -281,13 +308,15 @@ ascii_build_poll(const ascii_server_t* server, os_wait_entry_t* pfd, int* timeou
 	}
 	if (server->pending.active)
 	{
-		if (server->pending.due_ms <= now_ms)
+		if (server->pending.due_ms > now_ms)
+			*timeout = (int)(server->pending.due_ms - now_ms);
+		else if (serial_rts_poll_ms(&server->rts) > 0)
+			*timeout = serial_rts_poll_ms(&server->rts);	/* turnaround: wait for its deadline */
+		else
 		{
 			pfd->events |= OS_WAIT_OUT;
 			*timeout = 0;
 		}
-		else
-			*timeout = (int)(server->pending.due_ms - now_ms);
 		return;
 	}
 	if (server->read_closed)
@@ -369,6 +398,7 @@ ascii_server_init(ascii_server_t* server, const ascii_server_options_t* options)
 	memset(server, 0, sizeof(*server));
 	server->options = *options;
 	rng_seed(&server->rng, options->seed);
+	serial_rts_init(&server->rts, options->fd, &options->rs485, options->baud, options->char_bits);
 	ascii_log_startup(options);
 	server->open = true;
 	return MOGBUS_OK;
@@ -380,6 +410,7 @@ ascii_server_close(ascii_server_t* server)
 	if (!server->open)
 		return;
 	server->open = false;
+	serial_rts_abort(&server->rts);
 	net_forward_cancel(&server->forward);
 	LOG_INFO("ASCII stopped");
 }

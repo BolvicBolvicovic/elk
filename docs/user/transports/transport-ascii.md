@@ -94,7 +94,17 @@ and the server then fails to start with `RS-485 mode refused by PATH: REASON`.
 [`(rts-delay-after-us N)`](../config/server/rts-delay-after-us.md) hold RTS around the data
 (0 to 100000 microseconds, rounded up to whole milliseconds because the driver takes milliseconds).
 On Windows the toggle mode has neither delays nor inverted polarity, so those settings are refused
-there. See [rs485](../config/server/rs485.md).
+there.
+
+When the driver has no RS-485 support, `(rs485 rts)` makes mogbus drive RTS itself: it asserts RTS,
+waits the delay before, sends the reply, waits until the last bit has left the UART (the time the
+characters take at the configured baud rate, then a check that the driver's queue is empty), waits
+the delay after and releases RTS. The delays are exact microseconds, polarity and delays also work
+on Windows, and a library user can replace the RTS line by a callback (`set_rts`, see
+[library-serve](../library/library-serve.md#rs-485-from-code)). The server answers one request at a
+time and handles no new frame until RTS is released. A PTY has no RTS line, so `rts` without a
+callback fails to start with `RS-485 RTS control refused by PATH: REASON`. See
+[rs485](../config/server/rs485.md).
 
 ## Errors
 
