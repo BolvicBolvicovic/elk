@@ -159,7 +159,7 @@ Hooks run on the thread that steps the server, with the context locked: keep the
 
 ## Gateway devices
 
-A gateway device has no tables of its own: every request it receives, of any function code (user-defined codes and FC 08 included), is forwarded as is to a [remote](library-remotes.md), a real PLC of the context, and the PLC's reply goes back to the client. Declare the remote first, then point the device at it:
+A gateway device (config: [`(gateway ...)`](../config/device/gateway.md)) has no tables of its own: every request it receives, of any function code (user-defined codes and FC 08 included), is forwarded as is to a [remote](library-remotes.md), a real PLC of the context, and the PLC's reply goes back to the client. Declare the remote first, then point the device at it:
 
 ```c
 mogbus_client_options_t plc = mogbus_client_options_defaults();

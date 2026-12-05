@@ -279,7 +279,7 @@ TEST(GatewayAnswersGatewayExceptionsWhenTheRemoteFails)
 	DEFER(svc_stop, &gw_down);
 	ASSERT_EQ(plc_start(&silent, false));	/* accepts, never answers */
 	ASSERT_EQ(gw_start(&gw_slow, silent.port, 200, 1, 0, MOGBUS_MODE_TCP));
-	ASSERT_EQ(gw_start(&gw_down, ts_free_port(), 200, 1, 0, MOGBUS_MODE_TCP));	/* nothing listens */
+	ASSERT_EQ(gw_start(&gw_down, ts_refused_port(), 200, 1, 0, MOGBUS_MODE_TCP));	/* nothing listens */
 	slow = open_client(gw_slow.port, MOGBUS_MODE_TCP, 3000);
 	DEFER(ts_defer_client_close, &slow);
 	down = open_client(gw_down.port, MOGBUS_MODE_TCP, 3000);

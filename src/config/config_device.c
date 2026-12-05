@@ -1284,6 +1284,39 @@ parse_machine(form_ctx_t* ctx, s7_pointer item, device_t* dev)
 	return config_machine_add(ctx, item, dev);
 }
 
+/* (gateway "REMOTE" (unit-id N)): forwards every request of the device to a remote of the file. */
+static bool
+parse_gateway(form_ctx_t* ctx, s7_pointer item, device_t* dev)
+{
+	static const char* const	keys[] = { "unit-id" };
+	const char*			name  = NULL;
+	s64				unit  = 0;
+	s7_pointer			options = NULL;
+
+	if (dev->gateway)
+		return form_fail(ctx, "device '%s': gateway is given more than once", dev->name);
+	if (s7_list_length(ctx->sc, item) < 2 ||
+	    !s7_is_string(s7_cadr(item)))
+		return form_fail(ctx, "%s: expected (gateway \"REMOTE\") or (gateway \"REMOTE\" (unit-id N))",
+				 form_text(ctx, item));
+	name    = s7_string(s7_cadr(item));
+	options = s7_cddr(item);
+	if (!form_check_keys(ctx, options, keys, ARRAY_COUNT(keys), "gateway") ||
+	    !form_opt_int(ctx, options, "unit-id", 0, 255, &unit))
+		return false;
+	for (u32 i = 0; i < ctx->remote_count; i++)
+	{
+		if (strcmp(ctx->remote_names[i], name) != 0)
+			continue;
+		dev->gateway        = true;
+		dev->gateway_remote = (u8)i;
+		dev->gateway_unit   = (u8)unit;
+		return true;
+	}
+	return form_fail(ctx, "device '%s': gateway names unknown remote '%s'; declare it with (remote \"%s\" ...)",
+			 dev->name, name, name);
+}
+
 /* --- device --- */
 
 /** @brief Parses one item form of a `(device ...)` section into the device. */
@@ -1326,6 +1359,7 @@ static const item_entry_t DEVICE_ITEMS[] = {
 	{ "canopen-object",   parse_canopen_object   },
 	{ "function-code",    parse_function_code    },
 	{ "machine",          parse_machine          },
+	{ "gateway",          parse_gateway          },
 };
 
 static inline const item_entry_t*
@@ -1354,7 +1388,7 @@ parse_item(form_ctx_t* ctx, s7_pointer item, device_t* dev)
 				 "run-indicator, server-id-additional-data, com-status, com-event, vendor-name, "
 				 "product-code, major-minor-revision, vendor-url, product-name, model-name, "
 				 "user-application-name, device-id-object, fault, note, coil, discrete, input, "
-				 "holding, file, fifo, canopen-object or machine", head);
+				 "holding, file, fifo, canopen-object, machine or gateway", head);
 
 	return entry->parse(ctx, item, dev);
 }
@@ -1408,6 +1442,12 @@ config_parse_device(form_ctx_t* ctx, s7_pointer form, arena_t* arena,
 		if (!parse_item(ctx, s7_car(p), dev))
 			return false;
 	}
+	if (dev->gateway &&
+	    (dev->point_count > 0 ||
+	     dev->machines ||
+	     dev->custom_fc_count > 0))
+		return form_fail(ctx, "device '%s': a gateway device forwards everything, so it cannot also have "
+				 "points, machines or function codes", dev->name);
 	/* Clients address devices by unit id, so it is never implied. */
 	if (!has_unit_id)
 		return form_fail(ctx, "device '%s': missing (unit-id N); every device must set its Modbus unit id",

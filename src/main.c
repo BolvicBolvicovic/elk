@@ -479,6 +479,13 @@ print_summary(mogbus_t* ctx, const mogbus_server_options_t* options)
 		       info.point_count[MOGBUS_DISCRETE], info.point_count[MOGBUS_INPUT],
 		       info.point_count[MOGBUS_HOLDING], fault_text(&info, fault, sizeof(fault)),
 		       info.any_unit ? ", any unit" : "");
+		if (info.gateway)
+		{
+			printf("           gateway to remote '%s'", info.gateway);
+			if (info.gateway_unit)
+				printf(" as unit %u", info.gateway_unit);
+			putchar('\n');
+		}
 		for (uint32_t f = 0; f < info.custom_fc_count; f++)
 			printf("           function code 0x%02X%s%s\n", info.custom_fcs[f].code,
 			       info.custom_fcs[f].name[0] ? " " : "", info.custom_fcs[f].name);
