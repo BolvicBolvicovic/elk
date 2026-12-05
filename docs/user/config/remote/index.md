@@ -27,7 +27,7 @@ included, with `mogbus_remote_write()` / `mogbus_remote_read()` (Python `Context
 
 A whole device can also be a *gateway* to a remote, which forwards every request of every function code
 without a statement per point: see [`(gateway ...)`](../device/gateway.md) for the config and
-[gateway devices](../../library/library-device.md#gateway-devices) for C and Python (for now `tcp` mode only).
+[gateway devices](../../library/library-device.md#gateway-devices) for C and Python.
 
 ## It never blocks the server
 

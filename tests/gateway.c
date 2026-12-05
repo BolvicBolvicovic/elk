@@ -3,10 +3,15 @@
 #define _GNU_SOURCE
 #include "vtest.h"
 #include "mogbus.h"
+#include "modbus/ascii.h"
+#include "modbus/rtu.h"
 #include "os/os_time.h"
 #include "tests/tests_utils/test_support.h"
+#include "vlib/macros.h"
+#include <poll.h>
 #include <pthread.h>
 #include <stdatomic.h>
+#include <sys/socket.h>
 #include <string.h>
 #include <unistd.h>
 
@@ -101,9 +106,11 @@ plc_start(svc_t* s, bool serve)
 	return !serve || s->running;
 }
 
-/* The gateway: device `unit` forwarding to the PLC on `plc_port` as `upstream_unit`, served in `mode`. */
+/* The gateway: device `unit` forwarding to the PLC on `plc_port` as `upstream_unit`, served in `mode`
+ * (on `fd` for the fd modes, else on a free port). */
 static bool
-gw_start(svc_t* s, u16 plc_port, u32 timeout_ms, uint8_t unit, uint8_t upstream_unit, mogbus_mode_t mode)
+gw_start_on(svc_t* s, u16 plc_port, u32 timeout_ms, uint8_t unit, uint8_t upstream_unit, mogbus_mode_t mode,
+	    int fd)
 {
 	mogbus_server_options_t	o  = mogbus_server_options_defaults();
 	mogbus_client_options_t	co = mogbus_client_options_defaults();
@@ -122,11 +129,18 @@ gw_start(svc_t* s, u16 plc_port, u32 timeout_ms, uint8_t unit, uint8_t upstream_
 		return false;
 	o.mode = mode;
 	o.port = s->port;
+	o.fd   = fd;
 	mogbus_server_create(s->ctx, &o, &s->server);
 	if (!s->server)
 		return false;
 	s->running = pthread_create(&s->thread, NULL, svc_thread, s) == 0;
 	return s->running;
+}
+
+static bool
+gw_start(svc_t* s, u16 plc_port, u32 timeout_ms, uint8_t unit, uint8_t upstream_unit, mogbus_mode_t mode)
+{
+	return gw_start_on(s, plc_port, timeout_ms, unit, upstream_unit, mode, -1);
 }
 
 static mogbus_client_t*
@@ -384,24 +398,206 @@ TEST(GatewayCancelsAForwardWhenTheClientLeaves)
 	ASSERT_EQ(v, 77);
 }
 
-TEST(GatewayOnOtherTransportsAnswersGatewayPathUnavailable)
+TEST(GatewayForwardsOnEveryNetworkTransport)
 {
-	svc_t			plc = { 0 };
-	svc_t			gw  = { 0 };
-	mogbus_client_t*	c;
-	uint16_t		v = 0;
-	uint8_t			exc = 0;
+	static const mogbus_mode_t modes[] = {
+		MOGBUS_MODE_UDP, MOGBUS_MODE_RTU_UDP, MOGBUS_MODE_ASCII_UDP, MOGBUS_MODE_RTU_TCP, MOGBUS_MODE_ASCII_TCP,
+	};
+
+	for (u32 i = 0; i < ARRAY_COUNT(modes); i++)
+	{
+		svc_t			plc = { 0 };
+		svc_t			gw  = { 0 };
+		mogbus_client_t*	c   = NULL;
+		uint16_t		v   = 0;
+		uint8_t			exc = 0;
+
+		DEFER(svc_stop, &plc);
+		DEFER(svc_stop, &gw);
+		DEFER(ts_defer_client_close, &c);
+		ASSERT_EQ(plc_start(&plc, true));
+		ASSERT_EQ(gw_start(&gw, plc.port, 1000, 1, 0, modes[i]));
+		c = open_client(gw.port, modes[i], 2000);
+		ASSERT_MSG(c != NULL, "mode %u", (unsigned)modes[i]);
+
+		ASSERT_EQ(read_holding(c, 1, 3, &v, &exc), MOGBUS_OK);
+		ASSERT_EQ(v, 77);
+		ASSERT_EQ(mogbus_client_write_register(c, 1, 5, 4321), MOGBUS_OK);
+		ASSERT_EQ(read_holding(c, 1, 5, &v, &exc), MOGBUS_OK);
+		ASSERT_EQ(v, 4321);
+		/* The PLC's own exception comes back as it is, and the next request still works. */
+		ASSERT_EQ(read_holding(c, 1, 99, &v, &exc), MOGBUS_ERR_EXCEPTION);
+		ASSERT_EQ(exc, 0x02);
+		ASSERT_EQ(read_holding(c, 1, 3, &v, &exc), MOGBUS_OK);
+	}
+}
+
+TEST(GatewayOnNetworkTransportsAnswersGatewayTargetFailedToRespond)
+{
+	static const mogbus_mode_t modes[] = {
+		MOGBUS_MODE_UDP, MOGBUS_MODE_RTU_TCP, MOGBUS_MODE_ASCII_TCP,
+	};
+
+	for (u32 i = 0; i < ARRAY_COUNT(modes); i++)
+	{
+		svc_t			plc = { 0 };
+		svc_t			gw  = { 0 };
+		mogbus_client_t*	c   = NULL;
+		uint16_t		v   = 0;
+		uint8_t			exc = 0;
+
+		DEFER(svc_stop, &plc);
+		DEFER(svc_stop, &gw);
+		DEFER(ts_defer_client_close, &c);
+		ASSERT_EQ(plc_start(&plc, false));
+		ASSERT_EQ(gw_start(&gw, plc.port, 100, 1, 0, modes[i]));
+		c = open_client(gw.port, modes[i], 3000);
+		ASSERT_EQ(c != NULL);
+		ASSERT_EQ(read_holding(c, 1, 3, &v, &exc), MOGBUS_ERR_EXCEPTION);
+		ASSERT_EQ(exc, 0x0B);
+	}
+}
+
+TEST(GatewayUdpAnswersServerBusyWhenAllSlotsAreInUse)
+{
+	enum { REQUESTS = 12 };
+	svc_t		plc  = { 0 };
+	svc_t		gw   = { 0 };
+	mogbus_fault_t	slow = { .percent = 100, .delay_ms = 400 };
+	int		fd   = -1;
+	u32		ok   = 0;
+	u32		busy = 0;
 
 	DEFER(svc_stop, &plc);
 	DEFER(svc_stop, &gw);
+	DEFER(ts_defer_close_fd, &fd);
 	ASSERT_EQ(plc_start(&plc, true));
-	ASSERT_EQ(gw_start(&gw, plc.port, 1000, 1, 0, MOGBUS_MODE_UDP));
-	c = open_client(gw.port, MOGBUS_MODE_UDP, 2000);
-	DEFER(ts_defer_client_close, &c);
-	ASSERT_EQ(c != NULL);
-	ASSERT_EQ(read_holding(c, 1, 3, &v, &exc), MOGBUS_ERR_EXCEPTION);
-	ASSERT_EQ(exc, 0x0A);
+	ASSERT_EQ(mogbus_device_set_fault(plc.dev, MOGBUS_FAULT_DELAY, &slow), MOGBUS_OK);
+	ASSERT_EQ(gw_start(&gw, plc.port, 3000, 1, 0, MOGBUS_MODE_UDP));
+	fd = ts_udp_loopback(gw.port, AF_INET, 1000);
+	ASSERT_EQ(fd >= 0);
+
+	/* The PLC answers none of them for 400 ms, so they all stay upstream. */
+	for (u16 tid = 1; tid <= REQUESTS; tid++)
+	{
+		u8 req[12] = { (u8)(tid >> 8), (u8)tid, 0, 0, 0, 6, 1, 0x03, 0, 3, 0, 1 };
+
+		ASSERT_EQ(send(fd, req, sizeof(req), 0), (ssize_t)sizeof(req));
+	}
+	for (u32 i = 0; i < REQUESTS; i++)
+	{
+		u8	buf[64];
+		s32	got = ts_udp_recv(fd, buf, sizeof(buf), 3000);
+
+		ASSERT_EQ(got >= 9);
+		if (buf[7] == 0x03)
+			ok++;
+		else
+		{
+			ASSERT_EQ(buf[7], 0x83);
+			ASSERT_EQ(buf[8], 0x06);
+			busy++;
+		}
+	}
+	ASSERT_EQ(ok, 8);
+	ASSERT_EQ(busy, REQUESTS - 8);
 }
+
+#ifndef _WIN32
+/* The frame (RTU or ASCII) of a request on the line. */
+static u32
+line_frame(bool ascii, uint8_t unit, const u8* pdu, u32 pdu_len, u8* frame)
+{
+	return ascii ? modbus_ascii_encode(frame, unit, pdu, pdu_len) : modbus_rtu_encode(frame, unit, pdu, pdu_len);
+}
+
+/* Waits for the first byte of a reply (`wait_ms`), then until the line is quiet, and returns the length of its
+ * PDU (0 when nothing came). */
+static u32
+line_reply(int fd, bool ascii, uint8_t unit, u8* reply, u32 wait_ms)
+{
+	u8	in[MODBUS_ASCII_MAX_FRAME];
+	u32	in_len  = 0;
+	u32	timeout = wait_ms;
+
+	for (;;)
+	{
+		struct pollfd	pfd = { .fd = fd, .events = POLLIN };
+		ssize_t		got;
+
+		if (poll(&pfd, 1, (int)timeout) <= 0)
+			break;
+		got = read(fd, in + in_len, sizeof(in) - in_len);
+		if (got <= 0)
+			break;
+		in_len += (u32)got;
+		timeout = 80;
+	}
+	if (in_len == 0)
+		return 0;
+	{
+		u8		decoded[MODBUS_MAX_PDU + 2];
+		u8		addr    = 0;
+		const u8*	out     = NULL;
+		u32		out_len = 0;
+		bool		ok      = ascii ? modbus_ascii_decode(in, in_len, decoded, &addr, &out, &out_len) :
+						  modbus_rtu_decode(in, in_len, &addr, &out, &out_len);
+
+		ASSERT_MSG(ok && addr == unit, "bad reply frame (%u bytes)", in_len);
+		memcpy(reply, out, out_len);
+		return out_len;
+	}
+}
+
+TEST(GatewayForwardsOnSerialLinesAndIgnoresFramesWhileWaiting)
+{
+	static const mogbus_mode_t modes[] = { MOGBUS_MODE_RTU_FD, MOGBUS_MODE_ASCII_FD };
+
+	for (u32 i = 0; i < ARRAY_COUNT(modes); i++)
+	{
+		svc_t		plc    = { 0 };
+		svc_t		gw     = { 0 };
+		mogbus_fault_t	slow   = { .percent = 100, .delay_ms = 300 };
+		int		fds[2] = { -1, -1 };
+		bool		ascii  = modes[i] == MOGBUS_MODE_ASCII_FD;
+		u8		read3[5] = { 0x03, 0x00, 0x03, 0x00, 0x01 };
+		u8		read5[5] = { 0x03, 0x00, 0x05, 0x00, 0x01 };
+		u8		frame[MODBUS_ASCII_MAX_FRAME];
+		u8		reply[MODBUS_MAX_PDU];
+		u32		len;
+
+		DEFER(ts_defer_close_fd, &fds[0]);
+		DEFER(ts_defer_close_fd, &fds[1]);
+		DEFER(svc_stop, &plc);
+		DEFER(svc_stop, &gw);
+		ASSERT_EQ(socketpair(AF_UNIX, SOCK_STREAM, 0, fds), 0);
+		ASSERT_EQ(plc_start(&plc, true));
+		ASSERT_EQ(gw_start_on(&gw, plc.port, 2000, 1, 0, modes[i], fds[1]));
+
+		len = line_frame(ascii, 1, read3, sizeof(read3), frame);
+		ASSERT_EQ(write(fds[0], frame, len), (ssize_t)len);
+		ASSERT_EQ(line_reply(fds[0], ascii, 1, reply, 2000), 4);
+		ASSERT_EQ(reply[0], 0x03);
+		ASSERT_EQ(reply[3], 77);
+
+		/* The PLC thinks for 300 ms: a frame sent meanwhile gets no answer and does not disturb the first. */
+		ASSERT_EQ(mogbus_device_set_fault(plc.dev, MOGBUS_FAULT_DELAY, &slow), MOGBUS_OK);
+		len = line_frame(ascii, 1, read5, sizeof(read5), frame);
+		ASSERT_EQ(write(fds[0], frame, len), (ssize_t)len);
+		usleep(120 * 1000);
+		ASSERT_EQ(write(fds[0], frame, len), (ssize_t)len);
+		ASSERT_EQ(line_reply(fds[0], ascii, 1, reply, 2000), 4);
+		ASSERT_EQ(reply[0], 0x03);
+		ASSERT_EQ(line_reply(fds[0], ascii, 1, reply, 700), 0);
+
+		/* Back to normal afterwards. */
+		len = line_frame(ascii, 1, read3, sizeof(read3), frame);
+		ASSERT_EQ(write(fds[0], frame, len), (ssize_t)len);
+		ASSERT_EQ(line_reply(fds[0], ascii, 1, reply, 2000), 4);
+		ASSERT_EQ(reply[3], 77);
+	}
+}
+#endif
 
 TEST(GatewaySetupRules)
 {

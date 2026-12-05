@@ -59,7 +59,20 @@ read_available(rtu_server_t* server, u64 now_ms)
 	now_us = os_now_us();
 	rtu_framer_note_gap(f, &server->ctx, now_ms, now_us);
 
-	if (server->ctx.char_timing)
+	if (f->forward.fwd.state != REMOTE_FORWARD_IDLE)
+	{
+		/* The bus is busy with a forwarded request: whatever arrives meanwhile is not answered. */
+		u8 ignored[MODBUS_RTU_MAX_FRAME];
+
+		got = os_serial_read(server->options.fd, ignored, sizeof(ignored));
+		if (got > 0)
+		{
+			LOG_DEBUG("RTU: %lld byte(s) received while a forwarded request is upstream, ignored",
+				  (long long)got);
+			return true;
+		}
+	}
+	else if (server->ctx.char_timing)
 	{
 		u8 chunk[MODBUS_RTU_MAX_FRAME];
 
@@ -147,6 +160,15 @@ rtu_build_poll(const rtu_server_t* server, os_wait_entry_t* pfd, int* timeout,
 
 	*timeout = 1000;
 	*pfd = (os_wait_entry_t){ .fd = server->options.fd, .events = 0 };
+	if (f->forward.fwd.state != REMOTE_FORWARD_IDLE)
+	{
+		/* Keep reading (and ignoring) while the remote answers. */
+		if (!server->read_closed)
+			pfd->events |= OS_WAIT_IN;
+		if (f->forward.fwd.state == REMOTE_FORWARD_DONE)
+			*timeout = 0;
+		return;
+	}
 	if (f->pending.active)
 	{
 		if (f->pending.due_ms > now_ms)
@@ -193,6 +215,11 @@ rtu_handle_hangup(rtu_server_t* server, u64 now_ms)
 {
 	rtu_framer_t* f = &server->framer;
 
+	if (f->forward.fwd.state != REMOTE_FORWARD_IDLE)
+	{
+		net_forward_cancel(&f->forward);
+		return false;
+	}
 	if (f->pending.active)
 		return net_handle_hangup(&f->pending);
 	if (server->read_closed)
@@ -202,6 +229,11 @@ rtu_handle_hangup(rtu_server_t* server, u64 now_ms)
 	if (f->have_rx && f->rx_len > 0)
 	{
 		rtu_framer_process(f, &server->ctx, now_ms);
+		if (f->forward.fwd.state != REMOTE_FORWARD_IDLE)
+		{
+			net_forward_cancel(&f->forward);
+			return false;
+		}
 		if (f->pending.active)
 			return net_handle_hangup(&f->pending);
 	}
@@ -213,7 +245,7 @@ rtu_handle_read_closed(rtu_server_t* server, u64 now_ms)
 {
 	rtu_framer_t* f = &server->framer;
 
-	if (f->pending.active)
+	if (rtu_framer_busy(f))
 		return true;
 	if (f->have_rx && f->rx_len > 0)
 	{
@@ -294,6 +326,9 @@ rtu_server_step(rtu_server_t* server, s32 max_wait_ms)
 	}
 
 	now_ms = os_now_ms();
+	/* The wait hook has stepped the remotes: a forwarded reply that arrived is queued now. */
+	if (server->framer.forward.fwd.state == REMOTE_FORWARD_DONE)
+		rtu_framer_forward_done(&server->framer, &server->ctx, now_ms, &server->framer.forward);
 	if (!rtu_handle_revents(server, pfd.revents, now_ms))
 		return MOGBUS_STEP_DONE;
 	rtu_process_gap_due(server, now_ms);
@@ -327,6 +362,7 @@ rtu_server_close(rtu_server_t* server)
 	if (!server->open)
 		return;
 	server->open = false;
+	net_forward_cancel(&server->framer.forward);
 	LOG_INFO("RTU stopped");
 }
 

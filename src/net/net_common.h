@@ -70,7 +70,8 @@ device_t*	net_find_device(device_t** devices, u32 count, u8 unit, bool serial);
  *
  * A gateway device forwards the PDU through `slot` and returns 0 with the slot WAITING (nothing
  * is recorded until net_forward_finish()); when the remote's queue is full it answers 0x06 and
- * with a NULL `slot` 0x0A, at once.
+ * with a NULL `slot` 0x0A, at once. A `slot` that is not idle (the transport has no free one) is
+ * answered 0x06 too.
  */
 u32		net_handle_pdu(net_obs_t* obs, const char* peer, device_t* dev, u8 unit, rng_t* rng, u64 now_ms,
 			       const u8* req, u32 req_len, u8* resp, fault_decision_t* decision,

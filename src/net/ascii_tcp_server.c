@@ -32,6 +32,7 @@ conn_on_close(void* ctx, net_tcp_conn_t* base)
 	ascii_tcp_conn_t* conn = (ascii_tcp_conn_t*)base;
 
 	(void)ctx;
+	net_forward_cancel(&conn->forward);
 	memset(conn, 0, sizeof(*conn));
 }
 
@@ -41,7 +42,7 @@ conn_skip_idle(void* ctx, const net_tcp_conn_t* base)
 	const ascii_tcp_conn_t* conn = (const ascii_tcp_conn_t*)base;
 
 	(void)ctx;
-	return conn->pending.active;
+	return conn->pending.active || conn->forward.fwd.state != REMOTE_FORWARD_IDLE;
 }
 
 static inline void
@@ -56,6 +57,51 @@ conn_consume(ascii_tcp_conn_t* conn, u32 n)
 	conn->rx_len -= n;
 }
 
+/* Queues the reply of a request, or of a forwarded one, unless a fault or the frame hook drops it. */
+static void
+conn_queue_reply(ascii_tcp_conn_t* conn, net_obs_t* obs, u64 now_ms, u8 addr, const u8* resp, u32 resp_len,
+		 const fault_decision_t* decision)
+{
+	u32 frame_len;
+
+	if (decision->drop)
+		return;
+
+	frame_len = modbus_ascii_encode(conn->pending.buf, addr, resp, resp_len);
+	if (frame_len == 0)
+		return;
+	/* A checksum fault only damages the emitted LRC; the PDU stays intact. */
+	if (decision->corrupt == FAULT_CORRUPT_CHECKSUM)
+		modbus_ascii_corrupt_lrc(conn->pending.buf, frame_len);
+	frame_len = net_frame_trace(obs, NET_FRAME_SENT, conn->base.peer, conn->pending.buf,
+				    frame_len, MODBUS_ASCII_MAX_FRAME);
+	if (frame_len == 0)
+		return;
+	conn->pending.active = true;
+	conn->pending.len = frame_len;
+	conn->pending.sent = 0;
+	conn->pending.due_ms = now_ms + decision->delay_ms;
+}
+
+/** @brief Queues the reply of the finished forward of a gateway device, like a handled frame. */
+static void
+conn_forward_done(ascii_tcp_server_t* server, ascii_tcp_conn_t* conn, u64 now_ms)
+{
+	fault_decision_t	decision = { 0 };
+	u8			resp[MODBUS_MAX_PDU];
+	u8			addr     = conn->forward.unit;
+	u32			resp_len = net_forward_finish(server->options.obs, conn->base.peer, &conn->forward,
+							      &server->rng, now_ms, resp, &decision);
+
+	conn->base.last_activity_ms = now_ms;
+	if (decision.disconnect)
+	{
+		conn_close(server, conn, NET_CLOSE_DISCONNECT_FAULT);
+		return;
+	}
+	conn_queue_reply(conn, server->options.obs, now_ms, addr, resp, resp_len, &decision);
+}
+
 static void
 conn_handle_frame(ascii_tcp_server_t* server, ascii_tcp_conn_t* conn, u64 now_ms,
 		  const u8* frame, u32 len)
@@ -66,7 +112,6 @@ conn_handle_frame(ascii_tcp_server_t* server, ascii_tcp_conn_t* conn, u64 now_ms
 	u32			pdu_len = 0;
 	u8			resp[MODBUS_MAX_PDU];
 	u32			resp_len = 0;
-	u32			frame_len = 0;
 	device_t*		dev = NULL;
 	fault_decision_t	decision = { 0 };
 	u8			traced[MODBUS_ASCII_MAX_FRAME];
@@ -89,29 +134,15 @@ conn_handle_frame(ascii_tcp_server_t* server, ascii_tcp_conn_t* conn, u64 now_ms
 	}
 
 	resp_len = net_handle_pdu(server->options.obs, conn->base.peer, dev, addr, &server->rng, now_ms, pdu, pdu_len,
-				  resp, &decision, NULL);
+				  resp, &decision, &conn->forward);
+	if (conn->forward.fwd.state != REMOTE_FORWARD_IDLE)
+		return;		/* forwarded: conn_forward_done() answers it */
 	if (decision.disconnect)
 	{
 		conn_close(server, conn, NET_CLOSE_DISCONNECT_FAULT);
 		return;
 	}
-	if (decision.drop)
-		return;
-
-	frame_len = modbus_ascii_encode(conn->pending.buf, addr, resp, resp_len);
-	if (frame_len == 0)
-		return;
-	/* A checksum fault only damages the emitted LRC; the PDU stays intact. */
-	if (decision.corrupt == FAULT_CORRUPT_CHECKSUM)
-		modbus_ascii_corrupt_lrc(conn->pending.buf, frame_len);
-	frame_len = net_frame_trace(server->options.obs, NET_FRAME_SENT, conn->base.peer, conn->pending.buf,
-				    frame_len, MODBUS_ASCII_MAX_FRAME);
-	if (frame_len == 0)
-		return;
-	conn->pending.active = true;
-	conn->pending.len = frame_len;
-	conn->pending.sent = 0;
-	conn->pending.due_ms = now_ms + decision.delay_ms;
+	conn_queue_reply(conn, server->options.obs, now_ms, addr, resp, resp_len, &decision);
 }
 
 static void
@@ -170,7 +201,9 @@ conn_process(ascii_tcp_server_t* server, ascii_tcp_conn_t* conn, u64 now_ms)
 		}
 	}
 
-	while (conn->rx_len > 0 && !conn->pending.active)
+	while (conn->rx_len > 0 &&
+	       !conn->pending.active &&
+	       conn->forward.fwd.state == REMOTE_FORWARD_IDLE)
 	{
 		u32			len = 0;
 		modbus_ascii_scan_t	scan = modbus_ascii_scan(conn->rx, conn->rx_len, &len);
@@ -255,6 +288,14 @@ build_poll_table(ascii_tcp_server_t* server, os_wait_entry_t* fds, net_tcp_conn_
 	{
 		ascii_tcp_conn_t* conn = (ascii_tcp_conn_t*)owners[i];
 
+		if (conn->forward.fwd.state != REMOTE_FORWARD_IDLE)
+		{
+			/* The reply is still upstream, or ready to be queued: read nothing meanwhile. */
+			if (conn->forward.fwd.state == REMOTE_FORWARD_DONE)
+				*timeout = 0;
+			fds[i].events = 0;
+			continue;
+		}
 		if (conn->pending.active)
 		{
 			pending_response_t* p = &conn->pending;
@@ -292,6 +333,11 @@ build_poll_table(ascii_tcp_server_t* server, os_wait_entry_t* fds, net_tcp_conn_
 static void
 conn_handle_hangup(ascii_tcp_server_t* server, ascii_tcp_conn_t* conn, u64 now_ms)
 {
+	if (conn->forward.fwd.state != REMOTE_FORWARD_IDLE)
+	{
+		conn_close(server, conn, NET_CLOSE_PEER);	/* the close cancels the forward */
+		return;
+	}
 	if (conn->pending.active)
 	{
 		if (conn->read_closed)
@@ -304,7 +350,8 @@ conn_handle_hangup(ascii_tcp_server_t* server, ascii_tcp_conn_t* conn, u64 now_m
 	{
 		conn->read_closed = true;
 		conn_process(server, conn, now_ms);
-		if (conn->pending.active)
+		if (conn->pending.active ||
+		    conn->forward.fwd.state != REMOTE_FORWARD_IDLE)
 		{
 			pending_response_clear(&conn->pending);
 			conn_close(server, conn, NET_CLOSE_PEER);
@@ -341,7 +388,8 @@ conn_handle_revents(ascii_tcp_server_t* server, ascii_tcp_conn_t* conn, u32 reve
 	}
 	if (os_socket_valid(conn->base.fd) &&
 	    conn->read_closed &&
-	    !conn->pending.active)
+	    !conn->pending.active &&
+	    conn->forward.fwd.state == REMOTE_FORWARD_IDLE)
 		conn_close(server, conn, NET_CLOSE_PEER);
 }
 
@@ -377,6 +425,15 @@ ascii_tcp_server_step(ascii_tcp_server_t* server, s32 max_wait_ms)
 	}
 	now_ms = os_now_ms();
 	net_tcp_pool_close_idle(&server->pool, now_ms);
+	/* The wait hook has stepped the remotes: forwarded replies that arrived are queued now. */
+	for (u32 i = 0; i < ARRAY_COUNT(server->conns); i++)
+	{
+		ascii_tcp_conn_t* conn = &server->conns[i];
+
+		if (os_socket_valid(conn->base.fd) &&
+		    conn->forward.fwd.state == REMOTE_FORWARD_DONE)
+			conn_forward_done(server, conn, now_ms);
+	}
 	for (u32 i = 0; i < count; i++)
 	{
 		ascii_tcp_conn_t* conn = (ascii_tcp_conn_t*)owners[i];

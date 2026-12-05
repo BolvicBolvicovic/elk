@@ -37,9 +37,10 @@ statement per point is needed.
   delay counts from the moment the PLC's reply arrived.
 - A gateway device has no points, machines or function codes, and the order of the items does not matter.
   `name`, `unit-id`, `any-unit`, `servers`, `note` and faults stay valid.
-- The server never blocks: a TCP connection waits for its forwarded reply before its next request is read.
-- Only the `tcp` server mode (plain and TLS) forwards for now; a gateway device served by any other mode
-  answers every request with exception 0A.
+- The server never blocks, in every mode: a connection waits for its forwarded reply before its next
+  request is read, a serial line ignores frames while one request is upstream (a broadcast is not
+  forwarded), and a datagram server keeps up to 8 forwarded requests at once (a ninth gets exception 06).
+  See [gateway devices](../../library/library-device.md#gateway-devices).
 - `mogbus --check=verbose` lists it as `gateway to remote 'NAME'`.
 
 ## Errors

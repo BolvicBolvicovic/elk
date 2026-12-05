@@ -91,9 +91,26 @@ rtu_framer_queue(rtu_framer_t* framer, u8 addr, const u8* pdu, u32 pdu_len,
 	return true;
 }
 
+/* Queues the reply of a request, or of a forwarded one, in the framer unless a fault or the hook drops it. */
+static void
+queue_reply(rtu_framer_t* framer, const rtu_framer_ctx_t* ctx, u64 now_ms, u8 addr, const u8* resp,
+	    u32 resp_len, const fault_decision_t* decision)
+{
+	framer->fault_disconnect |= decision->disconnect;
+	if (decision->drop || resp_len == 0)
+		return;
+	if (!rtu_framer_queue(framer, addr, resp, resp_len, now_ms + decision->delay_ms,
+			      decision->corrupt == FAULT_CORRUPT_CHECKSUM))
+		return;
+	framer->pending.len = net_frame_trace(ctx->obs, NET_FRAME_SENT, ctx->peer, framer->pending.buf,
+					      framer->pending.len, MODBUS_RTU_MAX_FRAME);
+	if (framer->pending.len == 0)
+		pending_response_clear(&framer->pending);
+}
+
 void
 rtu_framer_handle_frame(rtu_framer_t* framer, const rtu_framer_ctx_t* ctx, u64 now_ms,
-			 const u8* frame, u32 len)
+			 const u8* frame, u32 len, net_forward_t* slot)
 {
 	u8			addr = 0;
 	const u8*		pdu = NULL;
@@ -134,17 +151,23 @@ rtu_framer_handle_frame(rtu_framer_t* framer, const rtu_framer_ctx_t* ctx, u64 n
 	}
 
 	resp_len = net_handle_pdu(ctx->obs, ctx->peer, dev, addr, ctx->rng, now_ms, pdu, pdu_len, resp,
-				  &decision, NULL);
-	framer->fault_disconnect |= decision.disconnect;
-	if (decision.drop || resp_len == 0)
-		return;
-	if (!rtu_framer_queue(framer, addr, resp, resp_len, now_ms + decision.delay_ms,
-			      decision.corrupt == FAULT_CORRUPT_CHECKSUM))
-		return;
-	framer->pending.len = net_frame_trace(ctx->obs, NET_FRAME_SENT, ctx->peer, framer->pending.buf,
-					      framer->pending.len, MODBUS_RTU_MAX_FRAME);
-	if (framer->pending.len == 0)
-		pending_response_clear(&framer->pending);
+				  &decision, slot);
+	if (slot &&
+	    slot->fwd.state != REMOTE_FORWARD_IDLE &&
+	    resp_len == 0)
+		return;		/* forwarded: rtu_framer_forward_done() sends the reply */
+	queue_reply(framer, ctx, now_ms, addr, resp, resp_len, &decision);
+}
+
+void
+rtu_framer_forward_done(rtu_framer_t* framer, const rtu_framer_ctx_t* ctx, u64 now_ms, net_forward_t* slot)
+{
+	fault_decision_t	decision = { 0 };
+	u8			resp[MODBUS_MAX_PDU];
+	u8			addr     = slot->unit;
+	u32			resp_len = net_forward_finish(ctx->obs, ctx->peer, slot, ctx->rng, now_ms, resp, &decision);
+
+	queue_reply(framer, ctx, now_ms, addr, resp, resp_len, &decision);
 }
 
 bool
@@ -152,7 +175,7 @@ rtu_framer_process(rtu_framer_t* framer, const rtu_framer_ctx_t* ctx, u64 now_ms
 {
 	bool keep_incomplete = rtu_framer_keep_incomplete(ctx->frame_gap_ms, ctx->baud, ctx->char_timing);
 
-	while (framer->rx_len > 0 && !framer->pending.active)
+	while (framer->rx_len > 0 && !rtu_framer_busy(framer))
 	{
 		u32	frame_len = 0;
 		u32	retry;
@@ -164,10 +187,10 @@ rtu_framer_process(rtu_framer_t* framer, const rtu_framer_ctx_t* ctx, u64 now_ms
 			u32	n = net_frame_rx(ctx->obs, ctx->peer, framer->rx, frame_len, frame, sizeof(frame));
 
 			if (n > 0)
-				rtu_framer_handle_frame(framer, ctx, now_ms, frame, n);
+				rtu_framer_handle_frame(framer, ctx, now_ms, frame, n, &framer->forward);
 			rtu_framer_consume(framer, frame_len);
 			clear_deferral(framer);
-			if (framer->pending.active)
+			if (rtu_framer_busy(framer))
 				return false;
 			continue;
 		}
@@ -226,7 +249,7 @@ rtu_framer_process(rtu_framer_t* framer, const rtu_framer_ctx_t* ctx, u64 now_ms
 bool
 rtu_framer_gap_due(const rtu_framer_t* framer, bool read_closed, u64 now_ms, u32 gap_ms)
 {
-	return !framer->pending.active && framer->have_rx && framer->rx_len > 0 &&
+	return !rtu_framer_busy(framer) && framer->have_rx && framer->rx_len > 0 &&
 	       (read_closed || rtu_gap_elapsed(now_ms, framer->last_rx_ms, gap_ms));
 }
 
@@ -330,7 +353,7 @@ rtu_framer_note_gap(rtu_framer_t* framer, const rtu_framer_ctx_t* ctx, u64 now_m
 	if (ctx->char_timing ||
 	    !framer->have_rx ||
 	    framer->rx_len == 0 ||
-	    framer->pending.active)
+	    rtu_framer_busy(framer))
 		return;
 	if (ctx->frame_gap_ms > 0 || ctx->baud == 0)
 		return;

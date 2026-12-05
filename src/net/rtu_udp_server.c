@@ -49,12 +49,43 @@ handle_datagram(rtu_udp_server_t* server, const net_udp_peer_t* peer, u8* buf, u
 	}
 
 	pending_response_clear(&framer->pending);
-	rtu_framer_handle_frame(framer, &ctx, now_ms, buf, len);
+	rtu_framer_handle_frame(framer, &ctx, now_ms, buf, len, net_udp_forward_slot(&server->udp, peer));
 	if (!framer->pending.active)
 		return;
 	(void)net_udp_send_at(&server->udp, peer, framer->pending.buf, framer->pending.len,
 			      framer->pending.due_ms, now_ms);
 	pending_response_clear(&framer->pending);
+}
+
+/** @brief Sends the replies of the gateway requests whose remote has answered. */
+static void
+forwards_done(rtu_udp_server_t* server)
+{
+	rtu_framer_t*		framer = &server->framer;
+	const net_udp_peer_t*	peer;
+	net_forward_t*		slot;
+	u32			next   = 0;
+	u64			now_ms = os_now_ms();
+
+	while ((slot = net_udp_forward_next_done(&server->udp, &next, &peer)))
+	{
+		rtu_framer_ctx_t	ctx = {
+			.devices           = server->options.devices,
+			.device_count      = server->options.device_count,
+			.rng               = &server->rng,
+			.broadcast_execute = server->options.broadcast_execute,
+			.peer              = peer->text,
+			.obs               = server->options.obs,
+		};
+
+		pending_response_clear(&framer->pending);
+		rtu_framer_forward_done(framer, &ctx, now_ms, slot);
+		if (!framer->pending.active)
+			continue;
+		(void)net_udp_send_at(&server->udp, peer, framer->pending.buf, framer->pending.len,
+				      framer->pending.due_ms, now_ms);
+		pending_response_clear(&framer->pending);
+	}
 }
 
 s32
@@ -74,6 +105,7 @@ rtu_udp_server_step(rtu_udp_server_t* server, s32 max_wait_ms)
 	if (net_poll(server->options.obs, &pfd, 1, timeout) < 0)
 		return MOGBUS_STEP_CONTINUE;	/* EINTR: the caller re-checks stop */
 
+	forwards_done(server);
 	net_udp_flush_due(&server->udp, os_now_ms());
 	if (!(pfd.revents & OS_WAIT_IN))
 		return MOGBUS_STEP_CONTINUE;

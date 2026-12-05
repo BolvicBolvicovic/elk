@@ -15,6 +15,29 @@
 #include "vlib/macros.h"
 #include <string.h>
 
+/** @brief Encodes a response PDU into a frame and sends it to `peer`, `decision` permitting. */
+static void
+send_reply(ascii_udp_server_t* server, const net_udp_peer_t* peer, u8 addr, const u8* resp, u32 resp_len,
+	   const fault_decision_t* decision, u64 now_ms)
+{
+	u8	out[MODBUS_ASCII_MAX_FRAME];
+	u32	out_len;
+
+	if (decision->drop)
+		return;
+	out_len = modbus_ascii_encode(out, addr, resp, resp_len);
+	if (out_len == 0)
+		return;
+	/* A checksum fault only damages the emitted LRC; the PDU stays intact. */
+	if (decision->corrupt == FAULT_CORRUPT_CHECKSUM)
+		modbus_ascii_corrupt_lrc(out, out_len);
+	out_len = net_frame_trace(server->options.obs, NET_FRAME_SENT, peer->text, out, out_len,
+				  MODBUS_ASCII_MAX_FRAME);
+	if (out_len == 0)
+		return;
+	(void)net_udp_send_at(&server->udp, peer, out, out_len, now_ms + decision->delay_ms, now_ms);
+}
+
 /**
  * @brief One datagram is exactly one complete frame ':'...CR LF: no reassembly, so a missing
  *        terminator, trailing bytes or a second frame make it malformed.
@@ -28,9 +51,9 @@ handle_datagram(ascii_udp_server_t* server, const net_udp_peer_t* peer, u8* buf,
 	u32			pdu_len  = 0;
 	u32			scan_len = 0;
 	u8			resp[MODBUS_MAX_PDU];
-	u8			out[MODBUS_ASCII_MAX_FRAME];
 	u32			resp_len;
-	u32			out_len;
+	net_forward_t*		slot;
+	bool			free_slot;
 	device_t*		dev;
 	fault_decision_t	decision = { 0 };
 	u64			now_ms   = os_now_ms();
@@ -55,22 +78,35 @@ handle_datagram(ascii_udp_server_t* server, const net_udp_peer_t* peer, u8* buf,
 		return;
 	}
 
+	slot     = net_udp_forward_slot(&server->udp, peer);
+	free_slot = slot->fwd.state == REMOTE_FORWARD_IDLE;
 	resp_len = net_handle_pdu(server->options.obs, peer->text, dev, addr, &server->rng, now_ms, pdu, pdu_len,
-				  resp, &decision, NULL);
-	if (decision.drop)
-		return;
+				  resp, &decision, slot);
+	if (free_slot &&
+	    slot->fwd.state != REMOTE_FORWARD_IDLE)
+		return;		/* forwarded: forwards_done() sends the reply */
+	send_reply(server, peer, addr, resp, resp_len, &decision, now_ms);
+}
 
-	out_len = modbus_ascii_encode(out, addr, resp, resp_len);
-	if (out_len == 0)
-		return;
-	/* A checksum fault only damages the emitted LRC; the PDU stays intact. */
-	if (decision.corrupt == FAULT_CORRUPT_CHECKSUM)
-		modbus_ascii_corrupt_lrc(out, out_len);
-	out_len = net_frame_trace(server->options.obs, NET_FRAME_SENT, peer->text, out, out_len,
-				  MODBUS_ASCII_MAX_FRAME);
-	if (out_len == 0)
-		return;
-	(void)net_udp_send_at(&server->udp, peer, out, out_len, now_ms + decision.delay_ms, now_ms);
+/** @brief Sends the replies of the gateway requests whose remote has answered. */
+static void
+forwards_done(ascii_udp_server_t* server)
+{
+	const net_udp_peer_t*	peer;
+	net_forward_t*		slot;
+	u32			next   = 0;
+	u64			now_ms = os_now_ms();
+
+	while ((slot = net_udp_forward_next_done(&server->udp, &next, &peer)))
+	{
+		fault_decision_t	decision = { 0 };
+		u8			resp[MODBUS_MAX_PDU];
+		u8			addr     = slot->unit;
+		u32			resp_len = net_forward_finish(server->options.obs, peer->text, slot, &server->rng,
+								      now_ms, resp, &decision);
+
+		send_reply(server, peer, addr, resp, resp_len, &decision, now_ms);
+	}
 }
 
 s32
@@ -90,6 +126,7 @@ ascii_udp_server_step(ascii_udp_server_t* server, s32 max_wait_ms)
 	if (net_poll(server->options.obs, &pfd, 1, timeout) < 0)
 		return MOGBUS_STEP_CONTINUE;	/* EINTR: the caller re-checks stop */
 
+	forwards_done(server);
 	net_udp_flush_due(&server->udp, os_now_ms());
 	if (!(pfd.revents & OS_WAIT_IN))
 		return MOGBUS_STEP_CONTINUE;

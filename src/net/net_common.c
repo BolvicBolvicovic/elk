@@ -39,9 +39,12 @@ net_handle_pdu(net_obs_t* obs, const char* peer, device_t* dev, u8 unit, rng_t* 
 		u8 exception = EXC_GATEWAY_PATH_UNAVAILABLE;
 
 		if (slot &&
-		    req_len >= 1 &&
-		    req_len <= REMOTE_PDU_MAX &&
-		    dev->remote_ops)
+		    slot->fwd.state != REMOTE_FORWARD_IDLE)
+			exception = EXC_SLAVE_DEVICE_BUSY;	/* the transport has no free slot */
+		else if (slot &&
+			 req_len >= 1 &&
+			 req_len <= REMOTE_PDU_MAX &&
+			 dev->remote_ops)
 		{
 			slot->dev        = dev;
 			slot->unit       = unit;
@@ -189,6 +192,7 @@ net_mbap_respond(net_obs_t* obs, device_t** devices, u32 count, rng_t* rng, u64 
 	device_t*	dev     = net_find_device(devices, count, header->unit, false);
 	u32		req_len = (u32)header->length - 1;
 	u32		pdu_len = 0;
+	bool		free_slot = slot && slot->fwd.state == REMOTE_FORWARD_IDLE;
 
 	if (!dev)
 	{
@@ -199,7 +203,7 @@ net_mbap_respond(net_obs_t* obs, device_t** devices, u32 count, rng_t* rng, u64 
 	{
 		pdu_len = net_handle_pdu(obs, peer, dev, header->unit, rng, now_ms, request, req_len, pdu, decision,
 					 slot);
-		if (slot &&
+		if (free_slot &&
 		    slot->fwd.state != REMOTE_FORWARD_IDLE)
 		{
 			slot->header = *header;

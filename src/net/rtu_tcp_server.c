@@ -44,6 +44,7 @@ conn_on_close(void* ctx, net_tcp_conn_t* base)
 	rtu_tcp_conn_t* conn = (rtu_tcp_conn_t*)base;
 
 	(void)ctx;
+	net_forward_cancel(&conn->framer.forward);
 	conn->read_closed = false;
 	rtu_framer_init(&conn->framer);
 }
@@ -73,7 +74,7 @@ conn_skip_idle(void* ctx, const net_tcp_conn_t* base)
 	const rtu_tcp_conn_t* conn = (const rtu_tcp_conn_t*)base;
 
 	(void)ctx;
-	return conn->framer.pending.active;
+	return rtu_framer_busy(&conn->framer);
 }
 
 static inline void
@@ -91,6 +92,18 @@ conn_process(rtu_tcp_server_t* server, rtu_tcp_conn_t* conn, u64 now_ms)
 	rtu_framer_ctx_t ctx = server->ctx;
 	ctx.peer = conn->base.peer;
 	rtu_framer_process(&conn->framer, &ctx, now_ms);
+	(void)conn_check_fault_disconnect(server, conn);
+}
+
+/** @brief Queues the reply of the finished forward of a gateway device, like a handled frame. */
+static void
+conn_forward_done(rtu_tcp_server_t* server, rtu_tcp_conn_t* conn, u64 now_ms)
+{
+	rtu_framer_ctx_t ctx = server->ctx;
+
+	ctx.peer = conn->base.peer;
+	rtu_framer_forward_done(&conn->framer, &ctx, now_ms, &conn->framer.forward);
+	conn->base.last_activity_ms = now_ms;
 	(void)conn_check_fault_disconnect(server, conn);
 }
 
@@ -123,7 +136,7 @@ conn_read(rtu_tcp_server_t* server, rtu_tcp_conn_t* conn)
 		}
 		if (conn_check_fault_disconnect(server, conn))
 			return;
-		if (!f->pending.active)
+		if (!rtu_framer_busy(f))
 			conn_close(server, conn, NET_CLOSE_PEER);
 		return;
 	}
@@ -182,6 +195,14 @@ build_poll_table(rtu_tcp_server_t* server, os_wait_entry_t* fds, net_tcp_conn_t*
 	{
 		rtu_tcp_conn_t* conn = (rtu_tcp_conn_t*)owners[i];
 
+		if (conn->framer.forward.fwd.state != REMOTE_FORWARD_IDLE)
+		{
+			/* The reply is still upstream, or ready to be queued: read nothing meanwhile. */
+			if (conn->framer.forward.fwd.state == REMOTE_FORWARD_DONE)
+				*timeout = 0;
+			fds[i].events = 0;
+			continue;
+		}
 		if (conn->framer.pending.active)
 		{
 			pending_response_t* p = &conn->framer.pending;
@@ -221,6 +242,11 @@ conn_handle_hangup(rtu_tcp_server_t* server, rtu_tcp_conn_t* conn)
 {
 	rtu_framer_t* f = &conn->framer;
 
+	if (f->forward.fwd.state != REMOTE_FORWARD_IDLE)
+	{
+		conn_close(server, conn, NET_CLOSE_PEER);	/* the close cancels the forward */
+		return;
+	}
 	if (f->pending.active)
 	{
 		if (conn->read_closed)
@@ -237,7 +263,7 @@ conn_handle_hangup(rtu_tcp_server_t* server, rtu_tcp_conn_t* conn)
 			conn_process(server, conn, os_now_ms());
 			if (!os_socket_valid(conn->base.fd))
 				return;
-			if (f->pending.active)
+			if (rtu_framer_busy(f))
 			{
 				pending_response_clear(&f->pending);
 				conn_close(server, conn, NET_CLOSE_PEER);
@@ -318,6 +344,15 @@ rtu_tcp_server_step(rtu_tcp_server_t* server, s32 max_wait_ms)
 		return MOGBUS_STEP_CONTINUE;	/* EINTR: the caller re-checks stop */
 	now_ms = os_now_ms();
 	net_tcp_pool_close_idle(&server->pool, now_ms);
+	/* The wait hook has stepped the remotes: forwarded replies that arrived are queued now. */
+	for (u32 i = 0; i < ARRAY_COUNT(server->conns); i++)
+	{
+		rtu_tcp_conn_t* conn = &server->conns[i];
+
+		if (os_socket_valid(conn->base.fd) &&
+		    conn->framer.forward.fwd.state == REMOTE_FORWARD_DONE)
+			conn_forward_done(server, conn, now_ms);
+	}
 	for (u32 i = 0; i < count; i++)
 	{
 		rtu_tcp_conn_t* conn = (rtu_tcp_conn_t*)owners[i];

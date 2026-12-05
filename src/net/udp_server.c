@@ -41,10 +41,32 @@ handle_datagram(udp_server_t* server, const net_udp_peer_t* peer, u8* buf, u32 l
 
 	out_len = net_mbap_respond(server->options.obs, server->options.devices, server->options.device_count,
 				   &server->rng, now_ms, peer->text, &header,
-				   buf + MBAP_HEADER_SIZE, out, &decision, NULL);
+				   buf + MBAP_HEADER_SIZE, out, &decision,
+				   net_udp_forward_slot(&server->udp, peer));
 	if (out_len == 0)
 		return;
 	(void)net_udp_send_at(&server->udp, peer, out, out_len, now_ms + decision.delay_ms, now_ms);
+}
+
+/** @brief Sends the replies of the gateway requests whose remote has answered. */
+static void
+forwards_done(udp_server_t* server)
+{
+	const net_udp_peer_t*	peer;
+	net_forward_t*		slot;
+	u32			next   = 0;
+	u64			now_ms = os_now_ms();
+
+	while ((slot = net_udp_forward_next_done(&server->udp, &next, &peer)))
+	{
+		fault_decision_t	decision = { 0 };
+		u8			out[MBAP_MAX_FRAME];
+		u32			out_len  = net_mbap_forward_finish(server->options.obs, &server->rng, now_ms,
+									   peer->text, slot, out, &decision);
+
+		if (out_len > 0)
+			(void)net_udp_send_at(&server->udp, peer, out, out_len, now_ms + decision.delay_ms, now_ms);
+	}
 }
 
 s32
@@ -64,6 +86,7 @@ udp_server_step(udp_server_t* server, s32 max_wait_ms)
 	if (net_poll(server->options.obs, &pfd, 1, timeout) < 0)
 		return MOGBUS_STEP_CONTINUE;	/* EINTR: the caller re-checks stop */
 
+	forwards_done(server);
 	net_udp_flush_due(&server->udp, os_now_ms());
 	if (!(pfd.revents & OS_WAIT_IN))
 		return MOGBUS_STEP_CONTINUE;
