@@ -13,8 +13,8 @@
    - bad: a failing node; on: the selected node;
    - head, body: element lists the host adds after the title and under the lines;
    - log: lines { level, text } shown newest first in a scrolled box ("info", "ok", "warn", "error").
-   A card that holds the focus or an open <details> is kept as it is, so a form in it survives the
-   next render. */
+   A card that holds the focus or an open <details> is kept as it is and never leaves the page, so
+   a form in it (even an open dropdown) survives the next render. */
 const graph = (function (dom) {
   var el = dom.el;
 
@@ -22,7 +22,7 @@ const graph = (function (dom) {
     var lines = dom.svg("svg", { "class": "graph-lines", "aria-hidden": "true" });
     var cols = el("div", undefined, "graph-cols");
     var none = el("p", empty, "graph-empty");
-    var counts = {}, cards = {}, current = [];
+    var counts = {}, cards = {}, columnDivs = {}, current = [];
 
     function busy(c) {
       var was = counts[c.id];
@@ -76,25 +76,39 @@ const graph = (function (dom) {
         });
       });
     }
+    /* Makes the children of parent exactly want, in order, without moving a child that stays:
+       detaching a kept card would close its open <select> and drop its focus. */
+    function place(parent, want) {
+      Array.prototype.slice.call(parent.children).forEach(function (x) {
+        if (want.indexOf(x) < 0) { parent.removeChild(x); }
+      });
+      want.forEach(function (x, i) {
+        if (parent.children[i] !== x) { parent.insertBefore(x, parent.children[i] || null); }
+      });
+    }
     /* Draws the columns that have cards; the lines follow on the next frame, once laid out. */
     function render(columns) {
-      var next = {};
+      var next = {}, nextColumns = {}, shown = [];
       current = [];
-      dom.clear(cols);
       columns.forEach(function (col) {
         if (!col.cards.length) { return; }
-        var list = el("div");
-        col.cards.forEach(function (c) {
+        var div = columnDivs[col.title];
+        if (!div) {
+          div = el("div", undefined, "graph-col");
+          div.appendChild(el("h3", col.title));
+          div.appendChild(el("div"));
+        }
+        place(div.lastChild, col.cards.map(function (c) {
           next[c.id] = card(c, busy(c));
-          list.appendChild(next[c.id]);
           current.push(c);
-        });
-        var div = el("div", undefined, "graph-col");
-        div.appendChild(el("h3", col.title));
-        div.appendChild(list);
-        cols.appendChild(div);
+          return next[c.id];
+        }));
+        nextColumns[col.title] = div;
+        shown.push(div);
       });
+      place(cols, shown);
       cards = next;
+      columnDivs = nextColumns;
       none.hidden = current.length > 0;
       requestAnimationFrame(redraw);
     }
