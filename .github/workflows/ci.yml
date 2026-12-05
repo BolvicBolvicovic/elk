@@ -221,12 +221,23 @@ jobs:
       - name: WebAssembly build and tests
         run: make -j"$(nproc)" wasm wasm-test
 
-  # Binary and C tests on macOS (the shared library, install and Python are not ported yet). Apple
-  # clang, TLS through Homebrew OpenSSL; coreutils provides gtimeout for tools/run_tests.sh.
+  # macOS: the binary on Apple Silicon (macos-latest) and the binary plus C tests on Intel
+  # (macos-15-intel): vlib's vtest.h and swissmap.h do not build on arm64 yet, so the test runner
+  # cannot be built there. The shared library, install and Python are not ported yet. Apple clang,
+  # TLS through Homebrew OpenSSL; coreutils provides gtimeout for tools/run_tests.sh.
   macos:
     needs: changes
     if: needs.changes.outputs.code == 'true'
-    runs-on: macos-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            tests: false
+          - os: macos-15-intel
+            tests: true
+    name: macos (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
@@ -236,18 +247,20 @@ jobs:
       - name: Install OpenSSL, pkgconf and coreutils
         run: brew install openssl@3 pkgconf coreutils
 
-      - name: Build mogbus and the test binary
+      - name: Build mogbus
         run: |
           export PKG_CONFIG_PATH="$(brew --prefix openssl@3)/lib/pkgconfig"
-          make -j3 WITH_TLS=1 all mogbus-tests
-
-      - name: Unit and integration tests
-        run: |
-          export PKG_CONFIG_PATH="$(brew --prefix openssl@3)/lib/pkgconfig"
-          make WITH_TLS=1 tests WHAT=c
+          make -j3 WITH_TLS=1 all
 
       - name: Profiles pass --check
         run: for p in profiles/*.scm; do ./mogbus --check "$p"; done
+
+      - name: Build the test binary and run the C tests
+        if: matrix.tests
+        run: |
+          export PKG_CONFIG_PATH="$(brew --prefix openssl@3)/lib/pkgconfig"
+          make -j3 WITH_TLS=1 mogbus-tests
+          make WITH_TLS=1 tests WHAT=c
 
   windows-native:
     needs: changes
