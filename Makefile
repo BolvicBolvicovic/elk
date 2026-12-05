@@ -97,9 +97,10 @@ else
 PIC_FLAGS   = -fPIC
 endif
 # macOS's <sys/cdefs.h> already defines __counted_by, which vlib/macros.h (not ours to change) defines
-# again differently; the later one wins, which is what vlib's own users expect.
+# again differently; the later one wins, which is what vlib's own users expect. The prelude supplies
+# MAP_HUGETLB, which vlib/arena.h uses and macOS lacks.
 ifeq ($(HOST_OS),Darwin)
-HOST_CFLAGS = -Wno-macro-redefined
+HOST_CFLAGS = -Wno-macro-redefined -include tools/compat/darwin_prelude.h
 endif
 CFLAGS      ?= -std=gnu11 $(OPT_FLAGS) -Werror -Wextra -Wall -Wformat=2 -Wshadow $(FORTIFY_FLAGS) -fstack-protector-strong $(PIC_FLAGS) -fvisibility=hidden $(HOST_CFLAGS)
 # -fPIC (not -fPIE) so the same objects serve the executables, libmogbus.a and
