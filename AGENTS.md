@@ -2,6 +2,12 @@
 
 Details live in `docs/`: `docs/dev/architecture.md` (layers, coding rules), `docs/dev/docs.md` (doc rules), `docs/dev/release.md`, `docs/user/**` (config, Modbus, transports, library, deployment). Read the matching page before changing protocol/config semantics.
 
+## Workflow: every change is a reviewed PR
+- Every feature or fix lands through a pull request the user reviews: branch from `origin/main`, push the branch, open the PR. Never commit or push to `main`, never merge a PR (the user merges after review).
+- Plan the work as a series of small PRs, not one big change. Split by concern so each PR is reviewable on its own and builds and passes CI by itself (for example: an OS-layer primitive, then the feature that uses it, then a test harness or tool); docs and tests for a behavior change go in the PR that changes the behavior. Prefer PRs that each branch from `main`; when one needs another, base it on that branch, say so in the description, and keep the chain short.
+- Unrelated changes never share a PR, even small ones.
+- A PR description says what changed and why, what was checked locally (commands and results) and what was not checked. Open it as a draft only while it is not ready for review.
+
 ## Build & verification
 - `make` builds `./mogbus` (clang, else gcc, else cc; ccache and mold used only when present; explicit `CC`/`LDFLAGS` win). `BUILD=dev` (or `make -j$(nproc) dev tests`) is the fast `-O0` variant with separate `.dev.*` objects; CI uses prod.
 - `WITH_TLS=auto|1|0` (auto: only if `pkg-config --exists openssl`); `WITH_CONFIG=0` builds only the libraries and drops config, the binary and the tests that need them. `make WITH_TLS=0 tests`, `make WITH_CONFIG=0 tests` and `make WITH_CONFIG=0 WITH_TLS=0 tests` must stay green.
