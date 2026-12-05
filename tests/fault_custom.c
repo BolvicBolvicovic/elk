@@ -58,7 +58,7 @@ install(device_t* dev, const fault_custom_t* fault)
 }
 
 static u32
-send(device_t* dev, rng_t* rng, u64 now_ms, u8 fc, u16 start, u16 qty, u8* resp,
+ask(device_t* dev, rng_t* rng, u64 now_ms, u8 fc, u16 start, u16 qty, u8* resp,
      fault_decision_t* decision)
 {
 	u8 req[5] = { fc, (u8)(start >> 8), (u8)start, (u8)(qty >> 8), (u8)qty };
@@ -84,17 +84,17 @@ TEST(CustomSetReplacesRegisterValue)
 
 	rng_seed(&rng, 1);
 	install(dev, &fault);
-	ASSERT_EQ(send(dev, &rng, 0, 3, 0, 4, resp, &d), 10);
+	ASSERT_EQ(ask(dev, &rng, 0, 3, 0, 4, resp, &d), 10);
 	ASSERT_EQ(d.custom_fired, 1);
 	ASSERT_EQ(reg(resp, 0), 10);
 	ASSERT_EQ(reg(resp, 1), 999);
 	ASSERT_EQ(reg(resp, 2), 30);
 	/* Address 1 is outside this read: untouched. */
-	ASSERT_EQ(send(dev, &rng, 0, 3, 2, 2, resp, &d), 6);
+	ASSERT_EQ(ask(dev, &rng, 0, 3, 2, 2, resp, &d), 6);
 	ASSERT_EQ(reg(resp, 0), 30);
 	ASSERT_EQ(reg(resp, 1), 40);
 	/* The device tables never change. */
-	ASSERT_EQ(send(dev, &rng, 0, 4, 0, 1, resp, &d), 4);
+	ASSERT_EQ(ask(dev, &rng, 0, 4, 0, 1, resp, &d), 4);
 	ASSERT_EQ(reg(resp, 0), 7);
 }
 
@@ -110,13 +110,13 @@ TEST(CustomSwapExchangesTwoRegisters)
 
 	rng_seed(&rng, 1);
 	install(dev, &fault);
-	ASSERT_EQ(send(dev, &rng, 0, 3, 0, 4, resp, &d), 10);
+	ASSERT_EQ(ask(dev, &rng, 0, 3, 0, 4, resp, &d), 10);
 	ASSERT_EQ(reg(resp, 0), 40);
 	ASSERT_EQ(reg(resp, 1), 20);
 	ASSERT_EQ(reg(resp, 2), 30);
 	ASSERT_EQ(reg(resp, 3), 10);
 	/* Only one of the two addresses is in range: the response is unchanged. */
-	ASSERT_EQ(send(dev, &rng, 0, 3, 0, 2, resp, &d), 6);
+	ASSERT_EQ(ask(dev, &rng, 0, 3, 0, 2, resp, &d), 6);
 	ASSERT_EQ(reg(resp, 0), 10);
 	ASSERT_EQ(reg(resp, 1), 20);
 }
@@ -134,13 +134,13 @@ TEST(CustomDropAndDelayAreDecided)
 
 	rng_seed(&rng, 1);
 	install(dev, &delay);
-	send(dev, &rng, 0, 3, 0, 1, resp, &d);
+	ask(dev, &rng, 0, 3, 0, 1, resp, &d);
 	ASSERT_EQ(d.delay_ms, 250);
 	ASSERT_EQ(!d.drop);
 	ASSERT_EQ(dev->diag_no_response_count, 0);
 
 	install(dev, &drop);
-	send(dev, &rng, 0, 3, 0, 1, resp, &d);
+	ask(dev, &rng, 0, 3, 0, 1, resp, &d);
 	ASSERT_EQ(d.drop);
 	ASSERT_EQ(d.custom_fired, 3);
 	ASSERT_EQ(dev->diag_no_response_count, 1);
@@ -160,7 +160,7 @@ TEST(CustomDelayIsCapped)
 	rng_seed(&rng, 1);
 	install(dev, &a);
 	install(dev, &b);
-	send(dev, &rng, 0, 3, 0, 1, resp, &d);
+	ask(dev, &rng, 0, 3, 0, 1, resp, &d);
 	ASSERT_EQ(d.delay_ms, FAULT_MAX_DELAY_MS);
 }
 
@@ -184,8 +184,8 @@ TEST(CustomExceptionIsAccountedLikeBuiltIn)
 	builtin->faults.present |= FAULT_BIT(FAULT_EXCEPTION);
 	install(via_custom, &fault);
 
-	ASSERT_EQ(send(builtin, &rng, 0, 3, 0, 1, resp_a, &da), 2);
-	ASSERT_EQ(send(via_custom, &rng, 0, 3, 0, 1, resp_b, &db), 2);
+	ASSERT_EQ(ask(builtin, &rng, 0, 3, 0, 1, resp_a, &da), 2);
+	ASSERT_EQ(ask(via_custom, &rng, 0, 3, 0, 1, resp_b, &db), 2);
 	ASSERT_EQ(resp_a, resp_b, 2);
 	ASSERT_EQ(resp_b[0], 0x83);
 	ASSERT_EQ(resp_b[1], 6);
@@ -210,7 +210,7 @@ TEST(BuiltInExceptionWinsOverCustom)
 	dev->faults.by_kind[FAULT_EXCEPTION] = (fault_t){ .exception_code = 4, .percent = 100 };
 	dev->faults.present |= FAULT_BIT(FAULT_EXCEPTION);
 	install(dev, &fault);
-	ASSERT_EQ(send(dev, &rng, 0, 3, 0, 1, resp, &d), 2);
+	ASSERT_EQ(ask(dev, &rng, 0, 3, 0, 1, resp, &d), 2);
 	ASSERT_EQ(resp[1], 4);
 	ASSERT_EQ(d.exception_code, 4);
 	ASSERT_EQ(d.custom_fired, 1);
@@ -232,7 +232,7 @@ TEST(CustomEveryFirePatternRepliesToEveryThirdRequestOnly)
 	install(dev, &fault);
 	for (u32 i = 0; i < 9; i++)
 	{
-		send(dev, &rng, 0, 3, 0, 1, resp, &d);
+		ask(dev, &rng, 0, 3, 0, 1, resp, &d);
 		ASSERT_MSG(d.drop == (i % 3 != 2), "request %u", i);
 	}
 }
@@ -253,17 +253,17 @@ TEST(CustomFiltersKeepNonMatchingRequestsOutOfCounters)
 	fault.fc_count = 1;
 	fault.fcs[0]   = 3;
 	install(dev, &fault);
-	send(dev, &rng, 0, 3, 0, 1, resp, &d);
+	ask(dev, &rng, 0, 3, 0, 1, resp, &d);
 	ASSERT_EQ(d.drop);
 	for (u32 i = 0; i < 5; i++)
 	{
-		send(dev, &rng, 0, 4, 0, 1, resp, &d);
+		ask(dev, &rng, 0, 4, 0, 1, resp, &d);
 		ASSERT_EQ(!d.drop);
 		ASSERT_EQ(d.custom_fired, 0);
 	}
-	send(dev, &rng, 0, 3, 0, 1, resp, &d);
+	ask(dev, &rng, 0, 3, 0, 1, resp, &d);
 	ASSERT_EQ(!d.drop);
-	send(dev, &rng, 0, 3, 0, 1, resp, &d);
+	ask(dev, &rng, 0, 3, 0, 1, resp, &d);
 	ASSERT_EQ(d.drop);
 }
 
@@ -283,11 +283,11 @@ TEST(CustomAddressRangeMatchesOverlappingReads)
 	fault.address_first  = 2;
 	fault.address_last   = 3;
 	install(dev, &fault);
-	send(dev, &rng, 0, 3, 0, 2, resp, &d);
+	ask(dev, &rng, 0, 3, 0, 2, resp, &d);
 	ASSERT_EQ(!d.drop);
-	send(dev, &rng, 0, 3, 1, 2, resp, &d);
+	ask(dev, &rng, 0, 3, 1, 2, resp, &d);
 	ASSERT_EQ(d.drop);
-	send(dev, &rng, 0, 3, 3, 1, resp, &d);
+	ask(dev, &rng, 0, 3, 3, 1, resp, &d);
 	ASSERT_EQ(d.drop);
 	modbus_handle_request(dev, &rng, 0, write, sizeof(write), resp, &d);
 	ASSERT_EQ(d.drop);
@@ -316,22 +316,22 @@ TEST(CustomStaleStoresAndReplaysResponses)
 	fault.fire  = 1;
 	install(dev, &fault);
 	/* Fires without a cached response: the real one goes out. */
-	send(dev, &rng, 0, 3, 0, 2, resp, &d);
+	ask(dev, &rng, 0, 3, 0, 2, resp, &d);
 	ASSERT_EQ(d.custom_fired, 1);
 	ASSERT_EQ(reg(resp, 0), 10);
 	/* Does not fire: stored. */
-	send(dev, &rng, 0, 3, 0, 2, resp, &d);
+	ask(dev, &rng, 0, 3, 0, 2, resp, &d);
 	ASSERT_EQ(d.custom_fired, 0);
 	ASSERT_SUCCESS(device_write(dev, SPACE_HOLDING, 0, 1, &value));
 	/* Fires: the stored response replaces the real one. */
-	ASSERT_EQ(send(dev, &rng, 0, 3, 0, 2, resp, &d), 6);
+	ASSERT_EQ(ask(dev, &rng, 0, 3, 0, 2, resp, &d), 6);
 	ASSERT_EQ(d.custom_fired, 1);
 	ASSERT_EQ(reg(resp, 0), 10);
 	ASSERT_EQ(reg(resp, 1), 20);
 	/* Another key has nothing cached. */
-	send(dev, &rng, 0, 3, 0, 1, resp, &d);
+	ask(dev, &rng, 0, 3, 0, 1, resp, &d);
 	ASSERT_EQ(d.custom_fired, 0);
-	send(dev, &rng, 0, 3, 0, 1, resp, &d);
+	ask(dev, &rng, 0, 3, 0, 1, resp, &d);
 	ASSERT_EQ(d.custom_fired, 1);
 	ASSERT_EQ(reg(resp, 0), 11);
 }
@@ -354,8 +354,8 @@ TEST(CustomStaleCacheIsClearedByRestartAndNeverAllocatesLater)
 	install(dev, &fault);
 	cache = dev->custom_faults.faults[0].stale;
 	ASSERT_EQ(cache != NULL);
-	send(dev, &rng, 0, 3, 0, 1, resp, &d);
-	send(dev, &rng, 0, 3, 0, 1, resp, &d);
+	ask(dev, &rng, 0, 3, 0, 1, resp, &d);
+	ask(dev, &rng, 0, 3, 0, 1, resp, &d);
 	ASSERT_EQ(cache->entries[0].used);
 
 	device_restart(dev, 100);
@@ -363,7 +363,7 @@ TEST(CustomStaleCacheIsClearedByRestartAndNeverAllocatesLater)
 	ASSERT_EQ(dev->custom_faults.faults[0].stale == cache);
 	ASSERT_SUCCESS(device_write(dev, SPACE_HOLDING, 0, 1, &value));
 	/* The trigger restarted too: this request fires with nothing cached. */
-	send(dev, &rng, 100, 3, 0, 1, resp, &d);
+	ask(dev, &rng, 100, 3, 0, 1, resp, &d);
 	ASSERT_EQ(d.custom_fired, 1);
 	ASSERT_EQ(reg(resp, 0), 99);
 }
@@ -385,9 +385,9 @@ TEST(CustomStaleRoundRobinKeepsFourKeys)
 	/* Each pair is a firing request, then a non-firing one that stores its key. */
 	for (u16 key = 0; key <= FAULT_STALE_ENTRIES; key++)
 	{
-		send(dev, &rng, 0, 3, 0, 1, resp, &d);
+		ask(dev, &rng, 0, 3, 0, 1, resp, &d);
 		ASSERT_EQ(d.custom_fired, 1);
-		send(dev, &rng, 0, key < FAULT_STALE_ENTRIES ? 3 : 4, key < FAULT_STALE_ENTRIES ? key : 0,
+		ask(dev, &rng, 0, key < FAULT_STALE_ENTRIES ? 3 : 4, key < FAULT_STALE_ENTRIES ? key : 0,
 		     1, resp, &d);
 		ASSERT_EQ(d.custom_fired, 0);
 	}
@@ -424,7 +424,7 @@ TEST(CustomEffectsApplyInOrderAndCorruptSeesTheResult)
 						       .percent = 100 };
 	dev->faults.present |= FAULT_BIT(FAULT_CORRUPT);
 	install(dev, &fault);
-	ASSERT_EQ(send(dev, &rng, 0, 3, 0, 2, resp, &d), 6);
+	ASSERT_EQ(ask(dev, &rng, 0, 3, 0, 2, resp, &d), 6);
 	/* set 0 -> 0x1111, swap 0/1 -> [20, 0x1111], then the register corruption flips byte 2. */
 	ASSERT_EQ(reg(resp, 0), 20 ^ 0xFF00);
 	ASSERT_EQ(reg(resp, 1), 0x1111);
@@ -444,7 +444,7 @@ TEST(CustomEffectsLeaveExceptionsAndOtherFcsAlone)
 	rng_seed(&rng, 1);
 	install(dev, &fault);
 	/* Undefined address: the real exception stays. */
-	ASSERT_EQ(send(dev, &rng, 0, 3, 100, 1, resp, &d), 2);
+	ASSERT_EQ(ask(dev, &rng, 0, 3, 100, 1, resp, &d), 2);
 	ASSERT_EQ(resp[0], 0x83);
 	ASSERT_EQ(resp[1], 2);
 }
@@ -464,13 +464,13 @@ TEST(CustomScheduleTriggerFiresByStep)
 	fault.schedule[0]    = (fault_schedule_step_t){ .after_ms = 100, .count = 2 };
 	install(dev, &fault);
 	ASSERT_EQ(dev->custom_faults.faults[0].schedule_id != 0);
-	send(dev, &rng, 99, 3, 0, 1, resp, &d);
+	ask(dev, &rng, 99, 3, 0, 1, resp, &d);
 	ASSERT_EQ(!d.drop);
-	send(dev, &rng, 100, 3, 0, 1, resp, &d);
+	ask(dev, &rng, 100, 3, 0, 1, resp, &d);
 	ASSERT_EQ(d.drop);
-	send(dev, &rng, 101, 3, 0, 1, resp, &d);
+	ask(dev, &rng, 101, 3, 0, 1, resp, &d);
 	ASSERT_EQ(d.drop);
-	send(dev, &rng, 102, 3, 0, 1, resp, &d);
+	ask(dev, &rng, 102, 3, 0, 1, resp, &d);
 	ASSERT_EQ(!d.drop);
 }
 
@@ -554,13 +554,13 @@ TEST(CustomInstallReplacesByNameFillsAndRemoves)
 	a.every = 2;
 	a.fire  = 1;
 	install(dev, &a);
-	send(dev, &rng, 0, 3, 0, 1, resp, &d);
+	ask(dev, &rng, 0, 3, 0, 1, resp, &d);
 	ASSERT_EQ(d.drop);
 	/* Replacing by name restarts the trigger progress. */
 	a.fire = 1;
 	install(dev, &a);
 	ASSERT_EQ(dev->custom_faults.count, 1);
-	send(dev, &rng, 0, 3, 0, 1, resp, &d);
+	ask(dev, &rng, 0, 3, 0, 1, resp, &d);
 	ASSERT_EQ(d.drop);
 
 	for (u32 i = 1; i < FAULT_MAX_CUSTOM; i++)
@@ -586,7 +586,7 @@ TEST(CustomInstallReplacesByNameFillsAndRemoves)
 	ASSERT_EQ(device_remove_custom_fault(dev, "a"));
 	ASSERT_EQ(device_remove_custom_fault(dev, "f2"));
 	ASSERT_EQ(device_remove_custom_fault(dev, "f3"));
-	send(dev, &rng, 0, 3, 0, 1, resp, &d);
+	ask(dev, &rng, 0, 3, 0, 1, resp, &d);
 	ASSERT_EQ(d.custom_fired, 0);
 }
 
@@ -636,8 +636,8 @@ TEST(CustomFaultsKeepBuiltInRngOrder)
 	install(with, &fault);
 	for (u32 i = 0; i < 64; i++)
 	{
-		send(plain, &rng_a, 0, 3, 0, 1, resp, &da);
-		send(with, &rng_b, 0, 3, 0, 1, resp, &db);
+		ask(plain, &rng_a, 0, 3, 0, 1, resp, &da);
+		ask(with, &rng_b, 0, 3, 0, 1, resp, &db);
 		ASSERT_MSG(da.drop == db.drop && da.delay_ms == db.delay_ms, "request %u", i);
 	}
 	/* A percent custom fault draws after the built-ins: the first request is identical. */
@@ -655,8 +655,8 @@ TEST(CustomFaultsKeepBuiltInRngOrder)
 		rng_seed(&rng_a, 7);
 		rng_seed(&rng_c, 7);
 		plain->fault_runtime = (fault_runtime_t){ 0 };
-		send(plain, &rng_a, 0, 3, 0, 1, resp, &da);
-		send(third, &rng_c, 0, 3, 0, 1, resp, &db);
+		ask(plain, &rng_a, 0, 3, 0, 1, resp, &da);
+		ask(third, &rng_c, 0, 3, 0, 1, resp, &db);
 		ASSERT_EQ(da.drop == db.drop && da.delay_ms == db.delay_ms);
 	}
 }
@@ -680,7 +680,7 @@ TEST(CustomFiredIsCountedInObservability)
 	DEFER(obs_close, &obs);
 	for (u32 i = 0; i < 3; i++)
 	{
-		u32 len = send(dev, &rng, 0, 3, 0, 1, resp, &d);
+		u32 len = ask(dev, &rng, 0, 3, 0, 1, resp, &d);
 
 		net_obs_request(&obs, "peer", dev, dev->unit_id, 3, resp, len, &d);
 	}

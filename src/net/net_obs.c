@@ -190,7 +190,7 @@ net_obs_request(net_obs_t* obs, const char* peer, const device_t* dev, u8 unit, 
 		}
 		if (d->custom_fired != 0)
 		{
-			fl += (u32)snprintf(faults + fl, sizeof(faults) - fl, "%s\"custom\"", fl ? "," : "");
+			snprintf(faults + fl, sizeof(faults) - fl, "%s\"custom\"", fl ? "," : "");
 			tl += (u32)snprintf(text_faults + tl, sizeof(text_faults) - tl, "%scustom",
 					    tl ? "," : " (fault: ");
 		}
