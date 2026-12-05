@@ -31,7 +31,11 @@ page. Servers listen on a network that exists only inside the page.
 
 The editor completes as you type, from the same sources as this documentation; Ctrl+Space opens
 the list anywhere. Each suggestion shows its signature or syntax and a one-line summary, and config
-keys link to their reference page. The code area and the completion list use the colours of the
+keys link to their reference page. It also offers the names your code declares that are visible
+at the cursor: in C the parameters and earlier locals of the enclosing blocks and the file's
+functions, globals, types and macros; in Python the names of the enclosing function, the module and
+its imports; in a config the variables, params and states of the machine or point action around the
+cursor (and `self` in an action). The code area and the completion list use the colours of the
 code blocks of this documentation, in the light and the dark theme: the typed part of each name is
 bold, the icon takes the colour of the kind of name (function, field, constant, type) and the
 selected row is a band of the accent colour.
