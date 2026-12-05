@@ -260,13 +260,146 @@ function cSource(ctx) {
 const GUESS = { ctx: 'Context', context: 'Context', dev: 'Device', device: 'Device', client: 'Client', server: 'Server',
 	srv: 'Server', access: 'Access' };
 
-function pythonClass(doc, name, depth = 0) {
+// The scopes of a Python document, built from the Lezer tree: each has the names bound in it
+// (parameters, assignment targets, def/class names, imports, for/with/except targets, walrus) and
+// the text of their assignments, to guess classes. `visible` is the chain at `pos`, innermost
+// first, without the class bodies the position is not directly in (Python does not see them).
+function pythonScopes(state, pos) {
+	const tree = CM.ensureSyntaxTree(state, state.doc.length, 100) ?? CM.syntaxTree(state);
+	const doc = state.doc;
+	const text = (n) => doc.sliceString(n.from, n.to);
+	const kids = (n) => { const out = []; for (let c = n.firstChild; c; c = c.nextSibling) out.push(c); return out; };
+	const root = { kind: 'module', from: 0, to: doc.length, names: new Map(), parent: null };
+	const scopes = [root];
+	const open = (kind, parent, from, to, node) => {
+		const s = { kind, from, to, names: new Map(), parent, indent: /^\s*/.exec(doc.lineAt(node.from).text)[0].length };
+		scopes.push(s);
+		return s;
+	};
+	const LOCAL = { module: 'global', function: 'local', lambda: 'local', comp: 'local', class: 'class' };
+	const bind = (scope, node, type, detail, extra = {}) => {
+		const name = text(node);
+		let b = scope.names.get(name);
+		if (!b) scope.names.set(name, b = { type, detail: detail ?? LOCAL[scope.kind], rhs: [], ann: null, sites: [] });
+		else if (type !== 'variable' && b.type === 'variable' && b.detail !== 'param') b.type = type;
+		if (extra.rhs) b.rhs.push(extra.rhs);
+		if (extra.ann) b.ann = extra.ann;
+		b.sites.push(node.from);
+	};
+	const target = (scope, node, extra = {}) => {
+		switch (node.name) {
+		case 'VariableName': { bind(scope, node, 'variable', null, extra); } break;
+		case 'TupleExpression':
+		case 'ParenthesizedExpression':
+		case 'ArrayExpression': { for (const c of kids(node)) target(scope, c); } break;
+		default: break;
+		}
+	};
+	const annotation = (k, i) => (k[i + 1]?.name === 'TypeDef' ? text(k[i + 1]).replace(/^:\s*/, '') : null);
+	const params = (scope, list) => {
+		const k = kids(list);
+		k.forEach((c, i) => {
+			if (c.name === 'VariableName' && k[i - 1]?.name !== 'AssignOp') bind(scope, c, 'variable', 'param', { ann: annotation(k, i) });
+		});
+	};
+	const forTargets = (scope, node) => {
+		let on = false;
+		for (const c of kids(node)) {
+			if (c.name === 'for') on = true;
+			else if (c.name === 'in') on = false;
+			else if (on) target(scope, c);
+		}
+	};
+	const walk = (node, scope) => {
+		let inner = scope;
+		const k = kids(node);
+		switch (node.name) {
+		case 'AssignStatement': {
+			const last = k.map((c) => c.name).lastIndexOf('AssignOp');
+			const multi = k.some((c) => c.name === ',');
+			const rhs = last >= 0 && !multi ? doc.sliceString(k[last].to, node.to).trim() : null;
+			k.slice(0, last >= 0 ? last : 1).forEach((c, i) => target(scope, c, { rhs, ann: annotation(k, i) }));
+		} break;
+		case 'UpdateStatement': { target(scope, k[0]); } break;
+		case 'NamedExpression': {
+			let s = scope;
+			while (s.kind === 'comp') s = s.parent;
+			target(s, k[0]);
+		} break;
+		case 'ImportStatement': {
+			const from = k[0].name === 'from';
+			let seg = [];
+			const flush = () => {
+				const names = seg.filter((c) => c.name === 'VariableName');
+				const alias = seg.some((c) => c.name === 'as');
+				if (names.length) bind(scope, alias ? names[names.length - 1] : names[0], from ? 'variable' : 'module', 'import');
+				seg = [];
+			};
+			for (const c of k.slice(k.findIndex((x) => x.name === 'import') + 1)) {
+				if (c.name === ',') flush(); else seg.push(c);
+			}
+			flush();
+		} break;
+		case 'ForStatement': { forTargets(scope, node); } break;
+		case 'WithStatement':
+		case 'TryStatement': { k.forEach((c, i) => { if (c.name === 'as' && k[i + 1]) target(scope, k[i + 1]); }); } break;
+		case 'FunctionDefinition': {
+			const name = k.find((c) => c.name === 'VariableName');
+			const list = k.find((c) => c.name === 'ParamList');
+			if (name) bind(scope, name, 'function', null);
+			inner = open('function', scope, (list ?? node).from, node.to, node);
+			if (list) params(inner, list);
+		} break;
+		case 'ClassDefinition': {
+			const name = k.find((c) => c.name === 'VariableName');
+			if (name) bind(scope, name, 'class', null);
+			inner = open('class', scope, name ? name.to : node.from, node.to, node);
+		} break;
+		case 'LambdaExpression': {
+			inner = open('lambda', scope, node.from, node.to, node);
+			const list = k.find((c) => c.name === 'ParamList');
+			if (list) params(inner, list);
+		} break;
+		default: {
+			if (/Comprehension/.test(node.name)) {
+				inner = open('comp', scope, node.from, node.to, node);
+				forTargets(inner, node);
+			}
+		} break;
+		}
+		for (const c of k) walk(c, inner);
+	};
+	walk(tree.topNode, root);
+
+	// An indentation-only line at or left of a def/class's own indent is outside it, one deeper is
+	// inside even past its last token (the line being typed in).
+	const line = doc.lineAt(pos);
+	const before = doc.sliceString(line.from, pos);
+	const blank = /^\s*$/.test(before) && /^\s*$/.test(line.text.slice(before.length));
+	const inside = (s) => (s.kind === 'comp' || s.kind === 'lambda' || !blank || line.number === doc.lineAt(s.from).number
+		? pos >= s.from && pos <= s.to
+		: before.length > s.indent && pos >= s.from && /^\s*$/.test(doc.sliceString(Math.min(s.to, pos), pos)));
+	let at = root;
+	for (const s of scopes) if (inside(s) && s.from >= at.from) at = s;
+	const visible = [];
+	for (let s = at; s; s = s.parent) if (s.kind !== 'class' || s === at) visible.push(s);
+	return { tree, visible };
+}
+
+// The class of a name as seen from the scopes `visible`: its annotation, else what it is assigned.
+function pythonClass(visible, name, depth = 0) {
 	if (depth > 4) return null;
+	const b = visible.find((s) => s.names.has(name))?.names.get(name);
+	const isClass = (c) => data.python.some((i) => i.type === 'class' && i.label === c);
 	let cls = null;
-	for (const m of doc.matchAll(new RegExp(`\\b${name}\\s*=\\s*(?:mogbus\\.)?(\\w+)(?:\\.(\\w+))?\\(`, 'g'))) {
-		if (!m[2]) cls = data.python.some((i) => i.type === 'class' && i.label === m[1]) ? m[1] : cls;
+	const ann = b?.ann?.match(/^(?:mogbus\.)?(\w+)$/)?.[1];
+	if (ann && isClass(ann)) cls = ann;
+	for (const rhs of b?.rhs ?? []) {
+		const m = rhs.match(/^(?:mogbus\.)?(\w+)(?:\.(\w+))?\(/);
+		if (!m) continue;
+		if (!m[2]) cls = isClass(m[1]) ? m[1] : cls;
 		else {
-			const owner = pythonClass(doc, m[1], depth + 1) ?? GUESS[m[1]];
+			const owner = pythonClass(visible, m[1], depth + 1) ?? GUESS[m[1]];
 			cls = data.python.find((i) => i.label === m[2] && (!owner || i.cls === owner))?.returns ?? cls;
 		}
 	}
@@ -274,19 +407,31 @@ function pythonClass(doc, name, depth = 0) {
 }
 
 function pythonSource(ctx) {
+	const { tree, visible } = pythonScopes(ctx.state, ctx.pos);
+	if (/^(String|FormatString|Comment)$/.test(tree.resolveInner(ctx.pos, -1).name)) return null;
 	const member = ctx.matchBefore(/(\w+)\.\w*/);
 	if (member) {
 		const [owner] = member.text.split('.');
 		const from = member.from + owner.length + 1;
 		if (owner === 'mogbus') return { from, options: data.python.filter((i) => i.module).map((i) => option(i)), validFor: /^\w*$/ };
-		const cls = pythonClass(ctx.state.doc.toString(), owner);
+		const cls = pythonClass(visible, owner);
 		const known = data.python.filter((i) => i.cls && (!cls || i.cls === cls));
 		const seen = new Set();
 		return { from, options: known.filter((i) => !seen.has(i.label) && seen.add(i.label)).map((i) => option(i)), validFor: /^\w*$/ };
 	}
 	const word = ctx.matchBefore(/\w+/);
 	if (!word && !ctx.explicit) return null;
-	return { from: word ? word.from : ctx.pos, options: data.python.filter((i) => i.module).map((i) => option(i)), validFor: /^\w*$/ };
+	// User names first; the one being typed is not offered to itself.
+	const mine = new Map();
+	for (const s of visible) {
+		for (const [name, b] of s.names) {
+			if (mine.has(name) || b.sites.every((p) => p === word?.from)) continue;
+			const cls = b.type === 'variable' ? pythonClass(visible, name) : null;
+			mine.set(name, { label: name, type: b.type, detail: cls ? `${b.detail} (${cls})` : b.detail, boost: 10 });
+		}
+	}
+	const pkg = data.python.filter((i) => i.module && !mine.has(i.label)).map((i) => option(i));
+	return { from: word ? word.from : ctx.pos, options: [...mine.values(), ...pkg], validFor: /^\w*$/ };
 }
 
 // The completion source and the language extensions of each language (exported for

@@ -120,4 +120,48 @@ check(r.labels.includes('read_holding_registers') && r.result.options.every((o) 
 r = complete('python', 'mogbus.Cl|');
 check(r.labels.includes('Client') && r.labels.includes('Context'), 'Python: package names after mogbus.');
 
+// Python names in scope.
+const names = (text) => complete('python', text).labels;
+const detail = (text, label) => complete('python', text).result.options.find((o) => o.label === label)?.detail;
+const top = 'import mogbus\nimport os.path as osp\nfrom json import loads, dumps as dump\nlimit = 3\na, (b, c) = 1, (2, 3)\ncount += 1\nfor i, j in []:\n\tpass\nwith open("f") as fh:\n\tpass\ntry:\n\tpass\nexcept ValueError as err:\n\tpass\ndef helper(): pass\nclass Gadget: pass\n';
+r = names(`${top}li|`);
+check(['mogbus', 'osp', 'loads', 'dump', 'limit', 'a', 'b', 'c', 'count', 'i', 'j', 'fh', 'err', 'helper', 'Gadget'].every((n) => r.includes(n)) && !r.includes('os') && !r.includes('json'),
+	'Python, module level: assigned, imported, def, class, for, with and except names');
+check(detail(`${top}li|`, 'helper') === 'global' && detail(`${top}li|`, 'osp') === 'import', 'Python: details global and import');
+check(r.indexOf('limit') < r.indexOf('Client') && complete('python', `${top}li|`).result.options.find((o) => o.label === 'limit').boost > 0, 'Python: user names come first');
+check(!names('lim|').includes('lim'), 'Python: the word being typed is not offered to itself');
+check(!names('x = 1\n# comment x|').length && !names('x = 1\ns = "x|"').length, 'Python: nothing in comments and strings');
+
+const fns = 'g1 = 1\ndef one(p, q=g1, *rest, r: int = 2, **kw):\n\tloc = 1\n\tdef inner(z): pass\n\tx@1\ndef two(other):\n\thidden = 2\nclass K:\n\tattr = 1\n\tdef method(self):\n\t\tx@2\n\tattr2 = 3\n';
+r = names(fns.replace('@1', '|').replace('@2', ''));
+check(['p', 'q', 'rest', 'r', 'kw', 'loc', 'inner', 'g1', 'one', 'two', 'K'].every((n) => r.includes(n)) && !r.includes('z') && !r.includes('other') && !r.includes('hidden'),
+	'Python, in a function: parameters, locals, nested def and module names; no names of other functions');
+check(detail(fns.replace('@1', '|').replace('@2', ''), 'p') === 'param' && detail(fns.replace('@1', '|').replace('@2', ''), 'loc') === 'local', 'Python: details param and local');
+r = names(fns.replace('@2', '|').replace('@1', ''));
+check(r.includes('self') && r.includes('g1') && r.includes('K') && !r.includes('attr') && !r.includes('attr2') && !r.includes('p') && !r.includes('loc'),
+	'Python: class body names are not visible in a method');
+r = names('class K:\n\tattr = 1\n\tdef m(self): pass\n\tx|');
+check(r.includes('attr') && r.includes('m') && !r.includes('self'), 'Python: class body names are visible in the class body');
+r = names('sq = [v * 2 for v in range(3) if v]\nmap2 = {k: w for k, w in []}\nf = lambda lam, d=1: l|');
+check(r.includes('lam') && r.includes('d') && !r.includes('v') && !r.includes('w') && !r.includes('k'), 'Python: lambda parameters; comprehension variables stay inside');
+r = names('sq = [va|r for var in range(3)]');
+check(r.includes('var'), 'Python: comprehension variable inside the comprehension');
+r = names('sq = [var for var in range(3)]\nx = (cnt := 4)\nw|');
+check(r.includes('cnt') && !r.includes('var'), 'Python: walrus binds in the enclosing scope');
+
+const perFn = 'import mogbus\ndef a():\n\tdev = mogbus.Device(1)\n\tdev.add_p|\ndef b():\n\tdev = mogbus.Client("tcp")\n\tdev.read_h|\n';
+r = complete('python', perFn.replace('\tdev.read_h|', '\tdev.read_h'));
+check(r.labels.includes('add_point') && r.result.options.every((o) => o.detail.startsWith('Device.')), 'Python: x. resolves the assignment in the first function');
+r = complete('python', perFn.replace('\tdev.add_p|', '\tdev.add_p').replace(/read_h\|/, 'read_h|'));
+check(r.labels.includes('read_holding_registers') && r.result.options.every((o) => o.detail.startsWith('Client.')), 'Python: x. resolves the assignment in the second function');
+r = complete('python', 'def f(thing: mogbus.Client):\n\tthing.read_h|');
+check(r.labels.includes('read_holding_registers') && r.result.options.every((o) => o.detail.startsWith('Client.')), 'Python: x. uses a parameter annotated mogbus.Client');
+r = complete('python', 'from mogbus import Device\ndef f(thing: Device):\n\tthing.add_p|');
+check(r.labels.includes('add_point') && r.result.options.every((o) => o.detail.startsWith('Device.')), 'Python: x. uses a parameter annotated Device');
+check(detail('def f(thing: mogbus.Client):\n\tth|', 'thing') === 'param (Client)', 'Python: a known class shows in the detail');
+r = names('def f(par):\n\tloc = 1\n\t|');
+check(r.includes('par') && r.includes('loc'), 'Python: an indented blank line is inside the function');
+r = names('def f(par):\n\tloc = 1\n|');
+check(!r.includes('par') && !r.includes('loc') && r.includes('f'), 'Python: a blank line at column 0 is back at module level');
+
 console.log('playground editor test passed');
