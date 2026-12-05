@@ -112,8 +112,8 @@ ifeq ($(PLATFORM),win32)
 # ASLR (dynamicbase, high-entropy-va) and DEP (nxcompat); static so the .exe needs no MinGW DLLs; no PE timestamp, so builds are reproducible.
 HARDEN_LDFLAGS = -static -Wl,--dynamicbase,--nxcompat,--high-entropy-va,--no-insert-timestamp
 else ifeq ($(HOST_OS),Darwin)
-# Apple's linker has no -z relro/now (relro and bind-now are the default) and no GNU-style -soname.
-HARDEN_LDFLAGS = -pie
+# Apple clang links PIE executables by default (-pie is flagged unused) and has no -z relro/now (on by default).
+HARDEN_LDFLAGS =
 else
 HARDEN_LDFLAGS = -pie -Wl,-z,relro,-z,now
 endif
