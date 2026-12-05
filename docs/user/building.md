@@ -91,13 +91,12 @@ make uninstall PREFIX=/usr/local             # removes the same files
 The shared library's soname is plain `libmogbus.so`: while the library is pre-1.0 there is no versioned soname, so rebuild a program after upgrading, as for a static library. The `.pc` file of the [release tarball](../dev/release.md) is relative to its own location, so `PKG_CONFIG_PATH=<unpacked tarball>/lib/pkgconfig` works wherever it was unpacked. `make install` is for Linux (`PLATFORM=posix`).
 
 ## macOS
-`make` builds `./mogbus` with Apple clang (Intel and Apple Silicon). The C test suite builds and runs on Intel Macs (`make tests WHAT=c`; the
-`make` builds `./mogbus` with Apple clang, and the C test suite builds and runs (`make tests WHAT=c`; the
-shared-library check is skipped there). The Apple linker needs no hardening flags (PIE, relro and bind-now are its
-defaults), and archives get deterministic timestamps through `ZERO_AR_DATE=1`. For TLS install OpenSSL and
-pkg-config with Homebrew and point pkg-config at it (`PKG_CONFIG_PATH=$(brew --prefix openssl@3)/lib/pkgconfig`).
-`tools/run_tests.sh` needs `timeout`, which Homebrew's `coreutils` installs as `gtimeout` (found
-automatically). The shared library (`.dylib`), `make install` and the Python package are not ported yet.
+
+`make` builds `./mogbus` with Apple clang, on Intel and Apple Silicon. The Apple linker needs no hardening
+flags (PIE, relro and bind-now are its defaults), and archives get deterministic timestamps through
+`ZERO_AR_DATE=1`. For TLS install OpenSSL and pkg-config with Homebrew and point pkg-config at it
+(`PKG_CONFIG_PATH=$(brew --prefix openssl@3)/lib/pkgconfig`). Not ported yet: the C test suite (its test runner,
+vlib, registers tests in ELF sections), the shared library (`.dylib`), `make install` and the Python package.
 
 ## Libraries, Python, Windows
 
