@@ -220,6 +220,13 @@ point_apply(device_t* dev, u32 index, u64 now_ms)
 		dev->spaces[point->space].value[point->address + i] = words[i];
 }
 
+static const char* const SPACE_TYPE_ERRORS[SPACE_COUNT] = {
+	[SPACE_COIL]     = "coils need type bool (on/off)",
+	[SPACE_DISCRETE] = "discrete inputs need type bool (on/off)",
+	[SPACE_INPUT]    = "input registers cannot be bool: bool is for coils and discrete inputs",
+	[SPACE_HOLDING]  = "holding registers cannot be bool: bool is for coils and discrete inputs",
+};
+
 static const char*
 validate_point(const device_t* dev, const point_t* point)
 {
@@ -228,7 +235,7 @@ validate_point(const device_t* dev, const point_t* point)
 	f64		steps = 0;
 
 	if (space_is_bit(point->space) != (point->type == VT_BOOL))
-		return "bit tables hold on/off values, register tables hold numbers";
+		return SPACE_TYPE_ERRORS[point->space];
 
 	if (point->read_only &&
 	    point->space != SPACE_COIL &&
