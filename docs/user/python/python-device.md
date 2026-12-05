@@ -82,7 +82,7 @@ A `Lag` target is a number or `(table, address)` of the point to follow. A point
 
 ## Faults
 
-\ref mogbus::core::Device::set_fault "Device.set_fault()" sets a fault on a device with the options of the config `(fault ...)` form ([reference](../config/faults/index.md)), replacing the fault of that kind, and \ref mogbus::core::Device::clear_fault "Device.clear_fault()" removes it:
+\ref mogbus::core::Device::set_fault "Device.set_fault()" sets a fault on a device with the options of the config `(fault ...)` form ([reference](../config/faults/index.md)), replacing the fault of that kind, and \ref mogbus::core::Device::clear_fault "Device.clear_fault()" removes it (it raises `MogbusError` when the device has no fault of that kind):
 
 ```python
 dev.set_fault("exception", code=6, percent=30)              # three answers in ten are "server device busy"

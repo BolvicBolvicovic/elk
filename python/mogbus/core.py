@@ -1266,7 +1266,7 @@ class Device:
 
     @_locked
     def clear_fault(self, kind) -> None:
-        """@brief Removes the fault of a kind from this device (a no-op when it has none).
+        """@brief Removes the fault of a kind from this device (raises MogbusError when the kind is not set).
         @param kind A FaultKind or its name.
         """
         k = int(_coerce(FaultKind, kind, "fault kind"))
