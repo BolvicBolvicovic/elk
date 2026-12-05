@@ -637,6 +637,49 @@ ts_free_port(void)
 	return 0;
 }
 
+/* Closes the socket ts_refused_port() keeps bound for the test. */
+static void
+refused_port_close(void* fd)
+{
+	if (*(int*)fd >= 0)
+		close(*(int*)fd);
+	*(int*)fd = -1;
+}
+
+u16
+ts_refused_port(void)
+{
+	/* A test has at most 32 DEFERs, so a ring of 32 slots never reuses a live one. */
+	static int	fds[32];
+	static u32	next;
+
+	for (u32 attempt = 0; attempt < 20; attempt++)
+	{
+		struct sockaddr_in	addr = { 0 };
+		u16			port = ts_free_port();
+		int			fd   = (int)socket(AF_INET, SOCK_STREAM, 0);
+
+		if (port == 0 || fd < 0)
+		{
+			if (fd >= 0)
+				close(fd);
+			return 0;
+		}
+		addr.sin_family      = AF_INET;
+		addr.sin_port        = htons(port);
+		addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+		if (bind(fd, (struct sockaddr*)&addr, sizeof(addr)) != 0)
+		{
+			close(fd);
+			continue;	/* taken since ts_free_port() checked it */
+		}
+		fds[next % 32] = fd;
+		vtest_defer(refused_port_close, &fds[next++ % 32], __LINE__);
+		return port;
+	}
+	return 0;
+}
+
 bool
 ts_ipv6_loopback_available(void)
 {
