@@ -43,9 +43,9 @@ _Static_assert((int)MOGBUS_EFFECT_STALE == (int)FAULT_EFFECT_STALE && (int)MOGBU
 	       (int)MOGBUS_EFFECT_DELAY_MS == (int)FAULT_EFFECT_DELAY_MS &&
 	       (int)MOGBUS_EFFECT_EXCEPTION == (int)FAULT_EFFECT_EXCEPTION &&
 	       (int)MOGBUS_EFFECT_COUNT == (int)FAULT_EFFECT_COUNT, "public and internal effect kinds differ");
-_Static_assert(MOGBUS_CUSTOM_FAULT_MAX == FAULT_MAX_CUSTOM && MOGBUS_CUSTOM_FAULT_NAME_MAX == FAULT_CUSTOM_NAME_MAX &&
-	       MOGBUS_CUSTOM_FAULT_MAX_EFFECTS == FAULT_MAX_EFFECTS && MOGBUS_CUSTOM_FAULT_MAX_FCS == FAULT_MAX_FCS &&
-	       MOGBUS_FAULT_MAX_STEPS == FAULT_MAX_SCHEDULE_STEPS, "public and internal custom fault limits differ");
+_Static_assert((int)MOGBUS_CUSTOM_FAULT_MAX == (int)FAULT_MAX_CUSTOM && (int)MOGBUS_CUSTOM_FAULT_NAME_MAX == (int)FAULT_CUSTOM_NAME_MAX &&
+	       (int)MOGBUS_CUSTOM_FAULT_MAX_EFFECTS == (int)FAULT_MAX_EFFECTS && (int)MOGBUS_CUSTOM_FAULT_MAX_FCS == (int)FAULT_MAX_FCS &&
+	       (int)MOGBUS_FAULT_MAX_STEPS == (int)FAULT_MAX_SCHEDULE_STEPS, "public and internal custom fault limits differ");
 _Static_assert((int)MOGBUS_COIL == (int)SPACE_COIL &&
 	       (int)MOGBUS_DISCRETE == (int)SPACE_DISCRETE &&
 	       (int)MOGBUS_INPUT == (int)SPACE_INPUT &&
