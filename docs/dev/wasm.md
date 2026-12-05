@@ -37,9 +37,12 @@ in-memory `/usr/include`.
 
 ## Python nodes of the playground
 
-`make playground` also builds `libmogbus.so`, the library as an Emscripten side module, from a
-`-fPIC -fwasm-exceptions -sSUPPORT_LONGJMP=wasm` copy of the objects in `build/wasm-py/`, and copies
-`python/mogbus/*.py` next to the page. `website/playground/js/python.js` loads Pyodide (version
+`make playground` also builds `libmogbus.so`, the library as an Emscripten side module, linked
+from the same objects as `mogbus.mjs` and the smoke test, and copies
+`python/mogbus/*.py` next to the page. There is one object set in `build/wasm/`, compiled with
+`WASM_EH_FLAGS` (`-fPIC -fwasm-exceptions -sSUPPORT_LONGJMP=wasm`, Pyodide's flavour) and linked
+with the same flags, so the page needs wasm exception handling (every current browser, Node).
+`website/playground/js/python.js` loads Pyodide (version
 `PYODIDE_VERSION` there; the Makefile reads it to install the same one from npm for the runtime
 test), writes the package and the side module into its file system and imports `mogbus` with
 `MOGBUS_LIB` pointing at it. The side module must be built by the Emscripten Pyodide was built
