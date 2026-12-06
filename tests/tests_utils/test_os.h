@@ -97,8 +97,8 @@ ts_usleep_precise(useconds_t us)
 
 	clock_gettime(CLOCK_MONOTONIC, &now);
 	end = (unsigned long long)now.tv_sec * 1000000000ull + (unsigned long long)now.tv_nsec + (unsigned long long)us * 1000ull;
-	if (us > 60000)
-		usleep(us - 50000);
+	if (us > 150000)
+		usleep(us - 120000);
 	for (;;)
 	{
 		clock_gettime(CLOCK_MONOTONIC, &now);
