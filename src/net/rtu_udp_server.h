@@ -7,6 +7,7 @@
 
 #include "net/net_common.h"
 #include "net/net_udp.h"
+#include "net/net_udp_dgram.h"
 #include "net/rtu_framer.h"
 #include "os/os_console.h"
 #include "util/rng.h"
@@ -43,7 +44,7 @@ struct rtu_udp_server_options_t
 struct rtu_udp_server_t
 {
 	rtu_udp_server_options_t	options;
-	net_udp_t			udp;
+	net_dgram_t			dgram;
 	net_forward_table_t		forwards;
 	rtu_framer_t			framer;	/**< scratch for the reply of one datagram */
 	rng_t				rng;

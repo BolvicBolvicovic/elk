@@ -1,11 +1,12 @@
 /**
  * @file
- * @brief Protocol adapter interface of the stream media: what a medium asks of a protocol.
+ * @brief Protocol adapter interfaces of the media: what a medium asks of a protocol.
  *
- * The medium (see net_tcp_stream.h) owns sockets, accept, the idle sweep, the wait table and
- * the sending of replies; the adapter owns framing, protocol timers, the device and the
- * upstream (gateway) request of each connection. This header names no protocol: it includes
- * nothing from modbus/.
+ * The stream medium (see net_tcp_stream.h) owns sockets, accept, the idle sweep, the wait table
+ * and the sending of replies; the datagram medium (see net_udp_dgram.h) owns the socket, the
+ * read burst and the delayed sending. The adapter owns framing, protocol timers, the device and
+ * the upstream (gateway) request. This header names no protocol: it includes nothing from
+ * modbus/.
  */
 #ifndef NET_PROTO_H
 #define NET_PROTO_H
@@ -16,6 +17,9 @@
 typedef struct net_proto_t net_proto_t;
 typedef struct net_reply_t net_reply_t;
 typedef struct net_stream_conn_t net_stream_conn_t;
+typedef struct net_dgram_proto_t net_dgram_proto_t;
+typedef struct net_dgram_reply_t net_dgram_reply_t;
+typedef struct net_udp_peer_t net_udp_peer_t;
 
 /** @brief View of the reply an adapter has queued for one connection (the bytes stay in the adapter). */
 struct net_reply_t
@@ -75,6 +79,45 @@ struct net_proto_t
 
 	/** @brief A handled request asked to drop the connection (disconnect fault). */
 	bool	(*close_requested)(void* actx, net_stream_conn_t* conn);
+};
+
+/** @brief View of the reply an adapter produced for one datagram (the bytes stay in the adapter). */
+struct net_dgram_reply_t
+{
+	const u8*	buf;
+	u32		len;		/**< at most NET_UDP_MAX_DATAGRAM */
+	u64		due_ms;		/**< not sent before this time (delay fault) */
+};
+
+/**
+ * @brief Operations a protocol adapter gives a datagram medium.
+ *
+ * `actx` is the adapter's server context. Every datagram is independent: the adapter keeps
+ * whatever it needs per peer (gateway forwards) itself. The reply buffer is read by the medium
+ * right after the call (sent or copied into its delayed-send table), so the adapter may reuse
+ * it on the next call. Callbacks run inside the server step; none may be NULL.
+ */
+struct net_dgram_proto_t
+{
+	const char*	name;
+	u32		max_datagram;	/**< larger datagrams are dropped (<= NET_UDP_MAX_DATAGRAM) */
+
+	/** @brief One datagram arrived; false when it needs no reply, else fills @p out. */
+	bool	(*datagram)(void* actx, const net_udp_peer_t* peer, u8* data, u32 len, u64 now_ms,
+			    net_dgram_reply_t* out);
+
+	/**
+	 * @brief When the adapter wants tick() next, in the medium's millisecond clock; a value not
+	 *        after @p now_ms means now, 0 means no timer.
+	 */
+	u64	(*deadline)(void* actx, u64 now_ms);
+
+	/**
+	 * @brief Timers (a finished gateway forward): fills @p peer and @p out with one reply;
+	 *        false when no more are due. The medium calls it until false, before and after
+	 *        every wait.
+	 */
+	bool	(*tick)(void* actx, u64 now_ms, const net_udp_peer_t** peer, net_dgram_reply_t* out);
 };
 
 #endif

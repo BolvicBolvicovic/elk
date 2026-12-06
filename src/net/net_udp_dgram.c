@@ -1,0 +1,94 @@
+/**
+ * @file
+ * @brief Generic datagram medium: wait, read burst, adapter timers and reply sending.
+ */
+#define _GNU_SOURCE
+#include "net/net_udp_dgram.h"
+#include "elk.h"
+#include "net/net_obs.h"
+#include "os/os_time.h"
+#include "os/os_wait.h"
+#include "util/log.h"
+#include "vlib/macros.h"
+
+/** @brief Sends the replies the adapter's timers have produced. */
+static void
+dgram_tick(net_dgram_t* dgram)
+{
+	const net_udp_peer_t*	peer;
+	net_dgram_reply_t	reply;
+	u64			now_ms = os_now_ms();
+
+	while (dgram->proto->tick(dgram->actx, now_ms, &peer, &reply))
+		(void)net_udp_send_at(&dgram->udp, peer, reply.buf, reply.len, reply.due_ms, now_ms);
+}
+
+void
+net_dgram_init(net_dgram_t* dgram, const net_dgram_proto_t* proto, void* actx, net_obs_t* obs)
+{
+	dgram->udp.fd = OS_SOCKET_INVALID;
+	dgram->proto  = proto;
+	dgram->actx   = actx;
+	dgram->obs    = obs;
+}
+
+int
+net_dgram_open(net_dgram_t* dgram, const char* bind_address, u16 port)
+{
+	return net_udp_open(&dgram->udp, bind_address, port);
+}
+
+bool
+net_dgram_is_open(const net_dgram_t* dgram)
+{
+	return os_socket_valid(dgram->udp.fd);
+}
+
+s32
+net_dgram_step(net_dgram_t* dgram, s32 max_wait_ms)
+{
+	os_wait_entry_t	pfd     = { .fd = dgram->udp.fd, .events = OS_WAIT_IN };
+	int		timeout = 1000;
+	u64		now_ms  = os_now_ms();
+	u64		wanted;
+
+	net_udp_flush_due(&dgram->udp, now_ms);
+	net_udp_poll_timeout(&dgram->udp, now_ms, &timeout);
+	wanted = dgram->proto->deadline(dgram->actx, now_ms);
+	if (wanted != 0)
+		timeout = wanted <= now_ms ? 0 : MIN(timeout, (int)(wanted - now_ms));
+	if (max_wait_ms >= 0)
+		timeout = MIN(timeout, max_wait_ms);
+	if (net_poll(dgram->obs, &pfd, 1, timeout) < 0)
+		return ELK_STEP_CONTINUE;	/* EINTR: the caller re-checks stop */
+
+	dgram_tick(dgram);
+	net_udp_flush_due(&dgram->udp, os_now_ms());
+	if (!(pfd.revents & OS_WAIT_IN))
+		return ELK_STEP_CONTINUE;
+	for (u32 i = 0; i < NET_UDP_MAX_BURST; i++)
+	{
+		u8			buf[NET_UDP_MAX_DATAGRAM];
+		net_udp_peer_t		peer;
+		net_dgram_reply_t	reply;
+		s32			len = net_udp_recv(&dgram->udp, buf, dgram->proto->max_datagram, &peer);
+
+		if (len == 0)
+			break;
+		if (len < 0)
+		{
+			net_obs_rejected(dgram->obs);
+			continue;
+		}
+		now_ms = os_now_ms();
+		if (dgram->proto->datagram(dgram->actx, &peer, buf, (u32)len, now_ms, &reply))
+			(void)net_udp_send_at(&dgram->udp, &peer, reply.buf, reply.len, reply.due_ms, now_ms);
+	}
+	return ELK_STEP_CONTINUE;
+}
+
+void
+net_dgram_close(net_dgram_t* dgram)
+{
+	net_udp_close(&dgram->udp);
+}
