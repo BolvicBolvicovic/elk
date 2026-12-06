@@ -17,6 +17,17 @@
 #include <unistd.h>
 #endif
 
+/* Installs the handler the way the server does; one control state per test (statics, like the obs). */
+static proto_control_t g_control;
+
+static void
+enable_control(net_obs_t* obs, bool tcp_like, bool mbap)
+{
+	g_control = (proto_control_t){ .obs = obs, .tcp_like = tcp_like, .mbap = mbap };
+	obs->control.handler = proto_control_handle;
+	obs->control.user    = &g_control;
+}
+
 /* DEFER callback; net_obs_t holds the connection buffers (over 100 KB), so the tests keep it static, off the stack. */
 static void
 obs_close(void* obs)
@@ -243,16 +254,6 @@ TEST(ObsInitFailsWhenThePortIsTaken)
 
 /* ---- Runtime control API ---- */
 
-/* Installs the handler the way the server does; one control state per test (statics, like the obs). */
-static proto_control_t g_control;
-
-static void
-enable_control(net_obs_t* obs, bool tcp_like, bool mbap)
-{
-	g_control = (proto_control_t){ .obs = obs, .tcp_like = tcp_like, .mbap = mbap };
-	obs->control.handler = proto_control_handle;
-	obs->control.user    = &g_control;
-}
 
 static device_t*
 make_control_device(arena_t* arena)
