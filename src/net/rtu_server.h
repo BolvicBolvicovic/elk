@@ -6,16 +6,17 @@
 #define RTU_SERVER_H
 
 #include "net/net_common.h"
+#include "net/net_serial_stream.h"
 #include "net/rtu_framer.h"
 #include "os/os_console.h"
 #include "util/rng.h"
-#include "util/serial_rts.h"
 #include "vlib/c_types.h"
 #include <stdbool.h>
 
 typedef struct elk_device_t device_t;
 typedef struct net_obs_t net_obs_t;
 typedef struct rtu_server_options_t rtu_server_options_t;
+typedef struct rtu_conn_t rtu_conn_t;
 typedef struct rtu_server_t rtu_server_t;
 
 /**
@@ -46,24 +47,31 @@ struct rtu_server_options_t
 	net_obs_t*	obs;		/**< metrics, request logs, HTTP endpoint; NULL = none */
 };
 
+/** @brief The state of the serial line as seen by the RTU adapter: the framer holds receive buffer, reply and gateway forward. */
+struct rtu_conn_t
+{
+	net_stream_conn_t	stream;		/**< first member, for the medium */
+	rtu_framer_t		framer;
+};
+
 /**
  * @brief All state of one RTU server; the caller owns the storage and keeps it at a stable
  *        address between init and close.
  *
- * No global state.
+ * No global state. The line itself (fd, wait, reads, writes, reply pacing, the RS-485 RTS
+ * turnaround) is the serial stream medium `line` (net_serial_stream.h); this file is its RTU
+ * adapter.
  */
 struct rtu_server_t
 {
 	rtu_server_options_t	options;
 	rtu_framer_ctx_t	ctx;
 	rng_t			rng;
-	rtu_framer_t		framer;
-	bool			read_closed;
+	rtu_conn_t		conn;
+	net_serial_t		line;
+	u32			gap_ms;		/**< effective t3.5 in ms (rtu_effective_gap_ms()) */
 	bool			open;
-	bool			pace_tx;	/**< replies leave one character time apart */
-	u64			tx_start_us;	/**< when the paced reply began; 0 = not started */
-	serial_rts_t		rts;		/**< RS485_RTS turnaround of the reply in flight */
-	os_stop_flag_t	stop;
+	os_stop_flag_t		stop;
 };
 
 /**

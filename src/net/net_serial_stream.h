@@ -13,7 +13,8 @@
  * - end of input and hang-up: a hang-up drops the queued reply and the upstream request (the
  *   adapter's close()) and ends the line; after an end of input the line ends once the adapter
  *   is no longer busy;
- * - writing the queued reply when due;
+ * - writing the queued reply when due; on a handle that is not a real serial port the adapter can
+ *   ask for line-rate pacing (one character per character time, through the poll timeout);
  * - the RS-485 RTS turnaround (serial_rts_t): RTS up, delay, write, air time, delay, RTS down.
  *   Waits longer than SERIAL_RTS_SPIN_US become poll deadlines, shorter ones are spun. The
  *   adapter hears reply_sent() only when RTS is released, so it stays busy and reads no new
@@ -48,6 +49,8 @@ struct net_serial_t
 	net_obs_t*		obs;		/**< wait hook and lock of the context; NULL = none */
 	serial_rts_t		rts;		/**< RS485_RTS turnaround of the reply in flight */
 	u32			tx_held;	/**< bytes of the reply written but not yet reported through reply_sent() (RS485_RTS) */
+	u32			pace_char_us;	/**< reply pacing: time of one character on the line; 0 = write at once */
+	u64			tx_start_us;	/**< when the paced reply began; 0 = not started */
 };
 
 /**
@@ -55,9 +58,12 @@ struct net_serial_t
  *        adapter's open(); @p conn is the adapter's state, a net_stream_conn_t first.
  *
  * @p baud and @p char_bits only date the end of a reply under RS485_RTS (0 = unknown).
+ * @p pace_char_us, when non-zero, releases the reply one character per that many microseconds
+ * (a pty or socket stands in for a line that would take that long); 0 writes it at once.
  */
 void	net_serial_init(net_serial_t* line, const net_proto_t* proto, void* actx, net_stream_conn_t* conn,
-			os_serial_t fd, const os_rs485_t* rs485, u32 baud, u32 char_bits, net_obs_t* obs);
+			os_serial_t fd, const os_rs485_t* rs485, u32 baud, u32 char_bits, u32 pace_char_us,
+			net_obs_t* obs);
 
 /**
  * @brief One wait-and-serve iteration, at most `max_wait_ms` (-1 = until the next deadline,
