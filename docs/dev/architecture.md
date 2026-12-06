@@ -254,9 +254,11 @@ one send buffer:
 
 ### RTU (`net/rtu_server.c`)
 
-Also single-threaded `poll()` on one bidirectional fd (PTY master, existing device, or similar byte
-stream). `net/rtu_framer` owns the rx buffer, frame extraction, gap/t1.5 handling, and PDU dispatch
-handoff; the server owns fd polling, EOF/hangup behavior, and delayed response writes. RTU has no MBAP
+Single-threaded `poll()` on one bidirectional fd (PTY master, existing device, or similar byte
+stream). It is an adapter on the serial medium `net/net_serial_stream` (see below) like ASCII, and
+shares `net/rtu_framer` with RTU-over-TCP: the framer owns the rx buffer, frame extraction, gap/t1.5
+handling, and PDU dispatch handoff; the adapter feeds it, runs its gap timer from `tick()` and queues
+the reply; the medium owns fd polling, EOF/hangup behavior, and delayed response writes. RTU has no MBAP
 length field, so frame boundaries are detected by inter-frame silence. When a baud rate is known
 (config/CLI or tty) and no explicit `frame-gap-ms` override is set, Modbus t3.5 is derived from baud
 for inter-frame boundaries. Optional `strict_t15` enables a best-effort t1.5 intra-frame discard
@@ -266,10 +268,10 @@ Optional `char_timing` (needs a baud; config `char-timing`, library `char_timing
 the read-boundary heuristics: `rtu_framer_rx_chars()` dates each character of a `read()` chunk
 (newest at the read, the others a character time apart, never closer than one to the previous one),
 discards a frame on a silence over t1.5 and drops characters until t3.5 of silence, and processes a
-frame at t3.5 without deferring incomplete ones; `frame-gap-ms` still overrides t3.5. The server
-paces replies through the poll timeout (`rtu_server_t.pace_tx`/`tx_start_us`: a reply character j
-may be written once `(j+1)` character times have passed since the first attempt) when the handle is
-not a real tty (`os_serial_baud() == 0`), and `server.c` asks a real `rtu-device` for low latency
+frame at t3.5 without deferring incomplete ones; `frame-gap-ms` still overrides t3.5. The medium
+paces replies through the poll timeout (`net_serial_t.pace_char_us`/`tx_start_us`, set by the RTU
+adapter at init: a reply character j may be written once `(j+1)` character times have passed since
+the first attempt) when the handle is not a real tty (`os_serial_baud() == 0`), and `server.c` asks a real `rtu-device` for low latency
 (`os_serial_low_latency()`, `ASYNC_LOW_LATENCY` on Linux, false on Windows, so `char-timing` logs a warning there). Precision limits are in
 `docs/user/config/server/char-timing.md`.
 After a gap, complete valid CRC frames are parsed/handled; bad CRC, unknown unit, and broadcast (unit 0)
@@ -328,16 +330,18 @@ that choose TLS or plain). Plaintext OpenSSL already decrypted (`SSL_pending`) i
 waiting for the socket, but only while the adapter is not `busy`, so a delayed reply or an upstream
 request is never overtaken. The stub build keeps working: no session is ever created.
 
-The serial `ascii` mode is an adapter on the byte-stream medium `net/net_serial_stream` (one serial
+The serial `rtu` and `ascii` modes are adapters on the byte-stream medium `net/net_serial_stream` (one serial
 line, PTY or host fd; the adapter's state struct starts with a `net_stream_conn_t`, so it is the same
 `net_proto_t` with one permanent connection and no TLS). The medium owns the borrowed fd, the wait
 (`net_poll()`), reads into a stack buffer fed to the adapter, the end of input (the line ends once the
 adapter is no longer `busy`), the hang-up (the adapter's `close()` drops its queued reply and upstream
 request, the line ends), dropping what arrives while a request is upstream, writing the reply when due
 and the RS-485 RTS turnaround (`util/serial_rts`): the turnaround's poll deadlines join the wait, and
-the adapter hears `reply_sent()` only once RTS is released, which keeps it `busy`. `rtu` is the next
-adapter for it (character timing, line-rate pacing and strict t1.5 belong to its adapter and medium
-options, not to the interface).
+the adapter hears `reply_sent()` only once RTS is released, which keeps it `busy`. Reply pacing at
+the line rate (one character per `pace_char_us`, 0 = off) is a medium option the RTU adapter sets;
+character timing and strict t1.5 stay in the adapter and the framer. A step ticks the adapter before
+the wait, after it only when no input is waiting (a finished forward is queued promptly) and again
+after reading, so a gap never fires under bytes already in the fd (the order of `net_tcp_stream`).
 
 ### UDP (`net/udp_server.c`, `net/net_udp.c`)
 
