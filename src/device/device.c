@@ -129,10 +129,13 @@ device_new(arena_t* arena, u64 start_ms)
 bool
 device_install_custom_fault(device_t* dev, const fault_custom_t* fault)
 {
-	fault_custom_t entry = *fault;
+	fault_custom_t entry;
 
-	if (fault_custom_check(fault) != NULL)
+	if (dev == NULL ||
+	    fault == NULL ||
+	    fault_custom_check(fault) != NULL)
 		return false;
+	entry = *fault;
 	if (entry.target.kind == FAULT_TARGET_POINT)
 	{
 		u32 index = device_find_point(dev, (space_kind_t)entry.target.space, entry.target.address);
@@ -147,6 +150,8 @@ device_install_custom_fault(device_t* dev, const fault_custom_t* fault)
 bool
 device_remove_custom_fault(device_t* dev, const char* name)
 {
+	if (dev == NULL)
+		return false;
 	return fault_set_remove_custom(&dev->custom_faults, &dev->fault_runtime, name);
 }
 
