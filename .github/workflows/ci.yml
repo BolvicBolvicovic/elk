@@ -267,8 +267,8 @@ jobs:
           ./mogbus --health profiles/minimal.scm
           kill $pid
 
-  # FreeBSD (in a VM on an ubuntu runner): the binary, its profiles, a live server probe and the C tests.
-  # clang and OpenSSL come with the base system, GNU make from the package (gmake). The shared library,
+  # clang and OpenSSL come with the base system, GNU make from the package (gmake). The C tests include
+  # lib-check (libraries, examples, install check). The Python package is not checked yet.
   # install and Python are not ported yet.
   freebsd:
     needs: changes
