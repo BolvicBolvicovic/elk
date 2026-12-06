@@ -1,18 +1,18 @@
 /**
  * @file
- * @brief The transport modes of servers, clients and remotes: one enum (mogbus_mode_t of
- *        include/mogbus.h), one table of names and traits (mode.c).
+ * @brief The transport modes of servers, clients and remotes: one enum (elk_mode_t of
+ *        include/elk.h), one table of names and traits (mode.c).
  */
 #ifndef MODE_H
 #define MODE_H
 
-#include "mogbus.h"
+#include "elk.h"
 #include "vlib/bits.h"
 #include "vlib/c_types.h"
 #include <stdbool.h>
 
-/** @brief Number of modes, the size of tables indexed by mogbus_mode_t (a public enum without a count member). */
-enum { MODE_COUNT = MOGBUS_MODE_RTU_UDP + 1 };
+/** @brief Number of modes, the size of tables indexed by elk_mode_t (a public enum without a count member). */
+enum { MODE_COUNT = ELK_MODE_RTU_UDP + 1 };
 
 /** @brief What a mode is made of; mode_is() tests them. */
 enum
@@ -33,10 +33,10 @@ enum
 };
 
 /** @brief True when `mode` is a valid mode with any of the `traits`. */
-bool	mode_is(mogbus_mode_t mode, u32 traits);
+bool	mode_is(elk_mode_t mode, u32 traits);
 
 /** @brief The mode called `name` among those with any of the `traits`; false when there is none. */
-bool	mode_from_name(const char* name, u32 traits, mogbus_mode_t* out);
+bool	mode_from_name(const char* name, u32 traits, elk_mode_t* out);
 
 /**
  * @brief Writes the names of the modes with any of the `traits`, comma-separated, for messages.

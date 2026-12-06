@@ -16,7 +16,7 @@ points. Inside it, [self](self.md) is the attached point.
 - Every use is its own instance with its own params and variables.
 - A failed action (budget exhausted, division by zero, a point that cannot be read or written) is
   logged once per instance and failure kind and the request is answered with exception 04.
-- An action can also write to and read from a real PLC behind mogbus with the [remote](../remote/index.md) statements, without ever blocking the server.
+- An action can also write to and read from a real PLC behind elk with the [remote](../remote/index.md) statements, without ever blocking the server.
 - Writing a point from an action works like a host write: the point freezes like after a client
   write, and no hook, machine on-write handler or other action runs because of it.
 - A device holds at most 256 action instances and a file at most 64 definitions. The statement,
@@ -26,4 +26,4 @@ Actions are how a config holds logic without code. A C or Python program does th
 an access hook in place of `on-read`, a written hook in place of `on-write`; see
 [machines and actions in C](../../library/library-device.md#machines-and-actions-in-code) and
 [in Python](../../python/python-device.md#machines-and-actions-in-code). A device loaded from a config
-keeps its actions, and the program can tune their params (`mogbus_device_set_action_param()`).
+keeps its actions, and the program can tune their params (`elk_device_set_action_param()`).

@@ -35,7 +35,7 @@ recv_rtu_resp(int fd, u8* addr, u8* pdu, u32* pdu_len, u32 timeout_ms)
 static void
 server_start(const char* server_options, const char* devices)
 {
-	ASSERT_EQ(ts_listener_start(&g_fx, "rtu-tcp", "127.0.0.1", AF_INET, "/tmp/mogbus-rtutcp-XXXXXX",
+	ASSERT_EQ(ts_listener_start(&g_fx, "rtu-tcp", "127.0.0.1", AF_INET, "/tmp/elk-rtutcp-XXXXXX",
 				  server_options, devices));
 }
 

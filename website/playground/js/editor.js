@@ -1,9 +1,9 @@
 // The code editor: CodeMirror (../codemirror.js, bundled by `make playground`) with completions
-// from ../completions.json, generated from mogbus.h, the Python package and the config reference.
+// from ../completions.json, generated from elk.h, the Python package and the config reference.
 // One editor state per node, so each keeps its own undo history.
 
 import * as CM from '../codemirror.js';
-import { fetchBytes } from './mogbus.js';
+import { fetchBytes } from './elk.js';
 
 let data = { c: [], python: [], scheme: [] };
 export const ready = fetchBytes('completions.json').then((b) => { data = JSON.parse(new TextDecoder().decode(b)); });
@@ -248,7 +248,7 @@ function cSource(ctx) {
 	if (member) {
 		// The owner is a plain name (`opts.`); after `a[0].` or `f()->` every field is offered.
 		const owner = /(\w+)\s*$/.exec(ctx.state.doc.sliceString(Math.max(0, member.from - 64), member.from))?.[1];
-		const type = owner && /\bmogbus_\w+_t\b/.exec(cNames(ctx.state, member.from).get(owner)?.base ?? '')?.[0];
+		const type = owner && /\belk_\w+_t\b/.exec(cNames(ctx.state, member.from).get(owner)?.base ?? '')?.[0];
 		let fields = data.c.filter((i) => i.type === 'property');
 		if (fields.some((i) => i.detail === type)) fields = fields.filter((i) => i.detail === type);
 		return { from: member.to - (member.text.match(/\w*$/)[0].length), options: fields.map((i) => option(i)), validFor: /^\w*$/ };
@@ -264,7 +264,7 @@ function cSource(ctx) {
 	return { from: word ? word.from : ctx.pos, options: [...mine, ...options], validFor: /^\w*$/ };
 }
 
-// Python: after `mogbus.` the package's names; after `x.` the members of x's class, guessed from
+// Python: after `elk.` the package's names; after `x.` the members of x's class, guessed from
 // `x = ...` assignments (`dev = ctx.add_device(...)` gives a Device) and usual names.
 const GUESS = { ctx: 'Context', context: 'Context', dev: 'Device', device: 'Device', client: 'Client', server: 'Server',
 	srv: 'Server', access: 'Access' };
@@ -401,10 +401,10 @@ function pythonClass(visible, name, depth = 0) {
 	const b = visible.find((s) => s.names.has(name))?.names.get(name);
 	const isClass = (c) => data.python.some((i) => i.type === 'class' && i.label === c);
 	let cls = null;
-	const ann = b?.ann?.match(/^(?:mogbus\.)?(\w+)$/)?.[1];
+	const ann = b?.ann?.match(/^(?:elk\.)?(\w+)$/)?.[1];
 	if (ann && isClass(ann)) cls = ann;
 	for (const rhs of b?.rhs ?? []) {
-		const m = rhs.match(/^(?:mogbus\.)?(\w+)(?:\.(\w+))?\(/);
+		const m = rhs.match(/^(?:elk\.)?(\w+)(?:\.(\w+))?\(/);
 		if (!m) continue;
 		if (!m[2]) cls = isClass(m[1]) ? m[1] : cls;
 		else {
@@ -422,7 +422,7 @@ function pythonSource(ctx) {
 	if (member) {
 		const [owner] = member.text.split('.');
 		const from = member.from + owner.length + 1;
-		if (owner === 'mogbus') return { from, options: data.python.filter((i) => i.module).map((i) => option(i)), validFor: /^\w*$/ };
+		if (owner === 'elk') return { from, options: data.python.filter((i) => i.module).map((i) => option(i)), validFor: /^\w*$/ };
 		const cls = pythonClass(visible, owner);
 		const known = data.python.filter((i) => i.cls && (!cls || i.cls === cls));
 		const seen = new Set();

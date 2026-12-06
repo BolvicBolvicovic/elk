@@ -4,7 +4,7 @@ How a pymodbus `server_list` entry becomes a `(server ...)` section, and what th
 
 ## Servers
 
-| `comm` / `framer` | mogbus mode |
+| `comm` / `framer` | elk mode |
 |---|---|
 | `tcp` / `socket` | `tcp` (`host` becomes `bind`, `port` the port) |
 | `tcp` / `rtu` | `rtu-tcp` |
@@ -22,7 +22,7 @@ Anything else gets a warning and no server section.
   and strings keep the initial value as a static value and a warning is written. (`timestamp` on
   registers is mapped to clock points and `reset` to a failing read, see
   [the reset action](import-pymodbus.md).)
-- `invalid`: ignored. Every address without a point already answers exception 02 in mogbus.
+- `invalid`: ignored. Every address without a point already answers exception 02 in elk.
 - `type exception` (rejecting requests that split a 32-bit value) and the pymodbus HTTP interface.
 - A pymodbus server with a `device_id` answers that unit id only, and the importer follows it; without
   one it answers every unit id and the importer writes `(any-unit on)` (`--exact-unit` omits it).

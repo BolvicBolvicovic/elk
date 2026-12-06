@@ -11,7 +11,7 @@
 #define NET_TLS_H
 
 #include "build_config.h"
-#include "mogbus.h"
+#include "elk.h"
 #include "vlib/c_types.h"
 #include "os/os_socket.h"
 #include "os/os_wait.h"
@@ -53,7 +53,7 @@ struct net_tls_config_t
 	const char*	private_key;
 	const char*	ca_certificate;		/**< NULL when client certs are not verified */
 	bool		require_client_certificate;
-	mogbus_tls_version_t min_version;
+	elk_tls_version_t min_version;
 	const char*	tls1_2_ciphers;		/**< NULL = OpenSSL default */
 	const char*	tls1_3_ciphersuites;	/**< NULL = OpenSSL default */
 };

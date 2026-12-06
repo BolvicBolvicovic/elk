@@ -4,22 +4,22 @@ The "code under test" is `read_status()` and `raise_setpoint()` below: the sort 
 script or data logger does. Each test gets a fresh station on free loopback ports from
 pump_station.running_station(); simulated time only moves when the test calls process.tick().
 
-    MOGBUS_LIB=$PWD/libmogbus.so PYTHONPATH=python python3 -m unittest discover -s examples/python -p 'test_pump_station.py'
+    ELK_LIB=$PWD/libelk.so PYTHONPATH=python python3 -m unittest discover -s examples/python -p 'test_pump_station.py'
 """
 import struct
 import unittest
 
-import mogbus
+import elk
 import pump_station as ps
 from modbus_tcp import ModbusException
 
 
 def setUpModule():
-    mogbus.set_log_level("off")      # the library logs to stderr; a test run does not need it
+    elk.set_log_level("off")      # the library logs to stderr; a test run does not need it
 
 
 def tearDownModule():
-    mogbus.set_log_level("info")
+    elk.set_log_level("info")
 
 
 def read_status(plc):

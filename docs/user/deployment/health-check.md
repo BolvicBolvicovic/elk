@@ -1,6 +1,6 @@
 # Health check
 
-`mogbus --health CONFIG.scm [--timeout-ms N]` asks a running server whether it answers. It is what the Docker image uses as its `HEALTHCHECK`.
+`elk --health CONFIG.scm [--timeout-ms N]` asks a running server whether it answers. It is what the Docker image uses as its `HEALTHCHECK`.
 
 It loads the config, then sends one real Modbus request to the server the `(server ...)` section
 describes and exits 0 if it is answered, 1 otherwise. The reason goes to stderr, for example
@@ -26,7 +26,7 @@ describes and exits 0 if it is answered, 1 otherwise. The reason goes to stderr,
   listener on the port is unhealthy. When client certificates are required (the default) the probe
   has none to present, so it only opens a TCP connection: the check passes as soon as the port
   accepts it, and a broken certificate or a misconfigured cipher list is not detected
-  (`mogbus --check` finds those before you start).
+  (`elk --check` finds those before you start).
 - **Only the first device is asked.** Other devices, their points and their faults are not checked.
 - Serial and PTY modes exit 1 with `health check needs a network mode`.
 - The probe is itself a client: a TCP probe takes one of the 32 connection slots for a moment.
@@ -43,7 +43,7 @@ affect the probe.
 The image runs it every 10 s (timeout 5 s, 5 s start period, 3 retries) with:
 
 ```text
-HEALTHCHECK CMD ["/usr/local/bin/mogbus","--health","/etc/mogbus/mogbus.scm"]
+HEALTHCHECK CMD ["/usr/local/bin/elk","--health","/etc/elk/elk.scm"]
 ```
 
 If you pass a different config path to the container, override the health check to use the same
@@ -58,6 +58,6 @@ Prometheus `/metrics`); publish it with `-p 127.0.0.1:9102:9102`. The image keep
 
 ## See also
 
-- [Run mogbus in Docker](docker.md)
+- [Run elk in Docker](docker.md)
 - [Command line](../command-line.md)
 - [Return Query Data (0x0000)](../modbus/diagnostics/sub-0000-return-query-data.md)

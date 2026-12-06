@@ -20,7 +20,7 @@
 #include "vlib/c_types.h"
 #include <stdbool.h>
 
-typedef struct mogbus_device_t device_t;
+typedef struct elk_device_t device_t;
 typedef struct server_options_t server_options_t;
 typedef struct server_t server_t;
 
@@ -52,7 +52,7 @@ enum
 struct server_options_t
 {
 	const char*	id;			/**< names the server in logs and device assignments; NULL = none */
-	mogbus_mode_t	mode;			/**< any mode; the *_FD ones serve a host fd and a config cannot select them */
+	elk_mode_t	mode;			/**< any mode; the *_FD ones serve a host fd and a config cannot select them */
 	const char*	bind_address;		/**< TCP-family and UDP modes */
 	u16		port;			/**< TCP-family and UDP modes */
 	const char*	path;			/**< *_DEVICE modes */
@@ -68,7 +68,7 @@ struct server_options_t
 	parity_t	parity;			/**< serial modes */
 	u32		stop_bits;		/**< serial modes */
 	os_rs485_t	rs485;			/**< DEVICE modes: RS-485 direction control */
-	bool		tls_enabled;		/**< MOGBUS_MODE_TCP only */
+	bool		tls_enabled;		/**< ELK_MODE_TCP only */
 	u32		tls_handshake_timeout_ms;
 	net_tls_config_t tls;
 	const char*	http_bind_address;	/**< HTTP health/metrics endpoint; NULL = off */
@@ -88,7 +88,7 @@ struct server_options_t
  */
 struct server_t
 {
-	mogbus_mode_t	mode;
+	elk_mode_t	mode;
 	/** @brief The transport selected by `mode`; only that member is in use. */
 	union
 	{
@@ -112,14 +112,14 @@ struct server_t
 /**
  * @brief Opens the PTY/serial device when the mode needs one, then starts the transport.
  *
- * Returns MOGBUS_OK, MOGBUS_ERR_SERIAL if the serial fd could not be opened/configured,
- * MOGBUS_ERR_UNSUPPORTED for an fd mode on a platform without serial lines, MOGBUS_ERR_INVALID for
- * character timing without a baud rate, or MOGBUS_ERR_LISTEN if a TCP/UDP listener, the HTTP
+ * Returns ELK_OK, ELK_ERR_SERIAL if the serial fd could not be opened/configured,
+ * ELK_ERR_UNSUPPORTED for an fd mode on a platform without serial lines, ELK_ERR_INVALID for
+ * character timing without a baud rate, or ELK_ERR_LISTEN if a TCP/UDP listener, the HTTP
  * endpoint or the TLS context could not be created. Nothing is left open on failure.
  */
-mogbus_result_t	server_init(server_t* server, const server_options_t* options);
+elk_result_t	server_init(server_t* server, const server_options_t* options);
 
-/** @brief One poll iteration: a MOGBUS_STEP_* value (include/mogbus.h). */
+/** @brief One poll iteration: a ELK_STEP_* value (include/elk.h). */
 s32	server_step(server_t* server, s32 max_wait_ms);
 
 /**
@@ -129,12 +129,12 @@ s32	server_step(server_t* server, s32 max_wait_ms);
  * @param count Number of entries in @p servers.
  * @param group Scratch for the shared wait, caller-owned.
  * @param max_wait_ms Longest wait; negative = until the nearest deadline of any server (at most 1 s).
- * @return MOGBUS_STEP_CONTINUE while some server is live, MOGBUS_STEP_DONE once every one has finished
- *         (or when there is none), MOGBUS_STEP_ERROR if a wait or a server failed.
+ * @return ELK_STEP_CONTINUE while some server is live, ELK_STEP_DONE once every one has finished
+ *         (or when there is none), ELK_STEP_ERROR if a wait or a server failed.
  */
 s32	server_group_step(server_t** servers, u32 count, net_poll_group_t* group, s32 max_wait_ms);
 
-/** @brief Asks the server to stop; async-signal-safe, the next step returns MOGBUS_STEP_DONE. */
+/** @brief Asks the server to stop; async-signal-safe, the next step returns ELK_STEP_DONE. */
 void	server_stop(server_t* server);
 
 /**
@@ -150,12 +150,12 @@ const char*	server_pty_name(const server_t* server);
 /**
  * @brief Steps until stopped or the byte-stream peer goes away, then closes.
  *
- * Returns MOGBUS_OK after a clean stop, MOGBUS_ERR_IO on a poll error.
+ * Returns ELK_OK after a clean stop, ELK_ERR_IO on a poll error.
  */
-mogbus_result_t	server_serve(server_t* server);
+elk_result_t	server_serve(server_t* server);
 
 /** @brief server_init + server_serve: the failure of either. */
-mogbus_result_t	server_run(server_t* server, const server_options_t* options);
+elk_result_t	server_run(server_t* server, const server_options_t* options);
 
 /**
  * @brief True when TLS is off or a TLS context can be created from the options (creates and

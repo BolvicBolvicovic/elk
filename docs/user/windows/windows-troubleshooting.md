@@ -1,8 +1,8 @@
 # Windows troubleshooting
 
-The usual reasons mogbus is not reachable from Windows, and the sources of the networking advice.
+The usual reasons elk is not reachable from Windows, and the sources of the networking advice.
 
-- **Port already in use.** mogbus fails to bind when another program already uses the port. In NAT
+- **Port already in use.** elk fails to bind when another program already uses the port. In NAT
   mode the WSL port is separate from Windows ports; in mirrored mode and with Docker Desktop the
   Windows port is the one that counts. Find the owner on Windows with `netstat -ano | findstr :1502`
   and choose another `(port ...)`.
@@ -14,7 +14,7 @@ The usual reasons mogbus is not reachable from Windows, and the sources of the n
   mode.
 - **It worked yesterday.** In NAT mode the WSL IP address can change when WSL restarts. Query it again
   with `wsl hostname -I` and update the `portproxy` rule or your client.
-- **Check that mogbus answers.** Inside WSL, `./mogbus --health CONFIG.scm` sends one real Modbus
+- **Check that elk answers.** Inside WSL, `./elk --health CONFIG.scm` sends one real Modbus
   request to the configured server and exits 0 when it answers (see [Health check](../deployment/health-check.md)).
   From Windows, `tools/modbus_probe.py` tests the full path, and with `(http (port 9102))` in the
   config `curl http://localhost:9102/healthz` tests HTTP, see
@@ -32,5 +32,5 @@ The usual reasons mogbus is not reachable from Windows, and the sources of the n
 
 ## See also
 
-- [Reaching mogbus from Windows](windows-networking.md)
-- [Running mogbus on Windows](windows-route.md)
+- [Reaching elk from Windows](windows-networking.md)
+- [Running elk on Windows](windows-route.md)

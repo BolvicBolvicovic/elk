@@ -56,10 +56,10 @@ recv_ascii(int fd, u8* addr, u8* pdu, u32* pdu_len, u32 timeout_ms)
 }
 
 static tcp_mode_t k_rtu = {
-	"rtu-tcp", "/tmp/mogbus-rtutcp-XXXXXX", "(baud 9600)", "(seed 1) (broadcast-execute on)", modbus_rtu_encode, recv_rtu
+	"rtu-tcp", "/tmp/elk-rtutcp-XXXXXX", "(baud 9600)", "(seed 1) (broadcast-execute on)", modbus_rtu_encode, recv_rtu
 };
 static tcp_mode_t k_ascii = {
-	"ascii-tcp", "/tmp/mogbus-asciitcp-XXXXXX", "", "(seed 1)", modbus_ascii_encode, recv_ascii
+	"ascii-tcp", "/tmp/elk-asciitcp-XXXXXX", "", "(seed 1)", modbus_ascii_encode, recv_ascii
 };
 
 static void

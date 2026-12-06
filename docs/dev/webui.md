@@ -8,12 +8,12 @@ minifies them into that page and embeds it in the library.
 
 | File | Content |
 |---|---|
-| [`src/webui/index.html`](https://github.com/BolvicBolvicovic/mogbus/blob/main/src/webui/index.html) | the markup, with directives that pull in the rest |
-| [`src/webui/style.css`](https://github.com/BolvicBolvicovic/mogbus/blob/main/src/webui/style.css) | the stylesheet (dark theme on `:root`, light theme on `[data-theme="light"]`) |
-| [`src/webui/graph.css`](https://github.com/BolvicBolvicovic/mogbus/blob/main/src/webui/graph.css) | the stylesheet of `graph.js`, coloured by `--g-*` variables the page sets |
-| [`src/webui/logo.html`](https://github.com/BolvicBolvicovic/mogbus/blob/main/src/webui/logo.html) | the two logo SVGs of the header (the favicon is a copy of the first) |
-| [`src/webui/js/`](https://github.com/BolvicBolvicovic/mogbus/blob/main/src/webui/js) | the JavaScript modules, below |
-| [`src/webui/webui.c`](https://github.com/BolvicBolvicovic/mogbus/blob/main/src/webui/webui.c) | serves the page on `/` and `/index.html` from the generated `page_data.h` |
+| [`src/webui/index.html`](https://github.com/BolvicBolvicovic/elk/blob/main/src/webui/index.html) | the markup, with directives that pull in the rest |
+| [`src/webui/style.css`](https://github.com/BolvicBolvicovic/elk/blob/main/src/webui/style.css) | the stylesheet (dark theme on `:root`, light theme on `[data-theme="light"]`) |
+| [`src/webui/graph.css`](https://github.com/BolvicBolvicovic/elk/blob/main/src/webui/graph.css) | the stylesheet of `graph.js`, coloured by `--g-*` variables the page sets |
+| [`src/webui/logo.html`](https://github.com/BolvicBolvicovic/elk/blob/main/src/webui/logo.html) | the two logo SVGs of the header (the favicon is a copy of the first) |
+| [`src/webui/js/`](https://github.com/BolvicBolvicovic/elk/blob/main/src/webui/js) | the JavaScript modules, below |
+| [`src/webui/webui.c`](https://github.com/BolvicBolvicovic/elk/blob/main/src/webui/webui.c) | serves the page on `/` and `/index.html` from the generated `page_data.h` |
 
 `page_data.h` is generated and gitignored. Edit the sources and rebuild; the Makefile rule depends on
 every `src/webui/*.html`, `*.css` and `js/*.js`, so a new file is picked up without a Makefile change.
@@ -70,7 +70,7 @@ comment at its top) and keeps no state of the web UI.
 
 ## Build
 
-[`tools/webui_bundle.sh`](https://github.com/BolvicBolvicovic/mogbus/blob/main/tools/webui_bundle.sh)
+[`tools/webui_bundle.sh`](https://github.com/BolvicBolvicovic/elk/blob/main/tools/webui_bundle.sh)
 (POSIX `sh` and `awk`, so it runs on every build host: Linux, the MinGW cross build, MSYS2,
 Emscripten) reads `index.html` and writes the page; the Makefile turns it into the byte array with
 `od` and `awk`. Directives, each alone on its line:

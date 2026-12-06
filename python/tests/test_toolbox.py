@@ -5,15 +5,15 @@ import socket
 import time
 import unittest
 
-import mogbus
-from mogbus import MogbusError
+import elk
+from elk import ElkError
 
-from test_mogbus import free_port, mbap_read
+from test_elk import free_port, mbap_read
 
 
 class FaultTest(unittest.TestCase):
     def setUp(self):
-        self.ctx = mogbus.Context()
+        self.ctx = elk.Context()
         self.addCleanup(self.ctx.close)
         self.dev = self.ctx.add_device(1)
         self.dev.add_point("holding", 0, "u16", 0x1234)
@@ -33,12 +33,12 @@ class FaultTest(unittest.TestCase):
         self.assertEqual(mbap_read(sock, 1, 0), ("exception", 6))
         info = self.dev.info().faults["exception"]
         self.assertEqual((info.code, info.percent, info.scheduled), (6, 100, False))
-        self.dev.set_fault(mogbus.FaultKind.EXCEPTION, code=4)  # replaces
+        self.dev.set_fault(elk.FaultKind.EXCEPTION, code=4)  # replaces
         self.assertEqual(mbap_read(sock, 1, 0), ("exception", 4))
         self.dev.clear_fault("exception")
         self.assertEqual(mbap_read(sock, 1, 0), [0x1234])
         self.assertNotIn("exception", self.dev.info().faults)
-        with self.assertRaises(mogbus.MogbusError):
+        with self.assertRaises(elk.ElkError):
             self.dev.clear_fault("exception")  # not set
 
     def test_percent_zero_never_fires_and_delay_is_reported(self):
@@ -65,12 +65,12 @@ class FaultTest(unittest.TestCase):
         self.dev.set_fault("corrupt", mode="register")
         sock = self.serve()
         self.assertNotEqual(mbap_read(sock, 1, 0), [0x1234])
-        self.dev.set_fault("corrupt", mode=mogbus.CorruptMode.PDU)
+        self.dev.set_fault("corrupt", mode=elk.CorruptMode.PDU)
         self.assertIn("corrupt", self.dev.info().faults)
 
     def test_sensor_disconnect_and_restart_kinds_are_accepted(self):
         self.dev.set_fault("sensor-disconnect")
-        self.dev.set_fault(mogbus.FaultKind.RESTART, percent=0)
+        self.dev.set_fault(elk.FaultKind.RESTART, percent=0)
         self.assertEqual(sorted(self.dev.info().faults), ["restart", "sensor-disconnect"])
 
     def test_invalid_faults_raise(self):
@@ -93,65 +93,65 @@ class FaultTest(unittest.TestCase):
         ]
         for args, kwargs, why in cases:
             with self.subTest(args=args, kwargs=kwargs):
-                with self.assertRaisesRegex(MogbusError, why):
+                with self.assertRaisesRegex(ElkError, why):
                     self.dev.set_fault(*args, **kwargs)
-        with self.assertRaisesRegex(MogbusError, "fault kind"):
+        with self.assertRaisesRegex(ElkError, "fault kind"):
             self.dev.clear_fault("nope")
 
     def test_faults_are_checked_against_running_servers(self):
-        server = self.ctx.serve(mogbus.ServerOptions(mode="udp", port=free_port(socket.SOCK_DGRAM)))
-        with self.assertRaisesRegex(MogbusError, "disconnect"):
+        server = self.ctx.serve(elk.ServerOptions(mode="udp", port=free_port(socket.SOCK_DGRAM)))
+        with self.assertRaisesRegex(ElkError, "disconnect"):
             self.dev.set_fault("disconnect")
-        with self.assertRaisesRegex(MogbusError, "checksum|MBAP"):
+        with self.assertRaisesRegex(ElkError, "checksum|MBAP"):
             self.dev.set_fault("corrupt", mode="checksum")
         server.close()
 
 
 class BehaviourTest(unittest.TestCase):
     def setUp(self):
-        self.ctx = mogbus.Context()
+        self.ctx = elk.Context()
         self.addCleanup(self.ctx.close)
         self.dev = self.ctx.add_device(1)
 
     def test_sine(self):
         # Phase 90 degrees starts at the peak; a one-day period barely moves during the test.
-        self.dev.add_point("input", 0, "s16", sine=mogbus.Sine(200, 30, 86400000, 90))
+        self.dev.add_point("input", 0, "s16", sine=elk.Sine(200, 30, 86400000, 90))
         self.dev.add_point("input", 1, "s16", sine={"offset": 5, "amplitude": 0, "period_ms": 1000})
         self.assertEqual(self.dev.get_value("input", 0), 230)
         self.assertEqual(self.dev.get_value("input", 1), 5)
         p = self.dev.points()[0]
         self.assertEqual(p.kind, "sine")
-        self.assertEqual(p.sine, mogbus.Sine(200, 30, 86400000, 90))
+        self.assertEqual(p.sine, elk.Sine(200, 30, 86400000, 90))
 
     def test_lag_follows_a_point_and_a_constant(self):
         self.dev.add_point("holding", 1, "u16", 400)
         self.dev.add_point("input", 1, "u16",
-                           lag=mogbus.Lag(("holding", 1), 86400000, initial=100))
+                           lag=elk.Lag(("holding", 1), 86400000, initial=100))
         self.dev.add_point("input", 2, "u16", lag={"target": 5, "tau_ms": 1000, "gain": 2, "offset": 1})
         self.assertIn(self.dev.get_value("input", 1), (100, 101))
         self.assertEqual(self.dev.get_value("input", 2), 11)
         info = self.dev.points()[1]
         self.assertEqual(info.kind, "lag")
-        self.assertEqual(info.lag.target, (mogbus.Space.HOLDING, 1))
+        self.assertEqual(info.lag.target, (elk.Space.HOLDING, 1))
         self.assertEqual((info.lag.tau_ms, info.lag.initial, info.lag.gain), (86400000, 100, 1))
         self.assertIsNone(self.dev.points()[2].lag.initial)
 
     def test_noise_stays_inside_its_amplitude(self):
-        self.dev.add_point("holding", 0, "u16", 1000, noise=mogbus.Noise(5, every_ms=1))
+        self.dev.add_point("holding", 0, "u16", 1000, noise=elk.Noise(5, every_ms=1))
         for _ in range(20):
             self.assertTrue(995 <= self.dev.get_value("holding", 0) <= 1005)
             time.sleep(0.002)
         p = self.dev.points()[0]
         self.assertEqual(p.kind, "model")
-        self.assertEqual(p.noise, mogbus.Noise(5, 1, "uniform"))
+        self.assertEqual(p.noise, elk.Noise(5, 1, "uniform"))
         self.dev.add_point("holding", 1, "u16", 7, noise={"amplitude": 2, "distribution": "gaussian"})
-        self.assertEqual(self.dev.points()[1].noise, mogbus.Noise(2, 1000, "gaussian"))
+        self.assertEqual(self.dev.points()[1].noise, elk.Noise(2, 1000, "gaussian"))
         self.assertIsNone(self.dev.points()[1].degradation)
 
     def test_noise_on_a_ramp_and_a_sine(self):
         self.dev.add_point("holding", 0, "u16", ramp={"from": 100, "to": 100, "step": 1, "every_ms": 1000},
                            noise={"amplitude": 1})
-        self.dev.add_point("holding", 1, "u16", sine=mogbus.Sine(500, 0, 1000), noise={"amplitude": 1})
+        self.dev.add_point("holding", 1, "u16", sine=elk.Sine(500, 0, 1000), noise={"amplitude": 1})
         self.assertEqual(self.dev.points()[0].kind, "ramp")
         self.assertEqual(self.dev.points()[1].kind, "sine")
         for i in (0, 1):
@@ -159,11 +159,11 @@ class BehaviourTest(unittest.TestCase):
 
     def test_degradation_fail_and_roundtrip(self):
         self.dev.add_point("holding", 0, "u16", 3,
-                           degradation=mogbus.Degradation(fail_after_ms=0, drift_per_hour=2, after_ms=5))
+                           degradation=elk.Degradation(fail_after_ms=0, drift_per_hour=2, after_ms=5))
         self.dev.add_point("coil", 0, "bool", 1, degradation={"stuck_after_ms": 10})
         d = self.dev.points()[0].degradation
         self.assertEqual((d.after_ms, d.drift_per_hour, d.fail_after_ms, d.stuck_after_ms), (5, 2, 0, None))
-        self.assertEqual(self.dev.points()[1].degradation, mogbus.Degradation(stuck_after_ms=10))
+        self.assertEqual(self.dev.points()[1].degradation, elk.Degradation(stuck_after_ms=10))
         port = free_port()
         server = self.ctx.serve(port=port).start()
         self.addCleanup(server.close)
@@ -172,36 +172,36 @@ class BehaviourTest(unittest.TestCase):
 
     def test_invalid_behaviours_raise(self):
         d = self.dev
-        with self.assertRaisesRegex(MogbusError, "only one of"):
-            d.add_point("holding", 0, "u16", sine=mogbus.Sine(0, 1, 1000), lag=mogbus.Lag(1, 1000))
-        with self.assertRaises(MogbusError):
-            d.add_point("holding", 0, "u16", sine=mogbus.Sine(0, 1, 0))
-        with self.assertRaises(MogbusError):
-            d.add_point("holding", 0, "u16", sine=mogbus.Sine(0, float("inf"), 1000))
-        with self.assertRaisesRegex(MogbusError, "invalid sine"):
+        with self.assertRaisesRegex(ElkError, "only one of"):
+            d.add_point("holding", 0, "u16", sine=elk.Sine(0, 1, 1000), lag=elk.Lag(1, 1000))
+        with self.assertRaises(ElkError):
+            d.add_point("holding", 0, "u16", sine=elk.Sine(0, 1, 0))
+        with self.assertRaises(ElkError):
+            d.add_point("holding", 0, "u16", sine=elk.Sine(0, float("inf"), 1000))
+        with self.assertRaisesRegex(ElkError, "invalid sine"):
             d.add_point("holding", 0, "u16", sine={"bogus": 1})
-        with self.assertRaisesRegex(MogbusError, "must be a Sine"):
+        with self.assertRaisesRegex(ElkError, "must be a Sine"):
             d.add_point("holding", 0, "u16", sine=5)
-        with self.assertRaises(MogbusError):
-            d.add_point("coil", 0, "bool", sine=mogbus.Sine(0, 1, 1000))
-        with self.assertRaisesRegex(MogbusError, "itself"):
-            d.add_point("holding", 0, "u16", lag=mogbus.Lag(("holding", 0), 1000))
-        with self.assertRaises(MogbusError):
-            d.add_point("holding", 0, "u16", lag=mogbus.Lag(1, 0))
-        with self.assertRaisesRegex(MogbusError, "target"):
-            d.add_point("holding", 0, "u16", lag=mogbus.Lag(("holding", 1, 2), 1000))
-        with self.assertRaises(MogbusError):
-            d.add_point("holding", 0, "u16", noise=mogbus.Noise(-1))
-        with self.assertRaisesRegex(MogbusError, "noise distribution"):
-            d.add_point("holding", 0, "u16", noise=mogbus.Noise(1, distribution="pink"))
-        with self.assertRaises(MogbusError):
-            d.add_point("coil", 0, "bool", noise=mogbus.Noise(1))
-        with self.assertRaises(MogbusError):
-            d.add_point("holding", 0, "u16", degradation=mogbus.Degradation(noise_growth_per_hour=-1))
-        with self.assertRaises(MogbusError):
-            d.add_point("coil", 0, "bool", degradation=mogbus.Degradation(drift_per_hour=1))
-        with self.assertRaises(MogbusError):
-            d.add_point("holding", 0, "u16", clock="hour", noise=mogbus.Noise(1))
+        with self.assertRaises(ElkError):
+            d.add_point("coil", 0, "bool", sine=elk.Sine(0, 1, 1000))
+        with self.assertRaisesRegex(ElkError, "itself"):
+            d.add_point("holding", 0, "u16", lag=elk.Lag(("holding", 0), 1000))
+        with self.assertRaises(ElkError):
+            d.add_point("holding", 0, "u16", lag=elk.Lag(1, 0))
+        with self.assertRaisesRegex(ElkError, "target"):
+            d.add_point("holding", 0, "u16", lag=elk.Lag(("holding", 1, 2), 1000))
+        with self.assertRaises(ElkError):
+            d.add_point("holding", 0, "u16", noise=elk.Noise(-1))
+        with self.assertRaisesRegex(ElkError, "noise distribution"):
+            d.add_point("holding", 0, "u16", noise=elk.Noise(1, distribution="pink"))
+        with self.assertRaises(ElkError):
+            d.add_point("coil", 0, "bool", noise=elk.Noise(1))
+        with self.assertRaises(ElkError):
+            d.add_point("holding", 0, "u16", degradation=elk.Degradation(noise_growth_per_hour=-1))
+        with self.assertRaises(ElkError):
+            d.add_point("coil", 0, "bool", degradation=elk.Degradation(drift_per_hour=1))
+        with self.assertRaises(ElkError):
+            d.add_point("holding", 0, "u16", clock="hour", noise=elk.Noise(1))
         self.assertEqual(d.points(), [])
 
 
@@ -211,7 +211,7 @@ if __name__ == "__main__":
 
 class CustomFaultTest(unittest.TestCase):
     def setUp(self):
-        self.ctx = mogbus.Context()
+        self.ctx = elk.Context()
         self.addCleanup(self.ctx.close)
         self.dev = self.ctx.add_device(1)
         for i in range(4):
@@ -228,7 +228,7 @@ class CustomFaultTest(unittest.TestCase):
     def test_handler_sees_target_access_and_fired(self):
         seen = []
         self.dev.set_custom_fault("watch", lambda dev, target, access, fired: seen.append((dev, target, access, fired)),
-                                  target=mogbus.FaultTarget.point("holding", 2), every=2)
+                                  target=elk.FaultTarget.point("holding", 2), every=2)
         sock = self.serve()
         self.assertEqual(mbap_read(sock, 1, 2, 1), [30])
         self.assertEqual(mbap_read(sock, 1, 1, 2), [20, 30])
@@ -236,9 +236,9 @@ class CustomFaultTest(unittest.TestCase):
         self.assertEqual(len(seen), 2)
         dev, target, access, fired = seen[0]
         self.assertIs(dev, self.dev)
-        self.assertEqual(target, mogbus.FaultTarget.point(mogbus.Space.HOLDING, 2))
+        self.assertEqual(target, elk.FaultTarget.point(elk.Space.HOLDING, 2))
         self.assertEqual((access.kind, access.space, access.address, access.count, access.function_code),
-                         (mogbus.AccessKind.READ, mogbus.Space.HOLDING, 2, 1, 3))
+                         (elk.AccessKind.READ, elk.Space.HOLDING, 2, 1, 3))
         self.assertIsNone(access.values)
         self.assertEqual([s[3] for s in seen], [True, False])
         self.assertEqual(seen[1][2].address, 1)
@@ -250,7 +250,7 @@ class CustomFaultTest(unittest.TestCase):
             else:
                 dev.write("holding", 1, dev.read("holding", 0, 1))
 
-        self.dev.set_custom_fault("decouple", decouple, target=mogbus.FaultTarget.point("holding", 1), every=2)
+        self.dev.set_custom_fault("decouple", decouple, target=elk.FaultTarget.point("holding", 1), every=2)
         self.dev.write("holding", 0, [55])
         sock = self.serve()
         self.assertEqual(mbap_read(sock, 1, 1), [777])
@@ -261,20 +261,20 @@ class CustomFaultTest(unittest.TestCase):
         first = lambda dev, target, access, fired: calls.append("first")
         second = lambda dev, target, access, fired: calls.append("second")
         self.dev.set_custom_fault("a", first, function_codes=[3], address=(0, 3))
-        self.dev.set_custom_fault("b", first, every=3, fire=2, target=mogbus.FaultTarget.device())
+        self.dev.set_custom_fault("b", first, every=3, fire=2, target=elk.FaultTarget.device())
         self.dev.set_custom_fault("a", second, function_codes=[3], address=(0, 3))  # replaces
         faults = self.dev.custom_faults()
         self.assertEqual([f.name for f in faults], ["a", "b"])
         self.assertIs(faults[0].handler, second)
         self.assertEqual((faults[0].function_codes, faults[0].address, faults[0].percent), ([3], (0, 3), 100))
-        self.assertEqual((faults[1].every, faults[1].fire, faults[1].target), (3, 2, mogbus.FaultTarget()))
+        self.assertEqual((faults[1].every, faults[1].fire, faults[1].target), (3, 2, elk.FaultTarget()))
         sock = self.serve()
         mbap_read(sock, 1, 0)
         self.assertEqual(calls.count("second"), 1)
         self.dev.clear_custom_fault("a")
         self.dev.clear_custom_fault("b")
         self.assertEqual(self.dev.custom_faults(), [])
-        with self.assertRaisesRegex(MogbusError, "no custom fault"):
+        with self.assertRaisesRegex(ElkError, "no custom fault"):
             self.dev.clear_custom_fault("a")
         calls.clear()
         mbap_read(sock, 1, 0)
@@ -284,22 +284,22 @@ class CustomFaultTest(unittest.TestCase):
         noop = lambda dev, target, access, fired: None
         for name in "abcd":
             self.dev.set_custom_fault(name, noop)
-        with self.assertRaisesRegex(MogbusError, "at most 4"):
+        with self.assertRaisesRegex(ElkError, "at most 4"):
             self.dev.set_custom_fault("e", noop)
         self.dev.set_custom_fault("d", noop)  # replacing still works
-        with self.assertRaises(MogbusError):
+        with self.assertRaises(ElkError):
             self.dev.set_custom_fault("", noop)
-        with self.assertRaises(MogbusError):
+        with self.assertRaises(ElkError):
             self.dev.set_custom_fault("x", None)
-        with self.assertRaises(MogbusError):
+        with self.assertRaises(ElkError):
             self.dev.set_custom_fault("x", noop, every=3, percent=50)
-        with self.assertRaises(MogbusError):
+        with self.assertRaises(ElkError):
             self.dev.set_custom_fault("x", noop, target="holding")
         self.dev.clear_custom_fault("d")
-        with self.assertRaisesRegex(MogbusError, "point"):
-            self.dev.set_custom_fault("x", noop, target=mogbus.FaultTarget.point("holding", 9))
-        with self.assertRaisesRegex(MogbusError, "table"):
-            mogbus.FaultTarget.point("nope", 1)
+        with self.assertRaisesRegex(ElkError, "point"):
+            self.dev.set_custom_fault("x", noop, target=elk.FaultTarget.point("holding", 9))
+        with self.assertRaisesRegex(ElkError, "table"):
+            elk.FaultTarget.point("nope", 1)
 
     def test_a_handler_cannot_change_custom_faults(self):
         errors = []
@@ -308,12 +308,12 @@ class CustomFaultTest(unittest.TestCase):
             for call in (lambda: dev.set_custom_fault("inner", handler), lambda: dev.clear_custom_fault("outer")):
                 try:
                     call()
-                except MogbusError as e:
+                except ElkError as e:
                     errors.append(e.status)
 
         self.dev.set_custom_fault("outer", handler)
         mbap_read(self.serve(), 1, 0)
-        self.assertEqual(errors, [mogbus.Status.INVALID, mogbus.Status.INVALID])
+        self.assertEqual(errors, [elk.Status.INVALID, elk.Status.INVALID])
         self.assertEqual([f.name for f in self.dev.custom_faults()], ["outer"])
 
     def test_a_failing_or_raising_handler_still_serves_the_request(self):
@@ -325,5 +325,5 @@ class CustomFaultTest(unittest.TestCase):
         with contextlib.redirect_stderr(io.StringIO()) as err:
             self.assertEqual(mbap_read(sock, 1, 0), [10])
         self.assertIn("expected by the test", err.getvalue())
-        self.dev.set_custom_fault("boom", lambda dev, target, access, fired: mogbus.Status.INVALID)
+        self.dev.set_custom_fault("boom", lambda dev, target, access, fired: elk.Status.INVALID)
         self.assertEqual(mbap_read(sock, 1, 0), [10])

@@ -16,7 +16,7 @@ Set the objects answered by Read Device Identification (0x2B, MEI 0x0E).
 
 ## Default
 
-`vendor-name "mogbus"`, `product-code "mogbus"`, `major-minor-revision "1.0"`; the others absent
+`vendor-name "elk"`, `product-code "elk"`, `major-minor-revision "1.0"`; the others absent
 
 ## Valid in
 

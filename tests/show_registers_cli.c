@@ -1,4 +1,4 @@
-/* mogbus --show-registers: run the real binary, change a register over Modbus TCP and read the
+/* elk --show-registers: run the real binary, change a register over Modbus TCP and read the
  * values it prints to stdout. Each test uses its own port, so tests may run in parallel. */
 #include "vtest.h"
 #include "modbus/pdu.h"
@@ -34,11 +34,11 @@ SETUP_SUITE()
 }
 
 static const char*
-mogbus_bin(void)
+elk_bin(void)
 {
-	const char* bin = getenv("MOGBUS_BIN");
+	const char* bin = getenv("ELK_BIN");
 
-	return bin ? bin : "./mogbus";
+	return bin ? bin : "./elk";
 }
 
 static bool
@@ -50,7 +50,7 @@ show_write_config(void)
 	if (!g_show.probe_port)
 		return false;
 	snprintf(config, sizeof(config), "(server (mode tcp) (port %u))\n%s", g_show.probe_port, g_devices);
-	return ts_write_config(&g_show, "/tmp/mogbus-show-XXXXXX", config);
+	return ts_write_config(&g_show, "/tmp/elk-show-XXXXXX", config);
 }
 
 static bool
@@ -61,7 +61,7 @@ show_start(const char* flag, bool json)
 
 	if (!show_write_config())
 		return false;
-	argv[argc++] = (char*)mogbus_bin();
+	argv[argc++] = (char*)elk_bin();
 	argv[argc++] = (char*)flag;
 	if (json)
 	{
@@ -159,7 +159,7 @@ TEST(ShowRegistersPrintsJsonLinesWithLogFormatJson)
 static int
 cli_status(const char* flag, const char* config)
 {
-	char*	argv[] = { (char*)mogbus_bin(), (char*)flag, (char*)config, NULL };
+	char*	argv[] = { (char*)elk_bin(), (char*)flag, (char*)config, NULL };
 	char	out[512];
 
 	return ts_exec(argv, NULL, out, sizeof(out));

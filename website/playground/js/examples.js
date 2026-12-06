@@ -1,45 +1,45 @@
 // Starting points. A playground is a list of nodes; each node is code in one language that adds
 // devices and servers to the shared context (and, for clients, talks to them).
 
-const cDevice = `#include <mogbus.h>
+const cDevice = `#include <elk.h>
 #include <stdio.h>
 
 /* Runs once when you press Run: add devices and servers to the shared context. */
-void setup(mogbus_t* ctx)
+void setup(elk_t* ctx)
 {
-	mogbus_device_t*	dev = NULL;
-	mogbus_server_t*	server = NULL;
-	mogbus_server_options_t	options = mogbus_server_options_defaults();
-	mogbus_point_t		setpoint = { .space = MOGBUS_HOLDING, .address = 0, .value = 42, .note = "Setpoint" };
-	mogbus_point_t		level = {
-		.space = MOGBUS_INPUT, .address = 0, .kind = MOGBUS_POINT_RAMP, .note = "Level",
+	elk_device_t*	dev = NULL;
+	elk_server_t*	server = NULL;
+	elk_server_options_t	options = elk_server_options_defaults();
+	elk_point_t		setpoint = { .space = ELK_HOLDING, .address = 0, .value = 42, .note = "Setpoint" };
+	elk_point_t		level = {
+		.space = ELK_INPUT, .address = 0, .kind = ELK_POINT_RAMP, .note = "Level",
 		.ramp = { .from = 0, .to = 100, .step = 5, .every_ms = 1000 },
 	};
 
-	mogbus_add_device(ctx, 2, "Boiler", &dev);
-	mogbus_device_add_point(dev, &setpoint);
-	mogbus_device_add_point(dev, &level);
-	mogbus_device_add_server(dev, "boiler");
+	elk_add_device(ctx, 2, "Boiler", &dev);
+	elk_device_add_point(dev, &setpoint);
+	elk_device_add_point(dev, &level);
+	elk_device_add_server(dev, "boiler");
 	options.id = "boiler";
 	options.port = 1510;
-	if (mogbus_server_create(ctx, &options, &server) != MOGBUS_OK)
-		printf("cannot start the server: %s\\n", mogbus_last_error(ctx));
+	if (elk_server_create(ctx, &options, &server) != ELK_OK)
+		printf("cannot start the server: %s\\n", elk_last_error(ctx));
 }
 `;
 
-const cClient = `#include <mogbus.h>
+const cClient = `#include <elk.h>
 #include <stdio.h>
 
-static mogbus_client_t* client;
+static elk_client_t* client;
 
 /* Runs once when you press Run, after the nodes before it. */
-void setup(mogbus_t* ctx)
+void setup(elk_t* ctx)
 {
-	mogbus_client_options_t options = mogbus_client_options_defaults();
+	elk_client_options_t options = elk_client_options_defaults();
 
 	(void)ctx;
 	options.port = 1510;
-	mogbus_client_open(&options, &client);
+	elk_client_open(&options, &client);
 }
 
 /* Runs every second while the playground runs. */
@@ -47,15 +47,15 @@ void tick(void)
 {
 	uint16_t value[2] = { 0 };
 
-	if (mogbus_client_read_holding_registers(client, 2, 0, 1, value) == MOGBUS_OK &&
-	    mogbus_client_read_input_registers(client, 2, 0, 1, value + 1) == MOGBUS_OK)
+	if (elk_client_read_holding_registers(client, 2, 0, 1, value) == ELK_OK &&
+	    elk_client_read_input_registers(client, 2, 0, 1, value + 1) == ELK_OK)
 		printf("setpoint %u, level %u\\n", value[0], value[1]);
 	else
-		printf("read failed: %s\\n", mogbus_client_last_error(client));
+		printf("read failed: %s\\n", elk_client_last_error(client));
 }
 `;
 
-const pyDevice = `import mogbus
+const pyDevice = `import elk
 
 
 def setup(ctx):
@@ -68,7 +68,7 @@ def setup(ctx):
     ctx.serve(id="chiller", port=1520)
 `;
 
-const pyClient = `import mogbus
+const pyClient = `import elk
 
 client = None
 
@@ -76,7 +76,7 @@ client = None
 def setup(ctx):
     """Runs once when you press Run, after the nodes before it."""
     global client
-    client = mogbus.Client("tcp", port=1520, unit=3)
+    client = elk.Client("tcp", port=1520, unit=3)
 
 
 def tick():

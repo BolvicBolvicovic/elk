@@ -5,7 +5,7 @@
 #include "vtest.h"
 #include "tests/tests_utils/test_case.h"
 #include "config/config.h"
-#include "mogbus.h"
+#include "elk.h"
 #include "os/os_time.h"
 #include "tests/tests_utils/test_support.h"
 #include "tests/tests_utils/test_config.h"
@@ -21,8 +21,8 @@ typedef struct svc_t svc_t;
 /** @brief A context with one server stepped on its own thread. */
 struct svc_t
 {
-	mogbus_t*		ctx;
-	mogbus_server_t*	server;
+	elk_t*		ctx;
+	elk_server_t*	server;
 	u16			port;
 	pthread_t		thread;
 	bool			running;
@@ -35,42 +35,42 @@ svc_thread(void* arg)
 	svc_t* s = arg;
 
 	while (!atomic_load(&s->stop))
-		(void)mogbus_server_step(s->server, 200);	/* long: only a remote reply can end it early */
+		(void)elk_server_step(s->server, 200);	/* long: only a remote reply can end it early */
 	return NULL;
 }
 
 static bool
-add_point(mogbus_device_t* dev, mogbus_space_t space, uint32_t address, double value)
+add_point(elk_device_t* dev, elk_space_t space, uint32_t address, double value)
 {
-	mogbus_point_t p = { .space = space, .address = address,
-			     .type = space == MOGBUS_COIL || space == MOGBUS_DISCRETE ? MOGBUS_TYPE_BOOL : MOGBUS_TYPE_U16,
+	elk_point_t p = { .space = space, .address = address,
+			     .type = space == ELK_COIL || space == ELK_DISCRETE ? ELK_TYPE_BOOL : ELK_TYPE_U16,
 			     .value = value };
 
-	return mogbus_device_add_point(dev, &p) == MOGBUS_OK;
+	return elk_device_add_point(dev, &p) == ELK_OK;
 }
 
 /* The PLC: holding 3 = 77, holding 5 = 0, input 3 = 1234, coil 4 = off, discrete 2 = on. */
 static bool
 plc_start(svc_t* s, bool serve)
 {
-	mogbus_device_t*	dev;
-	mogbus_server_options_t	o = mogbus_server_options_defaults();
+	elk_device_t*	dev;
+	elk_server_options_t	o = elk_server_options_defaults();
 
 	memset(s, 0, sizeof(*s));
 	s->port = ts_free_port();
-	mogbus_create(&s->ctx);
+	elk_create(&s->ctx);
 	if (!s->ctx || !s->port)
 		return false;
-	mogbus_add_device(s->ctx, 1, "plc", &dev);
+	elk_add_device(s->ctx, 1, "plc", &dev);
 	if (!dev ||
-	    !add_point(dev, MOGBUS_HOLDING, 3, 77) ||
-	    !add_point(dev, MOGBUS_HOLDING, 5, 0) ||
-	    !add_point(dev, MOGBUS_INPUT, 3, 1234) ||
-	    !add_point(dev, MOGBUS_COIL, 4, 0) ||
-	    !add_point(dev, MOGBUS_DISCRETE, 2, 1))
+	    !add_point(dev, ELK_HOLDING, 3, 77) ||
+	    !add_point(dev, ELK_HOLDING, 5, 0) ||
+	    !add_point(dev, ELK_INPUT, 3, 1234) ||
+	    !add_point(dev, ELK_COIL, 4, 0) ||
+	    !add_point(dev, ELK_DISCRETE, 2, 1))
 		return false;
 	o.port = s->port;
-	mogbus_server_create(s->ctx, &o, &s->server);
+	elk_server_create(s->ctx, &o, &s->server);
 	if (!s->server)
 		return false;
 	if (serve)
@@ -86,21 +86,21 @@ main_start(svc_t* s, const char* text, char* error, size_t error_cap)
 	FILE*	f;
 
 	memset(s, 0, sizeof(*s));
-	mogbus_create(&s->ctx);
+	elk_create(&s->ctx);
 	if (!s->ctx ||
-	    !ts_temp_file(path, sizeof(path), "/tmp/mogbus-remote-XXXXXX") ||
+	    !ts_temp_file(path, sizeof(path), "/tmp/elk-remote-XXXXXX") ||
 	    !(f = fopen(path, "wb")))
 		return false;
 	fputs(text, f);
 	fclose(f);
-	if (mogbus_load_config(s->ctx, path) != MOGBUS_OK)
+	if (elk_load_config(s->ctx, path) != ELK_OK)
 	{
-		snprintf(error, error_cap, "%s", mogbus_last_error(s->ctx));
+		snprintf(error, error_cap, "%s", elk_last_error(s->ctx));
 		unlink(path);
 		return false;
 	}
 	unlink(path);
-	mogbus_server_create_from_config(s->ctx, &s->server);
+	elk_server_create_from_config(s->ctx, &s->server);
 	if (!s->server)
 		return false;
 	s->running = pthread_create(&s->thread, NULL, svc_thread, s) == 0;
@@ -119,32 +119,32 @@ svc_stop(void* arg)
 		pthread_join(s->thread, NULL);
 	}
 	if (s->server)
-		mogbus_server_close(s->server);
+		elk_server_close(s->server);
 	if (s->ctx)
-		mogbus_destroy(s->ctx);
+		elk_destroy(s->ctx);
 	memset(s, 0, sizeof(*s));
 }
 
-static mogbus_client_t*
+static elk_client_t*
 open_client(u16 port)
 {
-	mogbus_client_options_t	o = mogbus_client_options_defaults();
-	mogbus_client_t*	c = NULL;
+	elk_client_options_t	o = elk_client_options_defaults();
+	elk_client_t*	c = NULL;
 
 	o.port       = port;
 	o.timeout_ms = 2000;
-	mogbus_client_open(&o, &c);
+	elk_client_open(&o, &c);
 	return c;
 }
 
 static bool
-holding_is(mogbus_client_t* c, uint16_t address, uint16_t want, u32 within_ms)
+holding_is(elk_client_t* c, uint16_t address, uint16_t want, u32 within_ms)
 {
 	for (u64 end = os_now_ms() + within_ms;; usleep(5000))
 	{
 		uint16_t v = 0xFFFF;
 
-		if (mogbus_client_read_holding_registers(c, 1, address, 1, &v) == MOGBUS_OK && v == want)
+		if (elk_client_read_holding_registers(c, 1, address, 1, &v) == ELK_OK && v == want)
 			return true;
 		if (os_now_ms() > end)
 			return false;
@@ -152,13 +152,13 @@ holding_is(mogbus_client_t* c, uint16_t address, uint16_t want, u32 within_ms)
 }
 
 static bool
-coil_is(mogbus_client_t* c, uint16_t address, bool want, u32 within_ms)
+coil_is(elk_client_t* c, uint16_t address, bool want, u32 within_ms)
 {
 	for (u64 end = os_now_ms() + within_ms;; usleep(5000))
 	{
 		uint8_t v = 2;
 
-		if (mogbus_client_read_coils(c, 1, address, 1, &v) == MOGBUS_OK && v == want)
+		if (elk_client_read_coils(c, 1, address, 1, &v) == ELK_OK && v == want)
 			return true;
 		if (os_now_ms() > end)
 			return false;
@@ -193,10 +193,10 @@ TEST(RemoteConfigIsRead)
 			    "(remote \"b\" (mode rtu-device) (path \"/dev/ttyUSB0\") (baud 19200) (parity even) (stop-bits 2))\n",
 			    &c, e, sizeof(e)));
 	ASSERT_EQ(c.remote_count == 2 && c.remote_base == 0);
-	ASSERT_EQ(strcmp(c.remotes[0].name, "a") == 0 && c.remotes[0].mode == MOGBUS_MODE_UDP);
+	ASSERT_EQ(strcmp(c.remotes[0].name, "a") == 0 && c.remotes[0].mode == ELK_MODE_UDP);
 	ASSERT_EQ(strcmp(c.remotes[0].host, "10.0.0.7") == 0 && c.remotes[0].port == 502 && c.remotes[0].unit_id == 9);
 	ASSERT_EQ(c.remotes[0].timeout_ms == 250 && c.remotes[0].retries == 2 && c.remotes[0].byte_timeout_ms == 40);
-	ASSERT_EQ(c.remotes[1].mode == MOGBUS_MODE_RTU_DEVICE && strcmp(c.remotes[1].path, "/dev/ttyUSB0") == 0);
+	ASSERT_EQ(c.remotes[1].mode == ELK_MODE_RTU_DEVICE && strcmp(c.remotes[1].path, "/dev/ttyUSB0") == 0);
 	ASSERT_EQ(c.remotes[1].baud == 19200 && c.remotes[1].parity == PARITY_EVEN && c.remotes[1].stop_bits == 2);
 	ASSERT_EQ(c.remotes[1].unit_id == 1 && c.remotes[1].timeout_ms == 1000 && c.remotes[1].retries == 0);
 }
@@ -340,9 +340,9 @@ TEST(RemoteWriteAndReadReachThePlc)
 	svc_t			primary = { 0 };
 	char			text[2048];
 	char			error[1024] = "";
-	mogbus_client_t*	slave;
-	mogbus_client_t*	direct;
-	mogbus_remote_info_t	info;
+	elk_client_t*	slave;
+	elk_client_t*	direct;
+	elk_remote_info_t	info;
 	u64			start;
 
 	DEFER(svc_stop, &plc);
@@ -366,10 +366,10 @@ TEST(RemoteWriteAndReadReachThePlc)
 	/* Before the first request the remote is unknown: not ok, age "never". */
 	ASSERT_EQ(coil_is(slave, 2, false, 0));
 	ASSERT_EQ(holding_is(slave, 9, 60000, 0));
-	ASSERT_EQ(mogbus_remote_count(primary.ctx), 1);
+	ASSERT_EQ(elk_remote_count(primary.ctx), 1);
 
 	start = os_now_ms();
-	ASSERT_EQ(mogbus_client_write_coil(slave, 1, 0, true), MOGBUS_OK);
+	ASSERT_EQ(elk_client_write_coil(slave, 1, 0, true), ELK_OK);
 	ASSERT_EQ(os_now_ms() - start < 150);		/* the slave answered without waiting for the PLC */
 	ASSERT_EQ(holding_is(direct, 5, 1, 2000));	/* remote-write */
 	ASSERT_EQ(coil_is(direct, 4, true, 2000));
@@ -378,7 +378,7 @@ TEST(RemoteWriteAndReadReachThePlc)
 	ASSERT_EQ(coil_is(slave, 2, true, 2000));	/* remote-ok? */
 	ASSERT_EQ(holding_is(slave, 9, 0, 0) || coil_is(slave, 2, true, 0));
 
-	ASSERT_EQ(mogbus_remote_info(primary.ctx, "plc", &info), MOGBUS_OK);
+	ASSERT_EQ(elk_remote_info(primary.ctx, "plc", &info), ELK_OK);
 	ASSERT_EQ(info.ok && info.has_replied && info.sent == 4 && info.replied == 4 && info.failed == 0);
 	ASSERT_EQ(info.dropped == 0 && info.queued == 0 && info.last_error[0] == '\0');
 	ASSERT_EQ(strcmp(info.name, "plc") == 0 && info.unit_id == 1);
@@ -388,46 +388,46 @@ TEST(RemoteWriteAndReadReachThePlc)
 
 /* What the on-write action of config_text() does for coil 0, from a written hook of a code-built device. */
 static void
-forward_coil(void* user, mogbus_device_t* dev, const mogbus_access_t* access)
+forward_coil(void* user, elk_device_t* dev, const elk_access_t* access)
 {
-	mogbus_t* ctx = user;
+	elk_t* ctx = user;
 
-	if (access->space != MOGBUS_COIL ||
+	if (access->space != ELK_COIL ||
 	    access->address != 0 ||
 	    !access->values[0])
 		return;
-	(void)mogbus_remote_write(ctx, "plc", 0, MOGBUS_HOLDING, 5, 1);
-	(void)mogbus_remote_write(ctx, "plc", 0, MOGBUS_COIL, 4, 1);
-	(void)mogbus_remote_read(ctx, "plc", 0, MOGBUS_INPUT, 3, dev, MOGBUS_HOLDING, 7);
-	(void)mogbus_remote_read(ctx, "plc", 0, MOGBUS_DISCRETE, 2, dev, MOGBUS_COIL, 6);
+	(void)elk_remote_write(ctx, "plc", 0, ELK_HOLDING, 5, 1);
+	(void)elk_remote_write(ctx, "plc", 0, ELK_COIL, 4, 1);
+	(void)elk_remote_read(ctx, "plc", 0, ELK_INPUT, 3, dev, ELK_HOLDING, 7);
+	(void)elk_remote_read(ctx, "plc", 0, ELK_DISCRETE, 2, dev, ELK_COIL, 6);
 }
 
 TEST(RemoteHostRequestsFromAHookReachThePlc)
 {
 	svc_t			plc = { 0 };
 	svc_t			primary = { 0 };
-	mogbus_client_options_t	ro = mogbus_client_options_defaults();
-	mogbus_server_options_t	so = mogbus_server_options_defaults();
-	mogbus_device_t*	dev = NULL;
-	mogbus_client_t*	slave;
-	mogbus_client_t*	direct;
-	mogbus_remote_info_t	info;
+	elk_client_options_t	ro = elk_client_options_defaults();
+	elk_server_options_t	so = elk_server_options_defaults();
+	elk_device_t*	dev = NULL;
+	elk_client_t*	slave;
+	elk_client_t*	direct;
+	elk_remote_info_t	info;
 	u64			start;
 
 	DEFER(svc_stop, &plc);
 	DEFER(svc_stop, &primary);
 	ASSERT_EQ(plc_start(&plc, true));
-	ASSERT_EQ(mogbus_create(&primary.ctx), MOGBUS_OK);
+	ASSERT_EQ(elk_create(&primary.ctx), ELK_OK);
 	ro.port       = plc.port;
 	ro.timeout_ms = 500;
-	ASSERT_EQ(mogbus_context_add_remote(primary.ctx, "plc", &ro, 1), MOGBUS_OK);
-	ASSERT_EQ(mogbus_add_device(primary.ctx, 1, "main", &dev), MOGBUS_OK);
-	ASSERT_EQ(add_point(dev, MOGBUS_COIL, 0, 0) && add_point(dev, MOGBUS_COIL, 6, 0) &&
-		  add_point(dev, MOGBUS_HOLDING, 7, 0));
-	ASSERT_EQ(mogbus_device_set_written_hook(dev, forward_coil, primary.ctx), MOGBUS_OK);
+	ASSERT_EQ(elk_context_add_remote(primary.ctx, "plc", &ro, 1), ELK_OK);
+	ASSERT_EQ(elk_add_device(primary.ctx, 1, "main", &dev), ELK_OK);
+	ASSERT_EQ(add_point(dev, ELK_COIL, 0, 0) && add_point(dev, ELK_COIL, 6, 0) &&
+		  add_point(dev, ELK_HOLDING, 7, 0));
+	ASSERT_EQ(elk_device_set_written_hook(dev, forward_coil, primary.ctx), ELK_OK);
 	primary.port = ts_free_port();
 	so.port      = primary.port;
-	ASSERT_EQ(primary.port != 0 && mogbus_server_create(primary.ctx, &so, &primary.server) == MOGBUS_OK);
+	ASSERT_EQ(primary.port != 0 && elk_server_create(primary.ctx, &so, &primary.server) == ELK_OK);
 	primary.running = pthread_create(&primary.thread, NULL, svc_thread, &primary) == 0;
 	ASSERT_EQ(primary.running);
 	slave  = open_client(primary.port);
@@ -437,13 +437,13 @@ TEST(RemoteHostRequestsFromAHookReachThePlc)
 	ASSERT_EQ(slave != NULL && direct != NULL);
 
 	start = os_now_ms();
-	ASSERT_EQ(mogbus_client_write_coil(slave, 1, 0, true), MOGBUS_OK);
+	ASSERT_EQ(elk_client_write_coil(slave, 1, 0, true), ELK_OK);
 	ASSERT_EQ(os_now_ms() - start < 150);		/* the hook queued, it did not wait for the PLC */
 	ASSERT_EQ(holding_is(direct, 5, 1, 2000));
 	ASSERT_EQ(coil_is(direct, 4, true, 2000));
 	ASSERT_EQ(holding_is(slave, 7, 1234, 2000));
 	ASSERT_EQ(coil_is(slave, 6, true, 2000));
-	ASSERT_EQ(mogbus_remote_info(primary.ctx, "plc", &info), MOGBUS_OK);
+	ASSERT_EQ(elk_remote_info(primary.ctx, "plc", &info), ELK_OK);
 	ASSERT_EQ(info.ok && info.sent == 4 && info.replied == 4 && info.failed == 0);
 }
 
@@ -453,8 +453,8 @@ TEST(RemoteUnreachableNeverBlocksTheSlave)
 	svc_t			primary = { 0 };
 	char			text[2048];
 	char			error[1024] = "";
-	mogbus_client_t*	slave;
-	mogbus_remote_info_t	info;
+	elk_client_t*	slave;
+	elk_remote_info_t	info;
 	u16			main_port = ts_free_port();
 	u64			worst = 0;
 
@@ -475,15 +475,15 @@ TEST(RemoteUnreachableNeverBlocksTheSlave)
 		uint8_t		coil = 9;
 		uint16_t	age = 0;
 
-		ASSERT_EQ(mogbus_client_write_coil(slave, 1, 0, true), MOGBUS_OK);
-		ASSERT_EQ(mogbus_client_read_coils(slave, 1, 2, 1, &coil) == MOGBUS_OK && coil == 0);
-		ASSERT_EQ(mogbus_client_read_holding_registers(slave, 1, 9, 1, &age), MOGBUS_OK);
+		ASSERT_EQ(elk_client_write_coil(slave, 1, 0, true), ELK_OK);
+		ASSERT_EQ(elk_client_read_coils(slave, 1, 2, 1, &coil) == ELK_OK && coil == 0);
+		ASSERT_EQ(elk_client_read_holding_registers(slave, 1, 9, 1, &age), ELK_OK);
 		if (os_now_ms() - t > worst)
 			worst = os_now_ms() - t;
 	}
 	ASSERT_EQ(worst < 200);	/* three slave requests per round; the PLC's 3 s timeout never shows */
 
-	ASSERT_EQ(mogbus_remote_info(primary.ctx, "plc", &info), MOGBUS_OK);
+	ASSERT_EQ(elk_remote_info(primary.ctx, "plc", &info), ELK_OK);
 	ASSERT_EQ(!info.ok && !info.has_replied);
 	ASSERT_EQ(info.sent, 1);			/* one in flight, the rest waits */
 	ASSERT_EQ(info.queued == 16 && info.dropped == 12 * 4 - 1 - 16);
@@ -495,9 +495,9 @@ TEST(RemoteDeadPortFailsFastAndRecovers)
 	svc_t			primary = { 0 };
 	char			text[2048];
 	char			error[1024] = "";
-	mogbus_client_t*	slave;
-	mogbus_client_t*	direct;
-	mogbus_remote_info_t	info;
+	elk_client_t*	slave;
+	elk_client_t*	direct;
+	elk_remote_info_t	info;
 	u16			main_port = ts_free_port();
 	u16			plc_port = ts_free_port();
 	u64			end;
@@ -510,10 +510,10 @@ TEST(RemoteDeadPortFailsFastAndRecovers)
 	slave = open_client(primary.port);
 	DEFER(ts_defer_client_close, &slave);
 	ASSERT_EQ(slave != NULL);
-	ASSERT_EQ(mogbus_client_write_coil(slave, 1, 0, true), MOGBUS_OK);
+	ASSERT_EQ(elk_client_write_coil(slave, 1, 0, true), ELK_OK);
 	for (end = os_now_ms() + 2000; os_now_ms() < end;)
 	{
-		if (mogbus_remote_info(primary.ctx, "plc", &info) == MOGBUS_OK && info.failed >= 4)
+		if (elk_remote_info(primary.ctx, "plc", &info) == ELK_OK && info.failed >= 4)
 			break;
 		usleep(5000);
 	}
@@ -525,15 +525,15 @@ TEST(RemoteDeadPortFailsFastAndRecovers)
 	ASSERT_EQ(plc_start(&plc, false));
 	svc_stop(&plc);
 	{
-		mogbus_device_t*	dev;
-		mogbus_server_options_t	o = mogbus_server_options_defaults();
+		elk_device_t*	dev;
+		elk_server_options_t	o = elk_server_options_defaults();
 
-		mogbus_create(&plc.ctx);
-		mogbus_add_device(plc.ctx, 1, "plc", &dev);
-		ASSERT_EQ(dev && add_point(dev, MOGBUS_HOLDING, 5, 0) && add_point(dev, MOGBUS_COIL, 4, 0) &&
-			  add_point(dev, MOGBUS_INPUT, 3, 1234) && add_point(dev, MOGBUS_DISCRETE, 2, 1));
+		elk_create(&plc.ctx);
+		elk_add_device(plc.ctx, 1, "plc", &dev);
+		ASSERT_EQ(dev && add_point(dev, ELK_HOLDING, 5, 0) && add_point(dev, ELK_COIL, 4, 0) &&
+			  add_point(dev, ELK_INPUT, 3, 1234) && add_point(dev, ELK_DISCRETE, 2, 1));
 		o.port = plc_port;
-		mogbus_server_create(plc.ctx, &o, &plc.server);
+		elk_server_create(plc.ctx, &o, &plc.server);
 		ASSERT_EQ(plc.server != NULL);
 		plc.running = pthread_create(&plc.thread, NULL, svc_thread, &plc) == 0;
 		ASSERT_EQ(plc.running);
@@ -541,7 +541,7 @@ TEST(RemoteDeadPortFailsFastAndRecovers)
 	direct = open_client(plc_port);
 	DEFER(ts_defer_client_close, &direct);
 	ASSERT_EQ(direct != NULL);
-	ASSERT_EQ(mogbus_client_write_coil(slave, 1, 0, true), MOGBUS_OK);
+	ASSERT_EQ(elk_client_write_coil(slave, 1, 0, true), ELK_OK);
 	ASSERT_EQ(holding_is(direct, 5, 1, 2000));
 	ASSERT_EQ(coil_is(slave, 2, true, 2000));
 }
@@ -552,7 +552,7 @@ TEST(RemoteMachineReadsIntoAVariableAndAPoint)
 	svc_t			primary = { 0 };
 	char			text[2048];
 	char			error[1024] = "";
-	mogbus_client_t*	slave;
+	elk_client_t*	slave;
 	u16			main_port = ts_free_port();
 
 	DEFER(svc_stop, &plc);
@@ -585,10 +585,10 @@ TEST(RemoteDeclaredWithTheApiIsUsableFromAConfig)
 {
 	svc_t			plc = { 0 };
 	svc_t			primary = { 0 };
-	mogbus_client_options_t	o = mogbus_client_options_defaults();
-	mogbus_client_t*	slave;
-	mogbus_client_t*	direct;
-	mogbus_server_options_t	so = mogbus_server_options_defaults();
+	elk_client_options_t	o = elk_client_options_defaults();
+	elk_client_t*	slave;
+	elk_client_t*	direct;
+	elk_server_options_t	so = elk_server_options_defaults();
 	char			path[64];
 	FILE*			f;
 	char			text[512];
@@ -596,28 +596,28 @@ TEST(RemoteDeclaredWithTheApiIsUsableFromAConfig)
 	DEFER(svc_stop, &plc);
 	ASSERT_EQ(plc_start(&plc, true));
 	DEFER(svc_stop, &primary);
-	mogbus_create(&primary.ctx);
+	elk_create(&primary.ctx);
 	o.port = plc.port;
-	ASSERT_EQ(mogbus_context_add_remote(primary.ctx, "plc", &o, 1), MOGBUS_OK);
+	ASSERT_EQ(elk_context_add_remote(primary.ctx, "plc", &o, 1), ELK_OK);
 	snprintf(text, sizeof(text),
 		 "(device (unit-id 1) (coil 0 (static #f) (on-write (remote-write \"plc\" (holding 5) 9))))\n");
-	ASSERT_EQ(ts_temp_file(path, sizeof(path), "/tmp/mogbus-remote-XXXXXX"));
+	ASSERT_EQ(ts_temp_file(path, sizeof(path), "/tmp/elk-remote-XXXXXX"));
 	DEFER(ts_defer_unlink, path);
 	f = fopen(path, "wb");
 	ASSERT_EQ(f != NULL);
 	fputs(text, f);
 	fclose(f);
-	ASSERT_EQ(mogbus_load_config(primary.ctx, path), MOGBUS_OK);
+	ASSERT_EQ(elk_load_config(primary.ctx, path), ELK_OK);
 	/* A file may not declare the name again. */
 	f = fopen(path, "wb");
 	fputs("(remote \"plc\" (port 1))\n(device (unit-id 2))\n", f);
 	fclose(f);
-	ASSERT_EQ(mogbus_load_config(primary.ctx, path), MOGBUS_ERR_CONFIG);
-	ASSERT_EQ(strstr(mogbus_last_error(primary.ctx), "declared more than once") != NULL);
+	ASSERT_EQ(elk_load_config(primary.ctx, path), ELK_ERR_CONFIG);
+	ASSERT_EQ(strstr(elk_last_error(primary.ctx), "declared more than once") != NULL);
 
 	primary.port = ts_free_port();
 	so.port      = primary.port;
-	mogbus_server_create(primary.ctx, &so, &primary.server);
+	elk_server_create(primary.ctx, &so, &primary.server);
 	ASSERT_EQ(primary.server != NULL);
 	primary.running = pthread_create(&primary.thread, NULL, svc_thread, &primary) == 0;
 	ASSERT_EQ(primary.running);
@@ -626,7 +626,7 @@ TEST(RemoteDeclaredWithTheApiIsUsableFromAConfig)
 	direct = open_client(plc.port);
 	DEFER(ts_defer_client_close, &direct);
 	ASSERT_EQ(slave != NULL && direct != NULL);
-	ASSERT_EQ(mogbus_client_write_coil(slave, 1, 0, true), MOGBUS_OK);
+	ASSERT_EQ(elk_client_write_coil(slave, 1, 0, true), ELK_OK);
 	ASSERT_EQ(holding_is(direct, 5, 9, 2000));
 }
 
@@ -665,8 +665,8 @@ TEST(GatewayDeviceFromAConfigForwardsToTheRemote)
 {
 	svc_t			plc = { 0 };
 	svc_t			gw = { 0 };
-	mogbus_client_t*	c;
-	mogbus_device_info_t	info;
+	elk_client_t*	c;
+	elk_device_info_t	info;
 	u16			port;
 	char			text[512];
 	char			error[256] = "";
@@ -682,13 +682,13 @@ TEST(GatewayDeviceFromAConfigForwardsToTheRemote)
 		 "(device (unit-id 5) (name \"front\") (gateway \"plc\" (unit-id 1)))\n",
 		 plc.port, port);
 	ASSERT_MSG(main_start(&gw, text, error, sizeof(error)), "%s", error);
-	ASSERT_EQ(mogbus_device_info(mogbus_device_at(gw.ctx, 0), &info));
+	ASSERT_EQ(elk_device_info(elk_device_at(gw.ctx, 0), &info));
 	ASSERT_EQ(info.gateway, "plc");
 	ASSERT_EQ(info.gateway_unit, 1);
 	c = open_client(port);
 	DEFER(ts_defer_client_close, &c);
 	ASSERT_EQ(c != NULL);
-	ASSERT_EQ(mogbus_client_read_holding_registers(c, 5, 3, 1, &v), MOGBUS_OK);
+	ASSERT_EQ(elk_client_read_holding_registers(c, 5, 3, 1, &v), ELK_OK);
 	ASSERT_EQ(v, 77);
 }
 
@@ -696,8 +696,8 @@ TEST(GatewayConfigUsesTheIndexAfterTheRemotesTheContextHad)
 {
 	svc_t			plc = { 0 };
 	svc_t			gw = { 0 };
-	mogbus_client_options_t	o = mogbus_client_options_defaults();
-	mogbus_client_t*	c;
+	elk_client_options_t	o = elk_client_options_defaults();
+	elk_client_t*	c;
 	char			path[64];
 	char			text[256];
 	FILE*			f;
@@ -706,23 +706,23 @@ TEST(GatewayConfigUsesTheIndexAfterTheRemotesTheContextHad)
 	DEFER(svc_stop, &plc);
 	ASSERT_EQ(plc_start(&plc, true));
 	DEFER(svc_stop, &gw);
-	mogbus_create(&gw.ctx);
+	elk_create(&gw.ctx);
 	o.port = 1;
-	ASSERT_EQ(mogbus_context_add_remote(gw.ctx, "dead", &o, 1), MOGBUS_OK);
+	ASSERT_EQ(elk_context_add_remote(gw.ctx, "dead", &o, 1), ELK_OK);
 	snprintf(text, sizeof(text), "(remote \"plc\" (port %u))\n(device (unit-id 5) (gateway \"plc\" (unit-id 1)))\n", plc.port);
-	ASSERT_EQ(ts_temp_file(path, sizeof(path), "/tmp/mogbus-remote-XXXXXX"));
+	ASSERT_EQ(ts_temp_file(path, sizeof(path), "/tmp/elk-remote-XXXXXX"));
 	DEFER(ts_defer_unlink, path);
 	f = fopen(path, "wb");
 	ASSERT_EQ(f != NULL);
 	fputs(text, f);
 	fclose(f);
-	ASSERT_EQ(mogbus_load_config(gw.ctx, path), MOGBUS_OK);
+	ASSERT_EQ(elk_load_config(gw.ctx, path), ELK_OK);
 	{
-		mogbus_server_options_t so = mogbus_server_options_defaults();
+		elk_server_options_t so = elk_server_options_defaults();
 
 		gw.port = ts_free_port();
 		so.port = gw.port;
-		mogbus_server_create(gw.ctx, &so, &gw.server);
+		elk_server_create(gw.ctx, &so, &gw.server);
 	}
 	ASSERT_EQ(gw.server != NULL);
 	gw.running = pthread_create(&gw.thread, NULL, svc_thread, &gw) == 0;
@@ -730,7 +730,7 @@ TEST(GatewayConfigUsesTheIndexAfterTheRemotesTheContextHad)
 	c = open_client(gw.port);
 	DEFER(ts_defer_client_close, &c);
 	ASSERT_EQ(c != NULL);
-	ASSERT_EQ(mogbus_client_read_holding_registers(c, 5, 3, 1, &v), MOGBUS_OK);
+	ASSERT_EQ(elk_client_read_holding_registers(c, 5, 3, 1, &v), ELK_OK);
 	ASSERT_EQ(v, 77);
 }
 
@@ -775,7 +775,7 @@ TEST(RemoteStateIsOnTheMetricsAndTheControlApi)
 	char		body[8192];
 	u16		main_port = ts_free_port();
 	u16		http_port = ts_free_port();
-	mogbus_client_t* slave;
+	elk_client_t* slave;
 
 	DEFER(svc_stop, &plc);
 	ASSERT_EQ(plc_start(&plc, true));
@@ -792,7 +792,7 @@ TEST(RemoteStateIsOnTheMetricsAndTheControlApi)
 
 	ASSERT_EQ(http_get(http_port, "/api/remotes", body, sizeof(body)));
 	ASSERT_EQ(strstr(body, "\"name\":\"plc\",\"ok\":false,\"age_ms\":null,\"sent\":0") != NULL);
-	ASSERT_EQ(mogbus_client_write_coil(slave, 1, 0, true), MOGBUS_OK);
+	ASSERT_EQ(elk_client_write_coil(slave, 1, 0, true), ELK_OK);
 	for (u64 end = os_now_ms() + 2000; os_now_ms() < end; usleep(5000))
 	{
 		ASSERT_EQ(http_get(http_port, "/api/remotes", body, sizeof(body)));
@@ -801,8 +801,8 @@ TEST(RemoteStateIsOnTheMetricsAndTheControlApi)
 	}
 	ASSERT_EQ(strstr(body, "\"ok\":true") != NULL && strstr(body, "\"sent\":1,\"ok_replies\":1,\"failed\":0") != NULL);
 	ASSERT_EQ(http_get(http_port, "/metrics", body, sizeof(body)));
-	ASSERT_EQ(strstr(body, "mogbus_remote_up{remote=\"plc\"} 1\n") != NULL);
-	ASSERT_EQ(strstr(body, "mogbus_remote_reply_age_seconds{remote=\"plc\"} ") != NULL);
-	ASSERT_EQ(strstr(body, "mogbus_remote_requests_total{remote=\"plc\",result=\"ok\"} 1\n") != NULL);
-	ASSERT_EQ(strstr(body, "mogbus_remote_requests_total{remote=\"plc\",result=\"dropped\"} 0\n") != NULL);
+	ASSERT_EQ(strstr(body, "elk_remote_up{remote=\"plc\"} 1\n") != NULL);
+	ASSERT_EQ(strstr(body, "elk_remote_reply_age_seconds{remote=\"plc\"} ") != NULL);
+	ASSERT_EQ(strstr(body, "elk_remote_requests_total{remote=\"plc\",result=\"ok\"} 1\n") != NULL);
+	ASSERT_EQ(strstr(body, "elk_remote_requests_total{remote=\"plc\",result=\"dropped\"} 0\n") != NULL);
 }

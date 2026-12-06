@@ -1,6 +1,6 @@
 ; rtu-udp.scm - Modbus RTU frames carried one per UDP datagram.
 ;
-; Run it:   ./mogbus profiles/rtu-udp.scm
+; Run it:   ./elk profiles/rtu-udp.scm
 ; Read it:  send a UDP datagram to 127.0.0.1:1502 holding one RTU frame ([addr][PDU][CRC lo hi]),
 ;           e.g. read holding register 0 of unit 1: 01 03 00 00 00 01 84 0A
 ;           The reply comes back as one datagram to the sender's address. Bad CRC, unknown

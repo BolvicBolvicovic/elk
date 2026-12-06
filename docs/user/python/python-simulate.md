@@ -9,17 +9,17 @@ are read).
 
 ## Two kinds of write
 
-The station has two sources of change, and mogbus keeps them apart:
+The station has two sources of change, and elk keeps them apart:
 
 - **Clients** change what a real client may change: setpoint, mode and run command. What they write is
-  what \ref mogbus::core::Device::get_value "Device.get_value()" returns next, so the host reads
+  what \ref elk::core::Device::get_value "Device.get_value()" returns next, so the host reads
   its inputs the same way.
 - **The host** (your process model) changes what the plant would measure, with
-  \ref mogbus::core::Device::set_value "Device.set_value()". The point becomes *host-owned*: a ramp
+  \ref elk::core::Device::set_value "Device.set_value()". The point becomes *host-owned*: a ramp
   stops moving it, a client write to it is refused with exception 02, and `read_only` is ignored. This is what you
   want for the level, the flows and the alarms.
 
-\ref mogbus::core::Device::write "Device.write()" and \ref mogbus::core::Device::read "Device.read()"
+\ref elk::core::Device::write "Device.write()" and \ref elk::core::Device::read "Device.read()"
 are the raw-register versions (they behave as a client request, without the network), useful to
 check the encoding.
 

@@ -1,11 +1,11 @@
 # Kubernetes
 
-`deploy/kubernetes/mogbus.yaml` holds a ConfigMap with the config, a one-replica Deployment and a ClusterIP Service.
+`deploy/kubernetes/elk.yaml` holds a ConfigMap with the config, a one-replica Deployment and a ClusterIP Service.
 
 Build the image and push it to a registry the cluster can pull from, change `image:` to match, then:
 
 ```bash
-kubectl apply -f deploy/kubernetes/mogbus.yaml
+kubectl apply -f deploy/kubernetes/elk.yaml
 ```
 
 ## What the pod does
@@ -16,8 +16,8 @@ kubectl apply -f deploy/kubernetes/mogbus.yaml
 - The config enables the HTTP endpoint on port 9102, so the readiness probe is `httpGet /readyz` and
   the liveness probe `httpGet /healthz`. The pod carries the common `prometheus.io/scrape`, `port`
   and `path` annotations for Prometheus. Without `(http ...)`, use exec probes that run
-  `mogbus --health` on the mounted config instead.
-- The config is mounted read-only at `/etc/mogbus`. Change the ConfigMap and restart the pod: mogbus
+  `elk --health` on the mounted config instead.
+- The config is mounted read-only at `/etc/elk`. Change the ConfigMap and restart the pod: elk
   does not reload its config.
 
 ## One replica per plant

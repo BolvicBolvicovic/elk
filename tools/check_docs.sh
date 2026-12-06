@@ -81,8 +81,8 @@ EOF
 }
 
 examples() {
-	bin=${1:-./mogbus}
-	tmpdir=$(mktemp -d "${TMPDIR:-/tmp}/mogbus-doccheck.XXXXXX")
+	bin=${1:-./elk}
+	tmpdir=$(mktemp -d "${TMPDIR:-/tmp}/elk-doccheck.XXXXXX")
 	trap 'rm -rf "$tmpdir"' EXIT HUP INT TERM
 
 	status="$tmpdir/status"
@@ -159,6 +159,6 @@ EOF
 
 case "${1:-}" in
 briefs) briefs ;;
-examples) examples "${2:-./mogbus}" ;;
+examples) examples "${2:-./elk}" ;;
 *) echo "usage: $0 briefs | examples BIN" >&2; exit 2 ;;
 esac

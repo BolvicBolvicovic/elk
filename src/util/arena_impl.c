@@ -3,7 +3,7 @@
  * @brief The vlib arena implementation (ARENA_IMPL) for the library and the binary.
  */
 /**
- * @brief The project's only vlib arena implementation, so libmogbus is self-contained.
+ * @brief The project's only vlib arena implementation, so libelk is self-contained.
  *
  * The test runner (vlib/vtest.c) defines its own, so the Makefile leaves this file out of the
  * test binary.

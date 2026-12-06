@@ -104,7 +104,7 @@ machine has at most one state register.
     (transition tripped  idle     (when (coil 1)))))
 ```
 
-See also [`profiles/motor.scm`](https://github.com/BolvicBolvicovic/mogbus/blob/main/profiles/motor.scm).
+See also [`profiles/motor.scm`](https://github.com/BolvicBolvicovic/elk/blob/main/profiles/motor.scm).
 
 ## See also
 

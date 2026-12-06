@@ -133,11 +133,11 @@ jobs:
       - name: Check all profiles
         run: |
           for profile in profiles/*.scm examples/tutorial/*.scm; do
-            ./mogbus --check "$profile"
+            ./elk --check "$profile"
           done
 
       - name: Check doc examples
-        run: ./tools/check_docs.sh examples ./mogbus
+        run: ./tools/check_docs.sh examples ./elk
 
       - name: Sanitizers (ASan + UBSan, vendored s7 excluded)
         run: make -j$(nproc) asan
@@ -171,11 +171,11 @@ jobs:
       - name: Check all profiles without TLS
         run: |
           for profile in profiles/*.scm examples/tutorial/*.scm; do
-            ./mogbus --check "$profile"
+            ./elk --check "$profile"
           done
 
       - name: Check doc examples without TLS
-        run: ./tools/check_docs.sh examples ./mogbus
+        run: ./tools/check_docs.sh examples ./elk
 
       - name: Unit tests without config loader
         run: make -j$(nproc) WITH_CONFIG=0 tests
@@ -199,7 +199,7 @@ jobs:
           sudo apt-get install -y --no-install-recommends gcc-mingw-w64-x86-64-posix wine wine64 python3-venv
 
       # Cross-compiles with PLATFORM=win32, runs the unit tests and the integration checks under
-      # Wine and the pymodbus interop against mogbus.exe (the same script runs locally).
+      # Wine and the pymodbus interop against elk.exe (the same script runs locally).
       - name: Windows cross build, tests and interop under Wine
         run: PYMODBUS=1 ./tools/win32_check.sh
 
@@ -242,13 +242,13 @@ jobs:
       - name: Install OpenSSL, pkgconf and coreutils (gtimeout)
         run: brew install openssl@3 pkgconf coreutils
 
-      - name: Build mogbus
+      - name: Build elk
         run: |
           export PKG_CONFIG_PATH="$(brew --prefix openssl@3)/lib/pkgconfig"
           make -j3 WITH_TLS=1 all
 
       - name: Profiles pass --check
-        run: for p in profiles/*.scm; do ./mogbus --check "$p"; done
+        run: for p in profiles/*.scm; do ./elk --check "$p"; done
 
       - name: C tests
         run: |
@@ -257,7 +257,7 @@ jobs:
           # timers jitter by tens of milliseconds and several tests depend on millisecond gaps.
           RUN_TESTS_JOBS=1 RUN_TESTS_RETRIES=3 make -j3 WITH_TLS=1 tests WHAT=c
 
-      # The ctypes package over libmogbus.dylib (python/tests/layout.c, asyncio, PTY tests).
+      # The ctypes package over libelk.dylib (python/tests/layout.c, asyncio, PTY tests).
       - name: Python package tests and examples
         run: |
           export PKG_CONFIG_PATH="$(brew --prefix openssl@3)/lib/pkgconfig"
@@ -267,14 +267,14 @@ jobs:
       # SO_NOSIGPIPE, poll).
       - name: Serve and probe
         run: |
-          ./mogbus profiles/minimal.scm &
+          ./elk profiles/minimal.scm &
           pid=$!
           sleep 2
-          ./mogbus --health profiles/minimal.scm
+          ./elk --health profiles/minimal.scm
           kill $pid
 
   # clang and OpenSSL come with the base system, GNU make from the package (gmake). The C tests include
-  # lib-check (libraries, examples, install check); the Python package tests and examples run against libmogbus.so.
+  # lib-check (libraries, examples, install check); the Python package tests and examples run against libelk.so.
   freebsd:
     needs: changes
     if: needs.changes.outputs.code == 'true'
@@ -294,13 +294,13 @@ jobs:
             set -eu
             export CC=clang
             gmake -j"$(sysctl -n hw.ncpu)" WITH_TLS=1 all
-            for p in profiles/*.scm; do ./mogbus --check "$p"; done
+            for p in profiles/*.scm; do ./elk --check "$p"; done
             # One test at a time with retries (reported as FLAKY): VM timers jitter.
             RUN_TESTS_JOBS=1 RUN_TESTS_RETRIES=3 gmake -j"$(sysctl -n hw.ncpu)" WITH_TLS=1 tests WHAT=c
-            ./mogbus profiles/minimal.scm &
+            ./elk profiles/minimal.scm &
             pid=$!
             sleep 2
-            ./mogbus --health profiles/minimal.scm
+            ./elk --health profiles/minimal.scm
             kill $pid
             gmake WITH_TLS=1 PYTHON=python3 python-tests python-examples
 
@@ -330,16 +330,16 @@ jobs:
             mingw-w64-x86_64-pkgconf
             mingw-w64-x86_64-python
 
-      - name: Build mogbus.exe, mogbus.dll and the test binary
-        run: make -j4 PLATFORM=win32 CROSS= WITH_TLS=1 all lib mogbus-tests.exe
+      - name: Build elk.exe, elk.dll and the test binary
+        run: make -j4 PLATFORM=win32 CROSS= WITH_TLS=1 all lib elk-tests.exe
 
       # tools/run_tests.sh runs under MSYS2 with no Wine wrapper: the tests run natively.
       - name: Unit and integration tests
         run: make PLATFORM=win32 CROSS= WITH_TLS=1 WINE= tests WHAT=c
 
       # OpenSSL and the MinGW runtime are linked in: neither file may import a lib*.dll.
-      - name: mogbus.exe and mogbus.dll import only system DLLs
-        run: "! objdump -p mogbus.exe mogbus.dll | grep -i 'DLL Name: lib'"
+      - name: elk.exe and elk.dll import only system DLLs
+        run: "! objdump -p elk.exe elk.dll | grep -i 'DLL Name: lib'"
 
       - name: Python package tests and examples
         run: make PLATFORM=win32 CROSS= WITH_TLS=1 PYTHON=python python-tests python-examples
@@ -357,7 +357,7 @@ jobs:
           venv_python=venv/bin/python
           [ -x "$venv_python" ] || venv_python=venv/Scripts/python
           "$venv_python" -m pip install --quiet 'pymodbus==3.8.6'
-          MOGBUS_START_DELAY=1 MOGBUS_BIN=./mogbus.exe "$venv_python" \
+          ELK_START_DELAY=1 ELK_BIN=./elk.exe "$venv_python" \
             examples/interop/pymodbus_interop.py tcp udp rtu-tcp rtu-udp ascii-tcp ascii-udp
 
   reproducible:
@@ -407,11 +407,11 @@ jobs:
       - name: Check all profiles (dev)
         run: |
           for profile in profiles/*.scm examples/tutorial/*.scm; do
-            ./mogbus --check "$profile"
+            ./elk --check "$profile"
           done
 
       - name: Check doc examples (dev)
-        run: ./tools/check_docs.sh examples ./mogbus
+        run: ./tools/check_docs.sh examples ./elk
 
       - name: Sanitizers (dev)
         run: make -j$(nproc) asan
@@ -578,31 +578,31 @@ jobs:
           submodules: true
 
       - name: Build image
-        run: docker build --build-arg VERSION=ci -t mogbus:ci .
+        run: docker build --build-arg VERSION=ci -t elk:ci .
 
       - name: Image runs as the non-root user
         run: |
-          user=$(docker inspect -f '{{.Config.User}}' mogbus:ci)
+          user=$(docker inspect -f '{{.Config.User}}' elk:ci)
           echo "Config.User=$user"
           test "$user" = "10001:10001"
 
       - name: Run hardened (read-only, no capabilities, limits)
         run: |
-          docker run -d --name mogbus --read-only --cap-drop ALL \
+          docker run -d --name elk --read-only --cap-drop ALL \
             --security-opt no-new-privileges --memory 64m --pids-limit 64 \
-            -p 127.0.0.1:1502:1502 -p 127.0.0.1:9102:9102 mogbus:ci
+            -p 127.0.0.1:1502:1502 -p 127.0.0.1:9102:9102 elk:ci
 
       - name: Wait for the Docker health check
         run: |
           for _ in $(seq 1 45); do
-            status=$(docker inspect -f '{{.State.Health.Status}}' mogbus)
+            status=$(docker inspect -f '{{.State.Health.Status}}' elk)
             echo "health: $status"
             [ "$status" = healthy ] && exit 0
-            [ "$(docker inspect -f '{{.State.Running}}' mogbus)" = true ] || break
+            [ "$(docker inspect -f '{{.State.Running}}' elk)" = true ] || break
             sleep 2
           done
-          docker logs mogbus
-          docker inspect -f '{{json .State.Health}}' mogbus
+          docker logs elk
+          docker inspect -f '{{json .State.Health}}' elk
           exit 1
 
       - name: Read a register from the host
@@ -616,26 +616,26 @@ jobs:
           curl -fsS http://127.0.0.1:9102/readyz
           curl -fsS http://127.0.0.1:9102/healthz
           metrics=$(curl -fsS http://127.0.0.1:9102/metrics)
-          echo "$metrics" | grep -E '^mogbus_(ready|requests_total|responses_total)'
-          echo "$metrics" | grep -q '^mogbus_ready 1$'
-          echo "$metrics" | grep -q '^mogbus_requests_total{fc="3"} 1$'
+          echo "$metrics" | grep -E '^elk_(ready|requests_total|responses_total)'
+          echo "$metrics" | grep -q '^elk_ready 1$'
+          echo "$metrics" | grep -q '^elk_requests_total{fc="3"} 1$'
 
       - name: Process is PID 1, unprivileged and without capabilities
         run: |
           # The image has no shell or coreutils: read /proc of the container's init from the host.
-          pid=$(docker inspect -f '{{.State.Pid}}' mogbus)
+          pid=$(docker inspect -f '{{.State.Pid}}' elk)
           tr '\0' ' ' < "/proc/$pid/cmdline"; echo
           grep -E '^(Uid|Gid|CapEff|NoNewPrivs):' "/proc/$pid/status"
           grep -qE '^Uid:[[:space:]]+10001[[:space:]]' "/proc/$pid/status"
           grep -qE '^CapEff:[[:space:]]+0+$' "/proc/$pid/status"
-          docker top mogbus
+          docker top elk
 
       - name: SIGTERM stops the container promptly and cleanly
         run: |
           start=$(date +%s)
-          docker stop -t 10 mogbus
+          docker stop -t 10 elk
           elapsed=$(( $(date +%s) - start ))
-          code=$(docker inspect -f '{{.State.ExitCode}}' mogbus)
+          code=$(docker inspect -f '{{.State.ExitCode}}' elk)
           echo "stopped in ${elapsed}s, exit code $code"
           test "$code" = 0
           test "$elapsed" -lt 8

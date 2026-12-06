@@ -1,19 +1,19 @@
-# Doxygen configuration for the mogbus sources. `make docs` writes XML (the data tools/docs/build.py
+# Doxygen configuration for the elk sources. `make docs` writes XML (the data tools/docs/build.py
 # renders the site from) to build/docs/xml and the source browser to build/docs/internals; warnings are
 # errors so the comment style stays valid.
-PROJECT_NAME           = mogbus
+PROJECT_NAME           = elk
 PROJECT_BRIEF          = Modbus device simulator
-PROJECT_LOGO           = docs/assets/mogbus-logo.svg
+PROJECT_LOGO           = docs/assets/elk-logo.svg
 OUTPUT_DIRECTORY       = website/docs
-INPUT                  = README.md CONTRIBUTING.md SECURITY.md NOTICE.md AGENTS.md docs/user docs/dev include src examples tests/fuzz python/mogbus
+INPUT                  = README.md CONTRIBUTING.md SECURITY.md NOTICE.md AGENTS.md docs/user docs/dev include src examples tests/fuzz python/elk
 FILE_PATTERNS          = *.c *.h *.md *.py
 # Example READMEs are not site pages (older Doxygen also takes any README.md as a main page).
-EXCLUDE_PATTERNS       = */examples/*/README.md */examples/*.py */examples/*/*.py */examples/*/*/*.py */python/mogbus/_lib.py */python/mogbus/__init__.py
+EXCLUDE_PATTERNS       = */examples/*/README.md */examples/*.py */examples/*/*.py */examples/*/*/*.py */python/elk/_lib.py */python/elk/__init__.py
 IMAGE_PATH             = docs/assets
 USE_MDFILE_AS_MAINPAGE = README.md
 RECURSIVE              = YES
 OPTIMIZE_OUTPUT_FOR_C  = YES
-# python/mogbus/core.py: its docstrings are Doxygen comments (tools/docs/build.py renders them as the Python API page).
+# python/elk/core.py: its docstrings are Doxygen comments (tools/docs/build.py renders them as the Python API page).
 PYTHON_DOCSTRING       = NO
 EXTRACT_ALL            = NO
 EXTRACT_STATIC         = YES
@@ -33,7 +33,7 @@ SOURCE_BROWSER         = NO
 ENABLE_PREPROCESSING   = YES
 MACRO_EXPANSION        = YES
 EXPAND_ONLY_PREDEF     = YES
-PREDEFINED             = MOGBUS_API= WITH_TLS=1 WITH_CONFIG=1 "__attribute__(x)="
+PREDEFINED             = ELK_API= WITH_TLS=1 WITH_CONFIG=1 "__attribute__(x)="
 QUIET                  = YES
 WARNINGS               = YES
 WARN_IF_UNDOCUMENTED   = NO
@@ -55,7 +55,7 @@ HTML_HEADER            = docs/doxygen/header.html
 HTML_EXTRA_STYLESHEET  = third_party/doxygen-awesome-css/doxygen-awesome.css \
                          third_party/doxygen-awesome-css/doxygen-awesome-sidebar-only.css \
                          third_party/doxygen-awesome-css/doxygen-awesome-sidebar-only-darkmode-toggle.css
-HTML_EXTRA_FILES       = docs/assets/mogbus-logo.svg \
+HTML_EXTRA_FILES       = docs/assets/elk-logo.svg \
                          third_party/doxygen-awesome-css/doxygen-awesome-darkmode-toggle.js \
                          third_party/doxygen-awesome-css/doxygen-awesome-fragment-copy-button.js \
                          third_party/doxygen-awesome-css/doxygen-awesome-paragraph-link.js

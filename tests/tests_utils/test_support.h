@@ -2,7 +2,7 @@
 #define TESTS_TESTS_UTILS_TEST_SUPPORT_H
 
 #include "device/device.h"
-#include "mogbus.h"
+#include "elk.h"
 #include "modbus/mbap.h"
 #include "tests/tests_utils/test_os.h"
 #include "vlib/bits.h"
@@ -121,9 +121,9 @@ bool	ts_ascii_recv_frames(int fd, u32 expected, u8* addrs, u8 (*pdus)[MODBUS_MAX
  * close it and reset it before reassigning, or use another variable. A helper that returns the
  * resource to its caller cannot DEFER it: it registers a test-end cleanup with vtest_defer(fn,
  * arg, __LINE__), whose arg must outlive the helper (heap, arena or static object). */
-void	ts_defer_destroy(void* ctx);		/* arg: a mogbus_t** (*arg NULL ok), reset to NULL */
-void	ts_defer_server_close(void* server);	/* arg: a mogbus_server_t** (*arg NULL ok), reset to NULL */
-void	ts_defer_client_close(void* client);	/* arg: a mogbus_client_t** (*arg NULL ok), reset to NULL */
+void	ts_defer_destroy(void* ctx);		/* arg: a elk_t** (*arg NULL ok), reset to NULL */
+void	ts_defer_server_close(void* server);	/* arg: a elk_server_t** (*arg NULL ok), reset to NULL */
+void	ts_defer_client_close(void* client);	/* arg: a elk_client_t** (*arg NULL ok), reset to NULL */
 void	ts_defer_close_fd(void* fd);		/* arg: an int*; closed and set to -1 when >= 0 */
 void	ts_defer_server_cleanup(void* server);	/* arg: the ts_server_t* */
 void	ts_defer_arena_release(void* arena);	/* arg: an arena_t** (*arg NULL ok), reset to NULL */
@@ -137,6 +137,6 @@ device_t*	ts_make_device(arena_t* arena, u8 unit, space_kind_t space, u32 addres
 #define ts_make_holding_device(arena, unit, value)	ts_make_device(arena, unit, SPACE_HOLDING, 0, value)
 
 /* Adds `count` public-API u16 points of `space` at addresses 0.., with values base + address. */
-bool	ts_add_u16_points(mogbus_device_t* dev, mogbus_space_t space, u32 count, u16 base);
+bool	ts_add_u16_points(elk_device_t* dev, elk_space_t space, u32 count, u16 base);
 
 #endif

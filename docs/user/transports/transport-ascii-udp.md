@@ -45,10 +45,10 @@ Modbus ASCII frames, exactly one per UDP datagram, no connection.
 ## Examples
 
 ```bash
-./mogbus profiles/ascii-udp.scm
+./elk profiles/ascii-udp.scm
 ```
 
 ## See also
 
-- [Profile ascii-udp.scm](https://github.com/BolvicBolvicovic/mogbus/blob/main/profiles/ascii-udp.scm)
+- [Profile ascii-udp.scm](https://github.com/BolvicBolvicovic/elk/blob/main/profiles/ascii-udp.scm)
 - [Modbus ASCII](transport-ascii.md)

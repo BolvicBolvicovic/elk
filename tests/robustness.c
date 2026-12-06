@@ -3,7 +3,7 @@
  * deterministic (fixed-seed LCG), so a failure reproduces. */
 #define _GNU_SOURCE
 #include "vtest.h"
-#include "mogbus.h"
+#include "elk.h"
 #include "modbus/ascii.h"
 #include "modbus/mbap.h"
 #include "modbus/pdu.h"
@@ -44,31 +44,31 @@ fill_garbage(u8* buf, u32 len)
 typedef struct fixture_t fixture_t;
 struct fixture_t
 {
-	mogbus_t*		ctx;
-	mogbus_server_t*	server;
-	mogbus_mode_t		mode;
+	elk_t*		ctx;
+	elk_server_t*	server;
+	elk_mode_t		mode;
 	u16			port;
 };
 
 /* Asserts on every step; the caller DEFERs fixture_stop on `f` (zeroed) before calling it. */
 static void
-fixture_start(fixture_t* f, mogbus_mode_t mode)
+fixture_start(fixture_t* f, elk_mode_t mode)
 {
-	mogbus_point_t		p = { .space = MOGBUS_HOLDING, .address = 0, .type = MOGBUS_TYPE_U16,
-				      .kind = MOGBUS_POINT_STATIC, .value = 0x1234 };
-	mogbus_server_options_t	o = mogbus_server_options_defaults();
-	mogbus_device_t*	dev = NULL;
+	elk_point_t		p = { .space = ELK_HOLDING, .address = 0, .type = ELK_TYPE_U16,
+				      .kind = ELK_POINT_STATIC, .value = 0x1234 };
+	elk_server_options_t	o = elk_server_options_defaults();
+	elk_device_t*	dev = NULL;
 
-	mogbus_create(&f->ctx);
+	elk_create(&f->ctx);
 	f->mode = mode;
 	f->port = ts_free_port();
 	ASSERT_MSG(f->ctx, "mode %d: no context", (int)mode);
-	mogbus_add_device(f->ctx, 1, "robust", &dev);
+	elk_add_device(f->ctx, 1, "robust", &dev);
 	ASSERT_MSG(dev, "mode %d: no device", (int)mode);
-	ASSERT_MSG(mogbus_device_add_point(dev, &p) == MOGBUS_OK, "mode %d: add point", (int)mode);
+	ASSERT_MSG(elk_device_add_point(dev, &p) == ELK_OK, "mode %d: add point", (int)mode);
 	o.mode = mode;
 	o.port = f->port;
-	mogbus_server_create(f->ctx, &o, &f->server);
+	elk_server_create(f->ctx, &o, &f->server);
 	ASSERT_MSG(f->server, "mode %d: no server", (int)mode);
 }
 
@@ -82,9 +82,9 @@ fixture_stop(void* fixture)
 }
 
 static bool
-is_datagram(mogbus_mode_t mode)
+is_datagram(elk_mode_t mode)
 {
-	return mode == MOGBUS_MODE_UDP || mode == MOGBUS_MODE_RTU_UDP || mode == MOGBUS_MODE_ASCII_UDP;
+	return mode == ELK_MODE_UDP || mode == ELK_MODE_RTU_UDP || mode == ELK_MODE_ASCII_UDP;
 }
 
 static int
@@ -101,19 +101,19 @@ step_for(fixture_t* f, u32 ms)
 	u64 until = os_now_ms() + ms;
 
 	while (os_now_ms() < until)
-		(void)mogbus_server_step(f->server, 1);
+		(void)elk_server_step(f->server, 1);
 }
 
 /* The read-holding request in the mode's framing. */
 static u32
-encode_request(mogbus_mode_t mode, u8* out)
+encode_request(elk_mode_t mode, u8* out)
 {
 	switch (mode)
 	{
-		case MOGBUS_MODE_RTU_TCP:
-		case MOGBUS_MODE_RTU_UDP:	return modbus_rtu_encode(out, 1, READ_HOLDING, sizeof(READ_HOLDING));
-		case MOGBUS_MODE_ASCII_TCP:
-		case MOGBUS_MODE_ASCII_UDP:	return modbus_ascii_encode(out, 1, READ_HOLDING, sizeof(READ_HOLDING));
+		case ELK_MODE_RTU_TCP:
+		case ELK_MODE_RTU_UDP:	return modbus_rtu_encode(out, 1, READ_HOLDING, sizeof(READ_HOLDING));
+		case ELK_MODE_ASCII_TCP:
+		case ELK_MODE_ASCII_UDP:	return modbus_ascii_encode(out, 1, READ_HOLDING, sizeof(READ_HOLDING));
 		default:			return ts_mbap_encode(out, 1, 0x4242, READ_HOLDING, sizeof(READ_HOLDING));
 	}
 }
@@ -136,7 +136,7 @@ expect_reply(fixture_t* f, int fd)
 		u32		pdu_len = 0;
 		u32		frame_len = 0;
 
-		(void)mogbus_server_step(f->server, 1);
+		(void)elk_server_step(f->server, 1);
 		if (poll(&pfd, 1, 0) <= 0)
 			continue;
 		got = recv(fd, buf + len, sizeof(buf) - len, 0);
@@ -145,13 +145,13 @@ expect_reply(fixture_t* f, int fd)
 		len += (u32)got;
 		switch (f->mode)
 		{
-			case MOGBUS_MODE_RTU_TCP:
-			case MOGBUS_MODE_RTU_UDP:
+			case ELK_MODE_RTU_TCP:
+			case ELK_MODE_RTU_UDP:
 				if (!modbus_rtu_decode(buf, len, &addr, &pdu, &pdu_len))
 					continue;
 				break;
-			case MOGBUS_MODE_ASCII_TCP:
-			case MOGBUS_MODE_ASCII_UDP:
+			case ELK_MODE_ASCII_TCP:
+			case ELK_MODE_ASCII_UDP:
 				if (modbus_ascii_scan(buf, len, &frame_len) != MODBUS_ASCII_SCAN_FRAME ||
 				    !modbus_ascii_decode(buf, frame_len, decoded, &addr, &pdu, &pdu_len))
 					continue;
@@ -186,7 +186,7 @@ still_answers(fixture_t* f)
 }
 
 static void
-fragmented_request_is_answered(mogbus_mode_t mode)
+fragmented_request_is_answered(elk_mode_t mode)
 {
 	fixture_t	f = { 0 };
 	u8		req[MODBUS_ASCII_MAX_FRAME];
@@ -204,13 +204,13 @@ fragmented_request_is_answered(mogbus_mode_t mode)
 	for (u32 i = 0; i < len; i++)
 	{
 		ASSERT_MSG(send(fd, req + i, 1, MSG_NOSIGNAL) == 1, "mode %d: byte %u", (int)mode, i);
-		(void)mogbus_server_step(f.server, 0);
+		(void)elk_server_step(f.server, 0);
 	}
 	ASSERT_MSG(expect_reply(&f, fd), "mode %d: no reply", (int)mode);
 }
 
 static void
-survives_stream_garbage(mogbus_mode_t mode)
+survives_stream_garbage(elk_mode_t mode)
 {
 	fixture_t	f = { 0 };
 
@@ -235,7 +235,7 @@ survives_stream_garbage(mogbus_mode_t mode)
 			if (send(fd, garbage + sent, chunk, MSG_NOSIGNAL) != (ssize_t)chunk)
 				break;
 			sent += chunk;
-			(void)mogbus_server_step(f.server, 0);
+			(void)elk_server_step(f.server, 0);
 		}
 		close(fd);
 		fd = -1;
@@ -245,7 +245,7 @@ survives_stream_garbage(mogbus_mode_t mode)
 }
 
 static void
-survives_datagram_garbage(mogbus_mode_t mode)
+survives_datagram_garbage(elk_mode_t mode)
 {
 	fixture_t	f = { 0 };
 	u8		req[MODBUS_ASCII_MAX_FRAME];
@@ -265,7 +265,7 @@ survives_datagram_garbage(mogbus_mode_t mode)
 		fill_garbage(garbage, glen);
 		ASSERT_MSG(send(fd, garbage, glen, MSG_NOSIGNAL) == (ssize_t)glen,
 			   "mode %d: garbage datagram %u", (int)mode, i);
-		(void)mogbus_server_step(f.server, 0);
+		(void)elk_server_step(f.server, 0);
 	}
 	/* A valid frame split over two datagrams is two malformed datagrams: no reply at all. */
 	len = encode_request(mode, req);
@@ -279,8 +279,8 @@ survives_datagram_garbage(mogbus_mode_t mode)
 	still_answers(&f);
 }
 
-static const mogbus_mode_t STREAM_MODES[] = { MOGBUS_MODE_TCP, MOGBUS_MODE_RTU_TCP, MOGBUS_MODE_ASCII_TCP };
-static const mogbus_mode_t DATAGRAM_MODES[] = { MOGBUS_MODE_UDP, MOGBUS_MODE_RTU_UDP, MOGBUS_MODE_ASCII_UDP };
+static const elk_mode_t STREAM_MODES[] = { ELK_MODE_TCP, ELK_MODE_RTU_TCP, ELK_MODE_ASCII_TCP };
+static const elk_mode_t DATAGRAM_MODES[] = { ELK_MODE_UDP, ELK_MODE_RTU_UDP, ELK_MODE_ASCII_UDP };
 
 TEST(RobustStreamTransportsAnswerAByteAtATimeRequest)
 {

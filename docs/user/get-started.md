@@ -1,10 +1,10 @@
 # Get started
 
-Build mogbus, start a simulated device, read a register from it and change its config. About five minutes.
+Build elk, start a simulated device, read a register from it and change its config. About five minutes.
 
 You describe a device in a small text file. A config file is a short list of `(name value)` entries,
 nested where it helps. The syntax is inspired by Scheme, but it is plain data: there is no code to
-write, only settings to fill in. mogbus then pretends to be that device on the network or on a serial
+write, only settings to fill in. elk then pretends to be that device on the network or on a serial
 line, and you point your SCADA, PLC, gateway or test script at it.
 
 ## 1. Build it
@@ -13,16 +13,16 @@ You need a C compiler, `make`, and (for TLS) the OpenSSL development files. The 
 git submodule, so clone with `--recurse-submodules`:
 
 ```bash
-git clone --recurse-submodules https://github.com/BolvicBolvicovic/mogbus.git
-cd mogbus
-make -j$(nproc)        # builds ./mogbus
+git clone --recurse-submodules https://github.com/BolvicBolvicovic/elk.git
+cd elk
+make -j$(nproc)        # builds ./elk
 ```
 
 If you cloned without the submodule, run `git submodule update --init` (`make` stops with a clear
 error otherwise). Without OpenSSL, `make WITH_TLS=0` builds everything except TLS. See
 [Build from source](building.md) for all options.
 
-On Windows, see [Running mogbus on Windows](windows/windows-route.md). To skip the build, use the
+On Windows, see [Running elk on Windows](windows/windows-route.md). To skip the build, use the
 [Docker image](deployment/docker.md).
 
 ## 2. Run a profile
@@ -30,14 +30,14 @@ On Windows, see [Running mogbus on Windows](windows/windows-route.md). To skip t
 A profile is a ready-made config for one kind of device. Start the smallest one:
 
 ```bash
-./mogbus profiles/minimal.scm
+./elk profiles/minimal.scm
 ```
 
 It serves Modbus TCP on `127.0.0.1:1502`. Leave it running.
 
 ## 3. Read a register
 
-In another terminal, use the small client that ships with mogbus:
+In another terminal, use the small client that ships with elk:
 
 ```bash
 ./tools/modbus_probe.py holding 0 2    # -> [42, <a value that moves>]
@@ -68,7 +68,7 @@ Create `my-device.scm`:
 Check it without starting the server:
 
 ```bash
-./mogbus --check=verbose my-device.scm
+./elk --check=verbose my-device.scm
 ```
 
 `--check=verbose` prints the same summary as a normal start (plain `--check` prints nothing unless the file is wrong) (transport, devices, point counts, faults) and
@@ -76,7 +76,7 @@ validates the server settings, including TLS files, without opening any socket o
 it and read the new points:
 
 ```bash
-./mogbus my-device.scm
+./elk my-device.scm
 
 # in the other terminal:
 ./tools/modbus_probe.py input 0 2 --as float32     # -> [21.5]
@@ -96,4 +96,4 @@ Only the points you configure exist. A client that reads any other address gets 
 - Add behaviour and faults: the [config reference](config/format.md).
 - Serve another transport: [Transports](transports/transports.md).
 - Run it in an automated test setup or a container: [Docker](deployment/docker.md), [Python](python/python-start.md).
-- Look at what a client sends: [Logs](observability/logs.md), or run `./mogbus -v my-device.scm`.
+- Look at what a client sends: [Logs](observability/logs.md), or run `./elk -v my-device.scm`.

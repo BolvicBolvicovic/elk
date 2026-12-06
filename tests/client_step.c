@@ -3,7 +3,7 @@
 #include "vtest.h"
 #include "tests/tests_utils/test_case.h"
 #include "client/client.h"
-#include "mogbus.h"
+#include "elk.h"
 #include "os/os_time.h"
 #include "os/os_wait.h"
 #include "tests/tests_utils/test_support.h"
@@ -18,30 +18,30 @@ typedef struct fx_t fx_t;
 
 struct fx_t
 {
-	mogbus_t*		ctx;
-	mogbus_server_t*	server;
+	elk_t*		ctx;
+	elk_server_t*	server;
 	client_t*		client;
 	u16			port;
 };
 
 static bool
-fx_start(fx_t* fx, mogbus_mode_t mode)
+fx_start(fx_t* fx, elk_mode_t mode)
 {
-	mogbus_device_t*	dev;
-	mogbus_server_options_t	o = mogbus_server_options_defaults();
+	elk_device_t*	dev;
+	elk_server_options_t	o = elk_server_options_defaults();
 
 	fx->port = ts_free_port();
-	mogbus_create(&fx->ctx);
+	elk_create(&fx->ctx);
 	if (!fx->ctx || fx->port == 0)
 		return false;
-	mogbus_add_device(fx->ctx, 1, "step", &dev);
+	elk_add_device(fx->ctx, 1, "step", &dev);
 	if (!dev)
 		return false;
-	if (!ts_add_u16_points(dev, MOGBUS_HOLDING, 4, 100))
+	if (!ts_add_u16_points(dev, ELK_HOLDING, 4, 100))
 		return false;
 	o.mode = mode;
 	o.port = fx->port;
-	mogbus_server_create(fx->ctx, &o, &fx->server);
+	elk_server_create(fx->ctx, &o, &fx->server);
 	return fx->server != NULL;
 }
 
@@ -54,15 +54,15 @@ fx_stop(void* arg)
 	if (fx->client)
 		client_free(fx->client);
 	if (fx->server)
-		mogbus_server_close(fx->server);
+		elk_server_close(fx->server);
 	if (fx->ctx)
-		mogbus_destroy(fx->ctx);
+		elk_destroy(fx->ctx);
 	memset(fx, 0, sizeof(*fx));
 }
 
 /* Replaces the fixture's client; the one before it is freed. */
 static client_t*
-client_open(fx_t* fx, mogbus_mode_t mode, u16 port, u32 timeout_ms, u32 retries)
+client_open(fx_t* fx, elk_mode_t mode, u16 port, u32 timeout_ms, u32 retries)
 {
 	client_options_t	o = { .mode = mode, .host = "127.0.0.1", .port = port,
 				      .timeout_ms = timeout_ms, .retries = retries };
@@ -70,34 +70,34 @@ client_open(fx_t* fx, mogbus_mode_t mode, u16 port, u32 timeout_ms, u32 retries)
 	if (fx->client)
 		client_free(fx->client);
 	fx->client = NULL;
-	if (client_new(&o, &fx->client) != MOGBUS_OK)
+	if (client_new(&o, &fx->client) != ELK_OK)
 		fx->client = NULL;
 	return fx->client;
 }
 
 /* Steps the request to its end, stepping the server (when there is one) in between; *steps counts
- * the calls that returned MOGBUS_PENDING. Never waits inside client_step(). */
-static mogbus_result_t
+ * the calls that returned ELK_PENDING. Never waits inside client_step(). */
+static elk_result_t
 drive(client_t* c, fx_t* fx, u8* reply, u32* reply_len, u32* steps)
 {
 	*steps = 0;
 	for (u32 i = 0; i < STEP_LIMIT; i++)
 	{
-		mogbus_result_t	st = client_step(c, reply, 253, reply_len);
+		elk_result_t	st = client_step(c, reply, 253, reply_len);
 		os_wait_entry_t	e;
 		u64		until;
 
-		if (st != MOGBUS_PENDING)
+		if (st != ELK_PENDING)
 			return st;
 		(*steps)++;
 		ASSERT_EQ(client_busy(c));
 		ASSERT_EQ(client_wait_entry(c, &e, &until));
 		if (fx)
-			(void)mogbus_server_step(fx->server, 1);
+			(void)elk_server_step(fx->server, 1);
 		else
 			(void)os_wait(&e, 1, 1);
 	}
-	return MOGBUS_PENDING;
+	return ELK_PENDING;
 }
 
 static const u8 read_holding_0_2[] = { 0x03, 0x00, 0x00, 0x00, 0x02 };
@@ -105,9 +105,9 @@ static const u8 read_holding_0_2[] = { 0x03, 0x00, 0x00, 0x00, 0x02 };
 TEST(StepReadAcrossFramings)
 {
 	/* Client and server share the mode: the same value names the framing on both ends. */
-	static const mogbus_mode_t cases[] = {
-		MOGBUS_MODE_TCP, MOGBUS_MODE_RTU_TCP, MOGBUS_MODE_ASCII_TCP,
-		MOGBUS_MODE_UDP, MOGBUS_MODE_RTU_UDP, MOGBUS_MODE_ASCII_UDP,
+	static const elk_mode_t cases[] = {
+		ELK_MODE_TCP, ELK_MODE_RTU_TCP, ELK_MODE_ASCII_TCP,
+		ELK_MODE_UDP, ELK_MODE_RTU_UDP, ELK_MODE_ASCII_UDP,
 	};
 
 	for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); i++)
@@ -119,19 +119,19 @@ TEST(StepReadAcrossFramings)
 		u32		steps;
 
 		DEFER(fx_stop, &fixture);
-		test_case = mogbus_mode_name(cases[i]);
+		test_case = elk_mode_name(cases[i]);
 		ASSERT_EQ(fx_start(&fixture, cases[i]));
 		c = client_open(&fixture, cases[i], fixture.port, 1000, 0);
 		ASSERT_EQ(c != NULL);
-		ASSERT_EQ(client_begin(c, 1, read_holding_0_2, sizeof(read_holding_0_2)) == MOGBUS_OK);
+		ASSERT_EQ(client_begin(c, 1, read_holding_0_2, sizeof(read_holding_0_2)) == ELK_OK);
 		ASSERT_EQ(client_busy(c));
-		ASSERT_EQ(drive(c, &fixture, reply, &n, &steps) == MOGBUS_OK);
+		ASSERT_EQ(drive(c, &fixture, reply, &n, &steps) == ELK_OK);
 		ASSERT_EQ(!client_busy(c));
 		ASSERT_EQ(n == 6 && reply[0] == 0x03 && reply[1] == 4 && reply[3] == 100 && reply[5] == 101);
 
 		/* The connection is reused for the next request. */
-		ASSERT_EQ(client_begin(c, 1, read_holding_0_2, sizeof(read_holding_0_2)) == MOGBUS_OK);
-		ASSERT_EQ(drive(c, &fixture, reply, &n, &steps) == MOGBUS_OK && n == 6);
+		ASSERT_EQ(client_begin(c, 1, read_holding_0_2, sizeof(read_holding_0_2)) == ELK_OK);
+		ASSERT_EQ(drive(c, &fixture, reply, &n, &steps) == ELK_OK && n == 6);
 	}
 	test_case = NULL;
 }
@@ -146,15 +146,15 @@ TEST(StepReportsAnExceptionAndAnInvalidRequest)
 	fx_t		fixture = { 0 };
 
 	DEFER(fx_stop, &fixture);
-	ASSERT_EQ(fx_start(&fixture, MOGBUS_MODE_TCP));
-	c = client_open(&fixture, MOGBUS_MODE_TCP, fixture.port, 1000, 0);
+	ASSERT_EQ(fx_start(&fixture, ELK_MODE_TCP));
+	c = client_open(&fixture, ELK_MODE_TCP, fixture.port, 1000, 0);
 	ASSERT_EQ(c != NULL);
-	ASSERT_EQ(client_step(c, reply, sizeof(reply), &n), MOGBUS_ERR_INVALID);	/* nothing started */
-	ASSERT_EQ(client_begin(c, 0, bad, sizeof(bad)), MOGBUS_ERR_INVALID);	/* unit 0 over TCP */
-	ASSERT_EQ(client_begin(c, 1, bad, 0), MOGBUS_ERR_INVALID);
-	ASSERT_EQ(client_begin(c, 1, bad, sizeof(bad)), MOGBUS_OK);
-	ASSERT_EQ(client_begin(c, 1, bad, sizeof(bad)), MOGBUS_ERR_INVALID);	/* one at a time */
-	ASSERT_EQ(drive(c, &fixture, reply, &n, &steps), MOGBUS_ERR_EXCEPTION);
+	ASSERT_EQ(client_step(c, reply, sizeof(reply), &n), ELK_ERR_INVALID);	/* nothing started */
+	ASSERT_EQ(client_begin(c, 0, bad, sizeof(bad)), ELK_ERR_INVALID);	/* unit 0 over TCP */
+	ASSERT_EQ(client_begin(c, 1, bad, 0), ELK_ERR_INVALID);
+	ASSERT_EQ(client_begin(c, 1, bad, sizeof(bad)), ELK_OK);
+	ASSERT_EQ(client_begin(c, 1, bad, sizeof(bad)), ELK_ERR_INVALID);	/* one at a time */
+	ASSERT_EQ(drive(c, &fixture, reply, &n, &steps), ELK_ERR_EXCEPTION);
 	ASSERT_EQ(client_exception(c), 2);
 }
 
@@ -168,10 +168,10 @@ TEST(StepConnectRefusedFailsWithoutBlocking)
 	fx_t		fixture = { 0 };
 
 	DEFER(fx_stop, &fixture);
-	c = client_open(&fixture, MOGBUS_MODE_TCP, ts_free_port(), 5000, 0);
+	c = client_open(&fixture, ELK_MODE_TCP, ts_free_port(), 5000, 0);
 	ASSERT_EQ(c != NULL);
-	ASSERT_EQ(client_begin(c, 1, read_holding_0_2, sizeof(read_holding_0_2)), MOGBUS_OK);
-	ASSERT_EQ(drive(c, NULL, reply, &n, &steps), MOGBUS_ERR_IO);
+	ASSERT_EQ(client_begin(c, 1, read_holding_0_2, sizeof(read_holding_0_2)), ELK_OK);
+	ASSERT_EQ(drive(c, NULL, reply, &n, &steps), ELK_ERR_IO);
 #ifdef _WIN32
 	/* Windows retries the SYN after a reset and reports the refusal after about two seconds. */
 	ASSERT_EQ(os_now_ms() - start < 4000);
@@ -193,20 +193,20 @@ TEST(StepTimesOutAndRetries)
 
 	/* A server that is never stepped accepts nothing and answers nothing. */
 	DEFER(fx_stop, &fixture);
-	ASSERT_EQ(fx_start(&fixture, MOGBUS_MODE_UDP));
-	c = client_open(&fixture, MOGBUS_MODE_UDP, fixture.port, 100, 1);
+	ASSERT_EQ(fx_start(&fixture, ELK_MODE_UDP));
+	c = client_open(&fixture, ELK_MODE_UDP, fixture.port, 100, 1);
 	ASSERT_EQ(c != NULL);
 	start = os_now_ms();
-	ASSERT_EQ(client_begin(c, 1, read_holding_0_2, sizeof(read_holding_0_2)), MOGBUS_OK);
-	ASSERT_EQ(drive(c, NULL, reply, &n, &steps), MOGBUS_ERR_TIMEOUT);
+	ASSERT_EQ(client_begin(c, 1, read_holding_0_2, sizeof(read_holding_0_2)), ELK_OK);
+	ASSERT_EQ(drive(c, NULL, reply, &n, &steps), ELK_ERR_TIMEOUT);
 	ASSERT_EQ(os_now_ms() - start >= 190);	/* two attempts of 100 ms */
 	ASSERT_EQ(steps > 0);
 
 	/* The same client object serves a working request afterwards. */
-	c = client_open(&fixture, MOGBUS_MODE_UDP, fixture.port, 1000, 0);
+	c = client_open(&fixture, ELK_MODE_UDP, fixture.port, 1000, 0);
 	ASSERT_EQ(c != NULL);
-	ASSERT_EQ(client_begin(c, 1, read_holding_0_2, sizeof(read_holding_0_2)), MOGBUS_OK);
-	ASSERT_EQ(drive(c, &fixture, reply, &n, &steps) == MOGBUS_OK && n == 6);
+	ASSERT_EQ(client_begin(c, 1, read_holding_0_2, sizeof(read_holding_0_2)), ELK_OK);
+	ASSERT_EQ(drive(c, &fixture, reply, &n, &steps) == ELK_OK && n == 6);
 }
 
 TEST(StepCancelAllowsANewRequest)
@@ -218,13 +218,13 @@ TEST(StepCancelAllowsANewRequest)
 	fx_t		fixture = { 0 };
 
 	DEFER(fx_stop, &fixture);
-	ASSERT_EQ(fx_start(&fixture, MOGBUS_MODE_TCP));
-	c = client_open(&fixture, MOGBUS_MODE_TCP, fixture.port, 1000, 0);
+	ASSERT_EQ(fx_start(&fixture, ELK_MODE_TCP));
+	c = client_open(&fixture, ELK_MODE_TCP, fixture.port, 1000, 0);
 	ASSERT_EQ(c != NULL);
-	ASSERT_EQ(client_begin(c, 1, read_holding_0_2, sizeof(read_holding_0_2)), MOGBUS_OK);
-	ASSERT_EQ(client_step(c, reply, sizeof(reply), &n), MOGBUS_PENDING);
+	ASSERT_EQ(client_begin(c, 1, read_holding_0_2, sizeof(read_holding_0_2)), ELK_OK);
+	ASSERT_EQ(client_step(c, reply, sizeof(reply), &n), ELK_PENDING);
 	client_cancel(c);
 	ASSERT_EQ(!client_busy(c));
-	ASSERT_EQ(client_begin(c, 1, read_holding_0_2, sizeof(read_holding_0_2)), MOGBUS_OK);
-	ASSERT_EQ(drive(c, &fixture, reply, &n, &steps) == MOGBUS_OK && n == 6);
+	ASSERT_EQ(client_begin(c, 1, read_holding_0_2, sizeof(read_holding_0_2)), ELK_OK);
+	ASSERT_EQ(drive(c, &fixture, reply, &n, &steps) == ELK_OK && n == 6);
 }

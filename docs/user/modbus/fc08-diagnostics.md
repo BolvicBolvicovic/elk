@@ -17,7 +17,7 @@ Exception: 88 | code (1)
 
 ## Behaviour
 
-The Modbus specification defines FC 08 for serial lines only; mogbus exposes it on every transport.
+The Modbus specification defines FC 08 for serial lines only; elk exposes it on every transport.
 The sub-functions are in [Diagnostics sub-functions](diagnostics-subfunctions.md). All state is per
 device and lives only while the simulator runs; there are no config fields for it.
 
@@ -80,4 +80,4 @@ print(client.diag_query_data(b"\x12\x34").message)
 - [Diagnostics sub-functions](diagnostics-subfunctions.md)
 - [Get Com Event Counter (0x0B)](fc0b-get-com-event-counter.md)
 - [Faults on the wire](fault-effects.md)
-- From C: @ref mogbus_client_diagnostics "mogbus_client_diagnostics()" ([the client](../library/library-client.md)); from Python: [the Python client](../python/python-client.md)
+- From C: @ref elk_client_diagnostics "elk_client_diagnostics()" ([the client](../library/library-client.md)); from Python: [the Python client](../python/python-client.md)

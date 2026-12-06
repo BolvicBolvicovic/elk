@@ -65,14 +65,14 @@ check(r.result === null, 'Scheme: nothing inside a comment');
 r = complete('scheme', `${M} (state s2 (on-tick (se|`);
 check(!r.labels.includes('speed') && r.result.from === `${M} (state s2 (on-tick (`.length, 'Scheme: after ( the keys, as before');
 
-r = complete('c', 'mogbus_device_set_v|');
-check(r.labels.includes('mogbus_device_set_value') && r.labels.includes('MOGBUS_HOLDING'), 'C: functions and constants');
-const set = r.result.options.find((o) => o.label === 'mogbus_device_set_value');
+r = complete('c', 'elk_device_set_v|');
+check(r.labels.includes('elk_device_set_value') && r.labels.includes('ELK_HOLDING'), 'C: functions and constants');
+const set = r.result.options.find((o) => o.label === 'elk_device_set_value');
 check(typeof set.apply === 'function' && /double value/.test(set.detail), 'C: a function inserts its parameters and shows its prototype');
 r = complete('c', 'options.po|');
-check(r.labels.includes('port') && !r.labels.includes('mogbus_create'), 'C: struct fields after a dot');
-r = complete('c', 'mogbus_server_options_t opts[2];\nopts[0].po|');
-check(r.labels.includes('port') && !r.labels.includes('mogbus_create'), 'C: struct fields after an index');
+check(r.labels.includes('port') && !r.labels.includes('elk_create'), 'C: struct fields after a dot');
+r = complete('c', 'elk_server_options_t opts[2];\nopts[0].po|');
+check(r.labels.includes('port') && !r.labels.includes('elk_create'), 'C: struct fields after an index');
 
 const CSRC = `#define LIMIT 10
 #define SQ(x) ((x) * (x))
@@ -83,7 +83,7 @@ static const char *label = "x";
 int helper(int a);
 int later_global;
 int work(int count, char *name, int (*cb)(int), int arr[]) {
-	mogbus_ctx_t *ctx = NULL;
+	elk_ctx_t *ctx = NULL;
 	char buf[8];
 	int a, b = 2;
 	{ int inner = 1; }
@@ -100,8 +100,8 @@ check(['count', 'name', 'cb', 'arr', 'ctx', 'buf', 'a', 'b'].every((n) => r.labe
 check(!r.labels.includes('after_cursor') && !r.labels.includes('inner') && !r.labels.includes('i') && !r.labels.includes('body'), 'C scope: no later local, closed block local or for variable');
 check(!r.labels.includes('secret'), 'C scope: no local of another function');
 check(['counter', 'label', 'helper', 'later_global', 'other', 'work', 'node_t', 'node', 'color', 'RED', 'GREEN', 'LIMIT', 'SQ'].every((n) => r.labels.includes(n)), 'C scope: globals, functions, typedefs, tags, enumerators and macros');
-check(r.labels.includes('mogbus_device_set_value') && r.labels.includes('MOGBUS_HOLDING'), 'C scope: mogbus.h items are still offered');
-check(r.result.options.find((o) => o.label === 'ctx').detail === 'mogbus_ctx_t * (local)' && r.result.options.find((o) => o.label === 'count').detail === 'int (param)', 'C scope: names carry their declared type');
+check(r.labels.includes('elk_device_set_value') && r.labels.includes('ELK_HOLDING'), 'C scope: elk.h items are still offered');
+check(r.result.options.find((o) => o.label === 'ctx').detail === 'elk_ctx_t * (local)' && r.result.options.find((o) => o.label === 'count').detail === 'int (param)', 'C scope: names carry their declared type');
 r = at('BODY');
 check(r.labels.includes('i') && r.labels.includes('body') && r.labels.includes('buf') && !r.labels.includes('after_cursor'), 'C scope: the for variable and body locals inside the loop');
 r = complete('c', 'int g;\nint f(int p) { int q = 1; fo| }');
@@ -112,22 +112,22 @@ r = complete('c', 'int f(int a) { // a|\n}');
 check(r.result === null, 'C scope: nothing inside a comment');
 r = complete('c', 'int f(void) { const char *s = "mog|"; }');
 check(r.result === null, 'C scope: nothing inside a string');
-r = complete('c', 'int f(void) { mogbus_server_options_t opts; mogbus_ctx_t *ctx; opts.|');
-check(r.labels.includes('port') && !r.labels.includes('retries') && !r.labels.includes('mogbus_create'), 'C scope: only the fields of the local\'s mogbus struct type');
+r = complete('c', 'int f(void) { elk_server_options_t opts; elk_ctx_t *ctx; opts.|');
+check(r.labels.includes('port') && !r.labels.includes('retries') && !r.labels.includes('elk_create'), 'C scope: only the fields of the local\'s elk struct type');
 
-r = complete('python', 'import mogbus\nctx = mogbus.Context()\ndev = ctx.add_device(1)\ndev.add_p|');
+r = complete('python', 'import elk\nctx = elk.Context()\ndev = ctx.add_device(1)\ndev.add_p|');
 check(r.labels.includes('add_point') && r.result.options.every((o) => o.detail.startsWith('Device.')), 'Python: dev = ctx.add_device() gives Device members');
-r = complete('python', 'import mogbus\nc = mogbus.Client("tcp")\nc.read_h|');
-check(r.labels.includes('read_holding_registers') && r.result.options.every((o) => o.detail.startsWith('Client.')), 'Python: c = mogbus.Client() gives Client members');
-r = complete('python', 'mogbus.Cl|');
-check(r.labels.includes('Client') && r.labels.includes('Context'), 'Python: package names after mogbus.');
+r = complete('python', 'import elk\nc = elk.Client("tcp")\nc.read_h|');
+check(r.labels.includes('read_holding_registers') && r.result.options.every((o) => o.detail.startsWith('Client.')), 'Python: c = elk.Client() gives Client members');
+r = complete('python', 'elk.Cl|');
+check(r.labels.includes('Client') && r.labels.includes('Context'), 'Python: package names after elk.');
 
 // Python names in scope.
 const names = (text) => complete('python', text).labels;
 const detail = (text, label) => complete('python', text).result.options.find((o) => o.label === label)?.detail;
-const top = 'import mogbus\nimport os.path as osp\nfrom json import loads, dumps as dump\nlimit = 3\na, (b, c) = 1, (2, 3)\ncount += 1\nfor i, j in []:\n\tpass\nwith open("f") as fh:\n\tpass\ntry:\n\tpass\nexcept ValueError as err:\n\tpass\ndef helper(): pass\nclass Gadget: pass\n';
+const top = 'import elk\nimport os.path as osp\nfrom json import loads, dumps as dump\nlimit = 3\na, (b, c) = 1, (2, 3)\ncount += 1\nfor i, j in []:\n\tpass\nwith open("f") as fh:\n\tpass\ntry:\n\tpass\nexcept ValueError as err:\n\tpass\ndef helper(): pass\nclass Gadget: pass\n';
 r = names(`${top}li|`);
-check(['mogbus', 'osp', 'loads', 'dump', 'limit', 'a', 'b', 'c', 'count', 'i', 'j', 'fh', 'err', 'helper', 'Gadget'].every((n) => r.includes(n)) && !r.includes('os') && !r.includes('json'),
+check(['elk', 'osp', 'loads', 'dump', 'limit', 'a', 'b', 'c', 'count', 'i', 'j', 'fh', 'err', 'helper', 'Gadget'].every((n) => r.includes(n)) && !r.includes('os') && !r.includes('json'),
 	'Python, module level: assigned, imported, def, class, for, with and except names');
 check(detail(`${top}li|`, 'helper') === 'global' && detail(`${top}li|`, 'osp') === 'import', 'Python: details global and import');
 check(r.indexOf('limit') < r.indexOf('Client') && complete('python', `${top}li|`).result.options.find((o) => o.label === 'limit').boost > 0, 'Python: user names come first');
@@ -151,16 +151,16 @@ check(r.includes('var'), 'Python: comprehension variable inside the comprehensio
 r = names('sq = [var for var in range(3)]\nx = (cnt := 4)\nw|');
 check(r.includes('cnt') && !r.includes('var'), 'Python: walrus binds in the enclosing scope');
 
-const perFn = 'import mogbus\ndef a():\n\tdev = mogbus.Device(1)\n\tdev.add_p|\ndef b():\n\tdev = mogbus.Client("tcp")\n\tdev.read_h|\n';
+const perFn = 'import elk\ndef a():\n\tdev = elk.Device(1)\n\tdev.add_p|\ndef b():\n\tdev = elk.Client("tcp")\n\tdev.read_h|\n';
 r = complete('python', perFn.replace('\tdev.read_h|', '\tdev.read_h'));
 check(r.labels.includes('add_point') && r.result.options.every((o) => o.detail.startsWith('Device.')), 'Python: x. resolves the assignment in the first function');
 r = complete('python', perFn.replace('\tdev.add_p|', '\tdev.add_p').replace(/read_h\|/, 'read_h|'));
 check(r.labels.includes('read_holding_registers') && r.result.options.every((o) => o.detail.startsWith('Client.')), 'Python: x. resolves the assignment in the second function');
-r = complete('python', 'def f(thing: mogbus.Client):\n\tthing.read_h|');
-check(r.labels.includes('read_holding_registers') && r.result.options.every((o) => o.detail.startsWith('Client.')), 'Python: x. uses a parameter annotated mogbus.Client');
-r = complete('python', 'from mogbus import Device\ndef f(thing: Device):\n\tthing.add_p|');
+r = complete('python', 'def f(thing: elk.Client):\n\tthing.read_h|');
+check(r.labels.includes('read_holding_registers') && r.result.options.every((o) => o.detail.startsWith('Client.')), 'Python: x. uses a parameter annotated elk.Client');
+r = complete('python', 'from elk import Device\ndef f(thing: Device):\n\tthing.add_p|');
 check(r.labels.includes('add_point') && r.result.options.every((o) => o.detail.startsWith('Device.')), 'Python: x. uses a parameter annotated Device');
-check(detail('def f(thing: mogbus.Client):\n\tth|', 'thing') === 'param (Client)', 'Python: a known class shows in the detail');
+check(detail('def f(thing: elk.Client):\n\tth|', 'thing') === 'param (Client)', 'Python: a known class shows in the detail');
 r = names('def f(par):\n\tloc = 1\n\t|');
 check(r.includes('par') && r.includes('loc'), 'Python: an indented blank line is inside the function');
 r = names('def f(par):\n\tloc = 1\n|');

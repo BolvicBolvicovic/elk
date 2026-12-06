@@ -120,8 +120,8 @@ device_new(arena_t* arena, u64 start_ms)
 	dev->fault_runtime          = (fault_runtime_t){ 0 };
 	dev->start_ms               = start_ms;
 	dev->now_ms                 = start_ms;
-	strcpy(dev->device_id[DEVICE_ID_VENDOR_NAME], "mogbus");
-	strcpy(dev->device_id[DEVICE_ID_PRODUCT_CODE], "mogbus");
+	strcpy(dev->device_id[DEVICE_ID_VENDOR_NAME], "elk");
+	strcpy(dev->device_id[DEVICE_ID_PRODUCT_CODE], "elk");
 	strcpy(dev->device_id[DEVICE_ID_MAJOR_MINOR_REVISION], "1.0");
 	return dev;
 }

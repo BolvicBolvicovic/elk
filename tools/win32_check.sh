@@ -1,11 +1,11 @@
 #!/bin/sh
-# Cross-compiles mogbus for Windows (MinGW-w64), runs the unit tests under Wine (COM ports
-# included, through Wine links to a PTY pair) and checks mogbus.exe against Linux clients. CI and humans run the same script, on any host (or container)
+# Cross-compiles elk for Windows (MinGW-w64), runs the unit tests under Wine (COM ports
+# included, through Wine links to a PTY pair) and checks elk.exe against Linux clients. CI and humans run the same script, on any host (or container)
 # that has x86_64-w64-mingw32-gcc, make, wine, python3 and a native C compiler (the native
-# mogbus is the --health client). Run from anywhere; it works in the repository root.
+# elk is the --health client). Run from anywhere; it works in the repository root.
 #
 #   PYMODBUS=1 tools/win32_check.sh    also runs examples/interop/pymodbus_interop.py against
-#                                      mogbus.exe (needs python3-venv and network access for pip)
+#                                      elk.exe (needs python3-venv and network access for pip)
 #
 # Variables: WINE (default: wine, else wine64), MAKE_JOBS (default nproc), WIN_MAKE_ARGS (extra make arguments).
 set -eu
@@ -30,13 +30,13 @@ done
 
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/win32_check.XXXXXX")
 export WINEPREFIX=$tmp/prefix
-mogbus_pid=''
+elk_pid=''
 pair_pid=''
 stop_server() {
-	if [ -n "$mogbus_pid" ]; then
-		kill -INT "$mogbus_pid" 2>/dev/null || true
-		wait "$mogbus_pid" 2>/dev/null || true
-		mogbus_pid=''
+	if [ -n "$elk_pid" ]; then
+		kill -INT "$elk_pid" 2>/dev/null || true
+		wait "$elk_pid" 2>/dev/null || true
+		elk_pid=''
 	fi
 }
 cleanup() {
@@ -55,15 +55,15 @@ free_port() {
 }
 
 # --- build -----------------------------------------------------------------------------------
-step "build mogbus.exe, mogbus.dll and the test binary (PLATFORM=win32 WITH_TLS=0)"
+step "build elk.exe, elk.dll and the test binary (PLATFORM=win32 WITH_TLS=0)"
 # shellcheck disable=SC2086
-make -j"$jobs" PLATFORM=win32 WITH_TLS=0 ${WIN_MAKE_ARGS:-} all lib mogbus-tests.exe
-[ -f mogbus.exe ] && [ -f mogbus.dll ] && [ -f libmogbus.dll.a ] || fail "missing build output"
+make -j"$jobs" PLATFORM=win32 WITH_TLS=0 ${WIN_MAKE_ARGS:-} all lib elk-tests.exe
+[ -f elk.exe ] && [ -f elk.dll ] && [ -f libelk.dll.a ] || fail "missing build output"
 
 # The native binary is only a client here (--health); build it without TLS like the Windows one.
-step "build the native mogbus (health client)"
-make -j"$jobs" WITH_TLS=0 mogbus >/dev/null
-native=$root/mogbus
+step "build the native elk (health client)"
+make -j"$jobs" WITH_TLS=0 elk >/dev/null
+native=$root/elk
 
 step "prepare the Wine prefix"
 "$WINE" wineboot --init >/dev/null 2>&1 || true
@@ -73,7 +73,7 @@ step "unit tests under Wine"
 WINE=$WINE make PLATFORM=win32 WITH_TLS=0 tests
 
 # --- integration -------------------------------------------------------------------------------
-# Starts mogbus.exe on one mode and waits until the native --health sees it.
+# Starts elk.exe on one mode and waits until the native --health sees it.
 start_server() {
 	mode=$1
 	port=$2
@@ -82,34 +82,34 @@ start_server() {
 (server (mode $mode) (port $port) (http (port $3)))
 (device (name "win32 check") (unit-id 1) (holding 0 (static 42)))
 EOF
-	"$WINE" ./mogbus.exe "$cfg" >"$tmp/$mode.log" 2>&1 &
-	mogbus_pid=$!
+	"$WINE" ./elk.exe "$cfg" >"$tmp/$mode.log" 2>&1 &
+	elk_pid=$!
 	n=0
 	until "$native" --health --timeout-ms 500 "$cfg" >/dev/null 2>&1; do
 		n=$((n + 1))
-		if [ "$n" -gt 40 ] || ! kill -0 "$mogbus_pid" 2>/dev/null; then
+		if [ "$n" -gt 40 ] || ! kill -0 "$elk_pid" 2>/dev/null; then
 			cat "$tmp/$mode.log" >&2
-			fail "$mode: mogbus.exe did not become healthy"
+			fail "$mode: elk.exe did not become healthy"
 		fi
 		sleep 0.25
 	done
 }
 
 stop_checked() {
-	pid=$mogbus_pid
+	pid=$elk_pid
 	kill -INT "$pid"
-	mogbus_pid=''
-	wait "$pid" || { cat "$tmp/$1.log" >&2; fail "$1: mogbus.exe exited with status $? after SIGINT"; }
+	elk_pid=''
+	wait "$pid" || { cat "$tmp/$1.log" >&2; fail "$1: elk.exe exited with status $? after SIGINT"; }
 	grep -q 'stopped' "$tmp/$1.log" || { cat "$tmp/$1.log" >&2; fail "$1: no clean stop in the log"; }
 }
 
 for mode in tcp udp rtu-tcp rtu-udp ascii-tcp ascii-udp; do
-	step "mogbus.exe in $mode mode: native --health, Windows --health, clean stop"
+	step "elk.exe in $mode mode: native --health, Windows --health, clean stop"
 	port=$(free_port)
 	http=$(free_port)
 	start_server "$mode" "$port" "$http"
 	"$native" --health "$tmp/$mode.scm" || fail "$mode: native --health"
-	"$WINE" ./mogbus.exe --health "$tmp/$mode.scm" || fail "$mode: mogbus.exe --health"
+	"$WINE" ./elk.exe --health "$tmp/$mode.scm" || fail "$mode: elk.exe --health"
 	if [ "$mode" = tcp ]; then
 		out=$(python3 tools/modbus_probe.py --port "$port" holding 0 1) || fail "tcp: modbus_probe"
 		case "$out" in *42*) ;; *) fail "tcp: modbus_probe read '$out', expected 42" ;; esac
@@ -117,7 +117,7 @@ for mode in tcp udp rtu-tcp rtu-udp ascii-tcp ascii-udp; do
 import sys, urllib.request
 base = "http://127.0.0.1:%s" % sys.argv[1]
 assert urllib.request.urlopen(base + "/healthz").read() == b"ok\n"
-assert b"mogbus_requests_total" in urllib.request.urlopen(base + "/metrics").read()
+assert b"elk_requests_total" in urllib.request.urlopen(base + "/metrics").read()
 PY
 	fi
 	if [ "$mode" = udp ]; then
@@ -133,22 +133,22 @@ PY
 done
 
 # The same stop through SIGTERM (what a service manager or docker stop sends): Wine ends the process.
-step "SIGTERM ends mogbus.exe"
+step "SIGTERM ends elk.exe"
 port=$(free_port)
 start_server tcp "$port" "$(free_port)"
-kill -TERM "$mogbus_pid"
+kill -TERM "$elk_pid"
 n=0
-while kill -0 "$mogbus_pid" 2>/dev/null; do
+while kill -0 "$elk_pid" 2>/dev/null; do
 	n=$((n + 1))
-	[ "$n" -le 40 ] || fail "mogbus.exe ignored SIGTERM"
+	[ "$n" -le 40 ] || fail "elk.exe ignored SIGTERM"
 	sleep 0.25
 done
-wait "$mogbus_pid" 2>/dev/null || true
-mogbus_pid=''
+wait "$elk_pid" 2>/dev/null || true
+elk_pid=''
 
 step "unsupported modes fail with a clear message"
 printf '(server (mode rtu-pty))\n(device (name "p") (unit-id 1) (holding 0 (static 1)))\n' >"$tmp/pty.scm"
-if "$WINE" ./mogbus.exe "$tmp/pty.scm" >"$tmp/pty.log" 2>&1; then fail "rtu-pty started on Windows"; fi
+if "$WINE" ./elk.exe "$tmp/pty.scm" >"$tmp/pty.log" 2>&1; then fail "rtu-pty started on Windows"; fi
 grep -q 'not available on Windows' "$tmp/pty.log" || { cat "$tmp/pty.log" >&2; fail "rtu-pty: unclear message"; }
 
 step "COM ports: RTU and ASCII between COM5 and COM6 (Wine links to a bridged PTY pair)"
@@ -156,7 +156,7 @@ python3 tools/serial_pair.py --wine-prefix "$WINEPREFIX" --com 5,6 >"$tmp/pair.t
 pair_pid=$!
 for _ in 1 2 3 4 5 6 7 8 9 10; do [ -s "$tmp/pair.txt" ] && break; sleep 0.2; done
 [ -s "$tmp/pair.txt" ] || fail "serial_pair.py did not start"
-MOGBUS_TEST_SERIAL_PAIR=COM5,COM6 "$WINE" ./mogbus-tests.exe -s tests/serial_pair.c ||
+ELK_TEST_SERIAL_PAIR=COM5,COM6 "$WINE" ./elk-tests.exe -s tests/serial_pair.c ||
 	fail "serial_pair suite over COM5/COM6"
 kill "$pair_pid" 2>/dev/null || true
 wait "$pair_pid" 2>/dev/null || true
@@ -164,15 +164,15 @@ pair_pid=''
 
 # --- interop -----------------------------------------------------------------------------------
 if [ -n "${PYMODBUS:-}" ]; then
-	step "pymodbus interop against mogbus.exe"
+	step "pymodbus interop against elk.exe"
 	python3 -m venv "$tmp/venv"
 	"$tmp/venv/bin/pip" install --quiet 'pymodbus==3.8.6'
-	cat >"$tmp/mogbus-wine" <<EOF
+	cat >"$tmp/elk-wine" <<EOF
 #!/bin/sh
-exec "$WINE" "$root/mogbus.exe" "\$@"
+exec "$WINE" "$root/elk.exe" "\$@"
 EOF
-	chmod +x "$tmp/mogbus-wine"
-	MOGBUS_START_DELAY=3 MOGBUS_BIN=$tmp/mogbus-wine "$tmp/venv/bin/python" examples/interop/pymodbus_interop.py \
+	chmod +x "$tmp/elk-wine"
+	ELK_START_DELAY=3 ELK_BIN=$tmp/elk-wine "$tmp/venv/bin/python" examples/interop/pymodbus_interop.py \
 		tcp udp rtu-tcp rtu-udp ascii-tcp ascii-udp
 fi
 

@@ -1,7 +1,7 @@
 #define _GNU_SOURCE
 #include "tests/tests_utils/test_support.h"
 #include "tests/tests_utils/test_os.h"
-#include "mogbus.h"
+#include "elk.h"
 #include "vtest.h"
 #include "vlib/arena.h"
 #include "modbus/ascii.h"
@@ -41,7 +41,7 @@ ts_ignore_sigpipe(void)
 bool
 ts_verbose(void)
 {
-	const char* v = getenv("MOGBUS_TEST_VERBOSE");
+	const char* v = getenv("ELK_TEST_VERBOSE");
 
 	return v && v[0] && strcmp(v, "0") != 0;
 }
@@ -241,10 +241,10 @@ ts_server_start(ts_server_t* s, char* const argv[])
 
 	/* Callers that need the log path before starting (CLI checks) create it themselves. */
 	if (capture_err && !s->stderr_path[0] &&
-	    !ts_temp_file(s->stderr_path, sizeof(s->stderr_path), "/tmp/mogbus-stderr-XXXXXX"))
+	    !ts_temp_file(s->stderr_path, sizeof(s->stderr_path), "/tmp/elk-stderr-XXXXXX"))
 		return false;
 	if (capture_out && !s->stdout_path[0] &&
-	    !ts_temp_file(s->stdout_path, sizeof(s->stdout_path), "/tmp/mogbus-stdout-XXXXXX"))
+	    !ts_temp_file(s->stdout_path, sizeof(s->stdout_path), "/tmp/elk-stdout-XXXXXX"))
 		goto fail;
 
 	s->pid = fork();
@@ -1107,10 +1107,10 @@ ts_ascii_recv_frames(int fd, u32 expected, u8* addrs, u8 (*pdus)[MODBUS_MAX_PDU]
 void
 ts_defer_destroy(void* ctx)
 {
-	mogbus_t** p = ctx;
+	elk_t** p = ctx;
 
 	if (*p) {
-		mogbus_destroy(*p);
+		elk_destroy(*p);
 		*p = NULL;
 	}
 }
@@ -1118,10 +1118,10 @@ ts_defer_destroy(void* ctx)
 void
 ts_defer_server_close(void* server)
 {
-	mogbus_server_t** p = server;
+	elk_server_t** p = server;
 
 	if (*p) {
-		mogbus_server_close(*p);
+		elk_server_close(*p);
 		*p = NULL;
 	}
 }
@@ -1129,10 +1129,10 @@ ts_defer_server_close(void* server)
 void
 ts_defer_client_close(void* client)
 {
-	mogbus_client_t** p = client;
+	elk_client_t** p = client;
 
 	if (*p) {
-		mogbus_client_close(*p);
+		elk_client_close(*p);
 		*p = NULL;
 	}
 }
@@ -1190,7 +1190,7 @@ bool
 ts_listener_start(ts_server_t* s, const char* mode, const char* bind, int family,
 		  const char* tmpl, const char* options, const char* devices)
 {
-	const char* bin = getenv("MOGBUS_BIN");
+	const char* bin = getenv("ELK_BIN");
 	char	    config[2048];
 	char*	    argv[3];
 	int	    n;
@@ -1204,7 +1204,7 @@ ts_listener_start(ts_server_t* s, const char* mode, const char* bind, int family
 		     mode, s->probe_port, bind, options ? options : "", devices);
 	if (n <= 0 || (size_t)n >= sizeof(config) || !ts_write_config(s, tmpl, config))
 		return false;
-	argv[0] = (char*)(bin ? bin : "./mogbus");
+	argv[0] = (char*)(bin ? bin : "./elk");
 	argv[1] = s->config;
 	argv[2] = NULL;
 	return ts_server_start(s, argv);
@@ -1240,13 +1240,13 @@ ts_make_device(arena_t* arena, u8 unit, space_kind_t space, u32 address, u16 val
 }
 
 bool
-ts_add_u16_points(mogbus_device_t* dev, mogbus_space_t space, u32 count, u16 base)
+ts_add_u16_points(elk_device_t* dev, elk_space_t space, u32 count, u16 base)
 {
 	for (u32 i = 0; i < count; i++)
 	{
-		mogbus_point_t p = { .space = space, .address = i, .type = MOGBUS_TYPE_U16, .value = base + i };
+		elk_point_t p = { .space = space, .address = i, .type = ELK_TYPE_U16, .value = base + i };
 
-		if (mogbus_device_add_point(dev, &p) != MOGBUS_OK)
+		if (elk_device_add_point(dev, &p) != ELK_OK)
 			return false;
 	}
 	return true;

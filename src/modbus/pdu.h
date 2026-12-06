@@ -110,7 +110,7 @@ u32	modbus_finish_response(device_t* dev, rng_t* rng, u64 now_ms,
 u32	modbus_exception(u8* resp, u8 function, u8 code);
 
 /**
- * @brief True for the function codes mogbus implements itself.
+ * @brief True for the function codes elk implements itself.
  *
  * A device may define its own handling (user-defined function codes) only for the others.
  */

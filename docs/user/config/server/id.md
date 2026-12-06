@@ -20,7 +20,7 @@ several, every server needs its own.
 ## Behaviour
 
 A file may hold up to 8 `(server ...)` forms. Each runs its own transport and all of them run
-together in one `mogbus` process, so one config can serve the same devices over TCP, RTU-over-TCP
+together in one `elk` process, so one config can serve the same devices over TCP, RTU-over-TCP
 and UDP at once, or different devices on different ports. `NAME` is 1-31 letters, digits, `.`, `-`
 or `_` and must be unique in the file. The id prefixes the server's log lines (`[plant] listening
 on ...`), the `--check` summary and `--health --server NAME`. Devices pick their servers with
@@ -49,4 +49,4 @@ clash.
 
 - [servers](../device/servers.md)
 - [server](server.md)
-- [Profile multi-server.scm](https://github.com/BolvicBolvicovic/mogbus/blob/main/profiles/multi-server.scm)
+- [Profile multi-server.scm](https://github.com/BolvicBolvicovic/elk/blob/main/profiles/multi-server.scm)

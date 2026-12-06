@@ -1567,14 +1567,14 @@ TEST(ReadDeviceIdentificationStreamsAndSpecificObjects)
 	typedef struct { u8 id; const char* value; } obj_t;
 	static char	long130[131], long_v[245], long_p[245], long_r[245];
 	static const obj_t objs[][8] = {
-		[MEI_DEV_BASIC]    = { { 0x00, "mogbus" }, { 0x01, "mogbus" }, { 0x02, "1.0" } },
-		[MEI_DEV_REGULAR]  = { { 0x00, "mogbus" }, { 0x01, "mogbus" }, { 0x02, "1.0" },
+		[MEI_DEV_BASIC]    = { { 0x00, "elk" }, { 0x01, "elk" }, { 0x02, "1.0" } },
+		[MEI_DEV_REGULAR]  = { { 0x00, "elk" }, { 0x01, "elk" }, { 0x02, "1.0" },
 				       { 0x03, "https://example.invalid" }, { 0x04, "Simulator" },
 				       { 0x05, "M1" }, { 0x06, "TestApp" } },
-		[MEI_DEV_EXTENDED] = { { 0x00, "mogbus" }, { 0x01, "mogbus" }, { 0x02, "1.0" },
+		[MEI_DEV_EXTENDED] = { { 0x00, "elk" }, { 0x01, "elk" }, { 0x02, "1.0" },
 				       { 0x03, "url" }, { 0x04, "Sim" }, { 0x80, "Alpha" },
 				       { 0x90, "Mike" }, { 0xA0, "Zulu" } },
-		[MEI_DEV_LONG_EXTENDED] = { { 0x00, "mogbus" }, { 0x01, "mogbus" }, { 0x02, "1.0" },
+		[MEI_DEV_LONG_EXTENDED] = { { 0x00, "elk" }, { 0x01, "elk" }, { 0x02, "1.0" },
 					    { 0x80, long130 }, { 0x90, long130 }, { 0xA0, long130 } },
 		[MEI_DEV_LONG_BASIC] = { { 0x00, long_v }, { 0x01, long_p }, { 0x02, long_r } },
 	};
@@ -1730,8 +1730,8 @@ TEST(ReadDeviceIdentificationStreamRestartsAtObject0)
 	ASSERT_EQ(resp[3], 0x82);
 	ASSERT_EQ(resp[4], 0x00);
 	ASSERT_EQ(resp[6], 0x03);
-	assert_mei_object(resp, &off, 0x00, "mogbus");
-	assert_mei_object(resp, &off, 0x01, "mogbus");
+	assert_mei_object(resp, &off, 0x00, "elk");
+	assert_mei_object(resp, &off, 0x01, "elk");
 	assert_mei_object(resp, &off, 0x02, "1.0");
 
 	off = 7;
@@ -1740,8 +1740,8 @@ TEST(ReadDeviceIdentificationStreamRestartsAtObject0)
 	ASSERT_EQ(resp[3], 0x82);
 	ASSERT_EQ(resp[4], 0x00);
 	ASSERT_EQ(resp[6], 0x04);
-	assert_mei_object(resp, &off, 0x00, "mogbus");
-	assert_mei_object(resp, &off, 0x01, "mogbus");
+	assert_mei_object(resp, &off, 0x00, "elk");
+	assert_mei_object(resp, &off, 0x01, "elk");
 	assert_mei_object(resp, &off, 0x02, "1.0");
 	assert_mei_object(resp, &off, 0x04, "Simulator");
 
@@ -1751,8 +1751,8 @@ TEST(ReadDeviceIdentificationStreamRestartsAtObject0)
 	ASSERT_EQ(resp[3], 0x82);
 	ASSERT_EQ(resp[4], 0x00);
 	ASSERT_EQ(resp[6], 0x04);
-	assert_mei_object(resp, &off, 0x00, "mogbus");
-	assert_mei_object(resp, &off, 0x01, "mogbus");
+	assert_mei_object(resp, &off, 0x00, "elk");
+	assert_mei_object(resp, &off, 0x01, "elk");
 	assert_mei_object(resp, &off, 0x02, "1.0");
 	assert_mei_object(resp, &off, 0x04, "Simulator");
 }

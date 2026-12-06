@@ -13,97 +13,97 @@ write out, is `127.0.0.1` port 1502: only this computer can connect. Use `0.0.0.
 other computers to reach the station.
 
 ```bash
-./mogbus station.scm
+./elk station.scm
 ```
 
 ```c
 /* serve.c - serve the pump station of step 1 over Modbus TCP until the process is killed. */
 #include <stdio.h>
-#include "mogbus.h"
+#include "elk.h"
 
 int
 main(void)
 {
-	mogbus_t* ctx = NULL;
-	mogbus_server_t* server = NULL;
+	elk_t* ctx = NULL;
+	elk_server_t* server = NULL;
 
-	if (mogbus_create(&ctx) != MOGBUS_OK)
+	if (elk_create(&ctx) != ELK_OK)
 	{
-		fprintf(stderr, "error: %s\n", mogbus_last_error(NULL));
+		fprintf(stderr, "error: %s\n", elk_last_error(NULL));
 		return 1;
 	}
 
 	/* Load the device from the file of step 1 (the same device the code of step 1 builds). */
-	if (mogbus_load_config(ctx, "station.scm") != MOGBUS_OK)
+	if (elk_load_config(ctx, "station.scm") != ELK_OK)
 	{
-		fprintf(stderr, "error: %s\n", mogbus_last_error(ctx));
+		fprintf(stderr, "error: %s\n", elk_last_error(ctx));
 		return 1;
 	}
 
 	/* Where to listen. These are the defaults, written out: Modbus TCP on the port 1502,
 	 * reachable from this computer only ("0.0.0.0" would open it to the network). */
-	mogbus_server_options_t options = mogbus_server_options_defaults();
+	elk_server_options_t options = elk_server_options_defaults();
 
-	options.mode = MOGBUS_MODE_TCP;
+	options.mode = ELK_MODE_TCP;
 	options.bind_address = "127.0.0.1";
 	options.port = 1502;
 
-	if (mogbus_server_create(ctx, &options, &server) != MOGBUS_OK)
+	if (elk_server_create(ctx, &options, &server) != ELK_OK)
 	{
-		fprintf(stderr, "error: %s\n", mogbus_last_error(ctx));
+		fprintf(stderr, "error: %s\n", elk_last_error(ctx));
 		return 1;
 	}
 	printf("serving unit 1 on 127.0.0.1:1502, press Ctrl-C to stop\n");
 
-	/* The server only works while you call mogbus_server_step(): it accepts connections, reads
+	/* The server only works while you call elk_server_step(): it accepts connections, reads
 	 * requests and sends answers, waiting at most 100 ms for something to do. It returns
-	 * MOGBUS_STEP_CONTINUE as long as the server runs. */
-	while (mogbus_server_step(server, 100) == MOGBUS_STEP_CONTINUE)
+	 * ELK_STEP_CONTINUE as long as the server runs. */
+	while (elk_server_step(server, 100) == ELK_STEP_CONTINUE)
 	{
 	}
 
-	mogbus_destroy(ctx);
+	elk_destroy(ctx);
 	return 0;
 }
 ```
 
 ```python
 # serve.py - serve the pump station of step 1 and read it with a Modbus client.
-import mogbus
+import elk
 
-with mogbus.Context() as ctx:
+with elk.Context() as ctx:
     # Load the device from the file of step 1 (the same device the code of step 1 builds).
     ctx.load_config("station.scm")
 
     # Where to listen: Modbus TCP on port 1502, reachable from this computer only
     # ("0.0.0.0" would open it to the network).
-    options = mogbus.ServerOptions(mode="tcp", bind_address="127.0.0.1", port=1502)
+    options = elk.ServerOptions(mode="tcp", bind_address="127.0.0.1", port=1502)
 
     # start() serves on a background thread, so the script can go on and be the client.
     with ctx.serve(options).start():
         # A client for 127.0.0.1:1502; every call below talks to unit 1.
-        with mogbus.Client(host="127.0.0.1", port=1502, unit=1) as plc:
+        with elk.Client(host="127.0.0.1", port=1502, unit=1) as plc:
             # Holding registers 0 and 1: the setpoint, a float32 in two registers.
             registers = plc.read_holding_registers(0, 2)
-            setpoint = mogbus.registers_to_value(registers, "f32")
+            setpoint = elk.registers_to_value(registers, "f32")
             print(f"setpoint: registers {registers} = {setpoint} m")
 
             # Holding registers 10 to 17: the site name, 8 registers of two characters.
             name_registers = plc.read_holding_registers(10, 8)
-            print("site name:", mogbus.registers_to_text(name_registers))
+            print("site name:", elk.registers_to_text(name_registers))
 
             # Writing the read-only site name is refused with Modbus exception 02.
             try:
                 plc.write_register(10, 0x4F4B)
-            except mogbus.ModbusException as exc:
+            except elk.ModbusException as exc:
                 print("write to the site name refused: exception", exc.code)
 
-        print("health check:", mogbus.probe(options, 1, 1000))  # True while the server answers
+        print("health check:", elk.probe(options, 1, 1000))  # True while the server answers
 ```
 
-- **Scheme / Bash.** The `mogbus` program reads the `(server ...)` form of the file and serves until you press Ctrl-C. Add `--check` to validate the file without opening a port.
-- **C.** @ref mogbus_server_options_defaults "mogbus_server_options_defaults()" returns the same defaults as a config file. @ref mogbus_server_create "mogbus_server_create()" opens the port: it fails with `MOGBUS_ERR_LISTEN` when the port is in use. Your program runs the server itself with @ref mogbus_server_step "mogbus_server_step()"; the steps after this one put their own work in that loop. Ctrl-C ends the program at once: [step 8](tutorial-ship.md) shows a clean shutdown.
-- **Python.** \ref mogbus::core::Context::serve "Context.serve()" makes the server and \ref mogbus::core::Server::start "Server.start()" runs it on a background thread, so the script continues and can be a client of its own server.
+- **Scheme / Bash.** The `elk` program reads the `(server ...)` form of the file and serves until you press Ctrl-C. Add `--check` to validate the file without opening a port.
+- **C.** @ref elk_server_options_defaults "elk_server_options_defaults()" returns the same defaults as a config file. @ref elk_server_create "elk_server_create()" opens the port: it fails with `ELK_ERR_LISTEN` when the port is in use. Your program runs the server itself with @ref elk_server_step "elk_server_step()"; the steps after this one put their own work in that loop. Ctrl-C ends the program at once: [step 8](tutorial-ship.md) shows a clean shutdown.
+- **Python.** \ref elk::core::Context::serve "Context.serve()" makes the server and \ref elk::core::Server::start "Server.start()" runs it on a background thread, so the script continues and can be a client of its own server.
 
 The same devices can be served over any other transport (Modbus UDP, RTU or ASCII over TCP, a serial line
 or a PTY) by changing only the `mode`; the devices do not change. For example, RTU frames over TCP:
@@ -113,11 +113,11 @@ or a PTY) by changing only the `mode`; the devices do not change. For example, R
 ```
 
 ```c
-options.mode = MOGBUS_MODE_RTU_TCP; /* in serve.c above, before mogbus_server_create() */
+options.mode = ELK_MODE_RTU_TCP; /* in serve.c above, before elk_server_create() */
 ```
 
 ```python
-options = mogbus.ServerOptions(mode="rtu-tcp", port=1502)  # instead of the options of serve.py above
+options = elk.ServerOptions(mode="rtu-tcp", port=1502)  # instead of the options of serve.py above
 ```
 
 [Transports](../transports/transports.md) lists the modes and what each one needs.
@@ -150,19 +150,19 @@ or, for the C route, a client program of your own. The C library has a client to
 ```c
 /* read.c - a Modbus client: read the pump station's setpoint and site name from the server. */
 #include <stdio.h>
-#include "mogbus.h"
+#include "elk.h"
 
 int
 main(void)
 {
-	mogbus_client_t* plc = NULL;
+	elk_client_t* plc = NULL;
 
 	/* The client defaults are TCP to 127.0.0.1:1502, the address of the server of this step. */
-	mogbus_client_options_t options = mogbus_client_options_defaults();
+	elk_client_options_t options = elk_client_options_defaults();
 
-	if (mogbus_client_open(&options, &plc) != MOGBUS_OK)
+	if (elk_client_open(&options, &plc) != ELK_OK)
 	{
-		fprintf(stderr, "error: %s\n", mogbus_last_error(NULL));
+		fprintf(stderr, "error: %s\n", elk_last_error(NULL));
 		return 1;
 	}
 
@@ -170,13 +170,13 @@ main(void)
 	uint16_t registers[2] = { 0, 0 };
 	double setpoint = 0;
 
-	if (mogbus_client_read_holding_registers(plc, 1, 0, 2, registers) != MOGBUS_OK)
+	if (elk_client_read_holding_registers(plc, 1, 0, 2, registers) != ELK_OK)
 	{
-		fprintf(stderr, "error: %s\n", mogbus_client_last_error(plc));
+		fprintf(stderr, "error: %s\n", elk_client_last_error(plc));
 		return 1;
 	}
-	mogbus_registers_to_value(registers, MOGBUS_TYPE_F32, MOGBUS_WORDS_HIGH_FIRST,
-				  MOGBUS_BYTES_BIG, &setpoint);
+	elk_registers_to_value(registers, ELK_TYPE_F32, ELK_WORDS_HIGH_FIRST,
+				  ELK_BYTES_BIG, &setpoint);
 	printf("setpoint: registers %u %u = %.1f m\n", (unsigned)registers[0], (unsigned)registers[1],
 	       setpoint);
 
@@ -184,20 +184,20 @@ main(void)
 	uint16_t name_registers[8] = { 0, 0, 0, 0, 0, 0, 0, 0 };
 	char site[17] = "";
 
-	if (mogbus_client_read_holding_registers(plc, 1, 10, 8, name_registers) != MOGBUS_OK)
+	if (elk_client_read_holding_registers(plc, 1, 10, 8, name_registers) != ELK_OK)
 	{
-		fprintf(stderr, "error: %s\n", mogbus_client_last_error(plc));
+		fprintf(stderr, "error: %s\n", elk_client_last_error(plc));
 		return 1;
 	}
-	mogbus_registers_to_text(name_registers, 8, MOGBUS_BYTES_BIG, site, sizeof site);
+	elk_registers_to_text(name_registers, 8, ELK_BYTES_BIG, site, sizeof site);
 	printf("site name: %s\n", site);
 
 	/* Writing the read-only site name is refused with Modbus exception 02. */
-	if (mogbus_client_write_register(plc, 1, 10, 0x4F4B) != MOGBUS_OK)
+	if (elk_client_write_register(plc, 1, 10, 0x4F4B) != ELK_OK)
 		printf("write to the site name refused: exception %u\n",
-		       (unsigned)mogbus_client_last_exception(plc));
+		       (unsigned)elk_client_last_exception(plc));
 
-	mogbus_client_close(plc);
+	elk_client_close(plc);
 	return 0;
 }
 ```
@@ -228,17 +228,17 @@ client](../python/python-client.md).
 
 ## Check that the server answers
 
-`mogbus --health station.scm` sends one real Modbus request (function code 08, echo) to the first device
+`elk --health station.scm` sends one real Modbus request (function code 08, echo) to the first device
 and exits with status 0 when it answers. It works against the Scheme / Bash server and against the C and
 Python programs, since all of them serve port 1502:
 
 ```bash
-./mogbus --health station.scm; echo $?       # 0 while a server is running
+./elk --health station.scm; echo $?       # 0 while a server is running
 ```
 
-The Python script above ends with the same check as a function, \ref mogbus::core::probe "probe()". In C,
-@ref mogbus_probe "mogbus_probe()" is the same check, but it waits for the answer, so the thread that
-steps the server must not call it: use `mogbus --health`, or call it from another process or thread. See
+The Python script above ends with the same check as a function, \ref elk::core::probe "probe()". In C,
+@ref elk_probe "elk_probe()" is the same check, but it waits for the answer, so the thread that
+steps the server must not call it: use `elk --health`, or call it from another process or thread. See
 [Health check](../deployment/health-check.md).
 
 ## Next

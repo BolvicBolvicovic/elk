@@ -13,7 +13,7 @@
 #include "vlib/c_types.h"
 #include <stdbool.h>
 
-typedef struct mogbus_device_t device_t;
+typedef struct elk_device_t device_t;
 typedef struct net_obs_t net_obs_t;
 typedef struct ascii_server_options_t ascii_server_options_t;
 typedef struct ascii_server_t ascii_server_t;
@@ -62,23 +62,23 @@ struct ascii_server_t
 /**
  * @brief Resets *server for options->fd (borrowed, not closed).
  *
- * Returns MOGBUS_OK.
+ * Returns ELK_OK.
  */
-mogbus_result_t	ascii_server_init(ascii_server_t* server, const ascii_server_options_t* options);
+elk_result_t	ascii_server_init(ascii_server_t* server, const ascii_server_options_t* options);
 
 /**
  * @brief One poll iteration, waiting at most max_wait_ms (-1 = until the next response
  *        deadline, at most 1 s; 0 = nonblocking).
  *
- * Returns MOGBUS_STEP_CONTINUE; MOGBUS_STEP_DONE after ascii_server_stop or when the peer closed the
- * fd; MOGBUS_STEP_ERROR if poll failed.
+ * Returns ELK_STEP_CONTINUE; ELK_STEP_DONE after ascii_server_stop or when the peer closed the
+ * fd; ELK_STEP_ERROR if poll failed.
  */
 s32	ascii_server_step(ascii_server_t* server, s32 max_wait_ms);
 
 /**
  * @brief async-signal-safe; only sets a flag.
  *
- * The next step returns MOGBUS_STEP_DONE.
+ * The next step returns ELK_STEP_DONE.
  */
 void	ascii_server_stop(ascii_server_t* server);
 
@@ -92,8 +92,8 @@ void	ascii_server_close(ascii_server_t* server);
 /**
  * @brief Init, step until stopped, close; no signal handlers are installed.
  *
- * Returns MOGBUS_OK after a clean stop, the failure of the init, or MOGBUS_ERR_IO if a wait failed.
+ * Returns ELK_OK after a clean stop, the failure of the init, or ELK_ERR_IO if a wait failed.
  */
-mogbus_result_t	ascii_server_run(ascii_server_t* server, const ascii_server_options_t* options);
+elk_result_t	ascii_server_run(ascii_server_t* server, const ascii_server_options_t* options);
 
 #endif

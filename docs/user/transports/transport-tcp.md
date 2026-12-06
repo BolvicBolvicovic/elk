@@ -52,7 +52,7 @@ Modbus TCP: MBAP-framed requests over a TCP listen socket, optionally wrapped in
 ```
 
 ```bash
-./mogbus meter.scm                     # the config above saved as meter.scm
+./elk meter.scm                     # the config above saved as meter.scm
 ./tools/modbus_probe.py holding 0 1    # -> [42]
 ```
 

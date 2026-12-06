@@ -1,6 +1,6 @@
 # Address base and Modicon addresses
 
-mogbus addresses are the 0-based numbers sent on the wire. Manuals often count from 1; the importer converts.
+elk addresses are the 0-based numbers sent on the wire. Manuals often count from 1; the importer converts.
 
 ## Modicon addresses
 

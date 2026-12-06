@@ -30,11 +30,11 @@ SETUP_SUITE()
 }
 
 static const char*
-mogbus_bin(void)
+elk_bin(void)
 {
-	const char* bin = getenv("MOGBUS_BIN");
+	const char* bin = getenv("ELK_BIN");
 
-	return bin ? bin : "./mogbus";
+	return bin ? bin : "./elk";
 }
 
 /* Writes the three-server config (tcp, rtu-tcp, udp) and returns the ports through the arguments. */
@@ -56,7 +56,7 @@ write_config(u16* tcp_port, u16* rtu_port, u16* udp_port)
 		 "(device (name \"meter\") (unit-id 1) (servers \"plant\" \"gateway\") (holding 0 (static 11)))\n"
 		 "(device (name \"sensor\") (unit-id 2) (servers \"legacy\") (holding 0 (static 22)))\n",
 		 *tcp_port, *rtu_port, *udp_port);
-	return ts_write_config(&g_multi, "/tmp/mogbus-multi-XXXXXX", config);
+	return ts_write_config(&g_multi, "/tmp/elk-multi-XXXXXX", config);
 }
 
 static bool
@@ -65,7 +65,7 @@ start(char* const extra[])
 	char*	argv[6];
 	int	argc = 0;
 
-	argv[argc++] = (char*)mogbus_bin();
+	argv[argc++] = (char*)elk_bin();
 	for (int i = 0; extra && extra[i]; i++)
 		argv[argc++] = extra[i];
 	argv[argc++] = g_multi.config;
@@ -125,12 +125,12 @@ TEST(MultiServerAnswersOnEveryTransport)
 
 /* Runs the binary with the arguments and the config; returns its exit status and output. */
 static int
-run_mogbus(const char* flags, char* out, size_t cap)
+run_elk(const char* flags, char* out, size_t cap)
 {
 	char	cmd[512];
 	char*	argv[8];
 
-	snprintf(cmd, sizeof(cmd), "%s %s %s", mogbus_bin(), flags, g_multi.config);
+	snprintf(cmd, sizeof(cmd), "%s %s %s", elk_bin(), flags, g_multi.config);
 	ts_split_args(cmd, argv, 8);
 	return ts_exec(argv, NULL, out, cap);
 }
@@ -142,7 +142,7 @@ TEST(MultiServerCheckShowsEachServerAndItsDevices)
 
 	DEFER(ts_defer_server_cleanup, &g_multi);
 	ASSERT_EQ(write_config(&tcp_port, &rtu_port, &udp_port));
-	ASSERT_EQ(run_mogbus("--check=verbose", out, sizeof(out)), 0);
+	ASSERT_EQ(run_elk("--check=verbose", out, sizeof(out)), 0);
 	ASSERT_EQ(strstr(out, "[plant] 1 device on 127.0.0.1:") != NULL);
 	ASSERT_EQ(strstr(out, "[gateway] 1 device, RTU-over-TCP") != NULL);
 	ASSERT_EQ(strstr(out, "[legacy] 1 device, UDP") != NULL);
@@ -158,16 +158,16 @@ TEST(MultiServerHealthProbesTheFirstOrTheSelectedServer)
 	DEFER(ts_defer_server_cleanup, &g_multi);
 	ASSERT_EQ(write_config(&tcp_port, &rtu_port, &udp_port));
 	ASSERT_EQ(start(NULL));
-	ASSERT_EQ(run_mogbus("--health", out, sizeof(out)), 0);
-	ASSERT_EQ(run_mogbus("--health --server legacy", out, sizeof(out)), 0);
-	ASSERT_EQ(run_mogbus("--health --server gateway", out, sizeof(out)), 0);
-	ASSERT_EQ(run_mogbus("--health --server nope", out, sizeof(out)), 2);
+	ASSERT_EQ(run_elk("--health", out, sizeof(out)), 0);
+	ASSERT_EQ(run_elk("--health --server legacy", out, sizeof(out)), 0);
+	ASSERT_EQ(run_elk("--health --server gateway", out, sizeof(out)), 0);
+	ASSERT_EQ(run_elk("--health --server nope", out, sizeof(out)), 2);
 	ASSERT_EQ(strstr(out, "no server with id 'nope'") != NULL);
 	ASSERT_EQ(ts_server_stop(&g_multi));
 
 	/* The stop removed the config; write it again on fresh ports where nothing listens: unhealthy. */
 	ASSERT_EQ(write_config(&tcp_port, &rtu_port, &udp_port));
-	ASSERT_EQ(run_mogbus("--health --timeout-ms 200 --server legacy", out, sizeof(out)), 1);
+	ASSERT_EQ(run_elk("--health --timeout-ms 200 --server legacy", out, sizeof(out)), 1);
 }
 
 TEST(MultiServerRefusesClashingPorts)
@@ -182,7 +182,7 @@ TEST(MultiServerRefusesClashingPorts)
 		 "(server (id \"a\") (mode tcp) (port %u))\n"
 		 "(server (id \"b\") (mode rtu-tcp) (port %u))\n"
 		 "(device (unit-id 1) (servers \"a\" \"b\") (holding 0))\n", port, port);
-	ASSERT_EQ(ts_write_config(&g_multi, "/tmp/mogbus-multi-XXXXXX", config));
-	ASSERT_EQ(run_mogbus("--check", out, sizeof(out)), 1);
+	ASSERT_EQ(ts_write_config(&g_multi, "/tmp/elk-multi-XXXXXX", config));
+	ASSERT_EQ(run_elk("--check", out, sizeof(out)), 1);
 	ASSERT_EQ(strstr(out, "both listen on TCP port") != NULL);
 }

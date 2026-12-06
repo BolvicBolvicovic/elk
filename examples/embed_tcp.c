@@ -1,12 +1,12 @@
 /**
  * @file
- * @brief Embeds mogbus in a host program: one device built in code, a Modbus TCP server on a
+ * @brief Embeds elk in a host program: one device built in code, a Modbus TCP server on a
  *        free loopback port, and a raw MBAP client in the same process.
  *
- * Only "mogbus.h" is included from the library. Exit status 0 means the register read back the
+ * Only "elk.h" is included from the library. Exit status 0 means the register read back the
  * expected value.
  */
-#include "mogbus.h"
+#include "elk.h"
 #include <sys/socket.h>
 #include <arpa/inet.h>
 #include <netinet/in.h>
@@ -36,31 +36,31 @@ free_port(void)
 int
 main(void)
 {
-	mogbus_t*	ctx = NULL;
-	mogbus_device_t* dev      = NULL;
-	mogbus_server_t* server   = NULL;
-	mogbus_server_options_t options = mogbus_server_options_defaults();
-	mogbus_point_t	point     = { .space = MOGBUS_HOLDING, .address = 10, .type = MOGBUS_TYPE_U16, .value = 1234 };
+	elk_t*	ctx = NULL;
+	elk_device_t* dev      = NULL;
+	elk_server_t* server   = NULL;
+	elk_server_options_t options = elk_server_options_defaults();
+	elk_point_t	point     = { .space = ELK_HOLDING, .address = 10, .type = ELK_TYPE_U16, .value = 1234 };
 	int		client    = -1;
 	int		status    = 1;
 
-	printf("mogbus %s\n", mogbus_version());
-	if (mogbus_create(&ctx) != MOGBUS_OK)
+	printf("elk %s\n", elk_version());
+	if (elk_create(&ctx) != ELK_OK)
 	{
-		fprintf(stderr, "%s\n", mogbus_last_error(NULL));
+		fprintf(stderr, "%s\n", elk_last_error(NULL));
 		return 1;
 	}
-	if (mogbus_add_device(ctx, 1, "embedded", &dev) != MOGBUS_OK ||
-	    mogbus_device_add_point(dev, &point) != MOGBUS_OK)
+	if (elk_add_device(ctx, 1, "embedded", &dev) != ELK_OK ||
+	    elk_device_add_point(dev, &point) != ELK_OK)
 	{
-		fprintf(stderr, "device: %s\n", mogbus_last_error(ctx));
+		fprintf(stderr, "device: %s\n", elk_last_error(ctx));
 		goto done;
 	}
 
 	options.port = free_port();
-	if (mogbus_server_create(ctx, &options, &server) != MOGBUS_OK)
+	if (elk_server_create(ctx, &options, &server) != ELK_OK)
 	{
-		fprintf(stderr, "server: %s\n", mogbus_last_error(ctx));
+		fprintf(stderr, "server: %s\n", elk_last_error(ctx));
 		goto done;
 	}
 
@@ -88,7 +88,7 @@ main(void)
 		{
 			struct pollfd pfd = { .fd = client, .events = POLLIN };
 
-			if (mogbus_server_step(server, 1) != MOGBUS_STEP_CONTINUE)
+			if (elk_server_step(server, 1) != ELK_STEP_CONTINUE)
 				break;
 			if (poll(&pfd, 1, 0) > 0)
 			{
@@ -112,7 +112,7 @@ main(void)
 	{
 		double value = 0;
 
-		if (mogbus_device_get_value(dev, MOGBUS_HOLDING, 10, &value) != MOGBUS_OK || value != 1234)
+		if (elk_device_get_value(dev, ELK_HOLDING, 10, &value) != ELK_OK || value != 1234)
 			goto done;
 	}
 	puts("read holding register 10 = 1234 over TCP");
@@ -121,7 +121,7 @@ main(void)
 done:
 	if (client >= 0)
 		close(client);
-	mogbus_server_close(server);
-	mogbus_destroy(ctx);
+	elk_server_close(server);
+	elk_destroy(ctx);
 	return status;
 }

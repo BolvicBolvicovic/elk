@@ -18,7 +18,7 @@ Response:  08 | 0000 | the same data
 - Echoes the request PDU unchanged.
 - The request is at least 5 bytes with an even-length data field (an odd total PDU length); an even
   total length is exception 03.
-- `mogbus --health` uses this request to test a running server.
+- `elk --health` uses this request to test a running server.
 
 ## Errors
 

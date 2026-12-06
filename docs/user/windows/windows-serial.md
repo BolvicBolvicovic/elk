@@ -2,7 +2,7 @@
 
 Serial modes (`rtu-device`, `ascii-device`) run either in the native Windows build, which opens a COM
 port directly, or in WSL2 with a USB serial adapter attached to it. Tools that only speak COM ports
-can reach mogbus through a serial-to-TCP bridge.
+can reach elk through a serial-to-TCP bridge.
 
 Docker Desktop cannot pass Windows COM ports (or USB devices) into containers, so serial modes need
 the native build or WSL2.
@@ -42,7 +42,7 @@ sudo usermod -aG dialout $USER     # then open a new WSL shell
 ```
 
 If the device does not appear, `lsusb` shows whether the adapter arrived; the WSL kernel may lack the
-driver for it. Then point mogbus at it:
+driver for it. Then point elk at it:
 
 ```scheme
 (server
@@ -63,20 +63,20 @@ Use `(mode ascii-device)` for Modbus ASCII. The serial options are described in
 ## Windows software that only talks to a COM port
 
 Some Windows tools can only open a COM port. With the native build, a virtual null-modem pair (for
-example com0com) connects them: mogbus opens one end in `rtu-device` or `ascii-device` mode and the
-tool the other. When mogbus runs in WSL, bridge that COM port to a network connection instead:
+example com0com) connects them: elk opens one end in `rtu-device` or `ascii-device` mode and the
+tool the other. When elk runs in WSL, bridge that COM port to a network connection instead:
 
-1. Run mogbus in `rtu-tcp` (or `ascii-tcp`) mode with `(bind "0.0.0.0")`, reachable from Windows as
-   described in [Reaching mogbus from Windows](windows-networking.md).
-2. On Windows, create a virtual COM port with a third-party driver and connect it to the mogbus TCP
+1. Run elk in `rtu-tcp` (or `ascii-tcp`) mode with `(bind "0.0.0.0")`, reachable from Windows as
+   described in [Reaching elk from Windows](windows-networking.md).
+2. On Windows, create a virtual COM port with a third-party driver and connect it to the elk TCP
    port with a serial-to-TCP bridge. The open-source com0com (virtual COM port pairs) and hub4com
    (routes data between COM and TCP ports) are meant for this kind of setup, and commercial virtual
-   serial port tools do the same. mogbus does not ship or test them; their setup is described in their
+   serial port tools do the same. elk does not ship or test them; their setup is described in their
    own documentation.
 3. Point the Windows tool at the virtual COM port.
 
 The bridge carries the raw RTU or ASCII frames, which is what `rtu-tcp` and `ascii-tcp` speak, so
-mogbus needs no serial hardware. The baud rate set in the tool has no effect on the TCP link, and
+elk needs no serial hardware. The baud rate set in the tool has no effect on the TCP link, and
 timing-sensitive RTU clients may see frames split differently than on a real wire.
 
 ## See also

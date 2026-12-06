@@ -56,7 +56,7 @@ LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
 	bool			json;
 	u32			len = 0;
 	u32			small_cap;
-	mogbus_result_t		status;
+	elk_result_t		status;
 
 	if (size < 3)
 		return 0;
@@ -68,12 +68,12 @@ LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
 	size -= 3;
 
 	status = decode_frame(data, (u32)size, framing, direction, json, big, sizeof(big), &len);
-	if (status == MOGBUS_ERR_INVALID)
+	if (status == ELK_ERR_INVALID)
 		return 0;
 	FUZZ_CHECK(len < sizeof(big));
 	FUZZ_CHECK(big[len] == '\0');
 	FUZZ_CHECK(strlen(big) == len);
-	FUZZ_CHECK(status != MOGBUS_ERR_NOMEM);
+	FUZZ_CHECK(status != ELK_ERR_NOMEM);
 	if (json)
 		FUZZ_CHECK(json_balanced(big, len));
 
@@ -83,7 +83,7 @@ LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
 	FUZZ_CHECK(small[len] == '\0');
 	for (u32 i = small_cap; i < sizeof(small); i++)
 		FUZZ_CHECK((u8)small[i] == 0xA5);
-	if (status != MOGBUS_ERR_NOMEM)
-		FUZZ_CHECK(status == MOGBUS_OK || status == MOGBUS_ERR_FRAME);
+	if (status != ELK_ERR_NOMEM)
+		FUZZ_CHECK(status == ELK_OK || status == ELK_ERR_FRAME);
 	return 0;
 }

@@ -1,7 +1,7 @@
 # Config file format
 
 A config file describes the simulator: which transport and server options to use, and which devices
-exist. Save it with any name, for example `my-device.scm`, and run `./mogbus my-device.scm`. To start
+exist. Save it with any name, for example `my-device.scm`, and run `./elk my-device.scm`. To start
 from a register map you already have (CSV or pymodbus), see [importing a register map](../import/import-overview.md).
 
 ## The format in one minute
@@ -28,14 +28,14 @@ produce an error message.
 
 ```scheme
 (server ...)    ; optional; several, each with (id "NAME"), run together
-(remote ...)    ; optional; PLCs mogbus is the master of, up to 8
+(remote ...)    ; optional; PLCs elk is the master of, up to 8
 
 (device ...)    ; one or more
 (device ...)
 ```
 
 Anything else at the top level is rejected with `unknown top-level form`: only `(server ...)`, `(remote ...)`,
-`(define-action ...)` and `(device ...)` are allowed there. `mogbus --check FILE` reads the file, reports the first problem
+`(define-action ...)` and `(device ...)` are allowed there. `elk --check FILE` reads the file, reports the first problem
 and exits. Messages say what is wrong and show the entry; every entry page lists its own messages
 under Errors, and the [error index](errors.md) lists them all.
 

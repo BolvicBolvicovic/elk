@@ -29,10 +29,10 @@ server_open_rs485(server_t* server, const server_options_t* options)
 	return false;
 }
 
-static mogbus_result_t
+static elk_result_t
 server_open(server_t* server, const server_options_t* options)
 {
-	mogbus_result_t rc = MOGBUS_OK;
+	elk_result_t rc = ELK_OK;
 	int fd = options->fd;
 
 	memset(server, 0, sizeof(*server));
@@ -43,11 +43,11 @@ server_open(server_t* server, const server_options_t* options)
 	server->fd       = -1;
 	server->slave_fd = -1;
 	/* The endpoint opens first so a port clash fails start-up like a transport listener. */
-	if (net_obs_init(&server->obs, mogbus_mode_name(options->mode), options->devices,
+	if (net_obs_init(&server->obs, elk_mode_name(options->mode), options->devices,
 			 options->device_count, options->http_bind_address, options->http_port) != 0)
 	{
 		net_obs_close(&server->obs);
-		return MOGBUS_ERR_LISTEN;
+		return ELK_ERR_LISTEN;
 	}
 	if ((options->http_control || options->http_ui) && options->http_bind_address)
 	{
@@ -64,7 +64,7 @@ server_open(server_t* server, const server_options_t* options)
 
 	switch (options->mode)
 	{
-	case MOGBUS_MODE_TCP:
+	case ELK_MODE_TCP:
 	{
 		tcp_server_options_t o = {
 			.bind_address             = options->bind_address,
@@ -81,7 +81,7 @@ server_open(server_t* server, const server_options_t* options)
 
 		rc = tcp_server_init(&server->tcp, &o);
 	} break;
-	case MOGBUS_MODE_UDP:
+	case ELK_MODE_UDP:
 	{
 		udp_server_options_t o = {
 			.bind_address = options->bind_address,
@@ -94,7 +94,7 @@ server_open(server_t* server, const server_options_t* options)
 
 		rc = udp_server_init(&server->udp, &o);
 	} break;
-	case MOGBUS_MODE_ASCII_UDP:
+	case ELK_MODE_ASCII_UDP:
 	{
 		ascii_udp_server_options_t o = {
 			.bind_address = options->bind_address,
@@ -107,7 +107,7 @@ server_open(server_t* server, const server_options_t* options)
 
 		rc = ascii_udp_server_init(&server->ascii_udp, &o);
 	} break;
-	case MOGBUS_MODE_RTU_UDP:
+	case ELK_MODE_RTU_UDP:
 	{
 		rtu_udp_server_options_t o = {
 			.bind_address      = options->bind_address,
@@ -121,7 +121,7 @@ server_open(server_t* server, const server_options_t* options)
 
 		rc = rtu_udp_server_init(&server->rtu_udp, &o);
 	} break;
-	case MOGBUS_MODE_RTU_TCP:
+	case ELK_MODE_RTU_TCP:
 	{
 		rtu_tcp_server_options_t o = {
 			.bind_address      = options->bind_address,
@@ -138,7 +138,7 @@ server_open(server_t* server, const server_options_t* options)
 
 		rc = rtu_tcp_server_init(&server->rtu_tcp, &o);
 	} break;
-	case MOGBUS_MODE_ASCII_TCP:
+	case ELK_MODE_ASCII_TCP:
 	{
 		ascii_tcp_server_options_t o = {
 			.bind_address    = options->bind_address,
@@ -152,9 +152,9 @@ server_open(server_t* server, const server_options_t* options)
 
 		rc = ascii_tcp_server_init(&server->ascii_tcp, &o);
 	} break;
-	case MOGBUS_MODE_RTU_PTY:
-	case MOGBUS_MODE_RTU_DEVICE:
-	case MOGBUS_MODE_RTU_FD:
+	case ELK_MODE_RTU_PTY:
+	case ELK_MODE_RTU_DEVICE:
+	case ELK_MODE_RTU_FD:
 	{
 		rtu_server_options_t o = {
 			.seed              = options->seed,
@@ -170,23 +170,23 @@ server_open(server_t* server, const server_options_t* options)
 			.obs               = &server->obs,
 		};
 
-		if (options->mode != MOGBUS_MODE_RTU_FD)
+		if (options->mode != ELK_MODE_RTU_FD)
 		{
-			fd = os_serial_open(options->mode == MOGBUS_MODE_RTU_PTY, "RTU",
+			fd = os_serial_open(options->mode == ELK_MODE_RTU_PTY, "RTU",
 					    options->path, options->baud, 8, options->parity,
 					    options->stop_bits, &server->slave_fd,
 					    server->pty_name, sizeof(server->pty_name));
 			if (fd < 0)
-				return MOGBUS_ERR_SERIAL;
+				return ELK_ERR_SERIAL;
 			server->fd = fd;
-			if (options->mode == MOGBUS_MODE_RTU_DEVICE &&
+			if (options->mode == ELK_MODE_RTU_DEVICE &&
 			    !server_open_rs485(server, options))
-				return MOGBUS_ERR_SERIAL;
+				return ELK_ERR_SERIAL;
 			/* PTY master/slave have no real UART baud; only auto-detect on real tty devices. */
-			if (o.baud == 0 && options->mode == MOGBUS_MODE_RTU_DEVICE)
+			if (o.baud == 0 && options->mode == ELK_MODE_RTU_DEVICE)
 				o.baud = os_serial_baud(fd);
 			if (o.char_timing &&
-			    options->mode == MOGBUS_MODE_RTU_DEVICE &&
+			    options->mode == ELK_MODE_RTU_DEVICE &&
 			    !os_serial_low_latency(fd))
 				LOG_WARN("RTU: no low-latency mode on %s; characters are dated as late as the driver delivers them",
 					 options->path);
@@ -194,20 +194,20 @@ server_open(server_t* server, const server_options_t* options)
 		else if (!os_serial_fd_supported())
 		{
 			fprintf(stderr, "RTU fd mode is not supported on this platform\n");
-			return MOGBUS_ERR_UNSUPPORTED;
+			return ELK_ERR_UNSUPPORTED;
 		}
 		if (o.char_timing &&
 		    o.baud == 0)
 		{
 			fprintf(stderr, "RTU: character timing needs a known baud rate\n");
-			return MOGBUS_ERR_INVALID;
+			return ELK_ERR_INVALID;
 		}
 		o.fd = fd;
 		rc = rtu_server_init(&server->rtu, &o);
 	} break;
-	case MOGBUS_MODE_ASCII_PTY:
-	case MOGBUS_MODE_ASCII_DEVICE:
-	case MOGBUS_MODE_ASCII_FD:
+	case ELK_MODE_ASCII_PTY:
+	case ELK_MODE_ASCII_DEVICE:
+	case ELK_MODE_ASCII_FD:
 	{
 		ascii_server_options_t o = {
 			.seed         = options->seed,
@@ -219,43 +219,43 @@ server_open(server_t* server, const server_options_t* options)
 			.obs          = &server->obs,
 		};
 
-		if (options->mode != MOGBUS_MODE_ASCII_FD)
+		if (options->mode != ELK_MODE_ASCII_FD)
 		{
 			/* Baud sets only the serial line speed here; it never affects ASCII framing. */
-			fd = os_serial_open(options->mode == MOGBUS_MODE_ASCII_PTY, "ASCII",
+			fd = os_serial_open(options->mode == ELK_MODE_ASCII_PTY, "ASCII",
 					    options->path, options->baud, options->data_bits,
 					    options->parity, options->stop_bits, &server->slave_fd,
 					    server->pty_name, sizeof(server->pty_name));
 			if (fd < 0)
-				return MOGBUS_ERR_SERIAL;
+				return ELK_ERR_SERIAL;
 			server->fd = fd;
-			if (options->mode == MOGBUS_MODE_ASCII_DEVICE &&
+			if (options->mode == ELK_MODE_ASCII_DEVICE &&
 			    !server_open_rs485(server, options))
-				return MOGBUS_ERR_SERIAL;
-			if (o.baud == 0 && options->mode == MOGBUS_MODE_ASCII_DEVICE)
+				return ELK_ERR_SERIAL;
+			if (o.baud == 0 && options->mode == ELK_MODE_ASCII_DEVICE)
 				o.baud = os_serial_baud(fd);
 		}
 		else if (!os_serial_fd_supported())
 		{
 			fprintf(stderr, "ASCII fd mode is not supported on this platform\n");
-			return MOGBUS_ERR_UNSUPPORTED;
+			return ELK_ERR_UNSUPPORTED;
 		}
 		o.fd = fd;
 		rc = ascii_server_init(&server->ascii, &o);
 	} break;
 	default: { INVALID_CODE_PATH; } break;
 	}
-	if (rc != MOGBUS_OK)
+	if (rc != ELK_OK)
 		server_close(server);
 	else
 		server->obs.ready = true;
 	return rc;
 }
 
-mogbus_result_t
+elk_result_t
 server_init(server_t* server, const server_options_t* options)
 {
-	mogbus_result_t rc = server_open(server, options);
+	elk_result_t rc = server_open(server, options);
 
 	log_set_prefix(NULL);
 	return rc;
@@ -266,19 +266,19 @@ step_transport(server_t* server, s32 max_wait_ms)
 {
 	switch (server->mode)
 	{
-	case MOGBUS_MODE_TCP: { return tcp_server_step(&server->tcp, max_wait_ms); } break;
-	case MOGBUS_MODE_UDP: { return udp_server_step(&server->udp, max_wait_ms); } break;
-	case MOGBUS_MODE_ASCII_UDP: { return ascii_udp_server_step(&server->ascii_udp, max_wait_ms); } break;
-	case MOGBUS_MODE_RTU_UDP: { return rtu_udp_server_step(&server->rtu_udp, max_wait_ms); } break;
-	case MOGBUS_MODE_RTU_TCP: { return rtu_tcp_server_step(&server->rtu_tcp, max_wait_ms); } break;
-	case MOGBUS_MODE_ASCII_TCP: { return ascii_tcp_server_step(&server->ascii_tcp, max_wait_ms); } break;
-	case MOGBUS_MODE_RTU_PTY:
-	case MOGBUS_MODE_RTU_DEVICE:
-	case MOGBUS_MODE_RTU_FD: { return rtu_server_step(&server->rtu, max_wait_ms); } break;
-	case MOGBUS_MODE_ASCII_PTY:
-	case MOGBUS_MODE_ASCII_DEVICE:
-	case MOGBUS_MODE_ASCII_FD: { return ascii_server_step(&server->ascii, max_wait_ms); } break;
-	default: { return MOGBUS_STEP_ERROR; } break;
+	case ELK_MODE_TCP: { return tcp_server_step(&server->tcp, max_wait_ms); } break;
+	case ELK_MODE_UDP: { return udp_server_step(&server->udp, max_wait_ms); } break;
+	case ELK_MODE_ASCII_UDP: { return ascii_udp_server_step(&server->ascii_udp, max_wait_ms); } break;
+	case ELK_MODE_RTU_UDP: { return rtu_udp_server_step(&server->rtu_udp, max_wait_ms); } break;
+	case ELK_MODE_RTU_TCP: { return rtu_tcp_server_step(&server->rtu_tcp, max_wait_ms); } break;
+	case ELK_MODE_ASCII_TCP: { return ascii_tcp_server_step(&server->ascii_tcp, max_wait_ms); } break;
+	case ELK_MODE_RTU_PTY:
+	case ELK_MODE_RTU_DEVICE:
+	case ELK_MODE_RTU_FD: { return rtu_server_step(&server->rtu, max_wait_ms); } break;
+	case ELK_MODE_ASCII_PTY:
+	case ELK_MODE_ASCII_DEVICE:
+	case ELK_MODE_ASCII_FD: { return ascii_server_step(&server->ascii, max_wait_ms); } break;
+	default: { return ELK_STEP_ERROR; } break;
 	}
 }
 
@@ -297,7 +297,7 @@ s32
 server_group_step(server_t** servers, u32 count, net_poll_group_t* group, s32 max_wait_ms)
 {
 	u32	live   = 0;
-	s32	result = MOGBUS_STEP_CONTINUE;
+	s32	result = ELK_STEP_CONTINUE;
 	int	timeout;
 	int	rc;
 
@@ -314,13 +314,13 @@ server_group_step(server_t** servers, u32 count, net_poll_group_t* group, s32 ma
 		s->obs.group = group;
 		switch (server_step(s, max_wait_ms))
 		{
-		case MOGBUS_STEP_DONE: { s->done = true; } break;
-		case MOGBUS_STEP_ERROR: { result = MOGBUS_STEP_ERROR; } break;
+		case ELK_STEP_DONE: { s->done = true; } break;
+		case ELK_STEP_ERROR: { result = ELK_STEP_ERROR; } break;
 		default: { live++; } break;
 		}
 	}
 	if (live > 0 &&
-	    result == MOGBUS_STEP_CONTINUE)
+	    result == ELK_STEP_CONTINUE)
 	{
 		timeout = group->timeout_ms < 0 ? 1000 : group->timeout_ms;
 		if (max_wait_ms >= 0 &&
@@ -335,7 +335,7 @@ server_group_step(server_t** servers, u32 count, net_poll_group_t* group, s32 ma
 		    !os_interrupted())
 		{
 			LOG_WARN("poll failed: %s", os_last_error_text());
-			result = MOGBUS_STEP_ERROR;
+			result = ELK_STEP_ERROR;
 		}
 		else if (rc >= 0)
 		{
@@ -351,8 +351,8 @@ server_group_step(server_t** servers, u32 count, net_poll_group_t* group, s32 ma
 					continue;
 				switch (server_step(s, 0))
 				{
-				case MOGBUS_STEP_DONE: { s->done = true; } break;
-				case MOGBUS_STEP_ERROR: { result = MOGBUS_STEP_ERROR; } break;
+				case ELK_STEP_DONE: { s->done = true; } break;
+				case ELK_STEP_ERROR: { result = ELK_STEP_ERROR; } break;
 				default: { live++; } break;
 				}
 			}
@@ -363,15 +363,15 @@ server_group_step(server_t** servers, u32 count, net_poll_group_t* group, s32 ma
 		if (servers[i])
 			servers[i]->obs.group = NULL;
 	}
-	if (result == MOGBUS_STEP_ERROR)
+	if (result == ELK_STEP_ERROR)
 		return result;
 	for (u32 i = 0; i < count; i++)
 	{
 		if (servers[i] &&
 		    !servers[i]->done)
-			return MOGBUS_STEP_CONTINUE;
+			return ELK_STEP_CONTINUE;
 	}
-	return MOGBUS_STEP_DONE;
+	return ELK_STEP_DONE;
 }
 
 void
@@ -380,18 +380,18 @@ server_stop(server_t* server)
 	server->obs.ready = false;
 	switch (server->mode)
 	{
-	case MOGBUS_MODE_TCP: { tcp_server_stop(&server->tcp); } break;
-	case MOGBUS_MODE_UDP: { udp_server_stop(&server->udp); } break;
-	case MOGBUS_MODE_ASCII_UDP: { ascii_udp_server_stop(&server->ascii_udp); } break;
-	case MOGBUS_MODE_RTU_UDP: { rtu_udp_server_stop(&server->rtu_udp); } break;
-	case MOGBUS_MODE_RTU_TCP: { rtu_tcp_server_stop(&server->rtu_tcp); } break;
-	case MOGBUS_MODE_ASCII_TCP: { ascii_tcp_server_stop(&server->ascii_tcp); } break;
-	case MOGBUS_MODE_RTU_PTY:
-	case MOGBUS_MODE_RTU_DEVICE:
-	case MOGBUS_MODE_RTU_FD: { rtu_server_stop(&server->rtu); } break;
-	case MOGBUS_MODE_ASCII_PTY:
-	case MOGBUS_MODE_ASCII_DEVICE:
-	case MOGBUS_MODE_ASCII_FD: { ascii_server_stop(&server->ascii); } break;
+	case ELK_MODE_TCP: { tcp_server_stop(&server->tcp); } break;
+	case ELK_MODE_UDP: { udp_server_stop(&server->udp); } break;
+	case ELK_MODE_ASCII_UDP: { ascii_udp_server_stop(&server->ascii_udp); } break;
+	case ELK_MODE_RTU_UDP: { rtu_udp_server_stop(&server->rtu_udp); } break;
+	case ELK_MODE_RTU_TCP: { rtu_tcp_server_stop(&server->rtu_tcp); } break;
+	case ELK_MODE_ASCII_TCP: { ascii_tcp_server_stop(&server->ascii_tcp); } break;
+	case ELK_MODE_RTU_PTY:
+	case ELK_MODE_RTU_DEVICE:
+	case ELK_MODE_RTU_FD: { rtu_server_stop(&server->rtu); } break;
+	case ELK_MODE_ASCII_PTY:
+	case ELK_MODE_ASCII_DEVICE:
+	case ELK_MODE_ASCII_FD: { ascii_server_stop(&server->ascii); } break;
 	default: { INVALID_CODE_PATH; } break;
 	}
 }
@@ -402,18 +402,18 @@ server_close(server_t* server)
 	log_set_prefix(server->id);
 	switch (server->mode)
 	{
-	case MOGBUS_MODE_TCP: { tcp_server_close(&server->tcp); } break;
-	case MOGBUS_MODE_UDP: { udp_server_close(&server->udp); } break;
-	case MOGBUS_MODE_ASCII_UDP: { ascii_udp_server_close(&server->ascii_udp); } break;
-	case MOGBUS_MODE_RTU_UDP: { rtu_udp_server_close(&server->rtu_udp); } break;
-	case MOGBUS_MODE_RTU_TCP: { rtu_tcp_server_close(&server->rtu_tcp); } break;
-	case MOGBUS_MODE_ASCII_TCP: { ascii_tcp_server_close(&server->ascii_tcp); } break;
-	case MOGBUS_MODE_RTU_PTY:
-	case MOGBUS_MODE_RTU_DEVICE:
-	case MOGBUS_MODE_RTU_FD: { rtu_server_close(&server->rtu); } break;
-	case MOGBUS_MODE_ASCII_PTY:
-	case MOGBUS_MODE_ASCII_DEVICE:
-	case MOGBUS_MODE_ASCII_FD: { ascii_server_close(&server->ascii); } break;
+	case ELK_MODE_TCP: { tcp_server_close(&server->tcp); } break;
+	case ELK_MODE_UDP: { udp_server_close(&server->udp); } break;
+	case ELK_MODE_ASCII_UDP: { ascii_udp_server_close(&server->ascii_udp); } break;
+	case ELK_MODE_RTU_UDP: { rtu_udp_server_close(&server->rtu_udp); } break;
+	case ELK_MODE_RTU_TCP: { rtu_tcp_server_close(&server->rtu_tcp); } break;
+	case ELK_MODE_ASCII_TCP: { ascii_tcp_server_close(&server->ascii_tcp); } break;
+	case ELK_MODE_RTU_PTY:
+	case ELK_MODE_RTU_DEVICE:
+	case ELK_MODE_RTU_FD: { rtu_server_close(&server->rtu); } break;
+	case ELK_MODE_ASCII_PTY:
+	case ELK_MODE_ASCII_DEVICE:
+	case ELK_MODE_ASCII_FD: { ascii_server_close(&server->ascii); } break;
 	default: { INVALID_CODE_PATH; } break;
 	}
 	net_obs_close(&server->obs);
@@ -432,23 +432,23 @@ server_pty_name(const server_t* server)
 	return server->slave_fd >= 0 ? server->pty_name : NULL;
 }
 
-mogbus_result_t
+elk_result_t
 server_serve(server_t* server)
 {
 	s32 rc;
 
-	while ((rc = server_step(server, -1)) == MOGBUS_STEP_CONTINUE)
+	while ((rc = server_step(server, -1)) == ELK_STEP_CONTINUE)
 		;
 	server_close(server);
-	return rc == MOGBUS_STEP_ERROR ? MOGBUS_ERR_IO : MOGBUS_OK;
+	return rc == ELK_STEP_ERROR ? ELK_ERR_IO : ELK_OK;
 }
 
-mogbus_result_t
+elk_result_t
 server_run(server_t* server, const server_options_t* options)
 {
-	mogbus_result_t rc = server_init(server, options);
+	elk_result_t rc = server_init(server, options);
 
-	return rc != MOGBUS_OK ? rc : server_serve(server);
+	return rc != ELK_OK ? rc : server_serve(server);
 }
 
 bool

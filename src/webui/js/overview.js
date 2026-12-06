@@ -21,10 +21,10 @@ const overview = (function (dom, api, session, graph) {
   function plural(n, word) { return n + " " + word + (n === 1 ? "" : "s"); }
 
   function draw(devices, remotes, metrics) {
-    var info = samples(metrics, "mogbus_info")[0];
+    var info = samples(metrics, "elk_info")[0];
     var transport = info ? (/transport="([^"]*)"/.exec(info.labels) || [])[1] : "";
-    var connections = sum(metrics, "mogbus_connections_active");
-    var requests = sum(metrics, "mogbus_responses_total");
+    var connections = sum(metrics, "elk_connections_active");
+    var requests = sum(metrics, "elk_responses_total");
     var units = devices.map(function (d) { return "device:" + d.unit; });
     var server = { id: "server", kind: "server", title: "this server", links: units, count: requests,
                    lines: [{ text: transport || "server", cls: "mono" },
@@ -35,7 +35,7 @@ const overview = (function (dom, api, session, graph) {
       { title: "Clients", cards: clients },
       { title: "Servers", cards: [server] },
       { title: "Devices", cards: devices.map(function (d) {
-        var reqs = samples(metrics, "mogbus_device_requests_total").filter(function (s) { return s.labels === "{unit=\"" + d.unit + "\"}"; })[0];
+        var reqs = samples(metrics, "elk_device_requests_total").filter(function (s) { return s.labels === "{unit=\"" + d.unit + "\"}"; })[0];
         var open = dom.el("button", "open", "link graph-open");
         open.type = "button";
         open.setAttribute("aria-label", "Open " + d.name);

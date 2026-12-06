@@ -2,9 +2,9 @@
 
 Usage: completions.py OUT
 
-- C: the declarations and Doxygen briefs of include/mogbus.h (functions, types, enum constants,
+- C: the declarations and Doxygen briefs of include/elk.h (functions, types, enum constants,
   struct fields).
-- Python: the public classes, methods and functions of python/mogbus/core.py and their briefs.
+- Python: the public classes, methods and functions of python/elk/core.py and their briefs.
 - Scheme: the config reference entries listed in docs/site.json: key, summary, syntax line, the
   forms it is valid in and its page on the docs site.
 """
@@ -24,16 +24,16 @@ def brief(comment):
 
 def c_items(header):
     items = []
-    for m in re.finditer(r"/\*\*((?:(?!\*/).)*)\*/\s*MOGBUS_API\s+([^;]*?)\b(mogbus_\w+)\s*\(([^;]*?)\);", header, re.S):
+    for m in re.finditer(r"/\*\*((?:(?!\*/).)*)\*/\s*ELK_API\s+([^;]*?)\b(elk_\w+)\s*\(([^;]*?)\);", header, re.S):
         ret, name, params = " ".join(m.group(2).split()), m.group(3), " ".join(m.group(4).split())
         items.append({"label": name, "type": "function", "detail": f"{ret} {name}({params})",
                       "info": brief(m.group(1)), "params": params})
-    for m in re.finditer(r"/\*\*((?:(?!\*/).)*)\*/\s*(?:struct|enum|union)\s+(mogbus_\w+_t)\b", header, re.S):
+    for m in re.finditer(r"/\*\*((?:(?!\*/).)*)\*/\s*(?:struct|enum|union)\s+(elk_\w+_t)\b", header, re.S):
         items.append({"label": m.group(2), "type": "type", "info": brief(m.group(1))})
-    for m in re.finditer(r"enum\s+(mogbus_\w+_t)\s*\{(.*?)\};", header, re.S):
-        for c in re.finditer(r"^\s*(MOGBUS_[A-Z0-9_]+)\b[^\n]*?(?:/\*\*<\s*(.*?)\s*\*/)?\s*$", m.group(2), re.M):
+    for m in re.finditer(r"enum\s+(elk_\w+_t)\s*\{(.*?)\};", header, re.S):
+        for c in re.finditer(r"^\s*(ELK_[A-Z0-9_]+)\b[^\n]*?(?:/\*\*<\s*(.*?)\s*\*/)?\s*$", m.group(2), re.M):
             items.append({"label": c.group(1), "type": "constant", "detail": m.group(1), "info": c.group(2) or ""})
-    for m in re.finditer(r"^struct\s+(mogbus_\w+_t)\s*\{(.*?)^\};", header, re.S | re.M):
+    for m in re.finditer(r"^struct\s+(elk_\w+_t)\s*\{(.*?)^\};", header, re.S | re.M):
         for f in re.finditer(r"^\t+[^\t/{}][^;\n]*?[\s*](\w+)(?:\[[^\]]*\])?;\s*(?:/\*\*<\s*(.*?)\s*\*/)?", m.group(2), re.M):
             items.append({"label": f.group(1), "type": "property", "detail": m.group(1), "info": f.group(2) or ""})
     return items
@@ -115,8 +115,8 @@ def scheme_items(manifest):
 
 out = sys.argv[1]
 data = {
-    "c": c_items(pathlib.Path("include/mogbus.h").read_text()),
-    "python": py_items(pathlib.Path("python/mogbus/core.py").read_text()),
+    "c": c_items(pathlib.Path("include/elk.h").read_text()),
+    "python": py_items(pathlib.Path("python/elk/core.py").read_text()),
     "scheme": scheme_items(json.loads(pathlib.Path("docs/site.json").read_text())),
 }
 pathlib.Path(out).write_text(json.dumps(data, sort_keys=True, separators=(",", ":")))

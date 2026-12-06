@@ -1,10 +1,10 @@
 /**
  * @file
- * @brief mogbus: a Modbus device simulator configured with a Scheme file.
+ * @brief elk: a Modbus device simulator configured with a Scheme file.
  *
- * A pure client of the public library API (mogbus.h); nothing here touches an internal module.
+ * A pure client of the public library API (elk.h); nothing here touches an internal module.
  */
-#include "mogbus.h"
+#include "elk.h"
 #include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -15,8 +15,8 @@
 typedef enum check_t check_t;
 typedef struct cli_t cli_t;
 
-/** @brief The context SIGINT/SIGTERM stop (see mogbus_stop_context_on_signals()). */
-static mogbus_t* volatile	g_ctx;
+/** @brief The context SIGINT/SIGTERM stop (see elk_stop_context_on_signals()). */
+static elk_t* volatile	g_ctx;
 
 /** @brief What --check does. */
 enum check_t
@@ -43,8 +43,8 @@ struct cli_t
 	bool		decode;		/* --decode: the positional arguments are frames */
 	bool		framing_set;
 	bool		direction_set;
-	mogbus_framing_t	framing;
-	mogbus_direction_t	direction;
+	elk_framing_t	framing;
+	elk_direction_t	direction;
 	size_t		frame_count;
 	const char*	frames[MAX_FRAME_ARGS];
 };
@@ -52,10 +52,10 @@ struct cli_t
 static inline void
 print_usage(void)
 {
-	puts("mogbus - Modbus TCP/UDP/RTU/ASCII device simulator\n"
+	puts("elk - Modbus TCP/UDP/RTU/ASCII device simulator\n"
 	     "\n"
-	     "Usage: mogbus [options] CONFIG.scm\n"
-	     "       mogbus --decode [--framing F] [--direction D] [HEX...]\n"
+	     "Usage: elk [options] CONFIG.scm\n"
+	     "       elk --decode [--framing F] [--direction D] [HEX...]\n"
 	     "\n"
 	     "Options:\n"
 	     "  -c, --check[=verbose]\n"
@@ -108,7 +108,7 @@ print_usage(void)
 	     "Modbus TCP may be TLS-wrapped with (server (mode tcp) (tls ...)); it then\n"
 	     "defaults to port 802 unless (port N) is given, and requires OpenSSL at build time.\n"
 	     "\n"
-	     "Try:  mogbus profiles/minimal.scm\n"
+	     "Try:  elk profiles/minimal.scm\n"
 	     "Docs: README.md and docs/user/");
 }
 
@@ -227,9 +227,9 @@ parse_args(int argc, char** argv, cli_t* cli)
 				fprintf(stderr, "--framing needs auto, mbap, rtu or ascii\n");
 				return false;
 			}
-			cli->framing     = strcmp(value, "mbap") == 0 ? MOGBUS_FRAMING_MBAP :
-					   strcmp(value, "rtu") == 0 ? MOGBUS_FRAMING_RTU :
-					   strcmp(value, "ascii") == 0 ? MOGBUS_FRAMING_ASCII : MOGBUS_FRAMING_AUTO;
+			cli->framing     = strcmp(value, "mbap") == 0 ? ELK_FRAMING_MBAP :
+					   strcmp(value, "rtu") == 0 ? ELK_FRAMING_RTU :
+					   strcmp(value, "ascii") == 0 ? ELK_FRAMING_ASCII : ELK_FRAMING_AUTO;
 			cli->framing_set = true;
 			i++;
 		}
@@ -242,9 +242,9 @@ parse_args(int argc, char** argv, cli_t* cli)
 				fprintf(stderr, "--direction needs auto, request or response\n");
 				return false;
 			}
-			cli->direction     = strcmp(value, "request") == 0 ? MOGBUS_DIRECTION_REQUEST :
-					     strcmp(value, "response") == 0 ? MOGBUS_DIRECTION_RESPONSE :
-					     MOGBUS_DIRECTION_AUTO;
+			cli->direction     = strcmp(value, "request") == 0 ? ELK_DIRECTION_REQUEST :
+					     strcmp(value, "response") == 0 ? ELK_DIRECTION_RESPONSE :
+					     ELK_DIRECTION_AUTO;
 			cli->direction_set = true;
 			i++;
 		}
@@ -280,23 +280,23 @@ parse_args(int argc, char** argv, cli_t* cli)
 	return true;
 }
 
-static const char* const FAULT_NAMES[MOGBUS_FAULT_KIND_COUNT] = {
-	[MOGBUS_FAULT_DELAY]             = "delay",
-	[MOGBUS_FAULT_DROP]              = "drop",
-	[MOGBUS_FAULT_EXCEPTION]         = "exception",
-	[MOGBUS_FAULT_CORRUPT]           = "corrupt",
-	[MOGBUS_FAULT_DISCONNECT]        = "disconnect",
-	[MOGBUS_FAULT_RESTART]           = "restart",
-	[MOGBUS_FAULT_SENSOR_DISCONNECT] = "sensor-disconnect",
+static const char* const FAULT_NAMES[ELK_FAULT_KIND_COUNT] = {
+	[ELK_FAULT_DELAY]             = "delay",
+	[ELK_FAULT_DROP]              = "drop",
+	[ELK_FAULT_EXCEPTION]         = "exception",
+	[ELK_FAULT_CORRUPT]           = "corrupt",
+	[ELK_FAULT_DISCONNECT]        = "disconnect",
+	[ELK_FAULT_RESTART]           = "restart",
+	[ELK_FAULT_SENSOR_DISCONNECT] = "sensor-disconnect",
 };
 
 static const char*
-fault_text(const mogbus_device_info_t* info, char* buf, size_t size)
+fault_text(const elk_device_info_t* info, char* buf, size_t size)
 {
 	size_t used = 0;
 
 	buf[0] = '\0';
-	for (mogbus_fault_kind_t kind = 0; kind < MOGBUS_FAULT_KIND_COUNT; kind++)
+	for (elk_fault_kind_t kind = 0; kind < ELK_FAULT_KIND_COUNT; kind++)
 	{
 		const char*	trigger = "by schedule";
 		char		percent[40];
@@ -312,11 +312,11 @@ fault_text(const mogbus_device_info_t* info, char* buf, size_t size)
 		}
 		switch (kind)
 		{
-		case MOGBUS_FAULT_DELAY:
+		case ELK_FAULT_DELAY:
 		{
 			snprintf(part, sizeof(part), "delay %s by %u ms", trigger, info->faults[kind].delay_ms);
 		} break;
-		case MOGBUS_FAULT_EXCEPTION:
+		case ELK_FAULT_EXCEPTION:
 		{
 			snprintf(part, sizeof(part), "exception %u on %s", info->faults[kind].code, trigger);
 		} break;
@@ -331,20 +331,20 @@ fault_text(const mogbus_device_info_t* info, char* buf, size_t size)
 	return used == 0 ? "none" : buf;
 }
 
-static const char* const SPACE_NAMES[MOGBUS_SPACE_COUNT] = {
-	[MOGBUS_COIL]     = "coil",
-	[MOGBUS_DISCRETE] = "discrete",
-	[MOGBUS_INPUT]    = "input",
-	[MOGBUS_HOLDING]  = "holding",
+static const char* const SPACE_NAMES[ELK_SPACE_COUNT] = {
+	[ELK_COIL]     = "coil",
+	[ELK_DISCRETE] = "discrete",
+	[ELK_INPUT]    = "input",
+	[ELK_HOLDING]  = "holding",
 };
 
 static inline void
-print_rtu_timing(const mogbus_server_options_t* options)
+print_rtu_timing(const elk_server_options_t* options)
 {
 	uint32_t	t35_us;
 	uint32_t	gap_ms;
 
-	mogbus_rtu_timing(options->baud, 0, &t35_us, &gap_ms);
+	elk_rtu_timing(options->baud, 0, &t35_us, &gap_ms);
 	if (options->frame_gap_ms > 0)
 		printf(", frame-gap %u ms (override)", options->frame_gap_ms);
 	else if (options->baud > 0)
@@ -364,37 +364,37 @@ print_url(const char* prefix, const char* host, uint16_t port)
 
 /** @brief True if the server with this id (NULL: a server without id) serves the device. */
 static inline bool
-serves(const mogbus_device_t* dev, const char* id)
+serves(const elk_device_t* dev, const char* id)
 {
 	if (!id)
-		return mogbus_device_server_at(dev, 0) == NULL;
-	for (size_t i = 0; mogbus_device_server_at(dev, i); i++)
+		return elk_device_server_at(dev, 0) == NULL;
+	for (size_t i = 0; elk_device_server_at(dev, i); i++)
 	{
-		if (strcmp(mogbus_device_server_at(dev, i), id) == 0)
+		if (strcmp(elk_device_server_at(dev, i), id) == 0)
 			return true;
 	}
 	return false;
 }
 
 static void
-print_summary(mogbus_t* ctx, const mogbus_server_options_t* options)
+print_summary(elk_t* ctx, const elk_server_options_t* options)
 {
 	char		fault[512];
 	const char*	serial_path = "pty";
 	size_t		count       = 0;
 
-	for (size_t i = 0; i < mogbus_device_count(ctx); i++)
-		count += serves(mogbus_device_at(ctx, i), options->id);
+	for (size_t i = 0; i < elk_device_count(ctx); i++)
+		count += serves(elk_device_at(ctx, i), options->id);
 	if (options->id)
 		printf("[%s] ", options->id);
 
-	if (options->mode == MOGBUS_MODE_RTU_DEVICE ||
-	    options->mode == MOGBUS_MODE_ASCII_DEVICE)
+	if (options->mode == ELK_MODE_RTU_DEVICE ||
+	    options->mode == ELK_MODE_ASCII_DEVICE)
 		serial_path = options->path;
 
 	switch (options->mode)
 	{
-	case MOGBUS_MODE_RTU_TCP:
+	case ELK_MODE_RTU_TCP:
 	{
 		printf("%zu device%s, RTU-over-TCP %s:%u",
 		       count, count == 1 ? "" : "s", options->bind_address, options->port);
@@ -403,17 +403,17 @@ print_summary(mogbus_t* ctx, const mogbus_server_options_t* options)
 			printf(", broadcast-execute on");
 		putchar('\n');
 	} break;
-	case MOGBUS_MODE_UDP:
+	case ELK_MODE_UDP:
 	{
 		printf("%zu device%s, UDP %s:%u\n",
 		       count, count == 1 ? "" : "s", options->bind_address, options->port);
 	} break;
-	case MOGBUS_MODE_ASCII_UDP:
+	case ELK_MODE_ASCII_UDP:
 	{
 		printf("%zu device%s, ASCII-over-UDP %s:%u\n",
 		       count, count == 1 ? "" : "s", options->bind_address, options->port);
 	} break;
-	case MOGBUS_MODE_RTU_UDP:
+	case ELK_MODE_RTU_UDP:
 	{
 		printf("%zu device%s, RTU-over-UDP %s:%u", count, count == 1 ? "" : "s",
 		       options->bind_address, options->port);
@@ -421,18 +421,18 @@ print_summary(mogbus_t* ctx, const mogbus_server_options_t* options)
 			printf(", broadcast-execute on");
 		putchar('\n');
 	} break;
-	case MOGBUS_MODE_ASCII_TCP:
+	case ELK_MODE_ASCII_TCP:
 	{
 		printf("%zu device%s, ASCII-over-TCP %s:%u\n",
 		       count, count == 1 ? "" : "s", options->bind_address, options->port);
 	} break;
-	case MOGBUS_MODE_ASCII_PTY:
-	case MOGBUS_MODE_ASCII_DEVICE:
+	case ELK_MODE_ASCII_PTY:
+	case ELK_MODE_ASCII_DEVICE:
 	{
 		printf("%zu device%s, ASCII %s\n", count, count == 1 ? "" : "s", serial_path);
 	} break;
-	case MOGBUS_MODE_RTU_PTY:
-	case MOGBUS_MODE_RTU_DEVICE:
+	case ELK_MODE_RTU_PTY:
+	case ELK_MODE_RTU_DEVICE:
 	{
 		printf("%zu device%s, RTU %s", count, count == 1 ? "" : "s", serial_path);
 		print_rtu_timing(options);
@@ -440,7 +440,7 @@ print_summary(mogbus_t* ctx, const mogbus_server_options_t* options)
 			printf(", broadcast-execute on");
 		putchar('\n');
 	} break;
-	case MOGBUS_MODE_TCP:
+	case ELK_MODE_TCP:
 	{
 		printf("%zu device%s on %s:%u", count, count == 1 ? "" : "s",
 		       options->bind_address, options->port);
@@ -467,17 +467,17 @@ print_summary(mogbus_t* ctx, const mogbus_server_options_t* options)
 			print_url(" (reachable at ", host[0] == ':' ? "::1" : "127.0.0.1", options->http_port);
 		puts(wildcard ? ")" : "");
 	}
-	for (size_t i = 0; i < mogbus_device_count(ctx); i++)
+	for (size_t i = 0; i < elk_device_count(ctx); i++)
 	{
-		mogbus_device_info_t info;
+		elk_device_info_t info;
 
-		if (!serves(mogbus_device_at(ctx, i), options->id))
+		if (!serves(elk_device_at(ctx, i), options->id))
 			continue;
-		mogbus_device_info(mogbus_device_at(ctx, i), &info);
+		elk_device_info(elk_device_at(ctx, i), &info);
 		printf("  unit %-3u %-32s coils %u, discrete %u, input %u, holding %u, fault: %s%s\n",
-		       info.unit_id, info.name, info.point_count[MOGBUS_COIL],
-		       info.point_count[MOGBUS_DISCRETE], info.point_count[MOGBUS_INPUT],
-		       info.point_count[MOGBUS_HOLDING], fault_text(&info, fault, sizeof(fault)),
+		       info.unit_id, info.name, info.point_count[ELK_COIL],
+		       info.point_count[ELK_DISCRETE], info.point_count[ELK_INPUT],
+		       info.point_count[ELK_HOLDING], fault_text(&info, fault, sizeof(fault)),
 		       info.any_unit ? ", any unit" : "");
 		if (info.gateway)
 		{
@@ -491,12 +491,12 @@ print_summary(mogbus_t* ctx, const mogbus_server_options_t* options)
 			       info.custom_fcs[f].name[0] ? " " : "", info.custom_fcs[f].name);
 		for (uint32_t cf = 0;; cf++)
 		{
-			mogbus_custom_fault_t	cfault;
+			elk_custom_fault_t	cfault;
 
-			if (!mogbus_device_custom_fault_at(mogbus_device_at(ctx, i), cf, &cfault))
+			if (!elk_device_custom_fault_at(elk_device_at(ctx, i), cf, &cfault))
 				break;
 			printf("           custom fault '%s', target ", cfault.name);
-			if (cfault.target.kind == MOGBUS_FAULT_TARGET_POINT)
+			if (cfault.target.kind == ELK_FAULT_TARGET_POINT)
 				printf("%s %u", SPACE_NAMES[cfault.target.point.space], cfault.target.point.address);
 			else
 				printf("device");
@@ -518,9 +518,9 @@ print_summary(mogbus_t* ctx, const mogbus_server_options_t* options)
 		}
 		for (uint32_t a = 0;; a++)
 		{
-			mogbus_action_t action;
+			elk_action_t action;
 
-			if (!mogbus_device_action_at(mogbus_device_at(ctx, i), a, &action))
+			if (!elk_device_action_at(elk_device_at(ctx, i), a, &action))
 				break;
 			printf("           %s %u %s%s%s", SPACE_NAMES[action.space], action.address,
 			       action.on_write ? "on-write" : "on-read",
@@ -541,7 +541,7 @@ print_summary(mogbus_t* ctx, const mogbus_server_options_t* options)
 
 /** @brief Index of the server --server names (0 without it); false when there is none. */
 static bool
-select_server(const cli_t* cli, const mogbus_server_options_t* options, size_t count, size_t* selected)
+select_server(const cli_t* cli, const elk_server_options_t* options, size_t count, size_t* selected)
 {
 	*selected = 0;
 	if (!cli->server_id)
@@ -560,25 +560,25 @@ select_server(const cli_t* cli, const mogbus_server_options_t* options, size_t c
 
 /** @brief --health: probes the first device of the selected server; the exit status. */
 static int
-run_health(const cli_t* cli, mogbus_t* ctx, const mogbus_server_options_t* options)
+run_health(const cli_t* cli, elk_t* ctx, const elk_server_options_t* options)
 {
-	mogbus_device_info_t	info;
-	mogbus_device_t*	first = NULL;
+	elk_device_info_t	info;
+	elk_device_t*	first = NULL;
 
-	for (size_t i = 0; i < mogbus_device_count(ctx) && !first; i++)
+	for (size_t i = 0; i < elk_device_count(ctx) && !first; i++)
 	{
-		if (serves(mogbus_device_at(ctx, i), options->id))
-			first = mogbus_device_at(ctx, i);
+		if (serves(elk_device_at(ctx, i), options->id))
+			first = elk_device_at(ctx, i);
 	}
 	if (!first ||
-	    !mogbus_device_info(first, &info))
+	    !elk_device_info(first, &info))
 	{
 		fprintf(stderr, "%s: no device to probe\n", cli->config_path);
 		return 1;
 	}
-	if (mogbus_probe(options, info.unit_id, cli->timeout_ms ? cli->timeout_ms : 2000) != MOGBUS_OK)
+	if (elk_probe(options, info.unit_id, cli->timeout_ms ? cli->timeout_ms : 2000) != ELK_OK)
 	{
-		fprintf(stderr, "unhealthy: %s\n", mogbus_last_error(NULL));
+		fprintf(stderr, "unhealthy: %s\n", elk_last_error(NULL));
 		return 1;
 	}
 	return 0;
@@ -586,16 +586,16 @@ run_health(const cli_t* cli, mogbus_t* ctx, const mogbus_server_options_t* optio
 
 /** @brief --check: validates every server (TLS files, ciphers); the exit status. */
 static int
-run_check(const cli_t* cli, mogbus_t* ctx, const mogbus_server_options_t* options, size_t count)
+run_check(const cli_t* cli, elk_t* ctx, const elk_server_options_t* options, size_t count)
 {
 	for (size_t i = 0; i < count; i++)
 	{
-		if (mogbus_server_check(ctx, &options[i]) == MOGBUS_OK)
+		if (elk_server_check(ctx, &options[i]) == ELK_OK)
 			continue;
 		if (options[i].id)
-			fprintf(stderr, "%s: server '%s': %s\n", cli->config_path, options[i].id, mogbus_last_error(ctx));
+			fprintf(stderr, "%s: server '%s': %s\n", cli->config_path, options[i].id, elk_last_error(ctx));
 		else
-			fprintf(stderr, "%s: cannot configure TLS: %s\n", cli->config_path, mogbus_last_error(ctx));
+			fprintf(stderr, "%s: cannot configure TLS: %s\n", cli->config_path, elk_last_error(ctx));
 		return 1;
 	}
 	if (cli->check == CHECK_VERBOSE)
@@ -605,56 +605,56 @@ run_check(const cli_t* cli, mogbus_t* ctx, const mogbus_server_options_t* option
 
 /** @brief Starts every server and runs them until stopped; the exit status. */
 static int
-run_servers(const cli_t* cli, mogbus_t* ctx, const mogbus_server_options_t* options, size_t count)
+run_servers(const cli_t* cli, elk_t* ctx, const elk_server_options_t* options, size_t count)
 {
 	int status;
 
-	mogbus_stop_context_on_signals(&g_ctx);
+	elk_stop_context_on_signals(&g_ctx);
 
 	/* The transport logs why it failed; the exit status tells serial from listen/TLS errors. */
 	for (size_t i = 0; i < count; i++)
 	{
-		mogbus_server_t*	server  = NULL;
-		mogbus_result_t		failure = mogbus_server_create(ctx, &options[i], &server);
+		elk_server_t*	server  = NULL;
+		elk_result_t		failure = elk_server_create(ctx, &options[i], &server);
 
-		if (failure != MOGBUS_OK)
+		if (failure != ELK_OK)
 		{
-			if (failure == MOGBUS_ERR_INVALID)
-				fprintf(stderr, "%s: %s\n", cli->config_path, mogbus_last_error(ctx));
-			return failure == MOGBUS_ERR_SERIAL ? 1 : 2;
+			if (failure == ELK_ERR_INVALID)
+				fprintf(stderr, "%s: %s\n", cli->config_path, elk_last_error(ctx));
+			return failure == ELK_ERR_SERIAL ? 1 : 2;
 		}
-		if (mogbus_server_pty_name(server))
+		if (elk_server_pty_name(server))
 		{
 			printf("%s%s%s%s PTY slave: %s\n", options[i].id ? "[" : "", options[i].id ? options[i].id : "",
 			       options[i].id ? "] " : "",
-			       options[i].mode == MOGBUS_MODE_RTU_PTY ? "RTU" : "ASCII",
-			       mogbus_server_pty_name(server));
+			       options[i].mode == ELK_MODE_RTU_PTY ? "RTU" : "ASCII",
+			       elk_server_pty_name(server));
 			fflush(stdout);
 		}
 	}
 	g_ctx  = ctx;
-	status = mogbus_run(ctx);
+	status = elk_run(ctx);
 	g_ctx  = NULL;
 	return status;
 }
 
 /** @brief Everything after the arguments are known; the exit status. */
 static int
-run(const cli_t* cli, mogbus_t* ctx)
+run(const cli_t* cli, elk_t* ctx)
 {
-	mogbus_server_options_t	options[MOGBUS_MAX_SERVERS];
+	elk_server_options_t	options[ELK_MAX_SERVERS];
 	size_t			count;
 	size_t			selected;
 
-	if (mogbus_load_config(ctx, cli->config_path) != MOGBUS_OK)
+	if (elk_load_config(ctx, cli->config_path) != ELK_OK)
 	{
-		fprintf(stderr, "%s: %s\n", cli->config_path, mogbus_last_error(ctx));
+		fprintf(stderr, "%s: %s\n", cli->config_path, elk_last_error(ctx));
 		return 1;
 	}
-	count = mogbus_config_server_count(ctx);
+	count = elk_config_server_count(ctx);
 	for (size_t i = 0; i < count; i++)
 	{
-		if (mogbus_config_server_options_at(ctx, i, &options[i]) != MOGBUS_OK)
+		if (elk_config_server_options_at(ctx, i, &options[i]) != ELK_OK)
 			count = 0;
 	}
 	if (count == 0)
@@ -669,12 +669,12 @@ run(const cli_t* cli, mogbus_t* ctx)
 	}
 	if (cli->web)
 	{
-		mogbus_server_options_t* web = &options[selected];
+		elk_server_options_t* web = &options[selected];
 
 		if (!web->http_bind_address)
 		{
 			web->http_bind_address = "127.0.0.1";
-			web->http_port         = mogbus_server_options_defaults().http_port;
+			web->http_port         = elk_server_options_defaults().http_port;
 		}
 		web->http_ui      = true;
 		web->http_control = true;
@@ -690,11 +690,11 @@ run(const cli_t* cli, mogbus_t* ctx)
 	{
 		for (size_t i = 0; i < count; i++)
 			print_summary(ctx, &options[i]);
-		for (size_t i = 0; i < mogbus_remote_count(ctx); i++)
+		for (size_t i = 0; i < elk_remote_count(ctx); i++)
 		{
-			mogbus_remote_info_t remote;
+			elk_remote_info_t remote;
 
-			if (mogbus_remote_info_at(ctx, i, &remote) == MOGBUS_OK)
+			if (elk_remote_info_at(ctx, i, &remote) == ELK_OK)
 				printf("remote %s: %s, unit %u\n", remote.name, remote.endpoint, remote.unit_id);
 		}
 	}
@@ -801,20 +801,20 @@ static int
 decode_one(const cli_t* cli, const char* text, bool first)
 {
 	static uint8_t	frame[4096];
-	static char	out[MOGBUS_DECODE_BUFFER_SIZE];
+	static char	out[ELK_DECODE_BUFFER_SIZE];
 	size_t		frame_len = 0;
 	size_t		out_len   = 0;
-	mogbus_result_t	result;
+	elk_result_t	result;
 
 	if (!parse_frame_text(text, frame, sizeof(frame), &frame_len))
 	{
 		fprintf(stderr, "cannot read the frame '%.40s'\n", text);
 		return 2;
 	}
-	result = mogbus_decode_frame(frame, frame_len, cli->framing, cli->direction, cli->log_json, out,
+	result = elk_decode_frame(frame, frame_len, cli->framing, cli->direction, cli->log_json, out,
 				     sizeof(out), &out_len);
-	if (result != MOGBUS_OK &&
-	    result != MOGBUS_ERR_FRAME)
+	if (result != ELK_OK &&
+	    result != ELK_ERR_FRAME)
 	{
 		fprintf(stderr, "cannot decode the frame '%.40s'\n", text);
 		return 2;
@@ -825,7 +825,7 @@ decode_one(const cli_t* cli, const char* text, bool first)
 	fputs(out, stdout);
 	if (cli->log_json)
 		putchar('\n');
-	return result == MOGBUS_ERR_FRAME ? 1 : 0;
+	return result == ELK_ERR_FRAME ? 1 : 0;
 }
 
 /** @brief --decode: 0 if every frame decoded, 1 if one is malformed, 2 for unreadable input. */
@@ -872,7 +872,7 @@ int
 main(int argc, char** argv)
 {
 	cli_t		cli = { 0 };
-	mogbus_t*	ctx = NULL;
+	elk_t*	ctx = NULL;
 	int		status;
 
 	if (!parse_args(argc, argv, &cli))
@@ -880,10 +880,10 @@ main(int argc, char** argv)
 
 	if (cli.show_version)
 	{
-#ifdef MOGBUS_GIT_REVISION
-		printf("mogbus %s (%s)\n", mogbus_version(), MOGBUS_GIT_REVISION);
+#ifdef ELK_GIT_REVISION
+		printf("elk %s (%s)\n", elk_version(), ELK_GIT_REVISION);
 #else
-		printf("mogbus %s\n", mogbus_version());
+		printf("elk %s\n", elk_version());
 #endif
 		return 0;
 	}
@@ -899,14 +899,14 @@ main(int argc, char** argv)
 		return cli.show_help ? 0 : 2;
 	}
 
-	mogbus_set_log_level(cli.verbose ? MOGBUS_LOG_DEBUG : MOGBUS_LOG_INFO);
-	mogbus_set_log_format(cli.log_json ? MOGBUS_LOG_JSON : MOGBUS_LOG_TEXT);
-	if (mogbus_create(&ctx) != MOGBUS_OK)
+	elk_set_log_level(cli.verbose ? ELK_LOG_DEBUG : ELK_LOG_INFO);
+	elk_set_log_format(cli.log_json ? ELK_LOG_JSON : ELK_LOG_TEXT);
+	if (elk_create(&ctx) != ELK_OK)
 	{
-		fprintf(stderr, "%s\n", mogbus_last_error(NULL));
+		fprintf(stderr, "%s\n", elk_last_error(NULL));
 		return 1;
 	}
 	status = run(&cli, ctx);
-	mogbus_destroy(ctx);
+	elk_destroy(ctx);
 	return status;
 }

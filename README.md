@@ -1,12 +1,12 @@
 <p align="center">
 
-![mogbus](docs/assets/mogbus-lockup.svg)
+![elk](docs/assets/elk-lockup.svg)
 
 </p>
 
-# mogbus
+# elk
 
-A Modbus device simulator. You describe a device in a small text file; `mogbus` pretends to be that
+A Modbus device simulator. You describe a device in a small text file; `elk` pretends to be that
 device on the network (TCP or UDP) or on a serial byte stream. Point your SCADA, PLC, gateway or test
 script at it.
 
@@ -43,21 +43,21 @@ profiles and change what you need.
 - **Platforms:** Linux first; the binary and its C tests also build and run on macOS and FreeBSD (with the library, install and Python package, see
   [Build from source](docs/user/building.md#macos); other BSDs untested, see [FreeBSD and other BSDs](docs/user/building.md#freebsd-and-other-bsds)) and natively on Windows ([experimental](docs/user/windows/windows-native.md)).
 
-See [What mogbus does](docs/user/features.md) for the full table.
+See [What elk does](docs/user/features.md) for the full table.
 
 ## Quick start
 
 ```bash
-git clone --recurse-submodules https://github.com/BolvicBolvicovic/mogbus.git
-cd mogbus
-make -j$(nproc)                        # builds ./mogbus
-./mogbus profiles/minimal.scm          # start the simulator on port 1502
+git clone --recurse-submodules https://github.com/BolvicBolvicovic/elk.git
+cd elk
+make -j$(nproc)                        # builds ./elk
+./elk profiles/minimal.scm          # start the simulator on port 1502
 
 # in another terminal:
 ./tools/modbus_probe.py holding 0 2    # -> [42, <a value that moves>]
 ```
 
-`./mogbus --check CONFIG.scm` validates a config without starting the server (silent when it is valid; `--check=verbose` prints the summary). The
+`./elk --check CONFIG.scm` validates a config without starting the server (silent when it is valid; `--check=verbose` prints the summary). The
 [Get started](docs/user/get-started.md) page walks through writing your own config in five minutes.
 
 ## Where to go next
@@ -69,12 +69,12 @@ make -j$(nproc)                        # builds ./mogbus
 | look up a config entry | [Config reference](docs/user/config/format.md) |
 | know what the server answers | [Modbus support](docs/user/modbus/modbus-overview.md), [Function codes](docs/user/modbus/function-codes.md), [Exception codes](docs/user/modbus/exceptions.md) |
 | pick a transport | [Transports](docs/user/transports/transports.md) |
-| run it in a container | [Run mogbus in Docker](docs/user/deployment/docker.md), [Kubernetes](docs/user/deployment/kubernetes.md) |
+| run it in a container | [Run elk in Docker](docs/user/deployment/docker.md), [Kubernetes](docs/user/deployment/kubernetes.md) |
 | monitor or control it | [Health, readiness and metrics](docs/user/observability/http-endpoint.md), [Runtime control API](docs/user/observability/api/control-api.md), [Logs](docs/user/observability/logs.md) |
-| use it from code | [Embedding mogbus in C](docs/user/library/library-start.md), [Using mogbus from Python](docs/user/python/python-start.md) |
-| use it on Windows | [Running mogbus on Windows](docs/user/windows/windows-route.md) |
+| use it from code | [Embedding elk in C](docs/user/library/library-start.md), [Using elk from Python](docs/user/python/python-start.md) |
+| use it on Windows | [Running elk on Windows](docs/user/windows/windows-route.md) |
 | build with other options | [Build from source](docs/user/building.md), [Command line](docs/user/command-line.md) |
-| work on mogbus itself | [CONTRIBUTING.md](CONTRIBUTING.md), [Architecture](docs/dev/architecture.md), [Release process](docs/dev/release.md) |
+| work on elk itself | [CONTRIBUTING.md](CONTRIBUTING.md), [Architecture](docs/dev/architecture.md), [Release process](docs/dev/release.md) |
 
 ## Safe by default
 
@@ -90,5 +90,5 @@ Bind explicitly to `0.0.0.0` (or `::` for IPv6) to accept remote connections; se
 
 ## License
 
-This project is licensed under the [MIT License](https://github.com/BolvicBolvicovic/mogbus/blob/main/LICENSE). Third-party components are documented in
+This project is licensed under the [MIT License](https://github.com/BolvicBolvicovic/elk/blob/main/LICENSE). Third-party components are documented in
 [NOTICE.md](NOTICE.md).

@@ -14,7 +14,7 @@
 ;   1  Tank level (%)        ramp 0-100 that bounces
 ;   2  Supply wave           sine, period 30 s
 ;
-; Alternative without the (http ...) block: mogbus --web profiles/minimal.scm
+; Alternative without the (http ...) block: elk --web profiles/minimal.scm
 
 (server
   (mode tcp)

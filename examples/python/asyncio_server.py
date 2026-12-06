@@ -11,7 +11,7 @@ import asyncio
 import socket
 import sys
 
-import mogbus
+import elk
 
 
 def free_port():
@@ -29,7 +29,7 @@ async def main() -> int:
         failures += not ok
         print(f"{'ok  ' if ok else 'FAIL'} {what}: {got!r}" + ("" if ok else f" (wanted {want!r})"))
 
-    with mogbus.Context() as ctx:
+    with elk.Context() as ctx:
         dev = ctx.add_device(1, "async-station")
         dev.add_point("holding", 0, "u16", 100)
         dev.add_point("holding", 1, "u16", 0)
@@ -43,13 +43,13 @@ async def main() -> int:
                     dev.set_value("holding", 0, 100 + n)                   # the host side, in the loop
                     await asyncio.sleep(0.05)
 
-            async with mogbus.AsyncClient(port=port) as plc:
+            async with elk.AsyncClient(port=port) as plc:
                 await asyncio.gather(ticker(), plc.write_register(1, 7))
                 check("write seen by the host", dev.get_value("holding", 1), 7)
                 check("value the ticker left", await plc.read_holding_registers(0, 2), [103, 7])
                 try:
                     await plc.read_holding_registers(5000, 1)
-                except mogbus.ModbusException as exc:
+                except elk.ModbusException as exc:
                     check("undefined address", exc.code, 2)
         check("hook saw the write and the read", reads, [1, 0])
 
@@ -58,7 +58,7 @@ async def main() -> int:
         ctx.serve(port=tcp)
         ctx.serve(mode="udp", port=udp)
         task = asyncio.create_task(ctx.serve_all())
-        async with mogbus.AsyncClient(port=tcp) as a, mogbus.AsyncClient(mode="udp", port=udp) as b:
+        async with elk.AsyncClient(port=tcp) as a, elk.AsyncClient(mode="udp", port=udp) as b:
             check("tcp and udp", await asyncio.gather(a.read_holding_registers(1, 1),
                                                       b.read_holding_registers(1, 1)), [[7], [7]])
         task.cancel()

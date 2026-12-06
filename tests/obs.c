@@ -88,14 +88,14 @@ TEST(ObsRendersPrometheusText)
 	net_obs_request(&obs, NULL, devs[0], 7, 3, EXC_RESP, sizeof(EXC_RESP), NULL);
 	len = net_obs_render_metrics(&obs, out, sizeof(out));
 	ASSERT_EQ(len > 0 && len == strlen(out));
-	ASSERT_EQ(strstr(out, "mogbus_info{version=\"") != NULL && strstr(out, "transport=\"rtu-udp\"} 1\n") != NULL);
-	ASSERT_EQ(strstr(out, "\nmogbus_ready 1\n") != NULL);
-	ASSERT_EQ(strstr(out, "\nmogbus_requests_total{fc=\"3\"} 1\n") != NULL);
-	ASSERT_EQ(strstr(out, "\nmogbus_responses_total{result=\"exception\"} 1\n") != NULL);
-	ASSERT_EQ(strstr(out, "\nmogbus_device_exceptions_total{unit=\"7\",code=\"2\"} 1\n") != NULL);
-	ASSERT_EQ(strstr(out, "mogbus_device_info{unit=\"7\",name=\"Meter \\\"A\\\"\\\\1\"} 1\n") != NULL);
-	ASSERT_EQ(strstr(out, "mogbus_response_latency_seconds_bucket{le=\"+Inf\"} 1\n") != NULL);
-	ASSERT_EQ(strstr(out, "# TYPE mogbus_response_latency_seconds histogram\n") != NULL);
+	ASSERT_EQ(strstr(out, "elk_info{version=\"") != NULL && strstr(out, "transport=\"rtu-udp\"} 1\n") != NULL);
+	ASSERT_EQ(strstr(out, "\nelk_ready 1\n") != NULL);
+	ASSERT_EQ(strstr(out, "\nelk_requests_total{fc=\"3\"} 1\n") != NULL);
+	ASSERT_EQ(strstr(out, "\nelk_responses_total{result=\"exception\"} 1\n") != NULL);
+	ASSERT_EQ(strstr(out, "\nelk_device_exceptions_total{unit=\"7\",code=\"2\"} 1\n") != NULL);
+	ASSERT_EQ(strstr(out, "elk_device_info{unit=\"7\",name=\"Meter \\\"A\\\"\\\\1\"} 1\n") != NULL);
+	ASSERT_EQ(strstr(out, "elk_response_latency_seconds_bucket{le=\"+Inf\"} 1\n") != NULL);
+	ASSERT_EQ(strstr(out, "# TYPE elk_response_latency_seconds histogram\n") != NULL);
 	ASSERT_EQ(net_obs_render_metrics(&obs, tiny, sizeof(tiny)), 0);
 	net_obs_close(&obs);
 }
@@ -165,9 +165,9 @@ TEST(ObsHttpServesHealthReadinessAndMetrics)
 	ASSERT_EQ(strncmp(resp, "HTTP/1.1 200 OK\r\n", 17) == 0);
 	ASSERT_EQ(http_get(&obs, port, "GET /metrics HTTP/1.1\r\n\r\n", resp, sizeof(resp)));
 	ASSERT_EQ(strstr(resp, "Content-Type: text/plain; version=0.0.4") != NULL &&
-		  strstr(resp, "\nmogbus_ready 1\n") != NULL);
+		  strstr(resp, "\nelk_ready 1\n") != NULL);
 	ASSERT_EQ(http_get(&obs, port, "HEAD /metrics HTTP/1.1\r\n\r\n", resp, sizeof(resp)));
-	ASSERT_EQ(strstr(resp, "Content-Length: ") != NULL && strstr(resp, "mogbus_ready") == NULL);
+	ASSERT_EQ(strstr(resp, "Content-Length: ") != NULL && strstr(resp, "elk_ready") == NULL);
 	ASSERT_EQ(http_get(&obs, port, "GET /other HTTP/1.1\r\n\r\n", resp, sizeof(resp)));
 	ASSERT_EQ(strncmp(resp, "HTTP/1.1 404 ", 13) == 0);
 	ASSERT_EQ(http_get(&obs, port, "POST /metrics HTTP/1.1\r\n\r\n", resp, sizeof(resp)));
@@ -647,8 +647,8 @@ TEST(ObsControlLimitsAndCountsRequests)
 
 	/* Two ok (the full body and the split one), two errors (413 and 400). */
 	ASSERT_EQ(http_get(&obs, port, "GET /metrics HTTP/1.1\r\n\r\n", resp, sizeof(resp)));
-	ASSERT_EQ(strstr(resp, "\nmogbus_control_requests_total{result=\"ok\"} 2\n") != NULL);
-	ASSERT_EQ(strstr(resp, "\nmogbus_control_requests_total{result=\"error\"} 2\n") != NULL);
+	ASSERT_EQ(strstr(resp, "\nelk_control_requests_total{result=\"ok\"} 2\n") != NULL);
+	ASSERT_EQ(strstr(resp, "\nelk_control_requests_total{result=\"error\"} 2\n") != NULL);
 }
 #endif
 
@@ -742,13 +742,13 @@ TEST(ObsHostCheckProtectsApiAndPage)
 		  403);
 
 	/* A wildcard bind accepts any IP literal, but a name only when allowed. */
-	guarded_obs(&obs, devs, "0.0.0.0", "sim.lab,Mogbus", true);
+	guarded_obs(&obs, devs, "0.0.0.0", "sim.lab,Elk", true);
 	ASSERT_EQ(feed_status(&obs, "GET /api/devices HTTP/1.1\r\nHost: 10.1.2.3:9102\r\n\r\n"),
 		  200);
 	ASSERT_EQ(feed_status(&obs, "GET /api/devices HTTP/1.1\r\nHost: [fd00::5]:9102\r\n\r\n"),
 		  200);
 	ASSERT_EQ(feed_status(&obs, "GET /api/devices HTTP/1.1\r\nHost: SIM.lab:80\r\n\r\n"), 200);
-	ASSERT_EQ(feed_status(&obs, "GET /api/devices HTTP/1.1\r\nHost: mogbus\r\n\r\n"), 200);
+	ASSERT_EQ(feed_status(&obs, "GET /api/devices HTTP/1.1\r\nHost: elk\r\n\r\n"), 200);
 	ASSERT_EQ(feed_status(&obs, "GET /api/devices HTTP/1.1\r\nHost: other.lab\r\n\r\n"), 403);
 	ASSERT_EQ(feed_status(&obs, "GET /api/devices HTTP/1.1\r\nHost: 10.1.2.3.evil.example\r\n\r\n"),
 		  403);

@@ -1,6 +1,6 @@
 /**
  * @file
- * @brief Remotes of a context: real PLCs mogbus is the master of, driven without ever blocking.
+ * @brief Remotes of a context: real PLCs elk is the master of, driven without ever blocking.
  *
  * Point actions and machines queue requests through remote_ops_t; this module sends them one at
  * a time per remote with the stepwise client, from the context's own wait loop (see

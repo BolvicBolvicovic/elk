@@ -1,6 +1,6 @@
 # Playground
 
-The [playground](https://bolvicbolvicovic.github.io/mogbus/playground/) runs mogbus in your
+The [playground](https://bolvicbolvicovic.github.io/elk/playground/) runs elk in your
 browser: the library is compiled to WebAssembly, so nothing is installed and nothing leaves the
 page. Servers listen on a network that exists only inside the page.
 
@@ -42,9 +42,9 @@ selected row is a band of the accent colour.
 
 - Scheme: after `(`, only the keys valid in the surrounding form (inside `(holding ...)`, the
   behaviours; inside `(ramp ...)`, `from`, `to`, `step`, ...).
-- C: every `mogbus_*` function, type and constant; a function is inserted with its parameters as
+- C: every `elk_*` function, type and constant; a function is inserted with its parameters as
   placeholders (Tab moves to the next one). After `.` or `->`, struct fields.
-- Python: after `mogbus.`, the package's classes and functions; after `ctx.`, `dev.` or any name
+- Python: after `elk.`, the package's classes and functions; after `ctx.`, `dev.` or any name
   assigned from them (`dev = ctx.add_device(...)`), that class's methods.
 
 An error is marked on its line, with the message under the editor.
@@ -56,20 +56,20 @@ template. Every node adds devices and servers to the same context, in tab order,
 can put devices on a server an earlier node started. An error stops the run, selects the node that
 failed and shows the message under the editor.
 
-- **Scheme config**: a [config file](config/format.md), exactly as `mogbus --config` reads it.
+- **Scheme config**: a [config file](config/format.md), exactly as `elk --config` reads it.
 - **C device**, **C client**: C against the real [library API](library/library-start.md) (`#include
-  <mogbus.h>`), compiled in the page. The node defines `void setup(mogbus_t* ctx)`, called once on
+  <elk.h>`), compiled in the page. The node defines `void setup(elk_t* ctx)`, called once on
   **Run** with the shared context, and may define `void tick(void)`, called every second while it
   runs. `printf` writes to the node's card. Blocking client calls work: while one waits, the servers of the
   page answer it. A compile error points at its line.
 - **Python device**, **Python client**: Python with the real [Python package](python/python-start.md)
-  (`import mogbus`). Same shape as C: `setup(ctx)` gets the shared `mogbus.Context`, `tick()` runs
+  (`import elk`). Same shape as C: `setup(ctx)` gets the shared `elk.Context`, `tick()` runs
   every second, `print` writes to the node's card, and an exception points at its line.
 
 ### C nodes
 
 The C compiler is [xcc](https://github.com/tyfkda/xcc), a small C11 compiler. A node is linked
-against the library itself, so every `mogbus_*` function and type works as in a native program.
+against the library itself, so every `elk_*` function and type works as in a native program.
 The C library is limited to `printf`, `puts`, `putchar`, `snprintf`, the `str*`/`mem*` basics,
 `abs`, `atoi` and a few `<math.h>` functions; there is no `malloc` and no files. Each node has
 256 KiB for its globals and stack, and room for 64 function pointers (hooks).
@@ -82,7 +82,7 @@ the browser). Such a run moves every node into Pyodide's instance, so Scheme, C 
 still share one context. The page has no threads: `Server.start()`, `Context.serve_all()` in
 thread mode and other calls that start a thread fail; servers made with `ctx.serve()` or
 `ctx.serve_config()` run without them, stepped by the page. Only the standard library and
-`mogbus` are installed.
+`elk` are installed.
 
 ## Limits
 

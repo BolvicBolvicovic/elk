@@ -20,14 +20,14 @@ VLIB_REVISION=$(git -C "$root" ls-tree HEAD vlib 2>/dev/null | awk '{print $3}')
 export VLIB_REVISION
 
 for n in a b; do
-	dir=$work/$n/mogbus-build-$n
+	dir=$work/$n/elk-build-$n
 	mkdir -p "$dir"
 	(cd "$root" && { git ls-files -c --recurse-submodules -z; git ls-files -o --exclude-standard -z; } | tar --null -T - -cf -) | tar -C "$dir" -xf -
 	echo "building in $dir"
 	# CCACHE_DISABLE keeps the comparison about the compiler, not the cache.
 	(cd "$dir" && CCACHE_DISABLE=1 make -j"$(nproc)" GIT_REVISION="$rev" "$@" dist >"$work/build-$n.log" 2>&1) ||
 		{ tail -30 "$work/build-$n.log" >&2; echo "build $n failed" >&2; exit 1; }
-	(cd "$dir" && sha256sum mogbus libmogbus.a libmogbus.so dist/*.tar.gz dist/*.spdx.json) >"$work/sums-$n"
+	(cd "$dir" && sha256sum elk libelk.a libelk.so dist/*.tar.gz dist/*.spdx.json) >"$work/sums-$n"
 done
 
 if diff -u "$work/sums-a" "$work/sums-b" >"$work/diff"; then

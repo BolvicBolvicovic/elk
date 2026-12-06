@@ -43,11 +43,11 @@ Modbus RTU frames (`[addr][PDU][CRC lo hi]`), exactly one per UDP datagram, no c
 ## Examples
 
 ```bash
-./mogbus profiles/rtu-udp.scm
+./elk profiles/rtu-udp.scm
 ```
 
 ## See also
 
-- [Profile rtu-udp.scm](https://github.com/BolvicBolvicovic/mogbus/blob/main/profiles/rtu-udp.scm)
+- [Profile rtu-udp.scm](https://github.com/BolvicBolvicovic/elk/blob/main/profiles/rtu-udp.scm)
 - [Modbus RTU over TCP](transport-rtu-tcp.md)
 - [Unit ids and broadcast](../modbus/unit-ids.md)

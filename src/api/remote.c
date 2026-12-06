@@ -211,9 +211,9 @@ deliver(remote_t* r, const remote_request_t* req, const u8* reply, u32 len)
 }
 
 static void
-complete(remote_t* r, mogbus_result_t st, const u8* reply, u32 len, u64 now_ms)
+complete(remote_t* r, elk_result_t st, const u8* reply, u32 len, u64 now_ms)
 {
-	bool answered = st == MOGBUS_OK || st == MOGBUS_ERR_EXCEPTION;
+	bool answered = st == ELK_OK || st == ELK_ERR_EXCEPTION;
 
 	r->busy = false;
 	if (r->current.forward)
@@ -221,21 +221,21 @@ complete(remote_t* r, mogbus_result_t st, const u8* reply, u32 len, u64 now_ms)
 		remote_forward_t*	f = r->current.fwd;
 
 		if (f &&
-		    ((st == MOGBUS_OK && len >= 1) ||
-		     (st == MOGBUS_ERR_EXCEPTION && len >= 2)))
+		    ((st == ELK_OK && len >= 1) ||
+		     (st == ELK_ERR_EXCEPTION && len >= 2)))
 		{
 			memcpy(f->resp, reply, len);
 			f->resp_len = len;
 		}
 		else if (f)
 			f->resp_len = modbus_exception(f->resp, f->req[0],
-						       st == MOGBUS_ERR_TIMEOUT ? EXC_GATEWAY_TARGET_FAILED :
+						       st == ELK_ERR_TIMEOUT ? EXC_GATEWAY_TARGET_FAILED :
 						       EXC_GATEWAY_PATH_UNAVAILABLE);
 		if (f)
 			f->state = REMOTE_FORWARD_DONE;
 		r->current.fwd = NULL;
 	}
-	else if (st == MOGBUS_OK &&
+	else if (st == ELK_OK &&
 		 !r->current.write)
 	{
 		/* A read of one point answers with a byte count and its data. */
@@ -245,7 +245,7 @@ complete(remote_t* r, mogbus_result_t st, const u8* reply, u32 len, u64 now_ms)
 		    reply[1] != (bit ? 1u : 2u))
 		{
 			client_set_error(r->client, "malformed reply to a read of one point");
-			st       = MOGBUS_ERR_FRAME;
+			st       = ELK_ERR_FRAME;
 			answered = false;
 		}
 		else
@@ -262,7 +262,7 @@ complete(remote_t* r, mogbus_result_t st, const u8* reply, u32 len, u64 now_ms)
 	}
 	else
 		r->ok = false;
-	if (st == MOGBUS_OK)
+	if (st == ELK_OK)
 	{
 		r->replied++;
 		r->error[0] = '\0';
@@ -286,7 +286,7 @@ pump_one(remote_t* r, u64 now_ms)
 	{
 		u8		reply[REMOTE_PDU_MAX];
 		u32		len = 0;
-		mogbus_result_t	st;
+		elk_result_t	st;
 
 		if (!r->busy)
 		{
@@ -300,14 +300,14 @@ pump_one(remote_t* r, u64 now_ms)
 			st = r->current.forward ?
 			     client_begin(r->client, r->current.unit, r->current.fwd->req, r->current.fwd->req_len) :
 			     client_begin(r->client, r->current.unit, r->current.pdu, r->current.pdu_len);
-			if (st != MOGBUS_OK)
+			if (st != ELK_OK)
 			{
 				complete(r, st, reply, 0, now_ms);
 				continue;
 			}
 		}
 		st = client_step(r->client, reply, sizeof(reply), &len);
-		if (st == MOGBUS_PENDING)
+		if (st == ELK_PENDING)
 			return;
 		complete(r, st, reply, len, now_ms);
 	}

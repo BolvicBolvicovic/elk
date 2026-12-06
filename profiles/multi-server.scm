@@ -1,6 +1,6 @@
 ; multi-server.scm - several servers in one file, running together.
 ;
-; Run it:   ./mogbus profiles/multi-server.scm
+; Run it:   ./elk profiles/multi-server.scm
 ;
 ; Three servers, each named with (id ...). A device lists the servers that serve it with
 ; (servers ...), so one device can be reached over several transports at once.

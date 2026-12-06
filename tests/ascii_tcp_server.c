@@ -47,7 +47,7 @@ send_ascii_request(int fd, u8 unit, const u8* pdu, u32 pdu_len)
 static void
 server_start(const char* options, const char* devices)
 {
-	ASSERT_EQ(ts_listener_start(&g_fx, "ascii-tcp", "127.0.0.1", AF_INET, "/tmp/mogbus-asciitcp-XXXXXX",
+	ASSERT_EQ(ts_listener_start(&g_fx, "ascii-tcp", "127.0.0.1", AF_INET, "/tmp/elk-asciitcp-XXXXXX",
 				  options, devices));
 }
 

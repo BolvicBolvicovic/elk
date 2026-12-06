@@ -1,4 +1,4 @@
-Changes to xcc (https://github.com/tyfkda/xcc, MIT licence) for the mogbus playground, applied by
+Changes to xcc (https://github.com/tyfkda/xcc, MIT licence) for the elk playground, applied by
 `make playground` to XCC_COMMIT of the Makefile. They let wcc link a user module into the
 library's instance: --import-env imports env.memory and env.__indirect_function_table,
 --global-base places data and stack in a region the host allocated, --table-base moves the

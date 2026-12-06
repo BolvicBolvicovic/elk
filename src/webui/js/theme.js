@@ -13,7 +13,7 @@
   btn.addEventListener("click", function () {
     var next = document.documentElement.getAttribute("data-theme") === "light" ? "dark" : "light";
     document.documentElement.setAttribute("data-theme", next);
-    try { localStorage.setItem("mogbus.theme", next); } catch (e) { /* storage may be blocked */ }
+    try { localStorage.setItem("elk.theme", next); } catch (e) { /* storage may be blocked */ }
     show();
   });
   show();

@@ -4,9 +4,9 @@ Python 3 standard library only.
 
 Prints the two slave paths on one line ("A B") and runs until SIGTERM or SIGINT, or until EOF on
 stdin when stdin is a pipe (a terminal or a background job's /dev/null is ignored).
-Bytes written to A come out of B and the other way round, so a mogbus server in rtu-device or
+Bytes written to A come out of B and the other way round, so a elk server in rtu-device or
 ascii-device mode on A talks to a client in the same mode on B (the C suite tests/serial_pair.c reads them
-from MOGBUS_TEST_SERIAL_PAIR="A,B").
+from ELK_TEST_SERIAL_PAIR="A,B").
 
   ./tools/serial_pair.py                          print "/dev/pts/N /dev/pts/M", bridge them
   ./tools/serial_pair.py --wine-prefix ~/.wine --com 5,6
@@ -16,7 +16,7 @@ from MOGBUS_TEST_SERIAL_PAIR="A,B").
 
 Example:
   python3 tools/serial_pair.py > pair.txt & sleep 0.5
-  MOGBUS_TEST_SERIAL_PAIR="$(tr ' ' , < pair.txt)" ./mogbus-tests -s tests/serial_pair.c
+  ELK_TEST_SERIAL_PAIR="$(tr ' ' , < pair.txt)" ./elk-tests -s tests/serial_pair.c
 """
 import argparse
 import os

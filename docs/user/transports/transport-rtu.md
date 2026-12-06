@@ -56,7 +56,7 @@ Unit ids must be 1 to 247. Bad frames count in the FC 08 [`0x000C` error counter
 Device paths are opened with `O_NONBLOCK`, so start-up does not hang on a FIFO with no writer; the fd
 stays non-blocking for the poll loop. On the native Windows build the path is a COM port (`COM3`,
 `COM10`, ...), configured with the same line settings; see
-[Serial ports](../windows/windows-native.md#serial-ports). When the fd is a tty, mogbus configures raw mode (`CS8`,
+[Serial ports](../windows/windows-native.md#serial-ports). When the fd is a tty, elk configures raw mode (`CS8`,
 `CLOCAL|CREAD`, no flow control) with the selected parity and stop bits and preserves the existing
 baud rate unless `(baud N)` is given. The default is 8N1.
 
@@ -78,7 +78,7 @@ and the server then fails to start with `RS-485 mode refused by PATH: REASON`.
 On Windows the toggle mode has neither delays nor inverted polarity, so those settings are refused
 there.
 
-When the driver has no RS-485 support, `(rs485 rts)` makes mogbus drive RTS itself: it asserts RTS,
+When the driver has no RS-485 support, `(rs485 rts)` makes elk drive RTS itself: it asserts RTS,
 waits the delay before, sends the reply, waits until the last bit has left the UART (the time the
 characters take at the configured baud rate, then a check that the driver's queue is empty), waits
 the delay after and releases RTS. The delays are exact microseconds, polarity and delays also work
@@ -118,10 +118,10 @@ RTU uses inter-frame silence to find frame boundaries.
 ## Examples
 
 ```bash
-./mogbus profiles/power-meter.scm      # with (server (mode rtu-pty)) in the config
+./elk profiles/power-meter.scm      # with (server (mode rtu-pty)) in the config
 ```
 
-mogbus prints the slave path of the PTY; point your serial client at it.
+elk prints the slave path of the PTY; point your serial client at it.
 
 ## See also
 

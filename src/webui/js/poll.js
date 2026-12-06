@@ -76,7 +76,7 @@ const poll = (function (dom, api, codec, session, table, plot, faults) {
   }
   function init() {
     var sel = $("every"), saved = null;
-    try { saved = Number(localStorage.getItem("mogbus.every")); } catch (e) { saved = null; }
+    try { saved = Number(localStorage.getItem("elk.every")); } catch (e) { saved = null; }
     if (EVERY.indexOf(saved) >= 0) { every = saved; }
     EVERY.forEach(function (ms) {
       var o = dom.el("option", ms < 1000 ? ms + " ms" : ms / 1000 + " s");
@@ -86,7 +86,7 @@ const poll = (function (dom, api, codec, session, table, plot, faults) {
     });
     sel.addEventListener("change", function () {
       every = Number(sel.value);
-      try { localStorage.setItem("mogbus.every", String(every)); } catch (e) { /* storage unavailable */ }
+      try { localStorage.setItem("elk.every", String(every)); } catch (e) { /* storage unavailable */ }
       if (session.unit !== null) { start(); }
     });
   }

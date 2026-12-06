@@ -63,10 +63,10 @@ enum
 /**
  * @brief One client: its arena (which holds this struct), settings, descriptor and receive buffer.
  *
- * The tag is the public handle's (`mogbus_client_t` in include/mogbus.h), so a handle is a client
+ * The tag is the public handle's (`elk_client_t` in include/elk.h), so a handle is a client
  * without a cast.
  */
-struct mogbus_client_t
+struct elk_client_t
 {
 	arena_t*	arena;
 	client_options_t o;
@@ -138,8 +138,8 @@ client_exception(const client_t* c)
 	return c ? c->exception : 0;
 }
 
-static mogbus_result_t __attribute__((format(printf, 3, 4)))
-fail(client_t* c, mogbus_result_t status, const char* fmt, ...)
+static elk_result_t __attribute__((format(printf, 3, 4)))
+fail(client_t* c, elk_result_t status, const char* fmt, ...)
 {
 	va_list ap;
 
@@ -183,35 +183,35 @@ is_ascii(const client_t* c)
 	return mode_is(c->o.mode, MODE_ASCII);
 }
 
-mogbus_result_t
+elk_result_t
 client_new(const client_options_t* options, client_t** out)
 {
 	arena_t*	arena;
 	client_t*	c;
 	const char*	host;
-	mogbus_result_t	status = MOGBUS_ERR_INVALID;
+	elk_result_t	status = ELK_ERR_INVALID;
 
 	detached_error[0] = '\0';
 	*out = NULL;
 	if (!options)
 	{
 		client_detached_errorf("options are required");
-		return MOGBUS_ERR_INVALID;
+		return ELK_ERR_INVALID;
 	}
 	if (!mode_is(options->mode, MODE_CLIENT))
 	{
 		client_detached_errorf("mode %d is not a client mode", (int)options->mode);
-		return MOGBUS_ERR_INVALID;
+		return ELK_ERR_INVALID;
 	}
-	if (options->tls && options->mode != MOGBUS_MODE_TCP)
+	if (options->tls && options->mode != ELK_MODE_TCP)
 	{
 		client_detached_errorf("TLS is only available in the tcp mode");
-		return MOGBUS_ERR_INVALID;
+		return ELK_ERR_INVALID;
 	}
 	if (options->tls && !net_tls_supported())
 	{
 		client_detached_errorf("TLS is not available: built without TLS support");
-		return MOGBUS_ERR_UNSUPPORTED;
+		return ELK_ERR_UNSUPPORTED;
 	}
 	arena = ARENA_ALLOC();
 	c     = arena ? ARENA_PUSH_ARRAY_ALIGNED(arena, client_t, 1, 16) : NULL;
@@ -220,7 +220,7 @@ client_new(const client_options_t* options, client_t** out)
 		if (arena)
 			arena_release(arena);
 		client_detached_errorf("out of memory");
-		return MOGBUS_ERR_NOMEM;
+		return ELK_ERR_NOMEM;
 	}
 	c->arena = arena;
 	c->o     = *options;
@@ -254,7 +254,7 @@ client_new(const client_options_t* options, client_t** out)
 		if (!os_serial_supported())
 		{
 			client_detached_errorf("serial lines are not supported on this platform");
-			status = MOGBUS_ERR_UNSUPPORTED;
+			status = ELK_ERR_UNSUPPORTED;
 			goto bad;
 		}
 		if ((options->data_bits != 7 && options->data_bits != 8) ||
@@ -269,7 +269,7 @@ client_new(const client_options_t* options, client_t** out)
 		}
 		snprintf(c->path, sizeof(c->path), "%s", options->path);
 		*out = c;
-		return MOGBUS_OK;
+		return ELK_OK;
 	}
 
 	host = options->host ? options->host : "127.0.0.1";
@@ -311,7 +311,7 @@ client_new(const client_options_t* options, client_t** out)
 		}
 	}
 	*out = c;
-	return MOGBUS_OK;
+	return ELK_OK;
 
 bad:
 	arena_release(arena);
@@ -417,21 +417,21 @@ remaining_ms(u64 deadline)
 }
 
 /* Gives up on the address being tried: the next one, or the failure when none is left. */
-static inline mogbus_result_t
+static inline elk_result_t
 next_addr(client_t* c)
 {
 	disconnect(c);
 	if (++c->op_addr < c->addr_count)
 	{
 		c->op = OP_OPEN;
-		return MOGBUS_PENDING;
+		return ELK_PENDING;
 	}
-	return MOGBUS_ERR_IO;
+	return ELK_ERR_IO;
 }
 
 /* Advances the connect and TLS handshake states (OP_CONNECT to OP_HANDSHAKE) by what is possible
- * now: MOGBUS_PENDING while the request goes on (c->op says where), a failure otherwise. */
-static mogbus_result_t
+ * now: ELK_PENDING while the request goes on (c->op says where), a failure otherwise. */
+static elk_result_t
 step_connect(client_t* c)
 {
 	switch (c->op)
@@ -444,7 +444,7 @@ step_connect(client_t* c)
 			c->ser = os_serial_open(false, "client", c->path, c->o.baud, c->o.data_bits,
 						c->o.parity, c->o.stop_bits, &c->slave, NULL, 0);
 			if (c->ser == OS_SERIAL_INVALID)
-				return fail(c, MOGBUS_ERR_IO, "cannot open serial device '%s'", c->path);
+				return fail(c, ELK_ERR_IO, "cannot open serial device '%s'", c->path);
 			if (c->o.rs485.mode != RS485_OFF)
 			{
 				bool manual = c->o.rs485.mode == RS485_RTS;
@@ -452,7 +452,7 @@ step_connect(client_t* c)
 				if (!(manual ? serial_rts_open(c->ser, &c->o.rs485) :
 					       os_serial_rs485(c->ser, &c->o.rs485)))
 				{
-					mogbus_result_t rc = fail(c, MOGBUS_ERR_IO, "RS-485 %s refused by %s: %s",
+					elk_result_t rc = fail(c, ELK_ERR_IO, "RS-485 %s refused by %s: %s",
 								  manual ? "RTS control" : "mode", c->path,
 								  os_last_error_text());
 
@@ -466,7 +466,7 @@ step_connect(client_t* c)
 					serial_char_bits(c->o.data_bits, c->o.parity, c->o.stop_bits));
 			c->connected = true;
 			c->op        = OP_SEND;
-			return MOGBUS_PENDING;
+			return ELK_PENDING;
 		}
 		/* A name is resolved on every connect, so a changed address is picked up. This
 		 * blocks for as long as the resolver takes. */
@@ -475,11 +475,11 @@ step_connect(client_t* c)
 			c->addr_count = os_resolve(c->host, c->o.port, is_datagram(c), c->addrs,
 						   CLIENT_ADDR_MAX);
 			if (c->addr_count == 0)
-				return fail(c, MOGBUS_ERR_IO, "cannot resolve host '%s'", c->host);
+				return fail(c, ELK_ERR_IO, "cannot resolve host '%s'", c->host);
 		}
 		c->op_addr = 0;
 		c->op      = OP_OPEN;
-		return MOGBUS_PENDING;
+		return ELK_PENDING;
 	} break;
 	case OP_OPEN:
 	{
@@ -492,18 +492,18 @@ step_connect(client_t* c)
 		c->sock = os_socket_open(&c->addrs[c->op_addr], is_datagram(c));
 		if (!os_socket_valid(c->sock))
 		{
-			fail(c, MOGBUS_ERR_IO, "socket: %s", os_last_error_text());
+			fail(c, ELK_ERR_IO, "socket: %s", os_last_error_text());
 			return next_addr(c);
 		}
 		rc = os_connect(c->sock, &c->addrs[c->op_addr]);
 		if (rc < 0)
 		{
-			fail(c, MOGBUS_ERR_IO, "connect %s:%u: %s", c->host, c->o.port,
+			fail(c, ELK_ERR_IO, "connect %s:%u: %s", c->host, c->o.port,
 			     os_error_text(os_last_error()));
 			return next_addr(c);
 		}
 		c->op = OP_CONNECTING;
-		return MOGBUS_PENDING;
+		return ELK_PENDING;
 	} break;
 	case OP_CONNECTING:
 	{
@@ -513,14 +513,14 @@ step_connect(client_t* c)
 		if (os_wait(&pfd, 1, 0) <= 0)
 		{
 			if (!past(c->op_conn_deadline))
-				return MOGBUS_PENDING;
-			fail(c, MOGBUS_ERR_IO, "connect %s:%u: timed out", c->host, c->o.port);
+				return ELK_PENDING;
+			fail(c, ELK_ERR_IO, "connect %s:%u: timed out", c->host, c->o.port);
 			return next_addr(c);
 		}
 		so_error = os_connect_status(c->sock);
 		if (so_error != 0)
 		{
-			fail(c, MOGBUS_ERR_IO, "connect %s:%u: %s", c->host, c->o.port,
+			fail(c, ELK_ERR_IO, "connect %s:%u: %s", c->host, c->o.port,
 			     os_error_text(so_error));
 			return next_addr(c);
 		}
@@ -530,17 +530,17 @@ step_connect(client_t* c)
 		{
 			c->connected = true;
 			c->op        = OP_SEND;
-			return MOGBUS_PENDING;
+			return ELK_PENDING;
 		}
 		c->tls = net_tls_client_conn_new(&c->tls_ctx, c->sock, c->tls_name);
 		if (!c->tls)
 		{
-			fail(c, MOGBUS_ERR_IO, "TLS: %s", c->tls_ctx.error);
+			fail(c, ELK_ERR_IO, "TLS: %s", c->tls_ctx.error);
 			disconnect(c);
-			return MOGBUS_ERR_IO;
+			return ELK_ERR_IO;
 		}
 		c->op = OP_HANDSHAKE;
-		return MOGBUS_PENDING;
+		return ELK_PENDING;
 	} break;
 	case OP_HANDSHAKE:
 	{
@@ -552,23 +552,23 @@ step_connect(client_t* c)
 		{
 			c->connected = true;
 			c->op        = OP_SEND;
-			return MOGBUS_PENDING;
+			return ELK_PENDING;
 		} break;
 		case NET_TLS_WANT_READ:
 		case NET_TLS_WANT_WRITE:
 		{
 			if (!past(c->op_deadline))
-				return MOGBUS_PENDING;
-			fail(c, MOGBUS_ERR_IO, "TLS handshake with %s:%u timed out", c->host, c->o.port);
+				return ELK_PENDING;
+			fail(c, ELK_ERR_IO, "TLS handshake with %s:%u timed out", c->host, c->o.port);
 		} break;
 		default:
 		{
-			fail(c, MOGBUS_ERR_IO, "TLS handshake with %s:%u failed: %s", c->host, c->o.port,
+			fail(c, ELK_ERR_IO, "TLS handshake with %s:%u failed: %s", c->host, c->o.port,
 			     hs == NET_TLS_EOF ? "the server closed the connection" : c->tls->error);
 		} break;
 		}
 		disconnect(c);
-		return MOGBUS_ERR_IO;
+		return ELK_ERR_IO;
 	} break;
 	default: { INVALID_CODE_PATH; } break;	/* OP_IDLE and the exchange states are not stepped here */
 	}
@@ -643,29 +643,29 @@ wait_op(const client_t* c)
 	}
 }
 
-mogbus_result_t
+elk_result_t
 client_connect(client_t* c)
 {
-	mogbus_result_t	st = MOGBUS_PENDING;
+	elk_result_t	st = ELK_PENDING;
 
 	if (!c)
-		return MOGBUS_ERR_INVALID;
+		return ELK_ERR_INVALID;
 	if (c->connected)
-		return MOGBUS_OK;
+		return ELK_OK;
 	if (c->op != OP_IDLE)
-		return fail(c, MOGBUS_ERR_INVALID, "a request is in flight");
+		return fail(c, ELK_ERR_INVALID, "a request is in flight");
 	c->op_deadline = os_now_ms() + c->o.timeout_ms;
 	c->op          = OP_CONNECT;
-	while (c->op != OP_SEND && st == MOGBUS_PENDING)
+	while (c->op != OP_SEND && st == ELK_PENDING)
 	{
 		u8 before = c->op;
 
 		st = step_connect(c);
-		if (st == MOGBUS_PENDING && c->op == before)
+		if (st == ELK_PENDING && c->op == before)
 			wait_op(c);
 	}
 	c->op = OP_IDLE;
-	return st == MOGBUS_PENDING ? MOGBUS_OK : st;
+	return st == ELK_PENDING ? ELK_OK : st;
 }
 
 /* Reply length of an RTU response whose first bytes are in buf: 1 known (*need), 0 need more
@@ -824,9 +824,9 @@ begin_attempt(client_t* c)
 	}
 }
 
-/* Sends and receives (OP_SEND, OP_RECV) as far as the carrier allows: MOGBUS_PENDING when it
- * would block, MOGBUS_OK with the reply PDU copied, or a failure. */
-static mogbus_result_t
+/* Sends and receives (OP_SEND, OP_RECV) as far as the carrier allows: ELK_PENDING when it
+ * would block, ELK_OK with the reply PDU copied, or a failure. */
+static elk_result_t
 step_exchange(client_t* c, u8* reply, u32 reply_cap, u32* reply_len)
 {
 	u8 unit = c->op_unit;
@@ -843,14 +843,14 @@ step_exchange(client_t* c, u8* reply, u32 reply_cap, u32* reply_len)
 				if (c->rts.phase == RTS_SEND)
 					serial_rts_sent(&c->rts, c->op_frame_len);
 				if (serial_rts_advance(&c->rts) != RTS_IDLE)
-					return MOGBUS_PENDING;
+					return ELK_PENDING;
 				/* The reply is awaited from the moment RTS is released. */
 				c->op_deadline = os_now_ms() + c->o.timeout_ms;
 			}
 			if (c->op_broadcast)
 			{
 				*reply_len = 0;
-				return MOGBUS_OK;
+				return ELK_OK;
 			}
 			c->op = OP_RECV;
 			break;
@@ -863,21 +863,21 @@ step_exchange(client_t* c, u8* reply, u32 reply_cap, u32* reply_len)
 				c->op_deadline = os_now_ms() + c->o.timeout_ms;
 			}
 			if (serial_rts_advance(&c->rts) != RTS_SEND)
-				return MOGBUS_PENDING;
+				return ELK_PENDING;
 		}
 		n = carrier_write(c, c->op_frame + c->op_sent, c->op_frame_len - c->op_sent);
 		if (n < 0 && would_block(c))
 		{
 			if (!past(c->op_deadline))
-				return MOGBUS_PENDING;
+				return ELK_PENDING;
 			disconnect(c);
-			return fail(c, MOGBUS_ERR_IO, "send: timed out");
+			return fail(c, ELK_ERR_IO, "send: timed out");
 		}
 		if (n <= 0)
 		{
-			fail(c, MOGBUS_ERR_IO, "send: %s", carrier_error_text(c));
+			fail(c, ELK_ERR_IO, "send: %s", carrier_error_text(c));
 			disconnect(c);
-			return MOGBUS_ERR_IO;
+			return ELK_ERR_IO;
 		}
 		c->op_sent += (u32)n;
 	}
@@ -895,12 +895,12 @@ step_exchange(client_t* c, u8* reply, u32 reply_cap, u32* reply_len)
 		case PARSE_REPLY:
 		{
 			if (pdu_len > reply_cap)
-				return fail(c, MOGBUS_ERR_FRAME, "reply of %u bytes does not fit the %u-byte buffer",
+				return fail(c, ELK_ERR_FRAME, "reply of %u bytes does not fit the %u-byte buffer",
 					    pdu_len, reply_cap);
 			memcpy(reply, pdu, pdu_len);
 			*reply_len = pdu_len;
 			c->rx_len  = 0;
-			return MOGBUS_OK;
+			return ELK_OK;
 		} break;
 		case PARSE_SKIP:
 		{
@@ -913,9 +913,9 @@ step_exchange(client_t* c, u8* reply, u32 reply_cap, u32* reply_len)
 		{
 			if (!is_datagram(c))
 			{
-				fail(c, MOGBUS_ERR_FRAME, "malformed reply from unit %u", unit);
+				fail(c, ELK_ERR_FRAME, "malformed reply from unit %u", unit);
 				disconnect(c);
-				return MOGBUS_ERR_FRAME;
+				return ELK_ERR_FRAME;
 			}
 			c->rx_len = 0;
 		} break;
@@ -928,9 +928,9 @@ step_exchange(client_t* c, u8* reply, u32 reply_cap, u32* reply_len)
 		}
 		if (c->rx_len == sizeof(c->rx))
 		{
-			fail(c, MOGBUS_ERR_FRAME, "reply from unit %u is longer than any frame", unit);
+			fail(c, ELK_ERR_FRAME, "reply from unit %u is longer than any frame", unit);
 			disconnect(c);
-			return MOGBUS_ERR_FRAME;
+			return ELK_ERR_FRAME;
 		}
 
 		n = carrier_read(c, c->rx + c->rx_len, (u32)sizeof(c->rx) - c->rx_len);
@@ -947,13 +947,13 @@ step_exchange(client_t* c, u8* reply, u32 reply_cap, u32* reply_len)
 				stalled    = true;
 			}
 			if (!past(wait_until))
-				return MOGBUS_PENDING;
+				return ELK_PENDING;
 			if (!is_datagram(c) && !is_serial(c))
 				disconnect(c);	/* a late reply must not answer the next request */
 			if (stalled)
-				return fail(c, MOGBUS_ERR_TIMEOUT, "reply from unit %u stalled: no byte for %u ms", unit,
+				return fail(c, ELK_ERR_TIMEOUT, "reply from unit %u stalled: no byte for %u ms", unit,
 					    c->o.byte_timeout_ms);
-			return fail(c, MOGBUS_ERR_TIMEOUT, "no reply from unit %u within %u ms", unit,
+			return fail(c, ELK_ERR_TIMEOUT, "no reply from unit %u within %u ms", unit,
 				    c->o.timeout_ms);
 		}
 		if (n > 0)
@@ -964,69 +964,69 @@ step_exchange(client_t* c, u8* reply, u32 reply_cap, u32* reply_len)
 		if (n < 0 || (n == 0 && !is_datagram(c)))
 		{
 			if (n < 0)
-				fail(c, MOGBUS_ERR_IO, "recv: %s", carrier_error_text(c));
+				fail(c, ELK_ERR_IO, "recv: %s", carrier_error_text(c));
 			else
-				fail(c, MOGBUS_ERR_IO, "connection closed without a reply");
+				fail(c, ELK_ERR_IO, "connection closed without a reply");
 			disconnect(c);
-			return MOGBUS_ERR_IO;
+			return ELK_ERR_IO;
 		}
 		c->rx_len += (u32)n;
 	}
 }
 
-mogbus_result_t
+elk_result_t
 client_begin(client_t* c, u8 unit, const u8* req, u32 req_len)
 {
 	bool rtu_or_ascii;
 
 	if (!c)
-		return MOGBUS_ERR_INVALID;
+		return ELK_ERR_INVALID;
 	if (c->op != OP_IDLE)
-		return fail(c, MOGBUS_ERR_INVALID, "a request is already in flight");
+		return fail(c, ELK_ERR_INVALID, "a request is already in flight");
 	c->error[0] = '\0';
 	if (!req ||
 	    req_len == 0 ||
 	    req_len > MODBUS_MAX_PDU)
-		return fail(c, MOGBUS_ERR_INVALID, "a request needs 1 to %d bytes and a reply length", MODBUS_MAX_PDU);
+		return fail(c, ELK_ERR_INVALID, "a request needs 1 to %d bytes and a reply length", MODBUS_MAX_PDU);
 	rtu_or_ascii   = is_rtu(c) || is_ascii(c);
 	c->op_broadcast = unit == 0 && rtu_or_ascii;
 	if (unit == 0 && !c->op_broadcast)
-		return fail(c, MOGBUS_ERR_INVALID, "unit 0 is only the broadcast address in the RTU and ASCII modes");
+		return fail(c, ELK_ERR_INVALID, "unit 0 is only the broadcast address in the RTU and ASCII modes");
 	if (rtu_or_ascii && unit > 247)
-		return fail(c, MOGBUS_ERR_INVALID, "unit %u is outside 1-247", unit);
+		return fail(c, ELK_ERR_INVALID, "unit %u is outside 1-247", unit);
 
 	c->op_unit     = unit;
 	c->op_req_len  = req_len;
 	c->op_attempts = c->o.retries;
 	memcpy(c->op_req, req, req_len);
 	begin_attempt(c);
-	return MOGBUS_OK;
+	return ELK_OK;
 }
 
-mogbus_result_t
+elk_result_t
 client_step(client_t* c, u8* reply, u32 reply_cap, u32* reply_len)
 {
-	mogbus_result_t st;
+	elk_result_t st;
 
 	if (!c ||
 	    !reply_len ||
 	    (reply_cap && !reply))
-		return MOGBUS_ERR_INVALID;
+		return ELK_ERR_INVALID;
 	if (c->op == OP_IDLE)
-		return fail(c, MOGBUS_ERR_INVALID, "no request in flight");
+		return fail(c, ELK_ERR_INVALID, "no request in flight");
 	*reply_len = 0;
 	for (;;)
 	{
 		u8 before = c->op;
 
 		st = c->op < OP_SEND ? step_connect(c) : step_exchange(c, reply, reply_cap, reply_len);
-		if (st == MOGBUS_PENDING)
+		if (st == ELK_PENDING)
 		{
 			if (c->op != before)	/* moved on: keep going until something has to be waited for */
 				continue;
-			return MOGBUS_PENDING;
+			return ELK_PENDING;
 		}
-		if (st == MOGBUS_ERR_TIMEOUT && c->op_attempts > 0)
+		if (st == ELK_ERR_TIMEOUT && c->op_attempts > 0)
 		{
 			c->op_attempts--;
 			begin_attempt(c);
@@ -1035,21 +1035,21 @@ client_step(client_t* c, u8* reply, u32 reply_cap, u32* reply_len)
 		break;
 	}
 	c->op = OP_IDLE;
-	if (st != MOGBUS_OK || c->op_broadcast)
+	if (st != ELK_OK || c->op_broadcast)
 		return st;
 
 	if (*reply_len >= 1 && reply[0] == (c->op_req[0] | 0x80))
 	{
 		if (*reply_len < 2)
-			return fail(c, MOGBUS_ERR_FRAME, "exception reply without a code");
+			return fail(c, ELK_ERR_FRAME, "exception reply without a code");
 		c->exception = reply[1];
-		return fail(c, MOGBUS_ERR_EXCEPTION, "unit %u answered function code 0x%02X with exception 0x%02X",
+		return fail(c, ELK_ERR_EXCEPTION, "unit %u answered function code 0x%02X with exception 0x%02X",
 			    c->op_unit, c->op_req[0], reply[1]);
 	}
 	if (*reply_len < 1 || reply[0] != c->op_req[0])
-		return fail(c, MOGBUS_ERR_FRAME, "reply to function code 0x%02X has function code 0x%02X",
+		return fail(c, ELK_ERR_FRAME, "reply to function code 0x%02X has function code 0x%02X",
 			    c->op_req[0], *reply_len ? reply[0] : 0);
-	return MOGBUS_OK;
+	return ELK_OK;
 }
 
 void
@@ -1071,20 +1071,20 @@ client_busy(const client_t* c)
 	return c && c->op != OP_IDLE;
 }
 
-mogbus_result_t
+elk_result_t
 client_request(client_t* c, u8 unit, const u8* req, u32 req_len, u8* reply, u32 reply_cap, u32* reply_len)
 {
-	mogbus_result_t	st;
+	elk_result_t	st;
 
 	if (!c)
-		return MOGBUS_ERR_INVALID;
+		return ELK_ERR_INVALID;
 	if (!reply_len || (reply_cap && !reply))
-		return fail(c, MOGBUS_ERR_INVALID, "a request needs 1 to %d bytes and a reply length", MODBUS_MAX_PDU);
+		return fail(c, ELK_ERR_INVALID, "a request needs 1 to %d bytes and a reply length", MODBUS_MAX_PDU);
 	*reply_len = 0;
 	st = client_begin(c, unit, req, req_len);
-	if (st != MOGBUS_OK)
+	if (st != ELK_OK)
 		return st;
-	while ((st = client_step(c, reply, reply_cap, reply_len)) == MOGBUS_PENDING)
+	while ((st = client_step(c, reply, reply_cap, reply_len)) == ELK_PENDING)
 		wait_op(c);
 	return st;
 }

@@ -23,7 +23,7 @@ typedef struct fault_target_t fault_target_t;
 typedef struct fault_request_t fault_request_t;
 typedef struct fault_custom_t fault_custom_t;
 typedef struct fault_custom_set_t fault_custom_set_t;
-typedef struct mogbus_device_t device_t;
+typedef struct elk_device_t device_t;
 
 #define FAULT_MAX_SCHEDULE_STEPS 8
 

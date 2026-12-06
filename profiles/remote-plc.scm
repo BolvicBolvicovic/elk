@@ -1,6 +1,6 @@
-; A slave in front of a real PLC: tests talk to mogbus, mogbus is the master of the PLC.
+; A slave in front of a real PLC: tests talk to elk, elk is the master of the PLC.
 ; Writes of the test reach the PLC, the PLC's input shows up here, and the link state is a
-; point the test can read. Every fault of mogbus still applies on this (slave) side.
+; point the test can read. Every fault of elk still applies on this (slave) side.
 ;
 ; Register map (unit 1, tests connect to 127.0.0.1:1502):
 ;   coil 0     start button: a write is forwarded to coil 0 of the PLC

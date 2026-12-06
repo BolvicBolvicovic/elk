@@ -3,7 +3,7 @@
 #include "config/config.h"
 #include "device/action.h"
 #include "modbus/pdu.h"
-#include "mogbus.h"
+#include "elk.h"
 #include "net/net_obs.h"
 #include "os/os_socket.h"
 #include "vlib/macros.h"
@@ -453,15 +453,15 @@ TEST(ActionPublicListingShowsParams)
 		"(device (unit-id 1)"
 		" (holding 0 (static 0) (on-read (counter (step 5))))"
 		" (coil 1 (static #f) (on-write (set! self #f))))");
-	mogbus_action_t	a;
+	elk_action_t	a;
 
-	ASSERT_SUCCESS(mogbus_device_action_at((const mogbus_device_t*)dev, 0, &a));
-	ASSERT_EQ(a.space == MOGBUS_COIL && a.address == 1 && a.on_write && a.name[0] == '\0');
-	ASSERT_SUCCESS(mogbus_device_action_at((const mogbus_device_t*)dev, 1, &a));
-	ASSERT_EQ(a.space == MOGBUS_HOLDING && !a.on_write && strcmp(a.name, "counter") == 0);
+	ASSERT_SUCCESS(elk_device_action_at((const elk_device_t*)dev, 0, &a));
+	ASSERT_EQ(a.space == ELK_COIL && a.address == 1 && a.on_write && a.name[0] == '\0');
+	ASSERT_SUCCESS(elk_device_action_at((const elk_device_t*)dev, 1, &a));
+	ASSERT_EQ(a.space == ELK_HOLDING && !a.on_write && strcmp(a.name, "counter") == 0);
 	ASSERT_EQ(a.param_count == 2 && strcmp(a.params[0].name, "step") == 0 &&
 		  !a.params[0].is_bool && a.params[0].number == 5);
-	ASSERT_FAILURE(mogbus_device_action_at((const mogbus_device_t*)dev, 2, &a));
+	ASSERT_FAILURE(elk_device_action_at((const elk_device_t*)dev, 2, &a));
 }
 
 TEST(ActionPublicParamSetGet)
@@ -469,34 +469,34 @@ TEST(ActionPublicParamSetGet)
 	device_t*	dev = load_device(SERVER
 		"(define-action gate (param on #t) (param level 1.5) (set! self (if on level 0)))"
 		"(device (unit-id 1) (holding 0 (static 0) (on-read (gate))))");
-	mogbus_device_t* h = (mogbus_device_t*)dev;
+	elk_device_t* h = (elk_device_t*)dev;
 	double		v = -1;
 	u16		value = 0;
 
-	ASSERT_SUCCESS(mogbus_device_get_action_param(h, MOGBUS_HOLDING, 0, false, "on", &v) == MOGBUS_OK && v == 1);
-	ASSERT_SUCCESS(mogbus_device_set_action_param(h, MOGBUS_HOLDING, 0, false, "level", 7) == MOGBUS_OK);
+	ASSERT_SUCCESS(elk_device_get_action_param(h, ELK_HOLDING, 0, false, "on", &v) == ELK_OK && v == 1);
+	ASSERT_SUCCESS(elk_device_set_action_param(h, ELK_HOLDING, 0, false, "level", 7) == ELK_OK);
 	ASSERT_SUCCESS(read_first(dev, 1000, 3, 0, 1, &value) == 0 && value == 7);
-	ASSERT_SUCCESS(mogbus_device_set_action_param(h, MOGBUS_HOLDING, 0, false, "on", 0) == MOGBUS_OK);
-	ASSERT_SUCCESS(mogbus_device_get_action_param(h, MOGBUS_HOLDING, 0, false, "on", &v) == MOGBUS_OK && v == 0);
+	ASSERT_SUCCESS(elk_device_set_action_param(h, ELK_HOLDING, 0, false, "on", 0) == ELK_OK);
+	ASSERT_SUCCESS(elk_device_get_action_param(h, ELK_HOLDING, 0, false, "on", &v) == ELK_OK && v == 0);
 	ASSERT_SUCCESS(read_first(dev, 1001, 3, 0, 1, &value) == 0 && value == 0);
 	/* Rejected: a boolean takes 0 or 1, the value must be finite, and the target must exist. */
-	ASSERT_EQ(mogbus_device_set_action_param(h, MOGBUS_HOLDING, 0, false, "on", 2),
-		  MOGBUS_ERR_INVALID);
-	ASSERT_EQ(mogbus_device_set_action_param(h, MOGBUS_HOLDING, 0, false, "level", (double)NAN),
-		  MOGBUS_ERR_INVALID);
-	ASSERT_EQ(mogbus_device_set_action_param(h, MOGBUS_HOLDING, 0, false, "nope", 1),
-		  MOGBUS_ERR_INVALID);
-	ASSERT_EQ(mogbus_device_set_action_param(h, MOGBUS_HOLDING, 0, true, "on", 1),
-		  MOGBUS_ERR_INVALID);
-	ASSERT_EQ(mogbus_device_set_action_param(h, MOGBUS_HOLDING, 5, false, "on", 1),
-		  MOGBUS_ERR_INVALID);
-	ASSERT_EQ(mogbus_device_get_action_param(h, MOGBUS_HOLDING, 0, false, "nope", &v),
-		  MOGBUS_ERR_INVALID);
-	ASSERT_EQ(mogbus_device_set_action_param(NULL, MOGBUS_HOLDING, 0, false, "on", 1),
-		  MOGBUS_ERR_INVALID);
+	ASSERT_EQ(elk_device_set_action_param(h, ELK_HOLDING, 0, false, "on", 2),
+		  ELK_ERR_INVALID);
+	ASSERT_EQ(elk_device_set_action_param(h, ELK_HOLDING, 0, false, "level", (double)NAN),
+		  ELK_ERR_INVALID);
+	ASSERT_EQ(elk_device_set_action_param(h, ELK_HOLDING, 0, false, "nope", 1),
+		  ELK_ERR_INVALID);
+	ASSERT_EQ(elk_device_set_action_param(h, ELK_HOLDING, 0, true, "on", 1),
+		  ELK_ERR_INVALID);
+	ASSERT_EQ(elk_device_set_action_param(h, ELK_HOLDING, 5, false, "on", 1),
+		  ELK_ERR_INVALID);
+	ASSERT_EQ(elk_device_get_action_param(h, ELK_HOLDING, 0, false, "nope", &v),
+		  ELK_ERR_INVALID);
+	ASSERT_EQ(elk_device_set_action_param(NULL, ELK_HOLDING, 0, false, "on", 1),
+		  ELK_ERR_INVALID);
 	/* A restart keeps the current parameter values. */
 	device_restart(dev, 2000);
-	ASSERT_SUCCESS(mogbus_device_get_action_param(h, MOGBUS_HOLDING, 0, false, "level", &v) == MOGBUS_OK && v == 7);
+	ASSERT_SUCCESS(elk_device_get_action_param(h, ELK_HOLDING, 0, false, "level", &v) == ELK_OK && v == 7);
 }
 
 static struct net_http_conn_t g_conn;

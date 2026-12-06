@@ -63,8 +63,8 @@ static bool
 fixture_start(void)
 {
 	char		config[2048];
-	const char*	bin = getenv("MOGBUS_BIN");
-	char*		argv[] = { (char*)(bin ? bin : "./mogbus"), g_server.config, NULL };
+	const char*	bin = getenv("ELK_BIN");
+	char*		argv[] = { (char*)(bin ? bin : "./elk"), g_server.config, NULL };
 	int		n;
 
 	g_server.probe_port = ts_free_port();
@@ -101,7 +101,7 @@ fixture_start(void)
 		     "    (transition tripped idle (when (coil 1)))))\n",
 		     g_server.probe_port, TRIP_MIN_MS, TRIP_MAX_MS);
 	if (n <= 0 || (size_t)n >= sizeof(config) ||
-	    !ts_write_config(&g_server, "/tmp/mogbus-machine-e2e-XXXXXX", config))
+	    !ts_write_config(&g_server, "/tmp/elk-machine-e2e-XXXXXX", config))
 		return false;
 	return ts_server_start(&g_server, argv);
 }

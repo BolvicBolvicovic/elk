@@ -4,9 +4,9 @@ import sys
 import unittest
 from pathlib import Path
 
-import mogbus
+import elk
 
-from test_mogbus import free_port
+from test_elk import free_port
 
 PROBE = Path(__file__).resolve().parents[2] / "tools" / "modbus_probe.py"
 
@@ -15,7 +15,7 @@ class ProbeTest(unittest.TestCase):
     def setUp(self):
         if not PROBE.exists():
             self.skipTest("tools/modbus_probe.py not found")
-        self.ctx = mogbus.Context()
+        self.ctx = elk.Context()
         self.addCleanup(self.ctx.close)
         dev = self.ctx.add_device(1)
         dev.add_point("holding", 0, "u16", 7)

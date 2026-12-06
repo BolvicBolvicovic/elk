@@ -1,6 +1,6 @@
 /**
  * @file
- * @brief Frame decoder: ADU (MBAP, RTU, ASCII) and PDU fields of every function code mogbus
+ * @brief Frame decoder: ADU (MBAP, RTU, ASCII) and PDU fields of every function code elk
  *        supports, as text or JSON.
  *
  * One walk produces both formats through a small writer. The direction of a PDU (request or
@@ -33,7 +33,7 @@ enum dir_t
 {
 	DIR_REQUEST,
 	DIR_RESPONSE,
-	DIR_UNKNOWN,	/**< a function code mogbus does not define: the payload stays raw */
+	DIR_UNKNOWN,	/**< a function code elk does not define: the payload stays raw */
 	DIR_COUNT,
 };
 
@@ -1294,7 +1294,7 @@ pick_direction(dec_t* d, const u8* pdu, u32 len, decode_direction_t want, const 
 	}
 	if (!modbus_fc_is_builtin(fc))
 	{
-		*reason = "function code is not defined by mogbus, so the payload stays raw";
+		*reason = "function code is not defined by elk, so the payload stays raw";
 		return DIR_UNKNOWN;
 	}
 	request  = trial(d, pdu, len, DIR_REQUEST);
@@ -1554,7 +1554,7 @@ emit_frame(dec_t* d, const u8* data, u32 size, decode_framing_t framing, const c
 	flush_msgs(d);
 }
 
-mogbus_result_t
+elk_result_t
 decode_frame(const u8* data, u32 size, decode_framing_t framing, decode_direction_t direction,
 	     bool json, char* out, u32 cap, u32* len)
 {
@@ -1569,7 +1569,7 @@ decode_frame(const u8* data, u32 size, decode_framing_t framing, decode_directio
 	    !len ||
 	    (!data && size > 0) ||
 	    size > DECODE_MAX_FRAME)
-		return MOGBUS_ERR_INVALID;
+		return ELK_ERR_INVALID;
 	out[0] = '\0';
 	*len   = 0;
 	if (json)
@@ -1628,6 +1628,6 @@ decode_frame(const u8* data, u32 size, decode_framing_t framing, decode_directio
 		d.out[d.len] = '\0';
 	*len = d.len;
 	if (d.trunc)
-		return MOGBUS_ERR_NOMEM;
-	return d.any_fatal ? MOGBUS_ERR_FRAME : MOGBUS_OK;
+		return ELK_ERR_NOMEM;
+	return d.any_fatal ? ELK_ERR_FRAME : ELK_OK;
 }

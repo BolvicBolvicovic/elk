@@ -1,4 +1,4 @@
-"""mogbus.Client against a server of the same process, started on a background thread."""
+"""elk.Client against a server of the same process, started on a background thread."""
 import os
 import socket
 import struct
@@ -6,8 +6,8 @@ import threading
 import time
 import unittest
 
-import mogbus
-from mogbus import Client, MogbusError, ModbusException, Status
+import elk
+from elk import Client, ElkError, ModbusException, Status
 
 
 def free_port(kind=socket.SOCK_STREAM):
@@ -18,7 +18,7 @@ def free_port(kind=socket.SOCK_STREAM):
 
 class ClientTest(unittest.TestCase):
     def serve(self, mode="tcp"):
-        ctx = mogbus.Context()
+        ctx = elk.Context()
         self.addCleanup(ctx.close)
         dev = ctx.add_device(1, "client-test")
         for i in range(10):
@@ -100,9 +100,9 @@ class ClientTest(unittest.TestCase):
                     self.assertEqual(cm.exception.data[3:5], b"\x0D\xCE")
                     ident = c.read_device_identification(4, 0)
                     self.assertEqual(ident.conformity, 0x81)
-                    self.assertEqual(ident.objects, {0: b"mogbus"})
+                    self.assertEqual(ident.objects, {0: b"elk"})
                     self.assertEqual(set(c.read_device_identification(read_code=3).objects) >= {0, 1, 2}, True)
-                    with self.assertRaises(MogbusError):
+                    with self.assertRaises(ElkError):
                         c.read_device_identification(read_code=7)
 
     def test_host_names_and_open_errors(self):
@@ -110,12 +110,12 @@ class ClientTest(unittest.TestCase):
         with Client(host="localhost", port=port) as c:
             self.assertEqual(c.read_holding_registers(0, 1), [100])
         c = Client(host="no-such-host.invalid", port=port)
-        with self.assertRaisesRegex(MogbusError, "no-such-host.invalid"):
+        with self.assertRaisesRegex(ElkError, "no-such-host.invalid"):
             c.connect()
         c.close()
-        with self.assertRaises(MogbusError):
+        with self.assertRaises(ElkError):
             Client(host="bad host!")
-        with self.assertRaises(MogbusError):
+        with self.assertRaises(ElkError):
             Client(mode="udp", tls=True)
 
     def test_byte_timeout(self):
@@ -142,7 +142,7 @@ class ClientTest(unittest.TestCase):
         t.start()
         with Client(port=port, timeout_ms=3000, byte_timeout_ms=100) as c:
             started = time.monotonic()
-            with self.assertRaisesRegex(MogbusError, "stalled") as cm:
+            with self.assertRaisesRegex(ElkError, "stalled") as cm:
                 c.read_holding_registers(0, 1)
             self.assertEqual(cm.exception.status, Status.TIMEOUT)
             self.assertLess(time.monotonic() - started, 0.5)
@@ -156,11 +156,11 @@ class ClientTest(unittest.TestCase):
     def test_tls(self):
         try:
             Client(tls=True, tls_ca_file="tests/tls/ca.pem")
-        except MogbusError as e:
+        except ElkError as e:
             if e.status == Status.UNSUPPORTED:
                 self.skipTest("the library is built without TLS")
             raise
-        ctx = mogbus.Context()
+        ctx = elk.Context()
         self.addCleanup(ctx.close)
         ctx.add_device(1).add_point("holding", 0, "u16", 77)
         port = free_port()
@@ -173,10 +173,10 @@ class ClientTest(unittest.TestCase):
             self.assertEqual(c.read_holding_registers(0, 1), [77])
         with Client(port=port, tls=True, tls_ca_file="tests/tls/ca.pem", tls_cert_file="tests/tls/client.pem",
                     tls_key_file="tests/tls/client.key", tls_server_name="wrong.example") as c:
-            with self.assertRaisesRegex(MogbusError, "hostname mismatch"):
+            with self.assertRaisesRegex(ElkError, "hostname mismatch"):
                 c.read_holding_registers(0, 1)
         with Client(port=port, tls=True, tls_ca_file="tests/tls/ca.pem") as c:
-            with self.assertRaises(MogbusError) as cm:
+            with self.assertRaises(ElkError) as cm:
                 c.read_holding_registers(0, 1)
             self.assertEqual(cm.exception.status, Status.IO)
 
@@ -187,35 +187,35 @@ class ClientTest(unittest.TestCase):
                 c.read_holding_registers(5000, 1)
             self.assertEqual(cm.exception.code, 2)
             self.assertEqual(cm.exception.status, Status.EXCEPTION)
-            self.assertIsInstance(cm.exception, MogbusError)
+            self.assertIsInstance(cm.exception, ElkError)
             with self.assertRaises(ModbusException) as cm:
                 c.read_holding_registers(0, 1, unit=9)
             self.assertEqual(cm.exception.code, 11)
             with self.assertRaises(ModbusException) as cm:
                 c.request(0x43)
             self.assertEqual(cm.exception.code, 5)
-            with self.assertRaises(MogbusError) as cm:
+            with self.assertRaises(ElkError) as cm:
                 c.request(0x42)
             self.assertEqual(cm.exception.status, Status.TIMEOUT)
             self.assertEqual(c.read_holding_registers(1, 1), [101])  # reconnected after the timeout
-            with self.assertRaises(MogbusError):
+            with self.assertRaises(ElkError):
                 c.read_holding_registers(0, 0)
-            with self.assertRaises(MogbusError):
+            with self.assertRaises(ElkError):
                 c.read_holding_registers(70000, 1)
-            with self.assertRaises(MogbusError):
+            with self.assertRaises(ElkError):
                 c.write_register(0, 70000)
 
     def test_rs485(self):
-        self.assertEqual(mogbus.Rs485.KERNEL, 1)
-        with self.assertRaises(MogbusError) as cm:
-            Client(rs485=mogbus.Rs485Options("kernel"))  # tcp is not a serial mode
+        self.assertEqual(elk.Rs485.KERNEL, 1)
+        with self.assertRaises(ElkError) as cm:
+            Client(rs485=elk.Rs485Options("kernel"))  # tcp is not a serial mode
         self.assertEqual(cm.exception.status, Status.INVALID)
-        with self.assertRaises(MogbusError):
+        with self.assertRaises(ElkError):
             Client(mode="rtu-device", path="/dev/ttyUSB0",
-                   rs485=mogbus.Rs485Options("kernel", rts_delay_after_us=100001))
-        with self.assertRaises(MogbusError):
-            Client(mode="rtu-device", path="/dev/ttyUSB0", rs485=mogbus.Rs485Options("manual"))
-        Client(mode="rtu-device", path="/dev/ttyUSB0", rs485=mogbus.Rs485Options("off", rts_active_low=True)).close()
+                   rs485=elk.Rs485Options("kernel", rts_delay_after_us=100001))
+        with self.assertRaises(ElkError):
+            Client(mode="rtu-device", path="/dev/ttyUSB0", rs485=elk.Rs485Options("manual"))
+        Client(mode="rtu-device", path="/dev/ttyUSB0", rs485=elk.Rs485Options("off", rts_active_low=True)).close()
 
     @unittest.skipUnless(hasattr(os, "openpty"), "needs a PTY")
     def test_rs485_refused_by_a_pty(self):
@@ -225,20 +225,20 @@ class ClientTest(unittest.TestCase):
         path = os.ttyname(slave)
         # A PTY has no RS-485 driver: the first call fails with the serial error class.
         with Client(mode="ascii-device", path=path, baud=19200, timeout_ms=200, 
-                    rs485=mogbus.Rs485Options(mogbus.Rs485.KERNEL, rts_delay_before_us=1500)) as c:
-            with self.assertRaisesRegex(MogbusError, "RS-485") as cm:
+                    rs485=elk.Rs485Options(elk.Rs485.KERNEL, rts_delay_before_us=1500)) as c:
+            with self.assertRaisesRegex(ElkError, "RS-485") as cm:
                 c.connect()
             self.assertEqual(cm.exception.status, Status.IO)
 
     def test_rs485_rts_client(self):
         calls = []
-        with self.assertRaises(MogbusError):  # a callback only goes with the rts mode
+        with self.assertRaises(ElkError):  # a callback only goes with the rts mode
             Client(mode="rtu-device", path="/dev/ttyUSB0",
-                   rs485=mogbus.Rs485Options("kernel", set_rts=calls.append))
-        with self.assertRaises(MogbusError):
-            Client(rs485=mogbus.Rs485Options("rts"))  # tcp is not a serial mode
+                   rs485=elk.Rs485Options("kernel", set_rts=calls.append))
+        with self.assertRaises(ElkError):
+            Client(rs485=elk.Rs485Options("rts"))  # tcp is not a serial mode
         Client(mode="rtu-device", path="/dev/ttyUSB0",
-               rs485=mogbus.Rs485Options("rts", rts_delay_before_us=500, set_rts=calls.append)).close()
+               rs485=elk.Rs485Options("rts", rts_delay_before_us=500, set_rts=calls.append)).close()
         self.assertEqual(calls, [])  # nothing is opened before the first call
 
     @unittest.skipUnless(hasattr(os, "openpty"), "needs a PTY")
@@ -261,12 +261,12 @@ class ClientTest(unittest.TestCase):
         fcntl.fcntl(master, fcntl.F_SETFL, fcntl.fcntl(master, fcntl.F_GETFL) | os.O_NONBLOCK)
         thread = threading.Thread(target=peer)
         with Client(mode="rtu-device", path=os.ttyname(slave), baud=19200, timeout_ms=150,
-                    rs485=mogbus.Rs485Options("rts", rts_delay_before_us=3000, rts_delay_after_us=2000,
+                    rs485=elk.Rs485Options("rts", rts_delay_before_us=3000, rts_delay_after_us=2000,
                                               set_rts=lambda t: events.append((t, time.monotonic())))) as c:
             c.connect()
             self.assertEqual([e[0] for e in events], [False])
             thread.start()
-            with self.assertRaises(MogbusError) as cm:  # nobody answers
+            with self.assertRaises(ElkError) as cm:  # nobody answers
                 c.read_holding_registers(0, 1)
             thread.join()
             self.assertEqual(cm.exception.status, Status.TIMEOUT)
@@ -276,17 +276,17 @@ class ClientTest(unittest.TestCase):
         self.assertGreaterEqual(events[2][1] - events[1][1], 0.005 + air - 0.0005)
 
     def test_open_errors_and_closed_client(self):
-        with self.assertRaisesRegex(MogbusError, "not an ip"):
+        with self.assertRaisesRegex(ElkError, "not an ip"):
             Client(host="not an ip")
-        with self.assertRaises(MogbusError):
+        with self.assertRaises(ElkError):
             Client(mode="rtu-pty")
         c = Client(port=free_port())
-        with self.assertRaises(MogbusError) as cm:
+        with self.assertRaises(ElkError) as cm:
             c.connect()
         self.assertEqual(cm.exception.status, Status.IO)
         c.close()
         c.close()
-        with self.assertRaisesRegex(MogbusError, "closed"):
+        with self.assertRaisesRegex(ElkError, "closed"):
             c.read_coils(0, 1)
 
     def test_default_unit(self):

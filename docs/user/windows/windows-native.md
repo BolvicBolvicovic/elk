@@ -1,36 +1,36 @@
 # Native Windows build (experimental)
 
-A native `mogbus.exe` that runs the network modes and serial COM ports without WSL2 or Docker, and `mogbus.dll` for embedding it from C or Python. It is experimental: the network modes and TLS are tested on Windows, COM ports under Wine.
+A native `elk.exe` that runs the network modes and serial COM ports without WSL2 or Docker, and `elk.dll` for embedding it from C or Python. It is experimental: the network modes and TLS are tested on Windows, COM ports under Wine.
 
 ## Download
 
-The release assets include `mogbus-<version>-windows-x86_64.zip` (with a `.spdx.json` SBOM and an entry in `SHA256SUMS`). It unpacks to one directory:
+The release assets include `elk-<version>-windows-x86_64.zip` (with a `.spdx.json` SBOM and an entry in `SHA256SUMS`). It unpacks to one directory:
 
 | Path | Content |
 |---|---|
-| `bin/mogbus.exe`, `bin/mogbus.dll` | the simulator and the shared library, both with TLS (OpenSSL linked in, no MinGW or OpenSSL DLLs needed) |
-| `lib/libmogbus.dll.a`, `lib/libmogbus.a` | import library for `mogbus.dll` and the static library (MinGW-w64) |
-| `include/mogbus.h` | the C API |
+| `bin/elk.exe`, `bin/elk.dll` | the simulator and the shared library, both with TLS (OpenSSL linked in, no MinGW or OpenSSL DLLs needed) |
+| `lib/libelk.dll.a`, `lib/libelk.a` | import library for `elk.dll` and the static library (MinGW-w64) |
+| `include/elk.h` | the C API |
 | `profiles/`, `docs/` | example configs and these pages |
 | `README.md`, `LICENSE`, `NOTICE.md` | |
 | `licenses/openssl/LICENSE.txt` | OpenSSL's licence (Apache-2.0) |
 
-The static library does not contain OpenSSL: a program that links `lib/libmogbus.a` also links
+The static library does not contain OpenSSL: a program that links `lib/libelk.a` also links
 OpenSSL itself (`pkg-config --static --libs openssl` gives the libraries).
-`mogbus.dll` needs nothing besides Windows.
+`elk.dll` needs nothing besides Windows.
 
-The Python package finds `mogbus.dll` next to its sources or through `MOGBUS_LIB`.
+The Python package finds `elk.dll` next to its sources or through `ELK_LIB`.
 
 `make PLATFORM=win32 WITH_TLS=0` builds it with MinGW-w64, cross-compiling from Linux
 (`x86_64-w64-mingw32-gcc`, `x86_64-w64-mingw32-ar`; `CROSS=` selects another toolchain prefix, and
 `CROSS=` empty uses the plain `gcc` and `ar` of an MSYS2 MinGW shell on Windows). It
-produces `mogbus.exe` (statically linked, it needs no MinGW DLLs), `libmogbus.win32.a`, `mogbus.dll`
-with its import library `libmogbus.dll.a`, and `mogbus-tests.exe`.
+produces `elk.exe` (statically linked, it needs no MinGW DLLs), `libelk.win32.a`, `elk.dll`
+with its import library `libelk.dll.a`, and `elk-tests.exe`.
 
 `WITH_TLS=1` adds TLS with OpenSSL, found through the toolchain's `pkg-config`
 (`x86_64-w64-mingw32-pkg-config` when cross-compiling, plain `pkg-config` with `CROSS=`), and
 `WITH_TLS=auto` (the default) turns it on when that finds OpenSSL. OpenSSL is linked statically into
-both `mogbus.exe` and `mogbus.dll`, so neither needs an OpenSSL DLL. In an MSYS2 MINGW64 shell:
+both `elk.exe` and `elk.dll`, so neither needs an OpenSSL DLL. In an MSYS2 MINGW64 shell:
 
 ```sh
 pacman -S make mingw-w64-x86_64-gcc mingw-w64-x86_64-openssl mingw-w64-x86_64-pkgconf
@@ -48,15 +48,15 @@ Windows 10 or later (or Wine).
 | Serial ports (`rtu-device`, `ascii-device`, serial client modes and remotes) | yes, with `(path "COM3")`; see [Serial ports](#serial-ports) |
 | PTY modes (`rtu-pty`, `ascii-pty`) | no: PTYs do not exist on Windows (`RTU PTY mode is not available on Windows`) |
 | `rtu-fd`, `ascii-fd` (embedding) | no: rejected with `fd mode is not supported on this platform` |
-| Python package | yes, against `mogbus.dll` |
+| Python package | yes, against `elk.dll` |
 
-Ctrl-C, Ctrl-Break and closing the console stop the server cleanly. So does signalling the named event `Local\mogbus-stop-PID` (`PID` is the process id; `OpenEvent` and `SetEvent`), which works from any process of the same session, for example a service wrapper or a test harness, without sharing a console. UDP behaves like on Linux:
+Ctrl-C, Ctrl-Break and closing the console stop the server cleanly. So does signalling the named event `Local\elk-stop-PID` (`PID` is the process id; `OpenEvent` and `SetEvent`), which works from any process of the same session, for example a service wrapper or a test harness, without sharing a console. UDP behaves like on Linux:
 a datagram longer than the protocol allows is dropped and the server keeps serving, and an ICMP port
 unreachable from a vanished client does not disturb it.
 
 ## Serial ports
 
-`(path "COM3")` names the port; `COM10` and above work the same way (mogbus opens them as
+`(path "COM3")` names the port; `COM10` and above work the same way (elk opens them as
 `\\.\COM10`), and a path that already starts with `\\` is used as is. The port number of a USB
 adapter is shown in Device Manager under "Ports (COM & LPT)", next to the adapter's name.
 
@@ -74,12 +74,12 @@ RTU then takes its timing from it), `(data-bits 7|8)`, `(parity none|even|odd|ma
 does not exist or is held by another program fails at start-up, for example
 `cannot open RTU device 'COM7': The system cannot find the file specified.`
 
-Windows has no low-latency request for serial ports, so with `(char-timing on)` mogbus logs a warning
+Windows has no low-latency request for serial ports, so with `(char-timing on)` elk logs a warning
 and dates characters as late as the driver delivers them. For a USB adapter with an FTDI chip, lowering
 the latency timer in Device Manager (the port's Properties, Port Settings, Advanced) helps.
 
 When you embed the library and drive a server from your own event loop, COM ports are not in the list
-`mogbus_server_poll_fds()` returns; see [Driving the server from your own event loop](../library/library-serve.md#driving-the-server-from-your-own-event-loop).
+`elk_server_poll_fds()` returns; see [Driving the server from your own event loop](../library/library-serve.md#driving-the-server-from-your-own-event-loop).
 
 ## How it is tested
 
@@ -91,5 +91,5 @@ Only the tests that need a PTY or termios stay Linux-only.
 
 ## See also
 
-- [Running mogbus on Windows](windows-route.md)
+- [Running elk on Windows](windows-route.md)
 - [Build from source](../building.md)

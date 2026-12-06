@@ -147,7 +147,7 @@ static const char	TLS_IDLE_SERVER_OPTIONS[] =
 static void
 tls_check_run(const char* tls_options, int expected_status, const char* stderr_needle)
 {
-	const char* bin   = getenv("MOGBUS_BIN");
+	const char* bin   = getenv("ELK_BIN");
 	ts_server_t check = {
 		.pid		= -1,
 		.master_fd	= -1,
@@ -156,7 +156,7 @@ tls_check_run(const char* tls_options, int expected_status, const char* stderr_n
 		.ready_needle	= "config OK"
 	};
 	char	    config[512];
-	char*	    argv[] = { (char*)(bin ? bin : "./mogbus"), "--check=verbose", check.config, NULL };
+	char*	    argv[] = { (char*)(bin ? bin : "./elk"), "--check=verbose", check.config, NULL };
 	int	    status = 0;
 
 	DEFER(ts_defer_server_cleanup, &check);
@@ -164,11 +164,11 @@ tls_check_run(const char* tls_options, int expected_status, const char* stderr_n
 			   "(server (mode tcp) (bind \"127.0.0.1\") %s)\n"
 			   "(device (unit-id 1) (holding 0 (static 1)))\n",
 			   tls_options) < (int)sizeof(config));
-	ASSERT_EQ(ts_write_config(&check, "/tmp/mogbus-tlscheck-XXXXXX", config));
+	ASSERT_EQ(ts_write_config(&check, "/tmp/elk-tlscheck-XXXXXX", config));
 	ASSERT_EQ(ts_temp_file(check.stderr_path, sizeof(check.stderr_path),
-			       "/tmp/mogbus-tlscheckerr-XXXXXX"));
+			       "/tmp/elk-tlscheckerr-XXXXXX"));
 	ASSERT_EQ(ts_temp_file(check.stdout_path, sizeof(check.stdout_path),
-			       "/tmp/mogbus-tlscheckout-XXXXXX"));
+			       "/tmp/elk-tlscheckout-XXXXXX"));
 	ASSERT_EQ(ts_server_start(&check, argv));
 
 	ASSERT_EQ(ts_wait_pid(check.pid, &status, 5000));
@@ -327,15 +327,15 @@ server_start_with_bind(const char* bind, const char* server_options, const char*
 		     g_server.probe_port, bind,
 		     server_options ? server_options : "", devices);
 	if (n <= 0 || (size_t)n >= sizeof(config) ||
-	    !ts_write_config(&g_server, "/tmp/mogbus-net-XXXXXX", config))
+	    !ts_write_config(&g_server, "/tmp/elk-net-XXXXXX", config))
 		return false;
 
 	{
-		const char* bin = getenv("MOGBUS_BIN");
-		char*       argv[] = { (char*)(bin ? bin : "./mogbus"), g_server.config, NULL };
-		char*       json[] = { (char*)(bin ? bin : "./mogbus"), "-v", "--log-format", "json",
+		const char* bin = getenv("ELK_BIN");
+		char*       argv[] = { (char*)(bin ? bin : "./elk"), g_server.config, NULL };
+		char*       json[] = { (char*)(bin ? bin : "./elk"), "-v", "--log-format", "json",
 				       g_server.config, NULL };
-		char*       web[] = { (char*)(bin ? bin : "./mogbus"), "-w", g_server.config, NULL };
+		char*       web[] = { (char*)(bin ? bin : "./elk"), "-w", g_server.config, NULL };
 
 		return ts_server_start(&g_server, g_server_json_logs ? json : g_server_web ? web : argv);
 	}
@@ -364,12 +364,12 @@ SETUP_SUITE()
 
 /* --- tests --- */
 
-/* Runs `mogbus --health CONFIG` and returns its exit status, or -1 if it did not run. */
+/* Runs `elk --health CONFIG` and returns its exit status, or -1 if it did not run. */
 static int
 health_status(const char* config)
 {
-	const char* bin    = getenv("MOGBUS_BIN");
-	char*	    argv[] = { (char*)(bin ? bin : "./mogbus"), "--health", (char*)config,
+	const char* bin    = getenv("ELK_BIN");
+	char*	    argv[] = { (char*)(bin ? bin : "./elk"), "--health", (char*)config,
 			       "--timeout-ms", "1000", NULL };
 	char	    out[512];
 
@@ -378,7 +378,7 @@ health_status(const char* config)
 
 TEST(NetHealthFlagProbesTheRunningServer)
 {
-	char	missing[80] = "/tmp/mogbus-health-XXXXXX";
+	char	missing[80] = "/tmp/elk-health-XXXXXX";
 	char	text[160];
 	int	fd;
 
@@ -551,11 +551,11 @@ TEST(NetTlsLogsAuthenticatedPeerSubject)
 		   "TLS client: %s", tls_client_error());
 	for (u32 i = 0; i < 100; i++)
 	{
-		if (ts_file_contains(g_server.stderr_path, "CN=mogbus test client"))
+		if (ts_file_contains(g_server.stderr_path, "CN=elk test client"))
 			break;
 		usleep(20000);
 	}
-	ASSERT(ts_file_contains(g_server.stderr_path, "CN=mogbus test client"));
+	ASSERT(ts_file_contains(g_server.stderr_path, "CN=elk test client"));
 
 	tls_client_close(&client);
 	server_stop();
@@ -1827,11 +1827,11 @@ TEST(NetHttpEndpointServesMetricsAndJsonLogs)
 	ASSERT(http_get_binary(http_port, "/readyz", text, sizeof(text)));
 	ASSERT(strncmp(text, "HTTP/1.1 200 OK", 15) == 0);
 	ASSERT(http_get_binary(http_port, "/metrics", text, sizeof(text)));
-	ASSERT(strstr(text, "\nmogbus_requests_total{fc=\"3\"} 2\n") != NULL);
-	ASSERT(strstr(text, "\nmogbus_device_exceptions_total{unit=\"1\",code=\"2\"} 1\n") != NULL);
-	ASSERT(strstr(text, "\nmogbus_device_faults_total{unit=\"1\",kind=\"delay\"} 2\n") != NULL);
-	ASSERT(strstr(text, "\nmogbus_response_latency_seconds_bucket{le=\"0.01\"} 0\n") != NULL);
-	ASSERT(strstr(text, "\nmogbus_response_latency_seconds_bucket{le=\"0.025\"} 2\n") != NULL);
+	ASSERT(strstr(text, "\nelk_requests_total{fc=\"3\"} 2\n") != NULL);
+	ASSERT(strstr(text, "\nelk_device_exceptions_total{unit=\"1\",code=\"2\"} 1\n") != NULL);
+	ASSERT(strstr(text, "\nelk_device_faults_total{unit=\"1\",kind=\"delay\"} 2\n") != NULL);
+	ASSERT(strstr(text, "\nelk_response_latency_seconds_bucket{le=\"0.01\"} 0\n") != NULL);
+	ASSERT(strstr(text, "\nelk_response_latency_seconds_bucket{le=\"0.025\"} 2\n") != NULL);
 	ASSERT(ts_file_contains(g_server.stderr_path, "\"event\":\"request\",\"transport\":\"tcp\""));
 	ASSERT(ts_file_contains(g_server.stderr_path,
 				"\"result\":\"exception\",\"exception\":2,\"latency_ms\":20,\"faults\":[\"delay\"]"));
@@ -1916,13 +1916,13 @@ TEST(NetHttpControlChangesRegistersAndFaults)
 	ASSERT(http_send_binary(http_port, "GET", "/api/devices/1/holding/4", "", text, sizeof(text)));
 	ASSERT(strncmp(text, "HTTP/1.1 422 ", 13) == 0);
 	ASSERT(http_get_binary(http_port, "/metrics", text, sizeof(text)));
-	ASSERT(strstr(text, "\nmogbus_control_requests_total{result=\"ok\"} 4\n") != NULL);
-	ASSERT(strstr(text, "\nmogbus_control_requests_total{result=\"error\"} 1\n") != NULL);
+	ASSERT(strstr(text, "\nelk_control_requests_total{result=\"ok\"} 4\n") != NULL);
+	ASSERT(strstr(text, "\nelk_control_requests_total{result=\"error\"} 1\n") != NULL);
 	client_close(&client);
 	server_stop();
 }
 
-/* `mogbus -w` turns the UI and the control API on for a config that only has (http ...). */
+/* `elk -w` turns the UI and the control API on for a config that only has (http ...). */
 TEST(NetWebFlagServesPageAndGuardsApi)
 {
 	u16		http_port = ts_free_port();
@@ -2015,7 +2015,7 @@ TEST(NetHttpPortInUseFailsToStart)
 {
 	int		busy = -1;
 	char		config[256];
-	const char*	bin = getenv("MOGBUS_BIN");
+	const char*	bin = getenv("ELK_BIN");
 	char*		argv[3];
 	int		status = 0;
 	ts_server_t	second = { .pid = -1, .master_fd = -1, .label = "http clash",
@@ -2030,8 +2030,8 @@ TEST(NetHttpPortInUseFailsToStart)
 		 "(server (mode tcp) (port %u) (http (port %u)))\n(device (unit-id 1) (holding 0))\n",
 		 ts_free_port(), g_server.probe_port);
 	DEFER(ts_defer_server_cleanup, &second);
-	ASSERT(ts_write_config(&second, "/tmp/mogbus-http-XXXXXX", config));
-	argv[0] = (char*)(bin ? bin : "./mogbus");
+	ASSERT(ts_write_config(&second, "/tmp/elk-http-XXXXXX", config));
+	argv[0] = (char*)(bin ? bin : "./elk");
 	argv[1] = second.config;
 	argv[2] = NULL;
 	ASSERT(ts_server_start(&second, argv));

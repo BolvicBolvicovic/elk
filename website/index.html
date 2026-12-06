@@ -3,10 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>mogbus — Modbus Device Simulator</title>
-<meta name="description" content="A Modbus device simulator. Describe a device in a small text file; mogbus pretends to be that device on TCP, UDP, or serial.">
-<script>try{var t=localStorage.getItem('mogbus-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
-<link rel="icon" href="docs/assets/mogbus-logo.svg" type="image/svg+xml">
+<title>elk — Modbus Device Simulator</title>
+<meta name="description" content="A Modbus device simulator. Describe a device in a small text file; elk pretends to be that device on TCP, UDP, or serial.">
+<script>try{var t=localStorage.getItem('elk-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+<link rel="icon" href="docs/assets/elk-logo.svg" type="image/svg+xml">
 <link rel="stylesheet" href="docs/assets/style.css">
 <style>
   /* Landing page layout extensions built on docs/assets/style.css variables */
@@ -284,14 +284,14 @@
 
 <header class="topbar">
   <a class="brand" href="index.html">
-    <img src="docs/assets/mogbus-logo.svg" alt="" width="28" height="28">
-    <span>mogbus</span>
+    <img src="docs/assets/elk-logo.svg" alt="" width="28" height="28">
+    <span>elk</span>
   </a>
 
   <nav class="lp-topbar-actions" aria-label="Primary">
     <a class="lp-nav-link lp-hide-mobile" href="#sandbox">Playground</a>
     <a class="lp-nav-link lp-hide-mobile" href="#features">Features</a>
-    <a class="lp-nav-link lp-hide-mobile" href="https://github.com/BolvicBolvicovic/mogbus" rel="noopener">GitHub</a>
+    <a class="lp-nav-link lp-hide-mobile" href="https://github.com/BolvicBolvicovic/elk" rel="noopener">GitHub</a>
     <a class="lp-btn lp-btn-primary lp-btn-sm" href="docs/index.html">Documentation &rarr;</a>
     <button class="theme-btn" id="theme-toggle" type="button" aria-label="Toggle light and dark theme"></button>
   </nav>
@@ -304,7 +304,7 @@
       <span class="lp-badge">TCP &middot; UDP &middot; RTU &middot; ASCII &middot; TLS</span>
       <h1>Simulate any Modbus device from a text file.</h1>
       <p class="lp-sub">
-        Describe registers, realistic sensor behaviours, state machines, and wire faults in a concise config file. <code>mogbus</code> impersonates the device over network or serial so you can test your SCADA, PLC, or gateway without hardware.
+        Describe registers, realistic sensor behaviours, state machines, and wire faults in a concise config file. <code>elk</code> impersonates the device over network or serial so you can test your SCADA, PLC, or gateway without hardware.
       </p>
       <div class="lp-cta-row">
         <a class="lp-btn lp-btn-primary" href="docs/index.html">Read the Docs</a>
@@ -340,7 +340,7 @@
       <div class="sandbox-bar">
         <div class="sandbox-dots" aria-hidden="true">
           <span></span><span></span><span></span>
-          <strong style="margin-left:.4rem;color:var(--fg);font-weight:600;">mogbus-sandbox</strong>
+          <strong style="margin-left:.4rem;color:var(--fg);font-weight:600;">elk-sandbox</strong>
         </div>
         <span class="sandbox-status">runs locally, nothing is sent anywhere</span>
       </div>
@@ -395,10 +395,10 @@
 
     <div class="code" data-lang="bash">
       <span class="code-lang">Bash</span>
-      <pre><code>git clone --recurse-submodules https://github.com/BolvicBolvicovic/mogbus.git
-cd mogbus
-make -j$(nproc)                        <span class="tk-c"># builds ./mogbus</span>
-./mogbus profiles/minimal.scm          <span class="tk-c"># start simulator on port 1502</span>
+      <pre><code>git clone --recurse-submodules https://github.com/BolvicBolvicovic/elk.git
+cd elk
+make -j$(nproc)                        <span class="tk-c"># builds ./elk</span>
+./elk profiles/minimal.scm          <span class="tk-c"># start simulator on port 1502</span>
 
 <span class="tk-c"># Poll registers from another terminal:</span>
 ./tools/modbus_probe.py holding 0 2    <span class="tk-c"># -&gt; [42, &lt;moving value&gt;]</span></code></pre>
@@ -408,12 +408,12 @@ make -j$(nproc)                        <span class="tk-c"># builds ./mogbus</spa
 
 <footer class="lp-footer">
   <div class="lp-wrap lp-footer-inner">
-    <span>mogbus &mdash; MIT License</span>
+    <span>elk &mdash; MIT License</span>
     <div class="lp-footer-links">
       <a href="docs/index.html">Documentation</a>
       <a href="docs/user/get-started.html">Get Started</a>
       <a href="docs/user/config/format.html">Config Reference</a>
-      <a href="https://github.com/BolvicBolvicovic/mogbus" rel="noopener">GitHub</a>
+      <a href="https://github.com/BolvicBolvicovic/elk" rel="noopener">GitHub</a>
     </div>
   </div>
 </footer>
@@ -430,7 +430,7 @@ make -j$(nproc)                        <span class="tk-c"># builds ./mogbus</spa
       }
       var next = cur === 'dark' ? 'light' : 'dark';
       el.setAttribute('data-theme', next);
-      try { localStorage.setItem('mogbus-theme', next); } catch (e) {}
+      try { localStorage.setItem('elk-theme', next); } catch (e) {}
     });
   })();
 </script>

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""pymodbus_interop.py - checks mogbus against an independent Modbus client stack (pymodbus).
+"""pymodbus_interop.py - checks elk against an independent Modbus client stack (pymodbus).
 
 pymodbus is a widely used open-source Modbus implementation (it is inside many Python SCADA
-gateways and test tools). For each network transport this script starts mogbus with
+gateways and test tools). For each network transport this script starts elk with
 examples/interop/device.scm, runs every supported function code through pymodbus' own framing
 and decoding, and compares the answers with the register map of device.scm. It prints a
 check-by-mode table and exits non-zero on any mismatch.
@@ -11,7 +11,7 @@ check-by-mode table and exits non-zero on any mismatch.
   .venv/bin/python examples/interop/pymodbus_interop.py            # all modes
   .venv/bin/python examples/interop/pymodbus_interop.py tcp rtu-tcp
 
-MOGBUS_BIN selects the binary (default ./mogbus); MOGBUS_START_DELAY the seconds to wait after
+ELK_BIN selects the binary (default ./elk); ELK_START_DELAY the seconds to wait after
 starting it (default 0.3; a slower launcher such as Wine needs more). See examples/interop/README.md.
 """
 import os
@@ -78,11 +78,11 @@ def ok(result):
     return result is not None and not result.isError()
 
 
-# Failures that are bugs of the client stack, not of mogbus: reported, not counted.
+# Failures that are bugs of the client stack, not of elk: reported, not counted.
 KNOWN_CLIENT_ISSUES = {
     # pymodbus 3.8.6 ReadFifoQueueResponse.decode() reads `count - 4` values (and encode()
     # writes the byte length as the FIFO count), so it decodes a spec-correct 3-value FIFO as
-    # empty. mogbus answers 18 00 08 00 03 00 01 00 02 00 03 (byte count 2 + 2*N, FIFO count N).
+    # empty. elk answers 18 00 08 00 03 00 01 00 02 00 03 (byte count 2 + 2*N, FIFO count N).
     "fifo": "pymodbus 3.8.6 FC 24 decoder bug",
 }
 
@@ -145,7 +145,7 @@ def checks(c):
         ("read FIFO queue", 0x18, lambda: ok(r := c.read_fifo_queue(address=5)) and list(r.values) == [1, 2, 3],
          KNOWN_CLIENT_ISSUES.get("fifo")),
         ("read device identification", 0x2B, lambda: ok(r := c.read_device_information(read_code=1))
-         and r.information.get(0) == b"mogbus" and r.information.get(1) == b"interop"),
+         and r.information.get(0) == b"elk" and r.information.get(1) == b"interop"),
         ("user-defined code: fixed reply", 0x41, lambda: ok(r := vendor(c, 0x01))
          and r.data == bytes.fromhex("deadbeef")),
         ("user-defined code: live registers", 0x41, lambda: ok(c.write_register(0, 1234))
@@ -165,7 +165,7 @@ def checks(c):
         ("data type: s64, byte-order little", 0x03, lambda: (r := holding(120, 4)) is not None
          and c.convert_from_registers(swapped(r), dt.INT64) == -2),
         ("data type: string, NUL padded", 0x03, lambda: (r := holding(124, 8)) is not None
-         and c.convert_from_registers(r, dt.STRING) == "mogbus-sim"),
+         and c.convert_from_registers(r, dt.STRING) == "elk-sim"),
         ("data type: string, byte-order little", 0x04, lambda: ok(r := c.read_input_registers(10, count=4))
          and c.convert_from_registers(swapped(r.registers), dt.STRING) == "ABCDEFGH"),
         ("data type: string, client write", 0x10, lambda: ok(c.write_registers(
@@ -183,12 +183,12 @@ def run_mode(mode, results, notes):
         device = f.read()
     with tempfile.NamedTemporaryFile("w", suffix=".scm", delete=False) as cfg:
         cfg.write("(server (mode %s) (port %d))\n%s" % (mode, port, device))
-    proc = subprocess.Popen([os.environ.get("MOGBUS_BIN", "./mogbus"), cfg.name],
+    proc = subprocess.Popen([os.environ.get("ELK_BIN", "./elk"), cfg.name],
                             stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
     try:
-        time.sleep(float(os.environ.get("MOGBUS_START_DELAY", "0.3")))
+        time.sleep(float(os.environ.get("ELK_START_DELAY", "0.3")))
         if proc.poll() is not None:
-            sys.exit("%s: mogbus did not start: %s" % (mode, proc.stderr.read().decode(errors="replace")))
+            sys.exit("%s: elk did not start: %s" % (mode, proc.stderr.read().decode(errors="replace")))
         client = client_class("127.0.0.1", port=port, framer=framer, timeout=2, retries=0)
         if not client.connect():
             sys.exit("%s: pymodbus could not connect" % mode)

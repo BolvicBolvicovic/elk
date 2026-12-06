@@ -1,9 +1,9 @@
-# Reaching mogbus from Windows
+# Reaching elk from Windows
 
 Which `(bind ...)` to use, and which address to connect to, for WSL2 in NAT mode, WSL2 in mirrored mode and Docker Desktop.
 
 The default `bind` is `127.0.0.1`: only programs on the same machine can connect. A Windows program
-and mogbus in WSL2 are not the same machine unless WSL localhost forwarding or mirrored mode makes
+and elk in WSL2 are not the same machine unless WSL localhost forwarding or mirrored mode makes
 them appear so.
 
 ## Summary
@@ -28,7 +28,7 @@ WSL2 runs in a virtual machine with its own IP address behind a NAT.
   `tcp`, `rtu-tcp` and `ascii-tcp`.
 - **UDP from Windows on the same PC.** Do not rely on `localhost`. Microsoft's documentation shows
   localhost access for TCP-style apps only and makes no promise for UDP, and community reports say
-  UDP is not forwarded in NAT mode. Use mirrored mode (below), or bind mogbus to `0.0.0.0` and send
+  UDP is not forwarded in NAT mode. Use mirrored mode (below), or bind elk to `0.0.0.0` and send
   the datagrams to the WSL IP address.
 - **Using the WSL IP address.** Connections to that address count as coming from the LAN, so the app
   must accept LAN connections: set `(bind "0.0.0.0")`. Get the address from Windows with
@@ -48,7 +48,7 @@ netsh interface portproxy delete v4tov4 listenport=1502 listenaddress=0.0.0.0
 
 The second command removes the rule again. `portproxy` only handles TCP (its syntax takes
 `protocol=tcp`), so it does not help for `udp`, `ascii-udp` or `rtu-udp`: use mirrored mode for
-those. mogbus needs `(bind "0.0.0.0")` here.
+those. elk needs `(bind "0.0.0.0")` here.
 
 ## WSL2 in mirrored mode
 
@@ -71,7 +71,7 @@ connect to WSL from your LAN. `localhostForwarding` is ignored.
   administrator, for example for UDP port 1502 (use `-Protocol TCP` for TCP):
 
   ```powershell
-  New-NetFirewallHyperVRule -Name "mogbus-udp" -DisplayName "mogbus UDP 1502" -Direction Inbound -VMCreatorId '{40E0AC32-46A5-438A-A0B2-2B479E8F2E90}' -Protocol UDP -LocalPorts 1502
+  New-NetFirewallHyperVRule -Name "elk-udp" -DisplayName "elk UDP 1502" -Direction Inbound -VMCreatorId '{40E0AC32-46A5-438A-A0B2-2B479E8F2E90}' -Protocol UDP -LocalPorts 1502
   ```
 
   To allow all inbound connections instead, use

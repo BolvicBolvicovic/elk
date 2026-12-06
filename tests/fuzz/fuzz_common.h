@@ -115,7 +115,7 @@ fuzz_device(void)
 	p.static_raw   = (u64)INT64_MIN;
 	FUZZ_CHECK(device_add_point(dev, &p) == NULL);
 	p = (point_t){ .space = SPACE_HOLDING, .kind = POINT_STATIC, .type = VT_STRING, .address = 320,
-		       .length = 5, .text = "mogbus" };
+		       .length = 5, .text = "elk" };
 	FUZZ_CHECK(device_add_point(dev, &p) == NULL);
 	p.space      = SPACE_INPUT;
 	p.byte_order = BYTES_LITTLE;

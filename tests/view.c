@@ -1,22 +1,22 @@
 /* The live register view: the table drawn for a fake terminal size and the line output. */
 #include "vtest.h"
 #include "tests/tests_utils/test_support.h"
-#include "mogbus.h"
+#include "elk.h"
 #include "view/view.h"
 #include <stdio.h>
 #include <string.h>
 
 static device_t*
-make_device(mogbus_t* ctx, uint8_t unit, uint32_t points)
+make_device(elk_t* ctx, uint8_t unit, uint32_t points)
 {
-	mogbus_device_t* dev = NULL;
+	elk_device_t* dev = NULL;
 
-	mogbus_add_device(ctx, unit, "d", &dev);
+	elk_add_device(ctx, unit, "d", &dev);
 	for (uint32_t i = 0; i < points; i++)
 	{
-		mogbus_point_t p = { .space = MOGBUS_HOLDING, .address = i, .type = MOGBUS_TYPE_U16, .value = 100 + i };
+		elk_point_t p = { .space = ELK_HOLDING, .address = i, .type = ELK_TYPE_U16, .value = 100 + i };
 
-		mogbus_device_add_point(dev, &p);
+		elk_device_add_point(dev, &p);
 	}
 	return dev;
 }
@@ -34,15 +34,15 @@ count_char(const char* text, char c)
 TEST(ViewTableShowsHeaderRateAndPoints)
 {
 	static char	out[VIEW_FRAME_MAX];
-	mogbus_t*	ctx = NULL;
+	elk_t*	ctx = NULL;
 	device_t*	devices[1];
 	view_t		view = { .interval_ms = 250, .table = true };
 
-	mogbus_create(&ctx);
+	elk_create(&ctx);
 	DEFER(ts_defer_destroy, &ctx);
 	devices[0] = make_device(ctx, 7, 3);
 	view_render_table(&view, devices, 1, 24, 80, 1000, out, sizeof(out));
-	ASSERT_EQ(strstr(out, "mogbus  1 device, 3 points  refresh 250 ms, achieved -") != NULL);
+	ASSERT_EQ(strstr(out, "elk  1 device, 3 points  refresh 250 ms, achieved -") != NULL);
 	ASSERT_EQ(strstr(out, "UNIT  TABLE") != NULL);
 	ASSERT_EQ(strstr(out, "7     holding       1  u16     101") != NULL);
 	ASSERT_EQ(view.height, 5);
@@ -59,11 +59,11 @@ TEST(ViewTableShowsHeaderRateAndPoints)
 TEST(ViewTableFitsTheTerminalHeight)
 {
 	static char	out[VIEW_FRAME_MAX];
-	mogbus_t*	ctx = NULL;
+	elk_t*	ctx = NULL;
 	device_t*	devices[1];
 	view_t		view = { .interval_ms = 1000, .table = true };
 
-	mogbus_create(&ctx);
+	elk_create(&ctx);
 	DEFER(ts_defer_destroy, &ctx);
 	devices[0] = make_device(ctx, 1, 40);
 	view_render_table(&view, devices, 1, 10, 80, 1000, out, sizeof(out));
@@ -76,11 +76,11 @@ TEST(ViewTableFitsTheTerminalHeight)
 TEST(ViewTableCutsLinesToTheWidthAndKeepsALogPane)
 {
 	static char	out[VIEW_FRAME_MAX];
-	mogbus_t*	ctx = NULL;
+	elk_t*	ctx = NULL;
 	device_t*	devices[1];
 	view_t		view = { .interval_ms = 1000, .table = true };
 
-	mogbus_create(&ctx);
+	elk_create(&ctx);
 	DEFER(ts_defer_destroy, &ctx);
 	devices[0] = make_device(ctx, 1, 2);
 	snprintf(view.log[0], VIEW_LOG_WIDTH, "[warn] something went wrong");
@@ -88,7 +88,7 @@ TEST(ViewTableCutsLinesToTheWidthAndKeepsALogPane)
 	view.log_next  = 1;
 	view_render_table(&view, devices, 1, 20, 30, 1000, out, sizeof(out));
 	ASSERT_EQ(strstr(out, "-- log --") != NULL && strstr(out, "[warn] something went wrong") != NULL);
-	ASSERT_EQ(strstr(out, "mogbus  1 device, 2 points  r") != NULL && strstr(out, "refresh") == NULL);
+	ASSERT_EQ(strstr(out, "elk  1 device, 2 points  r") != NULL && strstr(out, "refresh") == NULL);
 	ASSERT_EQ(view.height == 2 + 2 + 2 && view.pane == 2);
 	/* Closing erases the pane (its lines go to stderr once) and shows the cursor. */
 	view_render_close(&view, out, sizeof(out));
@@ -102,25 +102,25 @@ TEST(ViewShowsPointNotes)
 {
 	static u64	shown[VIEW_MAX_DEVICES][DEVICE_MAX_POINTS];
 	static char	out[VIEW_FRAME_MAX];
-	mogbus_t*	ctx = NULL;
-	mogbus_device_t* dev = NULL;
+	elk_t*	ctx = NULL;
+	elk_device_t* dev = NULL;
 	device_t*	devices[1];
 	view_t		view = { .interval_ms = 1000, .table = true, .shown = shown };
-	mogbus_point_t	p = { .space = MOGBUS_HOLDING, .address = 0, .type = MOGBUS_TYPE_U16, .value = 5,
+	elk_point_t	p = { .space = ELK_HOLDING, .address = 0, .type = ELK_TYPE_U16, .value = 5,
 			      .note = "Setpoint \"C\"" };
-	mogbus_point_t	q = { .space = MOGBUS_HOLDING, .address = 1, .type = MOGBUS_TYPE_U16, .value = 6 };
-	mogbus_point_t	back;
+	elk_point_t	q = { .space = ELK_HOLDING, .address = 1, .type = ELK_TYPE_U16, .value = 6 };
+	elk_point_t	back;
 	char		text[512];
 	FILE*		f = tmpfile();
 	size_t		n;
 
-	mogbus_create(&ctx);
+	elk_create(&ctx);
 	DEFER(ts_defer_destroy, &ctx);
-	mogbus_add_device(ctx, 2, "d", &dev);
-	ASSERT_EQ(mogbus_device_add_point(dev, &p), MOGBUS_OK);
-	ASSERT_EQ(mogbus_device_add_point(dev, &q), MOGBUS_OK);
-	ASSERT_EQ(mogbus_device_point_at(dev, 0, &back) && strcmp(back.note, "Setpoint \"C\"") == 0);
-	ASSERT_EQ(mogbus_device_point_at(dev, 1, &back) && back.note == NULL);
+	elk_add_device(ctx, 2, "d", &dev);
+	ASSERT_EQ(elk_device_add_point(dev, &p), ELK_OK);
+	ASSERT_EQ(elk_device_add_point(dev, &q), ELK_OK);
+	ASSERT_EQ(elk_device_point_at(dev, 0, &back) && strcmp(back.note, "Setpoint \"C\"") == 0);
+	ASSERT_EQ(elk_device_point_at(dev, 1, &back) && back.note == NULL);
 	devices[0] = dev;
 	view_render_table(&view, devices, 1, 24, 80, 1000, out, sizeof(out));
 	ASSERT_EQ(strstr(out, "VALUE  NOTE") != NULL);
@@ -138,24 +138,24 @@ TEST(ViewShowsPointNotes)
 	/* A 64-byte note is refused. */
 	p.address = 9;
 	p.note = "01234567890123456789012345678901234567890123456789012345678901230123456789012345678901234567890123456789012345678901234567890123";
-	ASSERT_EQ(mogbus_device_add_point(dev, &p) != MOGBUS_OK);
+	ASSERT_EQ(elk_device_add_point(dev, &p) != ELK_OK);
 }
 
 TEST(ViewLinesPrintTheSnapshotThenOnlyChanges)
 {
 	static u64	shown[VIEW_MAX_DEVICES][DEVICE_MAX_POINTS];
-	mogbus_t*	ctx = NULL;
+	elk_t*	ctx = NULL;
 	device_t*	devices[1];
 	view_t		view = { .interval_ms = 1000, .shown = shown };
 	char		text[512];
 	FILE*		f = tmpfile();
 	size_t		n;
 
-	mogbus_create(&ctx);
+	elk_create(&ctx);
 	DEFER(ts_defer_destroy, &ctx);
 	devices[0] = make_device(ctx, 7, 2);
 	view_render_lines(&view, devices, 1, true, 1000, f);
-	mogbus_device_set_value((mogbus_device_t*)devices[0], MOGBUS_HOLDING, 1, 5);
+	elk_device_set_value((elk_device_t*)devices[0], ELK_HOLDING, 1, 5);
 	view_render_lines(&view, devices, 1, false, 2000, f);
 	rewind(f);
 	n = fread(text, 1, sizeof(text) - 1, f);

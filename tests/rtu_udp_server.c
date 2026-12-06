@@ -32,7 +32,7 @@ static const u8 DIAG_COMM_ERRORS[] = { FC_DIAGNOSTICS, 0x00, DIAG_SUB_RETURN_BUS
 static void
 server_start(const char* server_options, const char* devices)
 {
-	ASSERT_EQ(ts_listener_start(&g_fx, "rtu-udp", "127.0.0.1", AF_INET, "/tmp/mogbus-rtuudp-XXXXXX",
+	ASSERT_EQ(ts_listener_start(&g_fx, "rtu-udp", "127.0.0.1", AF_INET, "/tmp/elk-rtuudp-XXXXXX",
 				    server_options, devices));
 }
 

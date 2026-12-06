@@ -1,12 +1,12 @@
-"""Context.add_remote(), remote_write() and remote_read(): mogbus as the master of a PLC behind its slave side."""
+"""Context.add_remote(), remote_write() and remote_read(): elk as the master of a PLC behind its slave side."""
 import os
 import socket
 import tempfile
 import time
 import unittest
 
-import mogbus
-from mogbus import Client, MogbusError
+import elk
+from elk import Client, ElkError
 
 
 def free_port():
@@ -37,7 +37,7 @@ CONFIG = """
 
 class RemoteTest(unittest.TestCase):
     def plc(self):
-        ctx = mogbus.Context()
+        ctx = elk.Context()
         self.addCleanup(ctx.close)
         dev = ctx.add_device(1, "plc")
         dev.add_point("holding", 5, "u16", 0)
@@ -48,7 +48,7 @@ class RemoteTest(unittest.TestCase):
 
     def test_remote_state_and_actions(self):
         _, plc_port = self.plc()
-        ctx = mogbus.Context()
+        ctx = elk.Context()
         self.addCleanup(ctx.close)
         info = ctx.add_remote("plc", port=plc_port, timeout_ms=500)
         self.assertEqual((info.name, info.ok, info.age_ms, info.sent, info.unit_id), ("plc", False, None, 0, 1))
@@ -75,7 +75,7 @@ class RemoteTest(unittest.TestCase):
     def test_hooks_forward_to_the_plc(self):
         """What the actions of CONFIG do, from a device built in code with hooks."""
         _, plc_port = self.plc()
-        ctx = mogbus.Context()
+        ctx = elk.Context()
         self.addCleanup(ctx.close)
         ctx.add_remote("plc", port=plc_port, timeout_ms=500)
         dev = ctx.add_device(1)
@@ -83,7 +83,7 @@ class RemoteTest(unittest.TestCase):
         dev.add_point("holding", 7, "u16", 0)
 
         def written(access):
-            if access.space == mogbus.Space.COIL and access.address == 0 and access.values[0]:
+            if access.space == elk.Space.COIL and access.address == 0 and access.values[0]:
                 ctx.remote_write("plc", "holding", 5, 7)
                 ctx.remote_read("plc", "input", 3, dev, "holding", 7)
 
@@ -99,62 +99,62 @@ class RemoteTest(unittest.TestCase):
         self.assertEqual(ctx.remote("plc").replied, 2)
 
     def test_host_request_errors(self):
-        with mogbus.Context() as ctx, mogbus.Context() as other:
+        with elk.Context() as ctx, elk.Context() as other:
             ctx.add_remote("plc", port=4242)
             dev = ctx.add_device(1)
             dev.add_point("holding", 7, "u16", 0)
             stranger = other.add_device(1)
             stranger.add_point("holding", 7, "u16", 0)
-            with self.assertRaisesRegex(MogbusError, "nope"):
+            with self.assertRaisesRegex(ElkError, "nope"):
                 ctx.remote_write("nope", "holding", 1, 1)
-            with self.assertRaises(MogbusError):
+            with self.assertRaises(ElkError):
                 ctx.remote_write("plc", "input", 1, 1)
-            with self.assertRaises(MogbusError):
+            with self.assertRaises(ElkError):
                 ctx.remote_write("plc", "holding", 1, 70000)
-            with self.assertRaises(MogbusError):
+            with self.assertRaises(ElkError):
                 ctx.remote_read("plc", "coil", 1, dev, "holding", 7)
-            with self.assertRaises(MogbusError):
+            with self.assertRaises(ElkError):
                 ctx.remote_read("plc", "input", 1, dev, "holding", 8)
-            with self.assertRaises(MogbusError):
+            with self.assertRaises(ElkError):
                 ctx.remote_read("plc", "input", 1, stranger, "holding", 7)
             self.assertEqual(ctx.remote("plc").sent + ctx.remote("plc").queued, 0)
 
     def test_errors(self):
-        with mogbus.Context() as ctx:
+        with elk.Context() as ctx:
             ctx.add_remote("plc", port=4242)
-            with self.assertRaises(MogbusError):
+            with self.assertRaises(ElkError):
                 ctx.add_remote("plc", port=4242)
-            with self.assertRaises(MogbusError):
+            with self.assertRaises(ElkError):
                 ctx.add_remote("bad name", port=4242)
-            with self.assertRaises(MogbusError) as raised:
+            with self.assertRaises(ElkError) as raised:
                 ctx.add_remote("named", host="plc.example", port=4242)
             self.assertIn("IP address", str(raised.exception))
-            with self.assertRaises(MogbusError):
+            with self.assertRaises(ElkError):
                 ctx.add_remote("serial", mode="rtu-device")
-            with self.assertRaises(MogbusError):
+            with self.assertRaises(ElkError):
                 ctx.remote("nope")
             self.assertEqual(len(ctx.remotes), 1)
 
     def test_rs485_options(self):
-        with mogbus.Context() as ctx:
-            with self.assertRaises(MogbusError):
-                ctx.add_remote("tcp", port=4242, rs485=mogbus.Rs485Options("kernel"))
-            with self.assertRaises(MogbusError):
+        with elk.Context() as ctx:
+            with self.assertRaises(ElkError):
+                ctx.add_remote("tcp", port=4242, rs485=elk.Rs485Options("kernel"))
+            with self.assertRaises(ElkError):
                 ctx.add_remote("late", mode="rtu-device", path="/dev/ttyUSB0",
-                               rs485=mogbus.Rs485Options("kernel", rts_delay_before_us=100001))
+                               rs485=elk.Rs485Options("kernel", rts_delay_before_us=100001))
             ctx.add_remote("ok", mode="rtu-device", path="/dev/ttyUSB0", 
-                           rs485=mogbus.Rs485Options(mogbus.Rs485.KERNEL, rts_active_low=True,
+                           rs485=elk.Rs485Options(elk.Rs485.KERNEL, rts_active_low=True,
                                                      rts_delay_after_us=2000))
             self.assertEqual(len(ctx.remotes), 1)
             ctx.add_remote("manual", mode="ascii-device", path="/dev/ttyUSB1",
-                           rs485=mogbus.Rs485Options("rts", rts_delay_after_us=500, set_rts=lambda transmit: None))
+                           rs485=elk.Rs485Options("rts", rts_delay_after_us=500, set_rts=lambda transmit: None))
             self.assertEqual(len(ctx.remotes), 2)
-            with self.assertRaises(MogbusError):
+            with self.assertRaises(ElkError):
                 ctx.add_remote("bad", mode="ascii-device", path="/dev/ttyUSB2",
-                               rs485=mogbus.Rs485Options("off", set_rts=lambda transmit: None))
+                               rs485=elk.Rs485Options("off", set_rts=lambda transmit: None))
 
     def test_a_dead_plc_shows_in_the_state(self):
-        ctx = mogbus.Context()
+        ctx = elk.Context()
         self.addCleanup(ctx.close)
         ctx.add_remote("plc", port=free_port(), timeout_ms=200)
         with tempfile.NamedTemporaryFile("w", suffix=".scm", delete=False) as f:
@@ -175,23 +175,23 @@ class RemoteTest(unittest.TestCase):
 
 class GatewayTest(unittest.TestCase):
     def test_gateway_forwards_every_function_code(self):
-        plc = mogbus.Context()
+        plc = elk.Context()
         self.addCleanup(plc.close)
         real = plc.add_device(1, "plc")
         real.add_point("holding", 3, "u16", 77)
         plc_port = free_port()
         self.addCleanup(plc.serve(mode="tcp", port=plc_port).start().close)
 
-        ctx = mogbus.Context()
+        ctx = elk.Context()
         self.addCleanup(ctx.close)
         ctx.add_remote("plc", port=plc_port, timeout_ms=500)
         dev = ctx.add_device(5, "gw")
         dev.set_gateway("plc", 1)
         info = dev.info()
         self.assertEqual((info.gateway, info.gateway_unit), ("plc", 1))
-        with self.assertRaises(MogbusError):
+        with self.assertRaises(ElkError):
             dev.add_point("holding", 0, "u16", 0)
-        with self.assertRaises(MogbusError):
+        with self.assertRaises(ElkError):
             dev.add_function_code(0x41, lambda request: b"")
         port = free_port()
         self.addCleanup(ctx.serve(mode="tcp", port=port).start().close)
@@ -199,7 +199,7 @@ class GatewayTest(unittest.TestCase):
         with Client(port=port) as client:
             self.assertEqual(client.read_holding_registers(3, 1, unit=5), [77])
             self.assertEqual(client.request(8, b"\x00\x00\x12\x34", unit=5), b"\x00\x00\x12\x34")
-            with self.assertRaises(MogbusError):
+            with self.assertRaises(ElkError):
                 client.read_holding_registers(99, 1, unit=5)   # the PLC's exception 02
         self.assertEqual(ctx.remote("plc").sent, 3)
 
@@ -208,14 +208,14 @@ class GatewayTest(unittest.TestCase):
         dev.add_point("holding", 0, "u16", 0)
 
     def test_gateway_errors(self):
-        with mogbus.Context() as ctx:
+        with elk.Context() as ctx:
             ctx.add_remote("plc", port=4242)
             dev = ctx.add_device(1, "d")
-            with self.assertRaises(MogbusError) as raised:
+            with self.assertRaises(ElkError) as raised:
                 dev.set_gateway("nope")
             self.assertIn("nope", str(raised.exception))
             dev.add_point("holding", 0, "u16", 0)
-            with self.assertRaises(MogbusError):
+            with self.assertRaises(ElkError):
                 dev.set_gateway("plc")
 
 

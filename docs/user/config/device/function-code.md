@@ -1,6 +1,6 @@
 # `(device (function-code ...))`
 
-Defines how the device answers a function code that mogbus does not implement, such as the vendor codes of commercial PLCs and meters.
+Defines how the device answers a function code that elk does not implement, such as the vendor codes of commercial PLCs and meters.
 
 ## Syntax
 
@@ -24,11 +24,11 @@ none: undefined function codes get exception 01 (illegal function)
 ## Behaviour
 
 The Modbus specification reserves 65-72 and 100-110 for user-defined codes, but any code 1-127 that
-mogbus does not implement is allowed, because real products use others too.
+elk does not implement is allowed, because real products use others too.
 
-- `CODE` is 1-127 and must not be a code mogbus implements (01-08, 0B, 0C, 0F, 10, 11, 14-18 and
+- `CODE` is 1-127 and must not be a code elk implements (01-08, 0B, 0C, 0F, 10, 11, 14-18 and
   2B). At most 8 codes per device, each defined once.
-- `(name "TEXT")` is up to 63 characters and appears in `--check` and `mogbus_device_info()`.
+- `(name "TEXT")` is up to 63 characters and appears in `--check` and `elk_device_info()`.
 - A request is matched against the cases in the order written. A case matches when the request data
   (the bytes after the function code) starts with its prefix; the first match answers. `""` matches
   every request. The prefix is up to 16 bytes.
@@ -44,11 +44,11 @@ diagnostic counters of FC 08/0x0B/0x0C, [metrics](../../observability/http-endpo
 a user-defined request like any other). A `sensor-disconnect` fault changes only FC 02 and 04 reads,
 not user-defined codes. See [Modbus support](../../modbus/function-codes.md).
 
-The patterns are the config's way to answer a function code without code; a C or Python program defines the code with a callback instead: see [user-defined function codes](../../modbus/user-defined-function-codes.md#programmable-from-c-and-python). `mogbus_device_info()` lists both kinds.
+The patterns are the config's way to answer a function code without code; a C or Python program defines the code with a callback instead: see [user-defined function codes](../../modbus/user-defined-function-codes.md#programmable-from-c-and-python). `elk_device_info()` lists both kinds.
 
 ## Errors
 
-- `function code N (0xNN) is implemented by mogbus and cannot be redefined`: pick a code that is not one of 01-08, 0B, 0C, 0F, 10, 11, 14-18, 2B.
+- `function code N (0xNN) is implemented by elk and cannot be redefined`: pick a code that is not one of 01-08, 0B, 0C, 0F, 10, 11, 14-18, 2B.
 - `expected (function-code CODE ...) with CODE 1-127`: `CODE` must be a whole number from 1 to 127.
 - `needs at least one (on "HEX" ACTION) or ACTION`: a function code needs an action.
 - `function code is already defined on this device`: define each code once per device; put several cases in one `(function-code ...)`.

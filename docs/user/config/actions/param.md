@@ -33,10 +33,10 @@ A param is read-only to the action, but the host can change it while the server 
 is used from the next run of the action. A point is addressed by table, first address and event
 (`read` or `write`), and a boolean param takes exactly 0 or 1.
 
-- C: `mogbus_device_set_action_param(dev, MOGBUS_HOLDING, 0, false, "step", 5)` and
-  `mogbus_device_get_action_param(...)`; the instances and their current values are listed by
-  `mogbus_device_action_at()`. A failure returns `MOGBUS_ERR_INVALID` with the message in
-  `mogbus_last_error()`.
+- C: `elk_device_set_action_param(dev, ELK_HOLDING, 0, false, "step", 5)` and
+  `elk_device_get_action_param(...)`; the instances and their current values are listed by
+  `elk_device_action_at()`. A failure returns `ELK_ERR_INVALID` with the message in
+  `elk_last_error()`.
 - Python: `Device.actions()`, `Device.set_action_param("holding", 0, "read", "step", 5)` (a bool
   or a number) and `Device.get_action_param(...)`.
 - HTTP, with `(control on)`: [List actions](../../observability/api/api-list-actions.md) and

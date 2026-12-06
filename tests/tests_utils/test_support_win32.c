@@ -3,7 +3,7 @@
  *         files and the descriptor shims of test_os.h.
  *
  * There is no fork and no signal here. A server is stopped through the named event
- * `Local\mogbus-stop-<pid>` that `os_console_on_stop()` creates (the same request as Ctrl-C, but
+ * `Local\elk-stop-<pid>` that `os_console_on_stop()` creates (the same request as Ctrl-C, but
  * with no console needed); a server that ignores it is terminated. Children run in a job object
  * that kills them when the test process dies, and only the three standard handles are inherited,
  * so a child never keeps a test's sockets alive.
@@ -466,10 +466,10 @@ ts_server_start(ts_server_t* s, char* const argv[])
 	bool		    ok;
 
 	if (capture_err && !s->stderr_path[0] &&
-	    !ts_temp_file(s->stderr_path, sizeof(s->stderr_path), "/tmp/mogbus-stderr-XXXXXX"))
+	    !ts_temp_file(s->stderr_path, sizeof(s->stderr_path), "/tmp/elk-stderr-XXXXXX"))
 		return false;
 	if (capture_out && !s->stdout_path[0] &&
-	    !ts_temp_file(s->stdout_path, sizeof(s->stdout_path), "/tmp/mogbus-stdout-XXXXXX"))
+	    !ts_temp_file(s->stdout_path, sizeof(s->stdout_path), "/tmp/elk-stdout-XXXXXX"))
 		goto fail;
 
 	in  = (s->flags & TS_NULL_STDIN) ? open_file("NUL", false) : inherit_std(STD_INPUT_HANDLE);
@@ -504,7 +504,7 @@ signal_stop(HANDLE h)
 	char   name[48];
 	HANDLE event;
 
-	snprintf(name, sizeof(name), "Local\\mogbus-stop-%lu", (unsigned long)GetProcessId(h));
+	snprintf(name, sizeof(name), "Local\\elk-stop-%lu", (unsigned long)GetProcessId(h));
 	event = OpenEventA(EVENT_MODIFY_STATE, FALSE, name);
 	if (!event)
 		return false;

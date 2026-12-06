@@ -1,0 +1,203 @@
+// The wasm library seen from JavaScript: one context, the public elk_* functions, and structs
+// read with the offsets the module itself reports (wasm_layout in src/wasm/runtime.c).
+
+// A file of the playground directory (next to index.html), as bytes.
+export async function fetchBytes(name) {
+	const url = new URL(`../${name}`, import.meta.url);
+	if (url.protocol === 'file:') return new Uint8Array(await (await import('node:fs/promises')).readFile(url));
+	const res = await fetch(url);
+	if (!res.ok) throw new Error(`cannot load ${name}: ${res.status}`);
+	return new Uint8Array(await res.arrayBuffer());
+}
+
+export class Elk {
+	constructor(mod) {
+		this.m = mod;
+		this.L = JSON.parse(mod.UTF8ToString(mod._wasm_layout()));
+		this.ctx = 0;
+	}
+
+	// Runs fn(ptr) with `size` zeroed bytes of wasm memory, freed afterwards.
+	scratch(size, fn) {
+		const p = this.m._malloc(size);
+		this.m.HEAPU8.fill(0, p, p + size);
+		try { return fn(p); } finally { this.m._free(p); }
+	}
+
+	// Runs fn(ptr) with a NUL-terminated copy of a JS string.
+	text(s, fn) {
+		const n = this.m.lengthBytesUTF8(s) + 1;
+		return this.scratch(n, (p) => { this.m.stringToUTF8(s, p, n); return fn(p); });
+	}
+
+	str(p) { return p ? this.m.UTF8ToString(p) : ''; }
+	u8(p) { return this.m.HEAPU8[p]; }
+	u16(p) { return this.m.HEAPU16[p >> 1]; }
+	u32(p) { return this.m.HEAP32[p >> 2] >>> 0; }
+	ptr(p) { return this.u32(p); }
+	error() { return this.str(this.m._elk_last_error(this.ctx)); }
+
+	create() {
+		this.ctx = this.scratch(4, (out) => {
+			if (this.m._elk_create(out) !== 0) throw new Error('cannot create a context');
+			return this.ptr(out);
+		});
+		this.m._wasm_attach(this.ctx);
+	}
+
+	destroy() {
+		if (!this.ctx) return;
+		this.m._wasm_detach(this.ctx);
+		this.m._elk_destroy(this.ctx);
+		this.m._wasm_reset();
+		this.ctx = 0;
+	}
+
+	// Loads Scheme config text and starts every (server ...) it describes.
+	loadConfig(text) {
+		if (this.text(text, (p) => this.m._elk_load_config_text(this.ctx, p)) !== 0)
+			throw new Error(this.error());
+		const count = this.m._elk_config_server_count(this.ctx);
+		for (let i = 0; i < count; i++) {
+			const rc = this.scratch(4, (out) => this.m._elk_server_create_from_config_at(this.ctx, i, out));
+			if (rc !== 0) throw new Error(this.error());
+		}
+	}
+
+	device(unit) {
+		const dev = this.m._elk_find_device(this.ctx, unit);
+		if (!dev) throw new Error(`no device with unit id ${unit}`);
+		return dev;
+	}
+
+	setValue(unit, space, address, value) {
+		if (this.m._elk_device_set_value(this.device(unit), space, address, value) !== 0)
+			throw new Error(this.error());
+	}
+
+	// Only the fields given are written: elk_device_set_fault rejects fields the kind does not use.
+	setFault(unit, kind, { percent, delay_ms, code, mode }) {
+		const F = this.L.fault;
+		const rc = this.scratch(F.size, (f) => {
+			this.m._elk_fault_defaults(f, kind);
+			if (percent !== undefined) this.m.HEAP32[(f + F.percent) >> 2] = percent;
+			if (delay_ms !== undefined) this.m.HEAP32[(f + F.delay_ms) >> 2] = delay_ms;
+			if (code !== undefined) this.m.HEAPU8[f + F.code] = code;
+			if (mode !== undefined) this.m.HEAP32[(f + F.mode) >> 2] = mode;
+			return this.m._elk_device_set_fault(this.device(unit), kind, f);
+		});
+		if (rc !== 0) throw new Error(this.error());
+	}
+
+	clearFault(unit, kind) {
+		this.m._elk_device_clear_fault(this.device(unit), kind);
+	}
+
+	// Everything the page draws: servers (with traffic counters), devices, points, faults, remotes.
+	snapshot() {
+		const { L, m } = this;
+		const servers = [];
+		for (let i = 0, s; (s = m._elk_server_at(this.ctx, i)); i++) {
+			servers.push(this.scratch(L.server.size, (o) => {
+				m._elk_server_options(s, o);
+				const metrics = this.scratch(32768, (b) => (m._elk_server_metrics(s, b, 32768), this.str(b)));
+				let requests = 0;
+				for (const [, n] of metrics.matchAll(/^elk_responses_total\{[^}]*\} (\d+)/gm)) requests += Number(n);
+				return {
+					id: this.str(this.ptr(o + L.server.id)),
+					mode: L.modes[this.u32(o + L.server.mode)],
+					bind: this.str(this.ptr(o + L.server.bind_address)) || '127.0.0.1',
+					port: this.u16(o + L.server.port),
+					requests,
+					connections: Number((metrics.match(/^elk_connections_active (\d+)/m) || [0, 0])[1]),
+				};
+			}));
+		}
+		const devices = [];
+		for (let i = 0, d; (d = m._elk_device_at(this.ctx, i)); i++)
+			devices.push(this.describeDevice(d));
+		const remotes = [];
+		for (let i = 0; i < m._elk_remote_count(this.ctx); i++) {
+			remotes.push(this.scratch(L.remote.size, (r) => {
+				m._elk_remote_info_at(this.ctx, i, r);
+				return {
+					name: this.str(r + L.remote.name),
+					endpoint: this.str(r + L.remote.endpoint),
+					ok: this.u8(r + L.remote.ok) !== 0,
+					error: this.str(r + L.remote.last_error),
+				};
+			}));
+		}
+		return { servers, devices, remotes };
+	}
+
+	describeDevice(d) {
+		const { L, m } = this;
+		const D = L.device;
+		const info = this.scratch(D.size, (p) => {
+			m._elk_device_info(d, p);
+			const faults = [];
+			for (let k = 0; k < L.faults.length; k++) {
+				const f = p + D.faults + k * D.fault_size;
+				if (this.u8(f + D.fault_present))
+					faults.push({ kind: k, name: L.faults[k], percent: this.u32(f + D.fault_percent),
+						      delay_ms: this.u32(f + D.fault_delay_ms), code: this.u8(f + D.fault_code) });
+			}
+			return { name: this.str(this.ptr(p + D.name)), unit: this.u8(p + D.unit_id), faults };
+		});
+		info.servers = [];
+		for (let i = 0, id; (id = m._elk_device_server_at(d, i)); i++) info.servers.push(this.str(id));
+		info.points = [];
+		this.scratch(L.point.size, (p) => this.scratch(8, (v) => {
+			for (let i = 0; m._elk_device_point_at(d, i, p); i++) {
+				const space = this.u32(p + L.point.space);
+				const address = this.u32(p + L.point.address);
+				m._elk_device_get_value(d, space, address, v);
+				info.points.push({ space, spaceName: L.spaces[space], address,
+						   note: this.str(this.ptr(p + L.point.note)),
+						   readOnly: this.u8(p + L.point.read_only) !== 0,
+						   value: m.HEAPF64[v >> 3] });
+			}
+		}));
+		return info;
+	}
+
+	// The endpoint of the elk_client_options_t at o (as a C node passes it to elk_client_open).
+	clientOptions(o) {
+		const { L } = this;
+		return { mode: L.modes[this.u32(o + L.client.mode)], host: this.str(this.ptr(o + L.client.host)) || '127.0.0.1',
+			 port: this.u16(o + L.client.port) };
+	}
+
+	// One request from the page's own client: open, ask, close. Blocking is fine in the worker:
+	// the runtime steps the servers while the call waits.
+	request({ mode, host, port, unit, fc, address, count, value }) {
+		const { L, m } = this;
+		return this.text(host, (h) => this.scratch(L.client.size, (o) => this.scratch(4, (out) => {
+			m._elk_client_options_defaults(o);
+			m.HEAP32[(o + L.client.mode) >> 2] = L.modes.indexOf(mode);
+			m.HEAP32[(o + L.client.host) >> 2] = h;
+			m.HEAPU16[(o + L.client.port) >> 1] = port;
+			m.HEAP32[(o + L.client.timeout_ms) >> 2] = 1000;
+			if (m._elk_client_open(o, out) !== 0) throw new Error(this.str(m._elk_last_error(0)));
+			const c = this.ptr(out);
+			try {
+				return this.scratch(2 * 125, (buf) => {
+					const call = {
+						1: () => m._elk_client_read_coils(c, unit, address, count, buf),
+						2: () => m._elk_client_read_discrete_inputs(c, unit, address, count, buf),
+						3: () => m._elk_client_read_holding_registers(c, unit, address, count, buf),
+						4: () => m._elk_client_read_input_registers(c, unit, address, count, buf),
+						5: () => m._elk_client_write_coil(c, unit, address, value ? 1 : 0),
+						6: () => m._elk_client_write_register(c, unit, address, value),
+					}[fc];
+					if (call() !== 0) throw new Error(this.str(m._elk_client_last_error(c)));
+					return fc <= 2 ? Array.from(m.HEAPU8.subarray(buf, buf + count))
+						       : fc <= 4 ? Array.from(m.HEAPU16.subarray(buf >> 1, (buf >> 1) + count)) : [];
+				});
+			} finally {
+				m._elk_client_close(c);
+			}
+		})));
+	}
+}

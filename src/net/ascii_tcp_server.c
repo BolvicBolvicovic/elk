@@ -403,7 +403,7 @@ ascii_tcp_server_step(ascii_tcp_server_t* server, s32 max_wait_ms)
 	u64		now_ms = os_now_ms();
 
 	if (net_stop_requested(server->options.obs, server->stop))
-		return MOGBUS_STEP_DONE;
+		return ELK_STEP_DONE;
 
 	net_tcp_pool_close_idle(&server->pool, now_ms);
 	for (u32 i = 0; i < ARRAY_COUNT(server->conns); i++)
@@ -419,9 +419,9 @@ ascii_tcp_server_step(ascii_tcp_server_t* server, s32 max_wait_ms)
 	{
 		if (os_interrupted() ||
 		    net_poll_gathering(server->options.obs))
-			return MOGBUS_STEP_CONTINUE;	/* the caller re-checks stop */
+			return ELK_STEP_CONTINUE;	/* the caller re-checks stop */
 		LOG_WARN("ASCII-over-TCP poll failed: %s", os_last_error_text());
-		return MOGBUS_STEP_ERROR;
+		return ELK_STEP_ERROR;
 	}
 	now_ms = os_now_ms();
 	net_tcp_pool_close_idle(&server->pool, now_ms);
@@ -448,7 +448,7 @@ ascii_tcp_server_step(ascii_tcp_server_t* server, s32 max_wait_ms)
 		}
 		conn_handle_revents(server, conn, revents, now_ms);
 	}
-	return MOGBUS_STEP_CONTINUE;
+	return ELK_STEP_CONTINUE;
 }
 
 void
@@ -457,7 +457,7 @@ ascii_tcp_server_stop(ascii_tcp_server_t* server)
 	server->stop = 1;
 }
 
-mogbus_result_t
+elk_result_t
 ascii_tcp_server_init(ascii_tcp_server_t* server, const ascii_tcp_server_options_t* options)
 {
 	memset(server, 0, sizeof(*server));
@@ -476,11 +476,11 @@ ascii_tcp_server_init(ascii_tcp_server_t* server, const ascii_tcp_server_options
 		server->conns[i].base.fd = OS_SOCKET_INVALID;
 
 	if (net_tcp_pool_listen(&server->pool, options->bind_address, options->port) < 0)
-		return MOGBUS_ERR_LISTEN;
+		return ELK_ERR_LISTEN;
 	LOG_INFO("ASCII-over-TCP listening on %s:%u (%u device%s). Ctrl-C to stop.",
 		 options->bind_address, options->port, options->device_count,
 		 options->device_count == 1 ? "" : "s");
-	return MOGBUS_OK;
+	return ELK_OK;
 }
 
 void
@@ -493,16 +493,16 @@ ascii_tcp_server_close(ascii_tcp_server_t* server)
 		LOG_INFO("ASCII-over-TCP stopped");
 }
 
-mogbus_result_t
+elk_result_t
 ascii_tcp_server_run(ascii_tcp_server_t* server, const ascii_tcp_server_options_t* options)
 {
-	mogbus_result_t	rc = ascii_tcp_server_init(server, options);
+	elk_result_t	rc = ascii_tcp_server_init(server, options);
 	s32		step;
 
-	if (rc != MOGBUS_OK)
+	if (rc != ELK_OK)
 		return rc;
-	while ((step = ascii_tcp_server_step(server, -1)) == MOGBUS_STEP_CONTINUE)
+	while ((step = ascii_tcp_server_step(server, -1)) == ELK_STEP_CONTINUE)
 		;
 	ascii_tcp_server_close(server);
-	return step == MOGBUS_STEP_ERROR ? MOGBUS_ERR_IO : MOGBUS_OK;
+	return step == ELK_STEP_ERROR ? ELK_ERR_IO : ELK_OK;
 }
