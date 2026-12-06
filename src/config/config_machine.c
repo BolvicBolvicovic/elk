@@ -1813,7 +1813,8 @@ config_fault_defer(form_ctx_t* ctx, s7_pointer item, const fault_custom_t* fault
 {
 	machine_state_t* state = get_machine_state(ctx);
 
-	if (!state)
+	if (!state ||
+	    !fault)
 		return false;
 	for (u8 i = 0; i < state->fault_pending_count; i++)
 	{
