@@ -87,7 +87,7 @@ vlib/           git submodule: the vlib toolchain (arena allocator, test framewo
 | `src/util` | `rng`, `log`, `arena_impl` | reproducible dice, logging (stderr by default, or a host sink via `log_set_sink`; level via `log_set_level`) |
 | `src/device` | `device`, `machine`, `action`, `expr`, `behaviour`, `encode`, `fault`, `remote.h` | the device model and compiled machine runtime; knows nothing about Modbus framing, TCP or Scheme. `remote.h` is the only thing it knows about remotes: `remote_ops_t`, four callbacks (`write`, `read`, `ok`, `age_ms`) that point actions and machines call through `device_t.remote_ops`, and `remote_dest_t`, where a reply goes (a point or a stable `val_t*` of an action or machine variable). It includes no client |
 | `src/modbus` | `mbap`, `pdu`, `rtu`, `ascii`, `bytes.h` | TCP MBAP, RTU CRC/frame codec, ASCII hex/LRC codec and delimiter scan, function codes, exceptions; knows nothing about sockets or Scheme |
-| `src/net` | `tcp_server`, `net_tls`/`net_tls_stub`, `net_tcp_pool`, `net_tcp_stream`/`net_udp_dgram`/`net_proto`, `rtu_server`, `ascii_server`, `ascii_tcp_server`, `rtu_tcp_server`, `udp_server`, `ascii_udp_server`, `rtu_udp_server`, `net_udp`, `rtu_framer`, `net_common` | TCP sockets, optional TLS for MBAP/TCP (OpenSSL wrapper or no-TLS stub), shared TCP accept/idle/wait-table connection pool, RTU byte stream, ASCII byte stream, ASCII-over-TCP, RTU-over-TCP, shared RTU rx/framing, `poll` loops, delayed sending, shared dispatch/helpers |
+| `src/net` | `tcp_server`, `net_tls`/`net_tls_stub`, `net_tcp_pool`, `net_tcp_stream`/`net_udp_dgram`/`net_serial_stream`/`net_proto`, `rtu_server`, `ascii_server`, `ascii_tcp_server`, `rtu_tcp_server`, `udp_server`, `ascii_udp_server`, `rtu_udp_server`, `net_udp`, `rtu_framer`, `net_common` | TCP sockets, optional TLS for MBAP/TCP (OpenSSL wrapper or no-TLS stub), shared TCP accept/idle/wait-table connection pool, RTU byte stream, ASCII byte stream, ASCII-over-TCP, RTU-over-TCP, shared RTU rx/framing, `poll` loops, delayed sending, shared dispatch/helpers |
 | `src/webui` | `webui`, `index.html`, `style.css`, `logo.html`, `js/*.js` | the web page served on `/` of the HTTP endpoint (a vanilla-JS client of `/api/`): the markup in `index.html`, the stylesheet and one file per JavaScript module, merged and minified by `tools/webui_bundle.sh` and turned into a C array by a Makefile rule (`sh`, `awk` and `od`, no other tools) in the gitignored `page_data.h` (see [Web UI sources](webui.md)); knows nothing of the other modules |
 | `src/config` | `form`, `config_device`, `config_machine`, `config_fault`, `config` | s7 reading, option checking, error messages |
 | `src/server` | `server` (with the transport enum `elk_mode_t` and the limits and option defaults), `server_config` | transport-independent facade: `server_options_t`/`server_t` (`init/step/stop/close/serve/run`), PTY/serial open and baud auto-detect, TLS validation (`server_check_tls`); `server_config` is the only file that reads `config_t` |
@@ -327,6 +327,17 @@ want-write, and reads and writes through the session (`conn_recv`/`conn_send` ar
 that choose TLS or plain). Plaintext OpenSSL already decrypted (`SSL_pending`) is read without
 waiting for the socket, but only while the adapter is not `busy`, so a delayed reply or an upstream
 request is never overtaken. The stub build keeps working: no session is ever created.
+
+The serial `ascii` mode is an adapter on the byte-stream medium `net/net_serial_stream` (one serial
+line, PTY or host fd; the adapter's state struct starts with a `net_stream_conn_t`, so it is the same
+`net_proto_t` with one permanent connection and no TLS). The medium owns the borrowed fd, the wait
+(`net_poll()`), reads into a stack buffer fed to the adapter, the end of input (the line ends once the
+adapter is no longer `busy`), the hang-up (the adapter's `close()` drops its queued reply and upstream
+request, the line ends), dropping what arrives while a request is upstream, writing the reply when due
+and the RS-485 RTS turnaround (`util/serial_rts`): the turnaround's poll deadlines join the wait, and
+the adapter hears `reply_sent()` only once RTS is released, which keeps it `busy`. `rtu` is the next
+adapter for it (character timing, line-rate pacing and strict t1.5 belong to its adapter and medium
+options, not to the interface).
 
 ### UDP (`net/udp_server.c`, `net/net_udp.c`)
 

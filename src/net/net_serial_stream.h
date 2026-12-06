@@ -1,0 +1,74 @@
+/**
+ * @file
+ * @brief Generic byte-stream medium for one serial line, PTY or host fd, driving a net_proto_t adapter.
+ *
+ * The line is one permanent "connection": the adapter's state struct starts with a
+ * net_stream_conn_t (only read_closed is used; the socket part stays unused), so the adapters
+ * of the TCP stream medium and of a serial line share one interface (see net_proto.h). The
+ * medium knows no protocol and includes nothing from modbus/. It owns:
+ *
+ * - the borrowed fd and the wait (net_poll(), so remotes and shared waits keep working);
+ * - reads into a stack buffer handed to the adapter's feed(); while the adapter is busy without a
+ *   reply queued (a request is upstream) the bytes that arrive are read and dropped;
+ * - end of input and hang-up: a hang-up drops the queued reply and the upstream request (the
+ *   adapter's close()) and ends the line; after an end of input the line ends once the adapter
+ *   is no longer busy;
+ * - writing the queued reply when due;
+ * - the RS-485 RTS turnaround (serial_rts_t): RTS up, delay, write, air time, delay, RTS down.
+ *   Waits longer than SERIAL_RTS_SPIN_US become poll deadlines, shorter ones are spun. The
+ *   adapter hears reply_sent() only when RTS is released, so it stays busy and reads no new
+ *   request until then. The optional set_rts callback runs inside the step with the lock held.
+ */
+#ifndef NET_SERIAL_STREAM_H
+#define NET_SERIAL_STREAM_H
+
+#include "net/net_proto.h"
+#include "net/net_tcp_stream.h"
+#include "os/os_serial.h"
+#include "util/serial_rts.h"
+#include "vlib/c_types.h"
+#include <stdbool.h>
+
+typedef struct net_serial_t net_serial_t;
+typedef struct net_obs_t net_obs_t;
+
+/** @brief Limits of the serial stream medium. */
+enum
+{
+	NET_SERIAL_RECV_MAX = 1024,	/**< bytes read from the line at once */
+};
+
+/** @brief The medium: the line and the adapter it serves; the caller keeps it at a stable address. */
+struct net_serial_t
+{
+	const net_proto_t*	proto;
+	void*			actx;
+	net_stream_conn_t*	conn;		/**< the adapter's state of the line, owned by the adapter */
+	os_serial_t		fd;		/**< borrowed, never closed here */
+	net_obs_t*		obs;		/**< wait hook and lock of the context; NULL = none */
+	serial_rts_t		rts;		/**< RS485_RTS turnaround of the reply in flight */
+	u32			tx_held;	/**< bytes of the reply written but not yet reported through reply_sent() (RS485_RTS) */
+};
+
+/**
+ * @brief Prepares the medium for @p fd (borrowed, already in the receive state) and calls the
+ *        adapter's open(); @p conn is the adapter's state, a net_stream_conn_t first.
+ *
+ * @p baud and @p char_bits only date the end of a reply under RS485_RTS (0 = unknown).
+ */
+void	net_serial_init(net_serial_t* line, const net_proto_t* proto, void* actx, net_stream_conn_t* conn,
+			os_serial_t fd, const os_rs485_t* rs485, u32 baud, u32 char_bits, net_obs_t* obs);
+
+/**
+ * @brief One wait-and-serve iteration, at most `max_wait_ms` (-1 = until the next deadline,
+ *        1 s at most; 0 = nonblocking).
+ *
+ * Returns ELK_STEP_CONTINUE, ELK_STEP_DONE when the line ended (hang-up, end of input with
+ * nothing left to send, an error event or a failed write) or ELK_STEP_ERROR if the wait failed.
+ */
+s32	net_serial_step(net_serial_t* line, s32 max_wait_ms);
+
+/** @brief Releases RTS and lets the adapter drop its state (close()); idempotent. */
+void	net_serial_close(net_serial_t* line);
+
+#endif
