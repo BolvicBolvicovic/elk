@@ -98,7 +98,7 @@ TEST(ToolboxSetAndClearFaultChangeTheResponse)
 	ASSERT_EQ(mogbus_device_clear_fault(dev, MOGBUS_FAULT_EXCEPTION), MOGBUS_OK);
 	ASSERT_EQ(decide(dev, READ_HOLDING, sizeof(READ_HOLDING)).exception_code, 0);
 	ASSERT_EQ(mogbus_device_info(dev, &info) && !info.faults[MOGBUS_FAULT_EXCEPTION].present);
-	ASSERT_EQ(mogbus_device_clear_fault(dev, MOGBUS_FAULT_EXCEPTION), MOGBUS_OK);	/* idempotent */
+	ASSERT_EQ(mogbus_device_clear_fault(dev, MOGBUS_FAULT_EXCEPTION), MOGBUS_ERR_INVALID);	/* not set */
 }
 
 TEST(ToolboxFaultScheduleFiresForItsCountOnly)

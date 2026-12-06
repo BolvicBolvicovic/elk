@@ -720,8 +720,8 @@ MOGBUS_API mogbus_result_t	mogbus_device_set_fault(mogbus_device_t* dev, mogbus_
  * @brief Removes the fault of one kind from a device.
  * @param dev Device.
  * @param kind Fault kind.
- * @return MOGBUS_OK (also when the kind was not set), or MOGBUS_ERR_INVALID for an invalid
- *         device or kind.
+ * @return MOGBUS_OK, or MOGBUS_ERR_INVALID for an invalid device or kind, or when the kind is not
+ *         set on the device.
  */
 MOGBUS_API mogbus_result_t	mogbus_device_clear_fault(mogbus_device_t* dev, mogbus_fault_kind_t kind);
 

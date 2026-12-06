@@ -1140,7 +1140,8 @@ mogbus_device_clear_fault(mogbus_device_t* dev, mogbus_fault_kind_t kind)
 	if (!dev ||
 	    (unsigned)kind >= FAULT_KIND_COUNT)
 		return fail(ctx, MOGBUS_ERR_INVALID, "device and a valid fault kind are required");
-	fault_set_remove(&dev->faults, &dev->fault_runtime, (fault_kind_t)kind);
+	if (!fault_set_remove(&dev->faults, &dev->fault_runtime, (fault_kind_t)kind))
+		return fail(ctx, MOGBUS_ERR_INVALID, "fault is not set");
 	return MOGBUS_OK;
 }
 

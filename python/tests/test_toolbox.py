@@ -38,7 +38,8 @@ class FaultTest(unittest.TestCase):
         self.dev.clear_fault("exception")
         self.assertEqual(mbap_read(sock, 1, 0), [0x1234])
         self.assertNotIn("exception", self.dev.info().faults)
-        self.dev.clear_fault("exception")  # no-op
+        with self.assertRaises(mogbus.MogbusError):
+            self.dev.clear_fault("exception")  # not set
 
     def test_percent_zero_never_fires_and_delay_is_reported(self):
         self.dev.set_fault("drop", percent=0)
