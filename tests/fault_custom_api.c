@@ -41,8 +41,11 @@ handle(mogbus_device_t* dev, const u8* req, u32 len, u8* resp, fault_decision_t*
 	return modbus_handle_request(dev, &rng, os_now_ms(), req, len, resp, decision);
 }
 
+typedef struct seen_t seen_t;
+typedef struct coupling_t coupling_t;
+
 /* What a test handler saw. */
-typedef struct seen_t
+struct seen_t
 {
 	uint32_t		calls;
 	uint32_t		fired_calls;
@@ -52,7 +55,7 @@ typedef struct seen_t
 	mogbus_result_t		set_result;	/* set_custom_fault() from inside the handler */
 	mogbus_result_t		clear_result;	/* clear_custom_fault() from inside the handler */
 	mogbus_result_t		ret;
-} seen_t;
+};
 
 static mogbus_result_t
 record_fn(void* user, mogbus_device_t* dev, const mogbus_fault_target_t* target,
@@ -370,10 +373,10 @@ TEST(CustomFaultApiFailingHandlerIsStillServed)
 }
 
 /* The program's own state for the coupled points example. */
-typedef struct coupling_t
+struct coupling_t
 {
 	uint16_t frozen;
-} coupling_t;
+};
 
 /* Holding 1 normally follows holding 0; while the fault fires it keeps `frozen`. */
 static mogbus_result_t
