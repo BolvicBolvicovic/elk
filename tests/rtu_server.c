@@ -1819,6 +1819,7 @@ TEST(RtuServerBaudIncompleteFc08SplitAnswered)
 	u8		addr = 0;
 	u32		len = 0;
 	u32		frame_len = 0;
+	u64		slept_us = 0;
 
 	DEFER(ts_defer_arena_release, &arena);
 	DEFER(child_abort, &child);
@@ -1831,9 +1832,12 @@ TEST(RtuServerBaudIncompleteFc08SplitAnswered)
 	frame_len = modbus_rtu_encode(frame, 1, pdu, sizeof(pdu));
 	ASSERT(frame_len > 4);
 	ASSERT_EQ(ts_send_fd(child.fd, frame, 4));
+	slept_us = os_now_us();
 	usleep(6000);
+	slept_us = os_now_us() - slept_us;
 	ASSERT_EQ(ts_send_fd(child.fd, frame + 4, frame_len - 4));
-	ASSERT_EQ(recv_rtu_resp(child.fd, &addr, resp, &len, 1500));
+	ASSERT_MSG(recv_rtu_resp(child.fd, &addr, resp, &len, 1500), "usleep(6000) took %llu us",
+		   (unsigned long long)slept_us);
 	ASSERT_EQ(addr, 1);
 	ASSERT_EQ(len, sizeof(pdu));
 	ASSERT_EQ(resp, pdu, sizeof(pdu));
