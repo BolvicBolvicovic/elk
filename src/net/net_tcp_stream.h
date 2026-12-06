@@ -3,13 +3,20 @@
  * @brief Generic TCP stream medium: connections, wait table and reply sending for a net_proto_t.
  *
  * Built on net_tcp_pool. It knows no protocol: bytes read go to the adapter's feed(), timers
- * to its tick(), and the adapter's queued reply is written when due. TLS will sit in
- * conn_read()/conn_write() of net_tcp_stream.c, next to recv/send.
+ * to its tick(), and the adapter's queued reply is written when due.
+ *
+ * TLS is a feature of the medium (net_stream_set_tls): each accepted connection gets a session,
+ * the medium drives the handshake (and its timeout), turns the session's want-read/want-write
+ * into poll interest, and reads and writes through it. Plaintext that OpenSSL already decrypted
+ * (SSL_pending) is fed to the adapter without waiting for the socket, but only while the
+ * adapter is not busy, so a delayed reply or an upstream request is never overtaken. Without
+ * net_stream_set_tls the path is plain recv/send.
  */
 #ifndef NET_TCP_STREAM_H
 #define NET_TCP_STREAM_H
 
 #include "net/net_proto.h"
+#include "net/net_tls.h"
 #include "net/net_tcp_pool.h"
 #include "vlib/c_types.h"
 #include <stdbool.h>
@@ -27,6 +34,7 @@ enum
 struct net_stream_conn_t
 {
 	net_tcp_conn_t	base;
+	net_tls_conn_t*	tls;		/**< NULL for plaintext connections; owned by the medium */
 	bool		read_closed;	/**< the peer closed its side; a queued reply is still sent */
 };
 
@@ -36,6 +44,8 @@ struct net_stream_t
 	net_tcp_pool_t		pool;
 	const net_proto_t*	proto;
 	void*			actx;
+	net_tls_ctx_t*		tls_ctx;		/**< NULL = plaintext only */
+	u32			tls_handshake_timeout_ms; /**< close handshakes older than this; 0 = off */
 };
 
 /**
@@ -45,6 +55,14 @@ struct net_stream_t
 void	net_stream_init(net_stream_t* stream, const net_proto_t* proto, void* actx,
 			net_stream_conn_t* conns, u32 conn_count, u32 conn_size, u32 idle_timeout_ms,
 			net_obs_t* obs);
+
+/**
+ * @brief Wraps every connection accepted from now on in TLS through @p ctx (a context that was
+ *        initialised successfully; the caller keeps it alive until net_stream_close()).
+ *
+ * @p handshake_timeout_ms is measured from accept and applies even when the idle timeout is off.
+ */
+void	net_stream_set_tls(net_stream_t* stream, net_tls_ctx_t* ctx, u32 handshake_timeout_ms);
 
 /** @brief Opens the listener; 0, or -1 when it cannot. */
 int	net_stream_listen(net_stream_t* stream, const char* bind_address, u16 port);
