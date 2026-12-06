@@ -13,7 +13,7 @@
 #include <stdbool.h>
 #include "vlib/macros.h"
 #include "net/net_bind.h"
-#include "net/net_obs_modbus.h"
+#include "proto/proto_obs.h"
 #include "net/net_udp.h"
 #include "os/os_socket.h"
 

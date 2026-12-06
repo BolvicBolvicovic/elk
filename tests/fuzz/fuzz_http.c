@@ -12,6 +12,7 @@
 #include "fuzz_common.h"
 #include "net/net_obs.h"
 #include "proto/proto_control.h"
+#include "proto/proto_obs.h"
 
 int
 LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
@@ -19,6 +20,7 @@ LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
 	static net_obs_t	obs;
 	static bool		ready;
 	static proto_control_t	control;
+	static net_obs_modbus_t	modbus;
 	static device_t*	devices[1];
 	struct net_http_conn_t*	conn = &obs.http.conns[0];
 	const char*		body;
@@ -30,8 +32,10 @@ LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
 	if (!ready)
 	{
 		devices[0] = fuzz_device();
-		FUZZ_CHECK(net_obs_init(&obs, "tcp", devices, 1, NULL, 0) == 0);
+		FUZZ_CHECK(net_obs_init(&obs, "tcp", NULL, 0) == 0);
+		net_obs_modbus_attach(&obs, &modbus, devices, 1);
 		control.obs         = &obs;
+		control.modbus      = &modbus;
 		obs.control.handler = proto_control_handle;
 		obs.control.user    = &control;
 		snprintf(obs.control.bind, sizeof(obs.control.bind), "0.0.0.0");
