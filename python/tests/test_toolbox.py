@@ -108,7 +108,7 @@ class FaultTest(unittest.TestCase):
         server.close()
 
 
-class LinkFaultTest(unittest.TestCase):
+class ServerFaultTest(unittest.TestCase):
     """Server faults (mirrors tests/link_fault.c): the endpoint's, not a device's."""
 
     def setUp(self):

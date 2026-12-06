@@ -336,10 +336,13 @@ reply sent (`reply_sent`) without writing it, a disconnect closes with `NET_CLOS
 (stream only), a corrupt flips one byte of `net_reply_t.buf` in place (hence not const; the adapter owns
 the buffer). The datagram medium decides where the adapter's reply comes back (`dgram_send()`) and
 corrupts a copy. With no server fault set `net_link_decide()` rolls nothing. `elk_set_fault()` on a server
-(`elk_server_set_fault()`) and the config's `(fault ...)` inside `(server ...)` (`config_parse_server_fault()`
+(`elk_server_set_fault()`), the config's `(fault ...)` inside `(server ...)` (`config_parse_server_fault()`
 reusing `config_parse_fault()` and then restricting the kinds, stored as a `fault_set_t` in `config_server_t`,
-handed over as `server_options_t.faults`) both end in `server_set_fault()`, which validates through
-`fault_check()` like a device fault; the control API is not there yet.
+handed over as `server_options_t.faults`) and the HTTP control API (`GET /api/server/faults`,
+`PUT`/`DELETE /api/server/faults/{kind}` in `proto_control.c`, which share the body parsing, `put_fault()` and
+the answers with the device routes) all end in the same validation through `fault_check()`. `proto_control.c`
+cannot include `server/`, so it lives in `proto_control_set_server_fault()`/`proto_control_clear_server_fault()`
+and `server_set_fault()`/`server_clear_fault()` delegate to them.
 
 TLS is a medium feature: `net_stream_set_tls()` hands the medium a `net_tls_ctx_t` and the
 handshake timeout, each accepted connection then gets a session (`net_stream_conn_t.tls`), and the

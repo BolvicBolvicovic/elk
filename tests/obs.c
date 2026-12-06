@@ -439,6 +439,87 @@ TEST(ObsControlReadsAndWritesDevices)
 	ASSERT_EQ(obs.metrics.control_requests[0] > 0 && obs.metrics.control_requests[1] > 0);
 }
 
+TEST(ObsControlSetsAndClearsServerFaults)
+{
+	arena_t*		arena = ARENA_ALLOC();
+	device_t*		devs[] = { make_control_device(arena) };
+	static net_obs_t obs;
+	u16			port = ts_free_port();
+	static char		resp[NET_OBS_HTTP_OUT];
+
+	DEFER(ts_defer_arena_release, &arena);
+	ASSERT_EQ(port != 0 && obs_init(&obs, "tcp", devs, 1, "127.0.0.1", port) == 0);
+	DEFER(obs_close, &obs);
+	enable_control(&obs, true, false);
+
+	ASSERT_EQ(control(&obs, port, "GET", "/api/server/faults", "", resp, sizeof(resp)));
+	ASSERT_EQ(body_of(resp), "{\"faults\":[]}");
+	ASSERT_EQ(control(&obs, port, "PUT", "/api/server/faults/delay", "{\"delay_ms\":250,\"percent\":40}", resp, sizeof(resp)));
+	ASSERT_EQ(status_is(resp, 200));
+	ASSERT_EQ(control(&obs, port, "PUT", "/api/server/faults/drop", "{}", resp, sizeof(resp)));
+	ASSERT_EQ(status_is(resp, 200));
+	obs.link.fired[NET_LINK_DROP] = 3;
+	ASSERT_EQ(control(&obs, port, "GET", "/api/server/faults", "", resp, sizeof(resp)));
+	ASSERT_EQ(body_of(resp),
+		  "{\"faults\":[{\"kind\":\"delay\",\"percent\":40,\"scheduled\":false,\"delay_ms\":250,\"fired\":0},"
+		  "{\"kind\":\"drop\",\"percent\":100,\"scheduled\":false,\"fired\":3}]}");
+	ASSERT_EQ(control(&obs, port, "PUT", "/api/server/faults/corrupt", "{\"mode\":\"pdu\"}", resp, sizeof(resp)));
+	ASSERT_EQ(status_is(resp, 200));
+	ASSERT_EQ(control(&obs, port, "PUT", "/api/server/faults/disconnect", "{}", resp, sizeof(resp)));
+	ASSERT_EQ(status_is(resp, 200));
+	ASSERT_EQ(obs.link.present, 0xF);
+	ASSERT_EQ(control(&obs, port, "GET", "/api/server/faults", "", resp, sizeof(resp)));
+	ASSERT_EQ(strstr(resp, "{\"kind\":\"corrupt\",\"percent\":100,\"scheduled\":false,\"mode\":\"pdu\",\"fired\":0}") != NULL);
+	/* Device faults are untouched. */
+	ASSERT_EQ(devs[0]->faults.present, 0);
+
+	ASSERT_EQ(control(&obs, port, "DELETE", "/api/server/faults/drop", "", resp, sizeof(resp)));
+	ASSERT_EQ(status_is(resp, 200) && (obs.link.present & (1u << NET_LINK_DROP)) == 0);
+	ASSERT_EQ(control(&obs, port, "DELETE", "/api/server/faults/drop", "", resp, sizeof(resp)));
+	ASSERT_EQ(status_is(resp, 404));
+	ASSERT_EQ(control(&obs, port, "DELETE", "/api/server/faults/exception", "", resp, sizeof(resp)));
+	ASSERT_EQ(status_is(resp, 404));
+
+	/* Validation. */
+	ASSERT_EQ(control(&obs, port, "PUT", "/api/server/faults/exception", "{\"code\":6}", resp, sizeof(resp)));
+	ASSERT_EQ(status_is(resp, 422));
+	ASSERT_EQ(strstr(resp, "a server fault is one of delay, drop, disconnect or corrupt") != NULL);
+	ASSERT_EQ(control(&obs, port, "PUT", "/api/server/faults/restart", "{}", resp, sizeof(resp)));
+	ASSERT_EQ(status_is(resp, 422));
+	ASSERT_EQ(control(&obs, port, "PUT", "/api/server/faults/mystery", "{}", resp, sizeof(resp)));
+	ASSERT_EQ(status_is(resp, 404));
+	ASSERT_EQ(control(&obs, port, "PUT", "/api/server/faults/delay", "{}", resp, sizeof(resp)));
+	ASSERT_EQ(status_is(resp, 400));
+	ASSERT_EQ(control(&obs, port, "PUT", "/api/server/faults/delay", "{\"delay_ms\":0}", resp, sizeof(resp)));
+	ASSERT_EQ(status_is(resp, 422));
+	ASSERT_EQ(control(&obs, port, "PUT", "/api/server/faults/delay", "{\"delay_ms\":60001}", resp, sizeof(resp)));
+	ASSERT_EQ(status_is(resp, 422));
+	ASSERT_EQ(control(&obs, port, "PUT", "/api/server/faults/drop", "{\"percent\":101}", resp, sizeof(resp)));
+	ASSERT_EQ(status_is(resp, 422));
+	ASSERT_EQ(control(&obs, port, "PUT", "/api/server/faults/drop", "{\"delay_ms\":5}", resp, sizeof(resp)));
+	ASSERT_EQ(status_is(resp, 400));
+	ASSERT_EQ(control(&obs, port, "PUT", "/api/server/faults/corrupt", "{\"mode\":\"register\"}", resp, sizeof(resp)));
+	ASSERT_EQ(status_is(resp, 422));
+	ASSERT_EQ(strstr(resp, "only corrupt mode pdu applies") != NULL);
+	ASSERT_EQ(control(&obs, port, "PUT", "/api/server/faults/corrupt", "{\"mode\":\"nope\"}", resp, sizeof(resp)));
+	ASSERT_EQ(status_is(resp, 400));
+
+	/* Methods and paths. */
+	ASSERT_EQ(control(&obs, port, "POST", "/api/server/faults", "", resp, sizeof(resp)));
+	ASSERT_EQ(status_is(resp, 405));
+	ASSERT_EQ(control(&obs, port, "GET", "/api/server/faults/drop", "", resp, sizeof(resp)));
+	ASSERT_EQ(status_is(resp, 405));
+	ASSERT_EQ(control(&obs, port, "GET", "/api/server/faults/drop/x", "", resp, sizeof(resp)));
+	ASSERT_EQ(status_is(resp, 404));
+
+	/* Disconnect needs connections. */
+	g_control.tcp_like = false;
+	ASSERT_EQ(control(&obs, port, "PUT", "/api/server/faults/disconnect", "{}", resp, sizeof(resp)));
+	ASSERT_EQ(status_is(resp, 422));
+	ASSERT_EQ(strstr(resp, "TCP-like transports only") != NULL);
+	ASSERT_EQ(obs.metrics.control_requests[0] > 0 && obs.metrics.control_requests[1] > 0);
+}
+
 TEST(ObsControlSetsAndClearsFaults)
 {
 	arena_t*		arena = ARENA_ALLOC();

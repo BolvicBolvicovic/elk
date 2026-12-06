@@ -4,7 +4,9 @@
  *        fault operations behind `/api/`.
  */
 #include "proto/proto_control.h"
+#include "device/fault.h"
 #include "net/net_bind.h"
+#include "net/net_link.h"
 #include "proto/proto_obs.h"
 #include "os/os_time.h"
 #include "util/log.h"
@@ -508,9 +510,101 @@ list_faults(const device_t* dev, char* out, u32 cap)
 	return used;
 }
 
+/* Fault kind named by a path segment; FAULT_KIND_COUNT when none. */
+static fault_kind_t
+fault_kind_of(const char* name, u32 len)
+{
+	for (u32 k = 0; k < FAULT_KIND_COUNT; k++)
+	{
+		if (strlen(fault_kind_name((fault_kind_t)k)) == len &&
+		    memcmp(fault_kind_name((fault_kind_t)k), name, len) == 0)
+			return (fault_kind_t)k;
+	}
+	return FAULT_KIND_COUNT;
+}
+
+/* Link kind of a fault kind; false for kinds a server cannot have. */
+static bool
+link_kind(fault_kind_t kind, net_link_kind_t* out)
+{
+	switch (kind)
+	{
+	case FAULT_DELAY: { *out = NET_LINK_DELAY; } break;
+	case FAULT_DROP: { *out = NET_LINK_DROP; } break;
+	case FAULT_DISCONNECT: { *out = NET_LINK_DISCONNECT; } break;
+	case FAULT_CORRUPT: { *out = NET_LINK_CORRUPT; } break;
+	case FAULT_EXCEPTION:
+	case FAULT_RESTART:
+	case FAULT_SENSOR_DISCONNECT:
+	case FAULT_KIND_COUNT: { return false; } break;
+	default: { return false; } break;
+	}
+	return true;
+}
+
+const char*
+proto_control_set_server_fault(net_link_t* link, fault_kind_t kind, const fault_t* fault, bool tcp_like)
+{
+	net_link_fault_t lf = { 0 };
+	net_link_kind_t	 id;
+	const char*	 error;
+
+	if (!link_kind(kind, &id))
+		return "a server fault is one of delay, drop, disconnect or corrupt";
+	if (kind == FAULT_CORRUPT &&
+	    fault->corrupt_mode != FAULT_CORRUPT_PDU &&
+	    fault->corrupt_mode != FAULT_CORRUPT_NONE)
+		return "a server fault corrupts bytes: only corrupt mode pdu applies";
+	error = fault_check(kind, fault, tcp_like, false);
+	if (error)
+		return error;
+	lf.percent        = fault->percent;
+	lf.delay_ms       = fault->delay_ms;
+	lf.schedule_count = fault->schedule_count;
+	lf.schedule_id    = fault->schedule_id;
+	memcpy(lf.schedule, fault->schedule, sizeof(lf.schedule));
+	net_link_set(link, id, &lf, os_now_ms());
+	return NULL;
+}
+
+bool
+proto_control_clear_server_fault(net_link_t* link, fault_kind_t kind)
+{
+	net_link_kind_t id;
+
+	return link_kind(kind, &id) && net_link_clear(link, id);
+}
+
 static u32
-put_fault(const proto_control_t* ctl, device_t* dev, fault_kind_t kind, const body_t* b, char* out, u32 cap,
-	  int* status)
+list_server_faults(const net_link_t* link, char* out, u32 cap)
+{
+	u32	used = 0;
+	bool	first = true;
+
+	put(out, cap, &used, "{\"faults\":[");
+	for (u32 k = 0; k < NET_LINK_KINDS; k++)
+	{
+		const net_link_fault_t* f = &link->by_kind[k];
+
+		if ((link->present & (1u << k)) == 0)
+			continue;
+		put(out, cap, &used, "%s{\"kind\":\"%s\",\"percent\":%u,\"scheduled\":%s", first ? "" : ",",
+		    net_link_kind_name((net_link_kind_t)k), f->percent, f->schedule_id ? "true" : "false");
+		if (k == NET_LINK_DELAY)
+			put(out, cap, &used, ",\"delay_ms\":%u", f->delay_ms);
+		if (k == NET_LINK_CORRUPT)
+			put(out, cap, &used, ",\"mode\":\"%s\"", fault_corrupt_mode_name(FAULT_CORRUPT_PDU));
+		put(out, cap, &used, ",\"fired\":%llu}", (unsigned long long)link->fired[k]);
+		first = false;
+	}
+	put(out, cap, &used, "]}");
+	return used;
+}
+
+/* Sets a fault of @p kind on @p dev, or on the server (@p link) when @p dev is NULL. */
+static u32
+put_fault(const proto_control_t* ctl, device_t* dev, net_link_t* link, fault_kind_t kind, const body_t* b,
+	  char* out, u32 cap, int* status)
 {
 	fault_t		fault = { .percent = 100 };
 	const char*	error;
@@ -544,9 +638,17 @@ put_fault(const proto_control_t* ctl, device_t* dev, fault_kind_t kind, const bo
 		if (fault.corrupt_mode == FAULT_CORRUPT_NONE)
 			return fail(out, cap, status, 400, "mode must be pdu, register or checksum");
 	}
-	error = fault_check(kind, &fault, ctl->tcp_like, ctl->mbap);
+	if (link)
+		error = proto_control_set_server_fault(link, kind, &fault, ctl->tcp_like);
+	else
+		error = fault_check(kind, &fault, ctl->tcp_like, ctl->mbap);
 	if (error)
 		return fail(out, cap, status, 422, error);
+	if (link)
+	{
+		LOG_INFO("control: server fault %s set", fault_kind_name(kind));
+		return done(out, cap, status);
+	}
 	fault_set_install(&dev->faults, &dev->fault_runtime, kind, &fault);
 	LOG_INFO("control: device %u fault %s set", dev->unit_id, fault_kind_name(kind));
 	return done(out, cap, status);
@@ -594,6 +696,41 @@ proto_control_handle(void* user, const char* method, const char* path, const cha
 		used = list_remotes(obs, out, cap);
 		*status = 200;
 		return used < cap ? used : fail(out, cap, status, 500, "response too large");
+	}
+	if (nseg >= 2 &&
+	    seg_len[0] == 6 &&
+	    memcmp(seg[0], "server", 6) == 0 &&
+	    seg_len[1] == 6 &&
+	    memcmp(seg[1], "faults", 6) == 0)
+	{
+		fault_kind_t kind;
+
+		if (nseg == 2)
+		{
+			if (!get)
+				return fail(out, cap, status, 405, "method not allowed");
+			used = list_server_faults(&obs->link, out, cap);
+			*status = 200;
+			return used < cap ? used : fail(out, cap, status, 500, "response too large");
+		}
+		if (nseg != 3)
+			return fail(out, cap, status, 404, "unknown path");
+		kind = fault_kind_of(seg[2], seg_len[2]);
+		if (kind == FAULT_KIND_COUNT)
+			return fail(out, cap, status, 404, "unknown fault kind");
+		if (del)
+		{
+			if (!proto_control_clear_server_fault(&obs->link, kind))
+				return fail(out, cap, status, 404, "fault is not set");
+			LOG_INFO("control: server fault %s cleared", fault_kind_name(kind));
+			return done(out, cap, status);
+		}
+		if (!put_m)
+			return fail(out, cap, status, 405, "method not allowed");
+		error = parse_body(body, &parsed);
+		if (error)
+			return fail(out, cap, status, 400, error);
+		return put_fault(ctl, NULL, &obs->link, kind, &parsed, out, cap, status);
 	}
 	if (nseg < 1 ||
 	    seg_len[0] != 7 ||
@@ -712,7 +849,7 @@ proto_control_handle(void* user, const char* method, const char* path, const cha
 
 	if (seg_len[2] == 6 && memcmp(seg[2], "faults", 6) == 0)
 	{
-		fault_kind_t kind = FAULT_KIND_COUNT;
+		fault_kind_t kind;
 
 		if (nseg == 3)
 		{
@@ -743,12 +880,7 @@ proto_control_handle(void* user, const char* method, const char* path, const cha
 		}
 		if (nseg != 4)
 			return fail(out, cap, status, 404, "unknown path");
-		for (u32 k = 0; k < FAULT_KIND_COUNT; k++)
-		{
-			if (strlen(fault_kind_name((fault_kind_t)k)) == seg_len[3] &&
-			    memcmp(fault_kind_name((fault_kind_t)k), seg[3], seg_len[3]) == 0)
-				kind = (fault_kind_t)k;
-		}
+		kind = fault_kind_of(seg[3], seg_len[3]);
 		if (kind == FAULT_KIND_COUNT)
 			return fail(out, cap, status, 404, "unknown fault kind");
 		if (del)
@@ -763,7 +895,7 @@ proto_control_handle(void* user, const char* method, const char* path, const cha
 		error = parse_body(body, &parsed);
 		if (error)
 			return fail(out, cap, status, 400, error);
-		return put_fault(ctl, dev, kind, &parsed, out, cap, status);
+		return put_fault(ctl, dev, NULL, kind, &parsed, out, cap, status);
 	}
 
 	for (u32 s = 0; s < SPACE_COUNT; s++)

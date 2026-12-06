@@ -9,6 +9,8 @@
 #ifndef PROTO_CONTROL_H
 #define PROTO_CONTROL_H
 
+#include "device/fault.h"
+#include "net/net_link.h"
 #include "net/net_obs.h"
 #include "proto/proto_obs.h"
 
@@ -22,6 +24,17 @@ struct proto_control_t
 	bool		tcp_like;	/**< transport has connections: the disconnect fault is valid */
 	bool		mbap;		/**< transport frames have no checksum: corrupt checksum is invalid */
 };
+
+/**
+ * @brief Validates and installs a server fault in @p link (shared by the HTTP API, the library and the config).
+ *
+ * @return NULL on success, else why the fault is refused.
+ */
+const char*	proto_control_set_server_fault(net_link_t* link, fault_kind_t kind, const fault_t* fault,
+					     bool tcp_like);
+
+/** @brief Removes the server fault of @p kind; false when none is set or the kind is no server kind. */
+bool	proto_control_clear_server_fault(net_link_t* link, fault_kind_t kind);
 
 /**
  * @brief Serves one `/api/` request.

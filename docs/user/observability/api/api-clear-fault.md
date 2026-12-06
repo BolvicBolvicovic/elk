@@ -1,12 +1,13 @@
 # Clear a fault
 
-Removes the fault of one kind, or one custom fault by name, from a device.
+Removes the fault of one kind, or one custom fault by name, from a device, or the fault of one kind from the server itself.
 
 ## Syntax
 
 ```text
 DELETE /api/devices/{unit}/faults/{kind}
 DELETE /api/devices/{unit}/faults/custom/{name}
+DELETE /api/server/faults/{kind}
 ```
 
 ## Valid in
@@ -21,6 +22,11 @@ DELETE /api/devices/{unit}/faults/custom/{name}
   the config or the library, and answers 404 `fault is not set` when the device has none of that name.
   Its trigger progress goes with it. Custom faults cannot be created or changed over HTTP, because
   a handler cannot be sent: `PUT` or `POST` on `faults/custom` answers 405.
+
+- `DELETE /api/server/faults/{kind}` removes a [server fault](../../config/server/fault.md) set over the API,
+  the library or the config, and answers 404 `fault is not set` when none of that kind is set, which includes
+  the kinds a server cannot have (`exception`, `restart`, `sensor-disconnect`). There are no custom faults
+  on the server.
 
 ## Errors
 
