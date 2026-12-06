@@ -295,6 +295,8 @@ whitespace is skipped, a second colon resynchronizes, and malformed/bad-LRC fram
 `0x000C` error per device. Broadcast (unit 0) and unknown units are silent. `bind` supports IPv4/IPv6
 literals and `idle-timeout-ms` closes idle clients. This is an explicit separate transport selected
 by `(server (mode ascii-tcp))`; it is not Modbus TCP (MBAP) and does not alter serial ASCII behavior.
+Like RTU-over-TCP it is an adapter (`net_proto_t`) on the `net_tcp_stream` medium; the 1 s partial-frame
+timeout is the adapter's `deadline`/`tick`, and a disconnect fault is a `close_requested` flag.
 
 ### RTU-over-TCP (`net/rtu_tcp_server.c`)
 
@@ -305,7 +307,7 @@ t1.5 discard is not enforced on RTU-over-TCP because TCP read() boundaries do no
 character timing. This is an explicit separate transport selected by `(server (mode rtu-tcp))`; it does not alter
 TCP MBAP behavior or RTU byte-stream behavior.
 
-It is the first mode split into a medium and a protocol adapter. `net/net_tcp_stream` (the
+RTU-over-TCP was the first mode split into a medium and a protocol adapter. `net/net_tcp_stream` (the
 medium, on `net_tcp_pool`) owns accept, close, the idle sweep, the wait table, `recv` and sending
 the queued reply, and knows no protocol. The adapter is a const `net_proto_t` (`net/net_proto.h`,
 no `modbus/` include): `open/close` per connection, `rx_room/feed/eof` for incoming bytes,
@@ -316,7 +318,7 @@ due) and `close_requested` with an optional `close_reason` (disconnect fault, ba
 adapter's connection struct starts with a `net_stream_conn_t`; `rtu_tcp_server_t` composes the
 medium with the RTU adapter in `rtu_tcp_server.c`. The `tcp` mode is the MBAP adapter on the same
 medium (`tcp_server.c`: rx buffer, header check, `net_mbap_respond`, gateway forward finish, delay
-due time).
+due time), and `ascii_tcp_server.c` is the ASCII adapter.
 
 TLS is a medium feature: `net_stream_set_tls()` hands the medium a `net_tls_ctx_t` and the
 handshake timeout, each accepted connection then gets a session (`net_stream_conn_t.tls`), and the
@@ -324,8 +326,7 @@ medium alone drives the handshake, the handshake deadline, the poll interest fro
 want-write, and reads and writes through the session (`conn_recv`/`conn_send` are the only places
 that choose TLS or plain). Plaintext OpenSSL already decrypted (`SSL_pending`) is read without
 waiting for the socket, but only while the adapter is not `busy`, so a delayed reply or an upstream
-request is never overtaken. The stub build keeps working: no session is ever created. The other
-TCP modes still run their own loops until they are ported.
+request is never overtaken. The stub build keeps working: no session is ever created.
 
 ### UDP (`net/udp_server.c`, `net/net_udp.c`)
 

@@ -4,8 +4,7 @@
 #include "modbus/pdu.h"
 #include "net/net_common.h"
 #include "net/net_obs.h"
-#include "net/net_tcp_pool.h"
-#include "os/os_time.h"
+#include "net/net_tcp_stream.h"
 #include "util/log.h"
 #include "util/rng.h"
 #include "vlib/macros.h"
@@ -19,31 +18,6 @@
  * without a new byte. Each connection owns its rx buffer and delayed response; devices are
  * borrowed.
  */
-
-static inline void
-conn_close(ascii_tcp_server_t* server, ascii_tcp_conn_t* conn, net_close_reason_t reason)
-{
-	net_tcp_pool_close_conn(&server->pool, &conn->base, reason);
-}
-
-static void
-conn_on_close(void* ctx, net_tcp_conn_t* base)
-{
-	ascii_tcp_conn_t* conn = (ascii_tcp_conn_t*)base;
-
-	(void)ctx;
-	net_forward_cancel(&conn->forward);
-	memset(conn, 0, sizeof(*conn));
-}
-
-static bool
-conn_skip_idle(void* ctx, const net_tcp_conn_t* base)
-{
-	const ascii_tcp_conn_t* conn = (const ascii_tcp_conn_t*)base;
-
-	(void)ctx;
-	return conn->pending.active || conn->forward.fwd.state != REMOTE_FORWARD_IDLE;
-}
 
 static inline void
 conn_consume(ascii_tcp_conn_t* conn, u32 n)
@@ -73,7 +47,7 @@ conn_queue_reply(ascii_tcp_conn_t* conn, net_obs_t* obs, u64 now_ms, u8 addr, co
 	/* A checksum fault only damages the emitted LRC; the PDU stays intact. */
 	if (decision->corrupt == FAULT_CORRUPT_CHECKSUM)
 		modbus_ascii_corrupt_lrc(conn->pending.buf, frame_len);
-	frame_len = net_frame_trace(obs, NET_FRAME_SENT, conn->base.peer, conn->pending.buf,
+	frame_len = net_frame_trace(obs, NET_FRAME_SENT, conn->stream.base.peer, conn->pending.buf,
 				    frame_len, MODBUS_ASCII_MAX_FRAME);
 	if (frame_len == 0)
 		return;
@@ -90,13 +64,13 @@ conn_forward_done(ascii_tcp_server_t* server, ascii_tcp_conn_t* conn, u64 now_ms
 	fault_decision_t	decision = { 0 };
 	u8			resp[MODBUS_MAX_PDU];
 	u8			addr     = conn->forward.unit;
-	u32			resp_len = net_forward_finish(server->options.obs, conn->base.peer, &conn->forward,
+	u32			resp_len = net_forward_finish(server->options.obs, conn->stream.base.peer, &conn->forward,
 							      &server->rng, now_ms, resp, &decision);
 
-	conn->base.last_activity_ms = now_ms;
+	conn->stream.base.last_activity_ms = now_ms;
 	if (decision.disconnect)
 	{
-		conn_close(server, conn, NET_CLOSE_DISCONNECT_FAULT);
+		conn->fault_disconnect = true;
 		return;
 	}
 	conn_queue_reply(conn, server->options.obs, now_ms, addr, resp, resp_len, &decision);
@@ -116,7 +90,7 @@ conn_handle_frame(ascii_tcp_server_t* server, ascii_tcp_conn_t* conn, u64 now_ms
 	fault_decision_t	decision = { 0 };
 	u8			traced[MODBUS_ASCII_MAX_FRAME];
 
-	len = net_frame_rx(server->options.obs, conn->base.peer, frame, len, traced, sizeof(traced));
+	len = net_frame_rx(server->options.obs, conn->stream.base.peer, frame, len, traced, sizeof(traced));
 	if (len == 0)
 		return;
 	frame = traced;
@@ -129,17 +103,17 @@ conn_handle_frame(ascii_tcp_server_t* server, ascii_tcp_conn_t* conn, u64 now_ms
 	if (!dev)
 	{
 		/* broadcast or unknown unit: no response, no request processing; never reaches a device */
-		net_obs_request(server->options.obs, conn->base.peer, NULL, addr, pdu[0], NULL, 0, NULL);
+		net_obs_request(server->options.obs, conn->stream.base.peer, NULL, addr, pdu[0], NULL, 0, NULL);
 		return;
 	}
 
-	resp_len = net_handle_pdu(server->options.obs, conn->base.peer, dev, addr, &server->rng, now_ms, pdu, pdu_len,
+	resp_len = net_handle_pdu(server->options.obs, conn->stream.base.peer, dev, addr, &server->rng, now_ms, pdu, pdu_len,
 				  resp, &decision, &conn->forward);
 	if (conn->forward.fwd.state != REMOTE_FORWARD_IDLE)
 		return;		/* forwarded: conn_forward_done() answers it */
 	if (decision.disconnect)
 	{
-		conn_close(server, conn, NET_CLOSE_DISCONNECT_FAULT);
+		conn->fault_disconnect = true;
 		return;
 	}
 	conn_queue_reply(conn, server->options.obs, now_ms, addr, resp, resp_len, &decision);
@@ -202,6 +176,7 @@ conn_process(ascii_tcp_server_t* server, ascii_tcp_conn_t* conn, u64 now_ms)
 	}
 
 	while (conn->rx_len > 0 &&
+	       !conn->fault_disconnect &&
 	       !conn->pending.active &&
 	       conn->forward.fwd.state == REMOTE_FORWARD_IDLE)
 	{
@@ -223,232 +198,152 @@ conn_process(ascii_tcp_server_t* server, ascii_tcp_conn_t* conn, u64 now_ms)
 	}
 }
 
-static void
-conn_read(ascii_tcp_server_t* server, ascii_tcp_conn_t* conn, u64 now_ms)
+
+static inline ascii_tcp_conn_t*
+ascii_conn(net_stream_conn_t* conn)
 {
-	s64 got;
-
-	if (conn->read_closed)
-		return;
-	if (conn->rx_len == sizeof(conn->rx))
-		conn->rx_len = 0; /* cannot resync a full buffer without a colon */
-
-	got = os_socket_recv(conn->base.fd, conn->rx + conn->rx_len, sizeof(conn->rx) - conn->rx_len);
-	if (got == 0)
-	{
-		conn->read_closed = true;
-		conn->base.last_activity_ms = now_ms;
-		return;
-	}
-	if (got < 0)
-	{
-		if (os_retry())
-			return;
-		conn_close(server, conn, NET_CLOSE_ERROR);
-		return;
-	}
-	conn->rx_len += (u32)got;
-	conn->last_rx_ms = now_ms;
-	conn->base.last_activity_ms = now_ms;
+	return (ascii_tcp_conn_t*)conn;
 }
 
 static void
-conn_write(ascii_tcp_server_t* server, ascii_tcp_conn_t* conn)
+ascii_open(void* actx, net_stream_conn_t* conn, u64 now_ms)
 {
-	pending_response_t*	p = &conn->pending;
-	s64			sent;
+	(void)actx;
+	(void)conn;
+	(void)now_ms;
+}
 
-	if (!p->active || p->due_ms > os_now_ms())
-		return;
-	sent = os_socket_send(conn->base.fd, p->buf + p->sent, p->len - p->sent);
-	if (sent < 0)
-	{
-		if (os_retry())
-			return;
-		conn_close(server, conn, NET_CLOSE_ERROR);
-		return;
-	}
-	p->sent += (u32)sent;
-	conn->base.last_activity_ms = os_now_ms();
-	if (p->sent >= p->len)
-	{
-		pending_response_clear(p);
-		if (conn->read_closed)
-			conn_close(server, conn, NET_CLOSE_PEER);
-	}
+static void
+ascii_close(void* actx, net_stream_conn_t* conn)
+{
+	ascii_tcp_conn_t* c = ascii_conn(conn);
+
+	(void)actx;
+	net_forward_cancel(&c->forward);
+	memset((u8*)c + sizeof(c->stream), 0, sizeof(*c) - sizeof(c->stream));
 }
 
 static u32
-build_poll_table(ascii_tcp_server_t* server, os_wait_entry_t* fds, net_tcp_conn_t** owners,
-		 u64 now_ms, int* timeout)
+ascii_rx_room(void* actx, net_stream_conn_t* conn)
 {
-	u32 count = net_tcp_pool_build_poll(&server->pool, fds, owners, now_ms, timeout);
+	ascii_tcp_conn_t* c = ascii_conn(conn);
 
-	for (u32 i = 1; i < count; i++)
-	{
-		ascii_tcp_conn_t* conn = (ascii_tcp_conn_t*)owners[i];
-
-		if (conn->forward.fwd.state != REMOTE_FORWARD_IDLE)
-		{
-			/* The reply is still upstream, or ready to be queued: read nothing meanwhile. */
-			if (conn->forward.fwd.state == REMOTE_FORWARD_DONE)
-				*timeout = 0;
-			fds[i].events = 0;
-			continue;
-		}
-		if (conn->pending.active)
-		{
-			pending_response_t* p = &conn->pending;
-
-			if (p->due_ms <= now_ms)
-			{
-				fds[i].events = OS_WAIT_OUT;
-				*timeout = 0;
-			}
-			else
-			{
-				fds[i].events = 0;
-				*timeout = MIN(*timeout, (int)(p->due_ms - now_ms));
-			}
-			continue;
-		}
-		if (conn->read_closed)
-		{
-			*timeout = 0;
-			continue;
-		}
-		if (conn->rx_len > 0 && conn->last_rx_ms > 0)
-		{
-			u64 due = conn->last_rx_ms + ASCII_TCP_INTERCHAR_TIMEOUT_MS;
-
-			if (due <= now_ms)
-				*timeout = 0;
-			else
-				*timeout = MIN(*timeout, (int)(due - now_ms));
-		}
-	}
-	return count;
+	(void)actx;
+	if (c->rx_len == sizeof(c->rx))
+		c->rx_len = 0;	/* cannot resync a full buffer without a colon */
+	return (u32)sizeof(c->rx) - c->rx_len;
 }
 
 static void
-conn_handle_hangup(ascii_tcp_server_t* server, ascii_tcp_conn_t* conn, u64 now_ms)
+ascii_feed(void* actx, net_stream_conn_t* conn, const u8* data, u32 n, u64 now_ms, u64 now_us)
 {
-	if (conn->forward.fwd.state != REMOTE_FORWARD_IDLE)
-	{
-		conn_close(server, conn, NET_CLOSE_PEER);	/* the close cancels the forward */
+	ascii_tcp_server_t*	server = actx;
+	ascii_tcp_conn_t*	c      = ascii_conn(conn);
+
+	(void)now_us;
+	conn_process(server, c, now_ms);	/* expire stale bytes before adding new ones */
+	if (c->fault_disconnect)
 		return;
-	}
-	if (conn->pending.active)
-	{
-		if (conn->read_closed)
-			return;
-		pending_response_clear(&conn->pending);
-		conn_close(server, conn, NET_CLOSE_PEER);
-		return;
-	}
-	if (!conn->read_closed)
-	{
-		conn->read_closed = true;
-		conn_process(server, conn, now_ms);
-		if (conn->pending.active ||
-		    conn->forward.fwd.state != REMOTE_FORWARD_IDLE)
-		{
-			pending_response_clear(&conn->pending);
-			conn_close(server, conn, NET_CLOSE_PEER);
-			return;
-		}
-	}
-	conn_close(server, conn, NET_CLOSE_PEER);
+	n = MIN(n, (u32)sizeof(c->rx) - c->rx_len);
+	memcpy(c->rx + c->rx_len, data, n);
+	c->rx_len += n;
+	c->last_rx_ms = now_ms;
+	conn_process(server, c, now_ms);
 }
 
 static void
-conn_handle_revents(ascii_tcp_server_t* server, ascii_tcp_conn_t* conn, u32 revents, u64 now_ms)
+ascii_eof(void* actx, net_stream_conn_t* conn, u64 now_ms)
 {
-	if (!os_socket_valid(conn->base.fd))
-		return;
-	if (revents & (OS_WAIT_ERR | OS_WAIT_INVAL))
-	{
-		conn_close(server, conn, NET_CLOSE_ERROR);
-		return;
-	}
-	conn_process(server, conn, now_ms); /* expire stale bytes before adding new ones */
-	if (!os_socket_valid(conn->base.fd))
-		return;
-	if (revents & OS_WAIT_IN)
-		conn_read(server, conn, now_ms);
-	if (!os_socket_valid(conn->base.fd))
-		return;
-	conn_process(server, conn, now_ms);
-	if (os_socket_valid(conn->base.fd) && (revents & OS_WAIT_OUT))
-		conn_write(server, conn);
-	if (os_socket_valid(conn->base.fd) && (revents & OS_WAIT_HUP))
-	{
-		conn_handle_hangup(server, conn, now_ms);
-		return;
-	}
-	if (os_socket_valid(conn->base.fd) &&
-	    conn->read_closed &&
-	    !conn->pending.active &&
-	    conn->forward.fwd.state == REMOTE_FORWARD_IDLE)
-		conn_close(server, conn, NET_CLOSE_PEER);
+	conn_process(actx, ascii_conn(conn), now_ms);
 }
+
+static u64
+ascii_deadline(void* actx, net_stream_conn_t* conn, u64 now_ms)
+{
+	const ascii_tcp_conn_t* c = ascii_conn(conn);
+
+	(void)actx;
+	if (c->forward.fwd.state == REMOTE_FORWARD_DONE)
+		return now_ms ? now_ms : 1;
+	if (c->forward.fwd.state != REMOTE_FORWARD_IDLE)
+		return 0;
+	if (c->rx_len > 0 && c->last_rx_ms > 0)
+		return c->last_rx_ms + ASCII_TCP_INTERCHAR_TIMEOUT_MS;
+	return 0;
+}
+
+static void
+ascii_tick(void* actx, net_stream_conn_t* conn, u64 now_ms, u64 now_us)
+{
+	ascii_tcp_server_t*	server = actx;
+	ascii_tcp_conn_t*	c      = ascii_conn(conn);
+
+	(void)now_us;
+	if (c->forward.fwd.state == REMOTE_FORWARD_DONE)
+		conn_forward_done(server, c, now_ms);
+	conn_process(server, c, now_ms);
+}
+
+static bool
+ascii_busy(void* actx, net_stream_conn_t* conn)
+{
+	const ascii_tcp_conn_t* c = ascii_conn(conn);
+
+	(void)actx;
+	return c->pending.active || c->forward.fwd.state != REMOTE_FORWARD_IDLE;
+}
+
+static bool
+ascii_reply(void* actx, net_stream_conn_t* conn, net_reply_t* out)
+{
+	const pending_response_t* p = &ascii_conn(conn)->pending;
+
+	(void)actx;
+	if (!p->active)
+		return false;
+	*out = (net_reply_t){ .buf = p->buf, .len = p->len, .sent = p->sent, .due_ms = p->due_ms };
+	return true;
+}
+
+static void
+ascii_reply_sent(void* actx, net_stream_conn_t* conn, u32 n)
+{
+	pending_response_t* p = &ascii_conn(conn)->pending;
+
+	(void)actx;
+	p->sent += n;
+	if (p->sent >= p->len)
+		pending_response_clear(p);
+}
+
+static bool
+ascii_close_requested(void* actx, net_stream_conn_t* conn)
+{
+	(void)actx;
+	return ascii_conn(conn)->fault_disconnect;
+}
+
+static const net_proto_t ascii_tcp_proto = {
+	.name		 = "ascii",
+	.open		 = ascii_open,
+	.close		 = ascii_close,
+	.rx_room	 = ascii_rx_room,
+	.feed		 = ascii_feed,
+	.eof		 = ascii_eof,
+	.deadline	 = ascii_deadline,
+	.tick		 = ascii_tick,
+	.busy		 = ascii_busy,
+	.reply		 = ascii_reply,
+	.reply_sent	 = ascii_reply_sent,
+	.close_requested = ascii_close_requested,
+};
 
 s32
 ascii_tcp_server_step(ascii_tcp_server_t* server, s32 max_wait_ms)
 {
-	os_wait_entry_t	fds[ASCII_TCP_MAX_CONNECTIONS + 1];
-	net_tcp_conn_t*	owners[ASCII_TCP_MAX_CONNECTIONS + 1];
-	u32		count;
-	int		timeout;
-	u64		now_ms = os_now_ms();
-
 	if (net_stop_requested(server->options.obs, server->stop))
 		return ELK_STEP_DONE;
-
-	net_tcp_pool_close_idle(&server->pool, now_ms);
-	for (u32 i = 0; i < ARRAY_COUNT(server->conns); i++)
-	{
-		if (os_socket_valid(server->conns[i].base.fd))
-			conn_process(server, &server->conns[i], now_ms);
-	}
-
-	count = build_poll_table(server, fds, owners, now_ms, &timeout);
-	if (max_wait_ms >= 0)
-		timeout = MIN(timeout, max_wait_ms);
-	if (net_poll(server->options.obs, fds, count, timeout) < 0)
-	{
-		if (os_interrupted() ||
-		    net_poll_gathering(server->options.obs))
-			return ELK_STEP_CONTINUE;	/* the caller re-checks stop */
-		LOG_WARN("ASCII-over-TCP poll failed: %s", os_last_error_text());
-		return ELK_STEP_ERROR;
-	}
-	now_ms = os_now_ms();
-	net_tcp_pool_close_idle(&server->pool, now_ms);
-	/* The wait hook has stepped the remotes: forwarded replies that arrived are queued now. */
-	for (u32 i = 0; i < ARRAY_COUNT(server->conns); i++)
-	{
-		ascii_tcp_conn_t* conn = &server->conns[i];
-
-		if (os_socket_valid(conn->base.fd) &&
-		    conn->forward.fwd.state == REMOTE_FORWARD_DONE)
-			conn_forward_done(server, conn, now_ms);
-	}
-	for (u32 i = 0; i < count; i++)
-	{
-		ascii_tcp_conn_t* conn = (ascii_tcp_conn_t*)owners[i];
-		u32 revents = fds[i].revents;
-
-		if (revents == 0)
-			continue;
-		if (!conn)
-		{
-			net_tcp_pool_accept(&server->pool);
-			continue;
-		}
-		conn_handle_revents(server, conn, revents, now_ms);
-	}
-	return ELK_STEP_CONTINUE;
+	return net_stream_step(&server->stream, max_wait_ms);
 }
 
 void
@@ -462,20 +357,12 @@ ascii_tcp_server_init(ascii_tcp_server_t* server, const ascii_tcp_server_options
 {
 	memset(server, 0, sizeof(*server));
 	server->options = *options;
-	server->pool.conns = (net_tcp_conn_t*)server->conns;
-	server->pool.conn_count = ARRAY_COUNT(server->conns);
-	server->pool.conn_size = sizeof(server->conns[0]);
-	server->pool.idle_timeout_ms = options->idle_timeout_ms;
-	server->pool.listen_fd = OS_SOCKET_INVALID;
-	server->pool.ctx = server;
-	server->pool.obs = options->obs;
-	server->pool.on_close = conn_on_close;
-	server->pool.skip_idle = conn_skip_idle;
+	net_stream_init(&server->stream, &ascii_tcp_proto, server, &server->conns[0].stream,
+			ARRAY_COUNT(server->conns), sizeof(server->conns[0]), options->idle_timeout_ms,
+			options->obs);
 	rng_seed(&server->rng, options->seed);
-	for (u32 i = 0; i < ARRAY_COUNT(server->conns); i++)
-		server->conns[i].base.fd = OS_SOCKET_INVALID;
 
-	if (net_tcp_pool_listen(&server->pool, options->bind_address, options->port) < 0)
+	if (net_stream_listen(&server->stream, options->bind_address, options->port) < 0)
 		return ELK_ERR_LISTEN;
 	LOG_INFO("ASCII-over-TCP listening on %s:%u (%u device%s). Ctrl-C to stop.",
 		 options->bind_address, options->port, options->device_count,
@@ -486,9 +373,9 @@ ascii_tcp_server_init(ascii_tcp_server_t* server, const ascii_tcp_server_options
 void
 ascii_tcp_server_close(ascii_tcp_server_t* server)
 {
-	bool was_listening = os_socket_valid(server->pool.listen_fd);
+	bool was_listening = net_stream_listening(&server->stream);
 
-	net_tcp_pool_close_all(&server->pool);
+	net_stream_close(&server->stream);
 	if (was_listening)
 		LOG_INFO("ASCII-over-TCP stopped");
 }
