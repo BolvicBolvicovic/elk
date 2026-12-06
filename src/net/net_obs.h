@@ -192,6 +192,7 @@ struct net_obs_t
 			u64	responses[NET_RESULT_COUNT];
 			u64	exceptions[16];		/**< by exception code */
 			u64	faults[FAULT_KIND_COUNT];	/**< fired, by fault kind */
+			u64	custom_faults;		/**< requests on which any custom fault fired */
 		} device[NET_OBS_MAX_DEVICES];
 	} metrics;
 

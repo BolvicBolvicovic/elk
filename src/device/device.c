@@ -127,6 +127,35 @@ device_new(arena_t* arena, u64 start_ms)
 }
 
 bool
+device_install_custom_fault(device_t* dev, const fault_custom_t* fault)
+{
+	fault_custom_t entry;
+
+	if (dev == NULL ||
+	    fault == NULL ||
+	    fault_custom_check(fault) != NULL)
+		return false;
+	entry = *fault;
+	if (entry.target.kind == FAULT_TARGET_POINT)
+	{
+		u32 index = device_find_point(dev, (space_kind_t)entry.target.space, entry.target.address);
+
+		if (index == DEVICE_MAX_POINTS)
+			return false;
+		entry.target.width = point_width(&dev->points[index]);
+	}
+	return fault_set_install_custom(&dev->custom_faults, &dev->fault_runtime, &entry);
+}
+
+bool
+device_remove_custom_fault(device_t* dev, const char* name)
+{
+	if (dev == NULL)
+		return false;
+	return fault_set_remove_custom(&dev->custom_faults, &dev->fault_runtime, name);
+}
+
+bool
 point_is_timed(const point_t* point)
 {
 	return point->kind == POINT_RAMP ||

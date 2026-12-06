@@ -1517,9 +1517,18 @@ modbus_handle_request(device_t* dev, rng_t* rng, u64 now_ms,
 		      const u8* req, u32 req_len, u8* resp,
 		      fault_decision_t* decision)
 {
-	u32	len = modbus_handle_pdu(dev, now_ms, req, req_len, resp);
+	u8	custom_fired = 0;
+	u32	len;
 
-	return modbus_finish_response(dev, rng, now_ms, req, req_len, resp, len, decision);
+	/* Custom fault handlers run first, so they can change what the request then reads.
+	 * Broadcasts (no rng) and listen-only devices are not decided. */
+	if (rng != NULL &&
+	    !dev->listen_only)
+		custom_fired = fault_custom_run(dev, rng, now_ms, req, req_len);
+	len = modbus_handle_pdu(dev, now_ms, req, req_len, resp);
+	len = modbus_finish_response(dev, rng, now_ms, req, req_len, resp, len, decision);
+	decision->custom_fired = custom_fired;
+	return len;
 }
 
 u32
@@ -1553,7 +1562,8 @@ modbus_finish_response(device_t* dev, rng_t* rng, u64 now_ms,
 			decision->restart = false;
 	}
 
-	/* The request was already processed above; faults only alter the response. */
+	/* The request was already processed above; built-in faults only alter the response
+	 * (custom fault handlers ran before it, see modbus_handle_request). */
 	if (decision->exception_code != 0)
 		len = modbus_exception(resp, fc, decision->exception_code);
 	/* A sensor disconnect fails successful reads of the input tables only. A

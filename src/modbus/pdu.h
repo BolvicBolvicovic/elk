@@ -1,6 +1,6 @@
 /**
  * @file
- * @brief Function codes, exception codes, protocol limits and the PDU handler.
+ * @brief Exception codes, protocol limits and the PDU handler (function codes: util/function_code.h).
  */
 #ifndef PDU_H
 #define PDU_H
@@ -10,31 +10,8 @@
 #include "device/action.h"
 #include "device/fault.h"
 #include "device/remote.h"
+#include "util/function_code.h"
 #include "util/rng.h"
-
-/** @brief Supported function codes. */
-enum modbus_function_code
-{
-	FC_READ_COILS                     = 0x01,
-	FC_READ_DISCRETE_INPUTS           = 0x02,
-	FC_READ_HOLDING_REGISTERS         = 0x03,
-	FC_READ_INPUT_REGISTERS           = 0x04,
-	FC_WRITE_SINGLE_COIL              = 0x05,
-	FC_WRITE_SINGLE_REGISTER          = 0x06,
-	FC_READ_EXCEPTION_STATUS          = 0x07,
-	FC_DIAGNOSTICS                    = 0x08,
-	FC_GET_COM_EVENT_COUNTER          = 0x0B,
-	FC_GET_COM_EVENT_LOG              = 0x0C,
-	FC_WRITE_MULTIPLE_COILS           = 0x0F,
-	FC_WRITE_MULTIPLE_REGISTERS       = 0x10,
-	FC_REPORT_SERVER_ID               = 0x11,
-	FC_READ_FILE_RECORD               = 0x14,
-	FC_WRITE_FILE_RECORD              = 0x15,
-	FC_MASK_WRITE_REGISTER            = 0x16,
-	FC_READ_WRITE_MULTIPLE_REGISTERS  = 0x17,
-	FC_READ_FIFO_QUEUE                = 0x18,
-	FC_ENCAPSULATED_INTERFACE_TRANSPORT = 0x2B,
-};
 
 /**
  * @brief Encapsulated Interface Transport MEI types.
@@ -104,7 +81,12 @@ enum modbus_exception_code
  */
 u32	modbus_handle_pdu(device_t* dev, u64 now_ms, const u8* req, u32 req_len, u8* resp);
 
-/** @brief Handles a PDU and applies device fault decision. */
+/**
+ * @brief Handles a PDU and applies device fault decision.
+ *
+ * Custom fault handlers (fault_custom_run) run first, before the request is processed; a NULL
+ * `rng` (broadcast) and listen-only devices skip them. `decision->custom_fired` reports which fired.
+ */
 u32	modbus_handle_request(device_t* dev, rng_t* rng, u64 now_ms,
 			      const u8* req, u32 req_len, u8* resp,
 			      fault_decision_t* decision);
