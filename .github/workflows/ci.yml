@@ -253,7 +253,9 @@ jobs:
       - name: C tests
         run: |
           export PKG_CONFIG_PATH="$(brew --prefix openssl@3)/lib/pkgconfig"
-          make -k -j3 WITH_TLS=1 tests WHAT=c
+          # One test at a time: macOS timers overshoot under load, and several tests depend on
+          # millisecond gaps.
+          RUN_TESTS_JOBS=1 make -k -j3 WITH_TLS=1 tests WHAT=c
 
       # Starts the simulator on its default port and probes it over TCP (non-blocking accept,
       # SO_NOSIGPIPE, poll).

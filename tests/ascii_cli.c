@@ -227,7 +227,8 @@ TEST(AsciiCliLineFlagsAndServing)
 		ASSERT_MSG((tio.c_cflag & (CLOCAL | CREAD)) == (CLOCAL | CREAD),
 			   "case \"%s\": CLOCAL/CREAD", options[c]);
 		ASSERT_MSG(cfgetispeed(&tio) == B19200 && cfgetospeed(&tio) == B19200,
-			   "case \"%s\": speed", options[c]);
+			   "case \"%s\": speed in %lu out %lu", options[c], (unsigned long)cfgetispeed(&tio),
+			   (unsigned long)cfgetospeed(&tio));
 		ASSERT_EQ(send_ascii_req_fd(g_ascii_cli.master_fd, 1, req, sizeof(req)));
 		ASCII_CLI_RECV(1);
 		ASSERT_MSG(addrs[0] == 1 && lens[0] == 4 && get_be16(pdus[0] + 2) == 0x1234,
