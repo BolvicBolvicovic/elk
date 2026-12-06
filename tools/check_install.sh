@@ -10,6 +10,10 @@ root=$(cd "$(dirname "$0")/.." && pwd)
 make=${MAKE:-make}
 cc=${CC:-cc}
 prefix=/opt/mogbus-check
+case $(uname -s) in
+Darwin) shlib=libmogbus.dylib ;;
+*) shlib=libmogbus.so ;;
+esac
 
 command -v pkg-config >/dev/null 2>&1 || { echo "check_install: skipped (no pkg-config)"; exit 0; }
 
@@ -22,7 +26,7 @@ cd "$root"
 $make --no-print-directory install DESTDIR="$dest" PREFIX="$prefix" >"$work/install.log" 2>&1 ||
 	{ cat "$work/install.log" >&2; echo "check_install: make install failed" >&2; exit 1; }
 
-for f in lib/libmogbus.a lib/libmogbus.so lib/pkgconfig/mogbus.pc include/mogbus.h \
+for f in lib/libmogbus.a lib/$shlib lib/pkgconfig/mogbus.pc include/mogbus.h \
 	share/doc/mogbus/README.md share/doc/mogbus/docs/building.md; do
 	[ -f "$root_prefix/$f" ] || { echo "check_install: $f was not installed" >&2; exit 1; }
 done
@@ -39,13 +43,22 @@ header_version=$(awk '/^#define MOGBUS_VERSION_(MAJOR|MINOR|PATCH)/ { v = v (v ?
 	{ echo "check_install: mogbus.pc has version $(pkg-config --modversion mogbus), not $header_version" >&2; exit 1; }
 cflags=$(pkg-config --cflags mogbus)
 
-# Shared: the library is found at run time through LD_LIBRARY_PATH.
+# Shared: the library is found at run time through LD_LIBRARY_PATH (macOS: an rpath, the dylib's
+# install_name is @rpath/libmogbus.dylib).
+rpath=
+[ "$shlib" = libmogbus.dylib ] && rpath="-Wl,-rpath,$root_prefix/lib"
 # shellcheck disable=SC2086
-$cc $cflags examples/embed_tcp.c $(pkg-config --libs mogbus) -o "$work/embed_shared"
+$cc $cflags examples/embed_tcp.c $(pkg-config --libs mogbus) $rpath -o "$work/embed_shared"
 LD_LIBRARY_PATH=$root_prefix/lib "$work/embed_shared" >/dev/null
 
-# Static: --static adds Libs.private (and the OpenSSL requirement of a TLS build).
-static_libs=$(pkg-config --static --libs mogbus | sed 's/-lmogbus/-Wl,-Bstatic -lmogbus -Wl,-Bdynamic/')
+# Static: --static adds Libs.private (and the OpenSSL requirement of a TLS build). Linux and the
+# BSDs pin libmogbus with -Bstatic; macOS has no such switch (and no fully static executables), so
+# there libmogbus.a is named by path and the system libraries still link dynamically.
+if [ "$shlib" = libmogbus.dylib ]; then
+	static_libs=$(pkg-config --static --libs mogbus | sed "s|-lmogbus|$root_prefix/lib/libmogbus.a|")
+else
+	static_libs=$(pkg-config --static --libs mogbus | sed 's/-lmogbus/-Wl,-Bstatic -lmogbus -Wl,-Bdynamic/')
+fi
 # shellcheck disable=SC2086
 $cc $cflags examples/embed_tcp.c $static_libs -o "$work/embed_static"
 "$work/embed_static" >/dev/null

@@ -40,7 +40,7 @@ profiles and change what you need.
   (master) in both to read and write any server over every transport. Whatever a config can
   describe (behaviours, faults, machines, point actions), C and Python can build too.
 - **Easy to deploy:** one binary, a hardened Docker image and Kubernetes manifests.
-- **Platforms:** Linux first; the binary and its C tests also build and run on macOS and FreeBSD (library and Python are not ported yet, see
+- **Platforms:** Linux first; the binary and its C tests also build and run on macOS and FreeBSD (with the library, install and Python package, see
   [Build from source](docs/user/building.md#macos); other BSDs untested, see [FreeBSD and other BSDs](docs/user/building.md#freebsd-and-other-bsds)) and natively on Windows ([experimental](docs/user/windows/windows-native.md)).
 
 See [What mogbus does](docs/user/features.md) for the full table.

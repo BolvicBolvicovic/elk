@@ -32,9 +32,20 @@ ifeq ($(PLATFORM),win32)
 LIB_STATIC  = libmogbus.win32.a
 LIB_SHARED  = mogbus.dll
 LIB_IMPORT  = libmogbus.dll.a
+else ifeq ($(HOST_OS),Darwin)
+LIB_STATIC  = libmogbus.a
+LIB_SHARED  = libmogbus.dylib
 else
 LIB_STATIC  = libmogbus.a
 LIB_SHARED  = libmogbus.so
+endif
+# How a binary linked against ./$(LIB_SHARED) finds it at run time (examples/ and examples/tutorial/).
+ifeq ($(HOST_OS),Darwin)
+RPATH_UP    = -Wl,-rpath,@loader_path/..
+RPATH_UP2   = -Wl,-rpath,@loader_path/../..
+else
+RPATH_UP    = -Wl,-rpath,'$$ORIGIN/..'
+RPATH_UP2   = -Wl,-rpath,'$$ORIGIN/../..'
 endif
 EXAMPLE_SRC = examples/embed_tcp.c
 EXAMPLE_SO  = examples/embed_tcp_shared
@@ -299,7 +310,7 @@ lib: $(LIB_STATIC) $(LIB_SHARED)
 # Python package (python/): `python` copies the shared library next to the sources so that
 # `pip install ./python` ships it; `python-tests` runs the unittest suite against it.
 python: $(LIB_SHARED)
-	cp $(LIB_SHARED) python/mogbus/libmogbus.so
+	cp $(LIB_SHARED) python/mogbus/$(LIB_SHARED)
 
 # layout.c prints the C struct layouts that the ctypes classes must match (test_layout).
 python-tests: $(LIB_SHARED)
@@ -363,12 +374,7 @@ tests-c: $(TESTS) $(PROGRAMS)
 lib-check:
 	@echo "lib-check: skipped for PLATFORM=win32 (nm -D export check is Linux-only)"
 else
-# The shared library (.so) is not ported to macOS yet, so there lib-check (and its install check) is left out.
-ifeq ($(HOST_OS),Darwin)
-tests-c: $(TESTS) $(PROGRAMS)
-else
 tests-c: $(TESTS) $(PROGRAMS) lib-check
-endif
 ifeq ($(WITH_CONFIG),1)
 	MAKE='$(MAKE)' ./tools/check_toolchain.sh
 endif
@@ -399,39 +405,49 @@ ifeq ($(PLATFORM),win32)
 # from MinGW.
 $(LIB_SHARED): $(BUILD_STAMP) $(LIB_OBJS)
 	$(CC) $(CFLAGS) $(REPRO_FLAGS) -shared -static -Wl,--out-implib,$(LIB_IMPORT) $(LDFLAGS) -Wl,--dynamicbase,--nxcompat,--high-entropy-va,--no-insert-timestamp $(filter-out $(BUILD_STAMP),$^) -o $@ $(LIBS)
+else ifeq ($(HOST_OS),Darwin)
+# Mach-O: install_name @rpath makes the dylib relocatable; there is no soname and no relro/now flag.
+$(LIB_SHARED): $(BUILD_STAMP) $(LIB_OBJS)
+	$(CC) $(CFLAGS) $(REPRO_FLAGS) -dynamiclib -install_name @rpath/$@ $(filter-out -pie,$(LDFLAGS)) $(filter-out $(BUILD_STAMP),$^) -o $@ $(LIBS)
 else
 $(LIB_SHARED): $(BUILD_STAMP) $(LIB_OBJS)
 	$(CC) $(CFLAGS) $(REPRO_FLAGS) -shared -Wl,-soname,$@ $(filter-out -pie,$(LDFLAGS)) -Wl,-z,relro,-z,now $(filter-out $(BUILD_STAMP),$^) -o $@ $(LIBS)
 endif
 
 # The example sees only include/mogbus.h, which proves the public header and the
-# exported symbols are enough. The .so is found through an $ORIGIN rpath.
+# exported symbols are enough. The shared library is found through an $ORIGIN (macOS: @loader_path) rpath.
 $(EXAMPLE_SO): $(EXAMPLE_SRC) include/mogbus.h $(LIB_SHARED)
-	$(CC) $(CFLAGS) -Iinclude $< ./$(LIB_SHARED) $(LINK_FLAGS) -Wl,-rpath,'$$ORIGIN/..' -o $@
+	$(CC) $(CFLAGS) -Iinclude $< ./$(LIB_SHARED) $(LINK_FLAGS) $(RPATH_UP) -o $@
 
 $(EXAMPLE_A): $(EXAMPLE_SRC) include/mogbus.h $(LIB_STATIC)
 	$(CC) $(CFLAGS) -Iinclude $< $(LIB_STATIC) $(LINK_FLAGS) -o $@ $(LIBS)
 
 # Builds the libraries, requires the .so to export only mogbus_* symbols, and runs
 # the example against both.
+# Exported symbols of the shared library (Mach-O names carry a leading underscore).
+ifeq ($(HOST_OS),Darwin)
+NM_EXPORTS  = nm -gU
+else
+NM_EXPORTS  = nm -D --defined-only
+endif
 ifeq ($(PLATFORM),posix)
 $(CLIENT_SO): $(CLIENT_SRC) include/mogbus.h $(LIB_SHARED)
-	$(CC) $(CFLAGS) -Iinclude $< ./$(LIB_SHARED) $(LINK_FLAGS) -Wl,-rpath,'$$ORIGIN/..' -o $@
+	$(CC) $(CFLAGS) -Iinclude $< ./$(LIB_SHARED) $(LINK_FLAGS) $(RPATH_UP) -o $@
 
 $(CLIENT_A): $(CLIENT_SRC) include/mogbus.h $(LIB_STATIC)
 	$(CC) $(CFLAGS) -Iinclude $< $(LIB_STATIC) $(LINK_FLAGS) -o $@ $(LIBS)
 
 $(TUTORIAL_SO): $(TUTORIAL_SRC) include/mogbus.h $(LIB_SHARED)
-	$(CC) $(CFLAGS) -Iinclude $< ./$(LIB_SHARED) $(LINK_FLAGS) -Wl,-rpath,'$$ORIGIN/../..' -o $@
+	$(CC) $(CFLAGS) -Iinclude $< ./$(LIB_SHARED) $(LINK_FLAGS) $(RPATH_UP2) -o $@
 
 $(TUTORIAL_A): $(TUTORIAL_SRC) include/mogbus.h $(LIB_STATIC)
 	$(CC) $(CFLAGS) -Iinclude $< $(LIB_STATIC) $(LINK_FLAGS) -o $@ $(LIBS)
 
 lib-check: $(EXAMPLE_SO) $(EXAMPLE_A) $(CLIENT_SO) $(CLIENT_A) $(TUTORIAL_SO) $(TUTORIAL_A) $(PROGRAMS)
-	@bad=$$(nm -D --defined-only $(LIB_SHARED) | awk '{print $$3}' | \
+	@bad=$$($(NM_EXPORTS) $(LIB_SHARED) | awk '{print $$3}' | sed 's/^_mogbus_/mogbus_/' | \
 		grep -vE '^(mogbus_|_init$$|_fini$$|_edata$$|_end$$|__bss_start$$)' || true); \
 	if [ -n "$$bad" ]; then echo "$(LIB_SHARED) exports non-API symbols:" $$bad >&2; exit 1; fi; \
-	nm -D --defined-only $(LIB_SHARED) | grep -q ' mogbus_create$$' || { echo "$(LIB_SHARED) lacks mogbus_create" >&2; exit 1; }
+	$(NM_EXPORTS) $(LIB_SHARED) | grep -qE ' _?mogbus_create$$' || { echo "$(LIB_SHARED) lacks mogbus_create" >&2; exit 1; }
 	./$(EXAMPLE_SO)
 	./$(EXAMPLE_A)
 	./$(CLIENT_SO)
@@ -504,7 +520,7 @@ DIST_DIR    = dist
 
 # `make install` puts the binary, both libraries, the header, a pkg-config file, the profiles and
 # the user docs under $(DESTDIR)$(PREFIX); `make uninstall` removes them again. The shared library
-# keeps the plain soname libmogbus.so (pre-1.0: there is no ABI version to put in a soname yet).
+# keeps the plain name libmogbus.so (macOS: libmogbus.dylib, install_name @rpath/libmogbus.dylib); pre-1.0 there is no ABI version to put in a soname yet.
 # mogbus.pc is written here, not built: it holds the prefix, the version and, in a TLS build, the
 # OpenSSL requirement of the static library. PC_RELOCATABLE=1 (make dist) makes it relative to its
 # own directory, so an unpacked tarball works wherever it is put.
@@ -768,7 +784,7 @@ clean:
 	rm -f $(REV_STAMP) $(WEBUI_DATA) $(WEBUI_DATA).tmp $(WEBUI_DATA).page
 	rm -f $(ALL_OBJS) $(ALL_DEPS) $(ALL_LIBS) $(BUILD_STAMP) $(BIN) $(TESTS) $(ASAN_BIN) $(ASAN_TESTS) \
 		$(LIB_STATIC) $(LIB_SHARED) $(EXAMPLE_SO) $(EXAMPLE_A) $(CLIENT_SO) $(CLIENT_A) $(TUTORIAL_SO) $(TUTORIAL_A) $(TESTS).times $(ASAN_TESTS).times \
-		python/mogbus/libmogbus.so mogbus mogbus.exe mogbus-tests mogbus-tests.exe mogbus-tests.exe.times mogbus.dll libmogbus.dll.a
+		python/mogbus/libmogbus.so python/mogbus/libmogbus.dylib mogbus mogbus.exe mogbus-tests mogbus-tests.exe mogbus-tests.exe.times mogbus.dll libmogbus.dll.a
 
 distclean: clean
 

@@ -222,7 +222,7 @@ jobs:
         run: make -j"$(nproc)" wasm wasm-test
 
   # macOS (Intel and Apple Silicon): the binary, its profiles, a live server probe and the C tests (vlib
-  # registers tests in Mach-O sections there). The shared library, install and Python are not ported yet.
+  # registers tests in Mach-O sections there). The C tests include lib-check (shared library, install check); Python tests run too.
   # Apple clang, TLS through Homebrew OpenSSL.
   macos:
     needs: changes
@@ -257,6 +257,12 @@ jobs:
           # timers jitter by tens of milliseconds and several tests depend on millisecond gaps.
           RUN_TESTS_JOBS=1 RUN_TESTS_RETRIES=3 make -j3 WITH_TLS=1 tests WHAT=c
 
+      # The ctypes package over libmogbus.dylib (python/tests/layout.c, asyncio, PTY tests).
+      - name: Python package tests and examples
+        run: |
+          export PKG_CONFIG_PATH="$(brew --prefix openssl@3)/lib/pkgconfig"
+          make WITH_TLS=1 python-tests python-examples
+
       # Starts the simulator on its default port and probes it over TCP (non-blocking accept,
       # SO_NOSIGPIPE, poll).
       - name: Serve and probe
@@ -268,7 +274,7 @@ jobs:
           kill $pid
 
   # clang and OpenSSL come with the base system, GNU make from the package (gmake). The C tests include
-  # lib-check (libraries, examples, install check). The Python package is not checked yet.
+  # lib-check (libraries, examples, install check); the Python package tests and examples run against libmogbus.so.
   freebsd:
     needs: changes
     if: needs.changes.outputs.code == 'true'
@@ -283,7 +289,7 @@ jobs:
       - name: Build and test on FreeBSD
         uses: vmactions/freebsd-vm@811efaaac0668df8bfb8308c3ec997b5ab50037b # v1.6.0
         with:
-          prepare: pkg install -y gmake pkgconf bash
+          prepare: pkg install -y gmake pkgconf bash python3
           run: |
             set -eu
             export CC=clang
@@ -296,6 +302,7 @@ jobs:
             sleep 2
             ./mogbus --health profiles/minimal.scm
             kill $pid
+            gmake WITH_TLS=1 PYTHON=python3 python-tests python-examples
 
   windows-native:
     needs: changes
