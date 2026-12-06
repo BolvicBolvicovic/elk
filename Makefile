@@ -108,6 +108,9 @@ HARDEN_LDFLAGS = -static -Wl,--dynamicbase,--nxcompat,--high-entropy-va,--no-ins
 else ifeq ($(HOST_OS),Darwin)
 # Apple clang links PIE executables by default (-pie is flagged unused) and has no -z relro/now (on by default).
 HARDEN_LDFLAGS =
+else ifneq ($(filter FreeBSD DragonFly OpenBSD NetBSD,$(HOST_OS)),)
+# libc does not carry the pthread functions there (libthr does): the tests and examples create threads.
+HARDEN_LDFLAGS = -pie -Wl,-z,relro,-z,now -pthread
 else
 HARDEN_LDFLAGS = -pie -Wl,-z,relro,-z,now
 endif
