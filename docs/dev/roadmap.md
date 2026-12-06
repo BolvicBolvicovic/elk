@@ -16,11 +16,6 @@ outstanding work is listed here. When an item is done, document it there and rem
   - Native COM tests on `windows-latest`: install a com0com pair and run `tests/serial_pair.c` with
     `MOGBUS_TEST_SERIAL_PAIR=COMx,COMy` (today COM ports are tested only under Wine, through a PTY pair).
 
-## Platforms and integration (gaps compared with libmodbus)
-
-- macOS and the BSDs. Why: libmodbus builds there natively. Needs a vlib arena backend check and
-  `os_serial`/PTY differences.
-
 ## Website
 
 - Line numbers in config errors. Why: the [playground](../user/playground.md) marks C and Python
