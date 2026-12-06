@@ -97,7 +97,7 @@ Progress: `net_proto_t` (`src/net/net_proto.h`) and the TCP medium `net_tcp_stre
 does TLS) exist and carry `rtu-tcp`, `ascii-tcp` and `tcp` (the MBAP adapter); the datagram
 medium `net_udp_dgram` (`net_dgram_proto_t`) carries `udp`, `rtu-udp` and `ascii-udp`; the
 byte-stream medium `net_serial_stream` (serial line, PTY or fd, with the RS-485 RTS turnaround)
-carries `rtu` and `ascii`; the eight adapters and their shared helpers (`proto_common`, `rtu_framer`) now live in `src/proto` (`server -> proto -> net`, checked by `tools/check_deps.sh`). The Modbus-aware control API is in `src/proto` (`proto_control`, reached through the `net_obs_t.control.handler` hook). The Modbus section of `net_obs` is in `src/proto` too (`proto_obs`, attached as `net_obs_t.section`) and `tools/check_deps.sh` now forbids `modbus/` and `device/` in `src/net`.
+carries `rtu` and `ascii`; the eight adapters and their shared helpers (`proto_common`, `rtu_framer`) now live in `src/proto` (`server -> proto -> net`, checked by `tools/check_deps.sh`). The Modbus-aware control API is in `src/proto` (`proto_control`, reached through the `net_obs_t.control.handler` hook). The Modbus section of `net_obs` is in `src/proto` too (`proto_obs`, attached as `net_obs_t.section`) and `tools/check_deps.sh` now forbids `modbus/` and `device/` in `src/net`. `net_obs` keeps the protocol-neutral counters (connections, frames and bytes by direction, rejected frames); the Modbus tables of the HTTP control API are in `src/proto/proto_control.c`.
 
 1. Split `src/net` into links (TCP listener and pool, UDP, serial/PTY/fd, TLS) that move bytes and
    report peers, and protocol adapters (Modbus TCP/MBAP, RTU, ASCII) that frame bytes and call the
@@ -106,12 +106,8 @@ carries `rtu` and `ascii`; the eight adapters and their shared helpers (`proto_c
    with the existing deferred-response path (`pending_response_t` sized by the adapter); timing
    rules such as the RTU inter-frame gap stay inside the adapter but are driven by the link's clock
    and wait.
-3. Move unit-id routing, FC counters and exception statistics out of `net_obs` into the Modbus
-   adapter; `net_obs` keeps protocol-neutral counters (connections, frames, bytes, errors) plus a
-   per-protocol section. Done so far: the Modbus counters and their `/metrics` lines are a separate
-   section (`net_obs_modbus_t`, `proto/proto_obs.{h,c}`, attached to `net_obs_t.section`). Left: frame and byte counters. The Modbus tables of the HTTP control API are in `src/proto/proto_control.c`.
-4. Move link faults to the endpoint boundary (see the design rules).
-5. Invert the layering to `server -> protocol adapters -> net (links)`. Done: the adapters, the control
+3. Move link faults to the endpoint boundary (see the design rules).
+4. Invert the layering to `server -> protocol adapters -> net (links)`. Done: the adapters, the control
    API and the Modbus counter section are in `src/proto`, and `src/net` includes no `proto/`, `modbus/`
    or `device/` (checked by `tools/check_deps.sh`). Still open: the serial medium includes `net_tcp_stream.h`
    (a neutral `net_stream_conn_t` head would remove it). The `net_` prefix of the functions in `proto_common` and
@@ -119,13 +115,13 @@ carries `rtu` and `ascii`; the eight adapters and their shared helpers (`proto_c
 
 Phase B, prove it:
 
-6. A minimal second protocol on the same links, for example an MQTT publisher (it also exercises
+5. A minimal second protocol on the same links, for example an MQTT publisher (it also exercises
    outbound links and push). Let it correct the adapter interface before anything is public.
 
 Phase C, public API, redesigned once before 1.0. Nothing has shipped, so API and ABI breaks are
 free; the cost of churn is that every change is paid again in Python, wasm and the docs:
 
-7. Declarative build as the main path: the user fills one public description (arrays of links,
+6. Declarative build as the main path: the user fills one public description (arrays of links,
    endpoints, devices with their points, faults and machines, bindings) and builds the context in
    one call (`elk_build(&desc, &ctx)`). The config loader only fills the description, Python
    fills the same structs and C users may write it as static (even `const`) data, so config, C and
@@ -137,14 +133,14 @@ free; the cost of churn is that every change is paid again in Python, wasm and t
      (`devices[3].points[7]: address overlaps devices[3].points[2]`).
    - Public structs need no size or version field before 1.0; layouts change freely and the Python
      layout check (`python/tests/layout.c`) covers the larger set of mirrored structs.
-8. Runtime changes stay incremental (`elk_add_*`/`elk_remove_*` for devices, endpoints,
+7. Runtime changes stay incremental (`elk_add_*`/`elk_remove_*` for devices, endpoints,
    faults, bindings), because a test adds a device, pulls a link or changes a fault mid-run without
    rebuilding the context. They are the secondary path, built on the same tables.
-9. Handles become small values instead of pointers: `{ uint32_t index, gen; }` per kind
+8. Handles become small values instead of pointers: `{ uint32_t index, gen; }` per kind
    (`elk_device_id`, ...). The index is the entry's position in the description, so the user
    usually knows it already; the generation makes a stale id fail cleanly after a removal. Calls
    take the context and lock it (`elk_device_set_value(ctx, id, ...)`).
-10. Links, endpoints and bindings in `include/elk.h`, Python and config; the context supervises
+9. Links, endpoints and bindings in `include/elk.h`, Python and config; the context supervises
     them; `elk_server_*` is replaced by endpoints (`(server tcp 502)` stays as config sugar). The
     low-level `elk_step()`/`elk_poll_fds()` stay.
 

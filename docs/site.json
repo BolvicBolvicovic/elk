@@ -74,6 +74,8 @@
                 "docs/user/observability/metrics/elk-requests-total.md",
                 "docs/user/observability/metrics/elk-responses-total.md",
                 "docs/user/observability/metrics/elk-frames-rejected-total.md",
+                "docs/user/observability/metrics/elk-frames-total.md",
+                "docs/user/observability/metrics/elk-bytes-total.md",
                 "docs/user/observability/metrics/elk-response-latency-seconds.md"
               ]
             },

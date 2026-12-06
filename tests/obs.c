@@ -1,6 +1,7 @@
 /* Observability: request metrics, Prometheus rendering and the HTTP endpoint, driven in-process. */
 #define _GNU_SOURCE
 #include "vtest.h"
+#include "elk.h"
 #include "proto/proto_common.h"
 #include "net/net_obs.h"
 #include "proto/proto_control.h"
@@ -10,6 +11,7 @@
 #include "vlib/arena.h"
 #include <stddef.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include "tests/tests_utils/test_support.h"
 #ifndef _WIN32
@@ -1028,3 +1030,204 @@ TEST(ObsValidatesAllowedHostLists)
 	ASSERT_EQ(!net_obs_hosts_valid(",a") && !net_obs_hosts_valid("a,") && !net_obs_hosts_valid("a,,b"));
 	ASSERT_EQ(!net_obs_hosts_valid("a:80") && !net_obs_hosts_valid("a b") && !net_obs_hosts_valid("[::1]"));
 }
+
+#ifndef _WIN32	/* real loopback sockets, socket pairs and POSIX descriptors */
+
+/* The counters under test, read from /metrics text. */
+typedef struct wire_counts_t wire_counts_t;
+struct wire_counts_t
+{
+	u64	frames[2];
+	u64	bytes[2];
+};
+
+static u64
+metric_value(const char* text, const char* name, const char* direction)
+{
+	char		line[96];
+	const char*	at;
+
+	snprintf(line, sizeof(line), "\n%s{direction=\"%s\"} ", name, direction);
+	at = strstr(text, line);
+	return at ? strtoull(at + strlen(line), NULL, 10) : (u64)-1;
+}
+
+static wire_counts_t
+wire_counts(elk_server_t* server)
+{
+	static char	text[40000];
+	wire_counts_t	c = { { (u64)-1, (u64)-1 }, { (u64)-1, (u64)-1 } };
+
+	if (elk_server_metrics(server, text, sizeof(text)) == 0)
+		return c;
+	c.frames[0] = metric_value(text, "elk_frames_total", "received");
+	c.frames[1] = metric_value(text, "elk_frames_total", "sent");
+	c.bytes[0]  = metric_value(text, "elk_bytes_total", "received");
+	c.bytes[1]  = metric_value(text, "elk_bytes_total", "sent");
+	return c;
+}
+
+/* Steps the server until fd is readable. */
+static bool
+wire_pump(elk_server_t* server, int fd)
+{
+	u64 deadline = os_now_ms() + 2000;
+
+	while (os_now_ms() < deadline)
+	{
+		struct pollfd pfd = { .fd = fd, .events = POLLIN };
+
+		(void)elk_server_step(server, 1);
+		if (poll(&pfd, 1, 0) > 0)
+			return true;
+	}
+	return false;
+}
+
+static const u8 WIRE_READ[] = { FC_READ_HOLDING_REGISTERS, 0x00, 0x00, 0x00, 0x01 };
+
+static void
+wire_setup(elk_t** ctx)
+{
+	elk_device_t*	dev = NULL;
+	elk_point_t	p   = { .space = ELK_HOLDING, .address = 0, .type = ELK_TYPE_U16, .value = 0x1234 };
+
+	ASSERT_EQ(elk_create(ctx), ELK_OK);
+	ASSERT_EQ(elk_add_device(*ctx, 3, "wire", &dev), ELK_OK);
+	ASSERT_EQ(elk_device_add_point(dev, &p), ELK_OK);
+}
+
+TEST(ObsCountsFramesAndBytesOnTcp)
+{
+	elk_t*			ctx = NULL;
+	elk_server_t*		server = NULL;
+	elk_server_options_t	o = elk_server_options_defaults();
+	wire_counts_t		c;
+	u8			resp[MODBUS_MAX_PDU];
+	u32			len = 0;
+	int			fd;
+
+	DEFER(ts_defer_destroy, &ctx);
+	wire_setup(&ctx);
+	o.port = ts_free_port();
+	ASSERT_EQ(elk_server_create(ctx, &o, &server), ELK_OK);
+	DEFER(ts_defer_server_close, &server);
+	fd = ts_connect_loopback(o.port, AF_INET, 1000);
+	DEFER(ts_defer_close_fd, &fd);
+	ASSERT(fd >= 0);
+	for (u16 tid = 1; tid <= 3; tid++)
+	{
+		ASSERT_EQ(ts_mbap_send(fd, 3, tid, WIRE_READ, sizeof(WIRE_READ)));
+		ASSERT_EQ(wire_pump(server, fd));
+		ASSERT_EQ(ts_mbap_recv(fd, 3, tid, resp, &len, 1000));
+	}
+	c = wire_counts(server);
+	ASSERT_EQ(c.frames[0], 3);
+	ASSERT_EQ(c.frames[1], 3);
+	ASSERT_EQ(c.bytes[0], 3 * 12);	/* 7 byte MBAP header + 5 byte PDU */
+	ASSERT_EQ(c.bytes[1], 3 * 11);	/* 7 + 4 */
+}
+
+TEST(ObsCountsFramesAndBytesOnUdp)
+{
+	elk_t*			ctx = NULL;
+	elk_server_t*		server = NULL;
+	elk_server_options_t	o = elk_server_options_defaults();
+	wire_counts_t		c;
+	u8			resp[MODBUS_MAX_PDU];
+	u32			len = 0;
+	int			fd;
+
+	DEFER(ts_defer_destroy, &ctx);
+	wire_setup(&ctx);
+	o.mode = ELK_MODE_UDP;
+	o.port = ts_free_port();
+	ASSERT_EQ(elk_server_create(ctx, &o, &server), ELK_OK);
+	DEFER(ts_defer_server_close, &server);
+	fd = ts_udp_loopback(o.port, AF_INET, 1000);
+	DEFER(ts_defer_close_fd, &fd);
+	ASSERT(fd >= 0);
+	for (u16 tid = 1; tid <= 2; tid++)
+	{
+		ASSERT_EQ(ts_mbap_send(fd, 3, tid, WIRE_READ, sizeof(WIRE_READ)));
+		ASSERT_EQ(wire_pump(server, fd));
+		ASSERT_EQ(ts_udp_mbap_recv(fd, 3, tid, resp, &len, 1000));
+	}
+	c = wire_counts(server);
+	ASSERT_EQ(c.frames[0], 2);
+	ASSERT_EQ(c.frames[1], 2);
+	ASSERT_EQ(c.bytes[0], 2 * 12);
+	ASSERT_EQ(c.bytes[1], 2 * 11);
+}
+
+TEST(ObsCountsFramesAndBytesOnTheSerialLine)
+{
+	elk_t*			ctx = NULL;
+	elk_server_t*		server = NULL;
+	elk_server_options_t	o = elk_server_options_defaults();
+	wire_counts_t		c;
+	u8			resp[MODBUS_MAX_PDU];
+	u8			addr = 0;
+	u32			len = 0;
+	int			pair[2];
+
+	DEFER(ts_defer_destroy, &ctx);
+	wire_setup(&ctx);
+	ASSERT_EQ(socketpair(AF_UNIX, SOCK_STREAM, 0, pair), 0);
+	DEFER(ts_defer_close_fd, &pair[0]);
+	DEFER(ts_defer_close_fd, &pair[1]);
+	o.mode         = ELK_MODE_RTU_FD;
+	o.fd           = pair[1];
+	o.frame_gap_ms = 2;
+	ASSERT_EQ(elk_server_create(ctx, &o, &server), ELK_OK);
+	DEFER(ts_defer_server_close, &server);
+	for (u32 i = 0; i < 2; i++)
+	{
+		ASSERT_EQ(ts_rtu_send(pair[0], 3, WIRE_READ, sizeof(WIRE_READ), true));
+		ASSERT_EQ(wire_pump(server, pair[0]));
+		ASSERT_EQ(ts_rtu_recv(pair[0], &addr, resp, &len, 500, true));
+	}
+	c = wire_counts(server);
+	ASSERT_EQ(c.frames[0], 2);
+	ASSERT_EQ(c.frames[1], 2);
+	ASSERT_EQ(c.bytes[0], 2 * 8);	/* unit, 5 byte PDU, CRC */
+	ASSERT_EQ(c.bytes[1], 2 * 7);	/* unit, 4 byte PDU, CRC */
+}
+
+static size_t
+drop_sent_frames(void* user, elk_server_t* server, elk_frame_t* frame)
+{
+	(void)user;
+	(void)server;
+	return frame->direction == ELK_FRAME_SENT ? 0 : frame->len;
+}
+
+TEST(ObsDoesNotCountSentFramesTheHookDrops)
+{
+	elk_t*			ctx = NULL;
+	elk_server_t*		server = NULL;
+	elk_server_options_t	o = elk_server_options_defaults();
+	wire_counts_t		c;
+	int			fd;
+
+	DEFER(ts_defer_destroy, &ctx);
+	wire_setup(&ctx);
+	o.port = ts_free_port();
+	ASSERT_EQ(elk_server_create(ctx, &o, &server), ELK_OK);
+	DEFER(ts_defer_server_close, &server);
+	ASSERT_EQ(elk_server_set_frame_hook(server, drop_sent_frames, NULL), ELK_OK);
+	fd = ts_connect_loopback(o.port, AF_INET, 1000);
+	DEFER(ts_defer_close_fd, &fd);
+	ASSERT(fd >= 0);
+	ASSERT_EQ(ts_mbap_send(fd, 3, 1, WIRE_READ, sizeof(WIRE_READ)));
+	for (u64 deadline = os_now_ms() + 2000; wire_counts(server).frames[0] != 1 && os_now_ms() < deadline;)
+		(void)elk_server_step(server, 5);
+	for (u32 i = 0; i < 5; i++)	/* give a reply, if any, time to go out */
+		(void)elk_server_step(server, 5);
+	c = wire_counts(server);
+	ASSERT_EQ(c.frames[0], 1);
+	ASSERT_EQ(c.frames[1], 0);
+	ASSERT_EQ(c.bytes[0], 12);
+	ASSERT_EQ(c.bytes[1], 0);
+}
+#endif

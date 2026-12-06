@@ -35,7 +35,10 @@ net_dgram_init(net_dgram_t* dgram, const net_dgram_proto_t* proto, void* actx, n
 int
 net_dgram_open(net_dgram_t* dgram, const char* bind_address, u16 port)
 {
-	return net_udp_open(&dgram->udp, bind_address, port);
+	int rc = net_udp_open(&dgram->udp, bind_address, port);
+
+	dgram->udp.obs = dgram->obs;
+	return rc;
 }
 
 bool
@@ -80,6 +83,7 @@ net_dgram_step(net_dgram_t* dgram, s32 max_wait_ms)
 			net_obs_rejected(dgram->obs);
 			continue;
 		}
+		net_obs_bytes(dgram->obs, NET_FRAME_RECEIVED, (u32)len);
 		now_ms = os_now_ms();
 		if (dgram->proto->datagram(dgram->actx, &peer, buf, (u32)len, now_ms, &reply))
 			(void)net_udp_send_at(&dgram->udp, &peer, reply.buf, reply.len, reply.due_ms, now_ms);

@@ -12,6 +12,7 @@
 
 typedef struct net_udp_peer_t net_udp_peer_t;
 typedef struct net_udp_t net_udp_t;
+typedef struct net_obs_t net_obs_t;
 
 /**
  * @brief Shared datagram socket for the UDP transports (Modbus UDP, and the RTU/ASCII framings
@@ -39,6 +40,7 @@ struct net_udp_peer_t
 struct net_udp_t
 {
 	os_socket_t	fd;	/**< OS_SOCKET_INVALID when closed */
+	net_obs_t*	obs;	/**< counts the bytes sent, or NULL; set by the owner after net_udp_open() */
 	/** @brief A response delayed by the `delay` fault, waiting for its due time. */
 	struct net_udp_pending_t
 	{

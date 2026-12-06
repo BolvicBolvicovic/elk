@@ -56,6 +56,7 @@ serial_read(net_serial_t* line, u64 now_ms, u64 now_us)
 	got = os_serial_read(line->fd, buf, room);
 	if (got > 0)
 	{
+		net_obs_bytes(line->obs, NET_FRAME_RECEIVED, (u32)got);
 		if (drop)
 			LOG_DEBUG("%s: %lld byte(s) received while a request is upstream, ignored",
 				  proto->name, (long long)got);
@@ -127,6 +128,7 @@ serial_write(net_serial_t* line)
 		serial_rts_abort(&line->rts);
 		return false;
 	}
+	net_obs_bytes(line->obs, NET_FRAME_SENT, (u32)sent);
 	if (off + (u32)sent >= reply.len)
 		line->tx_start_us = 0;
 	if (!manual)
