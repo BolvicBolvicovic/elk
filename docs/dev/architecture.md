@@ -87,8 +87,8 @@ vlib/           git submodule: the vlib toolchain (arena allocator, test framewo
 | `src/util` | `rng`, `log`, `arena_impl` | reproducible dice, logging (stderr by default, or a host sink via `log_set_sink`; level via `log_set_level`) |
 | `src/device` | `device`, `machine`, `action`, `expr`, `behaviour`, `encode`, `fault`, `remote.h` | the device model and compiled machine runtime; knows nothing about Modbus framing, TCP or Scheme. `remote.h` is the only thing it knows about remotes: `remote_ops_t`, four callbacks (`write`, `read`, `ok`, `age_ms`) that point actions and machines call through `device_t.remote_ops`, and `remote_dest_t`, where a reply goes (a point or a stable `val_t*` of an action or machine variable). It includes no client |
 | `src/modbus` | `mbap`, `pdu`, `rtu`, `ascii`, `bytes.h` | TCP MBAP, RTU CRC/frame codec, ASCII hex/LRC codec and delimiter scan, function codes, exceptions; knows nothing about sockets or Scheme |
-| `src/net` | `net_tls`/`net_tls_stub`, `net_tcp_pool`, `net_tcp_stream`/`net_udp_dgram`/`net_serial_stream`/`net_proto`, `net_udp`, `net_bind`, `net_obs`, `net_obs_modbus`, `net_control` | the media: TCP sockets, optional TLS (OpenSSL wrapper or no-TLS stub), shared TCP accept/idle/wait-table connection pool, datagram socket, serial line, bind helpers and `net_poll()`, plus observability and the HTTP control API (still Modbus-aware, moving out in the roadmap); must not include `proto/` |
-| `src/proto` | `tcp_server`, `rtu_server`, `ascii_server`, `rtu_tcp_server`, `ascii_tcp_server`, `udp_server`, `rtu_udp_server`, `ascii_udp_server`, `rtu_framer`, `proto_common` | the Modbus protocol adapters (one framing each, on a medium of `src/net`): MBAP, RTU and ASCII framing, shared RTU rx/framing, delayed replies (`pending_response_t`), PDU dispatch with fault decision and observability, gateway forward slots and MBAP replies (`proto_common`) |
+| `src/net` | `net_tls`/`net_tls_stub`, `net_tcp_pool`, `net_tcp_stream`/`net_udp_dgram`/`net_serial_stream`/`net_proto`, `net_udp`, `net_bind`, `net_obs`, `net_obs_modbus` | the media: TCP sockets, optional TLS (OpenSSL wrapper or no-TLS stub), shared TCP accept/idle/wait-table connection pool, datagram socket, serial line, bind helpers and `net_poll()`, plus observability and the HTTP endpoint (the `/api/` handler is a hook; the Modbus counter section is still here, moving out in the roadmap); must not include `proto/` |
+| `src/proto` | `tcp_server`, `rtu_server`, `ascii_server`, `rtu_tcp_server`, `ascii_tcp_server`, `udp_server`, `rtu_udp_server`, `ascii_udp_server`, `rtu_framer`, `proto_common`, `proto_control` | the Modbus protocol adapters (one framing each, on a medium of `src/net`): MBAP, RTU and ASCII framing, shared RTU rx/framing, delayed replies (`pending_response_t`), PDU dispatch with fault decision and observability, gateway forward slots and MBAP replies (`proto_common`), the runtime control API behind `/api/` (`proto_control`) |
 | `src/webui` | `webui`, `index.html`, `style.css`, `logo.html`, `js/*.js` | the web page served on `/` of the HTTP endpoint (a vanilla-JS client of `/api/`): the markup in `index.html`, the stylesheet and one file per JavaScript module, merged and minified by `tools/webui_bundle.sh` and turned into a C array by a Makefile rule (`sh`, `awk` and `od`, no other tools) in the gitignored `page_data.h` (see [Web UI sources](webui.md)); knows nothing of the other modules |
 | `src/config` | `form`, `config_device`, `config_machine`, `config_fault`, `config` | s7 reading, option checking, error messages |
 | `src/server` | `server` (with the transport enum `elk_mode_t` and the limits and option defaults), `server_config` | transport-independent facade: `server_options_t`/`server_t` (`init/step/stop/close/serve/run`), PTY/serial open and baud auto-detect, TLS validation (`server_check_tls`); `server_config` is the only file that reads `config_t` |
@@ -422,10 +422,12 @@ same poll set, so the endpoint runs on the server thread with no locking and no 
 `net_obs_http_feed()` takes the bytes of one request (head, then a `Content-Length` body of at most
 1024 bytes) and builds the response; it is separate from the socket code so `tests/fuzz/fuzz_http.c`
 can drive it. With `(http (control on))` the server sets `net_obs_t.control`, and `/api/` requests
-go to `net_control_handle()` in `net/net_control.c`: routing, a flat JSON reader and writer, and
+go to `net_obs_t.control.handler`, which the server points at `proto_control_handle()` in
+`proto/proto_control.c` (`net_obs` keeps the Host and Origin checks, the body limits and the counters, and
+answers 404 without a handler): routing, a flat JSON reader and writer, and
 the `device_*` calls (including fault changes, validated by `fault_check()` in `device/fault.c`,
-which shares its limits with the config loader). `net` must not include `config`, so the transport rules for
-faults arrive as flags (`tcp_like`, `mbap`) set by `server_init()`.
+which shares its limits with the config loader). The transport rules for faults are the flags `tcp_like`
+and `mbap` of the handler's `proto_control_t`, set by `server_init()`.
 
 ## Coding rules used here
 

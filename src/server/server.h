@@ -10,6 +10,7 @@
 #include "proto/ascii_udp_server.h"
 #include "net/net_obs.h"
 #include "net/net_tls.h"
+#include "proto/proto_control.h"
 #include "proto/rtu_server.h"
 #include "proto/rtu_tcp_server.h"
 #include "proto/rtu_udp_server.h"
@@ -102,6 +103,7 @@ struct server_t
 		rtu_udp_server_t	rtu_udp;
 	};
 	net_obs_t	obs;		/**< metrics, request logs and the HTTP endpoint */
+	proto_control_t	control;	/**< state behind `obs.control.handler` (the `/api/` handler) */
 	char		id[SERVER_ID_MAX];	/**< log prefix; "" = none */
 	bool		done;		/**< a group step saw it finish (stopped, or its byte stream ended) */
 	int		fd;		/**< opened by init in PTY/device modes, else -1 */

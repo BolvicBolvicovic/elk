@@ -3,6 +3,7 @@
 #include "vtest.h"
 #include "proto/proto_common.h"
 #include "net/net_obs.h"
+#include "proto/proto_control.h"
 #include "modbus/pdu.h"
 #include "os/os_time.h"
 #include "vlib/arena.h"
@@ -242,6 +243,17 @@ TEST(ObsInitFailsWhenThePortIsTaken)
 
 /* ---- Runtime control API ---- */
 
+/* Installs the handler the way the server does; one control state per test (statics, like the obs). */
+static proto_control_t g_control;
+
+static void
+enable_control(net_obs_t* obs, bool tcp_like, bool mbap)
+{
+	g_control = (proto_control_t){ .obs = obs, .tcp_like = tcp_like, .mbap = mbap };
+	obs->control.handler = proto_control_handle;
+	obs->control.user    = &g_control;
+}
+
 static device_t*
 make_control_device(arena_t* arena)
 {
@@ -326,7 +338,7 @@ TEST(ObsControlWritesReadOnlyPoints)
 	devs[0]->points[0].read_only = true;
 	ASSERT_EQ(port != 0 && net_obs_init(&obs, "tcp", devs, 1, "127.0.0.1", port) == 0);
 	DEFER(obs_close, &obs);
-	obs.control.enabled = true;
+	enable_control(&obs, false, false);
 
 	/* The host plays the physical side: a raw PUT writes a point clients cannot. */
 	ASSERT_EQ(control(&obs, port, "PUT", "/api/devices/3/holding/0", "{\"values\":[9]}", resp, sizeof(resp)));
@@ -346,7 +358,7 @@ TEST(ObsControlReadsAndWritesDevices)
 	DEFER(ts_defer_arena_release, &arena);
 	ASSERT_EQ(port != 0 && net_obs_init(&obs, "tcp", devs, 1, "127.0.0.1", port) == 0);
 	DEFER(obs_close, &obs);
-	obs.control.enabled = true;
+	enable_control(&obs, false, false);
 
 	ASSERT_EQ(control(&obs, port, "GET", "/api/devices", "", resp, sizeof(resp)));
 	ASSERT_EQ(status_is(resp, 200) && strstr(resp, "Content-Type: application/json") != NULL);
@@ -427,8 +439,7 @@ TEST(ObsControlSetsAndClearsFaults)
 	DEFER(ts_defer_arena_release, &arena);
 	ASSERT_EQ(port != 0 && net_obs_init(&obs, "tcp", devs, 1, "127.0.0.1", port) == 0);
 	DEFER(obs_close, &obs);
-	obs.control.enabled  = true;
-	obs.control.tcp_like = true;
+	enable_control(&obs, true, false);
 	rng_seed(&rng, 1);
 
 	net_handle_pdu(&obs, NULL, devs[0], devs[0]->unit_id, &rng, 1, req, sizeof(req), out, &decision, NULL);
@@ -493,8 +504,8 @@ TEST(ObsControlSetsAndClearsFaults)
 	ASSERT_EQ(status_is(resp, 405));
 
 	/* Transport rules: no checksum in MBAP, no disconnect without connections. */
-	obs.control.tcp_like = false;
-	obs.control.mbap     = true;
+	g_control.tcp_like = false;
+	g_control.mbap     = true;
 	ASSERT_EQ(control(&obs, port, "PUT", "/api/devices/3/faults/disconnect", "{}", resp, sizeof(resp)));
 	ASSERT_EQ(status_is(resp, 422));
 	ASSERT_EQ(control(&obs, port, "PUT", "/api/devices/3/faults/corrupt", "{\"mode\":\"checksum\"}", resp, sizeof(resp)));
@@ -526,8 +537,7 @@ TEST(ObsControlListsAndClearsCustomFaults)
 	DEFER(ts_defer_arena_release, &arena);
 	ASSERT_EQ(port != 0 && net_obs_init(&obs, "tcp", devs, 1, "127.0.0.1", port) == 0);
 	DEFER(obs_close, &obs);
-	obs.control.enabled  = true;
-	obs.control.tcp_like = true;
+	enable_control(&obs, true, false);
 
 	snprintf(a.name, sizeof(a.name), "dec-1");
 	a.every   = 4;
@@ -610,7 +620,7 @@ TEST(ObsControlLimitsAndCountsRequests)
 	DEFER(ts_defer_arena_release, &arena);
 	ASSERT_EQ(port != 0 && net_obs_init(&obs, "tcp", devs, 1, "127.0.0.1", port) == 0);
 	DEFER(obs_close, &obs);
-	obs.control.enabled = true;
+	enable_control(&obs, false, false);
 
 	ASSERT_EQ(http_get(&obs, port, "PUT /api/devices/3/holding/0 HTTP/1.1\r\nContent-Length: 1025\r\n\r\n", resp, sizeof(resp)));
 	ASSERT_EQ(status_is(resp, 413));
@@ -676,7 +686,7 @@ static void
 guarded_obs(net_obs_t* obs, device_t** devs, const char* bind, const char* allowed, bool ui)
 {
 	net_obs_init(obs, "tcp", devs, 1, NULL, 0);
-	obs->control.enabled = true;
+	enable_control(obs, false, false);
 	obs->control.ui      = ui;
 	snprintf(obs->control.bind, sizeof(obs->control.bind), "%s", bind);
 	snprintf(obs->control.allowed_hosts, sizeof(obs->control.allowed_hosts), "%s", allowed);

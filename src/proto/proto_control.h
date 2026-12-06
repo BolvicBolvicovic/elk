@@ -6,15 +6,25 @@
  * Runs on the server thread inside net_poll(), so it needs no locking. JSON in and out, no
  * allocation. Opt-in with `(http (control on))`.
  */
-#ifndef NET_CONTROL_H
-#define NET_CONTROL_H
+#ifndef PROTO_CONTROL_H
+#define PROTO_CONTROL_H
 
 #include "net/net_obs.h"
+
+typedef struct proto_control_t proto_control_t;
+
+/** @brief What the control API needs from its server; install with `obs.control.handler = proto_control_handle`. */
+struct proto_control_t
+{
+	net_obs_t*	obs;		/**< devices, remotes and request counters */
+	bool		tcp_like;	/**< transport has connections: the disconnect fault is valid */
+	bool		mbap;		/**< transport frames have no checksum: corrupt checksum is invalid */
+};
 
 /**
  * @brief Serves one `/api/` request.
  *
- * @param obs Server state: devices, transport rules for faults, request counters.
+ * @param user A proto_control_t.
  * @param method HTTP method, e.g. "GET".
  * @param path Path without the query, starting with `/api/`.
  * @param query Text after `?` (without it), or "".
@@ -24,7 +34,7 @@
  * @param status Receives the HTTP status code.
  * @return Length of the JSON written to @p out.
  */
-u32	net_control_handle(net_obs_t* obs, const char* method, const char* path, const char* query,
-			   const char* body, char* out, u32 cap, int* status);
+u32	proto_control_handle(void* user, const char* method, const char* path, const char* query,
+			     const char* body, char* out, u32 cap, int* status);
 
 #endif

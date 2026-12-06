@@ -11,12 +11,14 @@
  */
 #include "fuzz_common.h"
 #include "net/net_obs.h"
+#include "proto/proto_control.h"
 
 int
 LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
 {
 	static net_obs_t	obs;
 	static bool		ready;
+	static proto_control_t	control;
 	static device_t*	devices[1];
 	struct net_http_conn_t*	conn = &obs.http.conns[0];
 	const char*		body;
@@ -29,13 +31,15 @@ LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
 	{
 		devices[0] = fuzz_device();
 		FUZZ_CHECK(net_obs_init(&obs, "tcp", devices, 1, NULL, 0) == 0);
-		obs.control.enabled = true;
+		control.obs         = &obs;
+		obs.control.handler = proto_control_handle;
+		obs.control.user    = &control;
 		snprintf(obs.control.bind, sizeof(obs.control.bind), "0.0.0.0");
 		snprintf(obs.control.allowed_hosts, sizeof(obs.control.allowed_hosts), "sim.test");
 		ready = true;
 	}
-	obs.control.tcp_like = data[0] & 1;
-	obs.control.mbap     = (data[0] & 2) != 0;
+	control.tcp_like     = data[0] & 1;
+	control.mbap         = (data[0] & 2) != 0;
 	obs.control.ui       = (data[0] & 4) != 0;
 	data++;
 	size--;
