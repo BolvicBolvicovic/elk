@@ -39,9 +39,18 @@ ascii_cli_dump_stderr(void)
 	ts_dump_stderr(&g_ascii_cli);
 }
 
+/* macOS resets a PTY's termios when its last slave descriptor closes, so the dirty line set up
+ * before the server starts must be held open until the server is done with it. */
+static int g_ascii_slave = -1;
+
 static void
 ascii_cli_stop(void)
 {
+	if (g_ascii_slave >= 0)
+	{
+		close(g_ascii_slave);
+		g_ascii_slave = -1;
+	}
 	ASSERT_EQ(ts_server_stop(&g_ascii_cli));
 }
 
@@ -109,7 +118,11 @@ ascii_cli_start_device_with_options(const char* options, const char* devices, bo
 		}
 		(void)tcsetattr(g_ascii_cli.master_fd, TCSANOW, &tio);
 	}
+#if defined(__linux__)
 	close(slave);
+#else
+	g_ascii_slave = slave;
+#endif
 	n = snprintf(config, sizeof(config),
 		     "(server (mode ascii-device) (path \"%s\")%s%s)\n%s\n",
 		     name, options[0] ? " " : "", options, devices);
@@ -218,19 +231,24 @@ TEST(AsciiCliLineFlagsAndServing)
 		ASSERT_EQ(ascii_cli_start_device_with_options(
 			options[c], "(device (unit-id 1) (holding 0 (static 4660)))\n", true));
 		ASSERT_MSG(tcgetattr(g_ascii_cli.master_fd, &tio) == 0, "case \"%s\"", options[c]);
+#if defined(__linux__)
 		ASSERT_MSG((tio.c_cflag & CSIZE) == CS8, "case \"%s\": data bits", options[c]);
 		ASSERT_MSG((tio.c_cflag & (PARENB | PARODD | CSTOPB | CRTSCTS)) == 0,
 			   "case \"%s\": parity/stop/flow flags", options[c]);
+#else
+		/* A macOS PTY keeps what the server set. */
+		ASSERT_MSG((tio.c_cflag & CSIZE) == (c == 0 ? CS8 : CS7), "case \"%s\": data bits", options[c]);
+		ASSERT_MSG((tio.c_cflag & (PARENB | PARODD | CSTOPB | CRTSCTS)) == (c == 0 ? 0 : PARENB),
+			   "case \"%s\": parity/stop/flow flags", options[c]);
+#endif
 #ifdef CMSPAR
 		ASSERT_MSG((tio.c_cflag & CMSPAR) == 0, "case \"%s\": CMSPAR", options[c]);
 #endif
 		ASSERT_MSG((tio.c_cflag & (CLOCAL | CREAD)) == (CLOCAL | CREAD),
 			   "case \"%s\": CLOCAL/CREAD", options[c]);
-#if defined(__linux__)
-		/* A macOS PTY keeps its default 9600 whatever the slave is set to. */
 		ASSERT_MSG(cfgetispeed(&tio) == B19200 && cfgetospeed(&tio) == B19200,
-			   "case \"%s\": speed", options[c]);
-#endif
+			   "case \"%s\": speed in %lu out %lu", options[c], (unsigned long)cfgetispeed(&tio),
+			   (unsigned long)cfgetospeed(&tio));
 		ASSERT_EQ(send_ascii_req_fd(g_ascii_cli.master_fd, 1, req, sizeof(req)));
 		ASCII_CLI_RECV(1);
 		ASSERT_MSG(addrs[0] == 1 && lens[0] == 4 && get_be16(pdus[0] + 2) == 0x1234,
