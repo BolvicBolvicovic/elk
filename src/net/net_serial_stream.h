@@ -42,7 +42,7 @@ struct net_serial_t
 {
 	const net_proto_t*	proto;
 	void*			actx;
-	net_conn_t*	conn;		/**< the adapter's state of the line, owned by the adapter */
+	net_conn_t*		conn;		/**< the adapter's state of the line, owned by the adapter */
 	os_serial_t		fd;		/**< borrowed, never closed here */
 	net_obs_t*		obs;		/**< wait hook and lock of the context; NULL = none */
 	serial_rts_t		rts;		/**< RS485_RTS turnaround of the reply in flight */
