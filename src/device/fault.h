@@ -7,15 +7,14 @@
 
 #include "vlib/c_types.h"
 #include "util/rng.h"
+#include "util/trigger.h"
 #include <stdbool.h>
 
 typedef enum fault_kind_t fault_kind_t;
 typedef enum fault_corrupt_mode_t fault_corrupt_mode_t;
-typedef struct fault_schedule_step_t fault_schedule_step_t;
 typedef struct fault_t fault_t;
 typedef struct fault_decision_t fault_decision_t;
 typedef struct fault_set_t fault_set_t;
-typedef struct fault_schedule_state_t fault_schedule_state_t;
 typedef struct fault_runtime_t fault_runtime_t;
 typedef struct fault_custom_state_t fault_custom_state_t;
 typedef enum fault_target_kind_t fault_target_kind_t;
@@ -24,8 +23,6 @@ typedef struct fault_request_t fault_request_t;
 typedef struct fault_custom_t fault_custom_t;
 typedef struct fault_custom_set_t fault_custom_set_t;
 typedef struct elk_device_t device_t;
-
-#define FAULT_MAX_SCHEDULE_STEPS 8
 
 /**
  * @brief One independently configurable fault on a device.
@@ -84,17 +81,6 @@ enum fault_corrupt_mode_t {
 	FAULT_CORRUPT_MODE_COUNT,
 };
 
-/**
- * @brief One step of a deterministic request schedule.
- *
- * A step fires for exactly `count` consecutive requests after waiting `after_ms`.
- */
-struct fault_schedule_step_t
-{
-	u32	after_ms;
-	u32	count;
-};
-
 /** @brief Configuration of one fault kind: parameters, percent or schedule. */
 struct fault_t
 {
@@ -102,11 +88,11 @@ struct fault_t
 	u8			exception_code;	/**< standard Modbus exception code, nonzero */
 	u32			percent;	/**< chance per request, 0..100 */
 	fault_corrupt_mode_t	corrupt_mode;	/**< used only by FAULT_CORRUPT */
-	u8			schedule_count;	/**< 0..FAULT_MAX_SCHEDULE_STEPS */
+	u8			schedule_count;	/**< 0..TRIGGER_MAX_STEPS */
 	u64			schedule_id;	/**< 0 = no schedule */
 	u32			source;		/**< 0 = device base, else machine/state overlay; set by device_effective_faults */
 	u64			origin_ms;	/**< overlay activation time, the schedule origin when source != 0 */
-	fault_schedule_step_t	schedule[FAULT_MAX_SCHEDULE_STEPS];
+	trigger_step_t	schedule[TRIGGER_MAX_STEPS];
 };
 
 /**
@@ -134,32 +120,17 @@ struct fault_set_t
 	fault_t		by_kind[FAULT_KIND_COUNT];
 };
 
-/**
- * @brief Progress through one kind's schedule across requests.
- *
- * `step` is the next step to start and equals schedule_count when the schedule has finished.
- */
-struct fault_schedule_state_t
-{
-	u64	schedule_id;	/**< schedule the progress below belongs to */
-	u32	source;		/**< fault source and activation time the progress belongs to */
-	u64	origin_ms;
-	u16	step;
-	u32	remaining;	/**< requests left in the active step */
-	u64	next_at_ms;	/**< earliest start time for `step` */
-};
-
 /** @brief Trigger progress of one custom fault: matching requests seen and schedule progress. */
 struct fault_custom_state_t
 {
 	u32			seen;	/**< matching requests so far, for `every` */
-	fault_schedule_state_t	schedule;
+	trigger_state_t	schedule;
 };
 
 /** @brief Schedule progress of every fault kind and custom fault of a device. */
 struct fault_runtime_t
 {
-	fault_schedule_state_t	by_kind[FAULT_KIND_COUNT];
+	trigger_state_t	by_kind[FAULT_KIND_COUNT];
 	fault_custom_state_t	custom[FAULT_MAX_CUSTOM];
 };
 
@@ -236,7 +207,7 @@ struct fault_custom_t
 	u32			fire;		/**< 1..every-1: how many of each `every` requests fire */
 	u8			schedule_count;	/**< 0 = no schedule */
 	u64			schedule_id;	/**< set by the install from schedule_count/schedule; do not fill in */
-	fault_schedule_step_t	schedule[FAULT_MAX_SCHEDULE_STEPS];
+	trigger_step_t	schedule[TRIGGER_MAX_STEPS];
 	u8			fc_count;
 	u8			fcs[FAULT_MAX_FCS];
 	bool			address_filter;
@@ -293,13 +264,6 @@ const char*	fault_corrupt_mode_name(fault_corrupt_mode_t mode);
  * @return NULL if valid, else a static message.
  */
 const char*	fault_check(fault_kind_t kind, const fault_t* fault, bool tcp_like, bool mbap);
-
-/**
- * @brief The stable, nonzero schedule_id of the schedule steps in `fault` (FNV-1a over count and steps).
- *
- * Set `schedule_count` and `schedule` first; the runtime notices a changed definition by its id.
- */
-u64		fault_schedule_hash(const fault_t* fault);
 
 /**
  * @brief Installs `fault` as the fault of its kind, replacing any earlier one, and restarts that

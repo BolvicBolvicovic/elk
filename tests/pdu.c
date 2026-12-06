@@ -33,7 +33,7 @@ set_corrupt_fault(device_t* dev, fault_corrupt_mode_t mode, u32 percent)
 
 static void
 set_scheduled_fault(device_t* dev, fault_kind_t kind,
-		    const fault_schedule_step_t* steps, u8 step_count, u64 schedule_id)
+		    const trigger_step_t* steps, u8 step_count, u64 schedule_id)
 {
 	fault_t* fault = &dev->faults.by_kind[kind];
 
@@ -2191,7 +2191,7 @@ TEST(ScheduledFaultFiresThroughRepeatedRequests)
 	device_t*		dev   = make_device(arena);
 	rng_t			rng;
 	fault_decision_t	decision = { 0 };
-	const fault_schedule_step_t steps[] = { { .after_ms = 10, .count = 2 } };
+	const trigger_step_t steps[] = { { .after_ms = 10, .count = 2 } };
 	u8			read[] = { FC_READ_HOLDING_REGISTERS, 0x00, 0x00, 0x00, 0x01 };
 	u8			resp[MODBUS_MAX_PDU];
 
@@ -2217,8 +2217,8 @@ TEST(ScheduledRestartFiresExactlyCountAndDoesNotRearm)
 	device_t*		dev   = make_device(arena);
 	rng_t			rng;
 	fault_decision_t	decision = { 0 };
-	const fault_schedule_step_t restart_steps[] = { { .after_ms = 10, .count = 2 } };
-	const fault_schedule_step_t sensor_steps[]  = { { .after_ms = 10, .count = 2 } };
+	const trigger_step_t restart_steps[] = { { .after_ms = 10, .count = 2 } };
+	const trigger_step_t sensor_steps[]  = { { .after_ms = 10, .count = 2 } };
 	u8			read[] = { FC_READ_HOLDING_REGISTERS, 0x00, 0x00, 0x00, 0x01 };
 	u8			resp[MODBUS_MAX_PDU];
 
@@ -2459,7 +2459,7 @@ TEST(SilentRequestsDoNotConsumeFaultScheduleSteps)
 	u8			resp[MODBUS_MAX_PDU];
 	u8			listen[] = { FC_DIAGNOSTICS, 0x00, 0x04, 0x00, 0x00 };
 	u8			read[]   = { FC_READ_HOLDING_REGISTERS, 0x00, 0x00, 0x00, 0x01 };
-	fault_schedule_step_t	steps[]  = { { .after_ms = 0, .count = 1 } };
+	trigger_step_t	steps[]  = { { .after_ms = 0, .count = 1 } };
 
 	rng_seed(&rng, 5);
 	ASSERT_EQ(modbus_handle_request(dev, &rng, 0, listen, sizeof(listen), resp, &decision), 0);

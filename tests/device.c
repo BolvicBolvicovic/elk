@@ -168,7 +168,7 @@ add_fault(fault_set_t* set, fault_kind_t kind, u32 delay_ms, u8 code, u32 percen
 
 static void
 add_scheduled_fault(fault_set_t* set, fault_kind_t kind,
-		    const fault_schedule_step_t* steps, u8 step_count, u64 schedule_id)
+		    const trigger_step_t* steps, u8 step_count, u64 schedule_id)
 {
 	fault_t* fault = &set->by_kind[kind];
 
@@ -414,7 +414,7 @@ TEST(FaultScheduleFiresExactStepCountsFromStart)
 	rng_t				rng;
 	fault_set_t			set = { 0 };
 	fault_runtime_t			runtime = { 0 };
-	const fault_schedule_step_t	steps[] = {
+	const trigger_step_t	steps[] = {
 		{ .after_ms = 100, .count = 2 },
 		{ .after_ms = 50,  .count = 1 },
 	};
@@ -438,9 +438,9 @@ TEST(FaultScheduleResetsOnKindAbsenceAndDefinitionChange)
 	rng_t				rng;
 	fault_set_t			set = { 0 };
 	fault_runtime_t			runtime = { 0 };
-	const fault_schedule_step_t	steps[] = { { .after_ms = 100, .count = 3 } };
+	const trigger_step_t	steps[] = { { .after_ms = 100, .count = 3 } };
 	const u64			start = 1000;
-	fault_schedule_state_t*		state = &runtime.by_kind[FAULT_DROP];
+	trigger_state_t*		state = &runtime.by_kind[FAULT_DROP];
 
 	add_scheduled_fault(&set, FAULT_DROP, steps, ARRAY_COUNT(steps), 7);
 	rng_seed(&rng, 4);
@@ -468,7 +468,7 @@ TEST(FaultScheduleOverridesPercent)
 	rng_t				rng;
 	fault_set_t			set = { 0 };
 	fault_runtime_t			runtime = { 0 };
-	const fault_schedule_step_t	steps[] = { { .after_ms = 100, .count = 1 } };
+	const trigger_step_t	steps[] = { { .after_ms = 100, .count = 1 } };
 	const u64			start = 0;
 
 	add_scheduled_fault(&set, FAULT_DROP, steps, ARRAY_COUNT(steps), 9);
@@ -490,7 +490,7 @@ TEST(DeviceRestartRestoresPointsAndClearsScheduleRuntime)
 	point_t		ramp_p   = static_point(SPACE_INPUT, 1, VT_U16, 0);
 	u16			written = 99;
 	u16			out     = 0;
-	const fault_schedule_step_t	steps[] = { { .after_ms = 0, .count = 2 } };
+	const trigger_step_t	steps[] = { { .after_ms = 0, .count = 2 } };
 
 	ramp_p.kind = POINT_RAMP;
 	ramp_p.ramp = (ramp_params_t){
@@ -542,8 +542,8 @@ TEST(DeviceRestartPreservesRestartScheduleProgressOnly)
 	device_t*	dev   = device_new(arena, 0);
 	rng_t		rng;
 	fault_decision_t d = { 0 };
-	const fault_schedule_step_t restart_steps[] = { { .after_ms = 100, .count = 2 } };
-	const fault_schedule_step_t sensor_steps[]  = { { .after_ms = 100, .count = 2 } };
+	const trigger_step_t restart_steps[] = { { .after_ms = 100, .count = 2 } };
+	const trigger_step_t sensor_steps[]  = { { .after_ms = 100, .count = 2 } };
 
 	add_scheduled_fault(&dev->faults, FAULT_RESTART, restart_steps,
 			    ARRAY_COUNT(restart_steps), 21);

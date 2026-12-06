@@ -42,7 +42,7 @@
    them. They roll before the built-in kinds, and a device without custom faults draws exactly the
    same random numbers as before. A failed handler is only logged at debug level; the request is
    served anyway. The set lives in `device_t.custom_faults` (base set only, never in machine
-   overlays) with trigger progress in `fault_runtime_t.custom`.
+   overlays) with trigger progress in `fault_runtime_t.custom`. The trigger machinery itself (schedule steps, progress, hash, percent-or-schedule roll) is device-independent and lives in `util/trigger`.
 3. The handler calls `device_tick` (ramps compute their value for "now" and write it into the
    tables), then reads or writes the tables. A function code with no built-in handler goes to
    `custom_respond` when the device defines it with `(function-code ...)` (`device_custom_fc_t`:

@@ -41,7 +41,7 @@ _Static_assert(ELK_MAX_POINTS == DEVICE_MAX_POINTS, "public and internal point l
 _Static_assert((int)ELK_CUSTOM_FAULT_MAX == (int)FAULT_MAX_CUSTOM &&
 	       (int)ELK_CUSTOM_FAULT_NAME_MAX == (int)FAULT_CUSTOM_NAME_MAX &&
 	       (int)ELK_CUSTOM_FAULT_MAX_FCS == (int)FAULT_MAX_FCS &&
-	       (int)ELK_FAULT_MAX_STEPS == (int)FAULT_MAX_SCHEDULE_STEPS &&
+	       (int)ELK_FAULT_MAX_STEPS == (int)TRIGGER_MAX_STEPS &&
 	       (int)ELK_FAULT_TARGET_DEVICE == (int)FAULT_TARGET_DEVICE &&
 	       (int)ELK_FAULT_TARGET_POINT == (int)FAULT_TARGET_POINT &&
 	       (int)ELK_FAULT_TARGET_COUNT == (int)FAULT_TARGET_COUNT,
@@ -1091,7 +1091,7 @@ elk_device_set_fault(elk_device_t* dev, elk_fault_kind_t kind, const elk_fault_t
 		    in->schedule[i].count > 1000000)
 			return fail(ctx, ELK_ERR_INVALID,
 				    "schedule step %u: after_ms must be 0-86400000 and count 1-1000000", i + 1);
-		fault.schedule[i] = (fault_schedule_step_t){
+		fault.schedule[i] = (trigger_step_t){
 			.after_ms = in->schedule[i].after_ms,
 			.count    = in->schedule[i].count,
 		};
@@ -1099,7 +1099,7 @@ elk_device_set_fault(elk_device_t* dev, elk_fault_kind_t kind, const elk_fault_t
 	if (in->schedule_count != 0)
 	{
 		fault.schedule_count = (u8)in->schedule_count;
-		fault.schedule_id    = fault_schedule_hash(&fault);
+		fault.schedule_id    = trigger_schedule_hash(fault.schedule_count, fault.schedule);
 	}
 	for (u32 i = 0; i < ELK_MAX_SERVERS; i++)
 	{
@@ -1246,7 +1246,7 @@ elk_device_set_custom_fault(elk_device_t* dev, const elk_custom_fault_t* in)
 		    in->schedule[i].count > 1000000)
 			return fail(ctx, ELK_ERR_INVALID,
 				    "schedule step %u: after_ms must be 0-86400000 and count 1-1000000", i + 1);
-		fault.schedule[i] = (fault_schedule_step_t){
+		fault.schedule[i] = (trigger_step_t){
 			.after_ms = in->schedule[i].after_ms,
 			.count    = in->schedule[i].count,
 		};
