@@ -6,6 +6,7 @@ import os
 import re
 import socket
 import struct
+import sys
 import tempfile
 import threading
 import time
@@ -546,6 +547,8 @@ class ConfigTest(unittest.TestCase):
                                  rs485=mogbus.Rs485Options("rts", set_rts="not callable"))
 
     @unittest.skipUnless(hasattr(os, "openpty"), "needs a PTY")
+    @unittest.skipIf(sys.platform.startswith("freebsd"),
+                     "a FreeBSD PTY accepts the modem-line ioctls (TIOCMBIS/TIOCMBIC), so RTS is not refused")
     def test_rs485_rts_without_callback_refused_by_a_pty(self):
         master, slave = os.openpty()
         self.addCleanup(os.close, master)
@@ -558,6 +561,9 @@ class ConfigTest(unittest.TestCase):
             self.assertEqual(caught.exception.status, mogbus.Status.SERIAL)
 
     @unittest.skipUnless(hasattr(os, "openpty"), "needs a PTY")
+    @unittest.skipUnless(sys.platform.startswith("linux"),
+                         "the server waits for the reply to drain before releasing RTS, and a macOS/BSD PTY "
+                         "keeps it queued until the master reads, which this test does only inside the callback")
     def test_rs485_rts_callback_brackets_the_reply(self):
         import fcntl
         master, slave = os.openpty()

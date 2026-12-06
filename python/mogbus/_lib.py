@@ -1,7 +1,8 @@
-"""Finds and loads libmogbus.so (mogbus.dll on Windows) and declares its C signatures."""
+"""Finds and loads libmogbus.so (libmogbus.dylib on macOS, mogbus.dll on Windows) and declares its C signatures."""
 import ctypes
 import ctypes.util
 import os
+import sys
 from pathlib import Path
 
 VERSION = "0.0.1"
@@ -353,7 +354,7 @@ def _candidates():
         # An explicit path never falls back silently.
         return [env], True
     here = Path(__file__).resolve().parent
-    name = "mogbus.dll" if os.name == "nt" else "libmogbus.so"
+    name = "mogbus.dll" if os.name == "nt" else "libmogbus.dylib" if sys.platform == "darwin" else "libmogbus.so"
     found = [str(here / name), str(here.parent.parent / name)]
     found.append(ctypes.util.find_library("mogbus"))
     return [c for c in found if c], False
@@ -373,7 +374,7 @@ def _load():
     where = "MOGBUS_LIB" if explicit else "the package directory, the checkout root or the system"
     raise ImportError(
         "cannot load the mogbus library from " + where + "; tried: " + ", ".join(tried or ["nothing"]) +
-        ". Build it with `make lib` and set MOGBUS_LIB=/path/to/libmogbus.so (mogbus.dll on Windows), "
+        ". Build it with `make lib` and set MOGBUS_LIB=/path/to/libmogbus.so (libmogbus.dylib on macOS, mogbus.dll on Windows), "
         "or run `make python` and install ./python.")
 
 

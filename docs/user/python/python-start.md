@@ -27,8 +27,8 @@ generated from the docstrings of the package; these pages do not repeat it.
 
 ## Install
 
-The package is pure `ctypes` over `libmogbus.so`: no compiled extension, Python 3.9 or newer, Linux
-only (on Windows use [WSL2](../windows/windows-wsl2.md)). From a checkout:
+The package is pure `ctypes` over `libmogbus.so` (`libmogbus.dylib` on macOS): no compiled extension, Python 3.9 or newer, Linux,
+macOS and FreeBSD (on Windows use [WSL2](../windows/windows-wsl2.md)). From a checkout:
 
 ```bash
 make python              # builds libmogbus.so and copies it into python/mogbus/

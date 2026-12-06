@@ -18,4 +18,4 @@ classifiers = [
 packages = ["mogbus"]
 
 [tool.setuptools.package-data]
-mogbus = ["libmogbus.so"]
+mogbus = ["libmogbus.so", "libmogbus.dylib"]

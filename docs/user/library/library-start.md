@@ -17,7 +17,7 @@ From Python, see [Using mogbus from Python](../python/python-start.md): a `ctype
 
 ## Build and link
 
-You need two things: the header [`include/mogbus.h`](https://github.com/BolvicBolvicovic/mogbus/blob/main/include/mogbus.h) (the whole API; it needs only `<stdint.h>`, `<stdbool.h>` and `<stddef.h>`) and the library, either static (`libmogbus.a`) or shared (`libmogbus.so`). Both libraries contain the whole simulator, including the config parser, so nothing else of mogbus is needed. The shared library exports only `mogbus_*` symbols.
+You need two things: the header [`include/mogbus.h`](https://github.com/BolvicBolvicovic/mogbus/blob/main/include/mogbus.h) (the whole API; it needs only `<stdint.h>`, `<stdbool.h>` and `<stddef.h>`) and the library, either static (`libmogbus.a`) or shared (`libmogbus.so`, `libmogbus.dylib` on macOS). Both libraries contain the whole simulator, including the config parser, so nothing else of mogbus is needed. The shared library exports only `mogbus_*` symbols.
 
 The release tarball ships them as `lib/libmogbus.a`, `lib/libmogbus.so` and `include/mogbus.h`. From a source checkout, build them with
 
