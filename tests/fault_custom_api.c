@@ -1,7 +1,6 @@
 /* Custom fault handlers through the public C API. */
 #define _GNU_SOURCE
 #include "vtest.h"
-#include "tests/tests_utils/test_case.h"
 #include "mogbus.h"
 #include "modbus/pdu.h"
 #include "os/os_time.h"
