@@ -36,8 +36,11 @@ os_wait(os_wait_entry_t* entries, u32 count, int timeout_ms)
 	return poll((struct pollfd*)entries, count, timeout_ms);
 }
 #else
-/* Most entries a call can probe for hang-up (the servers wait on at most a few dozen). */
-enum { WAIT_PROBE_MAX = 512 };
+/** @brief Most entries a call can probe for hang-up (the servers wait on at most a few dozen). */
+enum
+{
+	WAIT_PROBE_MAX = 512,
+};
 
 /* True when sending on the socket fails for good (the peer is gone): a zero-length send reports
  * ENOTCONN/EPIPE/ECONNRESET then, and succeeds while the peer only half-closed. */
