@@ -10,6 +10,7 @@
 #include "modbus/pdu.h"
 #include "os/os_time.h"
 #include "tests/tests_utils/test_support.h"
+#include <sys/socket.h>
 #include <netinet/in.h>
 #include <stdbool.h>
 #include <stdio.h>

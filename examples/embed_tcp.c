@@ -7,11 +7,11 @@
  * expected value.
  */
 #include "mogbus.h"
+#include <sys/socket.h>
 #include <arpa/inet.h>
 #include <poll.h>
 #include <stdio.h>
 #include <string.h>
-#include <sys/socket.h>
 #include <unistd.h>
 
 /** @brief Asks the kernel for a free loopback port (the port is reused right away). */
