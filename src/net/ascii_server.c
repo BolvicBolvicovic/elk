@@ -4,8 +4,7 @@
 #include "modbus/pdu.h"
 #include "net/net_common.h"
 #include "net/net_obs.h"
-#include "os/os_serial.h"
-#include "os/os_time.h"
+#include "net/net_serial_stream.h"
 #include "util/log.h"
 #include "util/rng.h"
 #include "vlib/macros.h"
@@ -30,13 +29,13 @@ enum
 static inline void
 ascii_consume(ascii_server_t* server, u32 n)
 {
-	if (n >= server->rx_len)
+	if (n >= server->conn.rx_len)
 	{
-		server->rx_len = 0;
+		server->conn.rx_len = 0;
 		return;
 	}
-	memmove(server->rx, server->rx + n, server->rx_len - n);
-	server->rx_len -= n;
+	memmove(server->conn.rx, server->conn.rx + n, server->conn.rx_len - n);
+	server->conn.rx_len -= n;
 }
 
 /* Queues the reply of a request, or of a forwarded one, unless a fault or the frame hook drops it. */
@@ -49,20 +48,20 @@ ascii_queue_reply(ascii_server_t* server, u64 now_ms, u8 addr, const u8* resp, u
 	if (decision->drop)
 		return;
 
-	frame_len = modbus_ascii_encode(server->pending.buf, addr, resp, resp_len);
+	frame_len = modbus_ascii_encode(server->conn.pending.buf, addr, resp, resp_len);
 	if (frame_len == 0)
 		return;
 	/* A checksum fault only damages the emitted LRC; the PDU stays intact. */
 	if (decision->corrupt == FAULT_CORRUPT_CHECKSUM)
-		modbus_ascii_corrupt_lrc(server->pending.buf, frame_len);
-	frame_len = net_frame_trace(server->options.obs, NET_FRAME_SENT, NULL, server->pending.buf, frame_len,
+		modbus_ascii_corrupt_lrc(server->conn.pending.buf, frame_len);
+	frame_len = net_frame_trace(server->options.obs, NET_FRAME_SENT, NULL, server->conn.pending.buf, frame_len,
 				    MODBUS_ASCII_MAX_FRAME);
 	if (frame_len == 0)
 		return;
-	server->pending.active = true;
-	server->pending.len = frame_len;
-	server->pending.sent = 0;
-	server->pending.due_ms = now_ms + decision->delay_ms;
+	server->conn.pending.active = true;
+	server->conn.pending.len = frame_len;
+	server->conn.pending.sent = 0;
+	server->conn.pending.due_ms = now_ms + decision->delay_ms;
 }
 
 /** @brief Queues the reply of the finished forward of a gateway device. */
@@ -71,8 +70,8 @@ ascii_forward_done(ascii_server_t* server, u64 now_ms)
 {
 	fault_decision_t	decision = { 0 };
 	u8			resp[MODBUS_MAX_PDU];
-	u8			addr     = server->forward.unit;
-	u32			resp_len = net_forward_finish(server->options.obs, NULL, &server->forward, &server->rng,
+	u8			addr     = server->conn.forward.unit;
+	u32			resp_len = net_forward_finish(server->options.obs, NULL, &server->conn.forward, &server->rng,
 							      now_ms, resp, &decision);
 
 	ascii_queue_reply(server, now_ms, addr, resp, resp_len, &decision);
@@ -109,7 +108,7 @@ ascii_handle_frame(ascii_server_t* server, u64 now_ms, const u8* frame, u32 len)
 		return;
 	}
 
-	slot = &server->forward;
+	slot = &server->conn.forward;
 	resp_len = net_handle_pdu(server->options.obs, NULL, dev, addr, &server->rng, now_ms, pdu, pdu_len,
 				  resp, &decision, slot);
 	if (slot->fwd.state != REMOTE_FORWARD_IDLE)
@@ -126,18 +125,18 @@ ascii_process(ascii_server_t* server, u64 now_ms)
 
 	/* Inter-frame whitespace is not a malformed frame. Drop it before the
 	 * look-ahead scan and the partial-frame timeout below. */
-	while (server->rx_len > 0)
+	while (server->conn.rx_len > 0)
 	{
 		u32			len = 0;
-		modbus_ascii_scan_t	scan = modbus_ascii_scan(server->rx, server->rx_len, &len);
+		modbus_ascii_scan_t	scan = modbus_ascii_scan(server->conn.rx, server->conn.rx_len, &len);
 
 		if (scan != MODBUS_ASCII_SCAN_SKIP || len == 0)
 			break;
 		ascii_consume(server, len);
 	}
 
-	rx = server->rx;
-	remaining = server->rx_len;
+	rx = server->conn.rx;
+	remaining = server->conn.rx_len;
 
 	/* Bytes buffered behind a delayed response are not stale just because no
 	 * new byte arrived; only a partial frame may be expired. Look past
@@ -159,28 +158,28 @@ ascii_process(ascii_server_t* server, u64 now_ms)
 	}
 
 	if (!have_frame &&
-	    server->rx_len > 0 &&
-	    server->last_rx_ms > 0)
+	    server->conn.rx_len > 0 &&
+	    server->conn.last_rx_ms > 0)
 	{
-		u64 idle_ms = now_ms >= server->last_rx_ms ?
-			      now_ms - server->last_rx_ms : 0;
+		u64 idle_ms = now_ms >= server->conn.last_rx_ms ?
+			      now_ms - server->conn.last_rx_ms : 0;
 
 		if (idle_ms >= ASCII_INTERCHAR_TIMEOUT_MS)
 		{
 			/* A stale partial frame would otherwise merge with the next
 			 * request; count it like any other discarded frame. */
-			server->rx_len = 0;
-			server->last_rx_ms = 0;
+			server->conn.rx_len = 0;
+			server->conn.last_rx_ms = 0;
 			net_record_comm_error(server->options.obs, server->options.devices, server->options.device_count);
 		}
 	}
 
-	while (server->rx_len > 0 &&
-	       !server->pending.active &&
-	       server->forward.fwd.state == REMOTE_FORWARD_IDLE)
+	while (server->conn.rx_len > 0 &&
+	       !server->conn.pending.active &&
+	       server->conn.forward.fwd.state == REMOTE_FORWARD_IDLE)
 	{
 		u32			len = 0;
-		modbus_ascii_scan_t	scan = modbus_ascii_scan(server->rx, server->rx_len, &len);
+		modbus_ascii_scan_t	scan = modbus_ascii_scan(server->conn.rx, server->conn.rx_len, &len);
 
 		if (scan == MODBUS_ASCII_SCAN_SKIP)
 		{
@@ -190,165 +189,151 @@ ascii_process(ascii_server_t* server, u64 now_ms)
 		if (scan == MODBUS_ASCII_SCAN_NONE || len == 0)
 			break;
 		if (scan == MODBUS_ASCII_SCAN_FRAME)
-			ascii_handle_frame(server, now_ms, server->rx, len);
+			ascii_handle_frame(server, now_ms, server->conn.rx, len);
 		else
 			net_record_comm_error(server->options.obs, server->options.devices, server->options.device_count);
 		ascii_consume(server, len);
 	}
 }
 
-static bool
-ascii_read_available(ascii_server_t* server, u64 now_ms)
+static inline ascii_server_t*
+ascii_ctx(void* actx)
 {
-	s64 got;
+	return actx;
+}
 
-	if (server->read_closed)
-		return false;
-	if (server->rx_len == sizeof(server->rx))
-		ascii_process(server, now_ms);
-	if (server->rx_len == sizeof(server->rx))
-		server->rx_len = 0; /* cannot resync a full buffer without a colon */
+static void
+ascii_open(void* actx, net_stream_conn_t* conn, u64 now_ms)
+{
+	(void)actx;
+	(void)conn;
+	(void)now_ms;
+}
 
-	if (server->forward.fwd.state != REMOTE_FORWARD_IDLE)
-	{
-		/* A forwarded request is upstream: whatever arrives meanwhile is not answered. */
-		u8 ignored[MODBUS_ASCII_MAX_FRAME];
+static void
+ascii_close(void* actx, net_stream_conn_t* conn)
+{
+	ascii_conn_t* c = (ascii_conn_t*)conn;
 
-		got = os_serial_read(server->options.fd, ignored, sizeof(ignored));
-		if (got > 0)
-		{
-			LOG_DEBUG("ASCII: %lld byte(s) received while a forwarded request is upstream, ignored",
-				  (long long)got);
-			return true;
-		}
-	}
-	else
-		got = os_serial_read(server->options.fd, server->rx + server->rx_len,
-				     sizeof(server->rx) - server->rx_len);
-	if (got == 0)
-	{
-		server->read_closed = true;
-		return false;
-	}
-	if (got < 0)
-	{
-		if (os_retry())
-			return true;
-		server->read_closed = true;
-		return false;
-	}
-	server->rx_len += (u32)got;
-	server->last_rx_ms = now_ms;
-	return true;
+	(void)actx;
+	net_forward_cancel(&c->forward);
+	memset((u8*)c + sizeof(c->stream), 0, sizeof(*c) - sizeof(c->stream));
+}
+
+static u32
+ascii_rx_room(void* actx, net_stream_conn_t* conn)
+{
+	ascii_conn_t* c = (ascii_conn_t*)conn;
+
+	(void)actx;
+	if (c->rx_len == sizeof(c->rx))
+		c->rx_len = 0;	/* cannot resync a full buffer without a colon */
+	return (u32)sizeof(c->rx) - c->rx_len;
+}
+
+static void
+ascii_feed(void* actx, net_stream_conn_t* conn, const u8* data, u32 n, u64 now_ms, u64 now_us)
+{
+	ascii_server_t*	server = ascii_ctx(actx);
+	ascii_conn_t*	c      = (ascii_conn_t*)conn;
+
+	(void)now_us;
+	ascii_process(server, now_ms);	/* expire stale bytes before adding new ones */
+	n = MIN(n, (u32)sizeof(c->rx) - c->rx_len);
+	memcpy(c->rx + c->rx_len, data, n);
+	c->rx_len += n;
+	c->last_rx_ms = now_ms;
+	ascii_process(server, now_ms);
+}
+
+static void
+ascii_eof(void* actx, net_stream_conn_t* conn, u64 now_ms)
+{
+	(void)conn;
+	ascii_process(ascii_ctx(actx), now_ms);
+}
+
+static u64
+ascii_deadline(void* actx, net_stream_conn_t* conn, u64 now_ms)
+{
+	const ascii_conn_t* c = (const ascii_conn_t*)conn;
+
+	(void)actx;
+	if (c->forward.fwd.state == REMOTE_FORWARD_DONE)
+		return now_ms ? now_ms : 1;
+	if (c->forward.fwd.state != REMOTE_FORWARD_IDLE)
+		return 0;
+	if (c->rx_len > 0 &&
+	    c->last_rx_ms > 0)
+		return c->last_rx_ms + ASCII_INTERCHAR_TIMEOUT_MS;
+	return 0;
+}
+
+static void
+ascii_tick(void* actx, net_stream_conn_t* conn, u64 now_ms, u64 now_us)
+{
+	ascii_server_t*	server = ascii_ctx(actx);
+
+	(void)now_us;
+	if (((ascii_conn_t*)conn)->forward.fwd.state == REMOTE_FORWARD_DONE)
+		ascii_forward_done(server, now_ms);
+	ascii_process(server, now_ms);
 }
 
 static bool
-ascii_write_pending(ascii_server_t* server)
+ascii_busy(void* actx, net_stream_conn_t* conn)
 {
-	pending_response_t*	p = &server->pending;
-	bool		manual = serial_rts_on(&server->rts);
-	s64		sent;
+	const ascii_conn_t* c = (const ascii_conn_t*)conn;
 
-	if (!p->active || p->due_ms > os_now_ms())
-		return true;
+	(void)actx;
+	return c->pending.active || c->forward.fwd.state != REMOTE_FORWARD_IDLE;
+}
 
-	if (manual)
-	{
-		/* As in the RTU server: the reply stays pending until RTS is released. */
-		if (p->sent < p->len &&
-		    server->rts.phase == RTS_IDLE)
-			serial_rts_begin(&server->rts);
-		if (serial_rts_advance(&server->rts) == RTS_IDLE)
-		{
-			pending_response_clear(p);
-			return true;
-		}
-		if (p->sent >= p->len ||
-		    server->rts.phase != RTS_SEND)
-			return true;
-	}
+static bool
+ascii_reply(void* actx, net_stream_conn_t* conn, net_reply_t* out)
+{
+	const pending_response_t* p = &((ascii_conn_t*)conn)->pending;
 
-	sent = os_serial_write(server->options.fd, p->buf + p->sent, p->len - p->sent);
-	if (sent < 0)
-	{
-		if (os_retry())
-			return true;
-		serial_rts_abort(&server->rts);
+	(void)actx;
+	if (!p->active)
 		return false;
-	}
-	p->sent += (u32)sent;
-	if (p->sent >= p->len)
-	{
-		if (manual)
-		{
-			serial_rts_sent(&server->rts, p->len);
-			if (serial_rts_advance(&server->rts) == RTS_IDLE)
-				pending_response_clear(p);
-		}
-		else
-			pending_response_clear(p);
-	}
+	*out = (net_reply_t){ .buf = p->buf, .len = p->len, .sent = p->sent, .due_ms = p->due_ms };
 	return true;
 }
 
 static void
-ascii_build_poll(const ascii_server_t* server, os_wait_entry_t* pfd, int* timeout, u64 now_ms)
+ascii_reply_sent(void* actx, net_stream_conn_t* conn, u32 n)
 {
-	*timeout = 1000;
-	*pfd = (os_wait_entry_t){ .fd = server->options.fd, .events = 0 };
+	pending_response_t* p = &((ascii_conn_t*)conn)->pending;
 
-	if (server->forward.fwd.state != REMOTE_FORWARD_IDLE)
-	{
-		/* Keep reading (and ignoring) while the remote answers. */
-		if (!server->read_closed)
-			pfd->events |= OS_WAIT_IN;
-		if (server->forward.fwd.state == REMOTE_FORWARD_DONE)
-			*timeout = 0;
-		return;
-	}
-	if (server->pending.active)
-	{
-		if (server->pending.due_ms > now_ms)
-			*timeout = (int)(server->pending.due_ms - now_ms);
-		else if (serial_rts_poll_ms(&server->rts) > 0)
-			*timeout = serial_rts_poll_ms(&server->rts);	/* turnaround: wait for its deadline */
-		else
-		{
-			pfd->events |= OS_WAIT_OUT;
-			*timeout = 0;
-		}
-		return;
-	}
-	if (server->read_closed)
-	{
-		*timeout = 0;
-		return;
-	}
-	pfd->events |= OS_WAIT_IN;
+	(void)actx;
+	p->sent += n;
+	if (p->sent >= p->len)
+		pending_response_clear(p);
 }
 
 static bool
-ascii_handle_revents(ascii_server_t* server, u32 revents, u64 now_ms)
+ascii_close_requested(void* actx, net_stream_conn_t* conn)
 {
-	if (revents & (OS_WAIT_ERR | OS_WAIT_INVAL))
-		return false;
-	ascii_process(server, now_ms); /* expire stale bytes before adding new ones */
-	if ((revents & OS_WAIT_OUT) && !ascii_write_pending(server))
-		return false;
-	if (revents & OS_WAIT_IN)
-		(void)ascii_read_available(server, now_ms);
-	ascii_process(server, now_ms);
-	if (revents & OS_WAIT_HUP)
-	{
-		net_forward_cancel(&server->forward);
-		return net_handle_hangup(&server->pending);
-	}
-	if (server->read_closed &&
-	    !server->pending.active &&
-	    server->forward.fwd.state == REMOTE_FORWARD_IDLE)
-		return false;
-	return true;
+	(void)actx;
+	(void)conn;
+	return false;	/* a serial line has no connection to drop */
 }
+
+static const net_proto_t ascii_proto = {
+	.name		 = "ASCII",
+	.open		 = ascii_open,
+	.close		 = ascii_close,
+	.rx_room	 = ascii_rx_room,
+	.feed		 = ascii_feed,
+	.eof		 = ascii_eof,
+	.deadline	 = ascii_deadline,
+	.tick		 = ascii_tick,
+	.busy		 = ascii_busy,
+	.reply		 = ascii_reply,
+	.reply_sent	 = ascii_reply_sent,
+	.close_requested = ascii_close_requested,
+};
 
 static inline void
 ascii_log_startup(const ascii_server_options_t* options)
@@ -360,30 +345,9 @@ ascii_log_startup(const ascii_server_options_t* options)
 s32
 ascii_server_step(ascii_server_t* server, s32 max_wait_ms)
 {
-	os_wait_entry_t	pfd = { 0 };
-	int		timeout = 0;
-	u64		now_ms = os_now_ms();
-
 	if (net_stop_requested(server->options.obs, server->stop))
 		return ELK_STEP_DONE;
-
-	ascii_build_poll(server, &pfd, &timeout, now_ms);
-	if (max_wait_ms >= 0)
-		timeout = MIN(timeout, max_wait_ms);
-	if (net_poll(server->options.obs, &pfd, 1, timeout) < 0)
-	{
-		if (os_interrupted() ||
-		    net_poll_gathering(server->options.obs))
-			return ELK_STEP_CONTINUE;	/* the caller re-checks stop */
-		LOG_WARN("ASCII poll failed: %s", os_last_error_text());
-		return ELK_STEP_ERROR;
-	}
-	now_ms = os_now_ms();
-	/* The wait hook has stepped the remotes: a forwarded reply that arrived is queued now. */
-	if (server->forward.fwd.state == REMOTE_FORWARD_DONE)
-		ascii_forward_done(server, now_ms);
-	return ascii_handle_revents(server, pfd.revents, now_ms) ?
-	       ELK_STEP_CONTINUE : ELK_STEP_DONE;
+	return net_serial_step(&server->line, max_wait_ms);
 }
 
 void
@@ -398,7 +362,8 @@ ascii_server_init(ascii_server_t* server, const ascii_server_options_t* options)
 	memset(server, 0, sizeof(*server));
 	server->options = *options;
 	rng_seed(&server->rng, options->seed);
-	serial_rts_init(&server->rts, options->fd, &options->rs485, options->baud, options->char_bits);
+	net_serial_init(&server->line, &ascii_proto, server, &server->conn.stream, options->fd,
+			&options->rs485, options->baud, options->char_bits, options->obs);
 	ascii_log_startup(options);
 	server->open = true;
 	return ELK_OK;
@@ -410,8 +375,7 @@ ascii_server_close(ascii_server_t* server)
 	if (!server->open)
 		return;
 	server->open = false;
-	serial_rts_abort(&server->rts);
-	net_forward_cancel(&server->forward);
+	net_serial_close(&server->line);
 	LOG_INFO("ASCII stopped");
 }
 

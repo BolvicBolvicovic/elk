@@ -7,15 +7,16 @@
 
 #include "modbus/ascii.h"
 #include "net/net_common.h"
+#include "net/net_serial_stream.h"
 #include "os/os_console.h"
 #include "util/rng.h"
-#include "util/serial_rts.h"
 #include "vlib/c_types.h"
 #include <stdbool.h>
 
 typedef struct elk_device_t device_t;
 typedef struct net_obs_t net_obs_t;
 typedef struct ascii_server_options_t ascii_server_options_t;
+typedef struct ascii_conn_t ascii_conn_t;
 typedef struct ascii_server_t ascii_server_t;
 
 /**
@@ -38,25 +39,32 @@ struct ascii_server_options_t
 	net_obs_t*	obs;		/**< metrics, request logs, HTTP endpoint; NULL = none */
 };
 
+/** @brief The state of the serial line as seen by the ASCII adapter: receive buffer, reply, gateway forward. */
+struct ascii_conn_t
+{
+	net_stream_conn_t	stream;		/**< first member, for the medium */
+	u8			rx[MODBUS_ASCII_MAX_FRAME];
+	u32			rx_len;
+	u64			last_rx_ms;
+	pending_response_t	pending;
+	net_forward_t		forward;	/**< the request a gateway device sent to its remote, if any; frames received meanwhile are ignored */
+};
+
 /**
  * @brief All state of one ASCII server; the caller owns the storage and keeps it at a stable
  *        address between init and close.
  *
- * No global state.
+ * No global state. The line itself (fd, wait, reads, writes, the RS-485 RTS turnaround) is the
+ * serial stream medium `line` (net_serial_stream.h); this file is its ASCII adapter.
  */
 struct ascii_server_t
 {
 	ascii_server_options_t	options;
 	rng_t			rng;
-	u8			rx[MODBUS_ASCII_MAX_FRAME];
-	u32			rx_len;
-	u64			last_rx_ms;
-	pending_response_t	pending;
-	serial_rts_t		rts;		/**< RS485_RTS turnaround of the reply in flight */
-	net_forward_t		forward;	/**< the request a gateway device sent to its remote, if any; frames received meanwhile are ignored */
-	bool			read_closed;
+	ascii_conn_t		conn;
+	net_serial_t		line;
 	bool			open;
-	os_stop_flag_t	stop;
+	os_stop_flag_t		stop;
 };
 
 /**
