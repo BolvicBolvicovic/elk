@@ -20,6 +20,9 @@ def free_port(kind=socket.SOCK_STREAM):
 
 def port_is_free(port):
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        # As the server does: connections still in TIME_WAIT (BSD refuses a plain bind then) do not
+        # count, a socket that is still listening does.
+        s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         try:
             s.bind(("127.0.0.1", port))
         except OSError:
