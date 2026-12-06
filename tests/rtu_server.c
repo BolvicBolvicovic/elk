@@ -587,10 +587,8 @@ TEST(RtuServerShortJunkThenValidRequest)
 	for (u32 junk_len = 1; junk_len <= 3; junk_len++)
 	{
 		u8	junk[3] = { 0xAA, 0xBB, 0xCC };
-#if defined(__linux__)
 		u64	cpu_before = 0;
 		u64	cpu_after = 0;
-#endif
 
 		ASSERT_EQ(ts_send_fd(child.fd, junk, junk_len));
 		ASSERT_EQ(recv_none_fd(child.fd, 60));
