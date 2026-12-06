@@ -1158,32 +1158,11 @@ elk_device_clear_fault(elk_device_t* dev, elk_fault_kind_t kind)
 	return ELK_OK;
 }
 
-/* Link kind of a public fault kind; false for kinds a link cannot have. */
-static bool
-link_kind(elk_fault_kind_t kind, net_link_kind_t* out)
-{
-	switch (kind)
-	{
-	case ELK_FAULT_DELAY: { *out = NET_LINK_DELAY; } break;
-	case ELK_FAULT_DROP: { *out = NET_LINK_DROP; } break;
-	case ELK_FAULT_DISCONNECT: { *out = NET_LINK_DISCONNECT; } break;
-	case ELK_FAULT_CORRUPT: { *out = NET_LINK_CORRUPT; } break;
-	case ELK_FAULT_EXCEPTION:
-	case ELK_FAULT_RESTART:
-	case ELK_FAULT_SENSOR_DISCONNECT:
-	case ELK_FAULT_KIND_COUNT: { return false; } break;
-	default: { return false; } break;
-	}
-	return true;
-}
-
 elk_result_t
 elk_server_set_fault(elk_server_t* server, elk_fault_kind_t kind, const elk_fault_t* in)
 {
 	elk_t*		ctx = server ? server->ctx : NULL;
 	fault_t		fault = { 0 };
-	net_link_fault_t link = { 0 };
-	net_link_kind_t	link_kind_id;
 	const char*	error;
 	elk_result_t	result;
 	LOCK(ctx);
@@ -1192,7 +1171,7 @@ elk_server_set_fault(elk_server_t* server, elk_fault_kind_t kind, const elk_faul
 	    !server->in_use ||
 	    !in)
 		return fail(ctx, ELK_ERR_INVALID, "a running server and a fault are required");
-	if (!link_kind(kind, &link_kind_id))
+	if ((unsigned)kind >= FAULT_KIND_COUNT)
 		return fail(ctx, ELK_ERR_INVALID,
 			    "a server fault is one of delay, drop, disconnect or corrupt");
 	if (in->mode != ELK_CORRUPT_PDU)
@@ -1200,15 +1179,9 @@ elk_server_set_fault(elk_server_t* server, elk_fault_kind_t kind, const elk_faul
 	result = fault_from_public(ctx, kind, in, &fault);
 	if (result != ELK_OK)
 		return result;
-	error = fault_check((fault_kind_t)kind, &fault, mode_is(server->server.mode, MODE_TCP), false);
+	error = server_set_fault(&server->server, (fault_kind_t)kind, &fault);
 	if (error)
 		return fail(ctx, ELK_ERR_INVALID, "%s", error);
-	link.percent        = fault.percent;
-	link.delay_ms       = fault.delay_ms;
-	link.schedule_count = fault.schedule_count;
-	link.schedule_id    = fault.schedule_id;
-	memcpy(link.schedule, fault.schedule, sizeof(link.schedule));
-	net_link_set(&server->server.obs.link, link_kind_id, &link, os_now_ms());
 	return ELK_OK;
 }
 
@@ -1216,14 +1189,13 @@ elk_result_t
 elk_server_clear_fault(elk_server_t* server, elk_fault_kind_t kind)
 {
 	elk_t*		ctx = server ? server->ctx : NULL;
-	net_link_kind_t	link_kind_id;
 	LOCK(ctx);
 
 	if (!server ||
 	    !server->in_use ||
-	    !link_kind(kind, &link_kind_id))
+	    (unsigned)kind >= FAULT_KIND_COUNT)
 		return fail(ctx, ELK_ERR_INVALID, "a running server and a server fault kind are required");
-	if (!net_link_clear(&server->server.obs.link, link_kind_id))
+	if (!server_clear_fault(&server->server, (fault_kind_t)kind))
 		return fail(ctx, ELK_ERR_INVALID, "server fault is not set");
 	return ELK_OK;
 }
@@ -2264,6 +2236,37 @@ elk_config_server_options_at(elk_t* ctx, size_t index, elk_server_options_t* out
 	return ELK_OK;
 }
 
+bool
+elk_config_server_fault(elk_t* ctx, size_t index, elk_fault_kind_t kind, elk_fault_t* out)
+{
+	const fault_set_t*	set;
+	const fault_t*		fault;
+	LOCK(ctx);
+
+	if (!ctx ||
+	    !ctx->has_config ||
+	    index >= ctx->config.server_count ||
+	    (unsigned)kind >= FAULT_KIND_COUNT ||
+	    !out)
+		return false;
+	set = &ctx->config.servers[index].faults;
+	if ((set->present & FAULT_BIT(kind)) == 0)
+		return false;
+	fault = &set->by_kind[kind];
+	*out = (elk_fault_t){
+		.percent        = fault->schedule_count ? 0 : fault->percent,
+		.delay_ms       = fault->delay_ms,
+		.mode           = ELK_CORRUPT_PDU,
+		.schedule_count = fault->schedule_count,
+	};
+	for (u32 i = 0; i < fault->schedule_count; i++)
+	{
+		out->schedule[i].after_ms = fault->schedule[i].after_ms;
+		out->schedule[i].count    = fault->schedule[i].count;
+	}
+	return true;
+}
+
 elk_result_t
 elk_config_server_options(elk_t* ctx, elk_server_options_t* out)
 {
@@ -2302,6 +2305,16 @@ elk_config_server_options_at(elk_t* ctx, size_t index, elk_server_options_t* out
 	(void)index;
 	(void)out;
 	return fail(ctx, ELK_ERR_UNSUPPORTED, "built without config support");
+}
+
+bool
+elk_config_server_fault(elk_t* ctx, size_t index, elk_fault_kind_t kind, elk_fault_t* out)
+{
+	LOCK(ctx);
+	(void)index;
+	(void)kind;
+	(void)out;
+	return false;
 }
 
 elk_result_t

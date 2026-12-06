@@ -349,6 +349,12 @@
               ]
             },
             {
+              "title": "Faults",
+              "entries": [
+                "docs/user/config/server/fault.md"
+              ]
+            },
+            {
               "title": "TLS",
               "entries": [
                 "docs/user/config/server/tls.md",

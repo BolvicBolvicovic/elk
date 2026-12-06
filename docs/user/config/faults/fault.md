@@ -21,6 +21,7 @@ Injects a failure into the responses of a device: a delay, a drop, an exception,
 ## Valid in
 
 - `(device ...)`
+- `(server ...)`: a [server fault](../server/fault.md), kinds `delay`, `drop`, `disconnect` and `corrupt` only
 - `(state ...)` of a [machine](../machines/state-fault.md)
 
 ## Behaviour
@@ -60,6 +61,9 @@ flip.
 
 Use [`(seed N)`](../server/seed.md) in `(server ...)` to repeat the exact same pattern of
 `percent`-based faults on every run. Schedules are deterministic and do not use the random dice.
+
+The same form inside `(server ...)` is a [server fault](../server/fault.md): it damages every reply of the server,
+whatever device answers, and takes only the kinds `delay`, `drop`, `disconnect` and `corrupt`.
 
 ## Errors
 

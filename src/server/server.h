@@ -17,6 +17,7 @@
 #include "proto/rtu_udp_server.h"
 #include "proto/tcp_server.h"
 #include "proto/udp_server.h"
+#include "device/fault.h"
 #include "os/os_serial.h"
 #include "util/mode.h"
 #include "vlib/c_types.h"
@@ -79,6 +80,7 @@ struct server_options_t
 	bool		http_ui;		/**< serve the web page on `/`; implies http_control */
 	u32		show_registers_ms;	/**< live register view of the API context (see view/view.h); not used by the transports; 0 = off */
 	const char*	http_allowed_hosts;	/**< extra Host names for /api/ and the page, comma-separated; NULL = none */
+	const fault_set_t* faults;		/**< server faults to set at start (delay, drop, disconnect, corrupt only); NULL = none */
 	device_t**	devices;
 	u32		device_count;
 };
@@ -122,6 +124,18 @@ struct server_t
  * endpoint or the TLS context could not be created. Nothing is left open on failure.
  */
 elk_result_t	server_init(server_t* server, const server_options_t* options);
+
+/**
+ * @brief Sets the server fault of @p kind on a server (the path of server_init() and the API).
+ *
+ * Replaces the fault of that kind and restarts its schedule. Only delay, drop, disconnect and
+ * corrupt (mode pdu) are server faults; disconnect needs a mode with connections.
+ * @return NULL on success, else a static message.
+ */
+const char*	server_set_fault(server_t* server, fault_kind_t kind, const fault_t* fault);
+
+/** @brief Removes the server fault of @p kind; false when the kind is not one of the server kinds or not set. */
+bool		server_clear_fault(server_t* server, fault_kind_t kind);
 
 /** @brief One poll iteration: a ELK_STEP_* value (include/elk.h). */
 s32	server_step(server_t* server, s32 max_wait_ms);

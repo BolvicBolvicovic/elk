@@ -1592,6 +1592,21 @@ ELK_API elk_result_t	elk_config_server_options_at(elk_t* ctx, size_t index,
 								elk_server_options_t* out);
 
 /**
+ * @brief Reads one server fault of the server section number @p index of the loaded config.
+ *
+ * Server faults are the `(fault ...)` forms of a `(server ...)`; elk_server_create_from_config_at()
+ * sets them on the server it creates.
+ * @param ctx Context.
+ * @param index Position of the section, below elk_config_server_count().
+ * @param kind ELK_FAULT_DELAY, ELK_FAULT_DROP, ELK_FAULT_DISCONNECT or ELK_FAULT_CORRUPT.
+ * @param out Receives the fault (percent, delay_ms or schedule), as elk_server_set_fault() takes it.
+ * @return true if that section has a server fault of that kind; false when it has none, no config is
+ *         loaded, @p index is out of range or the build has no config support.
+ */
+ELK_API bool	elk_config_server_fault(elk_t* ctx, size_t index, elk_fault_kind_t kind,
+					elk_fault_t* out);
+
+/**
  * @brief Validates options exactly as elk_server_create() would, without starting anything.
  *
  * Checks the device path, fd, serial line, string lengths and TLS files (through a throwaway TLS

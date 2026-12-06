@@ -77,7 +77,7 @@ Design rules:
   and replay.
 - The context supervises the lifecycle of each endpoint and remote: start, stop, restart and health,
   one at a time, while the others keep running (a test that pulls one link must not stop the rest).
-- Faults sit at two levels: value faults stay on the device; link faults (delay, drop, disconnect,
+- Faults sit at two levels: value faults stay on the device; server faults (delay, drop, disconnect,
   corrupt bytes, restart) apply at the endpoint, for any protocol; `exception` becomes a per-protocol
   mapping.
 - Pull and push: today a device value is computed when a request reads it (`device_tick`). Push
@@ -108,7 +108,7 @@ carries `rtu` and `ascii`; the eight adapters and their shared helpers (`proto_c
    and wait.
 3. Move link faults to the endpoint boundary (see the design rules). Done: delay, drop, disconnect and corrupt
    are decided and applied by the media from `net_obs_t.link` and set with `elk_set_fault()` on a server (C
-   and Python). Left: a config key, the HTTP control API, and moving `restart` (and the per-protocol
+   and Python) or with `(fault ...)` inside `(server ...)` in a config. Left: the HTTP control API, and moving `restart` (and the per-protocol
    `exception` mapping) off the device level.
 4. Invert the layering to `server -> protocol adapters -> net (links)`. Done: the adapters, the control
    API and the Modbus counter section are in `src/proto`, and `src/net` includes no `proto/`, `modbus/`

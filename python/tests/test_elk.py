@@ -452,6 +452,32 @@ class ConfigTest(unittest.TestCase):
                 with self.assertRaises(ElkError):
                     ctx.load_config(Path(tmp) / "missing.scm")
 
+    def test_config_server_faults(self):
+        port = free_port()
+        text = (f"(server (port {port}) (fault (kind drop) (schedule (step (after-ms 0) (count 1))))"
+                " (fault (kind delay) (delay-ms 5) (percent 30)))"
+                " (device (unit-id 7) (holding 0 (static 42)))")
+        with elk.Context() as ctx:
+            self.assertEqual(ctx.config_server_faults(), {})
+            ctx.load_config_text(text)
+            self.assertEqual(ctx.config_server_faults(),
+                             {"delay": {"percent": 30, "delay_ms": 5},
+                              "drop": {"schedule": [(0, 1)]}})
+            self.assertEqual(ctx.config_server_faults(3), {})
+            with ctx.serve_config().start() as server:
+                with socket.create_connection(("127.0.0.1", port), timeout=2) as sock:
+                    sock.sendall(struct.pack(">HHHBBHH", 1, 0, 6, 7, 3, 0, 1))
+                    sock.settimeout(0.3)
+                    with self.assertRaises(socket.timeout):
+                        sock.recv(16)
+                    sock.settimeout(2)
+                    self.assertEqual(mbap_read(sock, 7, 0), [42])
+                self.assertIn('elk_server_faults_total{kind="drop"} 1', server.metrics())
+        with elk.Context() as ctx:
+            with self.assertRaisesRegex(ElkError, "only one is allowed per kind"):
+                ctx.load_config_text("(server (fault (kind drop)) (fault (kind drop)))"
+                                     " (device (unit-id 1) (holding 0))")
+
     def test_load_config_text(self):
         port = free_port()
         with elk.Context() as ctx:

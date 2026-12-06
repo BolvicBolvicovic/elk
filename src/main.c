@@ -331,6 +331,36 @@ fault_text(const elk_device_info_t* info, char* buf, size_t size)
 	return used == 0 ? "none" : buf;
 }
 
+/** @brief Lists the server faults of server section @p index ("none" is not printed: the caller checks). */
+static const char*
+server_fault_text(elk_t* ctx, size_t index, char* buf, size_t size)
+{
+	size_t used = 0;
+
+	buf[0] = '\0';
+	for (elk_fault_kind_t kind = 0; kind < ELK_FAULT_KIND_COUNT; kind++)
+	{
+		elk_fault_t	fault;
+		char		trigger[40] = "by schedule";
+		char		part[96];
+		size_t		written;
+
+		if (!elk_config_server_fault(ctx, index, kind, &fault))
+			continue;
+		if (fault.schedule_count == 0)
+			snprintf(trigger, sizeof(trigger), "%u%% of replies", fault.percent);
+		if (kind == ELK_FAULT_DELAY)
+			snprintf(part, sizeof(part), "delay %s by %u ms", trigger, fault.delay_ms);
+		else
+			snprintf(part, sizeof(part), "%s %s", FAULT_NAMES[kind], trigger);
+		written = (size_t)snprintf(buf + used, size - used, "%s%s", used ? "; " : "", part);
+		if (written >= size - used)
+			break;
+		used += written;
+	}
+	return buf;
+}
+
 static const char* const SPACE_NAMES[ELK_SPACE_COUNT] = {
 	[ELK_COIL]     = "coil",
 	[ELK_DISCRETE] = "discrete",
@@ -377,7 +407,7 @@ serves(const elk_device_t* dev, const char* id)
 }
 
 static void
-print_summary(elk_t* ctx, const elk_server_options_t* options)
+print_summary(elk_t* ctx, size_t index, const elk_server_options_t* options)
 {
 	char		fault[512];
 	const char*	serial_path = "pty";
@@ -467,6 +497,8 @@ print_summary(elk_t* ctx, const elk_server_options_t* options)
 			print_url(" (reachable at ", host[0] == ':' ? "::1" : "127.0.0.1", options->http_port);
 		puts(wildcard ? ")" : "");
 	}
+	if (server_fault_text(ctx, index, fault, sizeof(fault))[0])
+		printf("  fault: %s\n", fault);
 	for (size_t i = 0; i < elk_device_count(ctx); i++)
 	{
 		elk_device_info_t info;
@@ -689,7 +721,7 @@ run(const cli_t* cli, elk_t* ctx)
 	if (cli->check != CHECK_QUIET)
 	{
 		for (size_t i = 0; i < count; i++)
-			print_summary(ctx, &options[i]);
+			print_summary(ctx, i, &options[i]);
 		for (size_t i = 0; i < elk_remote_count(ctx); i++)
 		{
 			elk_remote_info_t remote;

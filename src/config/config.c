@@ -3,6 +3,7 @@
  * @brief Loads a Scheme config file into devices and server settings.
  */
 #include "config/config.h"
+#include "config/config_fault.h"
 #include "config/config_device.h"
 #include "config/config_machine.h"
 #include "config/config_remote.h"
@@ -230,7 +231,7 @@ static const struct
 static bool
 parse_server(form_ctx_t* ctx, s7_pointer form, config_server_t* srv)
 {
-	static const char* const keys[] = { "id", "mode", "path", "port", "bind", "seed", "idle-timeout-ms", "frame-gap-ms", "baud", "strict-t15", "char-timing", "broadcast-execute", "data-bits", "parity", "stop-bits", "rs485", "rts-active", "rts-delay-before-us", "rts-delay-after-us", "tls", "http", "show-registers" };
+	static const char* const keys[] = { "id", "mode", "path", "port", "bind", "seed", "idle-timeout-ms", "frame-gap-ms", "baud", "strict-t15", "char-timing", "broadcast-execute", "data-bits", "parity", "stop-bits", "rs485", "rts-active", "rts-delay-before-us", "rts-delay-after-us", "tls", "http", "fault", "show-registers" };
 	s7_pointer	options           = s7_cdr(form);
 	s64		port              = srv->port;
 	s64		seed              = srv->seed;
@@ -254,7 +255,7 @@ parse_server(form_ctx_t* ctx, s7_pointer form, config_server_t* srv)
 #endif
 	bool		port_given        = false;
 
-	if (!form_check_keys(ctx, options, keys, ARRAY_COUNT(keys), "server"))
+	if (!form_check_keys_repeat(ctx, options, keys, ARRAY_COUNT(keys), "server", "fault"))
 		return false;
 
 #if !WITH_TLS
@@ -295,6 +296,7 @@ parse_server(form_ctx_t* ctx, s7_pointer form, config_server_t* srv)
 		if (strcmp(keys[i], "path") == 0 ||
 		    strcmp(keys[i], "id") == 0 ||
 		    strcmp(keys[i], "http") == 0 ||
+		    strcmp(keys[i], "fault") == 0 ||
 		    form_is_absent(ctx, form_find(ctx, options, keys[i])))
 			continue;
 		for (u32 j = 0; j < MODE_KEYS[mode].count; j++)
@@ -323,6 +325,21 @@ parse_server(form_ctx_t* ctx, s7_pointer form, config_server_t* srv)
 	if (!form_is_absent(ctx, form_find(ctx, options, "http")) &&
 	    !parse_http(ctx, s7_cdr(form_find(ctx, options, "http")), srv))
 		return false;
+
+	for (s7_pointer p = options; s7_is_pair(p); p = s7_cdr(p))
+	{
+		const char* head = form_head_name(s7_car(p));
+
+		if (!head ||
+		    strcmp(head, "fault") != 0)
+			continue;
+		if (!config_parse_server_fault(ctx, s7_car(p), &srv->faults))
+			return false;
+	}
+	if ((srv->faults.present & FAULT_BIT(FAULT_DISCONNECT)) != 0 &&
+	    !mode_is(mode, MODE_TCP))
+		return form_fail(ctx, "server: (fault (kind disconnect)) is not valid in %s mode (TCP-like transports only)",
+				 elk_mode_name(mode));
 
 	if (!form_opt_int(ctx, options, "seed", 0, 4294967295LL, &seed))
 		return false;
