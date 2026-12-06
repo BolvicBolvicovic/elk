@@ -4,7 +4,7 @@
  */
 #define _GNU_SOURCE
 #include "net/net_udp.h"
-#include "net/net_common.h"
+#include "net/net_bind.h"
 #include "util/log.h"
 #include "vlib/macros.h"
 #include <string.h>
@@ -33,8 +33,6 @@ net_udp_close(net_udp_t* udp)
 	udp->fd = OS_SOCKET_INVALID;
 	for (u32 i = 0; i < ARRAY_COUNT(udp->pending); i++)
 		udp->pending[i].active = false;
-	for (u32 i = 0; i < ARRAY_COUNT(udp->forwards); i++)
-		net_forward_cancel(&udp->forwards[i].slot);
 }
 
 s32
@@ -111,11 +109,6 @@ net_udp_flush_due(net_udp_t* udp, u64 now_ms)
 void
 net_udp_poll_timeout(const net_udp_t* udp, u64 now_ms, int* timeout_ms)
 {
-	for (u32 i = 0; i < ARRAY_COUNT(udp->forwards); i++)
-	{
-		if (udp->forwards[i].slot.fwd.state == REMOTE_FORWARD_DONE)
-			*timeout_ms = 0;
-	}
 	for (u32 i = 0; i < ARRAY_COUNT(udp->pending); i++)
 	{
 		const struct net_udp_pending_t* slot = &udp->pending[i];
@@ -124,33 +117,4 @@ net_udp_poll_timeout(const net_udp_t* udp, u64 now_ms, int* timeout_ms)
 			continue;
 		*timeout_ms = slot->due_ms <= now_ms ? 0 : MIN(*timeout_ms, (int)(slot->due_ms - now_ms));
 	}
-}
-
-net_forward_t*
-net_udp_forward_slot(net_udp_t* udp, const net_udp_peer_t* peer)
-{
-	for (u32 i = 0; i < ARRAY_COUNT(udp->forwards); i++)
-	{
-		if (udp->forwards[i].slot.fwd.state != REMOTE_FORWARD_IDLE)
-			continue;
-		udp->forwards[i].peer = *peer;
-		return &udp->forwards[i].slot;
-	}
-	return &udp->forwards[0].slot;
-}
-
-net_forward_t*
-net_udp_forward_next_done(net_udp_t* udp, u32* i, const net_udp_peer_t** peer)
-{
-	for (; *i < ARRAY_COUNT(udp->forwards); (*i)++)
-	{
-		net_udp_forward_t* fwd = &udp->forwards[*i];
-
-		if (fwd->slot.fwd.state != REMOTE_FORWARD_DONE)
-			continue;
-		(*i)++;
-		*peer = &fwd->peer;
-		return &fwd->slot;
-	}
-	return NULL;
 }

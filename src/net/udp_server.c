@@ -15,6 +15,8 @@
 #include "vlib/macros.h"
 #include <string.h>
 
+_Static_assert(MBAP_MAX_FRAME <= NET_UDP_MAX_DATAGRAM, "a frame must fit a datagram");
+
 /** @brief One datagram is one complete ADU: the MBAP length must account for every byte. */
 static void
 handle_datagram(udp_server_t* server, const net_udp_peer_t* peer, u8* buf, u32 len)
@@ -42,7 +44,7 @@ handle_datagram(udp_server_t* server, const net_udp_peer_t* peer, u8* buf, u32 l
 	out_len = net_mbap_respond(server->options.obs, server->options.devices, server->options.device_count,
 				   &server->rng, now_ms, peer->text, &header,
 				   buf + MBAP_HEADER_SIZE, out, &decision,
-				   net_udp_forward_slot(&server->udp, peer));
+				   net_forward_table_slot(&server->forwards, peer));
 	if (out_len == 0)
 		return;
 	(void)net_udp_send_at(&server->udp, peer, out, out_len, now_ms + decision.delay_ms, now_ms);
@@ -57,7 +59,7 @@ forwards_done(udp_server_t* server)
 	u32			next   = 0;
 	u64			now_ms = os_now_ms();
 
-	while ((slot = net_udp_forward_next_done(&server->udp, &next, &peer)))
+	while ((slot = net_forward_table_next_done(&server->forwards, &next, &peer)))
 	{
 		fault_decision_t	decision = { 0 };
 		u8			out[MBAP_MAX_FRAME];
@@ -81,6 +83,7 @@ udp_server_step(udp_server_t* server, s32 max_wait_ms)
 
 	net_udp_flush_due(&server->udp, now_ms);
 	net_udp_poll_timeout(&server->udp, now_ms, &timeout);
+	net_forward_table_poll_timeout(&server->forwards, &timeout);
 	if (max_wait_ms >= 0)
 		timeout = MIN(timeout, max_wait_ms);
 	if (net_poll(server->options.obs, &pfd, 1, timeout) < 0)
@@ -132,6 +135,7 @@ udp_server_close(udp_server_t* server)
 {
 	bool was_open = os_socket_valid(server->udp.fd);
 
+	net_forward_table_cancel(&server->forwards);
 	net_udp_close(&server->udp);
 	if (was_open)
 		LOG_INFO("stopped");

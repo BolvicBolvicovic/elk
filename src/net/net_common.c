@@ -92,6 +92,52 @@ net_forward_cancel(net_forward_t* slot)
 	slot->fwd.state = REMOTE_FORWARD_IDLE;
 }
 
+net_forward_t*
+net_forward_table_slot(net_forward_table_t* table, const net_udp_peer_t* peer)
+{
+	for (u32 i = 0; i < ARRAY_COUNT(table->entries); i++)
+	{
+		if (table->entries[i].slot.fwd.state != REMOTE_FORWARD_IDLE)
+			continue;
+		table->entries[i].peer = *peer;
+		return &table->entries[i].slot;
+	}
+	return &table->entries[0].slot;
+}
+
+net_forward_t*
+net_forward_table_next_done(net_forward_table_t* table, u32* i, const net_udp_peer_t** peer)
+{
+	for (; *i < ARRAY_COUNT(table->entries); (*i)++)
+	{
+		net_peer_forward_t* entry = &table->entries[*i];
+
+		if (entry->slot.fwd.state != REMOTE_FORWARD_DONE)
+			continue;
+		(*i)++;
+		*peer = &entry->peer;
+		return &entry->slot;
+	}
+	return NULL;
+}
+
+void
+net_forward_table_cancel(net_forward_table_t* table)
+{
+	for (u32 i = 0; i < ARRAY_COUNT(table->entries); i++)
+		net_forward_cancel(&table->entries[i].slot);
+}
+
+void
+net_forward_table_poll_timeout(const net_forward_table_t* table, int* timeout_ms)
+{
+	for (u32 i = 0; i < ARRAY_COUNT(table->entries); i++)
+	{
+		if (table->entries[i].slot.fwd.state == REMOTE_FORWARD_DONE)
+			*timeout_ms = 0;
+	}
+}
+
 void
 net_record_comm_error(net_obs_t* obs, device_t** devices, u32 count)
 {
@@ -118,35 +164,6 @@ net_handle_hangup(pending_response_t* pending)
 {
 	pending_response_clear(pending);
 	return false;
-}
-
-u32
-net_bind_addrs(const char* bind_address, u16 port, bool datagram, os_addr_t* out)
-{
-	os_addr_t	found[NET_BIND_ADDR_MAX];
-	u32		n;
-	u32		count = 0;
-
-	if (os_addr_parse(&out[0], bind_address, port))
-		return 1;
-	n = os_resolve(bind_address, port, datagram, found, NET_BIND_ADDR_MAX);
-	if (n == 0)
-	{
-		LOG_WARN("bind address '%s' is not an IP address and does not resolve to one", bind_address);
-		return 0;
-	}
-	/* IPv4 first, so "localhost" binds 127.0.0.1 whatever order the resolver answers in. */
-	for (u32 i = 0; i < n; i++)
-	{
-		if (!os_addr_is_ipv6(&found[i]))
-			out[count++] = found[i];
-	}
-	for (u32 i = 0; i < n; i++)
-	{
-		if (os_addr_is_ipv6(&found[i]))
-			out[count++] = found[i];
-	}
-	return count;
 }
 
 os_socket_t

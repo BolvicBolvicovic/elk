@@ -15,6 +15,8 @@
 #include "vlib/macros.h"
 #include <string.h>
 
+_Static_assert(MODBUS_RTU_MAX_FRAME <= NET_UDP_MAX_DATAGRAM, "a frame must fit a datagram");
+
 /**
  * @brief One datagram is one complete RTU frame: anything else (bad CRC, extra bytes, several
  *        frames) is rejected whole and counted like a bad frame on rtu-tcp.
@@ -49,7 +51,7 @@ handle_datagram(rtu_udp_server_t* server, const net_udp_peer_t* peer, u8* buf, u
 	}
 
 	pending_response_clear(&framer->pending);
-	rtu_framer_handle_frame(framer, &ctx, now_ms, buf, len, net_udp_forward_slot(&server->udp, peer));
+	rtu_framer_handle_frame(framer, &ctx, now_ms, buf, len, net_forward_table_slot(&server->forwards, peer));
 	if (!framer->pending.active)
 		return;
 	(void)net_udp_send_at(&server->udp, peer, framer->pending.buf, framer->pending.len,
@@ -67,7 +69,7 @@ forwards_done(rtu_udp_server_t* server)
 	u32			next   = 0;
 	u64			now_ms = os_now_ms();
 
-	while ((slot = net_udp_forward_next_done(&server->udp, &next, &peer)))
+	while ((slot = net_forward_table_next_done(&server->forwards, &next, &peer)))
 	{
 		rtu_framer_ctx_t	ctx = {
 			.devices           = server->options.devices,
@@ -100,6 +102,7 @@ rtu_udp_server_step(rtu_udp_server_t* server, s32 max_wait_ms)
 
 	net_udp_flush_due(&server->udp, now_ms);
 	net_udp_poll_timeout(&server->udp, now_ms, &timeout);
+	net_forward_table_poll_timeout(&server->forwards, &timeout);
 	if (max_wait_ms >= 0)
 		timeout = MIN(timeout, max_wait_ms);
 	if (net_poll(server->options.obs, &pfd, 1, timeout) < 0)
@@ -152,6 +155,7 @@ rtu_udp_server_close(rtu_udp_server_t* server)
 {
 	bool was_open = os_socket_valid(server->udp.fd);
 
+	net_forward_table_cancel(&server->forwards);
 	net_udp_close(&server->udp);
 	if (was_open)
 		LOG_INFO("RTU-over-UDP stopped");
