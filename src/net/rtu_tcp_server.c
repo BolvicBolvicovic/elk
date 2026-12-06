@@ -8,9 +8,8 @@
 #include "modbus/rtu.h"
 #include "net/net_common.h"
 #include "net/net_obs.h"
-#include "net/net_tcp_pool.h"
+#include "net/net_tcp_stream.h"
 #include "net/rtu_framer.h"
-#include "os/os_time.h"
 #include "util/log.h"
 #include "util/rng.h"
 #include "vlib/macros.h"
@@ -32,271 +31,169 @@ rtu_tcp_init_ctx(rtu_tcp_server_t* server)
 	};
 }
 
-static inline void
-conn_close(rtu_tcp_server_t* server, rtu_tcp_conn_t* conn, net_close_reason_t reason)
+static inline rtu_tcp_conn_t*
+rtu_conn(net_stream_conn_t* conn)
 {
-	net_tcp_pool_close_conn(&server->pool, &conn->base, reason);
+	return (rtu_tcp_conn_t*)conn;
+}
+
+static inline rtu_framer_ctx_t
+rtu_ctx(rtu_tcp_server_t* server, net_stream_conn_t* conn)
+{
+	rtu_framer_ctx_t ctx = server->ctx;
+
+	ctx.peer = conn->base.peer;
+	return ctx;
 }
 
 static void
-conn_on_close(void* ctx, net_tcp_conn_t* base)
+rtu_open(void* actx, net_stream_conn_t* conn, u64 now_ms)
 {
-	rtu_tcp_conn_t* conn = (rtu_tcp_conn_t*)base;
-
-	(void)ctx;
-	net_forward_cancel(&conn->framer.forward);
-	conn->read_closed = false;
-	rtu_framer_init(&conn->framer);
-}
-
-static void
-conn_on_accept(void* ctx, net_tcp_conn_t* base, u64 now_ms)
-{
-	rtu_tcp_conn_t* conn = (rtu_tcp_conn_t*)base;
-
-	(void)ctx;
+	(void)actx;
 	(void)now_ms;
-	rtu_framer_init(&conn->framer);
-}
-
-static inline bool
-conn_check_fault_disconnect(rtu_tcp_server_t* server, rtu_tcp_conn_t* conn)
-{
-	if (!os_socket_valid(conn->base.fd) || !conn->framer.fault_disconnect)
-		return false;
-	conn_close(server, conn, NET_CLOSE_DISCONNECT_FAULT);
-	return true;
-}
-
-static bool
-conn_skip_idle(void* ctx, const net_tcp_conn_t* base)
-{
-	const rtu_tcp_conn_t* conn = (const rtu_tcp_conn_t*)base;
-
-	(void)ctx;
-	return rtu_framer_busy(&conn->framer);
-}
-
-static inline void
-conn_process_gap_due(rtu_tcp_server_t* server, rtu_tcp_conn_t* conn, u64 now_ms, u64 now_us)
-{
-	rtu_framer_ctx_t ctx = server->ctx;
-	ctx.peer = conn->base.peer;
-	rtu_framer_on_gap_due(&conn->framer, &ctx, now_ms, now_us);
-	(void)conn_check_fault_disconnect(server, conn);
-}
-
-static inline void
-conn_process(rtu_tcp_server_t* server, rtu_tcp_conn_t* conn, u64 now_ms)
-{
-	rtu_framer_ctx_t ctx = server->ctx;
-	ctx.peer = conn->base.peer;
-	rtu_framer_process(&conn->framer, &ctx, now_ms);
-	(void)conn_check_fault_disconnect(server, conn);
-}
-
-/** @brief Queues the reply of the finished forward of a gateway device, like a handled frame. */
-static void
-conn_forward_done(rtu_tcp_server_t* server, rtu_tcp_conn_t* conn, u64 now_ms)
-{
-	rtu_framer_ctx_t ctx = server->ctx;
-
-	ctx.peer = conn->base.peer;
-	rtu_framer_forward_done(&conn->framer, &ctx, now_ms, &conn->framer.forward);
-	conn->base.last_activity_ms = now_ms;
-	(void)conn_check_fault_disconnect(server, conn);
+	rtu_framer_init(&rtu_conn(conn)->framer);
 }
 
 static void
-conn_read(rtu_tcp_server_t* server, rtu_tcp_conn_t* conn)
+rtu_close(void* actx, net_stream_conn_t* conn)
 {
-	s64 got;
-	u64 now_ms = os_now_ms();
-	u64 now_us = os_now_us();
-	rtu_framer_t* f = &conn->framer;
-	rtu_framer_ctx_t ctx = server->ctx;
+	rtu_tcp_conn_t* c = rtu_conn(conn);
 
-	ctx.peer = conn->base.peer;
-	if (conn->read_closed)
-		return;
-	if (f->rx_len >= sizeof(f->rx))
-		rtu_framer_consume(f, f->rx_len - (MODBUS_RTU_MAX_FRAME - 1));
-	rtu_framer_note_gap(f, &ctx, now_ms, now_us);
-	if (conn_check_fault_disconnect(server, conn))
-		return;
-
-	got = os_socket_recv(conn->base.fd, f->rx + f->rx_len, sizeof(f->rx) - f->rx_len);
-	if (got == 0)
-	{
-		conn->read_closed = true;
-		if (f->rx_len > 0)
-		{
-			rtu_framer_process(f, &ctx, now_ms);
-			f->have_rx = f->rx_len > 0;
-		}
-		if (conn_check_fault_disconnect(server, conn))
-			return;
-		if (!rtu_framer_busy(f))
-			conn_close(server, conn, NET_CLOSE_PEER);
-		return;
-	}
-	if (got < 0 &&
-	    !os_retry())
-	{
-		conn_close(server, conn, NET_CLOSE_ERROR);
-		return;
-	}
-	if (got < 0)
-		return;
-	f->rx_len += (u32)got;
-	f->last_rx_ms = now_ms;
-	f->last_rx_us = now_us;
-	f->have_rx = true;
-	conn->base.last_activity_ms = now_ms;
-	rtu_framer_on_new_data(f, &ctx, now_ms);
-	(void)conn_check_fault_disconnect(server, conn);
-}
-
-static void
-conn_write(rtu_tcp_server_t* server, rtu_tcp_conn_t* conn)
-{
-	s64 sent;
-	pending_response_t* p = &conn->framer.pending;
-
-	if (!p->active)
-		return;
-	if (p->due_ms > os_now_ms())
-		return;
-	sent = os_socket_send(conn->base.fd, p->buf + p->sent, p->len - p->sent);
-	if (sent < 0)
-	{
-		if (os_retry())
-			return;
-		conn_close(server, conn, NET_CLOSE_ERROR);
-		return;
-	}
-	p->sent += (u32)sent;
-	conn->base.last_activity_ms = os_now_ms();
-	if (p->sent >= p->len)
-	{
-		pending_response_clear(p);
-		if (conn->read_closed)
-			conn_close(server, conn, NET_CLOSE_PEER);
-	}
+	(void)actx;
+	net_forward_cancel(&c->framer.forward);
+	rtu_framer_init(&c->framer);
 }
 
 static u32
-build_poll_table(rtu_tcp_server_t* server, os_wait_entry_t* fds, net_tcp_conn_t** owners,
-		 u64 now_ms, int* timeout)
+rtu_rx_room(void* actx, net_stream_conn_t* conn)
 {
-	u32 count = net_tcp_pool_build_poll(&server->pool, fds, owners, now_ms, timeout);
+	const rtu_framer_t* f = &rtu_conn(conn)->framer;
 
-	for (u32 i = 1; i < count; i++)
-	{
-		rtu_tcp_conn_t* conn = (rtu_tcp_conn_t*)owners[i];
-
-		if (conn->framer.forward.fwd.state != REMOTE_FORWARD_IDLE)
-		{
-			/* The reply is still upstream, or ready to be queued: read nothing meanwhile. */
-			if (conn->framer.forward.fwd.state == REMOTE_FORWARD_DONE)
-				*timeout = 0;
-			fds[i].events = 0;
-			continue;
-		}
-		if (conn->framer.pending.active)
-		{
-			pending_response_t* p = &conn->framer.pending;
-
-			if (p->due_ms <= now_ms)
-			{
-				fds[i].events = OS_WAIT_OUT;
-				*timeout = 0;
-			}
-			else
-			{
-				fds[i].events = 0;
-				*timeout = MIN(*timeout, (int)(p->due_ms - now_ms));
-			}
-			continue;
-		}
-		if (conn->read_closed)
-		{
-			*timeout = 0;
-			continue;
-		}
-		if (conn->framer.have_rx && conn->framer.rx_len > 0)
-		{
-			u64 due = conn->framer.last_rx_ms + server->gap_ms;
-
-			if (due <= now_ms)
-				*timeout = 0;
-			else
-				*timeout = MIN(*timeout, (int)(due - now_ms));
-		}
-	}
-	return count;
+	(void)actx;
+	/* A full buffer keeps its newest bytes, see rtu_feed(). */
+	if (f->rx_len >= sizeof(f->rx))
+		return (u32)sizeof(f->rx) - (MODBUS_RTU_MAX_FRAME - 1);
+	return (u32)sizeof(f->rx) - f->rx_len;
 }
 
 static void
-conn_handle_hangup(rtu_tcp_server_t* server, rtu_tcp_conn_t* conn)
+rtu_feed(void* actx, net_stream_conn_t* conn, const u8* data, u32 n, u64 now_ms, u64 now_us)
 {
-	rtu_framer_t* f = &conn->framer;
+	rtu_tcp_server_t*	server = actx;
+	rtu_framer_t*		f      = &rtu_conn(conn)->framer;
+	rtu_framer_ctx_t	ctx    = rtu_ctx(server, conn);
 
-	if (f->forward.fwd.state != REMOTE_FORWARD_IDLE)
-	{
-		conn_close(server, conn, NET_CLOSE_PEER);	/* the close cancels the forward */
+	if (f->rx_len >= sizeof(f->rx))
+		rtu_framer_consume(f, f->rx_len - (MODBUS_RTU_MAX_FRAME - 1));
+	rtu_framer_note_gap(f, &ctx, now_ms, now_us);
+	if (f->fault_disconnect)
 		return;
-	}
-	if (f->pending.active)
-	{
-		if (conn->read_closed)
-			return;
-		pending_response_clear(&f->pending);
-		conn_close(server, conn, NET_CLOSE_PEER);
-		return;
-	}
-	if (!conn->read_closed)
-	{
-		conn->read_closed = true;
-		if (f->have_rx && f->rx_len > 0)
-		{
-			conn_process(server, conn, os_now_ms());
-			if (!os_socket_valid(conn->base.fd))
-				return;
-			if (rtu_framer_busy(f))
-			{
-				pending_response_clear(&f->pending);
-				conn_close(server, conn, NET_CLOSE_PEER);
-				return;
-			}
-		}
-	}
-	conn_close(server, conn, NET_CLOSE_PEER);
+	n = MIN(n, (u32)sizeof(f->rx) - f->rx_len);
+	memcpy(f->rx + f->rx_len, data, n);
+	f->rx_len += n;
+	f->last_rx_ms = now_ms;
+	f->last_rx_us = now_us;
+	f->have_rx = true;
+	rtu_framer_on_new_data(f, &ctx, now_ms);
 }
 
 static void
-conn_handle_revents(rtu_tcp_server_t* server, rtu_tcp_conn_t* conn, u32 revents)
+rtu_eof(void* actx, net_stream_conn_t* conn, u64 now_ms)
 {
-	if (!os_socket_valid(conn->base.fd))
+	rtu_tcp_server_t*	server = actx;
+	rtu_framer_t*		f      = &rtu_conn(conn)->framer;
+	rtu_framer_ctx_t	ctx    = rtu_ctx(server, conn);
+
+	if (f->rx_len == 0)
 		return;
-	if (revents & (OS_WAIT_ERR | OS_WAIT_INVAL))
-	{
-		conn_close(server, conn, NET_CLOSE_ERROR);
-		return;
-	}
-	if (revents & OS_WAIT_IN)
-		conn_read(server, conn);
-	if (os_socket_valid(conn->base.fd) && (revents & OS_WAIT_OUT))
-		conn_write(server, conn);
-	if (os_socket_valid(conn->base.fd) && (revents & OS_WAIT_HUP))
-	{
-		conn_handle_hangup(server, conn);
-		return;
-	}
-	if (os_socket_valid(conn->base.fd) &&
-	    rtu_framer_gap_due(&conn->framer, conn->read_closed, os_now_ms(), server->gap_ms))
-		conn_process_gap_due(server, conn, os_now_ms(), os_now_us());
+	rtu_framer_process(f, &ctx, now_ms);
+	f->have_rx = f->rx_len > 0;
 }
+
+static u64
+rtu_deadline(void* actx, net_stream_conn_t* conn, u64 now_ms)
+{
+	rtu_tcp_server_t*	server = actx;
+	const rtu_framer_t*	f      = &rtu_conn(conn)->framer;
+
+	if (f->forward.fwd.state == REMOTE_FORWARD_DONE)
+		return now_ms ? now_ms : 1;
+	if (rtu_framer_busy(f))
+		return 0;
+	if (f->have_rx && f->rx_len > 0)
+		return f->last_rx_ms + server->gap_ms;
+	return 0;
+}
+
+static void
+rtu_tick(void* actx, net_stream_conn_t* conn, u64 now_ms, u64 now_us)
+{
+	rtu_tcp_server_t*	server = actx;
+	rtu_framer_t*		f      = &rtu_conn(conn)->framer;
+	rtu_framer_ctx_t	ctx    = rtu_ctx(server, conn);
+
+	if (f->forward.fwd.state == REMOTE_FORWARD_DONE)
+	{
+		/* Queues the reply of the finished forward of a gateway device, like a handled frame. */
+		rtu_framer_forward_done(f, &ctx, now_ms, &f->forward);
+		conn->base.last_activity_ms = now_ms;
+		return;
+	}
+	if (rtu_framer_gap_due(f, conn->read_closed, now_ms, server->gap_ms))
+		rtu_framer_on_gap_due(f, &ctx, now_ms, now_us);
+}
+
+static bool
+rtu_busy(void* actx, net_stream_conn_t* conn)
+{
+	(void)actx;
+	return rtu_framer_busy(&rtu_conn(conn)->framer);
+}
+
+static bool
+rtu_reply(void* actx, net_stream_conn_t* conn, net_reply_t* out)
+{
+	const pending_response_t* p = &rtu_conn(conn)->framer.pending;
+
+	(void)actx;
+	if (!p->active)
+		return false;
+	*out = (net_reply_t){ .buf = p->buf, .len = p->len, .sent = p->sent, .due_ms = p->due_ms };
+	return true;
+}
+
+static void
+rtu_reply_sent(void* actx, net_stream_conn_t* conn, u32 n)
+{
+	pending_response_t* p = &rtu_conn(conn)->framer.pending;
+
+	(void)actx;
+	p->sent += n;
+	if (p->sent >= p->len)
+		pending_response_clear(p);
+}
+
+static bool
+rtu_close_requested(void* actx, net_stream_conn_t* conn)
+{
+	(void)actx;
+	return rtu_conn(conn)->framer.fault_disconnect;
+}
+
+static const net_proto_t rtu_tcp_proto = {
+	.name		 = "rtu",
+	.open		 = rtu_open,
+	.close		 = rtu_close,
+	.rx_room	 = rtu_rx_room,
+	.feed		 = rtu_feed,
+	.eof		 = rtu_eof,
+	.deadline	 = rtu_deadline,
+	.tick		 = rtu_tick,
+	.busy		 = rtu_busy,
+	.reply		 = rtu_reply,
+	.reply_sent	 = rtu_reply_sent,
+	.close_requested = rtu_close_requested,
+};
 
 static void
 rtu_tcp_log_startup(const rtu_tcp_server_options_t* options, u32 gap_ms)
@@ -318,56 +215,9 @@ rtu_tcp_log_startup(const rtu_tcp_server_options_t* options, u32 gap_ms)
 s32
 rtu_tcp_server_step(rtu_tcp_server_t* server, s32 max_wait_ms)
 {
-	os_wait_entry_t	fds[RTU_TCP_MAX_CONNECTIONS + 1];
-	net_tcp_conn_t*	owners[RTU_TCP_MAX_CONNECTIONS + 1];
-	u32		count;
-	int		timeout;
-	u64		now_ms = os_now_ms();
-
 	if (net_stop_requested(server->options.obs, server->stop))
 		return ELK_STEP_DONE;
-
-	net_tcp_pool_close_idle(&server->pool, now_ms);
-	for (u32 i = 0; i < ARRAY_COUNT(server->conns); i++)
-	{
-		rtu_tcp_conn_t* conn = &server->conns[i];
-
-		if (os_socket_valid(conn->base.fd) &&
-		    rtu_framer_gap_due(&conn->framer, conn->read_closed, now_ms, server->gap_ms))
-			conn_process_gap_due(server, conn, now_ms, os_now_us());
-	}
-
-	count = build_poll_table(server, fds, owners, now_ms, &timeout);
-	if (max_wait_ms >= 0)
-		timeout = MIN(timeout, max_wait_ms);
-	if (net_poll(server->options.obs, fds, count, timeout) < 0)
-		return ELK_STEP_CONTINUE;	/* EINTR: the caller re-checks stop */
-	now_ms = os_now_ms();
-	net_tcp_pool_close_idle(&server->pool, now_ms);
-	/* The wait hook has stepped the remotes: forwarded replies that arrived are queued now. */
-	for (u32 i = 0; i < ARRAY_COUNT(server->conns); i++)
-	{
-		rtu_tcp_conn_t* conn = &server->conns[i];
-
-		if (os_socket_valid(conn->base.fd) &&
-		    conn->framer.forward.fwd.state == REMOTE_FORWARD_DONE)
-			conn_forward_done(server, conn, now_ms);
-	}
-	for (u32 i = 0; i < count; i++)
-	{
-		rtu_tcp_conn_t* conn = (rtu_tcp_conn_t*)owners[i];
-		u32 revents = fds[i].revents;
-
-		if (revents == 0)
-			continue;
-		if (!conn)
-		{
-			net_tcp_pool_accept(&server->pool);
-			continue;
-		}
-		conn_handle_revents(server, conn, revents);
-	}
-	return ELK_STEP_CONTINUE;
+	return net_stream_step(&server->stream, max_wait_ms);
 }
 
 void
@@ -382,25 +232,15 @@ rtu_tcp_server_init(rtu_tcp_server_t* server, const rtu_tcp_server_options_t* op
 	memset(server, 0, sizeof(*server));
 	server->options = *options;
 	server->gap_ms = rtu_effective_gap_ms(options->frame_gap_ms, options->baud);
-	server->pool.conns = (net_tcp_conn_t*)server->conns;
-	server->pool.conn_count = ARRAY_COUNT(server->conns);
-	server->pool.conn_size = sizeof(server->conns[0]);
-	server->pool.idle_timeout_ms = options->idle_timeout_ms;
-	server->pool.listen_fd = OS_SOCKET_INVALID;
-	server->pool.ctx = server;
-	server->pool.obs = options->obs;
-	server->pool.on_accept = conn_on_accept;
-	server->pool.on_close = conn_on_close;
-	server->pool.skip_idle = conn_skip_idle;
+	net_stream_init(&server->stream, &rtu_tcp_proto, server, &server->conns[0].stream,
+			ARRAY_COUNT(server->conns), sizeof(server->conns[0]), options->idle_timeout_ms,
+			options->obs);
 	rng_seed(&server->rng, options->seed);
 	rtu_tcp_init_ctx(server);
 	for (u32 i = 0; i < ARRAY_COUNT(server->conns); i++)
-	{
-		server->conns[i].base.fd = OS_SOCKET_INVALID;
 		rtu_framer_init(&server->conns[i].framer);
-	}
 
-	if (net_tcp_pool_listen(&server->pool, options->bind_address, options->port) < 0)
+	if (net_stream_listen(&server->stream, options->bind_address, options->port) < 0)
 		return ELK_ERR_LISTEN;
 	rtu_tcp_log_startup(options, server->gap_ms);
 	return ELK_OK;
@@ -409,9 +249,9 @@ rtu_tcp_server_init(rtu_tcp_server_t* server, const rtu_tcp_server_options_t* op
 void
 rtu_tcp_server_close(rtu_tcp_server_t* server)
 {
-	bool was_listening = os_socket_valid(server->pool.listen_fd);
+	bool was_listening = net_stream_listening(&server->stream);
 
-	net_tcp_pool_close_all(&server->pool);
+	net_stream_close(&server->stream);
 	if (was_listening)
 		LOG_INFO("RTU-over-TCP stopped");
 }

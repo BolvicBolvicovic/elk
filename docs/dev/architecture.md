@@ -87,7 +87,7 @@ vlib/           git submodule: the vlib toolchain (arena allocator, test framewo
 | `src/util` | `rng`, `log`, `arena_impl` | reproducible dice, logging (stderr by default, or a host sink via `log_set_sink`; level via `log_set_level`) |
 | `src/device` | `device`, `machine`, `action`, `expr`, `behaviour`, `encode`, `fault`, `remote.h` | the device model and compiled machine runtime; knows nothing about Modbus framing, TCP or Scheme. `remote.h` is the only thing it knows about remotes: `remote_ops_t`, four callbacks (`write`, `read`, `ok`, `age_ms`) that point actions and machines call through `device_t.remote_ops`, and `remote_dest_t`, where a reply goes (a point or a stable `val_t*` of an action or machine variable). It includes no client |
 | `src/modbus` | `mbap`, `pdu`, `rtu`, `ascii`, `bytes.h` | TCP MBAP, RTU CRC/frame codec, ASCII hex/LRC codec and delimiter scan, function codes, exceptions; knows nothing about sockets or Scheme |
-| `src/net` | `tcp_server`, `net_tls`/`net_tls_stub`, `net_tcp_pool`, `rtu_server`, `ascii_server`, `ascii_tcp_server`, `rtu_tcp_server`, `udp_server`, `ascii_udp_server`, `rtu_udp_server`, `net_udp`, `rtu_framer`, `net_common` | TCP sockets, optional TLS for MBAP/TCP (OpenSSL wrapper or no-TLS stub), shared TCP accept/idle/wait-table connection pool, RTU byte stream, ASCII byte stream, ASCII-over-TCP, RTU-over-TCP, shared RTU rx/framing, `poll` loops, delayed sending, shared dispatch/helpers |
+| `src/net` | `tcp_server`, `net_tls`/`net_tls_stub`, `net_tcp_pool`, `net_tcp_stream`/`net_proto`, `rtu_server`, `ascii_server`, `ascii_tcp_server`, `rtu_tcp_server`, `udp_server`, `ascii_udp_server`, `rtu_udp_server`, `net_udp`, `rtu_framer`, `net_common` | TCP sockets, optional TLS for MBAP/TCP (OpenSSL wrapper or no-TLS stub), shared TCP accept/idle/wait-table connection pool, RTU byte stream, ASCII byte stream, ASCII-over-TCP, RTU-over-TCP, shared RTU rx/framing, `poll` loops, delayed sending, shared dispatch/helpers |
 | `src/webui` | `webui`, `index.html`, `style.css`, `logo.html`, `js/*.js` | the web page served on `/` of the HTTP endpoint (a vanilla-JS client of `/api/`): the markup in `index.html`, the stylesheet and one file per JavaScript module, merged and minified by `tools/webui_bundle.sh` and turned into a C array by a Makefile rule (`sh`, `awk` and `od`, no other tools) in the gitignored `page_data.h` (see [Web UI sources](webui.md)); knows nothing of the other modules |
 | `src/config` | `form`, `config_device`, `config_machine`, `config_fault`, `config` | s7 reading, option checking, error messages |
 | `src/server` | `server` (with the transport enum `elk_mode_t` and the limits and option defaults), `server_config` | transport-independent facade: `server_options_t`/`server_t` (`init/step/stop/close/serve/run`), PTY/serial open and baud auto-detect, TLS validation (`server_check_tls`); `server_config` is the only file that reads `config_t` |
@@ -304,6 +304,17 @@ carries Modbus RTU frames instead of MBAP. It reuses `net/rtu_framer` for shared
 t1.5 discard is not enforced on RTU-over-TCP because TCP read() boundaries do not reflect UART
 character timing. This is an explicit separate transport selected by `(server (mode rtu-tcp))`; it does not alter
 TCP MBAP behavior or RTU byte-stream behavior.
+
+It is the first mode split into a medium and a protocol adapter. `net/net_tcp_stream` (the
+medium, on `net_tcp_pool`) owns accept, close, the idle sweep, the wait table, `recv` and sending
+the queued reply, and knows no protocol. The adapter is a const `net_proto_t` (`net/net_proto.h`,
+no `modbus/` include): `open/close` per connection, `rx_room/feed/eof` for incoming bytes,
+`deadline/tick` for timers (the RTU inter-frame gap, a finished gateway forward) driven by the
+medium's clock and wait, `busy` (a reply is queued or a request is upstream: nothing new is read,
+no idle close), `reply/reply_sent` (the adapter keeps the reply buffer, the medium writes it when
+due) and `close_requested` (disconnect fault). The adapter's connection struct starts with a
+`net_stream_conn_t`; `rtu_tcp_server_t` composes the medium with the RTU adapter in
+`rtu_tcp_server.c`. The other TCP modes still run their own loops until they are ported.
 
 ### UDP (`net/udp_server.c`, `net/net_udp.c`)
 
