@@ -6,7 +6,6 @@
 #include "net/net_obs.h"
 #include "elk.h"
 #include "net/net_bind.h"
-#include "net/net_obs_modbus.h"
 #include "os/os_time.h"
 #include "util/log.h"
 #include "webui/webui.h"
@@ -23,13 +22,10 @@ const u32 NET_OBS_LATENCY_MS[NET_OBS_LATENCY_BUCKETS] = {
 };
 
 s32
-net_obs_init(net_obs_t* obs, const char* transport, device_t** devices, u32 device_count,
-	     const char* http_bind, u16 http_port)
+net_obs_init(net_obs_t* obs, const char* transport, const char* http_bind, u16 http_port)
 {
 	memset(obs, 0, sizeof(*obs));
 	obs->transport    = transport;
-	obs->devices      = devices;
-	obs->device_count = MIN(device_count, (u32)NET_OBS_MAX_DEVICES);
 	obs->start_unix_s = (u64)time(NULL);
 	obs->http.listen_fd = OS_SOCKET_INVALID;
 	for (u32 i = 0; i < NET_OBS_HTTP_CONNS; i++)
@@ -87,111 +83,25 @@ net_obs_close(net_obs_t* obs)
 	obs->ready = false;
 }
 
-static inline s32
-device_index(const net_obs_t* obs, const device_t* dev)
-{
-	for (u32 i = 0; dev && i < obs->device_count; i++)
-	{
-		if (obs->devices[i] == dev)
-			return (s32)i;
-	}
-	return -1;
-}
-
 void
-net_obs_request(net_obs_t* obs, const char* peer, const device_t* dev, u8 unit, u8 fc,
-		const u8* resp, u32 resp_len, const fault_decision_t* decision)
+net_obs_count_request(net_obs_t* obs, bool answered, u32 latency_ms)
 {
-	static const fault_decision_t	none = { 0 };
-	const fault_decision_t*		d = decision ? decision : &none;
-	bool				fired[FAULT_KIND_COUNT] = {
-		[FAULT_DELAY]             = d->delay_ms > 0,
-		[FAULT_DROP]              = d->drop,
-		[FAULT_EXCEPTION]         = d->exception_code != 0,
-		[FAULT_CORRUPT]           = d->corrupt != FAULT_CORRUPT_NONE,
-		[FAULT_DISCONNECT]        = d->disconnect,
-		[FAULT_RESTART]           = d->restart,
-		[FAULT_SENSOR_DISCONNECT] = d->sensor_disconnect,
-	};
-	net_result_t			result;
-	u8				code = 0;
+	struct net_metrics_t* m;
 
-	if (d->drop || d->disconnect)
-		result = NET_RESULT_DROPPED;
-	else if (resp_len == 0)
-		result = NET_RESULT_NONE;
-	else if (resp[0] & 0x80)
-	{
-		result = NET_RESULT_EXCEPTION;
-		code   = resp_len > 1 ? resp[1] : 0;
-	}
-	else
-		result = NET_RESULT_OK;
-
-	if (obs)
-	{
-		struct net_metrics_t* m = &obs->metrics;
-
-		m->requests++;
-		if (result == NET_RESULT_OK || result == NET_RESULT_EXCEPTION)
-		{
-			u32 b = 0;
-
-			while (b < NET_OBS_LATENCY_BUCKETS && d->delay_ms > NET_OBS_LATENCY_MS[b])
-				b++;
-			if (b < NET_OBS_LATENCY_BUCKETS)
-				m->latency_bucket[b]++;
-			m->latency_count++;
-			m->latency_sum_ms += d->delay_ms;
-		}
-		net_obs_modbus_record(&obs->modbus, device_index(obs, dev), fc, result, code, fired,
-				      d->custom_fired != 0);
-	}
-
-	if (!obs || !log_enabled(LOG_LEVEL_DEBUG))
+	if (!obs)
 		return;
+	m = &obs->metrics;
+	m->requests++;
+	if (answered)
 	{
-		const char*	transport = obs->transport ? obs->transport : "modbus";
-		char		faults[128] = "";
-		char		text_faults[128] = "";
-		char		peer_json[96] = "";
-		char		fields[512];
-		u32		fl = 0;
-		u32		tl = 0;
+		u32 b = 0;
 
-		for (u32 k = 0; k < FAULT_KIND_COUNT; k++)
-		{
-			if (!fired[k])
-				continue;
-			fl += (u32)snprintf(faults + fl, sizeof(faults) - fl, "%s\"%s\"",
-					    fl ? "," : "", fault_kind_name((fault_kind_t)k));
-			tl += (u32)snprintf(text_faults + tl, sizeof(text_faults) - tl, "%s%s",
-					    tl ? "," : " (fault: ", fault_kind_name((fault_kind_t)k));
-		}
-		if (d->custom_fired != 0)
-		{
-			snprintf(faults + fl, sizeof(faults) - fl, "%s\"custom\"", fl ? "," : "");
-			tl += (u32)snprintf(text_faults + tl, sizeof(text_faults) - tl, "%scustom",
-					    tl ? "," : " (fault: ");
-		}
-		if (tl)
-			snprintf(text_faults + tl, sizeof(text_faults) - tl, ")");
-		if (peer)
-			log_json_escape(peer_json, sizeof(peer_json), peer);
-		snprintf(fields, sizeof(fields),
-			 "\"event\":\"request\",\"transport\":\"%s\"%s%s%s,\"unit\":%u,\"fc\":%u,"
-			 "\"result\":\"%s\",\"exception\":%u,\"latency_ms\":%u,\"faults\":[%s]",
-			 transport, peer ? ",\"peer\":\"" : "", peer ? peer_json : "", peer ? "\"" : "",
-			 unit, fc, NET_RESULT_NAMES[result], code, d->delay_ms, faults);
-		{
-			char code_text[8] = "";
-
-			if (result == NET_RESULT_EXCEPTION)
-				snprintf(code_text, sizeof(code_text), " 0x%02X", code);
-			log_write_fields(LOG_LEVEL_DEBUG, fields, "%s%s%s unit=%u fc=0x%02X -> %s%s%s",
-					 transport, peer ? " " : "", peer ? peer : "", unit, fc,
-					 NET_RESULT_NAMES[result], code_text, text_faults);
-		}
+		while (b < NET_OBS_LATENCY_BUCKETS && latency_ms > NET_OBS_LATENCY_MS[b])
+			b++;
+		if (b < NET_OBS_LATENCY_BUCKETS)
+			m->latency_bucket[b]++;
+		m->latency_count++;
+		m->latency_sum_ms += latency_ms;
 	}
 }
 
@@ -270,7 +180,8 @@ net_obs_render_metrics(const net_obs_t* obs, char* out, u32 size)
 			      "# TYPE elk_start_time_seconds gauge\nelk_start_time_seconds %llu\n",
 	    (unsigned long long)obs->start_unix_s);
 
-	net_obs_modbus_render_requests(&obs->modbus, out, size, &used);
+	if (obs->section.render_head)
+		obs->section.render_head(obs->section.user, out, size, &used);
 	net_obs_put(out, size, &used, "# HELP elk_frames_rejected_total Frames rejected before reaching a "
 			      "device (malformed, bad checksum, oversized).\n"
 			      "# TYPE elk_frames_rejected_total counter\nelk_frames_rejected_total %llu\n",
@@ -304,7 +215,8 @@ net_obs_render_metrics(const net_obs_t* obs, char* out, u32 size)
 				      "elk_control_requests_total{result=\"error\"} %llu\n",
 		    (unsigned long long)m->control_requests[0], (unsigned long long)m->control_requests[1]);
 
-	net_obs_modbus_render_devices(&obs->modbus, obs->devices, obs->device_count, out, size, &used);
+	if (obs->section.render_tail)
+		obs->section.render_tail(obs->section.user, out, size, &used);
 
 	if (obs->wait_hook.remotes)
 	{

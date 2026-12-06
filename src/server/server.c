@@ -43,15 +43,17 @@ server_open(server_t* server, const server_options_t* options)
 	server->fd       = -1;
 	server->slave_fd = -1;
 	/* The endpoint opens first so a port clash fails start-up like a transport listener. */
-	if (net_obs_init(&server->obs, elk_mode_name(options->mode), options->devices,
-			 options->device_count, options->http_bind_address, options->http_port) != 0)
+	if (net_obs_init(&server->obs, elk_mode_name(options->mode), options->http_bind_address,
+			 options->http_port) != 0)
 	{
 		net_obs_close(&server->obs);
 		return ELK_ERR_LISTEN;
 	}
+	net_obs_modbus_attach(&server->obs, &server->modbus, options->devices, options->device_count);
 	if ((options->http_control || options->http_ui) && options->http_bind_address)
 	{
 		server->control.obs      = &server->obs;
+		server->control.modbus   = &server->modbus;
 		server->control.tcp_like = mode_is(options->mode, MODE_TCP);
 		server->control.mbap     = mode_is(options->mode, MODE_MBAP);
 		server->obs.control.handler = proto_control_handle;

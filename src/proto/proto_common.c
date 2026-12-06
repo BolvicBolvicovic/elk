@@ -7,7 +7,7 @@
 #include "modbus/mbap.h"
 #include "modbus/pdu.h"
 #include "net/net_obs.h"
-#include "net/net_obs_modbus.h"
+#include "proto/proto_obs.h"
 #include "util/log.h"
 #include <stddef.h>
 #include <string.h>

@@ -9,9 +9,7 @@
 #ifndef NET_OBS_H
 #define NET_OBS_H
 
-#include "modbus/pdu.h" // IWYU pragma: keep
 #include "net/net_close.h"
-#include "net/net_obs_modbus.h"
 #include "os/os_mutex.h"
 #include "os/os_socket.h"
 #include "os/os_wait.h"
@@ -76,6 +74,16 @@ enum net_frame_dir_t
 	NET_FRAME_RECEIVED,
 	NET_FRAME_SENT,
 };
+
+/**
+ * @brief Renders the lines of a protocol section into the `/metrics` text with net_obs_put().
+ *
+ * @param section The `user` pointer of the section.
+ * @param out Output buffer of the whole text.
+ * @param size Size of @p out.
+ * @param used Bytes of @p out used so far; advanced.
+ */
+typedef void (*net_section_fn)(const void* section, char* out, u32 size, u32* used);
 
 /**
  * @brief Serves one `/api/` request for the host; the HTTP plumbing (Host and Origin checks, body
@@ -155,8 +163,6 @@ struct net_wait_hook_t
 struct net_obs_t
 {
 	const char*	transport;	/**< mode name for logs and metrics, e.g. "tcp" */
-	device_t**	devices;	/**< borrowed; metrics are kept per index */
-	u32		device_count;
 	u64		start_unix_s;	/**< wall-clock start, for elk_start_time_seconds */
 	_Atomic bool	ready;		/**< serving; false before start and once stopping (stop may come from another thread) */
 	os_mutex_t*	lock;		/**< context lock, released around the wait in net_poll(); NULL = none */
@@ -180,8 +186,13 @@ struct net_obs_t
 		u64	control_requests[2];	/**< runtime control requests: [0] ok, [1] error */
 	} metrics;
 
-	/** @brief Modbus section: counters by function code, outcome and device. */
-	net_obs_modbus_t	modbus;
+	/** @brief Protocol section: counters of the protocol on top, opaque to this layer. */
+	struct net_section_t
+	{
+		void*	user;		/**< passed to the render hooks; NULL = only the neutral metrics */
+		net_section_fn	render_head;	/**< appends its lines after `elk_start_time_seconds`, or NULL */
+		net_section_fn	render_tail;	/**< appends its lines after the control request counters, or NULL */
+	} section;
 
 	/** @brief Runtime control endpoint state. */
 	struct net_control_t
@@ -223,14 +234,11 @@ struct net_obs_t
  *
  * @param obs Observability state to initialize.
  * @param transport Mode name used in logs and metrics; borrowed.
- * @param devices Served devices; borrowed.
- * @param device_count Number of devices, at most NET_OBS_MAX_DEVICES.
  * @param http_bind IPv4 or IPv6 literal for the endpoint, or NULL for no endpoint.
  * @param http_port Endpoint TCP port.
  * @return 0, or -1 if the endpoint could not listen (after a WARN).
  */
-s32	net_obs_init(net_obs_t* obs, const char* transport, device_t** devices, u32 device_count,
-		     const char* http_bind, u16 http_port);
+s32	net_obs_init(net_obs_t* obs, const char* transport, const char* http_bind, u16 http_port);
 
 /**
  * @brief Checks a comma-separated Host name list for `http_allowed_hosts`.
@@ -244,19 +252,13 @@ bool	net_obs_hosts_valid(const char* list);
 void	net_obs_close(net_obs_t* obs);
 
 /**
- * @brief Records one decoded request and logs it at DEBUG (text or JSON).
+ * @brief Counts one decoded request in the neutral counters.
  *
- * @param obs Observability state; NULL records and logs nothing.
- * @param peer Client description for logs, or NULL for a byte stream.
- * @param dev Addressed device, or NULL (unknown unit, broadcast).
- * @param unit Unit id from the frame.
- * @param fc Function code from the request.
- * @param resp Response PDU (only read when @p resp_len > 0).
- * @param resp_len Response PDU length; 0 = no response.
- * @param decision Fault decision for the response, or NULL for none.
+ * @param obs Observability state; NULL is ignored.
+ * @param answered True if a response was produced (counts its latency).
+ * @param latency_ms Scheduled response delay, in milliseconds (only used when @p answered).
  */
-void	net_obs_request(net_obs_t* obs, const char* peer, const device_t* dev, u8 unit, u8 fc,
-			const u8* resp, u32 resp_len, const fault_decision_t* decision);
+void	net_obs_count_request(net_obs_t* obs, bool answered, u32 latency_ms);
 
 /**
  * @brief Shows a frame to the frame hook of @p obs, which may rewrite it in place.
