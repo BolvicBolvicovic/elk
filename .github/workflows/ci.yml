@@ -5,7 +5,10 @@ on:
   # CI validates their contents; the Markdown pages are in scope because the docs job
   # builds them into the site (broken links fail it). Within a run, the changes job skips the build and test jobs
   # when C files changed only in comments, or only packaging files changed.
+  # Pushes run CI only on main: a branch is checked through its pull request, so a push to a PR
+  # branch starts one run, not two. Draft pull requests run nothing until marked ready.
   push:
+    branches: [main]
     paths:
       - 'src/**'
       - 'include/**'
@@ -33,6 +36,7 @@ on:
       - 'website/**'
       - '.github/workflows/ci.yml'
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - 'src/**'
       - 'include/**'
@@ -64,12 +68,18 @@ on:
 permissions:
   contents: read
 
+# A new push to a pull request cancels the run it replaces; runs on main are never cancelled.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 env:
   # The prod, no-TLS and dev jobs use the Makefile's clang + ccache + mold defaults.
   CCACHE_DIR: .ccache
 
 jobs:
   changes:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
