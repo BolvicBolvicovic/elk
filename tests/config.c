@@ -3122,6 +3122,23 @@ TEST(ConfigCustomFaultDoRunsWhenFired)
 	ASSERT_EQ(resp[5], 20);
 }
 
+TEST(ConfigCustomFaultDoSeesRampsAtTheRequestTime)
+{
+	config_t	config = load_ok(CUSTOM_DEV
+		" (input 5 (ramp (from 0) (to 100) (step 1) (every-ms 1000)))"
+		" (fault (kind custom) (name \"copy\") (function-codes 3) (do (set! (holding 0) (input 5)))))");
+	device_t*	dev = config.devices[0];
+	rng_t		rng;
+	u8		req[5] = { 3, 0, 0, 0, 1 };
+	u8		resp[MODBUS_MAX_PDU];
+	fault_decision_t decision;
+
+	rng_seed(&rng, 1);
+	ASSERT_EQ(modbus_handle_request(dev, &rng, dev->start_ms + 7000, req, sizeof(req), resp, &decision), 4);
+	ASSERT_EQ(decision.custom_fired, 1);
+	ASSERT_EQ(resp[3], 7);
+}
+
 TEST(ConfigCustomFaultElseRunsWhenNotFired)
 {
 	config_t	config = load_ok(CUSTOM_DEV
