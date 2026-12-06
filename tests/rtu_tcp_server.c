@@ -162,7 +162,9 @@ TEST(RtuOverTcpIncompleteFc16SplitIsAnswered)
 		for (u32 i = 0; i < 8; i++)
 			put_be16(pdu + 6 + i * 2, (u16)(0x6000 + i));
 
-		server_start("(baud 9600)",
+		/* 600 baud: t3.5 is about 65 ms, so the 90 ms pause crosses one gap and stays inside
+		 * the one extra gap window kept for an incomplete frame, even with coarse sleeps. */
+		server_start("(baud 600)",
 			     "(device (unit-id 1) (holding 0 (count 16) (static 0)))\n");
 		fd = connect_port(100, 2000);
 		DEFER(ts_defer_close_fd, &fd);
@@ -170,7 +172,7 @@ TEST(RtuOverTcpIncompleteFc16SplitIsAnswered)
 		flen = modbus_rtu_encode(frame, 1, pdu, sizeof(pdu));
 		ASSERT(flen > split_after);
 		ASSERT_EQ(ts_send_socket(fd, frame, split_after));
-		usleep(6000);
+		usleep(90000);
 		ASSERT_EQ(ts_send_socket(fd, frame + split_after, flen - split_after));
 		ASSERT_EQ(recv_rtu_resp(fd, &addr, resp, &plen, 2000));
 		ASSERT_EQ(ts_listener_stop(&g_fx));
@@ -188,7 +190,8 @@ TEST(RtuOverTcpIncompleteFc08SplitAnswered)
 	u8 addr = 0;
 	int fd;
 
-	server_start("", "(device (unit-id 1) (holding 0 (static 0)))\n");
+	/* A 100 ms gap keeps the 6 ms pause inside one frame, even with coarse sleeps. */
+	server_start("(frame-gap-ms 100)", "(device (unit-id 1) (holding 0 (static 0)))\n");
 	fd = connect_port(100, 2000);
 	DEFER(ts_defer_close_fd, &fd);
 	ASSERT(fd >= 0);
