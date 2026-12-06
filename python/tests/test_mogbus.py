@@ -551,6 +551,9 @@ class ConfigTest(unittest.TestCase):
             self.assertEqual(caught.exception.status, mogbus.Status.SERIAL)
 
     @unittest.skipUnless(hasattr(os, "openpty"), "needs a PTY")
+    @unittest.skipUnless(sys.platform.startswith("linux"),
+                         "the server waits for the reply to drain before releasing RTS, and a macOS/BSD PTY "
+                         "keeps it queued until the master reads, which this test does only inside the callback")
     def test_rs485_rts_callback_brackets_the_reply(self):
         import fcntl
         master, slave = os.openpty()

@@ -35,9 +35,12 @@ if [ -f "$root_prefix/bin/mogbus" ]; then
 	"$root_prefix/bin/mogbus" --check "$root_prefix/share/mogbus/profiles/minimal.scm"
 fi
 
-# The sysroot makes pkg-config prepend the temporary DESTDIR to every -I and -L path.
-export PKG_CONFIG_PATH=$root_prefix/lib/pkgconfig
-export PKG_CONFIG_SYSROOT_DIR=$dest
+# The installed mogbus.pc names the final prefix; a copy with the prefix moved into the temporary
+# DESTDIR makes its -I and -L paths real. (PKG_CONFIG_SYSROOT_DIR would also rewrite the -L of
+# OpenSSL's Libs, which live outside the DESTDIR, for example under Homebrew.)
+mkdir "$work/pc"
+sed -e "s|^prefix=.*|prefix=$root_prefix|" -e "s|^libdir=.*|libdir=$root_prefix/lib|" -e "s|^includedir=.*|includedir=$root_prefix/include|" "$root_prefix/lib/pkgconfig/mogbus.pc" > "$work/pc/mogbus.pc"
+export PKG_CONFIG_PATH=$work/pc${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}
 header_version=$(awk '/^#define MOGBUS_VERSION_(MAJOR|MINOR|PATCH)/ { v = v (v ? "." : "") $3 } END { print v }' include/mogbus.h)
 [ "$(pkg-config --modversion mogbus)" = "$header_version" ] ||
 	{ echo "check_install: mogbus.pc has version $(pkg-config --modversion mogbus), not $header_version" >&2; exit 1; }
