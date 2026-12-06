@@ -6,7 +6,7 @@
 #define RTU_TCP_SERVER_H
 
 #include "net/net_common.h"
-#include "net/net_tcp_pool.h"
+#include "net/net_tcp_stream.h"
 #include "net/rtu_framer.h"
 #include "os/os_console.h"
 #include "util/rng.h"
@@ -48,23 +48,23 @@ struct rtu_tcp_server_options_t
 	net_obs_t*	obs;		/**< metrics, request logs, HTTP endpoint; NULL = none */
 };
 
-/** @brief One RTU-over-TCP client: its connection and framer. */
+/** @brief One RTU-over-TCP client: the medium's connection and the RTU framer (adapter state). */
 struct rtu_tcp_conn_t
 {
-	net_tcp_conn_t	base;
-	rtu_framer_t	framer;
-	bool		read_closed;
+	net_stream_conn_t	stream;
+	rtu_framer_t		framer;
 };
 
 /**
- * @brief All state of one RTU-over-TCP server; the caller owns the storage and keeps it at a
+ * @brief All state of one RTU-over-TCP server: the TCP stream medium plus the RTU adapter
+ *        (its ops are in rtu_tcp_server.c, `actx` is this struct); the caller owns the storage and keeps it at a
  *        stable address between init and close.
  */
 struct rtu_tcp_server_t
 {
 	rtu_tcp_server_options_t	options;
 	rtu_framer_ctx_t		ctx;
-	net_tcp_pool_t			pool;
+	net_stream_t			stream;
 	u32				gap_ms;
 	rng_t				rng;
 	rtu_tcp_conn_t			conns[RTU_TCP_MAX_CONNECTIONS];
