@@ -51,13 +51,15 @@ server_open(server_t* server, const server_options_t* options)
 	}
 	if ((options->http_control || options->http_ui) && options->http_bind_address)
 	{
-		server->obs.control.enabled  = true;
-		server->obs.control.ui       = options->http_ui;
+		server->control.obs      = &server->obs;
+		server->control.tcp_like = mode_is(options->mode, MODE_TCP);
+		server->control.mbap     = mode_is(options->mode, MODE_MBAP);
+		server->obs.control.handler = proto_control_handle;
+		server->obs.control.user    = &server->control;
+		server->obs.control.ui      = options->http_ui;
 		if (options->http_allowed_hosts)
 			snprintf(server->obs.control.allowed_hosts, sizeof(server->obs.control.allowed_hosts), "%s",
 				 options->http_allowed_hosts);
-		server->obs.control.tcp_like = mode_is(options->mode, MODE_TCP);
-		server->obs.control.mbap     = mode_is(options->mode, MODE_MBAP);
 		LOG_WARN("HTTP control API enabled on %s:%u: anyone who can reach this port can change "
 			 "device state and faults", options->http_bind_address, options->http_port);
 	}

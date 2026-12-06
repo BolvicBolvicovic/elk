@@ -3,7 +3,7 @@
  * @brief Runtime control API: routing, a small JSON reader and writer, and the device and
  *        fault operations behind `/api/`.
  */
-#include "net/net_control.h"
+#include "proto/proto_control.h"
 #include "net/net_bind.h"
 #include "net/net_obs_modbus.h"
 #include "os/os_time.h"
@@ -509,7 +509,7 @@ list_faults(const device_t* dev, char* out, u32 cap)
 }
 
 static u32
-put_fault(net_obs_t* obs, device_t* dev, fault_kind_t kind, const body_t* b, char* out, u32 cap,
+put_fault(const proto_control_t* ctl, device_t* dev, fault_kind_t kind, const body_t* b, char* out, u32 cap,
 	  int* status)
 {
 	fault_t		fault = { .percent = 100 };
@@ -544,7 +544,7 @@ put_fault(net_obs_t* obs, device_t* dev, fault_kind_t kind, const body_t* b, cha
 		if (fault.corrupt_mode == FAULT_CORRUPT_NONE)
 			return fail(out, cap, status, 400, "mode must be pdu, register or checksum");
 	}
-	error = fault_check(kind, &fault, obs->control.tcp_like, obs->control.mbap);
+	error = fault_check(kind, &fault, ctl->tcp_like, ctl->mbap);
 	if (error)
 		return fail(out, cap, status, 422, error);
 	fault_set_install(&dev->faults, &dev->fault_runtime, kind, &fault);
@@ -553,9 +553,11 @@ put_fault(net_obs_t* obs, device_t* dev, fault_kind_t kind, const body_t* b, cha
 }
 
 u32
-net_control_handle(net_obs_t* obs, const char* method, const char* path, const char* query,
-		   const char* body, char* out, u32 cap, int* status)
+proto_control_handle(void* user, const char* method, const char* path, const char* query,
+		     const char* body, char* out, u32 cap, int* status)
 {
+	const proto_control_t*	ctl = user;
+	net_obs_t*		obs = ctl->obs;
 	static body_t	parsed;		/* ~4 KB: kept off the stack; the server is single-threaded */
 	const char*	seg[7];
 	u32		seg_len[7];
@@ -761,7 +763,7 @@ net_control_handle(net_obs_t* obs, const char* method, const char* path, const c
 		error = parse_body(body, &parsed);
 		if (error)
 			return fail(out, cap, status, 400, error);
-		return put_fault(obs, dev, kind, &parsed, out, cap, status);
+		return put_fault(ctl, dev, kind, &parsed, out, cap, status);
 	}
 
 	for (u32 s = 0; s < SPACE_COUNT; s++)

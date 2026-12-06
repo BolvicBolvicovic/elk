@@ -78,6 +78,23 @@ enum net_frame_dir_t
 };
 
 /**
+ * @brief Serves one `/api/` request for the host; the HTTP plumbing (Host and Origin checks, body
+ *        limits, counters) stays in net_obs.
+ *
+ * @param user The `user` pointer stored next to the handler.
+ * @param method HTTP method, e.g. "GET".
+ * @param path Path without the query, starting with `/api/`.
+ * @param query Text after `?` (without it), or "".
+ * @param body NUL-terminated request body, or "".
+ * @param out Receives the JSON response body (NUL-terminated).
+ * @param cap Size of @p out.
+ * @param status Receives the HTTP status code.
+ * @return Length of the JSON written to @p out.
+ */
+typedef u32 (*net_control_fn)(void* user, const char* method, const char* path, const char* query,
+			      const char* body, char* out, u32 cap, int* status);
+
+/**
  * @brief Frame hook: sees one transport frame and may rewrite it in place.
  *
  * `data` holds `len` bytes and has room for `capacity`. Returns the new length (0 drops the
@@ -169,9 +186,8 @@ struct net_obs_t
 	/** @brief Runtime control endpoint state. */
 	struct net_control_t
 	{
-		bool	enabled;	/**< `/api/` answers; set by the server after net_obs_init() */
-		bool	tcp_like;	/**< transport has connections: the disconnect fault is valid */
-		bool	mbap;		/**< transport frames have no checksum: corrupt checksum is invalid */
+		net_control_fn handler;	/**< serves `/api/`, or NULL: `/api/` answers 404; set by the host after net_obs_init() */
+		void*	user;		/**< first argument of `handler` */
 		bool	ui;		/**< `GET /` serves the web page; set after net_obs_init() */
 		/** HTTP bind address (the Host check accepts it unless it is a wildcard). */
 		char	bind[NET_OBS_HOST_MAX];

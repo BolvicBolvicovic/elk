@@ -5,6 +5,7 @@
 #include "modbus/pdu.h"
 #include "elk.h"
 #include "net/net_obs.h"
+#include "proto/proto_control.h"
 #include "os/os_socket.h"
 #include "vlib/macros.h"
 #include <math.h>
@@ -531,11 +532,14 @@ TEST(ActionHttpListAndSetParam)
 		"(device (unit-id 1) (holding 0 (static 0) (on-read (gate))) (coil 4 (static #f) (on-write (set! self #f))))");
 	device_t*	devs[] = { dev };
 	net_obs_t	obs;
+	proto_control_t	control = { 0 };
 	const char*	body = "";
 	u16		value = 0;
 
 	net_obs_init(&obs, "tcp", devs, 1, NULL, 0);
-	obs.control.enabled = true;
+	control.obs         = &obs;
+	obs.control.handler = proto_control_handle;
+	obs.control.user    = &control;
 	ASSERT_EQ(http_do(&obs, "GET", "/api/devices/1/actions", "", &body), 200);
 	ASSERT_EQ(body,
 		  "{\"actions\":[{\"space\":\"coil\",\"address\":4,\"event\":\"write\",\"name\":\"\",\"params\":[]}," "{\"space\":\"holding\",\"address\":0,\"event\":\"read\",\"name\":\"gate\",\"params\":[" "{\"name\":\"on\",\"type\":\"bool\",\"value\":1},{\"name\":\"level\",\"type\":\"number\",\"value\":1.5}]}]," "\"next\":null}");
@@ -581,6 +585,7 @@ TEST(ActionHttpListPagesWithinTheResponseLimit)
 	device_t*	dev = NULL;
 	device_t*	devs[1];
 	net_obs_t	obs;
+	proto_control_t	control = { 0 };
 	const char*	body = "";
 	u32		used = 0;
 	u32		seen = 0;
@@ -601,7 +606,9 @@ TEST(ActionHttpListPagesWithinTheResponseLimit)
 	dev = load_device(text);
 	devs[0] = dev;
 	net_obs_init(&obs, "tcp", devs, 1, NULL, 0);
-	obs.control.enabled = true;
+	control.obs         = &obs;
+	obs.control.handler = proto_control_handle;
+	obs.control.user    = &control;
 	for (;;)
 	{
 		char		path[96];

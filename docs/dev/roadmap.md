@@ -97,7 +97,7 @@ Progress: `net_proto_t` (`src/net/net_proto.h`) and the TCP medium `net_tcp_stre
 does TLS) exist and carry `rtu-tcp`, `ascii-tcp` and `tcp` (the MBAP adapter); the datagram
 medium `net_udp_dgram` (`net_dgram_proto_t`) carries `udp`, `rtu-udp` and `ascii-udp`; the
 byte-stream medium `net_serial_stream` (serial line, PTY or fd, with the RS-485 RTS turnaround)
-carries `rtu` and `ascii`; the eight adapters and their shared helpers (`proto_common`, `rtu_framer`) now live in `src/proto` (`server -> proto -> net`, checked by `tools/check_deps.sh`). What remains is the Modbus section of `net_obs` and the Modbus-aware control API (still in `src/net`), then the check that `src/net` includes no `modbus/`.
+carries `rtu` and `ascii`; the eight adapters and their shared helpers (`proto_common`, `rtu_framer`) now live in `src/proto` (`server -> proto -> net`, checked by `tools/check_deps.sh`). The Modbus-aware control API is in `src/proto` (`proto_control`, reached through the `net_obs_t.control.handler` hook). What remains is the Modbus section of `net_obs`, then the check that `src/net` includes no `modbus/`.
 
 1. Split `src/net` into links (TCP listener and pool, UDP, serial/PTY/fd, TLS) that move bytes and
    report peers, and protocol adapters (Modbus TCP/MBAP, RTU, ASCII) that frame bytes and call the
@@ -110,12 +110,11 @@ carries `rtu` and `ascii`; the eight adapters and their shared helpers (`proto_c
    adapter; `net_obs` keeps protocol-neutral counters (connections, frames, bytes, errors) plus a
    per-protocol section. Done so far: the Modbus counters and their `/metrics` lines are a separate
    section (`net_obs_t.modbus`, `net/net_obs_modbus.{h,c}`). Left: frame and byte counters, moving
-   the section into the Modbus adapter (with step 5) and the Modbus tables of the HTTP control API.
+   the section into the Modbus adapter (with step 5). The Modbus tables of the HTTP control API are in `src/proto/proto_control.c`.
 4. Move link faults to the endpoint boundary (see the design rules).
 5. Invert the layering to `server -> protocol adapters -> net (links)`. Done: the adapters are in
    `src/proto` and `src/net` must not include `proto/`. Left: teach `tools/check_deps.sh` that
-   `src/net` must not include `modbus/`, once the Modbus section of `net_obs` and the control API
-   have moved out. The `net_` prefix of the functions in `proto_common` is kept for now.
+   `src/net` must not include `modbus/`, once the Modbus section of `net_obs` has moved out. The `net_` prefix of the functions in `proto_common` is kept for now.
 
 Phase B, prove it:
 

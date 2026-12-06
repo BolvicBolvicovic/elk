@@ -6,7 +6,6 @@
 #include "net/net_obs.h"
 #include "elk.h"
 #include "net/net_bind.h"
-#include "net/net_control.h"
 #include "net/net_obs_modbus.h"
 #include "os/os_time.h"
 #include "util/log.h"
@@ -298,7 +297,7 @@ net_obs_render_metrics(const net_obs_t* obs, char* out, u32 size)
 			      "# TYPE elk_connections_total counter\nelk_connections_total %llu\n",
 	    m->connections_active, (unsigned long long)m->connections_total);
 
-	if (obs->control.enabled)
+	if (obs->control.handler)
 		net_obs_put(out, size, &used, "# HELP elk_control_requests_total Runtime control API requests.\n"
 				      "# TYPE elk_control_requests_total counter\n"
 				      "elk_control_requests_total{result=\"ok\"} %llu\n"
@@ -564,7 +563,7 @@ http_respond(net_obs_t* obs, struct net_http_conn_t* conn, int forced)
 	changes = strcmp(method, "GET") != 0 && !is_head;
 	api = strncmp(path, "/api/", 5) == 0;
 	ui = obs->control.ui && (strcmp(path, "/") == 0 || strcmp(path, "/index.html") == 0);
-	if (api && !obs->control.enabled)
+	if (api && !obs->control.handler)
 		code = 404, body_len = (u32)snprintf(body, cap, "not found; try /healthz, /readyz or /metrics\n");
 	else if (forced != 0 || api)
 	{
@@ -587,8 +586,8 @@ http_respond(net_obs_t* obs, struct net_http_conn_t* conn, int forced)
 		else
 		{
 			conn->in[conn->head_len + conn->body_len] = '\0';
-			body_len = net_control_handle(obs, method, path, query, conn->in + conn->head_len,
-						      body, cap, &code);
+			body_len = obs->control.handler(obs->control.user, method, path, query,
+							     conn->in + conn->head_len, body, cap, &code);
 		}
 		type = "application/json";
 		obs->metrics.control_requests[code >= 400]++;
