@@ -35,14 +35,14 @@ report.
 
 ### Precondition: transports independent of Modbus
 
-Today `src/net` is Modbus-specific end to end. The layer order is `server -> net -> modbus`, so
-transports sit on top of the protocol instead of under it:
+The transports used to be Modbus-specific end to end, with the layer order `server -> net -> modbus`, so
+transports sat on top of the protocol instead of under it (the adapters have moved to `src/proto`, the bullets below describe the original problem):
 
 - Every server file is one framing times one medium (`tcp`, `rtu`, `ascii`, `rtu-tcp`, `ascii-tcp`,
   `udp`, `rtu-udp`, `ascii-udp`), and `elk_mode_t` enumerates that product. MBAP parsing
-  (`net_mbap_respond`), the RTU framer (`rtu_framer.c`, t3.5 gaps) and ASCII scanning live inside
+  (`net_mbap_respond`), the RTU framer (`src/proto/rtu_framer.c`, t3.5 gaps) and ASCII scanning live inside
   the transports.
-- `net_common.h` includes `modbus/mbap.h` and `modbus/ascii.h`; `pending_response_t` is sized by
+- `proto/proto_common.h` includes `modbus/mbap.h` and `modbus/ascii.h`; `pending_response_t` is sized by
   `MODBUS_ASCII_MAX_FRAME`; `net_handle_pdu()` calls the PDU dispatcher and the fault decision;
   `net_find_device()` routes by Modbus unit id.
 - `net_obs` counts requests by unit and function code and knows exception codes; the HTTP control
@@ -97,7 +97,7 @@ Progress: `net_proto_t` (`src/net/net_proto.h`) and the TCP medium `net_tcp_stre
 does TLS) exist and carry `rtu-tcp`, `ascii-tcp` and `tcp` (the MBAP adapter); the datagram
 medium `net_udp_dgram` (`net_dgram_proto_t`) carries `udp`, `rtu-udp` and `ascii-udp`; the
 byte-stream medium `net_serial_stream` (serial line, PTY or fd, with the RS-485 RTS turnaround)
-carries `rtu` and `ascii`; nothing is left to port on the serial side, what remains is moving the adapters out of `src/net`.
+carries `rtu` and `ascii`; the eight adapters and their shared helpers (`proto_common`, `rtu_framer`) now live in `src/proto` (`server -> proto -> net`, checked by `tools/check_deps.sh`). What remains is the Modbus section of `net_obs` and the Modbus-aware control API (still in `src/net`), then the check that `src/net` includes no `modbus/`.
 
 1. Split `src/net` into links (TCP listener and pool, UDP, serial/PTY/fd, TLS) that move bytes and
    report peers, and protocol adapters (Modbus TCP/MBAP, RTU, ASCII) that frame bytes and call the
@@ -112,8 +112,10 @@ carries `rtu` and `ascii`; nothing is left to port on the serial side, what rema
    section (`net_obs_t.modbus`, `net/net_obs_modbus.{h,c}`). Left: frame and byte counters, moving
    the section into the Modbus adapter (with step 5) and the Modbus tables of the HTTP control API.
 4. Move link faults to the endpoint boundary (see the design rules).
-5. Invert the layering to `server -> protocol adapters -> net (links)` and teach
-   `tools/check_deps.sh` that `src/net` must not include `modbus/`.
+5. Invert the layering to `server -> protocol adapters -> net (links)`. Done: the adapters are in
+   `src/proto` and `src/net` must not include `proto/`. Left: teach `tools/check_deps.sh` that
+   `src/net` must not include `modbus/`, once the Modbus section of `net_obs` and the control API
+   have moved out. The `net_` prefix of the functions in `proto_common` is kept for now.
 
 Phase B, prove it:
 

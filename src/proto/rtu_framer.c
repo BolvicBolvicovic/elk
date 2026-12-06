@@ -2,9 +2,9 @@
  * @file
  * @brief RTU receive buffer, frame boundaries (t3.5, t1.5) and frame dispatch.
  */
-#include "net/rtu_framer.h"
+#include "proto/rtu_framer.h"
 #include "modbus/pdu.h" // IWYU pragma: keep
-#include "net/net_common.h"
+#include "proto/proto_common.h"
 #include "net/net_obs.h"
 #include "util/log.h"
 #include <string.h>

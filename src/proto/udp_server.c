@@ -3,10 +3,10 @@
  * @brief Modbus UDP server: one MBAP ADU per datagram.
  */
 #define _GNU_SOURCE
-#include "net/udp_server.h"
+#include "proto/udp_server.h"
 #include "modbus/pdu.h"
 #include "modbus/mbap.h"
-#include "net/net_common.h"
+#include "proto/proto_common.h"
 #include "net/net_obs.h"
 #include "net/net_udp.h"
 #include "net/net_udp_dgram.h"

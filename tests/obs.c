@@ -1,7 +1,7 @@
 /* Observability: request metrics, Prometheus rendering and the HTTP endpoint, driven in-process. */
 #define _GNU_SOURCE
 #include "vtest.h"
-#include "net/net_common.h"
+#include "proto/proto_common.h"
 #include "net/net_obs.h"
 #include "modbus/pdu.h"
 #include "os/os_time.h"

@@ -7,7 +7,7 @@
 #include "modbus/ascii.h"
 #include "modbus/pdu.h"
 #include "modbus/rtu.h"
-#include "net/rtu_framer.h"
+#include "proto/rtu_framer.h"
 #include "os/os_time.h"
 #include "util/rng.h"
 #include "tests/tests_utils/test_support.h"

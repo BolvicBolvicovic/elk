@@ -5,7 +5,7 @@
 #define _GNU_SOURCE
 #include "net/net_tcp_pool.h"
 #include "net/net_obs.h"
-#include "net/net_common.h"
+#include "net/net_bind.h"
 #include "os/os_time.h"
 #include "util/log.h"
 #include "vlib/macros.h"

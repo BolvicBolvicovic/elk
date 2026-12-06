@@ -3,10 +3,10 @@
  * @brief Modbus ASCII over UDP: one frame per datagram.
  */
 #define _GNU_SOURCE
-#include "net/ascii_udp_server.h"
+#include "proto/ascii_udp_server.h"
 #include "modbus/pdu.h"
 #include "modbus/ascii.h"
-#include "net/net_common.h"
+#include "proto/proto_common.h"
 #include "net/net_obs.h"
 #include "net/net_udp.h"
 #include "net/net_udp_dgram.h"

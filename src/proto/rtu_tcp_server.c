@@ -3,13 +3,13 @@
  * @brief Modbus RTU frames over TCP connections.
  */
 #define _GNU_SOURCE
-#include "net/rtu_tcp_server.h"
+#include "proto/rtu_tcp_server.h"
 #include "modbus/pdu.h"
 #include "modbus/rtu.h"
-#include "net/net_common.h"
+#include "proto/proto_common.h"
 #include "net/net_obs.h"
 #include "net/net_tcp_stream.h"
-#include "net/rtu_framer.h"
+#include "proto/rtu_framer.h"
 #include "util/log.h"
 #include "util/rng.h"
 #include "vlib/macros.h"

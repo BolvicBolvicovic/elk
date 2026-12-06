@@ -2,14 +2,16 @@
 set -eu
 
 # Enforce documented dependency direction:
-#   net -> modbus -> device -> util -> os
+#   server -> proto -> net; proto -> modbus -> device -> util -> os (the Modbus protocol adapters:
+#           tcp/rtu/ascii/udp servers, rtu_framer, proto_common, on the media in net/)
+#   net -> modbus -> util -> os (media, pools, TLS, observability; net must not include proto/)
 #   net -> webui (a static page; webui includes only util and os)
 #   config -> device -> util
-#   server -> net, config -> server (server.h only)
+#   server -> proto, net, config -> server (server.h only)
 #   client -> modbus, util, net/net_tls.h (a master over the wire; it knows no server, device or other net header)
 #   view -> device, util, os (the live register view; api -> view)
 #   decode -> modbus, util (a frame decoder; no device state, server or net)
-#   api -> client, config, decode, device, modbus, net, server, view, util
+#   api -> client, config, decode, device, modbus, net, proto, server, view, util
 #   main.c -> elk.h only (the binary is a pure client of the public API)
 #   wasm -> elk.h, device, server, os (the browser playground runtime, built by `make wasm`;
 #           device and server only for their name tables)
@@ -23,7 +25,7 @@ set -eu
 #
 # Any internal module include not explicitly allowed is rejected.
 # net->util and modbus->util are allowed as existing practical edges;
-# net->device/config and modbus->config remain forbidden.
+# net->device/config/proto and modbus->config remain forbidden.
 
 check_layer() {
 	root=$1
@@ -33,7 +35,7 @@ check_layer() {
 	[ -d "$dir" ] || return 0
 
 	bad=$(grep -rnE \
-		'^[[:space:]]*#[[:space:]]*include[[:space:]]*[<"]((\.\./)*(net|modbus|device|config|server|api|client|decode|util|os|webui|view)/[^">]+)[">]' \
+		'^[[:space:]]*#[[:space:]]*include[[:space:]]*[<"]((\.\./)*(net|proto|modbus|device|config|server|api|client|decode|util|os|webui|view)/[^">]+)[">]' \
 		"$dir" 2>/dev/null || true)
 	[ -n "$bad" ] || return 0
 
@@ -45,7 +47,7 @@ check_layer() {
 		IFS=$old_ifs
 		[ -n "$line" ] || continue
 		include=$(printf '%s\n' "$line" | sed -nE \
-			's!.*#[[:space:]]*include[[:space:]]*[<"](((\.\./)*(net|modbus|device|config|server|api|client|decode|util|os|webui|view)/[^">]+))[">].*!\1!p')
+			's!.*#[[:space:]]*include[[:space:]]*[<"](((\.\./)*(net|proto|modbus|device|config|server|api|client|decode|util|os|webui|view)/[^">]+))[">].*!\1!p')
 		target=$(printf '%s\n' "$include" | sed -E 's!^(\.\./)*!!; s!/.*!!')
 		case " $allowed " in
 		*" $target "*) ;;
@@ -88,9 +90,9 @@ check_dir_forbidden_include() {
 
 check_extra_rules() {
 	root=$1
-	# Issue 50: RTU timing/framing helpers live in rtu_framer; the TCP RTU server
+	# Issue 50: RTU timing/framing helpers live in proto/rtu_framer; the TCP RTU server
 	# is a peer of the byte-stream RTU server, not its client.
-	check_file_forbidden_include "$root/src/net/rtu_tcp_server.c" 		'^[[:space:]]*#[[:space:]]*include[[:space:]]*[<"]((\.\./)*)net/rtu_server\.h[">]' 		"rtu_tcp_server.c must not include rtu_server.h"
+	check_file_forbidden_include "$root/src/proto/rtu_tcp_server.c" 		'^[[:space:]]*#[[:space:]]*include[[:space:]]*[<"]((\.\./)*)proto/rtu_server\.h[">]' 		"rtu_tcp_server.c must not include rtu_server.h"
 	check_dir_forbidden_include "$root/src/server" \
 		'^[[:space:]]*#[[:space:]]*include[[:space:]]*[<"]((\.\./)*)config/' \
 		"only server_config.{c,h} may include config/" 'server_config.*'
@@ -137,16 +139,17 @@ check_main() {
 
 check_tree() {
 	root=$1
+	check_layer "$root" proto  "proto net modbus device util os"
 	check_layer "$root" net    "net modbus util os webui"
 	check_layer "$root" webui  "webui util os"
 	check_layer "$root" modbus "modbus device util os"
 	check_layer "$root" device "device util os"
 	check_layer "$root" config "config device server util os"
-	check_layer "$root" server "server net modbus device util config os"
+	check_layer "$root" server "server proto net modbus device util config os"
 	check_layer "$root" client "client modbus net util os"
 	check_layer "$root" view   "view device util os"
 	check_layer "$root" decode "decode modbus util os"
-	check_layer "$root" api    "api client config decode device modbus net server view util os"
+	check_layer "$root" api    "api client config decode device modbus net proto server view util os"
 	check_layer "$root" util   "util os"
 	check_layer "$root" os     "os"
 	check_layer "$root" wasm   "wasm device server os"
@@ -161,10 +164,10 @@ self_test() {
 
 	clean=$tmp/clean
 	mkdir -p "$clean/src/config" "$clean/src/device" "$clean/src/server" "$clean/src/api" \
-		 "$clean/src/modbus" "$clean/src/net" "$clean/src/util" "$clean/src/os"
+		 "$clean/src/modbus" "$clean/src/net" "$clean/src/proto" "$clean/src/util" "$clean/src/os"
 	printf '#include "server/server.h"\n' >"$clean/src/config/ok-server.c"
-	printf '#include "config/config.h"\n#include "net/net_common.h"\n' >"$clean/src/server/server_config.c"
-	printf '#include "net/net_common.h"\n' >"$clean/src/server/ok.c"
+	printf '#include "config/config.h"\n#include "proto/proto_common.h"\n' >"$clean/src/server/server_config.c"
+	printf '#include "proto/proto_common.h"\n' >"$clean/src/server/ok.c"
 	printf '#include "server/server.h"\n#include "config/config.h"\n' >"$clean/src/api/ok.c"
 	printf '#include "device/device.h"\n' >"$clean/src/config/ok.c"
 	printf '#include "util/log.h"\n'       >"$clean/src/config/ok-util.c"
@@ -177,7 +180,7 @@ self_test() {
 	printf '#include "webui/webui.h"\n'    >"$clean/src/net/ok-webui.c"
 	printf '#include "vlib/c_types.h"\n'   >"$clean/src/webui/ok.c"
 	printf '#include "util/rng.h"\n'       >"$clean/src/util/ok.c"
-	printf '#include "net/rtu_framer.h"\n' >"$clean/src/api/ok-net.c"
+	printf '#include "proto/rtu_framer.h"\n' >"$clean/src/api/ok-net.c"
 	mkdir -p "$clean/src/client"
 	printf '#include "modbus/mbap.h"\n#include "os/os_wait.h"\n#include "util/log.h"\n' >"$clean/src/client/ok.c"
 	printf '#include "net/net_tls.h"\n' >>"$clean/src/client/ok.c"
@@ -200,19 +203,19 @@ self_test() {
 	}
 
 	# Issue 36 acceptance fixtures.
-	expect_fail client-net      client "net/net_common.h"
+	expect_fail client-net      client "net/net_bind.h"
 	expect_fail net-device      net    "device/device.h"
 	expect_fail modbus-config   modbus "config/config.h"
 
-	expect_fail config-net      config "net/net_common.h"
+	expect_fail config-net      config "net/net_bind.h"
 	expect_fail config-modbus   config "modbus/pdu.h"
 	expect_fail device-config   device "config/config.h"
 	expect_fail device-modbus   device "modbus/pdu.h"
-	expect_fail device-net      device "net/net_common.h"
-	expect_fail modbus-net      modbus "net/net_common.h"
+	expect_fail device-net      device "net/net_bind.h"
+	expect_fail modbus-net      modbus "net/net_bind.h"
 	expect_fail net-config      net    "config/config.h"
 	expect_fail util-device     util   "device/device.h"
-	expect_fail util-net        util   "net/net_common.h"
+	expect_fail util-net        util   "net/net_bind.h"
 	expect_fail util-modbus     util   "modbus/pdu.h"
 	expect_fail util-config     util   "config/config.h"
 	expect_fail util-relative   util   "../modbus/rtu.h"
@@ -229,7 +232,7 @@ self_test() {
 	expect_fail device-api      device "api/x.h"
 	expect_fail config-server   config "server/server_config.h"
 	expect_fail server-config   server "config/config.h"
-	expect_fail client-net      client "net/net_common.h"
+	expect_fail client-net      client "net/net_bind.h"
 	expect_fail client-device   client "device/device.h"
 	expect_fail client-server   client "server/server.h"
 	expect_fail client-api      client "api/x.h"
@@ -245,16 +248,23 @@ self_test() {
 		fi
 	done
 	expect_fail os-util         os     "util/log.h"
-	expect_fail view-net        view   "net/net_common.h"
+	expect_fail view-net        view   "net/net_bind.h"
 	expect_fail view-server     view   "server/server.h"
 	expect_fail view-api        view   "api/x.h"
 	expect_fail device-view     device "view/view.h"
 	expect_fail net-view        net    "view/view.h"
-	expect_fail decode-net      decode "net/net_common.h"
+	expect_fail decode-net      decode "net/net_bind.h"
 	expect_fail decode-config   decode "config/config.h"
 	expect_fail decode-api      decode "api/x.h"
 	expect_fail modbus-decode   modbus "decode/decode.h"
 	expect_fail net-decode      net    "decode/decode.h"
+	expect_fail net-proto       net    "proto/proto_common.h"
+	expect_fail proto-config    proto  "config/config.h"
+	expect_fail proto-server    proto  "server/server.h"
+	expect_fail proto-api       proto  "api/x.h"
+	expect_fail modbus-proto    modbus "proto/proto_common.h"
+	expect_fail device-proto    device "proto/proto_common.h"
+	expect_fail client-proto    client "proto/proto_common.h"
 
 	mkdir -p "$tmp/main-internal/src"
 	printf '#include "elk.h"\n#include "util/log.h"\n' >"$tmp/main-internal/src/main.c"
@@ -264,8 +274,8 @@ self_test() {
 	fi
 
 	# Issue 50 acceptance fixture.
-	mkdir -p "$tmp/rtu-tcp-server-peer/src/net"
-	printf '#include "net/rtu_server.h"\n' >"$tmp/rtu-tcp-server-peer/src/net/rtu_tcp_server.c"
+	mkdir -p "$tmp/rtu-tcp-server-peer/src/proto"
+	printf '#include "proto/rtu_server.h"\n' >"$tmp/rtu-tcp-server-peer/src/proto/rtu_tcp_server.c"
 	if ( check_tree "$tmp/rtu-tcp-server-peer" ) >/dev/null 2>&1; then
 		printf 'check_deps.sh self-test: rtu-tcp-server-peer did not fail\n' >&2
 		exit 1

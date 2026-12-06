@@ -3,13 +3,13 @@
  * @brief Modbus RTU over UDP: one frame per datagram.
  */
 #define _GNU_SOURCE
-#include "net/rtu_udp_server.h"
+#include "proto/rtu_udp_server.h"
 #include "modbus/rtu.h"
-#include "net/net_common.h"
+#include "proto/proto_common.h"
 #include "net/net_obs.h"
 #include "net/net_udp.h"
 #include "net/net_udp_dgram.h"
-#include "net/rtu_framer.h"
+#include "proto/rtu_framer.h"
 #include "os/os_time.h"
 #include "util/log.h"
 #include "vlib/macros.h"

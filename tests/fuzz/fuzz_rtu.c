@@ -8,7 +8,7 @@
  */
 #include "fuzz_common.h"
 #include "modbus/rtu.h"
-#include "net/rtu_framer.h"
+#include "proto/rtu_framer.h"
 
 static void
 fuzz_codec(const u8* data, u32 len)

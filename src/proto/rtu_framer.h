@@ -6,7 +6,7 @@
 #define RTU_FRAMER_H
 
 #include "modbus/rtu.h"
-#include "net/net_common.h"
+#include "proto/proto_common.h"
 #include "vlib/c_types.h"
 #include <stdbool.h>
 

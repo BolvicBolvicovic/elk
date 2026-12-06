@@ -6,7 +6,7 @@
 #define ASCII_SERVER_H
 
 #include "modbus/ascii.h"
-#include "net/net_common.h"
+#include "proto/proto_common.h"
 #include "net/net_serial_stream.h"
 #include "os/os_console.h"
 #include "util/rng.h"

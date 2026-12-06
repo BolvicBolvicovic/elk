@@ -5,7 +5,7 @@
 #include "device/device.h"
 #include "device/fault.h"
 #include "modbus/pdu.h"
-#include "net/net_common.h"
+#include "proto/proto_common.h"
 #include "net/net_obs.h"
 #include "util/log.h"
 #include "util/rng.h"

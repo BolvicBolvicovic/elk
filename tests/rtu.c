@@ -2,7 +2,7 @@
 #include "tests/tests_utils/test_support.h"
 #include "modbus/rtu.h"
 #include "modbus/pdu.h"
-#include "net/rtu_framer.h"
+#include "proto/rtu_framer.h"
 #include <string.h>
 #include "vlib/macros.h"
 
