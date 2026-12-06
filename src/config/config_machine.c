@@ -19,6 +19,7 @@ typedef struct top_list_t top_list_t;
 typedef struct compile_t compile_t;
 typedef struct action_def_t action_def_t;
 typedef struct action_pending_t action_pending_t;
+typedef struct fault_pending_t fault_pending_t;
 typedef enum operand_rule_t operand_rule_t;
 typedef enum result_rule_t result_rule_t;
 typedef struct expr_form_t expr_form_t;
@@ -78,6 +79,14 @@ struct action_pending_t
 	s7_pointer	body;	/**< the items after on-read/on-write */
 };
 
+/** @brief A (fault (kind custom) ...) of the current device, compiled at its end. */
+struct fault_pending_t
+{
+	fault_custom_t	fault;		/**< everything but the handler */
+	s7_pointer	run;		/**< the statements after `do` */
+	s7_pointer	other;		/**< the statements after `else`, or NULL */
+};
+
 /** @brief Parser state lives in the scratch arena, never in a device or machine_def_t. */
 struct machine_state_t
 {
@@ -90,6 +99,8 @@ struct machine_state_t
 	u16		action_def_count;
 	action_pending_t action_pending[ACTION_MAX_INSTANCES];	/**< bodies of the current device */
 	u16		action_pending_count;
+	fault_pending_t	fault_pending[FAULT_MAX_CUSTOM];
+	u8		fault_pending_count;
 };
 
 /** @brief A parsed statement waiting for its children before it is emitted in order. */
@@ -132,6 +143,7 @@ struct compile_t
 	device_t*	action_dev;
 	space_kind_t	self_space;
 	u32		self_address;
+	bool		no_self;	/**< custom fault on the device: `self` names nothing */
 	u16		param_count;	/**< the first variables are read-only parameters */
 	const char*	owner;		/**< error prefix replacing the machine/state one */
 };
@@ -720,6 +732,8 @@ compile_expr(compile_t* c, s7_pointer form, val_type_t* type, u16* root)
 		{
 			if (!c->action_dev)
 				return fail_at(c, form, "self is only valid in point actions");
+			if (c->no_self)
+				return fail_at(c, form, "self needs a custom fault with a (target ...) point");
 			node.kind = EXPR_POINT;
 			node.space = (u8)c->self_space;
 			node.a = EXPR_NO_CHILD;
@@ -790,6 +804,8 @@ parse_target(compile_t* c, s7_pointer target, const char* what, machine_stmt_t* 
 	{
 		if (!c->action_dev)
 			return fail_at(c, target, "self is only valid in point actions");
+		if (c->no_self)
+			return fail_at(c, target, "self needs a custom fault with a (target ...) point");
 		stmt->target_kind = TARGET_POINT;
 		stmt->space = (u8)c->self_space;
 		stmt->address = c->self_address;
@@ -1190,7 +1206,7 @@ parse_state(compile_t* c, s7_pointer form)
 
 		if (is_head(handler_form, "fault"))
 		{
-			if (!config_parse_fault(c->ctx, handler_form, &state->faults, owner))
+			if (!config_parse_fault(c->ctx, handler_form, &state->faults, false, owner))
 				return false;
 			continue;
 		}
@@ -1792,6 +1808,106 @@ compile_pending_action(form_ctx_t* ctx, machine_state_t* state, device_t* dev,
 }
 
 bool
+config_fault_defer(form_ctx_t* ctx, s7_pointer item, const fault_custom_t* fault, s7_pointer run,
+		   s7_pointer other)
+{
+	machine_state_t* state = get_machine_state(ctx);
+
+	if (!state ||
+	    !fault)
+		return false;
+	for (u8 i = 0; i < state->fault_pending_count; i++)
+	{
+		if (strcmp(state->fault_pending[i].fault.name, fault->name) == 0)
+			return form_fail(ctx, "%s: device already has a custom fault named '%s'",
+					 form_text(ctx, item), fault->name);
+	}
+	if (state->fault_pending_count >= FAULT_MAX_CUSTOM)
+		return form_fail(ctx, "%s: a device can have at most %d custom faults",
+				 form_text(ctx, item), (int)FAULT_MAX_CUSTOM);
+	state->fault_pending[state->fault_pending_count++] = (fault_pending_t){
+		.fault = *fault,
+		.run = run,
+		.other = other,
+	};
+	return true;
+}
+
+/** @brief Compiles the statements `body` of one custom fault body into `inst`. */
+static bool
+compile_fault_body(form_ctx_t* ctx, machine_state_t* state, device_t* dev,
+		   const fault_custom_t* fault, const char* which, s7_pointer body,
+		   action_instance_t* inst)
+{
+	compile_t	c = { 0 };
+	machine_def_t	def = { 0 };
+	char		owner[MACHINE_NAME_MAX + 128];
+	const char*	error = NULL;
+	top_list_t*	list = &c.tops[0][HANDLER_TICK];
+
+	snprintf(owner, sizeof(owner), "device '%s': custom fault '%s' %s", dev->name, fault->name,
+		 which);
+	c.ctx = ctx;
+	c.state = state;
+	c.def = &def;
+	c.action_dev = dev;
+	c.owner = owner;
+	if (fault->target.kind == FAULT_TARGET_POINT)
+	{
+		c.self_space = (space_kind_t)fault->target.space;
+		c.self_address = fault->target.address;
+	}
+	else
+		c.no_self = true;
+	def.state_count = 1;
+	strcpy(def.states[0].name, "action");
+	c.handler = HANDLER_TICK;
+	for (s7_pointer p = body; s7_is_pair(p); p = s7_cdr(p))
+	{
+		u16 top_index = (u16)c.staged_count;
+
+		if (!compile_stmt(&c, s7_car(p), true))
+			return false;
+		if (list->count >= MACHINE_MAX_STATEMENTS)
+			return fail_at(&c, s7_car(p), "MACHINE_MAX_STATEMENTS exceeded");
+		list->indices[list->count++] = top_index;
+	}
+	if (list->count == 0)
+		return form_fail(ctx, "%s: needs at least one statement", owner);
+	if (!flatten_statements(&c))
+		return false;
+	error = device_script_make(dev, inst, &def);
+	if (error)
+		return form_fail(ctx, "%s: %s", owner, error);
+	return true;
+}
+
+static bool
+compile_pending_fault(form_ctx_t* ctx, machine_state_t* state, device_t* dev,
+		      fault_pending_t* pending)
+{
+	action_instance_t	run = { 0 };
+	action_instance_t	other = { 0 };
+	fault_custom_t*		fault = &pending->fault;
+	const char*		error = NULL;
+
+	if (fault->target.kind == FAULT_TARGET_POINT &&
+	    device_find_point(dev, (space_kind_t)fault->target.space, fault->target.address) ==
+	    DEVICE_MAX_POINTS)
+		return form_fail(ctx, "device '%s': custom fault '%s': target %s %u must name the first "
+				      "address of a configured point", dev->name, fault->name,
+				 space_name((space_kind_t)fault->target.space), fault->target.address);
+	if (!compile_fault_body(ctx, state, dev, fault, "do", pending->run, &run) ||
+	    (pending->other &&
+	     !compile_fault_body(ctx, state, dev, fault, "else", pending->other, &other)))
+		return false;
+	error = device_install_fault_script(dev, fault, &run, pending->other ? &other : NULL);
+	if (error)
+		return form_fail(ctx, "device '%s': custom fault '%s': %s", dev->name, fault->name, error);
+	return true;
+}
+
+bool
 config_action_compile(form_ctx_t* ctx, device_t* dev)
 {
 	machine_state_t* state = ctx->machine_state;
@@ -1804,6 +1920,12 @@ config_action_compile(form_ctx_t* ctx, device_t* dev)
 			return false;
 	}
 	state->action_pending_count = 0;
+	for (u8 i = 0; i < state->fault_pending_count; i++)
+	{
+		if (!compile_pending_fault(ctx, state, dev, &state->fault_pending[i]))
+			return false;
+	}
+	state->fault_pending_count = 0;
 	return true;
 }
 

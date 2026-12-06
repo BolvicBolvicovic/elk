@@ -1,6 +1,7 @@
 #include "vtest.h"
 #include "tests/tests_utils/test_support.h"
 #include "tests/tests_utils/test_case.h"
+#include "device/action.h"
 #include "device/device.h"
 #include "device/fault.h"
 #include "modbus/pdu.h"
@@ -571,6 +572,11 @@ TEST(NullArgumentsAreRefusedNotDereferenced)
 	ASSERT_EQ(fault_custom_run(dev, NULL, 0, req, sizeof(req)), 0);
 	ASSERT_EQ(fault_custom_run(dev, &rng, 0, NULL, sizeof(req)), 0);
 	ASSERT_EQ(dev->custom_faults.count, 0);
+	ASSERT_EQ(device_install_fault_script(NULL, &fault, &(action_instance_t){ 0 }, NULL) != NULL, true);
+	ASSERT_EQ(device_install_fault_script(dev, NULL, &(action_instance_t){ 0 }, NULL) != NULL, true);
+	ASSERT_EQ(device_install_fault_script(dev, &fault, NULL, NULL) != NULL, true);
+	ASSERT_EQ(device_script_make(dev, NULL, &(machine_def_t){ 0 }) != NULL, true);
+	ASSERT_EQ(device_script_make(dev, &(action_instance_t){ 0 }, NULL) != NULL, true);
 }
 
 TEST(InstallReplacesByNameFillsRemovesAndChecksPointTargets)

@@ -23,7 +23,7 @@ It uses the same options and one-definition-per-kind rule as a device-level
 the same reason. A checksum-corrupt overlay is rejected in `tcp` mode even when that state is never
 entered. An active overlay overrides or adds its kind; kinds not mentioned keep the device setting. If
 several machines are in states that define the same kind, the earliest declared machine wins for that
-kind.
+kind. [Custom faults](../faults/custom.md) are not allowed in an overlay: they belong to the device.
 
 An overlay changes the active fault definition and therefore restarts that kind's
 [schedule](../faults/schedule.md) progress; a schedule inside an overlay starts when the overlay
@@ -31,6 +31,7 @@ becomes active.
 
 ## Errors
 
+- `custom faults are only valid in a device, not in a machine state`: move the `(fault (kind custom) ...)` to the device.
 - `only one is allowed per kind`: a fault kind may be defined only once per state.
 - `(fault (kind disconnect)) is not valid in ... mode`: the overlay obeys the same transport rules as the device fault.
 

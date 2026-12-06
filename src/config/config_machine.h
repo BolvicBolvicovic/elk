@@ -52,7 +52,17 @@ bool	config_action_defer(form_ctx_t* ctx, space_kind_t space, u32 address,
 			    action_event_t event, s7_pointer body);
 
 /**
- * @brief Compiles the queued actions of `dev` and stores them on it.
+ * @brief Queues a custom fault of the current device (everything but the handler is in `fault`)
+ *        with the statements after its `do` and, when not NULL, `else`.
+ *
+ * Compiled and installed by config_action_compile(), where its point target and the points its
+ * statements name exist.
+ */
+bool	config_fault_defer(form_ctx_t* ctx, s7_pointer item, const fault_custom_t* fault,
+			   s7_pointer run, s7_pointer other);
+
+/**
+ * @brief Compiles the queued actions and custom faults of `dev` and stores them on it.
  *
  * Called after the last item of a device, when every point it can name exists.
  */

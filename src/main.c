@@ -489,6 +489,33 @@ print_summary(mogbus_t* ctx, const mogbus_server_options_t* options)
 		for (uint32_t f = 0; f < info.custom_fc_count; f++)
 			printf("           function code 0x%02X%s%s\n", info.custom_fcs[f].code,
 			       info.custom_fcs[f].name[0] ? " " : "", info.custom_fcs[f].name);
+		for (uint32_t cf = 0;; cf++)
+		{
+			mogbus_custom_fault_t	cfault;
+
+			if (!mogbus_device_custom_fault_at(mogbus_device_at(ctx, i), cf, &cfault))
+				break;
+			printf("           custom fault '%s', target ", cfault.name);
+			if (cfault.target.kind == MOGBUS_FAULT_TARGET_POINT)
+				printf("%s %u", SPACE_NAMES[cfault.target.point.space], cfault.target.point.address);
+			else
+				printf("device");
+			if (cfault.schedule_count > 0)
+				printf(", schedule of %u steps", cfault.schedule_count);
+			else if (cfault.every > 0)
+				printf(", %u of every %u requests", cfault.fire, cfault.every);
+			else
+				printf(", %u%% of requests", cfault.percent);
+			if (cfault.fc_count > 0)
+			{
+				printf(", function codes");
+				for (uint32_t c = 0; c < cfault.fc_count; c++)
+					printf(" %u", cfault.fcs[c]);
+			}
+			if (cfault.address_filter)
+				printf(", addresses %u-%u", cfault.address_first, cfault.address_last);
+			putchar('\n');
+		}
 		for (uint32_t a = 0;; a++)
 		{
 			mogbus_action_t action;
