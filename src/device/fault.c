@@ -4,9 +4,12 @@
  */
 #include "device/fault.h"
 #include "device/device.h"
+#include "util/function_code.h"
 #include "util/log.h"
 #include <stddef.h>
 #include <string.h>
+
+typedef struct schedule_def_t schedule_def_t;
 
 const char* const FAULT_KIND_NAMES[FAULT_KIND_COUNT] = {
 	[FAULT_DELAY]             = "delay",
@@ -121,14 +124,14 @@ fault_set_remove(fault_set_t* set, fault_runtime_t* runtime, fault_kind_t kind)
 }
 
 /** @brief What the schedule machinery needs of a fault: built-in or custom. */
-typedef struct
+struct schedule_def_t
 {
 	u64				id;
 	u32				source;
 	u64				origin_ms;
 	u32				count;
 	const fault_schedule_step_t*	steps;
-} schedule_def_t;
+};
 
 static inline void
 schedule_advance(fault_schedule_state_t* state, const schedule_def_t* def, u64 from_ms)
@@ -252,6 +255,8 @@ fault_custom_check(const fault_custom_t* fault)
 {
 	u32 len = 0;
 
+	if (fault == NULL)
+		return "custom fault is missing";
 	while (len < FAULT_CUSTOM_NAME_MAX && fault->name[len] != '\0')
 		len++;
 	if (len == 0)
@@ -326,16 +331,16 @@ request_space(u8 fc)
 {
 	switch (fc)
 	{
-	case 1:
-	case 5:
-	case 15: { return SPACE_COIL; } break;
-	case 2: { return SPACE_DISCRETE; } break;
-	case 3:
-	case 6:
-	case 16:
-	case 22:
-	case 23: { return SPACE_HOLDING; } break;
-	case 4: { return SPACE_INPUT; } break;
+	case FC_READ_COILS:
+	case FC_WRITE_SINGLE_COIL:
+	case FC_WRITE_MULTIPLE_COILS: { return SPACE_COIL; } break;
+	case FC_READ_DISCRETE_INPUTS: { return SPACE_DISCRETE; } break;
+	case FC_READ_HOLDING_REGISTERS:
+	case FC_WRITE_SINGLE_REGISTER:
+	case FC_WRITE_MULTIPLE_REGISTERS:
+	case FC_MASK_WRITE_REGISTER:
+	case FC_READ_WRITE_MULTIPLE_REGISTERS: { return SPACE_HOLDING; } break;
+	case FC_READ_INPUT_REGISTERS: { return SPACE_INPUT; } break;
 	default: { return SPACE_COUNT; } break;
 	}
 }
@@ -345,7 +350,8 @@ fault_request_describe(const u8* req, u32 req_len)
 {
 	fault_request_t	out = { 0 };
 
-	if (req_len == 0)
+	if (req == NULL ||
+	    req_len == 0)
 		return out;
 	out.fc    = req[0];
 	out.space = request_space(out.fc);
@@ -355,24 +361,24 @@ fault_request_describe(const u8* req, u32 req_len)
 	out.address = (u32)req[1] << 8 | req[2];
 	switch (out.fc)
 	{
-	case 1:
-	case 2:
-	case 3:
-	case 4:
-	case 15:
-	case 16:
-	case 23:
+	case FC_READ_COILS:
+	case FC_READ_DISCRETE_INPUTS:
+	case FC_READ_HOLDING_REGISTERS:
+	case FC_READ_INPUT_REGISTERS:
+	case FC_WRITE_MULTIPLE_COILS:
+	case FC_WRITE_MULTIPLE_REGISTERS:
+	case FC_READ_WRITE_MULTIPLE_REGISTERS:
 	{
 		if (req_len >= 5)
 			out.count = (u32)req[3] << 8 | req[4];
-		if (out.fc == 23 &&
+		if (out.fc == FC_READ_WRITE_MULTIPLE_REGISTERS &&
 		    req_len >= 9)
 		{
 			out.address2 = (u32)req[5] << 8 | req[6];
 			out.count2   = (u32)req[7] << 8 | req[8];
 		}
 	} break;
-	default: { out.count = 1; } break;	/* 5, 6, 22 */
+	default: { out.count = 1; } break;	/* write single coil/register, mask write */
 	}
 	out.has_range = out.count > 0;
 	return out;
@@ -390,6 +396,9 @@ overlaps(u32 first, u32 count, u32 other_first, u32 other_count)
 bool
 fault_custom_matches(const fault_custom_t* fault, const fault_request_t* request)
 {
+	if (fault == NULL ||
+	    request == NULL)
+		return false;
 	if (fault->fc_count > 0)
 	{
 		bool found = false;
@@ -427,9 +436,15 @@ fault_custom_matches(const fault_custom_t* fault, const fault_request_t* request
 bool
 fault_set_install_custom(fault_custom_set_t* set, fault_runtime_t* runtime, const fault_custom_t* fault)
 {
-	u32		slot  = set->count;
-	fault_custom_t	entry = *fault;
+	u32		slot;
+	fault_custom_t	entry;
 
+	if (set == NULL ||
+	    runtime == NULL ||
+	    fault == NULL)
+		return false;
+	slot  = set->count;
+	entry = *fault;
 	for (u32 i = 0; i < set->count; i++)
 	{
 		if (strncmp(set->faults[i].name, fault->name, FAULT_CUSTOM_NAME_MAX) == 0)
@@ -459,6 +474,10 @@ fault_set_install_custom(fault_custom_set_t* set, fault_runtime_t* runtime, cons
 bool
 fault_set_remove_custom(fault_custom_set_t* set, fault_runtime_t* runtime, const char* name)
 {
+	if (set == NULL ||
+	    runtime == NULL ||
+	    name == NULL)
+		return false;
 	for (u32 i = 0; i < set->count; i++)
 	{
 		if (strncmp(set->faults[i].name, name, FAULT_CUSTOM_NAME_MAX) != 0)
@@ -483,7 +502,10 @@ fault_custom_run(device_t* dev, rng_t* rng, u64 now_ms, const u8* req, u32 req_l
 	u8		mask    = 0;
 	bool		ticked  = false;
 
-	if (req_len == 0)
+	if (dev == NULL ||
+	    rng == NULL ||
+	    req == NULL ||
+	    req_len == 0)
 		return 0;
 	dev->custom_running = true;
 	for (u32 i = 0; i < dev->custom_faults.count; i++)
