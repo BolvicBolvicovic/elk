@@ -475,7 +475,7 @@ $(REV_STAMP): FORCE
 
 ifeq ($(PLATFORM),win32)
 TEST_INC    = -Itests/tests_utils/compat -include tests/tests_utils/test_os.h
-else ifeq ($(HOST_OS),Darwin)
+else ifneq ($(filter Darwin FreeBSD,$(HOST_OS)),)
 TEST_INC    = -include tests/tests_utils/test_os.h
 endif
 tests/%$(OBJEXT): tests/%.c

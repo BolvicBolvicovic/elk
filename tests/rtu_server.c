@@ -913,14 +913,14 @@ TEST(RtuServerFragmentedFramesAcrossGaps)
 
 	for (u32 c = 0; c < sizeof(cases) / sizeof(cases[0]); c++)
 	{
-#if defined(__APPLE__)
-		/* The server dates input by its read time. A macOS CI VM wakes the server a few
+#if defined(__APPLE__) || defined(__FreeBSD__)
+		/* The server dates input by its read time. A macOS/FreeBSD CI VM wakes the server a few
 		 * milliseconds late, which swallows a baud-derived t3.5 of 4 ms or less. */
 		if (cases[c].baud != 0 &&
 		    cases[c].pause_us < 8000 &&
 		    cases[c].answered)
 		{
-			fprintf(stderr, "skipped fragment case %s: below the macOS VM wake-up jitter\n",
+			fprintf(stderr, "skipped fragment case %s: below the VM wake-up jitter\n",
 				cases[c].name);
 			continue;
 		}

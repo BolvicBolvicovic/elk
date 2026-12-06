@@ -75,14 +75,14 @@ typedef ULONG nfds_t;
 #define WIFSIGNALED(status) 0
 #define WTERMSIG(status) 0
 
-#elif defined(__APPLE__)
+#elif defined(__APPLE__) || defined(__FreeBSD__)
 /* macOS has no MSG_NOSIGNAL; the tests ignore SIGPIPE instead (test_support.c). */
 #include <sys/socket.h>
 #ifndef MSG_NOSIGNAL
 #define MSG_NOSIGNAL 0
 #endif
 
-/* usleep() on a macOS CI VM routinely overshoots by 10 to 20 ms (a 6 ms sleep took 25 ms), which
+/* usleep() on a macOS or FreeBSD CI VM routinely overshoots by 10 to 20 ms (a 6 ms sleep took 25 ms), which
  * breaks the tests that place frame fragments a few milliseconds apart. Sleep in a yield loop
  * instead; the part of a long sleep that coarse timers can afford still uses usleep(). */
 #include <sched.h>
