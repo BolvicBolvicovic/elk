@@ -1325,7 +1325,7 @@ read_input_registers(device_t* dev, const u8* req, u32 req_len, u8* resp)
 /** @brief Handles one request PDU and returns the response length. */
 typedef u32 (*pdu_handler_t)(device_t*, const u8*, u32, u8*);
 
-/** @brief The handler of every function code mogbus implements, indexed by the code (NULL: none). */
+/** @brief The handler of every function code elk implements, indexed by the code (NULL: none). */
 static const pdu_handler_t PDU_HANDLERS[FC_ENCAPSULATED_INTERFACE_TRANSPORT + 1] = {
 	[FC_READ_COILS]                       = read_coils,
 	[FC_READ_DISCRETE_INPUTS]             = read_discrete_inputs,

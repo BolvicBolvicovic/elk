@@ -1,12 +1,12 @@
-/* mogbus docs: page graph. Pages are nodes and links in page bodies are edges
-   (window.MOGBUS_GRAPH, written by tools/docs/build.py). A small force layout drawn in SVG:
+/* elk docs: page graph. Pages are nodes and links in page bodies are edges
+   (window.ELK_GRAPH, written by tools/docs/build.py). A small force layout drawn in SVG:
    local graph (current page plus 1 or 2 hops) or the whole site, drag to pan or move a node,
    wheel to zoom, click a node to open the page. Colors come from the theme's CSS variables.
    Vanilla JS, no dependencies. */
 (function () {
   'use strict';
   var doc = document;
-  var G = window.MOGBUS_GRAPH;
+  var G = window.ELK_GRAPH;
   var host = doc.querySelector('.graph[data-page]');
   if (!G || !host || !doc.createElementNS) { return; }
   var SVG = 'http://www.w3.org/2000/svg';
@@ -40,7 +40,7 @@
   title.textContent = 'Graph';
   head.appendChild(title);
   var MODES = [['1', 'Local', 'Linked pages'], ['2', '2 hops', 'Pages up to two links away'], ['0', 'All', 'Every page']];
-  var depth = store('mogbus-graph') || '1';
+  var depth = store('elk-graph') || '1';
   if (!MODES.some(function (m) { return m[0] === depth; })) { depth = '1'; }
   var modeBtns = MODES.map(function (m) {
     var b = doc.createElement('button');
@@ -50,7 +50,7 @@
     b.setAttribute('aria-pressed', m[0] === depth ? 'true' : 'false');
     b.addEventListener('click', function () {
       depth = m[0];
-      store('mogbus-graph', depth);
+      store('elk-graph', depth);
       modeBtns.forEach(function (x, i) { x.setAttribute('aria-pressed', MODES[i][0] === depth ? 'true' : 'false'); });
       build();
     });

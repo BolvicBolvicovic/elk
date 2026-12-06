@@ -35,7 +35,7 @@ request with an `Origin` header must come from the same `http://host:port` with
 - `{space}` is `coil`, `discrete`, `input` or `holding`; `{unit}` and `{address}` are decimal.
 - Errors have the form `{"error":"..."}`.
 - The endpoint's limits still apply: 4 connections, 2 s per connection, one request each.
-- `mogbus_control_requests_total{result="ok"|"error"}` counts these requests (only with control on).
+- `elk_control_requests_total{result="ok"|"error"}` counts these requests (only with control on).
 
 ## Status codes
 

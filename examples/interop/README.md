@@ -1,18 +1,18 @@
 # Interoperability proof of concept
 
-mogbus' own tests use mogbus' own encoders, so they cannot show that another implementation
-understands it the same way. This example checks mogbus against an independent Modbus stack,
+elk' own tests use elk' own encoders, so they cannot show that another implementation
+understands it the same way. This example checks elk against an independent Modbus stack,
 [pymodbus](https://github.com/pymodbus-dev/pymodbus), the library behind many Python SCADA
 gateways, HMIs and test tools:
 
 ```bash
-make                                          # builds ./mogbus
+make                                          # builds ./elk
 python3 -m venv .venv && .venv/bin/pip install 'pymodbus==3.8.6'
 .venv/bin/python examples/interop/pymodbus_interop.py
 ```
 
 For each network transport (`tcp`, `udp`, `rtu-tcp`, `rtu-udp`, `ascii-tcp`, `ascii-udp`) the script
-starts mogbus with [`device.scm`](device.scm), sends every supported function code through
+starts elk with [`device.scm`](device.scm), sends every supported function code through
 pymodbus' own framing (MBAP, RTU with CRC, ASCII with LRC) and decoding, and compares the answers
 with the register map in `device.scm`:
 
@@ -59,11 +59,11 @@ The same method applies to products you cannot script directly:
 
 1. **Model the device.** Write a config with the register map the product expects (or copy a
    profile), including the identification objects and a fault-free first device.
-2. **Run mogbus where the product can reach it.** Bind `0.0.0.0` (or run the container image), on
+2. **Run elk where the product can reach it.** Bind `0.0.0.0` (or run the container image), on
    the transport the product uses. For serial products, `rtu-device` / `ascii-device` on a USB
    serial adapter, or `rtu-pty` with a virtual COM port bridge.
 3. **Point the product at it** and configure the tags/points it should poll and write.
-4. **Watch both sides.** `mogbus -v --log-format json` logs every request (unit, function code,
+4. **Watch both sides.** `elk -v --log-format json` logs every request (unit, function code,
    result, exception, fault) and `/metrics` counts them (see
    [metrics](../../docs/user/observability/metrics/metrics.md)), so a checklist per function code can be
    ticked from the logs: the product polled FC 03 on unit 1 and got `ok`, a write of tag X arrived

@@ -1,13 +1,13 @@
 # Tutorial: simulate a pumping station
 
-> **Summary:** Build one simulated water pumping station and drive it three ways, from a config file and the `mogbus` binary, from C and from Python, in the same eight steps, to test a SCADA screen or a data logger without the real PLC.
+> **Summary:** Build one simulated water pumping station and drive it three ways, from a config file and the `elk` binary, from C and from Python, in the same eight steps, to test a SCADA screen or a data logger without the real PLC.
 
 A team is writing a SCADA screen and a data logger for a water pumping station. The real PLC is not on
 their desk (or they do not want a test to open its valves), and they want to test their code against
 something that behaves like it, including alarms, refused writes, slow answers and an event log. This
 tutorial builds that something. It takes about an hour for one route.
 
-You need to know Modbus and your own equipment. You do not need to know mogbus, C or Python well: every
+You need to know Modbus and your own equipment. You do not need to know elk, C or Python well: every
 code block is a complete file that you can copy, build and run, and the comments in it say what each line
 means in Modbus terms.
 
@@ -20,12 +20,12 @@ manual mode a client switches it with a coil.
 Every step shows its code as tabs, and the choice is remembered from step to step. The three routes can
 do the same things; they differ in who writes the description:
 
-- **Scheme / Bash**: a config file and the `mogbus` program. No programming. A config also describes things that need no code at all: values that move by themselves, state machines, faults, point actions.
-- **C**: your own program holds the devices and runs the server ([Embedding mogbus in C](../library/library-start.md)). Points, behaviours and faults are fields of structs and function calls; what the machines and point actions of a config do, your program does in plain C, in *hooks* that mogbus calls on a client request and in its own loop.
-- **Python**: the same in Python, with the `mogbus` package ([Using mogbus from Python](../python/python-start.md)).
+- **Scheme / Bash**: a config file and the `elk` program. No programming. A config also describes things that need no code at all: values that move by themselves, state machines, faults, point actions.
+- **C**: your own program holds the devices and runs the server ([Embedding elk in C](../library/library-start.md)). Points, behaviours and faults are fields of structs and function calls; what the machines and point actions of a config do, your program does in plain C, in *hooks* that elk calls on a client request and in its own loop.
+- **Python**: the same in Python, with the `elk` package ([Using elk from Python](../python/python-start.md)).
 
 All three routes end up with the same station, on the same Modbus address, and you can mix them: a C or
-Python program can load a config file with `mogbus_load_config()` / `Context.load_config()` and still use
+Python program can load a config file with `elk_load_config()` / `Context.load_config()` and still use
 its host side (hooks, `set_value`). The one thing a config cannot do is run code of yours: hooks, and the
 host loop that plays a plant, are C and Python only, and the page where they appear says what a config
 does instead.
@@ -35,19 +35,19 @@ does instead.
 Build the program and the library once, from the repository root ([Get started](../get-started.md)):
 
 ```bash
-make -j$(nproc)           # the mogbus program, ./mogbus
-make -j$(nproc) lib       # the library: libmogbus.a and libmogbus.so
+make -j$(nproc)           # the elk program, ./elk
+make -j$(nproc) lib       # the library: libelk.a and libelk.so
 ```
 
 Run every command of the tutorial from that directory and save the files you create there.
 
-**Scheme / Bash**: nothing else. Save a config as `station.scm` and run `./mogbus station.scm`.
+**Scheme / Bash**: nothing else. Save a config as `station.scm` and run `./elk station.scm`.
 
 **C**: save a program as `name.c`, build it and run it. `-lssl -lcrypto` are needed only when the library
 was built with TLS.
 
 ```bash
-cc -Iinclude name.c libmogbus.a -lm -lssl -lcrypto -o name
+cc -Iinclude name.c libelk.a -lm -lssl -lcrypto -o name
 ./name
 ```
 
@@ -64,8 +64,8 @@ The programs print the log lines of the library on the error output, such as `li
 
 Every program uses one error pattern, so you can ignore it after reading this once.
 
-- **C**: a function that can fail returns a `mogbus_result_t`. `MOGBUS_OK` means success. Anything else is a failure: the program prints the text from `mogbus_last_error(ctx)` and stops with `return 1`. Functions that open something take the address of a pointer as their last parameter and set it to NULL on failure. Where a program has no context yet, the text comes from `mogbus_last_error(NULL)`. A client has its own message, `mogbus_client_last_error(client)`.
-- **Python**: a failure raises `mogbus.MogbusError`, and the script stops with its message. A Modbus client call that the server answers with an exception raises `mogbus.ModbusException`, a kind of `MogbusError` whose `code` is the Modbus exception code.
+- **C**: a function that can fail returns a `elk_result_t`. `ELK_OK` means success. Anything else is a failure: the program prints the text from `elk_last_error(ctx)` and stops with `return 1`. Functions that open something take the address of a pointer as their last parameter and set it to NULL on failure. Where a program has no context yet, the text comes from `elk_last_error(NULL)`. A client has its own message, `elk_client_last_error(client)`.
+- **Python**: a failure raises `elk.ElkError`, and the script stops with its message. A Modbus client call that the server answers with an exception raises `elk.ModbusException`, a kind of `ElkError` whose `code` is the Modbus exception code.
 
 The programs do not release memory when they stop on an error: the operating system does that.
 
@@ -107,21 +107,21 @@ One device, Modbus unit id 1, named "Pump station". Addresses are protocol addre
 
 ## Run the finished station
 
-The finished config, [`examples/tutorial/pump-station.scm`](https://github.com/BolvicBolvicovic/mogbus/blob/main/examples/tutorial/pump-station.scm),
+The finished config, [`examples/tutorial/pump-station.scm`](https://github.com/BolvicBolvicovic/elk/blob/main/examples/tutorial/pump-station.scm),
 is steps 1, 3, 5 and 6 together. If you want to see where you are going, run it:
 
 ```bash
-./mogbus examples/tutorial/pump-station.scm
+./elk examples/tutorial/pump-station.scm
 ```
 
 The repository also holds two larger programs that put all the steps of the C and Python routes into
-one file each, with checks that run in CI: [`examples/tutorial/pump_station.c`](https://github.com/BolvicBolvicovic/mogbus/blob/main/examples/tutorial/pump_station.c)
-and [`examples/python/pump_station.py`](https://github.com/BolvicBolvicovic/mogbus/blob/main/examples/python/pump_station.py).
+one file each, with checks that run in CI: [`examples/tutorial/pump_station.c`](https://github.com/BolvicBolvicovic/elk/blob/main/examples/tutorial/pump_station.c)
+and [`examples/python/pump_station.py`](https://github.com/BolvicBolvicovic/elk/blob/main/examples/python/pump_station.py).
 The tutorial pages do not quote them: read them after the tutorial, when you want to see how the pieces
 fit in a real program.
 
 ## See also
 
-- [Embedding mogbus in C](../library/library-start.md) and [Using mogbus from Python](../python/python-start.md): build, install and reference pages.
+- [Embedding elk in C](../library/library-start.md) and [Using elk from Python](../python/python-start.md): build, install and reference pages.
 - [Config reference](../config/format.md)
 - [Profile catalog](../profiles/profile-catalog.md): ready-made devices to start from.

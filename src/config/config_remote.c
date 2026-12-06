@@ -1,6 +1,6 @@
 /**
  * @file
- * @brief Reads (remote "NAME" ...) forms: the PLCs mogbus is the master of.
+ * @brief Reads (remote "NAME" ...) forms: the PLCs elk is the master of.
  */
 #include "config/config_remote.h"
 #include "os/os_serial.h"
@@ -31,7 +31,7 @@ parse_tls(form_ctx_t* ctx, s7_pointer options, config_remote_t* r)
 	const char*	name = NULL;
 	bool		verify = true;
 
-	if (r->mode != MOGBUS_MODE_TCP)
+	if (r->mode != ELK_MODE_TCP)
 		return form_fail(ctx, "remote '%s': tls is only valid in tcp mode", r->name);
 	if (!form_check_keys(ctx, options, keys, ARRAY_COUNT(keys), "tls") ||
 	    !form_opt_string(ctx, options, "ca-certificate", &ca) ||
@@ -103,7 +103,7 @@ config_remote_parse(form_ctx_t* ctx, s7_pointer form, config_t* config)
 	options = s7_cddr(form);
 	if (!form_check_keys(ctx, options, keys, ARRAY_COUNT(keys), "remote"))
 		return false;
-	r->mode = MOGBUS_MODE_TCP;
+	r->mode = ELK_MODE_TCP;
 	if (!form_opt_mode(ctx, options, "mode", MODE_CLIENT, &r->mode))
 		return false;
 	serial = mode_is(r->mode, MODE_SERIAL);
@@ -113,14 +113,14 @@ config_remote_parse(form_ctx_t* ctx, s7_pointer form, config_t* config)
 		if (serial &&
 		    !form_is_absent(ctx, form_find(ctx, options, network_only[i])))
 			return form_fail(ctx, "remote '%s': %s is not valid in %s mode", name, network_only[i],
-					 mogbus_mode_name(r->mode));
+					 elk_mode_name(r->mode));
 	}
 	for (u32 i = 0; i < ARRAY_COUNT(serial_only); i++)
 	{
 		if (!serial &&
 		    !form_is_absent(ctx, form_find(ctx, options, serial_only[i])))
 			return form_fail(ctx, "remote '%s': %s is not valid in %s mode", name, serial_only[i],
-					 mogbus_mode_name(r->mode));
+					 elk_mode_name(r->mode));
 	}
 
 	if (!form_opt_int(ctx, options, "port", 1, 65535, &port) ||
@@ -155,12 +155,12 @@ config_remote_parse(form_ctx_t* ctx, s7_pointer form, config_t* config)
 	if (serial)
 	{
 		if (!text)
-			return form_fail(ctx, "remote '%s': %s mode needs (path \"DEVICE\")", name, mogbus_mode_name(r->mode));
+			return form_fail(ctx, "remote '%s': %s mode needs (path \"DEVICE\")", name, elk_mode_name(r->mode));
 		if (!copy_text(ctx, "path", text, r->path, sizeof(r->path)))
 			return false;
 		if (mode_is(r->mode, MODE_RTU) &&
 		    data_bits != 8)
-			return form_fail(ctx, "remote '%s': %s mode uses 8 data bits", name, mogbus_mode_name(r->mode));
+			return form_fail(ctx, "remote '%s': %s mode uses 8 data bits", name, elk_mode_name(r->mode));
 	}
 
 	tls_form = form_find(ctx, options, "tls");

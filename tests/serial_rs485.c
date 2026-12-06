@@ -1,7 +1,7 @@
 /* RS-485 line control primitives: driver mode, manual RTS, transmit drain, short sleeps. A PTY has
  * no modem lines and no RS-485 driver, so the line calls must fail there without crashing. */
 #include "vtest.h"
-#include "mogbus.h"
+#include "elk.h"
 #include "modbus/ascii.h"
 #include "modbus/rtu.h"
 #include "os/os_serial.h"
@@ -132,25 +132,25 @@ TEST(SleepUsWaitsAtLeastRequested)
 
 /* A context with one device and a server in `mode` on `path`; creation must give `want`. */
 static void
-rs485_server_attempt(mogbus_mode_t mode, const char* path, mogbus_rs485_t rs485, mogbus_result_t want,
+rs485_server_attempt(elk_mode_t mode, const char* path, elk_rs485_t rs485, elk_result_t want,
 		     const char* error_part)
 {
-	mogbus_t*		ctx = NULL;
-	mogbus_device_t*	dev = NULL;
-	mogbus_server_t*	server = NULL;
-	mogbus_server_options_t	o = mogbus_server_options_defaults();
+	elk_t*		ctx = NULL;
+	elk_device_t*	dev = NULL;
+	elk_server_t*	server = NULL;
+	elk_server_options_t	o = elk_server_options_defaults();
 
-	ASSERT_EQ(mogbus_create(&ctx), MOGBUS_OK);
+	ASSERT_EQ(elk_create(&ctx), ELK_OK);
 	DEFER(ts_defer_destroy, &ctx);
-	ASSERT_EQ(mogbus_add_device(ctx, 1, "d", &dev), MOGBUS_OK);
+	ASSERT_EQ(elk_add_device(ctx, 1, "d", &dev), ELK_OK);
 	o.mode  = mode;
 	o.path  = path;
 	o.baud  = 19200;
 	o.rs485.mode = rs485;
-	ASSERT_EQ(mogbus_server_create(ctx, &o, &server), want);
+	ASSERT_EQ(elk_server_create(ctx, &o, &server), want);
 	DEFER(ts_defer_server_close, &server);
 	if (error_part)
-		ASSERT_MSG(strstr(mogbus_last_error(ctx), error_part) != NULL, "error: %s", mogbus_last_error(ctx));
+		ASSERT_MSG(strstr(elk_last_error(ctx), error_part) != NULL, "error: %s", elk_last_error(ctx));
 }
 
 TEST(ApiRs485ServerKernelModeFailsOnPty)
@@ -159,55 +159,55 @@ TEST(ApiRs485ServerKernelModeFailsOnPty)
 
 	DEFER(pty_close, &p);
 	ASSERT_MSG(p.master != OS_SERIAL_INVALID, "no PTY");
-	rs485_server_attempt(MOGBUS_MODE_RTU_DEVICE, p.name, MOGBUS_RS485_OFF, MOGBUS_OK, NULL);
-	rs485_server_attempt(MOGBUS_MODE_RTU_DEVICE, p.name, MOGBUS_RS485_KERNEL, MOGBUS_ERR_SERIAL, "RS-485");
-	rs485_server_attempt(MOGBUS_MODE_ASCII_DEVICE, p.name, MOGBUS_RS485_OFF, MOGBUS_OK, NULL);
-	rs485_server_attempt(MOGBUS_MODE_ASCII_DEVICE, p.name, MOGBUS_RS485_KERNEL, MOGBUS_ERR_SERIAL, "RS-485");
+	rs485_server_attempt(ELK_MODE_RTU_DEVICE, p.name, ELK_RS485_OFF, ELK_OK, NULL);
+	rs485_server_attempt(ELK_MODE_RTU_DEVICE, p.name, ELK_RS485_KERNEL, ELK_ERR_SERIAL, "RS-485");
+	rs485_server_attempt(ELK_MODE_ASCII_DEVICE, p.name, ELK_RS485_OFF, ELK_OK, NULL);
+	rs485_server_attempt(ELK_MODE_ASCII_DEVICE, p.name, ELK_RS485_KERNEL, ELK_ERR_SERIAL, "RS-485");
 	/* Manual RTS needs the modem line (or a callback): a PTY has none. */
 	if (PTY_TAKES_RTS)
 	{
 		fprintf(stderr, "skipped the RTS attempts: this PTY accepts the modem-line ioctls (FreeBSD)\n");
 		return;
 	}
-	rs485_server_attempt(MOGBUS_MODE_RTU_DEVICE, p.name, MOGBUS_RS485_RTS, MOGBUS_ERR_SERIAL, "RS-485 RTS");
-	rs485_server_attempt(MOGBUS_MODE_ASCII_DEVICE, p.name, MOGBUS_RS485_RTS, MOGBUS_ERR_SERIAL, "RS-485 RTS");
+	rs485_server_attempt(ELK_MODE_RTU_DEVICE, p.name, ELK_RS485_RTS, ELK_ERR_SERIAL, "RS-485 RTS");
+	rs485_server_attempt(ELK_MODE_ASCII_DEVICE, p.name, ELK_RS485_RTS, ELK_ERR_SERIAL, "RS-485 RTS");
 }
 
 TEST(ApiRs485ServerCheckRejectsNonDeviceModes)
 {
-	mogbus_t*		ctx = NULL;
-	mogbus_device_t*	dev = NULL;
-	mogbus_server_options_t	o = mogbus_server_options_defaults();
+	elk_t*		ctx = NULL;
+	elk_device_t*	dev = NULL;
+	elk_server_options_t	o = elk_server_options_defaults();
 
-	ASSERT_EQ(mogbus_create(&ctx), MOGBUS_OK);
+	ASSERT_EQ(elk_create(&ctx), ELK_OK);
 	DEFER(ts_defer_destroy, &ctx);
-	ASSERT_EQ(mogbus_add_device(ctx, 1, "d", &dev), MOGBUS_OK);
-	o.rs485.mode = MOGBUS_RS485_KERNEL;
-	ASSERT_EQ(mogbus_server_check(ctx, &o), MOGBUS_ERR_INVALID);	/* tcp */
-	ASSERT_MSG(strstr(mogbus_last_error(ctx), "rs485") != NULL, "error: %s", mogbus_last_error(ctx));
-	o.mode = MOGBUS_MODE_RTU_PTY;
-	ASSERT_EQ(mogbus_server_check(ctx, &o), MOGBUS_ERR_INVALID);
-	o.mode = MOGBUS_MODE_RTU_DEVICE;
+	ASSERT_EQ(elk_add_device(ctx, 1, "d", &dev), ELK_OK);
+	o.rs485.mode = ELK_RS485_KERNEL;
+	ASSERT_EQ(elk_server_check(ctx, &o), ELK_ERR_INVALID);	/* tcp */
+	ASSERT_MSG(strstr(elk_last_error(ctx), "rs485") != NULL, "error: %s", elk_last_error(ctx));
+	o.mode = ELK_MODE_RTU_PTY;
+	ASSERT_EQ(elk_server_check(ctx, &o), ELK_ERR_INVALID);
+	o.mode = ELK_MODE_RTU_DEVICE;
 	o.path = "/dev/ttyUSB0";
-	ASSERT_EQ(mogbus_server_check(ctx, &o), MOGBUS_OK);
+	ASSERT_EQ(elk_server_check(ctx, &o), ELK_OK);
 	o.rs485.rts_delay_after_us = 100001;
-	ASSERT_EQ(mogbus_server_check(ctx, &o), MOGBUS_ERR_INVALID);
+	ASSERT_EQ(elk_server_check(ctx, &o), ELK_ERR_INVALID);
 	o.rs485.rts_delay_after_us = 0;
-	o.rs485.mode = (mogbus_rs485_t)7;
-	ASSERT_EQ(mogbus_server_check(ctx, &o), MOGBUS_ERR_INVALID);
+	o.rs485.mode = (elk_rs485_t)7;
+	ASSERT_EQ(elk_server_check(ctx, &o), ELK_ERR_INVALID);
 	/* Off ignores the other RS-485 fields in any mode. */
-	o.rs485.mode = MOGBUS_RS485_OFF;
+	o.rs485.mode = ELK_RS485_OFF;
 	o.rs485.rts_active_low = true;
-	o.mode = MOGBUS_MODE_TCP;
-	ASSERT_EQ(mogbus_server_check(ctx, &o), MOGBUS_OK);
+	o.mode = ELK_MODE_TCP;
+	ASSERT_EQ(elk_server_check(ctx, &o), ELK_OK);
 	/* Manual RTS is a device-mode feature like the kernel mode. */
-	o.rs485.mode = MOGBUS_RS485_RTS;
-	ASSERT_EQ(mogbus_server_check(ctx, &o), MOGBUS_ERR_INVALID);
-	o.mode = MOGBUS_MODE_ASCII_PTY;
-	ASSERT_EQ(mogbus_server_check(ctx, &o), MOGBUS_ERR_INVALID);
-	o.mode = MOGBUS_MODE_ASCII_DEVICE;
+	o.rs485.mode = ELK_RS485_RTS;
+	ASSERT_EQ(elk_server_check(ctx, &o), ELK_ERR_INVALID);
+	o.mode = ELK_MODE_ASCII_PTY;
+	ASSERT_EQ(elk_server_check(ctx, &o), ELK_ERR_INVALID);
+	o.mode = ELK_MODE_ASCII_DEVICE;
 	o.path = "/dev/ttyUSB0";
-	ASSERT_EQ(mogbus_server_check(ctx, &o), MOGBUS_OK);
+	ASSERT_EQ(elk_server_check(ctx, &o), ELK_OK);
 }
 
 static void
@@ -219,33 +219,33 @@ rts_nop(void* user, bool transmit)
 
 TEST(ApiRs485CallbackNeedsRtsMode)
 {
-	mogbus_t*		ctx = NULL;
-	mogbus_device_t*	dev = NULL;
-	mogbus_server_options_t	o = mogbus_server_options_defaults();
-	mogbus_client_options_t	co = mogbus_client_options_defaults();
-	mogbus_client_t*	c = NULL;
+	elk_t*		ctx = NULL;
+	elk_device_t*	dev = NULL;
+	elk_server_options_t	o = elk_server_options_defaults();
+	elk_client_options_t	co = elk_client_options_defaults();
+	elk_client_t*	c = NULL;
 
-	ASSERT_EQ(mogbus_create(&ctx), MOGBUS_OK);
+	ASSERT_EQ(elk_create(&ctx), ELK_OK);
 	DEFER(ts_defer_destroy, &ctx);
-	ASSERT_EQ(mogbus_add_device(ctx, 1, "d", &dev), MOGBUS_OK);
-	o.mode = MOGBUS_MODE_RTU_DEVICE;
+	ASSERT_EQ(elk_add_device(ctx, 1, "d", &dev), ELK_OK);
+	o.mode = ELK_MODE_RTU_DEVICE;
 	o.path = "/dev/ttyUSB0";
 	o.rs485.set_rts = rts_nop;
-	ASSERT_EQ(mogbus_server_check(ctx, &o), MOGBUS_ERR_INVALID);	/* mode off */
-	o.rs485.mode = MOGBUS_RS485_KERNEL;
-	ASSERT_EQ(mogbus_server_check(ctx, &o), MOGBUS_ERR_INVALID);
-	o.rs485.mode = MOGBUS_RS485_RTS;
-	ASSERT_EQ(mogbus_server_check(ctx, &o), MOGBUS_OK);
+	ASSERT_EQ(elk_server_check(ctx, &o), ELK_ERR_INVALID);	/* mode off */
+	o.rs485.mode = ELK_RS485_KERNEL;
+	ASSERT_EQ(elk_server_check(ctx, &o), ELK_ERR_INVALID);
+	o.rs485.mode = ELK_RS485_RTS;
+	ASSERT_EQ(elk_server_check(ctx, &o), ELK_OK);
 
-	co.mode = MOGBUS_MODE_RTU_DEVICE;
+	co.mode = ELK_MODE_RTU_DEVICE;
 	co.path = "/dev/ttyUSB0";
 	co.rs485.set_rts = rts_nop;
-	ASSERT_EQ(mogbus_client_open(&co, &c), MOGBUS_ERR_INVALID);
-	co.rs485.mode = MOGBUS_RS485_KERNEL;
-	ASSERT_EQ(mogbus_client_open(&co, &c), MOGBUS_ERR_INVALID);
-	co.rs485.mode = MOGBUS_RS485_RTS;
-	ASSERT_EQ(mogbus_client_open(&co, &c), MOGBUS_OK);
-	mogbus_client_close(c);
+	ASSERT_EQ(elk_client_open(&co, &c), ELK_ERR_INVALID);
+	co.rs485.mode = ELK_RS485_KERNEL;
+	ASSERT_EQ(elk_client_open(&co, &c), ELK_ERR_INVALID);
+	co.rs485.mode = ELK_RS485_RTS;
+	ASSERT_EQ(elk_client_open(&co, &c), ELK_OK);
+	elk_client_close(c);
 }
 
 /* What a callback saw: its state, when, and how many bytes the bus (the PTY master) had received. */
@@ -293,10 +293,10 @@ bus_rts(void* user, bool transmit)
 		b->events[b->count++] = (rts_event_t){ transmit, os_now_us(), b->rx_len };
 }
 
-static mogbus_rs485_options_t
+static elk_rs485_options_t
 bus_options(rts_bus_t* bus)
 {
-	return (mogbus_rs485_options_t){ .mode = MOGBUS_RS485_RTS, .rts_delay_before_us = RTS_BEFORE_US,
+	return (elk_rs485_options_t){ .mode = ELK_RS485_RTS, .rts_delay_before_us = RTS_BEFORE_US,
 					 .rts_delay_after_us = RTS_AFTER_US, .set_rts = bus_rts,
 					 .set_rts_user = bus };
 }
@@ -305,7 +305,7 @@ bus_options(rts_bus_t* bus)
  * reply must be bracketed: RTS up before its first byte reaches the master, down after its last,
  * no sooner than the delays and its air time allow. */
 static void
-rts_server_exchange(mogbus_mode_t mode, const u8* request, u32 request_len)
+rts_server_exchange(elk_mode_t mode, const u8* request, u32 request_len)
 {
 #if !defined(__linux__)
 	/* The server waits for the reply to leave the line (TIOCOUTQ/tcdrain) before it releases RTS.
@@ -319,25 +319,25 @@ rts_server_exchange(mogbus_mode_t mode, const u8* request, u32 request_len)
 #else
 	pty_t			p = pty_open();
 	rts_bus_t		bus = { .drain = true };
-	mogbus_t*		ctx = NULL;
-	mogbus_device_t*	dev = NULL;
-	mogbus_server_t*	server = NULL;
-	mogbus_server_options_t	o = mogbus_server_options_defaults();
+	elk_t*		ctx = NULL;
+	elk_device_t*	dev = NULL;
+	elk_server_t*	server = NULL;
+	elk_server_options_t	o = elk_server_options_defaults();
 	u64			t0;
 	u64			air_us;
 
 	DEFER(pty_close, &p);
 	ASSERT_MSG(p.master != OS_SERIAL_INVALID, "no PTY");
 	bus.master = p.master;
-	ASSERT_EQ(mogbus_create(&ctx), MOGBUS_OK);
+	ASSERT_EQ(elk_create(&ctx), ELK_OK);
 	DEFER(ts_defer_destroy, &ctx);
-	ASSERT_EQ(mogbus_add_device(ctx, 1, "d", &dev), MOGBUS_OK);
-	ASSERT_EQ(ts_add_u16_points(dev, MOGBUS_HOLDING, 1, 100));
+	ASSERT_EQ(elk_add_device(ctx, 1, "d", &dev), ELK_OK);
+	ASSERT_EQ(ts_add_u16_points(dev, ELK_HOLDING, 1, 100));
 	o.mode  = mode;
 	o.path  = p.name;
 	o.baud  = BUS_BAUD;
 	o.rs485 = bus_options(&bus);
-	ASSERT_EQ(mogbus_server_create(ctx, &o, &server), MOGBUS_OK);
+	ASSERT_EQ(elk_server_create(ctx, &o, &server), ELK_OK);
 	DEFER(ts_defer_server_close, &server);
 	/* The line starts in the receive state. */
 	ASSERT_EQ(bus.count, 1);
@@ -347,7 +347,7 @@ rts_server_exchange(mogbus_mode_t mode, const u8* request, u32 request_len)
 	t0 = os_now_us();
 	while (bus.count < 3 &&
 	       os_now_us() - t0 < 3000000)
-		(void)mogbus_server_step(server, 5);
+		(void)elk_server_step(server, 5);
 	ASSERT_EQ(bus.count, 3);
 	ASSERT_EQ(bus.events[1].transmit, true);
 	ASSERT_EQ(bus.events[2].transmit, false);
@@ -361,7 +361,7 @@ rts_server_exchange(mogbus_mode_t mode, const u8* request, u32 request_len)
 		   (unsigned long long)(RTS_BEFORE_US + air_us + RTS_AFTER_US));
 	/* The server is idle again and RTS stays released. */
 	for (u32 i = 0; i < 5; i++)
-		(void)mogbus_server_step(server, 5);
+		(void)elk_server_step(server, 5);
 	ASSERT_EQ(bus.count, 3);
 #endif
 }
@@ -371,7 +371,7 @@ TEST(ApiRs485RtsCallbackBracketsRtuReply)
 	u8	pdu[5] = { 3, 0, 0, 0, 1 };
 	u8	frame[MODBUS_RTU_MAX_FRAME];
 
-	rts_server_exchange(MOGBUS_MODE_RTU_DEVICE, frame, modbus_rtu_encode(frame, 1, pdu, 5));
+	rts_server_exchange(ELK_MODE_RTU_DEVICE, frame, modbus_rtu_encode(frame, 1, pdu, 5));
 }
 
 TEST(ApiRs485RtsCallbackBracketsAsciiReply)
@@ -379,7 +379,7 @@ TEST(ApiRs485RtsCallbackBracketsAsciiReply)
 	u8	pdu[5] = { 3, 0, 0, 0, 1 };
 	u8	frame[MODBUS_ASCII_MAX_FRAME];
 
-	rts_server_exchange(MOGBUS_MODE_ASCII_DEVICE, frame, modbus_ascii_encode(frame, 1, pdu, 5));
+	rts_server_exchange(ELK_MODE_ASCII_DEVICE, frame, modbus_ascii_encode(frame, 1, pdu, 5));
 }
 
 /* The PTY master as a device: waits for the whole request, then answers (or stays silent). */
@@ -424,17 +424,17 @@ peer_run(void* arg)
 
 /* One read-holding-register request by a client with the callback against a PTY peer. */
 static void
-rts_client_exchange(u32 baud, u32 timeout_ms, bool peer_answers, mogbus_result_t want)
+rts_client_exchange(u32 baud, u32 timeout_ms, bool peer_answers, elk_result_t want)
 {
 	pty_t			p = pty_open();
 	peer_t			peer = { .request_len = 8 };
 	rts_bus_t		bus = { .drain = false };
-	mogbus_client_options_t	o = mogbus_client_options_defaults();
-	mogbus_client_t*	c = NULL;
+	elk_client_options_t	o = elk_client_options_defaults();
+	elk_client_t*	c = NULL;
 	pthread_t		thread;
 	uint16_t		regs[1] = { 0 };
 	u8			pdu[4] = { 3, 2, 0x12, 0x34 };
-	mogbus_result_t		rc;
+	elk_result_t		rc;
 	u64			air_us = 8ull * 10 * 1000000 / baud;
 
 	DEFER(pty_close, &p);
@@ -442,23 +442,23 @@ rts_client_exchange(u32 baud, u32 timeout_ms, bool peer_answers, mogbus_result_t
 	peer.master = p.master;
 	if (peer_answers)
 		peer.reply_len = modbus_rtu_encode(peer.reply, 1, pdu, 4);
-	o.mode  = MOGBUS_MODE_RTU_DEVICE;
+	o.mode  = ELK_MODE_RTU_DEVICE;
 	o.path  = p.name;
 	o.baud  = baud;
 	o.timeout_ms = timeout_ms;
 	o.rs485 = bus_options(&bus);
-	ASSERT_EQ(mogbus_client_open(&o, &c), MOGBUS_OK);
+	ASSERT_EQ(elk_client_open(&o, &c), ELK_OK);
 	DEFER(ts_defer_client_close, &c);
-	ASSERT_EQ(mogbus_client_connect(c), MOGBUS_OK);
+	ASSERT_EQ(elk_client_connect(c), ELK_OK);
 	ASSERT_EQ(bus.count, 1);
 	ASSERT_EQ(bus.events[0].transmit, false);
 
 	ASSERT_EQ(pthread_create(&thread, NULL, peer_run, &peer), 0);
-	rc = mogbus_client_read_holding_registers(c, 1, 0, 1, regs);
+	rc = elk_client_read_holding_registers(c, 1, 0, 1, regs);
 	atomic_store(&peer.stop, true);
 	pthread_join(thread, NULL);
-	ASSERT_MSG(rc == want, "result %d (%s)", (int)rc, mogbus_client_last_error(c));
-	if (want == MOGBUS_OK)
+	ASSERT_MSG(rc == want, "result %d (%s)", (int)rc, elk_client_last_error(c));
+	if (want == ELK_OK)
 		ASSERT_EQ(regs[0], 0x1234);
 
 	ASSERT_EQ(bus.count, 3);
@@ -484,41 +484,41 @@ rts_client_exchange(u32 baud, u32 timeout_ms, bool peer_answers, mogbus_result_t
 
 TEST(ApiRs485RtsClientBracketsRequest)
 {
-	rts_client_exchange(19200, 1000, true, MOGBUS_OK);
+	rts_client_exchange(19200, 1000, true, ELK_OK);
 }
 
 TEST(ApiRs485RtsClientTimeoutStartsAtRelease)
 {
 	/* 300 baud: the request alone takes about 267 ms on the line, more than the timeout. */
-	rts_client_exchange(300, 200, true, MOGBUS_OK);
-	rts_client_exchange(2400, 150, false, MOGBUS_ERR_TIMEOUT);
+	rts_client_exchange(300, 200, true, ELK_OK);
+	rts_client_exchange(2400, 150, false, ELK_ERR_TIMEOUT);
 }
 
 TEST(ApiRs485ClientKernelModeFailsOnPty)
 {
 	pty_t			p = pty_open();
-	mogbus_client_options_t	o = mogbus_client_options_defaults();
-	mogbus_client_t*	c = NULL;
+	elk_client_options_t	o = elk_client_options_defaults();
+	elk_client_t*	c = NULL;
 
 	DEFER(pty_close, &p);
 	ASSERT_MSG(p.master != OS_SERIAL_INVALID, "no PTY");
-	o.mode  = MOGBUS_MODE_RTU_DEVICE;
+	o.mode  = ELK_MODE_RTU_DEVICE;
 	o.path  = p.name;
 	o.baud  = 19200;
-	o.rs485.mode = MOGBUS_RS485_KERNEL;
+	o.rs485.mode = ELK_RS485_KERNEL;
 	o.timeout_ms = 200;
-	ASSERT_EQ(mogbus_client_open(&o, &c), MOGBUS_OK);
+	ASSERT_EQ(elk_client_open(&o, &c), ELK_OK);
 	DEFER(ts_defer_client_close, &c);
-	ASSERT_EQ(mogbus_client_connect(c), MOGBUS_ERR_IO);
-	ASSERT_MSG(strstr(mogbus_client_last_error(c), "RS-485") != NULL, "error: %s", mogbus_client_last_error(c));
-	ASSERT_MSG(strstr(mogbus_client_last_error(c), p.name) != NULL, "error: %s", mogbus_client_last_error(c));
+	ASSERT_EQ(elk_client_connect(c), ELK_ERR_IO);
+	ASSERT_MSG(strstr(elk_client_last_error(c), "RS-485") != NULL, "error: %s", elk_client_last_error(c));
+	ASSERT_MSG(strstr(elk_client_last_error(c), p.name) != NULL, "error: %s", elk_client_last_error(c));
 }
 
 TEST(ApiRs485ClientRtsModeFailsOnPty)
 {
 	pty_t			p = pty_open();
-	mogbus_client_options_t	o = mogbus_client_options_defaults();
-	mogbus_client_t*	c = NULL;
+	elk_client_options_t	o = elk_client_options_defaults();
+	elk_client_t*	c = NULL;
 
 	DEFER(pty_close, &p);
 	ASSERT_MSG(p.master != OS_SERIAL_INVALID, "no PTY");
@@ -529,34 +529,34 @@ TEST(ApiRs485ClientRtsModeFailsOnPty)
 	}
 	o.path  = p.name;
 	o.baud  = 19200;
-	o.rs485.mode = MOGBUS_RS485_RTS;
+	o.rs485.mode = ELK_RS485_RTS;
 	o.timeout_ms = 200;
 	for (u32 i = 0; i < 2; i++)
 	{
-		o.mode = i ? MOGBUS_MODE_ASCII_DEVICE : MOGBUS_MODE_RTU_DEVICE;
-		ASSERT_EQ(mogbus_client_open(&o, &c), MOGBUS_OK);
+		o.mode = i ? ELK_MODE_ASCII_DEVICE : ELK_MODE_RTU_DEVICE;
+		ASSERT_EQ(elk_client_open(&o, &c), ELK_OK);
 		DEFER(ts_defer_client_close, &c);
-		ASSERT_EQ(mogbus_client_connect(c), MOGBUS_ERR_IO);
-		ASSERT_MSG(strstr(mogbus_client_last_error(c), "RS-485 RTS control refused by") != NULL,
-			   "error: %s", mogbus_client_last_error(c));
-		mogbus_client_close(c);
+		ASSERT_EQ(elk_client_connect(c), ELK_ERR_IO);
+		ASSERT_MSG(strstr(elk_client_last_error(c), "RS-485 RTS control refused by") != NULL,
+			   "error: %s", elk_client_last_error(c));
+		elk_client_close(c);
 		c = NULL;
 	}
 }
 
 TEST(ApiRs485ClientRejectsNonSerialModes)
 {
-	mogbus_client_options_t	o = mogbus_client_options_defaults();
-	mogbus_client_t*	c = NULL;
+	elk_client_options_t	o = elk_client_options_defaults();
+	elk_client_t*	c = NULL;
 
-	o.rs485.mode = MOGBUS_RS485_KERNEL;
-	ASSERT_EQ(mogbus_client_open(&o, &c), MOGBUS_ERR_INVALID);
+	o.rs485.mode = ELK_RS485_KERNEL;
+	ASSERT_EQ(elk_client_open(&o, &c), ELK_ERR_INVALID);
 	ASSERT_EQ(c, NULL);
-	o.mode = MOGBUS_MODE_RTU_DEVICE;
+	o.mode = ELK_MODE_RTU_DEVICE;
 	o.path = "/dev/ttyUSB0";
 	o.rs485.rts_delay_before_us = 100001;
-	ASSERT_EQ(mogbus_client_open(&o, &c), MOGBUS_ERR_INVALID);
+	ASSERT_EQ(elk_client_open(&o, &c), ELK_ERR_INVALID);
 	o.rs485.rts_delay_before_us = 100000;
-	ASSERT_EQ(mogbus_client_open(&o, &c), MOGBUS_OK);
-	mogbus_client_close(c);
+	ASSERT_EQ(elk_client_open(&o, &c), ELK_OK);
+	elk_client_close(c);
 }

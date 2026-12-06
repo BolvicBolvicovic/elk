@@ -2,18 +2,18 @@
 
 Turn a captured Modbus frame (hex from a packet capture, a serial log or a frame hook) into a readable breakdown of its ADU and PDU fields.
 
-`mogbus --decode` reads no config and starts no server. It handles every function code mogbus answers,
+`elk --decode` reads no config and starts no server. It handles every function code elk answers,
 in the three ADU formats (MBAP for Modbus TCP and UDP, RTU, ASCII), request or response. It is the
-mogbus counterpart of the message decoder that pymodbus ships. The same decoder is a C function,
-@ref mogbus_decode_frame "mogbus_decode_frame()", and a Python one, `mogbus.decode_frame()`.
+elk counterpart of the message decoder that pymodbus ships. The same decoder is a C function,
+@ref elk_decode_frame "elk_decode_frame()", and a Python one, `elk.decode_frame()`.
 
 ## Giving it frames
 
 ```bash
-./mogbus --decode "00 01 00 00 00 06 01 03 00 00 00 02"
-./mogbus --decode 010300000001840A ':010300000001FB'
-./mogbus --decode --framing rtu --direction response "01 03 02 00 0A 38 43"
-tshark -r capture.pcap -Y modbus -T fields -e tcp.payload | ./mogbus --decode
+./elk --decode "00 01 00 00 00 06 01 03 00 00 00 02"
+./elk --decode 010300000001840A ':010300000001FB'
+./elk --decode --framing rtu --direction response "01 03 02 00 0A 38 43"
+tshark -r capture.pcap -Y modbus -T fields -e tcp.payload | ./elk --decode
 ```
 
 - **Hex.** With or without spaces; `:`, `,`, `-` and `0x` between the bytes are ignored, so `01:03:00`
@@ -130,7 +130,7 @@ The PDU fields of each function code are named after the [function code pages](f
 | any, with the exception bit | | `function` (the code without the bit), `exception` and its name; for CANopen the extended failure `AB FF len 0D AE`/`CE`: `failure`, `supported_control` or `error_code` with its meaning |
 | user-defined or unknown | `data` | `data` |
 
-A user-defined function code (or any code mogbus does not define) prints its payload as `data` and
+A user-defined function code (or any code elk does not define) prints its payload as `data` and
 the direction `unknown`: without the device's definition there is nothing to tell a request from a
 response. Force one with `--direction` to see the same bytes under it.
 
@@ -163,7 +163,7 @@ and a response has a byte count that matches its data. Reasons given in `directi
 | length and byte count fit the response layout, not the request layout | only the response reading is clean |
 | length and fields fit both a request and a response; assumed request | an echo or an identical shape; `--direction response` shows the other reading |
 | neither layout fits cleanly; assumed request | a damaged PDU; with a byte count that matches the length, a response |
-| function code is not defined by mogbus, so the payload stays raw | the direction is `unknown` |
+| function code is not defined by elk, so the payload stays raw | the direction is `unknown` |
 
 A read request with a quantity above the limit and a response with matching byte count are told apart
 by the quantity limits, which count as a mismatch in the request reading.
@@ -201,35 +201,35 @@ coil value that is not `FF00` or `0000`.
 ## From C and Python
 
 ```c
-char text[MOGBUS_DECODE_BUFFER_SIZE];
+char text[ELK_DECODE_BUFFER_SIZE];
 size_t len;
 uint8_t frame[] = { 0x01, 0x03, 0x00, 0x00, 0x00, 0x01, 0x84, 0x0A };
 
-if (mogbus_decode_frame(frame, sizeof(frame), MOGBUS_FRAMING_AUTO, MOGBUS_DIRECTION_AUTO,
-                        false, text, sizeof(text), &len) != MOGBUS_ERR_INVALID)
+if (elk_decode_frame(frame, sizeof(frame), ELK_FRAMING_AUTO, ELK_DIRECTION_AUTO,
+                        false, text, sizeof(text), &len) != ELK_ERR_INVALID)
 	puts(text);
 ```
 
 ```python
-import mogbus
+import elk
 
-print(mogbus.decode_frame("01 03 00 00 00 01 84 0A"))
-frame = mogbus.decode_frame(bytes.fromhex("010300000001840A"), as_dict=True)
+print(elk.decode_frame("01 03 00 00 00 01 84 0A"))
+frame = elk.decode_frame(bytes.fromhex("010300000001840A"), as_dict=True)
 assert frame["pdu"]["function_name"] == "Read Holding Registers" and frame["ok"]
 ```
 
-@ref mogbus_decode_frame "mogbus_decode_frame()" needs no context and no server, does not allocate and may
+@ref elk_decode_frame "elk_decode_frame()" needs no context and no server, does not allocate and may
 be called from any thread, including a [frame hook](../library/library-hooks.md#watching-and-rewriting-frames).
-It returns `MOGBUS_OK`, `MOGBUS_ERR_FRAME` for a malformed frame (the text is complete), `MOGBUS_ERR_NOMEM`
-when `out` is too small (the text is cut; `MOGBUS_DECODE_BUFFER_SIZE` always suffices) and
-`MOGBUS_ERR_INVALID` for NULL arguments or a frame above 4096 bytes. In Python a damaged frame is a
+It returns `ELK_OK`, `ELK_ERR_FRAME` for a malformed frame (the text is complete), `ELK_ERR_NOMEM`
+when `out` is too small (the text is cut; `ELK_DECODE_BUFFER_SIZE` always suffices) and
+`ELK_ERR_INVALID` for NULL arguments or a frame above 4096 bytes. In Python a damaged frame is a
 result, not an exception: check `ok`.
 
 ## Limits
 
 - One frame per call, at most 4096 bytes: a capture of a TCP stream has to be split into frames first
   (`tshark` does it).
-- Only the function codes mogbus implements are decoded field by field; for the other standard codes
+- Only the function codes elk implements are decoded field by field; for the other standard codes
   (such as 0x09 or 0x0D) the PDU is shown raw.
 - Only the data is decoded: nothing is checked against a device (an address that does not exist, a
   value out of the point's range), and a request cannot be matched with its response.

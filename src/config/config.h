@@ -22,11 +22,11 @@ typedef struct config_server_t config_server_t;
 #define CONFIG_DEFAULT_FRAME_GAP_MS	20	/**< fallback when baud is unknown and no explicit gap is set */
 #define CONFIG_DEFAULT_TLS_PORT		802	/**< IANA mbap-s; plaintext TCP stays on 1502 */
 
-/** @brief One (remote "NAME" ...): the PLC mogbus is the master of, with the client settings. */
+/** @brief One (remote "NAME" ...): the PLC elk is the master of, with the client settings. */
 struct config_remote_t
 {
 	char		name[REMOTE_NAME_MAX];
-	mogbus_mode_t	mode;			/**< a client mode (util/mode.h MODE_CLIENT) */
+	elk_mode_t	mode;			/**< a client mode (util/mode.h MODE_CLIENT) */
 	char		host[256];		/**< "" = 127.0.0.1 */
 	u16		port;			/**< 0 is 802 with TLS */
 	char		path[128];		/**< serial modes */
@@ -61,7 +61,7 @@ struct config_t
 	struct config_server_t
 	{
 		char		id[SERVER_ID_MAX];	/**< (id "NAME"); "" = unnamed (only with a single server) */
-		mogbus_mode_t	mode;
+		elk_mode_t	mode;
 		char		bind_address[SERVER_BIND_MAX];
 		char		path[SERVER_PATH_MAX];
 		u16		port;
@@ -89,7 +89,7 @@ struct config_t
 		char		tls_private_key[SERVER_TLS_PATH_MAX];
 		char		tls_ca_certificate[SERVER_TLS_PATH_MAX];
 		bool		tls_require_client_certificate;
-		mogbus_tls_version_t tls_min_version;
+		elk_tls_version_t tls_min_version;
 		char		tls1_2_ciphers[SERVER_TLS_CIPHER_MAX];
 		char		tls1_3_ciphersuites[SERVER_TLS_CIPHER_MAX];
 	} servers[SERVER_MAX_SERVERS];

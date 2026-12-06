@@ -81,7 +81,7 @@ point with `(degradation ...)`.
   (coil 0 (static on) (degradation (fail-after-ms 60000))))
 ```
 
-See [`profiles/aging-sensor.scm`](https://github.com/BolvicBolvicovic/mogbus/blob/main/profiles/aging-sensor.scm).
+See [`profiles/aging-sensor.scm`](https://github.com/BolvicBolvicovic/elk/blob/main/profiles/aging-sensor.scm).
 
 ## See also
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""modbus_probe.py - tiny Modbus TCP client to try out mogbus. Python 3 standard library only.
+"""modbus_probe.py - tiny Modbus TCP client to try out elk. Python 3 standard library only.
 
 Examples (server on localhost:1502):
   ./tools/modbus_probe.py holding 0 2            read 2 holding registers from address 0
@@ -23,7 +23,7 @@ throughput, latency percentiles, errors and (with --pid or --spawn) the server's
 start, peak and end, and exits non-zero if any request failed or memory grew more than
 --max-rss-growth-kb.
   ./tools/modbus_probe.py load --spawn profiles/two-devices.scm --units 1,2 --clients 32 --duration 60
-  ./tools/modbus_probe.py load --port 1502 --units 1 --clients 8 --duration 3600 --pid "$(pidof mogbus)"
+  ./tools/modbus_probe.py load --port 1502 --units 1 --clients 8 --duration 3600 --pid "$(pidof elk)"
 """
 import argparse
 import os
@@ -206,7 +206,7 @@ def load(args):
 
     proc = None
     if args.spawn:
-        proc = subprocess.Popen([os.environ.get("MOGBUS_BIN", "./mogbus"), args.spawn],
+        proc = subprocess.Popen([os.environ.get("ELK_BIN", "./elk"), args.spawn],
                                 stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
         args.pid = proc.pid
         if not wait_port(args.host, args.port, 5):
@@ -298,7 +298,7 @@ def run(args, sock):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Tiny Modbus TCP client for mogbus")
+    parser = argparse.ArgumentParser(description="Tiny Modbus TCP client for elk")
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=1502)
     parser.add_argument("--unit", type=int, default=1)
@@ -347,7 +347,7 @@ def main():
     p.add_argument("--clients", type=int, default=8, help="concurrent connections (server max 32)")
     p.add_argument("--duration", type=float, default=10, help="seconds")
     p.add_argument("--pid", type=int, help="server pid, for memory sampling")
-    p.add_argument("--spawn", metavar="CONFIG", help="start mogbus (MOGBUS_BIN or ./mogbus) with CONFIG")
+    p.add_argument("--spawn", metavar="CONFIG", help="start elk (ELK_BIN or ./elk) with CONFIG")
     p.add_argument("--max-rss-growth-kb", type=int, default=1024,
                    help="fail if resident memory grows more than this (default 1024)")
     args = parser.parse_args()

@@ -61,7 +61,7 @@ still served normally, never with exception 04.
 **Not decided.** Broadcasts, devices in listen-only mode and [gateway devices](../device/gateway.md) never decide
 a custom fault: the body does not run for them.
 
-A fired custom fault is counted in `mogbus_device_faults_total{kind="custom"}`. From C and Python, the
+A fired custom fault is counted in `elk_device_faults_total{kind="custom"}`. From C and Python, the
 same faults are built with a handler of your own code; see [custom faults in C](../../library/library-device.md#custom-faults)
 and [in Python](../../python/python-device.md#custom-faults).
 With `(control on)`, the [HTTP control API](../../observability/api/api-list-faults.md) lists them and

@@ -1,9 +1,9 @@
 // C nodes: compiled in the worker by xcc (cc.wasm, a C compiler built as WebAssembly) and linked
 // into the library's own instance: the module shares the library's memory and function table and
-// imports the mogbus_* (and a few libc) functions straight from it, so it calls the real library and
+// imports the elk_* (and a few libc) functions straight from it, so it calls the real library and
 // the library can call its hooks. Built by `make playground` (see tools/playground/xcc.patch).
 
-import { fetchBytes } from './mogbus.js';
+import { fetchBytes } from './elk.js';
 
 const REGION = 256 * 1024;	// data and stack of one C node, malloc'd from the library
 const TABLE_SLOTS = 64;		// room for the node's function pointers (hooks)
@@ -165,7 +165,7 @@ function compile(source, base, tableBase) {
 }
 
 // Compiles a C node and links it into the library's instance: returns its exports (setup, tick).
-// opened(options) runs before each mogbus_client_open() of the node, with the options' address.
+// opened(options) runs before each elk_client_open() of the node, with the options' address.
 export async function runC(mb, source, opened) {
 	await load();
 	const M = mb.m;
@@ -179,7 +179,7 @@ export async function runC(mb, source, opened) {
 		if (i.kind !== 'function') continue;
 		const f = M[`_${i.name}`];
 		if (!f) throw new Error(`${i.name}() is not available in the playground`);
-		env[i.name] = i.name === 'mogbus_client_open' ? (o, out) => (opened(o), f(o, out)) : f;
+		env[i.name] = i.name === 'elk_client_open' ? (o, out) => (opened(o), f(o, out)) : f;
 	}
 	return new WebAssembly.Instance(module, { env }).exports;
 }

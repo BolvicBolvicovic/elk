@@ -1,11 +1,11 @@
-# Testing with mogbus in Python
+# Testing with elk in Python
 
 Turn the station into a test fixture: a fresh simulated plant per test, simulated time under the test's control, unittest or pytest.
 
 The point of all this is to test *your* code, so the last step is to put the station in a fixture and
 write tests for the kind of code you ship. The example has two small functions standing in for it (a
 status screen and a setpoint raiser) in
-[`test_pump_station.py`](https://github.com/BolvicBolvicovic/mogbus/blob/main/examples/python/test_pump_station.py).
+[`test_pump_station.py`](https://github.com/BolvicBolvicovic/elk/blob/main/examples/python/test_pump_station.py).
 
 ## A fixture in one function
 
@@ -17,19 +17,19 @@ which makes tests fast and deterministic. The function yields a `Station`, a sma
 ```python
 @contextlib.contextmanager
 def running_station():
-    with mogbus.Context() as ctx:
+    with elk.Context() as ctx:
         dev = build_station(ctx)
         process = Process(dev)
         policy = Policy(dev, process)
         dev.set_access_hook(policy)
         dev.set_value("input", INFLOW, 40.0)        # no ramp: the same level curve on every run
-        options = mogbus.ServerOptions(port=free_port(), http_bind_address="127.0.0.1",
+        options = elk.ServerOptions(port=free_port(), http_bind_address="127.0.0.1",
                                        http_port=free_port(), http_control=True)
         with ctx.serve(options).start() as server:
             yield Station(ctx, dev, process, policy, server, options)
 ```
 
-Free ports (`port=free_port()`, or `port=0` with \ref mogbus::core::serve "serve()") matter as soon as
+Free ports (`port=free_port()`, or `port=0` with \ref elk::core::serve "serve()") matter as soon as
 tests run in parallel: any two tests may run at once.
 
 ## unittest
@@ -67,7 +67,7 @@ class PumpStationTest(unittest.TestCase):
 ```
 
 ```bash
-make python-examples      # builds libmogbus.so, runs pump_station.py and these tests
+make python-examples      # builds libelk.so, runs pump_station.py and these tests
 ```
 
 ```text
@@ -93,22 +93,22 @@ def test_client_survives_an_injected_exception(self):
 ```
 
 > **Note:** The library's log is process-wide and goes to stderr. The example silences it with
-> `mogbus.set_log_level("off")` in `setUpModule()`; leave it on while debugging, or collect it with a
+> `elk.set_log_level("off")` in `setUpModule()`; leave it on while debugging, or collect it with a
 > [log sink](python-lifetimes.md#logs).
 
 ## pytest
 
 The same fixture as a pytest fixture, in
-[`conftest.py`](https://github.com/BolvicBolvicovic/mogbus/blob/main/examples/python/conftest.py):
+[`conftest.py`](https://github.com/BolvicBolvicovic/elk/blob/main/examples/python/conftest.py):
 
 ```python
 @pytest.fixture
 def station():
     import pump_station
-    mogbus.set_log_level("off")
+    elk.set_log_level("off")
     with pump_station.running_station() as st:
         yield st
-    mogbus.set_log_level("info")
+    elk.set_log_level("info")
 ```
 
 and tests that use it, parametrized:
@@ -122,10 +122,10 @@ def test_bad_setpoints_are_refused(station, setpoint):
     assert station.dev.get_value("holding", ps.SETPOINT) == 2.5
 ```
 
-pytest is not a dependency of mogbus, so `make python-examples` runs only the unittest file;
+pytest is not a dependency of elk, so `make python-examples` runs only the unittest file;
 `pip install pytest` and
 `PYTHONPATH=python python3 -m pytest examples/python` run everything, the unittest tests too. A
-simpler fixture around \ref mogbus::core::serve "serve()" with a config is in
+simpler fixture around \ref elk::core::serve "serve()" with a config is in
 `examples/python/conftest.py` (`meter`).
 
 ## Habits that keep tests reliable
@@ -148,15 +148,15 @@ Frame hooks, which show and rewrite what a server sends, are covered in
 - The \ref core.py "Python API" is the complete reference.
 - [Config reference](../config/format.md): machines, faults and schedules for behaviour that code
   should not carry.
-- [Profiles](https://github.com/BolvicBolvicovic/mogbus/tree/main/profiles): ready-made devices to
-  serve with `mogbus.serve(config=...)`.
+- [Profiles](https://github.com/BolvicBolvicovic/elk/tree/main/profiles): ready-made devices to
+  serve with `elk.serve(config=...)`.
 - [Runtime control API](../observability/api/control-api.md) and the [web UI](../observability/web-ui.md).
 - [Importing from CSV and pymodbus](../import/import-overview.md): generate the device from your
   register list.
 
 ## See also
 
-- [Using mogbus from Python](python-start.md)
+- [Using elk from Python](python-start.md)
 - [Logs, control, threads and lifetimes](python-lifetimes.md)
 - [Tutorial step 7: Test your client](../tutorial/tutorial-test.md)
 - \ref core.py "Python API reference"

@@ -1304,7 +1304,7 @@ TEST(RtuServerSupportedFunctionCodesFraming)
 		u8 req[] = { FC_ENCAPSULATED_INTERFACE_TRANSPORT, 0x0E, 0x01, 0x00 };
 		u8 resp[MODBUS_MAX_PDU], addr = 0;
 		u32 len = 0;
-		const u32 name_len = sizeof("mogbus") - 1;
+		const u32 name_len = sizeof("elk") - 1;
 
 		ASSERT_EQ(send_rtu_req(child.fd, 1, req, sizeof(req)));
 		ASSERT_EQ(recv_rtu_resp(child.fd, &addr, resp, &len, 1200));
@@ -1313,9 +1313,9 @@ TEST(RtuServerSupportedFunctionCodesFraming)
 		ASSERT_EQ(resp[2] == 0x01 && resp[3] == 0x81);
 		ASSERT_EQ(resp[4] == 0x00 && resp[5] == 0x00 && resp[6] == 0x03);
 		ASSERT_EQ(resp[7] == 0x00 && resp[8] == name_len);
-		ASSERT_EQ(resp + 9, "mogbus", name_len);
+		ASSERT_EQ(resp + 9, "elk", name_len);
 		ASSERT_EQ(resp[9 + name_len] == 0x01 && resp[10 + name_len] == name_len);
-		ASSERT_EQ(resp + 11 + name_len, "mogbus", name_len);
+		ASSERT_EQ(resp + 11 + name_len, "elk", name_len);
 		ASSERT_EQ(resp[11 + 2 * name_len] == 0x02 && resp[12 + 2 * name_len] == 3);
 		ASSERT_EQ(resp + 13 + 2 * name_len, "1.0", 3);
 	}

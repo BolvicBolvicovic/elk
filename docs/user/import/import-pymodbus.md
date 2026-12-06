@@ -1,7 +1,7 @@
 # Importing a pymodbus simulator file
 
 ```bash
-./tools/mogbus_import.py pymodbus SETUP.json [--device NAME | --all-devices] [--server-name NAME] [--no-server] [--exact-unit]
+./tools/elk_import.py pymodbus SETUP.json [--device NAME | --all-devices] [--server-name NAME] [--no-server] [--exact-unit]
 ```
 
 This reads the JSON configuration of the pymodbus 3.x simulator (`server_list` and `device_list`; the
@@ -21,7 +21,7 @@ file `pymodbus/server/simulator/setup.json` is the reference). It was checked ag
 
 ## What is mapped
 
-| pymodbus | mogbus |
+| pymodbus | elk |
 |---|---|
 | `uint16` entry (`addr` N or `[first, last]`) | `u16` points; equal neighbours are merged with `(count N)` |
 | `uint32` | `u32`, high word first (pymodbus layout); a single `addr` N occupies N and N+1 |
@@ -42,7 +42,7 @@ file `pymodbus/server/simulator/setup.json` is the reference). It was checked ag
 | a server without `device_id` | `(any-unit on)` on the device: it answers every unit id like pymodbus; `--exact-unit` omits it |
 | `device_list` entries | one device per run (`--device`), or all with `--all-devices` |
 
-`increment` and `random` in pymodbus change the value on every read; mogbus values depend on time, so
+`increment` and `random` in pymodbus change the value on every read; elk values depend on time, so
 the importer approximates them with one step per `--action-ms`. An increment whose start value differs
 from `minval` starts at `minval`, with a warning.
 
@@ -86,7 +86,7 @@ action on every cell; the importer keeps one block starting at A and warns about
 
 Two differences remain. pymodbus writes the month as 0-11 (`month - 1`), a `(clock month)` point
 shows 1-12; the importer warns, and the client has to subtract 1 (or ignore it). pymodbus refreshes
-the seven cells only when the first cell is read; mogbus clock points are correct whichever cell is
+the seven cells only when the first cell is read; elk clock points are correct whichever cell is
 read.
 
 ## The reset action
@@ -99,19 +99,19 @@ a device restart. On a `bits` cell the same is applied to the 16 coil and discre
 because pymodbus also runs the action on bit reads.
 
 One difference remains: pymodbus puts function code 0x00 in that reply (a pymodbus quirk, so the
-function byte is 0x80), while mogbus answers with the request's function code. Clients normally check
+function byte is 0x80), while elk answers with the request's function code. Clients normally check
 only the exception code, so the importer does not warn about it.
 
 ## Several devices
 
 `--all-devices` writes every `device_list` entry as a device of the same config. pymodbus answers
-every unit id with the first device; mogbus routes by exact unit id, so a client has to use the ids
+every unit id with the first device; elk routes by exact unit id, so a client has to use the ids
 the importer assigned (`unit-id` lines and the warning). Without the option only one device is
 imported.
 
 ## Shared blocks
 
-pymodbus with `"shared blocks": true` serves one array of cells for all tables. mogbus has four
+pymodbus with `"shared blocks": true` serves one array of cells for all tables. elk has four
 separate tables, so every register is emitted twice, in `holding` and `input` with the same address,
 and every bit cell twice, in `coil` and `discrete`, as the notes in the output say. With
 `"shared blocks": false` the blocks are laid out one after the other (coils, discrete inputs, input
@@ -127,13 +127,13 @@ read-only anyway.
 
 ## Example
 
-[`examples/import/pymodbus-setup.json`](https://github.com/BolvicBolvicovic/mogbus/blob/main/examples/import/pymodbus-setup.json)
+[`examples/import/pymodbus-setup.json`](https://github.com/BolvicBolvicovic/elk/blob/main/examples/import/pymodbus-setup.json)
 has two devices and two servers; the committed result
-[`pymodbus-setup.scm`](https://github.com/BolvicBolvicovic/mogbus/blob/main/examples/import/pymodbus-setup.scm)
+[`pymodbus-setup.scm`](https://github.com/BolvicBolvicovic/elk/blob/main/examples/import/pymodbus-setup.scm)
 is made with:
 
 ```bash
-./tools/mogbus_import.py pymodbus examples/import/pymodbus-setup.json --device plant \
+./tools/elk_import.py pymodbus examples/import/pymodbus-setup.json --device plant \
     --server-name main -o examples/import/pymodbus-setup.scm
 ```
 

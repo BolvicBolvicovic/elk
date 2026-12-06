@@ -28,7 +28,7 @@ unknown reference section or a reference entry out of order fail the build.
       "docs/user/config/format.md",
       {"index": "docs/user/config/server/index.md", "title": "Server",
        "groups": [{"title": "Server", "entries": ["docs/user/config/server/mode.md"]}]},
-      {"api": "include/mogbus.h", "title": "C API"}
+      {"api": "include/elk.h", "title": "C API"}
     ]},
     {"title": "Contributing", "items": ["CONTRIBUTING.md"]}
   ]
@@ -39,7 +39,7 @@ unknown reference section or a reference entry out of order fail the build.
   overrides the title.
 - `{"index": path, "entries": [...]}` (or `"groups": [{"title", "entries"}]`) declares a reference
   index and its entry pages. The entries become children of the index in the navigation.
-- `{"api": "include/mogbus.h"}` generates the C API pages and `{"pyapi": "python/mogbus/core.py",
+- `{"api": "include/elk.h"}` generates the C API pages and `{"pyapi": "python/elk/core.py",
   "groups": [{"title", "items": [names]}]}` the Python API pages (see below).
 - Every page Doxygen sees (`INPUT` in the `Doxyfile`) must be listed, otherwise the build fails
   naming the file. A new page therefore needs a manifest line.
@@ -115,11 +115,11 @@ One-sentence summary.
   the list as you type.
 
 Start a new entry by copying a real one, for example
-[`docs/user/config/server/char-timing.md`](https://github.com/BolvicBolvicovic/mogbus/blob/main/docs/user/config/server/char-timing.md).
+[`docs/user/config/server/char-timing.md`](https://github.com/BolvicBolvicovic/elk/blob/main/docs/user/config/server/char-timing.md).
 
 ## C API pages
 
-`include/mogbus.h` is rendered as `api/index.html` (the file comment and a symbol table) and one page
+`include/elk.h` is rendered as `api/index.html` (the file comment and a symbol table) and one page
 per group. Groups come from the `/* ---- Name ---- */` marker comments in the header (Doxygen
 does not keep them, so the generator reads the header and assigns each symbol by line number; text
 in parentheses after the name is dropped from the title). Each function is a block with a stable
@@ -129,7 +129,7 @@ get their own blocks. A new group needs only a new marker comment.
 
 ## Python API pages
 
-`python/mogbus/core.py` is rendered as `pyapi/index.html` (the module docstring, which is a Doxygen
+`python/elk/core.py` is rendered as `pyapi/index.html` (the module docstring, which is a Doxygen
 `@file` comment, and a table per group) and one page per `groups` entry of the manifest. Doxygen reads
 the docstrings (`PYTHON_DOCSTRING = NO`, so `@brief`, `@param`, `@return`, `@throws` and Markdown
 work; `_lib.py` and `__init__.py` are excluded and `_private` names are skipped). Names, signatures,
@@ -144,7 +144,7 @@ annotations badly; descriptions come from Doxygen's XML. Rules, each a build err
 - every public name is listed in exactly one manifest group.
 
 A class page block lists its members in a table and each member follows as its own block with the
-anchor `Class.member`. Markdown pages link to Python symbols with `\ref mogbus::core::Device::add_point
+anchor `Class.member`. Markdown pages link to Python symbols with `\ref elk::core::Device::add_point
 "Device.add_point()"` and to the overview with `\ref core.py "Python API"`; relative `.md` links
 inside a docstring are relative to the `.py` file.
 
@@ -160,15 +160,15 @@ and dark with a toggle). Syntax highlighting is a small tokenizer in `site.js`.
 
 Each manifest section is a collapsible group in the left navigation (`<details>`); the group holding
 the current page, and the index or API branch under it, start open. `site.js` keeps what the reader
-opened or closed in `localStorage` (`mogbus-nav`) for the other groups.
+opened or closed in `localStorage` (`elk-nav`) for the other groups.
 
 The right column also shows a graph of the pages. The generator writes `assets/graph-index.js`
-(`window.MOGBUS_GRAPH`): every page as a node (URL, title, section, kind, sorted by URL) and every
+(`window.ELK_GRAPH`): every page as a node (URL, title, section, kind, sorted by URL) and every
 link in a page body between two pages as an undirected edge (sorted). Navigation, pager and
 breadcrumb links do not count, so an index page links its entries but a sibling does not link its
 neighbour. `tools/docs/theme/graph.js` lays it out with a small force simulation in SVG (deterministic
 start, no dependency) and draws it with the theme's colours: the current page with its linked pages
-(`Local`), two hops, or the whole site (`All`; the choice is kept as `mogbus-graph`); drag to pan or
+(`Local`), two hops, or the whole site (`All`; the choice is kept as `elk-graph`); drag to pan or
 move a node, wheel to zoom, double click to refit, click a node to open its page, the enlarge button
 (or Esc to close) shows it over the page. On guide pages wider than 1360 px it sits under the TOC;
 on entry and API pages, whose right column holds the examples, and on narrower screens a round

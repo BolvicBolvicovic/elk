@@ -66,56 +66,56 @@ characters each, and read-only: a client that writes it gets exception 02.
 ```c
 /* step1.c - build the pump station in code and print what was built. */
 #include <stdio.h>
-#include "mogbus.h"
+#include "elk.h"
 
 int
 main(void)
 {
-	mogbus_t* ctx = NULL;        /* owns everything the library allocates */
-	mogbus_device_t* dev = NULL; /* the pump station, Modbus unit id 1 */
+	elk_t* ctx = NULL;        /* owns everything the library allocates */
+	elk_device_t* dev = NULL; /* the pump station, Modbus unit id 1 */
 
-	if (mogbus_create(&ctx) != MOGBUS_OK)
+	if (elk_create(&ctx) != ELK_OK)
 	{
-		fprintf(stderr, "error: %s\n", mogbus_last_error(NULL));
+		fprintf(stderr, "error: %s\n", elk_last_error(NULL));
 		return 1;
 	}
-	if (mogbus_add_device(ctx, 1, "Pump station", &dev) != MOGBUS_OK)
+	if (elk_add_device(ctx, 1, "Pump station", &dev) != ELK_OK)
 	{
-		fprintf(stderr, "error: %s\n", mogbus_last_error(ctx));
+		fprintf(stderr, "error: %s\n", elk_last_error(ctx));
 		return 1;
 	}
 
 	/* One entry per point: the table, the first address, the type and the start value.
 	 * A float32 or a u32 uses two registers; the string uses 8 registers of two characters. */
-	mogbus_point_t points[] = {
-		{ .space = MOGBUS_HOLDING, .address = 0, .type = MOGBUS_TYPE_F32, .value = 2.5 },  /* setpoint, m */
-		{ .space = MOGBUS_HOLDING, .address = 2, .type = MOGBUS_TYPE_U16, .value = 1 },    /* mode */
-		{ .space = MOGBUS_HOLDING, .address = 10, .type = MOGBUS_TYPE_STRING, .length = 8,
+	elk_point_t points[] = {
+		{ .space = ELK_HOLDING, .address = 0, .type = ELK_TYPE_F32, .value = 2.5 },  /* setpoint, m */
+		{ .space = ELK_HOLDING, .address = 2, .type = ELK_TYPE_U16, .value = 1 },    /* mode */
+		{ .space = ELK_HOLDING, .address = 10, .type = ELK_TYPE_STRING, .length = 8,
 		  .text = "NORTH-01", .read_only = true },                                         /* site name */
-		{ .space = MOGBUS_COIL, .address = 0, .type = MOGBUS_TYPE_BOOL },                  /* run command */
-		{ .space = MOGBUS_DISCRETE, .address = 0, .type = MOGBUS_TYPE_BOOL },              /* high alarm */
-		{ .space = MOGBUS_DISCRETE, .address = 1, .type = MOGBUS_TYPE_BOOL },              /* low alarm */
-		{ .space = MOGBUS_DISCRETE, .address = 2, .type = MOGBUS_TYPE_BOOL },              /* pump running */
-		{ .space = MOGBUS_INPUT, .address = 0, .type = MOGBUS_TYPE_F32, .value = 2.5 },    /* level, m */
-		{ .space = MOGBUS_INPUT, .address = 2, .type = MOGBUS_TYPE_F32, .value = 40 },     /* outflow, m3/h */
-		{ .space = MOGBUS_INPUT, .address = 4, .type = MOGBUS_TYPE_U16, .value = 0 },      /* current, 0.1 A */
-		{ .space = MOGBUS_INPUT, .address = 10, .type = MOGBUS_TYPE_U32, .value = 0 },     /* run seconds */
+		{ .space = ELK_COIL, .address = 0, .type = ELK_TYPE_BOOL },                  /* run command */
+		{ .space = ELK_DISCRETE, .address = 0, .type = ELK_TYPE_BOOL },              /* high alarm */
+		{ .space = ELK_DISCRETE, .address = 1, .type = ELK_TYPE_BOOL },              /* low alarm */
+		{ .space = ELK_DISCRETE, .address = 2, .type = ELK_TYPE_BOOL },              /* pump running */
+		{ .space = ELK_INPUT, .address = 0, .type = ELK_TYPE_F32, .value = 2.5 },    /* level, m */
+		{ .space = ELK_INPUT, .address = 2, .type = ELK_TYPE_F32, .value = 40 },     /* outflow, m3/h */
+		{ .space = ELK_INPUT, .address = 4, .type = ELK_TYPE_U16, .value = 0 },      /* current, 0.1 A */
+		{ .space = ELK_INPUT, .address = 10, .type = ELK_TYPE_U32, .value = 0 },     /* run seconds */
 
 		/* Inlet temperature in degrees C: it moves by itself from 12 to 18 and back, 0.5 degrees
 		 * every second, without any code of yours. */
-		{ .space = MOGBUS_INPUT, .address = 6, .type = MOGBUS_TYPE_F32, .kind = MOGBUS_POINT_RAMP,
-		  .ramp = { .from = 12, .to = 18, .step = 0.5, .every_ms = 1000, .mode = MOGBUS_RAMP_BOUNCE } },
+		{ .space = ELK_INPUT, .address = 6, .type = ELK_TYPE_F32, .kind = ELK_POINT_RAMP,
+		  .ramp = { .from = 12, .to = 18, .step = 0.5, .every_ms = 1000, .mode = ELK_RAMP_BOUNCE } },
 		/* Wall clock, seconds since 1 January 1970 (UTC). */
-		{ .space = MOGBUS_INPUT, .address = 20, .type = MOGBUS_TYPE_U32, .kind = MOGBUS_POINT_CLOCK,
-		  .clock_field = MOGBUS_CLOCK_UNIX },
+		{ .space = ELK_INPUT, .address = 20, .type = ELK_TYPE_U32, .kind = ELK_POINT_CLOCK,
+		  .clock_field = ELK_CLOCK_UNIX },
 	};
 	size_t point_count = sizeof points / sizeof points[0];
 
 	for (size_t i = 0; i < point_count; i++)
 	{
-		if (mogbus_device_add_point(dev, &points[i]) != MOGBUS_OK)
+		if (elk_device_add_point(dev, &points[i]) != ELK_OK)
 		{
-			fprintf(stderr, "error: %s\n", mogbus_last_error(ctx));
+			fprintf(stderr, "error: %s\n", elk_last_error(ctx));
 			return 1;
 		}
 	}
@@ -124,31 +124,31 @@ main(void)
 	 * both starting at 0. Alarm history, read with function code 0x18: FIFO 0, empty. */
 	uint16_t event_log[2] = { 0, 0 };
 
-	if (mogbus_device_add_file_record(dev, 1, 0, 2, event_log) != MOGBUS_OK
-	    || mogbus_device_add_fifo(dev, 0, 0, NULL) != MOGBUS_OK)
+	if (elk_device_add_file_record(dev, 1, 0, 2, event_log) != ELK_OK
+	    || elk_device_add_fifo(dev, 0, 0, NULL) != ELK_OK)
 	{
-		fprintf(stderr, "error: %s\n", mogbus_last_error(ctx));
+		fprintf(stderr, "error: %s\n", elk_last_error(ctx));
 		return 1;
 	}
 
-	mogbus_device_info_t info;
+	elk_device_info_t info;
 
-	mogbus_device_info(dev, &info);
+	elk_device_info(dev, &info);
 	printf("device \"%s\", unit %u: %u holding, %u input, %u coil, %u discrete points\n",
-	       info.name, (unsigned)info.unit_id, (unsigned)info.point_count[MOGBUS_HOLDING],
-	       (unsigned)info.point_count[MOGBUS_INPUT], (unsigned)info.point_count[MOGBUS_COIL],
-	       (unsigned)info.point_count[MOGBUS_DISCRETE]);
+	       info.name, (unsigned)info.unit_id, (unsigned)info.point_count[ELK_HOLDING],
+	       (unsigned)info.point_count[ELK_INPUT], (unsigned)info.point_count[ELK_COIL],
+	       (unsigned)info.point_count[ELK_DISCRETE]);
 
-	mogbus_destroy(ctx);
+	elk_destroy(ctx);
 	return 0;
 }
 ```
 
 ```python
 # step1.py - build the pump station in code and print what was built.
-import mogbus
+import elk
 
-with mogbus.Context() as ctx:                # owns everything; leaving the block releases it
+with elk.Context() as ctx:                # owns everything; leaving the block releases it
     dev = ctx.add_device(1, "Pump station")  # Modbus unit id 1
 
     # add_point(table, first address, type, start value)
@@ -183,8 +183,8 @@ with mogbus.Context() as ctx:                # owns everything; leaving the bloc
 ```
 
 - **Scheme / Bash.** A config is a list of entries `(name value ...)`, see the [config format](../config/format.md). Text after a `;` is a comment. [`(type ...)`](../config/points/type.md) defaults to `u16`, a point with no behaviour is a static one, and [`(access read-only)`](../config/points/access.md) makes client writes fail.
-- **C.** Everything the library allocates belongs to a context: @ref mogbus_create "mogbus_create()" makes it and @ref mogbus_destroy "mogbus_destroy()" releases it. A point is a @ref mogbus_point_t "mogbus_point_t". Fields you leave out are zero, which means a static value of 0; bits need `.type = MOGBUS_TYPE_BOOL`.
-- **Python.** `mogbus.Context` is the context; leaving its `with` block releases everything. The type of a point is a name such as `"f32"`, `"u16"`, `"bool"` or `"string"`, and a wrong name raises `MogbusError` with the list of the valid ones.
+- **C.** Everything the library allocates belongs to a context: @ref elk_create "elk_create()" makes it and @ref elk_destroy "elk_destroy()" releases it. A point is a @ref elk_point_t "elk_point_t". Fields you leave out are zero, which means a static value of 0; bits need `.type = ELK_TYPE_BOOL`.
+- **Python.** `elk.Context` is the context; leaving its `with` block releases everything. The type of a point is a name such as `"f32"`, `"u16"`, `"bool"` or `"string"`, and a wrong name raises `ElkError` with the list of the valid ones.
 
 Overlapping points and addresses above 65535 are rejected.
 
@@ -201,10 +201,10 @@ Some old meters send the two registers of a float32 low word first; that is a [w
 
 ## Check what you built
 
-Run the program, or ask `mogbus` to read the config without opening a port:
+Run the program, or ask `elk` to read the config without opening a port:
 
 ```bash
-./mogbus --check=verbose station.scm
+./elk --check=verbose station.scm
 ```
 
 ```text
@@ -226,13 +226,13 @@ device 'Pump station', unit 1, points per table: {'coil': 1, 'discrete': 3, 'inp
 ```
 
 Plain `--check` prints nothing when the file is valid; a mistake is reported with its position, see
-[config errors](../config/errors.md). The same facts come from @ref mogbus_device_info "mogbus_device_info()"
-and \ref mogbus::core::Device::info "Device.info()".
+[config errors](../config/errors.md). The same facts come from @ref elk_device_info "elk_device_info()"
+and \ref elk::core::Device::info "Device.info()".
 
 ## Load a config in code
 
-A program does not have to build a device by hand: @ref mogbus_load_config "mogbus_load_config()" and
-\ref mogbus::core::Context::load_config "Context.load_config()" add the devices of a config file to a
+A program does not have to build a device by hand: @ref elk_load_config "elk_load_config()" and
+\ref elk::core::Context::load_config "Context.load_config()" add the devices of a config file to a
 context. The next steps do this with `station.scm`, so the programs stay short. The host side
 (`set_value`, hooks) works on the devices it loads as on the devices it builds; step 3 shows how a
 program does with a hook what the machines of a config do.

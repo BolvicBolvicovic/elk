@@ -5,10 +5,10 @@
 .ccache
 **/*.o
 **/*.d
-mogbus
-mogbus-*
-libmogbus*.a
-libmogbus.so
+elk
+elk-*
+libelk*.a
+libelk.so
 *.times
 .build-mode
 .revision

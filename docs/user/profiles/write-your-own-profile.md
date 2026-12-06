@@ -3,7 +3,7 @@
 Copy the closest profile, fill in your device's register map, check it and run it.
 
 If you already have the register map as a CSV table or a pymodbus simulator file, start from
-[`tools/mogbus_import.py`](../import/import-overview.md) instead of typing it.
+[`tools/elk_import.py`](../import/import-overview.md) instead of typing it.
 
 ## Steps
 
@@ -13,7 +13,7 @@ If you already have the register map as a CSV table or a pymodbus simulator file
    - the address as sent on the wire (see the [config reference](../config/points/index.md))
    - the `type` and `word-order` if it is not a plain 16-bit unsigned value
    - the behaviour: `(static ...)` or `(ramp ...)`
-3. Check it: `./mogbus --check my-meter.scm`.
+3. Check it: `./elk --check my-meter.scm`.
 4. Run it and read the values with `tools/modbus_probe.py` or your own client.
 
 ## A walkthrough
@@ -69,7 +69,7 @@ line is only there so the example is a complete config.
 - The `string` point stores text in `length` registers.
 - `coil` and `discrete` are single bits; they take `on`/`off`.
 
-Save it as `boiler.scm`, then `./mogbus --check boiler.scm` and `./mogbus boiler.scm`. Reading
+Save it as `boiler.scm`, then `./elk --check boiler.scm` and `./elk boiler.scm`. Reading
 `holding 0` returns 650; reading an address you did not define, such as `input 100`, returns
 exception 02. The full list of point keys is in the [config reference](../config/points/index.md).
 

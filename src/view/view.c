@@ -233,7 +233,7 @@ view_render_table(view_t* view, device_t* const* devices, u32 count, u32 rows, u
 	    now_ms > view->last_ms)
 		snprintf(achieved, sizeof(achieved), "%.2f/s", 1000.0 / (double)(now_ms - view->last_ms));
 	(void)os_civil_from_unix(os_wall_ms() / 1000, false, &civil);
-	put_line(out, &len, size, true, cols, "mogbus  %u device%s, %u point%s  refresh %u ms, achieved %s  %02u:%02u:%02u",
+	put_line(out, &len, size, true, cols, "elk  %u device%s, %u point%s  refresh %u ms, achieved %s  %02u:%02u:%02u",
 		 count, count == 1 ? "" : "s", total, total == 1 ? "" : "s", view->interval_ms, achieved,
 		 civil.hour, civil.min, civil.sec);
 	/* The NOTE column exists only when a shown point has a note. */

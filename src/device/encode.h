@@ -16,7 +16,7 @@ typedef enum byte_order_t byte_order_t;
  *
  * VT_BOOL is for coils and discrete inputs only. VT_STRING is a point of `length` registers
  * (see point_t) holding two ASCII bytes each; it has no numeric value. The values are part of
- * the library ABI (mogbus_value_type_t): append, never reorder.
+ * the library ABI (elk_value_type_t): append, never reorder.
  */
 enum value_type_t
 {

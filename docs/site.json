@@ -1,5 +1,5 @@
 {
-  "title": "mogbus",
+  "title": "elk",
   "home": "README.md",
   "home_nav": "Overview",
   "sections": [
@@ -63,50 +63,50 @@
             {
               "title": "Server",
               "entries": [
-                "docs/user/observability/metrics/mogbus-info.md",
-                "docs/user/observability/metrics/mogbus-ready.md",
-                "docs/user/observability/metrics/mogbus-start-time-seconds.md"
+                "docs/user/observability/metrics/elk-info.md",
+                "docs/user/observability/metrics/elk-ready.md",
+                "docs/user/observability/metrics/elk-start-time-seconds.md"
               ]
             },
             {
               "title": "Requests",
               "entries": [
-                "docs/user/observability/metrics/mogbus-requests-total.md",
-                "docs/user/observability/metrics/mogbus-responses-total.md",
-                "docs/user/observability/metrics/mogbus-frames-rejected-total.md",
-                "docs/user/observability/metrics/mogbus-response-latency-seconds.md"
+                "docs/user/observability/metrics/elk-requests-total.md",
+                "docs/user/observability/metrics/elk-responses-total.md",
+                "docs/user/observability/metrics/elk-frames-rejected-total.md",
+                "docs/user/observability/metrics/elk-response-latency-seconds.md"
               ]
             },
             {
               "title": "Connections",
               "entries": [
-                "docs/user/observability/metrics/mogbus-connections-active.md",
-                "docs/user/observability/metrics/mogbus-connections-total.md"
+                "docs/user/observability/metrics/elk-connections-active.md",
+                "docs/user/observability/metrics/elk-connections-total.md"
               ]
             },
             {
               "title": "Control API",
               "entries": [
-                "docs/user/observability/metrics/mogbus-control-requests-total.md"
+                "docs/user/observability/metrics/elk-control-requests-total.md"
               ]
             },
             {
               "title": "Devices",
               "entries": [
-                "docs/user/observability/metrics/mogbus-device-info.md",
-                "docs/user/observability/metrics/mogbus-device-requests-total.md",
-                "docs/user/observability/metrics/mogbus-device-responses-total.md",
-                "docs/user/observability/metrics/mogbus-device-exceptions-total.md",
-                "docs/user/observability/metrics/mogbus-device-faults-total.md",
-                "docs/user/observability/metrics/mogbus-device-comm-errors-total.md"
+                "docs/user/observability/metrics/elk-device-info.md",
+                "docs/user/observability/metrics/elk-device-requests-total.md",
+                "docs/user/observability/metrics/elk-device-responses-total.md",
+                "docs/user/observability/metrics/elk-device-exceptions-total.md",
+                "docs/user/observability/metrics/elk-device-faults-total.md",
+                "docs/user/observability/metrics/elk-device-comm-errors-total.md"
               ]
             },
             {
               "title": "Remotes",
               "entries": [
-                "docs/user/observability/metrics/mogbus-remote-up.md",
-                "docs/user/observability/metrics/mogbus-remote-reply-age-seconds.md",
-                "docs/user/observability/metrics/mogbus-remote-requests-total.md"
+                "docs/user/observability/metrics/elk-remote-up.md",
+                "docs/user/observability/metrics/elk-remote-reply-age-seconds.md",
+                "docs/user/observability/metrics/elk-remote-requests-total.md"
               ]
             }
           ]
@@ -531,11 +531,11 @@
         {"page": "docs/user/config/errors.md", "errors": true, "errors_from": ["docs/user/config/format.md"]},
         "docs/user/command-line.md",
         {
-          "api": "include/mogbus.h",
+          "api": "include/elk.h",
           "title": "C API"
         },
         {
-          "pyapi": "python/mogbus/core.py",
+          "pyapi": "python/elk/core.py",
           "title": "Python API",
           "groups": [
             {"title": "Context and devices", "items": ["Context", "Device", "DeviceInfo", "PointInfo", "ActionInfo", "FaultInfo", "CustomFault", "FaultTarget", "RemoteInfo", "CustomFunctionCode", "Access", "Ramp", "Sine", "Lag", "Noise", "Degradation"]},
@@ -543,7 +543,7 @@
             {"title": "Decoding frames", "items": ["decode_frame"]},
             {"title": "Register values", "items": ["registers_to_value", "value_to_registers", "registers_to_text", "text_to_registers"]},
             {"title": "Client", "items": ["Client", "AsyncClient", "ModbusException", "CommEventCounter", "CommEventLog", "DeviceIdentification"]},
-            {"title": "Logging and errors", "items": ["set_log_level", "set_log_format", "set_log_sink", "library_version", "MogbusError", "Status"]},
+            {"title": "Logging and errors", "items": ["set_log_level", "set_log_format", "set_log_sink", "library_version", "ElkError", "Status"]},
             {"title": "Enumerations", "items": ["Space", "ValueType", "WordOrder", "ByteOrder", "RampMode", "ClockField", "AccessKind", "AccessTarget", "FrameDirection", "Framing", "Direction", "CloseReason", "Mode", "Parity", "Rs485", "TlsVersion", "FaultKind", "FaultTargetKind", "CorruptMode", "LogLevel", "LogFormat"]}
           ]
         }

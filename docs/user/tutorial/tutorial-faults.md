@@ -2,20 +2,20 @@
 
 > **Summary:** Make the station slow, silent or wrong the way a real PLC sometimes is: faults in the config, set from C and Python, scripted failures that repeat on every run, and the HTTP control API that sets faults and sensor values from outside while the server runs.
 
-A client that only ever sees a perfect device is not tested. mogbus injects faults: late answers,
+A client that only ever sees a perfect device is not tested. elk injects faults: late answers,
 dropped answers, exceptions, corrupted frames, disconnects, restarts and a failing sensor. A fault never
 changes how a request is processed: it acts on the answer. You can set a fault in three ways, and they
 do the same:
 
 - In the **config file**, as a `(fault ...)` form of the device.
-- From a **C or Python program**, with `mogbus_device_set_fault()` / `Device.set_fault()` on the device it holds. Every option of the config form is a field or an argument.
-- At **run time from outside**, through the HTTP control API: a shell with `curl`, a test in any language. This works for a server started by the `mogbus` program, by a C program or by a Python script.
+- From a **C or Python program**, with `elk_device_set_fault()` / `Device.set_fault()` on the device it holds. Every option of the config form is a field or an argument.
+- At **run time from outside**, through the HTTP control API: a shell with `curl`, a test in any language. This works for a server started by the `elk` program, by a C program or by a Python script.
 
 ## A fault in the config
 
 A fault is part of a device, one per kind. This one makes 2 percent of the answers arrive 800 ms late.
 It goes inside the `(device ...)` form of your config, after the machines (the file
-[`pump-station.scm`](https://github.com/BolvicBolvicovic/mogbus/blob/main/examples/tutorial/pump-station.scm)
+[`pump-station.scm`](https://github.com/BolvicBolvicovic/elk/blob/main/examples/tutorial/pump-station.scm)
 has it):
 
 ```scheme
@@ -45,72 +45,72 @@ A program that holds the device sets the same two faults with one call each. The
 ```c
 /* faults.c - serve the pump station with two faults set from code. */
 #include <stdio.h>
-#include "mogbus.h"
+#include "elk.h"
 
 int
 main(void)
 {
-	mogbus_t* ctx = NULL;
-	mogbus_server_t* server = NULL;
+	elk_t* ctx = NULL;
+	elk_server_t* server = NULL;
 
-	if (mogbus_create(&ctx) != MOGBUS_OK)
+	if (elk_create(&ctx) != ELK_OK)
 	{
-		fprintf(stderr, "error: %s\n", mogbus_last_error(NULL));
+		fprintf(stderr, "error: %s\n", elk_last_error(NULL));
 		return 1;
 	}
-	if (mogbus_load_config(ctx, "station.scm") != MOGBUS_OK)
+	if (elk_load_config(ctx, "station.scm") != ELK_OK)
 	{
-		fprintf(stderr, "error: %s\n", mogbus_last_error(ctx));
+		fprintf(stderr, "error: %s\n", elk_last_error(ctx));
 		return 1;
 	}
 
-	mogbus_device_t* dev = mogbus_find_device(ctx, 1); /* the device with unit id 1 */
+	elk_device_t* dev = elk_find_device(ctx, 1); /* the device with unit id 1 */
 
 	/* One answer in fifty (2 percent) arrives 800 ms late, like a busy PLC. Start from the
 	 * defaults of the kind (every answer, no schedule), then change what you need. */
-	mogbus_fault_t late = mogbus_fault_defaults(MOGBUS_FAULT_DELAY);
+	elk_fault_t late = elk_fault_defaults(ELK_FAULT_DELAY);
 
 	late.delay_ms = 800;
 	late.percent = 2;
 
 	/* The sensors fail five seconds after the start, for the next 100 requests. A schedule
 	 * replaces the percent: its steps are (wait in ms, number of requests). */
-	mogbus_fault_t outage = mogbus_fault_defaults(MOGBUS_FAULT_SENSOR_DISCONNECT);
+	elk_fault_t outage = elk_fault_defaults(ELK_FAULT_SENSOR_DISCONNECT);
 
 	outage.percent = 0;
 	outage.schedule_count = 1;
 	outage.schedule[0].after_ms = 5000;
 	outage.schedule[0].count = 100;
 
-	if (mogbus_device_set_fault(dev, MOGBUS_FAULT_DELAY, &late) != MOGBUS_OK
-	    || mogbus_device_set_fault(dev, MOGBUS_FAULT_SENSOR_DISCONNECT, &outage) != MOGBUS_OK)
+	if (elk_device_set_fault(dev, ELK_FAULT_DELAY, &late) != ELK_OK
+	    || elk_device_set_fault(dev, ELK_FAULT_SENSOR_DISCONNECT, &outage) != ELK_OK)
 	{
-		fprintf(stderr, "error: %s\n", mogbus_last_error(ctx));
+		fprintf(stderr, "error: %s\n", elk_last_error(ctx));
 		return 1;
 	}
 
-	mogbus_server_options_t options = mogbus_server_options_defaults();
+	elk_server_options_t options = elk_server_options_defaults();
 
-	if (mogbus_server_create(ctx, &options, &server) != MOGBUS_OK)
+	if (elk_server_create(ctx, &options, &server) != ELK_OK)
 	{
-		fprintf(stderr, "error: %s\n", mogbus_last_error(ctx));
+		fprintf(stderr, "error: %s\n", elk_last_error(ctx));
 		return 1;
 	}
 
-	while (mogbus_server_step(server, 100) == MOGBUS_STEP_CONTINUE)
+	while (elk_server_step(server, 100) == ELK_STEP_CONTINUE)
 	{
 	}
 
-	mogbus_destroy(ctx);
+	elk_destroy(ctx);
 	return 0;
 }
 ```
 
 ```python
 # faults.py - serve the pump station, set faults from the script and see what a client gets.
-import mogbus
+import elk
 
-with mogbus.Context() as ctx:
+with elk.Context() as ctx:
     ctx.load_config("station.scm")
     dev = ctx.find_device(1)  # the device with unit id 1
 
@@ -121,13 +121,13 @@ with mogbus.Context() as ctx:
     # replaces the percent: its steps are (wait in ms, number of requests).
     dev.set_fault("sensor-disconnect", schedule=[(5000, 100)])
 
-    with ctx.serve(mogbus.ServerOptions(port=1502)).start():
-        with mogbus.Client(port=1502, unit=1) as plc:
+    with ctx.serve(elk.ServerOptions(port=1502)).start():
+        with elk.Client(port=1502, unit=1) as plc:
             # Make every answer an exception 06 (server device busy).
             dev.set_fault("exception", code=6)
             try:
                 plc.read_holding_registers(0, 2)
-            except mogbus.ModbusException as exc:
+            except elk.ModbusException as exc:
                 print("with the fault: exception", exc.code)
 
             # Clear the fault: the station answers normally again.
@@ -137,8 +137,8 @@ with mogbus.Context() as ctx:
 ```
 
 - **Scheme / Bash.** The two `(fault ...)` forms above, in the `(device ...)` form.
-- **C.** @ref mogbus_fault_defaults "mogbus_fault_defaults()" returns the defaults of a kind (every answer, no schedule, corrupt mode `pdu`); set the fields the kind needs (`delay_ms`, `code`, `mode`) and `percent` or a `schedule`. @ref mogbus_device_set_fault "mogbus_device_set_fault()" checks the fault like the config loader does (a delay needs `delay_ms` from 1 to 60000, an exception needs `code`, a schedule excludes a percent, and so on) and replaces the fault of that kind the device had; @ref mogbus_device_clear_fault "mogbus_device_clear_fault()" removes it and fails with `MOGBUS_ERR_INVALID` when that kind is not set. The change applies from the next request.
-- **Python.** \ref mogbus::core::Device::set_fault "Device.set_fault()" takes the kind (a name or a `FaultKind`) and the options of the config form as arguments: `percent`, `delay_ms`, `code`, `mode` and `schedule`, a list of `(after_ms, count)` steps. \ref mogbus::core::Device::clear_fault "Device.clear_fault()" removes the fault (`MogbusError` when it is not set). A mistake raises `MogbusError` with the reason.
+- **C.** @ref elk_fault_defaults "elk_fault_defaults()" returns the defaults of a kind (every answer, no schedule, corrupt mode `pdu`); set the fields the kind needs (`delay_ms`, `code`, `mode`) and `percent` or a `schedule`. @ref elk_device_set_fault "elk_device_set_fault()" checks the fault like the config loader does (a delay needs `delay_ms` from 1 to 60000, an exception needs `code`, a schedule excludes a percent, and so on) and replaces the fault of that kind the device had; @ref elk_device_clear_fault "elk_device_clear_fault()" removes it and fails with `ELK_ERR_INVALID` when that kind is not set. The change applies from the next request.
+- **Python.** \ref elk::core::Device::set_fault "Device.set_fault()" takes the kind (a name or a `FaultKind`) and the options of the config form as arguments: `percent`, `delay_ms`, `code`, `mode` and `schedule`, a list of `(after_ms, count)` steps. \ref elk::core::Device::clear_fault "Device.clear_fault()" removes the fault (`ElkError` when it is not set). A mistake raises `ElkError` with the reason.
 
 The Python script is its own client and prints:
 
@@ -176,7 +176,7 @@ or a shell. It has no password, so it is off by default: you switch it on with t
 `127.0.0.1`.
 
 For the Scheme / Bash route, add the endpoint to the `(server ...)` form of the config (the full file has
-it) and start `./mogbus pump-station.scm`. For C and Python, set the options of the server:
+it) and start `./elk pump-station.scm`. For C and Python, set the options of the server:
 
 ```scheme
 (server (mode tcp) (port 1502) (seed 7)
@@ -186,26 +186,26 @@ it) and start `./mogbus pump-station.scm`. For C and Python, set the options of 
 ```c
 /* control.c - serve the pump station with the HTTP control API switched on. */
 #include <stdio.h>
-#include "mogbus.h"
+#include "elk.h"
 
 int
 main(void)
 {
-	mogbus_t* ctx = NULL;
-	mogbus_server_t* server = NULL;
+	elk_t* ctx = NULL;
+	elk_server_t* server = NULL;
 
-	if (mogbus_create(&ctx) != MOGBUS_OK)
+	if (elk_create(&ctx) != ELK_OK)
 	{
-		fprintf(stderr, "error: %s\n", mogbus_last_error(NULL));
+		fprintf(stderr, "error: %s\n", elk_last_error(NULL));
 		return 1;
 	}
-	if (mogbus_load_config(ctx, "station.scm") != MOGBUS_OK)
+	if (elk_load_config(ctx, "station.scm") != ELK_OK)
 	{
-		fprintf(stderr, "error: %s\n", mogbus_last_error(ctx));
+		fprintf(stderr, "error: %s\n", elk_last_error(ctx));
 		return 1;
 	}
 
-	mogbus_server_options_t options = mogbus_server_options_defaults();
+	elk_server_options_t options = elk_server_options_defaults();
 
 	/* The HTTP endpoint on 127.0.0.1:9102 with the control API under /api/. The control API has
 	 * no password: keep it on 127.0.0.1. */
@@ -213,17 +213,17 @@ main(void)
 	options.http_port = 9102;
 	options.http_control = true;
 
-	if (mogbus_server_create(ctx, &options, &server) != MOGBUS_OK)
+	if (elk_server_create(ctx, &options, &server) != ELK_OK)
 	{
-		fprintf(stderr, "error: %s\n", mogbus_last_error(ctx));
+		fprintf(stderr, "error: %s\n", elk_last_error(ctx));
 		return 1;
 	}
 
-	while (mogbus_server_step(server, 100) == MOGBUS_STEP_CONTINUE)
+	while (elk_server_step(server, 100) == ELK_STEP_CONTINUE)
 	{
 	}
 
-	mogbus_destroy(ctx);
+	elk_destroy(ctx);
 	return 0;
 }
 ```
@@ -231,7 +231,7 @@ main(void)
 ```python
 # control.py - serve the pump station, then break it from the outside with the HTTP control API.
 import urllib.request
-import mogbus
+import elk
 
 BASE = "http://127.0.0.1:9102"  # the HTTP endpoint of the server below
 
@@ -244,21 +244,21 @@ def control(method, path, body=None):
         return answer.read().decode()
 
 
-with mogbus.Context() as ctx:
+with elk.Context() as ctx:
     ctx.load_config("station.scm")
 
     # The HTTP endpoint on 127.0.0.1:9102 with the control API under /api/. The control API
     # has no password: keep it on 127.0.0.1.
-    options = mogbus.ServerOptions(port=1502, http_bind_address="127.0.0.1", http_port=9102,
+    options = elk.ServerOptions(port=1502, http_bind_address="127.0.0.1", http_port=9102,
                                    http_control=True)
 
     with ctx.serve(options).start():
-        with mogbus.Client(port=1502, unit=1) as plc:
+        with elk.Client(port=1502, unit=1) as plc:
             # Make every answer an exception 06 (server device busy).
             control("PUT", "/api/devices/1/faults/exception", '{"code": 6, "percent": 100}')
             try:
                 plc.read_holding_registers(0, 2)
-            except mogbus.ModbusException as exc:
+            except elk.ModbusException as exc:
                 print("with the fault: exception", exc.code)
 
             # Clear the fault: the station answers normally again.

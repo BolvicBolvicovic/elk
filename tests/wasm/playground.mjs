@@ -74,9 +74,9 @@ for (const ex of examples.filter((e) => python || e.nodes.every((n) => n.lang !=
 	check(true, 'a C client node reads a C device node every second (tick)');
 	const { state: owned } = await rt.next((m) => m.type === 'state');
 	check(owned.owners[2] === 0, 'the state names the node that added each device');
-	rt.send({ type: 'run', nodes: [{ id: 7, lang: 'c', source: '#include <mogbus.h>\nvoid setup(mogbus_t* ctx)\n{\n\tmogbus_nothing(ctx);\n}\n' }] });
+	rt.send({ type: 'run', nodes: [{ id: 7, lang: 'c', source: '#include <elk.h>\nvoid setup(elk_t* ctx)\n{\n\telk_nothing(ctx);\n}\n' }] });
 	const err = await rt.next((m) => m.type === 'error');
-	check(err.node === 7 && err.line === 4 && /mogbus_nothing/.test(err.text), `a C compile error names its node and line (${err.text})`);
+	check(err.node === 7 && err.line === 4 && /elk_nothing/.test(err.text), `a C compile error names its node and line (${err.text})`);
 	await rt.w.terminate();
 }
 
@@ -92,12 +92,12 @@ if (python) {
 	check(!reply.error, 'a Python written hook runs on a client write');
 	rt.send({ type: 'run', nodes: [
 		{ id: 8, lang: 'scheme', source: '(server (id "s") (port 1530))\n(device (unit-id 4) (servers "s") (holding 0 (static 5)))' },
-		{ id: 9, lang: 'c', source: '#include <mogbus.h>\nvoid setup(mogbus_t* ctx)\n{\n\tmogbus_device_set_value(mogbus_find_device(ctx, 4), MOGBUS_HOLDING, 0, 6);\n}\n' },
+		{ id: 9, lang: 'c', source: '#include <elk.h>\nvoid setup(elk_t* ctx)\n{\n\telk_device_set_value(elk_find_device(ctx, 4), ELK_HOLDING, 0, 6);\n}\n' },
 		{ id: 10, lang: 'python', source: 'def setup(ctx):\n    print("unit 4 holds", ctx.find_device(4).get_value("holding", 0))\n' },
 	] });
 	await rt.next((m) => m.type === 'log' && m.text === 'unit 4 holds 6.0');
 	check(true, 'Scheme, C and Python nodes share one context in the Python instance');
-	rt.send({ type: 'run', nodes: [{ id: 11, lang: 'python', source: 'import mogbus\n\ndef setup(ctx):\n    ctx.add_devise(1)\n' }] });
+	rt.send({ type: 'run', nodes: [{ id: 11, lang: 'python', source: 'import elk\n\ndef setup(ctx):\n    ctx.add_devise(1)\n' }] });
 	const err = await rt.next((m) => m.type === 'error');
 	check(err.node === 11 && err.line === 4 && /add_devise/.test(err.text), `a Python error names its node and line (${err.text})`);
 	await rt.w.terminate();

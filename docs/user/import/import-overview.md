@@ -1,13 +1,13 @@
 # Importing a register map
 
-If you already have a register map, do not retype it. `tools/mogbus_import.py` turns a CSV table or a pymodbus simulator file into a mogbus config.
+If you already have a register map, do not retype it. `tools/elk_import.py` turns a CSV table or a pymodbus simulator file into a elk config.
 
-It needs Python 3.9 or newer and nothing else (no pip packages, no mogbus library).
+It needs Python 3.9 or newer and nothing else (no pip packages, no elk library).
 
 ```bash
-./tools/mogbus_import.py csv examples/import/meter-map.csv --server tcp --port 1502 -o meter.scm
-./tools/mogbus_import.py pymodbus examples/import/pymodbus-setup.json -o plant.scm
-./mogbus --check meter.scm
+./tools/elk_import.py csv examples/import/meter-map.csv --server tcp --port 1502 -o meter.scm
+./tools/elk_import.py pymodbus examples/import/pymodbus-setup.json -o plant.scm
+./elk --check meter.scm
 ```
 
 The config goes to stdout, or to the file given with `-o`. It starts with a comment saying where it
@@ -29,7 +29,7 @@ and write nothing.
 |---|---|
 | `-o FILE` | write the config to `FILE` instead of stdout |
 | `--strict` | treat every warning as an error: exit status 1, nothing written |
-| `--check` | run `$MOGBUS_BIN` (default `./mogbus`) `--check=verbose` on the result; a failing check exits 1 |
+| `--check` | run `$ELK_BIN` (default `./elk`) `--check=verbose` on the result; a failing check exits 1 |
 | `--unit-id N` | Modbus unit id of the device (default 1) |
 | `--name TEXT` | device name (default: the file name, or the pymodbus device name) |
 

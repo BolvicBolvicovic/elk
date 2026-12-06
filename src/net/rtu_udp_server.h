@@ -13,7 +13,7 @@
 #include "vlib/c_types.h"
 #include <stdbool.h>
 
-typedef struct mogbus_device_t device_t;
+typedef struct elk_device_t device_t;
 typedef struct net_obs_t net_obs_t;
 typedef struct rtu_udp_server_options_t rtu_udp_server_options_t;
 typedef struct rtu_udp_server_t rtu_udp_server_t;
@@ -52,15 +52,15 @@ struct rtu_udp_server_t
 /**
  * @brief Resets *server and binds the socket.
  *
- * Returns MOGBUS_OK, or MOGBUS_ERR_LISTEN if it could not start.
+ * Returns ELK_OK, or ELK_ERR_LISTEN if it could not start.
  */
-mogbus_result_t	rtu_udp_server_init(rtu_udp_server_t* server, const rtu_udp_server_options_t* options);
+elk_result_t	rtu_udp_server_init(rtu_udp_server_t* server, const rtu_udp_server_options_t* options);
 
 /**
  * @brief One poll iteration, waiting at most max_wait_ms (-1 = until the next delayed response
  *        is due, at most 1 s; 0 = nonblocking).
  *
- * Returns MOGBUS_STEP_CONTINUE, or MOGBUS_STEP_DONE once rtu_udp_server_stop was called.
+ * Returns ELK_STEP_CONTINUE, or ELK_STEP_DONE once rtu_udp_server_stop was called.
  */
 s32	rtu_udp_server_step(rtu_udp_server_t* server, s32 max_wait_ms);
 
@@ -77,8 +77,8 @@ void	rtu_udp_server_close(rtu_udp_server_t* server);
 /**
  * @brief Init, step until stopped, close; no signal handlers are installed.
  *
- * Returns MOGBUS_OK after a clean stop, the failure of the init, or MOGBUS_ERR_IO if a wait failed.
+ * Returns ELK_OK after a clean stop, the failure of the init, or ELK_ERR_IO if a wait failed.
  */
-mogbus_result_t	rtu_udp_server_run(rtu_udp_server_t* server, const rtu_udp_server_options_t* options);
+elk_result_t	rtu_udp_server_run(rtu_udp_server_t* server, const rtu_udp_server_options_t* options);
 
 #endif

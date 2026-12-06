@@ -31,7 +31,7 @@ static const u8 READ_HOLDING_0[] = { FC_READ_HOLDING_REGISTERS, 0x00, 0x00, 0x00
 static void
 server_start(const char* server_options, const char* devices)
 {
-	ASSERT_EQ(ts_listener_start(&g_fx, "udp", "127.0.0.1", AF_INET, "/tmp/mogbus-udp-XXXXXX",
+	ASSERT_EQ(ts_listener_start(&g_fx, "udp", "127.0.0.1", AF_INET, "/tmp/elk-udp-XXXXXX",
 				    server_options, devices));
 }
 

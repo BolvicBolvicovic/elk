@@ -1,6 +1,6 @@
 ; ascii-udp.scm - Modbus ASCII over UDP: one ':'...CR LF frame per datagram.
 ;
-; Run it:   ./mogbus profiles/ascii-udp.scm
+; Run it:   ./elk profiles/ascii-udp.scm
 ; Read it:  send a UDP datagram to 127.0.0.1:1502 holding exactly one ASCII frame, e.g. read
 ;           holding register 0 of unit 1:  :010300000001FB\r\n
 ;           The reply comes back as one datagram to the sender's address.

@@ -1,4 +1,4 @@
-/* mogbus docs: theme toggle, menu (collapsible sections), code (highlight, copy, language tabs),
+/* elk docs: theme toggle, menu (collapsible sections), code (highlight, copy, language tabs),
    search, index filter, table-of-contents highlighting. Vanilla JS, no dependencies. */
 (function () {
   'use strict';
@@ -26,7 +26,7 @@
       }
       var next = cur === 'dark' ? 'light' : 'dark';
       el.setAttribute('data-theme', next);
-      store('mogbus-theme', next);
+      store('elk-theme', next);
     });
   }
 
@@ -43,14 +43,14 @@
   }
   /* ---- collapsible navigation: remember what the reader opened or closed ---- */
   var navState = {};
-  try { navState = JSON.parse(store('mogbus-nav') || '{}') || {}; } catch (e) { navState = {}; }
+  try { navState = JSON.parse(store('elk-nav') || '{}') || {}; } catch (e) { navState = {}; }
   $$('.sidenav details[data-key]').forEach(function (d) {
     var key = d.getAttribute('data-key');
     /* the branch holding the current page always starts open */
     if (!$('[aria-current="page"]', d) && key in navState) { d.open = navState[key]; }
     d.addEventListener('toggle', function () {
       navState[key] = d.open;
-      store('mogbus-nav', JSON.stringify(navState));
+      store('elk-nav', JSON.stringify(navState));
     });
   });
   var cur = $('.sidenav a[aria-current="page"]');
@@ -162,20 +162,20 @@
     $$('.tabpanel', tabs).forEach(function (p) { p.hidden = p.getAttribute('data-lang') !== lang; });
     return true;
   }
-  var saved = store('mogbus-lang');
+  var saved = store('elk-lang');
   if (saved) { $$('[data-tabs]').forEach(function (t) { selectLang(t, saved); }); }
   doc.addEventListener('click', function (ev) {
     var b = ev.target.closest && ev.target.closest('[role="tab"]');
     if (!b) { return; }
     var lang = b.getAttribute('data-lang');
-    store('mogbus-lang', lang);
+    store('elk-lang', lang);
     $$('[data-tabs]').forEach(function (t) { selectLang(t, lang); });
   });
 
   /* ---- search ---- */
   var input = $('#q');
   var list = $('#results');
-  var index = window.MOGBUS_INDEX || [];
+  var index = window.ELK_INDEX || [];
   var sel = -1;
   var shown = [];
 

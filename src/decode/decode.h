@@ -5,7 +5,7 @@
 #ifndef DECODE_H
 #define DECODE_H
 
-#include "mogbus.h"
+#include "elk.h"
 #include "vlib/c_types.h"
 #include <stdbool.h>
 
@@ -40,11 +40,11 @@ enum decode_direction_t
  * text length, without the NUL. A frame that is damaged (bad checksum, truncated, wrong length)
  * still prints every field that could be read, then lists the problems.
  *
- * Returns MOGBUS_OK, MOGBUS_ERR_FRAME when the frame is malformed (decoded as far as possible, the
- * text lists what is wrong), MOGBUS_ERR_NOMEM when `out` was too small (the text is cut), or
- * MOGBUS_ERR_INVALID for NULL arguments, no output room or a frame above DECODE_MAX_FRAME.
+ * Returns ELK_OK, ELK_ERR_FRAME when the frame is malformed (decoded as far as possible, the
+ * text lists what is wrong), ELK_ERR_NOMEM when `out` was too small (the text is cut), or
+ * ELK_ERR_INVALID for NULL arguments, no output room or a frame above DECODE_MAX_FRAME.
  */
-mogbus_result_t	decode_frame(const u8* data, u32 size, decode_framing_t framing,
+elk_result_t	decode_frame(const u8* data, u32 size, decode_framing_t framing,
 			     decode_direction_t direction, bool json, char* out, u32 cap, u32* len);
 
 #endif

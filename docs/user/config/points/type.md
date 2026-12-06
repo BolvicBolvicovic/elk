@@ -40,7 +40,7 @@ types; integer and on/off static values must be finite.
 A multi-register point occupies consecutive addresses: `(input 4 (type u32) ...)` uses addresses 4
 and 5, `(input 4 (type u64) ...)` uses 4 to 7.
 
-**64-bit precision.** Values are doubles inside mogbus (ramps, models, machines, `get_value`), so
+**64-bit precision.** Values are doubles inside elk (ramps, models, machines, `get_value`), so
 `u64` and `s64` integers above 2^53 (about 9.007e15) lose precision there. Raw register reads and
 writes by clients are exact, and so is a `(static N)` integer: s7 reads integers as 64-bit, so
 `(static 9223372036854775807)` and `(static -9223372036854775808)` encode exactly. A `u64` static

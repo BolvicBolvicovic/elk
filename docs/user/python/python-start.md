@@ -1,15 +1,15 @@
-# Using mogbus from Python
+# Using elk from Python
 
-Build simulated Modbus devices in Python, serve them from a background thread and test your own client code against them, with a `ctypes` package over `libmogbus.so`.
+Build simulated Modbus devices in Python, serve them from a background thread and test your own client code against them, with a `ctypes` package over `libelk.so`.
 
 You maintain a SCADA screen, a data logger or some control code that talks Modbus to a device, and the
-real device is not on your desk. The `mogbus` Python package builds the device, serves it, lets the
+real device is not on your desk. The `elk` Python package builds the device, serves it, lets the
 host program move its values, enforces the rules of the real controller, shows what your client does
 and turns it all into automated tests. The [pumping station tutorial](../tutorial/tutorial-start.md)
 walks through one realistic program in config, C and Python; the complete Python program is
-[`examples/python/pump_station.py`](https://github.com/BolvicBolvicovic/mogbus/blob/main/examples/python/pump_station.py),
+[`examples/python/pump_station.py`](https://github.com/BolvicBolvicovic/elk/blob/main/examples/python/pump_station.py),
 with a small Modbus TCP client,
-[`modbus_tcp.py`](https://github.com/BolvicBolvicovic/mogbus/blob/main/examples/python/modbus_tcp.py),
+[`modbus_tcp.py`](https://github.com/BolvicBolvicovic/elk/blob/main/examples/python/modbus_tcp.py),
 that stands in for your own client code.
 
 The names of the classes and methods link to the \ref core.py "Python API" reference, which is
@@ -27,11 +27,11 @@ generated from the docstrings of the package; these pages do not repeat it.
 
 ## Install
 
-The package is pure `ctypes` over `libmogbus.so` (`libmogbus.dylib` on macOS): no compiled extension, Python 3.9 or newer, Linux,
+The package is pure `ctypes` over `libelk.so` (`libelk.dylib` on macOS): no compiled extension, Python 3.9 or newer, Linux,
 macOS and FreeBSD (on Windows use [WSL2](../windows/windows-wsl2.md)). From a checkout:
 
 ```bash
-make python              # builds libmogbus.so and copies it into python/mogbus/
+make python              # builds libelk.so and copies it into python/elk/
 pip install ./python     # the wheel contains the library
 ```
 
@@ -39,7 +39,7 @@ or point the package at any library build without installing it:
 
 ```bash
 make lib
-MOGBUS_LIB=$PWD/libmogbus.so PYTHONPATH=python python3 -c "import mogbus; print(mogbus.library_version())"
+ELK_LIB=$PWD/libelk.so PYTHONPATH=python python3 -c "import elk; print(elk.library_version())"
 ```
 
 ```text
@@ -64,5 +64,5 @@ when all its checks pass (each prints an `ok` line).
 
 - \ref core.py "Python API reference"
 - [Pumping station tutorial](../tutorial/tutorial-start.md)
-- [Embedding mogbus in C](../library/library-start.md)
+- [Embedding elk in C](../library/library-start.md)
 - [Windows route](../windows/windows-route.md)

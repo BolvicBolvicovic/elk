@@ -50,14 +50,14 @@ A connection is closed after one response or after 2 s, and at most 4 clients ar
 The endpoint is meant for probes and scrapers, not as a general web server.
 
 ```bash
-curl -s http://127.0.0.1:9102/metrics | grep '^mogbus_requests_total'
+curl -s http://127.0.0.1:9102/metrics | grep '^elk_requests_total'
 ```
 
 ## Scraping with Prometheus
 
 ```yaml
 scrape_configs:
-  - job_name: mogbus
+  - job_name: elk
     static_configs:
       - targets: ["127.0.0.1:9102"]
 ```

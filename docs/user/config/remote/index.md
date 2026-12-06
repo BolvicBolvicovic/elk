@@ -1,9 +1,9 @@
 # Remotes
 
-A remote is a real PLC that mogbus is the master of. Your tests talk to mogbus as they would to any
-simulated slave; mogbus, in turn, writes to and reads from the PLC behind it, so you can see how the
+A remote is a real PLC that elk is the master of. Your tests talk to elk as they would to any
+simulated slave; elk, in turn, writes to and reads from the PLC behind it, so you can see how the
 PLC behaves when its master misbehaves: a device that stops answering, answers late, or reports
-nonsense (tests, then mogbus, then the PLC, then its sensors). Type in the box to narrow the list.
+nonsense (tests, then elk, then the PLC, then its sensors). Type in the box to narrow the list.
 
 ```scheme
 (remote "plc" (mode tcp) (host "192.168.1.20") (port 502) (unit-id 1) (timeout-ms 500))
@@ -21,8 +21,8 @@ A [`(remote ...)`](remote.md) form declares the PLC with the options of a Modbus
 [`remote-write`](remote-write.md) and [`remote-read`](remote-read.md) are statements,
 [`remote-ok?`](remote-ok.md) and [`remote-age-ms`](remote-age-ms.md) are expressions that tell the logic
 whether the PLC is alive. A C or Python program queues the same requests from its own code, a hook
-included, with `mogbus_remote_write()` / `mogbus_remote_read()` (Python `Context.remote_write()` /
-`Context.remote_read()`), and reads the state with `mogbus_remote_info()`: see
+included, with `elk_remote_write()` / `elk_remote_read()` (Python `Context.remote_write()` /
+`Context.remote_read()`), and reads the state with `elk_remote_info()`: see
 [C](../../library/library-remotes.md) and [Python](../../python/python-remotes.md).
 
 A whole device can also be a *gateway* to a remote, which forwards every request of every function code
@@ -48,7 +48,7 @@ queue a request and return at once:
   `host`.
 
 The slave side is unchanged by all this: every [fault](../faults/index.md) of a device still applies
-to the requests of your tests, and none applies to the requests mogbus makes to the PLC.
+to the requests of your tests, and none applies to the requests elk makes to the PLC.
 
 ## What the logic sees
 
@@ -57,9 +57,9 @@ answered); it is false before the first request and after a timeout or a connect
 `(remote-age-ms "plc")` is the time since that reply, and 4294967295 before the first one, so
 `(> (remote-age-ms "plc") 2000)` is also true for a PLC that never answered.
 
-The same state is on `/metrics` ([`mogbus_remote_up`](../../observability/metrics/mogbus-remote-up.md)
+The same state is on `/metrics` ([`elk_remote_up`](../../observability/metrics/elk-remote-up.md)
 and its siblings), on [`GET /api/remotes`](../../observability/api/api-list-remotes.md), in
-`mogbus --check=verbose`, and for the library in
+`elk --check=verbose`, and for the library in
 [C](../../library/library-remotes.md) and [Python](../../python/python-remotes.md).
 
 ## Limits
@@ -72,11 +72,11 @@ and its siblings), on [`GET /api/remotes`](../../observability/api/api-list-remo
 - A machine calls its remote statements on every tick, which is every request your tests make (there is
   no background thread); guard them with `when` and a variable so one is queued only when needed.
 - Remote statements do not run for host reads and writes (library, control API, web UI): actions and
-  machine ticks run only for Modbus client requests, as always. A program's own `mogbus_remote_write()`
-  and `mogbus_remote_read()` calls are queued whenever it makes them.
+  machine ticks run only for Modbus client requests, as always. A program's own `elk_remote_write()`
+  and `elk_remote_read()` calls are queued whenever it makes them.
 
 ## See also
 
 - [point actions](../actions/index.md)
 - [machines](../machines/index.md)
-- [`remote-plc.scm`](https://github.com/BolvicBolvicovic/mogbus/blob/main/profiles/remote-plc.scm), a profile that fronts a PLC
+- [`remote-plc.scm`](https://github.com/BolvicBolvicovic/elk/blob/main/profiles/remote-plc.scm), a profile that fronts a PLC

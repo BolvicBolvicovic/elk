@@ -325,7 +325,7 @@ rtu_tcp_server_step(rtu_tcp_server_t* server, s32 max_wait_ms)
 	u64		now_ms = os_now_ms();
 
 	if (net_stop_requested(server->options.obs, server->stop))
-		return MOGBUS_STEP_DONE;
+		return ELK_STEP_DONE;
 
 	net_tcp_pool_close_idle(&server->pool, now_ms);
 	for (u32 i = 0; i < ARRAY_COUNT(server->conns); i++)
@@ -341,7 +341,7 @@ rtu_tcp_server_step(rtu_tcp_server_t* server, s32 max_wait_ms)
 	if (max_wait_ms >= 0)
 		timeout = MIN(timeout, max_wait_ms);
 	if (net_poll(server->options.obs, fds, count, timeout) < 0)
-		return MOGBUS_STEP_CONTINUE;	/* EINTR: the caller re-checks stop */
+		return ELK_STEP_CONTINUE;	/* EINTR: the caller re-checks stop */
 	now_ms = os_now_ms();
 	net_tcp_pool_close_idle(&server->pool, now_ms);
 	/* The wait hook has stepped the remotes: forwarded replies that arrived are queued now. */
@@ -367,7 +367,7 @@ rtu_tcp_server_step(rtu_tcp_server_t* server, s32 max_wait_ms)
 		}
 		conn_handle_revents(server, conn, revents);
 	}
-	return MOGBUS_STEP_CONTINUE;
+	return ELK_STEP_CONTINUE;
 }
 
 void
@@ -376,7 +376,7 @@ rtu_tcp_server_stop(rtu_tcp_server_t* server)
 	server->stop = 1;
 }
 
-mogbus_result_t
+elk_result_t
 rtu_tcp_server_init(rtu_tcp_server_t* server, const rtu_tcp_server_options_t* options)
 {
 	memset(server, 0, sizeof(*server));
@@ -401,9 +401,9 @@ rtu_tcp_server_init(rtu_tcp_server_t* server, const rtu_tcp_server_options_t* op
 	}
 
 	if (net_tcp_pool_listen(&server->pool, options->bind_address, options->port) < 0)
-		return MOGBUS_ERR_LISTEN;
+		return ELK_ERR_LISTEN;
 	rtu_tcp_log_startup(options, server->gap_ms);
-	return MOGBUS_OK;
+	return ELK_OK;
 }
 
 void
@@ -416,16 +416,16 @@ rtu_tcp_server_close(rtu_tcp_server_t* server)
 		LOG_INFO("RTU-over-TCP stopped");
 }
 
-mogbus_result_t
+elk_result_t
 rtu_tcp_server_run(rtu_tcp_server_t* server, const rtu_tcp_server_options_t* options)
 {
-	mogbus_result_t	rc = rtu_tcp_server_init(server, options);
+	elk_result_t	rc = rtu_tcp_server_init(server, options);
 	s32		step;
 
-	if (rc != MOGBUS_OK)
+	if (rc != ELK_OK)
 		return rc;
-	while ((step = rtu_tcp_server_step(server, -1)) == MOGBUS_STEP_CONTINUE)
+	while ((step = rtu_tcp_server_step(server, -1)) == ELK_STEP_CONTINUE)
 		;
 	rtu_tcp_server_close(server);
-	return step == MOGBUS_STEP_ERROR ? MOGBUS_ERR_IO : MOGBUS_OK;
+	return step == ELK_STEP_ERROR ? ELK_ERR_IO : ELK_OK;
 }

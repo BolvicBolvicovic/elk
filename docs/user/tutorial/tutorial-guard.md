@@ -3,7 +3,7 @@
 > **Summary:** Make the station refuse what the real PLC would refuse, keep an event log and an alarm history that clients can read, and answer a vendor function code, with hooks in C and Python and with point actions in a config, and say plainly where a config cannot do it.
 
 The real controller does not accept every write, and it keeps records a data logger reads. In C and
-Python, two kinds of *hooks*, functions of your program that mogbus calls on a Modbus client request, do
+Python, two kinds of *hooks*, functions of your program that elk calls on a Modbus client request, do
 this:
 
 - The *access hook* runs before a client request touches the device. It returns 0 to let the request through, or a Modbus exception code to refuse it. A refused write changes nothing.
@@ -84,7 +84,7 @@ of the file and the FIFO.
 /* guard.c - serve the pump station and guard what clients write to it. */
 #include <stdio.h>
 #include <string.h>
-#include "mogbus.h"
+#include "elk.h"
 
 /* The last modes a client wrote, kept by the program and handed to the hook as `user`. */
 struct mode_history
@@ -96,15 +96,15 @@ struct mode_history
 /* Runs before every write a Modbus client makes to the device. Return 0 to let the request
  * through, or a Modbus exception code to refuse it (nothing is written then). */
 static uint8_t
-check_write(void* user, mogbus_device_t* dev, const mogbus_access_t* access)
+check_write(void* user, elk_device_t* dev, const elk_access_t* access)
 {
 	(void)user;
 	(void)dev;
 
 	/* Only writes to the holding registers are checked. */
-	if (access->kind != MOGBUS_ACCESS_WRITE
-	    || access->target != MOGBUS_TARGET_TABLE
-	    || access->space != MOGBUS_HOLDING)
+	if (access->kind != ELK_ACCESS_WRITE
+	    || access->target != ELK_TARGET_TABLE
+	    || access->space != ELK_HOLDING)
 		return 0;
 
 	/* Does the write cover holding register 2, the mode? `values` are the registers about to be
@@ -121,13 +121,13 @@ check_write(void* user, mogbus_device_t* dev, const mogbus_access_t* access)
 
 /* Runs after a client write was accepted and stored. */
 static void
-record_mode_change(void* user, mogbus_device_t* dev, const mogbus_access_t* access)
+record_mode_change(void* user, elk_device_t* dev, const elk_access_t* access)
 {
 	struct mode_history* history = user;
 
 	/* Only a write that covers holding register 2, the mode, is recorded. */
-	if (access->target != MOGBUS_TARGET_TABLE
-	    || access->space != MOGBUS_HOLDING
+	if (access->target != ELK_TARGET_TABLE
+	    || access->space != ELK_HOLDING
 	    || access->address > 2
 	    || access->address + access->count <= 2)
 		return;
@@ -137,10 +137,10 @@ record_mode_change(void* user, mogbus_device_t* dev, const mogbus_access_t* acce
 	/* Event log, file 1: record 0 counts the changes, record 1 is the latest mode. */
 	uint16_t event_log[2] = { 0, 0 };
 
-	mogbus_device_read_file_records(dev, 1, 0, 2, event_log);
+	elk_device_read_file_records(dev, 1, 0, 2, event_log);
 	event_log[0] += 1;
 	event_log[1] = mode;
-	mogbus_device_write_file_records(dev, 1, 0, 2, event_log);
+	elk_device_write_file_records(dev, 1, 0, 2, event_log);
 
 	/* Alarm history, FIFO 0: the last 31 modes, oldest first. */
 	if (history->count == 31)
@@ -150,58 +150,58 @@ record_mode_change(void* user, mogbus_device_t* dev, const mogbus_access_t* acce
 	}
 	history->modes[history->count] = mode;
 	history->count += 1;
-	mogbus_device_set_fifo(dev, 0, (uint16_t)history->count, history->modes);
+	elk_device_set_fifo(dev, 0, (uint16_t)history->count, history->modes);
 }
 
 int
 main(void)
 {
-	mogbus_t* ctx = NULL;
-	mogbus_server_t* server = NULL;
+	elk_t* ctx = NULL;
+	elk_server_t* server = NULL;
 	struct mode_history history = { .count = 0 };
 
-	if (mogbus_create(&ctx) != MOGBUS_OK)
+	if (elk_create(&ctx) != ELK_OK)
 	{
-		fprintf(stderr, "error: %s\n", mogbus_last_error(NULL));
+		fprintf(stderr, "error: %s\n", elk_last_error(NULL));
 		return 1;
 	}
-	if (mogbus_load_config(ctx, "station.scm") != MOGBUS_OK)
+	if (elk_load_config(ctx, "station.scm") != ELK_OK)
 	{
-		fprintf(stderr, "error: %s\n", mogbus_last_error(ctx));
-		return 1;
-	}
-
-	mogbus_device_t* dev = mogbus_find_device(ctx, 1); /* the device with unit id 1 */
-
-	if (mogbus_device_set_access_hook(dev, check_write, NULL) != MOGBUS_OK
-	    || mogbus_device_set_written_hook(dev, record_mode_change, &history) != MOGBUS_OK)
-	{
-		fprintf(stderr, "error: %s\n", mogbus_last_error(ctx));
+		fprintf(stderr, "error: %s\n", elk_last_error(ctx));
 		return 1;
 	}
 
-	mogbus_server_options_t options = mogbus_server_options_defaults();
+	elk_device_t* dev = elk_find_device(ctx, 1); /* the device with unit id 1 */
 
-	if (mogbus_server_create(ctx, &options, &server) != MOGBUS_OK)
+	if (elk_device_set_access_hook(dev, check_write, NULL) != ELK_OK
+	    || elk_device_set_written_hook(dev, record_mode_change, &history) != ELK_OK)
 	{
-		fprintf(stderr, "error: %s\n", mogbus_last_error(ctx));
+		fprintf(stderr, "error: %s\n", elk_last_error(ctx));
 		return 1;
 	}
 
-	while (mogbus_server_step(server, 100) == MOGBUS_STEP_CONTINUE)
+	elk_server_options_t options = elk_server_options_defaults();
+
+	if (elk_server_create(ctx, &options, &server) != ELK_OK)
+	{
+		fprintf(stderr, "error: %s\n", elk_last_error(ctx));
+		return 1;
+	}
+
+	while (elk_server_step(server, 100) == ELK_STEP_CONTINUE)
 	{
 	}
 
-	mogbus_destroy(ctx);
+	elk_destroy(ctx);
 	return 0;
 }
 ```
 
 ```python
 # guard.py - serve the pump station, guard what clients write to it, then try it as a client.
-import mogbus
+import elk
 
-with mogbus.Context() as ctx:
+with elk.Context() as ctx:
     ctx.load_config("station.scm")
     dev = ctx.find_device(1)  # the device with unit id 1
     history = []              # the last modes a client wrote, oldest first
@@ -210,7 +210,7 @@ with mogbus.Context() as ctx:
         """Runs before every write a Modbus client makes. Return None to let it through, or a
         Modbus exception code to refuse it (nothing is written then)."""
         # Only writes to the holding registers are checked.
-        if access.kind != mogbus.AccessKind.WRITE or access.space != mogbus.Space.HOLDING:
+        if access.kind != elk.AccessKind.WRITE or access.space != elk.Space.HOLDING:
             return None
         # Does the write cover holding register 2, the mode? access.values are the registers
         # about to be stored, starting at access.address.
@@ -223,7 +223,7 @@ with mogbus.Context() as ctx:
     def record_mode_change(access):
         """Runs after a client write was accepted and stored."""
         # Only a write that covers holding register 2, the mode, is recorded.
-        if access.space != mogbus.Space.HOLDING or not access.address <= 2 < access.address + access.count:
+        if access.space != elk.Space.HOLDING or not access.address <= 2 < access.address + access.count:
             return
         mode = access.values[2 - access.address]
 
@@ -238,12 +238,12 @@ with mogbus.Context() as ctx:
     dev.set_access_hook(check_write)
     dev.set_written_hook(record_mode_change)
 
-    with ctx.serve(mogbus.ServerOptions(port=1502)).start():
-        with mogbus.Client(port=1502, unit=1) as plc:
+    with ctx.serve(elk.ServerOptions(port=1502)).start():
+        with elk.Client(port=1502, unit=1) as plc:
             # A mode that does not exist is refused with exception 03 ...
             try:
                 plc.write_register(2, 7)
-            except mogbus.ModbusException as exc:
+            except elk.ModbusException as exc:
                 print("mode 7 refused: exception", exc.code)
 
             # ... and a valid one is accepted, then recorded.
@@ -256,10 +256,10 @@ with mogbus.Context() as ctx:
 ```
 
 - **Scheme / Bash.** `on-write` is the [action](../config/actions/on-write.md) that runs after a client write was stored. `self` is the value just written; `(var ...)` items are the action's own variables, which keep their value between runs (here `last`, the last good mode). The action stores the check in `bad` first, because putting the value back changes `self`. The counter and the latest mode are other points, written with `set!`. A write of 7 is answered like any accepted write, and the mode reads back as the last good one. The `var` that an action keeps between runs is, in a hook, a variable of your program (here `history`).
-- **Hook arguments.** The access passed to a hook is a @ref mogbus_access_t "mogbus_access_t" (Python \ref mogbus::core::Access "Access"): the `kind` (read or write), the `target` (a table, a file record, a FIFO), the table `space`, the first `address`, the `count` and, for a write, the `values` that are about to be stored, starting at that address. A write of several registers can cover the mode register without starting there, which is why the hooks compute `2 - address`.
-- **C.** @ref mogbus_device_set_access_hook "mogbus_device_set_access_hook()" and @ref mogbus_device_set_written_hook "mogbus_device_set_written_hook()" take your function and one pointer, `user`, that mogbus hands back on every call; the program passes its `history` structure that way. The hook returns `uint8_t`: 0 or an exception code.
-- **Python.** \ref mogbus::core::Device::set_access_hook "Device.set_access_hook()" and \ref mogbus::core::Device::set_written_hook "Device.set_written_hook()" take any function that accepts an `Access`. The access hook returns `None` or an exception code.
-- **Host side.** The hooks write the records with @ref mogbus_device_write_file_records "mogbus_device_write_file_records()" and @ref mogbus_device_set_fifo "mogbus_device_set_fifo()" (Python `write_file_records()` and `set_fifo()`). The host fills the stores; a client only reads them, with function codes 0x14 and 0x18.
+- **Hook arguments.** The access passed to a hook is a @ref elk_access_t "elk_access_t" (Python \ref elk::core::Access "Access"): the `kind` (read or write), the `target` (a table, a file record, a FIFO), the table `space`, the first `address`, the `count` and, for a write, the `values` that are about to be stored, starting at that address. A write of several registers can cover the mode register without starting there, which is why the hooks compute `2 - address`.
+- **C.** @ref elk_device_set_access_hook "elk_device_set_access_hook()" and @ref elk_device_set_written_hook "elk_device_set_written_hook()" take your function and one pointer, `user`, that elk hands back on every call; the program passes its `history` structure that way. The hook returns `uint8_t`: 0 or an exception code.
+- **Python.** \ref elk::core::Device::set_access_hook "Device.set_access_hook()" and \ref elk::core::Device::set_written_hook "Device.set_written_hook()" take any function that accepts an `Access`. The access hook returns `None` or an exception code.
+- **Host side.** The hooks write the records with @ref elk_device_write_file_records "elk_device_write_file_records()" and @ref elk_device_set_fifo "elk_device_set_fifo()" (Python `write_file_records()` and `set_fifo()`). The host fills the stores; a client only reads them, with function codes 0x14 and 0x18.
 
 A hook runs on the thread that serves, with the context locked, so keep it short. An undefined address, a
 read-only point or a point that a machine drives answers exception 02 without calling the hook. More,
@@ -276,7 +276,7 @@ event log: [2, 1]
 alarm history: [2, 1]
 ```
 
-For the Scheme route, start `./mogbus guard.scm` and use the probe tool (no program is needed):
+For the Scheme route, start `./elk guard.scm` and use the probe tool (no program is needed):
 
 ```bash
 ./tools/modbus_probe.py write-reg 2 7     # not a mode: the action puts the last good one back
@@ -303,35 +303,35 @@ another:
 ```c
 /* try_guard.c - a Modbus client that tries the rules of guard.c. */
 #include <stdio.h>
-#include "mogbus.h"
+#include "elk.h"
 
 int
 main(void)
 {
-	mogbus_client_t* plc = NULL;
-	mogbus_client_options_t options = mogbus_client_options_defaults(); /* TCP to 127.0.0.1:1502 */
+	elk_client_t* plc = NULL;
+	elk_client_options_t options = elk_client_options_defaults(); /* TCP to 127.0.0.1:1502 */
 
-	if (mogbus_client_open(&options, &plc) != MOGBUS_OK)
+	if (elk_client_open(&options, &plc) != ELK_OK)
 	{
-		fprintf(stderr, "error: %s\n", mogbus_last_error(NULL));
+		fprintf(stderr, "error: %s\n", elk_last_error(NULL));
 		return 1;
 	}
 
 	/* A mode that does not exist is refused with exception 03 ... */
-	if (mogbus_client_write_register(plc, 1, 2, 7) != MOGBUS_OK)
-		printf("mode 7 refused: exception %u\n", (unsigned)mogbus_client_last_exception(plc));
+	if (elk_client_write_register(plc, 1, 2, 7) != ELK_OK)
+		printf("mode 7 refused: exception %u\n", (unsigned)elk_client_last_exception(plc));
 
 	/* ... and a valid one is accepted, then recorded. */
-	mogbus_client_write_register(plc, 1, 2, 2);
-	mogbus_client_write_register(plc, 1, 2, 1);
+	elk_client_write_register(plc, 1, 2, 2);
+	elk_client_write_register(plc, 1, 2, 1);
 
 	/* File 1, records 0 and 1: the event log. */
 	uint16_t event_log[2] = { 0, 0 };
-	mogbus_client_file_record_t request = { .file = 1, .record = 0, .length = 2, .values = event_log };
+	elk_client_file_record_t request = { .file = 1, .record = 0, .length = 2, .values = event_log };
 
-	if (mogbus_client_read_file_records(plc, 1, &request, 1) != MOGBUS_OK)
+	if (elk_client_read_file_records(plc, 1, &request, 1) != ELK_OK)
 	{
-		fprintf(stderr, "error: %s\n", mogbus_client_last_error(plc));
+		fprintf(stderr, "error: %s\n", elk_client_last_error(plc));
 		return 1;
 	}
 	printf("event log: %u changes, latest mode %u\n", (unsigned)event_log[0], (unsigned)event_log[1]);
@@ -340,9 +340,9 @@ main(void)
 	uint16_t history[31];
 	size_t history_count = 0;
 
-	if (mogbus_client_read_fifo(plc, 1, 0, history, 31, &history_count) != MOGBUS_OK)
+	if (elk_client_read_fifo(plc, 1, 0, history, 31, &history_count) != ELK_OK)
 	{
-		fprintf(stderr, "error: %s\n", mogbus_client_last_error(plc));
+		fprintf(stderr, "error: %s\n", elk_client_last_error(plc));
 		return 1;
 	}
 	printf("alarm history:");
@@ -350,7 +350,7 @@ main(void)
 		printf(" %u", (unsigned)history[i]);
 	printf("\n");
 
-	mogbus_client_close(plc);
+	elk_client_close(plc);
 	return 0;
 }
 ```
@@ -384,7 +384,7 @@ fixed bytes, live registers or an echo; C and Python compute the reply in a func
 /* Function code 0x41, "read station status": the request data is one byte, the block number 1.
  * The reply is two bytes: the mode, then 1 if the pump runs and 0 if not. */
 static int
-status_block(void* user, mogbus_device_t* dev, uint8_t unit_id, uint8_t function_code,
+status_block(void* user, elk_device_t* dev, uint8_t unit_id, uint8_t function_code,
 	     const uint8_t* data, size_t length, uint8_t* reply, size_t reply_capacity,
 	     size_t* reply_length)
 {
@@ -399,8 +399,8 @@ status_block(void* user, mogbus_device_t* dev, uint8_t unit_id, uint8_t function
 	double mode = 0;
 	double running = 0;
 
-	mogbus_device_get_value(dev, MOGBUS_HOLDING, 2, &mode);
-	mogbus_device_get_value(dev, MOGBUS_DISCRETE, 2, &running);
+	elk_device_get_value(dev, ELK_HOLDING, 2, &mode);
+	elk_device_get_value(dev, ELK_DISCRETE, 2, &running);
 	reply[0] = (uint8_t)mode;
 	reply[1] = running != 0 ? 1 : 0;
 	*reply_length = 2;
@@ -425,29 +425,29 @@ The Scheme form goes inside the `(device ...)` form. The C function goes above `
 this call goes into `main()` of `guard.c` after `dev` is found and before the server is created:
 
 ```c
-	if (mogbus_device_add_function_code(dev, 0x41, status_block, NULL) != MOGBUS_OK)
+	if (elk_device_add_function_code(dev, 0x41, status_block, NULL) != ELK_OK)
 	{
-		fprintf(stderr, "error: %s\n", mogbus_last_error(ctx));
+		fprintf(stderr, "error: %s\n", elk_last_error(ctx));
 		return 1;
 	}
 ```
 
 The Python function and its `add_function_code()` call go into `guard.py` before `dev.set_access_hook(check_write)`.
-The client side is a raw request: in `try_guard.c`, before `mogbus_client_close(plc)`:
+The client side is a raw request: in `try_guard.c`, before `elk_client_close(plc)`:
 
 ```c
 	/* Ask for status block 1 with function code 0x41; the reply is the mode, then the pump. */
 	uint8_t block_number[1] = { 1 };
 	uint8_t status[2] = { 0, 0 };
-	mogbus_request_t status_request = {
+	elk_request_t status_request = {
 		.unit = 1, .function_code = 0x41,
 		.data = block_number, .data_len = 1,
 		.reply = status, .reply_cap = sizeof status,
 	};
 
-	if (mogbus_client_request(plc, &status_request) != MOGBUS_OK)
+	if (elk_client_request(plc, &status_request) != ELK_OK)
 	{
-		fprintf(stderr, "error: %s\n", mogbus_client_last_error(plc));
+		fprintf(stderr, "error: %s\n", elk_client_last_error(plc));
 		return 1;
 	}
 	printf("status block: mode %u, pump %u\n", (unsigned)status[0], (unsigned)status[1]);
@@ -467,7 +467,7 @@ status block: mode 1, pump 0
 
 (The Python script prints `status block: [1, 0]`.) The request goes through the same path as any other:
 faults, counters and metrics apply. A callback returns 0 (or, in Python, bytes) to answer, an exception
-code to refuse, and `MOGBUS_FUNCTION_NO_RESPONSE` (Python `None`) to stay silent. The rules are in
+code to refuse, and `ELK_FUNCTION_NO_RESPONSE` (Python `None`) to stay silent. The rules are in
 [user-defined function codes](../modbus/user-defined-function-codes.md) and
 [`function-code`](../config/device/function-code.md).
 
@@ -476,9 +476,9 @@ code to refuse, and `MOGBUS_FUNCTION_NO_RESPONSE` (Python `None`) to stay silent
 Two more hooks exist only in C and Python, and a config has no equivalent for rewriting or dropping
 frames: a *frame hook* per server shows every frame the server receives and
 sends and lets a test rewrite or drop them, and a *connection hook* tells you when a client connects or
-leaves. For plain watching, `mogbus -v` logs every request ([step 6](tutorial-observe.md)). See [hooks in C](../library/library-hooks.md#watching-and-rewriting-frames) and [hooks in
-Python](../python/python-hooks.md#watching-and-rewriting-frames). `mogbus --decode` and
-[`mogbus_decode_frame()`](../modbus/decoding-frames.md) turn captured bytes into text.
+leaves. For plain watching, `elk -v` logs every request ([step 6](tutorial-observe.md)). See [hooks in C](../library/library-hooks.md#watching-and-rewriting-frames) and [hooks in
+Python](../python/python-hooks.md#watching-and-rewriting-frames). `elk --decode` and
+[`elk_decode_frame()`](../modbus/decoding-frames.md) turn captured bytes into text.
 
 ## Next
 

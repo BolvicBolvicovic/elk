@@ -3,9 +3,9 @@ requires = ["setuptools>=61"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "mogbus"
+name = "elk"
 version = "0.0.1"
-description = "Python bindings for the mogbus Modbus device simulator"
+description = "Python bindings for the elk Modbus device simulator"
 readme = "README.md"
 requires-python = ">=3.9"
 classifiers = [
@@ -15,7 +15,7 @@ classifiers = [
 ]
 
 [tool.setuptools]
-packages = ["mogbus"]
+packages = ["elk"]
 
 [tool.setuptools.package-data]
-mogbus = ["libmogbus.so", "libmogbus.dylib"]
+elk = ["libelk.so", "libelk.dylib"]

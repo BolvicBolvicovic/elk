@@ -1,6 +1,6 @@
 #define _GNU_SOURCE
 #include "vtest.h"
-#include "mogbus.h"
+#include "elk.h"
 #include "modbus/bytes.h"
 #include "modbus/pdu.h"
 #include "modbus/rtu.h"
@@ -66,14 +66,14 @@ reap_child(void* pid)
 static bool
 rtu_cli_write_config(const char* text)
 {
-	return ts_write_config(&g_rtu_cli, "/tmp/mogbus-rtucli-XXXXXX", text);
+	return ts_write_config(&g_rtu_cli, "/tmp/elk-rtucli-XXXXXX", text);
 }
 
 static bool
 rtu_cli_capture_stderr(void)
 {
 	return ts_temp_file(g_rtu_cli.stderr_path, sizeof(g_rtu_cli.stderr_path),
-			    "/tmp/mogbus-rtuclierr-XXXXXX");
+			    "/tmp/elk-rtuclierr-XXXXXX");
 }
 
 static bool
@@ -115,7 +115,7 @@ rtu_cli_start_with_args_capture_stdout(char* const argv[])
 	if (!ts_verbose() && !g_rtu_cli.stderr_path[0] && !rtu_cli_capture_stderr())
 		return false;
 	if (!ts_temp_file(g_rtu_cli.stdout_path, sizeof(g_rtu_cli.stdout_path),
-			  "/tmp/mogbus-rtucliout-XXXXXX"))
+			  "/tmp/elk-rtucliout-XXXXXX"))
 		return false;
 	g_rtu_cli.flags |= TS_CAPTURE_STDOUT;
 	ok = ts_server_start(&g_rtu_cli, argv);
@@ -165,13 +165,13 @@ rtu_cli_write_server_config(const char* mode, const char* path, const char* opti
 static bool
 rtu_cli_start_pty(const char* options, const char* devices)
 {
-	const char* bin = getenv("MOGBUS_BIN");
+	const char* bin = getenv("ELK_BIN");
 	char* argv[3];
 	int   slave = -1;
 	char  name[128];
 
 	if (!bin)
-		bin = "./mogbus";
+		bin = "./elk";
 	if (openpty(&g_rtu_cli.master_fd, &slave, name, NULL, NULL) < 0)
 		return false;
 	{
@@ -249,8 +249,8 @@ TEST(RtuCliConfigFrameGapAffectsResponseTiming)
 
 TEST(RtuCliCheckSkipsReservedUnitIdWarningWithoutSerialMode)
 {
-	const char* bin = getenv("MOGBUS_BIN");
-	char* argv[] = { (char*)(bin ? bin : "./mogbus"), "--check", g_rtu_cli.config, NULL };
+	const char* bin = getenv("ELK_BIN");
+	char* argv[] = { (char*)(bin ? bin : "./elk"), "--check", g_rtu_cli.config, NULL };
 	int status = 0;
 
 	DEFER(ts_defer_server_cleanup, &g_rtu_cli);
@@ -264,12 +264,12 @@ TEST(RtuCliCheckSkipsReservedUnitIdWarningWithoutSerialMode)
 
 TEST(CliVersionPrintsLibraryVersion)
 {
-	const char* bin = getenv("MOGBUS_BIN");
+	const char* bin = getenv("ELK_BIN");
 	char cmd[256], line[128] = "", want[64];
 	FILE* f;
 
-	snprintf(cmd, sizeof(cmd), "%s --version", bin ? bin : "./mogbus");
-	snprintf(want, sizeof(want), "mogbus %s", mogbus_version());
+	snprintf(cmd, sizeof(cmd), "%s --version", bin ? bin : "./elk");
+	snprintf(want, sizeof(want), "elk %s", elk_version());
 	f = popen(cmd, "r");
 	ASSERT_EQ(f != NULL);
 	ASSERT_EQ(fgets(line, sizeof(line), f) != NULL);
@@ -279,14 +279,14 @@ TEST(CliVersionPrintsLibraryVersion)
 
 TEST(CliLogFormatRejectsUnknownValues)
 {
-	const char* bin = getenv("MOGBUS_BIN");
+	const char* bin = getenv("ELK_BIN");
 	char cmd[256];
 	int status;
 
-	snprintf(cmd, sizeof(cmd), "%s --log-format yaml profiles/minimal.scm 2>/dev/null", bin ? bin : "./mogbus");
+	snprintf(cmd, sizeof(cmd), "%s --log-format yaml profiles/minimal.scm 2>/dev/null", bin ? bin : "./elk");
 	status = system(cmd);
 	ASSERT_EQ(WIFEXITED(status) && WEXITSTATUS(status) == 2);
-	snprintf(cmd, sizeof(cmd), "%s --log-format json --check profiles/minimal.scm >/dev/null", bin ? bin : "./mogbus");
+	snprintf(cmd, sizeof(cmd), "%s --log-format json --check profiles/minimal.scm >/dev/null", bin ? bin : "./elk");
 	status = system(cmd);
 	ASSERT_EQ(WIFEXITED(status) && WEXITSTATUS(status) == 0);
 }
@@ -297,10 +297,10 @@ rtu_cli_start_real_pty(const char* options)
 	rtu_cli_t* fx = &g_rtu_cli;
 	char* argv[8];
 	int argc = 0;
-	const char* bin = getenv("MOGBUS_BIN");
+	const char* bin = getenv("ELK_BIN");
 
 	if (!bin)
-		bin = "./mogbus";
+		bin = "./elk";
 	if (!rtu_cli_write_server_config("rtu-pty", NULL, options,
 					 "(device (unit-id 1) (holding 0 (static 4660)))\n"))
 		return false;
@@ -367,8 +367,8 @@ TEST(RtuCliPtyModePrintsSlavePathAndServesRequests)
 
 TEST(RtuCliDeviceOpenDoesNotBlockOnFifoWithoutWriter)
 {
-	const char* bin = getenv("MOGBUS_BIN");
-	char fifo_path[] = "/tmp/mogbus-rtu-fifo-XXXXXX";
+	const char* bin = getenv("ELK_BIN");
+	char fifo_path[] = "/tmp/elk-rtu-fifo-XXXXXX";
 	char* argv[8];
 	int argc = 0;
 	int fd;
@@ -376,7 +376,7 @@ TEST(RtuCliDeviceOpenDoesNotBlockOnFifoWithoutWriter)
 	int status = 0;
 
 	if (!bin)
-		bin = "./mogbus";
+		bin = "./elk";
 	fd = mkstemp(fifo_path);
 	ASSERT_EQ(fd >= 0);
 	close(fd);
@@ -447,7 +447,7 @@ rtu_termios_is_8n1_raw(const struct termios* tio)
 
 TEST(RtuCliRtuDeviceSets8N1RawTermiosAndPreservesBaud)
 {
-	const char* bin = getenv("MOGBUS_BIN");
+	const char* bin = getenv("ELK_BIN");
 	int master_fd = -1;
 	int slave_fd = -1;
 	char name[128];
@@ -457,7 +457,7 @@ TEST(RtuCliRtuDeviceSets8N1RawTermiosAndPreservesBaud)
 	int status = 0;
 
 	if (!bin)
-		bin = "./mogbus";
+		bin = "./elk";
 	ASSERT_EQ(openpty(&master_fd, &slave_fd, name, NULL, NULL), 0);
 	DEFER(ts_defer_close_fd, &master_fd);
 	DEFER(ts_defer_close_fd, &slave_fd);
@@ -538,7 +538,7 @@ rtu_cli_pty_line_flags(const char* options, const char* devices, struct termios*
 	rtu_cli_t* fx = &g_rtu_cli;
 	char* argv[8];
 	int argc = 0;
-	const char* bin = getenv("MOGBUS_BIN");
+	const char* bin = getenv("ELK_BIN");
 	int master_fd = -1;
 	int slave_fd = -1;
 	char name[128];
@@ -547,7 +547,7 @@ rtu_cli_pty_line_flags(const char* options, const char* devices, struct termios*
 	int status = 0;
 
 	if (!bin)
-		bin = "./mogbus";
+		bin = "./elk";
 	ASSERT_EQ(openpty(&master_fd, &slave_fd, name, NULL, NULL), 0);
 	DEFER(ts_defer_close_fd, &master_fd);
 	DEFER(ts_defer_close_fd, &slave_fd);
@@ -775,8 +775,8 @@ TEST(RtuCliBroadcastExecuteFromConfigEnablesExecution)
 
 TEST(RtuCliCheckTcpRejectsSerialLineConfig)
 {
-	const char* bin = getenv("MOGBUS_BIN");
-	char* argv[] = { (char*)(bin ? bin : "./mogbus"), "--check", g_rtu_cli.config, NULL };
+	const char* bin = getenv("ELK_BIN");
+	char* argv[] = { (char*)(bin ? bin : "./elk"), "--check", g_rtu_cli.config, NULL };
 	int status = 0;
 
 	DEFER(ts_defer_server_cleanup, &g_rtu_cli);
@@ -818,7 +818,7 @@ rtu_cli_expect_cli_success(char* const argv[], const char* const* needles)
 
 TEST(RtuCliCheckSummarizesConfiguredModes)
 {
-	const char* bin = getenv("MOGBUS_BIN");
+	const char* bin = getenv("ELK_BIN");
 	const char devices[] = "(device (unit-id 1) (holding 0 (static 1)))\n";
 	static const struct {
 		const char* mode;
@@ -835,7 +835,7 @@ TEST(RtuCliCheckSummarizesConfiguredModes)
 
 	DEFER(ts_defer_server_cleanup, &g_rtu_cli);
 	if (!bin)
-		bin = "./mogbus";
+		bin = "./elk";
 	for (u32 c = 0; c < sizeof(cases) / sizeof(cases[0]); c++)
 	{
 		char* argv[] = { (char*)bin, "--check=verbose", g_rtu_cli.config, NULL };
@@ -848,10 +848,10 @@ TEST(RtuCliCheckSummarizesConfiguredModes)
 
 TEST(RtuCliCheckPrintsNothingUnlessVerbose)
 {
-	const char* bin = getenv("MOGBUS_BIN");
-	char* quiet[]   = { (char*)(bin ? bin : "./mogbus"), "--check", g_rtu_cli.config, NULL };
-	char* verbose[] = { (char*)(bin ? bin : "./mogbus"), "--check=verbose", g_rtu_cli.config, NULL };
-	char* bad[]     = { (char*)(bin ? bin : "./mogbus"), "--check=loud", g_rtu_cli.config, NULL };
+	const char* bin = getenv("ELK_BIN");
+	char* quiet[]   = { (char*)(bin ? bin : "./elk"), "--check", g_rtu_cli.config, NULL };
+	char* verbose[] = { (char*)(bin ? bin : "./elk"), "--check=verbose", g_rtu_cli.config, NULL };
+	char* bad[]     = { (char*)(bin ? bin : "./elk"), "--check=loud", g_rtu_cli.config, NULL };
 	int status = 0;
 
 	DEFER(ts_defer_server_cleanup, &g_rtu_cli);
@@ -872,7 +872,7 @@ TEST(RtuCliCheckPrintsNothingUnlessVerbose)
 
 TEST(RtuCliAcceptsOnlyGenericOptionsAndRejectsServerFlags)
 {
-	const char* bin = getenv("MOGBUS_BIN");
+	const char* bin = getenv("ELK_BIN");
 	static const char* const removed_flags[] = {
 		"-p", "--port", "-b", "--bind", "--rtu-pty", "--rtu-device",
 		"--rtu-tcp", "--ascii-pty", "--ascii-device", "--baud", "--rtu-baud",
@@ -883,7 +883,7 @@ TEST(RtuCliAcceptsOnlyGenericOptionsAndRejectsServerFlags)
 
 	DEFER(ts_defer_server_cleanup, &g_rtu_cli);
 	if (!bin)
-		bin = "./mogbus";
+		bin = "./elk";
 
 	for (u32 i = 0; i < sizeof(removed_flags) / sizeof(removed_flags[0]); i++)
 	{
@@ -902,7 +902,7 @@ TEST(RtuCliAcceptsOnlyGenericOptionsAndRejectsServerFlags)
 	{
 		char* argv[] = { (char*)bin, "-h", NULL };
 
-		rtu_cli_expect_cli_success(argv, (const char* const[]){ "Usage: mogbus", NULL });
+		rtu_cli_expect_cli_success(argv, (const char* const[]){ "Usage: elk", NULL });
 	}
 	{
 		char* argv[] = { (char*)bin, "--check=verbose", g_rtu_cli.config, NULL };

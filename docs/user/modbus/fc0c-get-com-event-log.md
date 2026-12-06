@@ -34,7 +34,7 @@ Exception: 8C | code (1)
   that end in an exception and this one. Both counters are returned after that increment and wrap
   to 0 after 65535.
 - The events are the bytes of the repeated `(com-event N)` entries (0-255 each, at most 64), in
-  configuration order. They are reported verbatim: mogbus does not interpret the serial-line event
+  configuration order. They are reported verbatim: elk does not interpret the serial-line event
   bits.
 - The log starts with the configured bytes and is cleared only by Restart Communications with data
   `0xFF00` ([sub-function 0x0001](diagnostics/sub-0001-restart-communications.md)); `0x0000` leaves it.
@@ -63,4 +63,4 @@ print(client.diag_get_comm_event_log().events)
 
 - [Get Com Event Counter (0x0B)](fc0b-get-com-event-counter.md)
 - [Diagnostics (0x08)](fc08-diagnostics.md)
-- From C: @ref mogbus_client_get_comm_event_log "mogbus_client_get_comm_event_log()" ([the client](../library/library-client.md)); from Python: [the Python client](../python/python-client.md)
+- From C: @ref elk_client_get_comm_event_log "elk_client_get_comm_event_log()" ([the client](../library/library-client.md)); from Python: [the Python client](../python/python-client.md)

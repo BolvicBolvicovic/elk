@@ -8,7 +8,7 @@
  * instance. A blocking call made from inside a step (a hook, a callback) cannot step again and
  * waits until its timeout, as it would on a desktop where the step holds the thread.
  */
-#include "mogbus.h"
+#include "elk.h"
 #include "device/device.h"
 #include "device/fault.h"
 #include "os/os_wasm.h"
@@ -35,7 +35,7 @@ struct layout_t
 	size_t	len;
 };
 
-static mogbus_t*	g_contexts[WASM_MAX_CONTEXTS];
+static elk_t*	g_contexts[WASM_MAX_CONTEXTS];
 static bool		g_stepping;
 static layout_t		g_layout;
 
@@ -50,7 +50,7 @@ step_all(void* user)
 	for (int i = 0; i < WASM_MAX_CONTEXTS; i++)
 	{
 		if (g_contexts[i])
-			(void)mogbus_step(g_contexts[i], 0);
+			(void)elk_step(g_contexts[i], 0);
 	}
 	g_stepping = false;
 	return true;
@@ -58,7 +58,7 @@ step_all(void* user)
 
 /** @brief Adds a context to the ones the page steps; false when all slots are taken. */
 WASM_EXPORT bool
-wasm_attach(mogbus_t* ctx)
+wasm_attach(elk_t* ctx)
 {
 	for (int i = 0; i < WASM_MAX_CONTEXTS; i++)
 	{
@@ -72,9 +72,9 @@ wasm_attach(mogbus_t* ctx)
 	return false;
 }
 
-/** @brief Removes a context; call before mogbus_destroy(). */
+/** @brief Removes a context; call before elk_destroy(). */
 WASM_EXPORT void
-wasm_detach(mogbus_t* ctx)
+wasm_detach(elk_t* ctx)
 {
 	for (int i = 0; i < WASM_MAX_CONTEXTS; i++)
 	{
@@ -114,10 +114,10 @@ emit(const char* fmt, ...)
 /** @brief Emits `"field":offset`, comma-separated. */
 #define FIELD(type, field)	emit(",\"%s\":%zu", #field, offsetof(type, field))
 
-static inline const char* mode_name(int i)	{ return mogbus_mode_name((mogbus_mode_t)i); }
+static inline const char* mode_name(int i)	{ return elk_mode_name((elk_mode_t)i); }
 static inline const char* space(int i)		{ return space_name((space_kind_t)i); }
 static inline const char* fault_name(int i)	{ return fault_kind_name((fault_kind_t)i); }
-/* mogbus_corrupt_mode_t is the internal mode minus one (FAULT_CORRUPT_NONE has no public value). */
+/* elk_corrupt_mode_t is the internal mode minus one (FAULT_CORRUPT_NONE has no public value). */
 static inline const char* corrupt_mode(int i)	{ return fault_corrupt_mode_name((fault_corrupt_mode_t)(i + 1)); }
 
 /** @brief Emits `,"key":[names...]` from the library's own name function. */
@@ -133,58 +133,58 @@ names(const char* key, const char* (*name)(int), int count)
 /**
  * @brief Struct offsets and enum names the page needs, as one JSON object.
  *
- * The page reads mogbus_* structs straight from wasm memory; taking the offsets from the compiler
- * keeps it right when include/mogbus.h changes, and the names come from the library's tables.
+ * The page reads elk_* structs straight from wasm memory; taking the offsets from the compiler
+ * keeps it right when include/elk.h changes, and the names come from the library's tables.
  */
 WASM_EXPORT const char*
 wasm_layout(void)
 {
 	if (g_layout.len)
 		return g_layout.text;
-	emit("{\"server\":{\"size\":%zu", sizeof(mogbus_server_options_t));
-	FIELD(mogbus_server_options_t, id);
-	FIELD(mogbus_server_options_t, mode);
-	FIELD(mogbus_server_options_t, bind_address);
-	FIELD(mogbus_server_options_t, port);
-	emit("},\"device\":{\"size\":%zu", sizeof(mogbus_device_info_t));
-	FIELD(mogbus_device_info_t, name);
-	FIELD(mogbus_device_info_t, unit_id);
-	FIELD(mogbus_device_info_t, faults);
-	emit(",\"fault_size\":%zu", sizeof(((mogbus_device_info_t*)0)->faults[0]));
+	emit("{\"server\":{\"size\":%zu", sizeof(elk_server_options_t));
+	FIELD(elk_server_options_t, id);
+	FIELD(elk_server_options_t, mode);
+	FIELD(elk_server_options_t, bind_address);
+	FIELD(elk_server_options_t, port);
+	emit("},\"device\":{\"size\":%zu", sizeof(elk_device_info_t));
+	FIELD(elk_device_info_t, name);
+	FIELD(elk_device_info_t, unit_id);
+	FIELD(elk_device_info_t, faults);
+	emit(",\"fault_size\":%zu", sizeof(((elk_device_info_t*)0)->faults[0]));
 	emit(",\"fault_present\":%zu,\"fault_percent\":%zu,\"fault_delay_ms\":%zu,\"fault_code\":%zu",
-	     offsetof(mogbus_device_info_t, faults[0].present) - offsetof(mogbus_device_info_t, faults),
-	     offsetof(mogbus_device_info_t, faults[0].percent) - offsetof(mogbus_device_info_t, faults),
-	     offsetof(mogbus_device_info_t, faults[0].delay_ms) - offsetof(mogbus_device_info_t, faults),
-	     offsetof(mogbus_device_info_t, faults[0].code) - offsetof(mogbus_device_info_t, faults));
-	emit("},\"point\":{\"size\":%zu", sizeof(mogbus_point_t));
-	FIELD(mogbus_point_t, space);
-	FIELD(mogbus_point_t, address);
-	FIELD(mogbus_point_t, type);
-	FIELD(mogbus_point_t, kind);
-	FIELD(mogbus_point_t, read_only);
-	FIELD(mogbus_point_t, note);
-	emit("},\"fault\":{\"size\":%zu", sizeof(mogbus_fault_t));
-	FIELD(mogbus_fault_t, percent);
-	FIELD(mogbus_fault_t, delay_ms);
-	FIELD(mogbus_fault_t, code);
-	FIELD(mogbus_fault_t, mode);
-	emit("},\"remote\":{\"size\":%zu", sizeof(mogbus_remote_info_t));
-	FIELD(mogbus_remote_info_t, name);
-	FIELD(mogbus_remote_info_t, endpoint);
-	FIELD(mogbus_remote_info_t, ok);
-	FIELD(mogbus_remote_info_t, sent);
-	FIELD(mogbus_remote_info_t, failed);
-	FIELD(mogbus_remote_info_t, last_error);
-	emit("},\"client\":{\"size\":%zu", sizeof(mogbus_client_options_t));
-	FIELD(mogbus_client_options_t, mode);
-	FIELD(mogbus_client_options_t, host);
-	FIELD(mogbus_client_options_t, port);
-	FIELD(mogbus_client_options_t, timeout_ms);
+	     offsetof(elk_device_info_t, faults[0].present) - offsetof(elk_device_info_t, faults),
+	     offsetof(elk_device_info_t, faults[0].percent) - offsetof(elk_device_info_t, faults),
+	     offsetof(elk_device_info_t, faults[0].delay_ms) - offsetof(elk_device_info_t, faults),
+	     offsetof(elk_device_info_t, faults[0].code) - offsetof(elk_device_info_t, faults));
+	emit("},\"point\":{\"size\":%zu", sizeof(elk_point_t));
+	FIELD(elk_point_t, space);
+	FIELD(elk_point_t, address);
+	FIELD(elk_point_t, type);
+	FIELD(elk_point_t, kind);
+	FIELD(elk_point_t, read_only);
+	FIELD(elk_point_t, note);
+	emit("},\"fault\":{\"size\":%zu", sizeof(elk_fault_t));
+	FIELD(elk_fault_t, percent);
+	FIELD(elk_fault_t, delay_ms);
+	FIELD(elk_fault_t, code);
+	FIELD(elk_fault_t, mode);
+	emit("},\"remote\":{\"size\":%zu", sizeof(elk_remote_info_t));
+	FIELD(elk_remote_info_t, name);
+	FIELD(elk_remote_info_t, endpoint);
+	FIELD(elk_remote_info_t, ok);
+	FIELD(elk_remote_info_t, sent);
+	FIELD(elk_remote_info_t, failed);
+	FIELD(elk_remote_info_t, last_error);
+	emit("},\"client\":{\"size\":%zu", sizeof(elk_client_options_t));
+	FIELD(elk_client_options_t, mode);
+	FIELD(elk_client_options_t, host);
+	FIELD(elk_client_options_t, port);
+	FIELD(elk_client_options_t, timeout_ms);
 	emit("}");
-	names("modes", mode_name, MOGBUS_MODE_RTU_UDP + 1);
-	names("spaces", space, MOGBUS_SPACE_COUNT);
-	names("faults", fault_name, MOGBUS_FAULT_KIND_COUNT);
-	names("corrupt_modes", corrupt_mode, MOGBUS_CORRUPT_CHECKSUM + 1);
+	names("modes", mode_name, ELK_MODE_RTU_UDP + 1);
+	names("spaces", space, ELK_SPACE_COUNT);
+	names("faults", fault_name, ELK_FAULT_KIND_COUNT);
+	names("corrupt_modes", corrupt_mode, ELK_CORRUPT_CHECKSUM + 1);
 	emit("}");
 	return g_layout.text;
 }

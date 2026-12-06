@@ -55,7 +55,7 @@ os_console_on_stop(void (*handler)(void))
 	SetConsoleCtrlHandler(on_event, TRUE);
 	/* Console events reach only processes that share a console; the named event works from any
 	 * process of the same session (a test harness, a service wrapper). */
-	snprintf(name, sizeof(name), "Local\\mogbus-stop-%lu", (unsigned long)GetCurrentProcessId());
+	snprintf(name, sizeof(name), "Local\\elk-stop-%lu", (unsigned long)GetCurrentProcessId());
 	event = CreateEventA(NULL, FALSE, FALSE, name);
 	if (event)
 		CloseHandle(CreateThread(NULL, 0, stop_event_thread, event, 0, NULL));

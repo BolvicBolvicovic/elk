@@ -8,8 +8,8 @@ import time
 import unittest
 from contextlib import redirect_stderr
 
-import mogbus
-from mogbus import AsyncClient, Client, ModbusException, MogbusError
+import elk
+from elk import AsyncClient, Client, ModbusException, ElkError
 
 
 def free_port(kind=socket.SOCK_STREAM):
@@ -32,7 +32,7 @@ def port_is_free(port):
 
 class AsyncTestCase(unittest.IsolatedAsyncioTestCase):
     def make_ctx(self, value=1234):
-        ctx = mogbus.Context()
+        ctx = elk.Context()
         self.addCleanup(ctx.close)
         dev = ctx.add_device(1, "async-test")
         dev.add_point("holding", 0, "u16", value)
@@ -165,7 +165,7 @@ class ServeTest(AsyncTestCase):
             task.cancel()
             with self.assertRaises(asyncio.CancelledError):
                 await task
-            with self.assertRaises(MogbusError):
+            with self.assertRaises(ElkError):
                 await c.read_holding_registers(0, 1)
         self.assertEqual(server.step(0), 1)  # the stop was seen
         server.close()
@@ -196,7 +196,7 @@ class ServeTest(AsyncTestCase):
         dev.set_written_hook(lambda access: server.stop())
         task = asyncio.ensure_future(server.serve())
         async with AsyncClient(port=port, timeout_ms=200) as c:
-            with self.assertRaises(MogbusError):  # the stop wins over the reply
+            with self.assertRaises(ElkError):  # the stop wins over the reply
                 await c.write_register(1, 5)
         self.assertEqual(await asyncio.wait_for(task, 3), 0)
 
@@ -205,16 +205,16 @@ class ServeTest(AsyncTestCase):
         server = ctx.serve(port=free_port())
         task = asyncio.ensure_future(server.serve())
         await asyncio.sleep(0.02)
-        with self.assertRaises(MogbusError):
+        with self.assertRaises(ElkError):
             await server.serve()
-        with self.assertRaises(MogbusError):
+        with self.assertRaises(ElkError):
             server.start()
-        with self.assertRaises(MogbusError):
+        with self.assertRaises(ElkError):
             await ctx.serve_all()
         server.stop()
         await task
         threaded = ctx.serve(port=free_port()).start()
-        with self.assertRaises(MogbusError):
+        with self.assertRaises(ElkError):
             await threaded.serve()
         threaded.stop()
 
@@ -222,7 +222,7 @@ class ServeTest(AsyncTestCase):
         ctx, _ = self.make_ctx()
         server = ctx.serve(port=free_port())
         server.close()
-        with self.assertRaises(MogbusError):
+        with self.assertRaises(ElkError):
             await server.serve()
 
     async def test_http_endpoint_is_served_in_the_loop(self):
@@ -253,7 +253,7 @@ class ServeTest(AsyncTestCase):
 
 class RemainingCallsTest(AsyncTestCase):
     async def test_remaining_calls(self):
-        ctx = mogbus.Context()
+        ctx = elk.Context()
         self.addCleanup(ctx.close)
         dev = ctx.add_device(1)
         dev.add_point("holding", 0, "u16", 5)
@@ -265,7 +265,7 @@ class RemainingCallsTest(AsyncTestCase):
                 self.assertEqual(await c.read_exception_status(), 0)
                 self.assertEqual(await c.read_fifo(100), [1, 2, 3])
                 self.assertEqual(await c.read_file_records([(1, 0, 2)]), [[10, 11]])
-                self.assertEqual((await c.read_device_identification(4, 0)).objects, {0: b"mogbus"})
+                self.assertEqual((await c.read_device_identification(4, 0)).objects, {0: b"elk"})
                 self.assertEqual(await c.diagnostics(0, b"\x12\x34"), b"\x12\x34")
 
 
@@ -282,12 +282,12 @@ class ThreadedServerTest(AsyncTestCase):
 
     async def test_async_client_errors(self):
         c = AsyncClient(port=free_port(), timeout_ms=200)
-        with self.assertRaises(MogbusError) as raised:
+        with self.assertRaises(ElkError) as raised:
             await c.read_holding_registers(0, 1)
-        self.assertEqual(raised.exception.status, mogbus.Status.IO)
+        self.assertEqual(raised.exception.status, elk.Status.IO)
         await c.close()
         await c.close()
-        with self.assertRaises(MogbusError):
+        with self.assertRaises(ElkError):
             await c.read_holding_registers(0, 1)
 
     async def test_unit_and_request(self):

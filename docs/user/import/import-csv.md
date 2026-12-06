@@ -1,7 +1,7 @@
 # Importing a CSV register map
 
 ```bash
-./tools/mogbus_import.py csv MAP.csv [options]
+./tools/elk_import.py csv MAP.csv [options]
 ```
 
 The importer detects the delimiter (`,` `;` or tab) and the header row; title lines above the header
@@ -56,19 +56,19 @@ device, and a read that spans a gap fails the same way.
 
 `--server MODE` writes a `(server ...)` section (`tcp`, `udp`, `rtu-tcp`, `rtu-udp`, `ascii-tcp`,
 `ascii-udp`, `rtu-pty`, `ascii-pty`, `rtu-device`, `ascii-device`), with `--port`, `--bind`, `--path`
-(device modes) and `--baud`. Without `--server` there is no server section and mogbus uses its
+(device modes) and `--baud`. Without `--server` there is no server section and elk uses its
 defaults.
 
 ## Example
 
-[`examples/import/meter-map.csv`](https://github.com/BolvicBolvicovic/mogbus/blob/main/examples/import/meter-map.csv)
+[`examples/import/meter-map.csv`](https://github.com/BolvicBolvicovic/elk/blob/main/examples/import/meter-map.csv)
 is a made-up meter map with Modicon addresses, CDAB floats, a `u64` counter, strings, units, a scale
 and an access column. The committed result,
-[`meter-map.scm`](https://github.com/BolvicBolvicovic/mogbus/blob/main/examples/import/meter-map.scm), is
+[`meter-map.scm`](https://github.com/BolvicBolvicovic/elk/blob/main/examples/import/meter-map.scm), is
 made with:
 
 ```bash
-./tools/mogbus_import.py csv examples/import/meter-map.csv --server tcp --port 1502 \
+./tools/elk_import.py csv examples/import/meter-map.csv --server tcp --port 1502 \
     --name "Acme PM-300" -o examples/import/meter-map.scm
 ```
 

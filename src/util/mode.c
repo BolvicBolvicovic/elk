@@ -7,47 +7,47 @@
 #include <stdio.h>
 #include <string.h>
 
-/** @brief Name and traits of every mode, indexed by mogbus_mode_t. */
+/** @brief Name and traits of every mode, indexed by elk_mode_t. */
 static const struct
 {
 	const char*	name;
 	u32		traits;
 } MODES[MODE_COUNT] = {
-	[MOGBUS_MODE_TCP]          = { "tcp",          MODE_TCP | MODE_MBAP },
-	[MOGBUS_MODE_RTU_PTY]      = { "rtu-pty",      MODE_PTY | MODE_RTU },
-	[MOGBUS_MODE_RTU_DEVICE]   = { "rtu-device",   MODE_SERIAL | MODE_RTU },
-	[MOGBUS_MODE_RTU_TCP]      = { "rtu-tcp",      MODE_TCP | MODE_RTU },
-	[MOGBUS_MODE_ASCII_PTY]    = { "ascii-pty",    MODE_PTY | MODE_ASCII },
-	[MOGBUS_MODE_ASCII_DEVICE] = { "ascii-device", MODE_SERIAL | MODE_ASCII },
-	[MOGBUS_MODE_ASCII_TCP]    = { "ascii-tcp",    MODE_TCP | MODE_ASCII },
-	[MOGBUS_MODE_RTU_FD]       = { "rtu-fd",       MODE_FD | MODE_RTU },
-	[MOGBUS_MODE_ASCII_FD]     = { "ascii-fd",     MODE_FD | MODE_ASCII },
-	[MOGBUS_MODE_UDP]          = { "udp",          MODE_UDP | MODE_MBAP },
-	[MOGBUS_MODE_ASCII_UDP]    = { "ascii-udp",    MODE_UDP | MODE_ASCII },
-	[MOGBUS_MODE_RTU_UDP]      = { "rtu-udp",      MODE_UDP | MODE_RTU },
+	[ELK_MODE_TCP]          = { "tcp",          MODE_TCP | MODE_MBAP },
+	[ELK_MODE_RTU_PTY]      = { "rtu-pty",      MODE_PTY | MODE_RTU },
+	[ELK_MODE_RTU_DEVICE]   = { "rtu-device",   MODE_SERIAL | MODE_RTU },
+	[ELK_MODE_RTU_TCP]      = { "rtu-tcp",      MODE_TCP | MODE_RTU },
+	[ELK_MODE_ASCII_PTY]    = { "ascii-pty",    MODE_PTY | MODE_ASCII },
+	[ELK_MODE_ASCII_DEVICE] = { "ascii-device", MODE_SERIAL | MODE_ASCII },
+	[ELK_MODE_ASCII_TCP]    = { "ascii-tcp",    MODE_TCP | MODE_ASCII },
+	[ELK_MODE_RTU_FD]       = { "rtu-fd",       MODE_FD | MODE_RTU },
+	[ELK_MODE_ASCII_FD]     = { "ascii-fd",     MODE_FD | MODE_ASCII },
+	[ELK_MODE_UDP]          = { "udp",          MODE_UDP | MODE_MBAP },
+	[ELK_MODE_ASCII_UDP]    = { "ascii-udp",    MODE_UDP | MODE_ASCII },
+	[ELK_MODE_RTU_UDP]      = { "rtu-udp",      MODE_UDP | MODE_RTU },
 };
 
 const char*
-mogbus_mode_name(mogbus_mode_t mode)
+elk_mode_name(elk_mode_t mode)
 {
 	return (u32)mode < MODE_COUNT ? MODES[mode].name : "";
 }
 
 bool
-mode_is(mogbus_mode_t mode, u32 traits)
+mode_is(elk_mode_t mode, u32 traits)
 {
 	return (u32)mode < MODE_COUNT && (MODES[mode].traits & traits) != 0;
 }
 
 bool
-mode_from_name(const char* name, u32 traits, mogbus_mode_t* out)
+mode_from_name(const char* name, u32 traits, elk_mode_t* out)
 {
 	for (u32 i = 0; i < MODE_COUNT; i++)
 	{
 		if ((MODES[i].traits & traits) == 0 ||
 		    strcmp(name, MODES[i].name) != 0)
 			continue;
-		*out = (mogbus_mode_t)i;
+		*out = (elk_mode_t)i;
 		return true;
 	}
 	return false;

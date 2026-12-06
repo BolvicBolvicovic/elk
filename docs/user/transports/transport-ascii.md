@@ -76,7 +76,7 @@ with exception 03: the framing stays `CR LF`.
 ### The line
 
 `(baud N)` may set the serial line or PTY speed but never affects ASCII framing or timing. When the fd
-is a tty, mogbus configures raw 8N1 (8 data bits, no parity, 1 stop bit, no flow control). The
+is a tty, elk configures raw 8N1 (8 data bits, no parity, 1 stop bit, no flow control). The
 traditional Modbus ASCII 7E1 line is opt-in: `(data-bits 7) (parity even) (stop-bits 1)` sets `CS7`,
 even parity and 1 stop bit. Serial line settings are accepted only in the PTY and device modes. On the native Windows build the
 device path is a COM port (`COM3`); see [Serial ports](../windows/windows-native.md#serial-ports).
@@ -96,7 +96,7 @@ and the server then fails to start with `RS-485 mode refused by PATH: REASON`.
 On Windows the toggle mode has neither delays nor inverted polarity, so those settings are refused
 there.
 
-When the driver has no RS-485 support, `(rs485 rts)` makes mogbus drive RTS itself: it asserts RTS,
+When the driver has no RS-485 support, `(rs485 rts)` makes elk drive RTS itself: it asserts RTS,
 waits the delay before, sends the reply, waits until the last bit has left the UART (the time the
 characters take at the configured baud rate, then a check that the driver's queue is empty), waits
 the delay after and releases RTS. The delays are exact microseconds, polarity and delays also work

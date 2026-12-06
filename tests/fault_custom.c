@@ -678,7 +678,7 @@ TEST(FiredIsCountedInObservability)
 	}
 	ASSERT_EQ(obs.metrics.device[0].custom_faults, 3);
 	ASSERT_EQ(net_obs_render_metrics(&obs, text, sizeof(text)) > 0);
-	ASSERT_EQ(strstr(text, "mogbus_device_faults_total{unit=\"1\",kind=\"custom\"} 3") != NULL);
+	ASSERT_EQ(strstr(text, "elk_device_faults_total{unit=\"1\",kind=\"custom\"} 3") != NULL);
 }
 
 static void

@@ -117,19 +117,19 @@ ascii_udp_server_step(ascii_udp_server_t* server, s32 max_wait_ms)
 	u64		now_ms  = os_now_ms();
 
 	if (net_stop_requested(server->options.obs, server->stop))
-		return MOGBUS_STEP_DONE;
+		return ELK_STEP_DONE;
 
 	net_udp_flush_due(&server->udp, now_ms);
 	net_udp_poll_timeout(&server->udp, now_ms, &timeout);
 	if (max_wait_ms >= 0)
 		timeout = MIN(timeout, max_wait_ms);
 	if (net_poll(server->options.obs, &pfd, 1, timeout) < 0)
-		return MOGBUS_STEP_CONTINUE;	/* EINTR: the caller re-checks stop */
+		return ELK_STEP_CONTINUE;	/* EINTR: the caller re-checks stop */
 
 	forwards_done(server);
 	net_udp_flush_due(&server->udp, os_now_ms());
 	if (!(pfd.revents & OS_WAIT_IN))
-		return MOGBUS_STEP_CONTINUE;
+		return ELK_STEP_CONTINUE;
 	for (u32 i = 0; i < NET_UDP_MAX_BURST; i++)
 	{
 		u8		buf[MODBUS_ASCII_MAX_FRAME];
@@ -143,7 +143,7 @@ ascii_udp_server_step(ascii_udp_server_t* server, s32 max_wait_ms)
 		else
 			net_obs_rejected(server->options.obs);
 	}
-	return MOGBUS_STEP_CONTINUE;
+	return ELK_STEP_CONTINUE;
 }
 
 void
@@ -152,7 +152,7 @@ ascii_udp_server_stop(ascii_udp_server_t* server)
 	server->stop = 1;
 }
 
-mogbus_result_t
+elk_result_t
 ascii_udp_server_init(ascii_udp_server_t* server, const ascii_udp_server_options_t* options)
 {
 	memset(server, 0, sizeof(*server));
@@ -160,11 +160,11 @@ ascii_udp_server_init(ascii_udp_server_t* server, const ascii_udp_server_options
 	server->udp.fd  = OS_SOCKET_INVALID;
 	rng_seed(&server->rng, options->seed);
 	if (net_udp_open(&server->udp, options->bind_address, options->port) < 0)
-		return MOGBUS_ERR_LISTEN;
+		return ELK_ERR_LISTEN;
 
 	LOG_INFO("listening on ASCII-over-UDP %s:%u (%u device%s). Ctrl-C to stop.", options->bind_address,
 		 options->port, options->device_count, options->device_count == 1 ? "" : "s");
-	return MOGBUS_OK;
+	return ELK_OK;
 }
 
 void
@@ -177,16 +177,16 @@ ascii_udp_server_close(ascii_udp_server_t* server)
 		LOG_INFO("stopped");
 }
 
-mogbus_result_t
+elk_result_t
 ascii_udp_server_run(ascii_udp_server_t* server, const ascii_udp_server_options_t* options)
 {
-	mogbus_result_t	rc = ascii_udp_server_init(server, options);
+	elk_result_t	rc = ascii_udp_server_init(server, options);
 	s32		step;
 
-	if (rc != MOGBUS_OK)
+	if (rc != ELK_OK)
 		return rc;
-	while ((step = ascii_udp_server_step(server, -1)) == MOGBUS_STEP_CONTINUE)
+	while ((step = ascii_udp_server_step(server, -1)) == ELK_STEP_CONTINUE)
 		;
 	ascii_udp_server_close(server);
-	return step == MOGBUS_STEP_ERROR ? MOGBUS_ERR_IO : MOGBUS_OK;
+	return step == ELK_STEP_ERROR ? ELK_ERR_IO : ELK_OK;
 }

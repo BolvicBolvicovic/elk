@@ -11,7 +11,7 @@
 ;   holding 116-117       float32 230.5, byte-order little (BADC)
 ;   holding 118-119       float32 230.5, byte-order little + low-first (DCBA)
 ;   holding 120-123       s64 -2, byte-order little
-;   holding 124-131       string "mogbus-sim", NUL padded, 8 registers
+;   holding 124-131       string "elk-sim", NUL padded, 8 registers
 ;   holding 140-143       string, 4 registers, empty, writable
 ;   input 10-13           string "ABCDEFGH", byte-order little
 ;   file 1, records 0-2   0x1234 0x5678 0x9ABC
@@ -22,7 +22,7 @@
 (device
   (name "Interop test device")
   (unit-id 1)
-  (vendor-name "mogbus")
+  (vendor-name "elk")
   (product-code "interop")
   (major-minor-revision "1.0")
   (coil 0 (count 16))
@@ -38,7 +38,7 @@
   (holding 116 (type float32) (byte-order little) (static 230.5))
   (holding 118 (type float32) (byte-order little) (word-order low-first) (static 230.5))
   (holding 120 (type s64) (byte-order little) (static -2))
-  (holding 124 (type string) (length 8) (static "mogbus-sim"))
+  (holding 124 (type string) (length 8) (static "elk-sim"))
   (holding 140 (type string) (length 4))
   (input 10 (type string) (length 4) (byte-order little) (static "ABCDEFGH"))
   (file 1 (record 0 #x1234 #x5678 #x9ABC))

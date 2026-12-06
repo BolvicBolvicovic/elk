@@ -12,7 +12,7 @@ import struct
 import sys
 from pathlib import Path
 
-import mogbus
+import elk
 
 failures = 0
 
@@ -41,10 +41,10 @@ def check(what, got, want):
     print(f"{'ok  ' if ok else 'FAIL'} {what}: {got!r}" + ("" if ok else f" (wanted {want!r})"))
 
 
-print("mogbus", mogbus.library_version())
+print("elk", elk.library_version())
 
 # Part 1: a device built in code.
-with mogbus.Context() as ctx:
+with elk.Context() as ctx:
     dev = ctx.add_device(1, "embedded")
     dev.add_point("holding", 10, "u16", 1234)
     dev.add_point("input", 0, "f32", 21.5)
@@ -67,13 +67,13 @@ with mogbus.Context() as ctx:
     check("input 0 after set_value", struct.unpack(">f", request(port, 5, 4, 0, 2))[0], 22.25)
 
     for line in server.metrics().splitlines():
-        if line.startswith("mogbus_requests_total{"):
+        if line.startswith("elk_requests_total{"):
             print(line)
     server.close()
 
 # Part 2: the same thing from a profile, on a free port.
 profile = Path(__file__).resolve().parents[2] / "profiles" / "minimal.scm"
-with mogbus.serve(config=str(profile), port=0) as srv:
+with elk.serve(config=str(profile), port=0) as srv:
     check("minimal.scm holding 0", struct.unpack(">H", request(srv.port, 1, 3, 0, 1))[0], 42)
 
 sys.exit(1 if failures else 0)

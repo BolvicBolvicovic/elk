@@ -4,58 +4,58 @@
 
 ## Stopping
 
-The `mogbus` program stops on SIGINT (Ctrl-C) and SIGTERM with exit status 0, which is what `docker stop`
+The `elk` program stops on SIGINT (Ctrl-C) and SIGTERM with exit status 0, which is what `docker stop`
 needs. A program of your own installs no signal handlers unless you ask:
 
 ```bash
-./mogbus pump-station.scm      # press Ctrl-C
+./elk pump-station.scm      # press Ctrl-C
 ```
 
 ```c
 /* stop.c - serve the pump station until Ctrl-C or a SIGTERM, then shut down cleanly. */
 #include <stdio.h>
-#include "mogbus.h"
+#include "elk.h"
 
 /* The signal handler of the library stops the server stored here. It must be a global. */
-static mogbus_server_t* volatile running_server = NULL;
+static elk_server_t* volatile running_server = NULL;
 
 int
 main(void)
 {
-	mogbus_t* ctx = NULL;
-	mogbus_server_t* server = NULL;
+	elk_t* ctx = NULL;
+	elk_server_t* server = NULL;
 
 	/* From now on SIGINT (Ctrl-C) and SIGTERM (what `docker stop` sends) stop the server that
 	 * is stored in running_server. Call this once, before creating the server. */
-	mogbus_stop_on_signals(&running_server);
+	elk_stop_on_signals(&running_server);
 
-	if (mogbus_create(&ctx) != MOGBUS_OK)
+	if (elk_create(&ctx) != ELK_OK)
 	{
-		fprintf(stderr, "error: %s\n", mogbus_last_error(NULL));
+		fprintf(stderr, "error: %s\n", elk_last_error(NULL));
 		return 1;
 	}
-	if (mogbus_load_config(ctx, "station.scm") != MOGBUS_OK)
+	if (elk_load_config(ctx, "station.scm") != ELK_OK)
 	{
-		fprintf(stderr, "error: %s\n", mogbus_last_error(ctx));
+		fprintf(stderr, "error: %s\n", elk_last_error(ctx));
 		return 1;
 	}
 
-	mogbus_server_options_t options = mogbus_server_options_defaults();
+	elk_server_options_t options = elk_server_options_defaults();
 
-	if (mogbus_server_create(ctx, &options, &server) != MOGBUS_OK)
+	if (elk_server_create(ctx, &options, &server) != ELK_OK)
 	{
-		fprintf(stderr, "error: %s\n", mogbus_last_error(ctx));
+		fprintf(stderr, "error: %s\n", elk_last_error(ctx));
 		return 1;
 	}
 	running_server = server; /* the signals can stop it now */
 
-	/* After a signal, mogbus_server_step() returns MOGBUS_STEP_DONE and the loop ends. */
-	while (mogbus_server_step(server, 100) == MOGBUS_STEP_CONTINUE)
+	/* After a signal, elk_server_step() returns ELK_STEP_DONE and the loop ends. */
+	while (elk_server_step(server, 100) == ELK_STEP_CONTINUE)
 	{
 	}
 
 	running_server = NULL;
-	mogbus_destroy(ctx); /* closes the server and frees everything */
+	elk_destroy(ctx); /* closes the server and frees everything */
 	printf("stopped cleanly\n");
 	return 0;
 }
@@ -66,7 +66,7 @@ main(void)
 import signal
 import threading
 
-import mogbus
+import elk
 
 stop = threading.Event()  # set when a signal arrives
 
@@ -74,16 +74,16 @@ stop = threading.Event()  # set when a signal arrives
 signal.signal(signal.SIGINT, lambda signum, frame: stop.set())
 signal.signal(signal.SIGTERM, lambda signum, frame: stop.set())
 
-with mogbus.Context() as ctx:
+with elk.Context() as ctx:
     ctx.load_config("station.scm")
-    with ctx.serve(mogbus.ServerOptions(port=1502)).start():
+    with ctx.serve(elk.ServerOptions(port=1502)).start():
         stop.wait()  # sleeps until a signal sets the event
 
 # Leaving the with blocks closed the server, then the context.
 print("stopped cleanly")
 ```
 
-- **C.** @ref mogbus_stop_on_signals "mogbus_stop_on_signals()" makes SIGINT and SIGTERM stop the server whose address is in the variable you give it. The variable must be a global, and it must stay valid as long as the process runs. @ref mogbus_destroy "mogbus_destroy()" closes the server and frees everything.
+- **C.** @ref elk_stop_on_signals "elk_stop_on_signals()" makes SIGINT and SIGTERM stop the server whose address is in the variable you give it. The variable must be a global, and it must stay valid as long as the process runs. @ref elk_destroy "elk_destroy()" closes the server and frees everything.
 - **Python.** The script sets an event when a signal arrives, and leaving the `with` blocks closes the server, then the context. Stop your own threads before the context is closed.
 
 Press Ctrl-C, or run `kill -TERM` on the process: each prints `stopped cleanly`, and the library logs
@@ -92,7 +92,7 @@ Press Ctrl-C, or run `kill -TERM` on the process: each prints `stopped cleanly`,
 ## A second thread
 
 So far one thread did everything. A program that models the plant often has a second thread, for
-example one that updates measurements while the first serves clients. mogbus locks its context, so
+example one that updates measurements while the first serves clients. elk locks its context, so
 calls like `set_value` are safe from any thread while the server runs, and each call waits at most for the
 request being answered at that moment.
 
@@ -103,7 +103,7 @@ This program adds one second to the pump run time (input registers 10 and 11) ev
 #include <pthread.h>
 #include <stdio.h>
 #include <unistd.h>
-#include "mogbus.h"
+#include "elk.h"
 
 /* Runs on its own thread: adds one second to the "pump run time" (input registers 10 and 11)
  * every second. The library locks the context itself, so calling it from here while the main
@@ -111,12 +111,12 @@ This program adds one second to the pump run time (input registers 10 and 11) ev
 static void*
 count_seconds(void* argument)
 {
-	mogbus_device_t* dev = argument;
+	elk_device_t* dev = argument;
 
 	for (int seconds = 1; ; seconds++)
 	{
 		sleep(1);
-		mogbus_device_set_value(dev, MOGBUS_INPUT, 10, seconds);
+		elk_device_set_value(dev, ELK_INPUT, 10, seconds);
 	}
 	return NULL;
 }
@@ -124,38 +124,38 @@ count_seconds(void* argument)
 int
 main(void)
 {
-	mogbus_t* ctx = NULL;
-	mogbus_server_t* server = NULL;
+	elk_t* ctx = NULL;
+	elk_server_t* server = NULL;
 
-	if (mogbus_create(&ctx) != MOGBUS_OK)
+	if (elk_create(&ctx) != ELK_OK)
 	{
-		fprintf(stderr, "error: %s\n", mogbus_last_error(NULL));
+		fprintf(stderr, "error: %s\n", elk_last_error(NULL));
 		return 1;
 	}
-	if (mogbus_load_config(ctx, "station.scm") != MOGBUS_OK)
+	if (elk_load_config(ctx, "station.scm") != ELK_OK)
 	{
-		fprintf(stderr, "error: %s\n", mogbus_last_error(ctx));
+		fprintf(stderr, "error: %s\n", elk_last_error(ctx));
 		return 1;
 	}
 
-	mogbus_server_options_t options = mogbus_server_options_defaults();
+	elk_server_options_t options = elk_server_options_defaults();
 
-	if (mogbus_server_create(ctx, &options, &server) != MOGBUS_OK)
+	if (elk_server_create(ctx, &options, &server) != ELK_OK)
 	{
-		fprintf(stderr, "error: %s\n", mogbus_last_error(ctx));
+		fprintf(stderr, "error: %s\n", elk_last_error(ctx));
 		return 1;
 	}
 
 	pthread_t counter;
 
-	if (pthread_create(&counter, NULL, count_seconds, mogbus_find_device(ctx, 1)) != 0)
+	if (pthread_create(&counter, NULL, count_seconds, elk_find_device(ctx, 1)) != 0)
 	{
 		fprintf(stderr, "error: cannot start the thread\n");
 		return 1;
 	}
 
 	/* This thread only serves. Press Ctrl-C to stop the whole program. */
-	while (mogbus_server_step(server, 100) == MOGBUS_STEP_CONTINUE)
+	while (elk_server_step(server, 100) == ELK_STEP_CONTINUE)
 	{
 	}
 
@@ -167,9 +167,9 @@ main(void)
 # thread.py - a second thread updates the station while the server answers clients.
 import threading
 
-import mogbus
+import elk
 
-with mogbus.Context() as ctx:
+with elk.Context() as ctx:
     ctx.load_config("station.scm")
     dev = ctx.find_device(1)  # the device with unit id 1
     stop = threading.Event()  # set to end the counting thread
@@ -185,11 +185,11 @@ with mogbus.Context() as ctx:
     counter = threading.Thread(target=count_seconds)
     counter.start()
 
-    with ctx.serve(mogbus.ServerOptions(port=1502)).start():
-        with mogbus.Client(port=1502, unit=1) as plc:
+    with ctx.serve(elk.ServerOptions(port=1502)).start():
+        with elk.Client(port=1502, unit=1) as plc:
             threading.Event().wait(3.5)  # wait a few seconds, as a SCADA screen would
             registers = plc.read_input_registers(10, 2)
-            print("pump run time:", mogbus.registers_to_value(registers, "u32"), "s")
+            print("pump run time:", elk.registers_to_value(registers, "u32"), "s")
 
     stop.set()    # stop the thread before the context is closed
     counter.join()
@@ -208,15 +208,15 @@ run with it held) are in [lifetimes and threading in C](../library/library-lifet
 
 ## Run it in a container
 
-This part is the Scheme / Bash route: the image holds the `mogbus` program and your config. A container
+This part is the Scheme / Bash route: the image holds the `elk` program and your config. A container
 needs the server to listen on every interface, so make a copy of the config for it:
 
 ```bash
 sed 's/(port 1502) (seed 7)/(port 1502) (bind "0.0.0.0") (seed 7)/; s/(http (port 9102) (control on))/(http (port 9102) (bind "0.0.0.0"))/' \
   examples/tutorial/pump-station.scm > pump-container.scm
-docker build --build-arg VERSION=0.0.1 -t mogbus:0.0.1 .
+docker build --build-arg VERSION=0.0.1 -t elk:0.0.1 .
 docker run --rm -p 127.0.0.1:1502:1502 -p 127.0.0.1:9102:9102 \
-  -v "$PWD/pump-container.scm:/etc/mogbus/mogbus.scm:ro" mogbus:0.0.1
+  -v "$PWD/pump-container.scm:/etc/elk/elk.scm:ro" elk:0.0.1
 ./tools/modbus_probe.py input 0 2 --as float32      # from the host
 ```
 
@@ -235,4 +235,4 @@ stop rules above.
 - Use the other transports: [RTU over TCP](../transports/transport-rtu-tcp.md), [UDP](../transports/transport-udp.md), a PTY for a serial client ([RTU](../transports/transport-rtu.md)) and [TLS](../transports/transport-tls.md).
 - Add vendor function codes: [user-defined function codes](../modbus/user-defined-function-codes.md).
 - Talk to a server from code: the [C client](../library/library-client.md), the [Python client](../python/python-client.md) and [asyncio](../python/python-asyncio.md).
-- The full [config reference](../config/format.md), the \ref mogbus.h "C API reference" and the \ref core.py "Python API reference".
+- The full [config reference](../config/format.md), the \ref elk.h "C API reference" and the \ref core.py "Python API reference".

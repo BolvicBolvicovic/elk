@@ -38,7 +38,7 @@ tags() {
 		t="$t c" ;;
 	esac
 	case $1 in
-	python/*|tools/mogbus_import.py|examples/python/*|examples/import/*|include/mogbus.h)
+	python/*|tools/elk_import.py|examples/python/*|examples/import/*|include/elk.h)
 		t="$t python" ;;
 	esac
 	case $1 in
@@ -188,8 +188,8 @@ self_test() {
 	out=$(printf 'src/a.c\npython/x.py\n' | classify | summarize)
 	exp=$(printf 'c,python\ttests: auto -> c,python (c: src/a.c; python: python/x.py)')
 	[ "$out" = "$exp" ] || fail "scope got $out"
-	out=$(printf 'include/mogbus.h\n' | classify | summarize | cut -f1)
-	[ "$out" = "c,python" ] || fail "mogbus.h -> $out"
+	out=$(printf 'include/elk.h\n' | classify | summarize | cut -f1)
+	[ "$out" = "c,python" ] || fail "elk.h -> $out"
 	out=$(printf 'README.md\ntools/docs/build.py\n' | classify | summarize | cut -f1)
 	[ "$out" = "docs" ] || fail "docs -> $out"
 	out=$(printf '.github/workflows/ci.yml\n' | classify | summarize | cut -f1)
@@ -197,7 +197,7 @@ self_test() {
 
 	# CI mode in a scratch repository.
 	here=$(cd "$(dirname "$0")" && pwd)
-	tmp=$(mktemp -d "${TMPDIR:-/tmp}/mogbus-changes.XXXXXX")
+	tmp=$(mktemp -d "${TMPDIR:-/tmp}/elk-changes.XXXXXX")
 	trap 'rm -rf "$tmp"' EXIT HUP INT TERM
 	(
 		cd "$tmp" || exit 1

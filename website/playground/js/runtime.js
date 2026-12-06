@@ -4,8 +4,8 @@
 // Every log line names where it comes from: the node whose code runs (its setup or tick, and what the
 // library prints meanwhile), 'request' for the page's one-off requests, null for the runtime itself.
 
-import createMogbus from '../mogbus.mjs';
-import { Mogbus } from './mogbus.js';
+import createElk from '../elk.mjs';
+import { Elk } from './elk.js';
 import { runC } from './c.js';
 import { loadPython } from './python.js';
 
@@ -34,7 +34,7 @@ function as(who, fn) {
 	return r.finally(() => { current = was; });
 }
 
-// The clients the nodes open (a C node's mogbus_client_open, a Python mogbus.Client), drawn by the
+// The clients the nodes open (a C node's elk_client_open, a Python elk.Client), drawn by the
 // page with the node that runs them; one entry per node and endpoint.
 let clients = new Map();
 function clientOpened(mode, host, port) {
@@ -45,7 +45,7 @@ function clientOpened(mode, host, port) {
 // stderr is a warning, except the library's own info and debug lines.
 const stderr = (t) => log(/^\S+ \[(info|debug)\] /.test(t) ? 'info' : 'warn', t);
 
-let mb = new Mogbus(await createMogbus({
+let mb = new Elk(await createElk({
 	print: (t) => log('info', t),
 	printErr: stderr,
 }));
@@ -82,7 +82,7 @@ async function run(nodes) {
 			postMessage({ type: 'error', node: nodes.find((n) => n.lang === 'python').id, text: `cannot load Python: ${err.message}`, line: null });
 			return;
 		}
-		mb = new Mogbus(python.M);
+		mb = new Elk(python.M);
 	}
 	if (python) {
 		mb.ctx = python.context();

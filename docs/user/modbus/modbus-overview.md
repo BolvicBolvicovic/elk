@@ -2,7 +2,7 @@
 
 What the simulator speaks: which function codes it answers, over which transports, and what it leaves out.
 
-mogbus answers 19 function codes on [ten transports](../transports/transports.md).
+elk answers 19 function codes on [ten transports](../transports/transports.md).
 Everything else gets exception 01, unless a device defines the code itself with a
 [user-defined function code](user-defined-function-codes.md).
 
@@ -76,4 +76,4 @@ dynamically or persisted, plus the limits below.
 
 - [Transports](../transports/transports.md): framing, options and limits of each transport.
 - [Unit ids and broadcast](unit-ids.md), [Writes are all-or-nothing](writes.md), [Request timing](timing.md).
-- [Decoding frames](decoding-frames.md): `mogbus --decode` explains a captured frame field by field.
+- [Decoding frames](decoding-frames.md): `elk --decode` explains a captured frame field by field.

@@ -1,5 +1,5 @@
 // The playground page: node list and editor, the graph of what runs, the one-off client and its
-// console. All mogbus work happens in the runtime worker; this file only renders and sends commands.
+// console. All elk work happens in the runtime worker; this file only renders and sends commands.
 // The graph is the web UI's (src/webui/js/graph.js, loaded by index.html as the global `graph`).
 
 import { examples, templates } from './examples.js';

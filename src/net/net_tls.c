@@ -77,7 +77,7 @@ sock_ctrl(BIO* bio, int cmd, long num, void* ptr)
 static bool
 bio_method_init(net_tls_ctx_t* out)
 {
-	out->bio_method = BIO_meth_new(BIO_TYPE_SOURCE_SINK, "mogbus socket");
+	out->bio_method = BIO_meth_new(BIO_TYPE_SOURCE_SINK, "elk socket");
 	if (out->bio_method &&
 	    BIO_meth_set_write(out->bio_method, sock_write) == 1 &&
 	    BIO_meth_set_read(out->bio_method, sock_read) == 1 &&
@@ -117,7 +117,7 @@ net_tls_ctx_init(net_tls_ctx_t* out, const net_tls_config_t* config)
 		return tls_fail(NULL, out, "cannot create TLS context");
 
 	if (SSL_CTX_set_min_proto_version(ctx,
-					  config->min_version == MOGBUS_TLS_1_3 ?
+					  config->min_version == ELK_TLS_1_3 ?
 					  TLS1_3_VERSION : TLS1_2_VERSION) != 1)
 		return tls_fail(ctx, out, "cannot set minimum TLS version");
 

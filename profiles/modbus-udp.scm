@@ -1,6 +1,6 @@
 ; modbus-udp.scm - Modbus UDP: one MBAP ADU per datagram.
 ;
-; Run it:   ./mogbus profiles/modbus-udp.scm
+; Run it:   ./elk profiles/modbus-udp.scm
 ; Read it:  send a UDP datagram to 127.0.0.1:1502 holding an MBAP frame, e.g. read holding
 ;           register 0 of unit 1: 00 01 00 00 00 06 01 03 00 00 00 01
 ;           The reply comes back as one datagram to the sender's address.

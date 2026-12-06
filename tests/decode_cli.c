@@ -1,4 +1,4 @@
-/* mogbus --decode: run the real binary on frames given as arguments and on stdin, and check the
+/* elk --decode: run the real binary on frames given as arguments and on stdin, and check the
  * text, the JSON lines and the exit status. */
 #include "vtest.h"
 #include <stdio.h>
@@ -13,7 +13,7 @@ static char g_out[65536];
 static int
 run_cli_in(const char* input, const char* args)
 {
-	const char*	bin = getenv("MOGBUS_BIN");
+	const char*	bin = getenv("ELK_BIN");
 	char		command[2048];
 	char		text[512];
 	char*		argv[32];
@@ -30,7 +30,7 @@ run_cli_in(const char* input, const char* args)
 			text[n++] = *c;
 	}
 	text[n] = '\0';
-	snprintf(command, sizeof(command), "%s %s", bin ? bin : "./mogbus", args);
+	snprintf(command, sizeof(command), "%s %s", bin ? bin : "./elk", args);
 	ts_split_args(command, argv, 32);
 	return ts_exec(argv, text, g_out, sizeof(g_out));
 }

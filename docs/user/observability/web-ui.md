@@ -9,10 +9,10 @@ tables and values, and faults. It is off by default.
 Any of these turns it on; the UI needs the [runtime control API](api/control-api.md), so each also
 turns control on, with the usual WARN in the log.
 
-- Command line: `mogbus --web CONFIG.scm` (or `-w`). Without an `(http ...)` section in the config
+- Command line: `elk --web CONFIG.scm` (or `-w`). Without an `(http ...)` section in the config
   it listens on `127.0.0.1` port `9102`; with one it reuses that bind and port.
 - Config: `(server (http (ui on)))`, see [ui](../config/server/http-ui.md).
-- Library: `http_ui` in `mogbus_server_options_t` (Python `ServerOptions.http_ui`), with
+- Library: `http_ui` in `elk_server_options_t` (Python `ServerOptions.http_ui`), with
   `http_bind_address` set.
 
 The start-up summary (and `--check=verbose`) prints the address, for example

@@ -169,7 +169,7 @@ case "${1:-}" in
 	;;
 esac
 
-bin=${1:-./mogbus-tests}
+bin=${1:-./elk-tests}
 # macOS has no timeout; coreutils (brew) installs it as gtimeout.
 timeout_cmd=${TEST_TIMEOUT_CMD:-}
 if [ -z "$timeout_cmd" ]; then

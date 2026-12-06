@@ -1,14 +1,14 @@
-# Run mogbus in Docker
+# Run elk in Docker
 
-mogbus ships a `Dockerfile`. The image runs as an unprivileged user, needs no writable filesystem and no capabilities, and has a built-in health check.
+elk ships a `Dockerfile`. The image runs as an unprivileged user, needs no writable filesystem and no capabilities, and has a built-in health check.
 
 On Windows, see [Docker Desktop](../windows/windows-docker.md) for the networking details.
 
 ## Build and run
 
 ```bash
-docker build --build-arg VERSION=0.0.1 -t mogbus:0.0.1 .
-docker run --rm -p 127.0.0.1:1502:1502 mogbus:0.0.1
+docker build --build-arg VERSION=0.0.1 -t elk:0.0.1 .
+docker run --rm -p 127.0.0.1:1502:1502 elk:0.0.1
 ./tools/modbus_probe.py holding 0 2        # from the host
 ```
 
@@ -18,11 +18,11 @@ example). Build with `podman build --format docker ...`: the default OCI image f
 
 ## Use your own config
 
-The container runs `/etc/mogbus/mogbus.scm` by default. Run a profile or your own config instead:
+The container runs `/etc/elk/elk.scm` by default. Run a profile or your own config instead:
 
 ```bash
-docker run --rm -p 127.0.0.1:1502:1502 mogbus:0.0.1 /usr/share/mogbus/profiles/power-meter.scm
-docker run --rm -p 127.0.0.1:1502:1502 -v "$PWD/my.scm:/etc/mogbus/mogbus.scm:ro" mogbus:0.0.1
+docker run --rm -p 127.0.0.1:1502:1502 elk:0.0.1 /usr/share/elk/profiles/power-meter.scm
+docker run --rm -p 127.0.0.1:1502:1502 -v "$PWD/my.scm:/etc/elk/elk.scm:ro" elk:0.0.1
 ```
 
 The profiles bind `127.0.0.1`, which is not reachable from outside the container (see the next section).
@@ -32,7 +32,7 @@ certificates and keys are mounted the same way and referenced by absolute path i
 
 ## The server must bind 0.0.0.0
 
-mogbus binds `127.0.0.1` by default, which inside a container is unreachable through a published
+elk binds `127.0.0.1` by default, which inside a container is unreachable through a published
 port. The container config therefore sets `(bind "0.0.0.0")`; any config you mount, and any profile
 you run, needs the same (use a copy with `(bind "0.0.0.0")`). This opens the port to everything that can reach the container, so publish it to loopback
 (`-p 127.0.0.1:1502:1502`) unless remote clients are intended.
@@ -51,20 +51,20 @@ modes create a pseudo-terminal that exists only inside the container. Neither ca
 
 | Path | Content |
 |---|---|
-| `/usr/local/bin/mogbus` | the binary (`ENTRYPOINT`) |
-| `/etc/mogbus/mogbus.scm` | default config, `deploy/docker/mogbus.scm` (`CMD` argument) |
-| `/usr/share/mogbus/profiles/` | the ready-made profiles |
+| `/usr/local/bin/elk` | the binary (`ENTRYPOINT`) |
+| `/etc/elk/elk.scm` | default config, `deploy/docker/elk.scm` (`CMD` argument) |
+| `/usr/share/elk/profiles/` | the ready-made profiles |
 
 The image is multi-stage. The build stage (`debian:trixie`, pinned by tag and by digest) installs
 clang, make, pkg-config and libssl-dev and runs the normal prod `make` (hardened `-O2`, PIE,
 `WITH_TLS=1`). The runtime stage is `gcr.io/distroless/base-debian13` (pinned by digest), about
 10 MB compressed and 29 MB on disk against 85 MB for `debian:trixie-slim`. It is built from the
 same Debian 13 packages (glibc, `libssl3t64`), so the binary runs as linked, and it contains no
-shell, package manager or other tools: `docker exec` has nothing to run except `mogbus` itself
-(for example `docker exec CONTAINER /usr/local/bin/mogbus --health /etc/mogbus/mogbus.scm`). The
+shell, package manager or other tools: `docker exec` has nothing to run except `elk` itself
+(for example `docker exec CONTAINER /usr/local/bin/elk --health /etc/elk/elk.scm`). The
 image sets the numeric user `10001:10001` itself rather than distroless's `nonroot` (65532).
 
-The system CA bundle shipped in the base is not used: mogbus reads only the CA files named in its
+The system CA bundle shipped in the base is not used: elk reads only the CA files named in its
 own config. To move to a newer base, change the digest in the runtime `FROM` line (and the build
 stage's tag and digest together if the Debian release changes) and the `base.name` label.
 

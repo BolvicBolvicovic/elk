@@ -20,7 +20,7 @@ none: a device serves its own points.
 ## Behaviour
 
 `REMOTE` is the name of a `(remote ...)` of the file, or of a remote the context already has (declared
-with `mogbus_context_add_remote()`). Remotes are read before devices, so the `(remote ...)` may be
+with `elk_context_add_remote()`). Remotes are read before devices, so the `(remote ...)` may be
 written after the device.
 
 Every request of the device, whatever its function code (user-defined codes, FC 08 and FC 2B
@@ -41,7 +41,7 @@ statement per point is needed.
   request is read, a serial line ignores frames while one request is upstream (a broadcast is not
   forwarded), and a datagram server keeps up to 8 forwarded requests at once (a ninth gets exception 06).
   See [gateway devices](../../library/library-device.md#gateway-devices).
-- `mogbus --check=verbose` lists it as `gateway to remote 'NAME'`.
+- `elk --check=verbose` lists it as `gateway to remote 'NAME'`.
 
 ## Errors
 
@@ -67,4 +67,4 @@ Clients that talk to unit 5 on port 1502 are served by unit 1 of the PLC on port
 - [remotes](../remote/index.md)
 - [gateway devices in C and Python](../../library/library-device.md#gateway-devices)
 - [unit-id](unit-id.md)
-- [`gateway.scm`](https://github.com/BolvicBolvicovic/mogbus/blob/main/profiles/gateway.scm)
+- [`gateway.scm`](https://github.com/BolvicBolvicovic/elk/blob/main/profiles/gateway.scm)

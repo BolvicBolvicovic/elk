@@ -2,7 +2,7 @@
 
 `deploy/docker-compose.yml` builds the image and runs it hardened, with the config mounted from the repository.
 
-It builds the image, publishes 1502 on loopback, bind-mounts `deploy/docker/mogbus.scm` over the
+It builds the image, publishes 1502 on loopback, bind-mounts `deploy/docker/elk.scm` over the
 default config, and sets `user`, `read_only`, `cap_drop: [ALL]`, `no-new-privileges`, the health
 check, `cpus`, `mem_limit`, `pids_limit` and `restart: unless-stopped`.
 
@@ -16,6 +16,6 @@ inside the container, change the `healthcheck:` too, so it checks the same confi
 
 ## See also
 
-- [Run mogbus in Docker](docker.md)
+- [Run elk in Docker](docker.md)
 - [Container hardening and limits](container-hardening.md)
 - [Kubernetes](kubernetes.md)

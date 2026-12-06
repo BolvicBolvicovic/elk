@@ -1,10 +1,10 @@
 /* A server and a client in the serial device modes (rtu-device, ascii-device) on the two ends of
  * a null-modem pair: two real serial ports joined by a cable, a COM port pair, or two PTYs bridged
- * by tools/serial_pair.py. The ends come from MOGBUS_TEST_SERIAL_PAIR="A,B" (server on A, client
+ * by tools/serial_pair.py. The ends come from ELK_TEST_SERIAL_PAIR="A,B" (server on A, client
  * on B); without it the round-trip tests pass without doing anything. Public API only, so the
  * suite also builds and runs on Windows (COM ports, or Wine with dosdevices links). */
 #include "vtest.h"
-#include "mogbus.h"
+#include "elk.h"
 #include "tests/tests_utils/test_support.h"
 #include <pthread.h>
 #include <stdatomic.h>
@@ -26,25 +26,25 @@ typedef struct pair_t pair_t;
 /* The server end, stepped by its own thread while the client blocks on the other end. */
 struct pair_t
 {
-	mogbus_t*		ctx;
-	mogbus_server_t*	server;
+	elk_t*		ctx;
+	elk_server_t*	server;
 	pthread_t		thread;
 	bool			serving;
 	atomic_bool		stop;
 };
 
-/* Splits MOGBUS_TEST_SERIAL_PAIR into a and b; false (with a note printed once) when unset. */
+/* Splits ELK_TEST_SERIAL_PAIR into a and b; false (with a note printed once) when unset. */
 static bool
 pair_paths(char* a, char* b, size_t cap)
 {
 	static bool	noted;
-	const char*	env = getenv("MOGBUS_TEST_SERIAL_PAIR");
+	const char*	env = getenv("ELK_TEST_SERIAL_PAIR");
 	const char*	comma = env ? strchr(env, ',') : NULL;
 
 	if (!comma || (size_t)(comma - env) >= cap || strlen(comma + 1) >= cap)
 	{
 		if (!noted)
-			printf("serial_pair: MOGBUS_TEST_SERIAL_PAIR=\"A,B\" unset, round trips skipped "
+			printf("serial_pair: ELK_TEST_SERIAL_PAIR=\"A,B\" unset, round trips skipped "
 			       "(see tools/serial_pair.py)\n");
 		noted = true;
 		return false;
@@ -61,7 +61,7 @@ pair_serve(void* arg)
 	pair_t* p = arg;
 
 	while (!atomic_load(&p->stop))
-		(void)mogbus_server_step(p->server, 5);
+		(void)elk_server_step(p->server, 5);
 	return NULL;
 }
 
@@ -83,15 +83,15 @@ pair_stop(void* arg)
 /* Holding 0-3 = 500+i and coils 0-7 (odd on) on unit 1, served in `mode` on A; a client in the
  * same mode on B reads and writes them. */
 static void
-pair_round_trip(mogbus_mode_t mode)
+pair_round_trip(elk_mode_t mode)
 {
 	char			a[256];
 	char			b[256];
 	pair_t			fixture = { 0 };
-	mogbus_device_t*	dev = NULL;
-	mogbus_server_options_t so = mogbus_server_options_defaults();
-	mogbus_client_options_t co = mogbus_client_options_defaults();
-	mogbus_client_t*	c = NULL;
+	elk_device_t*	dev = NULL;
+	elk_server_options_t so = elk_server_options_defaults();
+	elk_client_options_t co = elk_client_options_defaults();
+	elk_client_t*	c = NULL;
 	uint16_t		regs[PAIR_HOLDING_COUNT];
 	uint16_t		w[2] = { 7, 8 };
 	uint8_t			coils[PAIR_COIL_COUNT];
@@ -99,20 +99,20 @@ pair_round_trip(mogbus_mode_t mode)
 	if (!pair_paths(a, b, sizeof(a)))
 		return;
 	DEFER(pair_stop, &fixture);
-	ASSERT_EQ(mogbus_create(&fixture.ctx), MOGBUS_OK);
-	ASSERT_EQ(mogbus_add_device(fixture.ctx, 1, "pair", &dev), MOGBUS_OK);
-	ASSERT_EQ(ts_add_u16_points(dev, MOGBUS_HOLDING, PAIR_HOLDING_COUNT, PAIR_HOLDING_BASE));
+	ASSERT_EQ(elk_create(&fixture.ctx), ELK_OK);
+	ASSERT_EQ(elk_add_device(fixture.ctx, 1, "pair", &dev), ELK_OK);
+	ASSERT_EQ(ts_add_u16_points(dev, ELK_HOLDING, PAIR_HOLDING_COUNT, PAIR_HOLDING_BASE));
 	for (u32 i = 0; i < PAIR_COIL_COUNT; i++)
 	{
-		mogbus_point_t p = { .space = MOGBUS_COIL, .address = i, .type = MOGBUS_TYPE_BOOL, .value = i % 2 };
+		elk_point_t p = { .space = ELK_COIL, .address = i, .type = ELK_TYPE_BOOL, .value = i % 2 };
 
-		ASSERT_EQ(mogbus_device_add_point(dev, &p), MOGBUS_OK);
+		ASSERT_EQ(elk_device_add_point(dev, &p), ELK_OK);
 	}
 
 	so.mode = mode;
 	so.path = a;
 	so.baud = PAIR_BAUD;
-	ASSERT_EQ(mogbus_server_create(fixture.ctx, &so, &fixture.server), MOGBUS_OK);
+	ASSERT_EQ(elk_server_create(fixture.ctx, &so, &fixture.server), ELK_OK);
 	atomic_store(&fixture.stop, false);
 	fixture.serving = pthread_create(&fixture.thread, NULL, pair_serve, &fixture) == 0;
 	ASSERT_EQ(fixture.serving);
@@ -121,39 +121,39 @@ pair_round_trip(mogbus_mode_t mode)
 	co.path       = b;
 	co.baud       = PAIR_BAUD;
 	co.timeout_ms = PAIR_TIMEOUT_MS;
-	ASSERT_EQ(mogbus_client_open(&co, &c), MOGBUS_OK);
+	ASSERT_EQ(elk_client_open(&co, &c), ELK_OK);
 	DEFER(ts_defer_client_close, &c);
-	ASSERT_EQ(mogbus_client_connect(c), MOGBUS_OK);
+	ASSERT_EQ(elk_client_connect(c), ELK_OK);
 
-	ASSERT_EQ(mogbus_client_read_holding_registers(c, 1, 0, PAIR_HOLDING_COUNT, regs), MOGBUS_OK);
+	ASSERT_EQ(elk_client_read_holding_registers(c, 1, 0, PAIR_HOLDING_COUNT, regs), ELK_OK);
 	for (u32 i = 0; i < PAIR_HOLDING_COUNT; i++)
 		ASSERT_EQ(regs[i], PAIR_HOLDING_BASE + i);
 
-	ASSERT_EQ(mogbus_client_write_register(c, 1, 0, 42), MOGBUS_OK);
-	ASSERT_EQ(mogbus_device_read(dev, MOGBUS_HOLDING, 0, 1, regs), MOGBUS_OK);
+	ASSERT_EQ(elk_client_write_register(c, 1, 0, 42), ELK_OK);
+	ASSERT_EQ(elk_device_read(dev, ELK_HOLDING, 0, 1, regs), ELK_OK);
 	ASSERT_EQ(regs[0], 42);
 
-	ASSERT_EQ(mogbus_client_write_registers(c, 1, 2, 2, w), MOGBUS_OK);
-	ASSERT_EQ(mogbus_device_read(dev, MOGBUS_HOLDING, 2, 2, regs), MOGBUS_OK);
+	ASSERT_EQ(elk_client_write_registers(c, 1, 2, 2, w), ELK_OK);
+	ASSERT_EQ(elk_device_read(dev, ELK_HOLDING, 2, 2, regs), ELK_OK);
 	ASSERT_EQ(regs[0], 7);
 	ASSERT_EQ(regs[1], 8);
 
-	ASSERT_EQ(mogbus_client_read_coils(c, 1, 0, PAIR_COIL_COUNT, coils), MOGBUS_OK);
+	ASSERT_EQ(elk_client_read_coils(c, 1, 0, PAIR_COIL_COUNT, coils), ELK_OK);
 	for (u32 i = 0; i < PAIR_COIL_COUNT; i++)
 		ASSERT_EQ(coils[i], i % 2);
 
-	ASSERT_EQ(mogbus_client_read_holding_registers(c, 1, 900, 1, regs), MOGBUS_ERR_EXCEPTION);
-	ASSERT_EQ(mogbus_client_last_exception(c), 2);
+	ASSERT_EQ(elk_client_read_holding_registers(c, 1, 900, 1, regs), ELK_ERR_EXCEPTION);
+	ASSERT_EQ(elk_client_last_exception(c), 2);
 }
 
 TEST(SerialPairRtuRoundTrip)
 {
-	pair_round_trip(MOGBUS_MODE_RTU_DEVICE);
+	pair_round_trip(ELK_MODE_RTU_DEVICE);
 }
 
 TEST(SerialPairAsciiRoundTrip)
 {
-	pair_round_trip(MOGBUS_MODE_ASCII_DEVICE);
+	pair_round_trip(ELK_MODE_ASCII_DEVICE);
 }
 
 TEST(SerialPairMissingPortFailsAtConnect)
@@ -163,14 +163,14 @@ TEST(SerialPairMissingPortFailsAtConnect)
 #else
 	const char*		path = "/nonexistent/tty";
 #endif
-	mogbus_client_options_t o = mogbus_client_options_defaults();
-	mogbus_client_t*	c = NULL;
+	elk_client_options_t o = elk_client_options_defaults();
+	elk_client_t*	c = NULL;
 
-	o.mode = MOGBUS_MODE_RTU_DEVICE;
+	o.mode = ELK_MODE_RTU_DEVICE;
 	o.path = path;
 	o.baud = PAIR_BAUD;
-	ASSERT_EQ(mogbus_client_open(&o, &c), MOGBUS_OK);
+	ASSERT_EQ(elk_client_open(&o, &c), ELK_OK);
 	DEFER(ts_defer_client_close, &c);
-	ASSERT_EQ(mogbus_client_connect(c), MOGBUS_ERR_IO);
-	ASSERT_MSG(strstr(mogbus_client_last_error(c), path) != NULL, "error: %s", mogbus_client_last_error(c));
+	ASSERT_EQ(elk_client_connect(c), ELK_ERR_IO);
+	ASSERT_MSG(strstr(elk_client_last_error(c), path) != NULL, "error: %s", elk_client_last_error(c));
 }

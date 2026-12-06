@@ -2,14 +2,14 @@
 
 A profile is a config file for one kind of device. Start one, read it with the probe tool, and change what you need.
 
-The files in [`profiles/`](https://github.com/BolvicBolvicovic/mogbus/tree/main/profiles) are generic
+The files in [`profiles/`](https://github.com/BolvicBolvicovic/elk/tree/main/profiles) are generic
 examples of common device types. They are **not** copies of any one manufacturer's register map; adapt
 the addresses and units to the device you want to imitate. The [catalog](profile-catalog.md) lists them.
 
 ## Start a profile
 
 ```bash
-./mogbus profiles/power-meter.scm
+./elk profiles/power-meter.scm
 ./tools/modbus_probe.py input 0 2 --as float32      # -> [228.0]
 ```
 
@@ -34,7 +34,7 @@ for example `(server (mode rtu-pty))` or `(server (mode udp))`; the devices stay
 ./tools/modbus_probe.py --unit 2 input 0 2 --as float32
 
 # see every request the server gets
-./mogbus -v profiles/slow-sensor.scm
+./elk -v profiles/slow-sensor.scm
 ```
 
 ## See also

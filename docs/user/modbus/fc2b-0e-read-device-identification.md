@@ -20,7 +20,7 @@ Exception: AB | code (1)
 
 ## Default
 
-`vendor-name "mogbus"`, `product-code "mogbus"`, `major-minor-revision "1.0"`; the other objects exist only when configured.
+`vendor-name "elk"`, `product-code "elk"`, `major-minor-revision "1.0"`; the other objects exist only when configured.
 
 ## Valid in
 
@@ -62,7 +62,7 @@ request:   2B 0E 01 00
 response:  2B 0E 01 81 00 00 03 00 06 6D6F67627573 01 06 6D6F67627573 02 03 312E30
 ```
 
-The three objects are `mogbus`, `mogbus` and `1.0` as ASCII.
+The three objects are `elk`, `elk` and `1.0` as ASCII.
 
 ```python
 print(client.read_device_information().information)
@@ -73,4 +73,4 @@ print(client.read_device_information().information)
 - [CANopen General Reference (0x2B / 0x0D)](fc2b-0d-canopen-general-reference.md)
 - [Report Server ID (0x11)](fc11-report-server-id.md)
 - [Config reference: device entries](../config/device/index.md)
-- From C: @ref mogbus_client_read_device_identification "mogbus_client_read_device_identification()" ([the client](../library/library-client.md)); from Python: [the Python client](../python/python-client.md)
+- From C: @ref elk_client_read_device_identification "elk_client_read_device_identification()" ([the client](../library/library-client.md)); from Python: [the Python client](../python/python-client.md)

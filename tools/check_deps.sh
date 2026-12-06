@@ -10,8 +10,8 @@ set -eu
 #   view -> device, util, os (the live register view; api -> view)
 #   decode -> modbus, util (a frame decoder; no device state, server or net)
 #   api -> client, config, decode, device, modbus, net, server, view, util
-#   main.c -> mogbus.h only (the binary is a pure client of the public API)
-#   wasm -> mogbus.h, device, server, os (the browser playground runtime, built by `make wasm`;
+#   main.c -> elk.h only (the binary is a pure client of the public API)
+#   wasm -> elk.h, device, server, os (the browser playground runtime, built by `make wasm`;
 #           device and server only for their name tables)
 # Only src/server/server_config.{c,h} may use config/, and config/ may use only
 # server.h from server/ (the transport enum and the limits; server.h includes net/ headers
@@ -128,9 +128,9 @@ check_main() {
 	file=$root/src/main.c
 	[ -f "$file" ] || return 0
 	bad=$(grep -nE '^[[:space:]]*#[[:space:]]*include[[:space:]]*"' "$file" 2>/dev/null |
-		grep -vE '#[[:space:]]*include[[:space:]]*"mogbus\.h"' || true)
+		grep -vE '#[[:space:]]*include[[:space:]]*"elk\.h"' || true)
 	[ -n "$bad" ] || return 0
-	printf 'Forbidden dependency include found (main.c may include only "mogbus.h"):\n' >&2
+	printf 'Forbidden dependency include found (main.c may include only "elk.h"):\n' >&2
 	printf '%s:%s\n' "$file" "$bad" >&2
 	exit 1
 }
@@ -182,7 +182,7 @@ self_test() {
 	printf '#include "modbus/mbap.h"\n#include "os/os_wait.h"\n#include "util/log.h"\n' >"$clean/src/client/ok.c"
 	printf '#include "net/net_tls.h"\n' >>"$clean/src/client/ok.c"
 	printf '#include "client/client.h"\n' >>"$clean/src/api/ok-net.c"
-	printf '#include "mogbus.h"\n#include <stdio.h>\n' >"$clean/src/main.c"
+	printf '#include "elk.h"\n#include <stdio.h>\n' >"$clean/src/main.c"
 	printf '#include "os/os_socket.h"\n#include <poll.h>\n' >"$clean/src/os/ok.c" 2>/dev/null || true
 	check_tree "$clean"
 
@@ -257,7 +257,7 @@ self_test() {
 	expect_fail net-decode      net    "decode/decode.h"
 
 	mkdir -p "$tmp/main-internal/src"
-	printf '#include "mogbus.h"\n#include "util/log.h"\n' >"$tmp/main-internal/src/main.c"
+	printf '#include "elk.h"\n#include "util/log.h"\n' >"$tmp/main-internal/src/main.c"
 	if ( check_tree "$tmp/main-internal" ) >/dev/null 2>&1; then
 		printf 'check_deps.sh self-test: main-internal did not fail\n' >&2
 		exit 1

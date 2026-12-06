@@ -38,7 +38,7 @@ header (HTTP/1.0) passes.
 
 ```scheme
 (server (mode tcp) (port 1502)
-  (http (bind "0.0.0.0") (ui on) (allowed-host "sim.lab") (allowed-host "mogbus")))
+  (http (bind "0.0.0.0") (ui on) (allowed-host "sim.lab") (allowed-host "elk")))
 (device (unit-id 1) (holding 0 (static 1)))
 ```
 

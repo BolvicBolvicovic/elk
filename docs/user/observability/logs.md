@@ -6,7 +6,7 @@ Logs go to stderr, as plain text or as one JSON object per line.
 `--log-format json` writes every line as a JSON object instead of text:
 
 ```bash
-./mogbus -v --log-format json my-device.scm
+./elk -v --log-format json my-device.scm
 ```
 
 ```json
@@ -26,7 +26,7 @@ Request lines (`"event":"request"`) add:
 | `peer` | client `ip:port`; absent on serial and PTY byte streams |
 | `unit` | unit id from the frame (0 = broadcast) |
 | `fc` | function code |
-| `result` | `ok`, `exception`, `none` or `dropped`, as in `mogbus_responses_total` |
+| `result` | `ok`, `exception`, `none` or `dropped`, as in `elk_responses_total` |
 | `exception` | exception code, 0 when the result is not `exception` |
 | `latency_ms` | scheduled response delay from a `delay` fault |
 | `faults` | fault kinds that fired for this request, e.g. `["delay","corrupt"]` |
@@ -37,7 +37,7 @@ Connection lines have `"event":"connect"` or `"event":"disconnect"` with `transp
 
 ## From a program
 
-A program that embeds the library selects the format with `mogbus_set_log_format()`; a log sink then
+A program that embeds the library selects the format with `elk_set_log_format()`; a log sink then
 receives the whole JSON object as its message. See [Lifetimes and threading](../library/library-lifetimes.md).
 
 ## See also

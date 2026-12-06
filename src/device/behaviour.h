@@ -19,7 +19,7 @@ typedef struct model_t model_t;
  * - RAMP_WRAP  : jump back to `from` (sawtooth)
  * - RAMP_BOUNCE: turn around and walk back (triangle wave)
  * - RAMP_HOLD  : stay on the last value
- * The values match mogbus_ramp_mode_t (checked in src/api/mogbus.c): append, never reorder.
+ * The values match elk_ramp_mode_t (checked in src/api/elk.c): append, never reorder.
  */
 enum ramp_mode_t
 {

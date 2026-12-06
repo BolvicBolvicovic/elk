@@ -13,7 +13,7 @@
 #include "vlib/c_types.h"
 #include <stdbool.h>
 
-typedef struct mogbus_device_t device_t;
+typedef struct elk_device_t device_t;
 typedef struct net_obs_t net_obs_t;
 typedef struct ascii_tcp_server_options_t ascii_tcp_server_options_t;
 typedef struct ascii_tcp_conn_t ascii_tcp_conn_t;
@@ -71,15 +71,15 @@ struct ascii_tcp_server_t
 /**
  * @brief Resets *server and opens the listener.
  *
- * Returns MOGBUS_OK, or MOGBUS_ERR_LISTEN if it could not start.
+ * Returns ELK_OK, or ELK_ERR_LISTEN if it could not start.
  */
-mogbus_result_t	ascii_tcp_server_init(ascii_tcp_server_t* server, const ascii_tcp_server_options_t* options);
+elk_result_t	ascii_tcp_server_init(ascii_tcp_server_t* server, const ascii_tcp_server_options_t* options);
 
 /**
  * @brief One poll iteration, waiting at most max_wait_ms (-1 = until the next deadline, at
  *        most 1 s; 0 = nonblocking).
  *
- * Returns MOGBUS_STEP_CONTINUE, MOGBUS_STEP_DONE after ascii_tcp_server_stop, or MOGBUS_STEP_ERROR if
+ * Returns ELK_STEP_CONTINUE, ELK_STEP_DONE after ascii_tcp_server_stop, or ELK_STEP_ERROR if
  * poll failed.
  */
 s32	ascii_tcp_server_step(ascii_tcp_server_t* server, s32 max_wait_ms);
@@ -87,7 +87,7 @@ s32	ascii_tcp_server_step(ascii_tcp_server_t* server, s32 max_wait_ms);
 /**
  * @brief async-signal-safe; only sets a flag.
  *
- * The next step returns MOGBUS_STEP_DONE.
+ * The next step returns ELK_STEP_DONE.
  */
 void	ascii_tcp_server_stop(ascii_tcp_server_t* server);
 
@@ -101,8 +101,8 @@ void	ascii_tcp_server_close(ascii_tcp_server_t* server);
 /**
  * @brief Init, step until stopped, close; no signal handlers are installed.
  *
- * Returns MOGBUS_OK after a clean stop, the failure of the init, or MOGBUS_ERR_IO if a wait failed.
+ * Returns ELK_OK after a clean stop, the failure of the init, or ELK_ERR_IO if a wait failed.
  */
-mogbus_result_t	ascii_tcp_server_run(ascii_tcp_server_t* server, const ascii_tcp_server_options_t* options);
+elk_result_t	ascii_tcp_server_run(ascii_tcp_server_t* server, const ascii_tcp_server_options_t* options);
 
 #endif

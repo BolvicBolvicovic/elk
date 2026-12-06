@@ -4,7 +4,7 @@
  *        Prometheus endpoint of one server.
  */
 #include "net/net_obs.h"
-#include "mogbus.h"
+#include "elk.h"
 #include "net/net_common.h"
 #include "net/net_control.h"
 #include "os/os_time.h"
@@ -279,118 +279,118 @@ net_obs_render_metrics(const net_obs_t* obs, char* out, u32 size)
 	u32				used = 0;
 	u64				cumulative = 0;
 
-	put(out, size, &used, "# HELP mogbus_info Version and transport of this server.\n"
-			      "# TYPE mogbus_info gauge\n"
-			      "mogbus_info{version=\"%d.%d.%d\",transport=\"%s\"} 1\n",
-	    MOGBUS_VERSION_MAJOR, MOGBUS_VERSION_MINOR, MOGBUS_VERSION_PATCH,
+	put(out, size, &used, "# HELP elk_info Version and transport of this server.\n"
+			      "# TYPE elk_info gauge\n"
+			      "elk_info{version=\"%d.%d.%d\",transport=\"%s\"} 1\n",
+	    ELK_VERSION_MAJOR, ELK_VERSION_MINOR, ELK_VERSION_PATCH,
 	    obs->transport ? obs->transport : "");
-	put(out, size, &used, "# HELP mogbus_ready 1 while the server accepts requests.\n"
-			      "# TYPE mogbus_ready gauge\nmogbus_ready %d\n", obs->ready ? 1 : 0);
-	put(out, size, &used, "# HELP mogbus_start_time_seconds Server start time, Unix seconds.\n"
-			      "# TYPE mogbus_start_time_seconds gauge\nmogbus_start_time_seconds %llu\n",
+	put(out, size, &used, "# HELP elk_ready 1 while the server accepts requests.\n"
+			      "# TYPE elk_ready gauge\nelk_ready %d\n", obs->ready ? 1 : 0);
+	put(out, size, &used, "# HELP elk_start_time_seconds Server start time, Unix seconds.\n"
+			      "# TYPE elk_start_time_seconds gauge\nelk_start_time_seconds %llu\n",
 	    (unsigned long long)obs->start_unix_s);
 
-	put(out, size, &used, "# HELP mogbus_requests_total Decoded requests, by function code.\n"
-			      "# TYPE mogbus_requests_total counter\n");
+	put(out, size, &used, "# HELP elk_requests_total Decoded requests, by function code.\n"
+			      "# TYPE elk_requests_total counter\n");
 	for (u32 fc = 0; fc < 256; fc++)
 	{
 		if (m->requests_by_fc[fc])
-			put(out, size, &used, "mogbus_requests_total{fc=\"%u\"} %llu\n", fc,
+			put(out, size, &used, "elk_requests_total{fc=\"%u\"} %llu\n", fc,
 			    (unsigned long long)m->requests_by_fc[fc]);
 	}
-	put(out, size, &used, "# HELP mogbus_responses_total Requests by outcome: ok, exception, none "
+	put(out, size, &used, "# HELP elk_responses_total Requests by outcome: ok, exception, none "
 			      "(no response by protocol), dropped (by a fault).\n"
-			      "# TYPE mogbus_responses_total counter\n");
+			      "# TYPE elk_responses_total counter\n");
 	for (u32 r = 0; r < NET_RESULT_COUNT; r++)
-		put(out, size, &used, "mogbus_responses_total{result=\"%s\"} %llu\n", RESULT_NAMES[r],
+		put(out, size, &used, "elk_responses_total{result=\"%s\"} %llu\n", RESULT_NAMES[r],
 		    (unsigned long long)m->responses[r]);
-	put(out, size, &used, "# HELP mogbus_frames_rejected_total Frames rejected before reaching a "
+	put(out, size, &used, "# HELP elk_frames_rejected_total Frames rejected before reaching a "
 			      "device (malformed, bad checksum, oversized).\n"
-			      "# TYPE mogbus_frames_rejected_total counter\nmogbus_frames_rejected_total %llu\n",
+			      "# TYPE elk_frames_rejected_total counter\nelk_frames_rejected_total %llu\n",
 	    (unsigned long long)m->frames_rejected);
 
-	put(out, size, &used, "# HELP mogbus_response_latency_seconds Time from a request to its "
+	put(out, size, &used, "# HELP elk_response_latency_seconds Time from a request to its "
 			      "scheduled response, including delay faults.\n"
-			      "# TYPE mogbus_response_latency_seconds histogram\n");
+			      "# TYPE elk_response_latency_seconds histogram\n");
 	for (u32 b = 0; b < NET_OBS_LATENCY_BUCKETS; b++)
 	{
 		cumulative += m->latency_bucket[b];
-		put(out, size, &used, "mogbus_response_latency_seconds_bucket{le=\"%g\"} %llu\n",
+		put(out, size, &used, "elk_response_latency_seconds_bucket{le=\"%g\"} %llu\n",
 		    NET_OBS_LATENCY_MS[b] / 1000.0, (unsigned long long)cumulative);
 	}
-	put(out, size, &used, "mogbus_response_latency_seconds_bucket{le=\"+Inf\"} %llu\n"
-			      "mogbus_response_latency_seconds_sum %g\n"
-			      "mogbus_response_latency_seconds_count %llu\n",
+	put(out, size, &used, "elk_response_latency_seconds_bucket{le=\"+Inf\"} %llu\n"
+			      "elk_response_latency_seconds_sum %g\n"
+			      "elk_response_latency_seconds_count %llu\n",
 	    (unsigned long long)m->latency_count, m->latency_sum_ms / 1000.0,
 	    (unsigned long long)m->latency_count);
 
-	put(out, size, &used, "# HELP mogbus_connections_active Open client connections (TCP modes).\n"
-			      "# TYPE mogbus_connections_active gauge\nmogbus_connections_active %u\n"
-			      "# HELP mogbus_connections_total Accepted client connections (TCP modes).\n"
-			      "# TYPE mogbus_connections_total counter\nmogbus_connections_total %llu\n",
+	put(out, size, &used, "# HELP elk_connections_active Open client connections (TCP modes).\n"
+			      "# TYPE elk_connections_active gauge\nelk_connections_active %u\n"
+			      "# HELP elk_connections_total Accepted client connections (TCP modes).\n"
+			      "# TYPE elk_connections_total counter\nelk_connections_total %llu\n",
 	    m->connections_active, (unsigned long long)m->connections_total);
 
 	if (obs->control.enabled)
-		put(out, size, &used, "# HELP mogbus_control_requests_total Runtime control API requests.\n"
-				      "# TYPE mogbus_control_requests_total counter\n"
-				      "mogbus_control_requests_total{result=\"ok\"} %llu\n"
-				      "mogbus_control_requests_total{result=\"error\"} %llu\n",
+		put(out, size, &used, "# HELP elk_control_requests_total Runtime control API requests.\n"
+				      "# TYPE elk_control_requests_total counter\n"
+				      "elk_control_requests_total{result=\"ok\"} %llu\n"
+				      "elk_control_requests_total{result=\"error\"} %llu\n",
 		    (unsigned long long)m->control_requests[0], (unsigned long long)m->control_requests[1]);
 
-	put(out, size, &used, "# HELP mogbus_device_info Configured devices.\n# TYPE mogbus_device_info gauge\n");
+	put(out, size, &used, "# HELP elk_device_info Configured devices.\n# TYPE elk_device_info gauge\n");
 	for (u32 i = 0; i < obs->device_count; i++)
 	{
 		char name[160];
 
 		label_escape(name, sizeof(name), obs->devices[i]->name);
-		put(out, size, &used, "mogbus_device_info{unit=\"%u\",name=\"%s\"} 1\n",
+		put(out, size, &used, "elk_device_info{unit=\"%u\",name=\"%s\"} 1\n",
 		    obs->devices[i]->unit_id, name);
 	}
-	put(out, size, &used, "# HELP mogbus_device_requests_total Requests addressed to a device.\n"
-			      "# TYPE mogbus_device_requests_total counter\n");
+	put(out, size, &used, "# HELP elk_device_requests_total Requests addressed to a device.\n"
+			      "# TYPE elk_device_requests_total counter\n");
 	for (u32 i = 0; i < obs->device_count; i++)
-		put(out, size, &used, "mogbus_device_requests_total{unit=\"%u\"} %llu\n",
+		put(out, size, &used, "elk_device_requests_total{unit=\"%u\"} %llu\n",
 		    obs->devices[i]->unit_id, (unsigned long long)m->device[i].requests);
-	put(out, size, &used, "# HELP mogbus_device_responses_total Device requests by outcome.\n"
-			      "# TYPE mogbus_device_responses_total counter\n");
+	put(out, size, &used, "# HELP elk_device_responses_total Device requests by outcome.\n"
+			      "# TYPE elk_device_responses_total counter\n");
 	for (u32 i = 0; i < obs->device_count; i++)
 	{
 		for (u32 r = 0; r < NET_RESULT_COUNT; r++)
-			put(out, size, &used, "mogbus_device_responses_total{unit=\"%u\",result=\"%s\"} %llu\n",
+			put(out, size, &used, "elk_device_responses_total{unit=\"%u\",result=\"%s\"} %llu\n",
 			    obs->devices[i]->unit_id, RESULT_NAMES[r],
 			    (unsigned long long)m->device[i].responses[r]);
 	}
-	put(out, size, &used, "# HELP mogbus_device_exceptions_total Exception responses, by code.\n"
-			      "# TYPE mogbus_device_exceptions_total counter\n");
+	put(out, size, &used, "# HELP elk_device_exceptions_total Exception responses, by code.\n"
+			      "# TYPE elk_device_exceptions_total counter\n");
 	for (u32 i = 0; i < obs->device_count; i++)
 	{
 		for (u32 c = 0; c < 16; c++)
 		{
 			if (m->device[i].exceptions[c])
-				put(out, size, &used, "mogbus_device_exceptions_total{unit=\"%u\",code=\"%u\"} %llu\n",
+				put(out, size, &used, "elk_device_exceptions_total{unit=\"%u\",code=\"%u\"} %llu\n",
 				    obs->devices[i]->unit_id, c, (unsigned long long)m->device[i].exceptions[c]);
 		}
 	}
-	put(out, size, &used, "# HELP mogbus_device_faults_total Injected faults that fired, by kind.\n"
-			      "# TYPE mogbus_device_faults_total counter\n");
+	put(out, size, &used, "# HELP elk_device_faults_total Injected faults that fired, by kind.\n"
+			      "# TYPE elk_device_faults_total counter\n");
 	for (u32 i = 0; i < obs->device_count; i++)
 	{
 		for (u32 k = 0; k < FAULT_KIND_COUNT; k++)
 		{
 			if (obs->devices[i]->faults.present & FAULT_BIT(k) || m->device[i].faults[k])
-				put(out, size, &used, "mogbus_device_faults_total{unit=\"%u\",kind=\"%s\"} %llu\n",
+				put(out, size, &used, "elk_device_faults_total{unit=\"%u\",kind=\"%s\"} %llu\n",
 				    obs->devices[i]->unit_id, fault_kind_name((fault_kind_t)k),
 				    (unsigned long long)m->device[i].faults[k]);
 		}
 		if (obs->devices[i]->custom_faults.count > 0 || m->device[i].custom_faults)
-			put(out, size, &used, "mogbus_device_faults_total{unit=\"%u\",kind=\"custom\"} %llu\n",
+			put(out, size, &used, "elk_device_faults_total{unit=\"%u\",kind=\"custom\"} %llu\n",
 			    obs->devices[i]->unit_id, (unsigned long long)m->device[i].custom_faults);
 	}
-	put(out, size, &used, "# HELP mogbus_device_comm_errors_total Bus communication errors seen by a "
+	put(out, size, &used, "# HELP elk_device_comm_errors_total Bus communication errors seen by a "
 			      "device (FC 08 0x000C, 16-bit, wraps).\n"
-			      "# TYPE mogbus_device_comm_errors_total counter\n");
+			      "# TYPE elk_device_comm_errors_total counter\n");
 	for (u32 i = 0; i < obs->device_count; i++)
-		put(out, size, &used, "mogbus_device_comm_errors_total{unit=\"%u\"} %u\n",
+		put(out, size, &used, "elk_device_comm_errors_total{unit=\"%u\"} %u\n",
 		    obs->devices[i]->unit_id, obs->devices[i]->diag_comm_error_count);
 
 	if (obs->wait_hook.remotes)
@@ -401,25 +401,25 @@ net_obs_render_metrics(const net_obs_t* obs, char* out, u32 size)
 
 		if (n > 0)
 		{
-			put(out, size, &used, "# HELP mogbus_remote_up 1 when the last request to a remote PLC got a reply.\n"
-					      "# TYPE mogbus_remote_up gauge\n");
+			put(out, size, &used, "# HELP elk_remote_up 1 when the last request to a remote PLC got a reply.\n"
+					      "# TYPE elk_remote_up gauge\n");
 			for (u32 i = 0; i < n; i++)
-				put(out, size, &used, "mogbus_remote_up{remote=\"%s\"} %d\n", stats[i].name, stats[i].ok);
-			put(out, size, &used, "# HELP mogbus_remote_reply_age_seconds Time since a remote PLC last answered (absent before the first reply).\n"
-					      "# TYPE mogbus_remote_reply_age_seconds gauge\n");
+				put(out, size, &used, "elk_remote_up{remote=\"%s\"} %d\n", stats[i].name, stats[i].ok);
+			put(out, size, &used, "# HELP elk_remote_reply_age_seconds Time since a remote PLC last answered (absent before the first reply).\n"
+					      "# TYPE elk_remote_reply_age_seconds gauge\n");
 			for (u32 i = 0; i < n; i++)
 			{
 				if (stats[i].replied)
-					put(out, size, &used, "mogbus_remote_reply_age_seconds{remote=\"%s\"} %g\n",
+					put(out, size, &used, "elk_remote_reply_age_seconds{remote=\"%s\"} %g\n",
 					    stats[i].name, stats[i].age_ms / 1000.0);
 			}
-			put(out, size, &used, "# HELP mogbus_remote_requests_total Requests to a remote PLC, by outcome.\n"
-					      "# TYPE mogbus_remote_requests_total counter\n");
+			put(out, size, &used, "# HELP elk_remote_requests_total Requests to a remote PLC, by outcome.\n"
+					      "# TYPE elk_remote_requests_total counter\n");
 			for (u32 i = 0; i < n; i++)
-				put(out, size, &used, "mogbus_remote_requests_total{remote=\"%s\",result=\"sent\"} %llu\n"
-						      "mogbus_remote_requests_total{remote=\"%s\",result=\"ok\"} %llu\n"
-						      "mogbus_remote_requests_total{remote=\"%s\",result=\"failed\"} %llu\n"
-						      "mogbus_remote_requests_total{remote=\"%s\",result=\"dropped\"} %llu\n",
+				put(out, size, &used, "elk_remote_requests_total{remote=\"%s\",result=\"sent\"} %llu\n"
+						      "elk_remote_requests_total{remote=\"%s\",result=\"ok\"} %llu\n"
+						      "elk_remote_requests_total{remote=\"%s\",result=\"failed\"} %llu\n"
+						      "elk_remote_requests_total{remote=\"%s\",result=\"dropped\"} %llu\n",
 				    stats[i].name, (unsigned long long)stats[i].sent,
 				    stats[i].name, (unsigned long long)stats[i].answered,
 				    stats[i].name, (unsigned long long)stats[i].failed,

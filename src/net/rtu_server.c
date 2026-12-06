@@ -345,7 +345,7 @@ rtu_server_step(rtu_server_t* server, s32 max_wait_ms)
 	u64		now_ms = os_now_ms();
 
 	if (net_stop_requested(server->options.obs, server->stop))
-		return MOGBUS_STEP_DONE;
+		return ELK_STEP_DONE;
 
 	rtu_process_gap_due(server, now_ms);
 	rtu_build_poll(server, &pfd, &timeout, now_ms, gap_ms);
@@ -355,9 +355,9 @@ rtu_server_step(rtu_server_t* server, s32 max_wait_ms)
 	{
 		if (os_interrupted() ||
 		    net_poll_gathering(server->options.obs))
-			return MOGBUS_STEP_CONTINUE;	/* the caller re-checks stop */
+			return ELK_STEP_CONTINUE;	/* the caller re-checks stop */
 		LOG_WARN("RTU poll failed: %s", os_last_error_text());
-		return MOGBUS_STEP_ERROR;
+		return ELK_STEP_ERROR;
 	}
 
 	now_ms = os_now_ms();
@@ -365,9 +365,9 @@ rtu_server_step(rtu_server_t* server, s32 max_wait_ms)
 	if (server->framer.forward.fwd.state == REMOTE_FORWARD_DONE)
 		rtu_framer_forward_done(&server->framer, &server->ctx, now_ms, &server->framer.forward);
 	if (!rtu_handle_revents(server, pfd.revents, now_ms))
-		return MOGBUS_STEP_DONE;
+		return ELK_STEP_DONE;
 	rtu_process_gap_due(server, now_ms);
-	return MOGBUS_STEP_CONTINUE;
+	return ELK_STEP_CONTINUE;
 }
 
 void
@@ -376,7 +376,7 @@ rtu_server_stop(rtu_server_t* server)
 	server->stop = 1;
 }
 
-mogbus_result_t
+elk_result_t
 rtu_server_init(rtu_server_t* server, const rtu_server_options_t* options)
 {
 	memset(server, 0, sizeof(*server));
@@ -389,7 +389,7 @@ rtu_server_init(rtu_server_t* server, const rtu_server_options_t* options)
 	serial_rts_init(&server->rts, options->fd, &options->rs485, options->baud, options->char_bits);
 	rtu_log_startup(options, rtu_effective_gap_ms(options->frame_gap_ms, options->baud));
 	server->open = true;
-	return MOGBUS_OK;
+	return ELK_OK;
 }
 
 void
@@ -403,16 +403,16 @@ rtu_server_close(rtu_server_t* server)
 	LOG_INFO("RTU stopped");
 }
 
-mogbus_result_t
+elk_result_t
 rtu_server_run(rtu_server_t* server, const rtu_server_options_t* options)
 {
-	mogbus_result_t	rc = rtu_server_init(server, options);
+	elk_result_t	rc = rtu_server_init(server, options);
 	s32		step;
 
-	if (rc != MOGBUS_OK)
+	if (rc != ELK_OK)
 		return rc;
-	while ((step = rtu_server_step(server, -1)) == MOGBUS_STEP_CONTINUE)
+	while ((step = rtu_server_step(server, -1)) == ELK_STEP_CONTINUE)
 		;
 	rtu_server_close(server);
-	return step == MOGBUS_STEP_ERROR ? MOGBUS_ERR_IO : MOGBUS_OK;
+	return step == ELK_STEP_ERROR ? ELK_ERR_IO : ELK_OK;
 }

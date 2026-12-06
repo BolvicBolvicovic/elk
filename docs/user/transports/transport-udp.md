@@ -43,10 +43,10 @@ Modbus TCP's MBAP ADU over UDP: one complete ADU (7-byte header plus PDU) per da
 ## Examples
 
 ```bash
-./mogbus profiles/modbus-udp.scm
+./elk profiles/modbus-udp.scm
 ```
 
 ## See also
 
-- [Profile modbus-udp.scm](https://github.com/BolvicBolvicovic/mogbus/blob/main/profiles/modbus-udp.scm)
+- [Profile modbus-udp.scm](https://github.com/BolvicBolvicovic/elk/blob/main/profiles/modbus-udp.scm)
 - [Modbus TCP](transport-tcp.md)

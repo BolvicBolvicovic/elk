@@ -15,7 +15,7 @@ out=$5
 : "${SOURCE_DATE_EPOCH:?SOURCE_DATE_EPOCH must be set}"
 
 root=$(cd "$(dirname "$0")/.." && pwd)
-repo=https://github.com/BolvicBolvicovic/mogbus
+repo=https://github.com/BolvicBolvicovic/elk
 tar_name=$(basename "$tarball")
 created=$(date -u -d "@$SOURCE_DATE_EPOCH" +%Y-%m-%dT%H:%M:%SZ)
 tar_sha256=$(sha256sum "$tarball" | cut -d' ' -f1)
@@ -60,17 +60,17 @@ cat <<JSON
   "spdxVersion": "SPDX-2.3",
   "dataLicense": "CC0-1.0",
   "SPDXID": "SPDXRef-DOCUMENT",
-  "name": "mogbus-$version",
+  "name": "elk-$version",
   "documentNamespace": "$repo/spdx/$tar_name-$tar_sha256",
   "creationInfo": {
     "created": "$created",
-    "creators": ["Tool: mogbus-gen_sbom.sh"]
+    "creators": ["Tool: elk-gen_sbom.sh"]
   },
-  "documentDescribes": ["SPDXRef-Package-mogbus"],
+  "documentDescribes": ["SPDXRef-Package-elk"],
   "packages": [
     {
-      "SPDXID": "SPDXRef-Package-mogbus",
-      "name": "mogbus",
+      "SPDXID": "SPDXRef-Package-elk",
+      "name": "elk",
       "versionInfo": "$version",
       "packageFileName": "$tar_name",
       "downloadLocation": "$repo/releases/download/v$version/$tar_name",
@@ -117,16 +117,16 @@ cat <<JSON
       "licenseConcluded": "Apache-2.0",
       "licenseDeclared": "Apache-2.0",
       "copyrightText": "NOASSERTION",
-      "comment": "Statically linked into bin/mogbus.exe and bin/mogbus.dll from the build toolchain's OpenSSL; its licence is licenses/openssl/LICENSE.txt in the archive."
+      "comment": "Statically linked into bin/elk.exe and bin/elk.dll from the build toolchain's OpenSSL; its licence is licenses/openssl/LICENSE.txt in the archive."
     }
 JSON
 fi
 # The runtime libraries the binary loads.
 if [ "$pe" = 1 ]; then
-	bin_name=bin/mogbus.exe
+	bin_name=bin/elk.exe
 	needed=$(objdump -p "$binary" | sed -n 's/^[[:space:]]*DLL Name: //p' | LC_ALL=C sort -u)
 else
-	bin_name=bin/mogbus
+	bin_name=bin/elk
 	needed=$(readelf -d "$binary" | sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p' | LC_ALL=C sort)
 fi
 for lib in $needed; do
@@ -151,7 +151,7 @@ cat <<JSON
   ],
   "files": [
     {
-      "SPDXID": "SPDXRef-File-mogbus-binary",
+      "SPDXID": "SPDXRef-File-elk-binary",
       "fileName": "$bin_name",
       "fileTypes": ["BINARY"],
       "checksums": [
@@ -164,20 +164,20 @@ cat <<JSON
     }
   ],
   "relationships": [
-    {"spdxElementId": "SPDXRef-DOCUMENT", "relationshipType": "DESCRIBES", "relatedSpdxElement": "SPDXRef-Package-mogbus"},
-    {"spdxElementId": "SPDXRef-Package-mogbus", "relationshipType": "CONTAINS", "relatedSpdxElement": "SPDXRef-File-mogbus-binary"},
-    {"spdxElementId": "SPDXRef-Package-mogbus", "relationshipType": "CONTAINS", "relatedSpdxElement": "SPDXRef-Package-s7"},
-    {"spdxElementId": "SPDXRef-Package-mogbus", "relationshipType": "CONTAINS", "relatedSpdxElement": "SPDXRef-Package-vlib"},
-    {"spdxElementId": "SPDXRef-File-mogbus-binary", "relationshipType": "STATIC_LINK", "relatedSpdxElement": "SPDXRef-Package-s7"},
-    {"spdxElementId": "SPDXRef-File-mogbus-binary", "relationshipType": "STATIC_LINK", "relatedSpdxElement": "SPDXRef-Package-vlib"}
+    {"spdxElementId": "SPDXRef-DOCUMENT", "relationshipType": "DESCRIBES", "relatedSpdxElement": "SPDXRef-Package-elk"},
+    {"spdxElementId": "SPDXRef-Package-elk", "relationshipType": "CONTAINS", "relatedSpdxElement": "SPDXRef-File-elk-binary"},
+    {"spdxElementId": "SPDXRef-Package-elk", "relationshipType": "CONTAINS", "relatedSpdxElement": "SPDXRef-Package-s7"},
+    {"spdxElementId": "SPDXRef-Package-elk", "relationshipType": "CONTAINS", "relatedSpdxElement": "SPDXRef-Package-vlib"},
+    {"spdxElementId": "SPDXRef-File-elk-binary", "relationshipType": "STATIC_LINK", "relatedSpdxElement": "SPDXRef-Package-s7"},
+    {"spdxElementId": "SPDXRef-File-elk-binary", "relationshipType": "STATIC_LINK", "relatedSpdxElement": "SPDXRef-Package-vlib"}
 JSON
 if [ "$static_ssl" = 1 ]; then
-	printf '    ,{"spdxElementId": "SPDXRef-Package-mogbus", "relationshipType": "CONTAINS", "relatedSpdxElement": "SPDXRef-Package-openssl"}\n'
-	printf '    ,{"spdxElementId": "SPDXRef-File-mogbus-binary", "relationshipType": "STATIC_LINK", "relatedSpdxElement": "SPDXRef-Package-openssl"}\n'
+	printf '    ,{"spdxElementId": "SPDXRef-Package-elk", "relationshipType": "CONTAINS", "relatedSpdxElement": "SPDXRef-Package-openssl"}\n'
+	printf '    ,{"spdxElementId": "SPDXRef-File-elk-binary", "relationshipType": "STATIC_LINK", "relatedSpdxElement": "SPDXRef-Package-openssl"}\n'
 fi
 for lib in $needed; do
 	id=$(printf '%s' "$lib" | sed 's/[^A-Za-z0-9.-]/-/g')
-	printf '    ,{"spdxElementId": "SPDXRef-File-mogbus-binary", "relationshipType": "DYNAMIC_LINK", "relatedSpdxElement": "SPDXRef-Dynamic-%s"}\n' "$id"
+	printf '    ,{"spdxElementId": "SPDXRef-File-elk-binary", "relationshipType": "DYNAMIC_LINK", "relatedSpdxElement": "SPDXRef-Dynamic-%s"}\n' "$id"
 done
 printf '  ]\n}\n'
 } > "$out"

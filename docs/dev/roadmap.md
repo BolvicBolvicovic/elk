@@ -14,12 +14,12 @@ outstanding work is listed here. When an item is done, document it there and rem
 - Windows (see [Windows build](architecture.md#windows-build) for what exists). Why: many PLC and SCADA engineers
   work on Windows. Remaining:
   - Native COM tests on `windows-latest`: install a com0com pair and run `tests/serial_pair.c` with
-    `MOGBUS_TEST_SERIAL_PAIR=COMx,COMy` (today COM ports are tested only under Wine, through a PTY pair).
+    `ELK_TEST_SERIAL_PAIR=COMx,COMy` (today COM ports are tested only under Wine, through a PTY pair).
 
 ## Website
 
 - Line numbers in config errors. Why: the [playground](../user/playground.md) marks C and Python
-  errors on their line but a config error only names the key, and `mogbus --check` has the same
+  errors on their line but a config error only names the key, and `elk --check` has the same
   gap. The s7 reader knows the position of each form; the loader drops it.
 
 ## Long term: industrial simulation and verification framework
@@ -39,7 +39,7 @@ Today `src/net` is Modbus-specific end to end. The layer order is `server -> net
 transports sit on top of the protocol instead of under it:
 
 - Every server file is one framing times one medium (`tcp`, `rtu`, `ascii`, `rtu-tcp`, `ascii-tcp`,
-  `udp`, `rtu-udp`, `ascii-udp`), and `mogbus_mode_t` enumerates that product. MBAP parsing
+  `udp`, `rtu-udp`, `ascii-udp`), and `elk_mode_t` enumerates that product. MBAP parsing
   (`net_mbap_respond`), the RTU framer (`rtu_framer.c`, t3.5 gaps) and ASCII scanning live inside
   the transports.
 - `net_common.h` includes `modbus/mbap.h` and `modbus/ascii.h`; `pending_response_t` is sized by
@@ -82,8 +82,8 @@ Design rules:
   protocols (MQTT publish, OPC UA subscriptions) need change notification. Decide it before
   freezing the adapter interface: changes are noted without allocation and delivered at step
   boundaries.
-- The high-level path (declare, then `mogbus_run()`) is built on the low-level one, which stays
-  public: `mogbus_step()`, `mogbus_poll_fds()` and `mogbus_server_step()` carry Python asyncio, the
+- The high-level path (declare, then `elk_run()`) is built on the low-level one, which stays
+  public: `elk_step()`, `elk_poll_fds()` and `elk_server_step()` carry Python asyncio, the
   wasm runtime and hosts with their own event loop.
 
 Steps, in three phases. Each step is a series of small PRs that keep the eight modes, every
@@ -113,9 +113,9 @@ Phase B, prove it:
 Phase C, public API (once, before 1.0, because every change is paid again in Python, wasm and the
 docs):
 
-7. Links, endpoints and bindings in `include/mogbus.h`, Python and config; the context supervises
-   them; `mogbus_server_*` stays as the one-endpoint shortcut or is replaced, decided here.
-8. Evaluate a declarative build next to the incremental `mogbus_add_*` calls: the user fills one
+7. Links, endpoints and bindings in `include/elk.h`, Python and config; the context supervises
+   them; `elk_server_*` stays as the one-endpoint shortcut or is replaced, decided here.
+8. Evaluate a declarative build next to the incremental `elk_add_*` calls: the user fills one
    description (arrays of links, endpoints, devices with their points, bindings, cross-referenced by
    index or name) and builds the context from it in one call. The config loader would produce the
    same description, so config, C and Python share one path. Open points: ABI of public structs

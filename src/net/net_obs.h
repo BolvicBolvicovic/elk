@@ -163,7 +163,7 @@ struct net_obs_t
 	const char*	transport;	/**< mode name for logs and metrics, e.g. "tcp" */
 	device_t**	devices;	/**< borrowed; metrics are kept per index */
 	u32		device_count;
-	u64		start_unix_s;	/**< wall-clock start, for mogbus_start_time_seconds */
+	u64		start_unix_s;	/**< wall-clock start, for elk_start_time_seconds */
 	_Atomic bool	ready;		/**< serving; false before start and once stopping (stop may come from another thread) */
 	os_mutex_t*	lock;		/**< context lock, released around the wait in net_poll(); NULL = none */
 	net_poll_group_t* group;	/**< shared wait while a group step runs, else NULL */
@@ -328,7 +328,7 @@ bool	net_obs_http_feed(net_obs_t* obs, struct net_http_conn_t* conn);
 int	net_poll(net_obs_t* obs, os_wait_entry_t* fds, u32 count, int timeout_ms);
 
 /**
- * @brief True if a transport's step should return MOGBUS_STEP_DONE for its stop flag.
+ * @brief True if a transport's step should return ELK_STEP_DONE for its stop flag.
  *
  * In the replay phase of a group the wait already returned events for this server, so they are
  * served even when a stop arrived meanwhile (as a lone server does); the next gather ends it.

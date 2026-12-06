@@ -1229,7 +1229,7 @@ parse_function_code(form_ctx_t* ctx, s7_pointer item, device_t* dev)
 				 form_text(ctx, item));
 	fc.code = (u8)s7_integer(code);
 	if (config_fc_is_builtin(fc.code))
-		return form_fail(ctx, "%s: function code %u (0x%02X) is implemented by mogbus and cannot be "
+		return form_fail(ctx, "%s: function code %u (0x%02X) is implemented by elk and cannot be "
 				 "redefined", form_text(ctx, item), fc.code, fc.code);
 
 	for (s7_pointer p = s7_cddr(item); s7_is_pair(p); p = s7_cdr(p))

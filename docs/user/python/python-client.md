@@ -1,15 +1,15 @@
 # Talking to a Modbus server from Python
 
-Use \ref mogbus::core::Client "Client" to read and write a Modbus server from a script or a test, without a third-party Modbus library.
+Use \ref elk::core::Client "Client" to read and write a Modbus server from a script or a test, without a third-party Modbus library.
 
-A Client is a Modbus master. It is independent of every \ref mogbus::core::Context "Context" and \ref mogbus::core::Server "Server": it writes to an endpoint over the wire, so it can query a server that runs in the same process on its background thread, the `mogbus` binary, or a real device. It wraps the [C client](../library/library-client.md).
+A Client is a Modbus master. It is independent of every \ref elk::core::Context "Context" and \ref elk::core::Server "Server": it writes to an endpoint over the wire, so it can query a server that runs in the same process on its background thread, the `elk` binary, or a real device. It wraps the [C client](../library/library-client.md).
 
 ## Connect and call
 
 ```python
-import mogbus
+import elk
 
-with mogbus.Client(mode="tcp", host="127.0.0.1", port=1502, unit=1, timeout_ms=1000) as c:
+with elk.Client(mode="tcp", host="127.0.0.1", port=1502, unit=1, timeout_ms=1000) as c:
     print(c.read_holding_registers(0, 4))        # [100, 101, 102, 103]
     c.write_register(10, 500)
     c.write_registers(20, [0x41C8, 0x0000])
@@ -18,7 +18,7 @@ with mogbus.Client(mode="tcp", host="127.0.0.1", port=1502, unit=1, timeout_ms=1
     print(c.request(0x41, b"\x01"))              # any function code: the reply data as bytes
 ```
 
-`mode` is `"tcp"`, `"udp"`, `"rtu-tcp"`, `"rtu-udp"`, `"ascii-tcp"`, `"ascii-udp"`, or `"rtu-device"` and `"ascii-device"` with `path`, `baud`, `data_bits`, `parity` and `stop_bits` for a serial line (and `rs485=Rs485Options(...)`, with `mode`, `rts_active_low`, `rts_delay_before_us`, `rts_delay_after_us` and `set_rts`, for an RS-485 bus, see [RS-485](../transports/transport-rtu.md#rs-485)). `host` is an IP address or a host name; a name is resolved when the client connects (see [the C client](../library/library-client.md)). `unit` is the default unit id; every call takes `unit=` to ask another one. The client connects on the first call (or on \ref mogbus::core::Client::connect "connect()") and again on the first call after a connection error. `retries` repeats a call that timed out.
+`mode` is `"tcp"`, `"udp"`, `"rtu-tcp"`, `"rtu-udp"`, `"ascii-tcp"`, `"ascii-udp"`, or `"rtu-device"` and `"ascii-device"` with `path`, `baud`, `data_bits`, `parity` and `stop_bits` for a serial line (and `rs485=Rs485Options(...)`, with `mode`, `rts_active_low`, `rts_delay_before_us`, `rts_delay_after_us` and `set_rts`, for an RS-485 bus, see [RS-485](../transports/transport-rtu.md#rs-485)). `host` is an IP address or a host name; a name is resolved when the client connects (see [the C client](../library/library-client.md)). `unit` is the default unit id; every call takes `unit=` to ask another one. The client connects on the first call (or on \ref elk::core::Client::connect "connect()") and again on the first call after a connection error. `retries` repeats a call that timed out.
 
 | Method | Function code | Returns |
 |---|---|---|
@@ -44,7 +44,7 @@ with mogbus.Client(mode="tcp", host="127.0.0.1", port=1502, unit=1, timeout_ms=1
 | `read_device_identification(read_code=1, object_id=0)` | 43 (MEI 14) | `DeviceIdentification(conformity, objects)` |
 | `request(function_code, data=b"")` | any | the reply data as bytes |
 
-`read_device_identification()` follows up a server that says more objects follow, so a device with many objects is read completely. `canopen_request()` takes and returns the raw bytes after `2B 0D`; a failure of the CANopen service raises \ref mogbus::core::ModbusException "ModbusException" with `code == 255` and the failure bytes in `.data`.
+`read_device_identification()` follows up a server that says more objects follow, so a device with many objects is read completely. `canopen_request()` takes and returns the raw bytes after `2B 0D`; a failure of the CANopen service raises \ref elk::core::ModbusException "ModbusException" with `code == 255` and the failure bytes in `.data`.
 
 ```python
 print(c.read_file_records([(1, 0, 2), (1, 4, 1)]))     # [[10, 11], [14]]
@@ -52,45 +52,45 @@ print(c.read_fifo(100))                                  # [4660, 22136, 42]
 print(c.read_device_identification(3).objects)           # every object, however many replies it took
 ```
 
-Registers are raw 16-bit values. \ref mogbus::core::registers_to_value "registers_to_value()" and \ref mogbus::core::value_to_registers "value_to_registers()" decode and encode numbers with the encoding of the simulator's points, for every type and every word and byte order (`ABCD` is `high-first` with `big`, `CDAB` is `low-first` with `big`, `BADC` and `DCBA` use `little`); \ref mogbus::core::registers_to_text "registers_to_text()" and \ref mogbus::core::text_to_registers "text_to_registers()" do the same for ASCII text. 64-bit integers are exact.
+Registers are raw 16-bit values. \ref elk::core::registers_to_value "registers_to_value()" and \ref elk::core::value_to_registers "value_to_registers()" decode and encode numbers with the encoding of the simulator's points, for every type and every word and byte order (`ABCD` is `high-first` with `big`, `CDAB` is `low-first` with `big`, `BADC` and `DCBA` use `little`); \ref elk::core::registers_to_text "registers_to_text()" and \ref elk::core::text_to_registers "text_to_registers()" do the same for ASCII text. 64-bit integers are exact.
 
 ```python
 regs = c.read_holding_registers(0, 2)
-temperature = mogbus.registers_to_value(regs, "f32", word_order="low-first")   # 25.0
-c.write_registers(20, mogbus.value_to_registers(25.0, "f32", word_order="low-first"))
-print(mogbus.registers_to_text(c.read_holding_registers(40, 8)))
+temperature = elk.registers_to_value(regs, "f32", word_order="low-first")   # 25.0
+c.write_registers(20, elk.value_to_registers(25.0, "f32", word_order="low-first"))
+print(elk.registers_to_text(c.read_holding_registers(40, 8)))
 ```
 
 ## Byte timeout and TLS
 
-`byte_timeout_ms=50` fails a call with `Status.TIMEOUT` when, once the first byte of a reply has arrived, no further byte comes within 50 ms (stream and serial modes; `timeout_ms` still bounds the whole wait). TLS is `Client(tls=True, tls_ca_file=..., tls_cert_file=..., tls_key_file=..., tls_server_name=..., tls_verify=True)` in `"tcp"` mode, with port 802 by default; the server is verified against `tls_ca_file` (the system trust store when omitted) and `tls_server_name` (`host` when omitted). A library built without TLS raises `MogbusError` with `Status.UNSUPPORTED`. See [the C client](../library/library-client.md) for the details.
+`byte_timeout_ms=50` fails a call with `Status.TIMEOUT` when, once the first byte of a reply has arrived, no further byte comes within 50 ms (stream and serial modes; `timeout_ms` still bounds the whole wait). TLS is `Client(tls=True, tls_ca_file=..., tls_cert_file=..., tls_key_file=..., tls_server_name=..., tls_verify=True)` in `"tcp"` mode, with port 802 by default; the server is verified against `tls_ca_file` (the system trust store when omitted) and `tls_server_name` (`host` when omitted). A library built without TLS raises `ElkError` with `Status.UNSUPPORTED`. See [the C client](../library/library-client.md) for the details.
 
 ```python
-with mogbus.Client(host="plc.example", tls=True, tls_ca_file="ca.pem",
+with elk.Client(host="plc.example", tls=True, tls_ca_file="ca.pem",
                    tls_cert_file="client.pem", tls_key_file="client.key") as c:
     print(c.read_holding_registers(0, 4))
 ```
 
 ## Errors
 
-A Modbus exception raises \ref mogbus::core::ModbusException "ModbusException", a subclass of \ref mogbus::core::MogbusError "MogbusError", with the exception code in `.code`. Everything else is a `MogbusError` whose `status` says what happened: `Status.TIMEOUT` (no reply, after the retries), `Status.IO` (connect, send or receive failed, or the server closed the connection), `Status.FRAME` (a malformed reply) or `Status.INVALID` (a bad argument, nothing sent).
+A Modbus exception raises \ref elk::core::ModbusException "ModbusException", a subclass of \ref elk::core::ElkError "ElkError", with the exception code in `.code`. Everything else is a `ElkError` whose `status` says what happened: `Status.TIMEOUT` (no reply, after the retries), `Status.IO` (connect, send or receive failed, or the server closed the connection), `Status.FRAME` (a malformed reply) or `Status.INVALID` (a bad argument, nothing sent).
 
 ```python
 try:
     c.read_holding_registers(5000, 1)
-except mogbus.ModbusException as e:
+except elk.ModbusException as e:
     print("exception", e.code)                   # 2: illegal data address
-except mogbus.MogbusError as e:
+except elk.ElkError as e:
     print(e.status, e)                           # Status.TIMEOUT, ...
 ```
 
 ## Against a server of the same process
 
 ```python
-with mogbus.Context() as ctx:
+with elk.Context() as ctx:
     ctx.add_device(1).add_point("holding", 0, "u16", 1234)
     with ctx.serve(port=1502).start():           # steps on a background thread
-        with mogbus.Client(port=1502) as c:
+        with elk.Client(port=1502) as c:
             assert c.read_holding_registers(0, 1) == [1234]
 ```
 
@@ -98,11 +98,11 @@ The server must be started (`start()`): the client blocks until the reply arrive
 
 ## From asyncio
 
-\ref mogbus::core::AsyncClient "AsyncClient" has the same constructor and methods as coroutines (`await c.read_holding_registers(0, 4)`) and never blocks the event loop; see [asyncio](python-asyncio.md).
+\ref elk::core::AsyncClient "AsyncClient" has the same constructor and methods as coroutines (`await c.read_holding_registers(0, 4)`) and never blocks the event loop; see [asyncio](python-asyncio.md).
 
 ## Where next
 
 - [Talking to a Modbus server from C](../library/library-client.md) for the C API under it.
-- [Using mogbus in an asyncio program](python-asyncio.md) to serve in the event loop and use `AsyncClient`.
+- [Using elk in an asyncio program](python-asyncio.md) to serve in the event loop and use `AsyncClient`.
 - [Testing with pytest or unittest](python-testing.md) to use a Client and a server in one test.
-- [User-defined function codes](../modbus/user-defined-function-codes.md#calling-a-user-defined-code-with-the-mogbus-client) for `request()` with a vendor code.
+- [User-defined function codes](../modbus/user-defined-function-codes.md#calling-a-user-defined-code-with-the-elk-client) for `request()` with a vendor code.

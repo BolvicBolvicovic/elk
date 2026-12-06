@@ -5,7 +5,7 @@ Install an access hook that vets client writes, react after accepted writes, log
 ## The access hook
 
 The real controller does not accept every write. An *access hook* gives the simulated one the same
-manners: \ref mogbus::core::Device::set_access_hook "Device.set_access_hook()" installs a callable
+manners: \ref elk::core::Device::set_access_hook "Device.set_access_hook()" installs a callable
 that runs on every Modbus client request to the device (never on host calls) and either lets it
 through or answers an exception. The example's hook is an instance of its class `Policy`, which keeps
 the device, the `Process` of the [tutorial](../tutorial/tutorial-simulate.md), a list `audit` of the writes it accepted and
@@ -14,11 +14,11 @@ a counter `refused`. It refuses setpoints outside 0.5 to 4.5 m, half a float32 a
 ```python
 class Policy:
     def __call__(self, access):
-        if access.kind != mogbus.AccessKind.WRITE or access.target != mogbus.AccessTarget.TABLE:
+        if access.kind != elk.AccessKind.WRITE or access.target != elk.AccessTarget.TABLE:
             return None
         values = access.values
         first, last = access.address, access.address + access.count - 1
-        if access.space == mogbus.Space.HOLDING:
+        if access.space == elk.Space.HOLDING:
             if first <= SETPOINT + 1 and last >= SETPOINT:
                 # The setpoint is a float32 in two registers: both must be written together.
                 if first > SETPOINT or last < SETPOINT + 1:
@@ -44,7 +44,7 @@ policy = Policy(dev, process)
 dev.set_access_hook(policy)
 ```
 
-The hook receives an \ref mogbus::core::Access "Access" with the kind (read or write), the target, the
+The hook receives an \ref elk::core::Access "Access" with the kind (read or write), the target, the
 table, the first address, the count, the raw values about to be written and the function code.
 Returning `None` lets the request go on; returning a code from 1 to 255 answers that Modbus exception
 and the write changes nothing. The same hook is called for file records, FIFO queues and CANopen
@@ -84,7 +84,7 @@ hook only records what it let through. Writing to the site name never reaches th
 ## Reacting after a write
 
 The access hook runs before the write, so it is the wrong place to record that something changed: a
-later hook, or the write itself, may still refuse it. \ref mogbus::core::Device::set_written_hook "Device.set_written_hook()"
+later hook, or the write itself, may still refuse it. \ref elk::core::Device::set_written_hook "Device.set_written_hook()"
 installs a callable that runs after a client write was applied (the equivalent of pymodbus
 `setValues`), once per written range, with the same `Access` and `values` holding what was stored. It
 does not run for refused writes or for host calls such as `set_value()`, so it may call them without
@@ -93,8 +93,8 @@ event log below (`self.process.event(...)` appends an event, see the next sectio
 
 ```python
 def written(self, access):
-    if (access.target == mogbus.AccessTarget.TABLE and
-            access.space == mogbus.Space.HOLDING and
+    if (access.target == elk.AccessTarget.TABLE and
+            access.space == elk.Space.HOLDING and
             access.address <= SETPOINT < access.address + access.count and
             self.process is not None):
         self.process.event(EV_SETPOINT)
@@ -107,7 +107,7 @@ this: the hook also runs when the response is then dropped.
 
 ## A vendor function code
 
-A device can also answer function codes the standard does not define, such as the vendor codes of commercial PLCs. \ref mogbus::core::Device::add_function_code "Device.add_function_code(code, callback)" defines one with a Python callback that gets the request data and returns the reply. The station answers 0x41 (`FC_STATUS_BLOCK`), "read station status block", with a block computed from the live values when the request arrives. In the example, `add_status_block(dev, process, policy)` defines it; `status` is the callback, and the reply carries the block id, the mode, the alarm and pump flags, the level in cm, the outflow in 0.1 m3/h and the hook's refusal count:
+A device can also answer function codes the standard does not define, such as the vendor codes of commercial PLCs. \ref elk::core::Device::add_function_code "Device.add_function_code(code, callback)" defines one with a Python callback that gets the request data and returns the reply. The station answers 0x41 (`FC_STATUS_BLOCK`), "read station status block", with a block computed from the live values when the request arrives. In the example, `add_status_block(dev, process, policy)` defines it; `status` is the callback, and the reply carries the block id, the mode, the alarm and pump flags, the level in cm, the outflow in 0.1 m3/h and the hook's refusal count:
 
 ```python
 def status(request):
@@ -131,7 +131,7 @@ The request goes through the same path as any other: faults, listen-only, counte
 
 ## Watching and rewriting frames
 
-\ref mogbus::core::Server::set_frame_hook "Server.set_frame_hook()" shows every frame a server
+\ref elk::core::Server::set_frame_hook "Server.set_frame_hook()" shows every frame a server
 receives and sends (the counterpart of pymodbus `trace_packet`) and lets a test rewrite or drop
 them, which fixed faults cannot do. The hook gets a `Frame` (`direction`, `mode`, `peer`, `data`,
 `capacity`) and returns `None` to pass it on, the replacement bytes, or `b""` to drop it. This example
@@ -141,7 +141,7 @@ records every frame and breaks the last byte of every answer:
 ```python
 def hook(frame):
     log.append((frame.direction.name, frame.data.hex()))
-    if frame.direction == mogbus.FrameDirection.SENT:
+    if frame.direction == elk.FrameDirection.SENT:
         return frame.data[:-1] + bytes([frame.data[-1] ^ 0xFF])   # the client sees a wrong last byte
 
 server.set_frame_hook(hook)
@@ -153,14 +153,14 @@ replacement longer than `capacity` drops the frame and logs a warning, and an ex
 is printed and lets the frame through. The same rules per transport are in
 [Guard clients and keep records](../library/library-hooks.md#watching-and-rewriting-frames).
 
-To read a frame, \ref mogbus::core::decode_frame "decode_frame()" decodes bytes (or hex text, or the
+To read a frame, \ref elk::core::decode_frame "decode_frame()" decodes bytes (or hex text, or the
 ASCII text starting with `:`) into readable text, or with `as_dict=True` into a dict of the same fields:
-`mogbus.decode_frame(frame.data)`. A damaged frame is not an error: its fields are there, `ok` is false
+`elk.decode_frame(frame.data)`. A damaged frame is not an error: its fields are there, `ok` is false
 and `errors` lists the problems. See [Decoding frames](../modbus/decoding-frames.md).
 
 ## Watching connections
 
-\ref mogbus::core::Server::set_connection_hook "Server.set_connection_hook()" tells you when a client
+\ref elk::core::Server::set_connection_hook "Server.set_connection_hook()" tells you when a client
 connects to or leaves a server (the counterpart of pymodbus `trace_connect`). The hook gets a
 `Connection` (`connected`, `id`, `mode`, `peer`, `reason`); `id` is the same in the open and the close
 event, and `reason` is a `CloseReason` (`NONE` for an open event, then `PEER`, `IDLE_TIMEOUT`,

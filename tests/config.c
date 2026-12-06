@@ -109,16 +109,16 @@ gen_text(char* buf, u32 size, const char* head, const char* item, u32 count, con
 
 static const struct {
 	const char*	name;
-	mogbus_mode_t	mode;
+	elk_mode_t	mode;
 	const char*	path_option;
 } SERVER_MODES[] = {
-	{ "tcp",          MOGBUS_MODE_TCP,          "" },
-	{ "rtu-pty",      MOGBUS_MODE_RTU_PTY,      "" },
-	{ "rtu-device",   MOGBUS_MODE_RTU_DEVICE,   " (path \"/dev/ttyS0\")" },
-	{ "rtu-tcp",      MOGBUS_MODE_RTU_TCP,      "" },
-	{ "ascii-pty",    MOGBUS_MODE_ASCII_PTY,    "" },
-	{ "ascii-device", MOGBUS_MODE_ASCII_DEVICE, " (path \"/dev/ttyS0\")" },
-	{ "ascii-tcp",    MOGBUS_MODE_ASCII_TCP,    "" },
+	{ "tcp",          ELK_MODE_TCP,          "" },
+	{ "rtu-pty",      ELK_MODE_RTU_PTY,      "" },
+	{ "rtu-device",   ELK_MODE_RTU_DEVICE,   " (path \"/dev/ttyS0\")" },
+	{ "rtu-tcp",      ELK_MODE_RTU_TCP,      "" },
+	{ "ascii-pty",    ELK_MODE_ASCII_PTY,    "" },
+	{ "ascii-device", ELK_MODE_ASCII_DEVICE, " (path \"/dev/ttyS0\")" },
+	{ "ascii-tcp",    ELK_MODE_ASCII_TCP,    "" },
 };
 
 TEST(ConfigLoadsServerAndDevice)
@@ -320,7 +320,7 @@ TEST(ConfigDefaults)
 	ASSERT_EQ(config.devices[0]->unit_id, 1);
 
 	config = load_ok("(device (unit-id 1) (holding 0))");
-	ASSERT_EQ(config.servers[0].mode, MOGBUS_MODE_TCP);
+	ASSERT_EQ(config.servers[0].mode, ELK_MODE_TCP);
 	ASSERT_EQ(config.servers[0].path[0], '\0');
 
 	config = load_ok("(server (mode tcp))" DEV);
@@ -438,9 +438,9 @@ TEST(ConfigDisconnectFaultModeRestrictions)
 
 	for (u32 i = 0; i < ARRAY_COUNT(SERVER_MODES); i++)
 	{
-		bool tcp_like = SERVER_MODES[i].mode == MOGBUS_MODE_TCP ||
-				SERVER_MODES[i].mode == MOGBUS_MODE_RTU_TCP ||
-				SERVER_MODES[i].mode == MOGBUS_MODE_ASCII_TCP;
+		bool tcp_like = SERVER_MODES[i].mode == ELK_MODE_TCP ||
+				SERVER_MODES[i].mode == ELK_MODE_RTU_TCP ||
+				SERVER_MODES[i].mode == ELK_MODE_ASCII_TCP;
 
 		snprintf(text, sizeof(text),
 			 "(server (mode %s)%s) (device (unit-id 1) (fault (kind disconnect) (percent 20)) (holding 0))",
@@ -509,7 +509,7 @@ TEST(ConfigCorruptChecksumModeRestrictions)
 		snprintf(text, sizeof(text),
 			 "(server (mode %s)%s) (device (unit-id 1) (fault (kind corrupt) (mode checksum)) (holding 0))",
 			 SERVER_MODES[i].name, SERVER_MODES[i].path_option);
-		if (SERVER_MODES[i].mode == MOGBUS_MODE_TCP)
+		if (SERVER_MODES[i].mode == ELK_MODE_TCP)
 		{
 			EXPECT_ERROR(text, "checksum is not valid in tcp mode");
 		}
@@ -730,8 +730,8 @@ TEST(ConfigComEvents)
 TEST(ConfigDeviceIdentification)
 {
 	config_t	config = load_ok("(device (unit-id 1) (holding 0))");
-	ASSERT_EQ(config.devices[0]->device_id[DEVICE_ID_VENDOR_NAME], "mogbus");
-	ASSERT_EQ(config.devices[0]->device_id[DEVICE_ID_PRODUCT_CODE], "mogbus");
+	ASSERT_EQ(config.devices[0]->device_id[DEVICE_ID_VENDOR_NAME], "elk");
+	ASSERT_EQ(config.devices[0]->device_id[DEVICE_ID_PRODUCT_CODE], "elk");
 	ASSERT_EQ(config.devices[0]->device_id[DEVICE_ID_MAJOR_MINOR_REVISION], "1.0");
 	ASSERT_EQ(config.devices[0]->device_id[DEVICE_ID_VENDOR_URL][0], '\0');
 
@@ -1122,10 +1122,10 @@ TEST(ConfigServerModeAndPath)
 	}
 
 	config = load_ok("(server (mode rtu-device) (path \"/dev/ttyUSB0\"))" DEV);
-	ASSERT_EQ(config.servers[0].mode, MOGBUS_MODE_RTU_DEVICE);
+	ASSERT_EQ(config.servers[0].mode, ELK_MODE_RTU_DEVICE);
 	ASSERT_EQ(config.servers[0].path, "/dev/ttyUSB0");
 	config = load_ok("(server (mode ascii-device) (path \"/dev/ttyUSB1\"))" DEV);
-	ASSERT_EQ(config.servers[0].mode, MOGBUS_MODE_ASCII_DEVICE);
+	ASSERT_EQ(config.servers[0].mode, ELK_MODE_ASCII_DEVICE);
 	ASSERT_EQ(config.servers[0].path, "/dev/ttyUSB1");
 	run_cases(cases, ARRAY_COUNT(cases));
 
@@ -1155,14 +1155,14 @@ TEST(ConfigTlsFullFormIsParsed)
 		     "       (tls1-2-ciphers \"ECDHE-RSA-AES128-GCM-SHA256\")\n"
 		     "       (tls1-3-ciphersuites \"TLS_AES_128_GCM_SHA256\")))\n"
 		     "(device (unit-id 1) (holding 0))");
-	ASSERT_EQ(config.servers[0].mode, MOGBUS_MODE_TCP);
+	ASSERT_EQ(config.servers[0].mode, ELK_MODE_TCP);
 	ASSERT_EQ(config.servers[0].port, CONFIG_DEFAULT_TLS_PORT);
 	ASSERT_EQ(config.servers[0].tls_enabled);
 	ASSERT_EQ(config.servers[0].tls_certificate, "/tmp/server.pem");
 	ASSERT_EQ(config.servers[0].tls_private_key, "/tmp/server.key");
 	ASSERT_EQ(config.servers[0].tls_ca_certificate, "/tmp/ca.pem");
 	ASSERT_EQ(config.servers[0].tls_require_client_certificate, false);
-	ASSERT_EQ(config.servers[0].tls_min_version, MOGBUS_TLS_1_3);
+	ASSERT_EQ(config.servers[0].tls_min_version, ELK_TLS_1_3);
 	ASSERT_EQ(config.servers[0].tls_handshake_timeout_ms, 250);
 	ASSERT_EQ(config.servers[0].tls1_2_ciphers, "ECDHE-RSA-AES128-GCM-SHA256");
 	ASSERT_EQ(config.servers[0].tls1_3_ciphersuites, "TLS_AES_128_GCM_SHA256");
@@ -1176,7 +1176,7 @@ TEST(ConfigTlsDefaultsAndExplicitPort)
 	ASSERT_EQ(config.servers[0].port, CONFIG_DEFAULT_TLS_PORT);
 	ASSERT_EQ(config.servers[0].tls_enabled);
 	ASSERT_EQ(config.servers[0].tls_require_client_certificate, true);
-	ASSERT_EQ(config.servers[0].tls_min_version, MOGBUS_TLS_1_2);
+	ASSERT_EQ(config.servers[0].tls_min_version, ELK_TLS_1_2);
 	ASSERT_EQ(config.servers[0].tls_handshake_timeout_ms,
 		  SERVER_DEFAULT_TLS_HANDSHAKE_TIMEOUT_MS);
 	ASSERT_EQ(config.servers[0].tls1_2_ciphers[0], '\0');
@@ -1211,7 +1211,7 @@ TEST(ConfigTlsOptions)
 	config = load_ok("(server (tls (certificate \"cert.pem\") (private-key \"key.pem\") "
 		     "(require-client-certificate off) (min-version tls1.2))) "
 		     "(device (unit-id 1) (holding 0))");
-	ASSERT_EQ(config.servers[0].tls_min_version, MOGBUS_TLS_1_2);
+	ASSERT_EQ(config.servers[0].tls_min_version, ELK_TLS_1_2);
 
 	char	path[SERVER_TLS_PATH_MAX + 2];
 	char	text[SERVER_TLS_PATH_MAX + 160];
@@ -1362,7 +1362,7 @@ TEST(ConfigTcpModeAcceptsFullUnitIdRange)
 	{
 		snprintf(text, sizeof(text), "(server (mode tcp)) (device (unit-id %u) (holding 0))", ids[i]);
 		config = load_ok(text);
-		ASSERT_EQ(config.servers[0].mode, MOGBUS_MODE_TCP);
+		ASSERT_EQ(config.servers[0].mode, ELK_MODE_TCP);
 		ASSERT_EQ(config.devices[0]->unit_id, ids[i]);
 	}
 }
@@ -1436,8 +1436,8 @@ TEST(ConfigSerialModesRejectTcpListenOptions)
 
 	for (u32 i = 1; i < ARRAY_COUNT(SERVER_MODES); i++)
 	{
-		if (SERVER_MODES[i].mode == MOGBUS_MODE_RTU_TCP ||
-		    SERVER_MODES[i].mode == MOGBUS_MODE_ASCII_TCP)
+		if (SERVER_MODES[i].mode == ELK_MODE_RTU_TCP ||
+		    SERVER_MODES[i].mode == ELK_MODE_ASCII_TCP)
 			continue;
 		for (u32 j = 0; j < ARRAY_COUNT(options); j++)
 		{
@@ -1469,7 +1469,7 @@ TEST(ConfigAsciiModeAcceptsLineSettings)
 TEST(ConfigAsciiTcpAcceptsListenOptions)
 {
 	config_t	config = load_ok("(server (mode ascii-tcp))" DEV);
-	ASSERT_EQ(config.servers[0].mode, MOGBUS_MODE_ASCII_TCP);
+	ASSERT_EQ(config.servers[0].mode, ELK_MODE_ASCII_TCP);
 	ASSERT_EQ(config.servers[0].port, SERVER_DEFAULT_PORT);
 	ASSERT_EQ(config.servers[0].bind_address, "127.0.0.1");
 
@@ -2238,14 +2238,14 @@ TEST(ConfigDatagramModes)
 {
 	static const struct {
 		const char*	name;
-		mogbus_mode_t	mode;
+		elk_mode_t	mode;
 		u32		first_unit;
 		u32		last_unit;
 		const char*	extra_option;	/* accepted only by rtu-udp */
 	} modes[] = {
-		{ "udp",       MOGBUS_MODE_UDP,       0, 255, "" },
-		{ "ascii-udp", MOGBUS_MODE_ASCII_UDP, 1, 247, "" },
-		{ "rtu-udp",   MOGBUS_MODE_RTU_UDP,   1, 247, " (broadcast-execute on)" },
+		{ "udp",       ELK_MODE_UDP,       0, 255, "" },
+		{ "ascii-udp", ELK_MODE_ASCII_UDP, 1, 247, "" },
+		{ "rtu-udp",   ELK_MODE_RTU_UDP,   1, 247, " (broadcast-execute on)" },
 	};
 	static const struct cfg_case common[] = {
 		{ "(server (mode @) (idle-timeout-ms 100))" DEV, "is not valid in @ mode" },
@@ -2290,7 +2290,7 @@ TEST(ConfigDatagramModes)
 
 	for (u32 m = 0; m < ARRAY_COUNT(modes); m++)
 	{
-		bool		udp = modes[m].mode == MOGBUS_MODE_UDP;
+		bool		udp = modes[m].mode == ELK_MODE_UDP;
 		config_t	config;
 
 		snprintf(text, sizeof(text), "(server (mode %s))" DEV, modes[m].name);
@@ -2311,7 +2311,7 @@ TEST(ConfigDatagramModes)
 		ASSERT_EQ(config.servers[0].broadcast_execute, (modes[m].extra_option[0] != '\0'));
 
 		run_mode_cases(modes[m].name, common, ARRAY_COUNT(common));
-		if (modes[m].mode != MOGBUS_MODE_RTU_UDP)
+		if (modes[m].mode != ELK_MODE_RTU_UDP)
 			run_mode_cases(modes[m].name, no_broadcast, ARRAY_COUNT(no_broadcast));
 		if (udp)
 			run_mode_cases(modes[m].name, udp_checksum, ARRAY_COUNT(udp_checksum));
@@ -2364,9 +2364,9 @@ TEST(ConfigHttpUiAndAllowedHosts)
 	ASSERT_EQ(config.servers[0].http_ui && config.servers[0].http_control);	/* the UI needs the control API */
 	config = load_ok("(server (http (ui off) (control off)))" DEV);
 	ASSERT_EQ(!config.servers[0].http_ui && !config.servers[0].http_control);
-	config = load_ok("(server (http (allowed-host \"sim.lab\") (allowed-host \"mogbus-1\")))"
+	config = load_ok("(server (http (allowed-host \"sim.lab\") (allowed-host \"elk-1\")))"
 		     " (device (unit-id 1) (holding 0))");
-	ASSERT_EQ(config.servers[0].http_allowed_hosts, "sim.lab,mogbus-1");
+	ASSERT_EQ(config.servers[0].http_allowed_hosts, "sim.lab,elk-1");
 	config = load_ok("(server (http (allowed-host \"a\") (allowed-host \"b\") (allowed-host \"c\")"
 		     " (allowed-host \"d\") (allowed-host \"e\") (allowed-host \"f\") (allowed-host \"g\")"
 		     " (allowed-host \"h\")))" DEV);
@@ -2434,7 +2434,7 @@ TEST(ConfigUserDefinedFunctionCodeErrors)
 {
 	static const struct cfg_case cases[] = {
 		{ "(device (unit-id 1) (holding 0) (function-code 3 (echo)))",
-		  "function code 3 (0x03) is implemented by mogbus and cannot be redefined" },
+		  "function code 3 (0x03) is implemented by elk and cannot be redefined" },
 		{ "(device (unit-id 1) (holding 0) (function-code 128 (echo)))", "CODE 1-127" },
 		{ "(device (unit-id 1) (holding 0) (function-code #x41))", "needs at least one" },
 		{ "(device (unit-id 1) (holding 0) (function-code #x41 (reply \"1\")))",
@@ -2939,8 +2939,8 @@ TEST(ConfigServersListsAndDefaults)
 	/* Several servers keep their own settings, in file order. */
 	c = load_ok(S("x", "(mode udp) (port 1701) (seed 3)") S("y", "(port 1702) (idle-timeout-ms 500)")
 		    D(1, "(servers \"x\" \"y\")"));
-	ASSERT_EQ(c.server_count == 2 && c.servers[0].mode == MOGBUS_MODE_UDP && c.servers[0].port == 1701 &&
-		  c.servers[1].mode == MOGBUS_MODE_TCP && c.servers[1].idle_timeout_ms == 500);
+	ASSERT_EQ(c.server_count == 2 && c.servers[0].mode == ELK_MODE_UDP && c.servers[0].port == 1701 &&
+		  c.servers[1].mode == ELK_MODE_TCP && c.servers[1].idle_timeout_ms == 500);
 	ASSERT_EQ(device_serves(c.devices[0], "x") && device_serves(c.devices[0], "y") && !device_serves(c.devices[0], "z"));
 
 	/* A device is seeded by the first server (in file order) that serves it. */

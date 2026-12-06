@@ -3,11 +3,11 @@
 > **Summary:** Make the station move like a plant: the tank fills, the pump runs in auto or manual mode, the alarms follow the level and the motor current follows the pump, described in the config or computed by your own program.
 
 So far every value is fixed. The *process* behind the tables (water in, water out, a motor drawing
-current) is yours to model. All three routes can describe it and let mogbus compute it, at the moment a
+current) is yours to model. All three routes can describe it and let elk compute it, at the moment a
 request arrives; nothing runs between requests:
 
 - **Scheme / Bash**: the config file holds the behaviours of the points (sine, lag, noise, clock) and two *machines*, small state machines that own some points.
-- **C**: the program adds the same behaviours as points ([`mogbus_point_t`](../library/library-device.md#behaviours)), and what the machines do is plain C in its server loop: it reads what clients wrote and publishes the measurements with `set_value`.
+- **C**: the program adds the same behaviours as points ([`elk_point_t`](../library/library-device.md#behaviours)), and what the machines do is plain C in its server loop: it reads what clients wrote and publishes the measurements with `set_value`.
 - **Python**: the same, with `add_point(sine=..., lag=..., noise=...)` and a loop of the script.
 
 Machines are how a config holds logic without code. A program already has code, so it plays the plant
@@ -101,72 +101,72 @@ and Python programs below build the same device in code and run the same process
 /* simulate.c - build the pump station with live values and a process behind them, and serve it. */
 #include <stdbool.h>
 #include <stdio.h>
-#include "mogbus.h"
+#include "elk.h"
 
 int
 main(void)
 {
-	mogbus_t* ctx = NULL;
-	mogbus_device_t* dev = NULL;
-	mogbus_server_t* server = NULL;
+	elk_t* ctx = NULL;
+	elk_device_t* dev = NULL;
+	elk_server_t* server = NULL;
 
-	if (mogbus_create(&ctx) != MOGBUS_OK)
+	if (elk_create(&ctx) != ELK_OK)
 	{
-		fprintf(stderr, "error: %s\n", mogbus_last_error(NULL));
+		fprintf(stderr, "error: %s\n", elk_last_error(NULL));
 		return 1;
 	}
-	if (mogbus_add_device(ctx, 1, "Pump station", &dev) != MOGBUS_OK)
+	if (elk_add_device(ctx, 1, "Pump station", &dev) != ELK_OK)
 	{
-		fprintf(stderr, "error: %s\n", mogbus_last_error(ctx));
+		fprintf(stderr, "error: %s\n", elk_last_error(ctx));
 		return 1;
 	}
 
-	mogbus_point_t points[] = {
+	elk_point_t points[] = {
 		/* As in step 1: the points a client writes, and the ones the program drives. */
-		{ .space = MOGBUS_HOLDING, .address = 0, .type = MOGBUS_TYPE_F32, .value = 2.5 },  /* setpoint, m */
-		{ .space = MOGBUS_HOLDING, .address = 2, .type = MOGBUS_TYPE_U16, .value = 1 },    /* mode */
-		{ .space = MOGBUS_HOLDING, .address = 10, .type = MOGBUS_TYPE_STRING, .length = 8,
+		{ .space = ELK_HOLDING, .address = 0, .type = ELK_TYPE_F32, .value = 2.5 },  /* setpoint, m */
+		{ .space = ELK_HOLDING, .address = 2, .type = ELK_TYPE_U16, .value = 1 },    /* mode */
+		{ .space = ELK_HOLDING, .address = 10, .type = ELK_TYPE_STRING, .length = 8,
 		  .text = "NORTH-01", .read_only = true },                                         /* site name */
-		{ .space = MOGBUS_COIL, .address = 0, .type = MOGBUS_TYPE_BOOL },                  /* run command */
-		{ .space = MOGBUS_DISCRETE, .address = 0, .type = MOGBUS_TYPE_BOOL },              /* high alarm */
-		{ .space = MOGBUS_DISCRETE, .address = 1, .type = MOGBUS_TYPE_BOOL },              /* low alarm */
-		{ .space = MOGBUS_DISCRETE, .address = 2, .type = MOGBUS_TYPE_BOOL },              /* pump running */
-		{ .space = MOGBUS_INPUT, .address = 0, .type = MOGBUS_TYPE_F32, .value = 2.5 },    /* level, m */
-		{ .space = MOGBUS_INPUT, .address = 10, .type = MOGBUS_TYPE_U32, .value = 0 },     /* run seconds */
+		{ .space = ELK_COIL, .address = 0, .type = ELK_TYPE_BOOL },                  /* run command */
+		{ .space = ELK_DISCRETE, .address = 0, .type = ELK_TYPE_BOOL },              /* high alarm */
+		{ .space = ELK_DISCRETE, .address = 1, .type = ELK_TYPE_BOOL },              /* low alarm */
+		{ .space = ELK_DISCRETE, .address = 2, .type = ELK_TYPE_BOOL },              /* pump running */
+		{ .space = ELK_INPUT, .address = 0, .type = ELK_TYPE_F32, .value = 2.5 },    /* level, m */
+		{ .space = ELK_INPUT, .address = 10, .type = ELK_TYPE_U32, .value = 0 },     /* run seconds */
 
 		/* Outflow in m3/h: 40 plus or minus 6 over a two-minute period, with some gaussian noise. */
-		{ .space = MOGBUS_INPUT, .address = 2, .type = MOGBUS_TYPE_F32, .kind = MOGBUS_POINT_SINE,
+		{ .space = ELK_INPUT, .address = 2, .type = ELK_TYPE_F32, .kind = ELK_POINT_SINE,
 		  .sine = { .offset = 40, .amplitude = 6, .period_ms = 120000 },
 		  .noise = { .amplitude = 0.8, .every_ms = 500, .gaussian = true } },
 
 		/* Motor current in tenths of an ampere: heads for 12.0 A (120) while "pump running" is on
 		 * and back to 0 when it is off, closing 63% of the gap every 1.5 seconds. */
-		{ .space = MOGBUS_INPUT, .address = 4, .type = MOGBUS_TYPE_U16, .kind = MOGBUS_POINT_LAG,
-		  .lag = { .target_is_point = true, .target_space = MOGBUS_DISCRETE, .target_address = 2,
+		{ .space = ELK_INPUT, .address = 4, .type = ELK_TYPE_U16, .kind = ELK_POINT_LAG,
+		  .lag = { .target_is_point = true, .target_space = ELK_DISCRETE, .target_address = 2,
 			   .tau_ms = 1500, .gain = 120 },
 		  .noise = { .amplitude = 2, .every_ms = 250 } },
 
 		/* Wall clock, seconds since 1970. */
-		{ .space = MOGBUS_INPUT, .address = 20, .type = MOGBUS_TYPE_U32, .kind = MOGBUS_POINT_CLOCK,
-		  .clock_field = MOGBUS_CLOCK_UNIX },
+		{ .space = ELK_INPUT, .address = 20, .type = ELK_TYPE_U32, .kind = ELK_POINT_CLOCK,
+		  .clock_field = ELK_CLOCK_UNIX },
 	};
 
 	for (size_t i = 0; i < sizeof points / sizeof points[0]; i++)
 	{
-		if (mogbus_device_add_point(dev, &points[i]) != MOGBUS_OK)
+		if (elk_device_add_point(dev, &points[i]) != ELK_OK)
 		{
-			fprintf(stderr, "error: %s\n", mogbus_last_error(ctx));
+			fprintf(stderr, "error: %s\n", elk_last_error(ctx));
 			return 1;
 		}
 	}
 
 	/* seed 7 makes the random parts repeat on every run. */
-	mogbus_server_options_t options = mogbus_server_options_defaults();
+	elk_server_options_t options = elk_server_options_defaults();
 
 	options.seed = 7;
-	if (mogbus_server_create(ctx, &options, &server) != MOGBUS_OK)
+	if (elk_server_create(ctx, &options, &server) != ELK_OK)
 	{
-		fprintf(stderr, "error: %s\n", mogbus_last_error(ctx));
+		fprintf(stderr, "error: %s\n", elk_last_error(ctx));
 		return 1;
 	}
 
@@ -174,12 +174,12 @@ main(void)
 	double level = 2.5;      /* tank level in metres */
 	bool pump = false;       /* the pump machine: true in its "running" state */
 	double run_seconds = 0;  /* its variable `seconds` */
-	uint64_t last_ms = mogbus_now_ms();
+	uint64_t last_ms = elk_now_ms();
 
-	while (mogbus_server_step(server, 100) == MOGBUS_STEP_CONTINUE)
+	while (elk_server_step(server, 100) == ELK_STEP_CONTINUE)
 	{
 		/* Seconds since the previous pass of this loop: the (elapsed-ms) of the machines. */
-		uint64_t now_ms = mogbus_now_ms();
+		uint64_t now_ms = elk_now_ms();
 		double seconds = (double)(now_ms - last_ms) / 1000.0;
 
 		last_ms = now_ms;
@@ -191,9 +191,9 @@ main(void)
 		double mode = 0;
 		double run_command = 0;
 
-		mogbus_device_get_value(dev, MOGBUS_HOLDING, 0, &setpoint);
-		mogbus_device_get_value(dev, MOGBUS_HOLDING, 2, &mode);
-		mogbus_device_get_value(dev, MOGBUS_COIL, 0, &run_command);
+		elk_device_get_value(dev, ELK_HOLDING, 0, &setpoint);
+		elk_device_get_value(dev, ELK_HOLDING, 2, &mode);
+		elk_device_get_value(dev, ELK_COIL, 0, &run_command);
 
 		/* The on-tick of each state: the tank gains 2 cm per second while the pump is stopped
 		 * and loses 4 cm per second while it runs. */
@@ -220,14 +220,14 @@ main(void)
 			pump = false;
 
 		/* Publish what the machines set. Clients can read these points but not write them. */
-		mogbus_device_set_value(dev, MOGBUS_INPUT, 0, level);          /* level, m */
-		mogbus_device_set_value(dev, MOGBUS_INPUT, 10, run_seconds);   /* run time, s */
-		mogbus_device_set_value(dev, MOGBUS_DISCRETE, 2, pump);        /* pump running */
-		mogbus_device_set_value(dev, MOGBUS_DISCRETE, 0, level > 4);   /* the alarms machine: high */
-		mogbus_device_set_value(dev, MOGBUS_DISCRETE, 1, level < 1);   /* and low */
+		elk_device_set_value(dev, ELK_INPUT, 0, level);          /* level, m */
+		elk_device_set_value(dev, ELK_INPUT, 10, run_seconds);   /* run time, s */
+		elk_device_set_value(dev, ELK_DISCRETE, 2, pump);        /* pump running */
+		elk_device_set_value(dev, ELK_DISCRETE, 0, level > 4);   /* the alarms machine: high */
+		elk_device_set_value(dev, ELK_DISCRETE, 1, level < 1);   /* and low */
 	}
 
-	mogbus_destroy(ctx);
+	elk_destroy(ctx);
 	return 0;
 }
 ```
@@ -235,9 +235,9 @@ main(void)
 ```python
 # simulate.py - build the pump station with live values and a process behind them, and serve it.
 import time
-import mogbus
+import elk
 
-with mogbus.Context() as ctx:
+with elk.Context() as ctx:
     dev = ctx.add_device(1, "Pump station")
 
     # As in step 1: the points a client writes, and the ones the script drives.
@@ -252,12 +252,12 @@ with mogbus.Context() as ctx:
     dev.add_point("input", 10, "u32", 0)      # pump run time in seconds
 
     # Outflow in m3/h: 40 plus or minus 6 over a two-minute period, with some gaussian noise.
-    dev.add_point("input", 2, "f32", sine=mogbus.Sine(40, 6, 120000),
-                  noise=mogbus.Noise(0.8, every_ms=500, distribution="gaussian"))
+    dev.add_point("input", 2, "f32", sine=elk.Sine(40, 6, 120000),
+                  noise=elk.Noise(0.8, every_ms=500, distribution="gaussian"))
     # Motor current in tenths of an ampere: heads for 12.0 A (120) while "pump running" is on
     # and back to 0 when it is off, closing 63% of the gap every 1.5 seconds.
-    dev.add_point("input", 4, "u16", lag=mogbus.Lag(("discrete", 2), 1500, gain=120),
-                  noise=mogbus.Noise(2, every_ms=250))
+    dev.add_point("input", 4, "u16", lag=elk.Lag(("discrete", 2), 1500, gain=120),
+                  noise=elk.Noise(2, every_ms=250))
     # Wall clock, seconds since 1970.
     dev.add_point("input", 20, "u32", clock="unix")
 
@@ -270,7 +270,7 @@ with mogbus.Context() as ctx:
 
     try:
         # seed 7 makes the random parts repeat on every run.
-        with ctx.serve(mogbus.ServerOptions(port=1502, seed=7)).start():  # serves on a background thread
+        with ctx.serve(elk.ServerOptions(port=1502, seed=7)).start():  # serves on a background thread
             while True:
                 time.sleep(0.1)
                 now = time.monotonic()
@@ -316,10 +316,10 @@ with mogbus.Context() as ctx:
 ```
 
 - **Scheme / Bash.** `sine` and `noise` make the outflow wander around 40 m3/h, and `lag` makes the motor current follow the "pump running" bit like a real motor ([`sine`](../config/behaviours/sine.md), [`noise`](../config/behaviours/noise.md), [`lag`](../config/behaviours/lag.md), [`clock`](../config/behaviours/clock.md)). `(seed 7)` makes the random parts repeat on every run ([`seed`](../config/server/seed.md)). The `pump` machine is the control logic: its `transition` lines read the mode, the setpoint and the coil that a client can write, and `elapsed-ms` is the time since the machine last ran, so the result does not depend on how often a client polls. See [machines](../config/machines/index.md) and [expressions](../config/machines/expressions.md).
-- **C.** The behaviours are fields of the point: `.kind = MOGBUS_POINT_SINE` with `.sine`, `.kind = MOGBUS_POINT_LAG` with `.lag` (here following the discrete input 2, the "pump running" bit), and `.noise`, which also works on a static, ramp or lag point. A lag with no `gain` set has gain 1; here `.gain = 120` turns the bit into tenths of an ampere. `options.seed` is the `(seed 7)` of the config. The machines become the loop around @ref mogbus_server_step "mogbus_server_step()": the program keeps their state in its own variables, reads what a client may have written with @ref mogbus_device_get_value "mogbus_device_get_value()", and publishes what the machines would set with @ref mogbus_device_set_value "mogbus_device_set_value()". Both take the table and the first address of the point.
-- **Python.** The same, with the `Sine`, `Lag` and `Noise` classes (dicts work too), \ref mogbus::core::Device::get_value "Device.get_value()" and \ref mogbus::core::Device::set_value "Device.set_value()". The server runs on its own thread, and the loop of the script is the plant. `Ctrl-C` ends the script.
+- **C.** The behaviours are fields of the point: `.kind = ELK_POINT_SINE` with `.sine`, `.kind = ELK_POINT_LAG` with `.lag` (here following the discrete input 2, the "pump running" bit), and `.noise`, which also works on a static, ramp or lag point. A lag with no `gain` set has gain 1; here `.gain = 120` turns the bit into tenths of an ampere. `options.seed` is the `(seed 7)` of the config. The machines become the loop around @ref elk_server_step "elk_server_step()": the program keeps their state in its own variables, reads what a client may have written with @ref elk_device_get_value "elk_device_get_value()", and publishes what the machines would set with @ref elk_device_set_value "elk_device_set_value()". Both take the table and the first address of the point.
+- **Python.** The same, with the `Sine`, `Lag` and `Noise` classes (dicts work too), \ref elk::core::Device::get_value "Device.get_value()" and \ref elk::core::Device::set_value "Device.set_value()". The server runs on its own thread, and the loop of the script is the plant. `Ctrl-C` ends the script.
 
-If you load `pump-station.scm` with `mogbus_load_config()` / `Context.load_config()` in a C or Python
+If you load `pump-station.scm` with `elk_load_config()` / `Context.load_config()` in a C or Python
 program instead, you get the same station from the file, machines included: use whichever you prefer.
 The loop works the same on a device loaded from a file without machines, such as `station.scm` of step 1.
 A machine runs at the moment a request arrives; a program that wants exactly that does its computing in
@@ -327,7 +327,7 @@ an [access hook](../library/library-device.md#machines-and-actions-in-code) inst
 
 ## Watch it run
 
-Start the server of your route: `./mogbus pump-station.scm`, `./simulate` (build `simulate.c` as in the
+Start the server of your route: `./elk pump-station.scm`, `./simulate` (build `simulate.c` as in the
 [start page](tutorial-start.md#before-you-start)) or `PYTHONPATH=python python3 simulate.py`. Then watch
 the tank level from a second terminal. `--watch 1` repeats the read every second:
 
@@ -401,8 +401,8 @@ to change a value from the host:
 | Afterwards a client write to the point | refused with exception 02 | allowed as before |
 | A ramp | stops | becomes static |
 
-Use `set_value` (@ref mogbus_device_set_value "mogbus_device_set_value()", \ref mogbus::core::Device::set_value "Device.set_value()") for what a sensor would
-measure, and `write` (@ref mogbus_device_write "mogbus_device_write()", \ref mogbus::core::Device::write "Device.write()") when the host should act like a client. Details: [the host
+Use `set_value` (@ref elk_device_set_value "elk_device_set_value()", \ref elk::core::Device::set_value "Device.set_value()") for what a sensor would
+measure, and `write` (@ref elk_device_write "elk_device_write()", \ref elk::core::Device::write "Device.write()") when the host should act like a client. Details: [the host
 side in C](../library/library-simulate.md) and [in Python](../python/python-simulate.md).
 
 A config can also run statements when a client reads or writes a point, for example a counter that

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Build the mogbus documentation site from Doxygen's XML.
+"""Build the elk documentation site from Doxygen's XML.
 
-Input:  website/docs/xml (Doxygen XML), docs/site.json (navigation manifest), include/mogbus.h
+Input:  website/docs/xml (Doxygen XML), docs/site.json (navigation manifest), include/elk.h
 Output: website/docs/*.html plus assets/ (stylesheet, scripts, search index, page graph, images)
 
 Standard library only and deterministic: no timestamps, everything sorted by the manifest
@@ -925,7 +925,7 @@ class Api:
             name = md.findtext('name')
             line = int(md.find('location').get('line'))
             if kind == 'define':
-                if name == 'MOGBUS_API':
+                if name == 'ELK_API':
                     continue
                 els.append(dict(kind='define', name=name, line=line, el=md, id=md.get('id')))
             elif kind == 'function':
@@ -1162,7 +1162,7 @@ def render_api(site, rd, page):
             e = api.fcd.find(tag)
             for c in (e if e is not None else []):
                 items.extend(rd.items(c) if c.tag == 'para' else rd.block(c))
-        page.summary = api.brief(api.fcd) or 'Public C API of the mogbus library.'
+        page.summary = api.brief(api.fcd) or 'Public C API of the elk library.'
         body = rd.group(items)
         for gname, gslug, ds in api.groups:
             body += '<h2 id="%s">%s</h2>' % (esc(gslug), esc(gname))
@@ -1434,7 +1434,7 @@ class PyApi:
     def render_overview(self, rd, page):
         fcd = self.fcd
         b = fcd.find('briefdescription')
-        page.summary = plain(b).strip() if b is not None else 'Python API of mogbus.'
+        page.summary = plain(b).strip() if b is not None else 'Python API of elk.'
         parts = []
         pend = []
 
@@ -1666,14 +1666,14 @@ TEMPLATE = """<!doctype html>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{title}</title>
 <meta name="description" content="{desc}">
-<script>try{{var t=localStorage.getItem('mogbus-theme');if(t)document.documentElement.setAttribute('data-theme',t)}}catch(e){{}}</script>
-<link rel="icon" href="{root}assets/mogbus-logo.svg" type="image/svg+xml">
+<script>try{{var t=localStorage.getItem('elk-theme');if(t)document.documentElement.setAttribute('data-theme',t)}}catch(e){{}}</script>
+<link rel="icon" href="{root}assets/elk-logo.svg" type="image/svg+xml">
 <link rel="stylesheet" href="{root}assets/style.css">
 </head>
 <body class="kind-{kind}" data-root="{root}">
 <header class="topbar">
 <button class="menu-btn" type="button" aria-label="Menu" aria-expanded="false" aria-controls="sidenav"><span></span></button>
-<a class="brand" href="{root}index.html"><img src="{root}assets/mogbus-logo.svg" alt="" width="28" height="28"><span>mogbus</span><span class="brand-sub">docs</span></a>
+<a class="brand" href="{root}index.html"><img src="{root}assets/elk-logo.svg" alt="" width="28" height="28"><span>elk</span><span class="brand-sub">docs</span></a>
 <div class="search" role="search"><input type="search" id="q" placeholder="Search the docs" aria-label="Search the docs" autocomplete="off" spellcheck="false"><kbd class="slash">/</kbd><ul id="results" class="results" hidden></ul></div>
 <button class="theme-btn" type="button" aria-label="Toggle light and dark theme"></button>
 </header>
@@ -1746,7 +1746,7 @@ def write_page(site, page, order):
         # TOC and graph sit right after the title so they share the grid's right column
         body = '<aside class="side" aria-label="Page outline and graph">%s%s</aside>' % (toc_html(page), graph) + body
     html_ = TEMPLATE.format(
-        title=esc(('%s · mogbus' % page.title) if page.kind != 'home' else 'mogbus documentation'),
+        title=esc(('%s · elk' % page.title) if page.kind != 'home' else 'elk documentation'),
         desc=esc(page.summary[:200]), root=root, kind=page.kind, nav=nav_html(site, page),
         cls=cls, crumbs=crumbs_for(site, page),
         h1=page.title_html or esc(page.title), body=body, pager=pager, side=side)
@@ -1852,9 +1852,9 @@ def main():
         idx = search_index(site)
         data = json.dumps(idx, sort_keys=True, separators=(',', ':'), ensure_ascii=False)
         (site.out / 'assets' / 'search-index.json').write_text(data)
-        (site.out / 'assets' / 'search-index.js').write_text('window.MOGBUS_INDEX=%s;\n' % data)
+        (site.out / 'assets' / 'search-index.js').write_text('window.ELK_INDEX=%s;\n' % data)
         data = json.dumps(page_graph(site), separators=(',', ':'), ensure_ascii=False)
-        (site.out / 'assets' / 'graph-index.js').write_text('window.MOGBUS_GRAPH=%s;\n' % data)
+        (site.out / 'assets' / 'graph-index.js').write_text('window.ELK_GRAPH=%s;\n' % data)
         if site.errors:
             raise Fail()
     except Fail:

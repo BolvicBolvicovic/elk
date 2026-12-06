@@ -108,7 +108,7 @@ const plot = (function (dom, codec, session) {
     /* Not live: the time under the anchor (fraction f of the plot width) stays put; live: the right edge stays at now. */
     win = j;
     if (!live) { viewEnd = tA + WINDOWS[win] * (1 - f); clampView(); }
-    try { localStorage.setItem("mogbus.window", String(WINDOWS[win])); } catch (e) { /* storage unavailable */ }
+    try { localStorage.setItem("elk.window", String(WINDOWS[win])); } catch (e) { /* storage unavailable */ }
     $("winlabel").textContent = "window " + fmtSpan(WINDOWS[win]);
     $("zoomin").disabled = win === 0;
     $("zoomout").disabled = win === WINDOWS.length - 1;
@@ -317,7 +317,7 @@ const plot = (function (dom, codec, session) {
   function init(h) {
     var saved = null, wheelAt = 0, plotEl = $("plot");
     hooks = h;
-    try { saved = Number(localStorage.getItem("mogbus.window")); } catch (e) { saved = null; }
+    try { saved = Number(localStorage.getItem("elk.window")); } catch (e) { saved = null; }
     if (WINDOWS.indexOf(saved) >= 0) { win = WINDOWS.indexOf(saved); }
     $("zoomin").addEventListener("click", function () { setWindow(win - 1, 0.5); });
     $("zoomout").addEventListener("click", function () { setWindow(win + 1, 0.5); });

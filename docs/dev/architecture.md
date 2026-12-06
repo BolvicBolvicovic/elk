@@ -21,12 +21,12 @@
 ```
 
 0. `main` turns each loaded `(server ...)` into a `server_options_t` (`server_config`), creates one
-   `mogbus_server_t` per section and runs them all with `mogbus_run` (one `os_wait` over the fds of every
-   live server, `mogbus_step`); each `server` picks the transport below; a host can build the options
+   `elk_server_t` per section and runs them all with `elk_run` (one `os_wait` over the fds of every
+   live server, `elk_step`); each `server` picks the transport below; a host can build the options
    itself and skip `config`. A server `id` (`(id "NAME")`) names a server; a device lists its servers
    with `(servers ...)` (`device_t.servers`, `device_serves()`), and a server serves only those devices.
-   Unit ids are unique per server, which the config loader, `mogbus_device_add_server` and
-   `mogbus_server_create` check.
+   Unit ids are unique per server, which the config loader, `elk_device_add_server` and
+   `elk_server_create` check.
 1. At start-up, `config` reads the Scheme file with s7, **without evaluating it**, and builds
    `device_t` objects (data tables plus a list of points).
 2. `net/tcp_server` (Modbus TCP MBAP, optionally TLS-wrapped via `net/net_tls`), `net/rtu_server` (RTU CRC-framed byte stream),
@@ -58,8 +58,8 @@
 ## Project layout
 
 ```
-include/        mogbus.h, the public C API of the library
-examples/       embed_tcp.c (a host program using only mogbus.h), tutorial/ (pump_station.c, the C tutorial program), python/ (embed.py and a pytest example), interop/ (pymodbus interoperability check)
+include/        elk.h, the public C API of the library
+examples/       embed_tcp.c (a host program using only elk.h), tutorial/ (pump_station.c, the C tutorial program), python/ (embed.py and a pytest example), interop/ (pymodbus interoperability check)
 src/            the program, one folder per module (headers next to their .c files)
   build_config.h  WITH_TLS and WITH_CONFIG compile-time fallbacks shared by sources and tests
   config/       reads the config file, checks it, builds devices
@@ -90,21 +90,21 @@ vlib/           git submodule: the vlib toolchain (arena allocator, test framewo
 | `src/net` | `tcp_server`, `net_tls`/`net_tls_stub`, `net_tcp_pool`, `rtu_server`, `ascii_server`, `ascii_tcp_server`, `rtu_tcp_server`, `udp_server`, `ascii_udp_server`, `rtu_udp_server`, `net_udp`, `rtu_framer`, `net_common` | TCP sockets, optional TLS for MBAP/TCP (OpenSSL wrapper or no-TLS stub), shared TCP accept/idle/wait-table connection pool, RTU byte stream, ASCII byte stream, ASCII-over-TCP, RTU-over-TCP, shared RTU rx/framing, `poll` loops, delayed sending, shared dispatch/helpers |
 | `src/webui` | `webui`, `index.html`, `style.css`, `logo.html`, `js/*.js` | the web page served on `/` of the HTTP endpoint (a vanilla-JS client of `/api/`): the markup in `index.html`, the stylesheet and one file per JavaScript module, merged and minified by `tools/webui_bundle.sh` and turned into a C array by a Makefile rule (`sh`, `awk` and `od`, no other tools) in the gitignored `page_data.h` (see [Web UI sources](webui.md)); knows nothing of the other modules |
 | `src/config` | `form`, `config_device`, `config_machine`, `config_fault`, `config` | s7 reading, option checking, error messages |
-| `src/server` | `server` (with the transport enum `mogbus_mode_t` and the limits and option defaults), `server_config` | transport-independent facade: `server_options_t`/`server_t` (`init/step/stop/close/serve/run`), PTY/serial open and baud auto-detect, TLS validation (`server_check_tls`); `server_config` is the only file that reads `config_t` |
+| `src/server` | `server` (with the transport enum `elk_mode_t` and the limits and option defaults), `server_config` | transport-independent facade: `server_options_t`/`server_t` (`init/step/stop/close/serve/run`), PTY/serial open and baud auto-detect, TLS validation (`server_check_tls`); `server_config` is the only file that reads `config_t` |
 | `src/view` | `view` | the live register view of a context (`show_registers_ms`): a terminal table redrawn in place (ANSI sequences, size from `os_console_terminal`, log lines kept in a pane below it through a log sink) or snapshot-then-changes text/JSON lines; renders into a buffer so tests can use a fake terminal size; knows only `device`, `util` and `os` |
-| `src/decode` | `decode` | the frame decoder behind `mogbus --decode`, `mogbus_decode_frame()` and Python `decode_frame()`: writes the ADU (MBAP, RTU, ASCII) and PDU fields of every supported function code as text or JSON into a caller buffer, with no allocation and no context. One walk feeds a small writer for both formats; framing is detected from the bytes (protocol id and length, CRC, `:` and LRC), the direction by decoding the PDU both ways with the output muted and comparing the structural problems and the refused values each reading finds; knows only the `modbus` codecs, `util` and `os` |
+| `src/decode` | `decode` | the frame decoder behind `elk --decode`, `elk_decode_frame()` and Python `decode_frame()`: writes the ADU (MBAP, RTU, ASCII) and PDU fields of every supported function code as text or JSON into a caller buffer, with no allocation and no context. One walk feeds a small writer for both formats; framing is detected from the bytes (protocol id and length, CRC, `:` and LRC), the direction by decoding the PDU both ways with the output muted and comparing the structural problems and the refused values each reading finds; knows only the `modbus` codecs, `util` and `os` |
 | `src/client` | `client` | the Modbus client (master): one request/reply exchange, stepwise (`client_begin`/`client_step`/`client_wait_entry`, never blocking) or blocking (`client_request()` is the same state machine driven by a wait), over TCP (optionally TLS through `net_tls`), UDP or a serial line in every framing (MBAP, RTU, ASCII), lazy connect (names are resolved with `os_resolve` at connect time, the first address that connects wins), reconnect after an error, deadlines, byte timeouts and timeout retries; owns its arena and shares nothing with the servers; knows only the `modbus` codecs, `net/net_tls.h`, `util` and `os` |
-| `src/api` | `mogbus.c`, `remote.c`, `probe.c`, `client_api.c`, `decode_api.c` | the public C API behind `include/mogbus.h` (see [Embedding mogbus in C](../user/library/library-start.md)): context, devices and points, server handles, logging, `client_api.c` (the public client calls: function code encoding and strict reply checks over `src/client`, `mogbus_client_*`, including the follow-up of device identification and the typed calls of FC 07, 08, 0B, 0C, 11, 14, 15, 18 and 2B/0D), `remote.c` (the remotes of a context, see "Remotes" below), `decode_api.c` (`mogbus_decode_frame`, a thin wrapper of `src/decode` that needs no context and no lock), and `mogbus_probe` (the `--health` client: one FC 08 echo over any network transport, built on the `modbus` codecs; a TLS server without required client certificates is probed through a `client_t`); the top layer, nothing includes it; public enums mirror the internal ones, checked with `_Static_assert` |
-| `src/main.c` | | command line, `--check` (quiet by default, `=verbose` prints the summary), printing the PTY slave name; a pure client of `mogbus.h` (it includes nothing else) and linked against the static library, so the binary and an embedding host share one wiring path |
+| `src/api` | `elk.c`, `remote.c`, `probe.c`, `client_api.c`, `decode_api.c` | the public C API behind `include/elk.h` (see [Embedding elk in C](../user/library/library-start.md)): context, devices and points, server handles, logging, `client_api.c` (the public client calls: function code encoding and strict reply checks over `src/client`, `elk_client_*`, including the follow-up of device identification and the typed calls of FC 07, 08, 0B, 0C, 11, 14, 15, 18 and 2B/0D), `remote.c` (the remotes of a context, see "Remotes" below), `decode_api.c` (`elk_decode_frame`, a thin wrapper of `src/decode` that needs no context and no lock), and `elk_probe` (the `--health` client: one FC 08 echo over any network transport, built on the `modbus` codecs; a TLS server without required client certificates is probed through a `client_t`); the top layer, nothing includes it; public enums mirror the internal ones, checked with `_Static_assert` |
+| `src/main.c` | | command line, `--check` (quiet by default, `=verbose` prints the summary), printing the PTY slave name; a pure client of `elk.h` (it includes nothing else) and linked against the static library, so the binary and an embedding host share one wiring path |
 
 Dependencies point one way: `server → net → modbus → device → util → os`, `net → webui` (webui includes only util and os), `config → device → util`, every layer may also use `os`, and `os` includes no other module (only vlib),
-`server_config → server, config`, `view → device, util, os`, `decode → modbus, util, os`, `main → api` (only through `include/mogbus.h`), and `client → modbus, util, os` and `net/net_tls.h` only (no server, no device), and `api → client, server_config, server, view, config, decode, net, modbus, device, util, os` (`net` only for the RTU timing helpers, `modbus` only for the probe's codecs). `config` includes only
-`server/server.h` among the server headers (never `server_config.h`), for the transport enum `mogbus_mode_t` and the array limits and
+`server_config → server, config`, `view → device, util, os`, `decode → modbus, util, os`, `main → api` (only through `include/elk.h`), and `client → modbus, util, os` and `net/net_tls.h` only (no server, no device), and `api → client, server_config, server, view, config, decode, net, modbus, device, util, os` (`net` only for the RTU timing helpers, `modbus` only for the probe's codecs). `config` includes only
+`server/server.h` among the server headers (never `server_config.h`), for the transport enum `elk_mode_t` and the array limits and
 option defaults shared with `api`. `server.h` includes the `net` headers for the per-transport option structs it embeds, so config sees them
 transitively; `tools/check_deps.sh` checks direct includes, and config itself uses nothing from `net`.
 A host that builds `server_options_t` itself can drop `config/` and `server_config.c`: `WITH_CONFIG=0`
-does exactly that (plus s7 and `main.c`); `api` then compiles its config entry points (`mogbus_load_config`,
-`mogbus_load_config_text`, ...) as stubs that fail with `MOGBUS_ERR_UNSUPPORTED`. `tools/check_deps.sh` enforces that only `server_config.{c,h}` includes `config/` and that `main.c` includes only `mogbus.h`.
+does exactly that (plus s7 and `main.c`); `api` then compiles its config entry points (`elk_load_config`,
+`elk_load_config_text`, ...) as stubs that fail with `ELK_ERR_UNSUPPORTED`. `tools/check_deps.sh` enforces that only `server_config.{c,h}` includes `config/` and that `main.c` includes only `elk.h`.
 `net_tls` wraps OpenSSL and keeps its headers out of other modules; `net_tls_ctx_t` is a
 caller-owned struct holding the `SSL_CTX*` plus its own pool of 32 `net_tls_conn_t` sessions
 (handshake/want flags and deadline), so there is no process-global TLS state. In a no-TLS build `net_tls_stub.c`
@@ -165,12 +165,12 @@ Headers sit next to their `.c` files.
   (the config file text, released right after loading). Each server (`tcp_server_t`, `rtu_server_t`, ...,
   including its TLS session pool) is a caller-owned struct: a stack local in `main`, but a host may use
   static or arena storage. It must not move between init and close.
-- A library host gets one arena per `mogbus_t` context (`src/api`) holding devices and server slots; `mogbus_destroy` releases it. The context arena owns every server too (no arena per server): a device can serve several servers, so it must outlive them all.
+- A library host gets one arena per `elk_t` context (`src/api`) holding devices and server slots; `elk_destroy` releases it. The context arena owns every server too (no arena per server): a device can serve several servers, so it must outlive them all.
 - Request handling uses fixed-size stack buffers. Nothing is allocated per request.
 - Exception: the s7 interpreter allocates internally. It exists only while the config is read
   and is freed with `s7_free` (s7 keeps a few hundred bytes of interned strings; that is
   s7's design and harmless for a one-shot read).
-- `ARENA_IMPL` is defined in `src/util/arena_impl.c` only (so `libmogbus` is self-contained). The test runner (`vlib/vtest.c`) defines its own, so the test binary leaves `arena_impl` out.
+- `ARENA_IMPL` is defined in `src/util/arena_impl.c` only (so `libelk` is self-contained). The test runner (`vlib/vtest.c`) defines its own, so the test binary leaves `arena_impl` out.
 
 ## Why s7 reads data instead of running code
 
@@ -188,44 +188,44 @@ no user config form is evaluated, and request handling never touches s7.
 Every transport is a self-contained object with no process-global state, so one process can host
 several servers and drive them from its own loop:
 
-- `X_server_init(&s, &options)` sets up the listener/socket/TLS (`MOGBUS_OK`, or `MOGBUS_ERR_LISTEN` if a TCP listener,
+- `X_server_init(&s, &options)` sets up the listener/socket/TLS (`ELK_OK`, or `ELK_ERR_LISTEN` if a TCP listener,
   a UDP socket or a TLS context could not be created) and `X_server_close(&s)` releases it (idempotent; devices and the
   RTU/ASCII fd stay the caller's).
 - `X_server_step(&s, max_wait_ms)` runs one poll iteration (`-1` = until the server's next deadline,
-  at most 1 s; `0` = nonblocking) and returns `MOGBUS_STEP_CONTINUE`, `MOGBUS_STEP_DONE` (stopped, or the
-  RTU/ASCII peer closed the fd) or `MOGBUS_STEP_ERROR` (RTU/ASCII poll failure).
+  at most 1 s; `0` = nonblocking) and returns `ELK_STEP_CONTINUE`, `ELK_STEP_DONE` (stopped, or the
+  RTU/ASCII peer closed the fd) or `ELK_STEP_ERROR` (RTU/ASCII poll failure).
 - `X_server_stop(&s)` only sets an `os_stop_flag_t` (`volatile sig_atomic_t`), so it is async-signal-safe; the next step
-  returns `MOGBUS_STEP_DONE`. A signal that interrupts `poll()` makes the step return, so a run loop sees
+  returns `ELK_STEP_DONE`. A signal that interrupts `poll()` makes the step return, so a run loop sees
   the flag at once.
 - `X_server_run(&s, &options)` is init + step loop + close for the binary.
 
-`server/server` wraps all eight transport servers behind one `server_t` selected by `mogbus_mode_t`: `server_init`
+`server/server` wraps all eight transport servers behind one `server_t` selected by `elk_mode_t`: `server_init`
 opens the PTY/serial fd for the `*_pty`/`*_device` modes (and auto-detects a real tty's baud),
 `server_pty_name` exposes the PTY slave path, `server_close` also closes fds it opened, and
-`server_serve`/`server_run` are the step loop (`MOGBUS_ERR_IO` only on a poll error). The `*_fd` modes serve an
+`server_serve`/`server_run` are the step loop (`ELK_ERR_IO` only on a poll error). The `*_fd` modes serve an
 fd the host already owns (socketpair, PTY master) and never close it; the config file cannot select them.
 
-The net layer installs no signal handlers. `main.c` calls `mogbus_stop_on_signals(&g_server)`, which
-(through `os_console_on_stop`) handles SIGINT/SIGTERM (no `SA_RESTART`, calling `mogbus_server_stop`,
+The net layer installs no signal handlers. `main.c` calls `elk_stop_on_signals(&g_server)`, which
+(through `os_console_on_stop`) handles SIGINT/SIGTERM (no `SA_RESTART`, calling `elk_server_stop`,
 which only sets a flag, on the running server) and ignores SIGPIPE. Plain socket sends use `MSG_NOSIGNAL`; RTU/ASCII
 byte-stream writes go to PTY/serial fds. TLS sessions (server and client) use a custom OpenSSL BIO over
 `os_socket_send()`/`os_socket_recv()` instead of the stock socket BIO, whose `write()` would raise SIGPIPE.
 
 ### Threading
 
-The public API is thread-safe per context and always on; there is no option. `mogbus_t` embeds one
+The public API is thread-safe per context and always on; there is no option. `elk_t` embeds one
 recursive `os_mutex_t` and every public function that takes a context, device or server locks it for
-its duration (`LOCK()` in `src/api/mogbus.c`, a `cleanup` attribute guard, so every return path
+its duration (`LOCK()` in `src/api/elk.c`, a `cleanup` attribute guard, so every return path
 unlocks). The layers below the API (`server`, `net`, `device`) know nothing about threads except
 two hooks for waiting: `net_poll()` (through `net_obs_t.lock`) and `server_group_step()` (through
 `net_poll_group_t.lock`) unlock around `os_wait()` and lock again afterwards, so a host thread can
-call `mogbus_device_*` while a server is idle, and a request is answered with the lock held. The lock
-is recursive because hooks and callbacks run inside the step and may call `mogbus_device_*`.
-`mogbus_server_run` and `mogbus_run` are loops of locked single steps, which also gives waiting host
+call `elk_device_*` while a server is idle, and a request is answered with the lock held. The lock
+is recursive because hooks and callbacks run inside the step and may call `elk_device_*`.
+`elk_server_run` and `elk_run` are loops of locked single steps, which also gives waiting host
 threads a window between requests. Stopping must stay async-signal-safe, so `server_stop` takes no
 lock: the stop flags (`os_stop_flag_t`) and `net_obs_t.ready` are atomics, and a step waiting in
-`os_wait` notices within its timeout (at most 1 s). Not covered: `mogbus_destroy` and
-`mogbus_server_close` racing other calls, a client used by two threads, and the process-wide log
+`os_wait` notices within its timeout (at most 1 s). Not covered: `elk_destroy` and
+`elk_server_close` racing other calls, a client used by two threads, and the process-wide log
 settings (the log prefix and the machine parser's error text are `_Thread_local`). An always-on lock
 was chosen over an option because an uncontended recursive mutex costs tens of nanoseconds per call
 against the I/O of every request, and an option would add API surface and a mode where a second
@@ -353,7 +353,7 @@ the context arena when declared, each with a client (`client_begin`/`client_step
 handshake, send and receive never block), a fixed queue of 16 requests, one request in flight and
 the counters. Requests are started from the request path (non-blocking connect and send) and driven
 from `net_poll()` through `net_wait_hook_t` on `net_obs_t`: `gather` pumps the remotes and appends the
-sockets in flight and their deadline to the wait table (so `mogbus_poll_fds()` includes them), `ready`
+sockets in flight and their deadline to the wait table (so `elk_poll_fds()` includes them), `ready`
 pumps again after the wait returns, and `remotes` reports the state for `/metrics` and `GET /api/remotes`.
 A reply is delivered by `device_set_point[_host]()` or into the variable on that step, with the
 context lock held. Host names are refused (the resolver would block the servers). The config adds
@@ -405,7 +405,7 @@ faults arrive as flags (`tcp_like`, `mbap`) set by `server_init()`.
   `src/util/mode.c` own theirs). No arrays that only list enum values: loop from 0 to the `COUNT`
   member or use the value in place.
 - No function that only returns a struct field: callers read the field. Allowed only when the
-  struct is forward-declared to the caller (the public `mogbus_*` accessors of opaque handles).
+  struct is forward-declared to the caller (the public `elk_*` accessors of opaque handles).
 - Small `static` functions (a few lines) are `static inline`, in headers too.
 - A string literal used only in a function is pointed at (`const char*`), never copied into a
   buffer: it lives in the program anyway.
@@ -422,24 +422,24 @@ faults arrive as flags (`tcp_like`, `mbap`) set by `server_init()`.
   `os_*_posix.c`, `PLATFORM=win32` selects `os_*_win32.c` (see [Windows build](#windows-build)).
 - No `malloc`/`free` in project code: vlib arenas only, and no allocation per request.
 - One result enum: every fallible internal function (client, servers, transports, decoder, probe)
-  returns the public `mogbus_result_t`, so the API passes codes through without converting them;
-  `src/util/result.c` holds its only name table (`mogbus_result_name()`). A caller switches on the
-  codes it handles and leaves the rest to `default`. `MOGBUS_PENDING` is the stepwise "not finished"
+  returns the public `elk_result_t`, so the API passes codes through without converting them;
+  `src/util/result.c` holds its only name table (`elk_result_name()`). A caller switches on the
+  codes it handles and leaves the rest to `default`. `ELK_PENDING` is the stepwise "not finished"
   of `client_step()`, never returned by a public call. Outcomes that are not failures keep their own
-  enums: `MOGBUS_STEP_*` of a server step, `net_result_t` (what happened to a request, for metrics),
+  enums: `ELK_STEP_*` of a server step, `net_result_t` (what happened to a request, for metrics),
   `net_tls_status_t` (want-read/want-write of a nonblocking session), `expr_failure_t` (why a machine expression stopped, reported as text) and
   `machine_target_status_t` (target lookup while compiling, turned into a config message).
   Helpers with a single failure reason (a listener that cannot open) return `bool` or 0/-1 and
   their caller picks the code.
-- One transport enum: servers, clients, remotes and the config all use `mogbus_mode_t`;
+- One transport enum: servers, clients, remotes and the config all use `elk_mode_t`;
   `src/util/mode.c` is its only table of names (as the config spells them) and traits (`mode_is()`
   with `MODE_TCP`, `MODE_UDP`, `MODE_SERIAL`, `MODE_PTY`, `MODE_FD`, `MODE_MBAP`, `MODE_RTU`,
   `MODE_ASCII`; `MODE_CONFIG` / `MODE_CLIENT` are what a server form / a client or remote accepts).
   The config parses `(mode NAME)` straight to the enum (`form_opt_mode()`).
-- Public handles are the internal structs: `device_t` is `struct mogbus_device_t` and `client_t` is
-  `struct mogbus_client_t` (their tags are the public names), `mogbus_t` and `mogbus_server_t` are
-  defined in `src/api/mogbus.c`, so a handle is used as is, without a cast or an accessor, and
-  `include/mogbus.h` stays opaque. Callbacks between layers take the typed object (`remote_ops_t`
+- Public handles are the internal structs: `device_t` is `struct elk_device_t` and `client_t` is
+  `struct elk_client_t` (their tags are the public names), `elk_t` and `elk_server_t` are
+  defined in `src/api/elk.c`, so a handle is used as is, without a cast or an accessor, and
+  `include/elk.h` stays opaque. Callbacks between layers take the typed object (`remote_ops_t`
   and `net_wait_hook_t` take the `remote_hub_t*`, forward-declared where it is used); `void* user`
   is only for host data of public hooks and for callbacks with several implementers
   (`net_tcp_pool_t`, the log sink).
@@ -447,7 +447,7 @@ faults arrive as flags (`tcp_like`, `mbap`) set by `server_init()`.
 - Doc comments use Doxygen: every source file starts with `/** @file @brief ... */`; a type,
   function or macro gets `/** @brief One sentence. Details. */` above it; members get `/**< ... */`
   after them (or `/** ... */` above); related declarations share a `@name ... @{ ... @}` group.
-  Public functions in `include/mogbus.h` document every `@param` and `@return`; internal ones add
+  Public functions in `include/elk.h` document every `@param` and `@return`; internal ones add
   them only when the brief does not already say it. Comments inside function bodies stay `/* */`.
   `make docs` (CI job `docs`) runs Doxygen with warnings as errors, then
   `tools/check_docs.sh briefs`, which fails for any file, struct, union, enum or opaque or
@@ -456,7 +456,7 @@ faults arrive as flags (`tcp_like`, `mbap`) set by `server_init()`.
   at the top of the file after the includes; the brief sits directly above the `struct x_t {` or
   `enum x_t {` definition (a brief above the typedef would be attached to the typedef, not the
   type). Never use the combined `typedef struct x_t { ... } x_t;` form, also not in
-  `include/mogbus.h`. Anonymous enums keep their brief directly above them; function-pointer
+  `include/elk.h`. Anonymous enums keep their brief directly above them; function-pointer
   typedefs and opaque typedefs keep their own brief above the typedef.
 
 ## Build and tests
@@ -481,18 +481,18 @@ Robustness evidence beyond the unit tests:
 - **Load and stability:** `tools/modbus_probe.py load` runs N concurrent TCP clients for a duration and reports
   throughput, latency percentiles, errors and the server's RSS (start, peak, end); it fails on any
   error or memory growth. CI runs 32 clients for 5 s; run it for hours for a soak test. On a laptop
-  the Python client tops out near 26 000 req/s against one mogbus with flat RSS (about 10 MB).
+  the Python client tops out near 26 000 req/s against one elk with flat RSS (about 10 MB).
 - **Interoperability:** `examples/interop/pymodbus_interop.py` checks every supported FC through
   pymodbus on all six network transports (CI job `interop`).
 
-`make` builds `mogbus`; `make lib` builds `libmogbus.a` and `libmogbus.so` from the same
-objects (compiled `-fPIC -fvisibility=hidden`, so only `MOGBUS_API` symbols are exported), and
+`make` builds `elk`; `make lib` builds `libelk.a` and `libelk.so` from the same
+objects (compiled `-fPIC -fvisibility=hidden`, so only `ELK_API` symbols are exported), and
 `make lib-check` builds `examples/embed_tcp.c` and `examples/tutorial/pump_station.c` against both, runs them and checks the exported symbols.
-`make tests` builds both `mogbus` (used by integration tests)
-and `mogbus-tests`, and `lib-check`, and runs the tests through `tools/run_tests.sh`, which runs each test by
+`make tests` builds both `elk` (used by integration tests)
+and `elk-tests`, and `lib-check`, and runs the tests through `tools/run_tests.sh`, which runs each test by
 name in its own process (a crash or hang stays in one test) and fails if any one fails. `tests/tcp_server.c` and the other `*_server.c` integration files start the real binary on a private
 loopback port and exercise the documented protocol behaviour of each transport (routing, exceptions,
-faults, connection limit, malformed frames and datagrams); override the binary with `MOGBUS_BIN`. Tests run in parallel with
+faults, connection limit, malformed frames and datagrams); override the binary with `ELK_BIN`. Tests run in parallel with
 `RUN_TESTS_JOBS` workers (default `nproc`) through `xargs -P`, one test per process; integration tests
 pick free ports, so no two tests share a resource. The queue is ordered slowest first from the
 durations of the previous run (`BIN.times`, or `RUN_TESTS_TIMES`); new tests go first.
@@ -506,8 +506,8 @@ Writing tests (vtest, `vlib/vtest.h`):
 
 - Prefer `ASSERT_EQ(a, b)`: it prints both sides on failure, and the type of `a` picks the comparison (signed or unsigned integers, floating point, `char*` as strings, other pointers by address), so put the computed value first and a literal second. `ASSERT_EQ(a, b, n)` compares `n` bytes and prints the first difference. `ASSERT_EQ(cond)` is a plain `ASSERT`; keep it for compound conditions. The two sides are macro arguments, evaluated in an unspecified order: when one side reads what the other writes (`ASSERT_EQ(fill(buf), strlen(buf))`), store the call in a local first.
 - `ASSERT_MSG(cond, fmt, ...)` adds context (the input, the error text) that the failing expression does not show.
-- Release what a test acquires with `DEFER(fn, arg)` instead of cleanup code at the end, so a failing assert does not leak sockets, threads or servers into the rest of a whole-suite run. `DEFER` is a declaration bound to its enclosing block: it runs last in, first out when the block exits (end, `return`, `break`, `continue`) while the block's locals are alive, so `arg` may point to them, and on a failing assert all pending cleanups run before the jump. The callbacks in `tests/tests_utils/test_support.h` take the address of the variable and read its current value: `DEFER(ts_defer_destroy, &ctx)` (a `mogbus_t*`), `ts_defer_server_close`, `ts_defer_client_close`, `ts_defer_arena_release` and `ts_defer_close_fd` (`&fd`, an `int`) release it and reset it to NULL (or -1), so a test that closes early only has to call the helper itself or set the variable back; `ts_defer_server_cleanup` takes a `ts_server_t*` and `ts_defer_unlink` a path buffer. Defer right after acquiring, and do not DEFER one variable twice in a block: both cleanups would see its last value, so close it (`ts_defer_close_fd(&fd)`) before reassigning. A `DEFER` in a loop body or a bare block ends with that iteration or block, and it cannot be the only statement of an unbraced `if`/`for`/`while` nor directly follow a label. At most 32 cleanups are pending at once.
-- A helper that returns a resource to its caller (a started server, a config file) cannot `DEFER` it: the cleanup would run when the helper returns. The helper registers a test-end cleanup with `vtest_defer(fn, arg, __LINE__)` (`ts_defer_remove(path)` does it for a file), whose `arg` must outlive the helper (a static, arena or heap object, or a value), or the test passes its variable in (`mogbus_t* ctx = NULL; DEFER(ts_defer_destroy, &ctx); dev = make_device(&ctx);`).
+- Release what a test acquires with `DEFER(fn, arg)` instead of cleanup code at the end, so a failing assert does not leak sockets, threads or servers into the rest of a whole-suite run. `DEFER` is a declaration bound to its enclosing block: it runs last in, first out when the block exits (end, `return`, `break`, `continue`) while the block's locals are alive, so `arg` may point to them, and on a failing assert all pending cleanups run before the jump. The callbacks in `tests/tests_utils/test_support.h` take the address of the variable and read its current value: `DEFER(ts_defer_destroy, &ctx)` (a `elk_t*`), `ts_defer_server_close`, `ts_defer_client_close`, `ts_defer_arena_release` and `ts_defer_close_fd` (`&fd`, an `int`) release it and reset it to NULL (or -1), so a test that closes early only has to call the helper itself or set the variable back; `ts_defer_server_cleanup` takes a `ts_server_t*` and `ts_defer_unlink` a path buffer. Defer right after acquiring, and do not DEFER one variable twice in a block: both cleanups would see its last value, so close it (`ts_defer_close_fd(&fd)`) before reassigning. A `DEFER` in a loop body or a bare block ends with that iteration or block, and it cannot be the only statement of an unbraced `if`/`for`/`while` nor directly follow a label. At most 32 cleanups are pending at once.
+- A helper that returns a resource to its caller (a started server, a config file) cannot `DEFER` it: the cleanup would run when the helper returns. The helper registers a test-end cleanup with `vtest_defer(fn, arg, __LINE__)` (`ts_defer_remove(path)` does it for a file), whose `arg` must outlive the helper (a static, arena or heap object, or a value), or the test passes its variable in (`elk_t* ctx = NULL; DEFER(ts_defer_destroy, &ctx); dev = make_device(&ctx);`).
 - A table-driven test that includes `tests/tests_utils/test_case.h` sets `test_case` before each row; its `ASSERT` names the row in the failure output. The typed `ASSERT_EQ(a, b)` does not, so inside such a loop use `ASSERT_EQ(cond)` or `ASSERT_MSG(..., "case: %s", test_case)`.
 `make asan` builds separate `.asan.o` objects and runs the tests under ASan + UBSan; s7 is
 compiled without sanitizers because UBSan reports a misaligned load in its `local_strncmp`.
@@ -519,22 +519,22 @@ with no OpenSSL install step, which also runs `WITH_CONFIG=0` (and `WITH_CONFIG=
 sources recursively because modules have sub-folders. `WITH_TLS=auto` (default) detects OpenSSL
 via `pkg-config`; `WITH_TLS=1` requires it and fails early otherwise, while `WITH_TLS=0` compiles
 only the no-TLS stub and omits OpenSSL flags/libraries. `WITH_CONFIG=1` (default) or `0`: with `0` the
-Makefile skips `src/config/*`, `src/server/server_config.c`, `main.c` and s7, so there is no `mogbus`
+Makefile skips `src/config/*`, `src/server/server_config.c`, `main.c` and s7, so there is no `elk`
 binary, `make` builds the libraries, and `make tests` builds the test binary without the tests that need
 the config loader or the binary (`config`, the `*_cli`, `tcp_server`, `*_tcp_server`, `udp_server`, `*_udp_server` and `machine_e2e` test files).
-The `mogbus` binary is `main.o` linked with a static library of the same build variant (`libmogbus.a` in a prod build, else `libmogbus.dev.a`, `libmogbus.notls.asan.a`, ...; `make clean` removes them all), never with the `.so`. Object files are tagged per TLS (`.notls`) and config (`.nocfg`) setting, and `.build-mode` records
+The `elk` binary is `main.o` linked with a static library of the same build variant (`libelk.a` in a prod build, else `libelk.dev.a`, `libelk.notls.asan.a`, ...; `make clean` removes them all), never with the `.so`. Object files are tagged per TLS (`.notls`) and config (`.nocfg`) setting, and `.build-mode` records
 both, so switching configurations without a clean rebuild is safe. s7 is compiled with its own relaxed flags
 (`-DWITH_SYSTEM_EXTRAS=0 -DWITH_C_LOADER=0`, so even s7's file and OS functions are off).
 
 Release builds are reproducible: `REPRO_FLAGS` (`-ffile-prefix-map`), sorted source discovery,
-`ar rcsD` and no embedded timestamps make `mogbus`, `libmogbus.a` and `libmogbus.so` identical across
+`ar rcsD` and no embedded timestamps make `elk`, `libelk.a` and `libelk.so` identical across
 build directories (`tools/check_reproducible.sh`, CI job `reproducible`). `make dist` packs the prod
 build into a deterministic tarball and `tools/gen_sbom.sh` writes the SPDX SBOM; `release.yml` runs
-both on tags and attests the results. `mogbus --version` prints the `mogbus_version()` string plus the
+both on tags and attests the results. `elk --version` prints the `elk_version()` string plus the
 `git describe` revision, which only `main.o` receives. See [Releases](release.md).
-The `Dockerfile` (digest-pinned Debian base, non-root UID 10001, `mogbus --health` check),
-`deploy/docker-compose.yml` and `deploy/kubernetes/mogbus.yaml` are verified by the `docker` CI job;
-see [Run mogbus in Docker](../user/deployment/docker.md).
+The `Dockerfile` (digest-pinned Debian base, non-root UID 10001, `elk --health` check),
+`deploy/docker-compose.yml` and `deploy/kubernetes/elk.yaml` are verified by the `docker` CI job;
+see [Run elk in Docker](../user/deployment/docker.md).
 
 The vendored s7 is version 10.6. To update, replace `third_party/s7/s7.c` and `s7.h`.
 
@@ -570,25 +570,25 @@ serial adapters through usbipd-win).
   a PTY) is polled every 1 ms instead. PTY modes fail with `PTY mode is not available on Windows`;
   `os_serial_fd_supported()` is false (also in the wasm stub `os_serial_wasm.c`), so the `*_fd`
   modes are rejected. A host loop cannot watch a COM port (`os_wait_watchable()`): on Windows
-  `mogbus_server_poll_fds()`/`mogbus_poll_fds()` leave them out and cap `timeout_ms` to 1 ms.
+  `elk_server_poll_fds()`/`elk_poll_fds()` leave them out and cap `timeout_ms` to 1 ms.
 - vlib arenas use their `VirtualAlloc` backend.
 - Toolchain: the MinGW `printf` format attribute is the old MSVCRT dialect, so `-Wno-format` applies
   to this platform and the Linux build keeps the format checks; `_FORTIFY_SOURCE=2` and
-  `-fstack-protector-strong` link against MinGW's static libssp; `mogbus.exe` links `-static` with
-  `--dynamicbase --nxcompat --high-entropy-va`, next to `libmogbus.win32.a`, `mogbus.dll` (+
-  `libmogbus.dll.a`) and `mogbus-tests.exe`. `mogbus.dll` links `-static` too, so OpenSSL and
+  `-fstack-protector-strong` link against MinGW's static libssp; `elk.exe` links `-static` with
+  `--dynamicbase --nxcompat --high-entropy-va`, next to `libelk.win32.a`, `elk.dll` (+
+  `libelk.dll.a`) and `elk-tests.exe`. `elk.dll` links `-static` too, so OpenSSL and
   the MinGW runtime are inside it.
 - TLS: `net_tls.c` is the same file on both platforms (its BIO does I/O through `os_socket_send()`/
   `os_socket_recv()` on an `os_socket_t`). `PKG_CONFIG` defaults to `$(CROSS)pkg-config`, so
   `WITH_TLS=auto` never picks the build host's OpenSSL for a cross build, and the OpenSSL libraries
   come from `pkg-config --static` because every Windows link is static.
 - Stop request: besides the console events, `os_console_on_stop()` creates the named event
-  `Local\\mogbus-stop-<pid>` and a thread that waits for it; signalling it is the same as Ctrl-C and
+  `Local\\elk-stop-<pid>` and a thread that waits for it; signalling it is the same as Ctrl-C and
   needs no shared console (the test harness uses it, `tests/tests_utils/test_support_win32.c`).
 - Tests: `TESTS_POSIX_ONLY` in the Makefile lists only what needs a PTY or termios (`ascii_cli.c`,
   `rtu_cli.c`, `rtu_server.c`, `serial.c`). Everything else builds for Windows,
   including `tests/serial_pair.c` (a server on one end of a null-modem pair and a client on the other,
-  RTU and ASCII; the round trips run only when `MOGBUS_TEST_SERIAL_PAIR="A,B"` names the two ends).
+  RTU and ASCII; the round trips run only when `ELK_TEST_SERIAL_PAIR="A,B"` names the two ends).
   `tests/tests_utils/test_support.c` is the portable half (sockets, frames, free ports) and
   `test_support_win32.c` the Windows half (`CreateProcess` with only the three standard handles
   inherited and a kill-on-close job object instead of `fork`, the stop event instead of `SIGTERM`,
@@ -600,15 +600,15 @@ serial adapters through usbipd-win).
   sense on Linux (`/proc`, `RLIMIT_NOFILE`, a forked child that receives SIGTERM) are guarded by
   `#ifndef _WIN32` inside their file. Test-only code may include OS headers; the `src/os` rule is for `src/`.
 - CI: job `windows-native` (`windows-latest`, MSYS2 MinGW-w64 with `CROSS=` empty and MSYS2's
-  OpenSSL, `WITH_TLS=1`) builds, checks that `mogbus.exe` and `mogbus.dll` import no `lib*.dll`, runs
+  OpenSSL, `WITH_TLS=1`) builds, checks that `elk.exe` and `elk.dll` import no `lib*.dll`, runs
   the C tests through the same `tools/run_tests.sh` (MSYS2 `timeout`/`xargs`), the Python package
-  tests and examples against `mogbus.dll` (`PYTHON=python`), and the pymodbus interop against
-  `mogbus.exe` in all six network modes. Job `windows-cross` stays: it is the quick Linux-hosted
-  cross-build check (`tools/win32_check.sh`: unit tests under Wine, `mogbus.exe` in every mode with the native
+  tests and examples against `elk.dll` (`PYTHON=python`), and the pymodbus interop against
+  `elk.exe` in all six network modes. Job `windows-cross` stays: it is the quick Linux-hosted
+  cross-build check (`tools/win32_check.sh`: unit tests under Wine, `elk.exe` in every mode with the native
   `--health`, `modbus_probe.py` and pymodbus, and the `serial_pair` suite over COM5/COM6, which
   `tools/serial_pair.py --wine-prefix DIR --com 5,6` links to two bridged PTYs, with `WITH_TLS=0`), it needs no Windows runner and it is what to run locally
   without Windows. Both are gated by the `changes` job like the other build jobs.
-- Release: `make PLATFORM=win32 CROSS= WITH_TLS=1 dist` writes `dist/mogbus-<version>-windows-x86_64.zip`
+- Release: `make PLATFORM=win32 CROSS= WITH_TLS=1 dist` writes `dist/elk-<version>-windows-x86_64.zip`
   (`tools/make_zip.py`: sorted entries, `SOURCE_DATE_EPOCH` timestamps, fixed modes; PE links use
   `--no-insert-timestamp`), the SBOM (`tools/gen_sbom.sh` reads PE imports with `objdump -p` and lists
   the statically linked OpenSSL as a package) and `SHA256SUMS`; `windows-native` builds it on every run; see [Releases](release.md).

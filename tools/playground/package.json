@@ -1,5 +1,5 @@
 {
-  "name": "mogbus-playground-editor",
+  "name": "elk-playground-editor",
   "private": true,
   "description": "CodeMirror for the playground editor, bundled by `make playground` (see editor.js).",
   "license": "MIT",

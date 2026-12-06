@@ -2,7 +2,7 @@ ifeq ($(wildcard vlib/arena.h),)
 $(error vlib submodule missing: run git submodule update --init)
 endif
 
-# mogbus build. Modeled on the Makefile vlib/gen_makefile.py generates, but the
+# elk build. Modeled on the Makefile vlib/gen_makefile.py generates, but the
 # source tree has sub-folders (one per module), so sources are found recursively.
 
 # OS layer: src/os/os_*_<PLATFORM>.c are the only per-platform sources. PLATFORM=win32 cross-compiles
@@ -24,20 +24,20 @@ else
 $(error PLATFORM must be posix or win32 (got '$(PLATFORM)'))
 endif
 
-BIN         = mogbus$(EXE)
-TESTS       = mogbus-tests$(EXE)
-ASAN_BIN    = mogbus-asan
-ASAN_TESTS  = mogbus-asan-tests
+BIN         = elk$(EXE)
+TESTS       = elk-tests$(EXE)
+ASAN_BIN    = elk-asan
+ASAN_TESTS  = elk-asan-tests
 ifeq ($(PLATFORM),win32)
-LIB_STATIC  = libmogbus.win32.a
-LIB_SHARED  = mogbus.dll
-LIB_IMPORT  = libmogbus.dll.a
+LIB_STATIC  = libelk.win32.a
+LIB_SHARED  = elk.dll
+LIB_IMPORT  = libelk.dll.a
 else ifeq ($(HOST_OS),Darwin)
-LIB_STATIC  = libmogbus.a
-LIB_SHARED  = libmogbus.dylib
+LIB_STATIC  = libelk.a
+LIB_SHARED  = libelk.dylib
 else
-LIB_STATIC  = libmogbus.a
-LIB_SHARED  = libmogbus.so
+LIB_STATIC  = libelk.a
+LIB_SHARED  = libelk.so
 endif
 # How a binary linked against ./$(LIB_SHARED) finds it at run time (examples/ and examples/tutorial/).
 ifeq ($(HOST_OS),Darwin)
@@ -103,14 +103,14 @@ endif
 # MinGW's printf format attribute means the old MSVCRT dialect (no %zu) even with the C99 stdio
 # switched on, so format checking stays with the Linux build (-Wno-format after -Wformat=2).
 ifeq ($(PLATFORM),win32)
-PIC_FLAGS   = -DMOGBUS_BUILD -D__USE_MINGW_ANSI_STDIO=1 -Wno-format -Wno-format-extra-args
+PIC_FLAGS   = -DELK_BUILD -D__USE_MINGW_ANSI_STDIO=1 -Wno-format -Wno-format-extra-args
 else
 PIC_FLAGS   = -fPIC
 endif
 CFLAGS      ?= -std=gnu11 $(OPT_FLAGS) -Werror -Wextra -Wall -Wformat=2 -Wshadow $(FORTIFY_FLAGS) -fstack-protector-strong $(PIC_FLAGS) -fvisibility=hidden
-# -fPIC (not -fPIE) so the same objects serve the executables, libmogbus.a and
-# libmogbus.so; PIC code is valid in a PIE and costs next to nothing on x86-64.
-# -fvisibility=hidden leaves only the MOGBUS_API symbols exported from the .so.
+# -fPIC (not -fPIE) so the same objects serve the executables, libelk.a and
+# libelk.so; PIC code is valid in a PIE and costs next to nothing on x86-64.
+# -fvisibility=hidden leaves only the ELK_API symbols exported from the .so.
 # Hardening applies to every link, even when LDFLAGS is overridden; skip flags
 # the user already supplied so overrides stay free of duplicates.
 ifeq ($(PLATFORM),win32)
@@ -142,7 +142,7 @@ DEPFLAGS    = -MMD -MP
 # (compile commands run from $(CURDIR) with relative paths). Nothing may embed
 # __DATE__/__TIME__ or the clock; archives are written deterministically (rcsD).
 REPRO_FLAGS = -ffile-prefix-map=$(CURDIR)=.
-# Source revision shown by `mogbus --version`; only main.c sees it, only when
+# Source revision shown by `elk --version`; only main.c sees it, only when
 # building from a git checkout. GIT_REVISION= (empty) disables it.
 GIT_REVISION ?= $(shell git describe --always --dirty 2>/dev/null)
 REV_STAMP   = .revision
@@ -175,7 +175,7 @@ endif
 endif
 
 # WITH_CONFIG=0 leaves out the Scheme config loader and vendored s7: the libraries
-# then serve only devices built in code, and there is no mogbus binary (it needs a
+# then serve only devices built in code, and there is no elk binary (it needs a
 # config), so `all` builds the libraries instead.
 WITH_CONFIG ?= 1
 ifneq ($(filter-out 0 1,$(WITH_CONFIG)),)
@@ -278,8 +278,8 @@ TEST_OBJS   = $(filter-out $(SRC_DIR)/util/arena_impl$(OBJEXT),$(SRCS:.c=$(OBJEX
 LIB_OBJS    = $(SRCS:.c=$(OBJEXT)) $(CFG_S7_OBJ)
 
 # The binary is main.o linked against a static library of the same build variant
-# (libmogbus.dev.a, libmogbus.notls.asan.a, ...). The prod variant is LIB_STATIC itself.
-LIB_VARIANT = libmogbus$(OBJEXT:.o=.a)
+# (libelk.dev.a, libelk.notls.asan.a, ...). The prod variant is LIB_STATIC itself.
+LIB_VARIANT = libelk$(OBJEXT:.o=.a)
 
 # Relink when switching BUILD, WITH_TLS or WITH_CONFIG even though the output
 # names stay the same (objects of every variant may already be up to date).
@@ -293,9 +293,9 @@ ALL_SRCS    = $(TREE_SRCS) $(MAIN) $(TEST_MAIN) $(ALL_TEST_SRCS) third_party/s7/
 ALL_OBJ_SUFFIXES = $(foreach d,.- .dev,$(foreach t,.- .notls,$(foreach c,.- .nocfg,$(foreach p,.- .win32,$(foreach a,.o .asan.o,$(subst .-,,$d)$(subst .-,,$t)$(subst .-,,$c)$(subst .-,,$p)$a)))))
 ALL_OBJS    = $(foreach suffix,$(ALL_OBJ_SUFFIXES),$(ALL_SRCS:.c=$(suffix)))
 ALL_DEPS    = $(ALL_OBJS:.o=.d)
-ALL_LIBS    = $(foreach suffix,$(ALL_OBJ_SUFFIXES),libmogbus$(suffix:.o=.a))
+ALL_LIBS    = $(foreach suffix,$(ALL_OBJ_SUFFIXES),libelk$(suffix:.o=.a))
 
-# `all` builds only the binary; `make lib` adds libmogbus.a and libmogbus.so.
+# `all` builds only the binary; `make lib` adds libelk.a and libelk.so.
 # Without config there is no binary, so `all` builds the libraries.
 ifeq ($(WITH_CONFIG),1)
 PROGRAMS    = $(BIN)
@@ -310,22 +310,22 @@ lib: $(LIB_STATIC) $(LIB_SHARED)
 # Python package (python/): `python` copies the shared library next to the sources so that
 # `pip install ./python` ships it; `python-tests` runs the unittest suite against it.
 python: $(LIB_SHARED)
-	cp $(LIB_SHARED) python/mogbus/$(LIB_SHARED)
+	cp $(LIB_SHARED) python/elk/$(LIB_SHARED)
 
 # layout.c prints the C struct layouts that the ctypes classes must match (test_layout).
 python-tests: $(LIB_SHARED)
 	mkdir -p build
 	$(CC) -Iinclude python/tests/layout.c -o build/py_layout
 	build/py_layout > build/py_layout.txt
-	MOGBUS_LIB=$(CURDIR)/$(LIB_SHARED) MOGBUS_LAYOUT=$(CURDIR)/build/py_layout.txt PYTHONPATH=python $(PYTHON) -m unittest discover -s python/tests
+	ELK_LIB=$(CURDIR)/$(LIB_SHARED) ELK_LAYOUT=$(CURDIR)/build/py_layout.txt PYTHONPATH=python $(PYTHON) -m unittest discover -s python/tests
 
 # embed.py, pump_station.py and the unittest tests need only the library; test_device.py, test_station.py
 # and conftest.py need pytest and are not run here.
 python-examples: $(LIB_SHARED)
-	MOGBUS_LIB=$(CURDIR)/$(LIB_SHARED) PYTHONPATH=python $(PYTHON) examples/python/embed.py
-	MOGBUS_LIB=$(CURDIR)/$(LIB_SHARED) PYTHONPATH=python $(PYTHON) examples/python/asyncio_server.py
-	MOGBUS_LIB=$(CURDIR)/$(LIB_SHARED) PYTHONPATH=python $(PYTHON) examples/python/pump_station.py
-	MOGBUS_LIB=$(CURDIR)/$(LIB_SHARED) PYTHONPATH=python $(PYTHON) -m unittest discover -s examples/python -p test_pump_station.py
+	ELK_LIB=$(CURDIR)/$(LIB_SHARED) PYTHONPATH=python $(PYTHON) examples/python/embed.py
+	ELK_LIB=$(CURDIR)/$(LIB_SHARED) PYTHONPATH=python $(PYTHON) examples/python/asyncio_server.py
+	ELK_LIB=$(CURDIR)/$(LIB_SHARED) PYTHONPATH=python $(PYTHON) examples/python/pump_station.py
+	ELK_LIB=$(CURDIR)/$(LIB_SHARED) PYTHONPATH=python $(PYTHON) -m unittest discover -s examples/python -p test_pump_station.py
 
 # Fast local build: make -j$(nproc) dev [tests|clean|...]. With no other goal,
 # `dev` builds the default binary; with extra goals it is just a mode switch.
@@ -370,7 +370,7 @@ tests-wasm:
 ifeq ($(PLATFORM),win32)
 WINE        ?= wine
 tests-c: $(TESTS) $(PROGRAMS)
-	WINEDEBUG=-all RUN_TESTS_WRAPPER='$(WINE)' RUN_TESTS_SUITES='$(SUITES)' MOGBUS_BIN=./$(BIN) ./tools/run_tests.sh ./$(TESTS)
+	WINEDEBUG=-all RUN_TESTS_WRAPPER='$(WINE)' RUN_TESTS_SUITES='$(SUITES)' ELK_BIN=./$(BIN) ./tools/run_tests.sh ./$(TESTS)
 lib-check:
 	@echo "lib-check: skipped for PLATFORM=win32 (nm -D export check is Linux-only)"
 else
@@ -401,7 +401,7 @@ endif
 
 # -pie is for executables only; relro/now stay.
 ifeq ($(PLATFORM),win32)
-# mogbus.dll plus its import library; libgcc and OpenSSL are linked statically so the DLL needs nothing
+# elk.dll plus its import library; libgcc and OpenSSL are linked statically so the DLL needs nothing
 # from MinGW.
 $(LIB_SHARED): $(BUILD_STAMP) $(LIB_OBJS)
 	$(CC) $(CFLAGS) $(REPRO_FLAGS) -shared -static -Wl,--out-implib,$(LIB_IMPORT) $(LDFLAGS) -Wl,--dynamicbase,--nxcompat,--high-entropy-va,--no-insert-timestamp $(filter-out $(BUILD_STAMP),$^) -o $@ $(LIBS)
@@ -414,15 +414,15 @@ $(LIB_SHARED): $(BUILD_STAMP) $(LIB_OBJS)
 	$(CC) $(CFLAGS) $(REPRO_FLAGS) -shared -Wl,-soname,$@ $(filter-out -pie,$(LDFLAGS)) -Wl,-z,relro,-z,now $(filter-out $(BUILD_STAMP),$^) -o $@ $(LIBS)
 endif
 
-# The example sees only include/mogbus.h, which proves the public header and the
+# The example sees only include/elk.h, which proves the public header and the
 # exported symbols are enough. The shared library is found through an $ORIGIN (macOS: @loader_path) rpath.
-$(EXAMPLE_SO): $(EXAMPLE_SRC) include/mogbus.h $(LIB_SHARED)
+$(EXAMPLE_SO): $(EXAMPLE_SRC) include/elk.h $(LIB_SHARED)
 	$(CC) $(CFLAGS) -Iinclude $< ./$(LIB_SHARED) $(LINK_FLAGS) $(RPATH_UP) -o $@
 
-$(EXAMPLE_A): $(EXAMPLE_SRC) include/mogbus.h $(LIB_STATIC)
+$(EXAMPLE_A): $(EXAMPLE_SRC) include/elk.h $(LIB_STATIC)
 	$(CC) $(CFLAGS) -Iinclude $< $(LIB_STATIC) $(LINK_FLAGS) -o $@ $(LIBS)
 
-# Builds the libraries, requires the .so to export only mogbus_* symbols, and runs
+# Builds the libraries, requires the .so to export only elk_* symbols, and runs
 # the example against both.
 # Exported symbols of the shared library (Mach-O names carry a leading underscore).
 ifeq ($(HOST_OS),Darwin)
@@ -431,23 +431,23 @@ else
 NM_EXPORTS  = nm -D --defined-only
 endif
 ifeq ($(PLATFORM),posix)
-$(CLIENT_SO): $(CLIENT_SRC) include/mogbus.h $(LIB_SHARED)
+$(CLIENT_SO): $(CLIENT_SRC) include/elk.h $(LIB_SHARED)
 	$(CC) $(CFLAGS) -Iinclude $< ./$(LIB_SHARED) $(LINK_FLAGS) $(RPATH_UP) -o $@
 
-$(CLIENT_A): $(CLIENT_SRC) include/mogbus.h $(LIB_STATIC)
+$(CLIENT_A): $(CLIENT_SRC) include/elk.h $(LIB_STATIC)
 	$(CC) $(CFLAGS) -Iinclude $< $(LIB_STATIC) $(LINK_FLAGS) -o $@ $(LIBS)
 
-$(TUTORIAL_SO): $(TUTORIAL_SRC) include/mogbus.h $(LIB_SHARED)
+$(TUTORIAL_SO): $(TUTORIAL_SRC) include/elk.h $(LIB_SHARED)
 	$(CC) $(CFLAGS) -Iinclude $< ./$(LIB_SHARED) $(LINK_FLAGS) $(RPATH_UP2) -o $@
 
-$(TUTORIAL_A): $(TUTORIAL_SRC) include/mogbus.h $(LIB_STATIC)
+$(TUTORIAL_A): $(TUTORIAL_SRC) include/elk.h $(LIB_STATIC)
 	$(CC) $(CFLAGS) -Iinclude $< $(LIB_STATIC) $(LINK_FLAGS) -o $@ $(LIBS)
 
 lib-check: $(EXAMPLE_SO) $(EXAMPLE_A) $(CLIENT_SO) $(CLIENT_A) $(TUTORIAL_SO) $(TUTORIAL_A) $(PROGRAMS)
-	@bad=$$($(NM_EXPORTS) $(LIB_SHARED) | awk '{print $$3}' | sed 's/^_mogbus_/mogbus_/' | \
-		grep -vE '^(mogbus_|_init$$|_fini$$|_edata$$|_end$$|__bss_start$$)' || true); \
+	@bad=$$($(NM_EXPORTS) $(LIB_SHARED) | awk '{print $$3}' | sed 's/^_elk_/elk_/' | \
+		grep -vE '^(elk_|_init$$|_fini$$|_edata$$|_end$$|__bss_start$$)' || true); \
 	if [ -n "$$bad" ]; then echo "$(LIB_SHARED) exports non-API symbols:" $$bad >&2; exit 1; fi; \
-	$(NM_EXPORTS) $(LIB_SHARED) | grep -qE ' _?mogbus_create$$' || { echo "$(LIB_SHARED) lacks mogbus_create" >&2; exit 1; }
+	$(NM_EXPORTS) $(LIB_SHARED) | grep -qE ' _?elk_create$$' || { echo "$(LIB_SHARED) lacks elk_create" >&2; exit 1; }
 	./$(EXAMPLE_SO)
 	./$(EXAMPLE_A)
 	./$(CLIENT_SO)
@@ -484,7 +484,7 @@ $(BUILD_STAMP): FORCE
 		printf '%s\n' '$(BUILD) tls=$(WITH_TLS) config=$(WITH_CONFIG) platform=$(PLATFORM)' > $@
 
 $(MAIN_OBJ): $(REV_STAMP)
-$(MAIN_OBJ): REV_FLAGS = $(if $(GIT_REVISION),-DMOGBUS_GIT_REVISION='"$(GIT_REVISION)"')
+$(MAIN_OBJ): REV_FLAGS = $(if $(GIT_REVISION),-DELK_GIT_REVISION='"$(GIT_REVISION)"')
 
 $(REV_STAMP): FORCE
 	@printf '%s\n' '$(GIT_REVISION)' | cmp -s - $@ 2>/dev/null || printf '%s\n' '$(GIT_REVISION)' > $@
@@ -508,20 +508,20 @@ vlib/vtest$(OBJEXT): vlib/vtest.c
 # the parsed config points into them. UBSan failures abort (-fno-sanitize-recover).
 asan:
 	$(MAKE) SAN=1 $(if $(PROGRAMS),$(ASAN_BIN)) $(ASAN_TESTS)
-	ASAN_OPTIONS=detect_leaks=0 UBSAN_OPTIONS=print_stacktrace=1 MOGBUS_BIN=./$(ASAN_BIN) ./tools/run_tests.sh ./$(ASAN_TESTS)
+	ASAN_OPTIONS=detect_leaks=0 UBSAN_OPTIONS=print_stacktrace=1 ELK_BIN=./$(ASAN_BIN) ./tools/run_tests.sh ./$(ASAN_TESTS)
 
 # Release tarball: the prod build plus headers, docs and profiles, packed with sorted
 # names, owner 0, a fixed mtime and gzip -n so the same commit gives the same bytes.
 # SOURCE_DATE_EPOCH (default: the commit time) fixes mtimes and the SBOM timestamp.
-VERSION     = $(shell awk '/^\#define MOGBUS_VERSION_(MAJOR|MINOR|PATCH)/ { v = v (v ? "." : "") $$3 } END { print v }' include/mogbus.h)
+VERSION     = $(shell awk '/^\#define ELK_VERSION_(MAJOR|MINOR|PATCH)/ { v = v (v ? "." : "") $$3 } END { print v }' include/elk.h)
 ARCH        = $(shell uname -m)
-DIST_NAME   = mogbus-$(VERSION)-linux-$(ARCH)
+DIST_NAME   = elk-$(VERSION)-linux-$(ARCH)
 DIST_DIR    = dist
 
 # `make install` puts the binary, both libraries, the header, a pkg-config file, the profiles and
 # the user docs under $(DESTDIR)$(PREFIX); `make uninstall` removes them again. The shared library
-# keeps the plain name libmogbus.so (macOS: libmogbus.dylib, install_name @rpath/libmogbus.dylib); pre-1.0 there is no ABI version to put in a soname yet.
-# mogbus.pc is written here, not built: it holds the prefix, the version and, in a TLS build, the
+# keeps the plain name libelk.so (macOS: libelk.dylib, install_name @rpath/libelk.dylib); pre-1.0 there is no ABI version to put in a soname yet.
+# elk.pc is written here, not built: it holds the prefix, the version and, in a TLS build, the
 # OpenSSL requirement of the static library. PC_RELOCATABLE=1 (make dist) makes it relative to its
 # own directory, so an unpacked tarball works wherever it is put.
 PREFIX      ?= /usr/local
@@ -532,46 +532,46 @@ INCLUDEDIR  ?= $(PREFIX)/include
 DATADIR     ?= $(PREFIX)/share
 ifeq ($(PLATFORM),posix)
 install: $(PROGRAMS) lib
-	install -d $(DESTDIR)$(LIBDIR)/pkgconfig $(DESTDIR)$(INCLUDEDIR) $(DESTDIR)$(DATADIR)/doc/mogbus/docs
-	install -m 644 $(LIB_STATIC) $(DESTDIR)$(LIBDIR)/libmogbus.a
+	install -d $(DESTDIR)$(LIBDIR)/pkgconfig $(DESTDIR)$(INCLUDEDIR) $(DESTDIR)$(DATADIR)/doc/elk/docs
+	install -m 644 $(LIB_STATIC) $(DESTDIR)$(LIBDIR)/libelk.a
 	install -m 755 $(LIB_SHARED) $(DESTDIR)$(LIBDIR)/$(LIB_SHARED)
-	install -m 644 include/mogbus.h $(DESTDIR)$(INCLUDEDIR)/mogbus.h
+	install -m 644 include/elk.h $(DESTDIR)$(INCLUDEDIR)/elk.h
 	@{ if [ -n "$(PC_RELOCATABLE)" ]; then \
 		echo 'prefix=$${pcfiledir}/../..'; echo 'libdir=$${prefix}/lib'; echo 'includedir=$${prefix}/include'; \
 	else \
 		echo 'prefix=$(PREFIX)'; echo 'libdir=$(LIBDIR)'; echo 'includedir=$(INCLUDEDIR)'; \
 	fi; \
-	echo; echo 'Name: mogbus'; echo 'Description: Modbus device simulator and client library'; \
-	echo 'URL: https://github.com/BolvicBolvicovic/mogbus'; echo 'Version: $(VERSION)'; \
-	echo 'Cflags: -I$${includedir}'; echo 'Libs: -L$${libdir} -lmogbus'; \
+	echo; echo 'Name: elk'; echo 'Description: Modbus device simulator and client library'; \
+	echo 'URL: https://github.com/BolvicBolvicovic/elk'; echo 'Version: $(VERSION)'; \
+	echo 'Cflags: -I$${includedir}'; echo 'Libs: -L$${libdir} -lelk'; \
 	$(if $(filter 1,$(WITH_TLS)),echo 'Requires.private: openssl';) echo 'Libs.private: $(PC_PRIVATE_LIBS)'; \
-	} > $(DESTDIR)$(LIBDIR)/pkgconfig/mogbus.pc
-	chmod 644 $(DESTDIR)$(LIBDIR)/pkgconfig/mogbus.pc
-	cp README.md LICENSE NOTICE.md $(DESTDIR)$(DATADIR)/doc/mogbus/
-	cp -R docs/user/. $(DESTDIR)$(DATADIR)/doc/mogbus/docs/
-	find $(DESTDIR)$(DATADIR)/doc/mogbus -type d -exec chmod 755 {} + && \
-		find $(DESTDIR)$(DATADIR)/doc/mogbus -type f -exec chmod 644 {} +
+	} > $(DESTDIR)$(LIBDIR)/pkgconfig/elk.pc
+	chmod 644 $(DESTDIR)$(LIBDIR)/pkgconfig/elk.pc
+	cp README.md LICENSE NOTICE.md $(DESTDIR)$(DATADIR)/doc/elk/
+	cp -R docs/user/. $(DESTDIR)$(DATADIR)/doc/elk/docs/
+	find $(DESTDIR)$(DATADIR)/doc/elk -type d -exec chmod 755 {} + && \
+		find $(DESTDIR)$(DATADIR)/doc/elk -type f -exec chmod 644 {} +
 ifneq ($(PROGRAMS),)
-	install -d $(DESTDIR)$(BINDIR) $(DESTDIR)$(DATADIR)/mogbus/profiles
+	install -d $(DESTDIR)$(BINDIR) $(DESTDIR)$(DATADIR)/elk/profiles
 	install -m 755 $(BIN) $(DESTDIR)$(BINDIR)/$(BIN)
-	install -m 644 profiles/*.scm $(DESTDIR)$(DATADIR)/mogbus/profiles/
+	install -m 644 profiles/*.scm $(DESTDIR)$(DATADIR)/elk/profiles/
 endif
 
 uninstall:
-	$(RM) $(DESTDIR)$(BINDIR)/$(BIN) $(DESTDIR)$(LIBDIR)/libmogbus.a $(DESTDIR)$(LIBDIR)/$(LIB_SHARED) \
-		$(DESTDIR)$(LIBDIR)/pkgconfig/mogbus.pc $(DESTDIR)$(INCLUDEDIR)/mogbus.h
-	$(RM) -r $(DESTDIR)$(DATADIR)/doc/mogbus $(DESTDIR)$(DATADIR)/mogbus
+	$(RM) $(DESTDIR)$(BINDIR)/$(BIN) $(DESTDIR)$(LIBDIR)/libelk.a $(DESTDIR)$(LIBDIR)/$(LIB_SHARED) \
+		$(DESTDIR)$(LIBDIR)/pkgconfig/elk.pc $(DESTDIR)$(INCLUDEDIR)/elk.h
+	$(RM) -r $(DESTDIR)$(DATADIR)/doc/elk $(DESTDIR)$(DATADIR)/elk
 else
 install uninstall:
 	$(error make install is for PLATFORM=posix)
 endif
 
 ifeq ($(PLATFORM),win32)
-# Windows: one zip with bin/ (mogbus.exe, mogbus.dll), lib/ (import library, static library as libmogbus.a so
-# -lmogbus finds it; the import library wins for dynamic linking), include/, profiles/, docs/ and, since OpenSSL
+# Windows: one zip with bin/ (elk.exe, elk.dll), lib/ (import library, static library as libelk.a so
+# -lelk finds it; the import library wins for dynamic linking), include/, profiles/, docs/ and, since OpenSSL
 # is linked in, its licence under licenses/openssl/, plus the SPDX SBOM and SHA256SUMS. Needs SOURCE_DATE_EPOCH
 # or git history; see docs/dev/release.md. OPENSSL_LICENSE defaults to where MSYS2 installs it.
-DIST_NAME   = mogbus-$(VERSION)-windows-x86_64
+DIST_NAME   = elk-$(VERSION)-windows-x86_64
 OPENSSL_LICENSE ?= $(firstword $(wildcard $(shell $(PKG_CONFIG) --variable=prefix openssl 2>/dev/null)/share/licenses/openssl/LICENSE*))
 dist:
 ifneq ($(BUILD)$(SAN)$(WITH_CONFIG)$(WITH_TLS),prod011)
@@ -587,8 +587,8 @@ endif
 	$(RM) -r $(DIST_DIR) && mkdir -p $$stage/bin $$stage/lib $$stage/include $$stage/profiles $$stage/docs \
 		$$stage/licenses/openssl && \
 	cp $(BIN) $(LIB_SHARED) $$stage/bin/ && cp $(OPENSSL_LICENSE) $$stage/licenses/openssl/LICENSE.txt && \
-	cp $(LIB_IMPORT) $$stage/lib/ && cp $(LIB_STATIC) $$stage/lib/libmogbus.a && \
-	cp include/mogbus.h $$stage/include/ && cp profiles/*.scm $$stage/profiles/ && \
+	cp $(LIB_IMPORT) $$stage/lib/ && cp $(LIB_STATIC) $$stage/lib/libelk.a && \
+	cp include/elk.h $$stage/include/ && cp profiles/*.scm $$stage/profiles/ && \
 	cp README.md LICENSE NOTICE.md $$stage/ && cp -R docs/user/. $$stage/docs/ && \
 	$(PYTHON) tools/make_zip.py $(DIST_DIR)/$(DIST_NAME).zip $(DIST_DIR) $(DIST_NAME) $$epoch && \
 	SOURCE_DATE_EPOCH=$$epoch PKG_CONFIG='$(PKG_CONFIG)' ./tools/gen_sbom.sh $(DIST_DIR)/$(DIST_NAME).zip $$stage/bin/$(BIN) \
@@ -641,7 +641,7 @@ fuzz-run: fuzz
 
 # WebAssembly build for the browser playground (Emscripten; see docs/dev/wasm.md). The OS layer is
 # the posix one except sockets and os_wait (an in-instance virtual network, src/os/os_socket_wasm.c)
-# and serial (the stub os_serial_wasm.c). Every MOGBUS_API function is exported.
+# and serial (the stub os_serial_wasm.c). Every ELK_API function is exported.
 WASM_CC       ?= emcc
 WASM_DIR       = build/wasm
 WASM_SRCS      = $(filter-out $(SRC_DIR)/os/%_win32.c $(SRC_DIR)/os/os_socket_posix.c \
@@ -654,21 +654,21 @@ WASM_OBJS      = $(patsubst %.c,$(WASM_DIR)/%.o,$(WASM_SRCS)) $(WASM_DIR)/third_
 WASM_EH_FLAGS  = -fPIC -fwasm-exceptions -sSUPPORT_LONGJMP=wasm
 WASM_CFLAGS    = -std=gnu11 -O2 -Werror -Wextra -Wall -Wformat=2 -Wshadow -DWITH_TLS=0 -DWITH_CONFIG=1 \
 		 -I. -Isrc -Iinclude $(REPRO_FLAGS) $(WASM_EH_FLAGS)
-WASM_API_SED   = s/^MOGBUS_API[^(]*[ \t*]\(mogbus_[a-z0-9_]*\)(.*/_\1/p
+WASM_API_SED   = s/^ELK_API[^(]*[ \t*]\(elk_[a-z0-9_]*\)(.*/_\1/p
 WASM_OWN_SED   = s/^\(wasm_[a-z0-9_]*\)(.*/_\1/p
-WASM_EXPORTS   = $(shell { sed -n '$(WASM_API_SED)' include/mogbus.h; \
+WASM_EXPORTS   = $(shell { sed -n '$(WASM_API_SED)' include/elk.h; \
 		 sed -n '$(WASM_OWN_SED)' $(wildcard $(SRC_DIR)/wasm/*.c); echo _malloc; echo _free; \
 		 printf '_%s\n' $(WASM_LIBC); } | \
 		 LC_ALL=C sort | paste -sd, -)
 # libc functions a C node of the playground may call (it links against the library's own libc).
 WASM_LIBC      = printf puts putchar snprintf strlen strcmp strncmp strcpy strncpy memset memcpy memcmp \
 		 abs atoi sqrt sin cos fabs floor ceil pow
-WASM_LDFLAGS   = -O2 $(WASM_EH_FLAGS) --no-entry -sMODULARIZE=1 -sEXPORT_ES6=1 -sEXPORT_NAME=createMogbus \
+WASM_LDFLAGS   = -O2 $(WASM_EH_FLAGS) --no-entry -sMODULARIZE=1 -sEXPORT_ES6=1 -sEXPORT_NAME=createElk \
 		 -sENVIRONMENT=web,worker,node -sALLOW_MEMORY_GROWTH=1 -sSTACK_SIZE=1048576 \
 		 -sALLOW_TABLE_GROWTH=1 -sEXPORTED_FUNCTIONS=$(WASM_EXPORTS) \
 		 -sEXPORTED_RUNTIME_METHODS=UTF8ToString,stringToUTF8,lengthBytesUTF8,HEAPU8,HEAPU16,HEAP32,HEAPF64,wasmMemory,wasmTable
 
-wasm: $(WASM_DIR)/mogbus.mjs
+wasm: $(WASM_DIR)/elk.mjs
 
 # Node smoke test (tests/wasm/smoke.c): the same objects as the module, linked into a program; the
 # playground target adds the runtime test of the page (tests/wasm/playground.mjs).
@@ -688,8 +688,8 @@ PYODIDE_NODE    = build/pyodide/node_modules/pyodide/pyodide.mjs
 # data they need from its own directory; the copies are gitignored. The tools that make them are in
 # tools/playground/. `make site` builds the whole website.
 PLAYGROUND_DIR = website/playground
-PLAYGROUND_FILES = $(WASM_DIR)/mogbus.mjs $(WASM_DIR)/mogbus.wasm $(WASM_DIR)/cc.wasm $(WASM_DIR)/c-headers.json \
-		   $(WASM_DIR)/libmogbus.so $(WASM_DIR)/codemirror.js $(WASM_DIR)/completions.json
+PLAYGROUND_FILES = $(WASM_DIR)/elk.mjs $(WASM_DIR)/elk.wasm $(WASM_DIR)/cc.wasm $(WASM_DIR)/c-headers.json \
+		   $(WASM_DIR)/libelk.so $(WASM_DIR)/codemirror.js $(WASM_DIR)/completions.json
 
 # The graph of the page is the web UI's (docs/dev/webui.md): its files are served from webui/, not
 # kept twice; playground-webui alone refreshes them after an edit.
@@ -700,12 +700,12 @@ playground-webui:
 
 playground: $(PLAYGROUND_FILES) $(PYODIDE_NODE) playground-webui
 	cp $(PLAYGROUND_FILES) $(PLAYGROUND_DIR)/
-	mkdir -p $(PLAYGROUND_DIR)/py/mogbus && cp python/mogbus/*.py $(PLAYGROUND_DIR)/py/mogbus/
+	mkdir -p $(PLAYGROUND_DIR)/py/elk && cp python/elk/*.py $(PLAYGROUND_DIR)/py/elk/
 	PYODIDE_DIR=$(abspath $(dir $(PYODIDE_NODE))) node tests/wasm/playground.mjs
 	node tests/wasm/editor.mjs
 
 # The editor is CodeMirror (MIT), bundled with the versions locked in tools/playground/; completion
-# data comes from mogbus.h, the Python package and the config reference (see completions.py).
+# data comes from elk.h, the Python package and the config reference (see completions.py).
 EDITOR_DIR = build/editor
 
 $(WASM_DIR)/codemirror.js: tools/playground/editor.js tools/playground/package.json tools/playground/package-lock.json
@@ -715,7 +715,7 @@ $(WASM_DIR)/codemirror.js: tools/playground/editor.js tools/playground/package.j
 	$(EDITOR_DIR)/node_modules/.bin/esbuild $(EDITOR_DIR)/editor.js --bundle --format=esm --minify \
 		--legal-comments=eof --outfile=$@
 
-$(WASM_DIR)/completions.json: tools/playground/completions.py include/mogbus.h python/mogbus/core.py docs/site.json \
+$(WASM_DIR)/completions.json: tools/playground/completions.py include/elk.h python/elk/core.py docs/site.json \
 			      $(shell find docs/user/config -name '*.md' | sort)
 	@mkdir -p $(dir $@)
 	python3 tools/playground/completions.py $@
@@ -725,7 +725,7 @@ $(PYODIDE_NODE): website/playground/js/python.js
 	npm install --silent --no-save --prefix build/pyodide pyodide@$(PYODIDE_VERSION)
 	touch $@
 
-$(WASM_DIR)/libmogbus.so: $(WASM_OBJS)
+$(WASM_DIR)/libelk.so: $(WASM_OBJS)
 	@mkdir -p $(dir $@)
 	$(WASM_CC) -O2 $(WASM_EH_FLAGS) -sSIDE_MODULE=1 $^ -o $@ -lm
 
@@ -749,14 +749,14 @@ $(WASM_DIR)/cc.wasm: $(XCC_DIR)/wcc
 	@mkdir -p $(dir $@)
 	cp $(XCC_DIR)/cc.wasm $@
 
-$(WASM_DIR)/c-headers.json: $(XCC_DIR)/wcc include/mogbus.h tools/playground/headers.py
-	python3 tools/playground/headers.py $@ $(XCC_DIR)/include include/mogbus.h
+$(WASM_DIR)/c-headers.json: $(XCC_DIR)/wcc include/elk.h tools/playground/headers.py
+	python3 tools/playground/headers.py $@ $(XCC_DIR)/include include/elk.h
 
 site: docs playground
 
-$(WASM_DIR)/mogbus.wasm: $(WASM_DIR)/mogbus.mjs ;
+$(WASM_DIR)/elk.wasm: $(WASM_DIR)/elk.mjs ;
 
-$(WASM_DIR)/mogbus.mjs: $(WASM_OBJS) include/mogbus.h Makefile
+$(WASM_DIR)/elk.mjs: $(WASM_OBJS) include/elk.h Makefile
 	$(WASM_CC) $(WASM_LDFLAGS) $(WASM_OBJS) -o $@ -lm
 
 $(WASM_DIR)/third_party/s7/s7.o: third_party/s7/s7.c
@@ -784,7 +784,7 @@ clean:
 	rm -f $(REV_STAMP) $(WEBUI_DATA) $(WEBUI_DATA).tmp $(WEBUI_DATA).page
 	rm -f $(ALL_OBJS) $(ALL_DEPS) $(ALL_LIBS) $(BUILD_STAMP) $(BIN) $(TESTS) $(ASAN_BIN) $(ASAN_TESTS) \
 		$(LIB_STATIC) $(LIB_SHARED) $(EXAMPLE_SO) $(EXAMPLE_A) $(CLIENT_SO) $(CLIENT_A) $(TUTORIAL_SO) $(TUTORIAL_A) $(TESTS).times $(ASAN_TESTS).times \
-		python/mogbus/libmogbus.so python/mogbus/libmogbus.dylib mogbus mogbus.exe mogbus-tests mogbus-tests.exe mogbus-tests.exe.times mogbus.dll libmogbus.dll.a
+		python/elk/libelk.so python/elk/libelk.dylib elk elk.exe elk-tests elk-tests.exe elk-tests.exe.times elk.dll libelk.dll.a
 
 distclean: clean
 

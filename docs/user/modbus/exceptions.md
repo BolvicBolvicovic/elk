@@ -1,6 +1,6 @@
 # Exception codes
 
-When mogbus cannot carry out a request it answers with an exception: the function code with bit 7 set, followed by one exception code. Most codes come from the request itself; the others exist only for fault injection.
+When elk cannot carry out a request it answers with an exception: the function code with bit 7 set, followed by one exception code. Most codes come from the request itself; the others exist only for fault injection.
 
 ## The codes
 

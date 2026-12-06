@@ -1,6 +1,6 @@
-# Running mogbus on Windows
+# Running elk on Windows
 
-mogbus is a Linux program. On Windows you run it in a Linux environment that Windows provides: Docker Desktop or WSL2.
+elk is a Linux program. On Windows you run it in a Linux environment that Windows provides: Docker Desktop or WSL2.
 
 Docker Desktop and WSL2 (Windows Subsystem for Linux 2) both run the normal Linux build. An
 experimental [native Windows build](windows-native.md) of the network modes and COM ports exists too
@@ -17,13 +17,13 @@ experimental [native Windows build](windows-native.md) of the network modes and 
 
 Pick Docker Desktop when the simulator only has to answer over the network. For a serial adapter the
 simplest route is the native build, which opens the COM port as Windows sees it. Pick WSL2 when you
-need a PTY or want to edit and rebuild mogbus on Linux.
+need a PTY or want to edit and rebuild elk on Linux.
 
 ## Next steps
 
 - [Docker Desktop](windows-docker.md): build the image, publish ports.
 - [WSL2](windows-wsl2.md): install and build.
-- [Reaching mogbus from Windows](windows-networking.md): which `bind` and which address to use.
-- [Native Windows build](windows-native.md): `mogbus.exe`, `mogbus.dll`, COM ports.
+- [Reaching elk from Windows](windows-networking.md): which `bind` and which address to use.
+- [Native Windows build](windows-native.md): `elk.exe`, `elk.dll`, COM ports.
 - [Serial devices](windows-serial.md): USB serial adapters and COM-port-only tools.
 - [Troubleshooting](windows-troubleshooting.md).

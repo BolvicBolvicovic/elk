@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """A simulated water pumping station: the complete example of the Python tutorial.
 
-The station is one Modbus device (unit 1) built with the mogbus Python API, served over TCP from a
+The station is one Modbus device (unit 1) built with the elk Python API, served over TCP from a
 background thread, and driven from the host by a small process model: the tank level follows the
 pump, the alarms follow the level. A tiny stdlib client (modbus_tcp.py) plays the part of "your
 SCADA / data logger / control code". Exit status 0 means every check passed.
@@ -18,7 +18,7 @@ import time
 import urllib.request
 from pathlib import Path
 
-import mogbus
+import elk
 from modbus_tcp import Client, ModbusException
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -155,11 +155,11 @@ class Policy:
         self.refused = 0
 
     def __call__(self, access):
-        if access.kind != mogbus.AccessKind.WRITE or access.target != mogbus.AccessTarget.TABLE:
+        if access.kind != elk.AccessKind.WRITE or access.target != elk.AccessTarget.TABLE:
             return None
         values = access.values
         first, last = access.address, access.address + access.count - 1
-        if access.space == mogbus.Space.HOLDING:
+        if access.space == elk.Space.HOLDING:
             if first <= SETPOINT + 1 and last >= SETPOINT:
                 # The setpoint is a float32 in two registers: both must be written together.
                 if first > SETPOINT or last < SETPOINT + 1:
@@ -179,8 +179,8 @@ class Policy:
 
     def written(self, access):
         """The post-write hook: runs only once the write was applied, so a refused setpoint never logs."""
-        if (access.target == mogbus.AccessTarget.TABLE and
-                access.space == mogbus.Space.HOLDING and
+        if (access.target == elk.AccessTarget.TABLE and
+                access.space == elk.Space.HOLDING and
                 access.address <= SETPOINT < access.address + access.count and
                 self.process is not None):
             self.process.event(EV_SETPOINT)
@@ -228,7 +228,7 @@ def running_station():
 
     The process model is not ticking: a test calls station.process.tick(dt) to move simulated time.
     """
-    with mogbus.Context() as ctx:
+    with elk.Context() as ctx:
         dev = build_station(ctx)
         process = Process(dev)
         policy = Policy(dev, process)
@@ -236,7 +236,7 @@ def running_station():
         dev.set_written_hook(policy.written)
         add_status_block(dev, process, policy)
         dev.set_value("input", INFLOW, 40.0)        # no ramp: the same level curve on every run
-        options = mogbus.ServerOptions(port=free_port(), http_bind_address="127.0.0.1",
+        options = elk.ServerOptions(port=free_port(), http_bind_address="127.0.0.1",
                                        http_port=free_port(), http_control=True)
         with ctx.serve(options).start() as server:
             yield Station(ctx, dev, process, policy, server, options)
@@ -269,27 +269,27 @@ check.failed = 0
 
 
 def main():
-    print("mogbus", mogbus.library_version())
+    print("elk", elk.library_version())
 
     # Step 1: build the device.
     heading("1. The device")
-    ctx = mogbus.Context()
+    ctx = elk.Context()
     dev = build_station(ctx)
     info = dev.info()
     print(f"{info.name!r}, unit {info.unit_id}, points per table: {info.point_counts}")
     print("site name from the host:", dev.get_string("holding", SITE_NAME))
     try:
         dev.add_point("holding", 1, "u16", 0)      # overlaps the setpoint's second register
-    except mogbus.MogbusError as exc:
+    except elk.ElkError as exc:
         print("rejected:", exc)
 
     # Step 1, from a config file: when a device does not need code, describe it as a config.
     heading("1b. The device from a config file")
-    with mogbus.serve(config_text='(device (unit-id 1) (holding 0 (static 7)))', port=0) as srv:
+    with elk.serve(config_text='(device (unit-id 1) (holding 0 (static 7)))', port=0) as srv:
         with Client(srv.port) as plc:
             print("config_text:", plc.holding(0))
             check("an inline config serves its value", plc.holding(0) == [7])
-    with mogbus.serve(config=str(ROOT / "profiles" / "flow-meter.scm"), port=0) as srv:
+    with elk.serve(config=str(ROOT / "profiles" / "flow-meter.scm"), port=0) as srv:
         srv.device(1).set_value("input", 0, 12.5)
         with Client(srv.port) as meter:
             print("flow meter from profiles/flow-meter.scm:", meter.read_f32(4, 0), "m3/h")
@@ -302,11 +302,11 @@ def main():
     dev.set_access_hook(policy)
     dev.set_written_hook(policy.written)
     add_status_block(dev, process, policy)
-    options = mogbus.ServerOptions(port=free_port(), http_bind_address="127.0.0.1", http_port=free_port(),
+    options = elk.ServerOptions(port=free_port(), http_bind_address="127.0.0.1", http_port=free_port(),
                                    http_control=True)
     ctx.check_server(options)
     server = ctx.serve(options).start()
-    print("alive:", mogbus.probe(options, 1, 1000))
+    print("alive:", elk.probe(options, 1, 1000))
     with Client(options.port) as plc:
         print("site:", plc.read_string(SITE_NAME, 8))
         print("setpoint:", plc.read_f32(3, SETPOINT), "mode:", plc.holding(MODE)[0])
@@ -327,18 +327,18 @@ def main():
 
         # Step 2, other transports: the options of a config and the same devices over other transports.
         heading("2b. Options from a config, other transports")
-        with mogbus.Context() as ctx2:
+        with elk.Context() as ctx2:
             ctx2.load_config(str(ROOT / "profiles" / "flow-meter.scm"))
             wanted = ctx2.config_server_options()
             print(f"the profile asks for {wanted.mode.name.lower()} on port {wanted.port}")
             for mode in ("tcp", "udp", "rtu-tcp", "ascii-tcp"):
                 ctx2.check_server(wanted, mode=mode, port=free_port())
-            rtu = mogbus.ServerOptions(mode="rtu-tcp", port=free_port())
+            rtu = elk.ServerOptions(mode="rtu-tcp", port=free_port())
             with ctx2.serve(rtu).start():
-                alive = mogbus.probe(rtu, 1, 1000)
+                alive = elk.probe(rtu, 1, 1000)
                 print("rtu-tcp server probe:", alive)
                 check("the same device answers over RTU-over-TCP", alive)
-            print("RTU timing at 19200 baud:", mogbus.rtu_timing(19200))
+            print("RTU timing at 19200 baud:", elk.rtu_timing(19200))
         # Step 3: simulate the process from the host.
         heading("3. Simulate the process")
         dev.set_value("input", INFLOW, 40.0)       # pin the ramp: set_value takes the point over
@@ -402,19 +402,19 @@ def main():
         # Step 5: observe: logs, metrics and the control API.
         heading("5. Logs, metrics, runtime control")
         lines = []
-        mogbus.set_log_level("debug")
-        mogbus.set_log_format("json")
-        mogbus.set_log_sink(lambda level, message: lines.append((level.name, message)))
+        elk.set_log_level("debug")
+        elk.set_log_format("json")
+        elk.set_log_sink(lambda level, message: lines.append((level.name, message)))
         plc.holding(SETPOINT, 2)
-        mogbus.set_log_sink(None)
-        mogbus.set_log_format("text")
-        mogbus.set_log_level("warn")
+        elk.set_log_sink(None)
+        elk.set_log_format("text")
+        elk.set_log_level("warn")
         request = [json.loads(m) for _, m in lines if '"event":"request"' in m]
         keys = ("event", "fc", "result", "transport", "unit")
         print("a request logged as JSON:", json.dumps({k: request[-1][k] for k in keys}, sort_keys=True))
         check("the log sink saw the request", bool(lines))
         for line in server.metrics().splitlines():
-            if line.split(" ")[0] in ('mogbus_requests_total{fc="3"}', 'mogbus_requests_total{fc="5"}'):
+            if line.split(" ")[0] in ('elk_requests_total{fc="3"}', 'elk_requests_total{fc="5"}'):
                 print(line)
         base = f"http://127.0.0.1:{options.http_port}"
         urllib.request.urlopen(urllib.request.Request(

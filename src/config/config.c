@@ -34,7 +34,7 @@ static const char READ_ALL_FORMS[] =
 	"                   (object->string info))))))";
 
 #if WITH_TLS
-static const char* const TLS_VERSION_NAMES[] = { [MOGBUS_TLS_1_2] = "tls1.2", [MOGBUS_TLS_1_3] = "tls1.3" };
+static const char* const TLS_VERSION_NAMES[] = { [ELK_TLS_1_2] = "tls1.2", [ELK_TLS_1_3] = "tls1.3" };
 #endif
 
 static void
@@ -42,7 +42,7 @@ config_server_defaults(config_server_t* srv)
 {
 	memset(srv, 0, sizeof(*srv));
 	strcpy(srv->bind_address, "127.0.0.1");
-	srv->mode              = MOGBUS_MODE_TCP;
+	srv->mode              = ELK_MODE_TCP;
 	srv->port              = SERVER_DEFAULT_PORT;
 	srv->idle_timeout_ms   = SERVER_DEFAULT_IDLE_TIMEOUT_MS;
 	srv->baud              = SERVER_DEFAULT_BAUD;	/* frame gap 0: auto, derived from baud or the default gap */
@@ -51,7 +51,7 @@ config_server_defaults(config_server_t* srv)
 	srv->stop_bits         = 1;
 	srv->rs485             = (os_rs485_t){ .mode = RS485_OFF };
 	srv->tls_require_client_certificate = true;
-	srv->tls_min_version   = MOGBUS_TLS_1_2;
+	srv->tls_min_version   = ELK_TLS_1_2;
 	srv->tls_handshake_timeout_ms = SERVER_DEFAULT_TLS_HANDSHAKE_TIMEOUT_MS;
 }
 
@@ -81,7 +81,7 @@ parse_tls(form_ctx_t* ctx, s7_pointer options, config_server_t* srv)
 	const char*	ciphers = NULL;
 	const char*	ciphersuites = NULL;
 	bool		require_client = true;
-	u32		version = MOGBUS_TLS_1_2;
+	u32		version = ELK_TLS_1_2;
 	s64		handshake_timeout = SERVER_DEFAULT_TLS_HANDSHAKE_TIMEOUT_MS;
 
 	if (!form_check_keys(ctx, options, keys, ARRAY_COUNT(keys), "tls"))
@@ -140,7 +140,7 @@ parse_tls(form_ctx_t* ctx, s7_pointer options, config_server_t* srv)
 		strcpy(srv->tls1_3_ciphersuites, ciphersuites);
 	srv->tls_enabled               = true;
 	srv->tls_require_client_certificate = require_client;
-	srv->tls_min_version           = (mogbus_tls_version_t)version;
+	srv->tls_min_version           = (elk_tls_version_t)version;
 	srv->tls_handshake_timeout_ms  = (u32)handshake_timeout;
 	return true;
 }
@@ -215,16 +215,16 @@ static const struct
 	const char* const*	keys;
 	u32			count;
 } MODE_KEYS[MODE_COUNT] = {
-	[MOGBUS_MODE_TCP]          = { TCP_KEYS,          ARRAY_COUNT(TCP_KEYS) },
-	[MOGBUS_MODE_UDP]          = { UDP_KEYS,          ARRAY_COUNT(UDP_KEYS) },
-	[MOGBUS_MODE_ASCII_UDP]    = { UDP_KEYS,          ARRAY_COUNT(UDP_KEYS) },
-	[MOGBUS_MODE_RTU_UDP]      = { RTU_UDP_KEYS,      ARRAY_COUNT(RTU_UDP_KEYS) },
-	[MOGBUS_MODE_ASCII_TCP]    = { ASCII_TCP_KEYS,    ARRAY_COUNT(ASCII_TCP_KEYS) },
-	[MOGBUS_MODE_RTU_TCP]      = { RTU_TCP_KEYS,      ARRAY_COUNT(RTU_TCP_KEYS) },
-	[MOGBUS_MODE_RTU_PTY]      = { RTU_SERIAL_KEYS,   ARRAY_COUNT(RTU_SERIAL_KEYS) },
-	[MOGBUS_MODE_RTU_DEVICE]   = { RTU_DEVICE_KEYS,   ARRAY_COUNT(RTU_DEVICE_KEYS) },
-	[MOGBUS_MODE_ASCII_PTY]    = { ASCII_SERIAL_KEYS, ARRAY_COUNT(ASCII_SERIAL_KEYS) },
-	[MOGBUS_MODE_ASCII_DEVICE] = { ASCII_DEVICE_KEYS, ARRAY_COUNT(ASCII_DEVICE_KEYS) },
+	[ELK_MODE_TCP]          = { TCP_KEYS,          ARRAY_COUNT(TCP_KEYS) },
+	[ELK_MODE_UDP]          = { UDP_KEYS,          ARRAY_COUNT(UDP_KEYS) },
+	[ELK_MODE_ASCII_UDP]    = { UDP_KEYS,          ARRAY_COUNT(UDP_KEYS) },
+	[ELK_MODE_RTU_UDP]      = { RTU_UDP_KEYS,      ARRAY_COUNT(RTU_UDP_KEYS) },
+	[ELK_MODE_ASCII_TCP]    = { ASCII_TCP_KEYS,    ARRAY_COUNT(ASCII_TCP_KEYS) },
+	[ELK_MODE_RTU_TCP]      = { RTU_TCP_KEYS,      ARRAY_COUNT(RTU_TCP_KEYS) },
+	[ELK_MODE_RTU_PTY]      = { RTU_SERIAL_KEYS,   ARRAY_COUNT(RTU_SERIAL_KEYS) },
+	[ELK_MODE_RTU_DEVICE]   = { RTU_DEVICE_KEYS,   ARRAY_COUNT(RTU_DEVICE_KEYS) },
+	[ELK_MODE_ASCII_PTY]    = { ASCII_SERIAL_KEYS, ARRAY_COUNT(ASCII_SERIAL_KEYS) },
+	[ELK_MODE_ASCII_DEVICE] = { ASCII_DEVICE_KEYS, ARRAY_COUNT(ASCII_DEVICE_KEYS) },
 };
 
 static bool
@@ -242,7 +242,7 @@ parse_server(form_ctx_t* ctx, s7_pointer form, config_server_t* srv)
 	s64		stop_bits         = srv->stop_bits;
 	parity_t	parity            = srv->parity;
 	os_rs485_t	rs485             = srv->rs485;
-	mogbus_mode_t	mode              = srv->mode;
+	elk_mode_t	mode              = srv->mode;
 	bool		strict_t15        = srv->strict_t15;
 	bool		char_timing       = srv->char_timing;
 	bool		broadcast_execute = srv->broadcast_execute;
@@ -284,7 +284,7 @@ parse_server(form_ctx_t* ctx, s7_pointer form, config_server_t* srv)
 	if (mode_is(mode, MODE_ASCII) &&
 	    !form_is_absent(ctx, form_find(ctx, options, "broadcast-execute")))
 		return form_fail(ctx, "server: broadcast-execute is not valid in %s mode (ASCII never executes unit-0 broadcasts)",
-				 mogbus_mode_name(mode));
+				 elk_mode_name(mode));
 
 	/* Check presence, not value: even a default-valued option is rejected when
 	 * the mode does not support it. (path) has its own required/forbidden checks below. */
@@ -305,7 +305,7 @@ parse_server(form_ctx_t* ctx, s7_pointer form, config_server_t* srv)
 			break;
 		}
 		if (!supported)
-			return form_fail(ctx, "server: %s is not valid in %s mode", keys[i], mogbus_mode_name(mode));
+			return form_fail(ctx, "server: %s is not valid in %s mode", keys[i], elk_mode_name(mode));
 	}
 
 #if WITH_TLS
@@ -349,7 +349,7 @@ parse_server(form_ctx_t* ctx, s7_pointer form, config_server_t* srv)
 
 	if (char_timing &&
 	    baud == 0 &&
-	    mode == MOGBUS_MODE_RTU_PTY)
+	    mode == ELK_MODE_RTU_PTY)
 		return form_fail(ctx, "server: char-timing needs (baud N) in rtu-pty mode");
 
 	if (!form_opt_bool(ctx, options, "broadcast-execute", &broadcast_execute))
@@ -503,12 +503,12 @@ check_server_devices(form_ctx_t* ctx, const config_t* config)
 			    (base_checksum ||
 			     device_machine_corrupt_mode_present(dev, FAULT_CORRUPT_CHECKSUM)))
 				return form_fail(ctx, "device '%s': corrupt mode checksum is not valid in %s mode (MBAP frames have no checksum)",
-						 dev->name, mogbus_mode_name(srv->mode));
+						 dev->name, elk_mode_name(srv->mode));
 			if (!tcp_like &&
 			    (base_disconnect ||
 			     device_machine_fault_present(dev, FAULT_DISCONNECT)))
 				return form_fail(ctx, "device '%s': (fault (kind disconnect)) is not valid in %s mode (TCP-like transports only)",
-						 dev->name, mogbus_mode_name(srv->mode));
+						 dev->name, elk_mode_name(srv->mode));
 		}
 	}
 	return true;

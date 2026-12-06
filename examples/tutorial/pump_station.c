@@ -6,10 +6,10 @@
  * simulates the process (tank level, pump, alarms, run time) from the host side, guards client
  * writes with an access hook, keeps an event log in file records and a level history in a FIFO,
  * and shuts down on Ctrl-C. `--self-test` makes the program its own Modbus client and exits 0 when
- * every check passes. Only "mogbus.h" is included from the library; see
+ * every check passes. Only "elk.h" is included from the library; see
  * docs/user/tutorial/tutorial-start.md.
  */
-#include "mogbus.h"
+#include "elk.h"
 #include <sys/socket.h>
 #include <arpa/inet.h>
 #include <netinet/in.h>
@@ -66,7 +66,7 @@ enum
 /** @brief The simulated process and what the access hook counts. */
 struct station
 {
-	mogbus_device_t*	dev;
+	elk_device_t*	dev;
 	double			level;			/**< tank level, m */
 	double			run_s;			/**< pump run time, s */
 	double			sample_s;		/**< time since the last FIFO sample */
@@ -80,20 +80,20 @@ struct station
 	unsigned		accepted;		/**< writes the hook let through */
 };
 
-/** @brief Where the signal handler finds the server (see mogbus_stop_on_signals). */
-static mogbus_server_t* volatile	g_server;
+/** @brief Where the signal handler finds the server (see elk_stop_on_signals). */
+static elk_server_t* volatile	g_server;
 static unsigned				g_warnings;
 static int				g_failed;
 
 /** @brief Log sink: prefixes the library's lines and counts warnings. */
 static void
-log_sink(void* user, mogbus_log_level_t level, const char* message)
+log_sink(void* user, elk_log_level_t level, const char* message)
 {
 	(void)user;
-	if (level >= MOGBUS_LOG_WARN)
+	if (level >= ELK_LOG_WARN)
 		g_warnings++;
-	fprintf(stderr, "  [mogbus %s] %s\n",
-		level == MOGBUS_LOG_DEBUG ? "debug" : level == MOGBUS_LOG_INFO ? "info" : "warn", message);
+	fprintf(stderr, "  [elk %s] %s\n",
+		level == ELK_LOG_DEBUG ? "debug" : level == ELK_LOG_INFO ? "info" : "warn", message);
 }
 
 /** @brief Decodes two registers as a float32, high word first. */
@@ -114,48 +114,48 @@ log_event(struct station* st, uint16_t code)
 	uint16_t slot = (uint16_t)(2 + st->events % (LOG_RECORDS - 1));
 	uint16_t count = (uint16_t)++st->events;
 
-	mogbus_device_write_file_records(st->dev, LOG_FILE, slot, 1, &code);
-	mogbus_device_write_file_records(st->dev, LOG_FILE, 1, 1, &count);
+	elk_device_write_file_records(st->dev, LOG_FILE, slot, 1, &code);
+	elk_device_write_file_records(st->dev, LOG_FILE, 1, 1, &count);
 }
 
-/** @brief Builds the device of the scenario. The failure text is in mogbus_last_error(ctx). */
-static mogbus_result_t
-build_device(mogbus_t* ctx, struct station* st, uint8_t unit)
+/** @brief Builds the device of the scenario. The failure text is in elk_last_error(ctx). */
+static elk_result_t
+build_device(elk_t* ctx, struct station* st, uint8_t unit)
 {
-	const mogbus_point_t points[] = {
-		{ .space = MOGBUS_HOLDING, .address = HOLD_SETPOINT, .type = MOGBUS_TYPE_F32, .value = 2.5 },
-		{ .space = MOGBUS_HOLDING, .address = HOLD_MODE, .type = MOGBUS_TYPE_U16, .value = MODE_AUTO },
-		{ .space = MOGBUS_HOLDING, .address = HOLD_SITE, .type = MOGBUS_TYPE_STRING, .length = 8,
+	const elk_point_t points[] = {
+		{ .space = ELK_HOLDING, .address = HOLD_SETPOINT, .type = ELK_TYPE_F32, .value = 2.5 },
+		{ .space = ELK_HOLDING, .address = HOLD_MODE, .type = ELK_TYPE_U16, .value = MODE_AUTO },
+		{ .space = ELK_HOLDING, .address = HOLD_SITE, .type = ELK_TYPE_STRING, .length = 8,
 		  .text = "NORTH-01", .read_only = true },
-		{ .space = MOGBUS_COIL, .address = COIL_RUN, .type = MOGBUS_TYPE_BOOL },
-		{ .space = MOGBUS_DISCRETE, .address = DISC_HIGH, .type = MOGBUS_TYPE_BOOL },
-		{ .space = MOGBUS_DISCRETE, .address = DISC_LOW, .type = MOGBUS_TYPE_BOOL },
-		{ .space = MOGBUS_DISCRETE, .address = DISC_RUNNING, .type = MOGBUS_TYPE_BOOL },
-		{ .space = MOGBUS_INPUT, .address = IN_LEVEL, .type = MOGBUS_TYPE_F32, .value = 2.4 },
-		{ .space = MOGBUS_INPUT, .address = IN_OUTFLOW, .type = MOGBUS_TYPE_F32 },
-		{ .space = MOGBUS_INPUT, .address = IN_CURRENT, .type = MOGBUS_TYPE_U16 },
+		{ .space = ELK_COIL, .address = COIL_RUN, .type = ELK_TYPE_BOOL },
+		{ .space = ELK_DISCRETE, .address = DISC_HIGH, .type = ELK_TYPE_BOOL },
+		{ .space = ELK_DISCRETE, .address = DISC_LOW, .type = ELK_TYPE_BOOL },
+		{ .space = ELK_DISCRETE, .address = DISC_RUNNING, .type = ELK_TYPE_BOOL },
+		{ .space = ELK_INPUT, .address = IN_LEVEL, .type = ELK_TYPE_F32, .value = 2.4 },
+		{ .space = ELK_INPUT, .address = IN_OUTFLOW, .type = ELK_TYPE_F32 },
+		{ .space = ELK_INPUT, .address = IN_CURRENT, .type = ELK_TYPE_U16 },
 		/* Not simulated by the host: the library moves these by itself. */
-		{ .space = MOGBUS_INPUT, .address = IN_INLET_TEMP, .type = MOGBUS_TYPE_F32, .kind = MOGBUS_POINT_RAMP,
-		  .ramp = { .from = 12, .to = 18, .step = 0.5, .every_ms = 1000, .mode = MOGBUS_RAMP_BOUNCE } },
-		{ .space = MOGBUS_INPUT, .address = IN_RUN_SECONDS, .type = MOGBUS_TYPE_U32 },
-		{ .space = MOGBUS_INPUT, .address = IN_CLOCK_MINUTE, .type = MOGBUS_TYPE_U16, .kind = MOGBUS_POINT_CLOCK,
-		  .clock_field = MOGBUS_CLOCK_MINUTE, .clock_utc = true },
+		{ .space = ELK_INPUT, .address = IN_INLET_TEMP, .type = ELK_TYPE_F32, .kind = ELK_POINT_RAMP,
+		  .ramp = { .from = 12, .to = 18, .step = 0.5, .every_ms = 1000, .mode = ELK_RAMP_BOUNCE } },
+		{ .space = ELK_INPUT, .address = IN_RUN_SECONDS, .type = ELK_TYPE_U32 },
+		{ .space = ELK_INPUT, .address = IN_CLOCK_MINUTE, .type = ELK_TYPE_U16, .kind = ELK_POINT_CLOCK,
+		  .clock_field = ELK_CLOCK_MINUTE, .clock_utc = true },
 	};
 	uint16_t zeros[LOG_RECORDS] = { 0 };
 
-	mogbus_result_t error = mogbus_add_device(ctx, unit, "Pump station", &st->dev);
+	elk_result_t error = elk_add_device(ctx, unit, "Pump station", &st->dev);
 
-	if (error != MOGBUS_OK)
+	if (error != ELK_OK)
 		return error;
 	for (size_t i = 0; i < sizeof(points) / sizeof(points[0]); i++)
 	{
-		error = mogbus_device_add_point(st->dev, &points[i]);
-		if (error != MOGBUS_OK)
+		error = elk_device_add_point(st->dev, &points[i]);
+		if (error != ELK_OK)
 			return error;
 	}
 	st->level = 2.4;
-	error = mogbus_device_add_file_record(st->dev, LOG_FILE, 1, LOG_RECORDS, zeros);
-	return error != MOGBUS_OK ? error : mogbus_device_add_fifo(st->dev, FIFO_ADDRESS, 0, NULL);
+	error = elk_device_add_file_record(st->dev, LOG_FILE, 1, LOG_RECORDS, zeros);
+	return error != ELK_OK ? error : elk_device_add_fifo(st->dev, FIFO_ADDRESS, 0, NULL);
 }
 
 /**
@@ -166,29 +166,29 @@ build_device(mogbus_t* ctx, struct station* st, uint8_t unit)
  * clients; refreshes the FIFO just before a client reads it.
  */
 static uint8_t
-on_access(void* user, mogbus_device_t* dev, const mogbus_access_t* a)
+on_access(void* user, elk_device_t* dev, const elk_access_t* a)
 {
 	struct station*	st = user;
 	double		mode = MODE_AUTO;
 
-	if (a->target == MOGBUS_TARGET_FIFO)
+	if (a->target == ELK_TARGET_FIFO)
 	{
-		mogbus_device_set_fifo(dev, (uint16_t)a->address, (uint16_t)st->sample_count, st->samples);
+		elk_device_set_fifo(dev, (uint16_t)a->address, (uint16_t)st->sample_count, st->samples);
 		return 0;
 	}
-	if (a->target == MOGBUS_TARGET_FILE_RECORD)
-		return a->kind == MOGBUS_ACCESS_WRITE ? 1 : 0;	/* the log is the host's */
-	if (a->target != MOGBUS_TARGET_TABLE || a->kind != MOGBUS_ACCESS_WRITE)
+	if (a->target == ELK_TARGET_FILE_RECORD)
+		return a->kind == ELK_ACCESS_WRITE ? 1 : 0;	/* the log is the host's */
+	if (a->target != ELK_TARGET_TABLE || a->kind != ELK_ACCESS_WRITE)
 		return 0;
 
-	mogbus_device_get_value(dev, MOGBUS_HOLDING, HOLD_MODE, &mode);
+	elk_device_get_value(dev, ELK_HOLDING, HOLD_MODE, &mode);
 	if (mode == MODE_OFF &&
-	    !(a->space == MOGBUS_HOLDING && a->address == HOLD_MODE && a->count == 1))
+	    !(a->space == ELK_HOLDING && a->address == HOLD_MODE && a->count == 1))
 	{
 		st->refused++;
 		return 4;			/* server device failure: the station is off */
 	}
-	if (a->space == MOGBUS_HOLDING)
+	if (a->space == ELK_HOLDING)
 	{
 		uint32_t end = a->address + a->count;
 		bool	 has_hi = a->address <= HOLD_SETPOINT && end > HOLD_SETPOINT;
@@ -227,18 +227,18 @@ on_access(void* user, mogbus_device_t* dev, const mogbus_access_t* a)
  * to them without polling.
  */
 static void
-on_written(void* user, mogbus_device_t* dev, const mogbus_access_t* a)
+on_written(void* user, elk_device_t* dev, const elk_access_t* a)
 {
 	struct station*	st = user;
 	uint32_t	end = a->address + a->count;
 
 	(void)dev;
-	if (a->target != MOGBUS_TARGET_TABLE)
+	if (a->target != ELK_TARGET_TABLE)
 		return;
 	st->accepted++;
 	printf("  client write: FC %02X, %s address %u, %u item(s)\n", a->function_code,
-	       a->space == MOGBUS_COIL ? "coil" : "holding", a->address, a->count);
-	if (a->space != MOGBUS_HOLDING)
+	       a->space == ELK_COIL ? "coil" : "holding", a->address, a->count);
+	if (a->space != ELK_HOLDING)
 		return;
 	if (a->address <= HOLD_SETPOINT && end > HOLD_SETPOINT)
 		log_event(st, EVT_SETPOINT | (uint16_t)(float_of(a->values + (HOLD_SETPOINT - a->address)) * 10));
@@ -250,15 +250,15 @@ on_written(void* user, mogbus_device_t* dev, const mogbus_access_t* a)
 static void
 simulate(struct station* st, double dt)
 {
-	mogbus_device_t*	dev = st->dev;
+	elk_device_t*	dev = st->dev;
 	double			mode = MODE_AUTO;
 	double			setpoint = 2.5;
 	uint16_t		coil = 0;
 	bool			pump = st->pump;
 
-	mogbus_device_get_value(dev, MOGBUS_HOLDING, HOLD_MODE, &mode);
-	mogbus_device_get_value(dev, MOGBUS_HOLDING, HOLD_SETPOINT, &setpoint);
-	mogbus_device_read(dev, MOGBUS_COIL, COIL_RUN, 1, &coil);
+	elk_device_get_value(dev, ELK_HOLDING, HOLD_MODE, &mode);
+	elk_device_get_value(dev, ELK_HOLDING, HOLD_SETPOINT, &setpoint);
+	elk_device_read(dev, ELK_COIL, COIL_RUN, 1, &coil);
 
 	if (mode == MODE_OFF)
 		pump = false;
@@ -272,12 +272,12 @@ simulate(struct station* st, double dt)
 		log_event(st, EVT_PUMP | pump);
 	st->pump = pump;
 	/* The coil is the client's run command: outside manual mode the host plays the PLC and
-	 * mirrors the pump into it. mogbus_device_write behaves like a client write. */
+	 * mirrors the pump into it. elk_device_write behaves like a client write. */
 	if (mode != MODE_MANUAL && coil != pump)
 	{
 		uint16_t v = pump;
 
-		mogbus_device_write(dev, MOGBUS_COIL, COIL_RUN, 1, &v);
+		elk_device_write(dev, ELK_COIL, COIL_RUN, 1, &v);
 	}
 
 	st->level += (0.02 - (pump ? 0.05 : 0.0)) * dt;
@@ -303,13 +303,13 @@ simulate(struct station* st, double dt)
 	}
 
 	/* set_value makes a point host-owned: right for sensor readings clients must not write. */
-	mogbus_device_set_value(dev, MOGBUS_INPUT, IN_LEVEL, st->level);
-	mogbus_device_set_value(dev, MOGBUS_INPUT, IN_OUTFLOW, pump ? 120.0 : 0.0);
-	mogbus_device_set_value(dev, MOGBUS_INPUT, IN_CURRENT, pump ? 85 : 0);
-	mogbus_device_set_value(dev, MOGBUS_INPUT, IN_RUN_SECONDS, (double)(uint32_t)st->run_s);
-	mogbus_device_set_value(dev, MOGBUS_DISCRETE, DISC_HIGH, st->high);
-	mogbus_device_set_value(dev, MOGBUS_DISCRETE, DISC_LOW, st->low);
-	mogbus_device_set_value(dev, MOGBUS_DISCRETE, DISC_RUNNING, pump);
+	elk_device_set_value(dev, ELK_INPUT, IN_LEVEL, st->level);
+	elk_device_set_value(dev, ELK_INPUT, IN_OUTFLOW, pump ? 120.0 : 0.0);
+	elk_device_set_value(dev, ELK_INPUT, IN_CURRENT, pump ? 85 : 0);
+	elk_device_set_value(dev, ELK_INPUT, IN_RUN_SECONDS, (double)(uint32_t)st->run_s);
+	elk_device_set_value(dev, ELK_DISCRETE, DISC_HIGH, st->high);
+	elk_device_set_value(dev, ELK_DISCRETE, DISC_LOW, st->low);
+	elk_device_set_value(dev, ELK_DISCRETE, DISC_RUNNING, pump);
 }
 
 static double
@@ -340,12 +340,12 @@ free_port(void)
 }
 
 /**
- * @brief Runs mogbus_probe in a child process while this one keeps stepping the server.
+ * @brief Runs elk_probe in a child process while this one keeps stepping the server.
  *
  * The probe blocks, so the thread that steps the server cannot call it itself.
  */
 static bool
-probe_self(mogbus_server_t* server, const mogbus_server_options_t* options, uint8_t unit)
+probe_self(elk_server_t* server, const elk_server_options_t* options, uint8_t unit)
 {
 	pid_t	pid = fork();
 	int	status = 0;
@@ -354,24 +354,24 @@ probe_self(mogbus_server_t* server, const mogbus_server_options_t* options, uint
 		return false;
 	if (pid == 0)
 	{
-		bool ok = mogbus_probe(options, unit, 2000) == MOGBUS_OK;
+		bool ok = elk_probe(options, unit, 2000) == ELK_OK;
 
 		if (!ok)
-			fprintf(stderr, "probe: %s\n", mogbus_last_error(NULL));
+			fprintf(stderr, "probe: %s\n", elk_last_error(NULL));
 		_exit(ok ? 0 : 1);
 	}
 	for (int i = 0; i < 1000; i++)
 	{
 		if (waitpid(pid, &status, WNOHANG) == pid)
 			return WIFEXITED(status) && WEXITSTATUS(status) == 0;
-		mogbus_server_step(server, 5);
+		elk_server_step(server, 5);
 	}
 	return false;
 }
 
 /** @brief Sends one request PDU as a Modbus TCP frame and steps the server until the reply is in. */
 static int
-exchange(mogbus_server_t* server, int fd, uint8_t unit, const uint8_t* pdu, size_t pdu_len, uint8_t* reply)
+exchange(elk_server_t* server, int fd, uint8_t unit, const uint8_t* pdu, size_t pdu_len, uint8_t* reply)
 {
 	static uint16_t	tid;
 	uint8_t		frame[260] = { 0 };
@@ -389,7 +389,7 @@ exchange(mogbus_server_t* server, int fd, uint8_t unit, const uint8_t* pdu, size
 	{
 		struct pollfd pfd = { .fd = fd, .events = POLLIN };
 
-		if (mogbus_server_step(server, 1) != MOGBUS_STEP_CONTINUE)
+		if (elk_server_step(server, 1) != ELK_STEP_CONTINUE)
 			return -1;
 		if (poll(&pfd, 1, 0) > 0)
 		{
@@ -439,7 +439,7 @@ put_float(uint8_t* p, float f)
 
 /** @brief The program as its own Modbus client: returns 0 when every check passes. */
 static int
-self_test(mogbus_server_t* server, const mogbus_server_options_t* options, struct station* st, uint8_t unit)
+self_test(elk_server_t* server, const elk_server_options_t* options, struct station* st, uint8_t unit)
 {
 	struct sockaddr_in addr = { .sin_family = AF_INET, .sin_port = htons(options->port),
 				    .sin_addr.s_addr = htonl(INADDR_LOOPBACK) };
@@ -468,7 +468,7 @@ self_test(mogbus_server_t* server, const mogbus_server_options_t* options, struc
 		return 1;
 	}
 	puts("self-test:");
-	check(probe_self(server, options, unit), "mogbus_probe answers from a child process");
+	check(probe_self(server, options, unit), "elk_probe answers from a child process");
 
 	check(exchange(server, fd, unit, read_setpoint, sizeof(read_setpoint), r) == 6 && pdu[0] == 3 &&
 	      float_at(pdu + 2) == 2.5, "FC 03 reads the setpoint, 2.5 m");
@@ -485,7 +485,7 @@ self_test(mogbus_server_t* server, const mogbus_server_options_t* options, struc
 	check(exchange(server, fd, unit, write_setpoint, sizeof(write_setpoint), r) == 5 && pdu[0] == 0x10,
 	      "FC 16 setpoint 3.0 m is accepted");
 	check(st->events == events_before + 1, "the post-write hook logged the setpoint event");
-	check(mogbus_device_get_value(st->dev, MOGBUS_HOLDING, HOLD_SETPOINT, &sp) == MOGBUS_OK && sp == 3.0,
+	check(elk_device_get_value(st->dev, ELK_HOLDING, HOLD_SETPOINT, &sp) == ELK_OK && sp == 3.0,
 	      "the host reads the new setpoint back");
 	check(exchange(server, fd, unit, write_site, sizeof(write_site), r) == 2 && is_exception(pdu, 0x10, 2),
 	      "FC 16 on the read-only site name: exception 02");
@@ -526,8 +526,8 @@ self_test(mogbus_server_t* server, const mogbus_server_options_t* options, struc
 
 	write_mode[4] = MODE_AUTO;
 	check(exchange(server, fd, unit, write_mode, sizeof(write_mode), r) == 5, "FC 06 switches back to auto");
-	check(mogbus_device_get_string(st->dev, MOGBUS_HOLDING, HOLD_SITE, text, sizeof(text)) == MOGBUS_OK &&
-	      strcmp(text, "NORTH-01") == 0, "the host reads the site name with mogbus_device_get_string");
+	check(elk_device_get_string(st->dev, ELK_HOLDING, HOLD_SITE, text, sizeof(text)) == ELK_OK &&
+	      strcmp(text, "NORTH-01") == 0, "the host reads the site name with elk_device_get_string");
 	check(st->refused == 3 && st->accepted >= 5, "the hook counted its vetoes and accepted writes");
 	close(fd);
 	return g_failed ? 1 : 0;
@@ -541,7 +541,7 @@ self_test(mogbus_server_t* server, const mogbus_server_options_t* options, struc
  * 2 running), level in cm (u16), outflow in 0.1 m3/h (u16), refused and accepted writes (u16 each).
  */
 static int
-status_block(void* user, mogbus_device_t* dev, uint8_t unit_id, uint8_t function_code,
+status_block(void* user, elk_device_t* dev, uint8_t unit_id, uint8_t function_code,
 	     const uint8_t* data, size_t len, uint8_t* reply, size_t reply_cap, size_t* reply_len)
 {
 	const struct station*	st = user;
@@ -556,10 +556,10 @@ status_block(void* user, mogbus_device_t* dev, uint8_t unit_id, uint8_t function
 	    data[0] != 1 ||
 	    reply_cap < 11)
 		return 3;				/* exception 03: unknown block */
-	mogbus_device_get_value(dev, MOGBUS_HOLDING, HOLD_MODE, &mode);
-	mogbus_device_get_value(dev, MOGBUS_INPUT, IN_LEVEL, &level);
-	mogbus_device_get_value(dev, MOGBUS_INPUT, IN_OUTFLOW, &outflow);
-	mogbus_device_read(dev, MOGBUS_DISCRETE, DISC_HIGH, 3, bits);
+	elk_device_get_value(dev, ELK_HOLDING, HOLD_MODE, &mode);
+	elk_device_get_value(dev, ELK_INPUT, IN_LEVEL, &level);
+	elk_device_get_value(dev, ELK_INPUT, IN_OUTFLOW, &outflow);
+	elk_device_read(dev, ELK_DISCRETE, DISC_HIGH, 3, bits);
 	for (int i = 0; i < 3; i++)
 		discrete[0] |= (uint8_t)((bits[i] ? 1 : 0) << i);
 	fields[0] = (uint16_t)(level * 100.0 + 0.5);
@@ -579,18 +579,18 @@ status_block(void* user, mogbus_device_t* dev, uint8_t unit_id, uint8_t function
 }
 
 static void
-print_metrics(const mogbus_server_t* server)
+print_metrics(const elk_server_t* server)
 {
 	static char	text[32768];
 	char*		line;
 
-	if (mogbus_server_metrics(server, text, sizeof(text)) == 0)
+	if (elk_server_metrics(server, text, sizeof(text)) == 0)
 		return;
 	puts("metrics:");
 	for (line = strtok(text, "\n"); line; line = strtok(NULL, "\n"))
-		if (strncmp(line, "mogbus_requests_total", 21) == 0 ||
-		    strncmp(line, "mogbus_device_exceptions_total", 30) == 0 ||
-		    strncmp(line, "mogbus_connections_total", 24) == 0)
+		if (strncmp(line, "elk_requests_total", 21) == 0 ||
+		    strncmp(line, "elk_device_exceptions_total", 30) == 0 ||
+		    strncmp(line, "elk_connections_total", 24) == 0)
 			printf("  %s\n", line);
 }
 
@@ -605,9 +605,9 @@ int
 main(int argc, char** argv)
 {
 	struct station		st = { 0 };
-	mogbus_t*		ctx = NULL;
-	mogbus_server_t*	server = NULL;
-	mogbus_server_options_t	options = mogbus_server_options_defaults();
+	elk_t*		ctx = NULL;
+	elk_server_t*	server = NULL;
+	elk_server_options_t	options = elk_server_options_defaults();
 	const char*		config = NULL;
 	bool			test = false;
 	uint8_t			unit = 1;
@@ -622,7 +622,7 @@ main(int argc, char** argv)
 		if (strcmp(argv[i], "--self-test") == 0)
 			test = true;
 		else if (strcmp(argv[i], "--verbose") == 0)
-			mogbus_set_log_level(MOGBUS_LOG_DEBUG);
+			elk_set_log_level(ELK_LOG_DEBUG);
 		else if (strcmp(argv[i], "--config") == 0 && more)
 			config = argv[++i];
 		else if (strcmp(argv[i], "--unit") == 0 && more)
@@ -641,27 +641,27 @@ main(int argc, char** argv)
 			return 2;
 		}
 	}
-	if (mogbus_create(&ctx) != MOGBUS_OK)
+	if (elk_create(&ctx) != ELK_OK)
 	{
-		fprintf(stderr, "%s\n", mogbus_last_error(NULL));
+		fprintf(stderr, "%s\n", elk_last_error(NULL));
 		return 1;
 	}
 	setvbuf(stdout, NULL, _IOLBF, 0);
-	mogbus_set_log_sink(log_sink, NULL);
-	mogbus_stop_on_signals(&g_server);
-	printf("mogbus %s pump station\n", mogbus_version());
+	elk_set_log_sink(log_sink, NULL);
+	elk_stop_on_signals(&g_server);
+	printf("elk %s pump station\n", elk_version());
 
 	if (config)
 	{
-		mogbus_server_options_t from_config;
+		elk_server_options_t from_config;
 
-		if (mogbus_load_config(ctx, config) != MOGBUS_OK)
+		if (elk_load_config(ctx, config) != ELK_OK)
 		{
-			fprintf(stderr, "config %s: %s\n", config, mogbus_last_error(ctx));
+			fprintf(stderr, "config %s: %s\n", config, elk_last_error(ctx));
 			goto done;
 		}
-		printf("loaded %s: %zu device(s)\n", config, mogbus_device_count(ctx));
-		if (mogbus_config_server_options(ctx, &from_config) == MOGBUS_OK)
+		printf("loaded %s: %zu device(s)\n", config, elk_device_count(ctx));
+		if (elk_config_server_options(ctx, &from_config) == ELK_OK)
 		{
 			uint16_t port = options.port;
 
@@ -670,22 +670,22 @@ main(int argc, char** argv)
 				options.port = port;
 		}
 	}
-	if (build_device(ctx, &st, unit) != MOGBUS_OK)
+	if (build_device(ctx, &st, unit) != ELK_OK)
 	{
-		fprintf(stderr, "device: %s\n", mogbus_last_error(ctx));
+		fprintf(stderr, "device: %s\n", elk_last_error(ctx));
 		goto done;
 	}
 	{
-		mogbus_device_info_t info;
+		elk_device_info_t info;
 
-		mogbus_device_info(st.dev, &info);
+		elk_device_info(st.dev, &info);
 		printf("device \"%s\", unit %u: %u holding, %u input, %u coil, %u discrete points\n", info.name,
-		       info.unit_id, info.point_count[MOGBUS_HOLDING], info.point_count[MOGBUS_INPUT],
-		       info.point_count[MOGBUS_COIL], info.point_count[MOGBUS_DISCRETE]);
+		       info.unit_id, info.point_count[ELK_HOLDING], info.point_count[ELK_INPUT],
+		       info.point_count[ELK_COIL], info.point_count[ELK_DISCRETE]);
 	}
-	mogbus_device_set_access_hook(st.dev, on_access, &st);
-	mogbus_device_set_written_hook(st.dev, on_written, &st);
-	if (mogbus_device_add_function_code(st.dev, FC_STATUS_BLOCK, status_block, &st) != MOGBUS_OK)
+	elk_device_set_access_hook(st.dev, on_access, &st);
+	elk_device_set_written_hook(st.dev, on_written, &st);
+	if (elk_device_add_function_code(st.dev, FC_STATUS_BLOCK, status_block, &st) != ELK_OK)
 	{
 		fprintf(stderr, "cannot define function code 0x%02X\n", FC_STATUS_BLOCK);
 		goto done;
@@ -693,7 +693,7 @@ main(int argc, char** argv)
 
 	if (test)
 	{
-		options.mode = MOGBUS_MODE_TCP;
+		options.mode = ELK_MODE_TCP;
 		options.bind_address = "127.0.0.1";
 		options.port = free_port();
 		http_port = 0;
@@ -704,18 +704,18 @@ main(int argc, char** argv)
 		options.http_port = http_port;
 		options.http_ui = true;
 	}
-	if (mogbus_server_check(ctx, &options) != MOGBUS_OK)
+	if (elk_server_check(ctx, &options) != ELK_OK)
 	{
-		fprintf(stderr, "options: %s\n", mogbus_last_error(ctx));
+		fprintf(stderr, "options: %s\n", elk_last_error(ctx));
 		goto done;
 	}
-	if (mogbus_server_create(ctx, &options, &server) != MOGBUS_OK)
+	if (elk_server_create(ctx, &options, &server) != ELK_OK)
 	{
-		fprintf(stderr, "server: %s\n", mogbus_last_error(ctx));
+		fprintf(stderr, "server: %s\n", elk_last_error(ctx));
 		goto done;
 	}
 	g_server = server;
-	printf("serving %zu device(s) on %s:%u%s\n", mogbus_device_count(ctx),
+	printf("serving %zu device(s) on %s:%u%s\n", elk_device_count(ctx),
 	       options.bind_address ? options.bind_address : "127.0.0.1", options.port,
 	       http_port ? ", web UI on the HTTP port" : "");
 
@@ -732,12 +732,12 @@ main(int argc, char** argv)
 		double start = now_s(), last = start, report = start;
 
 		if (probe_self(server, &options, unit))
-			puts("self-check: mogbus_probe answered");
+			puts("self-check: elk_probe answered");
 		else
 			fprintf(stderr, "self-check probe failed\n");
 		puts("press Ctrl-C to stop");
 		/* The host owns the loop: serve for up to 100 ms, then advance the process. */
-		while (mogbus_server_step(server, 100) == MOGBUS_STEP_CONTINUE)
+		while (elk_server_step(server, 100) == ELK_STEP_CONTINUE)
 		{
 			double t = now_s();
 
@@ -761,7 +761,7 @@ main(int argc, char** argv)
 
 done:
 	g_server = NULL;
-	mogbus_server_close(server);
-	mogbus_destroy(ctx);
+	elk_server_close(server);
+	elk_destroy(ctx);
 	return result;
 }

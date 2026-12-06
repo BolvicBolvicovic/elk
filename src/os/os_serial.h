@@ -46,7 +46,7 @@ enum rs485_t
 {
 	RS485_OFF,		/**< nothing: the adapter or the wiring handles the direction */
 	RS485_KERNEL,		/**< the serial driver toggles RTS around each transmission */
-	RS485_RTS,		/**< mogbus toggles RTS itself around each transmission (util/serial_rts.h) */
+	RS485_RTS,		/**< elk toggles RTS itself around each transmission (util/serial_rts.h) */
 };
 
 /** @brief User RTS callback: `transmit` is the logical state (true = the line sends), polarity is the callback's business. */

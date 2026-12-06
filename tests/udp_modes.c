@@ -64,11 +64,11 @@ ascii_oversized(int fd)
 }
 
 static udp_mode_t g_modes[] = {
-	{ "udp", "/tmp/mogbus-udp-XXXXXX", "listening on UDP",
+	{ "udp", "/tmp/elk-udp-XXXXXX", "listening on UDP",
 	  mbap_udp_send, mbap_udp_exchange, mbap_oversized },
-	{ "rtu-udp", "/tmp/mogbus-rtuudp-XXXXXX", "RTU-over-UDP listening on",
+	{ "rtu-udp", "/tmp/elk-rtuudp-XXXXXX", "RTU-over-UDP listening on",
 	  rtu_udp_send, rtu_udp_exchange, rtu_oversized },
-	{ "ascii-udp", "/tmp/mogbus-ascii-udp-XXXXXX", "listening on ASCII-over-UDP",
+	{ "ascii-udp", "/tmp/elk-ascii-udp-XXXXXX", "listening on ASCII-over-UDP",
 	  ascii_udp_send, ascii_udp_exchange, ascii_oversized },
 };
 
@@ -157,7 +157,7 @@ TEST_WITH_ARG(UdpModesDropFaultStillAppliesWrites, _m)
 TEST_WITH_ARG(UdpModesPortInUseFailsToStart, _m)
 {
 	const udp_mode_t* m = _m;
-	const char* bin    = getenv("MOGBUS_BIN");
+	const char* bin    = getenv("ELK_BIN");
 	ts_server_t second = { .pid = -1, .master_fd = -1, .label = "udp second",
 			       .flags = TS_CAPTURE_STDERR | TS_NULL_STDIN | TS_EXIT_IS_READY };
 	char*	    argv[3];
@@ -165,7 +165,7 @@ TEST_WITH_ARG(UdpModesPortInUseFailsToStart, _m)
 
 	server_start(m, "(device (unit-id 1) (holding 0 (static 1)))\n");
 	DEFER(ts_defer_server_cleanup, &second);
-	argv[0] = (char*)(bin ? bin : "./mogbus");
+	argv[0] = (char*)(bin ? bin : "./elk");
 	argv[1] = g_fx.config;
 	argv[2] = NULL;
 	ASSERT_EQ(ts_server_start(&second, argv));
