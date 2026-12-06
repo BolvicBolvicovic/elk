@@ -69,10 +69,12 @@ Target model, four kinds of object owned by the context:
 
 Design rules:
 
-- Modules, not distributed services: each kind lives in its own table in the context's arena and
-  is reached through a small function interface. One step loop and one `os_wait` drive everything,
-  which keeps runs deterministic and leaves room for a virtual clock (item 4 below). Cross-references
-  between objects are table indices, not pointers.
+- Modules, not distributed services: each kind (links, endpoints, devices, points, bindings) lives
+  in one table in the context's arena and is reached through a small function interface. One step
+  loop and one `os_wait` drive everything, which keeps runs deterministic and leaves room for a
+  virtual clock (item 4 below). Cross-references between objects are `uint32_t` table indices, not
+  pointers: no pointer lifetimes, a deterministic order, and a state that serializes for recording
+  and replay.
 - The context supervises the lifecycle of each endpoint and remote: start, stop, restart and health,
   one at a time, while the others keep running (a test that pulls one link must not stop the rest).
 - Faults sit at two levels: value faults stay on the device; link faults (delay, drop, disconnect,
@@ -110,17 +112,31 @@ Phase B, prove it:
 6. A minimal second protocol on the same links, for example an MQTT publisher (it also exercises
    outbound links and push). Let it correct the adapter interface before anything is public.
 
-Phase C, public API (once, before 1.0, because every change is paid again in Python, wasm and the
-docs):
+Phase C, public API, redesigned once before 1.0. Nothing has shipped, so API and ABI breaks are
+free; the cost of churn is that every change is paid again in Python, wasm and the docs:
 
-7. Links, endpoints and bindings in `include/elk.h`, Python and config; the context supervises
-   them; `elk_server_*` stays as the one-endpoint shortcut or is replaced, decided here.
-8. Evaluate a declarative build next to the incremental `elk_add_*` calls: the user fills one
-   description (arrays of links, endpoints, devices with their points, bindings, cross-referenced by
-   index or name) and builds the context from it in one call. The config loader would produce the
-   same description, so config, C and Python share one path. Open points: ABI of public structs
-   that gain fields (size or version field), error messages that name the failing entry, and
-   runtime changes (add or remove a device during a test), which still need incremental calls.
+7. Declarative build as the main path: the user fills one public description (arrays of links,
+   endpoints, devices with their points, faults and machines, bindings) and builds the context in
+   one call (`elk_build(&desc, &ctx)`). The config loader only fills the description, Python
+   fills the same structs and C users may write it as static (even `const`) data, so config, C and
+   Python share one path and toolbox parity holds by construction. The description gives every
+   table's size up front, so the build reserves the arena once.
+   - References inside the description: by name in what people write (config, Python), resolved to
+     indices at build time; C may use indices directly.
+   - One call fails in many places, so errors name the entry
+     (`devices[3].points[7]: address overlaps devices[3].points[2]`).
+   - Public structs need no size or version field before 1.0; layouts change freely and the Python
+     layout check (`python/tests/layout.c`) covers the larger set of mirrored structs.
+8. Runtime changes stay incremental (`elk_add_*`/`elk_remove_*` for devices, endpoints,
+   faults, bindings), because a test adds a device, pulls a link or changes a fault mid-run without
+   rebuilding the context. They are the secondary path, built on the same tables.
+9. Handles become small values instead of pointers: `{ uint32_t index, gen; }` per kind
+   (`elk_device_id`, ...). The index is the entry's position in the description, so the user
+   usually knows it already; the generation makes a stale id fail cleanly after a removal. Calls
+   take the context and lock it (`elk_device_set_value(ctx, id, ...)`).
+10. Links, endpoints and bindings in `include/elk.h`, Python and config; the context supervises
+    them; `elk_server_*` is replaced by endpoints (`(server tcp 502)` stays as config sugar). The
+    low-level `elk_step()`/`elk_poll_fds()` stay.
 
 ### 1. Protocol-independent device models
 
