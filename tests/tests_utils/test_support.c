@@ -14,6 +14,7 @@
 #ifndef _WIN32
 #include <arpa/inet.h>
 #include <netinet/in.h>
+#include <netinet/tcp.h>
 #include <poll.h>
 #include <signal.h>
 #if defined(__linux__)
@@ -762,7 +763,20 @@ connect_loopback(u16 port, int family, int type, u32 timeout_ms)
 int
 ts_connect_loopback(u16 port, int family, u32 timeout_ms)
 {
-	return connect_loopback(port, family, SOCK_STREAM, timeout_ms);
+	int fd = connect_loopback(port, family, SOCK_STREAM, timeout_ms);
+
+	/* Tests send frame fragments a few milliseconds apart. Without TCP_NODELAY, Nagle holds the
+	 * second fragment until the first is acknowledged, and a BSD stack delays that ACK by 100 ms,
+	 * which RTU framing reads as a frame gap (Linux acknowledges loopback segments at once). */
+#ifndef _WIN32
+	if (fd >= 0)
+	{
+		int yes = 1;
+
+		(void)setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &yes, sizeof(yes));
+	}
+#endif
+	return fd;
 }
 
 int
