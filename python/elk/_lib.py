@@ -413,6 +413,8 @@ _sig("elk_device_get_action_param", _c.c_int, _ptr, _c.c_int, _c.c_uint32, _c.c_
 _sig("elk_device_add_point", _c.c_int, _ptr, _p(PointC))
 _sig("elk_device_set_fault", _c.c_int, _ptr, _c.c_int, _p(FaultC))
 _sig("elk_device_clear_fault", _c.c_int, _ptr, _c.c_int)
+_sig("elk_server_set_link_fault", _c.c_int, _ptr, _c.c_int, _p(FaultC))
+_sig("elk_server_clear_link_fault", _c.c_int, _ptr, _c.c_int)
 _sig("elk_device_set_custom_fault", _c.c_int, _ptr, _p(CustomFaultC))
 _sig("elk_device_clear_custom_fault", _c.c_int, _ptr, _c.c_char_p)
 _sig("elk_device_custom_fault_count", _c.c_uint32, _ptr)

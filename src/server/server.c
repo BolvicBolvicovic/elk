@@ -49,6 +49,7 @@ server_open(server_t* server, const server_options_t* options)
 		net_obs_close(&server->obs);
 		return ELK_ERR_LISTEN;
 	}
+	net_link_seed(&server->obs.link, options->seed);
 	net_obs_modbus_attach(&server->obs, &server->modbus, options->devices, options->device_count);
 	if ((options->http_control || options->http_ui) && options->http_bind_address)
 	{

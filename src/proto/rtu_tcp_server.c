@@ -153,7 +153,7 @@ rtu_busy(void* actx, net_conn_t* conn)
 static bool
 rtu_reply(void* actx, net_conn_t* conn, net_reply_t* out)
 {
-	const pending_response_t* p = &rtu_conn(conn)->framer.pending;
+	pending_response_t* p = &rtu_conn(conn)->framer.pending;
 
 	(void)actx;
 	if (!p->active)

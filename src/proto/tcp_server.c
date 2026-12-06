@@ -221,7 +221,7 @@ mbap_busy(void* actx, net_conn_t* conn)
 static bool
 mbap_reply(void* actx, net_conn_t* conn, net_reply_t* out)
 {
-	const tcp_conn_t* c = tcp_conn(conn);
+	tcp_conn_t* c = tcp_conn(conn);
 
 	(void)actx;
 	if (c->tx_len == 0)

@@ -5,6 +5,7 @@
 #define _GNU_SOURCE
 #include "net/net_tcp_stream.h"
 #include "elk.h"
+#include "net/net_link.h"
 #include "net/net_obs.h"
 #include "os/os_time.h"
 #include "util/log.h"
@@ -117,6 +118,7 @@ pool_on_accept(void* ctx, net_tcp_conn_t* base, u64 now_ms)
 	net_stream_conn_t* conn = stream_conn(base);
 
 	conn->tls = NULL;
+	net_link_conn_reset(&conn->head);
 	stream->proto->open(stream->actx, &conn->head, now_ms);
 	if (!tls_active(stream))
 		return;
@@ -146,6 +148,7 @@ pool_on_close(void* ctx, net_tcp_conn_t* base)
 	}
 	stream->proto->close(stream->actx, &conn->head);
 	conn->head.read_closed = false;
+	net_link_conn_reset(&conn->head);
 }
 
 static bool
@@ -283,6 +286,16 @@ conn_read(net_stream_t* stream, net_stream_conn_t* conn)
 	(void)conn_check_close_request(stream, conn);
 }
 
+/* The queued reply as the medium sees it: the adapter's due time, postponed by a link delay. */
+static inline bool
+conn_reply(net_stream_t* stream, net_stream_conn_t* conn, net_reply_t* reply)
+{
+	if (!stream->proto->reply(stream->actx, &conn->head, reply))
+		return false;
+	net_link_view(&conn->head, reply);
+	return true;
+}
+
 static void
 conn_write(net_stream_t* stream, net_stream_conn_t* conn)
 {
@@ -290,8 +303,32 @@ conn_write(net_stream_t* stream, net_stream_conn_t* conn)
 	u32		sent = 0;
 	io_status_t	status;
 
-	if (!stream->proto->reply(stream->actx, &conn->head, &reply))
+	if (!conn_reply(stream, conn, &reply))
 		return;
+	if (reply.due_ms > os_now_ms())
+		return;
+	switch (net_link_reply(stream->pool.obs ? &stream->pool.obs->link : NULL, &conn->head, &reply,
+			       os_now_ms()))
+	{
+	case NET_LINK_SEND: { } break;
+	case NET_LINK_DROPPED:
+	{
+		stream->proto->reply_sent(stream->actx, &conn->head, reply.len - reply.sent);
+		net_link_conn_reset(&conn->head);
+		if (conn_check_close_request(stream, conn))
+			return;
+		if (!stream->proto->reply(stream->actx, &conn->head, &reply) &&
+		    conn->head.read_closed)
+			conn_close(stream, conn, NET_CLOSE_PEER);
+		return;
+	} break;
+	case NET_LINK_CLOSE:
+	{
+		conn_close(stream, conn, NET_CLOSE_DISCONNECT_FAULT);
+		return;
+	} break;
+	default: { INVALID_CODE_PATH; } break;
+	}
 	if (reply.due_ms > os_now_ms())
 		return;
 	status = conn_send(conn, reply.buf + reply.sent, reply.len - reply.sent, &sent);
@@ -304,6 +341,8 @@ conn_write(net_stream_t* stream, net_stream_conn_t* conn)
 	}
 	conn->base.last_activity_ms = os_now_ms();
 	net_obs_bytes(stream->pool.obs, NET_FRAME_SENT, sent);
+	if (reply.sent + sent >= reply.len)
+		net_link_conn_reset(&conn->head);
 	stream->proto->reply_sent(stream->actx, &conn->head, sent);
 	if (conn_check_close_request(stream, conn))
 		return;
@@ -357,7 +396,7 @@ conn_handle_tls(net_stream_t* stream, net_stream_conn_t* conn, u32 revents, u64 
 		return;
 	}
 	tls_events = net_tls_conn_poll_events(conn->tls);
-	if (!stream->proto->reply(stream->actx, &conn->head, &reply))
+	if (!conn_reply(stream, conn, &reply))
 	{
 		/* WANT_WRITE from SSL_read must be retried as a read, never as an empty write. */
 		if (tls_events != 0 ||
@@ -433,7 +472,7 @@ build_poll_table(net_stream_t* stream, os_wait_entry_t* fds, net_tcp_conn_t** ow
 				*timeout = MIN(*timeout, (int)(conn->tls->handshake_deadline_ms - now_ms));
 			continue;
 		}
-		if (stream->proto->reply(stream->actx, &conn->head, &reply))
+		if (conn_reply(stream, conn, &reply))
 		{
 			if (reply.due_ms > now_ms)
 				*timeout = MIN(*timeout, (int)(reply.due_ms - now_ms));

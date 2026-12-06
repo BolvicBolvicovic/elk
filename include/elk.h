@@ -726,6 +726,37 @@ ELK_API elk_result_t	elk_device_set_fault(elk_device_t* dev, elk_fault_kind_t ki
 ELK_API elk_result_t	elk_device_clear_fault(elk_device_t* dev, elk_fault_kind_t kind);
 
 /**
+ * @brief Sets a link fault on a server: a fault of its connection or line, whatever device
+ *        answers (see docs/user/library/library-link-faults.md).
+ *
+ * Only four kinds apply: ELK_FAULT_DELAY holds each reply `delay_ms` longer, ELK_FAULT_DROP never
+ * writes it, ELK_FAULT_DISCONNECT closes the connection instead (tcp, rtu-tcp and ascii-tcp
+ * only) and ELK_FAULT_CORRUPT flips one byte of the frame on the wire. A link fault acts on the
+ * frame the transport built, after the frame hook, and adds to the faults of the device. It
+ * replaces the link fault of that kind, restarts its schedule and applies from the next reply.
+ * `percent` and the schedule are as in elk_fault_t; the dice use the server's seed, on a stream
+ * of their own.
+ *
+ * @param server Server, not closed.
+ * @param kind ELK_FAULT_DELAY, ELK_FAULT_DROP, ELK_FAULT_DISCONNECT or ELK_FAULT_CORRUPT.
+ * @param fault Fault options; copied. `mode` must be ELK_CORRUPT_PDU and `code` 0.
+ * @return ELK_OK, or ELK_ERR_INVALID for another kind, a disconnect on a mode without
+ *         connections, a field outside its range or of another kind, or a closed server. The
+ *         message is in elk_last_error() of the server's context.
+ */
+ELK_API elk_result_t	elk_server_set_link_fault(elk_server_t* server, elk_fault_kind_t kind,
+						  const elk_fault_t* fault);
+
+/**
+ * @brief Removes the link fault of one kind from a server.
+ * @param server Server, not closed.
+ * @param kind Fault kind.
+ * @return ELK_OK, or ELK_ERR_INVALID for a closed server, another kind than the four of
+ *         elk_server_set_link_fault(), or when the kind is not set.
+ */
+ELK_API elk_result_t	elk_server_clear_link_fault(elk_server_t* server, elk_fault_kind_t kind);
+
+/**
  * @brief Describes the point at an index of the device's points, in definition order.
  *
  * The index runs from 0 to the sum of elk_device_info() `point_count` minus one. The layout

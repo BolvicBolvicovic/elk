@@ -14,6 +14,7 @@
 #include "device/action.h"
 #include "device/device.h"
 #include "modbus/pdu.h"
+#include "net/net_link.h"
 #include "net/net_obs.h"
 #include "proto/rtu_framer.h"
 #include "os/os_console.h"
@@ -1053,19 +1054,10 @@ elk_fault_defaults(elk_fault_kind_t kind)
 	return (elk_fault_t){ .percent = 100, .mode = ELK_CORRUPT_PDU };
 }
 
-elk_result_t
-elk_device_set_fault(elk_device_t* dev, elk_fault_kind_t kind, const elk_fault_t* in)
+/* Maps the public fault of one kind onto a fault_t, checking what does not depend on a mode. */
+static elk_result_t
+fault_from_public(elk_t* ctx, elk_fault_kind_t kind, const elk_fault_t* in, fault_t* fault)
 {
-	elk_t*	ctx   = dev ? dev->owner : NULL;
-	fault_t		fault = { 0 };
-	const char*	error = NULL;
-	bool		any_server = false;
-	LOCK(ctx);
-
-	if (!dev ||
-	    !in ||
-	    (unsigned)kind >= FAULT_KIND_COUNT)
-		return fail(ctx, ELK_ERR_INVALID, "device, fault and a valid fault kind are required");
 	if (kind != ELK_FAULT_DELAY &&
 	    in->delay_ms != 0)
 		return fail(ctx, ELK_ERR_INVALID, "delay_ms is only valid for kind delay");
@@ -1079,11 +1071,12 @@ elk_device_set_fault(elk_device_t* dev, elk_fault_kind_t kind, const elk_fault_t
 		return fail(ctx, ELK_ERR_INVALID, "percent cannot be combined with a schedule");
 	if ((unsigned)in->mode > ELK_CORRUPT_CHECKSUM)
 		return fail(ctx, ELK_ERR_INVALID, "invalid corrupt mode");
-	fault.delay_ms       = in->delay_ms;
-	fault.exception_code = in->code;
-	fault.percent        = in->schedule_count != 0 ? 100 : in->percent;
-	fault.corrupt_mode   = kind == ELK_FAULT_CORRUPT ? (fault_corrupt_mode_t)(in->mode + 1) :
-			       FAULT_CORRUPT_NONE;
+	*fault = (fault_t){ 0 };
+	fault->delay_ms       = in->delay_ms;
+	fault->exception_code = in->code;
+	fault->percent        = in->schedule_count != 0 ? 100 : in->percent;
+	fault->corrupt_mode   = kind == ELK_FAULT_CORRUPT ? (fault_corrupt_mode_t)(in->mode + 1) :
+				FAULT_CORRUPT_NONE;
 	for (u32 i = 0; i < in->schedule_count; i++)
 	{
 		if (in->schedule[i].after_ms > 86400000 ||
@@ -1091,16 +1084,36 @@ elk_device_set_fault(elk_device_t* dev, elk_fault_kind_t kind, const elk_fault_t
 		    in->schedule[i].count > 1000000)
 			return fail(ctx, ELK_ERR_INVALID,
 				    "schedule step %u: after_ms must be 0-86400000 and count 1-1000000", i + 1);
-		fault.schedule[i] = (trigger_step_t){
+		fault->schedule[i] = (trigger_step_t){
 			.after_ms = in->schedule[i].after_ms,
 			.count    = in->schedule[i].count,
 		};
 	}
 	if (in->schedule_count != 0)
 	{
-		fault.schedule_count = (u8)in->schedule_count;
-		fault.schedule_id    = trigger_schedule_hash(fault.schedule_count, fault.schedule);
+		fault->schedule_count = (u8)in->schedule_count;
+		fault->schedule_id    = trigger_schedule_hash(fault->schedule_count, fault->schedule);
 	}
+	return ELK_OK;
+}
+
+elk_result_t
+elk_device_set_fault(elk_device_t* dev, elk_fault_kind_t kind, const elk_fault_t* in)
+{
+	elk_t*	ctx   = dev ? dev->owner : NULL;
+	fault_t		fault = { 0 };
+	const char*	error = NULL;
+	bool		any_server = false;
+	elk_result_t	result;
+	LOCK(ctx);
+
+	if (!dev ||
+	    !in ||
+	    (unsigned)kind >= FAULT_KIND_COUNT)
+		return fail(ctx, ELK_ERR_INVALID, "device, fault and a valid fault kind are required");
+	result = fault_from_public(ctx, kind, in, &fault);
+	if (result != ELK_OK)
+		return result;
 	for (u32 i = 0; i < ELK_MAX_SERVERS; i++)
 	{
 		const elk_server_t*	server = ctx->servers[i];
@@ -1142,6 +1155,76 @@ elk_device_clear_fault(elk_device_t* dev, elk_fault_kind_t kind)
 		return fail(ctx, ELK_ERR_INVALID, "device and a valid fault kind are required");
 	if (!fault_set_remove(&dev->faults, &dev->fault_runtime, (fault_kind_t)kind))
 		return fail(ctx, ELK_ERR_INVALID, "fault is not set");
+	return ELK_OK;
+}
+
+/* Link kind of a public fault kind; false for kinds a link cannot have. */
+static bool
+link_kind(elk_fault_kind_t kind, net_link_kind_t* out)
+{
+	switch (kind)
+	{
+	case ELK_FAULT_DELAY: { *out = NET_LINK_DELAY; } break;
+	case ELK_FAULT_DROP: { *out = NET_LINK_DROP; } break;
+	case ELK_FAULT_DISCONNECT: { *out = NET_LINK_DISCONNECT; } break;
+	case ELK_FAULT_CORRUPT: { *out = NET_LINK_CORRUPT; } break;
+	case ELK_FAULT_EXCEPTION:
+	case ELK_FAULT_RESTART:
+	case ELK_FAULT_SENSOR_DISCONNECT:
+	case ELK_FAULT_KIND_COUNT: { return false; } break;
+	default: { return false; } break;
+	}
+	return true;
+}
+
+elk_result_t
+elk_server_set_link_fault(elk_server_t* server, elk_fault_kind_t kind, const elk_fault_t* in)
+{
+	elk_t*		ctx = server ? server->ctx : NULL;
+	fault_t		fault;
+	net_link_fault_t link = { 0 };
+	net_link_kind_t	link_kind_id;
+	const char*	error;
+	elk_result_t	result;
+	LOCK(ctx);
+
+	if (!server ||
+	    !server->in_use ||
+	    !in)
+		return fail(ctx, ELK_ERR_INVALID, "a running server and a fault are required");
+	if (!link_kind(kind, &link_kind_id))
+		return fail(ctx, ELK_ERR_INVALID,
+			    "a link fault is one of delay, drop, disconnect or corrupt");
+	if (in->mode != ELK_CORRUPT_PDU)
+		return fail(ctx, ELK_ERR_INVALID, "a link fault corrupts bytes: only corrupt mode pdu applies");
+	result = fault_from_public(ctx, kind, in, &fault);
+	if (result != ELK_OK)
+		return result;
+	error = fault_check((fault_kind_t)kind, &fault, mode_is(server->server.mode, MODE_TCP), false);
+	if (error)
+		return fail(ctx, ELK_ERR_INVALID, "%s", error);
+	link.percent        = fault.percent;
+	link.delay_ms       = fault.delay_ms;
+	link.schedule_count = fault.schedule_count;
+	link.schedule_id    = fault.schedule_id;
+	memcpy(link.schedule, fault.schedule, sizeof(link.schedule));
+	net_link_set(&server->server.obs.link, link_kind_id, &link, os_now_ms());
+	return ELK_OK;
+}
+
+elk_result_t
+elk_server_clear_link_fault(elk_server_t* server, elk_fault_kind_t kind)
+{
+	elk_t*		ctx = server ? server->ctx : NULL;
+	net_link_kind_t	link_kind_id;
+	LOCK(ctx);
+
+	if (!server ||
+	    !server->in_use ||
+	    !link_kind(kind, &link_kind_id))
+		return fail(ctx, ELK_ERR_INVALID, "a running server and a link fault kind are required");
+	if (!net_link_clear(&server->server.obs.link, link_kind_id))
+		return fail(ctx, ELK_ERR_INVALID, "link fault is not set");
 	return ELK_OK;
 }
 
