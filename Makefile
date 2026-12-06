@@ -173,10 +173,12 @@ endif
 
 TLS_CFLAGS  = -DWITH_TLS=$(WITH_TLS) -DWITH_CONFIG=$(WITH_CONFIG)
 LIBS        = -lm
+PC_PRIVATE_LIBS = -lm
 ifeq ($(PLATFORM),win32)
 LIBS        += -lws2_32
 else ifneq ($(filter FreeBSD DragonFly OpenBSD NetBSD,$(HOST_OS)),)
 LIBS        += -lutil
+PC_PRIVATE_LIBS += -lutil
 endif
 ifeq ($(WITH_TLS),1)
 OPENSSL_CFLAGS := $(shell $(PKG_CONFIG) --cflags openssl)
@@ -526,7 +528,7 @@ install: $(PROGRAMS) lib
 	echo; echo 'Name: mogbus'; echo 'Description: Modbus device simulator and client library'; \
 	echo 'URL: https://github.com/BolvicBolvicovic/mogbus'; echo 'Version: $(VERSION)'; \
 	echo 'Cflags: -I$${includedir}'; echo 'Libs: -L$${libdir} -lmogbus'; \
-	$(if $(filter 1,$(WITH_TLS)),echo 'Requires.private: openssl';) echo 'Libs.private: -lm'; \
+	$(if $(filter 1,$(WITH_TLS)),echo 'Requires.private: openssl';) echo 'Libs.private: $(PC_PRIVATE_LIBS)'; \
 	} > $(DESTDIR)$(LIBDIR)/pkgconfig/mogbus.pc
 	chmod 644 $(DESTDIR)$(LIBDIR)/pkgconfig/mogbus.pc
 	cp README.md LICENSE NOTICE.md $(DESTDIR)$(DATADIR)/doc/mogbus/
