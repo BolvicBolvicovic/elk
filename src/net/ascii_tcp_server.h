@@ -7,7 +7,7 @@
 
 #include "modbus/ascii.h"
 #include "net/net_common.h"
-#include "net/net_tcp_pool.h"
+#include "net/net_tcp_stream.h"
 #include "os/os_console.h"
 #include "util/rng.h"
 #include "vlib/c_types.h"
@@ -43,26 +43,27 @@ struct ascii_tcp_server_options_t
 	net_obs_t*	obs;		/**< metrics, request logs, HTTP endpoint; NULL = none */
 };
 
-/** @brief One ASCII-over-TCP client: its connection and receive buffer. */
+/** @brief One ASCII-over-TCP client: the medium's connection and the ASCII adapter state. */
 struct ascii_tcp_conn_t
 {
-	net_tcp_conn_t	base;
-	u8		rx[MODBUS_ASCII_MAX_FRAME];
-	u32		rx_len;
-	u64		last_rx_ms;
-	pending_response_t pending;
-	net_forward_t	forward;	/**< the request a gateway device sent to its remote, if any */
-	bool		read_closed;
+	net_stream_conn_t	stream;
+	u8			rx[MODBUS_ASCII_MAX_FRAME];
+	u32			rx_len;
+	u64			last_rx_ms;
+	pending_response_t	pending;
+	net_forward_t		forward;	/**< the request a gateway device sent to its remote, if any */
+	bool			fault_disconnect; /**< a disconnect fault asks the medium to close */
 };
 
 /**
- * @brief All state of one ASCII-over-TCP server; the caller owns the storage and keeps it at a
- *        stable address between init and close.
+ * @brief All state of one ASCII-over-TCP server: the TCP stream medium plus the ASCII adapter
+ *        (its ops are in ascii_tcp_server.c, `actx` is this struct); the caller owns the storage
+ *        and keeps it at a stable address between init and close.
  */
 struct ascii_tcp_server_t
 {
 	ascii_tcp_server_options_t	options;
-	net_tcp_pool_t			pool;
+	net_stream_t			stream;
 	rng_t				rng;
 	ascii_tcp_conn_t		conns[ASCII_TCP_MAX_CONNECTIONS];
 	os_stop_flag_t		stop;
@@ -79,8 +80,7 @@ elk_result_t	ascii_tcp_server_init(ascii_tcp_server_t* server, const ascii_tcp_s
  * @brief One poll iteration, waiting at most max_wait_ms (-1 = until the next deadline, at
  *        most 1 s; 0 = nonblocking).
  *
- * Returns ELK_STEP_CONTINUE, ELK_STEP_DONE after ascii_tcp_server_stop, or ELK_STEP_ERROR if
- * poll failed.
+ * Returns ELK_STEP_CONTINUE, or ELK_STEP_DONE after ascii_tcp_server_stop.
  */
 s32	ascii_tcp_server_step(ascii_tcp_server_t* server, s32 max_wait_ms);
 
