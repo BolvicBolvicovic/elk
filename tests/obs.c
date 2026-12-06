@@ -57,14 +57,14 @@ TEST(ObsCountsRequestsByOutcomeDeviceAndFault)
 	net_obs_connection(&obs, true);
 	net_obs_connection(&obs, false);
 
-	ASSERT_EQ(obs.metrics.requests_by_fc[3] == 2 && obs.metrics.requests_by_fc[6] == 2);
-	ASSERT_EQ(obs.metrics.responses[NET_RESULT_OK] == 1 &&
-		  obs.metrics.responses[NET_RESULT_EXCEPTION] == 1 &&
-		  obs.metrics.responses[NET_RESULT_DROPPED] == 1 &&
-		  obs.metrics.responses[NET_RESULT_NONE] == 1);
-	ASSERT_EQ(obs.metrics.device[0].requests == 1 && obs.metrics.device[1].requests == 2);
-	ASSERT_EQ(obs.metrics.device[1].exceptions[EXC_ILLEGAL_DATA_ADDRESS], 1);
-	ASSERT_EQ(obs.metrics.device[0].faults[FAULT_DELAY] == 1 && obs.metrics.device[1].faults[FAULT_DROP] == 1);
+	ASSERT_EQ(obs.modbus.requests_by_fc[3] == 2 && obs.modbus.requests_by_fc[6] == 2);
+	ASSERT_EQ(obs.modbus.responses[NET_RESULT_OK] == 1 &&
+		  obs.modbus.responses[NET_RESULT_EXCEPTION] == 1 &&
+		  obs.modbus.responses[NET_RESULT_DROPPED] == 1 &&
+		  obs.modbus.responses[NET_RESULT_NONE] == 1);
+	ASSERT_EQ(obs.modbus.device[0].requests == 1 && obs.modbus.device[1].requests == 2);
+	ASSERT_EQ(obs.modbus.device[1].exceptions[EXC_ILLEGAL_DATA_ADDRESS], 1);
+	ASSERT_EQ(obs.modbus.device[0].faults[FAULT_DELAY] == 1 && obs.modbus.device[1].faults[FAULT_DROP] == 1);
 	/* Only answered requests have a latency: 30 ms lands in the 50 ms bucket, 0 ms in the first. */
 	ASSERT_EQ(obs.metrics.latency_count == 2 && obs.metrics.latency_sum_ms == 30);
 	ASSERT_EQ(obs.metrics.latency_bucket[0] == 1 && obs.metrics.latency_bucket[4] == 1);

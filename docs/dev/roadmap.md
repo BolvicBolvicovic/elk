@@ -102,7 +102,9 @@ Phase A, internal only (no public API change):
    and wait.
 3. Move unit-id routing, FC counters and exception statistics out of `net_obs` into the Modbus
    adapter; `net_obs` keeps protocol-neutral counters (connections, frames, bytes, errors) plus a
-   per-protocol section.
+   per-protocol section. Done so far: the Modbus counters and their `/metrics` lines are a separate
+   section (`net_obs_t.modbus`, `net/net_obs_modbus.{h,c}`). Left: frame and byte counters, moving
+   the section into the Modbus adapter (with step 5) and the Modbus tables of the HTTP control API.
 4. Move link faults to the endpoint boundary (see the design rules).
 5. Invert the layering to `server -> protocol adapters -> net (links)` and teach
    `tools/check_deps.sh` that `src/net` must not include `modbus/`.

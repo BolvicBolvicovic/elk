@@ -364,7 +364,12 @@ actions compile against them, and statements store the remote index, never a poi
 
 Each server owns a `net_obs_t` (in `server_t`): counters updated by `net_handle_pdu()` and the
 transports, the DEBUG request log line (text, or JSON fields via `log_write_fields`), and the optional
-HTTP endpoint. Transports call `net_poll()` instead of `poll()`, which adds the endpoint's sockets to the
+HTTP endpoint. The counters are split in two: `net_obs_t.metrics` (`net_metrics_t`) holds what no
+protocol changes (decoded requests, rejected frames, the latency histogram, connections, control
+requests), and `net_obs_t.modbus` (`net_obs_modbus_t`, `net/net_obs_modbus.{h,c}`) holds requests by function
+code, outcomes (`net_result_t`) and the per-device counters (exceptions by code, faults by kind). `net_obs_request()`
+fills both, and `net_obs_render_metrics()` calls `net_obs_modbus_render_requests()` and
+`net_obs_modbus_render_devices()` at the points of the output where those lines used to be. Transports call `net_poll()` instead of `poll()`, which adds the endpoint's sockets to the
 same poll set, so the endpoint runs on the server thread with no locking and no allocation.
 `net_obs_http_feed()` takes the bytes of one request (head, then a `Content-Length` body of at most
 1024 bytes) and builds the response; it is separate from the socket code so `tests/fuzz/fuzz_http.c`
