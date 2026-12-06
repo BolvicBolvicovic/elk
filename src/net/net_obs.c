@@ -7,6 +7,7 @@
 #include "elk.h"
 #include "net/net_common.h"
 #include "net/net_control.h"
+#include "net/net_obs_modbus.h"
 #include "os/os_time.h"
 #include "util/log.h"
 #include "webui/webui.h"
@@ -20,13 +21,6 @@
 
 const u32 NET_OBS_LATENCY_MS[NET_OBS_LATENCY_BUCKETS] = {
 	1, 5, 10, 25, 50, 100, 250, 500, 1000, 2500, 5000, 10000,
-};
-
-static const char* const RESULT_NAMES[NET_RESULT_COUNT] = {
-	[NET_RESULT_OK]        = "ok",
-	[NET_RESULT_EXCEPTION] = "exception",
-	[NET_RESULT_NONE]      = "none",
-	[NET_RESULT_DROPPED]   = "dropped",
 };
 
 s32
@@ -122,7 +116,6 @@ net_obs_request(net_obs_t* obs, const char* peer, const device_t* dev, u8 unit, 
 	};
 	net_result_t			result;
 	u8				code = 0;
-	s32				idx;
 
 	if (d->drop || d->disconnect)
 		result = NET_RESULT_DROPPED;
@@ -140,8 +133,7 @@ net_obs_request(net_obs_t* obs, const char* peer, const device_t* dev, u8 unit, 
 	{
 		struct net_metrics_t* m = &obs->metrics;
 
-		m->requests_by_fc[fc]++;
-		m->responses[result]++;
+		m->requests++;
 		if (result == NET_RESULT_OK || result == NET_RESULT_EXCEPTION)
 		{
 			u32 b = 0;
@@ -153,19 +145,8 @@ net_obs_request(net_obs_t* obs, const char* peer, const device_t* dev, u8 unit, 
 			m->latency_count++;
 			m->latency_sum_ms += d->delay_ms;
 		}
-		idx = device_index(obs, dev);
-		if (idx >= 0)
-		{
-			struct net_device_metrics_t* dm = &m->device[idx];
-
-			dm->requests++;
-			dm->responses[result]++;
-			if (result == NET_RESULT_EXCEPTION)
-				dm->exceptions[code & 0x0F]++;
-			for (u32 k = 0; k < FAULT_KIND_COUNT; k++)
-				dm->faults[k] += fired[k];
-			dm->custom_faults += d->custom_fired != 0;
-		}
+		net_obs_modbus_record(&obs->modbus, device_index(obs, dev), fc, result, code, fired,
+				      d->custom_fired != 0);
 	}
 
 	if (!obs || !log_enabled(LOG_LEVEL_DEBUG))
@@ -202,7 +183,7 @@ net_obs_request(net_obs_t* obs, const char* peer, const device_t* dev, u8 unit, 
 			 "\"event\":\"request\",\"transport\":\"%s\"%s%s%s,\"unit\":%u,\"fc\":%u,"
 			 "\"result\":\"%s\",\"exception\":%u,\"latency_ms\":%u,\"faults\":[%s]",
 			 transport, peer ? ",\"peer\":\"" : "", peer ? peer_json : "", peer ? "\"" : "",
-			 unit, fc, RESULT_NAMES[result], code, d->delay_ms, faults);
+			 unit, fc, NET_RESULT_NAMES[result], code, d->delay_ms, faults);
 		{
 			char code_text[8] = "";
 
@@ -210,7 +191,7 @@ net_obs_request(net_obs_t* obs, const char* peer, const device_t* dev, u8 unit, 
 				snprintf(code_text, sizeof(code_text), " 0x%02X", code);
 			log_write_fields(LOG_LEVEL_DEBUG, fields, "%s%s%s unit=%u fc=0x%02X -> %s%s%s",
 					 transport, peer ? " " : "", peer ? peer : "", unit, fc,
-					 RESULT_NAMES[result], code_text, text_faults);
+					 NET_RESULT_NAMES[result], code_text, text_faults);
 		}
 	}
 }
@@ -237,8 +218,8 @@ net_obs_connection(net_obs_t* obs, bool opened)
 }
 
 /* Appends to a bounded buffer; `*used` past `size` marks an overflow. */
-static void __attribute__((format(printf, 4, 5)))
-put(char* out, u32 size, u32* used, const char* fmt, ...)
+void
+net_obs_put(char* out, u32 size, u32* used, const char* fmt, ...)
 {
 	va_list	ap;
 	int	n;
@@ -252,8 +233,8 @@ put(char* out, u32 size, u32* used, const char* fmt, ...)
 }
 
 /* Prometheus label values escape backslash, quote and newline. */
-static void
-label_escape(char* out, u32 size, const char* text)
+void
+net_obs_label_escape(char* out, u32 size, const char* text)
 {
 	u32 used = 0;
 
@@ -279,119 +260,52 @@ net_obs_render_metrics(const net_obs_t* obs, char* out, u32 size)
 	u32				used = 0;
 	u64				cumulative = 0;
 
-	put(out, size, &used, "# HELP elk_info Version and transport of this server.\n"
+	net_obs_put(out, size, &used, "# HELP elk_info Version and transport of this server.\n"
 			      "# TYPE elk_info gauge\n"
 			      "elk_info{version=\"%d.%d.%d\",transport=\"%s\"} 1\n",
 	    ELK_VERSION_MAJOR, ELK_VERSION_MINOR, ELK_VERSION_PATCH,
 	    obs->transport ? obs->transport : "");
-	put(out, size, &used, "# HELP elk_ready 1 while the server accepts requests.\n"
+	net_obs_put(out, size, &used, "# HELP elk_ready 1 while the server accepts requests.\n"
 			      "# TYPE elk_ready gauge\nelk_ready %d\n", obs->ready ? 1 : 0);
-	put(out, size, &used, "# HELP elk_start_time_seconds Server start time, Unix seconds.\n"
+	net_obs_put(out, size, &used, "# HELP elk_start_time_seconds Server start time, Unix seconds.\n"
 			      "# TYPE elk_start_time_seconds gauge\nelk_start_time_seconds %llu\n",
 	    (unsigned long long)obs->start_unix_s);
 
-	put(out, size, &used, "# HELP elk_requests_total Decoded requests, by function code.\n"
-			      "# TYPE elk_requests_total counter\n");
-	for (u32 fc = 0; fc < 256; fc++)
-	{
-		if (m->requests_by_fc[fc])
-			put(out, size, &used, "elk_requests_total{fc=\"%u\"} %llu\n", fc,
-			    (unsigned long long)m->requests_by_fc[fc]);
-	}
-	put(out, size, &used, "# HELP elk_responses_total Requests by outcome: ok, exception, none "
-			      "(no response by protocol), dropped (by a fault).\n"
-			      "# TYPE elk_responses_total counter\n");
-	for (u32 r = 0; r < NET_RESULT_COUNT; r++)
-		put(out, size, &used, "elk_responses_total{result=\"%s\"} %llu\n", RESULT_NAMES[r],
-		    (unsigned long long)m->responses[r]);
-	put(out, size, &used, "# HELP elk_frames_rejected_total Frames rejected before reaching a "
+	net_obs_modbus_render_requests(&obs->modbus, out, size, &used);
+	net_obs_put(out, size, &used, "# HELP elk_frames_rejected_total Frames rejected before reaching a "
 			      "device (malformed, bad checksum, oversized).\n"
 			      "# TYPE elk_frames_rejected_total counter\nelk_frames_rejected_total %llu\n",
 	    (unsigned long long)m->frames_rejected);
 
-	put(out, size, &used, "# HELP elk_response_latency_seconds Time from a request to its "
+	net_obs_put(out, size, &used, "# HELP elk_response_latency_seconds Time from a request to its "
 			      "scheduled response, including delay faults.\n"
 			      "# TYPE elk_response_latency_seconds histogram\n");
 	for (u32 b = 0; b < NET_OBS_LATENCY_BUCKETS; b++)
 	{
 		cumulative += m->latency_bucket[b];
-		put(out, size, &used, "elk_response_latency_seconds_bucket{le=\"%g\"} %llu\n",
+		net_obs_put(out, size, &used, "elk_response_latency_seconds_bucket{le=\"%g\"} %llu\n",
 		    NET_OBS_LATENCY_MS[b] / 1000.0, (unsigned long long)cumulative);
 	}
-	put(out, size, &used, "elk_response_latency_seconds_bucket{le=\"+Inf\"} %llu\n"
+	net_obs_put(out, size, &used, "elk_response_latency_seconds_bucket{le=\"+Inf\"} %llu\n"
 			      "elk_response_latency_seconds_sum %g\n"
 			      "elk_response_latency_seconds_count %llu\n",
 	    (unsigned long long)m->latency_count, m->latency_sum_ms / 1000.0,
 	    (unsigned long long)m->latency_count);
 
-	put(out, size, &used, "# HELP elk_connections_active Open client connections (TCP modes).\n"
+	net_obs_put(out, size, &used, "# HELP elk_connections_active Open client connections (TCP modes).\n"
 			      "# TYPE elk_connections_active gauge\nelk_connections_active %u\n"
 			      "# HELP elk_connections_total Accepted client connections (TCP modes).\n"
 			      "# TYPE elk_connections_total counter\nelk_connections_total %llu\n",
 	    m->connections_active, (unsigned long long)m->connections_total);
 
 	if (obs->control.enabled)
-		put(out, size, &used, "# HELP elk_control_requests_total Runtime control API requests.\n"
+		net_obs_put(out, size, &used, "# HELP elk_control_requests_total Runtime control API requests.\n"
 				      "# TYPE elk_control_requests_total counter\n"
 				      "elk_control_requests_total{result=\"ok\"} %llu\n"
 				      "elk_control_requests_total{result=\"error\"} %llu\n",
 		    (unsigned long long)m->control_requests[0], (unsigned long long)m->control_requests[1]);
 
-	put(out, size, &used, "# HELP elk_device_info Configured devices.\n# TYPE elk_device_info gauge\n");
-	for (u32 i = 0; i < obs->device_count; i++)
-	{
-		char name[160];
-
-		label_escape(name, sizeof(name), obs->devices[i]->name);
-		put(out, size, &used, "elk_device_info{unit=\"%u\",name=\"%s\"} 1\n",
-		    obs->devices[i]->unit_id, name);
-	}
-	put(out, size, &used, "# HELP elk_device_requests_total Requests addressed to a device.\n"
-			      "# TYPE elk_device_requests_total counter\n");
-	for (u32 i = 0; i < obs->device_count; i++)
-		put(out, size, &used, "elk_device_requests_total{unit=\"%u\"} %llu\n",
-		    obs->devices[i]->unit_id, (unsigned long long)m->device[i].requests);
-	put(out, size, &used, "# HELP elk_device_responses_total Device requests by outcome.\n"
-			      "# TYPE elk_device_responses_total counter\n");
-	for (u32 i = 0; i < obs->device_count; i++)
-	{
-		for (u32 r = 0; r < NET_RESULT_COUNT; r++)
-			put(out, size, &used, "elk_device_responses_total{unit=\"%u\",result=\"%s\"} %llu\n",
-			    obs->devices[i]->unit_id, RESULT_NAMES[r],
-			    (unsigned long long)m->device[i].responses[r]);
-	}
-	put(out, size, &used, "# HELP elk_device_exceptions_total Exception responses, by code.\n"
-			      "# TYPE elk_device_exceptions_total counter\n");
-	for (u32 i = 0; i < obs->device_count; i++)
-	{
-		for (u32 c = 0; c < 16; c++)
-		{
-			if (m->device[i].exceptions[c])
-				put(out, size, &used, "elk_device_exceptions_total{unit=\"%u\",code=\"%u\"} %llu\n",
-				    obs->devices[i]->unit_id, c, (unsigned long long)m->device[i].exceptions[c]);
-		}
-	}
-	put(out, size, &used, "# HELP elk_device_faults_total Injected faults that fired, by kind.\n"
-			      "# TYPE elk_device_faults_total counter\n");
-	for (u32 i = 0; i < obs->device_count; i++)
-	{
-		for (u32 k = 0; k < FAULT_KIND_COUNT; k++)
-		{
-			if (obs->devices[i]->faults.present & FAULT_BIT(k) || m->device[i].faults[k])
-				put(out, size, &used, "elk_device_faults_total{unit=\"%u\",kind=\"%s\"} %llu\n",
-				    obs->devices[i]->unit_id, fault_kind_name((fault_kind_t)k),
-				    (unsigned long long)m->device[i].faults[k]);
-		}
-		if (obs->devices[i]->custom_faults.count > 0 || m->device[i].custom_faults)
-			put(out, size, &used, "elk_device_faults_total{unit=\"%u\",kind=\"custom\"} %llu\n",
-			    obs->devices[i]->unit_id, (unsigned long long)m->device[i].custom_faults);
-	}
-	put(out, size, &used, "# HELP elk_device_comm_errors_total Bus communication errors seen by a "
-			      "device (FC 08 0x000C, 16-bit, wraps).\n"
-			      "# TYPE elk_device_comm_errors_total counter\n");
-	for (u32 i = 0; i < obs->device_count; i++)
-		put(out, size, &used, "elk_device_comm_errors_total{unit=\"%u\"} %u\n",
-		    obs->devices[i]->unit_id, obs->devices[i]->diag_comm_error_count);
+	net_obs_modbus_render_devices(&obs->modbus, obs->devices, obs->device_count, out, size, &used);
 
 	if (obs->wait_hook.remotes)
 	{
@@ -401,22 +315,22 @@ net_obs_render_metrics(const net_obs_t* obs, char* out, u32 size)
 
 		if (n > 0)
 		{
-			put(out, size, &used, "# HELP elk_remote_up 1 when the last request to a remote PLC got a reply.\n"
+			net_obs_put(out, size, &used, "# HELP elk_remote_up 1 when the last request to a remote PLC got a reply.\n"
 					      "# TYPE elk_remote_up gauge\n");
 			for (u32 i = 0; i < n; i++)
-				put(out, size, &used, "elk_remote_up{remote=\"%s\"} %d\n", stats[i].name, stats[i].ok);
-			put(out, size, &used, "# HELP elk_remote_reply_age_seconds Time since a remote PLC last answered (absent before the first reply).\n"
+				net_obs_put(out, size, &used, "elk_remote_up{remote=\"%s\"} %d\n", stats[i].name, stats[i].ok);
+			net_obs_put(out, size, &used, "# HELP elk_remote_reply_age_seconds Time since a remote PLC last answered (absent before the first reply).\n"
 					      "# TYPE elk_remote_reply_age_seconds gauge\n");
 			for (u32 i = 0; i < n; i++)
 			{
 				if (stats[i].replied)
-					put(out, size, &used, "elk_remote_reply_age_seconds{remote=\"%s\"} %g\n",
+					net_obs_put(out, size, &used, "elk_remote_reply_age_seconds{remote=\"%s\"} %g\n",
 					    stats[i].name, stats[i].age_ms / 1000.0);
 			}
-			put(out, size, &used, "# HELP elk_remote_requests_total Requests to a remote PLC, by outcome.\n"
+			net_obs_put(out, size, &used, "# HELP elk_remote_requests_total Requests to a remote PLC, by outcome.\n"
 					      "# TYPE elk_remote_requests_total counter\n");
 			for (u32 i = 0; i < n; i++)
-				put(out, size, &used, "elk_remote_requests_total{remote=\"%s\",result=\"sent\"} %llu\n"
+				net_obs_put(out, size, &used, "elk_remote_requests_total{remote=\"%s\",result=\"sent\"} %llu\n"
 						      "elk_remote_requests_total{remote=\"%s\",result=\"ok\"} %llu\n"
 						      "elk_remote_requests_total{remote=\"%s\",result=\"failed\"} %llu\n"
 						      "elk_remote_requests_total{remote=\"%s\",result=\"dropped\"} %llu\n",

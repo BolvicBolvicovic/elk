@@ -10,13 +10,13 @@
 #define NET_OBS_H
 
 #include "modbus/pdu.h" // IWYU pragma: keep
+#include "net/net_obs_modbus.h"
 #include "os/os_mutex.h"
 #include "os/os_socket.h"
 #include "os/os_wait.h"
 #include "vlib/c_types.h"
 #include <stdbool.h>
 
-typedef enum net_result_t net_result_t;
 typedef enum net_frame_dir_t net_frame_dir_t;
 typedef enum net_close_reason_t net_close_reason_t;
 typedef struct net_obs_t net_obs_t;
@@ -30,7 +30,6 @@ typedef struct remote_hub_t remote_hub_t;
 /** @brief Limits of the metrics and HTTP endpoint. */
 enum
 {
-	NET_OBS_MAX_DEVICES	= 16,	/**< same as SERVER_MAX_DEVICES (checked in server.c) */
 	NET_OBS_LATENCY_BUCKETS	= 12,
 	NET_OBS_HTTP_CONNS	= 4,	/**< concurrent HTTP clients; others wait in the backlog */
 	NET_OBS_HTTP_IN		= 1024,	/**< request head limit */
@@ -69,16 +68,6 @@ struct net_poll_group_t
 	u32		count;
 	os_wait_entry_t	entries[NET_OBS_GROUP_MAX];
 	const net_obs_t* owner[NET_OBS_GROUP_MAX];	/**< server that appended each entry */
-};
-
-/** @brief What happened to one request. */
-enum net_result_t
-{
-	NET_RESULT_OK,		/**< normal response */
-	NET_RESULT_EXCEPTION,	/**< Modbus exception response (from the device or a fault) */
-	NET_RESULT_NONE,	/**< no response by protocol: broadcast, unknown serial unit, listen-only */
-	NET_RESULT_DROPPED,	/**< response suppressed by a drop or disconnect fault */
-	NET_RESULT_COUNT,
 };
 
 /** @brief Direction of a frame shown to the frame hook. */
@@ -173,11 +162,10 @@ struct net_obs_t
 	net_conn_fn	conn_fn;	/**< connection hook, or NULL; set by the host after net_obs_init() */
 	void*		conn_user;
 
-	/** @brief Counters exposed on `/metrics`. */
+	/** @brief Protocol-neutral counters exposed on `/metrics`. */
 	struct net_metrics_t
 	{
-		u64	requests_by_fc[256];
-		u64	responses[NET_RESULT_COUNT];
+		u64	requests;		/**< decoded requests, whatever the protocol */
 		u64	frames_rejected;	/**< malformed, bad checksum or oversized frames */
 		u64	latency_bucket[NET_OBS_LATENCY_BUCKETS];	/**< non-cumulative counts */
 		u64	latency_count;
@@ -185,16 +173,10 @@ struct net_obs_t
 		u64	connections_total;
 		u32	connections_active;
 		u64	control_requests[2];	/**< runtime control requests: [0] ok, [1] error */
-		/** @brief Counters of one device. */
-		struct net_device_metrics_t
-		{
-			u64	requests;
-			u64	responses[NET_RESULT_COUNT];
-			u64	exceptions[16];		/**< by exception code */
-			u64	faults[FAULT_KIND_COUNT];	/**< fired, by fault kind */
-			u64	custom_faults;		/**< requests on which any custom fault fired */
-		} device[NET_OBS_MAX_DEVICES];
 	} metrics;
+
+	/** @brief Modbus section: counters by function code, outcome and device. */
+	net_obs_modbus_t	modbus;
 
 	/** @brief Runtime control endpoint state. */
 	struct net_control_t
@@ -300,6 +282,13 @@ void	net_obs_rejected(net_obs_t* obs);
 
 /** @brief Counts an accepted (`opened` true) or closed client connection. NULL is ignored. */
 void	net_obs_connection(net_obs_t* obs, bool opened);
+
+/** @brief Appends formatted text to a bounded buffer; `*used` past `size` marks an overflow. */
+void	net_obs_put(char* out, u32 size, u32* used, const char* fmt, ...)
+	__attribute__((format(printf, 4, 5)));
+
+/** @brief Escapes backslash, quote and newline of a Prometheus label value into @p out. */
+void	net_obs_label_escape(char* out, u32 size, const char* text);
 
 /**
  * @brief Renders the metrics in the Prometheus text exposition format (version 0.0.4).

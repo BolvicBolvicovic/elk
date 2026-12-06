@@ -423,7 +423,7 @@ TEST(NoHandlerCallForBroadcastsListenOnlyAndGateways)
 	ASSERT_EQ(net_handle_pdu(&obs, "peer", dev, dev->unit_id, &rng, 0, req, sizeof(req), resp, &d, NULL), 4);
 	ASSERT_EQ(probe.calls, 1);
 	ASSERT_EQ(d.custom_fired, 1);
-	ASSERT_EQ(obs.metrics.device[0].custom_faults, 1);
+	ASSERT_EQ(obs.modbus.device[0].custom_faults, 1);
 }
 
 TEST(BuiltInRngOrderIsUnchangedWithoutCustomFaults)
@@ -676,7 +676,7 @@ TEST(FiredIsCountedInObservability)
 
 		net_obs_request(&obs, "peer", dev, dev->unit_id, 3, resp, len, &d);
 	}
-	ASSERT_EQ(obs.metrics.device[0].custom_faults, 3);
+	ASSERT_EQ(obs.modbus.device[0].custom_faults, 3);
 	ASSERT_EQ(net_obs_render_metrics(&obs, text, sizeof(text)) > 0);
 	ASSERT_EQ(strstr(text, "elk_device_faults_total{unit=\"1\",kind=\"custom\"} 3") != NULL);
 }
