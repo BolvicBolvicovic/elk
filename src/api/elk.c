@@ -1181,7 +1181,7 @@ elk_result_t
 elk_server_set_link_fault(elk_server_t* server, elk_fault_kind_t kind, const elk_fault_t* in)
 {
 	elk_t*		ctx = server ? server->ctx : NULL;
-	fault_t		fault;
+	fault_t		fault = { 0 };
 	net_link_fault_t link = { 0 };
 	net_link_kind_t	link_kind_id;
 	const char*	error;
