@@ -1,4 +1,6 @@
 """Toolbox parity: faults, behaviours and config forms from Python (mirrors tests/toolbox.c)."""
+import contextlib
+import io
 import socket
 import time
 import unittest
@@ -204,3 +206,123 @@ class BehaviourTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CustomFaultTest(unittest.TestCase):
+    def setUp(self):
+        self.ctx = mogbus.Context()
+        self.addCleanup(self.ctx.close)
+        self.dev = self.ctx.add_device(1)
+        for i in range(4):
+            self.dev.add_point("holding", i, "u16", 10 * (i + 1))
+
+    def serve(self):
+        port = free_port()
+        server = self.ctx.serve(port=port).start()
+        self.addCleanup(server.close)
+        sock = socket.create_connection(("127.0.0.1", port), timeout=2)
+        self.addCleanup(sock.close)
+        return sock
+
+    def test_handler_sees_target_access_and_fired(self):
+        seen = []
+        self.dev.set_custom_fault("watch", lambda dev, target, access, fired: seen.append((dev, target, access, fired)),
+                                  target=mogbus.FaultTarget.point("holding", 2), every=2)
+        sock = self.serve()
+        self.assertEqual(mbap_read(sock, 1, 2, 1), [30])
+        self.assertEqual(mbap_read(sock, 1, 1, 2), [20, 30])
+        self.assertEqual(mbap_read(sock, 1, 0, 1), [10])  # does not touch the point: no call
+        self.assertEqual(len(seen), 2)
+        dev, target, access, fired = seen[0]
+        self.assertIs(dev, self.dev)
+        self.assertEqual(target, mogbus.FaultTarget.point(mogbus.Space.HOLDING, 2))
+        self.assertEqual((access.kind, access.space, access.address, access.count, access.function_code),
+                         (mogbus.AccessKind.READ, mogbus.Space.HOLDING, 2, 1, 3))
+        self.assertIsNone(access.values)
+        self.assertEqual([s[3] for s in seen], [True, False])
+        self.assertEqual(seen[1][2].address, 1)
+
+    def test_handler_decouples_two_points_while_firing(self):
+        def decouple(dev, target, access, fired):
+            if fired:
+                dev.write("holding", 1, [777])
+            else:
+                dev.write("holding", 1, dev.read("holding", 0, 1))
+
+        self.dev.set_custom_fault("decouple", decouple, target=mogbus.FaultTarget.point("holding", 1), every=2)
+        self.dev.write("holding", 0, [55])
+        sock = self.serve()
+        self.assertEqual(mbap_read(sock, 1, 1), [777])
+        self.assertEqual(mbap_read(sock, 1, 1), [55])
+
+    def test_set_replace_list_and_clear(self):
+        calls = []
+        first = lambda dev, target, access, fired: calls.append("first")
+        second = lambda dev, target, access, fired: calls.append("second")
+        self.dev.set_custom_fault("a", first, function_codes=[3], address=(0, 3))
+        self.dev.set_custom_fault("b", first, every=3, fire=2, target=mogbus.FaultTarget.device())
+        self.dev.set_custom_fault("a", second, function_codes=[3], address=(0, 3))  # replaces
+        faults = self.dev.custom_faults()
+        self.assertEqual([f.name for f in faults], ["a", "b"])
+        self.assertIs(faults[0].handler, second)
+        self.assertEqual((faults[0].function_codes, faults[0].address, faults[0].percent), ([3], (0, 3), 100))
+        self.assertEqual((faults[1].every, faults[1].fire, faults[1].target), (3, 2, mogbus.FaultTarget()))
+        sock = self.serve()
+        mbap_read(sock, 1, 0)
+        self.assertEqual(calls.count("second"), 1)
+        self.dev.clear_custom_fault("a")
+        self.dev.clear_custom_fault("b")
+        self.assertEqual(self.dev.custom_faults(), [])
+        with self.assertRaisesRegex(MogbusError, "no custom fault"):
+            self.dev.clear_custom_fault("a")
+        calls.clear()
+        mbap_read(sock, 1, 0)
+        self.assertEqual(calls, [])
+
+    def test_full_table_and_invalid_arguments_raise(self):
+        noop = lambda dev, target, access, fired: None
+        for name in "abcd":
+            self.dev.set_custom_fault(name, noop)
+        with self.assertRaisesRegex(MogbusError, "at most 4"):
+            self.dev.set_custom_fault("e", noop)
+        self.dev.set_custom_fault("d", noop)  # replacing still works
+        with self.assertRaises(MogbusError):
+            self.dev.set_custom_fault("", noop)
+        with self.assertRaises(MogbusError):
+            self.dev.set_custom_fault("x", None)
+        with self.assertRaises(MogbusError):
+            self.dev.set_custom_fault("x", noop, every=3, percent=50)
+        with self.assertRaises(MogbusError):
+            self.dev.set_custom_fault("x", noop, target="holding")
+        self.dev.clear_custom_fault("d")
+        with self.assertRaisesRegex(MogbusError, "point"):
+            self.dev.set_custom_fault("x", noop, target=mogbus.FaultTarget.point("holding", 9))
+        with self.assertRaisesRegex(MogbusError, "table"):
+            mogbus.FaultTarget.point("nope", 1)
+
+    def test_a_handler_cannot_change_custom_faults(self):
+        errors = []
+
+        def handler(dev, target, access, fired):
+            for call in (lambda: dev.set_custom_fault("inner", handler), lambda: dev.clear_custom_fault("outer")):
+                try:
+                    call()
+                except MogbusError as e:
+                    errors.append(e.status)
+
+        self.dev.set_custom_fault("outer", handler)
+        mbap_read(self.serve(), 1, 0)
+        self.assertEqual(errors, [mogbus.Status.INVALID, mogbus.Status.INVALID])
+        self.assertEqual([f.name for f in self.dev.custom_faults()], ["outer"])
+
+    def test_a_failing_or_raising_handler_still_serves_the_request(self):
+        def boom(dev, target, access, fired):
+            raise RuntimeError("expected by the test")
+
+        self.dev.set_custom_fault("boom", boom)
+        sock = self.serve()
+        with contextlib.redirect_stderr(io.StringIO()) as err:
+            self.assertEqual(mbap_read(sock, 1, 0), [10])
+        self.assertIn("expected by the test", err.getvalue())
+        self.dev.set_custom_fault("boom", lambda dev, target, access, fired: mogbus.Status.INVALID)
+        self.assertEqual(mbap_read(sock, 1, 0), [10])

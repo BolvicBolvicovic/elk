@@ -537,13 +537,13 @@
           "pyapi": "python/mogbus/core.py",
           "title": "Python API",
           "groups": [
-            {"title": "Context and devices", "items": ["Context", "Device", "DeviceInfo", "PointInfo", "ActionInfo", "FaultInfo", "RemoteInfo", "CustomFunctionCode", "Access", "Ramp", "Sine", "Lag", "Noise", "Degradation"]},
+            {"title": "Context and devices", "items": ["Context", "Device", "DeviceInfo", "PointInfo", "ActionInfo", "FaultInfo", "CustomFault", "FaultTarget", "RemoteInfo", "CustomFunctionCode", "Access", "Ramp", "Sine", "Lag", "Noise", "Degradation"]},
             {"title": "Servers", "items": ["serve", "Served", "Server", "ServerOptions", "Rs485Options", "probe", "probe_or_raise", "RtuTiming", "rtu_timing", "Frame", "Connection"]},
             {"title": "Decoding frames", "items": ["decode_frame"]},
             {"title": "Register values", "items": ["registers_to_value", "value_to_registers", "registers_to_text", "text_to_registers"]},
             {"title": "Client", "items": ["Client", "AsyncClient", "ModbusException", "CommEventCounter", "CommEventLog", "DeviceIdentification"]},
             {"title": "Logging and errors", "items": ["set_log_level", "set_log_format", "set_log_sink", "library_version", "MogbusError", "Status"]},
-            {"title": "Enumerations", "items": ["Space", "ValueType", "WordOrder", "ByteOrder", "RampMode", "ClockField", "AccessKind", "AccessTarget", "FrameDirection", "Framing", "Direction", "CloseReason", "Mode", "Parity", "Rs485", "TlsVersion", "FaultKind", "CorruptMode", "LogLevel", "LogFormat"]}
+            {"title": "Enumerations", "items": ["Space", "ValueType", "WordOrder", "ByteOrder", "RampMode", "ClockField", "AccessKind", "AccessTarget", "FrameDirection", "Framing", "Direction", "CloseReason", "Mode", "Parity", "Rs485", "TlsVersion", "FaultKind", "FaultTargetKind", "CorruptMode", "LogLevel", "LogFormat"]}
           ]
         }
       ]

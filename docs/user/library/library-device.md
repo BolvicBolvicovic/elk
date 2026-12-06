@@ -103,6 +103,49 @@ if (mogbus_device_set_fault(dev, MOGBUS_FAULT_EXCEPTION, &busy) != MOGBUS_OK)
 
 @ref mogbus_device_set_fault "mogbus_device_set_fault()" replaces the fault of that kind (from a config or an earlier call) and takes effect with the next request; @ref mogbus_device_clear_fault "mogbus_device_clear_fault()" removes it. A fixed, repeatable failure uses a schedule instead of a percent: set `schedule_count` (at most `MOGBUS_FAULT_MAX_STEPS`) and the `after_ms` and `count` of each step, and leave `percent` at 0. The call fails with `MOGBUS_ERR_INVALID` for what the config loader would reject, and for a fault that a server already serving the device cannot honour (`disconnect` on UDP or serial, `checksum` corruption on Modbus TCP or UDP); a server created later is not checked. Faults set this way are listed by @ref mogbus_device_info "mogbus_device_info()" like the ones of a config, and the HTTP control API ([step 5 of the tutorial](../tutorial/tutorial-faults.md)) sets and clears the same faults from outside.
 
+### Custom faults
+
+The built-in faults only alter the response. A custom fault is a handler of yours that runs before a matching request is processed, so it can change the values the request then reads, for example to break a relation between two points. A @ref mogbus_custom_fault_t "mogbus_custom_fault_t" has a name, a trigger (`percent`, `every` and `fire`, or a schedule), optional function code filters, a target (the whole device, or one point) and the handler `fn` with your own `user` pointer; start from @ref mogbus_custom_fault_defaults "mogbus_custom_fault_defaults()". This example keeps holding 1 at the value of holding 0 except while the fault fires, when holding 1 holds a frozen value:
+
+```c
+typedef struct { uint16_t frozen; } station_t;
+
+/* Called for every request that touches holding 1, before it is processed. */
+static mogbus_result_t
+decouple(void* user, mogbus_device_t* dev, const mogbus_fault_target_t* target,
+         const mogbus_access_t* access, bool fired)
+{
+	station_t* station = user;
+	uint16_t   source  = 0;
+
+	if (fired)   /* the fault is on: holding 1 keeps its own value */
+		return mogbus_device_write(dev, MOGBUS_HOLDING, 1, 1, &station->frozen);
+	/* the fault is off (or just ended): holding 1 follows holding 0 again */
+	if (mogbus_device_read(dev, MOGBUS_HOLDING, 0, 1, &source) != MOGBUS_OK)
+		return MOGBUS_ERR_INVALID;
+	return mogbus_device_write(dev, MOGBUS_HOLDING, 1, 1, &source);
+}
+
+static station_t station = { .frozen = 777 };
+mogbus_custom_fault_t fault = mogbus_custom_fault_defaults();
+
+snprintf(fault.name, sizeof(fault.name), "decouple");
+fault.target.kind          = MOGBUS_FAULT_TARGET_POINT;
+fault.target.point.space   = MOGBUS_HOLDING;
+fault.target.point.address = 1;   /* the first address of a configured point */
+fault.every                = 4;   /* the first of every four requests that touch it fires */
+fault.fn                   = decouple;
+fault.user                 = &station;
+if (mogbus_device_set_custom_fault(dev, &fault) != MOGBUS_OK)
+	fprintf(stderr, "%s\n", mogbus_last_error(ctx));
+```
+
+The handler is called for every matching request, with `fired` telling whether the trigger fired, so it can undo what it did when the fault stops firing. A request matches when it passes the function code filter and, for a device target, the address filter (`address_filter`, `address_first`, `address_last`), or, for a point target, when it reads or writes the point's table and addresses. A request that does not match never advances the trigger and never calls the handler. Requests without a table range (diagnostics, identification, file records, FIFO, CANopen, user function codes) only match a device target without an address filter. Broadcasts, devices in listen-only mode and gateway devices never decide a custom fault.
+
+The handler runs on the thread that steps the server, with the context lock held, so it must not block or step or close the server. It may call the other `mogbus_device_*` functions on the device; they take the host path, so no hook or point action runs, and a write behaves like a host write. `access` describes the request (`values` and `data` are NULL, because the request is not processed yet). The request is always served normally afterwards; when `fired` is true and the handler returns something other than `MOGBUS_OK`, one line is logged at the debug level. Custom faults run in install order, before the built-in faults are decided.
+
+@ref mogbus_device_set_custom_fault "mogbus_device_set_custom_fault()" replaces the custom fault of the same name (its trigger progress restarts) or adds one (a device has at most `MOGBUS_CUSTOM_FAULT_MAX`) and takes effect with the next request. It fails with `MOGBUS_ERR_INVALID` for an invalid fault, a missing handler, a point target that is not the first address of a configured point, a full table, and when it is called from inside a custom fault handler (so is @ref mogbus_device_clear_custom_fault "mogbus_device_clear_custom_fault()"). The latter removes one by name (an unknown name is `MOGBUS_ERR_INVALID`), and @ref mogbus_device_custom_fault_count "mogbus_device_custom_fault_count()" with @ref mogbus_device_custom_fault_at "mogbus_device_custom_fault_at()" lists the custom faults of a device, `fn` and `user` as you set them.
+
 ## Machines and actions in code
 
 A config file has [machines](../config/machines/index.md) and [point actions](../config/actions/index.md) so that it can hold some logic without code. A program already has code, so it gets the same effects with [hooks](library-hooks.md), functions of yours that mogbus calls on a Modbus client request, and with its own step loop. A machine and an action run at the moment a request arrives, and so does an access hook:

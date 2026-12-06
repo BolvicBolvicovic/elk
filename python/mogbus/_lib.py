@@ -280,6 +280,42 @@ class AccessC(ctypes.Structure):
     ]
 
 
+class _FaultPointC(ctypes.Structure):
+    _fields_ = [("space", ctypes.c_int), ("address", ctypes.c_uint32)]
+
+
+class _FaultTargetUnionC(ctypes.Union):
+    _fields_ = [("point", _FaultPointC)]
+
+
+class FaultTargetC(ctypes.Structure):
+    _anonymous_ = ("u",)
+    _fields_ = [("kind", ctypes.c_int), ("u", _FaultTargetUnionC)]
+
+
+FAULT_FN = ctypes.CFUNCTYPE(ctypes.c_int, ctypes.c_void_p, ctypes.c_void_p, ctypes.POINTER(FaultTargetC),
+                            ctypes.POINTER(AccessC), ctypes.c_bool)
+
+
+class CustomFaultC(ctypes.Structure):
+    _fields_ = [
+        ("name", ctypes.c_char * 32),
+        ("percent", ctypes.c_uint32),
+        ("every", ctypes.c_uint32),
+        ("fire", ctypes.c_uint32),
+        ("schedule_count", ctypes.c_uint32),
+        ("schedule", _FaultStep * 8),
+        ("fc_count", ctypes.c_uint32),
+        ("fcs", ctypes.c_uint8 * 8),
+        ("address_filter", ctypes.c_bool),
+        ("address_first", ctypes.c_uint16),
+        ("address_last", ctypes.c_uint16),
+        ("target", FaultTargetC),
+        ("fn", FAULT_FN),
+        ("user", ctypes.c_void_p),
+    ]
+
+
 class FrameC(ctypes.Structure):
     _fields_ = [
         ("direction", ctypes.c_int),
@@ -376,6 +412,10 @@ _sig("mogbus_device_get_action_param", _c.c_int, _ptr, _c.c_int, _c.c_uint32, _c
 _sig("mogbus_device_add_point", _c.c_int, _ptr, _p(PointC))
 _sig("mogbus_device_set_fault", _c.c_int, _ptr, _c.c_int, _p(FaultC))
 _sig("mogbus_device_clear_fault", _c.c_int, _ptr, _c.c_int)
+_sig("mogbus_device_set_custom_fault", _c.c_int, _ptr, _p(CustomFaultC))
+_sig("mogbus_device_clear_custom_fault", _c.c_int, _ptr, _c.c_char_p)
+_sig("mogbus_device_custom_fault_count", _c.c_uint32, _ptr)
+_sig("mogbus_device_custom_fault_at", _c.c_bool, _ptr, _c.c_uint32, _p(CustomFaultC))
 _sig("mogbus_device_read", _c.c_int, _ptr, _c.c_int, _c.c_uint32, _c.c_uint32, _p(_c.c_uint16))
 _sig("mogbus_device_write", _c.c_int, _ptr, _c.c_int, _c.c_uint32, _c.c_uint32, _p(_c.c_uint16))
 _sig("mogbus_device_get_value", _c.c_int, _ptr, _c.c_int, _c.c_uint32, _p(_c.c_double))

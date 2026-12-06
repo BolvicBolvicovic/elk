@@ -43,7 +43,7 @@ The classes mirror `mogbus.h`: Context is `mogbus_create`/`mogbus_destroy`, Cont
 Device.add_point `mogbus_device_add_point`, Device.read/write `mogbus_device_read/write` (raw
 registers), Device.get_value/set_value `mogbus_device_get_value/set_value` (decoded),
 Device.get_string/set_string `mogbus_device_get_string/set_string`, Device.set_access_hook
-`mogbus_device_set_access_hook`, Device.set_written_hook `mogbus_device_set_written_hook`, Device.add_function_code `mogbus_device_add_function_code`, Device.set_fault/clear_fault `mogbus_device_set_fault`/`mogbus_device_clear_fault`, Device.info `mogbus_device_info`, Device.points `mogbus_device_point_at`, Device.actions `mogbus_device_action_at`, Device.set_action_param/get_action_param `mogbus_device_set_action_param`/`mogbus_device_get_action_param`, Context.serve
+`mogbus_device_set_access_hook`, Device.set_written_hook `mogbus_device_set_written_hook`, Device.add_function_code `mogbus_device_add_function_code`, Device.set_fault/clear_fault `mogbus_device_set_fault`/`mogbus_device_clear_fault`, Device.set_custom_fault/clear_custom_fault/custom_faults `mogbus_device_set_custom_fault`/`mogbus_device_clear_custom_fault`/`mogbus_device_custom_fault_at`, Device.info `mogbus_device_info`, Device.points `mogbus_device_point_at`, Device.actions `mogbus_device_action_at`, Device.set_action_param/get_action_param `mogbus_device_set_action_param`/`mogbus_device_get_action_param`, Context.serve
 `mogbus_server_create`, Context.serve_config `mogbus_server_create_from_config`, Server.step/run/stop/close
 `mogbus_server_step/run/stop/close`, Server.metrics `mogbus_server_metrics`, Server.set_frame_hook `mogbus_server_set_frame_hook`, Server.set_connection_hook `mogbus_server_set_connection_hook`, probe `mogbus_probe`,
 Client `mogbus_client_*` (a Modbus master, independent of every Context), decode_frame `mogbus_decode_frame`, rtu_timing `mogbus_rtu_timing` and the set_log_* functions `mogbus_set_log_level/format/sink`.
@@ -343,6 +343,15 @@ class CorruptMode(enum.IntEnum):
     REGISTER = 1
     ## Damage the CRC or LRC (serial and RTU/ASCII-over-IP modes only).
     CHECKSUM = 2
+
+
+class FaultTargetKind(enum.IntEnum):
+    """@brief What a custom fault acts on; see FaultTarget.
+    """
+    ## The whole device; the fault's own filters choose the requests.
+    DEVICE = 0
+    ## One configured point; only requests touching it match.
+    POINT = 1
 
 
 class Status(enum.IntEnum):
@@ -698,6 +707,58 @@ class FaultInfo:
 
 
 @dataclass
+class FaultTarget:
+    """@brief What a custom fault acts on; build it with FaultTarget.device() or FaultTarget.point().
+    @param kind DEVICE or POINT.
+    @param space POINT: the table of the point; None for DEVICE.
+    @param address POINT: the first address of the point; 0 for DEVICE.
+    """
+    kind: FaultTargetKind = FaultTargetKind.DEVICE
+    space: Optional[Space] = None
+    address: int = 0
+
+    @classmethod
+    def device(cls) -> "FaultTarget":
+        """@brief The whole device (the default); the fault's own filters choose the requests.
+        @return A DEVICE target.
+        """
+        return cls()
+
+    @classmethod
+    def point(cls, space, address: int) -> "FaultTarget":
+        """@brief One configured point, named by its table and first address; only requests touching it match.
+        @param space A Space or its name.
+        @param address The first address of the point (not an address inside it).
+        @return A POINT target.
+        """
+        return cls(FaultTargetKind.POINT, _coerce(Space, space, "table"), address)
+
+
+@dataclass
+class CustomFault:
+    """@brief A custom fault of a device as set by Device.set_custom_fault(); see Device.custom_faults().
+    @param name Name, unique on the device.
+    @param handler The handler given to set_custom_fault(); None for a fault that did not come from it.
+    @param target What the fault acts on.
+    @param percent Chance per matching request, 0-100 (100 with `every` or `schedule`).
+    @param every 0, or N: of each N consecutive matching requests the first `fire` fire.
+    @param fire How many of each `every` requests fire.
+    @param schedule A list of `(after_ms, count)` steps; empty when the fault is not scheduled.
+    @param function_codes Function codes the fault applies to; empty means all.
+    @param address The `(first, last)` address range a device-target request must overlap, or None.
+    """
+    name: str
+    handler: Optional[Callable[..., Any]] = None
+    target: FaultTarget = field(default_factory=FaultTarget)
+    percent: int = 100
+    every: int = 0
+    fire: int = 1
+    schedule: List[Tuple[int, int]] = field(default_factory=list)
+    function_codes: List[int] = field(default_factory=list)
+    address: Optional[Tuple[int, int]] = None
+
+
+@dataclass
 class CustomFunctionCode:
     """@brief A user-defined function code of a device (config `(function-code ...)`).
     @param code The function code, 1-127.
@@ -988,6 +1049,7 @@ class Device:
         self._access_ref = None  # the C callback object, alive while the hook is installed
         self._written_ref = None  # same for the post-write hook
         self._function_refs = []  # C callback objects of add_function_code(), alive as long as the device
+        self._fault_refs = {}  # name -> (C callback object, handler) of each installed custom fault
 
     def _live(self):
         self._ctx._check_open()
@@ -1275,6 +1337,150 @@ class Device:
             raise _fail(self._ctx._h, result, "cannot clear the fault")
 
     @_locked
+    def set_custom_fault(self, name, handler, target=None, percent=None, every=0, fire=1, schedule=None,
+                         function_codes=None, address=None) -> None:
+        """@brief Sets a custom fault on this device, replacing the one of the same name.
+
+        A custom fault is a named trigger, request filters, a target and a handler. The handler runs
+        before every matching request is processed, whether the trigger fired or not, so it can change
+        values the request then reads and undo it when the fault stops firing. It runs on the thread that
+        steps the server with the context lock held, so it must not block, and it may call the methods of
+        this device (they take the host path: no hook or point action runs). The request is served
+        normally afterwards. Calling set_custom_fault() or clear_custom_fault() from a handler raises
+        MogbusError. At most 4 per device; exactly one trigger: `percent` (default 100), `schedule` or `every`.
+
+        ```python
+        frozen = 777
+
+        def decouple(dev, target, access, fired):
+            if fired:
+                dev.write("holding", 1, [frozen])                    # holding 1 keeps its own value
+            else:
+                dev.write("holding", 1, dev.read("holding", 0, 1))   # and follows holding 0 again
+
+        dev.set_custom_fault("decouple", decouple, target=mogbus.FaultTarget.point("holding", 1), every=4)
+        ```
+        @param name Name of 1-31 letters, digits, `_` and `-`.
+        @param handler A callable `(device, target, access, fired)`: the Device, the FaultTarget, the Access of the matching request (`values` and `data` are None) and whether the trigger fired. It returns None (success) or a Status or int (0 is success); anything else, or an exception (printed with its traceback), counts as a failure. A failure of a fired request is only logged at the debug level.
+        @param target A FaultTarget; None means the whole device.
+        @param percent Chance per matching request, 0-100. Not with `every` or `schedule`.
+        @param every N (2-65535): of each N consecutive matching requests the first `fire` fire.
+        @param fire With `every`: 1 to every-1 (default 1).
+        @param schedule A list of steps, each `(after_ms, count)` or `{"after_ms": ..., "count": ...}` (at most 8), as for set_fault().
+        @param function_codes Function codes (1-127, at most 8) the fault applies to; None means all.
+        @param address A `(first, last)` address range; with a device target only requests whose range overlaps it match.
+        @throws MogbusError If an option is out of range or inconsistent, the name is invalid, a point target is not the first address of a point, the device already has 4 other custom faults, or the call comes from a custom fault handler.
+        """
+        c = _lib.CustomFaultC()
+        steps = list(schedule) if schedule is not None else []
+        fcs = list(function_codes) if function_codes is not None else []
+        if not callable(handler):
+            raise MogbusError(f"handler must be callable, got {handler!r}")
+        if len(steps) > 8:
+            raise MogbusError("a schedule has at most 8 steps")
+        if len(fcs) > 8:
+            raise MogbusError("a custom fault filters on at most 8 function codes")
+        if (steps or every) and percent is not None:
+            raise MogbusError("percent cannot be combined with every or a schedule")
+        if not isinstance(name, str):
+            raise MogbusError(f"name must be a string, got {name!r}")
+        raw = name.encode()
+        if len(raw) > 31:
+            raise MogbusError("custom fault name must be at most 31 characters")
+        c.name = raw
+        c.percent = _u(100 if percent is None else percent, "percent", 1 << 32)
+        c.every = _u(every, "every", 1 << 32)
+        c.fire = _u(fire, "fire", 1 << 32)
+        c.schedule_count = len(steps)
+        for i, step in enumerate(steps):
+            if isinstance(step, dict):
+                if set(step) != {"after_ms", "count"}:
+                    raise MogbusError(f"a schedule step needs exactly after_ms and count, got {step!r}")
+                after, count = step["after_ms"], step["count"]
+            else:
+                try:
+                    after, count = step
+                except (TypeError, ValueError):
+                    raise MogbusError(f"a schedule step is (after_ms, count), got {step!r}") from None
+            c.schedule[i].after_ms = _u(after, "schedule after_ms", 1 << 32)
+            c.schedule[i].count = _u(count, "schedule count", 1 << 32)
+        c.fc_count = len(fcs)
+        for i, fc in enumerate(fcs):
+            c.fcs[i] = _u(fc, "function code", 256)
+        if address is not None:
+            try:
+                first, last = address
+            except (TypeError, ValueError):
+                raise MogbusError(f"address is (first, last), got {address!r}") from None
+            c.address_filter = True
+            c.address_first = _u(first, "address", 1 << 16)
+            c.address_last = _u(last, "address", 1 << 16)
+        if target is not None:
+            if not isinstance(target, FaultTarget):
+                raise MogbusError(f"target must be a FaultTarget, got {target!r}")
+            c.target.kind = int(_coerce(FaultTargetKind, target.kind, "target kind"))
+            if target.kind == FaultTargetKind.POINT:
+                c.target.point.space = int(_coerce(Space, target.space, "table"))
+                c.target.point.address = _u(target.address, "target address", 1 << 32)
+
+        def trampoline(_user, _dev, target_ptr, access_ptr, fired):
+            try:
+                t = target_ptr.contents
+                if t.kind == FaultTargetKind.POINT:
+                    py_target = FaultTarget(FaultTargetKind.POINT, Space(t.point.space), t.point.address)
+                else:
+                    py_target = FaultTarget()
+                a = access_ptr.contents
+                result = handler(self, py_target,
+                                 Access(AccessKind(a.kind), Space(a.space), a.address, a.count, None,
+                                        a.function_code, AccessTarget(a.target)),
+                                 bool(fired))
+                return 0 if result is None else int(result)
+            except BaseException:  # an exception must not unwind into C
+                traceback.print_exc()
+                return int(Status.INVALID)
+
+        ref = _lib.FAULT_FN(trampoline)
+        c.fn = ref
+        result = lib.mogbus_device_set_custom_fault(self._live(), ctypes.byref(c))
+        if result:
+            raise _fail(self._ctx._h, result, "cannot set the custom fault")
+        self._fault_refs[name] = (ref, handler)  # the callback must stay alive while it is installed
+
+    @_locked
+    def clear_custom_fault(self, name) -> None:
+        """@brief Removes the custom fault of that name from this device.
+        @param name The name given to set_custom_fault().
+        @throws MogbusError If the device has no custom fault of that name, or the call comes from a custom fault handler.
+        """
+        result = lib.mogbus_device_clear_custom_fault(self._live(), _text(name))
+        if result:
+            raise _fail(self._ctx._h, result, "cannot clear the custom fault")
+        self._fault_refs.pop(name, None)
+
+    @_locked
+    def custom_faults(self) -> List[CustomFault]:
+        """@brief Lists the custom faults of this device in installation order.
+        @return A list of CustomFault; `handler` is the callable given to set_custom_fault().
+        """
+        out = []
+        c = _lib.CustomFaultC()
+        while lib.mogbus_device_custom_fault_at(self._live(), len(out), ctypes.byref(c)):
+            name = c.name.decode()
+            if c.target.kind == FaultTargetKind.POINT:
+                target = FaultTarget(FaultTargetKind.POINT, Space(c.target.point.space), c.target.point.address)
+            else:
+                target = FaultTarget()
+            ref = self._fault_refs.get(name)
+            out.append(CustomFault(
+                name=name, handler=ref[1] if ref and c.fn else None, target=target,
+                percent=c.percent, every=c.every, fire=c.fire,
+                schedule=[(s.after_ms, s.count) for s in c.schedule[:c.schedule_count]],
+                function_codes=list(c.fcs[:c.fc_count]),
+                address=(c.address_first, c.address_last) if c.address_filter else None))
+        return out
+
+    @_locked
     def add_server(self, server_id: str) -> None:
         """@brief Assigns this device to the server created with `ServerOptions(id=server_id)`.
 
@@ -1357,7 +1563,7 @@ class Device:
         before the read half is answered) and, once per sub-request, for FC 21 (0x15) file records
         (Access.target is FILE_RECORD). Access.values holds the stored registers (bits as 0/1). It is not
         called for a write the access hook vetoed, for a request answered with an exception, or for host
-        calls such as set_value() and write(). Faults do not change request processing, so it also runs when
+        calls such as set_value() and write(). Built-in faults only alter the response, so it also runs when
         the response is then dropped or corrupted.
 
         The hook runs on the thread that steps the server with the context lock held. The lock is

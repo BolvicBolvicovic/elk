@@ -484,6 +484,7 @@ fault_custom_run(device_t* dev, rng_t* rng, u64 now_ms, const u8* req, u32 req_l
 
 	if (req_len == 0)
 		return 0;
+	dev->custom_running = true;
 	for (u32 i = 0; i < dev->custom_faults.count; i++)
 	{
 		/* A copy: the handler may touch the device but not the table it is called from. */
@@ -521,5 +522,6 @@ fault_custom_run(device_t* dev, rng_t* rng, u64 now_ms, const u8* req, u32 req_l
 			}
 		}
 	}
+	dev->custom_running = false;
 	return mask;
 }

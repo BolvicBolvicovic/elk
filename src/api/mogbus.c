@@ -38,6 +38,14 @@
 /** @brief The public enums are mapped by value, so they must match the internal ones. */
 _Static_assert((int)VIEW_MAX_DEVICES == (int)SERVER_MAX_DEVICES, "view and context device limits differ");
 _Static_assert(MOGBUS_MAX_POINTS == DEVICE_MAX_POINTS, "public and internal point limits differ");
+_Static_assert((int)MOGBUS_CUSTOM_FAULT_MAX == (int)FAULT_MAX_CUSTOM &&
+	       (int)MOGBUS_CUSTOM_FAULT_NAME_MAX == (int)FAULT_CUSTOM_NAME_MAX &&
+	       (int)MOGBUS_CUSTOM_FAULT_MAX_FCS == (int)FAULT_MAX_FCS &&
+	       (int)MOGBUS_FAULT_MAX_STEPS == (int)FAULT_MAX_SCHEDULE_STEPS &&
+	       (int)MOGBUS_FAULT_TARGET_DEVICE == (int)FAULT_TARGET_DEVICE &&
+	       (int)MOGBUS_FAULT_TARGET_POINT == (int)FAULT_TARGET_POINT &&
+	       (int)MOGBUS_FAULT_TARGET_COUNT == (int)FAULT_TARGET_COUNT,
+	       "public and internal custom fault limits and target kinds differ");
 _Static_assert((int)MOGBUS_COIL == (int)SPACE_COIL &&
 	       (int)MOGBUS_DISCRETE == (int)SPACE_DISCRETE &&
 	       (int)MOGBUS_INPUT == (int)SPACE_INPUT &&
@@ -1134,6 +1142,233 @@ mogbus_device_clear_fault(mogbus_device_t* dev, mogbus_fault_kind_t kind)
 		return fail(ctx, MOGBUS_ERR_INVALID, "device and a valid fault kind are required");
 	fault_set_remove(&dev->faults, &dev->fault_runtime, (fault_kind_t)kind);
 	return MOGBUS_OK;
+}
+
+/** @brief The host's handler and user pointer of one custom fault, the `user` of its trampoline. */
+struct custom_fault_holder_t
+{
+	mogbus_fault_fn	fn;
+	void*		user;
+};
+
+/* Internal handler of a fault set through the API: maps the request onto the public types. */
+static bool
+custom_fault_trampoline(void* user, device_t* dev, const fault_target_t* in_target,
+			const fault_request_t* request, bool fired)
+{
+	const struct custom_fault_holder_t*	holder = user;
+	mogbus_fault_target_t			target = { .kind = (mogbus_fault_target_kind_t)in_target->kind };
+	mogbus_access_t				access = {
+		.kind          = MOGBUS_ACCESS_READ,
+		.space         = (mogbus_space_t)request->space,
+		.address       = request->address,
+		.count         = request->has_range ? request->count : 0,
+		.function_code = request->fc,
+		.target        = MOGBUS_TARGET_TABLE,
+	};
+
+	switch (request->fc)
+	{
+	case 5:
+	case 6:
+	case 15:
+	case 16:
+	case 22:
+	{
+		access.kind = MOGBUS_ACCESS_WRITE;
+	} break;
+	default: {} break;
+	}
+	if (!request->has_range)
+	{
+		access.space   = MOGBUS_COIL;
+		access.address = 0;
+	}
+	if (in_target->kind == FAULT_TARGET_POINT)
+	{
+		target.point.space   = (mogbus_space_t)in_target->space;
+		target.point.address = in_target->address;
+	}
+	return holder->fn(holder->user, dev, &target, &access, fired) == MOGBUS_OK;
+}
+
+mogbus_custom_fault_t
+mogbus_custom_fault_defaults(void)
+{
+	mogbus_custom_fault_t out = { 0 };
+
+	out.percent = 100;
+	out.fire    = 1;
+	return out;
+}
+
+mogbus_result_t
+mogbus_device_set_custom_fault(mogbus_device_t* dev, const mogbus_custom_fault_t* in)
+{
+	mogbus_t*			ctx    = dev ? dev->owner : NULL;
+	fault_custom_t			fault  = fault_custom_defaults();
+	struct custom_fault_holder_t*	pool;
+	struct custom_fault_holder_t*	holder = NULL;
+	const char*			error;
+	bool				replaces = false;
+	LOCK(ctx);
+
+	if (!dev ||
+	    !in)
+		return fail(ctx, MOGBUS_ERR_INVALID, "device and custom fault are required");
+	if (dev->custom_running)
+		return fail(ctx, MOGBUS_ERR_INVALID, "custom faults cannot be changed from a custom fault handler");
+	if (!in->fn)
+		return fail(ctx, MOGBUS_ERR_INVALID, "a custom fault needs a handler");
+	if (in->schedule_count > MOGBUS_FAULT_MAX_STEPS ||
+	    in->fc_count > MOGBUS_CUSTOM_FAULT_MAX_FCS)
+		return fail(ctx, MOGBUS_ERR_INVALID, "too many schedule steps or function codes");
+	if ((unsigned)in->target.kind >= MOGBUS_FAULT_TARGET_COUNT)
+		return fail(ctx, MOGBUS_ERR_INVALID, "invalid custom fault target kind");
+	memcpy(fault.name, in->name, sizeof(fault.name));
+	fault.percent        = in->percent;
+	fault.every          = in->every;
+	fault.fire           = in->fire;
+	fault.schedule_count = (u8)in->schedule_count;
+	for (u32 i = 0; i < in->schedule_count; i++)
+	{
+		if (in->schedule[i].after_ms > 86400000 ||
+		    in->schedule[i].count < 1 ||
+		    in->schedule[i].count > 1000000)
+			return fail(ctx, MOGBUS_ERR_INVALID,
+				    "schedule step %u: after_ms must be 0-86400000 and count 1-1000000", i + 1);
+		fault.schedule[i] = (fault_schedule_step_t){
+			.after_ms = in->schedule[i].after_ms,
+			.count    = in->schedule[i].count,
+		};
+	}
+	fault.fc_count = (u8)in->fc_count;
+	memcpy(fault.fcs, in->fcs, sizeof(fault.fcs));
+	fault.address_filter = in->address_filter;
+	fault.address_first  = in->address_first;
+	fault.address_last   = in->address_last;
+	fault.target.kind    = (fault_target_kind_t)in->target.kind;
+	if (in->target.kind == MOGBUS_FAULT_TARGET_POINT)
+	{
+		if ((unsigned)in->target.point.space >= SPACE_COUNT)
+			return fail(ctx, MOGBUS_ERR_INVALID, "invalid table in the custom fault target");
+		fault.target.space   = (u8)in->target.point.space;
+		fault.target.address = in->target.point.address;
+	}
+	fault.fn = custom_fault_trampoline;
+	error = fault_custom_check(&fault);
+	if (error)
+		return fail(ctx, MOGBUS_ERR_INVALID, "%s", error);
+	if (fault.target.kind == FAULT_TARGET_POINT &&
+	    device_find_point(dev, (space_kind_t)fault.target.space, fault.target.address) == DEVICE_MAX_POINTS)
+		return fail(ctx, MOGBUS_ERR_INVALID,
+			    "the custom fault target is not the first address of a configured point");
+	for (u32 i = 0; i < dev->custom_faults.count; i++)
+	{
+		const fault_custom_t* old = &dev->custom_faults.faults[i];
+
+		if (strncmp(old->name, fault.name, FAULT_CUSTOM_NAME_MAX) == 0)
+		{
+			replaces = true;
+			holder   = old->fn == custom_fault_trampoline ? old->user : NULL;
+		}
+	}
+	if (!replaces &&
+	    dev->custom_faults.count >= FAULT_MAX_CUSTOM)
+		return fail(ctx, MOGBUS_ERR_INVALID, "a device can have at most %d custom faults",
+			    (int)FAULT_MAX_CUSTOM);
+	/* One holder per installable fault, allocated on first use and handed out again after a clear. */
+	if (!dev->custom_holders)
+		dev->custom_holders = ARENA_PUSH_ARRAY_ALIGNED(dev->arena, struct custom_fault_holder_t,
+							       FAULT_MAX_CUSTOM,
+							       _Alignof(struct custom_fault_holder_t));
+	pool = dev->custom_holders;
+	if (!pool)
+		return fail(ctx, MOGBUS_ERR_NOMEM, "out of memory while installing the custom fault");
+	for (u32 i = 0; !holder && i < FAULT_MAX_CUSTOM; i++)
+	{
+		bool used = false;
+
+		for (u32 f = 0; f < dev->custom_faults.count; f++)
+			used = used || dev->custom_faults.faults[f].user == &pool[i];
+		if (!used)
+			holder = &pool[i];
+	}
+	if (!holder)
+		return fail(ctx, MOGBUS_ERR_NOMEM, "no handler slot left for the custom fault");
+	holder->fn   = in->fn;
+	holder->user = in->user;
+	fault.user   = holder;
+	if (!device_install_custom_fault(dev, &fault))
+		return fail(ctx, MOGBUS_ERR_INVALID, "cannot install the custom fault");
+	return MOGBUS_OK;
+}
+
+mogbus_result_t
+mogbus_device_clear_custom_fault(mogbus_device_t* dev, const char* name)
+{
+	mogbus_t*	ctx = dev ? dev->owner : NULL;
+	LOCK(ctx);
+
+	if (!dev ||
+	    !name)
+		return fail(ctx, MOGBUS_ERR_INVALID, "device and custom fault name are required");
+	if (dev->custom_running)
+		return fail(ctx, MOGBUS_ERR_INVALID, "custom faults cannot be changed from a custom fault handler");
+	if (!device_remove_custom_fault(dev, name))
+		return fail(ctx, MOGBUS_ERR_INVALID, "the device has no custom fault named '%s'", name);
+	return MOGBUS_OK;
+}
+
+uint32_t
+mogbus_device_custom_fault_count(const mogbus_device_t* dev)
+{
+	LOCK(dev ? dev->owner : NULL);
+
+	return dev ? dev->custom_faults.count : 0;
+}
+
+bool
+mogbus_device_custom_fault_at(const mogbus_device_t* dev, uint32_t index, mogbus_custom_fault_t* out)
+{
+	const fault_custom_t*	fault;
+	LOCK(dev ? dev->owner : NULL);
+
+	if (!dev ||
+	    !out ||
+	    index >= dev->custom_faults.count)
+		return false;
+	fault = &dev->custom_faults.faults[index];
+	memset(out, 0, sizeof(*out));
+	memcpy(out->name, fault->name, sizeof(out->name));
+	out->percent        = fault->percent;
+	out->every          = fault->every;
+	out->fire           = fault->fire;
+	out->schedule_count = fault->schedule_count;
+	for (u32 i = 0; i < fault->schedule_count; i++)
+	{
+		out->schedule[i].after_ms = fault->schedule[i].after_ms;
+		out->schedule[i].count    = fault->schedule[i].count;
+	}
+	out->fc_count = fault->fc_count;
+	memcpy(out->fcs, fault->fcs, sizeof(out->fcs));
+	out->address_filter = fault->address_filter;
+	out->address_first  = fault->address_first;
+	out->address_last   = fault->address_last;
+	out->target.kind    = (mogbus_fault_target_kind_t)fault->target.kind;
+	if (fault->target.kind == FAULT_TARGET_POINT)
+	{
+		out->target.point.space   = (mogbus_space_t)fault->target.space;
+		out->target.point.address = fault->target.address;
+	}
+	if (fault->fn == custom_fault_trampoline)
+	{
+		const struct custom_fault_holder_t* holder = fault->user;
+
+		out->fn   = holder->fn;
+		out->user = holder->user;
+	}
+	return true;
 }
 
 mogbus_result_t

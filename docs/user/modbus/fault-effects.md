@@ -7,7 +7,7 @@ most one definition per kind), and each kind fires from its `percent` chance or 
 non-repeating `schedule`. The canonical rules for schedules and limits are in the
 [config reference](../config/faults/index.md).
 
-Faults never change request processing: the request still runs, and its effects on the device stay.
+Built-in faults only alter the response: the request still runs, and its effects on the device stay. Only [custom fault handlers](../library/library-device.md#custom-faults) of a program run before the request is processed and may change device values.
 Silent paths (broadcast, unknown unit, listen-only) never trigger a disconnect.
 
 ## Exception
