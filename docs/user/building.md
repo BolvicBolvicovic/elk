@@ -95,8 +95,9 @@ The shared library's soname is plain `libmogbus.so`: while the library is pre-1.
 `make` builds `./mogbus` with Apple clang, on Intel and Apple Silicon. The Apple linker needs no hardening
 flags (PIE, relro and bind-now are its defaults), and archives get deterministic timestamps through
 `ZERO_AR_DATE=1`. For TLS install OpenSSL and pkg-config with Homebrew and point pkg-config at it
-(`PKG_CONFIG_PATH=$(brew --prefix openssl@3)/lib/pkgconfig`). Not ported yet: the C test suite (its test runner,
-vlib, registers tests in ELF sections), the shared library (`.dylib`), `make install` and the Python package.
+(`PKG_CONFIG_PATH=$(brew --prefix openssl@3)/lib/pkgconfig`). `make tests WHAT=c` runs the C tests; install
+coreutils with Homebrew first (the runner uses `gtimeout`). Not ported yet: the shared library (`.dylib`),
+`make install` and the Python package.
 
 ## Libraries, Python, Windows
 

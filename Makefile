@@ -96,13 +96,7 @@ PIC_FLAGS   = -DMOGBUS_BUILD -D__USE_MINGW_ANSI_STDIO=1 -Wno-format -Wno-format-
 else
 PIC_FLAGS   = -fPIC
 endif
-# macOS's <sys/cdefs.h> already defines __counted_by, which vlib/macros.h (not ours to change) defines
-# again differently; the later one wins, which is what vlib's own users expect. The prelude supplies
-# MAP_HUGETLB, which vlib/arena.h uses and macOS lacks.
-ifeq ($(HOST_OS),Darwin)
-HOST_CFLAGS = -Wno-macro-redefined -include tools/compat/darwin_prelude.h
-endif
-CFLAGS      ?= -std=gnu11 $(OPT_FLAGS) -Werror -Wextra -Wall -Wformat=2 -Wshadow $(FORTIFY_FLAGS) -fstack-protector-strong $(PIC_FLAGS) -fvisibility=hidden $(HOST_CFLAGS)
+CFLAGS      ?= -std=gnu11 $(OPT_FLAGS) -Werror -Wextra -Wall -Wformat=2 -Wshadow $(FORTIFY_FLAGS) -fstack-protector-strong $(PIC_FLAGS) -fvisibility=hidden
 # -fPIC (not -fPIE) so the same objects serve the executables, libmogbus.a and
 # libmogbus.so; PIC code is valid in a PIE and costs next to nothing on x86-64.
 # -fvisibility=hidden leaves only the MOGBUS_API symbols exported from the .so.
@@ -342,8 +336,9 @@ WHAT ?= auto
 endif
 SUITES ?=
 ifneq ($(filter tests,$(MAKECMDGOALS)),)
-TEST_SCOPES := $(shell ./tools/changes.sh scope '$(WHAT)')
-ifneq ($(.SHELLSTATUS),0)
+# No .SHELLSTATUS: the make 3.81 that macOS ships lacks it.
+TEST_SCOPES := $(shell ./tools/changes.sh scope '$(WHAT)' || echo invalid)
+ifneq ($(filter invalid,$(TEST_SCOPES)),)
 $(error invalid WHAT)
 endif
 endif
@@ -483,7 +478,7 @@ tests/%$(OBJEXT): tests/%.c
 
 # vtest.c relies on a newer gcc default for bool/true/false; force-include it so vlib stays untouched.
 vlib/vtest$(OBJEXT): vlib/vtest.c
-	$(CC) -std=gnu11 $(OPT_FLAGS) $(HOST_CFLAGS) $(SAN_FLAGS) $(TLS_CFLAGS) -include stdbool.h -Wno-unused-function $(DEPFLAGS) -Ivlib -c $< -o $@
+	$(CC) -std=gnu11 $(OPT_FLAGS) $(SAN_FLAGS) $(TLS_CFLAGS) -include stdbool.h -Wno-unused-function $(DEPFLAGS) -Ivlib -c $< -o $@
 
 %$(OBJEXT): %.c
 	$(CC) $(CFLAGS) $(REPRO_FLAGS) $(REV_FLAGS) $(SAN_FLAGS) $(TLS_CFLAGS) $(DEPFLAGS) $(INC) -c $< -o $@

@@ -81,6 +81,34 @@ typedef ULONG nfds_t;
 #ifndef MSG_NOSIGNAL
 #define MSG_NOSIGNAL 0
 #endif
+
+/* usleep() on a macOS CI VM routinely overshoots by 10 to 20 ms (a 6 ms sleep took 25 ms), which
+ * breaks the tests that place frame fragments a few milliseconds apart. Sleep in a yield loop
+ * instead; the part of a long sleep that coarse timers can afford still uses usleep(). */
+#include <sched.h>
+#include <time.h>
+#include <unistd.h>
+
+static inline int
+ts_usleep_precise(useconds_t us)
+{
+	struct timespec	now;
+	unsigned long long	end;
+
+	clock_gettime(CLOCK_MONOTONIC, &now);
+	end = (unsigned long long)now.tv_sec * 1000000000ull + (unsigned long long)now.tv_nsec + (unsigned long long)us * 1000ull;
+	if (us > 150000)
+		usleep(us - 120000);
+	for (;;)
+	{
+		clock_gettime(CLOCK_MONOTONIC, &now);
+		if ((unsigned long long)now.tv_sec * 1000000000ull + (unsigned long long)now.tv_nsec >= end)
+			return 0;
+		sched_yield();
+	}
+}
+
+#define usleep(us) ts_usleep_precise(us)
 #endif
 
 #endif

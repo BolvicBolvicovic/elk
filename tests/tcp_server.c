@@ -505,6 +505,20 @@ TEST(NetTlsGracefulShutdownSendsCloseNotify)
 	ASSERT_MSG(tls_client_open(g_server.probe_port, TLS_CLIENT_CERT_PATH, TLS_CLIENT_KEY_PATH,
 				   TLS_CA_PATH, &client),
 		   "TLS client: %s", tls_client_error());
+	/* One exchange first, so the server has read the client's handshake messages: a socket closed
+	 * with unread input is reset, and macOS then drops the close_notify the client has not read yet
+	 * (Linux keeps it). */
+	{
+		u8	req[5];
+		u8	resp[MODBUS_MAX_PDU];
+		u32	len = 0;
+		u16	tid = ts_next_tid();
+
+		read_pdu(req, FC_READ_HOLDING_REGISTERS, 0, 1);
+		ASSERT_MSG(tls_send_request(&client, 1, tid, req, 5) &&
+			   tls_recv_reply(&client, 1, tid, resp, &len),
+			   "TLS client: %s", tls_client_error());
+	}
 	server_stop();
 	ASSERT_MSG(tls_client_wait_close_notify(&client, 2000), "TLS client: %s", tls_client_error());
 }

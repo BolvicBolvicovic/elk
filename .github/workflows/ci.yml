@@ -221,10 +221,9 @@ jobs:
       - name: WebAssembly build and tests
         run: make -j"$(nproc)" wasm wasm-test
 
-  # macOS (Intel and Apple Silicon): the binary, its profiles and a live server probe. The C tests do not
-  # build yet: vlib's test runner registers tests in ELF sections and uses x86-only code (a change for
-  # vlib upstream). The shared library, install and Python are not ported yet either. Apple clang, TLS
-  # through Homebrew OpenSSL.
+  # macOS (Intel and Apple Silicon): the binary, its profiles, a live server probe and the C tests (vlib
+  # registers tests in Mach-O sections there). The shared library, install and Python are not ported yet.
+  # Apple clang, TLS through Homebrew OpenSSL.
   macos:
     needs: changes
     if: needs.changes.outputs.code == 'true'
@@ -240,8 +239,8 @@ jobs:
         with:
           submodules: true
 
-      - name: Install OpenSSL and pkgconf
-        run: brew install openssl@3 pkgconf
+      - name: Install OpenSSL, pkgconf and coreutils (gtimeout)
+        run: brew install openssl@3 pkgconf coreutils
 
       - name: Build mogbus
         run: |
@@ -250,6 +249,13 @@ jobs:
 
       - name: Profiles pass --check
         run: for p in profiles/*.scm; do ./mogbus --check "$p"; done
+
+      - name: C tests
+        run: |
+          export PKG_CONFIG_PATH="$(brew --prefix openssl@3)/lib/pkgconfig"
+          # One test at a time, and a failing one gets three retries (reported as FLAKY): macOS VM
+          # timers jitter by tens of milliseconds and several tests depend on millisecond gaps.
+          RUN_TESTS_JOBS=1 RUN_TESTS_RETRIES=3 make -j3 WITH_TLS=1 tests WHAT=c
 
       # Starts the simulator on its default port and probes it over TCP (non-blocking accept,
       # SO_NOSIGPIPE, poll).
