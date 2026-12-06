@@ -48,7 +48,7 @@ exclusive.
 non-register response shapes unchanged. `drop` (including `disconnect`) suppresses the response the
 other kinds produced. A `sensor-disconnect` read also yields to a fired generic `exception` code.
 
-**What faults do not change.** Faults do not change how the request itself is processed: writes apply,
+**What faults do not change.** The built-in faults do not change how the request itself is processed (only the [custom fault handlers](../../library/library-device.md#custom-faults) of a program run before it and may change device values): writes apply,
 and counters and ramp timing update before the response is built. `delay`, `drop`, `exception`,
 `corrupt` and `disconnect` then alter only that response. `restart` additionally resets device state,
 and `sensor-disconnect` changes successful sensor reads by design. An exception replaces the response

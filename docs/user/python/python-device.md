@@ -93,6 +93,26 @@ dev.clear_fault("exception")
 
 It applies from the next request and raises `MogbusError` for what the config loader would reject, and for a fault that a running server of the device cannot honour (`disconnect` on UDP or serial, `mode="checksum"` on Modbus TCP or UDP). A schedule is a list of `(after_ms, count)` steps and excludes `percent`. `Device.info().faults` lists the faults of the device.
 
+### Custom faults
+
+The built-in faults only alter the response. \ref mogbus::core::Device::set_custom_fault "Device.set_custom_fault()" sets a custom fault: a handler of yours that runs before a matching request is processed and may change what the request then reads. \ref mogbus::core::Device::clear_custom_fault "Device.clear_custom_fault()" removes one by name and \ref mogbus::core::Device::custom_faults "Device.custom_faults()" lists them as `CustomFault` objects:
+
+```python
+def decouple(dev, target, access, fired):
+    if fired:
+        dev.write("holding", 1, [777])                       # holding 1 keeps its own value
+    else:
+        dev.write("holding", 1, dev.read("holding", 0, 1))   # and follows holding 0 again
+
+dev.set_custom_fault("decouple", decouple, target=mogbus.FaultTarget.point("holding", 1), every=4)
+dev.custom_faults()                  # [CustomFault(name="decouple", handler=<function decouple>, ...), ...]
+dev.clear_custom_fault("decouple")
+```
+
+The handler gets the `Device`, the `FaultTarget` (`FaultTarget.device()` or `FaultTarget.point(space, address)`, the first address of a configured point), the `Access` of the matching request (`values` is None) and `fired`. It is called for every matching request, fired or not, so it can undo what it did. It returns None for success, or a `Status` or int (not 0) for a failure; an exception raised by the handler is printed with its traceback and counts as a failure. The request is served normally either way. The handler runs on the thread that steps the server with the context lock held, so it must not block; the lock is reentrant, so it may call the methods of its device (host path: no hook or point action runs). Calling `set_custom_fault()` or `clear_custom_fault()` from a handler raises `MogbusError`.
+
+The options are the trigger (`percent`, or `every` with `fire`, or `schedule`), `function_codes` and `address` filters (an address range needs a device target). A device has at most 4 custom faults; setting a name again replaces it. `MogbusError` is raised for an invalid fault, a point target that is not a point, a full table and an unknown name in `clear_custom_fault()`. See the [C description](../library/library-device.md#custom-faults) for which requests match.
+
 ## Machines and actions in code
 
 A config file has [machines](../config/machines/index.md) and [point actions](../config/actions/index.md) so that it can hold some logic without code. A script already has code, so it gets the same effects with [hooks](python-hooks.md), functions of yours that mogbus calls on a Modbus client request, and with its own loop. A machine and an action run at the moment a request arrives, and so does an access hook:

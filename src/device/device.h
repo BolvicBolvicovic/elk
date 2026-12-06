@@ -318,6 +318,8 @@ struct mogbus_device_t
 	fault_set_t	faults;
 	fault_runtime_t	fault_runtime;
 	fault_custom_set_t custom_faults;	/**< user-defined faults, base set only */
+	bool		custom_running;		/**< fault_custom_run() is calling handlers: they must not change the table */
+	void*		custom_holders;		/**< the API's handler holders, one per installable custom fault */
 	arena_t*	arena;			/**< backing arena for dynamic config storage */
 	u32		point_count;
 	point_t*	points;			/**< DEVICE_MAX_POINTS entries */

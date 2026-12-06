@@ -23,6 +23,8 @@ main(void)
 	typedef mogbus_client_file_record_t CF;
 	typedef mogbus_request_t RQ;
 	typedef mogbus_fault_t FL;
+	typedef mogbus_fault_target_t FT;
+	typedef mogbus_custom_fault_t CU;
 	typedef mogbus_remote_info_t RI;
 
 	SIZE(O);
@@ -82,6 +84,14 @@ main(void)
 	F(FL, percent); F(FL, delay_ms); F(FL, code); F(FL, mode); F(FL, schedule_count); F(FL, schedule);
 	F(FL, schedule[0].after_ms); F(FL, schedule[0].count);
 	printf("fault_steps %d\n", MOGBUS_FAULT_MAX_STEPS);
+	SIZE(FT);
+	F(FT, kind); F(FT, point); F(FT, point.space); F(FT, point.address);
+	SIZE(CU);
+	F(CU, name); F(CU, percent); F(CU, every); F(CU, fire); F(CU, schedule_count); F(CU, schedule);
+	F(CU, schedule[0].after_ms); F(CU, schedule[0].count); F(CU, fc_count); F(CU, fcs);
+	F(CU, address_filter); F(CU, address_first); F(CU, address_last); F(CU, target); F(CU, fn); F(CU, user);
+	printf("custom_fault_max %d %d %d\n", MOGBUS_CUSTOM_FAULT_MAX, MOGBUS_CUSTOM_FAULT_NAME_MAX,
+	       MOGBUS_CUSTOM_FAULT_MAX_FCS);
 	SIZE(RI);
 	F(RI, name); F(RI, endpoint); F(RI, unit_id); F(RI, ok); F(RI, has_replied); F(RI, age_ms); F(RI, sent);
 	F(RI, replied); F(RI, failed); F(RI, dropped); F(RI, queued); F(RI, last_error);

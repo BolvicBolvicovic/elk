@@ -69,6 +69,9 @@ typedef struct mogbus_action_t mogbus_action_t;
 typedef enum mogbus_access_kind_t mogbus_access_kind_t;
 typedef enum mogbus_access_target_t mogbus_access_target_t;
 typedef struct mogbus_access_t mogbus_access_t;
+typedef enum mogbus_fault_target_kind_t mogbus_fault_target_kind_t;
+typedef struct mogbus_fault_target_t mogbus_fault_target_t;
+typedef struct mogbus_custom_fault_t mogbus_custom_fault_t;
 typedef enum mogbus_mode_t mogbus_mode_t;
 typedef enum mogbus_parity_t mogbus_parity_t;
 typedef enum mogbus_rs485_t mogbus_rs485_t;
@@ -942,6 +945,153 @@ typedef uint8_t (*mogbus_access_fn)(void* user, mogbus_device_t* dev, const mogb
  */
 MOGBUS_API mogbus_result_t	mogbus_device_set_access_hook(mogbus_device_t* dev, mogbus_access_fn fn, void* user);
 
+/** @brief What a custom fault acts on. */
+enum mogbus_fault_target_kind_t
+{
+	MOGBUS_FAULT_TARGET_DEVICE,	/**< the whole device; the fault's own filters choose the requests */
+	MOGBUS_FAULT_TARGET_POINT,	/**< one configured point; only requests touching it match */
+	MOGBUS_FAULT_TARGET_COUNT,
+};
+
+/** @brief Limits of a custom fault. */
+enum
+{
+	MOGBUS_CUSTOM_FAULT_MAX		= 4,	/**< custom faults per device */
+	MOGBUS_CUSTOM_FAULT_NAME_MAX	= 32,	/**< name buffer size, including the terminating NUL */
+	MOGBUS_CUSTOM_FAULT_MAX_FCS	= 8,	/**< function codes a custom fault can filter on */
+};
+
+/** @brief What a custom fault acts on: a tagged union, `kind` says which member is valid. */
+struct mogbus_fault_target_t
+{
+	mogbus_fault_target_kind_t	kind;	/**< DEVICE (default) or POINT */
+	/** @brief The members `kind` selects; DEVICE has none. */
+	union
+	{
+		/** @brief MOGBUS_FAULT_TARGET_POINT: the point that starts at `address` in `space`. */
+		struct
+		{
+			mogbus_space_t	space;		/**< table of the point */
+			uint32_t	address;	/**< first address of the point (not an address inside it) */
+		} point;
+	};
+};
+
+/**
+ * @brief Custom fault handler: runs before a matching request is processed.
+ *
+ * It runs on the thread that steps the server, with the context lock held, and is called for
+ * EVERY request that matches the fault, whether the trigger fired or not, so a handler can undo
+ * what it did when the fault stops firing. It may call the other `mogbus_device_*` functions on
+ * the device (they take the host path, so no hook or point action runs and a write behaves like a
+ * host write), so what it changes is what the request then reads. It must not block or step or
+ * close the server. mogbus_device_set_custom_fault() and mogbus_device_clear_custom_fault()
+ * fail with MOGBUS_ERR_INVALID when called from a handler. The request is always served normally
+ * afterwards; a failing handler is only logged (at the debug level, when `fired`).
+ *
+ * @param user Pointer given in mogbus_custom_fault_t::user, passed back untouched.
+ * @param dev Device the fault belongs to.
+ * @param target What the fault acts on.
+ * @param access The request that matched: `kind` read (FC 01-04, 23) or write (FC 05, 06, 15, 16,
+ *        22), `space`, `address`, `count` and `function_code`, with `target` MOGBUS_TARGET_TABLE.
+ *        FC 23 reports its read range. `values` and `data` are NULL (the request is not
+ *        processed yet). Requests without a table range (diagnostics, identification, file
+ *        records, FIFO, CANopen, user function codes) have `count` 0.
+ * @param fired Whether the trigger fired for this request.
+ * @return MOGBUS_OK, or any other result when the handler failed.
+ */
+typedef mogbus_result_t (*mogbus_fault_fn)(void* user, mogbus_device_t* dev,
+					   const mogbus_fault_target_t* target,
+					   const mogbus_access_t* access, bool fired);
+
+/**
+ * @brief A user-defined fault: a named trigger, request filters, a target and a handler.
+ *
+ * Start from mogbus_custom_fault_defaults(), set `name` and `fn`, and change what you need.
+ * Exactly one trigger: `percent` (default 100), a schedule (`schedule_count` not 0, then
+ * `percent` must stay 100) or `every` (not 0, then `percent` must stay 100). With `every` N and
+ * `fire` K, the first K of each N consecutive matching requests fire. A request matches when it
+ * passes the function code filter and, for a DEVICE target, the address filter, or, for a POINT
+ * target, when it reads or writes the point's table and addresses. Requests that do not match
+ * never fire, advance a counter or schedule, or call the handler. Broadcasts, devices in
+ * listen-only mode and gateway devices never decide a custom fault.
+ */
+struct mogbus_custom_fault_t
+{
+	char			name[MOGBUS_CUSTOM_FAULT_NAME_MAX];	/**< unique per device; 1 to 31 of letters, digits, `_` and `-` */
+	uint32_t		percent;	/**< chance per matching request, 0 to 100 (100 with `every` or a schedule) */
+	uint32_t		every;		/**< 0 (off) or 2 to 65535 */
+	uint32_t		fire;		/**< with `every`: 1 to every-1, how many of each `every` requests fire */
+	uint32_t		schedule_count;	/**< 0 (no schedule) to MOGBUS_FAULT_MAX_STEPS */
+	/** @brief One step of the schedule, as in mogbus_fault_t. */
+	struct
+	{
+		uint32_t	after_ms;	/**< wait before the step, 0 to 86400000 */
+		uint32_t	count;		/**< consecutive requests the step affects, 1 to 1000000 */
+	} schedule[MOGBUS_FAULT_MAX_STEPS];
+	uint32_t		fc_count;	/**< function codes in `fcs`; 0 matches every function code */
+	uint8_t			fcs[MOGBUS_CUSTOM_FAULT_MAX_FCS];	/**< function codes, 1 to 127 */
+	bool			address_filter;	/**< DEVICE target only: requests whose address range overlaps address_first..address_last match */
+	uint16_t		address_first;	/**< first address of the filter */
+	uint16_t		address_last;	/**< last address of the filter, not below address_first */
+	mogbus_fault_target_t	target;		/**< what the fault acts on; DEVICE by default */
+	mogbus_fault_fn		fn;		/**< the handler; required */
+	void*			user;		/**< passed back to `fn`; may be NULL */
+};
+
+/**
+ * @brief Returns the defaults of a custom fault: empty name, `percent` 100, `fire` 1, no
+ *        schedule, no filters, a DEVICE target and no handler (set `name` and `fn`).
+ * @return The defaults.
+ */
+MOGBUS_API mogbus_custom_fault_t	mogbus_custom_fault_defaults(void);
+
+/**
+ * @brief Sets a custom fault on a device: replaces the one of the same name (its trigger progress
+ *        restarts) or adds it.
+ *
+ * The fault applies from the next request. Like mogbus_device_set_fault() it is a host call. A
+ * device has at most MOGBUS_CUSTOM_FAULT_MAX. The fault does not survive mogbus_destroy().
+ *
+ * @param dev Device.
+ * @param fault Custom fault; copied.
+ * @return MOGBUS_OK, MOGBUS_ERR_INVALID for a NULL argument, an invalid fault (name, trigger,
+ *         range, filter, target or a missing handler), a POINT target that is not the first
+ *         address of a configured point, a full table (a new name when the device already has
+ *         MOGBUS_CUSTOM_FAULT_MAX), or a call from inside a custom fault handler, or
+ *         MOGBUS_ERR_NOMEM. The message is in mogbus_last_error() of the device's context.
+ */
+MOGBUS_API mogbus_result_t	mogbus_device_set_custom_fault(mogbus_device_t* dev,
+							       const mogbus_custom_fault_t* fault);
+
+/**
+ * @brief Removes the custom fault of that name from a device.
+ * @param dev Device.
+ * @param name Name given to mogbus_device_set_custom_fault().
+ * @return MOGBUS_OK, or MOGBUS_ERR_INVALID for an invalid device or NULL name, when the device
+ *         has no custom fault of that name, or for a call from inside a custom fault handler.
+ */
+MOGBUS_API mogbus_result_t	mogbus_device_clear_custom_fault(mogbus_device_t* dev, const char* name);
+
+/**
+ * @brief Returns how many custom faults a device has; they are indexed 0..count-1 in
+ *        installation order.
+ * @param dev Device.
+ * @return The count, 0 for a NULL device.
+ */
+MOGBUS_API uint32_t		mogbus_device_custom_fault_count(const mogbus_device_t* dev);
+
+/**
+ * @brief Reads one custom fault of a device.
+ * @param dev Device.
+ * @param index 0..mogbus_device_custom_fault_count()-1.
+ * @param out Receives the fault as it was set, `fn` and `user` included (`fn` is NULL for a
+ *        fault that did not come from mogbus_device_set_custom_fault()).
+ * @return true, or false (and @p out untouched) if @p index is out of range or an argument is NULL.
+ */
+MOGBUS_API bool			mogbus_device_custom_fault_at(const mogbus_device_t* dev, uint32_t index,
+							      mogbus_custom_fault_t* out);
+
 /**
  * @brief Post-write hook: runs after a Modbus client write was applied.
  *
@@ -968,7 +1118,7 @@ typedef void (*mogbus_written_fn)(void* user, mogbus_device_t* dev, const mogbus
  *
  * It is not called for a write the access hook vetoed, for a request answered with an exception,
  * or for host writes (mogbus_device_write(), mogbus_device_set_value(), the HTTP control API,
- * machines). Faults do not change request processing, so it is also called when the response is
+ * machines). Built-in faults only alter the response, so it is also called when the response is
  * then dropped, delayed or corrupted; a `restart` fault resets the device after the response is
  * built, so the hook has already run. FC 15 sub-requests are applied in order and the hook of an
  * earlier one runs before the later ones are written.
