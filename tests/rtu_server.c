@@ -511,6 +511,59 @@ rtu_child_cpu_ms(pid_t pid, u64* out_ms)
 	*out_ms = (u64)(utime + stime) * 1000ULL / (u64)ticks;
 	return true;
 }
+#else
+/* No /proc: read the CPU time from ps (`[[H:]M:]SS[.hh]`). */
+static bool
+rtu_child_cpu_ms(pid_t pid, u64* out_ms)
+{
+	char	cmd[64];
+	char	line[64];
+	FILE*	f;
+	u64	secs = 0;
+	u64	cur = 0;
+	u64	frac_ms = 0;
+	u64	unit = 100;
+	bool	seen = false;
+	bool	frac = false;
+
+	if (!out_ms || pid <= 0)
+		return false;
+	snprintf(cmd, sizeof(cmd), "ps -o time= -p %ld", (long)pid);
+	f = popen(cmd, "r");
+	if (!f)
+		return false;
+	if (!fgets(line, sizeof(line), f))
+	{
+		pclose(f);
+		return false;
+	}
+	pclose(f);
+	for (const char* c = line; *c; c++)
+	{
+		if (*c >= '0' && *c <= '9')
+		{
+			seen = true;
+			if (frac)
+			{
+				frac_ms += (u64)(*c - '0') * unit;
+				unit /= 10;
+			}
+			else
+				cur = cur * 10 + (u64)(*c - '0');
+		}
+		else if (*c == ':')
+		{
+			secs = (secs + cur) * 60;
+			cur = 0;
+		}
+		else if (*c == '.')
+			frac = true;
+	}
+	if (!seen)
+		return false;
+	*out_ms = (secs + cur) * 1000 + frac_ms;
+	return true;
+}
 #endif
 
 TEST(RtuServerShortJunkThenValidRequest)
@@ -542,14 +595,10 @@ TEST(RtuServerShortJunkThenValidRequest)
 		ASSERT_EQ(ts_send_fd(child.fd, junk, junk_len));
 		ASSERT_EQ(recv_none_fd(child.fd, 60));
 		/* After gap elapses, server must drop short junk and return to poll(). */
-#if defined(__linux__)
 		ASSERT_EQ(rtu_child_cpu_ms(child.pid, &cpu_before));
 		usleep(200000);
 		ASSERT_EQ(rtu_child_cpu_ms(child.pid, &cpu_after));
 		ASSERT_EQ((cpu_after - cpu_before) < 150);
-#else
-		usleep(200000);
-#endif
 
 		ASSERT_EQ(send_rtu_req(child.fd, 1, req, sizeof(req)));
 		ASSERT_EQ(recv_rtu_resp(child.fd, &addr, resp, &len, 500));

@@ -253,7 +253,7 @@ jobs:
       - name: C tests
         run: |
           export PKG_CONFIG_PATH="$(brew --prefix openssl@3)/lib/pkgconfig"
-          make -j3 WITH_TLS=1 tests WHAT=c
+          make -k -j3 WITH_TLS=1 tests WHAT=c
 
       # Starts the simulator on its default port and probes it over TCP (non-blocking accept,
       # SO_NOSIGPIPE, poll).
