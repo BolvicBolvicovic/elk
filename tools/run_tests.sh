@@ -8,6 +8,8 @@
 # time go first. Results are collected by test index for stable output.
 # RUN_TESTS_WRAPPER runs the test binary through another program (e.g. "wine" for a Windows
 # binary); the CRs of its CRLF output are stripped from the test list.
+# RUN_TESTS_RETRIES=N reruns a failing test up to N more times (default 0): one that then passes is
+# reported as FLAKY and does not fail the run (for timing-sensitive tests on noisy CI VMs).
 # RUN_TESTS_SUITES (comma-separated, empty = all) limits the run to those suites, named as in
 # --list ("tests/obs.c") or by file stem ("obs"); an unknown name is an error.
 set -u
@@ -120,11 +122,23 @@ EOF_LINE
 	suite=$(sed -n "${sidx}p" "$tmp/suites")
 	out=$tmp/out.$seq
 	start=$(now_ms)
-	# shellcheck disable=SC2086
-	"$RUN_TESTS_TIMEOUT_CMD" $RUN_TESTS_KILL_FLAG "$RUN_TESTS_TIMEOUT" \
-		${RUN_TESTS_WRAPPER:-} "$RUN_TESTS_BIN" -s "$suite" -t "$test" >"$out" 2>&1
-	rc=$?
+	attempt=1
+	while :; do
+		# shellcheck disable=SC2086
+		"$RUN_TESTS_TIMEOUT_CMD" $RUN_TESTS_KILL_FLAG "$RUN_TESTS_TIMEOUT" \
+			${RUN_TESTS_WRAPPER:-} "$RUN_TESTS_BIN" -s "$suite" -t "$test" >"$out" 2>&1
+		rc=$?
+		if [ "$rc" -eq 0 ] ||
+		   [ "$attempt" -gt "${RUN_TESTS_RETRIES:-0}" ]; then
+			break
+		fi
+		attempt=$((attempt + 1))
+	done
 	printf '%s\t%s\t%s\n' "$(( $(now_ms) - start ))" "$suite" "$test" >"$tmp/time.$seq"
+	if [ "$rc" -eq 0 ] &&
+	   [ "$attempt" -gt 1 ]; then
+		printf 'FLAKY %s :: %s (passed on attempt %s)\n' "$suite" "$test" "$attempt" >"$tmp/flaky.$seq"
+	fi
 	if [ "$rc" -ne 0 ]; then
 		{
 			if [ "$rc" -eq 124 ]; then
@@ -286,6 +300,7 @@ fi
 cut -f2- "$tmp/queue" | tr '\n' '\0' |
 	RUN_TESTS_TMP=$tmp RUN_TESTS_BIN=$bin RUN_TESTS_TIMEOUT_CMD=$timeout_cmd \
 	RUN_TESTS_TIMEOUT=$test_timeout RUN_TESTS_KILL_FLAG=$timeout_kill_flag \
+	RUN_TESTS_RETRIES=${RUN_TESTS_RETRIES:-0} \
 	xargs -0 -n 1 -P "$jobs" "$0" --run-one &
 worker_pids=$!
 if ! wait "$worker_pids"; then
@@ -296,12 +311,17 @@ fi
 worker_pids=''
 
 failed=0
+flaky=0
 seq=1
 while [ "$seq" -le "$total" ]; do
 	result="$tmp/result.$seq"
 	if [ -s "$result" ]; then
 		failed=$((failed + 1))
 		cat "$result"
+	fi
+	if [ -s "$tmp/flaky.$seq" ]; then
+		flaky=$((flaky + 1))
+		cat "$tmp/flaky.$seq"
 	fi
 	seq=$((seq + 1))
 done
@@ -313,5 +333,9 @@ cat "$tmp"/time.* >"$tmp/new_times" 2>/dev/null &&
 		"$tmp/new_times" "$times" >"$tmp/times" &&
 	cp "$tmp/times" "$cache" 2>/dev/null
 
-printf 'Suites: %u, tests: %u, failed: %u\n' "$suites" "$total" "$failed"
+printf 'Suites: %u, tests: %u, failed: %u' "$suites" "$total" "$failed"
+if [ "$flaky" -gt 0 ]; then
+	printf ', passed on retry: %u' "$flaky"
+fi
+printf '\n'
 [ "$failed" -eq 0 ]
