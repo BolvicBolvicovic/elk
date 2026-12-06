@@ -3,9 +3,8 @@
  * @brief Generic byte-stream medium for one serial line, PTY or host fd, driving a net_proto_t adapter.
  *
  * The line is one permanent "connection": the adapter's state struct starts with a
- * net_stream_conn_t (only read_closed is used; the socket part stays unused), so the adapters
- * of the TCP stream medium and of a serial line share one interface (see net_proto.h). The
- * medium knows no protocol and includes nothing from modbus/. It owns:
+ * net_conn_t, so the adapters of the TCP stream medium and of a serial line share one interface
+ * (see net_proto.h). The medium knows no protocol and includes nothing from modbus/. It owns:
  *
  * - the borrowed fd and the wait (net_poll(), so remotes and shared waits keep working);
  * - reads into a stack buffer handed to the adapter's feed(); while the adapter is busy without a
@@ -24,7 +23,6 @@
 #define NET_SERIAL_STREAM_H
 
 #include "net/net_proto.h"
-#include "net/net_tcp_stream.h"
 #include "os/os_serial.h"
 #include "util/serial_rts.h"
 #include "vlib/c_types.h"
@@ -44,7 +42,7 @@ struct net_serial_t
 {
 	const net_proto_t*	proto;
 	void*			actx;
-	net_stream_conn_t*	conn;		/**< the adapter's state of the line, owned by the adapter */
+	net_conn_t*	conn;		/**< the adapter's state of the line, owned by the adapter */
 	os_serial_t		fd;		/**< borrowed, never closed here */
 	net_obs_t*		obs;		/**< wait hook and lock of the context; NULL = none */
 	serial_rts_t		rts;		/**< RS485_RTS turnaround of the reply in flight */
@@ -55,13 +53,13 @@ struct net_serial_t
 
 /**
  * @brief Prepares the medium for @p fd (borrowed, already in the receive state) and calls the
- *        adapter's open(); @p conn is the adapter's state, a net_stream_conn_t first.
+ *        adapter's open(); @p conn is the adapter's state, a net_conn_t first.
  *
  * @p baud and @p char_bits only date the end of a reply under RS485_RTS (0 = unknown).
  * @p pace_char_us, when non-zero, releases the reply one character per that many microseconds
  * (a pty or socket stands in for a line that would take that long); 0 writes it at once.
  */
-void	net_serial_init(net_serial_t* line, const net_proto_t* proto, void* actx, net_stream_conn_t* conn,
+void	net_serial_init(net_serial_t* line, const net_proto_t* proto, void* actx, net_conn_t* conn,
 			os_serial_t fd, const os_rs485_t* rs485, u32 baud, u32 char_bits, u32 pace_char_us,
 			net_obs_t* obs);
 

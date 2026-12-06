@@ -42,7 +42,7 @@ struct ascii_server_options_t
 /** @brief The state of the serial line as seen by the ASCII adapter: receive buffer, reply, gateway forward. */
 struct ascii_conn_t
 {
-	net_stream_conn_t	stream;		/**< first member, for the medium */
+	net_conn_t		head;		/**< first member, for the medium */
 	u8			rx[MODBUS_ASCII_MAX_FRAME];
 	u32			rx_len;
 	u64			last_rx_ms;

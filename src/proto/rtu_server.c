@@ -45,13 +45,13 @@ rtu_server_init_ctx(rtu_server_t* server)
 }
 
 static inline rtu_conn_t*
-rtu_conn(net_stream_conn_t* conn)
+rtu_conn(net_conn_t* conn)
 {
 	return (rtu_conn_t*)conn;
 }
 
 static void
-rtu_open(void* actx, net_stream_conn_t* conn, u64 now_ms)
+rtu_open(void* actx, net_conn_t* conn, u64 now_ms)
 {
 	(void)actx;
 	(void)now_ms;
@@ -59,7 +59,7 @@ rtu_open(void* actx, net_stream_conn_t* conn, u64 now_ms)
 }
 
 static void
-rtu_close(void* actx, net_stream_conn_t* conn)
+rtu_close(void* actx, net_conn_t* conn)
 {
 	rtu_conn_t* c = rtu_conn(conn);
 
@@ -69,7 +69,7 @@ rtu_close(void* actx, net_stream_conn_t* conn)
 }
 
 static u32
-rtu_rx_room(void* actx, net_stream_conn_t* conn)
+rtu_rx_room(void* actx, net_conn_t* conn)
 {
 	const rtu_server_t*	server = actx;
 	const rtu_framer_t*	f      = &rtu_conn(conn)->framer;
@@ -82,7 +82,7 @@ rtu_rx_room(void* actx, net_stream_conn_t* conn)
 }
 
 static void
-rtu_feed(void* actx, net_stream_conn_t* conn, const u8* data, u32 n, u64 now_ms, u64 now_us)
+rtu_feed(void* actx, net_conn_t* conn, const u8* data, u32 n, u64 now_ms, u64 now_us)
 {
 	rtu_server_t*	server = actx;
 	rtu_framer_t*	f      = &rtu_conn(conn)->framer;
@@ -105,7 +105,7 @@ rtu_feed(void* actx, net_stream_conn_t* conn, const u8* data, u32 n, u64 now_ms,
 }
 
 static void
-rtu_eof(void* actx, net_stream_conn_t* conn, u64 now_ms)
+rtu_eof(void* actx, net_conn_t* conn, u64 now_ms)
 {
 	rtu_server_t*	server = actx;
 	rtu_framer_t*	f      = &rtu_conn(conn)->framer;
@@ -119,7 +119,7 @@ rtu_eof(void* actx, net_stream_conn_t* conn, u64 now_ms)
 }
 
 static u64
-rtu_deadline(void* actx, net_stream_conn_t* conn, u64 now_ms)
+rtu_deadline(void* actx, net_conn_t* conn, u64 now_ms)
 {
 	const rtu_server_t*	server = actx;
 	const rtu_framer_t*	f      = &rtu_conn(conn)->framer;
@@ -135,7 +135,7 @@ rtu_deadline(void* actx, net_stream_conn_t* conn, u64 now_ms)
 }
 
 static void
-rtu_tick(void* actx, net_stream_conn_t* conn, u64 now_ms, u64 now_us)
+rtu_tick(void* actx, net_conn_t* conn, u64 now_ms, u64 now_us)
 {
 	rtu_server_t*	server = actx;
 	rtu_framer_t*	f      = &rtu_conn(conn)->framer;
@@ -147,14 +147,14 @@ rtu_tick(void* actx, net_stream_conn_t* conn, u64 now_ms, u64 now_us)
 }
 
 static bool
-rtu_busy(void* actx, net_stream_conn_t* conn)
+rtu_busy(void* actx, net_conn_t* conn)
 {
 	(void)actx;
 	return rtu_framer_busy(&rtu_conn(conn)->framer);
 }
 
 static bool
-rtu_reply(void* actx, net_stream_conn_t* conn, net_reply_t* out)
+rtu_reply(void* actx, net_conn_t* conn, net_reply_t* out)
 {
 	const pending_response_t* p = &rtu_conn(conn)->framer.pending;
 
@@ -166,7 +166,7 @@ rtu_reply(void* actx, net_stream_conn_t* conn, net_reply_t* out)
 }
 
 static void
-rtu_reply_sent(void* actx, net_stream_conn_t* conn, u32 n)
+rtu_reply_sent(void* actx, net_conn_t* conn, u32 n)
 {
 	pending_response_t* p = &rtu_conn(conn)->framer.pending;
 
@@ -177,7 +177,7 @@ rtu_reply_sent(void* actx, net_stream_conn_t* conn, u32 n)
 }
 
 static bool
-rtu_close_requested(void* actx, net_stream_conn_t* conn)
+rtu_close_requested(void* actx, net_conn_t* conn)
 {
 	(void)actx;
 	(void)conn;
@@ -242,7 +242,7 @@ rtu_server_init(rtu_server_t* server, const rtu_server_options_t* options)
 	server->gap_ms = rtu_effective_gap_ms(options->frame_gap_ms, options->baud);
 	rtu_server_init_ctx(server);
 	/* A real serial port already takes one character time per byte; anything else is paced. */
-	net_serial_init(&server->line, &rtu_proto, server, &server->conn.stream, options->fd, &options->rs485,
+	net_serial_init(&server->line, &rtu_proto, server, &server->conn.head, options->fd, &options->rs485,
 			options->baud, options->char_bits,
 			server->ctx.char_timing && os_serial_baud(options->fd) == 0 ? rtu_char_us(options->baud) : 0,
 			options->obs);

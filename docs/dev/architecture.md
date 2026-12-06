@@ -318,7 +318,8 @@ no `modbus/` include): `open/close` per connection, `rx_room/feed/eof` for incom
 medium's clock and wait, `busy` (a reply is queued or a request is upstream: nothing new is read,
 no idle close), `reply/reply_sent` (the adapter keeps the reply buffer, the medium writes it when
 due) and `close_requested` with an optional `close_reason` (disconnect fault, bad header). The
-adapter's connection struct starts with a `net_stream_conn_t`; `rtu_tcp_server_t` composes the
+adapter's connection struct starts with a `net_stream_conn_t`, whose first member is the neutral head
+`net_conn_t` (`read_closed`) that `net_proto_t` hands to every callback; `rtu_tcp_server_t` composes the
 medium with the RTU adapter in `rtu_tcp_server.c`. The `tcp` mode is the MBAP adapter on the same
 medium (`tcp_server.c`: rx buffer, header check, `net_mbap_respond`, gateway forward finish, delay
 due time), and `ascii_tcp_server.c` is the ASCII adapter.
@@ -332,7 +333,7 @@ waiting for the socket, but only while the adapter is not `busy`, so a delayed r
 request is never overtaken. The stub build keeps working: no session is ever created.
 
 The serial `rtu` and `ascii` modes are adapters on the byte-stream medium `net/net_serial_stream` (one serial
-line, PTY or host fd; the adapter's state struct starts with a `net_stream_conn_t`, so it is the same
+line, PTY or host fd; the adapter's state struct starts with a `net_conn_t`, so it is the same
 `net_proto_t` with one permanent connection and no TLS). The medium owns the borrowed fd, the wait
 (`net_poll()`), reads into a stack buffer fed to the adapter, the end of input (the line ends once the
 adapter is no longer `busy`), the hang-up (the adapter's `close()` drops its queued reply and upstream

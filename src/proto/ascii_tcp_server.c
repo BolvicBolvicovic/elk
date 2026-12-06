@@ -200,13 +200,13 @@ conn_process(ascii_tcp_server_t* server, ascii_tcp_conn_t* conn, u64 now_ms)
 
 
 static inline ascii_tcp_conn_t*
-ascii_conn(net_stream_conn_t* conn)
+ascii_conn(net_conn_t* conn)
 {
 	return (ascii_tcp_conn_t*)conn;
 }
 
 static void
-ascii_open(void* actx, net_stream_conn_t* conn, u64 now_ms)
+ascii_open(void* actx, net_conn_t* conn, u64 now_ms)
 {
 	(void)actx;
 	(void)conn;
@@ -214,7 +214,7 @@ ascii_open(void* actx, net_stream_conn_t* conn, u64 now_ms)
 }
 
 static void
-ascii_close(void* actx, net_stream_conn_t* conn)
+ascii_close(void* actx, net_conn_t* conn)
 {
 	ascii_tcp_conn_t* c = ascii_conn(conn);
 
@@ -224,7 +224,7 @@ ascii_close(void* actx, net_stream_conn_t* conn)
 }
 
 static u32
-ascii_rx_room(void* actx, net_stream_conn_t* conn)
+ascii_rx_room(void* actx, net_conn_t* conn)
 {
 	ascii_tcp_conn_t* c = ascii_conn(conn);
 
@@ -235,7 +235,7 @@ ascii_rx_room(void* actx, net_stream_conn_t* conn)
 }
 
 static void
-ascii_feed(void* actx, net_stream_conn_t* conn, const u8* data, u32 n, u64 now_ms, u64 now_us)
+ascii_feed(void* actx, net_conn_t* conn, const u8* data, u32 n, u64 now_ms, u64 now_us)
 {
 	ascii_tcp_server_t*	server = actx;
 	ascii_tcp_conn_t*	c      = ascii_conn(conn);
@@ -252,13 +252,13 @@ ascii_feed(void* actx, net_stream_conn_t* conn, const u8* data, u32 n, u64 now_m
 }
 
 static void
-ascii_eof(void* actx, net_stream_conn_t* conn, u64 now_ms)
+ascii_eof(void* actx, net_conn_t* conn, u64 now_ms)
 {
 	conn_process(actx, ascii_conn(conn), now_ms);
 }
 
 static u64
-ascii_deadline(void* actx, net_stream_conn_t* conn, u64 now_ms)
+ascii_deadline(void* actx, net_conn_t* conn, u64 now_ms)
 {
 	const ascii_tcp_conn_t* c = ascii_conn(conn);
 
@@ -273,7 +273,7 @@ ascii_deadline(void* actx, net_stream_conn_t* conn, u64 now_ms)
 }
 
 static void
-ascii_tick(void* actx, net_stream_conn_t* conn, u64 now_ms, u64 now_us)
+ascii_tick(void* actx, net_conn_t* conn, u64 now_ms, u64 now_us)
 {
 	ascii_tcp_server_t*	server = actx;
 	ascii_tcp_conn_t*	c      = ascii_conn(conn);
@@ -285,7 +285,7 @@ ascii_tick(void* actx, net_stream_conn_t* conn, u64 now_ms, u64 now_us)
 }
 
 static bool
-ascii_busy(void* actx, net_stream_conn_t* conn)
+ascii_busy(void* actx, net_conn_t* conn)
 {
 	const ascii_tcp_conn_t* c = ascii_conn(conn);
 
@@ -294,7 +294,7 @@ ascii_busy(void* actx, net_stream_conn_t* conn)
 }
 
 static bool
-ascii_reply(void* actx, net_stream_conn_t* conn, net_reply_t* out)
+ascii_reply(void* actx, net_conn_t* conn, net_reply_t* out)
 {
 	const pending_response_t* p = &ascii_conn(conn)->pending;
 
@@ -306,7 +306,7 @@ ascii_reply(void* actx, net_stream_conn_t* conn, net_reply_t* out)
 }
 
 static void
-ascii_reply_sent(void* actx, net_stream_conn_t* conn, u32 n)
+ascii_reply_sent(void* actx, net_conn_t* conn, u32 n)
 {
 	pending_response_t* p = &ascii_conn(conn)->pending;
 
@@ -317,7 +317,7 @@ ascii_reply_sent(void* actx, net_stream_conn_t* conn, u32 n)
 }
 
 static bool
-ascii_close_requested(void* actx, net_stream_conn_t* conn)
+ascii_close_requested(void* actx, net_conn_t* conn)
 {
 	(void)actx;
 	return ascii_conn(conn)->fault_disconnect;

@@ -17,10 +17,16 @@
 
 typedef struct net_proto_t net_proto_t;
 typedef struct net_reply_t net_reply_t;
-typedef struct net_stream_conn_t net_stream_conn_t;
+typedef struct net_conn_t net_conn_t;
 typedef struct net_dgram_proto_t net_dgram_proto_t;
 typedef struct net_dgram_reply_t net_dgram_reply_t;
 typedef struct net_udp_peer_t net_udp_peer_t;
+
+/** @brief What every medium shares with its adapter; first member of the adapter's connection struct. */
+struct net_conn_t
+{
+	bool	read_closed;	/**< the peer closed its side; a queued reply is still sent */
+};
 
 /** @brief View of the reply an adapter has queued for one connection (the bytes stay in the adapter). */
 struct net_reply_t
@@ -35,8 +41,9 @@ struct net_reply_t
  * @brief Operations a protocol adapter gives a stream medium.
  *
  * `actx` is the adapter's server context (options, device list, rng), `conn` the connection:
- * the adapter's own connection struct starts with a net_stream_conn_t, so the adapter reaches
- * its per-connection state by a cast and the peer text through the medium's part. All
+ * the adapter's own connection struct starts with the medium's connection struct, whose first
+ * member is a net_conn_t, so the adapter reaches its per-connection state by a cast and
+ * the peer text through the medium's part. All
  * callbacks but close_reason are mandatory and run inside the server step. The adapter never closes a
  * connection itself: it asks (close_requested) and the medium closes.
  */
@@ -45,47 +52,47 @@ struct net_proto_t
 	const char*	name;
 
 	/** @brief A connection was accepted: reset its adapter state. */
-	void	(*open)(void* actx, net_stream_conn_t* conn, u64 now_ms);
+	void	(*open)(void* actx, net_conn_t* conn, u64 now_ms);
 
 	/** @brief The connection is going away: cancel what is upstream and reset the state. */
-	void	(*close)(void* actx, net_stream_conn_t* conn);
+	void	(*close)(void* actx, net_conn_t* conn);
 
 	/**
 	 * @brief Most bytes feed() can take now; the medium reads at most that many. 0 means the
 	 *        receive buffer is full and cannot drain: the medium closes the connection.
 	 */
-	u32	(*rx_room)(void* actx, net_stream_conn_t* conn);
+	u32	(*rx_room)(void* actx, net_conn_t* conn);
 
 	/** @brief Bytes arrived (n <= rx_room()); the adapter keeps its own receive buffer. */
-	void	(*feed)(void* actx, net_stream_conn_t* conn, const u8* data, u32 n, u64 now_ms,
+	void	(*feed)(void* actx, net_conn_t* conn, const u8* data, u32 n, u64 now_ms,
 			u64 now_us);
 
 	/** @brief The read side closed (EOF or hangup): process what is left. */
-	void	(*eof)(void* actx, net_stream_conn_t* conn, u64 now_ms);
+	void	(*eof)(void* actx, net_conn_t* conn, u64 now_ms);
 
 	/**
 	 * @brief When the adapter wants tick() next, in the medium's millisecond clock; a value not
 	 *        after @p now_ms means now, 0 means no timer.
 	 */
-	u64	(*deadline)(void* actx, net_stream_conn_t* conn, u64 now_ms);
+	u64	(*deadline)(void* actx, net_conn_t* conn, u64 now_ms);
 
 	/** @brief Timers (frame gap, a finished upstream request); called before and after every wait. */
-	void	(*tick)(void* actx, net_stream_conn_t* conn, u64 now_ms, u64 now_us);
+	void	(*tick)(void* actx, net_conn_t* conn, u64 now_ms, u64 now_us);
 
 	/** @brief A reply is queued or a request is upstream: read nothing new, skip the idle sweep. */
-	bool	(*busy)(void* actx, net_stream_conn_t* conn);
+	bool	(*busy)(void* actx, net_conn_t* conn);
 
 	/** @brief Fills @p out with the queued reply; false when none is queued. */
-	bool	(*reply)(void* actx, net_stream_conn_t* conn, net_reply_t* out);
+	bool	(*reply)(void* actx, net_conn_t* conn, net_reply_t* out);
 
 	/** @brief The medium wrote @p n more bytes of the reply; the adapter drops it once complete. */
-	void	(*reply_sent)(void* actx, net_stream_conn_t* conn, u32 n);
+	void	(*reply_sent)(void* actx, net_conn_t* conn, u32 n);
 
 	/** @brief A handled request asked to drop the connection (disconnect fault). */
-	bool	(*close_requested)(void* actx, net_stream_conn_t* conn);
+	bool	(*close_requested)(void* actx, net_conn_t* conn);
 
 	/** @brief Optional: why a requested close happens (a bad frame header, ...); NULL = disconnect fault. */
-	net_close_reason_t	(*close_reason)(void* actx, net_stream_conn_t* conn);
+	net_close_reason_t	(*close_reason)(void* actx, net_conn_t* conn);
 };
 
 /** @brief View of the reply an adapter produced for one datagram (the bytes stay in the adapter). */

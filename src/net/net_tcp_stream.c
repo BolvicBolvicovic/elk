@@ -9,7 +9,15 @@
 #include "os/os_time.h"
 #include "util/log.h"
 #include "vlib/macros.h"
+#include <stddef.h>
 #include <string.h>
+
+/* The pool hands out its part of a slot (net_stream_conn_t.base); NULL stays NULL (the listener). */
+static inline net_stream_conn_t*
+stream_conn(net_tcp_conn_t* base)
+{
+	return base ? (net_stream_conn_t*)((u8*)base - offsetof(net_stream_conn_t, base)) : NULL;
+}
 
 static inline void
 conn_close(net_stream_t* stream, net_stream_conn_t* conn, net_close_reason_t reason)
@@ -22,10 +30,10 @@ static bool
 conn_check_close_request(net_stream_t* stream, net_stream_conn_t* conn)
 {
 	if (!os_socket_valid(conn->base.fd) ||
-	    !stream->proto->close_requested(stream->actx, conn))
+	    !stream->proto->close_requested(stream->actx, &conn->head))
 		return false;
 	conn_close(stream, conn, stream->proto->close_reason
-				 ? stream->proto->close_reason(stream->actx, conn)
+				 ? stream->proto->close_reason(stream->actx, &conn->head)
 				 : NET_CLOSE_DISCONNECT_FAULT);
 	return true;
 }
@@ -43,7 +51,7 @@ conn_tls_buffered(const net_stream_t* stream, net_stream_conn_t* conn)
 {
 	return conn->tls &&
 	       conn->tls->handshake_done &&
-	       !stream->proto->busy(stream->actx, conn) &&
+	       !stream->proto->busy(stream->actx, &conn->head) &&
 	       net_tls_conn_pending(conn->tls) > 0;
 }
 
@@ -87,8 +95,8 @@ close_stalled_handshakes(net_stream_t* stream, u64 now_ms)
 		return;
 	for (u32 i = 0; i < stream->pool.conn_count; i++)
 	{
-		net_stream_conn_t* conn = (net_stream_conn_t*)((u8*)stream->pool.conns +
-							       (size_t)i * stream->pool.conn_size);
+		net_stream_conn_t* conn = stream_conn((net_tcp_conn_t*)((u8*)stream->pool.conns +
+								  (size_t)i * stream->pool.conn_size));
 
 		if (!os_socket_valid(conn->base.fd) ||
 		    !conn->tls ||
@@ -106,10 +114,10 @@ pool_on_accept(void* ctx, net_tcp_conn_t* base, u64 now_ms)
 {
 	net_stream_t* stream = ctx;
 
-	net_stream_conn_t* conn = (net_stream_conn_t*)base;
+	net_stream_conn_t* conn = stream_conn(base);
 
 	conn->tls = NULL;
-	stream->proto->open(stream->actx, conn, now_ms);
+	stream->proto->open(stream->actx, &conn->head, now_ms);
 	if (!tls_active(stream))
 		return;
 	conn->tls = net_tls_conn_new(stream->tls_ctx, base->fd,
@@ -129,15 +137,15 @@ static void
 pool_on_close(void* ctx, net_tcp_conn_t* base)
 {
 	net_stream_t*		stream = ctx;
-	net_stream_conn_t*	conn   = (net_stream_conn_t*)base;
+	net_stream_conn_t*	conn   = stream_conn(base);
 
 	if (conn->tls)
 	{
 		net_tls_conn_close(conn->tls);
 		conn->tls = NULL;
 	}
-	stream->proto->close(stream->actx, conn);
-	conn->read_closed = false;
+	stream->proto->close(stream->actx, &conn->head);
+	conn->head.read_closed = false;
 }
 
 static bool
@@ -145,13 +153,13 @@ pool_skip_idle(void* ctx, const net_tcp_conn_t* base)
 {
 	net_stream_t* stream = ctx;
 
-	return stream->proto->busy(stream->actx, (net_stream_conn_t*)base);
+	return stream->proto->busy(stream->actx, &stream_conn((net_tcp_conn_t*)base)->head);
 }
 
 static inline void
 conn_tick(net_stream_t* stream, net_stream_conn_t* conn, u64 now_ms, u64 now_us)
 {
-	stream->proto->tick(stream->actx, conn, now_ms, now_us);
+	stream->proto->tick(stream->actx, &conn->head, now_ms, now_us);
 	(void)conn_check_close_request(stream, conn);
 }
 
@@ -241,9 +249,9 @@ conn_read(net_stream_t* stream, net_stream_conn_t* conn)
 	u32		got = 0;
 	io_status_t	status;
 
-	if (conn->read_closed)
+	if (conn->head.read_closed)
 		return;
-	room = MIN(stream->proto->rx_room(stream->actx, conn), (u32)sizeof(buf));
+	room = MIN(stream->proto->rx_room(stream->actx, &conn->head), (u32)sizeof(buf));
 	if (room == 0)
 	{
 		LOG_WARN("client %s receive buffer full, closing", conn->base.peer);
@@ -253,12 +261,12 @@ conn_read(net_stream_t* stream, net_stream_conn_t* conn)
 	status = conn_recv(conn, buf, room, &got);
 	if (status == IO_EOF)
 	{
-		conn->read_closed = true;
-		stream->proto->eof(stream->actx, conn, now_ms);
+		conn->head.read_closed = true;
+		stream->proto->eof(stream->actx, &conn->head, now_ms);
 		if (conn_check_close_request(stream, conn))
 			return;
 		if (conn->tls ||
-		    !stream->proto->busy(stream->actx, conn))
+		    !stream->proto->busy(stream->actx, &conn->head))
 			conn_close(stream, conn, NET_CLOSE_PEER);
 		return;
 	}
@@ -271,7 +279,7 @@ conn_read(net_stream_t* stream, net_stream_conn_t* conn)
 		return;
 	conn->base.last_activity_ms = now_ms;
 	net_obs_bytes(stream->pool.obs, NET_FRAME_RECEIVED, got);
-	stream->proto->feed(stream->actx, conn, buf, got, now_ms, now_us);
+	stream->proto->feed(stream->actx, &conn->head, buf, got, now_ms, now_us);
 	(void)conn_check_close_request(stream, conn);
 }
 
@@ -282,7 +290,7 @@ conn_write(net_stream_t* stream, net_stream_conn_t* conn)
 	u32		sent = 0;
 	io_status_t	status;
 
-	if (!stream->proto->reply(stream->actx, conn, &reply))
+	if (!stream->proto->reply(stream->actx, &conn->head, &reply))
 		return;
 	if (reply.due_ms > os_now_ms())
 		return;
@@ -296,11 +304,11 @@ conn_write(net_stream_t* stream, net_stream_conn_t* conn)
 	}
 	conn->base.last_activity_ms = os_now_ms();
 	net_obs_bytes(stream->pool.obs, NET_FRAME_SENT, sent);
-	stream->proto->reply_sent(stream->actx, conn, sent);
+	stream->proto->reply_sent(stream->actx, &conn->head, sent);
 	if (conn_check_close_request(stream, conn))
 		return;
-	if (!stream->proto->reply(stream->actx, conn, &reply) &&
-	    conn->read_closed)
+	if (!stream->proto->reply(stream->actx, &conn->head, &reply) &&
+	    conn->head.read_closed)
 		conn_close(stream, conn, NET_CLOSE_PEER);
 }
 
@@ -309,22 +317,22 @@ conn_hangup(net_stream_t* stream, net_stream_conn_t* conn)
 {
 	net_reply_t reply;
 
-	if (stream->proto->reply(stream->actx, conn, &reply))
+	if (stream->proto->reply(stream->actx, &conn->head, &reply))
 	{
 		/* A reply is queued: after EOF it is still sent, otherwise it is dropped with the peer. */
-		if (!conn->read_closed)
+		if (!conn->head.read_closed)
 			conn_close(stream, conn, NET_CLOSE_PEER);
 		return;
 	}
-	if (stream->proto->busy(stream->actx, conn))
+	if (stream->proto->busy(stream->actx, &conn->head))
 	{
 		conn_close(stream, conn, NET_CLOSE_PEER);	/* the close cancels the upstream request */
 		return;
 	}
-	if (!conn->read_closed)
+	if (!conn->head.read_closed)
 	{
-		conn->read_closed = true;
-		stream->proto->eof(stream->actx, conn, os_now_ms());
+		conn->head.read_closed = true;
+		stream->proto->eof(stream->actx, &conn->head, os_now_ms());
 		if (conn_check_close_request(stream, conn))
 			return;
 	}
@@ -349,7 +357,7 @@ conn_handle_tls(net_stream_t* stream, net_stream_conn_t* conn, u32 revents, u64 
 		return;
 	}
 	tls_events = net_tls_conn_poll_events(conn->tls);
-	if (!stream->proto->reply(stream->actx, conn, &reply))
+	if (!stream->proto->reply(stream->actx, &conn->head, &reply))
 	{
 		/* WANT_WRITE from SSL_read must be retried as a read, never as an empty write. */
 		if (tls_events != 0 ||
@@ -408,7 +416,7 @@ build_poll_table(net_stream_t* stream, os_wait_entry_t* fds, net_tcp_conn_t** ow
 
 	for (u32 i = 1; i < count; i++)
 	{
-		net_stream_conn_t*	conn = (net_stream_conn_t*)owners[i];
+		net_stream_conn_t*	conn = stream_conn(owners[i]);
 		net_reply_t		reply;
 		u64			deadline;
 		u32			tls_events = conn->tls ? net_tls_conn_poll_events(conn->tls) : 0;
@@ -425,7 +433,7 @@ build_poll_table(net_stream_t* stream, os_wait_entry_t* fds, net_tcp_conn_t** ow
 				*timeout = MIN(*timeout, (int)(conn->tls->handshake_deadline_ms - now_ms));
 			continue;
 		}
-		if (stream->proto->reply(stream->actx, conn, &reply))
+		if (stream->proto->reply(stream->actx, &conn->head, &reply))
 		{
 			if (reply.due_ms > now_ms)
 				*timeout = MIN(*timeout, (int)(reply.due_ms - now_ms));
@@ -440,7 +448,7 @@ build_poll_table(net_stream_t* stream, os_wait_entry_t* fds, net_tcp_conn_t** ow
 			}
 			continue;
 		}
-		if (stream->proto->busy(stream->actx, conn))
+		if (stream->proto->busy(stream->actx, &conn->head))
 			fds[i].events = tls_events;	/* upstream: read nothing new (plain: no events) */
 		else
 		{
@@ -451,10 +459,10 @@ build_poll_table(net_stream_t* stream, os_wait_entry_t* fds, net_tcp_conn_t** ow
 				fds[i].events |= OS_WAIT_IN;
 				*timeout = 0;
 			}
-			if (conn->read_closed)
+			if (conn->head.read_closed)
 				*timeout = 0;
 		}
-		deadline = stream->proto->deadline(stream->actx, conn, now_ms);
+		deadline = stream->proto->deadline(stream->actx, &conn->head, now_ms);
 		if (deadline == 0)
 			continue;
 		if (deadline <= now_ms)
@@ -522,8 +530,8 @@ net_stream_step(net_stream_t* stream, s32 max_wait_ms)
 	close_stalled_handshakes(stream, now_ms);
 	for (u32 i = 0; i < stream->pool.conn_count; i++)
 	{
-		net_stream_conn_t* conn = (net_stream_conn_t*)((u8*)stream->pool.conns +
-							       (size_t)i * stream->pool.conn_size);
+		net_stream_conn_t* conn = stream_conn((net_tcp_conn_t*)((u8*)stream->pool.conns +
+								  (size_t)i * stream->pool.conn_size));
 
 		if (os_socket_valid(conn->base.fd))
 			conn_tick(stream, conn, now_ms, os_now_us());
@@ -543,7 +551,7 @@ net_stream_step(net_stream_t* stream, s32 max_wait_ms)
 	 */
 	for (u32 i = 1; i < count; i++)
 	{
-		net_stream_conn_t* conn = (net_stream_conn_t*)owners[i];
+		net_stream_conn_t* conn = stream_conn(owners[i]);
 
 		if (os_socket_valid(conn->base.fd) &&
 		    !(fds[i].revents & OS_WAIT_IN))
@@ -551,7 +559,7 @@ net_stream_step(net_stream_t* stream, s32 max_wait_ms)
 	}
 	for (u32 i = 0; i < count; i++)
 	{
-		net_stream_conn_t*	conn    = (net_stream_conn_t*)owners[i];
+		net_stream_conn_t*	conn    = stream_conn(owners[i]);
 		u32			revents = fds[i].revents;
 
 		if (revents == 0 &&
