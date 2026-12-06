@@ -269,7 +269,6 @@ jobs:
 
   # clang and OpenSSL come with the base system, GNU make from the package (gmake). The C tests include
   # lib-check (libraries, examples, install check). The Python package is not checked yet.
-  # install and Python are not ported yet.
   freebsd:
     needs: changes
     if: needs.changes.outputs.code == 'true'
