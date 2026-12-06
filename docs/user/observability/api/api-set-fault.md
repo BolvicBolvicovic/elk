@@ -35,6 +35,7 @@ PUT /api/devices/{unit}/faults/{kind}
   fault of the same kind from the config.
 - Faults set here last until the process exits. A device `restart` fault resets the points and
   schedules but keeps them.
+- Custom faults are not set here: see [Clear a fault](api-clear-fault.md) for why `faults/custom` answers 405.
 
 ## Errors
 

@@ -439,7 +439,7 @@ TEST(ObsControlSetsAndClearsFaults)
 	ASSERT_EQ(decision.exception_code, 6);
 	ASSERT_EQ(control(&obs, port, "GET", "/api/devices/3/faults", "", resp, sizeof(resp)));
 	ASSERT_EQ(body_of(resp),
-		  "{\"faults\":[{\"kind\":\"exception\",\"percent\":100," "\"scheduled\":false,\"code\":6}]}");
+		  "{\"faults\":[{\"kind\":\"exception\",\"percent\":100," "\"scheduled\":false,\"code\":6}],\"custom\":[]}");
 
 	/* A later PUT replaces the kind; percent 0 never fires. */
 	ASSERT_EQ(control(&obs, port, "PUT", "/api/devices/3/faults/exception", "{\"code\":4,\"percent\":0}", resp, sizeof(resp)));
@@ -452,7 +452,7 @@ TEST(ObsControlSetsAndClearsFaults)
 	ASSERT_EQ(control(&obs, port, "DELETE", "/api/devices/3/faults/exception", "", resp, sizeof(resp)));
 	ASSERT_EQ(status_is(resp, 404));
 	ASSERT_EQ(control(&obs, port, "GET", "/api/devices/3/faults", "", resp, sizeof(resp)));
-	ASSERT_EQ(body_of(resp), "{\"faults\":[]}");
+	ASSERT_EQ(body_of(resp), "{\"faults\":[],\"custom\":[]}");
 
 	/* Every kind takes its own fields and validates like the config. */
 	ASSERT_EQ(control(&obs, port, "PUT", "/api/devices/3/faults/delay", "{\"delay_ms\":250}", resp, sizeof(resp)));
@@ -499,6 +499,98 @@ TEST(ObsControlSetsAndClearsFaults)
 	ASSERT_EQ(status_is(resp, 422));
 	ASSERT_EQ(control(&obs, port, "PUT", "/api/devices/3/faults/corrupt", "{\"mode\":\"checksum\"}", resp, sizeof(resp)));
 	ASSERT_EQ(status_is(resp, 422));
+}
+
+static bool
+noop_handler(void* user, device_t* dev, const fault_target_t* target, const fault_request_t* request, bool fired)
+{
+	(void)user;
+	(void)dev;
+	(void)target;
+	(void)request;
+	(void)fired;
+	return true;
+}
+
+TEST(ObsControlListsAndClearsCustomFaults)
+{
+	arena_t*		arena = ARENA_ALLOC();
+	device_t*		devs[] = { make_control_device(arena) };
+	static net_obs_t	obs;
+	u16			port = ts_free_port();
+	static char		resp[NET_OBS_HTTP_OUT];
+	fault_custom_t		a = fault_custom_defaults();
+	fault_custom_t		b = fault_custom_defaults();
+	fault_custom_t		c = fault_custom_defaults();
+
+	DEFER(ts_defer_arena_release, &arena);
+	ASSERT_EQ(port != 0 && net_obs_init(&obs, "tcp", devs, 1, "127.0.0.1", port) == 0);
+	DEFER(obs_close, &obs);
+	obs.control.enabled  = true;
+	obs.control.tcp_like = true;
+
+	snprintf(a.name, sizeof(a.name), "dec-1");
+	a.every   = 4;
+	a.fire    = 2;
+	a.fc_count = 2;
+	a.fcs[0]  = 3;
+	a.fcs[1]  = 4;
+	a.address_filter = true;
+	a.address_first  = 0;
+	a.address_last   = 9;
+	a.fn = noop_handler;
+	snprintf(b.name, sizeof(b.name), "pt");
+	b.percent = 25;
+	b.target.kind    = FAULT_TARGET_POINT;
+	b.target.space   = SPACE_HOLDING;
+	b.target.address = 10;
+	b.fn = noop_handler;
+	snprintf(c.name, sizeof(c.name), "sch");
+	c.schedule_count = 2;
+	c.schedule[0] = (fault_schedule_step_t){ .after_ms = 100, .count = 3 };
+	c.schedule[1] = (fault_schedule_step_t){ .after_ms = 500, .count = 1 };
+	c.fn = noop_handler;
+	ASSERT_EQ(fault_custom_check(&a) == NULL && fault_custom_check(&b) == NULL && fault_custom_check(&c) == NULL);
+	ASSERT_EQ(device_install_custom_fault(devs[0], &a));
+	ASSERT_EQ(device_install_custom_fault(devs[0], &b));
+	ASSERT_EQ(device_install_custom_fault(devs[0], &c));
+
+	ASSERT_EQ(control(&obs, port, "GET", "/api/devices/3/faults", "", resp, sizeof(resp)));
+	ASSERT_EQ(body_of(resp),
+		  "{\"faults\":[],\"custom\":["
+		  "{\"name\":\"dec-1\",\"target\":{\"kind\":\"device\"},\"trigger\":\"every\",\"every\":4,\"fire\":2,"
+		  "\"function_codes\":[3,4],\"address_first\":0,\"address_last\":9},"
+		  "{\"name\":\"pt\",\"target\":{\"kind\":\"point\",\"space\":\"holding\",\"address\":10},"
+		  "\"trigger\":\"percent\",\"percent\":25,\"function_codes\":[]},"
+		  "{\"name\":\"sch\",\"target\":{\"kind\":\"device\"},\"trigger\":\"schedule\","
+		  "\"schedule\":[{\"after_ms\":100,\"count\":3},{\"after_ms\":500,\"count\":1}],\"function_codes\":[]}]}");
+
+	/* Clearing by name; an unknown name answers like an unset built-in kind. */
+	ASSERT_EQ(control(&obs, port, "DELETE", "/api/devices/3/faults/custom/pt", "", resp, sizeof(resp)));
+	ASSERT_EQ(status_is(resp, 200));
+	ASSERT_EQ(devs[0]->custom_faults.count, 2);
+	ASSERT_EQ(control(&obs, port, "DELETE", "/api/devices/3/faults/custom/pt", "", resp, sizeof(resp)));
+	ASSERT_EQ(status_is(resp, 404));
+	ASSERT_EQ(body_of(resp), "{\"error\":\"fault is not set\"}");
+	ASSERT_EQ(control(&obs, port, "DELETE", "/api/devices/3/faults/custom/an-extremely-long-name-that-cannot-exist",
+			  "", resp, sizeof(resp)));
+	ASSERT_EQ(status_is(resp, 404));
+
+	/* A handler cannot be sent: no create or update, no other method. */
+	ASSERT_EQ(control(&obs, port, "PUT", "/api/devices/3/faults/custom/new", "{\"percent\":10}", resp, sizeof(resp)));
+	ASSERT_EQ(status_is(resp, 405) && strstr(resp, "set them in the config or the library") != NULL);
+	ASSERT_EQ(control(&obs, port, "PUT", "/api/devices/3/faults/custom", "{}", resp, sizeof(resp)));
+	ASSERT_EQ(status_is(resp, 405));
+	ASSERT_EQ(control(&obs, port, "POST", "/api/devices/3/faults/custom/sch", "{}", resp, sizeof(resp)));
+	ASSERT_EQ(status_is(resp, 405));
+	ASSERT_EQ(control(&obs, port, "DELETE", "/api/devices/3/faults/custom", "", resp, sizeof(resp)));
+	ASSERT_EQ(status_is(resp, 405));
+	ASSERT_EQ(devs[0]->custom_faults.count, 2);
+
+	ASSERT_EQ(control(&obs, port, "DELETE", "/api/devices/3/faults/custom/dec-1", "", resp, sizeof(resp)));
+	ASSERT_EQ(control(&obs, port, "DELETE", "/api/devices/3/faults/custom/sch", "", resp, sizeof(resp)));
+	ASSERT_EQ(control(&obs, port, "GET", "/api/devices/3/faults", "", resp, sizeof(resp)));
+	ASSERT_EQ(body_of(resp), "{\"faults\":[],\"custom\":[]}");
 }
 
 TEST(ObsControlLimitsAndCountsRequests)
