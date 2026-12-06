@@ -86,6 +86,5 @@ os_wait(os_wait_entry_t* entries, u32 count, int timeout_ms)
 			e->revents = (e->revents & ~POLLHUP) | (e->events & OS_WAIT_IN);
 	}
 #endif
-#endif
 	return rc;
 }
