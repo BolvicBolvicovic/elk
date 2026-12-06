@@ -5,9 +5,9 @@
 #ifndef RTU_TCP_SERVER_H
 #define RTU_TCP_SERVER_H
 
-#include "net/net_common.h"
+#include "proto/proto_common.h"
 #include "net/net_tcp_stream.h"
-#include "net/rtu_framer.h"
+#include "proto/rtu_framer.h"
 #include "os/os_console.h"
 #include "util/rng.h"
 #include "vlib/c_types.h"

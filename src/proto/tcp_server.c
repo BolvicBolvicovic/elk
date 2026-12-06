@@ -3,10 +3,10 @@
  * @brief Modbus TCP (MBAP) server, optionally TLS-wrapped.
  */
 #define _GNU_SOURCE
-#include "net/tcp_server.h"
+#include "proto/tcp_server.h"
 #include "modbus/mbap.h"
 #include "modbus/pdu.h"
-#include "net/net_common.h"
+#include "proto/proto_common.h"
 #include "net/net_obs.h"
 #include "net/net_tcp_stream.h"
 #include "os/os_time.h"

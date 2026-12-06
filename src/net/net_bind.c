@@ -1,6 +1,6 @@
 /**
  * @file
- * @brief Bind address resolution shared by the listeners and the datagram medium.
+ * @brief Bind address resolution and TCP listening shared by the listeners and the datagram medium.
  */
 #include "net/net_bind.h"
 #include "util/log.h"
@@ -32,4 +32,22 @@ net_bind_addrs(const char* bind_address, u16 port, bool datagram, os_addr_t* out
 			out[count++] = found[i];
 	}
 	return count;
+}
+
+os_socket_t
+net_tcp_listen(const char* bind_address, u16 port, int backlog)
+{
+	os_addr_t	addrs[NET_BIND_ADDR_MAX];
+	u32		n = net_bind_addrs(bind_address, port, false, addrs);
+
+	for (u32 i = 0; i < n; i++)
+	{
+		os_socket_t s = os_tcp_listen(&addrs[i], backlog);
+
+		if (s != OS_SOCKET_INVALID)
+			return s;
+		if (i + 1 == n)
+			LOG_WARN("cannot listen on %s:%u: %s", bind_address, port, os_last_error_text());
+	}
+	return OS_SOCKET_INVALID;
 }

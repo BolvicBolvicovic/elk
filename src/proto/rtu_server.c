@@ -1,9 +1,9 @@
 #define _GNU_SOURCE
-#include "net/rtu_server.h"
-#include "net/net_common.h"
+#include "proto/rtu_server.h"
+#include "proto/proto_common.h"
 #include "net/net_obs.h"
 #include "net/net_serial_stream.h"
-#include "net/rtu_framer.h"
+#include "proto/rtu_framer.h"
 #include "os/os_serial.h"
 #include "util/log.h"
 #include "util/rng.h"

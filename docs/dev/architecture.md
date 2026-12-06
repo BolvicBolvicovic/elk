@@ -3,14 +3,14 @@
 ## Data flow
 
 ```
- TCP       client ──[TLS] MBAP+PDU──────► net/tcp_server ─────────┐
- RTU       client ──addr+PDU+CRC────────► net/rtu_server ─────────┤
- RTU/TCP   client ──addr+PDU+CRC────────► net/rtu_tcp_server ─────┤
- ASCII     client ──:hex+LRC+CRLF───────► net/ascii_server ───────┼─► modbus/pdu ──► device/device ──► data tables
- ASCII/TCP client ──:hex+LRC+CRLF───────► net/ascii_tcp_server ───┤                        ▲
- UDP       client ──MBAP+PDU datagram───► net/udp_server ─────────┤          device_tick() │ ramps → registers
- RTU/UDP   client ──RTU frame datagram──► net/rtu_udp_server ─────┤
- ASCII/UDP client ──ASCII frame datagram► net/ascii_udp_server ───┘
+ TCP       client ──[TLS] MBAP+PDU──────► proto/tcp_server ─────────┐
+ RTU       client ──addr+PDU+CRC────────► proto/rtu_server ─────────┤
+ RTU/TCP   client ──addr+PDU+CRC────────► proto/rtu_tcp_server ─────┤
+ ASCII     client ──:hex+LRC+CRLF───────► proto/ascii_server ───────┼─► modbus/pdu ──► device/device ──► data tables
+ ASCII/TCP client ──:hex+LRC+CRLF───────► proto/ascii_tcp_server ───┤                        ▲
+ UDP       client ──MBAP+PDU datagram───► proto/udp_server ─────────┤          device_tick() │ ramps → registers
+ RTU/UDP   client ──RTU frame datagram──► proto/rtu_udp_server ─────┤
+ ASCII/UDP client ──ASCII frame datagram► proto/ascii_udp_server ───┘
                                                   │                              fault_decide_at()
                                                   ▼
      device/fault (delay / drop / exception / corrupt / disconnect /
@@ -29,9 +29,9 @@
    `elk_server_create` check.
 1. At start-up, `config` reads the Scheme file with s7, **without evaluating it**, and builds
    `device_t` objects (data tables plus a list of points).
-2. `net/tcp_server` (Modbus TCP MBAP, optionally TLS-wrapped via `net/net_tls`), `net/rtu_server` (RTU CRC-framed byte stream),
-   `net/ascii_server` (ASCII hex/LRC-framed byte stream), `net/ascii_tcp_server` (the same ASCII
-   framing over TCP), `net/rtu_tcp_server` (RTU CRC-framed over TCP), `net/udp_server` (one MBAP ADU per UDP datagram), `net/ascii_udp_server` (one ASCII frame per UDP datagram), or `net/rtu_udp_server` (one RTU frame per UDP datagram) finds the device by
+2. `proto/tcp_server` (Modbus TCP MBAP, optionally TLS-wrapped via `net/net_tls`), `proto/rtu_server` (RTU CRC-framed byte stream),
+   `proto/ascii_server` (ASCII hex/LRC-framed byte stream), `proto/ascii_tcp_server` (the same ASCII
+   framing over TCP), `proto/rtu_tcp_server` (RTU CRC-framed over TCP), `proto/udp_server` (one MBAP ADU per UDP datagram), `proto/ascii_udp_server` (one ASCII frame per UDP datagram), or `proto/rtu_udp_server` (one RTU frame per UDP datagram) finds the device by
    unit/address and calls `modbus_handle_pdu`.
 2a. Before that, `modbus_handle_request` runs the device's custom faults (`fault_custom_run()`): each
    one that matches the request (function codes, address filter, device or point target) rolls its
@@ -87,7 +87,8 @@ vlib/           git submodule: the vlib toolchain (arena allocator, test framewo
 | `src/util` | `rng`, `log`, `arena_impl` | reproducible dice, logging (stderr by default, or a host sink via `log_set_sink`; level via `log_set_level`) |
 | `src/device` | `device`, `machine`, `action`, `expr`, `behaviour`, `encode`, `fault`, `remote.h` | the device model and compiled machine runtime; knows nothing about Modbus framing, TCP or Scheme. `remote.h` is the only thing it knows about remotes: `remote_ops_t`, four callbacks (`write`, `read`, `ok`, `age_ms`) that point actions and machines call through `device_t.remote_ops`, and `remote_dest_t`, where a reply goes (a point or a stable `val_t*` of an action or machine variable). It includes no client |
 | `src/modbus` | `mbap`, `pdu`, `rtu`, `ascii`, `bytes.h` | TCP MBAP, RTU CRC/frame codec, ASCII hex/LRC codec and delimiter scan, function codes, exceptions; knows nothing about sockets or Scheme |
-| `src/net` | `tcp_server`, `net_tls`/`net_tls_stub`, `net_tcp_pool`, `net_tcp_stream`/`net_udp_dgram`/`net_serial_stream`/`net_proto`, `rtu_server`, `ascii_server`, `ascii_tcp_server`, `rtu_tcp_server`, `udp_server`, `ascii_udp_server`, `rtu_udp_server`, `net_udp`, `rtu_framer`, `net_common` | TCP sockets, optional TLS for MBAP/TCP (OpenSSL wrapper or no-TLS stub), shared TCP accept/idle/wait-table connection pool, RTU byte stream, ASCII byte stream, ASCII-over-TCP, RTU-over-TCP, shared RTU rx/framing, `poll` loops, delayed sending, shared dispatch/helpers |
+| `src/net` | `net_tls`/`net_tls_stub`, `net_tcp_pool`, `net_tcp_stream`/`net_udp_dgram`/`net_serial_stream`/`net_proto`, `net_udp`, `net_bind`, `net_obs`, `net_obs_modbus`, `net_control` | the media: TCP sockets, optional TLS (OpenSSL wrapper or no-TLS stub), shared TCP accept/idle/wait-table connection pool, datagram socket, serial line, bind helpers and `net_poll()`, plus observability and the HTTP control API (still Modbus-aware, moving out in the roadmap); must not include `proto/` |
+| `src/proto` | `tcp_server`, `rtu_server`, `ascii_server`, `rtu_tcp_server`, `ascii_tcp_server`, `udp_server`, `rtu_udp_server`, `ascii_udp_server`, `rtu_framer`, `proto_common` | the Modbus protocol adapters (one framing each, on a medium of `src/net`): MBAP, RTU and ASCII framing, shared RTU rx/framing, delayed replies (`pending_response_t`), PDU dispatch with fault decision and observability, gateway forward slots and MBAP replies (`proto_common`) |
 | `src/webui` | `webui`, `index.html`, `style.css`, `logo.html`, `js/*.js` | the web page served on `/` of the HTTP endpoint (a vanilla-JS client of `/api/`): the markup in `index.html`, the stylesheet and one file per JavaScript module, merged and minified by `tools/webui_bundle.sh` and turned into a C array by a Makefile rule (`sh`, `awk` and `od`, no other tools) in the gitignored `page_data.h` (see [Web UI sources](webui.md)); knows nothing of the other modules |
 | `src/config` | `form`, `config_device`, `config_machine`, `config_fault`, `config` | s7 reading, option checking, error messages |
 | `src/server` | `server` (with the transport enum `elk_mode_t` and the limits and option defaults), `server_config` | transport-independent facade: `server_options_t`/`server_t` (`init/step/stop/close/serve/run`), PTY/serial open and baud auto-detect, TLS validation (`server_check_tls`); `server_config` is the only file that reads `config_t` |
@@ -97,7 +98,7 @@ vlib/           git submodule: the vlib toolchain (arena allocator, test framewo
 | `src/api` | `elk.c`, `remote.c`, `probe.c`, `client_api.c`, `decode_api.c` | the public C API behind `include/elk.h` (see [Embedding elk in C](../user/library/library-start.md)): context, devices and points, server handles, logging, `client_api.c` (the public client calls: function code encoding and strict reply checks over `src/client`, `elk_client_*`, including the follow-up of device identification and the typed calls of FC 07, 08, 0B, 0C, 11, 14, 15, 18 and 2B/0D), `remote.c` (the remotes of a context, see "Remotes" below), `decode_api.c` (`elk_decode_frame`, a thin wrapper of `src/decode` that needs no context and no lock), and `elk_probe` (the `--health` client: one FC 08 echo over any network transport, built on the `modbus` codecs; a TLS server without required client certificates is probed through a `client_t`); the top layer, nothing includes it; public enums mirror the internal ones, checked with `_Static_assert` |
 | `src/main.c` | | command line, `--check` (quiet by default, `=verbose` prints the summary), printing the PTY slave name; a pure client of `elk.h` (it includes nothing else) and linked against the static library, so the binary and an embedding host share one wiring path |
 
-Dependencies point one way: `server → net → modbus → device → util → os`, `net → webui` (webui includes only util and os), `config → device → util`, every layer may also use `os`, and `os` includes no other module (only vlib),
+Dependencies point one way: `server → proto → net`, `proto → modbus → device → util → os`, `net → modbus → util → os` (`net` must not include `proto`), `net → webui` (webui includes only util and os), `config → device → util`, every layer may also use `os`, and `os` includes no other module (only vlib),
 `server_config → server, config`, `view → device, util, os`, `decode → modbus, util, os`, `main → api` (only through `include/elk.h`), and `client → modbus, util, os` and `net/net_tls.h` only (no server, no device), and `api → client, server_config, server, view, config, decode, net, modbus, device, util, os` (`net` only for the RTU timing helpers, `modbus` only for the probe's codecs). `config` includes only
 `server/server.h` among the server headers (never `server_config.h`), for the transport enum `elk_mode_t` and the array limits and
 option defaults shared with `api`. `server.h` includes the `net` headers for the per-transport option structs it embeds, so config sees them
@@ -240,7 +241,7 @@ binary's `--verbose` sets the DEBUG level. A host embedding the stack installs
 bytes, valid only during the call) and chooses `log_set_level(LOG_LEVEL_DEBUG|INFO|WARN|OFF)`;
 lines below the level are dropped before formatting. A `NULL` sink restores stderr.
 
-### TCP (`net/tcp_server.c`)
+### TCP (`proto/tcp_server.c`)
 
 One thread, one `poll()` call. Listener setup, accept backoff, free-slot lookup, peer formatting
 and idle sweeping are shared with the other TCP transports through `net/net_tcp_pool`; TLS
@@ -252,11 +253,11 @@ one send buffer:
 - While a response is pending, the connection reads no further requests (they wait in the
   kernel), so responses stay in order.
 
-### RTU (`net/rtu_server.c`)
+### RTU (`proto/rtu_server.c`)
 
 Single-threaded `poll()` on one bidirectional fd (PTY master, existing device, or similar byte
 stream). It is an adapter on the serial medium `net/net_serial_stream` (see below) like ASCII, and
-shares `net/rtu_framer` with RTU-over-TCP: the framer owns the rx buffer, frame extraction, gap/t1.5
+shares `proto/rtu_framer` with RTU-over-TCP: the framer owns the rx buffer, frame extraction, gap/t1.5
 handling, and PDU dispatch handoff; the adapter feeds it, runs its gap timer from `tick()` and queues
 the reply; the medium owns fd polling, EOF/hangup behavior, and delayed response writes. RTU has no MBAP
 length field, so frame boundaries are detected by inter-frame silence. When a baud rate is known
@@ -277,17 +278,17 @@ the first attempt) when the handle is not a real tty (`os_serial_baud() == 0`), 
 After a gap, complete valid CRC frames are parsed/handled; bad CRC, unknown unit, and broadcast (unit 0)
 produce no response. Delayed fault responses use the same due-time poll pattern as TCP.
 
-### ASCII (`net/ascii_server.c`)
+### ASCII (`proto/ascii_server.c`)
 
 Single-threaded `poll()` on one bidirectional byte stream (PTY master or existing device). It does
-not use `net/rtu_framer`: `modbus/ascii` owns the hex/LRC codec and a delimiter scanner, and the
+not use `proto/rtu_framer`: `modbus/ascii` owns the hex/LRC codec and a delimiter scanner, and the
 server owns the bounded RX buffer, fd polling, EOF/hangup behavior, and delayed response writes.
 A frame is complete at `CR LF`, so complete frames are dispatched immediately without RTU timing;
 several frames in one `read()` are handled in order. Malformed frames, bad LRC, broadcast, and
 unknown units never reach PDU dispatch and produce no response. Fault drop suppresses the response;
 delay faults reuse the due-time poll pattern. Serial line settings apply only here.
 
-### ASCII-over-TCP (`net/ascii_tcp_server.c`)
+### ASCII-over-TCP (`proto/ascii_tcp_server.c`)
 
 Single-threaded `poll()` TCP listen loop with up to 32 connections. Each connection borrows the
 devices, owns a bounded `MODBUS_ASCII_MAX_FRAME` RX buffer and one delayed-response slot, and uses
@@ -300,10 +301,10 @@ by `(server (mode ascii-tcp))`; it is not Modbus TCP (MBAP) and does not alter s
 Like RTU-over-TCP it is an adapter (`net_proto_t`) on the `net_tcp_stream` medium; the 1 s partial-frame
 timeout is the adapter's `deadline`/`tick`, and a disconnect fault is a `close_requested` flag.
 
-### RTU-over-TCP (`net/rtu_tcp_server.c`)
+### RTU-over-TCP (`proto/rtu_tcp_server.c`)
 
 Single-threaded `poll()` TCP listen/server loop, similar to the TCP server, but each connection
-carries Modbus RTU frames instead of MBAP. It reuses `net/rtu_framer` for shared RTU rx/framing,
+carries Modbus RTU frames instead of MBAP. It reuses `proto/rtu_framer` for shared RTU rx/framing,
 `modbus/rtu` for CRC/frame codec and t3.5 timing helpers, and the shared PDU/fault dispatch path.
 t1.5 discard is not enforced on RTU-over-TCP because TCP read() boundaries do not reflect UART
 character timing. This is an explicit separate transport selected by `(server (mode rtu-tcp))`; it does not alter
@@ -343,7 +344,7 @@ character timing and strict t1.5 stay in the adapter and the framer. A step tick
 the wait, after it only when no input is waiting (a finished forward is queued promptly) and again
 after reading, so a gap never fires under bytes already in the fd (the order of `net_tcp_stream`).
 
-### UDP (`net/udp_server.c`, `net/net_udp.c`)
+### UDP (`proto/udp_server.c`, `net/net_udp.c`)
 
 `net/net_udp` is the shared datagram layer: one bound nonblocking socket (an IP literal or host name resolved by
 `net_bind_addrs`, IPv4 first and the first address that binds wins, as for the TCP listeners, `IPV6_V6ONLY` on IPv6), `recvfrom` with `MSG_TRUNC` so empty
@@ -351,7 +352,7 @@ datagrams and datagrams longer than the caller's buffer are consumed and dropped
 the peer, `ip:port` peer text for logs, and a fixed 16-slot table of delayed responses (peer address,
 bytes, deadline) with `net_udp_flush_due` and `net_udp_poll_timeout`, so the `delay` fault never blocks
 and nothing is allocated; a full table drops the new response with a WARN. It carries no framing, so
-the RTU and ASCII servers over UDP reuse it unchanged (`NET_UDP_MAX_DATAGRAM` is the medium's own size limit, checked against each framing's largest frame). It includes no `modbus/` or `net_common.h` header; the gateway forward slots of the three UDP servers live in `net_forward_table_t` (`net_common.h`), and the bind address helper `net_bind_addrs` in `net/net_bind`.
+the RTU and ASCII servers over UDP reuse it unchanged (`NET_UDP_MAX_DATAGRAM` is the medium's own size limit, checked against each framing's largest frame). It includes no `modbus/` or `proto/proto_common.h` header; the gateway forward slots of the three UDP servers live in `net_forward_table_t` (`proto/proto_common.h`), and the bind address helper `net_bind_addrs` in `net/net_bind`.
 
 The three UDP modes are protocol adapters on the generic datagram medium `net/net_udp_dgram` (on
 `net_udp`), the datagram counterpart of `net_tcp_stream`. The medium owns the single-threaded `poll()`
@@ -363,7 +364,7 @@ peer in, at most one reply out as bytes plus due time, the buffer owned by the a
 and after every wait) and `max_datagram` (larger datagrams are dropped and counted as rejected). The
 gateway forward table (`net_forward_table_t`) is adapter state.
 
-`net/udp_server` is the MBAP adapter. One datagram is one complete MBAP ADU:
+`proto/udp_server` is the MBAP adapter. One datagram is one complete MBAP ADU:
 the protocol id must be 0 and the MBAP length must match the datagram size exactly, otherwise the
 datagram is ignored (there is no stream to resynchronize or close). Unit routing, the unknown-unit
 exception `0B`, PDU handling and fault decisions go through `net_mbap_respond`, shared with
@@ -371,7 +372,7 @@ exception `0B`, PDU handling and fault decisions go through `net_mbap_respond`, 
 disconnect fault. Selected by `(server (mode udp))`; UDP gives no delivery guarantee and the simulator
 never retransmits.
 
-`net/ascii_udp_server` is the ASCII adapter on the same medium and frames with `src/modbus/ascii.c`: a datagram
+`proto/ascii_udp_server` is the ASCII adapter on the same medium and frames with `src/modbus/ascii.c`: a datagram
 is accepted only when `modbus_ascii_scan` reports one complete frame spanning the whole datagram and
 `modbus_ascii_decode` accepts it, so there is no buffer, resync or partial-frame timeout. Every other
 non-empty datagram up to `NET_UDP_MAX_DATAGRAM` counts one FC08 `0x000C` error on every device (as in
@@ -379,7 +380,7 @@ non-empty datagram up to `NET_UDP_MAX_DATAGRAM` counts one FC08 `0x000C` error o
 and unknown units are silent, the response is encoded uppercase, a `checksum` corrupt fault damages
 only the LRC, and the encoded frame goes through `net_udp_send_at`. Selected by `(server (mode ascii-udp))`.
 
-`net/rtu_udp_server` is the same loop over `net_udp` with RTU framing (selected by
+`proto/rtu_udp_server` is the same loop over `net_udp` with RTU framing (selected by
 `(server (mode rtu-udp))`). Each datagram (at most `MODBUS_RTU_MAX_FRAME` bytes; longer ones are
 dropped by `net_udp_recv`) must satisfy `modbus_rtu_next_frame` with a frame length equal to the
 datagram size; otherwise it is rejected whole and, at 4 bytes or more, counted as an FC 08 `0x000C`

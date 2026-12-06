@@ -6,7 +6,7 @@
 #define TCP_SERVER_H
 
 #include "modbus/mbap.h"
-#include "net/net_common.h"
+#include "proto/proto_common.h"
 #include "net/net_tcp_stream.h"
 #include "net/net_tls.h"
 #include "os/os_console.h"

@@ -1,8 +1,8 @@
 #define _GNU_SOURCE
-#include "net/ascii_server.h"
+#include "proto/ascii_server.h"
 #include "modbus/ascii.h"
 #include "modbus/pdu.h"
-#include "net/net_common.h"
+#include "proto/proto_common.h"
 #include "net/net_obs.h"
 #include "net/net_serial_stream.h"
 #include "util/log.h"

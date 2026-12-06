@@ -1,9 +1,9 @@
 /**
  * @file
- * @brief Helpers and types shared by all transport servers.
+ * @brief Helpers and types shared by the Modbus protocol adapters (pending replies, gateway forward slots, PDU and MBAP handling).
  */
-#ifndef NET_COMMON_H
-#define NET_COMMON_H
+#ifndef PROTO_COMMON_H
+#define PROTO_COMMON_H
 
 #include "elk.h"
 #include "modbus/pdu.h"
@@ -13,6 +13,7 @@
 #include <stdbool.h>
 #include "vlib/macros.h"
 #include "net/net_bind.h"
+#include "net/net_obs_modbus.h"
 #include "net/net_udp.h"
 #include "os/os_socket.h"
 
@@ -99,14 +100,6 @@ void		net_forward_table_cancel(net_forward_table_t* table);
 void		net_forward_table_poll_timeout(const net_forward_table_t* table, int* timeout_ms);
 
 /**
- * @brief Returns the device with the given unit id, else the any-unit device, else NULL.
- *
- * With `serial` (RTU/ASCII) units 248-255 are reserved and never fall back to the any-unit
- * device.
- */
-device_t*	net_find_device(device_t** devices, u32 count, u8 unit, bool serial);
-
-/**
  * @brief Runs the PDU against the device, decides the response fault, and records and logs the
  *        request in `obs` (NULL records nothing).
  *
@@ -168,13 +161,5 @@ u32		net_mbap_respond(net_obs_t* obs, device_t** devices, u32 count, rng_t* rng,
 /** @brief net_forward_finish() for an MBAP transport: writes the complete reply frame to `out` like net_mbap_respond(). */
 u32		net_mbap_forward_finish(net_obs_t* obs, rng_t* rng, u64 now_ms, const char* peer,
 					net_forward_t* slot, u8* out, fault_decision_t* decision);
-
-/**
- * @brief Opens, binds, and listens on a nonblocking TCP socket. bind_address is an IP literal
- *        or a host name (the first address that binds wins, see net_bind_addrs()).
- *
- * IPv6 sockets set IPV6_V6ONLY. Returns the socket or OS_SOCKET_INVALID.
- */
-os_socket_t	net_tcp_listen(const char* bind_address, u16 port, int backlog);
 
 #endif

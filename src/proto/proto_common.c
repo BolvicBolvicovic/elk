@@ -1,31 +1,16 @@
 /**
  * @file
- * @brief Helpers shared by the transports: device lookup, PDU and fault handling, MBAP replies, listeners.
+ * @brief Helpers shared by the Modbus protocol adapters: device lookup, PDU and fault handling, gateway forward slots, MBAP replies.
  */
 #define _GNU_SOURCE
-#include "net/net_common.h"
+#include "proto/proto_common.h"
 #include "modbus/mbap.h"
 #include "modbus/pdu.h"
 #include "net/net_obs.h"
+#include "net/net_obs_modbus.h"
 #include "util/log.h"
 #include <stddef.h>
 #include <string.h>
-
-device_t*
-net_find_device(device_t** devices, u32 count, u8 unit, bool serial)
-{
-	device_t* any = NULL;
-
-	for (u32 i = 0; i < count; i++)
-	{
-		if (devices[i]->unit_id == unit)
-			return devices[i];
-		if (devices[i]->any_unit)
-			any = devices[i];
-	}
-	/* RTU/ASCII reserve 248-255 and the any-unit device never answers them. */
-	return serial && unit > 247 ? NULL : any;
-}
 
 u32
 net_handle_pdu(net_obs_t* obs, const char* peer, device_t* dev, u8 unit, rng_t* rng, u64 now_ms,
@@ -164,24 +149,6 @@ net_handle_hangup(pending_response_t* pending)
 {
 	pending_response_clear(pending);
 	return false;
-}
-
-os_socket_t
-net_tcp_listen(const char* bind_address, u16 port, int backlog)
-{
-	os_addr_t	addrs[NET_BIND_ADDR_MAX];
-	u32		n = net_bind_addrs(bind_address, port, false, addrs);
-
-	for (u32 i = 0; i < n; i++)
-	{
-		os_socket_t s = os_tcp_listen(&addrs[i], backlog);
-
-		if (s != OS_SOCKET_INVALID)
-			return s;
-		if (i + 1 == n)
-			LOG_WARN("cannot listen on %s:%u: %s", bind_address, port, os_last_error_text());
-	}
-	return OS_SOCKET_INVALID;
 }
 
 /* Wraps a response PDU in the MBAP header of its request and lets the frame hook see the frame. */

@@ -5,10 +5,10 @@
 #ifndef RTU_UDP_SERVER_H
 #define RTU_UDP_SERVER_H
 
-#include "net/net_common.h"
+#include "proto/proto_common.h"
 #include "net/net_udp.h"
 #include "net/net_udp_dgram.h"
-#include "net/rtu_framer.h"
+#include "proto/rtu_framer.h"
 #include "os/os_console.h"
 #include "util/rng.h"
 #include "vlib/c_types.h"

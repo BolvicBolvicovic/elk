@@ -8,7 +8,7 @@
  */
 #include "fuzz_common.h"
 #include "modbus/mbap.h"
-#include "net/net_common.h"
+#include "proto/proto_common.h"
 
 int
 LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)

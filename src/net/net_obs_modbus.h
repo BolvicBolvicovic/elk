@@ -72,4 +72,12 @@ void	net_obs_modbus_render_requests(const net_obs_modbus_t* m, char* out, u32 si
 void	net_obs_modbus_render_devices(const net_obs_modbus_t* m, device_t* const* devices, u32 count,
 				      char* out, u32 size, u32* used);
 
+/**
+ * @brief Returns the device with the given unit id, else the any-unit device, else NULL.
+ *
+ * With `serial` (RTU/ASCII) units 248-255 are reserved and never fall back to the any-unit
+ * device.
+ */
+device_t*	net_find_device(device_t** devices, u32 count, u8 unit, bool serial);
+
 #endif

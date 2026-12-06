@@ -6,7 +6,7 @@
 #define UDP_SERVER_H
 
 #include "modbus/mbap.h"
-#include "net/net_common.h"
+#include "proto/proto_common.h"
 #include "net/net_udp.h"
 #include "net/net_udp_dgram.h"
 #include "os/os_console.h"

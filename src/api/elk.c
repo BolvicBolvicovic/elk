@@ -15,7 +15,7 @@
 #include "device/device.h"
 #include "modbus/pdu.h"
 #include "net/net_obs.h"
-#include "net/rtu_framer.h"
+#include "proto/rtu_framer.h"
 #include "os/os_console.h"
 #include "os/os_mutex.h"
 #include "os/os_socket.h"

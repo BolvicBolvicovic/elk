@@ -5,7 +5,7 @@
  */
 #include "net/net_obs.h"
 #include "elk.h"
-#include "net/net_common.h"
+#include "net/net_bind.h"
 #include "net/net_control.h"
 #include "net/net_obs_modbus.h"
 #include "os/os_time.h"

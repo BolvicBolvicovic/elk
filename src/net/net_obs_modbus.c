@@ -112,3 +112,19 @@ net_obs_modbus_render_devices(const net_obs_modbus_t* m, device_t* const* device
 		net_obs_put(out, size, used, "elk_device_comm_errors_total{unit=\"%u\"} %u\n",
 		    devices[i]->unit_id, devices[i]->diag_comm_error_count);
 }
+
+device_t*
+net_find_device(device_t** devices, u32 count, u8 unit, bool serial)
+{
+	device_t* any = NULL;
+
+	for (u32 i = 0; i < count; i++)
+	{
+		if (devices[i]->unit_id == unit)
+			return devices[i];
+		if (devices[i]->any_unit)
+			any = devices[i];
+	}
+	/* RTU/ASCII reserve 248-255 and the any-unit device never answers them. */
+	return serial && unit > 247 ? NULL : any;
+}
