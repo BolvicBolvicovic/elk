@@ -104,7 +104,12 @@ enum modbus_exception_code
  */
 u32	modbus_handle_pdu(device_t* dev, u64 now_ms, const u8* req, u32 req_len, u8* resp);
 
-/** @brief Handles a PDU and applies device fault decision. */
+/**
+ * @brief Handles a PDU and applies device fault decision.
+ *
+ * Custom fault handlers (fault_custom_run) run first, before the request is processed; a NULL
+ * `rng` (broadcast) and listen-only devices skip them. `decision->custom_fired` reports which fired.
+ */
 u32	modbus_handle_request(device_t* dev, rng_t* rng, u64 now_ms,
 			      const u8* req, u32 req_len, u8* resp,
 			      fault_decision_t* decision);

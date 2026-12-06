@@ -164,6 +164,7 @@ net_obs_request(net_obs_t* obs, const char* peer, const device_t* dev, u8 unit, 
 				dm->exceptions[code & 0x0F]++;
 			for (u32 k = 0; k < FAULT_KIND_COUNT; k++)
 				dm->faults[k] += fired[k];
+			dm->custom_faults += d->custom_fired != 0;
 		}
 	}
 
@@ -186,6 +187,12 @@ net_obs_request(net_obs_t* obs, const char* peer, const device_t* dev, u8 unit, 
 					    fl ? "," : "", fault_kind_name((fault_kind_t)k));
 			tl += (u32)snprintf(text_faults + tl, sizeof(text_faults) - tl, "%s%s",
 					    tl ? "," : " (fault: ", fault_kind_name((fault_kind_t)k));
+		}
+		if (d->custom_fired != 0)
+		{
+			snprintf(faults + fl, sizeof(faults) - fl, "%s\"custom\"", fl ? "," : "");
+			tl += (u32)snprintf(text_faults + tl, sizeof(text_faults) - tl, "%scustom",
+					    tl ? "," : " (fault: ");
 		}
 		if (tl)
 			snprintf(text_faults + tl, sizeof(text_faults) - tl, ")");
@@ -375,6 +382,9 @@ net_obs_render_metrics(const net_obs_t* obs, char* out, u32 size)
 				    obs->devices[i]->unit_id, fault_kind_name((fault_kind_t)k),
 				    (unsigned long long)m->device[i].faults[k]);
 		}
+		if (obs->devices[i]->custom_faults.count > 0 || m->device[i].custom_faults)
+			put(out, size, &used, "mogbus_device_faults_total{unit=\"%u\",kind=\"custom\"} %llu\n",
+			    obs->devices[i]->unit_id, (unsigned long long)m->device[i].custom_faults);
 	}
 	put(out, size, &used, "# HELP mogbus_device_comm_errors_total Bus communication errors seen by a "
 			      "device (FC 08 0x000C, 16-bit, wraps).\n"

@@ -317,6 +317,7 @@ struct mogbus_device_t
 	u64		now_ms;			/**< last device_tick, or start_ms before the first tick */
 	fault_set_t	faults;
 	fault_runtime_t	fault_runtime;
+	fault_custom_set_t custom_faults;	/**< user-defined faults, base set only */
 	arena_t*	arena;			/**< backing arena for dynamic config storage */
 	u32		point_count;
 	point_t*	points;			/**< DEVICE_MAX_POINTS entries */
@@ -357,6 +358,17 @@ struct mogbus_device_t
  * Returns NULL if the arena is out of memory.
  */
 device_t*	device_new(arena_t* arena, u64 start_ms);
+
+/**
+ * @brief Installs a custom fault on the device (replaces the one of the same name, appends
+ *        otherwise) and resolves a point target to the point's width.
+ * @return false if the fault is invalid (see fault_custom_check()), the point target does not
+ *         start a configured point, or the table is full.
+ */
+bool		device_install_custom_fault(device_t* dev, const fault_custom_t* fault);
+
+/** @brief Removes a custom fault by name; false if the device has none of that name. */
+bool		device_remove_custom_fault(device_t* dev, const char* name);
 
 /**
  * @brief Assigns the device to the server named `id`.

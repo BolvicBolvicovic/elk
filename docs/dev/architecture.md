@@ -33,11 +33,21 @@
    `net/ascii_server` (ASCII hex/LRC-framed byte stream), `net/ascii_tcp_server` (the same ASCII
    framing over TCP), `net/rtu_tcp_server` (RTU CRC-framed over TCP), `net/udp_server` (one MBAP ADU per UDP datagram), `net/ascii_udp_server` (one ASCII frame per UDP datagram), or `net/rtu_udp_server` (one RTU frame per UDP datagram) finds the device by
    unit/address and calls `modbus_handle_pdu`.
+2a. Before that, `modbus_handle_request` runs the device's custom faults (`fault_custom_run()`): each
+   one that matches the request (function codes, address filter, device or point target) rolls its
+   trigger (percent, `every`/`fire` or schedule) and its handler (`fault_custom_fn`, an internal
+   callback with a `void* user`) is called with `fired` true or false, in install order, before the
+   access hook and point actions, so it can change what the request then reads. Broadcasts (NULL
+   rng), listen-only devices and gateway devices (forwarded, not processed locally) never decide
+   them. They roll before the built-in kinds, and a device without custom faults draws exactly the
+   same random numbers as before. A failed handler is only logged at debug level; the request is
+   served anyway. The set lives in `device_t.custom_faults` (base set only, never in machine
+   overlays) with trigger progress in `fault_runtime_t.custom`.
 3. The handler calls `device_tick` (ramps compute their value for "now" and write it into the
    tables), then reads or writes the tables. A function code with no built-in handler goes to
    `custom_respond` when the device defines it with `(function-code ...)` (`device_custom_fc_t`:
    cases matched by prefix on the request data), otherwise to exception 01.
-4. `fault_decide_at` evaluates every effective fault kind (a percent roll or a schedule step) and the
+4. After processing, `fault_decide_at` evaluates every effective fault kind (a percent roll or a schedule step) and the
    transport applies the combined decision (drop, delay, exception, pdu/register/checksum corrupt,
    or disconnect on TCP-like transports). Effective faults are device faults with overlays from the
    machines' active states; the earliest declared machine wins for each kind. A fired
