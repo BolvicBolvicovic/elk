@@ -370,7 +370,7 @@ else
 tests-c: $(TESTS) $(PROGRAMS) lib-check
 endif
 ifeq ($(WITH_CONFIG),1)
-	./tools/check_toolchain.sh
+	MAKE='$(MAKE)' ./tools/check_toolchain.sh
 endif
 	RUN_TESTS_SUITES='$(SUITES)' ./tools/run_tests.sh ./$(TESTS)
 endif
