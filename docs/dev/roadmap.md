@@ -16,18 +16,6 @@ outstanding work is listed here. When an item is done, document it there and rem
   - Native COM tests on `windows-latest`: install a com0com pair and run `tests/serial_pair.c` with
     `MOGBUS_TEST_SERIAL_PAIR=COMx,COMy` (today COM ports are tested only under Wine, through a PTY pair).
 
-## Fault injection
-
-- Custom user-defined faults: a fault kind whose trigger and effect the user defines (for example
-  "answer with stale values", "swap two registers", "reply to every third request only"), declared
-  in config next to the built-in kinds of [Faults](../user/config/faults/index.md) (`delay`, `drop`,
-  `exception`, `corrupt`, `disconnect`, `restart`, `sensor-disconnect`) and buildable from C and
-  Python (toolbox parity: a `mogbus_fault_t` kind plus its Python counterpart). It must keep the
-  fault rules: shared `fault_set_install()`/`fault_check()` path, works with `percent` and
-  `schedule`, settable at runtime (C, Python, HTTP control API), never changes request processing
-  and never allocates on the request path. Why: the built-in kinds cover the communication layer,
-  but plant-specific misbehaviour today needs a machine or an action per point.
-
 ## Platforms and integration (gaps compared with libmodbus)
 
 - macOS and the BSDs. Why: libmodbus builds there natively. Needs a vlib arena backend check and

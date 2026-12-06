@@ -471,6 +471,38 @@ list_faults(const device_t* dev, char* out, u32 cap)
 		put(out, cap, &used, "}");
 		first = false;
 	}
+	put(out, cap, &used, "],\"custom\":[");
+	for (u32 i = 0; i < dev->custom_faults.count; i++)
+	{
+		const fault_custom_t* c = &dev->custom_faults.faults[i];
+
+		/* Names only hold [A-Za-z0-9_-]: no JSON escaping needed. */
+		put(out, cap, &used, "%s{\"name\":\"%s\",\"target\":{\"kind\":\"%s\"", i ? "," : "", c->name,
+		    fault_target_kind_name(c->target.kind));
+		if (c->target.kind == FAULT_TARGET_POINT)
+			put(out, cap, &used, ",\"space\":\"%s\",\"address\":%u",
+			    space_name((space_kind_t)c->target.space), c->target.address);
+		if (c->every != 0)
+			put(out, cap, &used, "},\"trigger\":\"every\",\"every\":%u,\"fire\":%u", c->every, c->fire);
+		else if (c->schedule_count != 0)
+		{
+			put(out, cap, &used, "},\"trigger\":\"schedule\",\"schedule\":[");
+			for (u32 st = 0; st < c->schedule_count; st++)
+				put(out, cap, &used, "%s{\"after_ms\":%u,\"count\":%u}", st ? "," : "",
+				    c->schedule[st].after_ms, c->schedule[st].count);
+			put(out, cap, &used, "]");
+		}
+		else
+			put(out, cap, &used, "},\"trigger\":\"percent\",\"percent\":%u", c->percent);
+		put(out, cap, &used, ",\"function_codes\":[");
+		for (u32 f = 0; f < c->fc_count; f++)
+			put(out, cap, &used, "%s%u", f ? "," : "", c->fcs[f]);
+		put(out, cap, &used, "]");
+		if (c->address_filter)
+			put(out, cap, &used, ",\"address_first\":%u,\"address_last\":%u", c->address_first,
+			    c->address_last);
+		put(out, cap, &used, "}");
+	}
 	put(out, cap, &used, "]}");
 	return used;
 }
@@ -685,6 +717,26 @@ net_control_handle(net_obs_t* obs, const char* method, const char* path, const c
 				return fail(out, cap, status, 405, "method not allowed");
 			used = list_faults(dev, out, cap);
 			return used < cap ? used : fail(out, cap, status, 500, "response too large");
+		}
+		if (nseg >= 4 &&
+		    seg_len[3] == 6 &&
+		    memcmp(seg[3], "custom", 6) == 0)
+		{
+			char name[FAULT_CUSTOM_NAME_MAX];
+
+			/* A handler cannot be sent over HTTP: custom faults come from the config or the library. */
+			if (!del ||
+			    nseg != 5)
+				return fail(out, cap, status, 405,
+					    "custom faults can only be listed and cleared over HTTP; set them in the config or the library");
+			if (seg_len[4] >= sizeof(name))
+				return fail(out, cap, status, 404, "fault is not set");
+			memcpy(name, seg[4], seg_len[4]);
+			name[seg_len[4]] = '\0';
+			if (!device_remove_custom_fault(dev, name))
+				return fail(out, cap, status, 404, "fault is not set");
+			LOG_INFO("control: device %u custom fault %s cleared", dev->unit_id, name);
+			return done(out, cap, status);
 		}
 		if (nseg != 4)
 			return fail(out, cap, status, 404, "unknown path");

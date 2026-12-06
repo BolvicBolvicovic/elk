@@ -1,11 +1,12 @@
 # Clear a fault
 
-Removes the fault of one kind from a device.
+Removes the fault of one kind, or one custom fault by name, from a device.
 
 ## Syntax
 
 ```text
 DELETE /api/devices/{unit}/faults/{kind}
+DELETE /api/devices/{unit}/faults/custom/{name}
 ```
 
 ## Valid in
@@ -16,12 +17,17 @@ DELETE /api/devices/{unit}/faults/{kind}
 
 - Removes a fault set over the API or configured in the file.
 - Answers 404 when no fault of that kind is set.
+- `custom/{name}` removes the [custom fault](../../config/faults/custom.md) of that name, whether it came from
+  the config or the library, and answers 404 `fault is not set` when the device has none of that name.
+  Its trigger progress goes with it. Custom faults cannot be created or changed over HTTP, because
+  a handler cannot be sent: `PUT` or `POST` on `faults/custom` answers 405.
 
 ## Errors
 
 | Status | When |
 |---|---|
 | 404 | the unit or kind does not exist, or the fault is not set |
+| 405 | a method other than `DELETE` on `faults/custom`, or a `DELETE` without a name |
 
 ## Examples
 
@@ -35,6 +41,10 @@ curl -s -X DELETE http://127.0.0.1:9102/api/devices/1/faults/delay
 
 ```json
 {"error":"fault is not set"}
+```
+
+```bash
+curl -s -X DELETE http://127.0.0.1:9102/api/devices/1/faults/custom/decouple
 ```
 
 ## See also

@@ -64,6 +64,8 @@ a custom fault: the body does not run for them.
 A fired custom fault is counted in `mogbus_device_faults_total{kind="custom"}`. From C and Python, the
 same faults are built with a handler of your own code; see [custom faults in C](../../library/library-device.md#custom-faults)
 and [in Python](../../python/python-device.md#custom-faults).
+With `(control on)`, the [HTTP control API](../../observability/api/api-list-faults.md) lists them and
+[clears one by name](../../observability/api/api-clear-fault.md); it cannot create them.
 
 ## Errors
 
