@@ -8,6 +8,7 @@
 #include "modbus/ascii.h"
 #include "net/net_common.h"
 #include "net/net_udp.h"
+#include "net/net_udp_dgram.h"
 #include "os/os_console.h"
 #include "util/rng.h"
 #include "vlib/c_types.h"
@@ -42,8 +43,9 @@ struct ascii_udp_server_options_t
 struct ascii_udp_server_t
 {
 	ascii_udp_server_options_t	options;
-	net_udp_t		udp;
+	net_dgram_t		dgram;
 	net_forward_table_t	forwards;
+	u8			out[MODBUS_ASCII_MAX_FRAME];	/**< the reply the medium sends next */
 	rng_t			rng;
 	os_stop_flag_t	stop;
 };

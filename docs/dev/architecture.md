@@ -87,7 +87,7 @@ vlib/           git submodule: the vlib toolchain (arena allocator, test framewo
 | `src/util` | `rng`, `log`, `arena_impl` | reproducible dice, logging (stderr by default, or a host sink via `log_set_sink`; level via `log_set_level`) |
 | `src/device` | `device`, `machine`, `action`, `expr`, `behaviour`, `encode`, `fault`, `remote.h` | the device model and compiled machine runtime; knows nothing about Modbus framing, TCP or Scheme. `remote.h` is the only thing it knows about remotes: `remote_ops_t`, four callbacks (`write`, `read`, `ok`, `age_ms`) that point actions and machines call through `device_t.remote_ops`, and `remote_dest_t`, where a reply goes (a point or a stable `val_t*` of an action or machine variable). It includes no client |
 | `src/modbus` | `mbap`, `pdu`, `rtu`, `ascii`, `bytes.h` | TCP MBAP, RTU CRC/frame codec, ASCII hex/LRC codec and delimiter scan, function codes, exceptions; knows nothing about sockets or Scheme |
-| `src/net` | `tcp_server`, `net_tls`/`net_tls_stub`, `net_tcp_pool`, `net_tcp_stream`/`net_proto`, `rtu_server`, `ascii_server`, `ascii_tcp_server`, `rtu_tcp_server`, `udp_server`, `ascii_udp_server`, `rtu_udp_server`, `net_udp`, `rtu_framer`, `net_common` | TCP sockets, optional TLS for MBAP/TCP (OpenSSL wrapper or no-TLS stub), shared TCP accept/idle/wait-table connection pool, RTU byte stream, ASCII byte stream, ASCII-over-TCP, RTU-over-TCP, shared RTU rx/framing, `poll` loops, delayed sending, shared dispatch/helpers |
+| `src/net` | `tcp_server`, `net_tls`/`net_tls_stub`, `net_tcp_pool`, `net_tcp_stream`/`net_udp_dgram`/`net_proto`, `rtu_server`, `ascii_server`, `ascii_tcp_server`, `rtu_tcp_server`, `udp_server`, `ascii_udp_server`, `rtu_udp_server`, `net_udp`, `rtu_framer`, `net_common` | TCP sockets, optional TLS for MBAP/TCP (OpenSSL wrapper or no-TLS stub), shared TCP accept/idle/wait-table connection pool, RTU byte stream, ASCII byte stream, ASCII-over-TCP, RTU-over-TCP, shared RTU rx/framing, `poll` loops, delayed sending, shared dispatch/helpers |
 | `src/webui` | `webui`, `index.html`, `style.css`, `logo.html`, `js/*.js` | the web page served on `/` of the HTTP endpoint (a vanilla-JS client of `/api/`): the markup in `index.html`, the stylesheet and one file per JavaScript module, merged and minified by `tools/webui_bundle.sh` and turned into a C array by a Makefile rule (`sh`, `awk` and `od`, no other tools) in the gitignored `page_data.h` (see [Web UI sources](webui.md)); knows nothing of the other modules |
 | `src/config` | `form`, `config_device`, `config_machine`, `config_fault`, `config` | s7 reading, option checking, error messages |
 | `src/server` | `server` (with the transport enum `elk_mode_t` and the limits and option defaults), `server_config` | transport-independent facade: `server_options_t`/`server_t` (`init/step/stop/close/serve/run`), PTY/serial open and baud auto-detect, TLS validation (`server_check_tls`); `server_config` is the only file that reads `config_t` |
@@ -326,8 +326,17 @@ bytes, deadline) with `net_udp_flush_due` and `net_udp_poll_timeout`, so the `de
 and nothing is allocated; a full table drops the new response with a WARN. It carries no framing, so
 the RTU and ASCII servers over UDP reuse it unchanged (`NET_UDP_MAX_DATAGRAM` is the medium's own size limit, checked against each framing's largest frame). It includes no `modbus/` or `net_common.h` header; the gateway forward slots of the three UDP servers live in `net_forward_table_t` (`net_common.h`), and the bind address helper `net_bind_addrs` in `net/net_bind`.
 
-`net/udp_server` is a single-threaded `poll()` loop on that one socket (timeout = earliest delayed
-response, at most 1 s) that reads up to 32 datagrams per step. One datagram is one complete MBAP ADU:
+The three UDP modes are protocol adapters on the generic datagram medium `net/net_udp_dgram` (on
+`net_udp`), the datagram counterpart of `net_tcp_stream`. The medium owns the single-threaded `poll()`
+wait (timeout = earliest delayed response or adapter deadline, at most 1 s), the read burst of up to 32
+datagrams per step, the delayed-send flush and the sending of replies, and knows no protocol. The adapter
+is a const `net_dgram_proto_t` (`net/net_proto.h`, no `modbus/` include): `datagram` (one datagram from a
+peer in, at most one reply out as bytes plus due time, the buffer owned by the adapter), `deadline` and
+`tick` (a finished gateway forward produces a reply later; `tick` is called until it returns false before
+and after every wait) and `max_datagram` (larger datagrams are dropped and counted as rejected). The
+gateway forward table (`net_forward_table_t`) is adapter state.
+
+`net/udp_server` is the MBAP adapter. One datagram is one complete MBAP ADU:
 the protocol id must be 0 and the MBAP length must match the datagram size exactly, otherwise the
 datagram is ignored (there is no stream to resynchronize or close). Unit routing, the unknown-unit
 exception `0B`, PDU handling and fault decisions go through `net_mbap_respond`, shared with
@@ -335,7 +344,7 @@ exception `0B`, PDU handling and fault decisions go through `net_mbap_respond`, 
 disconnect fault. Selected by `(server (mode udp))`; UDP gives no delivery guarantee and the simulator
 never retransmits.
 
-`net/ascii_udp_server` has the same loop and reply path but frames with `src/modbus/ascii.c`: a datagram
+`net/ascii_udp_server` is the ASCII adapter on the same medium and frames with `src/modbus/ascii.c`: a datagram
 is accepted only when `modbus_ascii_scan` reports one complete frame spanning the whole datagram and
 `modbus_ascii_decode` accepts it, so there is no buffer, resync or partial-frame timeout. Every other
 non-empty datagram up to `NET_UDP_MAX_DATAGRAM` counts one FC08 `0x000C` error on every device (as in
