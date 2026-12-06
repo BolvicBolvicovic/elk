@@ -11,6 +11,7 @@
 #ifndef NET_PROTO_H
 #define NET_PROTO_H
 
+#include "net/net_close.h"
 #include "vlib/c_types.h"
 #include <stdbool.h>
 
@@ -36,7 +37,7 @@ struct net_reply_t
  * `actx` is the adapter's server context (options, device list, rng), `conn` the connection:
  * the adapter's own connection struct starts with a net_stream_conn_t, so the adapter reaches
  * its per-connection state by a cast and the peer text through the medium's part. All
- * callbacks are mandatory and run inside the server step. The adapter never closes a
+ * callbacks but close_reason are mandatory and run inside the server step. The adapter never closes a
  * connection itself: it asks (close_requested) and the medium closes.
  */
 struct net_proto_t
@@ -49,7 +50,10 @@ struct net_proto_t
 	/** @brief The connection is going away: cancel what is upstream and reset the state. */
 	void	(*close)(void* actx, net_stream_conn_t* conn);
 
-	/** @brief Most bytes feed() can take now (never 0); the medium reads at most that many. */
+	/**
+	 * @brief Most bytes feed() can take now; the medium reads at most that many. 0 means the
+	 *        receive buffer is full and cannot drain: the medium closes the connection.
+	 */
 	u32	(*rx_room)(void* actx, net_stream_conn_t* conn);
 
 	/** @brief Bytes arrived (n <= rx_room()); the adapter keeps its own receive buffer. */
@@ -79,6 +83,9 @@ struct net_proto_t
 
 	/** @brief A handled request asked to drop the connection (disconnect fault). */
 	bool	(*close_requested)(void* actx, net_stream_conn_t* conn);
+
+	/** @brief Optional: why a requested close happens (a bad frame header, ...); NULL = disconnect fault. */
+	net_close_reason_t	(*close_reason)(void* actx, net_stream_conn_t* conn);
 };
 
 /** @brief View of the reply an adapter produced for one datagram (the bytes stay in the adapter). */

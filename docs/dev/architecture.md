@@ -312,9 +312,20 @@ no `modbus/` include): `open/close` per connection, `rx_room/feed/eof` for incom
 `deadline/tick` for timers (the RTU inter-frame gap, a finished gateway forward) driven by the
 medium's clock and wait, `busy` (a reply is queued or a request is upstream: nothing new is read,
 no idle close), `reply/reply_sent` (the adapter keeps the reply buffer, the medium writes it when
-due) and `close_requested` (disconnect fault). The adapter's connection struct starts with a
-`net_stream_conn_t`; `rtu_tcp_server_t` composes the medium with the RTU adapter in
-`rtu_tcp_server.c`. The other TCP modes still run their own loops until they are ported.
+due) and `close_requested` with an optional `close_reason` (disconnect fault, bad header). The
+adapter's connection struct starts with a `net_stream_conn_t`; `rtu_tcp_server_t` composes the
+medium with the RTU adapter in `rtu_tcp_server.c`. The `tcp` mode is the MBAP adapter on the same
+medium (`tcp_server.c`: rx buffer, header check, `net_mbap_respond`, gateway forward finish, delay
+due time).
+
+TLS is a medium feature: `net_stream_set_tls()` hands the medium a `net_tls_ctx_t` and the
+handshake timeout, each accepted connection then gets a session (`net_stream_conn_t.tls`), and the
+medium alone drives the handshake, the handshake deadline, the poll interest from want-read and
+want-write, and reads and writes through the session (`conn_recv`/`conn_send` are the only places
+that choose TLS or plain). Plaintext OpenSSL already decrypted (`SSL_pending`) is read without
+waiting for the socket, but only while the adapter is not `busy`, so a delayed reply or an upstream
+request is never overtaken. The stub build keeps working: no session is ever created. The other
+TCP modes still run their own loops until they are ported.
 
 ### UDP (`net/udp_server.c`, `net/net_udp.c`)
 
