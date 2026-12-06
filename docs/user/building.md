@@ -90,6 +90,14 @@ make uninstall PREFIX=/usr/local             # removes the same files
 
 The shared library's soname is plain `libmogbus.so`: while the library is pre-1.0 there is no versioned soname, so rebuild a program after upgrading, as for a static library. The `.pc` file of the [release tarball](../dev/release.md) is relative to its own location, so `PKG_CONFIG_PATH=<unpacked tarball>/lib/pkgconfig` works wherever it was unpacked. `make install` is for Linux (`PLATFORM=posix`).
 
+## macOS
+
+`make` builds `./mogbus` with Apple clang, on Intel and Apple Silicon. The Apple linker needs no hardening
+flags (PIE, relro and bind-now are its defaults), and archives get deterministic timestamps through
+`ZERO_AR_DATE=1`. For TLS install OpenSSL and pkg-config with Homebrew and point pkg-config at it
+(`PKG_CONFIG_PATH=$(brew --prefix openssl@3)/lib/pkgconfig`). Not ported yet: the C test suite (its test runner,
+vlib, registers tests in ELF sections), the shared library (`.dylib`), `make install` and the Python package.
+
 ## Libraries, Python, Windows
 
 - `make lib` builds the static and shared libraries; see [Embedding mogbus in C](library/library-start.md).

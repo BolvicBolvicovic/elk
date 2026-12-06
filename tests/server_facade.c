@@ -164,7 +164,7 @@ TEST(ServerFacadeOpensPtyAndReportsSlaveName)
 	ASSERT_EQ(server_init(s, &o), MOGBUS_OK);
 	DEFER(facade_close, s);
 	name = server_pty_name(s);
-	ASSERT_EQ(name != NULL && strncmp(name, "/dev/pts/", 9) == 0);
+	ASSERT_EQ(name != NULL && (strncmp(name, "/dev/pts/", 9) == 0 || strncmp(name, "/dev/tty", 8) == 0));
 	ASSERT_EQ(access(name, F_OK), 0);
 	ASSERT_EQ(server_step(s, 0), MOGBUS_STEP_CONTINUE);
 	server_close(s);

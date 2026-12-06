@@ -1591,12 +1591,18 @@ TEST(NetAcceptEmfileBackoffDoesNotBusyLoop)
 			break;
 		}
 
+#if defined(__linux__)	/* CPU time is read from /proc */
 	ASSERT(proc_utime_ticks(g_server.pid, &utime0));
 	usleep(300000);
 	ASSERT(proc_utime_ticks(g_server.pid, &utime1));
 	/* 300ms window: a real busy loop burns far more than a few ticks.
 	 * Allow generous headroom for slow CI/schedulers. */
 	ASSERT(utime1 - utime0 < 150);
+#else
+	(void)utime0;
+	(void)utime1;
+	usleep(300000);
+#endif
 	ASSERT(ts_file_contains(g_server.stderr_path, "accept failed"));
 
 	/* Release pressure and verify the server recovers after backoff. */

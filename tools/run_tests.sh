@@ -101,6 +101,15 @@ FAKE
 	printf 'run_tests.sh self-test: ok\n'
 }
 
+# Milliseconds since the epoch; date has no %N on macOS/BSD, where whole seconds are used.
+now_ms() {
+	t=$(date +%s%N)
+	case "$t" in
+	*N*) printf '%s\n' "$(( $(date +%s) * 1000 ))" ;;
+	*) printf '%s\n' "$(( t / 1000000 ))" ;;
+	esac
+}
+
 # One queue line "seq<TAB>suite-index<TAB>test", run by an xargs worker.
 run_one() {
 	tab=$(printf '\t')
@@ -110,12 +119,12 @@ EOF_LINE
 	tmp=$RUN_TESTS_TMP
 	suite=$(sed -n "${sidx}p" "$tmp/suites")
 	out=$tmp/out.$seq
-	start=$(date +%s%N)
+	start=$(now_ms)
 	# shellcheck disable=SC2086
 	"$RUN_TESTS_TIMEOUT_CMD" $RUN_TESTS_KILL_FLAG "$RUN_TESTS_TIMEOUT" \
 		${RUN_TESTS_WRAPPER:-} "$RUN_TESTS_BIN" -s "$suite" -t "$test" >"$out" 2>&1
 	rc=$?
-	printf '%s\t%s\t%s\n' "$(( ($(date +%s%N) - start) / 1000000 ))" "$suite" "$test" >"$tmp/time.$seq"
+	printf '%s\t%s\t%s\n' "$(( $(now_ms) - start ))" "$suite" "$test" >"$tmp/time.$seq"
 	if [ "$rc" -ne 0 ]; then
 		{
 			if [ "$rc" -eq 124 ]; then
@@ -147,9 +156,14 @@ case "${1:-}" in
 esac
 
 bin=${1:-./mogbus-tests}
-timeout_cmd=${TEST_TIMEOUT_CMD:-timeout}
+# macOS has no timeout; coreutils (brew) installs it as gtimeout.
+timeout_cmd=${TEST_TIMEOUT_CMD:-}
+if [ -z "$timeout_cmd" ]; then
+	timeout_cmd=timeout
+	command -v timeout >/dev/null 2>&1 || ! command -v gtimeout >/dev/null 2>&1 || timeout_cmd=gtimeout
+fi
 test_timeout=${TEST_TIMEOUT:-120s}
-jobs=${RUN_TESTS_JOBS:-$(nproc 2>/dev/null || echo 4)}
+jobs=${RUN_TESTS_JOBS:-$(nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 4)}
 case "$jobs" in
 ''|*[!0-9]*) printf 'run_tests.sh: invalid RUN_TESTS_JOBS: %s\n' "$jobs" >&2; exit 1 ;;
 esac
@@ -269,10 +283,10 @@ fi
 
 # xargs -P hands queue lines to free workers; each line runs one test via
 # --run-one, which writes result.SEQ only on failure.
-cut -f2- "$tmp/queue" |
+cut -f2- "$tmp/queue" | tr '\n' '\0' |
 	RUN_TESTS_TMP=$tmp RUN_TESTS_BIN=$bin RUN_TESTS_TIMEOUT_CMD=$timeout_cmd \
 	RUN_TESTS_TIMEOUT=$test_timeout RUN_TESTS_KILL_FLAG=$timeout_kill_flag \
-	xargs -d '\n' -n 1 -P "$jobs" "$0" --run-one &
+	xargs -0 -n 1 -P "$jobs" "$0" --run-one &
 worker_pids=$!
 if ! wait "$worker_pids"; then
 	worker_pids=''

@@ -221,6 +221,46 @@ jobs:
       - name: WebAssembly build and tests
         run: make -j"$(nproc)" wasm wasm-test
 
+  # macOS (Intel and Apple Silicon): the binary, its profiles and a live server probe. The C tests do not
+  # build yet: vlib's test runner registers tests in ELF sections and uses x86-only code (a change for
+  # vlib upstream). The shared library, install and Python are not ported yet either. Apple clang, TLS
+  # through Homebrew OpenSSL.
+  macos:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, macos-15-intel]
+    name: macos (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          submodules: true
+
+      - name: Install OpenSSL and pkgconf
+        run: brew install openssl@3 pkgconf
+
+      - name: Build mogbus
+        run: |
+          export PKG_CONFIG_PATH="$(brew --prefix openssl@3)/lib/pkgconfig"
+          make -j3 WITH_TLS=1 all
+
+      - name: Profiles pass --check
+        run: for p in profiles/*.scm; do ./mogbus --check "$p"; done
+
+      # Starts the simulator on its default port and probes it over TCP (non-blocking accept,
+      # SO_NOSIGPIPE, poll).
+      - name: Serve and probe
+        run: |
+          ./mogbus profiles/minimal.scm &
+          pid=$!
+          sleep 2
+          ./mogbus --health profiles/minimal.scm
+          kill $pid
+
   windows-native:
     needs: changes
     if: needs.changes.outputs.code == 'true'

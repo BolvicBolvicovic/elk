@@ -12,7 +12,21 @@
 #include <stdio.h>
 #include <string.h>
 #include <sys/socket.h>
+#include <fcntl.h>
 #include <unistd.h>
+
+#if !defined(SOCK_NONBLOCK) || !defined(SOCK_CLOEXEC) || !defined(MSG_NOSIGNAL)
+#define OS_SOCK_FCNTL 1
+#endif
+#ifndef SOCK_NONBLOCK
+#define SOCK_NONBLOCK 0
+#endif
+#ifndef SOCK_CLOEXEC
+#define SOCK_CLOEXEC 0
+#endif
+#ifndef MSG_NOSIGNAL
+#define MSG_NOSIGNAL 0
+#endif
 
 _Static_assert(sizeof(((os_addr_t*)0)->raw) >= sizeof(struct sockaddr_storage),
 	       "os_addr_t too small");
@@ -21,6 +35,35 @@ static inline int
 family_of(const os_addr_t* addr)
 {
 	return ((const struct sockaddr*)addr->raw)->sa_family;
+}
+
+/* Where SOCK_NONBLOCK/SOCK_CLOEXEC/MSG_NOSIGNAL are missing (macOS), set the same state with fcntl and SO_NOSIGPIPE. */
+static inline int
+prepare_socket(int s)
+{
+	if (s < 0)
+		return s;
+#ifdef OS_SOCK_FCNTL
+	int	flags = fcntl(s, F_GETFL, 0);
+	int	yes   = 1;
+
+	if (flags < 0 ||
+	    fcntl(s, F_SETFL, flags | O_NONBLOCK) < 0 ||
+	    fcntl(s, F_SETFD, FD_CLOEXEC) < 0)
+	{
+		int saved = errno;
+
+		close(s);
+		errno = saved;
+		return -1;
+	}
+#ifdef SO_NOSIGPIPE
+	setsockopt(s, SOL_SOCKET, SO_NOSIGPIPE, &yes, sizeof(yes));
+#else
+	(void)yes;
+#endif
+#endif
+	return s;
 }
 
 bool
@@ -133,7 +176,7 @@ fail_close(int s)
 os_socket_t
 os_tcp_listen(const os_addr_t* addr, int backlog)
 {
-	int s   = socket(family_of(addr), SOCK_STREAM | SOCK_NONBLOCK | SOCK_CLOEXEC, 0);
+	int s   = prepare_socket(socket(family_of(addr), SOCK_STREAM | SOCK_NONBLOCK | SOCK_CLOEXEC, 0));
 	int yes = 1;
 
 	if (s < 0)
@@ -151,8 +194,12 @@ os_socket_t
 os_tcp_accept(os_socket_t listener, os_addr_t* peer)
 {
 	socklen_t	len = sizeof(peer->raw);
+#ifdef OS_SOCK_FCNTL
+	int		s   = prepare_socket(accept(listener, (struct sockaddr*)peer->raw, &len));
+#else
 	int		s   = accept4(listener, (struct sockaddr*)peer->raw, &len,
 				      SOCK_NONBLOCK | SOCK_CLOEXEC);
+#endif
 
 	peer->len = len;
 	return s < 0 ? OS_SOCKET_INVALID : s;
@@ -169,7 +216,7 @@ os_tcp_nodelay(os_socket_t s)
 os_socket_t
 os_udp_bind(const os_addr_t* addr)
 {
-	int s   = socket(family_of(addr), SOCK_DGRAM | SOCK_NONBLOCK | SOCK_CLOEXEC, 0);
+	int s   = prepare_socket(socket(family_of(addr), SOCK_DGRAM | SOCK_NONBLOCK | SOCK_CLOEXEC, 0));
 	int yes = 1;
 
 	if (s < 0)
@@ -184,8 +231,8 @@ os_udp_bind(const os_addr_t* addr)
 os_socket_t
 os_socket_open(const os_addr_t* addr, bool datagram)
 {
-	int s = socket(family_of(addr),
-		       (datagram ? SOCK_DGRAM : SOCK_STREAM) | SOCK_NONBLOCK | SOCK_CLOEXEC, 0);
+	int s = prepare_socket(socket(family_of(addr),
+		       (datagram ? SOCK_DGRAM : SOCK_STREAM) | SOCK_NONBLOCK | SOCK_CLOEXEC, 0));
 
 	return s < 0 ? OS_SOCKET_INVALID : s;
 }

@@ -8,6 +8,7 @@ endif
 # OS layer: src/os/os_*_<PLATFORM>.c are the only per-platform sources. PLATFORM=win32 cross-compiles
 # a native Windows build with MinGW-w64 (CROSS is the toolchain prefix); see docs/user/windows/windows-route.md.
 PLATFORM    ?= posix
+HOST_OS     := $(shell uname -s)
 PYTHON      ?= python3
 ifeq ($(PLATFORM),posix)
 EXE         =
@@ -95,7 +96,13 @@ PIC_FLAGS   = -DMOGBUS_BUILD -D__USE_MINGW_ANSI_STDIO=1 -Wno-format -Wno-format-
 else
 PIC_FLAGS   = -fPIC
 endif
-CFLAGS      ?= -std=gnu11 $(OPT_FLAGS) -Werror -Wextra -Wall -Wformat=2 -Wshadow $(FORTIFY_FLAGS) -fstack-protector-strong $(PIC_FLAGS) -fvisibility=hidden
+# macOS's <sys/cdefs.h> already defines __counted_by, which vlib/macros.h (not ours to change) defines
+# again differently; the later one wins, which is what vlib's own users expect. The prelude supplies
+# MAP_HUGETLB, which vlib/arena.h uses and macOS lacks.
+ifeq ($(HOST_OS),Darwin)
+HOST_CFLAGS = -Wno-macro-redefined -include tools/compat/darwin_prelude.h
+endif
+CFLAGS      ?= -std=gnu11 $(OPT_FLAGS) -Werror -Wextra -Wall -Wformat=2 -Wshadow $(FORTIFY_FLAGS) -fstack-protector-strong $(PIC_FLAGS) -fvisibility=hidden $(HOST_CFLAGS)
 # -fPIC (not -fPIE) so the same objects serve the executables, libmogbus.a and
 # libmogbus.so; PIC code is valid in a PIE and costs next to nothing on x86-64.
 # -fvisibility=hidden leaves only the MOGBUS_API symbols exported from the .so.
@@ -104,6 +111,9 @@ CFLAGS      ?= -std=gnu11 $(OPT_FLAGS) -Werror -Wextra -Wall -Wformat=2 -Wshadow
 ifeq ($(PLATFORM),win32)
 # ASLR (dynamicbase, high-entropy-va) and DEP (nxcompat); static so the .exe needs no MinGW DLLs; no PE timestamp, so builds are reproducible.
 HARDEN_LDFLAGS = -static -Wl,--dynamicbase,--nxcompat,--high-entropy-va,--no-insert-timestamp
+else ifeq ($(HOST_OS),Darwin)
+# Apple clang links PIE executables by default (-pie is flagged unused) and has no -z relro/now (on by default).
+HARDEN_LDFLAGS =
 else
 HARDEN_LDFLAGS = -pie -Wl,-z,relro,-z,now
 endif
@@ -168,6 +178,8 @@ TLS_CFLAGS  = -DWITH_TLS=$(WITH_TLS) -DWITH_CONFIG=$(WITH_CONFIG)
 LIBS        = -lm
 ifeq ($(PLATFORM),win32)
 LIBS        += -lws2_32
+else ifneq ($(filter FreeBSD DragonFly OpenBSD NetBSD,$(HOST_OS)),)
+LIBS        += -lutil
 endif
 ifeq ($(WITH_TLS),1)
 OPENSSL_CFLAGS := $(shell $(PKG_CONFIG) --cflags openssl)
@@ -351,17 +363,29 @@ tests-c: $(TESTS) $(PROGRAMS)
 lib-check:
 	@echo "lib-check: skipped for PLATFORM=win32 (nm -D export check is Linux-only)"
 else
+# The shared library (.so) is not ported to macOS yet, so there lib-check (and its install check) is left out.
+ifeq ($(HOST_OS),Darwin)
+tests-c: $(TESTS) $(PROGRAMS)
+else
 tests-c: $(TESTS) $(PROGRAMS) lib-check
+endif
 ifeq ($(WITH_CONFIG),1)
 	./tools/check_toolchain.sh
 endif
 	RUN_TESTS_SUITES='$(SUITES)' ./tools/run_tests.sh ./$(TESTS)
 endif
 
+# Apple's ar has no D flag; ZERO_AR_DATE=1 zeroes the member timestamps instead.
+ifeq ($(HOST_OS),Darwin)
+AR_DETERMINISTIC = ZERO_AR_DATE=1 $(AR) rcs
+else
+AR_DETERMINISTIC = $(AR) rcsD
+endif
+
 # ar only adds members, so start from scratch to drop objects of another build mode.
 $(LIB_VARIANT): $(BUILD_STAMP) $(LIB_OBJS)
 	$(RM) $@
-	$(AR) rcsD $@ $(filter-out $(BUILD_STAMP),$^)
+	$(AR_DETERMINISTIC) $@ $(filter-out $(BUILD_STAMP),$^)
 
 # The user-facing archive is the current variant (the same file in a prod build).
 ifneq ($(LIB_VARIANT),$(LIB_STATIC))
@@ -451,13 +475,15 @@ $(REV_STAMP): FORCE
 
 ifeq ($(PLATFORM),win32)
 TEST_INC    = -Itests/tests_utils/compat -include tests/tests_utils/test_os.h
+else ifeq ($(HOST_OS),Darwin)
+TEST_INC    = -include tests/tests_utils/test_os.h
 endif
 tests/%$(OBJEXT): tests/%.c
 	$(CC) $(CFLAGS) $(SAN_FLAGS) $(TLS_CFLAGS) $(DEPFLAGS) -Wno-unused-function $(INC) $(TEST_INC) -Ivlib -c $< -o $@
 
 # vtest.c relies on a newer gcc default for bool/true/false; force-include it so vlib stays untouched.
 vlib/vtest$(OBJEXT): vlib/vtest.c
-	$(CC) -std=gnu11 $(OPT_FLAGS) $(SAN_FLAGS) $(TLS_CFLAGS) -include stdbool.h -Wno-unused-function $(DEPFLAGS) -Ivlib -c $< -o $@
+	$(CC) -std=gnu11 $(OPT_FLAGS) $(HOST_CFLAGS) $(SAN_FLAGS) $(TLS_CFLAGS) -include stdbool.h -Wno-unused-function $(DEPFLAGS) -Ivlib -c $< -o $@
 
 %$(OBJEXT): %.c
 	$(CC) $(CFLAGS) $(REPRO_FLAGS) $(REV_FLAGS) $(SAN_FLAGS) $(TLS_CFLAGS) $(DEPFLAGS) $(INC) -c $< -o $@

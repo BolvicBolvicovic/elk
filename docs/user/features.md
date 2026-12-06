@@ -19,7 +19,7 @@ The features at a glance: protocols, data types, behaviours, faults, observabili
 
 Plain C (gnu11) with the [vlib](https://github.com/BolvicBolvicovic/vlib) toolchain. All memory comes
 from vlib arenas; the embedded s7 interpreter manages its own memory internally and is only alive
-while the config is read. Linux first (the OS calls live in `src/os`); on Windows run it in
+while the config is read. Linux first (the OS calls live in `src/os`); the binary also builds on macOS (the tests, library and Python are not ported yet; see [Build from source](building.md#macos)); on Windows run it in
 [Docker Desktop or WSL2](windows/windows-route.md), or try the experimental
 [native build](windows/windows-native.md) of the network modes and COM ports.
 
