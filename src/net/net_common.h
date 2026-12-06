@@ -12,6 +12,8 @@
 #include "vlib/c_types.h"
 #include <stdbool.h>
 #include "vlib/macros.h"
+#include "net/net_bind.h"
+#include "net/net_udp.h"
 #include "os/os_socket.h"
 
 typedef struct elk_device_t device_t;
@@ -20,6 +22,8 @@ typedef struct fault_decision_t fault_decision_t;
 typedef struct net_obs_t net_obs_t;
 typedef struct pending_response_t pending_response_t;
 typedef struct net_forward_t net_forward_t;
+typedef struct net_peer_forward_t net_peer_forward_t;
+typedef struct net_forward_table_t net_forward_table_t;
 
 /**
  * @brief Shared delayed-response slot for byte-stream servers.
@@ -52,6 +56,47 @@ struct net_forward_t
 	u8			unit;		/**< unit id of the request */
 	mbap_header_t		header;		/**< MBAP header of the request (MBAP transports) */
 };
+
+/** @brief Size of the forward table of a datagram server. */
+enum
+{
+	NET_FORWARD_TABLE_SIZE	= 8,	/**< gateway requests of a datagram server waiting for their remote at once */
+};
+
+/** @brief A gateway request waiting for its remote, and the datagram peer its reply goes to. */
+struct net_peer_forward_t
+{
+	net_forward_t	slot;
+	net_udp_peer_t	peer;
+};
+
+/** @brief The forward slots of a datagram server (no connection to own them), each with its peer. */
+struct net_forward_table_t
+{
+	net_peer_forward_t	entries[NET_FORWARD_TABLE_SIZE];
+};
+
+/**
+ * @brief Returns a free slot of the table for the request of `peer` (remembering the peer), or,
+ *        when all are in use, a busy one, which makes a gateway device answer 0x06 (see
+ *        net_handle_pdu()).
+ *
+ * A caller that passes the slot to the request handler and finds it not idle afterwards has
+ * started a forward; it is finished with net_forward_table_next_done() once DONE.
+ */
+net_forward_t*	net_forward_table_slot(net_forward_table_t* table, const net_udp_peer_t* peer);
+
+/**
+ * @brief Returns the next DONE forward at or after index *i (advancing *i past it) and its peer,
+ *        or NULL when none is left; the caller finishes it, which frees the slot.
+ */
+net_forward_t*	net_forward_table_next_done(net_forward_table_t* table, u32* i, const net_udp_peer_t** peer);
+
+/** @brief Abandons every waiting forward of the table (the server closes); idempotent. */
+void		net_forward_table_cancel(net_forward_table_t* table);
+
+/** @brief Sets *timeout_ms (a wait timeout) to 0 when a forward is DONE, so the server sends its reply now. */
+void		net_forward_table_poll_timeout(const net_forward_table_t* table, int* timeout_ms);
 
 /**
  * @brief Returns the device with the given unit id, else the any-unit device, else NULL.
@@ -104,21 +149,6 @@ void		pending_response_clear(pending_response_t* pending);
  *        server loop.
  */
 bool		net_handle_hangup(pending_response_t* pending);
-
-/** @brief Most addresses a bind host name is tried with. */
-enum
-{
-	NET_BIND_ADDR_MAX = 8,
-};
-
-/**
- * @brief Turns a bind address (an IPv4/IPv6 literal or a host name) plus port into the socket
- *        addresses to try, in order: a literal is itself, a name is resolved and its IPv4
- *        addresses come before its IPv6 ones.
- *
- * `out` holds NET_BIND_ADDR_MAX entries. Returns how many (0 after a WARN when the name does not resolve).
- */
-u32		net_bind_addrs(const char* bind_address, u16 port, bool datagram, os_addr_t* out);
 
 /**
  * @brief Handles one validated MBAP request (`request` = the PDU after the header) and writes

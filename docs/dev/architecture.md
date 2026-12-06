@@ -313,7 +313,7 @@ datagrams and datagrams longer than the caller's buffer are consumed and dropped
 the peer, `ip:port` peer text for logs, and a fixed 16-slot table of delayed responses (peer address,
 bytes, deadline) with `net_udp_flush_due` and `net_udp_poll_timeout`, so the `delay` fault never blocks
 and nothing is allocated; a full table drops the new response with a WARN. It carries no framing, so
-the RTU and ASCII servers over UDP reuse it unchanged (`NET_UDP_MAX_DATAGRAM` is the largest ASCII frame).
+the RTU and ASCII servers over UDP reuse it unchanged (`NET_UDP_MAX_DATAGRAM` is the medium's own size limit, checked against each framing's largest frame). It includes no `modbus/` or `net_common.h` header; the gateway forward slots of the three UDP servers live in `net_forward_table_t` (`net_common.h`), and the bind address helper `net_bind_addrs` in `net/net_bind`.
 
 `net/udp_server` is a single-threaded `poll()` loop on that one socket (timeout = earliest delayed
 response, at most 1 s) that reads up to 32 datagrams per step. One datagram is one complete MBAP ADU:

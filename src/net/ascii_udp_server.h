@@ -43,6 +43,7 @@ struct ascii_udp_server_t
 {
 	ascii_udp_server_options_t	options;
 	net_udp_t		udp;
+	net_forward_table_t	forwards;
 	rng_t			rng;
 	os_stop_flag_t	stop;
 };

@@ -15,6 +15,8 @@
 #include "vlib/macros.h"
 #include <string.h>
 
+_Static_assert(MODBUS_ASCII_MAX_FRAME <= NET_UDP_MAX_DATAGRAM, "a frame must fit a datagram");
+
 /** @brief Encodes a response PDU into a frame and sends it to `peer`, `decision` permitting. */
 static void
 send_reply(ascii_udp_server_t* server, const net_udp_peer_t* peer, u8 addr, const u8* resp, u32 resp_len,
@@ -78,7 +80,7 @@ handle_datagram(ascii_udp_server_t* server, const net_udp_peer_t* peer, u8* buf,
 		return;
 	}
 
-	slot     = net_udp_forward_slot(&server->udp, peer);
+	slot     = net_forward_table_slot(&server->forwards, peer);
 	free_slot = slot->fwd.state == REMOTE_FORWARD_IDLE;
 	resp_len = net_handle_pdu(server->options.obs, peer->text, dev, addr, &server->rng, now_ms, pdu, pdu_len,
 				  resp, &decision, slot);
@@ -97,7 +99,7 @@ forwards_done(ascii_udp_server_t* server)
 	u32			next   = 0;
 	u64			now_ms = os_now_ms();
 
-	while ((slot = net_udp_forward_next_done(&server->udp, &next, &peer)))
+	while ((slot = net_forward_table_next_done(&server->forwards, &next, &peer)))
 	{
 		fault_decision_t	decision = { 0 };
 		u8			resp[MODBUS_MAX_PDU];
@@ -121,6 +123,7 @@ ascii_udp_server_step(ascii_udp_server_t* server, s32 max_wait_ms)
 
 	net_udp_flush_due(&server->udp, now_ms);
 	net_udp_poll_timeout(&server->udp, now_ms, &timeout);
+	net_forward_table_poll_timeout(&server->forwards, &timeout);
 	if (max_wait_ms >= 0)
 		timeout = MIN(timeout, max_wait_ms);
 	if (net_poll(server->options.obs, &pfd, 1, timeout) < 0)
@@ -172,6 +175,7 @@ ascii_udp_server_close(ascii_udp_server_t* server)
 {
 	bool was_open = os_socket_valid(server->udp.fd);
 
+	net_forward_table_cancel(&server->forwards);
 	net_udp_close(&server->udp);
 	if (was_open)
 		LOG_INFO("stopped");

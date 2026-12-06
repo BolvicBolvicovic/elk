@@ -44,6 +44,7 @@ struct rtu_udp_server_t
 {
 	rtu_udp_server_options_t	options;
 	net_udp_t			udp;
+	net_forward_table_t		forwards;
 	rtu_framer_t			framer;	/**< scratch for the reply of one datagram */
 	rng_t				rng;
 	os_stop_flag_t		stop;
