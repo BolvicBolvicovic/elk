@@ -13,9 +13,12 @@
 
 void
 net_serial_init(net_serial_t* line, const net_proto_t* proto, void* actx, net_stream_conn_t* conn,
-		os_serial_t fd, const os_rs485_t* rs485, u32 baud, u32 char_bits, net_obs_t* obs)
+		os_serial_t fd, const os_rs485_t* rs485, u32 baud, u32 char_bits, u32 pace_char_us,
+		net_obs_t* obs)
 {
-	*line = (net_serial_t){ .proto = proto, .actx = actx, .conn = conn, .fd = fd, .obs = obs };
+	*line = (net_serial_t){
+		.proto = proto, .actx = actx, .conn = conn, .fd = fd, .obs = obs, .pace_char_us = pace_char_us,
+	};
 	conn->read_closed = false;
 	serial_rts_init(&line->rts, fd, rs485, baud, char_bits);
 	proto->open(actx, conn, os_now_ms());
@@ -26,6 +29,7 @@ net_serial_close(net_serial_t* line)
 {
 	serial_rts_abort(&line->rts);
 	line->tx_held = 0;
+	line->tx_start_us = 0;
 	line->proto->close(line->actx, line->conn);
 }
 
@@ -75,6 +79,7 @@ serial_write(net_serial_t* line)
 	bool			manual = serial_rts_on(&line->rts);
 	net_reply_t		reply;
 	u32			off;
+	u32			want;
 	s64			sent;
 
 	if (!proto->reply(line->actx, line->conn, &reply) ||
@@ -91,6 +96,7 @@ serial_write(net_serial_t* line)
 		{
 			proto->reply_sent(line->actx, line->conn, reply.len - reply.sent);
 			line->tx_held = 0;
+			line->tx_start_us = 0;
 			return true;
 		}
 		if (off >= reply.len ||
@@ -98,7 +104,22 @@ serial_write(net_serial_t* line)
 			return true;
 	}
 
-	sent = os_serial_write(line->fd, reply.buf + off, reply.len - off);
+	want = reply.len - off;
+	if (line->pace_char_us != 0)
+	{
+		/* Character j is on the wire from tx_start_us + j * t_char and complete one character
+		 * time later, so only the characters whose time has passed may go out. */
+		u64	now_us = os_now_us();
+		u64	allowed;
+
+		if (line->tx_start_us == 0)
+			line->tx_start_us = now_us;
+		allowed = (now_us - line->tx_start_us) / line->pace_char_us;
+		if (allowed <= off)
+			return true;
+		want = MIN(want, (u32)(allowed - off));
+	}
+	sent = os_serial_write(line->fd, reply.buf + off, want);
 	if (sent < 0)
 	{
 		if (os_retry())
@@ -106,6 +127,8 @@ serial_write(net_serial_t* line)
 		serial_rts_abort(&line->rts);
 		return false;
 	}
+	if (off + (u32)sent >= reply.len)
+		line->tx_start_us = 0;
 	if (!manual)
 	{
 		proto->reply_sent(line->actx, line->conn, (u32)sent);
@@ -124,6 +147,13 @@ serial_write(net_serial_t* line)
 	return true;
 }
 
+/* When the character after the ones already written is complete on the paced line. */
+static inline u64
+serial_pace_next_us(const net_serial_t* line, const net_reply_t* reply)
+{
+	return line->tx_start_us + (u64)(reply->sent + line->tx_held + 1) * line->pace_char_us;
+}
+
 static void
 serial_build_poll(const net_serial_t* line, os_wait_entry_t* pfd, int* timeout, u64 now_ms)
 {
@@ -140,6 +170,10 @@ serial_build_poll(const net_serial_t* line, os_wait_entry_t* pfd, int* timeout, 
 			*timeout = (int)(reply.due_ms - now_ms);
 		else if (serial_rts_poll_ms(&line->rts) > 0)
 			*timeout = serial_rts_poll_ms(&line->rts);	/* turnaround: wait for its deadline */
+		else if (line->pace_char_us != 0 &&
+			 line->tx_start_us != 0 &&
+			 serial_pace_next_us(line, &reply) > os_now_us())
+			*timeout = (int)((serial_pace_next_us(line, &reply) - os_now_us() + 999) / 1000);
 		else
 		{
 			pfd->events |= OS_WAIT_OUT;
@@ -175,6 +209,8 @@ net_serial_step(net_serial_t* line, s32 max_wait_ms)
 	u32			revents;
 	u64			now_ms = os_now_ms();
 
+	/* Timers first: a gap that ended while nothing waited is handled before the wait. */
+	proto->tick(line->actx, line->conn, now_ms, os_now_us());
 	serial_build_poll(line, &pfd, &timeout, now_ms);
 	if (max_wait_ms >= 0)
 		timeout = MIN(timeout, max_wait_ms);
@@ -191,8 +227,13 @@ net_serial_step(net_serial_t* line, s32 max_wait_ms)
 		return ELK_STEP_DONE;
 	now_ms = os_now_ms();
 
-	/* The wait hook has stepped the remotes: timers are due and a forwarded reply is queued now. */
-	proto->tick(line->actx, line->conn, now_ms, os_now_us());
+	/*
+	 * The wait hook has stepped the remotes: a forwarded reply is queued now. Input that is
+	 * waiting is read before its adapter's timers run (a gap must not fire under bytes already
+	 * in the fd), so tick first only when there is none.
+	 */
+	if (!(revents & OS_WAIT_IN))
+		proto->tick(line->actx, line->conn, now_ms, os_now_us());
 	if ((revents & OS_WAIT_OUT) &&
 	    !serial_write(line))
 		return ELK_STEP_DONE;

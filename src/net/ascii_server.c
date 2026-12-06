@@ -363,7 +363,7 @@ ascii_server_init(ascii_server_t* server, const ascii_server_options_t* options)
 	server->options = *options;
 	rng_seed(&server->rng, options->seed);
 	net_serial_init(&server->line, &ascii_proto, server, &server->conn.stream, options->fd,
-			&options->rs485, options->baud, options->char_bits, options->obs);
+			&options->rs485, options->baud, options->char_bits, 0, options->obs);
 	ascii_log_startup(options);
 	server->open = true;
 	return ELK_OK;

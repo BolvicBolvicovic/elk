@@ -97,7 +97,7 @@ Progress: `net_proto_t` (`src/net/net_proto.h`) and the TCP medium `net_tcp_stre
 does TLS) exist and carry `rtu-tcp`, `ascii-tcp` and `tcp` (the MBAP adapter); the datagram
 medium `net_udp_dgram` (`net_dgram_proto_t`) carries `udp`, `rtu-udp` and `ascii-udp`; the
 byte-stream medium `net_serial_stream` (serial line, PTY or fd, with the RS-485 RTS turnaround)
-carries `ascii`; still to port: `rtu`, then move the adapters out of `src/net`.
+carries `rtu` and `ascii`; nothing is left to port on the serial side, what remains is moving the adapters out of `src/net`.
 
 1. Split `src/net` into links (TCP listener and pool, UDP, serial/PTY/fd, TLS) that move bytes and
    report peers, and protocol adapters (Modbus TCP/MBAP, RTU, ASCII) that frame bytes and call the
