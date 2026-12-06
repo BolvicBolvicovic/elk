@@ -5,6 +5,7 @@
 #define _GNU_SOURCE
 #include "net/net_udp.h"
 #include "net/net_bind.h"
+#include "net/net_obs.h"
 #include "util/log.h"
 #include "vlib/macros.h"
 #include <string.h>
@@ -62,6 +63,8 @@ net_udp_send(net_udp_t* udp, const net_udp_peer_t* peer, const u8* buf, u32 len)
 {
 	if (os_udp_send(udp->fd, buf, len, &peer->addr) < 0)
 		LOG_DEBUG("UDP send to %s failed: %s", peer->text, os_last_error_text());
+	else
+		net_obs_bytes(udp->obs, NET_FRAME_SENT, len);
 }
 
 bool

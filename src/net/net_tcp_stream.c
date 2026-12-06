@@ -270,6 +270,7 @@ conn_read(net_stream_t* stream, net_stream_conn_t* conn)
 	if (status == IO_RETRY)
 		return;
 	conn->base.last_activity_ms = now_ms;
+	net_obs_bytes(stream->pool.obs, NET_FRAME_RECEIVED, got);
 	stream->proto->feed(stream->actx, conn, buf, got, now_ms, now_us);
 	(void)conn_check_close_request(stream, conn);
 }
@@ -294,6 +295,7 @@ conn_write(net_stream_t* stream, net_stream_conn_t* conn)
 		return;
 	}
 	conn->base.last_activity_ms = os_now_ms();
+	net_obs_bytes(stream->pool.obs, NET_FRAME_SENT, sent);
 	stream->proto->reply_sent(stream->actx, conn, sent);
 	if (conn_check_close_request(stream, conn))
 		return;

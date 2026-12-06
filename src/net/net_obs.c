@@ -43,20 +43,39 @@ net_obs_init(net_obs_t* obs, const char* transport, const char* http_bind, u16 h
 	return 0;
 }
 
+static const char* const NET_FRAME_DIR_NAME[NET_FRAME_DIRS] = {
+	[NET_FRAME_RECEIVED] = "received",
+	[NET_FRAME_SENT]     = "sent",
+};
+
 u32
 net_frame_trace(net_obs_t* obs, net_frame_dir_t dir, const char* peer, u8* data, u32 len, u32 capacity)
 {
-	u32 out;
+	u32 out = len;
 
-	if (!obs || !obs->frame_fn)
+	if (!obs)
 		return len;
-	out = obs->frame_fn(obs->frame_user, dir, peer, data, len, capacity);
-	if (out > capacity)
+	if (dir == NET_FRAME_RECEIVED)
+		obs->metrics.frames[dir]++;
+	if (obs->frame_fn)
 	{
-		LOG_WARN("frame hook returned %u bytes for a %u byte frame buffer, frame dropped", out, capacity);
-		return 0;
+		out = obs->frame_fn(obs->frame_user, dir, peer, data, len, capacity);
+		if (out > capacity)
+		{
+			LOG_WARN("frame hook returned %u bytes for a %u byte frame buffer, frame dropped", out, capacity);
+			out = 0;
+		}
 	}
+	if (dir == NET_FRAME_SENT && out > 0)
+		obs->metrics.frames[dir]++;
 	return out;
+}
+
+void
+net_obs_bytes(net_obs_t* obs, net_frame_dir_t dir, u32 n)
+{
+	if (obs)
+		obs->metrics.bytes[dir] += n;
 }
 
 u32
@@ -186,6 +205,17 @@ net_obs_render_metrics(const net_obs_t* obs, char* out, u32 size)
 			      "device (malformed, bad checksum, oversized).\n"
 			      "# TYPE elk_frames_rejected_total counter\nelk_frames_rejected_total %llu\n",
 	    (unsigned long long)m->frames_rejected);
+	net_obs_put(out, size, &used, "# HELP elk_frames_total Transport frames, by direction.\n"
+			      "# TYPE elk_frames_total counter\n");
+	for (u32 d = 0; d < NET_FRAME_DIRS; d++)
+		net_obs_put(out, size, &used, "elk_frames_total{direction=\"%s\"} %llu\n",
+		    NET_FRAME_DIR_NAME[d], (unsigned long long)m->frames[d]);
+	net_obs_put(out, size, &used, "# HELP elk_bytes_total Bytes moved on client connections, datagrams or "
+			      "the serial line, by direction (plaintext under TLS).\n"
+			      "# TYPE elk_bytes_total counter\n");
+	for (u32 d = 0; d < NET_FRAME_DIRS; d++)
+		net_obs_put(out, size, &used, "elk_bytes_total{direction=\"%s\"} %llu\n",
+		    NET_FRAME_DIR_NAME[d], (unsigned long long)m->bytes[d]);
 
 	net_obs_put(out, size, &used, "# HELP elk_response_latency_seconds Time from a request to its "
 			      "scheduled response, including delay faults.\n"

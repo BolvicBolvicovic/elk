@@ -73,6 +73,7 @@ enum net_frame_dir_t
 {
 	NET_FRAME_RECEIVED,
 	NET_FRAME_SENT,
+	NET_FRAME_DIRS,	/**< number of directions */
 };
 
 /**
@@ -178,6 +179,8 @@ struct net_obs_t
 	{
 		u64	requests;		/**< decoded requests, whatever the protocol */
 		u64	frames_rejected;	/**< malformed, bad checksum or oversized frames */
+		u64	frames[NET_FRAME_DIRS];	/**< transport frames traced, by direction (sent: after the hook, dropped ones not counted) */
+		u64	bytes[NET_FRAME_DIRS];	/**< bytes moved by the media, by direction (plaintext under TLS) */
 		u64	latency_bucket[NET_OBS_LATENCY_BUCKETS];	/**< non-cumulative counts */
 		u64	latency_count;
 		u64	latency_sum_ms;
@@ -282,6 +285,9 @@ u32	net_frame_trace(net_obs_t* obs, net_frame_dir_t dir, const char* peer, u8* d
  * @return The length of the frame in @p out, 0 when dropped.
  */
 u32	net_frame_rx(net_obs_t* obs, const char* peer, const u8* frame, u32 len, u8* out, u32 capacity);
+
+/** @brief Adds @p n bytes moved in direction @p dir. NULL is ignored. */
+void	net_obs_bytes(net_obs_t* obs, net_frame_dir_t dir, u32 n);
 
 /** @brief Counts a frame that was rejected before reaching a device. NULL is ignored. */
 void	net_obs_rejected(net_obs_t* obs);
