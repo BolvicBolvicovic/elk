@@ -481,6 +481,7 @@ fault_custom_run(device_t* dev, rng_t* rng, u64 now_ms, const u8* req, u32 req_l
 {
 	fault_request_t	request = fault_request_describe(req, req_len);
 	u8		mask    = 0;
+	bool		ticked  = false;
 
 	if (req_len == 0)
 		return 0;
@@ -494,6 +495,13 @@ fault_custom_run(device_t* dev, rng_t* rng, u64 now_ms, const u8* req, u32 req_l
 
 		if (!fault_custom_matches(&fault, &request))
 			continue;
+		/* Handlers see the device at the request time, as the read will; the tick in
+		 * modbus_handle_pdu() at the same time is then a no-op for time-driven points. */
+		if (!ticked)
+		{
+			device_tick(dev, now_ms);
+			ticked = true;
+		}
 		if (fault.every != 0)
 		{
 			fires = state->seen % fault.every < fault.fire;
