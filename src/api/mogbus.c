@@ -1157,8 +1157,16 @@ custom_fault_trampoline(void* user, device_t* dev, const fault_target_t* in_targ
 			const fault_request_t* request, bool fired)
 {
 	const struct custom_fault_holder_t*	holder = user;
-	mogbus_fault_target_t			target = { .kind = (mogbus_fault_target_kind_t)in_target->kind };
-	mogbus_access_t				access = {
+	mogbus_fault_target_t			target;
+	mogbus_access_t				access;
+
+	if (holder == NULL ||
+	    holder->fn == NULL ||
+	    in_target == NULL ||
+	    request == NULL)
+		return false;
+	target = (mogbus_fault_target_t){ .kind = (mogbus_fault_target_kind_t)in_target->kind };
+	access = (mogbus_access_t){
 		.kind          = MOGBUS_ACCESS_READ,
 		.space         = (mogbus_space_t)request->space,
 		.address       = request->address,
@@ -1169,11 +1177,11 @@ custom_fault_trampoline(void* user, device_t* dev, const fault_target_t* in_targ
 
 	switch (request->fc)
 	{
-	case 5:
-	case 6:
-	case 15:
-	case 16:
-	case 22:
+	case FC_WRITE_SINGLE_COIL:
+	case FC_WRITE_SINGLE_REGISTER:
+	case FC_WRITE_MULTIPLE_COILS:
+	case FC_WRITE_MULTIPLE_REGISTERS:
+	case FC_MASK_WRITE_REGISTER:
 	{
 		access.kind = MOGBUS_ACCESS_WRITE;
 	} break;
