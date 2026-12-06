@@ -109,8 +109,7 @@ carries `rtu` and `ascii`; the eight adapters and their shared helpers (`proto_c
 3. Move link faults to the endpoint boundary (see the design rules).
 4. Invert the layering to `server -> protocol adapters -> net (links)`. Done: the adapters, the control
    API and the Modbus counter section are in `src/proto`, and `src/net` includes no `proto/`, `modbus/`
-   or `device/` (checked by `tools/check_deps.sh`). Still open: the serial medium includes `net_tcp_stream.h`
-   (a neutral `net_stream_conn_t` head would remove it). The `net_` prefix of the functions in `proto_common` and
+   or `device/` (checked by `tools/check_deps.sh`). The `net_` prefix of the functions in `proto_common` and
    `proto_obs` is kept for now.
 
 Phase B, prove it:

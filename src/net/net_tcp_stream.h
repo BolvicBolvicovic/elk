@@ -21,6 +21,7 @@
 #include "vlib/c_types.h"
 #include <stdbool.h>
 
+typedef struct net_stream_conn_t net_stream_conn_t;
 typedef struct net_stream_t net_stream_t;
 
 /** @brief Limits of the stream medium. */
@@ -30,12 +31,15 @@ enum
 	NET_STREAM_RECV_MAX	   = 2048,	/**< bytes read from a socket at once */
 };
 
-/** @brief First member of every adapter's connection struct. */
+/**
+ * @brief First member of every stream adapter's connection struct: the neutral head, then the
+ *        pool's slot part (the pool is handed `&conns->base`, `conn_size` apart).
+ */
 struct net_stream_conn_t
 {
+	net_conn_t	head;
 	net_tcp_conn_t	base;
 	net_tls_conn_t*	tls;		/**< NULL for plaintext connections; owned by the medium */
-	bool		read_closed;	/**< the peer closed its side; a queued reply is still sent */
 };
 
 /** @brief The medium: pool plus the adapter it serves; the caller keeps it at a stable address. */

@@ -22,7 +22,7 @@ conn_forwarding(const tcp_conn_t* conn)
 }
 
 static inline tcp_conn_t*
-tcp_conn(net_stream_conn_t* conn)
+tcp_conn(net_conn_t* conn)
 {
 	return (tcp_conn_t*)conn;
 }
@@ -150,7 +150,7 @@ conn_forward_done(tcp_server_t* server, tcp_conn_t* conn, u64 now_ms)
 /* --- net_proto_t adapter --- */
 
 static void
-mbap_open(void* actx, net_stream_conn_t* conn, u64 now_ms)
+mbap_open(void* actx, net_conn_t* conn, u64 now_ms)
 {
 	(void)actx;
 	(void)now_ms;
@@ -158,7 +158,7 @@ mbap_open(void* actx, net_stream_conn_t* conn, u64 now_ms)
 }
 
 static void
-mbap_close(void* actx, net_stream_conn_t* conn)
+mbap_close(void* actx, net_conn_t* conn)
 {
 	(void)actx;
 	net_forward_cancel(&tcp_conn(conn)->forward);
@@ -166,14 +166,14 @@ mbap_close(void* actx, net_stream_conn_t* conn)
 }
 
 static u32
-mbap_rx_room(void* actx, net_stream_conn_t* conn)
+mbap_rx_room(void* actx, net_conn_t* conn)
 {
 	(void)actx;
 	return (u32)sizeof(tcp_conn(conn)->rx) - tcp_conn(conn)->rx_len;
 }
 
 static void
-mbap_feed(void* actx, net_stream_conn_t* conn, const u8* data, u32 n, u64 now_ms, u64 now_us)
+mbap_feed(void* actx, net_conn_t* conn, const u8* data, u32 n, u64 now_ms, u64 now_us)
 {
 	tcp_conn_t* c = tcp_conn(conn);
 
@@ -186,7 +186,7 @@ mbap_feed(void* actx, net_stream_conn_t* conn, const u8* data, u32 n, u64 now_ms
 }
 
 static void
-mbap_eof(void* actx, net_stream_conn_t* conn, u64 now_ms)
+mbap_eof(void* actx, net_conn_t* conn, u64 now_ms)
 {
 	(void)actx;
 	(void)conn;
@@ -194,7 +194,7 @@ mbap_eof(void* actx, net_stream_conn_t* conn, u64 now_ms)
 }
 
 static u64
-mbap_deadline(void* actx, net_stream_conn_t* conn, u64 now_ms)
+mbap_deadline(void* actx, net_conn_t* conn, u64 now_ms)
 {
 	(void)actx;
 	if (tcp_conn(conn)->forward.fwd.state == REMOTE_FORWARD_DONE)
@@ -203,7 +203,7 @@ mbap_deadline(void* actx, net_stream_conn_t* conn, u64 now_ms)
 }
 
 static void
-mbap_tick(void* actx, net_stream_conn_t* conn, u64 now_ms, u64 now_us)
+mbap_tick(void* actx, net_conn_t* conn, u64 now_ms, u64 now_us)
 {
 	(void)now_us;
 	/* The wait hook has stepped the remotes: a forwarded reply that arrived is answered now. */
@@ -212,14 +212,14 @@ mbap_tick(void* actx, net_stream_conn_t* conn, u64 now_ms, u64 now_us)
 }
 
 static bool
-mbap_busy(void* actx, net_stream_conn_t* conn)
+mbap_busy(void* actx, net_conn_t* conn)
 {
 	(void)actx;
 	return tcp_conn(conn)->tx_len > 0 || conn_forwarding(tcp_conn(conn));
 }
 
 static bool
-mbap_reply(void* actx, net_stream_conn_t* conn, net_reply_t* out)
+mbap_reply(void* actx, net_conn_t* conn, net_reply_t* out)
 {
 	const tcp_conn_t* c = tcp_conn(conn);
 
@@ -231,7 +231,7 @@ mbap_reply(void* actx, net_stream_conn_t* conn, net_reply_t* out)
 }
 
 static void
-mbap_reply_sent(void* actx, net_stream_conn_t* conn, u32 n)
+mbap_reply_sent(void* actx, net_conn_t* conn, u32 n)
 {
 	tcp_conn_t* c = tcp_conn(conn);
 
@@ -244,14 +244,14 @@ mbap_reply_sent(void* actx, net_stream_conn_t* conn, u32 n)
 }
 
 static bool
-mbap_close_requested(void* actx, net_stream_conn_t* conn)
+mbap_close_requested(void* actx, net_conn_t* conn)
 {
 	(void)actx;
 	return tcp_conn(conn)->close_req;
 }
 
 static net_close_reason_t
-mbap_close_reason(void* actx, net_stream_conn_t* conn)
+mbap_close_reason(void* actx, net_conn_t* conn)
 {
 	(void)actx;
 	return tcp_conn(conn)->close_reason;

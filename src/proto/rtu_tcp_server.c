@@ -32,22 +32,22 @@ rtu_tcp_init_ctx(rtu_tcp_server_t* server)
 }
 
 static inline rtu_tcp_conn_t*
-rtu_conn(net_stream_conn_t* conn)
+rtu_conn(net_conn_t* conn)
 {
 	return (rtu_tcp_conn_t*)conn;
 }
 
 static inline rtu_framer_ctx_t
-rtu_ctx(rtu_tcp_server_t* server, net_stream_conn_t* conn)
+rtu_ctx(rtu_tcp_server_t* server, net_conn_t* conn)
 {
 	rtu_framer_ctx_t ctx = server->ctx;
 
-	ctx.peer = conn->base.peer;
+	ctx.peer = rtu_conn(conn)->stream.base.peer;
 	return ctx;
 }
 
 static void
-rtu_open(void* actx, net_stream_conn_t* conn, u64 now_ms)
+rtu_open(void* actx, net_conn_t* conn, u64 now_ms)
 {
 	(void)actx;
 	(void)now_ms;
@@ -55,7 +55,7 @@ rtu_open(void* actx, net_stream_conn_t* conn, u64 now_ms)
 }
 
 static void
-rtu_close(void* actx, net_stream_conn_t* conn)
+rtu_close(void* actx, net_conn_t* conn)
 {
 	rtu_tcp_conn_t* c = rtu_conn(conn);
 
@@ -65,7 +65,7 @@ rtu_close(void* actx, net_stream_conn_t* conn)
 }
 
 static u32
-rtu_rx_room(void* actx, net_stream_conn_t* conn)
+rtu_rx_room(void* actx, net_conn_t* conn)
 {
 	const rtu_framer_t* f = &rtu_conn(conn)->framer;
 
@@ -77,7 +77,7 @@ rtu_rx_room(void* actx, net_stream_conn_t* conn)
 }
 
 static void
-rtu_feed(void* actx, net_stream_conn_t* conn, const u8* data, u32 n, u64 now_ms, u64 now_us)
+rtu_feed(void* actx, net_conn_t* conn, const u8* data, u32 n, u64 now_ms, u64 now_us)
 {
 	rtu_tcp_server_t*	server = actx;
 	rtu_framer_t*		f      = &rtu_conn(conn)->framer;
@@ -98,7 +98,7 @@ rtu_feed(void* actx, net_stream_conn_t* conn, const u8* data, u32 n, u64 now_ms,
 }
 
 static void
-rtu_eof(void* actx, net_stream_conn_t* conn, u64 now_ms)
+rtu_eof(void* actx, net_conn_t* conn, u64 now_ms)
 {
 	rtu_tcp_server_t*	server = actx;
 	rtu_framer_t*		f      = &rtu_conn(conn)->framer;
@@ -111,7 +111,7 @@ rtu_eof(void* actx, net_stream_conn_t* conn, u64 now_ms)
 }
 
 static u64
-rtu_deadline(void* actx, net_stream_conn_t* conn, u64 now_ms)
+rtu_deadline(void* actx, net_conn_t* conn, u64 now_ms)
 {
 	rtu_tcp_server_t*	server = actx;
 	const rtu_framer_t*	f      = &rtu_conn(conn)->framer;
@@ -126,7 +126,7 @@ rtu_deadline(void* actx, net_stream_conn_t* conn, u64 now_ms)
 }
 
 static void
-rtu_tick(void* actx, net_stream_conn_t* conn, u64 now_ms, u64 now_us)
+rtu_tick(void* actx, net_conn_t* conn, u64 now_ms, u64 now_us)
 {
 	rtu_tcp_server_t*	server = actx;
 	rtu_framer_t*		f      = &rtu_conn(conn)->framer;
@@ -136,7 +136,7 @@ rtu_tick(void* actx, net_stream_conn_t* conn, u64 now_ms, u64 now_us)
 	{
 		/* Queues the reply of the finished forward of a gateway device, like a handled frame. */
 		rtu_framer_forward_done(f, &ctx, now_ms, &f->forward);
-		conn->base.last_activity_ms = now_ms;
+		rtu_conn(conn)->stream.base.last_activity_ms = now_ms;
 		return;
 	}
 	if (rtu_framer_gap_due(f, conn->read_closed, now_ms, server->gap_ms))
@@ -144,14 +144,14 @@ rtu_tick(void* actx, net_stream_conn_t* conn, u64 now_ms, u64 now_us)
 }
 
 static bool
-rtu_busy(void* actx, net_stream_conn_t* conn)
+rtu_busy(void* actx, net_conn_t* conn)
 {
 	(void)actx;
 	return rtu_framer_busy(&rtu_conn(conn)->framer);
 }
 
 static bool
-rtu_reply(void* actx, net_stream_conn_t* conn, net_reply_t* out)
+rtu_reply(void* actx, net_conn_t* conn, net_reply_t* out)
 {
 	const pending_response_t* p = &rtu_conn(conn)->framer.pending;
 
@@ -163,7 +163,7 @@ rtu_reply(void* actx, net_stream_conn_t* conn, net_reply_t* out)
 }
 
 static void
-rtu_reply_sent(void* actx, net_stream_conn_t* conn, u32 n)
+rtu_reply_sent(void* actx, net_conn_t* conn, u32 n)
 {
 	pending_response_t* p = &rtu_conn(conn)->framer.pending;
 
@@ -174,7 +174,7 @@ rtu_reply_sent(void* actx, net_stream_conn_t* conn, u32 n)
 }
 
 static bool
-rtu_close_requested(void* actx, net_stream_conn_t* conn)
+rtu_close_requested(void* actx, net_conn_t* conn)
 {
 	(void)actx;
 	return rtu_conn(conn)->framer.fault_disconnect;

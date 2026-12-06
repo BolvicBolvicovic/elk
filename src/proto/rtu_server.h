@@ -50,7 +50,7 @@ struct rtu_server_options_t
 /** @brief The state of the serial line as seen by the RTU adapter: the framer holds receive buffer, reply and gateway forward. */
 struct rtu_conn_t
 {
-	net_stream_conn_t	stream;		/**< first member, for the medium */
+	net_conn_t		head;		/**< first member, for the medium */
 	rtu_framer_t		framer;
 };
 

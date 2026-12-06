@@ -12,7 +12,7 @@
 #include <string.h>
 
 void
-net_serial_init(net_serial_t* line, const net_proto_t* proto, void* actx, net_stream_conn_t* conn,
+net_serial_init(net_serial_t* line, const net_proto_t* proto, void* actx, net_conn_t* conn,
 		os_serial_t fd, const os_rs485_t* rs485, u32 baud, u32 char_bits, u32 pace_char_us,
 		net_obs_t* obs)
 {
