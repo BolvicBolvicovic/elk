@@ -336,8 +336,9 @@ WHAT ?= auto
 endif
 SUITES ?=
 ifneq ($(filter tests,$(MAKECMDGOALS)),)
-TEST_SCOPES := $(shell ./tools/changes.sh scope '$(WHAT)')
-ifneq ($(.SHELLSTATUS),0)
+# No .SHELLSTATUS: the make 3.81 that macOS ships lacks it.
+TEST_SCOPES := $(shell ./tools/changes.sh scope '$(WHAT)' || echo invalid)
+ifneq ($(filter invalid,$(TEST_SCOPES)),)
 $(error invalid WHAT)
 endif
 endif
