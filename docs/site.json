@@ -456,7 +456,8 @@
                 "docs/user/config/faults/corrupt.md",
                 "docs/user/config/faults/disconnect.md",
                 "docs/user/config/faults/restart.md",
-                "docs/user/config/faults/sensor-disconnect.md"
+                "docs/user/config/faults/sensor-disconnect.md",
+                "docs/user/config/faults/custom.md"
               ]
             },
             {

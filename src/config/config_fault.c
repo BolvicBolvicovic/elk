@@ -3,8 +3,10 @@
  * @brief Parses (fault ...) forms and their schedules.
  */
 #include "config/config_fault.h"
+#include "config/config_machine.h"
 #include "vlib/macros.h"
 #include <stddef.h>
+#include <stdio.h>
 #include <string.h>
 
 /**
@@ -61,10 +63,218 @@ parse_fault_schedule(form_ctx_t* ctx, s7_pointer form, fault_t* fault)
 	return true;
 }
 
-bool
-config_parse_fault(form_ctx_t* ctx, s7_pointer item, fault_set_t* set, const char* owner)
+/** @brief The spaces a custom fault target can name, as the config spells them. */
+static const char* const TARGET_SPACE_NAMES[SPACE_COUNT] = {
+	[SPACE_COIL]	 = "coil",
+	[SPACE_DISCRETE] = "discrete",
+	[SPACE_INPUT]	 = "input",
+	[SPACE_HOLDING]	 = "holding",
+};
+
+/** @brief The `kind` keywords: the built-in kinds, then "custom". */
+enum { KIND_CUSTOM = FAULT_KIND_COUNT };
+
+/** @brief Placeholder handler while the fault is checked; the config replaces it when installing. */
+static bool
+checked_only(void* user, device_t* dev, const fault_target_t* target, const fault_request_t* request,
+	     bool fired)
 {
-	static const char* const keys[] = { "kind", "delay-ms", "code", "percent", "mode", "schedule" };
+	(void)user;
+	(void)dev;
+	(void)target;
+	(void)request;
+	(void)fired;
+	return true;
+}
+
+/** @brief Reads the integers after the head of `form`, between `min` and `max`, into `out`. */
+static bool
+parse_int_args(form_ctx_t* ctx, s7_pointer form, u32 max_count, s64 min, s64 max, s64* out, u32* count)
+{
+	u32 n = 0;
+
+	for (s7_pointer p = s7_cdr(form); s7_is_pair(p); p = s7_cdr(p))
+	{
+		s7_pointer value = s7_car(p);
+
+		if (n >= max_count)
+			return form_fail(ctx, "%s: at most %u values", form_text(ctx, form), max_count);
+		if (!s7_is_integer(value))
+			return form_fail(ctx, "%s: expected whole numbers", form_text(ctx, form));
+		if (s7_integer(value) < min || s7_integer(value) > max)
+			return form_fail(ctx, "%s: values must be between %lld and %lld",
+					 form_text(ctx, form), (long long)min, (long long)max);
+		out[n++] = (s64)s7_integer(value);
+	}
+	*count = n;
+	return true;
+}
+
+/** @brief Parses (target (SPACE ADDRESS)) into `target`. */
+static bool
+parse_custom_target(form_ctx_t* ctx, s7_pointer form, fault_target_t* target)
+{
+	s7_pointer	point = s7_is_pair(s7_cdr(form)) ? s7_cadr(form) : s7_nil(ctx->sc);
+	const char*	head  = form_head_name(point);
+	u32		space = 0;
+
+	if (s7_list_length(ctx->sc, form) != 2 ||
+	    !head)
+		return form_fail(ctx, "%s: expected (target (holding ADDRESS)); SPACE is coil, discrete, "
+				      "input or holding", form_text(ctx, form));
+	for (; space < SPACE_COUNT; space++)
+	{
+		if (strcmp(head, TARGET_SPACE_NAMES[space]) == 0)
+			break;
+	}
+	if (space == SPACE_COUNT ||
+	    s7_list_length(ctx->sc, point) != 2 ||
+	    !s7_is_integer(s7_cadr(point)))
+		return form_fail(ctx, "%s: expected (target (holding ADDRESS)); SPACE is coil, discrete, "
+				      "input or holding", form_text(ctx, form));
+	if (s7_integer(s7_cadr(point)) < 0 || s7_integer(s7_cadr(point)) > 65535)
+		return form_fail(ctx, "%s: address must be between 0 and 65535", form_text(ctx, form));
+	target->kind    = FAULT_TARGET_POINT;
+	target->space   = (u8)space;
+	target->address = (u32)s7_integer(s7_cadr(point));
+	return true;
+}
+
+/** @brief Parses (fault (kind custom) ...) and queues it on the device being read. */
+static bool
+parse_custom_fault(form_ctx_t* ctx, s7_pointer item, s7_pointer options)
+{
+	static const char* const keys[] = { "kind", "name", "target", "percent", "schedule", "every",
+					    "fire", "function-codes", "address", "do", "else" };
+	static const char* const builtin_only[] = { "delay-ms", "code", "mode" };
+	fault_custom_t	fault	    = fault_custom_defaults();
+	fault_t		sched	    = { 0 };
+	const char*	name	    = NULL;
+	const char*	problem	    = NULL;
+	s64		vals[FAULT_MAX_FCS + 2];
+	u32		n	    = 0;
+	s64		number	    = 0;
+	s7_pointer	found;
+	s7_pointer	run;
+	s7_pointer	other;
+
+	for (u32 i = 0; i < ARRAY_COUNT(builtin_only); i++)
+	{
+		s7_pointer key = form_find(ctx, options, builtin_only[i]);
+
+		if (!form_is_absent(ctx, key))
+			return form_fail(ctx, "%s: %s is not valid for kind custom; write the change as (do ...)",
+					 form_text(ctx, key), builtin_only[i]);
+	}
+	if (!form_check_keys(ctx, options, keys, ARRAY_COUNT(keys), "fault") ||
+	    !form_need(ctx, options, "name", "fault with kind custom") ||
+	    !form_need(ctx, options, "do", "fault with kind custom") ||
+	    !form_opt_string(ctx, options, "name", &name))
+		return false;
+	if (strlen(name) >= FAULT_CUSTOM_NAME_MAX)
+		return form_fail(ctx, "%s: custom fault name must be at most 31 characters",
+				 form_text(ctx, form_find(ctx, options, "name")));
+	snprintf(fault.name, sizeof(fault.name), "%s", name);
+
+	found = form_find(ctx, options, "target");
+	if (!form_is_absent(ctx, found) &&
+	    !parse_custom_target(ctx, found, &fault.target))
+		return false;
+
+	found = form_find(ctx, options, "schedule");
+	if (!form_is_absent(ctx, found))
+	{
+		if (!form_is_absent(ctx, form_find(ctx, options, "percent")))
+			return form_fail(ctx, "%s: percent cannot be combined with schedule",
+					 form_text(ctx, form_find(ctx, options, "percent")));
+		if (!form_is_absent(ctx, form_find(ctx, options, "every")))
+			return form_fail(ctx, "%s: every cannot be combined with schedule", form_text(ctx, found));
+		if (!parse_fault_schedule(ctx, found, &sched))
+			return false;
+		fault.schedule_count = sched.schedule_count;
+		memcpy(fault.schedule, sched.schedule, sizeof(fault.schedule));
+	}
+	found = form_find(ctx, options, "every");
+	if (!form_is_absent(ctx, found))
+	{
+		if (!form_is_absent(ctx, form_find(ctx, options, "percent")))
+			return form_fail(ctx, "%s: percent cannot be combined with every",
+					 form_text(ctx, form_find(ctx, options, "percent")));
+		if (!form_get_int(ctx, found, FAULT_MIN_EVERY, FAULT_MAX_EVERY, &number))
+			return false;
+		fault.every = (u32)number;
+	}
+	else if (!form_is_absent(ctx, form_find(ctx, options, "fire")))
+	{
+		return form_fail(ctx, "%s: fire needs (every N)", form_text(ctx, form_find(ctx, options, "fire")));
+	}
+	if (!form_opt_int(ctx, options, "fire", 1, FAULT_MAX_EVERY - 1, &number))
+		return false;
+	if (fault.every != 0 && !form_is_absent(ctx, form_find(ctx, options, "fire")))
+		fault.fire = (u32)number;
+	if (!form_opt_int(ctx, options, "percent", 0, 100, &number))
+		return false;
+	if (!form_is_absent(ctx, form_find(ctx, options, "percent")))
+		fault.percent = (u32)number;
+
+	found = form_find(ctx, options, "function-codes");
+	if (!form_is_absent(ctx, found))
+	{
+		if (!parse_int_args(ctx, found, FAULT_MAX_FCS, 1, 127, vals, &n))
+			return false;
+		if (n == 0)
+			return form_fail(ctx, "%s: needs at least one function code", form_text(ctx, found));
+		for (u32 i = 0; i < n; i++)
+			fault.fcs[i] = (u8)vals[i];
+		fault.fc_count = (u8)n;
+	}
+	found = form_find(ctx, options, "address");
+	if (!form_is_absent(ctx, found))
+	{
+		if (fault.target.kind != FAULT_TARGET_DEVICE)
+			return form_fail(ctx, "%s: address is only valid with a device target; a (target ...) "
+					      "point already names its addresses", form_text(ctx, found));
+		if (!parse_int_args(ctx, found, 2, 0, 65535, vals, &n))
+			return false;
+		if (n != 2)
+			return form_fail(ctx, "%s: expected (address FIRST LAST)", form_text(ctx, found));
+		fault.address_filter = true;
+		fault.address_first  = (u16)vals[0];
+		fault.address_last   = (u16)vals[1];
+	}
+
+	run   = form_find(ctx, options, "do");
+	other = form_find(ctx, options, "else");
+	if (!s7_is_pair(s7_cdr(run)))
+		return form_fail(ctx, "%s: do needs at least one statement", form_text(ctx, run));
+	if (!form_is_absent(ctx, other) &&
+	    !s7_is_pair(s7_cdr(other)))
+		return form_fail(ctx, "%s: else needs at least one statement", form_text(ctx, other));
+
+	fault.fn = checked_only;
+	problem = fault_custom_check(&fault);
+	if (problem)
+		return form_fail(ctx, "%s: %s", form_text(ctx, item), problem);
+	return config_fault_defer(ctx, item, &fault, s7_cdr(run),
+				  form_is_absent(ctx, other) ? NULL : s7_cdr(other));
+}
+
+bool
+config_parse_fault(form_ctx_t* ctx, s7_pointer item, fault_set_t* set, bool custom, const char* owner)
+{
+	static const char* const keys[] = { "kind", "delay-ms", "code", "percent", "mode", "schedule",
+					    "name", "target", "every", "fire", "function-codes", "address",
+					    "do", "else" };
+	static const char* const kind_names[] = {
+		[FAULT_DELAY]		  = "delay",
+		[FAULT_DROP]		  = "drop",
+		[FAULT_EXCEPTION]	  = "exception",
+		[FAULT_CORRUPT]		  = "corrupt",
+		[FAULT_DISCONNECT]	  = "disconnect",
+		[FAULT_RESTART]		  = "restart",
+		[FAULT_SENSOR_DISCONNECT] = "sensor-disconnect",
+		[KIND_CUSTOM]		  = "custom",
+	};
 	s7_pointer	options       = s7_cdr(item);
 	s7_pointer	delay_f       = NULL;
 	s7_pointer	code_f        = NULL;
@@ -82,8 +292,23 @@ config_parse_fault(form_ctx_t* ctx, s7_pointer item, fault_set_t* set, const cha
 		return false;
 	if (!form_need(ctx, options, "kind", "fault"))
 		return false;
-	if (!form_opt_choice(ctx, options, "kind", FAULT_KIND_NAMES, FAULT_KIND_COUNT, &kind))
+	if (!form_opt_choice(ctx, options, "kind", kind_names, ARRAY_COUNT(kind_names), &kind))
 		return false;
+	if (kind == KIND_CUSTOM)
+	{
+		if (!custom)
+			return form_fail(ctx, "%s: custom faults are only valid in a device, not in a machine state",
+					 form_text(ctx, item));
+		return parse_custom_fault(ctx, item, options);
+	}
+	for (u32 i = 6; i < ARRAY_COUNT(keys); i++)
+	{
+		s7_pointer custom_only = form_find(ctx, options, keys[i]);
+
+		if (!form_is_absent(ctx, custom_only))
+			return form_fail(ctx, "%s: %s is only valid for kind custom", form_text(ctx, custom_only),
+					 keys[i]);
+	}
 	if ((set->present & FAULT_BIT(kind)) != 0)
 		return form_fail(ctx, "%s: %s already has a (fault (kind %s) ...); only one is allowed per kind",
 				 form_text(ctx, item), owner, FAULT_KIND_NAMES[kind]);

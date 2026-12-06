@@ -6,7 +6,7 @@ Injects a failure into the responses of a device: a delay, a drop, an exception,
 
 ```scheme
 (fault
-  (kind delay|drop|exception|corrupt|disconnect|restart|sensor-disconnect)
+  (kind delay|drop|exception|corrupt|disconnect|restart|sensor-disconnect)  ; or custom, see custom.md
   [(delay-ms N)]                  ; delay only
   [(code N)]                      ; exception only
   [(mode pdu|register|checksum)]  ; corrupt only, default pdu
@@ -26,7 +26,7 @@ Injects a failure into the responses of a device: a delay, a drop, an exception,
 ## Behaviour
 
 A device can have several faults. `(fault ...)` is repeatable, but **only one definition per kind** is
-allowed: a second `(fault (kind X) ...)` for the same kind is rejected at config load. A fault fires
+allowed (except `custom`, up to 4 named ones): a second `(fault (kind X) ...)` for the same kind is rejected at config load. A fault fires
 either by its [`percent`](percent.md) chance or by its [`schedule`](schedule.md); the two are mutually
 exclusive.
 
@@ -39,6 +39,7 @@ exclusive.
 | [`disconnect`](disconnect.md) | Drop the response and close the client connection (TCP-like transports only). |
 | [`restart`](restart.md) | Restart the device after the response is built. |
 | [`sensor-disconnect`](sensor-disconnect.md) | Replace successful FC 02 and FC 04 reads with exception 04. |
+| [`custom`](custom.md) | Run your own statements before the request is processed. |
 
 `delay-ms` is accepted only for `delay`, `code` only for `exception` and `mode` only for `corrupt`;
 `delay`, `drop`, `exception`, `restart` and `sensor-disconnect` are valid in every mode.
@@ -84,6 +85,7 @@ Use [`(seed N)`](../server/seed.md) in `(server ...)` to repeat the exact same p
 
 ## See also
 
+- [custom](custom.md)
 - [percent](percent.md)
 - [schedule](schedule.md)
 - [Modbus support](../../modbus/modbus-overview.md)

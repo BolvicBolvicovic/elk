@@ -2971,3 +2971,241 @@ TEST(ConfigAtMostEightServers)
 	snprintf(text + n, sizeof(text) - n, "(device (unit-id 1) (servers \"s0\") (holding 0))");
 	ASSERT_EQ(!ts_load_config_text(text, &c, e, sizeof(e)) && strstr(e, "too many (server") != NULL);
 }
+
+#define CUSTOM_DEV "(device (unit-id 1) (holding 0 (static 10)) (holding 1 (static 20)) (coil 0 (static #f))"
+#define CUSTOM_SET "(do (set! (holding 0) 1))"
+
+/* Sends one request through the whole request path (custom faults included). */
+static u32
+custom_request(device_t* dev, rng_t* rng, const u8* req, u32 len, u8* resp, fault_decision_t* decision)
+{
+	return modbus_handle_request(dev, rng, 0, req, len, resp, decision);
+}
+
+TEST(ConfigCustomFaultParsesEveryForm)
+{
+	config_t	config = load_ok(CUSTOM_DEV
+		" (fault (kind custom) (name \"a\") (every 3) (fire 2) " CUSTOM_SET ")"
+		" (fault (kind custom) (name \"b\") (percent 25) (function-codes 3 4) (address 0 9)"
+		"  (do (set! (holding 0) 2)) (else (set! (holding 0) 3)))"
+		" (fault (kind custom) (name \"c\") (target (holding 1))"
+		"  (schedule (step (after-ms 100) (count 2))) (do (set! self 1)))"
+		" (fault (kind drop) (percent 10)))");
+	const device_t*	dev = config.devices[0];
+
+	ASSERT_EQ(dev->custom_faults.count, 3);
+	ASSERT_EQ(strcmp(dev->custom_faults.faults[0].name, "a"), 0);
+	ASSERT_EQ(dev->custom_faults.faults[0].every, 3);
+	ASSERT_EQ(dev->custom_faults.faults[0].fire, 2);
+	ASSERT_EQ(dev->custom_faults.faults[0].target.kind, FAULT_TARGET_DEVICE);
+	ASSERT_EQ(dev->custom_faults.faults[1].percent, 25);
+	ASSERT_EQ(dev->custom_faults.faults[1].fc_count, 2);
+	ASSERT_EQ(dev->custom_faults.faults[1].fcs[1], 4);
+	ASSERT_EQ(dev->custom_faults.faults[1].address_filter);
+	ASSERT_EQ(dev->custom_faults.faults[1].address_last, 9);
+	ASSERT_EQ(dev->custom_faults.faults[2].target.kind, FAULT_TARGET_POINT);
+	ASSERT_EQ(dev->custom_faults.faults[2].target.space, SPACE_HOLDING);
+	ASSERT_EQ(dev->custom_faults.faults[2].target.address, 1);
+	ASSERT_EQ(dev->custom_faults.faults[2].schedule_count, 1);
+	ASSERT_EQ(dev->faults.present, FAULT_BIT(FAULT_DROP));
+}
+
+TEST(ConfigCustomFaultErrors)
+{
+	static const struct cfg_case cases[] = {
+		{ CUSTOM_DEV " (fault (kind custom) " CUSTOM_SET "))", "missing required option (name" },
+		{ CUSTOM_DEV " (fault (kind custom) (name \"a\")))", "missing required option (do" },
+		{ CUSTOM_DEV " (fault (kind custom) (name \"a\") (do)))", "do needs at least one statement" },
+		{ CUSTOM_DEV " (fault (kind custom) (name \"a\") " CUSTOM_SET " (else)))",
+		  "else needs at least one statement" },
+		{ CUSTOM_DEV " (fault (kind custom) (name \"a b\") " CUSTOM_SET "))", "may only contain" },
+		{ CUSTOM_DEV " (fault (kind custom) (name \"\") " CUSTOM_SET "))", "must not be empty" },
+		{ CUSTOM_DEV " (fault (kind custom) (name \"0123456789012345678901234567890123\") "
+		  CUSTOM_SET "))", "at most 31 characters" },
+		{ CUSTOM_DEV " (fault (kind custom) (name 3) " CUSTOM_SET "))", "expected text" },
+		{ CUSTOM_DEV " (fault (kind custom) (name \"a\") " CUSTOM_SET ")"
+		  " (fault (kind custom) (name \"a\") " CUSTOM_SET "))",
+		  "device already has a custom fault named 'a'" },
+		{ CUSTOM_DEV " (fault (kind custom) (name \"a\") " CUSTOM_SET ")"
+		  " (fault (kind custom) (name \"b\") " CUSTOM_SET ")"
+		  " (fault (kind custom) (name \"c\") " CUSTOM_SET ")"
+		  " (fault (kind custom) (name \"d\") " CUSTOM_SET ")"
+		  " (fault (kind custom) (name \"e\") " CUSTOM_SET "))", "at most 4 custom faults" },
+		{ CUSTOM_DEV " (fault (kind custom) (name \"a\") (delay-ms 5) " CUSTOM_SET "))",
+		  "not valid for kind custom" },
+		{ CUSTOM_DEV " (fault (kind custom) (name \"a\") (code 5) " CUSTOM_SET "))",
+		  "not valid for kind custom" },
+		{ CUSTOM_DEV " (fault (kind custom) (name \"a\") (effect drop) " CUSTOM_SET "))",
+		  "unknown option 'effect'" },
+		{ CUSTOM_DEV " (fault (kind drop) (name \"a\")))", "name is only valid for kind custom" },
+		{ CUSTOM_DEV " (fault (kind drop) (every 3)))", "every is only valid for kind custom" },
+		{ CUSTOM_DEV " (fault (kind drop) (target (holding 0))))", "target is only valid for kind custom" },
+		{ CUSTOM_DEV " (fault (kind drop) " CUSTOM_SET "))", "do is only valid for kind custom" },
+		{ CUSTOM_DEV " (fault (kind delay) (delay-ms 5) (function-codes 3)))",
+		  "function-codes is only valid for kind custom" },
+		{ CUSTOM_DEV " (fault (kind drop) (address 0 1)))", "address is only valid for kind custom" },
+		{ CUSTOM_DEV " (fault (kind custom) (name \"a\") (percent 5) (every 3) " CUSTOM_SET "))",
+		  "percent cannot be combined with every" },
+		{ CUSTOM_DEV " (fault (kind custom) (name \"a\") (percent 5)"
+		  " (schedule (step (after-ms 1) (count 1))) " CUSTOM_SET "))",
+		  "percent cannot be combined with schedule" },
+		{ CUSTOM_DEV " (fault (kind custom) (name \"a\") (every 3)"
+		  " (schedule (step (after-ms 1) (count 1))) " CUSTOM_SET "))",
+		  "every cannot be combined with schedule" },
+		{ CUSTOM_DEV " (fault (kind custom) (name \"a\") (fire 1) " CUSTOM_SET "))",
+		  "fire needs (every N)" },
+		{ CUSTOM_DEV " (fault (kind custom) (name \"a\") (every 1) " CUSTOM_SET "))",
+		  "between 2 and 65535" },
+		{ CUSTOM_DEV " (fault (kind custom) (name \"a\") (every 3) (fire 3) " CUSTOM_SET "))",
+		  "fire" },
+		{ CUSTOM_DEV " (fault (kind custom) (name \"a\") (percent 101) " CUSTOM_SET "))",
+		  "between 0 and 100" },
+		{ CUSTOM_DEV " (fault (kind custom) (name \"a\") (function-codes) " CUSTOM_SET "))",
+		  "at least one function code" },
+		{ CUSTOM_DEV " (fault (kind custom) (name \"a\") (function-codes 0) " CUSTOM_SET "))",
+		  "between 1 and 127" },
+		{ CUSTOM_DEV " (fault (kind custom) (name \"a\") (function-codes 1 2 3 4 5 6 7 8 9) "
+		  CUSTOM_SET "))", "at most 8 values" },
+		{ CUSTOM_DEV " (fault (kind custom) (name \"a\") (address 5) " CUSTOM_SET "))",
+		  "expected (address FIRST LAST)" },
+		{ CUSTOM_DEV " (fault (kind custom) (name \"a\") (address 9 2) " CUSTOM_SET "))",
+		  "must not be reversed" },
+		{ CUSTOM_DEV " (fault (kind custom) (name \"a\") (address 0 70000) " CUSTOM_SET "))",
+		  "between 0 and 65535" },
+		{ CUSTOM_DEV " (fault (kind custom) (name \"a\") (target (holding 0)) (address 0 5)"
+		  " (do (set! self 1))))", "address is only valid with a device target" },
+		{ CUSTOM_DEV " (fault (kind custom) (name \"a\") (target (holding 9)) (do (set! self 1))))",
+		  "must name the first address of a configured point" },
+		{ CUSTOM_DEV " (fault (kind custom) (name \"a\") (target (bogus 0)) " CUSTOM_SET "))",
+		  "expected (target (holding ADDRESS))" },
+		{ CUSTOM_DEV " (fault (kind custom) (name \"a\") (target holding) " CUSTOM_SET "))",
+		  "expected (target (holding ADDRESS))" },
+		{ CUSTOM_DEV " (fault (kind custom) (name \"a\") (target (holding 70000)) " CUSTOM_SET "))",
+		  "address must be between 0 and 65535" },
+		{ CUSTOM_DEV " (fault (kind custom) (name \"a\") (do (set! self 1))))",
+		  "self needs a custom fault with a (target ...) point" },
+		{ CUSTOM_DEV " (fault (kind custom) (name \"a\") (do (set! (holding 0) (+ self 1)))))",
+		  "self needs a custom fault with a (target ...) point" },
+		{ CUSTOM_DEV " (fault (kind custom) (name \"a\") (do (set! (holding 9) 1))))",
+		  "set! target must name the first address of a configured point" },
+		{ CUSTOM_DEV " (fault (kind custom) (name \"a\") (do (set! (holding 0) (holding 9)))))",
+		  "point read must name the first address of a configured point" },
+		{ CUSTOM_DEV " (fault (kind custom) (name \"a\") (do (var v 0))))", "custom fault 'a' do" },
+		{ CUSTOM_DEV " (fault (kind custom) (name \"a\") (frob 1) " CUSTOM_SET "))",
+		  "unknown option 'frob'" },
+		{ CUSTOM_DEV " (machine m (initial idle) (state idle (on-tick (set! (holding 0) 5))))"
+		  " (fault (kind custom) (name \"a\") " CUSTOM_SET "))", "is driven by a machine" },
+		{ CUSTOM_DEV " (machine m (initial idle) (state idle (on-tick (set! (holding 0) 5))))"
+		  " (fault (kind custom) (name \"a\") (do (set! (coil 0) #t)) (else (set! (holding 0) 1))))",
+		  "custom fault 'a' else: set! target holding 0 is driven by a machine" },
+		{ CUSTOM_DEV " (machine m (initial idle) (state idle (fault (kind custom) (name \"a\") "
+		  CUSTOM_SET "))))", "custom faults are only valid in a device" },
+	};
+
+	run_cases(cases, ARRAY_COUNT(cases));
+}
+
+TEST(ConfigCustomFaultDoRunsWhenFired)
+{
+	config_t	config = load_ok(CUSTOM_DEV
+		" (fault (kind custom) (name \"set\") (function-codes 3) (do (set! (holding 0) 77))))");
+	device_t*	dev = config.devices[0];
+	rng_t		rng;
+	u8		req[5] = { 3, 0, 0, 0, 2 };
+	u8		resp[MODBUS_MAX_PDU];
+	fault_decision_t decision;
+
+	rng_seed(&rng, 1);
+	ASSERT_EQ(custom_request(dev, &rng, req, sizeof(req), resp, &decision), 6);
+	ASSERT_EQ(decision.custom_fired, 1);
+	ASSERT_EQ(resp[3], 77);
+	ASSERT_EQ(resp[5], 20);
+}
+
+TEST(ConfigCustomFaultElseRunsWhenNotFired)
+{
+	config_t	config = load_ok(CUSTOM_DEV
+		" (fault (kind custom) (name \"flip\") (every 2) (function-codes 1)"
+		"  (do (set! (holding 0) 1)) (else (set! (holding 0) 2))))");
+	device_t*	dev = config.devices[0];
+	rng_t		rng;
+	u8		coil_req[5] = { 1, 0, 0, 0, 1 };
+	u8		read_req[5] = { 3, 0, 0, 0, 1 };
+	u8		resp[MODBUS_MAX_PDU];
+	fault_decision_t decision;
+
+	rng_seed(&rng, 1);
+	(void)custom_request(dev, &rng, coil_req, sizeof(coil_req), resp, &decision);
+	ASSERT_EQ(decision.custom_fired, 1);
+	(void)custom_request(dev, &rng, read_req, sizeof(read_req), resp, &decision);
+	ASSERT_EQ(decision.custom_fired, 0);
+	ASSERT_EQ(resp[3], 1);	/* FC 3 does not match; the do body of the first FC 1 request ran */
+	(void)custom_request(dev, &rng, coil_req, sizeof(coil_req), resp, &decision);
+	ASSERT_EQ(decision.custom_fired, 0);
+	(void)custom_request(dev, &rng, read_req, sizeof(read_req), resp, &decision);
+	ASSERT_EQ(resp[3], 2);	/* the second FC 1 request did not fire: else ran */
+}
+
+TEST(ConfigCustomFaultSelfNamesThePointTarget)
+{
+	config_t	config = load_ok(CUSTOM_DEV
+		" (fault (kind custom) (name \"self\") (target (holding 1)) (do (set! self (+ self 5)))))");
+	device_t*	dev = config.devices[0];
+	rng_t		rng;
+	u8		on_target[5] = { 3, 0, 1, 0, 1 };
+	u8		elsewhere[5] = { 3, 0, 0, 0, 1 };
+	u8		resp[MODBUS_MAX_PDU];
+	fault_decision_t decision;
+
+	rng_seed(&rng, 1);
+	(void)custom_request(dev, &rng, elsewhere, sizeof(elsewhere), resp, &decision);
+	ASSERT_EQ(decision.custom_fired, 0);
+	ASSERT_EQ(resp[3], 10);
+	(void)custom_request(dev, &rng, on_target, sizeof(on_target), resp, &decision);
+	ASSERT_EQ(decision.custom_fired, 1);
+	ASSERT_EQ(resp[3], 25);
+}
+
+TEST(ConfigCustomFaultDecouplesTwoCoupledPoints)
+{
+	/* holding 1 follows holding 0 unless coil 0 is on; the fault turns coil 0 on while it fires. */
+	config_t	config = load_ok(
+		"(device (unit-id 1) (holding 0 (static 10)) (coil 0 (static #f))"
+		" (holding 1 (static 10) (on-read (unless (coil 0) (set! self (holding 0)))))"
+		" (fault (kind custom) (name \"decouple\") (target (holding 1)) (every 2)"
+		"  (do (set! (coil 0) #t)) (else (set! (coil 0) #f))))");
+	device_t*	dev = config.devices[0];
+	rng_t		rng;
+	u8		read_b[5] = { 3, 0, 1, 0, 1 };
+	u8		write_a[5] = { 6, 0, 0, 0, 20 };
+	u8		resp[MODBUS_MAX_PDU];
+	fault_decision_t decision;
+
+	rng_seed(&rng, 1);
+	(void)custom_request(dev, &rng, write_a, sizeof(write_a), resp, &decision);
+	(void)custom_request(dev, &rng, read_b, sizeof(read_b), resp, &decision);
+	ASSERT_EQ(decision.custom_fired, 1);
+	ASSERT_EQ(resp[3], 10);	/* decoupled: still the old value */
+	(void)custom_request(dev, &rng, read_b, sizeof(read_b), resp, &decision);
+	ASSERT_EQ(decision.custom_fired, 0);
+	ASSERT_EQ(resp[3], 20);	/* coupled again */
+}
+
+TEST(ConfigCustomFaultFailedStatementStillServes)
+{
+	config_t	config = load_ok(CUSTOM_DEV
+		" (fault (kind custom) (name \"bad\") (function-codes 3)"
+		"  (do (set! (holding 1) 99) (set! (holding 0) (/ 1 (- (holding 1) 99))))))");
+	device_t*	dev = config.devices[0];
+	rng_t		rng;
+	u8		req[5] = { 3, 0, 0, 0, 2 };
+	u8		resp[MODBUS_MAX_PDU];
+	fault_decision_t decision;
+
+	rng_seed(&rng, 1);
+	ASSERT_EQ(custom_request(dev, &rng, req, sizeof(req), resp, &decision), 6);
+	ASSERT_EQ(decision.custom_fired, 1);
+	ASSERT_EQ(resp[0], 3);	/* a normal answer, not exception 04 */
+	ASSERT_EQ(resp[3], 10);
+	ASSERT_EQ(resp[5], 99);	/* the statement before the failure ran */
+}

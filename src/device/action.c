@@ -9,6 +9,9 @@
 
 static char error_text[256];
 
+static bool	fault_script_run(void* user, device_t* dev, const fault_target_t* target,
+				 const fault_request_t* request, bool fired);
+
 const char* const ACTION_EVENT_NAMES[ACTION_EVENT_COUNT] = {
 	[ACTION_ON_READ]  = "on-read",
 	[ACTION_ON_WRITE] = "on-write",
@@ -25,12 +28,35 @@ before(space_kind_t space, u32 address, action_event_t event, const action_insta
 }
 
 const char*
+device_script_make(device_t* dev, action_instance_t* inst, const machine_def_t* body)
+{
+	inst->var_count = body->var_count;
+	inst->top_count = body->states[0].on_tick_count;
+	inst->statement_count = body->statement_count;
+	inst->node_count = body->node_count;
+	inst->statements = ARENA_PUSH_ARRAY(dev->arena, machine_stmt_t, body->statement_count + 1u);
+	inst->nodes = ARENA_PUSH_ARRAY(dev->arena, expr_node_t, body->node_count + 1u);
+	inst->defs = ARENA_PUSH_ARRAY(dev->arena, machine_var_def_t, body->var_count + 1u);
+	inst->vars = ARENA_PUSH_ARRAY(dev->arena, val_t, body->var_count + 1u);
+	if (!inst->statements ||
+	    !inst->nodes ||
+	    !inst->defs ||
+	    !inst->vars)
+		return "out of memory while storing compiled statements";
+	memcpy(inst->statements, body->statements, body->statement_count * sizeof(machine_stmt_t));
+	memcpy(inst->nodes, body->nodes, body->node_count * sizeof(expr_node_t));
+	memcpy(inst->defs, body->vars, body->var_count * sizeof(machine_var_def_t));
+	return NULL;
+}
+
+const char*
 device_add_action(device_t* dev, space_kind_t space, u32 address, action_event_t event,
 		  const char* name, u16 param_count, const machine_def_t* body)
 {
 	action_system_t*	sys = NULL;
 	action_instance_t*	inst = NULL;
 	u16			pos = 0;
+	const char*		error = NULL;
 
 	if (!dev ||
 	    !dev->arena ||
@@ -66,56 +92,80 @@ device_add_action(device_t* dev, space_kind_t space, u32 address, action_event_t
 	inst->event = event;
 	snprintf(inst->name, sizeof(inst->name), "%s", name ? name : "");
 	inst->param_count = param_count;
-	inst->var_count = body->var_count;
-	inst->top_count = body->states[0].on_tick_count;
-	inst->statement_count = body->statement_count;
-	inst->node_count = body->node_count;
-	inst->statements = ARENA_PUSH_ARRAY(dev->arena, machine_stmt_t, body->statement_count + 1u);
-	inst->nodes = ARENA_PUSH_ARRAY(dev->arena, expr_node_t, body->node_count + 1u);
-	inst->defs = ARENA_PUSH_ARRAY(dev->arena, machine_var_def_t, body->var_count + 1u);
-	inst->vars = ARENA_PUSH_ARRAY(dev->arena, val_t, body->var_count + 1u);
-	if (!inst->statements ||
-	    !inst->nodes ||
-	    !inst->defs ||
-	    !inst->vars)
+	inst->fault = NULL;
+	error = device_script_make(dev, inst, body);
+	if (error)
 	{
 		memmove(&sys->items[pos], &sys->items[pos + 1],
 			(size_t)(sys->count - pos - 1) * sizeof(sys->items[0]));
 		sys->count--;
-		return "out of memory while storing a point action";
+		return error;
 	}
-	memcpy(inst->statements, body->statements, body->statement_count * sizeof(machine_stmt_t));
-	memcpy(inst->nodes, body->nodes, body->node_count * sizeof(expr_node_t));
-	memcpy(inst->defs, body->vars, body->var_count * sizeof(machine_var_def_t));
 	for (u16 i = 0; i < inst->var_count; i++)
 		inst->vars[i] = inst->defs[i].initial;
+	return NULL;
+}
+
+/** @brief The first set! or remote-read point target of `inst` that a machine drives, or NULL. */
+static const machine_stmt_t*
+machine_driven_target(const device_t* dev, const action_instance_t* inst)
+{
+	for (u16 s = 0; s < inst->statement_count; s++)
+	{
+		const machine_stmt_t* stmt = &inst->statements[s];
+		u32 index = 0;
+
+		if ((stmt->kind != STMT_SET && stmt->kind != STMT_REMOTE_READ) ||
+		    stmt->target_kind != TARGET_POINT)
+			continue;
+		index = device_find_point(dev, (space_kind_t)stmt->space, stmt->address);
+		if (index != DEVICE_MAX_POINTS &&
+		    dev->points[index].kind != POINT_MACHINE)
+			continue;
+		return stmt;
+	}
 	return NULL;
 }
 
 const char*
 device_finalize_actions(const device_t* dev)
 {
-	if (!dev || !dev->actions)
+	if (!dev)
 		return NULL;
-	for (u16 a = 0; a < dev->actions->count; a++)
+	if (dev->actions)
 	{
-		const action_instance_t* inst = &dev->actions->items[a];
-
-		for (u16 s = 0; s < inst->statement_count; s++)
+		for (u16 a = 0; a < dev->actions->count; a++)
 		{
-			const machine_stmt_t* stmt = &inst->statements[s];
-			u32 index = 0;
+			const action_instance_t* inst = &dev->actions->items[a];
+			const machine_stmt_t* stmt = machine_driven_target(dev, inst);
 
-			if ((stmt->kind != STMT_SET && stmt->kind != STMT_REMOTE_READ) ||
-			    stmt->target_kind != TARGET_POINT)
-				continue;
-			index = device_find_point(dev, (space_kind_t)stmt->space, stmt->address);
-			if (index != DEVICE_MAX_POINTS &&
-			    dev->points[index].kind != POINT_MACHINE)
+			if (!stmt)
 				continue;
 			snprintf(error_text, sizeof(error_text),
 				 "%s %u %s: set! target %s %u is driven by a machine",
 				 space_name(inst->space), inst->address, ACTION_EVENT_NAMES[inst->event],
+				 space_name((space_kind_t)stmt->space), stmt->address);
+			return error_text;
+		}
+	}
+	for (u32 i = 0; i < dev->custom_faults.count; i++)
+	{
+		const fault_custom_t* fault = &dev->custom_faults.faults[i];
+		const action_fault_script_t* script = fault->user;
+
+		if (fault->fn != fault_script_run)
+			continue;
+		for (u32 b = 0; b < 2; b++)
+		{
+			const action_instance_t* inst = b == 0 ? &script->run : &script->other;
+			const machine_stmt_t* stmt = b == 1 && !script->has_other ? NULL
+						     : machine_driven_target(dev, inst);
+
+			if (!stmt)
+				continue;
+			snprintf(error_text, sizeof(error_text),
+				 "custom fault '%s' %s: set! target %s %u is driven by a machine",
+				 script->name, b == 0 ? "do" : "else",
 				 space_name((space_kind_t)stmt->space), stmt->address);
 			return error_text;
 		}
@@ -146,13 +196,57 @@ run_instance(device_t* dev, action_instance_t* inst)
 		if ((inst->warned & bit) == 0)
 		{
 			inst->warned |= bit;
-			LOG_WARN("device unit %u, %s %u %s%s%s%s: %s", dev->unit_id,
+			if (inst->fault)
+				LOG_WARN("device unit %u, custom fault '%s' %s: %s", dev->unit_id,
+					 inst->fault, inst->fault_else ? "else" : "do",
+					 expr_failure_text(why));
+			else
+				LOG_WARN("device unit %u, %s %u %s%s%s%s: %s", dev->unit_id,
 				 space_name(inst->space), inst->address, ACTION_EVENT_NAMES[inst->event],
 				 inst->name[0] ? " (action '" : "", inst->name,
 				 inst->name[0] ? "')" : "", expr_failure_text(why));
 		}
 	}
 	return ok;
+}
+
+static bool
+fault_script_run(void* user, device_t* dev, const fault_target_t* target,
+		 const fault_request_t* request, bool fired)
+{
+	action_fault_script_t* script = user;
+
+	(void)target;
+	(void)request;
+	if (fired)
+		return run_instance(dev, &script->run);
+	return !script->has_other || run_instance(dev, &script->other);
+}
+
+const char*
+device_install_fault_script(device_t* dev, fault_custom_t* fault, const action_instance_t* run,
+			    const action_instance_t* other)
+{
+	action_fault_script_t* script = ARENA_PUSH_ARRAY_ALIGNED(dev->arena, action_fault_script_t, 1,
+								 _Alignof(action_fault_script_t));
+
+	if (!script)
+		return "out of memory while storing a custom fault";
+	snprintf(script->name, sizeof(script->name), "%s", fault->name);
+	script->run = *run;
+	script->run.fault = script->name;
+	if (other)
+	{
+		script->other = *other;
+		script->other.fault = script->name;
+		script->other.fault_else = true;
+		script->has_other = true;
+	}
+	fault->fn = fault_script_run;
+	fault->user = script;
+	if (!device_install_custom_fault(dev, fault))
+		return "cannot install the custom fault";
+	return NULL;
 }
 
 static bool
