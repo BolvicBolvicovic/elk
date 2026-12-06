@@ -53,25 +53,74 @@ What already helps: `net_tcp_pool`, `net_udp`, `net_tls`, `net_poll()` and the `
 protocol logic, and `device_tick`, behaviours, machines, actions and faults are mostly
 protocol-neutral.
 
-Steps:
+Target model, four kinds of object owned by the context:
 
-1. Split `src/net` into media (TCP listener and pool, UDP, serial/PTY/fd, TLS) that move bytes and
+- **Link** (medium): a TCP listener and its pool, a UDP socket, a serial port/PTY/fd, optionally
+  TLS. Moves bytes or datagrams and reports peers; knows no protocol. Servers and remotes use the
+  same links (a remote is an outbound link).
+- **Endpoint**: one link plus one protocol adapter (Modbus MBAP, RTU, ASCII, later others) and its
+  options. Today's eight modes become endpoint presets; the config mode names stay as aliases.
+- **Device**: the simulated model (points, behaviours, machines, actions, value faults). A device
+  never references a link or an endpoint.
+- **Binding**: endpoint + device + protocol address (a Modbus unit id and register map today).
+  Links, endpoints and devices are many-to-many through bindings, so one device can be served on
+  several endpoints and protocols at once. `(server tcp 502)` stays as sugar: one link, one
+  endpoint and a binding for every device by unit id.
+
+Design rules:
+
+- Modules, not distributed services: each kind lives in its own table in the context's arena and
+  is reached through a small function interface. One step loop and one `os_wait` drive everything,
+  which keeps runs deterministic and leaves room for a virtual clock (item 4 below). Cross-references
+  between objects are table indices, not pointers.
+- The context supervises the lifecycle of each endpoint and remote: start, stop, restart and health,
+  one at a time, while the others keep running (a test that pulls one link must not stop the rest).
+- Faults sit at two levels: value faults stay on the device; link faults (delay, drop, disconnect,
+  corrupt bytes, restart) apply at the endpoint, for any protocol; `exception` becomes a per-protocol
+  mapping.
+- Pull and push: today a device value is computed when a request reads it (`device_tick`). Push
+  protocols (MQTT publish, OPC UA subscriptions) need change notification. Decide it before
+  freezing the adapter interface: changes are noted without allocation and delivered at step
+  boundaries.
+- The high-level path (declare, then `mogbus_run()`) is built on the low-level one, which stays
+  public: `mogbus_step()`, `mogbus_poll_fds()` and `mogbus_server_step()` carry Python asyncio, the
+  wasm runtime and hosts with their own event loop.
+
+Steps, in three phases. Each step is a series of small PRs that keep the eight modes, every
+platform and the tests green.
+
+Phase A, internal only (no public API change):
+
+1. Split `src/net` into links (TCP listener and pool, UDP, serial/PTY/fd, TLS) that move bytes and
    report peers, and protocol adapters (Modbus TCP/MBAP, RTU, ASCII) that frame bytes and call the
-   device. A server becomes medium + protocol instead of one of eight modes; keep the config mode
-   names as aliases.
-2. Define the adapter interface: feed bytes or a datagram, get frames out, answer through the
-   medium with the existing deferred-response path (`pending_response_t` sized by the adapter);
-   timing rules such as the RTU inter-frame gap stay inside the adapter but are driven by the
-   medium's clock and wait.
+   device.
+2. Define the adapter interface: feed bytes or a datagram, get frames out, answer through the link
+   with the existing deferred-response path (`pending_response_t` sized by the adapter); timing
+   rules such as the RTU inter-frame gap stay inside the adapter but are driven by the link's clock
+   and wait.
 3. Move unit-id routing, FC counters and exception statistics out of `net_obs` into the Modbus
    adapter; `net_obs` keeps protocol-neutral counters (connections, frames, bytes, errors) plus a
    per-protocol section.
-4. Move faults to the adapter boundary: protocol-neutral kinds (delay, drop, disconnect, corrupt
-   bytes, restart) apply to any protocol; `exception` becomes a per-protocol mapping.
-5. Invert the layering to `server -> protocol adapters -> net (media)` and teach
+4. Move link faults to the endpoint boundary (see the design rules).
+5. Invert the layering to `server -> protocol adapters -> net (links)` and teach
    `tools/check_deps.sh` that `src/net` must not include `modbus/`.
-6. Prove it with a second protocol on the same media (for example a minimal MQTT publisher or
-   OPC UA server) before going further.
+
+Phase B, prove it:
+
+6. A minimal second protocol on the same links, for example an MQTT publisher (it also exercises
+   outbound links and push). Let it correct the adapter interface before anything is public.
+
+Phase C, public API (once, before 1.0, because every change is paid again in Python, wasm and the
+docs):
+
+7. Links, endpoints and bindings in `include/mogbus.h`, Python and config; the context supervises
+   them; `mogbus_server_*` stays as the one-endpoint shortcut or is replaced, decided here.
+8. Evaluate a declarative build next to the incremental `mogbus_add_*` calls: the user fills one
+   description (arrays of links, endpoints, devices with their points, bindings, cross-referenced by
+   index or name) and builds the context from it in one call. The config loader would produce the
+   same description, so config, C and Python share one path. Open points: ABI of public structs
+   that gain fields (size or version field), error messages that name the failing entry, and
+   runtime changes (add or remove a device during a test), which still need incremental calls.
 
 ### 1. Protocol-independent device models
 
