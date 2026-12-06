@@ -30,6 +30,8 @@ typedef struct
 	fault_target_t	last_target;
 	fault_request_t	last_request;
 	bool		last_fired;
+	bool		read_ramp;	/* read holding 30 (a ramp) when called */
+	u16		ramp_seen;
 } probe_t;
 
 static bool
@@ -41,6 +43,8 @@ probe_fn(void* user, device_t* dev, const fault_target_t* target, const fault_re
 	probe->last_target  = *target;
 	probe->last_request = *request;
 	probe->last_fired   = fired;
+	if (probe->read_ramp)
+		device_read(dev, SPACE_HOLDING, 30, 1, &probe->ramp_seen);
 	if (fired)
 		probe->fired_calls++;
 	else
@@ -140,6 +144,34 @@ TEST(HandlerRunsBeforeProcessingAndChangesTheValueRead)
 	ASSERT_EQ(probe.last_request.space, SPACE_HOLDING);
 	ASSERT_EQ(probe.last_request.address, 0);
 	ASSERT_EQ(probe.last_request.count, 2);
+}
+
+TEST(HandlerSeesTimeDrivenPointsAtTheRequestTime)
+{
+	arena_t*	arena = ARENA_ALLOC();
+	DEFER(ts_defer_arena_release, &arena);
+	device_t*	dev   = make_device(arena);
+	rng_t		rng;
+	u8		resp[MODBUS_MAX_PDU];
+	fault_decision_t d;
+	probe_t		probe = { .ok = true, .read_ramp = true };
+	fault_custom_t	fault = custom("watch", &probe);
+	point_t		p     = { 0 };
+
+	p.kind  = POINT_RAMP;
+	p.space = SPACE_HOLDING;
+	p.type  = VT_U16;
+	p.address = 30;
+	p.ramp  = (ramp_params_t){ .from = 0, .to = 100, .step = 1, .every_ms = 1000 };
+	ASSERT_SUCCESS(device_add_point(dev, &p) == NULL);
+	rng_seed(&rng, 1);
+	install(dev, &fault);
+	ASSERT_EQ(ask(dev, &rng, 5000, 3, 0, 1, resp, &d), 4);
+	ASSERT_EQ(probe.ramp_seen, 5);
+	/* A later request at the same time reads the same value in the response. */
+	ASSERT_EQ(ask(dev, &rng, 9000, 3, 30, 1, resp, &d), 4);
+	ASSERT_EQ(probe.ramp_seen, 9);
+	ASSERT_EQ(reg(resp, 0), 9);
 }
 
 TEST(FailedHandlerIsStillServedAndCounted)
