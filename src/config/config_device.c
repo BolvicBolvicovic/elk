@@ -17,8 +17,8 @@ static const char* const TYPE_NAMES[] = {
 	[VT_U64] = "u64", [VT_S64] = "s64", [VT_F64] = "float64", [VT_STRING] = "string",
 };
 static const char* const CLOCK_NAMES[] = {
-	[CLOCK_YEAR] = "year", [CLOCK_MONTH] = "month", [CLOCK_DAY] = "day", [CLOCK_WEEKDAY] = "weekday",
-	[CLOCK_HOUR] = "hour", [CLOCK_MINUTE] = "minute", [CLOCK_SECOND] = "second", [CLOCK_UNIX] = "unix",
+	[CLOCKF_YEAR] = "year", [CLOCKF_MONTH] = "month", [CLOCKF_DAY] = "day", [CLOCKF_WEEKDAY] = "weekday",
+	[CLOCKF_HOUR] = "hour", [CLOCKF_MINUTE] = "minute", [CLOCKF_SECOND] = "second", [CLOCKF_UNIX] = "unix",
 };
 static const char* const RAMP_MODE_NAMES[] = { [RAMP_WRAP] = "wrap", [RAMP_BOUNCE] = "bounce", [RAMP_HOLD] = "hold" };
 /** @brief Option values that are not enums: the index is the meaning (0 the default). */

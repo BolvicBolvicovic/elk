@@ -99,6 +99,14 @@ flags (PIE, relro and bind-now are its defaults), and archives get deterministic
 coreutils with Homebrew first (the runner uses `gtimeout`). Not ported yet: the shared library (`.dylib`),
 `make install` and the Python package.
 
+## FreeBSD and other BSDs
+
+The Makefile needs GNU make: install `gmake` (`pkg install gmake pkgconf`) and run `gmake` wherever this page
+says `make`. FreeBSD's base clang and OpenSSL are enough (`gmake` builds `./mogbus`, `gmake tests WHAT=c` runs the
+C tests); `-lutil` is linked for `openpty`. CI builds and tests FreeBSD in a VM. Not ported yet: the shared
+library, `make install` and the Python package. DragonFly, NetBSD and OpenBSD share the code paths but are
+untested.
+
 ## Libraries, Python, Windows
 
 - `make lib` builds the static and shared libraries; see [Embedding mogbus in C](library/library-start.md).
