@@ -30,6 +30,10 @@ before(space_kind_t space, u32 address, action_event_t event, const action_insta
 const char*
 device_script_make(device_t* dev, action_instance_t* inst, const machine_def_t* body)
 {
+	if (dev == NULL ||
+	    inst == NULL ||
+	    body == NULL)
+		return "a compiled body needs a device, an instance and a definition";
 	inst->var_count = body->var_count;
 	inst->top_count = body->states[0].on_tick_count;
 	inst->statement_count = body->statement_count;
@@ -218,6 +222,9 @@ fault_script_run(void* user, device_t* dev, const fault_target_t* target,
 
 	(void)target;
 	(void)request;
+	if (script == NULL ||
+	    dev == NULL)
+		return false;
 	if (fired)
 		return run_instance(dev, &script->run);
 	return !script->has_other || run_instance(dev, &script->other);
@@ -227,9 +234,14 @@ const char*
 device_install_fault_script(device_t* dev, fault_custom_t* fault, const action_instance_t* run,
 			    const action_instance_t* other)
 {
-	action_fault_script_t* script = ARENA_PUSH_ARRAY_ALIGNED(dev->arena, action_fault_script_t, 1,
-								 _Alignof(action_fault_script_t));
+	action_fault_script_t* script;
 
+	if (dev == NULL ||
+	    fault == NULL ||
+	    run == NULL)
+		return "a custom fault script needs a device, a fault and a body";
+	script = ARENA_PUSH_ARRAY_ALIGNED(dev->arena, action_fault_script_t, 1,
+					  _Alignof(action_fault_script_t));
 	if (!script)
 		return "out of memory while storing a custom fault";
 	snprintf(script->name, sizeof(script->name), "%s", fault->name);

@@ -1,6 +1,7 @@
 #include "vtest.h"
 #include "tests/tests_utils/test_support.h"
 #include "tests/tests_utils/test_case.h"
+#include "device/action.h"
 #include "device/device.h"
 #include "device/fault.h"
 #include "modbus/pdu.h"
@@ -18,8 +19,10 @@ obs_close(void* obs)
 	net_obs_close(obs);
 }
 
+typedef struct probe_t probe_t;
+
 /* What the test handler saw and does. */
-typedef struct
+struct probe_t
 {
 	u32		calls;
 	u32		fired_calls;
@@ -32,7 +35,7 @@ typedef struct
 	bool		last_fired;
 	bool		read_ramp;	/* read holding 30 (a ramp) when called */
 	u16		ramp_seen;
-} probe_t;
+};
 
 static bool
 probe_fn(void* user, device_t* dev, const fault_target_t* target, const fault_request_t* request, bool fired)
@@ -133,14 +136,14 @@ TEST(HandlerRunsBeforeProcessingAndChangesTheValueRead)
 
 	rng_seed(&rng, 1);
 	install(dev, &fault);
-	ASSERT_EQ(ask(dev, &rng, 0, 3, 0, 2, resp, &d), 6);
+	ASSERT_EQ(ask(dev, &rng, 0, FC_READ_HOLDING_REGISTERS, 0, 2, resp, &d), 6);
 	ASSERT_EQ(reg(resp, 0), 999);
 	ASSERT_EQ(reg(resp, 1), 20);
 	ASSERT_EQ(d.custom_fired, 1);
 	ASSERT_EQ(probe.calls, 1);
 	ASSERT_EQ(probe.last_fired);
 	ASSERT_EQ(probe.last_target.kind, FAULT_TARGET_DEVICE);
-	ASSERT_EQ(probe.last_request.fc, 3);
+	ASSERT_EQ(probe.last_request.fc, FC_READ_HOLDING_REGISTERS);
 	ASSERT_EQ(probe.last_request.space, SPACE_HOLDING);
 	ASSERT_EQ(probe.last_request.address, 0);
 	ASSERT_EQ(probe.last_request.count, 2);
@@ -166,10 +169,10 @@ TEST(HandlerSeesTimeDrivenPointsAtTheRequestTime)
 	ASSERT_SUCCESS(device_add_point(dev, &p) == NULL);
 	rng_seed(&rng, 1);
 	install(dev, &fault);
-	ASSERT_EQ(ask(dev, &rng, 5000, 3, 0, 1, resp, &d), 4);
+	ASSERT_EQ(ask(dev, &rng, 5000, FC_READ_HOLDING_REGISTERS, 0, 1, resp, &d), 4);
 	ASSERT_EQ(probe.ramp_seen, 5);
 	/* A later request at the same time reads the same value in the response. */
-	ASSERT_EQ(ask(dev, &rng, 9000, 3, 30, 1, resp, &d), 4);
+	ASSERT_EQ(ask(dev, &rng, 9000, FC_READ_HOLDING_REGISTERS, 30, 1, resp, &d), 4);
 	ASSERT_EQ(probe.ramp_seen, 9);
 	ASSERT_EQ(reg(resp, 0), 9);
 }
@@ -187,7 +190,7 @@ TEST(FailedHandlerIsStillServedAndCounted)
 
 	rng_seed(&rng, 1);
 	install(dev, &fault);
-	ASSERT_EQ(ask(dev, &rng, 0, 3, 0, 1, resp, &d), 4);
+	ASSERT_EQ(ask(dev, &rng, 0, FC_READ_HOLDING_REGISTERS, 0, 1, resp, &d), 4);
 	ASSERT_EQ(reg(resp, 0), 10);
 	ASSERT_EQ(d.custom_fired, 1);
 	ASSERT_EQ(!d.drop);
@@ -210,7 +213,7 @@ TEST(HandlerRunsForEveryMatchingRequestWithFiredFalse)
 	install(dev, &fault);
 	for (u32 i = 0; i < 5; i++)
 	{
-		ask(dev, &rng, 0, 3, 0, 1, resp, &d);
+		ask(dev, &rng, 0, FC_READ_HOLDING_REGISTERS, 0, 1, resp, &d);
 		ASSERT_EQ(d.custom_fired, 0);
 	}
 	ASSERT_EQ(probe.calls, 5);
@@ -234,21 +237,21 @@ TEST(EveryFirePatternAndFiltersKeepNonMatchingOutOfCounters)
 	fault.every    = 3;
 	fault.fire     = 1;
 	fault.fc_count = 1;
-	fault.fcs[0]   = 3;
+	fault.fcs[0]   = FC_READ_HOLDING_REGISTERS;
 	install(dev, &fault);
-	ask(dev, &rng, 0, 3, 0, 1, resp, &d);
+	ask(dev, &rng, 0, FC_READ_HOLDING_REGISTERS, 0, 1, resp, &d);
 	ASSERT_EQ(d.custom_fired, 1);
 	for (u32 i = 0; i < 5; i++)
 	{
-		ask(dev, &rng, 0, 4, 0, 1, resp, &d);
+		ask(dev, &rng, 0, FC_READ_INPUT_REGISTERS, 0, 1, resp, &d);
 		ASSERT_EQ(d.custom_fired, 0);
 	}
 	ASSERT_EQ(probe.calls, 1);
-	ask(dev, &rng, 0, 3, 0, 1, resp, &d);
+	ask(dev, &rng, 0, FC_READ_HOLDING_REGISTERS, 0, 1, resp, &d);
 	ASSERT_EQ(d.custom_fired, 0);
-	ask(dev, &rng, 0, 3, 0, 1, resp, &d);
+	ask(dev, &rng, 0, FC_READ_HOLDING_REGISTERS, 0, 1, resp, &d);
 	ASSERT_EQ(d.custom_fired, 0);
-	ask(dev, &rng, 0, 3, 0, 1, resp, &d);
+	ask(dev, &rng, 0, FC_READ_HOLDING_REGISTERS, 0, 1, resp, &d);
 	ASSERT_EQ(d.custom_fired, 1);
 	ASSERT_EQ(probe.calls, 4);
 	ASSERT_EQ(probe.fired_calls, 2);
@@ -270,13 +273,13 @@ TEST(ScheduleTriggerFiresByStep)
 	fault.schedule[0]    = (fault_schedule_step_t){ .after_ms = 100, .count = 2 };
 	install(dev, &fault);
 	ASSERT_EQ(dev->custom_faults.faults[0].schedule_id != 0);
-	ask(dev, &rng, 99, 3, 0, 1, resp, &d);
+	ask(dev, &rng, 99, FC_READ_HOLDING_REGISTERS, 0, 1, resp, &d);
 	ASSERT_EQ(d.custom_fired, 0);
-	ask(dev, &rng, 100, 3, 0, 1, resp, &d);
+	ask(dev, &rng, 100, FC_READ_HOLDING_REGISTERS, 0, 1, resp, &d);
 	ASSERT_EQ(d.custom_fired, 1);
-	ask(dev, &rng, 101, 3, 0, 1, resp, &d);
+	ask(dev, &rng, 101, FC_READ_HOLDING_REGISTERS, 0, 1, resp, &d);
 	ASSERT_EQ(d.custom_fired, 1);
-	ask(dev, &rng, 102, 3, 0, 1, resp, &d);
+	ask(dev, &rng, 102, FC_READ_HOLDING_REGISTERS, 0, 1, resp, &d);
 	ASSERT_EQ(d.custom_fired, 0);
 	ASSERT_EQ(probe.calls, 4);
 }
@@ -291,7 +294,7 @@ TEST(AddressFilterMatchesOverlappingRangesOfADeviceTarget)
 	fault_decision_t d;
 	probe_t		probe = { .ok = true };
 	fault_custom_t	fault = custom("range", &probe);
-	u8		diag[5]  = { 8, 0, 0, 0x12, 0x34 };
+	u8		diag[5]  = { FC_DIAGNOSTICS, 0, 0, 0x12, 0x34 };
 	u8		mixed[9] = { 23, 0, 0, 0, 1, 0, 2, 0, 1 };	/* read 0, write 2 */
 
 	rng_seed(&rng, 1);
@@ -299,13 +302,13 @@ TEST(AddressFilterMatchesOverlappingRangesOfADeviceTarget)
 	fault.address_first  = 2;
 	fault.address_last   = 3;
 	install(dev, &fault);
-	ask(dev, &rng, 0, 3, 0, 2, resp, &d);
+	ask(dev, &rng, 0, FC_READ_HOLDING_REGISTERS, 0, 2, resp, &d);
 	ASSERT_EQ(d.custom_fired, 0);
-	ask(dev, &rng, 0, 3, 1, 2, resp, &d);
+	ask(dev, &rng, 0, FC_READ_HOLDING_REGISTERS, 1, 2, resp, &d);
 	ASSERT_EQ(d.custom_fired, 1);
-	ask(dev, &rng, 0, 3, 3, 1, resp, &d);
+	ask(dev, &rng, 0, FC_READ_HOLDING_REGISTERS, 3, 1, resp, &d);
 	ASSERT_EQ(d.custom_fired, 1);
-	ask(dev, &rng, 0, 3, 4, 1, resp, &d);
+	ask(dev, &rng, 0, FC_READ_HOLDING_REGISTERS, 4, 1, resp, &d);
 	ASSERT_EQ(d.custom_fired, 0);
 	/* A request without a table range never matches an address filter. */
 	modbus_handle_request(dev, &rng, 0, diag, sizeof(diag), resp, &d);
@@ -326,14 +329,14 @@ TEST(DeviceTargetWithoutFiltersMatchesRequestsWithoutARange)
 	fault_decision_t d;
 	probe_t		probe = { .ok = true };
 	fault_custom_t	fault = custom("all", &probe);
-	u8		diag[5] = { 8, 0, 0, 0x12, 0x34 };
+	u8		diag[5] = { FC_DIAGNOSTICS, 0, 0, 0x12, 0x34 };
 
 	rng_seed(&rng, 1);
 	install(dev, &fault);
 	modbus_handle_request(dev, &rng, 0, diag, sizeof(diag), resp, &d);
 	ASSERT_EQ(d.custom_fired, 1);
 	ASSERT_EQ(!probe.last_request.has_range);
-	ASSERT_EQ(probe.last_request.fc, 8);
+	ASSERT_EQ(probe.last_request.fc, FC_DIAGNOSTICS);
 }
 
 TEST(PointTargetMatchesOnlyRequestsTouchingThePoint)
@@ -346,24 +349,24 @@ TEST(PointTargetMatchesOnlyRequestsTouchingThePoint)
 	fault_decision_t d;
 	probe_t		probe = { .ok = true };
 	fault_custom_t	fault = custom("p", &probe);
-	u8		diag[5]  = { 8, 0, 0, 0x12, 0x34 };
+	u8		diag[5]  = { FC_DIAGNOSTICS, 0, 0, 0x12, 0x34 };
 	u8		mixed[9] = { 23, 0, 0, 0, 1, 0, 11, 0, 1 };	/* read 0, write 11 */
 
 	rng_seed(&rng, 1);
 	fault.target = (fault_target_t){ .kind = FAULT_TARGET_POINT, .space = SPACE_HOLDING, .address = 10 };
 	install(dev, &fault);
 	ASSERT_EQ(dev->custom_faults.faults[0].target.width, 2);
-	ask(dev, &rng, 0, 3, 8, 2, resp, &d);	/* 8-9: just before */
+	ask(dev, &rng, 0, FC_READ_HOLDING_REGISTERS, 8, 2, resp, &d);	/* 8-9: just before */
 	ASSERT_EQ(d.custom_fired, 0);
-	ask(dev, &rng, 0, 3, 9, 2, resp, &d);	/* 9-10 */
+	ask(dev, &rng, 0, FC_READ_HOLDING_REGISTERS, 9, 2, resp, &d);	/* 9-10 */
 	ASSERT_EQ(d.custom_fired, 1);
-	ask(dev, &rng, 0, 3, 11, 1, resp, &d);	/* second register of the point */
+	ask(dev, &rng, 0, FC_READ_HOLDING_REGISTERS, 11, 1, resp, &d);	/* second register of the point */
 	ASSERT_EQ(d.custom_fired, 1);
-	ask(dev, &rng, 0, 3, 12, 1, resp, &d);
+	ask(dev, &rng, 0, FC_READ_HOLDING_REGISTERS, 12, 1, resp, &d);
 	ASSERT_EQ(d.custom_fired, 0);
-	ask(dev, &rng, 0, 4, 10, 1, resp, &d);	/* other table */
+	ask(dev, &rng, 0, FC_READ_INPUT_REGISTERS, 10, 1, resp, &d);	/* other table */
 	ASSERT_EQ(d.custom_fired, 0);
-	ask(dev, &rng, 0, 1, 10, 1, resp, &d);
+	ask(dev, &rng, 0, FC_READ_COILS, 10, 1, resp, &d);
 	ASSERT_EQ(d.custom_fired, 0);
 	modbus_handle_request(dev, &rng, 0, diag, sizeof(diag), resp, &d);
 	ASSERT_EQ(d.custom_fired, 0);
@@ -373,13 +376,13 @@ TEST(PointTargetMatchesOnlyRequestsTouchingThePoint)
 	ASSERT_EQ(probe.last_target.kind, FAULT_TARGET_POINT);
 	ASSERT_EQ(probe.last_target.address, 10);
 	/* A write request touching the point matches as well (FC 06). */
-	ask(dev, &rng, 0, 6, 10, 0x0001, resp, &d);
+	ask(dev, &rng, 0, FC_WRITE_SINGLE_REGISTER, 10, 0x0001, resp, &d);
 	ASSERT_EQ(d.custom_fired, 1);
 	/* A second fault on a coil: only it matches a coil read (bit 1). */
 	fault.target = (fault_target_t){ .kind = FAULT_TARGET_POINT, .space = SPACE_COIL, .address = 5 };
 	snprintf(fault.name, sizeof(fault.name), "coil");
 	install(dev, &fault);
-	ask(dev, &rng, 0, 1, 4, 3, resp, &d);
+	ask(dev, &rng, 0, FC_READ_COILS, 4, 3, resp, &d);
 	ASSERT_EQ(d.custom_fired, 2);
 }
 
@@ -406,7 +409,7 @@ TEST(NoHandlerCallForBroadcastsListenOnlyAndGateways)
 	ASSERT_EQ(probe.calls, 0);
 	/* Listen-only. */
 	dev->listen_only = true;
-	ask(dev, &rng, 0, 3, 0, 1, resp, &d);
+	ask(dev, &rng, 0, FC_READ_HOLDING_REGISTERS, 0, 1, resp, &d);
 	ASSERT_EQ(probe.calls, 0);
 	ASSERT_EQ(d.custom_fired, 0);
 	dev->listen_only = false;
@@ -444,7 +447,7 @@ TEST(BuiltInRngOrderIsUnchangedWithoutCustomFaults)
 		bool delay = rng_percent(&ref, 30);
 		bool drop  = rng_percent(&ref, 50);
 
-		ask(dev, &rng, 0, 3, 0, 1, resp, &d);
+		ask(dev, &rng, 0, FC_READ_HOLDING_REGISTERS, 0, 1, resp, &d);
 		ASSERT_MSG(d.drop == drop && (d.delay_ms != 0) == delay, "request %u", i);
 	}
 }
@@ -472,7 +475,7 @@ TEST(CustomFaultsRollBeforeTheBuiltInKinds)
 		bool custom_fires = rng_percent(&ref, 50);
 		bool drop         = rng_percent(&ref, 50);
 
-		ask(dev, &rng, 0, 3, 0, 1, resp, &d);
+		ask(dev, &rng, 0, FC_READ_HOLDING_REGISTERS, 0, 1, resp, &d);
 		ASSERT_MSG(d.custom_fired == (custom_fires ? 1 : 0) && d.drop == drop, "request %u", i);
 	}
 }
@@ -493,7 +496,7 @@ TEST(CustomHandlersRunInInstallOrder)
 	rng_seed(&rng, 1);
 	install(dev, &a);
 	install(dev, &b);
-	ask(dev, &rng, 0, 3, 0, 1, resp, &d);
+	ask(dev, &rng, 0, FC_READ_HOLDING_REGISTERS, 0, 1, resp, &d);
 	ASSERT_EQ(d.custom_fired, 3);
 	ASSERT_EQ(reg(resp, 0), 222);
 }
@@ -540,6 +543,42 @@ TEST(CheckRejectsInvalidFaults)
 	ASSERT_EQ(strcmp(fault_target_kind_name(FAULT_TARGET_COUNT), ""), 0);
 }
 
+TEST(NullArgumentsAreRefusedNotDereferenced)
+{
+	arena_t*	arena = ARENA_ALLOC();
+	DEFER(ts_defer_arena_release, &arena);
+	device_t*	dev   = make_device(arena);
+	rng_t		rng;
+	probe_t		probe = { .ok = true };
+	fault_custom_t	fault = custom("a", &probe);
+	u8		req[5] = { FC_READ_HOLDING_REGISTERS, 0, 0, 0, 1 };
+
+	rng_seed(&rng, 1);
+	ASSERT_EQ(device_install_custom_fault(NULL, &fault), false);
+	ASSERT_EQ(device_install_custom_fault(dev, NULL), false);
+	ASSERT_EQ(device_remove_custom_fault(NULL, "a"), false);
+	ASSERT_EQ(device_remove_custom_fault(dev, NULL), false);
+	ASSERT_EQ(fault_custom_check(NULL) != NULL, true);
+	ASSERT_EQ(fault_custom_matches(NULL, &(fault_request_t){ 0 }), false);
+	ASSERT_EQ(fault_custom_matches(&fault, NULL), false);
+	ASSERT_EQ(fault_set_install_custom(NULL, &dev->fault_runtime, &fault), false);
+	ASSERT_EQ(fault_set_install_custom(&dev->custom_faults, NULL, &fault), false);
+	ASSERT_EQ(fault_set_install_custom(&dev->custom_faults, &dev->fault_runtime, NULL), false);
+	ASSERT_EQ(fault_set_remove_custom(NULL, &dev->fault_runtime, "a"), false);
+	ASSERT_EQ(fault_set_remove_custom(&dev->custom_faults, NULL, "a"), false);
+	ASSERT_EQ(fault_set_remove_custom(&dev->custom_faults, &dev->fault_runtime, NULL), false);
+	ASSERT_EQ(fault_request_describe(NULL, 5).fc, 0);
+	ASSERT_EQ(fault_custom_run(NULL, &rng, 0, req, sizeof(req)), 0);
+	ASSERT_EQ(fault_custom_run(dev, NULL, 0, req, sizeof(req)), 0);
+	ASSERT_EQ(fault_custom_run(dev, &rng, 0, NULL, sizeof(req)), 0);
+	ASSERT_EQ(dev->custom_faults.count, 0);
+	ASSERT_EQ(device_install_fault_script(NULL, &fault, &(action_instance_t){ 0 }, NULL) != NULL, true);
+	ASSERT_EQ(device_install_fault_script(dev, NULL, &(action_instance_t){ 0 }, NULL) != NULL, true);
+	ASSERT_EQ(device_install_fault_script(dev, &fault, NULL, NULL) != NULL, true);
+	ASSERT_EQ(device_script_make(dev, NULL, &(machine_def_t){ 0 }) != NULL, true);
+	ASSERT_EQ(device_script_make(dev, &(action_instance_t){ 0 }, NULL) != NULL, true);
+}
+
 TEST(InstallReplacesByNameFillsRemovesAndChecksPointTargets)
 {
 	arena_t*	arena = ARENA_ALLOC();
@@ -555,8 +594,8 @@ TEST(InstallReplacesByNameFillsRemovesAndChecksPointTargets)
 	fault.every = 3;
 	fault.fire  = 1;
 	install(dev, &fault);
-	ask(dev, &rng, 0, 3, 0, 1, resp, &d);
-	ask(dev, &rng, 0, 3, 0, 1, resp, &d);
+	ask(dev, &rng, 0, FC_READ_HOLDING_REGISTERS, 0, 1, resp, &d);
+	ask(dev, &rng, 0, FC_READ_HOLDING_REGISTERS, 0, 1, resp, &d);
 	ASSERT_EQ(dev->fault_runtime.custom[0].seen, 2);
 	/* Replacing restarts the trigger progress and keeps the slot. */
 	install(dev, &fault);
@@ -605,11 +644,11 @@ TEST(DeviceRestartRearmsTheTriggerProgress)
 	fault.every = 3;
 	fault.fire  = 1;
 	install(dev, &fault);
-	ask(dev, &rng, 0, 3, 0, 1, resp, &d);
-	ask(dev, &rng, 0, 3, 0, 1, resp, &d);
+	ask(dev, &rng, 0, FC_READ_HOLDING_REGISTERS, 0, 1, resp, &d);
+	ask(dev, &rng, 0, FC_READ_HOLDING_REGISTERS, 0, 1, resp, &d);
 	device_restart(dev, 0);
 	ASSERT_EQ(dev->custom_faults.count, 1);
-	ask(dev, &rng, 0, 3, 0, 1, resp, &d);
+	ask(dev, &rng, 0, FC_READ_HOLDING_REGISTERS, 0, 1, resp, &d);
 	ASSERT_EQ(d.custom_fired, 1);
 }
 
@@ -633,7 +672,7 @@ TEST(FiredIsCountedInObservability)
 	DEFER(obs_close, &obs);
 	for (u32 i = 0; i < 3; i++)
 	{
-		u32 len = ask(dev, &rng, 0, 3, 0, 1, resp, &d);
+		u32 len = ask(dev, &rng, 0, FC_READ_HOLDING_REGISTERS, 0, 1, resp, &d);
 
 		net_obs_request(&obs, "peer", dev, dev->unit_id, 3, resp, len, &d);
 	}
@@ -679,15 +718,15 @@ TEST(FiredCallsAreLoggedAtDebugLevelOkOrFailed)
 	log_set_level(LOG_LEVEL_DEBUG);
 	DEFER(restore_log, NULL);
 	install(dev, &fault);
-	ask(dev, &rng, 0, 3, 0, 1, resp, &d);
+	ask(dev, &rng, 0, FC_READ_HOLDING_REGISTERS, 0, 1, resp, &d);
 	ASSERT_EQ(strstr(text, "custom fault noisy (unit 1): handler ok") != NULL);
 	probe.ok = false;
-	ask(dev, &rng, 0, 3, 0, 1, resp, &d);
+	ask(dev, &rng, 0, FC_READ_HOLDING_REGISTERS, 0, 1, resp, &d);
 	ASSERT_EQ(strstr(text, "custom fault noisy (unit 1): handler failed") != NULL);
 	/* A call with fired false logs nothing. */
 	text[0] = '\0';
 	fault.percent = 0;
 	install(dev, &fault);
-	ask(dev, &rng, 0, 3, 0, 1, resp, &d);
+	ask(dev, &rng, 0, FC_READ_HOLDING_REGISTERS, 0, 1, resp, &d);
 	ASSERT_EQ(text[0], '\0');
 }
