@@ -10,13 +10,15 @@
 #define PROTO_CONTROL_H
 
 #include "net/net_obs.h"
+#include "proto/proto_obs.h"
 
 typedef struct proto_control_t proto_control_t;
 
 /** @brief What the control API needs from its server; install with `obs.control.handler = proto_control_handle`. */
 struct proto_control_t
 {
-	net_obs_t*	obs;		/**< devices, remotes and request counters */
+	net_obs_t*	obs;		/**< remotes and request counters */
+	const net_obs_modbus_t* modbus;	/**< the served devices */
 	bool		tcp_like;	/**< transport has connections: the disconnect fault is valid */
 	bool		mbap;		/**< transport frames have no checksum: corrupt checksum is invalid */
 };

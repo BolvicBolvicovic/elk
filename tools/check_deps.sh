@@ -4,7 +4,7 @@ set -eu
 # Enforce documented dependency direction:
 #   server -> proto -> net; proto -> modbus -> device -> util -> os (the Modbus protocol adapters:
 #           tcp/rtu/ascii/udp servers, rtu_framer, proto_common, on the media in net/)
-#   net -> modbus -> util -> os (media, pools, TLS, observability; net must not include proto/)
+#   net -> util -> os (media, pools, TLS, observability; net must not include proto/, modbus/ or device/)
 #   net -> webui (a static page; webui includes only util and os)
 #   config -> device -> util
 #   server -> proto, net, config -> server (server.h only)
@@ -25,7 +25,7 @@ set -eu
 #
 # Any internal module include not explicitly allowed is rejected.
 # net->util and modbus->util are allowed as existing practical edges;
-# net->device/config/proto and modbus->config remain forbidden.
+# net->modbus/device/config/proto and modbus->config remain forbidden.
 
 check_layer() {
 	root=$1
@@ -140,7 +140,7 @@ check_main() {
 check_tree() {
 	root=$1
 	check_layer "$root" proto  "proto net modbus device util os"
-	check_layer "$root" net    "net modbus util os webui"
+	check_layer "$root" net    "net util os webui"
 	check_layer "$root" webui  "webui util os"
 	check_layer "$root" modbus "modbus device util os"
 	check_layer "$root" device "device util os"
@@ -174,7 +174,7 @@ self_test() {
 	printf '#include "util/log.h"\n'       >"$clean/src/device/ok.c"
 	printf '#include "device/device.h"\n'  >"$clean/src/modbus/ok.c"
 	printf '#include "util/log.h"\n'       >"$clean/src/modbus/ok-util.c"
-	printf '#include "modbus/pdu.h"\n'     >"$clean/src/net/ok.c"
+	printf '#include "os/os_wait.h"\n'     >"$clean/src/net/ok.c"
 	printf '#include "util/log.h"\n'       >"$clean/src/net/ok-util.c"
 	mkdir -p "$clean/src/webui"
 	printf '#include "webui/webui.h"\n'    >"$clean/src/net/ok-webui.c"
@@ -205,6 +205,7 @@ self_test() {
 	# Issue 36 acceptance fixtures.
 	expect_fail client-net      client "net/net_bind.h"
 	expect_fail net-device      net    "device/device.h"
+	expect_fail net-modbus      net    "modbus/pdu.h"
 	expect_fail modbus-config   modbus "config/config.h"
 
 	expect_fail config-net      config "net/net_bind.h"

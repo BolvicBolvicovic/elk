@@ -5,7 +5,7 @@
  */
 #include "proto/proto_control.h"
 #include "net/net_bind.h"
-#include "net/net_obs_modbus.h"
+#include "proto/proto_obs.h"
 #include "os/os_time.h"
 #include "util/log.h"
 #include "vlib/macros.h"
@@ -265,14 +265,14 @@ done(char* out, u32 cap, int* status)
 }
 
 static u32
-list_devices(const net_obs_t* obs, char* out, u32 cap)
+list_devices(const proto_control_t* ctl, char* out, u32 cap)
 {
 	u32 used = 0;
 
 	put(out, cap, &used, "[");
-	for (u32 i = 0; i < obs->device_count; i++)
+	for (u32 i = 0; i < ctl->modbus->device_count; i++)
 	{
-		const device_t*	dev = obs->devices[i];
+		const device_t*	dev = ctl->modbus->devices[i];
 		u32		points[SPACE_COUNT] = { 0 };
 		char		name[2 * DEVICE_NAME_MAX + 2];
 
@@ -606,12 +606,12 @@ proto_control_handle(void* user, const char* method, const char* path, const cha
 	{
 		if (!get)
 			return fail(out, cap, status, 405, "method not allowed");
-		used = list_devices(obs, out, cap);
+		used = list_devices(ctl, out, cap);
 		return used < cap ? used : fail(out, cap, status, 500, "response too large");
 	}
 	if (!parse_uint(seg[1], seg_len[1], 255, &unit))
 		return fail(out, cap, status, 400, "unit must be a number from 0 to 255");
-	dev = net_find_device(obs->devices, obs->device_count, (u8)unit, false);
+	dev = net_find_device(ctl->modbus->devices, ctl->modbus->device_count, (u8)unit, false);
 	if (!dev || dev->unit_id != unit)
 		return fail(out, cap, status, 404, "unknown unit");
 	if (nseg == 2)

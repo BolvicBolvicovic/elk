@@ -4,6 +4,7 @@
 #include "proto/proto_common.h"
 #include "net/net_obs.h"
 #include "proto/proto_control.h"
+#include "proto/proto_obs.h"
 #include "modbus/pdu.h"
 #include "os/os_time.h"
 #include "vlib/arena.h"
@@ -17,13 +18,24 @@
 #include <unistd.h>
 #endif
 
+static net_obs_modbus_t g_modbus;	/* the protocol section of the test's obs, as the server owns it */
+
+static s32
+obs_init(net_obs_t* obs, const char* transport, device_t** devs, u32 count, const char* bind, u16 port)
+{
+	s32 rc = net_obs_init(obs, transport, bind, port);
+
+	net_obs_modbus_attach(obs, &g_modbus, devs, count);
+	return rc;
+}
+
 /* Installs the handler the way the server does; one control state per test (statics, like the obs). */
 static proto_control_t g_control;
 
 static void
 enable_control(net_obs_t* obs, bool tcp_like, bool mbap)
 {
-	g_control = (proto_control_t){ .obs = obs, .tcp_like = tcp_like, .mbap = mbap };
+	g_control = (proto_control_t){ .obs = obs, .modbus = &g_modbus, .tcp_like = tcp_like, .mbap = mbap };
 	obs->control.handler = proto_control_handle;
 	obs->control.user    = &g_control;
 }
@@ -59,7 +71,7 @@ TEST(ObsCountsRequestsByOutcomeDeviceAndFault)
 	fault_decision_t	dropped = { .drop = true };
 
 	DEFER(ts_defer_arena_release, &arena);
-	ASSERT_EQ(net_obs_init(&obs, "tcp", devs, 2, NULL, 0), 0);
+	ASSERT_EQ(obs_init(&obs, "tcp", devs, 2, NULL, 0), 0);
 	net_obs_request(&obs, "peer", devs[0], 1, 3, OK_RESP, sizeof(OK_RESP), &delayed);
 	net_obs_request(&obs, "peer", devs[1], 2, 3, EXC_RESP, sizeof(EXC_RESP), NULL);
 	net_obs_request(&obs, "peer", devs[1], 2, 6, OK_RESP, sizeof(OK_RESP), &dropped);
@@ -69,14 +81,14 @@ TEST(ObsCountsRequestsByOutcomeDeviceAndFault)
 	net_obs_connection(&obs, true);
 	net_obs_connection(&obs, false);
 
-	ASSERT_EQ(obs.modbus.requests_by_fc[3] == 2 && obs.modbus.requests_by_fc[6] == 2);
-	ASSERT_EQ(obs.modbus.responses[NET_RESULT_OK] == 1 &&
-		  obs.modbus.responses[NET_RESULT_EXCEPTION] == 1 &&
-		  obs.modbus.responses[NET_RESULT_DROPPED] == 1 &&
-		  obs.modbus.responses[NET_RESULT_NONE] == 1);
-	ASSERT_EQ(obs.modbus.device[0].requests == 1 && obs.modbus.device[1].requests == 2);
-	ASSERT_EQ(obs.modbus.device[1].exceptions[EXC_ILLEGAL_DATA_ADDRESS], 1);
-	ASSERT_EQ(obs.modbus.device[0].faults[FAULT_DELAY] == 1 && obs.modbus.device[1].faults[FAULT_DROP] == 1);
+	ASSERT_EQ(g_modbus.requests_by_fc[3] == 2 && g_modbus.requests_by_fc[6] == 2);
+	ASSERT_EQ(g_modbus.responses[NET_RESULT_OK] == 1 &&
+		  g_modbus.responses[NET_RESULT_EXCEPTION] == 1 &&
+		  g_modbus.responses[NET_RESULT_DROPPED] == 1 &&
+		  g_modbus.responses[NET_RESULT_NONE] == 1);
+	ASSERT_EQ(g_modbus.device[0].requests == 1 && g_modbus.device[1].requests == 2);
+	ASSERT_EQ(g_modbus.device[1].exceptions[EXC_ILLEGAL_DATA_ADDRESS], 1);
+	ASSERT_EQ(g_modbus.device[0].faults[FAULT_DELAY] == 1 && g_modbus.device[1].faults[FAULT_DROP] == 1);
 	/* Only answered requests have a latency: 30 ms lands in the 50 ms bucket, 0 ms in the first. */
 	ASSERT_EQ(obs.metrics.latency_count == 2 && obs.metrics.latency_sum_ms == 30);
 	ASSERT_EQ(obs.metrics.latency_bucket[0] == 1 && obs.metrics.latency_bucket[4] == 1);
@@ -95,7 +107,7 @@ TEST(ObsRendersPrometheusText)
 	u32		len;
 
 	DEFER(ts_defer_arena_release, &arena);
-	ASSERT_EQ(net_obs_init(&obs, "rtu-udp", devs, 1, NULL, 0), 0);
+	ASSERT_EQ(obs_init(&obs, "rtu-udp", devs, 1, NULL, 0), 0);
 	obs.ready = true;
 	net_obs_request(&obs, NULL, devs[0], 7, 3, EXC_RESP, sizeof(EXC_RESP), NULL);
 	len = net_obs_render_metrics(&obs, out, sizeof(out));
@@ -166,7 +178,7 @@ TEST(ObsHttpServesHealthReadinessAndMetrics)
 	static char	resp[NET_OBS_HTTP_OUT + 512];
 
 	DEFER(ts_defer_arena_release, &arena);
-	ASSERT_EQ(port != 0 && net_obs_init(&obs, "tcp", devs, 1, "127.0.0.1", port) == 0);
+	ASSERT_EQ(port != 0 && obs_init(&obs, "tcp", devs, 1, "127.0.0.1", port) == 0);
 	DEFER(obs_close, &obs);
 	ASSERT_EQ(http_get(&obs, port, "GET /healthz HTTP/1.1\r\nHost: x\r\n\r\n", resp, sizeof(resp)));
 	ASSERT_EQ(strncmp(resp, "HTTP/1.1 200 OK\r\n", 17) == 0 && strstr(resp, "\r\n\r\nok\n") != NULL);
@@ -206,7 +218,7 @@ TEST(ObsHttpClosesStalledAndOversizedClients)
 	u64		deadline;
 
 	DEFER(ts_defer_arena_release, &arena);
-	ASSERT_EQ(port != 0 && net_obs_init(&obs, "tcp", devs, 1, "127.0.0.1", port) == 0);
+	ASSERT_EQ(port != 0 && obs_init(&obs, "tcp", devs, 1, "127.0.0.1", port) == 0);
 	DEFER(obs_close, &obs);
 	for (u32 i = 0; i < NET_OBS_HTTP_CONNS; i++)
 		stalled[i] = -1;
@@ -246,9 +258,9 @@ TEST(ObsInitFailsWhenThePortIsTaken)
 	static net_obs_t b;
 	u16		port = ts_free_port();
 
-	ASSERT_EQ(net_obs_init(&a, "tcp", NULL, 0, "127.0.0.1", port), 0);
+	ASSERT_EQ(net_obs_init(&a, "tcp", "127.0.0.1", port), 0);
 	DEFER(obs_close, &a);
-	ASSERT_EQ(net_obs_init(&b, "tcp", NULL, 0, "127.0.0.1", port), -1);
+	ASSERT_EQ(net_obs_init(&b, "tcp", "127.0.0.1", port), -1);
 	net_obs_close(&b);
 }
 
@@ -315,7 +327,7 @@ TEST(ObsControlIsOffByDefault)
 	char		resp[1024];
 
 	DEFER(ts_defer_arena_release, &arena);
-	ASSERT_EQ(port != 0 && net_obs_init(&obs, "tcp", devs, 1, "127.0.0.1", port) == 0);
+	ASSERT_EQ(port != 0 && obs_init(&obs, "tcp", devs, 1, "127.0.0.1", port) == 0);
 	DEFER(obs_close, &obs);
 	ASSERT_EQ(control(&obs, port, "GET", "/api/devices", "", resp, sizeof(resp)));
 	ASSERT_EQ(status_is(resp, 404));
@@ -337,7 +349,7 @@ TEST(ObsControlWritesReadOnlyPoints)
 
 	DEFER(ts_defer_arena_release, &arena);
 	devs[0]->points[0].read_only = true;
-	ASSERT_EQ(port != 0 && net_obs_init(&obs, "tcp", devs, 1, "127.0.0.1", port) == 0);
+	ASSERT_EQ(port != 0 && obs_init(&obs, "tcp", devs, 1, "127.0.0.1", port) == 0);
 	DEFER(obs_close, &obs);
 	enable_control(&obs, false, false);
 
@@ -357,7 +369,7 @@ TEST(ObsControlReadsAndWritesDevices)
 	static char	resp[NET_OBS_HTTP_OUT];
 
 	DEFER(ts_defer_arena_release, &arena);
-	ASSERT_EQ(port != 0 && net_obs_init(&obs, "tcp", devs, 1, "127.0.0.1", port) == 0);
+	ASSERT_EQ(port != 0 && obs_init(&obs, "tcp", devs, 1, "127.0.0.1", port) == 0);
 	DEFER(obs_close, &obs);
 	enable_control(&obs, false, false);
 
@@ -438,7 +450,7 @@ TEST(ObsControlSetsAndClearsFaults)
 	fault_decision_t	decision;
 
 	DEFER(ts_defer_arena_release, &arena);
-	ASSERT_EQ(port != 0 && net_obs_init(&obs, "tcp", devs, 1, "127.0.0.1", port) == 0);
+	ASSERT_EQ(port != 0 && obs_init(&obs, "tcp", devs, 1, "127.0.0.1", port) == 0);
 	DEFER(obs_close, &obs);
 	enable_control(&obs, true, false);
 	rng_seed(&rng, 1);
@@ -536,7 +548,7 @@ TEST(ObsControlListsAndClearsCustomFaults)
 	fault_custom_t		c = fault_custom_defaults();
 
 	DEFER(ts_defer_arena_release, &arena);
-	ASSERT_EQ(port != 0 && net_obs_init(&obs, "tcp", devs, 1, "127.0.0.1", port) == 0);
+	ASSERT_EQ(port != 0 && obs_init(&obs, "tcp", devs, 1, "127.0.0.1", port) == 0);
 	DEFER(obs_close, &obs);
 	enable_control(&obs, true, false);
 
@@ -619,7 +631,7 @@ TEST(ObsControlLimitsAndCountsRequests)
 	u64		deadline;
 
 	DEFER(ts_defer_arena_release, &arena);
-	ASSERT_EQ(port != 0 && net_obs_init(&obs, "tcp", devs, 1, "127.0.0.1", port) == 0);
+	ASSERT_EQ(port != 0 && obs_init(&obs, "tcp", devs, 1, "127.0.0.1", port) == 0);
 	DEFER(obs_close, &obs);
 	enable_control(&obs, false, false);
 
@@ -686,7 +698,7 @@ feed_status(net_obs_t* obs, const char* request)
 static void
 guarded_obs(net_obs_t* obs, device_t** devs, const char* bind, const char* allowed, bool ui)
 {
-	net_obs_init(obs, "tcp", devs, 1, NULL, 0);
+	obs_init(obs, "tcp", devs, 1, NULL, 0);
 	enable_control(obs, false, false);
 	obs->control.ui      = ui;
 	snprintf(obs->control.bind, sizeof(obs->control.bind), "%s", bind);

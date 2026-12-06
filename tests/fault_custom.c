@@ -7,11 +7,23 @@
 #include "modbus/pdu.h"
 #include "proto/proto_common.h"
 #include "net/net_obs.h"
+#include "proto/proto_obs.h"
 #include "util/log.h"
 #include "util/rng.h"
 #include "vlib/macros.h"
 #include <stdio.h>
 #include <string.h>
+
+static net_obs_modbus_t g_modbus;	/* the protocol section of the test's obs, as the server owns it */
+
+static s32
+obs_init(net_obs_t* obs, const char* transport, device_t** devs, u32 count, const char* bind, u16 port)
+{
+	s32 rc = net_obs_init(obs, transport, bind, port);
+
+	net_obs_modbus_attach(obs, &g_modbus, devs, count);
+	return rc;
+}
 
 static void
 obs_close(void* obs)
@@ -402,7 +414,7 @@ TEST(NoHandlerCallForBroadcastsListenOnlyAndGateways)
 
 	rng_seed(&rng, 1);
 	install(dev, &fault);
-	ASSERT_EQ(net_obs_init(&obs, "tcp", devs, 1, NULL, 0), 0);
+	ASSERT_EQ(obs_init(&obs, "tcp", devs, 1, NULL, 0), 0);
 	DEFER(obs_close, &obs);
 	/* A broadcast has no rng. */
 	modbus_handle_request(dev, NULL, 0, req, sizeof(req), resp, &d);
@@ -423,7 +435,7 @@ TEST(NoHandlerCallForBroadcastsListenOnlyAndGateways)
 	ASSERT_EQ(net_handle_pdu(&obs, "peer", dev, dev->unit_id, &rng, 0, req, sizeof(req), resp, &d, NULL), 4);
 	ASSERT_EQ(probe.calls, 1);
 	ASSERT_EQ(d.custom_fired, 1);
-	ASSERT_EQ(obs.modbus.device[0].custom_faults, 1);
+	ASSERT_EQ(g_modbus.device[0].custom_faults, 1);
 }
 
 TEST(BuiltInRngOrderIsUnchangedWithoutCustomFaults)
@@ -668,7 +680,7 @@ TEST(FiredIsCountedInObservability)
 
 	rng_seed(&rng, 1);
 	install(dev, &fault);
-	ASSERT_EQ(net_obs_init(&obs, "tcp", devs, 1, NULL, 0), 0);
+	ASSERT_EQ(obs_init(&obs, "tcp", devs, 1, NULL, 0), 0);
 	DEFER(obs_close, &obs);
 	for (u32 i = 0; i < 3; i++)
 	{
@@ -676,7 +688,7 @@ TEST(FiredIsCountedInObservability)
 
 		net_obs_request(&obs, "peer", dev, dev->unit_id, 3, resp, len, &d);
 	}
-	ASSERT_EQ(obs.modbus.device[0].custom_faults, 3);
+	ASSERT_EQ(g_modbus.device[0].custom_faults, 3);
 	ASSERT_EQ(net_obs_render_metrics(&obs, text, sizeof(text)) > 0);
 	ASSERT_EQ(strstr(text, "elk_device_faults_total{unit=\"1\",kind=\"custom\"} 3") != NULL);
 }

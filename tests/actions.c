@@ -6,6 +6,7 @@
 #include "elk.h"
 #include "net/net_obs.h"
 #include "proto/proto_control.h"
+#include "proto/proto_obs.h"
 #include "os/os_socket.h"
 #include "vlib/macros.h"
 #include <math.h>
@@ -14,6 +15,17 @@
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+
+static net_obs_modbus_t g_modbus;	/* the protocol section of the test's obs, as the server owns it */
+
+static s32
+obs_init(net_obs_t* obs, const char* transport, device_t** devs, u32 count, const char* bind, u16 port)
+{
+	s32 rc = net_obs_init(obs, transport, bind, port);
+
+	net_obs_modbus_attach(obs, &g_modbus, devs, count);
+	return rc;
+}
 
 static device_t*
 load_device(const char* text)
@@ -536,8 +548,9 @@ TEST(ActionHttpListAndSetParam)
 	const char*	body = "";
 	u16		value = 0;
 
-	net_obs_init(&obs, "tcp", devs, 1, NULL, 0);
+	obs_init(&obs, "tcp", devs, 1, NULL, 0);
 	control.obs         = &obs;
+	control.modbus      = &g_modbus;
 	obs.control.handler = proto_control_handle;
 	obs.control.user    = &control;
 	ASSERT_EQ(http_do(&obs, "GET", "/api/devices/1/actions", "", &body), 200);
@@ -605,8 +618,9 @@ TEST(ActionHttpListPagesWithinTheResponseLimit)
 	snprintf(text + used, sizeof(text) - used, ")");
 	dev = load_device(text);
 	devs[0] = dev;
-	net_obs_init(&obs, "tcp", devs, 1, NULL, 0);
+	obs_init(&obs, "tcp", devs, 1, NULL, 0);
 	control.obs         = &obs;
+	control.modbus      = &g_modbus;
 	obs.control.handler = proto_control_handle;
 	obs.control.user    = &control;
 	for (;;)
