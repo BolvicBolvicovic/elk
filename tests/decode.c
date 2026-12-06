@@ -511,7 +511,7 @@ TEST(DecodeDeviceIdRequestCutAfterMeiType)
 	}
 
 	copy[5] = 0x03;	/* MBAP length that matches: unit, 2B 0E, a request cut after the MEI type */
-	memcpy(copy + 7, (const u8[]){ 0x2B, 0x0E }, 2);
+	memcpy(copy + 7, ((const u8[]){ 0x2B, 0x0E }), 2);
 	ASSERT_EQ(run(copy, 9, DECODE_FRAMING_MBAP, DECODE_DIRECTION_REQUEST, false), MOGBUS_ERR_FRAME);
 }
 

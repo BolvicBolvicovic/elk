@@ -7,10 +7,11 @@
  * behaved as expected.
  */
 #include "mogbus.h"
+#include <sys/socket.h>
 #include <arpa/inet.h>
+#include <netinet/in.h>
 #include <pthread.h>
 #include <stdio.h>
-#include <sys/socket.h>
 #include <unistd.h>
 
 /** @brief The vendor function code of this example. */

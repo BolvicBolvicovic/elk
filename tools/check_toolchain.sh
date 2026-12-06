@@ -6,7 +6,7 @@ set -eu
 # Inherited make variables would mask the defaults under test.
 unset CC LDFLAGS MAKEFLAGS MFLAGS GNUMAKEFLAGS 2>/dev/null || true
 
-make_bin=$(command -v make)
+make_bin=$(command -v "${MAKE:-make}")
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/toolchain.XXXXXX")
 trap 'rm -rf "$tmp"' EXIT HUP INT TERM
 bin=$tmp/bin

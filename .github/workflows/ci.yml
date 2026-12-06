@@ -267,6 +267,36 @@ jobs:
           ./mogbus --health profiles/minimal.scm
           kill $pid
 
+  # clang and OpenSSL come with the base system, GNU make from the package (gmake). The C tests include
+  # lib-check (libraries, examples, install check). The Python package is not checked yet.
+  freebsd:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    name: freebsd
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          submodules: true
+
+      - name: Build and test on FreeBSD
+        uses: vmactions/freebsd-vm@811efaaac0668df8bfb8308c3ec997b5ab50037b # v1.6.0
+        with:
+          prepare: pkg install -y gmake pkgconf bash
+          run: |
+            set -eu
+            export CC=clang
+            gmake -j"$(sysctl -n hw.ncpu)" WITH_TLS=1 all
+            for p in profiles/*.scm; do ./mogbus --check "$p"; done
+            # One test at a time with retries (reported as FLAKY): VM timers jitter.
+            RUN_TESTS_JOBS=1 RUN_TESTS_RETRIES=3 gmake -j"$(sysctl -n hw.ncpu)" WITH_TLS=1 tests WHAT=c
+            ./mogbus profiles/minimal.scm &
+            pid=$!
+            sleep 2
+            ./mogbus --health profiles/minimal.scm
+            kill $pid
+
   windows-native:
     needs: changes
     if: needs.changes.outputs.code == 'true'

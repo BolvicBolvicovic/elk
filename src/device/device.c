@@ -182,19 +182,19 @@ clock_value(const point_t* point, s64 wall_ms)
 	s64		secs = wall_ms >= 0 ? wall_ms / 1000 : -((-wall_ms + 999) / 1000);
 	os_civil_t	c;
 
-	if (point->clock_field == CLOCK_UNIX)
+	if (point->clock_field == CLOCKF_UNIX)
 		return (f64)secs;
 	if (!os_civil_from_unix(secs, point->clock_utc, &c))
 		return 0;
 	switch (point->clock_field)
 	{
-	case CLOCK_YEAR: { return c.year; } break;
-	case CLOCK_MONTH: { return c.month; } break;
-	case CLOCK_DAY: { return c.day; } break;
-	case CLOCK_WEEKDAY: { return c.weekday; } break;
-	case CLOCK_HOUR: { return c.hour; } break;
-	case CLOCK_MINUTE: { return c.min; } break;
-	case CLOCK_SECOND: { return c.sec; } break;
+	case CLOCKF_YEAR: { return c.year; } break;
+	case CLOCKF_MONTH: { return c.month; } break;
+	case CLOCKF_DAY: { return c.day; } break;
+	case CLOCKF_WEEKDAY: { return c.weekday; } break;
+	case CLOCKF_HOUR: { return c.hour; } break;
+	case CLOCKF_MINUTE: { return c.min; } break;
+	case CLOCKF_SECOND: { return c.sec; } break;
 	default: { return 0; } break;
 	}
 }
@@ -315,10 +315,10 @@ validate_point(const device_t* dev, const point_t* point)
 		    point->type == VT_STRING)
 			return "clock points need an integer register type (u16, s16, u32, s32, u64 or s64)";
 
-		if ((unsigned)point->clock_field > CLOCK_UNIX)
+		if ((unsigned)point->clock_field > CLOCKF_UNIX)
 			return "invalid clock field";
 
-		if (point->clock_field == CLOCK_UNIX &&
+		if (point->clock_field == CLOCKF_UNIX &&
 		    (point->type == VT_U16 || point->type == VT_S16))
 			return "clock unix needs a 32-bit or 64-bit type (u32, s32, u64 or s64)";
 

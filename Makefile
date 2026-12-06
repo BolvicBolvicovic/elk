@@ -108,6 +108,9 @@ HARDEN_LDFLAGS = -static -Wl,--dynamicbase,--nxcompat,--high-entropy-va,--no-ins
 else ifeq ($(HOST_OS),Darwin)
 # Apple clang links PIE executables by default (-pie is flagged unused) and has no -z relro/now (on by default).
 HARDEN_LDFLAGS =
+else ifneq ($(filter FreeBSD DragonFly OpenBSD NetBSD,$(HOST_OS)),)
+# libc does not carry the pthread functions there (libthr does): the tests and examples create threads.
+HARDEN_LDFLAGS = -pie -Wl,-z,relro,-z,now -pthread
 else
 HARDEN_LDFLAGS = -pie -Wl,-z,relro,-z,now
 endif
@@ -170,10 +173,12 @@ endif
 
 TLS_CFLAGS  = -DWITH_TLS=$(WITH_TLS) -DWITH_CONFIG=$(WITH_CONFIG)
 LIBS        = -lm
+PC_PRIVATE_LIBS = -lm
 ifeq ($(PLATFORM),win32)
 LIBS        += -lws2_32
 else ifneq ($(filter FreeBSD DragonFly OpenBSD NetBSD,$(HOST_OS)),)
 LIBS        += -lutil
+PC_PRIVATE_LIBS += -lutil
 endif
 ifeq ($(WITH_TLS),1)
 OPENSSL_CFLAGS := $(shell $(PKG_CONFIG) --cflags openssl)
@@ -365,7 +370,7 @@ else
 tests-c: $(TESTS) $(PROGRAMS) lib-check
 endif
 ifeq ($(WITH_CONFIG),1)
-	./tools/check_toolchain.sh
+	MAKE='$(MAKE)' ./tools/check_toolchain.sh
 endif
 	RUN_TESTS_SUITES='$(SUITES)' ./tools/run_tests.sh ./$(TESTS)
 endif
@@ -470,7 +475,7 @@ $(REV_STAMP): FORCE
 
 ifeq ($(PLATFORM),win32)
 TEST_INC    = -Itests/tests_utils/compat -include tests/tests_utils/test_os.h
-else ifeq ($(HOST_OS),Darwin)
+else ifneq ($(filter Darwin FreeBSD,$(HOST_OS)),)
 TEST_INC    = -include tests/tests_utils/test_os.h
 endif
 tests/%$(OBJEXT): tests/%.c
@@ -478,7 +483,7 @@ tests/%$(OBJEXT): tests/%.c
 
 # vtest.c relies on a newer gcc default for bool/true/false; force-include it so vlib stays untouched.
 vlib/vtest$(OBJEXT): vlib/vtest.c
-	$(CC) -std=gnu11 $(OPT_FLAGS) $(SAN_FLAGS) $(TLS_CFLAGS) -include stdbool.h -Wno-unused-function $(DEPFLAGS) -Ivlib -c $< -o $@
+	$(CC) -std=gnu11 $(OPT_FLAGS) -fPIC $(SAN_FLAGS) $(TLS_CFLAGS) -include stdbool.h -Wno-unused-function $(DEPFLAGS) -Ivlib -c $< -o $@
 
 %$(OBJEXT): %.c
 	$(CC) $(CFLAGS) $(REPRO_FLAGS) $(REV_FLAGS) $(SAN_FLAGS) $(TLS_CFLAGS) $(DEPFLAGS) $(INC) -c $< -o $@
@@ -523,7 +528,7 @@ install: $(PROGRAMS) lib
 	echo; echo 'Name: mogbus'; echo 'Description: Modbus device simulator and client library'; \
 	echo 'URL: https://github.com/BolvicBolvicovic/mogbus'; echo 'Version: $(VERSION)'; \
 	echo 'Cflags: -I$${includedir}'; echo 'Libs: -L$${libdir} -lmogbus'; \
-	$(if $(filter 1,$(WITH_TLS)),echo 'Requires.private: openssl';) echo 'Libs.private: -lm'; \
+	$(if $(filter 1,$(WITH_TLS)),echo 'Requires.private: openssl';) echo 'Libs.private: $(PC_PRIVATE_LIBS)'; \
 	} > $(DESTDIR)$(LIBDIR)/pkgconfig/mogbus.pc
 	chmod 644 $(DESTDIR)$(LIBDIR)/pkgconfig/mogbus.pc
 	cp README.md LICENSE NOTICE.md $(DESTDIR)$(DATADIR)/doc/mogbus/

@@ -13,6 +13,14 @@
 
 typedef struct pty_t pty_t;
 
+/* A FreeBSD PTY master accepts the modem-line ioctls (TIOCMBIS/TIOCMBIC) that a Linux or macOS one
+ * refuses, so the tests that expect a refusal cannot run there. */
+#if defined(__FreeBSD__)
+#define PTY_TAKES_RTS 1
+#else
+#define PTY_TAKES_RTS 0
+#endif
+
 /* A raw PTY: master is the handle under test, slave stays open so the master never hangs up. */
 struct pty_t
 {
@@ -57,6 +65,12 @@ TEST(SerialRs485RefusedOnPty)
 TEST(SerialSetRtsRefusedOnPty)
 {
 	pty_t p = pty_open();
+
+	if (PTY_TAKES_RTS)
+	{
+		fprintf(stderr, "skipped: this PTY accepts the modem-line ioctls (FreeBSD)\n");
+		return;
+	}
 
 	DEFER(pty_close, &p);
 	ASSERT_MSG(p.master != OS_SERIAL_INVALID, "no PTY");
@@ -150,6 +164,11 @@ TEST(ApiRs485ServerKernelModeFailsOnPty)
 	rs485_server_attempt(MOGBUS_MODE_ASCII_DEVICE, p.name, MOGBUS_RS485_OFF, MOGBUS_OK, NULL);
 	rs485_server_attempt(MOGBUS_MODE_ASCII_DEVICE, p.name, MOGBUS_RS485_KERNEL, MOGBUS_ERR_SERIAL, "RS-485");
 	/* Manual RTS needs the modem line (or a callback): a PTY has none. */
+	if (PTY_TAKES_RTS)
+	{
+		fprintf(stderr, "skipped the RTS attempts: this PTY accepts the modem-line ioctls (FreeBSD)\n");
+		return;
+	}
 	rs485_server_attempt(MOGBUS_MODE_RTU_DEVICE, p.name, MOGBUS_RS485_RTS, MOGBUS_ERR_SERIAL, "RS-485 RTS");
 	rs485_server_attempt(MOGBUS_MODE_ASCII_DEVICE, p.name, MOGBUS_RS485_RTS, MOGBUS_ERR_SERIAL, "RS-485 RTS");
 }
@@ -503,6 +522,11 @@ TEST(ApiRs485ClientRtsModeFailsOnPty)
 
 	DEFER(pty_close, &p);
 	ASSERT_MSG(p.master != OS_SERIAL_INVALID, "no PTY");
+	if (PTY_TAKES_RTS)
+	{
+		fprintf(stderr, "skipped: this PTY accepts the modem-line ioctls (FreeBSD)\n");
+		return;
+	}
 	o.path  = p.name;
 	o.baud  = 19200;
 	o.rs485.mode = MOGBUS_RS485_RTS;

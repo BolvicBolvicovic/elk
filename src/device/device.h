@@ -72,14 +72,14 @@ enum point_kind_t
 /** @brief Which wall-clock value a POINT_CLOCK point shows. */
 enum clock_field_t
 {
-	CLOCK_YEAR,
-	CLOCK_MONTH,
-	CLOCK_DAY,
-	CLOCK_WEEKDAY,	/**< ISO: Monday 1 ... Sunday 7 */
-	CLOCK_HOUR,
-	CLOCK_MINUTE,
-	CLOCK_SECOND,
-	CLOCK_UNIX,	/**< seconds since the epoch, always UTC */
+	CLOCKF_YEAR,
+	CLOCKF_MONTH,
+	CLOCKF_DAY,
+	CLOCKF_WEEKDAY,	/**< ISO: Monday 1 ... Sunday 7 */
+	CLOCKF_HOUR,
+	CLOCKF_MINUTE,
+	CLOCKF_SECOND,
+	CLOCKF_UNIX,	/**< seconds since the epoch, always UTC */
 };
 
 /**
