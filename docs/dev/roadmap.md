@@ -20,28 +20,8 @@ outstanding work is listed here. When an item is done, document it there and rem
 
 - Line numbers in config errors. Why: the [playground](../user/playground.md) marks C and Python
   errors on their line but a config error only names the key, and `elk --check` has the same
-  gap. The s7 reader knows the position of each form; the loader drops it. The reader
-  work below makes this item easy: it can keep the position of every form from the start.
-
-## Config reader
-
-- Trim the vendored s7 (`third_party/s7`, about 96,000 lines: a whole Scheme interpreter) down to a
-  reader. elk already runs no Scheme code: the loader reads every form with `s7_read` and walks it
-  with the list accessors. What remains is removing the execution parts so they stop weighing on the
-  binary, `libelk`, the wasm module, the build time, the scan-build exclusion and the SBOM. Keep
-  `read` (note that `s7_read` is driven by the evaluator's op loop, so the read ops, the barrier and
-  the done ops stay), the data types, the garbage collector, the printer (`s7_object_to_string`),
-  the error path a reader error takes (`error_nr` to the error port, which the loader reads) and
-  the accessors the loader uses (`s7_car`, `s7_cdr`, `s7_integer`, `s7_symbol_name`, ...). Remove
-  the evaluator, the other op codes, `catch`, the macros and every built-in procedure that `read`,
-  the printer and the loader do not need. Then add a comment at the top of `s7.h` saying the
-  execution-related functions were removed, drop the "never modify" rule for `third_party/s7` from
-  `AGENTS.md` (the trimmed copy is maintained here) and the scan-build exclusion if the trimmed
-  source analyses cleanly.
-  - Check each step with every profile, every config example of the docs
-    (`tools/check_docs.sh examples`) and the config tests; the reader's syntax errors (`syntax
-    error: ...`) must keep their messages.
-  - Optionally, keep the position of every form from the start (see "Line numbers in config errors").
+  gap. The s7 reader (`third_party/s7`, trimmed to a reader) knows the position of each form;
+  the loader drops it. The loader could keep the position of every form from the start.
 
 ## Long term: industrial simulation and verification framework
 

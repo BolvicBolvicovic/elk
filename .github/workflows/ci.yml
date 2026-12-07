@@ -572,7 +572,8 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y libssl-dev clang-tools
 
       # scan-build wraps the build with ccc-analyzer, so do not put ccache in CC here.
-      # Prebuild vendored s7 normally: it is too large to analyze and is excluded from checks.
+      # Prebuild vendored s7 normally and exclude it: the analyzer still reports 3 findings in its
+      # float printer (dtoa, upstream code that fills `digits` through pointers it cannot follow).
       - name: Static analysis (clang scan-build)
         run: |
           make clean

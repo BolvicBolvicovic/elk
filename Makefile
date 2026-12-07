@@ -240,7 +240,7 @@ MAIN_OBJ    = $(MAIN:.c=$(OBJEXT))
 OBJS        = $(SRCS:.c=$(OBJEXT)) $(MAIN_OBJ)
 
 # s7 is third-party code: built with its own relaxed flags, without sanitizers.
-# UBSan reports a misaligned load in its local_strncmp (third_party/s7/s7.c:4028).
+# UBSan reports a misaligned load in its local_strncmp (third_party/s7/s7.c).
 # It only parses config at startup, so -O0 avoids paying most of the build cost.
 S7_OBJ      = third_party/s7/s7$(OBJEXT)
 S7_FLAGS    = -std=gnu11 -O0 -w -fstack-protector-strong -fPIC -fvisibility=hidden -DWITH_SYSTEM_EXTRAS=0 -DWITH_C_LOADER=0 $(REPRO_FLAGS)

@@ -91,7 +91,7 @@ cat <<JSON
       "licenseConcluded": "0BSD",
       "licenseDeclared": "0BSD",
       "copyrightText": "NOASSERTION",
-      "comment": "Vendored in third_party/s7 and statically linked."
+      "comment": "Vendored in third_party/s7 (modified: trimmed to a reader) and statically linked."
     },
     {
       "SPDXID": "SPDXRef-Package-vlib",
