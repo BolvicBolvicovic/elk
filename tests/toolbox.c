@@ -78,7 +78,7 @@ TEST(ToolboxSetAndClearFaultChangeTheResponse)
 
 	f = elk_fault_defaults(ELK_FAULT_DELAY);
 	f.delay_ms = 250;
-	ASSERT_EQ(elk_device_set_fault(dev, ELK_FAULT_DELAY, &f), ELK_OK);
+	ASSERT_EQ(elk_set_fault(dev, ELK_FAULT_DELAY, &f), ELK_OK);
 	ASSERT_EQ(decide(dev, READ_HOLDING, sizeof(READ_HOLDING)).delay_ms, 250);
 
 	f = elk_fault_defaults(ELK_FAULT_DROP);
@@ -95,7 +95,7 @@ TEST(ToolboxSetAndClearFaultChangeTheResponse)
 	ASSERT_EQ(elk_device_set_fault(dev, ELK_FAULT_SENSOR_DISCONNECT, &f), ELK_OK);
 	ASSERT_EQ(decide(dev, READ_HOLDING, sizeof(READ_HOLDING)).sensor_disconnect);
 
-	ASSERT_EQ(elk_device_clear_fault(dev, ELK_FAULT_EXCEPTION), ELK_OK);
+	ASSERT_EQ(elk_clear_fault(dev, ELK_FAULT_EXCEPTION), ELK_OK);
 	ASSERT_EQ(decide(dev, READ_HOLDING, sizeof(READ_HOLDING)).exception_code, 0);
 	ASSERT_EQ(elk_device_info(dev, &info) && !info.faults[ELK_FAULT_EXCEPTION].present);
 	ASSERT_EQ(elk_device_clear_fault(dev, ELK_FAULT_EXCEPTION), ELK_ERR_INVALID);	/* not set */

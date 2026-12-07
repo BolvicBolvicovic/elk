@@ -107,7 +107,7 @@ carries `rtu` and `ascii`; the eight adapters and their shared helpers (`proto_c
    rules such as the RTU inter-frame gap stay inside the adapter but are driven by the link's clock
    and wait.
 3. Move link faults to the endpoint boundary (see the design rules). Done: delay, drop, disconnect and corrupt
-   are decided and applied by the media from `net_obs_t.link` and set with `elk_server_set_link_fault()` (C
+   are decided and applied by the media from `net_obs_t.link` and set with `elk_set_fault()` on a server (C
    and Python). Left: a config key, the HTTP control API, and moving `restart` (and the per-protocol
    `exception` mapping) off the device level.
 4. Invert the layering to `server -> protocol adapters -> net (links)`. Done: the adapters, the control

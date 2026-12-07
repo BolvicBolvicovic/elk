@@ -1178,7 +1178,7 @@ link_kind(elk_fault_kind_t kind, net_link_kind_t* out)
 }
 
 elk_result_t
-elk_server_set_link_fault(elk_server_t* server, elk_fault_kind_t kind, const elk_fault_t* in)
+elk_server_set_fault(elk_server_t* server, elk_fault_kind_t kind, const elk_fault_t* in)
 {
 	elk_t*		ctx = server ? server->ctx : NULL;
 	fault_t		fault = { 0 };
@@ -1194,9 +1194,9 @@ elk_server_set_link_fault(elk_server_t* server, elk_fault_kind_t kind, const elk
 		return fail(ctx, ELK_ERR_INVALID, "a running server and a fault are required");
 	if (!link_kind(kind, &link_kind_id))
 		return fail(ctx, ELK_ERR_INVALID,
-			    "a link fault is one of delay, drop, disconnect or corrupt");
+			    "a server fault is one of delay, drop, disconnect or corrupt");
 	if (in->mode != ELK_CORRUPT_PDU)
-		return fail(ctx, ELK_ERR_INVALID, "a link fault corrupts bytes: only corrupt mode pdu applies");
+		return fail(ctx, ELK_ERR_INVALID, "a server fault corrupts bytes: only corrupt mode pdu applies");
 	result = fault_from_public(ctx, kind, in, &fault);
 	if (result != ELK_OK)
 		return result;
@@ -1213,7 +1213,7 @@ elk_server_set_link_fault(elk_server_t* server, elk_fault_kind_t kind, const elk
 }
 
 elk_result_t
-elk_server_clear_link_fault(elk_server_t* server, elk_fault_kind_t kind)
+elk_server_clear_fault(elk_server_t* server, elk_fault_kind_t kind)
 {
 	elk_t*		ctx = server ? server->ctx : NULL;
 	net_link_kind_t	link_kind_id;
@@ -1222,9 +1222,9 @@ elk_server_clear_link_fault(elk_server_t* server, elk_fault_kind_t kind)
 	if (!server ||
 	    !server->in_use ||
 	    !link_kind(kind, &link_kind_id))
-		return fail(ctx, ELK_ERR_INVALID, "a running server and a link fault kind are required");
+		return fail(ctx, ELK_ERR_INVALID, "a running server and a server fault kind are required");
 	if (!net_link_clear(&server->server.obs.link, link_kind_id))
-		return fail(ctx, ELK_ERR_INVALID, "link fault is not set");
+		return fail(ctx, ELK_ERR_INVALID, "server fault is not set");
 	return ELK_OK;
 }
 

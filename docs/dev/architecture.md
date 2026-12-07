@@ -327,7 +327,7 @@ due time), and `ascii_tcp_server.c` is the ASCII adapter.
 Link faults (`net/net_link.{h,c}`; delay, drop, disconnect, corrupt) belong to the endpoint, not to a
 device, and know no protocol: the set lives in `net_obs_t.link` (a percent or a schedule per kind, trigger
 progress from `util/trigger`, its own `rng_t` seeded from the server's `seed` so a link fault never shifts
-the device fault rolls, per-kind counters behind `elk_link_faults_total`). Each medium decides once per
+the device fault rolls, per-kind counters behind `elk_server_faults_total`). Each medium decides once per
 reply frame, after the adapter built it and the frame hook saw it, and applies the verdict to the bytes
 that leave. The stream and serial media decide when a reply is first due, through `proto->reply()`
 (`net_link_reply()`, remembered in the neutral head `net_conn_t`: `link_decided` and `link_due_ms`, reset
@@ -335,7 +335,7 @@ when the reply completes or the connection closes): a delay moves `due_ms` later
 reply sent (`reply_sent`) without writing it, a disconnect closes with `NET_CLOSE_DISCONNECT_FAULT`
 (stream only), a corrupt flips one byte of `net_reply_t.buf` in place (hence not const; the adapter owns
 the buffer). The datagram medium decides where the adapter's reply comes back (`dgram_send()`) and
-corrupts a copy. With no link fault set `net_link_decide()` rolls nothing. `elk_server_set_link_fault()`
+corrupts a copy. With no link fault set `net_link_decide()` rolls nothing. `elk_set_fault()` on a server (`elk_server_set_fault()`)
 validates through `fault_check()` like a device fault; the config key and the control API are not there yet.
 
 TLS is a medium feature: `net_stream_set_tls()` hands the medium a `net_tls_ctx_t` and the

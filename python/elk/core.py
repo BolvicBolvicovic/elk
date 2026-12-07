@@ -45,7 +45,7 @@ registers), Device.get_value/set_value `elk_device_get_value/set_value` (decoded
 Device.get_string/set_string `elk_device_get_string/set_string`, Device.set_access_hook
 `elk_device_set_access_hook`, Device.set_written_hook `elk_device_set_written_hook`, Device.add_function_code `elk_device_add_function_code`, Device.set_fault/clear_fault `elk_device_set_fault`/`elk_device_clear_fault`, Device.set_custom_fault/clear_custom_fault/custom_faults `elk_device_set_custom_fault`/`elk_device_clear_custom_fault`/`elk_device_custom_fault_at`, Device.info `elk_device_info`, Device.points `elk_device_point_at`, Device.actions `elk_device_action_at`, Device.set_action_param/get_action_param `elk_device_set_action_param`/`elk_device_get_action_param`, Context.serve
 `elk_server_create`, Context.serve_config `elk_server_create_from_config`, Server.step/run/stop/close
-`elk_server_step/run/stop/close`, Server.metrics `elk_server_metrics`, Server.set_frame_hook `elk_server_set_frame_hook`, Server.set_connection_hook `elk_server_set_connection_hook`, Server.set_link_fault/clear_link_fault `elk_server_set_link_fault`/`elk_server_clear_link_fault`, probe `elk_probe`,
+`elk_server_step/run/stop/close`, Server.metrics `elk_server_metrics`, Server.set_frame_hook `elk_server_set_frame_hook`, Server.set_connection_hook `elk_server_set_connection_hook`, Server.set_fault/clear_fault `elk_server_set_fault`/`elk_server_clear_fault`, probe `elk_probe`,
 Client `elk_client_*` (a Modbus master, independent of every Context), decode_frame `elk_decode_frame`, rtu_timing `elk_rtu_timing` and the set_log_* functions `elk_set_log_level/format/sink`.
 
 ## Limits
@@ -1034,7 +1034,7 @@ def _locked(method):
 
 
 def _fault_struct(percent, delay_ms, code, mode, schedule):
-    """Builds the FaultC of Device.set_fault and Server.set_link_fault; raises ElkError for a bad option."""
+    """Builds the FaultC of Device.set_fault and Server.set_fault; raises ElkError for a bad option."""
     c = _lib.FaultC()
     steps = list(schedule) if schedule is not None else []
     if len(steps) > 8:
@@ -2196,34 +2196,35 @@ class Server:
         self._frame_ref = ref
 
     @_locked
-    def set_link_fault(self, kind, percent=None, delay_ms=0, mode="pdu", schedule=None) -> None:
-        """@brief Sets a link fault on this server, replacing the link fault of that kind it had.
+    def set_fault(self, kind, percent=None, delay_ms=0, code=0, mode="pdu", schedule=None) -> None:
+        """@brief Sets a fault on this server, replacing the fault of that kind it had.
 
-        A link fault belongs to the connection or line, not to a device: it acts on every reply frame
+        A server fault belongs to the connection or line, not to a device: it acts on every reply frame
         of this server, after the frame hook, on the bytes on the wire. It adds to the faults of the
         devices. It applies from the next reply; the dice use the server's seed on a stream of their own.
         @param kind A FaultKind or its name: `"delay"` (hold the reply `delay_ms` longer), `"drop"` (never write it), `"disconnect"` (close the connection; `tcp`, `rtu-tcp` and `ascii-tcp` only) or `"corrupt"` (flip one byte of the frame).
         @param percent Chance per reply, 0-100; default 100. Not with `schedule`.
         @param delay_ms `delay` only: milliseconds 1-60000, required.
-        @param mode Only `"pdu"` (default, the corrupt kind flips a byte of the frame); other modes are not link faults.
+        @param code Must stay 0: a server fault has no exception code.
+        @param mode Only `"pdu"` (default, the corrupt kind flips a byte of the frame); other modes do not apply to a server.
         @param schedule A list of steps, each `(after_ms, count)` or `{"after_ms": ..., "count": ...}` (at most 8): the fault fires for `count` consecutive replies per step instead of by percent.
         @throws ElkError If the kind is not one of the four, an option is out of range or belongs to another kind, `disconnect` is asked of a mode without connections, or the server is closed.
         """
         k = int(_coerce(FaultKind, kind, "fault kind"))
-        c = _fault_struct(percent, delay_ms, 0, mode, schedule)
-        result = lib.elk_server_set_link_fault(self._live(), k, ctypes.byref(c))
+        c = _fault_struct(percent, delay_ms, code, mode, schedule)
+        result = lib.elk_server_set_fault(self._live(), k, ctypes.byref(c))
         if result:
-            raise _fail(self._ctx._h, result, "cannot set the link fault")
+            raise _fail(self._ctx._h, result, "cannot set the fault")
 
     @_locked
-    def clear_link_fault(self, kind) -> None:
-        """@brief Removes the link fault of a kind from this server (raises ElkError when the kind is not set).
+    def clear_fault(self, kind) -> None:
+        """@brief Removes the fault of a kind from this server (raises ElkError when the kind is not set).
         @param kind A FaultKind or its name.
         """
         k = int(_coerce(FaultKind, kind, "fault kind"))
-        result = lib.elk_server_clear_link_fault(self._live(), k)
+        result = lib.elk_server_clear_fault(self._live(), k)
         if result:
-            raise _fail(self._ctx._h, result, "cannot clear the link fault")
+            raise _fail(self._ctx._h, result, "cannot clear the fault")
 
     @_locked
     def set_connection_hook(self, hook: Optional[Callable[[Connection], None]]) -> None:

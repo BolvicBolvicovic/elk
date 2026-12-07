@@ -8,7 +8,7 @@ changes how a request is processed: it acts on the answer. You can set a fault i
 do the same:
 
 - In the **config file**, as a `(fault ...)` form of the device.
-- From a **C or Python program**, with `elk_device_set_fault()` / `Device.set_fault()` on the device it holds. Every option of the config form is a field or an argument.
+- From a **C or Python program**, with `elk_set_fault()` / `Device.set_fault()` on the device it holds. Every option of the config form is a field or an argument.
 - At **run time from outside**, through the HTTP control API: a shell with `curl`, a test in any language. This works for a server started by the `elk` program, by a C program or by a Python script.
 
 ## A fault in the config
@@ -82,8 +82,8 @@ main(void)
 	outage.schedule[0].after_ms = 5000;
 	outage.schedule[0].count = 100;
 
-	if (elk_device_set_fault(dev, ELK_FAULT_DELAY, &late) != ELK_OK
-	    || elk_device_set_fault(dev, ELK_FAULT_SENSOR_DISCONNECT, &outage) != ELK_OK)
+	if (elk_set_fault(dev, ELK_FAULT_DELAY, &late) != ELK_OK
+	    || elk_set_fault(dev, ELK_FAULT_SENSOR_DISCONNECT, &outage) != ELK_OK)
 	{
 		fprintf(stderr, "error: %s\n", elk_last_error(ctx));
 		return 1;
