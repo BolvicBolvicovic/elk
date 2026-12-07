@@ -179,8 +179,9 @@ The config is read with `(read ...)` and walked as data. This keeps the user-fac
 simple, gives precise error messages, and means a config file cannot run arbitrary code.
 Restricted `(machine ...)` forms are read by s7 at load time and compiled into flat
 expression/statement arrays, including on-write handlers, per-state fault overlays and optional
-state-register points; `s7_eval_c_string` is used only once to install a fixed read-all helper,
-no user config form is evaluated, and request handling never touches s7.
+state-register points; `read_forms()` calls `s7_read` in a C loop (reader errors arrive on a string
+error port and become `syntax error: ...`), no user config form is evaluated and no Scheme code
+runs at all, and request handling never touches s7.
 
 ## The network loops
 

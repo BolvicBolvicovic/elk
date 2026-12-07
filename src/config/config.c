@@ -15,25 +15,6 @@
 #include <stdio.h>
 #include <string.h>
 
-/**
- * @brief Scheme helper run once: reads every form in a text without evaluating any of them.
- *
- * Returns (#t form ...) on success or (#f "message") on a syntax error.
- */
-static const char READ_ALL_FORMS[] =
-	"(lambda (text)"
-	"  (catch #t"
-	"    (lambda ()"
-	"      (let ((port (open-input-string text)))"
-	"        (let loop ((form (read port)) (forms ()))"
-	"          (if (eof-object? form)"
-	"              (cons #t (reverse forms))"
-	"              (loop (read port) (cons form forms))))))"
-	"    (lambda (type info)"
-	"      (list #f (if (and (pair? info) (string? (car info)))"
-	"                   (apply format #f info)"
-	"                   (object->string info))))))";
-
 #if WITH_TLS
 static const char* const TLS_VERSION_NAMES[] = { [ELK_TLS_1_2] = "tls1.2", [ELK_TLS_1_3] = "tls1.3" };
 #endif
@@ -745,24 +726,63 @@ parse_forms(form_ctx_t* ctx, s7_pointer forms, arena_t* arena, config_t* config)
 }
 
 /**
- * @brief Reads all forms of `text` with s7.
+ * @brief Reads all forms of `text` with s7_read, without evaluating any of them.
  *
- * Returns the list of forms, or false with ctx->err set.
+ * Returns the list of forms, or false with ctx->err set. A reader error is reported by s7
+ * on its current error port (nothing is printed anywhere else), which is a string port
+ * here: the port is empty after every successful read, so text on it means the read failed.
+ * The text is `\n;TYPE ("MESSAGE")` followed by location lines; MESSAGE is extracted.
  */
 static bool
 read_forms(form_ctx_t* ctx, const char* text, s7_pointer* forms)
 {
-	s7_scheme*	sc     = ctx->sc;
-	s7_pointer	reader = s7_eval_c_string(sc, READ_ALL_FORMS);
-	s7_pointer	args   = s7_cons(sc, s7_make_string(sc, text), s7_nil(sc));
-	s7_pointer	result = s7_call(sc, reader, args);
+	s7_scheme*	sc      = ctx->sc;
+	s7_pointer	errport = s7_open_output_string(sc);
+	s7_pointer	port    = s7_open_input_string(sc, text);
+	s7_pointer	holder  = s7_cons(sc, s7_nil(sc), s7_nil(sc));	/* its car is the list being built */
+	s7_int		guard_e = s7_gc_protect(sc, errport);
+	s7_int		guard_p = s7_gc_protect(sc, port);
+	bool		ok      = true;
 
-	s7_gc_protect(sc, result);
-	if (!s7_boolean(sc, s7_car(result)))
-		return form_fail(ctx, "syntax error: %s", s7_string(s7_cadr(result)));
+	s7_gc_protect(sc, holder);	/* stays protected: the context is freed right after the parse */
+	s7_set_current_error_port(sc, errport);
+	for (;;)
+	{
+		s7_pointer	form = s7_read(sc, port);
+		const char*	err  = s7_get_output_string(sc, errport);
 
-	*forms = s7_cdr(result);
-	return true;
+		if (err && err[0])
+		{
+			char		msg[sizeof(ctx->err)];
+			size_t		n     = 0;
+			const char*	start = strstr(err, "(\"");
+			const char*	c     = start ? start + 2 : err;
+
+			for (; *c && n + 1 < sizeof(msg); c++)
+			{
+				if (c[0] == '"' && c[1] == ')')
+					break;
+				if (c[0] == '\\' && c[1])
+					c++;
+				msg[n++] = *c;
+			}
+			msg[n] = '\0';
+			ok = form_fail(ctx, "syntax error: %s", msg);
+			break;
+		}
+		if (form == s7_eof_object(sc))
+			break;
+		s7_set_car(holder, s7_cons(sc, form, s7_car(holder)));
+	}
+	if (ok)
+	{
+		s7_set_car(holder, s7_reverse(sc, s7_car(holder)));
+		*forms = s7_car(holder);
+	}
+	s7_close_input_port(sc, port);
+	s7_gc_unprotect_at(sc, guard_p);
+	s7_gc_unprotect_at(sc, guard_e);
+	return ok;
 }
 
 bool
