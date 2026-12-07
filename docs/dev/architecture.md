@@ -75,7 +75,7 @@ src/            the program, one folder per module (headers next to their .c fil
 profiles/       ready-made device profiles
 tests/          unit tests and integration tests (vtest); tests/fuzz/ has the libFuzzer harnesses (make fuzz-run)
 tools/          modbus_probe.py (client and `load` test), fuzz.py, changes.sh, check_deps.sh, check_docs.sh, check_reproducible.sh, check_toolchain.sh, gen_sbom.sh, run_tests.sh
-third_party/s7  the s7 Scheme interpreter (used only to read the config)
+third_party/s7  a trimmed copy of the s7 Scheme reader (used only to read the config; modified, see below)
 vlib/           git submodule: the vlib toolchain (arena allocator, test framework), unmodified
 ```
 
@@ -181,7 +181,10 @@ Restricted `(machine ...)` forms are read by s7 at load time and compiled into f
 expression/statement arrays, including on-write handlers, per-state fault overlays and optional
 state-register points; `read_forms()` calls `s7_read` in a C loop (reader errors arrive on a string
 error port and become `syntax error: ...`), no user config form is evaluated and no Scheme code
-runs at all, and request handling never touches s7.
+runs at all, and request handling never touches s7. The vendored s7 itself cannot run code: it
+is trimmed to the reader, the data types, the garbage collector and the printer (no evaluator,
+optimizer, built-in procedures or eval/call/load API; every error is uncaught and goes to the error
+port).
 
 ## The network loops
 
@@ -617,7 +620,11 @@ The `Dockerfile` (digest-pinned Debian base, non-root UID 10001, `elk --health` 
 `deploy/docker-compose.yml` and `deploy/kubernetes/elk.yaml` are verified by the `docker` CI job;
 see [Run elk in Docker](../user/deployment/docker.md).
 
-The vendored s7 is version 10.6. To update, replace `third_party/s7/s7.c` and `s7.h`.
+The vendored s7 is a trimmed copy of version 10.6 (the notice at the top of `third_party/s7/s7.h`
+says what was removed): about 11,000 lines of `s7.c` instead of 96,000. It is maintained here and
+is not a drop-in replacement for upstream: taking a newer s7 means redoing the cut, which is
+mechanical (keep what `s7_read`, `s7_object_to_string` and the accessors declared in `s7.h` reach).
+Change it only to fix a reader or printer problem, and never add back anything that evaluates code.
 
 ### Windows build
 

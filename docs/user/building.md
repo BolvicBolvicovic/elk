@@ -29,7 +29,7 @@ flags are still appended unless already present.
 | `make` / `make BUILD=prod` | `-O2` with `_FORTIFY_SOURCE=2`; the hardened production build |
 | `make BUILD=dev` | `-O0` without `_FORTIFY_SOURCE`; faster rebuilds, with separate object files and automatic relinking when switching modes |
 
-The vendored s7 config parser is always built at `-O0`: it only runs at startup and dominates compile
+The vendored s7 config reader is always built at `-O0`: it only runs at startup and dominates compile
 time. `CFLAGS` still overrides the complete flag set if you need a custom build.
 
 For the fastest local iteration, use `BUILD=dev` (or its `make dev` shorthand), which keeps the default

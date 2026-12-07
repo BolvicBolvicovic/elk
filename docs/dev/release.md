@@ -80,7 +80,7 @@ gh attestation verify elk-X.Y.Z-linux-x86_64.tar.gz --repo BolvicBolvicovic/elk
 
 `gh attestation verify` proves the file was built by this repository's release workflow from the
 tagged commit. The SBOM is the `.spdx.json` file (SPDX 2.3): elk (MIT, tarball checksum), the
-`bin/elk` file with SHA-1/SHA-256, vendored s7 (version from `third_party/s7/s7.h`, 0BSD) and
+`bin/elk` file with SHA-1/SHA-256, vendored s7 (trimmed to a reader; version from `third_party/s7/s7.h`, 0BSD) and
 vlib (the submodule commit as version, no declared license), and each `DT_NEEDED` library of the binary (glibc and, in a TLS
 build, OpenSSL with the version found at build time) as `DYNAMIC_LINK` relationships. Its timestamp is
 `SOURCE_DATE_EPOCH`, so the same inputs give the same bytes.
