@@ -45,11 +45,11 @@ bool	config_machine_finalize(form_ctx_t* ctx, device_t* dev);
 bool	config_action_define(form_ctx_t* ctx, s7_pointer form);
 
 /**
- * @brief Queues the body of an on-read (`event` ACTION_ON_READ) or on-write action of the point
- *        at `space`/`address`; it is compiled by config_action_compile().
+ * @brief Queues the body of `form`, the (on-read ...) or (on-write ...) of the point at
+ *        `space`/`address` that `event` names; it is compiled by config_action_compile().
  */
 bool	config_action_defer(form_ctx_t* ctx, space_kind_t space, u32 address,
-			    action_event_t event, s7_pointer body);
+			    action_event_t event, s7_pointer form);
 
 /**
  * @brief Queues a custom fault of the current device (everything but the handler is in `fault`)

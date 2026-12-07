@@ -8,13 +8,64 @@
 #include <stdio.h>
 #include <string.h>
 
+static bool
+form_vfail(form_ctx_t* ctx, s32 line, const char* fmt, va_list ap)
+	__attribute__((format(printf, 3, 0)));
+
+static bool
+form_vfail(form_ctx_t* ctx, s32 line, const char* fmt, va_list ap)
+{
+	int	used = 0;
+
+	if (ctx->source && line > 0)
+		used = snprintf(ctx->err, sizeof(ctx->err), "%s:%d: ", ctx->source, line);
+	else if (ctx->source)
+		used = snprintf(ctx->err, sizeof(ctx->err), "%s: ", ctx->source);
+	else if (line > 0)
+		used = snprintf(ctx->err, sizeof(ctx->err), "line %d: ", line);
+	if (used < 0 || (size_t)used >= sizeof(ctx->err))
+		used = 0;
+	vsnprintf(ctx->err + used, sizeof(ctx->err) - (size_t)used, fmt, ap);
+	return false;
+}
+
 bool
 form_fail(form_ctx_t* ctx, const char* fmt, ...)
 {
 	va_list	ap;
 
 	va_start(ap, fmt);
-	vsnprintf(ctx->err, sizeof(ctx->err), fmt, ap);
+	form_vfail(ctx, ctx->at ? s7_pair_line(ctx->at) : 0, fmt, ap);
+	va_end(ap);
+	return false;
+}
+
+bool
+form_fail_line(form_ctx_t* ctx, s32 line, const char* fmt, ...)
+{
+	va_list	ap;
+
+	va_start(ap, fmt);
+	form_vfail(ctx, line, fmt, ap);
+	va_end(ap);
+	return false;
+}
+
+void
+form_enter(form_ctx_t* ctx, s7_pointer form)
+{
+	if (s7_pair_line(form) > 0)
+		ctx->at = form;
+}
+
+bool
+form_fail_at(form_ctx_t* ctx, s7_pointer form, const char* fmt, ...)
+{
+	va_list	ap;
+
+	form_enter(ctx, form);
+	va_start(ap, fmt);
+	form_vfail(ctx, ctx->at ? s7_pair_line(ctx->at) : 0, fmt, ap);
 	va_end(ap);
 	return false;
 }
@@ -108,15 +159,20 @@ form_check_keys_repeat(form_ctx_t* ctx, s7_pointer options, const char* const* a
 		const char*	head = form_head_name(s7_car(p));
 
 		if (!head)
-			return form_fail(ctx, "%s: expected an option like (name value), got %s",
+			return form_fail_at(ctx, s7_car(p), "%s: expected an option like (name value), got %s",
 					 where, form_text(ctx, s7_car(p)));
 
 		join_keys(list, sizeof(list), allowed, count);
 		if (!key_is_allowed(head, allowed, count))
-			return form_fail(ctx, "%s: unknown option '%s'. Allowed: %s", where, head, list);
+			return form_fail_at(ctx, s7_car(p), "%s: unknown option '%s'. Allowed: %s", where, head, list);
 
 		if (key_count(options, head) > 1 && !(repeatable && strcmp(head, repeatable) == 0))
-			return form_fail(ctx, "%s: option '%s' is given more than once", where, head);
+		{
+			s7_pointer	again = form_find(ctx, s7_cdr(p), head);	/* blame the second one */
+
+			return form_fail_at(ctx, form_is_absent(ctx, again) ? s7_car(p) : again,
+					    "%s: option '%s' is given more than once", where, head);
+		}
 	}
 
 	if (!s7_is_null(ctx->sc, p))
@@ -148,7 +204,7 @@ value_form_ok(form_ctx_t* ctx, s7_pointer form)
 	if (s7_list_length(ctx->sc, form) == 2)
 		return true;
 
-	return form_fail(ctx, "%s: expected exactly one value, like (%s value)",
+	return form_fail_at(ctx, form, "%s: expected exactly one value, like (%s value)",
 			 form_text(ctx, form), form_head_name(form));
 }
 
@@ -162,7 +218,7 @@ form_get_number(form_ctx_t* ctx, s7_pointer form, f64* out)
 
 	value = s7_cadr(form);
 	if (!s7_is_real(value))
-		return form_fail(ctx, "%s: expected a number", form_text(ctx, form));
+		return form_fail_at(ctx, form, "%s: expected a number", form_text(ctx, form));
 
 	*out = (f64)s7_real(value);
 	return true;
@@ -179,11 +235,11 @@ form_get_int(form_ctx_t* ctx, s7_pointer form, s64 min, s64 max, s64* out)
 
 	value = s7_cadr(form);
 	if (!s7_is_integer(value))
-		return form_fail(ctx, "%s: expected a whole number", form_text(ctx, form));
+		return form_fail_at(ctx, form, "%s: expected a whole number", form_text(ctx, form));
 
 	number = (s64)s7_integer(value);
 	if (number < min || number > max)
-		return form_fail(ctx, "%s: must be between %lld and %lld",
+		return form_fail_at(ctx, form, "%s: must be between %lld and %lld",
 				 form_text(ctx, form), (long long)min, (long long)max);
 
 	*out = number;
@@ -200,7 +256,7 @@ form_get_string(form_ctx_t* ctx, s7_pointer form, const char** out)
 
 	value = s7_cadr(form);
 	if (!s7_is_string(value))
-		return form_fail(ctx, "%s: expected text in double quotes", form_text(ctx, form));
+		return form_fail_at(ctx, form, "%s: expected text in double quotes", form_text(ctx, form));
 
 	*out = s7_string(value);
 	return true;
@@ -245,7 +301,7 @@ form_get_bool(form_ctx_t* ctx, s7_pointer form, bool* out)
 	if (s7_is_symbol(value) && symbol_to_bool(s7_symbol_name(value), out))
 		return true;
 
-	return form_fail(ctx, "%s: expected on or off (also yes/no, true/false, 1/0)",
+	return form_fail_at(ctx, form, "%s: expected on or off (also yes/no, true/false, 1/0)",
 			 form_text(ctx, form));
 }
 
@@ -262,7 +318,7 @@ form_get_choice(form_ctx_t* ctx, s7_pointer form, const char* const* choices,
 	value = s7_cadr(form);
 	join_keys(list, sizeof(list), choices, count);
 	if (!s7_is_symbol(value))
-		return form_fail(ctx, "%s: expected one of: %s", form_text(ctx, form), list);
+		return form_fail_at(ctx, form, "%s: expected one of: %s", form_text(ctx, form), list);
 
 	for (u32 i = 0; i < count; i++)
 	{
@@ -273,7 +329,7 @@ form_get_choice(form_ctx_t* ctx, s7_pointer form, const char* const* choices,
 		return true;
 	}
 
-	return form_fail(ctx, "%s: expected one of: %s", form_text(ctx, form), list);
+	return form_fail_at(ctx, form, "%s: expected one of: %s", form_text(ctx, form), list);
 }
 
 bool
@@ -346,7 +402,7 @@ form_opt_mode(form_ctx_t* ctx, s7_pointer options, const char* key, u32 traits, 
 	    mode_from_name(s7_symbol_name(s7_cadr(found)), traits, out))
 		return true;
 	mode_list(traits, list, sizeof(list));
-	return form_fail(ctx, "%s: expected one of: %s", form_text(ctx, found), list);
+	return form_fail_at(ctx, found, "%s: expected one of: %s", form_text(ctx, found), list);
 }
 
 bool

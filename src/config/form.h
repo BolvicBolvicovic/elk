@@ -20,12 +20,15 @@
 #include <stdbool.h>
 
 typedef struct form_ctx_t form_ctx_t;
+typedef struct form_scope_t form_scope_t;
 
 /** @brief Context shared by the config parsers: s7 scheme, error buffer and scratch arena. */
 struct form_ctx_t
 {
 	s7_scheme*	sc;
 	char		err[1024];	/**< message of the first failure; config_load copies it to config_t.error */
+	const char*	source;		/**< file the text came from, NULL for text in memory (prefix of err) */
+	s7_pointer	at;		/**< innermost form being read; its line prefixes err (NULL: no line) */
 	arena_t*	scratch;	/**< temporary storage for copied form text */
 	void*		machine_state;	/**< opaque config_machine parser state */
 	char		remote_names[REMOTE_MAX][REMOTE_NAME_MAX];	/**< remotes statements may name, by index */
@@ -33,11 +36,56 @@ struct form_ctx_t
 };
 
 /**
- * @brief Writes a printf-style message in ctx->err.
+ * @brief Writes a printf-style message in ctx->err, prefixed with the position of ctx->at.
  *
- * Always returns false.
+ * The prefix is `FILE:LINE: ` for a config read from a file, `line LINE: ` for text in memory,
+ * and the file alone (`FILE: `) or nothing when no line is known. Always returns false.
  */
 bool		form_fail(form_ctx_t* ctx, const char* fmt, ...) __attribute__((format(printf, 2, 3)));
+
+/** @brief form_fail() about the given line of the text (0: none), for what is not one form. */
+bool		form_fail_line(form_ctx_t* ctx, s32 line, const char* fmt, ...)
+		__attribute__((format(printf, 3, 4)));
+
+/** @brief form_fail() about `form`: the message gets the line of that form (when it has one). */
+bool		form_fail_at(form_ctx_t* ctx, s7_pointer form, const char* fmt, ...)
+		__attribute__((format(printf, 3, 4)));
+
+/**
+ * @brief Makes `form` the form later failures are about, if the reader recorded its line.
+ *
+ * Call it when entering a top-level form; inside a parser use FORM_SCOPE().
+ */
+void		form_enter(form_ctx_t* ctx, s7_pointer form);
+
+/** @brief The form that was current before a FORM_SCOPE(); restored when the scope ends. */
+struct form_scope_t
+{
+	form_ctx_t*	ctx;
+	s7_pointer	saved;
+};
+
+static inline void
+form_scope_end(form_scope_t* scope)
+{
+	scope->ctx->at = scope->saved;
+}
+
+static inline form_scope_t
+form_scope_begin(form_ctx_t* ctx, s7_pointer form)
+{
+	form_scope_t	scope = { .ctx = ctx, .saved = ctx->at };
+
+	form_enter(ctx, form);
+	return scope;
+}
+
+/**
+ * @brief First statement of a parser of `form`: failures in the function (and in what it calls)
+ *        name the line of `form`, and the previous form is current again when it returns.
+ */
+#define FORM_SCOPE(ctx, form) \
+	form_scope_t	form_scope_ __attribute__((cleanup(form_scope_end))) = form_scope_begin(ctx, form)
 
 /**
  * @brief Prints a form the way it was written, for error messages.

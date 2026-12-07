@@ -492,6 +492,19 @@ class ConfigTest(unittest.TestCase):
             self.assertEqual(caught.exception.status, elk.Status.CONFIG)
             self.assertEqual(len(ctx.devices), 0)
 
+    def test_config_errors_name_their_line(self):
+        text = "(device (unit-id 1))\n(endpoint\n  (port 0))\n"
+        with elk.Context() as ctx:
+            with self.assertRaises(ElkError) as caught:
+                ctx.load_config_text(text)
+            self.assertEqual(str(caught.exception), "line 3: (port 0): must be between 1 and 65535")
+            with tempfile.TemporaryDirectory() as tmp:
+                path = Path(tmp) / "plc.scm"
+                path.write_text(text)
+                with self.assertRaises(ElkError) as caught:
+                    ctx.load_config(path)
+                self.assertEqual(str(caught.exception), f"{path}:3: (port 0): must be between 1 and 65535")
+
     def test_running_endpoints(self):
         port = free_port()
         with elk.Context() as ctx:

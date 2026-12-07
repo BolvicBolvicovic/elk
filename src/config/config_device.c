@@ -31,6 +31,7 @@ static const char* const DIST_NAMES[]  = { "uniform", "gaussian" };
 static bool
 parse_name(form_ctx_t* ctx, s7_pointer item, device_t* dev)
 {
+	FORM_SCOPE(ctx, item);
 	const char*	name = NULL;
 
 	if (!form_get_string(ctx, item, &name))
@@ -47,6 +48,7 @@ parse_name(form_ctx_t* ctx, s7_pointer item, device_t* dev)
 static bool
 parse_device_id_string(form_ctx_t* ctx, s7_pointer item, device_t* dev, u32 id)
 {
+	FORM_SCOPE(ctx, item);
 	static const char* const names[DEVICE_ID_STANDARD_COUNT] = {
 		[DEVICE_ID_VENDOR_NAME]           = "vendor-name",
 		[DEVICE_ID_PRODUCT_CODE]          = "product-code",
@@ -82,6 +84,7 @@ static inline bool parse_user_application_name(form_ctx_t* ctx, s7_pointer item,
 static bool
 parse_device_id_object(form_ctx_t* ctx, s7_pointer item, device_t* dev)
 {
+	FORM_SCOPE(ctx, item);
 	const char*	value = NULL;
 	s64		id    = 0;
 	u32		pos   = 0;
@@ -133,6 +136,7 @@ parse_device_id_object(form_ctx_t* ctx, s7_pointer item, device_t* dev)
 static bool
 parse_unit_id(form_ctx_t* ctx, s7_pointer item, device_t* dev)
 {
+	FORM_SCOPE(ctx, item);
 	s64	unit = 0;
 
 	if (!form_get_int(ctx, item, 0, 255, &unit))
@@ -145,6 +149,7 @@ parse_unit_id(form_ctx_t* ctx, s7_pointer item, device_t* dev)
 static inline bool
 parse_any_unit(form_ctx_t* ctx, s7_pointer item, device_t* dev)
 {
+	FORM_SCOPE(ctx, item);
 	return form_get_bool(ctx, item, &dev->any_unit);
 }
 
@@ -152,6 +157,7 @@ parse_any_unit(form_ctx_t* ctx, s7_pointer item, device_t* dev)
 static bool
 parse_endpoints(form_ctx_t* ctx, s7_pointer item, device_t* dev)
 {
+	FORM_SCOPE(ctx, item);
 	if (dev->endpoint_count > 0)
 		return form_fail(ctx, "device '%s': endpoints is given more than once", dev->name);
 	if (!s7_is_pair(s7_cdr(item)))
@@ -176,6 +182,7 @@ parse_endpoints(form_ctx_t* ctx, s7_pointer item, device_t* dev)
 static bool
 parse_exception_status(form_ctx_t* ctx, s7_pointer item, device_t* dev)
 {
+	FORM_SCOPE(ctx, item);
 	s64	status = 0;
 
 	if (!form_get_int(ctx, item, 0, 255, &status))
@@ -188,6 +195,7 @@ parse_exception_status(form_ctx_t* ctx, s7_pointer item, device_t* dev)
 static bool
 parse_server_id(form_ctx_t* ctx, s7_pointer item, device_t* dev)
 {
+	FORM_SCOPE(ctx, item);
 	s64	id = 0;
 
 	if (!form_get_int(ctx, item, 0, 255, &id))
@@ -200,6 +208,7 @@ parse_server_id(form_ctx_t* ctx, s7_pointer item, device_t* dev)
 static bool
 parse_run_indicator(form_ctx_t* ctx, s7_pointer item, device_t* dev)
 {
+	FORM_SCOPE(ctx, item);
 	s64	status = 0;
 
 	if (!form_get_int(ctx, item, 0, 255, &status))
@@ -224,6 +233,7 @@ hex_digit(char c)
 static bool
 parse_server_id_additional_data(form_ctx_t* ctx, s7_pointer item, device_t* dev)
 {
+	FORM_SCOPE(ctx, item);
 	u8	bytes[DEVICE_SERVER_ID_ADDITIONAL_DATA_MAX];
 	const char*	label = "server-id-additional-data";
 	const char*	text  = NULL;
@@ -260,6 +270,7 @@ parse_server_id_additional_data(form_ctx_t* ctx, s7_pointer item, device_t* dev)
 static bool
 parse_canopen_object(form_ctx_t* ctx, s7_pointer item, device_t* dev)
 {
+	FORM_SCOPE(ctx, item);
 	s7_pointer		hex_f = NULL;
 	const char*		text  = NULL;
 	const char*		error = NULL;
@@ -320,6 +331,7 @@ parse_canopen_object(form_ctx_t* ctx, s7_pointer item, device_t* dev)
 static bool
 parse_com_status(form_ctx_t* ctx, s7_pointer item, device_t* dev)
 {
+	FORM_SCOPE(ctx, item);
 	s64	status = 0;
 
 	if (!form_get_int(ctx, item, 0, 65535, &status))
@@ -335,6 +347,7 @@ parse_com_status(form_ctx_t* ctx, s7_pointer item, device_t* dev)
 static bool
 parse_com_event(form_ctx_t* ctx, s7_pointer item, device_t* dev)
 {
+	FORM_SCOPE(ctx, item);
 	s64	event = 0;
 
 	if (!form_get_int(ctx, item, 0, 255, &event))
@@ -355,6 +368,7 @@ parse_com_event(form_ctx_t* ctx, s7_pointer item, device_t* dev)
 static inline bool
 parse_note(form_ctx_t* ctx, s7_pointer item, device_t* dev)
 {
+	FORM_SCOPE(ctx, item);
 	const char*	text = NULL;
 
 	(void)dev;
@@ -364,6 +378,7 @@ parse_note(form_ctx_t* ctx, s7_pointer item, device_t* dev)
 static inline bool
 parse_fault(form_ctx_t* ctx, s7_pointer item, device_t* dev)
 {
+	FORM_SCOPE(ctx, item);
 	return config_parse_fault(ctx, item, &dev->faults, CONFIG_FAULT_DEVICE, "device");
 }
 
@@ -372,6 +387,7 @@ parse_fault(form_ctx_t* ctx, s7_pointer item, device_t* dev)
 static bool
 parse_ramp(form_ctx_t* ctx, s7_pointer item, point_t* point)
 {
+	FORM_SCOPE(ctx, item);
 	static const char* const keys[] = { "from", "to", "step", "every-ms", "mode" };
 	s7_pointer	options = s7_cdr(item);
 	s64		every   = 1000;
@@ -410,6 +426,7 @@ parse_ramp(form_ctx_t* ctx, s7_pointer item, point_t* point)
 static bool
 parse_clock(form_ctx_t* ctx, s7_pointer item, point_t* point)
 {
+	FORM_SCOPE(ctx, item);
 	static const char* const keys[] = { "utc" };
 	s7_pointer	field = s7_is_pair(s7_cdr(item)) ? s7_cadr(item) : s7_nil(ctx->sc);
 	s7_pointer	options = s7_is_pair(s7_cdr(item)) ? s7_cddr(item) : s7_nil(ctx->sc);
@@ -439,6 +456,7 @@ parse_clock(form_ctx_t* ctx, s7_pointer item, point_t* point)
 static bool
 parse_static(form_ctx_t* ctx, s7_pointer item, bool is_bit, point_t* point)
 {
+	FORM_SCOPE(ctx, item);
 	bool	on = false;
 
 	point->kind = POINT_STATIC;
@@ -494,6 +512,7 @@ parse_static(form_ctx_t* ctx, s7_pointer item, bool is_bit, point_t* point)
 static bool
 parse_sine(form_ctx_t* ctx, s7_pointer item, point_t* point)
 {
+	FORM_SCOPE(ctx, item);
 	static const char* const keys[] = { "offset", "amplitude", "period-ms", "phase-deg" };
 	s7_pointer	options = s7_cdr(item);
 	s64		period  = 0;
@@ -574,6 +593,7 @@ parse_lag_target(form_ctx_t* ctx, s7_pointer options, model_t* model)
 static bool
 parse_lag(form_ctx_t* ctx, s7_pointer item, point_t* point)
 {
+	FORM_SCOPE(ctx, item);
 	static const char* const keys[] = { "target", "tau-ms", "initial", "gain", "offset" };
 	s7_pointer	options = s7_cdr(item);
 	model_t*	model   = &point->model;
@@ -606,6 +626,7 @@ parse_lag(form_ctx_t* ctx, s7_pointer item, point_t* point)
 static bool
 parse_noise(form_ctx_t* ctx, s7_pointer item, point_t* point)
 {
+	FORM_SCOPE(ctx, item);
 	static const char* const keys[] = { "amplitude", "every-ms", "distribution" };
 	s7_pointer	options = s7_cdr(item);
 	s64		every   = 1000;
@@ -632,6 +653,7 @@ parse_noise(form_ctx_t* ctx, s7_pointer item, point_t* point)
 static bool
 parse_degradation(form_ctx_t* ctx, s7_pointer item, bool is_bit, point_t* point)
 {
+	FORM_SCOPE(ctx, item);
 	static const char* const keys[] = { "after-ms", "drift-per-hour", "noise-growth-per-hour",
 		"stuck-after-ms", "fail-after-ms" };
 	s7_pointer	options = s7_cdr(item);
@@ -820,6 +842,7 @@ parse_encoding(form_ctx_t* ctx, s7_pointer options, bool is_bit, point_t* point)
 static bool
 parse_point(form_ctx_t* ctx, s7_pointer item, device_t* dev, space_kind_t space)
 {
+	FORM_SCOPE(ctx, item);
 	static const char* const keys[] = { "type", "word-order", "byte-order", "length", "padding", "static", "ramp", "sine", "lag", "clock",
 		"noise", "degradation", "count", "note", "access", "on-read", "on-write" };
 	const char*	head    = form_head_name(item);
@@ -921,7 +944,7 @@ parse_point(form_ctx_t* ctx, s7_pointer item, device_t* dev, space_kind_t space)
 		s7_pointer found = form_find(ctx, options, ACTION_EVENT_NAMES[e]);
 
 		if (!form_is_absent(ctx, found) &&
-		    !config_action_defer(ctx, space, (u32)address, (action_event_t)e, s7_cdr(found)))
+		    !config_action_defer(ctx, space, (u32)address, (action_event_t)e, found))
 			return false;
 	}
 	return true;
@@ -930,24 +953,28 @@ parse_point(form_ctx_t* ctx, s7_pointer item, device_t* dev, space_kind_t space)
 static inline bool
 parse_coil(form_ctx_t* ctx, s7_pointer item, device_t* dev)
 {
+	FORM_SCOPE(ctx, item);
 	return parse_point(ctx, item, dev, SPACE_COIL);
 }
 
 static inline bool
 parse_discrete(form_ctx_t* ctx, s7_pointer item, device_t* dev)
 {
+	FORM_SCOPE(ctx, item);
 	return parse_point(ctx, item, dev, SPACE_DISCRETE);
 }
 
 static inline bool
 parse_input(form_ctx_t* ctx, s7_pointer item, device_t* dev)
 {
+	FORM_SCOPE(ctx, item);
 	return parse_point(ctx, item, dev, SPACE_INPUT);
 }
 
 static inline bool
 parse_holding(form_ctx_t* ctx, s7_pointer item, device_t* dev)
 {
+	FORM_SCOPE(ctx, item);
 	return parse_point(ctx, item, dev, SPACE_HOLDING);
 }
 
@@ -983,6 +1010,7 @@ parse_record_values(form_ctx_t* ctx, s7_pointer rec, u16* values, u32* count)
 static bool
 parse_file_record(form_ctx_t* ctx, s7_pointer item, u16 file_no, s7_pointer rec, device_t* dev)
 {
+	FORM_SCOPE(ctx, item);
 	const char*	rhead  = form_head_name(rec);
 	s64		record = 0;
 	u32		count  = 0;
@@ -1014,6 +1042,7 @@ parse_file_record(form_ctx_t* ctx, s7_pointer item, u16 file_no, s7_pointer rec,
 static bool
 parse_file(form_ctx_t* ctx, s7_pointer item, device_t* dev)
 {
+	FORM_SCOPE(ctx, item);
 	s64		file_no = 0;
 	s7_pointer	p       = NULL;
 
@@ -1041,6 +1070,7 @@ parse_file(form_ctx_t* ctx, s7_pointer item, device_t* dev)
 static bool
 parse_fifo(form_ctx_t* ctx, s7_pointer item, device_t* dev)
 {
+	FORM_SCOPE(ctx, item);
 	s64		address  = 0;
 	s7_pointer	values_f = NULL;
 	const char*	vhead    = NULL;
@@ -1217,6 +1247,7 @@ parse_custom_action(form_ctx_t* ctx, s7_pointer action, struct device_custom_cas
 static bool
 parse_function_code(form_ctx_t* ctx, s7_pointer item, device_t* dev)
 {
+	FORM_SCOPE(ctx, item);
 	device_custom_fc_t	fc = { 0 };
 	s7_pointer		code = s7_is_pair(s7_cdr(item)) ? s7_cadr(item) : NULL;
 	const char*		error;
@@ -1281,6 +1312,7 @@ parse_function_code(form_ctx_t* ctx, s7_pointer item, device_t* dev)
 static inline bool
 parse_machine(form_ctx_t* ctx, s7_pointer item, device_t* dev)
 {
+	FORM_SCOPE(ctx, item);
 	return config_machine_add(ctx, item, dev);
 }
 
@@ -1288,6 +1320,7 @@ parse_machine(form_ctx_t* ctx, s7_pointer item, device_t* dev)
 static bool
 parse_gateway(form_ctx_t* ctx, s7_pointer item, device_t* dev)
 {
+	FORM_SCOPE(ctx, item);
 	static const char* const	keys[] = { "unit-id" };
 	const char*			name  = NULL;
 	s64				unit  = 0;
@@ -1376,6 +1409,7 @@ find_item(const char* head)
 static bool
 parse_item(form_ctx_t* ctx, s7_pointer item, device_t* dev)
 {
+	FORM_SCOPE(ctx, item);
 	const char*		head  = form_head_name(item);
 	const item_entry_t*	entry = head ? find_item(head) : NULL;
 
@@ -1422,6 +1456,7 @@ bool
 config_parse_device(form_ctx_t* ctx, s7_pointer form, arena_t* arena,
 		    u64 start_ms, device_t** out)
 {
+	FORM_SCOPE(ctx, form);
 	device_t*	dev         = device_new(arena, start_ms);
 	bool		has_unit_id = false;
 

@@ -117,7 +117,7 @@ or **802** when `(tls ...)` is enabled.
 
 `elk --check CONFIG.scm` validates the config and the server settings, including TLS files, without
 opening any socket or device, and exits. It prints nothing and exits 0 when everything is valid; on a
-problem it prints the error on stderr and exits 1. `elk --check=verbose CONFIG.scm` also prints the
+problem it prints the error on stderr, as `FILE:LINE: message` when the problem is in one form of the file (see the [error index](config/errors.md)), and exits 1. `elk --check=verbose CONFIG.scm` also prints the
 same summary as a normal start (transport, devices, point counts, faults) and `config OK`. When TLS is
 enabled it creates (and destroys) a TLS context, so missing or mismatched files and bad ciphers fail
 with exit status 1 instead of printing `config OK`.

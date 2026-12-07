@@ -680,7 +680,7 @@ run(const cli_t* cli, elk_t* ctx)
 
 	if (elk_load_config(ctx, cli->config_path) != ELK_OK)
 	{
-		fprintf(stderr, "%s: %s\n", cli->config_path, elk_last_error(ctx));
+		fprintf(stderr, "%s\n", elk_last_error(ctx));
 		return 1;
 	}
 	count = elk_config_endpoint_count(ctx);

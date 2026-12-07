@@ -1125,6 +1125,37 @@ TEST(ApiLoadsConfigText)
 	ASSERT_EQ(elk_load_config(ctx, NULL), ELK_ERR_CONFIG);
 }
 
+TEST(ApiConfigErrorsStartWithTheirPosition)
+{
+	char		path[] = "/tmp/elk-api-XXXXXX";
+	char		text[] = "(device (unit-id 1))\n(endpoint\n  (port 0))\n";
+	char		want[128];
+	int		cfd = mkstemp(path);
+	elk_t*		ctx = NULL;
+
+	DEFER(ts_defer_close_fd, &cfd);
+	DEFER(ts_defer_unlink, path);
+	ASSERT(cfd >= 0);
+	ASSERT_EQ(write(cfd, text, strlen(text)), (ssize_t)strlen(text));
+	ASSERT_EQ(elk_create(&ctx), ELK_OK);
+	DEFER(ts_defer_destroy, &ctx);
+
+	/* From a file: FILE:LINE, then the message. */
+	ASSERT_EQ(elk_load_config(ctx, path), ELK_ERR_CONFIG);
+	snprintf(want, sizeof(want), "%s:3: (port 0): must be between 1 and 65535", path);
+	ASSERT_MSG(strcmp(elk_last_error(ctx), want) == 0, "got: %s", elk_last_error(ctx));
+
+	/* From text: line N. */
+	ASSERT_EQ(elk_load_config_text(ctx, text), ELK_ERR_CONFIG);
+	ASSERT_MSG(strcmp(elk_last_error(ctx), "line 3: (port 0): must be between 1 and 65535") == 0,
+		   "got: %s", elk_last_error(ctx));
+
+	/* Not about a form: the text stays as it was. */
+	ASSERT_EQ(elk_load_config(ctx, "/nonexistent/elk.scm"), ELK_ERR_CONFIG);
+	ASSERT_MSG(strcmp(elk_last_error(ctx), "cannot read file '/nonexistent/elk.scm'") == 0,
+		   "got: %s", elk_last_error(ctx));
+}
+
 TEST(ApiLoadsConfigAndServesFromIt)
 {
 	char		path[] = "/tmp/elk-api-XXXXXX";

@@ -16,13 +16,6 @@ outstanding work is listed here. When an item is done, document it there and rem
   - Native COM tests on `windows-latest`: install a com0com pair and run `tests/serial_pair.c` with
     `ELK_TEST_SERIAL_PAIR=COMx,COMy` (today COM ports are tested only under Wine, through a PTY pair).
 
-## Website
-
-- Line numbers in config errors. Why: the [playground](../user/playground.md) marks C and Python
-  errors on their line but a config error only names the key, and `elk --check` has the same
-  gap. The s7 reader (`third_party/s7`, trimmed to a reader) knows the position of each form;
-  the loader drops it. The loader could keep the position of every form from the start.
-
 ## Long term: industrial simulation and verification framework
 
 Next target once every item above is done. Goal: a C-native framework that simulates industrial

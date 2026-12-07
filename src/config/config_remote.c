@@ -56,6 +56,7 @@ parse_tls(form_ctx_t* ctx, s7_pointer options, config_remote_t* r)
 bool
 config_remote_parse(form_ctx_t* ctx, s7_pointer form, config_t* config)
 {
+	FORM_SCOPE(ctx, form);
 	static const char* const keys[] = { "mode", "host", "port", "path", "baud", "data-bits", "parity",
 					    "stop-bits", "rs485", "rts-active", "rts-delay-before-us",
 					    "rts-delay-after-us", "unit-id", "timeout-ms", "retries",

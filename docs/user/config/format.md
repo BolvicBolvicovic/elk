@@ -36,7 +36,7 @@ produce an error message.
 
 Anything else at the top level is rejected with `unknown top-level form`: only `(endpoint ...)`, `(remote ...)`,
 `(define-action ...)` and `(device ...)` are allowed there. `elk --check FILE` reads the file, reports the first problem
-and exits. Messages say what is wrong and show the entry; every entry page lists its own messages
+and exits. Messages start with `FILE:LINE:` (`line LINE:` for config text in memory) and say what is wrong and show the entry; every entry page lists its own messages
 under Errors, and the [error index](errors.md) lists them all.
 
 ## Errors

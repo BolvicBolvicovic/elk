@@ -8474,6 +8474,12 @@ static s7_pointer semipermanent_list(s7_scheme *sc, s7_int len)
 
 bool s7_is_pair(s7_pointer p) {return(is_pair(p));}
 
+/* The reader tags the cell of each list's first element. Returns that element's line (1 is the first line of the text); 0 if unknown. */
+int32_t s7_pair_line(s7_pointer p) {return((is_pair(p) && has_location(p)) ? (int32_t)pair_line_number(p) + 1 : 0);}
+
+/* byte offset the reader has reached in the string or file port x */
+s7_int s7_port_position(s7_pointer x) {return(port_position(x));}
+
 s7_pointer s7_car(s7_pointer p) {return(car(p));}
 s7_pointer s7_cdr(s7_pointer p) {return(cdr(p));}
 
@@ -10368,6 +10374,7 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 	READ_LIST:
 	case OP_READ_LIST:        /* sc->args is sc->nil at first */
 	  sc->args = cons(sc, sc->value, sc->args);
+	  if (is_null(cdr(sc->args))) pair_set_current_input_location(sc, sc->args); /* the head of a list read from read_expression */
 
 	READ_NEXT:
 	case OP_READ_NEXT:       /* this is 75% of the token calls, so expanding it saves lots of time */

@@ -225,7 +225,7 @@ and the Python script this one:
 device 'Pump station', unit 1, points per table: {'coil': 1, 'discrete': 3, 'input': 6, 'holding': 3}
 ```
 
-Plain `--check` prints nothing when the file is valid; a mistake is reported with its position, see
+Plain `--check` prints nothing when the file is valid; a mistake is reported with its file and line, see
 [config errors](../config/errors.md). The same facts come from @ref elk_device_info "elk_device_info()"
 and \ref elk::core::Device::info "Device.info()".
 

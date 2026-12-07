@@ -60,6 +60,7 @@ struct config_t
 	/** @brief One (endpoint ...) section. */
 	struct config_endpoint_t
 	{
+		u32		line;			/**< line of the (endpoint ...) form, 0 if unknown */
 		char		id[ENDPOINT_ID_MAX];	/**< (id "NAME"); "" = unnamed (only with a single endpoint) */
 		elk_mode_t	mode;
 		char		bind_address[ENDPOINT_BIND_MAX];
@@ -96,6 +97,7 @@ struct config_t
 	} endpoints[ENDPOINT_MAX_ENDPOINTS];
 	u32		device_count;
 	device_t*	devices[ENDPOINT_MAX_DEVICES];
+	u32		device_lines[ENDPOINT_MAX_DEVICES];	/**< line of each (device ...) form, 0 if unknown */
 	u32		remote_count;
 	config_remote_t	remotes[REMOTE_MAX];	/**< in file order; actions name them by index (the first is `remote_base`) */
 	u32		remote_base;		/**< remotes the context already had: the file's remotes follow them */
@@ -106,14 +108,16 @@ struct config_t
  *
  * - persistent: arena that keeps the devices (must outlive the config)
  * - scratch   : arena for temporary data; may be cleared afterwards
+ * - source    : the file the text came from, or NULL for text in memory; it prefixes the message
  * - known     : the `known_count` names of the remotes a context already has, in index order
  *               (NULL when there are none): actions may name them too, and a (remote ...) of the
  *               text may not reuse a name. The text's remotes get the indices after them
  *               (config_t.remote_base).
  * The text is read as data, never evaluated. On failure returns false and leaves a message a human
- * can act on in out->error.
+ * can act on in out->error. A message about a form starts with its position: `SOURCE:LINE: ` for
+ * a file, `line LINE: ` for text in memory.
  */
-bool	config_load(arena_t* persistent, arena_t* scratch, const char* text,
+bool	config_load(arena_t* persistent, arena_t* scratch, const char* text, const char* source,
 		    const char (*known)[REMOTE_NAME_MAX], u32 known_count, config_t* out);
 
 #endif

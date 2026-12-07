@@ -180,7 +180,7 @@ simple, gives precise error messages, and means a config file cannot run arbitra
 Restricted `(machine ...)` forms are read by s7 at load time and compiled into flat
 expression/statement arrays, including on-write handlers, per-state fault overlays and optional
 state-register points; `read_forms()` calls `s7_read` in a C loop (reader errors arrive on a string
-error port and become `syntax error: ...`), no user config form is evaluated and no Scheme code
+error port and become `syntax error: ...` on the line where the failed read began), the reader tags the first pair of each list with its line (`s7_pair_line`) and `form_fail()` prefixes the message with `FILE:LINE:` or `line LINE:` from `form_ctx_t.at` (the innermost form: `FORM_SCOPE()` in each parser, `form_fail_at()` in the readers; `form_fail_line()` for checks across forms), no user config form is evaluated and no Scheme code
 runs at all, and request handling never touches s7. The vendored s7 itself cannot run code: it
 is trimmed to the reader, the data types, the garbage collector and the printer (no evaluator,
 optimizer, built-in procedures or eval/call/load API; every error is uncaught and goes to the error

@@ -54,9 +54,14 @@ export class Elk {
 	}
 
 	// Loads Scheme config text and starts every (endpoint ...) it describes.
+	// A config error about a form starts with "line N: ": the line goes to the node's editor.
 	loadConfig(text) {
-		if (this.text(text, (p) => this.m._elk_load_config_text(this.ctx, p)) !== 0)
-			throw new Error(this.error());
+		if (this.text(text, (p) => this.m._elk_load_config_text(this.ctx, p)) !== 0) {
+			const m = /^line (\d+): ([^]*)$/.exec(this.error());
+			const err = new Error(m ? m[2] : this.error());
+			err.line = m ? Number(m[1]) : null;
+			throw err;
+		}
 		const count = this.m._elk_config_endpoint_count(this.ctx);
 		for (let i = 0; i < count; i++) {
 			const rc = this.scratch(4, (out) => this.m._elk_endpoint_create_from_config_at(this.ctx, i, out));

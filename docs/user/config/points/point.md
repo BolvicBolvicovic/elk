@@ -65,7 +65,7 @@ Coils and discrete inputs are always on/off; do not give them a `type`. They can
 - `unknown option 'statik'. Allowed: ...`: typo. The message lists the valid names.
 - `expected a number` / `expected a whole number`: a value has the wrong form, for example text in quotes.
 - `coils and discrete inputs can only be (static on/off)`: no ramps and no `type` for bit tables.
-- `syntax error: missing close paren`: a `(` has no matching `)`. Check the end of the file and the entry before the reported text.
+- `syntax error: missing close paren`: a `(` has no matching `)`. The reported line is where the unclosed entry starts.
 
 ## Examples
 

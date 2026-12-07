@@ -865,8 +865,88 @@ TEST(ConfigWithoutTextIsAnError)
 
 	DEFER(ts_defer_arena_release, &persist);
 	DEFER(ts_defer_arena_release, &scratch);
-	ASSERT_FAILURE(config_load(persist, scratch, NULL, NULL, 0, &config));
+	ASSERT_FAILURE(config_load(persist, scratch, NULL, NULL, NULL, 0, &config));
 	ASSERT_EQ(strstr(config.error, "no config text") != NULL);
+}
+
+/* Fails to load `text` and returns the exact error in `e`. */
+static void
+load_error(const char* text, char* e, u32 size)
+{
+	config_t	c = { 0 };
+
+	ASSERT_MSG(!ts_load_config_text(text, &c, e, size), "config loaded: %s", text);
+}
+
+TEST(ConfigErrorNamesTheLineOfTheOption)
+{
+	char	e[512] = "";
+
+	/* An option of an endpoint written over several lines: the option's own line. */
+	load_error("(endpoint\n  (mode tcp)\n  (port 99999))\n(device (unit-id 1))", e, sizeof(e));
+	ASSERT_MSG(strcmp(e, "line 3: (port 99999): must be between 1 and 65535") == 0, "got: %s", e);
+
+	/* An option nested two levels deep in a multi-line top-level form. */
+	load_error("; comment\n\n(device\n  (unit-id 1)\n  (holding 0\n    (static 1)\n    (bogus 5)))", e, sizeof(e));
+	ASSERT_MSG(strncmp(e, "line 7: holding: unknown option 'bogus'", 39) == 0, "got: %s", e);
+
+	/* A duplicated option is blamed on the second one. */
+	load_error("(device (unit-id 1)\n  (holding 0\n    (static 1)\n    (static 2)))", e, sizeof(e));
+	ASSERT_MSG(strncmp(e, "line 4: holding: option 'static' is given more than once", 57) == 0, "got: %s", e);
+}
+
+TEST(ConfigErrorNamesTheLineOfTheForm)
+{
+	char	e[512] = "";
+
+	/* An error about the form as a whole is on the line of its head, not where it ends. */
+	load_error("\n\n(device\n  (name \"a\"))\n", e, sizeof(e));
+	ASSERT_MSG(strncmp(e, "line 3: device 'a': missing (unit-id N)", 39) == 0, "got: %s", e);
+	load_error("(device (unit-id 1))\n\n(frob 1)", e, sizeof(e));
+	ASSERT_MSG(strncmp(e, "line 3: unknown top-level form 'frob'", 37) == 0, "got: %s", e);
+
+	/* A deferred action body is blamed on its (on-write ...) form. */
+	load_error("(device (unit-id 1)\n  (holding 0\n    (static 1)\n    (on-write\n      (frob 1))))", e, sizeof(e));
+	ASSERT_MSG(strncmp(e, "line 4: ", 8) == 0, "got: %s", e);
+
+	/* Checks across forms name the form that is at fault. */
+	load_error("(endpoint (id \"a\") (mode tcp) (port 1502))\n(endpoint (id \"b\") (mode tcp) (port 1502))\n"
+		   "(device (unit-id 1) (endpoints \"a\" \"b\"))", e, sizeof(e));
+	ASSERT_MSG(strncmp(e, "line 2: endpoints 'a' and 'b' both listen on TCP port 1502", 58) == 0, "got: %s", e);
+	load_error("(device (unit-id 1))\n(device\n  (unit-id 1))", e, sizeof(e));
+	ASSERT_MSG(strncmp(e, "line 2: devices ", 16) == 0, "got: %s", e);
+
+	/* Not about a form: no line. */
+	load_error("", e, sizeof(e));
+	ASSERT_MSG(strcmp(e, "the file has no (device ...) form") == 0, "got: %s", e);
+}
+
+TEST(ConfigSyntaxErrorNamesALine)
+{
+	char	e[512] = "";
+
+	/* A form that is never closed: the line it was opened on. */
+	load_error("(device (unit-id 1))\n\n; note\n(device\n  (unit-id 2)\n", e, sizeof(e));
+	ASSERT_MSG(strcmp(e, "line 4: syntax error: missing close paren") == 0, "got: %s", e);
+	/* A stray close paren: its own line. */
+	load_error("(device (unit-id 1))\n  )\n", e, sizeof(e));
+	ASSERT_MSG(strcmp(e, "line 2: syntax error: unexpected close paren") == 0, "got: %s", e);
+	load_error("#| a\nb |#\n(device (unit-id 1) (note \"abc", e, sizeof(e));
+	ASSERT_MSG(strncmp(e, "line 3: syntax error: ", 22) == 0, "got: %s", e);
+}
+
+TEST(ConfigFileErrorNamesTheFile)
+{
+	config_t	c = { 0 };
+	arena_t*	persist = ARENA_ALLOC();
+	arena_t*	scratch = ARENA_ALLOC();
+
+	DEFER(ts_defer_arena_release, &persist);
+	DEFER(ts_defer_arena_release, &scratch);
+	ASSERT_FAILURE(config_load(persist, scratch, "(device\n  (unit-id 70000))", "plc.scm", NULL, 0, &c));
+	ASSERT_MSG(strcmp(c.error, "plc.scm:2: (unit-id 70000): must be between 0 and 255") == 0, "got: %s", c.error);
+	ASSERT_FAILURE(config_load(persist, scratch, "", "plc.scm", NULL, 0, &c));
+	ASSERT_MSG(strcmp(c.error, "plc.scm: the file has no (device ...) form") == 0, "got: %s", c.error);
 }
 
 TEST(ConfigBoolWords)
