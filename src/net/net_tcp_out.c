@@ -1,0 +1,380 @@
+/**
+ * @file
+ * @brief Generic outbound TCP stream medium driving a net_out_proto_t adapter.
+ */
+#include "net/net_tcp_out.h"
+#include "elk.h"
+#include "net/net_link.h"
+#include "os/os_time.h"
+#include "util/log.h"
+#include "vlib/macros.h"
+#include <stdio.h>
+#include <string.h>
+
+static inline net_link_t*
+out_link(net_tcp_out_t* out)
+{
+	return out->obs ? &out->obs->link : NULL;
+}
+
+/* Wait of a pending deadline, at most one second. */
+static inline int
+out_until(u64 at_ms, u64 now_ms)
+{
+	return at_ms <= now_ms ? 0 : (int)MIN(at_ms - now_ms, (u64)1000);
+}
+
+/* Forgets the queue and the fault decision of its head frame. */
+static void
+out_queue_reset(net_tcp_out_t* out)
+{
+	out->frames    = 0;
+	out->tx_len    = 0;
+	out->head_sent = 0;
+	net_link_conn_reset(&out->head);
+}
+
+/* Ends the connection (or the attempt) and schedules the next one. */
+static void
+out_close(net_tcp_out_t* out, net_close_reason_t reason, u64 now_ms)
+{
+	bool was_up = out->state == NET_OUT_UP;
+
+	if (os_socket_valid(out->fd))
+		os_socket_close(out->fd);
+	out->fd    = OS_SOCKET_INVALID;
+	out->state = NET_OUT_DOWN;
+	out_queue_reset(out);
+	if (reason == NET_CLOSE_RESTART_FAULT)
+		out->retry_at_ms = out_link(out)->restart.reopen_at_ms;	/* the down time is the link's; the backoff stays */
+	else
+	{
+		if (was_up &&
+		    now_ms - out->up_since_ms >= out->opt.stable_ms)
+			out->backoff_ms = out->opt.backoff_min_ms;
+		out->retry_at_ms = now_ms + out->backoff_ms;
+		out->backoff_ms  = MIN(out->backoff_ms * 2, out->opt.backoff_max_ms);
+	}
+	if (was_up)
+	{
+		LOG_INFO("%s: connection closed, reconnecting", out->peer);
+		out->proto->disconnected(out->actx, reason, now_ms);
+	}
+}
+
+static void
+out_connect_start(net_tcp_out_t* out, u64 now_ms)
+{
+	const os_addr_t*	addr = &out->addrs[out->addr_next++ % out->addr_count];
+	int			rc;
+
+	out->fd = os_socket_open(addr, false);
+	if (!os_socket_valid(out->fd))
+	{
+		LOG_WARN("%s: socket: %s", out->peer, os_last_error_text());
+		out_close(out, NET_CLOSE_ERROR, now_ms);
+		return;
+	}
+	rc = os_connect(out->fd, addr);
+	if (rc < 0)
+	{
+		LOG_DEBUG("%s: connect: %s", out->peer, os_last_error_text());
+		out_close(out, NET_CLOSE_ERROR, now_ms);
+		return;
+	}
+	out->state               = NET_OUT_CONNECTING;
+	out->connect_deadline_ms = now_ms + out->opt.connect_timeout_ms;
+}
+
+static void
+out_connected(net_tcp_out_t* out, u64 now_ms)
+{
+	(void)os_tcp_nodelay(out->fd);
+	out->state       = NET_OUT_UP;
+	out->up_since_ms = now_ms;
+	out_queue_reset(out);
+	LOG_INFO("%s: connected", out->peer);
+	out->proto->connected(out->actx, now_ms);
+}
+
+/* The connect finished or its time is up: the socket error says which. */
+static void
+out_connect_check(net_tcp_out_t* out, u64 now_ms)
+{
+	int status = os_connect_status(out->fd);
+
+	if (status == 0)
+		out_connected(out, now_ms);
+	else
+	{
+		LOG_DEBUG("%s: connect: %s", out->peer, os_error_text(status));
+		out_close(out, NET_CLOSE_ERROR, now_ms);
+	}
+}
+
+/* Timers that are not socket events: the reopen after a restart fault, the retry, the connect timeout. */
+static void
+out_maintain(net_tcp_out_t* out, u64 now_ms)
+{
+	net_link_t* link = out_link(out);
+
+	if (out->state == NET_OUT_DOWN &&
+	    net_link_reopen_due(link, now_ms))
+		net_link_reopened(link);
+	if (out->state == NET_OUT_DOWN &&
+	    !(link && link->restart.down) &&
+	    now_ms >= out->retry_at_ms)
+		out_connect_start(out, now_ms);
+	if (out->state == NET_OUT_CONNECTING &&
+	    now_ms >= out->connect_deadline_ms)
+		out_connect_check(out, now_ms);
+}
+
+/* Drops the head frame from the queue. */
+static void
+out_pop(net_tcp_out_t* out)
+{
+	u32 len = out->frame_len[0];
+
+	memmove(out->tx, out->tx + len, out->tx_len - len);
+	memmove(out->frame_len, out->frame_len + 1, (out->frames - 1) * sizeof(out->frame_len[0]));
+	out->tx_len   -= len;
+	out->frames--;
+	out->head_sent = 0;
+	net_link_conn_reset(&out->head);
+}
+
+/* The head frame as net_link sees it: its bytes, and the due time of a link delay. */
+static inline net_reply_t
+out_head(const net_tcp_out_t* out)
+{
+	net_reply_t reply = { .buf = (u8*)out->tx, .len = out->frame_len[0], .sent = out->head_sent };
+
+	net_link_view(&out->head, &reply);
+	return reply;
+}
+
+/* Writes queued frames while the socket takes them. */
+static void
+out_write(net_tcp_out_t* out)
+{
+	while (out->state == NET_OUT_UP &&
+	       out->frames > 0)
+	{
+		net_reply_t	reply  = out_head(out);
+		u64		now_ms = os_now_ms();
+		s64		n;
+
+		if (reply.due_ms > now_ms)
+			return;
+		switch (net_link_reply(out_link(out), &out->head, &reply, now_ms))
+		{
+		case NET_LINK_SEND: { } break;
+		case NET_LINK_DROPPED: { out_pop(out); continue; } break;
+		case NET_LINK_CLOSE: { out_close(out, NET_CLOSE_DISCONNECT_FAULT, now_ms); return; } break;
+		case NET_LINK_DOWN:
+		{
+			LOG_WARN("restart fault: %s down", out->peer);
+			out_close(out, NET_CLOSE_RESTART_FAULT, now_ms);
+			return;
+		} break;
+		default: { INVALID_CODE_PATH; } break;
+		}
+		if (reply.due_ms > now_ms)
+			return;
+		n = os_socket_send(out->fd, reply.buf + reply.sent, reply.len - reply.sent);
+		if (n < 0)
+		{
+			if (!os_retry())
+				out_close(out, NET_CLOSE_ERROR, now_ms);
+			return;
+		}
+		net_obs_bytes(out->obs, NET_FRAME_SENT, (u32)n);
+		out->head_sent += (u32)n;
+		if (out->head_sent < out->frame_len[0])
+			return;
+		out_pop(out);
+	}
+}
+
+static void
+out_read(net_tcp_out_t* out)
+{
+	u8	buf[NET_OUT_RECV_MAX];
+	u64	now_ms = os_now_ms();
+	s64	n      = os_socket_recv(out->fd, buf, sizeof(buf));
+
+	if (n == 0)
+	{
+		out_close(out, NET_CLOSE_PEER, now_ms);
+		return;
+	}
+	if (n < 0)
+	{
+		if (!os_retry())
+			out_close(out, NET_CLOSE_ERROR, now_ms);
+		return;
+	}
+	net_obs_bytes(out->obs, NET_FRAME_RECEIVED, (u32)n);
+	out->proto->feed(out->actx, buf, (u32)n, now_ms);
+}
+
+/* The adapter's timers, then what it asked for. */
+static void
+out_tick(net_tcp_out_t* out)
+{
+	u64 now_ms = os_now_ms();
+
+	if (out->state != NET_OUT_UP)
+		return;
+	out->proto->tick(out->actx, now_ms);
+	if (out->proto->close_requested(out->actx))
+		out_close(out, NET_CLOSE_ERROR, now_ms);
+}
+
+bool
+net_tcp_out_init(net_tcp_out_t* out, const net_out_proto_t* proto, void* actx, const char* host,
+		 u16 port, const net_tcp_out_options_t* options, net_obs_t* obs)
+{
+	memset(out, 0, sizeof(*out));
+	out->proto = proto;
+	out->actx  = actx;
+	out->obs   = obs;
+	out->fd    = OS_SOCKET_INVALID;
+	if (options)
+		out->opt = *options;
+	if (out->opt.backoff_min_ms == 0)
+		out->opt.backoff_min_ms = NET_OUT_BACKOFF_MIN_MS;
+	if (out->opt.backoff_max_ms == 0)
+		out->opt.backoff_max_ms = NET_OUT_BACKOFF_MAX_MS;
+	if (out->opt.backoff_max_ms < out->opt.backoff_min_ms)
+		out->opt.backoff_max_ms = out->opt.backoff_min_ms;
+	if (out->opt.connect_timeout_ms == 0)
+		out->opt.connect_timeout_ms = NET_OUT_CONNECT_MS;
+	if (out->opt.stable_ms == 0)
+		out->opt.stable_ms = NET_OUT_STABLE_MS;
+	out->backoff_ms = out->opt.backoff_min_ms;
+	net_bind_remember(&out->target, host, port);
+	snprintf(out->peer, sizeof(out->peer), "%s:%u", out->target.host, (unsigned)port);
+	out->addr_count = os_resolve(host, port, false, out->addrs, NET_OUT_ADDR_MAX);
+	if (out->addr_count == 0)
+	{
+		LOG_WARN("cannot resolve host '%s'", host);
+		return false;
+	}
+	return true;
+}
+
+s32
+net_tcp_out_step(net_tcp_out_t* out, s32 max_wait_ms)
+{
+	os_wait_entry_t	fd      = { .fd = OS_SOCKET_INVALID };
+	u32		count   = 0;
+	int		timeout = 1000;
+	u64		now_ms  = os_now_ms();
+
+	out_maintain(out, now_ms);
+	out_tick(out);
+	out_write(out);
+
+	now_ms = os_now_ms();
+	switch (out->state)
+	{
+	case NET_OUT_DOWN:
+	{
+		net_link_t* link = out_link(out);
+
+		if (link &&
+		    link->restart.down)
+			net_link_down_timeout(link, now_ms, &timeout);
+		else
+			timeout = out_until(out->retry_at_ms, now_ms);
+	} break;
+	case NET_OUT_CONNECTING:
+	{
+		fd      = (os_wait_entry_t){ .fd = out->fd, .events = OS_WAIT_OUT };
+		count   = 1;
+		timeout = out_until(out->connect_deadline_ms, now_ms);
+	} break;
+	case NET_OUT_UP:
+	{
+		u64 deadline = out->proto->deadline(out->actx, now_ms);
+
+		fd    = (os_wait_entry_t){ .fd = out->fd, .events = OS_WAIT_IN };
+		count = 1;
+		if (out->frames > 0)
+		{
+			net_reply_t head = out_head(out);
+
+			if (head.due_ms > now_ms)
+				timeout = MIN(timeout, out_until(head.due_ms, now_ms));
+			else
+				fd.events |= OS_WAIT_OUT;
+		}
+		if (deadline != 0)
+			timeout = MIN(timeout, out_until(deadline, now_ms));
+	} break;
+	default: { INVALID_CODE_PATH; } break;
+	}
+	if (max_wait_ms >= 0)
+		timeout = MIN(timeout, max_wait_ms);
+	if (net_poll(out->obs, &fd, count, timeout) < 0)
+		return ELK_STEP_CONTINUE;	/* EINTR: the caller re-checks stop */
+
+	now_ms = os_now_ms();
+	if (count == 1 &&
+	    fd.revents != 0)
+	{
+		if (out->state == NET_OUT_CONNECTING)
+			out_connect_check(out, now_ms);
+		else if (out->state == NET_OUT_UP)
+		{
+			if (fd.revents & (OS_WAIT_ERR | OS_WAIT_INVAL))
+				out_close(out, NET_CLOSE_ERROR, now_ms);
+			else if (fd.revents & (OS_WAIT_IN | OS_WAIT_HUP))
+				out_read(out);
+		}
+	}
+	out_maintain(out, now_ms);
+	out_tick(out);
+	out_write(out);
+	return ELK_STEP_CONTINUE;
+}
+
+bool
+net_tcp_out_send(net_tcp_out_t* out, const u8* data, u32 len)
+{
+	u32 room = NET_OUT_TX_MAX - out->tx_len;
+	u32 kept;
+
+	if (out->state != NET_OUT_UP ||
+	    len == 0 ||
+	    len > room ||
+	    out->frames >= NET_OUT_FRAMES_MAX)
+		return false;
+	memcpy(out->tx + out->tx_len, data, len);
+	kept = net_frame_trace(out->obs, NET_FRAME_SENT, out->peer, out->tx + out->tx_len, len, room);
+	if (kept == 0)
+		return true;	/* the frame hook dropped it */
+	out->frame_len[out->frames++] = kept;
+	out->tx_len                  += kept;
+	return true;
+}
+
+u32
+net_tcp_out_pending(const net_tcp_out_t* out)
+{
+	return out->tx_len - out->head_sent;
+}
+
+void
+net_tcp_out_close(net_tcp_out_t* out)
+{
+	if (out->state == NET_OUT_UP)
+		out->proto->disconnected(out->actx, NET_CLOSE_ENDPOINT_STOP, os_now_ms());
+	if (os_socket_valid(out->fd))
+		os_socket_close(out->fd);
+	out->fd    = OS_SOCKET_INVALID;
+	out->state = NET_OUT_DOWN;
+	out_queue_reset(out);
+}

@@ -5,8 +5,9 @@
  * The stream medium (see net_tcp_stream.h) owns sockets, accept, the idle sweep, the wait table
  * and the sending of replies; the datagram medium (see net_udp_dgram.h) owns the socket, the
  * read burst and the delayed sending. The adapter owns framing, protocol timers, the device and
- * the upstream (gateway) request. This header names no protocol: it includes nothing from
- * modbus/.
+ * the upstream (gateway) request. The outbound stream medium (see net_tcp_out.h) connects to a
+ * server instead of listening, and keeps the connection up. This header names no protocol: it
+ * includes nothing from modbus/.
  */
 #ifndef NET_PROTO_H
 #define NET_PROTO_H
@@ -21,6 +22,7 @@ typedef struct net_conn_t net_conn_t;
 typedef struct net_dgram_proto_t net_dgram_proto_t;
 typedef struct net_dgram_reply_t net_dgram_reply_t;
 typedef struct net_udp_peer_t net_udp_peer_t;
+typedef struct net_out_proto_t net_out_proto_t;
 
 /** @brief What every medium shares with its adapter; first member of the adapter's connection struct. */
 struct net_conn_t
@@ -137,6 +139,42 @@ struct net_dgram_proto_t
 
 	/** @brief The endpoint restarts (restart fault): abandon what is upstream and forget what is pending. */
 	void	(*reset)(void* actx);
+};
+
+/**
+ * @brief Operations a protocol adapter gives the outbound stream medium (one connection the
+ *        medium opens to a server and keeps up).
+ *
+ * `actx` is the adapter's own context. The adapter sends through net_tcp_out_send(), which only
+ * queues the frame; the medium writes it later. connected(), feed() and tick() may send;
+ * deadline() and tick() are called only while the connection is up. Callbacks run inside the
+ * medium's step and none may be NULL. The adapter never closes the connection itself: it asks
+ * (close_requested) and the medium closes and reconnects with backoff.
+ */
+struct net_out_proto_t
+{
+	const char*	name;
+
+	/** @brief The connection is up: reset the adapter state and queue its opening frame (a handshake). */
+	void	(*connected)(void* actx, u64 now_ms);
+
+	/** @brief Bytes arrived; the adapter keeps its own reassembly buffer. */
+	void	(*feed)(void* actx, const u8* data, u32 n, u64 now_ms);
+
+	/** @brief The connection that was up is gone (frames still queued are lost): reset the state. */
+	void	(*disconnected)(void* actx, net_close_reason_t reason, u64 now_ms);
+
+	/**
+	 * @brief When the adapter wants tick() next, in the medium's millisecond clock; a value not
+	 *        after @p now_ms means now, 0 means no timer.
+	 */
+	u64	(*deadline)(void* actx, u64 now_ms);
+
+	/** @brief Timers and frames to publish; called before and after every wait. */
+	void	(*tick)(void* actx, u64 now_ms);
+
+	/** @brief The adapter met a protocol violation (a bad reply): drop the connection. */
+	bool	(*close_requested)(void* actx);
 };
 
 #endif
