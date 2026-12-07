@@ -17,6 +17,7 @@
 static bool
 parse_fault_schedule(form_ctx_t* ctx, s7_pointer form, fault_t* fault)
 {
+	FORM_SCOPE(ctx, form);
 	static const char* const keys[] = { "after-ms", "count" };
 	s7_pointer		 p     = s7_cdr(form);
 	u32			 count = 0;
@@ -91,6 +92,7 @@ checked_only(void* user, device_t* dev, const fault_target_t* target, const faul
 static bool
 parse_int_args(form_ctx_t* ctx, s7_pointer form, u32 max_count, s64 min, s64 max, s64* out, u32* count)
 {
+	FORM_SCOPE(ctx, form);
 	u32 n = 0;
 
 	for (s7_pointer p = s7_cdr(form); s7_is_pair(p); p = s7_cdr(p))
@@ -114,6 +116,7 @@ parse_int_args(form_ctx_t* ctx, s7_pointer form, u32 max_count, s64 min, s64 max
 static bool
 parse_custom_target(form_ctx_t* ctx, s7_pointer form, fault_target_t* target)
 {
+	FORM_SCOPE(ctx, form);
 	s7_pointer	point = s7_is_pair(s7_cdr(form)) ? s7_cadr(form) : s7_nil(ctx->sc);
 	const char*	head  = form_head_name(point);
 	u32		space = 0;
@@ -144,6 +147,7 @@ parse_custom_target(form_ctx_t* ctx, s7_pointer form, fault_target_t* target)
 static bool
 parse_custom_fault(form_ctx_t* ctx, s7_pointer item, s7_pointer options)
 {
+	FORM_SCOPE(ctx, item);
 	static const char* const keys[] = { "kind", "name", "target", "percent", "schedule", "every",
 					    "fire", "function-codes", "address", "do", "else" };
 	static const char* const builtin_only[] = { "delay-ms", "code", "mode" };
@@ -275,6 +279,7 @@ bool
 config_parse_fault(form_ctx_t* ctx, s7_pointer item, fault_set_t* set, config_fault_scope_t scope,
 		   const char* owner)
 {
+	FORM_SCOPE(ctx, item);
 	static const char* const keys[] = { "kind", "delay-ms", "code", "percent", "mode", "schedule",
 					    "name", "target", "every", "fire", "function-codes", "address",
 					    "do", "else" };
@@ -383,6 +388,7 @@ config_parse_fault(form_ctx_t* ctx, s7_pointer item, fault_set_t* set, config_fa
 bool
 config_parse_endpoint_fault(form_ctx_t* ctx, s7_pointer item, fault_set_t* set)
 {
+	FORM_SCOPE(ctx, item);
 	s7_pointer	options = s7_cdr(item);
 	u32		kind    = 0;
 

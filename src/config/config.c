@@ -12,6 +12,7 @@
 #include "os/os_socket.h"
 #include "os/os_time.h"
 #include "vlib/macros.h"
+#include <ctype.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -212,6 +213,7 @@ static const struct
 static bool
 parse_endpoint(form_ctx_t* ctx, s7_pointer form, config_endpoint_t* ep)
 {
+	FORM_SCOPE(ctx, form);
 	static const char* const keys[] = { "id", "mode", "path", "port", "bind", "seed", "idle-timeout-ms", "frame-gap-ms", "baud", "strict-t15", "char-timing", "broadcast-execute", "data-bits", "parity", "stop-bits", "rs485", "rts-active", "rts-delay-before-us", "rts-delay-after-us", "tls", "http", "fault", "show-registers" };
 	s7_pointer	options           = s7_cdr(form);
 	s64		port              = ep->port;
@@ -414,6 +416,18 @@ parse_endpoint(form_ctx_t* ctx, s7_pointer form, config_endpoint_t* ep)
 	return true;
 }
 
+/** @brief Line of the (device ...) form that made `dev`, 0 if unknown. */
+static inline s32
+device_line(const config_t* config, const device_t* dev)
+{
+	for (u32 i = 0; i < config->device_count; i++)
+	{
+		if (config->devices[i] == dev)
+			return (s32)config->device_lines[i];
+	}
+	return 0;
+}
+
 /** @brief True if a device with an endpoint list names an endpoint that does not exist. */
 static bool
 check_device_endpoints(form_ctx_t* ctx, const config_t* config)
@@ -429,7 +443,8 @@ check_device_endpoints(form_ctx_t* ctx, const config_t* config)
 			for (u32 s = 0; s < config->endpoint_count && !found; s++)
 				found = strcmp(config->endpoints[s].id, dev->endpoints[k]) == 0;
 			if (!found)
-				return form_fail(ctx, "device '%s': (endpoints ...) names '%s', but no (endpoint (id \"%s\")) exists",
+				return form_fail_line(ctx, (s32)config->device_lines[i],
+						 "device '%s': (endpoints ...) names '%s', but no (endpoint (id \"%s\")) exists",
 						 dev->name, dev->endpoints[k], dev->endpoints[k]);
 		}
 	}
@@ -463,14 +478,15 @@ check_endpoint_devices(form_ctx_t* ctx, const config_t* config)
 		bool			tcp_like = mode_is(ep->mode, MODE_TCP);
 
 		if (n == 0)
-			return form_fail(ctx, "endpoint '%s' serves no device; add (endpoints \"%s\") to a device",
+			return form_fail_line(ctx, (s32)ep->line, "endpoint '%s' serves no device; add (endpoints \"%s\") to a device",
 					 ep->id, ep->id);
 		for (u32 i = 0; i < n; i++)
 		{
 			for (u32 j = i + 1; j < n; j++)
 			{
 				if (devs[i]->unit_id == devs[j]->unit_id)
-					return form_fail(ctx, "devices '%s' and '%s' both use unit-id %u",
+					return form_fail_line(ctx, device_line(config, devs[j]),
+							 "devices '%s' and '%s' both use unit-id %u",
 							 devs[i]->name, devs[j]->name, devs[i]->unit_id);
 			}
 		}
@@ -479,7 +495,8 @@ check_endpoint_devices(form_ctx_t* ctx, const config_t* config)
 			if (!devs[i]->any_unit)
 				continue;
 			if (any)
-				return form_fail(ctx, "devices '%s' and '%s' both set any-unit; only one device may answer every unit id",
+				return form_fail_line(ctx, device_line(config, devs[i]),
+						 "devices '%s' and '%s' both set any-unit; only one device may answer every unit id",
 						 any->name, devs[i]->name);
 			any = devs[i];
 		}
@@ -492,20 +509,21 @@ check_endpoint_devices(form_ctx_t* ctx, const config_t* config)
 				dev->faults.by_kind[FAULT_CORRUPT].corrupt_mode == FAULT_CORRUPT_CHECKSUM;
 			bool		base_disconnect =
 				(dev->faults.present & FAULT_BIT(FAULT_DISCONNECT)) != 0;
+			s32		line = device_line(config, dev);
 
 			if (!mode_is(ep->mode, MODE_MBAP) &&
 			    (id == 0 || id > 247))
-				return form_fail(ctx, "device '%s': unit-id %u is not valid for RTU/ASCII (allowed: 1-247; 0 is broadcast, 248-255 reserved)",
+				return form_fail_line(ctx, line, "device '%s': unit-id %u is not valid for RTU/ASCII (allowed: 1-247; 0 is broadcast, 248-255 reserved)",
 						 dev->name, id);
 			if (mode_is(ep->mode, MODE_MBAP) &&
 			    (base_checksum ||
 			     device_machine_corrupt_mode_present(dev, FAULT_CORRUPT_CHECKSUM)))
-				return form_fail(ctx, "device '%s': corrupt mode checksum is not valid in %s mode (MBAP frames have no checksum)",
+				return form_fail_line(ctx, line, "device '%s': corrupt mode checksum is not valid in %s mode (MBAP frames have no checksum)",
 						 dev->name, elk_mode_name(ep->mode));
 			if (!tcp_like &&
 			    (base_disconnect ||
 			     device_machine_fault_present(dev, FAULT_DISCONNECT)))
-				return form_fail(ctx, "device '%s': (fault (kind disconnect)) is not valid in %s mode (TCP-like transports only)",
+				return form_fail_line(ctx, line, "device '%s': (fault (kind disconnect)) is not valid in %s mode (TCP-like transports only)",
 						 dev->name, elk_mode_name(ep->mode));
 		}
 	}
@@ -589,9 +607,11 @@ check_listener_clashes(form_ctx_t* ctx, const config_t* config)
 					if (!clash)
 						continue;
 					if (la[i].kind == LISTEN_SERIAL)
-						return form_fail(ctx, "endpoints '%s' and '%s' both use the serial device %s",
+						return form_fail_line(ctx, (s32)config->endpoints[b].line,
+								 "endpoints '%s' and '%s' both use the serial device %s",
 								 config->endpoints[a].id, config->endpoints[b].id, la[i].bind);
-					return form_fail(ctx, "endpoints '%s' and '%s' both listen on %s port %u (%s and %s)",
+					return form_fail_line(ctx, (s32)config->endpoints[b].line,
+							 "endpoints '%s' and '%s' both listen on %s port %u (%s and %s)",
 							 config->endpoints[a].id, config->endpoints[b].id,
 							 LISTEN_NAMES[la[i].kind], la[i].port,
 							 la[i].bind, lb[j].bind);
@@ -606,8 +626,10 @@ static bool
 parse_top_level_form(form_ctx_t* ctx, s7_pointer form, arena_t* arena, u64 now_ms,
 		     config_t* config)
 {
+	FORM_SCOPE(ctx, form);
 	const char*	head = form_head_name(form);
 
+	form_enter(ctx, form);
 	if (!head)
 		return form_fail(ctx, "expected (endpoint ...), (remote ...) or (device ...), got %s", form_text(ctx, form));
 
@@ -618,6 +640,7 @@ parse_top_level_form(form_ctx_t* ctx, s7_pointer form, arena_t* arena, u64 now_m
 		if (config->endpoint_count >= ENDPOINT_MAX_ENDPOINTS)
 			return form_fail(ctx, "too many (endpoint ...) forms (max %d)", ENDPOINT_MAX_ENDPOINTS);
 		config_endpoint_defaults(ep);
+		ep->line = (u32)s7_pair_line(form);
 		if (!parse_endpoint(ctx, form, ep))
 			return false;
 		config->endpoint_count++;
@@ -636,6 +659,7 @@ parse_top_level_form(form_ctx_t* ctx, s7_pointer form, arena_t* arena, u64 now_m
 	if (config->device_count >= ENDPOINT_MAX_DEVICES)
 		return form_fail(ctx, "too many devices (max %d)", ENDPOINT_MAX_DEVICES);
 
+	config->device_lines[config->device_count] = (u32)s7_pair_line(form);
 	return config_parse_device(ctx, form, arena, now_ms,
 				   &config->devices[config->device_count++]);
 }
@@ -650,6 +674,7 @@ parse_forms(form_ctx_t* ctx, s7_pointer forms, arena_t* arena, config_t* config)
 	{
 		const char* head = form_head_name(s7_car(p));
 
+		form_enter(ctx, s7_car(p));
 		if (head &&
 		    strcmp(head, "remote") == 0 &&
 		    !config_remote_parse(ctx, s7_car(p), config))
@@ -660,6 +685,7 @@ parse_forms(form_ctx_t* ctx, s7_pointer forms, arena_t* arena, config_t* config)
 		if (!parse_top_level_form(ctx, s7_car(p), arena, now_ms, config))
 			return false;
 	}
+	ctx->at = NULL;		/* what follows checks the whole file, not one form */
 
 	if (config->endpoint_count == 0)
 	{
@@ -671,12 +697,14 @@ parse_forms(form_ctx_t* ctx, s7_pointer forms, arena_t* arena, config_t* config)
 		for (u32 i = 0; i < config->endpoint_count; i++)
 		{
 			if (!config->endpoints[i].id[0])
-				return form_fail(ctx, "endpoint %u has no (id \"NAME\"); every endpoint needs one when the file has several",
+				return form_fail_line(ctx, (s32)config->endpoints[i].line,
+						 "endpoint %u has no (id \"NAME\"); every endpoint needs one when the file has several",
 						 i + 1);
 			for (u32 j = 0; j < i; j++)
 			{
 				if (strcmp(config->endpoints[i].id, config->endpoints[j].id) == 0)
-					return form_fail(ctx, "endpoints %u and %u both use id '%s'", j + 1, i + 1,
+					return form_fail_line(ctx, (s32)config->endpoints[i].line,
+							 "endpoints %u and %u both use id '%s'", j + 1, i + 1,
 							 config->endpoints[i].id);
 			}
 		}
@@ -690,7 +718,8 @@ parse_forms(form_ctx_t* ctx, s7_pointer forms, arena_t* arena, config_t* config)
 		if (dev->endpoint_count > 0)
 			continue;
 		if (config->endpoint_count > 1)
-			return form_fail(ctx, "device '%s' is not assigned to an endpoint; add (endpoints \"ID\" ...)", dev->name);
+			return form_fail_line(ctx, (s32)config->device_lines[i],
+					 "device '%s' is not assigned to an endpoint; add (endpoints \"ID\" ...)", dev->name);
 		if (config->endpoints[0].id[0])
 			device_add_endpoint(dev, config->endpoints[0].id);
 	}
@@ -726,6 +755,43 @@ parse_forms(form_ctx_t* ctx, s7_pointer forms, arena_t* arena, config_t* config)
 }
 
 /**
+ * @brief Line (1 is the first) of the first form at or after byte `from`, skipping blanks and comments.
+ *
+ * A reader error is blamed on where the failed read began: a stray `)` is there, and for a form
+ * that is never closed it is the line it was opened on.
+ */
+static s32
+text_line(const char* text, s7_int from)
+{
+	s32	line = 1;
+	s7_int	i    = 0;
+
+	for (; text[i] && i < from; i++)
+		line += text[i] == '\n';
+	for (; text[i]; i++)
+	{
+		if (text[i] == ';')
+		{
+			while (text[i] && text[i] != '\n')
+				i++;
+		}
+		else if (text[i] == '#' && text[i + 1] == '|')
+		{
+			for (i += 2; text[i] && !(text[i] == '|' && text[i + 1] == '#'); i++)
+				line += text[i] == '\n';
+			if (text[i])
+				i++;
+			continue;
+		}
+		if (text[i] == '\n')
+			line++;
+		else if (!isspace((unsigned char)text[i]))
+			break;
+	}
+	return line;
+}
+
+/**
  * @brief Reads all forms of `text` with s7_read, without evaluating any of them.
  *
  * Returns the list of forms, or false with ctx->err set. A reader error is reported by s7
@@ -743,13 +809,18 @@ read_forms(form_ctx_t* ctx, const char* text, s7_pointer* forms)
 	s7_int		guard_e = s7_gc_protect(sc, errport);
 	s7_int		guard_p = s7_gc_protect(sc, port);
 	bool		ok      = true;
+	s7_int		from    = 0;	/* where the read in progress began */
 
 	s7_gc_protect(sc, holder);	/* stays protected: the context is freed right after the parse */
 	s7_set_current_error_port(sc, errport);
 	for (;;)
 	{
-		s7_pointer	form = s7_read(sc, port);
-		const char*	err  = s7_get_output_string(sc, errport);
+		s7_pointer	form;
+		const char*	err;
+
+		from = s7_port_position(port);
+		form = s7_read(sc, port);
+		err  = s7_get_output_string(sc, errport);
 
 		if (err && err[0])
 		{
@@ -758,7 +829,7 @@ read_forms(form_ctx_t* ctx, const char* text, s7_pointer* forms)
 			const char*	start = strstr(err, "(\"");
 			const char*	c     = start ? start + 2 : err;
 
-			for (; *c && n + 1 < sizeof(msg); c++)
+			for (; *c && *c != '\n' && n + 1 < sizeof(msg); c++)
 			{
 				if (c[0] == '"' && c[1] == ')')
 					break;
@@ -766,8 +837,12 @@ read_forms(form_ctx_t* ctx, const char* text, s7_pointer* forms)
 					c++;
 				msg[n++] = *c;
 			}
+			if (n >= 19 && strncmp(msg, "missing close paren", 19) == 0)	/* s7 adds a snippet of the text */
+				n = 19;
+			while (n > 0 && (msg[n - 1] == ':' || msg[n - 1] == ' '))
+				n--;
 			msg[n] = '\0';
-			ok = form_fail(ctx, "syntax error: %s", msg);
+			ok = form_fail_line(ctx, text_line(text, from), "syntax error: %s", msg);
 			break;
 		}
 		if (form == s7_eof_object(sc))
@@ -786,10 +861,10 @@ read_forms(form_ctx_t* ctx, const char* text, s7_pointer* forms)
 }
 
 bool
-config_load(arena_t* persistent, arena_t* scratch, const char* text,
+config_load(arena_t* persistent, arena_t* scratch, const char* text, const char* source,
 	    const char (*known)[REMOTE_NAME_MAX], u32 known_count, config_t* out)
 {
-	form_ctx_t	ctx    = { .sc = NULL, .scratch = scratch, .machine_state = NULL,
+	form_ctx_t	ctx    = { .sc = NULL, .scratch = scratch, .machine_state = NULL, .source = source,
 				   .remote_count = known_count };
 	s7_pointer	forms  = NULL;
 	bool		ok     = false;

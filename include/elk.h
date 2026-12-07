@@ -206,7 +206,8 @@ ELK_API const char*	elk_last_error(const elk_t* ctx);
  * @param path Config file path.
  * @return ELK_OK, ELK_ERR_CONFIG for a bad file, too many devices or a unit id already in
  *         use, ELK_ERR_NOMEM, or ELK_ERR_UNSUPPORTED in a build without config support. The
- *         message is in elk_last_error().
+ *         message is in elk_last_error(); one about a form of the file starts with
+ *         `PATH:LINE: ` (the line of the innermost form at fault).
  */
 ELK_API elk_result_t	elk_load_config(elk_t* ctx, const char* path);
 
@@ -218,7 +219,8 @@ ELK_API elk_result_t	elk_load_config(elk_t* ctx, const char* path);
  *
  * @param ctx Context.
  * @param text NUL-terminated Scheme config text.
- * @return ELK_OK, ELK_ERR_INVALID for NULL text, or see elk_load_config().
+ * @return ELK_OK, ELK_ERR_INVALID for NULL text, or see elk_load_config(). An error about a form
+ *         starts with `line LINE: ` in elk_last_error().
  */
 ELK_API elk_result_t	elk_load_config_text(elk_t* ctx, const char* text);
 

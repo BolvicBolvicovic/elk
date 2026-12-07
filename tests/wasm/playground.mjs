@@ -108,7 +108,7 @@ if (python) {
 	await rt.next((m) => m.type === 'ready');
 	rt.send({ type: 'run', nodes: [{ id: 1, lang: 'scheme', source: '(endpoint (mode tcp) (port 1502))\n(device (unit-id 1)\n  (holding 0 (statik 1)))\n' }] });
 	const err = await rt.next((m) => m.type === 'error');
-	check(err.node === 1 && err.text.includes("'statik'"), `a config error names its node and the mistake (${err.text})`);
+	check(err.node === 1 && err.line === 3 && err.text.includes("'statik'"), `a config error names its node, line and the mistake (${err.text})`);
 
 	rt.send({ type: 'run', nodes: [{ id: 2, lang: 'scheme', source: examples.find((e) => e.title === 'Pump station').nodes[0].source }] });
 	await rt.next((m) => m.type === 'state');

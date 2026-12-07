@@ -77,6 +77,7 @@ struct action_pending_t
 	u32		address;
 	action_event_t	event;
 	s7_pointer	body;	/**< the items after on-read/on-write */
+	s7_pointer	at;	/**< the whole (on-read ...) form, for error lines */
 };
 
 /** @brief A (fault (kind custom) ...) of the current device, compiled at its end. */
@@ -85,6 +86,7 @@ struct fault_pending_t
 	fault_custom_t	fault;		/**< everything but the handler */
 	s7_pointer	run;		/**< the statements after `do` */
 	s7_pointer	other;		/**< the statements after `else`, or NULL */
+	s7_pointer	at;		/**< the (fault ...) form, for error lines */
 };
 
 /** @brief Parser state lives in the scratch arena, never in a device or machine_def_t. */
@@ -267,6 +269,7 @@ name_ok(const char* name)
 static const char*
 copy_form_text(form_ctx_t* ctx, s7_pointer form)
 {
+	FORM_SCOPE(ctx, form);
 	const char*	text = form_text(ctx, form);
 	u32		len  = (u32)strlen(text) + 1;
 	char*		copy = ARENA_PUSH_ARRAY(ctx->scratch, char, len);
@@ -294,8 +297,8 @@ fail_at(compile_t* c, s7_pointer form, const char* fmt, ...)
 	vsnprintf(detail, sizeof(detail), fmt, ap);
 	va_end(ap);
 	if (c->owner)
-		return form_fail(c->ctx, "%s: %s: %s", c->owner, form_text(c->ctx, form), detail);
-	return form_fail(c->ctx, "machine '%s', state '%s', %s: %s",
+		return form_fail_at(c->ctx, form, "%s: %s: %s", c->owner, form_text(c->ctx, form), detail);
+	return form_fail_at(c->ctx, form, "machine '%s', state '%s', %s: %s",
 			 c->machine_name ? c->machine_name : "(unknown)",
 			 c->state_name ? c->state_name : "(none)",
 			 form_text(c->ctx, form), detail);
@@ -341,6 +344,7 @@ is_head(s7_pointer form, const char* head)
 static bool
 parse_literal(form_ctx_t* ctx, s7_pointer form, val_t* out)
 {
+	FORM_SCOPE(ctx, form);
 	if (s7_is_boolean(form))
 	{
 		*out = (val_t){ .type = VAL_BOOL, .b = s7_boolean(ctx->sc, form) };
@@ -1564,6 +1568,7 @@ parse_machine(compile_t* c, s7_pointer form, const char* machine_text, device_t*
 bool
 config_machine_add(form_ctx_t* ctx, s7_pointer form, device_t* dev)
 {
+	FORM_SCOPE(ctx, form);
 	compile_t		c = { 0 };
 	machine_def_t		def = { 0 };
 	machine_state_t*	state = NULL;
@@ -1642,6 +1647,7 @@ parse_action_header(compile_t* c, s7_pointer items, bool allow_param, s7_pointer
 bool
 config_action_define(form_ctx_t* ctx, s7_pointer form)
 {
+	FORM_SCOPE(ctx, form);
 	machine_state_t* state = get_machine_state(ctx);
 	compile_t	c = { 0 };
 	machine_def_t	def = { 0 };
@@ -1694,7 +1700,7 @@ config_action_define(form_ctx_t* ctx, s7_pointer form)
 
 bool
 config_action_defer(form_ctx_t* ctx, space_kind_t space, u32 address, action_event_t event,
-		    s7_pointer body)
+		    s7_pointer form)
 {
 	machine_state_t* state = get_machine_state(ctx);
 
@@ -1706,7 +1712,8 @@ config_action_defer(form_ctx_t* ctx, space_kind_t space, u32 address, action_eve
 		.space = space,
 		.address = address,
 		.event = event,
-		.body = body,
+		.body = s7_cdr(form),
+		.at = form,
 	};
 	return true;
 }
@@ -1715,6 +1722,7 @@ static bool
 compile_pending_action(form_ctx_t* ctx, machine_state_t* state, device_t* dev,
 		       const action_pending_t* pending)
 {
+	FORM_SCOPE(ctx, pending->at);
 	compile_t	c = { 0 };
 	machine_def_t	def = { 0 };
 	char		owner[MACHINE_NAME_MAX + 128];
@@ -1811,6 +1819,7 @@ bool
 config_fault_defer(form_ctx_t* ctx, s7_pointer item, const fault_custom_t* fault, s7_pointer run,
 		   s7_pointer other)
 {
+	FORM_SCOPE(ctx, item);
 	machine_state_t* state = get_machine_state(ctx);
 
 	if (!state ||
@@ -1829,6 +1838,7 @@ config_fault_defer(form_ctx_t* ctx, s7_pointer item, const fault_custom_t* fault
 		.fault = *fault,
 		.run = run,
 		.other = other,
+		.at = item,
 	};
 	return true;
 }
@@ -1886,6 +1896,7 @@ static bool
 compile_pending_fault(form_ctx_t* ctx, machine_state_t* state, device_t* dev,
 		      fault_pending_t* pending)
 {
+	FORM_SCOPE(ctx, pending->at);
 	action_instance_t	run = { 0 };
 	action_instance_t	other = { 0 };
 	fault_custom_t*		fault = &pending->fault;

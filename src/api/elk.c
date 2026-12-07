@@ -313,6 +313,8 @@ open_config_remote(elk_t* ctx, const config_remote_t* r, client_t** out, char* e
 	return true;
 }
 
+static elk_result_t	load_config(elk_t* ctx, const char* text, const char* source);
+
 elk_result_t
 elk_load_config(elk_t* ctx, const char* path)
 {
@@ -324,7 +326,7 @@ elk_load_config(elk_t* ctx, const char* path)
 	if (!scratch)
 		return fail(ctx, ELK_ERR_NOMEM, "out of memory allocating scratch arena");
 	text = path ? readfile(scratch, path) : NULL;
-	result = text ? elk_load_config_text(ctx, text) :
+	result = text ? load_config(ctx, text, path) :
 			fail(ctx, ELK_ERR_CONFIG, "cannot read file '%s'", path ? path : "(null)");
 	arena_release(scratch);
 	return result;
@@ -332,6 +334,12 @@ elk_load_config(elk_t* ctx, const char* path)
 
 elk_result_t
 elk_load_config_text(elk_t* ctx, const char* text)
+{
+	return load_config(ctx, text, NULL);
+}
+
+static elk_result_t
+load_config(elk_t* ctx, const char* text, const char* source)
 {
 	config_t	loaded;
 	arena_t*	scratch = ARENA_ALLOC();
@@ -352,7 +360,7 @@ elk_load_config_text(elk_t* ctx, const char* text)
 		error = fail(ctx, ELK_ERR_INVALID, "config text is required");
 		goto done;
 	}
-	if (!config_load(ctx->arena, scratch, text, (const char (*)[REMOTE_NAME_MAX])known,
+	if (!config_load(ctx->arena, scratch, text, source, (const char (*)[REMOTE_NAME_MAX])known,
 			 ctx->remotes.count, &loaded))
 	{
 		fail(ctx, ELK_ERR_CONFIG, "%s", loaded.error);
