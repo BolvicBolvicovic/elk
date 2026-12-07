@@ -87,7 +87,7 @@ vlib/           git submodule: the vlib toolchain (arena allocator, test framewo
 | `src/util` | `rng`, `log`, `arena_impl` | reproducible dice, logging (stderr by default, or a host sink via `log_set_sink`; level via `log_set_level`) |
 | `src/device` | `device`, `machine`, `action`, `expr`, `behaviour`, `encode`, `fault`, `remote.h` | the device model and compiled machine runtime; knows nothing about Modbus framing, TCP or Scheme. `remote.h` is the only thing it knows about remotes: `remote_ops_t`, four callbacks (`write`, `read`, `ok`, `age_ms`) that point actions and machines call through `device_t.remote_ops`, and `remote_dest_t`, where a reply goes (a point or a stable `val_t*` of an action or machine variable). It includes no client |
 | `src/modbus` | `mbap`, `pdu`, `rtu`, `ascii`, `bytes.h` | TCP MBAP, RTU CRC/frame codec, ASCII hex/LRC codec and delimiter scan, function codes, exceptions; knows nothing about sockets or Scheme |
-| `src/net` | `net_tls`/`net_tls_stub`, `net_tcp_pool`, `net_tcp_stream`/`net_udp_dgram`/`net_serial_stream`/`net_proto`, `net_udp`, `net_bind`, `net_link`, `net_obs` | the media: TCP sockets, optional TLS (OpenSSL wrapper or no-TLS stub), shared TCP accept/idle/wait-table connection pool, datagram socket, serial line, bind helpers and `net_poll()`, plus observability and the HTTP endpoint (the `/api/` handler and the protocol metrics section are hooks); must not include `proto/`, `modbus/` or `device/` |
+| `src/net` | `net_tls`/`net_tls_stub`, `net_tcp_pool`, `net_tcp_stream`/`net_tcp_out`/`net_udp_dgram`/`net_serial_stream`/`net_proto`, `net_udp`, `net_bind`, `net_link`, `net_obs` | the media: TCP sockets, optional TLS (OpenSSL wrapper or no-TLS stub), shared TCP accept/idle/wait-table connection pool, outbound TCP connection, datagram socket, serial line, bind helpers and `net_poll()`, plus observability and the HTTP endpoint (the `/api/` handler and the protocol metrics section are hooks); must not include `proto/`, `modbus/` or `device/` |
 | `src/proto` | `tcp_server`, `rtu_server`, `ascii_server`, `rtu_tcp_server`, `ascii_tcp_server`, `udp_server`, `rtu_udp_server`, `ascii_udp_server`, `rtu_framer`, `proto_common`, `proto_control`, `proto_obs` | the Modbus protocol adapters (one framing each, on a medium of `src/net`): MBAP, RTU and ASCII framing, shared RTU rx/framing, delayed replies (`pending_response_t`), PDU dispatch with fault decision and observability, gateway forward slots and MBAP replies (`proto_common`), the runtime control API behind `/api/` (`proto_control`), the Modbus counters and request log (`proto_obs`) |
 | `src/webui` | `webui`, `index.html`, `style.css`, `logo.html`, `js/*.js` | the web page served on `/` of the HTTP endpoint (a vanilla-JS client of `/api/`): the markup in `index.html`, the stylesheet and one file per JavaScript module, merged and minified by `tools/webui_bundle.sh` and turned into a C array by a Makefile rule (`sh`, `awk` and `od`, no other tools) in the gitignored `page_data.h` (see [Web UI sources](webui.md)); knows nothing of the other modules |
 | `src/config` | `form`, `config_device`, `config_machine`, `config_fault`, `config` | s7 reading, option checking, error messages |
@@ -426,6 +426,30 @@ with the byte-stream and RTU-over-TCP framer: CRC check, broadcast handling, uni
 using one scratch `rtu_framer_t` in the server struct; the queued reply is moved into the
 `net_udp` pending table (so `delay` never blocks) and sent to the source address. No timing state,
 no per-peer state, no disconnect fault.
+
+### Outbound TCP (`net/net_tcp_out.c`)
+
+`net_tcp_out` is the medium for a protocol that connects out to a server (the MQTT publisher, later)
+instead of listening: one `net_tcp_out_t` is one outbound connection, caller-owned, with
+`init/step/send/close` and no allocation. `net_tcp_out_init` resolves the host once (it may block; the
+step never does) and the step connects with a nonblocking `os_connect`, a connect timeout and, after a
+failed or lost connection, exponential backoff (`net_tcp_out_options_t`: 500 ms doubling to 30 s by
+default; a connection that stayed up `stable_ms` starts the backoff over). The adapter is a const
+`net_out_proto_t` (`net/net_proto.h`, no protocol include): `connected` (queue the opening frame),
+`feed`, `disconnected`, `deadline`/`tick` (only while up) and `close_requested`. It sends through
+`net_tcp_out_send`, one call per frame, into a fixed queue (4096 bytes, 16 frames) in the struct; a frame
+that does not fit, or any send while not up, returns false and the adapter decides what that means. A
+partial write is finished on later steps (the wait asks for OUT while the queue is non-empty). The wait
+goes through `net_poll()` only, so remotes, wait groups and the context lock work as for the other media.
+Bytes are counted with `net_obs_bytes()`, a sent frame goes through `net_frame_trace()` when queued
+(a frame the hook drops is not counted).
+
+Endpoint link faults are decided once per frame when it reaches the head of the queue, with the same
+`net_link_reply()` as the stream medium: delay holds it (frames behind it wait), drop discards it,
+corrupt flips a byte, disconnect closes the connection (the queue is lost, the adapter hears
+`disconnected`) and reconnects after the backoff, restart closes it too and stays down for `delay_ms`
+(`net_link_reopen_due()`, `net_link_down_timeout()`) before connecting again. There is no TLS on this
+medium yet.
 
 ### Remotes (`api/remote.c`)
 
