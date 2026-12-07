@@ -182,8 +182,8 @@ TEST(ToolboxFaultsAreCheckedAgainstTheServersOfTheDevice)
 	elk_t*		ctx = NULL;
 	elk_device_t*	dev = new_device(&ctx);
 	DEFER(ts_defer_destroy, &ctx);
-	elk_server_options_t	o = elk_server_options_defaults();
-	elk_server_t*	server = NULL;
+	elk_endpoint_options_t	o = elk_endpoint_options_defaults();
+	elk_endpoint_t*	endpoint = NULL;
 	elk_fault_t		f = elk_fault_defaults(ELK_FAULT_DISCONNECT);
 	elk_point_t		p = { .space = ELK_HOLDING, .address = 0, .type = ELK_TYPE_U16, .value = 0x1234 };
 	u8			resp[MODBUS_MAX_PDU];
@@ -193,18 +193,18 @@ TEST(ToolboxFaultsAreCheckedAgainstTheServersOfTheDevice)
 	ASSERT_EQ(dev != NULL && elk_device_add_point(dev, &p) == ELK_OK);
 	o.mode = ELK_MODE_UDP;
 	o.port = ts_free_port();
-	ASSERT_EQ(elk_server_create(ctx, &o, &server), ELK_OK);
+	ASSERT_EQ(elk_endpoint_create(ctx, &o, &endpoint), ELK_OK);
 	ASSERT_EQ(elk_device_set_fault(dev, ELK_FAULT_DISCONNECT, &f), ELK_ERR_INVALID);
 	ASSERT_EQ(strstr(elk_last_error(ctx), "disconnect") != NULL);
 	f = elk_fault_defaults(ELK_FAULT_CORRUPT);
 	f.mode = ELK_CORRUPT_CHECKSUM;
 	ASSERT_EQ(elk_device_set_fault(dev, ELK_FAULT_CORRUPT, &f), ELK_ERR_INVALID);
-	elk_server_close(server);
+	elk_endpoint_close(endpoint);
 
 	/* On TCP the same fault is valid and reaches the wire: the connection is closed without a reply. */
-	o = elk_server_options_defaults();
+	o = elk_endpoint_options_defaults();
 	o.port = ts_free_port();
-	ASSERT_EQ(elk_server_create(ctx, &o, &server), ELK_OK);
+	ASSERT_EQ(elk_endpoint_create(ctx, &o, &endpoint), ELK_OK);
 	f = elk_fault_defaults(ELK_FAULT_DISCONNECT);
 	ASSERT_EQ(elk_device_set_fault(dev, ELK_FAULT_DISCONNECT, &f), ELK_OK);
 	fd = ts_connect_loopback(o.port, AF_INET, 1000);
@@ -212,7 +212,7 @@ TEST(ToolboxFaultsAreCheckedAgainstTheServersOfTheDevice)
 	DEFER(ts_defer_close_fd, &fd);
 	ASSERT_EQ(ts_mbap_send(fd, 1, 7, READ_HOLDING, sizeof(READ_HOLDING)));
 	for (int i = 0; i < 50; i++)
-		(void)elk_server_step(server, 10);
+		(void)elk_endpoint_step(endpoint, 10);
 	ASSERT_EQ(!ts_mbap_recv(fd, 1, 7, resp, &len, 200));
 
 	ASSERT_EQ(elk_device_clear_fault(dev, ELK_FAULT_DISCONNECT), ELK_OK);
@@ -221,7 +221,7 @@ TEST(ToolboxFaultsAreCheckedAgainstTheServersOfTheDevice)
 	ASSERT_EQ(fd >= 0);
 	ASSERT_EQ(ts_mbap_send(fd, 1, 8, READ_HOLDING, sizeof(READ_HOLDING)));
 	for (int i = 0; i < 50; i++)
-		(void)elk_server_step(server, 10);
+		(void)elk_endpoint_step(endpoint, 10);
 	ASSERT_EQ(ts_mbap_recv(fd, 1, 8, resp, &len, 1000));
 	ASSERT_EQ(len == 4 && resp[2] == 0x12 && resp[3] == 0x34);
 }

@@ -79,7 +79,7 @@ and dates characters as late as the driver delivers them. For a USB adapter with
 the latency timer in Device Manager (the port's Properties, Port Settings, Advanced) helps.
 
 When you embed the library and drive a server from your own event loop, COM ports are not in the list
-`elk_server_poll_fds()` returns; see [Driving the server from your own event loop](../library/library-serve.md#driving-the-server-from-your-own-event-loop).
+`elk_endpoint_poll_fds()` returns; see [Driving the endpoint from your own event loop](../library/library-serve.md#driving-the-endpoint-from-your-own-event-loop).
 
 ## How it is tested
 

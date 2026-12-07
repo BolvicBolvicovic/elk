@@ -1,5 +1,5 @@
 /* Gateway devices: every request a device receives is forwarded to a remote (here a second library
- * server on its own thread, the "real PLC") and the reply goes back, over the tcp mode. */
+ * endpoint on its own thread, the "real PLC") and the reply goes back, over the tcp mode. */
 #define _GNU_SOURCE
 #include "vtest.h"
 #include "elk.h"
@@ -17,11 +17,11 @@
 
 typedef struct svc_t svc_t;
 
-/** @brief A context with one server stepped on its own thread. */
+/** @brief A context with one endpoint stepped on its own thread. */
 struct svc_t
 {
 	elk_t*		ctx;
-	elk_server_t*	server;
+	elk_endpoint_t*	endpoint;
 	elk_device_t*	dev;
 	u16			port;
 	pthread_t		thread;
@@ -35,7 +35,7 @@ svc_thread(void* arg)
 	svc_t* s = arg;
 
 	while (!atomic_load(&s->stop))
-		(void)elk_server_step(s->server, 200);
+		(void)elk_endpoint_step(s->endpoint, 200);
 	return NULL;
 }
 
@@ -50,8 +50,8 @@ svc_stop(void* arg)
 		atomic_store(&s->stop, true);
 		pthread_join(s->thread, NULL);
 	}
-	if (s->server)
-		elk_server_close(s->server);
+	if (s->endpoint)
+		elk_endpoint_close(s->endpoint);
 	if (s->ctx)
 		elk_destroy(s->ctx);
 	memset(s, 0, sizeof(*s));
@@ -79,11 +79,11 @@ custom_fc(void* user, elk_device_t* dev, uint8_t unit, uint8_t code, const uint8
 }
 
 /* The PLC: unit 1, holding 3 = 77, holding 5 = 0, coil 4 = off, user-defined function code 0x41 (replies
- * unit, first byte). `serve` false: the server accepts connections (the kernel does) and never answers. */
+ * unit, first byte). `serve` false: the endpoint accepts connections (the kernel does) and never answers. */
 static bool
 plc_start(svc_t* s, bool serve)
 {
-	elk_server_options_t	o = elk_server_options_defaults();
+	elk_endpoint_options_t	o = elk_endpoint_options_defaults();
 
 	memset(s, 0, sizeof(*s));
 	s->port = ts_free_port();
@@ -98,8 +98,8 @@ plc_start(svc_t* s, bool serve)
 	    elk_device_add_function_code(s->dev, 0x41, custom_fc, NULL) != ELK_OK)
 		return false;
 	o.port = s->port;
-	elk_server_create(s->ctx, &o, &s->server);
-	if (!s->server)
+	elk_endpoint_create(s->ctx, &o, &s->endpoint);
+	if (!s->endpoint)
 		return false;
 	if (serve)
 		s->running = pthread_create(&s->thread, NULL, svc_thread, s) == 0;
@@ -112,7 +112,7 @@ static bool
 gw_start_on(svc_t* s, u16 plc_port, u32 timeout_ms, uint8_t unit, uint8_t upstream_unit, elk_mode_t mode,
 	    int fd)
 {
-	elk_server_options_t	o  = elk_server_options_defaults();
+	elk_endpoint_options_t	o  = elk_endpoint_options_defaults();
 	elk_client_options_t	co = elk_client_options_defaults();
 
 	memset(s, 0, sizeof(*s));
@@ -130,8 +130,8 @@ gw_start_on(svc_t* s, u16 plc_port, u32 timeout_ms, uint8_t unit, uint8_t upstre
 	o.mode = mode;
 	o.port = s->port;
 	o.fd   = fd;
-	elk_server_create(s->ctx, &o, &s->server);
-	if (!s->server)
+	elk_endpoint_create(s->ctx, &o, &s->endpoint);
+	if (!s->endpoint)
 		return false;
 	s->running = pthread_create(&s->thread, NULL, svc_thread, s) == 0;
 	return s->running;

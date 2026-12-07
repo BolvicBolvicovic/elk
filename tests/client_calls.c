@@ -1,5 +1,5 @@
 /* The typed client calls of the remaining function codes, byte timeouts, host names and TLS,
- * against a library server on its own thread, plus a raw socket server for replies the library
+ * against a library endpoint on its own thread, plus a raw socket endpoint for replies the library
  * never sends (malformed ones, stalls). */
 #define _GNU_SOURCE
 #include "vtest.h"
@@ -29,7 +29,7 @@ typedef struct raw_t raw_t;
 struct fx_t
 {
 	elk_t*		ctx;
-	elk_server_t*	server;
+	elk_endpoint_t*	endpoint;
 	elk_mode_t		mode;
 	u16			port;
 	bool			tls;		/* serve TLS with client certificates required */
@@ -39,7 +39,7 @@ struct fx_t
 	elk_client_t*	client;		/* client_for(); closed by fx_stop() */
 };
 
-/* A server that answers each MBAP request with the next canned PDU, optionally slowly. */
+/* An endpoint that answers each MBAP request with the next canned PDU, optionally slowly. */
 struct raw_t
 {
 	int		listener;
@@ -61,14 +61,14 @@ server_thread(void* arg)
 	fx_t* fx = arg;
 
 	while (!atomic_load(&fx->stop))
-		(void)elk_server_step(fx->server, 5);
+		(void)elk_endpoint_step(fx->endpoint, 5);
 	return NULL;
 }
 
 static bool
 server_up(fx_t* fx)
 {
-	elk_server_options_t o = elk_server_options_defaults();
+	elk_endpoint_options_t o = elk_endpoint_options_defaults();
 
 	o.mode = fx->mode;
 	o.port = fx->port;
@@ -80,8 +80,8 @@ server_up(fx_t* fx)
 		o.tls_ca_certificate             = TLS_CA;
 		o.tls_require_client_certificate = true;
 	}
-	elk_server_create(fx->ctx, &o, &fx->server);
-	if (!fx->server)
+	elk_endpoint_create(fx->ctx, &o, &fx->endpoint);
+	if (!fx->endpoint)
 		return false;
 	atomic_store(&fx->stop, false);
 	fx->serving = pthread_create(&fx->thread, NULL, server_thread, fx) == 0;
@@ -116,7 +116,7 @@ fx_start(fx_t* fx, elk_mode_t mode, bool tls)
 	       server_up(fx);
 }
 
-/* Stops the server and destroys the context; safe to call twice and on a half-started fixture. */
+/* Stops the endpoint and destroys the context; safe to call twice and on a half-started fixture. */
 static void
 fx_stop(void* arg)
 {
@@ -131,9 +131,9 @@ fx_stop(void* arg)
 		pthread_join(fx->thread, NULL);
 		fx->serving = false;
 	}
-	if (fx->server)
-		elk_server_close(fx->server);
-	fx->server = NULL;
+	if (fx->endpoint)
+		elk_endpoint_close(fx->endpoint);
+	fx->endpoint = NULL;
 	if (fx->ctx)
 		elk_destroy(fx->ctx);
 	fx->ctx = NULL;
@@ -337,7 +337,7 @@ TEST(ClientRemainingCallsArgumentChecks)
 	}
 }
 
-/* ---- raw server ---- */
+/* ---- raw endpoint ---- */
 
 static bool
 read_full(int fd, u8* buf, u32 len)
@@ -663,7 +663,7 @@ TEST(ClientTlsRejectsWhatItCannotTrust)
 	DEFER(fx_stop, &fixture);
 	ASSERT_EQ(fx_start(&fixture, ELK_MODE_TCP, true));
 
-	/* A trust anchor that did not sign the server certificate. */
+	/* A trust anchor that did not sign the endpoint certificate. */
 	o = tls_options(&fixture);
 	o.tls_ca_file = TLS_CLIENT_CERT;
 	ASSERT_EQ(elk_client_open(&o, &c), ELK_OK);
@@ -685,7 +685,7 @@ TEST(ClientTlsRejectsWhatItCannotTrust)
 	ASSERT_EQ(elk_client_open(&o, &c), ELK_OK);
 	ASSERT_EQ(elk_client_read_holding_registers(c, 1, 0, 1, &v) == ELK_OK && v == 100);
 
-	/* The server requires a client certificate and this client has none. */
+	/* The endpoint requires a client certificate and this client has none. */
 	o = tls_options(&fixture);
 	o.tls_cert_file = NULL;
 	o.tls_key_file  = NULL;
@@ -739,10 +739,10 @@ TEST(ClientTlsDefaultPort)
 TEST(ProbeEchoesOverTls)
 {
 	fx_t			fixture = { 0 };
-	elk_server_options_t	o = elk_server_options_defaults();
+	elk_endpoint_options_t	o = elk_endpoint_options_defaults();
 	elk_device_t*	dev;
 
-	/* A TLS server without client certificates: a real FC 08 echo over TLS. */
+	/* A TLS endpoint without client certificates: a real FC 08 echo over TLS. */
 	DEFER(fx_stop, &fixture);
 	fixture.port = ts_free_port();
 	elk_create(&fixture.ctx);
@@ -755,17 +755,17 @@ TEST(ProbeEchoesOverTls)
 	o.tls_certificate = TLS_CERT;
 	o.tls_private_key = TLS_KEY;
 	o.tls_require_client_certificate = false;
-	elk_server_create(fixture.ctx, &o, &fixture.server);
-	ASSERT_EQ(fixture.server != NULL);
+	elk_endpoint_create(fixture.ctx, &o, &fixture.endpoint);
+	ASSERT_EQ(fixture.endpoint != NULL);
 	atomic_store(&fixture.stop, false);
 	fixture.serving = pthread_create(&fixture.thread, NULL, server_thread, &fixture) == 0;
 	ASSERT_EQ(fixture.serving);
 	ASSERT_EQ(elk_probe(&o, 1, 2000), ELK_OK);
-	/* An unknown unit is an exception reply, which still shows the server alive. */
+	/* An unknown unit is an exception reply, which still shows the endpoint alive. */
 	ASSERT_EQ(elk_probe(&o, 9, 2000), ELK_OK);
 	fx_stop(&fixture);
 
-	/* A plain server on the port: connecting is not enough. */
+	/* A plain endpoint on the port: connecting is not enough. */
 	ASSERT_EQ(fx_start(&fixture, ELK_MODE_TCP, false));
 	o.port = fixture.port;
 	ASSERT_EQ(elk_probe(&o, 1, 500), ELK_ERR_IO);
@@ -816,7 +816,7 @@ TEST(ClientConfiguredValuesAndDeviceIdFollowUp)
 	FILE*			f;
 	u16			port = ts_free_port();
 	elk_t*		ctx = NULL;
-	elk_server_t*	server = NULL;
+	elk_endpoint_t*	endpoint = NULL;
 	elk_client_t*	c;
 	uint8_t			status8 = 0;
 	uint8_t			buf[1024];
@@ -849,8 +849,8 @@ TEST(ClientConfiguredValuesAndDeviceIdFollowUp)
 	fixture.ctx = ctx;
 	DEFER(fx_stop, &fixture);
 	ASSERT_EQ(elk_load_config(ctx, path), ELK_OK);
-	ASSERT_EQ(elk_server_create_from_config(ctx, &server), ELK_OK);
-	fixture.server = server;
+	ASSERT_EQ(elk_endpoint_create_from_config(ctx, &endpoint), ELK_OK);
+	fixture.endpoint = endpoint;
 	atomic_store(&fixture.stop, false);
 	fixture.serving = pthread_create(&fixture.thread, NULL, server_thread, &fixture) == 0;
 	ASSERT_EQ(fixture.serving);

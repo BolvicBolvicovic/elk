@@ -38,8 +38,8 @@ typedef struct elk_t elk_t;
 typedef int (*device_custom_fn_t)(void* user, device_t* dev, u8 unit, u8 code, const u8* data, u32 len, u8* reply, u32 cap, u32* reply_len);
 
 #define DEVICE_NAME_MAX		64
-#define DEVICE_MAX_SERVERS	8	/**< servers one device can be assigned to */
-#define DEVICE_SERVER_NAME_MAX	32	/**< longest server name plus the NUL */
+#define DEVICE_MAX_ENDPOINTS	8	/**< endpoints one device can be assigned to */
+#define DEVICE_ENDPOINT_NAME_MAX	32	/**< longest endpoint name plus the NUL */
 #define DEVICE_ID_OBJECT_MAX	244	/**< 7-byte MEI header + 2-byte object header + value <= MODBUS_MAX_PDU */
 /** @brief 253-byte Modbus PDU minus FC, byte count, server ID and run indicator. */
 #define DEVICE_SERVER_ID_ADDITIONAL_DATA_MAX	249
@@ -289,8 +289,8 @@ struct elk_device_t
 	char		name[DEVICE_NAME_MAX];
 	u8		unit_id;
 	bool		any_unit;		/**< also answers every unit id no other device has */
-	u32		server_count;		/**< names in `servers`; 0 = served by the servers that have no id */
-	char		servers[DEVICE_MAX_SERVERS][DEVICE_SERVER_NAME_MAX];	/**< ids of the servers that serve the device */
+	u32		endpoint_count;		/**< names in `endpoints`; 0 = served by the endpoints that have no id */
+	char		endpoints[DEVICE_MAX_ENDPOINTS][DEVICE_ENDPOINT_NAME_MAX];	/**< ids of the endpoints that serve the device */
 	elk_t*	owner;			/**< API context that holds the device (set by the API) */
 	const struct remote_ops_t* remote_ops;	/**< remotes of the context for point actions and machines, or NULL */
 	u8		exception_status;	/**< FC 07 (Read Exception Status) response byte */
@@ -373,17 +373,17 @@ bool		device_install_custom_fault(device_t* dev, const fault_custom_t* fault);
 bool		device_remove_custom_fault(device_t* dev, const char* name);
 
 /**
- * @brief Assigns the device to the server named `id`.
+ * @brief Assigns the device to the endpoint named `id`.
  *
  * Returns NULL on success (also when already assigned), or a static error message.
  */
-const char*	device_add_server(device_t* dev, const char* id);
+const char*	device_add_endpoint(device_t* dev, const char* id);
 
-/** @brief True if a server with this id (NULL = a server without id) serves the device. */
+/** @brief True if an endpoint with this id (NULL = an endpoint without id) serves the device. */
 bool		device_serves(const device_t* dev, const char* id);
 
-/** @brief True if some server serves both devices, so their unit ids must differ. */
-bool		device_shares_server(const device_t* a, const device_t* b);
+/** @brief True if some endpoint serves both devices, so their unit ids must differ. */
+bool		device_shares_endpoint(const device_t* a, const device_t* b);
 
 /**
  * @brief Adds a point.

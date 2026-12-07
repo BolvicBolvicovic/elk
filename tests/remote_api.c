@@ -56,8 +56,8 @@ TEST(RemoteApiQueuesHostRequests)
 	elk_device_t*	dev = NULL;
 	elk_device_t*	stranger = NULL;
 	elk_client_options_t	o = elk_client_options_defaults();
-	elk_server_options_t	so = elk_server_options_defaults();
-	elk_server_t*	silent = NULL;
+	elk_endpoint_options_t	so = elk_endpoint_options_defaults();
+	elk_endpoint_t*	silent = NULL;
 	elk_remote_info_t	info;
 	elk_point_t		reg = { .space = ELK_HOLDING, .address = 7, .type = ELK_TYPE_U16 };
 	elk_point_t		bit = { .space = ELK_COIL, .address = 6, .type = ELK_TYPE_BOOL };
@@ -74,10 +74,10 @@ TEST(RemoteApiQueuesHostRequests)
 	ASSERT_EQ(elk_device_add_point(dev, &bit), ELK_OK);
 	ASSERT_EQ(elk_device_add_point(dev, &text), ELK_OK);
 	ASSERT_EQ(elk_device_add_point(stranger, &reg), ELK_OK);
-	/* The PLC is a server that is never stepped: it accepts the connection and never answers. */
+	/* The PLC is an endpoint that is never stepped: it accepts the connection and never answers. */
 	so.port = ts_free_port();
 	ASSERT_EQ(so.port != 0);
-	ASSERT_EQ(elk_server_create(other, &so, &silent), ELK_OK);
+	ASSERT_EQ(elk_endpoint_create(other, &so, &silent), ELK_OK);
 	o.port = so.port;
 	o.timeout_ms = 60000;
 	ASSERT_EQ(elk_context_add_remote(ctx, "plc", &o, 1), ELK_OK);

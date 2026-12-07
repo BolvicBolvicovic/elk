@@ -2,7 +2,7 @@
 """Python counterpart of examples/embed_tcp.c.
 
 Builds a device in code, serves it as Modbus TCP on a free port from a background thread, reads
-it with a tiny raw MBAP client, changes a value from Python while the server runs, and reads again.
+it with a tiny raw MBAP client, changes a value from Python while the endpoint runs, and reads again.
 Exit status 0 means every value read over TCP matched.
 
 From a checkout:  make python && PYTHONPATH=python python3 examples/python/embed.py
@@ -54,22 +54,22 @@ with elk.Context() as ctx:
     with socket.socket() as probe:
         probe.bind(("127.0.0.1", 0))
         port = probe.getsockname()[1]
-    server = ctx.serve(port=port).start()
+    endpoint = ctx.serve(port=port).start()
 
     check("holding 10", struct.unpack(">H", request(port, 1, 3, 10, 1))[0], 1234)
     check("input 0 (float32)", struct.unpack(">f", request(port, 2, 4, 0, 2))[0], 21.5)
     check("coil 3", request(port, 3, 1, 3, 1)[0] & 1, 1)
 
-    # The host changes values while the server runs; the next request sees them.
+    # The host changes values while the endpoint runs; the next request sees them.
     dev.set_value("holding", 10, 4321)
     dev.set_value("input", 0, 22.25)
     check("holding 10 after set_value", struct.unpack(">H", request(port, 4, 3, 10, 1))[0], 4321)
     check("input 0 after set_value", struct.unpack(">f", request(port, 5, 4, 0, 2))[0], 22.25)
 
-    for line in server.metrics().splitlines():
+    for line in endpoint.metrics().splitlines():
         if line.startswith("elk_requests_total{"):
             print(line)
-    server.close()
+    endpoint.close()
 
 # Part 2: the same thing from a profile, on a free port.
 profile = Path(__file__).resolve().parents[2] / "profiles" / "minimal.scm"

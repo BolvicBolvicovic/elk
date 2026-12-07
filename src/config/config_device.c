@@ -152,7 +152,7 @@ parse_any_unit(form_ctx_t* ctx, s7_pointer item, device_t* dev)
 static bool
 parse_servers(form_ctx_t* ctx, s7_pointer item, device_t* dev)
 {
-	if (dev->server_count > 0)
+	if (dev->endpoint_count > 0)
 		return form_fail(ctx, "device '%s': servers is given more than once", dev->name);
 	if (!s7_is_pair(s7_cdr(item)))
 		return form_fail(ctx, "%s: expected (servers \"ID\" ...) with at least one server id",
@@ -166,7 +166,7 @@ parse_servers(form_ctx_t* ctx, s7_pointer item, device_t* dev)
 		if (device_serves(dev, s7_string(s7_car(p))))
 			return form_fail(ctx, "device '%s': server '%s' is listed twice", dev->name,
 					 s7_string(s7_car(p)));
-		error = device_add_server(dev, s7_string(s7_car(p)));
+		error = device_add_endpoint(dev, s7_string(s7_car(p)));
 		if (error)
 			return form_fail(ctx, "%s: %s", form_text(ctx, item), error);
 	}

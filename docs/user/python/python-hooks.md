@@ -77,7 +77,7 @@ audit: [(16, 'holding', 0, [16448, 0]), (6, 'holding', 2, [2]), (5, 'coil', 0, [
 hook only records what it let through. Writing to the site name never reaches the hook: the point is
 `read_only`, so the request fails with exception 02 first.
 
-> **Note:** The hook runs on the server thread with the context lock held. The lock is reentrant, so
+> **Note:** The hook runs on the endpoint thread with the context lock held. The lock is reentrant, so
 > the hook can call the methods of its own device (the example's hook appends to the event log), but
 > it must stay short. See [threads and locks](python-lifetimes.md#threads-and-locks).
 
@@ -121,7 +121,7 @@ def status(request):
 dev.add_function_code(FC_STATUS_BLOCK, status)
 ```
 
-The callback returns bytes (the reply data, at most 252), an int (an exception code) or None (no response); an exception raised inside it is printed and answered with exception 04. Like the access hook it runs on the server thread with the lock held, so it may read the device. The client side is one call, `call(pdu)`, which sends a raw request (the function code and its data) and returns the reply:
+The callback returns bytes (the reply data, at most 252), an int (an exception code) or None (no response); an exception raised inside it is printed and answered with exception 04. Like the access hook it runs on the endpoint thread with the lock held, so it may read the device. The client side is one call, `call(pdu)`, which sends a raw request (the function code and its data) and returns the reply:
 
 ```python
 block = plc.call(struct.pack(">BB", FC_STATUS_BLOCK, 1))
@@ -131,11 +131,11 @@ The request goes through the same path as any other: faults, listen-only, counte
 
 ## Watching and rewriting frames
 
-\ref elk::core::Server::set_frame_hook "Server.set_frame_hook()" shows every frame a server
+\ref elk::core::Endpoint::set_frame_hook "Endpoint.set_frame_hook()" shows every frame an endpoint
 receives and sends (the counterpart of pymodbus `trace_packet`) and lets a test rewrite or drop
 them, which fixed faults cannot do. The hook gets a `Frame` (`direction`, `mode`, `peer`, `data`,
 `capacity`) and returns `None` to pass it on, the replacement bytes, or `b""` to drop it. This example
-is not part of the tutorial program: `server` is the started server and `log` a list. It
+is not part of the tutorial program: `endpoint` is the started endpoint and `log` a list. It
 records every frame and breaks the last byte of every answer:
 
 ```python
@@ -144,7 +144,7 @@ def hook(frame):
     if frame.direction == elk.FrameDirection.SENT:
         return frame.data[:-1] + bytes([frame.data[-1] ^ 0xFF])   # the client sees a wrong last byte
 
-server.set_frame_hook(hook)
+endpoint.set_frame_hook(hook)
 ```
 
 Received frames are shown before they are validated, so the rewritten bytes are handled as if they
@@ -160,18 +160,18 @@ and `errors` lists the problems. See [Decoding frames](../modbus/decoding-frames
 
 ## Watching connections
 
-\ref elk::core::Server::set_connection_hook "Server.set_connection_hook()" tells you when a client
-connects to or leaves a server (the counterpart of pymodbus `trace_connect`). The hook gets a
+\ref elk::core::Endpoint::set_connection_hook "Endpoint.set_connection_hook()" tells you when a client
+connects to or leaves an endpoint (the counterpart of pymodbus `trace_connect`). The hook gets a
 `Connection` (`connected`, `id`, `mode`, `peer`, `reason`); `id` is the same in the open and the close
 event, and `reason` is a `CloseReason` (`NONE` for an open event, then `PEER`, `IDLE_TIMEOUT`,
-`DISCONNECT_FAULT`, `TLS`, `SERVER_STOP` or `ERROR`):
+`DISCONNECT_FAULT`, `TLS`, `ENDPOINT_STOP` or `ERROR`):
 
 ```python
-server.set_connection_hook(lambda c: print(c.id, c.peer, "open" if c.connected else c.reason.name))
+endpoint.set_connection_hook(lambda c: print(c.id, c.peer, "open" if c.connected else c.reason.name))
 ```
 
 It fires for the `tcp`, `rtu-tcp` and `ascii-tcp` modes; on the other modes it is accepted and never
-called. Every announced connection gets exactly one close event, also when the server is closed with
+called. Every announced connection gets exactly one close event, also when the endpoint is closed with
 clients connected. The rules are in
 [Guard clients and keep records](../library/library-hooks.md#watching-connections).
 

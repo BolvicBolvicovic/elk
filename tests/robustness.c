@@ -1,4 +1,4 @@
-/* Malformed and fragmented frames against real servers, run in-process through the public API:
+/* Malformed and fragmented frames against real endpoints, run in-process through the public API:
  * every transport must survive garbage and still answer valid requests afterwards. Garbage is
  * deterministic (fixed-seed LCG), so a failure reproduces. */
 #define _GNU_SOURCE
@@ -45,7 +45,7 @@ typedef struct fixture_t fixture_t;
 struct fixture_t
 {
 	elk_t*		ctx;
-	elk_server_t*	server;
+	elk_endpoint_t*	endpoint;
 	elk_mode_t		mode;
 	u16			port;
 };
@@ -56,7 +56,7 @@ fixture_start(fixture_t* f, elk_mode_t mode)
 {
 	elk_point_t		p = { .space = ELK_HOLDING, .address = 0, .type = ELK_TYPE_U16,
 				      .kind = ELK_POINT_STATIC, .value = 0x1234 };
-	elk_server_options_t	o = elk_server_options_defaults();
+	elk_endpoint_options_t	o = elk_endpoint_options_defaults();
 	elk_device_t*	dev = NULL;
 
 	elk_create(&f->ctx);
@@ -68,8 +68,8 @@ fixture_start(fixture_t* f, elk_mode_t mode)
 	ASSERT_MSG(elk_device_add_point(dev, &p) == ELK_OK, "mode %d: add point", (int)mode);
 	o.mode = mode;
 	o.port = f->port;
-	elk_server_create(f->ctx, &o, &f->server);
-	ASSERT_MSG(f->server, "mode %d: no server", (int)mode);
+	elk_endpoint_create(f->ctx, &o, &f->endpoint);
+	ASSERT_MSG(f->endpoint, "mode %d: no server", (int)mode);
 }
 
 static void
@@ -77,7 +77,7 @@ fixture_stop(void* fixture)
 {
 	fixture_t* f = fixture;
 
-	ts_defer_server_close(&f->server);
+	ts_defer_endpoint_close(&f->endpoint);
 	ts_defer_destroy(&f->ctx);
 }
 
@@ -94,14 +94,14 @@ client_open(const fixture_t* f)
 				    : ts_connect_loopback(f->port, AF_INET, 1000);
 }
 
-/* Steps the server for `ms` milliseconds. */
+/* Steps the endpoint for `ms` milliseconds. */
 static void
 step_for(fixture_t* f, u32 ms)
 {
 	u64 until = os_now_ms() + ms;
 
 	while (os_now_ms() < until)
-		(void)elk_server_step(f->server, 1);
+		(void)elk_endpoint_step(f->endpoint, 1);
 }
 
 /* The read-holding request in the mode's framing. */
@@ -118,7 +118,7 @@ encode_request(elk_mode_t mode, u8* out)
 	}
 }
 
-/* Reads one reply while stepping the server and checks it carries register value 0x1234. */
+/* Reads one reply while stepping the endpoint and checks it carries register value 0x1234. */
 static bool
 expect_reply(fixture_t* f, int fd)
 {
@@ -136,7 +136,7 @@ expect_reply(fixture_t* f, int fd)
 		u32		pdu_len = 0;
 		u32		frame_len = 0;
 
-		(void)elk_server_step(f->server, 1);
+		(void)elk_endpoint_step(f->endpoint, 1);
 		if (poll(&pfd, 1, 0) <= 0)
 			continue;
 		got = recv(fd, buf + len, sizeof(buf) - len, 0);
@@ -180,7 +180,7 @@ still_answers(fixture_t* f)
 
 	DEFER(ts_defer_close_fd, &fd);
 	ASSERT_MSG(fd >= 0, "mode %d: connect", (int)f->mode);
-	step_for(f, 30);	/* let RTU see a frame gap and the server accept */
+	step_for(f, 30);	/* let RTU see a frame gap and the endpoint accept */
 	ASSERT_MSG(send(fd, req, len, MSG_NOSIGNAL) == (ssize_t)len, "mode %d: send", (int)f->mode);
 	ASSERT_MSG(expect_reply(f, fd), "mode %d: no valid reply", (int)f->mode);
 }
@@ -200,11 +200,11 @@ fragmented_request_is_answered(elk_mode_t mode)
 	fd  = client_open(&f);
 	ASSERT_MSG(fd >= 0, "mode %d: connect", (int)mode);
 	step_for(&f, 10);
-	/* One byte per send, the server stepping in between (well under the RTU frame gap). */
+	/* One byte per send, the endpoint stepping in between (well under the RTU frame gap). */
 	for (u32 i = 0; i < len; i++)
 	{
 		ASSERT_MSG(send(fd, req + i, 1, MSG_NOSIGNAL) == 1, "mode %d: byte %u", (int)mode, i);
-		(void)elk_server_step(f.server, 0);
+		(void)elk_endpoint_step(f.endpoint, 0);
 	}
 	ASSERT_MSG(expect_reply(&f, fd), "mode %d: no reply", (int)mode);
 }
@@ -235,7 +235,7 @@ survives_stream_garbage(elk_mode_t mode)
 			if (send(fd, garbage + sent, chunk, MSG_NOSIGNAL) != (ssize_t)chunk)
 				break;
 			sent += chunk;
-			(void)elk_server_step(f.server, 0);
+			(void)elk_endpoint_step(f.endpoint, 0);
 		}
 		close(fd);
 		fd = -1;
@@ -265,7 +265,7 @@ survives_datagram_garbage(elk_mode_t mode)
 		fill_garbage(garbage, glen);
 		ASSERT_MSG(send(fd, garbage, glen, MSG_NOSIGNAL) == (ssize_t)glen,
 			   "mode %d: garbage datagram %u", (int)mode, i);
-		(void)elk_server_step(f.server, 0);
+		(void)elk_endpoint_step(f.endpoint, 0);
 	}
 	/* A valid frame split over two datagrams is two malformed datagrams: no reply at all. */
 	len = encode_request(mode, req);

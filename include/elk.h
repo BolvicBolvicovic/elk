@@ -6,35 +6,35 @@
  * <stdbool.h> and <stddef.h> types and every symbol starts with elk_ or
  * ELK_. Link with libelk.so or libelk.a (see docs/user/library/library-start.md).
  *
- * Model: a elk_t context owns the devices and servers you create. Devices
+ * Model: a elk_t context owns the devices and endpoints you create. Devices
  * come from a config file (elk_load_config) or are built in code
- * (elk_add_device + elk_device_add_point). A server exposes the devices assigned to it (by
+ * (elk_add_device + elk_device_add_point). An endpoint exposes the devices assigned to it (by
  * default all devices of the context) over one transport (TCP, RTU, ASCII, ...), and the host drives
- * it with elk_server_step() from its own loop, or hands the thread over with
- * elk_server_run().
+ * it with elk_endpoint_step() from its own loop, or hands the thread over with
+ * elk_endpoint_run().
  *
  * Rules:
  *  - Thread-safe per context. Every call that takes a context, one of its devices or one of
- *    its servers holds one recursive lock of that context for the call, so any thread may
- *    call them at any time, including while another thread runs elk_server_run() or
- *    steps the server. The step releases the lock while it waits for I/O and holds it while
+ *    its endpoints holds one recursive lock of that context for the call, so any thread may
+ *    call them at any time, including while another thread runs elk_endpoint_run() or
+ *    steps the endpoint. The step releases the lock while it waits for I/O and holds it while
  *    it answers requests. Hooks and callbacks run with the lock held on the stepping thread
- *    and may call back into the context. The exceptions: elk_server_stop(),
+ *    and may call back into the context. The exceptions: elk_endpoint_stop(),
  *    elk_stop() and the signal helpers take no lock (async-signal-safe, any thread; a
  *    running step notices within one second); a client (elk_client_t) is used by one thread
- *    at a time; elk_destroy() and elk_server_close() must not race with any other call
- *    on the same context or server; logging settings are process-wide and belong to
+ *    at a time; elk_destroy() and elk_endpoint_close() must not race with any other call
+ *    on the same context or endpoint; logging settings are process-wide and belong to
  *    start-up; the message of elk_last_error() is shared by the threads of a context.
  *  - Nothing is allocated with malloc; memory comes from an mmap-backed arena
  *    owned by the context and is released by elk_destroy(). Devices live as
  *    long as the context (there is no per-device removal), so a pointer to a
  *    device or a context stays valid until elk_destroy().
- *  - A elk_server_t is valid until elk_server_close() (or
- *    elk_destroy(), which closes every server of the context).
+ *  - A elk_endpoint_t is valid until elk_endpoint_close() (or
+ *    elk_destroy(), which closes every endpoint of the context).
  *  - Strings you pass in (paths, bind address, TLS files, names) are copied
  *    during the call; you may free them afterwards. Strings the library returns
- *    (elk_version, elk_server_pty_name) are borrowed from the library or
- *    the server and must not be freed or modified.
+ *    (elk_version, elk_endpoint_pty_name) are borrowed from the library or
+ *    the endpoint and must not be freed or modified.
  *  - The library never installs signal handlers. Its sockets, TLS ones included, are written
  *    without raising SIGPIPE when the peer vanishes.
  *  - A fallible call reports failure one way only: it returns a elk_result_t, ELK_OK on
@@ -77,7 +77,7 @@ typedef enum elk_parity_t elk_parity_t;
 typedef enum elk_rs485_t elk_rs485_t;
 typedef struct elk_rs485_options_t elk_rs485_options_t;
 typedef enum elk_tls_version_t elk_tls_version_t;
-typedef struct elk_server_options_t elk_server_options_t;
+typedef struct elk_endpoint_options_t elk_endpoint_options_t;
 typedef struct elk_client_options_t elk_client_options_t;
 typedef struct elk_remote_info_t elk_remote_info_t;
 typedef struct elk_client_file_record_t elk_client_file_record_t;
@@ -92,12 +92,12 @@ typedef enum elk_log_level_t elk_log_level_t;
 typedef enum elk_log_format_t elk_log_format_t;
 typedef enum elk_framing_t elk_framing_t;
 typedef enum elk_direction_t elk_direction_t;
-/** @brief A context: owns devices, servers and their memory. */
+/** @brief A context: owns devices, endpoints and their memory. */
 typedef struct elk_t		elk_t;
 /** @brief A simulated device (one unit id), owned by its context. */
 typedef struct elk_device_t	elk_device_t;
-/** @brief A running server: one transport serving the devices of a context. */
-typedef struct elk_server_t	elk_server_t;
+/** @brief A running endpoint: one transport serving the devices of a context. */
+typedef struct elk_endpoint_t	elk_endpoint_t;
 
 #ifdef __cplusplus
 extern "C" {
@@ -129,7 +129,7 @@ ELK_API const char*	elk_version(void);
  * @brief Maximum number of devices in one context.
  */
 #define ELK_MAX_DEVICES	16
-#define ELK_MAX_SERVERS	8	/**< Maximum number of servers in one context. */
+#define ELK_MAX_ENDPOINTS	8	/**< Maximum number of endpoints in one context. */
 #define ELK_MAX_REMOTES	8	/**< Maximum number of remotes in one context. */
 #define ELK_MAX_POINTS	8192	/**< Maximum number of points of one device. */
 
@@ -144,7 +144,7 @@ ELK_API const char*	elk_version(void);
 ELK_API elk_result_t	elk_create(elk_t** out);
 
 /**
- * @brief Closes every server of the context and releases all its memory, devices included.
+ * @brief Closes every endpoint of the context and releases all its memory, devices included.
  * @param ctx Context to destroy; NULL is ignored.
  */
 ELK_API void		elk_destroy(elk_t* ctx);
@@ -198,7 +198,7 @@ ELK_API const char*	elk_last_error(const elk_t* ctx);
  * @brief Loads a config file into the context.
  *
  * Adds the file's devices and remembers its (server ...) section for
- * elk_server_create_from_config(). On failure (bad file, too many devices, a unit id that
+ * elk_endpoint_create_from_config(). On failure (bad file, too many devices, a unit id that
  * already exists) the context is unchanged. A later call replaces the remembered server section.
  * See docs/user/config/format.md.
  *
@@ -390,7 +390,7 @@ struct elk_point_t
 	 * @brief Noise added to a static, ramp, sine or lag value (registers only).
 	 *
 	 * Off while `amplitude` is 0. The sample is a fixed function of the unit id, the point's position
-	 * and the time, so it is reproducible and ignores the server seed.
+	 * and the time, so it is reproducible and ignores the endpoint seed.
 	 */
 	struct
 	{
@@ -430,8 +430,8 @@ struct elk_point_t
  *
  * @param ctx Context.
  * @param unit_id Modbus unit id. Two devices may share one only when they are assigned to
- *        different servers (elk_device_add_server()); elk_server_create() and
- *        elk_device_add_server() fail when two devices of one server have the same id.
+ *        different endpoints (elk_device_add_endpoint()); elk_endpoint_create() and
+ *        elk_device_add_endpoint() fail when two devices of one endpoint have the same id.
  * @param name Device name, copied, at most 127 bytes; NULL means "unnamed".
  * @param out Receives the device, or NULL on failure.
  * @return ELK_OK, ELK_ERR_INVALID for a too long name or when ELK_MAX_DEVICES is
@@ -444,34 +444,34 @@ ELK_API elk_result_t	elk_add_device(elk_t* ctx, uint8_t unit_id, const char* nam
  * @brief Finds a device by unit id, including devices loaded from config.
  * @param ctx Context.
  * @param unit_id Unit id to look up.
- * @return The first device with that unit id, or NULL (several may share it on different servers).
+ * @return The first device with that unit id, or NULL (several may share it on different endpoints).
  */
 ELK_API elk_device_t*	elk_find_device(elk_t* ctx, uint8_t unit_id);
 
 /**
- * @brief Assigns the device to the server with the given id.
+ * @brief Assigns the device to the endpoint with the given id.
  *
- * A server created with that `id` serves the device; the device then no longer belongs to the
- * servers without id. Call it again to serve the device from several servers. Only servers
- * created afterwards are affected. Two devices with the same unit id cannot share a server.
+ * An endpoint created with that `id` serves the device; the device then no longer belongs to the
+ * endpoints without id. Call it again to serve the device from several endpoints. Only endpoints
+ * created afterwards are affected. Two devices with the same unit id cannot share an endpoint.
  *
  * @param dev Device.
- * @param id Server id, 1 to 31 bytes; copied. At most 8 servers per device.
+ * @param id Server id, 1 to 31 bytes; copied. At most 8 endpoints per device.
  * @return ELK_OK (also when already assigned), or ELK_ERR_INVALID for an empty or too long
- *         id, too many servers or a unit id already used by a device of that server; the
+ *         id, too many endpoints or a unit id already used by a device of that endpoint; the
  *         message is in elk_last_error().
  */
-ELK_API elk_result_t	elk_device_add_server(elk_device_t* dev, const char* id);
+ELK_API elk_result_t	elk_device_add_endpoint(elk_device_t* dev, const char* id);
 
 /**
- * @brief Returns the id of a server the device is assigned to.
+ * @brief Returns the id of an endpoint the device is assigned to.
  * @param dev Device.
- * @param index Position in the order of elk_device_add_server() calls (or of the config's
- *        `(servers ...)`; a config with one named server assigns it to every device that lists none).
+ * @param index Position in the order of elk_device_add_endpoint() calls (or of the config's
+ *        `(servers ...)`; a config with one named endpoint assigns it to every device that lists none).
  * @return The id, borrowed from the device, or NULL when @p index is out of range, so index 0 is
- *         NULL for a device served by the servers without id.
+ *         NULL for a device served by the endpoints without id.
  */
-ELK_API const char*	elk_device_server_at(const elk_device_t* dev, size_t index);
+ELK_API const char*	elk_device_endpoint_at(const elk_device_t* dev, size_t index);
 
 /**
  * @brief Returns the number of devices in the context.
@@ -668,7 +668,7 @@ ELK_API elk_result_t	elk_device_set_any_unit(elk_device_t* dev, bool on);
  *        is forwarded as is to the remote and the remote's reply goes back to the client.
  *
  * @p remote is a remote of the device's context (elk_context_add_remote() or a config). The
- * server never blocks: the client's connection waits for the reply, other clients are served
+ * endpoint never blocks: the client's connection waits for the reply, other clients are served
  * meanwhile. The device's faults apply to the forwarded reply as to a local one. When the remote
  * does not answer in time the client gets exception 0x0B, when it cannot be reached or answers
  * garbage 0x0A, when its request queue (16, shared with actions and machines) is full 0x06. The
@@ -708,9 +708,9 @@ ELK_API bool		elk_device_info(const elk_device_t* dev, elk_device_info_t* out);
  * @param fault Fault options; copied. Fields the kind does not use must be 0.
  * @return ELK_OK, or ELK_ERR_INVALID for an invalid kind, a missing required field
  *         (`delay_ms`, `code`), a field outside its range, an option of another kind, a schedule
- *         together with a percent, or a fault that a running server serving the device cannot
+ *         together with a percent, or a fault that a running endpoint serving the device cannot
  *         honour (`disconnect` needs a TCP-like transport, a `checksum` corruption needs a
- *         transport with a checksum). A server created afterwards is not checked. The message is
+ *         transport with a checksum). An endpoint created afterwards is not checked. The message is
  *         in elk_last_error() of the device's context.
  */
 ELK_API elk_result_t	elk_device_set_fault(elk_device_t* dev, elk_fault_kind_t kind,
@@ -726,59 +726,59 @@ ELK_API elk_result_t	elk_device_set_fault(elk_device_t* dev, elk_fault_kind_t ki
 ELK_API elk_result_t	elk_device_clear_fault(elk_device_t* dev, elk_fault_kind_t kind);
 
 /**
- * @brief Sets a server fault: a fault of the server's connections or line, whatever device
- *        answers (see docs/user/library/library-server-faults.md). Call it as elk_set_fault().
+ * @brief Sets an endpoint fault: a fault of the endpoint's connections or line, whatever device
+ *        answers (see docs/user/library/library-endpoint-faults.md). Call it as elk_set_fault().
  *
  * Only four kinds apply: ELK_FAULT_DELAY holds each reply `delay_ms` longer, ELK_FAULT_DROP never
  * writes it, ELK_FAULT_DISCONNECT closes the connection instead (tcp, rtu-tcp and ascii-tcp
- * only) and ELK_FAULT_CORRUPT flips one byte of the frame on the wire. A server fault acts on the
+ * only) and ELK_FAULT_CORRUPT flips one byte of the frame on the wire. An endpoint fault acts on the
  * frame the transport built, after the frame hook, and adds to the faults of the device. It
- * replaces the server fault of that kind, restarts its schedule and applies from the next reply.
- * `percent` and the schedule are as in elk_fault_t; the dice use the server's seed, on a stream
+ * replaces the endpoint fault of that kind, restarts its schedule and applies from the next reply.
+ * `percent` and the schedule are as in elk_fault_t; the dice use the endpoint's seed, on a stream
  * of their own.
  *
- * @param server Server, not closed.
+ * @param endpoint Endpoint, not closed.
  * @param kind ELK_FAULT_DELAY, ELK_FAULT_DROP, ELK_FAULT_DISCONNECT or ELK_FAULT_CORRUPT.
  * @param fault Fault options; copied. `mode` must be ELK_CORRUPT_PDU and `code` 0.
  * @return ELK_OK, or ELK_ERR_INVALID for another kind, a disconnect on a mode without
- *         connections, a field outside its range or of another kind, or a closed server. The
- *         message is in elk_last_error() of the server's context.
+ *         connections, a field outside its range or of another kind, or a closed endpoint. The
+ *         message is in elk_last_error() of the endpoint's context.
  */
-ELK_API elk_result_t	elk_server_set_fault(elk_server_t* server, elk_fault_kind_t kind,
+ELK_API elk_result_t	elk_endpoint_set_fault(elk_endpoint_t* endpoint, elk_fault_kind_t kind,
 						  const elk_fault_t* fault);
 
 /**
- * @brief Removes the server fault of one kind from a server. Call it as elk_clear_fault().
- * @param server Server, not closed.
+ * @brief Removes the endpoint fault of one kind from an endpoint. Call it as elk_clear_fault().
+ * @param endpoint Endpoint, not closed.
  * @param kind Fault kind.
- * @return ELK_OK, or ELK_ERR_INVALID for a closed server, another kind than the four of
- *         elk_server_set_fault(), or when the kind is not set.
+ * @return ELK_OK, or ELK_ERR_INVALID for a closed endpoint, another kind than the four of
+ *         elk_endpoint_set_fault(), or when the kind is not set.
  */
-ELK_API elk_result_t	elk_server_clear_fault(elk_server_t* server, elk_fault_kind_t kind);
+ELK_API elk_result_t	elk_endpoint_clear_fault(elk_endpoint_t* endpoint, elk_fault_kind_t kind);
 
 #ifndef __cplusplus
 /**
- * @brief Sets a fault on a device or on a server: the one way to set a fault.
+ * @brief Sets a fault on a device or on an endpoint: the one way to set a fault.
  *
- * Expands to elk_device_set_fault() for an `elk_device_t*` and to elk_server_set_fault() for an
- * `elk_server_t*`; see those for the options and the result. In C++ elk_set_fault() is an
+ * Expands to elk_device_set_fault() for an `elk_device_t*` and to elk_endpoint_set_fault() for an
+ * `elk_endpoint_t*`; see those for the options and the result. In C++ elk_set_fault() is an
  * overloaded inline function with the same two targets.
  */
 #define elk_set_fault(target, kind, fault) \
 	_Generic((target), \
 		 elk_device_t*: elk_device_set_fault, \
-		 elk_server_t*: elk_server_set_fault)((target), (kind), (fault))
+		 elk_endpoint_t*: elk_endpoint_set_fault)((target), (kind), (fault))
 
 /**
- * @brief Removes the fault of one kind from a device or from a server: the one way to clear a fault.
+ * @brief Removes the fault of one kind from a device or from an endpoint: the one way to clear a fault.
  *
- * Expands to elk_device_clear_fault() for an `elk_device_t*` and to elk_server_clear_fault() for
- * an `elk_server_t*`. In C++ it is an overloaded inline function.
+ * Expands to elk_device_clear_fault() for an `elk_device_t*` and to elk_endpoint_clear_fault() for
+ * an `elk_endpoint_t*`. In C++ it is an overloaded inline function.
  */
 #define elk_clear_fault(target, kind) \
 	_Generic((target), \
 		 elk_device_t*: elk_device_clear_fault, \
-		 elk_server_t*: elk_server_clear_fault)((target), (kind))
+		 elk_endpoint_t*: elk_endpoint_clear_fault)((target), (kind))
 #endif
 
 /**
@@ -952,7 +952,7 @@ struct elk_access_t
 /**
  * @brief Access hook: runs on every Modbus client read or write of a device.
  *
- * It runs on the thread that steps the server and may call the other `elk_device_*` functions
+ * It runs on the thread that steps the endpoint and may call the other `elk_device_*` functions
  * on the same device (for example elk_device_set_value() to refresh a value before a read).
  * The pointers in the access (`values`, `data`) are valid only during the call. Code that handles
  * only tables must check `target == ELK_TARGET_TABLE`, because the other targets also reach a
@@ -992,7 +992,7 @@ typedef uint8_t (*elk_access_fn)(void* user, elk_device_t* dev, const elk_access
  * device. Faults still act on the response.
  *
  * A device has one hook; a new one replaces it. The hook is not part of a config and does not
- * survive elk_destroy(). It runs on the thread that steps the server, so it must not block.
+ * survive elk_destroy(). It runs on the thread that steps the endpoint, so it must not block.
  *
  * @param dev Device.
  * @param fn Hook, or NULL to remove it.
@@ -1036,12 +1036,12 @@ struct elk_fault_target_t
 /**
  * @brief Custom fault handler: runs before a matching request is processed.
  *
- * It runs on the thread that steps the server, with the context lock held, and is called for
+ * It runs on the thread that steps the endpoint, with the context lock held, and is called for
  * EVERY request that matches the fault, whether the trigger fired or not, so a handler can undo
  * what it did when the fault stops firing. It may call the other `elk_device_*` functions on
  * the device (they take the host path, so no hook or point action runs and a write behaves like a
  * host write), so what it changes is what the request then reads. It must not block or step or
- * close the server. elk_device_set_custom_fault() and elk_device_clear_custom_fault()
+ * close the endpoint. elk_device_set_custom_fault() and elk_device_clear_custom_fault()
  * fail with ELK_ERR_INVALID when called from a handler. The request is always served normally
  * afterwards; a failing handler is only logged (at the debug level, when `fired`).
  *
@@ -1151,7 +1151,7 @@ ELK_API bool			elk_device_custom_fault_at(const elk_device_t* dev, uint32_t inde
 /**
  * @brief Post-write hook: runs after a Modbus client write was applied.
  *
- * It runs on the thread that steps the server and may call the other `elk_device_*` functions
+ * It runs on the thread that steps the endpoint and may call the other `elk_device_*` functions
  * on the same device (they take the host path, so they never call the hooks again). The pointers
  * in the access are valid only during the call.
  *
@@ -1203,7 +1203,7 @@ enum { ELK_FUNCTION_REPLY_MAX = 252 };
 /**
  * @brief Callback that answers a user-defined function code (see elk_device_add_function_code()).
  *
- * It runs on the thread that steps the server and may call the other `elk_device_*` functions on
+ * It runs on the thread that steps the endpoint and may call the other `elk_device_*` functions on
  * the same device; it must not block. `data` is valid only during the call.
  *
  * @param user Pointer given to elk_device_add_function_code().
@@ -1373,16 +1373,16 @@ ELK_API elk_result_t	elk_device_write_canopen(elk_device_t* dev, uint8_t node, u
 							    uint8_t subindex, uint16_t offset, uint16_t count,
 							    const uint8_t* data);
 
-/* ---- Server ---- */
+/* ---- Endpoint ---- */
 
-/** @brief Transport of a server, a client or a remote. New modes are appended, so values stay stable. */
+/** @brief Transport of an endpoint, a client or a remote. New modes are appended, so values stay stable. */
 enum elk_mode_t
 {
 	ELK_MODE_TCP,		/**< Modbus TCP (MBAP), optionally TLS */
-	ELK_MODE_RTU_PTY,		/**< RTU on a new PTY; see elk_server_pty_name() */
+	ELK_MODE_RTU_PTY,		/**< RTU on a new PTY; see elk_endpoint_pty_name() */
 	ELK_MODE_RTU_DEVICE,		/**< RTU on the serial device `path` */
 	ELK_MODE_RTU_TCP,		/**< RTU frames over TCP */
-	ELK_MODE_ASCII_PTY,		/**< ASCII on a new PTY; see elk_server_pty_name() */
+	ELK_MODE_ASCII_PTY,		/**< ASCII on a new PTY; see elk_endpoint_pty_name() */
 	ELK_MODE_ASCII_DEVICE,	/**< ASCII on the serial device `path` */
 	ELK_MODE_ASCII_TCP,		/**< ASCII frames over TCP */
 	ELK_MODE_RTU_FD,		/**< RTU on an open byte-stream fd you own */
@@ -1395,7 +1395,7 @@ enum elk_mode_t
 /**
  * @brief Name of a mode, as the config's `(mode NAME)` spells it, e.g. "rtu-tcp".
  *
- * Servers, clients and remotes share the modes and their names; a client or remote takes the
+ * Endpoints, clients and remotes share the modes and their names; a client or remote takes the
  * network modes and ELK_MODE_RTU_DEVICE / ELK_MODE_ASCII_DEVICE for a serial line.
  * @param mode Any value.
  * @return The name, or "" for a value out of range.
@@ -1428,7 +1428,7 @@ enum elk_rs485_t
  * @brief Switches the transmit-enable line of an RS-485 adapter (ELK_RS485_RTS with a callback).
  *
  * It replaces the RTS modem line: elk calls it at open with false and around every
- * transmission. It runs inside the server or client step with the context lock held, so it must
+ * transmission. It runs inside the endpoint or client step with the context lock held, so it must
  * return quickly and must not call elk functions on that context.
  * @param user Pointer given as `set_rts_user`.
  * @param transmit true to enable the transmitter, false to receive. This is the logical state:
@@ -1436,7 +1436,7 @@ enum elk_rs485_t
  */
 typedef void (*elk_rts_fn)(void* user, bool transmit);
 
-/** @brief RS-485 direction control of a serial line: the `rs485` member of the server and client options. */
+/** @brief RS-485 direction control of a serial line: the `rs485` member of the endpoint and client options. */
 struct elk_rs485_options_t
 {
 	elk_rs485_t	mode;			/**< ELK_RS485_OFF (zero) leaves the other fields unused */
@@ -1447,7 +1447,7 @@ struct elk_rs485_options_t
 	void*		set_rts_user;		/**< first argument of `set_rts` */
 };
 
-/** @brief Minimum TLS version of a TLS server. */
+/** @brief Minimum TLS version of a TLS endpoint. */
 enum elk_tls_version_t
 {
 	ELK_TLS_1_2,
@@ -1455,7 +1455,7 @@ enum elk_tls_version_t
 };
 
 /**
- * @brief Server settings. Start from elk_server_options_defaults(); fields a mode does not use
+ * @brief Endpoint settings. Start from elk_endpoint_options_defaults(); fields a mode does not use
  *        are ignored.
  *
  * Fields by mode: TCP uses bind_address, port, idle_timeout_ms and the tls_* fields; RTU_TCP and
@@ -1464,19 +1464,19 @@ enum elk_tls_version_t
  * broadcast_execute); the PTY and DEVICE modes use the serial line fields and RTU timing (`path`
  * for DEVICE); the FD modes use `fd`, a byte stream you already own (a socketpair or PTY master),
  * never closed by the library. All modes use `seed`. The HTTP fields are independent of the mode.
- * A server with an `id` serves the devices that list it (elk_device_add_server()); a server
- * without one serves the devices that list no server, which is every device unless some were
- * assigned. The devices are picked when the server is created. A context holds up to
- * ELK_MAX_SERVERS servers, which elk_step() and elk_run() drive together.
+ * An endpoint with an `id` serves the devices that list it (elk_device_add_endpoint()); an endpoint
+ * without one serves the devices that list no endpoint, which is every device unless some were
+ * assigned. The devices are picked when the endpoint is created. A context holds up to
+ * ELK_MAX_ENDPOINTS endpoints, which elk_step() and elk_run() drive together.
  *
- * `show_registers_ms` is a setting of the context rather than of the server: while any live
- * server has it set, elk_step() (and so elk_run()) shows the points of every device of
+ * `show_registers_ms` is a setting of the context rather than of the endpoint: while any live
+ * endpoint has it set, elk_step() (and so elk_run()) shows the points of every device of
  * the context at the smallest interval asked for. On a terminal that is one table redrawn in
  * place, with the log lines in a pane below it; otherwise (a pipe, a file, or a JSON log
  * format) the full snapshot is printed as text or JSON lines, then only the changes. Read
  * values go to stdout, not through elk_set_log_sink().
  */
-struct elk_server_options_t
+struct elk_endpoint_options_t
 {
 	elk_mode_t	mode;			/**< transport */
 	const char*	bind_address;		/**< TCP-family and UDP modes: an IP address or a host name (resolved at creation, IPv4 first); "0.0.0.0" opts in to remote access */
@@ -1506,7 +1506,7 @@ struct elk_server_options_t
 	bool		http_control;		/**< serve the runtime control API under /api/ (needs the endpoint; no authentication) */
 	bool		http_ui;		/**< serve the web UI on `/` (needs the endpoint; implies http_control) */
 	const char*	http_allowed_hosts;	/**< extra Host names /api/ and the UI accept (loopback and the bind address always pass): up to 8 comma-separated names; NULL = none */
-	const char*	id;			/**< names the server: unique among the live servers of the context, at most 31 bytes; prefixes its log lines; NULL = none */
+	const char*	id;			/**< names the endpoint: unique among the live endpoints of the context, at most 31 bytes; prefixes its log lines; NULL = none */
 	uint32_t	show_registers_ms;	/**< live register view of the context, 10 to 60000 ms; 0 = off (see below) */
 	bool		char_timing;		/**< RTU byte streams: date every character (t1.5 and t3.5 between them) and, off a real serial port, send replies at the line rate; needs `baud` (a device may take it from the tty); supersedes `strict_t15` */
 	elk_rs485_options_t rs485;		/**< DEVICE modes only (other modes reject anything but `mode` ELK_RS485_OFF): RS-485 direction control */
@@ -1519,56 +1519,56 @@ struct elk_server_options_t
  * 10000 ms, client certificates required, TLS 1.2 minimum), fd -1.
  * @return Default options.
  */
-ELK_API elk_server_options_t	elk_server_options_defaults(void);
+ELK_API elk_endpoint_options_t	elk_endpoint_options_defaults(void);
 
 /**
- * @brief Starts a server for the devices assigned to it, which is every device of the context
- *        unless elk_device_add_server() was used.
+ * @brief Starts an endpoint for the devices assigned to it, which is every device of the context
+ *        unless elk_device_add_endpoint() was used.
  *
- * With `options->id` set the server serves the devices that list that id; without it, the
- * devices that list none. Devices added or assigned later are not served by this server.
+ * With `options->id` set the endpoint serves the devices that list that id; without it, the
+ * devices that list none. Devices added or assigned later are not served by this endpoint.
  *
- * @param ctx Context with at least one device for this server.
- * @param options Server settings; strings are copied.
- * @param out Receives the server, or NULL on failure.
+ * @param ctx Context with at least one device for this endpoint.
+ * @param options Endpoint settings; strings are copied.
+ * @param out Receives the endpoint, or NULL on failure.
  * @return ELK_OK, or the reason the options are invalid or the transport cannot start (port in
- *         use, serial device missing, TLS files unreadable, no devices, ELK_MAX_SERVERS
+ *         use, serial device missing, TLS files unreadable, no devices, ELK_MAX_ENDPOINTS
  *         reached): ELK_ERR_INVALID, ELK_ERR_SERIAL, ELK_ERR_LISTEN or ELK_ERR_NOMEM.
  *         The message is in elk_last_error().
  */
-ELK_API elk_result_t	elk_server_create(elk_t* ctx, const elk_server_options_t* options,
-						     elk_server_t** out);
+ELK_API elk_result_t	elk_endpoint_create(elk_t* ctx, const elk_endpoint_options_t* options,
+						     elk_endpoint_t** out);
 
 /**
- * @brief Starts a server with the (server ...) section of the last elk_load_config().
+ * @brief Starts an endpoint with the (server ...) section of the last elk_load_config().
  * @param ctx Context with a loaded config.
- * @param out Receives the server, or NULL on failure.
+ * @param out Receives the endpoint, or NULL on failure.
  * @return ELK_OK, ELK_ERR_INVALID if no config is loaded, ELK_ERR_UNSUPPORTED without
- *         config support, or see elk_server_create(). The message is in elk_last_error().
+ *         config support, or see elk_endpoint_create(). The message is in elk_last_error().
  */
-ELK_API elk_result_t	elk_server_create_from_config(elk_t* ctx, elk_server_t** out);
+ELK_API elk_result_t	elk_endpoint_create_from_config(elk_t* ctx, elk_endpoint_t** out);
 
 /**
  * @brief Returns how many (server ...) sections the last elk_load_config() read.
  * @param ctx Context.
  * @return The count (at least 1 after a successful load: a file without (server ...) has one
- *         default server), or 0 if no config is loaded or the build has no config support.
+ *         default endpoint), or 0 if no config is loaded or the build has no config support.
  */
-ELK_API size_t	elk_config_server_count(const elk_t* ctx);
+ELK_API size_t	elk_config_endpoint_count(const elk_t* ctx);
 
 /**
- * @brief Starts the server number @p index of the last elk_load_config(), serving the devices
+ * @brief Starts the endpoint number @p index of the last elk_load_config(), serving the devices
  *        assigned to it.
  *
- * Index 0 is elk_server_create_from_config().
+ * Index 0 is elk_endpoint_create_from_config().
  * @param ctx Context with a loaded config.
- * @param index Position of the (server ...) section, below elk_config_server_count().
- * @param out Receives the server, or NULL on failure.
- * @return ELK_OK, or see elk_server_create_from_config(); an index out of range fails with
+ * @param index Position of the (server ...) section, below elk_config_endpoint_count().
+ * @param out Receives the endpoint, or NULL on failure.
+ * @return ELK_OK, or see elk_endpoint_create_from_config(); an index out of range fails with
  *         ELK_ERR_INVALID.
  */
-ELK_API elk_result_t	elk_server_create_from_config_at(elk_t* ctx, size_t index,
-								    elk_server_t** out);
+ELK_API elk_result_t	elk_endpoint_create_from_config_at(elk_t* ctx, size_t index,
+								    elk_endpoint_t** out);
 
 /**
  * @brief Returns the (server ...) section of the last elk_load_config() as options.
@@ -1577,60 +1577,60 @@ ELK_API elk_result_t	elk_server_create_from_config_at(elk_t* ctx, size_t index,
  * @return ELK_OK, ELK_ERR_INVALID if no config is loaded, or ELK_ERR_UNSUPPORTED without
  *         config support. The message is in elk_last_error().
  */
-ELK_API elk_result_t	elk_config_server_options(elk_t* ctx, elk_server_options_t* out);
+ELK_API elk_result_t	elk_config_endpoint_options(elk_t* ctx, elk_endpoint_options_t* out);
 
 /**
  * @brief Returns the server section number @p index of the last elk_load_config() as options.
  * @param ctx Context.
- * @param index Position of the section, below elk_config_server_count(); 0 is
- *        elk_config_server_options().
+ * @param index Position of the section, below elk_config_endpoint_count(); 0 is
+ *        elk_config_endpoint_options().
  * @param out Receives the options; strings are borrowed from the context.
  * @return ELK_OK, ELK_ERR_INVALID if no config is loaded or @p index is out of range, or
  *         ELK_ERR_UNSUPPORTED without config support. The message is in elk_last_error().
  */
-ELK_API elk_result_t	elk_config_server_options_at(elk_t* ctx, size_t index,
-								elk_server_options_t* out);
+ELK_API elk_result_t	elk_config_endpoint_options_at(elk_t* ctx, size_t index,
+								elk_endpoint_options_t* out);
 
 /**
- * @brief Reads one server fault of the server section number @p index of the loaded config.
+ * @brief Reads one endpoint fault of the server section number @p index of the loaded config.
  *
- * Server faults are the `(fault ...)` forms of a `(server ...)`; elk_server_create_from_config_at()
- * sets them on the server it creates.
+ * Endpoint faults are the `(fault ...)` forms of a `(server ...)`; elk_endpoint_create_from_config_at()
+ * sets them on the endpoint it creates.
  * @param ctx Context.
- * @param index Position of the section, below elk_config_server_count().
+ * @param index Position of the section, below elk_config_endpoint_count().
  * @param kind ELK_FAULT_DELAY, ELK_FAULT_DROP, ELK_FAULT_DISCONNECT or ELK_FAULT_CORRUPT.
- * @param out Receives the fault (percent, delay_ms or schedule), as elk_server_set_fault() takes it.
- * @return true if that section has a server fault of that kind; false when it has none, no config is
+ * @param out Receives the fault (percent, delay_ms or schedule), as elk_endpoint_set_fault() takes it.
+ * @return true if that section has an endpoint fault of that kind; false when it has none, no config is
  *         loaded, @p index is out of range or the build has no config support.
  */
-ELK_API bool	elk_config_server_fault(elk_t* ctx, size_t index, elk_fault_kind_t kind,
+ELK_API bool	elk_config_endpoint_fault(elk_t* ctx, size_t index, elk_fault_kind_t kind,
 					elk_fault_t* out);
 
 /**
- * @brief Validates options exactly as elk_server_create() would, without starting anything.
+ * @brief Validates options exactly as elk_endpoint_create() would, without starting anything.
  *
  * Checks the device path, fd, serial line, string lengths and TLS files (through a throwaway TLS
  * context), but opens no listener, serial device or PTY, so a port in use still passes.
  *
  * @param ctx Context.
- * @param options Server settings.
- * @return ELK_OK if elk_server_create() would accept the options, else ELK_ERR_INVALID
+ * @param options Endpoint settings.
+ * @return ELK_OK if elk_endpoint_create() would accept the options, else ELK_ERR_INVALID
  *         or ELK_ERR_LISTEN (TLS setup); the message is in elk_last_error().
  */
-ELK_API elk_result_t	elk_server_check(elk_t* ctx, const elk_server_options_t* options);
+ELK_API elk_result_t	elk_endpoint_check(elk_t* ctx, const elk_endpoint_options_t* options);
 
 /**
  * @brief Checks that a server answers: one FC 08 Return Query Data round trip.
  *
  * Frames the request like the mode does and works for the TCP, UDP, RTU-over-TCP/UDP and
- * ASCII-over-TCP/UDP modes. A bind of 0.0.0.0 or :: is reached through loopback. A TLS server
+ * ASCII-over-TCP/UDP modes. A bind of 0.0.0.0 or :: is reached through loopback. A TLS endpoint
  * is only connected to, since the probe has no client certificate. A fault that drops or delays
  * replies on @p unit_id makes the probe fail. It blocks the calling thread, so it cannot probe a
- * server stepped by the same thread: call it from another thread or process. It needs no context
+ * endpoint stepped by the same thread: call it from another thread or process. It needs no context
  * or config, uses blocking sockets with a deadline and does not allocate. It is the client side of
  * `elk --health`.
  *
- * @param options Settings of the server to probe, e.g. from elk_config_server_options().
+ * @param options Settings of the endpoint to probe, e.g. from elk_config_endpoint_options().
  * @param unit_id Unit to ask; not 0 (broadcast is never answered).
  * @param timeout_ms Time to wait for the reply.
  * @return ELK_OK for the echo or a Modbus exception reply; ELK_ERR_INVALID for a serial or
@@ -1639,11 +1639,11 @@ ELK_API elk_result_t	elk_server_check(elk_t* ctx, const elk_server_options_t* op
  *         reply comes in time, ELK_ERR_FRAME for a malformed or unexpected reply. With no
  *         context the message is kept per thread: elk_last_error(NULL).
  */
-ELK_API elk_result_t	elk_probe(const elk_server_options_t* options, uint8_t unit_id,
+ELK_API elk_result_t	elk_probe(const elk_endpoint_options_t* options, uint8_t unit_id,
 					     uint32_t timeout_ms);
 
 /**
- * @brief Milliseconds of a monotonic clock, the one the servers use for timeouts and faults.
+ * @brief Milliseconds of a monotonic clock, the one the endpoints use for timeouts and faults.
  *
  * Only differences are meaningful; it never jumps when the wall clock is changed.
  *
@@ -1652,7 +1652,7 @@ ELK_API elk_result_t	elk_probe(const elk_server_options_t* options, uint8_t unit
 ELK_API uint64_t	elk_now_ms(void);
 
 /**
- * @brief Computes the RTU timing a server would use.
+ * @brief Computes the RTU timing an endpoint would use.
  * @param baud Baud rate; 0 = unknown.
  * @param frame_gap_ms Explicit inter-frame gap; 0 = derive it.
  * @param t35_us Receives the Modbus t3.5 in microseconds (0 when @p baud is 0); may be NULL.
@@ -1692,7 +1692,7 @@ enum elk_direction_t
  * raw. With ELK_FRAMING_AUTO or ELK_DIRECTION_AUTO the output says why it chose; a frame
  * valid in several framings prints each candidate. A damaged frame (bad checksum, wrong length,
  * truncated fields) still prints every field that could be read, then lists the problems in
- * `errors` (and `ok` is false). Values a server would refuse are listed in `warnings`. The offsets
+ * `errors` (and `ok` is false). Values an endpoint would refuse are listed in `warnings`. The offsets
  * in messages count bytes of the frame (of the decoded bytes for ASCII). The text is JSON when
  * @p json is true: compact, one object, no trailing newline; the text format ends each line with a
  * newline. It needs no context, does not allocate and may be called from any thread.
@@ -1713,7 +1713,7 @@ ELK_API elk_result_t	elk_decode_frame(const uint8_t* data, size_t size, elk_fram
 						    elk_direction_t direction, bool json, char* out,
 						    size_t cap, size_t* len);
 
-/** @brief Results of elk_server_step(). */
+/** @brief Results of elk_endpoint_step(). */
 enum
 {
 	ELK_STEP_CONTINUE = 0,	/**< keep stepping */
@@ -1726,12 +1726,12 @@ enum
  *
  * Call it in a loop, interleaved with your own work.
  *
- * @param server Server.
- * @param max_wait_ms Longest time to block: 0 = do not block, -1 = until the server's next
+ * @param endpoint Endpoint.
+ * @param max_wait_ms Longest time to block: 0 = do not block, -1 = until the endpoint's next
  *        deadline (at most 1 s).
  * @return A ELK_STEP_* value.
  */
-ELK_API int		elk_server_step(elk_server_t* server, int max_wait_ms);
+ELK_API int		elk_endpoint_step(elk_endpoint_t* endpoint, int max_wait_ms);
 
 /** @brief Event bits of elk_poll_fd_t.events. */
 enum
@@ -1741,7 +1741,7 @@ enum
 };
 
 /**
- * @brief One descriptor a host event loop must watch for a server, see elk_server_poll_fds().
+ * @brief One descriptor a host event loop must watch for an endpoint, see elk_endpoint_poll_fds().
  *
  * `fd` is a file descriptor on POSIX and a SOCKET on Windows, carried in 64 bits either way.
  */
@@ -1752,79 +1752,79 @@ struct elk_poll_fd_t
 };
 
 /**
- * @brief Tells what to wait on before the next elk_server_step(), so a host event loop (asyncio,
+ * @brief Tells what to wait on before the next elk_endpoint_step(), so a host event loop (asyncio,
  *        libuv, GLib, ...) can wait itself instead of blocking in a step.
  *
- * Fills @p out with the descriptors the server is waiting for now (listeners, client
+ * Fills @p out with the descriptors the endpoint is waiting for now (listeners, client
  * connections, the datagram socket or serial fd, and those of its HTTP endpoint) and
- * @p timeout_ms with the longest the host may wait: the next deadline of the server (idle
+ * @p timeout_ms with the longest the host may wait: the next deadline of the endpoint (idle
  * timeouts, delayed responses, frame timing; at most 1000). When any descriptor is ready or the
- * timeout elapsed, call elk_server_step(server, 0), which then does not block. The set
+ * timeout elapsed, call elk_endpoint_step(endpoint, 0), which then does not block. The set
  * changes with the connections, so ask again before every wait. The timeout is 0 when the
- * server was asked to stop or has finished, so that the next step reports ELK_STEP_DONE.
+ * endpoint was asked to stop or has finished, so that the next step reports ELK_STEP_DONE.
  * The call does no I/O and, like the other calls, holds the context lock.
  *
- * @param server Server.
+ * @param endpoint Endpoint.
  * @param out Receives the descriptors; may be NULL when @p cap is 0.
  * @param cap Entries of @p out.
  * @param count Receives the number of descriptors; when it is above @p cap nothing was copied
- *        and the result is ELK_ERR_INVALID (retry with a larger array; 64 entries always fit one server).
+ *        and the result is ELK_ERR_INVALID (retry with a larger array; 64 entries always fit one endpoint).
  * @param timeout_ms Receives the timeout in milliseconds.
  * @return ELK_OK, or ELK_ERR_INVALID for a NULL argument or too small an array.
  */
-ELK_API elk_result_t	elk_server_poll_fds(elk_server_t* server, elk_poll_fd_t* out,
+ELK_API elk_result_t	elk_endpoint_poll_fds(elk_endpoint_t* endpoint, elk_poll_fd_t* out,
 						       size_t cap, size_t* count, int* timeout_ms);
 
 /**
- * @brief Asks the server to stop; the next step returns ELK_STEP_DONE.
+ * @brief Asks the endpoint to stop; the next step returns ELK_STEP_DONE.
  *
  * Async-signal-safe and lock-free: it only sets a flag, so it may come from any thread or a
  * signal handler. A step that is waiting for I/O notices within one second (at most the
- * @p max_wait_ms of that step, or the next timer of the server, if shorter).
- * @param server Server.
+ * @p max_wait_ms of that step, or the next timer of the endpoint, if shorter).
+ * @param endpoint Endpoint.
  */
-ELK_API void		elk_server_stop(elk_server_t* server);
+ELK_API void		elk_endpoint_stop(elk_endpoint_t* endpoint);
 
 /**
- * @brief Makes SIGINT and SIGTERM (Ctrl-C on a console) stop the server held in *slot, and
+ * @brief Makes SIGINT and SIGTERM (Ctrl-C on a console) stop the endpoint held in *slot, and
  *        ignores SIGPIPE.
  *
- * The handler calls elk_server_stop() on the server stored in *slot, and does nothing while
- * *slot is NULL, so the host may install it before creating the server and store the server
+ * The handler calls elk_endpoint_stop() on the endpoint stored in *slot, and does nothing while
+ * *slot is NULL, so the host may install it before creating the endpoint and store the endpoint
  * afterwards. Process-wide: the library installs no handlers unless this is called, and the
  * slot must stay valid for the life of the process.
- * @param slot Host variable that holds the server to stop.
+ * @param slot Host variable that holds the endpoint to stop.
  */
-ELK_API void		elk_stop_on_signals(elk_server_t* volatile* slot);
+ELK_API void		elk_stop_on_signals(elk_endpoint_t* volatile* slot);
 
 /**
- * @brief Runs one poll iteration of every server of the context with a single wait.
+ * @brief Runs one poll iteration of every endpoint of the context with a single wait.
  *
- * Like elk_server_step(), but one call serves all live servers, so a host (or
- * elk_run()) can drive TCP, UDP, serial and other servers from one thread. A server that
+ * Like elk_endpoint_step(), but one call serves all live endpoints, so a host (or
+ * elk_run()) can drive TCP, UDP, serial and other endpoints from one thread. An endpoint that
  * stopped or whose byte-stream peer went away is skipped from then on. Everything said for
- * elk_server_step() about threads applies to the whole context.
+ * elk_endpoint_step() about threads applies to the whole context.
  *
  * @param ctx Context.
  * @param max_wait_ms Longest time to block: 0 = do not block, -1 = until the nearest deadline of
- *        any server (at most 1 s).
- * @return ELK_STEP_CONTINUE while some server is live, ELK_STEP_DONE once every one has
- *         stopped or finished (also with no server), ELK_STEP_ERROR if a wait failed.
+ *        any endpoint (at most 1 s).
+ * @return ELK_STEP_CONTINUE while some endpoint is live, ELK_STEP_DONE once every one has
+ *         stopped or finished (also with no endpoint), ELK_STEP_ERROR if a wait failed.
  */
 ELK_API int		elk_step(elk_t* ctx, int max_wait_ms);
 
 /**
- * @brief elk_server_poll_fds() for the whole context: the descriptors of every live server and
+ * @brief elk_endpoint_poll_fds() for the whole context: the descriptors of every live endpoint and
  *        the nearest deadline, to be followed by elk_step(ctx, 0).
  *
- * The timeout also honours the register view of the context (see elk_server_options_t), which
- * elk_step() draws; it is 0 when no live server is left, so that the next elk_step()
+ * The timeout also honours the register view of the context (see elk_endpoint_options_t), which
+ * elk_step() draws; it is 0 when no live endpoint is left, so that the next elk_step()
  * returns ELK_STEP_DONE. The descriptors of one context never exceed 512.
  *
  * @param ctx Context.
  * @param out Receives the descriptors; may be NULL when @p cap is 0.
  * @param cap Entries of @p out.
- * @param count Receives the number of descriptors (see elk_server_poll_fds()).
+ * @param count Receives the number of descriptors (see elk_endpoint_poll_fds()).
  * @param timeout_ms Receives the timeout in milliseconds.
  * @return ELK_OK, or ELK_ERR_INVALID for a NULL argument or too small an array.
  */
@@ -1832,20 +1832,20 @@ ELK_API elk_result_t	elk_poll_fds(elk_t* ctx, elk_poll_fd_t* out, size_t cap,
 						size_t* count, int* timeout_ms);
 
 /**
- * @brief Steps the whole context until every server stopped or finished, then closes the
+ * @brief Steps the whole context until every endpoint stopped or finished, then closes the
  *        transports.
  *
- * Still call elk_server_close() or elk_destroy() afterwards.
+ * Still call elk_endpoint_close() or elk_destroy() afterwards.
  * @param ctx Context.
  * @return 0 after a clean stop, 1 on a poll error.
  */
 ELK_API int		elk_run(elk_t* ctx);
 
 /**
- * @brief Asks every server of the context to stop; the next elk_step() returns
+ * @brief Asks every endpoint of the context to stop; the next elk_step() returns
  *        ELK_STEP_DONE.
  *
- * Async-signal-safe, like elk_server_stop().
+ * Async-signal-safe, like elk_endpoint_stop().
  * @param ctx Context.
  */
 ELK_API void		elk_stop(elk_t* ctx);
@@ -1863,63 +1863,63 @@ ELK_API void		elk_stop_context_on_signals(elk_t* volatile* slot);
 /**
  * @brief Steps until stopped or the byte-stream peer goes away, then closes the transport.
  *
- * Still call elk_server_close() afterwards to release the handle.
- * @param server Server.
+ * Still call elk_endpoint_close() afterwards to release the handle.
+ * @param endpoint Endpoint.
  * @return 0 after a clean stop, 1 on a poll error.
  */
-ELK_API int		elk_server_run(elk_server_t* server);
+ELK_API int		elk_endpoint_run(elk_endpoint_t* endpoint);
 
 /**
  * @brief Closes the transport and releases the handle.
  *
  * Client connections are dropped; fds you passed in are left open. The slot is reused by the next
- * elk_server_create().
- * @param server Server; NULL is ignored.
+ * elk_endpoint_create().
+ * @param endpoint Endpoint; NULL is ignored.
  */
-ELK_API void		elk_server_close(elk_server_t* server);
+ELK_API void		elk_endpoint_close(elk_endpoint_t* endpoint);
 
 /**
- * @brief Renders the server's metrics in the Prometheus text format.
+ * @brief Renders the endpoint's metrics in the Prometheus text format.
  *
  * The same text the HTTP endpoint serves on /metrics, for a host that exports metrics itself.
- * Counters start at zero when the server is created.
+ * Counters start at zero when the endpoint is created.
  *
- * @param server Server.
+ * @param endpoint Endpoint.
  * @param out Buffer for the text.
  * @param size Size of @p out; 32 KiB is enough for 16 devices.
- * @return Length of the NUL-terminated text, or 0 if @p size is too small or @p server is NULL.
+ * @return Length of the NUL-terminated text, or 0 if @p size is too small or @p endpoint is NULL.
  */
-ELK_API size_t	elk_server_metrics(const elk_server_t* server, char* out, size_t size);
+ELK_API size_t	elk_endpoint_metrics(const elk_endpoint_t* endpoint, char* out, size_t size);
 
 /**
- * @brief Returns the running servers of a context, in creation order.
+ * @brief Returns the running endpoints of a context, in creation order.
  *
- * Lets a host list what runs, including servers built by code it did not write (a config, a
+ * Lets a host list what runs, including endpoints built by code it did not write (a config, a
  * plugin, the browser playground).
  *
  * @param ctx Context.
  * @param index Position, from 0.
- * @return The server, or NULL past the last one.
+ * @return The endpoint, or NULL past the last one.
  */
-ELK_API elk_server_t*	elk_server_at(elk_t* ctx, size_t index);
+ELK_API elk_endpoint_t*	elk_endpoint_at(elk_t* ctx, size_t index);
 
 /**
- * @brief Returns the options a server was created with.
+ * @brief Returns the options an endpoint was created with.
  *
- * Strings are borrowed from the server and live until elk_server_close(); `fd` is -1.
+ * Strings are borrowed from the endpoint and live until elk_endpoint_close(); `fd` is -1.
  *
- * @param server Server.
+ * @param endpoint Endpoint.
  * @param out Receives the options.
  * @return ELK_OK, or ELK_ERR_INVALID for a NULL argument.
  */
-ELK_API elk_result_t	elk_server_options(const elk_server_t* server, elk_server_options_t* out);
+ELK_API elk_result_t	elk_endpoint_options(const elk_endpoint_t* endpoint, elk_endpoint_options_t* out);
 
 /**
- * @brief Returns the PTY slave path of a *_PTY mode server.
- * @param server Server.
- * @return The path, borrowed from the server, or NULL in other modes.
+ * @brief Returns the PTY slave path of a *_PTY mode endpoint.
+ * @param endpoint Endpoint.
+ * @return The path, borrowed from the endpoint, or NULL in other modes.
  */
-ELK_API const char*	elk_server_pty_name(const elk_server_t* server);
+ELK_API const char*	elk_endpoint_pty_name(const elk_endpoint_t* endpoint);
 
 /** @brief Which way a frame seen by a frame hook was going. */
 enum elk_frame_direction_t
@@ -1939,7 +1939,7 @@ enum elk_frame_direction_t
 struct elk_frame_t
 {
 	elk_frame_direction_t direction;	/**< received or sent */
-	elk_mode_t	mode;		/**< transport of the server */
+	elk_mode_t	mode;		/**< transport of the endpoint */
 	const char*	peer;		/**< client text as in the request log line ("ip:port"); "" on a serial byte stream; valid only during the call */
 	uint8_t*	data;		/**< frame bytes; rewrite in place */
 	size_t		len;		/**< bytes in `data` */
@@ -1947,22 +1947,22 @@ struct elk_frame_t
 };
 
 /**
- * @brief Frame hook: sees every transport frame a server receives or sends and may rewrite or drop it.
+ * @brief Frame hook: sees every transport frame an endpoint receives or sends and may rewrite or drop it.
  *
- * It runs on the thread that steps the server, may call the `elk_device_*` functions, must not
- * close or step the server, and must not block. The frame and `peer` are valid only during the call.
+ * It runs on the thread that steps the endpoint, may call the `elk_device_*` functions, must not
+ * close or step the endpoint, and must not block. The frame and `peer` are valid only during the call.
  *
- * @param user Pointer given to elk_server_set_frame_hook().
- * @param server Server that handled the frame.
+ * @param user Pointer given to elk_endpoint_set_frame_hook().
+ * @param endpoint Endpoint that handled the frame.
  * @param frame The frame; rewrite `data` in place (up to `capacity` bytes).
  * @return The new frame length: @p frame->len to pass it on (rewritten or not), another length up
  *         to `capacity` for a rewritten frame of that size, or 0 to drop the frame. A length above
  *         `capacity` drops the frame and logs a warning.
  */
-typedef size_t (*elk_frame_fn)(void* user, elk_server_t* server, elk_frame_t* frame);
+typedef size_t (*elk_frame_fn)(void* user, elk_endpoint_t* endpoint, elk_frame_t* frame);
 
 /**
- * @brief Installs (or, with @p fn NULL, removes) the frame hook of a server.
+ * @brief Installs (or, with @p fn NULL, removes) the frame hook of an endpoint.
  *
  * pymodbus offers `trace_packet`; this shows each frame the transport receives and sends, so a host
  * can log traffic, rewrite a request or answer (a changed address, a corrupted checksum) or drop it.
@@ -1986,27 +1986,27 @@ typedef size_t (*elk_frame_fn)(void* user, elk_server_t* server, elk_frame_t* fr
  * sent, the TCP connection stays open, and the metrics already recorded for the request are unchanged.
  *
  * The frame holds at most `capacity` bytes (the transport buffer: 260 for MBAP, 256 for RTU, 513 for
- * ASCII), so a rewrite may lengthen it up to that. HTTP endpoint traffic is not shown. A server has
- * one hook; a new one replaces it. The hook is not part of a config and is forgotten when the server
+ * ASCII), so a rewrite may lengthen it up to that. HTTP endpoint traffic is not shown. An endpoint has
+ * one hook; a new one replaces it. The hook is not part of a config and is forgotten when the endpoint
  * is closed.
  *
- * @param server Server.
+ * @param endpoint Endpoint.
  * @param fn Hook, or NULL to remove it.
  * @param user Passed back to @p fn.
- * @return ELK_OK, or ELK_ERR_INVALID if @p server is NULL or already closed. The message
- *         is in elk_last_error() of the server's context.
+ * @return ELK_OK, or ELK_ERR_INVALID if @p endpoint is NULL or already closed. The message
+ *         is in elk_last_error() of the endpoint's context.
  */
-ELK_API elk_result_t	elk_server_set_frame_hook(elk_server_t* server, elk_frame_fn fn, void* user);
+ELK_API elk_result_t	elk_endpoint_set_frame_hook(elk_endpoint_t* endpoint, elk_frame_fn fn, void* user);
 
 /** @brief Why a client connection closed, as seen by a connection hook. */
 enum elk_close_reason_t
 {
 	ELK_CLOSE_NONE,		/**< not a close event: the connection opened */
 	ELK_CLOSE_PEER,		/**< the client closed it (end of stream or hang-up) */
-	ELK_CLOSE_IDLE_TIMEOUT,	/**< no traffic for the server's idle timeout */
+	ELK_CLOSE_IDLE_TIMEOUT,	/**< no traffic for the endpoint's idle timeout */
 	ELK_CLOSE_DISCONNECT_FAULT,	/**< a disconnect fault fired */
 	ELK_CLOSE_TLS,		/**< TLS setup failed, or the handshake failed or timed out */
-	ELK_CLOSE_SERVER_STOP,	/**< the server was closed while the client was connected */
+	ELK_CLOSE_ENDPOINT_STOP,	/**< the endpoint was closed while the client was connected */
 	ELK_CLOSE_ERROR,		/**< socket error, or a protocol violation (bad MBAP header, full receive buffer) */
 };
 
@@ -2018,48 +2018,48 @@ enum elk_close_reason_t
 struct elk_connection_t
 {
 	bool		connected;	/**< true when the connection opened, false when it closed */
-	uint64_t	id;		/**< per-server id, the same in the open and the close event, never reused by the server */
-	elk_mode_t	mode;		/**< transport of the server */
+	uint64_t	id;		/**< per-server id, the same in the open and the close event, never reused by the endpoint */
+	elk_mode_t	mode;		/**< transport of the endpoint */
 	const char*	peer;		/**< client text as in the log lines ("ip:port"); valid only during the call */
 	elk_close_reason_t reason;	/**< why it closed; ELK_CLOSE_NONE for an open event */
 };
 
 /**
- * @brief Connection hook: told when a client connects to or leaves a server.
+ * @brief Connection hook: told when a client connects to or leaves an endpoint.
  *
- * It runs on the thread that steps (or closes) the server with the context lock held, may call
- * `elk_*` functions, must not block, and must not close or step the server. The event and `peer`
+ * It runs on the thread that steps (or closes) the endpoint with the context lock held, may call
+ * `elk_*` functions, must not block, and must not close or step the endpoint. The event and `peer`
  * are valid only during the call.
  *
- * @param user Pointer given to elk_server_set_connection_hook().
- * @param server Server the client belongs to.
+ * @param user Pointer given to elk_endpoint_set_connection_hook().
+ * @param endpoint Endpoint the client belongs to.
  * @param event The event.
  */
-typedef void (*elk_connection_fn)(void* user, elk_server_t* server, const elk_connection_t* event);
+typedef void (*elk_connection_fn)(void* user, elk_endpoint_t* endpoint, const elk_connection_t* event);
 
 /**
- * @brief Installs (or, with @p fn NULL, removes) the connection hook of a server.
+ * @brief Installs (or, with @p fn NULL, removes) the connection hook of an endpoint.
  *
  * The counterpart of the frame hook, like pymodbus `trace_connect`. It is called for the connection
  * oriented transports ELK_MODE_TCP (also with TLS), ELK_MODE_RTU_TCP and ELK_MODE_ASCII_TCP;
  * on the others (UDP, serial, PTY, fd) there are no connections, so installing it succeeds and it
  * never fires.
  *
- * An open event is sent when the server accepts the socket, before any data or TLS handshake. A client
+ * An open event is sent when the endpoint accepts the socket, before any data or TLS handshake. A client
  * refused for lack of slots is never accepted and is not reported. A close event follows exactly once
  * for every connection announced, with the reason: a TLS handshake failure or timeout closes with
- * ELK_CLOSE_TLS (after the open event), and closing the server (elk_server_close(),
+ * ELK_CLOSE_TLS (after the open event), and closing the endpoint (elk_endpoint_close(),
  * elk_destroy(), the end of elk_run()) reports every still connected client with
- * ELK_CLOSE_SERVER_STOP. Connections open when the hook is installed are not announced and
- * produce no close event; a hook removed before a close misses it. A server has one hook; a new one
- * replaces it, and it is forgotten when the server is closed.
+ * ELK_CLOSE_ENDPOINT_STOP. Connections open when the hook is installed are not announced and
+ * produce no close event; a hook removed before a close misses it. An endpoint has one hook; a new one
+ * replaces it, and it is forgotten when the endpoint is closed.
  *
- * @param server Server.
+ * @param endpoint Endpoint.
  * @param fn Hook, or NULL to remove it.
  * @param user Passed back to @p fn.
- * @return ELK_OK, or ELK_ERR_INVALID if @p server is NULL or already closed.
+ * @return ELK_OK, or ELK_ERR_INVALID if @p endpoint is NULL or already closed.
  */
-ELK_API elk_result_t	elk_server_set_connection_hook(elk_server_t* server, elk_connection_fn fn, void* user);
+ELK_API elk_result_t	elk_endpoint_set_connection_hook(elk_endpoint_t* endpoint, elk_connection_fn fn, void* user);
 
 /* ---- Remotes ---- */
 
@@ -2092,10 +2092,10 @@ struct elk_remote_info_t
  * `remote-ok?` and `remote-age-ms`; a program queues the same requests with elk_remote_write()
  * and elk_remote_read() (from a hook too) and reads the state with elk_remote_info(). Requests are
  * queued (16 per remote), sent one at a time and completed on later steps of the context's wait
- * loop: nothing ever blocks a server. The client connects lazily and reconnects after a failure.
+ * loop: nothing ever blocks an endpoint. The client connects lazily and reconnects after a failure.
  *
  * The options are those of elk_client_open() (TLS and serial lines included); network modes
- * need an IP literal as host, since a name would be resolved while the servers wait. A remote
+ * need an IP literal as host, since a name would be resolved while the endpoints wait. A remote
  * cannot be removed; it lives until elk_destroy().
  *
  * @param ctx Context.
@@ -2288,8 +2288,8 @@ ELK_API elk_client_options_t	elk_client_options_defaults(void);
 /**
  * @brief Creates a Modbus client (master) for one endpoint.
  *
- * A client is independent of every elk_t and server: it only talks to an endpoint over the
- * wire, so it may live in the same process as the server it queries, on another thread. It owns
+ * A client is independent of every elk_t and endpoint: it only talks to an endpoint over the
+ * wire, so it may live in the same process as the endpoint it queries, on another thread. It owns
  * its memory (released by elk_client_close()) and connects lazily on the first call, and again
  * on the first call after a connection error. A client may be used from any thread, but only one
  * thread at a time; use one client per thread to talk in parallel. A host name is resolved at
@@ -2297,7 +2297,7 @@ ELK_API elk_client_options_t	elk_client_options_defaults(void);
  *
  * @param options Settings; strings are copied. Start from elk_client_options_defaults().
  * @param out Receives the client, or NULL on failure.
- * @return ELK_OK, ELK_ERR_INVALID for invalid options (unknown or server-only mode, a host
+ * @return ELK_OK, ELK_ERR_INVALID for invalid options (unknown or endpoint-only mode, a host
  *         that is not an IP address, no port, a bad serial line), ELK_ERR_UNSUPPORTED for TLS or
  *         serial lines on a platform without them, or ELK_ERR_NOMEM. With no client yet to own
  *         the message it is kept per thread, like the one of elk_probe():
@@ -2326,8 +2326,8 @@ ELK_API const char*	elk_client_last_error(const elk_client_t* client);
 /**
  * @brief Exception code of the most recent ELK_ERR_EXCEPTION on a client.
  *
- * 1 illegal function, 2 illegal data address, 3 illegal data value, 4 server failure, 11 gateway
- * target failed to respond; the server may use others.
+ * 1 illegal function, 2 illegal data address, 3 illegal data value, 4 endpoint failure, 11 gateway
+ * target failed to respond; the endpoint may use others.
  *
  * @param client Client.
  * @return The code, 0 if no call was answered with an exception yet.
@@ -2371,13 +2371,13 @@ struct elk_request_t
  * ELK_ERR_EXCEPTION, with elk_client_last_exception() holding the code. In the RTU and ASCII
  * modes unit 0 is the broadcast address: the request is sent, nothing is awaited and reply_len is 0.
  *
- * Every call that takes a @p unit uses it as the server's unit id: 1-255 in the MBAP modes and
+ * Every call that takes a @p unit uses it as the endpoint's unit id: 1-255 in the MBAP modes and
  * 1-247 in the RTU and ASCII modes (0 broadcasts there, and only writes make sense).
  *
  * @param client Client.
  * @param request Inputs and reply buffer, see elk_request_t; reply_len is written.
  * @return ELK_OK; ELK_ERR_INVALID for a NULL client or request or an out-of-range value;
- *         ELK_ERR_IO (connect, send or receive failed, or the server closed the connection:
+ *         ELK_ERR_IO (connect, send or receive failed, or the endpoint closed the connection:
  *         the next call reconnects); ELK_ERR_TIMEOUT; ELK_ERR_EXCEPTION; ELK_ERR_FRAME
  *         (malformed reply, wrong function code, or a reply longer than reply_cap). The
  *         message is in elk_client_last_error().
@@ -2512,7 +2512,7 @@ ELK_API elk_result_t	elk_client_read_write_registers(elk_client_t* client, uint8
 
 /**
  * @brief Reads device identification objects (function code 43, MEI type 14), following up a
- *        reply that says more objects follow until the server has sent them all.
+ *        reply that says more objects follow until the endpoint has sent them all.
  *
  * @param client Client.
  * @param unit Unit id.
@@ -2522,7 +2522,7 @@ ELK_API elk_result_t	elk_client_read_write_registers(elk_client_t* client, uint8
  * @param out Receives the objects as [id][length][value bytes] triples, all replies joined.
  * @param cap Size of @p out.
  * @param out_len Receives the bytes written to @p out.
- * @param conformity Receives the conformity level of the server (0x81-0x83, 0x01-0x03 for
+ * @param conformity Receives the conformity level of the endpoint (0x81-0x83, 0x01-0x03 for
  *        individual access); NULL to ignore.
  * @return ELK_OK or an error as for elk_client_request(); ELK_ERR_FRAME for a reply that
  *         does not match the request or the objects that do not fit @p cap.
@@ -2546,8 +2546,8 @@ ELK_API elk_result_t	elk_client_read_exception_status(elk_client_t* client, uint
 /**
  * @brief Sends a diagnostics request (function code 08) and returns the reply data.
  *
- * The server must echo the sub-function. Sub-function 0x0000 (Return Query Data) echoes @p data
- * (a multiple of 2 bytes for a elk server); the others take and return 2 bytes.
+ * The endpoint must echo the sub-function. Sub-function 0x0000 (Return Query Data) echoes @p data
+ * (a multiple of 2 bytes for a elk endpoint); the others take and return 2 bytes.
  *
  * @param client Client.
  * @param unit Unit id.
@@ -2791,11 +2791,11 @@ elk_set_fault(elk_device_t* dev, elk_fault_kind_t kind, const elk_fault_t* fault
 	return elk_device_set_fault(dev, kind, fault);
 }
 
-/** @brief Sets a fault on a server (C++ overload of the elk_set_fault() macro of C). */
+/** @brief Sets a fault on an endpoint (C++ overload of the elk_set_fault() macro of C). */
 static inline elk_result_t
-elk_set_fault(elk_server_t* server, elk_fault_kind_t kind, const elk_fault_t* fault)
+elk_set_fault(elk_endpoint_t* endpoint, elk_fault_kind_t kind, const elk_fault_t* fault)
 {
-	return elk_server_set_fault(server, kind, fault);
+	return elk_endpoint_set_fault(endpoint, kind, fault);
 }
 
 /** @brief Removes a fault from a device (C++ overload of the elk_clear_fault() macro of C). */
@@ -2805,11 +2805,11 @@ elk_clear_fault(elk_device_t* dev, elk_fault_kind_t kind)
 	return elk_device_clear_fault(dev, kind);
 }
 
-/** @brief Removes a fault from a server (C++ overload of the elk_clear_fault() macro of C). */
+/** @brief Removes a fault from an endpoint (C++ overload of the elk_clear_fault() macro of C). */
 static inline elk_result_t
-elk_clear_fault(elk_server_t* server, elk_fault_kind_t kind)
+elk_clear_fault(elk_endpoint_t* endpoint, elk_fault_kind_t kind)
 {
-	return elk_server_clear_fault(server, kind);
+	return elk_endpoint_clear_fault(endpoint, kind);
 }
 #endif
 

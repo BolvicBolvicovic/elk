@@ -123,16 +123,16 @@ static int status(void* user, elk_device_t* dev, uint8_t unit_id, uint8_t code, 
 	return 0;
 }
 
-static void* serve(void* server) { elk_server_run(server); return NULL; }
+static void* serve(void* server) { elk_endpoint_run(server); return NULL; }
 
 int main(void)
 {
 	elk_t* ctx = NULL;
 	elk_device_t* dev = NULL;
-	elk_server_t* server = NULL;
+	elk_endpoint_t* server = NULL;
 	elk_client_t* client = NULL;
 	elk_point_t point = { .space = ELK_HOLDING, .address = 0, .type = ELK_TYPE_U16, .value = 1234 };
-	elk_server_options_t so = elk_server_options_defaults();
+	elk_endpoint_options_t so = elk_endpoint_options_defaults();
 	elk_client_options_t co = elk_client_options_defaults();
 	uint8_t ask[] = { 0x01 }, reply[252];
 	elk_request_t request = { .unit = 1, .function_code = 0x41, .data = ask, .data_len = sizeof(ask),
@@ -144,7 +144,7 @@ int main(void)
 	elk_device_add_point(dev, &point);
 	elk_device_add_function_code(dev, 0x41, status, NULL);
 	so.port = co.port = 1502;                       /* the file asks the kernel for a free port */
-	elk_server_create(ctx, &so, &server);
+	elk_endpoint_create(ctx, &so, &server);
 	pthread_create(&thread, NULL, serve, server);   /* the server has its own thread ... */
 
 	elk_client_open(&co, &client);               /* ... the client only knows host and port */
@@ -152,9 +152,9 @@ int main(void)
 		printf("0x41 -> %d\n", (reply[0] << 8) | reply[1]);   /* 1234 */
 
 	elk_client_close(client);
-	elk_server_stop(server);                     /* lock-free: any thread or a signal handler */
+	elk_endpoint_stop(server);                     /* lock-free: any thread or a signal handler */
 	pthread_join(thread, NULL);
-	elk_server_close(server);
+	elk_endpoint_close(server);
 	elk_destroy(ctx);
 	return 0;
 }

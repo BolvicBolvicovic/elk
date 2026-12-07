@@ -1,5 +1,5 @@
 /* The stepwise client (client_begin/client_step/client_wait_entry): it advances a request without
- * ever blocking. The server runs in this thread, stepped between the client's steps. */
+ * ever blocking. The endpoint runs in this thread, stepped between the client's steps. */
 #include "vtest.h"
 #include "tests/tests_utils/test_case.h"
 #include "client/client.h"
@@ -19,7 +19,7 @@ typedef struct fx_t fx_t;
 struct fx_t
 {
 	elk_t*		ctx;
-	elk_server_t*	server;
+	elk_endpoint_t*	endpoint;
 	client_t*		client;
 	u16			port;
 };
@@ -28,7 +28,7 @@ static bool
 fx_start(fx_t* fx, elk_mode_t mode)
 {
 	elk_device_t*	dev;
-	elk_server_options_t	o = elk_server_options_defaults();
+	elk_endpoint_options_t	o = elk_endpoint_options_defaults();
 
 	fx->port = ts_free_port();
 	elk_create(&fx->ctx);
@@ -41,8 +41,8 @@ fx_start(fx_t* fx, elk_mode_t mode)
 		return false;
 	o.mode = mode;
 	o.port = fx->port;
-	elk_server_create(fx->ctx, &o, &fx->server);
-	return fx->server != NULL;
+	elk_endpoint_create(fx->ctx, &o, &fx->endpoint);
+	return fx->endpoint != NULL;
 }
 
 /* Releases whatever the fixture holds; safe on a half-started fixture. */
@@ -53,8 +53,8 @@ fx_stop(void* arg)
 
 	if (fx->client)
 		client_free(fx->client);
-	if (fx->server)
-		elk_server_close(fx->server);
+	if (fx->endpoint)
+		elk_endpoint_close(fx->endpoint);
 	if (fx->ctx)
 		elk_destroy(fx->ctx);
 	memset(fx, 0, sizeof(*fx));
@@ -75,7 +75,7 @@ client_open(fx_t* fx, elk_mode_t mode, u16 port, u32 timeout_ms, u32 retries)
 	return fx->client;
 }
 
-/* Steps the request to its end, stepping the server (when there is one) in between; *steps counts
+/* Steps the request to its end, stepping the endpoint (when there is one) in between; *steps counts
  * the calls that returned ELK_PENDING. Never waits inside client_step(). */
 static elk_result_t
 drive(client_t* c, fx_t* fx, u8* reply, u32* reply_len, u32* steps)
@@ -93,7 +93,7 @@ drive(client_t* c, fx_t* fx, u8* reply, u32* reply_len, u32* steps)
 		ASSERT_EQ(client_busy(c));
 		ASSERT_EQ(client_wait_entry(c, &e, &until));
 		if (fx)
-			(void)elk_server_step(fx->server, 1);
+			(void)elk_endpoint_step(fx->endpoint, 1);
 		else
 			(void)os_wait(&e, 1, 1);
 	}
@@ -104,7 +104,7 @@ static const u8 read_holding_0_2[] = { 0x03, 0x00, 0x00, 0x00, 0x02 };
 
 TEST(StepReadAcrossFramings)
 {
-	/* Client and server share the mode: the same value names the framing on both ends. */
+	/* Client and endpoint share the mode: the same value names the framing on both ends. */
 	static const elk_mode_t cases[] = {
 		ELK_MODE_TCP, ELK_MODE_RTU_TCP, ELK_MODE_ASCII_TCP,
 		ELK_MODE_UDP, ELK_MODE_RTU_UDP, ELK_MODE_ASCII_UDP,
@@ -191,7 +191,7 @@ TEST(StepTimesOutAndRetries)
 	u64		start;
 	fx_t		fixture = { 0 };
 
-	/* A server that is never stepped accepts nothing and answers nothing. */
+	/* An endpoint that is never stepped accepts nothing and answers nothing. */
 	DEFER(fx_stop, &fixture);
 	ASSERT_EQ(fx_start(&fixture, ELK_MODE_UDP));
 	c = client_open(&fixture, ELK_MODE_UDP, fixture.port, 100, 1);

@@ -20,13 +20,13 @@
                   (s7 reads text)
 ```
 
-0. `main` turns each loaded `(server ...)` into a `server_options_t` (`server_config`), creates one
-   `elk_server_t` per section and runs them all with `elk_run` (one `os_wait` over the fds of every
-   live server, `elk_step`); each `server` picks the transport below; a host can build the options
-   itself and skip `config`. A server `id` (`(id "NAME")`) names a server; a device lists its servers
-   with `(servers ...)` (`device_t.servers`, `device_serves()`), and a server serves only those devices.
-   Unit ids are unique per server, which the config loader, `elk_device_add_server` and
-   `elk_server_create` check.
+0. `main` turns each loaded `(server ...)` into a `endpoint_options_t` (`endpoint_config`), creates one
+   `elk_endpoint_t` per section and runs them all with `elk_run` (one `os_wait` over the fds of every
+   live endpoint, `elk_step`); each `(server ...)` picks the transport below; a host can build the options
+   itself and skip `config`. An endpoint `id` (`(id "NAME")`) names an endpoint; a device lists its endpoints
+   with `(servers ...)` (`device_t.endpoints`, `device_serves()`), and an endpoint serves only those devices.
+   Unit ids are unique per endpoint, which the config loader, `elk_device_add_endpoint` and
+   `elk_endpoint_create` check.
 1. At start-up, `config` reads the Scheme file with s7, **without evaluating it**, and builds
    `device_t` objects (data tables plus a list of points).
 2. `proto/tcp_server` (Modbus TCP MBAP, optionally TLS-wrapped via `net/net_tls`), `proto/rtu_server` (RTU CRC-framed byte stream),
@@ -70,7 +70,7 @@ src/            the program, one folder per module (headers next to their .c fil
   view/         the live register view (terminal table or lines) behind show_registers_ms
   decode/       the frame decoder (captured MBAP/RTU/ASCII frames as text or JSON)
   api/          the public C API implementation (top layer)
-  server/       transport-independent server facade and the config adapter
+  endpoint/     transport-independent endpoint facade and the config adapter
   util/         arena implementation, clock, random numbers, logging, result names, transport modes
 profiles/       ready-made device profiles
 tests/          unit tests and integration tests (vtest); tests/fuzz/ has the libFuzzer harnesses (make fuzz-run)
@@ -91,29 +91,29 @@ vlib/           git submodule: the vlib toolchain (arena allocator, test framewo
 | `src/proto` | `tcp_server`, `rtu_server`, `ascii_server`, `rtu_tcp_server`, `ascii_tcp_server`, `udp_server`, `rtu_udp_server`, `ascii_udp_server`, `rtu_framer`, `proto_common`, `proto_control`, `proto_obs` | the Modbus protocol adapters (one framing each, on a medium of `src/net`): MBAP, RTU and ASCII framing, shared RTU rx/framing, delayed replies (`pending_response_t`), PDU dispatch with fault decision and observability, gateway forward slots and MBAP replies (`proto_common`), the runtime control API behind `/api/` (`proto_control`), the Modbus counters and request log (`proto_obs`) |
 | `src/webui` | `webui`, `index.html`, `style.css`, `logo.html`, `js/*.js` | the web page served on `/` of the HTTP endpoint (a vanilla-JS client of `/api/`): the markup in `index.html`, the stylesheet and one file per JavaScript module, merged and minified by `tools/webui_bundle.sh` and turned into a C array by a Makefile rule (`sh`, `awk` and `od`, no other tools) in the gitignored `page_data.h` (see [Web UI sources](webui.md)); knows nothing of the other modules |
 | `src/config` | `form`, `config_device`, `config_machine`, `config_fault`, `config` | s7 reading, option checking, error messages |
-| `src/server` | `server` (with the transport enum `elk_mode_t` and the limits and option defaults), `server_config` | transport-independent facade: `server_options_t`/`server_t` (`init/step/stop/close/serve/run`), PTY/serial open and baud auto-detect, TLS validation (`server_check_tls`); `server_config` is the only file that reads `config_t` |
+| `src/endpoint` | `endpoint` (with the transport enum `elk_mode_t` and the limits and option defaults), `endpoint_config` | transport-independent facade: `endpoint_options_t`/`endpoint_t` (`init/step/stop/close/serve/run`), PTY/serial open and baud auto-detect, TLS validation (`endpoint_check_tls`); `endpoint_config` is the only file that reads `config_t` |
 | `src/view` | `view` | the live register view of a context (`show_registers_ms`): a terminal table redrawn in place (ANSI sequences, size from `os_console_terminal`, log lines kept in a pane below it through a log sink) or snapshot-then-changes text/JSON lines; renders into a buffer so tests can use a fake terminal size; knows only `device`, `util` and `os` |
 | `src/decode` | `decode` | the frame decoder behind `elk --decode`, `elk_decode_frame()` and Python `decode_frame()`: writes the ADU (MBAP, RTU, ASCII) and PDU fields of every supported function code as text or JSON into a caller buffer, with no allocation and no context. One walk feeds a small writer for both formats; framing is detected from the bytes (protocol id and length, CRC, `:` and LRC), the direction by decoding the PDU both ways with the output muted and comparing the structural problems and the refused values each reading finds; knows only the `modbus` codecs, `util` and `os` |
 | `src/client` | `client` | the Modbus client (master): one request/reply exchange, stepwise (`client_begin`/`client_step`/`client_wait_entry`, never blocking) or blocking (`client_request()` is the same state machine driven by a wait), over TCP (optionally TLS through `net_tls`), UDP or a serial line in every framing (MBAP, RTU, ASCII), lazy connect (names are resolved with `os_resolve` at connect time, the first address that connects wins), reconnect after an error, deadlines, byte timeouts and timeout retries; owns its arena and shares nothing with the servers; knows only the `modbus` codecs, `net/net_tls.h`, `util` and `os` |
-| `src/api` | `elk.c`, `remote.c`, `probe.c`, `client_api.c`, `decode_api.c` | the public C API behind `include/elk.h` (see [Embedding elk in C](../user/library/library-start.md)): context, devices and points, server handles, logging, `client_api.c` (the public client calls: function code encoding and strict reply checks over `src/client`, `elk_client_*`, including the follow-up of device identification and the typed calls of FC 07, 08, 0B, 0C, 11, 14, 15, 18 and 2B/0D), `remote.c` (the remotes of a context, see "Remotes" below), `decode_api.c` (`elk_decode_frame`, a thin wrapper of `src/decode` that needs no context and no lock), and `elk_probe` (the `--health` client: one FC 08 echo over any network transport, built on the `modbus` codecs; a TLS server without required client certificates is probed through a `client_t`); the top layer, nothing includes it; public enums mirror the internal ones, checked with `_Static_assert` |
+| `src/api` | `elk.c`, `remote.c`, `probe.c`, `client_api.c`, `decode_api.c` | the public C API behind `include/elk.h` (see [Embedding elk in C](../user/library/library-start.md)): context, devices and points, endpoint handles, logging, `client_api.c` (the public client calls: function code encoding and strict reply checks over `src/client`, `elk_client_*`, including the follow-up of device identification and the typed calls of FC 07, 08, 0B, 0C, 11, 14, 15, 18 and 2B/0D), `remote.c` (the remotes of a context, see "Remotes" below), `decode_api.c` (`elk_decode_frame`, a thin wrapper of `src/decode` that needs no context and no lock), and `elk_probe` (the `--health` client: one FC 08 echo over any network transport, built on the `modbus` codecs; a TLS server without required client certificates is probed through a `client_t`); the top layer, nothing includes it; public enums mirror the internal ones, checked with `_Static_assert` |
 | `src/main.c` | | command line, `--check` (quiet by default, `=verbose` prints the summary), printing the PTY slave name; a pure client of `elk.h` (it includes nothing else) and linked against the static library, so the binary and an embedding host share one wiring path |
 
-Dependencies point one way: `server → proto → net`, `proto → modbus → device → util → os`, `net → modbus → util → os` (`net` must not include `proto`), `net → webui` (webui includes only util and os), `config → device → util`, every layer may also use `os`, and `os` includes no other module (only vlib),
-`server_config → server, config`, `view → device, util, os`, `decode → modbus, util, os`, `main → api` (only through `include/elk.h`), and `client → modbus, util, os` and `net/net_tls.h` only (no server, no device), and `api → client, server_config, server, view, config, decode, net, modbus, device, util, os` (`net` only for the RTU timing helpers, `modbus` only for the probe's codecs). `config` includes only
-`server/server.h` among the server headers (never `server_config.h`), for the transport enum `elk_mode_t` and the array limits and
-option defaults shared with `api`. `server.h` includes the `net` headers for the per-transport option structs it embeds, so config sees them
+Dependencies point one way: `endpoint → proto → net`, `proto → modbus → device → util → os`, `net → modbus → util → os` (`net` must not include `proto`), `net → webui` (webui includes only util and os), `config → device → util`, every layer may also use `os`, and `os` includes no other module (only vlib),
+`endpoint_config → endpoint, config`, `view → device, util, os`, `decode → modbus, util, os`, `main → api` (only through `include/elk.h`), and `client → modbus, util, os` and `net/net_tls.h` only (no endpoint, no device), and `api → client, endpoint_config, endpoint, view, config, decode, net, modbus, device, util, os` (`net` only for the RTU timing helpers, `modbus` only for the probe's codecs). `config` includes only
+`endpoint/endpoint.h` among the endpoint headers (never `endpoint_config.h`), for the transport enum `elk_mode_t` and the array limits and
+option defaults shared with `api`. `endpoint.h` includes the `net` headers for the per-transport option structs it embeds, so config sees them
 transitively; `tools/check_deps.sh` checks direct includes, and config itself uses nothing from `net`.
-A host that builds `server_options_t` itself can drop `config/` and `server_config.c`: `WITH_CONFIG=0`
+A host that builds `endpoint_options_t` itself can drop `config/` and `endpoint_config.c`: `WITH_CONFIG=0`
 does exactly that (plus s7 and `main.c`); `api` then compiles its config entry points (`elk_load_config`,
-`elk_load_config_text`, ...) as stubs that fail with `ELK_ERR_UNSUPPORTED`. `tools/check_deps.sh` enforces that only `server_config.{c,h}` includes `config/` and that `main.c` includes only `elk.h`.
+`elk_load_config_text`, ...) as stubs that fail with `ELK_ERR_UNSUPPORTED`. `tools/check_deps.sh` enforces that only `endpoint_config.{c,h}` includes `config/` and that `main.c` includes only `elk.h`.
 `net_tls` wraps OpenSSL and keeps its headers out of other modules; `net_tls_ctx_t` is a
 caller-owned struct holding the `SSL_CTX*` plus its own pool of 32 `net_tls_conn_t` sessions
 (handshake/want flags and deadline), so there is no process-global TLS state. In a no-TLS build `net_tls_stub.c`
 implements the same API without OpenSSL. `net_tcp_pool` owns only listener, accept, idle and
 poll-table bookkeeping for the three TCP transports and is the only place that calls the connection hook
 (`net_obs_t.conn_fn`, open at accept, close from `net_tcp_pool_close_conn` with a `net_close_reason_t` chosen by the
-server's call site; `net_tcp_conn_t.id`/`announced` give the per-server id and the once-only close); per-connection
-framing/TLS setup stays in the servers. `server_config` only supplies borrowed TLS strings through `server_options_t` and `config`
+endpoint's call site; `net_tcp_conn_t.id`/`announced` give the per-endpoint id and the once-only close); per-connection
+framing/TLS setup stays in the protocol adapters. `endpoint_config` only supplies borrowed TLS strings through `endpoint_options_t` and `config`
 rejects `(tls ...)` at load time in no-TLS builds.
 `build_config.h` provides the `WITH_TLS` and `WITH_CONFIG` fallbacks for direct compilations. `device` and `modbus`
 can be tested alone, and are (see `tests/`).
@@ -166,7 +166,7 @@ Headers sit next to their `.c` files.
   (the config file text, released right after loading). Each server (`tcp_server_t`, `rtu_server_t`, ...,
   including its TLS session pool) is a caller-owned struct: a stack local in `main`, but a host may use
   static or arena storage. It must not move between init and close.
-- A library host gets one arena per `elk_t` context (`src/api`) holding devices and server slots; `elk_destroy` releases it. The context arena owns every server too (no arena per server): a device can serve several servers, so it must outlive them all.
+- A library host gets one arena per `elk_t` context (`src/api`) holding devices and endpoint slots; `elk_destroy` releases it. The context arena owns every endpoint too (no arena per endpoint): a device can be served by several endpoints, so it must outlive them all.
 - Request handling uses fixed-size stack buffers. Nothing is allocated per request.
 - Exception: the s7 interpreter allocates internally. It exists only while the config is read
   and is freed with `s7_free` (s7 keeps a few hundred bytes of interned strings; that is
@@ -200,14 +200,14 @@ several servers and drive them from its own loop:
   the flag at once.
 - `X_server_run(&s, &options)` is init + step loop + close for the binary.
 
-`server/server` wraps all eight transport servers behind one `server_t` selected by `elk_mode_t`: `server_init`
+`endpoint/endpoint` wraps all eight transport servers behind one `endpoint_t` selected by `elk_mode_t`: `endpoint_init`
 opens the PTY/serial fd for the `*_pty`/`*_device` modes (and auto-detects a real tty's baud),
-`server_pty_name` exposes the PTY slave path, `server_close` also closes fds it opened, and
-`server_serve`/`server_run` are the step loop (`ELK_ERR_IO` only on a poll error). The `*_fd` modes serve an
+`endpoint_pty_name` exposes the PTY slave path, `endpoint_close` also closes fds it opened, and
+`endpoint_serve`/`endpoint_run` are the step loop (`ELK_ERR_IO` only on a poll error). The `*_fd` modes serve an
 fd the host already owns (socketpair, PTY master) and never close it; the config file cannot select them.
 
 The net layer installs no signal handlers. `main.c` calls `elk_stop_on_signals(&g_server)`, which
-(through `os_console_on_stop`) handles SIGINT/SIGTERM (no `SA_RESTART`, calling `elk_server_stop`,
+(through `os_console_on_stop`) handles SIGINT/SIGTERM (no `SA_RESTART`, calling `elk_endpoint_stop`,
 which only sets a flag, on the running server) and ignores SIGPIPE. Plain socket sends use `MSG_NOSIGNAL`; RTU/ASCII
 byte-stream writes go to PTY/serial fds. TLS sessions (server and client) use a custom OpenSSL BIO over
 `os_socket_send()`/`os_socket_recv()` instead of the stock socket BIO, whose `write()` would raise SIGPIPE.
@@ -215,18 +215,18 @@ byte-stream writes go to PTY/serial fds. TLS sessions (server and client) use a 
 ### Threading
 
 The public API is thread-safe per context and always on; there is no option. `elk_t` embeds one
-recursive `os_mutex_t` and every public function that takes a context, device or server locks it for
+recursive `os_mutex_t` and every public function that takes a context, device or endpoint locks it for
 its duration (`LOCK()` in `src/api/elk.c`, a `cleanup` attribute guard, so every return path
-unlocks). The layers below the API (`server`, `net`, `device`) know nothing about threads except
-two hooks for waiting: `net_poll()` (through `net_obs_t.lock`) and `server_group_step()` (through
+unlocks). The layers below the API (`endpoint`, `net`, `device`) know nothing about threads except
+two hooks for waiting: `net_poll()` (through `net_obs_t.lock`) and `endpoint_group_step()` (through
 `net_poll_group_t.lock`) unlock around `os_wait()` and lock again afterwards, so a host thread can
-call `elk_device_*` while a server is idle, and a request is answered with the lock held. The lock
+call `elk_device_*` while an endpoint is idle, and a request is answered with the lock held. The lock
 is recursive because hooks and callbacks run inside the step and may call `elk_device_*`.
-`elk_server_run` and `elk_run` are loops of locked single steps, which also gives waiting host
-threads a window between requests. Stopping must stay async-signal-safe, so `server_stop` takes no
+`elk_endpoint_run` and `elk_run` are loops of locked single steps, which also gives waiting host
+threads a window between requests. Stopping must stay async-signal-safe, so `endpoint_stop` takes no
 lock: the stop flags (`os_stop_flag_t`) and `net_obs_t.ready` are atomics, and a step waiting in
 `os_wait` notices within its timeout (at most 1 s). Not covered: `elk_destroy` and
-`elk_server_close` racing other calls, a client used by two threads, and the process-wide log
+`elk_endpoint_close` racing other calls, a client used by two threads, and the process-wide log
 settings (the log prefix and the machine parser's error text are `_Thread_local`). An always-on lock
 was chosen over an option because an uncontended recursive mutex costs tens of nanoseconds per call
 against the I/O of every request, and an option would add API surface and a mode where a second
@@ -272,7 +272,7 @@ discards a frame on a silence over t1.5 and drops characters until t3.5 of silen
 frame at t3.5 without deferring incomplete ones; `frame-gap-ms` still overrides t3.5. The medium
 paces replies through the poll timeout (`net_serial_t.pace_char_us`/`tx_start_us`, set by the RTU
 adapter at init: a reply character j may be written once `(j+1)` character times have passed since
-the first attempt) when the handle is not a real tty (`os_serial_baud() == 0`), and `server.c` asks a real `rtu-device` for low latency
+the first attempt) when the handle is not a real tty (`os_serial_baud() == 0`), and `endpoint.c` asks a real `rtu-device` for low latency
 (`os_serial_low_latency()`, `ASYNC_LOW_LATENCY` on Linux, false on Windows, so `char-timing` logs a warning there). Precision limits are in
 `docs/user/config/server/char-timing.md`.
 After a gap, complete valid CRC frames are parsed/handled; bad CRC, unknown unit, and broadcast (unit 0)
@@ -324,9 +324,9 @@ medium with the RTU adapter in `rtu_tcp_server.c`. The `tcp` mode is the MBAP ad
 medium (`tcp_server.c`: rx buffer, header check, `net_mbap_respond`, gateway forward finish, delay
 due time), and `ascii_tcp_server.c` is the ASCII adapter.
 
-Server faults (`net/net_link.{h,c}`; delay, drop, disconnect, corrupt) belong to the endpoint, not to a
+Endpoint faults (`net/net_link.{h,c}`; delay, drop, disconnect, corrupt) belong to the endpoint, not to a
 device, and know no protocol: the set lives in `net_obs_t.link` (a percent or a schedule per kind, trigger
-progress from `util/trigger`, its own `rng_t` seeded from the server's `seed` so a server fault never shifts
+progress from `util/trigger`, its own `rng_t` seeded from the endpoint's `seed` so an endpoint fault never shifts
 the device fault rolls, per-kind counters behind `elk_endpoint_faults_total`). Each medium decides once per
 reply frame, after the adapter built it and the frame hook saw it, and applies the verdict to the bytes
 that leave. The stream and serial media decide when a reply is first due, through `proto->reply()`
@@ -335,14 +335,14 @@ when the reply completes or the connection closes): a delay moves `due_ms` later
 reply sent (`reply_sent`) without writing it, a disconnect closes with `NET_CLOSE_DISCONNECT_FAULT`
 (stream only), a corrupt flips one byte of `net_reply_t.buf` in place (hence not const; the adapter owns
 the buffer). The datagram medium decides where the adapter's reply comes back (`dgram_send()`) and
-corrupts a copy. With no server fault set `net_link_decide()` rolls nothing. `elk_set_fault()` on a server
-(`elk_server_set_fault()`), the config's `(fault ...)` inside `(server ...)` (`config_parse_server_fault()`
+corrupts a copy. With no endpoint fault set `net_link_decide()` rolls nothing. `elk_set_fault()` on an endpoint
+(`elk_endpoint_set_fault()`), the config's `(fault ...)` inside `(server ...)` (`config_parse_server_fault()`
 reusing `config_parse_fault()` and then restricting the kinds, stored as a `fault_set_t` in `config_server_t`,
-handed over as `server_options_t.faults`) and the HTTP control API (`GET /api/endpoint/faults`,
+handed over as `endpoint_options_t.faults`) and the HTTP control API (`GET /api/endpoint/faults`,
 `PUT`/`DELETE /api/endpoint/faults/{kind}` in `proto_control.c`, which share the body parsing, `put_fault()` and
 the answers with the device routes) all end in the same validation through `fault_check()`. `proto_control.c`
-cannot include `server/`, so it lives in `proto_control_set_endpoint_fault()`/`proto_control_clear_endpoint_fault()`
-and `server_set_fault()`/`server_clear_fault()` delegate to them.
+cannot include `endpoint/`, so it lives in `proto_control_set_endpoint_fault()`/`proto_control_clear_endpoint_fault()`
+and `endpoint_set_fault()`/`endpoint_clear_fault()` delegate to them.
 
 TLS is a medium feature: `net_stream_set_tls()` hands the medium a `net_tls_ctx_t` and the
 handshake timeout, each accepted connection then gets a session (`net_stream_conn_t.tls`), and the
@@ -431,28 +431,28 @@ actions compile against them, and statements store the remote index, never a poi
 
 ### Observability (`net/net_obs.c`)
 
-Each server owns a `net_obs_t` (in `server_t`): counters updated by `net_handle_pdu()` and the
+Each endpoint owns a `net_obs_t` (in `endpoint_t`): counters updated by `net_handle_pdu()` and the
 transports, the DEBUG request log line (text, or JSON fields via `log_write_fields`), and the optional
 HTTP endpoint. The counters are split in two: `net_obs_t.metrics` (`net_metrics_t`) holds what no
 protocol changes (decoded requests, rejected frames, the latency histogram, connections, control
 requests), and the protocol section `net_obs_t.section` (an opaque `user` and two render hooks) is how
-the protocol on top adds its own counters. The server owns a `net_obs_modbus_t` (`proto/proto_obs.{h,c}`:
+the protocol on top adds its own counters. The endpoint owns a `net_obs_modbus_t` (`proto/proto_obs.{h,c}`:
 requests by function code, outcomes (`net_result_t`), the per-device counters (exceptions by code, faults by
 kind) and the borrowed device list) and attaches it with `net_obs_modbus_attach()`. `net_obs_request()` (also in
 `proto_obs.c`) classifies the outcome, fills that section, and counts the neutral ones through
 `net_obs_count_request()`. `net_obs_render_metrics()` calls the two hooks at the points of the output where those lines
 used to be (after `elk_start_time_seconds`, and after the control request counters), so `/metrics` is unchanged. With no section only the neutral
 metrics are served. Transports call `net_poll()` instead of `poll()`, which adds the endpoint's sockets to the
-same poll set, so the endpoint runs on the server thread with no locking and no allocation.
+same poll set, so the endpoint runs on the endpoint thread with no locking and no allocation.
 `net_obs_http_feed()` takes the bytes of one request (head, then a `Content-Length` body of at most
 1024 bytes) and builds the response; it is separate from the socket code so `tests/fuzz/fuzz_http.c`
-can drive it. With `(http (control on))` the server sets `net_obs_t.control`, and `/api/` requests
-go to `net_obs_t.control.handler`, which the server points at `proto_control_handle()` in
+can drive it. With `(http (control on))` the endpoint sets `net_obs_t.control`, and `/api/` requests
+go to `net_obs_t.control.handler`, which the endpoint points at `proto_control_handle()` in
 `proto/proto_control.c` (`net_obs` keeps the Host and Origin checks, the body limits and the counters, and
 answers 404 without a handler): routing, a flat JSON reader and writer, and
 the `device_*` calls (including fault changes, validated by `fault_check()` in `device/fault.c`,
 which shares its limits with the config loader). The transport rules for faults are the flags `tcp_like`
-and `mbap` of the handler's `proto_control_t`, set by `server_init()`.
+and `mbap` of the handler's `proto_control_t`, set by `endpoint_init()`.
 
 ## Coding rules used here
 
@@ -506,7 +506,7 @@ and `mbap` of the handler's `proto_control_t`, set by `server_init()`.
   `src/util/result.c` holds its only name table (`elk_result_name()`). A caller switches on the
   codes it handles and leaves the rest to `default`. `ELK_PENDING` is the stepwise "not finished"
   of `client_step()`, never returned by a public call. Outcomes that are not failures keep their own
-  enums: `ELK_STEP_*` of a server step, `net_result_t` (what happened to a request, for metrics),
+  enums: `ELK_STEP_*` of an endpoint step, `net_result_t` (what happened to a request, for metrics),
   `net_tls_status_t` (want-read/want-write of a nonblocking session), `expr_failure_t` (why a machine expression stopped, reported as text) and
   `machine_target_status_t` (target lookup while compiling, turned into a config message).
   Helpers with a single failure reason (a listener that cannot open) return `bool` or 0/-1 and
@@ -517,7 +517,7 @@ and `mbap` of the handler's `proto_control_t`, set by `server_init()`.
   `MODE_ASCII`; `MODE_CONFIG` / `MODE_CLIENT` are what a server form / a client or remote accepts).
   The config parses `(mode NAME)` straight to the enum (`form_opt_mode()`).
 - Public handles are the internal structs: `device_t` is `struct elk_device_t` and `client_t` is
-  `struct elk_client_t` (their tags are the public names), `elk_t` and `elk_server_t` are
+  `struct elk_client_t` (their tags are the public names), `elk_t` and `elk_endpoint_t` are
   defined in `src/api/elk.c`, so a handle is used as is, without a cast or an accessor, and
   `include/elk.h` stays opaque. Callbacks between layers take the typed object (`remote_ops_t`
   and `net_wait_hook_t` take the `remote_hub_t*`, forward-declared where it is used); `void* user`
@@ -599,7 +599,7 @@ with no OpenSSL install step, which also runs `WITH_CONFIG=0` (and `WITH_CONFIG=
 sources recursively because modules have sub-folders. `WITH_TLS=auto` (default) detects OpenSSL
 via `pkg-config`; `WITH_TLS=1` requires it and fails early otherwise, while `WITH_TLS=0` compiles
 only the no-TLS stub and omits OpenSSL flags/libraries. `WITH_CONFIG=1` (default) or `0`: with `0` the
-Makefile skips `src/config/*`, `src/server/server_config.c`, `main.c` and s7, so there is no `elk`
+Makefile skips `src/config/*`, `src/endpoint/endpoint_config.c`, `main.c` and s7, so there is no `elk`
 binary, `make` builds the libraries, and `make tests` builds the test binary without the tests that need
 the config loader or the binary (`config`, the `*_cli`, `tcp_server`, `*_tcp_server`, `udp_server`, `*_udp_server` and `machine_e2e` test files).
 The `elk` binary is `main.o` linked with a static library of the same build variant (`libelk.a` in a prod build, else `libelk.dev.a`, `libelk.notls.asan.a`, ...; `make clean` removes them all), never with the `.so`. Object files are tagged per TLS (`.notls`) and config (`.nocfg`) setting, and `.build-mode` records
@@ -650,7 +650,7 @@ serial adapters through usbipd-win).
   a PTY) is polled every 1 ms instead. PTY modes fail with `PTY mode is not available on Windows`;
   `os_serial_fd_supported()` is false (also in the wasm stub `os_serial_wasm.c`), so the `*_fd`
   modes are rejected. A host loop cannot watch a COM port (`os_wait_watchable()`): on Windows
-  `elk_server_poll_fds()`/`elk_poll_fds()` leave them out and cap `timeout_ms` to 1 ms.
+  `elk_endpoint_poll_fds()`/`elk_poll_fds()` leave them out and cap `timeout_ms` to 1 ms.
 - vlib arenas use their `VirtualAlloc` backend.
 - Toolchain: the MinGW `printf` format attribute is the old MSVCRT dialect, so `-Wno-format` applies
   to this platform and the Linux build keeps the format checks; `_FORTIFY_SOURCE=2` and

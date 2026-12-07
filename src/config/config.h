@@ -9,7 +9,7 @@
 #include "vlib/c_types.h"
 #include "vlib/arena.h"
 #include "device/device.h"
-#include "server/server.h"
+#include "endpoint/endpoint.h"
 #include "device/remote.h"
 #include "os/os_serial.h"
 #include <stdbool.h>
@@ -40,9 +40,9 @@ struct config_remote_t
 	u32		retries;
 	u32		byte_timeout_ms;
 	bool		tls;
-	char		tls_ca_file[SERVER_TLS_PATH_MAX];
-	char		tls_cert_file[SERVER_TLS_PATH_MAX];
-	char		tls_key_file[SERVER_TLS_PATH_MAX];
+	char		tls_ca_file[ENDPOINT_TLS_PATH_MAX];
+	char		tls_cert_file[ENDPOINT_TLS_PATH_MAX];
+	char		tls_key_file[ENDPOINT_TLS_PATH_MAX];
 	char		tls_server_name[256];
 	bool		tls_verify;
 };
@@ -60,10 +60,10 @@ struct config_t
 	/** @brief One (server ...) section. */
 	struct config_server_t
 	{
-		char		id[SERVER_ID_MAX];	/**< (id "NAME"); "" = unnamed (only with a single server) */
+		char		id[ENDPOINT_ID_MAX];	/**< (id "NAME"); "" = unnamed (only with a single server) */
 		elk_mode_t	mode;
-		char		bind_address[SERVER_BIND_MAX];
-		char		path[SERVER_PATH_MAX];
+		char		bind_address[ENDPOINT_BIND_MAX];
+		char		path[ENDPOINT_PATH_MAX];
 		u16		port;
 		u32		seed;			/**< seed for fault dice; 0 = fixed default */
 		u32		show_registers_ms;	/**< (show-registers MS): live register view; 0 = off */
@@ -83,19 +83,19 @@ struct config_t
 		bool		http_control;		/**< (http (control on)): runtime control API under /api/ */
 		bool		http_ui;		/**< (http (ui on)): web page on `/` (implies control) */
 		char		http_allowed_hosts[256];	/**< (http (allowed-host "NAME")): comma-separated, at most 8 */
-		char		http_bind_address[SERVER_BIND_MAX];
+		char		http_bind_address[ENDPOINT_BIND_MAX];
 		bool		tls_enabled;		/**< tcp mode only: wrap MBAP in TLS */
 		u32		tls_handshake_timeout_ms;	/**< TLS only: deadline from accept to handshake completion */
-		char		tls_certificate[SERVER_TLS_PATH_MAX];
-		char		tls_private_key[SERVER_TLS_PATH_MAX];
-		char		tls_ca_certificate[SERVER_TLS_PATH_MAX];
+		char		tls_certificate[ENDPOINT_TLS_PATH_MAX];
+		char		tls_private_key[ENDPOINT_TLS_PATH_MAX];
+		char		tls_ca_certificate[ENDPOINT_TLS_PATH_MAX];
 		bool		tls_require_client_certificate;
 		elk_tls_version_t tls_min_version;
-		char		tls1_2_ciphers[SERVER_TLS_CIPHER_MAX];
-		char		tls1_3_ciphersuites[SERVER_TLS_CIPHER_MAX];
-	} servers[SERVER_MAX_SERVERS];
+		char		tls1_2_ciphers[ENDPOINT_TLS_CIPHER_MAX];
+		char		tls1_3_ciphersuites[ENDPOINT_TLS_CIPHER_MAX];
+	} servers[ENDPOINT_MAX_ENDPOINTS];
 	u32		device_count;
-	device_t*	devices[SERVER_MAX_DEVICES];
+	device_t*	devices[ENDPOINT_MAX_DEVICES];
 	u32		remote_count;
 	config_remote_t	remotes[REMOTE_MAX];	/**< in file order; actions name them by index (the first is `remote_base`) */
 	u32		remote_base;		/**< remotes the context already had: the file's remotes follow them */

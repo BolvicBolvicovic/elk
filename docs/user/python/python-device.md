@@ -4,7 +4,7 @@ Create a context, add the pumping-station device to it and describe its points, 
 
 ## Context and device
 
-A \ref elk::core::Context "Context" owns devices and servers; use it as a context manager so
+A \ref elk::core::Context "Context" owns devices and endpoints; use it as a context manager so
 everything is released on exit. \ref elk::core::Context::add_device "Context.add_device()" takes a
 unit id (the address a client puts in its requests) and a name and returns a
 \ref elk::core::Device "Device", the handle every later call uses.
@@ -91,7 +91,7 @@ dev.set_fault("sensor-disconnect", schedule=[(5000, 100)])  # fail 5 s after the
 dev.clear_fault("exception")
 ```
 
-It applies from the next request and raises `ElkError` for what the config loader would reject, and for a fault that a running server of the device cannot honour (`disconnect` on UDP or serial, `mode="checksum"` on Modbus TCP or UDP). A schedule is a list of `(after_ms, count)` steps and excludes `percent`. `Device.info().faults` lists the faults of the device.
+It applies from the next request and raises `ElkError` for what the config loader would reject, and for a fault that a running endpoint of the device cannot honour (`disconnect` on UDP or serial, `mode="checksum"` on Modbus TCP or UDP). A schedule is a list of `(after_ms, count)` steps and excludes `percent`. `Device.info().faults` lists the faults of the device.
 
 ### Custom faults
 
@@ -109,7 +109,7 @@ dev.custom_faults()                  # [CustomFault(name="decouple", handler=<fu
 dev.clear_custom_fault("decouple")
 ```
 
-The handler gets the `Device`, the `FaultTarget` (`FaultTarget.device()` or `FaultTarget.point(space, address)`, the first address of a configured point), the `Access` of the matching request (`values` is None) and `fired`. It is called for every matching request, fired or not, so it can undo what it did. It returns None for success, or a `Status` or int (not 0) for a failure; an exception raised by the handler is printed with its traceback and counts as a failure. The request is served normally either way. The handler runs on the thread that steps the server with the context lock held, so it must not block; the lock is reentrant, so it may call the methods of its device (host path: no hook or point action runs). Calling `set_custom_fault()` or `clear_custom_fault()` from a handler raises `ElkError`.
+The handler gets the `Device`, the `FaultTarget` (`FaultTarget.device()` or `FaultTarget.point(space, address)`, the first address of a configured point), the `Access` of the matching request (`values` is None) and `fired`. It is called for every matching request, fired or not, so it can undo what it did. It returns None for success, or a `Status` or int (not 0) for a failure; an exception raised by the handler is printed with its traceback and counts as a failure. The request is served normally either way. The handler runs on the thread that steps the endpoint with the context lock held, so it must not block; the lock is reentrant, so it may call the methods of its device (host path: no hook or point action runs). Calling `set_custom_fault()` or `clear_custom_fault()` from a handler raises `ElkError`.
 
 The options are the trigger (`percent`, or `every` with `fire`, or `schedule`), `function_codes` and `address` filters (an address range needs a device target). A device has at most 4 custom faults; setting a name again replaces it. `ElkError` is raised for an invalid fault, a point target that is not a point, a full table and an unknown name in `clear_custom_fault()`. See the [C description](../library/library-device.md#custom-faults) for which requests match. A config can describe custom faults with statements instead of a handler: see the [`(fault (kind custom) ...)` form](../config/faults/custom.md).
 
@@ -171,9 +171,9 @@ fills and guards them.
 
 When a device does not need code, describe it as a config file and let \ref elk::core::serve "serve()"
 do the rest: it creates a context, loads the config, serves it from a background thread and yields a
-\ref elk::core::Served "Served" with the context, the server, the port and `device(unit_id)`. It
+\ref elk::core::Served "Served" with the context, the endpoint, the port and `device(unit_id)`. It
 cleans up on exit. `config_text` takes the config as a string, `config` a path. In the example,
-`Client` is the small Modbus client of the program, `srv.port` the port the server picked (`port=0`
+`Client` is the small Modbus client of the program, `srv.port` the port the endpoint picked (`port=0`
 asks for a free one) and `ROOT` the repository root, so the second call loads the
 [`flow-meter` profile](https://github.com/BolvicBolvicovic/elk/blob/main/profiles/flow-meter.scm):
 
@@ -194,7 +194,7 @@ flow meter from profiles/flow-meter.scm: 12.5 m3/h
 ```
 
 The second block also sets a value from the host on the loaded device, `srv.device(1).set_value(...)`,
-the same call as for a device built in code. The server uses what the `elk` binary would use: the
+the same call as for a device built in code. The endpoint uses what the `elk` binary would use: the
 config's own `(server ...)` section, or the defaults (TCP on 1502) when it has none. Only the keyword
 arguments you pass override its fields (`elk.serve(config=path, port=0, mode="rtu-tcp",
 idle_timeout_ms=500)`); `port=0` in a network mode picks a free loopback port, and without a config you
@@ -205,7 +205,7 @@ A config is the shortest way to describe a device that needs no code of yours, a
 replace a whole model class. To mix both, load a file into
 a context you already have with \ref elk::core::Context::load_config "Context.load_config()"; its
 `(server ...)` section is then available from
-\ref elk::core::Context::config_server_options "Context.config_server_options()", which [serving](python-serve.md) uses.
+\ref elk::core::Context::config_endpoint_options "Context.config_endpoint_options()", which [serving](python-serve.md) uses.
 \ref elk::core::Context::load_config_text "Context.load_config_text()" takes the text of a config
 instead of a path.
 

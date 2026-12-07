@@ -17,13 +17,13 @@ needs. A program of your own installs no signal handlers unless you ask:
 #include "elk.h"
 
 /* The signal handler of the library stops the server stored here. It must be a global. */
-static elk_server_t* volatile running_server = NULL;
+static elk_endpoint_t* volatile running_server = NULL;
 
 int
 main(void)
 {
 	elk_t* ctx = NULL;
-	elk_server_t* server = NULL;
+	elk_endpoint_t* server = NULL;
 
 	/* From now on SIGINT (Ctrl-C) and SIGTERM (what `docker stop` sends) stop the server that
 	 * is stored in running_server. Call this once, before creating the server. */
@@ -40,17 +40,17 @@ main(void)
 		return 1;
 	}
 
-	elk_server_options_t options = elk_server_options_defaults();
+	elk_endpoint_options_t options = elk_endpoint_options_defaults();
 
-	if (elk_server_create(ctx, &options, &server) != ELK_OK)
+	if (elk_endpoint_create(ctx, &options, &server) != ELK_OK)
 	{
 		fprintf(stderr, "error: %s\n", elk_last_error(ctx));
 		return 1;
 	}
 	running_server = server; /* the signals can stop it now */
 
-	/* After a signal, elk_server_step() returns ELK_STEP_DONE and the loop ends. */
-	while (elk_server_step(server, 100) == ELK_STEP_CONTINUE)
+	/* After a signal, elk_endpoint_step() returns ELK_STEP_DONE and the loop ends. */
+	while (elk_endpoint_step(server, 100) == ELK_STEP_CONTINUE)
 	{
 	}
 
@@ -76,7 +76,7 @@ signal.signal(signal.SIGTERM, lambda signum, frame: stop.set())
 
 with elk.Context() as ctx:
     ctx.load_config("station.scm")
-    with ctx.serve(elk.ServerOptions(port=1502)).start():
+    with ctx.serve(elk.EndpointOptions(port=1502)).start():
         stop.wait()  # sleeps until a signal sets the event
 
 # Leaving the with blocks closed the server, then the context.
@@ -125,7 +125,7 @@ int
 main(void)
 {
 	elk_t* ctx = NULL;
-	elk_server_t* server = NULL;
+	elk_endpoint_t* server = NULL;
 
 	if (elk_create(&ctx) != ELK_OK)
 	{
@@ -138,9 +138,9 @@ main(void)
 		return 1;
 	}
 
-	elk_server_options_t options = elk_server_options_defaults();
+	elk_endpoint_options_t options = elk_endpoint_options_defaults();
 
-	if (elk_server_create(ctx, &options, &server) != ELK_OK)
+	if (elk_endpoint_create(ctx, &options, &server) != ELK_OK)
 	{
 		fprintf(stderr, "error: %s\n", elk_last_error(ctx));
 		return 1;
@@ -155,7 +155,7 @@ main(void)
 	}
 
 	/* This thread only serves. Press Ctrl-C to stop the whole program. */
-	while (elk_server_step(server, 100) == ELK_STEP_CONTINUE)
+	while (elk_endpoint_step(server, 100) == ELK_STEP_CONTINUE)
 	{
 	}
 
@@ -185,7 +185,7 @@ with elk.Context() as ctx:
     counter = threading.Thread(target=count_seconds)
     counter.start()
 
-    with ctx.serve(elk.ServerOptions(port=1502)).start():
+    with ctx.serve(elk.EndpointOptions(port=1502)).start():
         with elk.Client(port=1502, unit=1) as plc:
             threading.Event().wait(3.5)  # wait a few seconds, as a SCADA screen would
             registers = plc.read_input_registers(10, 2)

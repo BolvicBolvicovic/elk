@@ -79,7 +79,7 @@ The C library is limited to `printf`, `puts`, `putchar`, `snprintf`, the `str*`/
 Python runs in [Pyodide](https://pyodide.org) (CPython compiled to WebAssembly), which the page
 downloads from the jsDelivr CDN the first time a run has a Python node (about 7 MB, then cached by
 the browser). Such a run moves every node into Pyodide's instance, so Scheme, C and Python nodes
-still share one context. The page has no threads: `Server.start()`, `Context.serve_all()` in
+still share one context. The page has no threads: `Endpoint.start()`, `Context.serve_all()` in
 thread mode and other calls that start a thread fail; servers made with `ctx.serve()` or
 `ctx.serve_config()` run without them, stepped by the page. Only the standard library and
 `elk` are installed.

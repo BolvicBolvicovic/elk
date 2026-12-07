@@ -12,7 +12,7 @@ status screen and a setpoint raiser) in
 `running_station()` in the example builds the device, installs the hook, pins the inflow so every run
 has the same curve, serves on free loopback ports with the control API on, and closes everything on
 exit. The process model is *not* ticking: a test moves simulated time by calling `process.tick()`,
-which makes tests fast and deterministic. The function yields a `Station`, a small object that holds `ctx`, `dev`, `process`, `policy`, `server` and the ports, and has `client()` (a new `Client`) and `http(method, path, body)` (a call to the runtime control API of [runtime control](python-lifetimes.md#runtime-control)). The excerpt omits the lines that also install the post-write hook and the vendor function code of the [hooks](python-hooks.md).
+which makes tests fast and deterministic. The function yields a `Station`, a small object that holds `ctx`, `dev`, `process`, `policy`, `endpoint` and the ports, and has `client()` (a new `Client`) and `http(method, path, body)` (a call to the runtime control API of [runtime control](python-lifetimes.md#runtime-control)). The excerpt omits the lines that also install the post-write hook and the vendor function code of the [hooks](python-hooks.md).
 
 ```python
 @contextlib.contextmanager
@@ -23,10 +23,10 @@ def running_station():
         policy = Policy(dev, process)
         dev.set_access_hook(policy)
         dev.set_value("input", INFLOW, 40.0)        # no ramp: the same level curve on every run
-        options = elk.ServerOptions(port=free_port(), http_bind_address="127.0.0.1",
+        options = elk.EndpointOptions(port=free_port(), http_bind_address="127.0.0.1",
                                        http_port=free_port(), http_control=True)
-        with ctx.serve(options).start() as server:
-            yield Station(ctx, dev, process, policy, server, options)
+        with ctx.serve(options).start() as endpoint:
+            yield Station(ctx, dev, process, policy, endpoint, options)
 ```
 
 Free ports (`port=free_port()`, or `port=0` with \ref elk::core::serve "serve()") matter as soon as
@@ -135,12 +135,12 @@ simpler fixture around \ref elk::core::serve "serve()" with a config is in
   the thread of [threads and locks](python-lifetimes.md#threads-and-locks) for demos.
 - Use `probe()` or a first request to wait for readiness; the transport listens as soon as
   `serve()` returns, so a client can connect before the first step.
-- Assert on the audit trail and on the metrics (`Server.metrics()`) to check what your client sent,
+- Assert on the audit trail and on the metrics (`Endpoint.metrics()`) to check what your client sent,
   not only what it received.
 - Use faults from the control API (or from a config) to see how your client reacts to exceptions,
   delays, dropped replies and disconnects.
 
-Frame hooks, which show and rewrite what a server sends, are covered in
+Frame hooks, which show and rewrite what an endpoint sends, are covered in
 [hooks](python-hooks.md#watching-and-rewriting-frames).
 
 ## Where next

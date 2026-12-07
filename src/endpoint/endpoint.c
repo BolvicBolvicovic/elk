@@ -1,8 +1,8 @@
 /**
  * @file
- * @brief Transport-independent server facade: opens PTYs and serial devices and drives the selected transport.
+ * @brief Transport-independent endpoint facade: opens PTYs and serial devices and drives the selected transport.
  */
-#include "server/server.h"
+#include "endpoint/endpoint.h"
 #include "os/os_error.h"
 #include "os/os_time.h"
 #include "os/os_wait.h"
@@ -11,79 +11,79 @@
 #include <stdio.h>
 #include <string.h>
 
-_Static_assert((int)NET_OBS_MAX_DEVICES == (int)SERVER_MAX_DEVICES, "metrics keep one slot per device");
+_Static_assert((int)NET_OBS_MAX_DEVICES == (int)ENDPOINT_MAX_DEVICES, "metrics keep one slot per device");
 
 const char*
-server_set_fault(server_t* server, fault_kind_t kind, const fault_t* fault)
+endpoint_set_fault(endpoint_t* endpoint, fault_kind_t kind, const fault_t* fault)
 {
-	return proto_control_set_endpoint_fault(&server->obs.link, kind, fault, mode_is(server->mode, MODE_TCP));
+	return proto_control_set_endpoint_fault(&endpoint->obs.link, kind, fault, mode_is(endpoint->mode, MODE_TCP));
 }
 
 bool
-server_clear_fault(server_t* server, fault_kind_t kind)
+endpoint_clear_fault(endpoint_t* endpoint, fault_kind_t kind)
 {
-	return proto_control_clear_endpoint_fault(&server->obs.link, kind);
+	return proto_control_clear_endpoint_fault(&endpoint->obs.link, kind);
 }
 
 /** @brief Puts the opened serial device into the requested RS-485 mode; on failure closes it and says why. */
 static bool
-server_open_rs485(server_t* server, const server_options_t* options)
+endpoint_open_rs485(endpoint_t* endpoint, const endpoint_options_t* options)
 {
 	if (options->rs485.mode == RS485_OFF)
 		return true;
 	if (options->rs485.mode == RS485_RTS ?
-	    serial_rts_open(server->fd, &options->rs485) :
-	    os_serial_rs485(server->fd, &options->rs485))
+	    serial_rts_open(endpoint->fd, &options->rs485) :
+	    os_serial_rs485(endpoint->fd, &options->rs485))
 		return true;
 	fprintf(stderr, "RS-485 %s refused by %s: %s\n", options->rs485.mode == RS485_RTS ? "RTS control" : "mode",
 		options->path, os_last_error_text());
-	os_serial_close(server->fd);
-	server->fd = -1;
+	os_serial_close(endpoint->fd);
+	endpoint->fd = -1;
 	return false;
 }
 
 static elk_result_t
-server_open(server_t* server, const server_options_t* options)
+endpoint_open(endpoint_t* endpoint, const endpoint_options_t* options)
 {
 	elk_result_t rc = ELK_OK;
 	int fd = options->fd;
 
-	memset(server, 0, sizeof(*server));
+	memset(endpoint, 0, sizeof(*endpoint));
 	if (options->id)
-		snprintf(server->id, sizeof(server->id), "%s", options->id);
-	log_set_prefix(server->id);
-	server->mode     = options->mode;
-	server->fd       = -1;
-	server->slave_fd = -1;
+		snprintf(endpoint->id, sizeof(endpoint->id), "%s", options->id);
+	log_set_prefix(endpoint->id);
+	endpoint->mode     = options->mode;
+	endpoint->fd       = -1;
+	endpoint->slave_fd = -1;
 	/* The endpoint opens first so a port clash fails start-up like a transport listener. */
-	if (net_obs_init(&server->obs, elk_mode_name(options->mode), options->http_bind_address,
+	if (net_obs_init(&endpoint->obs, elk_mode_name(options->mode), options->http_bind_address,
 			 options->http_port) != 0)
 	{
-		net_obs_close(&server->obs);
+		net_obs_close(&endpoint->obs);
 		return ELK_ERR_LISTEN;
 	}
-	net_link_seed(&server->obs.link, options->seed);
+	net_link_seed(&endpoint->obs.link, options->seed);
 	for (u32 kind = 0; options->faults && kind < FAULT_KIND_COUNT; kind++)
 	{
 		if ((options->faults->present & FAULT_BIT(kind)) != 0 &&
-		    server_set_fault(server, (fault_kind_t)kind, &options->faults->by_kind[kind]))
+		    endpoint_set_fault(endpoint, (fault_kind_t)kind, &options->faults->by_kind[kind]))
 		{
-			net_obs_close(&server->obs);
+			net_obs_close(&endpoint->obs);
 			return ELK_ERR_INVALID;
 		}
 	}
-	net_obs_modbus_attach(&server->obs, &server->modbus, options->devices, options->device_count);
+	net_obs_modbus_attach(&endpoint->obs, &endpoint->modbus, options->devices, options->device_count);
 	if ((options->http_control || options->http_ui) && options->http_bind_address)
 	{
-		server->control.obs      = &server->obs;
-		server->control.modbus   = &server->modbus;
-		server->control.tcp_like = mode_is(options->mode, MODE_TCP);
-		server->control.mbap     = mode_is(options->mode, MODE_MBAP);
-		server->obs.control.handler = proto_control_handle;
-		server->obs.control.user    = &server->control;
-		server->obs.control.ui      = options->http_ui;
+		endpoint->control.obs      = &endpoint->obs;
+		endpoint->control.modbus   = &endpoint->modbus;
+		endpoint->control.tcp_like = mode_is(options->mode, MODE_TCP);
+		endpoint->control.mbap     = mode_is(options->mode, MODE_MBAP);
+		endpoint->obs.control.handler = proto_control_handle;
+		endpoint->obs.control.user    = &endpoint->control;
+		endpoint->obs.control.ui      = options->http_ui;
 		if (options->http_allowed_hosts)
-			snprintf(server->obs.control.allowed_hosts, sizeof(server->obs.control.allowed_hosts), "%s",
+			snprintf(endpoint->obs.control.allowed_hosts, sizeof(endpoint->obs.control.allowed_hosts), "%s",
 				 options->http_allowed_hosts);
 		LOG_WARN("HTTP control API enabled on %s:%u: anyone who can reach this port can change "
 			 "device state and faults", options->http_bind_address, options->http_port);
@@ -103,10 +103,10 @@ server_open(server_t* server, const server_options_t* options)
 			.tls                      = options->tls,
 			.devices                  = options->devices,
 			.device_count             = options->device_count,
-			.obs                      = &server->obs,
+			.obs                      = &endpoint->obs,
 		};
 
-		rc = tcp_server_init(&server->tcp, &o);
+		rc = tcp_server_init(&endpoint->tcp, &o);
 	} break;
 	case ELK_MODE_UDP:
 	{
@@ -116,10 +116,10 @@ server_open(server_t* server, const server_options_t* options)
 			.seed         = options->seed,
 			.devices      = options->devices,
 			.device_count = options->device_count,
-			.obs          = &server->obs,
+			.obs          = &endpoint->obs,
 		};
 
-		rc = udp_server_init(&server->udp, &o);
+		rc = udp_server_init(&endpoint->udp, &o);
 	} break;
 	case ELK_MODE_ASCII_UDP:
 	{
@@ -129,10 +129,10 @@ server_open(server_t* server, const server_options_t* options)
 			.seed         = options->seed,
 			.devices      = options->devices,
 			.device_count = options->device_count,
-			.obs          = &server->obs,
+			.obs          = &endpoint->obs,
 		};
 
-		rc = ascii_udp_server_init(&server->ascii_udp, &o);
+		rc = ascii_udp_server_init(&endpoint->ascii_udp, &o);
 	} break;
 	case ELK_MODE_RTU_UDP:
 	{
@@ -143,10 +143,10 @@ server_open(server_t* server, const server_options_t* options)
 			.broadcast_execute = options->broadcast_execute,
 			.devices           = options->devices,
 			.device_count      = options->device_count,
-			.obs               = &server->obs,
+			.obs               = &endpoint->obs,
 		};
 
-		rc = rtu_udp_server_init(&server->rtu_udp, &o);
+		rc = rtu_udp_server_init(&endpoint->rtu_udp, &o);
 	} break;
 	case ELK_MODE_RTU_TCP:
 	{
@@ -160,10 +160,10 @@ server_open(server_t* server, const server_options_t* options)
 			.broadcast_execute = options->broadcast_execute,
 			.devices           = options->devices,
 			.device_count      = options->device_count,
-			.obs               = &server->obs,
+			.obs               = &endpoint->obs,
 		};
 
-		rc = rtu_tcp_server_init(&server->rtu_tcp, &o);
+		rc = rtu_tcp_server_init(&endpoint->rtu_tcp, &o);
 	} break;
 	case ELK_MODE_ASCII_TCP:
 	{
@@ -174,10 +174,10 @@ server_open(server_t* server, const server_options_t* options)
 			.idle_timeout_ms = options->idle_timeout_ms,
 			.devices         = options->devices,
 			.device_count    = options->device_count,
-			.obs             = &server->obs,
+			.obs             = &endpoint->obs,
 		};
 
-		rc = ascii_tcp_server_init(&server->ascii_tcp, &o);
+		rc = ascii_tcp_server_init(&endpoint->ascii_tcp, &o);
 	} break;
 	case ELK_MODE_RTU_PTY:
 	case ELK_MODE_RTU_DEVICE:
@@ -194,20 +194,20 @@ server_open(server_t* server, const server_options_t* options)
 			.char_bits         = serial_char_bits(8, options->parity, options->stop_bits),
 			.devices           = options->devices,
 			.device_count      = options->device_count,
-			.obs               = &server->obs,
+			.obs               = &endpoint->obs,
 		};
 
 		if (options->mode != ELK_MODE_RTU_FD)
 		{
 			fd = os_serial_open(options->mode == ELK_MODE_RTU_PTY, "RTU",
 					    options->path, options->baud, 8, options->parity,
-					    options->stop_bits, &server->slave_fd,
-					    server->pty_name, sizeof(server->pty_name));
+					    options->stop_bits, &endpoint->slave_fd,
+					    endpoint->pty_name, sizeof(endpoint->pty_name));
 			if (fd < 0)
 				return ELK_ERR_SERIAL;
-			server->fd = fd;
+			endpoint->fd = fd;
 			if (options->mode == ELK_MODE_RTU_DEVICE &&
-			    !server_open_rs485(server, options))
+			    !endpoint_open_rs485(endpoint, options))
 				return ELK_ERR_SERIAL;
 			/* PTY master/slave have no real UART baud; only auto-detect on real tty devices. */
 			if (o.baud == 0 && options->mode == ELK_MODE_RTU_DEVICE)
@@ -230,7 +230,7 @@ server_open(server_t* server, const server_options_t* options)
 			return ELK_ERR_INVALID;
 		}
 		o.fd = fd;
-		rc = rtu_server_init(&server->rtu, &o);
+		rc = rtu_server_init(&endpoint->rtu, &o);
 	} break;
 	case ELK_MODE_ASCII_PTY:
 	case ELK_MODE_ASCII_DEVICE:
@@ -243,7 +243,7 @@ server_open(server_t* server, const server_options_t* options)
 			.char_bits    = serial_char_bits(options->data_bits, options->parity, options->stop_bits),
 			.devices      = options->devices,
 			.device_count = options->device_count,
-			.obs          = &server->obs,
+			.obs          = &endpoint->obs,
 		};
 
 		if (options->mode != ELK_MODE_ASCII_FD)
@@ -251,13 +251,13 @@ server_open(server_t* server, const server_options_t* options)
 			/* Baud sets only the serial line speed here; it never affects ASCII framing. */
 			fd = os_serial_open(options->mode == ELK_MODE_ASCII_PTY, "ASCII",
 					    options->path, options->baud, options->data_bits,
-					    options->parity, options->stop_bits, &server->slave_fd,
-					    server->pty_name, sizeof(server->pty_name));
+					    options->parity, options->stop_bits, &endpoint->slave_fd,
+					    endpoint->pty_name, sizeof(endpoint->pty_name));
 			if (fd < 0)
 				return ELK_ERR_SERIAL;
-			server->fd = fd;
+			endpoint->fd = fd;
 			if (options->mode == ELK_MODE_ASCII_DEVICE &&
-			    !server_open_rs485(server, options))
+			    !endpoint_open_rs485(endpoint, options))
 				return ELK_ERR_SERIAL;
 			if (o.baud == 0 && options->mode == ELK_MODE_ASCII_DEVICE)
 				o.baud = os_serial_baud(fd);
@@ -268,60 +268,60 @@ server_open(server_t* server, const server_options_t* options)
 			return ELK_ERR_UNSUPPORTED;
 		}
 		o.fd = fd;
-		rc = ascii_server_init(&server->ascii, &o);
+		rc = ascii_server_init(&endpoint->ascii, &o);
 	} break;
 	default: { INVALID_CODE_PATH; } break;
 	}
 	if (rc != ELK_OK)
-		server_close(server);
+		endpoint_close(endpoint);
 	else
-		server->obs.ready = true;
+		endpoint->obs.ready = true;
 	return rc;
 }
 
 elk_result_t
-server_init(server_t* server, const server_options_t* options)
+endpoint_init(endpoint_t* endpoint, const endpoint_options_t* options)
 {
-	elk_result_t rc = server_open(server, options);
+	elk_result_t rc = endpoint_open(endpoint, options);
 
 	log_set_prefix(NULL);
 	return rc;
 }
 
 static inline s32
-step_transport(server_t* server, s32 max_wait_ms)
+step_transport(endpoint_t* endpoint, s32 max_wait_ms)
 {
-	switch (server->mode)
+	switch (endpoint->mode)
 	{
-	case ELK_MODE_TCP: { return tcp_server_step(&server->tcp, max_wait_ms); } break;
-	case ELK_MODE_UDP: { return udp_server_step(&server->udp, max_wait_ms); } break;
-	case ELK_MODE_ASCII_UDP: { return ascii_udp_server_step(&server->ascii_udp, max_wait_ms); } break;
-	case ELK_MODE_RTU_UDP: { return rtu_udp_server_step(&server->rtu_udp, max_wait_ms); } break;
-	case ELK_MODE_RTU_TCP: { return rtu_tcp_server_step(&server->rtu_tcp, max_wait_ms); } break;
-	case ELK_MODE_ASCII_TCP: { return ascii_tcp_server_step(&server->ascii_tcp, max_wait_ms); } break;
+	case ELK_MODE_TCP: { return tcp_server_step(&endpoint->tcp, max_wait_ms); } break;
+	case ELK_MODE_UDP: { return udp_server_step(&endpoint->udp, max_wait_ms); } break;
+	case ELK_MODE_ASCII_UDP: { return ascii_udp_server_step(&endpoint->ascii_udp, max_wait_ms); } break;
+	case ELK_MODE_RTU_UDP: { return rtu_udp_server_step(&endpoint->rtu_udp, max_wait_ms); } break;
+	case ELK_MODE_RTU_TCP: { return rtu_tcp_server_step(&endpoint->rtu_tcp, max_wait_ms); } break;
+	case ELK_MODE_ASCII_TCP: { return ascii_tcp_server_step(&endpoint->ascii_tcp, max_wait_ms); } break;
 	case ELK_MODE_RTU_PTY:
 	case ELK_MODE_RTU_DEVICE:
-	case ELK_MODE_RTU_FD: { return rtu_server_step(&server->rtu, max_wait_ms); } break;
+	case ELK_MODE_RTU_FD: { return rtu_server_step(&endpoint->rtu, max_wait_ms); } break;
 	case ELK_MODE_ASCII_PTY:
 	case ELK_MODE_ASCII_DEVICE:
-	case ELK_MODE_ASCII_FD: { return ascii_server_step(&server->ascii, max_wait_ms); } break;
+	case ELK_MODE_ASCII_FD: { return ascii_server_step(&endpoint->ascii, max_wait_ms); } break;
 	default: { return ELK_STEP_ERROR; } break;
 	}
 }
 
 s32
-server_step(server_t* server, s32 max_wait_ms)
+endpoint_step(endpoint_t* endpoint, s32 max_wait_ms)
 {
 	s32 rc;
 
-	log_set_prefix(server->id);
-	rc = step_transport(server, max_wait_ms);
+	log_set_prefix(endpoint->id);
+	rc = step_transport(endpoint, max_wait_ms);
 	log_set_prefix(NULL);
 	return rc;
 }
 
 s32
-server_group_step(server_t** servers, u32 count, net_poll_group_t* group, s32 max_wait_ms)
+endpoint_group_step(endpoint_t** endpoints, u32 count, net_poll_group_t* group, s32 max_wait_ms)
 {
 	u32	live   = 0;
 	s32	result = ELK_STEP_CONTINUE;
@@ -333,13 +333,13 @@ server_group_step(server_t** servers, u32 count, net_poll_group_t* group, s32 ma
 	group->timeout_ms = -1;
 	for (u32 i = 0; i < count; i++)
 	{
-		server_t* s = servers[i];
+		endpoint_t* s = endpoints[i];
 
 		if (!s ||
 		    s->done)
 			continue;
 		s->obs.group = group;
-		switch (server_step(s, max_wait_ms))
+		switch (endpoint_step(s, max_wait_ms))
 		{
 		case ELK_STEP_DONE: { s->done = true; } break;
 		case ELK_STEP_ERROR: { result = ELK_STEP_ERROR; } break;
@@ -371,12 +371,12 @@ server_group_step(server_t** servers, u32 count, net_poll_group_t* group, s32 ma
 			live         = 0;
 			for (u32 i = 0; i < count; i++)
 			{
-				server_t* s = servers[i];
+				endpoint_t* s = endpoints[i];
 
 				if (!s ||
 				    s->done)
 					continue;
-				switch (server_step(s, 0))
+				switch (endpoint_step(s, 0))
 				{
 				case ELK_STEP_DONE: { s->done = true; } break;
 				case ELK_STEP_ERROR: { result = ELK_STEP_ERROR; } break;
@@ -387,99 +387,99 @@ server_group_step(server_t** servers, u32 count, net_poll_group_t* group, s32 ma
 	}
 	for (u32 i = 0; i < count; i++)
 	{
-		if (servers[i])
-			servers[i]->obs.group = NULL;
+		if (endpoints[i])
+			endpoints[i]->obs.group = NULL;
 	}
 	if (result == ELK_STEP_ERROR)
 		return result;
 	for (u32 i = 0; i < count; i++)
 	{
-		if (servers[i] &&
-		    !servers[i]->done)
+		if (endpoints[i] &&
+		    !endpoints[i]->done)
 			return ELK_STEP_CONTINUE;
 	}
 	return ELK_STEP_DONE;
 }
 
 void
-server_stop(server_t* server)
+endpoint_stop(endpoint_t* endpoint)
 {
-	server->obs.ready = false;
-	switch (server->mode)
+	endpoint->obs.ready = false;
+	switch (endpoint->mode)
 	{
-	case ELK_MODE_TCP: { tcp_server_stop(&server->tcp); } break;
-	case ELK_MODE_UDP: { udp_server_stop(&server->udp); } break;
-	case ELK_MODE_ASCII_UDP: { ascii_udp_server_stop(&server->ascii_udp); } break;
-	case ELK_MODE_RTU_UDP: { rtu_udp_server_stop(&server->rtu_udp); } break;
-	case ELK_MODE_RTU_TCP: { rtu_tcp_server_stop(&server->rtu_tcp); } break;
-	case ELK_MODE_ASCII_TCP: { ascii_tcp_server_stop(&server->ascii_tcp); } break;
+	case ELK_MODE_TCP: { tcp_server_stop(&endpoint->tcp); } break;
+	case ELK_MODE_UDP: { udp_server_stop(&endpoint->udp); } break;
+	case ELK_MODE_ASCII_UDP: { ascii_udp_server_stop(&endpoint->ascii_udp); } break;
+	case ELK_MODE_RTU_UDP: { rtu_udp_server_stop(&endpoint->rtu_udp); } break;
+	case ELK_MODE_RTU_TCP: { rtu_tcp_server_stop(&endpoint->rtu_tcp); } break;
+	case ELK_MODE_ASCII_TCP: { ascii_tcp_server_stop(&endpoint->ascii_tcp); } break;
 	case ELK_MODE_RTU_PTY:
 	case ELK_MODE_RTU_DEVICE:
-	case ELK_MODE_RTU_FD: { rtu_server_stop(&server->rtu); } break;
+	case ELK_MODE_RTU_FD: { rtu_server_stop(&endpoint->rtu); } break;
 	case ELK_MODE_ASCII_PTY:
 	case ELK_MODE_ASCII_DEVICE:
-	case ELK_MODE_ASCII_FD: { ascii_server_stop(&server->ascii); } break;
+	case ELK_MODE_ASCII_FD: { ascii_server_stop(&endpoint->ascii); } break;
 	default: { INVALID_CODE_PATH; } break;
 	}
 }
 
 void
-server_close(server_t* server)
+endpoint_close(endpoint_t* endpoint)
 {
-	log_set_prefix(server->id);
-	switch (server->mode)
+	log_set_prefix(endpoint->id);
+	switch (endpoint->mode)
 	{
-	case ELK_MODE_TCP: { tcp_server_close(&server->tcp); } break;
-	case ELK_MODE_UDP: { udp_server_close(&server->udp); } break;
-	case ELK_MODE_ASCII_UDP: { ascii_udp_server_close(&server->ascii_udp); } break;
-	case ELK_MODE_RTU_UDP: { rtu_udp_server_close(&server->rtu_udp); } break;
-	case ELK_MODE_RTU_TCP: { rtu_tcp_server_close(&server->rtu_tcp); } break;
-	case ELK_MODE_ASCII_TCP: { ascii_tcp_server_close(&server->ascii_tcp); } break;
+	case ELK_MODE_TCP: { tcp_server_close(&endpoint->tcp); } break;
+	case ELK_MODE_UDP: { udp_server_close(&endpoint->udp); } break;
+	case ELK_MODE_ASCII_UDP: { ascii_udp_server_close(&endpoint->ascii_udp); } break;
+	case ELK_MODE_RTU_UDP: { rtu_udp_server_close(&endpoint->rtu_udp); } break;
+	case ELK_MODE_RTU_TCP: { rtu_tcp_server_close(&endpoint->rtu_tcp); } break;
+	case ELK_MODE_ASCII_TCP: { ascii_tcp_server_close(&endpoint->ascii_tcp); } break;
 	case ELK_MODE_RTU_PTY:
 	case ELK_MODE_RTU_DEVICE:
-	case ELK_MODE_RTU_FD: { rtu_server_close(&server->rtu); } break;
+	case ELK_MODE_RTU_FD: { rtu_server_close(&endpoint->rtu); } break;
 	case ELK_MODE_ASCII_PTY:
 	case ELK_MODE_ASCII_DEVICE:
-	case ELK_MODE_ASCII_FD: { ascii_server_close(&server->ascii); } break;
+	case ELK_MODE_ASCII_FD: { ascii_server_close(&endpoint->ascii); } break;
 	default: { INVALID_CODE_PATH; } break;
 	}
-	net_obs_close(&server->obs);
-	if (server->slave_fd >= 0)
-		os_serial_close(server->slave_fd);
-	if (server->fd >= 0)
-		os_serial_close(server->fd);
-	server->slave_fd = -1;
-	server->fd       = -1;
+	net_obs_close(&endpoint->obs);
+	if (endpoint->slave_fd >= 0)
+		os_serial_close(endpoint->slave_fd);
+	if (endpoint->fd >= 0)
+		os_serial_close(endpoint->fd);
+	endpoint->slave_fd = -1;
+	endpoint->fd       = -1;
 	log_set_prefix(NULL);
 }
 
 const char*
-server_pty_name(const server_t* server)
+endpoint_pty_name(const endpoint_t* endpoint)
 {
-	return server->slave_fd >= 0 ? server->pty_name : NULL;
+	return endpoint->slave_fd >= 0 ? endpoint->pty_name : NULL;
 }
 
 elk_result_t
-server_serve(server_t* server)
+endpoint_serve(endpoint_t* endpoint)
 {
 	s32 rc;
 
-	while ((rc = server_step(server, -1)) == ELK_STEP_CONTINUE)
+	while ((rc = endpoint_step(endpoint, -1)) == ELK_STEP_CONTINUE)
 		;
-	server_close(server);
+	endpoint_close(endpoint);
 	return rc == ELK_STEP_ERROR ? ELK_ERR_IO : ELK_OK;
 }
 
 elk_result_t
-server_run(server_t* server, const server_options_t* options)
+endpoint_run(endpoint_t* endpoint, const endpoint_options_t* options)
 {
-	elk_result_t rc = server_init(server, options);
+	elk_result_t rc = endpoint_init(endpoint, options);
 
-	return rc != ELK_OK ? rc : server_serve(server);
+	return rc != ELK_OK ? rc : endpoint_serve(endpoint);
 }
 
 bool
-server_check_tls(const server_options_t* options, net_tls_ctx_t* tls)
+endpoint_check_tls(const endpoint_options_t* options, net_tls_ctx_t* tls)
 {
 	if (!options->tls_enabled)
 		return true;

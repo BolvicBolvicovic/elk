@@ -90,7 +90,7 @@ u32		remote_hub_find(const remote_hub_t* hub, const char* name);
 /** @brief Steps every remote without blocking: starts queued requests, completes finished ones. */
 void		remote_hub_pump(remote_hub_t* hub, u64 now_ms);
 
-/** @brief The hook a server's wait calls: pumps, then appends the descriptors of the requests in flight. */
+/** @brief The hook an endpoint's wait calls: pumps, then appends the descriptors of the requests in flight. */
 net_wait_hook_t	remote_hub_wait_hook(remote_hub_t* hub);
 
 /** @brief Closes every client. */

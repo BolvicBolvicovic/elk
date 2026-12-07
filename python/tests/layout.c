@@ -10,7 +10,7 @@
 int
 main(void)
 {
-	typedef elk_server_options_t O;
+	typedef elk_endpoint_options_t O;
 	typedef elk_rs485_options_t RS;
 	typedef elk_point_t P;
 	typedef elk_device_info_t I;

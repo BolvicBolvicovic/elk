@@ -122,7 +122,7 @@ bool	ts_ascii_recv_frames(int fd, u32 expected, u8* addrs, u8 (*pdus)[MODBUS_MAX
  * resource to its caller cannot DEFER it: it registers a test-end cleanup with vtest_defer(fn,
  * arg, __LINE__), whose arg must outlive the helper (heap, arena or static object). */
 void	ts_defer_destroy(void* ctx);		/* arg: a elk_t** (*arg NULL ok), reset to NULL */
-void	ts_defer_server_close(void* server);	/* arg: a elk_server_t** (*arg NULL ok), reset to NULL */
+void	ts_defer_endpoint_close(void* endpoint);	/* arg: a elk_endpoint_t** (*arg NULL ok), reset to NULL */
 void	ts_defer_client_close(void* client);	/* arg: a elk_client_t** (*arg NULL ok), reset to NULL */
 void	ts_defer_close_fd(void* fd);		/* arg: an int*; closed and set to -1 when >= 0 */
 void	ts_defer_server_cleanup(void* server);	/* arg: the ts_server_t* */

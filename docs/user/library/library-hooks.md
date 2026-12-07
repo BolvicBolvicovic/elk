@@ -20,7 +20,7 @@ The hook gets the `user` pointer, the device and a @ref elk_access_t "elk_access
 - The exception counts like any other the simulator answers (diagnostic counter, metrics). With `broadcast-execute` on, the hook runs once per device, and faults still act on the response.
 - Diagnostics (FC 08) and device identification (FC 2B/0E) are not covered.
 
-The hook runs on the thread that steps the server, so it may call the other `elk_device_*` functions on the same device (the example calls `get_value`, `set_fifo` and the file-record writes), but it must not block: no other client is served meanwhile. The pointers in the access are valid only during the call. A hook is not part of a config and does not survive @ref elk_destroy "elk_destroy()".
+The hook runs on the thread that steps the endpoint, so it may call the other `elk_device_*` functions on the same device (the example calls `get_value`, `set_fifo` and the file-record writes), but it must not block: no other client is served meanwhile. The pointers in the access are valid only during the call. A hook is not part of a config and does not survive @ref elk_destroy "elk_destroy()".
 
 ## Reacting after a write
 
@@ -35,7 +35,7 @@ In the tutorial program `main()` installs `on_written` the same way as the acces
 
 - It does not run for a write the access hook vetoed, for a request answered with an exception, or for host calls (`elk_device_write`, `set_value`, the HTTP control API, machines). That is why `log_event` and the other `elk_device_*` calls it makes do not trigger it again.
 - Built-in faults only alter the response, so the hook runs even when the response is then dropped, delayed or corrupted, and a `restart` fault resets the device after the response is built, so the hook has already run.
-- There is one per device, a new one replaces it and NULL removes it. It runs on the server thread, must not block and the `values` pointer is valid only during the call.
+- There is one per device, a new one replaces it and NULL removes it. It runs on the endpoint thread, must not block and the `values` pointer is valid only during the call.
 
 In the self-test, a refused setpoint leaves the event counter alone and an accepted one advances it by one:
 
@@ -81,29 +81,29 @@ For FC 2B/0D, @ref elk_device_add_canopen_object "elk_device_add_canopen_object(
 
 ## Watching and rewriting frames
 
-The hooks above work on requests the device understood. A *frame hook* (@ref elk_frame_fn "elk_frame_fn", installed per server with @ref elk_server_set_frame_hook "elk_server_set_frame_hook()") sees the transport frames themselves, so a host can log traffic, or rewrite and drop frames to test a client against corrupt or missing answers; fixed fault injection covers only fixed cases. It is the counterpart of pymodbus `trace_packet`. It works on every transport: TCP (also with TLS, as plaintext), UDP, RTU (PTY, device, fd), RTU over TCP and UDP, ASCII (PTY, device, fd), ASCII over TCP and UDP.
+The hooks above work on requests the device understood. A *frame hook* (@ref elk_frame_fn "elk_frame_fn", installed per endpoint with @ref elk_endpoint_set_frame_hook "elk_endpoint_set_frame_hook()") sees the transport frames themselves, so a host can log traffic, or rewrite and drop frames to test a client against corrupt or missing answers; fixed fault injection covers only fixed cases. It is the counterpart of pymodbus `trace_packet`. It works on every transport: TCP (also with TLS, as plaintext), UDP, RTU (PTY, device, fd), RTU over TCP and UDP, ASCII (PTY, device, fd), ASCII over TCP and UDP.
 
 This example is not part of the tutorial program. The hook below prints every frame and breaks the CRC of every RTU-over-TCP answer (it uses the `elk_frame_t` described after it):
 
 ```c
 static size_t
-trace(void* user, elk_server_t* server, elk_frame_t* f)
+trace(void* user, elk_endpoint_t* endpoint, elk_frame_t* f)
 {
 	(void)user;
-	(void)server;
+	(void)endpoint;
 	printf("%s %s %zu bytes\n", f->direction == ELK_FRAME_RECEIVED ? "rx" : "tx", f->peer, f->len);
 	if (f->direction == ELK_FRAME_SENT && f->mode == ELK_MODE_RTU_TCP)
 		f->data[f->len - 1] ^= 0xFF;	/* break the CRC of every answer */
 	return f->len;
 }
 
-elk_server_set_frame_hook(server, trace, NULL);
+elk_endpoint_set_frame_hook(endpoint, trace, NULL);
 ```
 
 What the hook sees, as `elk_frame_t` (`direction`, `mode`, `peer`, `data`, `len`, `capacity`):
 
 - **Received**: once per complete frame as the transport delimits it, before any validation or decoding. That is the MBAP ADU (7-byte header plus PDU) for TCP and UDP (for UDP every datagram that is not empty or oversized, well formed or not), the RTU frame with unit id and CRC for the RTU modes, and the ASCII frame from the colon through CR LF for the ASCII modes. On RTU byte streams and RTU over TCP the CRC is what delimits a frame, so only frames with a valid CRC reach the hook (the hook can still break it); an RTU-over-UDP datagram is passed whole. Bytes the framer throws away before a frame exists (resynchronization garbage, partial-frame timeouts, CR, LF and spaces between ASCII frames) are not shown.
-- **Sent**: once per complete encoded response, after fault injection (a `corrupt` fault is already applied) and just before it is written or queued. With a `delay` fault the hook runs when the response is built, not when the delayed bytes leave. Nothing is shown when there is no response (broadcast, `drop` fault, listen-only, bad CRC, unknown unit). A [server fault](library-server-faults.md) acts after the hook: the hook sees the frame as the server built it, before the link delays, drops or corrupts it.
+- **Sent**: once per complete encoded response, after fault injection (a `corrupt` fault is already applied) and just before it is written or queued. With a `delay` fault the hook runs when the response is built, not when the delayed bytes leave. Nothing is shown when there is no response (broadcast, `drop` fault, listen-only, bad CRC, unknown unit). A [endpoint fault](library-endpoint-faults.md) acts after the hook: the hook sees the frame as the endpoint built it, before the link delays, drops or corrupts it.
 - `peer` is the client text of the request log line (`ip:port`); it is `""` on a serial byte stream. `data` holds `len` bytes and has room for `capacity`: 260 for MBAP, 256 for RTU and 513 for ASCII, so a rewrite may lengthen a frame up to that.
 
 The return value is the new length of the frame:
@@ -112,9 +112,9 @@ The return value is the new length of the frame:
 - 0 drops the frame. A dropped received frame is treated as never received: no processing, no counters, no response. A dropped response is not sent; the TCP connection stays open and the metrics already recorded for the request are unchanged.
 - A value above `capacity` drops the frame like 0 and logs a warning.
 
-The hook runs on the thread that calls @ref elk_server_step "elk_server_step()" or @ref elk_server_run "elk_server_run()", must not block, and must not close or step the server; it may call `elk_device_*`. The frame and `peer` are valid only during the call. A server has one hook, a new one replaces it and NULL removes it. It is not part of a config, and HTTP endpoint traffic is not shown.
+The hook runs on the thread that calls @ref elk_endpoint_step "elk_endpoint_step()" or @ref elk_endpoint_run "elk_endpoint_run()", must not block, and must not close or step the endpoint; it may call `elk_device_*`. The frame and `peer` are valid only during the call. An endpoint has one hook, a new one replaces it and NULL removes it. It is not part of a config, and HTTP endpoint traffic is not shown.
 
-To read what the hook sees, @ref elk_decode_frame "elk_decode_frame()" turns the bytes of a frame into text or JSON (every field of the ADU and the PDU, with the checksum verdict), without a context or a server; it is the library side of `elk --decode` ([Decoding frames](../modbus/decoding-frames.md)). It only reads its input, so the hook may call it on `f->data`:
+To read what the hook sees, @ref elk_decode_frame "elk_decode_frame()" turns the bytes of a frame into text or JSON (every field of the ADU and the PDU, with the checksum verdict), without a context or an endpoint; it is the library side of `elk --decode` ([Decoding frames](../modbus/decoding-frames.md)). It only reads its input, so the hook may call it on `f->data`:
 
 ```c
 char text[ELK_DECODE_BUFFER_SIZE];
@@ -128,29 +128,29 @@ It returns `ELK_OK`, or `ELK_ERR_FRAME` for a damaged frame (the text is complet
 
 ## Watching connections
 
-A *connection hook* (@ref elk_connection_fn "elk_connection_fn", installed per server with @ref elk_server_set_connection_hook "elk_server_set_connection_hook()") tells the host when a client connects to or leaves a server. It is the counterpart of pymodbus `trace_connect`:
+A *connection hook* (@ref elk_connection_fn "elk_connection_fn", installed per endpoint with @ref elk_endpoint_set_connection_hook "elk_endpoint_set_connection_hook()") tells the host when a client connects to or leaves an endpoint. It is the counterpart of pymodbus `trace_connect`:
 
 ```c
 static void
-on_connection(void* user, elk_server_t* server, const elk_connection_t* c)
+on_connection(void* user, elk_endpoint_t* endpoint, const elk_connection_t* c)
 {
 	(void)user;
-	(void)server;
+	(void)endpoint;
 	if (c->connected)
 		printf("#%llu %s connected\n", (unsigned long long)c->id, c->peer);
 	else
 		printf("#%llu %s left (reason %d)\n", (unsigned long long)c->id, c->peer, c->reason);
 }
 
-elk_server_set_connection_hook(server, on_connection, NULL);
+elk_endpoint_set_connection_hook(endpoint, on_connection, NULL);
 ```
 
 `elk_connection_t` holds `connected`, `id`, `mode`, `peer` and `reason`:
 
-- It works for the connection-oriented transports `ELK_MODE_TCP` (also with TLS), `ELK_MODE_RTU_TCP` and `ELK_MODE_ASCII_TCP`. UDP, serial, PTY and fd servers have no connections: setting the hook there succeeds (so a host can treat every server the same) and it never fires.
-- **Open**: sent when the server accepts the socket, before any data and before a TLS handshake. A client refused because all 32 slots are in use is never accepted and is not reported.
-- **Close**: sent exactly once for every connection that was announced, with `reason`: `ELK_CLOSE_PEER` (end of stream or hang-up), `ELK_CLOSE_IDLE_TIMEOUT`, `ELK_CLOSE_DISCONNECT_FAULT`, `ELK_CLOSE_TLS` (TLS setup failure, failed handshake or handshake timeout; the open event came first), `ELK_CLOSE_SERVER_STOP` (the server or context was closed with the client connected, including at the end of @ref elk_run "elk_run()") or `ELK_CLOSE_ERROR` (socket error, bad MBAP header, full receive buffer). Connections already open when the hook is installed are not announced and produce no close event.
-- `id` is the same in the open and the close event and is never reused by the server, so a reused connection slot gets a new id. `peer` is `ip:port`, as in the log lines and in `elk_frame_t.peer`, and is valid only during the call.
+- It works for the connection-oriented transports `ELK_MODE_TCP` (also with TLS), `ELK_MODE_RTU_TCP` and `ELK_MODE_ASCII_TCP`. UDP, serial, PTY and fd endpoints have no connections: setting the hook there succeeds (so a host can treat every endpoint the same) and it never fires.
+- **Open**: sent when the endpoint accepts the socket, before any data and before a TLS handshake. A client refused because all 32 slots are in use is never accepted and is not reported.
+- **Close**: sent exactly once for every connection that was announced, with `reason`: `ELK_CLOSE_PEER` (end of stream or hang-up), `ELK_CLOSE_IDLE_TIMEOUT`, `ELK_CLOSE_DISCONNECT_FAULT`, `ELK_CLOSE_TLS` (TLS setup failure, failed handshake or handshake timeout; the open event came first), `ELK_CLOSE_ENDPOINT_STOP` (the endpoint or context was closed with the client connected, including at the end of @ref elk_run "elk_run()") or `ELK_CLOSE_ERROR` (socket error, bad MBAP header, full receive buffer). Connections already open when the hook is installed are not announced and produce no close event.
+- `id` is the same in the open and the close event and is never reused by the endpoint, so a reused connection slot gets a new id. `peer` is `ip:port`, as in the log lines and in `elk_frame_t.peer`, and is valid only during the call.
 
-The hook runs with the context lock held on the thread that steps or closes the server, must not block, and must not close or step the server; it may call `elk_*` functions. A server has one hook, a new one replaces it and NULL removes it. It is not part of a config.
+The hook runs with the context lock held on the thread that steps or closes the endpoint, must not block, and must not close or step the endpoint; it may call `elk_*` functions. An endpoint has one hook, a new one replaces it and NULL removes it. It is not part of a config.
 

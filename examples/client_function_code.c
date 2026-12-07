@@ -2,7 +2,7 @@
  * @file
  * @brief A vendor function code (0x41) answered by a callback, and a elk client that calls it.
  *
- * The server runs on its own thread; the client only talks to it over a TCP socket, as it would to
+ * The endpoint runs on its own thread; the client only talks to it over a TCP socket, as it would to
  * a real device. Only "elk.h" is included from the library. Exit status 0 means both calls
  * behaved as expected.
  */
@@ -54,9 +54,9 @@ status(void* user, elk_device_t* dev, uint8_t unit_id, uint8_t code, const uint8
 }
 
 static void*
-serve(void* server)
+serve(void* endpoint)
 {
-	(void)elk_server_run(server);
+	(void)elk_endpoint_run(endpoint);
 	return NULL;
 }
 
@@ -66,9 +66,9 @@ main(void)
 	elk_t*		ctx = NULL;
 	elk_device_t*	dev = NULL;
 	elk_point_t		point   = { .space = ELK_HOLDING, .address = 0, .type = ELK_TYPE_U16, .value = 1234 };
-	elk_server_options_t	so      = elk_server_options_defaults();
+	elk_endpoint_options_t	so      = elk_endpoint_options_defaults();
 	elk_client_options_t	co      = elk_client_options_defaults();
-	elk_server_t*	server  = NULL;
+	elk_endpoint_t*	endpoint  = NULL;
 	elk_client_t*	client  = NULL;
 	pthread_t		thread;
 	bool			running = false;
@@ -88,14 +88,14 @@ main(void)
 	}
 
 	so.port = co.port = free_port();
-	if (elk_server_create(ctx, &so, &server) != ELK_OK)
+	if (elk_endpoint_create(ctx, &so, &endpoint) != ELK_OK)
 	{
 		fprintf(stderr, "server: %s\n", elk_last_error(ctx));
 		goto done;
 	}
-	running = pthread_create(&thread, NULL, serve, server) == 0;
+	running = pthread_create(&thread, NULL, serve, endpoint) == 0;
 
-	/* The client knows nothing about the server object: host, port, unit and function code. */
+	/* The client knows nothing about the endpoint object: host, port, unit and function code. */
 	if (elk_client_open(&co, &client) != ELK_OK ||
 	    !running)
 	{
@@ -135,10 +135,10 @@ done:
 	elk_client_close(client);
 	if (running)
 	{
-		elk_server_stop(server);
+		elk_endpoint_stop(endpoint);
 		pthread_join(thread, NULL);
 	}
-	elk_server_close(server);
+	elk_endpoint_close(endpoint);
 	elk_destroy(ctx);
 	return status_code;
 }

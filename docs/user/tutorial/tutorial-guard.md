@@ -157,7 +157,7 @@ int
 main(void)
 {
 	elk_t* ctx = NULL;
-	elk_server_t* server = NULL;
+	elk_endpoint_t* server = NULL;
 	struct mode_history history = { .count = 0 };
 
 	if (elk_create(&ctx) != ELK_OK)
@@ -180,15 +180,15 @@ main(void)
 		return 1;
 	}
 
-	elk_server_options_t options = elk_server_options_defaults();
+	elk_endpoint_options_t options = elk_endpoint_options_defaults();
 
-	if (elk_server_create(ctx, &options, &server) != ELK_OK)
+	if (elk_endpoint_create(ctx, &options, &server) != ELK_OK)
 	{
 		fprintf(stderr, "error: %s\n", elk_last_error(ctx));
 		return 1;
 	}
 
-	while (elk_server_step(server, 100) == ELK_STEP_CONTINUE)
+	while (elk_endpoint_step(server, 100) == ELK_STEP_CONTINUE)
 	{
 	}
 
@@ -238,7 +238,7 @@ with elk.Context() as ctx:
     dev.set_access_hook(check_write)
     dev.set_written_hook(record_mode_change)
 
-    with ctx.serve(elk.ServerOptions(port=1502)).start():
+    with ctx.serve(elk.EndpointOptions(port=1502)).start():
         with elk.Client(port=1502, unit=1) as plc:
             # A mode that does not exist is refused with exception 03 ...
             try:

@@ -1,5 +1,5 @@
 /* Remotes: (remote ...) config, the remote-* statements and expressions in actions and machines,
- * and the runtime that talks to a real PLC (here a second library server on its own thread)
+ * and the runtime that talks to a real PLC (here a second library endpoint on its own thread)
  * without ever blocking the slave side. */
 #define _GNU_SOURCE
 #include "vtest.h"
@@ -18,11 +18,11 @@
 
 typedef struct svc_t svc_t;
 
-/** @brief A context with one server stepped on its own thread. */
+/** @brief A context with one endpoint stepped on its own thread. */
 struct svc_t
 {
 	elk_t*		ctx;
-	elk_server_t*	server;
+	elk_endpoint_t*	endpoint;
 	u16			port;
 	pthread_t		thread;
 	bool			running;
@@ -35,7 +35,7 @@ svc_thread(void* arg)
 	svc_t* s = arg;
 
 	while (!atomic_load(&s->stop))
-		(void)elk_server_step(s->server, 200);	/* long: only a remote reply can end it early */
+		(void)elk_endpoint_step(s->endpoint, 200);	/* long: only a remote reply can end it early */
 	return NULL;
 }
 
@@ -54,7 +54,7 @@ static bool
 plc_start(svc_t* s, bool serve)
 {
 	elk_device_t*	dev;
-	elk_server_options_t	o = elk_server_options_defaults();
+	elk_endpoint_options_t	o = elk_endpoint_options_defaults();
 
 	memset(s, 0, sizeof(*s));
 	s->port = ts_free_port();
@@ -70,15 +70,15 @@ plc_start(svc_t* s, bool serve)
 	    !add_point(dev, ELK_DISCRETE, 2, 1))
 		return false;
 	o.port = s->port;
-	elk_server_create(s->ctx, &o, &s->server);
-	if (!s->server)
+	elk_endpoint_create(s->ctx, &o, &s->endpoint);
+	if (!s->endpoint)
 		return false;
 	if (serve)
 		s->running = pthread_create(&s->thread, NULL, svc_thread, s) == 0;
 	return !serve || s->running;
 }
 
-/* Loads `text` as a config of a new context and serves its first server. */
+/* Loads `text` as a config of a new context and serves its first endpoint. */
 static bool
 main_start(svc_t* s, const char* text, char* error, size_t error_cap)
 {
@@ -100,8 +100,8 @@ main_start(svc_t* s, const char* text, char* error, size_t error_cap)
 		return false;
 	}
 	unlink(path);
-	elk_server_create_from_config(s->ctx, &s->server);
-	if (!s->server)
+	elk_endpoint_create_from_config(s->ctx, &s->endpoint);
+	if (!s->endpoint)
 		return false;
 	s->running = pthread_create(&s->thread, NULL, svc_thread, s) == 0;
 	return s->running;
@@ -118,8 +118,8 @@ svc_stop(void* arg)
 		atomic_store(&s->stop, true);
 		pthread_join(s->thread, NULL);
 	}
-	if (s->server)
-		elk_server_close(s->server);
+	if (s->endpoint)
+		elk_endpoint_close(s->endpoint);
 	if (s->ctx)
 		elk_destroy(s->ctx);
 	memset(s, 0, sizeof(*s));
@@ -407,7 +407,7 @@ TEST(RemoteHostRequestsFromAHookReachThePlc)
 	svc_t			plc = { 0 };
 	svc_t			primary = { 0 };
 	elk_client_options_t	ro = elk_client_options_defaults();
-	elk_server_options_t	so = elk_server_options_defaults();
+	elk_endpoint_options_t	so = elk_endpoint_options_defaults();
 	elk_device_t*	dev = NULL;
 	elk_client_t*	slave;
 	elk_client_t*	direct;
@@ -427,7 +427,7 @@ TEST(RemoteHostRequestsFromAHookReachThePlc)
 	ASSERT_EQ(elk_device_set_written_hook(dev, forward_coil, primary.ctx), ELK_OK);
 	primary.port = ts_free_port();
 	so.port      = primary.port;
-	ASSERT_EQ(primary.port != 0 && elk_server_create(primary.ctx, &so, &primary.server) == ELK_OK);
+	ASSERT_EQ(primary.port != 0 && elk_endpoint_create(primary.ctx, &so, &primary.endpoint) == ELK_OK);
 	primary.running = pthread_create(&primary.thread, NULL, svc_thread, &primary) == 0;
 	ASSERT_EQ(primary.running);
 	slave  = open_client(primary.port);
@@ -526,15 +526,15 @@ TEST(RemoteDeadPortFailsFastAndRecovers)
 	svc_stop(&plc);
 	{
 		elk_device_t*	dev;
-		elk_server_options_t	o = elk_server_options_defaults();
+		elk_endpoint_options_t	o = elk_endpoint_options_defaults();
 
 		elk_create(&plc.ctx);
 		elk_add_device(plc.ctx, 1, "plc", &dev);
 		ASSERT_EQ(dev && add_point(dev, ELK_HOLDING, 5, 0) && add_point(dev, ELK_COIL, 4, 0) &&
 			  add_point(dev, ELK_INPUT, 3, 1234) && add_point(dev, ELK_DISCRETE, 2, 1));
 		o.port = plc_port;
-		elk_server_create(plc.ctx, &o, &plc.server);
-		ASSERT_EQ(plc.server != NULL);
+		elk_endpoint_create(plc.ctx, &o, &plc.endpoint);
+		ASSERT_EQ(plc.endpoint != NULL);
 		plc.running = pthread_create(&plc.thread, NULL, svc_thread, &plc) == 0;
 		ASSERT_EQ(plc.running);
 	}
@@ -588,7 +588,7 @@ TEST(RemoteDeclaredWithTheApiIsUsableFromAConfig)
 	elk_client_options_t	o = elk_client_options_defaults();
 	elk_client_t*	slave;
 	elk_client_t*	direct;
-	elk_server_options_t	so = elk_server_options_defaults();
+	elk_endpoint_options_t	so = elk_endpoint_options_defaults();
 	char			path[64];
 	FILE*			f;
 	char			text[512];
@@ -617,8 +617,8 @@ TEST(RemoteDeclaredWithTheApiIsUsableFromAConfig)
 
 	primary.port = ts_free_port();
 	so.port      = primary.port;
-	elk_server_create(primary.ctx, &so, &primary.server);
-	ASSERT_EQ(primary.server != NULL);
+	elk_endpoint_create(primary.ctx, &so, &primary.endpoint);
+	ASSERT_EQ(primary.endpoint != NULL);
 	primary.running = pthread_create(&primary.thread, NULL, svc_thread, &primary) == 0;
 	ASSERT_EQ(primary.running);
 	slave  = open_client(primary.port);
@@ -718,13 +718,13 @@ TEST(GatewayConfigUsesTheIndexAfterTheRemotesTheContextHad)
 	fclose(f);
 	ASSERT_EQ(elk_load_config(gw.ctx, path), ELK_OK);
 	{
-		elk_server_options_t so = elk_server_options_defaults();
+		elk_endpoint_options_t so = elk_endpoint_options_defaults();
 
 		gw.port = ts_free_port();
 		so.port = gw.port;
-		elk_server_create(gw.ctx, &so, &gw.server);
+		elk_endpoint_create(gw.ctx, &so, &gw.endpoint);
 	}
-	ASSERT_EQ(gw.server != NULL);
+	ASSERT_EQ(gw.endpoint != NULL);
 	gw.running = pthread_create(&gw.thread, NULL, svc_thread, &gw) == 0;
 	ASSERT_EQ(gw.running);
 	c = open_client(gw.port);

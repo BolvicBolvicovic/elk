@@ -266,8 +266,8 @@ function cSource(ctx) {
 
 // Python: after `elk.` the package's names; after `x.` the members of x's class, guessed from
 // `x = ...` assignments (`dev = ctx.add_device(...)` gives a Device) and usual names.
-const GUESS = { ctx: 'Context', context: 'Context', dev: 'Device', device: 'Device', client: 'Client', server: 'Server',
-	srv: 'Server', access: 'Access' };
+const GUESS = { ctx: 'Context', context: 'Context', dev: 'Device', device: 'Device', client: 'Client', server: 'Endpoint',
+	srv: 'Endpoint', access: 'Access' };
 
 // The scopes of a Python document, built from the Lezer tree: each has the names bound in it
 // (parameters, assignment targets, def/class names, imports, for/with/except targets, walrus) and

@@ -2,7 +2,7 @@
 
 Use \ref elk::core::Client "Client" to read and write a Modbus server from a script or a test, without a third-party Modbus library.
 
-A Client is a Modbus master. It is independent of every \ref elk::core::Context "Context" and \ref elk::core::Server "Server": it writes to an endpoint over the wire, so it can query a server that runs in the same process on its background thread, the `elk` binary, or a real device. It wraps the [C client](../library/library-client.md).
+A Client is a Modbus master. It is independent of every \ref elk::core::Context "Context" and \ref elk::core::Endpoint "Endpoint": it writes to an endpoint over the wire, so it can query a server that runs in the same process on its background thread, the `elk` binary, or a real device. It wraps the [C client](../library/library-client.md).
 
 ## Connect and call
 

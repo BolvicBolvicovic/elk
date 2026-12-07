@@ -51,7 +51,7 @@ int
 main(void)
 {
 	elk_t* ctx = NULL;
-	elk_server_t* server = NULL;
+	elk_endpoint_t* server = NULL;
 
 	if (elk_create(&ctx) != ELK_OK)
 	{
@@ -89,15 +89,15 @@ main(void)
 		return 1;
 	}
 
-	elk_server_options_t options = elk_server_options_defaults();
+	elk_endpoint_options_t options = elk_endpoint_options_defaults();
 
-	if (elk_server_create(ctx, &options, &server) != ELK_OK)
+	if (elk_endpoint_create(ctx, &options, &server) != ELK_OK)
 	{
 		fprintf(stderr, "error: %s\n", elk_last_error(ctx));
 		return 1;
 	}
 
-	while (elk_server_step(server, 100) == ELK_STEP_CONTINUE)
+	while (elk_endpoint_step(server, 100) == ELK_STEP_CONTINUE)
 	{
 	}
 
@@ -121,7 +121,7 @@ with elk.Context() as ctx:
     # replaces the percent: its steps are (wait in ms, number of requests).
     dev.set_fault("sensor-disconnect", schedule=[(5000, 100)])
 
-    with ctx.serve(elk.ServerOptions(port=1502)).start():
+    with ctx.serve(elk.EndpointOptions(port=1502)).start():
         with elk.Client(port=1502, unit=1) as plc:
             # Make every answer an exception 06 (server device busy).
             dev.set_fault("exception", code=6)
@@ -192,7 +192,7 @@ int
 main(void)
 {
 	elk_t* ctx = NULL;
-	elk_server_t* server = NULL;
+	elk_endpoint_t* server = NULL;
 
 	if (elk_create(&ctx) != ELK_OK)
 	{
@@ -205,7 +205,7 @@ main(void)
 		return 1;
 	}
 
-	elk_server_options_t options = elk_server_options_defaults();
+	elk_endpoint_options_t options = elk_endpoint_options_defaults();
 
 	/* The HTTP endpoint on 127.0.0.1:9102 with the control API under /api/. The control API has
 	 * no password: keep it on 127.0.0.1. */
@@ -213,13 +213,13 @@ main(void)
 	options.http_port = 9102;
 	options.http_control = true;
 
-	if (elk_server_create(ctx, &options, &server) != ELK_OK)
+	if (elk_endpoint_create(ctx, &options, &server) != ELK_OK)
 	{
 		fprintf(stderr, "error: %s\n", elk_last_error(ctx));
 		return 1;
 	}
 
-	while (elk_server_step(server, 100) == ELK_STEP_CONTINUE)
+	while (elk_endpoint_step(server, 100) == ELK_STEP_CONTINUE)
 	{
 	}
 
@@ -249,7 +249,7 @@ with elk.Context() as ctx:
 
     # The HTTP endpoint on 127.0.0.1:9102 with the control API under /api/. The control API
     # has no password: keep it on 127.0.0.1.
-    options = elk.ServerOptions(port=1502, http_bind_address="127.0.0.1", http_port=9102,
+    options = elk.EndpointOptions(port=1502, http_bind_address="127.0.0.1", http_port=9102,
                                    http_control=True)
 
     with ctx.serve(options).start():

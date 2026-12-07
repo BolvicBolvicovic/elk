@@ -44,16 +44,16 @@ config_server_defaults(config_server_t* srv)
 	memset(srv, 0, sizeof(*srv));
 	strcpy(srv->bind_address, "127.0.0.1");
 	srv->mode              = ELK_MODE_TCP;
-	srv->port              = SERVER_DEFAULT_PORT;
-	srv->idle_timeout_ms   = SERVER_DEFAULT_IDLE_TIMEOUT_MS;
-	srv->baud              = SERVER_DEFAULT_BAUD;	/* frame gap 0: auto, derived from baud or the default gap */
+	srv->port              = ENDPOINT_DEFAULT_PORT;
+	srv->idle_timeout_ms   = ENDPOINT_DEFAULT_IDLE_TIMEOUT_MS;
+	srv->baud              = ENDPOINT_DEFAULT_BAUD;	/* frame gap 0: auto, derived from baud or the default gap */
 	srv->data_bits         = 8;
 	srv->parity            = PARITY_NONE;
 	srv->stop_bits         = 1;
 	srv->rs485             = (os_rs485_t){ .mode = RS485_OFF };
 	srv->tls_require_client_certificate = true;
 	srv->tls_min_version   = ELK_TLS_1_2;
-	srv->tls_handshake_timeout_ms = SERVER_DEFAULT_TLS_HANDSHAKE_TIMEOUT_MS;
+	srv->tls_handshake_timeout_ms = ENDPOINT_DEFAULT_TLS_HANDSHAKE_TIMEOUT_MS;
 }
 
 #if WITH_TLS
@@ -62,9 +62,9 @@ check_tls_path(form_ctx_t* ctx, const char* key, const char* value)
 {
 	if (!value[0])
 		return form_fail(ctx, "tls: %s path must not be empty", key);
-	if (strlen(value) >= SERVER_TLS_PATH_MAX)
+	if (strlen(value) >= ENDPOINT_TLS_PATH_MAX)
 		return form_fail(ctx, "tls: %s path is too long (max %d characters)",
-				 key, SERVER_TLS_PATH_MAX - 1);
+				 key, ENDPOINT_TLS_PATH_MAX - 1);
 	return true;
 }
 
@@ -83,7 +83,7 @@ parse_tls(form_ctx_t* ctx, s7_pointer options, config_server_t* srv)
 	const char*	ciphersuites = NULL;
 	bool		require_client = true;
 	u32		version = ELK_TLS_1_2;
-	s64		handshake_timeout = SERVER_DEFAULT_TLS_HANDSHAKE_TIMEOUT_MS;
+	s64		handshake_timeout = ENDPOINT_DEFAULT_TLS_HANDSHAKE_TIMEOUT_MS;
 
 	if (!form_check_keys(ctx, options, keys, ARRAY_COUNT(keys), "tls"))
 		return false;
@@ -108,17 +108,17 @@ parse_tls(form_ctx_t* ctx, s7_pointer options, config_server_t* srv)
 	{
 		if (!ciphers[0])
 			return form_fail(ctx, "tls: tls1-2-ciphers must not be empty");
-		if (strlen(ciphers) >= SERVER_TLS_CIPHER_MAX)
+		if (strlen(ciphers) >= ENDPOINT_TLS_CIPHER_MAX)
 			return form_fail(ctx, "tls: tls1-2-ciphers is too long (max %d characters)",
-					 SERVER_TLS_CIPHER_MAX - 1);
+					 ENDPOINT_TLS_CIPHER_MAX - 1);
 	}
 	if (ciphersuites)
 	{
 		if (!ciphersuites[0])
 			return form_fail(ctx, "tls: tls1-3-ciphersuites must not be empty");
-		if (strlen(ciphersuites) >= SERVER_TLS_CIPHER_MAX)
+		if (strlen(ciphersuites) >= ENDPOINT_TLS_CIPHER_MAX)
 			return form_fail(ctx, "tls: tls1-3-ciphersuites is too long (max %d characters)",
-					 SERVER_TLS_CIPHER_MAX - 1);
+					 ENDPOINT_TLS_CIPHER_MAX - 1);
 	}
 
 	if (!form_opt_int(ctx, options, "handshake-timeout-ms", 1, 86400000, &handshake_timeout))
@@ -153,7 +153,7 @@ static bool
 parse_http(form_ctx_t* ctx, s7_pointer options, config_server_t* srv)
 {
 	static const char* const keys[] = { "port", "bind", "control", "ui", "allowed-host" };
-	s64		port = SERVER_DEFAULT_HTTP_PORT;
+	s64		port = ENDPOINT_DEFAULT_HTTP_PORT;
 	const char*	bind = NULL;
 	bool		control = false;
 	bool		ui = false;
@@ -184,8 +184,8 @@ parse_http(form_ctx_t* ctx, s7_pointer options, config_server_t* srv)
 					 "(no port, at most %u characters in all)", name, (u32)sizeof(hosts) - 1);
 		sprintf(hosts + strlen(hosts), "%s%s", hosts[0] ? "," : "", name);
 	}
-	if (bind && strlen(bind) >= SERVER_BIND_MAX)
-		return form_fail(ctx, "http: bind address is too long (max %d characters)", SERVER_BIND_MAX - 1);
+	if (bind && strlen(bind) >= ENDPOINT_BIND_MAX)
+		return form_fail(ctx, "http: bind address is too long (max %d characters)", ENDPOINT_BIND_MAX - 1);
 	if (bind &&
 	    !os_ip_is_literal(bind) &&
 	    !os_host_name_valid(bind))
@@ -267,10 +267,10 @@ parse_server(form_ctx_t* ctx, s7_pointer form, config_server_t* srv)
 		return false;
 	if (id &&
 	    (!id[0] ||
-	     strlen(id) >= SERVER_ID_MAX ||
+	     strlen(id) >= ENDPOINT_ID_MAX ||
 	     strspn(id, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-_") != strlen(id)))
 		return form_fail(ctx, "server: id '%s' must be 1 to %d letters, digits, '.', '-' or '_'", id,
-				 SERVER_ID_MAX - 1);
+				 ENDPOINT_ID_MAX - 1);
 	if (id)
 		strcpy(srv->id, id);
 
@@ -387,8 +387,8 @@ parse_server(form_ctx_t* ctx, s7_pointer form, config_server_t* srv)
 	if (!form_opt_string(ctx, options, "bind", &bind))
 		return false;
 
-	if (bind && strlen(bind) >= SERVER_BIND_MAX)
-		return form_fail(ctx, "server: bind address is too long (max %d characters)", SERVER_BIND_MAX - 1);
+	if (bind && strlen(bind) >= ENDPOINT_BIND_MAX)
+		return form_fail(ctx, "server: bind address is too long (max %d characters)", ENDPOINT_BIND_MAX - 1);
 
 	if (bind &&
 	    !os_ip_is_literal(bind) &&
@@ -404,8 +404,8 @@ parse_server(form_ctx_t* ctx, s7_pointer form, config_server_t* srv)
 	    !mode_is(mode, MODE_SERIAL))
 		return form_fail(ctx, "server: (path ...) is only valid in rtu-device and ascii-device modes");
 
-	if (path && strlen(path) >= SERVER_PATH_MAX)
-		return form_fail(ctx, "server: path is too long (max %d characters)", SERVER_PATH_MAX - 1);
+	if (path && strlen(path) >= ENDPOINT_PATH_MAX)
+		return form_fail(ctx, "server: path is too long (max %d characters)", ENDPOINT_PATH_MAX - 1);
 
 	if (bind)
 		strcpy(srv->bind_address, bind);
@@ -441,15 +441,15 @@ check_device_servers(form_ctx_t* ctx, const config_t* config)
 	{
 		const device_t* dev = config->devices[i];
 
-		for (u32 k = 0; k < dev->server_count; k++)
+		for (u32 k = 0; k < dev->endpoint_count; k++)
 		{
 			bool found = false;
 
 			for (u32 s = 0; s < config->server_count && !found; s++)
-				found = strcmp(config->servers[s].id, dev->servers[k]) == 0;
+				found = strcmp(config->servers[s].id, dev->endpoints[k]) == 0;
 			if (!found)
 				return form_fail(ctx, "device '%s': (servers ...) names '%s', but no (server (id \"%s\")) exists",
-						 dev->name, dev->servers[k], dev->servers[k]);
+						 dev->name, dev->endpoints[k], dev->endpoints[k]);
 		}
 	}
 	return true;
@@ -476,7 +476,7 @@ check_server_devices(form_ctx_t* ctx, const config_t* config)
 	for (u32 s = 0; s < config->server_count; s++)
 	{
 		const config_server_t*	srv = &config->servers[s];
-		const device_t*		devs[SERVER_MAX_DEVICES];
+		const device_t*		devs[ENDPOINT_MAX_DEVICES];
 		u32			n = server_devices(config, s, devs);
 		const device_t*		any = NULL;
 		bool			tcp_like = mode_is(srv->mode, MODE_TCP);
@@ -634,8 +634,8 @@ parse_top_level_form(form_ctx_t* ctx, s7_pointer form, arena_t* arena, u64 now_m
 	{
 		config_server_t* srv = &config->servers[config->server_count];
 
-		if (config->server_count >= SERVER_MAX_SERVERS)
-			return form_fail(ctx, "too many (server ...) forms (max %d)", SERVER_MAX_SERVERS);
+		if (config->server_count >= ENDPOINT_MAX_ENDPOINTS)
+			return form_fail(ctx, "too many (server ...) forms (max %d)", ENDPOINT_MAX_ENDPOINTS);
 		config_server_defaults(srv);
 		if (!parse_server(ctx, form, srv))
 			return false;
@@ -652,8 +652,8 @@ parse_top_level_form(form_ctx_t* ctx, s7_pointer form, arena_t* arena, u64 now_m
 	if (strcmp(head, "device") != 0)
 		return form_fail(ctx, "unknown top-level form '%s'. Use (server ...), (remote ...), (define-action ...) or (device ...)", head);
 
-	if (config->device_count >= SERVER_MAX_DEVICES)
-		return form_fail(ctx, "too many devices (max %d)", SERVER_MAX_DEVICES);
+	if (config->device_count >= ENDPOINT_MAX_DEVICES)
+		return form_fail(ctx, "too many devices (max %d)", ENDPOINT_MAX_DEVICES);
 
 	return config_parse_device(ctx, form, arena, now_ms,
 				   &config->devices[config->device_count++]);
@@ -706,12 +706,12 @@ parse_forms(form_ctx_t* ctx, s7_pointer forms, arena_t* arena, config_t* config)
 	{
 		device_t* dev = config->devices[i];
 
-		if (dev->server_count > 0)
+		if (dev->endpoint_count > 0)
 			continue;
 		if (config->server_count > 1)
 			return form_fail(ctx, "device '%s' is not assigned to a server; add (servers \"ID\" ...)", dev->name);
 		if (config->servers[0].id[0])
-			device_add_server(dev, config->servers[0].id);
+			device_add_endpoint(dev, config->servers[0].id);
 	}
 	if (!check_device_servers(ctx, config))
 		return false;

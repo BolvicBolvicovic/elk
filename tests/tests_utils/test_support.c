@@ -1116,12 +1116,12 @@ ts_defer_destroy(void* ctx)
 }
 
 void
-ts_defer_server_close(void* server)
+ts_defer_endpoint_close(void* server)
 {
-	elk_server_t** p = server;
+	elk_endpoint_t** p = server;
 
 	if (*p) {
-		elk_server_close(*p);
+		elk_endpoint_close(*p);
 		*p = NULL;
 	}
 }

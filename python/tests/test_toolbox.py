@@ -21,8 +21,8 @@ class FaultTest(unittest.TestCase):
 
     def serve(self):
         port = free_port()
-        server = self.ctx.serve(port=port).start()
-        self.addCleanup(server.close)
+        endpoint = self.ctx.serve(port=port).start()
+        self.addCleanup(endpoint.close)
         sock = socket.create_connection(("127.0.0.1", port), timeout=2)
         self.addCleanup(sock.close)
         return sock
@@ -99,45 +99,45 @@ class FaultTest(unittest.TestCase):
         with self.assertRaisesRegex(ElkError, "fault kind"):
             self.dev.clear_fault("nope")
 
-    def test_faults_are_checked_against_running_servers(self):
-        server = self.ctx.serve(elk.ServerOptions(mode="udp", port=free_port(socket.SOCK_DGRAM)))
+    def test_faults_are_checked_against_running_endpoints(self):
+        endpoint = self.ctx.serve(elk.EndpointOptions(mode="udp", port=free_port(socket.SOCK_DGRAM)))
         with self.assertRaisesRegex(ElkError, "disconnect"):
             self.dev.set_fault("disconnect")
         with self.assertRaisesRegex(ElkError, "checksum|MBAP"):
             self.dev.set_fault("corrupt", mode="checksum")
-        server.close()
+        endpoint.close()
 
 
-class ServerFaultTest(unittest.TestCase):
-    """Server faults (mirrors tests/link_fault.c): the endpoint's, not a device's."""
+class EndpointFaultTest(unittest.TestCase):
+    """Endpoint faults (mirrors tests/link_fault.c): the endpoint's, not a device's."""
 
     def setUp(self):
         self.ctx = elk.Context()
         self.addCleanup(self.ctx.close)
         self.ctx.add_device(1).add_point("holding", 0, "u16", 0x1234)
         port = free_port()
-        self.server = self.ctx.serve(port=port).start()
-        self.addCleanup(self.server.close)
+        self.endpoint = self.ctx.serve(port=port).start()
+        self.addCleanup(self.endpoint.close)
         self.sock = socket.create_connection(("127.0.0.1", port), timeout=2)
         self.addCleanup(self.sock.close)
 
     def test_drop_leaves_the_connection_open_and_clears(self):
-        self.server.set_fault("drop")
+        self.endpoint.set_fault("drop")
         self.sock.sendall(struct.pack(">HHHBBHH", 1, 0, 6, 1, 3, 0, 1))
         self.sock.settimeout(0.3)
         with self.assertRaises(socket.timeout):
             self.sock.recv(256)
         self.sock.settimeout(2)
-        self.server.clear_fault(elk.FaultKind.DROP)
+        self.endpoint.clear_fault(elk.FaultKind.DROP)
         self.assertEqual(mbap_read(self.sock, 1, 0), [0x1234])
-        self.assertIn('elk_endpoint_faults_total{kind="drop"} 1', self.server.metrics())
+        self.assertIn('elk_endpoint_faults_total{kind="drop"} 1', self.endpoint.metrics())
 
     def test_set_replaces_and_clear_requires_a_fault(self):
-        self.server.set_fault("delay", delay_ms=5)
-        self.server.set_fault("delay", delay_ms=6, schedule=[(0, 1)])
-        self.server.clear_fault("delay")
+        self.endpoint.set_fault("delay", delay_ms=5)
+        self.endpoint.set_fault("delay", delay_ms=6, schedule=[(0, 1)])
+        self.endpoint.clear_fault("delay")
         with self.assertRaises(ElkError):
-            self.server.clear_fault("delay")
+            self.endpoint.clear_fault("delay")
 
     def test_invalid_server_faults_raise(self):
         cases = [
@@ -153,13 +153,13 @@ class ServerFaultTest(unittest.TestCase):
         for args, kwargs in cases:
             with self.subTest(args=args, kwargs=kwargs):
                 with self.assertRaises(ElkError):
-                    self.server.set_fault(*args, **kwargs)
+                    self.endpoint.set_fault(*args, **kwargs)
         with self.assertRaises(ElkError):
-            self.server.clear_fault("exception")
+            self.endpoint.clear_fault("exception")
 
     def test_disconnect_is_for_tcp_modes_only(self):
-        self.server.set_fault("disconnect")
-        udp = self.ctx.serve(elk.ServerOptions(mode="udp", port=free_port(socket.SOCK_DGRAM)))
+        self.endpoint.set_fault("disconnect")
+        udp = self.ctx.serve(elk.EndpointOptions(mode="udp", port=free_port(socket.SOCK_DGRAM)))
         self.addCleanup(udp.close)
         with self.assertRaisesRegex(ElkError, "disconnect"):
             udp.set_fault("disconnect")
@@ -224,8 +224,8 @@ class BehaviourTest(unittest.TestCase):
         self.assertEqual((d.after_ms, d.drift_per_hour, d.fail_after_ms, d.stuck_after_ms), (5, 2, 0, None))
         self.assertEqual(self.dev.points()[1].degradation, elk.Degradation(stuck_after_ms=10))
         port = free_port()
-        server = self.ctx.serve(port=port).start()
-        self.addCleanup(server.close)
+        endpoint = self.ctx.serve(port=port).start()
+        self.addCleanup(endpoint.close)
         with socket.create_connection(("127.0.0.1", port), timeout=2) as sock:
             self.assertEqual(mbap_read(sock, 1, 0), ("exception", 4))
 
@@ -278,8 +278,8 @@ class CustomFaultTest(unittest.TestCase):
 
     def serve(self):
         port = free_port()
-        server = self.ctx.serve(port=port).start()
-        self.addCleanup(server.close)
+        endpoint = self.ctx.serve(port=port).start()
+        self.addCleanup(endpoint.close)
         sock = socket.create_connection(("127.0.0.1", port), timeout=2)
         self.addCleanup(sock.close)
         return sock

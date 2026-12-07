@@ -30,7 +30,7 @@ enum check_t
 struct cli_t
 {
 	const char*	config_path;
-	const char*	server_id;	/* --server: the server --health probes and --web applies to */
+	const char*	server_id;	/* --server: the endpoint --health probes and --web applies to */
 	check_t		check;
 	bool		health;
 	uint32_t	timeout_ms;
@@ -331,9 +331,9 @@ fault_text(const elk_device_info_t* info, char* buf, size_t size)
 	return used == 0 ? "none" : buf;
 }
 
-/** @brief Lists the server faults of server section @p index ("none" is not printed: the caller checks). */
+/** @brief Lists the endpoint faults of server section @p index ("none" is not printed: the caller checks). */
 static const char*
-server_fault_text(elk_t* ctx, size_t index, char* buf, size_t size)
+endpoint_fault_text(elk_t* ctx, size_t index, char* buf, size_t size)
 {
 	size_t used = 0;
 
@@ -345,7 +345,7 @@ server_fault_text(elk_t* ctx, size_t index, char* buf, size_t size)
 		char		part[96];
 		size_t		written;
 
-		if (!elk_config_server_fault(ctx, index, kind, &fault))
+		if (!elk_config_endpoint_fault(ctx, index, kind, &fault))
 			continue;
 		if (fault.schedule_count == 0)
 			snprintf(trigger, sizeof(trigger), "%u%% of replies", fault.percent);
@@ -369,7 +369,7 @@ static const char* const SPACE_NAMES[ELK_SPACE_COUNT] = {
 };
 
 static inline void
-print_rtu_timing(const elk_server_options_t* options)
+print_rtu_timing(const elk_endpoint_options_t* options)
 {
 	uint32_t	t35_us;
 	uint32_t	gap_ms;
@@ -392,22 +392,22 @@ print_url(const char* prefix, const char* host, uint16_t port)
 	printf("%shttp://%s%s%s:%u/", prefix, ipv6 ? "[" : "", host, ipv6 ? "]" : "", port);
 }
 
-/** @brief True if the server with this id (NULL: a server without id) serves the device. */
+/** @brief True if the endpoint with this id (NULL: an endpoint without id) serves the device. */
 static inline bool
 serves(const elk_device_t* dev, const char* id)
 {
 	if (!id)
-		return elk_device_server_at(dev, 0) == NULL;
-	for (size_t i = 0; elk_device_server_at(dev, i); i++)
+		return elk_device_endpoint_at(dev, 0) == NULL;
+	for (size_t i = 0; elk_device_endpoint_at(dev, i); i++)
 	{
-		if (strcmp(elk_device_server_at(dev, i), id) == 0)
+		if (strcmp(elk_device_endpoint_at(dev, i), id) == 0)
 			return true;
 	}
 	return false;
 }
 
 static void
-print_summary(elk_t* ctx, size_t index, const elk_server_options_t* options)
+print_summary(elk_t* ctx, size_t index, const elk_endpoint_options_t* options)
 {
 	char		fault[512];
 	const char*	serial_path = "pty";
@@ -497,7 +497,7 @@ print_summary(elk_t* ctx, size_t index, const elk_server_options_t* options)
 			print_url(" (reachable at ", host[0] == ':' ? "::1" : "127.0.0.1", options->http_port);
 		puts(wildcard ? ")" : "");
 	}
-	if (server_fault_text(ctx, index, fault, sizeof(fault))[0])
+	if (endpoint_fault_text(ctx, index, fault, sizeof(fault))[0])
 		printf("  fault: %s\n", fault);
 	for (size_t i = 0; i < elk_device_count(ctx); i++)
 	{
@@ -571,9 +571,9 @@ print_summary(elk_t* ctx, size_t index, const elk_server_options_t* options)
 	}
 }
 
-/** @brief Index of the server --server names (0 without it); false when there is none. */
+/** @brief Index of the endpoint --server names (0 without it); false when there is none. */
 static bool
-select_server(const cli_t* cli, const elk_server_options_t* options, size_t count, size_t* selected)
+select_endpoint(const cli_t* cli, const elk_endpoint_options_t* options, size_t count, size_t* selected)
 {
 	*selected = 0;
 	if (!cli->server_id)
@@ -590,9 +590,9 @@ select_server(const cli_t* cli, const elk_server_options_t* options, size_t coun
 	return false;
 }
 
-/** @brief --health: probes the first device of the selected server; the exit status. */
+/** @brief --health: probes the first device of the selected endpoint; the exit status. */
 static int
-run_health(const cli_t* cli, elk_t* ctx, const elk_server_options_t* options)
+run_health(const cli_t* cli, elk_t* ctx, const elk_endpoint_options_t* options)
 {
 	elk_device_info_t	info;
 	elk_device_t*	first = NULL;
@@ -616,13 +616,13 @@ run_health(const cli_t* cli, elk_t* ctx, const elk_server_options_t* options)
 	return 0;
 }
 
-/** @brief --check: validates every server (TLS files, ciphers); the exit status. */
+/** @brief --check: validates every endpoint (TLS files, ciphers); the exit status. */
 static int
-run_check(const cli_t* cli, elk_t* ctx, const elk_server_options_t* options, size_t count)
+run_check(const cli_t* cli, elk_t* ctx, const elk_endpoint_options_t* options, size_t count)
 {
 	for (size_t i = 0; i < count; i++)
 	{
-		if (elk_server_check(ctx, &options[i]) == ELK_OK)
+		if (elk_endpoint_check(ctx, &options[i]) == ELK_OK)
 			continue;
 		if (options[i].id)
 			fprintf(stderr, "%s: server '%s': %s\n", cli->config_path, options[i].id, elk_last_error(ctx));
@@ -635,9 +635,9 @@ run_check(const cli_t* cli, elk_t* ctx, const elk_server_options_t* options, siz
 	return 0;
 }
 
-/** @brief Starts every server and runs them until stopped; the exit status. */
+/** @brief Starts every endpoint and runs them until stopped; the exit status. */
 static int
-run_servers(const cli_t* cli, elk_t* ctx, const elk_server_options_t* options, size_t count)
+run_endpoints(const cli_t* cli, elk_t* ctx, const elk_endpoint_options_t* options, size_t count)
 {
 	int status;
 
@@ -646,8 +646,8 @@ run_servers(const cli_t* cli, elk_t* ctx, const elk_server_options_t* options, s
 	/* The transport logs why it failed; the exit status tells serial from listen/TLS errors. */
 	for (size_t i = 0; i < count; i++)
 	{
-		elk_server_t*	server  = NULL;
-		elk_result_t		failure = elk_server_create(ctx, &options[i], &server);
+		elk_endpoint_t*	endpoint  = NULL;
+		elk_result_t		failure = elk_endpoint_create(ctx, &options[i], &endpoint);
 
 		if (failure != ELK_OK)
 		{
@@ -655,12 +655,12 @@ run_servers(const cli_t* cli, elk_t* ctx, const elk_server_options_t* options, s
 				fprintf(stderr, "%s: %s\n", cli->config_path, elk_last_error(ctx));
 			return failure == ELK_ERR_SERIAL ? 1 : 2;
 		}
-		if (elk_server_pty_name(server))
+		if (elk_endpoint_pty_name(endpoint))
 		{
 			printf("%s%s%s%s PTY slave: %s\n", options[i].id ? "[" : "", options[i].id ? options[i].id : "",
 			       options[i].id ? "] " : "",
 			       options[i].mode == ELK_MODE_RTU_PTY ? "RTU" : "ASCII",
-			       elk_server_pty_name(server));
+			       elk_endpoint_pty_name(endpoint));
 			fflush(stdout);
 		}
 	}
@@ -674,7 +674,7 @@ run_servers(const cli_t* cli, elk_t* ctx, const elk_server_options_t* options, s
 static int
 run(const cli_t* cli, elk_t* ctx)
 {
-	elk_server_options_t	options[ELK_MAX_SERVERS];
+	elk_endpoint_options_t	options[ELK_MAX_ENDPOINTS];
 	size_t			count;
 	size_t			selected;
 
@@ -683,10 +683,10 @@ run(const cli_t* cli, elk_t* ctx)
 		fprintf(stderr, "%s: %s\n", cli->config_path, elk_last_error(ctx));
 		return 1;
 	}
-	count = elk_config_server_count(ctx);
+	count = elk_config_endpoint_count(ctx);
 	for (size_t i = 0; i < count; i++)
 	{
-		if (elk_config_server_options_at(ctx, i, &options[i]) != ELK_OK)
+		if (elk_config_endpoint_options_at(ctx, i, &options[i]) != ELK_OK)
 			count = 0;
 	}
 	if (count == 0)
@@ -694,19 +694,19 @@ run(const cli_t* cli, elk_t* ctx)
 		fprintf(stderr, "%s: no server section could be read\n", cli->config_path);
 		return 1;
 	}
-	if (!select_server(cli, options, count, &selected))
+	if (!select_endpoint(cli, options, count, &selected))
 	{
 		fprintf(stderr, "%s: no server with id '%s'\n", cli->config_path, cli->server_id);
 		return 2;
 	}
 	if (cli->web)
 	{
-		elk_server_options_t* web = &options[selected];
+		elk_endpoint_options_t* web = &options[selected];
 
 		if (!web->http_bind_address)
 		{
 			web->http_bind_address = "127.0.0.1";
-			web->http_port         = elk_server_options_defaults().http_port;
+			web->http_port         = elk_endpoint_options_defaults().http_port;
 		}
 		web->http_ui      = true;
 		web->http_control = true;
@@ -732,7 +732,7 @@ run(const cli_t* cli, elk_t* ctx)
 	}
 	if (cli->check != CHECK_OFF)
 		return run_check(cli, ctx, options, count);
-	return run_servers(cli, ctx, options, count);
+	return run_endpoints(cli, ctx, options, count);
 }
 
 /** @brief A hex digit's value, or -1. */

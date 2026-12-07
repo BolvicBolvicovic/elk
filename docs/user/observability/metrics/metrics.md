@@ -7,7 +7,7 @@ device. Notes:
 
 - `elk --health` is a client too: each probe counts as an FC 08 request (`fc="8"`) to the first device.
 - The UDP and serial modes have no connections, so the connection metrics stay at 0 there.
-- A program that embeds the library can get the same text with @ref elk_server_metrics "elk_server_metrics()" and export
+- A program that embeds the library can get the same text with @ref elk_endpoint_metrics "elk_endpoint_metrics()" and export
   it itself; see [Observe, shut down, lifetimes and threading](../../library/library-lifetimes.md).
 
 ```bash

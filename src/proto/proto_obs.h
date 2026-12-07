@@ -22,7 +22,7 @@ typedef struct net_obs_modbus_t net_obs_modbus_t;
 /** @brief Limit of the per-device counters. */
 enum
 {
-	NET_OBS_MAX_DEVICES	= 16,	/**< same as SERVER_MAX_DEVICES (checked in server.c) */
+	NET_OBS_MAX_DEVICES	= 16,	/**< same as ENDPOINT_MAX_DEVICES (checked in server.c) */
 };
 
 /** @brief What happened to one request. */

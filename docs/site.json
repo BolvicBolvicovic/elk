@@ -162,7 +162,7 @@
         "docs/user/library/library-serve.md",
         "docs/user/library/library-simulate.md",
         "docs/user/library/library-hooks.md",
-        "docs/user/library/library-server-faults.md",
+        "docs/user/library/library-endpoint-faults.md",
         "docs/user/library/library-lifetimes.md",
         "docs/user/library/library-client.md",
         "docs/user/library/library-remotes.md",
@@ -549,7 +549,7 @@
           "title": "Python API",
           "groups": [
             {"title": "Context and devices", "items": ["Context", "Device", "DeviceInfo", "PointInfo", "ActionInfo", "FaultInfo", "CustomFault", "FaultTarget", "RemoteInfo", "CustomFunctionCode", "Access", "Ramp", "Sine", "Lag", "Noise", "Degradation"]},
-            {"title": "Servers", "items": ["serve", "Served", "Server", "ServerOptions", "Rs485Options", "probe", "probe_or_raise", "RtuTiming", "rtu_timing", "Frame", "Connection"]},
+            {"title": "Servers", "items": ["serve", "Served", "Endpoint", "EndpointOptions", "Rs485Options", "probe", "probe_or_raise", "RtuTiming", "rtu_timing", "Frame", "Connection"]},
             {"title": "Decoding frames", "items": ["decode_frame"]},
             {"title": "Register values", "items": ["registers_to_value", "value_to_registers", "registers_to_text", "text_to_registers"]},
             {"title": "Client", "items": ["Client", "AsyncClient", "ModbusException", "CommEventCounter", "CommEventLog", "DeviceIdentification"]},

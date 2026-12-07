@@ -1,9 +1,9 @@
 /**
  * @file
- * @brief elk_probe(): one FC 08 Return Query Data round trip against a network server, used
+ * @brief elk_probe(): one FC 08 Return Query Data round trip against a network endpoint, used
  *        by `elk --health`.
  *
- * Nonblocking sockets with os_wait() deadlines; no allocation, except that a TLS server that
+ * Nonblocking sockets with os_wait() deadlines; no allocation, except that a TLS endpoint that
  * does not require client certificates is probed through a client (its own arena and OpenSSL).
  */
 #include "elk.h"
@@ -87,7 +87,7 @@ parse_reply(elk_mode_t mode, const u8* buf, u32 len, u8 unit, u8* out, const u8*
 }
 
 elk_result_t
-elk_probe(const elk_server_options_t* options, uint8_t unit_id, uint32_t timeout_ms)
+elk_probe(const elk_endpoint_options_t* options, uint8_t unit_id, uint32_t timeout_ms)
 {
 	os_addr_t	addr;
 	const char*	host;
@@ -140,7 +140,7 @@ elk_probe(const elk_server_options_t* options, uint8_t unit_id, uint32_t timeout
 	    !options->tls_require_client_certificate)
 	{
 		/* A real echo over TLS, without a client certificate and without verifying the
-		 * server: the probe only asks whether the local listener is alive. */
+		 * endpoint: the probe only asks whether the local listener is alive. */
 		client_options_t	co = { .mode            = ELK_MODE_TCP,
 					       .host            = host,
 					       .port            = options->port,
@@ -220,7 +220,7 @@ elk_probe(const elk_server_options_t* options, uint8_t unit_id, uint32_t timeout
 	}
 	if (mode == ELK_MODE_TCP && options->tls_enabled)
 	{
-		/* Client certificates are required and the probe has none (the server's own
+		/* Client certificates are required and the probe has none (the endpoint's own
 		 * certificate is usually not valid for client authentication): an accepted
 		 * connection is as far as it goes. */
 		result = ELK_OK;
@@ -272,7 +272,7 @@ elk_probe(const elk_server_options_t* options, uint8_t unit_id, uint32_t timeout
 		break;
 	}
 
-	/* The echo is the healthy answer; an exception reply still proves the server and the
+	/* The echo is the healthy answer; an exception reply still proves the endpoint and the
 	 * unit are alive, so it counts too. */
 	if ((pdu_len >= 2 && pdu[0] == (FC_DIAGNOSTICS | 0x80)) ||
 	    (pdu_len == sizeof(PROBE_REQUEST) && memcmp(pdu, PROBE_REQUEST, pdu_len) == 0))

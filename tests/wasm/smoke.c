@@ -2,8 +2,8 @@
  * @file
  * @brief Node smoke test of the WebAssembly build (`make wasm-test`).
  *
- * Runs in one wasm instance, like the playground: a config loaded from text, servers on the
- * virtual network, and blocking client calls answered by those servers through the idle step of
+ * Runs in one wasm instance, like the playground: a config loaded from text, endpoints on the
+ * virtual network, and blocking client calls answered by those endpoints through the idle step of
  * src/wasm/runtime.c. Prints one line per check and exits nonzero on the first failure.
  */
 #include "elk.h"
@@ -72,8 +72,8 @@ main(void)
 	elk_set_log_level(ELK_LOG_WARN);
 	check(elk_create(&g_ctx) == ELK_OK, "create a context");
 	check(elk_load_config_text(g_ctx, config) == ELK_OK, "load config text");
-	for (size_t i = 0; i < elk_config_server_count(g_ctx); i++)
-		check(elk_server_create_from_config_at(g_ctx, i, &(elk_server_t*){ NULL }) == ELK_OK,
+	for (size_t i = 0; i < elk_config_endpoint_count(g_ctx); i++)
+		check(elk_endpoint_create_from_config_at(g_ctx, i, &(elk_endpoint_t*){ NULL }) == ELK_OK,
 		      "start a server from the config");
 	check(wasm_attach(g_ctx), "attach the context to the runtime");
 

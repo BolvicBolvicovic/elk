@@ -1,4 +1,4 @@
-"""elk.Client against a server of the same process, started on a background thread."""
+"""elk.Client against an endpoint of the same process, started on a background thread."""
 import os
 import socket
 import struct
@@ -38,8 +38,8 @@ class ClientTest(unittest.TestCase):
         dev.add_function_code(0x42, lambda request: None)
         kind = socket.SOCK_STREAM if mode.endswith("tcp") or mode == "tcp" else socket.SOCK_DGRAM
         port = free_port(kind)
-        server = ctx.serve(mode=mode, port=port).start()
-        self.addCleanup(server.close)
+        endpoint = ctx.serve(mode=mode, port=port).start()
+        self.addCleanup(endpoint.close)
         return port
 
     def test_every_call_in_every_network_mode(self):
@@ -164,10 +164,10 @@ class ClientTest(unittest.TestCase):
         self.addCleanup(ctx.close)
         ctx.add_device(1).add_point("holding", 0, "u16", 77)
         port = free_port()
-        server = ctx.serve(port=port, tls_enabled=True, tls_certificate="tests/tls/server.pem",
+        endpoint = ctx.serve(port=port, tls_enabled=True, tls_certificate="tests/tls/server.pem",
                            tls_private_key="tests/tls/server.key", tls_ca_certificate="tests/tls/ca.pem",
                            tls_require_client_certificate=True).start()
-        self.addCleanup(server.close)
+        self.addCleanup(endpoint.close)
         with Client(port=port, tls=True, tls_ca_file="tests/tls/ca.pem", tls_cert_file="tests/tls/client.pem",
                     tls_key_file="tests/tls/client.key") as c:
             self.assertEqual(c.read_holding_registers(0, 1), [77])

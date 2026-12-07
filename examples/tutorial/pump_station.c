@@ -80,8 +80,8 @@ struct station
 	unsigned		accepted;		/**< writes the hook let through */
 };
 
-/** @brief Where the signal handler finds the server (see elk_stop_on_signals). */
-static elk_server_t* volatile	g_server;
+/** @brief Where the signal handler finds the endpoint (see elk_stop_on_signals). */
+static elk_endpoint_t* volatile	g_server;
 static unsigned				g_warnings;
 static int				g_failed;
 
@@ -186,7 +186,7 @@ on_access(void* user, elk_device_t* dev, const elk_access_t* a)
 	    !(a->space == ELK_HOLDING && a->address == HOLD_MODE && a->count == 1))
 	{
 		st->refused++;
-		return 4;			/* server device failure: the station is off */
+		return 4;			/* endpoint device failure: the station is off */
 	}
 	if (a->space == ELK_HOLDING)
 	{
@@ -340,12 +340,12 @@ free_port(void)
 }
 
 /**
- * @brief Runs elk_probe in a child process while this one keeps stepping the server.
+ * @brief Runs elk_probe in a child process while this one keeps stepping the endpoint.
  *
- * The probe blocks, so the thread that steps the server cannot call it itself.
+ * The probe blocks, so the thread that steps the endpoint cannot call it itself.
  */
 static bool
-probe_self(elk_server_t* server, const elk_server_options_t* options, uint8_t unit)
+probe_self(elk_endpoint_t* endpoint, const elk_endpoint_options_t* options, uint8_t unit)
 {
 	pid_t	pid = fork();
 	int	status = 0;
@@ -364,14 +364,14 @@ probe_self(elk_server_t* server, const elk_server_options_t* options, uint8_t un
 	{
 		if (waitpid(pid, &status, WNOHANG) == pid)
 			return WIFEXITED(status) && WEXITSTATUS(status) == 0;
-		elk_server_step(server, 5);
+		elk_endpoint_step(endpoint, 5);
 	}
 	return false;
 }
 
-/** @brief Sends one request PDU as a Modbus TCP frame and steps the server until the reply is in. */
+/** @brief Sends one request PDU as a Modbus TCP frame and steps the endpoint until the reply is in. */
 static int
-exchange(elk_server_t* server, int fd, uint8_t unit, const uint8_t* pdu, size_t pdu_len, uint8_t* reply)
+exchange(elk_endpoint_t* endpoint, int fd, uint8_t unit, const uint8_t* pdu, size_t pdu_len, uint8_t* reply)
 {
 	static uint16_t	tid;
 	uint8_t		frame[260] = { 0 };
@@ -389,7 +389,7 @@ exchange(elk_server_t* server, int fd, uint8_t unit, const uint8_t* pdu, size_t 
 	{
 		struct pollfd pfd = { .fd = fd, .events = POLLIN };
 
-		if (elk_server_step(server, 1) != ELK_STEP_CONTINUE)
+		if (elk_endpoint_step(endpoint, 1) != ELK_STEP_CONTINUE)
 			return -1;
 		if (poll(&pfd, 1, 0) > 0)
 		{
@@ -439,7 +439,7 @@ put_float(uint8_t* p, float f)
 
 /** @brief The program as its own Modbus client: returns 0 when every check passes. */
 static int
-self_test(elk_server_t* server, const elk_server_options_t* options, struct station* st, uint8_t unit)
+self_test(elk_endpoint_t* endpoint, const elk_endpoint_options_t* options, struct station* st, uint8_t unit)
 {
 	struct sockaddr_in addr = { .sin_family = AF_INET, .sin_port = htons(options->port),
 				    .sin_addr.s_addr = htonl(INADDR_LOOPBACK) };
@@ -468,64 +468,64 @@ self_test(elk_server_t* server, const elk_server_options_t* options, struct stat
 		return 1;
 	}
 	puts("self-test:");
-	check(probe_self(server, options, unit), "elk_probe answers from a child process");
+	check(probe_self(endpoint, options, unit), "elk_probe answers from a child process");
 
-	check(exchange(server, fd, unit, read_setpoint, sizeof(read_setpoint), r) == 6 && pdu[0] == 3 &&
+	check(exchange(endpoint, fd, unit, read_setpoint, sizeof(read_setpoint), r) == 6 && pdu[0] == 3 &&
 	      float_at(pdu + 2) == 2.5, "FC 03 reads the setpoint, 2.5 m");
-	check(exchange(server, fd, unit, read_site, sizeof(read_site), r) == 18 && memcmp(pdu + 2, "NORTH-01", 8) == 0,
+	check(exchange(endpoint, fd, unit, read_site, sizeof(read_site), r) == 18 && memcmp(pdu + 2, "NORTH-01", 8) == 0,
 	      "FC 03 reads the site name string");
 
 	uint32_t	events_before = st->events;
 
 	put_float(write_setpoint + 6, 9.0f);
-	check(exchange(server, fd, unit, write_setpoint, sizeof(write_setpoint), r) == 2 && is_exception(pdu, 0x10, 3),
+	check(exchange(endpoint, fd, unit, write_setpoint, sizeof(write_setpoint), r) == 2 && is_exception(pdu, 0x10, 3),
 	      "FC 16 setpoint 9.0 m is refused by the hook: exception 03");
 	check(st->events == events_before, "the refused write did not reach the post-write hook");
 	put_float(write_setpoint + 6, 3.0f);
-	check(exchange(server, fd, unit, write_setpoint, sizeof(write_setpoint), r) == 5 && pdu[0] == 0x10,
+	check(exchange(endpoint, fd, unit, write_setpoint, sizeof(write_setpoint), r) == 5 && pdu[0] == 0x10,
 	      "FC 16 setpoint 3.0 m is accepted");
 	check(st->events == events_before + 1, "the post-write hook logged the setpoint event");
 	check(elk_device_get_value(st->dev, ELK_HOLDING, HOLD_SETPOINT, &sp) == ELK_OK && sp == 3.0,
 	      "the host reads the new setpoint back");
-	check(exchange(server, fd, unit, write_site, sizeof(write_site), r) == 2 && is_exception(pdu, 0x10, 2),
+	check(exchange(endpoint, fd, unit, write_site, sizeof(write_site), r) == 2 && is_exception(pdu, 0x10, 2),
 	      "FC 16 on the read-only site name: exception 02");
 
 	write_mode[4] = 7;
-	check(exchange(server, fd, unit, write_mode, sizeof(write_mode), r) == 2 && is_exception(pdu, 6, 3),
+	check(exchange(endpoint, fd, unit, write_mode, sizeof(write_mode), r) == 2 && is_exception(pdu, 6, 3),
 	      "FC 06 mode 7 is refused: exception 03");
 	write_mode[4] = MODE_MANUAL;
-	check(exchange(server, fd, unit, write_mode, sizeof(write_mode), r) == 5, "FC 06 switches to manual");
-	check(exchange(server, fd, unit, write_coil, sizeof(write_coil), r) == 5, "FC 05 sets the run command");
+	check(exchange(endpoint, fd, unit, write_mode, sizeof(write_mode), r) == 5, "FC 06 switches to manual");
+	check(exchange(endpoint, fd, unit, write_coil, sizeof(write_coil), r) == 5, "FC 05 sets the run command");
 	simulate(st, 1.0);
-	check(exchange(server, fd, unit, read_discrete, sizeof(read_discrete), r) == 3 && pdu[1] == 1 && pdu[2] == 4,
+	check(exchange(endpoint, fd, unit, read_discrete, sizeof(read_discrete), r) == 3 && pdu[1] == 1 && pdu[2] == 4,
 	      "FC 02: only 'pump running' is set");
 
 	write_mode[4] = MODE_OFF;
-	check(exchange(server, fd, unit, write_mode, sizeof(write_mode), r) == 5, "FC 06 switches the station off");
-	check(exchange(server, fd, unit, write_coil, sizeof(write_coil), r) == 2 && is_exception(pdu, 5, 4),
+	check(exchange(endpoint, fd, unit, write_mode, sizeof(write_mode), r) == 5, "FC 06 switches the station off");
+	check(exchange(endpoint, fd, unit, write_coil, sizeof(write_coil), r) == 2 && is_exception(pdu, 5, 4),
 	      "FC 05 while off is refused: exception 04");
 	for (int i = 0; i < 100; i++)
 		simulate(st, 1.0);
-	check(exchange(server, fd, unit, read_discrete, sizeof(read_discrete), r) == 3 && (pdu[2] & 1),
+	check(exchange(endpoint, fd, unit, read_discrete, sizeof(read_discrete), r) == 3 && (pdu[2] & 1),
 	      "100 s later the high-level alarm is set");
-	check(exchange(server, fd, unit, read_level, sizeof(read_level), r) == 6 && float_at(pdu + 2) > 4.0,
+	check(exchange(endpoint, fd, unit, read_level, sizeof(read_level), r) == 6 && float_at(pdu + 2) > 4.0,
 	      "FC 04 reads a level above 4 m");
 
-	check(exchange(server, fd, unit, read_log, sizeof(read_log), r) == 6 && pdu[0] == 0x14 &&
+	check(exchange(endpoint, fd, unit, read_log, sizeof(read_log), r) == 6 && pdu[0] == 0x14 &&
 	      (pdu[4] << 8 | pdu[5]) >= 5, "FC 14 reads the event counter (at least 5 events)");
-	check(exchange(server, fd, unit, write_log, sizeof(write_log), r) == 2 && is_exception(pdu, 0x15, 1),
+	check(exchange(endpoint, fd, unit, write_log, sizeof(write_log), r) == 2 && is_exception(pdu, 0x15, 1),
 	      "FC 15 on the event log is refused: exception 01");
-	check(exchange(server, fd, unit, read_fifo, sizeof(read_fifo), r) > 4 && pdu[0] == 0x18 &&
+	check(exchange(endpoint, fd, unit, read_fifo, sizeof(read_fifo), r) > 4 && pdu[0] == 0x18 &&
 	      (pdu[3] << 8 | pdu[4]) == FIFO_MAX, "FC 18 returns the last 31 level samples");
 
-	check(exchange(server, fd, unit, read_status, sizeof(read_status), r) == 12 && pdu[0] == FC_STATUS_BLOCK &&
+	check(exchange(endpoint, fd, unit, read_status, sizeof(read_status), r) == 12 && pdu[0] == FC_STATUS_BLOCK &&
 	      pdu[1] == 1 && pdu[2] == MODE_OFF && (pdu[3] & 1) && (pdu[4] << 8 | pdu[5]) > 400 &&
 	      (pdu[8] << 8 | pdu[9]) == 3, "FC 0x41 returns the status block computed from the live values");
-	check(exchange(server, fd, unit, read_status_bad, sizeof(read_status_bad), r) == 2 &&
+	check(exchange(endpoint, fd, unit, read_status_bad, sizeof(read_status_bad), r) == 2 &&
 	      is_exception(pdu, FC_STATUS_BLOCK, 3), "FC 0x41 with an unknown block id: exception 03");
 
 	write_mode[4] = MODE_AUTO;
-	check(exchange(server, fd, unit, write_mode, sizeof(write_mode), r) == 5, "FC 06 switches back to auto");
+	check(exchange(endpoint, fd, unit, write_mode, sizeof(write_mode), r) == 5, "FC 06 switches back to auto");
 	check(elk_device_get_string(st->dev, ELK_HOLDING, HOLD_SITE, text, sizeof(text)) == ELK_OK &&
 	      strcmp(text, "NORTH-01") == 0, "the host reads the site name with elk_device_get_string");
 	check(st->refused == 3 && st->accepted >= 5, "the hook counted its vetoes and accepted writes");
@@ -579,12 +579,12 @@ status_block(void* user, elk_device_t* dev, uint8_t unit_id, uint8_t function_co
 }
 
 static void
-print_metrics(const elk_server_t* server)
+print_metrics(const elk_endpoint_t* endpoint)
 {
 	static char	text[32768];
 	char*		line;
 
-	if (elk_server_metrics(server, text, sizeof(text)) == 0)
+	if (elk_endpoint_metrics(endpoint, text, sizeof(text)) == 0)
 		return;
 	puts("metrics:");
 	for (line = strtok(text, "\n"); line; line = strtok(NULL, "\n"))
@@ -606,8 +606,8 @@ main(int argc, char** argv)
 {
 	struct station		st = { 0 };
 	elk_t*		ctx = NULL;
-	elk_server_t*	server = NULL;
-	elk_server_options_t	options = elk_server_options_defaults();
+	elk_endpoint_t*	endpoint = NULL;
+	elk_endpoint_options_t	options = elk_endpoint_options_defaults();
 	const char*		config = NULL;
 	bool			test = false;
 	uint8_t			unit = 1;
@@ -653,7 +653,7 @@ main(int argc, char** argv)
 
 	if (config)
 	{
-		elk_server_options_t from_config;
+		elk_endpoint_options_t from_config;
 
 		if (elk_load_config(ctx, config) != ELK_OK)
 		{
@@ -661,7 +661,7 @@ main(int argc, char** argv)
 			goto done;
 		}
 		printf("loaded %s: %zu device(s)\n", config, elk_device_count(ctx));
-		if (elk_config_server_options(ctx, &from_config) == ELK_OK)
+		if (elk_config_endpoint_options(ctx, &from_config) == ELK_OK)
 		{
 			uint16_t port = options.port;
 
@@ -704,26 +704,26 @@ main(int argc, char** argv)
 		options.http_port = http_port;
 		options.http_ui = true;
 	}
-	if (elk_server_check(ctx, &options) != ELK_OK)
+	if (elk_endpoint_check(ctx, &options) != ELK_OK)
 	{
 		fprintf(stderr, "options: %s\n", elk_last_error(ctx));
 		goto done;
 	}
-	if (elk_server_create(ctx, &options, &server) != ELK_OK)
+	if (elk_endpoint_create(ctx, &options, &endpoint) != ELK_OK)
 	{
 		fprintf(stderr, "server: %s\n", elk_last_error(ctx));
 		goto done;
 	}
-	g_server = server;
+	g_server = endpoint;
 	printf("serving %zu device(s) on %s:%u%s\n", elk_device_count(ctx),
 	       options.bind_address ? options.bind_address : "127.0.0.1", options.port,
 	       http_port ? ", web UI on the HTTP port" : "");
 
 	if (test)
 	{
-		result = self_test(server, &options, &st, unit);
+		result = self_test(endpoint, &options, &st, unit);
 		if (config)
-			check(probe_self(server, &options, 2), "the config's device (unit 2) is served too");
+			check(probe_self(endpoint, &options, 2), "the config's device (unit 2) is served too");
 		printf("self-test: %s\n", g_failed ? "FAILED" : "all checks passed");
 		result = g_failed ? 1 : 0;
 	}
@@ -731,13 +731,13 @@ main(int argc, char** argv)
 	{
 		double start = now_s(), last = start, report = start;
 
-		if (probe_self(server, &options, unit))
+		if (probe_self(endpoint, &options, unit))
 			puts("self-check: elk_probe answered");
 		else
 			fprintf(stderr, "self-check probe failed\n");
 		puts("press Ctrl-C to stop");
 		/* The host owns the loop: serve for up to 100 ms, then advance the process. */
-		while (elk_server_step(server, 100) == ELK_STEP_CONTINUE)
+		while (elk_endpoint_step(endpoint, 100) == ELK_STEP_CONTINUE)
 		{
 			double t = now_s();
 
@@ -755,13 +755,13 @@ main(int argc, char** argv)
 		puts("stopping");
 		result = 0;
 	}
-	print_metrics(server);
+	print_metrics(endpoint);
 	if (g_warnings)
 		printf("%u warning(s) logged\n", g_warnings);
 
 done:
 	g_server = NULL;
-	elk_server_close(server);
+	elk_endpoint_close(endpoint);
 	elk_destroy(ctx);
 	return result;
 }

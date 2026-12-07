@@ -108,7 +108,7 @@ main(void)
 {
 	elk_t* ctx = NULL;
 	elk_device_t* dev = NULL;
-	elk_server_t* server = NULL;
+	elk_endpoint_t* server = NULL;
 
 	if (elk_create(&ctx) != ELK_OK)
 	{
@@ -161,10 +161,10 @@ main(void)
 	}
 
 	/* seed 7 makes the random parts repeat on every run. */
-	elk_server_options_t options = elk_server_options_defaults();
+	elk_endpoint_options_t options = elk_endpoint_options_defaults();
 
 	options.seed = 7;
-	if (elk_server_create(ctx, &options, &server) != ELK_OK)
+	if (elk_endpoint_create(ctx, &options, &server) != ELK_OK)
 	{
 		fprintf(stderr, "error: %s\n", elk_last_error(ctx));
 		return 1;
@@ -176,7 +176,7 @@ main(void)
 	double run_seconds = 0;  /* its variable `seconds` */
 	uint64_t last_ms = elk_now_ms();
 
-	while (elk_server_step(server, 100) == ELK_STEP_CONTINUE)
+	while (elk_endpoint_step(server, 100) == ELK_STEP_CONTINUE)
 	{
 		/* Seconds since the previous pass of this loop: the (elapsed-ms) of the machines. */
 		uint64_t now_ms = elk_now_ms();
@@ -270,7 +270,7 @@ with elk.Context() as ctx:
 
     try:
         # seed 7 makes the random parts repeat on every run.
-        with ctx.serve(elk.ServerOptions(port=1502, seed=7)).start():  # serves on a background thread
+        with ctx.serve(elk.EndpointOptions(port=1502, seed=7)).start():  # serves on a background thread
             while True:
                 time.sleep(0.1)
                 now = time.monotonic()
@@ -316,7 +316,7 @@ with elk.Context() as ctx:
 ```
 
 - **Scheme / Bash.** `sine` and `noise` make the outflow wander around 40 m3/h, and `lag` makes the motor current follow the "pump running" bit like a real motor ([`sine`](../config/behaviours/sine.md), [`noise`](../config/behaviours/noise.md), [`lag`](../config/behaviours/lag.md), [`clock`](../config/behaviours/clock.md)). `(seed 7)` makes the random parts repeat on every run ([`seed`](../config/server/seed.md)). The `pump` machine is the control logic: its `transition` lines read the mode, the setpoint and the coil that a client can write, and `elapsed-ms` is the time since the machine last ran, so the result does not depend on how often a client polls. See [machines](../config/machines/index.md) and [expressions](../config/machines/expressions.md).
-- **C.** The behaviours are fields of the point: `.kind = ELK_POINT_SINE` with `.sine`, `.kind = ELK_POINT_LAG` with `.lag` (here following the discrete input 2, the "pump running" bit), and `.noise`, which also works on a static, ramp or lag point. A lag with no `gain` set has gain 1; here `.gain = 120` turns the bit into tenths of an ampere. `options.seed` is the `(seed 7)` of the config. The machines become the loop around @ref elk_server_step "elk_server_step()": the program keeps their state in its own variables, reads what a client may have written with @ref elk_device_get_value "elk_device_get_value()", and publishes what the machines would set with @ref elk_device_set_value "elk_device_set_value()". Both take the table and the first address of the point.
+- **C.** The behaviours are fields of the point: `.kind = ELK_POINT_SINE` with `.sine`, `.kind = ELK_POINT_LAG` with `.lag` (here following the discrete input 2, the "pump running" bit), and `.noise`, which also works on a static, ramp or lag point. A lag with no `gain` set has gain 1; here `.gain = 120` turns the bit into tenths of an ampere. `options.seed` is the `(seed 7)` of the config. The machines become the loop around @ref elk_endpoint_step "elk_endpoint_step()": the program keeps their state in its own variables, reads what a client may have written with @ref elk_device_get_value "elk_device_get_value()", and publishes what the machines would set with @ref elk_device_set_value "elk_device_set_value()". Both take the table and the first address of the point.
 - **Python.** The same, with the `Sine`, `Lag` and `Noise` classes (dicts work too), \ref elk::core::Device::get_value "Device.get_value()" and \ref elk::core::Device::set_value "Device.set_value()". The server runs on its own thread, and the loop of the script is the plant. `Ctrl-C` ends the script.
 
 If you load `pump-station.scm` with `elk_load_config()` / `Context.load_config()` in a C or Python

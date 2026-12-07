@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """Serves a device inside an asyncio event loop and talks to it with AsyncClient.
 
-No background thread: Server.serve() steps the server on the loop, woken by the readiness of the
-server's sockets, next to the other tasks of the program (here a ticker that moves a value and a
+No background thread: Endpoint.serve() steps the endpoint on the loop, woken by the readiness of the
+endpoint's sockets, next to the other tasks of the program (here a ticker that moves a value and a
 client that reads it). Exit status 0 means every check passed.
 
-From a checkout:  make python && PYTHONPATH=python python3 examples/python/asyncio_server.py
+From a checkout:  make python && PYTHONPATH=python python3 examples/python/asyncio_endpoint.py
 """
 import asyncio
 import socket
@@ -53,7 +53,7 @@ async def main() -> int:
                     check("undefined address", exc.code, 2)
         check("hook saw the write and the read", reads, [1, 0])
 
-        # Two servers of one context, driven by one coroutine.
+        # Two endpoints of one context, driven by one coroutine.
         tcp, udp = free_port(), free_port()
         ctx.serve(port=tcp)
         ctx.serve(mode="udp", port=udp)

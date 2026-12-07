@@ -76,8 +76,8 @@ Target model, four kinds of object owned by the context:
   same links (a remote is an outbound link).
 - **Endpoint**: one link plus one protocol adapter (Modbus MBAP, RTU, ASCII, later others) and its
   options. Today's eight modes become endpoint presets; the config mode names stay as aliases.
-  Today's `elk_server_t` and `(server ...)` are endpoints and are renamed so (`elk_endpoint_*`,
-  `(endpoint ...)`, Python `Endpoint`, HTTP `/api/endpoint/...`), with no alias: "server" means
+  C (`elk_endpoint_*`), Python (`Endpoint`) and HTTP (`/api/endpoint/...`) already say endpoint;
+  the config's `(server ...)` is still to be renamed `(endpoint ...)`, with no alias: "server" means
   the whole that runs every endpoint of a context, not one of them.
 - **Device**: the simulated model (points, behaviours, machines, actions, value faults). A device
   never references a link or an endpoint.
@@ -96,7 +96,7 @@ Design rules:
   and replay.
 - The context supervises the lifecycle of each endpoint and remote: start, stop, restart and health,
   one at a time, while the others keep running (a test that pulls one link must not stop the rest).
-- Faults sit at two levels: value faults stay on the device; server faults (delay, drop, disconnect,
+- Faults sit at two levels: value faults stay on the device; endpoint faults (delay, drop, disconnect,
   corrupt bytes, restart) apply at the endpoint, for any protocol; `exception` becomes a per-protocol
   mapping.
 - Pull and push: today a device value is computed when a request reads it (`device_tick`). Push
@@ -104,7 +104,7 @@ Design rules:
   freezing the adapter interface: changes are noted without allocation and delivered at step
   boundaries.
 - The high-level path (declare, then `elk_run()`) is built on the low-level one, which stays
-  public: `elk_step()`, `elk_poll_fds()` and `elk_server_step()` carry Python asyncio, the
+  public: `elk_step()`, `elk_poll_fds()` and `elk_endpoint_step()` carry Python asyncio, the
   wasm runtime and hosts with their own event loop.
 
 Steps, in three phases. Each step is a series of small PRs that keep the eight modes, every
@@ -126,7 +126,7 @@ carries `rtu` and `ascii`; the eight adapters and their shared helpers (`proto_c
    rules such as the RTU inter-frame gap stay inside the adapter but are driven by the link's clock
    and wait.
 3. Move faults to the endpoint boundary (see the design rules). Done: delay, drop, disconnect and corrupt
-   are decided and applied by the media from `net_obs_t.link` and set with `elk_set_fault()` on a server (C
+   are decided and applied by the media from `net_obs_t.link` and set with `elk_set_fault()` on an endpoint (C
    and Python), with `(fault ...)` inside `(server ...)` in a config, or over HTTP on `/api/endpoint/faults`.
    Left: moving `restart` (and the per-protocol `exception` mapping) off the device level.
 4. Invert the layering to `server -> protocol adapters -> net (links)`. Done: the adapters, the control
@@ -177,7 +177,7 @@ free; the cost of churn is that every change is paid again in Python, wasm and t
 
 - Each protocol declares which media it runs on (TCP, UDP, serial, TLS) and reuses the media from
   the precondition; no protocol owns sockets.
-- New protocols are added as adapters without touching media, devices or the server facade.
+- New protocols are added as adapters without touching media, devices or the endpoint facade.
 
 ### 3. System-level test execution (main differentiator)
 

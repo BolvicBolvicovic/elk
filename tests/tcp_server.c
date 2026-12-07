@@ -43,7 +43,7 @@ static ts_server_t g_server = {
 	.ready_needle	= "listening on"
 };
 static u32 g_server_nofile = 0;
-/* Extra CLI flags for the next server_start (cleared by server_stop). */
+/* Extra CLI flags for the next server_start (cleared by endpoint_stop). */
 static bool g_server_json_logs = false;
 static bool g_server_web = false;
 
@@ -348,7 +348,7 @@ server_start(const char* server_options, const char* devices)
 }
 
 static void
-server_stop(void)
+endpoint_stop(void)
 {
 	ASSERT_EQ(ts_server_stop(&g_server));
 	g_server.probe_port = 0;
@@ -384,7 +384,7 @@ TEST(NetHealthFlagProbesTheRunningServer)
 
 	ASSERT(server_start("", "(device (unit-id 7) (holding 0 (static 1)))"));
 	ASSERT_EQ(health_status(g_server.config), 0);
-	server_stop();
+	endpoint_stop();
 
 	fd = mkstemp(missing);
 	DEFER(ts_defer_close_fd, &fd);
@@ -432,7 +432,7 @@ TEST(NetPersistentConnectionServesRequestsInOrder)
 	ASSERT_EQ(resp[2], 1);
 
 	client_close(&client);
-	server_stop();
+	endpoint_stop();
 }
 
 TEST(NetPipelinedRequestsGetAnswersInOrder)
@@ -462,7 +462,7 @@ TEST(NetPipelinedRequestsGetAnswersInOrder)
 	ASSERT_EQ(register_value(resp, len, 0), 22);
 
 	client_close(&client);
-	server_stop();
+	endpoint_stop();
 }
 
 #if WITH_TLS
@@ -492,7 +492,7 @@ TEST(NetTlsMutualAuthServesMbapRead)
 	ASSERT_EQ(register_value(resp, len, 1), 7);
 
 	tls_client_close(&client);
-	server_stop();
+	endpoint_stop();
 }
 
 TEST(NetTlsGracefulShutdownSendsCloseNotify)
@@ -519,7 +519,7 @@ TEST(NetTlsGracefulShutdownSendsCloseNotify)
 			   tls_recv_reply(&client, 1, tid, resp, &len),
 			   "TLS client: %s", tls_client_error());
 	}
-	server_stop();
+	endpoint_stop();
 	ASSERT_MSG(tls_client_wait_close_notify(&client, 2000), "TLS client: %s", tls_client_error());
 }
 
@@ -536,7 +536,7 @@ TEST(NetTlsIdleTimeoutSendsCloseNotify)
 	ASSERT_MSG(tls_client_wait_close_notify(&client, 2000), "TLS client: %s", tls_client_error());
 
 	tls_client_close(&client);
-	server_stop();
+	endpoint_stop();
 }
 
 TEST(NetTlsLogsAuthenticatedPeerSubject)
@@ -558,7 +558,7 @@ TEST(NetTlsLogsAuthenticatedPeerSubject)
 	ASSERT(ts_file_contains(g_server.stderr_path, "CN=elk test client"));
 
 	tls_client_close(&client);
-	server_stop();
+	endpoint_stop();
 }
 
 TEST(NetTlsRejectsPlaintextClient)
@@ -578,7 +578,7 @@ TEST(NetTlsRejectsPlaintextClient)
 	ASSERT(!recv_reply(&client, 1, tid, resp, &len));
 
 	client_close(&client);
-	server_stop();
+	endpoint_stop();
 }
 
 TEST(NetTlsRejectsClientWithoutCertificate)
@@ -606,7 +606,7 @@ TEST(NetTlsRejectsClientWithoutCertificate)
 	ASSERT(rejected);
 
 	tls_client_close(&client);
-	server_stop();
+	endpoint_stop();
 }
 
 TEST(NetTlsPipelinedRequestsBeyondRxBuffer)
@@ -638,7 +638,7 @@ TEST(NetTlsPipelinedRequestsBeyondRxBuffer)
 	}
 
 	tls_client_close(&client);
-	server_stop();
+	endpoint_stop();
 }
 
 TEST(NetTlsDelayedFaultHonoredWithBufferedRequests)
@@ -683,7 +683,7 @@ TEST(NetTlsDelayedFaultHonoredWithBufferedRequests)
 	ASSERT_MSG(elapsed >= 200, "elapsed %llu ms", (unsigned long long)elapsed);
 
 	tls_client_close(&client);
-	server_stop();
+	endpoint_stop();
 }
 
 TEST(NetTlsClientDisconnectDuringDelayedResponse)
@@ -745,7 +745,7 @@ TEST(NetTlsClientDisconnectDuringDelayedResponse)
 	ASSERT_EQ(len, 4);
 	ASSERT_EQ(register_value(resp, len, 0), 4660);
 
-	server_stop();
+	endpoint_stop();
 }
 
 TEST(NetTlsHandshakeTimeoutFreesSlots)
@@ -780,7 +780,7 @@ TEST(NetTlsHandshakeTimeoutFreesSlots)
 	ASSERT_EQ(len, 4);
 	ASSERT_EQ(register_value(resp, len, 0), 4660);
 
-	server_stop();
+	endpoint_stop();
 }
 #endif
 
@@ -804,7 +804,7 @@ TEST(NetUnitIdRoutingAndGatewayException)
 	ASSERT(exception_is(resp, len, FC_READ_HOLDING_REGISTERS, EXC_GATEWAY_TARGET_FAILED));
 
 	client_close(&client);
-	server_stop();
+	endpoint_stop();
 }
 
 TEST(NetTcpUnitZeroIsNotBroadcast)
@@ -828,7 +828,7 @@ TEST(NetTcpUnitZeroIsNotBroadcast)
 	ASSERT(reads_register(&client, 2, 0, 22));
 
 	client_close(&client);
-	server_stop();
+	endpoint_stop();
 }
 
 TEST(NetAnyUnitDeviceAnswersUnknownUnitsAndExactMatchWins)
@@ -848,7 +848,7 @@ TEST(NetAnyUnitDeviceAnswersUnknownUnitsAndExactMatchWins)
 	ASSERT(reads_register(&client, 255, 0, 55));
 
 	client_close(&client);
-	server_stop();
+	endpoint_stop();
 }
 
 TEST(NetExceptionsOverWire)
@@ -902,7 +902,7 @@ TEST(NetExceptionsOverWire)
 	ASSERT(exception_is(resp, len, FC_DIAGNOSTICS, EXC_ILLEGAL_FUNCTION));
 
 	client_close(&client);
-	server_stop();
+	endpoint_stop();
 }
 
 TEST(NetDiagnosticsListenOnlySilenceOverWire)
@@ -932,7 +932,7 @@ TEST(NetDiagnosticsListenOnlySilenceOverWire)
 	ASSERT(reads_register(&client, 1, 0, 0x1234));
 
 	client_close(&client);
-	server_stop();
+	endpoint_stop();
 }
 
 TEST(NetBadMbapHeaderClosesConnection)
@@ -964,7 +964,7 @@ TEST(NetBadMbapHeaderClosesConnection)
 		ASSERT_EQ(got, 0);	/* server closed, no exception response */
 	}
 
-	server_stop();
+	endpoint_stop();
 }
 
 TEST(NetMbapLengthBoundariesOverWire)
@@ -1021,7 +1021,7 @@ TEST(NetMbapLengthBoundariesOverWire)
 		}
 	}
 
-	server_stop();
+	endpoint_stop();
 }
 
 TEST(NetFragmentedAndCoalescedRequests)
@@ -1097,7 +1097,7 @@ TEST(NetFragmentedAndCoalescedRequests)
 	}
 
 	client_close(&client);
-	server_stop();
+	endpoint_stop();
 }
 
 TEST(NetMaxSizePduBothDirections)
@@ -1200,7 +1200,7 @@ TEST(NetMaxSizePduBothDirections)
 	}
 
 	client_close(&client);
-	server_stop();
+	endpoint_stop();
 }
 
 TEST(NetPartialSendLargeResponse)
@@ -1227,7 +1227,7 @@ TEST(NetPartialSendLargeResponse)
 	for (u32 i = 0; i < 125; i++)
 		ASSERT_EQ(get_be16(resp + 2 + i * 2), 13124);
 
-	server_stop();
+	endpoint_stop();
 }
 
 TEST(NetClientDisconnectDuringDelayedResponse)
@@ -1257,7 +1257,7 @@ TEST(NetClientDisconnectDuringDelayedResponse)
 	ASSERT(reads_register(&probe, 1, 0, 9));
 
 	client_close(&probe);
-	server_stop();
+	endpoint_stop();
 }
 
 TEST(NetClientHalfCloseDuringDelayedResponse)
@@ -1293,7 +1293,7 @@ TEST(NetClientHalfCloseDuringDelayedResponse)
 
 	client_close(&probe);
 	client_close(&client);
-	server_stop();
+	endpoint_stop();
 }
 
 TEST(NetDelayFaultDoesNotBlockOtherClients)
@@ -1338,7 +1338,7 @@ TEST(NetDelayFaultDoesNotBlockOtherClients)
 
 	client_close(&delayed);
 	client_close(&fast);
-	server_stop();
+	endpoint_stop();
 }
 
 TEST(NetDropFaultStillAppliesWrites)
@@ -1374,7 +1374,7 @@ TEST(NetDropFaultStillAppliesWrites)
 	ASSERT_EQ(register_value(resp, len, 0), 1234);
 
 	client_close(&client);
-	server_stop();
+	endpoint_stop();
 }
 
 /* One server, one device per fault combination: each unit checks that its faults reach the wire
@@ -1432,7 +1432,7 @@ TEST(NetFaultsReachTheWire)
 	ASSERT(ts_no_data(client.fd, 200));
 
 	client_close(&client);
-	server_stop();
+	endpoint_stop();
 }
 
 TEST(NetDisconnectFaultClosesClient)
@@ -1454,7 +1454,7 @@ TEST(NetDisconnectFaultClosesClient)
 	ASSERT(!recv_reply(&client, 1, 0, resp, &len));
 
 	client_close(&client);
-	server_stop();
+	endpoint_stop();
 }
 
 TEST(NetConnectionLimit)
@@ -1485,7 +1485,7 @@ TEST(NetConnectionLimit)
 		ASSERT(!exchange(&extra, 1, extra_req, 5, extra_resp, &extra_len));
 	}
 
-	server_stop();
+	endpoint_stop();
 }
 
 TEST(NetGetComEventCounterUnknownUnitDoesNotCount)
@@ -1508,7 +1508,7 @@ TEST(NetGetComEventCounterUnknownUnitDoesNotCount)
 	ASSERT_EQ(resp[4], 0x00);
 
 	client_close(&client);
-	server_stop();
+	endpoint_stop();
 }
 
 #ifndef _WIN32	/* /proc and RLIMIT_NOFILE */
@@ -1574,7 +1574,7 @@ TEST(NetPipelinedRequestsAreAnsweredPromptly)
 	ASSERT(os_now_ms() - start_ms < 250);
 
 	client_close(&client);
-	server_stop();
+	endpoint_stop();
 }
 
 TEST(NetAcceptEmfileBackoffDoesNotBusyLoop)
@@ -1636,7 +1636,7 @@ TEST(NetAcceptEmfileBackoffDoesNotBusyLoop)
 	ASSERT(recovered);
 
 	client_close(&client);
-	server_stop();
+	endpoint_stop();
 }
 #endif
 
@@ -1651,7 +1651,7 @@ TEST(NetIdleTimeoutClosesIdleClient)
 	ASSERT(wait_for_server_close(&client, 1500));
 
 	client_close(&client);
-	server_stop();
+	endpoint_stop();
 }
 
 TEST(NetIdleTimeoutDoesNotCloseDelayedResponseClient)
@@ -1678,7 +1678,7 @@ TEST(NetIdleTimeoutDoesNotCloseDelayedResponseClient)
 	ASSERT(elapsed >= 400);
 
 	client_close(&client);
-	server_stop();
+	endpoint_stop();
 }
 
 TEST(NetIdleTimeoutFreesSlotsForNewClients)
@@ -1714,7 +1714,7 @@ TEST(NetIdleTimeoutFreesSlotsForNewClients)
 	}
 	ASSERT(served);
 
-	server_stop();
+	endpoint_stop();
 }
 
 TEST(NetTcpIpv6LoopbackServesRequest)
@@ -1733,7 +1733,7 @@ TEST(NetTcpIpv6LoopbackServesRequest)
 	ASSERT(reads_register(&client, 1, 0, 42));
 
 	client_close(&client);
-	server_stop();
+	endpoint_stop();
 }
 
 #if WITH_TLS
@@ -1836,7 +1836,7 @@ TEST(NetHttpEndpointServesMetricsAndJsonLogs)
 	ASSERT(ts_file_contains(g_server.stderr_path,
 				"\"result\":\"exception\",\"exception\":2,\"latency_ms\":20,\"faults\":[\"delay\"]"));
 	ASSERT(ts_file_contains(g_server.stderr_path, "{\"ts\":\""));
-	server_stop();
+	endpoint_stop();
 }
 
 /* One HTTP request with a JSON body against the running binary's endpoint. */
@@ -1919,7 +1919,7 @@ TEST(NetHttpControlChangesRegistersAndFaults)
 	ASSERT(strstr(text, "\nelk_control_requests_total{result=\"ok\"} 4\n") != NULL);
 	ASSERT(strstr(text, "\nelk_control_requests_total{result=\"error\"} 1\n") != NULL);
 	client_close(&client);
-	server_stop();
+	endpoint_stop();
 }
 
 TEST(NetHttpControlServerFaultDropsReply)
@@ -1951,7 +1951,7 @@ TEST(NetHttpControlServerFaultDropsReply)
 	ASSERT(exchange(&client, 1, req, 5, resp, &len));
 	ASSERT_EQ(resp[3], 5);
 	client_close(&client);
-	server_stop();
+	endpoint_stop();
 }
 
 /* `elk -w` turns the UI and the control API on for a config that only has (http ...). */
@@ -1992,7 +1992,7 @@ TEST(NetWebFlagServesPageAndGuardsApi)
 	ASSERT(strncmp(text, "HTTP/1.1 403 ", 13) == 0);
 	ASSERT(http_get_binary(http_port, "/healthz", text, sizeof(text)));
 	ASSERT(strncmp(text, "HTTP/1.1 200 OK", 15) == 0);
-	server_stop();
+	endpoint_stop();
 }
 
 /* (http (ui on) (allowed-host ...)) in the config, without any CLI flag. */
@@ -2011,7 +2011,7 @@ TEST(NetHttpUiFromConfigAndAllowedHost)
 	ASSERT(strncmp(text, "HTTP/1.1 200 OK", 15) == 0);
 	ASSERT(http_raw(http_port, "GET / HTTP/1.1\r\nHost: other.lab\r\n\r\n", text, sizeof(text)));
 	ASSERT(strncmp(text, "HTTP/1.1 403 ", 13) == 0);
-	server_stop();
+	endpoint_stop();
 }
 
 TEST(NetHttpPageIsNotServedWithoutUi)
@@ -2024,7 +2024,7 @@ TEST(NetHttpPageIsNotServedWithoutUi)
 	ASSERT(server_start(options, "(device (unit-id 1) (holding 0 (static 5)))"));
 	ASSERT(http_raw(http_port, "GET / HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n", text, sizeof(text)));
 	ASSERT(strncmp(text, "HTTP/1.1 404 ", 13) == 0);
-	server_stop();
+	endpoint_stop();
 }
 
 TEST(NetHttpControlIsOffUnlessEnabled)
@@ -2039,7 +2039,7 @@ TEST(NetHttpControlIsOffUnlessEnabled)
 				text, sizeof(text)));
 	ASSERT(strncmp(text, "HTTP/1.1 404 ", 13) == 0);
 	ASSERT(!ts_file_contains(g_server.stderr_path, "control API enabled"));
-	server_stop();
+	endpoint_stop();
 }
 
 /* The HTTP endpoint opens before the transport: a taken port fails start-up with status 2. */
@@ -2072,5 +2072,5 @@ TEST(NetHttpPortInUseFailsToStart)
 	ASSERT(WIFEXITED(status));
 	ASSERT_EQ(WEXITSTATUS(status), 2);
 	ASSERT(ts_file_contains(second.stderr_path, "cannot listen for HTTP"));
-	server_stop();
+	endpoint_stop();
 }

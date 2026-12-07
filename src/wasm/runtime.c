@@ -4,7 +4,7 @@
  *
  * The page attaches its contexts and drives them with wasm_step() from its own loop. While a
  * blocking call (a client request, a probe) waits, os_wait() runs the idle callback below, which
- * steps the attached contexts once: the call then gets its reply from a server of the same
+ * steps the attached contexts once: the call then gets its reply from an endpoint of the same
  * instance. A blocking call made from inside a step (a hook, a callback) cannot step again and
  * waits until its timeout, as it would on a desktop where the step holds the thread.
  */
@@ -12,7 +12,7 @@
 #include "device/device.h"
 #include "device/fault.h"
 #include "os/os_wasm.h"
-#include "server/server.h"
+#include "endpoint/endpoint.h"
 #include <stdarg.h>
 #include <stddef.h>
 #include <stdio.h>
@@ -141,11 +141,11 @@ wasm_layout(void)
 {
 	if (g_layout.len)
 		return g_layout.text;
-	emit("{\"server\":{\"size\":%zu", sizeof(elk_server_options_t));
-	FIELD(elk_server_options_t, id);
-	FIELD(elk_server_options_t, mode);
-	FIELD(elk_server_options_t, bind_address);
-	FIELD(elk_server_options_t, port);
+	emit("{\"endpoint\":{\"size\":%zu", sizeof(elk_endpoint_options_t));
+	FIELD(elk_endpoint_options_t, id);
+	FIELD(elk_endpoint_options_t, mode);
+	FIELD(elk_endpoint_options_t, bind_address);
+	FIELD(elk_endpoint_options_t, port);
 	emit("},\"device\":{\"size\":%zu", sizeof(elk_device_info_t));
 	FIELD(elk_device_info_t, name);
 	FIELD(elk_device_info_t, unit_id);
