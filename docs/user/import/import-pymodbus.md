@@ -16,7 +16,7 @@ file `pymodbus/server/simulator/setup.json` is the reference). It was checked ag
   warning says that only these unit ids answer; with a single device it behaves like the default.
 - `--exact-unit` leaves out `(any-unit on)`, so the device answers only its own unit id.
 - `--server-name NAME` picks the `server_list` entry (default: the first, warning likewise).
-- `--no-server` omits the `(server ...)` section.
+- `--no-server` omits the `(endpoint ...)` section.
 - `--action-ms N` sets the step time of increments and random values (default 1000).
 
 ## What is mapped
@@ -37,7 +37,7 @@ file `pymodbus/server/simulator/setup.json` is the reference). It was checked ag
 | any other `action` (from `custom_actions_dict`) | the value plus an [`(on-read ...)`](../config/actions/on-read.md) that uses a stub [`define-action`](../config/actions/define-action.md); see below |
 | `repeat` | the copied cells |
 | `identity` of the server | `vendor-name`, `product-code`, `vendor-url`, `product-name`, `model-name`, `major-minor-revision` |
-| `server_list` entry | `(server ...)`, see [servers](import-pymodbus-servers.md) |
+| `server_list` entry | `(endpoint ...)`, see [servers](import-pymodbus-servers.md) |
 | `device_id` of the server | the unit id, and no `(any-unit on)` (otherwise `--unit-id`, default 1) |
 | a server without `device_id` | `(any-unit on)` on the device: it answers every unit id like pymodbus; `--exact-unit` omits it |
 | `device_list` entries | one device per run (`--device`), or all with `--all-devices` |

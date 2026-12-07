@@ -44,7 +44,7 @@ of the file and the FIFO.
 ```scheme
 ; guard.scm - the pump station of step 1, with the mode guarded by an action.
 
-(server (mode tcp) (port 1502))
+(endpoint (mode tcp) (port 1502))
 
 (device
   (name "Pump station")

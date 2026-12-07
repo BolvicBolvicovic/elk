@@ -45,11 +45,11 @@ tick and later writes are visible to earlier machines on the next tick.
 
 All `(machine ...)` items are compiled while each device is read; points may be declared before or
 after them. At the end of that `(device ...)`, config checks deferred point references. After all
-top-level forms are read, it seeds each machine RNG from [`(seed N)`](../server/seed.md) in
-`(server ...)` (mixed with the device unit id) and finalizes: it validates types and point ownership,
+top-level forms are read, it seeds each machine RNG from [`(seed N)`](../endpoint/seed.md) in
+`(endpoint ...)` (mixed with the device unit id) and finalizes: it validates types and point ownership,
 draws initial deadlines and runs the initial state's `on-enter` at simulator start time. With no
-`(server ...)` form the seed is 0. Because seeding happens after all forms, the position of
-`(server ...)` does not matter. The same seed and unit id therefore give the same random deadlines on
+`(endpoint ...)` form the seed is 0. Because seeding happens after all forms, the position of
+`(endpoint ...)` does not matter. The same seed and unit id therefore give the same random deadlines on
 every run.
 
 Limits are `MACHINE_MAX_MACHINES` 8 per device, `MACHINE_MAX_STATES` 16, `MACHINE_MAX_TRANSITIONS` 32,

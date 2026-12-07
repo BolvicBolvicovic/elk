@@ -2458,7 +2458,7 @@ class Context:
             self.close()
 
     def load_config(self, path) -> None:
-        """@brief Loads a config file: its devices (and its `(server ...)` section, see config_endpoint_options()).
+        """@brief Loads a config file: its devices (and its `(endpoint ...)` section, see config_endpoint_options()).
         @param path Path to the `.scm` file.
         @throws ElkError If the file cannot be read or is invalid; the message names the line.
         """
@@ -2648,7 +2648,7 @@ class Context:
                 raise _fail(self._h, code, "cannot queue the remote read")
 
     def config_endpoint_options(self) -> Optional[EndpointOptions]:
-        """@brief The `(server ...)` section of the loaded config as EndpointOptions.
+        """@brief The `(endpoint ...)` section of the loaded config as EndpointOptions.
         @return The options, or None when no config is loaded.
         """
         with self._lock:
@@ -2659,7 +2659,7 @@ class Context:
             return EndpointOptions._from_c(c)
 
     def config_endpoint_faults(self, index: int = 0) -> Dict[str, Dict[str, Any]]:
-        """@brief The endpoint faults of the `(server ...)` section number `index` of the loaded config.
+        """@brief The endpoint faults of the `(endpoint ...)` section number `index` of the loaded config.
         @param index Position of the section (0 is config_endpoint_options()).
         @return One entry per `(fault ...)`, keyed by kind name (`"delay"`, `"drop"`, `"disconnect"`, `"corrupt"`), as the keyword arguments of Endpoint.set_fault(); empty when there are none or no config is loaded. Context.serve_config() sets them on the endpoint it starts.
         """
@@ -2733,7 +2733,7 @@ class Context:
             return endpoint
 
     def serve_config(self) -> Endpoint:
-        """@brief Creates an endpoint from the `(server ...)` section of the loaded config.
+        """@brief Creates an endpoint from the `(endpoint ...)` section of the loaded config.
         @return The Endpoint, not started.
         @throws ElkError As serve().
         """
@@ -3082,7 +3082,7 @@ class Served:
 def serve(config=None, config_text: Optional[str] = None, **options):
     """@brief Context manager for tests: loads a config, serves it from a background thread and cleans up on exit.
 
-    The endpoint uses the config's own `(server ...)` section; the keyword arguments you pass
+    The endpoint uses the config's own `(endpoint ...)` section; the keyword arguments you pass
     override its fields (`mode`, `port`, `bind_address`, any EndpointOptions field). A config without
     a section gets the config defaults (TCP 1502), as in the binary. With no config at all the
     endpoint is TCP on a free loopback port. In a network mode, `port=0` picks a free port (read it

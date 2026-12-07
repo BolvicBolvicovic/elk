@@ -2197,7 +2197,7 @@ size_t
 elk_config_endpoint_count(const elk_t* ctx)
 {
 	LOCK(ctx);
-	return ctx->has_config ? ctx->config.server_count : 0;
+	return ctx->has_config ? ctx->config.endpoint_count : 0;
 }
 
 elk_result_t
@@ -2207,9 +2207,9 @@ elk_endpoint_create_from_config_at(elk_t* ctx, size_t index, elk_endpoint_t** ou
 	*out = NULL;
 	if (!ctx->has_config)
 		return fail(ctx, ELK_ERR_INVALID, "no config loaded; call elk_load_config first");
-	if (index >= ctx->config.server_count)
+	if (index >= ctx->config.endpoint_count)
 		return fail(ctx, ELK_ERR_INVALID, "the config has %u endpoint%s, no endpoint %zu",
-			    ctx->config.server_count, ctx->config.server_count == 1 ? "" : "s", index);
+			    ctx->config.endpoint_count, ctx->config.endpoint_count == 1 ? "" : "s", index);
 	return create_endpoint(ctx, endpoint_options_from_config(&ctx->config, (u32)index), out);
 }
 
@@ -2228,9 +2228,9 @@ elk_config_endpoint_options_at(elk_t* ctx, size_t index, elk_endpoint_options_t*
 
 	if (!ctx->has_config)
 		return fail(ctx, ELK_ERR_INVALID, "no config loaded; call elk_load_config first");
-	if (index >= ctx->config.server_count)
+	if (index >= ctx->config.endpoint_count)
 		return fail(ctx, ELK_ERR_INVALID, "the config has %u endpoint%s, no endpoint %zu",
-			    ctx->config.server_count, ctx->config.server_count == 1 ? "" : "s", index);
+			    ctx->config.endpoint_count, ctx->config.endpoint_count == 1 ? "" : "s", index);
 	o = endpoint_options_from_config(&ctx->config, (u32)index);
 	*out = options_to_public(&o);
 	return ELK_OK;
@@ -2245,11 +2245,11 @@ elk_config_endpoint_fault(elk_t* ctx, size_t index, elk_fault_kind_t kind, elk_f
 
 	if (!ctx ||
 	    !ctx->has_config ||
-	    index >= ctx->config.server_count ||
+	    index >= ctx->config.endpoint_count ||
 	    (unsigned)kind >= FAULT_KIND_COUNT ||
 	    !out)
 		return false;
-	set = &ctx->config.servers[index].faults;
+	set = &ctx->config.endpoints[index].faults;
 	if ((set->present & FAULT_BIT(kind)) == 0)
 		return false;
 	fault = &set->by_kind[kind];

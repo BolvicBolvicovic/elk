@@ -123,7 +123,7 @@ with elk.Context() as ctx:
 
     with ctx.serve(elk.EndpointOptions(port=1502)).start():
         with elk.Client(port=1502, unit=1) as plc:
-            # Make every answer an exception 06 (server device busy).
+            # Make every answer an exception 06 (endpoint device busy).
             dev.set_fault("exception", code=6)
             try:
                 plc.read_holding_registers(0, 2)
@@ -163,8 +163,8 @@ sleep 5
 error: exception 0x04: server device failure
 ```
 
-A fault set from code is checked against the servers of the context that already serve the device: a
-`disconnect` fault is refused on a UDP or serial server (there is no connection to close), and a
+A fault set from code is checked against the endpoints of the context that already serve the device: a
+`disconnect` fault is refused on a UDP or serial endpoint (there is no connection to close), and a
 `checksum` corruption on Modbus TCP or UDP (the frames have no checksum). The same rules apply to the
 config and to the control API. The options of every kind are in the [fault reference](../config/faults/index.md).
 
@@ -175,11 +175,11 @@ The code above changes the device from inside the program that owns it. The
 or a shell. It has no password, so it is off by default: you switch it on with the HTTP endpoint, and it should stay on
 `127.0.0.1`.
 
-For the Scheme / Bash route, add the endpoint to the `(server ...)` form of the config (the full file has
+For the Scheme / Bash route, add the endpoint to the `(endpoint ...)` form of the config (the full file has
 it) and start `./elk pump-station.scm`. For C and Python, set the options of the server:
 
 ```scheme
-(server (mode tcp) (port 1502) (seed 7)
+(endpoint (mode tcp) (port 1502) (seed 7)
   (http (port 9102) (control on)))
 ```
 
@@ -254,7 +254,7 @@ with elk.Context() as ctx:
 
     with ctx.serve(options).start():
         with elk.Client(port=1502, unit=1) as plc:
-            # Make every answer an exception 06 (server device busy).
+            # Make every answer an exception 06 (endpoint device busy).
             control("PUT", "/api/devices/1/faults/exception", '{"code": 6, "percent": 100}')
             try:
                 plc.read_holding_registers(0, 2)
@@ -292,7 +292,7 @@ curl -s -X PUT -d '{"value":4.5}' localhost:9102/api/devices/1/input/0/value
 
 (With `pump-station.scm` of step 3 the high-level alarm turns on, the `pump` machine starts the pump and the
 level falls again from 4.5; with `station.scm` of step 1 it stays at 4.5.) Faults are set and cleared the same way ([set](../observability/api/api-set-fault.md),
-[clear](../observability/api/api-clear-fault.md)). Here the test makes every answer exception 06 (server
+[clear](../observability/api/api-clear-fault.md)). Here the test makes every answer exception 06 (endpoint
 device busy), to find out what its client does, then clears the fault:
 
 ```bash

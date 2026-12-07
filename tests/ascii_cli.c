@@ -124,7 +124,7 @@ ascii_cli_start_device_with_options(const char* options, const char* devices, bo
 	g_ascii_slave = slave;
 #endif
 	n = snprintf(config, sizeof(config),
-		     "(server (mode ascii-device) (path \"%s\")%s%s)\n%s\n",
+		     "(endpoint (mode ascii-device) (path \"%s\")%s%s)\n%s\n",
 		     name, options[0] ? " " : "", options, devices);
 	if (n <= 0 || (size_t)n >= sizeof(config))
 		return false;
@@ -446,14 +446,14 @@ ascii_cli_run_check(const char* config_text, char* const argv[],
 TEST(AsciiCliConfigModeValidatesUnitIdsAndRejectsRemovedFlags)
 {
 	const char* bin = getenv("ELK_BIN");
-	const char* ascii_valid = "(server (mode ascii-pty))\n"
+	const char* ascii_valid = "(endpoint (mode ascii-pty))\n"
 				  "(device (unit-id 1) (holding 0 (static 1)))\n";
-	const char* ascii_reserved = "(server (mode ascii-pty))\n"
+	const char* ascii_reserved = "(endpoint (mode ascii-pty))\n"
 				     "(device (unit-id 248) (holding 0))\n";
-	const char* ascii_7e1 = "(server (mode ascii-device) (path \"/dev/ttyS0\")"
+	const char* ascii_7e1 = "(endpoint (mode ascii-device) (path \"/dev/ttyS0\")"
 				" (data-bits 7) (parity even) (stop-bits 1))\n"
 				"(device (unit-id 1) (holding 0 (static 1)))\n";
-	const char* ascii_broadcast = "(server (mode ascii-pty) (broadcast-execute on))\n"
+	const char* ascii_broadcast = "(endpoint (mode ascii-pty) (broadcast-execute on))\n"
 				      "(device (unit-id 1) (holding 0 (static 1)))\n";
 	const char* valid = "(device (unit-id 1) (holding 0 (static 1)))\n";
 

@@ -32,14 +32,14 @@ statement per point is needed.
 - A PLC that does not answer within the remote's `timeout-ms` (after its `retries`) gives exception 0B
   (gateway target failed to respond); a connection, I/O or malformed-reply failure gives 0A (gateway path
   unavailable); a full remote queue (16 requests, shared with [actions](../actions/index.md)) gives 06
-  (server device busy).
+  (endpoint device busy).
 - The [faults](../faults/index.md) of the device apply to the forwarded reply as to a local one. The request is always forwarded, and a
   delay counts from the moment the PLC's reply arrived.
 - A gateway device has no points, machines or function codes, and the order of the items does not matter.
-  `name`, `unit-id`, `any-unit`, `servers`, `note` and faults stay valid.
+  `name`, `unit-id`, `any-unit`, `endpoints`, `note` and faults stay valid.
 - The server never blocks, in every mode: a connection waits for its forwarded reply before its next
   request is read, a serial line ignores frames while one request is upstream (a broadcast is not
-  forwarded), and a datagram server keeps up to 8 forwarded requests at once (a ninth gets exception 06).
+  forwarded), and a datagram endpoint keeps up to 8 forwarded requests at once (a ninth gets exception 06).
   See [gateway devices](../../library/library-device.md#gateway-devices).
 - `elk --check=verbose` lists it as `gateway to remote 'NAME'`.
 
@@ -56,7 +56,7 @@ statement per point is needed.
 
 ```scheme
 (remote "plc" (host "127.0.0.1") (port 1503) (unit-id 1) (timeout-ms 500))
-(server (mode tcp) (port 1502))
+(endpoint (mode tcp) (port 1502))
 (device (name "front") (unit-id 5) (gateway "plc" (unit-id 1)))
 ```
 

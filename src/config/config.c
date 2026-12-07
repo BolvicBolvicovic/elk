@@ -1,6 +1,6 @@
 /**
  * @file
- * @brief Loads a Scheme config file into devices and server settings.
+ * @brief Loads a Scheme config file into devices and endpoint settings.
  */
 #include "config/config.h"
 #include "config/config_fault.h"
@@ -39,21 +39,21 @@ static const char* const TLS_VERSION_NAMES[] = { [ELK_TLS_1_2] = "tls1.2", [ELK_
 #endif
 
 static void
-config_server_defaults(config_server_t* srv)
+config_endpoint_defaults(config_endpoint_t* ep)
 {
-	memset(srv, 0, sizeof(*srv));
-	strcpy(srv->bind_address, "127.0.0.1");
-	srv->mode              = ELK_MODE_TCP;
-	srv->port              = ENDPOINT_DEFAULT_PORT;
-	srv->idle_timeout_ms   = ENDPOINT_DEFAULT_IDLE_TIMEOUT_MS;
-	srv->baud              = ENDPOINT_DEFAULT_BAUD;	/* frame gap 0: auto, derived from baud or the default gap */
-	srv->data_bits         = 8;
-	srv->parity            = PARITY_NONE;
-	srv->stop_bits         = 1;
-	srv->rs485             = (os_rs485_t){ .mode = RS485_OFF };
-	srv->tls_require_client_certificate = true;
-	srv->tls_min_version   = ELK_TLS_1_2;
-	srv->tls_handshake_timeout_ms = ENDPOINT_DEFAULT_TLS_HANDSHAKE_TIMEOUT_MS;
+	memset(ep, 0, sizeof(*ep));
+	strcpy(ep->bind_address, "127.0.0.1");
+	ep->mode              = ELK_MODE_TCP;
+	ep->port              = ENDPOINT_DEFAULT_PORT;
+	ep->idle_timeout_ms   = ENDPOINT_DEFAULT_IDLE_TIMEOUT_MS;
+	ep->baud              = ENDPOINT_DEFAULT_BAUD;	/* frame gap 0: auto, derived from baud or the default gap */
+	ep->data_bits         = 8;
+	ep->parity            = PARITY_NONE;
+	ep->stop_bits         = 1;
+	ep->rs485             = (os_rs485_t){ .mode = RS485_OFF };
+	ep->tls_require_client_certificate = true;
+	ep->tls_min_version   = ELK_TLS_1_2;
+	ep->tls_handshake_timeout_ms = ENDPOINT_DEFAULT_TLS_HANDSHAKE_TIMEOUT_MS;
 }
 
 #if WITH_TLS
@@ -69,7 +69,7 @@ check_tls_path(form_ctx_t* ctx, const char* key, const char* value)
 }
 
 static bool
-parse_tls(form_ctx_t* ctx, s7_pointer options, config_server_t* srv)
+parse_tls(form_ctx_t* ctx, s7_pointer options, config_endpoint_t* ep)
 {
 	static const char* const keys[] = {
 		"certificate", "private-key", "ca-certificate", "handshake-timeout-ms",
@@ -131,18 +131,18 @@ parse_tls(form_ctx_t* ctx, s7_pointer options, config_server_t* srv)
 	if (require_client && !ca_certificate)
 		return form_fail(ctx, "tls: ca-certificate is required when client certificates are required");
 
-	strcpy(srv->tls_certificate, certificate);
-	strcpy(srv->tls_private_key, private_key);
+	strcpy(ep->tls_certificate, certificate);
+	strcpy(ep->tls_private_key, private_key);
 	if (ca_certificate)
-		strcpy(srv->tls_ca_certificate, ca_certificate);
+		strcpy(ep->tls_ca_certificate, ca_certificate);
 	if (ciphers)
-		strcpy(srv->tls1_2_ciphers, ciphers);
+		strcpy(ep->tls1_2_ciphers, ciphers);
 	if (ciphersuites)
-		strcpy(srv->tls1_3_ciphersuites, ciphersuites);
-	srv->tls_enabled               = true;
-	srv->tls_require_client_certificate = require_client;
-	srv->tls_min_version           = (elk_tls_version_t)version;
-	srv->tls_handshake_timeout_ms  = (u32)handshake_timeout;
+		strcpy(ep->tls1_3_ciphersuites, ciphersuites);
+	ep->tls_enabled               = true;
+	ep->tls_require_client_certificate = require_client;
+	ep->tls_min_version           = (elk_tls_version_t)version;
+	ep->tls_handshake_timeout_ms  = (u32)handshake_timeout;
 	return true;
 }
 #endif
@@ -150,14 +150,14 @@ parse_tls(form_ctx_t* ctx, s7_pointer options, config_server_t* srv)
 /* (http (port N) (bind "ADDR") (control on) (ui on) (allowed-host "NAME")...): the health, readiness,
  * Prometheus, optional control and web UI endpoint, any mode. */
 static bool
-parse_http(form_ctx_t* ctx, s7_pointer options, config_server_t* srv)
+parse_http(form_ctx_t* ctx, s7_pointer options, config_endpoint_t* ep)
 {
 	static const char* const keys[] = { "port", "bind", "control", "ui", "allowed-host" };
 	s64		port = ENDPOINT_DEFAULT_HTTP_PORT;
 	const char*	bind = NULL;
 	bool		control = false;
 	bool		ui = false;
-	char		hosts[sizeof(srv->http_allowed_hosts)] = "";
+	char		hosts[sizeof(ep->http_allowed_hosts)] = "";
 	u32		host_count = 0;
 
 	if (!form_check_keys_repeat(ctx, options, keys, ARRAY_COUNT(keys), "http", "allowed-host") ||
@@ -191,12 +191,12 @@ parse_http(form_ctx_t* ctx, s7_pointer options, config_server_t* srv)
 	    !os_host_name_valid(bind))
 		return form_fail(ctx, "http: bind address '%s' is not an IPv4 or IPv6 address or a host name "
 				 "(letters, digits, '.', '-' and '_')", bind);
-	strcpy(srv->http_bind_address, bind ? bind : "127.0.0.1");
-	srv->http_port    = (u16)port;
-	srv->http_control = control || ui;
-	srv->http_ui      = ui;
-	strcpy(srv->http_allowed_hosts, hosts);
-	srv->http_enabled = true;
+	strcpy(ep->http_bind_address, bind ? bind : "127.0.0.1");
+	ep->http_port    = (u16)port;
+	ep->http_control = control || ui;
+	ep->http_ui      = ui;
+	strcpy(ep->http_allowed_hosts, hosts);
+	ep->http_enabled = true;
 	return true;
 }
 
@@ -210,7 +210,7 @@ static const char* const ASCII_SERIAL_KEYS[] = { "mode", "seed", "baud", "data-b
 static const char* const RTU_DEVICE_KEYS[] = { "mode", "seed", "baud", "frame-gap-ms", "strict-t15", "char-timing", "broadcast-execute", "parity", "stop-bits", "show-registers", "rs485", "rts-active", "rts-delay-before-us", "rts-delay-after-us" };
 static const char* const ASCII_DEVICE_KEYS[] = { "mode", "seed", "baud", "data-bits", "parity", "stop-bits", "show-registers", "rs485", "rts-active", "rts-delay-before-us", "rts-delay-after-us" };
 
-/** @brief The (server ...) keys each mode accepts; the host-only fd modes accept none. */
+/** @brief The (endpoint ...) keys each mode accepts; the host-only fd modes accept none. */
 static const struct
 {
 	const char* const*	keys;
@@ -229,24 +229,24 @@ static const struct
 };
 
 static bool
-parse_server(form_ctx_t* ctx, s7_pointer form, config_server_t* srv)
+parse_endpoint(form_ctx_t* ctx, s7_pointer form, config_endpoint_t* ep)
 {
 	static const char* const keys[] = { "id", "mode", "path", "port", "bind", "seed", "idle-timeout-ms", "frame-gap-ms", "baud", "strict-t15", "char-timing", "broadcast-execute", "data-bits", "parity", "stop-bits", "rs485", "rts-active", "rts-delay-before-us", "rts-delay-after-us", "tls", "http", "fault", "show-registers" };
 	s7_pointer	options           = s7_cdr(form);
-	s64		port              = srv->port;
-	s64		seed              = srv->seed;
-	s64		idle              = srv->idle_timeout_ms;
-	s64		show              = srv->show_registers_ms;
-	s64		frame             = srv->frame_gap_ms;
-	s64		baud              = srv->baud;
-	s64		data_bits         = srv->data_bits;
-	s64		stop_bits         = srv->stop_bits;
-	parity_t	parity            = srv->parity;
-	os_rs485_t	rs485             = srv->rs485;
-	elk_mode_t	mode              = srv->mode;
-	bool		strict_t15        = srv->strict_t15;
-	bool		char_timing       = srv->char_timing;
-	bool		broadcast_execute = srv->broadcast_execute;
+	s64		port              = ep->port;
+	s64		seed              = ep->seed;
+	s64		idle              = ep->idle_timeout_ms;
+	s64		show              = ep->show_registers_ms;
+	s64		frame             = ep->frame_gap_ms;
+	s64		baud              = ep->baud;
+	s64		data_bits         = ep->data_bits;
+	s64		stop_bits         = ep->stop_bits;
+	parity_t	parity            = ep->parity;
+	os_rs485_t	rs485             = ep->rs485;
+	elk_mode_t	mode              = ep->mode;
+	bool		strict_t15        = ep->strict_t15;
+	bool		char_timing       = ep->char_timing;
+	bool		broadcast_execute = ep->broadcast_execute;
 	const char*	bind              = NULL;
 	const char*	path              = NULL;
 	const char*	id                = NULL;
@@ -255,7 +255,7 @@ parse_server(form_ctx_t* ctx, s7_pointer form, config_server_t* srv)
 #endif
 	bool		port_given        = false;
 
-	if (!form_check_keys_repeat(ctx, options, keys, ARRAY_COUNT(keys), "server", "fault"))
+	if (!form_check_keys_repeat(ctx, options, keys, ARRAY_COUNT(keys), "endpoint", "fault"))
 		return false;
 
 #if !WITH_TLS
@@ -269,10 +269,10 @@ parse_server(form_ctx_t* ctx, s7_pointer form, config_server_t* srv)
 	    (!id[0] ||
 	     strlen(id) >= ENDPOINT_ID_MAX ||
 	     strspn(id, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-_") != strlen(id)))
-		return form_fail(ctx, "server: id '%s' must be 1 to %d letters, digits, '.', '-' or '_'", id,
+		return form_fail(ctx, "endpoint: id '%s' must be 1 to %d letters, digits, '.', '-' or '_'", id,
 				 ENDPOINT_ID_MAX - 1);
 	if (id)
-		strcpy(srv->id, id);
+		strcpy(ep->id, id);
 
 	if (!form_opt_mode(ctx, options, "mode", MODE_CONFIG, &mode))
 		return false;
@@ -284,7 +284,7 @@ parse_server(form_ctx_t* ctx, s7_pointer form, config_server_t* srv)
 	 * generic mode check below. */
 	if (mode_is(mode, MODE_ASCII) &&
 	    !form_is_absent(ctx, form_find(ctx, options, "broadcast-execute")))
-		return form_fail(ctx, "server: broadcast-execute is not valid in %s mode (ASCII never executes unit-0 broadcasts)",
+		return form_fail(ctx, "endpoint: broadcast-execute is not valid in %s mode (ASCII never executes unit-0 broadcasts)",
 				 elk_mode_name(mode));
 
 	/* Check presence, not value: even a default-valued option is rejected when
@@ -307,7 +307,7 @@ parse_server(form_ctx_t* ctx, s7_pointer form, config_server_t* srv)
 			break;
 		}
 		if (!supported)
-			return form_fail(ctx, "server: %s is not valid in %s mode", keys[i], elk_mode_name(mode));
+			return form_fail(ctx, "endpoint: %s is not valid in %s mode", keys[i], elk_mode_name(mode));
 	}
 
 #if WITH_TLS
@@ -315,7 +315,7 @@ parse_server(form_ctx_t* ctx, s7_pointer form, config_server_t* srv)
 #endif
 	port_given = !form_is_absent(ctx, form_find(ctx, options, "port"));
 #if WITH_TLS
-	if (!form_is_absent(ctx, tls_form) && !parse_tls(ctx, s7_cdr(tls_form), srv))
+	if (!form_is_absent(ctx, tls_form) && !parse_tls(ctx, s7_cdr(tls_form), ep))
 		return false;
 #endif
 
@@ -323,7 +323,7 @@ parse_server(form_ctx_t* ctx, s7_pointer form, config_server_t* srv)
 		return false;
 
 	if (!form_is_absent(ctx, form_find(ctx, options, "http")) &&
-	    !parse_http(ctx, s7_cdr(form_find(ctx, options, "http")), srv))
+	    !parse_http(ctx, s7_cdr(form_find(ctx, options, "http")), ep))
 		return false;
 
 	for (s7_pointer p = options; s7_is_pair(p); p = s7_cdr(p))
@@ -333,12 +333,12 @@ parse_server(form_ctx_t* ctx, s7_pointer form, config_server_t* srv)
 		if (!head ||
 		    strcmp(head, "fault") != 0)
 			continue;
-		if (!config_parse_server_fault(ctx, s7_car(p), &srv->faults))
+		if (!config_parse_endpoint_fault(ctx, s7_car(p), &ep->faults))
 			return false;
 	}
-	if ((srv->faults.present & FAULT_BIT(FAULT_DISCONNECT)) != 0 &&
+	if ((ep->faults.present & FAULT_BIT(FAULT_DISCONNECT)) != 0 &&
 	    !mode_is(mode, MODE_TCP))
-		return form_fail(ctx, "server: (fault (kind disconnect)) is not valid in %s mode (TCP-like transports only)",
+		return form_fail(ctx, "endpoint: (fault (kind disconnect)) is not valid in %s mode (TCP-like transports only)",
 				 elk_mode_name(mode));
 
 	if (!form_opt_int(ctx, options, "seed", 0, 4294967295LL, &seed))
@@ -356,7 +356,7 @@ parse_server(form_ctx_t* ctx, s7_pointer form, config_server_t* srv)
 	if (!form_opt_int(ctx, options, "baud", 1, 4000000, &baud))
 		return false;
 	if (baud > 0 && !os_baud_is_standard((u32)baud))
-		return form_fail(ctx, "server: baud must be a standard termios rate (e.g. 9600, 19200, 38400, 115200)");
+		return form_fail(ctx, "endpoint: baud must be a standard termios rate (e.g. 9600, 19200, 38400, 115200)");
 
 	if (!form_opt_bool(ctx, options, "strict-t15", &strict_t15))
 		return false;
@@ -367,7 +367,7 @@ parse_server(form_ctx_t* ctx, s7_pointer form, config_server_t* srv)
 	if (char_timing &&
 	    baud == 0 &&
 	    mode == ELK_MODE_RTU_PTY)
-		return form_fail(ctx, "server: char-timing needs (baud N) in rtu-pty mode");
+		return form_fail(ctx, "endpoint: char-timing needs (baud N) in rtu-pty mode");
 
 	if (!form_opt_bool(ctx, options, "broadcast-execute", &broadcast_execute))
 		return false;
@@ -388,54 +388,54 @@ parse_server(form_ctx_t* ctx, s7_pointer form, config_server_t* srv)
 		return false;
 
 	if (bind && strlen(bind) >= ENDPOINT_BIND_MAX)
-		return form_fail(ctx, "server: bind address is too long (max %d characters)", ENDPOINT_BIND_MAX - 1);
+		return form_fail(ctx, "endpoint: bind address is too long (max %d characters)", ENDPOINT_BIND_MAX - 1);
 
 	if (bind &&
 	    !os_ip_is_literal(bind) &&
 	    !os_host_name_valid(bind))
-		return form_fail(ctx, "server: bind address '%s' is not an IPv4 or IPv6 address or a host name "
+		return form_fail(ctx, "endpoint: bind address '%s' is not an IPv4 or IPv6 address or a host name "
 				 "(letters, digits, '.', '-' and '_')", bind);
 
 	if (mode_is(mode, MODE_SERIAL) &&
 	    !path)
-		return form_fail(ctx, "server: (path ...) is required in rtu-device and ascii-device modes");
+		return form_fail(ctx, "endpoint: (path ...) is required in rtu-device and ascii-device modes");
 
 	if (path &&
 	    !mode_is(mode, MODE_SERIAL))
-		return form_fail(ctx, "server: (path ...) is only valid in rtu-device and ascii-device modes");
+		return form_fail(ctx, "endpoint: (path ...) is only valid in rtu-device and ascii-device modes");
 
 	if (path && strlen(path) >= ENDPOINT_PATH_MAX)
-		return form_fail(ctx, "server: path is too long (max %d characters)", ENDPOINT_PATH_MAX - 1);
+		return form_fail(ctx, "endpoint: path is too long (max %d characters)", ENDPOINT_PATH_MAX - 1);
 
 	if (bind)
-		strcpy(srv->bind_address, bind);
+		strcpy(ep->bind_address, bind);
 	if (path)
-		strcpy(srv->path, path);
+		strcpy(ep->path, path);
 
-	srv->mode              = mode;
-	srv->port              = (u16)(srv->tls_enabled && !port_given ? CONFIG_DEFAULT_TLS_PORT : port);
-	if (srv->http_enabled &&
-	    srv->http_port == srv->port &&
+	ep->mode              = mode;
+	ep->port              = (u16)(ep->tls_enabled && !port_given ? CONFIG_DEFAULT_TLS_PORT : port);
+	if (ep->http_enabled &&
+	    ep->http_port == ep->port &&
 	    mode_is(mode, MODE_TCP))
-		return form_fail(ctx, "http: port %u is already the Modbus server port", srv->port);
-	srv->seed              = (u32)seed;
-	srv->idle_timeout_ms   = (u32)idle;
-	srv->show_registers_ms = (u32)show;
-	srv->frame_gap_ms      = (u32)frame;
-	srv->baud              = (u32)baud;
-	srv->strict_t15        = strict_t15;
-	srv->char_timing       = char_timing;
-	srv->broadcast_execute = broadcast_execute;
-	srv->data_bits         = (u32)data_bits;
-	srv->parity            = parity;
-	srv->stop_bits         = (u32)stop_bits;
-	srv->rs485             = rs485;
+		return form_fail(ctx, "http: port %u is already the Modbus endpoint port", ep->port);
+	ep->seed              = (u32)seed;
+	ep->idle_timeout_ms   = (u32)idle;
+	ep->show_registers_ms = (u32)show;
+	ep->frame_gap_ms      = (u32)frame;
+	ep->baud              = (u32)baud;
+	ep->strict_t15        = strict_t15;
+	ep->char_timing       = char_timing;
+	ep->broadcast_execute = broadcast_execute;
+	ep->data_bits         = (u32)data_bits;
+	ep->parity            = parity;
+	ep->stop_bits         = (u32)stop_bits;
+	ep->rs485             = rs485;
 	return true;
 }
 
-/** @brief True if a device with a server list names a server that does not exist. */
+/** @brief True if a device with an endpoint list names an endpoint that does not exist. */
 static bool
-check_device_servers(form_ctx_t* ctx, const config_t* config)
+check_device_endpoints(form_ctx_t* ctx, const config_t* config)
 {
 	for (u32 i = 0; i < config->device_count; i++)
 	{
@@ -445,45 +445,45 @@ check_device_servers(form_ctx_t* ctx, const config_t* config)
 		{
 			bool found = false;
 
-			for (u32 s = 0; s < config->server_count && !found; s++)
-				found = strcmp(config->servers[s].id, dev->endpoints[k]) == 0;
+			for (u32 s = 0; s < config->endpoint_count && !found; s++)
+				found = strcmp(config->endpoints[s].id, dev->endpoints[k]) == 0;
 			if (!found)
-				return form_fail(ctx, "device '%s': (servers ...) names '%s', but no (server (id \"%s\")) exists",
+				return form_fail(ctx, "device '%s': (endpoints ...) names '%s', but no (endpoint (id \"%s\")) exists",
 						 dev->name, dev->endpoints[k], dev->endpoints[k]);
 		}
 	}
 	return true;
 }
 
-/** @brief Devices served by server `s`, in file order; returns how many. */
+/** @brief Devices served by endpoint `s`, in file order; returns how many. */
 static u32
-server_devices(const config_t* config, u32 s, const device_t** out)
+endpoint_devices(const config_t* config, u32 s, const device_t** out)
 {
 	u32 n = 0;
 
 	for (u32 i = 0; i < config->device_count; i++)
 	{
-		if (device_serves(config->devices[i], config->servers[s].id[0] ? config->servers[s].id : NULL))
+		if (device_serves(config->devices[i], config->endpoints[s].id[0] ? config->endpoints[s].id : NULL))
 			out[n++] = config->devices[i];
 	}
 	return n;
 }
 
-/** @brief Unit ids, any-unit, RTU/ASCII unit range and fault/mode rules of the devices of each server. */
+/** @brief Unit ids, any-unit, RTU/ASCII unit range and fault/mode rules of the devices of each endpoint. */
 static bool
-check_server_devices(form_ctx_t* ctx, const config_t* config)
+check_endpoint_devices(form_ctx_t* ctx, const config_t* config)
 {
-	for (u32 s = 0; s < config->server_count; s++)
+	for (u32 s = 0; s < config->endpoint_count; s++)
 	{
-		const config_server_t*	srv = &config->servers[s];
+		const config_endpoint_t*	ep = &config->endpoints[s];
 		const device_t*		devs[ENDPOINT_MAX_DEVICES];
-		u32			n = server_devices(config, s, devs);
+		u32			n = endpoint_devices(config, s, devs);
 		const device_t*		any = NULL;
-		bool			tcp_like = mode_is(srv->mode, MODE_TCP);
+		bool			tcp_like = mode_is(ep->mode, MODE_TCP);
 
 		if (n == 0)
-			return form_fail(ctx, "server '%s' serves no device; add (servers \"%s\") to a device",
-					 srv->id, srv->id);
+			return form_fail(ctx, "endpoint '%s' serves no device; add (endpoints \"%s\") to a device",
+					 ep->id, ep->id);
 		for (u32 i = 0; i < n; i++)
 		{
 			for (u32 j = i + 1; j < n; j++)
@@ -512,20 +512,20 @@ check_server_devices(form_ctx_t* ctx, const config_t* config)
 			bool		base_disconnect =
 				(dev->faults.present & FAULT_BIT(FAULT_DISCONNECT)) != 0;
 
-			if (!mode_is(srv->mode, MODE_MBAP) &&
+			if (!mode_is(ep->mode, MODE_MBAP) &&
 			    (id == 0 || id > 247))
 				return form_fail(ctx, "device '%s': unit-id %u is not valid for RTU/ASCII (allowed: 1-247; 0 is broadcast, 248-255 reserved)",
 						 dev->name, id);
-			if (mode_is(srv->mode, MODE_MBAP) &&
+			if (mode_is(ep->mode, MODE_MBAP) &&
 			    (base_checksum ||
 			     device_machine_corrupt_mode_present(dev, FAULT_CORRUPT_CHECKSUM)))
 				return form_fail(ctx, "device '%s': corrupt mode checksum is not valid in %s mode (MBAP frames have no checksum)",
-						 dev->name, elk_mode_name(srv->mode));
+						 dev->name, elk_mode_name(ep->mode));
 			if (!tcp_like &&
 			    (base_disconnect ||
 			     device_machine_fault_present(dev, FAULT_DISCONNECT)))
 				return form_fail(ctx, "device '%s': (fault (kind disconnect)) is not valid in %s mode (TCP-like transports only)",
-						 dev->name, elk_mode_name(srv->mode));
+						 dev->name, elk_mode_name(ep->mode));
 		}
 	}
 	return true;
@@ -544,7 +544,7 @@ enum listen_kind_t { LISTEN_TCP, LISTEN_UDP, LISTEN_SERIAL };
 /** @brief Listener kinds as the clash messages name them. */
 static const char* const LISTEN_NAMES[] = { [LISTEN_TCP] = "TCP", [LISTEN_UDP] = "UDP", [LISTEN_SERIAL] = "serial" };
 
-/** @brief One socket or serial device a server opens, for the clash check. */
+/** @brief One socket or serial device an endpoint opens, for the clash check. */
 struct listener_t
 {
 	enum listen_kind_t	kind;
@@ -552,25 +552,25 @@ struct listener_t
 	u16		port;
 };
 
-/** @brief Fills the listeners of a server (its transport, then its HTTP endpoint); returns how many. */
+/** @brief Fills the listeners of an endpoint (its transport, then its HTTP endpoint); returns how many. */
 static u32
-server_listeners(const config_server_t* srv, struct listener_t* out)
+endpoint_listeners(const config_endpoint_t* ep, struct listener_t* out)
 {
 	u32 n = 0;
 
-	if (mode_is(srv->mode, MODE_TCP))
-		out[n++] = (struct listener_t){ LISTEN_TCP, srv->bind_address, srv->port };
-	else if (mode_is(srv->mode, MODE_UDP))
-		out[n++] = (struct listener_t){ LISTEN_UDP, srv->bind_address, srv->port };
-	else if (mode_is(srv->mode, MODE_SERIAL))
-		out[n++] = (struct listener_t){ LISTEN_SERIAL, srv->path, 0 };
-	if (srv->http_enabled)
-		out[n++] = (struct listener_t){ LISTEN_TCP, srv->http_bind_address, srv->http_port };
+	if (mode_is(ep->mode, MODE_TCP))
+		out[n++] = (struct listener_t){ LISTEN_TCP, ep->bind_address, ep->port };
+	else if (mode_is(ep->mode, MODE_UDP))
+		out[n++] = (struct listener_t){ LISTEN_UDP, ep->bind_address, ep->port };
+	else if (mode_is(ep->mode, MODE_SERIAL))
+		out[n++] = (struct listener_t){ LISTEN_SERIAL, ep->path, 0 };
+	if (ep->http_enabled)
+		out[n++] = (struct listener_t){ LISTEN_TCP, ep->http_bind_address, ep->http_port };
 	return n;
 }
 
 /**
- * @brief Rejects two servers that would open the same socket or serial device.
+ * @brief Rejects two endpoints that would open the same socket or serial device.
  *
  * Sockets clash when they are of the same family (TCP-like, UDP-like), use the same port and bind
  * the same address or one binds every interface (`::` also covers every IPv4 address; `0.0.0.0`
@@ -579,14 +579,14 @@ server_listeners(const config_server_t* srv, struct listener_t* out)
 static bool
 check_listener_clashes(form_ctx_t* ctx, const config_t* config)
 {
-	for (u32 a = 0; a < config->server_count; a++)
+	for (u32 a = 0; a < config->endpoint_count; a++)
 	{
-		for (u32 b = a + 1; b < config->server_count; b++)
+		for (u32 b = a + 1; b < config->endpoint_count; b++)
 		{
 			struct listener_t	la[2];
 			struct listener_t	lb[2];
-			u32			na = server_listeners(&config->servers[a], la);
-			u32			nb = server_listeners(&config->servers[b], lb);
+			u32			na = endpoint_listeners(&config->endpoints[a], la);
+			u32			nb = endpoint_listeners(&config->endpoints[b], lb);
 
 			for (u32 i = 0; i < na; i++)
 			{
@@ -608,10 +608,10 @@ check_listener_clashes(form_ctx_t* ctx, const config_t* config)
 					if (!clash)
 						continue;
 					if (la[i].kind == LISTEN_SERIAL)
-						return form_fail(ctx, "servers '%s' and '%s' both use the serial device %s",
-								 config->servers[a].id, config->servers[b].id, la[i].bind);
-					return form_fail(ctx, "servers '%s' and '%s' both listen on %s port %u (%s and %s)",
-							 config->servers[a].id, config->servers[b].id,
+						return form_fail(ctx, "endpoints '%s' and '%s' both use the serial device %s",
+								 config->endpoints[a].id, config->endpoints[b].id, la[i].bind);
+					return form_fail(ctx, "endpoints '%s' and '%s' both listen on %s port %u (%s and %s)",
+							 config->endpoints[a].id, config->endpoints[b].id,
 							 LISTEN_NAMES[la[i].kind], la[i].port,
 							 la[i].bind, lb[j].bind);
 				}
@@ -628,18 +628,18 @@ parse_top_level_form(form_ctx_t* ctx, s7_pointer form, arena_t* arena, u64 now_m
 	const char*	head = form_head_name(form);
 
 	if (!head)
-		return form_fail(ctx, "expected (server ...), (remote ...) or (device ...), got %s", form_text(ctx, form));
+		return form_fail(ctx, "expected (endpoint ...), (remote ...) or (device ...), got %s", form_text(ctx, form));
 
-	if (strcmp(head, "server") == 0)
+	if (strcmp(head, "endpoint") == 0)
 	{
-		config_server_t* srv = &config->servers[config->server_count];
+		config_endpoint_t* ep = &config->endpoints[config->endpoint_count];
 
-		if (config->server_count >= ENDPOINT_MAX_ENDPOINTS)
-			return form_fail(ctx, "too many (server ...) forms (max %d)", ENDPOINT_MAX_ENDPOINTS);
-		config_server_defaults(srv);
-		if (!parse_server(ctx, form, srv))
+		if (config->endpoint_count >= ENDPOINT_MAX_ENDPOINTS)
+			return form_fail(ctx, "too many (endpoint ...) forms (max %d)", ENDPOINT_MAX_ENDPOINTS);
+		config_endpoint_defaults(ep);
+		if (!parse_endpoint(ctx, form, ep))
 			return false;
-		config->server_count++;
+		config->endpoint_count++;
 		return true;
 	}
 
@@ -650,7 +650,7 @@ parse_top_level_form(form_ctx_t* ctx, s7_pointer form, arena_t* arena, u64 now_m
 		return true;	/* read before the devices, see parse_forms() */
 
 	if (strcmp(head, "device") != 0)
-		return form_fail(ctx, "unknown top-level form '%s'. Use (server ...), (remote ...), (define-action ...) or (device ...)", head);
+		return form_fail(ctx, "unknown top-level form '%s'. Use (endpoint ...), (remote ...), (define-action ...) or (device ...)", head);
 
 	if (config->device_count >= ENDPOINT_MAX_DEVICES)
 		return form_fail(ctx, "too many devices (max %d)", ENDPOINT_MAX_DEVICES);
@@ -680,55 +680,55 @@ parse_forms(form_ctx_t* ctx, s7_pointer forms, arena_t* arena, config_t* config)
 			return false;
 	}
 
-	if (config->server_count == 0)
+	if (config->endpoint_count == 0)
 	{
-		config_server_defaults(&config->servers[0]);
-		config->server_count = 1;
+		config_endpoint_defaults(&config->endpoints[0]);
+		config->endpoint_count = 1;
 	}
-	if (config->server_count > 1)
+	if (config->endpoint_count > 1)
 	{
-		for (u32 i = 0; i < config->server_count; i++)
+		for (u32 i = 0; i < config->endpoint_count; i++)
 		{
-			if (!config->servers[i].id[0])
-				return form_fail(ctx, "server %u has no (id \"NAME\"); every server needs one when the file has several",
+			if (!config->endpoints[i].id[0])
+				return form_fail(ctx, "endpoint %u has no (id \"NAME\"); every endpoint needs one when the file has several",
 						 i + 1);
 			for (u32 j = 0; j < i; j++)
 			{
-				if (strcmp(config->servers[i].id, config->servers[j].id) == 0)
-					return form_fail(ctx, "servers %u and %u both use id '%s'", j + 1, i + 1,
-							 config->servers[i].id);
+				if (strcmp(config->endpoints[i].id, config->endpoints[j].id) == 0)
+					return form_fail(ctx, "endpoints %u and %u both use id '%s'", j + 1, i + 1,
+							 config->endpoints[i].id);
 			}
 		}
 	}
 
-	/* A single server serves every device; a device without (servers ...) is assigned to it. */
+	/* A single endpoint serves every device; a device without (endpoints ...) is assigned to it. */
 	for (u32 i = 0; i < config->device_count; i++)
 	{
 		device_t* dev = config->devices[i];
 
 		if (dev->endpoint_count > 0)
 			continue;
-		if (config->server_count > 1)
-			return form_fail(ctx, "device '%s' is not assigned to a server; add (servers \"ID\" ...)", dev->name);
-		if (config->servers[0].id[0])
-			device_add_endpoint(dev, config->servers[0].id);
+		if (config->endpoint_count > 1)
+			return form_fail(ctx, "device '%s' is not assigned to an endpoint; add (endpoints \"ID\" ...)", dev->name);
+		if (config->endpoints[0].id[0])
+			device_add_endpoint(dev, config->endpoints[0].id);
 	}
-	if (!check_device_servers(ctx, config))
+	if (!check_device_endpoints(ctx, config))
 		return false;
 
 	/* Machine point references were checked while each device was read; seeding and
-	 * finalization wait for (server (seed N)), which may appear after the devices. A device
-	 * is seeded by the first server (in file order) that serves it. */
+	 * finalization wait for (endpoint (seed N)), which may appear after the devices. A device
+	 * is seeded by the first endpoint (in file order) that serves it. */
 	for (u32 i = 0; i < config->device_count; i++)
 	{
 		device_t*	dev  = config->devices[i];
 		u32		seed = 0;
 
-		for (u32 s = 0; s < config->server_count; s++)
+		for (u32 s = 0; s < config->endpoint_count; s++)
 		{
-			if (!device_serves(dev, config->servers[s].id[0] ? config->servers[s].id : NULL))
+			if (!device_serves(dev, config->endpoints[s].id[0] ? config->endpoints[s].id : NULL))
 				continue;
-			seed = config->servers[s].seed;
+			seed = config->endpoints[s].seed;
 			break;
 		}
 		device_seed_machines(dev, seed);
@@ -740,7 +740,7 @@ parse_forms(form_ctx_t* ctx, s7_pointer forms, arena_t* arena, config_t* config)
 	if (config->device_count == 0)
 		return form_fail(ctx, "the file has no (device ...) form");
 
-	return check_server_devices(ctx, config) &&
+	return check_endpoint_devices(ctx, config) &&
 	       check_listener_clashes(ctx, config);
 }
 

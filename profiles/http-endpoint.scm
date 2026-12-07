@@ -16,7 +16,7 @@
 ;
 ; Alternative without the (http ...) block: elk --web profiles/minimal.scm
 
-(server
+(endpoint
   (mode tcp)
   (port 1502)
   (bind "127.0.0.1")

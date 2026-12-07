@@ -1,4 +1,4 @@
-# `(server (idle-timeout-ms ...))`
+# `(endpoint (idle-timeout-ms ...))`
 
 Closes a client connection that makes no I/O progress for a while.
 
@@ -27,7 +27,7 @@ is independent of this option, and the timeout still defaults to `0`.
 ## Examples
 
 ```scheme
-(server (mode tcp) (idle-timeout-ms 30000))
+(endpoint (mode tcp) (idle-timeout-ms 30000))
 (device (unit-id 1) (holding 0 (static 1)))
 ```
 

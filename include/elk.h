@@ -197,9 +197,9 @@ ELK_API const char*	elk_last_error(const elk_t* ctx);
 /**
  * @brief Loads a config file into the context.
  *
- * Adds the file's devices and remembers its (server ...) section for
+ * Adds the file's devices and remembers its (endpoint ...) section for
  * elk_endpoint_create_from_config(). On failure (bad file, too many devices, a unit id that
- * already exists) the context is unchanged. A later call replaces the remembered server section.
+ * already exists) the context is unchanged. A later call replaces the remembered endpoint section.
  * See docs/user/config/format.md.
  *
  * @param ctx Context.
@@ -456,7 +456,7 @@ ELK_API elk_device_t*	elk_find_device(elk_t* ctx, uint8_t unit_id);
  * created afterwards are affected. Two devices with the same unit id cannot share an endpoint.
  *
  * @param dev Device.
- * @param id Server id, 1 to 31 bytes; copied. At most 8 endpoints per device.
+ * @param id Endpoint id, 1 to 31 bytes; copied. At most 8 endpoints per device.
  * @return ELK_OK (also when already assigned), or ELK_ERR_INVALID for an empty or too long
  *         id, too many endpoints or a unit id already used by a device of that endpoint; the
  *         message is in elk_last_error().
@@ -467,7 +467,7 @@ ELK_API elk_result_t	elk_device_add_endpoint(elk_device_t* dev, const char* id);
  * @brief Returns the id of an endpoint the device is assigned to.
  * @param dev Device.
  * @param index Position in the order of elk_device_add_endpoint() calls (or of the config's
- *        `(servers ...)`; a config with one named endpoint assigns it to every device that lists none).
+ *        `(endpoints ...)`; a config with one named endpoint assigns it to every device that lists none).
  * @return The id, borrowed from the device, or NULL when @p index is out of range, so index 0 is
  *         NULL for a device served by the endpoints without id.
  */
@@ -1540,7 +1540,7 @@ ELK_API elk_result_t	elk_endpoint_create(elk_t* ctx, const elk_endpoint_options_
 						     elk_endpoint_t** out);
 
 /**
- * @brief Starts an endpoint with the (server ...) section of the last elk_load_config().
+ * @brief Starts an endpoint with the (endpoint ...) section of the last elk_load_config().
  * @param ctx Context with a loaded config.
  * @param out Receives the endpoint, or NULL on failure.
  * @return ELK_OK, ELK_ERR_INVALID if no config is loaded, ELK_ERR_UNSUPPORTED without
@@ -1549,9 +1549,9 @@ ELK_API elk_result_t	elk_endpoint_create(elk_t* ctx, const elk_endpoint_options_
 ELK_API elk_result_t	elk_endpoint_create_from_config(elk_t* ctx, elk_endpoint_t** out);
 
 /**
- * @brief Returns how many (server ...) sections the last elk_load_config() read.
+ * @brief Returns how many (endpoint ...) sections the last elk_load_config() read.
  * @param ctx Context.
- * @return The count (at least 1 after a successful load: a file without (server ...) has one
+ * @return The count (at least 1 after a successful load: a file without (endpoint ...) has one
  *         default endpoint), or 0 if no config is loaded or the build has no config support.
  */
 ELK_API size_t	elk_config_endpoint_count(const elk_t* ctx);
@@ -1562,7 +1562,7 @@ ELK_API size_t	elk_config_endpoint_count(const elk_t* ctx);
  *
  * Index 0 is elk_endpoint_create_from_config().
  * @param ctx Context with a loaded config.
- * @param index Position of the (server ...) section, below elk_config_endpoint_count().
+ * @param index Position of the (endpoint ...) section, below elk_config_endpoint_count().
  * @param out Receives the endpoint, or NULL on failure.
  * @return ELK_OK, or see elk_endpoint_create_from_config(); an index out of range fails with
  *         ELK_ERR_INVALID.
@@ -1571,7 +1571,7 @@ ELK_API elk_result_t	elk_endpoint_create_from_config_at(elk_t* ctx, size_t index
 								    elk_endpoint_t** out);
 
 /**
- * @brief Returns the (server ...) section of the last elk_load_config() as options.
+ * @brief Returns the (endpoint ...) section of the last elk_load_config() as options.
  * @param ctx Context.
  * @param out Receives the options; strings are borrowed from the context.
  * @return ELK_OK, ELK_ERR_INVALID if no config is loaded, or ELK_ERR_UNSUPPORTED without
@@ -1580,7 +1580,7 @@ ELK_API elk_result_t	elk_endpoint_create_from_config_at(elk_t* ctx, size_t index
 ELK_API elk_result_t	elk_config_endpoint_options(elk_t* ctx, elk_endpoint_options_t* out);
 
 /**
- * @brief Returns the server section number @p index of the last elk_load_config() as options.
+ * @brief Returns the endpoint section number @p index of the last elk_load_config() as options.
  * @param ctx Context.
  * @param index Position of the section, below elk_config_endpoint_count(); 0 is
  *        elk_config_endpoint_options().
@@ -1592,9 +1592,9 @@ ELK_API elk_result_t	elk_config_endpoint_options_at(elk_t* ctx, size_t index,
 								elk_endpoint_options_t* out);
 
 /**
- * @brief Reads one endpoint fault of the server section number @p index of the loaded config.
+ * @brief Reads one endpoint fault of the endpoint section number @p index of the loaded config.
  *
- * Endpoint faults are the `(fault ...)` forms of a `(server ...)`; elk_endpoint_create_from_config_at()
+ * Endpoint faults are the `(fault ...)` forms of a `(endpoint ...)`; elk_endpoint_create_from_config_at()
  * sets them on the endpoint it creates.
  * @param ctx Context.
  * @param index Position of the section, below elk_config_endpoint_count().
@@ -2018,7 +2018,7 @@ enum elk_close_reason_t
 struct elk_connection_t
 {
 	bool		connected;	/**< true when the connection opened, false when it closed */
-	uint64_t	id;		/**< per-server id, the same in the open and the close event, never reused by the endpoint */
+	uint64_t	id;		/**< per-endpoint id, the same in the open and the close event, never reused by the endpoint */
 	elk_mode_t	mode;		/**< transport of the endpoint */
 	const char*	peer;		/**< client text as in the log lines ("ip:port"); valid only during the call */
 	elk_close_reason_t reason;	/**< why it closed; ELK_CLOSE_NONE for an open event */

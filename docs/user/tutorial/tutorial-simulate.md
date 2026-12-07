@@ -29,7 +29,7 @@ and Python programs below build the same device in code and run the same process
 ```scheme
 ; pump-station.scm - the pump station of step 1 with live values and a process behind them.
 
-(server (mode tcp) (port 1502) (seed 7))
+(endpoint (mode tcp) (port 1502) (seed 7))
 
 (device
   (name "Pump station")
@@ -315,7 +315,7 @@ with elk.Context() as ctx:
         pass                  # Ctrl-C ends the script; the with blocks have closed everything
 ```
 
-- **Scheme / Bash.** `sine` and `noise` make the outflow wander around 40 m3/h, and `lag` makes the motor current follow the "pump running" bit like a real motor ([`sine`](../config/behaviours/sine.md), [`noise`](../config/behaviours/noise.md), [`lag`](../config/behaviours/lag.md), [`clock`](../config/behaviours/clock.md)). `(seed 7)` makes the random parts repeat on every run ([`seed`](../config/server/seed.md)). The `pump` machine is the control logic: its `transition` lines read the mode, the setpoint and the coil that a client can write, and `elapsed-ms` is the time since the machine last ran, so the result does not depend on how often a client polls. See [machines](../config/machines/index.md) and [expressions](../config/machines/expressions.md).
+- **Scheme / Bash.** `sine` and `noise` make the outflow wander around 40 m3/h, and `lag` makes the motor current follow the "pump running" bit like a real motor ([`sine`](../config/behaviours/sine.md), [`noise`](../config/behaviours/noise.md), [`lag`](../config/behaviours/lag.md), [`clock`](../config/behaviours/clock.md)). `(seed 7)` makes the random parts repeat on every run ([`seed`](../config/endpoint/seed.md)). The `pump` machine is the control logic: its `transition` lines read the mode, the setpoint and the coil that a client can write, and `elapsed-ms` is the time since the machine last ran, so the result does not depend on how often a client polls. See [machines](../config/machines/index.md) and [expressions](../config/machines/expressions.md).
 - **C.** The behaviours are fields of the point: `.kind = ELK_POINT_SINE` with `.sine`, `.kind = ELK_POINT_LAG` with `.lag` (here following the discrete input 2, the "pump running" bit), and `.noise`, which also works on a static, ramp or lag point. A lag with no `gain` set has gain 1; here `.gain = 120` turns the bit into tenths of an ampere. `options.seed` is the `(seed 7)` of the config. The machines become the loop around @ref elk_endpoint_step "elk_endpoint_step()": the program keeps their state in its own variables, reads what a client may have written with @ref elk_device_get_value "elk_device_get_value()", and publishes what the machines would set with @ref elk_device_set_value "elk_device_set_value()". Both take the table and the first address of the point.
 - **Python.** The same, with the `Sine`, `Lag` and `Noise` classes (dicts work too), \ref elk::core::Device::get_value "Device.get_value()" and \ref elk::core::Device::set_value "Device.set_value()". The server runs on its own thread, and the loop of the script is the plant. `Ctrl-C` ends the script.
 

@@ -21,7 +21,7 @@ Drops the response and closes the client connection.
 A disconnect implies a dropped response and additionally closes the connection after the request has
 been processed. Silent responses (listen-only mode and requests that produce no response) never close
 the connection. It is rejected at load time in `rtu-pty`, `rtu-device`, `ascii-pty`, `ascii-device`,
-`udp`, `ascii-udp` and `rtu-udp`: serial server fds are never closed by a fault, and UDP has no
+`udp`, `ascii-udp` and `rtu-udp`: serial endpoint fds are never closed by a fault, and UDP has no
 connection. The same rule applies to a [state overlay](../machines/state-fault.md).
 
 ## Errors
@@ -31,7 +31,7 @@ connection. The same rule applies to a [state overlay](../machines/state-fault.m
 ## Examples
 
 ```scheme
-(server (mode tcp))
+(endpoint (mode tcp))
 (device (unit-id 1) (holding 0 (static 1))
   (fault (kind disconnect) (percent 10)))   ; 1 in 10 answers closes the connection
 ```

@@ -29,7 +29,7 @@ enum
 	MODE_NETWORK = MODE_TCP | MODE_UDP,
 	MODE_STREAM  = MODE_SERIAL | MODE_PTY | MODE_FD,	/**< the byte-stream (serial-like) carriers */
 	MODE_CLIENT  = MODE_NETWORK | MODE_SERIAL,	/**< what a client or a remote can talk over */
-	MODE_CONFIG  = MODE_NETWORK | MODE_SERIAL | MODE_PTY,	/**< what (server (mode ...)) accepts */
+	MODE_CONFIG  = MODE_NETWORK | MODE_SERIAL | MODE_PTY,	/**< what (endpoint (mode ...)) accepts */
 };
 
 /** @brief True when `mode` is a valid mode with any of the `traits`. */

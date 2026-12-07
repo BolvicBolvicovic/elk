@@ -1,6 +1,6 @@
 # Servers and what is not supported
 
-How a pymodbus `server_list` entry becomes a `(server ...)` section, and what the importer leaves out.
+How a pymodbus `server_list` entry becomes a `(endpoint ...)` section, and what the importer leaves out.
 
 ## Servers
 
@@ -13,7 +13,7 @@ How a pymodbus `server_list` entry becomes a `(server ...)` section, and what th
 | `serial` / `rtu`, `ascii` | `rtu-device`, `ascii-device` (`port` is the path, `baudrate`, `parity` N/E/O, `stopbits`, and for ASCII `bytesize` 7 or 8) |
 | `tls` / `tls` | `tcp` with `(tls (certificate ...) (private-key ...) (require-client-certificate off))` and a warning: add a `ca-certificate` to require client certificates |
 
-Anything else gets a warning and no server section.
+Anything else gets a warning and no endpoint section.
 
 ## Not supported
 

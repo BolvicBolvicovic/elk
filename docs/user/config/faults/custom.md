@@ -40,7 +40,7 @@ user-defined function codes) match only when there is no address filter. With `(
 the point that starts at `A`; the point must be configured there, and `address` is not allowed. A request
 that does not match never rolls the dice, never advances `every` or a schedule and never runs a body.
 
-**When it fires.** The trigger is `percent` (the dice follow [`(seed N)`](../server/seed.md)), a
+**When it fires.** The trigger is `percent` (the dice follow [`(seed N)`](../endpoint/seed.md)), a
 [schedule](schedule.md), or `every N` with `fire K`: of each `N` matching requests the first `K` fire
 (`fire` defaults to 1, N is 2 to 65535, K is 1 to N-1). A fired request runs the `do` statements; a matching
 request that does not fire runs the `else` statements, if there are any, so the fault can undo what it did.

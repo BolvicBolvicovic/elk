@@ -54,7 +54,7 @@ per second. Run the command again and the second value changes.
 Create `my-device.scm`:
 
 ```scheme
-(server (mode tcp) (port 1502))
+(endpoint (mode tcp) (port 1502))
 
 (device
   (name "My first device")
@@ -72,7 +72,7 @@ Check it without starting the server:
 ```
 
 `--check=verbose` prints the same summary as a normal start (plain `--check` prints nothing unless the file is wrong) (transport, devices, point counts, faults) and
-validates the server settings, including TLS files, without opening any socket or device. Then run
+validates the endpoint settings, including TLS files, without opening any socket or device. Then run
 it and read the new points:
 
 ```bash

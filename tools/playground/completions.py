@@ -93,14 +93,14 @@ def scheme_items(manifest):
         summary = re.search(r"\n\n(.+?)\n\n", text, re.S)
         syntax = re.search(r"## Syntax\n\n```scheme\n(.*?)\n```", text, re.S)
         valid = re.search(r"## Valid in\n\n((?:- .*\n?)+)", text)
-        parents = set(path[-2].split("|") if len(path) > 1 else [])	# `(server (mode ...))`: mode in server
+        parents = set(path[-2].split("|") if len(path) > 1 else [])	# `(endpoint (mode ...))`: mode in endpoint
         for line in valid.group(1).splitlines() if valid else []:
             forms = re.findall(r"`\(([a-z0-9-]+) \.\.\.\)`", line)
             parents.update(forms)
             if "top level" in line:
                 parents.add("")
-            elif not forms and src.startswith("docs/user/config/server/"):
-                parents.add("server")
+            elif not forms and src.startswith("docs/user/config/endpoint/"):
+                parents.add("endpoint")
         value = re.search(r"\(([a-z0-9-]+) ([a-z0-9-]+)\)+`", text.split("\n", 1)[0])	# `(fault (kind drop))`
         for label in [" ".join(value.groups())] if value else path[-1].split("|"):	# `(coil|discrete ...)`
             items.append({"label": label, "info": " ".join(summary.group(1).split()) if summary else "",

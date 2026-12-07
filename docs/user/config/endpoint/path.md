@@ -1,4 +1,4 @@
-# `(server (path ...))`
+# `(endpoint (path ...))`
 
 Names the existing byte-stream device that the `rtu-device` and `ascii-device` modes serve.
 
@@ -24,12 +24,12 @@ device and print its slave path at startup.
 
 ## Errors
 
-- `server: (path ...) is required in rtu-device and ascii-device modes`: add `(path "PATH")`.
+- `endpoint: (path ...) is required in rtu-device and ascii-device modes`: add `(path "PATH")`.
 
 ## Examples
 
 ```scheme
-(server (mode rtu-device) (path "/dev/ttyUSB0") (baud 19200))
+(endpoint (mode rtu-device) (path "/dev/ttyUSB0") (baud 19200))
 (device (unit-id 1) (holding 0 (static 1)))
 ```
 

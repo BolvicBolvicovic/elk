@@ -11,7 +11,7 @@ The smallest useful device, unit 1 over TCP: holding 0 is fixed at 42 and holdin
 The same two registers served over Modbus UDP: one MBAP frame per datagram, and the reply goes back to the sender. A small delay fault (10% of answers 50 ms late) shows that faults work on UDP. The transport is one line of the `server` form:
 
 ```scheme
-(server
+(endpoint
   (mode udp)
   (port 1502))
 ```
@@ -21,7 +21,7 @@ The same two registers served over Modbus UDP: one MBAP frame per datagram, and 
 The same two registers as ASCII frames over UDP: each datagram carries exactly one `:`...CR LF frame, and a malformed datagram (missing CR LF, extra bytes, two frames) gets no reply. It has the same 10% delay fault; `disconnect` is not available because UDP has no connection.
 
 ```scheme
-(server
+(endpoint
   (mode ascii-udp)
   (port 1502))
 ```
@@ -31,7 +31,7 @@ The same two registers as ASCII frames over UDP: each datagram carries exactly o
 The same two registers as RTU frames over UDP: one frame (`[addr][PDU][CRC lo hi]`) per datagram, no frame-gap timing, and a bad CRC, an unknown unit or unit 0 get no reply. Same delay fault.
 
 ```scheme
-(server
+(endpoint
   (mode rtu-udp)
   (port 1502))
 ```
@@ -161,7 +161,7 @@ See [`count`](../config/points/count.md).
 A temperature sensor that sometimes answers late: about 30% of the answers arrive 1.5 s late, the same ones on every run because of the server seed. Use it to test client timeouts and retries; other clients are not blocked while an answer waits. Input 0 is the temperature in tenths of a degree.
 
 ```scheme
-(server
+(endpoint
   (mode tcp)
   (port 1502)
   (seed 7))     ; same seed = same sequence of late answers every run
@@ -174,14 +174,14 @@ A temperature sensor that sometimes answers late: about 30% of the answers arriv
   (input 0 (type s16) (ramp (from 200) (to 250) (step 1) (every-ms 2000) (mode bounce))))
 ```
 
-See [`delay`](../config/faults/delay.md) and [`seed`](../config/server/seed.md).
+See [`delay`](../config/faults/delay.md) and [`seed`](../config/endpoint/seed.md).
 
 ## [`unreliable-meter.scm`](https://github.com/BolvicBolvicovic/elk/blob/main/profiles/unreliable-meter.scm)
 
 An energy counter (float32, kWh, counting up) that goes silent: about 20% of the answers never arrive, so the client sees a timeout. Use it to test retry logic and "device offline" handling.
 
 ```scheme
-(server
+(endpoint
   (mode tcp)
   (port 1502)
   (seed 11))
@@ -200,22 +200,22 @@ See [`drop`](../config/faults/drop.md).
 
 Two devices behind one port, told apart by the Modbus unit id, like a gateway: unit 1 is a room temperature sensor (s16 ramp), unit 2 a water flow meter (float32 ramp). An unknown unit id gets exception 0B (gateway target failed to respond). See [unit ids](../modbus/unit-ids.md).
 
-## [`multi-server.scm`](https://github.com/BolvicBolvicovic/elk/blob/main/profiles/multi-server.scm)
+## [`multi-endpoint.scm`](https://github.com/BolvicBolvicovic/elk/blob/main/profiles/multi-endpoint.scm)
 
-Several servers in one file, running together: Modbus TCP on 1502 (`plant`), RTU-over-TCP on 1503 (`gateway`) and Modbus UDP on 1502 (`legacy`; TCP and UDP use separate port spaces). Unit 1 (a meter whose holding 0 is a setpoint) is served by the first two, so it can be reached over two transports with the same registers; unit 2 (a sensor) only by the UDP one. Servers are named with `(id ...)` and a device lists them with `(servers ...)`:
+Several endpoints in one file, running together: Modbus TCP on 1502 (`plant`), RTU-over-TCP on 1503 (`gateway`) and Modbus UDP on 1502 (`legacy`; TCP and UDP use separate port spaces). Unit 1 (a meter whose holding 0 is a setpoint) is served by the first two, so it can be reached over two transports with the same registers; unit 2 (a sensor) only by the UDP one. Servers are named with `(id ...)` and a device lists them with `(endpoints ...)`:
 
 ```scheme
-(server
+(endpoint
   (id "plant")
   (mode tcp)
   (port 1502))
 
-(server
+(endpoint
   (id "gateway")
   (mode rtu-tcp)
   (port 1503))
 
-(server
+(endpoint
   (id "legacy")
   (mode udp)
   (port 1502))
@@ -223,25 +223,25 @@ Several servers in one file, running together: Modbus TCP on 1502 (`plant`), RTU
 (device
   (name "Meter")
   (unit-id 1)
-  (servers "plant" "gateway")
+  (endpoints "plant" "gateway")
   (holding 0 (static 100))
   (input 0 (ramp (from 0) (to 100) (step 5) (every-ms 1000) (mode wrap))))
 
 (device
   (name "UDP sensor")
   (unit-id 2)
-  (servers "legacy")
+  (endpoints "legacy")
   (input 0 (ramp (from 200) (to 300) (step 10) (every-ms 1000) (mode bounce))))
 ```
 
-See [`id`](../config/server/id.md) and [`servers`](../config/device/servers.md).
+See [`id`](../config/endpoint/id.md) and [`endpoints`](../config/device/endpoints.md).
 
 ## [`http-endpoint.scm`](https://github.com/BolvicBolvicovic/elk/blob/main/profiles/http-endpoint.scm)
 
 A process rig with the HTTP endpoint on, to try the health checks, metrics, control API and web UI on `127.0.0.1:9102`: a writable setpoint (holding 0), a temperature that lags it with noise (input 0), a bouncing tank-level ramp (input 1) and a 30 second sine wave (input 2). Open the web UI, change the setpoint and plot the inputs. The endpoint is the `(http ...)` block of the server:
 
 ```scheme
-(server
+(endpoint
   (mode tcp)
   (port 1502)
   (bind "127.0.0.1")
@@ -254,7 +254,7 @@ A process rig with the HTTP endpoint on, to try the health checks, metrics, cont
     (ui on)))             ; the web page on /; it needs and turns on the control API
 ```
 
-See [`http`](../config/server/http.md) and [Web UI](../observability/web-ui.md).
+See [`http`](../config/endpoint/http.md) and [Web UI](../observability/web-ui.md).
 
 ## [`vendor-function-codes.scm`](https://github.com/BolvicBolvicovic/elk/blob/main/profiles/vendor-function-codes.scm)
 

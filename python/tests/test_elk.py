@@ -17,14 +17,14 @@ import elk
 from elk import ElkError, EndpointOptions
 
 CONFIG = """
-(server (mode tcp) (port {port}))
+(endpoint (mode tcp) (port {port}))
 (device (name "cfg") (unit-id 7)
   (holding 0 (static 42))
   (holding 1 (ramp (from 0) (to 100) (step 10) (every-ms 1000) (mode wrap))))
 """
 
 
-DEVICES = CONFIG.split("\n", 2)[2]  # the config without its (server ...) line
+DEVICES = CONFIG.split("\n", 2)[2]  # the config without its (endpoint ...) line
 
 
 def free_port(kind=socket.SOCK_STREAM):
@@ -454,7 +454,7 @@ class ConfigTest(unittest.TestCase):
 
     def test_config_endpoint_faults(self):
         port = free_port()
-        text = (f"(server (port {port}) (fault (kind drop) (schedule (step (after-ms 0) (count 1))))"
+        text = (f"(endpoint (port {port}) (fault (kind drop) (schedule (step (after-ms 0) (count 1))))"
                 " (fault (kind delay) (delay-ms 5) (percent 30)))"
                 " (device (unit-id 7) (holding 0 (static 42)))")
         with elk.Context() as ctx:
@@ -475,7 +475,7 @@ class ConfigTest(unittest.TestCase):
                 self.assertIn('elk_endpoint_faults_total{kind="drop"} 1', endpoint.metrics())
         with elk.Context() as ctx:
             with self.assertRaisesRegex(ElkError, "only one is allowed per kind"):
-                ctx.load_config_text("(server (fault (kind drop)) (fault (kind drop)))"
+                ctx.load_config_text("(endpoint (fault (kind drop)) (fault (kind drop)))"
                                      " (device (unit-id 1) (holding 0))")
 
     def test_load_config_text(self):
@@ -782,7 +782,7 @@ class LogTest(unittest.TestCase):
 
 
 class ActionParamTest(unittest.TestCase):
-    CONFIG = ('(server (mode tcp) (port 15031))'
+    CONFIG = ('(endpoint (mode tcp) (port 15031))'
               '(define-action gate (param on #t) (param level 1.5) (set! self (if on level 0)))'
               '(device (unit-id 1) (holding 0 (static 0) (on-read (gate))) '
               '(coil 4 (static #f) (on-write (set! self #f))))')
@@ -943,9 +943,9 @@ class ServeHelperTest(unittest.TestCase):
             with elk.serve(config=path, mode="udp", port=0) as srv:
                 self.assertTrue(elk.probe(EndpointOptions(mode="udp", port=srv.port), 7))
 
-    def test_serve_uses_config_server_section(self):
+    def test_serve_uses_config_endpoint_section(self):
         port = free_port(socket.SOCK_DGRAM)
-        text = "(server (mode udp) (port %d))\n" % port + DEVICES
+        text = "(endpoint (mode udp) (port %d))\n" % port + DEVICES
         with elk.serve(config_text=text) as srv:
             self.assertEqual(srv.port, port)
             self.assertTrue(elk.probe(EndpointOptions(mode="udp", port=port), 7))

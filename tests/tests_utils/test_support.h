@@ -58,7 +58,7 @@ bool	ts_server_stop(ts_server_t* s);		/* asserts via the caller's return value *
 void	ts_server_cleanup(ts_server_t* s);		/* best effort, never asserts */
 
 /* Starts the binary on a free loopback port with the config
- * `(server (mode M) (port P) (bind B) options)` followed by `devices` (written through the
+ * `(endpoint (mode M) (port P) (bind B) options)` followed by `devices` (written through the
  * mkstemp template `tmpl`); the cleanup is deferred to test end. ts_listener_stop() also
  * clears probe_port. */
 bool	ts_listener_start(ts_server_t* s, const char* mode, const char* bind, int family,

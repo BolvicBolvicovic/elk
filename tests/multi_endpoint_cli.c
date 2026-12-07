@@ -18,7 +18,7 @@ static ts_server_t g_multi = {
 	.pid		= -1,
 	.master_fd	= -1,
 	.flags		= TS_CAPTURE_STDERR | TS_NULL_STDIN | TS_NULL_STDOUT | TS_DEATH_SIGNAL | TS_CLEAN_EXIT,
-	.label		= "multi server",
+	.label		= "multi endpoint",
 	.ready_needle	= "listening on UDP"	/* the last server of the config */
 };
 
@@ -50,11 +50,11 @@ write_config(u16* tcp_port, u16* rtu_port, u16* udp_port)
 		return false;
 	g_multi.probe_port = *tcp_port;
 	snprintf(config, sizeof(config),
-		 "(server (id \"plant\") (mode tcp) (port %u))\n"
-		 "(server (id \"gateway\") (mode rtu-tcp) (port %u))\n"
-		 "(server (id \"legacy\") (mode udp) (port %u))\n"
-		 "(device (name \"meter\") (unit-id 1) (servers \"plant\" \"gateway\") (holding 0 (static 11)))\n"
-		 "(device (name \"sensor\") (unit-id 2) (servers \"legacy\") (holding 0 (static 22)))\n",
+		 "(endpoint (id \"plant\") (mode tcp) (port %u))\n"
+		 "(endpoint (id \"gateway\") (mode rtu-tcp) (port %u))\n"
+		 "(endpoint (id \"legacy\") (mode udp) (port %u))\n"
+		 "(device (name \"meter\") (unit-id 1) (endpoints \"plant\" \"gateway\") (holding 0 (static 11)))\n"
+		 "(device (name \"sensor\") (unit-id 2) (endpoints \"legacy\") (holding 0 (static 22)))\n",
 		 *tcp_port, *rtu_port, *udp_port);
 	return ts_write_config(&g_multi, "/tmp/elk-multi-XXXXXX", config);
 }
@@ -159,15 +159,15 @@ TEST(MultiServerHealthProbesTheFirstOrTheSelectedServer)
 	ASSERT_EQ(write_config(&tcp_port, &rtu_port, &udp_port));
 	ASSERT_EQ(start(NULL));
 	ASSERT_EQ(run_elk("--health", out, sizeof(out)), 0);
-	ASSERT_EQ(run_elk("--health --server legacy", out, sizeof(out)), 0);
-	ASSERT_EQ(run_elk("--health --server gateway", out, sizeof(out)), 0);
-	ASSERT_EQ(run_elk("--health --server nope", out, sizeof(out)), 2);
-	ASSERT_EQ(strstr(out, "no server with id 'nope'") != NULL);
+	ASSERT_EQ(run_elk("--health --endpoint legacy", out, sizeof(out)), 0);
+	ASSERT_EQ(run_elk("--health --endpoint gateway", out, sizeof(out)), 0);
+	ASSERT_EQ(run_elk("--health --endpoint nope", out, sizeof(out)), 2);
+	ASSERT_EQ(strstr(out, "no endpoint with id 'nope'") != NULL);
 	ASSERT_EQ(ts_server_stop(&g_multi));
 
 	/* The stop removed the config; write it again on fresh ports where nothing listens: unhealthy. */
 	ASSERT_EQ(write_config(&tcp_port, &rtu_port, &udp_port));
-	ASSERT_EQ(run_elk("--health --timeout-ms 200 --server legacy", out, sizeof(out)), 1);
+	ASSERT_EQ(run_elk("--health --timeout-ms 200 --endpoint legacy", out, sizeof(out)), 1);
 }
 
 TEST(MultiServerRefusesClashingPorts)
@@ -179,9 +179,9 @@ TEST(MultiServerRefusesClashingPorts)
 	DEFER(ts_defer_server_cleanup, &g_multi);
 	g_multi.probe_port = port;
 	snprintf(config, sizeof(config),
-		 "(server (id \"a\") (mode tcp) (port %u))\n"
-		 "(server (id \"b\") (mode rtu-tcp) (port %u))\n"
-		 "(device (unit-id 1) (servers \"a\" \"b\") (holding 0))\n", port, port);
+		 "(endpoint (id \"a\") (mode tcp) (port %u))\n"
+		 "(endpoint (id \"b\") (mode rtu-tcp) (port %u))\n"
+		 "(device (unit-id 1) (endpoints \"a\" \"b\") (holding 0))\n", port, port);
 	ASSERT_EQ(ts_write_config(&g_multi, "/tmp/elk-multi-XXXXXX", config));
 	ASSERT_EQ(run_elk("--check", out, sizeof(out)), 1);
 	ASSERT_EQ(strstr(out, "both listen on TCP port") != NULL);

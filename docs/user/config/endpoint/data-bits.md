@@ -1,4 +1,4 @@
-# `(server (data-bits ...))`
+# `(endpoint (data-bits ...))`
 
 Sets the number of tty data bits of a serial ASCII line.
 
@@ -25,7 +25,7 @@ this does not change the framing.
 ## Examples
 
 ```scheme
-(server (mode ascii-pty) (data-bits 7) (parity even) (stop-bits 1))
+(endpoint (mode ascii-pty) (data-bits 7) (parity even) (stop-bits 1))
 (device (unit-id 1) (holding 0 (static 1)))
 ```
 

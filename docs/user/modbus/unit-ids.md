@@ -24,7 +24,7 @@ and `--check` rejects them when it reads such a mode.
 ## Broadcast (unit 0)
 
 - **RTU transports** (`rtu-pty`, `rtu-device`, `rtu-tcp`, `rtu-udp`): broadcast requests are received
-  but ignored by default. With `(server (broadcast-execute on))` they execute on every configured
+  but ignored by default. With `(endpoint (broadcast-execute on))` they execute on every configured
   device (tick, counters, writes) and still produce no response; fault delays, drops and
   disconnects do not apply because there is no response.
 - **ASCII transports**: broadcast frames are received but never executed. `broadcast-execute` is
@@ -35,4 +35,4 @@ and `--check` rejects them when it reads such a mode.
 
 - [Modbus RTU](../transports/transport-rtu.md)
 - [Modbus ASCII](../transports/transport-ascii.md)
-- [Config reference: server](../config/server/index.md)
+- [Config reference: endpoint](../config/endpoint/index.md)

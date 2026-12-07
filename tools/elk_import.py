@@ -237,7 +237,7 @@ def server_form(mode, port=None, bind=None, path=None, baud=None, extra=()):
     if baud is not None:
         parts.append("(baud %d)" % baud)
     parts.extend(extra)
-    return "(server " + " ".join(parts) + ")"
+    return "(endpoint " + " ".join(parts) + ")"
 
 
 def render_config(res, rep, tool_line):
@@ -760,7 +760,7 @@ def convert_csv(args, rep):
     res = Result(name=args.name or os.path.splitext(os.path.basename(args.file))[0],
                  unit_id=args.unit_id, points=pts, source="CSV file %s" % os.path.basename(args.file))
     res.info.append("addresses: base %d%s" % (base, ", Modicon style" if modicon else ""))
-    if args.server:
+    if args.endpoint:
         res.server = make_server(args, rep)
     return res
 
@@ -780,14 +780,14 @@ def check_overlaps(points, rep):
 
 
 def make_server(args, rep):
-    mode = args.server
+    mode = args.endpoint
     if mode not in NET_MODES + DEVICE_MODES + PTY_MODES:
-        rep.error("unknown server mode %r" % mode)
+        rep.error("unknown endpoint mode %r" % mode)
         return ""
     if args.port is not None and mode not in NET_MODES:
         rep.error("--port is only valid for network modes")
     if mode in DEVICE_MODES and not args.path:
-        rep.error("--server %s needs --path" % mode)
+        rep.error("--endpoint %s needs --path" % mode)
     return server_form(mode, args.port if mode in NET_MODES else None,
                        args.bind if mode in NET_MODES else None,
                        args.path if mode in DEVICE_MODES else None,
@@ -1359,7 +1359,7 @@ def build_parser():
                    help="data type when the map has none (default u16)")
     c.add_argument("--layout", choices=sorted(LAYOUTS), default="ABCD",
                    help="byte layout when the map has none (default ABCD)")
-    c.add_argument("--server", help="add a (server ...) section with this mode (tcp, rtu-tcp, ...)")
+    c.add_argument("--endpoint", help="add a (endpoint ...) section with this mode (tcp, rtu-tcp, ...)")
     c.add_argument("--port", type=int)
     c.add_argument("--bind")
     c.add_argument("--path", help="device path for rtu-device/ascii-device")
@@ -1373,7 +1373,7 @@ def build_parser():
     p.add_argument("--exact-unit", action="store_true",
                    help="do not write (any-unit on): answer only the unit id of the device")
     p.add_argument("--server-name", help="server_list entry to import (default: the first)")
-    p.add_argument("--no-server", action="store_true", help="do not write a (server ...) section")
+    p.add_argument("--no-server", action="store_true", help="do not write a (endpoint ...) section")
     p.add_argument("--action-ms", type=int, default=1000,
                    help="milliseconds per step for increment and random actions (default 1000)")
     return ap

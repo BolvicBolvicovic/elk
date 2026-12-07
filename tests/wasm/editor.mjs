@@ -19,11 +19,11 @@ function complete(lang, text) {
 	return { labels: (result?.options ?? []).map((o) => o.label), result };
 }
 
-let r = complete('scheme', '(se|');
-check(r.labels.includes('server') && r.labels.includes('device') && !r.labels.includes('port'), 'Scheme, top level: server and device, no server keys');
-r = complete('scheme', '(server (mode tcp) (p|');
-check(r.labels.includes('port') && !r.labels.includes('unit-id'), 'Scheme, in (server ...): its keys only');
-r = complete('scheme', '(device (unit-id 1) ; (server\n  (holding 0 "(x" (ra|');
+let r = complete('scheme', '(en|');
+check(r.labels.includes('endpoint') && r.labels.includes('device') && !r.labels.includes('port'), 'Scheme, top level: endpoint and device, no endpoint keys');
+r = complete('scheme', '(endpoint (mode tcp) (p|');
+check(r.labels.includes('port') && !r.labels.includes('unit-id'), 'Scheme, in (endpoint ...): its keys only');
+r = complete('scheme', '(device (unit-id 1) ; (endpoint\n  (holding 0 "(x" (ra|');
 check(r.labels.includes('ramp') && r.labels.includes('sine') && !r.labels.includes('unit-id'), 'Scheme, in (holding ...) past a comment and a string: behaviours');
 r = complete('scheme', '(device (holding 0 (ramp (f|');
 check(r.labels.includes('from') && r.labels.includes('every-ms'), 'Scheme, in (ramp ...): its entries');

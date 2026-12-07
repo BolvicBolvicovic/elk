@@ -21,8 +21,8 @@ none (required, at most once per device)
 In `tcp` and `udp` the range is 0-255. In RTU and ASCII modes it is 1-247: `0` is broadcast and
 `248-255` are reserved by the Modbus serial specification. In `rtu-pty`, `rtu-device`, `rtu-tcp`,
 `ascii-pty`, `ascii-device` and `ascii-tcp` modes unit ids 0 and 248-255 are rejected at startup and
-by `--check`. (`ascii-udp` and `rtu-udp` also use 1-247.) Unit ids must be unique among the devices of one server; with several servers the same id may
-be used on different ones (see [servers](servers.md)).
+by `--check`. (`ascii-udp` and `rtu-udp` also use 1-247.) Unit ids must be unique among the devices of one endpoint; with several endpoints the same id may
+be used on different ones (see [endpoints](endpoints.md)).
 
 ## Errors
 
@@ -33,7 +33,7 @@ be used on different ones (see [servers](servers.md)).
 ## Examples
 
 ```scheme
-(server (mode tcp))
+(endpoint (mode tcp))
 (device (unit-id 1) (holding 0 (static 1)))
 (device (unit-id 2) (holding 0 (static 2)))
 ```
@@ -41,6 +41,6 @@ be used on different ones (see [servers](servers.md)).
 ## See also
 
 - [any-unit](any-unit.md)
-- [servers](servers.md)
-- [mode](../server/mode.md)
-- [broadcast-execute](../server/broadcast-execute.md)
+- [endpoints](endpoints.md)
+- [mode](../endpoint/mode.md)
+- [broadcast-execute](../endpoint/broadcast-execute.md)

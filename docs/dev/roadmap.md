@@ -76,15 +76,15 @@ Target model, four kinds of object owned by the context:
   same links (a remote is an outbound link).
 - **Endpoint**: one link plus one protocol adapter (Modbus MBAP, RTU, ASCII, later others) and its
   options. Today's eight modes become endpoint presets; the config mode names stay as aliases.
-  C (`elk_endpoint_*`), Python (`Endpoint`) and HTTP (`/api/endpoint/...`) already say endpoint;
-  the config's `(server ...)` is still to be renamed `(endpoint ...)`, with no alias: "server" means
-  the whole that runs every endpoint of a context, not one of them.
+  C (`elk_endpoint_*`), Python (`Endpoint`), HTTP (`/api/endpoint/...`), the config (`(endpoint ...)`,
+  `--endpoint`) and the source (`src/endpoint/`) all say endpoint, with no alias: "server" means the
+  whole that runs every endpoint of a context, not one of them.
 - **Device**: the simulated model (points, behaviours, machines, actions, value faults). A device
   never references a link or an endpoint.
 - **Binding**: endpoint + device + protocol address (a Modbus unit id and register map today).
   Links, endpoints and devices are many-to-many through bindings, so one device can be served on
   several endpoints and protocols at once. An endpoint with no binding written out (today's
-  `(server (mode tcp) (port 502))`) binds every device by unit id.
+  `(endpoint (mode tcp) (port 502))`) binds every device by unit id.
 
 Design rules:
 
@@ -127,7 +127,7 @@ carries `rtu` and `ascii`; the eight adapters and their shared helpers (`proto_c
    and wait.
 3. Move faults to the endpoint boundary (see the design rules). Done: delay, drop, disconnect and corrupt
    are decided and applied by the media from `net_obs_t.link` and set with `elk_set_fault()` on an endpoint (C
-   and Python), with `(fault ...)` inside `(server ...)` in a config, or over HTTP on `/api/endpoint/faults`.
+   and Python), with `(fault ...)` inside `(endpoint ...)` in a config, or over HTTP on `/api/endpoint/faults`.
    Left: moving `restart` (and the per-protocol `exception` mapping) off the device level.
 4. Invert the layering to `server -> protocol adapters -> net (links)`. Done: the adapters, the control
    API and the Modbus counter section are in `src/proto`, and `src/net` includes no `proto/`, `modbus/`

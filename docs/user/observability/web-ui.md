@@ -11,7 +11,7 @@ turns control on, with the usual WARN in the log.
 
 - Command line: `elk --web CONFIG.scm` (or `-w`). Without an `(http ...)` section in the config
   it listens on `127.0.0.1` port `9102`; with one it reuses that bind and port.
-- Config: `(server (http (ui on)))`, see [ui](../config/server/http-ui.md).
+- Config: `(endpoint (http (ui on)))`, see [ui](../config/endpoint/http-ui.md).
 - Library: `http_ui` in `elk_endpoint_options_t` (Python `EndpointOptions.http_ui`), with
   `http_bind_address` set.
 
@@ -130,7 +130,7 @@ page also check each request:
 
 - **Host** (DNS rebinding): the `Host` header, port ignored, must be `localhost`, `127.0.0.1`,
   `[::1]`, the specific bind address (the name as written when `bind` is a host name; a client that
-  uses the resolved IP address needs `allowed-host`), or a name from [allowed-host](../config/server/http-allowed-host.md).
+  uses the resolved IP address needs `allowed-host`), or a name from [allowed-host](../config/endpoint/http-allowed-host.md).
   With a wildcard bind (`0.0.0.0`, `::`) any IP literal is also accepted, so a DNS name must be
   listed with `allowed-host` (library: `http_allowed_hosts`, comma-separated). Otherwise the answer is 403.
   A request without a `Host` header (HTTP/1.0, for example `curl -0`) is allowed.

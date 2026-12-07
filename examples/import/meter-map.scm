@@ -9,7 +9,7 @@
 ; Warnings:
 ;   line 10 (Frequency): scale 0.01: elk stores raw register values; put the raw (scaled) value in the default
 
-(server (mode tcp) (port 1502))
+(endpoint (mode tcp) (port 1502))
 
 (device
   (name "Acme PM-300")

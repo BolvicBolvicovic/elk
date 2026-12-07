@@ -5,9 +5,9 @@ Modbus RTU frames over a byte stream: a new Linux pseudo-terminal or an existing
 ## Syntax
 
 ```scheme
-(server (mode rtu-pty) (baud 9600) (frame-gap-ms 20)
+(endpoint (mode rtu-pty) (baud 9600) (frame-gap-ms 20)
         (parity even) (stop-bits 2) (strict-t15 on))
-(server (mode rtu-device) (path "/dev/ttyUSB0") (baud 19200))
+(endpoint (mode rtu-device) (path "/dev/ttyUSB0") (baud 19200))
 ```
 
 ## Default
@@ -45,7 +45,7 @@ corruption leave the recomputed CRC valid.
 
 - **Bad CRC**: frames whose CRC does not match are silently ignored.
 - **Unknown unit**: a valid frame for a unit id with no device is ignored, unless a device has [`(any-unit on)`](../config/device/any-unit.md) and the address is 1-247.
-- **Broadcast (unit 0)**: ignored by default. With `(server (broadcast-execute on))` the request
+- **Broadcast (unit 0)**: ignored by default. With `(endpoint (broadcast-execute on))` the request
   runs on every configured device and still sends no response. See
   [Unit ids and broadcast](../modbus/unit-ids.md).
 
@@ -71,9 +71,9 @@ transceiver's driver-enable pin hangs on RTS, `(rs485 kernel)` (`rtu-device` onl
 driver to toggle RTS around each transmission: on Linux through the `TIOCSRS485` ioctl, on Windows
 through the driver's RTS toggle mode. The driver must support it; a PTY and many plain UARTs do not,
 and the server then fails to start with `RS-485 mode refused by PATH: REASON`.
-[`(rts-active high|low)`](../config/server/rts-active.md) sets the polarity and
-[`(rts-delay-before-us N)`](../config/server/rts-delay-before-us.md) and
-[`(rts-delay-after-us N)`](../config/server/rts-delay-after-us.md) hold RTS around the data
+[`(rts-active high|low)`](../config/endpoint/rts-active.md) sets the polarity and
+[`(rts-delay-before-us N)`](../config/endpoint/rts-delay-before-us.md) and
+[`(rts-delay-after-us N)`](../config/endpoint/rts-delay-after-us.md) hold RTS around the data
 (0 to 100000 microseconds, rounded up to whole milliseconds because the driver takes milliseconds).
 On Windows the toggle mode has neither delays nor inverted polarity, so those settings are refused
 there.
@@ -86,7 +86,7 @@ on Windows, and a library user can replace the RTS line by a callback (`set_rts`
 [library-serve](../library/library-serve.md#rs-485-from-code)). The server answers one request at a
 time and handles no new frame until RTS is released. A PTY has no RTS line, so `rts` without a
 callback fails to start with `RS-485 RTS control refused by PATH: REASON`. See
-[rs485](../config/server/rs485.md).
+[rs485](../config/endpoint/rs485.md).
 
 ### Frame boundaries
 
@@ -105,7 +105,7 @@ RTU uses inter-frame silence to find frame boundaries.
 - `(char-timing on)` models the UART instead: every received character is dated, a silence over
   t1.5 inside a frame discards it and a silence of t3.5 ends it, and replies on a PTY or host fd are
   paced at the line rate (11 bits per character). It needs a known baud and replaces `strict-t15`.
-  See [char-timing](../config/server/char-timing.md) for the precision a PTY or a real port gives.
+  See [char-timing](../config/endpoint/char-timing.md) for the precision a PTY or a real port gives.
 
 ## Errors
 
@@ -118,15 +118,15 @@ RTU uses inter-frame silence to find frame boundaries.
 ## Examples
 
 ```bash
-./elk profiles/power-meter.scm      # with (server (mode rtu-pty)) in the config
+./elk profiles/power-meter.scm      # with (endpoint (mode rtu-pty)) in the config
 ```
 
 elk prints the slave path of the PTY; point your serial client at it.
 
 ## See also
 
-- [char-timing](../config/server/char-timing.md)
+- [char-timing](../config/endpoint/char-timing.md)
 - [Modbus RTU over TCP](transport-rtu-tcp.md)
 - [Modbus RTU over UDP](transport-rtu-udp.md)
 - [Unit ids and broadcast](../modbus/unit-ids.md)
-- [Config reference: server](../config/server/index.md)
+- [Config reference: endpoint](../config/endpoint/index.md)

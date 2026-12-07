@@ -5,7 +5,7 @@ Modbus RTU frames carried on a TCP listen socket: no MBAP header, the frame is `
 ## Syntax
 
 ```scheme
-(server (mode rtu-tcp) (port 1502) (bind "0.0.0.0") (baud 9600) (broadcast-execute on))
+(endpoint (mode rtu-tcp) (port 1502) (bind "0.0.0.0") (baud 9600) (broadcast-execute on))
 ```
 
 ## Default
@@ -48,7 +48,7 @@ Modbus RTU frames carried on a TCP listen socket: no MBAP header, the frame is `
 ## Examples
 
 ```scheme
-(server (mode rtu-tcp) (port 1502) (bind "0.0.0.0") (baud 9600) (broadcast-execute on))
+(endpoint (mode rtu-tcp) (port 1502) (bind "0.0.0.0") (baud 9600) (broadcast-execute on))
 (device (name "RTU over TCP") (unit-id 1) (holding 0 (static 42)))
 ```
 

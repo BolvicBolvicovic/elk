@@ -17,8 +17,8 @@ Every profile starts with a comment that lists its register map, so you can read
 of a manual.
 
 Every profile except the three UDP ones uses Modbus TCP, so `tools/modbus_probe.py` (a Modbus TCP
-client) can read it. To serve any profile over another transport, change its `(server ...)` line,
-for example `(server (mode rtu-pty))` or `(server (mode udp))`; the devices stay the same.
+client) can read it. To serve any profile over another transport, change its `(endpoint ...)` line,
+for example `(endpoint (mode rtu-pty))` or `(endpoint (mode udp))`; the devices stay the same.
 
 ## Try things
 

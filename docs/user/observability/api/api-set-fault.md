@@ -41,7 +41,7 @@ PUT /api/endpoint/faults/{kind}
 **On the endpoint.**
 
 `PUT /api/endpoint/faults/{kind}` takes the same body and answers the same way, and has the effect of
-[fault](../../config/server/fault.md) inside `(server ...)`: the fault acts on the replies of every device of
+[fault](../../config/endpoint/fault.md) inside `(endpoint ...)`: the fault acts on the replies of every device of
 the endpoint whose HTTP section answers. What differs:
 
 - only `delay`, `drop`, `disconnect` and `corrupt` apply; `exception`, `restart` and `sensor-disconnect`
@@ -78,4 +78,4 @@ curl -s -X PUT -d '{"delay_ms":800,"percent":30}' http://127.0.0.1:9102/api/endp
 - [List faults](api-list-faults.md)
 - [Faults on the wire](../../modbus/fault-effects.md)
 - [Config reference: faults](../../config/faults/index.md)
-- [Config reference: server fault](../../config/server/fault.md)
+- [Config reference: endpoint fault](../../config/endpoint/fault.md)

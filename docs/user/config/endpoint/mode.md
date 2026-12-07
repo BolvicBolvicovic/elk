@@ -1,6 +1,6 @@
-# `(server (mode ...))`
+# `(endpoint (mode ...))`
 
-Selects the transport the server speaks: Modbus TCP, UDP, RTU or ASCII, on a socket, a PTY or a serial device.
+Selects the transport the endpoint speaks: Modbus TCP, UDP, RTU or ASCII, on a socket, a PTY or a serial device.
 
 ## Syntax
 
@@ -14,7 +14,7 @@ Selects the transport the server speaks: Modbus TCP, UDP, RTU or ASCII, on a soc
 
 ## Valid in
 
-- `(server ...)`
+- `(endpoint ...)`
 
 ## Behaviour
 
@@ -55,63 +55,63 @@ serial line options and RTU timing options are rejected at load time.
 ## Examples
 
 ```scheme
-(server (mode tcp) (port 1502) (bind "127.0.0.1") (seed 1))
+(endpoint (mode tcp) (port 1502) (bind "127.0.0.1") (seed 1))
 (device (unit-id 1) (holding 0 (static 1)))
 ```
 
 ```scheme
-(server (mode rtu-pty) (baud 9600) (frame-gap-ms 20)
+(endpoint (mode rtu-pty) (baud 9600) (frame-gap-ms 20)
         (parity even) (stop-bits 2) (strict-t15 on))
 (device (unit-id 1) (holding 0 (static 1)))
 ```
 
 ```scheme
-(server (mode rtu-device) (path "/dev/ttyUSB0") (baud 19200) (broadcast-execute on))
+(endpoint (mode rtu-device) (path "/dev/ttyUSB0") (baud 19200) (broadcast-execute on))
 (device (unit-id 1) (holding 0 (static 1)))
 ```
 
 ```scheme
-(server (mode rtu-tcp) (port 1502) (bind "0.0.0.0") (baud 9600)
+(endpoint (mode rtu-tcp) (port 1502) (bind "0.0.0.0") (baud 9600)
         (idle-timeout-ms 5000) (broadcast-execute on))
 (device (unit-id 1) (holding 0 (static 1)))
 ```
 
 ```scheme
-(server (mode ascii-pty) (data-bits 7) (parity even) (stop-bits 1)) ; 7E1 line
+(endpoint (mode ascii-pty) (data-bits 7) (parity even) (stop-bits 1)) ; 7E1 line
 (device (unit-id 1) (holding 0 (static 1)))
 ```
 
 ```scheme
-(server (mode ascii-tcp) (port 1502) (bind "127.0.0.1") (idle-timeout-ms 5000))
+(endpoint (mode ascii-tcp) (port 1502) (bind "127.0.0.1") (idle-timeout-ms 5000))
 (device (unit-id 1) (holding 0 (static 1)))
 ```
 
 ```scheme
 ; Modbus UDP: one MBAP ADU per datagram; replies go to the sender's address
-(server (mode udp) (port 1502) (bind "127.0.0.1"))
+(endpoint (mode udp) (port 1502) (bind "127.0.0.1"))
 (device (unit-id 1) (holding 0 (static 1)))
 ```
 
 ```scheme
 ; Modbus ASCII over UDP: one :...CR LF frame per datagram
-(server (mode ascii-udp) (port 1502) (bind "127.0.0.1"))
+(endpoint (mode ascii-udp) (port 1502) (bind "127.0.0.1"))
 (device (unit-id 1) (holding 0 (static 1)))
 ```
 
 ```scheme
 ; Modbus RTU frames, one per UDP datagram
-(server (mode rtu-udp) (port 1502) (bind "127.0.0.1") (broadcast-execute off))
+(endpoint (mode rtu-udp) (port 1502) (bind "127.0.0.1") (broadcast-execute off))
 (device (unit-id 1) (holding 0 (static 1)))
 ```
 
 ```scheme
-(server (mode ascii-device) (path "/dev/ttyUSB1"))
+(endpoint (mode ascii-device) (path "/dev/ttyUSB1"))
 (device (unit-id 1) (holding 0 (static 1)))
 ```
 
 ## See also
 
-- [server](server.md)
+- [endpoint](endpoint.md)
 - [serial framing](framing.md)
 - [path](path.md)
 - [Modbus support](../../modbus/modbus-overview.md)

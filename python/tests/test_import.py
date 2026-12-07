@@ -46,7 +46,7 @@ class ImportCase(unittest.TestCase):
     def points(self, out):
         """Non-comment lines of the device body, whitespace collapsed."""
         lines = [" ".join(ln.split()) for ln in out.splitlines()
-                 if ln.strip().startswith("(") and not ln.strip().startswith(("(device", "(name", "(unit-id", "(server", "(any-unit"))]
+                 if ln.strip().startswith("(") and not ln.strip().startswith(("(device", "(name", "(unit-id", "(endpoint", "(any-unit"))]
         # the last point carries the closing parenthesis of the device
         while lines and lines[-1].count(")") > lines[-1].count("("):
             lines[-1] = lines[-1][:-1]
@@ -411,14 +411,14 @@ class CsvWarningsAndOptions(ImportCase):
 
     def test_device_and_server_options(self):
         _, out, _ = self.csv("Address\n0\n", "--unit-id", "7", "--name", "Pump",
-                             "--server", "rtu-tcp", "--port", "1503", "--bind", "0.0.0.0")
+                             "--endpoint", "rtu-tcp", "--port", "1503", "--bind", "0.0.0.0")
         self.assertIn('(name "Pump")', out)
         self.assertIn("(unit-id 7)", out)
-        self.assertIn('(server (mode rtu-tcp) (port 1503) (bind "0.0.0.0"))', out)
+        self.assertIn('(endpoint (mode rtu-tcp) (port 1503) (bind "0.0.0.0"))', out)
         _, out, _ = self.csv("Address\n0\n")
-        self.assertNotIn("(server", out)
+        self.assertNotIn("(endpoint", out)
         self.assertIn('(name "map")', out)
-        code, _, err = self.csv("Address\n0\n", "--server", "rtu-device")
+        code, _, err = self.csv("Address\n0\n", "--endpoint", "rtu-device")
         self.assertEqual(code, 1)
         self.assertIn("--path", err)
 
@@ -661,7 +661,7 @@ class Pymodbus(ImportCase):
         with socket.socket() as s:
             s.bind(("127.0.0.1", 0))
             port = s.getsockname()[1]
-        out += "\n(server (mode tcp) (port %d))\n" % port
+        out += "\n(endpoint (mode tcp) (port %d))\n" % port
         proc = subprocess.Popen([elk_bin(), str(self.write("srv.scm", out))],
                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         self.addCleanup(proc.wait)
@@ -739,21 +739,21 @@ class Pymodbus(ImportCase):
 
         cases = [
             (dict(comm="tcp", host="0.0.0.0", port=5020, framer="socket"),
-             '(server (mode tcp) (port 5020) (bind "0.0.0.0"))'),
+             '(endpoint (mode tcp) (port 5020) (bind "0.0.0.0"))'),
             (dict(comm="tcp", host="127.0.0.1", port=5020, framer="rtu"),
-             '(server (mode rtu-tcp) (port 5020) (bind "127.0.0.1"))'),
+             '(endpoint (mode rtu-tcp) (port 5020) (bind "127.0.0.1"))'),
             (dict(comm="tcp", host="127.0.0.1", port=5020, framer="ascii"),
-             '(server (mode ascii-tcp) (port 5020) (bind "127.0.0.1"))'),
+             '(endpoint (mode ascii-tcp) (port 5020) (bind "127.0.0.1"))'),
             (dict(comm="udp", host="127.0.0.1", port=5021, framer="socket"),
-             '(server (mode udp) (port 5021) (bind "127.0.0.1"))'),
+             '(endpoint (mode udp) (port 5021) (bind "127.0.0.1"))'),
             (dict(comm="udp", host="127.0.0.1", port=5021, framer="rtu"),
-             '(server (mode rtu-udp) (port 5021) (bind "127.0.0.1"))'),
+             '(endpoint (mode rtu-udp) (port 5021) (bind "127.0.0.1"))'),
             (dict(comm="udp", host="127.0.0.1", port=5021, framer="ascii"),
-             '(server (mode ascii-udp) (port 5021) (bind "127.0.0.1"))'),
+             '(endpoint (mode ascii-udp) (port 5021) (bind "127.0.0.1"))'),
             (dict(comm="serial", port="/dev/ttyS1", framer="rtu", baudrate=19200, parity="E", stopbits=2),
-             '(server (mode rtu-device) (path "/dev/ttyS1") (baud 19200) (parity even) (stop-bits 2))'),
+             '(endpoint (mode rtu-device) (path "/dev/ttyS1") (baud 19200) (parity even) (stop-bits 2))'),
             (dict(comm="serial", port="/dev/ttyS1", framer="ascii", baudrate=9600, bytesize=7, parity="E"),
-             '(server (mode ascii-device) (path "/dev/ttyS1") (baud 9600) (parity even) (data-bits 7))'),
+             '(endpoint (mode ascii-device) (path "/dev/ttyS1") (baud 9600) (parity even) (data-bits 7))'),
         ]
         for srv, want in cases:
             with self.subTest(want=want):
@@ -764,7 +764,7 @@ class Pymodbus(ImportCase):
     def test_unmappable_server_warns(self):
         code, out, err = self.pm(pm_doc(servers={"s": {"comm": "tcp", "port": 1, "host": "x", "framer": "binary"}}))
         self.assertEqual(code, 0)
-        self.assertNotIn("(server", out)
+        self.assertNotIn("(endpoint", out)
         self.assertIn("no elk mode", err)
 
     def test_tls_server(self):
@@ -787,7 +787,7 @@ class Pymodbus(ImportCase):
         self.assertIn("(mode udp)", out)
         self.assertIn("(unit-id 1)", out)
         code, out, _ = self.pm(pm_doc(servers=servers), "--no-server")
-        self.assertNotIn("(server", out)
+        self.assertNotIn("(endpoint", out)
 
     def test_any_unit_by_default_and_exact_unit(self):
         doc = pm_doc({"uint16": [{"addr": 1, "value": 5}]})
@@ -842,7 +842,7 @@ class Examples(ImportCase):
     """The committed .scm files stay in sync with the importer, and elk accepts them."""
 
     COMMANDS = {
-        "meter-map.scm": ["csv", "meter-map.csv", "--server", "tcp", "--port", "1502", "--name", "Acme PM-300"],
+        "meter-map.scm": ["csv", "meter-map.csv", "--endpoint", "tcp", "--port", "1502", "--name", "Acme PM-300"],
         "pymodbus-setup.scm": ["pymodbus", "pymodbus-setup.json", "--device", "plant",
                                "--server-name", "main"],
     }

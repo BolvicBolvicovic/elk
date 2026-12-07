@@ -5,7 +5,7 @@ With `(control on)` the HTTP endpoint also serves a JSON API under `/api/` that 
 It is off by default, and while it is off every `/api/` path answers 404.
 
 ```scheme
-(server (mode tcp) (port 1502)
+(endpoint (mode tcp) (port 1502)
   (http (port 9102) (bind "127.0.0.1") (control on)))
 
 (device (name "Meter") (unit-id 1) (holding 0 (static 42)) (holding 10 (type float32) (static 21.5)))
@@ -20,7 +20,7 @@ It is off by default, and while it is off every `/api/` path answers 404.
 
 Besides the missing authentication, `/api/` checks each request against browser attacks: the
 `Host` header must name this server (loopback, the bind address or an
-[allowed-host](../../config/server/http-allowed-host.md)) or the answer is 403, and a state-changing
+[allowed-host](../../config/endpoint/http-allowed-host.md)) or the answer is 403, and a state-changing
 request with an `Origin` header must come from the same `http://host:port` with
 `Content-Type: application/json`. Requests without `Origin` (curl, scripts) pass. Details are in
 [Web UI](../web-ui.md#security).
@@ -71,4 +71,4 @@ curl -s -X PUT -d '{"name":"step","value":5}' http://127.0.0.1:9102/api/devices/
 
 - [Health, readiness and metrics endpoint](../http-endpoint.md)
 - [Using the control API from Python](../../python/python-lifetimes.md#runtime-control)
-- [Config reference: http](../../config/server/index.md)
+- [Config reference: http](../../config/endpoint/index.md)

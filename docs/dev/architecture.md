@@ -20,11 +20,11 @@
                   (s7 reads text)
 ```
 
-0. `main` turns each loaded `(server ...)` into a `endpoint_options_t` (`endpoint_config`), creates one
+0. `main` turns each loaded `(endpoint ...)` into a `endpoint_options_t` (`endpoint_config`), creates one
    `elk_endpoint_t` per section and runs them all with `elk_run` (one `os_wait` over the fds of every
-   live endpoint, `elk_step`); each `(server ...)` picks the transport below; a host can build the options
+   live endpoint, `elk_step`); each `(endpoint ...)` picks the transport below; a host can build the options
    itself and skip `config`. An endpoint `id` (`(id "NAME")`) names an endpoint; a device lists its endpoints
-   with `(servers ...)` (`device_t.endpoints`, `device_serves()`), and an endpoint serves only those devices.
+   with `(endpoints ...)` (`device_t.endpoints`, `device_serves()`), and an endpoint serves only those devices.
    Unit ids are unique per endpoint, which the config loader, `elk_device_add_endpoint` and
    `elk_endpoint_create` check.
 1. At start-up, `config` reads the Scheme file with s7, **without evaluating it**, and builds
@@ -209,7 +209,7 @@ fd the host already owns (socketpair, PTY master) and never close it; the config
 The net layer installs no signal handlers. `main.c` calls `elk_stop_on_signals(&g_server)`, which
 (through `os_console_on_stop`) handles SIGINT/SIGTERM (no `SA_RESTART`, calling `elk_endpoint_stop`,
 which only sets a flag, on the running server) and ignores SIGPIPE. Plain socket sends use `MSG_NOSIGNAL`; RTU/ASCII
-byte-stream writes go to PTY/serial fds. TLS sessions (server and client) use a custom OpenSSL BIO over
+byte-stream writes go to PTY/serial fds. TLS sessions (endpoint and client) use a custom OpenSSL BIO over
 `os_socket_send()`/`os_socket_recv()` instead of the stock socket BIO, whose `write()` would raise SIGPIPE.
 
 ### Threading
@@ -274,7 +274,7 @@ paces replies through the poll timeout (`net_serial_t.pace_char_us`/`tx_start_us
 adapter at init: a reply character j may be written once `(j+1)` character times have passed since
 the first attempt) when the handle is not a real tty (`os_serial_baud() == 0`), and `endpoint.c` asks a real `rtu-device` for low latency
 (`os_serial_low_latency()`, `ASYNC_LOW_LATENCY` on Linux, false on Windows, so `char-timing` logs a warning there). Precision limits are in
-`docs/user/config/server/char-timing.md`.
+`docs/user/config/endpoint/char-timing.md`.
 After a gap, complete valid CRC frames are parsed/handled; bad CRC, unknown unit, and broadcast (unit 0)
 produce no response. Delayed fault responses use the same due-time poll pattern as TCP.
 
@@ -297,7 +297,7 @@ CRLF-delimited frames dispatch immediately, partial frames time out after 1 s, i
 whitespace is skipped, a second colon resynchronizes, and malformed/bad-LRC frames count one FC08
 `0x000C` error per device. Broadcast (unit 0) and unknown units are silent. `bind` supports IPv4/IPv6
 literals and `idle-timeout-ms` closes idle clients. This is an explicit separate transport selected
-by `(server (mode ascii-tcp))`; it is not Modbus TCP (MBAP) and does not alter serial ASCII behavior.
+by `(endpoint (mode ascii-tcp))`; it is not Modbus TCP (MBAP) and does not alter serial ASCII behavior.
 Like RTU-over-TCP it is an adapter (`net_proto_t`) on the `net_tcp_stream` medium; the 1 s partial-frame
 timeout is the adapter's `deadline`/`tick`, and a disconnect fault is a `close_requested` flag.
 
@@ -307,7 +307,7 @@ Single-threaded `poll()` TCP listen/server loop, similar to the TCP server, but 
 carries Modbus RTU frames instead of MBAP. It reuses `proto/rtu_framer` for shared RTU rx/framing,
 `modbus/rtu` for CRC/frame codec and t3.5 timing helpers, and the shared PDU/fault dispatch path.
 t1.5 discard is not enforced on RTU-over-TCP because TCP read() boundaries do not reflect UART
-character timing. This is an explicit separate transport selected by `(server (mode rtu-tcp))`; it does not alter
+character timing. This is an explicit separate transport selected by `(endpoint (mode rtu-tcp))`; it does not alter
 TCP MBAP behavior or RTU byte-stream behavior.
 
 RTU-over-TCP was the first mode split into a medium and a protocol adapter. `net/net_tcp_stream` (the
@@ -336,8 +336,8 @@ reply sent (`reply_sent`) without writing it, a disconnect closes with `NET_CLOS
 (stream only), a corrupt flips one byte of `net_reply_t.buf` in place (hence not const; the adapter owns
 the buffer). The datagram medium decides where the adapter's reply comes back (`dgram_send()`) and
 corrupts a copy. With no endpoint fault set `net_link_decide()` rolls nothing. `elk_set_fault()` on an endpoint
-(`elk_endpoint_set_fault()`), the config's `(fault ...)` inside `(server ...)` (`config_parse_server_fault()`
-reusing `config_parse_fault()` and then restricting the kinds, stored as a `fault_set_t` in `config_server_t`,
+(`elk_endpoint_set_fault()`), the config's `(fault ...)` inside `(endpoint ...)` (`config_parse_endpoint_fault()`
+reusing `config_parse_fault()` and then restricting the kinds, stored as a `fault_set_t` in `config_endpoint_t`,
 handed over as `endpoint_options_t.faults`) and the HTTP control API (`GET /api/endpoint/faults`,
 `PUT`/`DELETE /api/endpoint/faults/{kind}` in `proto_control.c`, which share the body parsing, `put_fault()` and
 the answers with the device routes) all end in the same validation through `fault_check()`. `proto_control.c`
@@ -390,7 +390,7 @@ the protocol id must be 0 and the MBAP length must match the datagram size exact
 datagram is ignored (there is no stream to resynchronize or close). Unit routing, the unknown-unit
 exception `0B`, PDU handling and fault decisions go through `net_mbap_respond`, shared with
 `tcp_server`; the reply goes to the source address. There is no per-peer state, no idle timeout and no
-disconnect fault. Selected by `(server (mode udp))`; UDP gives no delivery guarantee and the simulator
+disconnect fault. Selected by `(endpoint (mode udp))`; UDP gives no delivery guarantee and the simulator
 never retransmits.
 
 `proto/ascii_udp_server` is the ASCII adapter on the same medium and frames with `src/modbus/ascii.c`: a datagram
@@ -399,10 +399,10 @@ is accepted only when `modbus_ascii_scan` reports one complete frame spanning th
 non-empty datagram up to `NET_UDP_MAX_DATAGRAM` counts one FC08 `0x000C` error on every device (as in
 `ascii_tcp_server`); empty and longer datagrams are dropped by `net_udp` before it sees them. Broadcast
 and unknown units are silent, the response is encoded uppercase, a `checksum` corrupt fault damages
-only the LRC, and the encoded frame goes through `net_udp_send_at`. Selected by `(server (mode ascii-udp))`.
+only the LRC, and the encoded frame goes through `net_udp_send_at`. Selected by `(endpoint (mode ascii-udp))`.
 
 `proto/rtu_udp_server` is the same loop over `net_udp` with RTU framing (selected by
-`(server (mode rtu-udp))`). Each datagram (at most `MODBUS_RTU_MAX_FRAME` bytes; longer ones are
+`(endpoint (mode rtu-udp))`). Each datagram (at most `MODBUS_RTU_MAX_FRAME` bytes; longer ones are
 dropped by `net_udp_recv`) must satisfy `modbus_rtu_next_frame` with a frame length equal to the
 datagram size; otherwise it is rejected whole and, at 4 bytes or more, counted as an FC 08 `0x000C`
 communication error on every device. A valid frame goes through `rtu_framer_handle_frame` (shared
@@ -514,7 +514,7 @@ and `mbap` of the handler's `proto_control_t`, set by `endpoint_init()`.
 - One transport enum: servers, clients, remotes and the config all use `elk_mode_t`;
   `src/util/mode.c` is its only table of names (as the config spells them) and traits (`mode_is()`
   with `MODE_TCP`, `MODE_UDP`, `MODE_SERIAL`, `MODE_PTY`, `MODE_FD`, `MODE_MBAP`, `MODE_RTU`,
-  `MODE_ASCII`; `MODE_CONFIG` / `MODE_CLIENT` are what a server form / a client or remote accepts).
+  `MODE_ASCII`; `MODE_CONFIG` / `MODE_CLIENT` are what an endpoint form / a client or remote accepts).
   The config parses `(mode NAME)` straight to the enum (`form_opt_mode()`).
 - Public handles are the internal structs: `device_t` is `struct elk_device_t` and `client_t` is
   `struct elk_client_t` (their tags are the public names), `elk_t` and `elk_endpoint_t` are

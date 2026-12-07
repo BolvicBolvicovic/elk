@@ -33,13 +33,13 @@ device_add_endpoint(device_t* dev, const char* id)
 {
 	if (!id ||
 	    !id[0])
-		return "server id must not be empty";
+		return "endpoint id must not be empty";
 	if (strlen(id) >= DEVICE_ENDPOINT_NAME_MAX)
-		return "server id is too long";
+		return "endpoint id is too long";
 	if (device_serves(dev, id))
 		return NULL;
 	if (dev->endpoint_count >= DEVICE_MAX_ENDPOINTS)
-		return "a device can be assigned to at most 8 servers";
+		return "a device can be assigned to at most 8 endpoints";
 	strcpy(dev->endpoints[dev->endpoint_count++], id);
 	return NULL;
 }

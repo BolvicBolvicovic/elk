@@ -1,5 +1,5 @@
-# Server keys
+# Endpoint keys
 
-Everything you can write inside `(server ...)`. The form is optional and may appear once, or up to 8 times with an `(id ...)` each;
+Everything you can write inside `(endpoint ...)`. The form is optional and may appear once, or up to 8 times with an `(id ...)` each;
 the transport is chosen by `(mode ...)`, and every other key is only accepted in the modes listed
 under its Valid in section. Type in the box to narrow the list.

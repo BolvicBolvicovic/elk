@@ -1,4 +1,4 @@
-# `(server (parity ...))`
+# `(endpoint (parity ...))`
 
 Sets the tty parity of a serial line.
 
@@ -26,7 +26,7 @@ Sets the tty parity of a serial line.
 ## Examples
 
 ```scheme
-(server (mode rtu-pty) (parity even) (stop-bits 1))
+(endpoint (mode rtu-pty) (parity even) (stop-bits 1))
 (device (unit-id 1) (holding 0 (static 1)))
 ```
 

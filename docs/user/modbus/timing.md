@@ -7,7 +7,7 @@ When values are computed, when responses go out, and how many clients are served
   fault closes the client connection instead of sending the suppressed response.
 - One connection handles one request at a time; many connections are served concurrently, up to 32
   in the TCP modes. More connections are refused.
-- Optional `(server (idle-timeout-ms N))` closes a connection after `N` ms with no I/O progress
+- Optional `(endpoint (idle-timeout-ms N))` closes a connection after `N` ms with no I/O progress
   (`0` disables it, the default). Connections waiting to send a delayed fault response are not
   idle. Idle closes are logged at `INFO`.
 - TLS handshakes have their own deadline from `(tls (handshake-timeout-ms N))`, default `10000` ms,

@@ -1,4 +1,4 @@
-# `(server (http (ui ...)))`
+# `(endpoint (http (ui ...)))`
 
 Serves the built-in web UI on `/` of the HTTP endpoint.
 
@@ -20,7 +20,7 @@ Serves the built-in web UI on `/` of the HTTP endpoint.
 
 `(ui on)` makes `GET /` (and `/index.html`) of the HTTP endpoint return the page. The page talks to
 the [runtime control API](../../observability/api/control-api.md), so `(ui on)` turns
-`(control on)` on as well, and the server logs the same WARN at start: neither has authentication.
+`(control on)` on as well, and the endpoint logs the same WARN at start: neither has authentication.
 With `(ui off)` the path `/` answers 404 as before.
 
 `/api/` and the page check the request's `Host` header and, for requests that change state, its
@@ -36,7 +36,7 @@ The command-line option `--web` (`-w`) has the same effect without editing the c
 ## Examples
 
 ```scheme
-(server (mode tcp) (port 1502) (http (port 9102) (ui on)))
+(endpoint (mode tcp) (port 1502) (http (port 9102) (ui on)))
 (device (unit-id 1) (holding 0 (static 1)))
 ```
 

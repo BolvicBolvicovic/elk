@@ -161,7 +161,7 @@ tls_check_run(const char* tls_options, int expected_status, const char* stderr_n
 
 	DEFER(ts_defer_server_cleanup, &check);
 	ASSERT_EQ(snprintf(config, sizeof(config),
-			   "(server (mode tcp) (bind \"127.0.0.1\") %s)\n"
+			   "(endpoint (mode tcp) (bind \"127.0.0.1\") %s)\n"
 			   "(device (unit-id 1) (holding 0 (static 1)))\n",
 			   tls_options) < (int)sizeof(config));
 	ASSERT_EQ(ts_write_config(&check, "/tmp/elk-tlscheck-XXXXXX", config));
@@ -304,7 +304,7 @@ wait_for_server_close(client_t* client, u32 timeout_ms)
 
 /* --- server fixture --- */
 
-/* `server_options` is appended inside (server ...); pass "" for defaults. */
+/* `server_options` is appended inside (endpoint ...); pass "" for defaults. */
 static bool
 server_start_with_bind(const char* bind, const char* server_options, const char* devices)
 {
@@ -323,7 +323,7 @@ server_start_with_bind(const char* bind, const char* server_options, const char*
 		return false;
 	}
 
-	n = snprintf(config, sizeof(config), "(server (mode tcp) (port %u) (bind \"%s\") %s)\n%s\n",
+	n = snprintf(config, sizeof(config), "(endpoint (mode tcp) (port %u) (bind \"%s\") %s)\n%s\n",
 		     g_server.probe_port, bind,
 		     server_options ? server_options : "", devices);
 	if (n <= 0 || (size_t)n >= sizeof(config) ||
@@ -391,7 +391,7 @@ TEST(NetHealthFlagProbesTheRunningServer)
 	DEFER(ts_defer_unlink, missing);
 	ASSERT(fd >= 0);
 	snprintf(text, sizeof(text),
-		 "(server (mode tcp) (port %u))\n(device (unit-id 7) (holding 0 (static 1)))\n",
+		 "(endpoint (mode tcp) (port %u))\n(device (unit-id 7) (holding 0 (static 1)))\n",
 		 ts_free_port());
 	ASSERT_EQ(write(fd, text, strlen(text)), (ssize_t)strlen(text));
 	ts_defer_close_fd(&fd);
@@ -2059,7 +2059,7 @@ TEST(NetHttpPortInUseFailsToStart)
 	ASSERT(busy >= 0);
 	/* the running Modbus listener holds this TCP port */
 	snprintf(config, sizeof(config),
-		 "(server (mode tcp) (port %u) (http (port %u)))\n(device (unit-id 1) (holding 0))\n",
+		 "(endpoint (mode tcp) (port %u) (http (port %u)))\n(device (unit-id 1) (holding 0))\n",
 		 ts_free_port(), g_server.probe_port);
 	DEFER(ts_defer_server_cleanup, &second);
 	ASSERT(ts_write_config(&second, "/tmp/elk-http-XXXXXX", config));

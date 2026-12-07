@@ -13,7 +13,7 @@
 ;   discrete 0  high-temperature alarm
 ;   discrete 1  sensor-fault alarm
 
-(server (mode tcp) (port 1502))
+(endpoint (mode tcp) (port 1502))
 
 (device
   (name "Temperature controller")

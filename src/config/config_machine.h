@@ -31,7 +31,7 @@ bool	config_machine_check_points(form_ctx_t* ctx, device_t* dev);
  * @brief Initializes every machine on dev at dev->start_ms using the seed already set by the
  *        caller via device_seed_machines().
  *
- * Called after the whole config is read, so the server seed is known.
+ * Called after the whole config is read, so the endpoint seed is known.
  */
 bool	config_machine_finalize(form_ctx_t* ctx, device_t* dev);
 

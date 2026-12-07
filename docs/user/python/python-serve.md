@@ -37,7 +37,7 @@ One context can run several endpoints over the same devices, in any transport: T
 their over-TCP and over-UDP variants, and PTY or serial ports for RTU and ASCII (an endpoint for a PTY,
 `mode="rtu-pty"`, exposes `Endpoint.pty_name` for a serial client to open). Options can also come from a
 config: \ref elk::core::Context::config_endpoint_options "Context.config_endpoint_options()" returns the
-`(server ...)` section of a file loaded with `Context.load_config()` as `EndpointOptions` (or `None`),
+`(endpoint ...)` section of a file loaded with `Context.load_config()` as `EndpointOptions` (or `None`),
 \ref elk::core::Context::serve_config "Context.serve_config()" serves exactly that, and
 `check_endpoint()` validates changes first. \ref elk::core::Context::running_endpoints "Context.running_endpoints"
 lists the options of every running endpoint of the context. The example loads a profile into a second context,

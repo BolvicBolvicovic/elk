@@ -370,7 +370,7 @@ config_parse_fault(form_ctx_t* ctx, s7_pointer item, fault_set_t* set, bool cust
 }
 
 bool
-config_parse_server_fault(form_ctx_t* ctx, s7_pointer item, fault_set_t* set)
+config_parse_endpoint_fault(form_ctx_t* ctx, s7_pointer item, fault_set_t* set)
 {
 	s7_pointer	options = s7_cdr(item);
 	u32		kind    = 0;
@@ -382,16 +382,16 @@ config_parse_server_fault(form_ctx_t* ctx, s7_pointer item, fault_set_t* set)
 	    kind != FAULT_DROP &&
 	    kind != FAULT_DISCONNECT &&
 	    kind != FAULT_CORRUPT)
-		return form_fail(ctx, "%s: a server fault is one of delay, drop, disconnect or corrupt",
+		return form_fail(ctx, "%s: an endpoint fault is one of delay, drop, disconnect or corrupt",
 				 form_text(ctx, form_find(ctx, options, "kind")));
 	if ((set->present & FAULT_BIT(kind)) != 0)
-		return form_fail(ctx, "%s: server already has a (fault (kind %s) ...); only one is allowed per kind",
+		return form_fail(ctx, "%s: endpoint already has a (fault (kind %s) ...); only one is allowed per kind",
 				 form_text(ctx, item), FAULT_KIND_NAMES[kind]);
-	if (!config_parse_fault(ctx, item, set, false, "server"))
+	if (!config_parse_fault(ctx, item, set, false, "endpoint"))
 		return false;
 	if (kind == FAULT_CORRUPT &&
 	    set->by_kind[kind].corrupt_mode != FAULT_CORRUPT_PDU)
-		return form_fail(ctx, "%s: a server fault corrupts bytes: only (mode pdu) applies",
+		return form_fail(ctx, "%s: an endpoint fault corrupts bytes: only (mode pdu) applies",
 				 form_text(ctx, form_find(ctx, options, "mode")));
 	return true;
 }

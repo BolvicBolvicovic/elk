@@ -7,7 +7,7 @@ metadata:
   name: elk-config
 data:
   elk.scm: |
-    (server
+    (endpoint
       (mode tcp)
       (port 1502)
       (bind "0.0.0.0")

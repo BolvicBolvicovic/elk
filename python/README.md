@@ -15,7 +15,7 @@ with elk.serve(config="profiles/minimal.scm", port=0) as srv:
     print(srv.port, srv.device(1).read("holding", 0, 1))
 ```
 
-With a config, `serve()` uses what the binary would (its `(server ...)` section, or TCP 1502 without one) and only the keyword arguments you pass override it; `port=0` picks a free port, and without a config you get TCP on a free port.
+With a config, `serve()` uses what the binary would (its `(endpoint ...)` section, or TCP 1502 without one) and only the keyword arguments you pass override it; `port=0` picks a free port, and without a config you get TCP on a free port.
 
 Without the copied library, set `ELK_LIB=/path/to/libelk.so`.
 Run the tests with `make python-tests`.

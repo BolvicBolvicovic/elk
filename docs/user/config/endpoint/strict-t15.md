@@ -1,4 +1,4 @@
-# `(server (strict-t15 ...))`
+# `(endpoint (strict-t15 ...))`
 
 Turns on a best-effort t1.5 discard heuristic for RTU byte streams.
 
@@ -26,7 +26,7 @@ boundaries do not reflect UART character timing.
 ## Examples
 
 ```scheme
-(server (mode rtu-pty) (baud 9600) (strict-t15 on))
+(endpoint (mode rtu-pty) (baud 9600) (strict-t15 on))
 (device (unit-id 1) (holding 0 (static 1)))
 ```
 

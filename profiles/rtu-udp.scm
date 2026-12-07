@@ -7,7 +7,7 @@
 ;           unit and unit 0 (broadcast) get no reply; there is no frame-gap timing.
 ; Faults apply as in rtu-tcp, except disconnect (no connection).
 
-(server
+(endpoint
   (mode rtu-udp)
   (port 1502))
 

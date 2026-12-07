@@ -1,4 +1,4 @@
-; Device used by pymodbus_interop.py. The script adds the (server ...) line for each transport.
+; Device used by pymodbus_interop.py. The script adds the (endpoint ...) line for each transport.
 ; Register map:
 ;   coils 0-15            all off, writable
 ;   discrete inputs 0-7   0 = on, others off

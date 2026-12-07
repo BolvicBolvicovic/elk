@@ -1,11 +1,11 @@
 # Modbus TCP with TLS (`tcp` + `tls`)
 
-`(server (tls ...))` wraps the MBAP exchange of `mode tcp` in TLS, the transport-security part of Modbus/TCP Security.
+`(endpoint (tls ...))` wraps the MBAP exchange of `mode tcp` in TLS, the transport-security part of Modbus/TCP Security.
 
 ## Syntax
 
 ```scheme
-(server (mode tcp)
+(endpoint (mode tcp)
   (tls (certificate "server.pem")
        (private-key "server.key")
        (ca-certificate "ca.pem")
@@ -72,7 +72,7 @@ the advertised CA does not provision client trust stores.
 Example PEM files from `tests/tls`; replace them with your own paths:
 
 ```scheme
-(server (mode tcp) (bind "127.0.0.1")
+(endpoint (mode tcp) (bind "127.0.0.1")
   (tls (certificate "tests/tls/server.pem")
        (private-key "tests/tls/server.key")
        (ca-certificate "tests/tls/ca.pem")))
@@ -83,5 +83,5 @@ Example PEM files from `tests/tls`; replace them with your own paths:
 ## See also
 
 - [Modbus TCP](transport-tcp.md)
-- [Config reference: TLS](../config/server/tls.md)
+- [Config reference: TLS](../config/endpoint/tls.md)
 - [Not supported (yet)](../modbus/modbus-overview.md#not-supported-yet)

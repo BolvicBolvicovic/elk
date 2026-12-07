@@ -319,7 +319,7 @@ config_text(char* out, size_t cap, u16 plc_port, u16 main_port, const char* opti
 {
 	snprintf(out, cap,
 		 "(remote \"plc\" (host \"127.0.0.1\") (port %u) (unit-id 1) %s)\n"
-		 "(server (mode tcp) (port %u))\n"
+		 "(endpoint (mode tcp) (port %u))\n"
 		 "(device (unit-id 1)\n"
 		 "  (coil 0 (static #f)\n"
 		 "    (on-write (when self\n"
@@ -559,7 +559,7 @@ TEST(RemoteMachineReadsIntoAVariableAndAPoint)
 	ASSERT_EQ(plc_start(&plc, true));
 	snprintf(text, sizeof(text),
 		 "(remote \"plc\" (port %u))\n"
-		 "(server (mode tcp) (port %u))\n"
+		 "(endpoint (mode tcp) (port %u))\n"
 		 "(device (unit-id 1)\n"
 		 "  (holding 0 (static 0))\n"
 		 "  (holding 1 (static 0))\n"
@@ -678,7 +678,7 @@ TEST(GatewayDeviceFromAConfigForwardsToTheRemote)
 	port = ts_free_port();
 	snprintf(text, sizeof(text),
 		 "(remote \"plc\" (host \"127.0.0.1\") (port %u) (timeout-ms 1000))\n"
-		 "(server (mode tcp) (port %u))\n"
+		 "(endpoint (mode tcp) (port %u))\n"
 		 "(device (unit-id 5) (name \"front\") (gateway \"plc\" (unit-id 1)))\n",
 		 plc.port, port);
 	ASSERT_MSG(main_start(&gw, text, error, sizeof(error)), "%s", error);
@@ -781,7 +781,7 @@ TEST(RemoteStateIsOnTheMetricsAndTheControlApi)
 	ASSERT_EQ(plc_start(&plc, true));
 	snprintf(text, sizeof(text),
 		 "(remote \"plc\" (port %u) (timeout-ms 500))\n"
-		 "(server (mode tcp) (port %u) (http (port %u) (control on)))\n"
+		 "(endpoint (mode tcp) (port %u) (http (port %u) (control on)))\n"
 		 "(device (unit-id 1) (coil 0 (static #f) (on-write (remote-write \"plc\" (holding 5) 3))))\n",
 		 plc.port, main_port, http_port);
 	DEFER(svc_stop, &primary);
