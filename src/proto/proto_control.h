@@ -26,15 +26,15 @@ struct proto_control_t
 };
 
 /**
- * @brief Validates and installs a server fault in @p link (shared by the HTTP API, the library and the config).
+ * @brief Validates and installs an endpoint fault in @p link (shared by the HTTP API, the library and the config).
  *
  * @return NULL on success, else why the fault is refused.
  */
-const char*	proto_control_set_server_fault(net_link_t* link, fault_kind_t kind, const fault_t* fault,
+const char*	proto_control_set_endpoint_fault(net_link_t* link, fault_kind_t kind, const fault_t* fault,
 					     bool tcp_like);
 
-/** @brief Removes the server fault of @p kind; false when none is set or the kind is no server kind. */
-bool	proto_control_clear_server_fault(net_link_t* link, fault_kind_t kind);
+/** @brief Removes the endpoint fault of @p kind; false when none is set or the kind is no server kind. */
+bool	proto_control_clear_endpoint_fault(net_link_t* link, fault_kind_t kind);
 
 /**
  * @brief Serves one `/api/` request.

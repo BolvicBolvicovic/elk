@@ -1,12 +1,12 @@
 # Set a fault
 
-Sets a fault of one kind on a device, or on the server itself, replacing any fault of that kind.
+Sets a fault of one kind on a device, or on the endpoint itself, replacing any fault of that kind.
 
 ## Syntax
 
 ```text
 PUT /api/devices/{unit}/faults/{kind}
-PUT /api/server/faults/{kind}
+PUT /api/endpoint/faults/{kind}
 {"percent": N, ...}
 ```
 
@@ -38,11 +38,11 @@ PUT /api/server/faults/{kind}
   schedules but keeps them.
 - Custom faults are not set here: see [Clear a fault](api-clear-fault.md) for why `faults/custom` answers 405.
 
-**On the server.**
+**On the endpoint.**
 
-`PUT /api/server/faults/{kind}` takes the same body and answers the same way, and has the effect of
+`PUT /api/endpoint/faults/{kind}` takes the same body and answers the same way, and has the effect of
 [fault](../../config/server/fault.md) inside `(server ...)`: the fault acts on the replies of every device of
-the server this HTTP endpoint belongs to. What differs:
+the endpoint whose HTTP section answers. What differs:
 
 - only `delay`, `drop`, `disconnect` and `corrupt` apply; `exception`, `restart` and `sensor-disconnect`
   answer 422;
@@ -54,7 +54,7 @@ the server this HTTP endpoint belongs to. What differs:
 | Status | When |
 |---|---|
 | 400 | malformed JSON, an unknown or misplaced field, or a missing required field |
-| 404 | the unit or fault kind does not exist (on the server: the kind) |
+| 404 | the unit or fault kind does not exist (on the endpoint: the kind) |
 | 422 | a value is out of range or invalid for this transport |
 
 ## Examples
@@ -69,7 +69,7 @@ curl -s -X PUT -d '{"code":6}' http://127.0.0.1:9102/api/devices/1/faults/except
 ```
 
 ```bash
-curl -s -X PUT -d '{"delay_ms":800,"percent":30}' http://127.0.0.1:9102/api/server/faults/delay
+curl -s -X PUT -d '{"delay_ms":800,"percent":30}' http://127.0.0.1:9102/api/endpoint/faults/delay
 ```
 
 ## See also

@@ -43,7 +43,7 @@ changes which requests a device fault hits.
 `kind` is required and is one of the four above; the other device fault kinds (`exception`, `restart`,
 `sensor-disconnect`, `custom`) act on a device. When several kinds fire for the same reply, `disconnect`
 wins over `drop`, and `drop` over `delay` and `corrupt`. Every reply a server fault acts on is counted in
-[`elk_server_faults_total`](../../observability/metrics/elk-server-faults-total.md). From C and Python the same faults are set at run time, see
+[`elk_endpoint_faults_total`](../../observability/metrics/elk-endpoint-faults-total.md). From C and Python the same faults are set at run time, see
 [server faults in C](../../library/library-server-faults.md).
 
 ## Errors
@@ -73,4 +73,4 @@ wins over `drop`, and `drop` over `delay` and `corrupt`. Every reply a server fa
 - [fault](../faults/fault.md)
 - [seed](seed.md)
 - [Server faults in C](../../library/library-server-faults.md)
-- [Set a fault](../../observability/api/api-set-fault.md) over HTTP, on `/api/server/faults`
+- [Set a fault](../../observability/api/api-set-fault.md) over HTTP, on `/api/endpoint/faults`

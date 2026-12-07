@@ -472,7 +472,7 @@ class ConfigTest(unittest.TestCase):
                         sock.recv(16)
                     sock.settimeout(2)
                     self.assertEqual(mbap_read(sock, 7, 0), [42])
-                self.assertIn('elk_server_faults_total{kind="drop"} 1', server.metrics())
+                self.assertIn('elk_endpoint_faults_total{kind="drop"} 1', server.metrics())
         with elk.Context() as ctx:
             with self.assertRaisesRegex(ElkError, "only one is allowed per kind"):
                 ctx.load_config_text("(server (fault (kind drop)) (fault (kind drop)))"

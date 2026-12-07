@@ -41,7 +41,7 @@ The options are those of @ref elk_fault_t "elk_fault_t": a `percent` per reply, 
 - `corrupt` damages the frame as it goes on the wire (MBAP header, unit, PDU, or the CRC or LRC of an RTU or ASCII frame), so the client usually sees a bad frame or a wrong value; which byte is chosen by the dice. A request that gets no reply at all (a broadcast, a device `drop`) has no frame to damage.
 - Delays add up: a device `delay` of 200 ms and a server `delay` of 200 ms hold the reply for 400 ms in all. On a serial line with RS-485 control the turnaround starts when the held reply is released.
 - `disconnect` closes the connection instead of writing the reply, like the device fault of the same name; the [connection hook](library-hooks.md) reports `ELK_CLOSE_DISCONNECT_FAULT`.
-- Every kind counts in `elk_server_faults_total{kind="..."}` ([metrics](../observability/metrics/elk-server-faults-total.md)): one per reply the fault acted on. When several kinds fire for the same reply, `disconnect` wins over `drop`, and `drop` over `delay` and `corrupt`, and only the winner counts.
+- Every kind counts in `elk_endpoint_faults_total{kind="..."}` ([metrics](../observability/metrics/elk-endpoint-faults-total.md)): one per reply the fault acted on. When several kinds fire for the same reply, `disconnect` wins over `drop`, and `drop` over `delay` and `corrupt`, and only the winner counts.
 
 ## Determinism
 
@@ -59,4 +59,4 @@ server.clear_fault("delay")
 
 Python reads the ones a loaded config describes with `Context.config_server_faults()` (C: `elk_config_server_fault()`).
 
-The [HTTP control API](../observability/api/api-set-fault.md) sets, lists and clears the same faults on `/api/server/faults`, with the body and answers of a device fault.
+The [HTTP control API](../observability/api/api-set-fault.md) sets, lists and clears the same faults on `/api/endpoint/faults`, with the body and answers of a device fault.

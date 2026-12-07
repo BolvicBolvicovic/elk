@@ -1939,12 +1939,12 @@ TEST(NetHttpControlServerFaultDropsReply)
 	ASSERT(client_open(g_server.probe_port, 300, &client));
 	read_pdu(req, FC_READ_HOLDING_REGISTERS, 0, 1);
 
-	ASSERT(http_send_binary(http_port, "PUT", "/api/server/faults/drop", "{}", text, sizeof(text)));
+	ASSERT(http_send_binary(http_port, "PUT", "/api/endpoint/faults/drop", "{}", text, sizeof(text)));
 	ASSERT(strncmp(text, "HTTP/1.1 200 OK", 15) == 0);
 	ASSERT(!exchange(&client, 1, req, 5, resp, &len));
-	ASSERT(http_send_binary(http_port, "GET", "/api/server/faults", "", text, sizeof(text)));
+	ASSERT(http_send_binary(http_port, "GET", "/api/endpoint/faults", "", text, sizeof(text)));
 	ASSERT(strstr(text, "\"kind\":\"drop\",\"percent\":100,\"scheduled\":false,\"fired\":1") != NULL);
-	ASSERT(http_send_binary(http_port, "DELETE", "/api/server/faults/drop", "", text, sizeof(text)));
+	ASSERT(http_send_binary(http_port, "DELETE", "/api/endpoint/faults/drop", "", text, sizeof(text)));
 	ASSERT(strncmp(text, "HTTP/1.1 200 OK", 15) == 0);
 	client_close(&client);
 	ASSERT(client_open(g_server.probe_port, NET_RECV_TIMEOUT_MS, &client));

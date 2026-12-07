@@ -127,7 +127,7 @@ carries `rtu` and `ascii`; the eight adapters and their shared helpers (`proto_c
    and wait.
 3. Move faults to the endpoint boundary (see the design rules). Done: delay, drop, disconnect and corrupt
    are decided and applied by the media from `net_obs_t.link` and set with `elk_set_fault()` on a server (C
-   and Python), with `(fault ...)` inside `(server ...)` in a config, or over HTTP on `/api/server/faults`.
+   and Python), with `(fault ...)` inside `(server ...)` in a config, or over HTTP on `/api/endpoint/faults`.
    Left: moving `restart` (and the per-protocol `exception` mapping) off the device level.
 4. Invert the layering to `server -> protocol adapters -> net (links)`. Done: the adapters, the control
    API and the Modbus counter section are in `src/proto`, and `src/net` includes no `proto/`, `modbus/`

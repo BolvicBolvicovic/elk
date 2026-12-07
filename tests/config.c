@@ -3379,6 +3379,6 @@ TEST(ConfigServerFaultsReachTheServer)
 	ASSERT(ts_recv_exact(fd, reply, sizeof(reply), 100));
 	ASSERT_EQ(reply[9], 0x12);
 	ASSERT(elk_server_metrics(server, metrics, sizeof(metrics)) > 0);
-	ASSERT(strstr(metrics, "elk_server_faults_total{kind=\"drop\"} 1") != NULL);
-	ASSERT(strstr(metrics, "elk_server_faults_total{kind=\"delay\"} 0") != NULL);
+	ASSERT(strstr(metrics, "elk_endpoint_faults_total{kind=\"drop\"} 1") != NULL);
+	ASSERT(strstr(metrics, "elk_endpoint_faults_total{kind=\"delay\"} 0") != NULL);
 }
