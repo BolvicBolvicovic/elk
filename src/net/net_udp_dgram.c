@@ -65,12 +65,12 @@ net_dgram_init(net_dgram_t* dgram, const net_dgram_proto_t* proto, void* actx, n
 }
 
 int
-net_dgram_open(net_dgram_t* dgram, const char* bind_address, u16 port)
+net_dgram_open(net_dgram_t* dgram, const char* address, u16 port)
 {
 	int rc;
 
-	net_bind_remember(&dgram->bind, bind_address, port);
-	rc = net_udp_open(&dgram->udp, bind_address, port);
+	net_bind_remember(&dgram->bind, address, port);
+	rc = net_udp_open(&dgram->udp, address, port);
 
 	dgram->udp.obs = dgram->obs;
 	/* Port 0: a restart must come back on the port the OS gave. */

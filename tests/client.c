@@ -254,17 +254,17 @@ TEST(ClientOptionsAndOpenErrors)
 {
 	elk_client_options_t o = elk_client_options_defaults();
 
-	ASSERT_EQ(o.mode == ELK_MODE_TCP && o.port == 1502 && strcmp(o.host, "127.0.0.1") == 0);
+	ASSERT_EQ(o.mode == ELK_MODE_TCP && o.port == 1502 && strcmp(o.address, "127.0.0.1") == 0);
 	ASSERT_EQ(o.timeout_ms == 1000 && o.retries == 0 && o.data_bits == 8 && o.stop_bits == 1);
 	ASSERT_EQ(o.byte_timeout_ms == 0 && !o.tls_enabled && o.tls_verify && o.tls_ca_file == NULL);
 
 	ASSERT_EQ(elk_client_open(NULL, &(elk_client_t*){ NULL }) != ELK_OK);
 	ASSERT_EQ(strlen(elk_last_error(NULL)) > 0);
 
-	o.host = "not an ip!";
+	o.address = "not an ip!";
 	ASSERT_EQ(elk_client_open(&o, &(elk_client_t*){ NULL }) != ELK_OK);
 	ASSERT_EQ(strstr(elk_last_error(NULL), "not an ip!") != NULL);
-	o.host = "127.0.0.1";
+	o.address = "127.0.0.1";
 
 	o.port = 0;
 	ASSERT_EQ(elk_client_open(&o, &(elk_client_t*){ NULL }) != ELK_OK);

@@ -31,10 +31,10 @@ TEST(RemoteApiDeclaresAndReportsRemotes)
 	ASSERT_EQ(elk_context_add_remote(ctx, "x", &o, 0), ELK_ERR_INVALID);
 	ASSERT_EQ(elk_context_add_remote(ctx, NULL, &o, 1), ELK_ERR_INVALID);
 	ASSERT_EQ(elk_context_add_remote(ctx, "x", NULL, 1), ELK_ERR_INVALID);
-	o.host = "plc.example";
+	o.address = "plc.example";
 	ASSERT_EQ(elk_context_add_remote(ctx, "x", &o, 1), ELK_ERR_INVALID);
 	ASSERT_EQ(strstr(elk_last_error(ctx), "IP address") != NULL);
-	o.host = "127.0.0.1";
+	o.address = "127.0.0.1";
 	o.port = 0;
 	ASSERT_EQ(elk_context_add_remote(ctx, "x", &o, 1), ELK_ERR_INVALID);
 	o.port = 1;

@@ -39,7 +39,7 @@ pip install ./python
 
 ## Next
 
-- [Reaching elk from Windows](windows-networking.md): the default `bind` only accepts local
+- [Reaching elk from Windows](windows-networking.md): the default `address` only accepts local
   clients, and a Windows program is not the same machine as WSL2 in every network mode.
 - [Serial devices](windows-serial.md)
 

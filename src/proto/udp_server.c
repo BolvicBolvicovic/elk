@@ -121,10 +121,10 @@ udp_server_init(udp_server_t* server, const udp_server_options_t* options)
 	server->options = *options;
 	net_dgram_init(&server->dgram, &udp_proto, server, options->obs);
 	rng_seed(&server->rng, options->seed);
-	if (net_dgram_open(&server->dgram, options->bind_address, options->port) < 0)
+	if (net_dgram_open(&server->dgram, options->address, options->port) < 0)
 		return ELK_ERR_LISTEN;
 
-	LOG_INFO("listening on UDP %s:%u (%u device%s). Ctrl-C to stop.", options->bind_address,
+	LOG_INFO("listening on UDP %s:%u (%u device%s). Ctrl-C to stop.", options->address,
 		 options->port, options->device_count, options->device_count == 1 ? "" : "s");
 	return ELK_OK;
 }

@@ -7,7 +7,7 @@ Declares a real PLC that point actions and machines can write to and read from.
 ```scheme
 (remote "NAME"
   (mode tcp)               ; tcp, udp, rtu-tcp, rtu-udp, ascii-tcp, ascii-udp, rtu-device or ascii-device
-  (host "127.0.0.1")       ; network modes: an IP address
+  (address "127.0.0.1")       ; network modes: an IP address
   (port 502)
   (unit-id 1)
   (timeout-ms 1000)
@@ -21,7 +21,7 @@ Declares a real PLC that point actions and machines can write to and read from.
 
 ## Default
 
-`mode tcp`, `host "127.0.0.1"`, `unit-id 1`, `timeout-ms 1000`, `retries 0`, `byte-timeout-ms 0`; for
+`mode tcp`, `address "127.0.0.1"`, `unit-id 1`, `timeout-ms 1000`, `retries 0`, `byte-timeout-ms 0`; for
 the serial modes 8 data bits, no parity and 1 stop bit.
 
 ## Valid in
@@ -37,7 +37,7 @@ the arguments of the Python `Client`), and their meaning is the same:
 | Option | Meaning |
 |---|---|
 | `mode` | Framing and carrier: `tcp` (MBAP), `udp`, `rtu-tcp`, `rtu-udp`, `ascii-tcp`, `ascii-udp`, or a serial line with `rtu-device` or `ascii-device` (the names of the endpoint modes) |
-| `host`, `port` | Network modes. `host` must be an IP address, because a name would be resolved while the servers wait. `port` is required (802 with `tls`) |
+| `address`, `port` | Network modes. `address` must be an IP address, because a name would be resolved while the servers wait. `port` is required (802 with `tls`) |
 | `path`, `baud`, `data-bits`, `parity`, `stop-bits` | Serial modes. `path` is required; RTU uses 8 data bits; `parity` is `none`, `even`, `odd`, `mark` or `space` |
 | `rs485`, `rts-active`, `rts-delay-before-us`, `rts-delay-after-us` | Serial modes: RS-485 direction control with the driver, as for an [endpoint](../endpoint/rs485.md): `rs485` is `off` (default), `kernel` (the driver toggles RTS) or `rts` (elk toggles RTS itself, with exact delays; the reply timeout then starts when RTS is released), `rts-active` is `high` (default) or `low`, the delays are 0 to 100000 microseconds |
 | `unit-id` | The unit the calls ask when they do not name one: 1 to 255 in `tcp` and `udp`, 1 to 247 elsewhere |
@@ -59,7 +59,8 @@ after a failure. On the native Windows build a serial line's path is a COM port 
 - `remote: name 'NAME' must be 1 to 31 letters, digits, '.', '-' or '_'`: choose another name.
 - `remote 'NAME' is declared more than once`: names are unique, also against remotes declared in code.
 - `remote 'NAME': a port is required (port N)`: network remotes need a port, except with `tls`.
-- `remote 'NAME': host 'HOST' must be an IP address (a name would be resolved while the servers wait)`: write the address.
+- `remote 'NAME': address 'ADDRESS' must be an IP address (a name would be resolved while the servers wait)`: write the address.
+- `remote: host was renamed; use (address "...")`: the old key `host` is no longer accepted.
 - `remote 'NAME': OPTION is not valid in MODE mode`: for example `path` in `tcp` mode or `port` in `rtu-device` mode.
 - `remote 'NAME': MODE mode needs (path "DEVICE")`: serial modes need the device.
 - `remote 'NAME': rtu-device mode uses 8 data bits`: RTU frames are 8-bit.
@@ -69,7 +70,7 @@ after a failure. On the native Windows build a serial line's path is a COM port 
 ## Examples
 
 ```scheme
-(remote "plc" (host "10.0.0.20") (port 502) (unit-id 3) (timeout-ms 300) (retries 1))
+(remote "plc" (address "10.0.0.20") (port 502) (unit-id 3) (timeout-ms 300) (retries 1))
 
 (remote "drive" (mode rtu-device) (path "/dev/ttyUSB0") (baud 19200) (parity even) (unit-id 7))
 

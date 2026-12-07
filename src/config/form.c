@@ -147,6 +147,18 @@ join_keys(char* out, u32 out_size, const char* const* keys, u32 count)
 	}
 }
 
+/** @brief Keys that were renamed: the error names the new one instead of listing the allowed keys. */
+static const struct
+{
+	const char*	where;
+	const char*	old;
+	const char*	name;
+} RENAMED_KEYS[] = {
+	{ "endpoint", "bind", "address" },
+	{ "http", "bind", "address" },
+	{ "remote", "host", "address" },
+};
+
 bool
 form_check_keys_repeat(form_ctx_t* ctx, s7_pointer options, const char* const* allowed,
 		       u32 count, const char* where, const char* repeatable)
@@ -164,7 +176,15 @@ form_check_keys_repeat(form_ctx_t* ctx, s7_pointer options, const char* const* a
 
 		join_keys(list, sizeof(list), allowed, count);
 		if (!key_is_allowed(head, allowed, count))
+		{
+			for (u32 i = 0; i < ARRAY_COUNT(RENAMED_KEYS); i++)
+			{
+				if (strcmp(where, RENAMED_KEYS[i].where) == 0 && strcmp(head, RENAMED_KEYS[i].old) == 0)
+					return form_fail_at(ctx, s7_car(p), "%s: %s was renamed; use (%s \"...\")",
+							    where, head, RENAMED_KEYS[i].name);
+			}
 			return form_fail_at(ctx, s7_car(p), "%s: unknown option '%s'. Allowed: %s", where, head, list);
+		}
 
 		if (key_count(options, head) > 1 && !(repeatable && strcmp(head, repeatable) == 0))
 		{

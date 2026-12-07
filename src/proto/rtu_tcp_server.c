@@ -200,15 +200,15 @@ rtu_tcp_log_startup(const rtu_tcp_server_options_t* options, u32 gap_ms)
 {
 	if (options->frame_gap_ms > 0)
 		LOG_INFO("RTU-over-TCP listening on %s:%u (%u device%s), frame gap %u ms (override). Ctrl-C to stop.",
-			 options->bind_address, options->port, options->device_count,
+			 options->address, options->port, options->device_count,
 			 options->device_count == 1 ? "" : "s", gap_ms);
 	else if (options->baud > 0)
 		LOG_INFO("RTU-over-TCP listening on %s:%u (%u device%s), baud %u, t3.5 %u us (frame gap %u ms). Ctrl-C to stop.",
-			 options->bind_address, options->port, options->device_count,
+			 options->address, options->port, options->device_count,
 			 options->device_count == 1 ? "" : "s", options->baud, rtu_t35_us(options->baud), gap_ms);
 	else
 		LOG_INFO("RTU-over-TCP listening on %s:%u (%u device%s), frame gap %u ms (default; baud unknown). Ctrl-C to stop.",
-			 options->bind_address, options->port, options->device_count,
+			 options->address, options->port, options->device_count,
 			 options->device_count == 1 ? "" : "s", gap_ms);
 }
 
@@ -240,7 +240,7 @@ rtu_tcp_server_init(rtu_tcp_server_t* server, const rtu_tcp_server_options_t* op
 	for (u32 i = 0; i < ARRAY_COUNT(server->conns); i++)
 		rtu_framer_init(&server->conns[i].framer);
 
-	if (net_stream_listen(&server->stream, options->bind_address, options->port) < 0)
+	if (net_stream_listen(&server->stream, options->address, options->port) < 0)
 		return ELK_ERR_LISTEN;
 	rtu_tcp_log_startup(options, server->gap_ms);
 	return ELK_OK;

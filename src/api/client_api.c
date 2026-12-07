@@ -19,7 +19,7 @@ elk_client_options_defaults(void)
 {
 	return (elk_client_options_t){
 		.mode       = ELK_MODE_TCP,
-		.host       = "127.0.0.1",
+		.address    = "127.0.0.1",
 		.port       = 1502,
 		.data_bits  = 8,
 		.parity     = ELK_PARITY_NONE,
@@ -41,7 +41,7 @@ elk_client_open(const elk_client_options_t* options, elk_client_t** out)
 		return ELK_ERR_INVALID;
 	}
 	o.mode       = options->mode;
-	o.host       = options->host;
+	o.address    = options->address;
 	o.port       = options->port;
 	o.path       = options->path;
 	o.baud       = options->baud;

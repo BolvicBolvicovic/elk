@@ -10,9 +10,9 @@
 (endpoint
   (mode tcp)
   (port 1502)
-  (bind "0.0.0.0")
+  (address "0.0.0.0")
   (idle-timeout-ms 60000)
-  (http (port 9102) (bind "0.0.0.0")))
+  (http (port 9102) (address "0.0.0.0")))
 
 (device
   (name "Container example")

@@ -12,7 +12,7 @@ endpoint_options_from_config(config_t* config, u32 index)
 	return (endpoint_options_t){
 		.id                       = ep->id[0] ? ep->id : NULL,
 		.mode                     = ep->mode,
-		.bind_address             = ep->bind_address,
+		.address             = ep->address,
 		.port                     = ep->port,
 		.path                     = ep->path,
 		.fd                       = -1,
@@ -30,7 +30,7 @@ endpoint_options_from_config(config_t* config, u32 index)
 		.rs485                    = ep->rs485,
 		.tls_enabled              = ep->tls_enabled,
 		.tls_handshake_timeout_ms = ep->tls_handshake_timeout_ms,
-		.http_bind_address = ep->http_enabled ? ep->http_bind_address : NULL,
+		.http_address = ep->http_enabled ? ep->http_address : NULL,
 		.http_port         = ep->http_port,
 		.http_control      = ep->http_enabled && (ep->http_control || ep->http_ui),
 		.http_ui           = ep->http_enabled && ep->http_ui,

@@ -30,9 +30,9 @@ There are no endpoint CLI options: the transport mode, path and all endpoint set
 
 `elk --web CONFIG.scm` (or `-w`) serves the [web UI](observability/web-ui.md) and the control API
 it uses. With no `(http ...)` section in the config it binds `127.0.0.1` port `9102`; with one it
-keeps its `bind` and `port` and turns the UI on. The summary printed at start-up (and by `--check=verbose`)
-shows the address as `web UI on http://127.0.0.1:9102/`; for a wildcard bind (`0.0.0.0` or `::`) it shows the
-bind address and where the UI is reachable on this machine, for example
+keeps its `address` and `port` and turns the UI on. The summary printed at start-up (and by `--check=verbose`)
+shows the address as `web UI on http://127.0.0.1:9102/`; for a wildcard address (`0.0.0.0` or `::`) it shows the
+address and where the UI is reachable on this machine, for example
 `web UI on http://0.0.0.0:9102/ (reachable at http://127.0.0.1:9102/)`. There is no authentication: see the
 [security notes](observability/web-ui.md#security).
 

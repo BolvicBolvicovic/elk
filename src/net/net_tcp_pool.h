@@ -58,7 +58,7 @@ struct net_tcp_pool_t
 };
 
 /** @brief Opens the shared nonblocking listener (backlog 64) and stores its fd. */
-int	net_tcp_pool_listen(net_tcp_pool_t* pool, const char* bind_address, u16 port);
+int	net_tcp_pool_listen(net_tcp_pool_t* pool, const char* address, u16 port);
 
 /** @brief Accepts until it would block, applying the shared backoff and connection setup. */
 void	net_tcp_pool_accept(net_tcp_pool_t* pool);

@@ -144,7 +144,7 @@ wasm_layout(void)
 	emit("{\"endpoint\":{\"size\":%zu", sizeof(elk_endpoint_options_t));
 	FIELD(elk_endpoint_options_t, id);
 	FIELD(elk_endpoint_options_t, mode);
-	FIELD(elk_endpoint_options_t, bind_address);
+	FIELD(elk_endpoint_options_t, address);
 	FIELD(elk_endpoint_options_t, port);
 	emit("},\"device\":{\"size\":%zu", sizeof(elk_device_info_t));
 	FIELD(elk_device_info_t, name);
@@ -177,7 +177,7 @@ wasm_layout(void)
 	FIELD(elk_remote_info_t, last_error);
 	emit("},\"client\":{\"size\":%zu", sizeof(elk_client_options_t));
 	FIELD(elk_client_options_t, mode);
-	FIELD(elk_client_options_t, host);
+	FIELD(elk_client_options_t, address);
 	FIELD(elk_client_options_t, port);
 	FIELD(elk_client_options_t, timeout_ms);
 	emit("}");

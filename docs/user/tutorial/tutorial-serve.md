@@ -45,7 +45,7 @@ main(void)
 	elk_endpoint_options_t options = elk_endpoint_options_defaults();
 
 	options.mode = ELK_MODE_TCP;
-	options.bind_address = "127.0.0.1";
+	options.address = "127.0.0.1";
 	options.port = 1502;
 
 	if (elk_endpoint_create(ctx, &options, &server) != ELK_OK)
@@ -77,12 +77,12 @@ with elk.Context() as ctx:
 
     # Where to listen: Modbus TCP on port 1502, reachable from this computer only
     # ("0.0.0.0" would open it to the network).
-    options = elk.EndpointOptions(mode="tcp", bind_address="127.0.0.1", port=1502)
+    options = elk.EndpointOptions(mode="tcp", address="127.0.0.1", port=1502)
 
     # start() serves on a background thread, so the script can go on and be the client.
     with ctx.serve(options).start():
         # A client for 127.0.0.1:1502; every call below talks to unit 1.
-        with elk.Client(host="127.0.0.1", port=1502, unit=1) as plc:
+        with elk.Client(address="127.0.0.1", port=1502, unit=1) as plc:
             # Holding registers 0 and 1: the setpoint, a float32 in two registers.
             registers = plc.read_holding_registers(0, 2)
             setpoint = elk.registers_to_value(registers, "f32")

@@ -6,20 +6,20 @@ It is off by default, and while it is off every `/api/` path answers 404.
 
 ```scheme
 (endpoint (mode tcp) (port 1502)
-  (http (port 9102) (bind "127.0.0.1") (control on)))
+  (http (port 9102) (address "127.0.0.1") (control on)))
 
 (device (name "Meter") (unit-id 1) (holding 0 (static 42)) (holding 10 (type float32) (static 21.5)))
 ```
 
 > **Warning:** the API has no authentication. Anyone who can reach the port can change device state
-> and inject faults, and the server logs a `WARN` at start to say so. Keep `bind` on loopback (the
+> and inject faults, and the server logs a `WARN` at start to say so. Keep `address` on loopback (the
 > default), or put it behind a reverse proxy or firewall that does the access control before
 > exposing it.
 
 ## Security
 
 Besides the missing authentication, `/api/` checks each request against browser attacks: the
-`Host` header must name this server (loopback, the bind address or an
+`Host` header must name this server (loopback, the address or an
 [allowed-host](../../config/endpoint/http-allowed-host.md)) or the answer is 403, and a state-changing
 request with an `Origin` header must come from the same `http://host:port` with
 `Content-Type: application/json`. Requests without `Origin` (curl, scripts) pass. Details are in

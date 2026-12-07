@@ -14,18 +14,18 @@ net_bind_remember(net_bind_t* bind, const char* host, u16 port)
 }
 
 u32
-net_bind_addrs(const char* bind_address, u16 port, bool datagram, os_addr_t* out)
+net_bind_addrs(const char* address, u16 port, bool datagram, os_addr_t* out)
 {
 	os_addr_t	found[NET_BIND_ADDR_MAX];
 	u32		n;
 	u32		count = 0;
 
-	if (os_addr_parse(&out[0], bind_address, port))
+	if (os_addr_parse(&out[0], address, port))
 		return 1;
-	n = os_resolve(bind_address, port, datagram, found, NET_BIND_ADDR_MAX);
+	n = os_resolve(address, port, datagram, found, NET_BIND_ADDR_MAX);
 	if (n == 0)
 	{
-		LOG_WARN("bind address '%s' is not an IP address and does not resolve to one", bind_address);
+		LOG_WARN("address '%s' is not an IP address and does not resolve to one", address);
 		return 0;
 	}
 	/* IPv4 first, so "localhost" binds 127.0.0.1 whatever order the resolver answers in. */
@@ -43,10 +43,10 @@ net_bind_addrs(const char* bind_address, u16 port, bool datagram, os_addr_t* out
 }
 
 os_socket_t
-net_tcp_listen(const char* bind_address, u16 port, int backlog)
+net_tcp_listen(const char* address, u16 port, int backlog)
 {
 	os_addr_t	addrs[NET_BIND_ADDR_MAX];
-	u32		n = net_bind_addrs(bind_address, port, false, addrs);
+	u32		n = net_bind_addrs(address, port, false, addrs);
 
 	for (u32 i = 0; i < n; i++)
 	{
@@ -55,7 +55,7 @@ net_tcp_listen(const char* bind_address, u16 port, int backlog)
 		if (s != OS_SOCKET_INVALID)
 			return s;
 		if (i + 1 == n)
-			LOG_WARN("cannot listen on %s:%u: %s", bind_address, port, os_last_error_text());
+			LOG_WARN("cannot listen on %s:%u: %s", address, port, os_last_error_text());
 	}
 	return OS_SOCKET_INVALID;
 }

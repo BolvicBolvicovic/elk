@@ -66,7 +66,7 @@ Some Windows tools can only open a COM port. With the native build, a virtual nu
 example com0com) connects them: elk opens one end in `rtu-device` or `ascii-device` mode and the
 tool the other. When elk runs in WSL, bridge that COM port to a network connection instead:
 
-1. Run elk in `rtu-tcp` (or `ascii-tcp`) mode with `(bind "0.0.0.0")`, reachable from Windows as
+1. Run elk in `rtu-tcp` (or `ascii-tcp`) mode with `(address "0.0.0.0")`, reachable from Windows as
    described in [Reaching elk from Windows](windows-networking.md).
 2. On Windows, create a virtual COM port with a third-party driver and connect it to the elk TCP
    port with a serial-to-TCP bridge. The open-source com0com (virtual COM port pairs) and hub4com

@@ -274,7 +274,7 @@ describe_endpoint(const elk_client_options_t* o, char* out, size_t size)
 		snprintf(out, size, "%s %s", mode, o->path ? o->path : "");
 	else
 		snprintf(out, size, "%s%s %s:%u", mode, o->tls_enabled ? "+tls" : "",
-			 o->host ? o->host : "127.0.0.1", o->port);
+			 o->address ? o->address : "127.0.0.1", o->port);
 }
 
 #if WITH_CONFIG
@@ -286,7 +286,7 @@ open_config_remote(elk_t* ctx, const config_remote_t* r, client_t** out, char* e
 	elk_client_t*	c = NULL;
 
 	o.mode            = r->mode;
-	o.host            = r->host[0] ? r->host : "127.0.0.1";
+	o.address         = r->address[0] ? r->address : "127.0.0.1";
 	o.port            = r->port;
 	o.path            = r->path;
 	o.baud            = r->baud;
@@ -464,11 +464,11 @@ elk_context_add_remote(elk_t* ctx, const char* name, const elk_client_options_t*
 		return fail(ctx, ELK_ERR_INVALID, "a remote needs a name and client options");
 	serial = mode_is(options->mode, MODE_SERIAL);
 	if (!serial &&
-	    options->host &&
-	    !os_ip_is_literal(options->host))
+	    options->address &&
+	    !os_ip_is_literal(options->address))
 		return fail(ctx, ELK_ERR_INVALID,
-			    "remote host '%s' must be an IP address (a name would be resolved while the endpoints wait)",
-			    options->host);
+			    "remote address '%s' must be an IP address (a name would be resolved while the endpoints wait)",
+			    options->address);
 	if (unit_id == 0 ||
 	    (!mode_is(options->mode, MODE_MBAP) && unit_id > 247))
 		return fail(ctx, ELK_ERR_INVALID, "remote unit id %u is outside the valid range", unit_id);
@@ -1234,7 +1234,7 @@ custom_fault_trampoline(void* user, device_t* dev, const fault_target_t* in_targ
 	access = (elk_access_t){
 		.kind          = ELK_ACCESS_READ,
 		.space         = (elk_space_t)request->space,
-		.address       = request->address,
+		.address    = request->address,
 		.count         = request->has_range ? request->count : 0,
 		.function_code = request->fc,
 		.target        = ELK_TARGET_TABLE,
@@ -1560,7 +1560,7 @@ access_trampoline(void* user, device_t* dev, const device_access_t* in)
 	elk_access_t			access = {
 		.kind          = in->write ? ELK_ACCESS_WRITE : ELK_ACCESS_READ,
 		.space         = (elk_space_t)in->space,
-		.address       = in->address,
+		.address    = in->address,
 		.count         = in->count,
 		.values        = in->values,
 		.function_code = in->function_code,
@@ -1590,7 +1590,7 @@ written_trampoline(void* user, device_t* dev, const device_access_t* in)
 	elk_access_t			access = {
 		.kind          = ELK_ACCESS_WRITE,
 		.space         = (elk_space_t)in->space,
-		.address       = in->address,
+		.address    = in->address,
 		.count         = in->count,
 		.values        = in->values,
 		.function_code = in->function_code,
@@ -1841,7 +1841,7 @@ elk_endpoint_options_defaults(void)
 	return (elk_endpoint_options_t){
 		.mode                           = ELK_MODE_TCP,
 		.http_port                      = ENDPOINT_DEFAULT_HTTP_PORT,
-		.bind_address                   = "127.0.0.1",
+		.address                = "127.0.0.1",
 		.port                           = ENDPOINT_DEFAULT_PORT,
 		.fd                             = -1,
 		.idle_timeout_ms                = ENDPOINT_DEFAULT_IDLE_TIMEOUT_MS,
@@ -1955,13 +1955,13 @@ validate_options(elk_t* ctx, endpoint_options_t* o, struct strings_t* st, device
 			    "serial line needs 7 or 8 data bits, 1 or 2 stop bits and a valid parity");
 	}
 
-	o->bind_address = copy_string(ctx, st->bind, sizeof(st->bind), o->bind_address, "bind address", &ok);
-	o->http_bind_address = copy_string(ctx, st->http_bind, sizeof(st->http_bind), o->http_bind_address,
-					   "HTTP bind address", &ok);
+	o->address = copy_string(ctx, st->bind, sizeof(st->bind), o->address, "address", &ok);
+	o->http_address = copy_string(ctx, st->http_bind, sizeof(st->http_bind), o->http_address,
+				      "HTTP address", &ok);
 	/* Names are resolved here so a typo fails with its own message; the transport resolves again to bind. */
 	for (u32 i = 0; i < 2 && ok; i++)
 	{
-		const char*	host = i == 0 ? o->bind_address : o->http_bind_address;
+		const char*	host = i == 0 ? o->address : o->http_address;
 		os_addr_t	addr;
 
 		if (host &&
@@ -1973,7 +1973,7 @@ validate_options(elk_t* ctx, endpoint_options_t* o, struct strings_t* st, device
 		    (!os_host_name_valid(host) ||
 		     os_resolve(host, 0, false, &addr, 1) == 0))
 		{
-			return fail(ctx, ELK_ERR_INVALID, "%sbind address '%s' is not an IP address and does not resolve to one",
+			return fail(ctx, ELK_ERR_INVALID, "%saddress '%s' is not an IP address and does not resolve to one",
 				    i == 0 ? "" : "HTTP ", host);
 		}
 	}
@@ -2023,9 +2023,9 @@ options_to_public(const endpoint_options_t* o)
 		.id                             = o->id,
 		.show_registers_ms              = o->show_registers_ms,
 		.mode                           = o->mode,
-		.bind_address                   = o->bind_address,
+		.address                = o->address,
 		.port                           = o->port,
-		.http_bind_address              = o->http_bind_address,
+		.http_address              = o->http_address,
 		.http_port                      = o->http_port,
 		.http_control                   = o->http_control,
 		.http_ui                        = o->http_ui,
@@ -2106,7 +2106,7 @@ create_endpoint(elk_t* ctx, endpoint_options_t o, elk_endpoint_t** out)
 	case ELK_ERR_LISTEN:
 	{
 		return fail(ctx, rc, "cannot listen on %s:%u (address in use, invalid, or TLS setup failed)",
-			    o.bind_address ? o.bind_address : "", o.port);
+			    o.address ? o.address : "", o.port);
 	} break;
 	default: { return fail(ctx, rc, "cannot start the %s endpoint", elk_mode_name(o.mode)); } break;
 	}
@@ -2145,8 +2145,8 @@ options_from_public(elk_t* ctx, const elk_endpoint_options_t* in, endpoint_optio
 		.id                       = in->id,
 		.show_registers_ms        = in->show_registers_ms,
 		.mode                     = in->mode,
-		.bind_address             = in->bind_address ? in->bind_address : "127.0.0.1",
-		.http_bind_address        = in->http_bind_address,
+		.address          = in->address ? in->address : "127.0.0.1",
+		.http_address        = in->http_address,
 		.http_port                = in->http_port,
 		.http_control             = in->http_control,
 		.http_ui                  = in->http_ui,

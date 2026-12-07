@@ -10,12 +10,12 @@ Modbus ASCII frames, exactly one per UDP datagram, no connection.
 
 ## Default
 
-`port 1502`, `bind "127.0.0.1"`
+`port 1502`, `address "127.0.0.1"`
 
 ## Valid in
 
 - `port`
-- `bind`
+- `address`
 - `seed`
 
 ## Behaviour

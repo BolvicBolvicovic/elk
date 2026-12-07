@@ -8,7 +8,7 @@ A *remote* is a PLC that a context is the master of: point actions and machines 
 
 ```c
 elk_client_options_t o = elk_client_options_defaults();
-o.host       = "192.168.1.20";   /* an IP address: a name would be resolved while the servers wait */
+o.address    = "192.168.1.20";   /* an IP address: a name would be resolved while the servers wait */
 o.port       = 502;
 o.timeout_ms = 500;
 

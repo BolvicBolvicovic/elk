@@ -224,7 +224,7 @@ class ServeTest(AsyncTestCase):
 
     async def test_http_endpoint_is_served_in_the_loop(self):
         ctx, _ = self.make_ctx()
-        async with ctx.serve(port=0, http_bind_address="127.0.0.1", http_port=0).running() as endpoint:
+        async with ctx.serve(port=0, http_address="127.0.0.1", http_port=0).running() as endpoint:
             reader, writer = await asyncio.open_connection("127.0.0.1", endpoint.http_port)
             writer.write(b"GET /healthz HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n")
             await writer.drain()

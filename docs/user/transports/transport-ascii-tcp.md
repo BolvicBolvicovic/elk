@@ -5,23 +5,23 @@ Raw Modbus ASCII frames on a TCP listen socket: `:` + hex + `CR LF`, no MBAP hea
 ## Syntax
 
 ```scheme
-(endpoint (mode ascii-tcp) (port 1502) (bind "0.0.0.0") (idle-timeout-ms 5000))
+(endpoint (mode ascii-tcp) (port 1502) (address "0.0.0.0") (idle-timeout-ms 5000))
 ```
 
 ## Default
 
-`port 1502`, `bind "127.0.0.1"`
+`port 1502`, `address "127.0.0.1"`
 
 ## Valid in
 
 - `port`
-- `bind`
+- `address`
 - `seed`
 - `idle-timeout-ms`
 
 ## Behaviour
 
-- `port` and `bind` select the listen socket. `bind` takes an IPv4 or IPv6 literal (IPv6 sockets are
+- `port` and `address` select the listen socket. `address` takes an IPv4 or IPv6 literal (IPv6 sockets are
   IPv6-only), and the default is loopback; bind to `"0.0.0.0"` or `"::"` to accept remote clients.
 - Up to 32 clients are served by one poll loop, each with its own receive buffer and delayed-response
   slot. `idle-timeout-ms` closes connections with no I/O progress.
@@ -42,7 +42,7 @@ Raw Modbus ASCII frames on a TCP listen socket: `:` + hex + `CR LF`, no MBAP hea
 ## Examples
 
 ```scheme
-(endpoint (mode ascii-tcp) (port 1502) (bind "0.0.0.0") (idle-timeout-ms 5000))
+(endpoint (mode ascii-tcp) (port 1502) (address "0.0.0.0") (idle-timeout-ms 5000))
 (device (name "ASCII over TCP") (unit-id 1) (holding 0 (static 42)))
 ```
 

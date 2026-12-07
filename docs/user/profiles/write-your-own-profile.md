@@ -23,13 +23,13 @@ A config has one `(endpoint ...)` section and one or more `(device ...)` section
 ### The endpoint section
 
 ```scheme
-(endpoint (mode tcp) (port 1502) (bind "127.0.0.1"))
+(endpoint (mode tcp) (port 1502) (address "127.0.0.1"))
 
 (device (name "Placeholder") (unit-id 1) (holding 0 (static 1)))
 ```
 
 `mode tcp` is Modbus TCP, `port` is where it listens (1502 avoids the privileged port 502) and
-`bind` is the interface. `127.0.0.1` keeps the simulator reachable from your own machine only; use
+`address` is the interface. `127.0.0.1` keeps the simulator reachable from your own machine only; use
 `"0.0.0.0"` when another machine or a container port mapping must reach it. Other modes
 (`rtu-tcp`, `udp`, serial, ...) are described in [Endpoint](../config/endpoint/endpoint.md). The second
 line is only there so the example is a complete config.

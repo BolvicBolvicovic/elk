@@ -55,7 +55,7 @@ TEST(ApiVersionAndDefaults)
 	elk_endpoint_options_t o = elk_endpoint_options_defaults();
 
 	ASSERT_EQ(elk_version(), "0.0.1");
-	ASSERT_EQ(o.mode == ELK_MODE_TCP && strcmp(o.bind_address, "127.0.0.1") == 0);
+	ASSERT_EQ(o.mode == ELK_MODE_TCP && strcmp(o.address, "127.0.0.1") == 0);
 	ASSERT_EQ(o.port == 1502 && o.fd == -1 && o.idle_timeout_ms == 0);
 	ASSERT_EQ(o.data_bits == 8 && o.parity == ELK_PARITY_NONE && o.stop_bits == 1);
 	ASSERT_EQ(o.tls_require_client_certificate && o.tls_handshake_timeout_ms == 10000);
@@ -716,7 +716,7 @@ TEST(ApiServesDevicesOverTcpAndRejectsBadServers)
 	o.tls_private_key = "/nonexistent/key.pem";
 	ASSERT_EQ(elk_endpoint_create(ctx, &o, &(elk_endpoint_t*){ NULL }) != ELK_OK && elk_last_error(ctx)[0]);
 	o = elk_endpoint_options_defaults();
-	o.bind_address = "01234567890123456789012345678901234567890123456789012345678901234567890123456789"
+	o.address = "01234567890123456789012345678901234567890123456789012345678901234567890123456789"
 			 "01234567890123456789012345678901234567890123456789";
 	ASSERT_EQ(elk_endpoint_create(ctx, &o, &(elk_endpoint_t*){ NULL }) != ELK_OK && strstr(elk_last_error(ctx), "too long"));
 }
@@ -781,7 +781,7 @@ TEST(ApiProbeAnswersOnEveryNetworkMode)
 		elk_endpoint_create(ctx, &o, &endpoint);
 		ASSERT_EQ(endpoint != NULL);
 		ASSERT_EQ(probe_child(endpoint, &o, 9));
-		o.bind_address = "0.0.0.0";	/* a wildcard bind is probed through loopback */
+		o.address = "0.0.0.0";	/* a wildcard bind is probed through loopback */
 		ASSERT_EQ(probe_child(endpoint, &o, 9));
 	}
 }
@@ -871,10 +871,10 @@ TEST(ApiServesHealthAndMetricsOverHttp)
 	ASSERT_EQ(ctx != NULL);
 	elk_add_device(ctx, 1, "http", &dev);
 	ASSERT_EQ(dev != NULL && elk_device_add_point(dev, &p) == ELK_OK);
-	ASSERT_EQ(o.http_bind_address == NULL && o.http_port == 9102);
+	ASSERT_EQ(o.http_address == NULL && o.http_port == 9102);
 	ASSERT_EQ(!o.http_ui && o.http_allowed_hosts == NULL);
 	o.port              = ts_free_port();
-	o.http_bind_address = "127.0.0.1";
+	o.http_address = "127.0.0.1";
 	o.http_port         = ts_free_port();
 	elk_endpoint_create(ctx, &o, &endpoint);
 	ASSERT_EQ(endpoint != NULL);
@@ -902,9 +902,9 @@ TEST(ApiServesHealthAndMetricsOverHttp)
 	clash                   = o;
 	clash.port              = ts_free_port();
 	ASSERT_EQ(elk_endpoint_create(ctx, &clash, &(elk_endpoint_t*){ NULL }), ELK_ERR_LISTEN);
-	clash.http_bind_address = "bad host!";
-	ASSERT_EQ(elk_endpoint_create(ctx, &clash, &(elk_endpoint_t*){ NULL }) == ELK_ERR_INVALID && strstr(elk_last_error(ctx), "HTTP bind address") != NULL);
-	clash.http_bind_address = "127.0.0.1";
+	clash.http_address = "bad host!";
+	ASSERT_EQ(elk_endpoint_create(ctx, &clash, &(elk_endpoint_t*){ NULL }) == ELK_ERR_INVALID && strstr(elk_last_error(ctx), "HTTP address") != NULL);
+	clash.http_address = "127.0.0.1";
 	clash.http_allowed_hosts = "a b";
 	ASSERT_EQ(elk_endpoint_check(ctx, &clash) != ELK_OK && strstr(elk_last_error(ctx), "allowed hosts") != NULL);
 	clash.http_allowed_hosts = "sim.lab,elk";
@@ -935,9 +935,9 @@ TEST(ApiBindsHostNames)
 	ASSERT_EQ(dev != NULL && elk_device_add_point(dev, &p) == ELK_OK);
 
 	/* A name resolves at creation; IPv4 is tried first, so "localhost" is 127.0.0.1. */
-	o.bind_address      = "localhost";
+	o.address      = "localhost";
 	o.port              = ts_free_port();
-	o.http_bind_address = "localhost";
+	o.http_address = "localhost";
 	o.http_port         = ts_free_port();
 	ASSERT_EQ(elk_endpoint_check(ctx, &o), ELK_OK);
 	ASSERT_EQ(elk_endpoint_create(ctx, &o, &endpoint) == ELK_OK && endpoint != NULL);
@@ -953,7 +953,7 @@ TEST(ApiBindsHostNames)
 
 	/* The same for a datagram transport. */
 	o.mode = ELK_MODE_UDP;
-	o.http_bind_address = NULL;
+	o.http_address = NULL;
 	o.port = ts_free_port();
 	ASSERT_EQ(elk_endpoint_create(ctx, &o, &endpoint) == ELK_OK && endpoint != NULL);
 	fd = ts_udp_loopback(o.port, AF_INET, 1000);
@@ -963,17 +963,17 @@ TEST(ApiBindsHostNames)
 
 	/* A name that does not resolve fails with its own message, in check and in create. */
 	o = elk_endpoint_options_defaults();
-	o.bind_address = UNRESOLVABLE;
+	o.address = UNRESOLVABLE;
 	ASSERT_EQ(elk_endpoint_check(ctx, &o), ELK_ERR_INVALID);
 	ASSERT_EQ(strstr(elk_last_error(ctx), "does not resolve") != NULL);
 	ASSERT_EQ(strstr(elk_last_error(ctx), UNRESOLVABLE) != NULL);
 	ASSERT_EQ(elk_endpoint_create(ctx, &o, &endpoint) == ELK_ERR_INVALID && endpoint == NULL);
 	o = elk_endpoint_options_defaults();
-	o.http_bind_address = UNRESOLVABLE;
+	o.http_address = UNRESOLVABLE;
 	ASSERT_EQ(elk_endpoint_check(ctx, &o), ELK_ERR_INVALID);
-	ASSERT_EQ(strstr(elk_last_error(ctx), "HTTP bind address") != NULL);
+	ASSERT_EQ(strstr(elk_last_error(ctx), "HTTP address") != NULL);
 	ASSERT_EQ(strstr(elk_last_error(ctx), "does not resolve") != NULL);
-	o.http_bind_address = "bad host!";
+	o.http_address = "bad host!";
 	ASSERT_EQ(elk_endpoint_check(ctx, &o), ELK_ERR_INVALID);
 }
 
@@ -1108,7 +1108,7 @@ TEST(ApiPortZeroReportsThePortTheOsPicked)
 
 		o.mode              = modes[i];
 		o.port              = 0;
-		o.http_bind_address = "127.0.0.1";
+		o.http_address = "127.0.0.1";
 		o.http_port         = 0;
 		ASSERT_MSG(elk_endpoint_create(ctx, &o, &endpoint) == ELK_OK, "%s: %s",
 			   elk_mode_name(modes[i]), elk_last_error(ctx));
@@ -1497,7 +1497,7 @@ TEST(ApiServerCheckValidatesWithoutOpeningAnything)
 	o.stop_bits = 3;
 	ASSERT_EQ(elk_endpoint_check(ctx, &o) != ELK_OK && strstr(elk_last_error(ctx), "serial line"));
 	o = elk_endpoint_options_defaults();
-	o.bind_address = "01234567890123456789012345678901234567890123456789012345678901234567890123456789"
+	o.address = "01234567890123456789012345678901234567890123456789012345678901234567890123456789"
 			 "01234567890123456789012345678901234567890123456789";
 	ASSERT_EQ(elk_endpoint_check(ctx, &o) != ELK_OK && strstr(elk_last_error(ctx), "too long"));
 	o = elk_endpoint_options_defaults();
@@ -1572,12 +1572,12 @@ TEST(ApiConfigServerOptionsRoundTrip)
 	elk_create(&ctx);
 	strcpy(path, "/tmp/elk-api-XXXXXX");
 	ASSERT_EQ(write_config(path,
-		"(endpoint (mode ascii-tcp) (port 4321) (bind \"0.0.0.0\") (idle-timeout-ms 1500))\n"
+		"(endpoint (mode ascii-tcp) (port 4321) (address \"0.0.0.0\") (idle-timeout-ms 1500))\n"
 		"(device (unit-id 1) (holding 0))\n"));
 	ASSERT_EQ(elk_load_config(ctx, path), ELK_OK);
 	ASSERT_EQ(elk_config_endpoint_options(ctx, &o), ELK_OK);
 	ASSERT_EQ(o.mode == ELK_MODE_ASCII_TCP && o.port == 4321 && o.idle_timeout_ms == 1500);
-	ASSERT_EQ(strcmp(o.bind_address, "0.0.0.0") == 0 && o.path == NULL);
+	ASSERT_EQ(strcmp(o.address, "0.0.0.0") == 0 && o.path == NULL);
 	ASSERT_EQ(elk_endpoint_check(ctx, &o), ELK_OK);
 
 #if WITH_TLS

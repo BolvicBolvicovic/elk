@@ -62,7 +62,7 @@ Endpoints of different contexts are separate tasks, each with its own `serve()` 
 \ref elk::core::AsyncClient "AsyncClient" has the constructor and the methods of `Client`, as coroutines, and works against any endpoint: a elk endpoint in the loop or on a thread, the `elk` binary or a real device.
 
 ```python
-async with elk.AsyncClient(host="127.0.0.1", port=1502, unit=1) as c:
+async with elk.AsyncClient(address="127.0.0.1", port=1502, unit=1) as c:
     regs, coils = await asyncio.gather(c.read_holding_registers(0, 4), c.read_coils(0, 8))
     await c.write_register(10, 500)
 ```

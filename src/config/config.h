@@ -27,7 +27,7 @@ struct config_remote_t
 {
 	char		name[REMOTE_NAME_MAX];
 	elk_mode_t	mode;			/**< a client mode (util/mode.h MODE_CLIENT) */
-	char		host[256];		/**< "" = 127.0.0.1 */
+	char		address[256];		/**< "" = 127.0.0.1 */
 	u16		port;			/**< 0 is 802 with TLS */
 	char		path[128];		/**< serial modes */
 	u32		baud;
@@ -63,7 +63,7 @@ struct config_t
 		u32		line;			/**< line of the (endpoint ...) form, 0 if unknown */
 		char		id[ENDPOINT_ID_MAX];	/**< (id "NAME"); "" = unnamed (only with a single endpoint) */
 		elk_mode_t	mode;
-		char		bind_address[ENDPOINT_BIND_MAX];
+		char		address[ENDPOINT_BIND_MAX];
 		char		path[ENDPOINT_PATH_MAX];
 		u16		port;
 		u32		seed;			/**< seed for fault dice; 0 = fixed default */
@@ -84,7 +84,7 @@ struct config_t
 		bool		http_control;		/**< (http (control on)): runtime control API under /api/ */
 		bool		http_ui;		/**< (http (ui on)): web page on `/` (implies control) */
 		char		http_allowed_hosts[256];	/**< (http (allowed-host "NAME")): comma-separated, at most 8 */
-		char		http_bind_address[ENDPOINT_BIND_MAX];
+		char		http_address[ENDPOINT_BIND_MAX];
 		bool		tls_enabled;		/**< tcp mode only: wrap MBAP in TLS */
 		u32		tls_handshake_timeout_ms;	/**< TLS only: deadline from accept to handshake completion */
 		char		tls_certificate[ENDPOINT_TLS_PATH_MAX];

@@ -299,7 +299,7 @@ devices, owns a bounded `MODBUS_ASCII_MAX_FRAME` RX buffer and one delayed-respo
 the same `modbus/ascii` scanner/codec as the serial ASCII server. Framing semantics are identical:
 CRLF-delimited frames dispatch immediately, partial frames time out after 1 s, inter-frame
 whitespace is skipped, a second colon resynchronizes, and malformed/bad-LRC frames count one FC08
-`0x000C` error per device. Broadcast (unit 0) and unknown units are silent. `bind` supports IPv4/IPv6
+`0x000C` error per device. Broadcast (unit 0) and unknown units are silent. `address` supports IPv4/IPv6
 literals and `idle-timeout-ms` closes idle clients. This is an explicit separate transport selected
 by `(endpoint (mode ascii-tcp))`; it is not Modbus TCP (MBAP) and does not alter serial ASCII behavior.
 Like RTU-over-TCP it is an adapter (`net_proto_t`) on the `net_tcp_stream` medium; the 1 s partial-frame
@@ -389,7 +389,7 @@ datagrams and datagrams longer than the caller's buffer are consumed and dropped
 the peer, `ip:port` peer text for logs, and a fixed 16-slot table of delayed responses (peer address,
 bytes, deadline) with `net_udp_flush_due` and `net_udp_poll_timeout`, so the `delay` fault never blocks
 and nothing is allocated; a full table drops the new response with a WARN. It carries no framing, so
-the RTU and ASCII servers over UDP reuse it unchanged (`NET_UDP_MAX_DATAGRAM` is the medium's own size limit, checked against each framing's largest frame). It includes no `modbus/` or `proto/proto_common.h` header; the gateway forward slots of the three UDP servers live in `net_forward_table_t` (`proto/proto_common.h`), and the bind address helper `net_bind_addrs` in `net/net_bind`.
+the RTU and ASCII servers over UDP reuse it unchanged (`NET_UDP_MAX_DATAGRAM` is the medium's own size limit, checked against each framing's largest frame). It includes no `modbus/` or `proto/proto_common.h` header; the gateway forward slots of the three UDP servers live in `net_forward_table_t` (`proto/proto_common.h`), and the address helper `net_bind_addrs` in `net/net_bind`.
 
 The three UDP modes are protocol adapters on the generic datagram medium `net/net_udp_dgram` (on
 `net_udp`), the datagram counterpart of `net_tcp_stream`. The medium owns the single-threaded `poll()`

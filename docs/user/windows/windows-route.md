@@ -23,7 +23,7 @@ need a PTY or want to edit and rebuild elk on Linux.
 
 - [Docker Desktop](windows-docker.md): build the image, publish ports.
 - [WSL2](windows-wsl2.md): install and build.
-- [Reaching elk from Windows](windows-networking.md): which `bind` and which address to use.
+- [Reaching elk from Windows](windows-networking.md): which `address` and which address to use.
 - [Native Windows build](windows-native.md): `elk.exe`, `elk.dll`, COM ports.
 - [Serial devices](windows-serial.md): USB serial adapters and COM-port-only tools.
 - [Troubleshooting](windows-troubleshooting.md).

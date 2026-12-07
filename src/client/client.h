@@ -23,7 +23,7 @@ typedef struct elk_client_t client_t;
 struct client_options_t
 {
 	elk_mode_t	mode;		/**< a network mode, ELK_MODE_RTU_DEVICE or ELK_MODE_ASCII_DEVICE */
-	const char*	host;		/**< IP literal or host name (resolved at connect time); NULL = 127.0.0.1 */
+	const char*	address;		/**< IP literal or host name (resolved at connect time); NULL = 127.0.0.1 */
 	u16		port;		/**< 0 is 802 with TLS and invalid otherwise */
 	const char*	path;		/**< serial modes */
 	u32		baud;		/**< serial modes; 0 keeps the device's speed */
@@ -37,7 +37,7 @@ struct client_options_t
 	const char*	tls_ca_file;	/**< PEM; NULL = the system trust store */
 	const char*	tls_cert_file;	/**< PEM client certificate, or NULL */
 	const char*	tls_key_file;	/**< PEM key; NULL = the key is in tls_cert_file */
-	const char*	tls_server_name; /**< name to check and send as SNI; NULL = host */
+	const char*	tls_server_name; /**< name to check and send as SNI; NULL = address */
 	bool		tls_verify;	/**< check the server certificate */
 	os_rs485_t	rs485;		/**< serial modes: RS-485 direction control; other modes reject anything but RS485_OFF */
 };
@@ -81,7 +81,7 @@ elk_result_t	client_begin(client_t* c, u8 unit, const u8* req, u32 req_len);
 /**
  * @brief Advances the request of client_begin() by what the carrier allows now; never blocks.
  *
- * Connects (a host name is resolved on the spot, which can block: use an IP literal when it
+ * Connects (a address name is resolved on the spot, which can block: use an IP literal when it
  * must not), handshakes TLS, sends, reads and retries after a timeout, exactly as
  * client_request() does. Call it again when the descriptor of client_wait_entry() is ready or
  * its deadline has passed. On ELK_OK the reply PDU is in `reply`; the other results are

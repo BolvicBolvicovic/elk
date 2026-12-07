@@ -11,10 +11,10 @@
 #include <string.h>
 
 int
-net_udp_open(net_udp_t* udp, const char* bind_address, u16 port)
+net_udp_open(net_udp_t* udp, const char* address, u16 port)
 {
 	os_addr_t	addrs[NET_BIND_ADDR_MAX];
-	u32		n = net_bind_addrs(bind_address, port, true, addrs);
+	u32		n = net_bind_addrs(address, port, true, addrs);
 
 	memset(udp, 0, sizeof(*udp));
 	udp->fd = OS_SOCKET_INVALID;
@@ -22,7 +22,7 @@ net_udp_open(net_udp_t* udp, const char* bind_address, u16 port)
 		udp->fd = os_udp_bind(&addrs[i]);
 	if (n != 0 &&
 	    udp->fd == OS_SOCKET_INVALID)
-		LOG_WARN("cannot bind UDP %s:%u: %s", bind_address, port, os_last_error_text());
+		LOG_WARN("cannot bind UDP %s:%u: %s", address, port, os_last_error_text());
 	return udp->fd == OS_SOCKET_INVALID ? -1 : 0;
 }
 

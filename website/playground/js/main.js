@@ -184,7 +184,7 @@ function render(state) {
 	const servers = state.servers.map((s) => ({
 		id: serverId(s), kind: 'server', title: s.id || 'server', count: s.requests,
 		links: state.devices.filter((d) => (d.servers.length ? d.servers.includes(s.id) : !s.id)).map((d) => `device:${d.unit}`),
-		lines: [{ text: `${s.mode} ${s.bind}:${s.port}`, cls: 'mono' },
+		lines: [{ text: `${s.mode} ${s.address}:${s.port}`, cls: 'mono' },
 			{ text: `${s.connections} connection${s.connections === 1 ? '' : 's'} · ${s.requests} requests`, cls: 'faint' }],
 	}));
 	const devices = state.devices.map((d) => {

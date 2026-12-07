@@ -24,7 +24,7 @@ static void
 config_endpoint_defaults(config_endpoint_t* ep)
 {
 	memset(ep, 0, sizeof(*ep));
-	strcpy(ep->bind_address, "127.0.0.1");
+	strcpy(ep->address, "127.0.0.1");
 	ep->mode              = ELK_MODE_TCP;
 	ep->port              = ENDPOINT_DEFAULT_PORT;
 	ep->idle_timeout_ms   = ENDPOINT_DEFAULT_IDLE_TIMEOUT_MS;
@@ -129,14 +129,14 @@ parse_tls(form_ctx_t* ctx, s7_pointer options, config_endpoint_t* ep)
 }
 #endif
 
-/* (http (port N) (bind "ADDR") (control on) (ui on) (allowed-host "NAME")...): the health, readiness,
+/* (http (port N) (address "ADDR") (control on) (ui on) (allowed-host "NAME")...): the health, readiness,
  * Prometheus, optional control and web UI endpoint, any mode. */
 static bool
 parse_http(form_ctx_t* ctx, s7_pointer options, config_endpoint_t* ep)
 {
-	static const char* const keys[] = { "port", "bind", "control", "ui", "allowed-host" };
+	static const char* const keys[] = { "port", "address", "control", "ui", "allowed-host" };
 	s64		port = ENDPOINT_DEFAULT_HTTP_PORT;
-	const char*	bind = NULL;
+	const char*	address = NULL;
 	bool		control = false;
 	bool		ui = false;
 	char		hosts[sizeof(ep->http_allowed_hosts)] = "";
@@ -144,7 +144,7 @@ parse_http(form_ctx_t* ctx, s7_pointer options, config_endpoint_t* ep)
 
 	if (!form_check_keys_repeat(ctx, options, keys, ARRAY_COUNT(keys), "http", "allowed-host") ||
 	    !form_opt_int(ctx, options, "port", 1, 65535, &port) ||
-	    !form_opt_string(ctx, options, "bind", &bind) ||
+	    !form_opt_string(ctx, options, "address", &address) ||
 	    !form_opt_bool(ctx, options, "control", &control) ||
 	    !form_opt_bool(ctx, options, "ui", &ui))
 		return false;
@@ -166,14 +166,14 @@ parse_http(form_ctx_t* ctx, s7_pointer options, config_endpoint_t* ep)
 					 "(no port, at most %u characters in all)", name, (u32)sizeof(hosts) - 1);
 		sprintf(hosts + strlen(hosts), "%s%s", hosts[0] ? "," : "", name);
 	}
-	if (bind && strlen(bind) >= ENDPOINT_BIND_MAX)
-		return form_fail(ctx, "http: bind address is too long (max %d characters)", ENDPOINT_BIND_MAX - 1);
-	if (bind &&
-	    !os_ip_is_literal(bind) &&
-	    !os_host_name_valid(bind))
-		return form_fail(ctx, "http: bind address '%s' is not an IPv4 or IPv6 address or a host name "
-				 "(letters, digits, '.', '-' and '_')", bind);
-	strcpy(ep->http_bind_address, bind ? bind : "127.0.0.1");
+	if (address && strlen(address) >= ENDPOINT_BIND_MAX)
+		return form_fail(ctx, "http: address is too long (max %d characters)", ENDPOINT_BIND_MAX - 1);
+	if (address &&
+	    !os_ip_is_literal(address) &&
+	    !os_host_name_valid(address))
+		return form_fail(ctx, "http: address '%s' is not an IPv4 or IPv6 address or a host name "
+				 "(letters, digits, '.', '-' and '_')", address);
+	strcpy(ep->http_address, address ? address : "127.0.0.1");
 	ep->http_port    = (u16)port;
 	ep->http_control = control || ui;
 	ep->http_ui      = ui;
@@ -182,11 +182,11 @@ parse_http(form_ctx_t* ctx, s7_pointer options, config_endpoint_t* ep)
 	return true;
 }
 
-static const char* const TCP_KEYS[] = { "mode", "port", "bind", "seed", "idle-timeout-ms", "tls", "show-registers" };
-static const char* const UDP_KEYS[] = { "mode", "port", "bind", "seed", "show-registers" };
-static const char* const RTU_UDP_KEYS[] = { "mode", "port", "bind", "seed", "broadcast-execute", "show-registers" };
-static const char* const ASCII_TCP_KEYS[] = { "mode", "port", "bind", "seed", "idle-timeout-ms", "show-registers" };
-static const char* const RTU_TCP_KEYS[] = { "mode", "port", "bind", "seed", "idle-timeout-ms", "baud", "frame-gap-ms", "broadcast-execute", "show-registers" };
+static const char* const TCP_KEYS[] = { "mode", "port", "address", "seed", "idle-timeout-ms", "tls", "show-registers" };
+static const char* const UDP_KEYS[] = { "mode", "port", "address", "seed", "show-registers" };
+static const char* const RTU_UDP_KEYS[] = { "mode", "port", "address", "seed", "broadcast-execute", "show-registers" };
+static const char* const ASCII_TCP_KEYS[] = { "mode", "port", "address", "seed", "idle-timeout-ms", "show-registers" };
+static const char* const RTU_TCP_KEYS[] = { "mode", "port", "address", "seed", "idle-timeout-ms", "baud", "frame-gap-ms", "broadcast-execute", "show-registers" };
 static const char* const RTU_SERIAL_KEYS[] = { "mode", "seed", "baud", "frame-gap-ms", "strict-t15", "char-timing", "broadcast-execute", "parity", "stop-bits", "show-registers" };
 static const char* const ASCII_SERIAL_KEYS[] = { "mode", "seed", "baud", "data-bits", "parity", "stop-bits", "show-registers" };
 static const char* const RTU_DEVICE_KEYS[] = { "mode", "seed", "baud", "frame-gap-ms", "strict-t15", "char-timing", "broadcast-execute", "parity", "stop-bits", "show-registers", "rs485", "rts-active", "rts-delay-before-us", "rts-delay-after-us" };
@@ -214,7 +214,7 @@ static bool
 parse_endpoint(form_ctx_t* ctx, s7_pointer form, config_endpoint_t* ep)
 {
 	FORM_SCOPE(ctx, form);
-	static const char* const keys[] = { "id", "mode", "path", "port", "bind", "seed", "idle-timeout-ms", "frame-gap-ms", "baud", "strict-t15", "char-timing", "broadcast-execute", "data-bits", "parity", "stop-bits", "rs485", "rts-active", "rts-delay-before-us", "rts-delay-after-us", "tls", "http", "fault", "show-registers" };
+	static const char* const keys[] = { "id", "mode", "path", "port", "address", "seed", "idle-timeout-ms", "frame-gap-ms", "baud", "strict-t15", "char-timing", "broadcast-execute", "data-bits", "parity", "stop-bits", "rs485", "rts-active", "rts-delay-before-us", "rts-delay-after-us", "tls", "http", "fault", "show-registers" };
 	s7_pointer	options           = s7_cdr(form);
 	s64		port              = ep->port;
 	s64		seed              = ep->seed;
@@ -230,7 +230,7 @@ parse_endpoint(form_ctx_t* ctx, s7_pointer form, config_endpoint_t* ep)
 	bool		strict_t15        = ep->strict_t15;
 	bool		char_timing       = ep->char_timing;
 	bool		broadcast_execute = ep->broadcast_execute;
-	const char*	bind              = NULL;
+	const char*	address              = NULL;
 	const char*	path              = NULL;
 	const char*	id                = NULL;
 #if WITH_TLS
@@ -367,17 +367,17 @@ parse_endpoint(form_ctx_t* ctx, s7_pointer form, config_endpoint_t* ep)
 	if (!form_opt_rs485(ctx, options, &rs485))
 		return false;
 
-	if (!form_opt_string(ctx, options, "bind", &bind))
+	if (!form_opt_string(ctx, options, "address", &address))
 		return false;
 
-	if (bind && strlen(bind) >= ENDPOINT_BIND_MAX)
-		return form_fail(ctx, "endpoint: bind address is too long (max %d characters)", ENDPOINT_BIND_MAX - 1);
+	if (address && strlen(address) >= ENDPOINT_BIND_MAX)
+		return form_fail(ctx, "endpoint: address is too long (max %d characters)", ENDPOINT_BIND_MAX - 1);
 
-	if (bind &&
-	    !os_ip_is_literal(bind) &&
-	    !os_host_name_valid(bind))
-		return form_fail(ctx, "endpoint: bind address '%s' is not an IPv4 or IPv6 address or a host name "
-				 "(letters, digits, '.', '-' and '_')", bind);
+	if (address &&
+	    !os_ip_is_literal(address) &&
+	    !os_host_name_valid(address))
+		return form_fail(ctx, "endpoint: address '%s' is not an IPv4 or IPv6 address or a host name "
+				 "(letters, digits, '.', '-' and '_')", address);
 
 	if (mode_is(mode, MODE_SERIAL) &&
 	    !path)
@@ -390,8 +390,8 @@ parse_endpoint(form_ctx_t* ctx, s7_pointer form, config_endpoint_t* ep)
 	if (path && strlen(path) >= ENDPOINT_PATH_MAX)
 		return form_fail(ctx, "endpoint: path is too long (max %d characters)", ENDPOINT_PATH_MAX - 1);
 
-	if (bind)
-		strcpy(ep->bind_address, bind);
+	if (address)
+		strcpy(ep->address, address);
 	if (path)
 		strcpy(ep->path, path);
 
@@ -532,9 +532,9 @@ check_endpoint_devices(form_ctx_t* ctx, const config_t* config)
 
 /** @brief True for the addresses that listen on every interface. */
 static inline bool
-bind_is_wildcard(const char* bind)
+bind_is_wildcard(const char* address)
 {
-	return strcmp(bind, "0.0.0.0") == 0 || strcmp(bind, "::") == 0;
+	return strcmp(address, "0.0.0.0") == 0 || strcmp(address, "::") == 0;
 }
 
 /** @brief What a listener binds. */
@@ -558,13 +558,13 @@ endpoint_listeners(const config_endpoint_t* ep, struct listener_t* out)
 	u32 n = 0;
 
 	if (mode_is(ep->mode, MODE_TCP))
-		out[n++] = (struct listener_t){ LISTEN_TCP, ep->bind_address, ep->port };
+		out[n++] = (struct listener_t){ LISTEN_TCP, ep->address, ep->port };
 	else if (mode_is(ep->mode, MODE_UDP))
-		out[n++] = (struct listener_t){ LISTEN_UDP, ep->bind_address, ep->port };
+		out[n++] = (struct listener_t){ LISTEN_UDP, ep->address, ep->port };
 	else if (mode_is(ep->mode, MODE_SERIAL))
 		out[n++] = (struct listener_t){ LISTEN_SERIAL, ep->path, 0 };
 	if (ep->http_enabled)
-		out[n++] = (struct listener_t){ LISTEN_TCP, ep->http_bind_address, ep->http_port };
+		out[n++] = (struct listener_t){ LISTEN_TCP, ep->http_address, ep->http_port };
 	return n;
 }
 

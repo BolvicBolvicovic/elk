@@ -28,12 +28,12 @@ main(void)
 	typedef elk_remote_info_t RI;
 
 	SIZE(O);
-	F(O, mode); F(O, bind_address); F(O, port); F(O, path); F(O, fd); F(O, seed);
+	F(O, mode); F(O, address); F(O, port); F(O, path); F(O, fd); F(O, seed);
 	F(O, idle_timeout_ms); F(O, frame_gap_ms); F(O, baud); F(O, strict_t15);
 	F(O, broadcast_execute); F(O, data_bits); F(O, parity); F(O, stop_bits); F(O, tls_enabled);
 	F(O, tls_handshake_timeout_ms); F(O, tls_certificate); F(O, tls_private_key);
 	F(O, tls_ca_certificate); F(O, tls_require_client_certificate); F(O, tls_min_version);
-	F(O, tls_ciphers_1_2); F(O, tls_ciphersuites_1_3); F(O, http_bind_address); F(O, http_port); F(O, http_control); F(O, http_ui); F(O, http_allowed_hosts); F(O, id); F(O, show_registers_ms); F(O, char_timing);
+	F(O, tls_ciphers_1_2); F(O, tls_ciphersuites_1_3); F(O, http_address); F(O, http_port); F(O, http_control); F(O, http_ui); F(O, http_allowed_hosts); F(O, id); F(O, show_registers_ms); F(O, char_timing);
 	SIZE(RS);
 	F(RS, mode); F(RS, rts_active_low); F(RS, rts_delay_before_us); F(RS, rts_delay_after_us);
 	F(RS, set_rts); F(RS, set_rts_user);
@@ -69,7 +69,7 @@ main(void)
 	SIZE(CN);
 	F(CN, connected); F(CN, id); F(CN, mode); F(CN, peer); F(CN, reason);
 	SIZE(CO);
-	F(CO, mode); F(CO, host); F(CO, port); F(CO, path); F(CO, baud); F(CO, data_bits); F(CO, parity);
+	F(CO, mode); F(CO, address); F(CO, port); F(CO, path); F(CO, baud); F(CO, data_bits); F(CO, parity);
 	F(CO, stop_bits); F(CO, tls_enabled); F(CO, timeout_ms); F(CO, retries);
 	SIZE(PF);
 	F(PF, fd); F(PF, events);

@@ -694,13 +694,13 @@ main(int argc, char** argv)
 	if (test)
 	{
 		options.mode = ELK_MODE_TCP;
-		options.bind_address = "127.0.0.1";
+		options.address = "127.0.0.1";
 		options.port = free_port();
 		http_port = 0;
 	}
 	if (http_port)
 	{
-		options.http_bind_address = "127.0.0.1";
+		options.http_address = "127.0.0.1";
 		options.http_port = http_port;
 		options.http_ui = true;
 	}
@@ -716,7 +716,7 @@ main(int argc, char** argv)
 	}
 	g_server = endpoint;
 	printf("serving %zu device(s) on %s:%u%s\n", elk_device_count(ctx),
-	       options.bind_address ? options.bind_address : "127.0.0.1", options.port,
+	       options.address ? options.address : "127.0.0.1", options.port,
 	       http_port ? ", web UI on the HTTP port" : "");
 
 	if (test)

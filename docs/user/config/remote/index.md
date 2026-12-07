@@ -6,7 +6,7 @@ PLC behaves when its master misbehaves: a device that stops answering, answers l
 nonsense (tests, then elk, then the PLC, then its sensors). Type in the box to narrow the list.
 
 ```scheme
-(remote "plc" (mode tcp) (host "192.168.1.20") (port 502) (unit-id 1) (timeout-ms 500))
+(remote "plc" (mode tcp) (address "192.168.1.20") (port 502) (unit-id 1) (timeout-ms 500))
 
 (device (unit-id 1)
   (coil 0 (static #f)
@@ -45,7 +45,7 @@ queue a request and return at once:
   and the next request starts after it. A PLC that is unplugged or silent therefore costs the slave
   side nothing but a growing queue.
 - A host name would be resolved while the servers wait, so network remotes need an IP address as
-  `host`.
+  `address`.
 
 The slave side is unchanged by all this: every [fault](../faults/index.md) of a device still applies
 to the requests of your tests, and none applies to the requests elk makes to the PLC.

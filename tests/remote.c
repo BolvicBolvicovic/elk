@@ -188,13 +188,13 @@ TEST(RemoteConfigIsRead)
 	memset(&c, 0, sizeof(c));
 	/* Declared after the device that uses it: remotes are read first. */
 	ASSERT_EQ(ts_load_config_text(DEVICE("(coil 1 (static #f) (on-write (remote-write \"b\" (holding 1) 2)))")
-			    "(remote \"a\" (mode udp) (host \"10.0.0.7\") (port 502) (unit-id 9) (timeout-ms 250) (retries 2)"
+			    "(remote \"a\" (mode udp) (address \"10.0.0.7\") (port 502) (unit-id 9) (timeout-ms 250) (retries 2)"
 			    " (byte-timeout-ms 40))\n"
 			    "(remote \"b\" (mode rtu-device) (path \"/dev/ttyUSB0\") (baud 19200) (parity even) (stop-bits 2))\n",
 			    &c, e, sizeof(e)));
 	ASSERT_EQ(c.remote_count == 2 && c.remote_base == 0);
 	ASSERT_EQ(strcmp(c.remotes[0].name, "a") == 0 && c.remotes[0].mode == ELK_MODE_UDP);
-	ASSERT_EQ(strcmp(c.remotes[0].host, "10.0.0.7") == 0 && c.remotes[0].port == 502 && c.remotes[0].unit_id == 9);
+	ASSERT_EQ(strcmp(c.remotes[0].address, "10.0.0.7") == 0 && c.remotes[0].port == 502 && c.remotes[0].unit_id == 9);
 	ASSERT_EQ(c.remotes[0].timeout_ms == 250 && c.remotes[0].retries == 2 && c.remotes[0].byte_timeout_ms == 40);
 	ASSERT_EQ(c.remotes[1].mode == ELK_MODE_RTU_DEVICE && strcmp(c.remotes[1].path, "/dev/ttyUSB0") == 0);
 	ASSERT_EQ(c.remotes[1].baud == 19200 && c.remotes[1].parity == PARITY_EVEN && c.remotes[1].stop_bits == 2);
@@ -239,7 +239,7 @@ TEST(RemoteConfigErrors)
 	EXPECT_ERROR("(remote \"plc\")\n" DEVICE(""), "a port is required");
 	EXPECT_ERROR("(remote \"plc\" (port 1) (mode ftp))\n" DEVICE(""), "expected one of");
 	EXPECT_ERROR("(remote \"plc\" (port 1) (bogus 1))\n" DEVICE(""), "bogus");
-	EXPECT_ERROR("(remote \"plc\" (port 1) (host \"plc.example\"))\n" DEVICE(""), "must be an IP address");
+	EXPECT_ERROR("(remote \"plc\" (port 1) (address \"plc.example\"))\n" DEVICE(""), "must be an IP address");
 	EXPECT_ERROR("(remote \"plc\" (port 1) (path \"/dev/x\"))\n" DEVICE(""), "path is not valid in tcp mode");
 	EXPECT_ERROR("(remote \"plc\" (mode rtu-device))\n" DEVICE(""), "needs (path");
 	EXPECT_ERROR("(remote \"plc\" (mode rtu-device) (path \"/dev/x\") (port 1))\n" DEVICE(""), "port is not valid in rtu-device mode");
@@ -318,7 +318,7 @@ static void
 config_text(char* out, size_t cap, u16 plc_port, u16 main_port, const char* options)
 {
 	snprintf(out, cap,
-		 "(remote \"plc\" (host \"127.0.0.1\") (port %u) (unit-id 1) %s)\n"
+		 "(remote \"plc\" (address \"127.0.0.1\") (port %u) (unit-id 1) %s)\n"
 		 "(endpoint (mode tcp) (port %u))\n"
 		 "(device (unit-id 1)\n"
 		 "  (coil 0 (static #f)\n"
@@ -677,7 +677,7 @@ TEST(GatewayDeviceFromAConfigForwardsToTheRemote)
 	DEFER(svc_stop, &gw);
 	port = ts_free_port();
 	snprintf(text, sizeof(text),
-		 "(remote \"plc\" (host \"127.0.0.1\") (port %u) (timeout-ms 1000))\n"
+		 "(remote \"plc\" (address \"127.0.0.1\") (port %u) (timeout-ms 1000))\n"
 		 "(endpoint (mode tcp) (port %u))\n"
 		 "(device (unit-id 5) (name \"front\") (gateway \"plc\" (unit-id 1)))\n",
 		 plc.port, port);

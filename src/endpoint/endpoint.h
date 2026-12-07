@@ -56,7 +56,7 @@ struct endpoint_options_t
 {
 	const char*	id;			/**< names the endpoint in logs and device assignments; NULL = none */
 	elk_mode_t	mode;			/**< any mode; the *_FD ones serve a host fd and a config cannot select them */
-	const char*	bind_address;		/**< TCP-family and UDP modes */
+	const char*	address;		/**< TCP-family and UDP modes */
 	u16		port;			/**< TCP-family and UDP modes */
 	const char*	path;			/**< *_DEVICE modes */
 	int		fd;			/**< *_FD modes: borrowed, never closed */
@@ -74,7 +74,7 @@ struct endpoint_options_t
 	bool		tls_enabled;		/**< ELK_MODE_TCP only */
 	u32		tls_handshake_timeout_ms;
 	net_tls_config_t tls;
-	const char*	http_bind_address;	/**< HTTP health/metrics endpoint; NULL = off */
+	const char*	http_address;	/**< HTTP health/metrics endpoint; NULL = off */
 	u16		http_port;
 	bool		http_control;		/**< serve the runtime control API under /api/ */
 	bool		http_ui;		/**< serve the web page on `/`; implies http_control */

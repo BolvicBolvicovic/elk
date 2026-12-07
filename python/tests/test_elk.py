@@ -693,7 +693,7 @@ class EndpointTest(unittest.TestCase):
             ctx.add_device(1).add_point("holding", 0, "u16", 5)
             for mode in ("tcp", "rtu-tcp", "ascii-tcp", "udp", "rtu-udp", "ascii-udp"):
                 with self.subTest(mode=mode):
-                    with ctx.serve(mode=mode, port=0, http_bind_address="127.0.0.1", http_port=0).start() as endpoint:
+                    with ctx.serve(mode=mode, port=0, http_address="127.0.0.1", http_port=0).start() as endpoint:
                         self.assertGreater(endpoint.port, 0)
                         self.assertGreater(endpoint.http_port, 0)
                         self.assertNotEqual(endpoint.port, endpoint.http_port)
@@ -851,7 +851,7 @@ class ActionParamTest(unittest.TestCase):
 
     def test_http_actions(self):
         import urllib.request
-        with elk.serve(config_text=self.CONFIG, port=0, http_bind_address="127.0.0.1",
+        with elk.serve(config_text=self.CONFIG, port=0, http_address="127.0.0.1",
                           http_port=0, http_control=True) as srv:
             base = f"http://127.0.0.1:{srv.endpoint.http_port}/api/devices/1/actions"
             req = urllib.request.Request(base + "/holding/0/read", method="PUT",
@@ -868,7 +868,7 @@ class ActionParamTest(unittest.TestCase):
 class ControlApiTest(unittest.TestCase):
     def test_http_control(self):
         import urllib.request
-        with elk.serve(config_text=DEVICES, port=0, http_bind_address="127.0.0.1",
+        with elk.serve(config_text=DEVICES, port=0, http_address="127.0.0.1",
                           http_port=0, http_control=True) as srv:
             base = f"http://127.0.0.1:{srv.endpoint.http_port}/api/devices"
             with urllib.request.urlopen(base, timeout=5) as r:
@@ -883,7 +883,7 @@ class ControlApiTest(unittest.TestCase):
     def test_http_ui(self):
         import urllib.error
         import urllib.request
-        with elk.serve(config_text=DEVICES, port=0, http_bind_address="127.0.0.1",
+        with elk.serve(config_text=DEVICES, port=0, http_address="127.0.0.1",
                           http_port=0, http_ui=True,
                           http_allowed_hosts=["sim.lab", "elk"]) as srv:
             base = f"http://127.0.0.1:{srv.endpoint.http_port}"
@@ -904,7 +904,7 @@ class ControlApiTest(unittest.TestCase):
                         urllib.request.urlopen(req, timeout=5)
                     self.assertEqual(cm.exception.code, 403)
         with self.assertRaisesRegex(ElkError, "allowed hosts"):
-            with elk.serve(config_text=DEVICES, port=0, http_bind_address="127.0.0.1",
+            with elk.serve(config_text=DEVICES, port=0, http_address="127.0.0.1",
                               http_port=0, http_allowed_hosts="a b"):
                 pass
 

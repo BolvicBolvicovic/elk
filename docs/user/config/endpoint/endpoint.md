@@ -5,12 +5,12 @@ Selects the transport and the listen, serial, timing, TLS and HTTP options of on
 ## Syntax
 
 ```scheme
-(endpoint (mode NAME) [(port N)] [(bind "ADDR")] [(seed N)] ...)
+(endpoint (mode NAME) [(port N)] [(address "ADDR")] [(seed N)] ...)
 ```
 
 ## Default
 
-If the form is omitted: `(endpoint (mode tcp) (port 1502) (bind "127.0.0.1"))`.
+If the form is omitted: `(endpoint (mode tcp) (port 1502) (address "127.0.0.1"))`.
 
 ## Valid in
 
@@ -32,7 +32,7 @@ example `(stop-bits 1)` in `tcp` mode). With several endpoints the devices choos
 ## Examples
 
 ```scheme
-(endpoint (mode tcp) (port 1502) (bind "127.0.0.1") (seed 1))
+(endpoint (mode tcp) (port 1502) (address "127.0.0.1") (seed 1))
 (device (unit-id 1) (holding 0 (static 1)))
 ```
 
@@ -40,6 +40,6 @@ example `(stop-bits 1)` in `tcp` mode). With several endpoints the devices choos
 
 - [mode](mode.md)
 - [port](port.md)
-- [bind](bind.md)
+- [address](address.md)
 - [id](id.md)
 - [fault](fault.md)

@@ -32,7 +32,7 @@ enum
  */
 struct tcp_server_options_t
 {
-	const char*	bind_address;
+	const char*	address;
 	u16		port;
 	u32		seed;
 	u32		idle_timeout_ms;	/**< close idle connections after N ms; 0 = disabled */

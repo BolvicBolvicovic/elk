@@ -10,17 +10,17 @@ Give each endpoint an `id` in its options and assign devices with @ref elk_devic
 
 ## Options
 
-An endpoint is described by a @ref elk_endpoint_options_t "elk_endpoint_options_t". Start from @ref elk_endpoint_options_defaults "elk_endpoint_options_defaults()", which matches the config defaults (TCP on `127.0.0.1:1502`, 8N1, no TLS), and change what you need. When the tutorial program runs with `--self-test` it needs a private loopback TCP port, so it sets the mode, the bind address and a free port (`free_port()` is the program's own helper: it binds port 0 and reads back the port the OS chose):
+An endpoint is described by a @ref elk_endpoint_options_t "elk_endpoint_options_t". Start from @ref elk_endpoint_options_defaults "elk_endpoint_options_defaults()", which matches the config defaults (TCP on `127.0.0.1:1502`, 8N1, no TLS), and change what you need. When the tutorial program runs with `--self-test` it needs a private loopback TCP port, so it sets the mode, the address and a free port (`free_port()` is the program's own helper: it binds port 0 and reads back the port the OS chose):
 
 ```c
 elk_endpoint_options_t options = elk_endpoint_options_defaults();
 ...
 options.mode = ELK_MODE_TCP;
-options.bind_address = "127.0.0.1";
+options.address = "127.0.0.1";
 options.port = free_port();
 ```
 
-Every transport of the `elk` binary is a `elk_mode_t`: Modbus TCP (optionally TLS), RTU, ASCII, RTU-over-TCP, ASCII-over-TCP, and the UDP modes, plus PTY, serial-device and file-descriptor variants of RTU and ASCII. Clients and remotes use the same enum (the network modes, plus `ELK_MODE_RTU_DEVICE` / `ELK_MODE_ASCII_DEVICE` for a serial line), and @ref elk_mode_name "elk_mode_name()" gives the name a config uses for it, such as `rtu-tcp`. The serial device modes also read `rs485` (a @ref elk_rs485_options_t "elk_rs485_options_t": `mode`, `rts_active_low`, `rts_delay_before_us`, `rts_delay_after_us`, `set_rts`, `set_rts_user`; RS-485 direction control by the driver or by elk, see [RS-485](../transports/transport-rtu.md#rs-485) and [below](#rs-485-from-code)): `elk_endpoint_check()` refuses `rs485.mode` in any other mode with `ELK_ERR_INVALID`, and a driver without RS-485 support makes `elk_endpoint_create()` fail with `ELK_ERR_SERIAL`. Which fields a mode reads is listed on @ref elk_endpoint_options_t "the options struct"; fields a mode does not use are ignored. Strings you pass are copied. Set `port` (or `http_port`) to 0 to let the OS pick a free port: @ref elk_endpoint_options "elk_endpoint_options()" of the created endpoint then reports the port it got (the same in every TCP-family and UDP mode, with or without TLS), and a restart fault reopens the endpoint on that port. A config still requires 1 to 65535. TCP-family and UDP listeners bind to loopback unless you set `bind_address` to `0.0.0.0` on purpose. `bind_address` (and `http_bind_address`) is an IP address or a host name: a name is resolved with `getaddrinfo` when the endpoint is created or checked (`elk_endpoint_check`), IPv4 addresses first, and the first address that binds is used; a name that does not resolve fails with `ELK_ERR_INVALID` (`bind address 'NAME' is not an IP address and does not resolve to one`). Resolution blocks the calling thread for as long as the system resolver takes.
+Every transport of the `elk` binary is a `elk_mode_t`: Modbus TCP (optionally TLS), RTU, ASCII, RTU-over-TCP, ASCII-over-TCP, and the UDP modes, plus PTY, serial-device and file-descriptor variants of RTU and ASCII. Clients and remotes use the same enum (the network modes, plus `ELK_MODE_RTU_DEVICE` / `ELK_MODE_ASCII_DEVICE` for a serial line), and @ref elk_mode_name "elk_mode_name()" gives the name a config uses for it, such as `rtu-tcp`. The serial device modes also read `rs485` (a @ref elk_rs485_options_t "elk_rs485_options_t": `mode`, `rts_active_low`, `rts_delay_before_us`, `rts_delay_after_us`, `set_rts`, `set_rts_user`; RS-485 direction control by the driver or by elk, see [RS-485](../transports/transport-rtu.md#rs-485) and [below](#rs-485-from-code)): `elk_endpoint_check()` refuses `rs485.mode` in any other mode with `ELK_ERR_INVALID`, and a driver without RS-485 support makes `elk_endpoint_create()` fail with `ELK_ERR_SERIAL`. Which fields a mode reads is listed on @ref elk_endpoint_options_t "the options struct"; fields a mode does not use are ignored. Strings you pass are copied. Set `port` (or `http_port`) to 0 to let the OS pick a free port: @ref elk_endpoint_options "elk_endpoint_options()" of the created endpoint then reports the port it got (the same in every TCP-family and UDP mode, with or without TLS), and a restart fault reopens the endpoint on that port. A config still requires 1 to 65535. TCP-family and UDP listeners bind to loopback unless you set `address` to `0.0.0.0` on purpose. `address` (and `http_address`) is an IP address or a host name: a name is resolved with `getaddrinfo` when the endpoint is created or checked (`elk_endpoint_check`), IPv4 addresses first, and the first address that binds is used; a name that does not resolve fails with `ELK_ERR_INVALID` (`address 'NAME' is not an IP address and does not resolve to one`). Resolution blocks the calling thread for as long as the system resolver takes.
 
 The `*_FD` modes take a byte-stream file descriptor you own (a socketpair or a PTY master), which makes a test harness possible without any network: one end is the simulator, the other the client under test. The library never closes it.
 
@@ -133,12 +133,12 @@ In a real program a probe thread or an external `elk --health` does the same. It
 The options also carry the observability endpoint. With `--http PORT` the tutorial program sets three fields before creating the endpoint (`http_port` is the number from the command line):
 
 ```c
-options.http_bind_address = "127.0.0.1";
+options.http_address = "127.0.0.1";
 options.http_port = http_port;
 options.http_ui = true;
 ```
 
-`http_bind_address` (NULL = off) serves `/healthz`, `/readyz` and `/metrics`; `http_control` adds the unauthenticated `/api/` [runtime control API](../observability/api/control-api.md); `http_ui` serves the [web UI](../observability/web-ui.md) on `/` and implies the control API. `http_allowed_hosts` lists extra Host names those two accept. The endpoint is part of the same step loop; keep it on loopback, since the control API has no authentication.
+`http_address` (NULL = off) serves `/healthz`, `/readyz` and `/metrics`; `http_control` adds the unauthenticated `/api/` [runtime control API](../observability/api/control-api.md); `http_ui` serves the [web UI](../observability/web-ui.md) on `/` and implies the control API. `http_allowed_hosts` lists extra Host names those two accept. The endpoint is part of the same step loop; keep it on loopback, since the control API has no authentication.
 
 ## Showing the register values
 

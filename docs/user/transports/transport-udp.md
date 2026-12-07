@@ -10,12 +10,12 @@ Modbus TCP's MBAP ADU over UDP: one complete ADU (7-byte header plus PDU) per da
 
 ## Default
 
-`port 1502`, `bind "127.0.0.1"`
+`port 1502`, `address "127.0.0.1"`
 
 ## Valid in
 
 - `port`
-- `bind`
+- `address`
 - `seed`
 
 ## Behaviour

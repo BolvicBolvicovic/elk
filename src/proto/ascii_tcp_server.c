@@ -362,10 +362,10 @@ ascii_tcp_server_init(ascii_tcp_server_t* server, const ascii_tcp_server_options
 			options->obs);
 	rng_seed(&server->rng, options->seed);
 
-	if (net_stream_listen(&server->stream, options->bind_address, options->port) < 0)
+	if (net_stream_listen(&server->stream, options->address, options->port) < 0)
 		return ELK_ERR_LISTEN;
 	LOG_INFO("ASCII-over-TCP listening on %s:%u (%u device%s). Ctrl-C to stop.",
-		 options->bind_address, options->port, options->device_count,
+		 options->address, options->port, options->device_count,
 		 options->device_count == 1 ? "" : "s");
 	return ELK_OK;
 }

@@ -134,14 +134,14 @@ TEST(ConfigLoadsServerAndDevice)
 
 	ASSERT_SUCCESS(ts_load_config_text(
 		"; a comment\n"
-		"(endpoint (mode tcp) (port 1600) (bind \"127.0.0.1\") (seed 5))\n"
+		"(endpoint (mode tcp) (port 1600) (address \"127.0.0.1\") (seed 5))\n"
 		"(device (name \"Test\") (unit-id 4)\n"
 		"  (holding 0 (static 42))\n"
 		"  (input 0 (type float32) (static 1.0))\n"
 		"  (coil 3 (static on)))\n", &config, err, sizeof(err)));
 
 	ASSERT_EQ(config.endpoints[0].port == 1600 && config.endpoints[0].seed == 5);
-	ASSERT_EQ(config.endpoints[0].bind_address, "127.0.0.1");
+	ASSERT_EQ(config.endpoints[0].address, "127.0.0.1");
 	ASSERT_EQ(config.device_count, 1);
 	ASSERT_EQ(config.devices[0]->unit_id == 4 && strcmp(config.devices[0]->name, "Test") == 0);
 	ASSERT_SUCCESS(device_read(config.devices[0], SPACE_HOLDING, 0, 1, out));
@@ -1106,34 +1106,34 @@ TEST(ConfigServerBind)
 {
 	static const struct {
 		const char*	text;
-		const char*	bind;
+		const char*	address;
 	} loads[] = {
-		{ "(endpoint (mode tcp) (bind \"127.0.0.1\"))" DEV, "127.0.0.1" },
+		{ "(endpoint (mode tcp) (address \"127.0.0.1\"))" DEV, "127.0.0.1" },
 		{ "(endpoint (mode tcp))" DEV, "127.0.0.1" },
-		{ "(endpoint (mode tcp) (bind \"0.0.0.0\"))" DEV, "0.0.0.0" },
-		{ "(endpoint (mode tcp) (bind \"::1\"))" DEV, "::1" },
-		{ "(endpoint (mode rtu-tcp) (bind \"::\"))" DEV, "::" },
+		{ "(endpoint (mode tcp) (address \"0.0.0.0\"))" DEV, "0.0.0.0" },
+		{ "(endpoint (mode tcp) (address \"::1\"))" DEV, "::1" },
+		{ "(endpoint (mode rtu-tcp) (address \"::\"))" DEV, "::" },
 		/* A host name is kept as written; it is resolved when the server is created or checked. */
-		{ "(endpoint (mode tcp) (bind \"localhost\"))" DEV, "localhost" },
-		{ "(endpoint (mode udp) (bind \"sim-1.lab_x\"))" DEV, "sim-1.lab_x" },
+		{ "(endpoint (mode tcp) (address \"localhost\"))" DEV, "localhost" },
+		{ "(endpoint (mode udp) (address \"sim-1.lab_x\"))" DEV, "sim-1.lab_x" },
 	};
 	char	text[320];
-	char	bind[ENDPOINT_BIND_MAX + 8];
+	char	address[ENDPOINT_BIND_MAX + 8];
 
 	for (u32 i = 0; i < ARRAY_COUNT(loads); i++)
 	{
 		config_t	config = load_ok(loads[i].text);
 
-		if (strcmp(config.endpoints[0].bind_address, loads[i].bind) != 0)
-			fprintf(stderr, "wrong bind for: %s\n", loads[i].text);
-		ASSERT_EQ(config.endpoints[0].bind_address, loads[i].bind);
+		if (strcmp(config.endpoints[0].address, loads[i].address) != 0)
+			fprintf(stderr, "wrong address for: %s\n", loads[i].text);
+		ASSERT_EQ(config.endpoints[0].address, loads[i].address);
 	}
-	EXPECT_ERROR("(endpoint (mode tcp) (bind \"bad host!\"))" DEV, "or a host name");
-	EXPECT_ERROR("(endpoint (mode tcp) (bind \"\"))" DEV, "or a host name");
+	EXPECT_ERROR("(endpoint (mode tcp) (address \"bad host!\"))" DEV, "or a host name");
+	EXPECT_ERROR("(endpoint (mode tcp) (address \"\"))" DEV, "or a host name");
 
-	memset(bind, 'a', ENDPOINT_BIND_MAX);
-	bind[ENDPOINT_BIND_MAX] = '\0';
-	snprintf(text, sizeof(text), "(endpoint (mode tcp) (bind \"%s\"))" DEV, bind);
+	memset(address, 'a', ENDPOINT_BIND_MAX);
+	address[ENDPOINT_BIND_MAX] = '\0';
+	snprintf(text, sizeof(text), "(endpoint (mode tcp) (address \"%s\"))" DEV, address);
 	EXPECT_ERROR(text, "too long");
 }
 
@@ -1534,11 +1534,11 @@ TEST(ConfigServerOptionsRejectedPerMode)
 
 TEST(ConfigRtuTcpAcceptsListenAndTimingOptions)
 {
-	config_t	config = load_ok("(endpoint (mode rtu-tcp) (port 1503) (bind \"127.0.0.1\") (seed 4)"
+	config_t	config = load_ok("(endpoint (mode rtu-tcp) (port 1503) (address \"127.0.0.1\") (seed 4)"
 		     " (idle-timeout-ms 500) (baud 9600) (frame-gap-ms 20) (broadcast-execute on))"
 		     " (device (unit-id 1) (holding 0))");
 	ASSERT_EQ(config.endpoints[0].port, 1503);
-	ASSERT_EQ(config.endpoints[0].bind_address, "127.0.0.1");
+	ASSERT_EQ(config.endpoints[0].address, "127.0.0.1");
 	ASSERT_EQ(config.endpoints[0].seed, 4);
 	ASSERT_EQ(config.endpoints[0].idle_timeout_ms, 500);
 	ASSERT_EQ(config.endpoints[0].baud, 9600);
@@ -1551,7 +1551,7 @@ TEST(ConfigSerialModesRejectTcpListenOptions)
 	char		text[256];
 	char		fragment[80];
 	static const char* const options[] = {
-		"(port 1502)", "(bind \"127.0.0.1\")", "(idle-timeout-ms 100)"
+		"(port 1502)", "(address \"127.0.0.1\")", "(idle-timeout-ms 100)"
 	};
 
 	for (u32 i = 1; i < ARRAY_COUNT(SERVER_MODES); i++)
@@ -1591,12 +1591,12 @@ TEST(ConfigAsciiTcpAcceptsListenOptions)
 	config_t	config = load_ok("(endpoint (mode ascii-tcp))" DEV);
 	ASSERT_EQ(config.endpoints[0].mode, ELK_MODE_ASCII_TCP);
 	ASSERT_EQ(config.endpoints[0].port, ENDPOINT_DEFAULT_PORT);
-	ASSERT_EQ(config.endpoints[0].bind_address, "127.0.0.1");
+	ASSERT_EQ(config.endpoints[0].address, "127.0.0.1");
 
-	config = load_ok("(endpoint (mode ascii-tcp) (port 1503) (bind \"::1\") (seed 4) (idle-timeout-ms 500))"
+	config = load_ok("(endpoint (mode ascii-tcp) (port 1503) (address \"::1\") (seed 4) (idle-timeout-ms 500))"
 		     " (device (unit-id 1) (holding 0))");
 	ASSERT_EQ(config.endpoints[0].port, 1503);
-	ASSERT_EQ(config.endpoints[0].bind_address, "::1");
+	ASSERT_EQ(config.endpoints[0].address, "::1");
 	ASSERT_EQ(config.endpoints[0].seed, 4);
 	ASSERT_EQ(config.endpoints[0].idle_timeout_ms, 500);
 }
@@ -2376,7 +2376,7 @@ TEST(ConfigDatagramModes)
 		{ "(endpoint (mode @) (data-bits 8))" DEV, "is not valid in @ mode" },
 		{ "(endpoint (mode @) (tls))" DEV, WITH_TLS ? "is not valid in @ mode" : "built without TLS support" },
 		{ "(endpoint (mode @) (path \"/dev/ttyS0\"))" DEV, "(path ...) is only valid" },
-		{ "(endpoint (mode @) (bind \"bad host!\"))" DEV, "or a host name" },
+		{ "(endpoint (mode @) (address \"bad host!\"))" DEV, "or a host name" },
 		{ "(endpoint (mode @)) (device (unit-id 1) (fault (kind disconnect)) (holding 0))",
 		  "(fault (kind disconnect)) is not valid in @ mode" },
 		{ "(endpoint (mode @)) (device (unit-id 1) (holding 0)"
@@ -2414,16 +2414,16 @@ TEST(ConfigDatagramModes)
 		config = load_ok(text);
 		ASSERT_EQ(config.endpoints[0].mode, modes[m].mode);
 		ASSERT_EQ(config.endpoints[0].port, 1502);
-		ASSERT_EQ(config.endpoints[0].bind_address, "127.0.0.1");
+		ASSERT_EQ(config.endpoints[0].address, "127.0.0.1");
 		ASSERT_EQ(config.endpoints[0].broadcast_execute, false);
 
 		snprintf(text, sizeof(text),
-			 "(endpoint (mode %s) (port 1503) (bind \"::1\") (seed 9)%s)"
+			 "(endpoint (mode %s) (port 1503) (address \"::1\") (seed 9)%s)"
 			 " (device (unit-id %u) (holding 0)) (device (unit-id %u) (holding 0))",
 			 modes[m].name, modes[m].extra_option, modes[m].first_unit, modes[m].last_unit);
 		config = load_ok(text);
 		ASSERT_EQ(config.endpoints[0].mode == modes[m].mode && config.endpoints[0].port == 1503 && config.endpoints[0].seed == 9);
-		ASSERT_EQ(config.endpoints[0].bind_address, "::1");
+		ASSERT_EQ(config.endpoints[0].address, "::1");
 		ASSERT_EQ(config.device_count, 2);
 		ASSERT_EQ(config.endpoints[0].broadcast_execute, (modes[m].extra_option[0] != '\0'));
 
@@ -2443,15 +2443,15 @@ TEST(ConfigHttpEndpointDefaultsAndAllModes)
 	ASSERT_EQ(!config.endpoints[0].http_enabled);
 	config = load_ok("(endpoint (http))" DEV);
 	ASSERT_EQ(config.endpoints[0].http_enabled && config.endpoints[0].http_port == 9102);
-	ASSERT_EQ(config.endpoints[0].http_bind_address, "127.0.0.1");
+	ASSERT_EQ(config.endpoints[0].http_address, "127.0.0.1");
 	ASSERT_EQ(!config.endpoints[0].http_control);
 	config = load_ok("(endpoint (http (control on)))" DEV);
 	ASSERT_EQ(config.endpoints[0].http_enabled && config.endpoints[0].http_control);
 	config = load_ok("(endpoint (http (control off)))" DEV);
 	ASSERT_EQ(config.endpoints[0].http_enabled && !config.endpoints[0].http_control);
-	config = load_ok("(endpoint (mode rtu-pty) (http (port 9200) (bind \"::\")))"
+	config = load_ok("(endpoint (mode rtu-pty) (http (port 9200) (address \"::\")))"
 		     " (device (unit-id 1) (holding 0))");
-	ASSERT_EQ(config.endpoints[0].http_enabled && config.endpoints[0].http_port == 9200 && strcmp(config.endpoints[0].http_bind_address, "::") == 0);
+	ASSERT_EQ(config.endpoints[0].http_enabled && config.endpoints[0].http_port == 9200 && strcmp(config.endpoints[0].http_address, "::") == 0);
 	/* Different protocols may share a number. */
 	config = load_ok("(endpoint (mode udp) (port 9102) (http))" DEV);
 }
@@ -2460,8 +2460,8 @@ TEST(ConfigHttpEndpointRejectsBadValues)
 {
 	static const struct cfg_case cases[] = {
 		{ "(endpoint (http (port 0)))" DEV, "port" },
-		{ "(endpoint (http (bind \"bad host!\")))" DEV,
-		  "http: bind address 'bad host!' is not an IPv4 or IPv6 address or a host name" },
+		{ "(endpoint (http (address \"bad host!\")))" DEV,
+		  "http: address 'bad host!' is not an IPv4 or IPv6 address or a host name" },
 		{ "(endpoint (http (control maybe)))" DEV, "control" },
 		{ "(endpoint (http (control 2)))" DEV, "control" },
 		{ "(endpoint (http (path \"/x\")))" DEV, "path" },
@@ -2469,6 +2469,16 @@ TEST(ConfigHttpEndpointRejectsBadValues)
 		  "http: port 1502 is already the Modbus endpoint port" },
 		{ "(endpoint (mode rtu-tcp) (port 9102) (http))" DEV,
 		  "http: port 9102 is already the Modbus endpoint port" },
+	};
+	run_cases(cases, ARRAY_COUNT(cases));
+}
+
+TEST(ConfigRenamedAddressKeysNameTheReplacement)
+{
+	static const struct cfg_case cases[] = {
+		{ "(endpoint (mode tcp) (bind \"127.0.0.1\"))" DEV, "endpoint: bind was renamed; use (address \"...\")" },
+		{ "(endpoint (http (bind \"127.0.0.1\")))" DEV, "http: bind was renamed; use (address \"...\")" },
+		{ "(remote \"plc\" (host \"127.0.0.1\") (port 502))" DEV, "remote: host was renamed; use (address \"...\")" },
 	};
 	run_cases(cases, ARRAY_COUNT(cases));
 }
@@ -2987,11 +2997,11 @@ TEST(ConfigSeveralServersTable)
 		  S("a", "(port 1601)") S("b", "(mode udp) (port 1601)") D(1, "(endpoints \"a\")") D(2, "(endpoints \"b\")"),
 		  NULL },
 		{ "same port, different loopback addresses",
-		  S("a", "(port 1601) (bind \"127.0.0.1\")") S("b", "(port 1601) (bind \"127.0.0.2\")")
+		  S("a", "(port 1601) (address \"127.0.0.1\")") S("b", "(port 1601) (address \"127.0.0.2\")")
 		  D(1, "(endpoints \"a\")") D(2, "(endpoints \"b\")"),
 		  NULL },
 		{ "same port, wildcard and an address",
-		  S("a", "(port 1601) (bind \"0.0.0.0\")") S("b", "(port 1601) (bind \"127.0.0.2\")")
+		  S("a", "(port 1601) (address \"0.0.0.0\")") S("b", "(port 1601) (address \"127.0.0.2\")")
 		  D(1, "(endpoints \"a\")") D(2, "(endpoints \"b\")"),
 		  "both listen on TCP port 1601" },
 		{ "same udp port",

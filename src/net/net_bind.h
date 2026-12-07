@@ -35,14 +35,14 @@ void	net_bind_remember(net_bind_t* bind, const char* host, u16 port);
  *
  * `out` holds NET_BIND_ADDR_MAX entries. Returns how many (0 after a WARN when the name does not resolve).
  */
-u32	net_bind_addrs(const char* bind_address, u16 port, bool datagram, os_addr_t* out);
+u32	net_bind_addrs(const char* address, u16 port, bool datagram, os_addr_t* out);
 
 /**
- * @brief Opens, binds, and listens on a nonblocking TCP socket. bind_address is an IP literal
+ * @brief Opens, binds, and listens on a nonblocking TCP socket. address is an IP literal
  *        or a host name (the first address that binds wins, see net_bind_addrs()).
  *
  * IPv6 sockets set IPV6_V6ONLY. Returns the socket or OS_SOCKET_INVALID.
  */
-os_socket_t	net_tcp_listen(const char* bind_address, u16 port, int backlog);
+os_socket_t	net_tcp_listen(const char* address, u16 port, int backlog);
 
 #endif

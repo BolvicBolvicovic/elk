@@ -77,7 +77,7 @@ void	net_stream_set_tls(net_stream_t* stream, net_tls_ctx_t* ctx, u32 handshake_
  *        reopens the listener at the same address once the link's down time has passed, and
  *        retries every NET_STREAM_REOPEN_RETRY_MS while that fails.
  */
-int	net_stream_listen(net_stream_t* stream, const char* bind_address, u16 port);
+int	net_stream_listen(net_stream_t* stream, const char* address, u16 port);
 
 /** @brief True while the listener is open. */
 bool	net_stream_listening(const net_stream_t* stream);

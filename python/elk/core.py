@@ -881,7 +881,7 @@ class EndpointOptions:
     holding an enum accepts the member, its name or its int. See the configuration reference for the
     meaning of each in a config file.
     @param mode Transport: a Mode or its name (`"tcp"`, `"rtu-tcp"`, `"ascii-tcp"`, `"udp"`, `"rtu-udp"`, `"ascii-udp"`, the PTY, device and fd modes).
-    @param bind_address TCP-family and UDP modes: address to bind; `"0.0.0.0"` opts in to remote access.
+    @param address TCP-family and UDP modes: address to listen on; `"0.0.0.0"` opts in to remote access.
     @param port TCP-family and UDP modes; 0 asks serve() for a free loopback port; 802 by convention with TLS.
     @param path `*_DEVICE` modes: the serial device.
     @param fd `*_FD` modes: an open byte-stream fd you own; the library never closes it.
@@ -903,18 +903,18 @@ class EndpointOptions:
     @param tls_min_version A TlsVersion or its name (`"1.2"`, `"1.3"`).
     @param tls_ciphers_1_2 TLS 1.2 cipher list; None is the OpenSSL default.
     @param tls_ciphersuites_1_3 TLS 1.3 cipher suites; None is the OpenSSL default.
-    @param http_bind_address Address of the HTTP endpoint (`/healthz`, `/readyz`, `/metrics`); None turns it off.
-    @param http_port Port of that endpoint; used when `http_bind_address` is set.
+    @param http_address Address of the HTTP endpoint (`/healthz`, `/readyz`, `/metrics`); None turns it off.
+    @param http_port Port of that endpoint; used when `http_address` is set.
     @param http_control Serve the runtime control API under `/api/` (needs the endpoint; no authentication, keep it on loopback).
     @param http_ui Serve the web UI on `/` (needs the endpoint; implies `http_control`).
-    @param http_allowed_hosts Extra Host names `/api/` and the UI accept (loopback and the bind address always pass): a comma-separated string or a list of at most 8 names.
+    @param http_allowed_hosts Extra Host names `/api/` and the UI accept (loopback and the endpoint address always pass): a comma-separated string or a list of at most 8 names.
     @param id Names the endpoint (at most 31 bytes, unique in the context); it serves the devices that list it with `Device.add_endpoint`, an endpoint without one the devices that list none.
     @param show_registers_ms Show the point values of the context every this many milliseconds (10 to 60000; 0 is off): a live table when stdout is a terminal, text lines otherwise. Written by `elk_step()`, so it needs a stepping `Endpoint`.
     @param char_timing RTU byte streams: date every character so t1.5 and t3.5 are measured between characters, and send replies at the line rate when the handle is not a real serial port; needs `baud` (a device may take it from the tty); supersedes `strict_t15`.
     @param rs485 `*_DEVICE` modes only: RS-485 direction control, an Rs485Options; other modes reject anything but mode off.
     """
     mode: Union[str, int, Mode] = Mode.TCP
-    bind_address: Optional[str] = "127.0.0.1"
+    address: Optional[str] = "127.0.0.1"
     port: int = 1502
     path: Optional[str] = None
     fd: int = -1
@@ -936,7 +936,7 @@ class EndpointOptions:
     tls_min_version: Union[str, int, TlsVersion] = TlsVersion.V1_2
     tls_ciphers_1_2: Optional[str] = None
     tls_ciphersuites_1_3: Optional[str] = None
-    http_bind_address: Optional[str] = None
+    http_address: Optional[str] = None
     http_port: int = 9102
     http_control: bool = False
     http_ui: bool = False
@@ -969,9 +969,9 @@ class EndpointOptions:
                     raise ElkError(f"http_allowed_hosts must be a string, a list of strings or None, got {value!r}")
                 value = _text(value)
                 keep.append(value)
-            elif f.name in ("bind_address", "path", "tls_certificate", "tls_private_key",
+            elif f.name in ("address", "path", "tls_certificate", "tls_private_key",
                             "tls_ca_certificate", "tls_ciphers_1_2", "tls_ciphersuites_1_3",
-                            "http_bind_address", "id"):
+                            "http_address", "id"):
                 if value is not None and not isinstance(value, (str, os.PathLike)):
                     raise ElkError(f"{f.name} must be a string or None, got {value!r}")
                 value = _text(None if value is None else os.fspath(value))
@@ -2146,7 +2146,7 @@ class Endpoint:
     def http_port(self) -> int:
         """@brief The port of the HTTP endpoint; created with `http_port=0` it is the one the OS picked.
 
-        Meaningful when the options had an `http_bind_address`.
+        Meaningful when the options had an `http_address`.
         """
         return self._bound_options().http_port
 
@@ -2544,7 +2544,7 @@ class Context:
             self._check_open()
             return lib.elk_device_count(self._h)
 
-    def add_remote(self, name: str, mode: Union[str, int, Mode] = "tcp", host: str = "127.0.0.1",
+    def add_remote(self, name: str, mode: Union[str, int, Mode] = "tcp", address: str = "127.0.0.1",
                    port: Optional[int] = None, unit: int = 1, timeout_ms: int = 1000, retries: int = 0,
                    path: Optional[str] = None, baud: int = 0, data_bits: int = 8,
                    parity: Union[str, int, Parity] = Parity.NONE, stop_bits: int = 1,
@@ -2558,10 +2558,10 @@ class Context:
         `remote-age-ms`. Requests are queued (16 per remote), sent one at a time and completed on
         later steps of the context's wait loop, so no server ever blocks. A remote lives until the
         context is closed. The settings are those of Client; network modes need an IP address as
-        `host`.
+        `address`.
         @param name 1 to 31 letters, digits, `.`, `-` or `_`; unique in the context.
         @param mode Framing and carrier as for Client: `"tcp"`, `"udp"`, `"rtu-tcp"`, `"rtu-udp"`, `"ascii-tcp"`, `"ascii-udp"`, `"rtu-device"` or `"ascii-device"`.
-        @param host IP address of the PLC (network modes); a host name is refused.
+        @param address IP address of the PLC (network modes); a host name is refused.
         @param port Port of the PLC; defaults to 1502, or 802 with `tls`.
         @param unit Unit id of calls that do not name one.
         @param timeout_ms How long to wait for each reply.
@@ -2576,14 +2576,14 @@ class Context:
         @param tls_ca_file TLS: PEM file of the CA(s) trusted; None is the system trust store.
         @param tls_cert_file TLS: PEM client certificate.
         @param tls_key_file TLS: PEM private key; None means it is in `tls_cert_file`.
-        @param tls_server_name TLS: name to verify and send as SNI; None is `host`.
+        @param tls_server_name TLS: name to verify and send as SNI; None is `address`.
         @param tls_verify TLS: verify the server certificate (the default); False trusts anyone.
         @param rs485 Serial modes: RS-485 direction control, an Rs485Options; None is off.
         @return The state of the new remote.
         @throws ElkError If the name is taken or invalid, the limit of 8 is reached, the options are invalid or
-                the host is not an IP address.
+                the address is not an IP address.
         """
-        c = _client_options(mode, host, port, timeout_ms, retries, path, baud, data_bits, parity, stop_bits,
+        c = _client_options(mode, address, port, timeout_ms, retries, path, baud, data_bits, parity, stop_bits,
                             byte_timeout_ms, tls, tls_ca_file, tls_cert_file, tls_key_file, tls_server_name,
                             tls_verify, rs485)
         with self._lock:
@@ -2834,7 +2834,7 @@ def probe(options: EndpointOptions, unit_id: int, timeout_ms: int = 2000) -> boo
 def probe_or_raise(options: EndpointOptions, unit_id: int, timeout_ms: int = 2000) -> None:
     """@brief As probe(), but raises with the reason.
 
-    Works over tcp, udp, rtu-tcp, rtu-udp, ascii-tcp and ascii-udp. A bind of `0.0.0.0` is reached
+    Works over tcp, udp, rtu-tcp, rtu-udp, ascii-tcp and ascii-udp. An address of `0.0.0.0` is reached
     through loopback; a TLS endpoint is only connected to. A fault that drops or delays replies on the
     unit makes it fail.
     @param options Settings of the endpoint to probe.
@@ -3100,7 +3100,7 @@ def serve(config=None, config_text: Optional[str] = None, **options):
     """@brief Context manager for tests: loads a config, serves it from a background thread and cleans up on exit.
 
     The endpoint uses the config's own `(endpoint ...)` section; the keyword arguments you pass
-    override its fields (`mode`, `port`, `bind_address`, any EndpointOptions field). A config without
+    override its fields (`mode`, `port`, `address`, any EndpointOptions field). A config without
     a section gets the config defaults (TCP 1502), as in the binary. With no config at all the
     endpoint is TCP on a free loopback port. In a network mode, `port=0` picks a free port (read it
     from Served.port). On exit it stops the thread and destroys the context.
@@ -3190,14 +3190,14 @@ class DeviceIdentification(NamedTuple):
     objects: Dict[int, bytes]
 
 
-def _client_options(mode, host, port, timeout_ms, retries, path, baud, data_bits, parity, stop_bits,
+def _client_options(mode, address, port, timeout_ms, retries, path, baud, data_bits, parity, stop_bits,
                     byte_timeout_ms, tls, tls_ca_file, tls_cert_file, tls_key_file, tls_server_name,
                     tls_verify, rs485=None):
     """Builds the elk_client_options_t of Client and Context.add_remote()."""
     c = _lib.ClientOptionsC()
     c.mode = int(_coerce(Mode, mode, "mode"))
-    host_b, path_b = _text(host), _text(path)
-    c.host = host_b
+    address_b, path_b = _text(address), _text(path)
+    c.address = address_b
     if port is None:
         port = 802 if tls else 1502
     c.port = _u(port, "port", 1 << 16)
@@ -3234,7 +3234,7 @@ class Client:
     In the RTU and ASCII modes unit 0 broadcasts: writes return at once, nothing is awaited.
     @param mode Transport: a Mode or its name: `"tcp"` (default), `"udp"`, `"rtu-tcp"`, `"rtu-udp"`,
         `"ascii-tcp"`, `"ascii-udp"`, or `"rtu-device"`/`"ascii-device"` for a serial line.
-    @param host IP address (or `"localhost"`) of the server; network modes.
+    @param address IP address (or `"localhost"`) of the server; network modes.
     @param port Port of the server; network modes.
     @param unit Default unit id of the calls.
     @param timeout_ms How long to wait for each reply.
@@ -3250,16 +3250,16 @@ class Client:
     @param tls_ca_file PEM file of the CA(s) that signed the server's certificate; the system trust store when None.
     @param tls_cert_file PEM client certificate to present, or None.
     @param tls_key_file PEM private key of `tls_cert_file`; None when the key is in that file.
-    @param tls_server_name Name the server certificate must carry, also sent as SNI; `host` when None.
+    @param tls_server_name Name the server certificate must carry, also sent as SNI; `address` when None.
     @param tls_verify Check the server certificate (the default); False trusts anyone.
     @param rs485 Serial modes: RS-485 direction control, an Rs485Options (its `set_rts` callback runs on the calling thread with the client's lock held); None is off; other modes reject anything but mode off.
     @throws ElkError If the options are invalid (not an address or host name, a server-only mode, ...).
 
-    `host` may be a name: it is resolved when the client connects, which blocks for as long as the
+    `address` may be a name: it is resolved when the client connects, which blocks for as long as the
     resolver takes. `port` defaults to 1502, or 802 with `tls`.
     """
 
-    def __init__(self, mode: Union[str, int, Mode] = "tcp", host: str = "127.0.0.1",
+    def __init__(self, mode: Union[str, int, Mode] = "tcp", address: str = "127.0.0.1",
                  port: Optional[int] = None,
                  unit: int = 1, timeout_ms: int = 1000, retries: int = 0, path: Optional[str] = None,
                  baud: int = 0, data_bits: int = 8, parity: Union[str, int, Parity] = Parity.NONE,
@@ -3269,7 +3269,7 @@ class Client:
                  tls_verify: bool = True, rs485: Optional[Rs485Options] = None):
         self._h = None
         self._lock = threading.RLock()
-        c = _client_options(mode, host, port, timeout_ms, retries, path, baud, data_bits, parity,
+        c = _client_options(mode, address, port, timeout_ms, retries, path, baud, data_bits, parity,
                             stop_bits, byte_timeout_ms, tls, tls_ca_file, tls_cert_file, tls_key_file,
                             tls_server_name, tls_verify, rs485)
         self.unit = _u(unit, "unit", 256)
@@ -3639,7 +3639,7 @@ class AsyncClient:
     ```
     The constructor takes the arguments of Client and does not connect.
     @param mode Transport: a Mode or its name (see Client).
-    @param host IP address of the server; network modes.
+    @param address IP address of the server; network modes.
     @param port Port of the server; network modes.
     @param unit Default unit id of the calls.
     @param timeout_ms How long to wait for each reply.
@@ -3654,13 +3654,13 @@ class AsyncClient:
     @param tls_ca_file PEM file of the trusted CA(s); the system trust store when None.
     @param tls_cert_file PEM client certificate, or None.
     @param tls_key_file PEM private key of `tls_cert_file`; None when the key is in that file.
-    @param tls_server_name Name the server certificate must carry, also sent as SNI; `host` when None.
+    @param tls_server_name Name the server certificate must carry, also sent as SNI; `address` when None.
     @param tls_verify Check the server certificate (the default).
     @param rs485 Serial modes: RS-485 direction control, an Rs485Options or None (see Client).
     @throws ElkError If the options are invalid.
     """
 
-    def __init__(self, mode: Union[str, int, Mode] = "tcp", host: str = "127.0.0.1",
+    def __init__(self, mode: Union[str, int, Mode] = "tcp", address: str = "127.0.0.1",
                  port: Optional[int] = None,
                  unit: int = 1, timeout_ms: int = 1000, retries: int = 0, path: Optional[str] = None,
                  baud: int = 0, data_bits: int = 8, parity: Union[str, int, Parity] = Parity.NONE,
@@ -3668,7 +3668,7 @@ class AsyncClient:
                  tls_ca_file: Optional[str] = None, tls_cert_file: Optional[str] = None,
                  tls_key_file: Optional[str] = None, tls_server_name: Optional[str] = None,
                  tls_verify: bool = True, rs485: Optional[Rs485Options] = None):
-        self._client = Client(mode, host, port, unit, timeout_ms, retries, path, baud, data_bits,
+        self._client = Client(mode, address, port, unit, timeout_ms, retries, path, baud, data_bits,
                               parity, stop_bits, byte_timeout_ms, tls, tls_ca_file, tls_cert_file,
                               tls_key_file, tls_server_name, tls_verify, rs485)
         self._pool: Optional[concurrent.futures.ThreadPoolExecutor] = concurrent.futures.ThreadPoolExecutor(

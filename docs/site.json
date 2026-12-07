@@ -317,7 +317,7 @@
               "title": "Network",
               "entries": [
                 "docs/user/config/endpoint/port.md",
-                "docs/user/config/endpoint/bind.md",
+                "docs/user/config/endpoint/address.md",
                 "docs/user/config/endpoint/seed.md",
                 "docs/user/config/endpoint/idle-timeout-ms.md",
                 "docs/user/config/endpoint/show-registers.md"

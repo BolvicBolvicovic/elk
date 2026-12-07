@@ -8,7 +8,7 @@ A *remote* is a PLC that a context is the master of; point actions and machines 
 import elk
 
 ctx = elk.Context()
-ctx.add_remote("plc", host="192.168.1.20", port=502, unit=1, timeout_ms=500)   # an IP address
+ctx.add_remote("plc", address="192.168.1.20", port=502, unit=1, timeout_ms=500)   # an IP address
 ctx.load_config("device-with-actions.scm")        # its actions name "plc"
 server = ctx.serve(mode="tcp", port=1502).start()
 ```

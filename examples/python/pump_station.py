@@ -236,7 +236,7 @@ def running_station():
         dev.set_written_hook(policy.written)
         add_status_block(dev, process, policy)
         dev.set_value("input", INFLOW, 40.0)        # no ramp: the same level curve on every run
-        options = elk.EndpointOptions(port=0, http_bind_address="127.0.0.1",
+        options = elk.EndpointOptions(port=0, http_address="127.0.0.1",
                                        http_port=0, http_control=True)
         with ctx.serve(options).start() as endpoint:
             options.port, options.http_port = endpoint.port, endpoint.http_port
@@ -296,7 +296,7 @@ def main():
     dev.set_access_hook(policy)
     dev.set_written_hook(policy.written)
     add_status_block(dev, process, policy)
-    options = elk.EndpointOptions(port=0, http_bind_address="127.0.0.1", http_port=0, http_control=True)
+    options = elk.EndpointOptions(port=0, http_address="127.0.0.1", http_port=0, http_control=True)
     ctx.check_endpoint(options)
     endpoint = ctx.serve(options).start()
     options.port, options.http_port = endpoint.port, endpoint.http_port
