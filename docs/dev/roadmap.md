@@ -20,7 +20,23 @@ outstanding work is listed here. When an item is done, document it there and rem
 
 - Line numbers in config errors. Why: the [playground](../user/playground.md) marks C and Python
   errors on their line but a config error only names the key, and `elk --check` has the same
-  gap. The s7 reader knows the position of each form; the loader drops it.
+  gap. The s7 reader knows the position of each form; the loader drops it. The reader below
+  makes this item easy: it can keep the position of every form from the start.
+
+## Config reader
+
+- Replace the vendored s7 (`third_party/s7`, about 96,000 lines: a whole Scheme interpreter) with a
+  small S-expression reader in `src/config`. Why: a config is read as data and never evaluated, so
+  the evaluator, its garbage collector, the numeric tower and the rest of the interpreter are dead
+  weight in the binary, `libelk`, the wasm module, the build time, the scan-build exclusion and the
+  SBOM. The loader uses only `read` and the list accessors (`s7_car`, `s7_cdr`, `s7_integer`,
+  `s7_symbol_name`, ...); its one `s7_eval_c_string()` only defines the loop that reads every form.
+  - The reader accepts what configs use today: lists, symbols, integers, reals, strings, booleans and
+    `;` comments, with the same results as s7 `read` on every profile and every config example of
+    the docs (`tools/check_docs.sh examples`). It allocates from the config arena, has a libFuzzer
+    harness, and records the line and column of every form.
+  - Then remove `third_party/s7` and its entries in `NOTICE.md`, the SBOM (`tools/gen_sbom.sh`), the
+    Makefile and CI.
 
 ## Long term: industrial simulation and verification framework
 
@@ -60,12 +76,15 @@ Target model, four kinds of object owned by the context:
   same links (a remote is an outbound link).
 - **Endpoint**: one link plus one protocol adapter (Modbus MBAP, RTU, ASCII, later others) and its
   options. Today's eight modes become endpoint presets; the config mode names stay as aliases.
+  Today's `elk_server_t` and `(server ...)` are endpoints and are renamed so (`elk_endpoint_*`,
+  `(endpoint ...)`, Python `Endpoint`, HTTP `/api/endpoint/...`), with no alias: "server" means
+  the whole that runs every endpoint of a context, not one of them.
 - **Device**: the simulated model (points, behaviours, machines, actions, value faults). A device
   never references a link or an endpoint.
 - **Binding**: endpoint + device + protocol address (a Modbus unit id and register map today).
   Links, endpoints and devices are many-to-many through bindings, so one device can be served on
-  several endpoints and protocols at once. `(server tcp 502)` stays as sugar: one link, one
-  endpoint and a binding for every device by unit id.
+  several endpoints and protocols at once. An endpoint with no binding written out (today's
+  `(server (mode tcp) (port 502))`) binds every device by unit id.
 
 Design rules:
 
@@ -143,8 +162,7 @@ free; the cost of churn is that every change is paid again in Python, wasm and t
    usually knows it already; the generation makes a stale id fail cleanly after a removal. Calls
    take the context and lock it (`elk_device_set_value(ctx, id, ...)`).
 9. Links, endpoints and bindings in `include/elk.h`, Python and config; the context supervises
-    them; `elk_server_*` is replaced by endpoints (`(server tcp 502)` stays as config sugar). The
-    low-level `elk_step()`/`elk_poll_fds()` stay.
+    them. The low-level `elk_step()`/`elk_poll_fds()` stay.
 
 ### 1. Protocol-independent device models
 
