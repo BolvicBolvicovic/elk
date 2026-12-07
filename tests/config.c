@@ -593,7 +593,7 @@ TEST(ConfigFaultScheduleRejectsBadShapes)
 	run_cases(cases, ARRAY_COUNT(cases));
 
 EXPECT_ERROR(gen_text(text, sizeof(text), "(device (unit-id 1) (fault (kind drop) (schedule",
-			      " (step (after-ms 1) (count 1))", FAULT_MAX_SCHEDULE_STEPS + 1, ")) (holding 0))"),
+			      " (step (after-ms 1) (count 1))", TRIGGER_MAX_STEPS + 1, ")) (holding 0))"),
 		     "schedule has more than 8 steps");
 }
 

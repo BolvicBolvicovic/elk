@@ -572,8 +572,8 @@ TEST(ObsControlListsAndClearsCustomFaults)
 	b.fn = noop_handler;
 	snprintf(c.name, sizeof(c.name), "sch");
 	c.schedule_count = 2;
-	c.schedule[0] = (fault_schedule_step_t){ .after_ms = 100, .count = 3 };
-	c.schedule[1] = (fault_schedule_step_t){ .after_ms = 500, .count = 1 };
+	c.schedule[0] = (trigger_step_t){ .after_ms = 100, .count = 3 };
+	c.schedule[1] = (trigger_step_t){ .after_ms = 500, .count = 1 };
 	c.fn = noop_handler;
 	ASSERT_EQ(fault_custom_check(&a) == NULL && fault_custom_check(&b) == NULL && fault_custom_check(&c) == NULL);
 	ASSERT_EQ(device_install_custom_fault(devs[0], &a));

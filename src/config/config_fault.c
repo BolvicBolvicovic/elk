@@ -32,9 +32,9 @@ parse_fault_schedule(form_ctx_t* ctx, s7_pointer form, fault_t* fault)
 		if (!head || strcmp(head, "step") != 0)
 			return form_fail(ctx, "%s: expected (step (after-ms N) (count N))",
 					 form_text(ctx, step));
-		if (count >= FAULT_MAX_SCHEDULE_STEPS)
+		if (count >= TRIGGER_MAX_STEPS)
 			return form_fail(ctx, "fault: schedule has more than %d steps",
-					 (int)FAULT_MAX_SCHEDULE_STEPS);
+					 (int)TRIGGER_MAX_STEPS);
 
 		options = s7_cdr(step);
 		if (!form_check_keys(ctx, options, keys, ARRAY_COUNT(keys), "schedule step"))
@@ -46,7 +46,7 @@ parse_fault_schedule(form_ctx_t* ctx, s7_pointer form, fault_t* fault)
 		    !form_opt_int(ctx, options, "count", 1, 1000000, &times))
 			return false;
 
-		fault->schedule[count] = (fault_schedule_step_t){
+		fault->schedule[count] = (trigger_step_t){
 			.after_ms = (u32)after_ms,
 			.count    = (u32)times,
 		};
@@ -59,7 +59,7 @@ parse_fault_schedule(form_ctx_t* ctx, s7_pointer form, fault_t* fault)
 		return form_fail(ctx, "%s: schedule needs at least one (step ...)", form_text(ctx, form));
 
 	fault->schedule_count = (u8)count;
-	fault->schedule_id    = fault_schedule_hash(fault);
+	fault->schedule_id    = trigger_schedule_hash(fault->schedule_count, fault->schedule);
 	return true;
 }
 

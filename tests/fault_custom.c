@@ -282,7 +282,7 @@ TEST(ScheduleTriggerFiresByStep)
 
 	rng_seed(&rng, 1);
 	fault.schedule_count = 1;
-	fault.schedule[0]    = (fault_schedule_step_t){ .after_ms = 100, .count = 2 };
+	fault.schedule[0]    = (trigger_step_t){ .after_ms = 100, .count = 2 };
 	install(dev, &fault);
 	ASSERT_EQ(dev->custom_faults.faults[0].schedule_id != 0);
 	ask(dev, &rng, 99, FC_READ_HOLDING_REGISTERS, 0, 1, resp, &d);

@@ -520,7 +520,7 @@ device_restart(device_t* dev, u64 now_ms)
 	 * steps and stops instead of re-arming itself forever; an overlay restart
 	 * fault follows the machine's fresh activation time for the same reason. */
 	{
-		fault_schedule_state_t restart_state = dev->fault_runtime.by_kind[FAULT_RESTART];
+		trigger_state_t restart_state = dev->fault_runtime.by_kind[FAULT_RESTART];
 		fault_set_t effective = device_effective_faults(dev);
 
 		if ((effective.present & FAULT_BIT(FAULT_RESTART)) != 0 &&

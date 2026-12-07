@@ -6,10 +6,9 @@
 #include "device/device.h"
 #include "util/function_code.h"
 #include "util/log.h"
+#include "util/trigger.h"
 #include <stddef.h>
 #include <string.h>
-
-typedef struct schedule_def_t schedule_def_t;
 
 const char* const FAULT_KIND_NAMES[FAULT_KIND_COUNT] = {
 	[FAULT_DELAY]             = "delay",
@@ -78,38 +77,13 @@ fault_check(fault_kind_t kind, const fault_t* fault, bool tcp_like, bool mbap)
 	return NULL;
 }
 
-static inline u64
-hash_u32(u64 hash, u32 value)
-{
-	for (u32 i = 0; i < 4; i++)
-	{
-		hash ^= (u8)(value >> (i * 8));
-		hash *= 1099511628211ULL; /* FNV-1a 64-bit prime */
-	}
-	return hash;
-}
-
-u64
-fault_schedule_hash(const fault_t* fault)
-{
-	u64	hash = 14695981039346656037ULL; /* FNV-1a 64-bit offset basis */
-
-	hash = hash_u32(hash, fault->schedule_count);
-	for (u32 i = 0; i < fault->schedule_count; i++)
-	{
-		hash = hash_u32(hash, fault->schedule[i].after_ms);
-		hash = hash_u32(hash, fault->schedule[i].count);
-	}
-	return hash ? hash : 1;
-}
-
 void
 fault_set_install(fault_set_t* set, fault_runtime_t* runtime, fault_kind_t kind,
 		  const fault_t* fault)
 {
 	set->by_kind[kind]      = *fault;
 	set->present           |= FAULT_BIT(kind);
-	runtime->by_kind[kind]  = (fault_schedule_state_t){ 0 };
+	runtime->by_kind[kind]  = (trigger_state_t){ 0 };
 }
 
 bool
@@ -119,70 +93,8 @@ fault_set_remove(fault_set_t* set, fault_runtime_t* runtime, fault_kind_t kind)
 		return false;
 	set->present &= (u8)~FAULT_BIT(kind);
 	memset(&set->by_kind[kind], 0, sizeof(set->by_kind[kind]));
-	runtime->by_kind[kind] = (fault_schedule_state_t){ 0 };
+	runtime->by_kind[kind] = (trigger_state_t){ 0 };
 	return true;
-}
-
-/** @brief What the schedule machinery needs of a fault: built-in or custom. */
-struct schedule_def_t
-{
-	u64				id;
-	u32				source;
-	u64				origin_ms;
-	u32				count;
-	const fault_schedule_step_t*	steps;
-};
-
-static inline void
-schedule_advance(fault_schedule_state_t* state, const schedule_def_t* def, u64 from_ms)
-{
-	state->step++;
-	state->remaining = 0;
-	if (state->step < def->count)
-		state->next_at_ms = from_ms + def->steps[state->step].after_ms;
-}
-
-static bool
-schedule_fires(const schedule_def_t* def, fault_schedule_state_t* state, u64 now_ms, u64 start_ms)
-{
-	if (state->schedule_id != def->id ||
-	    state->source != def->source ||
-	    state->origin_ms != def->origin_ms)
-	{
-		state->schedule_id = def->id;
-		state->source      = def->source;
-		state->origin_ms   = def->origin_ms;
-		if (def->source != 0)
-			start_ms = def->origin_ms;
-		state->step        = 0;
-		state->remaining   = 0;
-		state->next_at_ms  = start_ms;
-		if (def->count > 0)
-			state->next_at_ms += def->steps[0].after_ms;
-	}
-	if (def->id == 0)
-		return false;
-	if (state->remaining > 0)
-	{
-		state->remaining--;
-		if (state->remaining == 0)
-			schedule_advance(state, def, now_ms);
-		return true;
-	}
-	while (state->step < def->count && now_ms >= state->next_at_ms)
-	{
-		if (def->steps[state->step].count == 0)
-		{
-			schedule_advance(state, def, now_ms);
-			continue;
-		}
-		state->remaining = def->steps[state->step].count;
-		state->remaining--;
-		if (state->remaining == 0)
-			schedule_advance(state, def, now_ms);
-		return true;
-	}
-	return false;
 }
 
 fault_decision_t
@@ -195,25 +107,19 @@ fault_decide_at(const fault_set_t* set, rng_t* rng, fault_runtime_t* runtime,
 	for (u32 i = 0; i < FAULT_KIND_COUNT; i++)
 	{
 		const fault_t*		fault = &set->by_kind[i];
-		fault_schedule_state_t*	state = &runtime->by_kind[i];
+		trigger_state_t*	state = &runtime->by_kind[i];
 
 		if ((set->present & FAULT_BIT(i)) == 0)
 		{
 			if (state->schedule_id != 0)
-				*state = (fault_schedule_state_t){ 0 };
+				*state = (trigger_state_t){ 0 };
 			continue;
 		}
-		if (fault->schedule_id == 0)
-		{
-			if (state->schedule_id != 0)
-				*state = (fault_schedule_state_t){ 0 };
-			fired[i] = rng_percent(rng, fault->percent);
-			continue;
-		}
-		fired[i] = schedule_fires(&(schedule_def_t){ fault->schedule_id, fault->source,
-							     fault->origin_ms, fault->schedule_count,
-							     fault->schedule },
-					  state, now_ms, start_ms);
+		fired[i] = trigger_fires(rng, fault->percent,
+					 &(trigger_schedule_t){ fault->schedule_id, fault->source,
+								fault->origin_ms, fault->schedule_count,
+								fault->schedule },
+					 state, now_ms, start_ms);
 	}
 
 	decision.disconnect        = fired[FAULT_DISCONNECT];
@@ -278,7 +184,7 @@ fault_custom_check(const fault_custom_t* fault)
 		return "a custom fault needs a handler";
 	if (fault->percent > 100)
 		return "percent must be 0-100";
-	if (fault->schedule_count > FAULT_MAX_SCHEDULE_STEPS)
+	if (fault->schedule_count > TRIGGER_MAX_STEPS)
 		return "schedule has too many steps";
 	if (fault->every != 0 &&
 	    fault->schedule_count != 0)
@@ -458,11 +364,7 @@ fault_set_install_custom(fault_custom_set_t* set, fault_runtime_t* runtime, cons
 	entry.schedule_id = 0;
 	if (entry.schedule_count > 0)
 	{
-		fault_t hashed = { 0 };
-
-		hashed.schedule_count = entry.schedule_count;
-		memcpy(hashed.schedule, entry.schedule, sizeof(hashed.schedule));
-		entry.schedule_id = fault_schedule_hash(&hashed);
+		entry.schedule_id = trigger_schedule_hash(entry.schedule_count, entry.schedule);
 	}
 	set->faults[slot]     = entry;
 	runtime->custom[slot] = (fault_custom_state_t){ 0 };
@@ -529,14 +431,11 @@ fault_custom_run(device_t* dev, rng_t* rng, u64 now_ms, const u8* req, u32 req_l
 			fires = state->seen % fault.every < fault.fire;
 			state->seen++;
 		}
-		else if (fault.schedule_id != 0)
-		{
-			fires = schedule_fires(&(schedule_def_t){ fault.schedule_id, 0, 0, fault.schedule_count,
-								  fault.schedule },
-					       &state->schedule, now_ms, dev->start_ms);
-		}
 		else
-			fires = rng_percent(rng, fault.percent);
+			fires = trigger_fires(rng, fault.percent,
+					      &(trigger_schedule_t){ fault.schedule_id, 0, 0,
+								     fault.schedule_count, fault.schedule },
+					      &state->schedule, now_ms, dev->start_ms);
 		if (fires)
 			mask |= (u8)(1u << i);
 		{
