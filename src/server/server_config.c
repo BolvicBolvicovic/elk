@@ -46,6 +46,7 @@ server_options_from_config(config_t* config, u32 index)
 			.tls1_3_ciphersuites        = srv->tls1_3_ciphersuites[0] ?
 						      srv->tls1_3_ciphersuites : NULL,
 		},
+		.faults                   = &srv->faults,
 		.devices                  = config->devices,
 		.device_count             = config->device_count,
 	};

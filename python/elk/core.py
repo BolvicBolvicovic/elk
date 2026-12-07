@@ -44,7 +44,7 @@ Device.add_point `elk_device_add_point`, Device.read/write `elk_device_read/writ
 registers), Device.get_value/set_value `elk_device_get_value/set_value` (decoded),
 Device.get_string/set_string `elk_device_get_string/set_string`, Device.set_access_hook
 `elk_device_set_access_hook`, Device.set_written_hook `elk_device_set_written_hook`, Device.add_function_code `elk_device_add_function_code`, Device.set_fault/clear_fault `elk_device_set_fault`/`elk_device_clear_fault`, Device.set_custom_fault/clear_custom_fault/custom_faults `elk_device_set_custom_fault`/`elk_device_clear_custom_fault`/`elk_device_custom_fault_at`, Device.info `elk_device_info`, Device.points `elk_device_point_at`, Device.actions `elk_device_action_at`, Device.set_action_param/get_action_param `elk_device_set_action_param`/`elk_device_get_action_param`, Context.serve
-`elk_server_create`, Context.serve_config `elk_server_create_from_config`, Server.step/run/stop/close
+`elk_server_create`, Context.serve_config `elk_server_create_from_config`, Context.config_server_faults `elk_config_server_fault`, Server.step/run/stop/close
 `elk_server_step/run/stop/close`, Server.metrics `elk_server_metrics`, Server.set_frame_hook `elk_server_set_frame_hook`, Server.set_connection_hook `elk_server_set_connection_hook`, Server.set_fault/clear_fault `elk_server_set_fault`/`elk_server_clear_fault`, probe `elk_probe`,
 Client `elk_client_*` (a Modbus master, independent of every Context), decode_frame `elk_decode_frame`, rtu_timing `elk_rtu_timing` and the set_log_* functions `elk_set_log_level/format/sink`.
 
@@ -2657,6 +2657,29 @@ class Context:
             if lib.elk_config_server_options(self._h, ctypes.byref(c)):
                 return None
             return ServerOptions._from_c(c)
+
+    def config_server_faults(self, index: int = 0) -> Dict[str, Dict[str, Any]]:
+        """@brief The server faults of the `(server ...)` section number `index` of the loaded config.
+        @param index Position of the section (0 is config_server_options()).
+        @return One entry per `(fault ...)`, keyed by kind name (`"delay"`, `"drop"`, `"disconnect"`, `"corrupt"`), as the keyword arguments of Server.set_fault(); empty when there are none or no config is loaded. Context.serve_config() sets them on the server it starts.
+        """
+        with self._lock:
+            self._check_open()
+            out: Dict[str, Dict[str, Any]] = {}
+            for kind in (FaultKind.DELAY, FaultKind.DROP, FaultKind.DISCONNECT, FaultKind.CORRUPT):
+                c = _lib.FaultC()
+                if not lib.elk_config_server_fault(self._h, index, int(kind), ctypes.byref(c)):
+                    continue
+                entry: Dict[str, Any] = {}
+                if c.schedule_count:
+                    entry["schedule"] = [(c.schedule[i].after_ms, c.schedule[i].count)
+                                         for i in range(c.schedule_count)]
+                else:
+                    entry["percent"] = c.percent
+                if kind == FaultKind.DELAY:
+                    entry["delay_ms"] = c.delay_ms
+                out[kind.name.lower()] = entry
+            return out
 
     @property
     def running_servers(self) -> List[ServerOptions]:

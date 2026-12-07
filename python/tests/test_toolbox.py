@@ -139,7 +139,7 @@ class LinkFaultTest(unittest.TestCase):
         with self.assertRaises(ElkError):
             self.server.clear_fault("delay")
 
-    def test_invalid_link_faults_raise(self):
+    def test_invalid_server_faults_raise(self):
         cases = [
             (("exception",), {}),
             (("restart",), {}),

@@ -33,7 +33,7 @@ elk_server_set_fault(server, ELK_FAULT_DROP, &lose);
 elk_server_clear_fault(server, ELK_FAULT_DELAY);
 ```
 
-The options are those of @ref elk_fault_t "elk_fault_t": a `percent` per reply, or a schedule (`after_ms` and `count` per step, the first step counted from the moment the fault was set). `mode` must stay `ELK_CORRUPT_PDU`, because a server fault corrupts bytes, not registers or checksums. `elk_set_fault()` replaces the server fault of that kind and takes effect with the next reply; @ref elk_clear_fault "elk_clear_fault()" removes it (`ELK_ERR_INVALID` when that kind is not set). Server faults belong to the running server: they are not part of a config and are forgotten when the server is closed.
+The options are those of @ref elk_fault_t "elk_fault_t": a `percent` per reply, or a schedule (`after_ms` and `count` per step, the first step counted from the moment the fault was set). `mode` must stay `ELK_CORRUPT_PDU`, because a server fault corrupts bytes, not registers or checksums. @ref elk_server_set_fault "elk_server_set_fault()" replaces the server fault of that kind and takes effect with the next reply; @ref elk_server_clear_fault "elk_server_clear_fault()" removes it (`ELK_ERR_INVALID` when that kind is not set). Server faults belong to the running server and are forgotten when the server is closed. A config describes them with `(fault ...)` inside `(server ...)`, the same form as a device fault, see [`(server (fault ...))`](../config/server/fault.md): the server created from the config starts with them set, through the same checks as this call.
 
 ## What the fault acts on
 
@@ -57,4 +57,6 @@ server.clear_fault("delay")
 
 `Server.set_fault()` takes the same arguments as `Device.set_fault()` (`code` must stay 0) and raises `ElkError` for what the C call refuses.
 
-> **Note:** The config file has no key for server faults yet, and neither has the HTTP control API; they are set from code.
+Python reads the ones a loaded config describes with `Context.config_server_faults()` (C: `elk_config_server_fault()`).
+
+> **Note:** The HTTP control API has no server fault endpoint yet.

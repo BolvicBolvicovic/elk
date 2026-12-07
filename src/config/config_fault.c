@@ -259,22 +259,24 @@ parse_custom_fault(form_ctx_t* ctx, s7_pointer item, s7_pointer options)
 				  form_is_absent(ctx, other) ? NULL : s7_cdr(other));
 }
 
+/** @brief The `kind` names of a (fault ...), indexed by fault_kind_t, then "custom". */
+static const char* const kind_names[] = {
+	[FAULT_DELAY]		  = "delay",
+	[FAULT_DROP]		  = "drop",
+	[FAULT_EXCEPTION]	  = "exception",
+	[FAULT_CORRUPT]		  = "corrupt",
+	[FAULT_DISCONNECT]	  = "disconnect",
+	[FAULT_RESTART]		  = "restart",
+	[FAULT_SENSOR_DISCONNECT] = "sensor-disconnect",
+	[KIND_CUSTOM]		  = "custom",
+};
+
 bool
 config_parse_fault(form_ctx_t* ctx, s7_pointer item, fault_set_t* set, bool custom, const char* owner)
 {
 	static const char* const keys[] = { "kind", "delay-ms", "code", "percent", "mode", "schedule",
 					    "name", "target", "every", "fire", "function-codes", "address",
 					    "do", "else" };
-	static const char* const kind_names[] = {
-		[FAULT_DELAY]		  = "delay",
-		[FAULT_DROP]		  = "drop",
-		[FAULT_EXCEPTION]	  = "exception",
-		[FAULT_CORRUPT]		  = "corrupt",
-		[FAULT_DISCONNECT]	  = "disconnect",
-		[FAULT_RESTART]		  = "restart",
-		[FAULT_SENSOR_DISCONNECT] = "sensor-disconnect",
-		[KIND_CUSTOM]		  = "custom",
-	};
 	s7_pointer	options       = s7_cdr(item);
 	s7_pointer	delay_f       = NULL;
 	s7_pointer	code_f        = NULL;
@@ -364,5 +366,32 @@ config_parse_fault(form_ctx_t* ctx, s7_pointer item, fault_set_t* set, bool cust
 	if (!form_is_absent(ctx, schedule_f) && !parse_fault_schedule(ctx, schedule_f, fault))
 		return false;
 	set->present |= FAULT_BIT(kind);
+	return true;
+}
+
+bool
+config_parse_server_fault(form_ctx_t* ctx, s7_pointer item, fault_set_t* set)
+{
+	s7_pointer	options = s7_cdr(item);
+	u32		kind    = 0;
+
+	if (!form_need(ctx, options, "kind", "fault") ||
+	    !form_opt_choice(ctx, options, "kind", kind_names, ARRAY_COUNT(kind_names), &kind))
+		return false;
+	if (kind != FAULT_DELAY &&
+	    kind != FAULT_DROP &&
+	    kind != FAULT_DISCONNECT &&
+	    kind != FAULT_CORRUPT)
+		return form_fail(ctx, "%s: a server fault is one of delay, drop, disconnect or corrupt",
+				 form_text(ctx, form_find(ctx, options, "kind")));
+	if ((set->present & FAULT_BIT(kind)) != 0)
+		return form_fail(ctx, "%s: server already has a (fault (kind %s) ...); only one is allowed per kind",
+				 form_text(ctx, item), FAULT_KIND_NAMES[kind]);
+	if (!config_parse_fault(ctx, item, set, false, "server"))
+		return false;
+	if (kind == FAULT_CORRUPT &&
+	    set->by_kind[kind].corrupt_mode != FAULT_CORRUPT_PDU)
+		return form_fail(ctx, "%s: a server fault corrupts bytes: only (mode pdu) applies",
+				 form_text(ctx, form_find(ctx, options, "mode")));
 	return true;
 }

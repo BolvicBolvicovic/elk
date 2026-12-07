@@ -42,3 +42,4 @@ example `(stop-bits 1)` in `tcp` mode). With several servers the devices choose 
 - [port](port.md)
 - [bind](bind.md)
 - [id](id.md)
+- [fault](fault.md)

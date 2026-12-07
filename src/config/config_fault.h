@@ -19,4 +19,12 @@
 bool	config_parse_fault(form_ctx_t* ctx, s7_pointer item, fault_set_t* set,
 			   bool custom, const char* owner);
 
+/**
+ * @brief Parses one (fault ...) form of a (server ...) into `set` with config_parse_fault(), accepting the kinds
+ *        delay, drop, disconnect and corrupt (mode pdu only), at most one per kind.
+ *
+ * Whether disconnect fits the server's mode is the caller's check.
+ */
+bool	config_parse_server_fault(form_ctx_t* ctx, s7_pointer item, fault_set_t* set);
+
 #endif

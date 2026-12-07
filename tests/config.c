@@ -3,9 +3,11 @@
 #include "tests/tests_utils/test_config.h"
 #include "tests/tests_utils/test_case.h"
 #include "build_config.h"
+#include "elk.h"
 #include "config/config.h"
 #include "config/config_device.h"
 #include "modbus/pdu.h"
+#include "os/os_time.h"
 #include "device/machine.h"
 #include "vlib/macros.h"
 #include <math.h>
@@ -14,6 +16,9 @@
 #include <string.h>
 #include <time.h>
 #include <unistd.h>
+#ifndef _WIN32
+#include <sys/socket.h>
+#endif
 
 #define EXPECT_ERROR(text, fragment)							\
 	do {										\
@@ -3225,4 +3230,155 @@ TEST(ConfigCustomFaultFailedStatementStillServes)
 	ASSERT_EQ(resp[0], 3);	/* a normal answer, not exception 04 */
 	ASSERT_EQ(resp[3], 10);
 	ASSERT_EQ(resp[5], 99);	/* the statement before the failure ran */
+}
+
+TEST(ConfigServerFaultsAreParsedPerKind)
+{
+	config_t c = load_ok("(server (id \"a\") (mode tcp)"
+			     " (fault (kind delay) (delay-ms 250) (percent 40))"
+			     " (fault (kind drop))"
+			     " (fault (kind disconnect) (schedule (step (after-ms 10) (count 2)) (step (after-ms 0) (count 1))))"
+			     " (fault (kind corrupt) (mode pdu) (percent 0)))"
+			     " (server (id \"b\") (port 1503))"
+			     " (device (unit-id 1) (servers \"a\" \"b\") (holding 0))");
+	const fault_set_t* set = &c.servers[0].faults;
+
+	ASSERT_EQ(set->present, FAULT_BIT(FAULT_DELAY) | FAULT_BIT(FAULT_DROP) | FAULT_BIT(FAULT_DISCONNECT) |
+				FAULT_BIT(FAULT_CORRUPT));
+	ASSERT_EQ(set->by_kind[FAULT_DELAY].delay_ms, 250);
+	ASSERT_EQ(set->by_kind[FAULT_DELAY].percent, 40);
+	ASSERT_EQ(set->by_kind[FAULT_DROP].percent, 100);
+	ASSERT_EQ(set->by_kind[FAULT_DISCONNECT].schedule_count, 2);
+	ASSERT_EQ(set->by_kind[FAULT_DISCONNECT].schedule[0].after_ms, 10);
+	ASSERT_EQ(set->by_kind[FAULT_DISCONNECT].schedule[0].count, 2);
+	ASSERT_EQ(set->by_kind[FAULT_CORRUPT].percent, 0);
+	ASSERT_EQ(c.servers[1].faults.present, 0);
+	ASSERT_EQ(c.devices[0]->faults.present, 0);
+}
+
+TEST(ConfigSameFaultFormIsADeviceFaultOrRejectedInAServer)
+{
+	static const struct cfg_case cases[] = {
+		{ "(server (mode tcp)) (device (unit-id 1) (holding 0) (fault (kind exception) (code 2)))", NULL },
+		{ "(server (fault (kind exception) (code 2))) (device (unit-id 1) (holding 0))",
+		  "a server fault is one of delay, drop, disconnect or corrupt" },
+	};
+
+	run_cases(cases, ARRAY_COUNT(cases));
+}
+
+TEST(ConfigServerFaultErrorsAreReadable)
+{
+	static const struct cfg_case cases[] = {
+		{ "(server (fault (kind exception) (code 2)))" DEV, "a server fault is one of delay, drop, disconnect or corrupt" },
+		{ "(server (fault (kind restart)))" DEV, "a server fault is one of" },
+		{ "(server (fault (kind sensor-disconnect)))" DEV, "a server fault is one of" },
+		{ "(server (fault (kind custom) (name \"x\") (do (set-holding 0 1))))" DEV, "a server fault is one of" },
+		{ "(server (fault (kind bogus)))" DEV, "bogus" },
+		{ "(server (fault))" DEV, "missing required option (kind" },
+		{ "(server (fault (kind drop)) (fault (kind drop)))" DEV, "already has a (fault (kind drop)" },
+		{ "(server (fault (kind corrupt) (mode register)))" DEV, "only (mode pdu) applies" },
+		{ "(server (fault (kind corrupt) (mode checksum)))" DEV, "only (mode pdu) applies" },
+		{ "(server (fault (kind delay)))" DEV, "missing required option (delay-ms" },
+		{ "(server (fault (kind delay) (delay-ms 0)))" DEV, "between" },
+		{ "(server (fault (kind delay) (delay-ms 60001)))" DEV, "between" },
+		{ "(server (fault (kind drop) (delay-ms 5)))" DEV, "delay-ms is only valid for kind delay" },
+		{ "(server (fault (kind drop) (code 2)))" DEV, "code is only valid for kind exception" },
+		{ "(server (fault (kind drop) (name \"x\")))" DEV, "only valid for kind custom" },
+		{ "(server (fault (kind drop) (percent 101)))" DEV, "must be between 0 and 100" },
+		{ "(server (fault (kind drop) (percent -1)))" DEV, "must be between 0 and 100" },
+		{ "(server (fault (kind drop) (percent 5) (schedule (step (after-ms 0) (count 1)))))" DEV,
+		  "percent cannot be combined with schedule" },
+		{ "(server (fault (kind drop) (schedule)))" DEV, "schedule needs at least one" },
+		{ "(server (fault (kind drop) (schedule (step (after-ms 0)))))" DEV, "missing required option (count" },
+		{ "(server (fault (kind drop) (schedule (step (after-ms 0) (count 0)))))" DEV, "count" },
+		{ "(server (fault (kind drop) (schedule (step (after-ms 90000000) (count 1)))))" DEV, "after-ms" },
+		{ "(server (fault (kind drop) (schedule (step (after-ms 0) (count 1)) (step (after-ms 0) (count 1))"
+		  " (step (after-ms 0) (count 1)) (step (after-ms 0) (count 1)) (step (after-ms 0) (count 1))"
+		  " (step (after-ms 0) (count 1)) (step (after-ms 0) (count 1)) (step (after-ms 0) (count 1))"
+		  " (step (after-ms 0) (count 1)))))" DEV, "more than" },
+		{ "(server (fault (kind drop) (frob 1)))" DEV, "frob" },
+		{ "(server (fault (kind drop)) (fault (kind delay) (delay-ms 5)))" DEV, NULL },
+	};
+
+	run_cases(cases, ARRAY_COUNT(cases));
+}
+
+TEST(ConfigServerDisconnectNeedsConnections)
+{
+	char text[256];
+
+	for (u32 i = 0; i < ARRAY_COUNT(SERVER_MODES); i++)
+	{
+		bool tcp_like = SERVER_MODES[i].mode == ELK_MODE_TCP ||
+				SERVER_MODES[i].mode == ELK_MODE_RTU_TCP ||
+				SERVER_MODES[i].mode == ELK_MODE_ASCII_TCP;
+		config_t	c = { 0 };
+		char		err[256] = "";
+
+		snprintf(text, sizeof(text), "(server (mode %s)%s (fault (kind disconnect))) (device (unit-id 1) (holding 0))",
+			 SERVER_MODES[i].name, SERVER_MODES[i].path_option);
+		if (tcp_like)
+		{
+			c = load_ok(text);
+			ASSERT_EQ(c.servers[0].faults.present, FAULT_BIT(FAULT_DISCONNECT));
+			continue;
+		}
+		ASSERT_FAILURE(ts_load_config_text(text, &c, err, sizeof(err)));
+		ASSERT_MSG(strstr(err, "(fault (kind disconnect)) is not valid") != NULL, "%s: %s", text, err);
+		ASSERT(strstr(err, SERVER_MODES[i].name) != NULL);
+	}
+	run_cases((const struct cfg_case[]){
+		{ "(server (mode udp) (fault (kind disconnect)))" DEV, "not valid in udp mode" },
+		{ "(server (mode rtu-udp) (fault (kind disconnect)))" DEV, "not valid in rtu-udp mode" },
+		{ "(server (mode udp) (fault (kind drop)))" DEV, NULL },
+		{ "(server (mode rtu-pty) (fault (kind corrupt)))" DEV, NULL },
+	}, 4);
+}
+
+TEST(ConfigServerFaultsReachTheServer)
+{
+	elk_t*		ctx = NULL;
+	elk_server_t*	server = NULL;
+	elk_fault_t	fault;
+	char		text[512];
+	char		metrics[32768];
+	u8		req[] = { FC_READ_HOLDING_REGISTERS, 0, 0, 0, 1 };
+	u8		reply[11];
+	u16		port = ts_free_port();
+	int		fd = -1;
+
+	snprintf(text, sizeof(text),
+		 "(server (port %u) (fault (kind drop) (schedule (step (after-ms 0) (count 1))))"
+		 " (fault (kind delay) (delay-ms 7) (percent 0)))"
+		 " (device (unit-id 3) (holding 0 (static 4660)))", port);
+	DEFER(ts_defer_destroy, &ctx);
+	ASSERT_EQ(elk_create(&ctx), ELK_OK);
+	ASSERT_EQ(elk_load_config_text(ctx, text), ELK_OK);
+	ASSERT(elk_config_server_fault(ctx, 0, ELK_FAULT_DELAY, &fault));
+	ASSERT_EQ(fault.delay_ms, 7);
+	ASSERT_EQ(fault.percent, 0);
+	ASSERT(elk_config_server_fault(ctx, 0, ELK_FAULT_DROP, &fault));
+	ASSERT_EQ(fault.schedule_count, 1);
+	ASSERT(!elk_config_server_fault(ctx, 0, ELK_FAULT_CORRUPT, &fault));
+	ASSERT(!elk_config_server_fault(ctx, 1, ELK_FAULT_DROP, &fault));
+	ASSERT_EQ(elk_server_create_from_config(ctx, &server), ELK_OK);
+	DEFER(ts_defer_server_close, &server);
+	fd = ts_connect_loopback(port, AF_INET, 1000);
+	DEFER(ts_defer_close_fd, &fd);
+	ASSERT(fd >= 0);
+
+	/* The first reply is dropped by the schedule, the second is answered. */
+	ASSERT(ts_mbap_send(fd, 3, 1, req, sizeof(req)));
+	for (u64 end = os_now_ms() + 100; os_now_ms() < end;)
+		(void)elk_server_step(server, 1);
+	ASSERT(ts_no_data(fd, 20));
+	ASSERT(ts_mbap_send(fd, 3, 2, req, sizeof(req)));
+	for (u64 end = os_now_ms() + 100; os_now_ms() < end;)
+		(void)elk_server_step(server, 1);
+	ASSERT(ts_recv_exact(fd, reply, sizeof(reply), 100));
+	ASSERT_EQ(reply[9], 0x12);
+	ASSERT(elk_server_metrics(server, metrics, sizeof(metrics)) > 0);
+	ASSERT(strstr(metrics, "elk_server_faults_total{kind=\"drop\"} 1") != NULL);
+	ASSERT(strstr(metrics, "elk_server_faults_total{kind=\"delay\"} 0") != NULL);
 }

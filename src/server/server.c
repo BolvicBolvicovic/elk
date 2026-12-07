@@ -4,6 +4,7 @@
  */
 #include "server/server.h"
 #include "os/os_error.h"
+#include "os/os_time.h"
 #include "os/os_wait.h"
 #include "util/log.h"
 #include "util/serial_rts.h"
@@ -11,6 +12,58 @@
 #include <string.h>
 
 _Static_assert((int)NET_OBS_MAX_DEVICES == (int)SERVER_MAX_DEVICES, "metrics keep one slot per device");
+
+/* Link kind of a fault kind; false for kinds a link cannot have. */
+static bool
+link_kind(fault_kind_t kind, net_link_kind_t* out)
+{
+	switch (kind)
+	{
+	case FAULT_DELAY: { *out = NET_LINK_DELAY; } break;
+	case FAULT_DROP: { *out = NET_LINK_DROP; } break;
+	case FAULT_DISCONNECT: { *out = NET_LINK_DISCONNECT; } break;
+	case FAULT_CORRUPT: { *out = NET_LINK_CORRUPT; } break;
+	case FAULT_EXCEPTION:
+	case FAULT_RESTART:
+	case FAULT_SENSOR_DISCONNECT:
+	case FAULT_KIND_COUNT: { return false; } break;
+	default: { return false; } break;
+	}
+	return true;
+}
+
+const char*
+server_set_fault(server_t* server, fault_kind_t kind, const fault_t* fault)
+{
+	net_link_fault_t link = { 0 };
+	net_link_kind_t	 id;
+	const char*	 error;
+
+	if (!link_kind(kind, &id))
+		return "a server fault is one of delay, drop, disconnect or corrupt";
+	if (kind == FAULT_CORRUPT &&
+	    fault->corrupt_mode != FAULT_CORRUPT_PDU &&
+	    fault->corrupt_mode != FAULT_CORRUPT_NONE)
+		return "a server fault corrupts bytes: only corrupt mode pdu applies";
+	error = fault_check(kind, fault, mode_is(server->mode, MODE_TCP), false);
+	if (error)
+		return error;
+	link.percent        = fault->percent;
+	link.delay_ms       = fault->delay_ms;
+	link.schedule_count = fault->schedule_count;
+	link.schedule_id    = fault->schedule_id;
+	memcpy(link.schedule, fault->schedule, sizeof(link.schedule));
+	net_link_set(&server->obs.link, id, &link, os_now_ms());
+	return NULL;
+}
+
+bool
+server_clear_fault(server_t* server, fault_kind_t kind)
+{
+	net_link_kind_t id;
+
+	return link_kind(kind, &id) && net_link_clear(&server->obs.link, id);
+}
 
 /** @brief Puts the opened serial device into the requested RS-485 mode; on failure closes it and says why. */
 static bool
@@ -50,6 +103,15 @@ server_open(server_t* server, const server_options_t* options)
 		return ELK_ERR_LISTEN;
 	}
 	net_link_seed(&server->obs.link, options->seed);
+	for (u32 kind = 0; options->faults && kind < FAULT_KIND_COUNT; kind++)
+	{
+		if ((options->faults->present & FAULT_BIT(kind)) != 0 &&
+		    server_set_fault(server, (fault_kind_t)kind, &options->faults->by_kind[kind]))
+		{
+			net_obs_close(&server->obs);
+			return ELK_ERR_INVALID;
+		}
+	}
 	net_obs_modbus_attach(&server->obs, &server->modbus, options->devices, options->device_count);
 	if ((options->http_control || options->http_ui) && options->http_bind_address)
 	{
