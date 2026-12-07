@@ -5,6 +5,7 @@
 #define _GNU_SOURCE
 #include "net/net_serial_stream.h"
 #include "elk.h"
+#include "net/net_link.h"
 #include "net/net_obs.h"
 #include "os/os_time.h"
 #include "util/log.h"
@@ -20,6 +21,7 @@ net_serial_init(net_serial_t* line, const net_proto_t* proto, void* actx, net_co
 		.proto = proto, .actx = actx, .conn = conn, .fd = fd, .obs = obs, .pace_char_us = pace_char_us,
 	};
 	conn->read_closed = false;
+	net_link_conn_reset(conn);
 	serial_rts_init(&line->rts, fd, rs485, baud, char_bits);
 	proto->open(actx, conn, os_now_ms());
 }
@@ -30,6 +32,7 @@ net_serial_close(net_serial_t* line)
 	serial_rts_abort(&line->rts);
 	line->tx_held = 0;
 	line->tx_start_us = 0;
+	net_link_conn_reset(line->conn);
 	line->proto->close(line->actx, line->conn);
 }
 
@@ -83,8 +86,19 @@ serial_write(net_serial_t* line)
 	u32			want;
 	s64			sent;
 
-	if (!proto->reply(line->actx, line->conn, &reply) ||
-	    reply.due_ms > os_now_ms())
+	if (!proto->reply(line->actx, line->conn, &reply))
+		return true;
+	net_link_view(line->conn, &reply);
+	if (reply.due_ms > os_now_ms())
+		return true;
+	/* A disconnect has no meaning on a line: it drops the reply like a drop. */
+	if (net_link_reply(line->obs ? &line->obs->link : NULL, line->conn, &reply, os_now_ms()) !=
+	    NET_LINK_SEND)
+	{
+		proto->reply_sent(line->actx, line->conn, reply.len - reply.sent);
+		return true;
+	}
+	if (reply.due_ms > os_now_ms())
 		return true;
 	off = reply.sent + line->tx_held;
 
@@ -95,6 +109,7 @@ serial_write(net_serial_t* line)
 			serial_rts_begin(&line->rts);
 		if (serial_rts_advance(&line->rts) == RTS_IDLE)
 		{
+			net_link_conn_reset(line->conn);
 			proto->reply_sent(line->actx, line->conn, reply.len - reply.sent);
 			line->tx_held = 0;
 			line->tx_start_us = 0;
@@ -133,6 +148,8 @@ serial_write(net_serial_t* line)
 		line->tx_start_us = 0;
 	if (!manual)
 	{
+		if (off + (u32)sent >= reply.len)
+			net_link_conn_reset(line->conn);
 		proto->reply_sent(line->actx, line->conn, (u32)sent);
 		return true;
 	}
@@ -142,6 +159,7 @@ serial_write(net_serial_t* line)
 		serial_rts_sent(&line->rts, reply.len);
 		if (serial_rts_advance(&line->rts) == RTS_IDLE)
 		{
+			net_link_conn_reset(line->conn);
 			proto->reply_sent(line->actx, line->conn, reply.len - reply.sent);
 			line->tx_held = 0;
 		}
@@ -168,6 +186,7 @@ serial_build_poll(const net_serial_t* line, os_wait_entry_t* pfd, int* timeout, 
 
 	if (proto->reply(line->actx, line->conn, &reply))
 	{
+		net_link_view(line->conn, &reply);
 		if (reply.due_ms > now_ms)
 			*timeout = (int)(reply.due_ms - now_ms);
 		else if (serial_rts_poll_ms(&line->rts) > 0)

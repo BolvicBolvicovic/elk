@@ -19,7 +19,7 @@ elk_frames_total{direction="received"}
 - Counts every frame the transport hands to the server (`received`) and every reply frame it sends (`sent`), in all modes.
 - A received frame counts before it is validated, so malformed frames count here and in [`elk_frames_rejected_total`](elk-frames-rejected-total.md) when they are rejected.
 - A frame the [frame hook](../../library/library-hooks.md) drops is not counted as sent; a received frame counts even when the hook drops it.
-- A reply is counted when it is queued, so a delayed reply counts before it is on the wire.
+- A reply is counted when it is queued, so a delayed reply counts before it is on the wire. A [server fault](../../library/library-server-faults.md) acts after that: a reply it drops still counts as sent here (see [`elk_server_faults_total`](elk-server-faults-total.md)).
 
 ## Examples
 

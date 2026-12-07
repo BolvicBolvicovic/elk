@@ -87,7 +87,7 @@ vlib/           git submodule: the vlib toolchain (arena allocator, test framewo
 | `src/util` | `rng`, `log`, `arena_impl` | reproducible dice, logging (stderr by default, or a host sink via `log_set_sink`; level via `log_set_level`) |
 | `src/device` | `device`, `machine`, `action`, `expr`, `behaviour`, `encode`, `fault`, `remote.h` | the device model and compiled machine runtime; knows nothing about Modbus framing, TCP or Scheme. `remote.h` is the only thing it knows about remotes: `remote_ops_t`, four callbacks (`write`, `read`, `ok`, `age_ms`) that point actions and machines call through `device_t.remote_ops`, and `remote_dest_t`, where a reply goes (a point or a stable `val_t*` of an action or machine variable). It includes no client |
 | `src/modbus` | `mbap`, `pdu`, `rtu`, `ascii`, `bytes.h` | TCP MBAP, RTU CRC/frame codec, ASCII hex/LRC codec and delimiter scan, function codes, exceptions; knows nothing about sockets or Scheme |
-| `src/net` | `net_tls`/`net_tls_stub`, `net_tcp_pool`, `net_tcp_stream`/`net_udp_dgram`/`net_serial_stream`/`net_proto`, `net_udp`, `net_bind`, `net_obs` | the media: TCP sockets, optional TLS (OpenSSL wrapper or no-TLS stub), shared TCP accept/idle/wait-table connection pool, datagram socket, serial line, bind helpers and `net_poll()`, plus observability and the HTTP endpoint (the `/api/` handler and the protocol metrics section are hooks); must not include `proto/`, `modbus/` or `device/` |
+| `src/net` | `net_tls`/`net_tls_stub`, `net_tcp_pool`, `net_tcp_stream`/`net_udp_dgram`/`net_serial_stream`/`net_proto`, `net_udp`, `net_bind`, `net_link`, `net_obs` | the media: TCP sockets, optional TLS (OpenSSL wrapper or no-TLS stub), shared TCP accept/idle/wait-table connection pool, datagram socket, serial line, bind helpers and `net_poll()`, plus observability and the HTTP endpoint (the `/api/` handler and the protocol metrics section are hooks); must not include `proto/`, `modbus/` or `device/` |
 | `src/proto` | `tcp_server`, `rtu_server`, `ascii_server`, `rtu_tcp_server`, `ascii_tcp_server`, `udp_server`, `rtu_udp_server`, `ascii_udp_server`, `rtu_framer`, `proto_common`, `proto_control`, `proto_obs` | the Modbus protocol adapters (one framing each, on a medium of `src/net`): MBAP, RTU and ASCII framing, shared RTU rx/framing, delayed replies (`pending_response_t`), PDU dispatch with fault decision and observability, gateway forward slots and MBAP replies (`proto_common`), the runtime control API behind `/api/` (`proto_control`), the Modbus counters and request log (`proto_obs`) |
 | `src/webui` | `webui`, `index.html`, `style.css`, `logo.html`, `js/*.js` | the web page served on `/` of the HTTP endpoint (a vanilla-JS client of `/api/`): the markup in `index.html`, the stylesheet and one file per JavaScript module, merged and minified by `tools/webui_bundle.sh` and turned into a C array by a Makefile rule (`sh`, `awk` and `od`, no other tools) in the gitignored `page_data.h` (see [Web UI sources](webui.md)); knows nothing of the other modules |
 | `src/config` | `form`, `config_device`, `config_machine`, `config_fault`, `config` | s7 reading, option checking, error messages |
@@ -323,6 +323,20 @@ adapter's connection struct starts with a `net_stream_conn_t`, whose first membe
 medium with the RTU adapter in `rtu_tcp_server.c`. The `tcp` mode is the MBAP adapter on the same
 medium (`tcp_server.c`: rx buffer, header check, `net_mbap_respond`, gateway forward finish, delay
 due time), and `ascii_tcp_server.c` is the ASCII adapter.
+
+Link faults (`net/net_link.{h,c}`; delay, drop, disconnect, corrupt) belong to the endpoint, not to a
+device, and know no protocol: the set lives in `net_obs_t.link` (a percent or a schedule per kind, trigger
+progress from `util/trigger`, its own `rng_t` seeded from the server's `seed` so a link fault never shifts
+the device fault rolls, per-kind counters behind `elk_server_faults_total`). Each medium decides once per
+reply frame, after the adapter built it and the frame hook saw it, and applies the verdict to the bytes
+that leave. The stream and serial media decide when a reply is first due, through `proto->reply()`
+(`net_link_reply()`, remembered in the neutral head `net_conn_t`: `link_decided` and `link_due_ms`, reset
+when the reply completes or the connection closes): a delay moves `due_ms` later, a drop reports the whole
+reply sent (`reply_sent`) without writing it, a disconnect closes with `NET_CLOSE_DISCONNECT_FAULT`
+(stream only), a corrupt flips one byte of `net_reply_t.buf` in place (hence not const; the adapter owns
+the buffer). The datagram medium decides where the adapter's reply comes back (`dgram_send()`) and
+corrupts a copy. With no link fault set `net_link_decide()` rolls nothing. `elk_set_fault()` on a server (`elk_server_set_fault()`)
+validates through `fault_check()` like a device fault; the config key and the control API are not there yet.
 
 TLS is a medium feature: `net_stream_set_tls()` hands the medium a `net_tls_ctx_t` and the
 handshake timeout, each accepted connection then gets a session (`net_stream_conn_t.tls`), and the

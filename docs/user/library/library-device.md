@@ -97,11 +97,11 @@ elk_fault_t busy = elk_fault_defaults(ELK_FAULT_EXCEPTION);
 
 busy.code = 6;      /* server device busy */
 busy.percent = 30;  /* three answers in ten */
-if (elk_device_set_fault(dev, ELK_FAULT_EXCEPTION, &busy) != ELK_OK)
+if (elk_set_fault(dev, ELK_FAULT_EXCEPTION, &busy) != ELK_OK)
 	fprintf(stderr, "error: %s\n", elk_last_error(ctx));
 ```
 
-@ref elk_device_set_fault "elk_device_set_fault()" replaces the fault of that kind (from a config or an earlier call) and takes effect with the next request; @ref elk_device_clear_fault "elk_device_clear_fault()" removes it (`ELK_ERR_INVALID` when that kind is not set). A fixed, repeatable failure uses a schedule instead of a percent: set `schedule_count` (at most `ELK_FAULT_MAX_STEPS`) and the `after_ms` and `count` of each step, and leave `percent` at 0. The call fails with `ELK_ERR_INVALID` for what the config loader would reject, and for a fault that a server already serving the device cannot honour (`disconnect` on UDP or serial, `checksum` corruption on Modbus TCP or UDP); a server created later is not checked. Faults set this way are listed by @ref elk_device_info "elk_device_info()" like the ones of a config, and the HTTP control API ([step 5 of the tutorial](../tutorial/tutorial-faults.md)) sets and clears the same faults from outside.
+@ref elk_set_fault "elk_set_fault()" (the same call sets a [server fault](library-server-faults.md); it expands to @ref elk_device_set_fault "elk_device_set_fault()" for a device) replaces the fault of that kind (from a config or an earlier call) and takes effect with the next request; @ref elk_clear_fault "elk_clear_fault()" removes it (`ELK_ERR_INVALID` when that kind is not set). A fixed, repeatable failure uses a schedule instead of a percent: set `schedule_count` (at most `ELK_FAULT_MAX_STEPS`) and the `after_ms` and `count` of each step, and leave `percent` at 0. The call fails with `ELK_ERR_INVALID` for what the config loader would reject, and for a fault that a server already serving the device cannot honour (`disconnect` on UDP or serial, `checksum` corruption on Modbus TCP or UDP); a server created later is not checked. Faults set this way are listed by @ref elk_device_info "elk_device_info()" like the ones of a config, and the HTTP control API ([step 5 of the tutorial](../tutorial/tutorial-faults.md)) sets and clears the same faults from outside.
 
 ### Custom faults
 
@@ -193,7 +193,7 @@ What a config writes in its own language, and what a program uses instead:
 | action `var` and [`param`](../config/actions/param.md), machine `var` | variables of your program, reached through the hook's `user` pointer |
 | machine states, `on-tick`, `transition` with `when` or `after-ms`, `elapsed-ms` | the access hook (at request time, like a machine) or your loop around @ref elk_server_step "elk_server_step()"; time from @ref elk_now_ms "elk_now_ms()" |
 | `set!` of a point in a machine (the machine owns it: client writes answer exception 02) | @ref elk_device_set_value "elk_device_set_value()" makes the point host-owned the same way |
-| machine [state faults](../config/machines/state-fault.md) | @ref elk_device_set_fault "elk_device_set_fault()" and @ref elk_device_clear_fault "elk_device_clear_fault()" when your state changes |
+| machine [state faults](../config/machines/state-fault.md) | @ref elk_set_fault "elk_set_fault()" and @ref elk_clear_fault "elk_clear_fault()" when your state changes |
 | [`remote-write`](../config/remote/remote-write.md), [`remote-read`](../config/remote/remote-read.md) | @ref elk_remote_write "elk_remote_write()", @ref elk_remote_read "elk_remote_read()" ([remotes](library-remotes.md)); neither blocks, so a hook may call them |
 | [`remote-ok?`](../config/remote/remote-ok.md), [`remote-age-ms`](../config/remote/remote-age-ms.md) | @ref elk_remote_info "elk_remote_info()" |
 | [`function-code`](../config/device/function-code.md) patterns | @ref elk_device_add_function_code "elk_device_add_function_code()" with a callback |

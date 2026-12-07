@@ -10,6 +10,7 @@
 #define NET_OBS_H
 
 #include "net/net_close.h"
+#include "net/net_link.h"
 #include "os/os_mutex.h"
 #include "os/os_socket.h"
 #include "os/os_wait.h"
@@ -188,6 +189,8 @@ struct net_obs_t
 		u32	connections_active;
 		u64	control_requests[2];	/**< runtime control requests: [0] ok, [1] error */
 	} metrics;
+
+	net_link_t	link;		/**< link faults of the server, set by the host (see net_link.h) */
 
 	/** @brief Protocol section: counters of the protocol on top, opaque to this layer. */
 	struct net_section_t

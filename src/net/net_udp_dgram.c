@@ -5,11 +5,36 @@
 #define _GNU_SOURCE
 #include "net/net_udp_dgram.h"
 #include "elk.h"
+#include "net/net_link.h"
 #include "net/net_obs.h"
 #include "os/os_time.h"
 #include "os/os_wait.h"
 #include "util/log.h"
 #include "vlib/macros.h"
+#include <string.h>
+
+/* Applies the link faults to one reply and sends it; a corrupt reply goes out as a copy, so the
+ * adapter's buffer stays as it built it. */
+static void
+dgram_send(net_dgram_t* dgram, const net_udp_peer_t* peer, const net_dgram_reply_t* reply, u64 now_ms)
+{
+	net_link_verdict_t	verdict = net_link_decide(dgram->obs ? &dgram->obs->link : NULL, now_ms);
+	u8			copy[NET_UDP_MAX_DATAGRAM];
+	const u8*		buf = reply->buf;
+	u64			due_ms = reply->due_ms;
+
+	if (verdict.drop)
+		return;
+	if (verdict.corrupt)
+	{
+		memcpy(copy, buf, reply->len);
+		net_link_corrupt(&dgram->obs->link, copy, reply->len);
+		buf = copy;
+	}
+	if (verdict.delay_ms != 0)
+		due_ms = MAX(due_ms, now_ms) + verdict.delay_ms;
+	(void)net_udp_send_at(&dgram->udp, peer, buf, reply->len, due_ms, now_ms);
+}
 
 /** @brief Sends the replies the adapter's timers have produced. */
 static void
@@ -20,7 +45,7 @@ dgram_tick(net_dgram_t* dgram)
 	u64			now_ms = os_now_ms();
 
 	while (dgram->proto->tick(dgram->actx, now_ms, &peer, &reply))
-		(void)net_udp_send_at(&dgram->udp, peer, reply.buf, reply.len, reply.due_ms, now_ms);
+		dgram_send(dgram, peer, &reply, now_ms);
 }
 
 void
@@ -86,7 +111,7 @@ net_dgram_step(net_dgram_t* dgram, s32 max_wait_ms)
 		net_obs_bytes(dgram->obs, NET_FRAME_RECEIVED, (u32)len);
 		now_ms = os_now_ms();
 		if (dgram->proto->datagram(dgram->actx, &peer, buf, (u32)len, now_ms, &reply))
-			(void)net_udp_send_at(&dgram->udp, &peer, reply.buf, reply.len, reply.due_ms, now_ms);
+			dgram_send(dgram, &peer, &reply, now_ms);
 	}
 	return ELK_STEP_CONTINUE;
 }

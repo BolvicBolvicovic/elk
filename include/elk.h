@@ -423,7 +423,7 @@ struct elk_point_t
  * @brief Adds an empty device to the context.
  *
  * Points support static values, ramps, sine waves, lags, noise, degradation and wall-clock fields;
- * faults come from elk_device_set_fault(). Machines and point actions are config forms
+ * faults come from elk_set_fault(). Machines and point actions are config forms
  * (elk_load_config()); a program gets the same effects with hooks (elk_device_set_access_hook(),
  * elk_device_set_written_hook()) and its own step loop. Code-built and loaded devices can be mixed
  * in one context, which holds up to ELK_MAX_DEVICES devices.
@@ -553,7 +553,7 @@ ELK_API elk_fault_t	elk_fault_defaults(elk_fault_kind_t kind);
  * elk_fault_kind_t and only those configured on the device itself are listed. A fault fires
  * on `percent` of the responses, or by a fixed schedule when `scheduled` is set (percent is
  * then meaningless). delay_ms is set for ELK_FAULT_DELAY and code for
- * ELK_FAULT_EXCEPTION. Faults come from a config (elk_load_config()) or from elk_device_set_fault(). User-defined function codes come from the config or from
+ * ELK_FAULT_EXCEPTION. Faults come from a config (elk_load_config()) or from elk_set_fault(). User-defined function codes come from the config or from
  * elk_device_add_function_code(); the latter are listed with an empty name.
  */
 struct elk_device_info_t
@@ -697,7 +697,7 @@ ELK_API bool		elk_device_info(const elk_device_t* dev, elk_device_info_t* out);
 
 /**
  * @brief Sets the fault of one kind on a device, replacing the fault of that kind it had (from a
- *        config or an earlier call) and restarting its schedule.
+ *        config or an earlier call) and restarting its schedule. Call it as elk_set_fault().
  *
  * It changes what the device does from the next request on, with the same semantics as a config
  * `(fault ...)` form (see the fault pages of the config reference). Like the HTTP control API it is
@@ -717,13 +717,69 @@ ELK_API elk_result_t	elk_device_set_fault(elk_device_t* dev, elk_fault_kind_t ki
 							const elk_fault_t* fault);
 
 /**
- * @brief Removes the fault of one kind from a device.
+ * @brief Removes the fault of one kind from a device. Call it as elk_clear_fault().
  * @param dev Device.
  * @param kind Fault kind.
  * @return ELK_OK, or ELK_ERR_INVALID for an invalid device or kind, or when the kind is not
  *         set on the device.
  */
 ELK_API elk_result_t	elk_device_clear_fault(elk_device_t* dev, elk_fault_kind_t kind);
+
+/**
+ * @brief Sets a server fault: a fault of the server's connections or line, whatever device
+ *        answers (see docs/user/library/library-server-faults.md). Call it as elk_set_fault().
+ *
+ * Only four kinds apply: ELK_FAULT_DELAY holds each reply `delay_ms` longer, ELK_FAULT_DROP never
+ * writes it, ELK_FAULT_DISCONNECT closes the connection instead (tcp, rtu-tcp and ascii-tcp
+ * only) and ELK_FAULT_CORRUPT flips one byte of the frame on the wire. A server fault acts on the
+ * frame the transport built, after the frame hook, and adds to the faults of the device. It
+ * replaces the server fault of that kind, restarts its schedule and applies from the next reply.
+ * `percent` and the schedule are as in elk_fault_t; the dice use the server's seed, on a stream
+ * of their own.
+ *
+ * @param server Server, not closed.
+ * @param kind ELK_FAULT_DELAY, ELK_FAULT_DROP, ELK_FAULT_DISCONNECT or ELK_FAULT_CORRUPT.
+ * @param fault Fault options; copied. `mode` must be ELK_CORRUPT_PDU and `code` 0.
+ * @return ELK_OK, or ELK_ERR_INVALID for another kind, a disconnect on a mode without
+ *         connections, a field outside its range or of another kind, or a closed server. The
+ *         message is in elk_last_error() of the server's context.
+ */
+ELK_API elk_result_t	elk_server_set_fault(elk_server_t* server, elk_fault_kind_t kind,
+						  const elk_fault_t* fault);
+
+/**
+ * @brief Removes the server fault of one kind from a server. Call it as elk_clear_fault().
+ * @param server Server, not closed.
+ * @param kind Fault kind.
+ * @return ELK_OK, or ELK_ERR_INVALID for a closed server, another kind than the four of
+ *         elk_server_set_fault(), or when the kind is not set.
+ */
+ELK_API elk_result_t	elk_server_clear_fault(elk_server_t* server, elk_fault_kind_t kind);
+
+#ifndef __cplusplus
+/**
+ * @brief Sets a fault on a device or on a server: the one way to set a fault.
+ *
+ * Expands to elk_device_set_fault() for an `elk_device_t*` and to elk_server_set_fault() for an
+ * `elk_server_t*`; see those for the options and the result. In C++ elk_set_fault() is an
+ * overloaded inline function with the same two targets.
+ */
+#define elk_set_fault(target, kind, fault) \
+	_Generic((target), \
+		 elk_device_t*: elk_device_set_fault, \
+		 elk_server_t*: elk_server_set_fault)((target), (kind), (fault))
+
+/**
+ * @brief Removes the fault of one kind from a device or from a server: the one way to clear a fault.
+ *
+ * Expands to elk_device_clear_fault() for an `elk_device_t*` and to elk_server_clear_fault() for
+ * an `elk_server_t*`. In C++ it is an overloaded inline function.
+ */
+#define elk_clear_fault(target, kind) \
+	_Generic((target), \
+		 elk_device_t*: elk_device_clear_fault, \
+		 elk_server_t*: elk_server_clear_fault)((target), (kind))
+#endif
 
 /**
  * @brief Describes the point at an index of the device's points, in definition order.
@@ -1050,7 +1106,7 @@ ELK_API elk_custom_fault_t	elk_custom_fault_defaults(void);
  * @brief Sets a custom fault on a device: replaces the one of the same name (its trigger progress
  *        restarts) or adds it.
  *
- * The fault applies from the next request. Like elk_device_set_fault() it is a host call. A
+ * The fault applies from the next request. Like elk_set_fault() it is a host call. A
  * device has at most ELK_CUSTOM_FAULT_MAX. The fault does not survive elk_destroy().
  *
  * @param dev Device.
@@ -2711,6 +2767,34 @@ ELK_API elk_result_t	elk_text_to_registers(const char* text, size_t count,
 							 elk_byte_order_t byte_order, uint16_t* regs);
 
 #ifdef __cplusplus
+}
+
+/** @brief Sets a fault on a device (C++ overload of the elk_set_fault() macro of C). */
+static inline elk_result_t
+elk_set_fault(elk_device_t* dev, elk_fault_kind_t kind, const elk_fault_t* fault)
+{
+	return elk_device_set_fault(dev, kind, fault);
+}
+
+/** @brief Sets a fault on a server (C++ overload of the elk_set_fault() macro of C). */
+static inline elk_result_t
+elk_set_fault(elk_server_t* server, elk_fault_kind_t kind, const elk_fault_t* fault)
+{
+	return elk_server_set_fault(server, kind, fault);
+}
+
+/** @brief Removes a fault from a device (C++ overload of the elk_clear_fault() macro of C). */
+static inline elk_result_t
+elk_clear_fault(elk_device_t* dev, elk_fault_kind_t kind)
+{
+	return elk_device_clear_fault(dev, kind);
+}
+
+/** @brief Removes a fault from a server (C++ overload of the elk_clear_fault() macro of C). */
+static inline elk_result_t
+elk_clear_fault(elk_server_t* server, elk_fault_kind_t kind)
+{
+	return elk_server_clear_fault(server, kind);
 }
 #endif
 

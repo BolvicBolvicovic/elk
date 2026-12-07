@@ -625,7 +625,7 @@ FUZZ_DIR      = build/fuzz
 FUZZ_NAMES    = $(patsubst tests/fuzz/fuzz_%.c,%,$(sort $(wildcard tests/fuzz/fuzz_*.c)))
 FUZZ_BINS     = $(addprefix $(FUZZ_DIR)/fuzz_,$(FUZZ_NAMES))
 FUZZ_SRCS     = $(sort $(wildcard src/modbus/*.c src/decode/*.c src/device/*.c src/util/*.c src/os/*_$(PLATFORM).c)) \
-		src/net/net_bind.c src/net/net_obs.c src/proto/proto_common.c src/proto/proto_control.c src/proto/proto_obs.c src/proto/rtu_framer.c src/webui/webui.c
+		src/net/net_bind.c src/net/net_link.c src/net/net_obs.c src/proto/proto_common.c src/proto/proto_control.c src/proto/proto_obs.c src/proto/rtu_framer.c src/webui/webui.c
 FUZZ_FLAGS    = -std=gnu11 -g -O1 -fsanitize=fuzzer,address,undefined -fno-sanitize-recover=undefined \
 		-DWITH_TLS=0 -DWITH_CONFIG=0 $(INC) -Itests/fuzz
 FUZZ_SECONDS ?= 60

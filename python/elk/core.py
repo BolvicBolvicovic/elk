@@ -45,7 +45,7 @@ registers), Device.get_value/set_value `elk_device_get_value/set_value` (decoded
 Device.get_string/set_string `elk_device_get_string/set_string`, Device.set_access_hook
 `elk_device_set_access_hook`, Device.set_written_hook `elk_device_set_written_hook`, Device.add_function_code `elk_device_add_function_code`, Device.set_fault/clear_fault `elk_device_set_fault`/`elk_device_clear_fault`, Device.set_custom_fault/clear_custom_fault/custom_faults `elk_device_set_custom_fault`/`elk_device_clear_custom_fault`/`elk_device_custom_fault_at`, Device.info `elk_device_info`, Device.points `elk_device_point_at`, Device.actions `elk_device_action_at`, Device.set_action_param/get_action_param `elk_device_set_action_param`/`elk_device_get_action_param`, Context.serve
 `elk_server_create`, Context.serve_config `elk_server_create_from_config`, Server.step/run/stop/close
-`elk_server_step/run/stop/close`, Server.metrics `elk_server_metrics`, Server.set_frame_hook `elk_server_set_frame_hook`, Server.set_connection_hook `elk_server_set_connection_hook`, probe `elk_probe`,
+`elk_server_step/run/stop/close`, Server.metrics `elk_server_metrics`, Server.set_frame_hook `elk_server_set_frame_hook`, Server.set_connection_hook `elk_server_set_connection_hook`, Server.set_fault/clear_fault `elk_server_set_fault`/`elk_server_clear_fault`, probe `elk_probe`,
 Client `elk_client_*` (a Modbus master, independent of every Context), decode_frame `elk_decode_frame`, rtu_timing `elk_rtu_timing` and the set_log_* functions `elk_set_log_level/format/sink`.
 
 ## Limits
@@ -1033,6 +1033,34 @@ def _locked(method):
     return wrapper
 
 
+def _fault_struct(percent, delay_ms, code, mode, schedule):
+    """Builds the FaultC of Device.set_fault and Server.set_fault; raises ElkError for a bad option."""
+    c = _lib.FaultC()
+    steps = list(schedule) if schedule is not None else []
+    if len(steps) > 8:
+        raise ElkError("a schedule has at most 8 steps")
+    if steps and percent is not None:
+        raise ElkError("percent cannot be combined with a schedule")
+    c.percent = 0 if steps else _u(100 if percent is None else percent, "percent", 1 << 32)
+    c.delay_ms = _u(delay_ms, "delay_ms", 1 << 32)
+    c.code = _u(code, "code", 256)
+    c.mode = int(_coerce(CorruptMode, mode, "corrupt mode"))
+    c.schedule_count = len(steps)
+    for i, step in enumerate(steps):
+        if isinstance(step, dict):
+            if set(step) != {"after_ms", "count"}:
+                raise ElkError(f"a schedule step needs exactly after_ms and count, got {step!r}")
+            after, count = step["after_ms"], step["count"]
+        else:
+            try:
+                after, count = step
+            except (TypeError, ValueError):
+                raise ElkError(f"a schedule step is (after_ms, count), got {step!r}") from None
+        c.schedule[i].after_ms = _u(after, "schedule after_ms", 1 << 32)
+        c.schedule[i].count = _u(count, "schedule count", 1 << 32)
+    return c
+
+
 class Device:
     """@brief A simulated device: points in four tables, and the host side of the process.
 
@@ -1299,29 +1327,7 @@ class Device:
         @throws ElkError If an option is missing, out of range, belongs to another kind, or a running server serving the device cannot honour the fault (`disconnect` needs a TCP-like transport, `checksum` corruption a transport with a checksum).
         """
         k = int(_coerce(FaultKind, kind, "fault kind"))
-        c = _lib.FaultC()
-        steps = list(schedule) if schedule is not None else []
-        if len(steps) > 8:
-            raise ElkError("a schedule has at most 8 steps")
-        if steps and percent is not None:
-            raise ElkError("percent cannot be combined with a schedule")
-        c.percent = 0 if steps else _u(100 if percent is None else percent, "percent", 1 << 32)
-        c.delay_ms = _u(delay_ms, "delay_ms", 1 << 32)
-        c.code = _u(code, "code", 256)
-        c.mode = int(_coerce(CorruptMode, mode, "corrupt mode"))
-        c.schedule_count = len(steps)
-        for i, step in enumerate(steps):
-            if isinstance(step, dict):
-                if set(step) != {"after_ms", "count"}:
-                    raise ElkError(f"a schedule step needs exactly after_ms and count, got {step!r}")
-                after, count = step["after_ms"], step["count"]
-            else:
-                try:
-                    after, count = step
-                except (TypeError, ValueError):
-                    raise ElkError(f"a schedule step is (after_ms, count), got {step!r}") from None
-            c.schedule[i].after_ms = _u(after, "schedule after_ms", 1 << 32)
-            c.schedule[i].count = _u(count, "schedule count", 1 << 32)
+        c = _fault_struct(percent, delay_ms, code, mode, schedule)
         result = lib.elk_device_set_fault(self._live(), k, ctypes.byref(c))
         if result:
             raise _fail(self._ctx._h, result, "cannot set the fault")
@@ -2188,6 +2194,37 @@ class Server:
         if lib.elk_server_set_frame_hook(handle, ref, None):
             raise ElkError("cannot install the frame hook")
         self._frame_ref = ref
+
+    @_locked
+    def set_fault(self, kind, percent=None, delay_ms=0, code=0, mode="pdu", schedule=None) -> None:
+        """@brief Sets a fault on this server, replacing the fault of that kind it had.
+
+        A server fault belongs to the connection or line, not to a device: it acts on every reply frame
+        of this server, after the frame hook, on the bytes on the wire. It adds to the faults of the
+        devices. It applies from the next reply; the dice use the server's seed on a stream of their own.
+        @param kind A FaultKind or its name: `"delay"` (hold the reply `delay_ms` longer), `"drop"` (never write it), `"disconnect"` (close the connection; `tcp`, `rtu-tcp` and `ascii-tcp` only) or `"corrupt"` (flip one byte of the frame).
+        @param percent Chance per reply, 0-100; default 100. Not with `schedule`.
+        @param delay_ms `delay` only: milliseconds 1-60000, required.
+        @param code Must stay 0: a server fault has no exception code.
+        @param mode Only `"pdu"` (default, the corrupt kind flips a byte of the frame); other modes do not apply to a server.
+        @param schedule A list of steps, each `(after_ms, count)` or `{"after_ms": ..., "count": ...}` (at most 8): the fault fires for `count` consecutive replies per step instead of by percent.
+        @throws ElkError If the kind is not one of the four, an option is out of range or belongs to another kind, `disconnect` is asked of a mode without connections, or the server is closed.
+        """
+        k = int(_coerce(FaultKind, kind, "fault kind"))
+        c = _fault_struct(percent, delay_ms, code, mode, schedule)
+        result = lib.elk_server_set_fault(self._live(), k, ctypes.byref(c))
+        if result:
+            raise _fail(self._ctx._h, result, "cannot set the fault")
+
+    @_locked
+    def clear_fault(self, kind) -> None:
+        """@brief Removes the fault of a kind from this server (raises ElkError when the kind is not set).
+        @param kind A FaultKind or its name.
+        """
+        k = int(_coerce(FaultKind, kind, "fault kind"))
+        result = lib.elk_server_clear_fault(self._live(), k)
+        if result:
+            raise _fail(self._ctx._h, result, "cannot clear the fault")
 
     @_locked
     def set_connection_hook(self, hook: Optional[Callable[[Connection], None]]) -> None:

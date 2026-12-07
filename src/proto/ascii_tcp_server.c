@@ -296,7 +296,7 @@ ascii_busy(void* actx, net_conn_t* conn)
 static bool
 ascii_reply(void* actx, net_conn_t* conn, net_reply_t* out)
 {
-	const pending_response_t* p = &ascii_conn(conn)->pending;
+	pending_response_t* p = &ascii_conn(conn)->pending;
 
 	(void)actx;
 	if (!p->active)

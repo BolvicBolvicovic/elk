@@ -26,12 +26,14 @@ typedef struct net_udp_peer_t net_udp_peer_t;
 struct net_conn_t
 {
 	bool	read_closed;	/**< the peer closed its side; a queued reply is still sent */
+	bool	link_decided;	/**< the link faults have been rolled for the queued reply (net_link.h) */
+	u64	link_due_ms;	/**< a link delay postpones the queued reply until then; 0 = none */
 };
 
 /** @brief View of the reply an adapter has queued for one connection (the bytes stay in the adapter). */
 struct net_reply_t
 {
-	const u8*	buf;
+	u8*		buf;		/**< owned by the adapter; the medium may flip a byte (corrupt link fault) */
 	u32		len;
 	u32		sent;		/**< bytes of buf already written to the peer */
 	u64		due_ms;		/**< not written before this time (delay fault) */
