@@ -25,7 +25,7 @@ DELETE /api/endpoint/faults/{kind}
 
 - `DELETE /api/endpoint/faults/{kind}` removes a [endpoint fault](../../config/endpoint/fault.md) set over the API,
   the library or the config, and answers 404 `fault is not set` when none of that kind is set, which includes
-  the kinds an endpoint cannot have (`exception`, `restart`, `sensor-disconnect`). There are no custom faults
+  the kinds an endpoint cannot have (`exception`, `sensor-disconnect`). There are no custom faults
   on the endpoint.
 
 ## Errors

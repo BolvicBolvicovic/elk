@@ -29,6 +29,7 @@ PUT /api/endpoint/faults/{kind}
 | `delay` | `delay_ms`, 1 to 60000, required |
 | `exception` | `code`, one of 1 to 8, 10, 11, required |
 | `corrupt` | `mode`: `pdu`, `register` or `checksum`, default `pdu` |
+| `restart` | `delay_ms`, the down time, 0 to 60000, default 0; on the endpoint only |
 
 - `checksum` is refused in `tcp` and `udp`, and `disconnect` outside `tcp`, `rtu-tcp` and
   `ascii-tcp`, as in the config.
@@ -44,8 +45,10 @@ PUT /api/endpoint/faults/{kind}
 [fault](../../config/endpoint/fault.md) inside `(endpoint ...)`: the fault acts on the replies of every device of
 the endpoint whose HTTP section answers. What differs:
 
-- only `delay`, `drop`, `disconnect` and `corrupt` apply; `exception`, `restart` and `sensor-disconnect`
-  answer 422;
+- only `delay`, `drop`, `disconnect`, `corrupt` and `restart` apply; `exception` and `sensor-disconnect`
+  answer 422. The endpoint `restart` is [another fault](../../config/endpoint/fault-restart.md) than the device one: it takes
+  `delay_ms` as the down time (a device restart refuses it with 422), closes every connection and the listener, socket or line for that long
+  and leaves the devices as they are;
 - `corrupt` flips one byte of the reply, so only `mode` `pdu` (the default) is accepted;
 - `disconnect` is refused outside `tcp`, `rtu-tcp` and `ascii-tcp`, and `checksum` does not exist.
 

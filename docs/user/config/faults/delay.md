@@ -25,7 +25,7 @@ other clients are served while a response waits. In every UDP mode, a delayed re
 
 ## Errors
 
-- `delay-ms is only valid for kind delay`: remove `(delay-ms ...)` from other fault kinds.
+- `delay-ms is only valid for kind delay and restart`: remove `(delay-ms ...)` from other fault kinds.
 
 ## Examples
 

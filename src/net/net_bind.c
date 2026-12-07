@@ -4,6 +4,14 @@
  */
 #include "net/net_bind.h"
 #include "util/log.h"
+#include <stdio.h>
+
+void
+net_bind_remember(net_bind_t* bind, const char* host, u16 port)
+{
+	snprintf(bind->host, sizeof(bind->host), "%s", host ? host : "");
+	bind->port = port;
+}
 
 u32
 net_bind_addrs(const char* bind_address, u16 port, bool datagram, os_addr_t* out)

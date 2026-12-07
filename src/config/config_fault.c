@@ -272,7 +272,8 @@ static const char* const kind_names[] = {
 };
 
 bool
-config_parse_fault(form_ctx_t* ctx, s7_pointer item, fault_set_t* set, bool custom, const char* owner)
+config_parse_fault(form_ctx_t* ctx, s7_pointer item, fault_set_t* set, config_fault_scope_t scope,
+		   const char* owner)
 {
 	static const char* const keys[] = { "kind", "delay-ms", "code", "percent", "mode", "schedule",
 					    "name", "target", "every", "fire", "function-codes", "address",
@@ -298,8 +299,8 @@ config_parse_fault(form_ctx_t* ctx, s7_pointer item, fault_set_t* set, bool cust
 		return false;
 	if (kind == KIND_CUSTOM)
 	{
-		if (!custom)
-			return form_fail(ctx, "%s: custom faults are only valid in a device, not in a machine state",
+		if (scope != CONFIG_FAULT_DEVICE)
+			return form_fail(ctx, "%s: custom faults are only valid in a device, not in a machine state or an endpoint",
 					 form_text(ctx, item));
 		return parse_custom_fault(ctx, item, options);
 	}
@@ -322,8 +323,15 @@ config_parse_fault(form_ctx_t* ctx, s7_pointer item, fault_set_t* set, bool cust
 	schedule_f = form_find(ctx, options, "schedule");
 	if (kind == FAULT_DELAY && !form_need(ctx, options, "delay-ms", "fault with kind delay"))
 		return false;
-	if (kind != FAULT_DELAY && !form_is_absent(ctx, delay_f))
-		return form_fail(ctx, "%s: delay-ms is only valid for kind delay", form_text(ctx, delay_f));
+	if (kind != FAULT_DELAY &&
+	    kind != FAULT_RESTART &&
+	    !form_is_absent(ctx, delay_f))
+		return form_fail(ctx, "%s: delay-ms is only valid for kind delay and restart", form_text(ctx, delay_f));
+	if (kind == FAULT_RESTART &&
+	    scope != CONFIG_FAULT_ENDPOINT &&
+	    !form_is_absent(ctx, delay_f))
+		return form_fail(ctx, "%s: delay-ms is only valid for the restart of an endpoint; a device restart "
+				      "has no down time", form_text(ctx, delay_f));
 	if (kind == FAULT_EXCEPTION && !form_need(ctx, options, "code", "fault with kind exception"))
 		return false;
 	if (kind != FAULT_EXCEPTION && !form_is_absent(ctx, code_f))
@@ -352,6 +360,9 @@ config_parse_fault(form_ctx_t* ctx, s7_pointer item, fault_set_t* set, bool cust
 		if (code == 9)
 			return form_fail(ctx, "%s: code 9 is reserved", form_text(ctx, code_f));
 	}
+	if (kind == FAULT_RESTART &&
+	    !form_opt_int(ctx, options, "delay-ms", 0, FAULT_MAX_DELAY_MS, &delay))
+		return false;
 	if (!form_opt_int(ctx, options, "percent", 0, 100, &percent))
 		return false;
 
@@ -381,13 +392,14 @@ config_parse_endpoint_fault(form_ctx_t* ctx, s7_pointer item, fault_set_t* set)
 	if (kind != FAULT_DELAY &&
 	    kind != FAULT_DROP &&
 	    kind != FAULT_DISCONNECT &&
-	    kind != FAULT_CORRUPT)
-		return form_fail(ctx, "%s: an endpoint fault is one of delay, drop, disconnect or corrupt",
+	    kind != FAULT_CORRUPT &&
+	    kind != FAULT_RESTART)
+		return form_fail(ctx, "%s: an endpoint fault is one of delay, drop, disconnect, corrupt or restart",
 				 form_text(ctx, form_find(ctx, options, "kind")));
 	if ((set->present & FAULT_BIT(kind)) != 0)
 		return form_fail(ctx, "%s: endpoint already has a (fault (kind %s) ...); only one is allowed per kind",
 				 form_text(ctx, item), FAULT_KIND_NAMES[kind]);
-	if (!config_parse_fault(ctx, item, set, false, "endpoint"))
+	if (!config_parse_fault(ctx, item, set, CONFIG_FAULT_ENDPOINT, "endpoint"))
 		return false;
 	if (kind == FAULT_CORRUPT &&
 	    set->by_kind[kind].corrupt_mode != FAULT_CORRUPT_PDU)

@@ -296,6 +296,32 @@ conn_reply(net_stream_t* stream, net_stream_conn_t* conn, net_reply_t* reply)
 	return true;
 }
 
+/* A restart fault fired: every connection and the listener close; the step reopens the listener. */
+static void
+stream_go_down(net_stream_t* stream)
+{
+	LOG_WARN("restart fault: endpoint down");
+	net_tcp_pool_close_conns(&stream->pool, NET_CLOSE_RESTART_FAULT);
+	net_tcp_pool_close_listener(&stream->pool);
+}
+
+/* Reopens the listener of an endpoint a restart fault took down. */
+static void
+stream_reopen(net_stream_t* stream, u64 now_ms)
+{
+	net_link_t* link = &stream->pool.obs->link;
+
+	if (net_tcp_pool_listen(&stream->pool, stream->bind.host, stream->bind.port) == 0)
+	{
+		net_link_reopened(link);
+		LOG_INFO("restarted: listening again on %s:%u", stream->bind.host, stream->bind.port);
+		return;
+	}
+	net_link_reopen_failed(link, now_ms, NET_STREAM_REOPEN_RETRY_MS);
+	LOG_WARN("restart: cannot reopen %s:%u, retrying in %u ms", stream->bind.host, stream->bind.port,
+		 NET_STREAM_REOPEN_RETRY_MS);
+}
+
 static void
 conn_write(net_stream_t* stream, net_stream_conn_t* conn)
 {
@@ -325,6 +351,11 @@ conn_write(net_stream_t* stream, net_stream_conn_t* conn)
 	case NET_LINK_CLOSE:
 	{
 		conn_close(stream, conn, NET_CLOSE_DISCONNECT_FAULT);
+		return;
+	} break;
+	case NET_LINK_DOWN:
+	{
+		stream_go_down(stream);
 		return;
 	} break;
 	default: { INVALID_CODE_PATH; } break;
@@ -453,6 +484,8 @@ build_poll_table(net_stream_t* stream, os_wait_entry_t* fds, net_tcp_conn_t** ow
 {
 	u32 count = net_tcp_pool_build_poll(&stream->pool, fds, owners, now_ms, timeout);
 
+	net_link_down_timeout(stream->pool.obs ? &stream->pool.obs->link : NULL, now_ms, timeout);
+
 	for (u32 i = 1; i < count; i++)
 	{
 		net_stream_conn_t*	conn = stream_conn(owners[i]);
@@ -521,6 +554,7 @@ net_stream_init(net_stream_t* stream, const net_proto_t* proto, void* actx,
 	stream->actx  = actx;
 	stream->tls_ctx = NULL;
 	stream->tls_handshake_timeout_ms = 0;
+	stream->bind  = (net_bind_t){ 0 };
 	stream->pool  = (net_tcp_pool_t){
 		.conns		 = &conns->base,
 		.conn_count	 = MIN(conn_count, (u32)NET_STREAM_MAX_CONNECTIONS),
@@ -547,6 +581,7 @@ net_stream_set_tls(net_stream_t* stream, net_tls_ctx_t* ctx, u32 handshake_timeo
 int
 net_stream_listen(net_stream_t* stream, const char* bind_address, u16 port)
 {
+	net_bind_remember(&stream->bind, bind_address, port);
 	return net_tcp_pool_listen(&stream->pool, bind_address, port);
 }
 
@@ -565,6 +600,9 @@ net_stream_step(net_stream_t* stream, s32 max_wait_ms)
 	int		timeout;
 	u64		now_ms = os_now_ms();
 
+	if (stream->pool.obs &&
+	    net_link_reopen_due(&stream->pool.obs->link, now_ms))
+		stream_reopen(stream, now_ms);
 	net_tcp_pool_close_idle(&stream->pool, now_ms);
 	close_stalled_handshakes(stream, now_ms);
 	for (u32 i = 0; i < stream->pool.conn_count; i++)
@@ -606,7 +644,8 @@ net_stream_step(net_stream_t* stream, s32 max_wait_ms)
 			continue;
 		if (!conn)
 		{
-			net_tcp_pool_accept(&stream->pool);
+			if (net_stream_listening(stream))	/* a restart fault may have closed it */
+				net_tcp_pool_accept(&stream->pool);
 			continue;
 		}
 		conn_handle_revents(stream, conn, revents);

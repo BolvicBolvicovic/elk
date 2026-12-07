@@ -1,6 +1,6 @@
 # `(fault (kind restart))`
 
-Restarts the device after the response is built, like a power cycle.
+Restarts the device after the response is built, like a power cycle (the device model only: the endpoint and its connections are untouched).
 
 ## Syntax
 
@@ -44,4 +44,5 @@ listen-only mode, or the RNG seed.
 ## See also
 
 - [schedule](schedule.md)
+- [`(endpoint (fault (kind restart)))`](../endpoint/fault-restart.md): restarts the endpoint instead (connections, listener, socket or line go down and come back) and leaves the devices as they are
 - [client writes](../behaviours/client-writes.md)

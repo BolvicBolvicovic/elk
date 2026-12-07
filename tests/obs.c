@@ -483,8 +483,13 @@ TEST(ObsControlSetsAndClearsServerFaults)
 	/* Validation. */
 	ASSERT_EQ(control(&obs, port, "PUT", "/api/endpoint/faults/exception", "{\"code\":6}", resp, sizeof(resp)));
 	ASSERT_EQ(status_is(resp, 422));
-	ASSERT_EQ(strstr(resp, "an endpoint fault is one of delay, drop, disconnect or corrupt") != NULL);
-	ASSERT_EQ(control(&obs, port, "PUT", "/api/endpoint/faults/restart", "{}", resp, sizeof(resp)));
+	ASSERT_EQ(strstr(resp, "an endpoint fault is one of delay, drop, disconnect, corrupt or restart") != NULL);
+	/* The restart of an endpoint takes delay_ms as its down time; a device restart has none. */
+	ASSERT_EQ(control(&obs, port, "PUT", "/api/endpoint/faults/restart", "{\"delay_ms\":60001}", resp, sizeof(resp)));
+	ASSERT_EQ(status_is(resp, 422));
+	ASSERT_EQ(control(&obs, port, "PUT", "/api/endpoint/faults/drop", "{\"delay_ms\":5}", resp, sizeof(resp)));
+	ASSERT_EQ(status_is(resp, 400));
+	ASSERT_EQ(control(&obs, port, "PUT", "/api/devices/3/faults/restart", "{\"delay_ms\":5}", resp, sizeof(resp)));
 	ASSERT_EQ(status_is(resp, 422));
 	ASSERT_EQ(control(&obs, port, "PUT", "/api/endpoint/faults/mystery", "{}", resp, sizeof(resp)));
 	ASSERT_EQ(status_is(resp, 404));
@@ -518,6 +523,42 @@ TEST(ObsControlSetsAndClearsServerFaults)
 	ASSERT_EQ(status_is(resp, 422));
 	ASSERT_EQ(strstr(resp, "TCP-like transports only") != NULL);
 	ASSERT_EQ(obs.metrics.control_requests[0] > 0 && obs.metrics.control_requests[1] > 0);
+}
+
+TEST(ObsControlSetsListsAndClearsTheEndpointRestart)
+{
+	arena_t*		arena = ARENA_ALLOC();
+	device_t*		devs[] = { make_control_device(arena) };
+	static net_obs_t obs;
+	u16			port = ts_free_port();
+	static char		resp[NET_OBS_HTTP_OUT];
+
+	DEFER(ts_defer_arena_release, &arena);
+	ASSERT_EQ(port != 0 && obs_init(&obs, "udp", devs, 1, "127.0.0.1", port) == 0);
+	DEFER(obs_close, &obs);
+	enable_control(&obs, true, false);
+	g_control.tcp_like = false;	/* restart applies to every mode */
+
+	ASSERT_EQ(control(&obs, port, "PUT", "/api/endpoint/faults/restart", "{\"delay_ms\":250,\"percent\":10}",
+			  resp, sizeof(resp)));
+	ASSERT_EQ(status_is(resp, 200));
+	obs.link.fired[NET_LINK_RESTART] = 2;
+	obs.link.restart.down            = true;
+	obs.link.restart.failures        = 4;
+	ASSERT_EQ(control(&obs, port, "GET", "/api/endpoint/faults", "", resp, sizeof(resp)));
+	ASSERT_EQ(body_of(resp),
+		  "{\"faults\":[{\"kind\":\"restart\",\"percent\":10,\"scheduled\":false,\"delay_ms\":250,"
+		  "\"down\":true,\"reopen_failures\":4,\"fired\":2}]}");
+	ASSERT_EQ(control(&obs, port, "PUT", "/api/endpoint/faults/restart", "{}", resp, sizeof(resp)));
+	ASSERT_EQ(status_is(resp, 200));
+	ASSERT_EQ(obs.link.by_kind[NET_LINK_RESTART].delay_ms, 0);
+	ASSERT_EQ(obs.link.by_kind[NET_LINK_RESTART].percent, 100);
+	ASSERT_EQ(devs[0]->faults.present, 0);
+	ASSERT_EQ(control(&obs, port, "DELETE", "/api/endpoint/faults/restart", "", resp, sizeof(resp)));
+	ASSERT_EQ(status_is(resp, 200));
+	ASSERT_EQ(obs.link.present, 0);
+	ASSERT_EQ(control(&obs, port, "DELETE", "/api/endpoint/faults/restart", "", resp, sizeof(resp)));
+	ASSERT_EQ(status_is(resp, 404));
 }
 
 TEST(ObsControlSetsAndClearsFaults)

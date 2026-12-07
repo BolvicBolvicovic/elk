@@ -134,6 +134,9 @@ struct net_dgram_proto_t
 	 *        every wait.
 	 */
 	bool	(*tick)(void* actx, u64 now_ms, const net_udp_peer_t** peer, net_dgram_reply_t* out);
+
+	/** @brief The endpoint restarts (restart fault): abandon what is upstream and forget what is pending. */
+	void	(*reset)(void* actx);
 };
 
 #endif

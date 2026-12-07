@@ -32,7 +32,8 @@ typedef struct elk_device_t device_t;
  * - FAULT_EXCEPTION         : the response is replaced by an exception PDU
  * - FAULT_CORRUPT           : the response is corrupted as `corrupt_mode` says
  * - FAULT_DISCONNECT        : the response is dropped and the connection is closed
- * - FAULT_RESTART           : the device restarts after the request is processed
+ * - FAULT_RESTART           : the device restarts after the request is processed; on an endpoint the
+ *                             endpoint itself restarts instead (net_link.h)
  * - FAULT_SENSOR_DISCONNECT : the device reports its sensors as disconnected
  * Keep the existing order: kinds are appended so fault bits and the RNG draw
  * order of already configured faults stay stable.
@@ -84,7 +85,7 @@ enum fault_corrupt_mode_t {
 /** @brief Configuration of one fault kind: parameters, percent or schedule. */
 struct fault_t
 {
-	u32			delay_ms;
+	u32			delay_ms;	/**< FAULT_DELAY: 1..FAULT_MAX_DELAY_MS; endpoint FAULT_RESTART: time down, 0..FAULT_MAX_DELAY_MS */
 	u8			exception_code;	/**< standard Modbus exception code, nonzero */
 	u32			percent;	/**< chance per request, 0..100 */
 	fault_corrupt_mode_t	corrupt_mode;	/**< used only by FAULT_CORRUPT */
@@ -107,7 +108,7 @@ struct fault_decision_t
 	bool			disconnect;
 	bool			restart;
 	bool			sensor_disconnect;
-	u32			delay_ms;
+	u32			delay_ms;	/**< FAULT_DELAY: 1..FAULT_MAX_DELAY_MS; endpoint FAULT_RESTART: time down, 0..FAULT_MAX_DELAY_MS */
 	u8			exception_code;
 	fault_corrupt_mode_t	corrupt;
 	u8			custom_fired;	/**< bit i: custom fault i fired (it ran before processing) */
@@ -260,10 +261,11 @@ const char*	fault_corrupt_mode_name(fault_corrupt_mode_t mode);
  *
  * Parameter ranges, the reserved exception code 9, and the transport rules: checksum
  * corruption needs a transport with a checksum (`mbap` false) and disconnect needs a
- * connection (`tcp_like`).
+ * connection (`tcp_like`). `delay_ms` of a restart (the time down) belongs to the restart of an endpoint (`endpoint` true) only.
  * @return NULL if valid, else a static message.
  */
-const char*	fault_check(fault_kind_t kind, const fault_t* fault, bool tcp_like, bool mbap);
+const char*	fault_check(fault_kind_t kind, const fault_t* fault, bool tcp_like, bool mbap,
+			    bool endpoint);
 
 /**
  * @brief Installs `fault` as the fault of its kind, replacing any earlier one, and restarts that

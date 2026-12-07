@@ -82,12 +82,22 @@ udp_tick(void* actx, u64 now_ms, const net_udp_peer_t** peer, net_dgram_reply_t*
 	return false;
 }
 
+/** @brief The endpoint restarts: the gateway requests in flight are abandoned. */
+static void
+udp_reset(void* actx)
+{
+	udp_server_t*	server = actx;
+
+	net_forward_table_cancel(&server->forwards);
+}
+
 static const net_dgram_proto_t udp_proto = {
 	.name         = "udp",
 	.max_datagram = MBAP_MAX_FRAME,
 	.datagram     = udp_datagram,
 	.deadline     = udp_deadline,
 	.tick         = udp_tick,
+	.reset        = udp_reset,
 };
 
 s32

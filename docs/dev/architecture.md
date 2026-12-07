@@ -328,7 +328,7 @@ medium with the RTU adapter in `rtu_tcp_server.c`. The `tcp` mode is the MBAP ad
 medium (`tcp_server.c`: rx buffer, header check, `net_mbap_respond`, gateway forward finish, delay
 due time), and `ascii_tcp_server.c` is the ASCII adapter.
 
-Endpoint faults (`net/net_link.{h,c}`; delay, drop, disconnect, corrupt) belong to the endpoint, not to a
+Endpoint faults (`net/net_link.{h,c}`; delay, drop, disconnect, corrupt, restart) belong to the endpoint, not to a
 device, and know no protocol: the set lives in `net_obs_t.link` (a percent or a schedule per kind, trigger
 progress from `util/trigger`, its own `rng_t` seeded from the endpoint's `seed` so an endpoint fault never shifts
 the device fault rolls, per-kind counters behind `elk_endpoint_faults_total`). Each medium decides once per
@@ -347,6 +347,18 @@ handed over as `endpoint_options_t.faults`) and the HTTP control API (`GET /api/
 the answers with the device routes) all end in the same validation through `fault_check()`. `proto_control.c`
 cannot include `endpoint/`, so it lives in `proto_control_set_endpoint_fault()`/`proto_control_clear_endpoint_fault()`
 and `endpoint_set_fault()`/`endpoint_clear_fault()` delegate to them.
+
+The restart takes the endpoint's link down: `net_link_decide()` sets `net_link_t.restart` (`down`, `reopen_at_ms`)
+and returns `verdict.restart` (it wins over disconnect), the media answer `NET_LINK_DOWN` and each does what its link
+can reopen. The stream medium closes every connection (`NET_CLOSE_RESTART_FAULT`, through the adapter's `close()`, which
+cancels gateway forwards) and the listener; the datagram medium calls the adapter's `reset()` (forward table) and closes
+the socket; both remember where they were bound (`net_bind_t`) and, at the start of the next step once
+`net_link_reopen_due()`, bind it again, retrying every 500 ms while that fails (`net_link_reopen_failed()` counts it,
+`GET /api/endpoint/faults` shows it). The serial medium never closes its borrowed fd (a PTY would change its name, a
+host fd is the host's): it resets the adapter like a close, and reads and discards input until the down time ends. The
+down time reaches the wait through `net_link_down_timeout()`, so nothing sleeps. A device `restart` fault stays what it
+was (`decision.restart`, a power cycle of the device); both share `FAULT_RESTART`, told apart by `fault_check()`'s
+`endpoint` argument (only an endpoint restart has a `delay_ms`, its down time).
 
 TLS is a medium feature: `net_stream_set_tls()` hands the medium a `net_tls_ctx_t` and the
 handshake timeout, each accepted connection then gets a session (`net_stream_conn_t.tls`), and the

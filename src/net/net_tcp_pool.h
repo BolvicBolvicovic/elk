@@ -67,6 +67,12 @@ void	net_tcp_pool_accept(net_tcp_pool_t* pool);
 void	net_tcp_pool_close_conn(net_tcp_pool_t* pool, net_tcp_conn_t* conn, net_close_reason_t reason);
 void	net_tcp_pool_close_idle(net_tcp_pool_t* pool, u64 now_ms);
 
+/** @brief Closes every active connection (through on_close), each with @p reason. */
+void	net_tcp_pool_close_conns(net_tcp_pool_t* pool, net_close_reason_t reason);
+
+/** @brief Closes the listener; idempotent. */
+void	net_tcp_pool_close_listener(net_tcp_pool_t* pool);
+
 /**
  * @brief Closes every active connection (through on_close) and the listener.
  *

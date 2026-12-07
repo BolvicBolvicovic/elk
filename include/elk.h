@@ -526,7 +526,7 @@ enum elk_corrupt_mode_t
 struct elk_fault_t
 {
 	uint32_t		percent;	/**< chance per request, 0 to 100 (not with a schedule) */
-	uint32_t		delay_ms;	/**< ELK_FAULT_DELAY only: 1 to 60000, required */
+	uint32_t		delay_ms;	/**< ELK_FAULT_DELAY: 1 to 60000, required; ELK_FAULT_RESTART of an endpoint (elk_endpoint_set_fault()): the down time, 0 to 60000, 0 = reopen at the next step */
 	uint8_t			code;		/**< ELK_FAULT_EXCEPTION only: 1-8, 10 or 11, required */
 	elk_corrupt_mode_t	mode;		/**< ELK_FAULT_CORRUPT only; ignored by other kinds */
 	uint32_t		schedule_count;	/**< 0 (use percent) to ELK_FAULT_MAX_STEPS */
@@ -729,17 +729,20 @@ ELK_API elk_result_t	elk_device_clear_fault(elk_device_t* dev, elk_fault_kind_t 
  * @brief Sets an endpoint fault: a fault of the endpoint's connections or line, whatever device
  *        answers (see docs/user/library/library-endpoint-faults.md). Call it as elk_set_fault().
  *
- * Only four kinds apply: ELK_FAULT_DELAY holds each reply `delay_ms` longer, ELK_FAULT_DROP never
+ * Only five kinds apply: ELK_FAULT_DELAY holds each reply `delay_ms` longer, ELK_FAULT_DROP never
  * writes it, ELK_FAULT_DISCONNECT closes the connection instead (tcp, rtu-tcp and ascii-tcp
- * only) and ELK_FAULT_CORRUPT flips one byte of the frame on the wire. An endpoint fault acts on the
+ * only), ELK_FAULT_CORRUPT flips one byte of the frame on the wire and ELK_FAULT_RESTART restarts
+ * the endpoint (the reply is not written, every connection and the listener, socket or line go down
+ * for `delay_ms`, then it serves again at the same address; the device keeps its state; on a serial
+ * line the fd is kept and input is discarded while down). An endpoint fault acts on the
  * frame the transport built, after the frame hook, and adds to the faults of the device. It
  * replaces the endpoint fault of that kind, restarts its schedule and applies from the next reply.
  * `percent` and the schedule are as in elk_fault_t; the dice use the endpoint's seed, on a stream
  * of their own.
  *
  * @param endpoint Endpoint, not closed.
- * @param kind ELK_FAULT_DELAY, ELK_FAULT_DROP, ELK_FAULT_DISCONNECT or ELK_FAULT_CORRUPT.
- * @param fault Fault options; copied. `mode` must be ELK_CORRUPT_PDU and `code` 0.
+ * @param kind ELK_FAULT_DELAY, ELK_FAULT_DROP, ELK_FAULT_DISCONNECT, ELK_FAULT_CORRUPT or ELK_FAULT_RESTART.
+ * @param fault Fault options; copied. `mode` must be ELK_CORRUPT_PDU and `code` 0; `delay_ms` is the down time.
  * @return ELK_OK, or ELK_ERR_INVALID for another kind, a disconnect on a mode without
  *         connections, a field outside its range or of another kind, or a closed endpoint. The
  *         message is in elk_last_error() of the endpoint's context.
@@ -751,7 +754,7 @@ ELK_API elk_result_t	elk_endpoint_set_fault(elk_endpoint_t* endpoint, elk_fault_
  * @brief Removes the endpoint fault of one kind from an endpoint. Call it as elk_clear_fault().
  * @param endpoint Endpoint, not closed.
  * @param kind Fault kind.
- * @return ELK_OK, or ELK_ERR_INVALID for a closed endpoint, another kind than the four of
+ * @return ELK_OK, or ELK_ERR_INVALID for a closed endpoint, another kind than the five of
  *         elk_endpoint_set_fault(), or when the kind is not set.
  */
 ELK_API elk_result_t	elk_endpoint_clear_fault(elk_endpoint_t* endpoint, elk_fault_kind_t kind);
@@ -1598,7 +1601,7 @@ ELK_API elk_result_t	elk_config_endpoint_options_at(elk_t* ctx, size_t index,
  * sets them on the endpoint it creates.
  * @param ctx Context.
  * @param index Position of the section, below elk_config_endpoint_count().
- * @param kind ELK_FAULT_DELAY, ELK_FAULT_DROP, ELK_FAULT_DISCONNECT or ELK_FAULT_CORRUPT.
+ * @param kind ELK_FAULT_DELAY, ELK_FAULT_DROP, ELK_FAULT_DISCONNECT, ELK_FAULT_CORRUPT or ELK_FAULT_RESTART.
  * @param out Receives the fault (percent, delay_ms or schedule), as elk_endpoint_set_fault() takes it.
  * @return true if that section has an endpoint fault of that kind; false when it has none, no config is
  *         loaded, @p index is out of range or the build has no config support.
@@ -2008,6 +2011,7 @@ enum elk_close_reason_t
 	ELK_CLOSE_TLS,		/**< TLS setup failed, or the handshake failed or timed out */
 	ELK_CLOSE_ENDPOINT_STOP,	/**< the endpoint was closed while the client was connected */
 	ELK_CLOSE_ERROR,		/**< socket error, or a protocol violation (bad MBAP header, full receive buffer) */
+	ELK_CLOSE_RESTART_FAULT,	/**< an endpoint restart fault fired */
 };
 
 /**

@@ -100,12 +100,22 @@ rtu_tick(void* actx, u64 now_ms, const net_udp_peer_t** peer, net_dgram_reply_t*
 	return false;
 }
 
+/** @brief The endpoint restarts: the gateway requests in flight are abandoned. */
+static void
+rtu_reset(void* actx)
+{
+	rtu_udp_server_t*	server = actx;
+
+	net_forward_table_cancel(&server->forwards);
+}
+
 static const net_dgram_proto_t rtu_proto = {
 	.name         = "rtu-udp",
 	.max_datagram = MODBUS_RTU_MAX_FRAME,
 	.datagram     = rtu_datagram,
 	.deadline     = rtu_deadline,
 	.tick         = rtu_tick,
+	.reset        = rtu_reset,
 };
 
 s32

@@ -9,11 +9,24 @@
 #include "vlib/c_types.h"
 #include <stdbool.h>
 
-/** @brief Most addresses a bind host name is tried with. */
+typedef struct net_bind_t net_bind_t;
+
+/** @brief Most addresses a bind host name is tried with; the size of a kept bind address. */
 enum
 {
 	NET_BIND_ADDR_MAX = 8,
+	NET_BIND_HOST_MAX = 128,	/**< bind address text including the NUL */
 };
+
+/** @brief The address a medium bound, kept to bind it again after a restart fault. */
+struct net_bind_t
+{
+	char	host[NET_BIND_HOST_MAX];
+	u16	port;
+};
+
+/** @brief Remembers @p host (truncated to NET_BIND_HOST_MAX - 1 characters) and @p port. */
+void	net_bind_remember(net_bind_t* bind, const char* host, u16 port);
 
 /**
  * @brief Turns a bind address (an IPv4/IPv6 literal or a host name) plus port into the socket
