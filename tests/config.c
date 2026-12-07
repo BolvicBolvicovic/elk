@@ -3282,12 +3282,34 @@ TEST(ConfigServerFaultsAreParsedPerKind)
 	ASSERT_EQ(c.devices[0]->faults.present, 0);
 }
 
+TEST(ConfigEndpointRestartFaultKeepsItsDownTime)
+{
+	config_t c = load_ok("(endpoint (id \"a\") (mode udp) (port 1502)"
+			     " (fault (kind restart) (down-ms 250) (schedule (step (after-ms 10) (count 1)))))"
+			     " (endpoint (id \"b\") (port 1503) (fault (kind restart)))"
+			     " (device (unit-id 1) (endpoints \"a\" \"b\") (holding 0))");
+
+	ASSERT_EQ(c.endpoints[0].faults.present, FAULT_BIT(FAULT_RESTART));
+	ASSERT_EQ(c.endpoints[0].faults.by_kind[FAULT_RESTART].down_ms, 250);
+	ASSERT_EQ(c.endpoints[0].faults.by_kind[FAULT_RESTART].schedule_count, 1);
+	ASSERT_EQ(c.endpoints[1].faults.by_kind[FAULT_RESTART].down_ms, 0);
+	ASSERT_EQ(c.endpoints[1].faults.by_kind[FAULT_RESTART].percent, 100);
+	ASSERT_EQ(c.devices[0]->faults.present, 0);
+}
+
 TEST(ConfigSameFaultFormIsADeviceFaultOrRejectedInAServer)
 {
 	static const struct cfg_case cases[] = {
 		{ "(endpoint (mode tcp)) (device (unit-id 1) (holding 0) (fault (kind exception) (code 2)))", NULL },
+		{ "(endpoint (mode tcp)) (device (unit-id 1) (holding 0) (fault (kind restart)))", NULL },
+		{ "(endpoint (mode tcp)) (device (unit-id 1) (holding 0) (fault (kind restart) (down-ms 5)))",
+		  "down-ms is only valid for the restart of an endpoint" },
+		{ "(endpoint (mode tcp)) (device (unit-id 1) (holding 0) (fault (kind drop) (down-ms 5)))",
+		  "down-ms is only valid for kind restart" },
+		{ "(endpoint (mode tcp)) (device (unit-id 1) (holding 0) (fault (kind custom) (name \"x\") (down-ms 5) (do (set-holding 0 1))))",
+		  "down-ms is not valid for kind custom" },
 		{ "(endpoint (fault (kind exception) (code 2))) (device (unit-id 1) (holding 0))",
-		  "an endpoint fault is one of delay, drop, disconnect or corrupt" },
+		  "an endpoint fault is one of delay, drop, disconnect, corrupt or restart" },
 	};
 
 	run_cases(cases, ARRAY_COUNT(cases));
@@ -3296,8 +3318,17 @@ TEST(ConfigSameFaultFormIsADeviceFaultOrRejectedInAServer)
 TEST(ConfigServerFaultErrorsAreReadable)
 {
 	static const struct cfg_case cases[] = {
-		{ "(endpoint (fault (kind exception) (code 2)))" DEV, "an endpoint fault is one of delay, drop, disconnect or corrupt" },
-		{ "(endpoint (fault (kind restart)))" DEV, "an endpoint fault is one of" },
+		{ "(endpoint (fault (kind exception) (code 2)))" DEV, "an endpoint fault is one of delay, drop, disconnect, corrupt or restart" },
+		{ "(endpoint (fault (kind restart)))" DEV, NULL },
+		{ "(endpoint (fault (kind restart) (down-ms 250) (percent 10)))" DEV, NULL },
+		{ "(endpoint (fault (kind restart) (down-ms 60001)))" DEV, "between 0 and 60000" },
+		{ "(endpoint (fault (kind restart) (down-ms -1)))" DEV, "between 0 and 60000" },
+		{ "(endpoint (fault (kind restart) (delay-ms 5)))" DEV, "delay-ms is only valid for kind delay" },
+		{ "(endpoint (fault (kind drop) (down-ms 5)))" DEV, "down-ms is only valid for kind restart" },
+		{ "(endpoint (fault (kind delay) (delay-ms 5) (down-ms 5)))" DEV, "down-ms is only valid for kind restart" },
+		{ "(endpoint (fault (kind restart)) (fault (kind restart)))" DEV, "already has a (fault (kind restart)" },
+		{ "(endpoint (mode udp) (fault (kind restart)))" DEV, NULL },
+		{ "(endpoint (mode rtu-udp) (fault (kind restart) (down-ms 5)))" DEV, NULL },
 		{ "(endpoint (fault (kind sensor-disconnect)))" DEV, "an endpoint fault is one of" },
 		{ "(endpoint (fault (kind custom) (name \"x\") (do (set-holding 0 1))))" DEV, "an endpoint fault is one of" },
 		{ "(endpoint (fault (kind bogus)))" DEV, "bogus" },

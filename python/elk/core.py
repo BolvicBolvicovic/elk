@@ -328,7 +328,7 @@ class FaultKind(enum.IntEnum):
     CORRUPT = 3
     ## Drop the response and close the client (TCP-family).
     DISCONNECT = 4
-    ## Reset the device state after the response.
+    ## Reset the device state after the response (on an endpoint: restart the endpoint, see Endpoint.set_fault()).
     RESTART = 5
     ## Turn successful FC 02/04 reads into exception 04.
     SENSOR_DISCONNECT = 6
@@ -555,6 +555,8 @@ class CloseReason(enum.IntEnum):
     ENDPOINT_STOP = 5
     ## Socket error, or a protocol violation (bad MBAP header, full receive buffer).
     ERROR = 6
+    ## An endpoint `restart` fault fired.
+    RESTART_FAULT = 7
 
 
 @dataclass
@@ -1033,7 +1035,7 @@ def _locked(method):
     return wrapper
 
 
-def _fault_struct(percent, delay_ms, code, mode, schedule):
+def _fault_struct(percent, delay_ms, code, mode, schedule, down_ms=0):
     """Builds the FaultC of Device.set_fault and Endpoint.set_fault; raises ElkError for a bad option."""
     c = _lib.FaultC()
     steps = list(schedule) if schedule is not None else []
@@ -1043,6 +1045,7 @@ def _fault_struct(percent, delay_ms, code, mode, schedule):
         raise ElkError("percent cannot be combined with a schedule")
     c.percent = 0 if steps else _u(100 if percent is None else percent, "percent", 1 << 32)
     c.delay_ms = _u(delay_ms, "delay_ms", 1 << 32)
+    c.down_ms = _u(down_ms, "down_ms", 1 << 32)
     c.code = _u(code, "code", 256)
     c.mode = int(_coerce(CorruptMode, mode, "corrupt mode"))
     c.schedule_count = len(steps)
@@ -2196,22 +2199,23 @@ class Endpoint:
         self._frame_ref = ref
 
     @_locked
-    def set_fault(self, kind, percent=None, delay_ms=0, code=0, mode="pdu", schedule=None) -> None:
+    def set_fault(self, kind, percent=None, delay_ms=0, code=0, mode="pdu", schedule=None, down_ms=0) -> None:
         """@brief Sets a fault on this endpoint, replacing the fault of that kind it had.
 
         An endpoint fault belongs to the connection or line, not to a device: it acts on every reply frame
         of this endpoint, after the frame hook, on the bytes on the wire. It adds to the faults of the
         devices. It applies from the next reply; the dice use the endpoint's seed on a stream of their own.
-        @param kind A FaultKind or its name: `"delay"` (hold the reply `delay_ms` longer), `"drop"` (never write it), `"disconnect"` (close the connection; `tcp`, `rtu-tcp` and `ascii-tcp` only) or `"corrupt"` (flip one byte of the frame).
+        @param kind A FaultKind or its name: `"delay"` (hold the reply `delay_ms` longer), `"drop"` (never write it), `"disconnect"` (close the connection; `tcp`, `rtu-tcp` and `ascii-tcp` only), `"corrupt"` (flip one byte of the frame) or `"restart"` (do not write the reply, close every connection and the listener, socket or line for `down_ms`, then serve again at the same address; the devices keep their state; a serial line is kept open and its input discarded while down).
         @param percent Chance per reply, 0-100; default 100. Not with `schedule`.
         @param delay_ms `delay` only: milliseconds 1-60000, required.
+        @param down_ms `restart` only: how long the endpoint stays down, milliseconds 0-60000; 0 (default) reopens at the next step.
         @param code Must stay 0: an endpoint fault has no exception code.
         @param mode Only `"pdu"` (default, the corrupt kind flips a byte of the frame); other modes do not apply to an endpoint.
         @param schedule A list of steps, each `(after_ms, count)` or `{"after_ms": ..., "count": ...}` (at most 8): the fault fires for `count` consecutive replies per step instead of by percent.
-        @throws ElkError If the kind is not one of the four, an option is out of range or belongs to another kind, `disconnect` is asked of a mode without connections, or the endpoint is closed.
+        @throws ElkError If the kind is not one of the five, an option is out of range or belongs to another kind, `disconnect` is asked of a mode without connections, or the endpoint is closed.
         """
         k = int(_coerce(FaultKind, kind, "fault kind"))
-        c = _fault_struct(percent, delay_ms, code, mode, schedule)
+        c = _fault_struct(percent, delay_ms, code, mode, schedule, down_ms)
         result = lib.elk_endpoint_set_fault(self._live(), k, ctypes.byref(c))
         if result:
             raise _fail(self._ctx._h, result, "cannot set the fault")
@@ -2661,12 +2665,12 @@ class Context:
     def config_endpoint_faults(self, index: int = 0) -> Dict[str, Dict[str, Any]]:
         """@brief The endpoint faults of the `(endpoint ...)` section number `index` of the loaded config.
         @param index Position of the section (0 is config_endpoint_options()).
-        @return One entry per `(fault ...)`, keyed by kind name (`"delay"`, `"drop"`, `"disconnect"`, `"corrupt"`), as the keyword arguments of Endpoint.set_fault(); empty when there are none or no config is loaded. Context.serve_config() sets them on the endpoint it starts.
+        @return One entry per `(fault ...)`, keyed by kind name (`"delay"`, `"drop"`, `"disconnect"`, `"corrupt"`, `"restart"`), as the keyword arguments of Endpoint.set_fault(); empty when there are none or no config is loaded. Context.serve_config() sets them on the endpoint it starts.
         """
         with self._lock:
             self._check_open()
             out: Dict[str, Dict[str, Any]] = {}
-            for kind in (FaultKind.DELAY, FaultKind.DROP, FaultKind.DISCONNECT, FaultKind.CORRUPT):
+            for kind in (FaultKind.DELAY, FaultKind.DROP, FaultKind.DISCONNECT, FaultKind.CORRUPT, FaultKind.RESTART):
                 c = _lib.FaultC()
                 if not lib.elk_config_endpoint_fault(self._h, index, int(kind), ctypes.byref(c)):
                     continue
@@ -2678,6 +2682,8 @@ class Context:
                     entry["percent"] = c.percent
                 if kind == FaultKind.DELAY:
                     entry["delay_ms"] = c.delay_ms
+                if kind == FaultKind.RESTART:
+                    entry["down_ms"] = c.down_ms
                 out[kind.name.lower()] = entry
             return out
 

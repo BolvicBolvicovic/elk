@@ -115,7 +115,7 @@ class EndpointFaultTest(unittest.TestCase):
         self.ctx = elk.Context()
         self.addCleanup(self.ctx.close)
         self.ctx.add_device(1).add_point("holding", 0, "u16", 0x1234)
-        port = free_port()
+        port = self.port = free_port()
         self.endpoint = self.ctx.serve(port=port).start()
         self.addCleanup(self.endpoint.close)
         self.sock = socket.create_connection(("127.0.0.1", port), timeout=2)
@@ -132,6 +132,39 @@ class EndpointFaultTest(unittest.TestCase):
         self.assertEqual(mbap_read(self.sock, 1, 0), [0x1234])
         self.assertIn('elk_endpoint_faults_total{kind="drop"} 1', self.endpoint.metrics())
 
+    def test_restart_closes_everything_then_serves_again(self):
+        self.ctx.find_device(1).set_value("holding", 0, 0x4321)
+        self.endpoint.set_fault("restart", down_ms=400)
+        self.sock.sendall(struct.pack(">HHHBBHH", 1, 0, 6, 1, 3, 0, 1))
+        try:
+            data = self.sock.recv(256)
+        except ConnectionResetError:
+            data = b""
+        self.assertEqual(data, b"")  # the reply was not written, the connection ended
+        self.assertIn('elk_endpoint_faults_total{kind="restart"} 1', self.endpoint.metrics())
+        with self.assertRaises(ConnectionRefusedError):
+            socket.create_connection(("127.0.0.1", self.port), timeout=1)
+        self.endpoint.clear_fault("restart")
+        deadline = time.monotonic() + 5
+        while True:
+            try:
+                sock = socket.create_connection(("127.0.0.1", self.port), timeout=1)
+                break
+            except ConnectionRefusedError:
+                self.assertLess(time.monotonic(), deadline)
+                time.sleep(0.02)
+        self.addCleanup(sock.close)
+        sock.settimeout(2)
+        self.assertEqual(mbap_read(sock, 1, 0), [0x4321])  # the device kept its state
+
+    def test_down_time_belongs_to_the_restart_of_an_endpoint(self):
+        with self.assertRaisesRegex(ElkError, "down_ms"):
+            self.endpoint.set_fault("drop", down_ms=5)
+        with self.assertRaisesRegex(ElkError, "down_ms"):
+            self.endpoint.set_fault("restart", down_ms=60001)
+        self.endpoint.set_fault("restart", down_ms=60000, percent=10)
+        self.endpoint.clear_fault("restart")
+
     def test_set_replaces_and_clear_requires_a_fault(self):
         self.endpoint.set_fault("delay", delay_ms=5)
         self.endpoint.set_fault("delay", delay_ms=6, schedule=[(0, 1)])
@@ -142,7 +175,8 @@ class EndpointFaultTest(unittest.TestCase):
     def test_invalid_server_faults_raise(self):
         cases = [
             (("exception",), {}),
-            (("restart",), {}),
+            (("restart",), {"down_ms": 60001}),
+            (("drop",), {"down_ms": 5}),
             (("sensor-disconnect",), {}),
             (("delay",), {}),
             (("drop",), {"percent": 101}),

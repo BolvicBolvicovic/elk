@@ -21,7 +21,7 @@ Injects a failure into the responses of a device: a delay, a drop, an exception,
 ## Valid in
 
 - `(device ...)`
-- `(endpoint ...)`: an [endpoint fault](../endpoint/fault.md), kinds `delay`, `drop`, `disconnect` and `corrupt` only
+- `(endpoint ...)`: an [endpoint fault](../endpoint/fault.md), kinds `delay`, `drop`, `disconnect`, `corrupt` and `restart` only (the `restart` of an endpoint is a different fault, see [restart](../endpoint/fault-restart.md))
 - `(state ...)` of a [machine](../machines/state-fault.md)
 
 ## Behaviour
@@ -63,7 +63,7 @@ Use [`(seed N)`](../endpoint/seed.md) in `(endpoint ...)` to repeat the exact sa
 `percent`-based faults on every run. Schedules are deterministic and do not use the random dice.
 
 The same form inside `(endpoint ...)` is an [endpoint fault](../endpoint/fault.md): it damages every reply of the server,
-whatever device answers, and takes only the kinds `delay`, `drop`, `disconnect` and `corrupt`.
+whatever device answers, and takes only the kinds `delay`, `drop`, `disconnect`, `corrupt` and `restart`.
 
 ## Errors
 

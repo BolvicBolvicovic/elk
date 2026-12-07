@@ -74,6 +74,12 @@ curl -s http://127.0.0.1:9102/api/endpoint/faults
 {"faults":[{"kind":"delay","percent":40,"scheduled":false,"delay_ms":250,"fired":12}]}
 ```
 
+A `restart` also lists `down_ms`, `down` (true while the endpoint is down after a restart) and `reopen_failures` (attempts to open the listener or socket again that failed):
+
+```json
+{"faults":[{"kind":"restart","percent":100,"scheduled":false,"down_ms":250,"down":false,"reopen_failures":0,"fired":1}]}
+```
+
 ## See also
 
 - [Set a fault](api-set-fault.md)

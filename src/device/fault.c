@@ -41,10 +41,13 @@ fault_corrupt_mode_name(fault_corrupt_mode_t mode)
 }
 
 const char*
-fault_check(fault_kind_t kind, const fault_t* fault, bool tcp_like, bool mbap)
+fault_check(fault_kind_t kind, const fault_t* fault, bool tcp_like, bool mbap, bool endpoint)
 {
 	if (fault->percent > 100)
 		return "percent must be 0-100";
+	if (fault->down_ms != 0 &&
+	    kind != FAULT_RESTART)
+		return "down_ms is only valid for kind restart";
 	switch (kind)
 	{
 	case FAULT_DELAY:
@@ -71,6 +74,14 @@ fault_check(fault_kind_t kind, const fault_t* fault, bool tcp_like, bool mbap)
 	{
 		if (!tcp_like)
 			return "disconnect is not valid in this mode (TCP-like transports only)";
+	} break;
+	case FAULT_RESTART:
+	{
+		if (fault->down_ms != 0 &&
+		    !endpoint)
+			return "down_ms is only valid for the restart of an endpoint";
+		if (fault->down_ms > FAULT_MAX_DOWN_MS)
+			return "down_ms must be 0-60000";
 	} break;
 	default: {} break;
 	}

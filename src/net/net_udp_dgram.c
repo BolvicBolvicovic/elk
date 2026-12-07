@@ -23,6 +23,13 @@ dgram_send(net_dgram_t* dgram, const net_udp_peer_t* peer, const net_dgram_reply
 	const u8*		buf = reply->buf;
 	u64			due_ms = reply->due_ms;
 
+	if (verdict.restart)
+	{
+		LOG_WARN("restart fault: endpoint down");
+		dgram->proto->reset(dgram->actx);
+		net_udp_close(&dgram->udp);
+		return;
+	}
 	if (verdict.drop)
 		return;
 	if (verdict.corrupt)
@@ -60,7 +67,10 @@ net_dgram_init(net_dgram_t* dgram, const net_dgram_proto_t* proto, void* actx, n
 int
 net_dgram_open(net_dgram_t* dgram, const char* bind_address, u16 port)
 {
-	int rc = net_udp_open(&dgram->udp, bind_address, port);
+	int rc;
+
+	net_bind_remember(&dgram->bind, bind_address, port);
+	rc = net_udp_open(&dgram->udp, bind_address, port);
 
 	dgram->udp.obs = dgram->obs;
 	return rc;
@@ -80,8 +90,28 @@ net_dgram_step(net_dgram_t* dgram, s32 max_wait_ms)
 	u64		now_ms  = os_now_ms();
 	u64		wanted;
 
+	if (dgram->obs &&
+	    net_link_reopen_due(&dgram->obs->link, now_ms))
+	{
+		/* net_dgram_open() remembers its arguments: copy them first, they are the fields it writes. */
+		net_bind_t bind = dgram->bind;
+
+		if (net_dgram_open(dgram, bind.host, bind.port) == 0)
+		{
+			net_link_reopened(&dgram->obs->link);
+			LOG_INFO("restarted: bound again on %s:%u", bind.host, bind.port);
+		}
+		else
+		{
+			net_link_reopen_failed(&dgram->obs->link, now_ms, NET_DGRAM_REOPEN_RETRY_MS);
+			LOG_WARN("restart: cannot bind %s:%u again, retrying in %u ms", bind.host, bind.port,
+				 NET_DGRAM_REOPEN_RETRY_MS);
+		}
+	}
+	pfd.fd = dgram->udp.fd;
 	net_udp_flush_due(&dgram->udp, now_ms);
 	net_udp_poll_timeout(&dgram->udp, now_ms, &timeout);
+	net_link_down_timeout(dgram->obs ? &dgram->obs->link : NULL, now_ms, &timeout);
 	wanted = dgram->proto->deadline(dgram->actx, now_ms);
 	if (wanted != 0)
 		timeout = wanted <= now_ms ? 0 : MIN(timeout, (int)(wanted - now_ms));
@@ -112,6 +142,8 @@ net_dgram_step(net_dgram_t* dgram, s32 max_wait_ms)
 		now_ms = os_now_ms();
 		if (dgram->proto->datagram(dgram->actx, &peer, buf, (u32)len, now_ms, &reply))
 			dgram_send(dgram, &peer, &reply, now_ms);
+		if (!net_dgram_is_open(dgram))	/* a restart fault closed the socket */
+			break;
 	}
 	return ELK_STEP_CONTINUE;
 }

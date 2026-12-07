@@ -36,6 +36,17 @@ net_serial_close(net_serial_t* line)
 	line->proto->close(line->actx, line->conn);
 }
 
+/* A restart fault fired: the adapter forgets partial frames, the reply and what is upstream, and
+ * the line stays silent (input is read and discarded) until the link's down time has passed. The
+ * fd is borrowed (a PTY, a host fd, a port opened with its settings), so it is not closed. */
+static void
+serial_go_down(net_serial_t* line)
+{
+	LOG_WARN("%s: restart fault: line down", line->proto->name);
+	net_serial_close(line);
+	line->conn->read_closed = false;
+}
+
 /* Reads what the line has. While the adapter is busy with no reply queued (a request is
  * upstream) whatever arrives is not answered: it is read and dropped. */
 static void
@@ -82,6 +93,7 @@ serial_write(net_serial_t* line)
 	const net_proto_t*	proto  = line->proto;
 	bool			manual = serial_rts_on(&line->rts);
 	net_reply_t		reply;
+	net_link_action_t	action;
 	u32			off;
 	u32			want;
 	s64			sent;
@@ -92,8 +104,13 @@ serial_write(net_serial_t* line)
 	if (reply.due_ms > os_now_ms())
 		return true;
 	/* A disconnect has no meaning on a line: it drops the reply like a drop. */
-	if (net_link_reply(line->obs ? &line->obs->link : NULL, line->conn, &reply, os_now_ms()) !=
-	    NET_LINK_SEND)
+	action = net_link_reply(line->obs ? &line->obs->link : NULL, line->conn, &reply, os_now_ms());
+	if (action == NET_LINK_DOWN)
+	{
+		serial_go_down(line);
+		return true;
+	}
+	if (action != NET_LINK_SEND)
 	{
 		proto->reply_sent(line->actx, line->conn, reply.len - reply.sent);
 		return true;
@@ -184,6 +201,15 @@ serial_build_poll(const net_serial_t* line, os_wait_entry_t* pfd, int* timeout, 
 	*timeout = 1000;
 	*pfd = (os_wait_entry_t){ .fd = line->fd, .events = 0 };
 
+	if (line->obs &&
+	    line->obs->link.restart.down)
+	{
+		/* Down after a restart fault: only the end of the down time matters, input is discarded. */
+		pfd->events = OS_WAIT_IN;
+		net_link_down_timeout(&line->obs->link, now_ms, timeout);
+		return;
+	}
+
 	if (proto->reply(line->actx, line->conn, &reply))
 	{
 		net_link_view(line->conn, &reply);
@@ -229,9 +255,17 @@ net_serial_step(net_serial_t* line, s32 max_wait_ms)
 	int			timeout = 0;
 	u32			revents;
 	u64			now_ms = os_now_ms();
+	bool			down;
 
+	if (net_link_reopen_due(line->obs ? &line->obs->link : NULL, now_ms))
+	{
+		net_link_reopened(&line->obs->link);
+		LOG_INFO("%s: restarted: reading the line again", proto->name);
+	}
+	down = line->obs && line->obs->link.restart.down;
 	/* Timers first: a gap that ended while nothing waited is handled before the wait. */
-	proto->tick(line->actx, line->conn, now_ms, os_now_us());
+	if (!down)
+		proto->tick(line->actx, line->conn, now_ms, os_now_us());
 	serial_build_poll(line, &pfd, &timeout, now_ms);
 	if (max_wait_ms >= 0)
 		timeout = MIN(timeout, max_wait_ms);
@@ -247,6 +281,25 @@ net_serial_step(net_serial_t* line, s32 max_wait_ms)
 	if (revents & (OS_WAIT_ERR | OS_WAIT_INVAL))
 		return ELK_STEP_DONE;
 	now_ms = os_now_ms();
+	if (down)
+	{
+		u8 sink[NET_SERIAL_RECV_MAX];
+
+		if (revents & OS_WAIT_IN)
+		{
+			s64 got = os_serial_read(line->fd, sink, sizeof(sink));
+
+			if (got == 0 ||
+			    (got < 0 && !os_retry()))
+				line->conn->read_closed = true;
+		}
+		if (revents & OS_WAIT_HUP)
+		{
+			net_serial_close(line);
+			return ELK_STEP_DONE;
+		}
+		return ELK_STEP_CONTINUE;
+	}
 
 	/*
 	 * The wait hook has stepped the remotes: a forwarded reply is queued now. Input that is
@@ -258,6 +311,9 @@ net_serial_step(net_serial_t* line, s32 max_wait_ms)
 	if ((revents & OS_WAIT_OUT) &&
 	    !serial_write(line))
 		return ELK_STEP_DONE;
+	if (line->obs &&
+	    line->obs->link.restart.down)
+		return ELK_STEP_CONTINUE;	/* a restart fault fired in the write: the line is silent now */
 	if (revents & OS_WAIT_IN)
 		serial_read(line, now_ms, os_now_us());
 	proto->tick(line->actx, line->conn, now_ms, os_now_us());

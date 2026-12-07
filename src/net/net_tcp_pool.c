@@ -172,15 +172,27 @@ net_tcp_pool_close_idle(net_tcp_pool_t* pool, u64 now_ms)
 }
 
 void
-net_tcp_pool_close_all(net_tcp_pool_t* pool)
+net_tcp_pool_close_conns(net_tcp_pool_t* pool, net_close_reason_t reason)
 {
 	for (u32 i = 0; i < pool->conn_count; i++)
-		net_tcp_pool_close_conn(pool, conn_at(pool, i), NET_CLOSE_ENDPOINT_STOP);
+		net_tcp_pool_close_conn(pool, conn_at(pool, i), reason);
+}
+
+void
+net_tcp_pool_close_listener(net_tcp_pool_t* pool)
+{
 	if (os_socket_valid(pool->listen_fd))
 	{
 		os_socket_close(pool->listen_fd);
 		pool->listen_fd = OS_SOCKET_INVALID;
 	}
+}
+
+void
+net_tcp_pool_close_all(net_tcp_pool_t* pool)
+{
+	net_tcp_pool_close_conns(pool, NET_CLOSE_ENDPOINT_STOP);
+	net_tcp_pool_close_listener(pool);
 }
 
 u32

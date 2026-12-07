@@ -32,7 +32,8 @@ typedef struct elk_device_t device_t;
  * - FAULT_EXCEPTION         : the response is replaced by an exception PDU
  * - FAULT_CORRUPT           : the response is corrupted as `corrupt_mode` says
  * - FAULT_DISCONNECT        : the response is dropped and the connection is closed
- * - FAULT_RESTART           : the device restarts after the request is processed
+ * - FAULT_RESTART           : the device restarts after the request is processed; on an endpoint the
+ *                             endpoint itself restarts instead (net_link.h)
  * - FAULT_SENSOR_DISCONNECT : the device reports its sensors as disconnected
  * Keep the existing order: kinds are appended so fault bits and the RNG draw
  * order of already configured faults stay stable.
@@ -53,6 +54,7 @@ enum
 {
 	FAULT_MIN_DELAY_MS	= 1,
 	FAULT_MAX_DELAY_MS	= 60000,
+	FAULT_MAX_DOWN_MS	= 60000,	/**< longest `down_ms` of an endpoint restart */
 	FAULT_MIN_EXCEPTION	= 1,
 	FAULT_MAX_EXCEPTION	= 11,	/**< standard codes 01-08, 0A, 0B; 09 is reserved */
 	FAULT_MAX_CUSTOM	= 4,	/**< custom faults per device */
@@ -85,6 +87,7 @@ enum fault_corrupt_mode_t {
 struct fault_t
 {
 	u32			delay_ms;
+	u32			down_ms;	/**< endpoint FAULT_RESTART only: how long the endpoint stays down, 0..FAULT_MAX_DOWN_MS */
 	u8			exception_code;	/**< standard Modbus exception code, nonzero */
 	u32			percent;	/**< chance per request, 0..100 */
 	fault_corrupt_mode_t	corrupt_mode;	/**< used only by FAULT_CORRUPT */
@@ -260,10 +263,11 @@ const char*	fault_corrupt_mode_name(fault_corrupt_mode_t mode);
  *
  * Parameter ranges, the reserved exception code 9, and the transport rules: checksum
  * corruption needs a transport with a checksum (`mbap` false) and disconnect needs a
- * connection (`tcp_like`).
+ * connection (`tcp_like`). `down_ms` belongs to the restart of an endpoint (`endpoint` true) only.
  * @return NULL if valid, else a static message.
  */
-const char*	fault_check(fault_kind_t kind, const fault_t* fault, bool tcp_like, bool mbap);
+const char*	fault_check(fault_kind_t kind, const fault_t* fault, bool tcp_like, bool mbap,
+			    bool endpoint);
 
 /**
  * @brief Installs `fault` as the fault of its kind, replacing any earlier one, and restarts that

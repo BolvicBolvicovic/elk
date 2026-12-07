@@ -364,7 +364,7 @@ parse_note(form_ctx_t* ctx, s7_pointer item, device_t* dev)
 static inline bool
 parse_fault(form_ctx_t* ctx, s7_pointer item, device_t* dev)
 {
-	return config_parse_fault(ctx, item, &dev->faults, true, "device");
+	return config_parse_fault(ctx, item, &dev->faults, CONFIG_FAULT_DEVICE, "device");
 }
 
 /* --- points --- */

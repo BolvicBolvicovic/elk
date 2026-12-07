@@ -81,9 +81,11 @@ Design rules:
   and replay.
 - The context supervises the lifecycle of each endpoint and remote: start, stop, restart and health,
   one at a time, while the others keep running (a test that pulls one link must not stop the rest).
-- Faults sit at two levels: value faults stay on the device; endpoint faults (delay, drop, disconnect,
-  corrupt bytes, restart) apply at the endpoint, for any protocol; `exception` becomes a per-protocol
-  mapping.
+- Faults sit at two levels: value faults and the device `restart` (a power cycle of the device model:
+  points, machines and schedules reset) stay on the device; endpoint faults (delay, drop, disconnect,
+  corrupt bytes, and the restart of the endpoint itself: connections, listener, socket or line go down
+  and come back) apply at the endpoint, for any protocol; `exception` becomes a per-protocol mapping
+  (decided with the second protocol, step 5).
 - Pull and push: today a device value is computed when a request reads it (`device_tick`). Push
   protocols (MQTT publish, OPC UA subscriptions) need change notification. Decide it before
   freezing the adapter interface: changes are noted without allocation and delivered at step
@@ -110,10 +112,12 @@ carries `rtu` and `ascii`; the eight adapters and their shared helpers (`proto_c
    with the existing deferred-response path (`pending_response_t` sized by the adapter); timing
    rules such as the RTU inter-frame gap stay inside the adapter but are driven by the link's clock
    and wait.
-3. Move faults to the endpoint boundary (see the design rules). Done: delay, drop, disconnect and corrupt
-   are decided and applied by the media from `net_obs_t.link` and set with `elk_set_fault()` on an endpoint (C
-   and Python), with `(fault ...)` inside `(endpoint ...)` in a config, or over HTTP on `/api/endpoint/faults`.
-   Left: moving `restart` (and the per-protocol `exception` mapping) off the device level.
+3. Move faults to the endpoint boundary (see the design rules). Done: delay, drop, disconnect, corrupt and
+   restart are decided and applied by the media from `net_obs_t.link` and set with `elk_set_fault()` on an
+   endpoint (C and Python), with `(fault ...)` inside `(endpoint ...)` in a config, or over HTTP on
+   `/api/endpoint/faults`. The restart now also exists on the endpoint (connections and the listener, socket or
+   line go down for `down-ms`, then open again; devices untouched); the device `restart` stays because it
+   resets the device state.
 4. Invert the layering to `server -> protocol adapters -> net (links)`. Done: the adapters, the control
    API and the Modbus counter section are in `src/proto`, and `src/net` includes no `proto/`, `modbus/`
    or `device/` (checked by `tools/check_deps.sh`). The `net_` prefix of the functions in `proto_common` and
@@ -123,6 +127,8 @@ Phase B, prove it:
 
 5. A minimal second protocol on the same links, for example an MQTT publisher (it also exercises
    outbound links and push). Let it correct the adapter interface before anything is public.
+   - Decide the per-protocol `exception` mapping here, when a second protocol shows what the mapping
+     needs (the device fault `exception` is Modbus-specific today).
 
 Phase C, public API, redesigned once before 1.0. Nothing has shipped, so API and ABI breaks are
 free; the cost of churn is that every change is paid again in Python, wasm and the docs:

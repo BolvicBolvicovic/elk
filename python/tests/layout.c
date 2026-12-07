@@ -81,7 +81,7 @@ main(void)
 	SIZE(RQ);
 	F(RQ, unit); F(RQ, function_code); F(RQ, data); F(RQ, data_len); F(RQ, reply); F(RQ, reply_cap); F(RQ, reply_len);
 	SIZE(FL);
-	F(FL, percent); F(FL, delay_ms); F(FL, code); F(FL, mode); F(FL, schedule_count); F(FL, schedule);
+	F(FL, percent); F(FL, delay_ms); F(FL, down_ms); F(FL, code); F(FL, mode); F(FL, schedule_count); F(FL, schedule);
 	F(FL, schedule[0].after_ms); F(FL, schedule[0].count);
 	printf("fault_steps %d\n", ELK_FAULT_MAX_STEPS);
 	SIZE(FT);

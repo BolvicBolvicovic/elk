@@ -124,12 +124,22 @@ ascii_deadline(void* actx, u64 now_ms)
 	return timeout == 0 ? now_ms : 0;
 }
 
+/** @brief The endpoint restarts: the gateway requests in flight are abandoned. */
+static void
+ascii_reset(void* actx)
+{
+	ascii_udp_server_t*	server = actx;
+
+	net_forward_table_cancel(&server->forwards);
+}
+
 static const net_dgram_proto_t ascii_proto = {
 	.name         = "ascii-udp",
 	.max_datagram = MODBUS_ASCII_MAX_FRAME,
 	.datagram     = ascii_datagram,
 	.deadline     = ascii_deadline,
 	.tick         = ascii_tick,
+	.reset        = ascii_reset,
 };
 
 s32

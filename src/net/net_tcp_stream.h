@@ -15,6 +15,7 @@
 #ifndef NET_TCP_STREAM_H
 #define NET_TCP_STREAM_H
 
+#include "net/net_bind.h"
 #include "net/net_proto.h"
 #include "net/net_tls.h"
 #include "net/net_tcp_pool.h"
@@ -29,6 +30,7 @@ enum
 {
 	NET_STREAM_MAX_CONNECTIONS = 64,	/**< most connection slots a medium can drive */
 	NET_STREAM_RECV_MAX	   = 2048,	/**< bytes read from a socket at once */
+	NET_STREAM_REOPEN_RETRY_MS = 500,	/**< wait before the next try after a failed reopen */
 };
 
 /**
@@ -50,6 +52,7 @@ struct net_stream_t
 	void*			actx;
 	net_tls_ctx_t*		tls_ctx;		/**< NULL = plaintext only */
 	u32			tls_handshake_timeout_ms; /**< close handshakes older than this; 0 = off */
+	net_bind_t		bind;			/**< where the listener was opened, to reopen it after a restart fault */
 };
 
 /**
@@ -68,7 +71,12 @@ void	net_stream_init(net_stream_t* stream, const net_proto_t* proto, void* actx,
  */
 void	net_stream_set_tls(net_stream_t* stream, net_tls_ctx_t* ctx, u32 handshake_timeout_ms);
 
-/** @brief Opens the listener; 0, or -1 when it cannot. */
+/**
+ * @brief Opens the listener; 0, or -1 when it cannot. The address is remembered for a restart
+ *        fault (net_link.h): the stream closes the listener and every connection when one fires,
+ *        reopens the listener at the same address once the link's down time has passed, and
+ *        retries every NET_STREAM_REOPEN_RETRY_MS while that fails.
+ */
 int	net_stream_listen(net_stream_t* stream, const char* bind_address, u16 port);
 
 /** @brief True while the listener is open. */

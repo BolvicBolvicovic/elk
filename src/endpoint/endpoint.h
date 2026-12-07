@@ -80,7 +80,7 @@ struct endpoint_options_t
 	bool		http_ui;		/**< serve the web page on `/`; implies http_control */
 	u32		show_registers_ms;	/**< live register view of the API context (see view/view.h); not used by the transports; 0 = off */
 	const char*	http_allowed_hosts;	/**< extra Host names for /api/ and the page, comma-separated; NULL = none */
-	const fault_set_t* faults;		/**< endpoint faults to set at start (delay, drop, disconnect, corrupt only); NULL = none */
+	const fault_set_t* faults;		/**< endpoint faults to set at start (delay, drop, disconnect, corrupt, restart only); NULL = none */
 	device_t**	devices;
 	u32		device_count;
 };
@@ -128,8 +128,8 @@ elk_result_t	endpoint_init(endpoint_t* endpoint, const endpoint_options_t* optio
 /**
  * @brief Sets the endpoint fault of @p kind on an endpoint (the path of endpoint_init() and the API).
  *
- * Replaces the fault of that kind and restarts its schedule. Only delay, drop, disconnect and
- * corrupt (mode pdu) are endpoint faults; disconnect needs a mode with connections.
+ * Replaces the fault of that kind and restarts its schedule. Only delay, drop, disconnect,
+ * corrupt (mode pdu) and restart (with `down_ms`) are endpoint faults; disconnect needs a mode with connections.
  * @return NULL on success, else a static message.
  */
 const char*	endpoint_set_fault(endpoint_t* endpoint, fault_kind_t kind, const fault_t* fault);

@@ -1061,6 +1061,9 @@ fault_from_public(elk_t* ctx, elk_fault_kind_t kind, const elk_fault_t* in, faul
 	if (kind != ELK_FAULT_DELAY &&
 	    in->delay_ms != 0)
 		return fail(ctx, ELK_ERR_INVALID, "delay_ms is only valid for kind delay");
+	if (kind != ELK_FAULT_RESTART &&
+	    in->down_ms != 0)
+		return fail(ctx, ELK_ERR_INVALID, "down_ms is only valid for kind restart");
 	if (kind != ELK_FAULT_EXCEPTION &&
 	    in->code != 0)
 		return fail(ctx, ELK_ERR_INVALID, "code is only valid for kind exception");
@@ -1073,6 +1076,7 @@ fault_from_public(elk_t* ctx, elk_fault_kind_t kind, const elk_fault_t* in, faul
 		return fail(ctx, ELK_ERR_INVALID, "invalid corrupt mode");
 	*fault = (fault_t){ 0 };
 	fault->delay_ms       = in->delay_ms;
+	fault->down_ms        = in->down_ms;
 	fault->exception_code = in->code;
 	fault->percent        = in->schedule_count != 0 ? 100 : in->percent;
 	fault->corrupt_mode   = kind == ELK_FAULT_CORRUPT ? (fault_corrupt_mode_t)(in->mode + 1) :
@@ -1130,13 +1134,13 @@ elk_device_set_fault(elk_device_t* dev, elk_fault_kind_t kind, const elk_fault_t
 		mode = endpoint->endpoint.mode;
 		any_endpoint = true;
 		error = fault_check((fault_kind_t)kind, &fault,
-				    mode_is(mode, MODE_TCP), mode_is(mode, MODE_MBAP));
+				    mode_is(mode, MODE_TCP), mode_is(mode, MODE_MBAP), false);
 		if (error)
 			return fail(ctx, ELK_ERR_INVALID, "%s", error);
 	}
 	if (!any_endpoint)
 	{
-		error = fault_check((fault_kind_t)kind, &fault, true, false);
+		error = fault_check((fault_kind_t)kind, &fault, true, false, false);
 		if (error)
 			return fail(ctx, ELK_ERR_INVALID, "%s", error);
 	}
@@ -1173,7 +1177,7 @@ elk_endpoint_set_fault(elk_endpoint_t* endpoint, elk_fault_kind_t kind, const el
 		return fail(ctx, ELK_ERR_INVALID, "a running endpoint and a fault are required");
 	if ((unsigned)kind >= FAULT_KIND_COUNT)
 		return fail(ctx, ELK_ERR_INVALID,
-			    "an endpoint fault is one of delay, drop, disconnect or corrupt");
+			    "an endpoint fault is one of delay, drop, disconnect, corrupt or restart");
 	if (in->mode != ELK_CORRUPT_PDU)
 		return fail(ctx, ELK_ERR_INVALID, "an endpoint fault corrupts bytes: only corrupt mode pdu applies");
 	result = fault_from_public(ctx, kind, in, &fault);
@@ -2256,6 +2260,7 @@ elk_config_endpoint_fault(elk_t* ctx, size_t index, elk_fault_kind_t kind, elk_f
 	*out = (elk_fault_t){
 		.percent        = fault->schedule_count ? 0 : fault->percent,
 		.delay_ms       = fault->delay_ms,
+		.down_ms        = fault->down_ms,
 		.mode           = ELK_CORRUPT_PDU,
 		.schedule_count = fault->schedule_count,
 	};

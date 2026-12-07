@@ -17,7 +17,11 @@
  * - the RS-485 RTS turnaround (serial_rts_t): RTS up, delay, write, air time, delay, RTS down.
  *   Waits longer than SERIAL_RTS_SPIN_US become poll deadlines, shorter ones are spun. The
  *   adapter hears reply_sent() only when RTS is released, so it stays busy and reads no new
- *   request until then. The optional set_rts callback runs inside the step with the lock held.
+ *   request until then. The optional set_rts callback runs inside the step with the lock held;
+ * - the restart fault (net_link.h): the fd is borrowed (a PTY, a host fd or a port the endpoint
+ *   opened with its settings), so it is never closed and reopened. The line goes silent instead:
+ *   the adapter's state is reset (close()), the queued reply is lost, and input is read and
+ *   discarded until the link's down time has passed.
  */
 #ifndef NET_SERIAL_STREAM_H
 #define NET_SERIAL_STREAM_H
