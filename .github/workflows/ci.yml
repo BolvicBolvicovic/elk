@@ -7,6 +7,8 @@ on:
   # when C files changed only in comments, or only packaging files changed.
   # Pushes run CI only on main: a branch is checked through its pull request, so a push to a PR
   # branch starts one run, not two. Draft pull requests run nothing until marked ready.
+  # Pull requests run only the Linux jobs; the other platforms (windows-cross, windows-native,
+  # macos, freebsd) run on main and through workflow_dispatch.
   push:
     branches: [main]
     paths:
@@ -195,7 +197,7 @@ jobs:
 
   windows-cross:
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.code == 'true' && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -236,7 +238,7 @@ jobs:
   # Apple clang, TLS through Homebrew OpenSSL.
   macos:
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.code == 'true' && github.event_name != 'pull_request'
     strategy:
       fail-fast: false
       matrix:
@@ -287,7 +289,7 @@ jobs:
   # lib-check (libraries, examples, install check); the Python package tests and examples run against libelk.so.
   freebsd:
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.code == 'true' && github.event_name != 'pull_request'
     name: freebsd
     runs-on: ubuntu-latest
     timeout-minutes: 40
@@ -316,7 +318,7 @@ jobs:
 
   windows-native:
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.code == 'true' && github.event_name != 'pull_request'
     runs-on: windows-latest
     timeout-minutes: 40
     defaults:
