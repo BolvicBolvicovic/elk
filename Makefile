@@ -247,7 +247,7 @@ S7_FLAGS    = -std=gnu11 -O0 -w -fstack-protector-strong -fPIC -fvisibility=hidd
 
 # Without config there is no binary, no s7 and nothing that loads a config file.
 ifeq ($(WITH_CONFIG),0)
-SRCS        := $(filter-out $(SRC_DIR)/config/% $(SRC_DIR)/server/server_config.c,$(SRCS))
+SRCS        := $(filter-out $(SRC_DIR)/config/% $(SRC_DIR)/endpoint/endpoint_config.c,$(SRCS))
 CFG_S7_OBJ  =
 else
 CFG_S7_OBJ  = $(S7_OBJ)
@@ -323,7 +323,7 @@ python-tests: $(LIB_SHARED)
 # and conftest.py need pytest and are not run here.
 python-examples: $(LIB_SHARED)
 	ELK_LIB=$(CURDIR)/$(LIB_SHARED) PYTHONPATH=python $(PYTHON) examples/python/embed.py
-	ELK_LIB=$(CURDIR)/$(LIB_SHARED) PYTHONPATH=python $(PYTHON) examples/python/asyncio_server.py
+	ELK_LIB=$(CURDIR)/$(LIB_SHARED) PYTHONPATH=python $(PYTHON) examples/python/asyncio_endpoint.py
 	ELK_LIB=$(CURDIR)/$(LIB_SHARED) PYTHONPATH=python $(PYTHON) examples/python/pump_station.py
 	ELK_LIB=$(CURDIR)/$(LIB_SHARED) PYTHONPATH=python $(PYTHON) -m unittest discover -s examples/python -p test_pump_station.py
 

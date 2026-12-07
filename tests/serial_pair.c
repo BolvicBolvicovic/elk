@@ -1,6 +1,6 @@
-/* A server and a client in the serial device modes (rtu-device, ascii-device) on the two ends of
+/* An endpoint and a client in the serial device modes (rtu-device, ascii-device) on the two ends of
  * a null-modem pair: two real serial ports joined by a cable, a COM port pair, or two PTYs bridged
- * by tools/serial_pair.py. The ends come from ELK_TEST_SERIAL_PAIR="A,B" (server on A, client
+ * by tools/serial_pair.py. The ends come from ELK_TEST_SERIAL_PAIR="A,B" (endpoint on A, client
  * on B); without it the round-trip tests pass without doing anything. Public API only, so the
  * suite also builds and runs on Windows (COM ports, or Wine with dosdevices links). */
 #include "vtest.h"
@@ -23,11 +23,11 @@ enum
 
 typedef struct pair_t pair_t;
 
-/* The server end, stepped by its own thread while the client blocks on the other end. */
+/* The endpoint end, stepped by its own thread while the client blocks on the other end. */
 struct pair_t
 {
 	elk_t*		ctx;
-	elk_server_t*	server;
+	elk_endpoint_t*	endpoint;
 	pthread_t		thread;
 	bool			serving;
 	atomic_bool		stop;
@@ -61,7 +61,7 @@ pair_serve(void* arg)
 	pair_t* p = arg;
 
 	while (!atomic_load(&p->stop))
-		(void)elk_server_step(p->server, 5);
+		(void)elk_endpoint_step(p->endpoint, 5);
 	return NULL;
 }
 
@@ -76,7 +76,7 @@ pair_stop(void* arg)
 		pthread_join(p->thread, NULL);
 		p->serving = false;
 	}
-	ts_defer_server_close(&p->server);
+	ts_defer_endpoint_close(&p->endpoint);
 	ts_defer_destroy(&p->ctx);
 }
 
@@ -89,7 +89,7 @@ pair_round_trip(elk_mode_t mode)
 	char			b[256];
 	pair_t			fixture = { 0 };
 	elk_device_t*	dev = NULL;
-	elk_server_options_t so = elk_server_options_defaults();
+	elk_endpoint_options_t so = elk_endpoint_options_defaults();
 	elk_client_options_t co = elk_client_options_defaults();
 	elk_client_t*	c = NULL;
 	uint16_t		regs[PAIR_HOLDING_COUNT];
@@ -112,7 +112,7 @@ pair_round_trip(elk_mode_t mode)
 	so.mode = mode;
 	so.path = a;
 	so.baud = PAIR_BAUD;
-	ASSERT_EQ(elk_server_create(fixture.ctx, &so, &fixture.server), ELK_OK);
+	ASSERT_EQ(elk_endpoint_create(fixture.ctx, &so, &fixture.endpoint), ELK_OK);
 	atomic_store(&fixture.stop, false);
 	fixture.serving = pthread_create(&fixture.thread, NULL, pair_serve, &fixture) == 0;
 	ASSERT_EQ(fixture.serving);

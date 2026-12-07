@@ -57,9 +57,9 @@ export class Elk {
 	loadConfig(text) {
 		if (this.text(text, (p) => this.m._elk_load_config_text(this.ctx, p)) !== 0)
 			throw new Error(this.error());
-		const count = this.m._elk_config_server_count(this.ctx);
+		const count = this.m._elk_config_endpoint_count(this.ctx);
 		for (let i = 0; i < count; i++) {
-			const rc = this.scratch(4, (out) => this.m._elk_server_create_from_config_at(this.ctx, i, out));
+			const rc = this.scratch(4, (out) => this.m._elk_endpoint_create_from_config_at(this.ctx, i, out));
 			if (rc !== 0) throw new Error(this.error());
 		}
 	}
@@ -97,17 +97,17 @@ export class Elk {
 	snapshot() {
 		const { L, m } = this;
 		const servers = [];
-		for (let i = 0, s; (s = m._elk_server_at(this.ctx, i)); i++) {
-			servers.push(this.scratch(L.server.size, (o) => {
-				m._elk_server_options(s, o);
-				const metrics = this.scratch(32768, (b) => (m._elk_server_metrics(s, b, 32768), this.str(b)));
+		for (let i = 0, s; (s = m._elk_endpoint_at(this.ctx, i)); i++) {
+			servers.push(this.scratch(L.endpoint.size, (o) => {
+				m._elk_endpoint_options(s, o);
+				const metrics = this.scratch(32768, (b) => (m._elk_endpoint_metrics(s, b, 32768), this.str(b)));
 				let requests = 0;
 				for (const [, n] of metrics.matchAll(/^elk_responses_total\{[^}]*\} (\d+)/gm)) requests += Number(n);
 				return {
-					id: this.str(this.ptr(o + L.server.id)),
-					mode: L.modes[this.u32(o + L.server.mode)],
-					bind: this.str(this.ptr(o + L.server.bind_address)) || '127.0.0.1',
-					port: this.u16(o + L.server.port),
+					id: this.str(this.ptr(o + L.endpoint.id)),
+					mode: L.modes[this.u32(o + L.endpoint.mode)],
+					bind: this.str(this.ptr(o + L.endpoint.bind_address)) || '127.0.0.1',
+					port: this.u16(o + L.endpoint.port),
 					requests,
 					connections: Number((metrics.match(/^elk_connections_active (\d+)/m) || [0, 0])[1]),
 				};
@@ -146,7 +146,7 @@ export class Elk {
 			return { name: this.str(this.ptr(p + D.name)), unit: this.u8(p + D.unit_id), faults };
 		});
 		info.servers = [];
-		for (let i = 0, id; (id = m._elk_device_server_at(d, i)); i++) info.servers.push(this.str(id));
+		for (let i = 0, id; (id = m._elk_device_endpoint_at(d, i)); i++) info.servers.push(this.str(id));
 		info.points = [];
 		this.scratch(L.point.size, (p) => this.scratch(8, (v) => {
 			for (let i = 0; m._elk_device_point_at(d, i, p); i++) {

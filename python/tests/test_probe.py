@@ -1,4 +1,4 @@
-"""tools/modbus_probe.py: file records, FIFO and raw function codes against an in-process server."""
+"""tools/modbus_probe.py: file records, FIFO and raw function codes against an in-process endpoint."""
 import subprocess
 import sys
 import unittest
@@ -22,8 +22,8 @@ class ProbeTest(unittest.TestCase):
         dev.add_file_record(1, 1, [1, 2, 3])
         dev.add_fifo(0, [5, 6, 7])
         self.port = free_port()
-        server = self.ctx.serve(port=self.port).start()
-        self.addCleanup(server.close)
+        endpoint = self.ctx.serve(port=self.port).start()
+        self.addCleanup(endpoint.close)
 
     def probe(self, *args, ok=True):
         done = subprocess.run([sys.executable, str(PROBE), "--port", str(self.port), *args],

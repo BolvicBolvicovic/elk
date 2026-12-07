@@ -1,32 +1,32 @@
 # Serving from C
 
-Pick a transport, create the server, and step it from the program's own loop instead of handing the thread over.
+Pick a transport, create the endpoint, and step it from the program's own loop instead of handing the thread over.
 
-A server (`elk_server_t*`, created below) exposes the devices of the context at the moment it is created, over one transport. Devices added later are not served, so build the devices first, as in [devices and points](library-device.md). A context holds up to `ELK_MAX_SERVERS` servers.
+An endpoint (`elk_endpoint_t*`, created below) exposes the devices of the context at the moment it is created, over one transport. Devices added later are not served, so build the devices first, as in [devices and points](library-device.md). A context holds up to `ELK_MAX_ENDPOINTS` endpoints.
 
-## Several servers
+## Several endpoints
 
-Give each server an `id` in its options and assign devices with @ref elk_device_add_server "elk_device_add_server()" (call it again to put a device on several servers) before creating the servers. A server with an id serves the devices that list it; a server without one serves the devices that list none, which is every device unless some were assigned. Unit ids must be unique per server, so two devices of the context may share one when they are on different servers. All servers of the context live in the context's arena (see [lifetimes](library-lifetimes.md)) and are driven together by @ref elk_step "elk_step()" (one poll for all of them) or @ref elk_run "elk_run()"; @ref elk_stop "elk_stop()" stops them all. After @ref elk_load_config "elk_load_config()" of a file with several `(server ...)` forms, @ref elk_config_server_count "elk_config_server_count()" says how many there are and @ref elk_server_create_from_config_at "elk_server_create_from_config_at()" creates each one. `elk_server_create_from_config()` creates the first. @ref elk_server_at "elk_server_at()" lists the running servers of a context in creation order and @ref elk_server_options "elk_server_options()" returns the options a server was created with, so a host can show what runs even when other code created it.
+Give each endpoint an `id` in its options and assign devices with @ref elk_device_add_endpoint "elk_device_add_endpoint()" (call it again to put a device on several endpoints) before creating the endpoints. An endpoint with an id serves the devices that list it; an endpoint without one serves the devices that list none, which is every device unless some were assigned. Unit ids must be unique per endpoint, so two devices of the context may share one when they are on different endpoints. All endpoints of the context live in the context's arena (see [lifetimes](library-lifetimes.md)) and are driven together by @ref elk_step "elk_step()" (one poll for all of them) or @ref elk_run "elk_run()"; @ref elk_stop "elk_stop()" stops them all. After @ref elk_load_config "elk_load_config()" of a file with several `(server ...)` forms, @ref elk_config_endpoint_count "elk_config_endpoint_count()" says how many there are and @ref elk_endpoint_create_from_config_at "elk_endpoint_create_from_config_at()" creates each one. `elk_endpoint_create_from_config()` creates the first. @ref elk_endpoint_at "elk_endpoint_at()" lists the running endpoints of a context in creation order and @ref elk_endpoint_options "elk_endpoint_options()" returns the options an endpoint was created with, so a host can show what runs even when other code created it.
 
 ## Options
 
-A server is described by a @ref elk_server_options_t "elk_server_options_t". Start from @ref elk_server_options_defaults "elk_server_options_defaults()", which matches the config defaults (TCP on `127.0.0.1:1502`, 8N1, no TLS), and change what you need. When the tutorial program runs with `--self-test` it needs a private loopback TCP port, so it sets the mode, the bind address and a free port (`free_port()` is the program's own helper: it binds port 0 and reads back the port the OS chose):
+An endpoint is described by a @ref elk_endpoint_options_t "elk_endpoint_options_t". Start from @ref elk_endpoint_options_defaults "elk_endpoint_options_defaults()", which matches the config defaults (TCP on `127.0.0.1:1502`, 8N1, no TLS), and change what you need. When the tutorial program runs with `--self-test` it needs a private loopback TCP port, so it sets the mode, the bind address and a free port (`free_port()` is the program's own helper: it binds port 0 and reads back the port the OS chose):
 
 ```c
-elk_server_options_t options = elk_server_options_defaults();
+elk_endpoint_options_t options = elk_endpoint_options_defaults();
 ...
 options.mode = ELK_MODE_TCP;
 options.bind_address = "127.0.0.1";
 options.port = free_port();
 ```
 
-Every transport of the `elk` binary is a `elk_mode_t`: Modbus TCP (optionally TLS), RTU, ASCII, RTU-over-TCP, ASCII-over-TCP, and the UDP modes, plus PTY, serial-device and file-descriptor variants of RTU and ASCII. Clients and remotes use the same enum (the network modes, plus `ELK_MODE_RTU_DEVICE` / `ELK_MODE_ASCII_DEVICE` for a serial line), and @ref elk_mode_name "elk_mode_name()" gives the name a config uses for it, such as `rtu-tcp`. The serial device modes also read `rs485` (a @ref elk_rs485_options_t "elk_rs485_options_t": `mode`, `rts_active_low`, `rts_delay_before_us`, `rts_delay_after_us`, `set_rts`, `set_rts_user`; RS-485 direction control by the driver or by elk, see [RS-485](../transports/transport-rtu.md#rs-485) and [below](#rs-485-from-code)): `elk_server_check()` refuses `rs485.mode` in any other mode with `ELK_ERR_INVALID`, and a driver without RS-485 support makes `elk_server_create()` fail with `ELK_ERR_SERIAL`. Which fields a mode reads is listed on @ref elk_server_options_t "the options struct"; fields a mode does not use are ignored. Strings you pass are copied. TCP-family and UDP listeners bind to loopback unless you set `bind_address` to `0.0.0.0` on purpose. `bind_address` (and `http_bind_address`) is an IP address or a host name: a name is resolved with `getaddrinfo` when the server is created or checked (`elk_server_check`), IPv4 addresses first, and the first address that binds is used; a name that does not resolve fails with `ELK_ERR_INVALID` (`bind address 'NAME' is not an IP address and does not resolve to one`). Resolution blocks the calling thread for as long as the system resolver takes.
+Every transport of the `elk` binary is a `elk_mode_t`: Modbus TCP (optionally TLS), RTU, ASCII, RTU-over-TCP, ASCII-over-TCP, and the UDP modes, plus PTY, serial-device and file-descriptor variants of RTU and ASCII. Clients and remotes use the same enum (the network modes, plus `ELK_MODE_RTU_DEVICE` / `ELK_MODE_ASCII_DEVICE` for a serial line), and @ref elk_mode_name "elk_mode_name()" gives the name a config uses for it, such as `rtu-tcp`. The serial device modes also read `rs485` (a @ref elk_rs485_options_t "elk_rs485_options_t": `mode`, `rts_active_low`, `rts_delay_before_us`, `rts_delay_after_us`, `set_rts`, `set_rts_user`; RS-485 direction control by the driver or by elk, see [RS-485](../transports/transport-rtu.md#rs-485) and [below](#rs-485-from-code)): `elk_endpoint_check()` refuses `rs485.mode` in any other mode with `ELK_ERR_INVALID`, and a driver without RS-485 support makes `elk_endpoint_create()` fail with `ELK_ERR_SERIAL`. Which fields a mode reads is listed on @ref elk_endpoint_options_t "the options struct"; fields a mode does not use are ignored. Strings you pass are copied. TCP-family and UDP listeners bind to loopback unless you set `bind_address` to `0.0.0.0` on purpose. `bind_address` (and `http_bind_address`) is an IP address or a host name: a name is resolved with `getaddrinfo` when the endpoint is created or checked (`elk_endpoint_check`), IPv4 addresses first, and the first address that binds is used; a name that does not resolve fails with `ELK_ERR_INVALID` (`bind address 'NAME' is not an IP address and does not resolve to one`). Resolution blocks the calling thread for as long as the system resolver takes.
 
 The `*_FD` modes take a byte-stream file descriptor you own (a socketpair or a PTY master), which makes a test harness possible without any network: one end is the simulator, the other the client under test. The library never closes it.
 
 ### RS-485 from code
 
-`rs485.mode` is `ELK_RS485_OFF`, `ELK_RS485_KERNEL` (the driver toggles RTS) or `ELK_RS485_RTS` (the server toggles RTS itself: assert, wait `rts_delay_before_us`, send, wait until the last bit has left the UART, wait `rts_delay_after_us`, release; the delays are exact microseconds and no new request is handled before the release). With `ELK_RS485_RTS` you can set `rs485.set_rts`, a @ref elk_rts_fn "elk_rts_fn", to drive a GPIO or another direction pin instead of the RTS modem line:
+`rs485.mode` is `ELK_RS485_OFF`, `ELK_RS485_KERNEL` (the driver toggles RTS) or `ELK_RS485_RTS` (the endpoint toggles RTS itself: assert, wait `rts_delay_before_us`, send, wait until the last bit has left the UART, wait `rts_delay_after_us`, release; the delays are exact microseconds and no new request is handled before the release). With `ELK_RS485_RTS` you can set `rs485.set_rts`, a @ref elk_rts_fn "elk_rts_fn", to drive a GPIO or another direction pin instead of the RTS modem line:
 
 ```c
 static void
@@ -36,7 +36,7 @@ set_direction(void* user, bool transmit)
 }
 
 static int pin = 17;
-elk_server_options_t o = elk_server_options_defaults();
+elk_endpoint_options_t o = elk_endpoint_options_defaults();
 
 o.mode                    = ELK_MODE_RTU_DEVICE;
 o.path                    = "/dev/ttyAMA0";
@@ -47,32 +47,32 @@ o.rs485.set_rts           = set_direction;
 o.rs485.set_rts_user      = &pin;
 ```
 
-The server calls it with `false` when the line opens and with `true` and `false` around every reply. The argument is the logical state (`true` enables the transmitter); `rts_active_low` is not applied to it. The callback runs inside @ref elk_server_step "elk_server_step()" with the context lock held, so it must return quickly and must not call elk functions on that context. `set_rts` with another mode is `ELK_ERR_INVALID`. Without a callback the RTS modem line is used, and a port without one (a PTY) makes @ref elk_server_create "elk_server_create()" fail with `ELK_ERR_SERIAL`.
+The endpoint calls it with `false` when the line opens and with `true` and `false` around every reply. The argument is the logical state (`true` enables the transmitter); `rts_active_low` is not applied to it. The callback runs inside @ref elk_endpoint_step "elk_endpoint_step()" with the context lock held, so it must return quickly and must not call elk functions on that context. `set_rts` with another mode is `ELK_ERR_INVALID`. Without a callback the RTS modem line is used, and a port without one (a PTY) makes @ref elk_endpoint_create "elk_endpoint_create()" fail with `ELK_ERR_SERIAL`.
 
-If you loaded a config (see [devices and points](library-device.md#building-the-device-from-a-config-file)), @ref elk_config_server_options "elk_config_server_options()" gives you its `(server ...)` section as options, and @ref elk_server_create_from_config "elk_server_create_from_config()" creates the server from it directly. The tutorial program starts from the file's options when there is one, and lets `--port` override the port.
+If you loaded a config (see [devices and points](library-device.md#building-the-device-from-a-config-file)), @ref elk_config_endpoint_options "elk_config_endpoint_options()" gives you its `(server ...)` section as options, and @ref elk_endpoint_create_from_config "elk_endpoint_create_from_config()" creates the endpoint from it directly. The tutorial program starts from the file's options when there is one, and lets `--port` override the port.
 
 ## Check, then create
 
-@ref elk_server_check "elk_server_check()" validates options exactly like create (device path, fd, serial line, string lengths, TLS files through a throwaway TLS context) without opening anything, so a port that is in use still passes. @ref elk_server_create "elk_server_create()" then starts the transport and hands the server back through its last parameter (NULL on failure). In `main()`, `ctx` is the context and `g_server` a global that [stopping](library-lifetimes.md#stopping-on-signals) explains (it lets Ctrl-C stop the server):
+@ref elk_endpoint_check "elk_endpoint_check()" validates options exactly like create (device path, fd, serial line, string lengths, TLS files through a throwaway TLS context) without opening anything, so a port that is in use still passes. @ref elk_endpoint_create "elk_endpoint_create()" then starts the transport and hands the endpoint back through its last parameter (NULL on failure). In `main()`, `ctx` is the context and `g_server` a global that [stopping](library-lifetimes.md#stopping-on-signals) explains (it lets Ctrl-C stop the endpoint):
 
 ```c
-if (elk_server_check(ctx, &options) != ELK_OK) { ... }
-if (elk_server_create(ctx, &options, &server) != ELK_OK)
+if (elk_endpoint_check(ctx, &options) != ELK_OK) { ... }
+if (elk_endpoint_create(ctx, &options, &endpoint) != ELK_OK)
 {
-	fprintf(stderr, "server: %s\n", elk_last_error(ctx));
+	fprintf(stderr, "endpoint: %s\n", elk_last_error(ctx));
 	goto done;
 }
-g_server = server;
+g_server = endpoint;
 ```
 
-On failure @ref elk_server_create "elk_server_create()" returns a @ref elk_result_t "elk_result_t" that tells why and @ref elk_last_error "elk_last_error(ctx)" has the text; `elk_server_check()` returns the same codes: `ELK_ERR_INVALID` (bad options, no devices, a limit), `ELK_ERR_SERIAL` (serial device or PTY) or `ELK_ERR_LISTEN` (port in use or TLS setup). The `elk` binary maps serial to exit status 1 and listen to 2. A TLS server needs a library built with TLS; without it creation fails with an error.
+On failure @ref elk_endpoint_create "elk_endpoint_create()" returns a @ref elk_result_t "elk_result_t" that tells why and @ref elk_last_error "elk_last_error(ctx)" has the text; `elk_endpoint_check()` returns the same codes: `ELK_ERR_INVALID` (bad options, no devices, a limit), `ELK_ERR_SERIAL` (serial device or PTY) or `ELK_ERR_LISTEN` (port in use or TLS setup). The `elk` binary maps serial to exit status 1 and listen to 2. A TLS endpoint needs a library built with TLS; without it creation fails with an error.
 
 ## The loop
 
-You own the thread. @ref elk_server_step "elk_server_step()" runs one poll iteration (accept, read, answer, write whatever is ready) and returns after at most `max_wait_ms` (0 = do not block, -1 = until the server's next deadline). Interleave it with your own work. In the tutorial program, `now_s()` is the program's clock in seconds, `st` the `struct station` of the tutorial program, `speed` the `--speed` factor and `simulate()` the process model of [host writes](library-simulate.md); each pass of the loop advances the simulation by the real time elapsed since the last pass:
+You own the thread. @ref elk_endpoint_step "elk_endpoint_step()" runs one poll iteration (accept, read, answer, write whatever is ready) and returns after at most `max_wait_ms` (0 = do not block, -1 = until the endpoint's next deadline). Interleave it with your own work. In the tutorial program, `now_s()` is the program's clock in seconds, `st` the `struct station` of the tutorial program, `speed` the `--speed` factor and `simulate()` the process model of [host writes](library-simulate.md); each pass of the loop advances the simulation by the real time elapsed since the last pass:
 
 ```c
-while (elk_server_step(server, 100) == ELK_STEP_CONTINUE)
+while (elk_endpoint_step(endpoint, 100) == ELK_STEP_CONTINUE)
 {
 	double t = now_s();
 
@@ -82,13 +82,13 @@ while (elk_server_step(server, 100) == ELK_STEP_CONTINUE)
 }
 ```
 
-It returns `ELK_STEP_CONTINUE`, `ELK_STEP_DONE` (stopped, or the byte-stream peer went away) or `ELK_STEP_ERROR` (poll failed). The wait doubles as your loop's timer: 100 ms here means the simulation advances at least ten times a second even with no clients. If you have nothing else to do, @ref elk_server_run "elk_server_run()" steps until stopped for you.
+It returns `ELK_STEP_CONTINUE`, `ELK_STEP_DONE` (stopped, or the byte-stream peer went away) or `ELK_STEP_ERROR` (poll failed). The wait doubles as your loop's timer: 100 ms here means the simulation advances at least ten times a second even with no clients. If you have nothing else to do, @ref elk_endpoint_run "elk_endpoint_run()" steps until stopped for you.
 
-Requests are answered inside `elk_server_step`, so the simulation, the access hook and a host write never run concurrently with a request: a context has one lock, held while a request is answered and released while the step waits (see [threading](library-lifetimes.md#threading)). A host that wants a background thread can run `elk_server_run()` on it and keep calling `elk_device_*` from the others. A long computation between steps of your own loop still delays every client.
+Requests are answered inside `elk_endpoint_step`, so the simulation, the access hook and a host write never run concurrently with a request: a context has one lock, held while a request is answered and released while the step waits (see [threading](library-lifetimes.md#threading)). A host that wants a background thread can run `elk_endpoint_run()` on it and keep calling `elk_device_*` from the others. A long computation between steps of your own loop still delays every client.
 
-## Driving the server from your own event loop
+## Driving the endpoint from your own event loop
 
-`elk_server_step(server, 100)` blocks inside the library, which does not suit a host that already has an event loop (asyncio, libuv, GLib, a GUI). Let the loop do the waiting instead. @ref elk_server_poll_fds "elk_server_poll_fds()" lists what the server is waiting for now and for how long, and the host calls `elk_server_step(server, 0)` once something is ready or the time is up:
+`elk_endpoint_step(endpoint, 100)` blocks inside the library, which does not suit a host that already has an event loop (asyncio, libuv, GLib, a GUI). Let the loop do the waiting instead. @ref elk_endpoint_poll_fds "elk_endpoint_poll_fds()" lists what the endpoint is waiting for now and for how long, and the host calls `elk_endpoint_step(endpoint, 0)` once something is ready or the time is up:
 
 ```c
 elk_poll_fd_t fds[64];
@@ -97,19 +97,19 @@ int timeout_ms;
 
 for (;;)
 {
-	elk_server_poll_fds(server, fds, 64, &n, &timeout_ms);
+	elk_endpoint_poll_fds(endpoint, fds, 64, &n, &timeout_ms);
 	/* register fds[i].fd for readability (ELK_POLL_IN) or writability (ELK_POLL_OUT)
 	 * with your loop, wait for one of them or timeout_ms, then unregister them */
-	if (elk_server_step(server, 0) != ELK_STEP_CONTINUE)
+	if (elk_endpoint_step(endpoint, 0) != ELK_STEP_CONTINUE)
 		break;
 }
 ```
 
-The descriptors are listeners, client connections, the datagram socket or serial descriptor and those of the HTTP endpoint, for every transport. The set changes with the connections, so ask again before every wait. `fd` is a file descriptor on POSIX and a `SOCKET` on Windows, carried as 64 bits. `timeout_ms` (at most 1000) is the next deadline of the server (idle timeouts, delayed responses, frame timing) and is 0 when the server was stopped, so the next step returns `ELK_STEP_DONE`. A Windows COM port cannot be watched by a host loop, so on Windows it is left out of the list and `timeout_ms` is capped to 1 ms while the server has one open: the loop then steps every millisecond and the step reads the port. The call does no I/O and takes the context lock like the other calls; an array too small gives `ELK_ERR_INVALID` with `*count` set to the size needed (64 always fit one server). @ref elk_poll_fds "elk_poll_fds()" does the same for every server of the context, to be followed by `elk_step(ctx, 0)`, and also honours the deadline of the register view. @ref elk_server_stop "elk_server_stop()" from another thread only sets a flag: have your loop wake itself (a self-pipe or the loop's thread-safe call) after it, or it is noticed at the next deadline, within one second. The Python package uses this for [`Server.serve()`](../python/python-asyncio.md).
+The descriptors are listeners, client connections, the datagram socket or serial descriptor and those of the HTTP endpoint, for every transport. The set changes with the connections, so ask again before every wait. `fd` is a file descriptor on POSIX and a `SOCKET` on Windows, carried as 64 bits. `timeout_ms` (at most 1000) is the next deadline of the endpoint (idle timeouts, delayed responses, frame timing) and is 0 when the endpoint was stopped, so the next step returns `ELK_STEP_DONE`. A Windows COM port cannot be watched by a host loop, so on Windows it is left out of the list and `timeout_ms` is capped to 1 ms while the endpoint has one open: the loop then steps every millisecond and the step reads the port. The call does no I/O and takes the context lock like the other calls; an array too small gives `ELK_ERR_INVALID` with `*count` set to the size needed (64 always fit one endpoint). @ref elk_poll_fds "elk_poll_fds()" does the same for every endpoint of the context, to be followed by `elk_step(ctx, 0)`, and also honours the deadline of the register view. @ref elk_endpoint_stop "elk_endpoint_stop()" from another thread only sets a flag: have your loop wake itself (a self-pipe or the loop's thread-safe call) after it, or it is noticed at the next deadline, within one second. The Python package uses this for [`Endpoint.serve()`](../python/python-asyncio.md).
 
 ## Check that it answers
 
-@ref elk_probe "elk_probe()" is what `elk --health` uses: one FC 08 Return Query Data request to a unit of a server, `ELK_OK` for the echo or a Modbus exception, otherwise `ELK_ERR_IO` (no connection, send or receive failed), `ELK_ERR_TIMEOUT` (no reply in time) or `ELK_ERR_FRAME` (a malformed or unexpected reply), with the message in `elk_last_error(NULL)`. It blocks with a deadline, so the thread that steps the server cannot call it. The program's helper `probe_self()` therefore forks a child that probes while the parent keeps stepping the server until the child exits (`options` and `unit` are the server options and unit id from above):
+@ref elk_probe "elk_probe()" is what `elk --health` uses: one FC 08 Return Query Data request to a unit of an endpoint, `ELK_OK` for the echo or a Modbus exception, otherwise `ELK_ERR_IO` (no connection, send or receive failed), `ELK_ERR_TIMEOUT` (no reply in time) or `ELK_ERR_FRAME` (a malformed or unexpected reply), with the message in `elk_last_error(NULL)`. It blocks with a deadline, so the thread that steps the endpoint cannot call it. The program's helper `probe_self()` therefore forks a child that probes while the parent keeps stepping the endpoint until the child exits (`options` and `unit` are the endpoint options and unit id from above):
 
 ```c
 pid_t pid = fork();
@@ -118,11 +118,11 @@ if (pid == 0)
 for (...)
 {
 	if (waitpid(pid, &status, WNOHANG) == pid) return WIFEXITED(status) && WEXITSTATUS(status) == 0;
-	elk_server_step(server, 5);
+	elk_endpoint_step(endpoint, 5);
 }
 ```
 
-In a real program a probe thread or an external `elk --health` does the same. It works for the TCP, UDP, RTU-over-TCP/UDP and ASCII-over-TCP/UDP modes (a wildcard bind is reached through loopback, a TLS server is only connected to) and rejects serial and fd modes. A fault that drops or delays replies on the probed unit fails it. With `--self-test` the program prints:
+In a real program a probe thread or an external `elk --health` does the same. It works for the TCP, UDP, RTU-over-TCP/UDP and ASCII-over-TCP/UDP modes (a wildcard bind is reached through loopback, a TLS endpoint is only connected to) and rejects serial and fd modes. A fault that drops or delays replies on the probed unit fails it. With `--self-test` the program prints:
 
 ```text
   ok   elk_probe answers from a child process
@@ -130,7 +130,7 @@ In a real program a probe thread or an external `elk --health` does the same. It
 
 ## An HTTP endpoint and the web UI
 
-The options also carry the observability endpoint. With `--http PORT` the tutorial program sets three fields before creating the server (`http_port` is the number from the command line):
+The options also carry the observability endpoint. With `--http PORT` the tutorial program sets three fields before creating the endpoint (`http_port` is the number from the command line):
 
 ```c
 options.http_bind_address = "127.0.0.1";
@@ -142,5 +142,5 @@ options.http_ui = true;
 
 ## Showing the register values
 
-`show_registers_ms` (10 to 60000; 0 = off) asks the context to show the points of all its devices while it is stepped: a table redrawn in place when stdout is a terminal, text or JSON lines otherwise (full snapshot, then changes), the same view as `elk --show-registers`. It is drawn by @ref elk_step "elk_step()" and @ref elk_run "elk_run()", at the smallest interval any live server asked for, and the log lines go below the table while it is on (a host log sink installed with @ref elk_set_log_sink "elk_set_log_sink()" keeps them). See [show-registers](../config/server/show-registers.md).
+`show_registers_ms` (10 to 60000; 0 = off) asks the context to show the points of all its devices while it is stepped: a table redrawn in place when stdout is a terminal, text or JSON lines otherwise (full snapshot, then changes), the same view as `elk --show-registers`. It is drawn by @ref elk_step "elk_step()" and @ref elk_run "elk_run()", at the smallest interval any live endpoint asked for, and the log lines go below the table while it is on (a host log sink installed with @ref elk_set_log_sink "elk_set_log_sink()" keeps them). See [show-registers](../config/server/show-registers.md).
 

@@ -9,7 +9,7 @@ From Python, see [Using elk from Python](../python/python-start.md): a `ctypes` 
 ## Pages
 
 - [Devices and points](library-device.md): context, points of every type, strings, behaviours (ramp, sine, lag, noise, degradation), faults, machines and actions from config text, file records, FIFOs, devices from a config file.
-- [Servers](library-serve.md): options, several servers, your own loop or event loop, probing, the HTTP endpoint.
+- [Endpoints](library-serve.md): options, several endpoints, your own loop or event loop, probing, the HTTP endpoint.
 - [Host writes](library-simulate.md): client writes against host writes, decoded and raw values, strings.
 - [Hooks](library-hooks.md): the access hook, the post-write hook, vendor function codes, frame and connection hooks.
 - [Logging, shutdown, lifetimes and threading](library-lifetimes.md)
@@ -42,7 +42,7 @@ cc $(pkg-config --cflags elk) pump_station.c $(pkg-config --libs elk) -o pump_st
 cc $(pkg-config --cflags elk) pump_station.c $(pkg-config --static --libs elk) -o pump_station   # --static also adds -lm and OpenSSL
 ```
 
-A library built without TLS (`make WITH_TLS=0`) needs neither `-lssl` nor `-lcrypto`, and creating a server with `tls_enabled` then fails with an error. A library built without the config loader (`make WITH_CONFIG=0`) has the same header and symbols, but @ref elk_load_config "elk_load_config()" returns `ELK_ERR_UNSUPPORTED` and @ref elk_server_create_from_config "elk_server_create_from_config()" returns NULL, both with `built without config support` in `elk_last_error()`. See [Build from source](../building.md) for all build options.
+A library built without TLS (`make WITH_TLS=0`) needs neither `-lssl` nor `-lcrypto`, and creating an endpoint with `tls_enabled` then fails with an error. A library built without the config loader (`make WITH_CONFIG=0`) has the same header and symbols, but @ref elk_load_config "elk_load_config()" returns `ELK_ERR_UNSUPPORTED` and @ref elk_endpoint_create_from_config "elk_endpoint_create_from_config()" returns NULL, both with `built without config support` in `elk_last_error()`. See [Build from source](../building.md) for all build options.
 
 With a shared library, `LD_LIBRARY_PATH` works instead of the rpath. The version is available at run time from @ref elk_version "elk_version()" and at compile time from `ELK_VERSION_MAJOR`, `ELK_VERSION_MINOR` and `ELK_VERSION_PATCH`. The tutorial program is POSIX (it uses `fork` and `poll`); the library API is the same in the [native Windows build](../windows/windows-native.md).
 

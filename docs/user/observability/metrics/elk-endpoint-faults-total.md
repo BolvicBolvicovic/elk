@@ -12,7 +12,7 @@ elk_endpoint_faults_total{kind="drop"}
 
 - `counter`
 - label `kind` (`delay`, `drop`, `disconnect` or `corrupt`)
-- always present, 0 until a [endpoint fault](../../library/library-server-faults.md) fires
+- always present, 0 until an [endpoint fault](../../library/library-endpoint-faults.md) fires
 
 ## Behaviour
 
@@ -32,6 +32,6 @@ elk_endpoint_faults_total{kind="corrupt"} 1
 
 ## See also
 
-- [Endpoint faults in C](../../library/library-server-faults.md)
+- [Endpoint faults in C](../../library/library-endpoint-faults.md)
 - [Metrics](metrics.md)
 - [`elk_device_faults_total`](elk-device-faults-total.md)

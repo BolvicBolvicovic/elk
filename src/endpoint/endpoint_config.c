@@ -1,15 +1,15 @@
 /**
  * @file
- * @brief Adapter from a loaded config to server options.
+ * @brief Adapter from a loaded config to endpoint options.
  */
-#include "server/server_config.h"
+#include "endpoint/endpoint_config.h"
 
-server_options_t
-server_options_from_config(config_t* config, u32 index)
+endpoint_options_t
+endpoint_options_from_config(config_t* config, u32 index)
 {
 	const config_server_t* srv = &config->servers[index];
 
-	return (server_options_t){
+	return (endpoint_options_t){
 		.id                       = srv->id[0] ? srv->id : NULL,
 		.mode                     = srv->mode,
 		.bind_address             = srv->bind_address,

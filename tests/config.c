@@ -313,8 +313,8 @@ TEST(ConfigErrorsAreReadable)
 TEST(ConfigDefaults)
 {
 	config_t	config = load_ok("(device (unit-id 1) (holding 0))");
-	ASSERT_EQ(config.servers[0].port, SERVER_DEFAULT_PORT);
-	ASSERT_EQ(config.servers[0].idle_timeout_ms, SERVER_DEFAULT_IDLE_TIMEOUT_MS);
+	ASSERT_EQ(config.servers[0].port, ENDPOINT_DEFAULT_PORT);
+	ASSERT_EQ(config.servers[0].idle_timeout_ms, ENDPOINT_DEFAULT_IDLE_TIMEOUT_MS);
 	ASSERT_EQ(config.servers[0].frame_gap_ms, 0);
 	ASSERT_EQ(config.servers[0].baud, 0);
 	ASSERT_EQ(config.servers[0].strict_t15, false);
@@ -329,7 +329,7 @@ TEST(ConfigDefaults)
 	ASSERT_EQ(config.servers[0].path[0], '\0');
 
 	config = load_ok("(server (mode tcp))" DEV);
-	ASSERT_EQ(config.servers[0].port, SERVER_DEFAULT_PORT);
+	ASSERT_EQ(config.servers[0].port, ENDPOINT_DEFAULT_PORT);
 	ASSERT_EQ(config.servers[0].tls_enabled, false);
 }
 
@@ -1003,7 +1003,7 @@ TEST(ConfigServerBind)
 		{ "(server (mode udp) (bind \"sim-1.lab_x\"))" DEV, "sim-1.lab_x" },
 	};
 	char	text[320];
-	char	bind[SERVER_BIND_MAX + 8];
+	char	bind[ENDPOINT_BIND_MAX + 8];
 
 	for (u32 i = 0; i < ARRAY_COUNT(loads); i++)
 	{
@@ -1016,8 +1016,8 @@ TEST(ConfigServerBind)
 	EXPECT_ERROR("(server (mode tcp) (bind \"bad host!\"))" DEV, "or a host name");
 	EXPECT_ERROR("(server (mode tcp) (bind \"\"))" DEV, "or a host name");
 
-	memset(bind, 'a', SERVER_BIND_MAX);
-	bind[SERVER_BIND_MAX] = '\0';
+	memset(bind, 'a', ENDPOINT_BIND_MAX);
+	bind[ENDPOINT_BIND_MAX] = '\0';
 	snprintf(text, sizeof(text), "(server (mode tcp) (bind \"%s\"))" DEV, bind);
 	EXPECT_ERROR(text, "too long");
 }
@@ -1111,8 +1111,8 @@ TEST(ConfigServerModeAndPath)
 		{ "(server (path \"/dev/ttyS0\"))" DEV, "(path ...) is only valid" },
 	};
 	config_t	config;
-	char		path[SERVER_PATH_MAX + 1];
-	char		text[SERVER_PATH_MAX + 128];
+	char		path[ENDPOINT_PATH_MAX + 1];
+	char		text[ENDPOINT_PATH_MAX + 128];
 
 	for (u32 i = 0; i < ARRAY_COUNT(SERVER_MODES); i++)
 	{
@@ -1134,14 +1134,14 @@ TEST(ConfigServerModeAndPath)
 	ASSERT_EQ(config.servers[0].path, "/dev/ttyUSB1");
 	run_cases(cases, ARRAY_COUNT(cases));
 
-	memset(path, 'x', SERVER_PATH_MAX - 1);
-	path[SERVER_PATH_MAX - 1] = '\0';
+	memset(path, 'x', ENDPOINT_PATH_MAX - 1);
+	path[ENDPOINT_PATH_MAX - 1] = '\0';
 	snprintf(text, sizeof(text), "(server (mode rtu-device) (path \"%s\"))" DEV, path);
 	config = load_ok(text);
-	ASSERT_EQ(strlen(config.servers[0].path), SERVER_PATH_MAX - 1);
+	ASSERT_EQ(strlen(config.servers[0].path), ENDPOINT_PATH_MAX - 1);
 
-	memset(path, 'x', SERVER_PATH_MAX);
-	path[SERVER_PATH_MAX] = '\0';
+	memset(path, 'x', ENDPOINT_PATH_MAX);
+	path[ENDPOINT_PATH_MAX] = '\0';
 	snprintf(text, sizeof(text), "(server (mode rtu-device) (path \"%s\"))" DEV, path);
 	EXPECT_ERROR(text, "path is too long");
 	EXPECT_ERROR(text, "255 characters");
@@ -1183,7 +1183,7 @@ TEST(ConfigTlsDefaultsAndExplicitPort)
 	ASSERT_EQ(config.servers[0].tls_require_client_certificate, true);
 	ASSERT_EQ(config.servers[0].tls_min_version, ELK_TLS_1_2);
 	ASSERT_EQ(config.servers[0].tls_handshake_timeout_ms,
-		  SERVER_DEFAULT_TLS_HANDSHAKE_TIMEOUT_MS);
+		  ENDPOINT_DEFAULT_TLS_HANDSHAKE_TIMEOUT_MS);
 	ASSERT_EQ(config.servers[0].tls1_2_ciphers[0], '\0');
 	ASSERT_EQ(config.servers[0].tls1_3_ciphersuites[0], '\0');
 
@@ -1218,11 +1218,11 @@ TEST(ConfigTlsOptions)
 		     "(device (unit-id 1) (holding 0))");
 	ASSERT_EQ(config.servers[0].tls_min_version, ELK_TLS_1_2);
 
-	char	path[SERVER_TLS_PATH_MAX + 2];
-	char	text[SERVER_TLS_PATH_MAX + 160];
+	char	path[ENDPOINT_TLS_PATH_MAX + 2];
+	char	text[ENDPOINT_TLS_PATH_MAX + 160];
 
-	memset(path, 'x', SERVER_TLS_PATH_MAX);
-	path[SERVER_TLS_PATH_MAX] = '\0';
+	memset(path, 'x', ENDPOINT_TLS_PATH_MAX);
+	path[ENDPOINT_TLS_PATH_MAX] = '\0';
 	snprintf(text, sizeof(text),
 		 "(server (tls (certificate \"%s\") (private-key \"key.pem\"))) "
 		 "(device (unit-id 1) (holding 0))", path);
@@ -1475,7 +1475,7 @@ TEST(ConfigAsciiTcpAcceptsListenOptions)
 {
 	config_t	config = load_ok("(server (mode ascii-tcp))" DEV);
 	ASSERT_EQ(config.servers[0].mode, ELK_MODE_ASCII_TCP);
-	ASSERT_EQ(config.servers[0].port, SERVER_DEFAULT_PORT);
+	ASSERT_EQ(config.servers[0].port, ENDPOINT_DEFAULT_PORT);
 	ASSERT_EQ(config.servers[0].bind_address, "127.0.0.1");
 
 	config = load_ok("(server (mode ascii-tcp) (port 1503) (bind \"::1\") (seed 4) (idle-timeout-ms 500))"
@@ -2932,13 +2932,13 @@ TEST(ConfigServersListsAndDefaults)
 
 	/* No (server ...): one default server, and devices need no assignment. */
 	c = load_ok(DEV);
-	ASSERT_EQ(c.server_count == 1 && c.servers[0].id[0] == '\0' && c.servers[0].port == SERVER_DEFAULT_PORT);
-	ASSERT_EQ(c.devices[0]->server_count, 0);
+	ASSERT_EQ(c.server_count == 1 && c.servers[0].id[0] == '\0' && c.servers[0].port == ENDPOINT_DEFAULT_PORT);
+	ASSERT_EQ(c.devices[0]->endpoint_count, 0);
 
 	/* One named server is assigned to every device that lists none. */
 	c = load_ok("(server (id \"main\") (port 1601))" DEV " (device (unit-id 2) (holding 0))");
 	ASSERT_EQ(c.server_count == 1 && strcmp(c.servers[0].id, "main") == 0);
-	ASSERT_EQ(c.devices[0]->server_count == 1 && device_serves(c.devices[0], "main") &&
+	ASSERT_EQ(c.devices[0]->endpoint_count == 1 && device_serves(c.devices[0], "main") &&
 		  device_serves(c.devices[1], "main") && !device_serves(c.devices[0], NULL));
 
 	/* Several servers keep their own settings, in file order. */
@@ -3339,7 +3339,7 @@ TEST(ConfigServerDisconnectNeedsConnections)
 TEST(ConfigServerFaultsReachTheServer)
 {
 	elk_t*		ctx = NULL;
-	elk_server_t*	server = NULL;
+	elk_endpoint_t*	server = NULL;
 	elk_fault_t	fault;
 	char		text[512];
 	char		metrics[32768];
@@ -3355,15 +3355,15 @@ TEST(ConfigServerFaultsReachTheServer)
 	DEFER(ts_defer_destroy, &ctx);
 	ASSERT_EQ(elk_create(&ctx), ELK_OK);
 	ASSERT_EQ(elk_load_config_text(ctx, text), ELK_OK);
-	ASSERT(elk_config_server_fault(ctx, 0, ELK_FAULT_DELAY, &fault));
+	ASSERT(elk_config_endpoint_fault(ctx, 0, ELK_FAULT_DELAY, &fault));
 	ASSERT_EQ(fault.delay_ms, 7);
 	ASSERT_EQ(fault.percent, 0);
-	ASSERT(elk_config_server_fault(ctx, 0, ELK_FAULT_DROP, &fault));
+	ASSERT(elk_config_endpoint_fault(ctx, 0, ELK_FAULT_DROP, &fault));
 	ASSERT_EQ(fault.schedule_count, 1);
-	ASSERT(!elk_config_server_fault(ctx, 0, ELK_FAULT_CORRUPT, &fault));
-	ASSERT(!elk_config_server_fault(ctx, 1, ELK_FAULT_DROP, &fault));
-	ASSERT_EQ(elk_server_create_from_config(ctx, &server), ELK_OK);
-	DEFER(ts_defer_server_close, &server);
+	ASSERT(!elk_config_endpoint_fault(ctx, 0, ELK_FAULT_CORRUPT, &fault));
+	ASSERT(!elk_config_endpoint_fault(ctx, 1, ELK_FAULT_DROP, &fault));
+	ASSERT_EQ(elk_endpoint_create_from_config(ctx, &server), ELK_OK);
+	DEFER(ts_defer_endpoint_close, &server);
 	fd = ts_connect_loopback(port, AF_INET, 1000);
 	DEFER(ts_defer_close_fd, &fd);
 	ASSERT(fd >= 0);
@@ -3371,14 +3371,14 @@ TEST(ConfigServerFaultsReachTheServer)
 	/* The first reply is dropped by the schedule, the second is answered. */
 	ASSERT(ts_mbap_send(fd, 3, 1, req, sizeof(req)));
 	for (u64 end = os_now_ms() + 100; os_now_ms() < end;)
-		(void)elk_server_step(server, 1);
+		(void)elk_endpoint_step(server, 1);
 	ASSERT(ts_no_data(fd, 20));
 	ASSERT(ts_mbap_send(fd, 3, 2, req, sizeof(req)));
 	for (u64 end = os_now_ms() + 100; os_now_ms() < end;)
-		(void)elk_server_step(server, 1);
+		(void)elk_endpoint_step(server, 1);
 	ASSERT(ts_recv_exact(fd, reply, sizeof(reply), 100));
 	ASSERT_EQ(reply[9], 0x12);
-	ASSERT(elk_server_metrics(server, metrics, sizeof(metrics)) > 0);
+	ASSERT(elk_endpoint_metrics(server, metrics, sizeof(metrics)) > 0);
 	ASSERT(strstr(metrics, "elk_endpoint_faults_total{kind=\"drop\"} 1") != NULL);
 	ASSERT(strstr(metrics, "elk_endpoint_faults_total{kind=\"delay\"} 0") != NULL);
 }

@@ -175,7 +175,7 @@ void
 net_tcp_pool_close_all(net_tcp_pool_t* pool)
 {
 	for (u32 i = 0; i < pool->conn_count; i++)
-		net_tcp_pool_close_conn(pool, conn_at(pool, i), NET_CLOSE_SERVER_STOP);
+		net_tcp_pool_close_conn(pool, conn_at(pool, i), NET_CLOSE_ENDPOINT_STOP);
 	if (os_socket_valid(pool->listen_fd))
 	{
 		os_socket_close(pool->listen_fd);

@@ -2,7 +2,7 @@
 
 Move the tank level, pump, alarms and run time from the program, and see how host writes differ from what a client's write does.
 
-Between steps of the server loop ([server loop](library-serve.md#the-loop)), the program's function `simulate(st, dt)` advances the process by `dt` simulated seconds and publishes the result to the device. `st` is the `struct station` of the tutorial program ([step 1](../tutorial/tutorial-device.md)): it holds the device handle `st->dev` and the process state (`level`, `pump`, `high`, `low`, `run_s`). Nothing is computed per request: values change when the host changes them (or, for ramps and clock points, when they are read). The self-test of the tutorial program calls `simulate(st, 1.0)` directly to move simulated time without waiting.
+Between steps of the endpoint loop ([endpoint loop](library-serve.md#the-loop)), the program's function `simulate(st, dt)` advances the process by `dt` simulated seconds and publishes the result to the device. `st` is the `struct station` of the tutorial program ([step 1](../tutorial/tutorial-device.md)): it holds the device handle `st->dev` and the process state (`level`, `pump`, `high`, `low`, `run_s`). Nothing is computed per request: values change when the host changes them (or, for ramps and clock points, when they are read). The self-test of the tutorial program calls `simulate(st, 1.0)` directly to move simulated time without waiting.
 
 ## Reading what the client wrote
 

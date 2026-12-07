@@ -1,7 +1,7 @@
 /**
  * @file
  * @brief Public C API (include/elk.h): a thin top layer over config (optional), device,
- *        server and util.
+ *        endpoint and util.
  *
  * Nothing else includes this module. Handles are structs pushed on the context arena, so the
  * API itself never calls malloc.
@@ -21,7 +21,7 @@
 #include "os/os_mutex.h"
 #include "os/os_socket.h"
 #include "os/os_time.h"
-#include "server/server.h"
+#include "endpoint/endpoint.h"
 #include "util/log.h"
 #include "view/view.h"
 #include "vlib/arena.h"
@@ -29,7 +29,7 @@
 #if WITH_CONFIG
 #include "config/config.h"
 #include "vlib/readfile.h"
-#include "server/server_config.h"
+#include "endpoint/endpoint_config.h"
 #endif
 #include <math.h>
 #include <stdarg.h>
@@ -37,7 +37,7 @@
 #include <string.h>
 
 /** @brief The public enums are mapped by value, so they must match the internal ones. */
-_Static_assert((int)VIEW_MAX_DEVICES == (int)SERVER_MAX_DEVICES, "view and context device limits differ");
+_Static_assert((int)VIEW_MAX_DEVICES == (int)ENDPOINT_MAX_DEVICES, "view and context device limits differ");
 _Static_assert(ELK_MAX_POINTS == DEVICE_MAX_POINTS, "public and internal point limits differ");
 _Static_assert((int)ELK_CUSTOM_FAULT_MAX == (int)FAULT_MAX_CUSTOM &&
 	       (int)ELK_CUSTOM_FAULT_NAME_MAX == (int)FAULT_CUSTOM_NAME_MAX &&
@@ -84,7 +84,7 @@ _Static_assert((int)ELK_FAULT_DELAY == (int)FAULT_DELAY &&
 	       (int)ELK_FAULT_RESTART == (int)FAULT_RESTART &&
 	       (int)ELK_FAULT_SENSOR_DISCONNECT == (int)FAULT_SENSOR_DISCONNECT &&
 	       (int)ELK_FAULT_KIND_COUNT == (int)FAULT_KIND_COUNT, "fault kind enum");
-_Static_assert((int)ELK_MAX_DEVICES == (int)SERVER_MAX_DEVICES, "device limit");
+_Static_assert((int)ELK_MAX_DEVICES == (int)ENDPOINT_MAX_DEVICES, "device limit");
 _Static_assert(sizeof(((elk_device_info_t*)0)->custom_fcs) /
 	       sizeof(((elk_device_info_t*)0)->custom_fcs[0]) == DEVICE_MAX_CUSTOM_FCS,
 	       "custom function code limit");
@@ -97,41 +97,41 @@ _Static_assert(ELK_MAX_REMOTES == REMOTE_MAX, "remote limit");
 #define VERSION_STRING(a, b, c)		VERSION_STRING_(a, b, c)
 
 /**
- * @brief A server slot.
+ * @brief An endpoint slot.
  *
  * Slots are reused after close because arena memory cannot be freed one by one. Strings of the
- * options are copied into `strings` (elk_server_check() validates into a stack copy of the
+ * options are copied into `strings` (elk_endpoint_check() validates into a stack copy of the
  * same struct).
  */
-struct elk_server_t
+struct elk_endpoint_t
 {
-	server_t	server;
+	endpoint_t	endpoint;
 	elk_t*	ctx;
 	bool		in_use;
-	device_t*	devices[SERVER_MAX_DEVICES];	/**< the devices this server serves, fixed at creation */
+	device_t*	devices[ENDPOINT_MAX_DEVICES];	/**< the devices this endpoint serves, fixed at creation */
 	u32		device_count;
 	elk_frame_fn	frame_fn;	/**< frame hook of the host, or NULL */
 	void*		frame_user;
 	elk_connection_fn conn_fn;	/**< connection hook of the host, or NULL */
 	void*		conn_user;
-	server_options_t options;	/**< as created; its strings point into `strings` */
+	endpoint_options_t options;	/**< as created; its strings point into `strings` */
 	/** @brief Copies of the option strings, so they outlive the caller's buffers. */
 	struct strings_t
 	{
-		char	id[SERVER_ID_MAX];
-		char	bind[SERVER_BIND_MAX];
-		char	http_bind[SERVER_BIND_MAX];
+		char	id[ENDPOINT_ID_MAX];
+		char	bind[ENDPOINT_BIND_MAX];
+		char	http_bind[ENDPOINT_BIND_MAX];
 		char	http_hosts[NET_OBS_HOSTS_MAX];
-		char	path[SERVER_PATH_MAX];
-		char	certificate[SERVER_TLS_PATH_MAX];
-		char	private_key[SERVER_TLS_PATH_MAX];
-		char	ca_certificate[SERVER_TLS_PATH_MAX];
-		char	tls1_2_ciphers[SERVER_TLS_CIPHER_MAX];
-		char	tls1_3_ciphersuites[SERVER_TLS_CIPHER_MAX];
+		char	path[ENDPOINT_PATH_MAX];
+		char	certificate[ENDPOINT_TLS_PATH_MAX];
+		char	private_key[ENDPOINT_TLS_PATH_MAX];
+		char	ca_certificate[ENDPOINT_TLS_PATH_MAX];
+		char	tls1_2_ciphers[ENDPOINT_TLS_CIPHER_MAX];
+		char	tls1_3_ciphersuites[ENDPOINT_TLS_CIPHER_MAX];
 	} strings;
 };
 
-/** @brief State of one context: its arena, the loaded config, devices and server slots. */
+/** @brief State of one context: its arena, the loaded config, devices and endpoint slots. */
 struct elk_t
 {
 	arena_t*	arena;
@@ -140,11 +140,11 @@ struct elk_t
 	bool		has_config;
 #endif
 	net_poll_group_t group;		/**< scratch of the shared wait of elk_step() */
-	view_t		view;		/**< live register view, open while a server asked for it */
+	view_t		view;		/**< live register view, open while an endpoint asked for it */
 	remote_hub_t	remotes;	/**< PLCs the context is the master of, see elk_context_add_remote() */
-	device_t*	devices[SERVER_MAX_DEVICES];
+	device_t*	devices[ENDPOINT_MAX_DEVICES];
 	u32		device_count;
-	elk_server_t* servers[ELK_MAX_SERVERS];
+	elk_endpoint_t* endpoints[ELK_MAX_ENDPOINTS];
 	char		error[1024];	/**< message of the last failed call; empty if none */
 	os_mutex_t	lock;		/**< recursive; held by every call that touches the context, released while a step waits */
 };
@@ -228,10 +228,10 @@ elk_destroy(elk_t* ctx)
 {
 	if (!ctx)
 		return;
-	for (u32 i = 0; i < ELK_MAX_SERVERS; i++)
+	for (u32 i = 0; i < ELK_MAX_ENDPOINTS; i++)
 	{
-		if (ctx->servers[i] && ctx->servers[i]->in_use)
-			elk_server_close(ctx->servers[i]);
+		if (ctx->endpoints[i] && ctx->endpoints[i]->in_use)
+			elk_endpoint_close(ctx->endpoints[i]);
 	}
 	view_close(&ctx->view);
 	remote_hub_close(&ctx->remotes);
@@ -250,7 +250,7 @@ find_device(const elk_t* ctx, u8 unit)
 	return NULL;
 }
 
-/** @brief The first device that has the unit id of `dev` and shares a server with it, or NULL. */
+/** @brief The first device that has the unit id of `dev` and shares an endpoint with it, or NULL. */
 static inline device_t*
 device_conflict(const elk_t* ctx, const device_t* dev)
 {
@@ -258,7 +258,7 @@ device_conflict(const elk_t* ctx, const device_t* dev)
 	{
 		if (ctx->devices[i] != dev &&
 		    ctx->devices[i]->unit_id == dev->unit_id &&
-		    device_shares_server(ctx->devices[i], dev))
+		    device_shares_endpoint(ctx->devices[i], dev))
 			return ctx->devices[i];
 	}
 	return NULL;
@@ -358,9 +358,9 @@ elk_load_config_text(elk_t* ctx, const char* text)
 		fail(ctx, ELK_ERR_CONFIG, "%s", loaded.error);
 		goto done;
 	}
-	if (ctx->device_count + loaded.device_count > SERVER_MAX_DEVICES)
+	if (ctx->device_count + loaded.device_count > ENDPOINT_MAX_DEVICES)
 	{
-		fail(ctx, ELK_ERR_CONFIG, "too many devices (max %d per context)", SERVER_MAX_DEVICES);
+		fail(ctx, ELK_ERR_CONFIG, "too many devices (max %d per context)", ENDPOINT_MAX_DEVICES);
 		goto done;
 	}
 	for (u32 i = 0; i < loaded.device_count; i++)
@@ -379,7 +379,7 @@ elk_load_config_text(elk_t* ctx, const char* text)
 		for (u32 j = 0; j < ctx->device_count; j++)
 		{
 			if (!ctx->devices[j]->any_unit ||
-			    !device_shares_server(ctx->devices[j], loaded.devices[i]))
+			    !device_shares_endpoint(ctx->devices[j], loaded.devices[i]))
 				continue;
 			fail(ctx, ELK_ERR_CONFIG,
 			     "devices '%s' and '%s' both set any-unit; only one device may answer every unit id",
@@ -459,7 +459,7 @@ elk_context_add_remote(elk_t* ctx, const char* name, const elk_client_options_t*
 	    options->host &&
 	    !os_ip_is_literal(options->host))
 		return fail(ctx, ELK_ERR_INVALID,
-			    "remote host '%s' must be an IP address (a name would be resolved while the servers wait)",
+			    "remote host '%s' must be an IP address (a name would be resolved while the endpoints wait)",
 			    options->host);
 	if (unit_id == 0 ||
 	    (!mode_is(options->mode, MODE_MBAP) && unit_id > 247))
@@ -604,8 +604,8 @@ elk_add_device(elk_t* ctx, uint8_t unit_id, const char* name, elk_device_t** out
 	LOCK(ctx);
 
 	*out = NULL;
-	if (ctx->device_count >= SERVER_MAX_DEVICES)
-		return fail(ctx, ELK_ERR_INVALID, "too many devices (max %d per context)", SERVER_MAX_DEVICES);
+	if (ctx->device_count >= ENDPOINT_MAX_DEVICES)
+		return fail(ctx, ELK_ERR_INVALID, "too many devices (max %d per context)", ENDPOINT_MAX_DEVICES);
 	if (name &&
 	    strlen(name) >= DEVICE_NAME_MAX)
 		return fail(ctx, ELK_ERR_INVALID, "device name is too long (max %d bytes)", DEVICE_NAME_MAX - 1);
@@ -629,27 +629,27 @@ elk_find_device(elk_t* ctx, uint8_t unit_id)
 }
 
 elk_result_t
-elk_device_add_server(elk_device_t* dev, const char* id)
+elk_device_add_endpoint(elk_device_t* dev, const char* id)
 {
 	elk_t*	ctx   = dev->owner;
 	u32		count;
 	const char*	error;
 	LOCK(ctx);
 
-	count = dev->server_count;
-	error = device_add_server(dev, id);
+	count = dev->endpoint_count;
+	error = device_add_endpoint(dev, id);
 	if (error)
 		return fail(ctx, ELK_ERR_INVALID, "%s", error);
-	if (dev->server_count != count)
+	if (dev->endpoint_count != count)
 	{
 		/* Another device with this unit id may already be served by `id`. */
 		device_t* other = device_conflict(ctx, dev);
 
 		if (other)
 		{
-			dev->server_count = count;
+			dev->endpoint_count = count;
 			return fail(ctx, ELK_ERR_INVALID,
-				    "unit id %u of device '%s' is already used by device '%s' on server '%s'",
+				    "unit id %u of device '%s' is already used by device '%s' on endpoint '%s'",
 				    dev->unit_id, dev->name, other->name, id);
 		}
 	}
@@ -657,11 +657,11 @@ elk_device_add_server(elk_device_t* dev, const char* id)
 }
 
 const char*
-elk_device_server_at(const elk_device_t* dev, size_t index)
+elk_device_endpoint_at(const elk_device_t* dev, size_t index)
 {
 	LOCK(dev ? dev->owner : NULL);
 
-	return index < dev->server_count ? dev->servers[index] : NULL;
+	return index < dev->endpoint_count ? dev->endpoints[index] : NULL;
 }
 
 size_t
@@ -1103,7 +1103,7 @@ elk_device_set_fault(elk_device_t* dev, elk_fault_kind_t kind, const elk_fault_t
 	elk_t*	ctx   = dev ? dev->owner : NULL;
 	fault_t		fault = { 0 };
 	const char*	error = NULL;
-	bool		any_server = false;
+	bool		any_endpoint = false;
 	elk_result_t	result;
 	LOCK(ctx);
 
@@ -1114,27 +1114,27 @@ elk_device_set_fault(elk_device_t* dev, elk_fault_kind_t kind, const elk_fault_t
 	result = fault_from_public(ctx, kind, in, &fault);
 	if (result != ELK_OK)
 		return result;
-	for (u32 i = 0; i < ELK_MAX_SERVERS; i++)
+	for (u32 i = 0; i < ELK_MAX_ENDPOINTS; i++)
 	{
-		const elk_server_t*	server = ctx->servers[i];
+		const elk_endpoint_t*	endpoint = ctx->endpoints[i];
 		elk_mode_t		mode;
 		bool			serves = false;
 
-		if (!server ||
-		    !server->in_use)
+		if (!endpoint ||
+		    !endpoint->in_use)
 			continue;
-		for (u32 d = 0; d < server->device_count; d++)
-			serves = serves || server->devices[d] == dev;
+		for (u32 d = 0; d < endpoint->device_count; d++)
+			serves = serves || endpoint->devices[d] == dev;
 		if (!serves)
 			continue;
-		mode = server->server.mode;
-		any_server = true;
+		mode = endpoint->endpoint.mode;
+		any_endpoint = true;
 		error = fault_check((fault_kind_t)kind, &fault,
 				    mode_is(mode, MODE_TCP), mode_is(mode, MODE_MBAP));
 		if (error)
 			return fail(ctx, ELK_ERR_INVALID, "%s", error);
 	}
-	if (!any_server)
+	if (!any_endpoint)
 	{
 		error = fault_check((fault_kind_t)kind, &fault, true, false);
 		if (error)
@@ -1159,44 +1159,44 @@ elk_device_clear_fault(elk_device_t* dev, elk_fault_kind_t kind)
 }
 
 elk_result_t
-elk_server_set_fault(elk_server_t* server, elk_fault_kind_t kind, const elk_fault_t* in)
+elk_endpoint_set_fault(elk_endpoint_t* endpoint, elk_fault_kind_t kind, const elk_fault_t* in)
 {
-	elk_t*		ctx = server ? server->ctx : NULL;
+	elk_t*		ctx = endpoint ? endpoint->ctx : NULL;
 	fault_t		fault = { 0 };
 	const char*	error;
 	elk_result_t	result;
 	LOCK(ctx);
 
-	if (!server ||
-	    !server->in_use ||
+	if (!endpoint ||
+	    !endpoint->in_use ||
 	    !in)
-		return fail(ctx, ELK_ERR_INVALID, "a running server and a fault are required");
+		return fail(ctx, ELK_ERR_INVALID, "a running endpoint and a fault are required");
 	if ((unsigned)kind >= FAULT_KIND_COUNT)
 		return fail(ctx, ELK_ERR_INVALID,
-			    "a server fault is one of delay, drop, disconnect or corrupt");
+			    "an endpoint fault is one of delay, drop, disconnect or corrupt");
 	if (in->mode != ELK_CORRUPT_PDU)
-		return fail(ctx, ELK_ERR_INVALID, "a server fault corrupts bytes: only corrupt mode pdu applies");
+		return fail(ctx, ELK_ERR_INVALID, "an endpoint fault corrupts bytes: only corrupt mode pdu applies");
 	result = fault_from_public(ctx, kind, in, &fault);
 	if (result != ELK_OK)
 		return result;
-	error = server_set_fault(&server->server, (fault_kind_t)kind, &fault);
+	error = endpoint_set_fault(&endpoint->endpoint, (fault_kind_t)kind, &fault);
 	if (error)
 		return fail(ctx, ELK_ERR_INVALID, "%s", error);
 	return ELK_OK;
 }
 
 elk_result_t
-elk_server_clear_fault(elk_server_t* server, elk_fault_kind_t kind)
+elk_endpoint_clear_fault(elk_endpoint_t* endpoint, elk_fault_kind_t kind)
 {
-	elk_t*		ctx = server ? server->ctx : NULL;
+	elk_t*		ctx = endpoint ? endpoint->ctx : NULL;
 	LOCK(ctx);
 
-	if (!server ||
-	    !server->in_use ||
+	if (!endpoint ||
+	    !endpoint->in_use ||
 	    (unsigned)kind >= FAULT_KIND_COUNT)
-		return fail(ctx, ELK_ERR_INVALID, "a running server and a server fault kind are required");
-	if (!server_clear_fault(&server->server, (fault_kind_t)kind))
-		return fail(ctx, ELK_ERR_INVALID, "server fault is not set");
+		return fail(ctx, ELK_ERR_INVALID, "a running endpoint and an endpoint fault kind are required");
+	if (!endpoint_clear_fault(&endpoint->endpoint, (fault_kind_t)kind))
+		return fail(ctx, ELK_ERR_INVALID, "endpoint fault is not set");
 	return ELK_OK;
 }
 
@@ -1826,21 +1826,21 @@ elk_device_set_string(elk_device_t* dev, elk_space_t space, uint32_t address,
 	return ELK_OK;
 }
 
-elk_server_options_t
-elk_server_options_defaults(void)
+elk_endpoint_options_t
+elk_endpoint_options_defaults(void)
 {
-	return (elk_server_options_t){
+	return (elk_endpoint_options_t){
 		.mode                           = ELK_MODE_TCP,
-		.http_port                      = SERVER_DEFAULT_HTTP_PORT,
+		.http_port                      = ENDPOINT_DEFAULT_HTTP_PORT,
 		.bind_address                   = "127.0.0.1",
-		.port                           = SERVER_DEFAULT_PORT,
+		.port                           = ENDPOINT_DEFAULT_PORT,
 		.fd                             = -1,
-		.idle_timeout_ms                = SERVER_DEFAULT_IDLE_TIMEOUT_MS,
-		.baud                           = SERVER_DEFAULT_BAUD,
+		.idle_timeout_ms                = ENDPOINT_DEFAULT_IDLE_TIMEOUT_MS,
+		.baud                           = ENDPOINT_DEFAULT_BAUD,
 		.data_bits                      = 8,
 		.parity                         = ELK_PARITY_NONE,
 		.stop_bits                      = 1,
-		.tls_handshake_timeout_ms       = SERVER_DEFAULT_TLS_HANDSHAKE_TIMEOUT_MS,
+		.tls_handshake_timeout_ms       = ENDPOINT_DEFAULT_TLS_HANDSHAKE_TIMEOUT_MS,
 		.tls_require_client_certificate = true,
 		.tls_min_version                = ELK_TLS_1_2,
 	};
@@ -1863,14 +1863,14 @@ copy_string(elk_t* ctx, char* dst, size_t cap, const char* src, const char* what
 }
 
 /**
- * @brief The validation shared by create and elk_server_check(): fails for no devices, a
+ * @brief The validation shared by create and elk_endpoint_check(): fails for no devices, a
  *        missing path or fd, a bad serial line, over-long strings and unusable TLS files.
  *
  * `o` borrows its strings; they are copied into `st`, so the caller's storage may go away, and
  * `o` is repointed at the copies. Opens nothing.
  */
 static elk_result_t
-validate_options(elk_t* ctx, server_options_t* o, struct strings_t* st, device_t** devices, u32* count)
+validate_options(elk_t* ctx, endpoint_options_t* o, struct strings_t* st, device_t** devices, u32* count)
 {
 	bool ok = true;
 
@@ -1885,32 +1885,32 @@ validate_options(elk_t* ctx, server_options_t* o, struct strings_t* st, device_t
 	if (*count == 0 &&
 	    o->id)
 		return fail(ctx, ELK_ERR_INVALID,
-			    "no device is assigned to server '%s'; see elk_device_add_server()", o->id);
+			    "no device is assigned to endpoint '%s'; see elk_device_add_endpoint()", o->id);
 	if (*count == 0)
 		return fail(ctx, ELK_ERR_INVALID,
-			    "every device is assigned to a named server; a server without id serves the devices that list none");
+			    "every device is assigned to a named endpoint; an endpoint without id serves the devices that list none");
 	for (u32 i = 0; i < *count; i++)
 	{
 		for (u32 j = 0; j < i; j++)
 		{
 			if (devices[j]->unit_id == devices[i]->unit_id)
 				return fail(ctx, ELK_ERR_INVALID,
-					    "unit id %u is used by devices '%s' and '%s' of the same server; "
-					    "assign them to different servers with elk_device_add_server()",
+					    "unit id %u is used by devices '%s' and '%s' of the same endpoint; "
+					    "assign them to different endpoints with elk_device_add_endpoint()",
 					    devices[i]->unit_id, devices[j]->name, devices[i]->name);
 		}
 	}
 	if (o->id &&
 	    !o->id[0])
-		return fail(ctx, ELK_ERR_INVALID, "server id must not be empty");
-	for (u32 i = 0; o->id && i < ELK_MAX_SERVERS; i++)
+		return fail(ctx, ELK_ERR_INVALID, "endpoint id must not be empty");
+	for (u32 i = 0; o->id && i < ELK_MAX_ENDPOINTS; i++)
 	{
-		if (ctx->servers[i] &&
-		    ctx->servers[i]->in_use &&
-		    strcmp(ctx->servers[i]->strings.id, o->id) == 0)
-			return fail(ctx, ELK_ERR_INVALID, "a server with id '%s' already exists", o->id);
+		if (ctx->endpoints[i] &&
+		    ctx->endpoints[i]->in_use &&
+		    strcmp(ctx->endpoints[i]->strings.id, o->id) == 0)
+			return fail(ctx, ELK_ERR_INVALID, "an endpoint with id '%s' already exists", o->id);
 	}
-	o->id = copy_string(ctx, st->id, sizeof(st->id), o->id, "server id", &ok);
+	o->id = copy_string(ctx, st->id, sizeof(st->id), o->id, "endpoint id", &ok);
 	if (mode_is(o->mode, MODE_SERIAL) &&
 	    (!o->path || !o->path[0]))
 	{
@@ -1993,7 +1993,7 @@ validate_options(elk_t* ctx, server_options_t* o, struct strings_t* st, device_t
 	{
 		net_tls_ctx_t	tls;
 
-		if (!server_check_tls(o, &tls))
+		if (!endpoint_check_tls(o, &tls))
 			return fail(ctx, ELK_ERR_LISTEN, "%s", tls.error);
 	}
 	return ELK_OK;
@@ -2006,11 +2006,11 @@ nonempty(const char* text)
 	return text && text[0] ? text : NULL;
 }
 
-/** @brief Internal server options as the public struct (strings borrowed from @p o). */
-static elk_server_options_t
-options_to_public(const server_options_t* o)
+/** @brief Internal endpoint options as the public struct (strings borrowed from @p o). */
+static elk_endpoint_options_t
+options_to_public(const endpoint_options_t* o)
 {
-	return (elk_server_options_t){
+	return (elk_endpoint_options_t){
 		.id                             = o->id,
 		.show_registers_ms              = o->show_registers_ms,
 		.mode                           = o->mode,
@@ -2048,29 +2048,29 @@ options_to_public(const server_options_t* o)
 
 /** @brief Common tail of both create functions; the failure message is left in the context. */
 static elk_result_t
-create_server(elk_t* ctx, server_options_t o, elk_server_t** out)
+create_endpoint(elk_t* ctx, endpoint_options_t o, elk_endpoint_t** out)
 {
-	elk_server_t*	s     = NULL;
+	elk_endpoint_t*	s     = NULL;
 	elk_result_t		error = ELK_OK;
 	elk_result_t		rc    = ELK_OK;
 
 	*out = NULL;
-	for (u32 i = 0; i < ELK_MAX_SERVERS && !s; i++)
+	for (u32 i = 0; i < ELK_MAX_ENDPOINTS && !s; i++)
 	{
-		if (!ctx->servers[i])
-			ctx->servers[i] = ARENA_PUSH_ARRAY_ALIGNED(ctx->arena, elk_server_t, 1, 16);
-		if (ctx->servers[i] && !ctx->servers[i]->in_use)
-			s = ctx->servers[i];
-		else if (!ctx->servers[i])
-			return fail(ctx, ELK_ERR_NOMEM, "out of memory while creating a server");
+		if (!ctx->endpoints[i])
+			ctx->endpoints[i] = ARENA_PUSH_ARRAY_ALIGNED(ctx->arena, elk_endpoint_t, 1, 16);
+		if (ctx->endpoints[i] && !ctx->endpoints[i]->in_use)
+			s = ctx->endpoints[i];
+		else if (!ctx->endpoints[i])
+			return fail(ctx, ELK_ERR_NOMEM, "out of memory while creating an endpoint");
 	}
 	if (!s)
-		return fail(ctx, ELK_ERR_INVALID, "too many servers (max %d per context)", ELK_MAX_SERVERS);
+		return fail(ctx, ELK_ERR_INVALID, "too many endpoints (max %d per context)", ELK_MAX_ENDPOINTS);
 
 	error = validate_options(ctx, &o, &s->strings, s->devices, &s->device_count);
 	if (error != ELK_OK)
 	{
-		/* A server that fails on TLS has always logged it; keep that for log readers. */
+		/* An endpoint that fails on TLS has always logged it; keep that for log readers. */
 		if (error == ELK_ERR_LISTEN)
 			LOG_WARN("cannot configure TLS: %s", ctx->error);
 		return error;
@@ -2082,7 +2082,7 @@ create_server(elk_t* ctx, server_options_t o, elk_server_t** out)
 
 	o.devices      = s->devices;
 	o.device_count = s->device_count;
-	rc = server_init(&s->server, &o);
+	rc = endpoint_init(&s->endpoint, &o);
 	switch (rc)
 	{
 	case ELK_OK: { } break;
@@ -2099,12 +2099,12 @@ create_server(elk_t* ctx, server_options_t o, elk_server_t** out)
 		return fail(ctx, rc, "cannot listen on %s:%u (address in use, invalid, or TLS setup failed)",
 			    o.bind_address ? o.bind_address : "", o.port);
 	} break;
-	default: { return fail(ctx, rc, "cannot start the %s server", elk_mode_name(o.mode)); } break;
+	default: { return fail(ctx, rc, "cannot start the %s endpoint", elk_mode_name(o.mode)); } break;
 	}
 	s->ctx        = ctx;
 	s->options    = o;
-	s->server.obs.lock = &ctx->lock;
-	s->server.obs.wait_hook = remote_hub_wait_hook(&ctx->remotes);
+	s->endpoint.obs.lock = &ctx->lock;
+	s->endpoint.obs.wait_hook = remote_hub_wait_hook(&ctx->remotes);
 	s->in_use     = true;
 	s->frame_fn   = NULL;
 	s->frame_user = NULL;
@@ -2116,7 +2116,7 @@ create_server(elk_t* ctx, server_options_t o, elk_server_t** out)
 
 /** @brief Public options to internal ones; false and a failure in ctx for an enum out of range. */
 static bool
-options_from_public(elk_t* ctx, const elk_server_options_t* in, server_options_t* o)
+options_from_public(elk_t* ctx, const elk_endpoint_options_t* in, endpoint_options_t* o)
 {
 	if (!in ||
 	    (unsigned)in->mode >= MODE_COUNT ||
@@ -2127,7 +2127,7 @@ options_from_public(elk_t* ctx, const elk_server_options_t* in, server_options_t
 		fail(ctx, ELK_ERR_INVALID, "invalid mode, parity, RS-485 mode or TLS version");
 		return false;
 	}
-	*o = (server_options_t){
+	*o = (endpoint_options_t){
 		.id                       = in->id,
 		.show_registers_ms        = in->show_registers_ms,
 		.mode                     = in->mode,
@@ -2167,23 +2167,23 @@ options_from_public(elk_t* ctx, const elk_server_options_t* in, server_options_t
 }
 
 elk_result_t
-elk_server_create(elk_t* ctx, const elk_server_options_t* in, elk_server_t** out)
+elk_endpoint_create(elk_t* ctx, const elk_endpoint_options_t* in, elk_endpoint_t** out)
 {
-	server_options_t o;
+	endpoint_options_t o;
 	LOCK(ctx);
 
 	*out = NULL;
 	if (!options_from_public(ctx, in, &o))
 		return ELK_ERR_INVALID;
-	return create_server(ctx, o, out);
+	return create_endpoint(ctx, o, out);
 }
 
 elk_result_t
-elk_server_check(elk_t* ctx, const elk_server_options_t* in)
+elk_endpoint_check(elk_t* ctx, const elk_endpoint_options_t* in)
 {
-	server_options_t	o;
+	endpoint_options_t	o;
 	struct strings_t	strings;
-	device_t*		devices[SERVER_MAX_DEVICES];
+	device_t*		devices[ENDPOINT_MAX_DEVICES];
 	u32			count;
 	LOCK(ctx);
 
@@ -2194,50 +2194,50 @@ elk_server_check(elk_t* ctx, const elk_server_options_t* in)
 
 #if WITH_CONFIG
 size_t
-elk_config_server_count(const elk_t* ctx)
+elk_config_endpoint_count(const elk_t* ctx)
 {
 	LOCK(ctx);
 	return ctx->has_config ? ctx->config.server_count : 0;
 }
 
 elk_result_t
-elk_server_create_from_config_at(elk_t* ctx, size_t index, elk_server_t** out)
+elk_endpoint_create_from_config_at(elk_t* ctx, size_t index, elk_endpoint_t** out)
 {
 	LOCK(ctx);
 	*out = NULL;
 	if (!ctx->has_config)
 		return fail(ctx, ELK_ERR_INVALID, "no config loaded; call elk_load_config first");
 	if (index >= ctx->config.server_count)
-		return fail(ctx, ELK_ERR_INVALID, "the config has %u server%s, no server %zu",
+		return fail(ctx, ELK_ERR_INVALID, "the config has %u endpoint%s, no endpoint %zu",
 			    ctx->config.server_count, ctx->config.server_count == 1 ? "" : "s", index);
-	return create_server(ctx, server_options_from_config(&ctx->config, (u32)index), out);
+	return create_endpoint(ctx, endpoint_options_from_config(&ctx->config, (u32)index), out);
 }
 
 elk_result_t
-elk_server_create_from_config(elk_t* ctx, elk_server_t** out)
+elk_endpoint_create_from_config(elk_t* ctx, elk_endpoint_t** out)
 {
 	LOCK(ctx);
-	return elk_server_create_from_config_at(ctx, 0, out);
+	return elk_endpoint_create_from_config_at(ctx, 0, out);
 }
 
 elk_result_t
-elk_config_server_options_at(elk_t* ctx, size_t index, elk_server_options_t* out)
+elk_config_endpoint_options_at(elk_t* ctx, size_t index, elk_endpoint_options_t* out)
 {
-	server_options_t	o;
+	endpoint_options_t	o;
 	LOCK(ctx);
 
 	if (!ctx->has_config)
 		return fail(ctx, ELK_ERR_INVALID, "no config loaded; call elk_load_config first");
 	if (index >= ctx->config.server_count)
-		return fail(ctx, ELK_ERR_INVALID, "the config has %u server%s, no server %zu",
+		return fail(ctx, ELK_ERR_INVALID, "the config has %u endpoint%s, no endpoint %zu",
 			    ctx->config.server_count, ctx->config.server_count == 1 ? "" : "s", index);
-	o = server_options_from_config(&ctx->config, (u32)index);
+	o = endpoint_options_from_config(&ctx->config, (u32)index);
 	*out = options_to_public(&o);
 	return ELK_OK;
 }
 
 bool
-elk_config_server_fault(elk_t* ctx, size_t index, elk_fault_kind_t kind, elk_fault_t* out)
+elk_config_endpoint_fault(elk_t* ctx, size_t index, elk_fault_kind_t kind, elk_fault_t* out)
 {
 	const fault_set_t*	set;
 	const fault_t*		fault;
@@ -2268,14 +2268,14 @@ elk_config_server_fault(elk_t* ctx, size_t index, elk_fault_kind_t kind, elk_fau
 }
 
 elk_result_t
-elk_config_server_options(elk_t* ctx, elk_server_options_t* out)
+elk_config_endpoint_options(elk_t* ctx, elk_endpoint_options_t* out)
 {
 	LOCK(ctx);
-	return elk_config_server_options_at(ctx, 0, out);
+	return elk_config_endpoint_options_at(ctx, 0, out);
 }
 #else
 size_t
-elk_config_server_count(const elk_t* ctx)
+elk_config_endpoint_count(const elk_t* ctx)
 {
 	LOCK(ctx);
 	(void)ctx;
@@ -2283,7 +2283,7 @@ elk_config_server_count(const elk_t* ctx)
 }
 
 elk_result_t
-elk_server_create_from_config_at(elk_t* ctx, size_t index, elk_server_t** out)
+elk_endpoint_create_from_config_at(elk_t* ctx, size_t index, elk_endpoint_t** out)
 {
 	LOCK(ctx);
 	(void)index;
@@ -2292,14 +2292,14 @@ elk_server_create_from_config_at(elk_t* ctx, size_t index, elk_server_t** out)
 }
 
 elk_result_t
-elk_server_create_from_config(elk_t* ctx, elk_server_t** out)
+elk_endpoint_create_from_config(elk_t* ctx, elk_endpoint_t** out)
 {
 	LOCK(ctx);
-	return elk_server_create_from_config_at(ctx, 0, out);
+	return elk_endpoint_create_from_config_at(ctx, 0, out);
 }
 
 elk_result_t
-elk_config_server_options_at(elk_t* ctx, size_t index, elk_server_options_t* out)
+elk_config_endpoint_options_at(elk_t* ctx, size_t index, elk_endpoint_options_t* out)
 {
 	LOCK(ctx);
 	(void)index;
@@ -2308,7 +2308,7 @@ elk_config_server_options_at(elk_t* ctx, size_t index, elk_server_options_t* out
 }
 
 bool
-elk_config_server_fault(elk_t* ctx, size_t index, elk_fault_kind_t kind, elk_fault_t* out)
+elk_config_endpoint_fault(elk_t* ctx, size_t index, elk_fault_kind_t kind, elk_fault_t* out)
 {
 	LOCK(ctx);
 	(void)index;
@@ -2318,28 +2318,28 @@ elk_config_server_fault(elk_t* ctx, size_t index, elk_fault_kind_t kind, elk_fau
 }
 
 elk_result_t
-elk_config_server_options(elk_t* ctx, elk_server_options_t* out)
+elk_config_endpoint_options(elk_t* ctx, elk_endpoint_options_t* out)
 {
 	LOCK(ctx);
-	return elk_config_server_options_at(ctx, 0, out);
+	return elk_config_endpoint_options_at(ctx, 0, out);
 }
 #endif
 
 int
-elk_server_step(elk_server_t* server, int max_wait_ms)
+elk_endpoint_step(elk_endpoint_t* endpoint, int max_wait_ms)
 {
-	LOCK(server ? server->ctx : NULL);
-	return server_step(&server->server, max_wait_ms);
+	LOCK(endpoint ? endpoint->ctx : NULL);
+	return endpoint_step(&endpoint->endpoint, max_wait_ms);
 }
 
 /**
- * @brief Runs the gather phase of a group step for `servers` and copies the wait table out.
+ * @brief Runs the gather phase of a group step for `endpoints` and copies the wait table out.
  *
  * Returns ELK_ERR_INVALID (nothing copied) if `cap` is too small. The timeout is 0 when a
  * gathered step already reports done/error (stop requested), so the host steps at once.
  */
 static elk_result_t
-poll_fds_of(elk_t* ctx, server_t* const* servers, u32 n, elk_poll_fd_t* out, size_t cap,
+poll_fds_of(elk_t* ctx, endpoint_t* const* endpoints, u32 n, elk_poll_fd_t* out, size_t cap,
 	    size_t* count, int* timeout_ms)
 {
 	net_poll_group_t*	group = &ctx->group;
@@ -2351,13 +2351,13 @@ poll_fds_of(elk_t* ctx, server_t* const* servers, u32 n, elk_poll_fd_t* out, siz
 	group->timeout_ms = -1;
 	for (u32 i = 0; i < n; i++)
 	{
-		server_t* s = servers[i];
+		endpoint_t* s = endpoints[i];
 
 		if (!s ||
 		    s->done)
 			continue;
 		s->obs.group = group;
-		if (server_step(s, -1) == ELK_STEP_CONTINUE)
+		if (endpoint_step(s, -1) == ELK_STEP_CONTINUE)
 			live++;
 		else
 			ready = true;
@@ -2391,26 +2391,26 @@ poll_fds_of(elk_t* ctx, server_t* const* servers, u32 n, elk_poll_fd_t* out, siz
 }
 
 elk_result_t
-elk_server_poll_fds(elk_server_t* server, elk_poll_fd_t* out, size_t cap, size_t* count,
+elk_endpoint_poll_fds(elk_endpoint_t* endpoint, elk_poll_fd_t* out, size_t cap, size_t* count,
 		       int* timeout_ms)
 {
-	server_t*	one;
-	LOCK(server ? server->ctx : NULL);
+	endpoint_t*	one;
+	LOCK(endpoint ? endpoint->ctx : NULL);
 
-	if (!server ||
-	    !server->in_use ||
+	if (!endpoint ||
+	    !endpoint->in_use ||
 	    !count ||
 	    !timeout_ms ||
 	    (!out && cap))
 		return ELK_ERR_INVALID;
-	one = &server->server;
-	return poll_fds_of(server->ctx, &one, 1, out, cap, count, timeout_ms);
+	one = &endpoint->endpoint;
+	return poll_fds_of(endpoint->ctx, &one, 1, out, cap, count, timeout_ms);
 }
 
 elk_result_t
 elk_poll_fds(elk_t* ctx, elk_poll_fd_t* out, size_t cap, size_t* count, int* timeout_ms)
 {
-	server_t*	servers[ELK_MAX_SERVERS] = { NULL };
+	endpoint_t*	endpoints[ELK_MAX_ENDPOINTS] = { NULL };
 	elk_result_t	rc;
 	LOCK(ctx);
 
@@ -2419,13 +2419,13 @@ elk_poll_fds(elk_t* ctx, elk_poll_fd_t* out, size_t cap, size_t* count, int* tim
 	    !timeout_ms ||
 	    (!out && cap))
 		return ELK_ERR_INVALID;
-	for (u32 i = 0; i < ELK_MAX_SERVERS; i++)
+	for (u32 i = 0; i < ELK_MAX_ENDPOINTS; i++)
 	{
-		if (ctx->servers[i] &&
-		    ctx->servers[i]->in_use)
-			servers[i] = &ctx->servers[i]->server;
+		if (ctx->endpoints[i] &&
+		    ctx->endpoints[i]->in_use)
+			endpoints[i] = &ctx->endpoints[i]->endpoint;
 	}
-	rc = poll_fds_of(ctx, servers, ELK_MAX_SERVERS, out, cap, count, timeout_ms);
+	rc = poll_fds_of(ctx, endpoints, ELK_MAX_ENDPOINTS, out, cap, count, timeout_ms);
 	if (rc == ELK_OK &&
 	    ctx->view.interval_ms)
 	{
@@ -2438,39 +2438,39 @@ elk_poll_fds(elk_t* ctx, elk_poll_fd_t* out, size_t cap, size_t* count, int* tim
 }
 
 void
-elk_server_stop(elk_server_t* server)
+elk_endpoint_stop(elk_endpoint_t* endpoint)
 {
-	server_stop(&server->server);
+	endpoint_stop(&endpoint->endpoint);
 }
 
 void
 elk_stop(elk_t* ctx)
 {
-	for (u32 i = 0; i < ELK_MAX_SERVERS; i++)
+	for (u32 i = 0; i < ELK_MAX_ENDPOINTS; i++)
 	{
-		if (ctx->servers[i] &&
-		    ctx->servers[i]->in_use)
-			server_stop(&ctx->servers[i]->server);
+		if (ctx->endpoints[i] &&
+		    ctx->endpoints[i]->in_use)
+			endpoint_stop(&ctx->endpoints[i]->endpoint);
 	}
 }
 
-static elk_server_t* volatile* g_stop_slot;
+static elk_endpoint_t* volatile* g_stop_slot;
 static elk_t* volatile* g_stop_ctx_slot;
 
 static inline void
 stop_from_signal(void)
 {
-	elk_server_t*	server = g_stop_slot ? *g_stop_slot : NULL;
+	elk_endpoint_t*	endpoint = g_stop_slot ? *g_stop_slot : NULL;
 	elk_t*		ctx    = g_stop_ctx_slot ? *g_stop_ctx_slot : NULL;
 
-	if (server)
-		elk_server_stop(server);
+	if (endpoint)
+		elk_endpoint_stop(endpoint);
 	if (ctx)
 		elk_stop(ctx);
 }
 
 void
-elk_stop_on_signals(elk_server_t* volatile* slot)
+elk_stop_on_signals(elk_endpoint_t* volatile* slot)
 {
 	g_stop_slot = slot;
 	os_console_on_stop(stop_from_signal);
@@ -2486,15 +2486,15 @@ elk_stop_context_on_signals(elk_t* volatile* slot)
 int
 elk_step(elk_t* ctx, int max_wait_ms)
 {
-	server_t*	servers[ELK_MAX_SERVERS] = { NULL };
+	endpoint_t*	endpoints[ELK_MAX_ENDPOINTS] = { NULL };
 	int		rc;
 	LOCK(ctx);
 
-	for (u32 i = 0; i < ELK_MAX_SERVERS; i++)
+	for (u32 i = 0; i < ELK_MAX_ENDPOINTS; i++)
 	{
-		if (ctx->servers[i] &&
-		    ctx->servers[i]->in_use)
-			servers[i] = &ctx->servers[i]->server;
+		if (ctx->endpoints[i] &&
+		    ctx->endpoints[i]->in_use)
+			endpoints[i] = &ctx->endpoints[i]->endpoint;
 	}
 	if (ctx->view.interval_ms)
 	{
@@ -2504,7 +2504,7 @@ elk_step(elk_t* ctx, int max_wait_ms)
 		    (u32)max_wait_ms > due)
 			max_wait_ms = due > 60000 ? 60000 : (int)due;
 	}
-	rc = server_group_step(servers, ELK_MAX_SERVERS, &ctx->group, max_wait_ms);
+	rc = endpoint_group_step(endpoints, ELK_MAX_ENDPOINTS, &ctx->group, max_wait_ms);
 	view_update(&ctx->view, ctx->devices, ctx->device_count, os_now_ms());
 	return rc;
 }
@@ -2518,69 +2518,69 @@ elk_run(elk_t* ctx)
 	while ((rc = elk_step(ctx, -1)) == ELK_STEP_CONTINUE)
 		;
 	LOCK(ctx);
-	for (u32 i = 0; i < ELK_MAX_SERVERS; i++)
+	for (u32 i = 0; i < ELK_MAX_ENDPOINTS; i++)
 	{
-		if (ctx->servers[i] &&
-		    ctx->servers[i]->in_use)
-			server_close(&ctx->servers[i]->server);
+		if (ctx->endpoints[i] &&
+		    ctx->endpoints[i]->in_use)
+			endpoint_close(&ctx->endpoints[i]->endpoint);
 	}
 	view_close(&ctx->view);
 	return rc == ELK_STEP_ERROR ? 1 : 0;
 }
 
 int
-elk_server_run(elk_server_t* server)
+elk_endpoint_run(elk_endpoint_t* endpoint)
 {
 	int rc;
 
-	while ((rc = elk_server_step(server, -1)) == ELK_STEP_CONTINUE)
+	while ((rc = elk_endpoint_step(endpoint, -1)) == ELK_STEP_CONTINUE)
 		;
 	{
-		LOCK(server->ctx);
-		server_close(&server->server);
+		LOCK(endpoint->ctx);
+		endpoint_close(&endpoint->endpoint);
 	}
 	return rc == ELK_STEP_ERROR ? 1 : 0;
 }
 
 void
-elk_server_close(elk_server_t* server)
+elk_endpoint_close(elk_endpoint_t* endpoint)
 {
-	LOCK(server ? server->ctx : NULL);
-	if (!server || !server->in_use)
+	LOCK(endpoint ? endpoint->ctx : NULL);
+	if (!endpoint || !endpoint->in_use)
 		return;
-	server_close(&server->server);
-	server->in_use = false;
+	endpoint_close(&endpoint->endpoint);
+	endpoint->in_use = false;
 }
 
 /** @brief Adapts the net-layer frame hook to the public one. */
 static u32
 frame_trampoline(void* user, net_frame_dir_t dir, const char* peer, u8* data, u32 len, u32 capacity)
 {
-	elk_server_t*	server = user;
+	elk_endpoint_t*	endpoint = user;
 	elk_frame_t		frame  = {
 		.direction = dir == NET_FRAME_SENT ? ELK_FRAME_SENT : ELK_FRAME_RECEIVED,
-		.mode      = server->server.mode,
+		.mode      = endpoint->endpoint.mode,
 		.peer      = peer ? peer : "",
 		.data      = data,
 		.len       = len,
 		.capacity  = capacity,
 	};
-	size_t			out    = server->frame_fn(server->frame_user, server, &frame);
+	size_t			out    = endpoint->frame_fn(endpoint->frame_user, endpoint, &frame);
 
 	return out > capacity ? capacity + 1 : (u32)out;
 }
 
 elk_result_t
-elk_server_set_frame_hook(elk_server_t* server, elk_frame_fn fn, void* user)
+elk_endpoint_set_frame_hook(elk_endpoint_t* endpoint, elk_frame_fn fn, void* user)
 {
-	LOCK(server ? server->ctx : NULL);
-	if (!server ||
-	    !server->in_use)
-		return fail(server ? server->ctx : NULL, ELK_ERR_INVALID, "a running server is required");
-	server->frame_fn          = fn;
-	server->frame_user        = user;
-	server->server.obs.frame_fn   = fn ? frame_trampoline : NULL;
-	server->server.obs.frame_user = server;
+	LOCK(endpoint ? endpoint->ctx : NULL);
+	if (!endpoint ||
+	    !endpoint->in_use)
+		return fail(endpoint ? endpoint->ctx : NULL, ELK_ERR_INVALID, "a running endpoint is required");
+	endpoint->frame_fn          = fn;
+	endpoint->frame_user        = user;
+	endpoint->endpoint.obs.frame_fn   = fn ? frame_trampoline : NULL;
+	endpoint->endpoint.obs.frame_user = endpoint;
 	return ELK_OK;
 }
 
@@ -2588,61 +2588,61 @@ elk_server_set_frame_hook(elk_server_t* server, elk_frame_fn fn, void* user)
 static void
 conn_trampoline(void* user, u64 id, const char* peer, net_close_reason_t reason)
 {
-	elk_server_t*	server = user;
+	elk_endpoint_t*	endpoint = user;
 	elk_connection_t	event  = {
 		.connected = reason == NET_CLOSE_NONE,
 		.id        = id,
-		.mode      = server->server.mode,
+		.mode      = endpoint->endpoint.mode,
 		.peer      = peer,
 		.reason    = (elk_close_reason_t)reason,
 	};
 
-	server->conn_fn(server->conn_user, server, &event);
+	endpoint->conn_fn(endpoint->conn_user, endpoint, &event);
 }
 
 elk_result_t
-elk_server_set_connection_hook(elk_server_t* server, elk_connection_fn fn, void* user)
+elk_endpoint_set_connection_hook(elk_endpoint_t* endpoint, elk_connection_fn fn, void* user)
 {
-	LOCK(server ? server->ctx : NULL);
-	if (!server ||
-	    !server->in_use)
-		return fail(server ? server->ctx : NULL, ELK_ERR_INVALID, "a running server is required");
-	server->conn_fn              = fn;
-	server->conn_user            = user;
-	server->server.obs.conn_fn   = fn ? conn_trampoline : NULL;
-	server->server.obs.conn_user = server;
+	LOCK(endpoint ? endpoint->ctx : NULL);
+	if (!endpoint ||
+	    !endpoint->in_use)
+		return fail(endpoint ? endpoint->ctx : NULL, ELK_ERR_INVALID, "a running endpoint is required");
+	endpoint->conn_fn              = fn;
+	endpoint->conn_user            = user;
+	endpoint->endpoint.obs.conn_fn   = fn ? conn_trampoline : NULL;
+	endpoint->endpoint.obs.conn_user = endpoint;
 	return ELK_OK;
 }
 
 const char*
-elk_server_pty_name(const elk_server_t* server)
+elk_endpoint_pty_name(const elk_endpoint_t* endpoint)
 {
-	LOCK(server ? server->ctx : NULL);
-	return server_pty_name(&server->server);
+	LOCK(endpoint ? endpoint->ctx : NULL);
+	return endpoint_pty_name(&endpoint->endpoint);
 }
 
-elk_server_t*
-elk_server_at(elk_t* ctx, size_t index)
+elk_endpoint_t*
+elk_endpoint_at(elk_t* ctx, size_t index)
 {
 	LOCK(ctx);
-	for (u32 i = 0; ctx && i < ELK_MAX_SERVERS; i++)
+	for (u32 i = 0; ctx && i < ELK_MAX_ENDPOINTS; i++)
 	{
-		if (ctx->servers[i] &&
-		    ctx->servers[i]->in_use &&
+		if (ctx->endpoints[i] &&
+		    ctx->endpoints[i]->in_use &&
 		    index-- == 0)
-			return ctx->servers[i];
+			return ctx->endpoints[i];
 	}
 	return NULL;
 }
 
 elk_result_t
-elk_server_options(const elk_server_t* server, elk_server_options_t* out)
+elk_endpoint_options(const elk_endpoint_t* endpoint, elk_endpoint_options_t* out)
 {
-	if (!server ||
+	if (!endpoint ||
 	    !out)
 		return ELK_ERR_INVALID;
-	LOCK(server->ctx);
-	*out = options_to_public(&server->options);
+	LOCK(endpoint->ctx);
+	*out = options_to_public(&endpoint->options);
 	return ELK_OK;
 }
 
@@ -2681,15 +2681,15 @@ elk_set_log_format(elk_log_format_t format)
 }
 
 size_t
-elk_server_metrics(const elk_server_t* server, char* out, size_t size)
+elk_endpoint_metrics(const elk_endpoint_t* endpoint, char* out, size_t size)
 {
-	LOCK(server ? server->ctx : NULL);
-	if (!server ||
-	    !server->in_use ||
+	LOCK(endpoint ? endpoint->ctx : NULL);
+	if (!endpoint ||
+	    !endpoint->in_use ||
 	    !out ||
 	    size == 0)
 		return 0;
-	return net_obs_render_metrics(&server->server.obs, out, size > UINT32_MAX ? UINT32_MAX : (u32)size);
+	return net_obs_render_metrics(&endpoint->endpoint.obs, out, size > UINT32_MAX ? UINT32_MAX : (u32)size);
 }
 
 /** @brief The host's callback and user pointer of one user-defined function code. */

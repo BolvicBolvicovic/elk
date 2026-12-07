@@ -1,5 +1,5 @@
 """@file
-@brief Python API of elk: devices, servers and helpers over libelk.so.
+@brief Python API of elk: devices, endpoints and helpers over libelk.so.
 
 The package wraps the C library with `ctypes` (no compiled
 extension, standard library only, Python 3.9 or newer). Everything below is importable from
@@ -11,7 +11,7 @@ extension, standard library only, Python 3.9 or newer). Everything below is impo
 Spaces (`"coil"`, `"discrete"`, `"input"`, `"holding"`), value types (`"u16"`, `"s16"`, `"u32"`,
 `"s32"`, `"f32"`/`"float32"`, `"bool"`, `"u64"`, `"s64"`, `"f64"`/`"float64"`, `"string"`), word
 orders (`"high-first"`, `"low-first"`), byte orders (`"big"`, `"little"`), ramp modes (`"wrap"`,
-`"bounce"`, `"hold"`), server modes (`"tcp"`, `"rtu-tcp"`, `"ascii-udp"`, ...) and the other
+`"bounce"`, `"hold"`), endpoint modes (`"tcp"`, `"rtu-tcp"`, `"ascii-udp"`, ...) and the other
 enumerations are accepted as strings (case-insensitive, `-` or `_`), as the enum members, or as
 plain ints. Anything else raises ElkError listing the valid names.
 
@@ -31,10 +31,10 @@ range, a closed context) raise it too, before the C library is called.
 
 ## Threading
 
-The C library is thread-safe per context; every Context, Device and Server method also takes one
+The C library is thread-safe per context; every Context, Device and Endpoint method also takes one
 re-entrant Python lock per context, which guards the package's own state (closed handles, hook
-registries, the background thread): once a server runs with Server.start(), any thread may read and
-write device values. Server.stop() takes no lock. Logging is process-wide (set_log_sink()).
+registries, the background thread): once an endpoint runs with Endpoint.start(), any thread may read and
+write device values. Endpoint.stop() takes no lock. Logging is process-wide (set_log_sink()).
 
 ## C equivalents
 
@@ -44,15 +44,15 @@ Device.add_point `elk_device_add_point`, Device.read/write `elk_device_read/writ
 registers), Device.get_value/set_value `elk_device_get_value/set_value` (decoded),
 Device.get_string/set_string `elk_device_get_string/set_string`, Device.set_access_hook
 `elk_device_set_access_hook`, Device.set_written_hook `elk_device_set_written_hook`, Device.add_function_code `elk_device_add_function_code`, Device.set_fault/clear_fault `elk_device_set_fault`/`elk_device_clear_fault`, Device.set_custom_fault/clear_custom_fault/custom_faults `elk_device_set_custom_fault`/`elk_device_clear_custom_fault`/`elk_device_custom_fault_at`, Device.info `elk_device_info`, Device.points `elk_device_point_at`, Device.actions `elk_device_action_at`, Device.set_action_param/get_action_param `elk_device_set_action_param`/`elk_device_get_action_param`, Context.serve
-`elk_server_create`, Context.serve_config `elk_server_create_from_config`, Context.config_server_faults `elk_config_server_fault`, Server.step/run/stop/close
-`elk_server_step/run/stop/close`, Server.metrics `elk_server_metrics`, Server.set_frame_hook `elk_server_set_frame_hook`, Server.set_connection_hook `elk_server_set_connection_hook`, Server.set_fault/clear_fault `elk_server_set_fault`/`elk_server_clear_fault`, probe `elk_probe`,
+`elk_endpoint_create`, Context.serve_config `elk_endpoint_create_from_config`, Context.config_endpoint_faults `elk_config_endpoint_fault`, Endpoint.step/run/stop/close
+`elk_endpoint_step/run/stop/close`, Endpoint.metrics `elk_endpoint_metrics`, Endpoint.set_frame_hook `elk_endpoint_set_frame_hook`, Endpoint.set_connection_hook `elk_endpoint_set_connection_hook`, Endpoint.set_fault/clear_fault `elk_endpoint_set_fault`/`elk_endpoint_clear_fault`, probe `elk_probe`,
 Client `elk_client_*` (a Modbus master, independent of every Context), decode_frame `elk_decode_frame`, rtu_timing `elk_rtu_timing` and the set_log_* functions `elk_set_log_level/format/sink`.
 
 ## Limits
 
 Linux only (on Windows it works inside WSL2). The limits of the C API apply: 16 devices and 8
-servers per context, a server serves the devices that exist when it is created, and machines
-and faults can only be defined in config files. A TLS server needs a library built with TLS. The
+endpoints per context, an endpoint serves the devices that exist when it is created, and machines
+and faults can only be defined in config files. A TLS endpoint needs a library built with TLS. The
 package installs no signal handlers. The wheel
 contains a native library, so build and install it on the machine that runs the tests.
 """
@@ -206,17 +206,17 @@ class ClockField(enum.IntEnum):
 
 
 class Mode(enum.IntEnum):
-    """@brief The transport of a server, a client or a remote. The names are the config's mode names (`"rtu-tcp"` is `RTU_TCP`).
+    """@brief The transport of an endpoint, a client or a remote. The names are the config's mode names (`"rtu-tcp"` is `RTU_TCP`).
     """
     ## Modbus TCP (MBAP), optionally TLS.
     TCP = 0
-    ## RTU on a new PTY; see Server.pty_name.
+    ## RTU on a new PTY; see Endpoint.pty_name.
     RTU_PTY = 1
     ## RTU on the serial device `path`.
     RTU_DEVICE = 2
     ## RTU frames over TCP.
     RTU_TCP = 3
-    ## ASCII on a new PTY; see Server.pty_name.
+    ## ASCII on a new PTY; see Endpoint.pty_name.
     ASCII_PTY = 4
     ## ASCII on the serial device `path`.
     ASCII_DEVICE = 5
@@ -264,12 +264,12 @@ class Rs485(enum.IntEnum):
 
 @dataclass
 class Rs485Options:
-    """@brief RS-485 direction control of a serial line (`rs485=` of ServerOptions, Client, AsyncClient and Context.add_remote).
+    """@brief RS-485 direction control of a serial line (`rs485=` of EndpointOptions, Client, AsyncClient and Context.add_remote).
     @param mode An Rs485 or its name (`"off"`, `"kernel"`, `"rts"`); only serial modes accept anything but off.
     @param rts_active_low With the kernel and rts modes: False asserts RTS while sending (the usual wiring), True while receiving; Windows supports only False in the kernel mode.
     @param rts_delay_before_us 0 to 100000, RTS to the first bit. The kernel mode rounds it up to whole milliseconds (Windows supports only 0); the rts mode is exact.
     @param rts_delay_after_us 0 to 100000, last bit to RTS release; like the delay before.
-    @param set_rts With the rts mode only: `set_rts(transmit)` is called instead of driving the RTS line, with True to enable the transmitter and False to receive (`rts_active_low` is not applied to it). It runs inside the server or client step with the context lock held: it must return quickly and must not call into the same Context. An exception it raises is printed with its traceback. It is not reported back by `Server.options`.
+    @param set_rts With the rts mode only: `set_rts(transmit)` is called instead of driving the RTS line, with True to enable the transmitter and False to receive (`rts_active_low` is not applied to it). It runs inside the endpoint or client step with the context lock held: it must return quickly and must not call into the same Context. An exception it raises is printed with its traceback. It is not reported back by `Endpoint.options`.
     """
     mode: Union[str, int, Rs485] = Rs485.OFF
     rts_active_low: bool = False
@@ -307,7 +307,7 @@ class Rs485Options:
 
 
 class TlsVersion(enum.IntEnum):
-    """@brief Minimum TLS version of a TLS server.
+    """@brief Minimum TLS version of a TLS endpoint.
     """
     ## TLS 1.2 (`"1.2"`).
     V1_2 = 0
@@ -355,7 +355,7 @@ class FaultTargetKind(enum.IntEnum):
 
 
 class Status(enum.IntEnum):
-    """@brief Why a call of the C library failed; see ElkError.status. Every part of the library (servers,
+    """@brief Why a call of the C library failed; see ElkError.status. Every part of the library (endpoints,
     clients, probes, the frame decoder) reports one of these codes; result_name() gives the C constant's name.
     """
     ## No error.
@@ -520,13 +520,13 @@ class FrameDirection(enum.IntEnum):
 
 @dataclass
 class Frame:
-    """@brief A transport frame handed to a Server frame hook.
+    """@brief A transport frame handed to an Endpoint frame hook.
 
     `data` is the frame as it travels on the wire: the MBAP ADU (7-byte header plus PDU) for the
     TCP and UDP modes, the RTU frame (unit id, PDU, CRC) for the RTU modes, the ASCII frame from the
     colon through CR LF for the ASCII modes.
     @param direction RECEIVED or SENT.
-    @param mode The Mode of the server.
+    @param mode The Mode of the endpoint.
     @param peer The client as in the request log line (`"ip:port"`), `""` on a serial byte stream.
     @param data The frame bytes.
     @param capacity The most bytes a replacement may have: 260 (MBAP), 256 (RTU) or 513 (ASCII).
@@ -545,24 +545,24 @@ class CloseReason(enum.IntEnum):
     NONE = 0
     ## The client closed it (end of stream or hang-up).
     PEER = 1
-    ## No traffic for the server's idle timeout.
+    ## No traffic for the endpoint's idle timeout.
     IDLE_TIMEOUT = 2
     ## A disconnect fault fired.
     DISCONNECT_FAULT = 3
     ## TLS setup failed, or the handshake failed or timed out.
     TLS = 4
-    ## The server was closed while the client was connected.
-    SERVER_STOP = 5
+    ## The endpoint was closed while the client was connected.
+    ENDPOINT_STOP = 5
     ## Socket error, or a protocol violation (bad MBAP header, full receive buffer).
     ERROR = 6
 
 
 @dataclass
 class Connection:
-    """@brief A client connection opening or closing, handed to a Server connection hook.
+    """@brief A client connection opening or closing, handed to an Endpoint connection hook.
     @param connected True when the connection opened, False when it closed.
-    @param id Per-server connection id, the same in the open and the close event.
-    @param mode The Mode of the server.
+    @param id Per-endpoint connection id, the same in the open and the close event.
+    @param mode The Mode of the endpoint.
     @param peer The client as in the log lines (`"ip:port"`).
     @param reason Why it closed (CloseReason); NONE for an open event.
     """
@@ -873,10 +873,10 @@ class RemoteInfo:
 
 
 @dataclass
-class ServerOptions:
-    """@brief Server settings, with the defaults of a config file: TCP on `127.0.0.1:1502`.
+class EndpointOptions:
+    """@brief Endpoint settings, with the defaults of a config file: TCP on `127.0.0.1:1502`.
 
-    The fields are those of `elk_server_options_t` in snake_case. Fields a mode does not use are
+    The fields are those of `elk_endpoint_options_t` in snake_case. Fields a mode does not use are
     ignored. Strings are encoded for the duration of the C call and copied by the library. A field
     holding an enum accepts the member, its name or its int. See the configuration reference for the
     meaning of each in a config file.
@@ -908,8 +908,8 @@ class ServerOptions:
     @param http_control Serve the runtime control API under `/api/` (needs the endpoint; no authentication, keep it on loopback).
     @param http_ui Serve the web UI on `/` (needs the endpoint; implies `http_control`).
     @param http_allowed_hosts Extra Host names `/api/` and the UI accept (loopback and the bind address always pass): a comma-separated string or a list of at most 8 names.
-    @param id Names the server (at most 31 bytes, unique in the context); it serves the devices that list it with `Device.add_server`, a server without one the devices that list none.
-    @param show_registers_ms Show the point values of the context every this many milliseconds (10 to 60000; 0 is off): a live table when stdout is a terminal, text lines otherwise. Written by `elk_step()`, so it needs a stepping `Server`.
+    @param id Names the endpoint (at most 31 bytes, unique in the context); it serves the devices that list it with `Device.add_endpoint`, an endpoint without one the devices that list none.
+    @param show_registers_ms Show the point values of the context every this many milliseconds (10 to 60000; 0 is off): a live table when stdout is a terminal, text lines otherwise. Written by `elk_step()`, so it needs a stepping `Endpoint`.
     @param char_timing RTU byte streams: date every character so t1.5 and t3.5 are measured between characters, and send replies at the line rate when the handle is not a real serial port; needs `baud` (a device may take it from the tty); supersedes `strict_t15`.
     @param rs485 `*_DEVICE` modes only: RS-485 direction control, an Rs485Options; other modes reject anything but mode off.
     """
@@ -948,7 +948,7 @@ class ServerOptions:
 
     def _to_c(self):
         """Returns (struct, keepalive). The struct points into the bytes objects in keepalive."""
-        c = _lib.ServerOptionsC()
+        c = _lib.EndpointOptionsC()
         keep = []
         for f in dataclasses.fields(self):
             value = getattr(self, f.name)
@@ -991,7 +991,7 @@ class ServerOptions:
         return c, keep
 
     @classmethod
-    def _from_c(cls, c) -> "ServerOptions":
+    def _from_c(cls, c) -> "EndpointOptions":
         kwargs = {}
         for f in dataclasses.fields(cls):
             value = getattr(c, f.name)
@@ -1010,7 +1010,7 @@ class ServerOptions:
 
 
 class RtuTiming(NamedTuple):
-    """@brief The RTU timing a server would use; see rtu_timing().
+    """@brief The RTU timing an endpoint would use; see rtu_timing().
     @param t35_us The Modbus t3.5 in microseconds; 0 when the baud rate is 0.
     @param gap_ms The inter-frame gap in milliseconds.
     """
@@ -1034,7 +1034,7 @@ def _locked(method):
 
 
 def _fault_struct(percent, delay_ms, code, mode, schedule):
-    """Builds the FaultC of Device.set_fault and Server.set_fault; raises ElkError for a bad option."""
+    """Builds the FaultC of Device.set_fault and Endpoint.set_fault; raises ElkError for a bad option."""
     c = _lib.FaultC()
     steps = list(schedule) if schedule is not None else []
     if len(steps) > 8:
@@ -1324,7 +1324,7 @@ class Device:
         @param code `exception` only: the Modbus exception code 1-8, 10 or 11, required.
         @param mode `corrupt` only: a CorruptMode or `"pdu"` (default), `"register"` or `"checksum"`.
         @param schedule A list of steps, each `(after_ms, count)` or `{"after_ms": ..., "count": ...}` (at most 8): the fault fires for `count` consecutive requests per step instead of by percent.
-        @throws ElkError If an option is missing, out of range, belongs to another kind, or a running server serving the device cannot honour the fault (`disconnect` needs a TCP-like transport, `checksum` corruption a transport with a checksum).
+        @throws ElkError If an option is missing, out of range, belongs to another kind, or a running endpoint serving the device cannot honour the fault (`disconnect` needs a TCP-like transport, `checksum` corruption a transport with a checksum).
         """
         k = int(_coerce(FaultKind, kind, "fault kind"))
         c = _fault_struct(percent, delay_ms, code, mode, schedule)
@@ -1350,7 +1350,7 @@ class Device:
         A custom fault is a named trigger, request filters, a target and a handler. The handler runs
         before every matching request is processed, whether the trigger fired or not, so it can change
         values the request then reads and undo it when the fault stops firing. It runs on the thread that
-        steps the server with the context lock held, so it must not block, and it may call the methods of
+        steps the endpoint with the context lock held, so it must not block, and it may call the methods of
         this device (they take the host path: no hook or point action runs). The request is served
         normally afterwards. Calling set_custom_fault() or clear_custom_fault() from a handler raises
         ElkError. At most 4 per device; exactly one trigger: `percent` (default 100), `schedule` or `every`.
@@ -1487,18 +1487,18 @@ class Device:
         return out
 
     @_locked
-    def add_server(self, server_id: str) -> None:
-        """@brief Assigns this device to the server created with `ServerOptions(id=server_id)`.
+    def add_endpoint(self, server_id: str) -> None:
+        """@brief Assigns this device to the endpoint created with `EndpointOptions(id=server_id)`.
 
-        Call it again to serve the device from several servers. Once a device lists a server, the
-        servers without an id no longer serve it. Only servers created afterwards are affected.
-        @param server_id The server id, 1 to 31 bytes; at most 8 servers per device.
-        @throws ElkError If the id is empty or too long, the device has too many servers, or its
-            unit id is already used by a device of that server.
+        Call it again to serve the device from several endpoints. Once a device lists an endpoint, the
+        endpoints without an id no longer serve it. Only endpoints created afterwards are affected.
+        @param server_id The server id, 1 to 31 bytes; at most 8 endpoints per device.
+        @throws ElkError If the id is empty or too long, the device has too many endpoints, or its
+            unit id is already used by a device of that endpoint.
         """
-        code = lib.elk_device_add_server(self._live(), _text(server_id))
+        code = lib.elk_device_add_endpoint(self._live(), _text(server_id))
         if code:
-            raise _fail(self._ctx._h, code, "cannot assign the server")
+            raise _fail(self._ctx._h, code, "cannot assign the endpoint")
 
     @_locked
     def set_access_hook(self, hook: Optional[Callable[[Access], Optional[int]]]) -> None:
@@ -1512,7 +1512,7 @@ class Device:
 
         Return None (or 0) to let the request go on, or a Modbus exception code (1-255) to answer it
         instead. A vetoed write changes nothing; a CANopen veto is answered as the extended failure
-        `CE 0x08000020` whatever code the hook returns. The hook runs on the thread that steps the server
+        `CE 0x08000020` whatever code the hook returns. The hook runs on the thread that steps the endpoint
         with the context lock held. The lock is reentrant, so the hook may call the methods of this
         device, for example set_value() to refresh a value just before a read. An exception raised by the
         hook is printed with its traceback and answered with exception 04.
@@ -1572,7 +1572,7 @@ class Device:
         calls such as set_value() and write(). Built-in faults only alter the response, so it also runs when
         the response is then dropped or corrupted.
 
-        The hook runs on the thread that steps the server with the context lock held. The lock is
+        The hook runs on the thread that steps the endpoint with the context lock held. The lock is
         reentrant, so the hook may call the methods of this device, for example set_value() to update a
         status register. An exception raised by the hook is printed with its traceback and otherwise
         ignored: the write stays applied and the response is unchanged.
@@ -1617,10 +1617,10 @@ class Device:
         other. `request` is the bytes after the function code. The callback returns bytes (at most 252)
         to answer with that reply data, an int (1-255) to answer that Modbus exception, or None to send no
         response. Anything else, a reply that is too long, or an exception raised by the callback is
-        answered with exception 04 (an exception is also printed with its traceback). With the server's
+        answered with exception 04 (an exception is also printed with its traceback). With the endpoint's
         `broadcast-execute` the callback runs for a broadcast and its reply is dropped.
 
-        It runs on the thread that steps the server with the context lock held. The lock is reentrant,
+        It runs on the thread that steps the endpoint with the context lock held. The lock is reentrant,
         so the callback may call the methods of this device, for example get_value() to build a reply from
         live values. A code cannot be removed or redefined; it counts toward the limit of 8 per device and
         appears in info() with an empty name.
@@ -1949,7 +1949,7 @@ class Device:
         return out.value
 
 
-class Server:
+class Endpoint:
     """@brief A transport serving the devices of a Context.
 
     Create it with Context.serve() or Context.serve_config(). It does nothing until you call
@@ -1966,7 +1966,7 @@ class Server:
         self._h = handle
         self._thread: Optional[threading.Thread] = None
         self._stopping = False
-        self._serving = False  # a serve() coroutine drives this server
+        self._serving = False  # a serve() coroutine drives this endpoint
         self._waiter: Optional["_Waiter"] = None
         self._frame_ref = None  # the C callback object, alive while the frame hook is installed
         self._rs485 = None  # the Rs485Options of serve(): owns the RTS callback
@@ -1975,16 +1975,16 @@ class Server:
 
     def _live(self):
         if not self._h:
-            raise ElkError("server is closed")
+            raise ElkError("endpoint is closed")
         return self._h
 
     @_locked
     def step(self, max_wait_ms: int = 0) -> int:
         """@brief Runs one poll iteration: accepts, reads, answers and writes whatever is ready.
-        @param max_wait_ms Longest time to block: 0 does not block, -1 waits until the server's next deadline (at most 1 s).
+        @param max_wait_ms Longest time to block: 0 does not block, -1 waits until the endpoint's next deadline (at most 1 s).
         @return 0 to continue, 1 when done (stopped, or the byte-stream peer went away), 2 on a poll error.
         """
-        return lib.elk_server_step(self._live(), int(max_wait_ms))
+        return lib.elk_endpoint_step(self._live(), int(max_wait_ms))
 
     def _loop(self):
         ctx = self._ctx
@@ -1992,7 +1992,7 @@ class Server:
             with ctx._lock:
                 if not self._h:
                     return 0
-                result = lib.elk_server_step(self._h, self.STEP_MS)
+                result = lib.elk_endpoint_step(self._h, self.STEP_MS)
             self.last_step_result = result
             if result != 0:
                 return 1 if result == 2 else 0
@@ -2001,37 +2001,37 @@ class Server:
         return 0
 
     async def serve(self, poll_interval: float = 0.005) -> int:
-        """@brief Serves this server inside the running asyncio event loop, without a background thread.
+        """@brief Serves this endpoint inside the running asyncio event loop, without a background thread.
 
-        Returns when the server stops: stop() (also from a hook or another thread), a finished byte
+        Returns when the endpoint stops: stop() (also from a hook or another thread), a finished byte
         stream (`rtu-fd`, PTY peer gone) or a poll error. Between steps the coroutine waits on the sockets of
-        the server with the loop's own `add_reader()`/`add_writer()` (the C library tells it which with
-        `elk_server_poll_fds()`), so it costs nothing while idle and answers as soon as a request
+        the endpoint with the loop's own `add_reader()`/`add_writer()` (the C library tells it which with
+        `elk_endpoint_poll_fds()`), so it costs nothing while idle and answers as soon as a request
         arrives. Every step runs with a wait of 0 on the loop's thread, with the context lock held, so hooks
         and callbacks run on the loop's thread and a slow one delays the loop. An exception raised by a
         hook is handled as in the threaded mode: printed with its traceback and answered as the hook
         documents.
 
-        Cancelling the task (or leaving `async with server.running()`) stops the server and runs a final
+        Cancelling the task (or leaving `async with endpoint.running()`) stops the endpoint and runs a final
         step, then raises CancelledError; it does not close the transport, so call close() to free the
         port. When the loop cannot watch descriptors (the Windows ProactorEventLoop, a serial fd that
         epoll rejects) it steps every `poll_interval` seconds instead, at most.
 
         ```python
-        server = ctx.serve(port=1502)
-        task = asyncio.create_task(server.serve())
+        endpoint = ctx.serve(port=1502)
+        task = asyncio.create_task(endpoint.serve())
         ...
-        server.stop()
+        endpoint.stop()
         await task
         ```
         @param poll_interval Longest sleep between steps in the fallback that cannot watch descriptors, in seconds.
         @return 0 after a clean stop, 1 on a poll error.
-        @throws ElkError If the server is closed, already started on a thread or already served.
+        @throws ElkError If the endpoint is closed, already started on a thread or already served.
         """
         with self._ctx._lock:
             self._live()
             if self._thread is not None or self._serving:
-                raise ElkError("server is already running")
+                raise ElkError("endpoint is already running")
             self._serving = True
             self._stopping = False
         ctx = self._ctx
@@ -2042,10 +2042,10 @@ class Server:
 
     @contextlib.asynccontextmanager
     async def running(self, poll_interval: float = 0.005):
-        """@brief Async context manager: serves this server in the event loop for the body, then stops and closes it.
+        """@brief Async context manager: serves this endpoint in the event loop for the body, then stops and closes it.
 
-        The server runs as a task of the current loop (see serve()); on exit the task is cancelled, a
-        final step runs and the server is closed, like `with server:` does for a threaded one. An
+        The endpoint runs as a task of the current loop (see serve()); on exit the task is cancelled, a
+        final step runs and the endpoint is closed, like `with endpoint:` does for a threaded one. An
         exception that ended the serving task early (a poll error) is raised at exit.
 
         ```python
@@ -2053,7 +2053,7 @@ class Server:
             await asyncio.sleep(60)
         ```
         @param poll_interval See serve().
-        @return The server (as `async with ... as server`).
+        @return The endpoint (as `async with ... as endpoint`).
         """
         task = asyncio.ensure_future(self.serve(poll_interval))
         try:
@@ -2068,40 +2068,40 @@ class Server:
         """@brief Steps until stopped; blocks the calling thread.
 
         By default the context lock is released between steps so other threads can use the devices.
-        @param exclusive True calls the C `elk_server_run()`, which holds the lock for the whole run.
+        @param exclusive True calls the C `elk_endpoint_run()`, which holds the lock for the whole run.
         @return 0 after a clean stop, 1 on a poll error.
         """
         if exclusive:
             with self._ctx._lock:
-                return lib.elk_server_run(self._live())
+                return lib.elk_endpoint_run(self._live())
         return self._loop()
 
-    def start(self) -> "Server":
-        """@brief Runs the server on a background thread; stop() or close() joins it.
+    def start(self) -> "Endpoint":
+        """@brief Runs the endpoint on a background thread; stop() or close() joins it.
 
         The thread calls step() under the context lock and releases it between steps, so a call from
-        another thread waits for the current step (at most about 10 ms when the server is idle).
-        @return The server, so `ctx.serve(...).start()` chains.
-        @throws ElkError If the server is closed or already started.
+        another thread waits for the current step (at most about 10 ms when the endpoint is idle).
+        @return The endpoint, so `ctx.serve(...).start()` chains.
+        @throws ElkError If the endpoint is closed or already started.
         """
         with self._ctx._lock:
             self._live()
             if self._thread is not None:
-                raise ElkError("server thread already started")
+                raise ElkError("endpoint thread already started")
             if self._serving:
-                raise ElkError("server is being served by serve()")
+                raise ElkError("endpoint is being served by serve()")
             self._stopping = False
-            self._thread = threading.Thread(target=self._loop, name="elk-server", daemon=True)
+            self._thread = threading.Thread(target=self._loop, name="elk-endpoint", daemon=True)
             self._thread.start()
         return self
 
     def stop(self) -> None:
-        """@brief Asks the server to stop and joins the background thread, if any. Takes no lock.
+        """@brief Asks the endpoint to stop and joins the background thread, if any. Takes no lock.
         """
         self._stopping = True
         h = self._h
         if h:
-            lib.elk_server_stop(h)
+            lib.elk_endpoint_stop(h)
         for waiter in (self._waiter, self._ctx._waiter):
             if waiter is not None:
                 waiter.wake()
@@ -2116,10 +2116,10 @@ class Server:
         self.stop()
         with self._ctx._lock:
             if self._h:
-                lib.elk_server_close(self._h)
+                lib.elk_endpoint_close(self._h)
                 self._h = None
                 with contextlib.suppress(ValueError):
-                    self._ctx._servers.remove(self)
+                    self._ctx._endpoints.remove(self)
 
     @property
     def closed(self) -> bool:
@@ -2130,13 +2130,13 @@ class Server:
     @property
     @_locked
     def pty_name(self) -> Optional[str]:
-        """@brief The slave path of the PTY of an `rtu-pty` or `ascii-pty` server, else None.
+        """@brief The slave path of the PTY of an `rtu-pty` or `ascii-pty` endpoint, else None.
         """
-        return _decode(lib.elk_server_pty_name(self._live()))
+        return _decode(lib.elk_endpoint_pty_name(self._live()))
 
     @_locked
     def set_frame_hook(self, hook: Optional[Callable[[Frame], Union[bytes, None]]]) -> None:
-        """@brief Runs `hook(frame)` for every frame this server receives or sends; None removes it.
+        """@brief Runs `hook(frame)` for every frame this endpoint receives or sends; None removes it.
 
         pymodbus offers `trace_packet`; this shows each frame so a test can log traffic, rewrite a
         request or an answer (a changed address, a corrupted checksum) or drop it. The hook returns None
@@ -2152,10 +2152,10 @@ class Server:
         it leaves); nothing is shown when there is no response. A dropped response is not sent and the
         TCP connection stays open.
 
-        The hook runs on the thread that steps the server with the context lock held, so it may call
-        the methods of the devices but must not close or step this server. An exception raised by the
+        The hook runs on the thread that steps the endpoint with the context lock held, so it may call
+        the methods of the devices but must not close or step this endpoint. An exception raised by the
         hook is printed with its traceback and the frame passes unchanged. The hook is not part of a
-        config and a server has one; a new one replaces it.
+        config and an endpoint has one; a new one replaces it.
 
         ```python
         def hook(frame):
@@ -2163,14 +2163,14 @@ class Server:
             if frame.direction == elk.FrameDirection.SENT and frame.mode == elk.Mode.RTU_TCP:
                 return frame.data[:-1] + bytes([frame.data[-1] ^ 0xFF])   # break the CRC of every answer
 
-        server.set_frame_hook(hook)
+        endpoint.set_frame_hook(hook)
         ```
         @param hook A callable taking a Frame and returning None or bytes; None removes the hook.
-        @throws ElkError If the server is closed or the hook cannot be installed.
+        @throws ElkError If the endpoint is closed or the hook cannot be installed.
         """
         handle = self._live()
         if hook is None:
-            if lib.elk_server_set_frame_hook(handle, ctypes.cast(None, _lib.FRAME_FN), None):
+            if lib.elk_endpoint_set_frame_hook(handle, ctypes.cast(None, _lib.FRAME_FN), None):
                 raise ElkError("cannot remove the frame hook")
             self._frame_ref = None
             return
@@ -2191,66 +2191,66 @@ class Server:
                 return f.len
 
         ref = _lib.FRAME_FN(trampoline)
-        if lib.elk_server_set_frame_hook(handle, ref, None):
+        if lib.elk_endpoint_set_frame_hook(handle, ref, None):
             raise ElkError("cannot install the frame hook")
         self._frame_ref = ref
 
     @_locked
     def set_fault(self, kind, percent=None, delay_ms=0, code=0, mode="pdu", schedule=None) -> None:
-        """@brief Sets a fault on this server, replacing the fault of that kind it had.
+        """@brief Sets a fault on this endpoint, replacing the fault of that kind it had.
 
-        A server fault belongs to the connection or line, not to a device: it acts on every reply frame
-        of this server, after the frame hook, on the bytes on the wire. It adds to the faults of the
-        devices. It applies from the next reply; the dice use the server's seed on a stream of their own.
+        An endpoint fault belongs to the connection or line, not to a device: it acts on every reply frame
+        of this endpoint, after the frame hook, on the bytes on the wire. It adds to the faults of the
+        devices. It applies from the next reply; the dice use the endpoint's seed on a stream of their own.
         @param kind A FaultKind or its name: `"delay"` (hold the reply `delay_ms` longer), `"drop"` (never write it), `"disconnect"` (close the connection; `tcp`, `rtu-tcp` and `ascii-tcp` only) or `"corrupt"` (flip one byte of the frame).
         @param percent Chance per reply, 0-100; default 100. Not with `schedule`.
         @param delay_ms `delay` only: milliseconds 1-60000, required.
-        @param code Must stay 0: a server fault has no exception code.
-        @param mode Only `"pdu"` (default, the corrupt kind flips a byte of the frame); other modes do not apply to a server.
+        @param code Must stay 0: an endpoint fault has no exception code.
+        @param mode Only `"pdu"` (default, the corrupt kind flips a byte of the frame); other modes do not apply to an endpoint.
         @param schedule A list of steps, each `(after_ms, count)` or `{"after_ms": ..., "count": ...}` (at most 8): the fault fires for `count` consecutive replies per step instead of by percent.
-        @throws ElkError If the kind is not one of the four, an option is out of range or belongs to another kind, `disconnect` is asked of a mode without connections, or the server is closed.
+        @throws ElkError If the kind is not one of the four, an option is out of range or belongs to another kind, `disconnect` is asked of a mode without connections, or the endpoint is closed.
         """
         k = int(_coerce(FaultKind, kind, "fault kind"))
         c = _fault_struct(percent, delay_ms, code, mode, schedule)
-        result = lib.elk_server_set_fault(self._live(), k, ctypes.byref(c))
+        result = lib.elk_endpoint_set_fault(self._live(), k, ctypes.byref(c))
         if result:
             raise _fail(self._ctx._h, result, "cannot set the fault")
 
     @_locked
     def clear_fault(self, kind) -> None:
-        """@brief Removes the fault of a kind from this server (raises ElkError when the kind is not set).
+        """@brief Removes the fault of a kind from this endpoint (raises ElkError when the kind is not set).
         @param kind A FaultKind or its name.
         """
         k = int(_coerce(FaultKind, kind, "fault kind"))
-        result = lib.elk_server_clear_fault(self._live(), k)
+        result = lib.elk_endpoint_clear_fault(self._live(), k)
         if result:
             raise _fail(self._ctx._h, result, "cannot clear the fault")
 
     @_locked
     def set_connection_hook(self, hook: Optional[Callable[[Connection], None]]) -> None:
-        """@brief Runs `hook(connection)` when a client connects to or leaves this server; None removes it.
+        """@brief Runs `hook(connection)` when a client connects to or leaves this endpoint; None removes it.
 
         pymodbus offers `trace_connect`. It fires for the `tcp` (also with TLS), `rtu-tcp` and
         `ascii-tcp` modes; on the others there are no connections, so it is accepted and never called.
         The open event comes when the socket is accepted, before any data or TLS handshake (a failed
         handshake then closes with `CloseReason.TLS`). A close event follows exactly once for every
-        announced connection, also for the clients still connected when the server is closed
-        (`CloseReason.SERVER_STOP`). Connections already open when the hook is installed are not
-        announced. `Connection.id` is the same in both events and never reused by the server.
+        announced connection, also for the clients still connected when the endpoint is closed
+        (`CloseReason.ENDPOINT_STOP`). Connections already open when the hook is installed are not
+        announced. `Connection.id` is the same in both events and never reused by the endpoint.
 
-        The hook runs on the thread that steps the server with the context lock held, so it may call
-        the methods of the devices but must not close or step this server. An exception it raises is
-        printed with its traceback. A server has one hook; a new one replaces it.
+        The hook runs on the thread that steps the endpoint with the context lock held, so it may call
+        the methods of the devices but must not close or step this endpoint. An exception it raises is
+        printed with its traceback. An endpoint has one hook; a new one replaces it.
 
         ```python
-        server.set_connection_hook(lambda c: print(c.id, c.peer, "open" if c.connected else c.reason.name))
+        endpoint.set_connection_hook(lambda c: print(c.id, c.peer, "open" if c.connected else c.reason.name))
         ```
         @param hook A callable taking a Connection; None removes the hook.
-        @throws ElkError If the server is closed or the hook cannot be installed.
+        @throws ElkError If the endpoint is closed or the hook cannot be installed.
         """
         handle = self._live()
         if hook is None:
-            if lib.elk_server_set_connection_hook(handle, ctypes.cast(None, _lib.CONNECTION_FN), None):
+            if lib.elk_endpoint_set_connection_hook(handle, ctypes.cast(None, _lib.CONNECTION_FN), None):
                 raise ElkError("cannot remove the connection hook")
             self._connection_ref = None
             return
@@ -2264,20 +2264,20 @@ class Server:
                 traceback.print_exc()
 
         ref = _lib.CONNECTION_FN(trampoline)
-        if lib.elk_server_set_connection_hook(handle, ref, None):
+        if lib.elk_endpoint_set_connection_hook(handle, ref, None):
             raise ElkError("cannot install the connection hook")
         self._connection_ref = ref
 
     @_locked
     def metrics(self) -> str:
-        """@brief Prometheus text of this server's counters (the same as `/metrics`).
+        """@brief Prometheus text of this endpoint's counters (the same as `/metrics`).
         @return The text exposition.
         @throws ElkError If it does not fit in 64 MiB.
         """
         size = 32 * 1024
         while size <= 64 * 1024 * 1024:
             buf = ctypes.create_string_buffer(size)
-            n = lib.elk_server_metrics(self._live(), buf, size)
+            n = lib.elk_endpoint_metrics(self._live(), buf, size)
             if n:
                 return buf.raw[:n].decode()
             size *= 2
@@ -2291,7 +2291,7 @@ class Server:
 
 
 class _Waiter:
-    """Sleeps until a descriptor of the server is ready, a deadline passes or wake() is called (any thread)."""
+    """Sleeps until a descriptor of the endpoint is ready, a deadline passes or wake() is called (any thread)."""
 
     def __init__(self, loop: "asyncio.AbstractEventLoop"):
         self.loop = loop
@@ -2338,38 +2338,38 @@ class _Waiter:
         await asyncio.sleep(min(seconds, interval))
 
 
-async def _drive(ctx: "Context", server: Optional["Server"], interval: float) -> int:
-    """Steps `server` (or every server of `ctx`) on the running loop: poll_fds, wait, step(0), until done."""
+async def _drive(ctx: "Context", endpoint: Optional["Endpoint"], interval: float) -> int:
+    """Steps `endpoint` (or every endpoint of `ctx`) on the running loop: poll_fds, wait, step(0), until done."""
     loop = asyncio.get_running_loop()
     waiter = _Waiter(loop)
-    owner = server if server is not None else ctx
+    owner = endpoint if endpoint is not None else ctx
     owner._waiter = waiter
-    table = (_lib.PollFdC * (64 if server is not None else 512))()
+    table = (_lib.PollFdC * (64 if endpoint is not None else 512))()
     count = ctypes.c_size_t()
     timeout = ctypes.c_int()
 
     def call(poll, handle):
         """One locked poll_fds + the entries; None if the owner is gone."""
         with ctx._lock:
-            if not ctx._h or (server is not None and not server._h):
+            if not ctx._h or (endpoint is not None and not endpoint._h):
                 return None
             code = poll(handle, table, len(table), ctypes.byref(count), ctypes.byref(timeout))
             if code:
-                raise _fail(ctx._h, code, "cannot poll the server")
+                raise _fail(ctx._h, code, "cannot poll the endpoint")
             return [(table[i].fd, table[i].events) for i in range(count.value)]
 
     def step(max_wait_ms):
         with ctx._lock:
-            if not ctx._h or (server is not None and not server._h):
+            if not ctx._h or (endpoint is not None and not endpoint._h):
                 return 1
-            if server is not None:
-                return lib.elk_server_step(server._h, max_wait_ms)
+            if endpoint is not None:
+                return lib.elk_endpoint_step(endpoint._h, max_wait_ms)
             return lib.elk_step(ctx._h, max_wait_ms)
 
     try:
         while True:
-            if server is not None:
-                entries = call(lib.elk_server_poll_fds, server._h)
+            if endpoint is not None:
+                entries = call(lib.elk_endpoint_poll_fds, endpoint._h)
             else:
                 entries = call(lib.elk_poll_fds, ctx._h)
             if entries is None:
@@ -2379,15 +2379,15 @@ async def _drive(ctx: "Context", server: Optional["Server"], interval: float) ->
             else:
                 await asyncio.sleep(0)  # let other tasks run between steps that have no wait
             result = step(0)
-            if server is not None:
-                server.last_step_result = result
+            if endpoint is not None:
+                endpoint.last_step_result = result
             if result != 0:
                 return 1 if result == 2 else 0
     except asyncio.CancelledError:
-        if server is not None:
-            server.stop()
+        if endpoint is not None:
+            endpoint.stop()
         else:
-            for sv in list(ctx._servers):
+            for sv in list(ctx._endpoints):
                 sv.stop()
         step(0)  # the final step sees the stop and closes the connections
         raise
@@ -2396,11 +2396,11 @@ async def _drive(ctx: "Context", server: Optional["Server"], interval: float) ->
 
 
 class Context:
-    """@brief Owns devices and servers; the root of the API.
+    """@brief Owns devices and endpoints; the root of the API.
 
-    All methods of a context, its devices and its servers share one re-entrant lock, so they may be
+    All methods of a context, its devices and its endpoints share one re-entrant lock, so they may be
     called from any thread. Usable as a context manager; `len(ctx)` is the number of devices and
-    iterating it yields them. At most 16 devices and 8 servers per context.
+    iterating it yields them. At most 16 devices and 8 endpoints per context.
     """
 
     def __init__(self):
@@ -2410,7 +2410,7 @@ class Context:
         self._h = out.value
         if not self._h:
             raise ElkError("cannot create a context (memory cannot be mapped)")
-        self._servers: List[Server] = []
+        self._endpoints: List[Endpoint] = []
         self._remote_rs485: List[Rs485Options] = []  # own the RTS callbacks of the remotes
         self._devices: Dict[int, Device] = {}
         self._waiter: Optional[_Waiter] = None
@@ -2429,12 +2429,12 @@ class Context:
         return dev
 
     def close(self) -> None:
-        """@brief Closes every server and releases all memory. Safe to call twice.
+        """@brief Closes every endpoint and releases all memory. Safe to call twice.
 
-        After it, the context's devices and servers raise ElkError("context is closed").
+        After it, the context's devices and endpoints raise ElkError("context is closed").
         """
-        for server in list(self._servers):
-            server.close()
+        for endpoint in list(self._endpoints):
+            endpoint.close()
         with self._lock:
             if self._h:
                 lib.elk_destroy(self._h)
@@ -2458,7 +2458,7 @@ class Context:
             self.close()
 
     def load_config(self, path) -> None:
-        """@brief Loads a config file: its devices (and its `(server ...)` section, see config_server_options()).
+        """@brief Loads a config file: its devices (and its `(server ...)` section, see config_endpoint_options()).
         @param path Path to the `.scm` file.
         @throws ElkError If the file cannot be read or is invalid; the message names the line.
         """
@@ -2647,28 +2647,28 @@ class Context:
             if code:
                 raise _fail(self._h, code, "cannot queue the remote read")
 
-    def config_server_options(self) -> Optional[ServerOptions]:
-        """@brief The `(server ...)` section of the loaded config as ServerOptions.
+    def config_endpoint_options(self) -> Optional[EndpointOptions]:
+        """@brief The `(server ...)` section of the loaded config as EndpointOptions.
         @return The options, or None when no config is loaded.
         """
         with self._lock:
             self._check_open()
-            c = _lib.ServerOptionsC()
-            if lib.elk_config_server_options(self._h, ctypes.byref(c)):
+            c = _lib.EndpointOptionsC()
+            if lib.elk_config_endpoint_options(self._h, ctypes.byref(c)):
                 return None
-            return ServerOptions._from_c(c)
+            return EndpointOptions._from_c(c)
 
-    def config_server_faults(self, index: int = 0) -> Dict[str, Dict[str, Any]]:
-        """@brief The server faults of the `(server ...)` section number `index` of the loaded config.
-        @param index Position of the section (0 is config_server_options()).
-        @return One entry per `(fault ...)`, keyed by kind name (`"delay"`, `"drop"`, `"disconnect"`, `"corrupt"`), as the keyword arguments of Server.set_fault(); empty when there are none or no config is loaded. Context.serve_config() sets them on the server it starts.
+    def config_endpoint_faults(self, index: int = 0) -> Dict[str, Dict[str, Any]]:
+        """@brief The endpoint faults of the `(server ...)` section number `index` of the loaded config.
+        @param index Position of the section (0 is config_endpoint_options()).
+        @return One entry per `(fault ...)`, keyed by kind name (`"delay"`, `"drop"`, `"disconnect"`, `"corrupt"`), as the keyword arguments of Endpoint.set_fault(); empty when there are none or no config is loaded. Context.serve_config() sets them on the endpoint it starts.
         """
         with self._lock:
             self._check_open()
             out: Dict[str, Dict[str, Any]] = {}
             for kind in (FaultKind.DELAY, FaultKind.DROP, FaultKind.DISCONNECT, FaultKind.CORRUPT):
                 c = _lib.FaultC()
-                if not lib.elk_config_server_fault(self._h, index, int(kind), ctypes.byref(c)):
+                if not lib.elk_config_endpoint_fault(self._h, index, int(kind), ctypes.byref(c)):
                     continue
                 entry: Dict[str, Any] = {}
                 if c.schedule_count:
@@ -2682,43 +2682,43 @@ class Context:
             return out
 
     @property
-    def running_servers(self) -> List[ServerOptions]:
-        """@brief The options of every running server of the context, in creation order.
+    def running_endpoints(self) -> List[EndpointOptions]:
+        """@brief The options of every running endpoint of the context, in creation order.
         """
         with self._lock:
             self._check_open()
             out = []
             while True:
-                h = lib.elk_server_at(self._h, len(out))
+                h = lib.elk_endpoint_at(self._h, len(out))
                 if not h:
                     return out
-                c = _lib.ServerOptionsC()
-                lib.elk_server_options(h, ctypes.byref(c))
-                out.append(ServerOptions._from_c(c))
+                c = _lib.EndpointOptionsC()
+                lib.elk_endpoint_options(h, ctypes.byref(c))
+                out.append(EndpointOptions._from_c(c))
 
-    def check_server(self, options: Optional[ServerOptions] = None, **overrides) -> None:
+    def check_endpoint(self, options: Optional[EndpointOptions] = None, **overrides) -> None:
         """@brief Validates options exactly as serve() would, without starting anything.
-        @param options Server settings; default settings when None.
-        @param overrides ServerOptions fields to override, as keyword arguments.
+        @param options Endpoint settings; default settings when None.
+        @param overrides EndpointOptions fields to override, as keyword arguments.
         @throws ElkError If serve() would reject them.
         """
         options = _merge(options, overrides)
         with self._lock:
             self._check_open()
             c, keep = options._to_c()
-            code = lib.elk_server_check(self._h, ctypes.byref(c))
+            code = lib.elk_endpoint_check(self._h, ctypes.byref(c))
             del keep
             if code:
-                raise _fail(self._h, code, "invalid server options")
+                raise _fail(self._h, code, "invalid endpoint options")
 
-    def serve(self, options: Optional[ServerOptions] = None, **overrides) -> Server:
-        """@brief Creates a server for the devices assigned to it (every device unless Device.add_server() was used).
+    def serve(self, options: Optional[EndpointOptions] = None, **overrides) -> Endpoint:
+        """@brief Creates an endpoint for the devices assigned to it (every device unless Device.add_endpoint() was used).
 
-        Not started: call Server.start(), Server.run() or Server.step(). A device added later is not
-        served by this server.
-        @param options Server settings; default settings (TCP on 127.0.0.1:1502) when None.
-        @param overrides ServerOptions fields to override, as keyword arguments.
-        @return The Server.
+        Not started: call Endpoint.start(), Endpoint.run() or Endpoint.step(). A device added later is not
+        served by this endpoint.
+        @param options Endpoint settings; default settings (TCP on 127.0.0.1:1502) when None.
+        @param overrides EndpointOptions fields to override, as keyword arguments.
+        @return The Endpoint.
         @throws ElkError If the options are invalid, there are no devices or the transport cannot start (for example the port is in use); `status` tells which.
         """
         options = _merge(options, overrides)
@@ -2726,31 +2726,31 @@ class Context:
             self._check_open()
             c, keep = options._to_c()
             out = ctypes.c_void_p()
-            code = lib.elk_server_create(self._h, ctypes.byref(c), ctypes.byref(out))
+            code = lib.elk_endpoint_create(self._h, ctypes.byref(c), ctypes.byref(out))
             del keep
-            server = self._new_server(code, out.value)
-            server._rs485 = options.rs485  # keeps the RTS callback alive
-            return server
+            endpoint = self._new_endpoint(code, out.value)
+            endpoint._rs485 = options.rs485  # keeps the RTS callback alive
+            return endpoint
 
-    def serve_config(self) -> Server:
-        """@brief Creates a server from the `(server ...)` section of the loaded config.
-        @return The Server, not started.
+    def serve_config(self) -> Endpoint:
+        """@brief Creates an endpoint from the `(server ...)` section of the loaded config.
+        @return The Endpoint, not started.
         @throws ElkError As serve().
         """
         with self._lock:
             self._check_open()
             out = ctypes.c_void_p()
-            code = lib.elk_server_create_from_config(self._h, ctypes.byref(out))
-            return self._new_server(code, out.value)
+            code = lib.elk_endpoint_create_from_config(self._h, ctypes.byref(out))
+            return self._new_endpoint(code, out.value)
 
     async def serve_all(self, poll_interval: float = 0.005) -> int:
-        """@brief Serves every server of this context inside the running asyncio event loop with one wait.
+        """@brief Serves every endpoint of this context inside the running asyncio event loop with one wait.
 
-        The asyncio counterpart of `elk_run()`: one coroutine drives all servers (`elk_step()`),
-        watching their sockets together, and returns once every server stopped or finished (at once when
-        there is none). Everything said for Server.serve() applies: no thread, the steps run on the
-        loop's thread, cancelling stops every server after a final step and does not close them, and
-        `poll_interval` is the fallback sleep. The servers must not be started on threads or served
+        The asyncio counterpart of `elk_run()`: one coroutine drives all endpoints (`elk_step()`),
+        watching their sockets together, and returns once every endpoint stopped or finished (at once when
+        there is none). Everything said for Endpoint.serve() applies: no thread, the steps run on the
+        loop's thread, cancelling stops every endpoint after a final step and does not close them, and
+        `poll_interval` is the fallback sleep. The endpoints must not be started on threads or served
         individually meanwhile.
 
         ```python
@@ -2760,43 +2760,43 @@ class Context:
         ```
         @param poll_interval Longest sleep between steps in the fallback that cannot watch descriptors, in seconds.
         @return 0 after a clean stop, 1 on a poll error.
-        @throws ElkError If the context is closed, a server runs on a thread or is served, or this coroutine already runs.
+        @throws ElkError If the context is closed, an endpoint runs on a thread or is served, or this coroutine already runs.
         """
         with self._lock:
             self._check_open()
-            if self._serving_all or any(sv._thread is not None or sv._serving for sv in self._servers):
-                raise ElkError("servers of this context are already running")
+            if self._serving_all or any(sv._thread is not None or sv._serving for sv in self._endpoints):
+                raise ElkError("endpoints of this context are already running")
             self._serving_all = True
-            for sv in self._servers:
+            for sv in self._endpoints:
                 sv._stopping = False
         try:
             return await _drive(self, None, poll_interval)
         finally:
             self._serving_all = False
 
-    def _new_server(self, code, handle):
+    def _new_endpoint(self, code, handle):
         if code:
-            raise _fail(self._h, code, "cannot create server")
-        server = Server(self, handle)
-        self._servers.append(server)
-        return server
+            raise _fail(self._h, code, "cannot create endpoint")
+        endpoint = Endpoint(self, handle)
+        self._endpoints.append(endpoint)
+        return endpoint
 
 
-def _merge(options: Optional[ServerOptions], overrides) -> ServerOptions:
-    options = ServerOptions() if options is None else options
+def _merge(options: Optional[EndpointOptions], overrides) -> EndpointOptions:
+    options = EndpointOptions() if options is None else options
     if overrides:
         try:
             options = dataclasses.replace(options, **overrides)
         except TypeError as exc:
-            raise ElkError(f"invalid server option: {exc}") from None
+            raise ElkError(f"invalid endpoint option: {exc}") from None
     return options
 
 
-def probe(options: ServerOptions, unit_id: int, timeout_ms: int = 2000) -> bool:
+def probe(options: EndpointOptions, unit_id: int, timeout_ms: int = 2000) -> bool:
     """@brief Checks that a server answers: one FC 08 sub-function 0 echo to `unit_id`; see probe_or_raise().
 
-    It blocks the caller and takes no lock, so it works while a started server runs on its thread.
-    @param options Settings of the server to probe, for example Context.config_server_options().
+    It blocks the caller and takes no lock, so it works while a started endpoint runs on its thread.
+    @param options Settings of the endpoint to probe, for example Context.config_endpoint_options().
     @param unit_id Unit to ask, not 0.
     @param timeout_ms Time to wait for the reply.
     @return True for the echo or a Modbus exception reply; False otherwise.
@@ -2808,13 +2808,13 @@ def probe(options: ServerOptions, unit_id: int, timeout_ms: int = 2000) -> bool:
     return True
 
 
-def probe_or_raise(options: ServerOptions, unit_id: int, timeout_ms: int = 2000) -> None:
+def probe_or_raise(options: EndpointOptions, unit_id: int, timeout_ms: int = 2000) -> None:
     """@brief As probe(), but raises with the reason.
 
     Works over tcp, udp, rtu-tcp, rtu-udp, ascii-tcp and ascii-udp. A bind of `0.0.0.0` is reached
-    through loopback; a TLS server is only connected to. A fault that drops or delays replies on the
+    through loopback; a TLS endpoint is only connected to. A fault that drops or delays replies on the
     unit makes it fail.
-    @param options Settings of the server to probe.
+    @param options Settings of the endpoint to probe.
     @param unit_id Unit to ask, not 0.
     @param timeout_ms Time to wait for the reply.
     @throws ElkError On a timeout, a refused connection, a malformed reply, a serial or fd mode, or unit 0.
@@ -2828,7 +2828,7 @@ def probe_or_raise(options: ServerOptions, unit_id: int, timeout_ms: int = 2000)
 
 
 def rtu_timing(baud: int, frame_gap_ms: int = 0) -> RtuTiming:
-    """@brief Computes the RTU timing a server would use.
+    """@brief Computes the RTU timing an endpoint would use.
     @param baud Baud rate; 0 unknown.
     @param frame_gap_ms Explicit inter-frame gap; 0 derives it from `baud` (20 ms when `baud` is 0).
     @return An RtuTiming.
@@ -2866,7 +2866,7 @@ def decode_frame(data, framing="auto", direction="auto", as_dict: bool = False) 
     raw. A damaged frame (bad checksum, wrong length, truncated fields) is not an error: every field
     that could be read is there, then the problems (`errors`, and `ok` is False; values a server
     would refuse are `warnings`). A frame that is valid in several framings lists each candidate
-    (`ambiguous`). It needs no context and no server; see `elk --decode` for the same thing on
+    (`ambiguous`). It needs no context and no endpoint; see `elk --decode` for the same thing on
     the command line.
     @param data The frame: bytes-like, hex text (`"01 03 00 00 00 01 84 0A"`, also `01:03:...` or `0x01,...`), or the ASCII frame text starting with `:`.
     @param framing A Framing or its name: `"auto"` (default), `"mbap"`, `"rtu"` or `"ascii"`.
@@ -3026,8 +3026,8 @@ def set_log_format(fmt) -> None:
 def set_log_sink(callback: Optional[Callable[[LogLevel, str], None]]) -> None:
     """@brief Sends log lines to `callback(level, message)` instead of stderr; None restores stderr.
 
-    Process-wide. The callback runs on the thread that logs, which is the server thread while a
-    server is started, and with the context lock held: keep it short and do not block in it. An
+    Process-wide. The callback runs on the thread that logs, which is the endpoint thread while a
+    endpoint is started, and with the context lock held: keep it short and do not block in it. An
     exception it raises is ignored.
     @param callback A callable taking a LogLevel and the message string, or None.
     """
@@ -3059,11 +3059,11 @@ def _free_port(host="127.0.0.1", kind=socket.SOCK_STREAM) -> int:
 class Served:
     """@brief What serve() yields.
     @param context The Context.
-    @param server The started Server.
+    @param endpoint The started Endpoint.
     @param port The port actually served (the HTTP endpoint port is separate).
     """
     context: Context
-    server: Server
+    endpoint: Endpoint
     port: int
 
     def device(self, unit_id: int) -> Device:
@@ -3082,10 +3082,10 @@ class Served:
 def serve(config=None, config_text: Optional[str] = None, **options):
     """@brief Context manager for tests: loads a config, serves it from a background thread and cleans up on exit.
 
-    The server uses the config's own `(server ...)` section; the keyword arguments you pass
-    override its fields (`mode`, `port`, `bind_address`, any ServerOptions field). A config without
+    The endpoint uses the config's own `(server ...)` section; the keyword arguments you pass
+    override its fields (`mode`, `port`, `bind_address`, any EndpointOptions field). A config without
     a section gets the config defaults (TCP 1502), as in the binary. With no config at all the
-    server is TCP on a free loopback port. In a network mode, `port=0` picks a free port (read it
+    endpoint is TCP on a free loopback port. In a network mode, `port=0` picks a free port (read it
     from Served.port). On exit it stops the thread and destroys the context.
 
     ```python
@@ -3094,9 +3094,9 @@ def serve(config=None, config_text: Optional[str] = None, **options):
     ```
     @param config Path to a config file.
     @param config_text The config as text (written to a temporary file); not with `config`.
-    @param options ServerOptions fields to override.
+    @param options EndpointOptions fields to override.
     @return A context manager yielding a Served.
-    @throws ElkError If both `config` and `config_text` are given, the config is invalid or the server cannot start.
+    @throws ElkError If both `config` and `config_text` are given, the config is invalid or the endpoint cannot start.
     """
     if config is not None and config_text is not None:
         raise ElkError("pass config or config_text, not both")
@@ -3111,21 +3111,21 @@ def serve(config=None, config_text: Optional[str] = None, **options):
                 tmp = config = f.name
             if config is not None:
                 ctx.load_config(config)
-                base = ctx.config_server_options()
+                base = ctx.config_endpoint_options()
         finally:
             if tmp:
                 os.unlink(tmp)
         if base is None:
-            base = ServerOptions(port=0)
+            base = EndpointOptions(port=0)
         opts = _merge(base, options)
         mode = _coerce(Mode, opts.mode, "mode")
         if mode in _NETWORK_MODES and not opts.port:
             kind = socket.SOCK_DGRAM if mode in (Mode.UDP, Mode.RTU_UDP, Mode.ASCII_UDP) \
                 else socket.SOCK_STREAM
             opts.port = _free_port(opts.bind_address or "127.0.0.1", kind)
-        server = ctx.serve(opts)
-        server.start()
-        yield Served(ctx, server, opts.port)
+        endpoint = ctx.serve(opts)
+        endpoint.start()
+        yield Served(ctx, endpoint, opts.port)
     finally:
         ctx.close()
 
@@ -3210,8 +3210,8 @@ def _client_options(mode, host, port, timeout_ms, retries, path, baud, data_bits
 class Client:
     """@brief A Modbus client (master): a connection to one endpoint, wrapping `elk_client_*`.
 
-    Independent of every Context and Server: it only talks to the endpoint over the wire, so it can
-    query a Server of the same process started with Server.start() or one that runs elsewhere. It connects
+    Independent of every Context and Endpoint: it only talks to the endpoint over the wire, so it can
+    query an Endpoint of the same process started with Endpoint.start() or one that runs elsewhere. It connects
     on the first call and again on the first call after a connection error (that call raises a
     ElkError with Status.IO). Use it as a context manager, or call close(). Each call is serialized
     by a lock, so a Client may be shared by threads, though it handles one request at a time.

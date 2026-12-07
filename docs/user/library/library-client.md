@@ -186,7 +186,7 @@ In the RTU and ASCII modes unit 0 is the broadcast address: the frame is sent, n
 
 ## Threads and the server
 
-A client may be used from any thread, but one thread at a time; use one client per thread to talk in parallel. A call blocks the calling thread until the reply or the deadline, so a client must not run on the thread that steps a server in the same process: the server would never get to answer. Run the server with @ref elk_server_run "elk_server_run()" on its own thread (stopped with the thread-safe @ref elk_server_stop "elk_server_stop()"), or talk to a server in another process. Logging stays process-wide.
+A client may be used from any thread, but one thread at a time; use one client per thread to talk in parallel. A call blocks the calling thread until the reply or the deadline, so a client must not run on the thread that steps a server in the same process: the server would never get to answer. Run the server with @ref elk_endpoint_run "elk_endpoint_run()" on its own thread (stopped with the thread-safe @ref elk_endpoint_stop "elk_endpoint_stop()"), or talk to a server in another process. Logging stays process-wide.
 
 ## A complete example
 

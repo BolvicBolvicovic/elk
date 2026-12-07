@@ -1,6 +1,6 @@
 # Logs, control, threads and lifetimes in Python
 
-See what your client does to the station through logs, metrics and the runtime control API, run the process model on its own thread beside the server, and know who holds the lock and how to close cleanly.
+See what your client does to the station through logs, metrics and the runtime control API, run the process model on its own thread beside the endpoint, and know who holds the lock and how to close cleanly.
 
 ## Logs
 
@@ -32,17 +32,17 @@ The line also carries the peer, a timestamp, the latency and the faults that fir
 start-up lines there; the tests of the example silence them with level `"off"`).
 \ref elk::core::set_log_level "set_log_level()", \ref elk::core::set_log_format "set_log_format()"
 and `set_log_sink()` change the log of the whole process, not one context. A sink is called on the thread
-that logs (the server thread while a server is started), so keep it short and do not block.
+that logs (the endpoint thread while an endpoint is started), so keep it short and do not block.
 
 ## Metrics
 
-\ref elk::core::Server::metrics "Server.metrics()" returns the Prometheus text of the server:
+\ref elk::core::Endpoint::metrics "Endpoint.metrics()" returns the Prometheus text of the endpoint:
 requests per function code, exceptions, connections, bytes. It is the same text that `/metrics` serves
-on the HTTP endpoint the example enabled when serving. With `server` the started server, the example
+on the HTTP endpoint the example enabled when serving. With `endpoint` the started endpoint, the example
 prints two counters:
 
 ```python
-for line in server.metrics().splitlines():
+for line in endpoint.metrics().splitlines():
     if line.split(" ")[0] in ('elk_requests_total{fc="3"}', 'elk_requests_total{fc="5"}'):
         print(line)
 ```
@@ -57,11 +57,11 @@ A test can assert on those counters ("my logger polled the input registers once 
 
 ## Runtime control
 
-`http_control=True` in \ref elk::core::ServerOptions "ServerOptions" (with the HTTP endpoint on,
-which the server options of the example set with `http_bind_address` and `http_port`) turns on the
+`http_control=True` in \ref elk::core::EndpointOptions "EndpointOptions" (with the HTTP endpoint on,
+which the endpoint options of the example set with `http_bind_address` and `http_port`) turns on the
 [runtime control API](../observability/api/control-api.md): another process, or the test itself, can
-read and write values and inject faults while the server runs. Here the test makes the station answer
-exception 06 (busy) to find out what its client does, then clears the fault (`options` are the server
+read and write values and inject faults while the endpoint runs. Here the test makes the station answer
+exception 06 (busy) to find out what its client does, then clears the fault (`options` are the endpoint
 options of the example):
 
 ```python
@@ -91,7 +91,7 @@ runs.
 The C library is thread-safe per context (see the
 [C threading rules](../library/library-lifetimes.md#threading)). The package still takes one re-entrant
 Python lock per context in every method of a \ref elk::core::Context "Context",
-\ref elk::core::Device "Device" and \ref elk::core::Server "Server", because it also guards
+\ref elk::core::Device "Device" and \ref elk::core::Endpoint "Endpoint", because it also guards
 the package's own state (closed handles, hook registries, the background thread). You do not manage
 that lock yourself; you only need to know who holds it when.
 
@@ -113,7 +113,7 @@ def start(self, speed=1.0, period=0.05):
 ```
 
 `speed` stretches simulated time (600 means ten simulated minutes per real second), which keeps
-demonstrations and tests short. The model calls the device from its thread while the server thread
+demonstrations and tests short. The model calls the device from its thread while the endpoint thread
 answers clients; that is safe because both go through the context lock. The example puts the station in
 auto mode, lets the thread run until the pump starts (`wait_for()` polls a condition for up to three
 seconds), then switches the mode off over Modbus:
@@ -136,42 +136,42 @@ mode off: pump running = False
 
 Who runs where:
 
-- \ref elk::core::Server::start "Server.start()" runs a background thread that steps the server
+- \ref elk::core::Endpoint::start "Endpoint.start()" runs a background thread that steps the endpoint
   every 10 ms under the context lock and releases it between steps. While it runs, any Python
   thread may read and write device values; a call waits for the current step (at most about 10 ms
-  when the server is idle).
-- \ref elk::core::Server::run "Server.run()" is the same loop on the calling thread and blocks
-  until `stop()`; `run(exclusive=True)` calls the C `elk_server_run()` and holds the lock for the
-  whole run, so nothing else can touch the context. \ref elk::core::Server::step "Server.step()"
+  when the endpoint is idle).
+- \ref elk::core::Endpoint::run "Endpoint.run()" is the same loop on the calling thread and blocks
+  until `stop()`; `run(exclusive=True)` calls the C `elk_endpoint_run()` and holds the lock for the
+  whole run, so nothing else can touch the context. \ref elk::core::Endpoint::step "Endpoint.step()"
   does one poll iteration for a loop of your own (for example a single-threaded test that interleaves
   client calls and `step()`).
-- The **access hook** and the **log sink** run on the thread that steps the server, with the lock held.
+- The **access hook** and the **log sink** run on the thread that steps the endpoint, with the lock held.
   The lock is reentrant, so a hook may call the methods of its device, but both must be short and
   must not wait for another thread that wants the context.
 - \ref elk::core::probe "probe()" blocks the caller and takes no lock, so it works while a started
-  server runs; it cannot probe a server that the same thread steps.
+  endpoint runs; it cannot probe an endpoint that the same thread steps.
 - Your own model thread (as above) is just another caller: it holds the lock for the duration of each
   call, not between them.
 
 ## Shutdown
 
-- \ref elk::core::Server::stop "Server.stop()" takes no lock (it is the C `elk_server_stop()`)
-  and joins the background thread. \ref elk::core::Server::close "Server.close()" and
+- \ref elk::core::Endpoint::stop "Endpoint.stop()" takes no lock (it is the C `elk_endpoint_stop()`)
+  and joins the background thread. \ref elk::core::Endpoint::close "Endpoint.close()" and
   \ref elk::core::Context::close "Context.close()" stop and join every thread first, then free
   the C memory; closing twice is safe.
-- After `Context.close()` its devices and servers raise `ElkError("context is closed")`, so stop
+- After `Context.close()` its devices and endpoints raise `ElkError("context is closed")`, so stop
   your own threads (the model above) *before* closing the context. The example ends with
-  `server.close()` and `ctx.close()` after stopping the process thread.
-- The context managers do this for you: leaving `with ctx.serve(...).start() as server:` closes the
-  server, leaving `with elk.Context() as ctx:` closes the context (servers first).
+  `endpoint.close()` and `ctx.close()` after stopping the process thread.
+- The context managers do this for you: leaving `with ctx.serve(...).start() as endpoint:` closes the
+  endpoint, leaving `with elk.Context() as ctx:` closes the context (endpoints first).
 - The package installs no signal handlers. A script that should stop on Ctrl-C catches
   `KeyboardInterrupt` in the main thread and leaves its `with` blocks.
 
 ## Lifetimes
 
 - The C memory of a context lives until `Context.close()`; there is no per-device removal. The Python
-  objects (`Device`, `Server`) are handles that raise `ElkError` once their context is closed.
-- The package keeps the hooks, sinks and function-code callbacks you install alive for as long as they are set, so you do not need to hold a reference yourself. A hook is not part of a config and goes away with its device or server.
+  objects (`Device`, `Endpoint`) are handles that raise `ElkError` once their context is closed.
+- The package keeps the hooks, sinks and function-code callbacks you install alive for as long as they are set, so you do not need to hold a reference yourself. A hook is not part of a config and goes away with its device or endpoint.
 - A fallible call raises \ref elk::core::ElkError "ElkError" carrying the status code and
   the message of the C library (`elk_last_error`).
 

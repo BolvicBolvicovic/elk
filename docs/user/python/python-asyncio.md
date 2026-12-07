@@ -1,8 +1,8 @@
 # Using elk in an asyncio program
 
-> **Summary:** Serve a simulated device inside your own event loop with `await server.serve()` (no background thread) and talk to any Modbus server with `AsyncClient`, next to pymodbus-style async code.
+> **Summary:** Serve a simulated device inside your own event loop with `await endpoint.serve()` (no background thread) and talk to any Modbus endpoint with `AsyncClient`, next to pymodbus-style async code.
 
-The threaded `Server.start()` of [serving from Python](python-serve.md) does not plug into an event loop. For programs that already run one, elk has an asyncio form of both sides: \ref elk::core::Server::serve "Server.serve()" steps the server on the loop, and \ref elk::core::AsyncClient "AsyncClient" is a \ref elk::core::Client "Client" whose calls are coroutines. The threaded mode is unchanged and stays the simplest choice for tests that do not use asyncio.
+The threaded `Endpoint.start()` of [serving from Python](python-serve.md) does not plug into an event loop. For programs that already run one, elk has an asyncio form of both sides: \ref elk::core::Endpoint::serve "Endpoint.serve()" steps the endpoint on the loop, and \ref elk::core::AsyncClient "AsyncClient" is a \ref elk::core::Client "Client" whose calls are coroutines. The threaded mode is unchanged and stays the simplest choice for tests that do not use asyncio.
 
 ## Serving in the loop
 
@@ -21,33 +21,33 @@ async def main():
 asyncio.run(main())
 ```
 
-\ref elk::core::Server::running "Server.running()" starts \ref elk::core::Server::serve "serve()" as a task, and on exit cancels it, runs a final step and closes the server, like `with server:` does for a threaded one. To manage the task yourself:
+\ref elk::core::Endpoint::running "Endpoint.running()" starts \ref elk::core::Endpoint::serve "serve()" as a task, and on exit cancels it, runs a final step and closes the endpoint, like `with endpoint:` does for a threaded one. To manage the task yourself:
 
 ```python
-server = ctx.serve(port=1502)
-task = asyncio.create_task(server.serve())    # returns 0 when the server stops, 1 on a poll error
+endpoint = ctx.serve(port=1502)
+task = asyncio.create_task(endpoint.serve())    # returns 0 when the endpoint stops, 1 on a poll error
 ...
-server.stop()                                 # from the loop, a hook or another thread: wakes the task
+endpoint.stop()                                 # from the loop, a hook or another thread: wakes the task
 await task
-server.close()
+endpoint.close()
 ```
 
 Everything runs on the loop's thread, with no helper thread:
 
-- Between steps the coroutine waits with the loop's own `add_reader()`/`add_writer()` on the descriptors the library reports (`elk_server_poll_fds()`, see [the C side](../library/library-serve.md#driving-the-server-from-your-own-event-loop)): listeners, client connections, UDP or serial descriptors and the HTTP endpoint. An idle server costs no CPU and a request is answered as soon as it arrives. A COM port on Windows is the exception: the loop cannot watch it, so the coroutine steps about every millisecond while one is open. Delayed responses, idle timeouts and RTU timing are honoured through the deadline the library reports.
-- Hooks, `set_access_hook()`, `set_written_hook()`, frame and connection hooks, function-code callbacks, run on the loop's thread inside the step, as they run on the server thread in the threaded mode. A slow hook delays the loop and every client, so keep them short. An exception in a hook is printed with its traceback and answered as the hook's documentation says, exactly as in the threaded mode, and serving goes on.
+- Between steps the coroutine waits with the loop's own `add_reader()`/`add_writer()` on the descriptors the library reports (`elk_endpoint_poll_fds()`, see [the C side](../library/library-serve.md#driving-the-endpoint-from-your-own-event-loop)): listeners, client connections, UDP or serial descriptors and the HTTP endpoint. An idle endpoint costs no CPU and a request is answered as soon as it arrives. A COM port on Windows is the exception: the loop cannot watch it, so the coroutine steps about every millisecond while one is open. Delayed responses, idle timeouts and RTU timing are honoured through the deadline the library reports.
+- Hooks, `set_access_hook()`, `set_written_hook()`, frame and connection hooks, function-code callbacks, run on the loop's thread inside the step, as they run on the endpoint thread in the threaded mode. A slow hook delays the loop and every client, so keep them short. An exception in a hook is printed with its traceback and answered as the hook's documentation says, exactly as in the threaded mode, and serving goes on.
 - Host calls such as `set_value()` may be made from coroutines, from other tasks or from other threads; the context lock still serializes them with the steps.
 - Where the loop cannot watch descriptors (the Windows `ProactorEventLoop`, or a descriptor that epoll refuses such as a regular file in `rtu-fd`), `serve()` falls back to stepping at most every `poll_interval` seconds (5 ms by default); it is correct but wakes up more often.
 
-A server is driven by one of `start()`, `run()`, `serve()` or your own `step()` calls; asking for a second way raises `ElkError`.
+An endpoint is driven by one of `start()`, `run()`, `serve()` or your own `step()` calls; asking for a second way raises `ElkError`.
 
 ## Cancellation and errors
 
-Cancelling the task (or leaving `running()`) stops the server, runs a final step so open connections are closed, and then raises `asyncio.CancelledError` as usual. `serve()` does not close the transport; call `Server.close()` (what `running()` does) to free the port. `serve()` also returns when something else ends the server: `stop()`, a finished byte stream or a poll error (result 1).
+Cancelling the task (or leaving `running()`) stops the endpoint, runs a final step so open connections are closed, and then raises `asyncio.CancelledError` as usual. `serve()` does not close the transport; call `Endpoint.close()` (what `running()` does) to free the port. `serve()` also returns when something else ends the endpoint: `stop()`, a finished byte stream or a poll error (result 1).
 
-## Several servers
+## Several endpoints
 
-\ref elk::core::Context::serve_all "Context.serve_all()" drives every server of a context with one wait (the Python form of `elk_run()`) and returns when all have stopped; with no server it returns at once:
+\ref elk::core::Context::serve_all "Context.serve_all()" drives every endpoint of a context with one wait (the Python form of `elk_run()`) and returns when all have stopped; with no endpoint it returns at once:
 
 ```python
 ctx.serve(port=1502)
@@ -55,11 +55,11 @@ ctx.serve(mode="udp", port=1502)
 task = asyncio.create_task(ctx.serve_all())
 ```
 
-Servers of different contexts are separate tasks, each with its own `serve()` or `running()`.
+Endpoints of different contexts are separate tasks, each with its own `serve()` or `running()`.
 
 ## AsyncClient
 
-\ref elk::core::AsyncClient "AsyncClient" has the constructor and the methods of `Client`, as coroutines, and works against any server: a elk server in the loop or on a thread, the `elk` binary or a real device.
+\ref elk::core::AsyncClient "AsyncClient" has the constructor and the methods of `Client`, as coroutines, and works against any endpoint: a elk endpoint in the loop or on a thread, the `elk` binary or a real device.
 
 ```python
 async with elk.AsyncClient(host="127.0.0.1", port=1502, unit=1) as c:
@@ -71,11 +71,11 @@ The C client blocks, so every AsyncClient owns one worker thread and runs each c
 
 ## Example
 
-[examples/python/asyncio_server.py](https://github.com/BolvicBolvicovic/elk/blob/main/examples/python/asyncio_server.py) serves a device in the loop next to a ticker task that moves a value, reads it with an `AsyncClient`, installs a hook and serves a TCP and a UDP server with `serve_all()`. `make python-examples` runs it.
+[examples/python/asyncio_endpoint.py](https://github.com/BolvicBolvicovic/elk/blob/main/examples/python/asyncio_endpoint.py) serves a device in the loop next to a ticker task that moves a value, reads it with an `AsyncClient`, installs a hook and serves a TCP and a UDP endpoint with `serve_all()`. `make python-examples` runs it.
 
 ## See also
 
-- [Serving from Python](python-serve.md) for the threaded server.
-- [Talking to a Modbus server from Python](python-client.md) for the synchronous client.
-- [Driving the server from your own event loop](../library/library-serve.md#driving-the-server-from-your-own-event-loop) for the C calls under it.
+- [Serving from Python](python-serve.md) for the threaded endpoint.
+- [Talking to a Modbus endpoint from Python](python-client.md) for the synchronous client.
+- [Driving the endpoint from your own event loop](../library/library-serve.md#driving-the-endpoint-from-your-own-event-loop) for the C calls under it.
 - \ref core.py "Python API reference"

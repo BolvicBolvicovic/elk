@@ -130,15 +130,15 @@ TEST(SleepUsWaitsAtLeastRequested)
 	ASSERT_MSG(os_now_us() - t0 < 1000000, "zero sleep blocked");
 }
 
-/* A context with one device and a server in `mode` on `path`; creation must give `want`. */
+/* A context with one device and an endpoint in `mode` on `path`; creation must give `want`. */
 static void
 rs485_server_attempt(elk_mode_t mode, const char* path, elk_rs485_t rs485, elk_result_t want,
 		     const char* error_part)
 {
 	elk_t*		ctx = NULL;
 	elk_device_t*	dev = NULL;
-	elk_server_t*	server = NULL;
-	elk_server_options_t	o = elk_server_options_defaults();
+	elk_endpoint_t*	endpoint = NULL;
+	elk_endpoint_options_t	o = elk_endpoint_options_defaults();
 
 	ASSERT_EQ(elk_create(&ctx), ELK_OK);
 	DEFER(ts_defer_destroy, &ctx);
@@ -147,8 +147,8 @@ rs485_server_attempt(elk_mode_t mode, const char* path, elk_rs485_t rs485, elk_r
 	o.path  = path;
 	o.baud  = 19200;
 	o.rs485.mode = rs485;
-	ASSERT_EQ(elk_server_create(ctx, &o, &server), want);
-	DEFER(ts_defer_server_close, &server);
+	ASSERT_EQ(elk_endpoint_create(ctx, &o, &endpoint), want);
+	DEFER(ts_defer_endpoint_close, &endpoint);
 	if (error_part)
 		ASSERT_MSG(strstr(elk_last_error(ctx), error_part) != NULL, "error: %s", elk_last_error(ctx));
 }
@@ -177,37 +177,37 @@ TEST(ApiRs485ServerCheckRejectsNonDeviceModes)
 {
 	elk_t*		ctx = NULL;
 	elk_device_t*	dev = NULL;
-	elk_server_options_t	o = elk_server_options_defaults();
+	elk_endpoint_options_t	o = elk_endpoint_options_defaults();
 
 	ASSERT_EQ(elk_create(&ctx), ELK_OK);
 	DEFER(ts_defer_destroy, &ctx);
 	ASSERT_EQ(elk_add_device(ctx, 1, "d", &dev), ELK_OK);
 	o.rs485.mode = ELK_RS485_KERNEL;
-	ASSERT_EQ(elk_server_check(ctx, &o), ELK_ERR_INVALID);	/* tcp */
+	ASSERT_EQ(elk_endpoint_check(ctx, &o), ELK_ERR_INVALID);	/* tcp */
 	ASSERT_MSG(strstr(elk_last_error(ctx), "rs485") != NULL, "error: %s", elk_last_error(ctx));
 	o.mode = ELK_MODE_RTU_PTY;
-	ASSERT_EQ(elk_server_check(ctx, &o), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_endpoint_check(ctx, &o), ELK_ERR_INVALID);
 	o.mode = ELK_MODE_RTU_DEVICE;
 	o.path = "/dev/ttyUSB0";
-	ASSERT_EQ(elk_server_check(ctx, &o), ELK_OK);
+	ASSERT_EQ(elk_endpoint_check(ctx, &o), ELK_OK);
 	o.rs485.rts_delay_after_us = 100001;
-	ASSERT_EQ(elk_server_check(ctx, &o), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_endpoint_check(ctx, &o), ELK_ERR_INVALID);
 	o.rs485.rts_delay_after_us = 0;
 	o.rs485.mode = (elk_rs485_t)7;
-	ASSERT_EQ(elk_server_check(ctx, &o), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_endpoint_check(ctx, &o), ELK_ERR_INVALID);
 	/* Off ignores the other RS-485 fields in any mode. */
 	o.rs485.mode = ELK_RS485_OFF;
 	o.rs485.rts_active_low = true;
 	o.mode = ELK_MODE_TCP;
-	ASSERT_EQ(elk_server_check(ctx, &o), ELK_OK);
+	ASSERT_EQ(elk_endpoint_check(ctx, &o), ELK_OK);
 	/* Manual RTS is a device-mode feature like the kernel mode. */
 	o.rs485.mode = ELK_RS485_RTS;
-	ASSERT_EQ(elk_server_check(ctx, &o), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_endpoint_check(ctx, &o), ELK_ERR_INVALID);
 	o.mode = ELK_MODE_ASCII_PTY;
-	ASSERT_EQ(elk_server_check(ctx, &o), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_endpoint_check(ctx, &o), ELK_ERR_INVALID);
 	o.mode = ELK_MODE_ASCII_DEVICE;
 	o.path = "/dev/ttyUSB0";
-	ASSERT_EQ(elk_server_check(ctx, &o), ELK_OK);
+	ASSERT_EQ(elk_endpoint_check(ctx, &o), ELK_OK);
 }
 
 static void
@@ -221,7 +221,7 @@ TEST(ApiRs485CallbackNeedsRtsMode)
 {
 	elk_t*		ctx = NULL;
 	elk_device_t*	dev = NULL;
-	elk_server_options_t	o = elk_server_options_defaults();
+	elk_endpoint_options_t	o = elk_endpoint_options_defaults();
 	elk_client_options_t	co = elk_client_options_defaults();
 	elk_client_t*	c = NULL;
 
@@ -231,11 +231,11 @@ TEST(ApiRs485CallbackNeedsRtsMode)
 	o.mode = ELK_MODE_RTU_DEVICE;
 	o.path = "/dev/ttyUSB0";
 	o.rs485.set_rts = rts_nop;
-	ASSERT_EQ(elk_server_check(ctx, &o), ELK_ERR_INVALID);	/* mode off */
+	ASSERT_EQ(elk_endpoint_check(ctx, &o), ELK_ERR_INVALID);	/* mode off */
 	o.rs485.mode = ELK_RS485_KERNEL;
-	ASSERT_EQ(elk_server_check(ctx, &o), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_endpoint_check(ctx, &o), ELK_ERR_INVALID);
 	o.rs485.mode = ELK_RS485_RTS;
-	ASSERT_EQ(elk_server_check(ctx, &o), ELK_OK);
+	ASSERT_EQ(elk_endpoint_check(ctx, &o), ELK_OK);
 
 	co.mode = ELK_MODE_RTU_DEVICE;
 	co.path = "/dev/ttyUSB0";
@@ -270,7 +270,7 @@ struct rts_event_t
 struct rts_bus_t
 {
 	os_serial_t	master;
-	bool		drain;		/* read the master on every call (the server tests) */
+	bool		drain;		/* read the master on every call (the endpoint tests) */
 	u8		rx[512];
 	u32		rx_len;
 	rts_event_t	events[BUS_EVENTS_MAX];
@@ -301,14 +301,14 @@ bus_options(rts_bus_t* bus)
 					 .set_rts_user = bus };
 }
 
-/* A device-mode server on a PTY slave with the callback; the master writes `request`, and the
+/* A device-mode endpoint on a PTY slave with the callback; the master writes `request`, and the
  * reply must be bracketed: RTS up before its first byte reaches the master, down after its last,
  * no sooner than the delays and its air time allow. */
 static void
 rts_server_exchange(elk_mode_t mode, const u8* request, u32 request_len)
 {
 #if !defined(__linux__)
-	/* The server waits for the reply to leave the line (TIOCOUTQ/tcdrain) before it releases RTS.
+	/* The endpoint waits for the reply to leave the line (TIOCOUTQ/tcdrain) before it releases RTS.
 	 * A macOS/BSD PTY keeps the bytes queued until the master reads them, and this single-threaded
 	 * test reads the master only inside the RTS callback, so the release never comes. */
 	(void)mode;
@@ -321,8 +321,8 @@ rts_server_exchange(elk_mode_t mode, const u8* request, u32 request_len)
 	rts_bus_t		bus = { .drain = true };
 	elk_t*		ctx = NULL;
 	elk_device_t*	dev = NULL;
-	elk_server_t*	server = NULL;
-	elk_server_options_t	o = elk_server_options_defaults();
+	elk_endpoint_t*	endpoint = NULL;
+	elk_endpoint_options_t	o = elk_endpoint_options_defaults();
 	u64			t0;
 	u64			air_us;
 
@@ -337,8 +337,8 @@ rts_server_exchange(elk_mode_t mode, const u8* request, u32 request_len)
 	o.path  = p.name;
 	o.baud  = BUS_BAUD;
 	o.rs485 = bus_options(&bus);
-	ASSERT_EQ(elk_server_create(ctx, &o, &server), ELK_OK);
-	DEFER(ts_defer_server_close, &server);
+	ASSERT_EQ(elk_endpoint_create(ctx, &o, &endpoint), ELK_OK);
+	DEFER(ts_defer_endpoint_close, &endpoint);
 	/* The line starts in the receive state. */
 	ASSERT_EQ(bus.count, 1);
 	ASSERT_EQ(bus.events[0].transmit, false);
@@ -347,7 +347,7 @@ rts_server_exchange(elk_mode_t mode, const u8* request, u32 request_len)
 	t0 = os_now_us();
 	while (bus.count < 3 &&
 	       os_now_us() - t0 < 3000000)
-		(void)elk_server_step(server, 5);
+		(void)elk_endpoint_step(endpoint, 5);
 	ASSERT_EQ(bus.count, 3);
 	ASSERT_EQ(bus.events[1].transmit, true);
 	ASSERT_EQ(bus.events[2].transmit, false);
@@ -359,9 +359,9 @@ rts_server_exchange(elk_mode_t mode, const u8* request, u32 request_len)
 		   "RTS up for %llu us, wanted at least %llu",
 		   (unsigned long long)(bus.events[2].us - bus.events[1].us),
 		   (unsigned long long)(RTS_BEFORE_US + air_us + RTS_AFTER_US));
-	/* The server is idle again and RTS stays released. */
+	/* The endpoint is idle again and RTS stays released. */
 	for (u32 i = 0; i < 5; i++)
-		(void)elk_server_step(server, 5);
+		(void)elk_endpoint_step(endpoint, 5);
 	ASSERT_EQ(bus.count, 3);
 #endif
 }

@@ -1,4 +1,4 @@
-"""asyncio integration: Server.serve()/running(), Context.serve_all() and AsyncClient."""
+"""asyncio integration: Endpoint.serve()/running(), Context.serve_all() and AsyncClient."""
 import asyncio
 import inspect
 import io
@@ -20,7 +20,7 @@ def free_port(kind=socket.SOCK_STREAM):
 
 def port_is_free(port):
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
-        # As the server does: connections still in TIME_WAIT (BSD refuses a plain bind then) do not
+        # As the endpoint does: connections still in TIME_WAIT (BSD refuses a plain bind then) do not
         # count, a socket that is still listening does.
         s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         try:
@@ -158,8 +158,8 @@ class ServeTest(AsyncTestCase):
     async def test_cancellation_stops_the_server_and_frees_the_port(self):
         ctx, _ = self.make_ctx()
         port = free_port()
-        server = ctx.serve(port=port)
-        task = asyncio.ensure_future(server.serve())
+        endpoint = ctx.serve(port=port)
+        task = asyncio.ensure_future(endpoint.serve())
         async with AsyncClient(port=port) as c:
             self.assertEqual(await c.read_holding_registers(0, 1), [1234])
             task.cancel()
@@ -167,34 +167,34 @@ class ServeTest(AsyncTestCase):
                 await task
             with self.assertRaises(ElkError):
                 await c.read_holding_registers(0, 1)
-        self.assertEqual(server.step(0), 1)  # the stop was seen
-        server.close()
+        self.assertEqual(endpoint.step(0), 1)  # the stop was seen
+        endpoint.close()
         self.assertTrue(port_is_free(port))
 
     async def test_stop_ends_serve_at_once(self):
         ctx, _ = self.make_ctx()
-        server = ctx.serve(port=free_port())
-        task = asyncio.ensure_future(server.serve())
+        endpoint = ctx.serve(port=free_port())
+        task = asyncio.ensure_future(endpoint.serve())
         await asyncio.sleep(0.05)
         started = time.monotonic()
-        server.stop()
+        endpoint.stop()
         self.assertEqual(await asyncio.wait_for(task, 3), 0)
         self.assertLess(time.monotonic() - started, 0.5)
 
     async def test_stop_from_another_thread(self):
         ctx, _ = self.make_ctx()
-        server = ctx.serve(port=free_port())
-        task = asyncio.ensure_future(server.serve())
+        endpoint = ctx.serve(port=free_port())
+        task = asyncio.ensure_future(endpoint.serve())
         await asyncio.sleep(0.05)
-        threading.Thread(target=server.stop).start()
+        threading.Thread(target=endpoint.stop).start()
         self.assertEqual(await asyncio.wait_for(task, 3), 0)
 
     async def test_hook_may_stop_the_server(self):
         ctx, dev = self.make_ctx()
         port = free_port()
-        server = ctx.serve(port=port)
-        dev.set_written_hook(lambda access: server.stop())
-        task = asyncio.ensure_future(server.serve())
+        endpoint = ctx.serve(port=port)
+        dev.set_written_hook(lambda access: endpoint.stop())
+        task = asyncio.ensure_future(endpoint.serve())
         async with AsyncClient(port=port, timeout_ms=200) as c:
             with self.assertRaises(ElkError):  # the stop wins over the reply
                 await c.write_register(1, 5)
@@ -202,16 +202,16 @@ class ServeTest(AsyncTestCase):
 
     async def test_a_server_cannot_run_twice(self):
         ctx, _ = self.make_ctx()
-        server = ctx.serve(port=free_port())
-        task = asyncio.ensure_future(server.serve())
+        endpoint = ctx.serve(port=free_port())
+        task = asyncio.ensure_future(endpoint.serve())
         await asyncio.sleep(0.02)
         with self.assertRaises(ElkError):
-            await server.serve()
+            await endpoint.serve()
         with self.assertRaises(ElkError):
-            server.start()
+            endpoint.start()
         with self.assertRaises(ElkError):
             await ctx.serve_all()
-        server.stop()
+        endpoint.stop()
         await task
         threaded = ctx.serve(port=free_port()).start()
         with self.assertRaises(ElkError):
@@ -220,10 +220,10 @@ class ServeTest(AsyncTestCase):
 
     async def test_closed_server_raises(self):
         ctx, _ = self.make_ctx()
-        server = ctx.serve(port=free_port())
-        server.close()
+        endpoint = ctx.serve(port=free_port())
+        endpoint.close()
         with self.assertRaises(ElkError):
-            await server.serve()
+            await endpoint.serve()
 
     async def test_http_endpoint_is_served_in_the_loop(self):
         ctx, _ = self.make_ctx()
@@ -273,8 +273,8 @@ class ThreadedServerTest(AsyncTestCase):
     async def test_async_client_talks_to_a_threaded_server(self):
         ctx, _ = self.make_ctx()
         port = free_port()
-        server = ctx.serve(port=port).start()
-        self.addCleanup(server.close)
+        endpoint = ctx.serve(port=port).start()
+        self.addCleanup(endpoint.close)
         async with AsyncClient(port=port) as c:
             self.assertEqual(await c.read_holding_registers(0, 1), [1234])
             await c.write_registers(0, [5, 6])
@@ -293,8 +293,8 @@ class ThreadedServerTest(AsyncTestCase):
     async def test_unit_and_request(self):
         ctx, _ = self.make_ctx()
         port = free_port()
-        server = ctx.serve(port=port).start()
-        self.addCleanup(server.close)
+        endpoint = ctx.serve(port=port).start()
+        self.addCleanup(endpoint.close)
         async with AsyncClient(port=port, unit=9) as c:
             with self.assertRaises(ModbusException) as raised:
                 await c.read_holding_registers(0, 1)  # no device with unit 9

@@ -1,31 +1,31 @@
 # Serving from Python
 
-Pick a transport, create the server, start it on a background thread and read the station with a client, the way your own code will.
+Pick a transport, create the endpoint, start it on a background thread and read the station with a client, the way your own code will.
 
-A server exposes every device its context has at the moment it is created, over one transport. Devices added later are not served, so build the devices first, as in [step 1](python-device.md). A context holds up to 8 servers.
+An endpoint exposes every device its context has at the moment it is created, over one transport. Devices added later are not served, so build the devices first, as in [step 1](python-device.md). A context holds up to 8 endpoints.
 
 ## Options
 
-\ref elk::core::ServerOptions "ServerOptions" holds the settings of a transport; the defaults are
+\ref elk::core::EndpointOptions "EndpointOptions" holds the settings of a transport; the defaults are
 those of a config file (TCP on `127.0.0.1:1502`, loopback only). The example picks a free port with its
 own helper `free_port()` (it binds port 0 and reads back the port the OS chose, so tests can run in
 parallel) and turns on the HTTP endpoint that [runtime control](python-lifetimes.md#runtime-control) uses.
-\ref elk::core::Context::check_server "Context.check_server()" validates the options without
-starting anything, \ref elk::core::Context::serve "Context.serve()" creates the server (`ctx` is
-the context) and \ref elk::core::Server::start "Server.start()" runs it on a background
+\ref elk::core::Context::check_endpoint "Context.check_endpoint()" validates the options without
+starting anything, \ref elk::core::Context::serve "Context.serve()" creates the endpoint (`ctx` is
+the context) and \ref elk::core::Endpoint::start "Endpoint.start()" runs it on a background
 thread, so your program keeps control of the process:
 
 ```python
-options = elk.ServerOptions(port=free_port(), http_bind_address="127.0.0.1", http_port=free_port(),
+options = elk.EndpointOptions(port=free_port(), http_bind_address="127.0.0.1", http_port=free_port(),
                                http_control=True)
-ctx.check_server(options)
-server = ctx.serve(options).start()
+ctx.check_endpoint(options)
+endpoint = ctx.serve(options).start()
 print("alive:", elk.probe(options, 1, 1000))
 ```
 
 \ref elk::core::probe "probe()" is the client side of `elk --health`: one echo request to unit 1
-of the server described by `options`, with a timeout of 1000 ms, true when the server answers. It is how
-a test waits for a server to be ready:
+of the endpoint described by `options`, with a timeout of 1000 ms, true when the server answers. It is how
+a test waits for an endpoint to be ready:
 
 ```text
 alive: True
@@ -33,42 +33,42 @@ alive: True
 
 ## Transports
 
-One context can run several servers over the same devices, in any transport: TCP, UDP, RTU, ASCII and
-their over-TCP and over-UDP variants, and PTY or serial ports for RTU and ASCII (a server for a PTY,
-`mode="rtu-pty"`, exposes `Server.pty_name` for a serial client to open). Options can also come from a
-config: \ref elk::core::Context::config_server_options "Context.config_server_options()" returns the
-`(server ...)` section of a file loaded with `Context.load_config()` as `ServerOptions` (or `None`),
+One context can run several endpoints over the same devices, in any transport: TCP, UDP, RTU, ASCII and
+their over-TCP and over-UDP variants, and PTY or serial ports for RTU and ASCII (an endpoint for a PTY,
+`mode="rtu-pty"`, exposes `Endpoint.pty_name` for a serial client to open). Options can also come from a
+config: \ref elk::core::Context::config_endpoint_options "Context.config_endpoint_options()" returns the
+`(server ...)` section of a file loaded with `Context.load_config()` as `EndpointOptions` (or `None`),
 \ref elk::core::Context::serve_config "Context.serve_config()" serves exactly that, and
-`check_server()` validates changes first. \ref elk::core::Context::running_servers "Context.running_servers"
-lists the options of every running server of the context. The example loads a profile into a second context,
-checks the same options in four transports (the keyword arguments of `check_server` override fields of
+`check_endpoint()` validates changes first. \ref elk::core::Context::running_endpoints "Context.running_endpoints"
+lists the options of every running endpoint of the context. The example loads a profile into a second context,
+checks the same options in four transports (the keyword arguments of `check_endpoint` override fields of
 the options), serves one of them and probes it:
 
 ```python
 with elk.Context() as ctx2:
     ctx2.load_config(str(ROOT / "profiles" / "flow-meter.scm"))
-    wanted = ctx2.config_server_options()
+    wanted = ctx2.config_endpoint_options()
     print(f"the profile asks for {wanted.mode.name.lower()} on port {wanted.port}")
     for mode in ("tcp", "udp", "rtu-tcp", "ascii-tcp"):
-        ctx2.check_server(wanted, mode=mode, port=free_port())
-    rtu = elk.ServerOptions(mode="rtu-tcp", port=free_port())
+        ctx2.check_endpoint(wanted, mode=mode, port=free_port())
+    rtu = elk.EndpointOptions(mode="rtu-tcp", port=free_port())
     with ctx2.serve(rtu).start():
-        print("rtu-tcp server probe:", elk.probe(rtu, 1, 1000))
+        print("rtu-tcp endpoint probe:", elk.probe(rtu, 1, 1000))
     print("RTU timing at 19200 baud:", elk.rtu_timing(19200))
 ```
 
 ```text
 the profile asks for tcp on port 1502
-rtu-tcp server probe: True
+rtu-tcp endpoint probe: True
 RTU timing at 19200 baud: RtuTiming(t35_us=2006, gap_ms=3)
 ```
 
-\ref elk::core::rtu_timing "rtu_timing()" tells the t3.5 and inter-frame gap a serial server would
+\ref elk::core::rtu_timing "rtu_timing()" tells the t3.5 and inter-frame gap a serial endpoint would
 use at a baud rate. Machines and faults are written in config files.
 
 ### RS-485
 
-A serial server (`mode="rtu-device"` or `"ascii-device"`) switches an RS-485 transceiver through
+A serial endpoint (`mode="rtu-device"` or `"ascii-device"`) switches an RS-485 transceiver through
 `rs485=Rs485Options(...)`: `"kernel"` lets the driver toggle RTS, `"rts"` makes elk toggle it itself
 (assert, `rts_delay_before_us`, send, wait for the last bit, `rts_delay_after_us`, release; exact
 delays, no new request meanwhile). With `"rts"`, `set_rts` replaces the RTS line:
@@ -77,13 +77,13 @@ delays, no new request meanwhile). With `"rts"`, `set_rts` replaces the RTS line
 def direction(transmit: bool) -> None:
     gpio.write(17, transmit)   # True: enable the transmitter
 
-opts = elk.ServerOptions(mode="rtu-device", path="/dev/ttyAMA0", baud=19200,
+opts = elk.EndpointOptions(mode="rtu-device", path="/dev/ttyAMA0", baud=19200,
                             rs485=elk.Rs485Options("rts", rts_delay_after_us=300, set_rts=direction))
 ```
 
 It is called with `False` when the port opens and with `True` and `False` around every reply, on the
-thread that steps the server and with the context lock held: it must return quickly and must not call
-the same \ref elk::core::Context "Context". An exception it raises is printed. The `Server` (or
+thread that steps the endpoint and with the context lock held: it must return quickly and must not call
+the same \ref elk::core::Context "Context". An exception it raises is printed. The `Endpoint` (or
 `Client`, or the context for a remote) keeps the callback alive. See
 [RS-485](../transports/transport-rtu.md#rs-485).
 

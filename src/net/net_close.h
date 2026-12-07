@@ -16,7 +16,7 @@ enum net_close_reason_t
 	NET_CLOSE_IDLE_TIMEOUT,	/**< no traffic for the idle timeout */
 	NET_CLOSE_DISCONNECT_FAULT,	/**< a disconnect fault fired */
 	NET_CLOSE_TLS,		/**< TLS setup, handshake failure or handshake timeout */
-	NET_CLOSE_SERVER_STOP,	/**< the server was closed with the client connected */
+	NET_CLOSE_ENDPOINT_STOP,	/**< the server was closed with the client connected */
 	NET_CLOSE_ERROR,	/**< socket error or protocol violation (bad header, buffer full) */
 };
 

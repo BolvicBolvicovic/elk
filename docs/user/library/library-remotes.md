@@ -22,7 +22,7 @@ Declare the remote before you load a config that uses it: the actions of the fil
 
 ## It runs inside your step loop
 
-Requests are queued (16 per remote), sent one at a time and completed while the context waits: @ref elk_step "elk_step()", @ref elk_run "elk_run()", @ref elk_server_step "elk_server_step()" and the descriptors of @ref elk_poll_fds "elk_poll_fds()" (the table includes the sockets of the requests in flight) all drive them. Nothing blocks a server, however slow or dead the PLC is. A program that waits on its own loop with `elk_poll_fds()` therefore wakes when a reply arrives, and one that never steps the context never talks to the PLC.
+Requests are queued (16 per remote), sent one at a time and completed while the context waits: @ref elk_step "elk_step()", @ref elk_run "elk_run()", @ref elk_endpoint_step "elk_endpoint_step()" and the descriptors of @ref elk_poll_fds "elk_poll_fds()" (the table includes the sockets of the requests in flight) all drive them. Nothing blocks a server, however slow or dead the PLC is. A program that waits on its own loop with `elk_poll_fds()` therefore wakes when a reply arrives, and one that never steps the context never talks to the PLC.
 
 ## Queue requests from your code
 

@@ -27,7 +27,7 @@ struct fx_t
 {
 	elk_t*		ctx;
 	elk_device_t*	dev;
-	elk_server_t*	server;
+	elk_endpoint_t*	endpoint;
 	u16			port;
 	pthread_t		thread;
 	bool			serving;
@@ -78,7 +78,7 @@ serve_thread(void* arg)
 {
 	fx_t* fx = arg;
 
-	elk_server_run(fx->server);
+	elk_endpoint_run(fx->endpoint);
 	return NULL;
 }
 
@@ -103,7 +103,7 @@ hammer_thread(void* arg)
 static bool
 fx_start(fx_t* fx)
 {
-	elk_server_options_t o = elk_server_options_defaults();
+	elk_endpoint_options_t o = elk_endpoint_options_defaults();
 
 	memset(fx, 0, sizeof(*fx));
 	fx->port = ts_free_port();
@@ -119,13 +119,13 @@ fx_start(fx_t* fx)
 			return false;
 	}
 	o.port = fx->port;
-	if (elk_server_create(fx->ctx, &o, &fx->server) != ELK_OK)
+	if (elk_endpoint_create(fx->ctx, &o, &fx->endpoint) != ELK_OK)
 		return false;
 	fx->serving = pthread_create(&fx->thread, NULL, serve_thread, fx) == 0;
 	return fx->serving;
 }
 
-/* Stops from this thread (not a signal); returns how long elk_server_run took to return. */
+/* Stops from this thread (not a signal); returns how long elk_endpoint_run took to return. */
 static u64
 fx_stop(fx_t* fx)
 {
@@ -133,7 +133,7 @@ fx_stop(fx_t* fx)
 
 	if (fx->serving)
 	{
-		elk_server_stop(fx->server);
+		elk_endpoint_stop(fx->endpoint);
 		pthread_join(fx->thread, NULL);
 		fx->serving = false;
 	}

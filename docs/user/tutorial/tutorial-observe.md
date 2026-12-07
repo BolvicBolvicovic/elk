@@ -37,7 +37,7 @@ int
 main(void)
 {
 	elk_t* ctx = NULL;
-	elk_server_t* server = NULL;
+	elk_endpoint_t* server = NULL;
 
 	elk_set_log_level(ELK_LOG_DEBUG); /* also log every request */
 	elk_set_log_sink(print_log, NULL);
@@ -53,7 +53,7 @@ main(void)
 		return 1;
 	}
 
-	elk_server_options_t options = elk_server_options_defaults();
+	elk_endpoint_options_t options = elk_endpoint_options_defaults();
 
 	/* The HTTP endpoint on 127.0.0.1:9102 and the web UI on its front page. The web UI also
 	 * switches the control API on; neither has a password, so keep them on 127.0.0.1. */
@@ -61,7 +61,7 @@ main(void)
 	options.http_port = 9102;
 	options.http_ui = true;
 
-	if (elk_server_create(ctx, &options, &server) != ELK_OK)
+	if (elk_endpoint_create(ctx, &options, &server) != ELK_OK)
 	{
 		fprintf(stderr, "error: %s\n", elk_last_error(ctx));
 		return 1;
@@ -70,14 +70,14 @@ main(void)
 	/* Serve for 10 seconds: open http://127.0.0.1:9102/ in a browser meanwhile. */
 	uint64_t end_ms = elk_now_ms() + 10000;
 
-	while (elk_now_ms() < end_ms && elk_server_step(server, 100) == ELK_STEP_CONTINUE)
+	while (elk_now_ms() < end_ms && elk_endpoint_step(server, 100) == ELK_STEP_CONTINUE)
 	{
 	}
 
 	/* The same text as http://127.0.0.1:9102/metrics. */
 	char metrics[8192];
 
-	elk_server_metrics(server, metrics, sizeof metrics);
+	elk_endpoint_metrics(server, metrics, sizeof metrics);
 	printf("%s", metrics);
 
 	elk_destroy(ctx);
@@ -99,7 +99,7 @@ with elk.Context() as ctx:
 
     # The HTTP endpoint on 127.0.0.1:9102 and the web UI on its front page. The web UI also
     # switches the control API on; neither has a password, so keep them on 127.0.0.1.
-    options = elk.ServerOptions(port=1502, http_bind_address="127.0.0.1", http_port=9102,
+    options = elk.EndpointOptions(port=1502, http_bind_address="127.0.0.1", http_port=9102,
                                    http_ui=True)
 
     with ctx.serve(options).start() as server:
@@ -143,7 +143,7 @@ elk_responses_total{result="dropped"} 0
 ```
 
 The last lines show two requests that were both answered. The programs above end by printing the same text without HTTP, with
-@ref elk_server_metrics "elk_server_metrics()" in C and \ref elk::core::Server::metrics "Server.metrics()"
+@ref elk_endpoint_metrics "elk_endpoint_metrics()" in C and \ref elk::core::Endpoint::metrics "Endpoint.metrics()"
 in Python, for a program that exports metrics itself. Counters start at zero when the server is created.
 A refused request counts like any answered exception, so a test can assert on the counters instead of
 reading logs ("my logger polled the input registers once a second"). The full list is in

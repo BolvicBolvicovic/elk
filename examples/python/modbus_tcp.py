@@ -36,7 +36,7 @@ class Client:
         while len(data) < n:
             chunk = self.sock.recv(n - len(data))
             if not chunk:
-                raise ConnectionError("the server closed the connection")
+                raise ConnectionError("the endpoint closed the connection")
             data += chunk
         return data
 

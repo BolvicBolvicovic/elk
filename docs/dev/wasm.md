@@ -76,7 +76,7 @@ calls `wasm_step()` from its own loop. When a blocking call (a client request, a
 `os_wait()`, the wait runs the runtime's idle callback, which steps the attached contexts: the
 server answers and the call returns, as it would with two processes. A blocking call made from
 inside a step (a hook or callback) cannot step again and runs into its timeout.
-`elk_run()`/`elk_server_run()` never return in a page; use `wasm_step()` instead.
+`elk_run()`/`elk_endpoint_run()` never return in a page; use `wasm_step()` instead.
 
 ## Limits
 

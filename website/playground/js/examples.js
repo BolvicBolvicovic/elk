@@ -8,8 +8,8 @@ const cDevice = `#include <elk.h>
 void setup(elk_t* ctx)
 {
 	elk_device_t*	dev = NULL;
-	elk_server_t*	server = NULL;
-	elk_server_options_t	options = elk_server_options_defaults();
+	elk_endpoint_t*	server = NULL;
+	elk_endpoint_options_t	options = elk_endpoint_options_defaults();
 	elk_point_t		setpoint = { .space = ELK_HOLDING, .address = 0, .value = 42, .note = "Setpoint" };
 	elk_point_t		level = {
 		.space = ELK_INPUT, .address = 0, .kind = ELK_POINT_RAMP, .note = "Level",
@@ -19,10 +19,10 @@ void setup(elk_t* ctx)
 	elk_add_device(ctx, 2, "Boiler", &dev);
 	elk_device_add_point(dev, &setpoint);
 	elk_device_add_point(dev, &level);
-	elk_device_add_server(dev, "boiler");
+	elk_device_add_endpoint(dev, "boiler");
 	options.id = "boiler";
 	options.port = 1510;
-	if (elk_server_create(ctx, &options, &server) != ELK_OK)
+	if (elk_endpoint_create(ctx, &options, &server) != ELK_OK)
 		printf("cannot start the server: %s\\n", elk_last_error(ctx));
 }
 `;
@@ -64,7 +64,7 @@ def setup(ctx):
     dev.add_point("holding", 0, value=7, note="Setpoint")
     dev.add_point("input", 0, ramp={"from": 0, "to": 50, "step": 1, "every_ms": 1000}, note="Temperature")
     dev.set_written_hook(lambda access: print(f"a client wrote {list(access.values)} to holding {access.address}"))
-    dev.add_server("chiller")
+    dev.add_endpoint("chiller")
     ctx.serve(id="chiller", port=1520)
 `;
 

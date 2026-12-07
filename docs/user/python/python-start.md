@@ -18,7 +18,7 @@ generated from the docstrings of the package; these pages do not repeat it.
 ## Pages
 
 - [Devices and points](python-device.md): points of every kind, strings, behaviours (ramp, sine, lag, noise, degradation), faults, machines and actions from config text, file records, a FIFO, a device from a config file.
-- [Serving](python-serve.md): server options and transports, `serve`, probing.
+- [Serving](python-serve.md): endpoint options and transports, `serve`, probing.
 - [Host writes](python-simulate.md): host writes against client writes.
 - [Hooks](python-hooks.md): the access hook, post-write hook, a vendor function code, frame and connection hooks.
 - [Logs, control, threads and lifetimes](python-lifetimes.md)
@@ -47,7 +47,7 @@ ELK_LIB=$PWD/libelk.so PYTHONPATH=python python3 -c "import elk; print(elk.libra
 ```
 
 \ref core.py "The API overview" lists where the package looks for the library and the limits it
-inherits from the C library (16 devices and 8 servers per context).
+inherits from the C library (16 devices and 8 endpoints per context).
 
 ## Run it
 

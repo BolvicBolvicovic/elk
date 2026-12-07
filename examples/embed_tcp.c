@@ -1,6 +1,6 @@
 /**
  * @file
- * @brief Embeds elk in a host program: one device built in code, a Modbus TCP server on a
+ * @brief Embeds elk in a host program: one device built in code, a Modbus TCP endpoint on a
  *        free loopback port, and a raw MBAP client in the same process.
  *
  * Only "elk.h" is included from the library. Exit status 0 means the register read back the
@@ -38,8 +38,8 @@ main(void)
 {
 	elk_t*	ctx = NULL;
 	elk_device_t* dev      = NULL;
-	elk_server_t* server   = NULL;
-	elk_server_options_t options = elk_server_options_defaults();
+	elk_endpoint_t* endpoint   = NULL;
+	elk_endpoint_options_t options = elk_endpoint_options_defaults();
 	elk_point_t	point     = { .space = ELK_HOLDING, .address = 10, .type = ELK_TYPE_U16, .value = 1234 };
 	int		client    = -1;
 	int		status    = 1;
@@ -58,7 +58,7 @@ main(void)
 	}
 
 	options.port = free_port();
-	if (elk_server_create(ctx, &options, &server) != ELK_OK)
+	if (elk_endpoint_create(ctx, &options, &endpoint) != ELK_OK)
 	{
 		fprintf(stderr, "server: %s\n", elk_last_error(ctx));
 		goto done;
@@ -88,7 +88,7 @@ main(void)
 		{
 			struct pollfd pfd = { .fd = client, .events = POLLIN };
 
-			if (elk_server_step(server, 1) != ELK_STEP_CONTINUE)
+			if (elk_endpoint_step(endpoint, 1) != ELK_STEP_CONTINUE)
 				break;
 			if (poll(&pfd, 1, 0) > 0)
 			{
@@ -121,7 +121,7 @@ main(void)
 done:
 	if (client >= 0)
 		close(client);
-	elk_server_close(server);
+	elk_endpoint_close(endpoint);
 	elk_destroy(ctx);
 	return status;
 }

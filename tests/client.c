@@ -1,4 +1,4 @@
-/* The Modbus client (elk_client_*) against a real library server. The server runs on its own
+/* The Modbus client (elk_client_*) against a real library endpoint. The endpoint runs on its own
  * thread and only ever talks to the client over a socket (or a PTY): the client never steps it. */
 #define _GNU_SOURCE
 #include "vtest.h"
@@ -26,7 +26,7 @@ typedef struct fx_t fx_t;
 struct fx_t
 {
 	elk_t*		ctx;
-	elk_server_t*	server;
+	elk_endpoint_t*	endpoint;
 	elk_mode_t		mode;
 	u16			port;
 	pthread_t		thread;
@@ -83,19 +83,19 @@ server_thread(void* arg)
 	fx_t* fx = arg;
 
 	while (!atomic_load(&fx->stop))
-		(void)elk_server_step(fx->server, 5);
+		(void)elk_endpoint_step(fx->endpoint, 5);
 	return NULL;
 }
 
 static bool
 server_up(fx_t* fx)
 {
-	elk_server_options_t o = elk_server_options_defaults();
+	elk_endpoint_options_t o = elk_endpoint_options_defaults();
 
 	o.mode = fx->mode;
 	o.port = fx->port;
-	elk_server_create(fx->ctx, &o, &fx->server);
-	if (!fx->server)
+	elk_endpoint_create(fx->ctx, &o, &fx->endpoint);
+	if (!fx->endpoint)
 		return false;
 	atomic_store(&fx->stop, false);
 	fx->serving = pthread_create(&fx->thread, NULL, server_thread, fx) == 0;
@@ -105,7 +105,7 @@ server_up(fx_t* fx)
 static void
 server_down(fx_t* fx)
 {
-	if (!fx->server)
+	if (!fx->endpoint)
 		return;
 	if (fx->serving)
 	{
@@ -113,8 +113,8 @@ server_down(fx_t* fx)
 		pthread_join(fx->thread, NULL);
 		fx->serving = false;
 	}
-	elk_server_close(fx->server);
-	fx->server = NULL;
+	elk_endpoint_close(fx->endpoint);
+	fx->endpoint = NULL;
 }
 
 /* One device (unit 1) with holding 0-9 = 100+i, input 0-3 = 200+i, coils 0-15 (odd on) and
@@ -157,7 +157,7 @@ fx_start(fx_t* fx, elk_mode_t mode)
 	       server_up(fx);
 }
 
-/* Stops the server and destroys the context; safe on a half-started fixture. */
+/* Stops the endpoint and destroys the context; safe on a half-started fixture. */
 static void
 fx_stop(void* arg)
 {
@@ -483,14 +483,14 @@ TEST(ClientRawRequestAndBroadcast)
 	ASSERT_EQ(elk_client_read_holding_registers(c, 1, 0, 1, regs) == ELK_OK && regs[0] == 100);
 }
 
-/* A client over a serial line: the server's PTY slave is a device path. */
+/* A client over a serial line: the endpoint's PTY slave is a device path. */
 static void
 serial_round_trip(elk_mode_t server_mode, elk_mode_t client_mode)
 {
 	elk_t*		ctx = NULL;
 	elk_device_t*	dev = NULL;
 	elk_point_t		p = { .space = ELK_HOLDING, .address = 0, .type = ELK_TYPE_U16, .value = 4242 };
-	elk_server_options_t so = elk_server_options_defaults();
+	elk_endpoint_options_t so = elk_endpoint_options_defaults();
 	elk_client_options_t co = elk_client_options_defaults();
 	elk_client_t*	c = NULL;
 	uint16_t		regs[2];
@@ -505,14 +505,14 @@ serial_round_trip(elk_mode_t server_mode, elk_mode_t client_mode)
 	p.address = 1;
 	ASSERT_EQ(elk_device_add_point(dev, &p), ELK_OK);
 	so.mode    = server_mode;
-	elk_server_create(ctx, &so, &fixture.server);
-	ASSERT_EQ(fixture.server != NULL);
+	elk_endpoint_create(ctx, &so, &fixture.endpoint);
+	ASSERT_EQ(fixture.endpoint != NULL);
 	atomic_store(&fixture.stop, false);
 	fixture.serving = pthread_create(&fixture.thread, NULL, server_thread, &fixture) == 0;
 	ASSERT_EQ(fixture.serving);
 
 	co.mode       = client_mode;
-	co.path       = elk_server_pty_name(fixture.server);
+	co.path       = elk_endpoint_pty_name(fixture.endpoint);
 	co.timeout_ms = 2000;
 	elk_client_open(&co, &c);
 	DEFER(ts_defer_client_close, &c);
@@ -557,7 +557,7 @@ TEST(ClientSerialDeviceMissing)
 
 TEST(ClientIsIndependentOfAnyContext)
 {
-	/* Two clients of one server, neither touching the server's context. */
+	/* Two clients of one endpoint, neither touching the endpoint's context. */
 	elk_client_t*	a;
 	elk_client_t*	b;
 	uint16_t		x[1];

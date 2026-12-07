@@ -25,7 +25,7 @@ int
 main(void)
 {
 	elk_t* ctx = NULL;
-	elk_server_t* server = NULL;
+	elk_endpoint_t* server = NULL;
 
 	if (elk_create(&ctx) != ELK_OK)
 	{
@@ -42,23 +42,23 @@ main(void)
 
 	/* Where to listen. These are the defaults, written out: Modbus TCP on the port 1502,
 	 * reachable from this computer only ("0.0.0.0" would open it to the network). */
-	elk_server_options_t options = elk_server_options_defaults();
+	elk_endpoint_options_t options = elk_endpoint_options_defaults();
 
 	options.mode = ELK_MODE_TCP;
 	options.bind_address = "127.0.0.1";
 	options.port = 1502;
 
-	if (elk_server_create(ctx, &options, &server) != ELK_OK)
+	if (elk_endpoint_create(ctx, &options, &server) != ELK_OK)
 	{
 		fprintf(stderr, "error: %s\n", elk_last_error(ctx));
 		return 1;
 	}
 	printf("serving unit 1 on 127.0.0.1:1502, press Ctrl-C to stop\n");
 
-	/* The server only works while you call elk_server_step(): it accepts connections, reads
+	/* The server only works while you call elk_endpoint_step(): it accepts connections, reads
 	 * requests and sends answers, waiting at most 100 ms for something to do. It returns
 	 * ELK_STEP_CONTINUE as long as the server runs. */
-	while (elk_server_step(server, 100) == ELK_STEP_CONTINUE)
+	while (elk_endpoint_step(server, 100) == ELK_STEP_CONTINUE)
 	{
 	}
 
@@ -77,7 +77,7 @@ with elk.Context() as ctx:
 
     # Where to listen: Modbus TCP on port 1502, reachable from this computer only
     # ("0.0.0.0" would open it to the network).
-    options = elk.ServerOptions(mode="tcp", bind_address="127.0.0.1", port=1502)
+    options = elk.EndpointOptions(mode="tcp", bind_address="127.0.0.1", port=1502)
 
     # start() serves on a background thread, so the script can go on and be the client.
     with ctx.serve(options).start():
@@ -102,8 +102,8 @@ with elk.Context() as ctx:
 ```
 
 - **Scheme / Bash.** The `elk` program reads the `(server ...)` form of the file and serves until you press Ctrl-C. Add `--check` to validate the file without opening a port.
-- **C.** @ref elk_server_options_defaults "elk_server_options_defaults()" returns the same defaults as a config file. @ref elk_server_create "elk_server_create()" opens the port: it fails with `ELK_ERR_LISTEN` when the port is in use. Your program runs the server itself with @ref elk_server_step "elk_server_step()"; the steps after this one put their own work in that loop. Ctrl-C ends the program at once: [step 8](tutorial-ship.md) shows a clean shutdown.
-- **Python.** \ref elk::core::Context::serve "Context.serve()" makes the server and \ref elk::core::Server::start "Server.start()" runs it on a background thread, so the script continues and can be a client of its own server.
+- **C.** @ref elk_endpoint_options_defaults "elk_endpoint_options_defaults()" returns the same defaults as a config file. @ref elk_endpoint_create "elk_endpoint_create()" opens the port: it fails with `ELK_ERR_LISTEN` when the port is in use. Your program runs the server itself with @ref elk_endpoint_step "elk_endpoint_step()"; the steps after this one put their own work in that loop. Ctrl-C ends the program at once: [step 8](tutorial-ship.md) shows a clean shutdown.
+- **Python.** \ref elk::core::Context::serve "Context.serve()" makes the server and \ref elk::core::Endpoint::start "Endpoint.start()" runs it on a background thread, so the script continues and can be a client of its own server.
 
 The same devices can be served over any other transport (Modbus UDP, RTU or ASCII over TCP, a serial line
 or a PTY) by changing only the `mode`; the devices do not change. For example, RTU frames over TCP:
@@ -113,11 +113,11 @@ or a PTY) by changing only the `mode`; the devices do not change. For example, R
 ```
 
 ```c
-options.mode = ELK_MODE_RTU_TCP; /* in serve.c above, before elk_server_create() */
+options.mode = ELK_MODE_RTU_TCP; /* in serve.c above, before elk_endpoint_create() */
 ```
 
 ```python
-options = elk.ServerOptions(mode="rtu-tcp", port=1502)  # instead of the options of serve.py above
+options = elk.EndpointOptions(mode="rtu-tcp", port=1502)  # instead of the options of serve.py above
 ```
 
 [Transports](../transports/transports.md) lists the modes and what each one needs.

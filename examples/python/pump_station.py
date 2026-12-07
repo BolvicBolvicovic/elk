@@ -207,8 +207,8 @@ def add_status_block(dev, process, policy):
 class Station:
     """A station served on loopback, for tests: see running_station()."""
 
-    def __init__(self, ctx, dev, process, policy, server, options):
-        self.ctx, self.dev, self.process, self.policy, self.server = ctx, dev, process, policy, server
+    def __init__(self, ctx, dev, process, policy, endpoint, options):
+        self.ctx, self.dev, self.process, self.policy, self.endpoint = ctx, dev, process, policy, endpoint
         self.port = options.port
         self.http_port = options.http_port
 
@@ -236,10 +236,10 @@ def running_station():
         dev.set_written_hook(policy.written)
         add_status_block(dev, process, policy)
         dev.set_value("input", INFLOW, 40.0)        # no ramp: the same level curve on every run
-        options = elk.ServerOptions(port=free_port(), http_bind_address="127.0.0.1",
+        options = elk.EndpointOptions(port=free_port(), http_bind_address="127.0.0.1",
                                        http_port=free_port(), http_control=True)
-        with ctx.serve(options).start() as server:
-            yield Station(ctx, dev, process, policy, server, options)
+        with ctx.serve(options).start() as endpoint:
+            yield Station(ctx, dev, process, policy, endpoint, options)
 
 
 def free_port():
@@ -302,10 +302,10 @@ def main():
     dev.set_access_hook(policy)
     dev.set_written_hook(policy.written)
     add_status_block(dev, process, policy)
-    options = elk.ServerOptions(port=free_port(), http_bind_address="127.0.0.1", http_port=free_port(),
+    options = elk.EndpointOptions(port=free_port(), http_bind_address="127.0.0.1", http_port=free_port(),
                                    http_control=True)
-    ctx.check_server(options)
-    server = ctx.serve(options).start()
+    ctx.check_endpoint(options)
+    endpoint = ctx.serve(options).start()
     print("alive:", elk.probe(options, 1, 1000))
     with Client(options.port) as plc:
         print("site:", plc.read_string(SITE_NAME, 8))
@@ -329,14 +329,14 @@ def main():
         heading("2b. Options from a config, other transports")
         with elk.Context() as ctx2:
             ctx2.load_config(str(ROOT / "profiles" / "flow-meter.scm"))
-            wanted = ctx2.config_server_options()
+            wanted = ctx2.config_endpoint_options()
             print(f"the profile asks for {wanted.mode.name.lower()} on port {wanted.port}")
             for mode in ("tcp", "udp", "rtu-tcp", "ascii-tcp"):
-                ctx2.check_server(wanted, mode=mode, port=free_port())
-            rtu = elk.ServerOptions(mode="rtu-tcp", port=free_port())
+                ctx2.check_endpoint(wanted, mode=mode, port=free_port())
+            rtu = elk.EndpointOptions(mode="rtu-tcp", port=free_port())
             with ctx2.serve(rtu).start():
                 alive = elk.probe(rtu, 1, 1000)
-                print("rtu-tcp server probe:", alive)
+                print("rtu-tcp endpoint probe:", alive)
                 check("the same device answers over RTU-over-TCP", alive)
             print("RTU timing at 19200 baud:", elk.rtu_timing(19200))
         # Step 3: simulate the process from the host.
@@ -413,7 +413,7 @@ def main():
         keys = ("event", "fc", "result", "transport", "unit")
         print("a request logged as JSON:", json.dumps({k: request[-1][k] for k in keys}, sort_keys=True))
         check("the log sink saw the request", bool(lines))
-        for line in server.metrics().splitlines():
+        for line in endpoint.metrics().splitlines():
             if line.split(" ")[0] in ('elk_requests_total{fc="3"}', 'elk_requests_total{fc="5"}'):
                 print(line)
         base = f"http://127.0.0.1:{options.http_port}"
@@ -441,7 +441,7 @@ def main():
         print("mode off: pump running =", bool(plc.discrete(RUNNING)[0]))
         check("mode off stops the pump", plc.discrete(RUNNING)[0] == 0)
 
-    server.close()
+    endpoint.close()
     ctx.close()
 
     print("\nall checks passed" if not check.failed else f"\n{check.failed} check(s) failed")

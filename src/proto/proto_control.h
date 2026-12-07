@@ -33,7 +33,7 @@ struct proto_control_t
 const char*	proto_control_set_endpoint_fault(net_link_t* link, fault_kind_t kind, const fault_t* fault,
 					     bool tcp_like);
 
-/** @brief Removes the endpoint fault of @p kind; false when none is set or the kind is no server kind. */
+/** @brief Removes the endpoint fault of @p kind; false when none is set or the kind is no endpoint kind. */
 bool	proto_control_clear_endpoint_fault(net_link_t* link, fault_kind_t kind);
 
 /**
