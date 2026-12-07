@@ -104,7 +104,7 @@ ts_socketpair(int domain, int type, int protocol, int sv[2])
 	    getsockname(listener, (struct sockaddr*)&addr, &len) != 0 ||
 	    client == INVALID_SOCKET ||
 	    connect(client, (struct sockaddr*)&addr, sizeof(addr)) != 0 ||
-	    (endpoint = accept(listener, NULL, NULL)) == INVALID_SOCKET)
+	    (server = accept(listener, NULL, NULL)) == INVALID_SOCKET)
 	{
 		if (client != INVALID_SOCKET)
 			closesocket(client);
