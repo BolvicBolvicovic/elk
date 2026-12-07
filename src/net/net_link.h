@@ -9,7 +9,7 @@
  * the device faults. Appending a kind never changes the rolls of the kinds before it.
  *
  * A restart takes the endpoint down: the media close every connection and the listener, socket
- * or line (see net_link_restart_t), and open them again once `down_ms` have passed.
+ * or line (see net_link_restart_t), and open them again once `delay_ms` have passed.
  */
 #ifndef NET_LINK_H
 #define NET_LINK_H
@@ -34,7 +34,7 @@ enum net_link_kind_t
 	NET_LINK_DROP,		/**< the reply is never written */
 	NET_LINK_DISCONNECT,	/**< the reply is dropped and the connection closed (TCP stream media) */
 	NET_LINK_CORRUPT,	/**< one byte of the reply is flipped */
-	NET_LINK_RESTART,	/**< the reply is dropped and the endpoint restarts: down for `down_ms`, then open again */
+	NET_LINK_RESTART,	/**< the reply is dropped and the endpoint restarts: down for `delay_ms`, then open again */
 	NET_LINK_KINDS,
 };
 
@@ -42,8 +42,7 @@ enum net_link_kind_t
 struct net_link_fault_t
 {
 	u32		percent;	/**< 0..100; ignored with a schedule */
-	u32		delay_ms;
-	u32		down_ms;	/**< NET_LINK_RESTART: time down before the endpoint reopens; 0 = at the next step */
+	u32		delay_ms;	/**< NET_LINK_DELAY: added delay; NET_LINK_RESTART: time down, 0 = reopen at the next step */
 	u8		schedule_count;	/**< 0..TRIGGER_MAX_STEPS */
 	u64		schedule_id;	/**< 0 = no schedule */
 	trigger_step_t	schedule[TRIGGER_MAX_STEPS];
@@ -104,7 +103,7 @@ const char*	net_link_kind_name(net_link_kind_t kind);
  * @brief Decides one reply frame; counts what acted. With no fault set nothing is rolled.
  *
  * Restart wins over disconnect, disconnect over drop, drop over delay and corrupt. A restart also
- * sets `link->restart` (down, until `now_ms` plus the fault's `down_ms`). NULL @p link means no faults.
+ * sets `link->restart` (down, until `now_ms` plus the fault's `delay_ms`). NULL @p link means no faults.
  */
 net_link_verdict_t	net_link_decide(net_link_t* link, u64 now_ms);
 

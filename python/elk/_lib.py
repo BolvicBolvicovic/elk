@@ -117,7 +117,6 @@ class FaultC(ctypes.Structure):
     _fields_ = [
         ("percent", ctypes.c_uint32),
         ("delay_ms", ctypes.c_uint32),
-        ("down_ms", ctypes.c_uint32),
         ("code", ctypes.c_uint8),
         ("mode", ctypes.c_int),
         ("schedule_count", ctypes.c_uint32),

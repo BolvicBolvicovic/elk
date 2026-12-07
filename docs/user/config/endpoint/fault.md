@@ -9,9 +9,8 @@ The form is the same `(fault ...)` as for a device; its position gives the scope
 ```scheme
 (fault
   (kind delay|drop|disconnect|corrupt|restart)
-  [(delay-ms N)]                  ; delay only
+  [(delay-ms N)]                  ; delay (required) and restart (the down time)
   [(mode pdu)]                    ; corrupt only, the only value
-  [(down-ms N)]                   ; restart only
   [(percent N)]                   ; not allowed together with schedule
   [(schedule (step (after-ms N) (count N)) ...)])
 ```
@@ -40,7 +39,7 @@ changes which requests a device fault hits.
 | `drop` | It is never written; the connection stays open. |
 | `disconnect` | It is never written and the connection is closed. |
 | `corrupt` | One byte of the frame (header, PDU or checksum) is flipped. |
-| `restart` | It is never written and the endpoint restarts: every connection and the listener, socket or line go down for `down-ms` (0-60000), then it serves again. See [restart](fault-restart.md). |
+| `restart` | It is never written and the endpoint restarts: every connection and the listener, socket or line go down for `delay-ms` (0-60000, default 0), then it serves again. See [restart](fault-restart.md). |
 
 `kind` is required and is one of the five above; the other device fault kinds (`exception`,
 `sensor-disconnect`, `custom`) act on a device, and the device [`restart`](../faults/restart.md) is a different fault
@@ -56,8 +55,7 @@ changes which requests a device fault hits.
 - `(fault (kind disconnect)) is not valid in udp mode (TCP-like transports only)`: only `tcp`, `rtu-tcp` and `ascii-tcp` have connections to close.
 - `an endpoint fault corrupts bytes: only (mode pdu) applies`: remove `(mode register)` or `(mode checksum)`.
 - `missing required option (delay-ms ...)`: a `delay` needs its duration.
-- `delay-ms is only valid for kind delay`: remove `(delay-ms ...)` from the other kinds.
-- `down-ms is only valid for kind restart`: remove `(down-ms ...)` from the other kinds.
+- `delay-ms is only valid for kind delay and restart`: remove `(delay-ms ...)` from the other kinds.
 - `percent cannot be combined with schedule`: use one of the two.
 - `must be between 0 and 100`: `percent` is a percentage.
 

@@ -1035,7 +1035,7 @@ def _locked(method):
     return wrapper
 
 
-def _fault_struct(percent, delay_ms, code, mode, schedule, down_ms=0):
+def _fault_struct(percent, delay_ms, code, mode, schedule):
     """Builds the FaultC of Device.set_fault and Endpoint.set_fault; raises ElkError for a bad option."""
     c = _lib.FaultC()
     steps = list(schedule) if schedule is not None else []
@@ -1045,7 +1045,6 @@ def _fault_struct(percent, delay_ms, code, mode, schedule, down_ms=0):
         raise ElkError("percent cannot be combined with a schedule")
     c.percent = 0 if steps else _u(100 if percent is None else percent, "percent", 1 << 32)
     c.delay_ms = _u(delay_ms, "delay_ms", 1 << 32)
-    c.down_ms = _u(down_ms, "down_ms", 1 << 32)
     c.code = _u(code, "code", 256)
     c.mode = int(_coerce(CorruptMode, mode, "corrupt mode"))
     c.schedule_count = len(steps)
@@ -2199,23 +2198,22 @@ class Endpoint:
         self._frame_ref = ref
 
     @_locked
-    def set_fault(self, kind, percent=None, delay_ms=0, code=0, mode="pdu", schedule=None, down_ms=0) -> None:
+    def set_fault(self, kind, percent=None, delay_ms=0, code=0, mode="pdu", schedule=None) -> None:
         """@brief Sets a fault on this endpoint, replacing the fault of that kind it had.
 
         An endpoint fault belongs to the connection or line, not to a device: it acts on every reply frame
         of this endpoint, after the frame hook, on the bytes on the wire. It adds to the faults of the
         devices. It applies from the next reply; the dice use the endpoint's seed on a stream of their own.
-        @param kind A FaultKind or its name: `"delay"` (hold the reply `delay_ms` longer), `"drop"` (never write it), `"disconnect"` (close the connection; `tcp`, `rtu-tcp` and `ascii-tcp` only), `"corrupt"` (flip one byte of the frame) or `"restart"` (do not write the reply, close every connection and the listener, socket or line for `down_ms`, then serve again at the same address; the devices keep their state; a serial line is kept open and its input discarded while down).
+        @param kind A FaultKind or its name: `"delay"` (hold the reply `delay_ms` longer), `"drop"` (never write it), `"disconnect"` (close the connection; `tcp`, `rtu-tcp` and `ascii-tcp` only), `"corrupt"` (flip one byte of the frame) or `"restart"` (do not write the reply, close every connection and the listener, socket or line for `delay_ms`, then serve again at the same address; the devices keep their state; a serial line is kept open and its input discarded while down).
         @param percent Chance per reply, 0-100; default 100. Not with `schedule`.
-        @param delay_ms `delay` only: milliseconds 1-60000, required.
-        @param down_ms `restart` only: how long the endpoint stays down, milliseconds 0-60000; 0 (default) reopens at the next step.
+        @param delay_ms `delay`: milliseconds 1-60000, required. `restart`: how long the endpoint stays down, milliseconds 0-60000; 0 (default) reopens at the next step.
         @param code Must stay 0: an endpoint fault has no exception code.
         @param mode Only `"pdu"` (default, the corrupt kind flips a byte of the frame); other modes do not apply to an endpoint.
         @param schedule A list of steps, each `(after_ms, count)` or `{"after_ms": ..., "count": ...}` (at most 8): the fault fires for `count` consecutive replies per step instead of by percent.
         @throws ElkError If the kind is not one of the five, an option is out of range or belongs to another kind, `disconnect` is asked of a mode without connections, or the endpoint is closed.
         """
         k = int(_coerce(FaultKind, kind, "fault kind"))
-        c = _fault_struct(percent, delay_ms, code, mode, schedule, down_ms)
+        c = _fault_struct(percent, delay_ms, code, mode, schedule)
         result = lib.elk_endpoint_set_fault(self._live(), k, ctypes.byref(c))
         if result:
             raise _fail(self._ctx._h, result, "cannot set the fault")
@@ -2680,10 +2678,8 @@ class Context:
                                          for i in range(c.schedule_count)]
                 else:
                     entry["percent"] = c.percent
-                if kind == FaultKind.DELAY:
+                if kind in (FaultKind.DELAY, FaultKind.RESTART):
                     entry["delay_ms"] = c.delay_ms
-                if kind == FaultKind.RESTART:
-                    entry["down_ms"] = c.down_ms
                 out[kind.name.lower()] = entry
             return out
 

@@ -36,11 +36,13 @@ setup(elk_t** ctx)
 }
 
 /* Serves the endpoint for @p ms. */
+/* Always one step, even past the deadline: a slow host must still see the reopen that is due. */
 static void
 pump_until(elk_endpoint_t* endpoint, u64 deadline)
 {
-	while (os_now_ms() < deadline)
+	do
 		(void)elk_endpoint_step(endpoint, 1);
+	while (os_now_ms() < deadline);
 }
 
 static void
@@ -59,11 +61,11 @@ fault(elk_fault_kind_t kind, u32 percent)
 }
 
 static elk_fault_t
-restart_fault(u32 percent, u32 down_ms)
+restart_fault(u32 percent, u32 delay_ms)
 {
 	elk_fault_t f = fault(ELK_FAULT_RESTART, percent);
 
-	f.down_ms = down_ms;
+	f.delay_ms = delay_ms;
 	return f;
 }
 
@@ -628,7 +630,7 @@ TEST(LinkRestartByScheduleFiresOnceAndEveryConnectionGoes)
 TEST(LinkRestartWinsOverTheOtherKinds)
 {
 	net_link_t		link = { 0 };
-	net_link_fault_t	all = { .percent = 100, .down_ms = 40 };
+	net_link_fault_t	all = { .percent = 100, .delay_ms = 40 };
 	net_link_verdict_t	verdict;
 
 	net_link_seed(&link, 1);
@@ -779,15 +781,13 @@ TEST(LinkRejectsWhatALinkCannotDo)
 	ASSERT_EQ(elk_clear_fault(tcp, ELK_FAULT_EXCEPTION), ELK_ERR_INVALID);
 	ASSERT_EQ(elk_endpoint_clear_fault(NULL, ELK_FAULT_DROP), ELK_ERR_INVALID);
 
-	bad = fault(ELK_FAULT_RESTART, 100);	/* down_ms only for restart, and at most 60000 */
-	bad.down_ms = 60001;
+	bad = fault(ELK_FAULT_RESTART, 100);	/* delay_ms is the down time: at most 60000 */
+	bad.delay_ms = 60001;
 	ASSERT_EQ(elk_set_fault(tcp, ELK_FAULT_RESTART, &bad), ELK_ERR_INVALID);
-	bad.down_ms = 60000;
+	bad.delay_ms = 60000;
 	ASSERT_EQ(elk_set_fault(tcp, ELK_FAULT_RESTART, &bad), ELK_OK);
-	bad.delay_ms = 5;
-	ASSERT_EQ(elk_set_fault(tcp, ELK_FAULT_RESTART, &bad), ELK_ERR_INVALID);
 	bad = fault(ELK_FAULT_DROP, 100);
-	bad.down_ms = 5;
+	bad.delay_ms = 5;
 	ASSERT_EQ(elk_set_fault(tcp, ELK_FAULT_DROP, &bad), ELK_ERR_INVALID);
 	ASSERT_EQ(elk_set_fault(elk_device_at(ctx, 0), ELK_FAULT_DROP, &bad), ELK_ERR_INVALID);
 }
@@ -800,7 +800,7 @@ TEST(LinkRestartOfADeviceHasNoDownTime)
 	DEFER(ts_defer_destroy, &ctx);
 	setup(&ctx);
 	ASSERT_EQ(elk_set_fault(elk_device_at(ctx, 0), ELK_FAULT_RESTART, &f), ELK_OK);
-	f.down_ms = 5;
+	f.delay_ms = 5;
 	ASSERT_EQ(elk_set_fault(elk_device_at(ctx, 0), ELK_FAULT_RESTART, &f), ELK_ERR_INVALID);
 }
 

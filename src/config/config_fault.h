@@ -15,7 +15,7 @@ enum config_fault_scope_t
 {
 	CONFIG_FAULT_DEVICE,	/**< in a (device ...): `(kind custom)` is valid */
 	CONFIG_FAULT_STATE,	/**< in a machine state overlay */
-	CONFIG_FAULT_ENDPOINT,	/**< in an (endpoint ...): `(down-ms N)` of a restart is valid */
+	CONFIG_FAULT_ENDPOINT,	/**< in an (endpoint ...): `(delay-ms N)` of a restart is valid */
 };
 
 /**

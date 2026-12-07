@@ -358,7 +358,7 @@ the socket; both remember where they were bound (`net_bind_t`) and, at the start
 host fd is the host's): it resets the adapter like a close, and reads and discards input until the down time ends. The
 down time reaches the wait through `net_link_down_timeout()`, so nothing sleeps. A device `restart` fault stays what it
 was (`decision.restart`, a power cycle of the device); both share `FAULT_RESTART`, told apart by `fault_check()`'s
-`endpoint` argument (only an endpoint restart has `down_ms`).
+`endpoint` argument (only an endpoint restart has a `delay_ms`, its down time).
 
 TLS is a medium feature: `net_stream_set_tls()` hands the medium a `net_tls_ctx_t` and the
 handshake timeout, each accepted connection then gets a session (`net_stream_conn_t.tls`), and the

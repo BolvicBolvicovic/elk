@@ -5,12 +5,12 @@ Restarts the endpoint itself: it closes every connection and its listener, socke
 ## Syntax
 
 ```scheme
-(fault (kind restart) [(down-ms N)] [(percent N)] [(schedule (step (after-ms N) (count N)) ...)])
+(fault (kind restart) [(delay-ms N)] [(percent N)] [(schedule (step (after-ms N) (count N)) ...)])
 ```
 
 ## Default
 
-`percent 100`, `down-ms 0`
+`percent 100`, `delay-ms 0`
 
 ## Valid in
 
@@ -34,8 +34,8 @@ and the frame hook saw the frame. When it fires:
   - `rtu` and `ascii` (a serial device, a PTY or a host file descriptor): the line stays open, because a PTY would come
     back under another name and a host descriptor belongs to the host, but it goes silent: what arrives while it is down is
     read and thrown away, and no reply is written;
-- after `down-ms` milliseconds (0 to 60000) it opens again on the same address, port and device with the same options
-  (the TLS settings are kept), and serves the next request. With the default `down-ms 0` that happens at the next step of the
+- after `delay-ms` milliseconds (the down time) (0 to 60000) it opens again on the same address, port and device with the same options
+  (the TLS settings are kept), and serves the next request. With the default `delay-ms 0` that happens at the next step of the
   endpoint, so a client that reconnects at once is served. The wait is part of the endpoint's wait deadline: nothing sleeps
   and the other endpoints keep running.
 
@@ -56,16 +56,16 @@ client never gets an answer: use a schedule or a lower percent.
 
 ## Errors
 
-- `down-ms is only valid for kind restart`: remove `(down-ms ...)` from the other kinds.
-- `down-ms is only valid for the restart of an endpoint`: a `restart` inside a `(device ...)` has no down time; it resets the device and nothing goes down.
-- `must be between 0 and 60000`: `down-ms` is in milliseconds, at most one minute.
+- `delay-ms is only valid for kind delay and restart`: remove `(delay-ms ...)` from the other kinds.
+- `delay-ms is only valid for the restart of an endpoint`: a `restart` inside a `(device ...)` has no down time; it resets the device and nothing goes down.
+- `must be between 0 and 60000`: `delay-ms` is in milliseconds, at most one minute.
 - `endpoint already has a (fault (kind restart) ...); only one is allowed per kind`: an endpoint has at most one restart.
 
 ## Examples
 
 ```scheme
 (endpoint (mode tcp) (port 1502)
-  (fault (kind restart) (down-ms 2000)             ; one restart after 30 s: the server is gone for 2 s
+  (fault (kind restart) (delay-ms 2000)            ; one restart after 30 s: the server is gone for 2 s
     (schedule (step (after-ms 30000) (count 1)))))
 (device (unit-id 1) (holding 0 (static 1)))
 ```

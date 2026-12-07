@@ -75,7 +75,7 @@ net_link_decide(net_link_t* link, u64 now_ms)
 		verdict.drop    = true;
 		link->fired[NET_LINK_RESTART]++;
 		link->restart.down         = true;
-		link->restart.reopen_at_ms = now_ms + link->by_kind[NET_LINK_RESTART].down_ms;
+		link->restart.reopen_at_ms = now_ms + link->by_kind[NET_LINK_RESTART].delay_ms;
 		return verdict;
 	}
 	if (fired[NET_LINK_DISCONNECT])

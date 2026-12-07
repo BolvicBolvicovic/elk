@@ -1059,11 +1059,9 @@ static elk_result_t
 fault_from_public(elk_t* ctx, elk_fault_kind_t kind, const elk_fault_t* in, fault_t* fault)
 {
 	if (kind != ELK_FAULT_DELAY &&
+	    kind != ELK_FAULT_RESTART &&
 	    in->delay_ms != 0)
-		return fail(ctx, ELK_ERR_INVALID, "delay_ms is only valid for kind delay");
-	if (kind != ELK_FAULT_RESTART &&
-	    in->down_ms != 0)
-		return fail(ctx, ELK_ERR_INVALID, "down_ms is only valid for kind restart");
+		return fail(ctx, ELK_ERR_INVALID, "delay_ms is only valid for kind delay and restart");
 	if (kind != ELK_FAULT_EXCEPTION &&
 	    in->code != 0)
 		return fail(ctx, ELK_ERR_INVALID, "code is only valid for kind exception");
@@ -1076,7 +1074,6 @@ fault_from_public(elk_t* ctx, elk_fault_kind_t kind, const elk_fault_t* in, faul
 		return fail(ctx, ELK_ERR_INVALID, "invalid corrupt mode");
 	*fault = (fault_t){ 0 };
 	fault->delay_ms       = in->delay_ms;
-	fault->down_ms        = in->down_ms;
 	fault->exception_code = in->code;
 	fault->percent        = in->schedule_count != 0 ? 100 : in->percent;
 	fault->corrupt_mode   = kind == ELK_FAULT_CORRUPT ? (fault_corrupt_mode_t)(in->mode + 1) :
@@ -2260,7 +2257,6 @@ elk_config_endpoint_fault(elk_t* ctx, size_t index, elk_fault_kind_t kind, elk_f
 	*out = (elk_fault_t){
 		.percent        = fault->schedule_count ? 0 : fault->percent,
 		.delay_ms       = fault->delay_ms,
-		.down_ms        = fault->down_ms,
 		.mode           = ELK_CORRUPT_PDU,
 		.schedule_count = fault->schedule_count,
 	};

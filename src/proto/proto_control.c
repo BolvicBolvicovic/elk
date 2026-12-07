@@ -44,7 +44,7 @@ static const char* const VAL_TYPE_NAMES[] = {
 };
 
 /** @brief The JSON fields a request body may carry; a body with any other key is rejected. */
-enum { F_VALUES, F_VALUE, F_PERCENT, F_DELAY_MS, F_EXCEPTION_CODE, F_MODE, F_NAME, F_DOWN_MS, F_COUNT };
+enum { F_VALUES, F_VALUE, F_PERCENT, F_DELAY_MS, F_EXCEPTION_CODE, F_MODE, F_NAME, F_COUNT };
 
 /** @brief A parsed control request body. */
 struct body_t
@@ -60,7 +60,6 @@ struct body_t
 static const char* const BODY_KEYS[F_COUNT] = {
 	[F_VALUES] = "values", [F_VALUE] = "value", [F_PERCENT] = "percent",
 	[F_DELAY_MS] = "delay_ms", [F_EXCEPTION_CODE] = "code", [F_MODE] = "mode", [F_NAME] = "name",
-	[F_DOWN_MS] = "down_ms",
 };
 
 static inline const char*
@@ -561,7 +560,6 @@ proto_control_set_endpoint_fault(net_link_t* link, fault_kind_t kind, const faul
 		return error;
 	lf.percent        = fault->percent;
 	lf.delay_ms       = fault->delay_ms;
-	lf.down_ms        = fault->down_ms;
 	lf.schedule_count = fault->schedule_count;
 	lf.schedule_id    = fault->schedule_id;
 	memcpy(lf.schedule, fault->schedule, sizeof(lf.schedule));
@@ -592,12 +590,13 @@ list_endpoint_faults(const net_link_t* link, char* out, u32 cap)
 			continue;
 		put(out, cap, &used, "%s{\"kind\":\"%s\",\"percent\":%u,\"scheduled\":%s", first ? "" : ",",
 		    net_link_kind_name((net_link_kind_t)k), f->percent, f->schedule_id ? "true" : "false");
-		if (k == NET_LINK_DELAY)
+		if (k == NET_LINK_DELAY ||
+		    k == NET_LINK_RESTART)
 			put(out, cap, &used, ",\"delay_ms\":%u", f->delay_ms);
 		if (k == NET_LINK_CORRUPT)
 			put(out, cap, &used, ",\"mode\":\"%s\"", fault_corrupt_mode_name(FAULT_CORRUPT_PDU));
 		if (k == NET_LINK_RESTART)
-			put(out, cap, &used, ",\"down_ms\":%u,\"down\":%s,\"reopen_failures\":%llu", f->down_ms,
+			put(out, cap, &used, ",\"down\":%s,\"reopen_failures\":%llu",
 			    link->restart.down ? "true" : "false", (unsigned long long)link->restart.failures);
 		put(out, cap, &used, ",\"fired\":%llu}", (unsigned long long)link->fired[k]);
 		first = false;
@@ -615,8 +614,7 @@ put_fault(const proto_control_t* ctl, device_t* dev, net_link_t* link, fault_kin
 	const char*	error;
 
 	if ((b->has[F_VALUES] || b->has[F_VALUE] || b->has[F_NAME]) ||
-	    (b->has[F_DELAY_MS] && kind != FAULT_DELAY) ||
-	    (b->has[F_DOWN_MS] && kind != FAULT_RESTART) ||
+	    (b->has[F_DELAY_MS] && kind != FAULT_DELAY && kind != FAULT_RESTART) ||
 	    (b->has[F_EXCEPTION_CODE] && kind != FAULT_EXCEPTION) ||
 	    (b->has[F_MODE] && kind != FAULT_CORRUPT))
 		return fail(out, cap, status, 400, "field does not apply to this fault kind");
@@ -625,15 +623,12 @@ put_fault(const proto_control_t* ctl, device_t* dev, net_link_t* link, fault_kin
 		return fail(out, cap, status, 400, "required field is missing");
 	if ((b->has[F_PERCENT] && !whole(b->num[F_PERCENT], 100)) ||
 	    (b->has[F_DELAY_MS] && !whole(b->num[F_DELAY_MS], 1e9)) ||
-	    (b->has[F_DOWN_MS] && !whole(b->num[F_DOWN_MS], 1e9)) ||
 	    (b->has[F_EXCEPTION_CODE] && !whole(b->num[F_EXCEPTION_CODE], 255)))
 		return fail(out, cap, status, 422, "field out of range");
 	if (b->has[F_PERCENT])
 		fault.percent = (u32)b->num[F_PERCENT];
 	if (b->has[F_DELAY_MS])
 		fault.delay_ms = (u32)b->num[F_DELAY_MS];
-	if (b->has[F_DOWN_MS])
-		fault.down_ms = (u32)b->num[F_DOWN_MS];
 	if (b->has[F_EXCEPTION_CODE])
 		fault.exception_code = (u8)b->num[F_EXCEPTION_CODE];
 	if (kind == FAULT_CORRUPT)
@@ -835,7 +830,6 @@ proto_control_handle(void* user, const char* method, const char* path, const cha
 		    parsed.has[F_VALUES] ||
 		    parsed.has[F_PERCENT] ||
 		    parsed.has[F_DELAY_MS] ||
-		    parsed.has[F_DOWN_MS] ||
 		    parsed.has[F_EXCEPTION_CODE] ||
 		    parsed.has[F_MODE])
 			return fail(out, cap, status, 400, "body must be {\"name\": STRING, \"value\": NUMBER}");
@@ -947,7 +941,6 @@ proto_control_handle(void* user, const char* method, const char* path, const cha
 		    parsed.has[F_VALUES] ||
 		    parsed.has[F_PERCENT] ||
 		    parsed.has[F_DELAY_MS] ||
-		    parsed.has[F_DOWN_MS] ||
 		    parsed.has[F_EXCEPTION_CODE] ||
 		    parsed.has[F_MODE] ||
 		    parsed.has[F_NAME])
@@ -1003,7 +996,6 @@ proto_control_handle(void* user, const char* method, const char* path, const cha
 		    parsed.has[F_VALUE] ||
 		    parsed.has[F_PERCENT] ||
 		    parsed.has[F_DELAY_MS] ||
-		    parsed.has[F_DOWN_MS] ||
 		    parsed.has[F_EXCEPTION_CODE] ||
 		    parsed.has[F_MODE] ||
 		    parsed.has[F_NAME])

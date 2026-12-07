@@ -116,7 +116,7 @@ carries `rtu` and `ascii`; the eight adapters and their shared helpers (`proto_c
    restart are decided and applied by the media from `net_obs_t.link` and set with `elk_set_fault()` on an
    endpoint (C and Python), with `(fault ...)` inside `(endpoint ...)` in a config, or over HTTP on
    `/api/endpoint/faults`. The restart now also exists on the endpoint (connections and the listener, socket or
-   line go down for `down-ms`, then open again; devices untouched); the device `restart` stays because it
+   line go down for `delay-ms`, then open again; devices untouched); the device `restart` stays because it
    resets the device state.
 4. Invert the layering to `server -> protocol adapters -> net (links)`. Done: the adapters, the control
    API and the Modbus counter section are in `src/proto`, and `src/net` includes no `proto/`, `modbus/`

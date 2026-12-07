@@ -456,7 +456,7 @@ class ConfigTest(unittest.TestCase):
         port = free_port()
         text = (f"(endpoint (port {port}) (fault (kind drop) (schedule (step (after-ms 0) (count 1))))"
                 " (fault (kind delay) (delay-ms 5) (percent 30))"
-                " (fault (kind restart) (down-ms 250) (percent 0)))"
+                " (fault (kind restart) (delay-ms 250) (percent 0)))"
                 " (device (unit-id 7) (holding 0 (static 42)))")
         with elk.Context() as ctx:
             self.assertEqual(ctx.config_endpoint_faults(), {})
@@ -464,7 +464,7 @@ class ConfigTest(unittest.TestCase):
             self.assertEqual(ctx.config_endpoint_faults(),
                              {"delay": {"percent": 30, "delay_ms": 5},
                               "drop": {"schedule": [(0, 1)]},
-                              "restart": {"percent": 0, "down_ms": 250}})
+                              "restart": {"percent": 0, "delay_ms": 250}})
             self.assertEqual(ctx.config_endpoint_faults(3), {})
             with ctx.serve_config().start() as endpoint:
                 with socket.create_connection(("127.0.0.1", port), timeout=2) as sock:

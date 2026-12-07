@@ -45,9 +45,6 @@ fault_check(fault_kind_t kind, const fault_t* fault, bool tcp_like, bool mbap, b
 {
 	if (fault->percent > 100)
 		return "percent must be 0-100";
-	if (fault->down_ms != 0 &&
-	    kind != FAULT_RESTART)
-		return "down_ms is only valid for kind restart";
 	switch (kind)
 	{
 	case FAULT_DELAY:
@@ -77,11 +74,11 @@ fault_check(fault_kind_t kind, const fault_t* fault, bool tcp_like, bool mbap, b
 	} break;
 	case FAULT_RESTART:
 	{
-		if (fault->down_ms != 0 &&
+		if (fault->delay_ms != 0 &&
 		    !endpoint)
-			return "down_ms is only valid for the restart of an endpoint";
-		if (fault->down_ms > FAULT_MAX_DOWN_MS)
-			return "down_ms must be 0-60000";
+			return "delay_ms is only valid for the restart of an endpoint";
+		if (fault->delay_ms > FAULT_MAX_DELAY_MS)
+			return "delay_ms must be 0-60000";
 	} break;
 	default: {} break;
 	}

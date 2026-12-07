@@ -129,7 +129,7 @@ elk_result_t	endpoint_init(endpoint_t* endpoint, const endpoint_options_t* optio
  * @brief Sets the endpoint fault of @p kind on an endpoint (the path of endpoint_init() and the API).
  *
  * Replaces the fault of that kind and restarts its schedule. Only delay, drop, disconnect,
- * corrupt (mode pdu) and restart (with `down_ms`) are endpoint faults; disconnect needs a mode with connections.
+ * corrupt (mode pdu) and restart (with `delay_ms` as the time down) are endpoint faults; disconnect needs a mode with connections.
  * @return NULL on success, else a static message.
  */
 const char*	endpoint_set_fault(endpoint_t* endpoint, fault_kind_t kind, const fault_t* fault);

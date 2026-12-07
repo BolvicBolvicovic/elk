@@ -134,7 +134,7 @@ class EndpointFaultTest(unittest.TestCase):
 
     def test_restart_closes_everything_then_serves_again(self):
         self.ctx.find_device(1).set_value("holding", 0, 0x4321)
-        self.endpoint.set_fault("restart", down_ms=400)
+        self.endpoint.set_fault("restart", delay_ms=400)
         self.sock.sendall(struct.pack(">HHHBBHH", 1, 0, 6, 1, 3, 0, 1))
         try:
             data = self.sock.recv(256)
@@ -158,11 +158,11 @@ class EndpointFaultTest(unittest.TestCase):
         self.assertEqual(mbap_read(sock, 1, 0), [0x4321])  # the device kept its state
 
     def test_down_time_belongs_to_the_restart_of_an_endpoint(self):
-        with self.assertRaisesRegex(ElkError, "down_ms"):
-            self.endpoint.set_fault("drop", down_ms=5)
-        with self.assertRaisesRegex(ElkError, "down_ms"):
-            self.endpoint.set_fault("restart", down_ms=60001)
-        self.endpoint.set_fault("restart", down_ms=60000, percent=10)
+        with self.assertRaisesRegex(ElkError, "delay_ms"):
+            self.endpoint.set_fault("drop", delay_ms=5)
+        with self.assertRaisesRegex(ElkError, "delay_ms"):
+            self.endpoint.set_fault("restart", delay_ms=60001)
+        self.endpoint.set_fault("restart", delay_ms=60000, percent=10)
         self.endpoint.clear_fault("restart")
 
     def test_set_replaces_and_clear_requires_a_fault(self):
@@ -175,8 +175,8 @@ class EndpointFaultTest(unittest.TestCase):
     def test_invalid_server_faults_raise(self):
         cases = [
             (("exception",), {}),
-            (("restart",), {"down_ms": 60001}),
-            (("drop",), {"down_ms": 5}),
+            (("restart",), {"delay_ms": 60001}),
+            (("drop",), {"delay_ms": 5}),
             (("sensor-disconnect",), {}),
             (("delay",), {}),
             (("drop",), {"percent": 101}),

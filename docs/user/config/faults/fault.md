@@ -69,7 +69,7 @@ whatever device answers, and takes only the kinds `delay`, `drop`, `disconnect`,
 
 - `only one is allowed per kind`: a fault kind may be defined only once per device or per state; combine different kinds instead.
 - `code is only valid for kind exception`: remove `(code ...)` from other fault kinds.
-- `delay-ms is only valid for kind delay`: remove `(delay-ms ...)` from other fault kinds.
+- `delay-ms is only valid for kind delay and restart`: remove `(delay-ms ...)` from other fault kinds.
 - `mode is only valid for kind corrupt`: remove `(mode ...)` from other fault kinds.
 
 ## Examples

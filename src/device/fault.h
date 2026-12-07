@@ -54,7 +54,6 @@ enum
 {
 	FAULT_MIN_DELAY_MS	= 1,
 	FAULT_MAX_DELAY_MS	= 60000,
-	FAULT_MAX_DOWN_MS	= 60000,	/**< longest `down_ms` of an endpoint restart */
 	FAULT_MIN_EXCEPTION	= 1,
 	FAULT_MAX_EXCEPTION	= 11,	/**< standard codes 01-08, 0A, 0B; 09 is reserved */
 	FAULT_MAX_CUSTOM	= 4,	/**< custom faults per device */
@@ -86,8 +85,7 @@ enum fault_corrupt_mode_t {
 /** @brief Configuration of one fault kind: parameters, percent or schedule. */
 struct fault_t
 {
-	u32			delay_ms;
-	u32			down_ms;	/**< endpoint FAULT_RESTART only: how long the endpoint stays down, 0..FAULT_MAX_DOWN_MS */
+	u32			delay_ms;	/**< FAULT_DELAY: 1..FAULT_MAX_DELAY_MS; endpoint FAULT_RESTART: time down, 0..FAULT_MAX_DELAY_MS */
 	u8			exception_code;	/**< standard Modbus exception code, nonzero */
 	u32			percent;	/**< chance per request, 0..100 */
 	fault_corrupt_mode_t	corrupt_mode;	/**< used only by FAULT_CORRUPT */
@@ -110,7 +108,7 @@ struct fault_decision_t
 	bool			disconnect;
 	bool			restart;
 	bool			sensor_disconnect;
-	u32			delay_ms;
+	u32			delay_ms;	/**< FAULT_DELAY: 1..FAULT_MAX_DELAY_MS; endpoint FAULT_RESTART: time down, 0..FAULT_MAX_DELAY_MS */
 	u8			exception_code;
 	fault_corrupt_mode_t	corrupt;
 	u8			custom_fired;	/**< bit i: custom fault i fired (it ran before processing) */
@@ -263,7 +261,7 @@ const char*	fault_corrupt_mode_name(fault_corrupt_mode_t mode);
  *
  * Parameter ranges, the reserved exception code 9, and the transport rules: checksum
  * corruption needs a transport with a checksum (`mbap` false) and disconnect needs a
- * connection (`tcp_like`). `down_ms` belongs to the restart of an endpoint (`endpoint` true) only.
+ * connection (`tcp_like`). `delay_ms` of a restart (the time down) belongs to the restart of an endpoint (`endpoint` true) only.
  * @return NULL if valid, else a static message.
  */
 const char*	fault_check(fault_kind_t kind, const fault_t* fault, bool tcp_like, bool mbap,
