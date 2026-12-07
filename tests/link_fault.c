@@ -559,6 +559,68 @@ TEST(LinkRestartClosesTheConnectionsAndRefusesNewOnesWhileDown)
 	ASSERT_EQ(counter(endpoint, "restart"), 1);
 }
 
+/* An endpoint created with port 0 comes back on the port the OS gave it, not on a new one. */
+static void
+restart_keeps_the_port(elk_mode_t mode)
+{
+	elk_t*			ctx = NULL;
+	elk_endpoint_t*		endpoint = NULL;
+	elk_endpoint_options_t	o = elk_endpoint_options_defaults();
+	elk_endpoint_options_t	got;
+	elk_fault_t		f = restart_fault(100, 200);
+	u8			reply[64];
+	int			fd;
+	u64			down_at;
+
+	DEFER(ts_defer_destroy, &ctx);
+	setup(&ctx);
+	o.mode = mode;
+	o.port = 0;
+	ASSERT_EQ(elk_endpoint_create(ctx, &o, &endpoint), ELK_OK);
+	DEFER(ts_defer_endpoint_close, &endpoint);
+	ASSERT_EQ(elk_endpoint_options(endpoint, &got), ELK_OK);
+	ASSERT(got.port != 0);
+	fd = mode == ELK_MODE_UDP ? ts_udp_loopback(got.port, AF_INET, 1000) :
+				    ts_connect_loopback(got.port, AF_INET, 1000);
+	DEFER(ts_defer_close_fd, &fd);
+	ASSERT(fd >= 0);
+	ASSERT_EQ(elk_set_fault(endpoint, ELK_FAULT_RESTART, &f), ELK_OK);
+	ASSERT(ts_mbap_send(fd, 3, 1, READ_REQ, sizeof(READ_REQ)));
+	pump(endpoint, 50);
+	down_at = os_now_ms();
+	ASSERT_EQ(counter(endpoint, "restart"), 1);
+	ASSERT_EQ(elk_clear_fault(endpoint, ELK_FAULT_RESTART), ELK_OK);
+	pump_until(endpoint, down_at + 300);	/* past the down time */
+	ts_defer_close_fd(&fd);
+	if (mode == ELK_MODE_UDP)
+	{
+		fd = ts_udp_loopback(got.port, AF_INET, 1000);
+		ASSERT(fd >= 0);
+		ASSERT(ts_mbap_send(fd, 3, 2, READ_REQ, sizeof(READ_REQ)));
+		pump(endpoint, 50);
+		ASSERT_EQ(ts_udp_recv(fd, reply, sizeof(reply), 100), TCP_REPLY_LEN);
+	}
+	else
+	{
+		fd = ts_connect_loopback(got.port, AF_INET, 1000);	/* the same port */
+		ASSERT(fd >= 0);
+		ASSERT(tcp_ask(endpoint, fd, reply, 50));
+	}
+	ASSERT_EQ(reply[9], 0x12);
+	ASSERT_EQ(elk_endpoint_options(endpoint, &got), ELK_OK);
+	ASSERT(got.port != 0);
+}
+
+TEST(LinkRestartOfAPortZeroTcpEndpointComesBackOnTheSamePort)
+{
+	restart_keeps_the_port(ELK_MODE_TCP);
+}
+
+TEST(LinkRestartOfAPortZeroUdpEndpointComesBackOnTheSamePort)
+{
+	restart_keeps_the_port(ELK_MODE_UDP);
+}
+
 TEST(LinkRestartWithoutDownTimeReopensAtTheNextStep)
 {
 	elk_t*		ctx = NULL;

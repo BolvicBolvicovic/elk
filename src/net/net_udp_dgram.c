@@ -73,6 +73,10 @@ net_dgram_open(net_dgram_t* dgram, const char* bind_address, u16 port)
 	rc = net_udp_open(&dgram->udp, bind_address, port);
 
 	dgram->udp.obs = dgram->obs;
+	/* Port 0: a restart must come back on the port the OS gave. */
+	if (rc == 0 &&
+	    port == 0)
+		dgram->bind.port = os_socket_port(dgram->udp.fd);
 	return rc;
 }
 

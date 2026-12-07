@@ -236,17 +236,11 @@ def running_station():
         dev.set_written_hook(policy.written)
         add_status_block(dev, process, policy)
         dev.set_value("input", INFLOW, 40.0)        # no ramp: the same level curve on every run
-        options = elk.EndpointOptions(port=free_port(), http_bind_address="127.0.0.1",
-                                       http_port=free_port(), http_control=True)
+        options = elk.EndpointOptions(port=0, http_bind_address="127.0.0.1",
+                                       http_port=0, http_control=True)
         with ctx.serve(options).start() as endpoint:
+            options.port, options.http_port = endpoint.port, endpoint.http_port
             yield Station(ctx, dev, process, policy, endpoint, options)
-
-
-def free_port():
-    import socket
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        return s.getsockname()[1]
 
 
 def wait_for(condition, seconds=3.0):
@@ -302,10 +296,10 @@ def main():
     dev.set_access_hook(policy)
     dev.set_written_hook(policy.written)
     add_status_block(dev, process, policy)
-    options = elk.EndpointOptions(port=free_port(), http_bind_address="127.0.0.1", http_port=free_port(),
-                                   http_control=True)
+    options = elk.EndpointOptions(port=0, http_bind_address="127.0.0.1", http_port=0, http_control=True)
     ctx.check_endpoint(options)
     endpoint = ctx.serve(options).start()
+    options.port, options.http_port = endpoint.port, endpoint.http_port
     print("alive:", elk.probe(options, 1, 1000))
     with Client(options.port) as plc:
         print("site:", plc.read_string(SITE_NAME, 8))
@@ -332,9 +326,10 @@ def main():
             wanted = ctx2.config_endpoint_options()
             print(f"the profile asks for {wanted.mode.name.lower()} on port {wanted.port}")
             for mode in ("tcp", "udp", "rtu-tcp", "ascii-tcp"):
-                ctx2.check_endpoint(wanted, mode=mode, port=free_port())
-            rtu = elk.EndpointOptions(mode="rtu-tcp", port=free_port())
-            with ctx2.serve(rtu).start():
+                ctx2.check_endpoint(wanted, mode=mode, port=0)
+            rtu = elk.EndpointOptions(mode="rtu-tcp", port=0)
+            with ctx2.serve(rtu).start() as rtu_endpoint:
+                rtu.port = rtu_endpoint.port
                 alive = elk.probe(rtu, 1, 1000)
                 print("rtu-tcp endpoint probe:", alive)
                 check("the same device answers over RTU-over-TCP", alive)

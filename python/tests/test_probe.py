@@ -6,8 +6,6 @@ from pathlib import Path
 
 import elk
 
-from test_elk import free_port
-
 PROBE = Path(__file__).resolve().parents[2] / "tools" / "modbus_probe.py"
 
 
@@ -21,8 +19,8 @@ class ProbeTest(unittest.TestCase):
         dev.add_point("holding", 0, "u16", 7)
         dev.add_file_record(1, 1, [1, 2, 3])
         dev.add_fifo(0, [5, 6, 7])
-        self.port = free_port()
-        endpoint = self.ctx.serve(port=self.port).start()
+        endpoint = self.ctx.serve(port=0).start()
+        self.port = endpoint.port
         self.addCleanup(endpoint.close)
 
     def probe(self, *args, ok=True):

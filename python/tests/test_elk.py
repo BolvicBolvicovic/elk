@@ -506,14 +506,14 @@ class ConfigTest(unittest.TestCase):
                 self.assertEqual(str(caught.exception), f"{path}:3: (port 0): must be between 1 and 65535")
 
     def test_running_endpoints(self):
-        port = free_port()
         with elk.Context() as ctx:
             self.assertEqual(ctx.running_endpoints, [])
-            ctx.load_config_text(CONFIG.format(port=port))
-            endpoint = ctx.serve(port=port)
+            ctx.load_config_text(CONFIG.format(port=1502))
+            endpoint = ctx.serve(port=0)
             running = ctx.running_endpoints
             self.assertEqual(len(running), 1)
-            self.assertEqual(running[0].port, port)
+            self.assertGreater(endpoint.port, 0)
+            self.assertEqual(running[0].port, endpoint.port)
             endpoint.close()
             self.assertEqual(ctx.running_endpoints, [])
 
@@ -663,12 +663,12 @@ class ConfigTest(unittest.TestCase):
 
 class EndpointTest(unittest.TestCase):
     def test_tcp_with_background_thread(self):
-        port = free_port()
         with elk.Context() as ctx:
             dev = ctx.add_device(1)
             dev.add_point("holding", 0, "u16", 100)
             dev.add_point("holding", 1, "u16", 5)
-            endpoint = ctx.serve(port=port).start()
+            endpoint = ctx.serve(port=0).start()
+            port = endpoint.port
             with socket.create_connection(("127.0.0.1", port), timeout=2) as sock:
                 self.assertEqual(mbap_read(sock, 1, 0, 2), [100, 5])
                 dev.set_value("holding", 0, 200)
@@ -688,11 +688,23 @@ class EndpointTest(unittest.TestCase):
                 endpoint.step()
             self.assertIsNone(endpoint._thread)
 
+    def test_port_zero_reports_the_port_the_os_picked(self):
+        with elk.Context() as ctx:
+            ctx.add_device(1).add_point("holding", 0, "u16", 5)
+            for mode in ("tcp", "rtu-tcp", "ascii-tcp", "udp", "rtu-udp", "ascii-udp"):
+                with self.subTest(mode=mode):
+                    with ctx.serve(mode=mode, port=0, http_bind_address="127.0.0.1", http_port=0).start() as endpoint:
+                        self.assertGreater(endpoint.port, 0)
+                        self.assertGreater(endpoint.http_port, 0)
+                        self.assertNotEqual(endpoint.port, endpoint.http_port)
+                        self.assertEqual(ctx.running_endpoints[0].port, endpoint.port)
+                        self.assertTrue(elk.probe(EndpointOptions(mode=mode, port=endpoint.port), 1, 2000))
+
     def test_udp(self):
-        port = free_port(socket.SOCK_DGRAM)
         with elk.Context() as ctx:
             ctx.add_device(1).add_point("holding", 0, "u16", 77)
-            with ctx.serve(mode="udp", port=port).start():
+            with ctx.serve(mode="udp", port=0).start() as endpoint:
+                port = endpoint.port
                 with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
                     s.settimeout(2)
                     s.sendto(struct.pack(">HHHBBHH", 1, 0, 6, 1, 3, 0, 1), ("127.0.0.1", port))
@@ -700,10 +712,10 @@ class EndpointTest(unittest.TestCase):
                 self.assertEqual(struct.unpack(">H", reply[9:11])[0], 77)
 
     def test_manual_step_and_run(self):
-        port = free_port()
         with elk.Context() as ctx:
             ctx.add_device(1).add_point("holding", 0, "u16", 9)
-            endpoint = ctx.serve(port=port)
+            endpoint = ctx.serve(port=0)
+            port = endpoint.port
             self.assertEqual(endpoint.step(0), 0)
             runner = threading.Thread(target=endpoint.run)
             runner.start()
@@ -714,11 +726,11 @@ class EndpointTest(unittest.TestCase):
             self.assertFalse(runner.is_alive())
 
     def test_probe(self):
-        port = free_port()
         with elk.Context() as ctx:
             ctx.add_device(1).add_point("holding", 0)
-            options = EndpointOptions(port=port)
-            with ctx.serve(options).start():
+            options = EndpointOptions(port=0)
+            with ctx.serve(options).start() as endpoint:
+                options.port = endpoint.port
                 self.assertTrue(elk.probe(options, 1, timeout_ms=2000))
                 elk.probe_or_raise(options, 1)
         self.assertFalse(elk.probe(options, 1, timeout_ms=300))
@@ -726,7 +738,6 @@ class EndpointTest(unittest.TestCase):
             elk.probe_or_raise(options, 1, timeout_ms=300)
 
     def test_two_servers_with_ids(self):
-        p1, p2 = free_port(), free_port()
         with elk.Context() as ctx:
             d1 = ctx.add_device(1)
             d1.add_point("holding", 0, "u16", 11)
@@ -736,9 +747,9 @@ class EndpointTest(unittest.TestCase):
             d2.add_endpoint("b")
             with self.assertRaisesRegex(ElkError, "unit id"):
                 ctx.add_device(1).add_endpoint("a")
-            with ctx.serve(EndpointOptions(port=p1, id="a")).start(), \
-                    ctx.serve(EndpointOptions(port=p2, id="b")).start():
-                for port, value in ((p1, 11), (p2, 22)):
+            with ctx.serve(EndpointOptions(port=0, id="a")).start() as a, \
+                    ctx.serve(EndpointOptions(port=0, id="b")).start() as b:
+                for port, value in ((a.port, 11), (b.port, 22)):
                     with socket.create_connection(("127.0.0.1", port), timeout=2) as sock:
                         self.assertEqual(mbap_read(sock, 1, 0), [value])
 
@@ -763,7 +774,7 @@ class EndpointTest(unittest.TestCase):
     def test_close_context_joins_threads(self):
         ctx = elk.Context()
         ctx.add_device(1).add_point("holding", 0)
-        endpoints = [ctx.serve(port=free_port()).start() for _ in range(2)]
+        endpoints = [ctx.serve(port=0).start() for _ in range(2)]
         threads = [s._thread for s in endpoints]
         ctx.close()
         for t in threads:
@@ -782,10 +793,10 @@ class LogTest(unittest.TestCase):
         elk.set_log_sink(lambda level, msg: lines.append((level, msg)))
         elk.set_log_format("json")
         elk.set_log_level("debug")
-        port = free_port()
         with elk.Context() as ctx:
             ctx.add_device(1).add_point("holding", 0, "u16", 3)
-            with ctx.serve(port=port).start():
+            with ctx.serve(port=0).start() as endpoint:
+                port = endpoint.port
                 with socket.create_connection(("127.0.0.1", port), timeout=2) as sock:
                     mbap_read(sock, 1, 0)
         self.assertTrue(lines)
@@ -840,10 +851,9 @@ class ActionParamTest(unittest.TestCase):
 
     def test_http_actions(self):
         import urllib.request
-        http_port = free_port()
         with elk.serve(config_text=self.CONFIG, port=0, http_bind_address="127.0.0.1",
-                          http_port=http_port, http_control=True) as srv:
-            base = f"http://127.0.0.1:{http_port}/api/devices/1/actions"
+                          http_port=0, http_control=True) as srv:
+            base = f"http://127.0.0.1:{srv.endpoint.http_port}/api/devices/1/actions"
             req = urllib.request.Request(base + "/holding/0/read", method="PUT",
                                          data=b'{"name":"level","value":3}',
                                          headers={"Content-Type": "application/json"})
@@ -858,10 +868,9 @@ class ActionParamTest(unittest.TestCase):
 class ControlApiTest(unittest.TestCase):
     def test_http_control(self):
         import urllib.request
-        http_port = free_port()
         with elk.serve(config_text=DEVICES, port=0, http_bind_address="127.0.0.1",
-                          http_port=http_port, http_control=True) as srv:
-            base = f"http://127.0.0.1:{http_port}/api/devices"
+                          http_port=0, http_control=True) as srv:
+            base = f"http://127.0.0.1:{srv.endpoint.http_port}/api/devices"
             with urllib.request.urlopen(base, timeout=5) as r:
                 devices = json.load(r)
             self.assertEqual(devices[0]["unit"], 7)
@@ -874,11 +883,10 @@ class ControlApiTest(unittest.TestCase):
     def test_http_ui(self):
         import urllib.error
         import urllib.request
-        http_port = free_port()
         with elk.serve(config_text=DEVICES, port=0, http_bind_address="127.0.0.1",
-                          http_port=http_port, http_ui=True,
+                          http_port=0, http_ui=True,
                           http_allowed_hosts=["sim.lab", "elk"]) as srv:
-            base = f"http://127.0.0.1:{http_port}"
+            base = f"http://127.0.0.1:{srv.endpoint.http_port}"
             with urllib.request.urlopen(base + "/", timeout=5) as r:
                 page = r.read().decode()
                 self.assertTrue(r.headers["Content-Type"].startswith("text/html"))
@@ -897,7 +905,7 @@ class ControlApiTest(unittest.TestCase):
                     self.assertEqual(cm.exception.code, 403)
         with self.assertRaisesRegex(ElkError, "allowed hosts"):
             with elk.serve(config_text=DEVICES, port=0, http_bind_address="127.0.0.1",
-                              http_port=free_port(), http_allowed_hosts="a b"):
+                              http_port=0, http_allowed_hosts="a b"):
                 pass
 
 
@@ -922,10 +930,9 @@ class ServeHelperTest(unittest.TestCase):
             dev.write("holding", 0, 9)  # the host may write read-only points
             dev.set_value("holding", 0, 10)
             self.assertEqual(dev.read("holding", 0, 1), [10])
-            port = free_port()
-            options = elk.EndpointOptions(mode="tcp", port=port)
+            options = elk.EndpointOptions(mode="tcp", port=0)
             with ctx.serve(options).start() as endpoint:
-                with socket.create_connection(("127.0.0.1", port), timeout=2) as sock:
+                with socket.create_connection(("127.0.0.1", endpoint.port), timeout=2) as sock:
                     def write(fc, *words):
                         sock.sendall(struct.pack(">HHHBB%dH" % len(words), 1, 0, 2 + 2 * len(words), 1, fc, *words))
                         reply = sock.recv(256)
@@ -968,10 +975,8 @@ class ServeHelperTest(unittest.TestCase):
             self.assertNotEqual(srv.port, port)
             self.assertGreater(srv.port, 0)
             self.assertTrue(elk.probe(EndpointOptions(mode="udp", port=srv.port), 7))
-        tcp_port = free_port()
-        with elk.serve(config_text=text, mode="tcp", port=tcp_port) as srv:  # override wins
-            self.assertEqual(srv.port, tcp_port)
-            with socket.create_connection(("127.0.0.1", tcp_port), timeout=2) as sock:
+        with elk.serve(config_text=text, mode="tcp", port=0) as srv:  # override wins
+            with socket.create_connection(("127.0.0.1", srv.port), timeout=2) as sock:
                 self.assertEqual(mbap_read(sock, 7, 0), [42])
 
     def test_serve_errors(self):
@@ -993,7 +998,6 @@ class AccessHookTest(unittest.TestCase):
         return struct.unpack(">H", reply[10:12])[0]
 
     def test_hook_refreshes_values_and_calls_back_into_the_device(self):
-        port = free_port()
         seen = []
         with elk.Context() as ctx:
             dev = ctx.add_device(1)
@@ -1007,7 +1011,8 @@ class AccessHookTest(unittest.TestCase):
                     dev.get_value("holding", 1)
 
             dev.set_access_hook(hook)
-            with ctx.serve(port=port).start():
+            with ctx.serve(port=0).start() as endpoint:
+                port = endpoint.port
                 with socket.create_connection(("127.0.0.1", port), timeout=2) as sock:
                     self.assertEqual(mbap_read(sock, 1, 0, 2), [501, 2])
                     self.assertEqual(mbap_read(sock, 1, 0), [502])
@@ -1024,7 +1029,6 @@ class AccessHookTest(unittest.TestCase):
                     self.assertEqual(len(seen), n)
 
     def test_written_hook_after_client_writes_only(self):
-        port = free_port()
         seen = []
         with elk.Context() as ctx:
             dev = ctx.add_device(1)
@@ -1043,7 +1047,8 @@ class AccessHookTest(unittest.TestCase):
 
             dev.set_written_hook(written)
             dev.set_access_hook(veto)
-            with ctx.serve(port=port).start():
+            with ctx.serve(port=0).start() as endpoint:
+                port = endpoint.port
                 with socket.create_connection(("127.0.0.1", port), timeout=2) as sock:
                     self.assertEqual(self.raw_write(sock, 1, 0, 7), 7)
                     self.assertEqual(seen, [(elk.AccessKind.WRITE, 6, 0, [7])])
@@ -1060,7 +1065,6 @@ class AccessHookTest(unittest.TestCase):
                     self.assertEqual(len(seen), 2)
 
     def test_frame_hook_sees_rewrites_and_drops_frames(self):
-        port = free_port()
         seen = []
         rule = {"rx": None, "tx": None}
         with elk.Context() as ctx:
@@ -1073,7 +1077,8 @@ class AccessHookTest(unittest.TestCase):
                 action = rule["rx" if frame.direction == elk.FrameDirection.RECEIVED else "tx"]
                 return action(frame) if action else None
 
-            with ctx.serve(port=port) as endpoint:
+            with ctx.serve(port=0) as endpoint:
+                port = endpoint.port
                 endpoint.start()
                 endpoint.set_frame_hook(hook)
                 with socket.create_connection(("127.0.0.1", port), timeout=0.5) as sock:
@@ -1117,12 +1122,12 @@ class AccessHookTest(unittest.TestCase):
                     self.assertEqual(len(seen), n)
 
     def test_connection_hook_reports_open_and_close(self):
-        port = free_port()
         seen = []
         with elk.Context() as ctx:
             dev = ctx.add_device(1)
             dev.add_point("holding", 0, "u16", 0x1111)
-            with ctx.serve(port=port) as endpoint:
+            with ctx.serve(port=0) as endpoint:
+                port = endpoint.port
                 endpoint.start()
                 endpoint.set_connection_hook(seen.append)
                 with socket.create_connection(("127.0.0.1", port), timeout=0.5) as sock:
@@ -1151,10 +1156,10 @@ class AccessHookTest(unittest.TestCase):
                 self.assertEqual((seen[3].id, seen[3].reason), (seen[2].id, elk.CloseReason.ENDPOINT_STOP))
 
     def test_connection_hook_exception_is_printed(self):
-        port = free_port()
         with elk.Context() as ctx:
             ctx.add_device(1)
-            with ctx.serve(port=port) as endpoint:
+            with ctx.serve(port=0) as endpoint:
+                port = endpoint.port
                 endpoint.start()
 
                 def boom(_event):
@@ -1171,7 +1176,6 @@ class AccessHookTest(unittest.TestCase):
                 endpoint.set_connection_hook(None)
 
     def test_hook_veto_and_raising_hook(self):
-        port = free_port()
         with elk.Context() as ctx:
             dev = ctx.add_device(1)
             dev.add_point("holding", 0, "u16", 1)
@@ -1183,7 +1187,8 @@ class AccessHookTest(unittest.TestCase):
                 return 6 if access.kind == elk.AccessKind.WRITE else None
 
             dev.set_access_hook(hook)
-            with ctx.serve(port=port).start():
+            with ctx.serve(port=0).start() as endpoint:
+                port = endpoint.port
                 with socket.create_connection(("127.0.0.1", port), timeout=2) as sock:
                     self.assertEqual(self.raw_write(sock, 1, 0, 9), ("exception", 6))
                     self.assertEqual(dev.read("holding", 0), [1])
@@ -1211,7 +1216,6 @@ def mbap_pdu(sock, unit, pdu):
 
 class FunctionCodeTest(unittest.TestCase):
     def test_reply_exception_silence_and_errors(self):
-        port = free_port()
         with elk.Context() as ctx:
             dev = ctx.add_device(1)
             dev.add_point("holding", 0, "u16", value=7)
@@ -1235,7 +1239,8 @@ class FunctionCodeTest(unittest.TestCase):
                 dev.add_function_code(0x03, status)
             with self.assertRaises(elk.ElkError):
                 dev.add_function_code(0, status)
-            with ctx.serve(port=port).start():
+            with ctx.serve(port=0).start() as endpoint:
+                port = endpoint.port
                 with socket.create_connection(("127.0.0.1", port), timeout=2) as sock:
                     self.assertEqual(mbap_pdu(sock, 1, bytes([0x41, 1, 2])), bytes([0x41, 2, 1, 7]))
                     self.assertEqual(mbap_pdu(sock, 1, bytes([0x41, 1])), bytes([0xC1, 6]))
@@ -1289,8 +1294,8 @@ class AccessTargetsTest(unittest.TestCase):
                 dev.add_canopen_object(5, 0x6041, 0, b"\x00")
 
     def serve_and_run(self, ctx, fn):
-        port = free_port()
-        with ctx.serve(port=port).start():
+        with ctx.serve(port=0).start() as endpoint:
+            port = endpoint.port
             with socket.create_connection(("127.0.0.1", port), timeout=2) as sock:
                 fn(sock)
 

@@ -1083,6 +1083,90 @@ TEST(ApiListsRunningServersWithTheirOptions)
 	ASSERT_EQ(elk_endpoint_at(ctx, 1), NULL);
 }
 
+TEST(ApiPortZeroReportsThePortTheOsPicked)
+{
+	static const elk_mode_t	modes[] = {
+		ELK_MODE_TCP, ELK_MODE_RTU_TCP, ELK_MODE_ASCII_TCP,
+		ELK_MODE_UDP, ELK_MODE_RTU_UDP, ELK_MODE_ASCII_UDP,
+	};
+	elk_t*		ctx = NULL;
+	elk_device_t*	dev = NULL;
+	elk_point_t	p   = holding(0, 0x1234);
+
+	ASSERT_EQ(elk_create(&ctx), ELK_OK);
+	DEFER(ts_defer_destroy, &ctx);
+	ASSERT_EQ(elk_add_device(ctx, 1, "dev", &dev), ELK_OK);
+	ASSERT_EQ(elk_device_add_point(dev, &p), ELK_OK);
+	for (u32 i = 0; i < sizeof(modes) / sizeof(modes[0]); i++)
+	{
+		elk_endpoint_options_t	o = elk_endpoint_options_defaults();
+		elk_endpoint_options_t	got;
+		elk_endpoint_t*		endpoint = NULL;
+		bool			udp = modes[i] == ELK_MODE_UDP || modes[i] == ELK_MODE_RTU_UDP ||
+					      modes[i] == ELK_MODE_ASCII_UDP;
+		int			fd;
+
+		o.mode              = modes[i];
+		o.port              = 0;
+		o.http_bind_address = "127.0.0.1";
+		o.http_port         = 0;
+		ASSERT_MSG(elk_endpoint_create(ctx, &o, &endpoint) == ELK_OK, "%s: %s",
+			   elk_mode_name(modes[i]), elk_last_error(ctx));
+		ASSERT_EQ(elk_endpoint_options(endpoint, &got), ELK_OK);
+		ASSERT_MSG(got.port != 0, "%s", elk_mode_name(modes[i]));
+		ASSERT_MSG(got.http_port != 0 && got.http_port != got.port, "%s", elk_mode_name(modes[i]));
+		fd = udp ? ts_udp_loopback(got.port, AF_INET, 1000) : ts_connect_loopback(got.port, AF_INET, 1000);
+		DEFER(ts_defer_close_fd, &fd);
+		ASSERT_MSG(fd >= 0, "%s", elk_mode_name(modes[i]));
+		if (modes[i] == ELK_MODE_TCP ||
+		    modes[i] == ELK_MODE_UDP)
+		{
+			u8	resp[MODBUS_MAX_PDU];
+			u32	len = 0;
+
+			ASSERT(ts_mbap_send(fd, 1, 7, READ_HOLDING, sizeof(READ_HOLDING)));
+			ASSERT(pump(endpoint, fd));
+			ASSERT(udp ? ts_udp_mbap_recv(fd, 1, 7, resp, &len, 1000) :
+				     ts_mbap_recv(fd, 1, 7, resp, &len, 1000));
+			ASSERT_EQ(len, 4);
+			ASSERT_EQ(resp[2], 0x12);
+			ASSERT_EQ(resp[3], 0x34);
+		}
+		ts_defer_close_fd(&fd);
+		elk_endpoint_close(endpoint);
+	}
+}
+
+#if WITH_TLS
+TEST(ApiPortZeroReportsThePortOfATlsEndpoint)
+{
+	elk_t*			ctx = NULL;
+	elk_endpoint_options_t	o   = elk_endpoint_options_defaults();
+	elk_endpoint_options_t	got;
+	elk_endpoint_t*		endpoint = NULL;
+	elk_device_t*		dev = NULL;
+	elk_point_t		p = holding(0, 1);
+	int			fd;
+
+	ASSERT_EQ(elk_create(&ctx), ELK_OK);
+	DEFER(ts_defer_destroy, &ctx);
+	ASSERT_EQ(elk_add_device(ctx, 1, "dev", &dev), ELK_OK);
+	ASSERT_EQ(elk_device_add_point(dev, &p), ELK_OK);
+	o.port                           = 0;
+	o.tls_enabled                    = true;
+	o.tls_certificate                = "tests/tls/server.pem";
+	o.tls_private_key                = "tests/tls/server.key";
+	o.tls_ca_certificate             = "tests/tls/ca.pem";
+	ASSERT_MSG(elk_endpoint_create(ctx, &o, &endpoint) == ELK_OK, "%s", elk_last_error(ctx));
+	ASSERT_EQ(elk_endpoint_options(endpoint, &got), ELK_OK);
+	ASSERT(got.port != 0);
+	fd = ts_connect_loopback(got.port, AF_INET, 1000);
+	DEFER(ts_defer_close_fd, &fd);
+	ASSERT(fd >= 0);
+	elk_endpoint_close(endpoint);
+}
+#endif
+
 TEST(ApiAnyUnitAllowsOnlyOneDeviceAndShowsInInfo)
 {
 	elk_t*		ctx = NULL;

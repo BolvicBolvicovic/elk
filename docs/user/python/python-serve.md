@@ -7,19 +7,20 @@ An endpoint exposes every device its context has at the moment it is created, ov
 ## Options
 
 \ref elk::core::EndpointOptions "EndpointOptions" holds the settings of a transport; the defaults are
-those of a config file (TCP on `127.0.0.1:1502`, loopback only). The example picks a free port with its
-own helper `free_port()` (it binds port 0 and reads back the port the OS chose, so tests can run in
-parallel) and turns on the HTTP endpoint that [runtime control](python-lifetimes.md#runtime-control) uses.
+those of a config file (TCP on `127.0.0.1:1502`, loopback only). The example asks for port 0, so the OS
+picks a free port (tests can run in parallel, and nobody can take the port between the choice and the bind);
+\ref elk::core::Endpoint::port "Endpoint.port" reads the port the endpoint got (and
+\ref elk::core::Endpoint::http_port "Endpoint.http_port" the HTTP one). The example also turns on the HTTP endpoint that [runtime control](python-lifetimes.md#runtime-control) uses.
 \ref elk::core::Context::check_endpoint "Context.check_endpoint()" validates the options without
 starting anything, \ref elk::core::Context::serve "Context.serve()" creates the endpoint (`ctx` is
 the context) and \ref elk::core::Endpoint::start "Endpoint.start()" runs it on a background
 thread, so your program keeps control of the process:
 
 ```python
-options = elk.EndpointOptions(port=free_port(), http_bind_address="127.0.0.1", http_port=free_port(),
-                               http_control=True)
+options = elk.EndpointOptions(port=0, http_bind_address="127.0.0.1", http_port=0, http_control=True)
 ctx.check_endpoint(options)
 endpoint = ctx.serve(options).start()
+options.port, options.http_port = endpoint.port, endpoint.http_port
 print("alive:", elk.probe(options, 1, 1000))
 ```
 
@@ -50,9 +51,10 @@ with elk.Context() as ctx2:
     wanted = ctx2.config_endpoint_options()
     print(f"the profile asks for {wanted.mode.name.lower()} on port {wanted.port}")
     for mode in ("tcp", "udp", "rtu-tcp", "ascii-tcp"):
-        ctx2.check_endpoint(wanted, mode=mode, port=free_port())
-    rtu = elk.EndpointOptions(mode="rtu-tcp", port=free_port())
-    with ctx2.serve(rtu).start():
+        ctx2.check_endpoint(wanted, mode=mode, port=0)
+    rtu = elk.EndpointOptions(mode="rtu-tcp", port=0)
+    with ctx2.serve(rtu).start() as rtu_endpoint:
+        rtu.port = rtu_endpoint.port
         print("rtu-tcp endpoint probe:", elk.probe(rtu, 1, 1000))
     print("RTU timing at 19200 baud:", elk.rtu_timing(19200))
 ```

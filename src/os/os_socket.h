@@ -101,6 +101,9 @@ bool		os_tcp_nodelay(os_socket_t s);
 /** @brief Opens and binds a nonblocking UDP socket (IPv6: V6ONLY). */
 os_socket_t	os_udp_bind(const os_addr_t* addr);
 
+/** @brief Local port a bound or connected socket has (what an open with port 0 got); 0 on failure. */
+u16		os_socket_port(os_socket_t s);
+
 /** @brief Opens a nonblocking client socket for the family of addr, stream or datagram. */
 os_socket_t	os_socket_open(const os_addr_t* addr, bool datagram);
 

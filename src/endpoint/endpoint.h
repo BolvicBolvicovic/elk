@@ -162,6 +162,15 @@ void	endpoint_stop(endpoint_t* endpoint);
  */
 void	endpoint_close(endpoint_t* endpoint);
 
+/**
+ * @brief The port a TCP-family or UDP endpoint is bound to (what the OS picked for port 0, and what
+ *        a restart fault reopens); 0 in the serial modes.
+ */
+u16	endpoint_port(const endpoint_t* endpoint);
+
+/** @brief The port of the HTTP endpoint (what the OS picked for port 0); 0 when it is off. */
+u16	endpoint_http_port(const endpoint_t* endpoint);
+
 /** @brief PTY slave path in PTY modes, else NULL. */
 const char*	endpoint_pty_name(const endpoint_t* endpoint);
 

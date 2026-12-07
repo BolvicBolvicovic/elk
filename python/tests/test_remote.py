@@ -42,8 +42,9 @@ class RemoteTest(unittest.TestCase):
         dev = ctx.add_device(1, "plc")
         dev.add_point("holding", 5, "u16", 0)
         dev.add_point("input", 3, "u16", 1234)
-        port = free_port()
-        self.addCleanup(ctx.serve(mode="tcp", port=port).start().close)
+        endpoint = ctx.serve(mode="tcp", port=0).start()
+        self.addCleanup(endpoint.close)
+        port = endpoint.port
         return ctx, port
 
     def test_remote_state_and_actions(self):
@@ -57,8 +58,9 @@ class RemoteTest(unittest.TestCase):
             f.write(CONFIG)
         self.addCleanup(os.unlink, f.name)
         ctx.load_config(f.name)
-        port = free_port()
-        self.addCleanup(ctx.serve(mode="tcp", port=port).start().close)
+        endpoint = ctx.serve(mode="tcp", port=0).start()
+        self.addCleanup(endpoint.close)
+        port = endpoint.port
 
         with Client(port=port) as slave, Client(port=plc_port) as direct:
             self.assertEqual(slave.read_coils(2, 1, unit=1), [False])
@@ -88,8 +90,9 @@ class RemoteTest(unittest.TestCase):
                 ctx.remote_read("plc", "input", 3, dev, "holding", 7)
 
         dev.set_written_hook(written)
-        port = free_port()
-        self.addCleanup(ctx.serve(mode="tcp", port=port).start().close)
+        endpoint = ctx.serve(mode="tcp", port=0).start()
+        self.addCleanup(endpoint.close)
+        port = endpoint.port
         with Client(port=port) as slave, Client(port=plc_port) as direct:
             start = time.time()
             slave.write_coil(0, True, unit=1)
@@ -161,8 +164,9 @@ class RemoteTest(unittest.TestCase):
             f.write(CONFIG)
         self.addCleanup(os.unlink, f.name)
         ctx.load_config(f.name)
-        port = free_port()
-        self.addCleanup(ctx.serve(mode="tcp", port=port).start().close)
+        endpoint = ctx.serve(mode="tcp", port=0).start()
+        self.addCleanup(endpoint.close)
+        port = endpoint.port
         with Client(port=port) as slave:
             start = time.time()
             slave.write_coil(0, True, unit=1)
@@ -179,8 +183,9 @@ class GatewayTest(unittest.TestCase):
         self.addCleanup(plc.close)
         real = plc.add_device(1, "plc")
         real.add_point("holding", 3, "u16", 77)
-        plc_port = free_port()
-        self.addCleanup(plc.serve(mode="tcp", port=plc_port).start().close)
+        endpoint = plc.serve(mode="tcp", port=0).start()
+        self.addCleanup(endpoint.close)
+        plc_port = endpoint.port
 
         ctx = elk.Context()
         self.addCleanup(ctx.close)
@@ -193,8 +198,9 @@ class GatewayTest(unittest.TestCase):
             dev.add_point("holding", 0, "u16", 0)
         with self.assertRaises(ElkError):
             dev.add_function_code(0x41, lambda request: b"")
-        port = free_port()
-        self.addCleanup(ctx.serve(mode="tcp", port=port).start().close)
+        endpoint = ctx.serve(mode="tcp", port=0).start()
+        self.addCleanup(endpoint.close)
+        port = endpoint.port
 
         with Client(port=port) as client:
             self.assertEqual(client.read_holding_registers(3, 1, unit=5), [77])
