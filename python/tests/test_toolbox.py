@@ -134,7 +134,7 @@ class EndpointFaultTest(unittest.TestCase):
 
     def test_restart_closes_everything_then_serves_again(self):
         self.ctx.find_device(1).set_value("holding", 0, 0x4321)
-        self.endpoint.set_fault("restart", delay_ms=400)
+        self.endpoint.set_fault("restart", delay_ms=2000)
         self.sock.sendall(struct.pack(">HHHBBHH", 1, 0, 6, 1, 3, 0, 1))
         try:
             data = self.sock.recv(256)
@@ -142,8 +142,9 @@ class EndpointFaultTest(unittest.TestCase):
             data = b""
         self.assertEqual(data, b"")  # the reply was not written, the connection ended
         self.assertIn('elk_endpoint_faults_total{kind="restart"} 1', self.endpoint.metrics())
-        with self.assertRaises(ConnectionRefusedError):
-            socket.create_connection(("127.0.0.1", self.port), timeout=1)
+        # Windows retries a refused connect for about a second: a timeout means refused there too.
+        with self.assertRaises((ConnectionRefusedError, socket.timeout)):
+            socket.create_connection(("127.0.0.1", self.port), timeout=0.5)
         self.endpoint.clear_fault("restart")
         deadline = time.monotonic() + 5
         while True:
