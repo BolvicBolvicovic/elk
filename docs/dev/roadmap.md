@@ -72,7 +72,7 @@ Design rules:
 - Modules, not distributed services: each kind (links, endpoints, devices, points, bindings) lives
   in one table in the context's arena and is reached through a small function interface. One step
   loop and one `os_wait` drive everything, which keeps runs deterministic and leaves room for a
-  virtual clock (item 4 below). Cross-references between objects are `uint32_t` table indices, not
+  virtual clock (see simulation time below). Cross-references between objects are `uint32_t` table indices, not
   pointers: no pointer lifetimes, a deterministic order, and a state that serializes for recording
   and replay.
 - The context supervises the lifecycle of each endpoint and remote: start, stop, restart and health,
@@ -106,10 +106,10 @@ carries `rtu` and `ascii`; the eight adapters and their shared helpers (`proto_c
    with the existing deferred-response path (`pending_response_t` sized by the adapter); timing
    rules such as the RTU inter-frame gap stay inside the adapter but are driven by the link's clock
    and wait.
-3. Move link faults to the endpoint boundary (see the design rules). Done: delay, drop, disconnect and corrupt
+3. Move faults to the endpoint boundary (see the design rules). Done: delay, drop, disconnect and corrupt
    are decided and applied by the media from `net_obs_t.link` and set with `elk_set_fault()` on a server (C
-   and Python) or with `(fault ...)` inside `(server ...)` in a config. Left: the HTTP control API, and moving `restart` (and the per-protocol
-   `exception` mapping) off the device level.
+   and Python), with `(fault ...)` inside `(server ...)` in a config, or over HTTP on `/api/server/faults`.
+   Left: moving `restart` (and the per-protocol `exception` mapping) off the device level.
 4. Invert the layering to `server -> protocol adapters -> net (links)`. Done: the adapters, the control
    API and the Modbus counter section are in `src/proto`, and `src/net` includes no `proto/`, `modbus/`
    or `device/` (checked by `tools/check_deps.sh`). The `net_` prefix of the functions in `proto_common` and

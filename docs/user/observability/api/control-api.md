@@ -1,6 +1,6 @@
 # Runtime control API
 
-With `(control on)` the HTTP endpoint also serves a JSON API under `/api/` that changes the running server: list the configured points, read and write registers and bits, set a point's decoded value, add or remove faults, and change the params of point actions.
+With `(control on)` the HTTP endpoint also serves a JSON API under `/api/` that changes the running server: list the configured points, read and write registers and bits, set a point's decoded value, add or remove faults (of a device or of the server itself), and change the params of point actions.
 
 It is off by default, and while it is off every `/api/` path answers 404.
 

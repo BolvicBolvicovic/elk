@@ -1,11 +1,12 @@
 # List faults
 
-Lists the faults that are set on a device.
+Lists the faults that are set on a device, or on the server itself.
 
 ## Syntax
 
 ```text
 GET /api/devices/{unit}/faults
+GET /api/server/faults
 ```
 
 ## Valid in
@@ -31,6 +32,17 @@ GET /api/devices/{unit}/faults
 - The listing says nothing about the handler. A custom fault is cleared by name
   ([Clear a fault](api-clear-fault.md)); it cannot be created or changed over HTTP.
 
+**On the server.**
+
+`GET /api/server/faults` lists the [faults of the server](../../config/server/fault.md) (the one this HTTP
+endpoint belongs to), which act on the replies of every device it serves. The answer has the shape of a
+device's, with these differences:
+
+- only the kinds a server accepts are listed (`delay`, `drop`, `disconnect`, `corrupt`), and `corrupt`
+  always has `mode` `pdu`;
+- each entry also has `fired`, the number of replies the fault acted on since the server started;
+- there is no `custom` array: custom faults belong to a device.
+
 ## Errors
 
 | Status | When |
@@ -51,6 +63,16 @@ With a custom fault on holding 10 that fires on 2 of every 4 reads:
 
 ```json
 {"faults":[],"custom":[{"name":"decouple","target":{"kind":"point","space":"holding","address":10},"trigger":"every","every":4,"fire":2,"function_codes":[3]}]}
+```
+
+With a server fault:
+
+```bash
+curl -s http://127.0.0.1:9102/api/server/faults
+```
+
+```json
+{"faults":[{"kind":"delay","percent":40,"scheduled":false,"delay_ms":250,"fired":12}]}
 ```
 
 ## See also

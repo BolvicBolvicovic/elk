@@ -73,3 +73,4 @@ wins over `drop`, and `drop` over `delay` and `corrupt`. Every reply a server fa
 - [fault](../faults/fault.md)
 - [seed](seed.md)
 - [Server faults in C](../../library/library-server-faults.md)
+- [Set a fault](../../observability/api/api-set-fault.md) over HTTP, on `/api/server/faults`

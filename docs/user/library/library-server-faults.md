@@ -59,4 +59,4 @@ server.clear_fault("delay")
 
 Python reads the ones a loaded config describes with `Context.config_server_faults()` (C: `elk_config_server_fault()`).
 
-> **Note:** The HTTP control API has no server fault endpoint yet.
+The [HTTP control API](../observability/api/api-set-fault.md) sets, lists and clears the same faults on `/api/server/faults`, with the body and answers of a device fault.

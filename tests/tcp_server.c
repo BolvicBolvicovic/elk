@@ -1922,6 +1922,38 @@ TEST(NetHttpControlChangesRegistersAndFaults)
 	server_stop();
 }
 
+TEST(NetHttpControlServerFaultDropsReply)
+{
+	client_t	client = { .fd = -1 };
+	u16		http_port = ts_free_port();
+	char		options[96];
+	static char	text[4096];
+	u8		req[8];
+	u8		resp[MODBUS_MAX_PDU];
+	u32		len = 0;
+
+	snprintf(options, sizeof(options), "(http (port %u) (control on))", http_port);
+	ASSERT(server_start(options, "(device (unit-id 1) (holding 0 (static 5)))"));
+	DEFER(ts_defer_close_fd, &client.fd);
+	ASSERT(ts_file_contains(g_server.stderr_path, "HTTP control API enabled"));
+	ASSERT(client_open(g_server.probe_port, 300, &client));
+	read_pdu(req, FC_READ_HOLDING_REGISTERS, 0, 1);
+
+	ASSERT(http_send_binary(http_port, "PUT", "/api/server/faults/drop", "{}", text, sizeof(text)));
+	ASSERT(strncmp(text, "HTTP/1.1 200 OK", 15) == 0);
+	ASSERT(!exchange(&client, 1, req, 5, resp, &len));
+	ASSERT(http_send_binary(http_port, "GET", "/api/server/faults", "", text, sizeof(text)));
+	ASSERT(strstr(text, "\"kind\":\"drop\",\"percent\":100,\"scheduled\":false,\"fired\":1") != NULL);
+	ASSERT(http_send_binary(http_port, "DELETE", "/api/server/faults/drop", "", text, sizeof(text)));
+	ASSERT(strncmp(text, "HTTP/1.1 200 OK", 15) == 0);
+	client_close(&client);
+	ASSERT(client_open(g_server.probe_port, NET_RECV_TIMEOUT_MS, &client));
+	ASSERT(exchange(&client, 1, req, 5, resp, &len));
+	ASSERT_EQ(resp[3], 5);
+	client_close(&client);
+	server_stop();
+}
+
 /* `elk -w` turns the UI and the control API on for a config that only has (http ...). */
 TEST(NetWebFlagServesPageAndGuardsApi)
 {
