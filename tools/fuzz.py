@@ -81,8 +81,8 @@ def http_seeds():
         'GET /api/devices/1/actions HTTP/1.1\r\n\r\n',
         'GET /api/devices/1/actions?from=1&limit=1 HTTP/1.1\r\n\r\n',
         'DELETE /api/devices/1/faults/delay HTTP/1.1\r\n\r\n',
-        'GET /api/server/faults HTTP/1.1\r\n\r\n',
-        'DELETE /api/server/faults/drop HTTP/1.1\r\n\r\n',
+        'GET /api/endpoint/faults HTTP/1.1\r\n\r\n',
+        'DELETE /api/endpoint/faults/drop HTTP/1.1\r\n\r\n',
     ]
     bodies = [
         ('PUT /api/devices/1/holding/0', '{"values":[1,2,3]}'),
@@ -95,10 +95,10 @@ def http_seeds():
         ('PUT /api/devices/1/faults/corrupt', '{"mode":"checksum"}'),
         ('PUT /api/devices/1/faults/disconnect', '{}'),
         ('PUT /api/devices/1/faults/drop', '{"percent":10}'),
-        ('PUT /api/server/faults/delay', '{"delay_ms":100,"percent":50}'),
-        ('PUT /api/server/faults/disconnect', '{}'),
-        ('PUT /api/server/faults/corrupt', '{"mode":"pdu"}'),
-        ('PUT /api/server/faults/exception', '{"code":6}'),
+        ('PUT /api/endpoint/faults/delay', '{"delay_ms":100,"percent":50}'),
+        ('PUT /api/endpoint/faults/disconnect', '{}'),
+        ('PUT /api/endpoint/faults/corrupt', '{"mode":"pdu"}'),
+        ('PUT /api/endpoint/faults/exception', '{"code":6}'),
     ]
     out = [('\x03' + r).encode() for r in requests]
     for path, body in bodies:

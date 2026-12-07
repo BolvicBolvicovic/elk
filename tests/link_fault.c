@@ -93,7 +93,7 @@ counter(const elk_server_t* server, const char* kind)
 	const char*	at;
 
 	ASSERT(elk_server_metrics(server, text, sizeof(text)) > 0);
-	snprintf(key, sizeof(key), "elk_server_faults_total{kind=\"%s\"} ", kind);
+	snprintf(key, sizeof(key), "elk_endpoint_faults_total{kind=\"%s\"} ", kind);
 	at = strstr(text, key);
 	ASSERT(at != NULL);
 	return strtoull(at + strlen(key), NULL, 10);
@@ -513,7 +513,7 @@ TEST(LinkMetricsListEveryKind)
 	server = make_server(ctx, ELK_MODE_TCP, &port);
 	ASSERT(server != NULL);
 	ASSERT(elk_server_metrics(server, text, sizeof(text)) > 0);
-	ASSERT(strstr(text, "# TYPE elk_server_faults_total counter") != NULL);
+	ASSERT(strstr(text, "# TYPE elk_endpoint_faults_total counter") != NULL);
 	ASSERT_EQ(counter(server, "delay"), 0);
 	ASSERT_EQ(counter(server, "drop"), 0);
 	ASSERT_EQ(counter(server, "disconnect"), 0);

@@ -16,13 +16,13 @@ _Static_assert((int)NET_OBS_MAX_DEVICES == (int)SERVER_MAX_DEVICES, "metrics kee
 const char*
 server_set_fault(server_t* server, fault_kind_t kind, const fault_t* fault)
 {
-	return proto_control_set_server_fault(&server->obs.link, kind, fault, mode_is(server->mode, MODE_TCP));
+	return proto_control_set_endpoint_fault(&server->obs.link, kind, fault, mode_is(server->mode, MODE_TCP));
 }
 
 bool
 server_clear_fault(server_t* server, fault_kind_t kind)
 {
-	return proto_control_clear_server_fault(&server->obs.link, kind);
+	return proto_control_clear_endpoint_fault(&server->obs.link, kind);
 }
 
 /** @brief Puts the opened serial device into the requested RS-485 mode; on failure closes it and says why. */

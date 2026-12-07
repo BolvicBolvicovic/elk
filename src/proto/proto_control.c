@@ -543,18 +543,18 @@ link_kind(fault_kind_t kind, net_link_kind_t* out)
 }
 
 const char*
-proto_control_set_server_fault(net_link_t* link, fault_kind_t kind, const fault_t* fault, bool tcp_like)
+proto_control_set_endpoint_fault(net_link_t* link, fault_kind_t kind, const fault_t* fault, bool tcp_like)
 {
 	net_link_fault_t lf = { 0 };
 	net_link_kind_t	 id;
 	const char*	 error;
 
 	if (!link_kind(kind, &id))
-		return "a server fault is one of delay, drop, disconnect or corrupt";
+		return "an endpoint fault is one of delay, drop, disconnect or corrupt";
 	if (kind == FAULT_CORRUPT &&
 	    fault->corrupt_mode != FAULT_CORRUPT_PDU &&
 	    fault->corrupt_mode != FAULT_CORRUPT_NONE)
-		return "a server fault corrupts bytes: only corrupt mode pdu applies";
+		return "an endpoint fault corrupts bytes: only corrupt mode pdu applies";
 	error = fault_check(kind, fault, tcp_like, false);
 	if (error)
 		return error;
@@ -568,7 +568,7 @@ proto_control_set_server_fault(net_link_t* link, fault_kind_t kind, const fault_
 }
 
 bool
-proto_control_clear_server_fault(net_link_t* link, fault_kind_t kind)
+proto_control_clear_endpoint_fault(net_link_t* link, fault_kind_t kind)
 {
 	net_link_kind_t id;
 
@@ -576,7 +576,7 @@ proto_control_clear_server_fault(net_link_t* link, fault_kind_t kind)
 }
 
 static u32
-list_server_faults(const net_link_t* link, char* out, u32 cap)
+list_endpoint_faults(const net_link_t* link, char* out, u32 cap)
 {
 	u32	used = 0;
 	bool	first = true;
@@ -639,14 +639,14 @@ put_fault(const proto_control_t* ctl, device_t* dev, net_link_t* link, fault_kin
 			return fail(out, cap, status, 400, "mode must be pdu, register or checksum");
 	}
 	if (link)
-		error = proto_control_set_server_fault(link, kind, &fault, ctl->tcp_like);
+		error = proto_control_set_endpoint_fault(link, kind, &fault, ctl->tcp_like);
 	else
 		error = fault_check(kind, &fault, ctl->tcp_like, ctl->mbap);
 	if (error)
 		return fail(out, cap, status, 422, error);
 	if (link)
 	{
-		LOG_INFO("control: server fault %s set", fault_kind_name(kind));
+		LOG_INFO("control: endpoint fault %s set", fault_kind_name(kind));
 		return done(out, cap, status);
 	}
 	fault_set_install(&dev->faults, &dev->fault_runtime, kind, &fault);
@@ -698,8 +698,8 @@ proto_control_handle(void* user, const char* method, const char* path, const cha
 		return used < cap ? used : fail(out, cap, status, 500, "response too large");
 	}
 	if (nseg >= 2 &&
-	    seg_len[0] == 6 &&
-	    memcmp(seg[0], "server", 6) == 0 &&
+	    seg_len[0] == 8 &&
+	    memcmp(seg[0], "endpoint", 8) == 0 &&
 	    seg_len[1] == 6 &&
 	    memcmp(seg[1], "faults", 6) == 0)
 	{
@@ -709,7 +709,7 @@ proto_control_handle(void* user, const char* method, const char* path, const cha
 		{
 			if (!get)
 				return fail(out, cap, status, 405, "method not allowed");
-			used = list_server_faults(&obs->link, out, cap);
+			used = list_endpoint_faults(&obs->link, out, cap);
 			*status = 200;
 			return used < cap ? used : fail(out, cap, status, 500, "response too large");
 		}
@@ -720,9 +720,9 @@ proto_control_handle(void* user, const char* method, const char* path, const cha
 			return fail(out, cap, status, 404, "unknown fault kind");
 		if (del)
 		{
-			if (!proto_control_clear_server_fault(&obs->link, kind))
+			if (!proto_control_clear_endpoint_fault(&obs->link, kind))
 				return fail(out, cap, status, 404, "fault is not set");
-			LOG_INFO("control: server fault %s cleared", fault_kind_name(kind));
+			LOG_INFO("control: endpoint fault %s cleared", fault_kind_name(kind));
 			return done(out, cap, status);
 		}
 		if (!put_m)

@@ -218,10 +218,10 @@ net_obs_render_metrics(const net_obs_t* obs, char* out, u32 size)
 		net_obs_put(out, size, &used, "elk_bytes_total{direction=\"%s\"} %llu\n",
 		    NET_FRAME_DIR_NAME[d], (unsigned long long)m->bytes[d]);
 
-	net_obs_put(out, size, &used, "# HELP elk_server_faults_total Reply frames a server fault acted on, by kind.\n"
-			      "# TYPE elk_server_faults_total counter\n");
+	net_obs_put(out, size, &used, "# HELP elk_endpoint_faults_total Reply frames an endpoint fault acted on, by kind.\n"
+			      "# TYPE elk_endpoint_faults_total counter\n");
 	for (u32 k = 0; k < NET_LINK_KINDS; k++)
-		net_obs_put(out, size, &used, "elk_server_faults_total{kind=\"%s\"} %llu\n",
+		net_obs_put(out, size, &used, "elk_endpoint_faults_total{kind=\"%s\"} %llu\n",
 		    net_link_kind_name((net_link_kind_t)k), (unsigned long long)obs->link.fired[k]);
 
 	net_obs_put(out, size, &used, "# HELP elk_response_latency_seconds Time from a request to its "

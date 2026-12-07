@@ -130,7 +130,7 @@ class ServerFaultTest(unittest.TestCase):
         self.sock.settimeout(2)
         self.server.clear_fault(elk.FaultKind.DROP)
         self.assertEqual(mbap_read(self.sock, 1, 0), [0x1234])
-        self.assertIn('elk_server_faults_total{kind="drop"} 1', self.server.metrics())
+        self.assertIn('elk_endpoint_faults_total{kind="drop"} 1', self.server.metrics())
 
     def test_set_replaces_and_clear_requires_a_fault(self):
         self.server.set_fault("delay", delay_ms=5)

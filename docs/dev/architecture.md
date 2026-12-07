@@ -327,7 +327,7 @@ due time), and `ascii_tcp_server.c` is the ASCII adapter.
 Server faults (`net/net_link.{h,c}`; delay, drop, disconnect, corrupt) belong to the endpoint, not to a
 device, and know no protocol: the set lives in `net_obs_t.link` (a percent or a schedule per kind, trigger
 progress from `util/trigger`, its own `rng_t` seeded from the server's `seed` so a server fault never shifts
-the device fault rolls, per-kind counters behind `elk_server_faults_total`). Each medium decides once per
+the device fault rolls, per-kind counters behind `elk_endpoint_faults_total`). Each medium decides once per
 reply frame, after the adapter built it and the frame hook saw it, and applies the verdict to the bytes
 that leave. The stream and serial media decide when a reply is first due, through `proto->reply()`
 (`net_link_reply()`, remembered in the neutral head `net_conn_t`: `link_decided` and `link_due_ms`, reset
@@ -338,10 +338,10 @@ the buffer). The datagram medium decides where the adapter's reply comes back (`
 corrupts a copy. With no server fault set `net_link_decide()` rolls nothing. `elk_set_fault()` on a server
 (`elk_server_set_fault()`), the config's `(fault ...)` inside `(server ...)` (`config_parse_server_fault()`
 reusing `config_parse_fault()` and then restricting the kinds, stored as a `fault_set_t` in `config_server_t`,
-handed over as `server_options_t.faults`) and the HTTP control API (`GET /api/server/faults`,
-`PUT`/`DELETE /api/server/faults/{kind}` in `proto_control.c`, which share the body parsing, `put_fault()` and
+handed over as `server_options_t.faults`) and the HTTP control API (`GET /api/endpoint/faults`,
+`PUT`/`DELETE /api/endpoint/faults/{kind}` in `proto_control.c`, which share the body parsing, `put_fault()` and
 the answers with the device routes) all end in the same validation through `fault_check()`. `proto_control.c`
-cannot include `server/`, so it lives in `proto_control_set_server_fault()`/`proto_control_clear_server_fault()`
+cannot include `server/`, so it lives in `proto_control_set_endpoint_fault()`/`proto_control_clear_endpoint_fault()`
 and `server_set_fault()`/`server_clear_fault()` delegate to them.
 
 TLS is a medium feature: `net_stream_set_tls()` hands the medium a `net_tls_ctx_t` and the
