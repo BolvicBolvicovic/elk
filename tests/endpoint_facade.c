@@ -54,7 +54,7 @@ TEST(ServerFacadeTcpServesOneRequestThenStops)
 	endpoint_t*	s     = ARENA_PUSH_ARRAY_ALIGNED(arena, endpoint_t, 1, _Alignof(endpoint_t));
 	endpoint_options_t o = {
 		.mode = ELK_MODE_TCP,
-		.bind_address = "127.0.0.1",
+		.address = "127.0.0.1",
 		.port = ts_free_port(),
 		.seed = 1,
 		.devices = &dev,
@@ -199,12 +199,12 @@ TEST(ServerOptionsFromConfigMapsEachTransport)
 	char		err[256] = "";
 	endpoint_options_t o;
 
-	ASSERT_EQ(ts_load_config_text("(endpoint (mode tcp) (bind \"0.0.0.0\") (port 1777) (seed 9) "
+	ASSERT_EQ(ts_load_config_text("(endpoint (mode tcp) (address \"0.0.0.0\") (port 1777) (seed 9) "
 			    "(idle-timeout-ms 500)) (device (unit-id 4) (holding 0))",
 			    &c, err, sizeof(err)));
 	o = endpoint_options_from_config(&c, 0);
 	ASSERT_EQ(o.mode == ELK_MODE_TCP && o.port == 1777 && o.seed == 9);
-	ASSERT_EQ(strcmp(o.bind_address, "0.0.0.0") == 0 && o.idle_timeout_ms == 500);
+	ASSERT_EQ(strcmp(o.address, "0.0.0.0") == 0 && o.idle_timeout_ms == 500);
 	ASSERT_EQ(!o.tls_enabled && o.fd == -1);
 	ASSERT_EQ(o.device_count == 1 && o.devices == c.devices && o.devices[0]->unit_id == 4);
 

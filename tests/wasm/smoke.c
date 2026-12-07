@@ -42,7 +42,7 @@ open_client(elk_mode_t mode, uint16_t port, uint32_t timeout_ms)
 	elk_client_t*	c = NULL;
 
 	o.mode       = mode;
-	o.host       = "127.0.0.1";
+	o.address    = "127.0.0.1";
 	o.port       = port;
 	o.timeout_ms = timeout_ms;
 	return elk_client_open(&o, &c) == ELK_OK ? c : NULL;

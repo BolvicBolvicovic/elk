@@ -5,17 +5,17 @@ Modbus TCP: MBAP-framed requests over a TCP listen socket, optionally wrapped in
 ## Syntax
 
 ```scheme
-(endpoint (mode tcp) (port 1502) (bind "127.0.0.1") (idle-timeout-ms 5000))
+(endpoint (mode tcp) (port 1502) (address "127.0.0.1") (idle-timeout-ms 5000))
 ```
 
 ## Default
 
-`port 1502` (802 with TLS), `bind "127.0.0.1"`, `idle-timeout-ms 0` (disabled)
+`port 1502` (802 with TLS), `address "127.0.0.1"`, `idle-timeout-ms 0` (disabled)
 
 ## Valid in
 
 - `port`
-- `bind`
+- `address`
 - `seed`
 - `idle-timeout-ms`
 - `tls`
@@ -28,8 +28,8 @@ Modbus TCP: MBAP-framed requests over a TCP listen socket, optionally wrapped in
   another in order. Up to 32 clients are served at once; more are refused.
 - A client that sends a header with a protocol id other than 0, or an impossible length, is
   disconnected.
-- `bind` accepts an IPv4 or IPv6 literal or a host name. The default is loopback; accepting remote clients
-  needs an explicit `(bind "0.0.0.0")` or `(bind "::")`. See [bind addresses](transports.md#bind-addresses).
+- `address` accepts an IPv4 or IPv6 literal or a host name. The default is loopback; accepting remote clients
+  needs an explicit `(address "0.0.0.0")` or `(address "::")`. See [addresses](transports.md#addresses).
 - MBAP has no checksum, so `(fault (kind corrupt) (mode checksum))` is rejected.
 - A request for a unit id that no device has gets exception 0B, unless a device has
   [`(any-unit on)`](../config/device/any-unit.md), which answers it. Unit 0 is an ordinary id here, never a
@@ -47,7 +47,7 @@ Modbus TCP: MBAP-framed requests over a TCP listen socket, optionally wrapped in
 ## Examples
 
 ```scheme
-(endpoint (mode tcp) (port 1502) (bind "127.0.0.1") (idle-timeout-ms 5000))
+(endpoint (mode tcp) (port 1502) (address "127.0.0.1") (idle-timeout-ms 5000))
 (device (name "Meter") (unit-id 1) (holding 0 (static 42)))
 ```
 

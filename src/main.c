@@ -430,7 +430,7 @@ print_summary(elk_t* ctx, size_t index, const elk_endpoint_options_t* options)
 	case ELK_MODE_RTU_TCP:
 	{
 		printf("%zu device%s, RTU-over-TCP %s:%u",
-		       count, count == 1 ? "" : "s", options->bind_address, options->port);
+		       count, count == 1 ? "" : "s", options->address, options->port);
 		print_rtu_timing(options);
 		if (options->broadcast_execute)
 			printf(", broadcast-execute on");
@@ -439,17 +439,17 @@ print_summary(elk_t* ctx, size_t index, const elk_endpoint_options_t* options)
 	case ELK_MODE_UDP:
 	{
 		printf("%zu device%s, UDP %s:%u\n",
-		       count, count == 1 ? "" : "s", options->bind_address, options->port);
+		       count, count == 1 ? "" : "s", options->address, options->port);
 	} break;
 	case ELK_MODE_ASCII_UDP:
 	{
 		printf("%zu device%s, ASCII-over-UDP %s:%u\n",
-		       count, count == 1 ? "" : "s", options->bind_address, options->port);
+		       count, count == 1 ? "" : "s", options->address, options->port);
 	} break;
 	case ELK_MODE_RTU_UDP:
 	{
 		printf("%zu device%s, RTU-over-UDP %s:%u", count, count == 1 ? "" : "s",
-		       options->bind_address, options->port);
+		       options->address, options->port);
 		if (options->broadcast_execute)
 			printf(", broadcast-execute on");
 		putchar('\n');
@@ -457,7 +457,7 @@ print_summary(elk_t* ctx, size_t index, const elk_endpoint_options_t* options)
 	case ELK_MODE_ASCII_TCP:
 	{
 		printf("%zu device%s, ASCII-over-TCP %s:%u\n",
-		       count, count == 1 ? "" : "s", options->bind_address, options->port);
+		       count, count == 1 ? "" : "s", options->address, options->port);
 	} break;
 	case ELK_MODE_ASCII_PTY:
 	case ELK_MODE_ASCII_DEVICE:
@@ -476,7 +476,7 @@ print_summary(elk_t* ctx, size_t index, const elk_endpoint_options_t* options)
 	case ELK_MODE_TCP:
 	{
 		printf("%zu device%s on %s:%u", count, count == 1 ? "" : "s",
-		       options->bind_address, options->port);
+		       options->address, options->port);
 		if (options->tls_enabled)
 			printf(" (TLS, client certificates %s)",
 			       options->tls_require_client_certificate ? "required" : "optional");
@@ -485,13 +485,13 @@ print_summary(elk_t* ctx, size_t index, const elk_endpoint_options_t* options)
 	default: { } break;	/* the fd modes are host-only, never loaded from config */
 	}
 
-	if (options->http_bind_address)
-		printf("  HTTP /healthz, /readyz and /metrics on %s:%u%s\n", options->http_bind_address,
+	if (options->http_address)
+		printf("  HTTP /healthz, /readyz and /metrics on %s:%u%s\n", options->http_address,
 		       options->http_port, options->http_control || options->http_ui ? ", control on" : "");
-	if (options->http_bind_address &&
+	if (options->http_address &&
 	    options->http_ui)
 	{
-		const char* host     = options->http_bind_address;
+		const char* host     = options->http_address;
 		bool        wildcard = strcmp(host, "0.0.0.0") == 0 ||
 				       strcmp(host, "::") == 0;
 
@@ -706,9 +706,9 @@ run(const cli_t* cli, elk_t* ctx)
 	{
 		elk_endpoint_options_t* web = &options[selected];
 
-		if (!web->http_bind_address)
+		if (!web->http_address)
 		{
-			web->http_bind_address = "127.0.0.1";
+			web->http_address = "127.0.0.1";
 			web->http_port         = elk_endpoint_options_defaults().http_port;
 		}
 		web->http_ui      = true;

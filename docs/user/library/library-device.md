@@ -207,7 +207,7 @@ A gateway device (config: [`(gateway ...)`](../config/device/gateway.md)) has no
 ```c
 elk_client_options_t plc = elk_client_options_defaults();
 
-plc.host = "192.168.1.20";
+plc.address = "192.168.1.20";
 plc.timeout_ms = 500;
 elk_context_add_remote(ctx, "plc", &plc, 1);
 if (elk_device_set_gateway(dev, "plc", 0) != ELK_OK)	/* 0: send the unit id of each request */
@@ -215,7 +215,7 @@ if (elk_device_set_gateway(dev, "plc", 0) != ELK_OK)	/* 0: send the unit id of e
 ```
 
 ```python
-ctx.add_remote("plc", host="192.168.1.20", timeout_ms=500)
+ctx.add_remote("plc", address="192.168.1.20", timeout_ms=500)
 dev.set_gateway("plc")           # unit=0: send the unit id of each request; set_gateway(None) turns it off
 ```
 

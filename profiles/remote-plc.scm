@@ -11,7 +11,7 @@
 ; Try: mbpoll -a 1 -t 0 -r 1 -p 1502 127.0.0.1 1   (then read input 1, coil 9 and holding 9)
 (remote "plc"
   (mode tcp)
-  (host "127.0.0.1")
+  (address "127.0.0.1")
   (port 1503)
   (unit-id 1)
   (timeout-ms 500)

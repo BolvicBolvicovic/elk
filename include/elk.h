@@ -31,7 +31,7 @@
  *    device or a context stays valid until elk_destroy().
  *  - A elk_endpoint_t is valid until elk_endpoint_close() (or
  *    elk_destroy(), which closes every endpoint of the context).
- *  - Strings you pass in (paths, bind address, TLS files, names) are copied
+ *  - Strings you pass in (paths, address, TLS files, names) are copied
  *    during the call; you may free them afterwards. Strings the library returns
  *    (elk_version, elk_endpoint_pty_name) are borrowed from the library or
  *    the endpoint and must not be freed or modified.
@@ -1463,9 +1463,9 @@ enum elk_tls_version_t
  * @brief Endpoint settings. Start from elk_endpoint_options_defaults(); fields a mode does not use
  *        are ignored.
  *
- * Fields by mode: TCP uses bind_address, port, idle_timeout_ms and the tls_* fields; RTU_TCP and
- * ASCII_TCP use bind_address, port and idle_timeout_ms (RTU_TCP also baud, frame_gap_ms,
- * broadcast_execute); UDP, RTU_UDP and ASCII_UDP use bind_address and port (RTU_UDP also
+ * Fields by mode: TCP uses address, port, idle_timeout_ms and the tls_* fields; RTU_TCP and
+ * ASCII_TCP use address, port and idle_timeout_ms (RTU_TCP also baud, frame_gap_ms,
+ * broadcast_execute); UDP, RTU_UDP and ASCII_UDP use address and port (RTU_UDP also
  * broadcast_execute); the PTY and DEVICE modes use the serial line fields and RTU timing (`path`
  * for DEVICE); the FD modes use `fd`, a byte stream you already own (a socketpair or PTY master),
  * never closed by the library. All modes use `seed`. The HTTP fields are independent of the mode.
@@ -1484,7 +1484,7 @@ enum elk_tls_version_t
 struct elk_endpoint_options_t
 {
 	elk_mode_t	mode;			/**< transport */
-	const char*	bind_address;		/**< TCP-family and UDP modes: an IP address or a host name (resolved at creation, IPv4 first); "0.0.0.0" opts in to remote access */
+	const char*	address;		/**< TCP-family and UDP modes: an IP address or a host name (resolved at creation, IPv4 first); "0.0.0.0" opts in to remote access */
 	uint16_t	port;			/**< TCP-family and UDP modes; use 802 by convention with TLS; 0 = the OS picks a free port (read it back with elk_endpoint_options()) */
 	const char*	path;			/**< *_DEVICE modes */
 	int		fd;			/**< *_FD modes: yours, never closed by the library */
@@ -1506,11 +1506,11 @@ struct elk_endpoint_options_t
 	elk_tls_version_t tls_min_version;	/**< minimum TLS version */
 	const char*	tls_ciphers_1_2;	/**< NULL = OpenSSL default */
 	const char*	tls_ciphersuites_1_3;	/**< NULL = OpenSSL default */
-	const char*	http_bind_address;	/**< HTTP /healthz, /readyz, /metrics endpoint: an IP address or a host name; NULL = off */
-	uint16_t	http_port;		/**< endpoint port, used when http_bind_address is set; 0 = the OS picks a free port (read it back with elk_endpoint_options()) */
+	const char*	http_address;		/**< HTTP /healthz, /readyz, /metrics endpoint: an IP address or a host name; NULL = off */
+	uint16_t	http_port;		/**< endpoint port, used when http_address is set; 0 = the OS picks a free port (read it back with elk_endpoint_options()) */
 	bool		http_control;		/**< serve the runtime control API under /api/ (needs the endpoint; no authentication) */
 	bool		http_ui;		/**< serve the web UI on `/` (needs the endpoint; implies http_control) */
-	const char*	http_allowed_hosts;	/**< extra Host names /api/ and the UI accept (loopback and the bind address always pass): up to 8 comma-separated names; NULL = none */
+	const char*	http_allowed_hosts;	/**< extra Host names /api/ and the UI accept (loopback and the endpoint address always passes): up to 8 comma-separated names; NULL = none */
 	const char*	id;			/**< names the endpoint: unique among the live endpoints of the context, at most 31 bytes; prefixes its log lines; NULL = none */
 	uint32_t	show_registers_ms;	/**< live register view of the context, 10 to 60000 ms; 0 = off (see below) */
 	bool		char_timing;		/**< RTU byte streams: date every character (t1.5 and t3.5 between them) and, off a real serial port, send replies at the line rate; needs `baud` (a device may take it from the tty); supersedes `strict_t15` */
@@ -1639,7 +1639,7 @@ ELK_API elk_result_t	elk_endpoint_check(elk_t* ctx, const elk_endpoint_options_t
  * @param unit_id Unit to ask; not 0 (broadcast is never answered).
  * @param timeout_ms Time to wait for the reply.
  * @return ELK_OK for the echo or a Modbus exception reply; ELK_ERR_INVALID for a serial or
- *         fd mode, unit 0, a bind address that is neither an IP address nor a resolvable host name or NULL options;
+ *         fd mode, unit 0, an address that is neither an IP address nor a resolvable host name or NULL options;
  *         ELK_ERR_IO when the connection, send or receive fails, ELK_ERR_TIMEOUT when no
  *         reply comes in time, ELK_ERR_FRAME for a malformed or unexpected reply. With no
  *         context the message is kept per thread: elk_last_error(NULL).
@@ -2257,17 +2257,17 @@ typedef struct elk_client_t		elk_client_t;
  *        are ignored.
  *
  * Modes: ELK_MODE_TCP, ELK_MODE_UDP, ELK_MODE_RTU_TCP, ELK_MODE_RTU_UDP,
- * ELK_MODE_ASCII_TCP and ELK_MODE_ASCII_UDP use host and port; ELK_MODE_RTU_DEVICE and
+ * ELK_MODE_ASCII_TCP and ELK_MODE_ASCII_UDP use address and port; ELK_MODE_RTU_DEVICE and
  * ELK_MODE_ASCII_DEVICE use the serial line fields. Every other mode is rejected.
  *
  * TLS (ELK_MODE_TCP only, a build with TLS): set tls_enabled; the server certificate is checked
- * against tls_ca_file (the system trust store when NULL) and tls_server_name (host when NULL), and
+ * against tls_ca_file (the system trust store when NULL) and tls_server_name (address when NULL), and
  * tls_cert_file/tls_key_file present a client certificate. Port 0 then means 802.
  */
 struct elk_client_options_t
 {
 	elk_mode_t	mode;		/**< transport */
-	const char*	host;		/**< network modes: IP literal or host name (resolved at connect time) */
+	const char*	address;	/**< network modes: IP literal or host name (resolved at connect time) */
 	uint16_t	port;		/**< network modes; 0 is 802 with TLS */
 	const char*	path;		/**< serial modes: the device, e.g. /dev/ttyUSB0 */
 	uint32_t	baud;		/**< serial modes; 0 keeps the device's speed */
@@ -2281,7 +2281,7 @@ struct elk_client_options_t
 	const char*	tls_ca_file;	/**< TLS: PEM file of the CA(s) trusted; NULL = the system trust store */
 	const char*	tls_cert_file;	/**< TLS: PEM client certificate, or NULL */
 	const char*	tls_key_file;	/**< TLS: PEM private key; NULL = the key is in tls_cert_file */
-	const char*	tls_server_name; /**< TLS: name to verify and send as SNI; NULL = host */
+	const char*	tls_server_name; /**< TLS: name to verify and send as SNI; NULL = address */
 	bool		tls_verify;	/**< TLS: verify the server certificate (the default); false trusts anyone */
 	elk_rs485_options_t rs485;	/**< serial modes only (other modes reject anything but `mode` ELK_RS485_OFF): RS-485 direction control */
 };

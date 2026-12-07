@@ -34,7 +34,7 @@ clash.
 - `endpoint N has no (id "NAME"); every endpoint needs one when the file has several`: add `(id ...)` to every endpoint.
 - `endpoints N and M both use id 'X'`: give each endpoint its own id.
 - `too many (endpoint ...) forms (max 8)`: keep at most 8 endpoints.
-- `endpoints 'A' and 'B' both listen on TCP port N (...)`: give them different ports or bind addresses.
+- `endpoints 'A' and 'B' both listen on TCP port N (...)`: give them different ports or addresses.
 - `endpoints 'A' and 'B' both use the serial device PATH`: one serial line, one endpoint.
 
 ## Examples

@@ -9,7 +9,7 @@ A Client is a Modbus master. It is independent of every \ref elk::core::Context 
 ```python
 import elk
 
-with elk.Client(mode="tcp", host="127.0.0.1", port=1502, unit=1, timeout_ms=1000) as c:
+with elk.Client(mode="tcp", address="127.0.0.1", port=1502, unit=1, timeout_ms=1000) as c:
     print(c.read_holding_registers(0, 4))        # [100, 101, 102, 103]
     c.write_register(10, 500)
     c.write_registers(20, [0x41C8, 0x0000])
@@ -63,10 +63,10 @@ print(elk.registers_to_text(c.read_holding_registers(40, 8)))
 
 ## Byte timeout and TLS
 
-`byte_timeout_ms=50` fails a call with `Status.TIMEOUT` when, once the first byte of a reply has arrived, no further byte comes within 50 ms (stream and serial modes; `timeout_ms` still bounds the whole wait). TLS is `Client(tls=True, tls_ca_file=..., tls_cert_file=..., tls_key_file=..., tls_server_name=..., tls_verify=True)` in `"tcp"` mode, with port 802 by default; the server is verified against `tls_ca_file` (the system trust store when omitted) and `tls_server_name` (`host` when omitted). A library built without TLS raises `ElkError` with `Status.UNSUPPORTED`. See [the C client](../library/library-client.md) for the details.
+`byte_timeout_ms=50` fails a call with `Status.TIMEOUT` when, once the first byte of a reply has arrived, no further byte comes within 50 ms (stream and serial modes; `timeout_ms` still bounds the whole wait). TLS is `Client(tls=True, tls_ca_file=..., tls_cert_file=..., tls_key_file=..., tls_server_name=..., tls_verify=True)` in `"tcp"` mode, with port 802 by default; the server is verified against `tls_ca_file` (the system trust store when omitted) and `tls_server_name` (`address` when omitted). A library built without TLS raises `ElkError` with `Status.UNSUPPORTED`. See [the C client](../library/library-client.md) for the details.
 
 ```python
-with elk.Client(host="plc.example", tls=True, tls_ca_file="ca.pem",
+with elk.Client(address="plc.example", tls=True, tls_ca_file="ca.pem",
                    tls_cert_file="client.pem", tls_key_file="client.key") as c:
     print(c.read_holding_registers(0, 4))
 ```

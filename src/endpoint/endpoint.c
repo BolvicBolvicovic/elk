@@ -56,7 +56,7 @@ endpoint_open(endpoint_t* endpoint, const endpoint_options_t* options)
 	endpoint->fd       = -1;
 	endpoint->slave_fd = -1;
 	/* The endpoint opens first so a port clash fails start-up like a transport listener. */
-	if (net_obs_init(&endpoint->obs, elk_mode_name(options->mode), options->http_bind_address,
+	if (net_obs_init(&endpoint->obs, elk_mode_name(options->mode), options->http_address,
 			 options->http_port) != 0)
 	{
 		net_obs_close(&endpoint->obs);
@@ -73,7 +73,7 @@ endpoint_open(endpoint_t* endpoint, const endpoint_options_t* options)
 		}
 	}
 	net_obs_modbus_attach(&endpoint->obs, &endpoint->modbus, options->devices, options->device_count);
-	if ((options->http_control || options->http_ui) && options->http_bind_address)
+	if ((options->http_control || options->http_ui) && options->http_address)
 	{
 		endpoint->control.obs      = &endpoint->obs;
 		endpoint->control.modbus   = &endpoint->modbus;
@@ -86,7 +86,7 @@ endpoint_open(endpoint_t* endpoint, const endpoint_options_t* options)
 			snprintf(endpoint->obs.control.allowed_hosts, sizeof(endpoint->obs.control.allowed_hosts), "%s",
 				 options->http_allowed_hosts);
 		LOG_WARN("HTTP control API enabled on %s:%u: anyone who can reach this port can change "
-			 "device state and faults", options->http_bind_address, options->http_port);
+			 "device state and faults", options->http_address, options->http_port);
 	}
 
 	switch (options->mode)
@@ -94,7 +94,7 @@ endpoint_open(endpoint_t* endpoint, const endpoint_options_t* options)
 	case ELK_MODE_TCP:
 	{
 		tcp_server_options_t o = {
-			.bind_address             = options->bind_address,
+			.address             = options->address,
 			.port                     = options->port,
 			.seed                     = options->seed,
 			.idle_timeout_ms          = options->idle_timeout_ms,
@@ -111,7 +111,7 @@ endpoint_open(endpoint_t* endpoint, const endpoint_options_t* options)
 	case ELK_MODE_UDP:
 	{
 		udp_server_options_t o = {
-			.bind_address = options->bind_address,
+			.address = options->address,
 			.port         = options->port,
 			.seed         = options->seed,
 			.devices      = options->devices,
@@ -124,7 +124,7 @@ endpoint_open(endpoint_t* endpoint, const endpoint_options_t* options)
 	case ELK_MODE_ASCII_UDP:
 	{
 		ascii_udp_server_options_t o = {
-			.bind_address = options->bind_address,
+			.address = options->address,
 			.port         = options->port,
 			.seed         = options->seed,
 			.devices      = options->devices,
@@ -137,7 +137,7 @@ endpoint_open(endpoint_t* endpoint, const endpoint_options_t* options)
 	case ELK_MODE_RTU_UDP:
 	{
 		rtu_udp_server_options_t o = {
-			.bind_address      = options->bind_address,
+			.address      = options->address,
 			.port              = options->port,
 			.seed              = options->seed,
 			.broadcast_execute = options->broadcast_execute,
@@ -151,7 +151,7 @@ endpoint_open(endpoint_t* endpoint, const endpoint_options_t* options)
 	case ELK_MODE_RTU_TCP:
 	{
 		rtu_tcp_server_options_t o = {
-			.bind_address      = options->bind_address,
+			.address      = options->address,
 			.port              = options->port,
 			.seed              = options->seed,
 			.idle_timeout_ms   = options->idle_timeout_ms,
@@ -168,7 +168,7 @@ endpoint_open(endpoint_t* endpoint, const endpoint_options_t* options)
 	case ELK_MODE_ASCII_TCP:
 	{
 		ascii_tcp_server_options_t o = {
-			.bind_address    = options->bind_address,
+			.address    = options->address,
 			.port            = options->port,
 			.seed            = options->seed,
 			.idle_timeout_ms = options->idle_timeout_ms,

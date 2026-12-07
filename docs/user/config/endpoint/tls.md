@@ -53,7 +53,7 @@ treated as EOF and is not logged as a TLS failure.
 ## Examples
 
 ```scheme
-(endpoint (mode tcp) (bind "127.0.0.1")
+(endpoint (mode tcp) (address "127.0.0.1")
   (tls (certificate "/etc/modbus/server.pem")
        (private-key "/etc/modbus/server.key")
        (ca-certificate "/etc/modbus/ca.pem")

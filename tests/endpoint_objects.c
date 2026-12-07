@@ -106,7 +106,7 @@ static tcp_server_options_t
 tcp_options(device_t** devs, u32 count, u16 port)
 {
 	return (tcp_server_options_t){
-		.bind_address = "127.0.0.1",
+		.address = "127.0.0.1",
 		.port = port,
 		.seed = 1,
 		.devices = devs,
@@ -420,9 +420,9 @@ TEST(ServerObjectsRtuTcpAndAsciiTcpStopAndReopen)
 	device_t*			dev   = ts_make_holding_device(arena, 1, 1);
 	rtu_tcp_server_t		r;
 	ascii_tcp_server_t	a;
-	rtu_tcp_server_options_t	ro = { .bind_address = "127.0.0.1", .port = ts_free_port(),
+	rtu_tcp_server_options_t	ro = { .address = "127.0.0.1", .port = ts_free_port(),
 					       .seed = 1, .devices = &dev, .device_count = 1 };
-	ascii_tcp_server_options_t	ao = { .bind_address = "127.0.0.1", .port = ts_free_port(),
+	ascii_tcp_server_options_t	ao = { .address = "127.0.0.1", .port = ts_free_port(),
 					       .seed = 1, .devices = &dev, .device_count = 1 };
 	u64				t0;
 

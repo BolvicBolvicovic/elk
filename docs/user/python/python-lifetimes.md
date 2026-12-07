@@ -58,7 +58,7 @@ A test can assert on those counters ("my logger polled the input registers once 
 ## Runtime control
 
 `http_control=True` in \ref elk::core::EndpointOptions "EndpointOptions" (with the HTTP endpoint on,
-which the endpoint options of the example set with `http_bind_address` and `http_port`) turns on the
+which the endpoint options of the example set with `http_address` and `http_port`) turns on the
 [runtime control API](../observability/api/control-api.md): another process, or the test itself, can
 read and write values and inject faults while the endpoint runs. Here the test makes the station answer
 exception 06 (busy) to find out what its client does, then clears the fault (`options` are the endpoint

@@ -164,7 +164,7 @@ class Rs485OptionsC(ctypes.Structure):
 class EndpointOptionsC(ctypes.Structure):
     _fields_ = [
         ("mode", ctypes.c_int),
-        ("bind_address", ctypes.c_char_p),
+        ("address", ctypes.c_char_p),
         ("port", ctypes.c_uint16),
         ("path", ctypes.c_char_p),
         ("fd", ctypes.c_int),
@@ -186,7 +186,7 @@ class EndpointOptionsC(ctypes.Structure):
         ("tls_min_version", ctypes.c_int),
         ("tls_ciphers_1_2", ctypes.c_char_p),
         ("tls_ciphersuites_1_3", ctypes.c_char_p),
-        ("http_bind_address", ctypes.c_char_p),
+        ("http_address", ctypes.c_char_p),
         ("http_port", ctypes.c_uint16),
         ("http_control", ctypes.c_bool),
         ("http_ui", ctypes.c_bool),
@@ -205,7 +205,7 @@ class PollFdC(ctypes.Structure):
 class ClientOptionsC(ctypes.Structure):
     _fields_ = [
         ("mode", ctypes.c_int),
-        ("host", ctypes.c_char_p),
+        ("address", ctypes.c_char_p),
         ("port", ctypes.c_uint16),
         ("path", ctypes.c_char_p),
         ("baud", ctypes.c_uint32),

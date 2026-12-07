@@ -25,7 +25,7 @@ typedef struct ascii_udp_server_t ascii_udp_server_t;
  */
 struct ascii_udp_server_options_t
 {
-	const char*	bind_address;
+	const char*	address;
 	u16		port;
 	u32		seed;
 	device_t**	devices;

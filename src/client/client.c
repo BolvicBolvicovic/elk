@@ -272,7 +272,7 @@ client_new(const client_options_t* options, client_t** out)
 		return ELK_OK;
 	}
 
-	host = options->host ? options->host : "127.0.0.1";
+	host = options->address ? options->address : "127.0.0.1";
 	if (options->port == 0 && options->tls)
 		c->o.port = CLIENT_TLS_PORT;
 	if (c->o.port == 0)

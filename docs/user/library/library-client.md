@@ -11,7 +11,7 @@ Start from @ref elk_client_options_defaults "elk_client_options_defaults()" (TCP
 ```c
 elk_client_options_t o = elk_client_options_defaults();
 o.mode       = ELK_MODE_RTU_TCP;   /* or TCP, UDP, RTU_UDP, ASCII_TCP, ASCII_UDP */
-o.host       = "192.168.1.20";        /* an IP address or a host name */
+o.address    = "192.168.1.20";        /* an IP address or a host name */
 o.port       = 502;
 o.timeout_ms = 500;
 o.retries    = 2;                     /* extra attempts after a timeout */
@@ -24,7 +24,7 @@ if (elk_client_open(&o, &c) != ELK_OK)
 
 | Mode | Fields |
 |---|---|
-| `ELK_MODE_TCP`, `UDP`, `RTU_TCP`, `RTU_UDP`, `ASCII_TCP`, `ASCII_UDP` | `host`, `port` |
+| `ELK_MODE_TCP`, `UDP`, `RTU_TCP`, `RTU_UDP`, `ASCII_TCP`, `ASCII_UDP` | `address`, `port` |
 | `ELK_MODE_RTU_DEVICE`, `ASCII_DEVICE` (a serial line) | `path`, `baud`, `data_bits`, `parity`, `stop_bits`, and for an RS-485 bus the `rs485` member (a @ref elk_rs485_options_t "elk_rs485_options_t": `mode`, `rts_active_low`, `rts_delay_before_us`, `rts_delay_after_us`, `set_rts`, `set_rts_user`) |
 
 The other modes are for servers and are refused. `rs485.mode` is `ELK_RS485_OFF` (the default), `ELK_RS485_KERNEL`, which asks the serial driver to toggle RTS around each transmission, or `ELK_RS485_RTS`, where the client toggles RTS itself (see [RS-485](../transports/transport-rtu.md#rs-485)); any other mode with `rs485.mode` set is refused with `ELK_ERR_INVALID`, and a driver that cannot do it fails the first call with `ELK_ERR_IO` and a message naming the device. The delays are 0 to 100000 microseconds; in the `RTS` mode they are exact, and the reply timeout starts when RTS has been released, not when the request was written, so a slow baud rate does not eat it. `rs485.set_rts` (only with `ELK_RS485_RTS`, `ELK_ERR_INVALID` otherwise) replaces the RTS line, as described for [servers](library-serve.md#rs-485-from-code); the client calls it on the thread that makes the call (or steps the remote), and it must not block.
@@ -45,7 +45,7 @@ Set `tls_enabled` to talk Modbus TCP over TLS (`ELK_MODE_TCP` only; port 0 then 
 elk_client_options_t o = elk_client_options_defaults();
 o.tls_enabled   = true;
 o.port          = 802;
-o.host          = "plc.example";          /* also the name the certificate must carry (and the SNI) */
+o.address      = "plc.example";          /* also the name the certificate must carry (and the SNI) */
 o.tls_ca_file   = "ca.pem";               /* the CA that signed the server certificate */
 o.tls_cert_file = "client.pem";           /* only when the server requires a client certificate */
 o.tls_key_file  = "client.key";           /* NULL when the key is in tls_cert_file */
@@ -55,7 +55,7 @@ o.tls_key_file  = "client.key";           /* NULL when the key is in tls_cert_fi
 |---|---|
 | `tls_ca_file` | PEM file of the trusted CA(s); NULL uses the system trust store |
 | `tls_cert_file`, `tls_key_file` | the client certificate and key to present (mutual TLS) |
-| `tls_server_name` | the name the server certificate must carry, also sent as SNI; NULL uses `host`. An IP literal is checked against the certificate's IP addresses |
+| `tls_server_name` | the name the server certificate must carry, also sent as SNI; NULL uses `address`. An IP literal is checked against the certificate's IP addresses |
 | `tls_verify` | true by default; false accepts any certificate and any name (no protection against an impostor) |
 
 TLS 1.2 and 1.3 are used. A failed handshake (an untrusted or expired certificate, a name that does not match, a server that speaks plain Modbus) fails the connecting call with `ELK_ERR_IO` and a message such as `TLS handshake with 127.0.0.1:802 failed: ... certificate verify failed (hostname mismatch)`. When the server requires a certificate and the client has none, TLS 1.3 reports it on the first read, so the failure comes with that call. Bad or missing files make @ref elk_client_open "elk_client_open()" fail. A library built without TLS (`WITH_TLS=0`, and every Windows build) fails the open with `ELK_ERR_UNSUPPORTED`.

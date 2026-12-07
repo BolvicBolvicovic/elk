@@ -411,10 +411,10 @@ class CsvWarningsAndOptions(ImportCase):
 
     def test_device_and_server_options(self):
         _, out, _ = self.csv("Address\n0\n", "--unit-id", "7", "--name", "Pump",
-                             "--endpoint", "rtu-tcp", "--port", "1503", "--bind", "0.0.0.0")
+                             "--endpoint", "rtu-tcp", "--port", "1503", "--address", "0.0.0.0")
         self.assertIn('(name "Pump")', out)
         self.assertIn("(unit-id 7)", out)
-        self.assertIn('(endpoint (mode rtu-tcp) (port 1503) (bind "0.0.0.0"))', out)
+        self.assertIn('(endpoint (mode rtu-tcp) (port 1503) (address "0.0.0.0"))', out)
         _, out, _ = self.csv("Address\n0\n")
         self.assertNotIn("(endpoint", out)
         self.assertIn('(name "map")', out)
@@ -739,17 +739,17 @@ class Pymodbus(ImportCase):
 
         cases = [
             (dict(comm="tcp", host="0.0.0.0", port=5020, framer="socket"),
-             '(endpoint (mode tcp) (port 5020) (bind "0.0.0.0"))'),
+             '(endpoint (mode tcp) (port 5020) (address "0.0.0.0"))'),
             (dict(comm="tcp", host="127.0.0.1", port=5020, framer="rtu"),
-             '(endpoint (mode rtu-tcp) (port 5020) (bind "127.0.0.1"))'),
+             '(endpoint (mode rtu-tcp) (port 5020) (address "127.0.0.1"))'),
             (dict(comm="tcp", host="127.0.0.1", port=5020, framer="ascii"),
-             '(endpoint (mode ascii-tcp) (port 5020) (bind "127.0.0.1"))'),
+             '(endpoint (mode ascii-tcp) (port 5020) (address "127.0.0.1"))'),
             (dict(comm="udp", host="127.0.0.1", port=5021, framer="socket"),
-             '(endpoint (mode udp) (port 5021) (bind "127.0.0.1"))'),
+             '(endpoint (mode udp) (port 5021) (address "127.0.0.1"))'),
             (dict(comm="udp", host="127.0.0.1", port=5021, framer="rtu"),
-             '(endpoint (mode rtu-udp) (port 5021) (bind "127.0.0.1"))'),
+             '(endpoint (mode rtu-udp) (port 5021) (address "127.0.0.1"))'),
             (dict(comm="udp", host="127.0.0.1", port=5021, framer="ascii"),
-             '(endpoint (mode ascii-udp) (port 5021) (bind "127.0.0.1"))'),
+             '(endpoint (mode ascii-udp) (port 5021) (address "127.0.0.1"))'),
             (dict(comm="serial", port="/dev/ttyS1", framer="rtu", baudrate=19200, parity="E", stopbits=2),
              '(endpoint (mode rtu-device) (path "/dev/ttyS1") (baud 19200) (parity even) (stop-bits 2))'),
             (dict(comm="serial", port="/dev/ttyS1", framer="ascii", baudrate=9600, bytesize=7, parity="E"),

@@ -57,7 +57,7 @@ struct net_udp_t
  *
  * Returns 0, or -1 after a WARN.
  */
-int	net_udp_open(net_udp_t* udp, const char* bind_address, u16 port);
+int	net_udp_open(net_udp_t* udp, const char* address, u16 port);
 
 /**
  * @brief Closes the socket and forgets queued responses.

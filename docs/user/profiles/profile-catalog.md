@@ -244,12 +244,12 @@ A process rig with the HTTP endpoint on, to try the health checks, metrics, cont
 (endpoint
   (mode tcp)
   (port 1502)
-  (bind "127.0.0.1")
+  (address "127.0.0.1")
 
   ; The endpoint is off unless (http ...) is present. It must use another port than Modbus.
   (http
     (port 9102)           ; default 9102
-    (bind "127.0.0.1")    ; default 127.0.0.1; keep it on loopback, there is no authentication
+    (address "127.0.0.1")    ; default 127.0.0.1; keep it on loopback, there is no authentication
     (control on)          ; /api/: read and write registers, set and clear faults (logs a WARN)
     (ui on)))             ; the web page on /; it needs and turns on the control API
 ```
@@ -299,7 +299,7 @@ See [point actions](../config/actions/index.md), [`on-read`](../config/actions/o
 A slave in front of a real PLC (here at `127.0.0.1:1503`): tests connect to unit 1 on port 1502 and elk is the master of the PLC behind it. Coil 0 and holding 0 are forwarded to the PLC when a test writes them, input 0 shows the PLC's input 0 as of the last reply, and coil 8 and holding 8 tell the test whether the PLC answers and how long ago. Change the address and the points to your PLC.
 
 ```scheme
-(remote "plc" (host "127.0.0.1") (port 1503) (timeout-ms 500) (retries 1))
+(remote "plc" (address "127.0.0.1") (port 1503) (timeout-ms 500) (retries 1))
 
 (device (unit-id 1)
   (coil 0 (static #f)

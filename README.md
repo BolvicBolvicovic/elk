@@ -80,7 +80,7 @@ make -j$(nproc)                        # builds ./elk
 
 TCP and UDP listeners bind to loopback (`127.0.0.1`) by default, so they accept only local clients.
 Bind explicitly to `0.0.0.0` (or `::` for IPv6) to accept remote connections; see
-[Transports](docs/user/transports/transports.md#bind-addresses). The plaintext TCP default port is
+[Transports](docs/user/transports/transports.md#addresses). The plaintext TCP default port is
 **1502**, since port 502 needs root on Linux.
 
 ## Contributing and security

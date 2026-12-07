@@ -55,7 +55,7 @@ device, and a read that spans a gap fails the same way.
 ## Device and endpoint
 
 `--endpoint MODE` writes a `(endpoint ...)` section (`tcp`, `udp`, `rtu-tcp`, `rtu-udp`, `ascii-tcp`,
-`ascii-udp`, `rtu-pty`, `ascii-pty`, `rtu-device`, `ascii-device`), with `--port`, `--bind`, `--path`
+`ascii-udp`, `rtu-pty`, `ascii-pty`, `rtu-device`, `ascii-device`), with `--port`, `--address`, `--path`
 (device modes) and `--baud`. Without `--endpoint` there is no endpoint section and elk uses its
 defaults.
 

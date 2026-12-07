@@ -34,5 +34,5 @@ Sets the TCP or UDP port the endpoint listens on.
 
 ## See also
 
-- [bind](bind.md)
+- [address](address.md)
 - [tls](tls.md)

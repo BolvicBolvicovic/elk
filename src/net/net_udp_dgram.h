@@ -42,7 +42,7 @@ void	net_dgram_init(net_dgram_t* dgram, const net_dgram_proto_t* proto, void* ac
  *        binds it again at the same address once the link's down time has passed, and retries
  *        every NET_DGRAM_REOPEN_RETRY_MS while that fails.
  */
-int	net_dgram_open(net_dgram_t* dgram, const char* bind_address, u16 port);
+int	net_dgram_open(net_dgram_t* dgram, const char* address, u16 port);
 
 /** @brief True while the socket is open. */
 bool	net_dgram_is_open(const net_dgram_t* dgram);

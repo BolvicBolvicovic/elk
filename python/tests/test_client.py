@@ -105,14 +105,14 @@ class ClientTest(unittest.TestCase):
 
     def test_host_names_and_open_errors(self):
         port = self.serve()
-        with Client(host="localhost", port=port) as c:
+        with Client(address="localhost", port=port) as c:
             self.assertEqual(c.read_holding_registers(0, 1), [100])
-        c = Client(host="no-such-host.invalid", port=port)
+        c = Client(address="no-such-host.invalid", port=port)
         with self.assertRaisesRegex(ElkError, "no-such-host.invalid"):
             c.connect()
         c.close()
         with self.assertRaises(ElkError):
-            Client(host="bad host!")
+            Client(address="bad host!")
         with self.assertRaises(ElkError):
             Client(mode="udp", tls=True)
 
@@ -275,7 +275,7 @@ class ClientTest(unittest.TestCase):
 
     def test_open_errors_and_closed_client(self):
         with self.assertRaisesRegex(ElkError, "not an ip"):
-            Client(host="not an ip")
+            Client(address="not an ip")
         with self.assertRaises(ElkError):
             Client(mode="rtu-pty")
         c = Client(port=free_port())

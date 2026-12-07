@@ -29,19 +29,19 @@ check_config(const char* config)
 
 TEST(HostNameCheckResolvesServerAndHttpAddresses)
 {
-	ASSERT_EQ(check_config("(endpoint (mode tcp) (bind \"localhost\") (port 1502))" DEV), 0);
+	ASSERT_EQ(check_config("(endpoint (mode tcp) (address \"localhost\") (port 1502))" DEV), 0);
 	ASSERT_EQ(g_out[0], '\0');
-	ASSERT_EQ(check_config("(endpoint (mode udp) (bind \"localhost\") (port 1502))" DEV), 0);
-	ASSERT_EQ(check_config("(endpoint (mode tcp) (http (bind \"localhost\") (port 9102)))" DEV),
+	ASSERT_EQ(check_config("(endpoint (mode udp) (address \"localhost\") (port 1502))" DEV), 0);
+	ASSERT_EQ(check_config("(endpoint (mode tcp) (http (address \"localhost\") (port 9102)))" DEV),
 		  0);
 }
 
 TEST(HostNameCheckRejectsUnresolvableAndMalformedNames)
 {
-	ASSERT_EQ(check_config("(endpoint (mode tcp) (bind \"elk-no-such-host.invalid\"))" DEV), 1);
-	ASSERT_EQ(strstr(g_out, "bind address 'elk-no-such-host.invalid' is not an IP address and does not resolve") != NULL);
-	ASSERT_EQ(check_config("(endpoint (mode tcp) (http (bind \"elk-no-such-host.invalid\")))" DEV), 1);
-	ASSERT_EQ(strstr(g_out, "HTTP bind address 'elk-no-such-host.invalid'") != NULL);
-	ASSERT_EQ(check_config("(endpoint (mode tcp) (bind \"bad host!\"))" DEV) != 0);
+	ASSERT_EQ(check_config("(endpoint (mode tcp) (address \"elk-no-such-host.invalid\"))" DEV), 1);
+	ASSERT_EQ(strstr(g_out, "address 'elk-no-such-host.invalid' is not an IP address and does not resolve") != NULL);
+	ASSERT_EQ(check_config("(endpoint (mode tcp) (http (address \"elk-no-such-host.invalid\")))" DEV), 1);
+	ASSERT_EQ(strstr(g_out, "HTTP address 'elk-no-such-host.invalid'") != NULL);
+	ASSERT_EQ(check_config("(endpoint (mode tcp) (address \"bad host!\"))" DEV) != 0);
 	ASSERT_EQ(strstr(g_out, "or a host name") != NULL);
 }

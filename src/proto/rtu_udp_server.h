@@ -28,7 +28,7 @@ typedef struct rtu_udp_server_t rtu_udp_server_t;
  */
 struct rtu_udp_server_options_t
 {
-	const char*	bind_address;
+	const char*	address;
 	u16		port;
 	u32		seed;
 	bool		broadcast_execute;

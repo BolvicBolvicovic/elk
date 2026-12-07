@@ -6,12 +6,12 @@ Add `(http ...)` to the `(endpoint ...)` section, in any mode:
 
 ```scheme
 (endpoint (mode tcp) (port 1502)
-  (http (port 9102) (bind "127.0.0.1")))
+  (http (port 9102) (address "127.0.0.1")))
 
 (device (name "Meter") (unit-id 1) (holding 0 (static 42)))
 ```
 
-`port` defaults to 9102 and `bind` to `"127.0.0.1"`; use `"0.0.0.0"` (or `"::"`) to reach it from
+`port` defaults to 9102 and `address` to `"127.0.0.1"`; use `"0.0.0.0"` (or `"::"`) to reach it from
 another machine or from outside a container. In the TCP modes the port must differ from the Modbus
 port. The endpoint is served by the same loop that answers Modbus requests.
 
@@ -29,7 +29,7 @@ Other paths get 404 and methods other than GET and HEAD get 405. The optional
 ## One endpoint, three uses
 
 The probes and metrics, the [runtime control API](api/control-api.md) and the [web UI](web-ui.md)
-are one HTTP server: the `(endpoint (http ...))` section, one port, one bind address. The keys
+are one HTTP server: the `(endpoint (http ...))` section, one port, one address. The keys
 `control` and `ui` only decide which paths that server answers:
 
 | Path | Served | Needs |

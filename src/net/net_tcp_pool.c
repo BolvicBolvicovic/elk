@@ -40,9 +40,9 @@ find_free(net_tcp_pool_t* pool)
 }
 
 int
-net_tcp_pool_listen(net_tcp_pool_t* pool, const char* bind_address, u16 port)
+net_tcp_pool_listen(net_tcp_pool_t* pool, const char* address, u16 port)
 {
-	os_socket_t fd = net_tcp_listen(bind_address, port, NET_TCP_LISTEN_BACKLOG);
+	os_socket_t fd = net_tcp_listen(address, port, NET_TCP_LISTEN_BACKLOG);
 
 	if (fd == OS_SOCKET_INVALID)
 		return -1;

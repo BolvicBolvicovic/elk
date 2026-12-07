@@ -124,14 +124,14 @@ elk_probe(const elk_endpoint_options_t* options, uint8_t unit_id, uint32_t timeo
 	}
 
 	/* A wildcard listener is reached through loopback. */
-	host = options->bind_address ? options->bind_address : "127.0.0.1";
+	host = options->address ? options->address : "127.0.0.1";
 	if (strcmp(host, "0.0.0.0") == 0)
 		host = "127.0.0.1";
 	else if (strcmp(host, "::") == 0)
 		host = "::1";
 	if (os_resolve(host, options->port, datagram, &addr, 1) == 0)
 	{
-		probe_err("bind address '%s' is not an IP address and does not resolve to one", host);
+		probe_err("address '%s' is not an IP address and does not resolve to one", host);
 		return ELK_ERR_INVALID;
 	}
 
@@ -142,7 +142,7 @@ elk_probe(const elk_endpoint_options_t* options, uint8_t unit_id, uint32_t timeo
 		/* A real echo over TLS, without a client certificate and without verifying the
 		 * endpoint: the probe only asks whether the local listener is alive. */
 		client_options_t	co = { .mode            = ELK_MODE_TCP,
-					       .host            = host,
+					       .address         = host,
 					       .port            = options->port,
 					       .tls             = true,
 					       .timeout_ms      = timeout_ms };

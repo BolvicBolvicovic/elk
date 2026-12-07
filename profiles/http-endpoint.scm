@@ -19,12 +19,12 @@
 (endpoint
   (mode tcp)
   (port 1502)
-  (bind "127.0.0.1")
+  (address "127.0.0.1")
 
   ; The endpoint is off unless (http ...) is present. It must use another port than Modbus.
   (http
     (port 9102)           ; default 9102
-    (bind "127.0.0.1")    ; default 127.0.0.1; keep it on loopback, there is no authentication
+    (address "127.0.0.1")    ; default 127.0.0.1; keep it on loopback, there is no authentication
     (control on)          ; /api/: read and write registers, set and clear faults (logs a WARN)
     (ui on)))             ; the web page on /; it needs and turns on the control API
 

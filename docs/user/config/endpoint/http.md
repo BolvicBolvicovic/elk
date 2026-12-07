@@ -5,12 +5,12 @@ Serves the HTTP endpoint with `/healthz`, `/readyz` and `/metrics`, and optional
 ## Syntax
 
 ```scheme
-(http (port N) (bind "ADDR or HOST") (control on|off) (ui on|off) (allowed-host "NAME")...)
+(http (port N) (address "ADDR or HOST") (control on|off) (ui on|off) (allowed-host "NAME")...)
 ```
 
 ## Default
 
-off (no endpoint). When present: port `9102`, bind `"127.0.0.1"`, control `off`, ui `off`.
+off (no endpoint). When present: port `9102`, address `"127.0.0.1"`, control `off`, ui `off`.
 
 ## Valid in
 
@@ -24,7 +24,7 @@ off (no endpoint). When present: port `9102`, bind `"127.0.0.1"`, control `off`,
   frames, response latency histogram, connections, and per device requests, exceptions, fired faults
   and comm errors.
 
-`bind` is an IP address or a host name, resolved and bound like the [endpoint bind](bind.md) (IPv4 first, first address that binds); the `Host` check of `/api/` and the page then expects that name as written.
+`address` is an IP address or a host name, resolved and bound like the [endpoint address](address.md) (IPv4 first, first address that binds); the `Host` check of `/api/` and the page then expects that name as written.
 
 In TCP modes the HTTP port must differ from the Modbus port. `(control on)` (default `off`) also
 serves the unauthenticated `/api/` control API that reads and writes registers and sets or clears
@@ -36,10 +36,15 @@ faults at runtime, and logs a WARN at start; see the [runtime control API](../..
 
 > **Warning:** the control API has no authentication; keep it on loopback.
 
+## Errors
+
+- `http: address 'ADDRESS' is not an IPv4 or IPv6 address or a host name (letters, digits, '.', '-' and '_')`: write an IP literal or a plain host name.
+- `http: bind was renamed; use (address "...")`: the old key `bind` is no longer accepted.
+
 ## Examples
 
 ```scheme
-(endpoint (mode tcp) (port 1502) (http (port 9102) (bind "127.0.0.1")))
+(endpoint (mode tcp) (port 1502) (http (port 9102) (address "127.0.0.1")))
 (device (unit-id 1) (holding 0 (static 1)))
 ```
 

@@ -17,7 +17,7 @@ the context) and \ref elk::core::Endpoint::start "Endpoint.start()" runs it on a
 thread, so your program keeps control of the process:
 
 ```python
-options = elk.EndpointOptions(port=0, http_bind_address="127.0.0.1", http_port=0, http_control=True)
+options = elk.EndpointOptions(port=0, http_address="127.0.0.1", http_port=0, http_control=True)
 ctx.check_endpoint(options)
 endpoint = ctx.serve(options).start()
 options.port, options.http_port = endpoint.port, endpoint.http_port

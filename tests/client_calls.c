@@ -583,7 +583,7 @@ TEST(ClientHostNames)
 	fx_t			fixture = { 0 };
 	DEFER(fx_stop, &fixture);
 	ASSERT_EQ(fx_start(&fixture, ELK_MODE_TCP, false));
-	o.host       = "localhost";	/* may resolve to ::1 first: the next address is tried */
+	o.address    = "localhost";	/* may resolve to ::1 first: the next address is tried */
 	o.port       = fixture.port;
 	o.timeout_ms = 1000;
 	ASSERT_EQ(elk_client_open(&o, &c), ELK_OK);
@@ -591,21 +591,21 @@ TEST(ClientHostNames)
 	ASSERT_EQ(elk_client_read_holding_registers(c, 1, 3, 1, &v) == ELK_OK && v == 103);
 	ASSERT_EQ(elk_client_read_holding_registers(c, 1, 4, 1, &v) == ELK_OK && v == 104);
 
-	o.host = "LocalHost";
+	o.address = "LocalHost";
 	ts_defer_client_close(&c);
 	ASSERT_EQ(elk_client_open(&o, &c), ELK_OK);
 	ASSERT_EQ(elk_client_read_holding_registers(c, 1, 3, 1, &v) == ELK_OK && v == 103);
 
 	/* Resolution happens at connect time: opening a client for an unknown name works. */
-	o.host = "no-such-host.invalid";
+	o.address = "no-such-host.invalid";
 	ts_defer_client_close(&c);
 	ASSERT_EQ(elk_client_open(&o, &c), ELK_OK);
 	ASSERT_EQ(elk_client_connect(c), ELK_ERR_IO);
 	ASSERT_EQ(strstr(elk_client_last_error(c), "no-such-host.invalid") != NULL);
 
-	o.host = "bad host!";
+	o.address = "bad host!";
 	ASSERT_EQ(elk_client_open(&o, &c) == ELK_ERR_INVALID && c == NULL);
-	o.host = "";
+	o.address = "";
 	ASSERT_EQ(elk_client_open(&o, &c), ELK_ERR_INVALID);
 }
 
@@ -641,13 +641,13 @@ TEST(ClientTlsMutualAuthentication)
 	exercise_remaining_calls(c);
 
 	/* The certificate names 127.0.0.1 and localhost: both reach it, the name is checked. */
-	o.host = "localhost";
+	o.address = "localhost";
 	ts_defer_client_close(&c);
 	ASSERT_EQ(elk_client_open(&o, &c), ELK_OK);
 	ASSERT_EQ(elk_client_connect(c), ELK_OK);
 
 	/* No key file: the key is looked for in the certificate file, which holds none. */
-	o.host         = "127.0.0.1";
+	o.address      = "127.0.0.1";
 	o.tls_key_file = NULL;
 	ASSERT_EQ(elk_client_open(&o, &c) != ELK_OK && c == NULL);
 	ASSERT_EQ(strstr(elk_last_error(NULL), "TLS") != NULL);

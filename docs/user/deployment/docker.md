@@ -33,8 +33,8 @@ certificates and keys are mounted the same way and referenced by absolute path i
 ## The server must bind 0.0.0.0
 
 elk binds `127.0.0.1` by default, which inside a container is unreachable through a published
-port. The container config therefore sets `(bind "0.0.0.0")`; any config you mount, and any profile
-you run, needs the same (use a copy with `(bind "0.0.0.0")`). This opens the port to everything that can reach the container, so publish it to loopback
+port. The container config therefore sets `(address "0.0.0.0")`; any config you mount, and any profile
+you run, needs the same (use a copy with `(address "0.0.0.0")`). This opens the port to everything that can reach the container, so publish it to loopback
 (`-p 127.0.0.1:1502:1502`) unless remote clients are intended.
 
 `EXPOSE` lists 1502/tcp and 1502/udp. Use the transports `tcp`, `rtu-tcp` and `ascii-tcp` on TCP and

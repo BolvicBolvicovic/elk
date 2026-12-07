@@ -161,7 +161,7 @@ tls_check_run(const char* tls_options, int expected_status, const char* stderr_n
 
 	DEFER(ts_defer_server_cleanup, &check);
 	ASSERT_EQ(snprintf(config, sizeof(config),
-			   "(endpoint (mode tcp) (bind \"127.0.0.1\") %s)\n"
+			   "(endpoint (mode tcp) (address \"127.0.0.1\") %s)\n"
 			   "(device (unit-id 1) (holding 0 (static 1)))\n",
 			   tls_options) < (int)sizeof(config));
 	ASSERT_EQ(ts_write_config(&check, "/tmp/elk-tlscheck-XXXXXX", config));
@@ -306,16 +306,16 @@ wait_for_server_close(client_t* client, u32 timeout_ms)
 
 /* `server_options` is appended inside (endpoint ...); pass "" for defaults. */
 static bool
-server_start_with_bind(const char* bind, const char* server_options, const char* devices)
+server_start_with_address(const char* address, const char* server_options, const char* devices)
 {
 	char config[2048];
 	int  n;
 
-	if (!bind)
+	if (!address)
 		return false;
 	vtest_defer(ts_defer_server_cleanup, &g_server, __LINE__);	/* the server outlives this helper */
 	g_server.probe_port   = ts_free_port();
-	g_server.probe_family = strcmp(bind, "::1") == 0 ? AF_INET6 : AF_INET;
+	g_server.probe_family = strcmp(address, "::1") == 0 ? AF_INET6 : AF_INET;
 	g_server.nofile       = g_server_nofile;
 	if (!g_server.probe_port)
 	{
@@ -323,8 +323,8 @@ server_start_with_bind(const char* bind, const char* server_options, const char*
 		return false;
 	}
 
-	n = snprintf(config, sizeof(config), "(endpoint (mode tcp) (port %u) (bind \"%s\") %s)\n%s\n",
-		     g_server.probe_port, bind,
+	n = snprintf(config, sizeof(config), "(endpoint (mode tcp) (port %u) (address \"%s\") %s)\n%s\n",
+		     g_server.probe_port, address,
 		     server_options ? server_options : "", devices);
 	if (n <= 0 || (size_t)n >= sizeof(config) ||
 	    !ts_write_config(&g_server, "/tmp/elk-net-XXXXXX", config))
@@ -344,7 +344,7 @@ server_start_with_bind(const char* bind, const char* server_options, const char*
 static bool
 server_start(const char* server_options, const char* devices)
 {
-	return server_start_with_bind("127.0.0.1", server_options, devices);
+	return server_start_with_address("127.0.0.1", server_options, devices);
 }
 
 static void
@@ -1727,7 +1727,7 @@ TEST(NetTcpIpv6LoopbackServesRequest)
 		return;
 	}
 
-	ASSERT(server_start_with_bind("::1", "", "(device (unit-id 1) (holding 0 (static 42)))"));
+	ASSERT(server_start_with_address("::1", "", "(device (unit-id 1) (holding 0 (static 42)))"));
 	DEFER(ts_defer_close_fd, &client.fd);
 	ASSERT(client_open_v6(g_server.probe_port, NET_RECV_TIMEOUT_MS, &client));
 	ASSERT(reads_register(&client, 1, 0, 42));

@@ -24,7 +24,7 @@ has no RTU timing options.
 - Rejected or undecodable frames increment FC08 `0x000C` on every device.
 - Serial ASCII ttys default to 8N1; `(data-bits 7) (parity even) (stop-bits 1)` selects 7E1 but does
   not change framing.
-- `ascii-tcp` carries the same frames over TCP and accepts only `mode`, `port`, `bind`, `seed`, and
+- `ascii-tcp` carries the same frames over TCP and accepts only `mode`, `port`, `address`, `seed`, and
   `idle-timeout-ms`.
 - All ASCII modes ignore unit-0 broadcasts and reject `broadcast-execute`.
 

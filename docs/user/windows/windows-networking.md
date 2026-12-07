@@ -1,8 +1,8 @@
 # Reaching elk from Windows
 
-Which `(bind ...)` to use, and which address to connect to, for WSL2 in NAT mode, WSL2 in mirrored mode and Docker Desktop.
+Which `(address ...)` to use, and which address to connect to, for WSL2 in NAT mode, WSL2 in mirrored mode and Docker Desktop.
 
-The default `bind` is `127.0.0.1`: only programs on the same machine can connect. A Windows program
+The default `address` is `127.0.0.1`: only programs on the same machine can connect. A Windows program
 and elk in WSL2 are not the same machine unless WSL localhost forwarding or mirrored mode makes
 them appear so.
 
@@ -10,10 +10,10 @@ them appear so.
 
 | Case | WSL2 NAT | WSL2 mirrored | Docker Desktop |
 |---|---|---|---|
-| Windows program, TCP | `localhost`, `bind "127.0.0.1"` | `127.0.0.1`, `bind "127.0.0.1"` | `-p 127.0.0.1:1502:1502`, container binds `0.0.0.0` |
-| Windows program, UDP | WSL IP + `bind "0.0.0.0"` | `127.0.0.1`, `bind "127.0.0.1"` (test it) | `-p 127.0.0.1:1502:1502/udp` |
-| Other machines, TCP | `portproxy` + firewall + `bind "0.0.0.0"` | Hyper-V firewall rule + `bind "0.0.0.0"` | `-p 1502:1502` + firewall |
-| Other machines, UDP | not possible with `portproxy`; use mirrored | Hyper-V firewall rule + `bind "0.0.0.0"` | `-p 1502:1502/udp` + firewall |
+| Windows program, TCP | `localhost`, `address "127.0.0.1"` | `127.0.0.1`, `address "127.0.0.1"` | `-p 127.0.0.1:1502:1502`, container binds `0.0.0.0` |
+| Windows program, UDP | WSL IP + `address "0.0.0.0"` | `127.0.0.1`, `address "127.0.0.1"` (test it) | `-p 127.0.0.1:1502:1502/udp` |
+| Other machines, TCP | `portproxy` + firewall + `address "0.0.0.0"` | Hyper-V firewall rule + `address "0.0.0.0"` | `-p 1502:1502` + firewall |
+| Other machines, UDP | not possible with `portproxy`; use mirrored | Hyper-V firewall rule + `address "0.0.0.0"` | `-p 1502:1502/udp` + firewall |
 
 A server reachable by other machines has no authentication (except TLS with client certificates in
 `tcp` mode). Open it only on networks you trust.
@@ -24,14 +24,14 @@ WSL2 runs in a virtual machine with its own IP address behind a NAT.
 
 - **TCP from Windows on the same PC.** Microsoft documents that an app in the Linux distribution can
   be reached from Windows with `localhost`, and the `.wslconfig` setting `localhostForwarding`
-  (default `true`) controls it. Use the default `(bind "127.0.0.1")`; `localhost:1502` then works for
+  (default `true`) controls it. Use the default `(address "127.0.0.1")`; `localhost:1502` then works for
   `tcp`, `rtu-tcp` and `ascii-tcp`.
 - **UDP from Windows on the same PC.** Do not rely on `localhost`. Microsoft's documentation shows
   localhost access for TCP-style apps only and makes no promise for UDP, and community reports say
   UDP is not forwarded in NAT mode. Use mirrored mode (below), or bind elk to `0.0.0.0` and send
   the datagrams to the WSL IP address.
 - **Using the WSL IP address.** Connections to that address count as coming from the LAN, so the app
-  must accept LAN connections: set `(bind "0.0.0.0")`. Get the address from Windows with
+  must accept LAN connections: set `(address "0.0.0.0")`. Get the address from Windows with
   `wsl hostname -I` (capital `I`).
 - **The WSL address can change** when the WSL VM restarts. Look it up again and update the
   `portproxy` rule (delete it and add it again).
@@ -48,7 +48,7 @@ netsh interface portproxy delete v4tov4 listenport=1502 listenaddress=0.0.0.0
 
 The second command removes the rule again. `portproxy` only handles TCP (its syntax takes
 `protocol=tcp`), so it does not help for `udp`, `ascii-udp` or `rtu-udp`: use mirrored mode for
-those. elk needs `(bind "0.0.0.0")` here.
+those. elk needs `(address "0.0.0.0")` here.
 
 ## WSL2 in mirrored mode
 
@@ -64,9 +64,9 @@ Then run `wsl --shutdown` and start WSL again. In this mode Microsoft documents 
 can reach each other through `localhost` (`127.0.0.1`; `::1` is not supported), and that you can
 connect to WSL from your LAN. `localhostForwarding` is ignored.
 
-- **Same PC:** the default `(bind "127.0.0.1")` is enough; connect to `127.0.0.1:1502` from Windows.
+- **Same PC:** the default `(address "127.0.0.1")` is enough; connect to `127.0.0.1:1502` from Windows.
   Microsoft's pages do not describe UDP separately for mirrored mode; test it with your client.
-- **Other machines:** use `(bind "0.0.0.0")` and connect to the Windows PC address. The Hyper-V
+- **Other machines:** use `(address "0.0.0.0")` and connect to the Windows PC address. The Hyper-V
   firewall blocks inbound connections to WSL by default, so allow them in PowerShell as
   administrator, for example for UDP port 1502 (use `-Protocol TCP` for TCP):
 
@@ -82,4 +82,4 @@ connect to WSL from your LAN. `localhostForwarding` is ignored.
 
 - [Docker Desktop](windows-docker.md)
 - [Troubleshooting](windows-troubleshooting.md)
-- [Transports](../transports/transports.md#bind-addresses)
+- [Transports](../transports/transports.md#addresses)

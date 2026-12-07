@@ -4,7 +4,7 @@
 ; Try: mbpoll -a 5 -t 4 -r 1 -p 1502 127.0.0.1
 (remote "plc"
   (mode tcp)
-  (host "127.0.0.1")
+  (address "127.0.0.1")
   (port 1503)
   (unit-id 1)
   (timeout-ms 500)

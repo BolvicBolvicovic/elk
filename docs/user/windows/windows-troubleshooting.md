@@ -9,7 +9,7 @@ The usual reasons elk is not reachable from Windows, and the sources of the netw
 - **Firewall prompts.** The first time a program listens on a non-loopback address Windows may ask to
   allow it. For Docker Desktop allow `com.docker.backend.exe`. Without the permission, other machines
   time out while `localhost` still works.
-- **Works inside WSL but not from Windows.** Check `bind`: `127.0.0.1` in NAT mode is only reachable
+- **Works inside WSL but not from Windows.** Check `address`: `127.0.0.1` in NAT mode is only reachable
   through localhost forwarding (TCP). For the WSL IP address or for UDP, use `0.0.0.0` or mirrored
   mode.
 - **It worked yesterday.** In NAT mode the WSL IP address can change when WSL restarts. Query it again

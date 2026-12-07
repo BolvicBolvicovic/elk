@@ -57,11 +57,11 @@ bool
 config_remote_parse(form_ctx_t* ctx, s7_pointer form, config_t* config)
 {
 	FORM_SCOPE(ctx, form);
-	static const char* const keys[] = { "mode", "host", "port", "path", "baud", "data-bits", "parity",
+	static const char* const keys[] = { "mode", "address", "port", "path", "baud", "data-bits", "parity",
 					    "stop-bits", "rs485", "rts-active", "rts-delay-before-us",
 					    "rts-delay-after-us", "unit-id", "timeout-ms", "retries",
 					    "byte-timeout-ms", "tls" };
-	static const char* const network_only[] = { "host", "port", "tls" };
+	static const char* const network_only[] = { "address", "port", "tls" };
 	static const char* const serial_only[] = { "path", "baud", "data-bits", "parity", "stop-bits", "rs485",
 					      "rts-active", "rts-delay-before-us", "rts-delay-after-us" };
 	config_remote_t* r = NULL;
@@ -135,20 +135,20 @@ config_remote_parse(form_ctx_t* ctx, s7_pointer form, config_t* config)
 	    !form_opt_int(ctx, options, "timeout-ms", 1, 86400000, &timeout) ||
 	    !form_opt_int(ctx, options, "retries", 0, 10, &retries) ||
 	    !form_opt_int(ctx, options, "byte-timeout-ms", 0, 60000, &byte_timeout) ||
-	    !form_opt_string(ctx, options, "host", &text))
+	    !form_opt_string(ctx, options, "address", &text))
 		return false;
 	if (baud > 0 && !os_baud_is_standard((u32)baud))
 		return form_fail(ctx, "remote '%s': baud must be a standard termios rate (e.g. 9600, 19200, 38400, 115200)",
 				 name);
 	if (text)
 	{
-		if (strlen(text) >= sizeof(r->host))
-			return form_fail(ctx, "remote '%s': host is too long (max %u characters)", name,
-					 (u32)sizeof(r->host) - 1);
+		if (strlen(text) >= sizeof(r->address))
+			return form_fail(ctx, "remote '%s': address is too long (max %u characters)", name,
+					 (u32)sizeof(r->address) - 1);
 		if (!os_ip_is_literal(text))
-			return form_fail(ctx, "remote '%s': host '%s' must be an IP address (a name would be resolved "
+			return form_fail(ctx, "remote '%s': address '%s' must be an IP address (a name would be resolved "
 					 "while the servers wait)", name, text);
-		strcpy(r->host, text);
+		strcpy(r->address, text);
 	}
 	text = NULL;
 	if (!form_opt_string(ctx, options, "path", &text))

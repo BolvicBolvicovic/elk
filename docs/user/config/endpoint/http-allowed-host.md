@@ -19,7 +19,7 @@ none
 ## Behaviour
 
 `/api/` and the web page answer 403 unless the request's `Host` header (port ignored, case
-ignored) is `localhost`, `127.0.0.1`, `[::1]`, the specific `bind` address of the endpoint (when `bind` is a host name, that name as written, not the
+ignored) is `localhost`, `127.0.0.1`, `[::1]`, the specific `address` address of the endpoint (when `address` is a host name, that name as written, not the
 address it resolves to), or a
 name given here. When the endpoint is bound to a wildcard (`0.0.0.0` or `::`), any IP literal is
 accepted too, so a DNS name (a container name, a reverse proxy host) must be listed explicitly.
@@ -38,7 +38,7 @@ header (HTTP/1.0) passes.
 
 ```scheme
 (endpoint (mode tcp) (port 1502)
-  (http (bind "0.0.0.0") (ui on) (allowed-host "sim.lab") (allowed-host "elk")))
+  (http (address "0.0.0.0") (ui on) (allowed-host "sim.lab") (allowed-host "elk")))
 (device (unit-id 1) (holding 0 (static 1)))
 ```
 

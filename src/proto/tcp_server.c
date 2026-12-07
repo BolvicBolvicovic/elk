@@ -308,13 +308,13 @@ tcp_server_init(tcp_server_t* server, const tcp_server_options_t* options)
 
 	if (server->tls.ssl_ctx)
 		net_stream_set_tls(&server->stream, &server->tls, options->tls_handshake_timeout_ms);
-	if (net_stream_listen(&server->stream, options->bind_address, options->port) < 0)
+	if (net_stream_listen(&server->stream, options->address, options->port) < 0)
 	{
 		tcp_server_close(server);
 		return ELK_ERR_LISTEN;
 	}
 
-	LOG_INFO("listening on %s:%u (%u device%s). Ctrl-C to stop.", options->bind_address,
+	LOG_INFO("listening on %s:%u (%u device%s). Ctrl-C to stop.", options->address,
 		 options->port, options->device_count, options->device_count == 1 ? "" : "s");
 	if (server->tls.ssl_ctx)
 		LOG_INFO("TLS enabled: certificate=%s private-key=%s CA=%s client-certificate=%s",

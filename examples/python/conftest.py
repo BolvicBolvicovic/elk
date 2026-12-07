@@ -15,7 +15,7 @@ CONFIG = """
 @pytest.fixture
 def meter():
     # http_control lets a test inject faults over loopback HTTP (docs/user/observability/api/control-api.md).
-    with elk.serve(config_text=CONFIG, port=0, http_bind_address="127.0.0.1",
+    with elk.serve(config_text=CONFIG, port=0, http_address="127.0.0.1",
                       http_port=0, http_control=True) as srv:
         srv.http_port = srv.endpoint.http_port
         yield srv

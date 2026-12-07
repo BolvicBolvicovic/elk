@@ -111,7 +111,7 @@ export class Elk {
 				return {
 					id: this.str(this.ptr(o + L.endpoint.id)),
 					mode: L.modes[this.u32(o + L.endpoint.mode)],
-					bind: this.str(this.ptr(o + L.endpoint.bind_address)) || '127.0.0.1',
+					address: this.str(this.ptr(o + L.endpoint.address)) || '127.0.0.1',
 					port: this.u16(o + L.endpoint.port),
 					requests,
 					connections: Number((metrics.match(/^elk_connections_active (\d+)/m) || [0, 0])[1]),
@@ -170,7 +170,7 @@ export class Elk {
 	// The endpoint of the elk_client_options_t at o (as a C node passes it to elk_client_open).
 	clientOptions(o) {
 		const { L } = this;
-		return { mode: L.modes[this.u32(o + L.client.mode)], host: this.str(this.ptr(o + L.client.host)) || '127.0.0.1',
+		return { mode: L.modes[this.u32(o + L.client.mode)], host: this.str(this.ptr(o + L.client.address)) || '127.0.0.1',
 			 port: this.u16(o + L.client.port) };
 	}
 
@@ -181,7 +181,7 @@ export class Elk {
 		return this.text(host, (h) => this.scratch(L.client.size, (o) => this.scratch(4, (out) => {
 			m._elk_client_options_defaults(o);
 			m.HEAP32[(o + L.client.mode) >> 2] = L.modes.indexOf(mode);
-			m.HEAP32[(o + L.client.host) >> 2] = h;
+			m.HEAP32[(o + L.client.address) >> 2] = h;
 			m.HEAPU16[(o + L.client.port) >> 1] = port;
 			m.HEAP32[(o + L.client.timeout_ms) >> 2] = 1000;
 			if (m._elk_client_open(o, out) !== 0) throw new Error(this.str(m._elk_last_error(0)));

@@ -212,7 +212,7 @@ This part is the Scheme / Bash route: the image holds the `elk` program and your
 needs the server to listen on every interface, so make a copy of the config for it:
 
 ```bash
-sed 's/(port 1502) (seed 7)/(port 1502) (bind "0.0.0.0") (seed 7)/; s/(http (port 9102) (control on))/(http (port 9102) (bind "0.0.0.0"))/' \
+sed 's/(port 1502) (seed 7)/(port 1502) (address "0.0.0.0") (seed 7)/; s/(http (port 9102) (control on))/(http (port 9102) (address "0.0.0.0"))/' \
   examples/tutorial/pump-station.scm > pump-container.scm
 docker build --build-arg VERSION=0.0.1 -t elk:0.0.1 .
 docker run --rm -p 127.0.0.1:1502:1502 -p 127.0.0.1:9102:9102 \

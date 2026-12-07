@@ -130,7 +130,7 @@ class RemoteTest(unittest.TestCase):
             with self.assertRaises(ElkError):
                 ctx.add_remote("bad name", port=4242)
             with self.assertRaises(ElkError) as raised:
-                ctx.add_remote("named", host="plc.example", port=4242)
+                ctx.add_remote("named", address="plc.example", port=4242)
             self.assertIn("IP address", str(raised.exception))
             with self.assertRaises(ElkError):
                 ctx.add_remote("serial", mode="rtu-device")

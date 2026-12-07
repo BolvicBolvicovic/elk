@@ -38,7 +38,7 @@ For how RTU and ASCII frames are delimited, see [serial framing](framing.md).
 ### Datagram modes
 
 In the three UDP modes replies go to the source address of the request, and there are no
-connections. Each accepts only `mode`, `port`, `bind` and `seed` (`rtu-udp` also
+connections. Each accepts only `mode`, `port`, `address` and `seed` (`rtu-udp` also
 [`broadcast-execute`](broadcast-execute.md)); `tls`, `idle-timeout-ms` (there are no connections),
 serial line options and RTU timing options are rejected at load time.
 
@@ -55,7 +55,7 @@ serial line options and RTU timing options are rejected at load time.
 ## Examples
 
 ```scheme
-(endpoint (mode tcp) (port 1502) (bind "127.0.0.1") (seed 1))
+(endpoint (mode tcp) (port 1502) (address "127.0.0.1") (seed 1))
 (device (unit-id 1) (holding 0 (static 1)))
 ```
 
@@ -71,7 +71,7 @@ serial line options and RTU timing options are rejected at load time.
 ```
 
 ```scheme
-(endpoint (mode rtu-tcp) (port 1502) (bind "0.0.0.0") (baud 9600)
+(endpoint (mode rtu-tcp) (port 1502) (address "0.0.0.0") (baud 9600)
         (idle-timeout-ms 5000) (broadcast-execute on))
 (device (unit-id 1) (holding 0 (static 1)))
 ```
@@ -82,25 +82,25 @@ serial line options and RTU timing options are rejected at load time.
 ```
 
 ```scheme
-(endpoint (mode ascii-tcp) (port 1502) (bind "127.0.0.1") (idle-timeout-ms 5000))
+(endpoint (mode ascii-tcp) (port 1502) (address "127.0.0.1") (idle-timeout-ms 5000))
 (device (unit-id 1) (holding 0 (static 1)))
 ```
 
 ```scheme
 ; Modbus UDP: one MBAP ADU per datagram; replies go to the sender's address
-(endpoint (mode udp) (port 1502) (bind "127.0.0.1"))
+(endpoint (mode udp) (port 1502) (address "127.0.0.1"))
 (device (unit-id 1) (holding 0 (static 1)))
 ```
 
 ```scheme
 ; Modbus ASCII over UDP: one :...CR LF frame per datagram
-(endpoint (mode ascii-udp) (port 1502) (bind "127.0.0.1"))
+(endpoint (mode ascii-udp) (port 1502) (address "127.0.0.1"))
 (device (unit-id 1) (holding 0 (static 1)))
 ```
 
 ```scheme
 ; Modbus RTU frames, one per UDP datagram
-(endpoint (mode rtu-udp) (port 1502) (bind "127.0.0.1") (broadcast-execute off))
+(endpoint (mode rtu-udp) (port 1502) (address "127.0.0.1") (broadcast-execute off))
 (device (unit-id 1) (holding 0 (static 1)))
 ```
 

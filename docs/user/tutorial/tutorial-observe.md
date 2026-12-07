@@ -57,7 +57,7 @@ main(void)
 
 	/* The HTTP endpoint on 127.0.0.1:9102 and the web UI on its front page. The web UI also
 	 * switches the control API on; neither has a password, so keep them on 127.0.0.1. */
-	options.http_bind_address = "127.0.0.1";
+	options.http_address = "127.0.0.1";
 	options.http_port = 9102;
 	options.http_ui = true;
 
@@ -99,7 +99,7 @@ with elk.Context() as ctx:
 
     # The HTTP endpoint on 127.0.0.1:9102 and the web UI on its front page. The web UI also
     # switches the control API on; neither has a password, so keep them on 127.0.0.1.
-    options = elk.EndpointOptions(port=1502, http_bind_address="127.0.0.1", http_port=9102,
+    options = elk.EndpointOptions(port=1502, http_address="127.0.0.1", http_port=9102,
                                    http_ui=True)
 
     with ctx.serve(options).start() as server:
