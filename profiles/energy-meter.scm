@@ -20,7 +20,7 @@
 ; Decode BADC by swapping the two bytes of every register, then reading a normal big-endian
 ; float32. See docs/user/config/points/byte-order.md for the byte-order and word-order table.
 
-(server (mode tcp) (port 1502))
+(endpoint (mode tcp) (port 1502))
 
 (device
   (name "Energy meter")

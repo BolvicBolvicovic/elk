@@ -5,9 +5,9 @@ Modbus ASCII frames over a byte stream: a new Linux pseudo-terminal or an existi
 ## Syntax
 
 ```scheme
-(server (mode ascii-pty) (baud 9600))
-(server (mode ascii-device) (path "/dev/ttyUSB1"))
-(server (mode ascii-pty) (data-bits 7) (parity even) (stop-bits 1))   ; 7E1 line
+(endpoint (mode ascii-pty) (baud 9600))
+(endpoint (mode ascii-device) (path "/dev/ttyUSB1"))
+(endpoint (mode ascii-pty) (data-bits 7) (parity even) (stop-bits 1))   ; 7E1 line
 ```
 
 ## Default
@@ -89,9 +89,9 @@ transceiver's driver-enable pin hangs on RTS, `(rs485 kernel)` (`ascii-device` o
 driver to toggle RTS around each transmission: on Linux through the `TIOCSRS485` ioctl, on Windows
 through the driver's RTS toggle mode. The driver must support it; a PTY and many plain UARTs do not,
 and the server then fails to start with `RS-485 mode refused by PATH: REASON`.
-[`(rts-active high|low)`](../config/server/rts-active.md) sets the polarity and
-[`(rts-delay-before-us N)`](../config/server/rts-delay-before-us.md) and
-[`(rts-delay-after-us N)`](../config/server/rts-delay-after-us.md) hold RTS around the data
+[`(rts-active high|low)`](../config/endpoint/rts-active.md) sets the polarity and
+[`(rts-delay-before-us N)`](../config/endpoint/rts-delay-before-us.md) and
+[`(rts-delay-after-us N)`](../config/endpoint/rts-delay-after-us.md) hold RTS around the data
 (0 to 100000 microseconds, rounded up to whole milliseconds because the driver takes milliseconds).
 On Windows the toggle mode has neither delays nor inverted polarity, so those settings are refused
 there.
@@ -104,7 +104,7 @@ on Windows, and a library user can replace the RTS line by a callback (`set_rts`
 [library-serve](../library/library-serve.md#rs-485-from-code)). The server answers one request at a
 time and handles no new frame until RTS is released. A PTY has no RTS line, so `rts` without a
 callback fails to start with `RS-485 RTS control refused by PATH: REASON`. See
-[rs485](../config/server/rs485.md).
+[rs485](../config/endpoint/rs485.md).
 
 ## Errors
 

@@ -31,7 +31,7 @@ device's own. Logs show the requested unit; metrics are counted on the device.
   runs on every device exactly as before; the `any-unit` device is not an extra target. Addresses
   248-255 are reserved by the Modbus serial specification and stay unanswered.
 
-At most one device per config can set it, even with several servers.
+At most one device per config can set it, even with several endpoints.
 
 ## Errors
 
@@ -41,7 +41,7 @@ At most one device per config can set it, even with several servers.
 ## Examples
 
 ```scheme
-(server (mode tcp))
+(endpoint (mode tcp))
 (device (unit-id 1) (holding 0 (static 1)))
 (device (unit-id 2) (any-unit on) (holding 0 (static 2)))
 ```

@@ -1,4 +1,4 @@
-# `(server (char-timing ...))`
+# `(endpoint (char-timing ...))`
 
 Models UART character timing on RTU byte streams: t1.5 and t3.5 are measured between characters, and replies leave at the line rate.
 
@@ -37,7 +37,7 @@ characters:
 **Reply pacing.** When the handle is not a real serial port (a PTY, or a host fd in the library),
 the reply is also sent at the line rate: one character every 11 bit times, so a 45-byte reply at
 9600 baud takes about 52 ms, as on the wire. It is scheduled through the poll timeout, so other
-servers keep running. On a real serial port the UART already takes that time, so the reply is
+endpoints keep running. On a real serial port the UART already takes that time, so the reply is
 written at once, and elk asks the driver for low-latency mode (Linux `ASYNC_LOW_LATENCY`) so
 received characters reach it sooner; a refusal is logged at warning level and ignored. Windows has
 no such request, so a COM port always logs that warning (an FTDI adapter's latency timer can be
@@ -76,12 +76,12 @@ time). What this achieves:
 ## Examples
 
 ```scheme
-(server (mode rtu-pty) (baud 9600) (char-timing on))
+(endpoint (mode rtu-pty) (baud 9600) (char-timing on))
 (device (unit-id 1) (holding 0 (static 1)))
 ```
 
 ```scheme
-(server (mode rtu-device) (path "/dev/ttyUSB0") (char-timing on))
+(endpoint (mode rtu-device) (path "/dev/ttyUSB0") (char-timing on))
 (device (unit-id 1) (holding 0 (static 1)))
 ```
 

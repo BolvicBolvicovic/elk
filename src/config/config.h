@@ -1,6 +1,6 @@
 /**
  * @file
- * @brief Config loader: the parsed (server ...) section and the device list.
+ * @brief Config loader: the parsed (endpoint ...) section and the device list.
  */
 #ifndef CONFIG_H
 #define CONFIG_H
@@ -16,8 +16,8 @@
 
 typedef struct config_t config_t;
 typedef struct config_remote_t config_remote_t;
-/** @brief One (server ...) section; defined inside config_t. */
-typedef struct config_server_t config_server_t;
+/** @brief One (endpoint ...) section; defined inside config_t. */
+typedef struct config_endpoint_t config_endpoint_t;
 
 #define CONFIG_DEFAULT_FRAME_GAP_MS	20	/**< fallback when baud is unknown and no explicit gap is set */
 #define CONFIG_DEFAULT_TLS_PORT		802	/**< IANA mbap-s; plaintext TCP stays on 1502 */
@@ -50,17 +50,17 @@ struct config_remote_t
 /**
  * @brief Everything read from a config file.
  *
- * Devices live in the arena given to config_load. A file without (server ...) gets one default
- * server, so `server_count` is at least 1 after a successful load.
+ * Devices live in the arena given to config_load. A file without (endpoint ...) gets one default
+ * endpoint, so `endpoint_count` is at least 1 after a successful load.
  */
 struct config_t
 {
 	char		error[1024];		/**< why the last config_load() failed; "" otherwise */
-	u32		server_count;
-	/** @brief One (server ...) section. */
-	struct config_server_t
+	u32		endpoint_count;
+	/** @brief One (endpoint ...) section. */
+	struct config_endpoint_t
 	{
-		char		id[ENDPOINT_ID_MAX];	/**< (id "NAME"); "" = unnamed (only with a single server) */
+		char		id[ENDPOINT_ID_MAX];	/**< (id "NAME"); "" = unnamed (only with a single endpoint) */
 		elk_mode_t	mode;
 		char		bind_address[ENDPOINT_BIND_MAX];
 		char		path[ENDPOINT_PATH_MAX];
@@ -77,7 +77,7 @@ struct config_t
 		parity_t	parity;			/**< RTU and ASCII byte streams: serial parity */
 		u32		stop_bits;		/**< RTU and ASCII byte streams: 1 or 2 */
 		os_rs485_t	rs485;			/**< DEVICE modes: (rs485 off|kernel|rts), (rts-active low), (rts-delay-before-us N), (rts-delay-after-us N) */
-		fault_set_t	faults;			/**< (fault ...) in (server ...): delay, drop, disconnect, corrupt at the endpoint */
+		fault_set_t	faults;			/**< (fault ...) in (endpoint ...): delay, drop, disconnect, corrupt at the endpoint */
 		bool		http_enabled;		/**< (http ...): health, readiness and metrics endpoint */
 		u16		http_port;
 		bool		http_control;		/**< (http (control on)): runtime control API under /api/ */
@@ -93,7 +93,7 @@ struct config_t
 		elk_tls_version_t tls_min_version;
 		char		tls1_2_ciphers[ENDPOINT_TLS_CIPHER_MAX];
 		char		tls1_3_ciphersuites[ENDPOINT_TLS_CIPHER_MAX];
-	} servers[ENDPOINT_MAX_ENDPOINTS];
+	} endpoints[ENDPOINT_MAX_ENDPOINTS];
 	u32		device_count;
 	device_t*	devices[ENDPOINT_MAX_DEVICES];
 	u32		remote_count;

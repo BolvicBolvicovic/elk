@@ -14,7 +14,7 @@
 ;
 ; Read input 1 alone after 6 h to see that the process is still fine.
 
-(server (mode tcp) (port 1502))
+(endpoint (mode tcp) (port 1502))
 
 (device
   (name "Aging pressure transmitter")

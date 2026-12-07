@@ -58,18 +58,18 @@ dynamically or persisted, plus the limits below.
 
 ## Not supported (yet)
 
-- Hardware-exact UART timing. `(server (char-timing on))` dates every character of an RTU byte stream
+- Hardware-exact UART timing. `(endpoint (char-timing on))` dates every character of an RTU byte stream
   and applies t1.5/t3.5 between them, but user space only sees when `read()` returns, so a real port
-  is as precise as its driver (see [char-timing](../config/server/char-timing.md)). RTU-over-TCP
+  is as precise as its driver (see [char-timing](../config/endpoint/char-timing.md)). RTU-over-TCP
   and RTU-over-UDP have no UART timing (one frame per datagram or TCP read).
 - TLS for RTU-over-TCP, ASCII-over-TCP, UDP, ASCII-over-UDP and RTU-over-UDP (no DTLS);
-  `(server (tls ...))` is rejected outside `mode tcp`. TLS is also build-optional.
+  `(endpoint (tls ...))` is rejected outside `mode tcp`. TLS is also build-optional.
 - Certificate revocation checking (CRL/OCSP): a client certificate signed by the configured CA is
   accepted for the lifetime configured in the certificate.
 - Modbus Security role authorization from x.509 role OIDs: a valid client certificate is either
   required or optional, with no per-role access control.
 - Dual-stack IPv6 listening: IPv6 sockets are `IPV6_V6ONLY` and a config may contain at most one
-  `(server ...)` block, so `"::"` and `"0.0.0.0"` cannot be served together; scoped link-local
+  `(endpoint ...)` block, so `"::"` and `"0.0.0.0"` cannot be served together; scoped link-local
   literals such as `fe80::1%eth0` are rejected.
 
 ## Related pages

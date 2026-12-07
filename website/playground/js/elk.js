@@ -53,7 +53,7 @@ export class Elk {
 		this.ctx = 0;
 	}
 
-	// Loads Scheme config text and starts every (server ...) it describes.
+	// Loads Scheme config text and starts every (endpoint ...) it describes.
 	loadConfig(text) {
 		if (this.text(text, (p) => this.m._elk_load_config_text(this.ctx, p)) !== 0)
 			throw new Error(this.error());

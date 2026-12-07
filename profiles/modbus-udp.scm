@@ -6,7 +6,7 @@
 ;           The reply comes back as one datagram to the sender's address.
 ; Faults apply as in tcp mode, except disconnect (no connection) and corrupt mode checksum.
 
-(server
+(endpoint
   (mode udp)
   (port 1502))
 

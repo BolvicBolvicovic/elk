@@ -5,7 +5,7 @@ If you already have a register map, do not retype it. `tools/elk_import.py` turn
 It needs Python 3.9 or newer and nothing else (no pip packages, no elk library).
 
 ```bash
-./tools/elk_import.py csv examples/import/meter-map.csv --server tcp --port 1502 -o meter.scm
+./tools/elk_import.py csv examples/import/meter-map.csv --endpoint tcp --port 1502 -o meter.scm
 ./tools/elk_import.py pymodbus examples/import/pymodbus-setup.json -o plant.scm
 ./elk --check meter.scm
 ```

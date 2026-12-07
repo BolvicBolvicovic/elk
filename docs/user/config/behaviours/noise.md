@@ -49,4 +49,4 @@ integer types round to the nearest and clamp to their range.
 ## See also
 
 - [degradation](degradation.md)
-- [seed](../server/seed.md)
+- [seed](../endpoint/seed.md)

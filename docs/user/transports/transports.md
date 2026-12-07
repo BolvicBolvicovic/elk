@@ -1,11 +1,11 @@
 # Transports
 
-`(server (mode NAME))` selects how clients reach the simulator: one of ten modes, from Modbus TCP to RTU frames on a serial line. One page per transport.
+`(endpoint (mode NAME))` selects how clients reach the simulator: one of ten modes, from Modbus TCP to RTU frames on a serial line. One page per transport.
 
 A config selects exactly one mode. Every mode serves the same devices and the same
 [function codes](../modbus/function-codes.md); only the framing and the transport differ.
 
-| Mode | Transport | Server entries allowed with `mode` |
+| Mode | Transport | Endpoint entries allowed with `mode` |
 |---|---|---|
 | [`tcp`](transport-tcp.md) | Modbus TCP (MBAP) over TCP (IP address or host name bind), optionally [TLS-wrapped](transport-tls.md) | `port`, `bind`, `seed`, `idle-timeout-ms`, `tls` |
 | [`rtu-pty`](transport-rtu.md) | Modbus RTU over a new Linux PTY (slave path printed at startup) | `seed`, `baud`, `frame-gap-ms`, `strict-t15`, `char-timing`, `broadcast-execute`, `parity`, `stop-bits` |
@@ -29,10 +29,10 @@ TCP-family listeners (`tcp`, `rtu-tcp`, `ascii-tcp`) and the UDP modes (`udp`, `
 explicitly to `0.0.0.0` (or `::` for IPv6) to accept remote connections.
 
 - `bind` takes an IPv4 or IPv6 literal or a host name (resolved when the server is created, IPv4
-  first, first address that binds wins; see [bind](../config/server/bind.md)). Scoped link-local
+  first, first address that binds wins; see [bind](../config/endpoint/bind.md)). Scoped link-local
   literals such as `"fe80::1%eth0"` are rejected by the config validator.
 - IPv6 listen sockets set `IPV6_V6ONLY`, so `"0.0.0.0"` and `"::"` listen on separate address
-  families and cannot both be used. A config may contain at most one `(server ...)` block (defaults
+  families and cannot both be used. A config may contain at most one `(endpoint ...)` block (defaults
   apply if omitted), and there is no dual-stack option.
 - These rules apply to all six network modes.
 
@@ -58,4 +58,4 @@ MBAP has no checksum field, so `(fault (kind corrupt) (mode checksum))` is rejec
 ## See also
 
 - [Modbus support](../modbus/modbus-overview.md)
-- [Config reference: server](../config/server/index.md)
+- [Config reference: endpoint](../config/endpoint/index.md)

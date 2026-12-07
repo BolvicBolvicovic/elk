@@ -2,7 +2,7 @@
 
 `elk --health CONFIG.scm [--timeout-ms N]` asks a running server whether it answers. It is what the Docker image uses as its `HEALTHCHECK`.
 
-It loads the config, then sends one real Modbus request to the server the `(server ...)` section
+It loads the config, then sends one real Modbus request to the server the `(endpoint ...)` section
 describes and exits 0 if it is answered, 1 otherwise. The reason goes to stderr, for example
 `unhealthy: connect 127.0.0.1:1502: Connection refused`. The default timeout is 2000 ms.
 

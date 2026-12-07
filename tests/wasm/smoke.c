@@ -16,10 +16,10 @@ void	wasm_detach(elk_t* ctx);
 void	wasm_step(void);
 
 static const char config[] =
-	"(server (id \"tcp\") (mode tcp) (port 1502))\n"
-	"(server (id \"udp\") (mode udp) (port 1503))\n"
-	"(server (id \"rtu\") (mode rtu-tcp) (port 1504))\n"
-	"(device (unit-id 1) (servers \"tcp\" \"udp\" \"rtu\") (holding 0 (static 42)) (holding 1 (static 0)))\n";
+	"(endpoint (id \"tcp\") (mode tcp) (port 1502))\n"
+	"(endpoint (id \"udp\") (mode udp) (port 1503))\n"
+	"(endpoint (id \"rtu\") (mode rtu-tcp) (port 1504))\n"
+	"(device (unit-id 1) (endpoints \"tcp\" \"udp\" \"rtu\") (holding 0 (static 42)) (holding 1 (static 0)))\n";
 
 static elk_t*	g_ctx;
 static elk_result_t	g_nested = ELK_OK;

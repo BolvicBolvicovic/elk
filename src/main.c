@@ -30,7 +30,7 @@ enum check_t
 struct cli_t
 {
 	const char*	config_path;
-	const char*	server_id;	/* --server: the endpoint --health probes and --web applies to */
+	const char*	endpoint_id;	/* --endpoint: the endpoint --health probes and --web applies to */
 	check_t		check;
 	bool		health;
 	uint32_t	timeout_ms;
@@ -61,14 +61,14 @@ print_usage(void)
 	     "  -c, --check[=verbose]\n"
 	     "                       check the config and exit: prints nothing when it is valid,\n"
 	     "                       the error when not; =verbose prints the summary and config OK\n"
-	     "      --health         probe a server of the config (FC 08 echo to its first device)\n"
-	     "                       and exit 0 if it answers, 1 if not; the first server unless\n"
-	     "                       --server is given\n"
-	     "      --server ID      the server --health probes and --web applies to (default: the\n"
-	     "                       first one); every server of the config is always started\n"
+	     "      --health         probe an endpoint of the config (FC 08 echo to its first device)\n"
+	     "                       and exit 0 if it answers, 1 if not; the first endpoint unless\n"
+	     "                       --endpoint is given\n"
+	     "      --endpoint ID    the endpoint --health probes and --web applies to (default: the\n"
+	     "                       first one); every endpoint of the config is always started\n"
 	     "      --timeout-ms N   --health reply timeout (default 2000)\n"
 	     "  -w, --web            serve the web UI (and the control API it uses) on the HTTP endpoint;\n"
-	     "                       without (server (http ...)) in the config: 127.0.0.1 port 9102\n"
+	     "                       without (endpoint (http ...)) in the config: 127.0.0.1 port 9102\n"
 	     "  -r, --show-registers[=MS]\n"
 	     "                       show the point values every MS ms (10-60000, default 1000): one\n"
 	     "                       table redrawn in place on a terminal (logs go below it), else\n"
@@ -85,27 +85,27 @@ print_usage(void)
 	     "  -V, --version        print the version and exit\n"
 	     "  -h, --help           show this help\n"
 	     "\n"
-	     "Transport/server settings (mode, path, port, bind, serial options) are\n"
-	     "defined in (server ...) in the config file; there are no server CLI options.\n"
-	     "A file with several (server (id \"NAME\") ...) runs them all together; each\n"
-	     "device lists its servers with (servers \"NAME\" ...).\n"
+	     "Transport/endpoint settings (mode, path, port, bind, serial options) are\n"
+	     "defined in (endpoint ...) in the config file; there are no endpoint CLI options.\n"
+	     "A file with several (endpoint (id \"NAME\") ...) runs them all together; each\n"
+	     "device lists its endpoints with (endpoints \"NAME\" ...).\n"
 	     "\n"
 	     "Exit status: 0 success, 1 config/serial/runtime error, 2 invalid CLI arguments\n"
 	     "or listener/TLS start-up failure.\n"
 	     "\n"
 	     "RTU byte streams use a PTY or an existing serial-like device selected by\n"
-	     "(server (mode rtu-pty|rtu-device) ...). ASCII uses a byte stream (PTY or\n"
+	     "(endpoint (mode rtu-pty|rtu-device) ...). ASCII uses a byte stream (PTY or\n"
 	     "device) selected by (mode ascii-pty|ascii-device), or a TCP listen socket\n"
 	     "selected by (mode ascii-tcp); both carry the same raw ASCII frames.\n"
 	     "ASCII serial ttys default to 8N1; (data-bits 7) (parity even) (stop-bits 1) selects 7E1.\n"
 	     "ASCII frames are ':' + hex + LRC + CRLF, delimited by CRLF, not by timing.\n"
 	     "RTU-over-TCP serves Modbus RTU frames on a TCP listen socket (separate transport).\n"
 	     "Frame boundaries use Modbus t3.5 when baud is known, or frame-gap-ms/default.\n"
-	     "t1.5 discard and unit-0 broadcast execution are opt-in via (server ...).\n"
+	     "t1.5 discard and unit-0 broadcast execution are opt-in via (endpoint ...).\n"
 	     "(mode udp) serves Modbus UDP: one MBAP ADU per datagram on a UDP socket.\n"
 	     "(mode ascii-udp) carries one ASCII frame (:...CR LF) per UDP datagram.\n"
 	     "(mode rtu-udp) carries one RTU frame per UDP datagram (no frame-gap timing).\n"
-	     "Modbus TCP may be TLS-wrapped with (server (mode tcp) (tls ...)); it then\n"
+	     "Modbus TCP may be TLS-wrapped with (endpoint (mode tcp) (tls ...)); it then\n"
 	     "defaults to port 802 unless (port N) is given, and requires OpenSSL at build time.\n"
 	     "\n"
 	     "Try:  elk profiles/minimal.scm\n"
@@ -187,14 +187,14 @@ parse_args(int argc, char** argv, cli_t* cli)
 				return false;
 			}
 		}
-		else if (strcmp(arg, "--server") == 0)
+		else if (strcmp(arg, "--endpoint") == 0)
 		{
 			if (!value)
 			{
-				fprintf(stderr, "--server needs a server id\n");
+				fprintf(stderr, "--endpoint needs an endpoint id\n");
 				return false;
 			}
-			cli->server_id = argv[++i];
+			cli->endpoint_id = argv[++i];
 		}
 		else if (strcmp(arg, "--timeout-ms") == 0)
 		{
@@ -331,7 +331,7 @@ fault_text(const elk_device_info_t* info, char* buf, size_t size)
 	return used == 0 ? "none" : buf;
 }
 
-/** @brief Lists the endpoint faults of server section @p index ("none" is not printed: the caller checks). */
+/** @brief Lists the endpoint faults of endpoint section @p index ("none" is not printed: the caller checks). */
 static const char*
 endpoint_fault_text(elk_t* ctx, size_t index, char* buf, size_t size)
 {
@@ -571,17 +571,17 @@ print_summary(elk_t* ctx, size_t index, const elk_endpoint_options_t* options)
 	}
 }
 
-/** @brief Index of the endpoint --server names (0 without it); false when there is none. */
+/** @brief Index of the endpoint --endpoint names (0 without it); false when there is none. */
 static bool
 select_endpoint(const cli_t* cli, const elk_endpoint_options_t* options, size_t count, size_t* selected)
 {
 	*selected = 0;
-	if (!cli->server_id)
+	if (!cli->endpoint_id)
 		return true;
 	for (size_t i = 0; i < count; i++)
 	{
 		if (options[i].id &&
-		    strcmp(options[i].id, cli->server_id) == 0)
+		    strcmp(options[i].id, cli->endpoint_id) == 0)
 		{
 			*selected = i;
 			return true;
@@ -625,7 +625,7 @@ run_check(const cli_t* cli, elk_t* ctx, const elk_endpoint_options_t* options, s
 		if (elk_endpoint_check(ctx, &options[i]) == ELK_OK)
 			continue;
 		if (options[i].id)
-			fprintf(stderr, "%s: server '%s': %s\n", cli->config_path, options[i].id, elk_last_error(ctx));
+			fprintf(stderr, "%s: endpoint '%s': %s\n", cli->config_path, options[i].id, elk_last_error(ctx));
 		else
 			fprintf(stderr, "%s: cannot configure TLS: %s\n", cli->config_path, elk_last_error(ctx));
 		return 1;
@@ -691,12 +691,12 @@ run(const cli_t* cli, elk_t* ctx)
 	}
 	if (count == 0)
 	{
-		fprintf(stderr, "%s: no server section could be read\n", cli->config_path);
+		fprintf(stderr, "%s: no endpoint section could be read\n", cli->config_path);
 		return 1;
 	}
 	if (!select_endpoint(cli, options, count, &selected))
 	{
-		fprintf(stderr, "%s: no server with id '%s'\n", cli->config_path, cli->server_id);
+		fprintf(stderr, "%s: no endpoint with id '%s'\n", cli->config_path, cli->endpoint_id);
 		return 2;
 	}
 	if (cli->web)

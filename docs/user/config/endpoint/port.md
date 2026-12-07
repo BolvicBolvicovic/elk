@@ -1,6 +1,6 @@
-# `(server (port ...))`
+# `(endpoint (port ...))`
 
-Sets the TCP or UDP port the server listens on.
+Sets the TCP or UDP port the endpoint listens on.
 
 ## Syntax
 
@@ -28,7 +28,7 @@ Sets the TCP or UDP port the server listens on.
 ## Examples
 
 ```scheme
-(server (mode tcp) (port 5020))
+(endpoint (mode tcp) (port 5020))
 (device (unit-id 1) (holding 0 (static 1)))
 ```
 

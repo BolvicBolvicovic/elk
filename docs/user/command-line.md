@@ -5,7 +5,7 @@ elk [options] CONFIG.scm
 elk --decode [--framing F] [--direction D] [HEX...]
 ```
 
-There are no server CLI options: the transport mode, path and all server settings are selected in `(server ...)` in the config file.
+There are no endpoint CLI options: the transport mode, path and all endpoint settings are selected in `(endpoint ...)` in the config file.
 
 ## Options
 
@@ -40,8 +40,8 @@ bind address and where the UI is reachable on this machine, for example
 
 `elk --show-registers CONFIG.scm` (or `-r`; `--show-registers=250` sets the interval in
 milliseconds, 10 to 60000, default 1000) shows the current value of every configured point while the
-server runs, in every mode including serial and PTY. It is the `(server (show-registers MS))` option of
-the library (see [show-registers](config/server/show-registers.md)); the flag sets it on every server
+server runs, in every mode including serial and PTY. It is the `(endpoint (show-registers MS))` option of
+the library (see [show-registers](config/endpoint/show-registers.md)); the flag sets it on every endpoint
 of the file.
 
 On a terminal one table (unit, table, address, type, value) is redrawn in place, with the refresh

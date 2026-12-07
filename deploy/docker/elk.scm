@@ -7,7 +7,7 @@
 ;
 ; Mount your own file over /etc/elk/elk.scm, or pass another path as the container command.
 
-(server
+(endpoint
   (mode tcp)
   (port 1502)
   (bind "0.0.0.0")

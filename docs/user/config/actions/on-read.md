@@ -35,7 +35,7 @@ stored. This covers FC 01, 02, 03, 04, the read half of FC 23 and a user-defined
 `registers` action. Host reads never run actions. `(now-ms)` is the tick time of the request and
 `(elapsed-ms)` the time since this instance last ran, 0 on its first run.
 
-If an action fails the request is answered with exception 04 (server device failure) and the failure is
+If an action fails the request is answered with exception 04 (endpoint device failure) and the failure is
 logged once per instance and failure kind with the device unit and the point.
 
 ## Errors

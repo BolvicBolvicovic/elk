@@ -21,7 +21,7 @@ Injects a failure into the responses of a device: a delay, a drop, an exception,
 ## Valid in
 
 - `(device ...)`
-- `(server ...)`: a [server fault](../server/fault.md), kinds `delay`, `drop`, `disconnect` and `corrupt` only
+- `(endpoint ...)`: an [endpoint fault](../endpoint/fault.md), kinds `delay`, `drop`, `disconnect` and `corrupt` only
 - `(state ...)` of a [machine](../machines/state-fault.md)
 
 ## Behaviour
@@ -59,10 +59,10 @@ successful completion for the 0x0B event counter; a suppressed injected exceptio
 keep their accounting even when dropped, and busy/NAK counts use the injected code before any corrupt
 flip.
 
-Use [`(seed N)`](../server/seed.md) in `(server ...)` to repeat the exact same pattern of
+Use [`(seed N)`](../endpoint/seed.md) in `(endpoint ...)` to repeat the exact same pattern of
 `percent`-based faults on every run. Schedules are deterministic and do not use the random dice.
 
-The same form inside `(server ...)` is a [server fault](../server/fault.md): it damages every reply of the server,
+The same form inside `(endpoint ...)` is an [endpoint fault](../endpoint/fault.md): it damages every reply of the server,
 whatever device answers, and takes only the kinds `delay`, `drop`, `disconnect` and `corrupt`.
 
 ## Errors

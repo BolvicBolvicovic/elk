@@ -1,4 +1,4 @@
-# `(server (rts-delay-after-us ...))`
+# `(endpoint (rts-delay-after-us ...))`
 
 Sets how long RTS is held after the last bit of a transmission in the [RS-485 kernel and rts modes](rs485.md).
 
@@ -23,13 +23,13 @@ Sets how long RTS is held after the last bit of a transmission in the [RS-485 ke
 
 Keeps the driver enabled until the last character has left the line. With `(rs485 kernel)` the driver
 takes whole milliseconds, so the value is rounded up (1500 becomes 2 ms), and the Windows RTS toggle
-mode has no delays, so a nonzero value makes the server fail to start there. With `(rs485 rts)` the
+mode has no delays, so a nonzero value makes the endpoint fail to start there. With `(rs485 rts)` the
 delay is exact microseconds, counted from the moment the last bit has left the UART.
 
 ## Examples
 
 ```scheme
-(server (mode rtu-device) (path "/dev/ttyS1") (rs485 kernel) (rts-delay-after-us 2000))
+(endpoint (mode rtu-device) (path "/dev/ttyS1") (rs485 kernel) (rts-delay-after-us 2000))
 (device (unit-id 1) (holding 0 (static 1)))
 ```
 

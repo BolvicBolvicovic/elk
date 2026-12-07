@@ -19,7 +19,7 @@ Sets the chance, per response, that the fault fires.
 ## Behaviour
 
 `N` is 0-100. It cannot be combined with [`schedule`](schedule.md). The dice follow
-[`(seed N)`](../server/seed.md), so the same seed repeats the same pattern.
+[`(seed N)`](../endpoint/seed.md), so the same seed repeats the same pattern.
 
 ## Examples
 
@@ -31,4 +31,4 @@ Sets the chance, per response, that the fault fires.
 ## See also
 
 - [schedule](schedule.md)
-- [seed](../server/seed.md)
+- [seed](../endpoint/seed.md)

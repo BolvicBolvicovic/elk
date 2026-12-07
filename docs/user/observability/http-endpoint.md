@@ -2,10 +2,10 @@
 
 An optional HTTP endpoint answers health and readiness probes and serves Prometheus metrics. It is off by default.
 
-Add `(http ...)` to the `(server ...)` section, in any mode:
+Add `(http ...)` to the `(endpoint ...)` section, in any mode:
 
 ```scheme
-(server (mode tcp) (port 1502)
+(endpoint (mode tcp) (port 1502)
   (http (port 9102) (bind "127.0.0.1")))
 
 (device (name "Meter") (unit-id 1) (holding 0 (static 42)))
@@ -29,7 +29,7 @@ Other paths get 404 and methods other than GET and HEAD get 405. The optional
 ## One endpoint, three uses
 
 The probes and metrics, the [runtime control API](api/control-api.md) and the [web UI](web-ui.md)
-are one HTTP server: the `(server (http ...))` section, one port, one bind address. The keys
+are one HTTP server: the `(endpoint (http ...))` section, one port, one bind address. The keys
 `control` and `ui` only decide which paths that server answers:
 
 | Path | Served | Needs |
@@ -69,4 +69,4 @@ In Kubernetes, use `/readyz` and `/healthz` as probes; see [Kubernetes](../deplo
 - [Metrics](metrics/metrics.md)
 - [Runtime control API](api/control-api.md)
 - [Logs](logs.md)
-- [Config reference: http](../config/server/index.md)
+- [Config reference: http](../config/endpoint/index.md)

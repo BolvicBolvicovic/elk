@@ -1,4 +1,4 @@
-# `(server (frame-gap-ms ...))`
+# `(endpoint (frame-gap-ms ...))`
 
 Overrides the RTU inter-frame silence, in milliseconds.
 
@@ -26,7 +26,7 @@ is unknown, RTU falls back to 20 ms.
 ## Examples
 
 ```scheme
-(server (mode rtu-pty) (frame-gap-ms 20))
+(endpoint (mode rtu-pty) (frame-gap-ms 20))
 (device (unit-id 1) (holding 0 (static 1)))
 ```
 

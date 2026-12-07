@@ -1,6 +1,6 @@
 # `elk_info`
 
-Always 1; the version and the transport of this server.
+Always 1; the version and the transport of this endpoint.
 
 ## Syntax
 
@@ -15,7 +15,7 @@ elk_info{version="0.0.1",transport="tcp"}
 
 ## Behaviour
 
-- The `version` label is the elk version and `transport` the `(server (mode ...))` of this server.
+- The `version` label is the elk version and `transport` the `(endpoint (mode ...))` of this endpoint.
 
 ## Examples
 

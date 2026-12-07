@@ -10,7 +10,7 @@
   (timeout-ms 500)
   (retries 1))
 
-(server
+(endpoint
   (mode tcp)
   (port 1502))
 

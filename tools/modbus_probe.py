@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """modbus_probe.py - tiny Modbus TCP client to try out elk. Python 3 standard library only.
 
-Examples (server on localhost:1502):
+Examples (endpoint on localhost:1502):
   ./tools/modbus_probe.py holding 0 2            read 2 holding registers from address 0
   ./tools/modbus_probe.py input 0 2 --as float32 read input registers 0-1 as one float32
   ./tools/modbus_probe.py holding 100 4 --as u64 read 4 registers as one u64 (also s64, float64)
@@ -344,7 +344,7 @@ def main():
     p.add_argument("--table", choices=sorted(LOAD_FC), default="input")
     p.add_argument("--address", type=int, default=0)
     p.add_argument("--count", type=int, default=1)
-    p.add_argument("--clients", type=int, default=8, help="concurrent connections (server max 32)")
+    p.add_argument("--clients", type=int, default=8, help="concurrent connections (endpoint max 32)")
     p.add_argument("--duration", type=float, default=10, help="seconds")
     p.add_argument("--pid", type=int, help="server pid, for memory sampling")
     p.add_argument("--spawn", metavar="CONFIG", help="start elk (ELK_BIN or ./elk) with CONFIG")

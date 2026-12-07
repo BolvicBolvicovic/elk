@@ -101,7 +101,7 @@ with elk.Context() as ctx:
         print("health check:", elk.probe(options, 1, 1000))  # True while the server answers
 ```
 
-- **Scheme / Bash.** The `elk` program reads the `(server ...)` form of the file and serves until you press Ctrl-C. Add `--check` to validate the file without opening a port.
+- **Scheme / Bash.** The `elk` program reads the `(endpoint ...)` form of the file and serves until you press Ctrl-C. Add `--check` to validate the file without opening a port.
 - **C.** @ref elk_endpoint_options_defaults "elk_endpoint_options_defaults()" returns the same defaults as a config file. @ref elk_endpoint_create "elk_endpoint_create()" opens the port: it fails with `ELK_ERR_LISTEN` when the port is in use. Your program runs the server itself with @ref elk_endpoint_step "elk_endpoint_step()"; the steps after this one put their own work in that loop. Ctrl-C ends the program at once: [step 8](tutorial-ship.md) shows a clean shutdown.
 - **Python.** \ref elk::core::Context::serve "Context.serve()" makes the server and \ref elk::core::Endpoint::start "Endpoint.start()" runs it on a background thread, so the script continues and can be a client of its own server.
 
@@ -109,7 +109,7 @@ The same devices can be served over any other transport (Modbus UDP, RTU or ASCI
 or a PTY) by changing only the `mode`; the devices do not change. For example, RTU frames over TCP:
 
 ```scheme
-(server (mode rtu-tcp) (port 1502))
+(endpoint (mode rtu-tcp) (port 1502))
 ```
 
 ```c

@@ -2,7 +2,7 @@
 ; A request counter that wraps, a value derived from another point on every read, and a
 ; coil a client writes to reset the counter.
 ; Try: mbpoll -a 1 -t 4 -r 1 -c 3 -p 1502 127.0.0.1   (the first register counts reads)
-(server
+(endpoint
   (mode tcp)
   (port 1502))
 

@@ -10,7 +10,7 @@ the native build or WSL2.
 ## Native build: open the COM port
 
 The simplest route: unpack the [native Windows build](windows-native.md) and give the port name as
-the path, for example `(server (mode rtu-device) (path "COM3"))`. The adapter stays a normal Windows
+the path, for example `(endpoint (mode rtu-device) (path "COM3"))`. The adapter stays a normal Windows
 COM port. Port names, line settings and limits are in
 [Serial ports](windows-native.md#serial-ports).
 
@@ -45,7 +45,7 @@ If the device does not appear, `lsusb` shows whether the adapter arrived; the WS
 driver for it. Then point elk at it:
 
 ```scheme
-(server
+(endpoint
   (mode rtu-device)
   (path "/dev/ttyUSB0")
   (baud 19200)

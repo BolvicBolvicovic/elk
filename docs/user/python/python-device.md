@@ -195,7 +195,7 @@ flow meter from profiles/flow-meter.scm: 12.5 m3/h
 
 The second block also sets a value from the host on the loaded device, `srv.device(1).set_value(...)`,
 the same call as for a device built in code. The endpoint uses what the `elk` binary would use: the
-config's own `(server ...)` section, or the defaults (TCP on 1502) when it has none. Only the keyword
+config's own `(endpoint ...)` section, or the defaults (TCP on 1502) when it has none. Only the keyword
 arguments you pass override its fields (`elk.serve(config=path, port=0, mode="rtu-tcp",
 idle_timeout_ms=500)`); `port=0` in a network mode picks a free loopback port, and without a config you
 get TCP on a free port.
@@ -204,7 +204,7 @@ A config is the shortest way to describe a device that needs no code of yours, a
 (`set_value()`, hooks) still works on the devices it loads, so a profile and a few lines of Python often
 replace a whole model class. To mix both, load a file into
 a context you already have with \ref elk::core::Context::load_config "Context.load_config()"; its
-`(server ...)` section is then available from
+`(endpoint ...)` section is then available from
 \ref elk::core::Context::config_endpoint_options "Context.config_endpoint_options()", which [serving](python-serve.md) uses.
 \ref elk::core::Context::load_config_text "Context.load_config_text()" takes the text of a config
 instead of a path.

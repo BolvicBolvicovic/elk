@@ -1,6 +1,6 @@
 # Config file format
 
-A config file describes the simulator: which transport and server options to use, and which devices
+A config file describes the simulator: which transport and endpoint options to use, and which devices
 exist. Save it with any name, for example `my-device.scm`, and run `./elk my-device.scm`. To start
 from a register map you already have (CSV or pymodbus), see [importing a register map](../import/import-overview.md).
 
@@ -16,7 +16,7 @@ rules cover all of it:
 - Hex numbers are written `#x1234` where examples use them.
 - On/off can be written `on`, `off`, `yes`, `no`, `true`, `false`, `#t`, `#f`, `1` or `0`.
 - Spaces, tabs and new lines are all the same. Indent however you like.
-- Top-level forms and most entries can appear in any order. Exceptions: at most one `(server ...)`
+- Top-level forms and most entries can appear in any order. Exceptions: at most one `(endpoint ...)`
   form; point address ranges cannot overlap; `(com-event ...)` entries are reported in the order
   written; and inside `(machine ...)`, `(initial ...)`, optional `(state-register ...)`, `(var ...)`,
   `(state ...)`, `(on-write ...)` and `(transition ...)` must be ordered as shown.
@@ -27,21 +27,21 @@ produce an error message.
 ## Overall shape
 
 ```scheme
-(server ...)    ; optional; several, each with (id "NAME"), run together
+(endpoint ...)    ; optional; several, each with (id "NAME"), run together
 (remote ...)    ; optional; PLCs elk is the master of, up to 8
 
 (device ...)    ; one or more
 (device ...)
 ```
 
-Anything else at the top level is rejected with `unknown top-level form`: only `(server ...)`, `(remote ...)`,
+Anything else at the top level is rejected with `unknown top-level form`: only `(endpoint ...)`, `(remote ...)`,
 `(define-action ...)` and `(device ...)` are allowed there. `elk --check FILE` reads the file, reports the first problem
 and exits. Messages say what is wrong and show the entry; every entry page lists its own messages
 under Errors, and the [error index](errors.md) lists them all.
 
 ## Errors
 
-- `unknown top-level form`: only `(server ...)`, `(remote ...)`, `(define-action ...)` and `(device ...)` are allowed at the top level of the file.
+- `unknown top-level form`: only `(endpoint ...)`, `(remote ...)`, `(define-action ...)` and `(device ...)` are allowed at the top level of the file.
 
 ## How to read the reference
 
@@ -49,7 +49,7 @@ The reference has one page per key or form, grouped by where the key is written:
 
 | Area | What is in it |
 |---|---|
-| [Server](server/index.md) | `(server ...)`: transport mode, listen address, serial line, timing, TLS and HTTP |
+| [Endpoint](endpoint/index.md) | `(endpoint ...)`: transport mode, listen address, serial line, timing, TLS and HTTP |
 | [Device](device/index.md) | `(device ...)`: unit id, identification, diagnostics data, file records, FIFOs, function codes |
 | [Points](points/index.md) | `(coil ...)`, `(discrete ...)`, `(input ...)`, `(holding ...)` and their data layout |
 | [Behaviours](behaviours/index.md) | How a point's value moves: static, ramp, sine, lag, clock, noise, degradation |
@@ -66,7 +66,7 @@ means one of the two, square brackets mean optional and `...` means more of the 
 
 ```scheme
 ; boiler.scm
-(server (mode tcp) (port 1502) (seed 1))
+(endpoint (mode tcp) (port 1502) (seed 1))
 
 (device
   (name "Boiler controller")

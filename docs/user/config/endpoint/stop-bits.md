@@ -1,4 +1,4 @@
-# `(server (stop-bits ...))`
+# `(endpoint (stop-bits ...))`
 
 Sets the number of tty stop bits of a serial line.
 
@@ -22,7 +22,7 @@ Sets the number of tty stop bits of a serial line.
 ## Examples
 
 ```scheme
-(server (mode rtu-pty) (parity none) (stop-bits 2))
+(endpoint (mode rtu-pty) (parity none) (stop-bits 2))
 (device (unit-id 1) (holding 0 (static 1)))
 ```
 

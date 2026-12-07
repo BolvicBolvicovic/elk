@@ -1,9 +1,9 @@
-; multi-server.scm - several servers in one file, running together.
+; multi-endpoint.scm - several servers in one file, running together.
 ;
-; Run it:   ./elk profiles/multi-server.scm
+; Run it:   ./elk profiles/multi-endpoint.scm
 ;
 ; Three servers, each named with (id ...). A device lists the servers that serve it with
-; (servers ...), so one device can be reached over several transports at once.
+; (endpoints ...), so one device can be reached over several transports at once.
 ;
 ;   plant   Modbus TCP on 127.0.0.1:1502        unit 1 (meter)
 ;   gateway RTU-over-TCP on 127.0.0.1:1503      unit 1 (meter) again, with RTU framing
@@ -15,17 +15,17 @@
 ; Holding register 0 of the meter is the setpoint (write it from either transport and read it
 ; back from the other). The sensor's input 0 is a ramp.
 
-(server
+(endpoint
   (id "plant")
   (mode tcp)
   (port 1502))
 
-(server
+(endpoint
   (id "gateway")
   (mode rtu-tcp)
   (port 1503))
 
-(server
+(endpoint
   (id "legacy")
   (mode udp)
   (port 1502))
@@ -33,12 +33,12 @@
 (device
   (name "Meter")
   (unit-id 1)
-  (servers "plant" "gateway")
+  (endpoints "plant" "gateway")
   (holding 0 (static 100))
   (input 0 (ramp (from 0) (to 100) (step 5) (every-ms 1000) (mode wrap))))
 
 (device
   (name "UDP sensor")
   (unit-id 2)
-  (servers "legacy")
+  (endpoints "legacy")
   (input 0 (ramp (from 200) (to 300) (step 10) (every-ms 1000) (mode bounce))))

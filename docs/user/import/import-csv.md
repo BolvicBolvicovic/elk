@@ -52,11 +52,11 @@ points that share an address in one table are an **error**. The same address in 
 fine. A gap between points is fine: addresses without a point answer exception 02, like a real
 device, and a read that spans a gap fails the same way.
 
-## Device and server
+## Device and endpoint
 
-`--server MODE` writes a `(server ...)` section (`tcp`, `udp`, `rtu-tcp`, `rtu-udp`, `ascii-tcp`,
+`--endpoint MODE` writes a `(endpoint ...)` section (`tcp`, `udp`, `rtu-tcp`, `rtu-udp`, `ascii-tcp`,
 `ascii-udp`, `rtu-pty`, `ascii-pty`, `rtu-device`, `ascii-device`), with `--port`, `--bind`, `--path`
-(device modes) and `--baud`. Without `--server` there is no server section and elk uses its
+(device modes) and `--baud`. Without `--endpoint` there is no endpoint section and elk uses its
 defaults.
 
 ## Example
@@ -68,7 +68,7 @@ and an access column. The committed result,
 made with:
 
 ```bash
-./tools/elk_import.py csv examples/import/meter-map.csv --server tcp --port 1502 \
+./tools/elk_import.py csv examples/import/meter-map.csv --endpoint tcp --port 1502 \
     --name "Acme PM-300" -o examples/import/meter-map.scm
 ```
 

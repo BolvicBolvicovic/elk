@@ -1,4 +1,4 @@
-# `(server (broadcast-execute ...))`
+# `(endpoint (broadcast-execute ...))`
 
 Makes unit-0 (broadcast) requests execute on every device, still without a response.
 
@@ -27,12 +27,12 @@ MBAP/TCP or ASCII; supplying it in an ASCII or MBAP mode is a load-time error.
 
 ## Errors
 
-- `server: broadcast-execute is not valid in ascii-pty mode (ASCII never executes unit-0 broadcasts)`: ASCII never executes broadcasts; remove the entry.
+- `endpoint: broadcast-execute is not valid in ascii-pty mode (ASCII never executes unit-0 broadcasts)`: ASCII never executes broadcasts; remove the entry.
 
 ## Examples
 
 ```scheme
-(server (mode rtu-tcp) (broadcast-execute on))
+(endpoint (mode rtu-tcp) (broadcast-execute on))
 (device (unit-id 1) (holding 0 (static 1)))
 ```
 

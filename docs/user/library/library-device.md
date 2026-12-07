@@ -239,7 +239,7 @@ return error != ELK_OK ? error : elk_device_add_fifo(st->dev, FIFO_ADDRESS, 0, N
 
 ## Building the device from a config file
 
-The same station can be written as a config file (see [the tutorial](../tutorial/tutorial-start.md)). @ref elk_load_config "elk_load_config()" adds the devices of a file to the context and remembers its `(server ...)` section; on failure the context is unchanged and `elk_last_error(ctx)` says why. @ref elk_load_config_text "elk_load_config_text()" does the same with the text of a config already in memory (an editor buffer, a string in a test). Everything a config describes, a program can also build: points and behaviours with @ref elk_device_add_point "elk_device_add_point()", faults with @ref elk_device_set_fault "elk_device_set_fault()", user-defined function codes with @ref elk_device_add_function_code "elk_device_add_function_code()", and what machines and actions do with hooks ([above](#machines-and-actions-in-code)). Code-built and loaded devices can be mixed in one context.
+The same station can be written as a config file (see [the tutorial](../tutorial/tutorial-start.md)). @ref elk_load_config "elk_load_config()" adds the devices of a file to the context and remembers its `(endpoint ...)` section; on failure the context is unchanged and `elk_last_error(ctx)` says why. @ref elk_load_config_text "elk_load_config_text()" does the same with the text of a config already in memory (an editor buffer, a string in a test). Everything a config describes, a program can also build: points and behaviours with @ref elk_device_add_point "elk_device_add_point()", faults with @ref elk_device_set_fault "elk_device_set_fault()", user-defined function codes with @ref elk_device_add_function_code "elk_device_add_function_code()", and what machines and actions do with hooks ([above](#machines-and-actions-in-code)). Code-built and loaded devices can be mixed in one context.
 
 The tutorial program takes `--config FILE`. `main()` loads the file before it builds the station, so the station is added next to the devices of the file. In the excerpt, `config` is the path from the command line, `options` the endpoint options the program will use (step 2) and `from_config` a temporary of the same type:
 
@@ -247,10 +247,10 @@ The tutorial program takes `--config FILE`. `main()` loads the file before it bu
 if (elk_load_config(ctx, config) != ELK_OK) { ... }
 printf("loaded %s: %zu device(s)\n", config, elk_device_count(ctx));
 if (elk_config_endpoint_options(ctx, &from_config) == ELK_OK)
-    options = from_config;       /* the file's (server ...) section as options */
+    options = from_config;       /* the file's (endpoint ...) section as options */
 ```
 
-@ref elk_config_endpoint_options "elk_config_endpoint_options()" fails when the file has no `(server ...)` section; otherwise it fills a @ref elk_endpoint_options_t "elk_endpoint_options_t", so a harness can reuse the transport settings of a profile. Run the self-test with the two-device profile shipped in the repository, and move the station to unit 10 because the profile already owns units 1 and 2:
+@ref elk_config_endpoint_options "elk_config_endpoint_options()" fails when the file has no `(endpoint ...)` section; otherwise it fills a @ref elk_endpoint_options_t "elk_endpoint_options_t", so a harness can reuse the transport settings of a profile. Run the self-test with the two-device profile shipped in the repository, and move the station to unit 10 because the profile already owns units 1 and 2:
 
 ```bash
 ./pump_station --self-test --unit 10 --config profiles/two-devices.scm

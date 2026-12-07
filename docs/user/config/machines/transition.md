@@ -24,7 +24,7 @@ At most 32 per machine.
 
 `MS` is a whole number from 1 to 86400000 (24 hours). `(random MIN MAX)` needs whole-number bounds with
 `1 <= MIN <= MAX <= 86400000`; the deadline is drawn from that inclusive range, using the
-[seed](../server/seed.md). An `after-ms` transition with no `when` fires at its deadline; a `when`
+[seed](../endpoint/seed.md). An `after-ms` transition with no `when` fires at its deadline; a `when`
 transition fires at the current time, gated by its optional deadline.
 
 Due after-only transitions win, earliest deadline first (ties in declaration order), then `when`

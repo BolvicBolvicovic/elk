@@ -7,7 +7,7 @@
 ;   coil 0      reset totalizer (writable)
 ;   discrete 0  empty-pipe alarm
 
-(server (mode tcp) (port 1502))
+(endpoint (mode tcp) (port 1502))
 
 (device
   (name "Flow meter")

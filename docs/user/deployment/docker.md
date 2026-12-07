@@ -28,7 +28,7 @@ docker run --rm -p 127.0.0.1:1502:1502 -v "$PWD/my.scm:/etc/elk/elk.scm:ro" elk:
 The profiles bind `127.0.0.1`, which is not reachable from outside the container (see the next section).
 A mounted config must be readable by UID 10001. TLS
 certificates and keys are mounted the same way and referenced by absolute path in `(tls ...)`;
-`(tls ...)` servers default to port 802, so publish that port or set `(port 1502)`.
+`(tls ...)` endpoints default to port 802, so publish that port or set `(port 1502)`.
 
 ## The server must bind 0.0.0.0
 

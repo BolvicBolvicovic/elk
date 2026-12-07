@@ -154,10 +154,10 @@ rtu_cli_write_server_config(const char* mode, const char* path, const char* opti
 	char text[1024];
 
 	if (path)
-		snprintf(text, sizeof(text), "(server (mode %s) (path \"%s\") %s)\n%s\n",
+		snprintf(text, sizeof(text), "(endpoint (mode %s) (path \"%s\") %s)\n%s\n",
 			 mode, path, options ? options : "", devices);
 	else
-		snprintf(text, sizeof(text), "(server (mode %s) %s)\n%s\n",
+		snprintf(text, sizeof(text), "(endpoint (mode %s) %s)\n%s\n",
 			 mode, options ? options : "", devices);
 	return rtu_cli_write_config(text);
 }
@@ -780,7 +780,7 @@ TEST(RtuCliCheckTcpRejectsSerialLineConfig)
 	int status = 0;
 
 	DEFER(ts_defer_server_cleanup, &g_rtu_cli);
-	ASSERT_EQ(rtu_cli_write_config("(server (mode tcp) (parity even) (stop-bits 2))\n"
+	ASSERT_EQ(rtu_cli_write_config("(endpoint (mode tcp) (parity even) (stop-bits 2))\n"
 				       "(device (unit-id 1) (holding 0))\n"));
 	ASSERT_EQ(rtu_cli_start_with_args(argv, true));
 	ASSERT_EQ(wait_for_process_exit(g_rtu_cli.pid, &status, 2000));
@@ -897,7 +897,7 @@ TEST(RtuCliAcceptsOnlyGenericOptionsAndRejectsServerFlags)
 	{
 		char* argv[] = { (char*)bin, "--help", NULL };
 
-		rtu_cli_expect_cli_success(argv, (const char* const[]){ "defined in (server ...)", NULL });
+		rtu_cli_expect_cli_success(argv, (const char* const[]){ "defined in (endpoint ...)", NULL });
 	}
 	{
 		char* argv[] = { (char*)bin, "-h", NULL };

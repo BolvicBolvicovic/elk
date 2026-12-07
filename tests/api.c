@@ -1145,7 +1145,7 @@ TEST(ApiLoadsConfigAndServesFromIt)
 	DEFER(ts_defer_unlink, path);
 	ASSERT_EQ(cfd >= 0 && ctx != NULL);
 	snprintf(text, sizeof(text),
-		 "(server (mode tcp) (port %u))\n"
+		 "(endpoint (mode tcp) (port %u))\n"
 		 "(device (name \"cfg\") (unit-id 4) (holding 0 (static 77)))\n", port);
 	ASSERT_EQ(write(cfd, text, strlen(text)), (ssize_t)strlen(text));
 
@@ -1432,7 +1432,7 @@ TEST(ApiConfigServerOptionsRoundTrip)
 
 	ASSERT_EQ(ctx != NULL && elk_config_endpoint_options(ctx, &o) != ELK_OK);	/* nothing loaded */
 	ASSERT_EQ(write_config(path,
-		"(server (mode rtu-device) (path \"/dev/ttyUSB9\") (baud 19200)\n"
+		"(endpoint (mode rtu-device) (path \"/dev/ttyUSB9\") (baud 19200)\n"
 		"        (parity even) (stop-bits 2) (strict-t15 on) (broadcast-execute on)\n"
 		"        (seed 42))\n"
 		"(device (unit-id 1) (holding 0))\n"));
@@ -1447,7 +1447,7 @@ TEST(ApiConfigServerOptionsRoundTrip)
 	elk_create(&ctx);
 	strcpy(path, "/tmp/elk-api-XXXXXX");
 	ASSERT_EQ(write_config(path,
-		"(server (mode ascii-device) (path \"/dev/ttyUSB8\") (data-bits 7) (parity even))\n"
+		"(endpoint (mode ascii-device) (path \"/dev/ttyUSB8\") (data-bits 7) (parity even))\n"
 		"(device (unit-id 1) (holding 0))\n"));
 	ASSERT_EQ(elk_load_config(ctx, path), ELK_OK);
 	ASSERT_EQ(elk_config_endpoint_options(ctx, &o), ELK_OK);
@@ -1457,7 +1457,7 @@ TEST(ApiConfigServerOptionsRoundTrip)
 	elk_create(&ctx);
 	strcpy(path, "/tmp/elk-api-XXXXXX");
 	ASSERT_EQ(write_config(path,
-		"(server (mode ascii-tcp) (port 4321) (bind \"0.0.0.0\") (idle-timeout-ms 1500))\n"
+		"(endpoint (mode ascii-tcp) (port 4321) (bind \"0.0.0.0\") (idle-timeout-ms 1500))\n"
 		"(device (unit-id 1) (holding 0))\n"));
 	ASSERT_EQ(elk_load_config(ctx, path), ELK_OK);
 	ASSERT_EQ(elk_config_endpoint_options(ctx, &o), ELK_OK);
@@ -1470,7 +1470,7 @@ TEST(ApiConfigServerOptionsRoundTrip)
 	elk_create(&ctx);
 	strcpy(path, "/tmp/elk-api-XXXXXX");
 	ASSERT_EQ(write_config(path,
-		"(server (mode tcp) (port 4802) (tls (certificate \"tests/tls/server.pem\")\n"
+		"(endpoint (mode tcp) (port 4802) (tls (certificate \"tests/tls/server.pem\")\n"
 		"  (private-key \"tests/tls/server.key\") (ca-certificate \"tests/tls/ca.pem\")\n"
 		"  (handshake-timeout-ms 777) (min-version tls1.3)))\n"
 		"(device (unit-id 1) (holding 0))\n"));
@@ -1489,7 +1489,7 @@ TEST(ApiConfigServerOptionsRoundTrip)
 	elk_create(&ctx);
 	strcpy(path, "/tmp/elk-api-XXXXXX");
 	ASSERT_EQ(write_config(path,
-		"(server (mode tcp) (tls (certificate \"tests/tls/server.pem\")\n"
+		"(endpoint (mode tcp) (tls (certificate \"tests/tls/server.pem\")\n"
 		"  (private-key \"tests/tls/server.key\") (require-client-certificate off)))\n"
 		"(device (unit-id 1) (holding 0))\n"));
 	ASSERT_EQ(elk_load_config(ctx, path), ELK_OK);
@@ -2625,10 +2625,10 @@ TEST(ApiLoadsSeveralServersFromAConfig)
 	ASSERT_EQ(cfd >= 0 && ctx != NULL);
 	ASSERT_EQ(elk_config_endpoint_count(ctx), 0);
 	snprintf(text, sizeof(text),
-		 "(server (id \"t\") (mode tcp) (port %u))\n"
-		 "(server (id \"u\") (mode udp) (port %u))\n"
-		 "(device (name \"a\") (unit-id 1) (servers \"t\") (holding 0 (static 5)))\n"
-		 "(device (name \"b\") (unit-id 1) (servers \"u\") (holding 0 (static 6)))\n",
+		 "(endpoint (id \"t\") (mode tcp) (port %u))\n"
+		 "(endpoint (id \"u\") (mode udp) (port %u))\n"
+		 "(device (name \"a\") (unit-id 1) (endpoints \"t\") (holding 0 (static 5)))\n"
+		 "(device (name \"b\") (unit-id 1) (endpoints \"u\") (holding 0 (static 6)))\n",
 		 tcp_port, udp_port);
 	ASSERT_EQ(write(cfd, text, strlen(text)), (ssize_t)strlen(text));
 

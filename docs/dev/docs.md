@@ -26,8 +26,8 @@ unknown reference section or a reference entry out of order fail the build.
     {"title": "Guide", "items": ["docs/user/get-started.md"]},
     {"title": "Reference", "items": [
       "docs/user/config/format.md",
-      {"index": "docs/user/config/server/index.md", "title": "Server",
-       "groups": [{"title": "Server", "entries": ["docs/user/config/server/mode.md"]}]},
+      {"index": "docs/user/config/endpoint/index.md", "title": "Endpoint",
+       "groups": [{"title": "Endpoint", "entries": ["docs/user/config/endpoint/mode.md"]}]},
       {"api": "include/elk.h", "title": "C API"}
     ]},
     {"title": "Contributing", "items": ["CONTRIBUTING.md"]}
@@ -115,7 +115,7 @@ One-sentence summary.
   the list as you type.
 
 Start a new entry by copying a real one, for example
-[`docs/user/config/server/char-timing.md`](https://github.com/BolvicBolvicovic/elk/blob/main/docs/user/config/server/char-timing.md).
+[`docs/user/config/endpoint/char-timing.md`](https://github.com/BolvicBolvicovic/elk/blob/main/docs/user/config/endpoint/char-timing.md).
 
 ## C API pages
 

@@ -18,12 +18,12 @@ If you already have the register map as a CSV table or a pymodbus simulator file
 
 ## A walkthrough
 
-A config has one `(server ...)` section and one or more `(device ...)` sections.
+A config has one `(endpoint ...)` section and one or more `(device ...)` sections.
 
-### The server section
+### The endpoint section
 
 ```scheme
-(server (mode tcp) (port 1502) (bind "127.0.0.1"))
+(endpoint (mode tcp) (port 1502) (bind "127.0.0.1"))
 
 (device (name "Placeholder") (unit-id 1) (holding 0 (static 1)))
 ```
@@ -31,13 +31,13 @@ A config has one `(server ...)` section and one or more `(device ...)` sections.
 `mode tcp` is Modbus TCP, `port` is where it listens (1502 avoids the privileged port 502) and
 `bind` is the interface. `127.0.0.1` keeps the simulator reachable from your own machine only; use
 `"0.0.0.0"` when another machine or a container port mapping must reach it. Other modes
-(`rtu-tcp`, `udp`, serial, ...) are described in [Server](../config/server/server.md). The second
+(`rtu-tcp`, `udp`, serial, ...) are described in [Endpoint](../config/endpoint/endpoint.md). The second
 line is only there so the example is a complete config.
 
 ### A device with points of different kinds
 
 ```scheme
-(server (mode tcp) (port 1502))
+(endpoint (mode tcp) (port 1502))
 
 (device
   (name "Boiler controller")

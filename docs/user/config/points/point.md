@@ -48,7 +48,7 @@ says "40001", that is address `0` of the holding table; "40101" is `100`.
 addresses; a device can have at most 8192 points in total (`DEVICE_MAX_POINTS`).
 
 **`(note "Text")`** is a short description of the point, at most 127 bytes. It does not change what a
-client sees. It is shown in the `NOTE` column of the [live register table](../server/show-registers.md)
+client sees. It is shown in the `NOTE` column of the [live register table](../endpoint/show-registers.md)
 (and as `# Text` in its line output and a `"note"` field in its JSON lines), in the `Note` column of the
 [web UI](../../observability/web-ui.md) and as `note` in [List points](../../observability/api/api-list-points.md).
 With `(count N)` the N points share the note. A `(note ...)` written directly in the device is

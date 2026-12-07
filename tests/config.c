@@ -134,14 +134,14 @@ TEST(ConfigLoadsServerAndDevice)
 
 	ASSERT_SUCCESS(ts_load_config_text(
 		"; a comment\n"
-		"(server (mode tcp) (port 1600) (bind \"127.0.0.1\") (seed 5))\n"
+		"(endpoint (mode tcp) (port 1600) (bind \"127.0.0.1\") (seed 5))\n"
 		"(device (name \"Test\") (unit-id 4)\n"
 		"  (holding 0 (static 42))\n"
 		"  (input 0 (type float32) (static 1.0))\n"
 		"  (coil 3 (static on)))\n", &config, err, sizeof(err)));
 
-	ASSERT_EQ(config.servers[0].port == 1600 && config.servers[0].seed == 5);
-	ASSERT_EQ(config.servers[0].bind_address, "127.0.0.1");
+	ASSERT_EQ(config.endpoints[0].port == 1600 && config.endpoints[0].seed == 5);
+	ASSERT_EQ(config.endpoints[0].bind_address, "127.0.0.1");
 	ASSERT_EQ(config.device_count, 1);
 	ASSERT_EQ(config.devices[0]->unit_id == 4 && strcmp(config.devices[0]->name, "Test") == 0);
 	ASSERT_SUCCESS(device_read(config.devices[0], SPACE_HOLDING, 0, 1, out));
@@ -192,13 +192,13 @@ TEST(ConfigErrorsAreReadable)
 		{ "(device (unit-id 1) (holding 0) (holding 0))", "already used" },
 		{ "(device (unit-id 1) (fault (kind drop)) (fault (kind drop)))", "only one is allowed" },
 		{ "(device (unit-id 1) (holding 0) (frobnicate 1))", "unknown item 'frobnicate'" },
-		{ "(server (port 1)) (server (port 2))" DEV, "server 1 has no (id" },
+		{ "(endpoint (port 1)) (endpoint (port 2))" DEV, "endpoint 1 has no (id" },
 		{ "(device (unit-id 1) (holding 0 (ramp (from 0) (to 1e30))))", "too large for the step" },
 		{ "(device (unit-id 1) (holding 0 (ramp (from 0) (to 9223372036854775808.0) (step 1) (mode bounce))))",
 		  "too large for the step" },
 		{ "(device (unit-id 1) (holding 0 (ramp (from 0) (to 9223372036854777856.0) (step 1) (mode bounce))))",
 		  "too large for the step" },
-		{ "(server (port 1))", "no (device" },
+		{ "(endpoint (port 1))", "no (device" },
 		{ "(device (unit-id 1)) (device (unit-id 1))", "both use unit-id 1" },
 		{ "(oops)", "unknown top-level form 'oops'" },
 		{ "(device (unit-id 1) (fault (kind exception)) (holding 0))", "missing required option (code ...)" },
@@ -297,9 +297,9 @@ TEST(ConfigErrorsAreReadable)
 		    "(device (name \"b\") (unit-id 2) (any-unit on) (holding 0))",
 		  "devices 'a' and 'b' both set any-unit" },
 		{ "(device (unit-id 1) (any-unit maybe) (holding 0))", "any-unit" },
-		{ "(server (mode rtu-tcp)) (device (unit-id 0) (any-unit on) (holding 0))",
+		{ "(endpoint (mode rtu-tcp)) (device (unit-id 0) (any-unit on) (holding 0))",
 		  "not valid for RTU/ASCII" },
-		{ "(server (mode ascii-tcp)) (device (unit-id 250) (any-unit on) (holding 0))",
+		{ "(endpoint (mode ascii-tcp)) (device (unit-id 250) (any-unit on) (holding 0))",
 		  "not valid for RTU/ASCII" },
 		{ "(device (unit-id 1) (any-unit on) (holding 0))" DEV, "both use unit-id 1" },
 		{ "(device (unit-id 1) (fault (kind drop) (mode pdu)) (holding 0))",
@@ -313,24 +313,24 @@ TEST(ConfigErrorsAreReadable)
 TEST(ConfigDefaults)
 {
 	config_t	config = load_ok("(device (unit-id 1) (holding 0))");
-	ASSERT_EQ(config.servers[0].port, ENDPOINT_DEFAULT_PORT);
-	ASSERT_EQ(config.servers[0].idle_timeout_ms, ENDPOINT_DEFAULT_IDLE_TIMEOUT_MS);
-	ASSERT_EQ(config.servers[0].frame_gap_ms, 0);
-	ASSERT_EQ(config.servers[0].baud, 0);
-	ASSERT_EQ(config.servers[0].strict_t15, false);
-	ASSERT_EQ(config.servers[0].broadcast_execute, false);
-	ASSERT_EQ(config.servers[0].data_bits, 8);
-	ASSERT_EQ(config.servers[0].parity, PARITY_NONE);
-	ASSERT_EQ(config.servers[0].stop_bits, 1);
+	ASSERT_EQ(config.endpoints[0].port, ENDPOINT_DEFAULT_PORT);
+	ASSERT_EQ(config.endpoints[0].idle_timeout_ms, ENDPOINT_DEFAULT_IDLE_TIMEOUT_MS);
+	ASSERT_EQ(config.endpoints[0].frame_gap_ms, 0);
+	ASSERT_EQ(config.endpoints[0].baud, 0);
+	ASSERT_EQ(config.endpoints[0].strict_t15, false);
+	ASSERT_EQ(config.endpoints[0].broadcast_execute, false);
+	ASSERT_EQ(config.endpoints[0].data_bits, 8);
+	ASSERT_EQ(config.endpoints[0].parity, PARITY_NONE);
+	ASSERT_EQ(config.endpoints[0].stop_bits, 1);
 	ASSERT_EQ(config.devices[0]->unit_id, 1);
 
 	config = load_ok("(device (unit-id 1) (holding 0))");
-	ASSERT_EQ(config.servers[0].mode, ELK_MODE_TCP);
-	ASSERT_EQ(config.servers[0].path[0], '\0');
+	ASSERT_EQ(config.endpoints[0].mode, ELK_MODE_TCP);
+	ASSERT_EQ(config.endpoints[0].path[0], '\0');
 
-	config = load_ok("(server (mode tcp))" DEV);
-	ASSERT_EQ(config.servers[0].port, ENDPOINT_DEFAULT_PORT);
-	ASSERT_EQ(config.servers[0].tls_enabled, false);
+	config = load_ok("(endpoint (mode tcp))" DEV);
+	ASSERT_EQ(config.endpoints[0].port, ENDPOINT_DEFAULT_PORT);
+	ASSERT_EQ(config.endpoints[0].tls_enabled, false);
 }
 
 TEST(ConfigDeviceRequiresUnitId)
@@ -448,7 +448,7 @@ TEST(ConfigDisconnectFaultModeRestrictions)
 				SERVER_MODES[i].mode == ELK_MODE_ASCII_TCP;
 
 		snprintf(text, sizeof(text),
-			 "(server (mode %s)%s) (device (unit-id 1) (fault (kind disconnect) (percent 20)) (holding 0))",
+			 "(endpoint (mode %s)%s) (device (unit-id 1) (fault (kind disconnect) (percent 20)) (holding 0))",
 			 SERVER_MODES[i].name, SERVER_MODES[i].path_option);
 		if (tcp_like)
 		{
@@ -498,7 +498,7 @@ TEST(ConfigFaultCorruptModesAreParsed)
 			  cases[i].mode);
 	}
 
-	config = load_ok("(server (mode rtu-tcp))"
+	config = load_ok("(endpoint (mode rtu-tcp))"
 		     " (device (unit-id 1) (fault (kind corrupt) (mode checksum) (percent 10)) (holding 0))");
 	ASSERT_EQ(config.devices[0]->faults.by_kind[FAULT_CORRUPT].corrupt_mode,
 		  FAULT_CORRUPT_CHECKSUM);
@@ -512,7 +512,7 @@ TEST(ConfigCorruptChecksumModeRestrictions)
 	for (u32 i = 0; i < ARRAY_COUNT(SERVER_MODES); i++)
 	{
 		snprintf(text, sizeof(text),
-			 "(server (mode %s)%s) (device (unit-id 1) (fault (kind corrupt) (mode checksum)) (holding 0))",
+			 "(endpoint (mode %s)%s) (device (unit-id 1) (fault (kind corrupt) (mode checksum)) (holding 0))",
 			 SERVER_MODES[i].name, SERVER_MODES[i].path_option);
 		if (SERVER_MODES[i].mode == ELK_MODE_TCP)
 		{
@@ -532,12 +532,12 @@ TEST(ConfigRejectsChecksumOverlayInTcpEvenWhenInactive)
 	config_t	config = { 0 };
 
 	EXPECT_ERROR(
-		"(server (mode tcp)) (device (unit-id 1) (holding 0)"
+		"(endpoint (mode tcp)) (device (unit-id 1) (holding 0)"
 		" (machine m (initial idle)"
 		"  (state idle (fault (kind corrupt) (mode checksum)))))",
 		"checksum is not valid in tcp mode");
 
-	config = load_ok("(server (mode rtu-tcp)) (device (unit-id 1) (holding 0)"
+	config = load_ok("(endpoint (mode rtu-tcp)) (device (unit-id 1) (holding 0)"
 		     " (machine m (initial idle)"
 		     "  (state idle (fault (kind corrupt) (mode checksum)))))");
 	{
@@ -993,14 +993,14 @@ TEST(ConfigServerBind)
 		const char*	text;
 		const char*	bind;
 	} loads[] = {
-		{ "(server (mode tcp) (bind \"127.0.0.1\"))" DEV, "127.0.0.1" },
-		{ "(server (mode tcp))" DEV, "127.0.0.1" },
-		{ "(server (mode tcp) (bind \"0.0.0.0\"))" DEV, "0.0.0.0" },
-		{ "(server (mode tcp) (bind \"::1\"))" DEV, "::1" },
-		{ "(server (mode rtu-tcp) (bind \"::\"))" DEV, "::" },
+		{ "(endpoint (mode tcp) (bind \"127.0.0.1\"))" DEV, "127.0.0.1" },
+		{ "(endpoint (mode tcp))" DEV, "127.0.0.1" },
+		{ "(endpoint (mode tcp) (bind \"0.0.0.0\"))" DEV, "0.0.0.0" },
+		{ "(endpoint (mode tcp) (bind \"::1\"))" DEV, "::1" },
+		{ "(endpoint (mode rtu-tcp) (bind \"::\"))" DEV, "::" },
 		/* A host name is kept as written; it is resolved when the server is created or checked. */
-		{ "(server (mode tcp) (bind \"localhost\"))" DEV, "localhost" },
-		{ "(server (mode udp) (bind \"sim-1.lab_x\"))" DEV, "sim-1.lab_x" },
+		{ "(endpoint (mode tcp) (bind \"localhost\"))" DEV, "localhost" },
+		{ "(endpoint (mode udp) (bind \"sim-1.lab_x\"))" DEV, "sim-1.lab_x" },
 	};
 	char	text[320];
 	char	bind[ENDPOINT_BIND_MAX + 8];
@@ -1009,16 +1009,16 @@ TEST(ConfigServerBind)
 	{
 		config_t	config = load_ok(loads[i].text);
 
-		if (strcmp(config.servers[0].bind_address, loads[i].bind) != 0)
+		if (strcmp(config.endpoints[0].bind_address, loads[i].bind) != 0)
 			fprintf(stderr, "wrong bind for: %s\n", loads[i].text);
-		ASSERT_EQ(config.servers[0].bind_address, loads[i].bind);
+		ASSERT_EQ(config.endpoints[0].bind_address, loads[i].bind);
 	}
-	EXPECT_ERROR("(server (mode tcp) (bind \"bad host!\"))" DEV, "or a host name");
-	EXPECT_ERROR("(server (mode tcp) (bind \"\"))" DEV, "or a host name");
+	EXPECT_ERROR("(endpoint (mode tcp) (bind \"bad host!\"))" DEV, "or a host name");
+	EXPECT_ERROR("(endpoint (mode tcp) (bind \"\"))" DEV, "or a host name");
 
 	memset(bind, 'a', ENDPOINT_BIND_MAX);
 	bind[ENDPOINT_BIND_MAX] = '\0';
-	snprintf(text, sizeof(text), "(server (mode tcp) (bind \"%s\"))" DEV, bind);
+	snprintf(text, sizeof(text), "(endpoint (mode tcp) (bind \"%s\"))" DEV, bind);
 	EXPECT_ERROR(text, "too long");
 }
 
@@ -1031,63 +1031,63 @@ TEST(ConfigServerLineKeys)
 		u32		key;
 		u32		value;
 	} loads[] = {
-		{ "(server (mode tcp) (idle-timeout-ms 5000))" DEV, IDLE, 5000 },
-		{ "(server (mode rtu-tcp) (idle-timeout-ms 0))" DEV, IDLE, 0 },
-		{ "(server (mode rtu-pty) (frame-gap-ms 5))" DEV, GAP, 5 },
-		{ "(server (mode ascii-pty) (baud 9600))" DEV, BAUD, 9600 },
-		{ "(server (mode ascii-pty) (seed 3) (baud 115200))" DEV, BAUD, 115200 },
-		{ "(server (mode ascii-pty) (seed 3) (baud 115200))" DEV, SEED, 3 },
-		{ "(server (mode rtu-pty) (broadcast-execute on))" DEV, BROADCAST, true },
-		{ "(server (mode rtu-tcp) (broadcast-execute off))" DEV, BROADCAST, false },
-		{ "(server (mode rtu-device) (path \"/dev/ttyS0\") (broadcast-execute yes))" DEV, BROADCAST, true },
-		{ "(server (mode rtu-pty) (broadcast-execute #f))" DEV, BROADCAST, false },
-		{ "(server (mode ascii-pty) (data-bits 7))" DEV, DATA_BITS, 7 },
-		{ "(server (mode ascii-device) (path \"/dev/ttyS0\") (data-bits 8))" DEV, DATA_BITS, 8 },
-		{ "(server (mode rtu-pty) (parity none))" DEV, PARITY, PARITY_NONE },
-		{ "(server (mode rtu-pty) (parity even))" DEV, PARITY, PARITY_EVEN },
-		{ "(server (mode rtu-pty) (parity odd))" DEV, PARITY, PARITY_ODD },
-		{ "(server (mode rtu-pty) (parity mark))" DEV, PARITY, PARITY_MARK },
-		{ "(server (mode rtu-pty) (parity space))" DEV, PARITY, PARITY_SPACE },
-		{ "(server (mode rtu-pty) (stop-bits 1))" DEV, STOP_BITS, 1 },
-		{ "(server (mode rtu-device) (path \"/dev/ttyS0\") (stop-bits 2))" DEV, STOP_BITS, 2 },
+		{ "(endpoint (mode tcp) (idle-timeout-ms 5000))" DEV, IDLE, 5000 },
+		{ "(endpoint (mode rtu-tcp) (idle-timeout-ms 0))" DEV, IDLE, 0 },
+		{ "(endpoint (mode rtu-pty) (frame-gap-ms 5))" DEV, GAP, 5 },
+		{ "(endpoint (mode ascii-pty) (baud 9600))" DEV, BAUD, 9600 },
+		{ "(endpoint (mode ascii-pty) (seed 3) (baud 115200))" DEV, BAUD, 115200 },
+		{ "(endpoint (mode ascii-pty) (seed 3) (baud 115200))" DEV, SEED, 3 },
+		{ "(endpoint (mode rtu-pty) (broadcast-execute on))" DEV, BROADCAST, true },
+		{ "(endpoint (mode rtu-tcp) (broadcast-execute off))" DEV, BROADCAST, false },
+		{ "(endpoint (mode rtu-device) (path \"/dev/ttyS0\") (broadcast-execute yes))" DEV, BROADCAST, true },
+		{ "(endpoint (mode rtu-pty) (broadcast-execute #f))" DEV, BROADCAST, false },
+		{ "(endpoint (mode ascii-pty) (data-bits 7))" DEV, DATA_BITS, 7 },
+		{ "(endpoint (mode ascii-device) (path \"/dev/ttyS0\") (data-bits 8))" DEV, DATA_BITS, 8 },
+		{ "(endpoint (mode rtu-pty) (parity none))" DEV, PARITY, PARITY_NONE },
+		{ "(endpoint (mode rtu-pty) (parity even))" DEV, PARITY, PARITY_EVEN },
+		{ "(endpoint (mode rtu-pty) (parity odd))" DEV, PARITY, PARITY_ODD },
+		{ "(endpoint (mode rtu-pty) (parity mark))" DEV, PARITY, PARITY_MARK },
+		{ "(endpoint (mode rtu-pty) (parity space))" DEV, PARITY, PARITY_SPACE },
+		{ "(endpoint (mode rtu-pty) (stop-bits 1))" DEV, STOP_BITS, 1 },
+		{ "(endpoint (mode rtu-device) (path \"/dev/ttyS0\") (stop-bits 2))" DEV, STOP_BITS, 2 },
 	};
 	static const struct cfg_case rejects[] = {
-		{ "(server (mode tcp) (idle-timeout-ms -1))" DEV, "between 0 and 86400000" },
-		{ "(server (mode rtu-tcp) (idle-timeout-ms 86400001))" DEV, "between 0 and 86400000" },
-		{ "(server (mode tcp) (idle-timeout-ms nope))" DEV, "whole number" },
-		{ "(server (mode rtu-fd))" DEV, "mode" },
-		{ "(server (mode ascii-fd))" DEV, "mode" },
-		{ "(server (mode rtu-pty) (frame-gap-ms 0))" DEV, "between 1 and 60000" },
-		{ "(server (mode rtu-tcp) (frame-gap-ms 60001))" DEV, "between 1 and 60000" },
-		{ "(server (mode rtu-pty) (frame-gap-ms nope))" DEV, "whole number" },
-		{ "(server (mode rtu-pty) (baud 0))" DEV, "between 1 and 4000000" },
-		{ "(server (mode ascii-pty) (baud 4000001))" DEV, "between 1 and 4000000" },
-		{ "(server (mode rtu-pty) (baud nope))" DEV, "whole number" },
-		{ "(server (mode rtu-tcp) (baud 12345))" DEV, "standard termios rate" },
-		{ "(server (mode rtu-pty) (broadcast-execute maybe))" DEV, "expected on or off" },
-		{ "(server (mode rtu-tcp) (broadcast-execute 2))" DEV, "expected on or off" },
-		{ "(server (mode ascii-pty) (data-bits 0))" DEV, "between 7 and 8" },
-		{ "(server (mode ascii-pty) (data-bits 9))" DEV, "between 7 and 8" },
-		{ "(server (mode ascii-device) (path \"/dev/ttyS0\") (data-bits nope))" DEV, "whole number" },
-		{ "(server (mode rtu-pty) (data-bits 7))" DEV, "data-bits is not valid in rtu-pty mode" },
-		{ "(server (mode tcp) (data-bits 8))" DEV, "data-bits is not valid in tcp mode" },
-		{ "(server (mode rtu-tcp) (data-bits 7))" DEV, "data-bits is not valid in rtu-tcp mode" },
-		{ "(server (mode rtu-pty) (parity nope))" DEV, "expected one of: none, even, odd, mark, space" },
-		{ "(server (mode rtu-device) (path \"/dev/ttyS0\") (parity 1))" DEV,
+		{ "(endpoint (mode tcp) (idle-timeout-ms -1))" DEV, "between 0 and 86400000" },
+		{ "(endpoint (mode rtu-tcp) (idle-timeout-ms 86400001))" DEV, "between 0 and 86400000" },
+		{ "(endpoint (mode tcp) (idle-timeout-ms nope))" DEV, "whole number" },
+		{ "(endpoint (mode rtu-fd))" DEV, "mode" },
+		{ "(endpoint (mode ascii-fd))" DEV, "mode" },
+		{ "(endpoint (mode rtu-pty) (frame-gap-ms 0))" DEV, "between 1 and 60000" },
+		{ "(endpoint (mode rtu-tcp) (frame-gap-ms 60001))" DEV, "between 1 and 60000" },
+		{ "(endpoint (mode rtu-pty) (frame-gap-ms nope))" DEV, "whole number" },
+		{ "(endpoint (mode rtu-pty) (baud 0))" DEV, "between 1 and 4000000" },
+		{ "(endpoint (mode ascii-pty) (baud 4000001))" DEV, "between 1 and 4000000" },
+		{ "(endpoint (mode rtu-pty) (baud nope))" DEV, "whole number" },
+		{ "(endpoint (mode rtu-tcp) (baud 12345))" DEV, "standard termios rate" },
+		{ "(endpoint (mode rtu-pty) (broadcast-execute maybe))" DEV, "expected on or off" },
+		{ "(endpoint (mode rtu-tcp) (broadcast-execute 2))" DEV, "expected on or off" },
+		{ "(endpoint (mode ascii-pty) (data-bits 0))" DEV, "between 7 and 8" },
+		{ "(endpoint (mode ascii-pty) (data-bits 9))" DEV, "between 7 and 8" },
+		{ "(endpoint (mode ascii-device) (path \"/dev/ttyS0\") (data-bits nope))" DEV, "whole number" },
+		{ "(endpoint (mode rtu-pty) (data-bits 7))" DEV, "data-bits is not valid in rtu-pty mode" },
+		{ "(endpoint (mode tcp) (data-bits 8))" DEV, "data-bits is not valid in tcp mode" },
+		{ "(endpoint (mode rtu-tcp) (data-bits 7))" DEV, "data-bits is not valid in rtu-tcp mode" },
+		{ "(endpoint (mode rtu-pty) (parity nope))" DEV, "expected one of: none, even, odd, mark, space" },
+		{ "(endpoint (mode rtu-device) (path \"/dev/ttyS0\") (parity 1))" DEV,
 		  "expected one of: none, even, odd, mark, space" },
-		{ "(server (mode rtu-pty) (stop-bits 0))" DEV, "between 1 and 2" },
-		{ "(server (mode rtu-device) (path \"/dev/ttyS0\") (stop-bits 3))" DEV, "between 1 and 2" },
-		{ "(server (mode rtu-pty) (stop-bits nope))" DEV, "whole number" },
+		{ "(endpoint (mode rtu-pty) (stop-bits 0))" DEV, "between 1 and 2" },
+		{ "(endpoint (mode rtu-device) (path \"/dev/ttyS0\") (stop-bits 3))" DEV, "between 1 and 2" },
+		{ "(endpoint (mode rtu-pty) (stop-bits nope))" DEV, "whole number" },
 	};
 
 	for (u32 i = 0; i < ARRAY_COUNT(loads); i++)
 	{
 		config_t	config = load_ok(loads[i].text);
-		u32		got[] = { [IDLE] = config.servers[0].idle_timeout_ms, [GAP] = config.servers[0].frame_gap_ms,
-					  [BAUD] = config.servers[0].baud, [SEED] = (u32)config.servers[0].seed,
-					  [BROADCAST] = config.servers[0].broadcast_execute,
-					  [DATA_BITS] = config.servers[0].data_bits, [PARITY] = (u32)config.servers[0].parity,
-					  [STOP_BITS] = config.servers[0].stop_bits };
+		u32		got[] = { [IDLE] = config.endpoints[0].idle_timeout_ms, [GAP] = config.endpoints[0].frame_gap_ms,
+					  [BAUD] = config.endpoints[0].baud, [SEED] = (u32)config.endpoints[0].seed,
+					  [BROADCAST] = config.endpoints[0].broadcast_execute,
+					  [DATA_BITS] = config.endpoints[0].data_bits, [PARITY] = (u32)config.endpoints[0].parity,
+					  [STOP_BITS] = config.endpoints[0].stop_bits };
 
 		if (got[loads[i].key] != loads[i].value)
 			fprintf(stderr, "wrong value for: %s\n", loads[i].text);
@@ -1099,16 +1099,16 @@ TEST(ConfigServerLineKeys)
 TEST(ConfigServerModeAndPath)
 {
 	static const struct cfg_case cases[] = {
-		{ "(server (mode rtu))" DEV, MODE_LIST },
-		{ "(server (mode \"tcp\"))" DEV, MODE_LIST },
-		{ "(server (mode rtu-device))" DEV, "(path ...) is required" },
-		{ "(server (mode ascii-device))" DEV, "(path ...) is required" },
-		{ "(server (mode tcp) (path \"/dev/ttyS0\"))" DEV, "(path ...) is only valid" },
-		{ "(server (mode rtu-pty) (path \"/dev/ttyS0\"))" DEV, "(path ...) is only valid" },
-		{ "(server (mode rtu-tcp) (path \"/dev/ttyS0\"))" DEV, "(path ...) is only valid" },
-		{ "(server (mode ascii-pty) (path \"/dev/ttyS0\"))" DEV, "(path ...) is only valid" },
-		{ "(server (mode ascii-tcp) (path \"/dev/ttyS0\"))" DEV, "(path ...) is only valid" },
-		{ "(server (path \"/dev/ttyS0\"))" DEV, "(path ...) is only valid" },
+		{ "(endpoint (mode rtu))" DEV, MODE_LIST },
+		{ "(endpoint (mode \"tcp\"))" DEV, MODE_LIST },
+		{ "(endpoint (mode rtu-device))" DEV, "(path ...) is required" },
+		{ "(endpoint (mode ascii-device))" DEV, "(path ...) is required" },
+		{ "(endpoint (mode tcp) (path \"/dev/ttyS0\"))" DEV, "(path ...) is only valid" },
+		{ "(endpoint (mode rtu-pty) (path \"/dev/ttyS0\"))" DEV, "(path ...) is only valid" },
+		{ "(endpoint (mode rtu-tcp) (path \"/dev/ttyS0\"))" DEV, "(path ...) is only valid" },
+		{ "(endpoint (mode ascii-pty) (path \"/dev/ttyS0\"))" DEV, "(path ...) is only valid" },
+		{ "(endpoint (mode ascii-tcp) (path \"/dev/ttyS0\"))" DEV, "(path ...) is only valid" },
+		{ "(endpoint (path \"/dev/ttyS0\"))" DEV, "(path ...) is only valid" },
 	};
 	config_t	config;
 	char		path[ENDPOINT_PATH_MAX + 1];
@@ -1116,33 +1116,33 @@ TEST(ConfigServerModeAndPath)
 
 	for (u32 i = 0; i < ARRAY_COUNT(SERVER_MODES); i++)
 	{
-		snprintf(text, sizeof(text), "(server (mode %s)%s)" DEV,
+		snprintf(text, sizeof(text), "(endpoint (mode %s)%s)" DEV,
 			 SERVER_MODES[i].name, SERVER_MODES[i].path_option);
 		config = load_ok(text);
-		ASSERT_EQ(config.servers[0].mode, SERVER_MODES[i].mode);
+		ASSERT_EQ(config.endpoints[0].mode, SERVER_MODES[i].mode);
 		if (*SERVER_MODES[i].path_option)
-			ASSERT_EQ(config.servers[0].path, "/dev/ttyS0");
+			ASSERT_EQ(config.endpoints[0].path, "/dev/ttyS0");
 		else
-			ASSERT_EQ(config.servers[0].path[0], '\0');
+			ASSERT_EQ(config.endpoints[0].path[0], '\0');
 	}
 
-	config = load_ok("(server (mode rtu-device) (path \"/dev/ttyUSB0\"))" DEV);
-	ASSERT_EQ(config.servers[0].mode, ELK_MODE_RTU_DEVICE);
-	ASSERT_EQ(config.servers[0].path, "/dev/ttyUSB0");
-	config = load_ok("(server (mode ascii-device) (path \"/dev/ttyUSB1\"))" DEV);
-	ASSERT_EQ(config.servers[0].mode, ELK_MODE_ASCII_DEVICE);
-	ASSERT_EQ(config.servers[0].path, "/dev/ttyUSB1");
+	config = load_ok("(endpoint (mode rtu-device) (path \"/dev/ttyUSB0\"))" DEV);
+	ASSERT_EQ(config.endpoints[0].mode, ELK_MODE_RTU_DEVICE);
+	ASSERT_EQ(config.endpoints[0].path, "/dev/ttyUSB0");
+	config = load_ok("(endpoint (mode ascii-device) (path \"/dev/ttyUSB1\"))" DEV);
+	ASSERT_EQ(config.endpoints[0].mode, ELK_MODE_ASCII_DEVICE);
+	ASSERT_EQ(config.endpoints[0].path, "/dev/ttyUSB1");
 	run_cases(cases, ARRAY_COUNT(cases));
 
 	memset(path, 'x', ENDPOINT_PATH_MAX - 1);
 	path[ENDPOINT_PATH_MAX - 1] = '\0';
-	snprintf(text, sizeof(text), "(server (mode rtu-device) (path \"%s\"))" DEV, path);
+	snprintf(text, sizeof(text), "(endpoint (mode rtu-device) (path \"%s\"))" DEV, path);
 	config = load_ok(text);
-	ASSERT_EQ(strlen(config.servers[0].path), ENDPOINT_PATH_MAX - 1);
+	ASSERT_EQ(strlen(config.endpoints[0].path), ENDPOINT_PATH_MAX - 1);
 
 	memset(path, 'x', ENDPOINT_PATH_MAX);
 	path[ENDPOINT_PATH_MAX] = '\0';
-	snprintf(text, sizeof(text), "(server (mode rtu-device) (path \"%s\"))" DEV, path);
+	snprintf(text, sizeof(text), "(endpoint (mode rtu-device) (path \"%s\"))" DEV, path);
 	EXPECT_ERROR(text, "path is too long");
 	EXPECT_ERROR(text, "255 characters");
 }
@@ -1150,7 +1150,7 @@ TEST(ConfigServerModeAndPath)
 #if WITH_TLS
 TEST(ConfigTlsFullFormIsParsed)
 {
-	config_t	config = load_ok("(server (mode tcp)\n"
+	config_t	config = load_ok("(endpoint (mode tcp)\n"
 		     "  (tls (certificate \"/tmp/server.pem\")\n"
 		     "       (private-key \"/tmp/server.key\")\n"
 		     "       (ca-certificate \"/tmp/ca.pem\")\n"
@@ -1160,63 +1160,63 @@ TEST(ConfigTlsFullFormIsParsed)
 		     "       (tls1-2-ciphers \"ECDHE-RSA-AES128-GCM-SHA256\")\n"
 		     "       (tls1-3-ciphersuites \"TLS_AES_128_GCM_SHA256\")))\n"
 		     "(device (unit-id 1) (holding 0))");
-	ASSERT_EQ(config.servers[0].mode, ELK_MODE_TCP);
-	ASSERT_EQ(config.servers[0].port, CONFIG_DEFAULT_TLS_PORT);
-	ASSERT_EQ(config.servers[0].tls_enabled);
-	ASSERT_EQ(config.servers[0].tls_certificate, "/tmp/server.pem");
-	ASSERT_EQ(config.servers[0].tls_private_key, "/tmp/server.key");
-	ASSERT_EQ(config.servers[0].tls_ca_certificate, "/tmp/ca.pem");
-	ASSERT_EQ(config.servers[0].tls_require_client_certificate, false);
-	ASSERT_EQ(config.servers[0].tls_min_version, ELK_TLS_1_3);
-	ASSERT_EQ(config.servers[0].tls_handshake_timeout_ms, 250);
-	ASSERT_EQ(config.servers[0].tls1_2_ciphers, "ECDHE-RSA-AES128-GCM-SHA256");
-	ASSERT_EQ(config.servers[0].tls1_3_ciphersuites, "TLS_AES_128_GCM_SHA256");
+	ASSERT_EQ(config.endpoints[0].mode, ELK_MODE_TCP);
+	ASSERT_EQ(config.endpoints[0].port, CONFIG_DEFAULT_TLS_PORT);
+	ASSERT_EQ(config.endpoints[0].tls_enabled);
+	ASSERT_EQ(config.endpoints[0].tls_certificate, "/tmp/server.pem");
+	ASSERT_EQ(config.endpoints[0].tls_private_key, "/tmp/server.key");
+	ASSERT_EQ(config.endpoints[0].tls_ca_certificate, "/tmp/ca.pem");
+	ASSERT_EQ(config.endpoints[0].tls_require_client_certificate, false);
+	ASSERT_EQ(config.endpoints[0].tls_min_version, ELK_TLS_1_3);
+	ASSERT_EQ(config.endpoints[0].tls_handshake_timeout_ms, 250);
+	ASSERT_EQ(config.endpoints[0].tls1_2_ciphers, "ECDHE-RSA-AES128-GCM-SHA256");
+	ASSERT_EQ(config.endpoints[0].tls1_3_ciphersuites, "TLS_AES_128_GCM_SHA256");
 }
 
 TEST(ConfigTlsDefaultsAndExplicitPort)
 {
-	config_t	config = load_ok("(server (tls (certificate \"cert.pem\") (private-key \"key.pem\")\n"
+	config_t	config = load_ok("(endpoint (tls (certificate \"cert.pem\") (private-key \"key.pem\")\n"
 		     "             (ca-certificate \"ca.pem\")))\n"
 		     "(device (unit-id 1) (holding 0))");
-	ASSERT_EQ(config.servers[0].port, CONFIG_DEFAULT_TLS_PORT);
-	ASSERT_EQ(config.servers[0].tls_enabled);
-	ASSERT_EQ(config.servers[0].tls_require_client_certificate, true);
-	ASSERT_EQ(config.servers[0].tls_min_version, ELK_TLS_1_2);
-	ASSERT_EQ(config.servers[0].tls_handshake_timeout_ms,
+	ASSERT_EQ(config.endpoints[0].port, CONFIG_DEFAULT_TLS_PORT);
+	ASSERT_EQ(config.endpoints[0].tls_enabled);
+	ASSERT_EQ(config.endpoints[0].tls_require_client_certificate, true);
+	ASSERT_EQ(config.endpoints[0].tls_min_version, ELK_TLS_1_2);
+	ASSERT_EQ(config.endpoints[0].tls_handshake_timeout_ms,
 		  ENDPOINT_DEFAULT_TLS_HANDSHAKE_TIMEOUT_MS);
-	ASSERT_EQ(config.servers[0].tls1_2_ciphers[0], '\0');
-	ASSERT_EQ(config.servers[0].tls1_3_ciphersuites[0], '\0');
+	ASSERT_EQ(config.endpoints[0].tls1_2_ciphers[0], '\0');
+	ASSERT_EQ(config.endpoints[0].tls1_3_ciphersuites[0], '\0');
 
-	config = load_ok("(server (mode tcp) (port 1802)\n"
+	config = load_ok("(endpoint (mode tcp) (port 1802)\n"
 		     "        (tls (certificate \"cert.pem\") (private-key \"key.pem\")\n"
 		     "             (require-client-certificate off)))\n"
 		     "(device (unit-id 1) (holding 0))");
-	ASSERT_EQ(config.servers[0].port, 1802);
-	ASSERT_EQ(config.servers[0].tls_ca_certificate[0], '\0');
-	ASSERT_EQ(config.servers[0].tls_require_client_certificate, false);
+	ASSERT_EQ(config.endpoints[0].port, 1802);
+	ASSERT_EQ(config.endpoints[0].tls_ca_certificate[0], '\0');
+	ASSERT_EQ(config.endpoints[0].tls_require_client_certificate, false);
 }
 
 TEST(ConfigTlsOptions)
 {
-	config_t	config = load_ok("(server (tls (certificate \"cert.pem\") (private-key \"key.pem\") "
+	config_t	config = load_ok("(endpoint (tls (certificate \"cert.pem\") (private-key \"key.pem\") "
 	     "             (ca-certificate \"ca.pem\") "
 	     "             (handshake-timeout-ms 250)))" DEV);
-	ASSERT_EQ(config.servers[0].tls_handshake_timeout_ms, 250);
+	ASSERT_EQ(config.endpoints[0].tls_handshake_timeout_ms, 250);
 
-	config = load_ok("(server (tls (certificate \"cert.pem\") (private-key \"key.pem\") "
+	config = load_ok("(endpoint (tls (certificate \"cert.pem\") (private-key \"key.pem\") "
 	     "             (ca-certificate \"ca.pem\") "
 	     "             (handshake-timeout-ms 1)))" DEV);
-	ASSERT_EQ(config.servers[0].tls_handshake_timeout_ms, 1);
+	ASSERT_EQ(config.endpoints[0].tls_handshake_timeout_ms, 1);
 
-	config = load_ok("(server (tls (certificate \"cert.pem\") (private-key \"key.pem\") "
+	config = load_ok("(endpoint (tls (certificate \"cert.pem\") (private-key \"key.pem\") "
 	     "             (ca-certificate \"ca.pem\") "
 	     "             (handshake-timeout-ms 86400000)))" DEV);
-	ASSERT_EQ(config.servers[0].tls_handshake_timeout_ms, 86400000);
+	ASSERT_EQ(config.endpoints[0].tls_handshake_timeout_ms, 86400000);
 
-	config = load_ok("(server (tls (certificate \"cert.pem\") (private-key \"key.pem\") "
+	config = load_ok("(endpoint (tls (certificate \"cert.pem\") (private-key \"key.pem\") "
 		     "(require-client-certificate off) (min-version tls1.2))) "
 		     "(device (unit-id 1) (holding 0))");
-	ASSERT_EQ(config.servers[0].tls_min_version, ELK_TLS_1_2);
+	ASSERT_EQ(config.endpoints[0].tls_min_version, ELK_TLS_1_2);
 
 	char	path[ENDPOINT_TLS_PATH_MAX + 2];
 	char	text[ENDPOINT_TLS_PATH_MAX + 160];
@@ -1224,68 +1224,68 @@ TEST(ConfigTlsOptions)
 	memset(path, 'x', ENDPOINT_TLS_PATH_MAX);
 	path[ENDPOINT_TLS_PATH_MAX] = '\0';
 	snprintf(text, sizeof(text),
-		 "(server (tls (certificate \"%s\") (private-key \"key.pem\"))) "
+		 "(endpoint (tls (certificate \"%s\") (private-key \"key.pem\"))) "
 		 "(device (unit-id 1) (holding 0))", path);
 	EXPECT_ERROR(text, "certificate path is too long");
 
 	static const struct cfg_case cases[] = {
-		{ "(server (tls (certificate \"cert.pem\") (private-key \"key.pem\") "
+		{ "(endpoint (tls (certificate \"cert.pem\") (private-key \"key.pem\") "
 		    "         (ca-certificate \"ca.pem\") "
 		    "         (handshake-timeout-ms 0)))" DEV,
 		  "between 1 and 86400000" },
-		{ "(server (tls (certificate \"cert.pem\") (private-key \"key.pem\") "
+		{ "(endpoint (tls (certificate \"cert.pem\") (private-key \"key.pem\") "
 		    "         (ca-certificate \"ca.pem\") "
 		    "         (handshake-timeout-ms 86400001)))" DEV,
 		  "between 1 and 86400000" },
-		{ "(server (tls (certificate \"cert.pem\") (private-key \"key.pem\") "
+		{ "(endpoint (tls (certificate \"cert.pem\") (private-key \"key.pem\") "
 		    "         (ca-certificate \"ca.pem\") "
 		    "         (handshake-timeout-ms nope)))" DEV,
 		  "whole number" },
-		{ "(server (handshake-timeout-ms 250) "
+		{ "(endpoint (handshake-timeout-ms 250) "
 		    "        (tls (certificate \"cert.pem\") (private-key \"key.pem\") "
 		    "        (ca-certificate \"ca.pem\"))) "
 		    "(device (unit-id 1) (holding 0))",
 		  "unknown option 'handshake-timeout-ms'" },
-		{ "(server (tls (private-key \"key.pem\") (ca-certificate \"ca.pem\"))) "
+		{ "(endpoint (tls (private-key \"key.pem\") (ca-certificate \"ca.pem\"))) "
 		    "(device (unit-id 1) (holding 0))",
 		  "missing required option (certificate ...)" },
-		{ "(server (tls (certificate \"cert.pem\") (ca-certificate \"ca.pem\"))) "
+		{ "(endpoint (tls (certificate \"cert.pem\") (ca-certificate \"ca.pem\"))) "
 		    "(device (unit-id 1) (holding 0))",
 		  "missing required option (private-key ...)" },
-		{ "(server (tls (certificate \"\") (private-key \"key.pem\"))) "
+		{ "(endpoint (tls (certificate \"\") (private-key \"key.pem\"))) "
 		    "(device (unit-id 1) (holding 0))",
 		  "certificate path must not be empty" },
-		{ "(server (tls (certificate \"cert.pem\") (private-key \"key.pem\"))) "
+		{ "(endpoint (tls (certificate \"cert.pem\") (private-key \"key.pem\"))) "
 		    "(device (unit-id 1) (holding 0))",
 		  "ca-certificate is required" },
-		{ "(server (tls (certificate \"cert.pem\") (private-key \"key.pem\") "
+		{ "(endpoint (tls (certificate \"cert.pem\") (private-key \"key.pem\") "
 		    "(require-client-certificate on)))" DEV,
 		  "ca-certificate is required" },
-		{ "(server (tls (certificate \"cert.pem\") (private-key \"key.pem\") "
+		{ "(endpoint (tls (certificate \"cert.pem\") (private-key \"key.pem\") "
 		    "(min-version tls1.1)))" DEV,
 		  "expected one of: tls1.2, tls1.3" },
-		{ "(server (tls (certificate \"cert.pem\") (private-key \"key.pem\") "
+		{ "(endpoint (tls (certificate \"cert.pem\") (private-key \"key.pem\") "
 		    "(min-version \"tls1.3\")))" DEV,
 		  "expected one of: tls1.2, tls1.3" },
-		{ "(server (tls (certificate \"cert.pem\") (private-key \"key.pem\") "
+		{ "(endpoint (tls (certificate \"cert.pem\") (private-key \"key.pem\") "
 		    "(require-client-certificate maybe)))" DEV,
 		  "expected on or off" },
-		{ "(server (tls (certificate \"cert.pem\") (private-key \"key.pem\") "
+		{ "(endpoint (tls (certificate \"cert.pem\") (private-key \"key.pem\") "
 		    "(tls1-2-ciphers \"\")))" DEV,
 		  "tls1-2-ciphers must not be empty" },
-		{ "(server (tls (certificate \"cert.pem\") (private-key \"key.pem\") "
+		{ "(endpoint (tls (certificate \"cert.pem\") (private-key \"key.pem\") "
 		    "(tls1-3-ciphersuites \"\")))" DEV,
 		  "tls1-3-ciphersuites must not be empty" },
-		{ "(server (tls (certificate \"cert.pem\") (private-key \"key.pem\") "
+		{ "(endpoint (tls (certificate \"cert.pem\") (private-key \"key.pem\") "
 		    "(tls1-2-ciphers 7)))" DEV,
 		  "expected text in double quotes" },
-		{ "(server (tls (certificate \"cert.pem\") (private-key \"key.pem\") "
+		{ "(endpoint (tls (certificate \"cert.pem\") (private-key \"key.pem\") "
 		    "(tls1-3-ciphersuites 7)))" DEV,
 		  "expected text in double quotes" },
-		{ "(server (tls (certificate \"cert.pem\") (private-key \"key.pem\") "
+		{ "(endpoint (tls (certificate \"cert.pem\") (private-key \"key.pem\") "
 		    "(unknown 1)))" DEV,
 		  "unknown option 'unknown'" },
-		{ "(server (tls (certificate \"cert.pem\") (certificate \"other.pem\") "
+		{ "(endpoint (tls (certificate \"cert.pem\") (certificate \"other.pem\") "
 		    "(private-key \"key.pem\")))" DEV,
 		  "option 'certificate' is given more than once" },
 	};
@@ -1299,7 +1299,7 @@ TEST(ConfigTlsIsRejectedOutsideTcpMode)
 
 	for (u32 i = 1; i < ARRAY_COUNT(SERVER_MODES); i++)
 	{
-		snprintf(text, sizeof(text), "(server (mode %s)%s (tls))" DEV,
+		snprintf(text, sizeof(text), "(endpoint (mode %s)%s (tls))" DEV,
 			 SERVER_MODES[i].name, SERVER_MODES[i].path_option);
 		EXPECT_ERROR(text, "not valid in");
 	}
@@ -1308,11 +1308,11 @@ TEST(ConfigTlsIsRejectedOutsideTcpMode)
 TEST(ConfigTlsRejectedWithoutTlsSupport)
 {
 	static const struct cfg_case cases[] = {
-		{ "(server (mode tcp) (tls (certificate \"cert.pem\") "
+		{ "(endpoint (mode tcp) (tls (certificate \"cert.pem\") "
 		    "(private-key \"key.pem\") (ca-certificate \"ca.pem\"))) "
 		    "(device (unit-id 1) (holding 0))",
 		  "built without TLS support" },
-		{ "(server (mode rtu-pty) (tls))" DEV, "built without TLS support" },
+		{ "(endpoint (mode rtu-pty) (tls))" DEV, "built without TLS support" },
 	};
 	run_cases(cases, ARRAY_COUNT(cases));
 }
@@ -1330,7 +1330,7 @@ TEST(ConfigSerialModesRejectReservedUnitIds)
 	{
 		for (u32 j = 0; j < ARRAY_COUNT(ids); j++)
 		{
-			snprintf(text, sizeof(text), "(server (mode %s)%s) (device (unit-id %u) (holding 0))",
+			snprintf(text, sizeof(text), "(endpoint (mode %s)%s) (device (unit-id %u) (holding 0))",
 				 SERVER_MODES[i].name, SERVER_MODES[i].path_option, ids[j]);
 			ASSERT_FAILURE(ts_load_config_text(text, &config, err, sizeof(err)));
 			snprintf(fragment, sizeof(fragment), "unit-id %u is not valid for RTU/ASCII", ids[j]);
@@ -1349,7 +1349,7 @@ TEST(ConfigSerialModesAcceptUnitIdBoundaries)
 	{
 		for (u32 j = 0; j < ARRAY_COUNT(ids); j++)
 		{
-			snprintf(text, sizeof(text), "(server (mode %s)%s) (device (unit-id %u) (holding 0))",
+			snprintf(text, sizeof(text), "(endpoint (mode %s)%s) (device (unit-id %u) (holding 0))",
 				 SERVER_MODES[i].name, SERVER_MODES[i].path_option, ids[j]);
 			config = load_ok(text);
 			ASSERT_EQ(config.devices[0]->unit_id, ids[j]);
@@ -1365,9 +1365,9 @@ TEST(ConfigTcpModeAcceptsFullUnitIdRange)
 
 	for (u32 i = 0; i < ARRAY_COUNT(ids); i++)
 	{
-		snprintf(text, sizeof(text), "(server (mode tcp)) (device (unit-id %u) (holding 0))", ids[i]);
+		snprintf(text, sizeof(text), "(endpoint (mode tcp)) (device (unit-id %u) (holding 0))", ids[i]);
 		config = load_ok(text);
-		ASSERT_EQ(config.servers[0].mode, ELK_MODE_TCP);
+		ASSERT_EQ(config.endpoints[0].mode, ELK_MODE_TCP);
 		ASSERT_EQ(config.devices[0]->unit_id, ids[i]);
 	}
 }
@@ -1377,58 +1377,58 @@ TEST(ConfigServerOptionsRejectedPerMode)
 	/* Presence alone is invalid here: even the default value is rejected. */
 
 	static const struct cfg_case cases[] = {
-		{ "(server (mode rtu-tcp) (strict-t15 on))" DEV, "strict-t15 is not valid in rtu-tcp mode" },
-		{ "(server (mode rtu-tcp) (strict-t15 off))" DEV, "strict-t15 is not valid in rtu-tcp mode" },
-		{ "(server (mode rtu-tcp) (char-timing on))" DEV, "char-timing is not valid in rtu-tcp mode" },
-		{ "(server (mode ascii-pty) (char-timing on))" DEV, "char-timing is not valid in ascii-pty mode" },
-		{ "(server (mode tcp) (char-timing off))" DEV, "char-timing is not valid in tcp mode" },
-		{ "(server (mode rtu-pty) (char-timing on))" DEV, "char-timing needs (baud N) in rtu-pty mode" },
-		{ "(server (mode rtu-tcp) (parity none))" DEV, "parity is not valid in rtu-tcp mode" },
-		{ "(server (mode rtu-tcp) (parity even))" DEV, "parity is not valid in rtu-tcp mode" },
-		{ "(server (mode rtu-tcp) (stop-bits 1))" DEV, "stop-bits is not valid in rtu-tcp mode" },
-		{ "(server (mode rtu-tcp) (stop-bits 2))" DEV, "stop-bits is not valid in rtu-tcp mode" },
-		{ "(server (mode tcp) (broadcast-execute on))" DEV, "broadcast-execute is not valid in tcp mode" },
-		{ "(server (broadcast-execute off))" DEV, "broadcast-execute is not valid in tcp mode" },
-		{ "(server (mode tcp) (baud 9600))" DEV, "baud is not valid in tcp mode" },
-		{ "(server (mode tcp) (frame-gap-ms 20))" DEV, "frame-gap-ms is not valid in tcp mode" },
-		{ "(server (mode tcp) (strict-t15 off))" DEV, "strict-t15 is not valid in tcp mode" },
-		{ "(server (mode tcp) (parity none))" DEV, "parity is not valid in tcp mode" },
-		{ "(server (mode tcp) (stop-bits 1))" DEV, "stop-bits is not valid in tcp mode" },
-		{ "(server (mode tcp) (data-bits 7))" DEV, "data-bits is not valid in tcp mode" },
-		{ "(server (mode ascii-pty) (broadcast-execute on))" DEV,
+		{ "(endpoint (mode rtu-tcp) (strict-t15 on))" DEV, "strict-t15 is not valid in rtu-tcp mode" },
+		{ "(endpoint (mode rtu-tcp) (strict-t15 off))" DEV, "strict-t15 is not valid in rtu-tcp mode" },
+		{ "(endpoint (mode rtu-tcp) (char-timing on))" DEV, "char-timing is not valid in rtu-tcp mode" },
+		{ "(endpoint (mode ascii-pty) (char-timing on))" DEV, "char-timing is not valid in ascii-pty mode" },
+		{ "(endpoint (mode tcp) (char-timing off))" DEV, "char-timing is not valid in tcp mode" },
+		{ "(endpoint (mode rtu-pty) (char-timing on))" DEV, "char-timing needs (baud N) in rtu-pty mode" },
+		{ "(endpoint (mode rtu-tcp) (parity none))" DEV, "parity is not valid in rtu-tcp mode" },
+		{ "(endpoint (mode rtu-tcp) (parity even))" DEV, "parity is not valid in rtu-tcp mode" },
+		{ "(endpoint (mode rtu-tcp) (stop-bits 1))" DEV, "stop-bits is not valid in rtu-tcp mode" },
+		{ "(endpoint (mode rtu-tcp) (stop-bits 2))" DEV, "stop-bits is not valid in rtu-tcp mode" },
+		{ "(endpoint (mode tcp) (broadcast-execute on))" DEV, "broadcast-execute is not valid in tcp mode" },
+		{ "(endpoint (broadcast-execute off))" DEV, "broadcast-execute is not valid in tcp mode" },
+		{ "(endpoint (mode tcp) (baud 9600))" DEV, "baud is not valid in tcp mode" },
+		{ "(endpoint (mode tcp) (frame-gap-ms 20))" DEV, "frame-gap-ms is not valid in tcp mode" },
+		{ "(endpoint (mode tcp) (strict-t15 off))" DEV, "strict-t15 is not valid in tcp mode" },
+		{ "(endpoint (mode tcp) (parity none))" DEV, "parity is not valid in tcp mode" },
+		{ "(endpoint (mode tcp) (stop-bits 1))" DEV, "stop-bits is not valid in tcp mode" },
+		{ "(endpoint (mode tcp) (data-bits 7))" DEV, "data-bits is not valid in tcp mode" },
+		{ "(endpoint (mode ascii-pty) (broadcast-execute on))" DEV,
 		  "broadcast-execute is not valid in ascii-pty mode (ASCII never executes unit-0 broadcasts)" },
-		{ "(server (mode ascii-device) (path \"/dev/ttyS0\") (broadcast-execute off))"
+		{ "(endpoint (mode ascii-device) (path \"/dev/ttyS0\") (broadcast-execute off))"
 		    " (device (unit-id 1) (holding 0))",
 		  "broadcast-execute is not valid in ascii-device mode (ASCII never executes unit-0 broadcasts)" },
-		{ "(server (mode ascii-pty) (frame-gap-ms 20))" DEV, "frame-gap-ms is not valid in ascii-pty mode" },
-		{ "(server (mode ascii-pty) (strict-t15 on))" DEV, "strict-t15 is not valid in ascii-pty mode" },
-		{ "(server (mode ascii-tcp) (path \"/dev/ttyS0\"))" DEV, "(path ...) is only valid" },
-		{ "(server (mode ascii-tcp) (baud 9600))" DEV, "baud is not valid in ascii-tcp mode" },
-		{ "(server (mode ascii-tcp) (frame-gap-ms 20))" DEV, "frame-gap-ms is not valid in ascii-tcp mode" },
-		{ "(server (mode ascii-tcp) (strict-t15 on))" DEV, "strict-t15 is not valid in ascii-tcp mode" },
-		{ "(server (mode ascii-tcp) (broadcast-execute on))" DEV,
+		{ "(endpoint (mode ascii-pty) (frame-gap-ms 20))" DEV, "frame-gap-ms is not valid in ascii-pty mode" },
+		{ "(endpoint (mode ascii-pty) (strict-t15 on))" DEV, "strict-t15 is not valid in ascii-pty mode" },
+		{ "(endpoint (mode ascii-tcp) (path \"/dev/ttyS0\"))" DEV, "(path ...) is only valid" },
+		{ "(endpoint (mode ascii-tcp) (baud 9600))" DEV, "baud is not valid in ascii-tcp mode" },
+		{ "(endpoint (mode ascii-tcp) (frame-gap-ms 20))" DEV, "frame-gap-ms is not valid in ascii-tcp mode" },
+		{ "(endpoint (mode ascii-tcp) (strict-t15 on))" DEV, "strict-t15 is not valid in ascii-tcp mode" },
+		{ "(endpoint (mode ascii-tcp) (broadcast-execute on))" DEV,
 		  "broadcast-execute is not valid in ascii-tcp mode" },
-		{ "(server (mode ascii-tcp) (broadcast-execute off))" DEV,
+		{ "(endpoint (mode ascii-tcp) (broadcast-execute off))" DEV,
 		  "broadcast-execute is not valid in ascii-tcp mode (ASCII never executes unit-0 broadcasts)" },
-		{ "(server (mode ascii-tcp) (data-bits 7))" DEV, "data-bits is not valid in ascii-tcp mode" },
-		{ "(server (mode ascii-tcp) (parity even))" DEV, "parity is not valid in ascii-tcp mode" },
-		{ "(server (mode ascii-tcp) (stop-bits 1))" DEV, "stop-bits is not valid in ascii-tcp mode" },
+		{ "(endpoint (mode ascii-tcp) (data-bits 7))" DEV, "data-bits is not valid in ascii-tcp mode" },
+		{ "(endpoint (mode ascii-tcp) (parity even))" DEV, "parity is not valid in ascii-tcp mode" },
+		{ "(endpoint (mode ascii-tcp) (stop-bits 1))" DEV, "stop-bits is not valid in ascii-tcp mode" },
 	};
 	run_cases(cases, ARRAY_COUNT(cases));
 }
 
 TEST(ConfigRtuTcpAcceptsListenAndTimingOptions)
 {
-	config_t	config = load_ok("(server (mode rtu-tcp) (port 1503) (bind \"127.0.0.1\") (seed 4)"
+	config_t	config = load_ok("(endpoint (mode rtu-tcp) (port 1503) (bind \"127.0.0.1\") (seed 4)"
 		     " (idle-timeout-ms 500) (baud 9600) (frame-gap-ms 20) (broadcast-execute on))"
 		     " (device (unit-id 1) (holding 0))");
-	ASSERT_EQ(config.servers[0].port, 1503);
-	ASSERT_EQ(config.servers[0].bind_address, "127.0.0.1");
-	ASSERT_EQ(config.servers[0].seed, 4);
-	ASSERT_EQ(config.servers[0].idle_timeout_ms, 500);
-	ASSERT_EQ(config.servers[0].baud, 9600);
-	ASSERT_EQ(config.servers[0].frame_gap_ms, 20);
-	ASSERT_EQ(config.servers[0].broadcast_execute, true);
+	ASSERT_EQ(config.endpoints[0].port, 1503);
+	ASSERT_EQ(config.endpoints[0].bind_address, "127.0.0.1");
+	ASSERT_EQ(config.endpoints[0].seed, 4);
+	ASSERT_EQ(config.endpoints[0].idle_timeout_ms, 500);
+	ASSERT_EQ(config.endpoints[0].baud, 9600);
+	ASSERT_EQ(config.endpoints[0].frame_gap_ms, 20);
+	ASSERT_EQ(config.endpoints[0].broadcast_execute, true);
 }
 
 TEST(ConfigSerialModesRejectTcpListenOptions)
@@ -1446,7 +1446,7 @@ TEST(ConfigSerialModesRejectTcpListenOptions)
 			continue;
 		for (u32 j = 0; j < ARRAY_COUNT(options); j++)
 		{
-			snprintf(text, sizeof(text), "(server (mode %s)%s %s)" DEV,
+			snprintf(text, sizeof(text), "(endpoint (mode %s)%s %s)" DEV,
 				 SERVER_MODES[i].name, SERVER_MODES[i].path_option, options[j]);
 			snprintf(fragment, sizeof(fragment), "is not valid in %s mode", SERVER_MODES[i].name);
 			EXPECT_ERROR(text, fragment);
@@ -1456,104 +1456,104 @@ TEST(ConfigSerialModesRejectTcpListenOptions)
 
 TEST(ConfigAsciiModeAcceptsLineSettings)
 {
-	config_t	config = load_ok("(server (mode ascii-pty) (seed 3) (baud 115200)"
+	config_t	config = load_ok("(endpoint (mode ascii-pty) (seed 3) (baud 115200)"
 		     " (data-bits 7) (parity even) (stop-bits 1))" DEV);
-	ASSERT_EQ(config.servers[0].baud, 115200);
-	ASSERT_EQ(config.servers[0].seed, 3);
-	ASSERT_EQ(config.servers[0].data_bits, 7);
-	ASSERT_EQ(config.servers[0].parity, PARITY_EVEN);
-	ASSERT_EQ(config.servers[0].stop_bits, 1);
+	ASSERT_EQ(config.endpoints[0].baud, 115200);
+	ASSERT_EQ(config.endpoints[0].seed, 3);
+	ASSERT_EQ(config.endpoints[0].data_bits, 7);
+	ASSERT_EQ(config.endpoints[0].parity, PARITY_EVEN);
+	ASSERT_EQ(config.endpoints[0].stop_bits, 1);
 
-	config = load_ok("(server (mode ascii-device) (path \"/dev/ttyS0\") (data-bits 8)"
+	config = load_ok("(endpoint (mode ascii-device) (path \"/dev/ttyS0\") (data-bits 8)"
 		     " (parity odd) (stop-bits 2))" DEV);
-	ASSERT_EQ(config.servers[0].data_bits, 8);
-	ASSERT_EQ(config.servers[0].parity, PARITY_ODD);
-	ASSERT_EQ(config.servers[0].stop_bits, 2);
+	ASSERT_EQ(config.endpoints[0].data_bits, 8);
+	ASSERT_EQ(config.endpoints[0].parity, PARITY_ODD);
+	ASSERT_EQ(config.endpoints[0].stop_bits, 2);
 }
 
 TEST(ConfigAsciiTcpAcceptsListenOptions)
 {
-	config_t	config = load_ok("(server (mode ascii-tcp))" DEV);
-	ASSERT_EQ(config.servers[0].mode, ELK_MODE_ASCII_TCP);
-	ASSERT_EQ(config.servers[0].port, ENDPOINT_DEFAULT_PORT);
-	ASSERT_EQ(config.servers[0].bind_address, "127.0.0.1");
+	config_t	config = load_ok("(endpoint (mode ascii-tcp))" DEV);
+	ASSERT_EQ(config.endpoints[0].mode, ELK_MODE_ASCII_TCP);
+	ASSERT_EQ(config.endpoints[0].port, ENDPOINT_DEFAULT_PORT);
+	ASSERT_EQ(config.endpoints[0].bind_address, "127.0.0.1");
 
-	config = load_ok("(server (mode ascii-tcp) (port 1503) (bind \"::1\") (seed 4) (idle-timeout-ms 500))"
+	config = load_ok("(endpoint (mode ascii-tcp) (port 1503) (bind \"::1\") (seed 4) (idle-timeout-ms 500))"
 		     " (device (unit-id 1) (holding 0))");
-	ASSERT_EQ(config.servers[0].port, 1503);
-	ASSERT_EQ(config.servers[0].bind_address, "::1");
-	ASSERT_EQ(config.servers[0].seed, 4);
-	ASSERT_EQ(config.servers[0].idle_timeout_ms, 500);
+	ASSERT_EQ(config.endpoints[0].port, 1503);
+	ASSERT_EQ(config.endpoints[0].bind_address, "::1");
+	ASSERT_EQ(config.endpoints[0].seed, 4);
+	ASSERT_EQ(config.endpoints[0].idle_timeout_ms, 500);
 }
 
 TEST(ConfigSerialModesAcceptSerialOptions)
 {
-	config_t	config = load_ok("(server (mode rtu-pty) (strict-t15 on) (parity even) (stop-bits 2) (baud 9600))"
+	config_t	config = load_ok("(endpoint (mode rtu-pty) (strict-t15 on) (parity even) (stop-bits 2) (baud 9600))"
 		     " (device (unit-id 1) (holding 0))");
-	ASSERT_EQ(config.servers[0].strict_t15, true);
-	ASSERT_EQ(config.servers[0].parity, PARITY_EVEN);
-	ASSERT_EQ(config.servers[0].stop_bits, 2);
-	ASSERT_EQ(config.servers[0].baud, 9600);
-	ASSERT_EQ(config.servers[0].char_timing, false);
+	ASSERT_EQ(config.endpoints[0].strict_t15, true);
+	ASSERT_EQ(config.endpoints[0].parity, PARITY_EVEN);
+	ASSERT_EQ(config.endpoints[0].stop_bits, 2);
+	ASSERT_EQ(config.endpoints[0].baud, 9600);
+	ASSERT_EQ(config.endpoints[0].char_timing, false);
 }
 
 TEST(ConfigRs485AcceptedInDeviceModes)
 {
-	config_t	config = load_ok("(server (mode rtu-device) (path \"/dev/ttyS0\") (rs485 kernel) (rts-active low)"
+	config_t	config = load_ok("(endpoint (mode rtu-device) (path \"/dev/ttyS0\") (rs485 kernel) (rts-active low)"
 		     " (rts-delay-before-us 1500) (rts-delay-after-us 100000))" DEV);
 
-	ASSERT_EQ(config.servers[0].rs485.mode, RS485_KERNEL);
-	ASSERT_EQ(config.servers[0].rs485.rts_active_low, true);
-	ASSERT_EQ(config.servers[0].rs485.delay_before_us, 1500);
-	ASSERT_EQ(config.servers[0].rs485.delay_after_us, 100000);
+	ASSERT_EQ(config.endpoints[0].rs485.mode, RS485_KERNEL);
+	ASSERT_EQ(config.endpoints[0].rs485.rts_active_low, true);
+	ASSERT_EQ(config.endpoints[0].rs485.delay_before_us, 1500);
+	ASSERT_EQ(config.endpoints[0].rs485.delay_after_us, 100000);
 
-	config = load_ok("(server (mode ascii-device) (path \"/dev/ttyS0\") (rs485 kernel) (rts-active high))" DEV);
-	ASSERT_EQ(config.servers[0].rs485.mode, RS485_KERNEL);
-	ASSERT_EQ(config.servers[0].rs485.rts_active_low, false);
-	ASSERT_EQ(config.servers[0].rs485.delay_before_us, 0);
+	config = load_ok("(endpoint (mode ascii-device) (path \"/dev/ttyS0\") (rs485 kernel) (rts-active high))" DEV);
+	ASSERT_EQ(config.endpoints[0].rs485.mode, RS485_KERNEL);
+	ASSERT_EQ(config.endpoints[0].rs485.rts_active_low, false);
+	ASSERT_EQ(config.endpoints[0].rs485.delay_before_us, 0);
 
-	config = load_ok("(server (mode rtu-device) (path \"/dev/ttyS0\") (rs485 rts) (rts-delay-before-us 500))" DEV);
-	ASSERT_EQ(config.servers[0].rs485.mode, RS485_RTS);
-	ASSERT_EQ(config.servers[0].rs485.delay_before_us, 500);
-	ASSERT_EQ(config.servers[0].rs485.set_rts == NULL);
+	config = load_ok("(endpoint (mode rtu-device) (path \"/dev/ttyS0\") (rs485 rts) (rts-delay-before-us 500))" DEV);
+	ASSERT_EQ(config.endpoints[0].rs485.mode, RS485_RTS);
+	ASSERT_EQ(config.endpoints[0].rs485.delay_before_us, 500);
+	ASSERT_EQ(config.endpoints[0].rs485.set_rts == NULL);
 
-	config = load_ok("(server (mode ascii-device) (path \"/dev/ttyS0\") (rs485 rts))" DEV);
-	ASSERT_EQ(config.servers[0].rs485.mode, RS485_RTS);
+	config = load_ok("(endpoint (mode ascii-device) (path \"/dev/ttyS0\") (rs485 rts))" DEV);
+	ASSERT_EQ(config.endpoints[0].rs485.mode, RS485_RTS);
 
-	config = load_ok("(server (mode rtu-device) (path \"/dev/ttyS0\") (rs485 off))" DEV);
-	ASSERT_EQ(config.servers[0].rs485.mode, RS485_OFF);
-	config = load_ok("(server (mode rtu-device) (path \"/dev/ttyS0\"))" DEV);
-	ASSERT_EQ(config.servers[0].rs485.mode, RS485_OFF);
-	ASSERT_EQ(config.servers[0].rs485.rts_active_low, false);
+	config = load_ok("(endpoint (mode rtu-device) (path \"/dev/ttyS0\") (rs485 off))" DEV);
+	ASSERT_EQ(config.endpoints[0].rs485.mode, RS485_OFF);
+	config = load_ok("(endpoint (mode rtu-device) (path \"/dev/ttyS0\"))" DEV);
+	ASSERT_EQ(config.endpoints[0].rs485.mode, RS485_OFF);
+	ASSERT_EQ(config.endpoints[0].rs485.rts_active_low, false);
 }
 
 TEST(ConfigRs485Errors)
 {
 	static const struct cfg_case cases[] = {
-		{ "(server (mode rtu-pty) (rs485 kernel))" DEV, "rs485 is not valid in rtu-pty mode" },
-		{ "(server (mode ascii-pty) (rs485 off))" DEV, "rs485 is not valid in ascii-pty mode" },
-		{ "(server (mode tcp) (rs485 kernel))" DEV, "rs485 is not valid in tcp mode" },
-		{ "(server (mode rtu-tcp) (rts-active low))" DEV, "rts-active is not valid in rtu-tcp mode" },
-		{ "(server (mode rtu-pty) (rts-delay-before-us 1))" DEV, "rts-delay-before-us is not valid in rtu-pty mode" },
-		{ "(server (mode ascii-udp) (rts-delay-after-us 1))" DEV, "rts-delay-after-us is not valid in ascii-udp mode" },
-		{ "(server (mode rtu-device) (path \"/dev/ttyS0\") (rs485 manual))" DEV, "expected one of: off, kernel, rts" },
-		{ "(server (mode rtu-device) (path \"/dev/ttyS0\") (rts-active up))" DEV, "expected one of: high, low" },
-		{ "(server (mode rtu-device) (path \"/dev/ttyS0\") (rts-delay-before-us 100001))" DEV, "rts-delay-before-us" },
-		{ "(server (mode ascii-device) (path \"/dev/ttyS0\") (rts-delay-after-us -1))" DEV, "rts-delay-after-us" },
+		{ "(endpoint (mode rtu-pty) (rs485 kernel))" DEV, "rs485 is not valid in rtu-pty mode" },
+		{ "(endpoint (mode ascii-pty) (rs485 off))" DEV, "rs485 is not valid in ascii-pty mode" },
+		{ "(endpoint (mode tcp) (rs485 kernel))" DEV, "rs485 is not valid in tcp mode" },
+		{ "(endpoint (mode rtu-tcp) (rts-active low))" DEV, "rts-active is not valid in rtu-tcp mode" },
+		{ "(endpoint (mode rtu-pty) (rts-delay-before-us 1))" DEV, "rts-delay-before-us is not valid in rtu-pty mode" },
+		{ "(endpoint (mode ascii-udp) (rts-delay-after-us 1))" DEV, "rts-delay-after-us is not valid in ascii-udp mode" },
+		{ "(endpoint (mode rtu-device) (path \"/dev/ttyS0\") (rs485 manual))" DEV, "expected one of: off, kernel, rts" },
+		{ "(endpoint (mode rtu-device) (path \"/dev/ttyS0\") (rts-active up))" DEV, "expected one of: high, low" },
+		{ "(endpoint (mode rtu-device) (path \"/dev/ttyS0\") (rts-delay-before-us 100001))" DEV, "rts-delay-before-us" },
+		{ "(endpoint (mode ascii-device) (path \"/dev/ttyS0\") (rts-delay-after-us -1))" DEV, "rts-delay-after-us" },
 	};
 	run_cases(cases, ARRAY_COUNT(cases));
 }
 
 TEST(ConfigCharTiming)
 {
-	config_t	config = load_ok("(server (mode rtu-pty) (baud 9600) (char-timing on))"
+	config_t	config = load_ok("(endpoint (mode rtu-pty) (baud 9600) (char-timing on))"
 		     " (device (unit-id 1) (holding 0))");
 
-	ASSERT_EQ(config.servers[0].char_timing, true);
+	ASSERT_EQ(config.endpoints[0].char_timing, true);
 	/* A device takes its baud from the tty when the config has none. */
-	config = load_ok("(server (mode rtu-device) (path \"/dev/ttyS0\") (char-timing on))"
+	config = load_ok("(endpoint (mode rtu-device) (path \"/dev/ttyS0\") (char-timing on))"
 		     " (device (unit-id 1) (holding 0))");
-	ASSERT_EQ(config.servers[0].char_timing, true);
+	ASSERT_EQ(config.endpoints[0].char_timing, true);
 }
 
 TEST(ConfigNonFiniteStatic)
@@ -1599,13 +1599,13 @@ load_random_deadline(u32 seed, bool server_first, config_t* config, char* err, u
 	char	server[64];
 	u64	offset = 0;
 
-	snprintf(server, sizeof(server), "(server (mode tcp) (seed %u))", seed);
+	snprintf(server, sizeof(server), "(endpoint (mode tcp) (seed %u))", seed);
 	if (server_first)
 		snprintf(text, sizeof(text), "%s %s", server, RANDOM_MACHINE_DEVICE);
 	else
 		snprintf(text, sizeof(text), "%s %s", RANDOM_MACHINE_DEVICE, server);
 	ASSERT_SUCCESS(ts_load_config_text(text, config, err, err_size));
-	ASSERT_EQ(config->servers[0].seed, seed);
+	ASSERT_EQ(config->endpoints[0].seed, seed);
 	ASSERT_SUCCESS(config->device_count == 1 &&
 		       config->devices[0]->machines != NULL &&
 		       config->devices[0]->machines->count == 1);
@@ -1621,7 +1621,7 @@ TEST(ConfigMachineLoadsCompiledDefinitionAndRuns)
 	const machine_def_t* def = NULL;
 	u16		out[1] = { 0 };
 
-	config = load_ok("(server (seed 123))"
+	config = load_ok("(endpoint (seed 123))"
 		     " (device (unit-id 1) (holding 0)"
 		     "  (machine m (initial idle)"
 		     "    (var n 5) (var flag #t)"
@@ -1649,7 +1649,7 @@ TEST(ConfigMachineLoadsCompiledDefinitionAndRuns)
 
 TEST(ConfigMachineStorageIsLazyPerDevice)
 {
-	config_t	config = load_ok("(server (seed 1))"
+	config_t	config = load_ok("(endpoint (seed 1))"
 		     " (device (unit-id 1) (name \"plain\") (holding 0))"
 		     " (device (unit-id 2) (name \"driven\") (holding 0)"
 		     "  (machine m (initial idle)"
@@ -1687,7 +1687,7 @@ TEST(ConfigMachineDeferredErrorKeepsFormTextWithServerLast)
 		"(device (unit-id 1) (holding 0)"
 		" (machine m (initial idle)"
 		"  (state idle (on-enter (when (< (holding 5) 1) (set! (holding 0) 2))))))"
-		" (server (seed 5))",
+		" (endpoint (seed 5))",
 		"(holding 5): machine 'm', state 'idle': point read must name the first address of a configured point");
 }
 
@@ -1861,12 +1861,12 @@ TEST(ConfigMachineRejects)
 		    " (state idle (fault (kind delay) (delay-ms 10))"
 		    "               (fault (kind delay) (delay-ms 20)))"),
 		  "state 'idle' already has a (fault (kind delay)" },
-		{ "(server (mode ascii-pty))"
+		{ "(endpoint (mode ascii-pty))"
 		    " (device (unit-id 1) (holding 0)"
 		    "  (machine m (initial idle)"
 		    "   (state idle (fault (kind disconnect) (percent 100)))))",
 		  "(fault (kind disconnect)) is not valid in ascii-pty mode" },
-		{ "(server (mode rtu-pty))"
+		{ "(endpoint (mode rtu-pty))"
 		    " (device (unit-id 1) (holding 0)"
 		    "  (machine m (initial idle)"
 		    "   (state idle) (state bad (fault (kind disconnect) (percent 100)))))",
@@ -2228,7 +2228,7 @@ TEST(ConfigMachineAcceptsTcpLikeDisconnectOverlay)
 	for (u32 i = 0; i < ARRAY_COUNT(MODES); i++)
 	{
 		snprintf(text, sizeof(text),
-			 "(server (mode %s))"
+			 "(endpoint (mode %s))"
 			 " (device (unit-id 1) (holding 0)"
 			 "  (machine m (initial idle)"
 			 "   (state idle (fault (kind disconnect) (percent 100)))))",
@@ -2253,42 +2253,42 @@ TEST(ConfigDatagramModes)
 		{ "rtu-udp",   ELK_MODE_RTU_UDP,   1, 247, " (broadcast-execute on)" },
 	};
 	static const struct cfg_case common[] = {
-		{ "(server (mode @) (idle-timeout-ms 100))" DEV, "is not valid in @ mode" },
-		{ "(server (mode @) (baud 9600))" DEV, "is not valid in @ mode" },
-		{ "(server (mode @) (frame-gap-ms 20))" DEV, "is not valid in @ mode" },
-		{ "(server (mode @) (strict-t15 on))" DEV, "is not valid in @ mode" },
-		{ "(server (mode @) (strict-t15 off))" DEV, "is not valid in @ mode" },
-		{ "(server (mode @) (char-timing on))" DEV, "is not valid in @ mode" },
-		{ "(server (mode @) (parity none))" DEV, "is not valid in @ mode" },
-		{ "(server (mode @) (stop-bits 1))" DEV, "is not valid in @ mode" },
-		{ "(server (mode @) (data-bits 8))" DEV, "is not valid in @ mode" },
-		{ "(server (mode @) (tls))" DEV, WITH_TLS ? "is not valid in @ mode" : "built without TLS support" },
-		{ "(server (mode @) (path \"/dev/ttyS0\"))" DEV, "(path ...) is only valid" },
-		{ "(server (mode @) (bind \"bad host!\"))" DEV, "or a host name" },
-		{ "(server (mode @)) (device (unit-id 1) (fault (kind disconnect)) (holding 0))",
+		{ "(endpoint (mode @) (idle-timeout-ms 100))" DEV, "is not valid in @ mode" },
+		{ "(endpoint (mode @) (baud 9600))" DEV, "is not valid in @ mode" },
+		{ "(endpoint (mode @) (frame-gap-ms 20))" DEV, "is not valid in @ mode" },
+		{ "(endpoint (mode @) (strict-t15 on))" DEV, "is not valid in @ mode" },
+		{ "(endpoint (mode @) (strict-t15 off))" DEV, "is not valid in @ mode" },
+		{ "(endpoint (mode @) (char-timing on))" DEV, "is not valid in @ mode" },
+		{ "(endpoint (mode @) (parity none))" DEV, "is not valid in @ mode" },
+		{ "(endpoint (mode @) (stop-bits 1))" DEV, "is not valid in @ mode" },
+		{ "(endpoint (mode @) (data-bits 8))" DEV, "is not valid in @ mode" },
+		{ "(endpoint (mode @) (tls))" DEV, WITH_TLS ? "is not valid in @ mode" : "built without TLS support" },
+		{ "(endpoint (mode @) (path \"/dev/ttyS0\"))" DEV, "(path ...) is only valid" },
+		{ "(endpoint (mode @) (bind \"bad host!\"))" DEV, "or a host name" },
+		{ "(endpoint (mode @)) (device (unit-id 1) (fault (kind disconnect)) (holding 0))",
 		  "(fault (kind disconnect)) is not valid in @ mode" },
-		{ "(server (mode @)) (device (unit-id 1) (holding 0)"
+		{ "(endpoint (mode @)) (device (unit-id 1) (holding 0)"
 		    " (fault (kind drop) (percent 5)) (fault (kind delay) (delay-ms 10))"
 		    " (fault (kind exception) (code 6) (percent 5)) (fault (kind corrupt) (mode register))"
 		    " (fault (kind restart) (percent 1)) (fault (kind sensor-disconnect) (percent 1)))",
 		  NULL },
 	};
 	static const struct cfg_case no_broadcast[] = {
-		{ "(server (mode @) (broadcast-execute on))" DEV, "is not valid in @ mode" },
-		{ "(server (mode @) (broadcast-execute off))" DEV, "is not valid in @ mode" },
+		{ "(endpoint (mode @) (broadcast-execute on))" DEV, "is not valid in @ mode" },
+		{ "(endpoint (mode @) (broadcast-execute off))" DEV, "is not valid in @ mode" },
 	};
 	static const struct cfg_case serial_units[] = {
-		{ "(server (mode @)) (device (unit-id 0) (holding 0))", "is not valid for RTU/ASCII" },
-		{ "(server (mode @)) (device (unit-id 248) (holding 0))", "is not valid for RTU/ASCII" },
-		{ "(server (mode @)) (device (unit-id 1) (holding 0) (fault (kind corrupt) (mode checksum)))", NULL },
-		{ "(server (mode @)) (device (unit-id 1) (holding 0)"
+		{ "(endpoint (mode @)) (device (unit-id 0) (holding 0))", "is not valid for RTU/ASCII" },
+		{ "(endpoint (mode @)) (device (unit-id 248) (holding 0))", "is not valid for RTU/ASCII" },
+		{ "(endpoint (mode @)) (device (unit-id 1) (holding 0) (fault (kind corrupt) (mode checksum)))", NULL },
+		{ "(endpoint (mode @)) (device (unit-id 1) (holding 0)"
 		    " (fault (kind drop) (percent 5)) (fault (kind delay) (delay-ms 10))"
 		    " (fault (kind exception) (code 6) (percent 5)) (fault (kind corrupt) (mode checksum))"
 		    " (fault (kind restart) (percent 1)) (fault (kind sensor-disconnect) (percent 1)))",
 		  NULL },
 	};
 	static const struct cfg_case udp_checksum[] = {
-		{ "(server (mode @)) (device (unit-id 1) (fault (kind corrupt) (mode checksum)) (holding 0))",
+		{ "(endpoint (mode @)) (device (unit-id 1) (fault (kind corrupt) (mode checksum)) (holding 0))",
 		  "checksum is not valid in @ mode" },
 	};
 	char	text[256];
@@ -2298,22 +2298,22 @@ TEST(ConfigDatagramModes)
 		bool		udp = modes[m].mode == ELK_MODE_UDP;
 		config_t	config;
 
-		snprintf(text, sizeof(text), "(server (mode %s))" DEV, modes[m].name);
+		snprintf(text, sizeof(text), "(endpoint (mode %s))" DEV, modes[m].name);
 		config = load_ok(text);
-		ASSERT_EQ(config.servers[0].mode, modes[m].mode);
-		ASSERT_EQ(config.servers[0].port, 1502);
-		ASSERT_EQ(config.servers[0].bind_address, "127.0.0.1");
-		ASSERT_EQ(config.servers[0].broadcast_execute, false);
+		ASSERT_EQ(config.endpoints[0].mode, modes[m].mode);
+		ASSERT_EQ(config.endpoints[0].port, 1502);
+		ASSERT_EQ(config.endpoints[0].bind_address, "127.0.0.1");
+		ASSERT_EQ(config.endpoints[0].broadcast_execute, false);
 
 		snprintf(text, sizeof(text),
-			 "(server (mode %s) (port 1503) (bind \"::1\") (seed 9)%s)"
+			 "(endpoint (mode %s) (port 1503) (bind \"::1\") (seed 9)%s)"
 			 " (device (unit-id %u) (holding 0)) (device (unit-id %u) (holding 0))",
 			 modes[m].name, modes[m].extra_option, modes[m].first_unit, modes[m].last_unit);
 		config = load_ok(text);
-		ASSERT_EQ(config.servers[0].mode == modes[m].mode && config.servers[0].port == 1503 && config.servers[0].seed == 9);
-		ASSERT_EQ(config.servers[0].bind_address, "::1");
+		ASSERT_EQ(config.endpoints[0].mode == modes[m].mode && config.endpoints[0].port == 1503 && config.endpoints[0].seed == 9);
+		ASSERT_EQ(config.endpoints[0].bind_address, "::1");
 		ASSERT_EQ(config.device_count, 2);
-		ASSERT_EQ(config.servers[0].broadcast_execute, (modes[m].extra_option[0] != '\0'));
+		ASSERT_EQ(config.endpoints[0].broadcast_execute, (modes[m].extra_option[0] != '\0'));
 
 		run_mode_cases(modes[m].name, common, ARRAY_COUNT(common));
 		if (modes[m].mode != ELK_MODE_RTU_UDP)
@@ -2328,84 +2328,84 @@ TEST(ConfigDatagramModes)
 TEST(ConfigHttpEndpointDefaultsAndAllModes)
 {
 	config_t	config = load_ok("(device (unit-id 1) (holding 0))");
-	ASSERT_EQ(!config.servers[0].http_enabled);
-	config = load_ok("(server (http))" DEV);
-	ASSERT_EQ(config.servers[0].http_enabled && config.servers[0].http_port == 9102);
-	ASSERT_EQ(config.servers[0].http_bind_address, "127.0.0.1");
-	ASSERT_EQ(!config.servers[0].http_control);
-	config = load_ok("(server (http (control on)))" DEV);
-	ASSERT_EQ(config.servers[0].http_enabled && config.servers[0].http_control);
-	config = load_ok("(server (http (control off)))" DEV);
-	ASSERT_EQ(config.servers[0].http_enabled && !config.servers[0].http_control);
-	config = load_ok("(server (mode rtu-pty) (http (port 9200) (bind \"::\")))"
+	ASSERT_EQ(!config.endpoints[0].http_enabled);
+	config = load_ok("(endpoint (http))" DEV);
+	ASSERT_EQ(config.endpoints[0].http_enabled && config.endpoints[0].http_port == 9102);
+	ASSERT_EQ(config.endpoints[0].http_bind_address, "127.0.0.1");
+	ASSERT_EQ(!config.endpoints[0].http_control);
+	config = load_ok("(endpoint (http (control on)))" DEV);
+	ASSERT_EQ(config.endpoints[0].http_enabled && config.endpoints[0].http_control);
+	config = load_ok("(endpoint (http (control off)))" DEV);
+	ASSERT_EQ(config.endpoints[0].http_enabled && !config.endpoints[0].http_control);
+	config = load_ok("(endpoint (mode rtu-pty) (http (port 9200) (bind \"::\")))"
 		     " (device (unit-id 1) (holding 0))");
-	ASSERT_EQ(config.servers[0].http_enabled && config.servers[0].http_port == 9200 && strcmp(config.servers[0].http_bind_address, "::") == 0);
+	ASSERT_EQ(config.endpoints[0].http_enabled && config.endpoints[0].http_port == 9200 && strcmp(config.endpoints[0].http_bind_address, "::") == 0);
 	/* Different protocols may share a number. */
-	config = load_ok("(server (mode udp) (port 9102) (http))" DEV);
+	config = load_ok("(endpoint (mode udp) (port 9102) (http))" DEV);
 }
 
 TEST(ConfigHttpEndpointRejectsBadValues)
 {
 	static const struct cfg_case cases[] = {
-		{ "(server (http (port 0)))" DEV, "port" },
-		{ "(server (http (bind \"bad host!\")))" DEV,
+		{ "(endpoint (http (port 0)))" DEV, "port" },
+		{ "(endpoint (http (bind \"bad host!\")))" DEV,
 		  "http: bind address 'bad host!' is not an IPv4 or IPv6 address or a host name" },
-		{ "(server (http (control maybe)))" DEV, "control" },
-		{ "(server (http (control 2)))" DEV, "control" },
-		{ "(server (http (path \"/x\")))" DEV, "path" },
-		{ "(server (port 1502) (http (port 1502)))" DEV,
-		  "http: port 1502 is already the Modbus server port" },
-		{ "(server (mode rtu-tcp) (port 9102) (http))" DEV,
-		  "http: port 9102 is already the Modbus server port" },
+		{ "(endpoint (http (control maybe)))" DEV, "control" },
+		{ "(endpoint (http (control 2)))" DEV, "control" },
+		{ "(endpoint (http (path \"/x\")))" DEV, "path" },
+		{ "(endpoint (port 1502) (http (port 1502)))" DEV,
+		  "http: port 1502 is already the Modbus endpoint port" },
+		{ "(endpoint (mode rtu-tcp) (port 9102) (http))" DEV,
+		  "http: port 9102 is already the Modbus endpoint port" },
 	};
 	run_cases(cases, ARRAY_COUNT(cases));
 }
 
 TEST(ConfigHttpUiAndAllowedHosts)
 {
-	config_t	config = load_ok("(server (http))" DEV);
-	ASSERT_EQ(!config.servers[0].http_ui && config.servers[0].http_allowed_hosts[0] == '\0');
-	config = load_ok("(server (http (ui on)))" DEV);
-	ASSERT_EQ(config.servers[0].http_ui && config.servers[0].http_control);	/* the UI needs the control API */
-	config = load_ok("(server (http (ui off) (control off)))" DEV);
-	ASSERT_EQ(!config.servers[0].http_ui && !config.servers[0].http_control);
-	config = load_ok("(server (http (allowed-host \"sim.lab\") (allowed-host \"elk-1\")))"
+	config_t	config = load_ok("(endpoint (http))" DEV);
+	ASSERT_EQ(!config.endpoints[0].http_ui && config.endpoints[0].http_allowed_hosts[0] == '\0');
+	config = load_ok("(endpoint (http (ui on)))" DEV);
+	ASSERT_EQ(config.endpoints[0].http_ui && config.endpoints[0].http_control);	/* the UI needs the control API */
+	config = load_ok("(endpoint (http (ui off) (control off)))" DEV);
+	ASSERT_EQ(!config.endpoints[0].http_ui && !config.endpoints[0].http_control);
+	config = load_ok("(endpoint (http (allowed-host \"sim.lab\") (allowed-host \"elk-1\")))"
 		     " (device (unit-id 1) (holding 0))");
-	ASSERT_EQ(config.servers[0].http_allowed_hosts, "sim.lab,elk-1");
-	config = load_ok("(server (http (allowed-host \"a\") (allowed-host \"b\") (allowed-host \"c\")"
+	ASSERT_EQ(config.endpoints[0].http_allowed_hosts, "sim.lab,elk-1");
+	config = load_ok("(endpoint (http (allowed-host \"a\") (allowed-host \"b\") (allowed-host \"c\")"
 		     " (allowed-host \"d\") (allowed-host \"e\") (allowed-host \"f\") (allowed-host \"g\")"
 		     " (allowed-host \"h\")))" DEV);
-	ASSERT_EQ(config.servers[0].http_allowed_hosts, "a,b,c,d,e,f,g,h");
+	ASSERT_EQ(config.endpoints[0].http_allowed_hosts, "a,b,c,d,e,f,g,h");
 	static const struct cfg_case cases[] = {
-		{ "(server (http (allowed-host \"a\") (allowed-host \"b\") (allowed-host \"c\")"
+		{ "(endpoint (http (allowed-host \"a\") (allowed-host \"b\") (allowed-host \"c\")"
 		    " (allowed-host \"d\") (allowed-host \"e\") (allowed-host \"f\") (allowed-host \"g\")"
 		    " (allowed-host \"h\") (allowed-host \"i\")))" DEV,
 		  "at most 8 allowed-host names" },
-		{ "(server (http (allowed-host \"\")))" DEV, "allowed-host" },
-		{ "(server (http (allowed-host \"a:80\")))" DEV, "allowed-host" },
-		{ "(server (http (allowed-host a)))" DEV, "allowed-host" },
-		{ "(server (http (ui on) (ui off)))" DEV, "more than once" },
-		{ "(server (http (ui maybe)))" DEV, "ui" },
+		{ "(endpoint (http (allowed-host \"\")))" DEV, "allowed-host" },
+		{ "(endpoint (http (allowed-host \"a:80\")))" DEV, "allowed-host" },
+		{ "(endpoint (http (allowed-host a)))" DEV, "allowed-host" },
+		{ "(endpoint (http (ui on) (ui off)))" DEV, "more than once" },
+		{ "(endpoint (http (ui maybe)))" DEV, "ui" },
 	};
 	run_cases(cases, ARRAY_COUNT(cases));
 }
 
 TEST(ConfigShowRegisters)
 {
-	config_t config = load_ok("(server (mode tcp))" DEV);
+	config_t config = load_ok("(endpoint (mode tcp))" DEV);
 
-	ASSERT_EQ(config.servers[0].show_registers_ms, 0);
-	config = load_ok("(server (mode tcp) (show-registers 250))" DEV);
-	ASSERT_EQ(config.servers[0].show_registers_ms, 250);
-	config = load_ok("(server (mode udp) (show-registers 10))" DEV);
-	ASSERT_EQ(config.servers[0].show_registers_ms, 10);
-	config = load_ok("(server (mode rtu-pty) (show-registers 60000))" DEV);
-	ASSERT_EQ(config.servers[0].show_registers_ms, 60000);
+	ASSERT_EQ(config.endpoints[0].show_registers_ms, 0);
+	config = load_ok("(endpoint (mode tcp) (show-registers 250))" DEV);
+	ASSERT_EQ(config.endpoints[0].show_registers_ms, 250);
+	config = load_ok("(endpoint (mode udp) (show-registers 10))" DEV);
+	ASSERT_EQ(config.endpoints[0].show_registers_ms, 10);
+	config = load_ok("(endpoint (mode rtu-pty) (show-registers 60000))" DEV);
+	ASSERT_EQ(config.endpoints[0].show_registers_ms, 60000);
 	static const struct cfg_case cases[] = {
-		{ "(server (show-registers 9))" DEV, "show-registers" },
-		{ "(server (show-registers 60001))" DEV, "show-registers" },
-		{ "(server (show-registers fast))" DEV, "show-registers" },
-		{ "(server (show-registers 100) (show-registers 200))" DEV, "more than once" },
+		{ "(endpoint (show-registers 9))" DEV, "show-registers" },
+		{ "(endpoint (show-registers 60001))" DEV, "show-registers" },
+		{ "(endpoint (show-registers fast))" DEV, "show-registers" },
+		{ "(endpoint (show-registers 100) (show-registers 200))" DEV, "more than once" },
 	};
 	run_cases(cases, ARRAY_COUNT(cases));
 }
@@ -2785,123 +2785,123 @@ TEST(ConfigClockLocalTimeFollowsTheTimeZone)
 #endif
 
 
-/* One config text of the multi-server table and the error fragment it must fail with (NULL: it must load). */
+/* One config text of the multi-endpoint table and the error fragment it must fail with (NULL: it must load). */
 struct multi_case {
 	const char*	name;
 	const char*	text;
 	const char*	error;
 };
 
-#define S(id, extra)	"(server (id \"" id "\") " extra ")"
-#define D(unit, servers) "(device (unit-id " #unit ") " servers " (holding 0))"
+#define S(id, extra)	"(endpoint (id \"" id "\") " extra ")"
+#define D(unit, endpoints) "(device (unit-id " #unit ") " endpoints " (holding 0))"
 
 TEST(ConfigSeveralServersTable)
 {
 	static const struct multi_case cases[] = {
-		{ "two servers, devices assigned",
-		  S("a", "(port 1601)") S("b", "(mode udp) (port 1601)") D(1, "(servers \"a\" \"b\")") D(2, "(servers \"b\")"),
+		{ "two endpoints, devices assigned",
+		  S("a", "(port 1601)") S("b", "(mode udp) (port 1601)") D(1, "(endpoints \"a\" \"b\")") D(2, "(endpoints \"b\")"),
 		  NULL },
-		{ "same unit id on servers that share no device",
-		  S("a", "(port 1601)") S("b", "(port 1602)") D(1, "(servers \"a\")") D(1, "(servers \"b\")"),
+		{ "same unit id on endpoints that share no device",
+		  S("a", "(port 1601)") S("b", "(port 1602)") D(1, "(endpoints \"a\")") D(1, "(endpoints \"b\")"),
 		  NULL },
-		{ "same unit id on a shared server",
-		  S("a", "(port 1601)") S("b", "(port 1602)") D(1, "(servers \"a\" \"b\")") D(1, "(servers \"b\")"),
+		{ "same unit id on a shared endpoint",
+		  S("a", "(port 1601)") S("b", "(port 1602)") D(1, "(endpoints \"a\" \"b\")") D(1, "(endpoints \"b\")"),
 		  "both use unit-id 1" },
-		{ "any-unit once per server",
+		{ "any-unit once per endpoint",
 		  S("a", "(port 1601)") S("b", "(port 1602)")
-		  "(device (unit-id 1) (any-unit on) (servers \"a\") (holding 0))"
-		  "(device (unit-id 2) (any-unit on) (servers \"b\") (holding 0))",
+		  "(device (unit-id 1) (any-unit on) (endpoints \"a\") (holding 0))"
+		  "(device (unit-id 2) (any-unit on) (endpoints \"b\") (holding 0))",
 		  NULL },
-		{ "any-unit twice on one server",
+		{ "any-unit twice on one endpoint",
 		  S("a", "(port 1601)") S("b", "(port 1602)")
-		  "(device (unit-id 1) (any-unit on) (servers \"a\") (holding 0))"
-		  "(device (unit-id 2) (any-unit on) (servers \"a\" \"b\") (holding 0))",
+		  "(device (unit-id 1) (any-unit on) (endpoints \"a\") (holding 0))"
+		  "(device (unit-id 2) (any-unit on) (endpoints \"a\" \"b\") (holding 0))",
 		  "both set any-unit" },
-		{ "unit 0 is fine on tcp, not on the rtu server of the same file",
-		  S("a", "(port 1601)") S("b", "(mode rtu-tcp) (port 1602)") D(0, "(servers \"a\")") D(3, "(servers \"b\")"),
+		{ "unit 0 is fine on tcp, not on the rtu endpoint of the same file",
+		  S("a", "(port 1601)") S("b", "(mode rtu-tcp) (port 1602)") D(0, "(endpoints \"a\")") D(3, "(endpoints \"b\")"),
 		  NULL },
-		{ "unit 0 on an rtu server",
-		  S("a", "(port 1601)") S("b", "(mode rtu-tcp) (port 1602)") D(0, "(servers \"a\" \"b\")"),
+		{ "unit 0 on an rtu endpoint",
+		  S("a", "(port 1601)") S("b", "(mode rtu-tcp) (port 1602)") D(0, "(endpoints \"a\" \"b\")"),
 		  "not valid for RTU/ASCII" },
-		{ "checksum corruption is checked per server",
+		{ "checksum corruption is checked per endpoint",
 		  S("a", "(mode rtu-tcp) (port 1601)") S("b", "(port 1602)")
-		  "(device (unit-id 1) (servers \"a\") (fault (kind corrupt) (percent 10) (mode checksum)) (holding 0))"
-		  D(2, "(servers \"b\")"),
+		  "(device (unit-id 1) (endpoints \"a\") (fault (kind corrupt) (percent 10) (mode checksum)) (holding 0))"
+		  D(2, "(endpoints \"b\")"),
 		  NULL },
-		{ "checksum corruption on a server without checksum",
+		{ "checksum corruption on an endpoint without checksum",
 		  S("a", "(mode rtu-tcp) (port 1601)") S("b", "(port 1602)")
-		  "(device (unit-id 1) (servers \"a\" \"b\") (fault (kind corrupt) (percent 10) (mode checksum)) (holding 0))",
+		  "(device (unit-id 1) (endpoints \"a\" \"b\") (fault (kind corrupt) (percent 10) (mode checksum)) (holding 0))",
 		  "not valid in tcp mode" },
-		{ "several servers need ids",
-		  S("a", "(port 1601)") "(server (port 1602))" D(1, "(servers \"a\")"),
-		  "server 2 has no (id" },
+		{ "several endpoints need ids",
+		  S("a", "(port 1601)") "(endpoint (port 1602))" D(1, "(endpoints \"a\")"),
+		  "endpoint 2 has no (id" },
 		{ "duplicate ids",
-		  S("a", "(port 1601)") S("a", "(port 1602)") D(1, "(servers \"a\")"),
+		  S("a", "(port 1601)") S("a", "(port 1602)") D(1, "(endpoints \"a\")"),
 		  "both use id 'a'" },
 		{ "bad id characters",
 		  S("a b", "(port 1601)") D(1, ""),
 		  "must be 1 to 31 letters" },
-		{ "a device must name its server",
-		  S("a", "(port 1601)") S("b", "(port 1602)") D(1, "(servers \"a\")") D(2, ""),
-		  "is not assigned to a server" },
-		{ "unknown server",
-		  S("a", "(port 1601)") S("b", "(port 1602)") D(1, "(servers \"a\" \"c\")"),
+		{ "a device must name its endpoint",
+		  S("a", "(port 1601)") S("b", "(port 1602)") D(1, "(endpoints \"a\")") D(2, ""),
+		  "is not assigned to an endpoint" },
+		{ "unknown endpoint",
+		  S("a", "(port 1601)") S("b", "(port 1602)") D(1, "(endpoints \"a\" \"c\")"),
 		  "names 'c'" },
-		{ "a server without devices",
-		  S("a", "(port 1601)") S("b", "(port 1602)") D(1, "(servers \"a\")"),
-		  "server 'b' serves no device" },
-		{ "servers given twice",
-		  S("a", "(port 1601)") S("b", "(port 1602)") "(device (unit-id 1) (servers \"a\") (servers \"b\") (holding 0))",
-		  "servers is given more than once" },
-		{ "server listed twice",
-		  S("a", "(port 1601)") S("b", "(port 1602)") D(1, "(servers \"a\" \"a\")"),
+		{ "an endpoint without devices",
+		  S("a", "(port 1601)") S("b", "(port 1602)") D(1, "(endpoints \"a\")"),
+		  "endpoint 'b' serves no device" },
+		{ "endpoints given twice",
+		  S("a", "(port 1601)") S("b", "(port 1602)") "(device (unit-id 1) (endpoints \"a\") (endpoints \"b\") (holding 0))",
+		  "endpoints is given more than once" },
+		{ "endpoint listed twice",
+		  S("a", "(port 1601)") S("b", "(port 1602)") D(1, "(endpoints \"a\" \"a\")"),
 		  "listed twice" },
-		{ "empty servers list",
-		  S("a", "(port 1601)") S("b", "(port 1602)") D(1, "(servers)"),
-		  "at least one server id" },
-		{ "servers are strings",
-		  S("a", "(port 1601)") S("b", "(port 1602)") D(1, "(servers a)"),
-		  "server ids are strings" },
-		{ "servers without any (server (id ...))",
-		  "(server (port 1601))" D(1, "(servers \"a\")"),
+		{ "empty endpoints list",
+		  S("a", "(port 1601)") S("b", "(port 1602)") D(1, "(endpoints)"),
+		  "at least one endpoint id" },
+		{ "endpoints are strings",
+		  S("a", "(port 1601)") S("b", "(port 1602)") D(1, "(endpoints a)"),
+		  "endpoint ids are strings" },
+		{ "endpoints without any (endpoint (id ...))",
+		  "(endpoint (port 1601))" D(1, "(endpoints \"a\")"),
 		  "names 'a'" },
-		{ "one named server serves every device",
+		{ "one named endpoint serves every device",
 		  S("a", "(port 1601)") D(1, "") D(2, ""),
 		  NULL },
 		{ "same tcp port",
-		  S("a", "(port 1601)") S("b", "(mode rtu-tcp) (port 1601)") D(1, "(servers \"a\")") D(2, "(servers \"b\")"),
+		  S("a", "(port 1601)") S("b", "(mode rtu-tcp) (port 1601)") D(1, "(endpoints \"a\")") D(2, "(endpoints \"b\")"),
 		  "both listen on TCP port 1601" },
 		{ "same port, tcp and udp",
-		  S("a", "(port 1601)") S("b", "(mode udp) (port 1601)") D(1, "(servers \"a\")") D(2, "(servers \"b\")"),
+		  S("a", "(port 1601)") S("b", "(mode udp) (port 1601)") D(1, "(endpoints \"a\")") D(2, "(endpoints \"b\")"),
 		  NULL },
 		{ "same port, different loopback addresses",
 		  S("a", "(port 1601) (bind \"127.0.0.1\")") S("b", "(port 1601) (bind \"127.0.0.2\")")
-		  D(1, "(servers \"a\")") D(2, "(servers \"b\")"),
+		  D(1, "(endpoints \"a\")") D(2, "(endpoints \"b\")"),
 		  NULL },
 		{ "same port, wildcard and an address",
 		  S("a", "(port 1601) (bind \"0.0.0.0\")") S("b", "(port 1601) (bind \"127.0.0.2\")")
-		  D(1, "(servers \"a\")") D(2, "(servers \"b\")"),
+		  D(1, "(endpoints \"a\")") D(2, "(endpoints \"b\")"),
 		  "both listen on TCP port 1601" },
 		{ "same udp port",
 		  S("a", "(mode udp) (port 1601)") S("b", "(mode ascii-udp) (port 1601)")
-		  D(1, "(servers \"a\")") D(2, "(servers \"b\")"),
+		  D(1, "(endpoints \"a\")") D(2, "(endpoints \"b\")"),
 		  "both listen on UDP port 1601" },
 		{ "http endpoint against a tcp port",
-		  S("a", "(port 1601) (http (port 1700))") S("b", "(port 1700)") D(1, "(servers \"a\")") D(2, "(servers \"b\")"),
+		  S("a", "(port 1601) (http (port 1700))") S("b", "(port 1700)") D(1, "(endpoints \"a\")") D(2, "(endpoints \"b\")"),
 		  "both listen on TCP port 1700" },
 		{ "http endpoint against a udp port",
-		  S("a", "(port 1601) (http (port 1700))") S("b", "(mode udp) (port 1700)") D(1, "(servers \"a\")") D(2, "(servers \"b\")"),
+		  S("a", "(port 1601) (http (port 1700))") S("b", "(mode udp) (port 1700)") D(1, "(endpoints \"a\")") D(2, "(endpoints \"b\")"),
 		  NULL },
 		{ "two http endpoints",
 		  S("a", "(port 1601) (http (port 1700))") S("b", "(port 1602) (http (port 1700))")
-		  D(1, "(servers \"a\")") D(2, "(servers \"b\")"),
+		  D(1, "(endpoints \"a\")") D(2, "(endpoints \"b\")"),
 		  "both listen on TCP port 1700" },
 		{ "same serial device",
 		  S("a", "(mode rtu-device) (path \"/dev/ttyS9\")") S("b", "(mode ascii-device) (path \"/dev/ttyS9\")")
-		  D(1, "(servers \"a\")") D(2, "(servers \"b\")"),
+		  D(1, "(endpoints \"a\")") D(2, "(endpoints \"b\")"),
 		  "both use the serial device /dev/ttyS9" },
 		{ "two ptys",
-		  S("a", "(mode rtu-pty)") S("b", "(mode ascii-pty)") D(1, "(servers \"a\")") D(2, "(servers \"b\")"),
+		  S("a", "(mode rtu-pty)") S("b", "(mode ascii-pty)") D(1, "(endpoints \"a\")") D(2, "(endpoints \"b\")"),
 		  NULL },
 	};
 
@@ -2930,28 +2930,28 @@ TEST(ConfigServersListsAndDefaults)
 {
 	config_t	c;
 
-	/* No (server ...): one default server, and devices need no assignment. */
+	/* No (endpoint ...): one default server, and devices need no assignment. */
 	c = load_ok(DEV);
-	ASSERT_EQ(c.server_count == 1 && c.servers[0].id[0] == '\0' && c.servers[0].port == ENDPOINT_DEFAULT_PORT);
+	ASSERT_EQ(c.endpoint_count == 1 && c.endpoints[0].id[0] == '\0' && c.endpoints[0].port == ENDPOINT_DEFAULT_PORT);
 	ASSERT_EQ(c.devices[0]->endpoint_count, 0);
 
 	/* One named server is assigned to every device that lists none. */
-	c = load_ok("(server (id \"main\") (port 1601))" DEV " (device (unit-id 2) (holding 0))");
-	ASSERT_EQ(c.server_count == 1 && strcmp(c.servers[0].id, "main") == 0);
+	c = load_ok("(endpoint (id \"main\") (port 1601))" DEV " (device (unit-id 2) (holding 0))");
+	ASSERT_EQ(c.endpoint_count == 1 && strcmp(c.endpoints[0].id, "main") == 0);
 	ASSERT_EQ(c.devices[0]->endpoint_count == 1 && device_serves(c.devices[0], "main") &&
 		  device_serves(c.devices[1], "main") && !device_serves(c.devices[0], NULL));
 
 	/* Several servers keep their own settings, in file order. */
 	c = load_ok(S("x", "(mode udp) (port 1701) (seed 3)") S("y", "(port 1702) (idle-timeout-ms 500)")
-		    D(1, "(servers \"x\" \"y\")"));
-	ASSERT_EQ(c.server_count == 2 && c.servers[0].mode == ELK_MODE_UDP && c.servers[0].port == 1701 &&
-		  c.servers[1].mode == ELK_MODE_TCP && c.servers[1].idle_timeout_ms == 500);
+		    D(1, "(endpoints \"x\" \"y\")"));
+	ASSERT_EQ(c.endpoint_count == 2 && c.endpoints[0].mode == ELK_MODE_UDP && c.endpoints[0].port == 1701 &&
+		  c.endpoints[1].mode == ELK_MODE_TCP && c.endpoints[1].idle_timeout_ms == 500);
 	ASSERT_EQ(device_serves(c.devices[0], "x") && device_serves(c.devices[0], "y") && !device_serves(c.devices[0], "z"));
 
 	/* A device is seeded by the first server (in file order) that serves it. */
 	c = load_ok(S("x", "(port 1701) (seed 5)") S("y", "(port 1702) (seed 9)")
-		    "(device (unit-id 1) (servers \"y\" \"x\") (holding 0) (machine m (initial idle) (state idle)))"
-		    "(device (unit-id 2) (servers \"y\") (holding 0) (machine m (initial idle) (state idle)))");
+		    "(device (unit-id 1) (endpoints \"y\" \"x\") (holding 0) (machine m (initial idle) (state idle)))"
+		    "(device (unit-id 2) (endpoints \"y\") (holding 0) (machine m (initial idle) (state idle)))");
 	ASSERT_EQ(c.devices[0]->machines->seed == 5 && c.devices[1]->machines->seed == 9);
 }
 
@@ -2964,17 +2964,17 @@ TEST(ConfigAtMostEightServers)
 
 	for (int i = 0; i < 9; i++)
 	{
-		n += (size_t)snprintf(text + n, sizeof(text) - n, "(server (id \"s%d\") (port %d)) ", i, 1800 + i);
+		n += (size_t)snprintf(text + n, sizeof(text) - n, "(endpoint (id \"s%d\") (port %d)) ", i, 1800 + i);
 		if (i == 7)
 		{
 			(void)snprintf(text + n, sizeof(text) - n,
-				       "(device (unit-id 1) (servers \"s0\" \"s1\" \"s2\" \"s3\" \"s4\" \"s5\" \"s6\" \"s7\") (holding 0))");
+				       "(device (unit-id 1) (endpoints \"s0\" \"s1\" \"s2\" \"s3\" \"s4\" \"s5\" \"s6\" \"s7\") (holding 0))");
 			ASSERT_EQ(ts_load_config_text(text, &c, e, sizeof(e)));
-			ASSERT_EQ(c.server_count, 8);
+			ASSERT_EQ(c.endpoint_count, 8);
 		}
 	}
-	snprintf(text + n, sizeof(text) - n, "(device (unit-id 1) (servers \"s0\") (holding 0))");
-	ASSERT_EQ(!ts_load_config_text(text, &c, e, sizeof(e)) && strstr(e, "too many (server") != NULL);
+	snprintf(text + n, sizeof(text) - n, "(device (unit-id 1) (endpoints \"s0\") (holding 0))");
+	ASSERT_EQ(!ts_load_config_text(text, &c, e, sizeof(e)) && strstr(e, "too many (endpoint") != NULL);
 }
 
 #define CUSTOM_DEV "(device (unit-id 1) (holding 0 (static 10)) (holding 1 (static 20)) (coil 0 (static #f))"
@@ -3234,14 +3234,14 @@ TEST(ConfigCustomFaultFailedStatementStillServes)
 
 TEST(ConfigServerFaultsAreParsedPerKind)
 {
-	config_t c = load_ok("(server (id \"a\") (mode tcp)"
+	config_t c = load_ok("(endpoint (id \"a\") (mode tcp)"
 			     " (fault (kind delay) (delay-ms 250) (percent 40))"
 			     " (fault (kind drop))"
 			     " (fault (kind disconnect) (schedule (step (after-ms 10) (count 2)) (step (after-ms 0) (count 1))))"
 			     " (fault (kind corrupt) (mode pdu) (percent 0)))"
-			     " (server (id \"b\") (port 1503))"
-			     " (device (unit-id 1) (servers \"a\" \"b\") (holding 0))");
-	const fault_set_t* set = &c.servers[0].faults;
+			     " (endpoint (id \"b\") (port 1503))"
+			     " (device (unit-id 1) (endpoints \"a\" \"b\") (holding 0))");
+	const fault_set_t* set = &c.endpoints[0].faults;
 
 	ASSERT_EQ(set->present, FAULT_BIT(FAULT_DELAY) | FAULT_BIT(FAULT_DROP) | FAULT_BIT(FAULT_DISCONNECT) |
 				FAULT_BIT(FAULT_CORRUPT));
@@ -3252,16 +3252,16 @@ TEST(ConfigServerFaultsAreParsedPerKind)
 	ASSERT_EQ(set->by_kind[FAULT_DISCONNECT].schedule[0].after_ms, 10);
 	ASSERT_EQ(set->by_kind[FAULT_DISCONNECT].schedule[0].count, 2);
 	ASSERT_EQ(set->by_kind[FAULT_CORRUPT].percent, 0);
-	ASSERT_EQ(c.servers[1].faults.present, 0);
+	ASSERT_EQ(c.endpoints[1].faults.present, 0);
 	ASSERT_EQ(c.devices[0]->faults.present, 0);
 }
 
 TEST(ConfigSameFaultFormIsADeviceFaultOrRejectedInAServer)
 {
 	static const struct cfg_case cases[] = {
-		{ "(server (mode tcp)) (device (unit-id 1) (holding 0) (fault (kind exception) (code 2)))", NULL },
-		{ "(server (fault (kind exception) (code 2))) (device (unit-id 1) (holding 0))",
-		  "a server fault is one of delay, drop, disconnect or corrupt" },
+		{ "(endpoint (mode tcp)) (device (unit-id 1) (holding 0) (fault (kind exception) (code 2)))", NULL },
+		{ "(endpoint (fault (kind exception) (code 2))) (device (unit-id 1) (holding 0))",
+		  "an endpoint fault is one of delay, drop, disconnect or corrupt" },
 	};
 
 	run_cases(cases, ARRAY_COUNT(cases));
@@ -3270,35 +3270,35 @@ TEST(ConfigSameFaultFormIsADeviceFaultOrRejectedInAServer)
 TEST(ConfigServerFaultErrorsAreReadable)
 {
 	static const struct cfg_case cases[] = {
-		{ "(server (fault (kind exception) (code 2)))" DEV, "a server fault is one of delay, drop, disconnect or corrupt" },
-		{ "(server (fault (kind restart)))" DEV, "a server fault is one of" },
-		{ "(server (fault (kind sensor-disconnect)))" DEV, "a server fault is one of" },
-		{ "(server (fault (kind custom) (name \"x\") (do (set-holding 0 1))))" DEV, "a server fault is one of" },
-		{ "(server (fault (kind bogus)))" DEV, "bogus" },
-		{ "(server (fault))" DEV, "missing required option (kind" },
-		{ "(server (fault (kind drop)) (fault (kind drop)))" DEV, "already has a (fault (kind drop)" },
-		{ "(server (fault (kind corrupt) (mode register)))" DEV, "only (mode pdu) applies" },
-		{ "(server (fault (kind corrupt) (mode checksum)))" DEV, "only (mode pdu) applies" },
-		{ "(server (fault (kind delay)))" DEV, "missing required option (delay-ms" },
-		{ "(server (fault (kind delay) (delay-ms 0)))" DEV, "between" },
-		{ "(server (fault (kind delay) (delay-ms 60001)))" DEV, "between" },
-		{ "(server (fault (kind drop) (delay-ms 5)))" DEV, "delay-ms is only valid for kind delay" },
-		{ "(server (fault (kind drop) (code 2)))" DEV, "code is only valid for kind exception" },
-		{ "(server (fault (kind drop) (name \"x\")))" DEV, "only valid for kind custom" },
-		{ "(server (fault (kind drop) (percent 101)))" DEV, "must be between 0 and 100" },
-		{ "(server (fault (kind drop) (percent -1)))" DEV, "must be between 0 and 100" },
-		{ "(server (fault (kind drop) (percent 5) (schedule (step (after-ms 0) (count 1)))))" DEV,
+		{ "(endpoint (fault (kind exception) (code 2)))" DEV, "an endpoint fault is one of delay, drop, disconnect or corrupt" },
+		{ "(endpoint (fault (kind restart)))" DEV, "an endpoint fault is one of" },
+		{ "(endpoint (fault (kind sensor-disconnect)))" DEV, "an endpoint fault is one of" },
+		{ "(endpoint (fault (kind custom) (name \"x\") (do (set-holding 0 1))))" DEV, "an endpoint fault is one of" },
+		{ "(endpoint (fault (kind bogus)))" DEV, "bogus" },
+		{ "(endpoint (fault))" DEV, "missing required option (kind" },
+		{ "(endpoint (fault (kind drop)) (fault (kind drop)))" DEV, "already has a (fault (kind drop)" },
+		{ "(endpoint (fault (kind corrupt) (mode register)))" DEV, "only (mode pdu) applies" },
+		{ "(endpoint (fault (kind corrupt) (mode checksum)))" DEV, "only (mode pdu) applies" },
+		{ "(endpoint (fault (kind delay)))" DEV, "missing required option (delay-ms" },
+		{ "(endpoint (fault (kind delay) (delay-ms 0)))" DEV, "between" },
+		{ "(endpoint (fault (kind delay) (delay-ms 60001)))" DEV, "between" },
+		{ "(endpoint (fault (kind drop) (delay-ms 5)))" DEV, "delay-ms is only valid for kind delay" },
+		{ "(endpoint (fault (kind drop) (code 2)))" DEV, "code is only valid for kind exception" },
+		{ "(endpoint (fault (kind drop) (name \"x\")))" DEV, "only valid for kind custom" },
+		{ "(endpoint (fault (kind drop) (percent 101)))" DEV, "must be between 0 and 100" },
+		{ "(endpoint (fault (kind drop) (percent -1)))" DEV, "must be between 0 and 100" },
+		{ "(endpoint (fault (kind drop) (percent 5) (schedule (step (after-ms 0) (count 1)))))" DEV,
 		  "percent cannot be combined with schedule" },
-		{ "(server (fault (kind drop) (schedule)))" DEV, "schedule needs at least one" },
-		{ "(server (fault (kind drop) (schedule (step (after-ms 0)))))" DEV, "missing required option (count" },
-		{ "(server (fault (kind drop) (schedule (step (after-ms 0) (count 0)))))" DEV, "count" },
-		{ "(server (fault (kind drop) (schedule (step (after-ms 90000000) (count 1)))))" DEV, "after-ms" },
-		{ "(server (fault (kind drop) (schedule (step (after-ms 0) (count 1)) (step (after-ms 0) (count 1))"
+		{ "(endpoint (fault (kind drop) (schedule)))" DEV, "schedule needs at least one" },
+		{ "(endpoint (fault (kind drop) (schedule (step (after-ms 0)))))" DEV, "missing required option (count" },
+		{ "(endpoint (fault (kind drop) (schedule (step (after-ms 0) (count 0)))))" DEV, "count" },
+		{ "(endpoint (fault (kind drop) (schedule (step (after-ms 90000000) (count 1)))))" DEV, "after-ms" },
+		{ "(endpoint (fault (kind drop) (schedule (step (after-ms 0) (count 1)) (step (after-ms 0) (count 1))"
 		  " (step (after-ms 0) (count 1)) (step (after-ms 0) (count 1)) (step (after-ms 0) (count 1))"
 		  " (step (after-ms 0) (count 1)) (step (after-ms 0) (count 1)) (step (after-ms 0) (count 1))"
 		  " (step (after-ms 0) (count 1)))))" DEV, "more than" },
-		{ "(server (fault (kind drop) (frob 1)))" DEV, "frob" },
-		{ "(server (fault (kind drop)) (fault (kind delay) (delay-ms 5)))" DEV, NULL },
+		{ "(endpoint (fault (kind drop) (frob 1)))" DEV, "frob" },
+		{ "(endpoint (fault (kind drop)) (fault (kind delay) (delay-ms 5)))" DEV, NULL },
 	};
 
 	run_cases(cases, ARRAY_COUNT(cases));
@@ -3316,12 +3316,12 @@ TEST(ConfigServerDisconnectNeedsConnections)
 		config_t	c = { 0 };
 		char		err[256] = "";
 
-		snprintf(text, sizeof(text), "(server (mode %s)%s (fault (kind disconnect))) (device (unit-id 1) (holding 0))",
+		snprintf(text, sizeof(text), "(endpoint (mode %s)%s (fault (kind disconnect))) (device (unit-id 1) (holding 0))",
 			 SERVER_MODES[i].name, SERVER_MODES[i].path_option);
 		if (tcp_like)
 		{
 			c = load_ok(text);
-			ASSERT_EQ(c.servers[0].faults.present, FAULT_BIT(FAULT_DISCONNECT));
+			ASSERT_EQ(c.endpoints[0].faults.present, FAULT_BIT(FAULT_DISCONNECT));
 			continue;
 		}
 		ASSERT_FAILURE(ts_load_config_text(text, &c, err, sizeof(err)));
@@ -3329,10 +3329,10 @@ TEST(ConfigServerDisconnectNeedsConnections)
 		ASSERT(strstr(err, SERVER_MODES[i].name) != NULL);
 	}
 	run_cases((const struct cfg_case[]){
-		{ "(server (mode udp) (fault (kind disconnect)))" DEV, "not valid in udp mode" },
-		{ "(server (mode rtu-udp) (fault (kind disconnect)))" DEV, "not valid in rtu-udp mode" },
-		{ "(server (mode udp) (fault (kind drop)))" DEV, NULL },
-		{ "(server (mode rtu-pty) (fault (kind corrupt)))" DEV, NULL },
+		{ "(endpoint (mode udp) (fault (kind disconnect)))" DEV, "not valid in udp mode" },
+		{ "(endpoint (mode rtu-udp) (fault (kind disconnect)))" DEV, "not valid in rtu-udp mode" },
+		{ "(endpoint (mode udp) (fault (kind drop)))" DEV, NULL },
+		{ "(endpoint (mode rtu-pty) (fault (kind corrupt)))" DEV, NULL },
 	}, 4);
 }
 
@@ -3349,7 +3349,7 @@ TEST(ConfigServerFaultsReachTheServer)
 	int		fd = -1;
 
 	snprintf(text, sizeof(text),
-		 "(server (port %u) (fault (kind drop) (schedule (step (after-ms 0) (count 1))))"
+		 "(endpoint (port %u) (fault (kind drop) (schedule (step (after-ms 0) (count 1))))"
 		 " (fault (kind delay) (delay-ms 7) (percent 0)))"
 		 " (device (unit-id 3) (holding 0 (static 4660)))", port);
 	DEFER(ts_defer_destroy, &ctx);

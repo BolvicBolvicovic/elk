@@ -1,4 +1,4 @@
-# `(server (rts-active ...))`
+# `(endpoint (rts-active ...))`
 
 Sets the polarity of RTS in the [RS-485 kernel and rts modes](rs485.md).
 
@@ -19,15 +19,15 @@ Sets the polarity of RTS in the [RS-485 kernel and rts modes](rs485.md).
 
 ## Behaviour
 
-`high` asserts RTS while the server sends and drops it afterwards, the usual wiring. `low` does the
-opposite: RTS is asserted while the server receives. Only used with `(rs485 kernel)` and `(rs485 rts)`.
-The Windows RTS toggle mode of `kernel` only knows `high`, so `low` makes the server fail to start there;
+`high` asserts RTS while the endpoint sends and drops it afterwards, the usual wiring. `low` does the
+opposite: RTS is asserted while the endpoint receives. Only used with `(rs485 kernel)` and `(rs485 rts)`.
+The Windows RTS toggle mode of `kernel` only knows `high`, so `low` makes the endpoint fail to start there;
 `rts` handles both polarities on every platform.
 
 ## Examples
 
 ```scheme
-(server (mode rtu-device) (path "/dev/ttyS1") (rs485 kernel) (rts-active low))
+(endpoint (mode rtu-device) (path "/dev/ttyS1") (rs485 kernel) (rts-active low))
 (device (unit-id 1) (holding 0 (static 1)))
 ```
 

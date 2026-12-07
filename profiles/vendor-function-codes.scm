@@ -21,7 +21,7 @@
 ;
 ; Try it with a client that can send raw PDUs, or see examples/interop/pymodbus_interop.py.
 
-(server (mode tcp) (port 1502))
+(endpoint (mode tcp) (port 1502))
 
 (device
   (name "Vendor device")

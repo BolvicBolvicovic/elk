@@ -34,7 +34,7 @@ enum
 {
 	ENDPOINT_MAX_DEVICES			= 16,
 	ENDPOINT_MAX_ENDPOINTS			= 8,	/**< endpoints per config and per API context */
-	ENDPOINT_ID_MAX				= 32,	/**< longest server id plus the NUL */
+	ENDPOINT_ID_MAX				= 32,	/**< longest endpoint id plus the NUL */
 	ENDPOINT_DEFAULT_PORT			= 1502,
 	ENDPOINT_DEFAULT_HTTP_PORT		= 9102,
 	ENDPOINT_DEFAULT_IDLE_TIMEOUT_MS		= 0,

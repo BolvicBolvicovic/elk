@@ -22,7 +22,7 @@ Request lines (`"event":"request"`) add:
 
 | Field | Meaning |
 |---|---|
-| `transport` | the server mode, e.g. `tcp`, `rtu-udp` |
+| `transport` | the endpoint mode, e.g. `tcp`, `rtu-udp` |
 | `peer` | client `ip:port`; absent on serial and PTY byte streams |
 | `unit` | unit id from the frame (0 = broadcast) |
 | `fc` | function code |

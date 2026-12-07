@@ -11,7 +11,7 @@ device on the network (TCP or UDP) or on a serial byte stream. Point your SCADA,
 script at it.
 
 ```scheme
-(server (mode tcp) (port 1502))
+(endpoint (mode tcp) (port 1502))
 
 (device
   (name "Minimal example")

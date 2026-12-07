@@ -4,7 +4,7 @@
 ; Read it:  holding register 0 always returns 42.
 ;           holding register 1 counts 0, 10, 20 ... 100 and starts again, one step per second.
 
-(server
+(endpoint
   (mode tcp)
   (port 1502))
 

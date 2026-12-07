@@ -1,4 +1,4 @@
-# `(server (rts-delay-before-us ...))`
+# `(endpoint (rts-delay-before-us ...))`
 
 Sets how long RTS is held before the first bit of a transmission in the [RS-485 kernel and rts modes](rs485.md).
 
@@ -23,14 +23,14 @@ Sets how long RTS is held before the first bit of a transmission in the [RS-485 
 
 Gives a slow transceiver time to switch to transmit before data goes out. With `(rs485 kernel)` the
 driver takes whole milliseconds, so the value is rounded up (1500 becomes 2 ms), and the Windows RTS
-toggle mode has no delays, so a nonzero value makes the server fail to start there. With
+toggle mode has no delays, so a nonzero value makes the endpoint fail to start there. With
 `(rs485 rts)` the delay is exact microseconds on every platform (waits longer than 2 ms go through
-the server's poll deadline and shorter ones are spun, so they are as precise as the clock allows).
+the endpoint's poll deadline and shorter ones are spun, so they are as precise as the clock allows).
 
 ## Examples
 
 ```scheme
-(server (mode rtu-device) (path "/dev/ttyS1") (rs485 kernel) (rts-delay-before-us 2000))
+(endpoint (mode rtu-device) (path "/dev/ttyS1") (rs485 kernel) (rts-delay-before-us 2000))
 (device (unit-id 1) (holding 0 (static 1)))
 ```
 

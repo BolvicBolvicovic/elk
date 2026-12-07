@@ -15,7 +15,7 @@
 ;   coil 0 run command   coil 1 fault reset
 ;   discrete 0 running   discrete 1 fault active
 
-(server (mode tcp) (port 1502))
+(endpoint (mode tcp) (port 1502))
 
 (device
   (name "Variable frequency drive")

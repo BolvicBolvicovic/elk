@@ -1,4 +1,4 @@
-# `(server (baud ...))`
+# `(endpoint (baud ...))`
 
 Sets the serial speed, from which RTU derives its frame timing.
 
@@ -29,7 +29,7 @@ tty's current rate is used where there is one. See [serial framing](framing.md).
 ## Examples
 
 ```scheme
-(server (mode rtu-pty) (baud 19200))
+(endpoint (mode rtu-pty) (baud 19200))
 (device (unit-id 1) (holding 0 (static 1)))
 ```
 

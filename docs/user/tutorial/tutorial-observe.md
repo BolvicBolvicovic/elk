@@ -3,8 +3,8 @@
 > **Summary:** See what your client does to the station: the web UI, the health and readiness endpoints, Prometheus metrics and request logs, from the `elk` program, from C and from Python.
 
 The observability endpoint is a small HTTP server inside the same process, driven by the same loop as the
-Modbus server (no extra thread). In a config it is the `http` entry of the `(server ...)` form; in code
-it is part of the server options. The web UI and the control API of [step 5](tutorial-faults.md) have no
+Modbus server (no extra thread). In a config it is the `http` entry of the `(endpoint ...)` form; in code
+it is part of the endpoint options. The web UI and the control API of [step 5](tutorial-faults.md) have no
 password: keep the endpoint on `127.0.0.1`.
 
 ## The web UI

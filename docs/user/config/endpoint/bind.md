@@ -1,6 +1,6 @@
-# `(server (bind ...))`
+# `(endpoint (bind ...))`
 
-Sets the address the server listens on.
+Sets the address the endpoint listens on.
 
 ## Syntax
 
@@ -26,14 +26,14 @@ Sets the address the server listens on.
 `ADDRESS` is an IPv4 or IPv6 literal or a host name (letters, digits, `.`, `-` and `_`). A zone/scoped
 link-local suffix such as `"fe80::1%eth0"` is not accepted.
 
-A host name is kept as written in the config and resolved once, when the server is created (and by
+A host name is kept as written in the config and resolved once, when the endpoint is created (and by
 `--check`, so a name that does not resolve fails with `bind address 'NAME' is not an IP address and
 does not resolve to one`). The resolved IPv4 addresses are tried first, then the IPv6 ones, and the
-server listens on the first address that binds; the others are not used, so `"localhost"` is
+endpoint listens on the first address that binds; the others are not used, so `"localhost"` is
 `127.0.0.1` even when the resolver lists `::1` first. A name that resolves to several addresses
-therefore binds one of them, not all. The check for two servers on one port compares the text of
+therefore binds one of them, not all. The check for two endpoints on one port compares the text of
 the addresses, so `"localhost"` and `"127.0.0.1"` are not recognised as the same listener (the second
-bind fails when the server starts). The HTTP endpoint accepts a name the same way
+bind fails when the endpoint starts). The HTTP endpoint accepts a name the same way
 ([http](http.md)).
 
 - `"0.0.0.0"`: all IPv4 interfaces (explicit opt-in for remote clients).
@@ -51,7 +51,7 @@ sockets default to loopback; remote connections require an explicit `(bind "0.0.
 ## Examples
 
 ```scheme
-(server (mode tcp) (bind "0.0.0.0") (port 1502))
+(endpoint (mode tcp) (bind "0.0.0.0") (port 1502))
 (device (unit-id 1) (holding 0 (static 1)))
 ```
 

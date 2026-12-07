@@ -300,71 +300,71 @@
       "items": [
         "docs/user/config/format.md",
         {
-          "index": "docs/user/config/server/index.md",
-          "title": "Server",
+          "index": "docs/user/config/endpoint/index.md",
+          "title": "Endpoint",
           "groups": [
             {
               "title": "Transport",
               "entries": [
-                "docs/user/config/server/server.md",
-                "docs/user/config/server/id.md",
-                "docs/user/config/server/mode.md",
-                "docs/user/config/server/path.md",
-                "docs/user/config/server/framing.md"
+                "docs/user/config/endpoint/endpoint.md",
+                "docs/user/config/endpoint/id.md",
+                "docs/user/config/endpoint/mode.md",
+                "docs/user/config/endpoint/path.md",
+                "docs/user/config/endpoint/framing.md"
               ]
             },
             {
               "title": "Network",
               "entries": [
-                "docs/user/config/server/port.md",
-                "docs/user/config/server/bind.md",
-                "docs/user/config/server/seed.md",
-                "docs/user/config/server/idle-timeout-ms.md",
-                "docs/user/config/server/show-registers.md"
+                "docs/user/config/endpoint/port.md",
+                "docs/user/config/endpoint/bind.md",
+                "docs/user/config/endpoint/seed.md",
+                "docs/user/config/endpoint/idle-timeout-ms.md",
+                "docs/user/config/endpoint/show-registers.md"
               ]
             },
             {
               "title": "Serial line and timing",
               "entries": [
-                "docs/user/config/server/baud.md",
-                "docs/user/config/server/frame-gap-ms.md",
-                "docs/user/config/server/strict-t15.md",
-                "docs/user/config/server/char-timing.md",
-                "docs/user/config/server/broadcast-execute.md",
-                "docs/user/config/server/data-bits.md",
-                "docs/user/config/server/parity.md",
-                "docs/user/config/server/stop-bits.md",
-                "docs/user/config/server/rs485.md",
-                "docs/user/config/server/rts-active.md",
-                "docs/user/config/server/rts-delay-before-us.md",
-                "docs/user/config/server/rts-delay-after-us.md"
+                "docs/user/config/endpoint/baud.md",
+                "docs/user/config/endpoint/frame-gap-ms.md",
+                "docs/user/config/endpoint/strict-t15.md",
+                "docs/user/config/endpoint/char-timing.md",
+                "docs/user/config/endpoint/broadcast-execute.md",
+                "docs/user/config/endpoint/data-bits.md",
+                "docs/user/config/endpoint/parity.md",
+                "docs/user/config/endpoint/stop-bits.md",
+                "docs/user/config/endpoint/rs485.md",
+                "docs/user/config/endpoint/rts-active.md",
+                "docs/user/config/endpoint/rts-delay-before-us.md",
+                "docs/user/config/endpoint/rts-delay-after-us.md"
               ]
             },
             {
               "title": "HTTP",
               "entries": [
-                "docs/user/config/server/http.md",
-                "docs/user/config/server/http-ui.md",
-                "docs/user/config/server/http-allowed-host.md"
+                "docs/user/config/endpoint/http.md",
+                "docs/user/config/endpoint/http-ui.md",
+                "docs/user/config/endpoint/http-allowed-host.md"
               ]
             },
             {
               "title": "Faults",
               "entries": [
-                "docs/user/config/server/fault.md"
+                "docs/user/config/endpoint/fault.md"
               ]
             },
             {
               "title": "TLS",
               "entries": [
-                "docs/user/config/server/tls.md",
-                "docs/user/config/server/tls-certificate.md",
-                "docs/user/config/server/tls-private-key.md",
-                "docs/user/config/server/tls-ca-certificate.md",
-                "docs/user/config/server/tls-handshake-timeout-ms.md",
-                "docs/user/config/server/tls-require-client-certificate.md",
-                "docs/user/config/server/tls-min-version.md",
-                "docs/user/config/server/tls-ciphers.md"
+                "docs/user/config/endpoint/tls.md",
+                "docs/user/config/endpoint/tls-certificate.md",
+                "docs/user/config/endpoint/tls-private-key.md",
+                "docs/user/config/endpoint/tls-ca-certificate.md",
+                "docs/user/config/endpoint/tls-handshake-timeout-ms.md",
+                "docs/user/config/endpoint/tls-require-client-certificate.md",
+                "docs/user/config/endpoint/tls-min-version.md",
+                "docs/user/config/endpoint/tls-ciphers.md"
               ]
             }
           ]
@@ -379,7 +379,7 @@
                 "docs/user/config/device/device.md",
                 "docs/user/config/device/unit-id.md",
                 "docs/user/config/device/any-unit.md",
-                "docs/user/config/device/servers.md",
+                "docs/user/config/device/endpoints.md",
                 "docs/user/config/device/gateway.md",
                 "docs/user/config/device/name.md",
                 "docs/user/config/device/note.md"
