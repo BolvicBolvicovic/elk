@@ -9,14 +9,14 @@ When elk cannot carry out a request it answers with an exception: the function c
 | 01 | Illegal Function | the function code is not one of the [function codes](function-codes.md) |
 | 02 | Illegal Data Address | any address of the request is not defined in the config (or is above 65535), a write targets a machine-owned point such as a state register, or a write touches a point configured `(access read-only)` |
 | 03 | Illegal Data Value | quantity is 0 or above the limit, the request has the wrong length or byte count, or a single-coil value is not `FF00` / `0000` |
-| 04 | Slave Device Failure | FC 01/02/03/04/23 and user-defined `(registers ...)` reads covering a point whose `(degradation (fail-after-ms ...))` has passed; successful FC 02/04 reads via `(fault (kind sensor-disconnect))`; any response via `(fault (kind exception) (code 4))` |
-| 05 | Acknowledge | only via `(fault (kind exception) (code 5))` |
-| 06 | Slave Device Busy | only via `(fault (kind exception) (code 6))` |
-| 07 | Negative Acknowledge | only via `(fault (kind exception) (code 7))` |
-| 08 | Memory Parity Error | only via `(fault (kind exception) (code 8))` |
+| 04 | Slave Device Failure | FC 01/02/03/04/23 and user-defined `(registers ...)` reads covering a point whose `(degradation (fail-after-ms ...))` has passed; successful FC 02/04 reads via `(fault (kind sensor-disconnect))`; any response via `(fault (kind error) (code 4))` |
+| 05 | Acknowledge | only via `(fault (kind error) (code 5))` |
+| 06 | Slave Device Busy | only via `(fault (kind error) (code 6))` |
+| 07 | Negative Acknowledge | only via `(fault (kind error) (code 7))` |
+| 08 | Memory Parity Error | only via `(fault (kind error) (code 8))` |
 | 09 | reserved | never emitted and rejected by config |
-| 0A (10) | Gateway Path Unavailable | only via `(fault (kind exception) (code 10))` |
-| 0B (11) | Gateway Target Device Failed to Respond | no device has the requested unit id; also available via `(fault (kind exception) (code 11))` |
+| 0A (10) | Gateway Path Unavailable | only via `(fault (kind error) (code 10))` |
+| 0B (11) | Gateway Target Device Failed to Respond | no device has the requested unit id; also available via `(fault (kind error) (code 11))` |
 
 Codes 01 to 04 and 0B come from the simulator's own checks. Codes 05 to 08 and 0A are never produced
 by validation: they exist only for fault injection. Code 04 is also produced by a fired

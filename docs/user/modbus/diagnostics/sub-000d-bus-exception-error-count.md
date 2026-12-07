@@ -16,7 +16,7 @@ Response:  08 | 000D | count (2)
 ## Behaviour
 
 - Goes up for every exception response that is actually sent: address errors, value errors and
-  injected `exception` faults. The counter starts at 0.
+  injected `error` faults. The counter starts at 0.
 - A real exception that a `drop` fault suppresses still counts; an injected exception that is
   suppressed only goes up the no-response counter.
 

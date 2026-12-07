@@ -39,7 +39,7 @@ None: any code that is not built in gets exception 01.
 - A user-defined code is processed like a built-in one: the request counts in the FC 08, 0x0B and
   0x0C diagnostic counters and in the [metrics](../observability/metrics/metrics.md), exception answers
   count as exceptions, listen-only mode suppresses the response, and the faults `delay`, `drop`,
-  `exception`, `corrupt`, `disconnect` and `restart` apply. `sensor-disconnect` affects only
+  `error`, `corrupt`, `disconnect` and `restart` apply. `sensor-disconnect` affects only
   function codes 02 and 04.
 - A user-defined code changes no device state: `(registers ...)` only reads.
 - The `(on ...)` patterns are config text; a C or Python program defines a code answered by a callback instead (below). `elk_device_info()` lists both kinds.

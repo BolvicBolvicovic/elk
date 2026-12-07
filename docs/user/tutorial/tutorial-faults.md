@@ -124,20 +124,20 @@ with elk.Context() as ctx:
     with ctx.serve(elk.EndpointOptions(port=1502)).start():
         with elk.Client(port=1502, unit=1) as plc:
             # Make every answer an exception 06 (endpoint device busy).
-            dev.set_fault("exception", code=6)
+            dev.set_fault("error", code=6)
             try:
                 plc.read_holding_registers(0, 2)
             except elk.ModbusException as exc:
                 print("with the fault: exception", exc.code)
 
             # Clear the fault: the station answers normally again.
-            dev.clear_fault("exception")
+            dev.clear_fault("error")
             print("without the fault:", plc.read_holding_registers(0, 2))
             print("faults on the device:", sorted(dev.info().faults))
 ```
 
 - **Scheme / Bash.** The two `(fault ...)` forms above, in the `(device ...)` form.
-- **C.** @ref elk_fault_defaults "elk_fault_defaults()" returns the defaults of a kind (every answer, no schedule, corrupt mode `pdu`); set the fields the kind needs (`delay_ms`, `code`, `mode`) and `percent` or a `schedule`. @ref elk_device_set_fault "elk_device_set_fault()" checks the fault like the config loader does (a delay needs `delay_ms` from 1 to 60000, an exception needs `code`, a schedule excludes a percent, and so on) and replaces the fault of that kind the device had; @ref elk_device_clear_fault "elk_device_clear_fault()" removes it and fails with `ELK_ERR_INVALID` when that kind is not set. The change applies from the next request.
+- **C.** @ref elk_fault_defaults "elk_fault_defaults()" returns the defaults of a kind (every answer, no schedule, corrupt mode `pdu`); set the fields the kind needs (`delay_ms`, `code`, `mode`) and `percent` or a `schedule`. @ref elk_device_set_fault "elk_device_set_fault()" checks the fault like the config loader does (a delay needs `delay_ms` from 1 to 60000, an error fault takes an optional `code`, a schedule excludes a percent, and so on) and replaces the fault of that kind the device had; @ref elk_device_clear_fault "elk_device_clear_fault()" removes it and fails with `ELK_ERR_INVALID` when that kind is not set. The change applies from the next request.
 - **Python.** \ref elk::core::Device::set_fault "Device.set_fault()" takes the kind (a name or a `FaultKind`) and the options of the config form as arguments: `percent`, `delay_ms`, `code`, `mode` and `schedule`, a list of `(after_ms, count)` steps. \ref elk::core::Device::clear_fault "Device.clear_fault()" removes the fault (`ElkError` when it is not set). A mistake raises `ElkError` with the reason.
 
 The Python script is its own client and prints:
@@ -255,14 +255,14 @@ with elk.Context() as ctx:
     with ctx.serve(options).start():
         with elk.Client(port=1502, unit=1) as plc:
             # Make every answer an exception 06 (endpoint device busy).
-            control("PUT", "/api/devices/1/faults/exception", '{"code": 6, "percent": 100}')
+            control("PUT", "/api/devices/1/faults/error", '{"code": 6, "percent": 100}')
             try:
                 plc.read_holding_registers(0, 2)
             except elk.ModbusException as exc:
                 print("with the fault: exception", exc.code)
 
             # Clear the fault: the station answers normally again.
-            control("DELETE", "/api/devices/1/faults/exception")
+            control("DELETE", "/api/devices/1/faults/error")
             print("without the fault:", plc.read_holding_registers(0, 2))
 ```
 
@@ -296,9 +296,9 @@ level falls again from 4.5; with `station.scm` of step 1 it stays at 4.5.) Fault
 device busy), to find out what its client does, then clears the fault:
 
 ```bash
-curl -s -X PUT -d '{"code":6,"percent":100}' localhost:9102/api/devices/1/faults/exception
+curl -s -X PUT -d '{"code":6,"percent":100}' localhost:9102/api/devices/1/faults/error
 ./tools/modbus_probe.py holding 2 1
-curl -s -X DELETE localhost:9102/api/devices/1/faults/exception
+curl -s -X DELETE localhost:9102/api/devices/1/faults/error
 ./tools/modbus_probe.py holding 2 1
 ```
 

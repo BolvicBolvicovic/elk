@@ -30,17 +30,25 @@ class FaultTest(unittest.TestCase):
     def test_exception_fault_reaches_the_wire_and_clears(self):
         sock = self.serve()
         self.assertEqual(mbap_read(sock, 1, 0), [0x1234])
-        self.dev.set_fault("exception", code=6)
+        self.dev.set_fault("error", code=6)
         self.assertEqual(mbap_read(sock, 1, 0), ("exception", 6))
-        info = self.dev.info().faults["exception"]
+        info = self.dev.info().faults["error"]
         self.assertEqual((info.code, info.percent, info.scheduled), (6, 100, False))
-        self.dev.set_fault(elk.FaultKind.EXCEPTION, code=4)  # replaces
+        self.dev.set_fault(elk.FaultKind.ERROR, code=4)  # replaces
         self.assertEqual(mbap_read(sock, 1, 0), ("exception", 4))
-        self.dev.clear_fault("exception")
+        self.dev.clear_fault("error")
         self.assertEqual(mbap_read(sock, 1, 0), [0x1234])
-        self.assertNotIn("exception", self.dev.info().faults)
+        self.assertNotIn("error", self.dev.info().faults)
         with self.assertRaises(elk.ElkError):
-            self.dev.clear_fault("exception")  # not set
+            self.dev.clear_fault("error")  # not set
+
+    def test_error_fault_without_code_answers_exception_04(self):
+        sock = self.serve()
+        self.dev.set_fault("error")
+        self.assertEqual(mbap_read(sock, 1, 0), ("exception", 4))
+        self.assertEqual(self.dev.info().faults["error"].code, 0)
+        self.dev.set_fault("error", code=2)
+        self.assertEqual(mbap_read(sock, 1, 0), ("exception", 2))
 
     def test_percent_zero_never_fires_and_delay_is_reported(self):
         self.dev.set_fault("drop", percent=0)
@@ -52,13 +60,13 @@ class FaultTest(unittest.TestCase):
         self.assertEqual(mbap_read(sock, 1, 0), [0x1234])
 
     def test_schedule_fires_for_its_count(self):
-        self.dev.set_fault("exception", code=6, schedule=[(0, 2)])
-        self.assertTrue(self.dev.info().faults["exception"].scheduled)
+        self.dev.set_fault("error", code=6, schedule=[(0, 2)])
+        self.assertTrue(self.dev.info().faults["error"].scheduled)
         sock = self.serve()
         self.assertEqual(mbap_read(sock, 1, 0), ("exception", 6))
         self.assertEqual(mbap_read(sock, 1, 0), ("exception", 6))
         self.assertEqual(mbap_read(sock, 1, 0), [0x1234])
-        self.dev.set_fault("exception", code=5, schedule=[{"after_ms": 0, "count": 1}])
+        self.dev.set_fault("error", code=5, schedule=[{"after_ms": 0, "count": 1}])
         self.assertEqual(mbap_read(sock, 1, 0), ("exception", 5))
         self.assertEqual(mbap_read(sock, 1, 0), [0x1234])
 
@@ -80,9 +88,8 @@ class FaultTest(unittest.TestCase):
             (("delay",), {"delay_ms": 60001}, "delay_ms"),
             (("drop",), {"delay_ms": 5}, "delay_ms"),
             (("drop",), {"code": 4}, "code"),
-            (("exception",), {}, "code"),
-            (("exception",), {"code": 9}, "reserved"),
-            (("exception",), {"code": 12}, "code"),
+            (("error",), {"code": 9}, "reserved"),
+            (("error",), {"code": 12}, "code"),
             (("drop",), {"percent": 101}, "percent"),
             (("drop",), {"percent": 50, "schedule": [(0, 1)]}, "percent"),
             (("drop",), {"schedule": [(0, 0)]}, "schedule"),
@@ -175,7 +182,7 @@ class EndpointFaultTest(unittest.TestCase):
 
     def test_invalid_server_faults_raise(self):
         cases = [
-            (("exception",), {}),
+            (("error",), {}),
             (("restart",), {"delay_ms": 60001}),
             (("drop",), {"delay_ms": 5}),
             (("sensor-disconnect",), {}),
@@ -190,7 +197,7 @@ class EndpointFaultTest(unittest.TestCase):
                 with self.assertRaises(ElkError):
                     self.endpoint.set_fault(*args, **kwargs)
         with self.assertRaises(ElkError):
-            self.endpoint.clear_fault("exception")
+            self.endpoint.clear_fault("error")
 
     def test_disconnect_is_for_tcp_modes_only(self):
         self.endpoint.set_fault("disconnect")

@@ -283,7 +283,7 @@ parse_args(int argc, char** argv, cli_t* cli)
 static const char* const FAULT_NAMES[ELK_FAULT_KIND_COUNT] = {
 	[ELK_FAULT_DELAY]             = "delay",
 	[ELK_FAULT_DROP]              = "drop",
-	[ELK_FAULT_EXCEPTION]         = "exception",
+	[ELK_FAULT_ERROR]             = "error",
 	[ELK_FAULT_CORRUPT]           = "corrupt",
 	[ELK_FAULT_DISCONNECT]        = "disconnect",
 	[ELK_FAULT_RESTART]           = "restart",
@@ -316,9 +316,12 @@ fault_text(const elk_device_info_t* info, char* buf, size_t size)
 		{
 			snprintf(part, sizeof(part), "delay %s by %u ms", trigger, info->faults[kind].delay_ms);
 		} break;
-		case ELK_FAULT_EXCEPTION:
+		case ELK_FAULT_ERROR:
 		{
-			snprintf(part, sizeof(part), "exception %u on %s", info->faults[kind].code, trigger);
+			if (info->faults[kind].code != 0)
+				snprintf(part, sizeof(part), "error %u on %s", info->faults[kind].code, trigger);
+			else
+				snprintf(part, sizeof(part), "error on %s", trigger);
 		} break;
 		default: { snprintf(part, sizeof(part), "%s %s", FAULT_NAMES[kind], trigger); } break;
 		}

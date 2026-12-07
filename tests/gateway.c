@@ -363,7 +363,7 @@ TEST(GatewayRepliesGetTheFaultsOfTheGatewayDevice)
 	ASSERT_EQ(elk_device_clear_fault(gw.dev, ELK_FAULT_DELAY), ELK_OK);
 
 	/* The exception replaces the reply, the request still reached the PLC. */
-	ASSERT_EQ(elk_device_set_fault(gw.dev, ELK_FAULT_EXCEPTION, &error), ELK_OK);
+	ASSERT_EQ(elk_device_set_fault(gw.dev, ELK_FAULT_ERROR, &error), ELK_OK);
 	ASSERT_EQ(elk_client_write_register(c, 1, 5, 9), ELK_ERR_EXCEPTION);
 	ASSERT_EQ(elk_client_last_exception(c), 4);
 	ASSERT_EQ(elk_client_read_holding_registers(direct, 1, 5, 1, &v), ELK_OK);

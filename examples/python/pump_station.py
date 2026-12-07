@@ -413,14 +413,14 @@ def main():
                 print(line)
         base = f"http://127.0.0.1:{options.http_port}"
         urllib.request.urlopen(urllib.request.Request(
-            base + "/api/devices/1/faults/exception", data=b'{"code": 6}', method="PUT"), timeout=2)
+            base + "/api/devices/1/faults/error", data=b'{"code": 6}', method="PUT"), timeout=2)
         try:
             plc.holding(SETPOINT, 2)
         except ModbusException as exc:
             print("with the fault injected:", exc)
             check("the injected fault answers exception 06", exc.code == 6)
         urllib.request.urlopen(urllib.request.Request(
-            base + "/api/devices/1/faults/exception", method="DELETE"), timeout=2)
+            base + "/api/devices/1/faults/error", method="DELETE"), timeout=2)
         check("the fault is cleared", plc.holding(MODE) == [MANUAL])
 
         # Step 5, threads: the process on a thread, while the server answers clients.

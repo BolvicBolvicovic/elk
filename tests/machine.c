@@ -1344,10 +1344,10 @@ TEST(EffectiveFaultsFollowActiveStateAndFirstMachineWins)
 	add_after(first, 0, 1, 100);
 	first->states[0].faults.by_kind[FAULT_DROP] = (fault_t){ .percent = 100 };
 	first->states[0].faults.present |= FAULT_BIT(FAULT_DROP);
-	first->states[1].faults.by_kind[FAULT_EXCEPTION] = (fault_t){
-		.exception_code = 4, .percent = 100,
+	first->states[1].faults.by_kind[FAULT_ERROR] = (fault_t){
+		.error_code = 4, .percent = 100,
 	};
-	first->states[1].faults.present |= FAULT_BIT(FAULT_EXCEPTION);
+	first->states[1].faults.present |= FAULT_BIT(FAULT_ERROR);
 	add_state(second, "idle");
 	second->states[0].faults.by_kind[FAULT_DELAY] = (fault_t){ .delay_ms = 5, .percent = 100 };
 	second->states[0].faults.present |= FAULT_BIT(FAULT_DELAY);
@@ -1360,13 +1360,13 @@ TEST(EffectiveFaultsFollowActiveStateAndFirstMachineWins)
 	effective = device_effective_faults(dev);
 	ASSERT_EQ(effective.by_kind[FAULT_DELAY].delay_ms, 5);
 	ASSERT_EQ(effective.by_kind[FAULT_DROP].percent, 100);
-	ASSERT_EQ((effective.present & FAULT_BIT(FAULT_EXCEPTION)), 0);
+	ASSERT_EQ((effective.present & FAULT_BIT(FAULT_ERROR)), 0);
 
 	device_tick(dev, 100);
 	effective = device_effective_faults(dev);
 	ASSERT_EQ(effective.by_kind[FAULT_DELAY].delay_ms, 5);
 	ASSERT_EQ(effective.by_kind[FAULT_DROP].percent, 0); /* second machine's overlay now applies */
-	ASSERT_EQ(effective.by_kind[FAULT_EXCEPTION].exception_code, 4);
+	ASSERT_EQ(effective.by_kind[FAULT_ERROR].error_code, 4);
 	ASSERT_EQ(device_machine_fault_present(dev, FAULT_DISCONNECT), false);
 }
 
@@ -1621,8 +1621,8 @@ TEST(EffectiveFaultsKeepUnmentionedDeviceFaults)
 
 	dev->faults.by_kind[FAULT_DELAY] = (fault_t){ .delay_ms = 25, .percent = 100 };
 	dev->faults.present |= FAULT_BIT(FAULT_DELAY);
-	dev->faults.by_kind[FAULT_EXCEPTION] = (fault_t){ .exception_code = 8, .percent = 100 };
-	dev->faults.present |= FAULT_BIT(FAULT_EXCEPTION);
+	dev->faults.by_kind[FAULT_ERROR] = (fault_t){ .error_code = 8, .percent = 100 };
+	dev->faults.present |= FAULT_BIT(FAULT_ERROR);
 	add_state(def, "idle");
 	def->states[0].faults.by_kind[FAULT_DROP] = (fault_t){ .percent = 100 };
 	def->states[0].faults.present |= FAULT_BIT(FAULT_DROP);
@@ -1631,10 +1631,10 @@ TEST(EffectiveFaultsKeepUnmentionedDeviceFaults)
 
 	effective = device_effective_faults(dev);
 	ASSERT_EQ(effective.by_kind[FAULT_DELAY].delay_ms, 25);
-	ASSERT_EQ(effective.by_kind[FAULT_EXCEPTION].exception_code, 8);
+	ASSERT_EQ(effective.by_kind[FAULT_ERROR].error_code, 8);
 	ASSERT_EQ(effective.by_kind[FAULT_DROP].percent, 100);
 	ASSERT_EQ(effective.present,
-		  (FAULT_BIT(FAULT_DELAY) | FAULT_BIT(FAULT_EXCEPTION) | FAULT_BIT(FAULT_DROP)));
+		  (FAULT_BIT(FAULT_DELAY) | FAULT_BIT(FAULT_ERROR) | FAULT_BIT(FAULT_DROP)));
 }
 
 static void
@@ -1644,7 +1644,7 @@ add_overlay_schedule(machine_def_t* def, u16 state, fault_kind_t kind, u8 code,
 	fault_t* fault = &def->states[state].faults.by_kind[kind];
 
 	*fault = (fault_t){
-		.exception_code = code,
+		.error_code = code,
 		.schedule_count = 1,
 		.schedule_id    = 77,
 		.schedule       = { { .after_ms = after_ms, .count = count } },
@@ -1667,15 +1667,15 @@ TEST(OverlayWithIdenticalScheduleRestartsProgress)
 
 	ASSERT_SUCCESS(device_add_point(dev, &p) == NULL);
 	rng_seed(&rng, 1);
-	dev->faults.by_kind[FAULT_EXCEPTION] = (fault_t){
-		.exception_code = 4, .schedule_count = 1, .schedule_id = 77,
+	dev->faults.by_kind[FAULT_ERROR] = (fault_t){
+		.error_code = 4, .schedule_count = 1, .schedule_id = 77,
 		.schedule = { { .after_ms = 0, .count = 5 } },
 	};
-	dev->faults.present |= FAULT_BIT(FAULT_EXCEPTION);
+	dev->faults.present |= FAULT_BIT(FAULT_ERROR);
 	add_state(def, "idle");
 	add_state(def, "alarm");
 	add_after(def, 0, 1, 100);
-	add_overlay_schedule(def, 1, FAULT_EXCEPTION, 6, 0, 5);
+	add_overlay_schedule(def, 1, FAULT_ERROR, 6, 0, 5);
 	ASSERT_SUCCESS(device_add_machine(dev, def) == NULL);
 	prepare(dev, 0);
 

@@ -78,7 +78,7 @@ _Static_assert((int)ELK_LOG_DEBUG == (int)LOG_LEVEL_DEBUG &&
 	       (int)ELK_LOG_OFF == (int)LOG_LEVEL_OFF, "log level enum");
 _Static_assert((int)ELK_FAULT_DELAY == (int)FAULT_DELAY &&
 	       (int)ELK_FAULT_DROP == (int)FAULT_DROP &&
-	       (int)ELK_FAULT_EXCEPTION == (int)FAULT_EXCEPTION &&
+	       (int)ELK_FAULT_ERROR == (int)FAULT_ERROR &&
 	       (int)ELK_FAULT_CORRUPT == (int)FAULT_CORRUPT &&
 	       (int)ELK_FAULT_DISCONNECT == (int)FAULT_DISCONNECT &&
 	       (int)ELK_FAULT_RESTART == (int)FAULT_RESTART &&
@@ -709,7 +709,7 @@ elk_device_info(const elk_device_t* dev, elk_device_info_t* out)
 		out->faults[i].scheduled      = fault->schedule_id != 0;
 		out->faults[i].percent        = fault->percent;
 		out->faults[i].delay_ms       = fault->delay_ms;
-		out->faults[i].code = fault->exception_code;
+		out->faults[i].code = fault->error_code;
 	}
 	out->custom_fc_count = dev->custom_fc_count;
 	for (u32 i = 0; i < dev->custom_fc_count; i++)
@@ -1070,9 +1070,9 @@ fault_from_public(elk_t* ctx, elk_fault_kind_t kind, const elk_fault_t* in, faul
 	    kind != ELK_FAULT_RESTART &&
 	    in->delay_ms != 0)
 		return fail(ctx, ELK_ERR_INVALID, "delay_ms is only valid for kind delay and restart");
-	if (kind != ELK_FAULT_EXCEPTION &&
+	if (kind != ELK_FAULT_ERROR &&
 	    in->code != 0)
-		return fail(ctx, ELK_ERR_INVALID, "code is only valid for kind exception");
+		return fail(ctx, ELK_ERR_INVALID, "code is only valid for kind error");
 	if (in->schedule_count > ELK_FAULT_MAX_STEPS)
 		return fail(ctx, ELK_ERR_INVALID, "a schedule has at most %d steps", ELK_FAULT_MAX_STEPS);
 	if (in->schedule_count != 0 &&
@@ -1082,7 +1082,7 @@ fault_from_public(elk_t* ctx, elk_fault_kind_t kind, const elk_fault_t* in, faul
 		return fail(ctx, ELK_ERR_INVALID, "invalid corrupt mode");
 	*fault = (fault_t){ 0 };
 	fault->delay_ms       = in->delay_ms;
-	fault->exception_code = in->code;
+	fault->error_code = in->code;
 	fault->percent        = in->schedule_count != 0 ? 100 : in->percent;
 	fault->corrupt_mode   = kind == ELK_FAULT_CORRUPT ? (fault_corrupt_mode_t)(in->mode + 1) :
 				FAULT_CORRUPT_NONE;

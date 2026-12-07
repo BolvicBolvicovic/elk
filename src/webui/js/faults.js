@@ -2,7 +2,7 @@
    one, and the Active faults tile of the overview.
    Exports init(), load(), loadIfStale() (load when the list is more than a second old). */
 const faults = (function (dom, api, session) {
-  const KINDS = ["delay", "drop", "exception", "corrupt", "disconnect", "restart", "sensor-disconnect"];
+  const KINDS = ["delay", "drop", "error", "corrupt", "disconnect", "restart", "sensor-disconnect"];
   var $ = dom.$, el = dom.el, say = dom.say;
   var loadedAt = 0;
 
@@ -43,7 +43,7 @@ const faults = (function (dom, api, session) {
       j.faults.forEach(function (f) {
         var d = [];
         if (f.delay_ms !== undefined) { d.push("delay_ms " + f.delay_ms); }
-        if (f.code !== undefined) { d.push("code " + f.code); }
+        if (f.code) { d.push("code " + f.code); }
         if (f.mode !== undefined) { d.push("mode " + f.mode); }
         if (f.scheduled) { d.push("scheduled"); }
         body.appendChild(row([f.kind, f.percent, d.join(", ")], f.kind, "/faults/" + f.kind, f.kind));
@@ -62,7 +62,7 @@ const faults = (function (dom, api, session) {
   function fields() {
     var k = $("fkind").value;
     $("fdelay_l").hidden = k !== "delay";
-    $("fcode_l").hidden = k !== "exception";
+    $("fcode_l").hidden = k !== "error";
     $("fmode_l").hidden = k !== "corrupt";
   }
   function init() {
@@ -72,7 +72,7 @@ const faults = (function (dom, api, session) {
     $("fset").addEventListener("click", function () {
       var k = $("fkind").value, b = { percent: dom.number("fpercent") };
       if (k === "delay") { b.delay_ms = dom.number("fdelay"); }
-      if (k === "exception") { b.code = dom.number("fcode"); }
+      if (k === "error" && $("fcode").value.trim() !== "") { b.code = dom.number("fcode"); }
       if (k === "corrupt") { b.mode = $("fmode").value; }
       if (Object.keys(b).some(function (n) { return n !== "mode" && isNaN(b[n]); })) { say("ferr", "Fields must be numbers"); return; }
       api.call("PUT", session.base() + "/faults/" + k, b).then(function () { say("ferr", "Set " + k, false); load(); })

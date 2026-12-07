@@ -1924,13 +1924,13 @@ TEST(RtuServerBroadcastDoesNotConsumeFaultScheduleStep)
 	DEFER(ts_defer_arena_release, &arena);
 	DEFER(child_abort, &child);
 	ASSERT_EQ(dev != NULL);
-	dev->faults.by_kind[FAULT_EXCEPTION] = (fault_t){
-		.exception_code = EXC_SLAVE_DEVICE_BUSY,
+	dev->faults.by_kind[FAULT_ERROR] = (fault_t){
+		.error_code = EXC_SLAVE_DEVICE_BUSY,
 		.schedule_count = 1,
 		.schedule_id    = 1,
 		.schedule       = { { .after_ms = 0, .count = 1 } },
 	};
-	dev->faults.present |= FAULT_BIT(FAULT_EXCEPTION);
+	dev->faults.present |= FAULT_BIT(FAULT_ERROR);
 	{
 		device_t* devices[] = { dev };
 		ASSERT_EQ(rtu_child_start_opts_flags(&child, devices, 1, 20, 0, false, true));

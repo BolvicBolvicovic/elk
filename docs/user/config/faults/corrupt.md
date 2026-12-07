@@ -32,7 +32,7 @@ Corrupts the response so a client sees wrong data or a bad checksum.
 transport recomputes CRC (RTU), LRC (ASCII), or MBAP length (TCP), so receivers see a structurally
 valid frame with wrong data, never a CRC/LRC error and no FC08 `0x000C` communication-error count.
 `checksum` corruption is the opposite: the frame reaches the wire with a deliberately wrong CRC/LRC.
-`pdu` or `checksum` corruption still applies to an injected [exception](exception.md).
+`pdu` or `checksum` corruption still applies to an injected [error](error.md).
 
 A checksum-corrupt overlay is rejected in `tcp` mode even when the machine state it sits in is never
 entered.
@@ -51,5 +51,5 @@ entered.
 
 ## See also
 
-- [exception](exception.md)
+- [error](error.md)
 - [Modbus support](../../modbus/modbus-overview.md)

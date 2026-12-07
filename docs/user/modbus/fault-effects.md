@@ -10,9 +10,9 @@ non-repeating `schedule`. The canonical rules for schedules and limits are in th
 Built-in faults only alter the response: the request still runs, and its effects on the device stay. Only [custom faults](../config/faults/custom.md) of a config and [custom fault handlers](../library/library-device.md#custom-faults) of a program run before the request is processed and may change device values.
 Silent paths (broadcast, unknown unit, listen-only) never trigger a disconnect.
 
-## Exception
+## Error
 
-A fired `exception` fault replaces the response that normal processing produced, including an
+A fired `error` fault answers a Modbus exception (its `code`, default 04) that replaces the response that normal processing produced, including an
 exception response, and does not undo the request's effects. A sent injected exception is counted
 like a real one. A suppressed injected exception only goes up the no-response counter (real
 exceptions keep their accounting even when dropped). Busy and NAK counts use the injected code,
@@ -21,7 +21,7 @@ not the byte after a `corrupt` flip.
 ## Sensor disconnect
 
 A fired `sensor-disconnect` turns a successful FC 02 or FC 04 read into exception 04. Other function
-codes and error responses are unchanged, the connection stays open, and a fired generic `exception`
+codes and error responses are unchanged, the connection stays open, and a fired generic `error`
 fault wins over it.
 
 ## Corrupt

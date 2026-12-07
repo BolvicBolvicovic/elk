@@ -477,11 +477,11 @@ TEST(ObsControlSetsAndClearsServerFaults)
 	ASSERT_EQ(status_is(resp, 200) && (obs.link.present & (1u << NET_LINK_DROP)) == 0);
 	ASSERT_EQ(control(&obs, port, "DELETE", "/api/endpoint/faults/drop", "", resp, sizeof(resp)));
 	ASSERT_EQ(status_is(resp, 404));
-	ASSERT_EQ(control(&obs, port, "DELETE", "/api/endpoint/faults/exception", "", resp, sizeof(resp)));
+	ASSERT_EQ(control(&obs, port, "DELETE", "/api/endpoint/faults/error", "", resp, sizeof(resp)));
 	ASSERT_EQ(status_is(resp, 404));
 
 	/* Validation. */
-	ASSERT_EQ(control(&obs, port, "PUT", "/api/endpoint/faults/exception", "{\"code\":6}", resp, sizeof(resp)));
+	ASSERT_EQ(control(&obs, port, "PUT", "/api/endpoint/faults/error", "{\"code\":6}", resp, sizeof(resp)));
 	ASSERT_EQ(status_is(resp, 422));
 	ASSERT_EQ(strstr(resp, "an endpoint fault is one of delay, drop, disconnect, corrupt or restart") != NULL);
 	/* The restart of an endpoint takes delay_ms as its down time; a device restart has none. */
@@ -581,23 +581,23 @@ TEST(ObsControlSetsAndClearsFaults)
 
 	net_handle_pdu(&obs, NULL, devs[0], devs[0]->unit_id, &rng, 1, req, sizeof(req), out, &decision, NULL);
 	ASSERT_EQ(decision.exception_code, 0);
-	ASSERT_EQ(control(&obs, port, "PUT", "/api/devices/3/faults/exception", "{\"code\":6}", resp, sizeof(resp)));
+	ASSERT_EQ(control(&obs, port, "PUT", "/api/devices/3/faults/error", "{\"code\":6}", resp, sizeof(resp)));
 	ASSERT_EQ(status_is(resp, 200));
 	net_handle_pdu(&obs, NULL, devs[0], devs[0]->unit_id, &rng, 2, req, sizeof(req), out, &decision, NULL);
 	ASSERT_EQ(decision.exception_code, 6);
 	ASSERT_EQ(control(&obs, port, "GET", "/api/devices/3/faults", "", resp, sizeof(resp)));
 	ASSERT_EQ(body_of(resp),
-		  "{\"faults\":[{\"kind\":\"exception\",\"percent\":100," "\"scheduled\":false,\"code\":6}],\"custom\":[]}");
+		  "{\"faults\":[{\"kind\":\"error\",\"percent\":100," "\"scheduled\":false,\"code\":6}],\"custom\":[]}");
 
 	/* A later PUT replaces the kind; percent 0 never fires. */
-	ASSERT_EQ(control(&obs, port, "PUT", "/api/devices/3/faults/exception", "{\"code\":4,\"percent\":0}", resp, sizeof(resp)));
+	ASSERT_EQ(control(&obs, port, "PUT", "/api/devices/3/faults/error", "{\"code\":4,\"percent\":0}", resp, sizeof(resp)));
 	ASSERT_EQ(status_is(resp, 200));
 	net_handle_pdu(&obs, NULL, devs[0], devs[0]->unit_id, &rng, 3, req, sizeof(req), out, &decision, NULL);
 	ASSERT_EQ(decision.exception_code, 0);
 
-	ASSERT_EQ(control(&obs, port, "DELETE", "/api/devices/3/faults/exception", "", resp, sizeof(resp)));
-	ASSERT_EQ(status_is(resp, 200) && (devs[0]->faults.present & FAULT_BIT(FAULT_EXCEPTION)) == 0);
-	ASSERT_EQ(control(&obs, port, "DELETE", "/api/devices/3/faults/exception", "", resp, sizeof(resp)));
+	ASSERT_EQ(control(&obs, port, "DELETE", "/api/devices/3/faults/error", "", resp, sizeof(resp)));
+	ASSERT_EQ(status_is(resp, 200) && (devs[0]->faults.present & FAULT_BIT(FAULT_ERROR)) == 0);
+	ASSERT_EQ(control(&obs, port, "DELETE", "/api/devices/3/faults/error", "", resp, sizeof(resp)));
 	ASSERT_EQ(status_is(resp, 404));
 	ASSERT_EQ(control(&obs, port, "GET", "/api/devices/3/faults", "", resp, sizeof(resp)));
 	ASSERT_EQ(body_of(resp), "{\"faults\":[],\"custom\":[]}");
@@ -625,9 +625,14 @@ TEST(ObsControlSetsAndClearsFaults)
 	ASSERT_EQ(status_is(resp, 422));
 	ASSERT_EQ(control(&obs, port, "PUT", "/api/devices/3/faults/delay", "{\"delay_ms\":60001}", resp, sizeof(resp)));
 	ASSERT_EQ(status_is(resp, 422));
-	ASSERT_EQ(control(&obs, port, "PUT", "/api/devices/3/faults/exception", "{\"code\":9}", resp, sizeof(resp)));
+	/* The code is optional: without it Modbus answers exception 04. */
+	ASSERT_EQ(control(&obs, port, "PUT", "/api/devices/3/faults/error", "{}", resp, sizeof(resp)));
+	ASSERT_EQ(status_is(resp, 200));
+	net_handle_pdu(&obs, NULL, devs[0], devs[0]->unit_id, &rng, 6, req, sizeof(req), out, &decision, NULL);
+	ASSERT_EQ(decision.exception_code, EXC_SLAVE_DEVICE_FAILURE);
+	ASSERT_EQ(control(&obs, port, "PUT", "/api/devices/3/faults/error", "{\"code\":9}", resp, sizeof(resp)));
 	ASSERT_EQ(status_is(resp, 422));
-	ASSERT_EQ(control(&obs, port, "PUT", "/api/devices/3/faults/exception", "{\"code\":12}", resp, sizeof(resp)));
+	ASSERT_EQ(control(&obs, port, "PUT", "/api/devices/3/faults/error", "{\"code\":12}", resp, sizeof(resp)));
 	ASSERT_EQ(status_is(resp, 422));
 	ASSERT_EQ(control(&obs, port, "PUT", "/api/devices/3/faults/drop", "{\"percent\":101}", resp, sizeof(resp)));
 	ASSERT_EQ(status_is(resp, 422));

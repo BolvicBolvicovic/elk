@@ -16,7 +16,7 @@ Response:  08 | 0011 | count (2)
 ## Behaviour
 
 - Goes up for each exception 06 (Device Busy) response, including injected ones with
-  `(fault (kind exception) (code 6))`. Otherwise 0.
+  `(fault (kind error) (code 6))`. Otherwise 0.
 
 ## Errors
 

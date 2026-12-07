@@ -16,7 +16,7 @@ elk_device_faults_total{unit="1",kind="delay"}
 
 ## Behaviour
 
-- Kinds are `delay`, `drop`, `exception`, `corrupt`, `disconnect`, `restart` and `sensor-disconnect`.
+- Kinds are `delay`, `drop`, `error`, `corrupt`, `disconnect`, `restart` and `sensor-disconnect`.
 - Configured kinds appear even at 0.
 
 ## Examples

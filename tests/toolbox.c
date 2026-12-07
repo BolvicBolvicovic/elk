@@ -59,22 +59,31 @@ TEST(ToolboxSetAndClearFaultChangeTheResponse)
 	elk_device_t*	dev = new_device(&ctx);
 	DEFER(ts_defer_destroy, &ctx);
 	elk_device_info_t	info;
-	elk_fault_t		f = elk_fault_defaults(ELK_FAULT_EXCEPTION);
+	elk_fault_t		f = elk_fault_defaults(ELK_FAULT_ERROR);
 	elk_point_t		p = { .space = ELK_HOLDING, .address = 0, .type = ELK_TYPE_U16, .value = 7 };
 
 	ASSERT_EQ(dev != NULL && elk_device_add_point(dev, &p) == ELK_OK);
 	ASSERT_EQ(decide(dev, READ_HOLDING, sizeof(READ_HOLDING)).exception_code, 0);
 
 	f.code = 6;
-	ASSERT_EQ(elk_device_set_fault(dev, ELK_FAULT_EXCEPTION, &f), ELK_OK);
+	ASSERT_EQ(elk_device_set_fault(dev, ELK_FAULT_ERROR, &f), ELK_OK);
 	ASSERT_EQ(decide(dev, READ_HOLDING, sizeof(READ_HOLDING)).exception_code, 6);
 	ASSERT_EQ(elk_device_info(dev, &info));
-	ASSERT_EQ(info.faults[ELK_FAULT_EXCEPTION].present && info.faults[ELK_FAULT_EXCEPTION].code == 6);
-	ASSERT_EQ(info.faults[ELK_FAULT_EXCEPTION].percent == 100 && !info.faults[ELK_FAULT_EXCEPTION].scheduled);
+	ASSERT_EQ(info.faults[ELK_FAULT_ERROR].present && info.faults[ELK_FAULT_ERROR].code == 6);
+	ASSERT_EQ(info.faults[ELK_FAULT_ERROR].percent == 100 && !info.faults[ELK_FAULT_ERROR].scheduled);
 
 	f.code = 4;	/* a second call replaces the fault of the kind */
-	ASSERT_EQ(elk_device_set_fault(dev, ELK_FAULT_EXCEPTION, &f), ELK_OK);
+	ASSERT_EQ(elk_device_set_fault(dev, ELK_FAULT_ERROR, &f), ELK_OK);
 	ASSERT_EQ(decide(dev, READ_HOLDING, sizeof(READ_HOLDING)).exception_code, 4);
+
+	f.code = 2;
+	ASSERT_EQ(elk_device_set_fault(dev, ELK_FAULT_ERROR, &f), ELK_OK);
+	ASSERT_EQ(decide(dev, READ_HOLDING, sizeof(READ_HOLDING)).exception_code, 2);
+
+	f.code = 0;	/* no code: Modbus answers 04, Server Device Failure */
+	ASSERT_EQ(elk_device_set_fault(dev, ELK_FAULT_ERROR, &f), ELK_OK);
+	ASSERT_EQ(decide(dev, READ_HOLDING, sizeof(READ_HOLDING)).exception_code, 4);
+	ASSERT_EQ(elk_device_info(dev, &info) && info.faults[ELK_FAULT_ERROR].code == 0);
 
 	f = elk_fault_defaults(ELK_FAULT_DELAY);
 	f.delay_ms = 250;
@@ -95,10 +104,10 @@ TEST(ToolboxSetAndClearFaultChangeTheResponse)
 	ASSERT_EQ(elk_device_set_fault(dev, ELK_FAULT_SENSOR_DISCONNECT, &f), ELK_OK);
 	ASSERT_EQ(decide(dev, READ_HOLDING, sizeof(READ_HOLDING)).sensor_disconnect);
 
-	ASSERT_EQ(elk_clear_fault(dev, ELK_FAULT_EXCEPTION), ELK_OK);
+	ASSERT_EQ(elk_clear_fault(dev, ELK_FAULT_ERROR), ELK_OK);
 	ASSERT_EQ(decide(dev, READ_HOLDING, sizeof(READ_HOLDING)).exception_code, 0);
-	ASSERT_EQ(elk_device_info(dev, &info) && !info.faults[ELK_FAULT_EXCEPTION].present);
-	ASSERT_EQ(elk_device_clear_fault(dev, ELK_FAULT_EXCEPTION), ELK_ERR_INVALID);	/* not set */
+	ASSERT_EQ(elk_device_info(dev, &info) && !info.faults[ELK_FAULT_ERROR].present);
+	ASSERT_EQ(elk_device_clear_fault(dev, ELK_FAULT_ERROR), ELK_ERR_INVALID);	/* not set */
 }
 
 TEST(ToolboxFaultScheduleFiresForItsCountOnly)
@@ -135,9 +144,8 @@ TEST(ToolboxSetFaultRejectsInvalidFaults)
 		{ ELK_FAULT_DELAY,      100, 60001, 0,  0, 0,        0, ELK_CORRUPT_PDU, "delay_ms" },
 		{ ELK_FAULT_DROP,       100, 5,     0,  0, 0,        0, ELK_CORRUPT_PDU, "delay_ms" },
 		{ ELK_FAULT_DROP,       100, 0,     4,  0, 0,        0, ELK_CORRUPT_PDU, "code" },
-		{ ELK_FAULT_EXCEPTION,  100, 0,     0,  0, 0,        0, ELK_CORRUPT_PDU, "code" },
-		{ ELK_FAULT_EXCEPTION,  100, 0,     9,  0, 0,        0, ELK_CORRUPT_PDU, "reserved" },
-		{ ELK_FAULT_EXCEPTION,  100, 0,     12, 0, 0,        0, ELK_CORRUPT_PDU, "code" },
+		{ ELK_FAULT_ERROR,  100, 0,     9,  0, 0,        0, ELK_CORRUPT_PDU, "reserved" },
+		{ ELK_FAULT_ERROR,  100, 0,     12, 0, 0,        0, ELK_CORRUPT_PDU, "code" },
 		{ ELK_FAULT_DROP,       101, 0,     0,  0, 0,        0, ELK_CORRUPT_PDU, "percent" },
 		{ ELK_FAULT_DROP,       50,  0,     0,  1, 0,        1, ELK_CORRUPT_PDU, "percent" },
 		{ ELK_FAULT_DROP,       0,   0,     0,  1, 0,        0, ELK_CORRUPT_PDU, "schedule" },

@@ -16,7 +16,7 @@ Response:  08 | 0010 | count (2)
 ## Behaviour
 
 - Goes up for each exception 07 (Negative Acknowledge) response, including injected ones with
-  `(fault (kind exception) (code 7))`. Otherwise 0.
+  `(fault (kind error) (code 7))`. Otherwise 0.
 - The count follows the injected code, not the byte after a `corrupt` flip.
 
 ## Errors

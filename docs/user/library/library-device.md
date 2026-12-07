@@ -90,14 +90,14 @@ A lag follows either a constant (`.target`) or another point. The followed point
 
 ## Faults
 
-A fault changes what the device does with an answer: it arrives late, never arrives, becomes an exception, is corrupted, closes the connection, restarts the device or makes the sensors fail. A @ref elk_fault_t "elk_fault_t" has the options of the config `(fault ...)` form ([reference](../config/faults/index.md)); start from @ref elk_fault_defaults "elk_fault_defaults()" and set what the kind needs:
+A fault changes what the device does with an answer: it arrives late, never arrives, becomes an error, is corrupted, closes the connection, restarts the device or makes the sensors fail. A @ref elk_fault_t "elk_fault_t" has the options of the config `(fault ...)` form ([reference](../config/faults/index.md)); start from @ref elk_fault_defaults "elk_fault_defaults()" and set what the kind needs:
 
 ```c
-elk_fault_t busy = elk_fault_defaults(ELK_FAULT_EXCEPTION);
+elk_fault_t busy = elk_fault_defaults(ELK_FAULT_ERROR);
 
 busy.code = 6;      /* server device busy */
 busy.percent = 30;  /* three answers in ten */
-if (elk_set_fault(dev, ELK_FAULT_EXCEPTION, &busy) != ELK_OK)
+if (elk_set_fault(dev, ELK_FAULT_ERROR, &busy) != ELK_OK)
 	fprintf(stderr, "error: %s\n", elk_last_error(ctx));
 ```
 

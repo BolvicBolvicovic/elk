@@ -6,9 +6,9 @@ Injects a failure into the responses of a device: a delay, a drop, an exception,
 
 ```scheme
 (fault
-  (kind delay|drop|exception|corrupt|disconnect|restart|sensor-disconnect)  ; or custom, see custom.md
+  (kind delay|drop|error|corrupt|disconnect|restart|sensor-disconnect)  ; or custom, see custom.md
   [(delay-ms N)]                  ; delay only
-  [(code N)]                      ; exception only
+  [(code N)]                      ; error only
   [(mode pdu|register|checksum)]  ; corrupt only, default pdu
   [(percent N)]                   ; not allowed together with schedule
   [(schedule (step (after-ms N) (count N)) ...)])
@@ -35,23 +35,23 @@ exclusive.
 |---|---|
 | [`delay`](delay.md) | Send the response late. |
 | [`drop`](drop.md) | Never send the response. |
-| [`exception`](exception.md) | Replace the response with a Modbus exception. |
+| [`error`](error.md) | Replace the response with a protocol error (Modbus: an exception, default 04). |
 | [`corrupt`](corrupt.md) | Corrupt the response in the selected `mode`. |
 | [`disconnect`](disconnect.md) | Drop the response and close the client connection (TCP-like transports only). |
 | [`restart`](restart.md) | Restart the device after the response is built. |
 | [`sensor-disconnect`](sensor-disconnect.md) | Replace successful FC 02 and FC 04 reads with exception 04. |
 | [`custom`](custom.md) | Run your own statements before the request is processed. |
 
-`delay-ms` is accepted only for `delay`, `code` only for `exception` and `mode` only for `corrupt`;
-`delay`, `drop`, `exception`, `restart` and `sensor-disconnect` are valid in every mode.
+`delay-ms` is accepted only for `delay`, `code` only for `error` and `mode` only for `corrupt`;
+`delay`, `drop`, `error`, `restart` and `sensor-disconnect` are valid in every mode.
 
-**How faults combine.** Fault kinds combine: a fired exception replaces the response; `pdu` or
+**How faults combine.** Fault kinds combine: a fired error replaces the response; `pdu` or
 `checksum` corruption then still applies to that injected exception, while `register` corruption leaves
 non-register response shapes unchanged. `drop` (including `disconnect`) suppresses the response the
-other kinds produced. A `sensor-disconnect` read also yields to a fired generic `exception` code.
+other kinds produced. A `sensor-disconnect` read also yields to a fired generic `error` code.
 
 **What faults do not change.** The built-in faults do not change how the request itself is processed (only the [custom fault handlers](../../library/library-device.md#custom-faults) of a program run before it and may change device values): writes apply,
-and counters and ramp timing update before the response is built. `delay`, `drop`, `exception`,
+and counters and ramp timing update before the response is built. `delay`, `drop`, `error`,
 `corrupt` and `disconnect` then alter only that response. `restart` additionally resets device state,
 and `sensor-disconnect` changes successful sensor reads by design. An exception replaces the response
 with `[FC|0x80][code]`. A sent injected exception is counted like a real exception and not as a
@@ -68,7 +68,7 @@ whatever device answers, and takes only the kinds `delay`, `drop`, `disconnect`,
 ## Errors
 
 - `only one is allowed per kind`: a fault kind may be defined only once per device or per state; combine different kinds instead.
-- `code is only valid for kind exception`: remove `(code ...)` from other fault kinds.
+- `code is only valid for kind error`: remove `(code ...)` from other fault kinds.
 - `delay-ms is only valid for kind delay and restart`: remove `(delay-ms ...)` from other fault kinds.
 - `mode is only valid for kind corrupt`: remove `(mode ...)` from other fault kinds.
 
@@ -79,7 +79,7 @@ whatever device answers, and takes only the kinds `delay`, `drop`, `disconnect`,
   (holding 0 (static 1))
   (fault (kind delay) (delay-ms 1500) (percent 30))   ; 3 in 10 answers arrive 1.5 s late
   (fault (kind drop) (percent 20))                    ; 1 in 5 answers never arrives
-  (fault (kind exception) (code 4) (percent 100))     ; every answer becomes exception 04
+  (fault (kind error) (code 4) (percent 100))     ; every answer becomes exception 04
   (fault (kind corrupt) (mode register) (percent 50)) ; half of the register reads carry a wrong value
   (fault (kind sensor-disconnect)                     ; sensor reads fail during 600 requests
     (schedule (step (after-ms 5000) (count 600))))    ; after 5 s, then recover

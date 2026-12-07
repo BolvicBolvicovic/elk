@@ -32,7 +32,7 @@ profiles and change what you need.
   your own vendor codes.
 - **Realistic data:** 16, 32 and 64-bit integers, floats, strings, any word and byte order; values that
   ramp, follow a setpoint, drift, wear out or are driven by a scripted state machine.
-- **Faults on demand:** delays, drops, exceptions, corrupted frames, disconnects and restarts, by
+- **Faults on demand:** delays, drops, errors, corrupted frames, disconnects and restarts, by
   chance or by schedule.
 - **Observable:** health and readiness endpoints, Prometheus metrics, JSON logs, and a runtime
   control API.

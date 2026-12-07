@@ -67,13 +67,13 @@ options of the example):
 ```python
 base = f"http://127.0.0.1:{options.http_port}"
 urllib.request.urlopen(urllib.request.Request(
-    base + "/api/devices/1/faults/exception", data=b'{"code": 6}', method="PUT"), timeout=2)
+    base + "/api/devices/1/faults/error", data=b'{"code": 6}', method="PUT"), timeout=2)
 try:
     plc.holding(SETPOINT, 2)
 except ModbusException as exc:
     print("with the fault injected:", exc)
 urllib.request.urlopen(urllib.request.Request(
-    base + "/api/devices/1/faults/exception", method="DELETE"), timeout=2)
+    base + "/api/devices/1/faults/error", method="DELETE"), timeout=2)
 ```
 
 ```text

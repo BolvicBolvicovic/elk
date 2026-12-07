@@ -47,7 +47,7 @@ FC 12 (0x0C), FC 15 (0x0F), FC 16 (0x10), FC 17 (0x11), FC 20 (0x14) through FC 
 
 Normal validation emits exception codes 01, 02, 03 and 0B (and 04 for reads of failed degraded
 points), plus the extended FC 43 / MEI 0x0D failures (`AB FF ... 0D AE/CE ...`). Codes 05 to 08 and
-0A are available only through the repeatable `(fault (kind exception) (code N))` injection; 04 is
+0A are available only through the repeatable `(fault (kind error) (code N))` injection; 04 is
 also emitted by a `sensor-disconnect` fault and by reads of a failed `(degradation ...)` point; 09 is
 reserved. The other fault kinds (delay, drop, corrupt, disconnect, restart) are simulator behaviour,
 not Modbus exceptions, and disconnect is allowed only on TCP-like transports. See
