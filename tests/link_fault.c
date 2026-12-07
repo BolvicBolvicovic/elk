@@ -37,10 +37,16 @@ setup(elk_t** ctx)
 
 /* Serves the endpoint for @p ms. */
 static void
+pump_until(elk_endpoint_t* endpoint, u64 deadline)
+{
+	while (os_now_ms() < deadline)
+		(void)elk_endpoint_step(endpoint, 1);
+}
+
+static void
 pump(elk_endpoint_t* endpoint, u32 ms)
 {
-	for (u64 deadline = os_now_ms() + ms; os_now_ms() < deadline;)
-		(void)elk_endpoint_step(endpoint, 1);
+	pump_until(endpoint, os_now_ms() + ms);
 }
 
 static elk_fault_t
@@ -469,7 +475,7 @@ TEST(LinkRestartOnTheSerialLineGoesSilentThenAnswersAgain)
 	pump(endpoint, 60);
 	ASSERT(ts_no_data(pair[0], 30));
 
-	pump(endpoint, (u32)(down_at + 420 - os_now_ms()));	/* line up again; nothing stale is answered */
+	pump_until(endpoint, down_at + 420);	/* line up again; nothing stale is answered */
 	ASSERT(ts_no_data(pair[0], 30));
 	ASSERT(ts_rtu_send(pair[0], 3, READ_REQ, sizeof(READ_REQ), true));
 	pump(endpoint, 100);
@@ -542,7 +548,7 @@ TEST(LinkRestartClosesTheConnectionsAndRefusesNewOnesWhileDown)
 	late = -1;
 
 	ASSERT_EQ(elk_clear_fault(endpoint, ELK_FAULT_RESTART), ELK_OK);
-	pump(endpoint, (u32)(down_at + 400 - os_now_ms()));	/* past the down time */
+	pump_until(endpoint, down_at + 400);	/* past the down time */
 	late = ts_connect_loopback(port, AF_INET, 1000);
 	ASSERT(late >= 0);
 	ASSERT(tcp_ask(endpoint, late, reply, 50));
@@ -669,7 +675,7 @@ TEST(LinkRestartOnUdpClosesTheSocketAndBindsItAgain)
 	pump(endpoint, 40);
 	ASSERT_EQ(ts_udp_recv(fd, reply, sizeof(reply), 20), -1);
 
-	pump(endpoint, (u32)(down_at + 400 - os_now_ms()));	/* bound again */
+	pump_until(endpoint, down_at + 400);	/* bound again */
 	ASSERT(ts_mbap_send(fd, 3, 3, READ_REQ, sizeof(READ_REQ)));
 	pump(endpoint, 50);
 	ASSERT_EQ(ts_udp_recv(fd, reply, sizeof(reply), 100), TCP_REPLY_LEN);
