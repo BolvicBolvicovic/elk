@@ -123,6 +123,15 @@ Phase B, prove it:
    - Decide the per-protocol `exception` mapping here, when a second protocol shows what the mapping
      needs (the device fault `exception` is Modbus-specific today).
 
+After step 5, before phase C:
+
+- Endpoint faults in the [playground](../user/playground.md). Why: the playground sets and clears
+  faults only on devices (`setFault`/`clearFault` in `website/playground/js/elk.js` call
+  `elk_device_set_fault()`), so the endpoint faults (delay, drop, disconnect, corrupt, restart)
+  that a config, C, Python and HTTP can set are out of reach there. Add them to the endpoint cards
+  through `elk_endpoint_set_fault()`/`elk_endpoint_clear_fault()` and show their state and counters,
+  like the device faults.
+
 Phase C, public API, redesigned once before 1.0. Nothing has shipped, so API and ABI breaks are
 free; the cost of churn is that every change is paid again in Python, wasm and the docs:
 
