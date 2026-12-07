@@ -453,6 +453,34 @@ endpoint_close(endpoint_t* endpoint)
 	log_set_prefix(NULL);
 }
 
+u16
+endpoint_port(const endpoint_t* endpoint)
+{
+	switch (endpoint->mode)
+	{
+	case ELK_MODE_TCP: { return endpoint->tcp.stream.bind.port; } break;
+	case ELK_MODE_RTU_TCP: { return endpoint->rtu_tcp.stream.bind.port; } break;
+	case ELK_MODE_ASCII_TCP: { return endpoint->ascii_tcp.stream.bind.port; } break;
+	case ELK_MODE_UDP: { return endpoint->udp.dgram.bind.port; } break;
+	case ELK_MODE_RTU_UDP: { return endpoint->rtu_udp.dgram.bind.port; } break;
+	case ELK_MODE_ASCII_UDP: { return endpoint->ascii_udp.dgram.bind.port; } break;
+	case ELK_MODE_RTU_PTY:
+	case ELK_MODE_RTU_DEVICE:
+	case ELK_MODE_RTU_FD:
+	case ELK_MODE_ASCII_PTY:
+	case ELK_MODE_ASCII_DEVICE:
+	case ELK_MODE_ASCII_FD: { return 0; } break;
+	default: { INVALID_CODE_PATH; } break;
+	}
+	return 0;
+}
+
+u16
+endpoint_http_port(const endpoint_t* endpoint)
+{
+	return os_socket_valid(endpoint->obs.http.listen_fd) ? os_socket_port(endpoint->obs.http.listen_fd) : 0;
+}
+
 const char*
 endpoint_pty_name(const endpoint_t* endpoint)
 {

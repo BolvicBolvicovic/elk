@@ -23,13 +23,14 @@ def running_station():
         policy = Policy(dev, process)
         dev.set_access_hook(policy)
         dev.set_value("input", INFLOW, 40.0)        # no ramp: the same level curve on every run
-        options = elk.EndpointOptions(port=free_port(), http_bind_address="127.0.0.1",
-                                       http_port=free_port(), http_control=True)
+        options = elk.EndpointOptions(port=0, http_bind_address="127.0.0.1",
+                                       http_port=0, http_control=True)
         with ctx.serve(options).start() as endpoint:
+            options.port, options.http_port = endpoint.port, endpoint.http_port
             yield Station(ctx, dev, process, policy, endpoint, options)
 ```
 
-Free ports (`port=free_port()`, or `port=0` with \ref elk::core::serve "serve()") matter as soon as
+Free ports (`port=0`, read back with \ref elk::core::Endpoint::port "Endpoint.port", or \ref elk::core::Served "Served.port" with \ref elk::core::serve "serve()") matter as soon as
 tests run in parallel: any two tests may run at once.
 
 ## unittest

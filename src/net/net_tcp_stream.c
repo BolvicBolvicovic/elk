@@ -581,8 +581,15 @@ net_stream_set_tls(net_stream_t* stream, net_tls_ctx_t* ctx, u32 handshake_timeo
 int
 net_stream_listen(net_stream_t* stream, const char* bind_address, u16 port)
 {
+	int rc;
+
 	net_bind_remember(&stream->bind, bind_address, port);
-	return net_tcp_pool_listen(&stream->pool, bind_address, port);
+	rc = net_tcp_pool_listen(&stream->pool, bind_address, port);
+	/* Port 0: a restart must come back on the port the OS gave. */
+	if (rc == 0 &&
+	    port == 0)
+		stream->bind.port = os_socket_port(stream->pool.listen_fd);
+	return rc;
 }
 
 bool

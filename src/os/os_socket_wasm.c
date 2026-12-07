@@ -139,14 +139,20 @@ find_bound(vnet_kind_t kind, vnet_addr_t to)
 }
 
 static inline vnet_addr_t
-ephemeral(void)
+ephemeral_of(vnet_kind_t kind)
 {
 	vnet_addr_t a = { .ip = VNET_LOOPBACK };
 
 	do
 		a.port = (u16)(VNET_EPHEMERAL_FIRST + vnet_next_port++ % VNET_EPHEMERAL_COUNT);
-	while (find_bound(VNET_UDP, a) != VNET_NONE);
+	while (find_bound(kind, a) != VNET_NONE);
 	return a;
+}
+
+static inline vnet_addr_t
+ephemeral(void)
+{
+	return ephemeral_of(VNET_UDP);
 }
 
 /** @brief A cleared table entry of a kind, or VNET_NONE with errno = EMFILE. */
@@ -329,6 +335,8 @@ os_tcp_listen(const os_addr_t* addr, int backlog)
 	u32		i;
 
 	(void)backlog;
+	if (a.port == 0)
+		a.port = ephemeral_of(VNET_TCP_LISTEN).port;
 	if (find_bound(VNET_TCP_LISTEN, a) != VNET_NONE)
 	{
 		errno = EADDRINUSE;
@@ -391,6 +399,14 @@ os_udp_bind(const os_addr_t* addr)
 		return OS_SOCKET_INVALID;
 	vnet[i].local = a;
 	return (os_socket_t)i;
+}
+
+u16
+os_socket_port(os_socket_t s)
+{
+	const vnet_node_t* n = node(s);
+
+	return n ? n->local.port : 0;
 }
 
 os_socket_t

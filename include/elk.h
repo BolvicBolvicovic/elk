@@ -1485,7 +1485,7 @@ struct elk_endpoint_options_t
 {
 	elk_mode_t	mode;			/**< transport */
 	const char*	bind_address;		/**< TCP-family and UDP modes: an IP address or a host name (resolved at creation, IPv4 first); "0.0.0.0" opts in to remote access */
-	uint16_t	port;			/**< TCP-family and UDP modes; use 802 by convention with TLS */
+	uint16_t	port;			/**< TCP-family and UDP modes; use 802 by convention with TLS; 0 = the OS picks a free port (read it back with elk_endpoint_options()) */
 	const char*	path;			/**< *_DEVICE modes */
 	int		fd;			/**< *_FD modes: yours, never closed by the library */
 	uint32_t	seed;			/**< fault dice seed; 0 = fixed default */
@@ -1507,7 +1507,7 @@ struct elk_endpoint_options_t
 	const char*	tls_ciphers_1_2;	/**< NULL = OpenSSL default */
 	const char*	tls_ciphersuites_1_3;	/**< NULL = OpenSSL default */
 	const char*	http_bind_address;	/**< HTTP /healthz, /readyz, /metrics endpoint: an IP address or a host name; NULL = off */
-	uint16_t	http_port;		/**< endpoint port, used when http_bind_address is set */
+	uint16_t	http_port;		/**< endpoint port, used when http_bind_address is set; 0 = the OS picks a free port (read it back with elk_endpoint_options()) */
 	bool		http_control;		/**< serve the runtime control API under /api/ (needs the endpoint; no authentication) */
 	bool		http_ui;		/**< serve the web UI on `/` (needs the endpoint; implies http_control) */
 	const char*	http_allowed_hosts;	/**< extra Host names /api/ and the UI accept (loopback and the bind address always pass): up to 8 comma-separated names; NULL = none */
@@ -1912,6 +1912,10 @@ ELK_API elk_endpoint_t*	elk_endpoint_at(elk_t* ctx, size_t index);
  * @brief Returns the options an endpoint was created with.
  *
  * Strings are borrowed from the endpoint and live until elk_endpoint_close(); `fd` is -1.
+ * An endpoint created with `port` 0 (or `http_port` 0 with an HTTP address) reports the port the OS
+ * picked, in every TCP-family and UDP mode, with or without TLS; a restart fault reopens it on that
+ * port. Use it to avoid picking a free port, closing it and hoping nobody takes it before the
+ * endpoint binds.
  *
  * @param endpoint Endpoint.
  * @param out Receives the options.

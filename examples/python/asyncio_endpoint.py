@@ -8,16 +8,9 @@ client that reads it). Exit status 0 means every check passed.
 From a checkout:  make python && PYTHONPATH=python python3 examples/python/asyncio_endpoint.py
 """
 import asyncio
-import socket
 import sys
 
 import elk
-
-
-def free_port():
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        return s.getsockname()[1]
 
 
 async def main() -> int:
@@ -36,8 +29,9 @@ async def main() -> int:
         reads = []
         dev.set_access_hook(lambda access: reads.append(access.address))   # runs on the loop's thread
 
-        port = free_port()
-        async with ctx.serve(port=port).running():
+        endpoint = ctx.serve(port=0)
+        port = endpoint.port
+        async with endpoint.running():
             async def ticker():
                 for n in range(1, 4):
                     dev.set_value("holding", 0, 100 + n)                   # the host side, in the loop
@@ -54,9 +48,8 @@ async def main() -> int:
         check("hook saw the write and the read", reads, [1, 0])
 
         # Two endpoints of one context, driven by one coroutine.
-        tcp, udp = free_port(), free_port()
-        ctx.serve(port=tcp)
-        ctx.serve(mode="udp", port=udp)
+        tcp = ctx.serve(port=0).port
+        udp = ctx.serve(mode="udp", port=0).port
         task = asyncio.create_task(ctx.serve_all())
         async with elk.AsyncClient(port=tcp) as a, elk.AsyncClient(mode="udp", port=udp) as b:
             check("tcp and udp", await asyncio.gather(a.read_holding_registers(1, 1),

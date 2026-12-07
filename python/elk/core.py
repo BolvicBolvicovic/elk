@@ -67,7 +67,6 @@ import enum
 import functools
 import json
 import os
-import socket
 import tempfile
 import threading
 import time
@@ -430,7 +429,6 @@ class Direction(enum.IntEnum):
     RESPONSE = 2
 
 
-_NETWORK_MODES = (Mode.TCP, Mode.RTU_TCP, Mode.ASCII_TCP, Mode.UDP, Mode.RTU_UDP, Mode.ASCII_UDP)
 
 
 def _coerce(cls, value, what):
@@ -2129,6 +2127,29 @@ class Endpoint:
         """
         return not self._h
 
+    def _bound_options(self) -> "EndpointOptions":
+        c = _lib.EndpointOptionsC()
+        lib.elk_endpoint_options(self._live(), ctypes.byref(c))
+        return EndpointOptions._from_c(c)
+
+    @property
+    @_locked
+    def port(self) -> int:
+        """@brief The port a TCP-family or UDP endpoint is bound to; created with `port=0` it is the one the OS picked.
+
+        A restart fault reopens the endpoint on this port. In the serial modes it is the (unused) option.
+        """
+        return self._bound_options().port
+
+    @property
+    @_locked
+    def http_port(self) -> int:
+        """@brief The port of the HTTP endpoint; created with `http_port=0` it is the one the OS picked.
+
+        Meaningful when the options had an `http_bind_address`.
+        """
+        return self._bound_options().http_port
+
     @property
     @_locked
     def pty_name(self) -> Optional[str]:
@@ -3051,12 +3072,6 @@ def set_log_sink(callback: Optional[Callable[[LogLevel, str], None]]) -> None:
     lib.elk_set_log_sink(ref, None)
 
 
-def _free_port(host="127.0.0.1", kind=socket.SOCK_STREAM) -> int:
-    with socket.socket(socket.AF_INET, kind) as s:
-        s.bind((host, 0))
-        return s.getsockname()[1]
-
-
 @dataclass
 class Served:
     """@brief What serve() yields.
@@ -3120,14 +3135,9 @@ def serve(config=None, config_text: Optional[str] = None, **options):
         if base is None:
             base = EndpointOptions(port=0)
         opts = _merge(base, options)
-        mode = _coerce(Mode, opts.mode, "mode")
-        if mode in _NETWORK_MODES and not opts.port:
-            kind = socket.SOCK_DGRAM if mode in (Mode.UDP, Mode.RTU_UDP, Mode.ASCII_UDP) \
-                else socket.SOCK_STREAM
-            opts.port = _free_port(opts.bind_address or "127.0.0.1", kind)
         endpoint = ctx.serve(opts)
         endpoint.start()
-        yield Served(ctx, endpoint, opts.port)
+        yield Served(ctx, endpoint, endpoint.port)
     finally:
         ctx.close()
 

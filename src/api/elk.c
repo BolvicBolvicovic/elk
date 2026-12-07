@@ -2110,6 +2110,11 @@ create_endpoint(elk_t* ctx, endpoint_options_t o, elk_endpoint_t** out)
 	} break;
 	default: { return fail(ctx, rc, "cannot start the %s endpoint", elk_mode_name(o.mode)); } break;
 	}
+	/* A port 0 request now holds the port the OS picked. */
+	if (endpoint_port(&s->endpoint) != 0)
+		o.port = endpoint_port(&s->endpoint);
+	if (endpoint_http_port(&s->endpoint) != 0)
+		o.http_port = endpoint_http_port(&s->endpoint);
 	s->ctx        = ctx;
 	s->options    = o;
 	s->endpoint.obs.lock = &ctx->lock;

@@ -36,11 +36,9 @@ class ClientTest(unittest.TestCase):
         dev.add_function_code(0x41, lambda request: request[::-1])
         dev.add_function_code(0x43, lambda request: 5)
         dev.add_function_code(0x42, lambda request: None)
-        kind = socket.SOCK_STREAM if mode.endswith("tcp") or mode == "tcp" else socket.SOCK_DGRAM
-        port = free_port(kind)
-        endpoint = ctx.serve(mode=mode, port=port).start()
+        endpoint = ctx.serve(mode=mode, port=0).start()
         self.addCleanup(endpoint.close)
-        return port
+        return endpoint.port
 
     def test_every_call_in_every_network_mode(self):
         for mode in ("tcp", "udp", "rtu-tcp", "rtu-udp", "ascii-tcp", "ascii-udp"):
@@ -163,11 +161,11 @@ class ClientTest(unittest.TestCase):
         ctx = elk.Context()
         self.addCleanup(ctx.close)
         ctx.add_device(1).add_point("holding", 0, "u16", 77)
-        port = free_port()
-        endpoint = ctx.serve(port=port, tls_enabled=True, tls_certificate="tests/tls/server.pem",
+        endpoint = ctx.serve(port=0, tls_enabled=True, tls_certificate="tests/tls/server.pem",
                            tls_private_key="tests/tls/server.key", tls_ca_certificate="tests/tls/ca.pem",
                            tls_require_client_certificate=True).start()
         self.addCleanup(endpoint.close)
+        port = endpoint.port
         with Client(port=port, tls=True, tls_ca_file="tests/tls/ca.pem", tls_cert_file="tests/tls/client.pem",
                     tls_key_file="tests/tls/client.key") as c:
             self.assertEqual(c.read_holding_registers(0, 1), [77])

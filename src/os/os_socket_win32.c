@@ -228,6 +228,19 @@ os_udp_bind(const os_addr_t* addr)
 	return s;
 }
 
+u16
+os_socket_port(os_socket_t s)
+{
+	struct sockaddr_storage	ss  = { 0 };
+	int			len = (int)sizeof(ss);
+
+	if (getsockname(s, (struct sockaddr*)&ss, &len) != 0)
+		return 0;
+	if (ss.ss_family == AF_INET6)
+		return ntohs(((const struct sockaddr_in6*)&ss)->sin6_port);
+	return ss.ss_family == AF_INET ? ntohs(((const struct sockaddr_in*)&ss)->sin_port) : 0;
+}
+
 os_socket_t
 os_socket_open(const os_addr_t* addr, bool datagram)
 {

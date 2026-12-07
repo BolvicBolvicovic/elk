@@ -50,11 +50,9 @@ with elk.Context() as ctx:
     dev.add_point("input", 0, "f32", 21.5)
     dev.add_point("coil", 3, "bool", 1)
 
-    # Ask the kernel for a free loopback port; start() serves from a background thread.
-    with socket.socket() as probe:
-        probe.bind(("127.0.0.1", 0))
-        port = probe.getsockname()[1]
-    endpoint = ctx.serve(port=port).start()
+    # Port 0 lets the kernel pick a free loopback port; start() serves from a background thread.
+    endpoint = ctx.serve(port=0).start()
+    port = endpoint.port
 
     check("holding 10", struct.unpack(">H", request(port, 1, 3, 10, 1))[0], 1234)
     check("input 0 (float32)", struct.unpack(">f", request(port, 2, 4, 0, 2))[0], 21.5)
