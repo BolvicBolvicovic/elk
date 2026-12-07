@@ -151,7 +151,7 @@ class EndpointFaultTest(unittest.TestCase):
             try:
                 sock = socket.create_connection(("127.0.0.1", self.port), timeout=1)
                 break
-            except ConnectionRefusedError:
+            except (ConnectionRefusedError, socket.timeout):  # a refusal times out on Windows
                 self.assertLess(time.monotonic(), deadline)
                 time.sleep(0.02)
         self.addCleanup(sock.close)
