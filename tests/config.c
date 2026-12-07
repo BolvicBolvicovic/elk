@@ -180,6 +180,32 @@ TEST(ConfigPointNoteIsKeptAndSharedByCount)
 		     "note is longer than 127 bytes");
 }
 
+TEST(ConfigReaderSyntaxErrors)
+{
+	EXPECT_ERROR("(device (unit-id 1) (holding 0", "syntax error: missing close paren");
+	EXPECT_ERROR("(device (unit-id 1) (holding 0)))", "syntax error: unexpected close paren");
+	EXPECT_ERROR("(device (unit-id 1) (note \"abc", "syntax error: end of input encountered while in a string");
+	EXPECT_ERROR("(device (unit-id 1) (holding 0)) #xyz", "syntax error: #xyz is not a number");
+	/* a valid form before the broken one does not hide it */
+	EXPECT_ERROR("(device (unit-id 1) (holding 0)) (device", "syntax error");
+}
+
+TEST(ConfigReadsFormsInOrder)
+{
+	config_t	config = load_ok("(device (unit-id 7) (holding 0)) (device (unit-id 3) (holding 0)) (device (unit-id 5) (holding 0))");
+
+	ASSERT_EQ(config.device_count, 3);
+	ASSERT_EQ(config.devices[0]->unit_id, 7);
+	ASSERT_EQ(config.devices[1]->unit_id, 3);
+	ASSERT_EQ(config.devices[2]->unit_id, 5);
+}
+
+TEST(ConfigEmptyTextHasNoDevice)
+{
+	EXPECT_ERROR("", "the file has no (device ...) form");
+	EXPECT_ERROR("  ; only a comment\n", "the file has no (device ...) form");
+}
+
 TEST(ConfigErrorsAreReadable)
 {
 	static const struct cfg_case cases[] = {
