@@ -160,7 +160,7 @@ add_fault(fault_set_t* set, fault_kind_t kind, u32 delay_ms, u8 code, u32 percen
 {
 	set->by_kind[kind] = (fault_t){
 		.delay_ms       = delay_ms,
-		.exception_code = code,
+		.error_code     = code,
 		.percent        = percent,
 	};
 	set->present |= FAULT_BIT(kind);
@@ -238,7 +238,7 @@ TEST(FaultExceptionDecisionUsesCodeAtHundredPercent)
 	rng_t		rng;
 	fault_set_t	set = { 0 };
 
-	add_fault(&set, FAULT_EXCEPTION, 0, EXC_SLAVE_DEVICE_BUSY, 100);
+	add_fault(&set, FAULT_ERROR, 0, EXC_SLAVE_DEVICE_BUSY, 100);
 	rng_seed(&rng, 5);
 	for (u32 i = 0; i < 100; i++)
 	{
@@ -248,7 +248,7 @@ TEST(FaultExceptionDecisionUsesCodeAtHundredPercent)
 		ASSERT_EQ(!d.drop && !d.disconnect && d.delay_ms == 0 && !d.corrupt);
 	}
 
-	set.by_kind[FAULT_EXCEPTION].percent = 0;
+	set.by_kind[FAULT_ERROR].percent = 0;
 	rng_seed(&rng, 5);
 	for (u32 i = 0; i < 100; i++)
 	{
@@ -330,7 +330,7 @@ TEST(FaultDecisionsAreDeterministicForSeed)
 	rng_t		second;
 	fault_set_t	set = { 0 };
 
-	add_fault(&set, FAULT_EXCEPTION, 0, EXC_MEMORY_PARITY_ERROR, 40);
+	add_fault(&set, FAULT_ERROR, 0, EXC_MEMORY_PARITY_ERROR, 40);
 	rng_seed(&first, 1234);
 	rng_seed(&second, 1234);
 	for (u32 i = 0; i < 100; i++)
@@ -837,8 +837,8 @@ TEST(FaultPairsCombineInOneDecision)
 		bool		drop, corrupt;
 	} cases[] = {
 		{ "delay+corrupt",     FAULT_DELAY,     FAULT_CORRUPT,   200, 0, false, true },
-		{ "exception+corrupt", FAULT_EXCEPTION, FAULT_CORRUPT,   0, EXC_SLAVE_DEVICE_BUSY, false, true },
-		{ "drop+exception",    FAULT_DROP,      FAULT_EXCEPTION, 0, EXC_MEMORY_PARITY_ERROR, true, false },
+		{ "exception+corrupt", FAULT_ERROR, FAULT_CORRUPT,   0, EXC_SLAVE_DEVICE_BUSY, false, true },
+		{ "drop+exception",    FAULT_DROP,      FAULT_ERROR, 0, EXC_MEMORY_PARITY_ERROR, true, false },
 	};
 
 	for (u32 c = 0; c < ARRAY_COUNT(cases); c++)
@@ -852,7 +852,7 @@ TEST(FaultPairsCombineInOneDecision)
 			fault_kind_t kind = k == 0 ? cases[c].a : cases[c].b;
 
 			add_fault(&set, kind, kind == FAULT_DELAY ? cases[c].delay_ms : 0,
-				  kind == FAULT_EXCEPTION ? cases[c].code : 0, 100);
+				  kind == FAULT_ERROR ? cases[c].code : 0, 100);
 		}
 		rng_seed(&rng, 11 + c);
 		for (u32 i = 0; i < 100; i++)

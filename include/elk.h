@@ -497,7 +497,7 @@ enum elk_fault_kind_t
 {
 	ELK_FAULT_DELAY,
 	ELK_FAULT_DROP,
-	ELK_FAULT_EXCEPTION,
+	ELK_FAULT_ERROR,
 	ELK_FAULT_CORRUPT,
 	ELK_FAULT_DISCONNECT,
 	ELK_FAULT_RESTART,
@@ -529,7 +529,7 @@ struct elk_fault_t
 {
 	uint32_t		percent;	/**< chance per request, 0 to 100 (not with a schedule) */
 	uint32_t		delay_ms;	/**< ELK_FAULT_DELAY: 1 to 60000, required; ELK_FAULT_RESTART of an endpoint (elk_endpoint_set_fault()): the down time, 0 to 60000, 0 = reopen at the next step */
-	uint8_t			code;		/**< ELK_FAULT_EXCEPTION only: 1-8, 10 or 11, required */
+	uint8_t			code;		/**< ELK_FAULT_ERROR only: 1-8, 10 or 11; 0 = the protocol default (Modbus: 04) */
 	elk_corrupt_mode_t	mode;		/**< ELK_FAULT_CORRUPT only; ignored by other kinds */
 	uint32_t		schedule_count;	/**< 0 (use percent) to ELK_FAULT_MAX_STEPS */
 	/** @brief One step of the schedule. */
@@ -555,7 +555,7 @@ ELK_API elk_fault_t	elk_fault_defaults(elk_fault_kind_t kind);
  * elk_fault_kind_t and only those configured on the device itself are listed. A fault fires
  * on `percent` of the responses, or by a fixed schedule when `scheduled` is set (percent is
  * then meaningless). delay_ms is set for ELK_FAULT_DELAY and code for
- * ELK_FAULT_EXCEPTION. Faults come from a config (elk_load_config()) or from elk_set_fault(). User-defined function codes come from the config or from
+ * ELK_FAULT_ERROR. Faults come from a config (elk_load_config()) or from elk_set_fault(). User-defined function codes come from the config or from
  * elk_device_add_function_code(); the latter are listed with an empty name.
  */
 struct elk_device_info_t
@@ -571,7 +571,7 @@ struct elk_device_info_t
 		bool		scheduled;	/**< fires by schedule, not by percent */
 		uint32_t	percent;	/**< share of responses, 0-100 */
 		uint32_t	delay_ms;	/**< ELK_FAULT_DELAY only */
-		uint8_t		code;		/**< ELK_FAULT_EXCEPTION only */
+		uint8_t		code;		/**< ELK_FAULT_ERROR only */
 	} faults[ELK_FAULT_KIND_COUNT];	/**< indexed by elk_fault_kind_t */
 	uint32_t	custom_fc_count;	/**< user-defined function codes, from (function-code ...) or elk_device_add_function_code() */
 	/** @brief One user-defined function code of the device. */

@@ -127,11 +127,11 @@ class PumpStationTest(unittest.TestCase):
         self.assertEqual(self.station.dev.get_string("holding", ps.SITE_NAME), "NORTH-01")
 
     def test_client_survives_an_injected_exception(self):
-        self.station.http("PUT", "/api/devices/1/faults/exception", {"code": 6})
+        self.station.http("PUT", "/api/devices/1/faults/error", {"code": 6})
         with self.assertRaises(ModbusException) as raised:
             read_status(self.plc)
         self.assertEqual(raised.exception.code, 6)
-        self.station.http("DELETE", "/api/devices/1/faults/exception")
+        self.station.http("DELETE", "/api/devices/1/faults/error")
         self.assertEqual(read_status(self.plc)["site"], "NORTH-01")
 
 

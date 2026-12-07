@@ -246,7 +246,7 @@ function editValue(td, unit, p) {
 }
 
 // The fields a fault kind uses (see docs/user/config/faults/).
-const FAULT_FIELDS = { delay: ['percent', 'delay_ms'], exception: ['percent', 'code'], corrupt: ['percent', 'mode'] };
+const FAULT_FIELDS = { delay: ['percent', 'delay_ms'], error: ['percent', 'code'], corrupt: ['percent', 'mode'] };
 
 function faultControls(d) {
 	const box = el('div', 'pg-faults');

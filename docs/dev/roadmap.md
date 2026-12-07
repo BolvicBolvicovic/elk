@@ -120,8 +120,9 @@ Phase B, prove it:
 
 5. A minimal second protocol on the same links, for example an MQTT publisher (it also exercises
    outbound links and push). Let it correct the adapter interface before anything is public.
-   - Decide the per-protocol `exception` mapping here, when a second protocol shows what the mapping
-     needs (the device fault `exception` is Modbus-specific today).
+   - The device fault is the protocol-neutral `error` (optional `code`); each adapter maps it to its
+     own error. Modbus is done (exception `code`, default 04); the MQTT adapter adds its mapping and a
+     row on [the error fault page](../user/config/faults/error.md).
 
 After step 5, before phase C:
 

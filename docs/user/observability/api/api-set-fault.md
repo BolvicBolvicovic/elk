@@ -17,7 +17,7 @@ PUT /api/endpoint/faults/{kind}
 ## Valid in
 
 - `(control on)`
-- kinds `delay`, `drop`, `exception`, `corrupt`, `disconnect`, `restart`, `sensor-disconnect`
+- kinds `delay`, `drop`, `error`, `corrupt`, `disconnect`, `restart`, `sensor-disconnect`
 
 ## Behaviour
 
@@ -27,7 +27,7 @@ PUT /api/endpoint/faults/{kind}
 | Kind | Field |
 |---|---|
 | `delay` | `delay_ms`, 1 to 60000, required |
-| `exception` | `code`, one of 1 to 8, 10, 11, required |
+| `error` | `code`, one of 1 to 8, 10, 11; optional, Modbus answers 04 without it |
 | `corrupt` | `mode`: `pdu`, `register` or `checksum`, default `pdu` |
 | `restart` | `delay_ms`, the down time, 0 to 60000, default 0; on the endpoint only |
 
@@ -45,7 +45,7 @@ PUT /api/endpoint/faults/{kind}
 [fault](../../config/endpoint/fault.md) inside `(endpoint ...)`: the fault acts on the replies of every device of
 the endpoint whose HTTP section answers. What differs:
 
-- only `delay`, `drop`, `disconnect`, `corrupt` and `restart` apply; `exception` and `sensor-disconnect`
+- only `delay`, `drop`, `disconnect`, `corrupt` and `restart` apply; `error` and `sensor-disconnect`
   answer 422. The endpoint `restart` is [another fault](../../config/endpoint/fault-restart.md) than the device one: it takes
   `delay_ms` as the down time (a device restart refuses it with 422), closes every connection and the listener, socket or line for that long
   and leaves the devices as they are;
@@ -64,7 +64,7 @@ the endpoint whose HTTP section answers. What differs:
 
 ```bash
 curl -s -X PUT -d '{"delay_ms":250,"percent":100}' http://127.0.0.1:9102/api/devices/1/faults/delay
-curl -s -X PUT -d '{"code":6}' http://127.0.0.1:9102/api/devices/1/faults/exception
+curl -s -X PUT -d '{"code":6}' http://127.0.0.1:9102/api/devices/1/faults/error
 ```
 
 ```json

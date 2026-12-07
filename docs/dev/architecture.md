@@ -13,7 +13,7 @@
  ASCII/UDP client ──ASCII frame datagram► proto/ascii_udp_server ───┘
                                                   │                              fault_decide_at()
                                                   ▼
-     device/fault (delay / drop / exception / corrupt / disconnect /
+     device/fault (delay / drop / error / corrupt / disconnect /
                    restart / sensor-disconnect)
 
  config file ──► config/config ──► config/config_device ──► device/device

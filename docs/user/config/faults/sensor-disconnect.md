@@ -21,7 +21,7 @@ Replaces successful FC 02 and FC 04 reads with exception 04, like a lost sensor.
 
 A successful FC 02 (discrete inputs) or FC 04 (input registers) read answers exception 04 (slave
 device failure). Other function codes and error responses are unaffected, the connection stays open,
-and the request is still processed normally. If a generic [`exception`](exception.md) fault also
+and the request is still processed normally. If a generic [`error`](error.md) fault also
 fires, its configured code wins. Scheduling it models a persistent sensor outage.
 
 ## Examples

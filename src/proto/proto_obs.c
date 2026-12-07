@@ -158,7 +158,7 @@ net_obs_request(net_obs_t* obs, const char* peer, const device_t* dev, u8 unit, 
 	bool				fired[FAULT_KIND_COUNT] = {
 		[FAULT_DELAY]             = d->delay_ms > 0,
 		[FAULT_DROP]              = d->drop,
-		[FAULT_EXCEPTION]         = d->exception_code != 0,
+		[FAULT_ERROR]         = d->exception_code != 0,
 		[FAULT_CORRUPT]           = d->corrupt != FAULT_CORRUPT_NONE,
 		[FAULT_DISCONNECT]        = d->disconnect,
 		[FAULT_RESTART]           = d->restart,

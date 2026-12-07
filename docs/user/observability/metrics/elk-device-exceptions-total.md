@@ -16,7 +16,7 @@ elk_device_exceptions_total{unit="1",code="2"}
 
 ## Behaviour
 
-- Counts exceptions from the device and from an `exception` fault alike.
+- Counts exceptions from the device and from an `error` fault alike.
 - The `code` label is the exception code in decimal.
 
 ## Examples

@@ -13,7 +13,7 @@
 const char* const FAULT_KIND_NAMES[FAULT_KIND_COUNT] = {
 	[FAULT_DELAY]             = "delay",
 	[FAULT_DROP]              = "drop",
-	[FAULT_EXCEPTION]         = "exception",
+	[FAULT_ERROR]             = "error",
 	[FAULT_CORRUPT]           = "corrupt",
 	[FAULT_DISCONNECT]        = "disconnect",
 	[FAULT_RESTART]           = "restart",
@@ -53,12 +53,13 @@ fault_check(fault_kind_t kind, const fault_t* fault, bool tcp_like, bool mbap, b
 		    fault->delay_ms > FAULT_MAX_DELAY_MS)
 			return "delay_ms must be 1-60000";
 	} break;
-	case FAULT_EXCEPTION:
+	case FAULT_ERROR:
 	{
-		if (fault->exception_code < FAULT_MIN_EXCEPTION ||
-		    fault->exception_code > FAULT_MAX_EXCEPTION)
+		if (fault->error_code != 0 &&
+		    (fault->error_code < FAULT_MIN_EXCEPTION ||
+		     fault->error_code > FAULT_MAX_EXCEPTION))
 			return "code must be 1-11";
-		if (fault->exception_code == 9)
+		if (fault->error_code == 9)
 			return "code 9 is reserved";
 	} break;
 	case FAULT_CORRUPT:
@@ -140,8 +141,10 @@ fault_decide_at(const fault_set_t* set, rng_t* rng, fault_runtime_t* runtime,
 		if (decision.corrupt == FAULT_CORRUPT_NONE)
 			decision.corrupt = FAULT_CORRUPT_PDU;
 	}
-	if (fired[FAULT_EXCEPTION])
-		decision.exception_code = set->by_kind[FAULT_EXCEPTION].exception_code;
+	if (fired[FAULT_ERROR])
+		/* The Modbus mapping of the error fault: its code, else Server Device Failure. */
+		decision.exception_code = set->by_kind[FAULT_ERROR].error_code != 0 ?
+					  set->by_kind[FAULT_ERROR].error_code : FAULT_DEFAULT_EXCEPTION;
 	for (u32 i = 0; i < FAULT_KIND_COUNT; i++)
 	{
 		if (!fired[i])

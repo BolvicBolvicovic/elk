@@ -1389,18 +1389,18 @@ TEST(NetFaultsReachTheWire)
 
 	ASSERT(server_start("(seed 3)",
 			    "(device (unit-id 1) (holding 0 (static 42))"
-			    "  (fault (kind exception) (code 6) (percent 100)))"
+			    "  (fault (kind error) (code 6) (percent 100)))"
 			    "(device (unit-id 2) (holding 0 (static 42))"
 			    "  (fault (kind corrupt) (percent 100)))"
 			    "(device (unit-id 3) (holding 0 (static 42))"
 			    "  (fault (kind delay) (delay-ms 300) (percent 100))"
 			    "  (fault (kind corrupt) (percent 100)))"
 			    "(device (unit-id 4) (holding 0 (static 42))"
-			    "  (fault (kind exception) (code 6) (percent 100))"
+			    "  (fault (kind error) (code 6) (percent 100))"
 			    "  (fault (kind corrupt) (percent 100)))"
 			    "(device (unit-id 5) (holding 0 (static 42))"
 			    "  (fault (kind drop) (percent 100))"
-			    "  (fault (kind exception) (code 6) (percent 100)))"));
+			    "  (fault (kind error) (code 6) (percent 100)))"));
 	DEFER(ts_defer_close_fd, &client.fd);
 	ASSERT(client_open(g_server.probe_port, NET_RECV_TIMEOUT_MS, &client));
 	read_pdu(req, FC_READ_HOLDING_REGISTERS, 0, 1);
@@ -1896,14 +1896,14 @@ TEST(NetHttpControlChangesRegistersAndFaults)
 	ASSERT_EQ(resp[3], 77);
 
 	/* An exception fault set over HTTP shows up on the wire and is gone after DELETE. */
-	ASSERT(http_send_binary(http_port, "PUT", "/api/devices/1/faults/exception",
+	ASSERT(http_send_binary(http_port, "PUT", "/api/devices/1/faults/error",
 				"{\"code\":6}", text, sizeof(text)));
 	ASSERT(strncmp(text, "HTTP/1.1 200 OK", 15) == 0);
 	ASSERT(exchange(&client, 1, req, 5, resp, &len));
 	ASSERT_EQ(len, 2);
 	ASSERT_EQ(resp[0], (FC_READ_HOLDING_REGISTERS | 0x80));
 	ASSERT_EQ(resp[1], 6);
-	ASSERT(http_send_binary(http_port, "DELETE", "/api/devices/1/faults/exception", "",
+	ASSERT(http_send_binary(http_port, "DELETE", "/api/devices/1/faults/error", "",
 				text, sizeof(text)));
 	ASSERT(strncmp(text, "HTTP/1.1 200 OK", 15) == 0);
 	ASSERT(exchange(&client, 1, req, 5, resp, &len));

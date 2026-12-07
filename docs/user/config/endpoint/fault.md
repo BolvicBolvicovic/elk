@@ -41,7 +41,7 @@ changes which requests a device fault hits.
 | `corrupt` | One byte of the frame (header, PDU or checksum) is flipped. |
 | `restart` | It is never written and the endpoint restarts: every connection and the listener, socket or line go down for `delay-ms` (0-60000, default 0), then it serves again. See [restart](fault-restart.md). |
 
-`kind` is required and is one of the five above; the other device fault kinds (`exception`,
+`kind` is required and is one of the five above; the other device fault kinds (`error`,
 `sensor-disconnect`, `custom`) act on a device, and the device [`restart`](../faults/restart.md) is a different fault
 (a power cycle of the device model; it is written in a `(device ...)`). When several kinds fire for the same reply,
 `restart` wins over `disconnect`, `disconnect` over `drop`, and `drop` over `delay` and `corrupt`. Every reply an endpoint fault acts on is counted in
@@ -50,7 +50,7 @@ changes which requests a device fault hits.
 
 ## Errors
 
-- `an endpoint fault is one of delay, drop, disconnect, corrupt or restart`: `exception`, `sensor-disconnect` and `custom` act on a device; write them in a `(device ...)`.
+- `an endpoint fault is one of delay, drop, disconnect, corrupt or restart`: `error`, `sensor-disconnect` and `custom` act on a device; write them in a `(device ...)`.
 - `endpoint already has a (fault (kind X) ...); only one is allowed per kind`: an endpoint has at most one fault per kind.
 - `(fault (kind disconnect)) is not valid in udp mode (TCP-like transports only)`: only `tcp`, `rtu-tcp` and `ascii-tcp` have connections to close.
 - `an endpoint fault corrupts bytes: only (mode pdu) applies`: remove `(mode register)` or `(mode checksum)`.

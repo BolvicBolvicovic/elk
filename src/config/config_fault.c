@@ -267,7 +267,7 @@ parse_custom_fault(form_ctx_t* ctx, s7_pointer item, s7_pointer options)
 static const char* const kind_names[] = {
 	[FAULT_DELAY]		  = "delay",
 	[FAULT_DROP]		  = "drop",
-	[FAULT_EXCEPTION]	  = "exception",
+	[FAULT_ERROR]	  = "error",
 	[FAULT_CORRUPT]		  = "corrupt",
 	[FAULT_DISCONNECT]	  = "disconnect",
 	[FAULT_RESTART]		  = "restart",
@@ -337,10 +337,8 @@ config_parse_fault(form_ctx_t* ctx, s7_pointer item, fault_set_t* set, config_fa
 	    !form_is_absent(ctx, delay_f))
 		return form_fail(ctx, "%s: delay-ms is only valid for the restart of an endpoint; a device restart "
 				      "has no down time", form_text(ctx, delay_f));
-	if (kind == FAULT_EXCEPTION && !form_need(ctx, options, "code", "fault with kind exception"))
-		return false;
-	if (kind != FAULT_EXCEPTION && !form_is_absent(ctx, code_f))
-		return form_fail(ctx, "%s: code is only valid for kind exception", form_text(ctx, code_f));
+	if (kind != FAULT_ERROR && !form_is_absent(ctx, code_f))
+		return form_fail(ctx, "%s: code is only valid for kind error", form_text(ctx, code_f));
 	if (kind == FAULT_CORRUPT)
 	{
 		if (!form_opt_choice(ctx, options, "mode", FAULT_CORRUPT_MODE_NAMES,
@@ -357,7 +355,8 @@ config_parse_fault(form_ctx_t* ctx, s7_pointer item, fault_set_t* set, config_fa
 
 	if (kind == FAULT_DELAY && !form_get_int(ctx, delay_f, FAULT_MIN_DELAY_MS, FAULT_MAX_DELAY_MS, &delay))
 		return false;
-	if (kind == FAULT_EXCEPTION)
+	if (kind == FAULT_ERROR &&
+	    !form_is_absent(ctx, code_f))
 	{
 		if (!form_get_int(ctx, code_f, FAULT_MIN_EXCEPTION, FAULT_MAX_EXCEPTION, &code))
 			return false;
@@ -374,7 +373,7 @@ config_parse_fault(form_ctx_t* ctx, s7_pointer item, fault_set_t* set, config_fa
 	fault = &set->by_kind[kind];
 	*fault = (fault_t){
 		.delay_ms       = (u32)delay,
-		.exception_code = (u8)code,
+		.error_code = (u8)code,
 		.percent        = (u32)percent,
 		.corrupt_mode   = kind == FAULT_CORRUPT ? (fault_corrupt_mode_t)corrupt_mode
 							: FAULT_CORRUPT_NONE,

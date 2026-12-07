@@ -804,7 +804,7 @@ TEST(LinkRejectsWhatALinkCannotDo)
 	udp = make_server(ctx, ELK_MODE_UDP, &port);
 	ASSERT(tcp != NULL && udp != NULL);
 
-	ASSERT_EQ(elk_set_fault(tcp, ELK_FAULT_EXCEPTION, &f), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_set_fault(tcp, ELK_FAULT_ERROR, &f), ELK_ERR_INVALID);
 	ASSERT_EQ(elk_set_fault(tcp, ELK_FAULT_RESTART, &f), ELK_OK);	/* the restart of an endpoint */
 	ASSERT_EQ(elk_set_fault(udp, ELK_FAULT_RESTART, &f), ELK_OK);	/* in every mode */
 	ASSERT_EQ(elk_clear_fault(tcp, ELK_FAULT_RESTART), ELK_OK);
@@ -840,7 +840,7 @@ TEST(LinkRejectsWhatALinkCannotDo)
 	ASSERT_EQ(elk_clear_fault(tcp, ELK_FAULT_DROP), ELK_ERR_INVALID);	/* not set */
 	ASSERT_EQ(elk_clear_fault(tcp, ELK_FAULT_DISCONNECT), ELK_OK);
 	ASSERT_EQ(elk_clear_fault(tcp, ELK_FAULT_DISCONNECT), ELK_ERR_INVALID);
-	ASSERT_EQ(elk_clear_fault(tcp, ELK_FAULT_EXCEPTION), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_clear_fault(tcp, ELK_FAULT_ERROR), ELK_ERR_INVALID);
 	ASSERT_EQ(elk_endpoint_clear_fault(NULL, ELK_FAULT_DROP), ELK_ERR_INVALID);
 
 	bad = fault(ELK_FAULT_RESTART, 100);	/* delay_ms is the down time: at most 60000 */

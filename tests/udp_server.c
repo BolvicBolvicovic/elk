@@ -190,7 +190,7 @@ TEST(UdpExceptionFaultReplacesResponse)
 	int fd;
 
 	server_start("", "(device (unit-id 1) (holding 0 (static 1))\n"
-			 "  (fault (kind exception) (code 6) (percent 100)))\n");
+			 "  (fault (kind error) (code 6) (percent 100)))\n");
 	fd = client_open();
 	DEFER(ts_defer_close_fd, &fd);
 	ASSERT(fd >= 0);

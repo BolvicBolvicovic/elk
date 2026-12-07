@@ -463,7 +463,7 @@
                 "docs/user/config/faults/fault.md",
                 "docs/user/config/faults/delay.md",
                 "docs/user/config/faults/drop.md",
-                "docs/user/config/faults/exception.md",
+                "docs/user/config/faults/error.md",
                 "docs/user/config/faults/corrupt.md",
                 "docs/user/config/faults/disconnect.md",
                 "docs/user/config/faults/restart.md",

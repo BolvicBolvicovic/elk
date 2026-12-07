@@ -1628,7 +1628,7 @@ TEST(ApiEnumeratesDevicesAndDescribesThem)
 		"  (coil 0 (static 1)) (coil 1 (static 0)) (discrete 5 (static 1))\n"
 		"  (input 0 (static 1)) (holding 0 (static 2)) (holding 1 (static 3)) (holding 2 (static 4))\n"
 		"  (fault (kind delay) (percent 25) (delay-ms 40))\n"
-		"  (fault (kind exception) (code 6) (percent 10))\n"
+		"  (fault (kind error) (code 6) (percent 10))\n"
 		"  (fault (kind drop) (schedule (step (after-ms 100) (count 2))))\n"
 		"  (fault (kind sensor-disconnect) (percent 100)))\n"
 		"(device (unit-id 9) (holding 0) (input 0 (sine (offset 5) (amplitude 1) (period-ms 1000))))\n"));
@@ -1650,8 +1650,8 @@ TEST(ApiEnumeratesDevicesAndDescribesThem)
 	ASSERT_EQ(info.point_count[ELK_INPUT] == 1 && info.point_count[ELK_HOLDING] == 3);
 	ASSERT_EQ(info.faults[ELK_FAULT_DELAY].present && !info.faults[ELK_FAULT_DELAY].scheduled);
 	ASSERT_EQ(info.faults[ELK_FAULT_DELAY].percent == 25 && info.faults[ELK_FAULT_DELAY].delay_ms == 40);
-	ASSERT_EQ(info.faults[ELK_FAULT_EXCEPTION].present && info.faults[ELK_FAULT_EXCEPTION].percent == 10);
-	ASSERT_EQ(info.faults[ELK_FAULT_EXCEPTION].code, 6);
+	ASSERT_EQ(info.faults[ELK_FAULT_ERROR].present && info.faults[ELK_FAULT_ERROR].percent == 10);
+	ASSERT_EQ(info.faults[ELK_FAULT_ERROR].code, 6);
 	ASSERT_EQ(info.faults[ELK_FAULT_DROP].present && info.faults[ELK_FAULT_DROP].scheduled);
 	ASSERT_EQ(info.faults[ELK_FAULT_SENSOR_DISCONNECT].present);
 	ASSERT_EQ(!info.faults[ELK_FAULT_CORRUPT].present && !info.faults[ELK_FAULT_DISCONNECT].present);
@@ -2242,7 +2242,7 @@ TEST(ApiFunctionCodeConflictsWithConfigAndSharesFaultsAndListenOnly)
 	ASSERT_EQ(write_config(path,
 		"(device (unit-id 1) (holding 0 (static 7))\n"
 		"  (function-code 66 (name \"cfg\") (on \"01\" (reply \"AA\")))\n"
-		"  (fault (kind exception) (code 6) (percent 100)))\n"));
+		"  (fault (kind error) (code 6) (percent 100)))\n"));
 	ASSERT_EQ(elk_load_config(ctx, path), ELK_OK);
 	dev = elk_find_device(ctx, 1);
 	ASSERT_EQ(elk_device_add_function_code(dev, 66, noop_fn, NULL) != ELK_OK);	/* defined by config */

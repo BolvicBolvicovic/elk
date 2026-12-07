@@ -227,28 +227,29 @@ TEST(ConfigErrorsAreReadable)
 		{ "(endpoint (port 1))", "no (device" },
 		{ "(device (unit-id 1)) (device (unit-id 1))", "both use unit-id 1" },
 		{ "(oops)", "unknown top-level form 'oops'" },
-		{ "(device (unit-id 1) (fault (kind exception)) (holding 0))", "missing required option (code ...)" },
-		{ "(device (unit-id 1) (fault (kind exception) (code 9)) (holding 0))", "code 9 is reserved" },
-		{ "(device (unit-id 1) (fault (kind exception) (code 12)) (holding 0))", "must be between 1 and 11" },
-		{ "(device (unit-id 1) (fault (kind exception) (code 0)) (holding 0))", "must be between 1 and 11" },
-		{ "(device (unit-id 1) (fault (kind exception) (code \"4\")) (holding 0))",
+		{ "(device (unit-id 1) (fault (kind exception) (code 4)) (holding 0))",
+		  "expected one of: delay, drop, error, corrupt, disconnect, restart, sensor-disconnect" },
+		{ "(device (unit-id 1) (fault (kind error) (code 9)) (holding 0))", "code 9 is reserved" },
+		{ "(device (unit-id 1) (fault (kind error) (code 12)) (holding 0))", "must be between 1 and 11" },
+		{ "(device (unit-id 1) (fault (kind error) (code 0)) (holding 0))", "must be between 1 and 11" },
+		{ "(device (unit-id 1) (fault (kind error) (code \"4\")) (holding 0))",
 		  "expected a whole number" },
 		{ "(device (unit-id 1) (fault (kind drop) (code 4)) (holding 0))",
-		  "code is only valid for kind exception" },
+		  "code is only valid for kind error" },
 		{ "(device (unit-id 1) (fault (kind corrupt) (code 4)) (holding 0))",
-		  "code is only valid for kind exception" },
+		  "code is only valid for kind error" },
 		{ "(device (unit-id 1) (fault (kind drop) (delay-ms 100)) (holding 0))",
 		  "delay-ms is only valid for kind delay" },
-		{ "(device (unit-id 1) (fault (kind exception) (code 4) (delay-ms 100)) (holding 0))",
+		{ "(device (unit-id 1) (fault (kind error) (code 4) (delay-ms 100)) (holding 0))",
 		  "delay-ms is only valid for kind delay" },
 		{ "(device (unit-id 1) (fault (kind corrupt) (delay-ms 100)) (holding 0))",
 		  "delay-ms is only valid for kind delay" },
-		{ "(device (unit-id 1) (fault (kind exception) (code 4) (code 5)) (holding 0))",
+		{ "(device (unit-id 1) (fault (kind error) (code 4) (code 5)) (holding 0))",
 		  "given more than once" },
 		{ "(device (unit-id 1) (fault (kind disconnect) (delay-ms 100)) (holding 0))",
 		  "delay-ms is only valid for kind delay" },
 		{ "(device (unit-id 1) (fault (kind disconnect) (code 4)) (holding 0))",
-		  "code is only valid for kind exception" },
+		  "code is only valid for kind error" },
 		{ "(device (unit-id 1) (fault (kind disconnect) (percent 101)) (holding 0))", "between 0 and 100" },
 		{ "(device (unit-id 1) (input 0 (sine (offset 0) (amplitude 1))))",
 		  "missing required option (period-ms" },
@@ -396,15 +397,23 @@ TEST(ConfigFaultIsParsed)
 
 TEST(ConfigFaultExceptionAndCorruptAreParsed)
 {
-	config_t	config = load_ok("(device (unit-id 1) (fault (kind exception) (code 4)) (holding 0))");
-	ASSERT_EQ(config.devices[0]->faults.present, FAULT_BIT(FAULT_EXCEPTION));
-	ASSERT_EQ(config.devices[0]->faults.by_kind[FAULT_EXCEPTION].exception_code, 4);
-	ASSERT_EQ(config.devices[0]->faults.by_kind[FAULT_EXCEPTION].percent, 100);
+	config_t	config = load_ok("(device (unit-id 1) (fault (kind error) (code 4)) (holding 0))");
+	ASSERT_EQ(config.devices[0]->faults.present, FAULT_BIT(FAULT_ERROR));
+	ASSERT_EQ(config.devices[0]->faults.by_kind[FAULT_ERROR].error_code, 4);
+	ASSERT_EQ(config.devices[0]->faults.by_kind[FAULT_ERROR].percent, 100);
 
 	config = load_ok("(device (unit-id 1) (fault (kind corrupt) (percent 25)) (holding 0))");
 	ASSERT_EQ(config.devices[0]->faults.present, FAULT_BIT(FAULT_CORRUPT));
-	ASSERT_EQ(config.devices[0]->faults.by_kind[FAULT_CORRUPT].exception_code, 0);
+	ASSERT_EQ(config.devices[0]->faults.by_kind[FAULT_CORRUPT].error_code, 0);
 	ASSERT_EQ(config.devices[0]->faults.by_kind[FAULT_CORRUPT].percent, 25);
+}
+
+TEST(ConfigErrorFaultCodeIsOptional)
+{
+	config_t	config = load_ok("(device (unit-id 1) (fault (kind error)) (holding 0))");
+	ASSERT_EQ(config.devices[0]->faults.present, FAULT_BIT(FAULT_ERROR));
+	ASSERT_EQ(config.devices[0]->faults.by_kind[FAULT_ERROR].error_code, 0);
+	ASSERT_EQ(config.devices[0]->faults.by_kind[FAULT_ERROR].percent, 100);
 }
 
 TEST(ConfigFaultAcceptsEveryStandardExceptionCode)
@@ -415,10 +424,10 @@ TEST(ConfigFaultAcceptsEveryStandardExceptionCode)
 
 	for (u32 i = 0; i < sizeof(codes) / sizeof(codes[0]); i++)
 	{
-		snprintf(text, sizeof(text), "(device (unit-id 1) (fault (kind exception) (code %u)) (holding 0))",
+		snprintf(text, sizeof(text), "(device (unit-id 1) (fault (kind error) (code %u)) (holding 0))",
 			 codes[i]);
 		config = load_ok(text);
-		ASSERT_EQ(config.devices[0]->faults.by_kind[FAULT_EXCEPTION].exception_code, codes[i]);
+		ASSERT_EQ(config.devices[0]->faults.by_kind[FAULT_ERROR].error_code, codes[i]);
 	}
 }
 
@@ -426,16 +435,16 @@ TEST(ConfigAcceptsMultipleDifferentFaultKinds)
 {
 	config_t	config = load_ok("(device (unit-id 1) (fault (kind delay) (delay-ms 200) (percent 30))"
 		     " (fault (kind drop) (percent 20))"
-		     " (fault (kind exception) (code 4) (percent 10))"
+		     " (fault (kind error) (code 4) (percent 10))"
 		     " (fault (kind corrupt) (percent 5))"
 		     " (fault (kind disconnect) (percent 1)) (holding 0))");
 	ASSERT_EQ(config.devices[0]->faults.present,
-		  (FAULT_BIT(FAULT_DELAY) | FAULT_BIT(FAULT_DROP) | FAULT_BIT(FAULT_EXCEPTION) | FAULT_BIT(FAULT_CORRUPT) | FAULT_BIT(FAULT_DISCONNECT)));
+		  (FAULT_BIT(FAULT_DELAY) | FAULT_BIT(FAULT_DROP) | FAULT_BIT(FAULT_ERROR) | FAULT_BIT(FAULT_CORRUPT) | FAULT_BIT(FAULT_DISCONNECT)));
 	ASSERT_EQ(config.devices[0]->faults.by_kind[FAULT_DELAY].delay_ms, 200);
 	ASSERT_EQ(config.devices[0]->faults.by_kind[FAULT_DELAY].percent, 30);
 	ASSERT_EQ(config.devices[0]->faults.by_kind[FAULT_DROP].percent, 20);
-	ASSERT_EQ(config.devices[0]->faults.by_kind[FAULT_EXCEPTION].exception_code, 4);
-	ASSERT_EQ(config.devices[0]->faults.by_kind[FAULT_EXCEPTION].percent, 10);
+	ASSERT_EQ(config.devices[0]->faults.by_kind[FAULT_ERROR].error_code, 4);
+	ASSERT_EQ(config.devices[0]->faults.by_kind[FAULT_ERROR].percent, 10);
 	ASSERT_EQ(config.devices[0]->faults.by_kind[FAULT_CORRUPT].percent, 5);
 	ASSERT_EQ(config.devices[0]->faults.by_kind[FAULT_DISCONNECT].percent, 1);
 }
@@ -445,11 +454,11 @@ TEST(ConfigRejectsDuplicateFaultKind)
 	static const char* const texts[] = {
 		"(device (unit-id 1) (fault (kind delay) (delay-ms 1)) (fault (kind delay) (delay-ms 2)))",
 		"(device (unit-id 1) (fault (kind drop)) (fault (kind drop)))",
-		"(device (unit-id 1) (fault (kind exception) (code 2)) (fault (kind exception) (code 3)))",
+		"(device (unit-id 1) (fault (kind error) (code 2)) (fault (kind error) (code 3)))",
 		"(device (unit-id 1) (fault (kind corrupt)) (fault (kind corrupt)))",
 		"(device (unit-id 1) (fault (kind disconnect)) (fault (kind disconnect)))",
 	};
-	static const char* const kinds[] = { "delay", "drop", "exception", "corrupt", "disconnect" };
+	static const char* const kinds[] = { "delay", "drop", "error", "corrupt", "disconnect" };
 	config_t	config = { 0 };
 	char		err[256] = "";
 
@@ -2033,26 +2042,23 @@ TEST(ConfigMachineRejects)
 		    "  (on-write (holding 0))))",
 		  "expected (on-write POINT STATEMENT ...)" },
 		{ MACHINE_DEVICE("m (initial idle)"
-		    " (state idle (fault (kind exception) (percent 100)))"),
-		  "missing required option (code ...)" },
-		{ MACHINE_DEVICE("m (initial idle)"
 		    " (state idle (fault (kind delay) (percent 100)))"),
 		  "missing required option (delay-ms ...)" },
 		{ MACHINE_DEVICE("m (initial idle)"
 		    " (state idle (fault (kind drop) (code 2)))"),
-		  "code is only valid for kind exception" },
+		  "code is only valid for kind error" },
 		{ MACHINE_DEVICE("m (initial idle)"
 		    " (state idle (fault (kind drop) (delay-ms 10)))"),
 		  "delay-ms is only valid for kind delay" },
 		{ MACHINE_DEVICE("m (initial idle)"
-		    " (state idle (fault (kind exception) (code 9)))"),
+		    " (state idle (fault (kind error) (code 9)))"),
 		  "code 9 is reserved" },
 		{ MACHINE_DEVICE("m (initial idle)"
 		    " (state idle (fault (kind drop) (percent 101)))"),
 		  "must be between 0 and 100" },
 		{ MACHINE_DEVICE("m (initial idle)"
 		    " (state idle (fault (kind bogus) (percent 10)))"),
-		  "expected one of: delay, drop, exception, corrupt, disconnect" },
+		  "expected one of: delay, drop, error, corrupt, disconnect" },
 	};
 	run_cases(cases, ARRAY_COUNT(cases));
 }
@@ -2254,7 +2260,7 @@ TEST(ConfigMachinePhase2Loads)
 		     " (machine m (initial idle)"
 		     "  (state-register (holding 1))"
 		     "  (state idle (fault (kind drop) (percent 100)))"
-		     "  (state done (fault (kind exception) (code 4)))"
+		     "  (state done (fault (kind error) (code 4)))"
 		     "  (on-write (holding 2) (set! (holding 0) 9))"
 		     "  (transition idle done (after-ms 100))))");
 	dev = config.devices[0];
@@ -2267,9 +2273,9 @@ TEST(ConfigMachinePhase2Loads)
 		  def->write_handlers[0].address == 2);
 	ASSERT_EQ(def->states[0].faults.present, FAULT_BIT(FAULT_DROP));
 	ASSERT_EQ(def->states[0].faults.by_kind[FAULT_DROP].percent, 100);
-	ASSERT_EQ(def->states[1].faults.present, FAULT_BIT(FAULT_EXCEPTION));
-	ASSERT_EQ(def->states[1].faults.by_kind[FAULT_EXCEPTION].exception_code, 4);
-	ASSERT_EQ(def->states[1].faults.by_kind[FAULT_EXCEPTION].percent, 100);
+	ASSERT_EQ(def->states[1].faults.present, FAULT_BIT(FAULT_ERROR));
+	ASSERT_EQ(def->states[1].faults.by_kind[FAULT_ERROR].error_code, 4);
+	ASSERT_EQ(def->states[1].faults.by_kind[FAULT_ERROR].percent, 100);
 	ASSERT_EQ(dev->points[1].kind, POINT_MACHINE);
 	ASSERT_SUCCESS(device_read(dev, SPACE_HOLDING, 1, 1, &out));
 	ASSERT_EQ(out, 0);
@@ -2287,8 +2293,8 @@ TEST(ConfigMachinePhase2Loads)
 	ASSERT_SUCCESS(device_read(dev, SPACE_HOLDING, 1, 1, &out));
 	ASSERT_EQ(out, 1);
 	effective = device_effective_faults(dev);
-	ASSERT_EQ(effective.present, FAULT_BIT(FAULT_EXCEPTION));
-	ASSERT_EQ(effective.by_kind[FAULT_EXCEPTION].exception_code, 4);
+	ASSERT_EQ(effective.present, FAULT_BIT(FAULT_ERROR));
+	ASSERT_EQ(effective.by_kind[FAULT_ERROR].error_code, 4);
 }
 
 TEST(ConfigMachineInputStateRegisterLoads)
@@ -2375,7 +2381,7 @@ TEST(ConfigDatagramModes)
 		  "(fault (kind disconnect)) is not valid in @ mode" },
 		{ "(endpoint (mode @)) (device (unit-id 1) (holding 0)"
 		    " (fault (kind drop) (percent 5)) (fault (kind delay) (delay-ms 10))"
-		    " (fault (kind exception) (code 6) (percent 5)) (fault (kind corrupt) (mode register))"
+		    " (fault (kind error) (code 6) (percent 5)) (fault (kind corrupt) (mode register))"
 		    " (fault (kind restart) (percent 1)) (fault (kind sensor-disconnect) (percent 1)))",
 		  NULL },
 	};
@@ -2389,7 +2395,7 @@ TEST(ConfigDatagramModes)
 		{ "(endpoint (mode @)) (device (unit-id 1) (holding 0) (fault (kind corrupt) (mode checksum)))", NULL },
 		{ "(endpoint (mode @)) (device (unit-id 1) (holding 0)"
 		    " (fault (kind drop) (percent 5)) (fault (kind delay) (delay-ms 10))"
-		    " (fault (kind exception) (code 6) (percent 5)) (fault (kind corrupt) (mode checksum))"
+		    " (fault (kind error) (code 6) (percent 5)) (fault (kind corrupt) (mode checksum))"
 		    " (fault (kind restart) (percent 1)) (fault (kind sensor-disconnect) (percent 1)))",
 		  NULL },
 	};
@@ -3380,7 +3386,7 @@ TEST(ConfigEndpointRestartFaultKeepsItsDownTime)
 TEST(ConfigSameFaultFormIsADeviceFaultOrRejectedInAServer)
 {
 	static const struct cfg_case cases[] = {
-		{ "(endpoint (mode tcp)) (device (unit-id 1) (holding 0) (fault (kind exception) (code 2)))", NULL },
+		{ "(endpoint (mode tcp)) (device (unit-id 1) (holding 0) (fault (kind error) (code 2)))", NULL },
 		{ "(endpoint (mode tcp)) (device (unit-id 1) (holding 0) (fault (kind restart)))", NULL },
 		{ "(endpoint (mode tcp)) (device (unit-id 1) (holding 0) (fault (kind restart) (delay-ms 5)))",
 		  "delay-ms is only valid for the restart of an endpoint" },
@@ -3388,7 +3394,7 @@ TEST(ConfigSameFaultFormIsADeviceFaultOrRejectedInAServer)
 		  "delay-ms is only valid for kind delay and restart" },
 		{ "(endpoint (mode tcp)) (device (unit-id 1) (holding 0) (fault (kind custom) (name \"x\") (delay-ms 5) (do (set-holding 0 1))))",
 		  "delay-ms is not valid for kind custom" },
-		{ "(endpoint (fault (kind exception) (code 2))) (device (unit-id 1) (holding 0))",
+		{ "(endpoint (fault (kind error) (code 2))) (device (unit-id 1) (holding 0))",
 		  "an endpoint fault is one of delay, drop, disconnect, corrupt or restart" },
 	};
 
@@ -3398,7 +3404,7 @@ TEST(ConfigSameFaultFormIsADeviceFaultOrRejectedInAServer)
 TEST(ConfigServerFaultErrorsAreReadable)
 {
 	static const struct cfg_case cases[] = {
-		{ "(endpoint (fault (kind exception) (code 2)))" DEV, "an endpoint fault is one of delay, drop, disconnect, corrupt or restart" },
+		{ "(endpoint (fault (kind error) (code 2)))" DEV, "an endpoint fault is one of delay, drop, disconnect, corrupt or restart" },
 		{ "(endpoint (fault (kind restart)))" DEV, NULL },
 		{ "(endpoint (fault (kind restart) (delay-ms 250) (percent 10)))" DEV, NULL },
 		{ "(endpoint (fault (kind restart) (delay-ms 60001)))" DEV, "between 0 and 60000" },
@@ -3418,7 +3424,7 @@ TEST(ConfigServerFaultErrorsAreReadable)
 		{ "(endpoint (fault (kind delay) (delay-ms 0)))" DEV, "between" },
 		{ "(endpoint (fault (kind delay) (delay-ms 60001)))" DEV, "between" },
 		{ "(endpoint (fault (kind drop) (delay-ms 5)))" DEV, "delay-ms is only valid for kind delay" },
-		{ "(endpoint (fault (kind drop) (code 2)))" DEV, "code is only valid for kind exception" },
+		{ "(endpoint (fault (kind drop) (code 2)))" DEV, "code is only valid for kind error" },
 		{ "(endpoint (fault (kind drop) (name \"x\")))" DEV, "only valid for kind custom" },
 		{ "(endpoint (fault (kind drop) (percent 101)))" DEV, "must be between 0 and 100" },
 		{ "(endpoint (fault (kind drop) (percent -1)))" DEV, "must be between 0 and 100" },

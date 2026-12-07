@@ -14,7 +14,7 @@ There are five kinds, all set with the same call as a device fault, @ref elk_set
 | `ELK_FAULT_CORRUPT` | one byte of the frame is flipped (XOR `0xFF`) | all |
 | `ELK_FAULT_RESTART` | it is never written and the endpoint restarts: every connection (reason `ELK_CLOSE_RESTART_FAULT`) and the listener, socket or line go down for `delay_ms` (0 to 60000), then it serves again at the same address; the devices keep their state | all |
 
-Any other kind (`exception`, `sensor-disconnect`) is a device fault and is refused with `ELK_ERR_INVALID`, as is `disconnect` on a mode without connections (UDP, serial lines).
+Any other kind (`error`, `sensor-disconnect`) is a device fault and is refused with `ELK_ERR_INVALID`, as is `disconnect` on a mode without connections (UDP, serial lines).
 
 ```c
 elk_fault_t lag = elk_fault_defaults(ELK_FAULT_DELAY);

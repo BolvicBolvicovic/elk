@@ -321,8 +321,8 @@ class FaultKind(enum.IntEnum):
     DELAY = 0
     ## Send no response.
     DROP = 1
-    ## Answer with an exception code.
-    EXCEPTION = 2
+    ## Answer with a protocol error (Modbus: an exception response, default code 04).
+    ERROR = 2
     ## Corrupt the response.
     CORRUPT = 3
     ## Drop the response and close the client (TCP-family).
@@ -698,7 +698,7 @@ class FaultInfo:
     @param scheduled True when the fault fires on a schedule rather than by percent.
     @param percent Percent of requests it affects (percent faults).
     @param delay_ms Delay of a `delay` fault, in milliseconds.
-    @param code Code of an `exception` fault.
+    @param code Code of an `error` fault, 0 when it uses the protocol default.
     """
     scheduled: bool
     percent: int
@@ -1318,10 +1318,10 @@ class Device:
         """@brief Sets a fault on this device, replacing the fault of that kind it had.
 
         The options are those of a config `(fault ...)` form. The fault applies from the next request.
-        @param kind A FaultKind or its name: `"delay"`, `"drop"`, `"exception"`, `"corrupt"`, `"disconnect"`, `"restart"` or `"sensor-disconnect"`.
+        @param kind A FaultKind or its name: `"delay"`, `"drop"`, `"error"`, `"corrupt"`, `"disconnect"`, `"restart"` or `"sensor-disconnect"`.
         @param percent Chance per request, 0-100; default 100. Not with `schedule`.
         @param delay_ms `delay` only: milliseconds 1-60000, required.
-        @param code `exception` only: the Modbus exception code 1-8, 10 or 11, required.
+        @param code `error` only: the Modbus exception code 1-8, 10 or 11; 0 (default) answers exception 04.
         @param mode `corrupt` only: a CorruptMode or `"pdu"` (default), `"register"` or `"checksum"`.
         @param schedule A list of steps, each `(after_ms, count)` or `{"after_ms": ..., "count": ...}` (at most 8): the fault fires for `count` consecutive requests per step instead of by percent.
         @throws ElkError If an option is missing, out of range, belongs to another kind, or a running endpoint serving the device cannot honour the fault (`disconnect` needs a TCP-like transport, `checksum` corruption a transport with a checksum).

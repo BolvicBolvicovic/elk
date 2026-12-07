@@ -464,7 +464,7 @@ list_faults(const device_t* dev, char* out, u32 cap)
 		switch (k)
 		{
 		case FAULT_DELAY: { put(out, cap, &used, ",\"delay_ms\":%u", f->delay_ms); } break;
-		case FAULT_EXCEPTION: { put(out, cap, &used, ",\"code\":%u", f->exception_code); } break;
+		case FAULT_ERROR: { put(out, cap, &used, ",\"code\":%u", f->error_code); } break;
 		case FAULT_CORRUPT:
 		{
 			put(out, cap, &used, ",\"mode\":\"%s\"", fault_corrupt_mode_name(f->corrupt_mode));
@@ -534,7 +534,7 @@ link_kind(fault_kind_t kind, net_link_kind_t* out)
 	case FAULT_DISCONNECT: { *out = NET_LINK_DISCONNECT; } break;
 	case FAULT_CORRUPT: { *out = NET_LINK_CORRUPT; } break;
 	case FAULT_RESTART: { *out = NET_LINK_RESTART; } break;
-	case FAULT_EXCEPTION:
+	case FAULT_ERROR:
 	case FAULT_SENSOR_DISCONNECT:
 	case FAULT_KIND_COUNT: { return false; } break;
 	default: { return false; } break;
@@ -615,11 +615,10 @@ put_fault(const proto_control_t* ctl, device_t* dev, net_link_t* link, fault_kin
 
 	if ((b->has[F_VALUES] || b->has[F_VALUE] || b->has[F_NAME]) ||
 	    (b->has[F_DELAY_MS] && kind != FAULT_DELAY && kind != FAULT_RESTART) ||
-	    (b->has[F_EXCEPTION_CODE] && kind != FAULT_EXCEPTION) ||
+	    (b->has[F_EXCEPTION_CODE] && kind != FAULT_ERROR) ||
 	    (b->has[F_MODE] && kind != FAULT_CORRUPT))
 		return fail(out, cap, status, 400, "field does not apply to this fault kind");
-	if ((kind == FAULT_DELAY && !b->has[F_DELAY_MS]) ||
-	    (kind == FAULT_EXCEPTION && !b->has[F_EXCEPTION_CODE]))
+	if (kind == FAULT_DELAY && !b->has[F_DELAY_MS])
 		return fail(out, cap, status, 400, "required field is missing");
 	if ((b->has[F_PERCENT] && !whole(b->num[F_PERCENT], 100)) ||
 	    (b->has[F_DELAY_MS] && !whole(b->num[F_DELAY_MS], 1e9)) ||
@@ -630,7 +629,7 @@ put_fault(const proto_control_t* ctl, device_t* dev, net_link_t* link, fault_kin
 	if (b->has[F_DELAY_MS])
 		fault.delay_ms = (u32)b->num[F_DELAY_MS];
 	if (b->has[F_EXCEPTION_CODE])
-		fault.exception_code = (u8)b->num[F_EXCEPTION_CODE];
+		fault.error_code = (u8)b->num[F_EXCEPTION_CODE];
 	if (kind == FAULT_CORRUPT)
 	{
 		fault.corrupt_mode = b->has[F_MODE] ? FAULT_CORRUPT_NONE : FAULT_CORRUPT_PDU;

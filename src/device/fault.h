@@ -29,7 +29,7 @@ typedef struct elk_device_t device_t;
  *
  * - FAULT_DELAY             : the response is sent `delay_ms` late
  * - FAULT_DROP              : the response is never sent
- * - FAULT_EXCEPTION         : the response is replaced by an exception PDU
+ * - FAULT_ERROR             : the response is replaced by a protocol error (Modbus: an exception PDU)
  * - FAULT_CORRUPT           : the response is corrupted as `corrupt_mode` says
  * - FAULT_DISCONNECT        : the response is dropped and the connection is closed
  * - FAULT_RESTART           : the device restarts after the request is processed; on an endpoint the
@@ -41,7 +41,7 @@ typedef struct elk_device_t device_t;
 enum fault_kind_t {
 	FAULT_DELAY,
 	FAULT_DROP,
-	FAULT_EXCEPTION,
+	FAULT_ERROR,
 	FAULT_CORRUPT,
 	FAULT_DISCONNECT,
 	FAULT_RESTART,
@@ -55,6 +55,7 @@ enum
 	FAULT_MIN_DELAY_MS	= 1,
 	FAULT_MAX_DELAY_MS	= 60000,
 	FAULT_MIN_EXCEPTION	= 1,
+	FAULT_DEFAULT_EXCEPTION	= 4,	/**< Modbus code of an error fault without a code: Server Device Failure */
 	FAULT_MAX_EXCEPTION	= 11,	/**< standard codes 01-08, 0A, 0B; 09 is reserved */
 	FAULT_MAX_CUSTOM	= 4,	/**< custom faults per device */
 	FAULT_MAX_FCS		= 8,	/**< function codes a custom fault can filter on */
@@ -86,7 +87,7 @@ enum fault_corrupt_mode_t {
 struct fault_t
 {
 	u32			delay_ms;	/**< FAULT_DELAY: 1..FAULT_MAX_DELAY_MS; endpoint FAULT_RESTART: time down, 0..FAULT_MAX_DELAY_MS */
-	u8			exception_code;	/**< standard Modbus exception code, nonzero */
+	u8			error_code;	/**< FAULT_ERROR: protocol error code, 0 = the protocol default (Modbus: 1-8, 10 or 11, default 04) */
 	u32			percent;	/**< chance per request, 0..100 */
 	fault_corrupt_mode_t	corrupt_mode;	/**< used only by FAULT_CORRUPT */
 	u8			schedule_count;	/**< 0..TRIGGER_MAX_STEPS */

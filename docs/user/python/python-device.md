@@ -85,10 +85,10 @@ A `Lag` target is a number or `(table, address)` of the point to follow. A point
 \ref elk::core::Device::set_fault "Device.set_fault()" sets a fault on a device with the options of the config `(fault ...)` form ([reference](../config/faults/index.md)), replacing the fault of that kind, and \ref elk::core::Device::clear_fault "Device.clear_fault()" removes it (it raises `ElkError` when the device has no fault of that kind):
 
 ```python
-dev.set_fault("exception", code=6, percent=30)              # three answers in ten are "server device busy"
+dev.set_fault("error", code=6, percent=30)              # three answers in ten are "server device busy"
 dev.set_fault("delay", delay_ms=800, percent=2)
 dev.set_fault("sensor-disconnect", schedule=[(5000, 100)])  # fail 5 s after the start, for 100 requests
-dev.clear_fault("exception")
+dev.clear_fault("error")
 ```
 
 It applies from the next request and raises `ElkError` for what the config loader would reject, and for a fault that a running endpoint of the device cannot honour (`disconnect` on UDP or serial, `mode="checksum"` on Modbus TCP or UDP). A schedule is a list of `(after_ms, count)` steps and excludes `percent`. `Device.info().faults` lists the faults of the device.
