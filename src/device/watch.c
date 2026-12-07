@@ -1,0 +1,138 @@
+/**
+ * @file
+ * @brief Point watch: samples every point and reports the ones that changed.
+ */
+#include "device/watch.h"
+#include "util/log.h"
+#include <string.h>
+
+watch_t*
+watch_new(arena_t* arena, device_t* const* devices, u32 count)
+{
+	watch_t*	watch = ARENA_PUSH_ARRAY(arena, watch_t, 1);
+	u32		total = 0;
+
+	if (!watch)
+		return NULL;
+	*watch = (watch_t){ 0 };
+
+	if (count)
+	{
+		watch->devices = ARENA_PUSH_ARRAY(arena, watch_device_t, count);
+		if (!watch->devices)
+			return NULL;
+	}
+	watch->device_count = count;
+
+	for (u32 d = 0; d < count; d++)
+	{
+		device_t*	dev = devices[d];
+
+		watch->devices[d] = (watch_device_t){ .dev = dev, .points = dev->point_count };
+		if (!dev->point_count)
+			continue;
+		watch->devices[d].slots = ARENA_PUSH_ARRAY(arena, watch_slot_t, dev->point_count);
+		if (!watch->devices[d].slots)
+			return NULL;
+		for (u32 i = 0; i < dev->point_count; i++)
+		{
+			u32	width = point_width(&dev->points[i]);
+
+			watch->devices[d].slots[i] = (watch_slot_t){ .offset = total, .width = (u16)width };
+			total += width;
+		}
+	}
+
+	if (total)
+	{
+		watch->words = ARENA_PUSH_ARRAY(arena, u16, total);
+		if (!watch->words)
+			return NULL;
+		memset(watch->words, 0, total * sizeof(u16));
+	}
+	return watch;
+}
+
+void
+watch_mark_all_changed(watch_t* watch)
+{
+	for (u32 d = 0; d < watch->device_count; d++)
+	{
+		for (u32 i = 0; i < watch->devices[d].points; i++)
+			watch->devices[d].slots[i].valid = false;
+	}
+}
+
+u32
+watch_poll(watch_t* watch, u64 now_ms, watch_fn_t fn, void* user)
+{
+	u32	calls = 0;
+
+	for (u32 d = 0; d < watch->device_count; d++)
+	{
+		watch_device_t*	wd = &watch->devices[d];
+		device_t*	dev = wd->dev;
+
+		/* The time update a read does before it reads the tables: ramps, models, clocks and
+		 * machines move to now_ms. Nothing else a request runs is called here. */
+		device_tick(dev, now_ms);
+
+		for (u32 i = 0; i < wd->points; i++)
+		{
+			watch_slot_t*	slot = &wd->slots[i];
+			const point_t*	point = &dev->points[i];
+			const u16*	now = &dev->spaces[point->space].value[point->address];
+			u16*		last = &watch->words[slot->offset];
+			watch_event_t	event = { .dev = dev, .index = i, .point = point };
+
+			if (slot->valid &&
+			    memcmp(last, now, slot->width * sizeof(u16)) == 0)
+				continue;
+			memcpy(last, now, slot->width * sizeof(u16));
+			slot->valid = true;
+
+			switch (point->type)
+			{
+			case VT_BOOL:
+			{
+				event.kind = WATCH_BOOL;
+				event.b = now[0] != 0;
+			} break;
+			case VT_S16:
+			case VT_S32:
+			case VT_S64:
+			{
+				u64	raw = decode_bits(slot->width, point->order, point->byte_order, now);
+
+				event.kind = WATCH_INT;
+				event.i = point->type == VT_S16 ? (s16)raw
+					: point->type == VT_S32 ? (s32)raw
+					: (s64)raw;
+			} break;
+			case VT_U16:
+			case VT_U32:
+			case VT_U64:
+			{
+				event.kind = WATCH_UINT;
+				event.u = decode_bits(slot->width, point->order, point->byte_order, now);
+			} break;
+			case VT_F32:
+			case VT_F64:
+			{
+				event.kind = WATCH_FLOAT;
+				event.f = decode_value(point->type, point->order, point->byte_order, now);
+			} break;
+			case VT_STRING:
+			{
+				event.kind = WATCH_TEXT;
+				decode_string(point->byte_order, now, slot->width, (u8*)event.text);
+				event.text[2 * slot->width] = '\0';
+			} break;
+			default: { INVALID_CODE_PATH; } break;
+			}
+			fn(user, &event);
+			calls++;
+		}
+	}
+	return calls;
+}

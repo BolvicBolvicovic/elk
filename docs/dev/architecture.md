@@ -85,7 +85,7 @@ vlib/           git submodule: the vlib toolchain (arena allocator, test framewo
 |---|---|---|
 | `src/os` | `os_socket`, `os_wait`, `os_mutex`, `os_serial`, `os_time`, `os_console`, `os_error` (each with an `os_X_posix.c` and an `os_X_win32.c`) | the only code that includes OS headers: nonblocking TCP/UDP sockets and address text, `os_wait` (event wait over sockets and serial handles: its entry type is the platform's own `struct pollfd`/`WSAPOLLFD`, and the call is `poll()` on POSIX, `WSAPoll` on Windows, joined by `WaitForMultipleObjects` when the table holds COM ports), a recursive mutex with caller-owned storage (`os_mutex`: pthread, `CRITICAL_SECTION`), serial/PTY open and line setup (termios, Windows `DCB`) with the baud table, monotonic and UTC clocks, the SIGINT/SIGTERM stop hook and the stop-flag type, the terminal size and ANSI check (`os_console_terminal`, which also turns on VT processing on Windows), and last-error classification (`os_retry()`, `os_interrupted()`, ...) so no other file reads `errno` |
 | `src/util` | `rng`, `log`, `arena_impl` | reproducible dice, logging (stderr by default, or a host sink via `log_set_sink`; level via `log_set_level`) |
-| `src/device` | `device`, `machine`, `action`, `expr`, `behaviour`, `encode`, `fault`, `remote.h` | the device model and compiled machine runtime; knows nothing about Modbus framing, TCP or Scheme. `remote.h` is the only thing it knows about remotes: `remote_ops_t`, four callbacks (`write`, `read`, `ok`, `age_ms`) that point actions and machines call through `device_t.remote_ops`, and `remote_dest_t`, where a reply goes (a point or a stable `val_t*` of an action or machine variable). It includes no client |
+| `src/device` | `device`, `machine`, `action`, `expr`, `behaviour`, `encode`, `fault`, `watch`, `remote.h` | the device model and compiled machine runtime; `watch` reports which points changed between two polls (see "Point watch" below); knows nothing about Modbus framing, TCP or Scheme. `remote.h` is the only thing it knows about remotes: `remote_ops_t`, four callbacks (`write`, `read`, `ok`, `age_ms`) that point actions and machines call through `device_t.remote_ops`, and `remote_dest_t`, where a reply goes (a point or a stable `val_t*` of an action or machine variable). It includes no client |
 | `src/modbus` | `mbap`, `pdu`, `rtu`, `ascii`, `bytes.h` | TCP MBAP, RTU CRC/frame codec, ASCII hex/LRC codec and delimiter scan, function codes, exceptions; knows nothing about sockets or Scheme |
 | `src/net` | `net_tls`/`net_tls_stub`, `net_tcp_pool`, `net_tcp_stream`/`net_tcp_out`/`net_udp_dgram`/`net_serial_stream`/`net_proto`, `net_udp`, `net_bind`, `net_link`, `net_obs` | the media: TCP sockets, optional TLS (OpenSSL wrapper or no-TLS stub), shared TCP accept/idle/wait-table connection pool, outbound TCP connection, datagram socket, serial line, bind helpers and `net_poll()`, plus observability and the HTTP endpoint (the `/api/` handler and the protocol metrics section are hooks); must not include `proto/`, `modbus/` or `device/` |
 | `src/proto` | `tcp_server`, `rtu_server`, `ascii_server`, `rtu_tcp_server`, `ascii_tcp_server`, `udp_server`, `rtu_udp_server`, `ascii_udp_server`, `rtu_framer`, `proto_common`, `proto_control`, `proto_obs` | the Modbus protocol adapters (one framing each, on a medium of `src/net`): MBAP, RTU and ASCII framing, shared RTU rx/framing, delayed replies (`pending_response_t`), PDU dispatch with fault decision and observability, gateway forward slots and MBAP replies (`proto_common`), the runtime control API behind `/api/` (`proto_control`), the Modbus counters and request log (`proto_obs`) |
@@ -450,6 +450,29 @@ corrupt flips a byte, disconnect closes the connection (the queue is lost, the a
 `disconnected`) and reconnects after the backoff, restart closes it too and stays down for `delay_ms`
 (`net_link_reopen_due()`, `net_link_down_timeout()`) before connecting again. There is no TLS on this
 medium yet.
+
+### Point watch
+
+`device/watch` is what a publisher (the planned MQTT endpoint) uses to publish "on change": nobody asks it for
+values, so something has to notice them. `watch_new()` is given the devices an endpoint serves and sizes
+everything from them in the arena: per point one slot (offset and width into one `u16` pool) holding the raw
+registers last reported, strings by their register length; nothing allocates after that, and a point added
+later is not watched. `watch_poll(w, now_ms, fn, user)` calls `device_tick()` on each device, compares each
+point's registers with its slot and calls `fn` with a `watch_event_t` (device, point, and the value as `b`, `i`, `u`,
+`f` or `text` by `kind`) for each one that differs, then stores them. A new watch, or
+`watch_mark_all_changed()`, makes the next poll report every point (publish all on connect). Comparing raw registers
+makes every type, multi-register values and strings compare alike, and a point rewritten with the same value is no
+change. A poll costs O(points) per call plus one `device_tick()` per device; there is no minimum interval, the caller
+decides how often to poll.
+
+Sampling is side-effect free in the sense that matters: it does exactly the time update a Modbus read starts with,
+and nothing else. `device_tick()` moves ramps, models, clocks and machines to `now_ms` (they are computed at request
+time, so without it an idle device would never change), and that is a function of time only, so polling more or
+less often gives the same values (a lag uses its exact discrete solution). A poll never calls the access, written or
+frame hooks, point actions (`on-read` and `on-write` only run on the client path), fault decisions or any request
+counter, and no behaviour advances on a read. Values that host writes, client writes, machines or remote replies
+changed are in the tables already, so the next poll reports them and no write path knows the watch. It runs inside an
+endpoint step with the context lock held and never locks or blocks.
 
 ### Remotes (`api/remote.c`)
 
