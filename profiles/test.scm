@@ -158,3 +158,33 @@
 ;	};
 ;	// ...
 ;}
+
+; --- FOURTH THOUGHT ITERATION ---
+
+; About the device id: the per-protocol device addresses should be grouped in one struct (or one
+; config form) instead of loose top-level keys like (unit-id ...). The idea is that the path to the
+; data always composes the same way: device prefix + point offset. In modbus the device prefix is
+; the unit id, in mqtt it is the topic prefix, and a future protocol would just add its own kind of
+; prefix. So:
+;
+; (device "boiler"
+;	(id (modbus 5) (mqtt "/boiler"))
+;	(point "temperature" (type f32) (static 3.14) readable writable (modbus (holding 0)) (mqtt "/temperature")))
+;
+; paths would be: modbus unit 5, register 0 -- mqtt /boiler/temperature.
+;
+; In C, the same idea as a small struct with one optional member per protocol (ZII: an unset member
+; means the device is not served by that protocol, extensible for future protocols):
+;
+; typedef struct {
+;	uint16_t modbus;    // unit id, e.g. 5
+;	const char* mqtt;   // topic prefix, e.g. "/boiler"
+; } elk_device_id_t;
+;
+; Not a tagged union, because a device is served by several protocols at once, so several members
+; can be set together. The binding stays endpoint + device: the id struct is how the device is
+; reached inside a protocol, not where it is served.
+;
+; Side note: (server-id ...) is not addressing at all, it is the byte returned by FC 17 Report
+; Server ID, so it stays device data. The bare (unit-id ...) key would be replaced by the (id ...)
+; form above.
