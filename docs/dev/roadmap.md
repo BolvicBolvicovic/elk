@@ -76,10 +76,13 @@ Target model, four kinds of object owned by the context:
   never references a link or an endpoint.
 - **Binding**: endpoint + device. The per-protocol device address stays on the device, because it
   is one part of the path to the data: the Modbus unit id today, the topic prefix (`/my-device`)
-  for MQTT, with the points' per-protocol addresses hanging below it. (`(server-id ...)` is not
-  addressing — it is the byte FC 17 Report Server ID returns, so it stays device data.) Links,
-  endpoints and devices are many-to-many through bindings, so one device can be served on several
-  endpoints and protocols at once. An endpoint with no binding written out (today's
+  for MQTT, with the points' per-protocol addresses hanging below it. The device groups them in
+  one id struct (one optional member per protocol — `.modbus` unit id, `.mqtt` topic prefix —
+  extensible, an unset member meaning the device is not served by that protocol), not loose
+  top-level fields, since a device is addressable by several protocols at once. (`(server-id ...)`
+  is not addressing — it is the byte FC 17 Report Server ID returns, so it stays device data.)
+  Links, endpoints and devices are many-to-many through bindings, so one device can be served on
+  several endpoints and protocols at once. An endpoint with no binding written out (today's
   `(endpoint (mode tcp) (port 502))`) binds every device by unit id.
 
 Design rules:
