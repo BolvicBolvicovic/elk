@@ -1749,6 +1749,21 @@ compile_pending_action(form_ctx_t* ctx, machine_state_t* state, device_t* dev,
 	strcpy(def.states[0].name, "action");
 	c.handler = HANDLER_TICK;
 
+	if (!s7_is_pair(first))
+	{
+		const char* name = s7_is_symbol(first) ? s7_symbol_name(first) : NULL;
+
+		for (u16 i = 0; name && i < state->action_def_count; i++)
+		{
+			if (strcmp(state->action_defs[i].name, name) == 0)
+				return form_fail(ctx, "%s: %s is a defined action; call it as a form: (%s)",
+						 owner, name, name);
+		}
+		return form_fail(ctx, "%s: expected a defined action like (counter (step 5)) or statements"
+				 " like (set! v 1), got %s",
+				 owner, form_text(ctx, first));
+	}
+
 	if (head &&
 	    s7_is_null(sc, s7_cdr(pending->body)) &&
 	    !action_body_head(head))

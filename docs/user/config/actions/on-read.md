@@ -43,6 +43,8 @@ logged once per instance and failure kind with the device unit and the point.
 - `on-read needs a single point (remove (count N))`: attach actions to each point separately.
 - `on-read is not valid on a string point`: strings cannot have actions.
 - `on-read needs a body`: give a defined action or statements.
+- `NAME is a defined action; call it as a form: (NAME)`: a bare action name is not a body; wrap it in a form, with optional `(param value)` overrides.
+- `expected a defined action like (counter (step 5)) or statements like (set! v 1), got X`: the body must be one form — a defined action or an inline body — not `X`.
 - `unknown action NAME`: define it before the device.
 - `is given more than once`: a point has at most one on-read.
 

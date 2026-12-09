@@ -362,6 +362,10 @@ TEST(ActionConfigErrors)
 {
 	EXPECT_ERROR(SERVER "(device \"dev-1\" (unit-id 1) (holding 0 (on-read (nothing))))",
 		     "unknown action nothing");
+	EXPECT_ERROR(SERVER COUNTER_ACTION "(device \"dev-1\" (unit-id 1) (holding 0 (on-read counter)))",
+		     "counter is a defined action; call it as a form: (counter)");
+	EXPECT_ERROR(SERVER "(device \"dev-1\" (unit-id 1) (holding 0 (on-read 42)))",
+		     "expected a defined action like (counter (step 5)) or statements like (set! v 1), got 42");
 	EXPECT_ERROR(SERVER COUNTER_ACTION "(device \"dev-1\" (unit-id 1) (holding 0 (on-read (counter (nope 1)))))",
 		     "unknown param 'nope' for action 'counter'");
 	EXPECT_ERROR(SERVER COUNTER_ACTION "(device \"dev-1\" (unit-id 1) (holding 0 (on-read (counter (step #t)))))",
