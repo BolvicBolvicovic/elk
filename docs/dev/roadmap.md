@@ -16,6 +16,21 @@ outstanding work is listed here. When an item is done, document it there and rem
   - Native COM tests on `windows-latest`: install a com0com pair and run `tests/serial_pair.c` with
     `ELK_TEST_SERIAL_PAIR=COMx,COMy` (today COM ports are tested only under Wine, through a PTY pair).
 
+## Naming and config ergonomics
+
+Ideas from [profiles/test.scm](https://github.com/BolvicBolvicovic/elk/blob/main/profiles/test.scm),
+applied across config, C and Python so every surface says the same thing:
+
+- One way to name things: a lowercase, dash-separated string written directly after the entity
+  keyword (`(device "test-device" ...)`, `(endpoint "default-tcp" ...)`), instead of a
+  `(name ...)` key. Naming is not optional: a user function code, an action or a device always
+  carries a name, because a named object is maintainable.
+- The same concept keeps the same name on every surface: the config's `on-read`/`on-write` are
+  also the C callback and Python argument names. Strings name things; action parameters stay
+  plain symbols (`(param step 1)`).
+- Rejections are obvious: an invalid reference such as `(on-read test-action)` where a form is
+  expected names what is allowed, so the user can fix the line without reading the source.
+
 ## Long term: industrial simulation and verification framework
 
 Next target once every item above is done. Goal: a C-native framework that simulates industrial
@@ -59,7 +74,15 @@ Target model, four kinds of object owned by the context:
   whole that runs every endpoint of a context, not one of them.
 - **Device**: the simulated model (points, behaviours, machines, actions, value faults). A device
   never references a link or an endpoint.
-- **Binding**: endpoint + device + protocol address (a Modbus unit id and register map today).
+- **Binding**: endpoint + device. The per-protocol device address stays on the device, because it
+  is one part of the path to the data: the Modbus unit id today, the topic prefix (`/my-device`)
+  for MQTT, with the points' per-protocol addresses hanging below it. The device groups them in
+  one id struct (one optional member per protocol — `.modbus` unit id, `.mqtt` topic prefix —
+  extensible, an unset member meaning the device is not served by that protocol), not loose
+  top-level fields, since a device is addressable by several protocols at once; in config, one
+  `(id (modbus 5) (mqtt "/my-device"))` form with one key per protocol, replacing the bare
+  `(unit-id ...)`. (`(server-id ...)`
+  is not addressing — it is the byte FC 17 Report Server ID returns, so it stays device data.)
   Links, endpoints and devices are many-to-many through bindings, so one device can be served on
   several endpoints and protocols at once. An endpoint with no binding written out (today's
   `(endpoint (mode tcp) (port 502))`) binds every device by unit id.
@@ -123,6 +146,10 @@ Phase B, prove it:
    - The device fault is the protocol-neutral `error` (optional `code`); each adapter maps it to its
      own error. Modbus is done (exception `code`, default 04); the MQTT adapter adds its mapping and a
      row on [the error fault page](../user/config/faults/error.md).
+   - Decide then what a broker is (`(mqtt-broker ...)` in
+     [profiles/test.scm](https://github.com/BolvicBolvicovic/elk/blob/main/profiles/test.scm)): an
+     endpoint kind that serves MQTT to several devices, or a server over several links, with
+     bindings mapping topics the way Modbus bindings map unit ids.
 
 After step 5, before phase C:
 
@@ -141,16 +168,27 @@ free; the cost of churn is that every change is paid again in Python, wasm and t
    one call (`elk_build(&desc, &ctx)`). The config loader only fills the description, Python
    fills the same structs and C users may write it as static (even `const`) data, so config, C and
    Python share one path and toolbox parity holds by construction. The description gives every
-   table's size up front, so the build reserves the arena once.
+   table's size up front, so the build reserves the arena once. Declarative is the default on
+   every surface — the config lists options, and C and Python declare the same description;
+   imperative calls are the fallback for what a static description cannot express or would make
+   cumbersome (step 7).
    - References inside the description: by name in what people write (config, Python), resolved to
      indices at build time; C may use indices directly.
+   - C options structs are ZII (zero-initialized means nothing set), with defaults macros where a
+     transport has non-zero defaults; point addressing and point behaviour (`static`, `ramp`, ...)
+     are tagged unions, not a nullable pointer or loose fields per case.
+   - The description mirrors the config field for field: everything a config form can express is a
+     field of the matching description struct, so a device is one statically defined struct, not a
+     sequence of `elk_add_*` calls. The exceptions are handlers, which are registered as callbacks
+     where the config writes machine statements. The playground's C example switches to it, so the
+     parity is visible where a newcomer looks first.
    - One call fails in many places, so errors name the entry
      (`devices[3].points[7]: address overlaps devices[3].points[2]`).
    - Public structs need no size or version field before 1.0; layouts change freely and the Python
      layout check (`python/tests/layout.c`) covers the larger set of mirrored structs.
-7. Runtime changes stay incremental (`elk_add_*`/`elk_remove_*` for devices, endpoints,
-   faults, bindings), because a test adds a device, pulls a link or changes a fault mid-run without
-   rebuilding the context. They are the secondary path, built on the same tables.
+7. Imperative as the fallback: runtime changes stay incremental (`elk_add_*`/`elk_remove_*` for
+   devices, endpoints, faults, bindings), because a test adds a device, pulls a link or changes a
+   fault mid-run without rebuilding the context. They are built on the same tables.
 8. Handles become small values instead of pointers: `{ uint32_t index, gen; }` per kind
    (`elk_device_id`, ...). The index is the entry's position in the description, so the user
    usually knows it already; the generation makes a stale id fail cleanly after a removal. Calls
@@ -164,7 +202,17 @@ free; the cost of churn is that every change is paid again in Python, wasm and t
   faults, with no protocol addresses.
 - Per-protocol mappings that expose the same signals: Modbus register map (today's points), OPC UA
   nodes, MQTT topics; one device may be served by several protocols at once, all seeing the same
-  values.
+  values. A mapping never overrides the signal it exposes: its data type is checked against the
+  point's type, it carries the access (`readable`, `writable`, off by default, stated explicitly)
+  and conflicting options are an error, not a silent overwrite.
+- Functions (device entry points: a Modbus function code, an MQTT path) are declared once with
+  per-protocol addresses and per-protocol triggers, like points, so a device can be queried the
+  same way over every protocol it serves. A trigger runs machine statements that mutate points and
+  must end in one of the defined responses (`(on "01" (set! (coil 1) #t) (reply "69 96"))`, with
+  `log` available as a statement); in C, one handler per function dispatches on a tagged payload
+  kind instead of one callback per trigger.
+- Faults attach to the object they belong to: a point's value fault on the point, the device
+  restart on the device, endpoint faults on the endpoint.
 - Keep toolbox parity: config, C and Python describe the same model.
 
 ### 2. Protocol and transport separation
@@ -172,6 +220,10 @@ free; the cost of churn is that every change is paid again in Python, wasm and t
 - Each protocol declares which media it runs on (TCP, UDP, serial, TLS) and reuses the media from
   the precondition; no protocol owns sockets.
 - New protocols are added as adapters without touching media, devices or the endpoint facade.
+- Later, not designed yet: user-defined protocols (`(define-protocol "my-protocol" ...)` in
+  [profiles/test.scm](https://github.com/BolvicBolvicovic/elk/blob/main/profiles/test.scm)) so a
+  private protocol can be described in config; protocols land as internal adapters first, and this
+  is revisited only once several of them exist.
 
 ### 3. System-level test execution (main differentiator)
 
@@ -187,6 +239,9 @@ free; the cost of churn is that every change is paid again in Python, wasm and t
 
 - Simulation time under control: a virtual clock for behaviours, machines, faults and deadlines
   (the wasm runtime's stepped `os_wait` is a starting point), plus real-time mode for real devices.
-- Scenarios: seeded randomness (`rng_t` already gives the same fault sequence for the same seed), replayable scenario files.
+- Scenarios: seeded randomness (`rng_t` already gives the same fault sequence for the same seed,
+  seeded today per endpoint with `(seed ...)`), replayable scenario files, and one optional
+  top-level seed for the whole run, set at the top of the config file, that every dice stream
+  derives from.
 - Recording: capture every frame and value change of a run and replay it against a new build.
 - CI: a headless runner with exit status and reports, documented for GitHub Actions and GitLab CI.
