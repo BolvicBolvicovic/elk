@@ -11,7 +11,7 @@ Lists the endpoints that serve the device.
 ## Default
 
 With a single `(endpoint ...)` every device belongs to it. With several, the key is
-required.
+required. With no `(endpoint ...)` form at all, the device is only simulated.
 
 ## Valid in
 

@@ -225,7 +225,9 @@ TEST(ConfigErrorsAreReadable)
 		{ "(device \"dev-1\" (unit-id 1) (holding 0 (ramp (from 0) (to 9223372036854777856.0) (step 1) (mode bounce))))",
 		  "too large for the step" },
 		{ "(endpoint \"e\" (port 1))", "no (device" },
-		{ "(device \"dev-1\" (unit-id 1)) (device \"dev-1b\" (unit-id 1))", "both use unit-id 1" },
+		{ "(endpoint \"ep\" (port 1601)) (device \"dev-1\" (unit-id 1) (endpoints \"ep\")) (device \"dev-1b\" (unit-id 1) (endpoints \"ep\"))",
+		  "both use unit-id 1" },
+		{ "(device \"dev-1\" (unit-id 1)) (device \"dev-1b\" (unit-id 1))", NULL },	/* no endpoint: only simulated */
 		{ "(oops)", "unknown top-level form 'oops'" },
 		{ "(device \"dev-1\" (unit-id 1) (fault (kind exception) (code 4)) (holding 0))",
 		  "expected one of: delay, drop, error, corrupt, disconnect, restart, sensor-disconnect" },
@@ -320,15 +322,16 @@ TEST(ConfigErrorsAreReadable)
 		  "ramp range is too large for the step" },
 		{ "(device \"dev-1\" (unit-id 1) (coil 0 (count 8193)))", "8192-point limit" },
 		{ "(device \"dev-1\" (unit-id 1) (coil 0 (count 8192)) (coil 8192 (static on)))", "8192-point limit" },
-		{ "(device \"a\" (unit-id 1) (any-unit on) (holding 0))"
-		    "(device \"b\" (unit-id 2) (any-unit on) (holding 0))",
+		{ "(endpoint \"ep\" (port 1601)) (device \"a\" (unit-id 1) (any-unit on) (endpoints \"ep\") (holding 0))"
+		    "(device \"b\" (unit-id 2) (any-unit on) (endpoints \"ep\") (holding 0))",
 		  "devices 'a' and 'b' both set any-unit" },
 		{ "(device \"dev-1\" (unit-id 1) (any-unit maybe) (holding 0))", "any-unit" },
 		{ "(endpoint \"ep\" (mode rtu-tcp)) (device \"dev-0\" (unit-id 0) (any-unit on) (holding 0))",
 		  "not valid for RTU/ASCII" },
 		{ "(endpoint \"ep\" (mode ascii-tcp)) (device \"dev-250\" (unit-id 250) (any-unit on) (holding 0))",
 		  "not valid for RTU/ASCII" },
-		{ "(device \"dev-2\" (unit-id 1) (any-unit on) (holding 0))" DEV, "both use unit-id 1" },
+		{ "(endpoint \"ep\" (port 1601)) (device \"dev-2\" (unit-id 1) (any-unit on) (endpoints \"ep\") (holding 0)) (device \"dev-1\" (unit-id 1) (endpoints \"ep\") (holding 0))",
+		  "both use unit-id 1" },
 		{ "(device \"dev-1\" (unit-id 1) (fault (kind drop) (mode pdu)) (holding 0))",
 		  "mode is only valid for kind corrupt" },
 		{ "(device \"dev-1\" (unit-id 1) (fault (kind restart) (mode register)) (holding 0))",
@@ -339,7 +342,7 @@ TEST(ConfigErrorsAreReadable)
 
 TEST(ConfigDefaults)
 {
-	config_t	config = load_ok("(device \"dev-1\" (unit-id 1) (holding 0))");
+	config_t	config = load_ok("(endpoint \"ep\") (device \"dev-1\" (unit-id 1) (holding 0))");
 	ASSERT_EQ(config.endpoints[0].port, ENDPOINT_DEFAULT_PORT);
 	ASSERT_EQ(config.endpoints[0].idle_timeout_ms, ENDPOINT_DEFAULT_IDLE_TIMEOUT_MS);
 	ASSERT_EQ(config.endpoints[0].frame_gap_ms, 0);
@@ -351,13 +354,18 @@ TEST(ConfigDefaults)
 	ASSERT_EQ(config.endpoints[0].stop_bits, 1);
 	ASSERT_EQ(config.devices[0]->unit_id, 1);
 
-	config = load_ok("(device \"dev-1\" (unit-id 1) (holding 0))");
+	config = load_ok("(endpoint \"ep\") (device \"dev-1\" (unit-id 1) (holding 0))");
 	ASSERT_EQ(config.endpoints[0].mode, ELK_MODE_TCP);
 	ASSERT_EQ(config.endpoints[0].path[0], '\0');
 
 	config = load_ok("(endpoint \"ep\" (mode tcp))" DEV);
 	ASSERT_EQ(config.endpoints[0].port, ENDPOINT_DEFAULT_PORT);
 	ASSERT_EQ(config.endpoints[0].tls_enabled, false);
+
+	/* No (endpoint ...) form: no endpoint at all, the config only simulates the devices. */
+	config = load_ok("(device \"dev-1\" (unit-id 1) (holding 0))");
+	ASSERT_EQ(config.endpoint_count, 0);
+	ASSERT_EQ(config.devices[0]->endpoint_count, 0);
 }
 
 TEST(ConfigDeviceRequiresUnitId)
@@ -922,8 +930,8 @@ TEST(ConfigErrorNamesTheLineOfTheForm)
 	load_error("(endpoint \"a\" (mode tcp) (port 1502))\n(endpoint \"b\" (mode tcp) (port 1502))\n"
 		   "(device \"dev-1\" (unit-id 1) (endpoints \"a\" \"b\"))", e, sizeof(e));
 	ASSERT_MSG(strncmp(e, "line 2: endpoints 'a' and 'b' both listen on TCP port 1502", 58) == 0, "got: %s", e);
-	load_error("(device \"dev-1\" (unit-id 1))\n(device\n  \"dev-1b\"\n  (unit-id 1))", e, sizeof(e));
-	ASSERT_MSG(strncmp(e, "line 2: devices ", 16) == 0, "got: %s", e);
+	load_error("(endpoint \"ep\" (port 1502))\n(device \"dev-1\" (unit-id 1) (endpoints \"ep\"))\n(device\n  \"dev-1b\"\n  (unit-id 1)\n  (endpoints \"ep\"))", e, sizeof(e));
+	ASSERT_MSG(strncmp(e, "line 3: devices ", 16) == 0, "got: %s", e);
 
 	/* Not about a form: no line. */
 	load_error("", e, sizeof(e));
@@ -3052,23 +3060,23 @@ TEST(ConfigServersListsAndDefaults)
 {
 	config_t	c;
 
-	/* No (endpoint ...): one default server, and devices need no assignment. */
+	/* No (endpoint ...): no endpoint at all; the devices exist and stay unassigned. */
 	c = load_ok(DEV);
-	ASSERT_EQ(c.endpoint_count == 1 && c.endpoints[0].id[0] == '\0' && c.endpoints[0].port == ENDPOINT_DEFAULT_PORT);
+	ASSERT_EQ(c.endpoint_count == 0);
 	ASSERT_EQ(c.devices[0]->endpoint_count, 0);
 
 	/* One named server is assigned to every device that lists none. */
 	c = load_ok("(endpoint \"main\" (port 1601))" DEV " (device \"dev-2\" (unit-id 2) (holding 0))");
 	ASSERT_EQ(c.endpoint_count == 1 && strcmp(c.endpoints[0].id, "main") == 0);
-	ASSERT_EQ(c.devices[0]->endpoint_count == 1 && device_serves(c.devices[0], "main") &&
-		  device_serves(c.devices[1], "main") && !device_serves(c.devices[0], NULL));
+	ASSERT_EQ(c.devices[0]->endpoint_count == 1 && device_bound_to(c.devices[0], "main") &&
+		  device_bound_to(c.devices[1], "main") && !device_bound_to(c.devices[0], "other"));
 
 	/* Several servers keep their own settings, in file order. */
 	c = load_ok(S("x", "(mode udp) (port 1701) (seed 3)") S("y", "(port 1702) (idle-timeout-ms 500)")
 		    D(1, "(endpoints \"x\" \"y\")"));
 	ASSERT_EQ(c.endpoint_count == 2 && c.endpoints[0].mode == ELK_MODE_UDP && c.endpoints[0].port == 1701 &&
 		  c.endpoints[1].mode == ELK_MODE_TCP && c.endpoints[1].idle_timeout_ms == 500);
-	ASSERT_EQ(device_serves(c.devices[0], "x") && device_serves(c.devices[0], "y") && !device_serves(c.devices[0], "z"));
+	ASSERT_EQ(device_bound_to(c.devices[0], "x") && device_bound_to(c.devices[0], "y") && !device_bound_to(c.devices[0], "z"));
 
 	/* A device is seeded by the first server (in file order) that serves it. */
 	c = load_ok(S("x", "(port 1701) (seed 5)") S("y", "(port 1702) (seed 9)")

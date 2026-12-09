@@ -199,6 +199,9 @@ TEST(ToolboxFaultsAreCheckedAgainstTheServersOfTheDevice)
 	int			fd;
 
 	ASSERT_EQ(dev != NULL && elk_device_add_point(dev, &p) == ELK_OK);
+	ASSERT_EQ(elk_device_add_endpoint(dev, "udp"), ELK_OK);
+	ASSERT_EQ(elk_device_add_endpoint(dev, "tcp"), ELK_OK);
+	o.id = "udp";
 	o.mode = ELK_MODE_UDP;
 	o.port = ts_free_port();
 	ASSERT_EQ(elk_endpoint_create(ctx, &o, &endpoint), ELK_OK);
@@ -211,6 +214,7 @@ TEST(ToolboxFaultsAreCheckedAgainstTheServersOfTheDevice)
 
 	/* On TCP the same fault is valid and reaches the wire: the connection is closed without a reply. */
 	o = elk_endpoint_options_defaults();
+	o.id = "tcp";
 	o.port = ts_free_port();
 	ASSERT_EQ(elk_endpoint_create(ctx, &o, &endpoint), ELK_OK);
 	f = elk_fault_defaults(ELK_FAULT_DISCONNECT);

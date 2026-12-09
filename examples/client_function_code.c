@@ -74,6 +74,7 @@ main(void)
 	bool			running = false;
 	int			status_code = 1;
 
+	so.id = "demo-tcp";	/* the endpoint id is required: the device below must list it */
 	if (elk_create(&ctx) != ELK_OK)
 	{
 		fprintf(stderr, "%s\n", elk_last_error(NULL));
@@ -81,7 +82,8 @@ main(void)
 	}
 	if (elk_add_device(ctx, 1, "meter", &dev) != ELK_OK ||
 	    elk_device_add_point(dev, &point) != ELK_OK ||
-	    elk_device_add_function_code(dev, STATUS_CODE, status, NULL) != ELK_OK)
+	    elk_device_add_function_code(dev, STATUS_CODE, status, NULL) != ELK_OK ||
+	    elk_device_add_endpoint(dev, so.id) != ELK_OK)
 	{
 		fprintf(stderr, "device: %s\n", elk_last_error(ctx));
 		goto done;

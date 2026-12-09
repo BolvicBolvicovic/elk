@@ -19,7 +19,8 @@ class ProbeTest(unittest.TestCase):
         dev.add_point("holding", 0, "u16", 7)
         dev.add_file_record(1, 1, [1, 2, 3])
         dev.add_fifo(0, [5, 6, 7])
-        endpoint = self.ctx.serve(port=0).start()
+        dev.add_endpoint("ep")
+        endpoint = self.ctx.serve(port=0, id="ep").start()
         self.port = endpoint.port
         self.addCleanup(endpoint.close)
 

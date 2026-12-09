@@ -453,8 +453,8 @@ ELK_API elk_device_t*	elk_find_device(elk_t* ctx, uint8_t unit_id);
 /**
  * @brief Assigns the device to the endpoint with the given id.
  *
- * An endpoint created with that `id` serves the device; the device then no longer belongs to the
- * endpoints without id. Call it again to serve the device from several endpoints. Only endpoints
+ * An endpoint created with that `id` serves the device. Call it again to serve the device from
+ * several endpoints. Only endpoints
  * created afterwards are affected. Two devices with the same unit id cannot share an endpoint.
  *
  * @param dev Device.
@@ -470,8 +470,8 @@ ELK_API elk_result_t	elk_device_add_endpoint(elk_device_t* dev, const char* id);
  * @param dev Device.
  * @param index Position in the order of elk_device_add_endpoint() calls (or of the config's
  *        `(endpoints ...)`; a config with one named endpoint assigns it to every device that lists none).
- * @return The id, borrowed from the device, or NULL when @p index is out of range, so index 0 is
- *         NULL for a device served by the endpoints without id.
+ * @return The id, borrowed from the device, or NULL when @p index is out of range; a device that
+ *         lists no endpoint has none and is served by no endpoint.
  */
 ELK_API const char*	elk_device_endpoint_at(const elk_device_t* dev, size_t index);
 
@@ -1469,9 +1469,9 @@ enum elk_tls_version_t
  * broadcast_execute); the PTY and DEVICE modes use the serial line fields and RTU timing (`path`
  * for DEVICE); the FD modes use `fd`, a byte stream you already own (a socketpair or PTY master),
  * never closed by the library. All modes use `seed`. The HTTP fields are independent of the mode.
- * An endpoint with an `id` serves the devices that list it (elk_device_add_endpoint()); an endpoint
- * without one serves the devices that list no endpoint, which is every device unless some were
- * assigned. The devices are picked when the endpoint is created. A context holds up to
+ * An endpoint serves the devices that list its `id` (elk_device_add_endpoint()); a device that
+ * lists no endpoint is served by none, and a config without an (endpoint ...) form has no
+ * endpoints at all. The devices are picked when the endpoint is created. A context holds up to
  * ELK_MAX_ENDPOINTS endpoints, which elk_step() and elk_run() drive together.
  *
  * `show_registers_ms` is a setting of the context rather than of the endpoint: while any live
@@ -1511,7 +1511,7 @@ struct elk_endpoint_options_t
 	bool		http_control;		/**< serve the runtime control API under /api/ (needs the endpoint; no authentication) */
 	bool		http_ui;		/**< serve the web UI on `/` (needs the endpoint; implies http_control) */
 	const char*	http_allowed_hosts;	/**< extra Host names /api/ and the UI accept (loopback and the endpoint address always passes): up to 8 comma-separated names; NULL = none */
-	const char*	id;			/**< names the endpoint: unique among the live endpoints of the context, at most 31 bytes; prefixes its log lines; NULL = none */
+	const char*	id;			/**< names the endpoint: required, unique among the live endpoints of the context, at most 31 bytes; prefixes its log lines */
 	uint32_t	show_registers_ms;	/**< live register view of the context, 10 to 60000 ms; 0 = off (see below) */
 	bool		char_timing;		/**< RTU byte streams: date every character (t1.5 and t3.5 between them) and, off a real serial port, send replies at the line rate; needs `baud` (a device may take it from the tty); supersedes `strict_t15` */
 	elk_rs485_options_t rs485;		/**< DEVICE modes only (other modes reject anything but `mode` ELK_RS485_OFF): RS-485 direction control */
@@ -1527,11 +1527,11 @@ struct elk_endpoint_options_t
 ELK_API elk_endpoint_options_t	elk_endpoint_options_defaults(void);
 
 /**
- * @brief Starts an endpoint for the devices assigned to it, which is every device of the context
- *        unless elk_device_add_endpoint() was used.
+ * @brief Starts an endpoint for the devices that list its id.
  *
- * With `options->id` set the endpoint serves the devices that list that id; without it, the
- * devices that list none. Devices added or assigned later are not served by this endpoint.
+ * The endpoint serves only the devices assigned to it (elk_device_add_endpoint() or the
+ * config's `(endpoints ...)`); devices added or assigned later are not served by this endpoint.
+ * A device that lists no endpoint is served by no endpoint.
  *
  * @param ctx Context with at least one device for this endpoint.
  * @param options Endpoint settings; strings are copied.
@@ -1556,8 +1556,8 @@ ELK_API elk_result_t	elk_endpoint_create_from_config(elk_t* ctx, elk_endpoint_t*
 /**
  * @brief Returns how many (endpoint ...) sections the last elk_load_config() read.
  * @param ctx Context.
- * @return The count (at least 1 after a successful load: a file without (endpoint ...) has one
- *         default endpoint), or 0 if no config is loaded or the build has no config support.
+ * @return The count (a config without any (endpoint ...) section yields 0: its devices are only
+ *         simulated), or 0 if no config is loaded or the build has no config support.
  */
 ELK_API size_t	elk_config_endpoint_count(const elk_t* ctx);
 

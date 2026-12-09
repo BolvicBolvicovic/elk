@@ -69,6 +69,9 @@ plc_start(svc_t* s, bool serve)
 	    !add_point(dev, ELK_COIL, 4, 0) ||
 	    !add_point(dev, ELK_DISCRETE, 2, 1))
 		return false;
+	if (elk_device_add_endpoint(dev, "ep") != ELK_OK)
+		return false;
+	o.id = "ep";
 	o.port = s->port;
 	elk_endpoint_create(s->ctx, &o, &s->endpoint);
 	if (!s->endpoint)
@@ -424,8 +427,10 @@ TEST(RemoteHostRequestsFromAHookReachThePlc)
 	ASSERT_EQ(elk_add_device(primary.ctx, 1, "main", &dev), ELK_OK);
 	ASSERT_EQ(add_point(dev, ELK_COIL, 0, 0) && add_point(dev, ELK_COIL, 6, 0) &&
 		  add_point(dev, ELK_HOLDING, 7, 0));
+	ASSERT_EQ(elk_device_add_endpoint(dev, "ep"), ELK_OK);
 	ASSERT_EQ(elk_device_set_written_hook(dev, forward_coil, primary.ctx), ELK_OK);
 	primary.port = ts_free_port();
+	so.id        = "ep";
 	so.port      = primary.port;
 	ASSERT_EQ(primary.port != 0 && elk_endpoint_create(primary.ctx, &so, &primary.endpoint) == ELK_OK);
 	primary.running = pthread_create(&primary.thread, NULL, svc_thread, &primary) == 0;
@@ -532,6 +537,8 @@ TEST(RemoteDeadPortFailsFastAndRecovers)
 		elk_add_device(plc.ctx, 1, "plc", &dev);
 		ASSERT_EQ(dev && add_point(dev, ELK_HOLDING, 5, 0) && add_point(dev, ELK_COIL, 4, 0) &&
 			  add_point(dev, ELK_INPUT, 3, 1234) && add_point(dev, ELK_DISCRETE, 2, 1));
+		ASSERT_EQ(elk_device_add_endpoint(dev, "ep"), ELK_OK);
+		o.id = "ep";
 		o.port = plc_port;
 		elk_endpoint_create(plc.ctx, &o, &plc.endpoint);
 		ASSERT_EQ(plc.endpoint != NULL);
@@ -608,6 +615,8 @@ TEST(RemoteDeclaredWithTheApiIsUsableFromAConfig)
 	fputs(text, f);
 	fclose(f);
 	ASSERT_EQ(elk_load_config(primary.ctx, path), ELK_OK);
+	/* The config has no (endpoint ...): the C-API endpoint below needs the device bound to it. */
+	ASSERT_EQ(elk_device_add_endpoint(elk_device_at(primary.ctx, 0), "ep"), ELK_OK);
 	/* A file may not declare the name again. */
 	f = fopen(path, "wb");
 	fputs("(remote \"plc\" (port 1))\n(device \"dev-2\" (unit-id 2))\n", f);
@@ -616,6 +625,7 @@ TEST(RemoteDeclaredWithTheApiIsUsableFromAConfig)
 	ASSERT_EQ(strstr(elk_last_error(primary.ctx), "declared more than once") != NULL);
 
 	primary.port = ts_free_port();
+	so.id        = "ep";
 	so.port      = primary.port;
 	elk_endpoint_create(primary.ctx, &so, &primary.endpoint);
 	ASSERT_EQ(primary.endpoint != NULL);
@@ -717,10 +727,13 @@ TEST(GatewayConfigUsesTheIndexAfterTheRemotesTheContextHad)
 	fputs(text, f);
 	fclose(f);
 	ASSERT_EQ(elk_load_config(gw.ctx, path), ELK_OK);
+	/* The config has no (endpoint ...): the C-API endpoint below needs the device bound to it. */
+	ASSERT_EQ(elk_device_add_endpoint(elk_device_at(gw.ctx, 0), "ep"), ELK_OK);
 	{
 		elk_endpoint_options_t so = elk_endpoint_options_defaults();
 
 		gw.port = ts_free_port();
+		so.id   = "ep";
 		so.port = gw.port;
 		elk_endpoint_create(gw.ctx, &so, &gw.endpoint);
 	}

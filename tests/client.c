@@ -92,6 +92,7 @@ server_up(fx_t* fx)
 {
 	elk_endpoint_options_t o = elk_endpoint_options_defaults();
 
+	o.id   = "ep";
 	o.mode = fx->mode;
 	o.port = fx->port;
 	elk_endpoint_create(fx->ctx, &o, &fx->endpoint);
@@ -132,6 +133,8 @@ fx_start(fx_t* fx, elk_mode_t mode)
 		return false;
 	elk_add_device(fx->ctx, 1, "client-test", &dev);
 	if (!dev)
+		return false;
+	if (elk_device_add_endpoint(dev, "ep") != ELK_OK)
 		return false;
 	if (!ts_add_u16_points(dev, ELK_HOLDING, 40, 100))
 		return false;
@@ -322,7 +325,7 @@ TEST(ClientArgumentChecks)
 	ASSERT_EQ(n, 0);
 	ASSERT_EQ(elk_client_request(c, NULL), ELK_ERR_INVALID);
 	ASSERT_EQ(elk_client_read_coils(NULL, 1, 0, 1, bits), ELK_ERR_INVALID);
-	/* nothing was sent, so the unreachable default endpoint was never tried */
+	/* nothing was sent, so no endpoint was ever reached */
 }
 
 TEST(ClientTcpEveryCall)
@@ -501,10 +504,13 @@ serial_round_trip(elk_mode_t server_mode, elk_mode_t client_mode)
 	fixture.ctx = ctx;
 	DEFER(fx_stop, &fixture);
 	elk_add_device(ctx, 1, "serial", &dev);
-	ASSERT_EQ(dev != NULL && elk_device_add_point(dev, &p) == ELK_OK);
+	ASSERT_EQ(dev != NULL);
+	ASSERT_EQ(elk_device_add_endpoint(dev, "ep"), ELK_OK);
+	ASSERT_EQ(elk_device_add_point(dev, &p), ELK_OK);
 	p.address = 1;
 	ASSERT_EQ(elk_device_add_point(dev, &p), ELK_OK);
 	so.mode    = server_mode;
+	so.id      = "ep";
 	elk_endpoint_create(ctx, &so, &fixture.endpoint);
 	ASSERT_EQ(fixture.endpoint != NULL);
 	atomic_store(&fixture.stop, false);

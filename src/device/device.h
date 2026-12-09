@@ -289,7 +289,7 @@ struct elk_device_t
 	char		name[DEVICE_NAME_MAX];
 	u8		unit_id;
 	bool		any_unit;		/**< also answers every unit id no other device has */
-	u32		endpoint_count;		/**< names in `endpoints`; 0 = served by the endpoints that have no id */
+	u32		endpoint_count;		/**< names in `endpoints`; 0 = the device lists no endpoint and no endpoint serves it */
 	char		endpoints[DEVICE_MAX_ENDPOINTS][DEVICE_ENDPOINT_NAME_MAX];	/**< ids of the endpoints that serve the device */
 	elk_t*	owner;			/**< API context that holds the device (set by the API) */
 	const struct remote_ops_t* remote_ops;	/**< remotes of the context for point actions and machines, or NULL */
@@ -382,10 +382,7 @@ const char*	device_add_endpoint(device_t* dev, const char* id);
 /** @brief True if the device is assigned to the endpoint named `id` by an (endpoints ...) form or elk_device_add_endpoint(). */
 bool		device_bound_to(const device_t* dev, const char* id);
 
-/** @brief True if an endpoint with this id (NULL = an endpoint without id) serves the device; an unbound device is served only by the endpoints without id. */
-bool		device_serves(const device_t* dev, const char* id);
-
-/** @brief True if some endpoint serves both devices, so their unit ids must differ. */
+/** @brief True if some endpoint is listed by both devices, so their unit ids must differ. */
 bool		device_shares_endpoint(const device_t* a, const device_t* b);
 
 /**

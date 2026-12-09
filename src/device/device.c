@@ -56,22 +56,11 @@ device_bound_to(const device_t* dev, const char* id)
 }
 
 bool
-device_serves(const device_t* dev, const char* id)
-{
-	if (!id)
-		return dev->endpoint_count == 0;
-	return device_bound_to(dev, id);
-}
-
-bool
 device_shares_endpoint(const device_t* a, const device_t* b)
 {
-	if (a->endpoint_count == 0 &&
-	    b->endpoint_count == 0)
-		return true;
 	for (u32 i = 0; i < a->endpoint_count; i++)
 	{
-		if (device_serves(b, a->endpoints[i]))
+		if (device_bound_to(b, a->endpoints[i]))
 			return true;
 	}
 	return false;

@@ -675,11 +675,12 @@ main(int argc, char** argv)
 		fprintf(stderr, "device: %s\n", elk_last_error(ctx));
 		goto done;
 	}
-	if (options.id &&
-	    options.id[0] &&
-	    elk_device_add_endpoint(st.dev, options.id) != ELK_OK)
+	/* The endpoint id is required: a loaded config names its endpoint and only devices that list
+	 * that id are served; without a config the endpoint falls back to "pump-station". */
+	if (!options.id || !options.id[0])
+		options.id = "pump-station";
+	if (elk_device_add_endpoint(st.dev, options.id) != ELK_OK)
 	{
-		/* A loaded config names its endpoint, and only devices that list that id are served. */
 		fprintf(stderr, "device: %s\n", elk_last_error(ctx));
 		goto done;
 	}

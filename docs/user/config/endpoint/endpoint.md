@@ -10,7 +10,9 @@ Selects the transport and the listen, serial, timing, TLS and HTTP options of on
 
 ## Default
 
-If the form is omitted: one default endpoint, `(endpoint "tcp" (mode tcp) (port 1502) (address "127.0.0.1"))`.
+If the form is omitted: no endpoint is created and the file only simulates its devices; `elk`
+exits with a message asking for an `(endpoint ...)` form when asked to serve them over the
+network (`--web` still works: it serves the special HTTP endpoint, not the config's).
 
 ## Valid in
 
@@ -26,7 +28,7 @@ prefixes the endpoint's log lines (`[plant] listening on ...`), the `--check` su
 Only the keys listed for the selected mode are accepted. `mode` is allowed in every mode; a key that
 is present but not allowed is rejected at load time, even if its value would be the default (for
 example `(stop-bits 1)` in `tcp` mode). With several endpoints the devices choose theirs with
-[endpoints](../device/endpoints.md); without an `(endpoint ...)` form there is one default endpoint.
+[endpoints](../device/endpoints.md); without an `(endpoint ...)` form nothing serves the devices.
 
 A file may hold up to 8 `(endpoint ...)` forms. Each runs its own transport and all of them run
 together in one `elk` process, so one config can serve the same devices over TCP, RTU-over-TCP

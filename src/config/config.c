@@ -456,7 +456,7 @@ endpoint_devices(const config_t* config, u32 s, const device_t** out)
 
 	for (u32 i = 0; i < config->device_count; i++)
 	{
-		if (device_serves(config->devices[i], config->endpoints[s].id[0] ? config->endpoints[s].id : NULL))
+		if (device_bound_to(config->devices[i], config->endpoints[s].id))
 			out[n++] = config->devices[i];
 	}
 	return n;
@@ -684,11 +684,6 @@ parse_forms(form_ctx_t* ctx, s7_pointer forms, arena_t* arena, config_t* config)
 	}
 	ctx->at = NULL;		/* what follows checks the whole file, not one form */
 
-	if (config->endpoint_count == 0)
-	{
-		config_endpoint_defaults(&config->endpoints[0]);
-		config->endpoint_count = 1;
-	}
 	if (config->endpoint_count > 1)
 	{
 		for (u32 i = 0; i < config->endpoint_count; i++)
@@ -729,7 +724,7 @@ parse_forms(form_ctx_t* ctx, s7_pointer forms, arena_t* arena, config_t* config)
 
 		for (u32 s = 0; s < config->endpoint_count; s++)
 		{
-			if (!device_serves(dev, config->endpoints[s].id[0] ? config->endpoints[s].id : NULL))
+			if (!device_bound_to(dev, config->endpoints[s].id))
 				continue;
 			seed = config->endpoints[s].seed;
 			break;

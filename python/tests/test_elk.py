@@ -26,6 +26,10 @@ CONFIG = """
 
 DEVICES = CONFIG.split("\n", 2)[2]  # the config without its (endpoint ...) line
 
+# The devices alone, plus an endpoint that serves them: a config without an (endpoint ...) form
+# has none, and the serve helper needs an endpoint id.
+SERVED_DEVICES = '(endpoint "ep" (port 15020))\n' + DEVICES
+
 
 def free_port(kind=socket.SOCK_STREAM):
     with socket.socket(socket.AF_INET, kind) as s:
@@ -537,12 +541,14 @@ class ConfigTest(unittest.TestCase):
         self.assertEqual(elk.EndpointOptions().rs485.mode, elk.Rs485.OFF)
         with elk.Context() as ctx:
             ctx.add_device(1).add_point("holding", 0)
-            ctx.check_endpoint(mode="rtu-device", path="/dev/ttyUSB0", rs485=elk.Rs485Options("kernel"))
+            ctx.find_device(1).add_endpoint("ep")
+            ctx.check_endpoint(mode="rtu-device", path="/dev/ttyUSB0", id="ep",
+                               rs485=elk.Rs485Options("kernel"))
             with self.assertRaises(ElkError) as caught:
-                ctx.check_endpoint(mode="tcp", port=0, rs485=elk.Rs485Options("kernel"))
+                ctx.check_endpoint(mode="tcp", port=0, id="ep", rs485=elk.Rs485Options("kernel"))
             self.assertEqual(caught.exception.status, elk.Status.INVALID)
             with self.assertRaises(ElkError):
-                ctx.check_endpoint(mode="rtu-device", path="/dev/ttyUSB0",
+                ctx.check_endpoint(mode="rtu-device", path="/dev/ttyUSB0", id="ep",
                                  rs485=elk.Rs485Options("kernel", rts_delay_before_us=100001))
 
     @unittest.skipUnless(hasattr(os, "openpty"), "needs a PTY")
@@ -552,15 +558,16 @@ class ConfigTest(unittest.TestCase):
         self.addCleanup(os.close, slave)
         with elk.Context() as ctx:
             ctx.add_device(1).add_point("holding", 0)
+            ctx.find_device(1).add_endpoint("ep")
             with self.assertRaisesRegex(ElkError, "RS-485") as caught:
-                ctx.serve(mode="rtu-device", path=os.ttyname(slave), baud=19200,
+                ctx.serve(mode="rtu-device", path=os.ttyname(slave), baud=19200, id="ep",
                           rs485=elk.Rs485Options("kernel"))
             self.assertEqual(caught.exception.status, elk.Status.SERIAL)
 
     def test_rs485_rts_mode_and_callback(self):
         self.assertEqual(elk.Rs485.RTS, 2)
         calls = []
-        opts = elk.EndpointOptions(mode="rtu-device", path="/dev/ttyUSB0",
+        opts = elk.EndpointOptions(mode="rtu-device", path="/dev/ttyUSB0", id="ep",
                                     rs485=elk.Rs485Options("rts", rts_delay_before_us=500, set_rts=calls.append))
         c, _keep = opts._to_c()
         self.assertTrue(bool(c.rs485.set_rts))
@@ -572,19 +579,20 @@ class ConfigTest(unittest.TestCase):
         self.assertEqual(back.rs485.rts_delay_before_us, 500)
         with elk.Context() as ctx:
             ctx.add_device(1).add_point("holding", 0)
+            ctx.find_device(1).add_endpoint("ep")
             ctx.check_endpoint(opts)
-            ctx.check_endpoint(mode="ascii-device", path="/dev/ttyUSB0", rs485=elk.Rs485Options("rts"))
-            for bad in (dict(mode="tcp", port=0, rs485=elk.Rs485Options("rts")),
-                        dict(mode="rtu-pty", rs485=elk.Rs485Options("rts")),
-                        dict(mode="rtu-device", path="/dev/ttyUSB0",
+            ctx.check_endpoint(mode="ascii-device", path="/dev/ttyUSB0", id="ep", rs485=elk.Rs485Options("rts"))
+            for bad in (dict(mode="tcp", port=0, id="ep", rs485=elk.Rs485Options("rts")),
+                        dict(mode="rtu-pty", id="ep", rs485=elk.Rs485Options("rts")),
+                        dict(mode="rtu-device", path="/dev/ttyUSB0", id="ep",
                              rs485=elk.Rs485Options("kernel", set_rts=calls.append)),
-                        dict(mode="rtu-device", path="/dev/ttyUSB0",
+                        dict(mode="rtu-device", path="/dev/ttyUSB0", id="ep",
                              rs485=elk.Rs485Options("off", set_rts=calls.append))):
                 with self.assertRaises(ElkError) as caught:
                     ctx.check_endpoint(**bad)
                 self.assertEqual(caught.exception.status, elk.Status.INVALID)
             with self.assertRaises(ElkError):
-                ctx.check_endpoint(mode="rtu-device", path="/dev/ttyUSB0",
+                ctx.check_endpoint(mode="rtu-device", path="/dev/ttyUSB0", id="ep",
                                  rs485=elk.Rs485Options("rts", set_rts="not callable"))
 
     @unittest.skipUnless(hasattr(os, "openpty"), "needs a PTY")
@@ -596,8 +604,9 @@ class ConfigTest(unittest.TestCase):
         self.addCleanup(os.close, slave)
         with elk.Context() as ctx:
             ctx.add_device(1).add_point("holding", 0)
+            ctx.find_device(1).add_endpoint("ep")
             with self.assertRaisesRegex(ElkError, "RS-485 RTS") as caught:
-                ctx.serve(mode="rtu-device", path=os.ttyname(slave), baud=19200,
+                ctx.serve(mode="rtu-device", path=os.ttyname(slave), baud=19200, id="ep",
                           rs485=elk.Rs485Options("rts"))
             self.assertEqual(caught.exception.status, elk.Status.SERIAL)
 
@@ -626,7 +635,8 @@ class ConfigTest(unittest.TestCase):
         before_us, after_us = 4000, 3000
         with elk.Context() as ctx:
             ctx.add_device(1).add_point("holding", 0, "u16", 7)
-            endpoint = ctx.serve(mode="rtu-device", path=os.ttyname(slave), baud=19200,
+            ctx.find_device(1).add_endpoint("ep")
+            endpoint = ctx.serve(mode="rtu-device", path=os.ttyname(slave), baud=19200, id="ep",
                                rs485=elk.Rs485Options("rts", rts_delay_before_us=before_us,
                                                          rts_delay_after_us=after_us, set_rts=set_rts))
             self.assertEqual([e[0] for e in events], [False])  # open: receive state
@@ -649,15 +659,16 @@ class ConfigTest(unittest.TestCase):
     def test_check_endpoint_and_status(self):
         with elk.Context() as ctx:
             ctx.add_device(1).add_point("holding", 0)
-            ctx.check_endpoint(mode="udp", port=0)
+            ctx.find_device(1).add_endpoint("ep")
+            ctx.check_endpoint(mode="udp", port=0, id="ep")
             with self.assertRaises(ElkError):
-                ctx.check_endpoint(mode="rtu-device")  # needs a path
+                ctx.check_endpoint(mode="rtu-device", id="ep")  # needs a path
             blocker = socket.socket()
             blocker.bind(("127.0.0.1", 0))
             blocker.listen()
             self.addCleanup(blocker.close)
             with self.assertRaises(ElkError) as caught:
-                ctx.serve(port=blocker.getsockname()[1])
+                ctx.serve(port=blocker.getsockname()[1], id="ep")
             self.assertEqual(caught.exception.status, elk.Status.LISTEN)
 
 
@@ -667,7 +678,8 @@ class EndpointTest(unittest.TestCase):
             dev = ctx.add_device(1)
             dev.add_point("holding", 0, "u16", 100)
             dev.add_point("holding", 1, "u16", 5)
-            endpoint = ctx.serve(port=0).start()
+            dev.add_endpoint("ep")
+            endpoint = ctx.serve(port=0, id="ep").start()
             port = endpoint.port
             with socket.create_connection(("127.0.0.1", port), timeout=2) as sock:
                 self.assertEqual(mbap_read(sock, 1, 0, 2), [100, 5])
@@ -691,9 +703,11 @@ class EndpointTest(unittest.TestCase):
     def test_port_zero_reports_the_port_the_os_picked(self):
         with elk.Context() as ctx:
             ctx.add_device(1).add_point("holding", 0, "u16", 5)
+            ctx.find_device(1).add_endpoint("ep")
             for mode in ("tcp", "rtu-tcp", "ascii-tcp", "udp", "rtu-udp", "ascii-udp"):
                 with self.subTest(mode=mode):
-                    with ctx.serve(mode=mode, port=0, http_address="127.0.0.1", http_port=0).start() as endpoint:
+                    with ctx.serve(mode=mode, port=0, id="ep",
+                                   http_address="127.0.0.1", http_port=0).start() as endpoint:
                         self.assertGreater(endpoint.port, 0)
                         self.assertGreater(endpoint.http_port, 0)
                         self.assertNotEqual(endpoint.port, endpoint.http_port)
@@ -703,7 +717,8 @@ class EndpointTest(unittest.TestCase):
     def test_udp(self):
         with elk.Context() as ctx:
             ctx.add_device(1).add_point("holding", 0, "u16", 77)
-            with ctx.serve(mode="udp", port=0).start() as endpoint:
+            ctx.find_device(1).add_endpoint("ep")
+            with ctx.serve(mode="udp", port=0, id="ep").start() as endpoint:
                 port = endpoint.port
                 with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
                     s.settimeout(2)
@@ -714,7 +729,8 @@ class EndpointTest(unittest.TestCase):
     def test_manual_step_and_run(self):
         with elk.Context() as ctx:
             ctx.add_device(1).add_point("holding", 0, "u16", 9)
-            endpoint = ctx.serve(port=0)
+            ctx.find_device(1).add_endpoint("ep")
+            endpoint = ctx.serve(port=0, id="ep")
             port = endpoint.port
             self.assertEqual(endpoint.step(0), 0)
             runner = threading.Thread(target=endpoint.run)
@@ -728,7 +744,8 @@ class EndpointTest(unittest.TestCase):
     def test_probe(self):
         with elk.Context() as ctx:
             ctx.add_device(1).add_point("holding", 0)
-            options = EndpointOptions(port=0)
+            ctx.find_device(1).add_endpoint("ep")
+            options = EndpointOptions(port=0, id="ep")
             with ctx.serve(options).start() as endpoint:
                 options.port = endpoint.port
                 self.assertTrue(elk.probe(options, 1, timeout_ms=2000))
@@ -773,8 +790,11 @@ class EndpointTest(unittest.TestCase):
 
     def test_close_context_joins_threads(self):
         ctx = elk.Context()
-        ctx.add_device(1).add_point("holding", 0)
-        endpoints = [ctx.serve(port=0).start() for _ in range(2)]
+        dev = ctx.add_device(1)
+        dev.add_point("holding", 0)
+        dev.add_endpoint("ep-1")
+        dev.add_endpoint("ep-2")
+        endpoints = [ctx.serve(port=0, id=ep_id).start() for ep_id in ("ep-1", "ep-2")]
         threads = [s._thread for s in endpoints]
         ctx.close()
         for t in threads:
@@ -795,7 +815,8 @@ class LogTest(unittest.TestCase):
         elk.set_log_level("debug")
         with elk.Context() as ctx:
             ctx.add_device(1).add_point("holding", 0, "u16", 3)
-            with ctx.serve(port=0).start() as endpoint:
+            ctx.find_device(1).add_endpoint("ep")
+            with ctx.serve(port=0, id="ep").start() as endpoint:
                 port = endpoint.port
                 with socket.create_connection(("127.0.0.1", port), timeout=2) as sock:
                     mbap_read(sock, 1, 0)
@@ -868,7 +889,7 @@ class ActionParamTest(unittest.TestCase):
 class ControlApiTest(unittest.TestCase):
     def test_http_control(self):
         import urllib.request
-        with elk.serve(config_text=DEVICES, port=0, http_address="127.0.0.1",
+        with elk.serve(config_text=SERVED_DEVICES, port=0, http_address="127.0.0.1",
                           http_port=0, http_control=True) as srv:
             base = f"http://127.0.0.1:{srv.endpoint.http_port}/api/devices"
             with urllib.request.urlopen(base, timeout=5) as r:
@@ -883,7 +904,7 @@ class ControlApiTest(unittest.TestCase):
     def test_http_ui(self):
         import urllib.error
         import urllib.request
-        with elk.serve(config_text=DEVICES, port=0, http_address="127.0.0.1",
+        with elk.serve(config_text=SERVED_DEVICES, port=0, http_address="127.0.0.1",
                           http_port=0, http_ui=True,
                           http_allowed_hosts=["sim.lab", "elk"]) as srv:
             base = f"http://127.0.0.1:{srv.endpoint.http_port}"
@@ -904,7 +925,7 @@ class ControlApiTest(unittest.TestCase):
                         urllib.request.urlopen(req, timeout=5)
                     self.assertEqual(cm.exception.code, 403)
         with self.assertRaisesRegex(ElkError, "allowed hosts"):
-            with elk.serve(config_text=DEVICES, port=0, http_address="127.0.0.1",
+            with elk.serve(config_text=SERVED_DEVICES, port=0, http_address="127.0.0.1",
                               http_port=0, http_allowed_hosts="a b"):
                 pass
 
@@ -925,12 +946,13 @@ class ServeHelperTest(unittest.TestCase):
             dev.add_point("holding", 0, "u16", 5, read_only=True)
             dev.add_point("holding", 1, "u16", 6)
             dev.add_point("coil", 0, "bool", 1, read_only=True)
+            dev.add_endpoint("ep")
             with self.assertRaisesRegex(ElkError, "read-only"):
                 dev.add_point("input", 0, "u16", 1, read_only=True)
             dev.write("holding", 0, 9)  # the host may write read-only points
             dev.set_value("holding", 0, 10)
             self.assertEqual(dev.read("holding", 0, 1), [10])
-            options = elk.EndpointOptions(mode="tcp", port=0)
+            options = elk.EndpointOptions(mode="tcp", port=0, id="ep")
             with ctx.serve(options).start() as endpoint:
                 with socket.create_connection(("127.0.0.1", endpoint.port), timeout=2) as sock:
                     def write(fc, *words):
@@ -945,7 +967,7 @@ class ServeHelperTest(unittest.TestCase):
                 self.assertEqual(dev.read("coil", 0, 1), [1])
 
     def test_serve_config_text(self):
-        with elk.serve(config_text=DEVICES, port=0) as srv:
+        with elk.serve(config_text=SERVED_DEVICES, port=0) as srv:
             self.assertGreater(srv.port, 0)
             with socket.create_connection(("127.0.0.1", srv.port), timeout=2) as sock:
                 self.assertEqual(mbap_read(sock, 7, 0), [42])
@@ -961,7 +983,7 @@ class ServeHelperTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:	# not NamedTemporaryFile: Windows cannot reopen an open one
             path = os.path.join(tmp, "devices.scm")
             with open(path, "w") as f:
-                f.write(DEVICES)
+                f.write(SERVED_DEVICES)
             with elk.serve(config=path, mode="udp", port=0) as srv:
                 self.assertTrue(elk.probe(EndpointOptions(mode="udp", port=srv.port), 7))
 
@@ -981,7 +1003,7 @@ class ServeHelperTest(unittest.TestCase):
 
     def test_serve_errors(self):
         with self.assertRaises(ElkError):
-            with elk.serve():  # no devices
+            with elk.serve(id="ep"):  # no devices
                 pass
         with self.assertRaises(ElkError):
             with elk.serve(config_text="(device", ):
@@ -1003,6 +1025,7 @@ class AccessHookTest(unittest.TestCase):
             dev = ctx.add_device(1)
             dev.add_point("holding", 0, "u16", 1)
             dev.add_point("holding", 1, "u16", 2)
+            dev.add_endpoint("ep")
 
             def hook(access):
                 seen.append(access)
@@ -1011,7 +1034,7 @@ class AccessHookTest(unittest.TestCase):
                     dev.get_value("holding", 1)
 
             dev.set_access_hook(hook)
-            with ctx.serve(port=0).start() as endpoint:
+            with ctx.serve(port=0, id="ep").start() as endpoint:
                 port = endpoint.port
                 with socket.create_connection(("127.0.0.1", port), timeout=2) as sock:
                     self.assertEqual(mbap_read(sock, 1, 0, 2), [501, 2])
@@ -1034,6 +1057,7 @@ class AccessHookTest(unittest.TestCase):
             dev = ctx.add_device(1)
             dev.add_point("holding", 0, "u16", 1)
             dev.add_point("holding", 1, "u16", 0)
+            dev.add_endpoint("ep")
             mode = {"v": "ok"}
 
             def written(access):
@@ -1047,7 +1071,7 @@ class AccessHookTest(unittest.TestCase):
 
             dev.set_written_hook(written)
             dev.set_access_hook(veto)
-            with ctx.serve(port=0).start() as endpoint:
+            with ctx.serve(port=0, id="ep").start() as endpoint:
                 port = endpoint.port
                 with socket.create_connection(("127.0.0.1", port), timeout=2) as sock:
                     self.assertEqual(self.raw_write(sock, 1, 0, 7), 7)
@@ -1071,13 +1095,14 @@ class AccessHookTest(unittest.TestCase):
             dev = ctx.add_device(1)
             dev.add_point("holding", 0, "u16", 0x1111)
             dev.add_point("holding", 1, "u16", 0x2222)
+            dev.add_endpoint("ep")
 
             def hook(frame):
                 seen.append(frame)
                 action = rule["rx" if frame.direction == elk.FrameDirection.RECEIVED else "tx"]
                 return action(frame) if action else None
 
-            with ctx.serve(port=0) as endpoint:
+            with ctx.serve(port=0, id="ep") as endpoint:
                 port = endpoint.port
                 endpoint.start()
                 endpoint.set_frame_hook(hook)
@@ -1126,7 +1151,8 @@ class AccessHookTest(unittest.TestCase):
         with elk.Context() as ctx:
             dev = ctx.add_device(1)
             dev.add_point("holding", 0, "u16", 0x1111)
-            with ctx.serve(port=0) as endpoint:
+            dev.add_endpoint("ep")
+            with ctx.serve(port=0, id="ep") as endpoint:
                 port = endpoint.port
                 endpoint.start()
                 endpoint.set_connection_hook(seen.append)
@@ -1157,8 +1183,8 @@ class AccessHookTest(unittest.TestCase):
 
     def test_connection_hook_exception_is_printed(self):
         with elk.Context() as ctx:
-            ctx.add_device(1)
-            with ctx.serve(port=0) as endpoint:
+            ctx.add_device(1).add_endpoint("ep")
+            with ctx.serve(port=0, id="ep") as endpoint:
                 port = endpoint.port
                 endpoint.start()
 
@@ -1179,6 +1205,7 @@ class AccessHookTest(unittest.TestCase):
         with elk.Context() as ctx:
             dev = ctx.add_device(1)
             dev.add_point("holding", 0, "u16", 1)
+            dev.add_endpoint("ep")
             mode = {"v": "veto"}
 
             def hook(access):
@@ -1187,7 +1214,7 @@ class AccessHookTest(unittest.TestCase):
                 return 6 if access.kind == elk.AccessKind.WRITE else None
 
             dev.set_access_hook(hook)
-            with ctx.serve(port=0).start() as endpoint:
+            with ctx.serve(port=0, id="ep").start() as endpoint:
                 port = endpoint.port
                 with socket.create_connection(("127.0.0.1", port), timeout=2) as sock:
                     self.assertEqual(self.raw_write(sock, 1, 0, 9), ("exception", 6))
@@ -1239,7 +1266,8 @@ class FunctionCodeTest(unittest.TestCase):
                 dev.add_function_code(0x03, status)
             with self.assertRaises(elk.ElkError):
                 dev.add_function_code(0, status)
-            with ctx.serve(port=0).start() as endpoint:
+            dev.add_endpoint("ep")
+            with ctx.serve(port=0, id="ep").start() as endpoint:
                 port = endpoint.port
                 with socket.create_connection(("127.0.0.1", port), timeout=2) as sock:
                     self.assertEqual(mbap_pdu(sock, 1, bytes([0x41, 1, 2])), bytes([0x41, 2, 1, 7]))
@@ -1261,6 +1289,7 @@ class AccessTargetsTest(unittest.TestCase):
         dev.add_file_record(2, 5, [40])
         dev.add_fifo(0x100, [1, 2, 3])
         dev.add_canopen_object(5, 0x6041, 0, b"\x01\x02\x03\x04")
+        dev.add_endpoint("ep")
         return dev
 
     def test_host_functions(self):
@@ -1294,7 +1323,7 @@ class AccessTargetsTest(unittest.TestCase):
                 dev.add_canopen_object(5, 0x6041, 0, b"\x00")
 
     def serve_and_run(self, ctx, fn):
-        with ctx.serve(port=0).start() as endpoint:
+        with ctx.serve(port=0, id="ep").start() as endpoint:
             port = endpoint.port
             with socket.create_connection(("127.0.0.1", port), timeout=2) as sock:
                 fn(sock)
@@ -1386,7 +1415,7 @@ class AccessTargetsTest(unittest.TestCase):
 
 class LockTest(unittest.TestCase):
     def test_concurrent_access_while_serving(self):
-        with elk.serve(config_text=DEVICES, port=0) as srv:
+        with elk.serve(config_text=SERVED_DEVICES, port=0) as srv:
             dev = srv.device(7)
             errors = []
 

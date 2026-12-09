@@ -95,8 +95,10 @@ plc_start(svc_t* s, bool serve)
 	    !add_point(s->dev, ELK_HOLDING, 3, 77) ||
 	    !add_point(s->dev, ELK_HOLDING, 5, 0) ||
 	    !add_point(s->dev, ELK_COIL, 4, 0) ||
+	    elk_device_add_endpoint(s->dev, "ep") != ELK_OK ||
 	    elk_device_add_function_code(s->dev, 0x41, custom_fc, NULL) != ELK_OK)
 		return false;
+	o.id   = "ep";
 	o.port = s->port;
 	elk_endpoint_create(s->ctx, &o, &s->endpoint);
 	if (!s->endpoint)
@@ -125,8 +127,10 @@ gw_start_on(svc_t* s, u16 plc_port, u32 timeout_ms, uint8_t unit, uint8_t upstre
 	elk_context_add_remote(s->ctx, "plc", &co, 1);
 	elk_add_device(s->ctx, unit, "gw", &s->dev);
 	if (!s->dev ||
-	    elk_device_set_gateway(s->dev, "plc", upstream_unit) != ELK_OK)
+	    elk_device_set_gateway(s->dev, "plc", upstream_unit) != ELK_OK ||
+	    elk_device_add_endpoint(s->dev, "ep") != ELK_OK)
 		return false;
+	o.id   = "ep";
 	o.mode = mode;
 	o.port = s->port;
 	o.fd   = fd;

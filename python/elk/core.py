@@ -51,7 +51,8 @@ Client `elk_client_*` (a Modbus master, independent of every Context), decode_fr
 ## Limits
 
 Linux only (on Windows it works inside WSL2). The limits of the C API apply: 16 devices and 8
-endpoints per context, an endpoint serves the devices that exist when it is created, and machines
+endpoints per context, an endpoint serves exactly the devices that list its id (config
+`(endpoints ...)` or `Device.add_endpoint`), and machines
 and faults can only be defined in config files. A TLS endpoint needs a library built with TLS. The
 package installs no signal handlers. The wheel
 contains a native library, so build and install it on the machine that runs the tests.
@@ -908,7 +909,7 @@ class EndpointOptions:
     @param http_control Serve the runtime control API under `/api/` (needs the endpoint; no authentication, keep it on loopback).
     @param http_ui Serve the web UI on `/` (needs the endpoint; implies `http_control`).
     @param http_allowed_hosts Extra Host names `/api/` and the UI accept (loopback and the endpoint address always pass): a comma-separated string or a list of at most 8 names.
-    @param id Names the endpoint (at most 31 bytes, unique in the context); it serves the devices that list it with `Device.add_endpoint`, an endpoint without one the devices that list none.
+    @param id Names the endpoint (at most 31 bytes, unique in the context; required and non-empty); it serves the devices that list it with `Device.add_endpoint`.
     @param show_registers_ms Show the point values of the context every this many milliseconds (10 to 60000; 0 is off): a live table when stdout is a terminal, text lines otherwise. Written by `elk_step()`, so it needs a stepping `Endpoint`.
     @param char_timing RTU byte streams: date every character so t1.5 and t3.5 are measured between characters, and send replies at the line rate when the handle is not a real serial port; needs `baud` (a device may take it from the tty); supersedes `strict_t15`.
     @param rs485 `*_DEVICE` modes only: RS-485 direction control, an Rs485Options; other modes reject anything but mode off.
@@ -1490,8 +1491,8 @@ class Device:
     def add_endpoint(self, server_id: str) -> None:
         """@brief Assigns this device to the endpoint created with `EndpointOptions(id=server_id)`.
 
-        Call it again to serve the device from several endpoints. Once a device lists an endpoint, the
-        endpoints without an id no longer serve it. Only endpoints created afterwards are affected.
+        Call it again to serve the device from several endpoints. A device that lists no endpoint is
+        served by nothing. Binding affects the endpoints created afterwards.
         @param server_id The server id, 1 to 31 bytes; at most 8 endpoints per device.
         @throws ElkError If the id is empty or too long, the device has too many endpoints, or its
             unit id is already used by a device of that endpoint.
@@ -2735,7 +2736,7 @@ class Context:
                 raise _fail(self._h, code, "invalid endpoint options")
 
     def serve(self, options: Optional[EndpointOptions] = None, **overrides) -> Endpoint:
-        """@brief Creates an endpoint for the devices assigned to it (every device unless Device.add_endpoint() was used).
+        """@brief Creates an endpoint for the devices assigned to its id (see Device.add_endpoint; every device unless one is assigned elsewhere).
 
         Not started: call Endpoint.start(), Endpoint.run() or Endpoint.step(). A device added later is not
         served by this endpoint.
