@@ -21,23 +21,19 @@ outstanding work is listed here. When an item is done, document it there and rem
 Ideas from [profiles/test.scm](https://github.com/BolvicBolvicovic/elk/blob/main/profiles/test.scm),
 applied across config, C and Python so every surface says the same thing:
 
-- `on-read`/`on-write` name the client read and write callbacks on every surface and at both
-  granularities. Today the point actions (`(on-read ...)`, `(on-write ...)` in the config) have
-  their device-level counterparts in code under different names: the read side of the access hook
-  (`elk_device_set_access_hook()`, `Device.set_access_hook()`) and the written hook
-  (`elk_device_set_written_hook()`, `Device.set_written_hook()`). Rename the code side to match:
-  a device `on-read` hook runs before the table is read and may veto, a device `on-write` hook
-  runs after a write was applied — the same timings as the point actions, with the device hook
-  seeing the whole requested range once where a point action runs once per overlapping point.
-- The access hook keeps its own name for what it alone does: vetoing a client access before it
-  applies (pre-read and pre-write), which the config has no equivalent for. Splitting it into the
-  three hooks re-specifies the ordering — FC 17 runs the write side first, then the read side —
-  across `on-write`, `on-read` and the access hook, and the docs say which hooks a failing one
-  skips.
-- Per-point programmatic `on_read`/`on_write` callbacks (Python `Device.add_point(...,
-  on_read=...)` and the C equivalent, for code-built devices that today switch on addresses
-  inside the one device-wide hook) land with the phase C declarative build, where handlers are
-  registered as callbacks.
+- `on-read`/`on-write` name the client read and write callbacks on every surface, always per
+  point. The config has the point actions (`(on-read ...)`, `(on-write ...)`); C gets a
+  declarative `.on_read` field on the point description and `elk_point_on_read()` to set or
+  replace it in code (`.on_write` and `elk_point_on_write()` the same way); Python declares them
+  with the point, `Device.add_point(..., on_read=..., on_write=...)`. The timings are the point
+  actions': `on-read` runs before the table is read, `on-write` after a client write was applied,
+  and a point's callback runs next to its actions in address order.
+- The device-wide access hook and written hook go away: the per-point hooks take over their uses
+  (refresh a value before a read, react after a write), and code-built devices no longer switch
+  on addresses inside one callback. The pre-apply veto (answering an exception instead of a
+  request before it applies) is dropped with them: a user who needs it opens an issue. The
+  ordering docs change accordingly — nothing can end a request before the on-read side runs, and
+  FC 17 still runs the write side before the read side.
 
 ## Long term: industrial simulation and verification framework
 
