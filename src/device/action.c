@@ -262,46 +262,64 @@ device_install_fault_script(device_t* dev, fault_custom_t* fault, const action_i
 }
 
 static bool
-run_overlapping(device_t* dev, action_event_t event, space_kind_t space, u32 address, u32 count)
+run_overlapping(device_t* dev, action_event_t event, const device_access_t* access)
 {
 	action_system_t* sys = dev ? dev->actions : NULL;
-	bool ok = true;
+	u64		end = (u64)access->address + access->count;
+	u16		last_owner = 0;
+	bool		ok = true;
 
-	if (!sys || count == 0)
+	if (!dev ||
+	    access->count == 0 ||
+	    access->space >= SPACE_COUNT)
 		return true;
-	for (u16 i = 0; i < sys->count; i++)
+	/* Points are contiguous in the owner table, so walking the range ascending visits them
+	 * in address order: callback first, then the actions attached to the same point. */
+	for (u32 a = access->address; a < end; a++)
 	{
-		action_instance_t* inst = &sys->items[i];
-		u32 index = 0;
-		u64 end = 0;
+		u16		owner = dev->spaces[access->space].owner[a];
+		point_t*	point = NULL;
+		device_point_fn	callback = NULL;
+		void*		user = NULL;
 
-		if (inst->space != space ||
-		    inst->event != event ||
-		    (u64)inst->address >= (u64)address + count)
+		if (owner == last_owner)
 			continue;
-		index = device_find_point(dev, space, inst->address);
-		if (index == DEVICE_MAX_POINTS)
+		last_owner = owner;
+		if (owner == 0)
 			continue;
-		end = (u64)inst->address + point_width(&dev->points[index]);
-		if ((u64)address >= end)
+		point = &dev->points[owner - 1];
+		callback = event == ACTION_ON_READ ? point->on_read : point->on_write;
+		user     = event == ACTION_ON_READ ? point->on_read_user : point->on_write_user;
+		if (callback)
+			callback(user, dev, access);
+		if (!sys)
 			continue;
-		/* Every overlapping action runs even after a failure; the request still fails. */
-		if (!run_instance(dev, inst))
-			ok = false;
+		for (u16 i = 0; i < sys->count; i++)
+		{
+			action_instance_t* inst = &sys->items[i];
+
+			if (inst->space != access->space ||
+			    inst->event != event ||
+			    inst->address != point->address)
+				continue;
+			/* Every overlapping action runs even after a failure; the request still fails. */
+			if (!run_instance(dev, inst))
+				ok = false;
+		}
 	}
 	return ok;
 }
 
 bool
-device_actions_on_read(device_t* dev, space_kind_t space, u32 address, u32 count)
+device_actions_on_read(device_t* dev, const device_access_t* access)
 {
-	return run_overlapping(dev, ACTION_ON_READ, space, address, count);
+	return run_overlapping(dev, ACTION_ON_READ, access);
 }
 
 bool
-device_actions_on_write(device_t* dev, space_kind_t space, u32 address, u32 count)
+device_actions_on_write(device_t* dev, const device_access_t* access)
 {
-	return run_overlapping(dev, ACTION_ON_WRITE, space, address, count);
+	return run_overlapping(dev, ACTION_ON_WRITE, access);
 }
 
 void

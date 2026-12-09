@@ -35,14 +35,10 @@ def read_status(plc):
 
 
 def raise_setpoint(plc, step):
-    """Raises the setpoint by `step` metres; returns False when the station refuses it."""
-    try:
-        plc.write_f32(ps.SETPOINT, plc.read_f32(3, ps.SETPOINT) + step)
-    except ModbusException as exc:
-        if exc.code == 3:
-            return False
-        raise
-    return True
+    """Raises the setpoint by `step` metres; returns False when the station put the old one back."""
+    before = plc.read_f32(3, ps.SETPOINT)
+    plc.write_f32(ps.SETPOINT, before + step)
+    return plc.read_f32(3, ps.SETPOINT) != before
 
 
 class PumpStationTest(unittest.TestCase):
@@ -99,10 +95,10 @@ class PumpStationTest(unittest.TestCase):
     def test_setpoint_rules(self):
         self.assertTrue(raise_setpoint(self.plc, 1.0))
         self.assertEqual(read_status(self.plc)["setpoint"], 3.5)
-        self.assertFalse(raise_setpoint(self.plc, 10.0))          # exception 03
-        self.assertEqual(read_status(self.plc)["setpoint"], 3.5)  # unchanged
-        self.assertEqual(self.station.policy.refused, 1)
-        self.assertEqual([entry[2] for entry in self.station.policy.audit], [ps.SETPOINT])
+        self.assertFalse(raise_setpoint(self.plc, 10.0))          # out of range: repaired
+        self.assertEqual(read_status(self.plc)["setpoint"], 3.5)  # the last good value
+        self.assertEqual(self.station.guards.repaired, 1)
+        self.assertEqual([entry[2] for entry in self.station.guards.audit], [ps.SETPOINT])
 
     def test_status_block_is_computed_per_request(self):
         def status():
@@ -111,11 +107,11 @@ class PumpStationTest(unittest.TestCase):
 
         self.assertEqual(status(), (1, ps.AUTO, 0, 200, 0, 0))
         self.run_until(lambda: self.station.process.pump)
-        block_id, mode, flags, level_cm, outflow, refused = status()
+        block_id, mode, flags, level_cm, outflow, repaired = status()
         self.assertEqual((mode, flags & 4, outflow), (ps.AUTO, 4, int(ps.PUMP_FLOW * 10)))
         self.assertEqual(level_cm, round(self.plc.read_f32(4, ps.LEVEL) * 100))
         self.assertFalse(raise_setpoint(self.plc, 10.0))
-        self.assertEqual(status()[-1], 1)                       # the hook's refusal count
+        self.assertEqual(status()[-1], 1)                       # the repaired-write count
         with self.assertRaises(ModbusException) as raised:
             self.plc.call(struct.pack(">BB", ps.FC_STATUS_BLOCK, 2))
         self.assertEqual(raised.exception.code, 3)

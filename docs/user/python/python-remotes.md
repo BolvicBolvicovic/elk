@@ -19,19 +19,18 @@ Declare the remote before you load a config that uses it. Nothing is connected u
 
 ```python
 dev = ctx.add_device(1)
-dev.add_point("coil", 0, "bool", 0)
 dev.add_point("holding", 7, "u16", 0)
 
 def forward(access):
     """A client switches coil 0 on: the PLC gets holding 5 = 1, and holding 7 receives input 3 of the PLC."""
-    if access.space == elk.Space.COIL and access.address == 0 and access.values[0]:
+    if access.values[0]:
         ctx.remote_write("plc", "holding", 5, 1)
         ctx.remote_read("plc", "input", 3, dev, "holding", 7)
 
-dev.set_written_hook(forward)
+dev.add_point("coil", 0, "bool", 0, on_write=forward)
 ```
 
-This is the `on-write` action of the [Remotes](../config/remote/index.md) example, written as a [hook](python-hooks.md). `remote_write()` queues a write of one coil or holding register; `remote_read()` queues a read of one point and stores the reply in a point of a device of the context (a bit into a coil or discrete input, a register into a register) like a host write. `unit=` addresses another unit behind the same connection. Neither call waits for the PLC, so both are safe in a hook; they raise `ElkError` for an unknown remote, a bad argument or a full queue.
+This is the `on-write` action of the [Remotes](../config/remote/index.md) example, written as a [point callback](python-hooks.md#point-callbacks). `remote_write()` queues a write of one coil or holding register; `remote_read()` queues a read of one point and stores the reply in a point of a device of the context (a bit into a coil or discrete input, a register into a register) like a host write. `unit=` addresses another unit behind the same connection. Neither call waits for the PLC, so both are safe in a callback; they raise `ElkError` for an unknown remote, a bad argument or a full queue.
 
 ## Read its state
 

@@ -24,11 +24,12 @@ async def main() -> int:
 
     with elk.Context() as ctx:
         dev = ctx.add_device(1, "async-station")
-        dev.add_point("holding", 0, "u16", 100)
-        dev.add_point("holding", 1, "u16", 0)
-        dev.add_endpoint("ep")
         reads = []
-        dev.set_access_hook(lambda access: reads.append(access.address))   # runs on the loop's thread
+
+        # Point callbacks run on the loop's thread, inside the endpoint step.
+        dev.add_point("holding", 0, "u16", 100, on_read=lambda access: reads.append(("read", access.address)))
+        dev.add_point("holding", 1, "u16", 0, on_write=lambda access: reads.append(("write", access.address)))
+        dev.add_endpoint("ep")
 
         endpoint = ctx.serve(port=0, id="ep")
         port = endpoint.port
@@ -46,7 +47,7 @@ async def main() -> int:
                     await plc.read_holding_registers(5000, 1)
                 except elk.ModbusException as exc:
                     check("undefined address", exc.code, 2)
-        check("hook saw the write and the read", reads, [1, 0])
+        check("the callbacks saw the write and the read", reads, [("write", 1), ("read", 0)])
 
         # Two endpoints of one context, driven by one coroutine; the device lists both ids.
         dev.add_endpoint("tcp")

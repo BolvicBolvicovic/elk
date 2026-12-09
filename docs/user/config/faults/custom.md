@@ -27,7 +27,7 @@ A fault whose effect you write yourself: statements that run before a matching r
 ## Behaviour
 
 Unlike the other [fault kinds](fault.md), which only change the response, a custom fault runs before
-the request is processed (before access hooks and [point actions](../actions/index.md)). What it writes
+the request is processed (before point callbacks and [point actions](../actions/index.md)). What it writes
 is therefore what the request reads. A device has at most 4 custom faults, each with a unique `name`
 (1 to 31 letters, digits, `_` and `-`), and any number of them can sit next to one fault of each
 built-in kind.
@@ -50,7 +50,7 @@ Custom faults are decided in the order they are written, before the built-in kin
 `unless`, `remote-write`, `remote-read`) with the same expressions and limits: a fixed evaluation budget, no
 allocation, never blocking. A fault has no `var` or `param`. `self` is the point of the `target` and is an error
 with a device target. Writes behave like action writes: a point written by a statement freezes like after a
-Modbus write (a ramp stops moving), and no hook, action or machine `on-write` runs. A `set!` target must not be
+Modbus write (a ramp stops moving), and no point callback, action or machine `on-write` runs. A `set!` target must not be
 driven by a machine; this is checked when the file is read.
 
 **Failures.** When a statement fails (budget exceeded, division by zero, a remote that is not ready) the rest of the body is

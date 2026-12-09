@@ -24,7 +24,8 @@ Exception: 97 | code (1)
 - Both ranges must be fully configured holding registers; they are checked before anything is
   written. The write range must also be writable: a point configured `(access read-only)` or driven by a
   machine refuses the whole request. On any exception no register changes.
-- Writes follow the holding register rules: ramps freeze to static, `on-write` handlers run.
+- Writes follow the holding register rules: ramps freeze to static, and the write range's point
+  callbacks and actions run before the read side is served.
 - A read range that covers a failed point (`fail-after-ms` passed) gives exception 04.
 
 ## Errors

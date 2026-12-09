@@ -9,8 +9,8 @@ touches it gets Modbus exception 02 (illegal data address). A device is reached 
 address a client puts in its requests.
 
 At the end of this step you have the whole station of the [start page](tutorial-start.md#the-station),
-as a file `station.scm` and as a program that builds it in code. The later steps load `station.scm`, so
-save it even if you follow the C or Python route.
+as a file `station.scm` and as a program that builds it in code. The later C steps load `station.scm`
+and the Python steps build the station in code; save the file either way.
 
 ## Describe the points
 
@@ -233,8 +233,9 @@ and \ref elk::core::Device::info "Device.info()".
 A program does not have to build a device by hand: @ref elk_load_config "elk_load_config()" and
 \ref elk::core::Context::load_config "Context.load_config()" add the devices of a config file to a
 context. The next steps do this with `station.scm`, so the programs stay short. The host side
-(`set_value`, hooks) works on the devices it loads as on the devices it builds; step 3 shows how a
-program does with a hook what the machines of a config do.
+(`set_value`, point callbacks) works on the devices it loads as on the devices it builds; step 3 plays
+the plant in the program's own loop, and step 4 reacts to client writes with point callbacks, what the
+machines and actions of a config do.
 
 More on the API side: [points in C](../library/library-device.md), [points in Python](../python/python-device.md).
 

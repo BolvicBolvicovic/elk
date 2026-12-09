@@ -205,27 +205,49 @@ TEST(ActionWideAndSecondRegisterOverlapRunOncePerRequest)
 	ASSERT_EQ(resp[1] == 2 && resp[3] == 3);
 }
 
-static u8
-veto(void* user, device_t* dev, const device_access_t* access)
+/* The point callback (elk_point_on_read) of the tests below appends its user string here, so the
+ * order against the point's config on-read actions is visible. */
+static char g_point_log[32];
+
+static void
+note_point(void* user, elk_device_t* dev, const elk_access_t* access)
 {
-	(void)user;
 	(void)dev;
 	(void)access;
-	return 2;
+
+	u32 used = (u32)strlen(g_point_log);
+
+	snprintf(g_point_log + used, sizeof(g_point_log) - used, "%s", (const char*)user);
 }
 
-TEST(ActionAccessHookVetoStopsActions)
+TEST(ActionPointOnReadRunsBeforeThePointAction)
 {
 	device_t*	dev = load_device(SERVER
 		"(device \"dev-1\" (unit-id 1)"
-		" (holding 0 (static 0) (on-read (set! self (+ self 1)))))");
+		" (holding 0 (static 0) (on-read (set! self (+ self 1))))"
+		" (holding 1 (static 0) (on-read (set! self (/ 1 0)))))");
 	u16		value = 0;
 
-	dev->access_fn = veto;
-	ASSERT_EQ(read_first(dev, 1000, 3, 0, 1, &value), 2);
-	ASSERT_EQ(host_u16(dev, SPACE_HOLDING, 0), 0);
-	dev->access_fn = NULL;
-	ASSERT_SUCCESS(read_first(dev, 1001, 3, 0, 1, &value) == 0 && value == 1);
+	ASSERT_EQ(elk_point_on_read((elk_device_t*)dev, ELK_HOLDING, 0, note_point, "c"), ELK_OK);
+	ASSERT_SUCCESS(read_first(dev, 1000, 3, 0, 1, &value) == 0 && value == 1);
+	ASSERT_MSG(strcmp(g_point_log, "c") == 0, "the callback ran before the action: %s", g_point_log);
+
+	/* The callback cannot veto the request: point 0 runs, then point 1's callback runs and its
+	 * failing action still answers exception 04 after it. */
+	g_point_log[0] = '\0';
+	ASSERT_EQ(elk_point_on_read((elk_device_t*)dev, ELK_HOLDING, 1, note_point, "d"), ELK_OK);
+	ASSERT_EQ(read_first(dev, 1001, 3, 0, 2, NULL), 4);
+	ASSERT_MSG(strcmp(g_point_log, "cd") == 0, "the callbacks ran in address order: %s", g_point_log);
+	ASSERT_EQ(host_u16(dev, SPACE_HOLDING, 0), 2);
+
+	/* fn NULL removes a callback; the read of the point answers normally without it. */
+	ASSERT_EQ(elk_point_on_read((elk_device_t*)dev, ELK_HOLDING, 1, NULL, NULL), ELK_OK);
+	ASSERT_EQ(elk_point_on_read((elk_device_t*)dev, ELK_HOLDING, 0, NULL, NULL), ELK_OK);
+	g_point_log[0] = '\0';
+	ASSERT_SUCCESS(read_first(dev, 1002, 3, 0, 1, NULL) == 0);
+	ASSERT_EQ(g_point_log[0], '\0');
+	ASSERT_EQ(elk_point_on_read((elk_device_t*)dev, ELK_HOLDING, 5, note_point, "c"),
+		  ELK_ERR_INVALID);
 }
 
 TEST(ActionHostAccessNeverRunsActions)
@@ -238,11 +260,16 @@ TEST(ActionHostAccessNeverRunsActions)
 	u16		w = 5;
 	val_t		v = { 0 };
 
+	ASSERT_EQ(elk_point_on_read((elk_device_t*)dev, ELK_HOLDING, 0, note_point, "c"), ELK_OK);
+	ASSERT_EQ(elk_point_on_write((elk_device_t*)dev, ELK_HOLDING, 1, note_point, "c"), ELK_OK);
+	g_point_log[0] = '\0';
 	ASSERT_EQ(host_u16(dev, SPACE_HOLDING, 0), 0);
 	ASSERT_SUCCESS(device_get_point(dev, SPACE_HOLDING, 0, &v));
 	ASSERT_EQ(v.n, 0);
 	ASSERT_SUCCESS(device_write(dev, SPACE_HOLDING, 1, 1, &w));
 	ASSERT_EQ(host_u16(dev, SPACE_HOLDING, 2), 0);
+	/* Neither did the point callbacks: host reads and host writes never run them. */
+	ASSERT_EQ(g_point_log[0], '\0');
 }
 
 TEST(ActionOnWriteRunsAfterClientWrite)

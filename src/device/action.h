@@ -81,9 +81,9 @@ const char*	device_script_make(device_t* dev, action_instance_t* inst, const mac
  * @brief Installs `fault` as a custom fault whose handler runs the script `run` when the fault
  *        fires and `other` (may be NULL) when it matches without firing.
  *
- * The statements run like point actions (writes freeze like a client write; no hooks, actions
- * or machine handlers run) with the context lock held. A failing statement makes the handler
- * fail, which the request survives. Returns NULL or a static error text.
+ * The statements run like point actions (writes freeze like a client write; no point callbacks,
+ * actions or machine handlers run) with the context lock held. A failing statement makes the
+ * handler fail, which the request survives. Returns NULL or a static error text.
  */
 const char*	device_install_fault_script(device_t* dev, fault_custom_t* fault,
 					    const action_instance_t* run,
@@ -107,16 +107,16 @@ const char*	device_add_action(device_t* dev, space_kind_t space, u32 address,
 const char*	device_finalize_actions(const device_t* dev);
 
 /**
- * @brief Runs the on-read actions of the points overlapping [address, address + count), in
- *        address order, once each.
+ * @brief Runs the on-read callbacks and actions of the points overlapping the access range, in
+ *        address order, once each; a point's callback runs next to its actions.
  *
- * Returns false when one failed (logged once per instance and failure kind); the caller
- * answers exception 04. Host reads never call this.
+ * Returns false when one action failed (logged once per instance and failure kind); the caller
+ * answers exception 04. Callbacks cannot fail. Host reads never call this.
  */
-bool		device_actions_on_read(device_t* dev, space_kind_t space, u32 address, u32 count);
+bool		device_actions_on_read(device_t* dev, const device_access_t* access);
 
-/** @brief device_actions_on_read() for the on-write actions, after a client write was applied. */
-bool		device_actions_on_write(device_t* dev, space_kind_t space, u32 address, u32 count);
+/** @brief device_actions_on_read() for the on-write side, after a client write was applied. */
+bool		device_actions_on_write(device_t* dev, const device_access_t* access);
 
 /** @brief Resets variables to their initial values, keeping the current parameters. */
 void		device_actions_restart(device_t* dev);

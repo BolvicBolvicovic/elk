@@ -20,7 +20,7 @@ generated from the docstrings of the package; these pages do not repeat it.
 - [Devices and points](python-device.md): points of every kind, strings, behaviours (ramp, sine, lag, noise, degradation), faults, machines and actions from config text, file records, a FIFO, a device from a config file.
 - [Serving](python-serve.md): endpoint options and transports, `serve`, probing.
 - [Host writes](python-simulate.md): host writes against client writes.
-- [Hooks](python-hooks.md): the access hook, post-write hook, a vendor function code, frame and connection hooks.
+- [Hooks](python-hooks.md): the per-point on-read/on-write callbacks, a vendor function code, frame and connection hooks.
 - [Logs, control, threads and lifetimes](python-lifetimes.md)
 - [Testing](python-testing.md): unittest and pytest fixtures.
 - [The Python client](python-client.md) and [asyncio](python-asyncio.md).

@@ -6,8 +6,8 @@
   does the same from `profiles/minimal.scm` with `elk.serve()`. Exit status 0 means every
   value matched. Standard library and `elk` only.
 - `pump_station.py` + `modbus_tcp.py`: the complete example of the Python tutorial
-  (`docs/user/tutorial/tutorial-start.md`): a simulated pumping station with a process model, access
-  hook, file records, FIFO, logs, metrics, runtime control and profiles, read by a stdlib Modbus
+  (`docs/user/tutorial/tutorial-start.md`): a simulated pumping station with a process model, point
+  callbacks, file records, FIFO, logs, metrics, runtime control and profiles, read by a stdlib Modbus
   client. Exit status 0 means every check passed.
 - `test_pump_station.py`: unittest tests of client code against the station ; with
   `conftest.py` and `test_station.py` the same as pytest fixtures and tests.

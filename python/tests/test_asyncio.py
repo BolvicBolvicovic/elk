@@ -120,22 +120,22 @@ class ServeTest(AsyncTestCase):
     async def test_hook_runs_in_the_loop_thread(self):
         ctx, dev = self.make_ctx()
         threads = []
-        dev.set_access_hook(lambda access: threads.append(threading.get_ident()))
+        dev.add_point("holding", 2, "u16", 0, on_read=lambda access: threads.append(threading.get_ident()))
         async with ctx.serve(port=0, id="ep").running() as endpoint:
             port = endpoint.port
             async with AsyncClient(port=port) as c:
-                await c.read_holding_registers(0, 1)
+                await c.read_holding_registers(2, 1)
         self.assertEqual(threads, [threading.get_ident()])
 
     async def test_hook_can_refresh_the_value_it_serves(self):
         ctx, dev = self.make_ctx()
-        dev.set_access_hook(lambda access: dev.set_value("holding", 0, 4321))
+        dev.add_point("holding", 2, "u16", 0, on_read=lambda access: dev.set_value("holding", 2, 4321))
         async with ctx.serve(port=0, id="ep").running() as endpoint:
             port = endpoint.port
             async with AsyncClient(port=port) as c:
-                self.assertEqual(await c.read_holding_registers(0, 1), [4321])
+                self.assertEqual(await c.read_holding_registers(2, 1), [4321])
 
-    async def test_hook_exception_is_answered_and_serving_goes_on(self):
+    async def test_hook_exception_is_printed_and_serving_goes_on(self):
         ctx, dev = self.make_ctx()
         calls = []
 
@@ -144,17 +144,16 @@ class ServeTest(AsyncTestCase):
             if len(calls) == 1:
                 raise RuntimeError("boom")
 
-        dev.set_access_hook(hook)
+        dev.add_point("holding", 2, "u16", 1234, on_read=hook)
         errors = io.StringIO()
         async with ctx.serve(port=0, id="ep").running() as endpoint:
             port = endpoint.port
             async with AsyncClient(port=port) as c:
                 with redirect_stderr(errors):
-                    with self.assertRaises(ModbusException) as raised:
-                        await c.read_holding_registers(0, 1)
-                self.assertEqual(raised.exception.code, 4)
-                self.assertEqual(await c.read_holding_registers(0, 1), [1234])
+                    self.assertEqual(await c.read_holding_registers(2, 1), [1234])
+                    self.assertEqual(await c.read_holding_registers(2, 1), [1234])
         self.assertIn("boom", errors.getvalue())
+        self.assertEqual(len(calls), 2)
 
     async def test_cancellation_stops_the_server_and_frees_the_port(self):
         ctx, _ = self.make_ctx()
@@ -191,14 +190,16 @@ class ServeTest(AsyncTestCase):
         self.assertEqual(await asyncio.wait_for(task, 3), 0)
 
     async def test_hook_may_stop_the_server(self):
+        # The callback runs on the loop thread with the lock held (it must not block), so stopping
+        # the endpoint from it still works.
         ctx, dev = self.make_ctx()
         endpoint = ctx.serve(port=0, id="ep")
         port = endpoint.port
-        dev.set_written_hook(lambda access: endpoint.stop())
+        dev.add_point("holding", 2, "u16", 0, on_write=lambda access: endpoint.stop())
         task = asyncio.ensure_future(endpoint.serve())
         async with AsyncClient(port=port, timeout_ms=200) as c:
             with self.assertRaises(ElkError):  # the stop wins over the reply
-                await c.write_register(1, 5)
+                await c.write_register(2, 5)
         self.assertEqual(await asyncio.wait_for(task, 3), 0)
 
     async def test_a_server_cannot_run_twice(self):

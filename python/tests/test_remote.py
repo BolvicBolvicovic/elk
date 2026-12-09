@@ -76,23 +76,22 @@ class RemoteTest(unittest.TestCase):
         self.assertIsNotNone(info.age_ms)
         self.assertEqual([r.name for r in ctx.remotes], ["plc"])
 
-    def test_hooks_forward_to_the_plc(self):
-        """What the actions of CONFIG do, from a device built in code with hooks."""
+    def test_callbacks_forward_to_the_plc(self):
+        """What the actions of CONFIG do, from a device built in code with on_write callbacks."""
         _, plc_port = self.plc()
         ctx = elk.Context()
         self.addCleanup(ctx.close)
         ctx.add_remote("plc", port=plc_port, timeout_ms=500)
         dev = ctx.add_device(1)
-        dev.add_point("coil", 0, "bool", 0)
-        dev.add_point("holding", 7, "u16", 0)
         dev.add_endpoint("ep")
 
         def written(access):
-            if access.space == elk.Space.COIL and access.address == 0 and access.values[0]:
+            if access.values[0]:
                 ctx.remote_write("plc", "holding", 5, 7)
                 ctx.remote_read("plc", "input", 3, dev, "holding", 7)
 
-        dev.set_written_hook(written)
+        dev.add_point("coil", 0, "bool", 0, on_write=written)
+        dev.add_point("holding", 7, "u16", 0)
         endpoint = ctx.serve(mode="tcp", port=0, id="ep").start()
         self.addCleanup(endpoint.close)
         port = endpoint.port

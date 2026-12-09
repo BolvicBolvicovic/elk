@@ -18,12 +18,13 @@ points. Inside it, [self](self.md) is the attached point.
   logged once per instance and failure kind and the request is answered with exception 04.
 - An action can also write to and read from a real PLC behind elk with the [remote](../remote/index.md) statements, without ever blocking the server.
 - Writing a point from an action works like a host write: the point freezes like after a client
-  write, and no hook, machine on-write handler or other action runs because of it.
+  write, and no point callback, machine on-write handler or other action runs because of it.
 - A device holds at most 256 action instances and a file at most 64 definitions. The statement,
   expression and variable limits of a [machine](../machines/statements.md) apply to each action.
 
-Actions are how a config holds logic without code. A C or Python program does the same with hooks:
-an access hook in place of `on-read`, a written hook in place of `on-write`; see
+Actions are how a config holds logic without code. A C or Python program does the same with the
+per-point callbacks of `add_point`/`elk_point_t`: an `on_read` callback in place of `on-read`, an
+`on_write` callback in place of `on-write`, with the same timings; see
 [machines and actions in C](../../library/library-device.md#machines-and-actions-in-code) and
 [in Python](../../python/python-device.md#machines-and-actions-in-code). A device loaded from a config
 keeps its actions, and the program can tune their params (`elk_device_set_action_param()`).

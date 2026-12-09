@@ -11,8 +11,8 @@ request arrives; nothing runs between requests:
 - **Python**: the same, with `add_point(sine=..., lag=..., noise=...)` and a loop of the script.
 
 Machines are how a config holds logic without code. A program already has code, so it plays the plant
-itself; the [hooks](tutorial-guard.md) of step 4 are its way to react at the moment a request arrives, as
-machines and actions do.
+itself; the [point callbacks](tutorial-guard.md) of step 4 are its way to react at the moment a client
+request arrives, as machines and actions do.
 
 All routes model the same plant:
 
@@ -322,7 +322,7 @@ If you load `pump-station.scm` with `elk_load_config()` / `Context.load_config()
 program instead, you get the same station from the file, machines included: use whichever you prefer.
 The loop works the same on a device loaded from a file without machines, such as `station.scm` of step 1.
 A machine runs at the moment a request arrives; a program that wants exactly that does its computing in
-an [access hook](../library/library-device.md#machines-and-actions-in-code) instead of its loop.
+a [point callback](../library/library-device.md#machines-and-actions-in-code) instead of its loop.
 
 ## Watch it run
 
@@ -405,9 +405,9 @@ measure, and `write` (@ref elk_device_write "elk_device_write()", \ref elk::core
 side in C](../library/library-simulate.md) and [in Python](../python/python-simulate.md).
 
 A config can also run statements when a client reads or writes a point, for example a counter that
-increases at every read: [point actions](../config/actions/index.md). Step 4 shows them next to the hooks
-that do the same in C and Python.
+increases at every read: [point actions](../config/actions/index.md). Step 4 shows them next to the
+point callbacks that do the same in C and Python.
 
 ## Next
 
-- [Step 4: Guard clients and keep records](tutorial-guard.md)
+- [Step 4: React to client writes and keep records](tutorial-guard.md)

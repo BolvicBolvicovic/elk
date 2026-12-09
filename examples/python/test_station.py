@@ -2,7 +2,6 @@
 import pytest
 
 import pump_station as ps
-from modbus_tcp import ModbusException
 
 
 def test_status_after_a_minute(station):
@@ -13,8 +12,7 @@ def test_status_after_a_minute(station):
 
 
 @pytest.mark.parametrize("setpoint", [0.0, 0.4, 4.6, 9.0, float("nan")])
-def test_bad_setpoints_are_refused(station, setpoint):
-    with station.client() as plc, pytest.raises(ModbusException) as raised:
-        plc.write_f32(ps.SETPOINT, setpoint)
-    assert raised.value.code == 3
+def test_bad_setpoints_are_repaired(station, setpoint):
+    with station.client() as plc:
+        plc.write_f32(ps.SETPOINT, setpoint)   # a write is never refused; the callback repairs it
     assert station.dev.get_value("holding", ps.SETPOINT) == 2.5

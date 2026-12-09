@@ -19,7 +19,7 @@
   (unit-id 1)
   (endpoints "default-tcp")
   (server-id 69) ; Isn't this supposed to be set in endpoint?
-  (holding 0 (static 0) (on-read (test-action))) ; why in the C/Python code, the callback are not named `on_read` and `on_write` just like in the config? I like the config naming and I would concepts to be name the same way whether it is in the config file or in the code.
+  (holding 0 (static 0) (on-read (test-action)))
   ; why (on-read test-action) does not work? The error message is not obvious either if we don't want this
   (coil 1 (static on) (note "A test coil")) ; In the future, when it becomes protocol independent, this should look like: (point "My point name" (bool on) readable writable (modbus (coil 1)) (note "A test point"))
   (function-code #x41 "test-fc" ; Should be (function-code #x41 "Test FC" ...) I don't think naming should be optional. Forcing the user to put a name forces maintainability.

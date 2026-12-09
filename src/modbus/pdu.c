@@ -24,56 +24,26 @@ modbus_exception(u8* resp, u8 function, u8 code)
 	return 2;
 }
 
-/* --- access hook --- */
+/* --- point callbacks and actions --- */
 
 /**
- * @brief Runs the host's read hook, then the on-read point actions, for a range already known
- *        to be readable; 0 or an exception.
+ * @brief Runs the on-read callbacks and actions of the points overlapping the range, for a
+ *        range already known to be readable; 0 or exception 04.
  *
- * A veto from the hook stops everything. A failed action answers exception 04. Callers read the
- * table again afterwards because hook and actions may have changed it.
+ * A callback cannot end the request; a failed action answers exception 04. Callers read the
+ * table again afterwards because a callback or action may have changed it.
  */
 static u8
 access_read(device_t* dev, u8 fc, space_kind_t space, u32 address, u32 count)
 {
 	device_access_t	access = { .space = space, .address = address, .count = count, .function_code = fc };
-	u8		code = dev->access_fn ? dev->access_fn(dev->access_user, dev, &access) : 0;
 
-	if (code)
-		return code;
-	return device_actions_on_read(dev, space, address, count) ? 0 : EXC_SLAVE_DEVICE_FAILURE;
+	return device_actions_on_read(dev, &access) ? 0 : EXC_SLAVE_DEVICE_FAILURE;
 }
 
 /**
- * @brief Runs the host's write hook once the range is known to be defined and writable.
- *
- * Returns 0 to go on, or the exception to answer (02 for a range device_client_write() would
- * refuse, without calling the hook). Does nothing without a hook.
- */
-static u8
-access_write(device_t* dev, u8 fc, space_kind_t space, u32 address, u32 count, const u16* values)
-{
-	device_access_t	access = { .write = true, .space = space, .address = address, .count = count, .values = values, .function_code = fc };
-	u16		scratch[MB_MAX_WRITE_BITS];
-
-	if (!dev->access_fn)
-		return 0;
-	if (!device_read(dev, space, address, count, scratch) ||
-	    !device_range_writable(dev, space, address, count))
-		return EXC_ILLEGAL_DATA_ADDRESS;
-	return dev->access_fn(dev->access_user, dev, &access);
-}
-
-/** @brief Runs the host's hook for a non-table target (already validated); 0 or an exception. */
-static inline u8
-access_call(device_t* dev, const device_access_t* access)
-{
-	return dev->access_fn ? dev->access_fn(dev->access_user, dev, access) : 0;
-}
-
-/**
- * @brief Tells the host's post-write hook that a client write of a table range was applied,
- *        then runs the on-write point actions.
+ * @brief Tells the on-write callbacks and actions of the points overlapping the range that a
+ *        client write was applied.
  *
  * Returns 0 or exception 04 when an action failed; the write stays applied.
  */
@@ -82,9 +52,7 @@ written_table(device_t* dev, u8 fc, space_kind_t space, u32 address, u32 count, 
 {
 	device_access_t	access = { .write = true, .space = space, .address = address, .count = count, .values = values, .function_code = fc };
 
-	if (dev->written_fn)
-		dev->written_fn(dev->written_user, dev, &access);
-	return device_actions_on_write(dev, space, address, count) ? 0 : EXC_SLAVE_DEVICE_FAILURE;
+	return device_actions_on_write(dev, &access) ? 0 : EXC_SLAVE_DEVICE_FAILURE;
 }
 
 /* --- reads --- */
@@ -108,8 +76,8 @@ read_bits(device_t* dev, space_kind_t space, const u8* req, u32 req_len, u8* res
 
 	if (!device_read(dev, space, address, qty, bits))
 		return modbus_exception(resp, req[0], EXC_ILLEGAL_DATA_ADDRESS);
-	if (dev->access_fn ||
-	    dev->actions)
+	if (dev->actions ||
+	    dev->point_hooks)
 	{
 		u8 code = access_read(dev, req[0], space, address, qty);
 
@@ -149,8 +117,8 @@ read_registers(device_t* dev, space_kind_t space, const u8* req, u32 req_len, u8
 
 	if (!device_read(dev, space, address, qty, words))
 		return modbus_exception(resp, req[0], EXC_ILLEGAL_DATA_ADDRESS);
-	if (dev->access_fn ||
-	    dev->actions)
+	if (dev->actions ||
+	    dev->point_hooks)
 	{
 		u8 code = access_read(dev, req[0], space, address, qty);
 
@@ -189,12 +157,6 @@ write_single_coil(device_t* dev, const u8* req, u32 req_len, u8* resp)
 		return modbus_exception(resp, req[0], EXC_ILLEGAL_DATA_VALUE);
 
 	bit = (raw == 0xFF00);
-	{
-		u8 code = access_write(dev, req[0], SPACE_COIL, address, 1, &bit);
-
-		if (code)
-			return modbus_exception(resp, req[0], code);
-	}
 	if (!device_client_write(dev, SPACE_COIL, address, 1, &bit))
 		return modbus_exception(resp, req[0], EXC_ILLEGAL_DATA_ADDRESS);
 	{
@@ -219,12 +181,6 @@ write_single_register(device_t* dev, const u8* req, u32 req_len, u8* resp)
 
 	address = get_be16(req + 1);
 	value   = get_be16(req + 3);
-	{
-		u8 code = access_write(dev, req[0], SPACE_HOLDING, address, 1, &value);
-
-		if (code)
-			return modbus_exception(resp, req[0], code);
-	}
 	if (!device_client_write(dev, SPACE_HOLDING, address, 1, &value))
 		return modbus_exception(resp, req[0], EXC_ILLEGAL_DATA_ADDRESS);
 	{
@@ -261,12 +217,6 @@ write_multiple_coils(device_t* dev, const u8* req, u32 req_len, u8* resp)
 	for (u32 i = 0; i < qty; i++)
 		bits[i] = (req[6 + i / 8] >> (i % 8)) & 1;
 
-	{
-		u8 code = access_write(dev, req[0], SPACE_COIL, address, qty, bits);
-
-		if (code)
-			return modbus_exception(resp, req[0], code);
-	}
 	if (!device_client_write(dev, SPACE_COIL, address, qty, bits))
 		return modbus_exception(resp, req[0], EXC_ILLEGAL_DATA_ADDRESS);
 	{
@@ -303,12 +253,6 @@ write_multiple_registers(device_t* dev, const u8* req, u32 req_len, u8* resp)
 	for (u32 i = 0; i < qty; i++)
 		words[i] = get_be16(req + 6 + i * 2);
 
-	{
-		u8 code = access_write(dev, req[0], SPACE_HOLDING, address, qty, words);
-
-		if (code)
-			return modbus_exception(resp, req[0], code);
-	}
 	if (!device_client_write(dev, SPACE_HOLDING, address, qty, words))
 		return modbus_exception(resp, req[0], EXC_ILLEGAL_DATA_ADDRESS);
 	{
@@ -364,12 +308,6 @@ read_write_multiple_registers(device_t* dev, const u8* req, u32 req_len, u8* res
 	if (device_range_failed(dev, SPACE_HOLDING, read_addr, read_qty))
 		return modbus_exception(resp, req[0], EXC_SLAVE_DEVICE_FAILURE);
 
-	{
-		u8 code = access_write(dev, req[0], SPACE_HOLDING, write_addr, write_qty, write_words);
-
-		if (code)
-			return modbus_exception(resp, req[0], code);
-	}
 	if (!device_client_write(dev, SPACE_HOLDING, write_addr, write_qty, write_words))
 		return modbus_exception(resp, req[0], EXC_ILLEGAL_DATA_ADDRESS);
 	{
@@ -410,17 +348,6 @@ read_fifo_queue(device_t* dev, const u8* req, u32 req_len, u8* resp)
 	address = get_be16(req + 1);
 	if (!device_read_fifo(dev, address, &count, values))
 		return modbus_exception(resp, req[0], EXC_ILLEGAL_DATA_ADDRESS);
-	if (dev->access_fn)
-	{
-		device_access_t	access = { .function_code = req[0], .target = ACCESS_FIFO, .address = address };
-		u8		code   = access_call(dev, &access);
-
-		if (code)
-			return modbus_exception(resp, req[0], code);
-		/* The hook may have replaced the queue. */
-		device_read_fifo(dev, address, &count, values);
-	}
-
 	resp[0] = req[0];
 	put_be16(resp + 1, (u16)(2 + 2 * (u32)count));
 	put_be16(resp + 3, count);
@@ -487,30 +414,6 @@ read_file_record_available(device_t* dev, const u8* req, u32 subreq_count)
 	return true;
 }
 
-/* Calls the read hook once per sub-request, in order; the first nonzero return wins. */
-static u8
-read_file_record_hooks(device_t* dev, const u8* req, u32 subreq_count)
-{
-	if (!dev->access_fn)
-		return 0;
-	for (u32 i = 0; i < subreq_count; i++)
-	{
-		const u8*	sr     = req + 2 + i * 7;
-		device_access_t	access = {
-			.function_code = req[0],
-			.target        = ACCESS_FILE_RECORD,
-			.file_no       = get_be16(sr + 1),
-			.address       = get_be16(sr + 3),
-			.count         = get_be16(sr + 5),
-		};
-		u8		code   = access_call(dev, &access);
-
-		if (code)
-			return code;
-	}
-	return 0;
-}
-
 static u32
 read_file_record_build(device_t* dev, const u8* req, u32 subreq_count, u32 resp_data_len, u8* resp)
 {
@@ -545,17 +448,12 @@ read_file_record(device_t* dev, const u8* req, u32 req_len, u8* resp)
 {
 	u32	subreq_count  = 0;
 	u32	resp_data_len = 0;
-	u8	code          = 0;
 
 	if (!read_file_record_shape_ok(req, req_len, &subreq_count, &resp_data_len))
 		return modbus_exception(resp, req[0], EXC_ILLEGAL_DATA_VALUE);
 
 	if (!read_file_record_available(dev, req, subreq_count))
 		return modbus_exception(resp, req[0], EXC_ILLEGAL_DATA_ADDRESS);
-
-	code = read_file_record_hooks(dev, req, subreq_count);
-	if (code)
-		return modbus_exception(resp, req[0], code);
 
 	return read_file_record_build(dev, req, subreq_count, resp_data_len, resp);
 }
@@ -628,40 +526,6 @@ write_file_record_can_write(device_t* dev, const u8* req, u32 byte_count)
 	return true;
 }
 
-/* Calls the write hook for every sub-request before anything is written; the first nonzero return wins. */
-static u8
-write_file_record_hooks(device_t* dev, const u8* req, u32 byte_count)
-{
-	u32	offset = 2;
-
-	if (!dev->access_fn)
-		return 0;
-	while (offset < 2 + byte_count)
-	{
-		const u8*	sr      = req + offset;
-		u16		rec_len = get_be16(sr + 5);
-		u16		values[MODBUS_MAX_PDU / 2];
-		device_access_t	access  = {
-			.write         = true,
-			.values        = values,
-			.function_code = req[0],
-			.target        = ACCESS_FILE_RECORD,
-			.file_no       = get_be16(sr + 1),
-			.address       = get_be16(sr + 3),
-			.count         = rec_len,
-		};
-		u8		code    = 0;
-
-		for (u32 i = 0; i < rec_len; i++)
-			values[i] = get_be16(sr + 7 + i * 2);
-		code = access_call(dev, &access);
-		if (code)
-			return code;
-		offset += 7 + (u32)rec_len * 2;
-	}
-	return 0;
-}
-
 static bool
 write_file_record_apply(device_t* dev, const u8* req, u32 byte_count)
 {
@@ -680,20 +544,6 @@ write_file_record_apply(device_t* dev, const u8* req, u32 byte_count)
 
 		if (!device_write_file_records(dev, file_no, rec_no, rec_len, values))
 			return false;
-		if (dev->written_fn)
-		{
-			device_access_t	access = {
-				.write         = true,
-				.values        = values,
-				.function_code = req[0],
-				.target        = ACCESS_FILE_RECORD,
-				.file_no       = file_no,
-				.address       = rec_no,
-				.count         = rec_len,
-			};
-
-			dev->written_fn(dev->written_user, dev, &access);
-		}
 		offset += 7 + (u32)rec_len * 2;
 	}
 	return true;
@@ -703,17 +553,12 @@ static u32
 write_file_record(device_t* dev, const u8* req, u32 req_len, u8* resp)
 {
 	u32	byte_count = 0;
-	u8	code       = 0;
 
 	if (!write_file_record_shape_ok(req, req_len, &byte_count))
 		return modbus_exception(resp, req[0], EXC_ILLEGAL_DATA_VALUE);
 
 	if (!write_file_record_can_write(dev, req, byte_count))
 		return modbus_exception(resp, req[0], EXC_ILLEGAL_DATA_ADDRESS);
-
-	code = write_file_record_hooks(dev, req, byte_count);
-	if (code)
-		return modbus_exception(resp, req[0], code);
 
 	/* All-or-nothing validated above; return value guards future read-only records. */
 	if (!write_file_record_apply(dev, req, byte_count))
@@ -743,12 +588,6 @@ mask_write_register(device_t* dev, const u8* req, u32 req_len, u8* resp)
 		return modbus_exception(resp, req[0], EXC_ILLEGAL_DATA_ADDRESS);
 
 	result = (u16)((current & and_mask) | (or_mask & (u16)~and_mask));
-	{
-		u8 code = access_write(dev, req[0], SPACE_HOLDING, address, 1, &result);
-
-		if (code)
-			return modbus_exception(resp, req[0], code);
-	}
 	if (!device_client_write(dev, SPACE_HOLDING, address, 1, &result))
 		return modbus_exception(resp, req[0], EXC_ILLEGAL_DATA_ADDRESS);
 	{
@@ -1219,26 +1058,6 @@ canopen_service(device_t* dev, const u8* req, u32 req_len, u8* resp)
 	if (end > obj->length)
 		return canopen_service_exception(resp, CANOPEN_ERR_LENGTH_TOO_HIGH);
 
-	if (dev->access_fn)
-	{
-		device_access_t	access = {
-			.write         = r.write,
-			.address       = r.start,
-			.count         = r.count,
-			.function_code = req[0],
-			.target        = ACCESS_CANOPEN,
-			.node_id       = r.node,
-			.index         = r.index,
-			.subindex      = r.subindex,
-			.data          = r.write ? req + r.data_offset : NULL,
-			.data_len      = r.write ? r.count : 0,
-		};
-
-		/* The hook's code has no CANopen equivalent: any veto is one abort code. */
-		if (access_call(dev, &access))
-			return canopen_service_exception(resp, CANOPEN_ERR_ACCESS_REFUSED);
-	}
-
 	resp_len = 12 + (r.has_network_id ? 1 : 0);
 	if (r.write)
 	{
@@ -1423,8 +1242,8 @@ custom_respond(device_t* dev, const device_custom_fc_t* fc, const u8* req, u32 r
 
 			if (!device_read(dev, c->space, c->address, c->count, words))
 				return modbus_exception(resp, fc->code, EXC_ILLEGAL_DATA_ADDRESS);
-			if (dev->access_fn ||
-			    dev->actions)
+			if (dev->actions ||
+			    dev->point_hooks)
 			{
 				u8 code = access_read(dev, fc->code, c->space, c->address, c->count);
 
