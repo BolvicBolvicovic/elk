@@ -16,6 +16,15 @@ outstanding work is listed here. When an item is done, document it there and rem
   - Native COM tests on `windows-latest`: install a com0com pair and run `tests/serial_pair.c` with
     `ELK_TEST_SERIAL_PAIR=COMx,COMy` (today COM ports are tested only under Wine, through a PTY pair).
 
+## Naming and config ergonomics
+
+- Python can only attach an `on_read`/`on_write` callback when the point is declared
+  (`Device.add_point(..., on_read=..., on_write=...)`). C can also set or replace one on an
+  existing point (`elk_point_on_read()`, `elk_point_on_write()`), so a config-loaded device can
+  get a C callback but not a Python one. Add the Python counterpart
+  (`Device.point_on_read(space, address, fn)` and `point_on_write`), so every surface can
+  attach a callback to every point, however it was created.
+
 ## Long term: industrial simulation and verification framework
 
 Next target once every item above is done. Goal: a C-native framework that simulates industrial
