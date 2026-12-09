@@ -21,11 +21,19 @@ outstanding work is listed here. When an item is done, document it there and rem
 Ideas from [profiles/test.scm](https://github.com/BolvicBolvicovic/elk/blob/main/profiles/test.scm),
 applied across config, C and Python so every surface says the same thing:
 
-- The same concept keeps the same name on every surface: the config's `on-read`/`on-write` are
-  also the C callback and Python argument names. Strings name things; action parameters stay
-  plain symbols (`(param step 1)`).
-- Rejections are obvious: an invalid reference such as `(on-read test-action)` where a form is
-  expected names what is allowed, so the user can fix the line without reading the source.
+- `on-read`/`on-write` name the client read and write callbacks on every surface, always per
+  point. The config has the point actions (`(on-read ...)`, `(on-write ...)`); C gets a
+  declarative `.on_read` field on the point description and `elk_point_on_read()` to set or
+  replace it in code (`.on_write` and `elk_point_on_write()` the same way); Python declares them
+  with the point, `Device.add_point(..., on_read=..., on_write=...)`. The timings are the point
+  actions': `on-read` runs before the table is read, `on-write` after a client write was applied,
+  and a point's callback runs next to its actions in address order.
+- The device-wide access hook and written hook go away: the per-point hooks take over their uses
+  (refresh a value before a read, react after a write), and code-built devices no longer switch
+  on addresses inside one callback. The pre-apply veto (answering an exception instead of a
+  request before it applies) is dropped with them: a user who needs it opens an issue. The
+  ordering docs change accordingly — nothing can end a request before the on-read side runs, and
+  FC 17 still runs the write side before the read side.
 
 ## Long term: industrial simulation and verification framework
 
