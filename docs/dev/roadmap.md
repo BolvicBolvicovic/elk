@@ -163,7 +163,10 @@ free; the cost of churn is that every change is paid again in Python, wasm and t
    one call (`elk_build(&desc, &ctx)`). The config loader only fills the description, Python
    fills the same structs and C users may write it as static (even `const`) data, so config, C and
    Python share one path and toolbox parity holds by construction. The description gives every
-   table's size up front, so the build reserves the arena once.
+   table's size up front, so the build reserves the arena once. Declarative is the default on
+   every surface — the config lists options, and C and Python declare the same description;
+   imperative calls are the fallback for what a static description cannot express or would make
+   cumbersome (step 7).
    - References inside the description: by name in what people write (config, Python), resolved to
      indices at build time; C may use indices directly.
    - C options structs are ZII (zero-initialized means nothing set), with defaults macros where a
@@ -178,9 +181,9 @@ free; the cost of churn is that every change is paid again in Python, wasm and t
      (`devices[3].points[7]: address overlaps devices[3].points[2]`).
    - Public structs need no size or version field before 1.0; layouts change freely and the Python
      layout check (`python/tests/layout.c`) covers the larger set of mirrored structs.
-7. Runtime changes stay incremental (`elk_add_*`/`elk_remove_*` for devices, endpoints,
-   faults, bindings), because a test adds a device, pulls a link or changes a fault mid-run without
-   rebuilding the context. They are the secondary path, built on the same tables.
+7. Imperative as the fallback: runtime changes stay incremental (`elk_add_*`/`elk_remove_*` for
+   devices, endpoints, faults, bindings), because a test adds a device, pulls a link or changes a
+   fault mid-run without rebuilding the context. They are built on the same tables.
 8. Handles become small values instead of pointers: `{ uint32_t index, gen; }` per kind
    (`elk_device_id`, ...). The index is the entry's position in the description, so the user
    usually knows it already; the generation makes a stale id fail cleanly after a removal. Calls
