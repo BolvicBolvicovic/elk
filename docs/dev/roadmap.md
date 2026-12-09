@@ -169,6 +169,11 @@ free; the cost of churn is that every change is paid again in Python, wasm and t
    - C options structs are ZII (zero-initialized means nothing set), with defaults macros where a
      transport has non-zero defaults; point addressing and point behaviour (`static`, `ramp`, ...)
      are tagged unions, not a nullable pointer or loose fields per case.
+   - The description mirrors the config field for field: everything a config form can express is a
+     field of the matching description struct, so a device is one statically defined struct, not a
+     sequence of `elk_add_*` calls. The exceptions are handlers, which are registered as callbacks
+     where the config writes machine statements. The playground's C example switches to it, so the
+     parity is visible where a newcomer looks first.
    - One call fails in many places, so errors name the entry
      (`devices[3].points[7]: address overlaps devices[3].points[2]`).
    - Public structs need no size or version field before 1.0; layouts change freely and the Python
