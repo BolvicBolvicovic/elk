@@ -36,6 +36,8 @@ handlers or hooks of the points it changes.
 - `on-write is not valid on a read-only point`: remove `(access read-only)` or the action.
 - `on-write needs a single point (remove (count N))`: attach actions to each point separately.
 - `on-write needs a body`: give a defined action or statements.
+- `NAME is a defined action; call it as a form: (NAME)`: a bare action name is not a body; wrap it in a form, with optional `(param value)` overrides.
+- `expected a defined action like (counter (step 5)) or statements like (set! v 1), got X`: the body must be one form — a defined action or an inline body — not `X`.
 
 ## Examples
 
