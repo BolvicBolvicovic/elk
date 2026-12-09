@@ -26,8 +26,10 @@ applied across config, C and Python so every surface says the same thing:
   `(name ...)` key. Naming is not optional: a user function code, an action or a device always
   carries a name, because a named object is maintainable.
 - The same concept keeps the same name on every surface: the config's `on-read`/`on-write` are
-  also the C callback and Python argument names, and `(param "step" 1)` names its parameters the
-  way every other form names things.
+  also the C callback and Python argument names. Strings name things; action parameters stay
+  plain symbols (`(param step 1)`).
+- Rejections are obvious: an invalid reference such as `(on-read test-action)` where a form is
+  expected names what is allowed, so the user can fix the line without reading the source.
 
 ## Long term: industrial simulation and verification framework
 
@@ -73,8 +75,10 @@ Target model, four kinds of object owned by the context:
 - **Device**: the simulated model (points, behaviours, machines, actions, value faults). A device
   never references a link or an endpoint.
 - **Binding**: endpoint + device + protocol address (a Modbus unit id and register map today).
-  Links, endpoints and devices are many-to-many through bindings, so one device can be served on
-  several endpoints and protocols at once. An endpoint with no binding written out (today's
+  The unit id moves there (`(unit-id ...)`/`(server-id ...)` sit on the device today), since it is
+  protocol addressing, not part of the device model. Links, endpoints and devices are many-to-many
+  through bindings, so one device can be served on several endpoints and protocols at once. An
+  endpoint with no binding written out (today's
   `(endpoint (mode tcp) (port 502))`) binds every device by unit id.
 
 Design rules:
@@ -162,8 +166,8 @@ free; the cost of churn is that every change is paid again in Python, wasm and t
    - References inside the description: by name in what people write (config, Python), resolved to
      indices at build time; C may use indices directly.
    - C options structs are ZII (zero-initialized means nothing set), with defaults macros where a
-     transport has non-zero defaults; point addressing is a tagged union (`protocol`, `space`,
-     `address`), not a nullable pointer per protocol.
+     transport has non-zero defaults; point addressing and point behaviour (`static`, `ramp`, ...)
+     are tagged unions, not a nullable pointer or loose fields per case.
    - One call fails in many places, so errors name the entry
      (`devices[3].points[7]: address overlaps devices[3].points[2]`).
    - Public structs need no size or version field before 1.0; layouts change freely and the Python
@@ -189,7 +193,10 @@ free; the cost of churn is that every change is paid again in Python, wasm and t
   and conflicting options are an error, not a silent overwrite.
 - Functions (device entry points: a Modbus function code, an MQTT path) are declared once with
   per-protocol addresses and per-protocol triggers, like points, so a device can be queried the
-  same way over every protocol it serves.
+  same way over every protocol it serves. A trigger runs machine statements that mutate points and
+  must end in one of the defined responses (`(on "01" (set! (coil 1) #t) (reply "69 96"))`, with
+  `log` available as a statement); in C, one handler per function dispatches on a tagged payload
+  kind instead of one callback per trigger.
 - Faults attach to the object they belong to: a point's value fault on the point, the device
   restart on the device, endpoint faults on the endpoint.
 - Keep toolbox parity: config, C and Python describe the same model.
