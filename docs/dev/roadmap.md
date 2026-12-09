@@ -79,7 +79,9 @@ Target model, four kinds of object owned by the context:
   for MQTT, with the points' per-protocol addresses hanging below it. The device groups them in
   one id struct (one optional member per protocol — `.modbus` unit id, `.mqtt` topic prefix —
   extensible, an unset member meaning the device is not served by that protocol), not loose
-  top-level fields, since a device is addressable by several protocols at once. (`(server-id ...)`
+  top-level fields, since a device is addressable by several protocols at once; in config, one
+  `(id (modbus 5) (mqtt "/my-device"))` form with one key per protocol, replacing the bare
+  `(unit-id ...)`. (`(server-id ...)`
   is not addressing — it is the byte FC 17 Report Server ID returns, so it stays device data.)
   Links, endpoints and devices are many-to-many through bindings, so one device can be served on
   several endpoints and protocols at once. An endpoint with no binding written out (today's
