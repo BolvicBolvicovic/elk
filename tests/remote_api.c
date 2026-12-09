@@ -74,7 +74,9 @@ TEST(RemoteApiQueuesHostRequests)
 	ASSERT_EQ(elk_device_add_point(dev, &bit), ELK_OK);
 	ASSERT_EQ(elk_device_add_point(dev, &text), ELK_OK);
 	ASSERT_EQ(elk_device_add_point(stranger, &reg), ELK_OK);
+	ASSERT_EQ(elk_device_add_endpoint(stranger, "ep"), ELK_OK);
 	/* The PLC is an endpoint that is never stepped: it accepts the connection and never answers. */
+	so.id = "ep";
 	so.port = ts_free_port();
 	ASSERT_EQ(so.port != 0);
 	ASSERT_EQ(elk_endpoint_create(other, &so, &silent), ELK_OK);

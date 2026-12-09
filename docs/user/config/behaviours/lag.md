@@ -44,7 +44,7 @@ and every request, reads and writes alike, evaluates the lag first.
 ## Examples
 
 ```scheme
-(device (unit-id 1)
+(device "device-1" (unit-id 1)
   (holding 1 (type s16) (static 300))     ; setpoint, writable
   (input 0 (type s16) (lag (target (holding 1)) (tau-ms 60000) (initial 200))))
 ```

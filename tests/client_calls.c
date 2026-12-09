@@ -70,6 +70,7 @@ server_up(fx_t* fx)
 {
 	elk_endpoint_options_t o = elk_endpoint_options_defaults();
 
+	o.id   = "ep";
 	o.mode = fx->mode;
 	o.port = fx->port;
 	if (fx->tls)
@@ -109,6 +110,8 @@ fx_start(fx_t* fx, elk_mode_t mode, bool tls)
 	if (!dev)
 		return false;
 	if (!ts_add_u16_points(dev, ELK_HOLDING, 10, 100))
+		return false;
+	if (elk_device_add_endpoint(dev, "ep") != ELK_OK)
 		return false;
 	return elk_device_add_file_record(dev, 1, 0, 5, file) == ELK_OK &&
 	       elk_device_add_fifo(dev, 100, 3, fifo) == ELK_OK &&
@@ -749,7 +752,9 @@ TEST(ProbeEchoesOverTls)
 	ASSERT_EQ(fixture.ctx != NULL);
 	elk_add_device(fixture.ctx, 1, "probe", &dev);
 	ASSERT_EQ(dev != NULL);
+	ASSERT_EQ(elk_device_add_endpoint(dev, "ep"), ELK_OK);
 	o.mode            = ELK_MODE_TCP;
+	o.id              = "ep";
 	o.port            = fixture.port;
 	o.tls_enabled     = true;
 	o.tls_certificate = TLS_CERT;
@@ -832,8 +837,8 @@ TEST(ClientConfiguredValuesAndDeviceIdFollowUp)
 		big[i][200] = '\0';
 	}
 	snprintf(text, sizeof(text),
-		 "(endpoint (mode tcp) (port %u))\n"
-		 "(device (unit-id 1) (exception-status 5) (server-id 7) (run-indicator 0)\n"
+		 "(endpoint \"ep\" (mode tcp) (port %u))\n"
+		 "(device \"dev-1\" (unit-id 1) (endpoints \"ep\") (exception-status 5) (server-id 7) (run-indicator 0)\n"
 		 "  (server-id-additional-data \"AABB\") (com-status 65535) (com-event 128) (com-event 255)\n"
 		 "  (device-id-object 128 \"%s\") (device-id-object 129 \"%s\") (device-id-object 130 \"%s\")\n"
 		 "  (holding 0 (static 1)))\n",

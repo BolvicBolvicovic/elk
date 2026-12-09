@@ -28,7 +28,7 @@ performs CANopen SDO transfers against [`(canopen-object ...)`](canopen-object.m
 ## Examples
 
 ```scheme
-(device (unit-id 1)
+(device "device-1" (unit-id 1)
   (holding 0)
   (device-id-object 128 "First extended object")
   (device-id-object 255 "Last extended object"))

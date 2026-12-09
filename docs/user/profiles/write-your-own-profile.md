@@ -23,9 +23,9 @@ A config has one `(endpoint ...)` section and one or more `(device ...)` section
 ### The endpoint section
 
 ```scheme
-(endpoint (mode tcp) (port 1502) (address "127.0.0.1"))
+(endpoint "tcp" (mode tcp) (port 1502) (address "127.0.0.1"))
 
-(device (name "Placeholder") (unit-id 1) (holding 0 (static 1)))
+(device "placeholder" (unit-id 1) (holding 0 (static 1)))
 ```
 
 `mode tcp` is Modbus TCP, `port` is where it listens (1502 avoids the privileged port 502) and
@@ -37,10 +37,9 @@ line is only there so the example is a complete config.
 ### A device with points of different kinds
 
 ```scheme
-(endpoint (mode tcp) (port 1502))
+(endpoint "tcp" (mode tcp) (port 1502))
 
-(device
-  (name "Boiler controller")
+(device "boiler-controller"
   (unit-id 3)
 
   ;; read-only measurements (function code 04)

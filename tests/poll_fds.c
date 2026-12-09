@@ -6,6 +6,7 @@
 #include "elk.h"
 #include "tests/tests_utils/test_support.h"
 #include <poll.h>
+#include <stdio.h>
 #include <sys/socket.h>
 #include <string.h>
 #include <unistd.h>
@@ -73,9 +74,13 @@ make(elk_endpoint_t** endpoints, uint16_t* ports, int count)
 	elk_device_add_point(dev, &pt);
 	for (int i = 0; i < count; i++)
 	{
+		char		id[8];
 		elk_endpoint_options_t o = elk_endpoint_options_defaults();
 
+		snprintf(id, sizeof(id), count == 1 ? "ep" : "ep-%d", i + 1);
+		ASSERT_EQ(elk_device_add_endpoint(dev, id), ELK_OK);
 		ports[i] = ts_free_port();
+		o.id     = id;
 		o.port   = ports[i];
 		elk_endpoint_create(ctx, &o, &endpoints[i]);
 	}

@@ -36,7 +36,8 @@ class ClientTest(unittest.TestCase):
         dev.add_function_code(0x41, lambda request: request[::-1])
         dev.add_function_code(0x43, lambda request: 5)
         dev.add_function_code(0x42, lambda request: None)
-        endpoint = ctx.serve(mode=mode, port=0).start()
+        dev.add_endpoint("ep")
+        endpoint = ctx.serve(mode=mode, port=0, id="ep").start()
         self.addCleanup(endpoint.close)
         return endpoint.port
 
@@ -160,8 +161,10 @@ class ClientTest(unittest.TestCase):
             raise
         ctx = elk.Context()
         self.addCleanup(ctx.close)
-        ctx.add_device(1).add_point("holding", 0, "u16", 77)
-        endpoint = ctx.serve(port=0, tls_enabled=True, tls_certificate="tests/tls/server.pem",
+        dev = ctx.add_device(1)
+        dev.add_point("holding", 0, "u16", 77)
+        dev.add_endpoint("ep")
+        endpoint = ctx.serve(port=0, id="ep", tls_enabled=True, tls_certificate="tests/tls/server.pem",
                            tls_private_key="tests/tls/server.key", tls_ca_certificate="tests/tls/ca.pem",
                            tls_require_client_certificate=True).start()
         self.addCleanup(endpoint.close)

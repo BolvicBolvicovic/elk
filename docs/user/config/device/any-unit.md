@@ -41,9 +41,9 @@ At most one device per config can set it, even with several endpoints.
 ## Examples
 
 ```scheme
-(endpoint (mode tcp))
-(device (unit-id 1) (holding 0 (static 1)))
-(device (unit-id 2) (any-unit on) (holding 0 (static 2)))
+(endpoint "tcp" (mode tcp))
+(device "device-1" (unit-id 1) (holding 0 (static 1)))
+(device "device-2" (unit-id 2) (any-unit on) (holding 0 (static 2)))
 ```
 
 Unit 1 answers 1; units 2, 3, 100 and 255 answer 2.

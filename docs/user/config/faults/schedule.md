@@ -48,7 +48,7 @@ deterministic and do not use the random dice.
 ## Examples
 
 ```scheme
-(device (unit-id 1) (holding 0 (static 1))
+(device "device-1" (unit-id 1) (holding 0 (static 1))
   (fault (kind sensor-disconnect)
     (schedule (step (after-ms 5000) (count 600)))))   ; 5 s in, 600 requests fail, then recover
 ```

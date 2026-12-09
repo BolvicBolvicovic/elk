@@ -5,10 +5,10 @@ With `(control on)` the HTTP endpoint also serves a JSON API under `/api/` that 
 It is off by default, and while it is off every `/api/` path answers 404.
 
 ```scheme
-(endpoint (mode tcp) (port 1502)
+(endpoint "tcp" (mode tcp) (port 1502)
   (http (port 9102) (address "127.0.0.1") (control on)))
 
-(device (name "Meter") (unit-id 1) (holding 0 (static 42)) (holding 10 (type float32) (static 21.5)))
+(device "meter" (unit-id 1) (holding 0 (static 42)) (holding 10 (type float32) (static 21.5)))
 ```
 
 > **Warning:** the API has no authentication. Anyone who can reach the port can change device state

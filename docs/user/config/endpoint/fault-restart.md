@@ -64,10 +64,10 @@ client never gets an answer: use a schedule or a lower percent.
 ## Examples
 
 ```scheme
-(endpoint (mode tcp) (port 1502)
+(endpoint "tcp" (mode tcp) (port 1502)
   (fault (kind restart) (delay-ms 2000)            ; one restart after 30 s: the server is gone for 2 s
     (schedule (step (after-ms 30000) (count 1)))))
-(device (unit-id 1) (holding 0 (static 1)))
+(device "device-1" (unit-id 1) (holding 0 (static 1)))
 ```
 
 ## See also

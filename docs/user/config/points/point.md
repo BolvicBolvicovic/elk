@@ -70,7 +70,7 @@ Coils and discrete inputs are always on/off; do not give them a `type`. They can
 ## Examples
 
 ```scheme
-(device (unit-id 1)
+(device "device-1" (unit-id 1)
   (coil 0 (static on))
   (discrete 0 (static off))
   (input 0 (type u16) (static 230))

@@ -11,10 +11,9 @@ device on the network (TCP or UDP) or on a serial byte stream. Point your SCADA,
 script at it.
 
 ```scheme
-(endpoint (mode tcp) (port 1502))
+(endpoint "minimal-tcp" (mode tcp) (port 1502))
 
-(device
-  (name "Minimal example")
+(device "minimal-example"
   (unit-id 1)
   (holding 0 (static 42))                                                      ; never changes
   (holding 1 (ramp (from 0) (to 100) (step 10) (every-ms 1000) (mode wrap))))  ; counts up

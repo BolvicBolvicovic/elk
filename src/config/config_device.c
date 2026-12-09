@@ -29,23 +29,6 @@ static const char* const DIST_NAMES[]  = { "uniform", "gaussian" };
 /* --- simple device options --- */
 
 static bool
-parse_name(form_ctx_t* ctx, s7_pointer item, device_t* dev)
-{
-	FORM_SCOPE(ctx, item);
-	const char*	name = NULL;
-
-	if (!form_get_string(ctx, item, &name))
-		return false;
-
-	if (strlen(name) >= DEVICE_NAME_MAX)
-		return form_fail(ctx, "%s: name is too long (max %d characters)",
-				 form_text(ctx, item), DEVICE_NAME_MAX - 1);
-
-	strcpy(dev->name, name);
-	return true;
-}
-
-static bool
 parse_device_id_string(form_ctx_t* ctx, s7_pointer item, device_t* dev, u32 id)
 {
 	FORM_SCOPE(ctx, item);
@@ -169,7 +152,7 @@ parse_endpoints(form_ctx_t* ctx, s7_pointer item, device_t* dev)
 
 		if (!s7_is_string(s7_car(p)))
 			return form_fail(ctx, "%s: endpoint ids are strings", form_text(ctx, item));
-		if (device_serves(dev, s7_string(s7_car(p))))
+		if (device_bound_to(dev, s7_string(s7_car(p))))
 			return form_fail(ctx, "device '%s': endpoint '%s' is listed twice", dev->name,
 					 s7_string(s7_car(p)));
 		error = device_add_endpoint(dev, s7_string(s7_car(p)));
@@ -1243,44 +1226,47 @@ parse_custom_action(form_ctx_t* ctx, s7_pointer action, struct device_custom_cas
 			 "(registers SPACE ADDRESS COUNT) or (no-response)", form_text(ctx, action));
 }
 
-/* Repeatable (function-code CODE [(name "TEXT")] (on "HEX" ACTION)... | ACTION). */
+/* (function-code CODE "NAME" (on "HEX" ACTION)... | ACTION). */
 static bool
 parse_function_code(form_ctx_t* ctx, s7_pointer item, device_t* dev)
 {
 	FORM_SCOPE(ctx, item);
 	device_custom_fc_t	fc = { 0 };
 	s7_pointer		code = s7_is_pair(s7_cdr(item)) ? s7_cadr(item) : NULL;
+	const char*		name = NULL;
 	const char*		error;
 
 	if (!code ||
 	    !s7_is_integer(code) ||
 	    s7_integer(code) < 1 ||
 	    s7_integer(code) > 127)
-		return form_fail(ctx, "%s: expected (function-code CODE ...) with CODE 1-127",
+		return form_fail(ctx, "%s: expected (function-code CODE \"NAME\" ...) with CODE 1-127",
 				 form_text(ctx, item));
 	fc.code = (u8)s7_integer(code);
 	if (config_fc_is_builtin(fc.code))
 		return form_fail(ctx, "%s: function code %u (0x%02X) is implemented by elk and cannot be "
 				 "redefined", form_text(ctx, item), fc.code, fc.code);
 
-	for (s7_pointer p = s7_cddr(item); s7_is_pair(p); p = s7_cdr(p))
+	if (s7_list_length(ctx->sc, item) < 3 || !s7_is_string(s7_caddr(item)))
+		return form_fail(ctx, "%s: expected (function-code CODE \"NAME\" ...) with the name in double quotes",
+				 form_text(ctx, item));
+	name = s7_string(s7_caddr(item));
+	if (strlen(name) >= sizeof(fc.name))
+		return form_fail(ctx, "%s: name is too long (max %u characters)",
+				 form_text(ctx, item), (u32)sizeof(fc.name) - 1);
+	if (!form_name_ok(name))
+		return form_fail(ctx, "%s: the name '%s' must be lowercase letters, digits or '-'",
+				 form_text(ctx, item), name);
+	strcpy(fc.name, name);
+
+	for (s7_pointer p = s7_cdr(s7_cddr(item)); s7_is_pair(p); p = s7_cdr(p))
 	{
 		s7_pointer			entry = s7_car(p);
 		const char*			head  = form_head_name(entry);
 		struct device_custom_case_t*	c;
 
 		if (head && strcmp(head, "name") == 0)
-		{
-			const char* name = NULL;
-
-			if (!form_get_string(ctx, entry, &name))
-				return false;
-			if (strlen(name) >= sizeof(fc.name))
-				return form_fail(ctx, "%s: name is too long (max %u characters)",
-						 form_text(ctx, entry), (u32)sizeof(fc.name) - 1);
-			strcpy(fc.name, name);
-			continue;
-		}
+			return form_fail_moved(ctx, entry, "function-code", "name", "function-code");
 		if (fc.case_count >= DEVICE_MAX_CUSTOM_CASES)
 			return form_fail(ctx, "%s: too many cases (max %d)", form_text(ctx, item),
 					 DEVICE_MAX_CUSTOM_CASES);
@@ -1363,7 +1349,6 @@ struct item_entry_t
 };
 
 static const item_entry_t DEVICE_ITEMS[] = {
-	{ "name",             parse_name             },
 	{ "unit-id",          parse_unit_id          },
 	{ "any-unit",         parse_any_unit         },
 	{ "endpoints",        parse_endpoints        },
@@ -1417,8 +1402,11 @@ parse_item(form_ctx_t* ctx, s7_pointer item, device_t* dev)
 		return form_fail(ctx, "device: expected something like (holding 0 ...), got %s",
 				 form_text(ctx, item));
 
+	if (strcmp(head, "name") == 0)
+		return form_fail_moved(ctx, item, "device", "name", "device");
+
 	if (!entry)
-		return form_fail(ctx, "device: unknown item '%s'. Use name, unit-id, any-unit, endpoints, exception-status, server-id, "
+		return form_fail(ctx, "device: unknown item '%s'. Use unit-id, any-unit, endpoints, exception-status, server-id, "
 				 "run-indicator, server-id-additional-data, com-status, com-event, vendor-name, "
 				 "product-code, major-minor-revision, vendor-url, product-name, model-name, "
 				 "user-application-name, device-id-object, fault, note, coil, discrete, input, "
@@ -1458,13 +1446,22 @@ config_parse_device(form_ctx_t* ctx, s7_pointer form, arena_t* arena,
 {
 	FORM_SCOPE(ctx, form);
 	device_t*	dev         = device_new(arena, start_ms);
+	const char*	name        = NULL;
 	bool		has_unit_id = false;
 
 	if (!dev)
 		return form_fail(ctx, "out of memory while creating a device");
 
-	strcpy(dev->name, "unnamed");
-	for (s7_pointer p = s7_cdr(form); s7_is_pair(p); p = s7_cdr(p))
+	if (s7_list_length(ctx->sc, form) < 2 || !s7_is_string(s7_cadr(form)))
+		return form_fail(ctx, "%s: expected (device \"NAME\" ...) with the device name in double quotes",
+				 form_text(ctx, form));
+	name = s7_string(s7_cadr(form));
+	if (!form_name_ok(name) || strlen(name) >= DEVICE_NAME_MAX)
+		return form_fail(ctx, "%s: the device name '%s' must be 1 to %d lowercase letters, digits or '-'",
+				 form_text(ctx, form), name, DEVICE_NAME_MAX - 1);
+	strcpy(dev->name, name);
+
+	for (s7_pointer p = s7_cddr(form); s7_is_pair(p); p = s7_cdr(p))
 	{
 		const char* head = form_head_name(s7_car(p));
 

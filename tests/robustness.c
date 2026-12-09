@@ -66,6 +66,8 @@ fixture_start(fixture_t* f, elk_mode_t mode)
 	elk_add_device(f->ctx, 1, "robust", &dev);
 	ASSERT_MSG(dev, "mode %d: no device", (int)mode);
 	ASSERT_MSG(elk_device_add_point(dev, &p) == ELK_OK, "mode %d: add point", (int)mode);
+	ASSERT_MSG(elk_device_add_endpoint(dev, "ep") == ELK_OK, "mode %d: bind endpoint", (int)mode);
+	o.id = "ep";
 	o.mode = mode;
 	o.port = f->port;
 	elk_endpoint_create(f->ctx, &o, &f->endpoint);

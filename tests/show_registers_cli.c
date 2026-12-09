@@ -22,7 +22,7 @@ static ts_server_t g_show = {
 };
 
 static const char* const g_devices =
-	"(device (unit-id 7)\n"
+	"(device \"dev-7\" (unit-id 7)\n"
 	"  (holding 10 (static 5))\n"
 	"  (holding 11 (type float32) (static 1.5))\n"
 	"  (holding 20 (type string) (length 2) (static \"Hi\"))\n"
@@ -49,7 +49,7 @@ show_write_config(void)
 	g_show.probe_port = ts_free_port();
 	if (!g_show.probe_port)
 		return false;
-	snprintf(config, sizeof(config), "(endpoint (mode tcp) (port %u))\n%s", g_show.probe_port, g_devices);
+	snprintf(config, sizeof(config), "(endpoint \"ep\" (mode tcp) (port %u))\n%s", g_show.probe_port, g_devices);
 	return ts_write_config(&g_show, "/tmp/elk-show-XXXXXX", config);
 }
 

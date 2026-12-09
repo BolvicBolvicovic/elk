@@ -109,7 +109,8 @@ fx_start(fx_t* fx)
 	fx->port = ts_free_port();
 	if (fx->port == 0 ||
 	    elk_create(&fx->ctx) != ELK_OK ||
-	    elk_add_device(fx->ctx, 1, "threads", &fx->dev) != ELK_OK)
+	    elk_add_device(fx->ctx, 1, "threads", &fx->dev) != ELK_OK ||
+	    elk_device_add_endpoint(fx->dev, "ep") != ELK_OK)
 		return false;
 	for (uint32_t i = 0; i < 4; i++)
 	{
@@ -118,6 +119,7 @@ fx_start(fx_t* fx)
 		if (elk_device_add_point(fx->dev, &p) != ELK_OK)
 			return false;
 	}
+	o.id   = "ep";
 	o.port = fx->port;
 	if (elk_endpoint_create(fx->ctx, &o, &fx->endpoint) != ELK_OK)
 		return false;

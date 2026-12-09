@@ -57,12 +57,12 @@ is used from the next run of the action. A point is addressed by table, first ad
 ## Examples
 
 ```scheme
-(define-action ramp-up
+(define-action "ramp-up"
   (param step 1)
   (param enabled #t)
   (when enabled (set! self (+ self step))))
 
-(device (unit-id 1)
+(device "device-1" (unit-id 1)
   (holding 0 (static 0) (on-read (ramp-up (step 10))))
   (holding 1 (static 0) (on-read (ramp-up (enabled #f)))))
 ```

@@ -5,7 +5,7 @@
 ## Syntax
 
 ```scheme
-(endpoint (mode tcp)
+(endpoint "tcp" (mode tcp)
   (tls (certificate "server.pem")
        (private-key "server.key")
        (ca-certificate "ca.pem")
@@ -72,12 +72,12 @@ the advertised CA does not provision client trust stores.
 Example PEM files from `tests/tls`; replace them with your own paths:
 
 ```scheme
-(endpoint (mode tcp) (address "127.0.0.1")
+(endpoint "tcp" (mode tcp) (address "127.0.0.1")
   (tls (certificate "tests/tls/server.pem")
        (private-key "tests/tls/server.key")
        (ca-certificate "tests/tls/ca.pem")))
 
-(device (name "TLS device") (unit-id 1) (holding 0 (static 42)))
+(device "tls-device" (unit-id 1) (holding 0 (static 42)))
 ```
 
 ## See also

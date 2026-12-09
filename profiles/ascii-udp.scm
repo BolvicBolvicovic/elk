@@ -7,12 +7,11 @@
 ; Malformed datagrams (missing CR LF, extra bytes, two frames) get no reply. Faults apply as
 ; in ascii-tcp, except disconnect (no connection).
 
-(endpoint
+(endpoint "default-ascii-udp"
   (mode ascii-udp)
   (port 1502))
 
-(device
-  (name "ASCII UDP example")
+(device "ascii-udp-example"
   (unit-id 1)
 
   (holding 0 (static 42))

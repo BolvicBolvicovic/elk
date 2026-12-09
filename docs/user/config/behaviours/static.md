@@ -31,7 +31,7 @@ non-finite values, and [strings](../points/string.md) for text).
 ## Examples
 
 ```scheme
-(device (unit-id 1)
+(device "device-1" (unit-id 1)
   (holding 0 (static 230))
   (input 2 (type float32) (static 0.97))
   (coil 0 (static on)))

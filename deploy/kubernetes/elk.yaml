@@ -7,15 +7,14 @@ metadata:
   name: elk-config
 data:
   elk.scm: |
-    (endpoint
+    (endpoint "k8s-tcp"
       (mode tcp)
       (port 1502)
       (address "0.0.0.0")
       (idle-timeout-ms 60000)
       (http (port 9102) (address "0.0.0.0")))
 
-    (device
-      (name "Kubernetes example")
+    (device "kubernetes-example"
       (unit-id 1)
       (holding 0 (static 42)))
 ---

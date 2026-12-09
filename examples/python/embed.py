@@ -49,9 +49,10 @@ with elk.Context() as ctx:
     dev.add_point("holding", 10, "u16", 1234)
     dev.add_point("input", 0, "f32", 21.5)
     dev.add_point("coil", 3, "bool", 1)
+    dev.add_endpoint("ep")
 
     # Port 0 lets the kernel pick a free loopback port; start() serves from a background thread.
-    endpoint = ctx.serve(port=0).start()
+    endpoint = ctx.serve(port=0, id="ep").start()
     port = endpoint.port
 
     check("holding 10", struct.unpack(">H", request(port, 1, 3, 10, 1))[0], 1234)

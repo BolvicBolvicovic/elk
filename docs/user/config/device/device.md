@@ -5,9 +5,9 @@ Declares one simulated Modbus device with its own unit id, data and behaviour.
 ## Syntax
 
 ```scheme
-(device
+(device "NAME"
   (unit-id N)
-  [(name "Text")] [(note "Text")]
+  [(note "Text")]
   [points, faults, machines and the entries of this area] ...)
 ```
 
@@ -21,6 +21,9 @@ none: a file needs at least one device.
 
 ## Behaviour
 
+The name is a string right after `device`: lowercase letters, digits and `-`, up to 63 characters. It
+is required and names the device in logs and `--check`.
+
 Unit ids must be unique across devices. The device holds four Modbus tables
 ([points](../points/point.md)), optional [faults](../faults/fault.md), [machines](../machines/machine.md)
 and the data answered by the less common function codes.
@@ -29,7 +32,6 @@ and the data answered by the less common function codes.
 |---|---|
 | [`(unit-id N)`](unit-id.md) | Modbus unit id (slave address), required |
 | [`(any-unit on)`](any-unit.md) | Also answer every unit id no other device has |
-| [`(name "Text")`](name.md) | Name shown in logs and `--check` |
 | [`(note "Text")`](note.md) | A comment kept for humans |
 | [`(exception-status N)`](exception-status.md) | Byte returned by FC 07 |
 | [`(server-id N)`](server-id.md), [`(run-indicator N)`](run-indicator.md), [`(server-id-additional-data "HEX")`](server-id-additional-data.md) | 0x11 Report Server ID |
@@ -42,11 +44,14 @@ and the data answered by the less common function codes.
 | [`(function-code ...)`](function-code.md) | User-defined function codes |
 | [`(gateway "REMOTE")`](gateway.md) | Forward every request of the device to a remote PLC |
 
+## Errors
+
+- `the name is missing; write it as a string right after (device`: every device needs a name.
+
 ## Examples
 
 ```scheme
-(device
-  (name "Power meter")
+(device "power-meter"
   (unit-id 1)
   (holding 0 (type u16) (static 230)))
 ```

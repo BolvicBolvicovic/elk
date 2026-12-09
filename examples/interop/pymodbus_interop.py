@@ -182,7 +182,7 @@ def run_mode(mode, results, notes):
     with open(os.path.join(HERE, "device.scm")) as f:
         device = f.read()
     with tempfile.NamedTemporaryFile("w", suffix=".scm", delete=False) as cfg:
-        cfg.write("(endpoint (mode %s) (port %d))\n%s" % (mode, port, device))
+        cfg.write('(endpoint "interop-%s" (mode %s) (port %d))\n%s' % (mode, mode, port, device))
     proc = subprocess.Popen([os.environ.get("ELK_BIN", "./elk"), cfg.name],
                             stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
     try:

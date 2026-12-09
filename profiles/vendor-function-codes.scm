@@ -21,10 +21,9 @@
 ;
 ; Try it with a client that can send raw PDUs, or see examples/interop/pymodbus_interop.py.
 
-(endpoint (mode tcp) (port 1502))
+(endpoint "default-tcp" (mode tcp) (port 1502))
 
-(device
-  (name "Vendor device")
+(device "vendor-device"
   (unit-id 1)
 
   (holding 0 (static 1))
@@ -35,15 +34,13 @@
   (input 1 (static 2400))
   (coil 0 (static off))
 
-  (function-code #x41
-    (name "Vendor info")
+  (function-code #x41 "vendor-info"
     (on "01" (reply "04 56 45 4E 44"))
     (on "02" (registers holding 0 3))
     (on "03" (registers input 0 2))
     (on "04" (echo)))
 
-  (function-code #x64
-    (name "Vendor service")
+  (function-code #x64 "vendor-service"
     (on "00 00" (reply "00 01"))
     (on "00 FF" (exception 4))
     (on "7E" (no-response))))

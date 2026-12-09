@@ -694,8 +694,19 @@ run(const cli_t* cli, elk_t* ctx)
 	}
 	if (count == 0)
 	{
-		fprintf(stderr, "%s: no endpoint section could be read\n", cli->config_path);
-		return 1;
+		/* A config without (endpoint ...) only simulates its devices; there is nothing to serve. */
+		if (cli->check == CHECK_OFF)
+		{
+			fprintf(stderr, "%s: the config has no (endpoint ...) form; add one to serve over the network\n",
+				cli->config_path);
+			return 1;
+		}
+		if (cli->check != CHECK_QUIET)
+			printf("%zu device%s, no endpoint: the config only simulates the devices\n",
+			       elk_device_count(ctx), elk_device_count(ctx) == 1 ? "" : "s");
+		if (cli->check == CHECK_VERBOSE)
+			puts("config OK");
+		return 0;
 	}
 	if (!select_endpoint(cli, options, count, &selected))
 	{

@@ -10,6 +10,7 @@
 ;   holding 0  speed limit (client writes this)
 
 (device
+  "motor"
   (unit-id 1)
   (coil     0)
   (coil     1)

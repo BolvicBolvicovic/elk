@@ -25,7 +25,8 @@ def wait_for(check, seconds=3.0):
 
 
 CONFIG = """
-(device (unit-id 1)
+(endpoint "ep" (mode tcp) (port 15020))
+(device "dev-1" (unit-id 1)
   (coil 0 (static #f)
     (on-write (when self
       (remote-write "plc" (holding 5) 7)
@@ -42,7 +43,8 @@ class RemoteTest(unittest.TestCase):
         dev = ctx.add_device(1, "plc")
         dev.add_point("holding", 5, "u16", 0)
         dev.add_point("input", 3, "u16", 1234)
-        endpoint = ctx.serve(mode="tcp", port=0).start()
+        dev.add_endpoint("ep")
+        endpoint = ctx.serve(mode="tcp", port=0, id="ep").start()
         self.addCleanup(endpoint.close)
         port = endpoint.port
         return ctx, port
@@ -58,7 +60,7 @@ class RemoteTest(unittest.TestCase):
             f.write(CONFIG)
         self.addCleanup(os.unlink, f.name)
         ctx.load_config(f.name)
-        endpoint = ctx.serve(mode="tcp", port=0).start()
+        endpoint = ctx.serve(mode="tcp", port=0, id="ep").start()
         self.addCleanup(endpoint.close)
         port = endpoint.port
 
@@ -83,6 +85,7 @@ class RemoteTest(unittest.TestCase):
         dev = ctx.add_device(1)
         dev.add_point("coil", 0, "bool", 0)
         dev.add_point("holding", 7, "u16", 0)
+        dev.add_endpoint("ep")
 
         def written(access):
             if access.space == elk.Space.COIL and access.address == 0 and access.values[0]:
@@ -90,7 +93,7 @@ class RemoteTest(unittest.TestCase):
                 ctx.remote_read("plc", "input", 3, dev, "holding", 7)
 
         dev.set_written_hook(written)
-        endpoint = ctx.serve(mode="tcp", port=0).start()
+        endpoint = ctx.serve(mode="tcp", port=0, id="ep").start()
         self.addCleanup(endpoint.close)
         port = endpoint.port
         with Client(port=port) as slave, Client(port=plc_port) as direct:
@@ -164,7 +167,7 @@ class RemoteTest(unittest.TestCase):
             f.write(CONFIG)
         self.addCleanup(os.unlink, f.name)
         ctx.load_config(f.name)
-        endpoint = ctx.serve(mode="tcp", port=0).start()
+        endpoint = ctx.serve(mode="tcp", port=0, id="ep").start()
         self.addCleanup(endpoint.close)
         port = endpoint.port
         with Client(port=port) as slave:
@@ -183,7 +186,8 @@ class GatewayTest(unittest.TestCase):
         self.addCleanup(plc.close)
         real = plc.add_device(1, "plc")
         real.add_point("holding", 3, "u16", 77)
-        endpoint = plc.serve(mode="tcp", port=0).start()
+        real.add_endpoint("ep")
+        endpoint = plc.serve(mode="tcp", port=0, id="ep").start()
         self.addCleanup(endpoint.close)
         plc_port = endpoint.port
 
@@ -192,13 +196,14 @@ class GatewayTest(unittest.TestCase):
         ctx.add_remote("plc", port=plc_port, timeout_ms=500)
         dev = ctx.add_device(5, "gw")
         dev.set_gateway("plc", 1)
+        dev.add_endpoint("ep")
         info = dev.info()
         self.assertEqual((info.gateway, info.gateway_unit), ("plc", 1))
         with self.assertRaises(ElkError):
             dev.add_point("holding", 0, "u16", 0)
         with self.assertRaises(ElkError):
             dev.add_function_code(0x41, lambda request: b"")
-        endpoint = ctx.serve(mode="tcp", port=0).start()
+        endpoint = ctx.serve(mode="tcp", port=0, id="ep").start()
         self.addCleanup(endpoint.close)
         port = endpoint.port
 

@@ -35,7 +35,7 @@ which are always read-only for clients.
 ## Examples
 
 ```scheme
-(device (unit-id 1)
+(device "device-1" (unit-id 1)
   (holding 0 (access read-only) (static #x0001))     ; status word
   (holding 10 (access read-only) (ramp (from 0) (to 65535) (step 1) (every-ms 1000) (mode wrap))))
 ```

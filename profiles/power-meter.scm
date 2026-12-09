@@ -15,10 +15,9 @@
 ;   coil 0      reset energy counter (writable)
 ;   discrete 0  phase-loss alarm
 
-(endpoint (mode tcp) (port 1502))
+(endpoint "default-tcp" (mode tcp) (port 1502))
 
-(device
-  (name "Three-phase power meter")
+(device "three-phase-power-meter"
   (unit-id 1)
 
   (input 0  (type float32) (ramp (from 228) (to 232) (step 0.5) (every-ms 2000) (mode bounce)))

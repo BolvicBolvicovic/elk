@@ -52,7 +52,7 @@ doubles.
 ## Examples
 
 ```scheme
-(device (unit-id 1)
+(device "device-1" (unit-id 1)
   (input 0 (type s16) (static -40))
   (input 2 (type float32) (static 0.97))       ; addresses 2 and 3
   (input 4 (type u64) (static #xFFFFFFFFFFFFFFFF))  ; addresses 4 to 7

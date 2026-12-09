@@ -16,29 +16,27 @@
 ; back from the other). The sensor's input 0 is a ramp.
 
 (endpoint
-  (id "plant")
+  "plant"
   (mode tcp)
   (port 1502))
 
 (endpoint
-  (id "gateway")
+  "gateway"
   (mode rtu-tcp)
   (port 1503))
 
 (endpoint
-  (id "legacy")
+  "legacy"
   (mode udp)
   (port 1502))
 
-(device
-  (name "Meter")
+(device "meter"
   (unit-id 1)
   (endpoints "plant" "gateway")
   (holding 0 (static 100))
   (input 0 (ramp (from 0) (to 100) (step 5) (every-ms 1000) (mode wrap))))
 
-(device
-  (name "UDP sensor")
+(device "udp-sensor"
   (unit-id 2)
   (endpoints "legacy")
   (input 0 (ramp (from 200) (to 300) (step 10) (every-ms 1000) (mode bounce))))

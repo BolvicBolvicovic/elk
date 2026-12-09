@@ -66,7 +66,7 @@ TEST(RtuUdpBadCrcAndShortDatagramsAreIgnoredAndBadCrcIsCounted)
 	u32 len = 0, n;
 	int fd;
 
-	server_start("", "(device (unit-id 1) (holding 0 (static 7)))\n");
+	server_start("", "(device \"dev-1\" (unit-id 1) (holding 0 (static 7)))\n");
 	fd = client_open();
 	DEFER(ts_defer_close_fd, &fd);
 	ASSERT(fd >= 0);
@@ -94,8 +94,8 @@ TEST(RtuUdpIgnoresUnknownUnit)
 	u32 len = 0;
 	int fd;
 
-	server_start("", "(device (unit-id 1) (holding 0 (static 11)))\n"
-			 "(device (unit-id 2) (holding 0 (static 22)))\n");
+	server_start("", "(device \"dev-1\" (unit-id 1) (holding 0 (static 11)))\n"
+			 "(device \"dev-2\" (unit-id 2) (holding 0 (static 22)))\n");
 	fd = client_open();
 	DEFER(ts_defer_close_fd, &fd);
 	ASSERT(fd >= 0);
@@ -114,7 +114,7 @@ TEST(RtuUdpBroadcastGetsNoResponseAndIsIgnoredByDefault)
 	u32 len = 0;
 	int fd;
 
-	server_start("", "(device (unit-id 1) (holding 0 (static 0)))\n");
+	server_start("", "(device \"dev-1\" (unit-id 1) (holding 0 (static 0)))\n");
 	fd = client_open();
 	DEFER(ts_defer_close_fd, &fd);
 	ASSERT(fd >= 0);
@@ -131,8 +131,8 @@ TEST(RtuUdpBroadcastExecuteWritesEveryDeviceWithoutResponse)
 	u32 len = 0;
 	int fd;
 
-	server_start("(broadcast-execute on)", "(device (unit-id 1) (holding 0 (static 0)))\n"
-					       "(device (unit-id 2) (holding 0 (static 0)))\n");
+	server_start("(broadcast-execute on)", "(device \"dev-1\" (unit-id 1) (holding 0 (static 0)))\n"
+					       "(device \"dev-2\" (unit-id 2) (holding 0 (static 0)))\n");
 	fd = client_open();
 	DEFER(ts_defer_close_fd, &fd);
 	ASSERT(fd >= 0);
@@ -152,7 +152,7 @@ TEST(RtuUdpRejectsTwoFramesInOneDatagram)
 	u32 len = 0, n;
 	int fd;
 
-	server_start("", "(device (unit-id 1) (holding 0 (static 0)))\n");
+	server_start("", "(device \"dev-1\" (unit-id 1) (holding 0 (static 0)))\n");
 	fd = client_open();
 	DEFER(ts_defer_close_fd, &fd);
 	ASSERT(fd >= 0);
@@ -179,7 +179,7 @@ TEST(RtuUdpCorruptChecksumFaultProducesBadCrc)
 	s32 got;
 	int fd;
 
-	server_start("", "(device (unit-id 1) (holding 0 (static 1))\n"
+	server_start("", "(device \"dev-1\" (unit-id 1) (holding 0 (static 1))\n"
 			 "  (fault (kind corrupt) (mode checksum) (percent 100)))\n");
 	fd = client_open();
 	DEFER(ts_defer_close_fd, &fd);

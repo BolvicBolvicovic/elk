@@ -24,10 +24,9 @@ characters each, and read-only: a client that writes it gets exception 02.
 ; Addresses are protocol addresses, counted from 0: address 0 of the holding table is the
 ; register a PLC manual calls 40001.
 
-(endpoint (mode tcp) (port 1502))
+(endpoint "tcp" (mode tcp) (port 1502))
 
-(device
-  (name "Pump station")
+(device "pump-station"
   (unit-id 1)
 
   ; Holding registers: a client can read and write them.
@@ -182,7 +181,7 @@ with elk.Context() as ctx:                # owns everything; leaving the block r
     print(f"device {info.name!r}, unit {info.unit_id}, points per table: {info.point_counts}")
 ```
 
-- **Scheme / Bash.** A config is a list of entries `(name value ...)`, see the [config format](../config/format.md). Text after a `;` is a comment. [`(type ...)`](../config/points/type.md) defaults to `u16`, a point with no behaviour is a static one, and [`(access read-only)`](../config/points/access.md) makes client writes fail.
+- **Scheme / Bash.** A config is a list of entries, each a keyword with values in parentheses, see the [config format](../config/format.md). Text after a `;` is a comment. [`(type ...)`](../config/points/type.md) defaults to `u16`, a point with no behaviour is a static one, and [`(access read-only)`](../config/points/access.md) makes client writes fail.
 - **C.** Everything the library allocates belongs to a context: @ref elk_create "elk_create()" makes it and @ref elk_destroy "elk_destroy()" releases it. A point is a @ref elk_point_t "elk_point_t". Fields you leave out are zero, which means a static value of 0; bits need `.type = ELK_TYPE_BOOL`.
 - **Python.** `elk.Context` is the context; leaving its `with` block releases everything. The type of a point is a name such as `"f32"`, `"u16"`, `"bool"` or `"string"`, and a wrong name raises `ElkError` with the list of the valid ones.
 

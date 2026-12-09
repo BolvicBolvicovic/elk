@@ -45,13 +45,15 @@ main(void)
 	int		status    = 1;
 
 	printf("elk %s\n", elk_version());
+	options.id = "demo-tcp";	/* the endpoint id is required: the device below must list it */
 	if (elk_create(&ctx) != ELK_OK)
 	{
 		fprintf(stderr, "%s\n", elk_last_error(NULL));
 		return 1;
 	}
 	if (elk_add_device(ctx, 1, "embedded", &dev) != ELK_OK ||
-	    elk_device_add_point(dev, &point) != ELK_OK)
+	    elk_device_add_point(dev, &point) != ELK_OK ||
+	    elk_device_add_endpoint(dev, options.id) != ELK_OK)
 	{
 		fprintf(stderr, "device: %s\n", elk_last_error(ctx));
 		goto done;

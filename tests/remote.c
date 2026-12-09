@@ -69,6 +69,9 @@ plc_start(svc_t* s, bool serve)
 	    !add_point(dev, ELK_COIL, 4, 0) ||
 	    !add_point(dev, ELK_DISCRETE, 2, 1))
 		return false;
+	if (elk_device_add_endpoint(dev, "ep") != ELK_OK)
+		return false;
+	o.id = "ep";
 	o.port = s->port;
 	elk_endpoint_create(s->ctx, &o, &s->endpoint);
 	if (!s->endpoint)
@@ -178,7 +181,7 @@ coil_is(elk_client_t* c, uint16_t address, bool want, u32 within_ms)
 	} while (0)
 
 #define REMOTE	"(remote \"plc\" (port 4242))\n"
-#define DEVICE(body)	"(device (unit-id 1) (holding 0 (static 0)) (coil 0 (static #f)) " body ")"
+#define DEVICE(body)	"(device \"dev-1\" (unit-id 1) (holding 0 (static 0)) (coil 0 (static #f)) " body ")"
 
 TEST(RemoteConfigIsRead)
 {
@@ -298,7 +301,7 @@ TEST(RemoteStatementsCompileInActionsDefinedActionsAndMachines)
 
 	memset(&c, 0, sizeof(c));
 	ASSERT_EQ(ts_load_config_text(REMOTE
-			    "(define-action ping (remote-write \"plc\" (coil 2) #t (unit 3)))\n"
+			    "(define-action \"ping\" (remote-write \"plc\" (coil 2) #t (unit 3)))\n"
 			    DEVICE("(coil 1 (static #f) (on-write (ping)))"
 				   "(holding 2 (static 0) (on-read (var n 0)"
 				   "   (remote-read \"plc\" (input 4) (into n))"
@@ -319,8 +322,8 @@ config_text(char* out, size_t cap, u16 plc_port, u16 main_port, const char* opti
 {
 	snprintf(out, cap,
 		 "(remote \"plc\" (address \"127.0.0.1\") (port %u) (unit-id 1) %s)\n"
-		 "(endpoint (mode tcp) (port %u))\n"
-		 "(device (unit-id 1)\n"
+		 "(endpoint \"ep\" (mode tcp) (port %u))\n"
+		 "(device \"dev-1\" (unit-id 1)\n"
 		 "  (coil 0 (static #f)\n"
 		 "    (on-write (when self\n"
 		 "      (remote-write \"plc\" (holding 5) 1)\n"
@@ -424,8 +427,10 @@ TEST(RemoteHostRequestsFromAHookReachThePlc)
 	ASSERT_EQ(elk_add_device(primary.ctx, 1, "main", &dev), ELK_OK);
 	ASSERT_EQ(add_point(dev, ELK_COIL, 0, 0) && add_point(dev, ELK_COIL, 6, 0) &&
 		  add_point(dev, ELK_HOLDING, 7, 0));
+	ASSERT_EQ(elk_device_add_endpoint(dev, "ep"), ELK_OK);
 	ASSERT_EQ(elk_device_set_written_hook(dev, forward_coil, primary.ctx), ELK_OK);
 	primary.port = ts_free_port();
+	so.id        = "ep";
 	so.port      = primary.port;
 	ASSERT_EQ(primary.port != 0 && elk_endpoint_create(primary.ctx, &so, &primary.endpoint) == ELK_OK);
 	primary.running = pthread_create(&primary.thread, NULL, svc_thread, &primary) == 0;
@@ -532,6 +537,8 @@ TEST(RemoteDeadPortFailsFastAndRecovers)
 		elk_add_device(plc.ctx, 1, "plc", &dev);
 		ASSERT_EQ(dev && add_point(dev, ELK_HOLDING, 5, 0) && add_point(dev, ELK_COIL, 4, 0) &&
 			  add_point(dev, ELK_INPUT, 3, 1234) && add_point(dev, ELK_DISCRETE, 2, 1));
+		ASSERT_EQ(elk_device_add_endpoint(dev, "ep"), ELK_OK);
+		o.id = "ep";
 		o.port = plc_port;
 		elk_endpoint_create(plc.ctx, &o, &plc.endpoint);
 		ASSERT_EQ(plc.endpoint != NULL);
@@ -559,8 +566,8 @@ TEST(RemoteMachineReadsIntoAVariableAndAPoint)
 	ASSERT_EQ(plc_start(&plc, true));
 	snprintf(text, sizeof(text),
 		 "(remote \"plc\" (port %u))\n"
-		 "(endpoint (mode tcp) (port %u))\n"
-		 "(device (unit-id 1)\n"
+		 "(endpoint \"ep\" (mode tcp) (port %u))\n"
+		 "(device \"dev-1\" (unit-id 1)\n"
 		 "  (holding 0 (static 0))\n"
 		 "  (holding 1 (static 0))\n"
 		 "  (coil 0 (static #f))\n"
@@ -600,7 +607,7 @@ TEST(RemoteDeclaredWithTheApiIsUsableFromAConfig)
 	o.port = plc.port;
 	ASSERT_EQ(elk_context_add_remote(primary.ctx, "plc", &o, 1), ELK_OK);
 	snprintf(text, sizeof(text),
-		 "(device (unit-id 1) (coil 0 (static #f) (on-write (remote-write \"plc\" (holding 5) 9))))\n");
+		 "(device \"dev-1\" (unit-id 1) (coil 0 (static #f) (on-write (remote-write \"plc\" (holding 5) 9))))\n");
 	ASSERT_EQ(ts_temp_file(path, sizeof(path), "/tmp/elk-remote-XXXXXX"));
 	DEFER(ts_defer_unlink, path);
 	f = fopen(path, "wb");
@@ -608,14 +615,17 @@ TEST(RemoteDeclaredWithTheApiIsUsableFromAConfig)
 	fputs(text, f);
 	fclose(f);
 	ASSERT_EQ(elk_load_config(primary.ctx, path), ELK_OK);
+	/* The config has no (endpoint ...): the C-API endpoint below needs the device bound to it. */
+	ASSERT_EQ(elk_device_add_endpoint(elk_device_at(primary.ctx, 0), "ep"), ELK_OK);
 	/* A file may not declare the name again. */
 	f = fopen(path, "wb");
-	fputs("(remote \"plc\" (port 1))\n(device (unit-id 2))\n", f);
+	fputs("(remote \"plc\" (port 1))\n(device \"dev-2\" (unit-id 2))\n", f);
 	fclose(f);
 	ASSERT_EQ(elk_load_config(primary.ctx, path), ELK_ERR_CONFIG);
 	ASSERT_EQ(strstr(elk_last_error(primary.ctx), "declared more than once") != NULL);
 
 	primary.port = ts_free_port();
+	so.id        = "ep";
 	so.port      = primary.port;
 	elk_endpoint_create(primary.ctx, &so, &primary.endpoint);
 	ASSERT_EQ(primary.endpoint != NULL);
@@ -637,8 +647,8 @@ TEST(GatewayConfigIsRead)
 
 	memset(&c, 0, sizeof(c));
 	/* The remote may be declared after the device; the second form sets the upstream unit. */
-	ASSERT_EQ(ts_load_config_text("(device (unit-id 1) (name \"a\") (gateway \"b\" (unit-id 7)))\n"
-				      "(device (unit-id 2) (gateway \"a\") (note \"x\") (fault (kind delay) (delay-ms 5)))\n"
+	ASSERT_EQ(ts_load_config_text("(device \"a\" (unit-id 1) (gateway \"b\" (unit-id 7)))\n"
+				      "(device \"dev-2\" (unit-id 2) (gateway \"a\") (note \"x\") (fault (kind delay) (delay-ms 5)))\n"
 				      "(remote \"a\" (port 1))(remote \"b\" (port 2))\n", &c, e, sizeof(e)));
 	ASSERT_EQ(c.device_count, 2);
 	ASSERT_EQ(c.devices[0]->gateway && c.devices[0]->gateway_remote == 1 && c.devices[0]->gateway_unit == 7);
@@ -648,17 +658,17 @@ TEST(GatewayConfigIsRead)
 
 TEST(GatewayConfigErrors)
 {
-	EXPECT_ERROR("(device (unit-id 1) (gateway \"nope\"))", "unknown remote 'nope'");
-	EXPECT_ERROR(REMOTE "(device (unit-id 1) (gateway plc))", "expected (gateway");
-	EXPECT_ERROR(REMOTE "(device (unit-id 1) (gateway))", "expected (gateway");
-	EXPECT_ERROR(REMOTE "(device (unit-id 1) (gateway \"plc\" (unit-id 256)))", "unit-id");
-	EXPECT_ERROR(REMOTE "(device (unit-id 1) (gateway \"plc\" (unit-id -1)))", "unit-id");
-	EXPECT_ERROR(REMOTE "(device (unit-id 1) (gateway \"plc\" (port 1)))", "unknown option 'port'");
-	EXPECT_ERROR(REMOTE "(device (unit-id 1) (gateway \"plc\") (gateway \"plc\"))", "gateway is given more than once");
-	EXPECT_ERROR(REMOTE "(device (unit-id 1) (gateway \"plc\") (holding 0 (static 0)))", "cannot also have");
-	EXPECT_ERROR(REMOTE "(device (unit-id 1) (coil 0 (static #f)) (gateway \"plc\"))", "cannot also have");
-	EXPECT_ERROR(REMOTE "(device (unit-id 1) (gateway \"plc\") (function-code #x41 (echo)))", "cannot also have");
-	EXPECT_ERROR(REMOTE "(device (unit-id 1) (gateway \"plc\") (machine m (initial a) (state a)))", "cannot also have");
+	EXPECT_ERROR("(device \"dev-1\" (unit-id 1) (gateway \"nope\"))", "unknown remote 'nope'");
+	EXPECT_ERROR(REMOTE "(device \"dev-1\" (unit-id 1) (gateway plc))", "expected (gateway");
+	EXPECT_ERROR(REMOTE "(device \"dev-1\" (unit-id 1) (gateway))", "expected (gateway");
+	EXPECT_ERROR(REMOTE "(device \"dev-1\" (unit-id 1) (gateway \"plc\" (unit-id 256)))", "unit-id");
+	EXPECT_ERROR(REMOTE "(device \"dev-1\" (unit-id 1) (gateway \"plc\" (unit-id -1)))", "unit-id");
+	EXPECT_ERROR(REMOTE "(device \"dev-1\" (unit-id 1) (gateway \"plc\" (port 1)))", "unknown option 'port'");
+	EXPECT_ERROR(REMOTE "(device \"dev-1\" (unit-id 1) (gateway \"plc\") (gateway \"plc\"))", "gateway is given more than once");
+	EXPECT_ERROR(REMOTE "(device \"dev-1\" (unit-id 1) (gateway \"plc\") (holding 0 (static 0)))", "cannot also have");
+	EXPECT_ERROR(REMOTE "(device \"dev-1\" (unit-id 1) (coil 0 (static #f)) (gateway \"plc\"))", "cannot also have");
+	EXPECT_ERROR(REMOTE "(device \"dev-1\" (unit-id 1) (gateway \"plc\") (function-code #x41 \"fc\" (echo)))", "cannot also have");
+	EXPECT_ERROR(REMOTE "(device \"dev-1\" (unit-id 1) (gateway \"plc\") (machine m (initial a) (state a)))", "cannot also have");
 }
 
 TEST(GatewayDeviceFromAConfigForwardsToTheRemote)
@@ -678,8 +688,8 @@ TEST(GatewayDeviceFromAConfigForwardsToTheRemote)
 	port = ts_free_port();
 	snprintf(text, sizeof(text),
 		 "(remote \"plc\" (address \"127.0.0.1\") (port %u) (timeout-ms 1000))\n"
-		 "(endpoint (mode tcp) (port %u))\n"
-		 "(device (unit-id 5) (name \"front\") (gateway \"plc\" (unit-id 1)))\n",
+		 "(endpoint \"ep\" (mode tcp) (port %u))\n"
+		 "(device \"front\" (unit-id 5) (gateway \"plc\" (unit-id 1)))\n",
 		 plc.port, port);
 	ASSERT_MSG(main_start(&gw, text, error, sizeof(error)), "%s", error);
 	ASSERT_EQ(elk_device_info(elk_device_at(gw.ctx, 0), &info));
@@ -709,7 +719,7 @@ TEST(GatewayConfigUsesTheIndexAfterTheRemotesTheContextHad)
 	elk_create(&gw.ctx);
 	o.port = 1;
 	ASSERT_EQ(elk_context_add_remote(gw.ctx, "dead", &o, 1), ELK_OK);
-	snprintf(text, sizeof(text), "(remote \"plc\" (port %u))\n(device (unit-id 5) (gateway \"plc\" (unit-id 1)))\n", plc.port);
+	snprintf(text, sizeof(text), "(remote \"plc\" (port %u))\n(device \"dev-5\" (unit-id 5) (gateway \"plc\" (unit-id 1)))\n", plc.port);
 	ASSERT_EQ(ts_temp_file(path, sizeof(path), "/tmp/elk-remote-XXXXXX"));
 	DEFER(ts_defer_unlink, path);
 	f = fopen(path, "wb");
@@ -717,10 +727,13 @@ TEST(GatewayConfigUsesTheIndexAfterTheRemotesTheContextHad)
 	fputs(text, f);
 	fclose(f);
 	ASSERT_EQ(elk_load_config(gw.ctx, path), ELK_OK);
+	/* The config has no (endpoint ...): the C-API endpoint below needs the device bound to it. */
+	ASSERT_EQ(elk_device_add_endpoint(elk_device_at(gw.ctx, 0), "ep"), ELK_OK);
 	{
 		elk_endpoint_options_t so = elk_endpoint_options_defaults();
 
 		gw.port = ts_free_port();
+		so.id   = "ep";
 		so.port = gw.port;
 		elk_endpoint_create(gw.ctx, &so, &gw.endpoint);
 	}
@@ -781,8 +794,8 @@ TEST(RemoteStateIsOnTheMetricsAndTheControlApi)
 	ASSERT_EQ(plc_start(&plc, true));
 	snprintf(text, sizeof(text),
 		 "(remote \"plc\" (port %u) (timeout-ms 500))\n"
-		 "(endpoint (mode tcp) (port %u) (http (port %u) (control on)))\n"
-		 "(device (unit-id 1) (coil 0 (static #f) (on-write (remote-write \"plc\" (holding 5) 3))))\n",
+		 "(endpoint \"ep\" (mode tcp) (port %u) (http (port %u) (control on)))\n"
+		 "(device \"dev-1\" (unit-id 1) (coil 0 (static #f) (on-write (remote-write \"plc\" (holding 5) 3))))\n",
 		 plc.port, main_port, http_port);
 	DEFER(svc_stop, &primary);
 	ASSERT_EQ(main_start(&primary, text, error, sizeof(error)));

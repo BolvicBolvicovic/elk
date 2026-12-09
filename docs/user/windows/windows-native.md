@@ -61,7 +61,7 @@ unreachable from a vanished client does not disturb it.
 adapter is shown in Device Manager under "Ports (COM & LPT)", next to the adapter's name.
 
 ```scheme
-(endpoint
+(endpoint "rtu-device"
   (mode rtu-device)
   (path "COM3")
   (baud 19200)

@@ -61,7 +61,7 @@ struct config_t
 	struct config_endpoint_t
 	{
 		u32		line;			/**< line of the (endpoint ...) form, 0 if unknown */
-		char		id[ENDPOINT_ID_MAX];	/**< (id "NAME"); "" = unnamed (only with a single endpoint) */
+		char		id[ENDPOINT_ID_MAX];	/**< the id string right after (endpoint; lowercase letters, digits and '-' */
 		elk_mode_t	mode;
 		char		address[ENDPOINT_BIND_MAX];
 		char		path[ENDPOINT_PATH_MAX];

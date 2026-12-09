@@ -45,7 +45,7 @@ connection, for example a gateway in front of several devices.
 ```scheme
 (remote "plc" (port 4242))
 
-(device (unit-id 1)
+(device "device-1" (unit-id 1)
   (coil 0 (static #f)
     (on-write (remote-write "plc" (coil 5) self)))             ; forward the coil
   (holding 0 (static 0)

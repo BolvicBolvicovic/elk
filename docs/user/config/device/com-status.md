@@ -23,7 +23,7 @@ Sets the status field returned by Get Com Event Counter (0x0B) and Get Com Event
 ## Examples
 
 ```scheme
-(device (unit-id 1) (com-status 65535) (holding 0 (static 1)))
+(device "device-1" (unit-id 1) (com-status 65535) (holding 0 (static 1)))
 ```
 
 ## See also

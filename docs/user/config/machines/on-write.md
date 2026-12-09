@@ -36,7 +36,7 @@ tick time and `(elapsed-ms)` is measured from the machine's last tick or state c
 ## Examples
 
 ```scheme
-(device (unit-id 1)
+(device "device-1" (unit-id 1)
   (holding 0 (static 0))     ; command register, written by the client
   (coil 0)
   (machine m

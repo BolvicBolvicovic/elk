@@ -143,6 +143,8 @@ rs485_server_attempt(elk_mode_t mode, const char* path, elk_rs485_t rs485, elk_r
 	ASSERT_EQ(elk_create(&ctx), ELK_OK);
 	DEFER(ts_defer_destroy, &ctx);
 	ASSERT_EQ(elk_add_device(ctx, 1, "d", &dev), ELK_OK);
+	ASSERT_EQ(elk_device_add_endpoint(dev, "ep"), ELK_OK);
+	o.id    = "ep";
 	o.mode  = mode;
 	o.path  = path;
 	o.baud  = 19200;
@@ -182,6 +184,8 @@ TEST(ApiRs485ServerCheckRejectsNonDeviceModes)
 	ASSERT_EQ(elk_create(&ctx), ELK_OK);
 	DEFER(ts_defer_destroy, &ctx);
 	ASSERT_EQ(elk_add_device(ctx, 1, "d", &dev), ELK_OK);
+	ASSERT_EQ(elk_device_add_endpoint(dev, "ep"), ELK_OK);
+	o.id = "ep";
 	o.rs485.mode = ELK_RS485_KERNEL;
 	ASSERT_EQ(elk_endpoint_check(ctx, &o), ELK_ERR_INVALID);	/* tcp */
 	ASSERT_MSG(strstr(elk_last_error(ctx), "rs485") != NULL, "error: %s", elk_last_error(ctx));
@@ -228,6 +232,8 @@ TEST(ApiRs485CallbackNeedsRtsMode)
 	ASSERT_EQ(elk_create(&ctx), ELK_OK);
 	DEFER(ts_defer_destroy, &ctx);
 	ASSERT_EQ(elk_add_device(ctx, 1, "d", &dev), ELK_OK);
+	ASSERT_EQ(elk_device_add_endpoint(dev, "ep"), ELK_OK);
+	o.id = "ep";
 	o.mode = ELK_MODE_RTU_DEVICE;
 	o.path = "/dev/ttyUSB0";
 	o.rs485.set_rts = rts_nop;
@@ -333,6 +339,8 @@ rts_server_exchange(elk_mode_t mode, const u8* request, u32 request_len)
 	DEFER(ts_defer_destroy, &ctx);
 	ASSERT_EQ(elk_add_device(ctx, 1, "d", &dev), ELK_OK);
 	ASSERT_EQ(ts_add_u16_points(dev, ELK_HOLDING, 1, 100));
+	ASSERT_EQ(elk_device_add_endpoint(dev, "ep"), ELK_OK);
+	o.id    = "ep";
 	o.mode  = mode;
 	o.path  = p.name;
 	o.baud  = BUS_BAUD;

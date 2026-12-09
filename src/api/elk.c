@@ -1884,20 +1884,20 @@ validate_options(elk_t* ctx, endpoint_options_t* o, struct strings_t* st, device
 	bool ok = true;
 
 	*count = 0;
+	if (!o->id ||
+	    !o->id[0])
+		return fail(ctx, ELK_ERR_INVALID,
+			    "the endpoint has no id; set options.id (or use (endpoint \"ID\" ...))");
 	for (u32 i = 0; i < ctx->device_count; i++)
 	{
-		if (device_serves(ctx->devices[i], o->id))
+		if (device_bound_to(ctx->devices[i], o->id))
 			devices[(*count)++] = ctx->devices[i];
 	}
 	if (ctx->device_count == 0)
 		return fail(ctx, ELK_ERR_INVALID, "the context has no devices to serve");
-	if (*count == 0 &&
-	    o->id)
-		return fail(ctx, ELK_ERR_INVALID,
-			    "no device is assigned to endpoint '%s'; see elk_device_add_endpoint()", o->id);
 	if (*count == 0)
 		return fail(ctx, ELK_ERR_INVALID,
-			    "every device is assigned to a named endpoint; an endpoint without id serves the devices that list none");
+			    "no device is assigned to endpoint '%s'; see elk_device_add_endpoint()", o->id);
 	for (u32 i = 0; i < *count; i++)
 	{
 		for (u32 j = 0; j < i; j++)
@@ -1909,10 +1909,7 @@ validate_options(elk_t* ctx, endpoint_options_t* o, struct strings_t* st, device
 					    devices[i]->unit_id, devices[j]->name, devices[i]->name);
 		}
 	}
-	if (o->id &&
-	    !o->id[0])
-		return fail(ctx, ELK_ERR_INVALID, "endpoint id must not be empty");
-	for (u32 i = 0; o->id && i < ELK_MAX_ENDPOINTS; i++)
+	for (u32 i = 0; i < ELK_MAX_ENDPOINTS; i++)
 	{
 		if (ctx->endpoints[i] &&
 		    ctx->endpoints[i]->in_use &&

@@ -14,10 +14,9 @@
 ;
 ; Read input 1 alone after 6 h to see that the process is still fine.
 
-(endpoint (mode tcp) (port 1502))
+(endpoint "default-tcp" (mode tcp) (port 1502))
 
-(device
-  (name "Aging pressure transmitter")
+(device "aging-pressure-transmitter"
   (unit-id 1)
 
   (input 0 (type u16)

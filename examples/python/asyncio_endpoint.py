@@ -26,10 +26,11 @@ async def main() -> int:
         dev = ctx.add_device(1, "async-station")
         dev.add_point("holding", 0, "u16", 100)
         dev.add_point("holding", 1, "u16", 0)
+        dev.add_endpoint("ep")
         reads = []
         dev.set_access_hook(lambda access: reads.append(access.address))   # runs on the loop's thread
 
-        endpoint = ctx.serve(port=0)
+        endpoint = ctx.serve(port=0, id="ep")
         port = endpoint.port
         async with endpoint.running():
             async def ticker():
@@ -47,9 +48,11 @@ async def main() -> int:
                     check("undefined address", exc.code, 2)
         check("hook saw the write and the read", reads, [1, 0])
 
-        # Two endpoints of one context, driven by one coroutine.
-        tcp = ctx.serve(port=0).port
-        udp = ctx.serve(mode="udp", port=0).port
+        # Two endpoints of one context, driven by one coroutine; the device lists both ids.
+        dev.add_endpoint("tcp")
+        dev.add_endpoint("udp")
+        tcp = ctx.serve(port=0, id="tcp").port
+        udp = ctx.serve(mode="udp", port=0, id="udp").port
         task = asyncio.create_task(ctx.serve_all())
         async with elk.AsyncClient(port=tcp) as a, elk.AsyncClient(mode="udp", port=udp) as b:
             check("tcp and udp", await asyncio.gather(a.read_holding_registers(1, 1),

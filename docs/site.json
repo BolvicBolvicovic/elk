@@ -307,7 +307,6 @@
               "title": "Transport",
               "entries": [
                 "docs/user/config/endpoint/endpoint.md",
-                "docs/user/config/endpoint/id.md",
                 "docs/user/config/endpoint/mode.md",
                 "docs/user/config/endpoint/path.md",
                 "docs/user/config/endpoint/framing.md"
@@ -382,7 +381,6 @@
                 "docs/user/config/device/any-unit.md",
                 "docs/user/config/device/endpoints.md",
                 "docs/user/config/device/gateway.md",
-                "docs/user/config/device/name.md",
                 "docs/user/config/device/note.md"
               ]
             },

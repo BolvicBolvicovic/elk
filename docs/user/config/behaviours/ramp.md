@@ -48,7 +48,7 @@ not available for coils and discrete inputs.
 ## Examples
 
 ```scheme
-(device (unit-id 1)
+(device "device-1" (unit-id 1)
   (input 0 (type s16)
     (ramp (from 180) (to 240) (step 2) (every-ms 3000) (mode bounce))))
 ```

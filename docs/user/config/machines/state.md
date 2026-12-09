@@ -34,7 +34,7 @@ See [transition](transition.md) for how catching up through several due transiti
 ## Examples
 
 ```scheme
-(device (unit-id 1)
+(device "device-1" (unit-id 1)
   (coil 0)
   (machine m
     (initial a)

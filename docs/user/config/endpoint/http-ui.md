@@ -36,8 +36,8 @@ The command-line option `--web` (`-w`) has the same effect without editing the c
 ## Examples
 
 ```scheme
-(endpoint (mode tcp) (port 1502) (http (port 9102) (ui on)))
-(device (unit-id 1) (holding 0 (static 1)))
+(endpoint "tcp" (mode tcp) (port 1502) (http (port 9102) (ui on)))
+(device "device-1" (unit-id 1) (holding 0 (static 1)))
 ```
 
 ## See also

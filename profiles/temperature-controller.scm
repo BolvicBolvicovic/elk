@@ -13,10 +13,9 @@
 ;   discrete 0  high-temperature alarm
 ;   discrete 1  sensor-fault alarm
 
-(endpoint (mode tcp) (port 1502))
+(endpoint "default-tcp" (mode tcp) (port 1502))
 
-(device
-  (name "Temperature controller")
+(device "temperature-controller"
   (unit-id 1)
 
   (input 0 (type s16) (ramp (from 180) (to 240) (step 2) (every-ms 3000) (mode bounce)))

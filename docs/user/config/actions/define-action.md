@@ -5,7 +5,7 @@ Defines a named point action once, to be used by many points.
 ## Syntax
 
 ```scheme
-(define-action NAME
+(define-action "NAME"
   (param NAME LITERAL) ...      ; zero or more, first
   (var NAME LITERAL) ...        ; zero or more, after the params
   STATEMENT ...)                ; one or more
@@ -21,9 +21,11 @@ none
 
 ## Behaviour
 
-`NAME` follows the machine naming rules (lowercase letters, digits and `-`, starting with a letter, at
-most 63 characters), must be unique in the file and must not be a statement or expression keyword,
-`var`, `param` or `self`. A file holds at most 64 definitions, shared by all its devices.
+The name is a quoted string right after `define-action` and follows the machine naming rules (lowercase
+letters, digits and `-`, starting with a letter, at most 63 characters); it must be unique in the file
+and must not be a statement or expression keyword, `var`, `param` or `self`. References to the action
+stay bare symbols: a point writes `(on-read (rolling-counter))` without quotes. A file holds at most
+64 definitions, shared by all its devices.
 
 Items come in the order params, vars, statements. `(var NAME LITERAL)` is as in a
 [machine](../machines/var.md); the params and vars together are limited to 16. The statements are the
@@ -38,6 +40,7 @@ the current params.
 
 ## Errors
 
+- `expected (define-action "NAME" ITEM ... STATEMENT ...)`: the name is a quoted string right after `define-action`.
 - `define-action: bad action name 'NAME' (lowercase letters, digits and -, not a statement, expression, var, param or self)`: choose another name.
 - `define-action 'NAME' is defined more than once`: names are unique.
 - `too many define-action forms (max 64)`: reuse a definition or write the body inline.
@@ -49,14 +52,14 @@ the current params.
 ## Examples
 
 ```scheme
-(define-action rolling-counter
+(define-action "rolling-counter"
   (param step 1)
   (param limit 65535)
   (var seen 0)
   (set! seen (+ seen 1))
   (set! self (if (>= (+ self step) limit) 0 (+ self step))))
 
-(device (unit-id 1)
+(device "device-1" (unit-id 1)
   (holding 0 (static 0) (on-read (rolling-counter (step 5) (limit 100))))
   (holding 1 (static 0) (on-read (rolling-counter))))
 ```

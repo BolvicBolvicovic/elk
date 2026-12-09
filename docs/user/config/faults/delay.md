@@ -30,7 +30,7 @@ other clients are served while a response waits. In every UDP mode, a delayed re
 ## Examples
 
 ```scheme
-(device (unit-id 1) (holding 0 (static 1))
+(device "device-1" (unit-id 1) (holding 0 (static 1))
   (fault (kind delay) (delay-ms 1500) (percent 30)))   ; 3 in 10 answers arrive 1.5 s late
 ```
 

@@ -74,7 +74,7 @@ after a failure. On the native Windows build a serial line's path is a COM port 
 
 (remote "drive" (mode rtu-device) (path "/dev/ttyUSB0") (baud 19200) (parity even) (unit-id 7))
 
-(device (unit-id 1)
+(device "device-1" (unit-id 1)
   (holding 0 (static 0)
     (on-write (remote-write "plc" (holding 0) self))))
 ```

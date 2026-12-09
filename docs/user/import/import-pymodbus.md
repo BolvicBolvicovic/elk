@@ -54,7 +54,7 @@ a stub:
 
 ```scheme
 ; TODO: port the pymodbus action "valve_cycle" (Python) to statements
-(define-action valve-cycle
+(define-action "valve-cycle"
   (param period 30)
   (set! self self))
 ```

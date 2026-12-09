@@ -5,10 +5,10 @@ An optional HTTP endpoint answers health and readiness probes and serves Prometh
 Add `(http ...)` to the `(endpoint ...)` section, in any mode:
 
 ```scheme
-(endpoint (mode tcp) (port 1502)
+(endpoint "tcp" (mode tcp) (port 1502)
   (http (port 9102) (address "127.0.0.1")))
 
-(device (name "Meter") (unit-id 1) (holding 0 (static 42)))
+(device "meter" (unit-id 1) (holding 0 (static 42)))
 ```
 
 `port` defaults to 9102 and `address` to `"127.0.0.1"`; use `"0.0.0.0"` (or `"::"`) to reach it from

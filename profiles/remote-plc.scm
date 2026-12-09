@@ -17,12 +17,13 @@
   (timeout-ms 500)
   (retries 1))
 
-(endpoint
+(endpoint "default-tcp"
   (mode tcp)
   (port 1502))
 
 (device
-  (name "plc-front")
+  "plc-front"
+  
   (unit-id 1)
 
   (coil 0 (static #f)

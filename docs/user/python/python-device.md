@@ -178,7 +178,7 @@ asks for a free one) and `ROOT` the repository root, so the second call loads th
 [`flow-meter` profile](https://github.com/BolvicBolvicovic/elk/blob/main/profiles/flow-meter.scm):
 
 ```python
-with elk.serve(config_text='(device (unit-id 1) (holding 0 (static 7)))', port=0) as srv:
+with elk.serve(config_text='(device "device-1" (unit-id 1) (holding 0 (static 7)))', port=0) as srv:
     with Client(srv.port) as plc:
         print("config_text:", plc.holding(0))
 

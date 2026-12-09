@@ -93,7 +93,7 @@ holding 0, unless coil 0 is on; the fault turns coil 0 on for two of every three
 those reads return the value holding 1 had before.
 
 ```scheme
-(device (unit-id 1)
+(device "device-1" (unit-id 1)
   (holding 0 (static 100))
   (coil 0 (static #f))
   (holding 1 (static 100)
@@ -108,7 +108,7 @@ those reads return the value holding 1 had before.
 A glitch on a register that returns to normal when the fault does not fire, on every tenth read:
 
 ```scheme
-(device (unit-id 1)
+(device "device-1" (unit-id 1)
   (holding 0 (static 100))
   (fault (kind custom) (name "glitch")
     (function-codes 3) (address 0 0)

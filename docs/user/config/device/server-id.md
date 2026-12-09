@@ -23,7 +23,7 @@ Sets the Server ID byte returned by Report Server ID (0x11).
 ## Examples
 
 ```scheme
-(device (unit-id 1) (server-id 42) (run-indicator 255) (holding 0 (static 1)))
+(device "device-1" (unit-id 1) (server-id 42) (run-indicator 255) (holding 0 (static 1)))
 ```
 
 ## See also

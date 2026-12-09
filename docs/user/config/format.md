@@ -9,7 +9,10 @@ from a register map you already have (CSV or pymodbus), see [importing a registe
 The syntax is inspired by Scheme, but a config file is plain data: settings, not a program. These
 rules cover all of it:
 
-- Everything is in parentheses: `(name value)`. Every `(` needs a matching `)`.
+- Every entity that has a name carries it as a lowercase, dash-separated string right after its
+  keyword: `(device "boiler" ...)`, `(endpoint "tcp" ...)`. The name is made of lowercase letters,
+  digits and `-`.
+- Everything else is in parentheses: `(keyword value)`. Every `(` needs a matching `)`.
 - `;` starts a comment that runs to the end of the line.
 - Text is in double quotes: `"Power meter"`.
 - Numbers are written normally: `42`, `-5`, `0.5`, `230.4`.
@@ -27,11 +30,11 @@ produce an error message.
 ## Overall shape
 
 ```scheme
-(endpoint ...)    ; optional; several, each with (id "NAME"), run together
+(endpoint "NAME" ...)  ; optional; several run together, each with its name
 (remote ...)    ; optional; PLCs elk is the master of, up to 8
 
-(device ...)    ; one or more
-(device ...)
+(device "NAME" ...)    ; one or more
+(device "NAME" ...)
 ```
 
 Anything else at the top level is rejected with `unknown top-level form`: only `(endpoint ...)`, `(remote ...)`,
@@ -66,10 +69,9 @@ means one of the two, square brackets mean optional and `...` means more of the 
 
 ```scheme
 ; boiler.scm
-(endpoint (mode tcp) (port 1502) (seed 1))
+(endpoint "tcp" (mode tcp) (port 1502) (seed 1))
 
-(device
-  (name "Boiler controller")
+(device "boiler-controller"
   (unit-id 3)
   (note "Temperatures in 0.1 degrees C")
 

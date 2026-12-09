@@ -49,13 +49,13 @@ logged once per instance and failure kind with the device unit and the point.
 ## Examples
 
 ```scheme
-(define-action counter
+(define-action "counter"
   (param step 1)
   (var n 0)
   (set! n (+ n step))
   (set! self n))
 
-(device (unit-id 1)
+(device "device-1" (unit-id 1)
   (holding 0 (static 0) (on-read (counter (step 5))))
   (holding 1 (static 0) (on-read (set! self (* 2 (holding 0))))))
 ```

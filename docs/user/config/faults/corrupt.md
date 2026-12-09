@@ -45,7 +45,7 @@ entered.
 ## Examples
 
 ```scheme
-(device (unit-id 1) (holding 0 (static 1))
+(device "device-1" (unit-id 1) (holding 0 (static 1))
   (fault (kind corrupt) (mode register) (percent 50)))   ; half of the register reads carry a wrong value
 ```
 

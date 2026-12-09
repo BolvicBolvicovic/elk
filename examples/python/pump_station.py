@@ -236,7 +236,8 @@ def running_station():
         dev.set_written_hook(policy.written)
         add_status_block(dev, process, policy)
         dev.set_value("input", INFLOW, 40.0)        # no ramp: the same level curve on every run
-        options = elk.EndpointOptions(port=0, http_address="127.0.0.1",
+        dev.add_endpoint("ep")
+        options = elk.EndpointOptions(port=0, id="ep", http_address="127.0.0.1",
                                        http_port=0, http_control=True)
         with ctx.serve(options).start() as endpoint:
             options.port, options.http_port = endpoint.port, endpoint.http_port
@@ -279,7 +280,9 @@ def main():
 
     # Step 1, from a config file: when a device does not need code, describe it as a config.
     heading("1b. The device from a config file")
-    with elk.serve(config_text='(device (unit-id 1) (holding 0 (static 7)))', port=0) as srv:
+    # A config needs an (endpoint ...) form to serve anything: this one names its endpoint "ep".
+    with elk.serve(config_text='(endpoint "ep" (port 15020)) (device "quick" (unit-id 1) (holding 0 (static 7)))',
+                   port=0) as srv:
         with Client(srv.port) as plc:
             print("config_text:", plc.holding(0))
             check("an inline config serves its value", plc.holding(0) == [7])
@@ -296,7 +299,8 @@ def main():
     dev.set_access_hook(policy)
     dev.set_written_hook(policy.written)
     add_status_block(dev, process, policy)
-    options = elk.EndpointOptions(port=0, http_address="127.0.0.1", http_port=0, http_control=True)
+    dev.add_endpoint("ep")
+    options = elk.EndpointOptions(port=0, id="ep", http_address="127.0.0.1", http_port=0, http_control=True)
     ctx.check_endpoint(options)
     endpoint = ctx.serve(options).start()
     options.port, options.http_port = endpoint.port, endpoint.http_port
@@ -327,7 +331,7 @@ def main():
             print(f"the profile asks for {wanted.mode.name.lower()} on port {wanted.port}")
             for mode in ("tcp", "udp", "rtu-tcp", "ascii-tcp"):
                 ctx2.check_endpoint(wanted, mode=mode, port=0)
-            rtu = elk.EndpointOptions(mode="rtu-tcp", port=0)
+            rtu = elk.EndpointOptions(mode="rtu-tcp", port=0, id=wanted.id)
             with ctx2.serve(rtu).start() as rtu_endpoint:
                 rtu.port = rtu_endpoint.port
                 alive = elk.probe(rtu, 1, 1000)

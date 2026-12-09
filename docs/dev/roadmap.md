@@ -21,10 +21,6 @@ outstanding work is listed here. When an item is done, document it there and rem
 Ideas from [profiles/test.scm](https://github.com/BolvicBolvicovic/elk/blob/main/profiles/test.scm),
 applied across config, C and Python so every surface says the same thing:
 
-- One way to name things: a lowercase, dash-separated string written directly after the entity
-  keyword (`(device "test-device" ...)`, `(endpoint "default-tcp" ...)`), instead of a
-  `(name ...)` key. Naming is not optional: a user function code, an action or a device always
-  carries a name, because a named object is maintainable.
 - The same concept keeps the same name on every surface: the config's `on-read`/`on-write` are
   also the C callback and Python argument names. Strings name things; action parameters stay
   plain symbols (`(param step 1)`).

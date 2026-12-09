@@ -40,7 +40,7 @@ integer types round to the nearest and clamp to their range.
 ## Examples
 
 ```scheme
-(device (unit-id 1)
+(device "device-1" (unit-id 1)
   (input 2 (type s16)
     (sine (offset 200) (amplitude 30) (period-ms 600000))
     (noise (amplitude 2) (every-ms 500) (distribution gaussian))))

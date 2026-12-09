@@ -68,7 +68,7 @@ point's configured type.
 ## Examples
 
 ```scheme
-(device (unit-id 1)
+(device "device-1" (unit-id 1)
   (holding 0 (static 1200))
   (input 0)
   (machine m
@@ -80,7 +80,7 @@ point's configured type.
 ```
 
 ```scheme
-(device (unit-id 1)
+(device "device-1" (unit-id 1)
   (holding 0 (static 0))
   (coil 0)
   (input 0)

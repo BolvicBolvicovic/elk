@@ -27,7 +27,7 @@ matching types. At most 128 statements per machine, nested ones included.
 ## Examples
 
 ```scheme
-(device (unit-id 1)
+(device "device-1" (unit-id 1)
   (coil 0)
   (holding 0 (static 0))
   (machine m

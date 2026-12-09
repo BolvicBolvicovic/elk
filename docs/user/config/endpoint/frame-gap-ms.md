@@ -26,8 +26,8 @@ is unknown, RTU falls back to 20 ms.
 ## Examples
 
 ```scheme
-(endpoint (mode rtu-pty) (frame-gap-ms 20))
-(device (unit-id 1) (holding 0 (static 1)))
+(endpoint "rtu-pty" (mode rtu-pty) (frame-gap-ms 20))
+(device "device-1" (unit-id 1) (holding 0 (static 1)))
 ```
 
 ## See also

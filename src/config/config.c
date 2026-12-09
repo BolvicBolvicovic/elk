@@ -214,8 +214,8 @@ static bool
 parse_endpoint(form_ctx_t* ctx, s7_pointer form, config_endpoint_t* ep)
 {
 	FORM_SCOPE(ctx, form);
-	static const char* const keys[] = { "id", "mode", "path", "port", "address", "seed", "idle-timeout-ms", "frame-gap-ms", "baud", "strict-t15", "char-timing", "broadcast-execute", "data-bits", "parity", "stop-bits", "rs485", "rts-active", "rts-delay-before-us", "rts-delay-after-us", "tls", "http", "fault", "show-registers" };
-	s7_pointer	options           = s7_cdr(form);
+	static const char* const keys[] = { "mode", "path", "port", "address", "seed", "idle-timeout-ms", "frame-gap-ms", "baud", "strict-t15", "char-timing", "broadcast-execute", "data-bits", "parity", "stop-bits", "rs485", "rts-active", "rts-delay-before-us", "rts-delay-after-us", "tls", "http", "fault", "show-registers" };
+	s7_pointer	options           = s7_cddr(form);
 	s64		port              = ep->port;
 	s64		seed              = ep->seed;
 	s64		idle              = ep->idle_timeout_ms;
@@ -238,6 +238,15 @@ parse_endpoint(form_ctx_t* ctx, s7_pointer form, config_endpoint_t* ep)
 #endif
 	bool		port_given        = false;
 
+	if (s7_list_length(ctx->sc, form) < 2 || !s7_is_string(s7_cadr(form)))
+		return form_fail(ctx, "%s: expected (endpoint \"ID\" ...) with the endpoint id in double quotes",
+				 form_text(ctx, form));
+	id = s7_string(s7_cadr(form));
+	if (!form_name_ok(id) || strlen(id) >= ENDPOINT_ID_MAX)
+		return form_fail(ctx, "%s: the endpoint id '%s' must be 1 to %d lowercase letters, digits or '-'",
+				 form_text(ctx, form), id, ENDPOINT_ID_MAX - 1);
+	strcpy(ep->id, id);
+
 	if (!form_check_keys_repeat(ctx, options, keys, ARRAY_COUNT(keys), "endpoint", "fault"))
 		return false;
 
@@ -245,17 +254,6 @@ parse_endpoint(form_ctx_t* ctx, s7_pointer form, config_endpoint_t* ep)
 	if (!form_is_absent(ctx, form_find(ctx, options, "tls")))
 		return form_fail(ctx, "tls: built without TLS support");
 #endif
-
-	if (!form_opt_string(ctx, options, "id", &id))
-		return false;
-	if (id &&
-	    (!id[0] ||
-	     strlen(id) >= ENDPOINT_ID_MAX ||
-	     strspn(id, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-_") != strlen(id)))
-		return form_fail(ctx, "endpoint: id '%s' must be 1 to %d letters, digits, '.', '-' or '_'", id,
-				 ENDPOINT_ID_MAX - 1);
-	if (id)
-		strcpy(ep->id, id);
 
 	if (!form_opt_mode(ctx, options, "mode", MODE_CONFIG, &mode))
 		return false;
@@ -277,7 +275,6 @@ parse_endpoint(form_ctx_t* ctx, s7_pointer form, config_endpoint_t* ep)
 		bool supported = false;
 
 		if (strcmp(keys[i], "path") == 0 ||
-		    strcmp(keys[i], "id") == 0 ||
 		    strcmp(keys[i], "http") == 0 ||
 		    strcmp(keys[i], "fault") == 0 ||
 		    form_is_absent(ctx, form_find(ctx, options, keys[i])))
@@ -444,7 +441,7 @@ check_device_endpoints(form_ctx_t* ctx, const config_t* config)
 				found = strcmp(config->endpoints[s].id, dev->endpoints[k]) == 0;
 			if (!found)
 				return form_fail_line(ctx, (s32)config->device_lines[i],
-						 "device '%s': (endpoints ...) names '%s', but no (endpoint (id \"%s\")) exists",
+						 "device '%s': (endpoints ...) names '%s', but no (endpoint \"%s\") exists",
 						 dev->name, dev->endpoints[k], dev->endpoints[k]);
 		}
 	}
@@ -459,7 +456,7 @@ endpoint_devices(const config_t* config, u32 s, const device_t** out)
 
 	for (u32 i = 0; i < config->device_count; i++)
 	{
-		if (device_serves(config->devices[i], config->endpoints[s].id[0] ? config->endpoints[s].id : NULL))
+		if (device_bound_to(config->devices[i], config->endpoints[s].id))
 			out[n++] = config->devices[i];
 	}
 	return n;
@@ -687,19 +684,10 @@ parse_forms(form_ctx_t* ctx, s7_pointer forms, arena_t* arena, config_t* config)
 	}
 	ctx->at = NULL;		/* what follows checks the whole file, not one form */
 
-	if (config->endpoint_count == 0)
-	{
-		config_endpoint_defaults(&config->endpoints[0]);
-		config->endpoint_count = 1;
-	}
 	if (config->endpoint_count > 1)
 	{
 		for (u32 i = 0; i < config->endpoint_count; i++)
 		{
-			if (!config->endpoints[i].id[0])
-				return form_fail_line(ctx, (s32)config->endpoints[i].line,
-						 "endpoint %u has no (id \"NAME\"); every endpoint needs one when the file has several",
-						 i + 1);
 			for (u32 j = 0; j < i; j++)
 			{
 				if (strcmp(config->endpoints[i].id, config->endpoints[j].id) == 0)
@@ -736,7 +724,7 @@ parse_forms(form_ctx_t* ctx, s7_pointer forms, arena_t* arena, config_t* config)
 
 		for (u32 s = 0; s < config->endpoint_count; s++)
 		{
-			if (!device_serves(dev, config->endpoints[s].id[0] ? config->endpoints[s].id : NULL))
+			if (!device_bound_to(dev, config->endpoints[s].id))
 				continue;
 			seed = config->endpoints[s].seed;
 			break;

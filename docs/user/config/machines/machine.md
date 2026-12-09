@@ -71,7 +71,7 @@ machine has at most one state register.
 ## Examples
 
 ```scheme
-(device
+(device "device-1"
   (unit-id 1)
   (coil     0)
   (coil     1)

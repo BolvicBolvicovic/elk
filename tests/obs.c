@@ -1222,6 +1222,7 @@ wire_setup(elk_t** ctx)
 	ASSERT_EQ(elk_create(ctx), ELK_OK);
 	ASSERT_EQ(elk_add_device(*ctx, 3, "wire", &dev), ELK_OK);
 	ASSERT_EQ(elk_device_add_point(dev, &p), ELK_OK);
+	ASSERT_EQ(elk_device_add_endpoint(dev, "ep"), ELK_OK);
 }
 
 TEST(ObsCountsFramesAndBytesOnTcp)
@@ -1236,6 +1237,7 @@ TEST(ObsCountsFramesAndBytesOnTcp)
 
 	DEFER(ts_defer_destroy, &ctx);
 	wire_setup(&ctx);
+	o.id = "ep";
 	o.port = ts_free_port();
 	ASSERT_EQ(elk_endpoint_create(ctx, &o, &endpoint), ELK_OK);
 	DEFER(ts_defer_endpoint_close, &endpoint);
@@ -1267,6 +1269,7 @@ TEST(ObsCountsFramesAndBytesOnUdp)
 
 	DEFER(ts_defer_destroy, &ctx);
 	wire_setup(&ctx);
+	o.id = "ep";
 	o.mode = ELK_MODE_UDP;
 	o.port = ts_free_port();
 	ASSERT_EQ(elk_endpoint_create(ctx, &o, &endpoint), ELK_OK);
@@ -1303,6 +1306,7 @@ TEST(ObsCountsFramesAndBytesOnTheSerialLine)
 	ASSERT_EQ(socketpair(AF_UNIX, SOCK_STREAM, 0, pair), 0);
 	DEFER(ts_defer_close_fd, &pair[0]);
 	DEFER(ts_defer_close_fd, &pair[1]);
+	o.id = "ep";
 	o.mode         = ELK_MODE_RTU_FD;
 	o.fd           = pair[1];
 	o.frame_gap_ms = 2;
@@ -1339,6 +1343,7 @@ TEST(ObsDoesNotCountSentFramesTheHookDrops)
 
 	DEFER(ts_defer_destroy, &ctx);
 	wire_setup(&ctx);
+	o.id = "ep";
 	o.port = ts_free_port();
 	ASSERT_EQ(elk_endpoint_create(ctx, &o, &endpoint), ELK_OK);
 	DEFER(ts_defer_endpoint_close, &endpoint);

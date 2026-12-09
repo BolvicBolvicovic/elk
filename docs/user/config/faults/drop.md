@@ -26,7 +26,7 @@ plain `drop` only suppresses the response and leaves the connection open; see
 ## Examples
 
 ```scheme
-(device (unit-id 1) (holding 0 (static 1))
+(device "device-1" (unit-id 1) (holding 0 (static 1))
   (fault (kind drop) (percent 20)))   ; 1 in 5 answers never arrives
 ```
 

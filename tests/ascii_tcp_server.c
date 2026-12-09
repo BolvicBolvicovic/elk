@@ -70,7 +70,7 @@ TEST(AsciiTcpWaitsForLfAfterTrailingCr)
 	u32 len, pdu_len = 0;
 	int fd;
 
-	server_start("", "(device (unit-id 1) (holding 0 (static 4660)))");
+	server_start("", "(device \"dev-1\" (unit-id 1) (holding 0 (static 4660)))");
 	fd = connect_port(AF_INET, 100, 2000);
 	DEFER(ts_defer_close_fd, &fd);
 	ASSERT(fd >= 0);
@@ -93,8 +93,8 @@ TEST(AsciiTcpBadLrcIsSilentAndCountsForEveryDevice)
 	u32 pdu_len = 0;
 	int fd;
 
-	server_start("", "(device (unit-id 1) (holding 0 (static 1)))\n"
-		     "(device (unit-id 2) (holding 0 (static 2)))");
+	server_start("", "(device \"dev-1\" (unit-id 1) (holding 0 (static 1)))\n"
+		     "(device \"dev-2\" (unit-id 2) (holding 0 (static 2)))");
 	fd = connect_port(AF_INET, 100, 2000);
 	DEFER(ts_defer_close_fd, &fd);
 	ASSERT(fd >= 0);

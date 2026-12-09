@@ -11,7 +11,7 @@ The smallest useful device, unit 1 over TCP: holding 0 is fixed at 42 and holdin
 The same two registers served over Modbus UDP: one MBAP frame per datagram, and the reply goes back to the sender. A small delay fault (10% of answers 50 ms late) shows that faults work on UDP. The transport is one line of the `server` form:
 
 ```scheme
-(endpoint
+(endpoint "udp"
   (mode udp)
   (port 1502))
 ```
@@ -21,7 +21,7 @@ The same two registers served over Modbus UDP: one MBAP frame per datagram, and 
 The same two registers as ASCII frames over UDP: each datagram carries exactly one `:`...CR LF frame, and a malformed datagram (missing CR LF, extra bytes, two frames) gets no reply. It has the same 10% delay fault; `disconnect` is not available because UDP has no connection.
 
 ```scheme
-(endpoint
+(endpoint "ascii-udp"
   (mode ascii-udp)
   (port 1502))
 ```
@@ -31,7 +31,7 @@ The same two registers as ASCII frames over UDP: each datagram carries exactly o
 The same two registers as RTU frames over UDP: one frame (`[addr][PDU][CRC lo hi]`) per datagram, no frame-gap timing, and a bad CRC, an unknown unit or unit 0 get no reply. Same delay fault.
 
 ```scheme
-(endpoint
+(endpoint "rtu-udp"
   (mode rtu-udp)
   (port 1502))
 ```
@@ -161,13 +161,12 @@ See [`count`](../config/points/count.md).
 A temperature sensor that sometimes answers late: about 30% of the answers arrive 1.5 s late, the same ones on every run because of the server seed. Use it to test client timeouts and retries; other clients are not blocked while an answer waits. Input 0 is the temperature in tenths of a degree.
 
 ```scheme
-(endpoint
+(endpoint "tcp"
   (mode tcp)
   (port 1502)
   (seed 7))     ; same seed = same sequence of late answers every run
 
-(device
-  (name "Slow temperature sensor")
+(device "slow-temperature-sensor"
   (unit-id 1)
   (fault (kind delay) (delay-ms 1500) (percent 30))
 
@@ -181,13 +180,12 @@ See [`delay`](../config/faults/delay.md) and [`seed`](../config/endpoint/seed.md
 An energy counter (float32, kWh, counting up) that goes silent: about 20% of the answers never arrive, so the client sees a timeout. Use it to test retry logic and "device offline" handling.
 
 ```scheme
-(endpoint
+(endpoint "tcp"
   (mode tcp)
   (port 1502)
   (seed 11))
 
-(device
-  (name "Unreliable energy meter")
+(device "unreliable-energy-meter"
   (unit-id 1)
   (fault (kind drop) (percent 20))
 
@@ -202,46 +200,41 @@ Two devices behind one port, told apart by the Modbus unit id, like a gateway: u
 
 ## [`multi-endpoint.scm`](https://github.com/BolvicBolvicovic/elk/blob/main/profiles/multi-endpoint.scm)
 
-Several endpoints in one file, running together: Modbus TCP on 1502 (`plant`), RTU-over-TCP on 1503 (`gateway`) and Modbus UDP on 1502 (`legacy`; TCP and UDP use separate port spaces). Unit 1 (a meter whose holding 0 is a setpoint) is served by the first two, so it can be reached over two transports with the same registers; unit 2 (a sensor) only by the UDP one. Servers are named with `(id ...)` and a device lists them with `(endpoints ...)`:
+Several endpoints in one file, running together: Modbus TCP on 1502 (`plant`), RTU-over-TCP on 1503 (`gateway`) and Modbus UDP on 1502 (`legacy`; TCP and UDP use separate port spaces). Unit 1 (a meter whose holding 0 is a setpoint) is served by the first two, so it can be reached over two transports with the same registers; unit 2 (a sensor) only by the UDP one. Each endpoint is named with a string right after `endpoint`, and a device lists them with `(endpoints ...)`:
 
 ```scheme
-(endpoint
-  (id "plant")
+(endpoint "plant"
   (mode tcp)
   (port 1502))
 
-(endpoint
-  (id "gateway")
+(endpoint "gateway"
   (mode rtu-tcp)
   (port 1503))
 
-(endpoint
-  (id "legacy")
+(endpoint "legacy"
   (mode udp)
   (port 1502))
 
-(device
-  (name "Meter")
+(device "meter"
   (unit-id 1)
   (endpoints "plant" "gateway")
   (holding 0 (static 100))
   (input 0 (ramp (from 0) (to 100) (step 5) (every-ms 1000) (mode wrap))))
 
-(device
-  (name "UDP sensor")
+(device "udp-sensor"
   (unit-id 2)
   (endpoints "legacy")
   (input 0 (ramp (from 200) (to 300) (step 10) (every-ms 1000) (mode bounce))))
 ```
 
-See [`id`](../config/endpoint/id.md) and [`endpoints`](../config/device/endpoints.md).
+See [`endpoint`](../config/endpoint/endpoint.md) and [`endpoints`](../config/device/endpoints.md).
 
 ## [`http-endpoint.scm`](https://github.com/BolvicBolvicovic/elk/blob/main/profiles/http-endpoint.scm)
 
 A process rig with the HTTP endpoint on, to try the health checks, metrics, control API and web UI on `127.0.0.1:9102`: a writable setpoint (holding 0), a temperature that lags it with noise (input 0), a bouncing tank-level ramp (input 1) and a 30 second sine wave (input 2). Open the web UI, change the setpoint and plot the inputs. The endpoint is the `(http ...)` block of the server:
 
 ```scheme
-(endpoint
+(endpoint "tcp"
   (mode tcp)
   (port 1502)
   (address "127.0.0.1")
@@ -261,15 +254,13 @@ See [`http`](../config/endpoint/http.md) and [Web UI](../observability/web-ui.md
 A vendor-style device with user-defined function codes: a status word, a serial number, a setpoint and two live inputs, plus function code 0x41 ("Vendor info": a fixed reply, live registers or an echo, depending on the request data) and 0x64 ("Vendor service": an acknowledge, an exception or no response at all). A client needs to send raw PDUs to try them; the comment of the file lists what each request returns.
 
 ```scheme
-  (function-code #x41
-    (name "Vendor info")
+  (function-code #x41 "vendor-info"
     (on "01" (reply "04 56 45 4E 44"))
     (on "02" (registers holding 0 3))
     (on "03" (registers input 0 2))
     (on "04" (echo)))
 
-  (function-code #x64
-    (name "Vendor service")
+  (function-code #x64 "vendor-service"
     (on "00 00" (reply "00 01"))
     (on "00 FF" (exception 4))
     (on "7E" (no-response))))
@@ -282,12 +273,12 @@ See [`function-code`](../config/device/function-code.md) and [user-defined funct
 Point actions: registers that change when a client reads or writes them, unit 1 over TCP. Holding 0 is a read counter that wraps (it counts by 5 and wraps at 100), holding 1 is twice that counter computed on every read, holding 2 is the time since it was last read, and writing 1 to coil 0 resets the counter. A reusable action with parameters, and its use on a point:
 
 ```scheme
-(define-action rolling-counter
+(define-action "rolling-counter"
   (param step 1)
   (param limit 65535)
   (set! self (if (>= (+ self step) limit) 0 (+ self step))))
 
-(device (unit-id 1)
+(device "device-1" (unit-id 1)
   (holding 0 (static 0)
     (on-read (rolling-counter (step 5) (limit 100)))))
 ```
@@ -301,7 +292,7 @@ A slave in front of a real PLC (here at `127.0.0.1:1503`): tests connect to unit
 ```scheme
 (remote "plc" (address "127.0.0.1") (port 1503) (timeout-ms 500) (retries 1))
 
-(device (unit-id 1)
+(device "device-1" (unit-id 1)
   (coil 0 (static #f)
     (on-write (remote-write "plc" (coil 0) self))))
 ```

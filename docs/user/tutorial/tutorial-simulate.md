@@ -29,10 +29,9 @@ and Python programs below build the same device in code and run the same process
 ```scheme
 ; pump-station.scm - the pump station of step 1 with live values and a process behind them.
 
-(endpoint (mode tcp) (port 1502) (seed 7))
+(endpoint "tcp" (mode tcp) (port 1502) (seed 7))
 
-(device
-  (name "Pump station")
+(device "pump-station"
   (unit-id 1)
 
   ; Holding registers, coil and discrete inputs: as in step 1.

@@ -10,11 +10,11 @@
   (timeout-ms 500)
   (retries 1))
 
-(endpoint
+(endpoint "default-tcp"
   (mode tcp)
   (port 1502))
 
 (device
-  (name "plc-gateway")
+  "plc-gateway"
   (unit-id 5)
   (gateway "plc" (unit-id 1)))

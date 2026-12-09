@@ -37,8 +37,11 @@ fx_start(fx_t* fx, elk_mode_t mode)
 	elk_add_device(fx->ctx, 1, "step", &dev);
 	if (!dev)
 		return false;
+	if (elk_device_add_endpoint(dev, "ep") != ELK_OK)
+		return false;
 	if (!ts_add_u16_points(dev, ELK_HOLDING, 4, 100))
 		return false;
+	o.id   = "ep";
 	o.mode = mode;
 	o.port = fx->port;
 	elk_endpoint_create(fx->ctx, &o, &fx->endpoint);

@@ -46,7 +46,7 @@ on a string point. Text read back stops at the first NUL byte; a client may writ
 ## Examples
 
 ```scheme
-(device (unit-id 1)
+(device "device-1" (unit-id 1)
   (input 20 (type string) (length 8) (static "SN-000417"))              ; 16 bytes, NUL padded
   (input 28 (type string) (length 8) (padding space) (static "EM-100")) ; space padded
   (holding 40 (type string) (length 4)))                                ; empty, writable

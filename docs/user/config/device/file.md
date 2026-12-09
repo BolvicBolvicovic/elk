@@ -47,7 +47,7 @@ exception conditions.
 ## Examples
 
 ```scheme
-(device (unit-id 1)
+(device "device-1" (unit-id 1)
   (holding 0)
   (file 1
     (record 0 #x1234 #x5678)   ; file 1, records 0-1

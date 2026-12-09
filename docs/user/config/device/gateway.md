@@ -56,8 +56,8 @@ statement per point is needed.
 
 ```scheme
 (remote "plc" (address "127.0.0.1") (port 1503) (unit-id 1) (timeout-ms 500))
-(endpoint (mode tcp) (port 1502))
-(device (name "front") (unit-id 5) (gateway "plc" (unit-id 1)))
+(endpoint "tcp" (mode tcp) (port 1502))
+(device "front" (unit-id 5) (gateway "plc" (unit-id 1)))
 ```
 
 Clients that talk to unit 5 on port 1502 are served by unit 1 of the PLC on port 1503, for every function code.

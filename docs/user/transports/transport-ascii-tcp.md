@@ -5,7 +5,7 @@ Raw Modbus ASCII frames on a TCP listen socket: `:` + hex + `CR LF`, no MBAP hea
 ## Syntax
 
 ```scheme
-(endpoint (mode ascii-tcp) (port 1502) (address "0.0.0.0") (idle-timeout-ms 5000))
+(endpoint "ascii-tcp" (mode ascii-tcp) (port 1502) (address "0.0.0.0") (idle-timeout-ms 5000))
 ```
 
 ## Default
@@ -42,8 +42,8 @@ Raw Modbus ASCII frames on a TCP listen socket: `:` + hex + `CR LF`, no MBAP hea
 ## Examples
 
 ```scheme
-(endpoint (mode ascii-tcp) (port 1502) (address "0.0.0.0") (idle-timeout-ms 5000))
-(device (name "ASCII over TCP") (unit-id 1) (holding 0 (static 42)))
+(endpoint "ascii-tcp" (mode ascii-tcp) (port 1502) (address "0.0.0.0") (idle-timeout-ms 5000))
+(device "ascii-over-tcp" (unit-id 1) (holding 0 (static 42)))
 ```
 
 ## See also

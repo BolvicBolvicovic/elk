@@ -26,8 +26,8 @@ the seed is 0, and the position of `(endpoint ...)` in the file does not matter.
 ## Examples
 
 ```scheme
-(endpoint (mode tcp) (seed 42))
-(device (unit-id 1) (holding 0 (static 1))
+(endpoint "tcp" (mode tcp) (seed 42))
+(device "device-1" (unit-id 1) (holding 0 (static 1))
   (fault (kind drop) (percent 20)))   ; the same 1 in 5 answers are lost on every run
 ```
 
