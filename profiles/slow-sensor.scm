@@ -5,13 +5,12 @@
 ;
 ; Input register 0: temperature in 0.1 C (drifts between 20.0 and 25.0 C).
 
-(endpoint
+(endpoint "default-tcp"
   (mode tcp)
   (port 1502)
   (seed 7))     ; same seed = same sequence of late answers every run
 
-(device
-  (name "Slow temperature sensor")
+(device "slow-temperature-sensor"
   (unit-id 1)
   (fault (kind delay) (delay-ms 1500) (percent 30))
 

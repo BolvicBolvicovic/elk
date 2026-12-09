@@ -2,7 +2,7 @@
 
 Build elk, start a simulated device, read a register from it and change its config. About five minutes.
 
-You describe a device in a small text file. A config file is a short list of `(name value)` entries,
+You describe a device in a small text file. A config file is a short list of entries, each a keyword with its values in parentheses,
 nested where it helps. The syntax is inspired by Scheme, but it is plain data: there is no code to
 write, only settings to fill in. elk then pretends to be that device on the network or on a serial
 line, and you point your SCADA, PLC, gateway or test script at it.
@@ -54,10 +54,9 @@ per second. Run the command again and the second value changes.
 Create `my-device.scm`:
 
 ```scheme
-(endpoint (mode tcp) (port 1502))
+(endpoint "tcp" (mode tcp) (port 1502))
 
-(device
-  (name "My first device")
+(device "my-first-device"
   (unit-id 1)
   (holding 0 (static 42))                                                      ; never changes
   (holding 1 (ramp (from 0) (to 100) (step 10) (every-ms 1000) (mode wrap)))   ; counts up

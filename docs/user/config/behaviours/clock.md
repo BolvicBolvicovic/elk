@@ -48,7 +48,7 @@ with each other.
 ## Examples
 
 ```scheme
-(device (unit-id 1)
+(device "device-1" (unit-id 1)
   (holding 100 (clock year))
   (holding 101 (clock month))
   (holding 102 (clock day))

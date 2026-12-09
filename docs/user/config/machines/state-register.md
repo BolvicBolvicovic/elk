@@ -33,7 +33,7 @@ before the new state's `on-enter`, and is readable from machine expressions and 
 ## Examples
 
 ```scheme
-(device (unit-id 1)
+(device "device-1" (unit-id 1)
   (input 0 (type u16))
   (machine m
     (initial idle)

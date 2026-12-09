@@ -109,7 +109,7 @@ The same devices can be served over any other transport (Modbus UDP, RTU or ASCI
 or a PTY) by changing only the `mode`; the devices do not change. For example, RTU frames over TCP:
 
 ```scheme
-(endpoint (mode rtu-tcp) (port 1502))
+(endpoint "rtu-tcp" (mode rtu-tcp) (port 1502))
 ```
 
 ```c

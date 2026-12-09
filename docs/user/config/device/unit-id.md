@@ -33,9 +33,9 @@ be used on different ones (see [endpoints](endpoints.md)).
 ## Examples
 
 ```scheme
-(endpoint (mode tcp))
-(device (unit-id 1) (holding 0 (static 1)))
-(device (unit-id 2) (holding 0 (static 2)))
+(endpoint "tcp" (mode tcp))
+(device "device-1" (unit-id 1) (holding 0 (static 1)))
+(device "device-2" (unit-id 2) (holding 0 (static 2)))
 ```
 
 ## See also

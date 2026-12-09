@@ -26,8 +26,8 @@ boundaries do not reflect UART character timing.
 ## Examples
 
 ```scheme
-(endpoint (mode rtu-pty) (baud 9600) (strict-t15 on))
-(device (unit-id 1) (holding 0 (static 1)))
+(endpoint "rtu-pty" (mode rtu-pty) (baud 9600) (strict-t15 on))
+(device "device-1" (unit-id 1) (holding 0 (static 1)))
 ```
 
 ## See also

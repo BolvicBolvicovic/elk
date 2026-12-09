@@ -39,7 +39,7 @@ PLC that is down:
 ```scheme
 (remote "plc" (port 4242))
 
-(device (unit-id 1)
+(device "device-1" (unit-id 1)
   (holding 0 (static 0)
     (on-write (when (remote-ok? "plc")
                 (remote-write "plc" (holding 0) self)))))

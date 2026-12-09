@@ -44,8 +44,8 @@ faults at runtime, and logs a WARN at start; see the [runtime control API](../..
 ## Examples
 
 ```scheme
-(endpoint (mode tcp) (port 1502) (http (port 9102) (address "127.0.0.1")))
-(device (unit-id 1) (holding 0 (static 1)))
+(endpoint "tcp" (mode tcp) (port 1502) (http (port 9102) (address "127.0.0.1")))
+(device "device-1" (unit-id 1) (holding 0 (static 1)))
 ```
 
 ## See also

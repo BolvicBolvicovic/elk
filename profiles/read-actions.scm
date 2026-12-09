@@ -2,19 +2,20 @@
 ; A request counter that wraps, a value derived from another point on every read, and a
 ; coil a client writes to reset the counter.
 ; Try: mbpoll -a 1 -t 4 -r 1 -c 3 -p 1502 127.0.0.1   (the first register counts reads)
-(endpoint
+(endpoint "default-tcp"
   (mode tcp)
   (port 1502))
 
 ; A reusable action. Params are read-only and can be overridden per use. The count lives in
 ; the point itself, so a write to the point (or the reset coil below) restarts it.
-(define-action rolling-counter
+(define-action "rolling-counter"
   (param step 1)
   (param limit 65535)
   (set! self (if (>= (+ self step) limit) 0 (+ self step))))
 
 (device
-  (name "read-actions")
+  "read-actions"
+  
   (unit-id 1)
 
   ; (holding 0) counts by 5 and wraps at 100.

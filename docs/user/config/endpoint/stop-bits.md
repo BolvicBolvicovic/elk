@@ -22,8 +22,8 @@ Sets the number of tty stop bits of a serial line.
 ## Examples
 
 ```scheme
-(endpoint (mode rtu-pty) (parity none) (stop-bits 2))
-(device (unit-id 1) (holding 0 (static 1)))
+(endpoint "rtu-pty" (mode rtu-pty) (parity none) (stop-bits 2))
+(device "device-1" (unit-id 1) (holding 0 (static 1)))
 ```
 
 ## See also

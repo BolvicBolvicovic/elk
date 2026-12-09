@@ -8,19 +8,18 @@
 ;
 ; Warnings:
 ;   pymodbus uint16 at cell 11: increment starts at 50 but minval is 0; the ramp starts at minval
-;   pymodbus uint16 at cell 23: action 'valve_cycle' is a custom Python action; imported as the stub define-action valve-cycle to fill in (every cell using it gets an on-read)
+;   pymodbus uint16 at cell 23: action 'valve_cycle' is a custom Python action; imported as the stub define-action "valve-cycle" to fill in (every cell using it gets an on-read)
 
-(endpoint (mode tcp) (port 5020) (address "127.0.0.1"))
+(endpoint "default-tcp" (mode tcp) (port 5020) (address "127.0.0.1"))
 
 ; TODO: port the pymodbus action "valve_cycle" (Python) to statements
 ; The body only keeps the current value; replace it with the logic of the original.
 ; parameter "label" not imported: not a number or boolean
-(define-action valve-cycle
+(define-action "valve-cycle"
   (param period 30)
   (set! self self))
 
-(device
-  (name "plant")
+(device "plant"
   (unit-id 1)
   (any-unit on)
   (vendor-name "Example Co")

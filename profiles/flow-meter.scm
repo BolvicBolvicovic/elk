@@ -7,10 +7,9 @@
 ;   coil 0      reset totalizer (writable)
 ;   discrete 0  empty-pipe alarm
 
-(endpoint (mode tcp) (port 1502))
+(endpoint "default-tcp" (mode tcp) (port 1502))
 
-(device
-  (name "Flow meter")
+(device "flow-meter"
   (unit-id 1)
 
   (input 0 (type float32) (ramp (from 10) (to 50) (step 0.5) (every-ms 1000) (mode bounce)))

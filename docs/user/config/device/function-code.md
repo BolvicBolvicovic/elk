@@ -5,12 +5,11 @@ Defines how the device answers a function code that elk does not implement, such
 ## Syntax
 
 ```scheme
-(function-code CODE
-  (name "TEXT")                  ; optional, shown by --check
+(function-code CODE "NAME"
   (on "HEX PREFIX" ACTION)       ; repeatable, up to 16 cases
   ...)
 
-(function-code CODE ACTION)      ; a bare ACTION is (on "" ACTION)
+(function-code CODE "NAME" ACTION)  ; a bare ACTION is (on "" ACTION)
 ```
 
 ## Default
@@ -28,7 +27,8 @@ elk does not implement is allowed, because real products use others too.
 
 - `CODE` is 1-127 and must not be a code elk implements (01-08, 0B, 0C, 0F, 10, 11, 14-18 and
   2B). At most 8 codes per device, each defined once.
-- `(name "TEXT")` is up to 63 characters and appears in `--check` and `elk_device_info()`.
+- The name is a string right after the code: lowercase letters, digits and `-`, up to 63 characters.
+  It is required and appears in `--check` and `elk_device_info()`.
 - A request is matched against the cases in the order written. A case matches when the request data
   (the bytes after the function code) starts with its prefix; the first match answers. `""` matches
   every request. The prefix is up to 16 bytes.
@@ -49,7 +49,7 @@ The patterns are the config's way to answer a function code without code; a C or
 ## Errors
 
 - `function code N (0xNN) is implemented by elk and cannot be redefined`: pick a code that is not one of 01-08, 0B, 0C, 0F, 10, 11, 14-18, 2B.
-- `expected (function-code CODE ...) with CODE 1-127`: `CODE` must be a whole number from 1 to 127.
+- `expected (function-code CODE "NAME" ...) with CODE 1-127`: `CODE` must be a whole number from 1 to 127 and the name a string right after it.
 - `needs at least one (on "HEX" ACTION) or ACTION`: a function code needs an action.
 - `function code is already defined on this device`: define each code once per device; put several cases in one `(function-code ...)`.
 - `too many user-defined function codes on one device (max 8)`: remove a code or move it to another device.
@@ -60,15 +60,14 @@ The patterns are the config's way to answer a function code without code; a C or
 ## Examples
 
 ```scheme
-(device
+(device "device-1"
   (unit-id 1)
   (holding 0 (count 2) (static 7))
-  (function-code #x41
-    (name "Vendor info")
+  (function-code #x41 "vendor-info"
     (on "01" (reply "04 56 45 4E 44"))   ; request 41 01 -> 41 04 56 45 4E 44
     (on "02" (registers holding 0 2))    ; request 41 02 -> 41 04 00 07 00 07
     (on "03" (echo)))
-  (function-code #x64
+  (function-code #x64 "fc-64"
     (on "7E" (no-response))
     (exception 4)))                      ; any other request -> exception 04
 ```

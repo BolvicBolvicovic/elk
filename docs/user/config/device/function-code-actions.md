@@ -37,9 +37,9 @@ A [`fail-after-ms`](../behaviours/degradation.md) point inside a `registers` ran
 ## Examples
 
 ```scheme
-(device (unit-id 1)
+(device "device-1" (unit-id 1)
   (holding 0 (count 2) (static 7))
-  (function-code #x41 (registers holding 0 2)))   ; request 41 -> 41 04 00 07 00 07
+  (function-code #x41 "vendor-read" (registers holding 0 2)))   ; request 41 -> 41 04 00 07 00 07
 ```
 
 ## See also

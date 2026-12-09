@@ -27,8 +27,8 @@ is independent of this option, and the timeout still defaults to `0`.
 ## Examples
 
 ```scheme
-(endpoint (mode tcp) (idle-timeout-ms 30000))
-(device (unit-id 1) (holding 0 (static 1)))
+(endpoint "tcp" (mode tcp) (idle-timeout-ms 30000))
+(device "device-1" (unit-id 1) (holding 0 (static 1)))
 ```
 
 ## See also

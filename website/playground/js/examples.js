@@ -94,10 +94,9 @@ export const templates = {
 	scheme: {
 		label: 'Scheme config',
 		name: 'config',
-		source: `(endpoint (id "plc") (mode tcp) (port 1502))
+		source: `(endpoint "plc" (mode tcp) (port 1502))
 
-(device
-  (name "Sensor")
+(device "sensor"
   (unit-id 1)
   (endpoints "plc")
   (holding 0 (static 42) (note "Setpoint"))
@@ -125,11 +124,11 @@ export const examples = [
 		title: 'Pump station',
 		nodes: [{
 			lang: 'scheme', name: 'pump station', source: `; A pump station on Modbus TCP, port 1502. Press Run, then read holding 0-1 with the client.
-(endpoint (mode tcp) (port 1502))
+(endpoint "pump-tcp" (mode tcp) (port 1502))
 
-(device
-  (name "Pump Station #1")
+(device "pump-station-1"
   (unit-id 1)
+  (endpoints "pump-tcp")
   (holding 0 (static 42) (note "Setpoint"))
   (holding 1 (ramp (from 0) (to 100) (step 10) (every-ms 1000) (mode wrap)) (note "Flow"))
   (input 0 (type float32) (sine (offset 50) (amplitude 5) (period-ms 60000)) (note "Pressure"))
@@ -142,13 +141,13 @@ export const examples = [
 		title: 'Two transports',
 		nodes: [{
 			lang: 'scheme', name: 'plant', source: `; One device on TCP 1502, another on UDP 1503.
-(endpoint (id "tcp") (mode tcp) (port 1502))
-(endpoint (id "udp") (mode udp) (port 1503))
+(endpoint "tcp" (mode tcp) (port 1502))
+(endpoint "udp" (mode udp) (port 1503))
 
-(device (name "Tank") (unit-id 1) (endpoints "tcp")
+(device "tank" (unit-id 1) (endpoints "tcp")
   (holding 0 (ramp (from 0) (to 1000) (step 25) (every-ms 500)) (note "Level")))
 
-(device (name "Valve") (unit-id 2) (endpoints "udp")
+(device "valve" (unit-id 2) (endpoints "udp")
   (coil 0 (static 0) (note "Open"))
   (holding 0 (static 30) (note "Position %")))
 `,

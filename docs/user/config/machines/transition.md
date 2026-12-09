@@ -39,7 +39,7 @@ update in `on-exit` using `elapsed-ms` instead.
 ## Examples
 
 ```scheme
-(device (unit-id 1)
+(device "device-1" (unit-id 1)
   (coil 0)
   (machine m
     (initial idle)

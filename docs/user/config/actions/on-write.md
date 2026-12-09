@@ -40,7 +40,7 @@ handlers or hooks of the points it changes.
 ## Examples
 
 ```scheme
-(device (unit-id 1)
+(device "device-1" (unit-id 1)
   (holding 0 (static 5))
   (coil 0 (static #f)
     (on-write (when self

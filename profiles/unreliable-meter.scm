@@ -5,13 +5,12 @@
 ;
 ; Input register 0-1: energy counter (float32, kWh, counts up).
 
-(endpoint
+(endpoint "default-tcp"
   (mode tcp)
   (port 1502)
   (seed 11))
 
-(device
-  (name "Unreliable energy meter")
+(device "unreliable-energy-meter"
   (unit-id 1)
   (fault (kind drop) (percent 20))
 

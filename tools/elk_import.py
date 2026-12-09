@@ -237,7 +237,7 @@ def server_form(mode, port=None, address=None, path=None, baud=None, extra=()):
     if baud is not None:
         parts.append("(baud %d)" % baud)
     parts.extend(extra)
-    return "(endpoint " + " ".join(parts) + ")"
+    return "(endpoint \"default-%s\" " % mode + " ".join(parts) + ")"
 
 
 def render_config(res, rep, tool_line):
@@ -264,15 +264,16 @@ def render_config(res, rep, tool_line):
         for key, why in stub["skipped"]:
             out.append("; parameter %s not imported: %s" % (q(key), why))
         out.extend("; parameter %s is the param %s" % (q(k), n) for k, n in stub["keys"].items() if k != n)
-        out.append("(define-action " + stub["name"])
+        out.append("(define-action \"%s\"" % stub["name"])
         out.extend("  (param %s %s)" % (k, v[1]) for k, v in stub["params"].items())
         out.append("  (set! self self))")
         out.append("")
+    device_names = set()
     for k, dev in enumerate([res] + res.more):
         if k:
             out.append("")
-        out.append("(device")
-        out.append("  (name %s)" % q(dev.name[:63]))
+        out.append("(device \"%s\"" % elk_name(dev.name[:63], device_names))
+        device_names.add(dev.name[:63])
         out.append("  (unit-id %d)" % dev.unit_id)
         for item in dev.device_items:
             out.append("  " + item)
@@ -1142,7 +1143,7 @@ def pm_stub_use(action, params, rep, where):
         elif v != default:
             overrides.append("(%s %s)" % (pname, text))
     if first:
-        rep.warn("%s: action %r is a custom Python action; imported as the stub define-action %s "
+        rep.warn('%s: action %r is a custom Python action; imported as the stub define-action "%s" '
                  "to fill in (every cell using it gets an on-read)" % (where, action, stub["name"]))
     return "(on-read (%s%s))" % (stub["name"], "".join(" " + o for o in overrides))
 

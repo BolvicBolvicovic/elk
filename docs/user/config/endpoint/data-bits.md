@@ -25,8 +25,8 @@ this does not change the framing.
 ## Examples
 
 ```scheme
-(endpoint (mode ascii-pty) (data-bits 7) (parity even) (stop-bits 1))
-(device (unit-id 1) (holding 0 (static 1)))
+(endpoint "ascii-pty" (mode ascii-pty) (data-bits 7) (parity even) (stop-bits 1))
+(device "device-1" (unit-id 1) (holding 0 (static 1)))
 ```
 
 ## See also

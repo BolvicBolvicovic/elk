@@ -34,7 +34,7 @@ Combined with [`byte-order`](byte-order.md) it gives the four layouts real meter
 ## Examples
 
 ```scheme
-(device (unit-id 1)
+(device "device-1" (unit-id 1)
   (input 0 (type u32) (static 65536))                        ; 0001 0000
   (input 2 (type u32) (word-order low-first) (static 65536))) ; 0000 0001
 ```

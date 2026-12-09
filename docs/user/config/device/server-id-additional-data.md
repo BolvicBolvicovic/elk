@@ -23,7 +23,7 @@ An even-length hex string of 0-249 bytes; the empty string is allowed.
 ## Examples
 
 ```scheme
-(device (unit-id 1) (server-id-additional-data "0102AA") (holding 0 (static 1)))
+(device "device-1" (unit-id 1) (server-id-additional-data "0102AA") (holding 0 (static 1)))
 ```
 
 ## See also

@@ -29,8 +29,8 @@ delay is exact microseconds, counted from the moment the last bit has left the U
 ## Examples
 
 ```scheme
-(endpoint (mode rtu-device) (path "/dev/ttyS1") (rs485 kernel) (rts-delay-after-us 2000))
-(device (unit-id 1) (holding 0 (static 1)))
+(endpoint "rtu-device" (mode rtu-device) (path "/dev/ttyS1") (rs485 kernel) (rts-delay-after-us 2000))
+(device "device-1" (unit-id 1) (holding 0 (static 1)))
 ```
 
 ## See also

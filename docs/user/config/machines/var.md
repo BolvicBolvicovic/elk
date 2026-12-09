@@ -25,7 +25,7 @@ Variables are read as plain symbols in [expressions](expressions.md) and assigne
 ## Examples
 
 ```scheme
-(device (unit-id 1)
+(device "device-1" (unit-id 1)
   (machine m
     (initial idle)
     (var speed 0)

@@ -71,8 +71,8 @@ fixture_start(void)
 	if (!g_server.probe_port)
 		return false;
 	n = snprintf(config, sizeof(config),
-		     "(endpoint (mode tcp) (port %u) (address \"127.0.0.1\") (seed 12345))\n"
-		     "(device (unit-id 7)\n"
+		     "(endpoint \"ep\" (mode tcp) (port %u) (address \"127.0.0.1\") (seed 12345))\n"
+		     "(device \"dev-7\" (unit-id 7)\n"
 		     "  (coil 0) (coil 1)\n"
 		     "  (discrete 0) (discrete 1)\n"
 		     "  (input 0)\n"

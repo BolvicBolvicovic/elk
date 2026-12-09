@@ -6,12 +6,11 @@
 ;           The reply comes back as one datagram to the sender's address.
 ; Faults apply as in tcp mode, except disconnect (no connection) and corrupt mode checksum.
 
-(endpoint
+(endpoint "default-udp"
   (mode udp)
   (port 1502))
 
-(device
-  (name "UDP example")
+(device "udp-example"
   (unit-id 1)
 
   (holding 0 (static 42))

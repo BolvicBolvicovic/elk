@@ -26,8 +26,8 @@ Sets the tty parity of a serial line.
 ## Examples
 
 ```scheme
-(endpoint (mode rtu-pty) (parity even) (stop-bits 1))
-(device (unit-id 1) (holding 0 (static 1)))
+(endpoint "rtu-pty" (mode rtu-pty) (parity even) (stop-bits 1))
+(device "device-1" (unit-id 1) (holding 0 (static 1)))
 ```
 
 ## See also

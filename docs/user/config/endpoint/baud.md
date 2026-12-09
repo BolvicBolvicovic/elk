@@ -29,8 +29,8 @@ tty's current rate is used where there is one. See [serial framing](framing.md).
 ## Examples
 
 ```scheme
-(endpoint (mode rtu-pty) (baud 19200))
-(device (unit-id 1) (holding 0 (static 1)))
+(endpoint "rtu-pty" (mode rtu-pty) (baud 19200))
+(device "device-1" (unit-id 1) (holding 0 (static 1)))
 ```
 
 ## See also

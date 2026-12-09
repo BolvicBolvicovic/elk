@@ -68,7 +68,7 @@ point with `(degradation ...)`.
 ## Examples
 
 ```scheme
-(device (unit-id 1)
+(device "device-1" (unit-id 1)
   (input 0 (type u16)
     (sine (offset 500) (amplitude 40) (period-ms 600000))
     (noise (amplitude 1))

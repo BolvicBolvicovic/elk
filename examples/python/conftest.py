@@ -6,7 +6,7 @@ import pytest
 import elk
 
 CONFIG = """
-(device (name "meter") (unit-id 1)
+(device "meter" (unit-id 1)
   (holding 0 (static 42))
   (input 0 (type float32) (static 230.0)))
 """

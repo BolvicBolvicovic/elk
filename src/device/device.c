@@ -36,7 +36,7 @@ device_add_endpoint(device_t* dev, const char* id)
 		return "endpoint id must not be empty";
 	if (strlen(id) >= DEVICE_ENDPOINT_NAME_MAX)
 		return "endpoint id is too long";
-	if (device_serves(dev, id))
+	if (device_bound_to(dev, id))
 		return NULL;
 	if (dev->endpoint_count >= DEVICE_MAX_ENDPOINTS)
 		return "a device can be assigned to at most 8 endpoints";
@@ -45,16 +45,22 @@ device_add_endpoint(device_t* dev, const char* id)
 }
 
 bool
-device_serves(const device_t* dev, const char* id)
+device_bound_to(const device_t* dev, const char* id)
 {
-	if (!id)
-		return dev->endpoint_count == 0;
 	for (u32 i = 0; i < dev->endpoint_count; i++)
 	{
 		if (strcmp(dev->endpoints[i], id) == 0)
 			return true;
 	}
 	return false;
+}
+
+bool
+device_serves(const device_t* dev, const char* id)
+{
+	if (!id)
+		return dev->endpoint_count == 0;
+	return device_bound_to(dev, id);
 }
 
 bool

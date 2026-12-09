@@ -412,12 +412,12 @@ class CsvWarningsAndOptions(ImportCase):
     def test_device_and_server_options(self):
         _, out, _ = self.csv("Address\n0\n", "--unit-id", "7", "--name", "Pump",
                              "--endpoint", "rtu-tcp", "--port", "1503", "--address", "0.0.0.0")
-        self.assertIn('(name "Pump")', out)
+        self.assertIn('(device "pump"', out)
         self.assertIn("(unit-id 7)", out)
-        self.assertIn('(endpoint (mode rtu-tcp) (port 1503) (address "0.0.0.0"))', out)
+        self.assertIn('(endpoint "default-rtu-tcp" (mode rtu-tcp) (port 1503) (address "0.0.0.0"))', out)
         _, out, _ = self.csv("Address\n0\n")
         self.assertNotIn("(endpoint", out)
-        self.assertIn('(name "map")', out)
+        self.assertIn('(device "map"', out)
         code, _, err = self.csv("Address\n0\n", "--endpoint", "rtu-device")
         self.assertEqual(code, 1)
         self.assertIn("--path", err)
@@ -579,14 +579,14 @@ class Pymodbus(ImportCase):
             {"addr": 1, "value": 9, "action": "my_custom", "parameters": {"gain": 2, "on": True, "tag": "x"}},
             {"addr": 2, "value": 4, "action": "my_custom", "parameters": {"gain": 5, "on": True}}]}))
         self.assertIn('; TODO: port the pymodbus action "my_custom" (Python) to statements', out)
-        self.assertIn("(define-action my-custom\n  (param gain 2)\n  (param on #t)\n  (set! self self))", out)
-        self.assertLess(out.index("(define-action"), out.index("(device"))
-        self.assertEqual(out.count("(define-action"), 1)
+        self.assertIn('(define-action "my-custom"\n  (param gain 2)\n  (param on #t)\n  (set! self self))', out)
+        self.assertLess(out.index('(define-action '), out.index('(device '))
+        self.assertEqual(out.count('(define-action '), 1)
         self.assertIn('parameter "tag" not imported', out)
         joined = "\n".join(pts)
         self.assertIn("(holding 1 (access read-only) (static 9) (on-read (my-custom))", joined)
         self.assertIn("(holding 2 (access read-only) (static 4) (on-read (my-custom (gain 5)))", joined)
-        self.assertIn("action 'my_custom' is a custom Python action; imported as the stub define-action my-custom to fill in", err)
+        self.assertIn("action 'my_custom' is a custom Python action; imported as the stub define-action \"my-custom\" to fill in", err)
         self.check_scm("custom.scm", out)
 
     def test_custom_action_on_a_range_is_split_and_on_wide_points(self):
@@ -602,7 +602,7 @@ class Pymodbus(ImportCase):
     def test_custom_action_on_bits(self):
         pts, out, _ = self.body(pm_doc({"bits": [{"addr": 0, "value": 5, "action": "blink"}]}))
         self.assertEqual("\n".join(pts).count("(on-read (blink))"), 32)
-        self.assertEqual(out.count("(define-action blink"), 1)
+        self.assertEqual(out.count('(define-action "blink"'), 1)
         self.check_scm("bits-custom.scm", out)
 
     def test_custom_actions_over_the_device_limit_fail(self):
@@ -614,7 +614,7 @@ class Pymodbus(ImportCase):
         _, out, _ = self.body(pm_doc({"uint16": [
             {"addr": 1, "action": "set!"}, {"addr": 2, "action": "Set_!"},
             {"addr": 3, "action": "1st action"}, {"addr": 4, "action": "x" * 80}]}))
-        names = re.findall(r"\(define-action (\S+)", out)
+        names = re.findall(r'\(define-action "([^"]+)"', out)
         self.assertEqual(len(set(names)), 4, names)
         self.assertIn("set", names)
         self.assertIn("set-2", names)
@@ -661,7 +661,7 @@ class Pymodbus(ImportCase):
         with socket.socket() as s:
             s.bind(("127.0.0.1", 0))
             port = s.getsockname()[1]
-        out += "\n(endpoint (mode tcp) (port %d))\n" % port
+        out += "\n(endpoint \"ep-2\" (mode tcp) (port %d))\n" % port
         proc = subprocess.Popen([elk_bin(), str(self.write("srv.scm", out))],
                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         self.addCleanup(proc.wait)
@@ -728,7 +728,7 @@ class Pymodbus(ImportCase):
         code, out, err = self.pm(doc, "--device", "second")
         self.assertIn("(holding 2 (access read-only) (static 22)", out)
         self.assertNotIn("2 devices", err)
-        self.assertIn('(name "second")', out)
+        self.assertIn('(device "second"', out)
         code, _, err = self.pm(doc, "--device", "nope")
         self.assertEqual(code, 1)
         self.assertIn("have: dev, second", err)
@@ -739,21 +739,21 @@ class Pymodbus(ImportCase):
 
         cases = [
             (dict(comm="tcp", host="0.0.0.0", port=5020, framer="socket"),
-             '(endpoint (mode tcp) (port 5020) (address "0.0.0.0"))'),
+             '(endpoint "default-tcp" (mode tcp) (port 5020) (address "0.0.0.0"))'),
             (dict(comm="tcp", host="127.0.0.1", port=5020, framer="rtu"),
-             '(endpoint (mode rtu-tcp) (port 5020) (address "127.0.0.1"))'),
+             '(endpoint "default-rtu-tcp" (mode rtu-tcp) (port 5020) (address "127.0.0.1"))'),
             (dict(comm="tcp", host="127.0.0.1", port=5020, framer="ascii"),
-             '(endpoint (mode ascii-tcp) (port 5020) (address "127.0.0.1"))'),
+             '(endpoint "default-ascii-tcp" (mode ascii-tcp) (port 5020) (address "127.0.0.1"))'),
             (dict(comm="udp", host="127.0.0.1", port=5021, framer="socket"),
-             '(endpoint (mode udp) (port 5021) (address "127.0.0.1"))'),
+             '(endpoint "default-udp" (mode udp) (port 5021) (address "127.0.0.1"))'),
             (dict(comm="udp", host="127.0.0.1", port=5021, framer="rtu"),
-             '(endpoint (mode rtu-udp) (port 5021) (address "127.0.0.1"))'),
+             '(endpoint "default-rtu-udp" (mode rtu-udp) (port 5021) (address "127.0.0.1"))'),
             (dict(comm="udp", host="127.0.0.1", port=5021, framer="ascii"),
-             '(endpoint (mode ascii-udp) (port 5021) (address "127.0.0.1"))'),
+             '(endpoint "default-ascii-udp" (mode ascii-udp) (port 5021) (address "127.0.0.1"))'),
             (dict(comm="serial", port="/dev/ttyS1", framer="rtu", baudrate=19200, parity="E", stopbits=2),
-             '(endpoint (mode rtu-device) (path "/dev/ttyS1") (baud 19200) (parity even) (stop-bits 2))'),
+             '(endpoint "default-rtu-device" (mode rtu-device) (path "/dev/ttyS1") (baud 19200) (parity even) (stop-bits 2))'),
             (dict(comm="serial", port="/dev/ttyS1", framer="ascii", baudrate=9600, bytesize=7, parity="E"),
-             '(endpoint (mode ascii-device) (path "/dev/ttyS1") (baud 9600) (parity even) (data-bits 7))'),
+             '(endpoint "default-ascii-device" (mode ascii-device) (path "/dev/ttyS1") (baud 9600) (parity even) (data-bits 7))'),
         ]
         for srv, want in cases:
             with self.subTest(want=want):
@@ -807,7 +807,7 @@ class Pymodbus(ImportCase):
         doc["device_list"]["third"] = second
         code, out, err = self.pm(doc, "--all-devices", "--unit-id", "5")
         self.assertEqual(code, 0, err)
-        self.assertEqual(re.findall(r'\(name "(\w+)"\)', out), ["dev", "second", "third"])
+        self.assertEqual(re.findall(r'\(device "([\w-]+)"', out), ["dev", "second", "third"])
         self.assertEqual(re.findall(r"\(unit-id (\d+)\)", out), ["5", "6", "7"])
         self.assertNotIn("any-unit", out)
         self.assertIn("(holding 2 (access read-only) (static 22)", out)

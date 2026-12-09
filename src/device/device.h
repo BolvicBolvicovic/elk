@@ -379,7 +379,10 @@ bool		device_remove_custom_fault(device_t* dev, const char* name);
  */
 const char*	device_add_endpoint(device_t* dev, const char* id);
 
-/** @brief True if an endpoint with this id (NULL = an endpoint without id) serves the device. */
+/** @brief True if the device is assigned to the endpoint named `id` by an (endpoints ...) form or elk_device_add_endpoint(). */
+bool		device_bound_to(const device_t* dev, const char* id);
+
+/** @brief True if an endpoint with this id (NULL = an endpoint without id) serves the device; an unbound device is served only by the endpoints without id. */
 bool		device_serves(const device_t* dev, const char* id);
 
 /** @brief True if some endpoint serves both devices, so their unit ids must differ. */

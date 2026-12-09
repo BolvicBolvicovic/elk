@@ -20,7 +20,7 @@
 ;                         byte count + 2 registers
 
 (device
-  (name "Interop test device")
+  "interop-test-device"
   (unit-id 1)
   (vendor-name "elk")
   (product-code "interop")
@@ -43,7 +43,6 @@
   (input 10 (type string) (length 4) (byte-order little) (static "ABCDEFGH"))
   (file 1 (record 0 #x1234 #x5678 #x9ABC))
   (fifo 5 (values 1 2 3))
-  (function-code #x41
-    (name "Vendor test")
+  (function-code #x41 "vendor-test"
     (on "01" (reply "04 DE AD BE EF"))
     (on "02" (registers holding 0 2))))

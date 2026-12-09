@@ -380,8 +380,8 @@ TEST(WatchRunsNoPointActions)
 
 	memset(&c, 0, sizeof(c));
 	ok = ts_load_config_text(
-		"(endpoint (mode tcp) (port 15021))\n"
-		"(device (unit-id 1)"
+		"(endpoint \"ep\" (mode tcp) (port 15021))\n"
+		"(device \"dev-1\" (unit-id 1)"
 		" (holding 0 (static 0) (on-read (set! self (+ self 1)))))", &c, e, sizeof(e));
 	ASSERT_MSG(ok, "config: %s", e);
 	devs[0] = c.devices[0];

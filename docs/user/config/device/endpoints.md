@@ -10,7 +10,7 @@ Lists the endpoints that serve the device.
 
 ## Default
 
-With a single `(endpoint ...)` (named or not) every device belongs to it. With several, the key is
+With a single `(endpoint ...)` every device belongs to it. With several, the key is
 required.
 
 ## Valid in
@@ -19,7 +19,7 @@ required.
 
 ## Behaviour
 
-Each `ID` is the [id](../endpoint/id.md) of an `(endpoint ...)` of the file. A device may list up to 8
+Each `ID` is the name of an [endpoint](../endpoint/endpoint.md) of the file. A device may list up to 8
 endpoints and then answers on all of them with the same registers, faults and machines. An endpoint
 only answers the units of the devices that list it: another endpoint's unit gets the unknown-unit
 answer of that transport. Unit ids have to be unique per endpoint, not per file, so two devices can
@@ -32,7 +32,7 @@ reach it.
 ## Errors
 
 - `device 'A' is not assigned to an endpoint; add (endpoints "ID" ...)`: the file has several endpoints, so every device must list its endpoints.
-- `device 'A': (endpoints ...) names 'X', but no (endpoint (id "X")) exists`: fix the name or add the endpoint.
+- `device 'A': (endpoints ...) names 'X', but no (endpoint "X") exists`: fix the name or add the endpoint.
 - `device 'A': endpoints is given more than once`: keep one `(endpoints ...)` entry.
 - `device 'A': endpoint 'X' is listed twice`: list each endpoint once.
 - `endpoints: expected (endpoints "ID" ...) with at least one endpoint id`: add at least one id.
@@ -42,16 +42,16 @@ reach it.
 ## Examples
 
 ```scheme
-(endpoint (id "tcp") (mode tcp) (port 1502))
-(endpoint (id "rtu") (mode rtu-tcp) (port 1503))
-(device (unit-id 1) (endpoints "tcp" "rtu") (holding 0 (static 1)))
-(device (unit-id 2) (endpoints "rtu") (holding 0 (static 2)))
+(endpoint "tcp" (mode tcp) (port 1502))
+(endpoint "rtu" (mode rtu-tcp) (port 1503))
+(device "device-1" (unit-id 1) (endpoints "tcp" "rtu") (holding 0 (static 1)))
+(device "device-2" (unit-id 2) (endpoints "rtu") (holding 0 (static 2)))
 ```
 
 Unit 1 answers on both ports; unit 2 only on 1503.
 
 ## See also
 
-- [id](../endpoint/id.md)
+- [endpoint](../endpoint/endpoint.md)
 - [unit-id](unit-id.md)
 - [server-id](server-id.md): the unrelated FC 17 Report Server ID byte

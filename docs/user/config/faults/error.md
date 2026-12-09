@@ -39,10 +39,10 @@ error wins over a [`sensor-disconnect`](sensor-disconnect.md) read. It is how a 
 ## Examples
 
 ```scheme
-(device (unit-id 1) (holding 0 (static 1))
+(device "device-1" (unit-id 1) (holding 0 (static 1))
   (fault (kind error) (code 6) (percent 100)))   ; server busy
 
-(device (unit-id 2) (holding 0 (static 1))
+(device "device-2" (unit-id 2) (holding 0 (static 1))
   (fault (kind error) (percent 100)))            ; no code: exception 04
 ```
 

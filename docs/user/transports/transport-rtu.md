@@ -5,9 +5,9 @@ Modbus RTU frames over a byte stream: a new Linux pseudo-terminal or an existing
 ## Syntax
 
 ```scheme
-(endpoint (mode rtu-pty) (baud 9600) (frame-gap-ms 20)
+(endpoint "rtu-pty" (mode rtu-pty) (baud 9600) (frame-gap-ms 20)
         (parity even) (stop-bits 2) (strict-t15 on))
-(endpoint (mode rtu-device) (path "/dev/ttyUSB0") (baud 19200))
+(endpoint "rtu-device" (mode rtu-device) (path "/dev/ttyUSB0") (baud 19200))
 ```
 
 ## Default

@@ -44,10 +44,9 @@ of the file and the FIFO.
 ```scheme
 ; guard.scm - the pump station of step 1, with the mode guarded by an action.
 
-(endpoint (mode tcp) (port 1502))
+(endpoint "tcp" (mode tcp) (port 1502))
 
-(device
-  (name "Pump station")
+(device "pump-station"
   (unit-id 1)
 
   ; The mode: after every client write, a value that is not 0, 1 or 2 is put back to the last
@@ -374,8 +373,7 @@ pump runs. In a config, `(function-code ...)` matches the request data against p
 fixed bytes, live registers or an echo; C and Python compute the reply in a function.
 
 ```scheme
-(function-code #x41
-  (name "Station status")
+(function-code #x41 "station-status"
   (on "01" (registers input 0 2))   ; block 1: reply with the two input registers 0 and 1, the level
   (on "02" (echo)))                 ; block 2: reply with the request data
 ```

@@ -62,12 +62,12 @@ changes which requests a device fault hits.
 ## Examples
 
 ```scheme
-(endpoint (mode tcp) (port 1502) (seed 7)
+(endpoint "tcp" (mode tcp) (port 1502) (seed 7)
   (fault (kind delay) (delay-ms 800) (percent 30))   ; 3 replies in 10 arrive 0.8 s late
   (fault (kind drop)                                 ; the first two replies are lost,
     (schedule (step (after-ms 0) (count 2))))        ; then all is well
   (fault (kind corrupt) (percent 5)))                ; 1 reply in 20 carries a flipped byte
-(device (unit-id 1) (holding 0 (static 1)))
+(device "device-1" (unit-id 1) (holding 0 (static 1)))
 ```
 
 ## See also

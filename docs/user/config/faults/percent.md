@@ -24,7 +24,7 @@ Sets the chance, per response, that the fault fires.
 ## Examples
 
 ```scheme
-(device (unit-id 1) (holding 0 (static 1))
+(device "device-1" (unit-id 1) (holding 0 (static 1))
   (fault (kind drop) (percent 20)))
 ```
 

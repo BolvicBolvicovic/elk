@@ -16,7 +16,7 @@
 ;
 ; Alternative without the (http ...) block: elk --web profiles/minimal.scm
 
-(endpoint
+(endpoint "default-tcp"
   (mode tcp)
   (port 1502)
   (address "127.0.0.1")
@@ -28,8 +28,7 @@
     (control on)          ; /api/: read and write registers, set and clear faults (logs a WARN)
     (ui on)))             ; the web page on /; it needs and turns on the control API
 
-(device
-  (name "Process rig")
+(device "process-rig"
   (unit-id 1)
 
   ; A setpoint you can write from the UI or from a Modbus client.

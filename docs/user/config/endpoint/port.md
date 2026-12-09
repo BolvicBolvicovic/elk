@@ -28,8 +28,8 @@ Sets the TCP or UDP port the endpoint listens on.
 ## Examples
 
 ```scheme
-(endpoint (mode tcp) (port 5020))
-(device (unit-id 1) (holding 0 (static 1)))
+(endpoint "tcp" (mode tcp) (port 5020))
+(device "device-1" (unit-id 1) (holding 0 (static 1)))
 ```
 
 ## See also

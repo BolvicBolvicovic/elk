@@ -1659,10 +1659,10 @@ config_action_define(form_ctx_t* ctx, s7_pointer form)
 	if (!state)
 		return false;
 	if (s7_list_length(ctx->sc, form) < 3 ||
-	    !s7_is_symbol(s7_cadr(form)))
-		return form_fail(ctx, "%s: expected (define-action NAME ITEM ... STATEMENT ...)",
+	    !s7_is_string(s7_cadr(form)))
+		return form_fail(ctx, "%s: expected (define-action \"NAME\" ITEM ... STATEMENT ...)",
 				 form_text(ctx, form));
-	name = s7_symbol_name(s7_cadr(form));
+	name = s7_string(s7_cadr(form));
 	if (!name_ok(name) ||
 	    find_expr_form(name) ||
 	    action_body_head(name) ||

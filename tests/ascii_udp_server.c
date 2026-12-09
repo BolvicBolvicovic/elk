@@ -73,8 +73,8 @@ TEST(AsciiUdpRoutesByUnit)
 	u32 len = 0;
 	int fd;
 
-	server_start("", "(device (unit-id 1) (holding 0 (static 11)))\n"
-			 "(device (unit-id 2) (holding 0 (static 22)))\n");
+	server_start("", "(device \"dev-1\" (unit-id 1) (holding 0 (static 11)))\n"
+			 "(device \"dev-2\" (unit-id 2) (holding 0 (static 22)))\n");
 	fd = client_open();
 	DEFER(ts_defer_close_fd, &fd);
 	ASSERT(fd >= 0);
@@ -91,7 +91,7 @@ TEST(AsciiUdpAcceptsLowercaseRequestAndRepliesUppercase)
 	s32 got;
 	int fd;
 
-	server_start("", "(device (unit-id 1) (holding 0 (static 43981)))\n");
+	server_start("", "(device \"dev-1\" (unit-id 1) (holding 0 (static 43981)))\n");
 	fd = client_open();
 	DEFER(ts_defer_close_fd, &fd);
 	ASSERT(fd >= 0);
@@ -108,8 +108,8 @@ TEST(AsciiUdpBadLrcIsSilentAndCountsForEveryDevice)
 {
 	int fd;
 
-	server_start("", "(device (unit-id 1) (holding 0 (static 1)))\n"
-			 "(device (unit-id 2) (holding 0 (static 2)))\n");
+	server_start("", "(device \"dev-1\" (unit-id 1) (holding 0 (static 1)))\n"
+			 "(device \"dev-2\" (unit-id 2) (holding 0 (static 2)))\n");
 	fd = client_open();
 	DEFER(ts_defer_close_fd, &fd);
 	ASSERT(fd >= 0);
@@ -126,7 +126,7 @@ TEST(AsciiUdpMalformedDatagramsAreSilentCountedAndNotResynchronized)
 	u32 len = 0;
 	int fd;
 
-	server_start("", "(device (unit-id 1) (holding 0 (static 7)))\n");
+	server_start("", "(device \"dev-1\" (unit-id 1) (holding 0 (static 7)))\n");
 	fd = client_open();
 	DEFER(ts_defer_close_fd, &fd);
 	ASSERT(fd >= 0);
@@ -153,7 +153,7 @@ TEST(AsciiUdpUnknownUnitAndBroadcastAreSilentAndUncounted)
 	u32 len = 0;
 	int fd;
 
-	server_start("", "(device (unit-id 1) (holding 0 (static 0)))\n");
+	server_start("", "(device \"dev-1\" (unit-id 1) (holding 0 (static 0)))\n");
 	fd = client_open();
 	DEFER(ts_defer_close_fd, &fd);
 	ASSERT(fd >= 0);
@@ -173,7 +173,7 @@ TEST(AsciiUdpRejectsChangeAsciiDelimiter)
 	u32 len = 0;
 	int fd;
 
-	server_start("", "(device (unit-id 1) (holding 0 (static 0)))\n");
+	server_start("", "(device \"dev-1\" (unit-id 1) (holding 0 (static 0)))\n");
 	fd = client_open();
 	DEFER(ts_defer_close_fd, &fd);
 	ASSERT(fd >= 0);
@@ -192,7 +192,7 @@ TEST(AsciiUdpChecksumCorruptFaultDamagesLrcOnly)
 	s32	  got;
 	int	  fd;
 
-	server_start("", "(device (unit-id 1) (holding 0 (static 9))\n"
+	server_start("", "(device \"dev-1\" (unit-id 1) (holding 0 (static 9))\n"
 			 "  (fault (kind corrupt) (mode checksum) (percent 100)))\n");
 	fd = client_open();
 	DEFER(ts_defer_close_fd, &fd);

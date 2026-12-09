@@ -7,10 +7,9 @@
 ;   input 0-7       analog inputs; channel 0 sweeps the full range, the rest are fixed
 ;   holding 0-3     analog outputs (writable)
 
-(endpoint (mode tcp) (port 1502))
+(endpoint "default-tcp" (mode tcp) (port 1502))
 
-(device
-  (name "Remote I/O module")
+(device "remote-io-module"
   (unit-id 1)
 
   (discrete 0 (count 8) (static off))

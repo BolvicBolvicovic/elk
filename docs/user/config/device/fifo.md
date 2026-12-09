@@ -36,7 +36,7 @@ request/response format and exception conditions.
 ## Examples
 
 ```scheme
-(device (unit-id 1)
+(device "device-1" (unit-id 1)
   (holding 0)
   (fifo 100 (values #x1234 #x5678 42))
   (fifo 200 (values)))                      ; empty queue: FIFO Count 0

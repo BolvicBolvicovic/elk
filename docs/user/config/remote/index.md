@@ -8,7 +8,7 @@ nonsense (tests, then elk, then the PLC, then its sensors). Type in the box to n
 ```scheme
 (remote "plc" (mode tcp) (address "192.168.1.20") (port 502) (unit-id 1) (timeout-ms 500))
 
-(device (unit-id 1)
+(device "device-1" (unit-id 1)
   (coil 0 (static #f)
     (on-write (when self
                 (remote-write "plc" (holding 5) 1)                    ; sent, not awaited

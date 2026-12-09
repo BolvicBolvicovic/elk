@@ -5,7 +5,7 @@ Modbus RTU frames (`[addr][PDU][CRC lo hi]`), exactly one per UDP datagram, no c
 ## Syntax
 
 ```scheme
-(endpoint (mode rtu-udp) (port 1502) (broadcast-execute on))
+(endpoint "rtu-udp" (mode rtu-udp) (port 1502) (broadcast-execute on))
 ```
 
 ## Default

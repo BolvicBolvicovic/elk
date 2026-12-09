@@ -118,7 +118,7 @@ TEST_WITH_ARG(TcpFamilyWriteThenRead, _m)
 	u32 pdu_len = 0;
 	int fd;
 
-	server_start(m, "", "(device (unit-id 7)\n"
+	server_start(m, "", "(device \"dev-7\" (unit-id 7)\n"
 		     "  (holding 0 (static 4660))\n"
 		     "  (holding 1 (static 0)))\n");
 	fd = connect_port();
@@ -142,7 +142,7 @@ TEST_WITH_ARG(TcpFamilyUnknownUnitGetsNoResponse, _m)
 	u32 pdu_len = 0;
 	int fd;
 
-	server_start(m, "", "(device (unit-id 1) (holding 0 (static 1)))\n");
+	server_start(m, "", "(device \"dev-1\" (unit-id 1) (holding 0 (static 1)))\n");
 	fd = connect_port();
 	DEFER(ts_defer_close_fd, &fd);
 	ASSERT(fd >= 0);
@@ -160,7 +160,7 @@ TEST_WITH_ARG(TcpFamilyBroadcastIsSilentAndNotExecuted, _m)
 	u32 pdu_len = 0;
 	int fd;
 
-	server_start(m, m->baud, "(device (unit-id 1) (holding 0 (static 0)))\n");
+	server_start(m, m->baud, "(device \"dev-1\" (unit-id 1) (holding 0 (static 0)))\n");
 	fd = connect_port();
 	DEFER(ts_defer_close_fd, &fd);
 	ASSERT(fd >= 0);
@@ -188,7 +188,7 @@ TEST_WITH_ARG(TcpFamilyHalfCloseAfterRequestSendsResponse, _m)
 		u64 start;
 		int fd;
 
-		snprintf(devices, sizeof(devices), "(device (unit-id 1)\n  (holding 0 (static 4660))\n%s)\n",
+		snprintf(devices, sizeof(devices), "(device \"dev-1\" (unit-id 1)\n  (holding 0 (static 4660))\n%s)\n",
 			 cases[c].fault);
 		server_start(m, "", devices);
 		fd = connect_port();
@@ -214,7 +214,7 @@ TEST_WITH_ARG(TcpFamilyFragmentedRequest, _m)
 	u32 len;
 	int fd;
 
-	server_start(m, "", "(device (unit-id 1) (holding 0 (static 4660)))\n");
+	server_start(m, "", "(device \"dev-1\" (unit-id 1) (holding 0 (static 4660)))\n");
 	fd = connect_port();
 	DEFER(ts_defer_close_fd, &fd);
 	ASSERT(fd >= 0);
@@ -238,7 +238,7 @@ TEST_WITH_ARG(TcpFamilyPipelinedRequestsAnsweredInOrder, _m)
 	u32 len1, len2;
 	int fd;
 
-	server_start(m, "", "(device (unit-id 1)\n"
+	server_start(m, "", "(device \"dev-1\" (unit-id 1)\n"
 		     "  (holding 0 (static 4660))\n"
 		     "  (holding 1 (static 22136)))\n");
 	fd = connect_port();
@@ -266,7 +266,7 @@ TEST_WITH_ARG(TcpFamilyDelayedFaultDoesNotExpireQueuedFrame, _m)
 	u64 start_ms, first_resp_ms, second_resp_ms;
 	int fd;
 
-	server_start(m, "", "(device (unit-id 1) (holding 0 (static 42))\n"
+	server_start(m, "", "(device \"dev-1\" (unit-id 1) (holding 0 (static 42))\n"
 		     "  (fault (kind delay) (delay-ms 1200) (percent 100)))");
 	fd = connect_port();
 	DEFER(ts_defer_close_fd, &fd);
@@ -299,7 +299,7 @@ TEST_WITH_ARG(TcpFamilyDropFaultStillAppliesWrites, _m)
 	int fd;
 
 	server_start(m, "(seed 1)",
-		     "(device (unit-id 1) (holding 0 (static 0))\n"
+		     "(device \"dev-1\" (unit-id 1) (holding 0 (static 0))\n"
 		     "  (fault (kind drop) (percent 50)))\n");
 	fd = connect_port();
 	DEFER(ts_defer_close_fd, &fd);
@@ -339,7 +339,7 @@ TEST_WITH_ARG(TcpFamilyLargeFc16Frame, _m)
 	u32 plen = 0;
 	int fd;
 
-	server_start(m, "", "(device (unit-id 1) (holding 0 (count 125) (static 0)))\n");
+	server_start(m, "", "(device \"dev-1\" (unit-id 1) (holding 0 (count 125) (static 0)))\n");
 	fd = connect_port();
 	DEFER(ts_defer_close_fd, &fd);
 	ASSERT(fd >= 0);
@@ -368,7 +368,7 @@ TEST_WITH_ARG(TcpFamilyDisconnectFaultClosesConnection, _m)
 	int fd;
 
 	server_start(m, m->disconnect_opts,
-		     "(device (unit-id 1) (holding 0 (static 5))\n"
+		     "(device \"dev-1\" (unit-id 1) (holding 0 (static 5))\n"
 		     "  (fault (kind disconnect) (percent 100)))\n");
 	fd = connect_port();
 	DEFER(ts_defer_close_fd, &fd);
@@ -392,7 +392,7 @@ TEST_WITH_ARG(TcpFamilyIdleTimeoutClosesConnection, _m)
 	int fd, probe;
 
 	server_start(m, "(idle-timeout-ms 100)",
-		     "(device (unit-id 1) (holding 0 (static 5)))\n");
+		     "(device \"dev-1\" (unit-id 1) (holding 0 (static 5)))\n");
 	fd = connect_port();
 	DEFER(ts_defer_close_fd, &fd);
 	ASSERT(fd >= 0);
@@ -414,8 +414,8 @@ TEST_WITH_ARG(TcpFamilyAnyUnitDeviceAnswersWithTheRequestAddress, _m)
 	u8 req[] = { FC_READ_HOLDING_REGISTERS, 0x00, 0x00, 0x00, 0x01 };
 	int fd;
 
-	server_start(m, "", "(device (unit-id 1) (holding 0 (static 11)))\n"
-			    "(device (unit-id 2) (any-unit on) (holding 0 (static 22)))\n");
+	server_start(m, "", "(device \"dev-1\" (unit-id 1) (holding 0 (static 11)))\n"
+			    "(device \"dev-2\" (unit-id 2) (any-unit on) (holding 0 (static 22)))\n");
 	fd = connect_port();
 	DEFER(ts_defer_close_fd, &fd);
 	ASSERT(fd >= 0);

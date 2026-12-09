@@ -52,8 +52,8 @@ TEST(UdpRoutesByUnitAndUnknownUnitGetsGatewayException)
 	u32 len = 0;
 	int fd;
 
-	server_start("", "(device (unit-id 1) (holding 0 (static 11)))\n"
-			 "(device (unit-id 2) (holding 0 (static 22)))\n");
+	server_start("", "(device \"dev-1\" (unit-id 1) (holding 0 (static 11)))\n"
+			 "(device \"dev-2\" (unit-id 2) (holding 0 (static 22)))\n");
 	fd = client_open();
 	DEFER(ts_defer_close_fd, &fd);
 	ASSERT(fd >= 0);
@@ -73,8 +73,8 @@ TEST(UdpAnyUnitDeviceAnswersUnknownUnits)
 	u32 len = 0;
 	int fd;
 
-	server_start("", "(device (unit-id 1) (holding 0 (static 11)))\n"
-			 "(device (unit-id 2) (any-unit on) (holding 0 (static 22)))\n");
+	server_start("", "(device \"dev-1\" (unit-id 1) (holding 0 (static 11)))\n"
+			 "(device \"dev-2\" (unit-id 2) (any-unit on) (holding 0 (static 22)))\n");
 	fd = client_open();
 	DEFER(ts_defer_close_fd, &fd);
 	ASSERT(fd >= 0);
@@ -96,7 +96,7 @@ TEST(UdpIgnoresMalformedDatagramsAndKeepsServing)
 	u32 len = 0, n;
 	int fd;
 
-	server_start("", "(device (unit-id 1) (holding 0 (static 7)))\n");
+	server_start("", "(device \"dev-1\" (unit-id 1) (holding 0 (static 7)))\n");
 	fd = client_open();
 	DEFER(ts_defer_close_fd, &fd);
 	ASSERT(fd >= 0);
@@ -134,9 +134,9 @@ TEST(UdpDelayFaultDoesNotBlockOtherPeers)
 	u16 tid_slow = ts_next_tid();
 	int slow, fast;
 
-	server_start("", "(device (unit-id 1) (holding 0 (static 11))\n"
+	server_start("", "(device \"dev-1\" (unit-id 1) (holding 0 (static 11))\n"
 			 "  (fault (kind delay) (delay-ms 500) (percent 100)))\n"
-			 "(device (unit-id 2) (holding 0 (static 22)))\n");
+			 "(device \"dev-2\" (unit-id 2) (holding 0 (static 22)))\n");
 	slow = client_open();
 	DEFER(ts_defer_close_fd, &slow);
 	fast = client_open();
@@ -165,7 +165,7 @@ TEST(UdpRepliesToEachPeerSeparately)
 	u16 tid_b = ts_next_tid();
 	int a, b;
 
-	server_start("", "(device (unit-id 1) (holding 0 (static 33)))\n");
+	server_start("", "(device \"dev-1\" (unit-id 1) (holding 0 (static 33)))\n");
 	a = client_open();
 	DEFER(ts_defer_close_fd, &a);
 	b = client_open();
@@ -189,7 +189,7 @@ TEST(UdpExceptionFaultReplacesResponse)
 	u32 len = 0;
 	int fd;
 
-	server_start("", "(device (unit-id 1) (holding 0 (static 1))\n"
+	server_start("", "(device \"dev-1\" (unit-id 1) (holding 0 (static 1))\n"
 			 "  (fault (kind error) (code 6) (percent 100)))\n");
 	fd = client_open();
 	DEFER(ts_defer_close_fd, &fd);

@@ -17,8 +17,8 @@ import elk
 from elk import ElkError, EndpointOptions
 
 CONFIG = """
-(endpoint (mode tcp) (port {port}))
-(device (name "cfg") (unit-id 7)
+(endpoint "ep-1" (mode tcp) (port {port}))
+(device "cfg" (unit-id 7)
   (holding 0 (static 42))
   (holding 1 (ramp (from 0) (to 100) (step 10) (every-ms 1000) (mode wrap))))
 """
@@ -454,10 +454,10 @@ class ConfigTest(unittest.TestCase):
 
     def test_config_endpoint_faults(self):
         port = free_port()
-        text = (f"(endpoint (port {port}) (fault (kind drop) (schedule (step (after-ms 0) (count 1))))"
+        text = (f"(endpoint \"ep-2\" (port {port}) (fault (kind drop) (schedule (step (after-ms 0) (count 1))))"
                 " (fault (kind delay) (delay-ms 5) (percent 30))"
                 " (fault (kind restart) (delay-ms 250) (percent 0)))"
-                " (device (unit-id 7) (holding 0 (static 42)))")
+                " (device \"dev-3\" (unit-id 7) (holding 0 (static 42)))")
         with elk.Context() as ctx:
             self.assertEqual(ctx.config_endpoint_faults(), {})
             ctx.load_config_text(text)
@@ -477,8 +477,8 @@ class ConfigTest(unittest.TestCase):
                 self.assertIn('elk_endpoint_faults_total{kind="drop"} 1', endpoint.metrics())
         with elk.Context() as ctx:
             with self.assertRaisesRegex(ElkError, "only one is allowed per kind"):
-                ctx.load_config_text("(endpoint (fault (kind drop)) (fault (kind drop)))"
-                                     " (device (unit-id 1) (holding 0))")
+                ctx.load_config_text("(endpoint \"ep-4\" (fault (kind drop)) (fault (kind drop)))"
+                                     " (device \"dev-5\" (unit-id 1) (holding 0))")
 
     def test_load_config_text(self):
         port = free_port()
@@ -488,12 +488,12 @@ class ConfigTest(unittest.TestCase):
             self.assertEqual(ctx.find_device(7).get_value("holding", 0), 42)
         with elk.Context() as ctx:
             with self.assertRaises(ElkError) as caught:
-                ctx.load_config_text("(device (unit-id 1) (holding 0 (statik 1)))")
+                ctx.load_config_text("(device \"dev-6\" (unit-id 1) (holding 0 (statik 1)))")
             self.assertEqual(caught.exception.status, elk.Status.CONFIG)
             self.assertEqual(len(ctx.devices), 0)
 
     def test_config_errors_name_their_line(self):
-        text = "(device (unit-id 1))\n(endpoint\n  (port 0))\n"
+        text = "(device \"dev-7\" (unit-id 1))\n(endpoint \"ep\"\n  (port 0))\n"
         with elk.Context() as ctx:
             with self.assertRaises(ElkError) as caught:
                 ctx.load_config_text(text)
@@ -509,7 +509,7 @@ class ConfigTest(unittest.TestCase):
         with elk.Context() as ctx:
             self.assertEqual(ctx.running_endpoints, [])
             ctx.load_config_text(CONFIG.format(port=1502))
-            endpoint = ctx.serve(port=0)
+            endpoint = ctx.serve(EndpointOptions(port=0, id="ep-1"))
             running = ctx.running_endpoints
             self.assertEqual(len(running), 1)
             self.assertGreater(endpoint.port, 0)
@@ -520,7 +520,7 @@ class ConfigTest(unittest.TestCase):
     def test_load_config_error_carries_the_loader_message(self):
         with elk.Context() as ctx, tempfile.TemporaryDirectory() as tmp:
             bad = Path(tmp) / "bad.scm"
-            bad.write_text("(device (unit-id 1) (holding 0 (statik 1)))")
+            bad.write_text("(device \"dev-8\" (unit-id 1) (holding 0 (statik 1)))")
             with self.assertRaisesRegex(ElkError, "unknown option 'statik'") as caught:
                 ctx.load_config(bad)
             self.assertEqual(caught.exception.status, elk.Status.CONFIG)
@@ -808,9 +808,9 @@ class LogTest(unittest.TestCase):
 
 
 class ActionParamTest(unittest.TestCase):
-    CONFIG = ('(endpoint (mode tcp) (port 15031))'
-              '(define-action gate (param on #t) (param level 1.5) (set! self (if on level 0)))'
-              '(device (unit-id 1) (holding 0 (static 0) (on-read (gate))) '
+    CONFIG = ('(endpoint "ep-9" (mode tcp) (port 15031))'
+              '(define-action "gate" (param on #t) (param level 1.5) (set! self (if on level 0)))'
+              '(device "dev-10" (unit-id 1) (holding 0 (static 0) (on-read (gate))) '
               '(coil 4 (static #f) (on-write (set! self #f))))')
 
     def load(self, ctx, tmp):
@@ -967,7 +967,7 @@ class ServeHelperTest(unittest.TestCase):
 
     def test_serve_uses_config_endpoint_section(self):
         port = free_port(socket.SOCK_DGRAM)
-        text = "(endpoint (mode udp) (port %d))\n" % port + DEVICES
+        text = "(endpoint \"ep-11\" (mode udp) (port %d))\n" % port + DEVICES
         with elk.serve(config_text=text) as srv:
             self.assertEqual(srv.port, port)
             self.assertTrue(elk.probe(EndpointOptions(mode="udp", port=port), 7))

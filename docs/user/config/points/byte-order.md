@@ -44,7 +44,7 @@ swapped) and `low-first`/`little` is HGFEDCBA (the whole byte string reversed). 
 ## Examples
 
 ```scheme
-(device (unit-id 1)
+(device "device-1" (unit-id 1)
   (input 0 (type float32) (static 1.5))                                         ; 3FC0 0000
   (input 2 (type float32) (word-order low-first) (byte-order little) (static 1.5))) ; 0000 C03F
 ```

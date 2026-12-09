@@ -43,7 +43,7 @@ Setting any regular object (0x03-0x06) reports regular conformity (`0x82`). `Rea
 ## Examples
 
 ```scheme
-(device (unit-id 1)
+(device "device-1" (unit-id 1)
   (vendor-name "Acme")
   (product-code "EM-100")
   (major-minor-revision "2.3")

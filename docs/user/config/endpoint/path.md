@@ -29,8 +29,8 @@ device and print its slave path at startup.
 ## Examples
 
 ```scheme
-(endpoint (mode rtu-device) (path "/dev/ttyUSB0") (baud 19200))
-(device (unit-id 1) (holding 0 (static 1)))
+(endpoint "rtu-device" (mode rtu-device) (path "/dev/ttyUSB0") (baud 19200))
+(device "device-1" (unit-id 1) (holding 0 (static 1)))
 ```
 
 ## See also

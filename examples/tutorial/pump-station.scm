@@ -1,10 +1,10 @@
 ; pump-station.scm - the pump station of step 1 with live values and a process behind them.
 
-(endpoint (mode tcp) (port 1502) (seed 7)
+(endpoint "default-tcp" (mode tcp) (port 1502) (seed 7)
   (http (port 9102) (control on)))
 
 (device
-  (name "Pump station")
+  "pump-station"
   (unit-id 1)
 
   ; Holding registers, coil and discrete inputs: as in step 1.

@@ -279,7 +279,7 @@ def main():
 
     # Step 1, from a config file: when a device does not need code, describe it as a config.
     heading("1b. The device from a config file")
-    with elk.serve(config_text='(device (unit-id 1) (holding 0 (static 7)))', port=0) as srv:
+    with elk.serve(config_text='(device "quick" (unit-id 1) (holding 0 (static 7)))', port=0) as srv:
         with Client(srv.port) as plc:
             print("config_text:", plc.holding(0))
             check("an inline config serves its value", plc.holding(0) == [7])
@@ -327,7 +327,7 @@ def main():
             print(f"the profile asks for {wanted.mode.name.lower()} on port {wanted.port}")
             for mode in ("tcp", "udp", "rtu-tcp", "ascii-tcp"):
                 ctx2.check_endpoint(wanted, mode=mode, port=0)
-            rtu = elk.EndpointOptions(mode="rtu-tcp", port=0)
+            rtu = elk.EndpointOptions(mode="rtu-tcp", port=0, id=wanted.id)
             with ctx2.serve(rtu).start() as rtu_endpoint:
                 rtu.port = rtu_endpoint.port
                 alive = elk.probe(rtu, 1, 1000)

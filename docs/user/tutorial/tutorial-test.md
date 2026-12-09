@@ -136,7 +136,7 @@ class StationTest(unittest.TestCase):
     def test_busy_station(self):
         # A station that answers every request with exception 06 (endpoint device busy).
         config = """
-        (device (unit-id 1)
+        (device "device-1" (unit-id 1)
           (input 0 (type float32) (static 2.5))
           (fault (kind error) (code 6) (percent 100)))
         """

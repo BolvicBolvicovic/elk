@@ -38,7 +38,7 @@ becomes active.
 ## Examples
 
 ```scheme
-(device (unit-id 1)
+(device "device-1" (unit-id 1)
   (holding 0 (static 1))
   (machine m
     (initial ok)

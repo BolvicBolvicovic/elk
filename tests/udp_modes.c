@@ -99,7 +99,7 @@ TEST_WITH_ARG(UdpModesWriteThenRead, _m)
 	u32 len = 0;
 	int fd;
 
-	server_start(m, "(device (unit-id 1) (holding 0 (static 0)))\n");
+	server_start(m, "(device \"dev-1\" (unit-id 1) (holding 0 (static 0)))\n");
 	fd = client_open();
 	DEFER(ts_defer_close_fd, &fd);
 	ASSERT(fd >= 0);
@@ -117,7 +117,7 @@ TEST_WITH_ARG(UdpModesDropsOversizedDatagram, _m)
 	u32 len = 0;
 	int fd;
 
-	server_start(m, "(device (unit-id 1) (holding 0 (static 7)))\n");
+	server_start(m, "(device \"dev-1\" (unit-id 1) (holding 0 (static 7)))\n");
 	fd = client_open();
 	DEFER(ts_defer_close_fd, &fd);
 	ASSERT(fd >= 0);
@@ -140,9 +140,9 @@ TEST_WITH_ARG(UdpModesDropFaultStillAppliesWrites, _m)
 	int fd;
 
 	/* Device 1 drops every response; device 2 shares nothing but proves liveness. */
-	server_start(m, "(device (unit-id 1) (holding 0 (static 0))\n"
+	server_start(m, "(device \"dev-1\" (unit-id 1) (holding 0 (static 0))\n"
 			"  (fault (kind drop) (percent 100)))\n"
-			"(device (unit-id 2) (holding 0 (static 5)))\n");
+			"(device \"dev-2\" (unit-id 2) (holding 0 (static 5)))\n");
 	fd = client_open();
 	DEFER(ts_defer_close_fd, &fd);
 	ASSERT(fd >= 0);
@@ -163,7 +163,7 @@ TEST_WITH_ARG(UdpModesPortInUseFailsToStart, _m)
 	char*	    argv[3];
 	int	    status = 0;
 
-	server_start(m, "(device (unit-id 1) (holding 0 (static 1)))\n");
+	server_start(m, "(device \"dev-1\" (unit-id 1) (holding 0 (static 1)))\n");
 	DEFER(ts_defer_server_cleanup, &second);
 	argv[0] = (char*)(bin ? bin : "./elk");
 	argv[1] = g_fx.config;

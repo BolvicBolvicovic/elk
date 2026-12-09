@@ -76,13 +76,13 @@ time). What this achieves:
 ## Examples
 
 ```scheme
-(endpoint (mode rtu-pty) (baud 9600) (char-timing on))
-(device (unit-id 1) (holding 0 (static 1)))
+(endpoint "rtu-pty" (mode rtu-pty) (baud 9600) (char-timing on))
+(device "device-1" (unit-id 1) (holding 0 (static 1)))
 ```
 
 ```scheme
-(endpoint (mode rtu-device) (path "/dev/ttyUSB0") (char-timing on))
-(device (unit-id 1) (holding 0 (static 1)))
+(endpoint "rtu-device" (mode rtu-device) (path "/dev/ttyUSB0") (char-timing on))
+(device "device-1" (unit-id 1) (holding 0 (static 1)))
 ```
 
 ## See also

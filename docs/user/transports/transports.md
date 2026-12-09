@@ -1,6 +1,6 @@
 # Transports
 
-`(endpoint (mode NAME))` selects how clients reach the simulator: one of ten modes, from Modbus TCP to RTU frames on a serial line. One page per transport.
+`(endpoint "NAME" (mode ...))` selects how clients reach the simulator: one of ten modes, from Modbus TCP to RTU frames on a serial line. One page per transport.
 
 A config selects exactly one mode. Every mode serves the same devices and the same
 [function codes](../modbus/function-codes.md); only the framing and the transport differ.

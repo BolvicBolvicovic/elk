@@ -52,7 +52,7 @@ the value is logged once and the reply is otherwise ignored.
 ```scheme
 (remote "plc" (port 4242))
 
-(device (unit-id 1)
+(device "device-1" (unit-id 1)
   (input 0 (static 0)
     (on-read (remote-read "plc" (input 3) (into self))))
   (holding 1 (static 0)

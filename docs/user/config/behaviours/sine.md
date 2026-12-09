@@ -31,7 +31,7 @@ The value is `offset + amplitude * sin(2 pi * t / period + phase)`. Registers on
 ## Examples
 
 ```scheme
-(device (unit-id 1)
+(device "device-1" (unit-id 1)
   (input 1 (type s16) (sine (offset 200) (amplitude 30) (period-ms 86400000))))
 ```
 

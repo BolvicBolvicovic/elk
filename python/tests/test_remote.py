@@ -25,7 +25,7 @@ def wait_for(check, seconds=3.0):
 
 
 CONFIG = """
-(device (unit-id 1)
+(device "dev-1" (unit-id 1)
   (coil 0 (static #f)
     (on-write (when self
       (remote-write "plc" (holding 5) 7)

@@ -88,6 +88,22 @@ form_head_name(s7_pointer form)
 	return s7_symbol_name(s7_car(form));
 }
 
+bool
+form_name_ok(const char* name)
+{
+	if (!name || !name[0])
+		return false;
+	for (const char* p = name; *p; p++)
+	{
+		if ((*p >= 'a' && *p <= 'z') ||
+		    (*p >= '0' && *p <= '9') ||
+		    *p == '-')
+			continue;
+		return false;
+	}
+	return true;
+}
+
 s7_pointer
 form_find(form_ctx_t* ctx, s7_pointer options, const char* key)
 {
@@ -147,17 +163,33 @@ join_keys(char* out, u32 out_size, const char* const* keys, u32 count)
 	}
 }
 
-/** @brief Keys that were renamed: the error names the new one instead of listing the allowed keys. */
+/**
+ * @brief Keys that were renamed: the error names the new one instead of listing the allowed keys.
+ *
+ * `after` is set for keys that moved into the string right after the parent keyword
+ * (`after` is that keyword); `name` for keys that became another (key ...).
+ */
 static const struct
 {
 	const char*	where;
 	const char*	old;
 	const char*	name;
+	const char*	after;
 } RENAMED_KEYS[] = {
-	{ "endpoint", "bind", "address" },
-	{ "http", "bind", "address" },
-	{ "remote", "host", "address" },
+	{ "endpoint", "bind", "address", NULL },
+	{ "http", "bind", "address", NULL },
+	{ "remote", "host", "address", NULL },
+	{ "endpoint", "id", NULL, "endpoint" },
 };
+
+/** @brief The one message for a key that moved into the string right after the parent keyword. */
+bool
+form_fail_moved(form_ctx_t* ctx, s7_pointer form, const char* where, const char* key,
+		const char* after)
+{
+	return form_fail_at(ctx, form, "%s: %s was renamed; write the %s as a string right after (%s",
+			    where, key, key, after);
+}
 
 bool
 form_check_keys_repeat(form_ctx_t* ctx, s7_pointer options, const char* const* allowed,
@@ -179,9 +211,12 @@ form_check_keys_repeat(form_ctx_t* ctx, s7_pointer options, const char* const* a
 		{
 			for (u32 i = 0; i < ARRAY_COUNT(RENAMED_KEYS); i++)
 			{
-				if (strcmp(where, RENAMED_KEYS[i].where) == 0 && strcmp(head, RENAMED_KEYS[i].old) == 0)
-					return form_fail_at(ctx, s7_car(p), "%s: %s was renamed; use (%s \"...\")",
-							    where, head, RENAMED_KEYS[i].name);
+				if (strcmp(where, RENAMED_KEYS[i].where) != 0 || strcmp(head, RENAMED_KEYS[i].old) != 0)
+					continue;
+				if (RENAMED_KEYS[i].after)
+					return form_fail_moved(ctx, s7_car(p), where, head, RENAMED_KEYS[i].after);
+				return form_fail_at(ctx, s7_car(p), "%s: %s was renamed; use (%s \"...\")",
+						    where, head, RENAMED_KEYS[i].name);
 			}
 			return form_fail_at(ctx, s7_car(p), "%s: unknown option '%s'. Allowed: %s", where, head, list);
 		}

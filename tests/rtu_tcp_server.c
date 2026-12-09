@@ -58,7 +58,7 @@ TEST(RtuOverTcpBadCrcGetsNoResponse)
 	u8 frame[MODBUS_RTU_MAX_FRAME], resp[MODBUS_MAX_PDU], addr = 0;
 	u32 plen = 0, flen;
 
-	server_start("", "(device (unit-id 1) (holding 0 (static 1)))\n");
+	server_start("", "(device \"dev-1\" (unit-id 1) (holding 0 (static 1)))\n");
 	fd = connect_port(100, 2000);
 	DEFER(ts_defer_close_fd, &fd);
 	ASSERT(fd >= 0);
@@ -80,8 +80,8 @@ TEST(RtuOverTcpBroadcastExecuteWritesAllDevicesWithoutResponse)
 	u32 plen = 0, flen;
 
 	server_start("(broadcast-execute on)",
-		     "(device (unit-id 1) (holding 0 (static 0)))\n"
-		     "(device (unit-id 2) (holding 0 (static 0)))\n");
+		     "(device \"dev-1\" (unit-id 1) (holding 0 (static 0)))\n"
+		     "(device \"dev-2\" (unit-id 2) (holding 0 (static 0)))\n");
 	fd = connect_port(100, 2000);
 	DEFER(ts_defer_close_fd, &fd);
 	ASSERT(fd >= 0);
@@ -114,7 +114,7 @@ TEST(RtuOverTcpPipelinedRequestsWithBaudGetResponses)
 	u32 plen = 0, len1, len2;
 
 	server_start("(baud 9600)",
-		     "(device (unit-id 1)\n"
+		     "(device \"dev-1\" (unit-id 1)\n"
 		     "  (holding 0 (static 4660))\n"
 		     "  (holding 1 (static 22136)))\n");
 	fd = connect_port(100, 2000);
@@ -165,7 +165,7 @@ TEST(RtuOverTcpIncompleteFc16SplitIsAnswered)
 		/* 600 baud: t3.5 is about 65 ms, so the 90 ms pause crosses one gap and stays inside
 		 * the one extra gap window kept for an incomplete frame, even with coarse sleeps. */
 		server_start("(baud 600)",
-			     "(device (unit-id 1) (holding 0 (count 16) (static 0)))\n");
+			     "(device \"dev-1\" (unit-id 1) (holding 0 (count 16) (static 0)))\n");
 		fd = connect_port(100, 2000);
 		DEFER(ts_defer_close_fd, &fd);
 		ASSERT(fd >= 0);
@@ -191,7 +191,7 @@ TEST(RtuOverTcpIncompleteFc08SplitAnswered)
 	int fd;
 
 	/* A 100 ms gap keeps the 6 ms pause inside one frame, even with coarse sleeps. */
-	server_start("(frame-gap-ms 100)", "(device (unit-id 1) (holding 0 (static 0)))\n");
+	server_start("(frame-gap-ms 100)", "(device \"dev-1\" (unit-id 1) (holding 0 (static 0)))\n");
 	fd = connect_port(100, 2000);
 	DEFER(ts_defer_close_fd, &fd);
 	ASSERT(fd >= 0);
@@ -217,7 +217,7 @@ TEST(RtuOverTcpTruncatedFrameDoesNotLoseValidRequest)
 	u8 addr = 0;
 	int fd;
 
-	server_start("(baud 9600)", "(device (unit-id 1) (holding 0 (static 4386)))\n");
+	server_start("(baud 9600)", "(device \"dev-1\" (unit-id 1) (holding 0 (static 4386)))\n");
 	fd = connect_port(100, 2000);
 	DEFER(ts_defer_close_fd, &fd);
 	ASSERT(fd >= 0);

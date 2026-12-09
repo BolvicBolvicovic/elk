@@ -37,9 +37,9 @@ header (HTTP/1.0) passes.
 ## Examples
 
 ```scheme
-(endpoint (mode tcp) (port 1502)
+(endpoint "tcp" (mode tcp) (port 1502)
   (http (address "0.0.0.0") (ui on) (allowed-host "sim.lab") (allowed-host "elk")))
-(device (unit-id 1) (holding 0 (static 1)))
+(device "device-1" (unit-id 1) (holding 0 (static 1)))
 ```
 
 ## See also

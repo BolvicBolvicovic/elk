@@ -24,7 +24,7 @@ and after a [restart](../faults/restart.md).
 ## Examples
 
 ```scheme
-(device (unit-id 1)
+(device "device-1" (unit-id 1)
   (machine m (initial idle) (state idle)))
 ```
 
