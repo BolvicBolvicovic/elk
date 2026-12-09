@@ -74,11 +74,12 @@ Target model, four kinds of object owned by the context:
   whole that runs every endpoint of a context, not one of them.
 - **Device**: the simulated model (points, behaviours, machines, actions, value faults). A device
   never references a link or an endpoint.
-- **Binding**: endpoint + device + protocol address (a Modbus unit id and register map today).
-  The unit id moves there (`(unit-id ...)`/`(server-id ...)` sit on the device today), since it is
-  protocol addressing, not part of the device model. Links, endpoints and devices are many-to-many
-  through bindings, so one device can be served on several endpoints and protocols at once. An
-  endpoint with no binding written out (today's
+- **Binding**: endpoint + device. The per-protocol device address stays on the device, because it
+  is one part of the path to the data: the Modbus unit id today, the topic prefix (`/my-device`)
+  for MQTT, with the points' per-protocol addresses hanging below it. (`(server-id ...)` is not
+  addressing — it is the byte FC 17 Report Server ID returns, so it stays device data.) Links,
+  endpoints and devices are many-to-many through bindings, so one device can be served on several
+  endpoints and protocols at once. An endpoint with no binding written out (today's
   `(endpoint (mode tcp) (port 502))`) binds every device by unit id.
 
 Design rules:
