@@ -21,11 +21,23 @@ outstanding work is listed here. When an item is done, document it there and rem
 Ideas from [profiles/test.scm](https://github.com/BolvicBolvicovic/elk/blob/main/profiles/test.scm),
 applied across config, C and Python so every surface says the same thing:
 
-- The same concept keeps the same name on every surface: the config's `on-read`/`on-write` are
-  also the C callback and Python argument names. Strings name things; action parameters stay
-  plain symbols (`(param step 1)`).
-- Rejections are obvious: an invalid reference such as `(on-read test-action)` where a form is
-  expected names what is allowed, so the user can fix the line without reading the source.
+- `on-read`/`on-write` name the client read and write callbacks on every surface and at both
+  granularities. Today the point actions (`(on-read ...)`, `(on-write ...)` in the config) have
+  their device-level counterparts in code under different names: the read side of the access hook
+  (`elk_device_set_access_hook()`, `Device.set_access_hook()`) and the written hook
+  (`elk_device_set_written_hook()`, `Device.set_written_hook()`). Rename the code side to match:
+  a device `on-read` hook runs before the table is read and may veto, a device `on-write` hook
+  runs after a write was applied — the same timings as the point actions, with the device hook
+  seeing the whole requested range once where a point action runs once per overlapping point.
+- The access hook keeps its own name for what it alone does: vetoing a client access before it
+  applies (pre-read and pre-write), which the config has no equivalent for. Splitting it into the
+  three hooks re-specifies the ordering — FC 17 runs the write side first, then the read side —
+  across `on-write`, `on-read` and the access hook, and the docs say which hooks a failing one
+  skips.
+- Per-point programmatic `on_read`/`on_write` callbacks (Python `Device.add_point(...,
+  on_read=...)` and the C equivalent, for code-built devices that today switch on addresses
+  inside the one device-wide hook) land with the phase C declarative build, where handlers are
+  registered as callbacks.
 
 ## Long term: industrial simulation and verification framework
 
