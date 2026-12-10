@@ -1973,18 +1973,23 @@ ELK_API void		elk_endpoint_stop(elk_endpoint_t* endpoint);
 ELK_API void		elk_stop_on_signals(elk_endpoint_t* volatile* slot);
 
 /**
- * @brief Runs one poll iteration of every endpoint of the context with a single wait.
+ * @brief Runs one frame of the context: moves every device to the current time and runs one poll
+ *        iteration of every live endpoint with a single wait.
  *
  * Like elk_endpoint_step(), but one call serves all live endpoints, so a host (or
- * elk_run()) can drive TCP, UDP, serial and other endpoints from one thread. An endpoint that
- * stopped or whose byte-stream peer went away is skipped from then on. Everything said for
- * elk_endpoint_step() about threads applies to the whole context.
+ * elk_run()) can drive TCP, UDP, serial and other endpoints from one thread. Every device of
+ * the context ticks in the same call, whether an endpoint serves it or not, so devices never
+ * depend on requests to advance. An endpoint that stopped or whose byte-stream peer went away
+ * is skipped from then on. Everything said for elk_endpoint_step() about threads applies to the
+ * whole context.
  *
  * @param ctx Context.
  * @param max_wait_ms Longest time to block: 0 = do not block, -1 = until the nearest deadline of
- *        any endpoint (at most 1 s).
- * @return ELK_STEP_CONTINUE while some endpoint is live, ELK_STEP_DONE once every one has
- *         stopped or finished (also with no endpoint), ELK_STEP_ERROR if a wait failed.
+ *        any endpoint (at most 1 s). A context with devices waits at most 10 ms either way, and
+ *        with no live endpoint it sleeps that long, so a frame loop keeps ticking.
+ * @return ELK_STEP_CONTINUE while some endpoint is live or the context has devices,
+ *         ELK_STEP_DONE once every endpoint has stopped or finished (also with neither),
+ *         ELK_STEP_ERROR if a wait failed.
  */
 ELK_API int		elk_step(elk_t* ctx, int max_wait_ms);
 
@@ -1993,8 +1998,10 @@ ELK_API int		elk_step(elk_t* ctx, int max_wait_ms);
  *        the nearest deadline, to be followed by elk_step(ctx, 0).
  *
  * The timeout also honours the register view of the context (see elk_endpoint_options_t), which
- * elk_step() draws; it is 0 when no live endpoint is left, so that the next elk_step()
- * returns ELK_STEP_DONE. The descriptors of one context never exceed 512.
+ * elk_step() draws. It is 0 when no live endpoint is left and the context has no devices, so
+ * that the next elk_step() returns ELK_STEP_DONE, and 10 ms when the context has devices but
+ * no endpoint, so that a host loop keeps simulating them. The descriptors of one context never
+ * exceed 512.
  *
  * @param ctx Context.
  * @param out Receives the descriptors; may be NULL when @p cap is 0.
@@ -2007,19 +2014,21 @@ ELK_API elk_result_t	elk_poll_fds(elk_t* ctx, elk_poll_fd_t* out, size_t cap,
 						size_t* count, int* timeout_ms);
 
 /**
- * @brief Steps the whole context until every endpoint stopped or finished, then closes the
+ * @brief Steps the whole context in frames of at most 10 ms until stopped, then closes the
  *        transports.
  *
- * Still call elk_endpoint_close() or elk_destroy() afterwards. With no live endpoint it logs a
- * warning that the devices are only simulated and returns 0 at once.
+ * A frame runs one elk_step(): every device of the context ticks and every live endpoint is
+ * polled, so devices advance with or without endpoints until elk_stop() or a signal. With no
+ * endpoint it logs a warning that the devices are only simulated and keeps simulating them.
+ * Still call elk_endpoint_close() or elk_destroy() afterwards.
  * @param ctx Context.
  * @return 0 after a clean stop, 1 on a poll error.
  */
 ELK_API int		elk_run(elk_t* ctx);
 
 /**
- * @brief Asks every endpoint of the context to stop; the next elk_step() returns
- *        ELK_STEP_DONE.
+ * @brief Asks every endpoint of the context to stop and ends its device simulation; the next
+ *        elk_step() returns ELK_STEP_DONE.
  *
  * Async-signal-safe, like elk_endpoint_stop().
  * @param ctx Context.

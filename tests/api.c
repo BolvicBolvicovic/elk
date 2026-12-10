@@ -3138,7 +3138,7 @@ TEST(ApiServersServeTheirAssignedDevicesTogether)
 	none.id = "";
 	ASSERT_EQ(elk_endpoint_create(ctx, &none, &(elk_endpoint_t*){ NULL }) != ELK_OK);
 
-	ASSERT_EQ(elk_step(ctx, 0), ELK_STEP_DONE);	/* no endpoint yet */
+	ASSERT_EQ(elk_step(ctx, 0), ELK_STEP_CONTINUE);	/* no endpoint yet: the devices tick */
 	elk_endpoint_create(ctx, &a, &sa);
 	elk_endpoint_create(ctx, &b, &sb);
 	ASSERT_EQ(sa != NULL && sb != NULL);
