@@ -37,6 +37,15 @@ const char*	proto_control_set_endpoint_fault(net_link_t* link, fault_kind_t kind
 bool	proto_control_clear_endpoint_fault(net_link_t* link, fault_kind_t kind);
 
 /**
+ * @brief Reads the endpoint fault of @p kind from @p link.
+ * @param link The link of a running endpoint.
+ * @param kind Fault kind; only delay, drop, disconnect, corrupt and restart are endpoint kinds.
+ * @param out Receives percent or schedule and the delay (or restart down time).
+ * @return true when that fault is set; false otherwise.
+ */
+bool	proto_control_endpoint_fault(const net_link_t* link, fault_kind_t kind, fault_t* out);
+
+/**
  * @brief Serves one `/api/` request.
  *
  * @param user A proto_control_t.

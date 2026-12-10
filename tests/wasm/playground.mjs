@@ -135,6 +135,16 @@ if (python) {
 	reply = await request(rt, { transport: 'tcp', port: 1502, fc: 3, address: 0 });
 	check(Boolean(reply.error), `a disconnect fault set from the page closes the connection (${reply.error})`);
 	rt.send({ type: 'fault', unit: 1, kind: 4 });
+	// An endpoint fault belongs to the server, not to one of its devices.
+	rt.send({ type: 'endpoint-fault', index: 0, kind: 1, params: { percent: 100 } });
+	const { state: faulted } = await rt.next((m) => m.type === 'state' && m.state.servers[0].faults?.some((f) => f.name === 'drop'));
+	check(faulted.servers[0].faults.length === 1 && faulted.servers[0].faults[0].percent === 100,
+	      'an endpoint fault set from the page is listed on the server');
+	reply = await request(rt, { transport: 'tcp', port: 1502, fc: 3, address: 0 });
+	check(Boolean(reply.error), `an endpoint drop fault drops the reply (${reply.error})`);
+	rt.send({ type: 'endpoint-fault', index: 0, kind: 1 });
+	reply = await request(rt, { transport: 'tcp', port: 1502, fc: 3, address: 0 });
+	check(!reply.error && reply.values?.[0] === 7, 'clearing the endpoint fault restores replies');
 	await rt.w.terminate();
 }
 console.log('playground runtime test passed');

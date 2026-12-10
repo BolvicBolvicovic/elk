@@ -584,6 +584,29 @@ proto_control_clear_endpoint_fault(net_link_t* link, fault_kind_t kind)
 	return link_kind(kind, &id) && net_link_clear(link, id);
 }
 
+bool
+proto_control_endpoint_fault(const net_link_t* link, fault_kind_t kind, fault_t* out)
+{
+	net_link_kind_t		id;
+	const net_link_fault_t*	f;
+
+	if (!link ||
+	    !out ||
+	    !link_kind(kind, &id) ||
+	    (link->present & (1u << id)) == 0)
+		return false;
+	f = &link->by_kind[id];
+	*out = (fault_t){
+		.percent        = f->percent,
+		.delay_ms       = f->delay_ms,
+		.corrupt_mode   = FAULT_CORRUPT_PDU,
+		.schedule_count = f->schedule_count,
+		.schedule_id    = f->schedule_id,
+	};
+	memcpy(out->schedule, f->schedule, sizeof(out->schedule));
+	return true;
+}
+
 static u32
 list_endpoint_faults(const net_link_t* link, char* out, u32 cap)
 {

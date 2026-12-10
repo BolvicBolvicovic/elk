@@ -837,6 +837,21 @@ ELK_API elk_result_t	elk_endpoint_set_fault(elk_endpoint_t* endpoint, elk_fault_
  */
 ELK_API elk_result_t	elk_endpoint_clear_fault(elk_endpoint_t* endpoint, elk_fault_kind_t kind);
 
+/**
+ * @brief Reads one endpoint fault.
+ *
+ * Endpoint faults are the ones of elk_endpoint_set_fault(): delay, drop, disconnect, corrupt and
+ * restart. The playground uses it to draw the faults that are set, including those a config or a
+ * node set without the page.
+ * @param endpoint Endpoint, not closed.
+ * @param kind Fault kind.
+ * @param out Receives the fault as elk_endpoint_set_fault() takes it (`mode` is ELK_CORRUPT_PDU,
+ *        `code` 0, and `percent` is 0 with a schedule).
+ * @return true when that fault is set; false when it is not, the endpoint is closed or @p kind is
+ *         not an endpoint kind.
+ */
+ELK_API bool		elk_endpoint_fault(elk_endpoint_t* endpoint, elk_fault_kind_t kind, elk_fault_t* out);
+
 #ifndef __cplusplus
 /**
  * @brief Sets a fault on a device or on an endpoint: the one way to set a fault.
