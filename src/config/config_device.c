@@ -123,46 +123,164 @@ parse_any_unit(form_ctx_t* ctx, s7_pointer item, device_t* dev)
 	return form_get_bool(ctx, item, &dev->any_unit);
 }
 
+/* --- (id ...) --- */
+
+/** @brief The ids an (id ...) form gives a device or a point: one member per protocol. */
+typedef struct protocol_ids_t
+{
+	bool		has_modbus;	/**< a (modbus ...) member was given */
+	u32		unit;		/**< (modbus UNIT): the unit id of a device */
+	space_kind_t	space;		/**< (modbus (TABLE ADDRESS)): the table of a point */
+	u32		address;	/**< (modbus (TABLE ADDRESS)): the first address of a point */
+	const char*	mqtt;		/**< (mqtt "..."): the prefix of a device or the topic of a point; NULL for none */
+} protocol_ids_t;
+
+/** @brief Reads one protocol member of an (id ...) form into the ids. */
+typedef bool (*id_member_parser_t)(form_ctx_t*, s7_pointer, protocol_ids_t*);
+
+typedef struct id_member_t id_member_t;
+
+/** @brief One protocol of an (id ...) form: its name and the parser of its member. */
+struct id_member_t
+{
+	const char*		name;
+	id_member_parser_t	parse;
+};
+
+/* (modbus UNIT) addresses a device, (modbus (TABLE ADDRESS)) a point: both spell the one
+ * Modbus id, and the device and point parsers reject the form of the other target. */
+static bool
+parse_modbus_id(form_ctx_t* ctx, s7_pointer form, protocol_ids_t* ids)
+{
+	FORM_SCOPE(ctx, form);
+	static const struct { const char* name; space_kind_t space; } MAPPINGS[] = {
+		{ "coil", SPACE_COIL }, { "discrete", SPACE_DISCRETE },
+		{ "input", SPACE_INPUT }, { "holding", SPACE_HOLDING },
+	};
+	s7_pointer	address_form = s7_cadr(form);
+	const char*	head         = NULL;
+	s64		value        = 0;
+	u32		m            = 0;
+
+	if (s7_list_length(ctx->sc, form) != 2)
+		return form_fail(ctx, "%s: expected (modbus UNIT) or (modbus (TABLE ADDRESS))",
+				 form_text(ctx, form));
+
+	if (s7_is_integer(address_form))
+	{
+		value = (s64)s7_integer(address_form);
+		if (value < 0 || value > 255)
+			return form_fail(ctx, "%s: expected (modbus UNIT) with a whole number between 0 and 255",
+					 form_text(ctx, form));
+		ids->has_modbus = true;
+		ids->unit       = (u32)value;
+		return true;
+	}
+
+	head = form_head_name(address_form);
+	if (!head)
+		return form_fail(ctx, "%s: expected (modbus UNIT) or (modbus (TABLE ADDRESS))",
+				 form_text(ctx, form));
+	while (m < ARRAY_COUNT(MAPPINGS) &&
+	       strcmp(head, MAPPINGS[m].name) != 0)
+		m++;
+	if (m == ARRAY_COUNT(MAPPINGS))
+		return form_fail(ctx, "%s: unknown space '%s' (use coil, discrete, input or holding)",
+				 form_text(ctx, form), head);
+	if (s7_list_length(ctx->sc, address_form) != 2 ||
+	    !s7_is_integer(s7_cadr(address_form)))
+		return form_fail(ctx, "%s: expected (%s ADDRESS) with a whole-number address",
+				 form_text(ctx, form), head);
+	value = (s64)s7_integer(s7_cadr(address_form));
+	if (value < 0 || value > 65535)
+		return form_fail(ctx, "%s: address must be between 0 and 65535",
+				 form_text(ctx, address_form));
+	ids->has_modbus = true;
+	ids->space      = MAPPINGS[m].space;
+	ids->address    = (u32)value;
+	return true;
+}
+
+/* (mqtt "TOPIC"): the topic prefix of a device or the topic of a point; the target parser
+ * checks its own length limit. */
+static bool
+parse_mqtt_id(form_ctx_t* ctx, s7_pointer form, protocol_ids_t* ids)
+{
+	FORM_SCOPE(ctx, form);
+	const char*	text = NULL;
+
+	if (!form_get_string(ctx, form, &text))
+		return false;
+	if (!text[0])
+		return form_fail(ctx, "%s: the mqtt id must not be empty", form_text(ctx, form));
+	ids->mqtt = text;
+	return true;
+}
+
+/** @brief The members of an (id ...) form: a new application protocol adds one entry. */
+static const id_member_t ID_MEMBERS[] = {
+	{ "modbus", parse_modbus_id },
+	{ "mqtt",   parse_mqtt_id   },
+};
+
+/**
+ * @brief Parses the (id ...) form of a device or a point into @p ids.
+ *
+ * The form names its protocol members only; the device and point parsers check that each
+ * member fits the target and copy the ids into the device or point.
+ */
+static bool
+parse_id(form_ctx_t* ctx, s7_pointer item, protocol_ids_t* ids)
+{
+	FORM_SCOPE(ctx, item);
+	const char*	names[ARRAY_COUNT(ID_MEMBERS)];
+	s7_pointer	options = s7_cdr(item);
+
+	*ids = (protocol_ids_t){ .space = SPACE_NONE };
+	for (u32 i = 0; i < ARRAY_COUNT(ID_MEMBERS); i++)
+		names[i] = ID_MEMBERS[i].name;
+	if (!form_check_keys(ctx, options, names, ARRAY_COUNT(names), "id"))
+		return false;
+	for (s7_pointer p = options; s7_is_pair(p); p = s7_cdr(p))
+	{
+		const char*	head = form_head_name(s7_car(p));
+
+		for (u32 m = 0; m < ARRAY_COUNT(ID_MEMBERS); m++)
+		{
+			if (strcmp(head, ID_MEMBERS[m].name) != 0)
+				continue;
+			if (!ID_MEMBERS[m].parse(ctx, s7_car(p), ids))
+				return false;
+			break;
+		}
+	}
+	return true;
+}
+
 /* (id (modbus UNIT) (mqtt "/prefix")): the per-protocol addresses of the device. Modbus
  * clients address it by the unit id; an MQTT publisher puts the (mqtt ...) topics of its
  * points below the prefix. */
 static bool
-parse_id(form_ctx_t* ctx, s7_pointer item, device_t* dev)
+parse_device_id(form_ctx_t* ctx, s7_pointer item, device_t* dev)
 {
 	FORM_SCOPE(ctx, item);
-	static const char* const	keys[] = { "modbus", "mqtt" };
-	s7_pointer			options = s7_cdr(item);
-	s7_pointer			modbus = NULL;
-	const char*			text = NULL;
+	protocol_ids_t	ids = { 0 };
 
-	if (s7_list_length(ctx->sc, item) < 2 ||
-	    !s7_is_pair(s7_cdr(item)))
-		return form_fail(ctx, "%s: expected (id (modbus UNIT)) or (id (modbus UNIT) (mqtt \"/prefix\"))",
-				 form_text(ctx, item));
-	if (!form_check_keys(ctx, options, keys, ARRAY_COUNT(keys), "id"))
+	if (!parse_id(ctx, item, &ids))
 		return false;
-
-	modbus = form_find(ctx, options, "modbus");
-	if (form_is_absent(ctx, modbus))
+	if (!ids.has_modbus)
 		return form_fail(ctx, "%s: the id needs (modbus UNIT): Modbus clients address the device by its unit id",
 				 form_text(ctx, item));
-	if (s7_list_length(ctx->sc, modbus) != 2 ||
-	    !s7_is_integer(s7_cadr(modbus)) ||
-	    s7_integer(s7_cadr(modbus)) < 0 ||
-	    s7_integer(s7_cadr(modbus)) > 255)
+	if (ids.space != SPACE_NONE)
 		return form_fail(ctx, "%s: expected (modbus UNIT) with a whole number between 0 and 255",
-				 form_text(ctx, modbus));
-	dev->unit_id = (u8)s7_integer(s7_cadr(modbus));
-
-	if (!form_opt_string(ctx, options, "mqtt", &text))
-		return false;
-	if (text)
+				 form_text(ctx, form_find(ctx, s7_cdr(item), "modbus")));
+	dev->unit_id = (u8)ids.unit;
+	if (ids.mqtt)
 	{
-		if (!text[0] ||
-		    !device_mqtt_prefix_ok(text))
+		if (!device_mqtt_prefix_ok(ids.mqtt))
 			return form_fail(ctx, "%s: the mqtt prefix must be 1 to %d bytes without '+' or '#'",
 					 form_text(ctx, item), DEVICE_MQTT_PREFIX_MAX - 1);
-		strcpy(dev->mqtt_prefix, text);
+		strcpy(dev->mqtt_prefix, ids.mqtt);
 	}
 	return true;
 }
@@ -853,64 +971,6 @@ parse_encoding(form_ctx_t* ctx, s7_pointer options, bool is_bit, point_t* point)
 	return true;
 }
 
-/* (id (modbus (coil 0)) (mqtt "/topic")): the protocol ids of a point. Both are optional: a
- * point without (modbus ...) keeps its value in the point itself and only the host API and an
- * MQTT publisher see it; without (mqtt ...) it is not published. */
-static bool
-parse_point_id(form_ctx_t* ctx, s7_pointer item, point_t* point, const char** mqtt)
-{
-	FORM_SCOPE(ctx, item);
-	static const char* const	keys[] = { "modbus", "mqtt" };
-	static const struct { const char* name; space_kind_t space; } MAPPINGS[] = {
-		{ "coil", SPACE_COIL }, { "discrete", SPACE_DISCRETE },
-		{ "input", SPACE_INPUT }, { "holding", SPACE_HOLDING },
-	};
-	s7_pointer	options = s7_cdr(item);
-	s7_pointer	modbus  = NULL;
-	const char*	head    = NULL;
-	const char*	text    = NULL;
-	s64		address = 0;
-	u32		m       = 0;
-
-	if (!form_check_keys(ctx, options, keys, ARRAY_COUNT(keys), "id"))
-		return false;
-	modbus = form_find(ctx, options, "modbus");
-	if (!form_is_absent(ctx, modbus))
-	{
-		s7_pointer	space_form = s7_list_length(ctx->sc, modbus) == 2 ? s7_cadr(modbus) : s7_nil(ctx->sc);
-
-		head = form_head_name(space_form);
-		if (!head)
-			return form_fail(ctx, "%s: expected (modbus (coil 0)), (modbus (discrete 0)), "
-					 "(modbus (input 0)) or (modbus (holding 0))",
-					 form_text(ctx, modbus));
-		while (m < ARRAY_COUNT(MAPPINGS) &&
-		       strcmp(head, MAPPINGS[m].name) != 0)
-			m++;
-		if (m == ARRAY_COUNT(MAPPINGS))
-			return form_fail(ctx, "%s: unknown space '%s' (use coil, discrete, input or holding)",
-					 form_text(ctx, modbus), head);
-		if (s7_list_length(ctx->sc, space_form) != 2 ||
-		    !s7_is_integer(s7_cadr(space_form)))
-			return form_fail(ctx, "%s: expected (%s ADDRESS) with a whole-number address",
-					 form_text(ctx, modbus), head);
-		address = (s64)s7_integer(s7_cadr(space_form));
-		if (address < 0 || address > 65535)
-			return form_fail(ctx, "%s: address must be between 0 and 65535",
-					 form_text(ctx, space_form));
-		point->space   = MAPPINGS[m].space;
-		point->address = (u32)address;
-	}
-	if (!form_opt_string(ctx, options, "mqtt", &text))
-		return false;
-	if (text &&
-	    !device_mqtt_topic_ok(text))
-		return form_fail(ctx, "%s: the mqtt topic must be 1 to %d bytes without '+' or '#'",
-				 form_text(ctx, item), DEVICE_MQTT_TOPIC_MAX - 1);
-	*mqtt = text;
-	return true;
-}
-
 /* (point "NAME" (id (modbus (coil 0)) (mqtt "/topic")) readable writable ...): one named signal
  * of the device. A mapped point is neither readable nor writable for Modbus clients unless the
  * matching flag is given. */
@@ -942,9 +1002,25 @@ parse_point(form_ctx_t* ctx, s7_pointer item, device_t* dev)
 		return form_fail(ctx, "%s: the point name '%s' must be 1 to %d lowercase letters, digits or '-'",
 				 form_text(ctx, item), name, DEVICE_POINT_NAME_MAX - 1);
 	id = form_find(ctx, options, "id");
-	if (!form_is_absent(ctx, id) &&
-	    !parse_point_id(ctx, id, &point, &mqtt))
-		return false;
+	if (!form_is_absent(ctx, id))
+	{
+		protocol_ids_t	ids = { 0 };
+
+		if (!parse_id(ctx, id, &ids))
+			return false;
+		if (ids.has_modbus &&
+		    ids.space == SPACE_NONE)
+			return form_fail(ctx, "%s: expected (modbus (coil 0)), (modbus (discrete 0)), "
+					 "(modbus (input 0)) or (modbus (holding 0))",
+					 form_text(ctx, form_find(ctx, s7_cdr(id), "modbus")));
+		if (ids.mqtt &&
+		    !device_mqtt_topic_ok(ids.mqtt))
+			return form_fail(ctx, "%s: the mqtt topic must be 1 to %d bytes without '+' or '#'",
+					 form_text(ctx, id), DEVICE_MQTT_TOPIC_MAX - 1);
+		point.space   = ids.space;
+		point.address = ids.address;
+		mqtt          = ids.mqtt;
+	}
 	base = point.address;
 
 	for (s7_pointer p = options; s7_is_pair(p); p = s7_cdr(p))
@@ -1456,7 +1532,7 @@ struct item_entry_t
 
 static const item_entry_t DEVICE_ITEMS[] = {
 	{ "any-unit",         parse_any_unit         },
-	{ "id",               parse_id               },
+	{ "id",               parse_device_id        },
 	{ "endpoints",        parse_endpoints        },
 	{ "exception-status", parse_exception_status },
 	{ "server-id",        parse_server_id        },
