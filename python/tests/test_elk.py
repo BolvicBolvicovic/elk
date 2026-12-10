@@ -157,6 +157,10 @@ class LayoutTest(unittest.TestCase):
         expected.update(mine("FL", _lib.FaultC, [("schedule[0]", _lib._FaultStep)]))
         expected.update(mine("RI", _lib.RemoteInfoC, []))
         expected.update(mine("CU", _lib.CustomFaultC, [("schedule[0]", _lib._FaultStep)]))
+        expected.update(mine("DO", _lib.DeviceOptionsC, []))
+        expected.update(mine("RO", _lib.RemoteOptionsC, []))
+        expected.update(mine("OP", _lib.OptionsC, []))
+        expected.update(mine("FC", _lib.FunctionCodeC, []))
         expected["FT"] = (ctypes.sizeof(_lib.FaultTargetC),)
         expected["FT.kind"] = (_lib.FaultTargetC.kind.offset, _lib.FaultTargetC.kind.size)
         expected["FT.point"] = (_lib.FaultTargetC.point.offset, _lib.FaultTargetC.point.size)
@@ -199,7 +203,11 @@ class LayoutTest(unittest.TestCase):
                               ("RQ", "elk_request_t", _lib.RequestC),
                               ("FL", "elk_fault_t", _lib.FaultC),
                               ("RI", "elk_remote_info_t", _lib.RemoteInfoC),
-                              ("CU", "elk_custom_fault_t", _lib.CustomFaultC)):
+                              ("CU", "elk_custom_fault_t", _lib.CustomFaultC),
+                              ("DO", "elk_device_options_t", _lib.DeviceOptionsC),
+                              ("RO", "elk_remote_options_t", _lib.RemoteOptionsC),
+                              ("OP", "elk_options_t", _lib.OptionsC),
+                              ("FC", "elk_function_code_t", _lib.FunctionCodeC)):
             want = header_fields(text, tag)
             have = set()
             for name, _ in cls._fields_:
