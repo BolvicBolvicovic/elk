@@ -11,6 +11,8 @@
 #include <string.h>
 
 typedef struct item_entry_t item_entry_t;
+typedef struct protocol_ids_t protocol_ids_t;
+typedef struct id_member_t id_member_t;
 
 /** @brief Value types as the config spells them; VT_BOOL is implied by coils and discrete inputs. */
 static const char* const TYPE_NAMES[] = {
@@ -126,19 +128,17 @@ parse_any_unit(form_ctx_t* ctx, s7_pointer item, device_t* dev)
 /* --- (id ...) --- */
 
 /** @brief The ids an (id ...) form gives a device or a point: one member per protocol. */
-typedef struct protocol_ids_t
+struct protocol_ids_t
 {
 	bool		has_modbus;	/**< a (modbus ...) member was given */
 	u32		unit;		/**< (modbus UNIT): the unit id of a device */
 	space_kind_t	space;		/**< (modbus (TABLE ADDRESS)): the table of a point */
 	u32		address;	/**< (modbus (TABLE ADDRESS)): the first address of a point */
 	const char*	mqtt;		/**< (mqtt "..."): the prefix of a device or the topic of a point; NULL for none */
-} protocol_ids_t;
+};
 
 /** @brief Reads one protocol member of an (id ...) form into the ids. */
 typedef bool (*id_member_parser_t)(form_ctx_t*, s7_pointer, protocol_ids_t*);
-
-typedef struct id_member_t id_member_t;
 
 /** @brief One protocol of an (id ...) form: its name and the parser of its member. */
 struct id_member_t
