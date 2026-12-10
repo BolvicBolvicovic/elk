@@ -58,11 +58,12 @@ Writing style, on every page:
 
 ## Branding
 
-- Rethink the logo: it is a moose, and the framework is called elk. Why: the mark should not
-  confuse the name — a larger animal than the one drawn — with the project, and it should say what
-  elk does: simulate devices and verify real systems. Decide between an elk, an abstract mark
-  (endpoints and traffic, a Modbus frame, a signal) and dropping the animal, then redo the README
-  header, the site favicon and the social preview from that one source.
+- Keep the animal on the logo but draw the right one: the current mark is a moose, and the
+  framework is called elk. Why: the mark should show the animal the project is named after, not a
+  different one. Redraw the silhouette as an elk (the North American elk, wapiti — not the European
+  "elk", which is a moose) in the same flat orange style and proportions as the current mark, with
+  the existing `elk` wordmark, and regenerate `docs/assets/elk-logo.svg`, `elk-lockup.svg`, the
+  README header, the favicon and the social preview from that one source.
 
 ## Long term: industrial simulation and verification framework
 
