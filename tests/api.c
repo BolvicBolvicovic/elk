@@ -133,7 +133,7 @@ TEST(ApiBuildCreatesDevicesPointsAndEndpoint)
 		{ .id.modbus.space = ELK_INPUT, .id.modbus.address = 3, .type = ELK_TYPE_U16, .value = 9 },
 	};
 	const char*		endpoints[] = { "ep" };
-	const elk_desc_device_t	device = {
+	const elk_device_options_t	device = {
 		.name = "pump",
 		.id.modbus.address = 7,
 		.points = points,
@@ -142,7 +142,7 @@ TEST(ApiBuildCreatesDevicesPointsAndEndpoint)
 		.endpoint_count = ARRAY_COUNT(endpoints),
 	};
 	elk_endpoint_options_t	options = ELK_ENDPOINT_OPTIONS_INIT;
-	const elk_desc_t	desc = {
+	const elk_options_t	opts = {
 		.devices = &device,
 		.device_count = 1,
 		.endpoints = &options,
@@ -154,7 +154,7 @@ TEST(ApiBuildCreatesDevicesPointsAndEndpoint)
 
 	options.id = "ep";
 	options.port = 0;
-	ASSERT_EQ(elk_build(&ctx, &desc), ELK_OK);
+	ASSERT_EQ(elk_build(&ctx, &opts), ELK_OK);
 	DEFER(ts_defer_destroy, &ctx);
 	ASSERT(ctx != NULL);
 	ASSERT_EQ(elk_device_count(ctx), 1);
@@ -175,14 +175,14 @@ TEST(ApiBuildAppliesDeviceFaults)
 	elk_t*				ctx = NULL;
 	static const elk_fault_t	delay = { .percent = 100, .delay_ms = 10 };
 	static const elk_fault_t* const	faults[ELK_FAULT_KIND_COUNT] = { [ELK_FAULT_DELAY] = &delay };
-	const elk_desc_device_t	device = {
+	const elk_device_options_t	device = {
 		.id.modbus.address = 3,
 		.faults = faults,
 	};
-	const elk_desc_t	desc = { .devices = &device, .device_count = 1 };
+	const elk_options_t	opts = { .devices = &device, .device_count = 1 };
 	elk_device_info_t	info;
 
-	ASSERT_EQ(elk_build(&ctx, &desc), ELK_OK);
+	ASSERT_EQ(elk_build(&ctx, &opts), ELK_OK);
 	DEFER(ts_defer_destroy, &ctx);
 	ASSERT_EQ(elk_device_count(ctx), 1);
 	ASSERT(elk_device_info(elk_device_at(ctx, 0), &info));
@@ -193,15 +193,15 @@ TEST(ApiBuildAppliesDeviceFaults)
 TEST(ApiBuildNamesTheFailingEntry)
 {
 	elk_point_t	points[] = { holding(0, 1), holding(0, 2) };
-	const elk_desc_device_t	device = {
+	const elk_device_options_t	device = {
 		.id.modbus.address = 1,
 		.points = points,
 		.point_count = ARRAY_COUNT(points),
 	};
-	const elk_desc_t	desc = { .devices = &device, .device_count = 1 };
+	const elk_options_t	opts = { .devices = &device, .device_count = 1 };
 	elk_t*		ctx = NULL;
 
-	ASSERT_EQ(elk_build(&ctx, &desc), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_build(&ctx, &opts), ELK_ERR_INVALID);
 	ASSERT(ctx == NULL);
 	ASSERT(strstr(elk_last_error(NULL), "devices[0].points[1]") != NULL);
 }
@@ -209,10 +209,10 @@ TEST(ApiBuildNamesTheFailingEntry)
 TEST(ApiBuildRejectsInvalidDescriptions)
 {
 	elk_t*			ctx = (elk_t*)1;
-	const elk_desc_t	empty = { 0 };
-	const elk_desc_t	bad_tui = { .tui_ms = 9 };
-	elk_desc_device_t	device = { 0 };
-	const elk_desc_t	missing_points = { .devices = &device, .device_count = 1 };
+	const elk_options_t	empty = { 0 };
+	const elk_options_t	bad_tui = { .tui_ms = 9 };
+	elk_device_options_t	device = { 0 };
+	const elk_options_t	missing_points = { .devices = &device, .device_count = 1 };
 
 	ASSERT_EQ(elk_build(NULL, &empty), ELK_ERR_INVALID);
 	ASSERT_EQ(elk_build(&ctx, NULL), ELK_ERR_INVALID);

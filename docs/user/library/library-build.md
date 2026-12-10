@@ -1,22 +1,22 @@
-# Building from a description
+# Building from options
 
-`elk_build()` creates a whole context from one description instead of a sequence of
-`elk_add_device()`, `elk_device_add_point()` and `elk_endpoint_create()` calls. The description is
-plain data, so it can be `static const`; the build copies what it keeps.
+`elk_build()` creates a whole context from one `elk_options_t` instead of a sequence of
+`elk_add_device()`, `elk_device_add_point()` and `elk_endpoint_create()` calls. The options are
+plain data, so they can be `static const`; the build copies what it keeps.
 
 ```c
-elk_result_t elk_build(elk_t** out, const elk_desc_t* desc);
+elk_result_t elk_build(elk_t** out, const elk_options_t* options);
 ```
 
-The context is first (`&ctx`), as in every constructor of the C API. The arrays in the description
-are read during the call and not kept.
+The context is first (`&ctx`), as in every constructor of the C API. The arrays in the options are
+read during the call and not kept.
 
-## Description
+## Options
 
 ```c
-struct elk_desc_t
+struct elk_options_t
 {
-    const elk_desc_device_t*        devices;
+    const elk_device_options_t*     devices;
     uint32_t                        device_count;
     const elk_endpoint_options_t*   endpoints;
     uint32_t                        endpoint_count;
@@ -28,7 +28,7 @@ A device holds its protocol ids, its points, the ids of the endpoints that serve
 faults and `any_unit`:
 
 ```c
-struct elk_desc_device_t
+struct elk_device_options_t
 {
     const char*             name;
     elk_protocol_ids_t      id;
@@ -42,12 +42,12 @@ struct elk_desc_device_t
 ```
 
 An endpoint entry is `elk_endpoint_options_t`, the same options `elk_endpoint_create()` takes.
-Use `ELK_ENDPOINT_OPTIONS_INIT` (or `elk_endpoint_options_defaults()` in a non-static
-description) to start from the config defaults, then set `id`, the transport and its fields.
+Use `ELK_ENDPOINT_OPTIONS_INIT` (or `elk_endpoint_options_defaults()` in non-static options) to
+start from the config defaults, then set `id`, the transport and its fields.
 
 The build order is devices, points, `any_unit`, endpoint bindings, endpoints, then device faults
-(so a fault is checked against the transports that will carry it). A description with no endpoints
-builds a device-only context, exactly as a config without `(endpoint ...)` does.
+(so a fault is checked against the transports that will carry it). Options with no endpoints build
+a device-only context, exactly as a config without `(endpoint ...)` does.
 
 ## Errors
 
@@ -62,9 +62,10 @@ endpoints[1]: cannot listen on 127.0.0.1:1502 (address in use, invalid, or TLS s
 ## Current scope
 
 This is the first slice of the declarative path. It covers devices, points, device faults, endpoint
-bindings and endpoint options, including the terminal UI interval. Machines, point actions and
-remotes are not fields of the description yet; add them with the existing imperative calls after
-`elk_build()` returns, exactly as a program that builds its devices by hand does.
+bindings and endpoint options, including the terminal UI interval. Compared with a config, these
+are still missing from the options: functions (custom function codes), machines, point actions,
+links and remotes. Add them with the existing imperative calls after `elk_build()` returns, exactly
+as a program that builds its devices by hand does.
 
 ## Example
 
@@ -92,7 +93,7 @@ static const elk_fault_t* const faults[ELK_FAULT_KIND_COUNT] = {
 int main(void)
 {
     elk_endpoint_options_t endpoint = ELK_ENDPOINT_OPTIONS_INIT;
-    const elk_desc_device_t devices[] = {
+    const elk_device_options_t devices[] = {
         {
             .name = "boiler",
             .id = { .modbus = { .address = 1 }, .mqtt = "/boiler" },
@@ -108,14 +109,14 @@ int main(void)
 
     endpoint.id = "plc";
     endpoint.port = 1502;
-    const elk_desc_t desc = {
+    const elk_options_t options = {
         .devices = devices,
         .device_count = 1,
         .endpoints = &endpoint,
         .endpoint_count = 1,
     };
 
-    result = elk_build(&ctx, &desc);
+    result = elk_build(&ctx, &options);
     if (result != ELK_OK) {
         fprintf(stderr, "build: %s\n", elk_last_error(NULL));
         return 1;

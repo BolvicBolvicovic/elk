@@ -2405,7 +2405,7 @@ elk_endpoint_create(elk_t* ctx, const elk_endpoint_options_t* in, elk_endpoint_t
 
 /** @brief Sets a failure for a description that could not even create a context. */
 static elk_result_t __attribute__((format(printf, 1, 2)))
-build_desc_error(const char* fmt, ...)
+build_options_error(const char* fmt, ...)
 {
 	va_list	args;
 	char	text[512];
@@ -2441,7 +2441,7 @@ build_abort(elk_t** out, elk_result_t code)
 }
 
 elk_result_t
-elk_build(elk_t** out, const elk_desc_t* desc)
+elk_build(elk_t** out, const elk_options_t* options)
 {
 	elk_result_t		result;
 	elk_t*			ctx;
@@ -2449,32 +2449,32 @@ elk_build(elk_t** out, const elk_desc_t* desc)
 	char			where[96];
 
 	if (!out)
-		return build_desc_error("the context output is required");
+		return build_options_error("the context output is required");
 	*out = NULL;
-	if (!desc)
-		return build_desc_error("a description is required");
-	if (desc->device_count > ELK_MAX_DEVICES)
-		return build_desc_error("the description has %u devices, at most %d fit",
-					desc->device_count, ELK_MAX_DEVICES);
-	if (desc->endpoint_count > ELK_MAX_ENDPOINTS)
-		return build_desc_error("the description has %u endpoints, at most %d fit",
-					desc->endpoint_count, ELK_MAX_ENDPOINTS);
-	if (desc->device_count && !desc->devices)
-		return build_desc_error("device_count is not 0 but devices is NULL");
-	if (desc->endpoint_count && !desc->endpoints)
-		return build_desc_error("endpoint_count is not 0 but endpoints is NULL");
-	if (desc->tui_ms &&
-	    (desc->tui_ms < 10 || desc->tui_ms > 60000))
-		return build_desc_error("tui_ms must be 0 or 10 to 60000");
-	for (u32 i = 0; i < desc->device_count; i++)
+	if (!options)
+		return build_options_error("options are required");
+	if (options->device_count > ELK_MAX_DEVICES)
+		return build_options_error("the options have %u devices, at most %d fit",
+					options->device_count, ELK_MAX_DEVICES);
+	if (options->endpoint_count > ELK_MAX_ENDPOINTS)
+		return build_options_error("the options have %u endpoints, at most %d fit",
+					options->endpoint_count, ELK_MAX_ENDPOINTS);
+	if (options->device_count && !options->devices)
+		return build_options_error("device_count is not 0 but devices is NULL");
+	if (options->endpoint_count && !options->endpoints)
+		return build_options_error("endpoint_count is not 0 but endpoints is NULL");
+	if (options->tui_ms &&
+	    (options->tui_ms < 10 || options->tui_ms > 60000))
+		return build_options_error("tui_ms must be 0 or 10 to 60000");
+	for (u32 i = 0; i < options->device_count; i++)
 	{
-		if (desc->devices[i].point_count > ELK_MAX_POINTS)
-			return build_desc_error("devices[%u] has %u points, at most %d fit", i,
-						desc->devices[i].point_count, ELK_MAX_POINTS);
-		if (desc->devices[i].point_count && !desc->devices[i].points)
-			return build_desc_error("devices[%u].point_count is not 0 but points is NULL", i);
-		if (desc->devices[i].endpoint_count && !desc->devices[i].endpoints)
-			return build_desc_error("devices[%u].endpoint_count is not 0 but endpoints is NULL", i);
+		if (options->devices[i].point_count > ELK_MAX_POINTS)
+			return build_options_error("devices[%u] has %u points, at most %d fit", i,
+						options->devices[i].point_count, ELK_MAX_POINTS);
+		if (options->devices[i].point_count && !options->devices[i].points)
+			return build_options_error("devices[%u].point_count is not 0 but points is NULL", i);
+		if (options->devices[i].endpoint_count && !options->devices[i].endpoints)
+			return build_options_error("devices[%u].endpoint_count is not 0 but endpoints is NULL", i);
 	}
 
 	result = elk_create(out);
@@ -2482,9 +2482,9 @@ elk_build(elk_t** out, const elk_desc_t* desc)
 		return result;
 	ctx = *out;
 
-	for (u32 i = 0; i < desc->device_count; i++)
+	for (u32 i = 0; i < options->device_count; i++)
 	{
-		const elk_desc_device_t*	d = &desc->devices[i];
+		const elk_device_options_t*	d = &options->devices[i];
 
 		snprintf(where, sizeof(where), "devices[%u]", i);
 		result = elk_add_device(ctx, &d->id, d->name, &devices[i]);
@@ -2515,20 +2515,20 @@ elk_build(elk_t** out, const elk_desc_t* desc)
 		}
 	}
 
-	for (u32 i = 0; i < desc->endpoint_count; i++)
+	for (u32 i = 0; i < options->endpoint_count; i++)
 	{
 		elk_endpoint_t*	endpoint;
 
 		snprintf(where, sizeof(where), "endpoints[%u]", i);
-		result = elk_endpoint_create(ctx, &desc->endpoints[i], &endpoint);
+		result = elk_endpoint_create(ctx, &options->endpoints[i], &endpoint);
 		if (result != ELK_OK)
 			return build_abort(out, build_fail(ctx, result, where));
 	}
 
 	/* Faults are checked against the endpoint transports, so they come after the endpoints. */
-	for (u32 i = 0; i < desc->device_count; i++)
+	for (u32 i = 0; i < options->device_count; i++)
 	{
-		const elk_desc_device_t*	d = &desc->devices[i];
+		const elk_device_options_t*	d = &options->devices[i];
 
 		if (!d->faults)
 			continue;
@@ -2543,9 +2543,9 @@ elk_build(elk_t** out, const elk_desc_t* desc)
 		}
 	}
 
-	if (desc->tui_ms)
+	if (options->tui_ms)
 	{
-		result = elk_set_tui(ctx, desc->tui_ms);
+		result = elk_set_tui(ctx, options->tui_ms);
 		if (result != ELK_OK)
 			return build_abort(out, build_fail(ctx, result, "tui"));
 	}

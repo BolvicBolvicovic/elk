@@ -65,8 +65,8 @@ typedef enum elk_clock_field_t elk_clock_field_t;
 typedef struct elk_modbus_id_t elk_modbus_id_t;
 typedef struct elk_protocol_ids_t elk_protocol_ids_t;
 typedef struct elk_point_t elk_point_t;
-typedef struct elk_desc_device_t elk_desc_device_t;
-typedef struct elk_desc_t elk_desc_t;
+typedef struct elk_device_options_t elk_device_options_t;
+typedef struct elk_options_t elk_options_t;
 typedef enum elk_fault_kind_t elk_fault_kind_t;
 typedef struct elk_device_info_t elk_device_info_t;
 typedef struct elk_action_t elk_action_t;
@@ -1699,12 +1699,12 @@ struct elk_endpoint_options_t
 	}
 
 /**
- * @brief One device of an elk_desc_t: its ids, points, endpoint bindings and faults.
+ * @brief One device of an elk_options_t: its ids, points, endpoint bindings and faults.
  *
  * A zero-initialised device is unnamed, unit 0, with no points, endpoints or faults. The arrays
  * are read during elk_build() and not kept.
  */
-struct elk_desc_device_t
+struct elk_device_options_t
 {
 	const char*		name;		/**< name, copied; NULL means "unnamed" */
 	elk_protocol_ids_t	id;		/**< Modbus unit id and MQTT prefix */
@@ -1718,15 +1718,15 @@ struct elk_desc_device_t
 };
 
 /**
- * @brief A complete context description for elk_build().
+ * @brief The options of a whole context for elk_build().
  *
  * The arrays are read during the build and not kept. Devices are created first, then their
- * points, endpoint bindings and the endpoints, then the device faults. A description with no
- * endpoints builds a device-only context, as a config without `(endpoint ...)` does.
+ * points, endpoint bindings and the endpoints, then the device faults. Options with no endpoints
+ * build a device-only context, as a config without `(endpoint ...)` does.
  */
-struct elk_desc_t
+struct elk_options_t
 {
-	const elk_desc_device_t*	devices;	/**< devices, built in order */
+	const elk_device_options_t*	devices;	/**< devices, built in order */
 	uint32_t			device_count;	/**< number of entries in `devices` */
 	const elk_endpoint_options_t*	endpoints;	/**< endpoint options, built in order */
 	uint32_t			endpoint_count;	/**< number of entries in `endpoints` */
@@ -1770,16 +1770,16 @@ ELK_API elk_result_t	elk_endpoint_create(elk_t* ctx, const elk_endpoint_options_
  * elk_last_error(NULL), naming the entry that failed (for example
  * `devices[0].points[1]: ...`).
  *
- * The description is still partial: machines, point actions and remotes are not fields yet, so a
+ * The options are still partial: machines, point actions and remotes are not fields yet, so a
  * program that needs them adds them with the imperative calls after the build.
  *
  * @param out Receives the context, or NULL on failure.
- * @param desc Description; the arrays are read during the call and not kept.
- * @return ELK_OK, ELK_ERR_INVALID for a NULL argument or an invalid description entry, or the
+ * @param options Options; the arrays are read during the call and not kept.
+ * @return ELK_OK, ELK_ERR_INVALID for a NULL argument or an invalid options entry, or the
  *         reason a device or endpoint cannot be created (ELK_ERR_NOMEM, ELK_ERR_LISTEN,
  *         ELK_ERR_SERIAL). The message is in elk_last_error(NULL) on failure.
  */
-ELK_API elk_result_t	elk_build(elk_t** out, const elk_desc_t* desc);
+ELK_API elk_result_t	elk_build(elk_t** out, const elk_options_t* options);
 
 /**
  * @brief Starts an endpoint with the (endpoint ...) section of the last elk_load_config().
