@@ -11,8 +11,9 @@ Selects the transport and the listen, serial, timing, TLS and HTTP options of on
 ## Default
 
 If the form is omitted: no endpoint is created and the file only simulates its devices; `elk`
-exits with a message asking for an `(endpoint ...)` form when asked to serve them over the
-network (`--web` still works: it serves the special HTTP endpoint, not the config's).
+accepts it, logs a warning that there is no endpoint to run, and exits 0. `--check` validates the
+same file without starting anything (`--web` still works: it serves the special HTTP endpoint, not
+the config's).
 
 ## Valid in
 
