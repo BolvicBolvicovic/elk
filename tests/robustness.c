@@ -54,7 +54,7 @@ struct fixture_t
 static void
 fixture_start(fixture_t* f, elk_mode_t mode)
 {
-	elk_point_t		p = { .space = ELK_HOLDING, .address = 0, .type = ELK_TYPE_U16,
+	elk_point_t		p = { .id.modbus.space = ELK_HOLDING, .id.modbus.address = 0, .type = ELK_TYPE_U16,
 				      .kind = ELK_POINT_STATIC, .value = 0x1234, .readable = true };
 	elk_endpoint_options_t	o = elk_endpoint_options_defaults();
 	elk_device_t*	dev = NULL;
@@ -63,7 +63,7 @@ fixture_start(fixture_t* f, elk_mode_t mode)
 	f->mode = mode;
 	f->port = ts_free_port();
 	ASSERT_MSG(f->ctx, "mode %d: no context", (int)mode);
-	elk_add_device(f->ctx, 1, "robust", &dev);
+	elk_add_device(f->ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "robust", &dev);
 	ASSERT_MSG(dev, "mode %d: no device", (int)mode);
 	ASSERT_MSG(elk_device_add_point(dev, &p) == ELK_OK, "mode %d: add point", (int)mode);
 	ASSERT_MSG(elk_device_add_endpoint(dev, "ep") == ELK_OK, "mode %d: bind endpoint", (int)mode);

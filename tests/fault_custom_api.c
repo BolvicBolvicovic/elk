@@ -18,11 +18,11 @@ four_registers(elk_t** ctx)
 	elk_device_t* dev = NULL;
 
 	if (elk_create(ctx) != ELK_OK ||
-	    elk_add_device(*ctx, 1, "faults", &dev) != ELK_OK)
+	    elk_add_device(*ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "faults", &dev) != ELK_OK)
 		return NULL;
 	for (uint32_t i = 0; i < 4; i++)
 	{
-		elk_point_t p = { .space = ELK_HOLDING, .address = i, .type = ELK_TYPE_U16,
+		elk_point_t p = { .id.modbus.space = ELK_HOLDING, .id.modbus.address = i, .type = ELK_TYPE_U16,
 				     .value = 10.0 * (i + 1), .readable = true };
 
 		if (elk_device_add_point(dev, &p) != ELK_OK)

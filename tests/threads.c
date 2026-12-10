@@ -109,12 +109,12 @@ fx_start(fx_t* fx)
 	fx->port = ts_free_port();
 	if (fx->port == 0 ||
 	    elk_create(&fx->ctx) != ELK_OK ||
-	    elk_add_device(fx->ctx, 1, "threads", &fx->dev) != ELK_OK ||
+	    elk_add_device(fx->ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "threads", &fx->dev) != ELK_OK ||
 	    elk_device_add_endpoint(fx->dev, "ep") != ELK_OK)
 		return false;
 	for (uint32_t i = 0; i < 4; i++)
 	{
-		elk_point_t p = { .space = ELK_HOLDING, .address = i, .type = ELK_TYPE_U16, .readable = true };
+		elk_point_t p = { .id.modbus.space = ELK_HOLDING, .id.modbus.address = i, .type = ELK_TYPE_U16, .readable = true };
 
 		if (elk_device_add_point(fx->dev, &p) != ELK_OK)
 			return false;

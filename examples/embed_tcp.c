@@ -40,7 +40,7 @@ main(void)
 	elk_device_t* dev      = NULL;
 	elk_endpoint_t* endpoint   = NULL;
 	elk_endpoint_options_t options = elk_endpoint_options_defaults();
-	elk_point_t	point     = { .space = ELK_HOLDING, .address = 10, .type = ELK_TYPE_U16, .value = 1234,
+	elk_point_t	point     = { .id.modbus.space = ELK_HOLDING, .id.modbus.address = 10, .type = ELK_TYPE_U16, .value = 1234,
 				      .name = "holding-10", .readable = true };
 	int		client    = -1;
 	int		status    = 1;
@@ -52,7 +52,7 @@ main(void)
 		fprintf(stderr, "%s\n", elk_last_error(NULL));
 		return 1;
 	}
-	if (elk_add_device(ctx, 1, "embedded", &dev) != ELK_OK ||
+	if (elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "embedded", &dev) != ELK_OK ||
 	    elk_device_add_point(dev, &point) != ELK_OK ||
 	    elk_device_add_endpoint(dev, options.id) != ELK_OK)
 	{

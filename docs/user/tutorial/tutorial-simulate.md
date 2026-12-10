@@ -114,7 +114,7 @@ main(void)
 		fprintf(stderr, "error: %s\n", elk_last_error(NULL));
 		return 1;
 	}
-	if (elk_add_device(ctx, 1, "Pump station", &dev) != ELK_OK)
+	if (elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "Pump station", &dev) != ELK_OK)
 	{
 		fprintf(stderr, "error: %s\n", elk_last_error(ctx));
 		return 1;
@@ -122,31 +122,31 @@ main(void)
 
 	elk_point_t points[] = {
 		/* As in step 1: the points a client writes, and the ones the program drives. */
-		{ .space = ELK_HOLDING, .address = 0, .type = ELK_TYPE_F32, .value = 2.5 },  /* setpoint, m */
-		{ .space = ELK_HOLDING, .address = 2, .type = ELK_TYPE_U16, .value = 1 },    /* mode */
-		{ .space = ELK_HOLDING, .address = 10, .type = ELK_TYPE_STRING, .length = 8,
+		{ .id = { .modbus = { .space = ELK_HOLDING, .address = 0 } }, .type = ELK_TYPE_F32, .value = 2.5 },  /* setpoint, m */
+		{ .id = { .modbus = { .space = ELK_HOLDING, .address = 2 } }, .type = ELK_TYPE_U16, .value = 1 },    /* mode */
+		{ .id = { .modbus = { .space = ELK_HOLDING, .address = 10 } }, .type = ELK_TYPE_STRING, .length = 8,
 		  .text = "NORTH-01", .read_only = true },                                         /* site name */
-		{ .space = ELK_COIL, .address = 0, .type = ELK_TYPE_BOOL },                  /* run command */
-		{ .space = ELK_DISCRETE, .address = 0, .type = ELK_TYPE_BOOL },              /* high alarm */
-		{ .space = ELK_DISCRETE, .address = 1, .type = ELK_TYPE_BOOL },              /* low alarm */
-		{ .space = ELK_DISCRETE, .address = 2, .type = ELK_TYPE_BOOL },              /* pump running */
-		{ .space = ELK_INPUT, .address = 0, .type = ELK_TYPE_F32, .value = 2.5 },    /* level, m */
-		{ .space = ELK_INPUT, .address = 10, .type = ELK_TYPE_U32, .value = 0 },     /* run seconds */
+		{ .id = { .modbus = { .space = ELK_COIL, .address = 0 } }, .type = ELK_TYPE_BOOL },                  /* run command */
+		{ .id = { .modbus = { .space = ELK_DISCRETE, .address = 0 } }, .type = ELK_TYPE_BOOL },              /* high alarm */
+		{ .id = { .modbus = { .space = ELK_DISCRETE, .address = 1 } }, .type = ELK_TYPE_BOOL },              /* low alarm */
+		{ .id = { .modbus = { .space = ELK_DISCRETE, .address = 2 } }, .type = ELK_TYPE_BOOL },              /* pump running */
+		{ .id = { .modbus = { .space = ELK_INPUT, .address = 0 } }, .type = ELK_TYPE_F32, .value = 2.5 },    /* level, m */
+		{ .id = { .modbus = { .space = ELK_INPUT, .address = 10 } }, .type = ELK_TYPE_U32, .value = 0 },     /* run seconds */
 
 		/* Outflow in m3/h: 40 plus or minus 6 over a two-minute period, with some gaussian noise. */
-		{ .space = ELK_INPUT, .address = 2, .type = ELK_TYPE_F32, .kind = ELK_POINT_SINE,
+		{ .id = { .modbus = { .space = ELK_INPUT, .address = 2 } }, .type = ELK_TYPE_F32, .kind = ELK_POINT_SINE,
 		  .sine = { .offset = 40, .amplitude = 6, .period_ms = 120000 },
 		  .noise = { .amplitude = 0.8, .every_ms = 500, .gaussian = true } },
 
 		/* Motor current in tenths of an ampere: heads for 12.0 A (120) while "pump running" is on
 		 * and back to 0 when it is off, closing 63% of the gap every 1.5 seconds. */
-		{ .space = ELK_INPUT, .address = 4, .type = ELK_TYPE_U16, .kind = ELK_POINT_LAG,
+		{ .id = { .modbus = { .space = ELK_INPUT, .address = 4 } }, .type = ELK_TYPE_U16, .kind = ELK_POINT_LAG,
 		  .lag = { .target_is_point = true, .target_space = ELK_DISCRETE, .target_address = 2,
 			   .tau_ms = 1500, .gain = 120 },
 		  .noise = { .amplitude = 2, .every_ms = 250 } },
 
 		/* Wall clock, seconds since 1970. */
-		{ .space = ELK_INPUT, .address = 20, .type = ELK_TYPE_U32, .kind = ELK_POINT_CLOCK,
+		{ .id = { .modbus = { .space = ELK_INPUT, .address = 20 } }, .type = ELK_TYPE_U32, .kind = ELK_POINT_CLOCK,
 		  .clock_field = ELK_CLOCK_UNIX },
 	};
 

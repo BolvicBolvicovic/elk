@@ -141,6 +141,8 @@ class LayoutTest(unittest.TestCase):
         expected.update(mine("P", _lib.PointC, [("ramp", _lib._Ramp), ("sine", _lib._Sine),
                                                 ("lag", _lib._Lag), ("noise", _lib._Noise),
                                                 ("degradation", _lib._Degradation)]))
+        expected.update(mine("PID", _lib.ProtocolIdsC, []))
+        expected.update(mine("MID", _lib.ModbusIdC, []))
         expected.update(mine("I", _lib.DeviceInfoC, [("faults[0]", _lib._FaultInfo),
                                                      ("custom_fcs[0]", _lib._CustomFc)]))
         expected.update(mine("A", _lib.AccessC, []))
@@ -183,6 +185,8 @@ class LayoutTest(unittest.TestCase):
                   "AC": {"params": _lib._ActionParam}}
         for key, tag, cls in (("O", "elk_endpoint_options_t", _lib.EndpointOptionsC),
                               ("P", "elk_point_t", _lib.PointC),
+                              ("PID", "elk_protocol_ids_t", _lib.ProtocolIdsC),
+                              ("MID", "elk_modbus_id_t", _lib.ModbusIdC),
                               ("I", "elk_device_info_t", _lib.DeviceInfoC),
                               ("A", "elk_access_t", _lib.AccessC),
                               ("FR", "elk_frame_t", _lib.FrameC),
@@ -314,6 +318,25 @@ class DeviceTest(unittest.TestCase):
         ]:
             with self.assertRaisesRegex(ElkError, why):
                 d.add_point(**kwargs)
+
+    def test_protocol_ids(self):
+        other = self.ctx.add_device(elk.ProtocolIds.device(7, "/boiler"), "ids")
+        self.assertEqual(other.info().unit_id, 7)
+        other.add_point("temperature", type="f32", value=3.5, readable=True,
+                        ids=elk.ProtocolIds.point("holding", 0, "/temperature"))
+        point = other.points()[0]
+        self.assertEqual((point.space, point.address), (elk.Space.HOLDING, 0))
+        self.assertEqual((point.name, point.mqtt_topic), ("temperature", "/temperature"))
+        self.assertTrue(point.readable)
+        self.assertTrue(point.read_only)  # ids follow the named form: not writable unless asked
+        other.add_point("scratch", ids=elk.ProtocolIds(elk.ModbusId(elk.Space.NONE, 0)))
+        self.assertEqual(other.points()[1].space, elk.Space.NONE)
+        with self.assertRaisesRegex(ElkError, "not both"):
+            other.add_point("x", ids=elk.ProtocolIds.point("coil", 1), space="coil", address=1)
+        with self.assertRaisesRegex(ElkError, "0 to 255"):
+            elk.ProtocolIds.device(999)
+        with self.assertRaisesRegex(ElkError, "prefix"):
+            self.ctx.add_device(elk.ProtocolIds.device(3, "/bad+"), "bad")
 
     def test_ramp(self):
         self.dev.add_point("holding", 0, "u16",

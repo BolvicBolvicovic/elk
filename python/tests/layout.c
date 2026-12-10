@@ -13,6 +13,8 @@ main(void)
 	typedef elk_endpoint_options_t O;
 	typedef elk_rs485_options_t RS;
 	typedef elk_point_t P;
+	typedef elk_protocol_ids_t PID;
+	typedef elk_modbus_id_t MID;
 	typedef elk_device_info_t I;
 	typedef elk_access_t A;
 	typedef elk_frame_t FR;
@@ -40,7 +42,12 @@ main(void)
 	F(O, rs485);
 
 	SIZE(P);
-	F(P, space); F(P, address); F(P, type); F(P, word_order); F(P, kind); F(P, value); F(P, ramp);
+	F(P, id);
+	SIZE(MID);
+	F(MID, space); F(MID, address);
+	SIZE(PID);
+	F(PID, modbus); F(PID, mqtt);
+	F(P, type); F(P, word_order); F(P, kind); F(P, value); F(P, ramp);
 	F(P, ramp.from); F(P, ramp.to); F(P, ramp.step); F(P, ramp.every_ms); F(P, ramp.mode);
 	F(P, byte_order); F(P, length); F(P, text); F(P, read_only); F(P, clock_field); F(P, clock_utc); F(P, note);
 	F(P, sine); F(P, lag); F(P, noise); F(P, degradation);
@@ -52,7 +59,7 @@ main(void)
 	F(P, degradation.has_stuck); F(P, degradation.stuck_after_ms); F(P, degradation.has_fail);
 	F(P, degradation.fail_after_ms);
 	F(P, on_read); F(P, on_read_user); F(P, on_write); F(P, on_write_user);
-	F(P, mqtt_topic); F(P, name); F(P, readable);
+	F(P, name); F(P, readable);
 
 	SIZE(I);
 	F(I, name); F(I, unit_id); F(I, any_unit); F(I, point_count); F(I, faults); F(I, custom_fc_count);
