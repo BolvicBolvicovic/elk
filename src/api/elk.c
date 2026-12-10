@@ -2519,6 +2519,8 @@ elk_build(elk_t** out, const elk_options_t* options)
 			return build_options_error("%s.point_count is not 0 but points is NULL", device_where);
 		if (options->devices[i].endpoint_count && !options->devices[i].endpoints)
 			return build_options_error("%s.endpoint_count is not 0 but endpoints is NULL", device_where);
+		if (options->devices[i].function_code_count && !options->devices[i].function_codes)
+			return build_options_error("%s.function_code_count is not 0 but function_codes is NULL", device_where);
 	}
 
 	result = elk_create(out);
@@ -2539,6 +2541,14 @@ elk_build(elk_t** out, const elk_options_t* options)
 		{
 			entry_where(where, sizeof(where), device_where, "points", d->points[j].id.mqtt, j);
 			result = elk_device_add_point(devices[i], &d->points[j]);
+			if (result != ELK_OK)
+				return build_abort(out, entry_fail(ctx, result, where));
+		}
+		for (u32 j = 0; j < d->function_code_count; j++)
+		{
+			snprintf(where, sizeof(where), "%s.function_codes[%u]", device_where, j);
+			result = elk_device_add_function_code(devices[i], d->function_codes[j].code,
+							      d->function_codes[j].fn, d->function_codes[j].user);
 			if (result != ELK_OK)
 				return build_abort(out, entry_fail(ctx, result, where));
 		}

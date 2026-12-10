@@ -806,6 +806,13 @@ class BuildTest(unittest.TestCase):
         info = ctx.devices[0].info()
         self.assertEqual((info.gateway, info.gateway_unit), ("plc", 2))
 
+    def test_build_declares_function_codes(self):
+        ctx = elk.Context.build(elk.BuildDesc(
+            devices=[elk.BuildDevice(ids=1, function_codes=[(0x64, lambda request: request)])],
+        ))
+        self.addCleanup(ctx.close)
+        self.assertEqual([fc.code for fc in ctx.devices[0].info().custom_function_codes], [0x64])
+
     def test_build_closes_a_half_built_context_on_a_bad_remote(self):
         with self.assertRaises(ElkError):
             elk.Context.build(elk.BuildDesc(
