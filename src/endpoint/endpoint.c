@@ -279,6 +279,13 @@ endpoint_open(endpoint_t* endpoint, const endpoint_options_t* options)
 	return rc;
 }
 
+u32
+endpoint_arena_bytes(void)
+{
+	/* The transport, metrics and control state live in the struct; the listeners do not use the arena. */
+	return sizeof(endpoint_t);
+}
+
 elk_result_t
 endpoint_init(endpoint_t* endpoint, const endpoint_options_t* options)
 {

@@ -122,6 +122,9 @@ struct endpoint_t
  * character timing without a baud rate, or ELK_ERR_LISTEN if a TCP/UDP listener, the HTTP
  * endpoint or the TLS context could not be created. Nothing is left open on failure.
  */
+/** @brief Bytes one endpoint slot takes in a context arena, for sizing a build. */
+u32		endpoint_arena_bytes(void);
+
 elk_result_t	endpoint_init(endpoint_t* endpoint, const endpoint_options_t* options);
 
 /**

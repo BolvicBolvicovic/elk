@@ -382,6 +382,12 @@ struct elk_device_t
  *
  * Returns NULL if the arena is out of memory.
  */
+/**
+ * @brief Bytes device_new() and @p points configured points (with their names, notes and topics)
+ *        take in an arena, so a caller can size the arena before it builds anything.
+ */
+u32		device_arena_bytes(u32 points);
+
 device_t*	device_new(arena_t* arena, u64 start_ms);
 
 /**

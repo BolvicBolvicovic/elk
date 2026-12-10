@@ -67,6 +67,22 @@ device_shares_endpoint(const device_t* a, const device_t* b)
 	return false;
 }
 
+u32
+device_arena_bytes(u32 points)
+{
+	u64	bytes = sizeof(device_t);
+
+	points = points > DEVICE_MAX_POINTS ? DEVICE_MAX_POINTS : points;
+
+	bytes += (u64)DEVICE_MAX_POINTS * sizeof(point_t);
+	bytes += (u64)DEVICE_MAX_FILES * sizeof(device_file_t);
+	bytes += (u64)DEVICE_MAX_FIFOS * sizeof(device_fifo_t);
+	bytes += (u64)DEVICE_MAX_CANOPEN_OBJECTS * sizeof(device_canopen_object_t);
+	/* device_add_point() copies each name, note and MQTT topic. */
+	bytes += (u64)points * (DEVICE_POINT_NAME_MAX + DEVICE_NOTE_MAX + DEVICE_MQTT_TOPIC_MAX);
+	return (u32)bytes;
+}
+
 device_t*
 device_new(arena_t* arena, u64 start_ms)
 {
