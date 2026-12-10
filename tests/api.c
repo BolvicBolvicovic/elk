@@ -23,6 +23,9 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
+/* The options initializers deliberately override their defaults, like vlib's ARENA_ALLOC. */
+#pragma GCC diagnostic ignored "-Woverride-init"
+
 static const u8 READ_HOLDING[] = { FC_READ_HOLDING_REGISTERS, 0x00, 0x00, 0x00, 0x01 };
 
 static elk_point_t
@@ -60,6 +63,20 @@ TEST(ApiVersionAndDefaults)
 	ASSERT_EQ(o.data_bits == 8 && o.parity == ELK_PARITY_NONE && o.stop_bits == 1);
 	ASSERT_EQ(o.tls_require_client_certificate && o.tls_handshake_timeout_ms == 10000);
 	elk_destroy(NULL);
+}
+
+TEST(ApiEndpointOptionsInitializerOverridesDefaults)
+{
+	elk_endpoint_options_t o = ELK_ENDPOINT_OPTIONS_INIT(.http_port = 8000, .port = 4242, .id = "plc");
+
+	ASSERT_EQ(o.port, 4242);
+	ASSERT_EQ(o.http_port, 8000);
+	ASSERT_EQ(strcmp(o.id, "plc"), 0);
+	ASSERT_EQ(o.transport, ELK_TRANSPORT_TCP);
+	ASSERT_EQ(strcmp(o.address, "127.0.0.1"), 0);
+	ASSERT_EQ(o.data_bits, 8);
+	ASSERT_EQ(o.tls_handshake_timeout_ms, 10000);
+	ASSERT(!o.tls_enabled);
 }
 
 TEST(ApiResultAndModeNames)
@@ -141,7 +158,7 @@ TEST(ApiBuildCreatesDevicesPointsAndEndpoint)
 		.endpoints = endpoints,
 		.endpoint_count = ARRAY_COUNT(endpoints),
 	};
-	elk_endpoint_options_t	options = ELK_ENDPOINT_OPTIONS_INIT;
+	elk_endpoint_options_t	options = ELK_ENDPOINT_OPTIONS_INIT(.id = "ep", .port = 0);
 	const elk_options_t	opts = {
 		.devices = &device,
 		.device_count = 1,
@@ -152,8 +169,6 @@ TEST(ApiBuildCreatesDevicesPointsAndEndpoint)
 	elk_device_t*		dev;
 	double			value;
 
-	options.id = "ep";
-	options.port = 0;
 	ASSERT_EQ(elk_build(&ctx, &opts), ELK_OK);
 	DEFER(ts_defer_destroy, &ctx);
 	ASSERT(ctx != NULL);

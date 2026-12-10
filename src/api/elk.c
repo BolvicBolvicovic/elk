@@ -2077,7 +2077,7 @@ elk_device_set_string(elk_device_t* dev, elk_space_t space, uint32_t address,
 elk_endpoint_options_t
 elk_endpoint_options_defaults(void)
 {
-	return (elk_endpoint_options_t)ELK_ENDPOINT_OPTIONS_INIT;
+	return ELK_ENDPOINT_OPTIONS_INIT();
 }
 
 /** @brief Copies src into dst; NULL stays NULL and a too-long string fails with *ok = false. */

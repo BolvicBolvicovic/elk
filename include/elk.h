@@ -1687,16 +1687,22 @@ struct elk_endpoint_options_t
 /**
  * @brief Initializer for elk_endpoint_options_t with the defaults of elk_endpoint_options_defaults().
  *
- * Use it for an endpoint description that is static or const:
- * `elk_endpoint_options_t o = ELK_ENDPOINT_OPTIONS_INIT;` followed by the fields to change.
+ * Use it for endpoint options that are static or const, and list the fields to change after it:
+ * `elk_endpoint_options_t o = ELK_ENDPOINT_OPTIONS_INIT(.port = 1502, .id = "plc");`. Called with
+ * no field it is just the defaults.
+ *
+ * Listing a field that has a default re-initializes it, which clang and gcc report under
+ * -Wextra (`-Winitializer-overrides` and `-Woverride-init`). A file that does it adds
+ * `#pragma GCC diagnostic ignored "-Woverride-init"`, as vlib's arena tests do for ARENA_ALLOC.
  */
-#define ELK_ENDPOINT_OPTIONS_INIT \
-	{ \
+#define ELK_ENDPOINT_OPTIONS_INIT(...) \
+	((elk_endpoint_options_t){ \
 		.transport = ELK_TRANSPORT_TCP, .address = "127.0.0.1", .port = 1502, .fd = -1, \
 		.data_bits = 8, .parity = ELK_PARITY_NONE, .stop_bits = 1, \
 		.http_port = 9102, .tls_handshake_timeout_ms = 10000, \
-		.tls_require_client_certificate = true, .tls_min_version = ELK_TLS_1_2 \
-	}
+		.tls_require_client_certificate = true, .tls_min_version = ELK_TLS_1_2, \
+		__VA_ARGS__ \
+	})
 
 /**
  * @brief One device of an elk_options_t: its ids, points, endpoint bindings and faults.

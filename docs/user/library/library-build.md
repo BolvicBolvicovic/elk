@@ -42,8 +42,13 @@ struct elk_device_options_t
 ```
 
 An endpoint entry is `elk_endpoint_options_t`, the same options `elk_endpoint_create()` takes.
-Use `ELK_ENDPOINT_OPTIONS_INIT` (or `elk_endpoint_options_defaults()` in non-static options) to
-start from the config defaults, then set `id`, the transport and its fields.
+Use `ELK_ENDPOINT_OPTIONS_INIT(...)` (or `elk_endpoint_options_defaults()` in non-static options)
+to start from the config defaults, then set `id`, the transport and its fields; the fields can also
+be listed in the initializer itself, `ELK_ENDPOINT_OPTIONS_INIT(.id = "plc", .port = 1502)`, and
+calling it with no field gives the defaults. Listing a field that has a default re-initializes it,
+which clang and gcc report under `-Wextra` (`-Winitializer-overrides` and `-Woverride-init`); a
+file that does it adds `#pragma GCC diagnostic ignored "-Woverride-init"`, as vlib's arena tests
+do for `ARENA_ALLOC` overrides.
 
 The build order is devices, points, `any_unit`, endpoint bindings, endpoints, then device faults
 (so a fault is checked against the transports that will carry it). Options with no endpoints build
@@ -92,7 +97,7 @@ static const elk_fault_t* const faults[ELK_FAULT_KIND_COUNT] = {
 
 int main(void)
 {
-    elk_endpoint_options_t endpoint = ELK_ENDPOINT_OPTIONS_INIT;
+    elk_endpoint_options_t endpoint = ELK_ENDPOINT_OPTIONS_INIT();
     const elk_device_options_t devices[] = {
         {
             .name = "boiler",
