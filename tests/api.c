@@ -28,6 +28,21 @@
 
 static const u8 READ_HOLDING[] = { FC_READ_HOLDING_REGISTERS, 0x00, 0x00, 0x00, 0x01 };
 
+/* Answers a user-defined function code with the request data. */
+static int
+echo_function(void* user, elk_device_t* dev, uint8_t unit_id, uint8_t function_code,
+	      const uint8_t* data, size_t len, uint8_t* reply, size_t reply_cap, size_t* reply_len)
+{
+	(void)user;
+	(void)dev;
+	(void)unit_id;
+	(void)function_code;
+	(void)reply_cap;
+	memcpy(reply, data, len);
+	*reply_len = len;
+	return 0;
+}
+
 static elk_point_t
 holding(uint32_t address, double value)
 {
@@ -390,6 +405,42 @@ TEST(ApiBuildNamesAnInvalidGateway)
 	ASSERT_EQ(elk_build(&ctx, &desc), ELK_ERR_INVALID);
 	ASSERT(ctx == NULL);
 	ASSERT(strstr(elk_last_error(NULL), "devices[gw].gateway") != NULL);
+}
+
+TEST(ApiBuildDeclaresFunctionCodes)
+{
+	elk_t*				ctx = NULL;
+	static const elk_function_code_t	codes[] = { { .code = 0x64, .fn = echo_function } };
+	const elk_device_options_t	device = {
+		.name = "d",
+		.id.modbus.address = 1,
+		.function_codes = codes,
+		.function_code_count = ARRAY_COUNT(codes),
+	};
+	const elk_options_t		desc = { .devices = &device, .device_count = 1 };
+	elk_device_info_t		info;
+
+	ASSERT_EQ(elk_build(&ctx, &desc), ELK_OK);
+	DEFER(ts_defer_destroy, &ctx);
+	ASSERT(elk_device_info(elk_device_at(ctx, 0), &info));
+	ASSERT_EQ(info.custom_fc_count, 1);
+	ASSERT_EQ(info.custom_fcs[0].code, 0x64);
+}
+
+TEST(ApiBuildNamesAnInvalidFunctionCode)
+{
+	elk_t*				ctx = NULL;
+	static const elk_function_code_t	codes[] = { { .code = 0x03 } };	/* built in */
+	const elk_device_options_t	device = {
+		.name = "d",
+		.function_codes = codes,
+		.function_code_count = ARRAY_COUNT(codes),
+	};
+	const elk_options_t		desc = { .devices = &device, .device_count = 1 };
+
+	ASSERT_EQ(elk_build(&ctx, &desc), ELK_ERR_INVALID);
+	ASSERT(ctx == NULL);
+	ASSERT(strstr(elk_last_error(NULL), "devices[d].function_codes[0]") != NULL);
 }
 
 TEST(ApiBuildNamesAnInvalidRemote)

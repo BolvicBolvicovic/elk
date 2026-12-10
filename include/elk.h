@@ -67,6 +67,7 @@ typedef struct elk_protocol_ids_t elk_protocol_ids_t;
 typedef struct elk_point_t elk_point_t;
 typedef struct elk_device_options_t elk_device_options_t;
 typedef struct elk_remote_options_t elk_remote_options_t;
+typedef struct elk_function_code_t elk_function_code_t;
 typedef struct elk_options_t elk_options_t;
 typedef enum elk_fault_kind_t elk_fault_kind_t;
 typedef struct elk_device_info_t elk_device_info_t;
@@ -1400,6 +1401,14 @@ typedef int (*elk_function_fn)(void* user, elk_device_t* dev, uint8_t unit_id,
 				  uint8_t function_code, const uint8_t* data, size_t len,
 				  uint8_t* reply, size_t reply_cap, size_t* reply_len);
 
+/** @brief One user-defined function code of an elk_device_options_t, as elk_device_add_function_code(). */
+struct elk_function_code_t
+{
+	uint8_t			code;	/**< function code, 1-127 and not one elk implements */
+	elk_function_fn		fn;	/**< callback that answers it; required */
+	void*			user;	/**< pointer passed back to `fn` */
+};
+
 /**
  * @brief Defines a user-defined function code answered by a callback.
  *
@@ -1731,6 +1740,9 @@ struct elk_device_options_t
 						     a gateway device has no points */
 	uint8_t			gateway_unit;	/**< unit id sent to that remote; 0 = the unit of each
 						     request */
+	const elk_function_code_t*	function_codes;	/**< user-defined function codes, copied in order;
+						     together with the config ones, at most 8 per device */
+	uint32_t			function_code_count;	/**< number of entries in `function_codes` */
 };
 
 /**
