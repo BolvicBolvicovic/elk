@@ -1,9 +1,9 @@
 /**
  * @file
  * @brief MQTT 3.1.1 publisher: the net_out_proto_t adapter that publishes changed points to a
- *        broker (see mqtt_publisher.h).
+ *        broker (see mqtt/mqtt.h).
  */
-#include "proto/mqtt_publisher.h"
+#include "mqtt/mqtt.h"
 #include "device/fault.h"
 #include "device/machine.h"
 #include "os/os_time.h"
