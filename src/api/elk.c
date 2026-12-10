@@ -2460,6 +2460,22 @@ build_abort(elk_t** out, elk_result_t code)
 	return code;
 }
 
+/** @brief Names an entry for an error: `devices[boiler]`, or `devices[0]` when it has no name. */
+static void
+entry_where(char* out, size_t size, const char* parent, const char* kind, const char* name, u32 index)
+{
+	char	entry[64];
+
+	if (name && name[0])
+		snprintf(entry, sizeof(entry), "%s[%s]", kind, name);
+	else
+		snprintf(entry, sizeof(entry), "%s[%u]", kind, index);
+	if (parent && parent[0])
+		snprintf(out, size, "%s.%s", parent, entry);
+	else
+		snprintf(out, size, "%s", entry);
+}
+
 elk_result_t
 elk_build(elk_t** out, const elk_options_t* options)
 {
@@ -2493,13 +2509,16 @@ elk_build(elk_t** out, const elk_options_t* options)
 		return build_options_error("tui_ms must be 0 or 10 to 60000");
 	for (u32 i = 0; i < options->device_count; i++)
 	{
+		char	device_where[80];
+
+		entry_where(device_where, sizeof(device_where), NULL, "devices", options->devices[i].name, i);
 		if (options->devices[i].point_count > ELK_MAX_POINTS)
-			return build_options_error("devices[%u] has %u points, at most %d fit", i,
+			return build_options_error("%s has %u points, at most %d fit", device_where,
 						options->devices[i].point_count, ELK_MAX_POINTS);
 		if (options->devices[i].point_count && !options->devices[i].points)
-			return build_options_error("devices[%u].point_count is not 0 but points is NULL", i);
+			return build_options_error("%s.point_count is not 0 but points is NULL", device_where);
 		if (options->devices[i].endpoint_count && !options->devices[i].endpoints)
-			return build_options_error("devices[%u].endpoint_count is not 0 but endpoints is NULL", i);
+			return build_options_error("%s.endpoint_count is not 0 but endpoints is NULL", device_where);
 	}
 
 	result = elk_create(out);
@@ -2510,28 +2529,29 @@ elk_build(elk_t** out, const elk_options_t* options)
 	for (u32 i = 0; i < options->device_count; i++)
 	{
 		const elk_device_options_t*	d = &options->devices[i];
+		char				device_where[80];
 
-		snprintf(where, sizeof(where), "devices[%u]", i);
+		entry_where(device_where, sizeof(device_where), NULL, "devices", d->name, i);
 		result = elk_add_device(ctx, &d->id, d->name, &devices[i]);
 		if (result != ELK_OK)
-			return build_abort(out, entry_fail(ctx, result, where));
+			return build_abort(out, entry_fail(ctx, result, device_where));
 		for (u32 j = 0; j < d->point_count; j++)
 		{
-			snprintf(where, sizeof(where), "devices[%u].points[%u]", i, j);
+			entry_where(where, sizeof(where), device_where, "points", d->points[j].id.mqtt, j);
 			result = elk_device_add_point(devices[i], &d->points[j]);
 			if (result != ELK_OK)
 				return build_abort(out, entry_fail(ctx, result, where));
 		}
 		if (d->any_unit)
 		{
-			snprintf(where, sizeof(where), "devices[%u].any_unit", i);
+			snprintf(where, sizeof(where), "%s.any_unit", device_where);
 			result = elk_device_set_any_unit(devices[i], true);
 			if (result != ELK_OK)
 				return build_abort(out, entry_fail(ctx, result, where));
 		}
 		for (u32 j = 0; j < d->endpoint_count; j++)
 		{
-			snprintf(where, sizeof(where), "devices[%u].endpoints[%u]", i, j);
+			entry_where(where, sizeof(where), device_where, "endpoints", d->endpoints[j], j);
 			if (!d->endpoints[j])
 				return build_abort(out, fail(ctx, ELK_ERR_INVALID, "%s: endpoint id is NULL", where));
 			result = elk_device_add_endpoint(devices[i], d->endpoints[j]);
@@ -2544,7 +2564,7 @@ elk_build(elk_t** out, const elk_options_t* options)
 	{
 		const elk_remote_options_t*	r = &options->remotes[i];
 
-		snprintf(where, sizeof(where), "remotes[%u]", i);
+		entry_where(where, sizeof(where), NULL, "remotes", r->name, i);
 		if (!r->name || !r->name[0])
 			return build_abort(out, fail(ctx, ELK_ERR_INVALID, "%s.name is required", where));
 		result = elk_context_add_remote(ctx, r->name, &r->options, r->unit_id);
@@ -2556,7 +2576,7 @@ elk_build(elk_t** out, const elk_options_t* options)
 	{
 		elk_endpoint_t*	endpoint;
 
-		snprintf(where, sizeof(where), "endpoints[%u]", i);
+		entry_where(where, sizeof(where), NULL, "endpoints", options->endpoints[i].id, i);
 		result = elk_endpoint_create(ctx, &options->endpoints[i], &endpoint);
 		if (result != ELK_OK)
 			return build_abort(out, entry_fail(ctx, result, where));
@@ -2566,14 +2586,16 @@ elk_build(elk_t** out, const elk_options_t* options)
 	for (u32 i = 0; i < options->device_count; i++)
 	{
 		const elk_device_options_t*	d = &options->devices[i];
+		char				device_where[80];
 
 		if (!d->faults)
 			continue;
+		entry_where(device_where, sizeof(device_where), NULL, "devices", d->name, i);
 		for (u32 kind = 0; kind < ELK_FAULT_KIND_COUNT; kind++)
 		{
 			if (!d->faults[kind])
 				continue;
-			snprintf(where, sizeof(where), "devices[%u].faults[%s]", i, FAULT_KIND_NAMES[kind]);
+			snprintf(where, sizeof(where), "%s.faults[%s]", device_where, FAULT_KIND_NAMES[kind]);
 			result = elk_device_set_fault(devices[i], (elk_fault_kind_t)kind, d->faults[kind]);
 			if (result != ELK_OK)
 				return build_abort(out, entry_fail(ctx, result, where));

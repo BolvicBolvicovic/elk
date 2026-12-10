@@ -1786,8 +1786,9 @@ ELK_API elk_result_t	elk_endpoint_create(elk_t* ctx, const elk_endpoint_options_
  * and their faults are described as data and built together. The context is created by this call and
  * returned through @p out; it is destroyed with elk_destroy() like one from elk_create(). A
  * failure destroys the half-built context, leaves @p out NULL and puts the reason in
- * elk_last_error(NULL), naming the entry that failed (for example
- * `devices[0].points[1]: ...`).
+ * elk_last_error(NULL), naming the entry that failed as the options do, by name when it has one
+ * (`devices[boiler].points[temperature]: ...`, `endpoints[plc]: ...`) and by index otherwise
+ * (`devices[0].point_count is not 0 but points is NULL`).
  *
  * The options are still partial: machines, point actions and links are not fields yet, so a
  * program that needs them adds them with the imperative calls after the build.

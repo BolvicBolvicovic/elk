@@ -81,13 +81,14 @@ Options with no endpoints build a device-only context, exactly as a config witho
 ## Errors
 
 A failed build destroys the half-built context, sets `*out` to NULL and leaves the reason in
-`elk_last_error(NULL)`. The message names the entry:
+`elk_last_error(NULL)`. The message names the entry as the description does, by its name when it
+has one and by its index otherwise:
 
 ```text
-devices[0].points[1]: holding 0: address overlaps another point
-endpoints[1]: cannot listen on 127.0.0.1:1502 (address in use, invalid, or TLS setup failed)
-endpoints[0]: faults[error]: an endpoint fault is one of delay, drop, disconnect, corrupt or restart
-remotes[1]: unit 0 addresses no PLC
+devices[boiler].points[temperature]: holding 0: address overlaps another point
+endpoints[plc]: cannot listen on 127.0.0.1:1502 (address in use, invalid, or TLS setup failed)
+endpoints[plc]: faults[error]: an endpoint fault is one of delay, drop, disconnect, corrupt or restart
+remotes[grid]: unit 0 addresses no PLC
 remotes[0].name is required
 ```
 
