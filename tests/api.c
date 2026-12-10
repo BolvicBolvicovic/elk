@@ -28,6 +28,19 @@
 
 static const u8 READ_HOLDING[] = { FC_READ_HOLDING_REGISTERS, 0x00, 0x00, 0x00, 0x01 };
 
+/* A custom fault handler that does nothing. */
+static elk_result_t
+noop_fault(void* user, elk_device_t* dev, const elk_fault_target_t* target,
+	   const elk_access_t* access, bool fired)
+{
+	(void)user;
+	(void)dev;
+	(void)target;
+	(void)access;
+	(void)fired;
+	return ELK_OK;
+}
+
 /* Answers a user-defined function code with the request data. */
 static int
 echo_function(void* user, elk_device_t* dev, uint8_t unit_id, uint8_t function_code,
@@ -441,6 +454,45 @@ TEST(ApiBuildNamesAnInvalidFunctionCode)
 	ASSERT_EQ(elk_build(&ctx, &desc), ELK_ERR_INVALID);
 	ASSERT(ctx == NULL);
 	ASSERT(strstr(elk_last_error(NULL), "devices[d].function_codes[0]") != NULL);
+}
+
+TEST(ApiBuildDeclaresCustomFaults)
+{
+	elk_t*			ctx = NULL;
+	elk_custom_fault_t	fault = elk_custom_fault_defaults();
+	elk_custom_fault_t	got;
+	const elk_device_options_t device = {
+		.name = "d",
+		.id.modbus.address = 1,
+		.custom_faults = &fault,
+		.custom_fault_count = 1,
+	};
+	const elk_options_t	desc = { .devices = &device, .device_count = 1 };
+
+	snprintf(fault.name, sizeof(fault.name), "cf");
+	fault.fn = noop_fault;
+	ASSERT_EQ(elk_build(&ctx, &desc), ELK_OK);
+	DEFER(ts_defer_destroy, &ctx);
+	ASSERT_EQ(elk_device_custom_fault_count(elk_device_at(ctx, 0)), 1);
+	ASSERT(elk_device_custom_fault_at(elk_device_at(ctx, 0), 0, &got));
+	ASSERT_EQ(strcmp(got.name, "cf"), 0);
+}
+
+TEST(ApiBuildNamesAnInvalidCustomFault)
+{
+	elk_t*			ctx = NULL;
+	elk_custom_fault_t	fault = elk_custom_fault_defaults();	/* no handler */
+	const elk_device_options_t device = {
+		.name = "d",
+		.custom_faults = &fault,
+		.custom_fault_count = 1,
+	};
+	const elk_options_t	desc = { .devices = &device, .device_count = 1 };
+
+	snprintf(fault.name, sizeof(fault.name), "cf");
+	ASSERT_EQ(elk_build(&ctx, &desc), ELK_ERR_INVALID);
+	ASSERT(ctx == NULL);
+	ASSERT(strstr(elk_last_error(NULL), "devices[d].custom_faults[0]") != NULL);
 }
 
 TEST(ApiBuildNamesAnInvalidRemote)

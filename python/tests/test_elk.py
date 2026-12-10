@@ -813,6 +813,15 @@ class BuildTest(unittest.TestCase):
         self.addCleanup(ctx.close)
         self.assertEqual([fc.code for fc in ctx.devices[0].info().custom_function_codes], [0x64])
 
+    def test_build_declares_custom_faults(self):
+        def handler(dev, target, access, fired):
+            return None
+        ctx = elk.Context.build(elk.BuildDesc(
+            devices=[elk.BuildDevice(ids=1, custom_faults=[{"name": "cf", "handler": handler}])],
+        ))
+        self.addCleanup(ctx.close)
+        self.assertEqual([f.name for f in ctx.devices[0].custom_faults()], ["cf"])
+
     def test_build_closes_a_half_built_context_on_a_bad_remote(self):
         with self.assertRaises(ElkError):
             elk.Context.build(elk.BuildDesc(

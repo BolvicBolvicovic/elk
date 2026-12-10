@@ -1743,6 +1743,9 @@ struct elk_device_options_t
 	const elk_function_code_t*	function_codes;	/**< user-defined function codes, copied in order;
 						     together with the config ones, at most 8 per device */
 	uint32_t			function_code_count;	/**< number of entries in `function_codes` */
+	const elk_custom_fault_t*	custom_faults;	/**< custom faults, copied in order; at most
+						     ELK_CUSTOM_FAULT_MAX per device */
+	uint32_t			custom_fault_count;	/**< number of entries in `custom_faults` */
 };
 
 /**

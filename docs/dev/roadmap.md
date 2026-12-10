@@ -160,7 +160,8 @@ free; the cost of churn is that every change is paid again in Python, wasm and t
    - Progress: `elk_options_t` and `elk_device_options_t` exist, `elk_endpoint_options_t` is the
      endpoint entry, and `elk_remote_options_t` declares a remote; `elk_build(&ctx, &options)`
      builds devices, points, endpoint bindings, endpoint options, endpoint faults, device faults,
-     remotes, gateway devices and user-defined function codes, with entry-qualified errors. The config loader still uses the imperative path,
+     remotes, gateway devices, user-defined function codes and custom faults, with entry-qualified
+     errors. The config loader still uses the imperative path,
      and Python's `Context.build()` takes the same structs but implements them through the
      existing calls. Machines, point actions and links are not fields yet.
    - References inside the description: by name in what people write (config, Python), resolved to

@@ -44,6 +44,8 @@ struct elk_device_options_t
     uint8_t                 gateway_unit;   /* unit id sent to that remote; 0 = the request's */
     const elk_function_code_t* function_codes;  /* user-defined function codes */
     uint32_t                function_code_count;
+    const elk_custom_fault_t* custom_faults;    /* custom faults, copied in order */
+    uint32_t                custom_fault_count;
 };
 ```
 
@@ -78,14 +80,16 @@ build never waits for a PLC.
 
 A user-defined function code is `{ code, fn, user }`, the callback form of `(function-code ...)`;
 it is registered with `elk_device_add_function_code()`, so a failure names
-`devices[boiler].function_codes[0]`.
+`devices[boiler].function_codes[0]`. A custom fault is an `elk_custom_fault_t` from
+`elk_custom_fault_defaults()` with a name and a handler, set with
+`elk_device_set_custom_fault()`; a failure names `devices[boiler].custom_faults[0]`.
 
 A device with a `gateway` forwards every request to that remote (`(gateway "REMOTE")` in a config)
 and takes no points, exactly as `elk_device_set_gateway()` requires; a failure names
 `devices[gw].gateway`.
 
-The build order is devices, points, function codes, `any_unit`, endpoint bindings, remotes,
-gateways, endpoints
+The build order is devices, points, function codes, custom faults, `any_unit`, endpoint bindings,
+remotes, gateways, endpoints
 (each with its faults, applied as `elk_endpoint_create()` does), then device faults (so a fault is
 checked against the transports that will carry it).
 Options with no endpoints build a device-only context, exactly as a config without
