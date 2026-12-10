@@ -144,6 +144,7 @@ struct elk_t
 	remote_hub_t	remotes;	/**< PLCs the context is the master of, see elk_context_add_remote() */
 	device_t*	devices[ENDPOINT_MAX_DEVICES];
 	u32		device_count;
+	os_stop_flag_t	stopped;	/**< elk_stop() was called: elk_step() reports done */
 	elk_endpoint_t* endpoints[ELK_MAX_ENDPOINTS];
 	char		error[1024];	/**< message of the last failed call; empty if none */
 	os_mutex_t	lock;		/**< recursive; held by every call that touches the context, released while a step waits */
@@ -2574,6 +2575,12 @@ elk_endpoint_step(elk_endpoint_t* endpoint, int max_wait_ms)
 	return endpoint_step(&endpoint->endpoint, max_wait_ms);
 }
 
+/** @brief One frame of elk_run(): the devices tick and the endpoints are polled together. */
+enum
+{
+	ELK_FRAME_MS = 10,
+};
+
 /**
  * @brief Runs the gather phase of a group step for `endpoints` and copies the wait table out.
  *
@@ -2669,6 +2676,18 @@ elk_poll_fds(elk_t* ctx, elk_poll_fd_t* out, size_t cap, size_t* count, int* tim
 	}
 	rc = poll_fds_of(ctx, endpoints, ELK_MAX_ENDPOINTS, out, cap, count, timeout_ms);
 	if (rc == ELK_OK &&
+	    ctx->device_count &&
+	    !ctx->stopped)
+	{
+		/* No endpoint to wait on: the host still wakes once per frame to move the devices. */
+		bool any = false;
+
+		for (u32 i = 0; i < ELK_MAX_ENDPOINTS; i++)
+			any = any || (ctx->endpoints[i] && ctx->endpoints[i]->in_use);
+		if (!any)
+			*timeout_ms = ELK_FRAME_MS;
+	}
+	if (rc == ELK_OK &&
 	    ctx->view.interval_ms)
 	{
 		u32 due = view_wait_ms(&ctx->view, os_now_ms());
@@ -2688,6 +2707,7 @@ elk_endpoint_stop(elk_endpoint_t* endpoint)
 void
 elk_stop(elk_t* ctx)
 {
+	ctx->stopped = true;
 	for (u32 i = 0; i < ELK_MAX_ENDPOINTS; i++)
 	{
 		if (ctx->endpoints[i] &&
@@ -2729,25 +2749,49 @@ int
 elk_step(elk_t* ctx, int max_wait_ms)
 {
 	endpoint_t*	endpoints[ELK_MAX_ENDPOINTS] = { NULL };
+	u32		live = 0;
+	u64		now;
 	int		rc;
 	LOCK(ctx);
 
-	for (u32 i = 0; i < ELK_MAX_ENDPOINTS; i++)
-	{
-		if (ctx->endpoints[i] &&
-		    ctx->endpoints[i]->in_use)
-			endpoints[i] = &ctx->endpoints[i]->endpoint;
-	}
+	if (ctx->stopped)
+		return ELK_STEP_DONE;
+	/* Devices belong to the frame loop: no frame waits longer than this, served or not. */
+	if (ctx->device_count &&
+	    (max_wait_ms < 0 || max_wait_ms > ELK_FRAME_MS))
+		max_wait_ms = ELK_FRAME_MS;
+	now = os_now_ms();
 	if (ctx->view.interval_ms)
 	{
-		u32 due = view_wait_ms(&ctx->view, os_now_ms());
+		u32 due = view_wait_ms(&ctx->view, now);
 
 		if (max_wait_ms < 0 ||
 		    (u32)max_wait_ms > due)
 			max_wait_ms = due > 60000 ? 60000 : (int)due;
 	}
-	rc = endpoint_group_step(endpoints, ELK_MAX_ENDPOINTS, &ctx->group, max_wait_ms);
-	view_update(&ctx->view, ctx->devices, ctx->device_count, os_now_ms());
+	for (u32 i = 0; i < ctx->device_count; i++)
+		device_tick(ctx->devices[i], now);
+	for (u32 i = 0; i < ELK_MAX_ENDPOINTS; i++)
+	{
+		if (ctx->endpoints[i] &&
+		    ctx->endpoints[i]->in_use)
+		{
+			endpoints[i] = &ctx->endpoints[i]->endpoint;
+			live++;
+		}
+	}
+	if (live)
+		rc = endpoint_group_step(endpoints, ELK_MAX_ENDPOINTS, &ctx->group, max_wait_ms);
+	else if (ctx->device_count)
+	{
+		/* No endpoint: the frame loop still simulates the devices until stopped. */
+		if (max_wait_ms)
+			(void)os_wait(NULL, 0, max_wait_ms);
+		rc = ELK_STEP_CONTINUE;
+	}
+	else
+		rc = ELK_STEP_DONE;
+	view_update(&ctx->view, ctx->devices, ctx->device_count, now);
 	return rc;
 }
 
@@ -2761,8 +2805,8 @@ elk_run(elk_t* ctx)
 		any = any || (ctx->endpoints[i] && ctx->endpoints[i]->in_use);
 	if (!any)
 		LOG_WARN("no endpoint to run; the devices are only simulated");
-	/* One locked step at a time: the lock is free between steps for other threads. */
-	while ((rc = elk_step(ctx, -1)) == ELK_STEP_CONTINUE)
+	/* One frame at a time: the lock is free between frames for other threads. */
+	while ((rc = elk_step(ctx, ELK_FRAME_MS)) == ELK_STEP_CONTINUE)
 		;
 	LOCK(ctx);
 	for (u32 i = 0; i < ELK_MAX_ENDPOINTS; i++)

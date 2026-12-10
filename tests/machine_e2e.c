@@ -31,9 +31,7 @@
 #define STATE_TIMEOUT_MS	3000
 #define POLL_SLEEP_US		5000
 /* Clear 250 ms into running: 350 ms before TRIP_MIN_MS. */
-#define PRIORITY_CLEAR_DELAY_US	250000
-/* Read 1000 ms after clearing: 350 ms past TRIP_MAX_MS. */
-#define PRIORITY_SETTLE_US	1000000
+#define STOP_CLEAR_DELAY_US	250000
 
 typedef struct client_t client_t;
 struct client_t
@@ -71,7 +69,7 @@ fixture_start(void)
 	if (!g_server.probe_port)
 		return false;
 	n = snprintf(config, sizeof(config),
-		     "(endpoint \"ep\" (transport tcp) (port %u) (address \"127.0.0.1\") (seed 12345))\n(device \"dev-7\" (id (modbus 7)) (point \"coil-0\" (id (modbus (coil 0))) readable writable) (point \"coil-1\" (id (modbus (coil 1))) readable writable) (point \"discrete-0\" (id (modbus (discrete 0))) readable) (point \"discrete-1\" (id (modbus (discrete 1))) readable) (point \"input-0\" (id (modbus (input 0))) readable) (point \"holding-0\" (id (modbus (holding 0))) readable writable (static 1200)) (machine motor (initial idle)\n    (var speed 0)\n    (state idle\n      (on-enter (set! speed 0) (set! (discrete 0) #f)\n                 (set! (discrete 1) #f) (set! (input 0) 0)))\n    (state starting\n      (on-enter (set! speed 0) (set! (discrete 0) #f)\n                 (set! (discrete 1) #f) (set! (input 0) 0))\n      (on-tick (when (< speed (holding 0))\n                 (set! speed (min (+ speed 300) (holding 0)))\n                 (set! (input 0) speed))))\n    (state running\n      (on-enter (set! (discrete 0) #t) (set! (discrete 1) #f)\n                 (set! (input 0) (holding 0))))\n    (state tripped\n      (on-enter (set! (discrete 0) #f) (set! (discrete 1) #t)\n                 (set! (input 0) 0)))\n    (transition idle starting (when (coil 0)))\n    (transition starting running (after-ms 200))\n    (transition running tripped (after-ms (random %d %d)))\n    (transition running idle (when (not (coil 0))))\n    (transition tripped idle (when (coil 1)))))\n",
+		     "(endpoint \"ep\" (transport tcp) (port %u) (address \"127.0.0.1\") (seed 12345))\n(device \"dev-7\" (id (modbus 7)) (point \"coil-0\" (id (modbus (coil 0))) readable writable) (point \"coil-1\" (id (modbus (coil 1))) readable writable) (point \"discrete-0\" (id (modbus (discrete 0))) readable) (point \"discrete-1\" (id (modbus (discrete 1))) readable) (point \"input-0\" (id (modbus (input 0))) readable) (point \"holding-0\" (id (modbus (holding 0))) readable writable (static 1200)) (machine motor (initial idle)\n    (var speed 0)\n    (state idle\n      (on-enter (set! speed 0) (set! (discrete 0) #f)\n                 (set! (discrete 1) #f) (set! (input 0) 0)))\n    (state starting\n      (on-enter (set! speed 0) (set! (discrete 0) #f)\n                 (set! (discrete 1) #f) (set! (input 0) 0))\n      (on-tick (when (< speed (holding 0))\n                 (set! speed (min (+ speed 40) (holding 0)))\n                 (set! (input 0) speed))))\n    (state running\n      (on-enter (set! (discrete 0) #t) (set! (discrete 1) #f)\n                 (set! (input 0) (holding 0))))\n    (state tripped\n      (on-enter (set! (discrete 0) #f) (set! (discrete 1) #t)\n                 (set! (input 0) 0)))\n    (transition idle starting (when (coil 0)))\n    (transition starting running (after-ms 200))\n    (transition running tripped (after-ms (random %d %d)))\n    (transition running idle (when (not (coil 0))))\n    (transition tripped idle (when (coil 1)))))\n",
 		     g_server.probe_port, TRIP_MIN_MS, TRIP_MAX_MS);
 	if (n <= 0 || (size_t)n >= sizeof(config) ||
 	    !ts_write_config(&g_server, "/tmp/elk-machine-e2e-XXXXXX", config))
@@ -341,20 +339,17 @@ TEST(MachineE2EStartRunTripAndReset)
 	if (ok)
 		ok = wait_running(&client);
 	if (ok)
-		usleep(PRIORITY_CLEAR_DELAY_US);
+		usleep(STOP_CLEAR_DELAY_US);
 	if (ok)
 		ok = write_coil(&client, COIL_START, false);
-	if (ok)
-		usleep(PRIORITY_SETTLE_US);
 	if (ok)
 	{
 		observation_t final = { 0 };
 
-		/* At this tick both guards are ready: the after-only trip is due
-		 * and the conditional stop is true. The marker proves the
-		 * after-only destination won; reversed priority would go idle. */
+		/* The machine advances in the context loop, so clearing the coil
+		 * stops it on the next frame, long before the 600-900 ms trip. */
 		ok = observe(&client, &final) &&
-		     final.tripped &&
+		     !final.tripped &&
 		     !final.running &&
 		     !final.start &&
 		     final.speed == 0;

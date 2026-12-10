@@ -113,9 +113,14 @@ class ServeTest(AsyncTestCase):
         s2.stop()
         self.assertEqual(await asyncio.wait_for(task, 2), 0)
 
-    async def test_serve_all_without_servers_returns(self):
+    async def test_serve_all_without_servers_keeps_stepping(self):
         ctx, _ = self.make_ctx()
-        self.assertEqual(await asyncio.wait_for(ctx.serve_all(), 2), 0)
+        task = asyncio.ensure_future(ctx.serve_all())
+        await asyncio.sleep(0.05)
+        self.assertFalse(task.done())  # the devices of the context tick in the same loop
+        task.cancel()
+        with self.assertRaises(asyncio.CancelledError):
+            await task
 
     async def test_hook_runs_in_the_loop_thread(self):
         ctx, dev = self.make_ctx()

@@ -10,10 +10,11 @@ Selects the transport and the listen, serial, timing, TLS and HTTP options of on
 
 ## Default
 
-If the form is omitted: no endpoint is created and the file only simulates its devices; `elk`
-accepts it, logs a warning that there is no endpoint to run, and exits 0. `--check` validates the
-same file without starting anything (`--web` still works: it serves the special HTTP endpoint, not
-the config's).
+If the form is omitted: no endpoint is created and the file only simulates its devices. `elk`
+accepts it, logs a warning that there is no endpoint to run, and keeps simulating the devices in
+its frame loop until Ctrl-C (exit 0); the devices tick at least every 10 ms even with no client.
+`--check` validates the same file without starting anything (`--web` still works: it serves the
+special HTTP endpoint, not the config's).
 
 ## Valid in
 

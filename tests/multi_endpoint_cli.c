@@ -146,17 +146,26 @@ TEST(MultiServerCheckShowsEachServerAndItsDevices)
 	ASSERT_EQ(strstr(out, "config OK") != NULL);
 }
 
-TEST(NoEndpointConfigRunsASimulationWithAWarning)
+TEST(NoEndpointConfigKeepsSimulatingUntilStopped)
 {
-	char out[4096];
+	ts_server_t	s;
+	char*		argv[3];
 
-	DEFER(ts_defer_server_cleanup, &g_multi);
-	ASSERT(ts_write_config(&g_multi, "/tmp/elk-noep-XXXXXX",
+	ts_server_init(&s, "no endpoint");
+	DEFER(ts_defer_server_cleanup, &s);
+	s.flags |= TS_NULL_STDIN | TS_NULL_STDOUT;
+	snprintf(s.ready_needle, sizeof(s.ready_needle), "no endpoint to run");
+	ASSERT(ts_write_config(&s, "/tmp/elk-noep-XXXXXX",
 		"(device \"motor\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable))"));
-	ASSERT_EQ(run_elk("", out, sizeof(out)), 0);
-	ASSERT(strstr(out, "[warn]") != NULL);
-	ASSERT(strstr(out, "no endpoint to run") != NULL);
-	ASSERT(strstr(out, "only simulated") != NULL);
+	argv[0] = (char*)elk_bin();
+	argv[1] = s.config;
+	argv[2] = NULL;
+	ASSERT(ts_server_start(&s, argv));
+	/* The run stays in its frame loop (the test stops it) instead of returning at once. */
+	ASSERT(ts_file_contains(s.stderr_path, "[warn]") &&
+	       ts_file_contains(s.stderr_path, "no endpoint to run") &&
+	       ts_file_contains(s.stderr_path, "only simulated"));
+	ASSERT(ts_server_stop(&s));	/* SIGTERM: a clean stop, exit 0 */
 }
 
 TEST(MultiServerHealthProbesTheFirstOrTheSelectedServer)
