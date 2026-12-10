@@ -182,15 +182,15 @@ parse_http(form_ctx_t* ctx, s7_pointer options, config_endpoint_t* ep)
 	return true;
 }
 
-static const char* const TCP_KEYS[] = { "transport", "port", "address", "seed", "idle-timeout-ms", "tls", "show-registers" };
-static const char* const UDP_KEYS[] = { "transport", "port", "address", "seed", "show-registers" };
-static const char* const RTU_UDP_KEYS[] = { "transport", "port", "address", "seed", "broadcast-execute", "show-registers" };
-static const char* const ASCII_TCP_KEYS[] = { "transport", "port", "address", "seed", "idle-timeout-ms", "show-registers" };
-static const char* const RTU_TCP_KEYS[] = { "transport", "port", "address", "seed", "idle-timeout-ms", "baud", "frame-gap-ms", "broadcast-execute", "show-registers" };
-static const char* const RTU_SERIAL_KEYS[] = { "transport", "seed", "baud", "frame-gap-ms", "strict-t15", "char-timing", "broadcast-execute", "parity", "stop-bits", "show-registers" };
-static const char* const ASCII_SERIAL_KEYS[] = { "transport", "seed", "baud", "data-bits", "parity", "stop-bits", "show-registers" };
-static const char* const RTU_DEVICE_KEYS[] = { "transport", "seed", "baud", "frame-gap-ms", "strict-t15", "char-timing", "broadcast-execute", "parity", "stop-bits", "show-registers", "rs485", "rts-active", "rts-delay-before-us", "rts-delay-after-us" };
-static const char* const ASCII_DEVICE_KEYS[] = { "transport", "seed", "baud", "data-bits", "parity", "stop-bits", "show-registers", "rs485", "rts-active", "rts-delay-before-us", "rts-delay-after-us" };
+static const char* const TCP_KEYS[] = { "transport", "port", "address", "seed", "idle-timeout-ms", "tls" };
+static const char* const UDP_KEYS[] = { "transport", "port", "address", "seed" };
+static const char* const RTU_UDP_KEYS[] = { "transport", "port", "address", "seed", "broadcast-execute" };
+static const char* const ASCII_TCP_KEYS[] = { "transport", "port", "address", "seed", "idle-timeout-ms" };
+static const char* const RTU_TCP_KEYS[] = { "transport", "port", "address", "seed", "idle-timeout-ms", "baud", "frame-gap-ms", "broadcast-execute" };
+static const char* const RTU_SERIAL_KEYS[] = { "transport", "seed", "baud", "frame-gap-ms", "strict-t15", "char-timing", "broadcast-execute", "parity", "stop-bits" };
+static const char* const ASCII_SERIAL_KEYS[] = { "transport", "seed", "baud", "data-bits", "parity", "stop-bits" };
+static const char* const RTU_DEVICE_KEYS[] = { "transport", "seed", "baud", "frame-gap-ms", "strict-t15", "char-timing", "broadcast-execute", "parity", "stop-bits", "rs485", "rts-active", "rts-delay-before-us", "rts-delay-after-us" };
+static const char* const ASCII_DEVICE_KEYS[] = { "transport", "seed", "baud", "data-bits", "parity", "stop-bits", "rs485", "rts-active", "rts-delay-before-us", "rts-delay-after-us" };
 
 /** @brief The (endpoint ...) keys each transport accepts; the host-only fd transports accept none. */
 static const struct
@@ -214,12 +214,11 @@ static bool
 parse_endpoint(form_ctx_t* ctx, s7_pointer form, config_endpoint_t* ep)
 {
 	FORM_SCOPE(ctx, form);
-	static const char* const keys[] = { "transport", "path", "port", "address", "seed", "idle-timeout-ms", "frame-gap-ms", "baud", "strict-t15", "char-timing", "broadcast-execute", "data-bits", "parity", "stop-bits", "rs485", "rts-active", "rts-delay-before-us", "rts-delay-after-us", "tls", "http", "fault", "show-registers" };
+	static const char* const keys[] = { "transport", "path", "port", "address", "seed", "idle-timeout-ms", "frame-gap-ms", "baud", "strict-t15", "char-timing", "broadcast-execute", "data-bits", "parity", "stop-bits", "rs485", "rts-active", "rts-delay-before-us", "rts-delay-after-us", "tls", "http", "fault" };
 	s7_pointer	options           = s7_cddr(form);
 	s64		port              = ep->port;
 	s64		seed              = ep->seed;
 	s64		idle              = ep->idle_timeout_ms;
-	s64		show              = ep->show_registers_ms;
 	s64		frame             = ep->frame_gap_ms;
 	s64		baud              = ep->baud;
 	s64		data_bits         = ep->data_bits;
@@ -247,6 +246,8 @@ parse_endpoint(form_ctx_t* ctx, s7_pointer form, config_endpoint_t* ep)
 				 form_text(ctx, form), id, ENDPOINT_ID_MAX - 1);
 	strcpy(ep->id, id);
 
+	if (!form_is_absent(ctx, form_find(ctx, options, "show-registers")))
+		return form_fail(ctx, "endpoint: show-registers belongs to the context, not an endpoint; write (tui MS) at the top level");
 	if (!form_check_keys_repeat(ctx, options, keys, ARRAY_COUNT(keys), "endpoint", "fault"))
 		return false;
 
@@ -327,9 +328,6 @@ parse_endpoint(form_ctx_t* ctx, s7_pointer form, config_endpoint_t* ep)
 	if (!form_opt_int(ctx, options, "idle-timeout-ms", 0, 86400000, &idle))
 		return false;
 
-	if (!form_opt_int(ctx, options, "show-registers", 10, 60000, &show))
-		return false;
-
 	if (!form_opt_int(ctx, options, "frame-gap-ms", 1, 60000, &frame))
 		return false;
 
@@ -400,7 +398,6 @@ parse_endpoint(form_ctx_t* ctx, s7_pointer form, config_endpoint_t* ep)
 		return form_fail(ctx, "http: port %u is already the Modbus endpoint port", ep->port);
 	ep->seed              = (u32)seed;
 	ep->idle_timeout_ms   = (u32)idle;
-	ep->show_registers_ms = (u32)show;
 	ep->frame_gap_ms      = (u32)frame;
 	ep->baud              = (u32)baud;
 	ep->strict_t15        = strict_t15;
@@ -628,7 +625,7 @@ parse_top_level_form(form_ctx_t* ctx, s7_pointer form, arena_t* arena, u64 now_m
 
 	form_enter(ctx, form);
 	if (!head)
-		return form_fail(ctx, "expected (endpoint ...), (remote ...) or (device ...), got %s", form_text(ctx, form));
+		return form_fail(ctx, "expected (endpoint ...), (remote ...), (tui MS) or (device ...), got %s", form_text(ctx, form));
 
 	if (strcmp(head, "endpoint") == 0)
 	{
@@ -647,11 +644,28 @@ parse_top_level_form(form_ctx_t* ctx, s7_pointer form, arena_t* arena, u64 now_m
 	if (strcmp(head, "define-action") == 0)
 		return config_action_define(ctx, form);
 
+	if (strcmp(head, "tui") == 0)
+	{
+		s7_pointer value;
+
+		if (s7_list_length(ctx->sc, form) != 2)
+			return form_fail(ctx, "%s: expected (tui MS) with MS from 10 to 60000", form_text(ctx, form));
+		value = s7_cadr(form);
+		if (!s7_is_integer(value) ||
+		    s7_integer(value) < 10 ||
+		    s7_integer(value) > 60000)
+			return form_fail(ctx, "%s: expected (tui MS) with MS from 10 to 60000", form_text(ctx, form));
+		if (config->tui_ms)
+			return form_fail(ctx, "%s: tui is given more than once", form_text(ctx, form));
+		config->tui_ms = (u32)s7_integer(value);
+		return true;
+	}
+
 	if (strcmp(head, "remote") == 0)
 		return true;	/* read before the devices, see parse_forms() */
 
 	if (strcmp(head, "device") != 0)
-		return form_fail(ctx, "unknown top-level form '%s'. Use (endpoint ...), (remote ...), (define-action ...) or (device ...)", head);
+		return form_fail(ctx, "unknown top-level form '%s'. Use (endpoint ...), (remote ...), (define-action ...), (tui MS) or (device ...)", head);
 
 	if (config->device_count >= ENDPOINT_MAX_DEVICES)
 		return form_fail(ctx, "too many devices (max %d)", ENDPOINT_MAX_DEVICES);

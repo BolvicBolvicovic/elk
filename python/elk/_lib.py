@@ -226,7 +226,6 @@ class EndpointOptionsC(ctypes.Structure):
         ("http_ui", ctypes.c_bool),
         ("http_allowed_hosts", ctypes.c_char_p),
         ("id", ctypes.c_char_p),
-        ("show_registers_ms", ctypes.c_uint32),
         ("char_timing", ctypes.c_bool),
         ("rs485", Rs485OptionsC),
     ]
@@ -531,6 +530,7 @@ _sig("elk_rtu_timing", None, _c.c_uint32, _c.c_uint32, _p(_c.c_uint32), _p(_c.c_
 _sig("elk_now_ms", _c.c_uint64)
 _sig("elk_endpoint_step", _c.c_int, _ptr, _c.c_int)
 _sig("elk_step", _c.c_int, _ptr, _c.c_int)
+_sig("elk_set_tui", _c.c_int, _ptr, _c.c_uint32)
 _sig("elk_endpoint_stop", None, _ptr)
 _sig("elk_endpoint_poll_fds", _c.c_int, _ptr, _p(PollFdC), _c.c_size_t, _p(_c.c_size_t), _p(_c.c_int))
 _sig("elk_poll_fds", _c.c_int, _ptr, _p(PollFdC), _c.c_size_t, _p(_c.c_size_t), _p(_c.c_int))

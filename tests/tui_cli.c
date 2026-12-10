@@ -1,5 +1,6 @@
-/* elk --show-registers: run the real binary, change a register over Modbus TCP and read the
- * values it prints to stdout. Each test uses its own port, so tests may run in parallel. */
+/* elk --tui: run the real binary, change a register over Modbus TCP and read the values it
+ * prints to stdout, also with no endpoint. Each test uses its own port, so tests may run in
+ * parallel. */
 #include "vtest.h"
 #include "modbus/pdu.h"
 #include "os/os_time.h"
@@ -17,7 +18,7 @@ static ts_server_t g_show = {
 	.master_fd	= -1,
 	.probe_family	= AF_INET,
 	.flags		= TS_CAPTURE_STDERR | TS_CAPTURE_STDOUT | TS_NULL_STDIN | TS_CLEAN_EXIT,
-	.label		= "show registers",
+	.label		= "tui",
 	.ready_needle	= "listening on"
 };
 
@@ -120,10 +121,10 @@ show_write_holding(u16 address, u16 value)
 	return ok;
 }
 
-TEST(ShowRegistersPrintsSnapshotThenOnlyChanges)
+TEST(TuiPrintsSnapshotThenOnlyChanges)
 {
 	DEFER(ts_defer_server_cleanup, &g_show);
-	ASSERT_EQ(show_start("--show-registers=50", false));
+	ASSERT_EQ(show_start("--tui=50", false));
 
 	ASSERT_EQ(show_wait("unit 7 holding 10 = 5"));
 	ASSERT_EQ(show_wait("unit 7 holding 11 = 1.5"));
@@ -140,16 +141,35 @@ TEST(ShowRegistersPrintsSnapshotThenOnlyChanges)
 	ASSERT_EQ(ts_server_stop(&g_show));
 }
 
-TEST(ShowRegistersPrintsJsonLinesWithLogFormatJson)
+TEST(TuiPrintsJsonLinesWithLogFormatJson)
 {
 	DEFER(ts_defer_server_cleanup, &g_show);
-	ASSERT_EQ(show_start("-r", true));
+	ASSERT_EQ(show_start("-t", true));
 
 	ASSERT_EQ(show_wait("{\"unit\":7,\"space\":\"holding\",\"address\":10,\"value\":5}"));
 	ASSERT_EQ(show_wait("{\"unit\":7,\"space\":\"holding\",\"address\":20,\"value\":\"Hi\"}"));
 	ASSERT_EQ(show_write_holding(10, 43));
 	ASSERT_EQ(show_wait("{\"unit\":7,\"space\":\"holding\",\"address\":10,\"value\":43}"));
 	ASSERT_EQ(ts_server_stop(&g_show));
+}
+
+TEST(TuiRunsWithoutAnEndpoint)
+{
+	char*	argv[4];
+
+	DEFER(ts_defer_server_cleanup, &g_show);
+	ASSERT(ts_write_config(&g_show, "/tmp/elk-tui-XXXXXX", g_devices));
+	snprintf(g_show.ready_needle, sizeof(g_show.ready_needle), "no endpoint to run");
+	argv[0] = (char*)elk_bin();
+	argv[1] = "-t";
+	argv[2] = g_show.config;
+	argv[3] = NULL;
+	ASSERT(ts_server_start(&g_show, argv));
+	/* The terminal UI belongs to the context: it shows the devices with no server running. */
+	ASSERT(show_wait("unit 7 holding 10 = 5"));
+	ASSERT(show_wait("unit 7 holding 20 = \"Hi\""));
+	ASSERT(ts_server_stop(&g_show));
+	snprintf(g_show.ready_needle, sizeof(g_show.ready_needle), "listening on");
 }
 
 static int
@@ -161,13 +181,13 @@ cli_status(const char* flag, const char* config)
 	return ts_exec(argv, NULL, out, sizeof(out));
 }
 
-TEST(ShowRegistersRejectsAnIntervalOutOfRange)
+TEST(TuiRejectsAnIntervalOutOfRange)
 {
 	DEFER(ts_defer_server_cleanup, &g_show);
 	ASSERT_EQ(show_write_config());
-	ASSERT_EQ(cli_status("--show-registers=9", g_show.config), 2);
-	ASSERT_EQ(cli_status("--show-registers=60001", g_show.config), 2);
-	ASSERT_EQ(cli_status("--show-registers=abc", g_show.config), 2);
-	ASSERT_EQ(cli_status("--show-registers=", g_show.config), 2);
+	ASSERT_EQ(cli_status("--tui=9", g_show.config), 2);
+	ASSERT_EQ(cli_status("--tui=60001", g_show.config), 2);
+	ASSERT_EQ(cli_status("--tui=abc", g_show.config), 2);
+	ASSERT_EQ(cli_status("--tui=", g_show.config), 2);
 	ASSERT_EQ(ts_server_stop(&g_show));
 }

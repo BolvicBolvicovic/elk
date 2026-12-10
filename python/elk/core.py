@@ -986,7 +986,6 @@ class EndpointOptions:
     @param http_ui Serve the web UI on `/` (needs the endpoint; implies `http_control`).
     @param http_allowed_hosts Extra Host names `/api/` and the UI accept (loopback and the endpoint address always pass): a comma-separated string or a list of at most 8 names.
     @param id Names the endpoint (at most 31 bytes, unique in the context; required and non-empty); it serves the devices that list it with `Device.add_endpoint`.
-    @param show_registers_ms Show the point values of the context every this many milliseconds (10 to 60000; 0 is off): a live table when stdout is a terminal, text lines otherwise. Written by `elk_step()`, so it needs a stepping `Endpoint`.
     @param char_timing RTU byte streams: date every character so t1.5 and t3.5 are measured between characters, and send replies at the line rate when the handle is not a real serial port; needs `baud` (a device may take it from the tty); supersedes `strict_t15`.
     @param rs485 `*_DEVICE` transports only: RS-485 direction control, an Rs485Options; other transports reject anything but mode off.
     """
@@ -1019,7 +1018,6 @@ class EndpointOptions:
     http_ui: bool = False
     http_allowed_hosts: Union[None, str, Sequence[str]] = None
     id: Optional[str] = None
-    show_registers_ms: int = 0
     char_timing: bool = False
     rs485: Rs485Options = field(default_factory=Rs485Options)
 
@@ -2842,6 +2840,23 @@ class Context:
             code = lib.elk_load_config_text(self._h, _text(text))
             if code:
                 raise _fail(self._h, code, "cannot load config text")
+
+    def set_tui(self, interval_ms: int = 0) -> None:
+        """@brief Turns the terminal UI on, changes its interval, or turns it off.
+
+        The terminal UI is the command-line counterpart of the web UI: while it is on, the calls
+        that step the context (`Endpoint.serve()`, `Context.serve_all()`) show the point values of
+        every device of the context every `interval_ms` milliseconds, as a table when stdout is a
+        terminal and as text or JSON lines otherwise. It belongs to the context, not to an endpoint,
+        so a context with no endpoint shows its devices too.
+        @param interval_ms 0 turns it off; otherwise 10 to 60000.
+        @throws ElkError If the context is closed or the interval is out of range.
+        """
+        with self._lock:
+            self._check_open()
+            code = lib.elk_set_tui(self._h, int(interval_ms))
+            if code:
+                raise _fail(self._h, code, "cannot set the terminal UI")
 
     def add_device(self, ids: Union[ProtocolIds, int], name: Optional[str] = None) -> Device:
         """@brief Adds an empty device.

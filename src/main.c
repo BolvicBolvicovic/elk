@@ -39,7 +39,7 @@ struct cli_t
 	bool		show_version;
 	bool		log_json;
 	bool		web;
-	uint32_t	show_ms;	/* --show-registers interval, 0 = off */
+	uint32_t	tui_ms;		/* --tui interval, 0 = off */
 	bool		decode;		/* --decode: the positional arguments are frames */
 	bool		framing_set;
 	bool		direction_set;
@@ -69,11 +69,10 @@ print_usage(void)
 	     "      --timeout-ms N   --health reply timeout (default 2000)\n"
 	     "  -w, --web            serve the web UI (and the control API it uses) on the HTTP endpoint;\n"
 	     "                       without (endpoint (http ...)) in the config: 127.0.0.1 port 9102\n"
-	     "  -r, --show-registers[=MS]\n"
-	     "                       show the point values every MS ms (10-60000, default 1000): one\n"
-	     "                       table redrawn in place on a terminal (logs go below it), else\n"
-	     "                       all points as text lines, then only the changes; JSON lines\n"
-	     "                       with --log-format json\n"
+	     "  -t, --tui[=MS]     show the point values every MS ms (10-60000, default 1000): the\n"
+	     "                       terminal UI, counterpart of --web; one table redrawn in place\n"
+	     "                       on a terminal (logs go below it), else all points as text\n"
+	     "                       lines, then only the changes; JSON lines with --log-format json\n"
 	     "      --decode         decode captured frames (hex, or ASCII text starting with ':')\n"
 	     "                       given as arguments or, with none, one per line on stdin; prints\n"
 	     "                       the ADU and PDU fields (--log-format json: one object per frame);\n"
@@ -176,14 +175,14 @@ parse_args(int argc, char** argv, cli_t* cli)
 			fprintf(stderr, "--check takes no value or =verbose\n");
 			return false;
 		}
-		else if (strcmp(arg, "-r") == 0 ||
-			 strcmp(arg, "--show-registers") == 0)
-			cli->show_ms = 1000;
-		else if (strncmp(arg, "--show-registers=", 17) == 0)
+		else if (strcmp(arg, "-t") == 0 ||
+			 strcmp(arg, "--tui") == 0)
+			cli->tui_ms = 1000;
+		else if (strncmp(arg, "--tui=", 6) == 0)
 		{
-			if (!parse_number(arg + 17, 10, 60000, &cli->show_ms))
+			if (!parse_number(arg + 6, 10, 60000, &cli->tui_ms))
 			{
-				fprintf(stderr, "--show-registers needs a number of milliseconds (10-60000)\n");
+				fprintf(stderr, "--tui needs a number of milliseconds (10-60000)\n");
 				return false;
 			}
 		}
@@ -645,6 +644,13 @@ run_endpoints(const cli_t* cli, elk_t* ctx, const elk_endpoint_options_t* option
 	int status;
 
 	elk_stop_context_on_signals(&g_ctx);
+	/* The terminal UI is a context setting, not an endpoint one. */
+	if (cli->tui_ms &&
+	    elk_set_tui(ctx, cli->tui_ms) != ELK_OK)
+	{
+		fprintf(stderr, "%s: %s\n", cli->config_path, elk_last_error(ctx));
+		return 1;
+	}
 
 	/* The transport logs why it failed; the exit status tells serial from listen/TLS errors. */
 	for (size_t i = 0; i < count; i++)
@@ -727,11 +733,6 @@ run(const cli_t* cli, elk_t* ctx)
 		}
 		web->http_ui      = true;
 		web->http_control = true;
-	}
-	if (cli->show_ms)
-	{
-		for (size_t i = 0; i < count; i++)
-			options[i].show_registers_ms = cli->show_ms;
 	}
 	if (cli->health)
 		return run_health(cli, ctx, &options[selected]);

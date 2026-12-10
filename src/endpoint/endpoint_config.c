@@ -18,7 +18,6 @@ endpoint_options_from_config(config_t* config, u32 index)
 		.fd                       = -1,
 		.seed                     = ep->seed,
 		.idle_timeout_ms          = ep->idle_timeout_ms,
-		.show_registers_ms        = ep->show_registers_ms,
 		.frame_gap_ms             = ep->frame_gap_ms,
 		.baud                     = ep->baud,
 		.strict_t15               = ep->strict_t15,

@@ -78,7 +78,6 @@ struct endpoint_options_t
 	u16		http_port;
 	bool		http_control;		/**< serve the runtime control API under /api/ */
 	bool		http_ui;		/**< serve the web page on `/`; implies http_control */
-	u32		show_registers_ms;	/**< live register view of the API context (see view/view.h); not used by the transports; 0 = off */
 	const char*	http_allowed_hosts;	/**< extra Host names for /api/ and the page, comma-separated; NULL = none */
 	const fault_set_t* faults;		/**< endpoint faults to set at start (delay, drop, disconnect, corrupt, restart only); NULL = none */
 	device_t**	devices;

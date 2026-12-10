@@ -45,8 +45,7 @@ view_open(view_t* view, arena_t* arena, u32 interval_ms)
 {
 	if (view->interval_ms)
 	{
-		if (interval_ms < view->interval_ms)
-			view->interval_ms = interval_ms;
+		view->interval_ms = interval_ms;
 		return true;
 	}
 	memset(view, 0, sizeof(*view));
