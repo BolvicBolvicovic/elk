@@ -58,12 +58,12 @@ Writing style, on every page:
 
 ## Branding
 
-- Keep the animal on the logo but draw the right one: the current mark is a moose, and the
-  framework is called elk. Why: the mark should show the animal the project is named after, not a
-  different one. Redraw the silhouette as an elk (the North American elk, wapiti — not the European
-  "elk", which is a moose) in the same flat orange style and proportions as the current mark, with
-  the existing `elk` wordmark, and regenerate `docs/assets/elk-logo.svg`, `elk-lockup.svg`, the
-  README header, the favicon and the social preview from that one source.
+- Revisit the logo animal: the mark is a moose, and "elk" names a moose in European English but a
+  wapiti in North American English. Decide which animal the project is named after — a moose
+  (European sense) or a wapiti (North American sense) — then draw that one in the same flat orange
+  style and proportions as the current mark, with the existing `elk` wordmark, and regenerate
+  `docs/assets/elk-logo.svg`, `elk-lockup.svg`, the README header, the favicon and the social
+  preview from that one source.
 
 ## Long term: industrial simulation and verification framework
 
