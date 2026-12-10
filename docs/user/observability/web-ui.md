@@ -38,11 +38,14 @@ The overview draws the server as a graph, the same one as the
 connections and answered requests), its devices (unit id and points per table) and the context's
 [remotes](../config/remote/index.md) (sent, ok and failed requests, the last error). A line goes from
 the clients to the server and from the server to each device; it lights up while requests come in.
-A remote that has not replied is marked. A click on a device card (or its **open** button) opens
-that device's page. While the overview is shown, the graph reads
-[List devices](api/api-list-devices.md), [List remotes](api/api-list-remotes.md) and the
-[metrics](metrics/metrics.md) every second; it stops with **Pause**. A device page reads only its
-own points.
+A remote that has not replied is marked. The server card lists its [endpoint
+faults](../library/library-endpoint-faults.md) as chips (also ones set by a config or the library)
+and has a **+ endpoint fault** form that sets and clears them [over the API](api/api-set-fault.md).
+A click on a device card (or its **open** button) opens that device's page. While the overview is
+shown, the graph reads
+[List devices](api/api-list-devices.md), [List remotes](api/api-list-remotes.md), [List endpoint
+faults](api/api-list-faults.md) and the [metrics](metrics/metrics.md) every second; it stops with
+**Pause**. A device page reads only its own points.
 
 ### Browse points
 

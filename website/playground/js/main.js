@@ -296,50 +296,13 @@ function faultControls(d) {
 	return box;
 }
 
-// The fault kinds an endpoint, not a device, can have; the endpoint's corrupt flips a byte of the
-// frame on the wire, so it takes no mode.
-const ENDPOINT_FAULTS = ['delay', 'drop', 'disconnect', 'corrupt', 'restart'];
-const ENDPOINT_FAULT_FIELDS = { delay: ['percent', 'delay_ms'], restart: ['percent', 'delay_ms'] };
-
+// The controls are the web UI's shared module (src/webui/js/endpoint_faults.js): it knows the five
+// endpoint kinds and their fields, this page maps the kind name to the runtime's fault index.
 function endpointFaultControls(s) {
-	const box = el('div', 'pg-faults');
-	for (const f of s.faults) {
-		const chip = el('button', 'pg-chip', `${f.name} ${f.percent}%${f.name === 'delay' ? ` ${f.delay_ms} ms` : ''}${f.name === 'restart' ? ` ${f.delay_ms} ms down` : ''} ×`);
-		chip.title = 'Clear this endpoint fault';
-		chip.onclick = () => worker.postMessage({ type: 'endpoint-fault', index: s.index, kind: f.kind });
-		box.append(chip);
-	}
-	const add = el('details', 'pg-add-fault');
-	add.append(el('summary', '', '+ endpoint fault'));
-	const form = el('form');
-	const kind = el('select');
-	layout.faults.forEach((name, i) => { if (ENDPOINT_FAULTS.includes(name)) kind.append(new Option(name, i)); });
-	const field = (name, value, min, max) => {
-		const label = el('label', '', `${name.replace('_', ' ')} `);
-		const input = el('input');
-		Object.assign(input, { type: 'number', name, value, min, max });
-		label.append(input);
-		return label;
-	};
-	const fields = { percent: field('percent', 100, 1, 100), delay_ms: field('delay_ms', 500, 0, 60000) };
-	const used = () => ENDPOINT_FAULT_FIELDS[layout.faults[kind.value]] ?? ['percent'];
-	const show = () => {
-		for (const [name, label] of Object.entries(fields)) label.hidden = !used().includes(name);
-	};
-	kind.onchange = show;
-	show();
-	const set = el('button', '', 'Set');
-	form.append(kind, ...Object.values(fields), set);
-	form.onsubmit = (e) => {
-		e.preventDefault();
-		const params = {};
-		for (const name of used()) params[name] = Number(fields[name].querySelector('input').value);
-		worker.postMessage({ type: 'endpoint-fault', index: s.index, kind: Number(kind.value), params });
-		add.open = false;
-	};
-	add.append(form);
-	box.append(add);
-	return box;
+	const kind = (name) => layout.faults.indexOf(name);
+	return endpointFaults.controls(s.faults,
+		(name, params) => worker.postMessage({ type: 'endpoint-fault', index: s.index, kind: kind(name), params }),
+		(name) => worker.postMessage({ type: 'endpoint-fault', index: s.index, kind: kind(name) }));
 }
 
 // ---- one-off client and console ------------------------------------------------------------

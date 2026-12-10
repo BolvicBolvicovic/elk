@@ -2,7 +2,7 @@
    a device on #device/UNIT, so the back button and links work), the header controls (page selector,
    Pause, Refresh now), the table and view tabs and the device tiles, then loads the device list.
    Exports nothing. */
-(function (dom, api, codec, session, table, plot, plotAdd, faults, actions, writer, overview, poll) {
+(function (dom, api, codec, session, table, plot, plotAdd, faults, actions, writer, overview, endpointFaults, poll) {
   var $ = dom.$, el = dom.el, devices = [];
 
   /* The Device and Points per table tiles. */
@@ -106,4 +106,4 @@
     devices = list;
     route();
   }).catch(function (e) { dom.say("message", "Cannot read /api/devices: " + e.message); });
-}(dom, api, codec, session, table, plot, plotAdd, faults, actions, writer, overview, poll));
+}(dom, api, codec, session, table, plot, plotAdd, faults, actions, writer, overview, endpointFaults, poll));

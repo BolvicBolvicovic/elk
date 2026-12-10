@@ -1,8 +1,9 @@
 /* The overview page: this server, its connected clients, its devices and the context's remotes,
-   drawn by graph.js from /api/devices, /api/remotes and /metrics, read again every second while the
-   overview is on screen, not paused and the tab is visible. A click on a device card opens its page.
+   drawn by graph.js from /api/devices, /api/remotes, /api/endpoint/faults and /metrics, read again
+   every second while the overview is on screen, not paused and the tab is visible. A click on a
+   device card opens its page. The server card's endpoint fault controls are the shared module.
    Exports: init(hooks), load(). Hooks: select(unit). */
-const overview = (function (dom, api, session, graph) {
+const overview = (function (dom, api, session, graph, endpointFaults) {
   var view = null, hooks = {}, busy = false;
 
   /* The samples of metric name in Prometheus text, as { labels, value }. */
@@ -20,15 +21,32 @@ const overview = (function (dom, api, session, graph) {
   }
   function plural(n, word) { return n + " " + word + (n === 1 ? "" : "s"); }
 
-  function draw(devices, remotes, metrics) {
+  function setFault(kind, params) {
+    api.call("PUT", "/api/endpoint/faults/" + kind, params).then(function () {
+      dom.say("message", "Set endpoint fault " + kind, false);
+      load();
+    }).catch(function (e) { dom.say("message", e.message); });
+  }
+  function clearFault(kind) {
+    api.call("DELETE", "/api/endpoint/faults/" + kind).then(function () {
+      dom.say("message", "Cleared endpoint fault " + kind, false);
+      load();
+    }).catch(function (e) { dom.say("message", e.message); });
+  }
+
+  function draw(devices, remotes, metrics, faultList) {
     var info = samples(metrics, "elk_info")[0];
     var transport = info ? (/transport="([^"]*)"/.exec(info.labels) || [])[1] : "";
     var connections = sum(metrics, "elk_connections_active");
     var requests = sum(metrics, "elk_responses_total");
     var units = devices.map(function (d) { return "device:" + d.unit; });
+    var faults = faultList.map(function (f) {
+      return { name: f.kind, percent: f.percent, delay_ms: f.delay_ms };
+    });
     var server = { id: "server", kind: "server", title: "this server", links: units, count: requests,
                    lines: [{ text: transport || "server", cls: "mono" },
-                           { text: plural(connections, "connection") + " · " + plural(requests, "request"), cls: "faint" }] };
+                           { text: plural(connections, "connection") + " · " + plural(requests, "request"), cls: "faint" }],
+                   body: [endpointFaults.controls(faults, setFault, clearFault)] };
     var clients = connections ? [{ id: "clients", kind: "client", title: "Modbus clients", links: ["server"],
                                    lines: [{ text: connections + " connected", cls: "faint" }] }] : [];
     view.render([
@@ -54,7 +72,7 @@ const overview = (function (dom, api, session, graph) {
     ]);
   }
 
-  /* Reads the three sources once and draws; a tick is skipped while the previous one runs. */
+  /* Reads the four sources once and draws; a tick is skipped while the previous one runs. */
   function load() {
     if (busy) { return; }
     busy = true;
@@ -62,7 +80,8 @@ const overview = (function (dom, api, session, graph) {
       api.call("GET", "/api/devices"),
       api.call("GET", "/api/remotes"),
       fetch("/metrics").then(function (r) { return r.ok ? r.text() : ""; }),
-    ]).then(function (r) { draw(r[0], r[1], r[2]); })
+      api.call("GET", "/api/endpoint/faults"),
+    ]).then(function (r) { draw(r[0], r[1], r[2], r[3].faults || []); })
       .catch(function () { /* the poller of the table reports a lost server */ })
       .then(function () { busy = false; });
   }
@@ -73,4 +92,4 @@ const overview = (function (dom, api, session, graph) {
   }
 
   return { init: init, load: load };
-}(dom, api, session, graph));
+}(dom, api, session, graph, endpointFaults));
