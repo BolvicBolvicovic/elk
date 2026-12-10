@@ -802,6 +802,7 @@ TEST(LinkRejectsWhatALinkCannotDo)
 	elk_endpoint_t*	udp;
 	elk_fault_t	f = fault(ELK_FAULT_DROP, 100);
 	elk_fault_t	bad;
+	elk_fault_t	got = { 0 };
 	u16		port;
 
 	DEFER(ts_defer_destroy, &ctx);
@@ -814,6 +815,13 @@ TEST(LinkRejectsWhatALinkCannotDo)
 
 	ASSERT_EQ(elk_set_fault(tcp, ELK_FAULT_ERROR, &f), ELK_ERR_INVALID);
 	ASSERT_EQ(elk_set_fault(tcp, ELK_FAULT_RESTART, &f), ELK_OK);	/* the restart of an endpoint */
+	ASSERT(elk_endpoint_fault(tcp, ELK_FAULT_RESTART, &got));
+	ASSERT_EQ(got.percent, 100);
+	ASSERT_EQ(got.mode, ELK_CORRUPT_PDU);
+	ASSERT_EQ(got.code, 0);
+	ASSERT(!elk_endpoint_fault(tcp, ELK_FAULT_DROP, &got));
+	ASSERT(!elk_endpoint_fault(tcp, ELK_FAULT_ERROR, &got));
+	ASSERT(!elk_endpoint_fault(NULL, ELK_FAULT_RESTART, &got));
 	ASSERT_EQ(elk_set_fault(udp, ELK_FAULT_RESTART, &f), ELK_OK);	/* in every mode */
 	ASSERT_EQ(elk_clear_fault(tcp, ELK_FAULT_RESTART), ELK_OK);
 	ASSERT_EQ(elk_set_fault(tcp, ELK_FAULT_SENSOR_DISCONNECT, &f), ELK_ERR_INVALID);

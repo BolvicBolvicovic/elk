@@ -2570,6 +2570,27 @@ class Endpoint:
             raise _fail(self._ctx._h, result, "cannot clear the fault")
 
     @_locked
+    def fault(self, kind) -> Optional[Dict[str, Any]]:
+        """@brief The endpoint fault of a kind, as Endpoint.set_fault() takes it.
+        @param kind A FaultKind or its name.
+        @return `{"percent": N, "delay_ms": N}` (the delay is the restart down time when the kind is restart),
+                `{"schedule": [(after_ms, count), ...], "delay_ms": N}`, or None when that fault is not set.
+        """
+        k = int(_coerce(FaultKind, kind, "fault kind"))
+        c = _lib.FaultC()
+        if not lib.elk_endpoint_fault(self._live(), k, ctypes.byref(c)):
+            return None
+        entry: Dict[str, Any] = {}
+        if c.schedule_count:
+            entry["schedule"] = [(c.schedule[i].after_ms, c.schedule[i].count)
+                                 for i in range(c.schedule_count)]
+        else:
+            entry["percent"] = c.percent
+        if k in (FaultKind.DELAY, FaultKind.RESTART):
+            entry["delay_ms"] = c.delay_ms
+        return entry
+
+    @_locked
     def set_connection_hook(self, hook: Optional[Callable[[Connection], None]]) -> None:
         """@brief Runs `hook(connection)` when a client connects to or leaves this endpoint; None removes it.
 

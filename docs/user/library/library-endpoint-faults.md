@@ -36,7 +36,7 @@ elk_endpoint_clear_fault(endpoint, ELK_FAULT_DELAY);
 
 `ELK_FAULT_RESTART` on an endpoint is not the `ELK_FAULT_RESTART` of a device (a power cycle of that device, which resets its points and machines and keeps the connection): its `delay_ms` is the down time, which a device refuses (non-zero) with `ELK_ERR_INVALID`, and it leaves the devices as they are.
 
-The options are those of @ref elk_fault_t "elk_fault_t": a `percent` per reply, or a schedule (`after_ms` and `count` per step, the first step counted from the moment the fault was set). `mode` must stay `ELK_CORRUPT_PDU`, because an endpoint fault corrupts bytes, not registers or checksums. @ref elk_endpoint_set_fault "elk_endpoint_set_fault()" replaces the endpoint fault of that kind and takes effect with the next reply; @ref elk_endpoint_clear_fault "elk_endpoint_clear_fault()" removes it (`ELK_ERR_INVALID` when that kind is not set). Endpoint faults belong to the running endpoint and are forgotten when the endpoint is closed. A config describes them with `(fault ...)` inside `(endpoint ...)`, the same form as a device fault, see [`(endpoint (fault ...))`](../config/endpoint/fault.md): the endpoint created from the config starts with them set, through the same checks as this call.
+The options are those of @ref elk_fault_t "elk_fault_t": a `percent` per reply, or a schedule (`after_ms` and `count` per step, the first step counted from the moment the fault was set). `mode` must stay `ELK_CORRUPT_PDU`, because an endpoint fault corrupts bytes, not registers or checksums. @ref elk_endpoint_set_fault "elk_endpoint_set_fault()" replaces the endpoint fault of that kind and takes effect with the next reply; @ref elk_endpoint_clear_fault "elk_endpoint_clear_fault()" removes it (`ELK_ERR_INVALID` when that kind is not set), and @ref elk_endpoint_fault "elk_endpoint_fault()" reads it back as @ref elk_fault_t "elk_fault_t" (it returns false when that fault is not set). Endpoint faults belong to the running endpoint and are forgotten when the endpoint is closed. A config describes them with `(fault ...)` inside `(endpoint ...)`, the same form as a device fault, see [`(endpoint (fault ...))`](../config/endpoint/fault.md): the endpoint created from the config starts with them set, through the same checks as this call.
 
 ## What the fault acts on
 
@@ -58,9 +58,10 @@ endpoint.set_fault("delay", delay_ms=800, percent=30)
 endpoint.set_fault("drop", schedule=[(0, 2)])   # the first two replies are lost
 endpoint.set_fault("restart", delay_ms=2000, percent=5)   # 1 reply in 20 takes the endpoint down for 2 s
 endpoint.clear_fault("delay")
+endpoint.fault("delay")    # {'percent': 30, 'delay_ms': 800}, or None when it is not set
 ```
 
-`Endpoint.set_fault()` takes the same arguments as `Device.set_fault()` (`code` must stay 0) and raises `ElkError` for what the C call refuses.
+`Endpoint.set_fault()` takes the same arguments as `Device.set_fault()` (`code` must stay 0) and raises `ElkError` for what the C call refuses. `Endpoint.fault()` returns the same keyword arguments, or None.
 
 Python reads the ones a loaded config describes with `Context.config_endpoint_faults()` (C: `elk_config_endpoint_fault()`).
 

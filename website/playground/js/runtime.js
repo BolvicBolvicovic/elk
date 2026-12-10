@@ -134,6 +134,7 @@ const commands = {
 	resume: () => { paused = false; },
 	value: ({ unit, space, address, value }) => mb.setValue(unit, space, address, value),
 	fault: ({ unit, kind, params }) => (params ? mb.setFault(unit, kind, params) : mb.clearFault(unit, kind)),
+	'endpoint-fault': ({ index, kind, params }) => (params ? mb.setEndpointFault(index, kind, params) : mb.clearEndpointFault(index, kind)),
 	request: (req) => postMessage({ type: 'reply', id: req.id, values: mb.request(req) }),
 };
 

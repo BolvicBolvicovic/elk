@@ -1381,6 +1381,34 @@ elk_endpoint_clear_fault(elk_endpoint_t* endpoint, elk_fault_kind_t kind)
 	return ELK_OK;
 }
 
+bool
+elk_endpoint_fault(elk_endpoint_t* endpoint, elk_fault_kind_t kind, elk_fault_t* out)
+{
+	elk_t*		ctx = endpoint ? endpoint->ctx : NULL;
+	fault_t		fault = { 0 };
+	LOCK(ctx);
+
+	if (!endpoint ||
+	    !endpoint->in_use ||
+	    !out ||
+	    (unsigned)kind >= FAULT_KIND_COUNT)
+		return false;
+	if (!proto_control_endpoint_fault(&endpoint->endpoint.obs.link, (fault_kind_t)kind, &fault))
+		return false;
+	*out = (elk_fault_t){
+		.percent        = fault.schedule_count ? 0 : fault.percent,
+		.delay_ms       = fault.delay_ms,
+		.mode           = ELK_CORRUPT_PDU,
+		.schedule_count = fault.schedule_count,
+	};
+	for (u32 i = 0; i < fault.schedule_count; i++)
+	{
+		out->schedule[i].after_ms = fault.schedule[i].after_ms;
+		out->schedule[i].count    = fault.schedule[i].count;
+	}
+	return true;
+}
+
 /** @brief The host's handler and user pointer of one custom fault, the `user` of its trampoline. */
 struct custom_fault_holder_t
 {

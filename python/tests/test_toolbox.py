@@ -177,9 +177,13 @@ class EndpointFaultTest(unittest.TestCase):
         self.endpoint.clear_fault("restart")
 
     def test_set_replaces_and_clear_requires_a_fault(self):
+        self.assertIsNone(self.endpoint.fault("delay"))
         self.endpoint.set_fault("delay", delay_ms=5)
+        self.assertEqual(self.endpoint.fault(elk.FaultKind.DELAY), {"percent": 100, "delay_ms": 5})
         self.endpoint.set_fault("delay", delay_ms=6, schedule=[(0, 1)])
+        self.assertEqual(self.endpoint.fault("delay"), {"schedule": [(0, 1)], "delay_ms": 6})
         self.endpoint.clear_fault("delay")
+        self.assertIsNone(self.endpoint.fault("delay"))
         with self.assertRaises(ElkError):
             self.endpoint.clear_fault("delay")
 

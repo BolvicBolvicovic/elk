@@ -98,6 +98,30 @@ export class Elk {
 		this.m._elk_device_clear_fault(this.device(unit), kind);
 	}
 
+	// Endpoint faults are the ones of the server, not of a device: delay, drop, disconnect,
+	// corrupt (pdu only) and restart; only the fields given are written.
+	endpointAt(index) {
+		const endpoint = this.m._elk_endpoint_at(this.ctx, index);
+		if (!endpoint) throw new Error(`no endpoint ${index}`);
+		return endpoint;
+	}
+
+	setEndpointFault(index, kind, { percent, delay_ms }) {
+		const F = this.L.fault;
+		const rc = this.scratch(F.size, (f) => {
+			this.m._elk_fault_defaults(f, kind);
+			if (percent !== undefined) this.m.HEAP32[(f + F.percent) >> 2] = percent;
+			if (delay_ms !== undefined) this.m.HEAP32[(f + F.delay_ms) >> 2] = delay_ms;
+			return this.m._elk_endpoint_set_fault(this.endpointAt(index), kind, f);
+		});
+		if (rc !== 0) throw new Error(this.error());
+	}
+
+	clearEndpointFault(index, kind) {
+		if (this.m._elk_endpoint_clear_fault(this.endpointAt(index), kind) !== 0)
+			throw new Error(this.error());
+	}
+
 	// Everything the page draws: servers (with traffic counters), devices, points, faults, remotes.
 	snapshot() {
 		const { L, m } = this;
@@ -105,11 +129,22 @@ export class Elk {
 		for (let i = 0, s; (s = m._elk_endpoint_at(this.ctx, i)); i++) {
 			servers.push(this.scratch(L.endpoint.size, (o) => {
 				m._elk_endpoint_options(s, o);
+				const faults = [];
+				this.scratch(L.fault.size, (f) => {
+					for (let k = 0; k < L.faults.length; k++) {
+						this.m.HEAPU8.fill(0, f, f + L.fault.size);
+						if (!m._elk_endpoint_fault(s, k, f)) continue;
+						faults.push({ kind: k, name: L.faults[k], percent: this.u32(f + L.fault.percent),
+							      delay_ms: this.u32(f + L.fault.delay_ms) });
+					}
+				});
 				const metrics = this.scratch(32768, (b) => (m._elk_endpoint_metrics(s, b, 32768), this.str(b)));
 				let requests = 0;
 				for (const [, n] of metrics.matchAll(/^elk_responses_total\{[^}]*\} (\d+)/gm)) requests += Number(n);
 				return {
+					index: i,
 					id: this.str(this.ptr(o + L.endpoint.id)),
+					faults,
 					transport: L.transports[this.u32(o + L.endpoint.transport)],
 					address: this.str(this.ptr(o + L.endpoint.address)) || '127.0.0.1',
 					port: this.u16(o + L.endpoint.port),
