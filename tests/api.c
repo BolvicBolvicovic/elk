@@ -258,7 +258,7 @@ TEST(ApiBuildNamesAnInvalidEndpointFault)
 	endpoint.faults = faults;
 	ASSERT_EQ(elk_build(&ctx, &opts), ELK_ERR_INVALID);
 	ASSERT(ctx == NULL);
-	ASSERT(strstr(elk_last_error(NULL), "endpoints[0]: faults[error]") != NULL);
+	ASSERT(strstr(elk_last_error(NULL), "endpoints[ep]: faults[error]") != NULL);
 }
 
 TEST(ApiEndpointCreateAppliesFaults)
@@ -305,6 +305,7 @@ TEST(ApiBuildNamesTheFailingEntry)
 {
 	elk_point_t	points[] = { holding(0, 1), holding(0, 2) };
 	const elk_device_options_t	device = {
+		.name = "boiler",
 		.id.modbus.address = 1,
 		.points = points,
 		.point_count = ARRAY_COUNT(points),
@@ -312,9 +313,10 @@ TEST(ApiBuildNamesTheFailingEntry)
 	const elk_options_t	opts = { .devices = &device, .device_count = 1 };
 	elk_t*		ctx = NULL;
 
+	points[1].id.mqtt = "temperature";
 	ASSERT_EQ(elk_build(&ctx, &opts), ELK_ERR_INVALID);
 	ASSERT(ctx == NULL);
-	ASSERT(strstr(elk_last_error(NULL), "devices[0].points[1]") != NULL);
+	ASSERT(strstr(elk_last_error(NULL), "devices[boiler].points[temperature]") != NULL);
 }
 
 TEST(ApiBuildRejectsInvalidDescriptions)
@@ -366,7 +368,7 @@ TEST(ApiBuildNamesAnInvalidRemote)
 	remote.unit_id = 0;	/* unit 0 addresses no PLC */
 	ASSERT_EQ(elk_build(&ctx, &desc), ELK_ERR_INVALID);
 	ASSERT(ctx == NULL);
-	ASSERT(strstr(elk_last_error(NULL), "remotes[0]") != NULL);
+	ASSERT(strstr(elk_last_error(NULL), "remotes[plc]") != NULL);
 	remote.unit_id = 1;
 	remote.name = NULL;
 	ASSERT_EQ(elk_build(&ctx, &desc), ELK_ERR_INVALID);
