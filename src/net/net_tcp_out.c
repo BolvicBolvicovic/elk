@@ -367,6 +367,57 @@ net_tcp_out_pending(const net_tcp_out_t* out)
 	return out->tx_len - out->head_sent;
 }
 
+bool
+net_tcp_out_wait_entry(net_tcp_out_t* out, os_wait_entry_t* e, u64 now_ms, u64* until_ms)
+{
+	*e   = (os_wait_entry_t){ .fd = OS_SOCKET_INVALID };
+	*until_ms = 0;
+
+	switch (out->state)
+	{
+	case NET_OUT_DOWN:
+	{
+		net_link_t* link = out_link(out);
+
+		if (link &&
+		    link->restart.down)
+			*until_ms = link->restart.reopen_at_ms;
+		else
+			*until_ms = out->retry_at_ms;
+	} break;
+	case NET_OUT_CONNECTING:
+	{
+		e->fd     = out->fd;
+		e->events = OS_WAIT_OUT;
+		*until_ms = out->connect_deadline_ms;
+	} break;
+	case NET_OUT_UP:
+	{
+		u64 deadline = out->proto->deadline(out->actx, now_ms);
+
+		e->fd     = out->fd;
+		e->events = OS_WAIT_IN;
+		if (out->frames > 0)
+		{
+			net_reply_t head = out_head(out);
+
+			if (head.due_ms > now_ms)
+				*until_ms = head.due_ms;
+			else
+				e->events |= OS_WAIT_OUT;
+		}
+		if (deadline != 0 &&
+		    (*until_ms == 0 || deadline < *until_ms))
+			*until_ms = deadline;
+	} break;
+	default:
+	{
+		INVALID_CODE_PATH;
+	} break;
+	}
+	return os_socket_valid(e->fd);
+}
+
 void
 net_tcp_out_close(net_tcp_out_t* out)
 {

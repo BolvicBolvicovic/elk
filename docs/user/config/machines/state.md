@@ -34,8 +34,8 @@ See [transition](transition.md) for how catching up through several due transiti
 ## Examples
 
 ```scheme
-(device "device-1" (unit-id 1)
-  (coil 0)
+(device "device-1" (id (modbus 1))
+  (point "coil-1" (modbus (coil 0)) readable writable )
   (machine m
     (initial a)
     (state a (on-enter (set! (coil 0) #t)) (on-exit (set! (coil 0) #f)))

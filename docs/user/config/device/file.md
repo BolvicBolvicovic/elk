@@ -47,8 +47,8 @@ exception conditions.
 ## Examples
 
 ```scheme
-(device "device-1" (unit-id 1)
-  (holding 0)
+(device "device-1" (id (modbus 1))
+  (point "holding-1" (modbus (holding 0)) readable writable )
   (file 1
     (record 0 #x1234 #x5678)   ; file 1, records 0-1
     (record 10 100 200 300))   ; file 1, records 10-12

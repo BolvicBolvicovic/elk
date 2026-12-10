@@ -24,9 +24,9 @@ Can be repeated.
 ## Examples
 
 ```scheme
-(device "device-3" (unit-id 3)
+(device "device-3" (id (modbus 3))
   (note "Temperatures in 0.1 degrees C")
-  (input 0 (type s16) (static 600) (note "water temperature")))
+  (point "input-1" (modbus (input 0)) readable (type s16) (static 600) (note "water temperature")))
 ```
 
 ## See also

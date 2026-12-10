@@ -15,10 +15,7 @@ none
 
 ## Valid in
 
-- `(coil ...)`
-- `(discrete ...)`
-- `(input ...)`
-- `(holding ...)`
+- `(point ...)`
 
 ## Behaviour
 
@@ -61,9 +58,9 @@ only way a request still fails on the read side: a callback cannot end it.
   (set! n (+ n step))
   (set! self n))
 
-(device "device-1" (unit-id 1)
-  (holding 0 (static 0) (on-read (counter (step 5))))
-  (holding 1 (static 0) (on-read (set! self (* 2 (holding 0))))))
+(device "device-1" (id (modbus 1))
+  (point "holding-1" (modbus (holding 0)) readable writable (static 0) (on-read (counter (step 5))))
+  (point "holding-2" (modbus (holding 1)) readable writable (static 0) (on-read (set! self (* 2 (holding 0))))))
 ```
 
 ## See also

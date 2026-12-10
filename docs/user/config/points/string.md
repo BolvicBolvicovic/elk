@@ -1,4 +1,4 @@
-# `(holding (type string))`
+# `(point (type string))`
 
 Stores text in N registers of two ASCII characters each.
 
@@ -14,8 +14,7 @@ Stores text in N registers of two ASCII characters each.
 
 ## Valid in
 
-- `(holding ...)`
-- `(input ...)`
+- `(point ...)`
 
 ## Behaviour
 
@@ -46,10 +45,10 @@ on a string point. Text read back stops at the first NUL byte; a client may writ
 ## Examples
 
 ```scheme
-(device "device-1" (unit-id 1)
-  (input 20 (type string) (length 8) (static "SN-000417"))              ; 16 bytes, NUL padded
-  (input 28 (type string) (length 8) (padding space) (static "EM-100")) ; space padded
-  (holding 40 (type string) (length 4)))                                ; empty, writable
+(device "device-1" (id (modbus 1))
+  (point "serial" readable (modbus (input 20)) (type string) (length 8) (static "SN-000417"))              ; 16 bytes, NUL padded
+  (point "model" readable (modbus (input 28)) (type string) (length 8) (padding space) (static "EM-100")) ; space padded
+  (point "set-name" readable writable (modbus (holding 40)) (type string) (length 4)))                    ; empty, writable
 ```
 
 Read the text back:

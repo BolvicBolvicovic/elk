@@ -199,8 +199,7 @@ TEST(ServerOptionsFromConfigMapsEachTransport)
 	char		err[256] = "";
 	endpoint_options_t o;
 
-	ASSERT_EQ(ts_load_config_text("(endpoint \"ep\" (mode tcp) (address \"0.0.0.0\") (port 1777) (seed 9) "
-			    "(idle-timeout-ms 500)) (device \"dev-4\" (unit-id 4) (holding 0))",
+	ASSERT_EQ(ts_load_config_text("(endpoint \"ep\" (mode tcp) (address \"0.0.0.0\") (port 1777) (seed 9) (idle-timeout-ms 500)) (device \"dev-4\" (id (modbus 4)) (point \"holding-0\" (modbus (holding 0)) readable writable))",
 			    &c, err, sizeof(err)));
 	o = endpoint_options_from_config(&c, 0);
 	ASSERT_EQ(o.mode == ELK_MODE_TCP && o.port == 1777 && o.seed == 9);
@@ -209,29 +208,25 @@ TEST(ServerOptionsFromConfigMapsEachTransport)
 	ASSERT_EQ(o.device_count == 1 && o.devices == c.devices && o.devices[0]->unit_id == 4);
 
 	memset(&c, 0, sizeof(c));
-	ASSERT_EQ(ts_load_config_text("(endpoint \"ep\" (mode rtu-tcp) (port 1888) (baud 19200) (frame-gap-ms 7) "
-			    "(broadcast-execute on)) (device \"dev-1\" (unit-id 1) (holding 0))",
+	ASSERT_EQ(ts_load_config_text("(endpoint \"ep\" (mode rtu-tcp) (port 1888) (baud 19200) (frame-gap-ms 7) (broadcast-execute on)) (device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable))",
 			    &c, err, sizeof(err)));
 	o = endpoint_options_from_config(&c, 0);
 	ASSERT_EQ(o.mode == ELK_MODE_RTU_TCP && o.port == 1888 && o.baud == 19200);
 	ASSERT_EQ(o.frame_gap_ms == 7 && o.broadcast_execute);
 
 	memset(&c, 0, sizeof(c));
-	ASSERT_EQ(ts_load_config_text("(endpoint \"ep\" (mode rtu-device) (path \"/dev/ttyS9\") (baud 9600) "
-			    "(parity even) (stop-bits 2) (strict-t15 on)) "
-			    "(device \"dev-1\" (unit-id 1) (holding 0))", &c, err, sizeof(err)));
+	ASSERT_EQ(ts_load_config_text("(endpoint \"ep\" (mode rtu-device) (path \"/dev/ttyS9\") (baud 9600) (parity even) (stop-bits 2) (strict-t15 on)) (device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable))", &c, err, sizeof(err)));
 	o = endpoint_options_from_config(&c, 0);
 	ASSERT_EQ(o.mode == ELK_MODE_RTU_DEVICE && strcmp(o.path, "/dev/ttyS9") == 0);
 	ASSERT_EQ(o.baud == 9600 && o.parity == PARITY_EVEN && o.stop_bits == 2 && o.strict_t15);
 
 	memset(&c, 0, sizeof(c));
-	ASSERT_EQ(ts_load_config_text("(endpoint \"ep\" (mode ascii-device) (path \"/dev/ttyS8\") (data-bits 7) "
-			    "(parity even)) (device \"dev-1\" (unit-id 1) (holding 0))", &c, err, sizeof(err)));
+	ASSERT_EQ(ts_load_config_text("(endpoint \"ep\" (mode ascii-device) (path \"/dev/ttyS8\") (data-bits 7) (parity even)) (device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable))", &c, err, sizeof(err)));
 	o = endpoint_options_from_config(&c, 0);
 	ASSERT_EQ(o.mode == ELK_MODE_ASCII_DEVICE && o.data_bits == 7 && o.parity == PARITY_EVEN);
 
 	memset(&c, 0, sizeof(c));
-	ASSERT_EQ(ts_load_config_text("(endpoint \"ep\" (mode ascii-tcp) (port 1999)) (device \"dev-1\" (unit-id 1) (holding 0))",
+	ASSERT_EQ(ts_load_config_text("(endpoint \"ep\" (mode ascii-tcp) (port 1999)) (device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable))",
 			    &c, err, sizeof(err)));
 	o = endpoint_options_from_config(&c, 0);
 	ASSERT_EQ(o.mode == ELK_MODE_ASCII_TCP && o.port == 1999);

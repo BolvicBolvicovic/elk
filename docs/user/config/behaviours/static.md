@@ -14,10 +14,7 @@ Gives a point a value that never changes by itself.
 
 ## Valid in
 
-- `(coil ...)`
-- `(discrete ...)`
-- `(input ...)`
-- `(holding ...)`
+- `(point ...)`
 
 ## Behaviour
 
@@ -31,10 +28,10 @@ non-finite values, and [strings](../points/string.md) for text).
 ## Examples
 
 ```scheme
-(device "device-1" (unit-id 1)
-  (holding 0 (static 230))
-  (input 2 (type float32) (static 0.97))
-  (coil 0 (static on)))
+(device "device-1" (id (modbus 1))
+  (point "holding-1" (modbus (holding 0)) readable writable (static 230))
+  (point "input-1" (modbus (input 2)) readable (type float32) (static 0.97))
+  (point "coil-1" (modbus (coil 0)) readable writable (static on)))
 ```
 
 ## See also

@@ -24,15 +24,15 @@
 (endpoint "default-tcp" (mode tcp) (port 1502))
 
 (device "vendor-device"
-  (unit-id 1)
+  (id (modbus 1))
 
-  (holding 0 (static 1))
-  (holding 1 (static #x0012))
-  (holding 2 (static #x3456))
-  (holding 3 (static 500))
-  (input 0 (ramp (from 200) (to 300) (step 1) (every-ms 1000) (mode bounce)))
-  (input 1 (static 2400))
-  (coil 0 (static off))
+  (point "holding-0" (modbus (holding 0)) readable writable (static 1))
+  (point "holding-1" (modbus (holding 1)) readable writable (static #x0012))
+  (point "holding-2" (modbus (holding 2)) readable writable (static #x3456))
+  (point "holding-3" (modbus (holding 3)) readable writable (static 500))
+  (point "input-0" (modbus (input 0)) readable (ramp (from 200) (to 300) (step 1) (every-ms 1000) (mode bounce)))
+  (point "input-1" (modbus (input 1)) readable (static 2400))
+  (point "coil-0" (modbus (coil 0)) readable writable (static off))
 
   (function-code #x41 "vendor-info"
     (on "01" (reply "04 56 45 4E 44"))

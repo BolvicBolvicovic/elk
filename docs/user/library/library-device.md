@@ -19,13 +19,17 @@ Every fallible call returns a @ref elk_result_t "elk_result_t": `ELK_OK` or the 
 
 ## Points
 
-A point is a @ref elk_point_t "elk_point_t": zero-initialise it and set what you need. A zeroed point is a static 0 of type u16 in the coil table, so bit points need `type = ELK_TYPE_BOOL`. `build_device()` lists the station's points in an array of designated initializers and adds them in a loop with @ref elk_device_add_point "elk_device_add_point()". These four entries are the setpoint (a float32 starting at 2.5), the mode (a u16 starting at auto), the run command (a coil) and the run seconds (a u32):
+A point is a @ref elk_point_t "elk_point_t": zero-initialise it and set what you need. A zeroed point is a static 0 of type u16 in the coil table, so bit points need `type = ELK_TYPE_BOOL`. A mapped point is invisible to Modbus clients until `readable` is set (and refuses their writes unless it is a coil or holding register with `read_only` left 0), so points a client should see set `.readable = true`. `name` is optional: it names the point for humans and for MQTT, like `(point "NAME" ...)` in a config; `space = ELK_SPACE_NONE` keeps a point unmapped, visible only to the host. `build_device()` lists the station's points in an array of designated initializers and adds them in a loop with @ref elk_device_add_point "elk_device_add_point()". These four entries are the setpoint (a float32 starting at 2.5), the mode (a u16 starting at auto), the run command (a coil) and the run seconds (a u32):
 
 ```c
-{ .space = ELK_HOLDING, .address = HOLD_SETPOINT, .type = ELK_TYPE_F32, .value = 2.5 },
-{ .space = ELK_HOLDING, .address = HOLD_MODE, .type = ELK_TYPE_U16, .value = MODE_AUTO },
-{ .space = ELK_COIL, .address = COIL_RUN, .type = ELK_TYPE_BOOL },
-{ .space = ELK_INPUT, .address = IN_RUN_SECONDS, .type = ELK_TYPE_U32 },
+{ .name = "setpoint", .space = ELK_HOLDING, .address = HOLD_SETPOINT,
+  .type = ELK_TYPE_F32, .value = 2.5, .readable = true },
+{ .name = "mode", .space = ELK_HOLDING, .address = HOLD_MODE,
+  .type = ELK_TYPE_U16, .value = MODE_AUTO, .readable = true },
+{ .name = "run", .space = ELK_COIL, .address = COIL_RUN,
+  .type = ELK_TYPE_BOOL, .readable = true },
+{ .name = "run-seconds", .space = ELK_INPUT, .address = IN_RUN_SECONDS,
+  .type = ELK_TYPE_U32, .readable = true },
 ```
 
 `MODE_AUTO` is the program's own constant for mode 1. The loop that adds the whole array stops at the first failure:
@@ -50,11 +54,12 @@ A float32 or u32 occupies two registers, so setpoint (holding 0-1) and mode (hol
 The site name is a string point: `length` registers of two ASCII characters, holding or input table only, initial `text` copied (at most `2 * length` bytes, NUL padded). It is one more entry of the same array, with `read_only` set:
 
 ```c
-{ .space = ELK_HOLDING, .address = HOLD_SITE, .type = ELK_TYPE_STRING, .length = 8,
-  .text = "NORTH-01", .read_only = true },
+{ .name = "site-name", .space = ELK_HOLDING, .address = HOLD_SITE,
+  .type = ELK_TYPE_STRING, .length = 8, .text = "NORTH-01",
+  .readable = true, .read_only = true },
 ```
 
-`read_only` (coils and holding registers only) makes every Modbus write that touches the point fail with exception 02, the same as `(access read-only)` in a config. The self-test (a mode of the tutorial program that sends requests to its own endpoint, see [Run it](library-start.md#run-it)) tries to write the site name with function code 16 and prints:
+`read_only` (coils and holding registers only) makes every Modbus write that touches the point fail with exception 02, the same as a mapped point without the `writable` flag in a config. The self-test (a mode of the tutorial program that sends requests to its own endpoint, see [Run it](library-start.md#run-it)) tries to write the site name with function code 16 and prints:
 
 ```text
   ok   FC 16 on the read-only site name: exception 02
@@ -67,9 +72,11 @@ Host code can still change a read-only point, which is what lets the station upd
 Not everything needs the host to move it. A point of `kind = ELK_POINT_RAMP` follows a ramp over time, evaluated when it is read, `ELK_POINT_SINE` follows a sine wave, `ELK_POINT_LAG` a first-order lag towards a goal, and `ELK_POINT_CLOCK` shows a field of the wall clock. `noise` and `degradation` modify a static, ramp, sine or lag value. All of them mean what the config forms of the same names mean ([ramp](../config/behaviours/ramp.md), [sine](../config/behaviours/sine.md), [lag](../config/behaviours/lag.md), [noise](../config/behaviours/noise.md), [degradation](../config/behaviours/degradation.md), [clock](../config/behaviours/clock.md)). In the station, the inlet temperature (input 6) climbs from 12 to 18 degrees in steps of 0.5 every second and bounces back, and input 20 shows the current minute of the hour in UTC:
 
 ```c
-{ .space = ELK_INPUT, .address = IN_INLET_TEMP, .type = ELK_TYPE_F32, .kind = ELK_POINT_RAMP,
+{ .name = "inlet-temp", .space = ELK_INPUT, .address = IN_INLET_TEMP,
+  .type = ELK_TYPE_F32, .kind = ELK_POINT_RAMP, .readable = true,
   .ramp = { .from = 12, .to = 18, .step = 0.5, .every_ms = 1000, .mode = ELK_RAMP_BOUNCE } },
-{ .space = ELK_INPUT, .address = IN_CLOCK_MINUTE, .type = ELK_TYPE_U16, .kind = ELK_POINT_CLOCK,
+{ .name = "clock-minute", .space = ELK_INPUT, .address = IN_CLOCK_MINUTE,
+  .type = ELK_TYPE_U16, .kind = ELK_POINT_CLOCK, .readable = true,
   .clock_field = ELK_CLOCK_MINUTE, .clock_utc = true },
 ```
 
@@ -160,7 +167,8 @@ before_read(void* user, elk_device_t* dev, const elk_access_t* access)
 
 	(void)user;
 	(void)access;
-	/* (holding 20 (on-read (set! self (+ self 1)))): a counter that grows at every client read. */
+	/* (point "counter" (modbus (holding 20)) readable writable (static 0)
+	 *  (on-read (set! self (+ self 1)))): a counter that grows at every client read. */
 	if (elk_device_read(dev, ELK_HOLDING, 20, 1, &count) == ELK_OK)
 	{
 		count += 1;

@@ -107,7 +107,7 @@ read_bits(device_t* dev, space_kind_t space, const u8* req, u32 req_len, u8* res
 	    qty > MB_MAX_READ_BITS)
 		return modbus_exception(resp, req[0], EXC_ILLEGAL_DATA_VALUE);
 
-	if (!device_read(dev, space, address, qty, bits))
+	if (!device_client_read(dev, space, address, qty, bits))
 		return modbus_exception(resp, req[0], EXC_ILLEGAL_DATA_ADDRESS);
 	if (dev->access_fn ||
 	    dev->actions ||
@@ -117,7 +117,7 @@ read_bits(device_t* dev, space_kind_t space, const u8* req, u32 req_len, u8* res
 
 		if (code)
 			return modbus_exception(resp, req[0], code);
-		if (!device_read(dev, space, address, qty, bits))
+		if (!device_client_read(dev, space, address, qty, bits))
 			return modbus_exception(resp, req[0], EXC_ILLEGAL_DATA_ADDRESS);
 	}
 	if (device_range_failed(dev, space, address, qty))
@@ -149,7 +149,7 @@ read_registers(device_t* dev, space_kind_t space, const u8* req, u32 req_len, u8
 	    qty > MB_MAX_READ_REGISTERS)
 		return modbus_exception(resp, req[0], EXC_ILLEGAL_DATA_VALUE);
 
-	if (!device_read(dev, space, address, qty, words))
+	if (!device_client_read(dev, space, address, qty, words))
 		return modbus_exception(resp, req[0], EXC_ILLEGAL_DATA_ADDRESS);
 	if (dev->access_fn ||
 	    dev->actions ||
@@ -159,7 +159,7 @@ read_registers(device_t* dev, space_kind_t space, const u8* req, u32 req_len, u8
 
 		if (code)
 			return modbus_exception(resp, req[0], code);
-		if (!device_read(dev, space, address, qty, words))
+		if (!device_client_read(dev, space, address, qty, words))
 			return modbus_exception(resp, req[0], EXC_ILLEGAL_DATA_ADDRESS);
 	}
 	if (device_range_failed(dev, space, address, qty))

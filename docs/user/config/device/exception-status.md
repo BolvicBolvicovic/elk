@@ -23,7 +23,7 @@ Sets the byte returned by Read Exception Status (FC 07).
 ## Examples
 
 ```scheme
-(device "device-1" (unit-id 1) (exception-status 5) (holding 0 (static 1)))
+(device "device-1" (id (modbus 1)) (exception-status 5) (point "holding-1" (modbus (holding 0)) readable writable (static 1)))
 ```
 
 ## See also

@@ -27,33 +27,33 @@ characters each, and read-only: a client that writes it gets exception 02.
 (endpoint "tcp" (mode tcp) (port 1502))
 
 (device "pump-station"
-  (unit-id 1)
+  (id (modbus 1))
 
   ; Holding registers: a client can read and write them.
-  (holding 0 (type float32) (static 2.5))      ; level setpoint in metres (registers 0 and 1)
-  (holding 2 (type u16) (static 1))            ; mode: 0 off, 1 auto, 2 manual
-  (holding 10 (type string) (length 8) (access read-only) (static "NORTH-01"))  ; site name
+  (point "holding-1" (modbus (holding 0)) readable writable (type float32) (static 2.5))      ; level setpoint in metres (registers 0 and 1)
+  (point "holding-2" (modbus (holding 2)) readable writable (type u16) (static 1))            ; mode: 0 off, 1 auto, 2 manual
+  (point "holding-3" (modbus (holding 10)) readable (type string) (length 8) (static "NORTH-01"))  ; site name
 
   ; Coil: one bit a client can switch.
-  (coil 0)                                     ; pump run command, used in manual mode
+  (point "coil-1" (modbus (coil 0)) readable writable )                                     ; pump run command, used in manual mode
 
   ; Discrete inputs: bits a client can only read.
-  (discrete 0)                                 ; high-level alarm
-  (discrete 1)                                 ; low-level alarm
-  (discrete 2)                                 ; pump running
+  (point "discrete-1" (modbus (discrete 0)) readable )                                 ; high-level alarm
+  (point "discrete-2" (modbus (discrete 1)) readable )                                 ; low-level alarm
+  (point "discrete-3" (modbus (discrete 2)) readable )                                 ; pump running
 
   ; Input registers: measurements a client can only read.
-  (input 0 (type float32) (static 2.5))        ; tank level in metres (registers 0 and 1)
-  (input 2 (type float32) (static 40))         ; outflow in m3/h (registers 2 and 3)
-  (input 4 (type u16) (static 0))              ; motor current in tenths of an ampere
-  (input 10 (type u32) (static 0))             ; pump run time in seconds (registers 10 and 11)
+  (point "input-1" (modbus (input 0)) readable (type float32) (static 2.5))        ; tank level in metres (registers 0 and 1)
+  (point "input-2" (modbus (input 2)) readable (type float32) (static 40))         ; outflow in m3/h (registers 2 and 3)
+  (point "input-3" (modbus (input 4)) readable (type u16) (static 0))              ; motor current in tenths of an ampere
+  (point "input-4" (modbus (input 10)) readable (type u32) (static 0))             ; pump run time in seconds (registers 10 and 11)
 
   ; Inlet temperature in degrees C (registers 6 and 7): it moves by itself from 12 to 18 and
   ; back, 0.5 degrees every second, without any code of yours.
-  (input 6 (type float32) (ramp (from 12) (to 18) (step 0.5) (every-ms 1000) (mode bounce)))
+  (point "input-5" (modbus (input 6)) readable (type float32) (ramp (from 12) (to 18) (step 0.5) (every-ms 1000) (mode bounce)))
 
   ; Wall clock (registers 20 and 21): seconds since 1 January 1970.
-  (input 20 (type u32) (clock unix))
+  (point "input-6" (modbus (input 20)) readable (type u32) (clock unix))
 
   ; Event log, read and written with function codes 0x14 and 0x15: file 1 has the records 0 and 1.
   (file 1 (record 0 0 0))
@@ -181,7 +181,7 @@ with elk.Context() as ctx:                # owns everything; leaving the block r
     print(f"device {info.name!r}, unit {info.unit_id}, points per table: {info.point_counts}")
 ```
 
-- **Scheme / Bash.** A config is a list of entries, each a keyword with values in parentheses, see the [config format](../config/format.md). Text after a `;` is a comment. [`(type ...)`](../config/points/type.md) defaults to `u16`, a point with no behaviour is a static one, and [`(access read-only)`](../config/points/access.md) makes client writes fail.
+- **Scheme / Bash.** A config is a list of entries, each a keyword with values in parentheses, see the [config format](../config/format.md). Text after a `;` is a comment. [`(type ...)`](../config/points/type.md) defaults to `u16`, a point with no behaviour is a static one, and a mapped point without the bare `writable` flag ([points](../config/points/point.md)) refuses client writes.
 - **C.** Everything the library allocates belongs to a context: @ref elk_create "elk_create()" makes it and @ref elk_destroy "elk_destroy()" releases it. A point is a @ref elk_point_t "elk_point_t". Fields you leave out are zero, which means a static value of 0; bits need `.type = ELK_TYPE_BOOL`.
 - **Python.** `elk.Context` is the context; leaving its `with` block releases everything. The type of a point is a name such as `"f32"`, `"u16"`, `"bool"` or `"string"`, and a wrong name raises `ElkError` with the list of the valid ones.
 

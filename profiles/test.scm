@@ -16,12 +16,12 @@
 
 
 (device "test-device" ; "Test Device" writting the name right after the entity for endpoint, device and fault would be great. Basically do the same as it is done with (remote ...) Avoid unecessary text and common convention for the whole framework.
-  (unit-id 1)
+  (id (modbus 1))
   (endpoints "default-tcp")
   (server-id 69) ; Isn't this supposed to be set in endpoint?
-  (holding 0 (static 0) (on-read (test-action)))
+  (point "holding-0" (modbus (holding 0)) readable writable (static 0) (on-read (test-action)))
   ; why (on-read test-action) does not work? The error message is not obvious either if we don't want this
-  (coil 1 (static on) (note "A test coil")) ; In the future, when it becomes protocol independent, this should look like: (point "My point name" (bool on) readable writable (modbus (coil 1)) (note "A test point"))
+  (point "coil-1" (modbus (coil 1)) readable writable (static on) (note "A test coil")) ; In the future, when it becomes protocol independent, this should look like: (point "My point name" (bool on) readable writable (modbus (coil 1)) (note "A test point"))
   (function-code #x41 "test-fc" ; Should be (function-code #x41 "Test FC" ...) I don't think naming should be optional. Forcing the user to put a name forces maintainability.
 	(on "01" (reply "69 96")))
   ; why can't a user defined FC with some kind of machine statement that is forced to returns one of the defined actions? (on "01" (set! (coil 1) #t) (reply "69 96"))

@@ -1,0 +1,103 @@
+# `(remote (mode mqtt))`
+
+Publishes the MQTT points of the simulated devices to a broker when their value changes.
+
+## Syntax
+
+```scheme
+(remote "NAME"
+  (mode mqtt)
+  (address "IP")   ; optional, default "127.0.0.1"
+  (port N))        ; optional, default 1883
+```
+
+## Default
+
+`address "127.0.0.1"`, `port 1883`.
+
+## Valid in
+
+- the top level of the file, in any position, like every [`(remote ...)`](remote.md)
+- `(mode mqtt)` only in `(remote ...)`: an [`(endpoint ...)`](../endpoint/endpoint.md) rejects it
+
+## Behaviour
+
+`(mode mqtt)` turns the remote into an MQTT 3.1.1 publisher instead of a Modbus client. It sends
+nothing to the device and does not answer requests: elk connects to the broker and pushes the
+device values, so any MQTT client can watch the simulation. A context has at most 8 remotes,
+MQTT publishers and Modbus clients together.
+
+**The topic.** A device is published below the prefix of its `(id (mqtt "/prefix"))`; each point
+with an `(mqtt "/topic")` is published at
+
+```text
+broker-address:port/prefix/topic
+```
+
+The root is the `address` and `port` of the remote. The three pieces are joined with one `/`, and a
+leading `/` in the prefix or the topic is dropped, so `(address "192.168.1.20") (port 1883)`,
+`(id (modbus 1) (mqtt "/boiler"))` and `(mqtt "/temperature")` publish at
+`192.168.1.20:1883/boiler/temperature`.
+
+A point without `(mqtt ...)` is not published, and neither is a device without a prefix. A point
+with a topic on a device without a prefix is an error. With `(count N)` only the first copy is
+published, and two points of one device may not publish the same topic.
+
+**When it publishes.** A point is published when its value changes, once per change, with QoS 0 and
+the retain flag clear. After every connection elk publishes the points once more, so a fresh broker
+connection has the current values. The payload is the value as text: `true` or `false` for bits,
+the decimal digits for integers, the shortest round-trip form for floats and the text for string
+points.
+
+**The connection.** elk opens the connection itself, with a clean session and the remote name as
+the client id. A connection that fails or drops is retried with an exponential backoff from 500 ms
+up to 30 s; a connection that stayed up for 10 s resets the backoff. Every 60 s of silence elk
+sends a PINGREQ, and a PINGRESP that arrives more than 10 s late drops the connection. There is no
+TLS, no authentication, no `unit-id`, no `timeout-ms`, `retries` or `byte-timeout-ms` yet, and no
+`path` or serial options: the options of the Modbus client modes do not apply.
+
+**Device faults.** A fault is decided once per publish, like a Modbus request decides it once per
+request. The protocol-neutral [`error`](../faults/error.md) has no per-message code in MQTT 3.1.1:
+
+| Fault | Effect on the publish |
+|---|---|
+| [`error`](../faults/error.md) | suppressed (`code` has no meaning here) |
+| [`drop`](../faults/drop.md) | suppressed |
+| [`sensor-disconnect`](../faults/sensor-disconnect.md) | suppressed |
+| [`delay`](../faults/delay.md) | held for `delay-ms`, then sent; a newer change replaces the held one |
+| [`restart`](../faults/restart.md) | published, then the device restarts |
+| [`corrupt`](../faults/corrupt.md) | the last payload byte is flipped (XOR `0xFF`) |
+
+## Errors
+
+- `remote 'NAME': unit-id is not valid in mqtt mode (the publisher polls the devices itself)`: remove the client option; `timeout-ms`, `retries` and `byte-timeout-ms` give the same error.
+- `remote 'NAME': path is not valid in mqtt mode`: a broker is a network connection, not a serial line.
+- `remote 'NAME': tls is not valid in mqtt mode yet`: MQTT is plain TCP for now.
+- `remote 'NAME': address 'ADDRESS' must be an IP address (a name would be resolved while the servers wait)`: write the broker address as an IP literal.
+- `endpoint: mode is not valid in mqtt mode`: MQTT is a remote mode; write the broker as `(remote ...)`.
+- `device 'NAME': point 'P' has (mqtt ...) but the device has no (id (mqtt "/prefix"))`: add the device prefix.
+- `device 'NAME': points 'A' and 'B' publish the same mqtt topic 'TOPIC'`: give each point its own topic.
+- `(id (modbus N) (mqtt "PREFIX")): the mqtt prefix must be 1 to 127 bytes without '+' or '#'`: use a literal prefix.
+- `(point "P" (mqtt "TOPIC") ...): the mqtt topic must be 1 to 255 bytes without '+' or '#'`: use a literal topic.
+
+## Examples
+
+```scheme
+(remote "broker" (mode mqtt) (address "127.0.0.1") (port 1883))
+
+(device "boiler" (id (modbus 17) (mqtt "/boiler"))
+  (point "temperature" (type float32) (static 3.14) readable writable
+         (modbus (holding 0)) (mqtt "/temperature"))
+  (point "switch" readable writable (modbus (coil 0)) (mqtt "/switch")))
+```
+
+`127.0.0.1:1883/boiler/temperature` carries `3.14` and `127.0.0.1:1883/boiler/switch`
+`true` or `false` whenever the point changes.
+
+## See also
+
+- [remotes](remote.md)
+- [point](../points/point.md)
+- [id](../device/id.md)
+- [mode](../endpoint/mode.md)
+- [error](../faults/error.md)

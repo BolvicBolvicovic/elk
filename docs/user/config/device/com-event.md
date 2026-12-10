@@ -29,11 +29,11 @@ its meaning). The log is cleared by FC 08 Restart Communications Option with dat
 ## Examples
 
 ```scheme
-(device "device-1" (unit-id 1)
+(device "device-1" (id (modbus 1))
   (com-status 0)
   (com-event 128)
   (com-event 255)
-  (holding 0))
+  (point "holding-1" (modbus (holding 0)) readable writable ))
 ```
 
 ## See also

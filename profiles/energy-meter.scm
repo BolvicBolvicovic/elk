@@ -23,17 +23,17 @@
 (endpoint "default-tcp" (mode tcp) (port 1502))
 
 (device "energy-meter"
-  (unit-id 1)
+  (id (modbus 1))
 
-  (input 0  (type u64) (ramp (from 12345678900) (to 12345999900) (step 10) (every-ms 1000) (mode wrap)))
-  (input 4  (type float64) (ramp (from 2800.5) (to 3600.25) (step 12.75) (every-ms 1500) (mode bounce)))
-  (input 8  (type float32) (byte-order little)
+  (point "input-0" (modbus (input 0)) readable (type u64) (ramp (from 12345678900) (to 12345999900) (step 10) (every-ms 1000) (mode wrap)))
+  (point "input-4" (modbus (input 4)) readable (type float64) (ramp (from 2800.5) (to 3600.25) (step 12.75) (every-ms 1500) (mode bounce)))
+  (point "input-8" (modbus (input 8)) readable (type float32) (byte-order little)
     (ramp (from 228) (to 232) (step 0.5) (every-ms 2000) (mode bounce)))
-  (input 10 (type float32) (byte-order little)
+  (point "input-10" (modbus (input 10)) readable (type float32) (byte-order little)
     (ramp (from 4.0) (to 6.0) (step 0.1) (every-ms 1500) (mode bounce)))
-  (input 20 (type string) (length 8) (static "EM3-2026-000417"))
-  (input 28 (type string) (length 8) (padding space) (static "EM-100 3P"))
+  (point "input-20" (modbus (input 20)) readable (type string) (length 8) (static "EM3-2026-000417"))
+  (point "input-28" (modbus (input 28)) readable (type string) (length 8) (padding space) (static "EM-100 3P"))
 
-  (holding 0 (static 1))
-  (holding 1 (access read-only) (static #x0102))
-  (coil 0 (static off)))
+  (point "holding-0" (modbus (holding 0)) readable writable (static 1))
+  (point "holding-1" (modbus (holding 1)) readable (static #x0102))
+  (point "coil-0" (modbus (coil 0)) readable writable (static off)))

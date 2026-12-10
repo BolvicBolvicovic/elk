@@ -10,14 +10,14 @@
 (endpoint "default-tcp" (mode tcp) (port 1502))
 
 (device "remote-io-module"
-  (unit-id 1)
+  (id (modbus 1))
 
-  (discrete 0 (count 8) (static off))
-  (discrete 8 (count 8) (static on))
+  (point "discrete-0" (modbus (discrete 0)) readable (count 8) (static off))
+  (point "discrete-8" (modbus (discrete 8)) readable (count 8) (static on))
 
-  (coil 0 (count 16) (static off))
+  (point "coil-0" (modbus (coil 0)) readable writable (count 16) (static off))
 
-  (input 0 (ramp (from 4000) (to 20000) (step 160) (every-ms 1000) (mode bounce)))
-  (input 1 (count 7) (static 12000))
+  (point "input-0" (modbus (input 0)) readable (ramp (from 4000) (to 20000) (step 160) (every-ms 1000) (mode bounce)))
+  (point "input-1" (modbus (input 1)) readable (count 7) (static 12000))
 
-  (holding 0 (count 4) (static 4000)))
+  (point "holding-0" (modbus (holding 0)) readable writable (count 4) (static 4000)))

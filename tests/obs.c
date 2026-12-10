@@ -1014,9 +1014,10 @@ TEST(ObsListsPointsInPages)
 	guarded_obs(&obs, devs, "127.0.0.1", "", false);
 	ASSERT_EQ(feed_status(&obs, "GET /api/devices/3/points?space=holding HTTP/1.1\r\n\r\n"), 200);
 	ASSERT_EQ(strstr(g_conn.out,
-			 "{\"points\":[{\"address\":0,\"registers\":1,\"type\":\"u16\",\"kind\":\"static\","
-			 "\"read_only\":false,\"word_order\":\"high-first\",\"byte_order\":\"big\"},"
-			 "{\"address\":10,\"registers\":2,\"type\":\"float32\"") != NULL);
+			 "{\"points\":[{\"address\":0,\"name\":\"\",\"registers\":1,\"type\":\"u16\","
+			 "\"kind\":\"static\",\"readable\":false,\"read_only\":false,"
+			 "\"word_order\":\"high-first\",\"byte_order\":\"big\"},"
+			 "{\"address\":10,\"name\":\"\",\"registers\":2,\"type\":\"float32\"") != NULL);
 	ASSERT_EQ(strstr(g_conn.out, "],\"next\":null}") != NULL);
 	ASSERT_EQ(feed_status(&obs, "GET /api/devices/3/points?space=coil HTTP/1.1\r\n\r\n"), 200);
 	ASSERT_EQ(strstr(g_conn.out, "\"type\":\"bit\"") != NULL);
@@ -1217,7 +1218,7 @@ static void
 wire_setup(elk_t** ctx)
 {
 	elk_device_t*	dev = NULL;
-	elk_point_t	p   = { .space = ELK_HOLDING, .address = 0, .type = ELK_TYPE_U16, .value = 0x1234 };
+	elk_point_t	p   = { .space = ELK_HOLDING, .address = 0, .type = ELK_TYPE_U16, .value = 0x1234, .readable = true };
 
 	ASSERT_EQ(elk_create(ctx), ELK_OK);
 	ASSERT_EQ(elk_add_device(*ctx, 3, "wire", &dev), ELK_OK);

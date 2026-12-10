@@ -7,9 +7,9 @@
 (endpoint "default-tcp" (mode tcp) (port 1502))
 
 (device "room-temperature-sensor"
-  (unit-id 1)
-  (input 0 (type s16) (ramp (from 190) (to 240) (step 1) (every-ms 2000) (mode bounce))))
+  (id (modbus 1))
+  (point "input-0" (modbus (input 0)) readable (type s16) (ramp (from 190) (to 240) (step 1) (every-ms 2000) (mode bounce))))
 
 (device "water-flow-meter"
-  (unit-id 2)
-  (input 0 (type float32) (ramp (from 5) (to 25) (step 0.25) (every-ms 1000) (mode bounce))))
+  (id (modbus 2))
+  (point "input-0" (modbus (input 0)) readable (type float32) (ramp (from 5) (to 25) (step 0.25) (every-ms 1000) (mode bounce))))

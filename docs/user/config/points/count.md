@@ -1,4 +1,4 @@
-# `(holding (count ...))`
+# `(point (count ...))`
 
 Repeats a point `N` times at consecutive addresses.
 
@@ -14,10 +14,7 @@ Repeats a point `N` times at consecutive addresses.
 
 ## Valid in
 
-- `(coil ...)`
-- `(discrete ...)`
-- `(input ...)`
-- `(holding ...)`
+- `(point ...)`
 
 ## Behaviour
 
@@ -28,9 +25,9 @@ have at most 8192 points total (`DEVICE_MAX_POINTS`); a count that would exceed 
 ## Examples
 
 ```scheme
-(device "device-1" (unit-id 1)
-  (coil 0 (count 16))                          ; coils 0..15, all off
-  (holding 10 (type u32) (count 3) (static 7))) ; addresses 10-11, 12-13, 14-15
+(device "device-1" (id (modbus 1))
+  (point "light" readable writable (modbus (coil 0)) (count 16))   ; coils 0..15, named light, light-2, ...
+  (point "tank" readable writable (modbus (holding 10)) (type u32) (count 3) (static 7))) ; addresses 10-11, 12-13, 14-15
 ```
 
 ## See also

@@ -28,6 +28,7 @@ static_point(space_kind_t space, u32 address, value_type_t type, f64 value)
 	p.type = type;
 	p.kind = POINT_STATIC;
 	p.static_value = value;
+	p.readable = true;
 	return p;
 }
 

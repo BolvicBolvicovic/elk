@@ -25,6 +25,7 @@ static const struct
 	[ELK_MODE_UDP]          = { "udp",          MODE_UDP | MODE_MBAP },
 	[ELK_MODE_ASCII_UDP]    = { "ascii-udp",    MODE_UDP | MODE_ASCII },
 	[ELK_MODE_RTU_UDP]      = { "rtu-udp",      MODE_UDP | MODE_RTU },
+	[ELK_MODE_MQTT]         = { "mqtt",         MODE_TCP | MODE_MQTT },
 };
 
 const char*

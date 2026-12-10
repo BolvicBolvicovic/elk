@@ -55,6 +55,7 @@ make_device(arena_t* arena)
 	point_t		p   = { 0 };
 
 	p.kind = POINT_STATIC;
+	p.readable = true;
 	p.space = SPACE_HOLDING; p.type = VT_U16; p.address = 0; p.static_value = 0x1234;
 	device_add_point(dev, &p);
 	p.address = 1; p.static_value = 0x5678;
@@ -340,9 +341,10 @@ make_hold_device(arena_t* arena, f64 first)
 	device_t*	dev = device_new(arena, 0);
 	point_t		p   = { 0 };
 
-	p.kind  = POINT_STATIC;
-	p.space = SPACE_HOLDING;
-	p.type  = VT_U16;
+	p.kind     = POINT_STATIC;
+	p.readable = true;
+	p.space    = SPACE_HOLDING;
+	p.type     = VT_U16;
 	for (u32 i = 0; i < 4; i++)
 	{
 		p.address      = i;
@@ -2592,7 +2594,7 @@ TEST(ReadHoldingRegistersReturnsSixtyFourBitAndStringBytes)
 	DEFER(ts_defer_arena_release, &arena);
 	device_t*	dev   = make_device(arena);
 	point_t		p     = { .space = SPACE_HOLDING, .kind = POINT_STATIC, .type = VT_U64,
-				  .address = 100, .static_exact = true,
+				  .address = 100, .static_exact = true, .readable = true,
 				  .static_raw = 0x0102030405060708ull };
 	u8		req[] = { 0x03, 0x00, 100, 0x00, 0x04 };
 	u8		resp[MODBUS_MAX_PDU];
@@ -2612,7 +2614,7 @@ TEST(ReadHoldingRegistersReturnsSixtyFourBitAndStringBytes)
 	ASSERT_EQ(resp, want_le, sizeof(want_le));
 
 	p = (point_t){ .space = SPACE_HOLDING, .kind = POINT_STATIC, .type = VT_STRING,
-		       .address = 120, .length = 3, .text = "ABCDE" };
+		       .address = 120, .length = 3, .text = "ABCDE", .readable = true };
 	ASSERT_EQ(device_add_point(dev, &p), NULL);
 	req[2] = 120;
 	req[4] = 3;

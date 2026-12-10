@@ -7,6 +7,7 @@
 #include "config/config_machine.h"
 #include "vlib/macros.h"
 #include <math.h>
+#include <stdio.h>
 #include <string.h>
 
 typedef struct item_entry_t item_entry_t;
@@ -23,7 +24,6 @@ static const char* const CLOCK_NAMES[] = {
 static const char* const RAMP_MODE_NAMES[] = { [RAMP_WRAP] = "wrap", [RAMP_BOUNCE] = "bounce", [RAMP_HOLD] = "hold" };
 /** @brief Option values that are not enums: the index is the meaning (0 the default). */
 static const char* const PADDING_NAMES[] = { "nul", "space" };
-static const char* const ACCESS_NAMES[]  = { "read-write", "read-only" };
 static const char* const DIST_NAMES[]  = { "uniform", "gaussian" };
 
 /* --- simple device options --- */
@@ -116,24 +116,55 @@ parse_device_id_object(form_ctx_t* ctx, s7_pointer item, device_t* dev)
 	return true;
 }
 
-static bool
-parse_unit_id(form_ctx_t* ctx, s7_pointer item, device_t* dev)
-{
-	FORM_SCOPE(ctx, item);
-	s64	unit = 0;
-
-	if (!form_get_int(ctx, item, 0, 255, &unit))
-		return false;
-
-	dev->unit_id = (u8)unit;
-	return true;
-}
-
 static inline bool
 parse_any_unit(form_ctx_t* ctx, s7_pointer item, device_t* dev)
 {
 	FORM_SCOPE(ctx, item);
 	return form_get_bool(ctx, item, &dev->any_unit);
+}
+
+/* (id (modbus UNIT) (mqtt "/prefix")): the per-protocol addresses of the device. Modbus
+ * clients address it by the unit id; an MQTT publisher puts the (mqtt ...) topics of its
+ * points below the prefix. */
+static bool
+parse_id(form_ctx_t* ctx, s7_pointer item, device_t* dev)
+{
+	FORM_SCOPE(ctx, item);
+	static const char* const	keys[] = { "modbus", "mqtt" };
+	s7_pointer			options = s7_cdr(item);
+	s7_pointer			modbus = NULL;
+	const char*			text = NULL;
+
+	if (s7_list_length(ctx->sc, item) < 2 ||
+	    !s7_is_pair(s7_cdr(item)))
+		return form_fail(ctx, "%s: expected (id (modbus UNIT)) or (id (modbus UNIT) (mqtt \"/prefix\"))",
+				 form_text(ctx, item));
+	if (!form_check_keys(ctx, options, keys, ARRAY_COUNT(keys), "id"))
+		return false;
+
+	modbus = form_find(ctx, options, "modbus");
+	if (form_is_absent(ctx, modbus))
+		return form_fail(ctx, "%s: the id needs (modbus UNIT): Modbus clients address the device by its unit id",
+				 form_text(ctx, item));
+	if (s7_list_length(ctx->sc, modbus) != 2 ||
+	    !s7_is_integer(s7_cadr(modbus)) ||
+	    s7_integer(s7_cadr(modbus)) < 0 ||
+	    s7_integer(s7_cadr(modbus)) > 255)
+		return form_fail(ctx, "%s: expected (modbus UNIT) with a whole number between 0 and 255",
+				 form_text(ctx, modbus));
+	dev->unit_id = (u8)s7_integer(s7_cadr(modbus));
+
+	if (!form_opt_string(ctx, options, "mqtt", &text))
+		return false;
+	if (text)
+	{
+		if (!text[0] ||
+		    !device_mqtt_prefix_ok(text))
+			return form_fail(ctx, "%s: the mqtt prefix must be 1 to %d bytes without '+' or '#'",
+					 form_text(ctx, item), DEVICE_MQTT_PREFIX_MAX - 1);
+		strcpy(dev->mqtt_prefix, text);
+	}
+	return true;
 }
 
 /* (endpoints "a" "b" ...): the endpoints of the file that serve this device. */
@@ -822,47 +853,107 @@ parse_encoding(form_ctx_t* ctx, s7_pointer options, bool is_bit, point_t* point)
 	return true;
 }
 
+/* (point "NAME" (modbus (coil 0)) readable writable (mqtt "/topic") ...): one named signal of
+ * the device. The (modbus ...) mapping is optional: a point without one keeps its value in the
+ * point itself and only the host API and an MQTT publisher see it. A mapped point is neither
+ * readable nor writable for Modbus clients unless the matching flag is given. */
 static bool
-parse_point(form_ctx_t* ctx, s7_pointer item, device_t* dev, space_kind_t space)
+parse_point(form_ctx_t* ctx, s7_pointer item, device_t* dev)
 {
 	FORM_SCOPE(ctx, item);
 	static const char* const keys[] = { "type", "word-order", "byte-order", "length", "padding", "static", "ramp", "sine", "lag", "clock",
-		"noise", "degradation", "count", "note", "access", "on-read", "on-write" };
-	const char*	head    = form_head_name(item);
-	bool		is_bit  = space_is_bit(space);
+		"noise", "degradation", "count", "note", "modbus", "mqtt", "on-read", "on-write" };
+	static const char* const flags[] = { "readable", "writable" };
+	static const struct { const char* name; space_kind_t space; } MAPPINGS[] = {
+		{ "coil", SPACE_COIL }, { "discrete", SPACE_DISCRETE },
+		{ "input", SPACE_INPUT }, { "holding", SPACE_HOLDING },
+	};
 	s7_pointer	options = s7_cddr(item);
-	point_t		point   = { 0 };
-	s64		address = 0;
-	s64		count   = 1;
+	point_t		point   = { .space = SPACE_NONE };
+	s7_pointer	modbus  = NULL;
+	const char*	name    = NULL;
 	const char*	text    = NULL;
+	const char*	mqtt    = NULL;
 	const char*	shared  = NULL;
-	u32		access  = 0;
+	s64		count   = 1;
+	s64		address = 0;
+	bool		readable = false;
+	bool		writable = false;
 	u32		width   = 0;
 
-	if (s7_list_length(ctx->sc, item) < 2 || !s7_is_integer(s7_cadr(item)))
-		return form_fail(ctx, "%s: expected (%s ADDRESS ...) with a whole-number address",
-				 form_text(ctx, item), head);
+	if (s7_list_length(ctx->sc, item) < 3 || !s7_is_string(s7_cadr(item)))
+		return form_fail(ctx, "%s: expected (point \"NAME\" ...) with the point name in double quotes",
+				 form_text(ctx, item));
+	name = s7_string(s7_cadr(item));
+	if (!form_name_ok(name) || strlen(name) >= DEVICE_POINT_NAME_MAX)
+		return form_fail(ctx, "%s: the point name '%s' must be 1 to %d lowercase letters, digits or '-'",
+				 form_text(ctx, item), name, DEVICE_POINT_NAME_MAX - 1);
 
-	address = (s64)s7_integer(s7_cadr(item));
-	if (address < 0 || address > 65535)
-		return form_fail(ctx, "%s: address must be between 0 and 65535", form_text(ctx, item));
+	for (s7_pointer p = options; s7_is_pair(p); p = s7_cdr(p))
+	{
+		s7_pointer	entry = s7_car(p);
 
-	if (!form_check_keys(ctx, options, keys, ARRAY_COUNT(keys), head))
+		if (!s7_is_symbol(entry))
+			continue;
+		if (strcmp(s7_symbol_name(entry), "readable") == 0)
+		{
+			if (readable)
+				return form_fail_at(ctx, entry, "point: readable is given more than once");
+			readable = true;
+		}
+		else if (strcmp(s7_symbol_name(entry), "writable") == 0)
+		{
+			if (writable)
+				return form_fail_at(ctx, entry, "point: writable is given more than once");
+			writable = true;
+		}
+	}
+
+	if (!form_check_keys_flags(ctx, options, keys, ARRAY_COUNT(keys), flags, ARRAY_COUNT(flags), "point"))
 		return false;
 
-	point.space = space;
-	if (!form_opt_choice(ctx, options, "access", ACCESS_NAMES, ARRAY_COUNT(ACCESS_NAMES), &access))
-		return false;
-	if (space != SPACE_COIL &&
-	    space != SPACE_HOLDING &&
-	    !form_is_absent(ctx, form_find(ctx, options, "access")))
-		return form_fail(ctx, "%s are always read-only for clients: remove (access ...)",
-				 space == SPACE_INPUT ? "input registers" : "discrete inputs");
-	point.read_only = access == 1;
-	if (!parse_encoding(ctx, options, is_bit, &point))
+	modbus = form_find(ctx, options, "modbus");
+	if (!form_is_absent(ctx, modbus))
+	{
+		s7_pointer	space_form = s7_list_length(ctx->sc, modbus) == 2 ? s7_cadr(modbus) : s7_nil(ctx->sc);
+		const char*	head = form_head_name(space_form);
+		u32		m = 0;
+
+		if (!head)
+			return form_fail(ctx, "%s: expected (modbus (coil 0)), (modbus (discrete 0)), "
+					 "(modbus (input 0)) or (modbus (holding 0))",
+					 form_text(ctx, modbus));
+		while (m < ARRAY_COUNT(MAPPINGS) &&
+		       strcmp(head, MAPPINGS[m].name) != 0)
+			m++;
+		if (m == ARRAY_COUNT(MAPPINGS))
+			return form_fail(ctx, "%s: unknown space '%s' (use coil, discrete, input or holding)",
+					 form_text(ctx, modbus), head);
+		if (s7_list_length(ctx->sc, space_form) != 2 ||
+		    !s7_is_integer(s7_cadr(space_form)))
+			return form_fail(ctx, "%s: expected (%s ADDRESS) with a whole-number address",
+					 form_text(ctx, modbus), head);
+		address = (s64)s7_integer(s7_cadr(space_form));
+		if (address < 0 || address > 65535)
+			return form_fail(ctx, "%s: address must be between 0 and 65535",
+					 form_text(ctx, space_form));
+		point.space = MAPPINGS[m].space;
+	}
+	point.address = point.space == SPACE_NONE ? 0 : (u32)address;
+
+	if (writable &&
+	    point.space != SPACE_COIL &&
+	    point.space != SPACE_HOLDING)
+		return form_fail(ctx, "%s: only coil and holding points can be writable",
+				 form_text(ctx, item));
+	point.readable  = readable;
+	point.read_only = (point.space == SPACE_COIL ||
+			   point.space == SPACE_HOLDING) && !writable;
+
+	if (!parse_encoding(ctx, options, space_is_bit(point.space), &point))
 		return false;
 
-	if (!parse_behaviour(ctx, options, is_bit, &point))
+	if (!parse_behaviour(ctx, options, space_is_bit(point.space), &point))
 		return false;
 
 	if (!form_opt_string(ctx, options, "note", &text))
@@ -871,6 +962,13 @@ parse_point(form_ctx_t* ctx, s7_pointer item, device_t* dev, space_kind_t space)
 	    strlen(text) >= DEVICE_NOTE_MAX)
 		return form_fail(ctx, "%s: note is longer than %d bytes", form_text(ctx, item), DEVICE_NOTE_MAX - 1);
 
+	if (!form_opt_string(ctx, options, "mqtt", &mqtt))
+		return false;
+	if (mqtt &&
+	    !device_mqtt_topic_ok(mqtt))
+		return form_fail(ctx, "%s: the mqtt topic must be 1 to %d bytes without '+' or '#'",
+				 form_text(ctx, item), DEVICE_MQTT_TOPIC_MAX - 1);
+
 	if (!form_opt_int(ctx, options, "count", 1, 65536, &count))
 		return false;
 
@@ -878,7 +976,8 @@ parse_point(form_ctx_t* ctx, s7_pointer item, device_t* dev, space_kind_t space)
 	if ((u64)count > (u64)DEVICE_MAX_POINTS - dev->point_count)
 		return form_fail(ctx, "%s: count %lld would exceed the %d-point limit for one device (%u already used)",
 				 form_text(ctx, item), (long long)count, DEVICE_MAX_POINTS, dev->point_count);
-	if ((u64)address + (u64)count * width > ADDRESS_SPACE_SIZE)
+	if (point.space != SPACE_NONE &&
+	    (u64)address + (u64)count * width > ADDRESS_SPACE_SIZE)
 		return form_fail(ctx, "%s: count %lld does not fit before address 65535",
 				 form_text(ctx, item), (long long)count);
 
@@ -888,6 +987,9 @@ parse_point(form_ctx_t* ctx, s7_pointer item, device_t* dev, space_kind_t space)
 
 		if (form_is_absent(ctx, found))
 			continue;
+		if (point.space == SPACE_NONE)
+			return form_fail(ctx, "%s: %s needs a (modbus ...) mapping",
+					 form_text(ctx, item), ACTION_EVENT_NAMES[e]);
 		if (count != 1)
 			return form_fail(ctx, "%s: %s needs a single point (remove (count %lld))",
 					 form_text(ctx, item), ACTION_EVENT_NAMES[e], (long long)count);
@@ -895,13 +997,8 @@ parse_point(form_ctx_t* ctx, s7_pointer item, device_t* dev, space_kind_t space)
 			return form_fail(ctx, "%s: %s is not valid on a string point",
 					 form_text(ctx, item), ACTION_EVENT_NAMES[e]);
 		if (e == ACTION_ON_WRITE &&
-		    space != SPACE_COIL &&
-		    space != SPACE_HOLDING)
-			return form_fail(ctx, "%s: on-write is only valid on coil and holding points",
-					 form_text(ctx, item));
-		if (e == ACTION_ON_WRITE &&
-		    point.read_only)
-			return form_fail(ctx, "%s: on-write is not valid on a read-only point",
+		    !writable)
+			return form_fail(ctx, "%s: on-write is only valid on a writable point",
 					 form_text(ctx, item));
 		if (!s7_is_pair(s7_cdr(found)))
 			return form_fail(ctx, "%s: %s needs a body", form_text(ctx, item), ACTION_EVENT_NAMES[e]);
@@ -909,56 +1006,43 @@ parse_point(form_ctx_t* ctx, s7_pointer item, device_t* dev, space_kind_t space)
 
 	for (s64 i = 0; i < count; i++)
 	{
+		char		suffixed[DEVICE_POINT_NAME_MAX];
 		const char*	error = NULL;
 
 		point.address = (u32)address + (u32)i * width;
-		point.note = i == 0 ? text : NULL;
+		if (i == 0)
+			point.name = name;
+		else
+		{
+			snprintf(suffixed, sizeof(suffixed), "%s-%lld", name, (long long)(i + 1));
+			point.name = suffixed;
+		}
+		point.note       = i == 0 ? text : NULL;
+		point.mqtt_topic = i == 0 ? mqtt : NULL;
 		error = device_add_point(dev, &point);
 		if (error)
-			return form_fail(ctx, "%s %u: %s", head, point.address, error);
-		/* count N shares the first point's copy of the note */
+			return form_fail(ctx, "point '%s': %s", point.name, error);
+		/* count N shares the first point's copy of the note and topic */
 		if (i == 0)
+		{
 			shared = dev->points[dev->point_count - 1].note;
+			mqtt   = dev->points[dev->point_count - 1].mqtt_topic;
+		}
 		else
-			dev->points[dev->point_count - 1].note = shared;
+		{
+			dev->points[dev->point_count - 1].note       = shared;
+			dev->points[dev->point_count - 1].mqtt_topic = NULL;
+		}
 	}
 	for (u32 e = 0; e < ACTION_EVENT_COUNT; e++)
 	{
 		s7_pointer found = form_find(ctx, options, ACTION_EVENT_NAMES[e]);
 
 		if (!form_is_absent(ctx, found) &&
-		    !config_action_defer(ctx, space, (u32)address, (action_event_t)e, found))
+		    !config_action_defer(ctx, point.space, (u32)address, name, (action_event_t)e, found))
 			return false;
 	}
 	return true;
-}
-
-static inline bool
-parse_coil(form_ctx_t* ctx, s7_pointer item, device_t* dev)
-{
-	FORM_SCOPE(ctx, item);
-	return parse_point(ctx, item, dev, SPACE_COIL);
-}
-
-static inline bool
-parse_discrete(form_ctx_t* ctx, s7_pointer item, device_t* dev)
-{
-	FORM_SCOPE(ctx, item);
-	return parse_point(ctx, item, dev, SPACE_DISCRETE);
-}
-
-static inline bool
-parse_input(form_ctx_t* ctx, s7_pointer item, device_t* dev)
-{
-	FORM_SCOPE(ctx, item);
-	return parse_point(ctx, item, dev, SPACE_INPUT);
-}
-
-static inline bool
-parse_holding(form_ctx_t* ctx, s7_pointer item, device_t* dev)
-{
-	FORM_SCOPE(ctx, item);
-	return parse_point(ctx, item, dev, SPACE_HOLDING);
 }
 
 static bool
@@ -1349,8 +1433,8 @@ struct item_entry_t
 };
 
 static const item_entry_t DEVICE_ITEMS[] = {
-	{ "unit-id",          parse_unit_id          },
 	{ "any-unit",         parse_any_unit         },
+	{ "id",               parse_id               },
 	{ "endpoints",        parse_endpoints        },
 	{ "exception-status", parse_exception_status },
 	{ "server-id",        parse_server_id        },
@@ -1368,10 +1452,7 @@ static const item_entry_t DEVICE_ITEMS[] = {
 	{ "device-id-object", parse_device_id_object  },
 	{ "fault",            parse_fault            },
 	{ "note",             parse_note             },
-	{ "coil",             parse_coil             },
-	{ "discrete",         parse_discrete         },
-	{ "input",            parse_input            },
-	{ "holding",          parse_holding          },
+	{ "point",            parse_point            },
 	{ "file",             parse_file             },
 	{ "fifo",             parse_fifo             },
 	{ "canopen-object",   parse_canopen_object   },
@@ -1406,11 +1487,11 @@ parse_item(form_ctx_t* ctx, s7_pointer item, device_t* dev)
 		return form_fail_moved(ctx, item, "device", "name", "device");
 
 	if (!entry)
-		return form_fail(ctx, "device: unknown item '%s'. Use unit-id, any-unit, endpoints, exception-status, server-id, "
+		return form_fail(ctx, "device: unknown item '%s'. Use id, any-unit, endpoints, exception-status, server-id, "
 				 "run-indicator, server-id-additional-data, com-status, com-event, vendor-name, "
 				 "product-code, major-minor-revision, vendor-url, product-name, model-name, "
-				 "user-application-name, device-id-object, fault, note, coil, discrete, input, "
-				 "holding, file, fifo, canopen-object, machine or gateway", head);
+				 "user-application-name, device-id-object, fault, note, point, "
+				 "file, fifo, canopen-object, machine or gateway (unit-id moved into (id (modbus UNIT)))", head);
 
 	return entry->parse(ctx, item, dev);
 }
@@ -1447,7 +1528,7 @@ config_parse_device(form_ctx_t* ctx, s7_pointer form, arena_t* arena,
 	FORM_SCOPE(ctx, form);
 	device_t*	dev         = device_new(arena, start_ms);
 	const char*	name        = NULL;
-	bool		has_unit_id = false;
+	bool		has_id      = false;
 
 	if (!dev)
 		return form_fail(ctx, "out of memory while creating a device");
@@ -1465,11 +1546,11 @@ config_parse_device(form_ctx_t* ctx, s7_pointer form, arena_t* arena,
 	{
 		const char* head = form_head_name(s7_car(p));
 
-		if (head && strcmp(head, "unit-id") == 0)
+		if (head && strcmp(head, "id") == 0)
 		{
-			if (has_unit_id)
-				return form_fail(ctx, "device '%s': unit-id is given more than once", dev->name);
-			has_unit_id = true;
+			if (has_id)
+				return form_fail(ctx, "device '%s': id is given more than once", dev->name);
+			has_id = true;
 		}
 		if (!parse_item(ctx, s7_car(p), dev))
 			return false;
@@ -1481,12 +1562,43 @@ config_parse_device(form_ctx_t* ctx, s7_pointer form, arena_t* arena,
 		return form_fail(ctx, "device '%s': a gateway device forwards everything, so it cannot also have "
 				 "points, machines or function codes", dev->name);
 	/* Clients address devices by unit id, so it is never implied. */
-	if (!has_unit_id)
-		return form_fail(ctx, "device '%s': missing (unit-id N); every device must set its Modbus unit id",
+	if (!has_id)
+		return form_fail(ctx, "device '%s': missing (id (modbus UNIT)); every device must set its Modbus unit id",
 				 dev->name);
 
 	if (!check_lag_targets(ctx, dev, 0))
 		return false;
+	for (u32 i = 0; i < dev->point_count; i++)
+	{
+		const point_t*	point = &dev->points[i];
+
+		for (u32 j = 0; j < i; j++)
+		{
+			if (point->name &&
+			    dev->points[j].name &&
+			    strcmp(dev->points[j].name, point->name) == 0)
+				return form_fail(ctx, "device '%s': two points are named '%s'",
+						 dev->name, point->name);
+		}
+	}
+	for (u32 i = 0; i < dev->point_count; i++)
+	{
+		const point_t*	point = &dev->points[i];
+
+		if (!point->mqtt_topic)
+			continue;
+		if (!dev->mqtt_prefix[0])
+			return form_fail(ctx, "device '%s': point '%s' has (mqtt ...) but the device has no (id (mqtt \"/prefix\"))",
+					 dev->name, point->name);
+		for (u32 j = 0; j < i; j++)
+		{
+			if (dev->points[j].mqtt_topic &&
+			    strcmp(dev->points[j].mqtt_topic, point->mqtt_topic) == 0)
+				return form_fail(ctx, "device '%s': points '%s' and '%s' publish the same mqtt topic '%s'",
+						 dev->name, dev->points[j].name,
+						 point->name, point->mqtt_topic);
+		}
+	}
 	device_reset_models(dev, dev->start_ms);
 
 	if (!config_machine_check_points(ctx, dev) ||

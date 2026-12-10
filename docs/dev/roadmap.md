@@ -131,10 +131,11 @@ Phase B, prove it:
    - The device fault is the protocol-neutral `error` (optional `code`); each adapter maps it to its
      own error. Modbus is done (exception `code`, default 04); the MQTT adapter adds its mapping and a
      row on [the error fault page](../user/config/faults/error.md).
-   - Decide then what a broker is (`(mqtt-broker ...)` in
-     [profiles/test.scm](https://github.com/BolvicBolvicovic/elk/blob/main/profiles/test.scm)): an
-     endpoint kind that serves MQTT to several devices, or a server over several links, with
-     bindings mapping topics the way Modbus bindings map unit ids.
+   - Decided: a broker is a *remote*, not an endpoint kind. `(remote "broker" (mode mqtt) ...)` is an
+     outbound publisher connection of the context; a device is published under its
+     `(id (mqtt "/prefix"))` prefix, each point below it at its `(mqtt "/topic")`
+     (`broker-address:port/prefix/topic`), when its value changes. An endpoint that *serves* MQTT
+     (subscriptions, writes from the broker side) stays open.
 
 After step 5, before phase C:
 
@@ -184,12 +185,16 @@ free; the cost of churn is that every change is paid again in Python, wasm and t
 ### 1. Protocol-independent device models
 
 - A device defined once as signals (typed values with units and ranges), behaviour, machines and
-  faults, with no protocol addresses.
-- Per-protocol mappings that expose the same signals: Modbus register map (today's points), OPC UA
-  nodes, MQTT topics; one device may be served by several protocols at once, all seeing the same
-  values. A mapping never overrides the signal it exposes: its data type is checked against the
-  point's type, it carries the access (`readable`, `writable`, off by default, stated explicitly)
-  and conflicting options are an error, not a silent overwrite.
+  faults, with no protocol addresses. Started: points are named signals with optional per-protocol
+  mappings (`(point "NAME" ...)` with `(modbus (holding 0))`, `(mqtt "/topic")`, bare
+  `readable`/`writable` flags and `(count N)`; see [point](../user/config/points/point.md)).
+  Still missing: units and ranges on a signal.
+- Per-protocol mappings that expose the same signals: the Modbus register map and the MQTT topic
+  mapping exist (Modbus tables and per-point `(mqtt ...)` below the device's `(id (mqtt "/prefix"))`
+  prefix); OPC UA nodes and serving one device over several protocols at once are still open.
+  A mapping never overrides the signal it exposes: its data type is checked against the point's
+  type, it carries the access (`readable`, `writable`, off by default, stated explicitly) and
+  conflicting options are an error, not a silent overwrite.
 - Functions (device entry points: a Modbus function code, an MQTT path) are declared once with
   per-protocol addresses and per-protocol triggers, like points, so a device can be queried the
   same way over every protocol it serves. A trigger runs machine statements that mutate points and

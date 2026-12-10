@@ -377,7 +377,7 @@
               "title": "Device",
               "entries": [
                 "docs/user/config/device/device.md",
-                "docs/user/config/device/unit-id.md",
+                "docs/user/config/device/id.md",
                 "docs/user/config/device/any-unit.md",
                 "docs/user/config/device/endpoints.md",
                 "docs/user/config/device/gateway.md",
@@ -426,7 +426,6 @@
                 "docs/user/config/points/word-order.md",
                 "docs/user/config/points/byte-order.md",
                 "docs/user/config/points/string.md",
-                "docs/user/config/points/access.md",
                 "docs/user/config/points/count.md"
               ]
             }
@@ -529,6 +528,7 @@
               "title": "Remotes",
               "entries": [
                 "docs/user/config/remote/remote.md",
+                "docs/user/config/remote/mqtt.md",
                 "docs/user/config/remote/remote-write.md",
                 "docs/user/config/remote/remote-read.md",
                 "docs/user/config/remote/remote-ok.md",

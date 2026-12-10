@@ -315,7 +315,7 @@ def main():
     # Step 1, from a config file: when a device does not need code, describe it as a config.
     heading("1b. The device from a config file")
     # A config needs an (endpoint ...) form to serve anything: this one names its endpoint "ep".
-    with elk.serve(config_text='(endpoint "ep" (port 15020)) (device "quick" (unit-id 1) (holding 0 (static 7)))',
+    with elk.serve(config_text='(endpoint "ep" (port 15020)) (device "quick" (id (modbus 1)) (point "holding-0" (modbus (holding 0)) readable writable (static 7)))',
                    port=0) as srv:
         with Client(srv.port) as plc:
             print("config_text:", plc.holding(0))

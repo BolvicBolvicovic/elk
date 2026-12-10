@@ -12,9 +12,9 @@
   (port 1502))
 
 (device "rtu-udp-example"
-  (unit-id 1)
+  (id (modbus 1))
 
-  (holding 0 (static 42))
-  (holding 1 (ramp (from 0) (to 100) (step 10) (every-ms 1000) (mode wrap)))
+  (point "holding-0" (modbus (holding 0)) readable writable (static 42))
+  (point "holding-1" (modbus (holding 1)) readable writable (ramp (from 0) (to 100) (step 10) (every-ms 1000) (mode wrap)))
 
   (fault (kind delay) (delay-ms 50) (percent 10)))

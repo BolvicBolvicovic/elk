@@ -8,6 +8,7 @@ set -eu
 #   net -> webui (a static page; webui includes only util and os)
 #   config -> device -> util
 #   endpoint -> proto, net, config -> endpoint (endpoint.h only)
+#   mqtt -> net, device (the MQTT publisher adapter on a net_tcp_out medium)
 #   client -> modbus, util, net/net_tls.h (a master over the wire; it knows no endpoint, device or other net header)
 #   view -> device, util, os (the live register view; api -> view)
 #   decode -> modbus, util (a frame decoder; no device state, endpoint or net)
@@ -140,6 +141,7 @@ check_main() {
 check_tree() {
 	root=$1
 	check_layer "$root" proto  "proto net modbus device util os"
+	check_layer "$root" mqtt   "mqtt net device util os"
 	check_layer "$root" net    "net util os webui"
 	check_layer "$root" webui  "webui util os"
 	check_layer "$root" modbus "modbus device util os"
@@ -149,7 +151,7 @@ check_tree() {
 	check_layer "$root" client "client modbus net util os"
 	check_layer "$root" view   "view device util os"
 	check_layer "$root" decode "decode modbus util os"
-	check_layer "$root" api    "api client config decode device modbus net proto endpoint view util os"
+	check_layer "$root" api    "api client config decode device modbus mqtt net proto endpoint view util os"
 	check_layer "$root" util   "util os"
 	check_layer "$root" os     "os"
 	check_layer "$root" wasm   "wasm device endpoint os"

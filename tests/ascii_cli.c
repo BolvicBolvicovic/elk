@@ -199,7 +199,7 @@ TEST(AsciiCliServesOverPtyDevice)
 	u32 lens[1] = { 0 };
 
 	DEFER(ts_defer_server_cleanup, &g_ascii_cli);
-	ASSERT_EQ(ascii_cli_start_device("(device \"dev-1\" (unit-id 1) (holding 0 (static 4660)))\n"));
+	ASSERT_EQ(ascii_cli_start_device("(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (static 4660)))\n"));
 
 	ASSERT_EQ(send_ascii_req_fd(g_ascii_cli.master_fd, 1, req, sizeof(req)));
 	ASCII_CLI_RECV(1);
@@ -229,7 +229,7 @@ TEST(AsciiCliLineFlagsAndServing)
 		u32 lens[1] = { 0 };
 
 		ASSERT_EQ(ascii_cli_start_device_with_options(
-			options[c], "(device \"dev-1\" (unit-id 1) (holding 0 (static 4660)))\n", true));
+			options[c], "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (static 4660)))\n", true));
 		ASSERT_MSG(tcgetattr(g_ascii_cli.master_fd, &tio) == 0, "case \"%s\"", options[c]);
 #if defined(__linux__)
 		ASSERT_MSG((tio.c_cflag & CSIZE) == CS8, "case \"%s\": data bits", options[c]);
@@ -268,7 +268,7 @@ TEST(AsciiCliChangeDelimiterRejectedAndCrlfFramingUnchanged)
 	u32 lens[1] = { 0 };
 
 	DEFER(ts_defer_server_cleanup, &g_ascii_cli);
-	ASSERT_EQ(ascii_cli_start_device("(device \"dev-1\" (unit-id 1) (holding 0 (static 4660)))\n"));
+	ASSERT_EQ(ascii_cli_start_device("(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (static 4660)))\n"));
 
 	ASSERT_EQ(send_ascii_req_fd(g_ascii_cli.master_fd, 1, delimiter_req, sizeof(delimiter_req)));
 	ASCII_CLI_RECV(1);
@@ -303,7 +303,7 @@ TEST(AsciiCliSilentOnBroadcastAndUnknownUnit)
 	u32 both_len = 0;
 
 	DEFER(ts_defer_server_cleanup, &g_ascii_cli);
-	ASSERT_EQ(ascii_cli_start_device("(device \"dev-1\" (unit-id 1) (holding 0 (static 4660)))\n"));
+	ASSERT_EQ(ascii_cli_start_device("(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (static 4660)))\n"));
 
 	both_len = modbus_ascii_encode(both, 0, req, sizeof(req));
 	both_len += modbus_ascii_encode(both + both_len, 2, req, sizeof(req));
@@ -326,7 +326,7 @@ TEST(AsciiCliSilentOnBadLrc)
 	u32 lens[1] = { 0 };
 
 	DEFER(ts_defer_server_cleanup, &g_ascii_cli);
-	ASSERT_EQ(ascii_cli_start_device("(device \"dev-1\" (unit-id 1) (holding 0 (static 4660)))\n"));
+	ASSERT_EQ(ascii_cli_start_device("(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (static 4660)))\n"));
 
 	ASSERT_EQ(ts_send_fd(g_ascii_cli.master_fd, (const u8*)bad, sizeof(bad) - 1));
 	ASSERT_EQ(expect_silence_fd(g_ascii_cli.master_fd, 200));
@@ -350,7 +350,7 @@ TEST(AsciiCliCommErrorsIgnoreInterFrameWhitespace)
 	u16		count = 0;
 
 	DEFER(ts_defer_server_cleanup, &g_ascii_cli);
-	ASSERT_EQ(ascii_cli_start_device("(device \"dev-1\" (unit-id 1) (holding 0 (static 4660)))\n"));
+	ASSERT_EQ(ascii_cli_start_device("(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (static 4660)))\n"));
 
 	ASSERT_EQ(ts_send_fd(g_ascii_cli.master_fd, (const u8*)bad_lrc, sizeof(bad_lrc) - 1));
 	ASSERT_EQ(expect_silence_fd(g_ascii_cli.master_fd, 100));
@@ -394,7 +394,7 @@ TEST(AsciiCliProcessesMultipleFramesInOneWrite)
 
 	DEFER(ts_defer_server_cleanup, &g_ascii_cli);
 	ASSERT_EQ(ascii_cli_start_device(
-		"(device \"dev-1\" (unit-id 1) (holding 0 (static 4660)) (holding 1 (static 1234)))\n"));
+		"(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (static 4660)) (point \"holding-1\" (modbus (holding 1)) readable writable (static 1234)))\n"));
 
 	both_len = modbus_ascii_encode(both, 1, req0, sizeof(req0));
 	both_len += modbus_ascii_encode(both + both_len, 1, req1, sizeof(req1));
@@ -416,7 +416,7 @@ TEST(AsciiCliFaultDropSuppressesResponse)
 
 	DEFER(ts_defer_server_cleanup, &g_ascii_cli);
 	ASSERT_EQ(ascii_cli_start_device(
-		"(device \"dev-1\" (unit-id 1) (holding 0 (static 7)) (fault (kind drop) (percent 100)))\n"));
+		"(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (static 7)) (fault (kind drop) (percent 100)))\n"));
 
 	ASSERT_EQ(send_ascii_req_fd(g_ascii_cli.master_fd, 1, req, sizeof(req)));
 	ASSERT_EQ(expect_silence_fd(g_ascii_cli.master_fd, 250));
@@ -446,16 +446,11 @@ ascii_cli_run_check(const char* config_text, char* const argv[],
 TEST(AsciiCliConfigModeValidatesUnitIdsAndRejectsRemovedFlags)
 {
 	const char* bin = getenv("ELK_BIN");
-	const char* ascii_valid = "(endpoint \"ep\" (mode ascii-pty))\n"
-				  "(device \"dev-1\" (unit-id 1) (holding 0 (static 1)))\n";
-	const char* ascii_reserved = "(endpoint \"ep\" (mode ascii-pty))\n"
-				     "(device \"dev-248\" (unit-id 248) (holding 0))\n";
-	const char* ascii_7e1 = "(endpoint \"ep\" (mode ascii-device) (path \"/dev/ttyS0\")"
-				" (data-bits 7) (parity even) (stop-bits 1))\n"
-				"(device \"dev-1\" (unit-id 1) (holding 0 (static 1)))\n";
-	const char* ascii_broadcast = "(endpoint \"ep\" (mode ascii-pty) (broadcast-execute on))\n"
-				      "(device \"dev-1\" (unit-id 1) (holding 0 (static 1)))\n";
-	const char* valid = "(device \"dev-1\" (unit-id 1) (holding 0 (static 1)))\n";
+	const char* ascii_valid = "(endpoint \"ep\" (mode ascii-pty))\n(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (static 1)))\n";
+	const char* ascii_reserved = "(endpoint \"ep\" (mode ascii-pty))\n(device \"dev-248\" (id (modbus 248)) (point \"holding-0\" (modbus (holding 0)) readable writable))\n";
+	const char* ascii_7e1 = "(endpoint \"ep\" (mode ascii-device) (path \"/dev/ttyS0\") (data-bits 7) (parity even) (stop-bits 1))\n(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (static 1)))\n";
+	const char* ascii_broadcast = "(endpoint \"ep\" (mode ascii-pty) (broadcast-execute on))\n(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (static 1)))\n";
+	const char* valid = "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (static 1)))\n";
 
 	DEFER(ts_defer_server_cleanup, &g_ascii_cli);
 	if (!bin)

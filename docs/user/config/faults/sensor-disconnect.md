@@ -27,7 +27,7 @@ fires, its configured code wins. Scheduling it models a persistent sensor outage
 ## Examples
 
 ```scheme
-(device "device-1" (unit-id 1) (input 0 (static 21))
+(device "device-1" (id (modbus 1)) (point "input-1" (modbus (input 0)) readable (static 21))
   (fault (kind sensor-disconnect)
     (schedule (step (after-ms 5000) (count 600)))))
 ```

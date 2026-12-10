@@ -17,7 +17,7 @@ PUT /api/devices/{unit}/{space}/{address}
 ## Behaviour
 
 - Works like a client write that also works on every table, including the read-only ones
-  (`input`, `discrete`) and points configured `(access read-only)`: you play the physical side.
+  (`input`, `discrete`) and mapped points without `writable`: you play the physical side.
 - A ramp or model that is written becomes static, and machine `on-write` handlers run.
 - Bits take 0 or 1, registers 0 to 65535.
 - All-or-nothing: the write is refused if an address is undefined, a point is driven by a machine,

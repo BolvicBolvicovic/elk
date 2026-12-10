@@ -14,8 +14,7 @@ Moves a value from `from` towards `to`, by `step`, once every `every-ms` millise
 
 ## Valid in
 
-- `(input ...)`
-- `(holding ...)`
+- `(point ...)`
 
 ## Behaviour
 
@@ -48,8 +47,8 @@ not available for coils and discrete inputs.
 ## Examples
 
 ```scheme
-(device "device-1" (unit-id 1)
-  (input 0 (type s16)
+(device "device-1" (id (modbus 1))
+  (point "input-1" (modbus (input 0)) readable (type s16)
     (ramp (from 180) (to 240) (step 2) (every-ms 3000) (mode bounce))))
 ```
 

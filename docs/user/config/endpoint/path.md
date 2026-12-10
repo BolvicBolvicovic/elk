@@ -30,7 +30,7 @@ device and print its slave path at startup.
 
 ```scheme
 (endpoint "rtu-device" (mode rtu-device) (path "/dev/ttyUSB0") (baud 19200))
-(device "device-1" (unit-id 1) (holding 0 (static 1)))
+(device "device-1" (id (modbus 1)) (point "holding-1" (modbus (holding 0)) readable writable (static 1)))
 ```
 
 ## See also

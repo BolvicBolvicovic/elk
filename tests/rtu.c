@@ -130,6 +130,7 @@ TEST(RtuChecksumCorruptDamagesCrcButNotPdu)
 	p.address = 0;
 	p.type = VT_U16;
 	p.kind = POINT_STATIC;
+	p.readable = true;
 	p.static_value = 0x1234;
 	ASSERT_SUCCESS(device_add_point(dev, &p) == NULL);
 	set_corrupt_mode(dev, FAULT_CORRUPT_CHECKSUM);
@@ -175,6 +176,7 @@ TEST(RtuPduCorruptKeepsValidCrcWithWrongData)
 	p.address = 0;
 	p.type = VT_U16;
 	p.kind = POINT_STATIC;
+	p.readable = true;
 	p.static_value = 0x1234;
 	ASSERT_SUCCESS(device_add_point(dev, &p) == NULL);
 	set_corrupt_mode(dev, FAULT_CORRUPT_PDU);

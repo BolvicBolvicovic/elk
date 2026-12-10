@@ -12,6 +12,7 @@
 
 #include "client/client.h"
 #include "device/remote.h"
+#include "mqtt/mqtt.h"
 #include "net/net_obs.h"
 #include "vlib/arena.h"
 
@@ -39,11 +40,14 @@ struct remote_request_t
 	remote_forward_t* fwd;		/**< its slot: request sent as is, reply stored there; NULL once cancelled */
 };
 
-/** @brief One remote: its client, queue and state. */
+/** @brief One remote: its client, queue and state. A remote is a Modbus master link
+ *        (`client`) or an MQTT publisher (`pub`, `mqtt` set, no client and no queue). */
 struct remote_t
 {
 	char		name[REMOTE_NAME_MAX];
 	client_t*	client;
+	bool		mqtt;		/**< an MQTT publisher: pump() steps pub.out, no requests */
+	mqtt_publisher_t pub;		/**< mqtt only */
 	u8		unit;		/**< default unit id */
 	char		endpoint[96];	/**< e.g. "tcp 127.0.0.1:502", for people */
 	remote_request_t queue[REMOTE_QUEUE_MAX];
@@ -83,6 +87,21 @@ void		remote_hub_init(remote_hub_t* hub);
  */
 const char*	remote_hub_add(remote_hub_t* hub, arena_t* arena, const char* name, client_t* client,
 			       u8 unit, const char* endpoint);
+
+/**
+ * @brief Adds an MQTT publisher remote: it connects to the broker at `host:port` and publishes
+ *        the MQTT-registered points of `devices` (see mqtt/mqtt.h).
+ *
+ * `devices`/`device_count` are borrowed pointers into the context, read on every pump (the
+ * context may still grow them). Requests are never queued on such a remote.
+ *
+ * @return NULL or a static error text (bad name, duplicate, too many, unresolvable host, out of
+ *         memory).
+ */
+const char*	remote_hub_add_mqtt(remote_hub_t* hub, arena_t* arena, const char* name,
+				    const char* host, u16 port, u32 seed,
+				    device_t* const* devices, const u32* device_count,
+				    const char* endpoint);
 
 /** @brief Index of the remote called `name`, or REMOTE_MAX. */
 u32		remote_hub_find(const remote_hub_t* hub, const char* name);

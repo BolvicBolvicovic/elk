@@ -14,9 +14,9 @@ script at it.
 (endpoint "minimal-tcp" (mode tcp) (port 1502))
 
 (device "minimal-example"
-  (unit-id 1)
-  (holding 0 (static 42))                                                      ; never changes
-  (holding 1 (ramp (from 0) (to 100) (step 10) (every-ms 1000) (mode wrap))))  ; counts up
+  (id (modbus 1))
+  (point "setpoint" (modbus (holding 0)) (static 42) readable writable)          ; never changes
+  (point "counter" (modbus (holding 1)) (ramp (from 0) (to 100) (step 10) (every-ms 1000) (mode wrap)) readable writable))  ; counts up
 ```
 
 A config file is a short list of `(name value)` entries. The syntax is inspired by Scheme, but it is

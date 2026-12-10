@@ -67,7 +67,7 @@ make(elk_endpoint_t** endpoints, uint16_t* ports, int count)
 {
 	elk_t*		ctx;
 	elk_device_t*	dev;
-	elk_point_t		pt = { .space = ELK_HOLDING, .address = 0, .type = ELK_TYPE_U16, .value = 0x1234 };
+	elk_point_t		pt = { .space = ELK_HOLDING, .address = 0, .type = ELK_TYPE_U16, .value = 0x1234, .readable = true };
 
 	elk_create(&ctx);
 	elk_add_device(ctx, 1, "d", &dev);

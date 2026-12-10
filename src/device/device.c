@@ -15,11 +15,12 @@ space_is_bit(space_kind_t space)
 	return space == SPACE_COIL || space == SPACE_DISCRETE;
 }
 
-static const char* const SPACE_NAMES[SPACE_COUNT] = {
+static const char* const SPACE_NAMES[SPACE_COUNT + 1] = {
 	[SPACE_COIL]     = "coil",
 	[SPACE_DISCRETE] = "discrete",
 	[SPACE_INPUT]    = "input",
 	[SPACE_HOLDING]  = "holding",
+	[SPACE_NONE]     = "none",
 };
 
 const char*
@@ -206,9 +207,11 @@ point_apply(device_t* dev, u32 index, u64 now_ms)
 
 	if (point->type == VT_STRING)
 	{
+		u16*	store = point->space == SPACE_NONE ? point->words :
+				dev->spaces[point->space].value + point->address;
+
 		encode_string(point->byte_order, (const u8*)point->text, point->length, words);
-		memcpy(&dev->spaces[point->space].value[point->address], words,
-		       point->length * sizeof(u16));
+		memcpy(store, words, point->length * sizeof(u16));
 		return;
 	}
 
@@ -240,6 +243,11 @@ point_apply(device_t* dev, u32 index, u64 now_ms)
 	}
 	else
 		width = encode_value(point->type, point->order, point->byte_order, value, words);
+	if (point->space == SPACE_NONE)
+	{
+		memcpy(point->words, words, width * sizeof(u16));
+		return;
+	}
 	for (u32 i = 0; i < width; i++)
 		dev->spaces[point->space].value[point->address + i] = words[i];
 }
@@ -255,16 +263,26 @@ static const char*
 validate_point(const device_t* dev, const point_t* point)
 {
 	u32		width = point_width(point);
-	const space_t*	space = &dev->spaces[point->space];
+	bool		mapped = point->space != SPACE_NONE;
+	const space_t*	space = mapped ? &dev->spaces[point->space] : NULL;
 	f64		steps = 0;
 
-	if (space_is_bit(point->space) != (point->type == VT_BOOL))
+	if (point->name &&
+	    strlen(point->name) >= DEVICE_POINT_NAME_MAX)
+		return "point name is longer than 63 bytes";
+
+	if (mapped &&
+	    space_is_bit(point->space) != (point->type == VT_BOOL))
 		return SPACE_TYPE_ERRORS[point->space];
 
 	if (point->read_only &&
 	    point->space != SPACE_COIL &&
 	    point->space != SPACE_HOLDING)
 		return "only coils and holding registers can be read-only";
+
+	if (point->readable &&
+	    !mapped)
+		return "a point without a Modbus mapping cannot be readable";
 
 	if (point->byte_order != BYTES_BIG &&
 	    point->byte_order != BYTES_LITTLE)
@@ -290,16 +308,24 @@ validate_point(const device_t* dev, const point_t* point)
 	    strlen(point->note) >= DEVICE_NOTE_MAX)
 		return "note is longer than 127 bytes";
 
-	if (point->address + width > ADDRESS_SPACE_SIZE)
+	if (point->mqtt_topic &&
+	    !device_mqtt_topic_ok(point->mqtt_topic))
+		return "mqtt topic must be 1 to 255 bytes without '+' or '#'";
+
+	if (mapped &&
+	    point->address + width > ADDRESS_SPACE_SIZE)
 		return "point does not fit before address 65535";
 
 	if (dev->point_count >= DEVICE_MAX_POINTS)
 		return "too many points on one device (max 8192)";
 
-	for (u32 i = 0; i < width; i++)
+	if (mapped)
 	{
-		if (space->owner[point->address + i] != 0)
-			return "address is already used by another point";
+		for (u32 i = 0; i < width; i++)
+		{
+			if (space->owner[point->address + i] != 0)
+				return "address is already used by another point";
+		}
 	}
 
 	if (point->kind == POINT_CLOCK)
@@ -383,17 +409,50 @@ validate_point(const device_t* dev, const point_t* point)
 	return NULL;
 }
 
+bool
+device_mqtt_topic_ok(const char* topic)
+{
+	size_t	len = topic ? strlen(topic) : 0;
+
+	return len > 0 &&
+	       len < DEVICE_MQTT_TOPIC_MAX &&
+	       strcspn(topic, "+#") == len;
+}
+
+bool
+device_mqtt_prefix_ok(const char* prefix)
+{
+	size_t	len = prefix ? strlen(prefix) : 0;
+
+	return prefix &&
+	       len < DEVICE_MQTT_PREFIX_MAX &&
+	       strcspn(prefix, "+#") == len;
+}
+
 const char*
 device_add_point(device_t* dev, const point_t* point)
 {
 	const char*	error = validate_point(dev, point);
 	u32		width = point_width(point);
 	u32		index = dev->point_count;
+	bool		mapped = point->space != SPACE_NONE;
+	char*		name = NULL;
 	char*		text = NULL;
 	char*		note = NULL;
 
 	if (error)
 		return error;
+
+	if (point->name &&
+	    point->name[0])
+	{
+		size_t	len = strlen(point->name) + 1;
+
+		name = ARENA_PUSH_ARRAY(dev->arena, char, len);
+		if (!name)
+			return "out of memory while storing a point name";
+		memcpy(name, point->name, len);
+	}
 
 	if (point->type == VT_STRING)
 	{
@@ -419,15 +478,45 @@ device_add_point(device_t* dev, const point_t* point)
 		memcpy(note, point->note, len);
 	}
 
+	char*	mqtt_topic = NULL;
+
+	if (point->mqtt_topic &&
+	    point->mqtt_topic[0])
+	{
+		size_t	len = strlen(point->mqtt_topic) + 1;
+
+		mqtt_topic = ARENA_PUSH_ARRAY(dev->arena, char, len);
+		if (!mqtt_topic)
+			return "out of memory while storing an mqtt topic";
+		memcpy(mqtt_topic, point->mqtt_topic, len);
+	}
+
+	u16*	words = NULL;
+
+	if (point->space == SPACE_NONE)
+	{
+		/* Rounded up to 4 so that the next arena struct stays aligned. */
+		words = ARENA_PUSH_ARRAY_ALIGNED(dev->arena, u16, (width + 3u) & ~3u, 8);
+		if (!words)
+			return "out of memory while storing a point value";
+		memset(words, 0, ((width + 3u) & ~3u) * sizeof(u16));
+	}
+
 	wall_refresh(dev);
 	dev->points[index] = *point;
+	dev->points[index].name = name;
 	dev->points[index].text = text;
 	dev->points[index].note = note;
+	dev->points[index].mqtt_topic = mqtt_topic;
+	dev->points[index].words = words;
 	dev->points[index].configured_kind = point->kind;
 	dev->point_count++;
 
-	for (u32 i = 0; i < width; i++)
-		dev->spaces[point->space].owner[point->address + i] = (u16)(index + 1);
+	if (mapped)
+	{
+		for (u32 i = 0; i < width; i++)
+			dev->spaces[point->space].owner[point->address + i] = (u16)(index + 1);
+	}
 
 	point_apply(dev, index, dev->start_ms);
 	return NULL;
@@ -571,6 +660,29 @@ device_read(const device_t* dev, space_kind_t space, u32 address, u32 qty, u16* 
 	for (u32 i = 0; i < qty; i++)
 		out[i] = table->value[address + i];
 	return true;
+}
+
+bool
+device_range_readable(const device_t* dev, space_kind_t space, u32 address, u32 qty)
+{
+	const space_t*	table = &dev->spaces[space];
+
+	for (u32 i = 0; i < qty && address + i < ADDRESS_SPACE_SIZE; i++)
+	{
+		u16	owner = table->owner[address + i];
+
+		if (owner != 0 &&
+		    !dev->points[owner - 1].readable)
+			return false;
+	}
+	return true;
+}
+
+bool
+device_client_read(const device_t* dev, space_kind_t space, u32 address, u32 qty, u16* out)
+{
+	return device_range_readable(dev, space, address, qty) &&
+	       device_read(dev, space, address, qty, out);
 }
 
 bool

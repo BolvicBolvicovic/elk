@@ -22,7 +22,7 @@ Exception: 97 | code (1)
 - The write happens before the read, so the read result shows the new values, also where the two
   ranges overlap.
 - Both ranges must be fully configured holding registers; they are checked before anything is
-  written. The write range must also be writable: a point configured `(access read-only)` or driven by a
+  written. The write range must also be writable: a mapped point without `writable` or driven by a
   machine refuses the whole request. On any exception no register changes.
 - Writes follow the holding register rules: ramps freeze to static, and the write range's point
   callbacks and actions run before the read side is served. The device-wide hooks cover the request

@@ -14,8 +14,7 @@ Makes a register follow a sine wave of the time since the simulator started.
 
 ## Valid in
 
-- `(input ...)`
-- `(holding ...)`
+- `(point ...)`
 
 ## Behaviour
 
@@ -31,8 +30,8 @@ The value is `offset + amplitude * sin(2 pi * t / period + phase)`. Registers on
 ## Examples
 
 ```scheme
-(device "device-1" (unit-id 1)
-  (input 1 (type s16) (sine (offset 200) (amplitude 30) (period-ms 86400000))))
+(device "device-1" (id (modbus 1))
+  (point "input-1" (modbus (input 1)) readable (type s16) (sine (offset 200) (amplitude 30) (period-ms 86400000))))
 ```
 
 ## See also

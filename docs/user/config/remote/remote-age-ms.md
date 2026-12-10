@@ -33,8 +33,8 @@ such as `(> (remote-age-ms "plc") 2000)` is true for a PLC that is down from the
 ```scheme
 (remote "plc" (port 4242))
 
-(device "device-1" (unit-id 1)
-  (holding 0 (static 0)                      ; seconds since the PLC answered, 65535 at most
+(device "device-1" (id (modbus 1))
+  (point "holding-1" (modbus (holding 0)) readable writable (static 0)                      ; seconds since the PLC answered, 65535 at most
     (on-read (set! self (min 65535 (floor (/ (remote-age-ms "plc") 1000)))))))
 ```
 

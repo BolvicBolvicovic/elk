@@ -64,6 +64,7 @@ config_remote_parse(form_ctx_t* ctx, s7_pointer form, config_t* config)
 	static const char* const network_only[] = { "address", "port", "tls" };
 	static const char* const serial_only[] = { "path", "baud", "data-bits", "parity", "stop-bits", "rs485",
 					      "rts-active", "rts-delay-before-us", "rts-delay-after-us" };
+	static const char* const client_only[] = { "unit-id", "timeout-ms", "retries", "byte-timeout-ms" };
 	config_remote_t* r = NULL;
 	s7_pointer	options = NULL;
 	const char*	name = NULL;
@@ -123,6 +124,17 @@ config_remote_parse(form_ctx_t* ctx, s7_pointer form, config_t* config)
 			return form_fail(ctx, "remote '%s': %s is not valid in %s mode", name, serial_only[i],
 					 elk_mode_name(r->mode));
 	}
+	if (r->mode == ELK_MODE_MQTT)
+	{
+		for (u32 i = 0; i < ARRAY_COUNT(client_only); i++)
+		{
+			if (!form_is_absent(ctx, form_find(ctx, options, client_only[i])))
+				return form_fail(ctx, "remote '%s': %s is not valid in mqtt mode (the publisher "
+						 "polls the devices itself)", name, client_only[i]);
+		}
+		if (!form_is_absent(ctx, form_find(ctx, options, "tls")))
+			return form_fail(ctx, "remote '%s': tls is not valid in mqtt mode yet", name);
+	}
 
 	if (!form_opt_int(ctx, options, "port", 1, 65535, &port) ||
 	    !form_opt_int(ctx, options, "baud", 1, 4000000, &baud) ||
@@ -175,9 +187,13 @@ config_remote_parse(form_ctx_t* ctx, s7_pointer form, config_t* config)
 #endif
 	}
 	if (!serial &&
+	    r->mode != ELK_MODE_MQTT &&
 	    port == 0 &&
 	    !r->tls)
 		return form_fail(ctx, "remote '%s': a port is required (port N)", name);
+	if (r->mode == ELK_MODE_MQTT &&
+	    port == 0)
+		port = 1883;
 
 	r->port            = (u16)port;
 	r->baud            = (u32)baud;

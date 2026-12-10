@@ -55,7 +55,7 @@ static void
 fixture_start(fixture_t* f, elk_mode_t mode)
 {
 	elk_point_t		p = { .space = ELK_HOLDING, .address = 0, .type = ELK_TYPE_U16,
-				      .kind = ELK_POINT_STATIC, .value = 0x1234 };
+				      .kind = ELK_POINT_STATIC, .value = 0x1234, .readable = true };
 	elk_endpoint_options_t	o = elk_endpoint_options_defaults();
 	elk_device_t*	dev = NULL;
 

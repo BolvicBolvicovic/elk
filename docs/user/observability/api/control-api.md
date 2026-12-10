@@ -8,7 +8,7 @@ It is off by default, and while it is off every `/api/` path answers 404.
 (endpoint "tcp" (mode tcp) (port 1502)
   (http (port 9102) (address "127.0.0.1") (control on)))
 
-(device "meter" (unit-id 1) (holding 0 (static 42)) (holding 10 (type float32) (static 21.5)))
+(device "meter" (id (modbus 1)) (point "holding-1" (modbus (holding 0)) readable writable (static 42)) (point "holding-2" (modbus (holding 10)) readable writable (type float32) (static 21.5)))
 ```
 
 > **Warning:** the API has no authentication. Anyone who can reach the port can change device state
@@ -52,7 +52,7 @@ request with an `Origin` header must come from the same `http://host:port` with
 ## Two ways to write
 
 - **Raw write** (`PUT /api/devices/{unit}/{space}/{address}`) works like a client write that also
-  works on every space, including the read-only ones and points configured `(access read-only)`: you
+  works on every space, including the read-only ones and mapped points without `writable`: you
   play the physical side. A ramp or model that is written becomes static, and machine `on-write`
   handlers run.
 - **Value write** (`.../value`) sets the decoded number of a point by its first address, like a

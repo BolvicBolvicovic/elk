@@ -114,6 +114,17 @@ bool	net_tcp_out_send(net_tcp_out_t* out, const u8* data, u32 len);
 /** @brief Bytes queued and not yet written (the adapter may step until 0 before closing). */
 u32	net_tcp_out_pending(const net_tcp_out_t* out);
 
+/**
+ * @brief The wait entry of the medium for a caller that waits itself (a wait hook): the socket
+ *        with IN while up (plus OUT while frames are queued) and OUT while connecting; false
+ *        when there is no socket (down).
+ *
+ * @p until_ms receives the medium's next deadline (retry, connect timeout, adapter timer or the
+ * due time of the frame at the head of the queue), 0 when there is none; the caller waits until
+ * then at the latest and steps the medium afterwards.
+ */
+bool	net_tcp_out_wait_entry(net_tcp_out_t* out, os_wait_entry_t* e, u64 now_ms, u64* until_ms);
+
 /** @brief Closes the connection (the adapter hears disconnected()) and drops the queue; idempotent. */
 void	net_tcp_out_close(net_tcp_out_t* out);
 

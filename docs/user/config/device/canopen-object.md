@@ -31,7 +31,7 @@ its configured data. Undefined objects and out-of-range transfers are rejected.
 ## Examples
 
 ```scheme
-(device "device-1" (unit-id 1)
+(device "device-1" (id (modbus 1))
   (canopen-object 5 #x6041 0 "17020000")
   (canopen-object 5 #x6041 1 "AABB"))
 ```

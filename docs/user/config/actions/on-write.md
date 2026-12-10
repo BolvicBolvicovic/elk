@@ -15,13 +15,12 @@ none
 
 ## Valid in
 
-- `(coil ...)`
-- `(holding ...)`
+- `(point ...)`, a writable coil or holding point
 
 ## Behaviour
 
 The body is as for [on-read](on-read.md). It is only valid on coils and holding registers that are
-not `(access read-only)`, and a point has at most one. After a client write was applied (FC 05, 06,
+not read-only for clients (a mapped coil or holding point with `writable`), and a point has at most one. After a client write was applied (FC 05, 06,
 15, 16, 22, and the write half of FC 23) every point that overlaps the written range runs its
 `on_write` callback of a C or Python program (see
 [machines and actions in code](../../library/library-device.md#machines-and-actions-in-code)) followed
@@ -36,7 +35,7 @@ on-write handlers or hooks of the points it changes.
 ## Errors
 
 - `on-write is only valid on coil and holding points`: inputs and discrete inputs cannot be written by clients.
-- `on-write is not valid on a read-only point`: remove `(access read-only)` or the action.
+- `on-write is only valid on a writable point`: add the `writable` flag or remove the action.
 - `on-write needs a single point (remove (count N))`: attach actions to each point separately.
 - `on-write needs a body`: give a defined action or statements.
 - `NAME is a defined action; call it as a form: (NAME)`: a bare action name is not a body; wrap it in a form, with optional `(param value)` overrides.
@@ -45,9 +44,9 @@ on-write handlers or hooks of the points it changes.
 ## Examples
 
 ```scheme
-(device "device-1" (unit-id 1)
-  (holding 0 (static 5))
-  (coil 0 (static #f)
+(device "device-1" (id (modbus 1))
+  (point "holding-1" (modbus (holding 0)) readable writable (static 5))
+  (point "coil-1" (modbus (coil 0)) readable writable (static #f)
     (on-write (when self
                 (set! (holding 0) 0)
                 (set! self #f)))))        ; a self-clearing reset coil

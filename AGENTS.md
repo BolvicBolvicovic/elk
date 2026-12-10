@@ -16,8 +16,8 @@ Read the relevant docs before changing semantics or adding features:
 ## 2. Hard Invariants (Never Violate)
 - **No `malloc`/`free`/`new`/`delete`:** Use vlib arenas (`ARENA_*`). `ARENA_IMPL` belongs only in `src/util/arena_impl.c` and `vlib/vtest.c`. Request handling must never allocate. `src/main.c` owns no arenas.
 - **Strict layer boundaries (`tools/check_deps.sh`):**
-  - Dependency flow: `endpoint -> proto -> net`, `proto -> modbus -> device -> util -> os`, `net -> webui`, `config -> device -> util`, `endpoint_config -> endpoint, config`, `client -> modbus, util, os` (+ `net/net_tls.h`), `view -> device, util, os`, `decode -> modbus, util, os`, `api` at top.
-  - `net/` must never include `proto/`, `modbus/`, or `device/`.
+  - Dependency flow: `endpoint -> proto -> net`, `proto -> modbus -> device -> util -> os`, `mqtt -> net -> device -> util -> os`, `net -> webui`, `config -> device -> util`, `endpoint_config -> endpoint, config`, `client -> modbus, util, os` (+ `net/net_tls.h`), `view -> device, util, os`, `decode -> modbus, util, os`, `api` at top.
+  - `net/` must never include `proto/`, `modbus/`, `mqtt/`, or `device/`.
   - `src/main.c` includes only `include/elk.h`.
   - Only `src/os/*` may include OS headers (`<poll.h>`, `<errno.h>`, `<unistd.h>`, `<sys/*>`, Winsock, etc.). Classify errors via `os_error.h`, never `errno`.
 - **Vendored code:**

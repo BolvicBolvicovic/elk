@@ -8,7 +8,8 @@ extension, standard library only, Python 3.9 or newer). Everything below is impo
 
 ## Names
 
-Spaces (`"coil"`, `"discrete"`, `"input"`, `"holding"`), value types (`"u16"`, `"s16"`, `"u32"`,
+Spaces (`"coil"`, `"discrete"`, `"input"`, `"holding"`, plus `"none"` for an unmapped point), value
+types (`"u16"`, `"s16"`, `"u32"`,
 `"s32"`, `"f32"`/`"float32"`, `"bool"`, `"u64"`, `"s64"`, `"f64"`/`"float64"`, `"string"`), word
 orders (`"high-first"`, `"low-first"`), byte orders (`"big"`, `"little"`), ramp modes (`"wrap"`,
 `"bounce"`, `"hold"`), endpoint modes (`"tcp"`, `"rtu-tcp"`, `"ascii-udp"`, ...) and the other
@@ -44,7 +45,7 @@ Device.add_point `elk_device_add_point`, Device.read/write `elk_device_read/writ
 registers), Device.get_value/set_value `elk_device_get_value/set_value` (decoded),
 Device.get_string/set_string `elk_device_get_string/set_string`, Device.set_access_hook
 `elk_device_set_access_hook`, Device.set_written_hook `elk_device_set_written_hook`,
-Device.point_on_read/point_on_write `elk_point_on_read`/`elk_point_on_write`, Device.add_function_code `elk_device_add_function_code`, Device.set_fault/clear_fault `elk_device_set_fault`/`elk_device_clear_fault`, Device.set_custom_fault/clear_custom_fault/custom_faults `elk_device_set_custom_fault`/`elk_device_clear_custom_fault`/`elk_device_custom_fault_at`, Device.info `elk_device_info`, Device.points `elk_device_point_at`, Device.actions `elk_device_action_at`, Device.set_action_param/get_action_param `elk_device_set_action_param`/`elk_device_get_action_param`, Context.serve
+Device.point_on_read/point_on_write `elk_point_on_read`/`elk_point_on_write`, Device.set_mqtt_prefix `elk_device_set_mqtt_prefix`, Device.add_function_code `elk_device_add_function_code`, Device.set_fault/clear_fault `elk_device_set_fault`/`elk_device_clear_fault`, Device.set_custom_fault/clear_custom_fault/custom_faults `elk_device_set_custom_fault`/`elk_device_clear_custom_fault`/`elk_device_custom_fault_at`, Device.info `elk_device_info`, Device.points `elk_device_point_at`, Device.actions `elk_device_action_at`, Device.set_action_param/get_action_param `elk_device_set_action_param`/`elk_device_get_action_param`, Context.serve
 `elk_endpoint_create`, Context.serve_config `elk_endpoint_create_from_config`, Context.config_endpoint_faults `elk_config_endpoint_fault`, Endpoint.step/run/stop/close
 `elk_endpoint_step/run/stop/close`, Endpoint.metrics `elk_endpoint_metrics`, Endpoint.set_frame_hook `elk_endpoint_set_frame_hook`, Endpoint.set_connection_hook `elk_endpoint_set_connection_hook`, Endpoint.set_fault/clear_fault `elk_endpoint_set_fault`/`elk_endpoint_clear_fault`, probe `elk_probe`,
 Client `elk_client_*` (a Modbus master, independent of every Context), decode_frame `elk_decode_frame`, rtu_timing `elk_rtu_timing` and the set_log_* functions `elk_set_log_level/format/sink`.
@@ -69,6 +70,7 @@ import enum
 import functools
 import json
 import os
+import re
 import tempfile
 import threading
 import time
@@ -93,7 +95,7 @@ class ElkError(Exception):
 
 
 class Space(enum.IntEnum):
-    """@brief The four Modbus tables of a device.
+    """@brief The four Modbus tables of a device, plus NONE for an unmapped point.
     """
     ## Read/write bits.
     COIL = 0
@@ -103,6 +105,10 @@ class Space(enum.IntEnum):
     INPUT = 2
     ## Read/write 16-bit registers.
     HOLDING = 3
+    ## No Modbus mapping: the point keeps its value in itself; address-based reads and writes and
+    ## Modbus clients cannot reach it. add_point() uses it for a point with neither `modbus` nor
+    ## `space`/`address`.
+    NONE = 4
 
 
 class AccessKind(enum.IntEnum):
@@ -233,6 +239,9 @@ class Mode(enum.IntEnum):
     ASCII_UDP = 10
     ## One RTU frame per UDP datagram.
     RTU_UDP = 11
+    ## MQTT 3.1.1 publisher to a broker; a remote mode (`(remote ... (mode mqtt))` or
+    ## Context.add_remote() with mode MQTT), never an endpoint or client mode.
+    MQTT = 12
 
 
 class Parity(enum.IntEnum):
@@ -470,6 +479,9 @@ def _text(value: Optional[str]) -> Optional[bytes]:
     return None if value is None else os.fsencode(value)
 
 
+_UNSET = object()  # "keyword not given", for add_point's type default
+
+
 def _decode(value: Optional[bytes]) -> Optional[str]:
     return None if value is None else os.fsdecode(value)
 
@@ -581,17 +593,18 @@ class Ramp:
     """@brief A point that moves over time: from `from_` to `to` by `step` every `every_ms`.
 
     Anywhere a Ramp is accepted, a dict works with the key `"from"` in place of `from_`, for
-    example `{"from": 0, "to": 100, "step": 10, "every_ms": 1000, "mode": "bounce"}`.
+    example `{"from": 0, "to": 100, "step": 10, "every_ms": 1000, "mode": "bounce"}`. Like the
+    config's `(ramp ...)`, `step` defaults to 1 and `every_ms` to 1000.
     @param from_ Start value.
     @param to End value.
-    @param step Amount added at every step.
-    @param every_ms Milliseconds between two steps.
+    @param step Amount added at every step; 1 by default.
+    @param every_ms Milliseconds between two steps; 1000 by default.
     @param mode A RampMode or its name: `"wrap"` (default), `"bounce"` or `"hold"`.
     """
     from_: float
     to: float
-    step: float
-    every_ms: int
+    step: float = 1.0
+    every_ms: int = 1000
     mode: Union[str, int, RampMode] = "wrap"
 
     @classmethod
@@ -787,6 +800,9 @@ class PointInfo:
     @param lag The Lag parameters of a lag point, else None.
     @param noise The Noise of the point, None when it has none.
     @param degradation The Degradation of the point, None when it has none.
+    @param readable True when the point answers Modbus client reads (FC 01-04); always False for an unmapped point.
+    @param name The point name; None when unnamed.
+    @param mqtt_topic The MQTT topic of the point, relative to the device prefix; None when it is not published.
     """
     space: Space
     address: int
@@ -801,6 +817,9 @@ class PointInfo:
     lag: Optional[Lag] = None
     noise: Optional[Noise] = None
     degradation: Optional[Degradation] = None
+    readable: bool = False
+    name: Optional[str] = None
+    mqtt_topic: Optional[str] = None
 
 
 @dataclass
@@ -1106,21 +1125,48 @@ class Device:
         return self.info().name
 
     @_locked
-    def add_point(self, space, address, type="u16", value=0, word_order="high-first", ramp=None,
-                  byte_order="big", length=0, text=None, read_only=False, clock=None,
-                  clock_utc=False, note=None, sine=None, lag=None, noise=None, degradation=None,
-                  on_read=None, on_write=None):
-        """@brief Adds a point to a table.
+    def add_point(self, *args, space=None, address=None, name=None, type=_UNSET, value=0,
+                  word_order="high-first", ramp=None, byte_order="big", length=0, text=None,
+                  read_only=False, writable=None, clock=None, clock_utc=False, note=None,
+                  sine=None, lag=None, noise=None, degradation=None, on_read=None, on_write=None,
+                  modbus=None, mqtt=None, readable=None):
+        """@brief Adds a point.
+
+        Two forms exist. The named-point form matches the config's `(point "name" ...)`:
+
+        ```python
+        dev.add_point("temperature", type="f32", value=3.14, modbus=("holding", 0),
+                      readable=True, mqtt="/temperature", note="deg C")
+        ```
+
+        The first argument is the point name (1 to 63 lowercase letters, digits or `-`, like the
+        config; None leaves the point unnamed). Without `modbus` and without `space`/`address` the
+        point is unmapped (`Space.NONE`): it keeps its value in itself and only the host methods and
+        the MQTT publisher reach it. `modbus=(space, address)` maps it into a Modbus table; a dict
+        `{"space": "holding", "address": 0}` works too.
+
+        The positional form of earlier versions still works and stays backward compatible:
+
+        ```python
+        dev.add_point("holding", 0, "u16", 1234)   # = space, address, type, value
+        ```
 
         A point is static (`value`), a ramp (`ramp`), a sine wave (`sine`), a lag (`lag`) or a clock
         (`clock`); the five are exclusive. `noise` and `degradation` modify a static, ramp, sine or lag
-        value. A
-        multi-register type occupies consecutive addresses; an address that is already owned is rejected.
-        `u64`/`s64` values are stored as floats here, so integers above 2^53 round (read() is exact).
-        `byte_order="little"` swaps the two bytes inside every register of the point.
-        @param space The table: a Space or its name.
-        @param address First register or bit address, 0-65535.
-        @param type A ValueType or its name; `"bool"` for coils and discrete inputs.
+        value. A multi-register type occupies consecutive addresses; an address that is already owned
+        is rejected. `u64`/`s64` values are stored as floats here, so integers above 2^53 round
+        (read() is exact). `byte_order="little"` swaps the two bytes inside every register of the
+        point.
+        @param args The point name (named form), or the table and up to three values (legacy
+            positional form), as described above.
+        @param name The point name, or None; also the first positional argument of the named form.
+        @param space The table of a mapped point: a Space or its name. Given with `address` it is
+            the legacy keyword form; a point with neither `space` nor `modbus` is unmapped.
+        @param address First register or bit address, 0-65535 (with `space`, or inside `modbus`).
+        @param modbus The Modbus mapping of the named form: `(space, address)` — a Space or its
+            name, then the first address — or `{"space": ..., "address": ...}`. None maps nothing.
+        @param type A ValueType or its name; defaults to `"bool"` for a coil or discrete-input
+            mapping and `"u16"` everywhere else, like the config.
         @param value Initial value of a static point.
         @param word_order `"high-first"` (default) or `"low-first"` for 32 and 64-bit types.
         @param ramp A Ramp or dict: the point moves by itself; excludes `clock`.
@@ -1128,6 +1174,18 @@ class Device:
         @param length For type `"string"`: the number of registers, 1-123.
         @param text For type `"string"`: the initial text (Latin-1).
         @param read_only Coils and holding registers: Modbus writes fail with exception 02. Device.write() and set_value() still change the point.
+        @param writable True lets a coil or holding point accept Modbus client writes. With the
+            named form (`modbus=`) it defaults to False, like the config's `writable` flag, so a
+            named point is read-only until this is set; the legacy `space`/`address` form keeps the
+            old behaviour (writable unless `read_only=True`).
+        @param readable True lets the mapped point answer Modbus client reads (FC 01-04). With the
+            named form (`modbus=`) it defaults to False, like the config's `readable` flag; the
+            legacy `space`/`address` form keeps the old behaviour and defaults to True. Client reads
+            of a mapped point without it answer exception 02. Host reads through the elk_device_*
+            calls (read(), get_value(), ...) always work. Unmapped points are never readable.
+        @param mqtt MQTT topic of the point, relative to the device prefix (Device.set_mqtt_prefix()):
+            an MQTT broker connection of the context publishes the point there when its value
+            changed; at most 255 bytes, no `+` or `#`. None does not publish the point.
         @param clock `"year"`, `"month"`, `"day"`, `"weekday"`, `"hour"`, `"minute"`, `"second"` or `"unix"`: an integer register that shows that field of the wall clock (`"unix"` needs 32 bits and is always UTC); excludes `ramp`.
         @param clock_utc Show the clock field in UTC rather than local time.
         @param note A short note (at most 127 bytes of UTF-8) shown next to the point in the register view and the web UI.
@@ -1141,14 +1199,106 @@ class Device:
             applied, before the response is sent (like an `(on-write ...)` action). See on_write.
         @throws ElkError If the point is invalid, overlaps another or does not fit the table.
         """
+        # The two forms share one signature: a first positional argument that is a table (or a
+        # space-name string followed by an integer address) starts the legacy positional form
+        # (space, address[, type[, value]]); otherwise the first positional argument is the name.
+        args = list(args)
+        if args:
+            first = args[0]
+            if isinstance(first, Space) or (isinstance(first, int) and not isinstance(first, bool)):
+                legacy = True
+            elif isinstance(first, str):
+                try:
+                    _coerce(Space, first, "space")
+                    legacy = len(args) >= 2 and isinstance(args[1], int) and not isinstance(args[1], bool)
+                except ElkError:
+                    legacy = False
+            else:
+                legacy = False
+            if legacy:
+                if len(args) > 4:
+                    raise ElkError("add_point takes at most (space, address, type, value) positionally")
+                if space is not None or address is not None:
+                    raise ElkError("pass space and address either positionally or by keyword, not both")
+                space, address = first, args[1]
+                if len(args) >= 3:
+                    type = args[2]
+                if len(args) >= 4:
+                    value = args[3]
+                args = []
+            elif len(args) == 1:
+                if name is not None:
+                    raise ElkError("the point name is given both positionally and as name=")
+                name, args = args[0], []
+            else:
+                raise ElkError("add_point takes the point name, or (space, address, type, value), "
+                               "positionally; everything else is a keyword argument")
+        if modbus is not None:
+            if isinstance(modbus, dict):
+                if "space" not in modbus or not set(modbus) <= {"space", "address"}:
+                    raise ElkError(f"modbus takes the keys 'space' and 'address', got {sorted(modbus)}")
+                m_space, m_address = modbus["space"], modbus.get("address", 0)
+            else:
+                try:
+                    m_space, m_address = modbus
+                except (TypeError, ValueError):
+                    raise ElkError(f"modbus must be (space, address) or a dict with 'space' and "
+                                   f"'address', got {modbus!r}") from None
+            m_space = int(_coerce(Space, m_space, "space"))
+            if isinstance(m_address, bool) or not isinstance(m_address, int):
+                raise ElkError(f"modbus address must be an integer, got {m_address!r}")
+            _u(m_address, "modbus address", 65536)
+            if space is not None and int(_coerce(Space, space, "space")) != m_space:
+                raise ElkError("modbus and space name different tables")
+            if address is not None and address != m_address:
+                raise ElkError("modbus and address name different addresses")
+            space, address = m_space, m_address
+            via_modbus = True
+        else:
+            via_modbus = False
+        if readable is None:
+            # The named form follows the config: a mapped point answers client reads only with
+            # readable=True. The legacy space/address form keeps the old behaviour (always readable).
+            readable = space is not None and not via_modbus
+        writable_kind = space is not None and int(_coerce(Space, space, "space")) in (
+            int(Space.COIL), int(Space.HOLDING))
+        if writable is None:
+            # The named form follows the config here too: only a coil or holding point is writable,
+            # and only with writable=True. The legacy form keeps the old behaviour.
+            writable = (not read_only) if not via_modbus else False
+        elif writable and not writable_kind:
+            raise ElkError("only coil and holding points can be writable")
+        if writable and read_only:
+            raise ElkError("a point is either writable or read_only, not both")
+        if name is not None and (not isinstance(name, str) or not re.fullmatch(r"[a-z0-9-]{1,63}", name)):
+            raise ElkError(f"the point name must be 1 to 63 lowercase letters, digits or '-', got {name!r}")
+        if type is _UNSET:
+            # Like the config: a coil or discrete input is on/off, every other table u16.
+            type = "bool" if space is not None and int(_coerce(Space, space, "space")) in (int(Space.COIL),
+                                                                                            int(Space.DISCRETE)) \
+                else "u16"
         p = _lib.PointC()
-        p.space = int(_coerce(Space, space, "space"))
-        p.address = _u(address, "address", 65536)
+        if space is None:
+            if address is not None:
+                raise ElkError("an address without a table: pass modbus=(space, address) or space=")
+            p.space = int(Space.NONE)  # the C side forces the address to 0
+        else:
+            if address is None:
+                raise ElkError("a mapped point needs an address")
+            p.space = int(_coerce(Space, space, "space"))
+            p.address = _u(address, "address", 65536)
+        p.readable = bool(readable)
+        if name is not None:
+            p.name = name.encode("utf-8")
+        if mqtt is not None:
+            if not isinstance(mqtt, str) or not mqtt:
+                raise ElkError(f"mqtt must be a non-empty topic without '+' or '#', got {mqtt!r}")
+            p.mqtt_topic = mqtt.encode("utf-8")
         p.type = int(_coerce(ValueType, type, "type"))
         p.word_order = int(_coerce(WordOrder, word_order, "word_order"))
         p.byte_order = int(_coerce(ByteOrder, byte_order, "byte_order"))
         p.length = _u(length, "length", 1 << 32)
-        p.read_only = bool(read_only)
+        p.read_only = bool(read_only) or (writable_kind and not writable)
         if note:
             p.note = note.encode("utf-8")
         if text is not None:
@@ -1398,6 +1548,21 @@ class Device:
         code = lib.elk_device_set_gateway(self._live(), None if remote is None else _text(remote), unit)
         if code:
             raise _fail(self._ctx._h, code, "cannot set the gateway")
+
+    @_locked
+    def set_mqtt_prefix(self, prefix: Optional[str]) -> None:
+        """@brief Sets (or, with `prefix` None or empty, clears) the MQTT topic prefix of the device:
+        the base of the `mqtt` topic of its points.
+
+        An MQTT broker connection of the context (`(remote (mode mqtt))` in a config) publishes a
+        point at `prefix` + its `mqtt` topic when its value changed, so a device can be published by
+        several brokers at once. The prefix has no effect while the context has no such connection.
+        @param prefix Topic prefix, e.g. `"/my-device"`, at most 127 bytes without `+` or `#`; None or `""` clears it.
+        @throws ElkError If the prefix is invalid.
+        """
+        code = lib.elk_device_set_mqtt_prefix(self._live(), _text(prefix))
+        if code:
+            raise _fail(self._ctx._h, code, "cannot set the MQTT prefix")
 
     @_locked
     def set_fault(self, kind, percent=None, delay_ms=0, code=0, mode="pdu", schedule=None) -> None:
@@ -1970,7 +2135,7 @@ class Device:
             out.append(PointInfo(Space(c.space), c.address, ValueType(c.type), WordOrder(c.word_order),
                                  ByteOrder(c.byte_order), c.length, bool(c.read_only),
                                  (c.note or b"").decode("utf-8", "replace"), kind, sine, lag, noise,
-                                 degradation))
+                                 degradation, bool(c.readable), _decode(c.name), _decode(c.mqtt_topic)))
         return out
 
     @_locked
@@ -2647,7 +2812,7 @@ class Context:
         context is closed. The settings are those of Client; network modes need an IP address as
         `address`.
         @param name 1 to 31 letters, digits, `.`, `-` or `_`; unique in the context.
-        @param mode Framing and carrier as for Client: `"tcp"`, `"udp"`, `"rtu-tcp"`, `"rtu-udp"`, `"ascii-tcp"`, `"ascii-udp"`, `"rtu-device"` or `"ascii-device"`.
+        @param mode Framing and carrier as for Client: `"tcp"`, `"udp"`, `"rtu-tcp"`, `"rtu-udp"`, `"ascii-tcp"`, `"ascii-udp"`, `"rtu-device"`, `"ascii-device"` or `"mqtt"` (an MQTT 3.1.1 publisher to the broker at `address`/`port`; publishes the devices that set a MQTT prefix).
         @param address IP address of the PLC (network modes); a host name is refused.
         @param port Port of the PLC; defaults to 1502, or 802 with `tls`.
         @param unit Unit id of calls that do not name one.

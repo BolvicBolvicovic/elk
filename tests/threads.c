@@ -114,7 +114,7 @@ fx_start(fx_t* fx)
 		return false;
 	for (uint32_t i = 0; i < 4; i++)
 	{
-		elk_point_t p = { .space = ELK_HOLDING, .address = i, .type = ELK_TYPE_U16 };
+		elk_point_t p = { .space = ELK_HOLDING, .address = i, .type = ELK_TYPE_U16, .readable = true };
 
 		if (elk_device_add_point(fx->dev, &p) != ELK_OK)
 			return false;

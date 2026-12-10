@@ -321,9 +321,9 @@
 
 (<span class="tk-k">device</span>
   (<span class="tk-a">name</span> <span class="tk-s">"Pump Station #1"</span>)
-  (<span class="tk-a">unit-id</span> <span class="tk-n">1</span>)
-  (<span class="tk-a">holding</span> <span class="tk-n">0</span> (<span class="tk-f">static</span> <span class="tk-n">42</span>))
-  (<span class="tk-a">holding</span> <span class="tk-n">1</span> (<span class="tk-f">ramp</span> (<span class="tk-a">from</span> <span class="tk-n">0</span>) (<span class="tk-a">to</span> <span class="tk-n">100</span>) (<span class="tk-a">step</span> <span class="tk-n">10</span>) (<span class="tk-a">every-ms</span> <span class="tk-n">1000</span>)))
+  (<span class="tk-a">id</span> (<span class="tk-a">modbus</span> <span class="tk-n">1</span>))
+  (<span class="tk-a">point</span> <span class="tk-s">"flow"</span> (<span class="tk-a">modbus</span> (<span class="tk-a">holding</span> <span class="tk-n">0</span>)) <span class="tk-a">readable</span> (<span class="tk-f">static</span> <span class="tk-n">42</span>))
+  (<span class="tk-a">point</span> <span class="tk-s">"level"</span> (<span class="tk-a">modbus</span> (<span class="tk-a">holding</span> <span class="tk-n">1</span>)) <span class="tk-a">readable</span> (<span class="tk-f">ramp</span> (<span class="tk-a">from</span> <span class="tk-n">0</span>) (<span class="tk-a">to</span> <span class="tk-n">100</span>) (<span class="tk-a">step</span> <span class="tk-n">10</span>) (<span class="tk-a">every-ms</span> <span class="tk-n">1000</span>)))
   (<span class="tk-a">fault</span> (<span class="tk-a">kind</span> delay) (<span class="tk-a">delay-ms</span> <span class="tk-n">150</span>) (<span class="tk-a">percent</span> <span class="tk-n">5</span>)))</code></pre>
       </div>
     </div>

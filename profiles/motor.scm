@@ -11,12 +11,12 @@
 
 (device
   "motor"
-  (unit-id 1)
-  (coil     0)
-  (coil     1)
-  (discrete 0)
-  (input    0 (type u16))
-  (holding  0 (type u16) (static 1200))
+  (id (modbus 1))
+  (point "coil-0" (modbus (coil 0)) readable writable)
+  (point "coil-1" (modbus (coil 1)) readable writable)
+  (point "discrete-0" (modbus (discrete 0)) readable)
+  (point "input-0" (modbus (input 0)) readable (type u16))
+  (point "holding-0" (modbus (holding 0)) readable writable (type u16) (static 1200))
 
   (machine motor
     (initial idle)

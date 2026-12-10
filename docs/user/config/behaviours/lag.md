@@ -14,8 +14,7 @@ A first-order lag: the value follows a goal and closes 63% of the remaining dist
 
 ## Valid in
 
-- `(input ...)`
-- `(holding ...)`
+- `(point ...)`
 
 ## Behaviour
 
@@ -44,9 +43,9 @@ and every request, reads and writes alike, evaluates the lag first.
 ## Examples
 
 ```scheme
-(device "device-1" (unit-id 1)
-  (holding 1 (type s16) (static 300))     ; setpoint, writable
-  (input 0 (type s16) (lag (target (holding 1)) (tau-ms 60000) (initial 200))))
+(device "device-1" (id (modbus 1))
+  (point "holding-1" (modbus (holding 1)) readable writable (type s16) (static 300))     ; setpoint, writable
+  (point "input-1" (modbus (input 0)) readable (type s16) (lag (target (holding 1)) (tau-ms 60000) (initial 200))))
 ```
 
 Write a new setpoint:

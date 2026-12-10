@@ -60,7 +60,7 @@ TEST(ToolboxSetAndClearFaultChangeTheResponse)
 	DEFER(ts_defer_destroy, &ctx);
 	elk_device_info_t	info;
 	elk_fault_t		f = elk_fault_defaults(ELK_FAULT_ERROR);
-	elk_point_t		p = { .space = ELK_HOLDING, .address = 0, .type = ELK_TYPE_U16, .value = 7 };
+	elk_point_t		p = { .space = ELK_HOLDING, .address = 0, .type = ELK_TYPE_U16, .value = 7, .readable = true };
 
 	ASSERT_EQ(dev != NULL && elk_device_add_point(dev, &p) == ELK_OK);
 	ASSERT_EQ(decide(dev, READ_HOLDING, sizeof(READ_HOLDING)).exception_code, 0);
@@ -117,7 +117,7 @@ TEST(ToolboxFaultScheduleFiresForItsCountOnly)
 	DEFER(ts_defer_destroy, &ctx);
 	elk_fault_t		f = elk_fault_defaults(ELK_FAULT_DROP);
 	elk_device_info_t	info;
-	elk_point_t		p = { .space = ELK_HOLDING, .address = 0, .type = ELK_TYPE_U16 };
+	elk_point_t		p = { .space = ELK_HOLDING, .address = 0, .type = ELK_TYPE_U16, .readable = true };
 
 	ASSERT_EQ(dev != NULL && elk_device_add_point(dev, &p) == ELK_OK);
 	f.percent = 0;
@@ -193,7 +193,7 @@ TEST(ToolboxFaultsAreCheckedAgainstTheServersOfTheDevice)
 	elk_endpoint_options_t	o = elk_endpoint_options_defaults();
 	elk_endpoint_t*	endpoint = NULL;
 	elk_fault_t		f = elk_fault_defaults(ELK_FAULT_DISCONNECT);
-	elk_point_t		p = { .space = ELK_HOLDING, .address = 0, .type = ELK_TYPE_U16, .value = 0x1234 };
+	elk_point_t		p = { .space = ELK_HOLDING, .address = 0, .type = ELK_TYPE_U16, .value = 0x1234, .readable = true };
 	u8			resp[MODBUS_MAX_PDU];
 	u32			len = 0;
 	int			fd;
@@ -260,24 +260,24 @@ TEST(ToolboxSineAndLagPoints)
 	/* Phase 90 degrees: the cycle starts at its peak, and a one-day period barely moves in the test. */
 	p = (elk_point_t){ .space = ELK_INPUT, .address = 0, .type = ELK_TYPE_S16,
 			      .kind = ELK_POINT_SINE,
-			      .sine = { .offset = 200, .amplitude = 30, .period_ms = 86400000, .phase_deg = 90 } };
+			      .sine = { .offset = 200, .amplitude = 30, .period_ms = 86400000, .phase_deg = 90 }, .readable = true };
 	ASSERT_EQ(elk_device_add_point(dev, &p), ELK_OK);
 	ASSERT_EQ(elk_device_get_value(dev, ELK_INPUT, 0, &v) == ELK_OK && v == 230);
 
 	/* A lag that follows a setpoint holding register, starting far from it. */
-	p = (elk_point_t){ .space = ELK_HOLDING, .address = 1, .type = ELK_TYPE_U16, .value = 400 };
+	p = (elk_point_t){ .space = ELK_HOLDING, .address = 1, .type = ELK_TYPE_U16, .value = 400, .readable = true };
 	ASSERT_EQ(elk_device_add_point(dev, &p), ELK_OK);
 	p = (elk_point_t){ .space = ELK_INPUT, .address = 1, .type = ELK_TYPE_U16,
 			      .kind = ELK_POINT_LAG,
 			      .lag = { .target_is_point = true, .target_space = ELK_HOLDING, .target_address = 1,
-				       .tau_ms = 86400000, .has_initial = true, .initial = 100 } };
+				       .tau_ms = 86400000, .has_initial = true, .initial = 100 }, .readable = true };
 	ASSERT_EQ(elk_device_add_point(dev, &p), ELK_OK);
 	ASSERT_EQ(elk_device_get_value(dev, ELK_INPUT, 1, &v) == ELK_OK && v >= 100 && v <= 101);
 
 	/* A constant target with gain and offset: no initial means the lag starts at its goal 2*5+1. */
 	p = (elk_point_t){ .space = ELK_INPUT, .address = 2, .type = ELK_TYPE_U16,
 			      .kind = ELK_POINT_LAG,
-			      .lag = { .target = 5, .tau_ms = 1000, .gain = 2, .offset = 1 } };
+			      .lag = { .target = 5, .tau_ms = 1000, .gain = 2, .offset = 1 }, .readable = true };
 	ASSERT_EQ(elk_device_add_point(dev, &p), ELK_OK);
 	ASSERT_EQ(elk_device_get_value(dev, ELK_INPUT, 2, &v) == ELK_OK && v == 11);
 
@@ -294,8 +294,8 @@ TEST(ToolboxPointTypeErrorsNameTheTableAndTheType)
 	elk_t*		ctx = NULL;
 	elk_device_t*	dev = new_device(&ctx);
 	DEFER(ts_defer_destroy, &ctx);
-	elk_point_t		discrete = { .space = ELK_DISCRETE, .address = 1, .value = 24 };
-	elk_point_t		holding = { .space = ELK_HOLDING, .address = 7, .type = ELK_TYPE_BOOL };
+	elk_point_t		discrete = { .space = ELK_DISCRETE, .address = 1, .value = 24, .readable = true };
+	elk_point_t		holding = { .space = ELK_HOLDING, .address = 7, .type = ELK_TYPE_BOOL, .readable = true };
 
 	ASSERT_EQ(dev != NULL);
 	ASSERT_EQ(elk_device_add_point(dev, &discrete), ELK_ERR_INVALID);
@@ -312,9 +312,9 @@ TEST(ToolboxSineAndLagRejectBadParameters)
 	elk_device_t*	dev = new_device(&ctx);
 	DEFER(ts_defer_destroy, &ctx);
 	elk_point_t		sine = { .space = ELK_INPUT, .address = 0, .type = ELK_TYPE_U16,
-					 .kind = ELK_POINT_SINE, .sine = { .amplitude = 1, .period_ms = 1000 } };
+					 .kind = ELK_POINT_SINE, .sine = { .amplitude = 1, .period_ms = 1000 }, .readable = true };
 	elk_point_t		lag = { .space = ELK_INPUT, .address = 0, .type = ELK_TYPE_U16,
-					.kind = ELK_POINT_LAG, .lag = { .tau_ms = 1000 } };
+					.kind = ELK_POINT_LAG, .lag = { .tau_ms = 1000 }, .readable = true };
 
 	ASSERT_EQ(dev != NULL);
 	sine.sine.period_ms = 0;
@@ -355,7 +355,7 @@ TEST(ToolboxNoiseStaysInsideItsAmplitudeAndDegradationFailsReads)
 
 	ASSERT_EQ(dev != NULL);
 	p = (elk_point_t){ .space = ELK_HOLDING, .address = 0, .type = ELK_TYPE_U16, .value = 1000,
-			      .noise = { .amplitude = 5, .every_ms = 1 } };
+			      .noise = { .amplitude = 5, .every_ms = 1 }, .readable = true };
 	ASSERT_EQ(elk_device_add_point(dev, &p), ELK_OK);
 	for (int i = 0; i < 20; i++)
 	{
@@ -369,14 +369,14 @@ TEST(ToolboxNoiseStaysInsideItsAmplitudeAndDegradationFailsReads)
 	/* Noise on a ramp keeps the ramp; the default sampling period is one second. */
 	p = (elk_point_t){ .space = ELK_HOLDING, .address = 1, .type = ELK_TYPE_U16,
 			      .kind = ELK_POINT_RAMP, .noise = { .amplitude = 2, .gaussian = true },
-			      .ramp = { .from = 100, .to = 100, .step = 1, .every_ms = 1000, .mode = ELK_RAMP_HOLD } };
+			      .ramp = { .from = 100, .to = 100, .step = 1, .every_ms = 1000, .mode = ELK_RAMP_HOLD }, .readable = true };
 	ASSERT_EQ(elk_device_add_point(dev, &p), ELK_OK);
 	ASSERT_EQ(elk_device_point_at(dev, 1, &p) && p.kind == ELK_POINT_RAMP);
 	ASSERT_EQ(p.noise.amplitude == 2 && p.noise.every_ms == 1000 && p.noise.gaussian);
 
 	/* fail-after-ms 0: every client read of the point answers exception 04. */
 	p = (elk_point_t){ .space = ELK_HOLDING, .address = 5, .type = ELK_TYPE_U16, .value = 3,
-			      .degradation = { .has_fail = true, .fail_after_ms = 0 } };
+			      .degradation = { .has_fail = true, .fail_after_ms = 0 }, .readable = true };
 	ASSERT_EQ(elk_device_add_point(dev, &p), ELK_OK);
 	ASSERT_EQ(read_holding(dev, 5, resp) == 2 && resp[0] == (FC_READ_HOLDING_REGISTERS | 0x80) && resp[1] == 4);
 	ASSERT_EQ(read_holding(dev, 0, resp), 4);
@@ -384,13 +384,13 @@ TEST(ToolboxNoiseStaysInsideItsAmplitudeAndDegradationFailsReads)
 
 	/* A coil can get stuck; drift and noise are for registers only. */
 	p = (elk_point_t){ .space = ELK_COIL, .address = 0, .type = ELK_TYPE_BOOL, .value = 1,
-			      .degradation = { .has_stuck = true, .stuck_after_ms = 10 } };
+			      .degradation = { .has_stuck = true, .stuck_after_ms = 10 }, .readable = true };
 	ASSERT_EQ(elk_device_add_point(dev, &p), ELK_OK);
 	p = (elk_point_t){ .space = ELK_COIL, .address = 1, .type = ELK_TYPE_BOOL,
-			      .degradation = { .drift_per_hour = 1 } };
+			      .degradation = { .drift_per_hour = 1 }, .readable = true };
 	ASSERT_EQ(elk_device_add_point(dev, &p), ELK_ERR_INVALID);
 	p = (elk_point_t){ .space = ELK_COIL, .address = 1, .type = ELK_TYPE_BOOL,
-			      .noise = { .amplitude = 1 } };
+			      .noise = { .amplitude = 1 }, .readable = true };
 	ASSERT_EQ(elk_device_add_point(dev, &p), ELK_ERR_INVALID);
 }
 
@@ -399,7 +399,7 @@ TEST(ToolboxNoiseAndDegradationRejectBadParameters)
 	elk_t*		ctx = NULL;
 	elk_device_t*	dev = new_device(&ctx);
 	DEFER(ts_defer_destroy, &ctx);
-	elk_point_t		p = { .space = ELK_HOLDING, .address = 0, .type = ELK_TYPE_U16 };
+	elk_point_t		p = { .space = ELK_HOLDING, .address = 0, .type = ELK_TYPE_U16, .readable = true };
 
 	ASSERT_EQ(dev != NULL);
 	p.noise.amplitude = -1;

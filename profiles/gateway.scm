@@ -16,5 +16,5 @@
 
 (device
   "plc-gateway"
-  (unit-id 5)
+  (id (modbus 5))
   (gateway "plc" (unit-id 1)))

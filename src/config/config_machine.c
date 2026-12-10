@@ -75,6 +75,7 @@ struct action_pending_t
 {
 	space_kind_t	space;
 	u32		address;
+	const char*	name;	/**< point name, or NULL for a point a program built */
 	action_event_t	event;
 	s7_pointer	body;	/**< the items after on-read/on-write */
 	s7_pointer	at;	/**< the whole (on-read ...) form, for error lines */
@@ -1699,8 +1700,8 @@ config_action_define(form_ctx_t* ctx, s7_pointer form)
 }
 
 bool
-config_action_defer(form_ctx_t* ctx, space_kind_t space, u32 address, action_event_t event,
-		    s7_pointer form)
+config_action_defer(form_ctx_t* ctx, space_kind_t space, u32 address, const char* name,
+		    action_event_t event, s7_pointer form)
 {
 	machine_state_t* state = get_machine_state(ctx);
 
@@ -1711,11 +1712,37 @@ config_action_defer(form_ctx_t* ctx, space_kind_t space, u32 address, action_eve
 	state->action_pending[state->action_pending_count++] = (action_pending_t){
 		.space = space,
 		.address = address,
+		.name = name,
 		.event = event,
 		.body = s7_cdr(form),
 		.at = form,
 	};
 	return true;
+}
+
+/* Names the owner of a point action in an error: the point name when it has one, its table and
+ * address otherwise (a point a program built). */
+static void
+action_owner(char* out, u32 size, const device_t* dev, const action_pending_t* pending,
+	     const char* action)
+{
+	if (pending->name)
+	{
+		if (action)
+			snprintf(out, size, "device '%s': point '%s' %s (action '%s')",
+				 dev->name, pending->name, ACTION_EVENT_NAMES[pending->event], action);
+		else
+			snprintf(out, size, "device '%s': point '%s' %s", dev->name, pending->name,
+				 ACTION_EVENT_NAMES[pending->event]);
+		return;
+	}
+	if (action)
+		snprintf(out, size, "device '%s': %s %u %s (action '%s')", dev->name,
+			 space_name(pending->space), pending->address,
+			 ACTION_EVENT_NAMES[pending->event], action);
+	else
+		snprintf(out, size, "device '%s': %s %u %s", dev->name, space_name(pending->space),
+			 pending->address, ACTION_EVENT_NAMES[pending->event]);
 }
 
 static bool
@@ -1735,9 +1762,7 @@ compile_pending_action(form_ctx_t* ctx, machine_state_t* state, device_t* dev,
 	top_list_t*	list = &c.tops[0][HANDLER_TICK];
 	u32		given = 0;
 
-	snprintf(owner, sizeof(owner), "device '%s': %s %u %s", dev->name,
-		 space_name(pending->space), pending->address,
-		 ACTION_EVENT_NAMES[pending->event]);
+	action_owner(owner, sizeof(owner), dev, pending, NULL);
 	c.ctx = ctx;
 	c.state = state;
 	c.def = &def;
@@ -1775,9 +1800,7 @@ compile_pending_action(form_ctx_t* ctx, machine_state_t* state, device_t* dev,
 		}
 		if (!adef)
 			return form_fail(ctx, "%s: unknown action %s", owner, head);
-		snprintf(owner, sizeof(owner), "device '%s': %s %u %s (action '%s')", dev->name,
-			 space_name(pending->space), pending->address,
-			 ACTION_EVENT_NAMES[pending->event], adef->name);
+		action_owner(owner, sizeof(owner), dev, pending, adef->name);
 		if (!parse_action_header(&c, adef->body, true, &rest))
 			return false;
 		for (s7_pointer p = s7_cdr(first); s7_is_pair(p); p = s7_cdr(p))

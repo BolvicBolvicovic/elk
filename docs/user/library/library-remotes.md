@@ -20,6 +20,29 @@ The options are those of a [client](library-client.md), TLS and serial lines inc
 
 Declare the remote before you load a config that uses it: the actions of the file are checked against the remotes the context already has (and against those the file declares itself). A file may not declare a name the context has.
 
+## An MQTT broker is a remote too
+
+`ELK_MODE_MQTT` makes the remote a publisher instead of a Modbus client (the config's
+[`(remote (mode mqtt))`](../config/remote/mqtt.md)): the context connects to the broker and pushes the
+points that have a device prefix (@ref elk_device_set_mqtt_prefix "elk_device_set_mqtt_prefix()") and
+an `mqtt_topic` whenever their value changes. It takes no Modbus client options (no unit, timeout,
+TLS or serial line), so set only `address` and `port`:
+
+```c
+elk_client_options_t o = elk_client_options_defaults();
+o.mode    = ELK_MODE_MQTT;
+o.address = "127.0.0.1";
+o.port    = 1883;
+
+if (elk_context_add_remote(ctx, "broker", &o, 0) != ELK_OK)
+	fprintf(stderr, "remote: %s\n", elk_last_error(ctx));
+
+elk_device_set_mqtt_prefix(dev, "/boiler");
+/* A point with .mqtt_topic = "/temperature" is published at
+ * 127.0.0.1:1883/boiler/temperature when it changes (and once when the broker accepts
+ * the connection). */
+```
+
 ## It runs inside your step loop
 
 Requests are queued (16 per remote), sent one at a time and completed while the context waits: @ref elk_step "elk_step()", @ref elk_run "elk_run()", @ref elk_endpoint_step "elk_endpoint_step()" and the descriptors of @ref elk_poll_fds "elk_poll_fds()" (the table includes the sockets of the requests in flight) all drive them. Nothing blocks a server, however slow or dead the PLC is. A program that waits on its own loop with `elk_poll_fds()` therefore wakes when a reply arrives, and one that never steps the context never talks to the PLC.

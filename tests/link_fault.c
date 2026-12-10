@@ -28,7 +28,7 @@ static void
 setup(elk_t** ctx)
 {
 	elk_device_t*	dev = NULL;
-	elk_point_t	p   = { .space = ELK_HOLDING, .address = 0, .type = ELK_TYPE_U16, .value = 0x1234 };
+	elk_point_t	p   = { .space = ELK_HOLDING, .address = 0, .type = ELK_TYPE_U16, .value = 0x1234, .readable = true };
 
 	ASSERT_EQ(elk_create(ctx), ELK_OK);
 	ASSERT_EQ(elk_add_device(*ctx, 3, "link", &dev), ELK_OK);

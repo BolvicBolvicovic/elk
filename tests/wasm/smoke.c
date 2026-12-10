@@ -19,7 +19,9 @@ static const char config[] =
 	"(endpoint \"tcp\" (mode tcp) (port 1502))\n"
 	"(endpoint \"udp\" (mode udp) (port 1503))\n"
 	"(endpoint \"rtu\" (mode rtu-tcp) (port 1504))\n"
-	"(device \"dev-1\" (unit-id 1) (endpoints \"tcp\" \"udp\" \"rtu\") (holding 0 (static 42)) (holding 1 (static 0)))\n";
+	"(device \"dev-1\" (id (modbus 1)) (endpoints \"tcp\" \"udp\" \"rtu\")\n"
+	"  (point \"holding-0\" (modbus (holding 0)) readable writable (static 42))\n"
+	"  (point \"holding-1\" (modbus (holding 1)) readable writable (static 0)))\n";
 
 static elk_t*	g_ctx;
 static elk_result_t	g_nested = ELK_OK;

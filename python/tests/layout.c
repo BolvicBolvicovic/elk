@@ -52,6 +52,7 @@ main(void)
 	F(P, degradation.has_stuck); F(P, degradation.stuck_after_ms); F(P, degradation.has_fail);
 	F(P, degradation.fail_after_ms);
 	F(P, on_read); F(P, on_read_user); F(P, on_write); F(P, on_write_user);
+	F(P, mqtt_topic); F(P, name); F(P, readable);
 
 	SIZE(I);
 	F(I, name); F(I, unit_id); F(I, any_unit); F(I, point_count); F(I, faults); F(I, custom_fc_count);

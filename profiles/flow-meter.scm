@@ -10,11 +10,11 @@
 (endpoint "default-tcp" (mode tcp) (port 1502))
 
 (device "flow-meter"
-  (unit-id 1)
+  (id (modbus 1))
 
-  (input 0 (type float32) (ramp (from 10) (to 50) (step 0.5) (every-ms 1000) (mode bounce)))
-  (input 2 (type float32) (ramp (from 14.5) (to 16.5) (step 0.1) (every-ms 4000) (mode bounce)))
-  (input 4 (type u32)     (ramp (from 0) (to 4000000000) (step 1) (every-ms 1000) (mode wrap)))
+  (point "input-0" (modbus (input 0)) readable (type float32) (ramp (from 10) (to 50) (step 0.5) (every-ms 1000) (mode bounce)))
+  (point "input-2" (modbus (input 2)) readable (type float32) (ramp (from 14.5) (to 16.5) (step 0.1) (every-ms 4000) (mode bounce)))
+  (point "input-4" (modbus (input 4)) readable (type u32)     (ramp (from 0) (to 4000000000) (step 1) (every-ms 1000) (mode wrap)))
 
-  (coil 0 (static off))
-  (discrete 0 (static off)))
+  (point "coil-0" (modbus (coil 0)) readable writable (static off))
+  (point "discrete-0" (modbus (discrete 0)) readable (static off)))

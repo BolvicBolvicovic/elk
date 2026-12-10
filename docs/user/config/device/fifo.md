@@ -36,8 +36,8 @@ request/response format and exception conditions.
 ## Examples
 
 ```scheme
-(device "device-1" (unit-id 1)
-  (holding 0)
+(device "device-1" (id (modbus 1))
+  (point "holding-1" (modbus (holding 0)) readable writable )
   (fifo 100 (values #x1234 #x5678 42))
   (fifo 200 (values)))                      ; empty queue: FIFO Count 0
 ```

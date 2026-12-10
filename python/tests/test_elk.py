@@ -18,9 +18,9 @@ from elk import ElkError, EndpointOptions
 
 CONFIG = """
 (endpoint "ep-1" (mode tcp) (port {port}))
-(device "cfg" (unit-id 7)
-  (holding 0 (static 42))
-  (holding 1 (ramp (from 0) (to 100) (step 10) (every-ms 1000) (mode wrap))))
+(device "cfg" (id (modbus 7))
+  (point "p0" (modbus (holding 0)) readable (static 42))
+  (point "p1" (modbus (holding 1)) readable (ramp (from 0) (to 100) (step 10) (every-ms 1000) (mode wrap))))
 """
 
 
@@ -272,6 +272,49 @@ class DeviceTest(unittest.TestCase):
                           (elk.Space.INPUT, 0, elk.ValueType.S16)])
         self.assertEqual(pts[2].word_order, elk.WordOrder.LOW_FIRST)
 
+    def test_named_points(self):
+        d = self.dev
+        d.add_point("temperature", type="f32", value=3.14, modbus=("holding", 0),
+                    readable=True, mqtt="/temperature", note="deg C")
+        d.add_point("setpoint", value=7, modbus={"space": "holding", "address": 2},
+                    readable=True, writable=True)
+        d.add_point("flag", modbus=("coil", 4), readable=True)
+        d.add_point("scratch")
+        d.set_mqtt_prefix("/boiler")
+        pts = d.points()
+        self.assertEqual([(p.name, p.space, p.address) for p in pts],
+                         [("temperature", elk.Space.HOLDING, 0),
+                          ("setpoint", elk.Space.HOLDING, 2),
+                          ("flag", elk.Space.COIL, 4),
+                          ("scratch", elk.Space.NONE, 0)])
+        self.assertTrue(pts[0].readable)
+        self.assertEqual(pts[0].mqtt_topic, "/temperature")
+        self.assertEqual(pts[0].note, "deg C")
+        self.assertTrue(pts[0].read_only)  # a named point is not writable unless asked
+        self.assertFalse(pts[1].read_only)
+        self.assertEqual(pts[2].type, elk.ValueType.BOOL)
+        self.assertFalse(pts[3].readable)
+        self.assertIsNone(pts[3].mqtt_topic)
+        self.assertEqual(d.read("holding", 0, 2), [0x4048, 0xF5C3])
+        with self.assertRaises(ElkError):
+            d.set_mqtt_prefix("/bad+")
+
+        for kwargs, why in [
+            (dict(name="Bad_Name"), "lowercase"),
+            (dict(name="x" * 64), "63"),
+            (dict(modbus="holding"), "modbus must be"),
+            (dict(modbus={"address": 5}), "modbus takes the keys"),
+            (dict(space="holding"), "needs an address"),
+            (dict(address=5), "without a table"),
+            (dict(mqtt=""), "non-empty"),
+            (dict(name="published", mqtt="/a/+"), "without"),
+            (dict(name="unmapped-readable", readable=True), "cannot be readable"),
+            (dict(name="bit", modbus=("input", 0), readable=True, writable=True), "can be writable"),
+            (dict(name="both", modbus=("holding", 9), read_only=True, writable=True), "either writable"),
+        ]:
+            with self.assertRaisesRegex(ElkError, why):
+                d.add_point(**kwargs)
+
     def test_ramp(self):
         self.dev.add_point("holding", 0, "u16",
                            ramp={"from": 10, "to": 20, "step": 5, "every_ms": 60000, "mode": "hold"})
@@ -461,7 +504,7 @@ class ConfigTest(unittest.TestCase):
         text = (f"(endpoint \"ep-2\" (port {port}) (fault (kind drop) (schedule (step (after-ms 0) (count 1))))"
                 " (fault (kind delay) (delay-ms 5) (percent 30))"
                 " (fault (kind restart) (delay-ms 250) (percent 0)))"
-                " (device \"dev-3\" (unit-id 7) (holding 0 (static 42)))")
+                " (device \"dev-3\" (id (modbus 7)) (point \"p0\" (modbus (holding 0)) readable (static 42)))")
         with elk.Context() as ctx:
             self.assertEqual(ctx.config_endpoint_faults(), {})
             ctx.load_config_text(text)
@@ -482,7 +525,7 @@ class ConfigTest(unittest.TestCase):
         with elk.Context() as ctx:
             with self.assertRaisesRegex(ElkError, "only one is allowed per kind"):
                 ctx.load_config_text("(endpoint \"ep-4\" (fault (kind drop)) (fault (kind drop)))"
-                                     " (device \"dev-5\" (unit-id 1) (holding 0))")
+                                     " (device \"dev-5\" (id (modbus 1)) (point \"p\" (modbus (holding 0)) readable))")
 
     def test_load_config_text(self):
         port = free_port()
@@ -492,12 +535,12 @@ class ConfigTest(unittest.TestCase):
             self.assertEqual(ctx.find_device(7).get_value("holding", 0), 42)
         with elk.Context() as ctx:
             with self.assertRaises(ElkError) as caught:
-                ctx.load_config_text("(device \"dev-6\" (unit-id 1) (holding 0 (statik 1)))")
+                ctx.load_config_text("(device \"dev-6\" (id (modbus 1)) (point \"p\" (modbus (holding 0)) (statik 1)))")
             self.assertEqual(caught.exception.status, elk.Status.CONFIG)
             self.assertEqual(len(ctx.devices), 0)
 
     def test_config_errors_name_their_line(self):
-        text = "(device \"dev-7\" (unit-id 1))\n(endpoint \"ep\"\n  (port 0))\n"
+        text = "(device \"dev-7\" (id (modbus 1)))\n(endpoint \"ep\"\n  (port 0))\n"
         with elk.Context() as ctx:
             with self.assertRaises(ElkError) as caught:
                 ctx.load_config_text(text)
@@ -524,7 +567,7 @@ class ConfigTest(unittest.TestCase):
     def test_load_config_error_carries_the_loader_message(self):
         with elk.Context() as ctx, tempfile.TemporaryDirectory() as tmp:
             bad = Path(tmp) / "bad.scm"
-            bad.write_text("(device \"dev-8\" (unit-id 1) (holding 0 (statik 1)))")
+            bad.write_text("(device \"dev-8\" (id (modbus 1)) (point \"p\" (modbus (holding 0)) (statik 1)))")
             with self.assertRaisesRegex(ElkError, "unknown option 'statik'") as caught:
                 ctx.load_config(bad)
             self.assertEqual(caught.exception.status, elk.Status.CONFIG)
@@ -831,8 +874,9 @@ class LogTest(unittest.TestCase):
 class ActionParamTest(unittest.TestCase):
     CONFIG = ('(endpoint "ep-9" (mode tcp) (port 15031))'
               '(define-action "gate" (param on #t) (param level 1.5) (set! self (if on level 0)))'
-              '(device "dev-10" (unit-id 1) (holding 0 (static 0) (on-read (gate))) '
-              '(coil 4 (static #f) (on-write (set! self #f))))')
+              '(device "dev-10" (id (modbus 1))'
+              ' (point "reg" (modbus (holding 0)) readable (static 0) (on-read (gate)))'
+              ' (point "bit" (modbus (coil 4)) readable writable (static #f) (on-write (set! self #f))))')
 
     def load(self, ctx, tmp):
         path = Path(tmp) / "actions.scm"
@@ -1119,8 +1163,8 @@ class AccessHookTest(unittest.TestCase):
 
     def test_config_action_and_callback_run_in_order(self):
         config = ('(endpoint "ep-9" (mode tcp) (port 15031))'
-                  '(device "dev-10" (unit-id 1)'
-                  '  (holding 0 (static 0) (on-read (set! self (+ self 100)))))')
+                  '(device "dev-10" (id (modbus 1))'
+                  '  (point "counter" (modbus (holding 0)) readable (static 0) (on-read (set! self (+ self 100)))))')
         with elk.serve(config_text=config, port=0) as srv:
             dev = srv.device(1)
             seen = []
@@ -1139,9 +1183,9 @@ class AccessHookTest(unittest.TestCase):
 
     def test_point_callbacks_attach_to_a_config_device(self):
         config = ('(endpoint "ep-9" (mode tcp) (port 15031))'
-                  '(device "dev-11" (unit-id 1)'
-                  '  (holding 0 (static 1))'
-                  '  (input 10 (static 5)))')
+                  '(device "dev-11" (id (modbus 1))'
+                  '  (point "h0" (modbus (holding 0)) readable writable (static 1))'
+                  '  (point "i10" (modbus (input 10)) readable (static 5)))')
         with elk.serve(config_text=config, port=0) as srv:
             dev = srv.device(1)
             seen = []

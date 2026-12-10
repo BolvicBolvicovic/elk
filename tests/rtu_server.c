@@ -254,6 +254,7 @@ make_holding_device(arena_t* arena, const char* name, u32 count, u16 base)
 		p.address = i;
 		p.type = VT_U16;
 		p.kind = POINT_STATIC;
+		p.readable = true;
 		p.static_value = (f64)(base + i);
 		if (device_add_point(dev, &p) != NULL)
 			return NULL;
@@ -675,6 +676,7 @@ TEST(RtuServerCoalescedValidRequests)
 		p.address = 1;
 		p.type = VT_U16;
 		p.kind = POINT_STATIC;
+		p.readable = true;
 		p.static_value = 0x5566;
 		ASSERT_EQ(device_add_point(dev, &p), NULL);
 		ASSERT_EQ(rtu_child_start(&child, devices, 1, 20));
@@ -1270,7 +1272,7 @@ TEST(RtuServerSupportedFunctionCodesFraming)
 		{
 			point_t p = { 0 };
 			p.space = seeds[i].s; p.address = seeds[i].a; p.type = seeds[i].t;
-			p.kind = POINT_STATIC; p.static_value = seeds[i].v;
+			p.kind = POINT_STATIC; p.readable = true; p.static_value = seeds[i].v;
 			ASSERT_EQ(device_add_point(dev, &p), NULL);
 		}
 		ASSERT_EQ(device_add_file_record(dev, 1, 0, 1, &rec), NULL);
@@ -1613,6 +1615,7 @@ TEST(RtuServerReadWriteMultipleRegistersResponseMatchesPduShape)
 		p.address = 1;
 		p.type = VT_U16;
 		p.kind = POINT_STATIC;
+		p.readable = true;
 		p.static_value = 0x5678;
 		ASSERT_EQ(device_add_point(dev, &p), NULL);
 		ASSERT_EQ(rtu_child_start(&child, devices, 1, 20));
@@ -1665,6 +1668,7 @@ TEST(RtuServerReadWriteMultipleRegistersSingleAndCoalesced)
 		p.address = 1;
 		p.type = VT_U16;
 		p.kind = POINT_STATIC;
+		p.readable = true;
 		p.static_value = 0;
 		ASSERT_EQ(device_add_point(dev, &p), NULL);
 		ASSERT_EQ(rtu_child_start(&child, devices, 1, 20));

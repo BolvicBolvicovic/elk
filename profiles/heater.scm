@@ -15,13 +15,13 @@
 (device
   "heater"
   
-  (unit-id 1)
+  (id (modbus 1))
 
-  (holding 0 (type s16) (static 450) (note "Setpoint (0.1 C)"))
+  (point "holding-0" (modbus (holding 0)) readable writable (type s16) (static 450) (note "Setpoint (0.1 C)"))
 
-  (input 0 (type s16)
+  (point "input-0" (modbus (input 0)) readable (type s16)
     (lag (target (holding 0)) (tau-ms 60000) (initial 200))
     (noise (amplitude 1.5) (every-ms 1000) (distribution gaussian)))
 
-  (input 1 (type s16)
+  (point "input-1" (modbus (input 1)) readable (type s16)
     (sine (offset 200) (amplitude 30) (period-ms 86400000))))
