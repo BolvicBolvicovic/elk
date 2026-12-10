@@ -16,6 +16,46 @@ outstanding work is listed here. When an item is done, document it there and rem
   - Native COM tests on `windows-latest`: install a com0com pair and run `tests/serial_pair.c` with
     `ELK_TEST_SERIAL_PAIR=COMx,COMy` (today COM ports are tested only under Wine, through a PTY pair).
 
+## Documentation
+
+Rework the user docs around Diátaxis and one writing voice. Why: pages currently mix modes, so a
+reader who wants a working context in five minutes meets architecture, and a reader who wants an
+exact signature meets a tutorial.
+
+Four modes, never mixed on one page:
+
+| Mode | Reader's question | Goal | Avoid |
+| --- | --- | --- | --- |
+| Getting started | "Does this work quickly?" | A first working result in under 5 minutes | Long architecture essays, heavy setup |
+| Tutorial | "Show me how to build something." | Learn by doing one complete flow | Skipping steps, dumping API specs |
+| How-to | "How do I solve this problem?" | A reliable recipe for the task | Teaching the basics again |
+| Reference | "What are the exact parameters?" | Fast lookup and exact truth | Storytelling, tutorial filler |
+| Explanation | "Why is it designed this way?" | A mental model | Step-by-step command checklists |
+
+- Getting started: a minimal program that answers one Modbus request, copy-pasteable commands and
+  the expected output.
+- Tutorials: one small project from scratch (for example a simulated meter served over TCP and read
+  with pymodbus), complete and runnable.
+- How-to: one page per real task (TLS, a serial PTY, a config-driven simulation, Python asyncio,
+  Docker deployment), assuming the basics.
+- Reference and explanation: the generated API, config and CLI reference stays exact; the concept
+  pages (architecture, transports, faults) keep the design rationale. The two stay separate.
+- The home page (`README.md`, the site home in `docs/site.json`) and the Doxygen project brief must
+  be realigned with what elk is aiming for: a simulation and verification framework that speaks
+  several protocols, not a Modbus device emulator. Today `README.md` opens with "A Modbus device
+  simulator." and the Doxygen brief repeats it, which undersells the endpoints, remotes, MQTT side
+  and the library.
+
+Writing style, on every page:
+
+- Lead with code, then explain the two or three lines that matter.
+- Second person and active verbs: "Create an endpoint", not "An endpoint should be created".
+- Show the expected output after a command, and the one failure a reader is likely to hit next to
+  the step that causes it.
+- Paragraphs of two to four sentences; use tables, bullets and callouts so a page skims well.
+- No "simply", "just" or "easily": if a step needs twenty lines, say so.
+- No marketing or comparisons on technical pages.
+
 ## Long term: industrial simulation and verification framework
 
 Next target once every item above is done. Goal: a C-native framework that simulates industrial
@@ -216,6 +256,12 @@ free; the cost of churn is that every change is paid again in Python, wasm and t
 - Each protocol declares which media it runs on (TCP, UDP, serial, TLS) and reuses the media from
   the precondition; no protocol owns sockets.
 - New protocols are added as adapters without touching media, devices or the endpoint facade.
+- The client is application-protocol agnostic as well: one `elk_client_*` should read a Modbus
+  register, an MQTT topic or whatever another supported protocol exposes, with the protocol taken
+  from the client options instead of from the function name. Today the client is Modbus-shaped
+  (`elk_client_read_holding_registers()`, `elk_client_write_coils()`, ...) with
+  `elk_client_request()` as the generic escape hatch, so check whether it really is agnostic and
+  settle a protocol-neutral request/response shape before freezing it.
 - Later, not designed yet: user-defined protocols (`(define-protocol "my-protocol" ...)` in
   [profiles/test.scm](https://github.com/BolvicBolvicovic/elk/blob/main/profiles/test.scm)) so a
   private protocol can be described in config; protocols land as internal adapters first, and this
