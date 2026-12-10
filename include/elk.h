@@ -2010,7 +2010,8 @@ ELK_API elk_result_t	elk_poll_fds(elk_t* ctx, elk_poll_fd_t* out, size_t cap,
  * @brief Steps the whole context until every endpoint stopped or finished, then closes the
  *        transports.
  *
- * Still call elk_endpoint_close() or elk_destroy() afterwards.
+ * Still call elk_endpoint_close() or elk_destroy() afterwards. With no live endpoint it logs a
+ * warning that the devices are only simulated and returns 0 at once.
  * @param ctx Context.
  * @return 0 after a clean stop, 1 on a poll error.
  */
