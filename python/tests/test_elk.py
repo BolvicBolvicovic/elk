@@ -747,6 +747,38 @@ class ConfigTest(unittest.TestCase):
                 ctx.set_tui(60001)
 
 
+class BuildTest(unittest.TestCase):
+    def test_build_creates_devices_points_faults_and_endpoint(self):
+        ctx = elk.Context.build(elk.BuildDesc(
+            devices=[elk.BuildDevice(
+                name="pump",
+                ids=7,
+                points=[
+                    {"name": "level", "modbus": ("holding", 0), "value": 42, "readable": True},
+                    {"modbus": ("input", 3), "value": 9},
+                ],
+                endpoints=["ep"],
+                faults={"delay": {"percent": 100, "delay_ms": 10}},
+            )],
+            endpoints=[EndpointOptions(id="ep", port=0)],
+        ))
+        self.addCleanup(ctx.close)
+        self.assertEqual(len(ctx.devices), 1)
+        dev = ctx.devices[0]
+        self.assertEqual(dev.get_value("holding", 0), 42)
+        self.assertEqual(dev.get_value("input", 3), 9)
+        self.assertEqual(dev.info().faults["delay"].delay_ms, 10)
+        self.assertEqual(len(ctx.running_endpoints), 1)
+        self.assertNotEqual(ctx.running_endpoints[0].port, 0)
+
+    def test_build_closes_a_half_built_context_on_failure(self):
+        with self.assertRaises(ElkError):
+            elk.Context.build(elk.BuildDesc(devices=[elk.BuildDevice(points=[
+                {"modbus": ("holding", 0)},
+                {"modbus": ("holding", 0)},
+            ])]))
+
+
 class EndpointTest(unittest.TestCase):
     def test_tcp_with_background_thread(self):
         with elk.Context() as ctx:

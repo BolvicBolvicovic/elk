@@ -64,6 +64,33 @@ devices[0].points[1]: holding 0: address overlaps another point
 endpoints[1]: cannot listen on 127.0.0.1:1502 (address in use, invalid, or TLS setup failed)
 ```
 
+## Python
+
+`Context.build()` takes the same description as Python objects:
+
+```python
+import elk
+
+ctx = elk.Context.build(elk.BuildDesc(
+    devices=[
+        elk.BuildDevice(
+            name="boiler",
+            ids=1,
+            points=[{"name": "temperature", "modbus": ("holding", 0), "value": 21.5,
+                     "readable": True}],
+            endpoints=["plc"],
+            faults={"delay": {"percent": 10, "delay_ms": 250}},
+        ),
+    ],
+    endpoints=[elk.EndpointOptions(id="plc", port=1502)],
+))
+```
+
+Each point is a dictionary of `Device.add_point()` options, so ramps, models, callbacks and the
+other point features work as they do there. Endpoints are created but not started, as with
+`Context.serve()`: drive them with `Context.serve_all()`, `Endpoint.step()` or `Endpoint.start()`.
+On failure `Context.build()` closes the half-built context and raises `ElkError`.
+
 ## Current scope
 
 This is the first slice of the declarative path. It covers devices, points, device faults, endpoint
