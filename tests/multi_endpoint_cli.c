@@ -146,6 +146,19 @@ TEST(MultiServerCheckShowsEachServerAndItsDevices)
 	ASSERT_EQ(strstr(out, "config OK") != NULL);
 }
 
+TEST(NoEndpointConfigRunsASimulationWithAWarning)
+{
+	char out[4096];
+
+	DEFER(ts_defer_server_cleanup, &g_multi);
+	ASSERT(ts_write_config(&g_multi, "/tmp/elk-noep-XXXXXX",
+		"(device \"motor\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable))"));
+	ASSERT_EQ(run_elk("", out, sizeof(out)), 0);
+	ASSERT(strstr(out, "[warn]") != NULL);
+	ASSERT(strstr(out, "no endpoint to run") != NULL);
+	ASSERT(strstr(out, "only simulated") != NULL);
+}
+
 TEST(MultiServerHealthProbesTheFirstOrTheSelectedServer)
 {
 	u16	tcp_port, rtu_port, udp_port;

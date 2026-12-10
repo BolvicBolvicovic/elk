@@ -2755,7 +2755,12 @@ int
 elk_run(elk_t* ctx)
 {
 	int rc;
+	bool any = false;
 
+	for (u32 i = 0; i < ELK_MAX_ENDPOINTS; i++)
+		any = any || (ctx->endpoints[i] && ctx->endpoints[i]->in_use);
+	if (!any)
+		LOG_WARN("no endpoint to run; the devices are only simulated");
 	/* One locked step at a time: the lock is free between steps for other threads. */
 	while ((rc = elk_step(ctx, -1)) == ELK_STEP_CONTINUE)
 		;

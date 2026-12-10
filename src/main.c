@@ -694,12 +694,15 @@ run(const cli_t* cli, elk_t* ctx)
 	}
 	if (count == 0)
 	{
-		/* A config without (endpoint ...) only simulates its devices; there is nothing to serve. */
+		/* No endpoint: --check validates the file; a run is a simulation of its devices only. */
 		if (cli->check == CHECK_OFF)
 		{
-			fprintf(stderr, "%s: the config has no (endpoint ...) form; add one to serve over the network\n",
-				cli->config_path);
-			return 1;
+			if (cli->health)
+			{
+				fprintf(stderr, "%s: no endpoint to probe\n", cli->config_path);
+				return 1;
+			}
+			return run_endpoints(cli, ctx, options, 0);
 		}
 		if (cli->check != CHECK_QUIET)
 			printf("%zu device%s, no endpoint: the config only simulates the devices\n",
