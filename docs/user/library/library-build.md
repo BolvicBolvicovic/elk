@@ -20,6 +20,8 @@ struct elk_options_t
     uint32_t                        device_count;
     const elk_endpoint_options_t*   endpoints;
     uint32_t                        endpoint_count;
+    const elk_remote_options_t*        remotes;
+    uint32_t                        remote_count;
     uint32_t                        tui_ms;
 };
 ```
@@ -53,9 +55,28 @@ do for `ARENA_ALLOC` overrides. Its `faults` field carries the endpoint faults, 
 restart kinds, indexed by `elk_fault_kind_t`); a fault that does not apply closes the endpoint and
 fails the call with `faults[error]`.
 
-The build order is devices, points, `any_unit`, endpoint bindings, endpoints, endpoint faults,
-then device faults (so a fault is checked against the transports that will carry it). Options with
-no endpoints build a device-only context, exactly as a config without `(endpoint ...)` does.
+A remote is a real PLC the context is the master of, the same connection
+`elk_context_add_remote()` declares:
+
+```c
+struct elk_remote_options_t
+{
+    const char*             name;       /* 1 to 31 letters, digits, '.', '-' or '_'; unique */
+    elk_client_options_t    options;    /* client settings, as for elk_context_add_remote() */
+    uint8_t                 unit_id;    /* unit id of calls that do not name one */
+};
+```
+
+Start `options` from `ELK_CLIENT_OPTIONS_INIT(...)` (or `elk_client_options_defaults()`), listing
+the fields to change as for the endpoint initializer, or set them afterwards; network transports
+need an IP literal as address. Remotes are declared before the endpoints and connect lazily, so a
+build never waits for a PLC.
+
+The build order is devices, points, `any_unit`, endpoint bindings, remotes, endpoints (each with
+its faults, applied as `elk_endpoint_create()` does), then device faults (so a fault is checked
+against the transports that will carry it).
+Options with no endpoints build a device-only context, exactly as a config without
+`(endpoint ...)` does.
 
 ## Errors
 
@@ -66,6 +87,8 @@ A failed build destroys the half-built context, sets `*out` to NULL and leaves t
 devices[0].points[1]: holding 0: address overlaps another point
 endpoints[1]: cannot listen on 127.0.0.1:1502 (address in use, invalid, or TLS setup failed)
 endpoints[0]: faults[error]: an endpoint fault is one of delay, drop, disconnect, corrupt or restart
+remotes[1]: unit 0 addresses no PLC
+remotes[0].name is required
 ```
 
 ## Python
@@ -86,6 +109,7 @@ ctx = elk.Context.build(elk.BuildDesc(
             faults={"delay": {"percent": 10, "delay_ms": 250}},
         ),
     ],
+    remotes=[elk.BuildRemote("inverter", {"address": "192.0.2.10", "port": 502, "unit": 4})],
     endpoints=[elk.BuildEndpoint(
         elk.EndpointOptions(id="plc", port=1502),
         faults={"delay": {"percent": 5, "delay_ms": 100}},
@@ -94,20 +118,22 @@ ctx = elk.Context.build(elk.BuildDesc(
 ```
 
 Each point is a dictionary of `Device.add_point()` options, so ramps, models, callbacks and the
-other point features work as they do there. An endpoint entry is a `BuildEndpoint` with the same
-options as `Context.serve()` and its endpoint faults; a plain `EndpointOptions` or options
-dictionary still works. Endpoints are created but not started, as with `Context.serve()`: drive
-them with `Context.serve_all()`, `Endpoint.step()` or `Endpoint.start()`; `Context.endpoints`
-returns the created `Endpoint` objects, so their faults can be changed later. On failure
-`Context.build()` closes the half-built context and raises `ElkError`.
+other point features work as they do there. A `BuildRemote` is a name plus the keyword arguments
+of `Context.add_remote()`; `Context.remotes` then lists it like one added directly. An endpoint
+entry is a `BuildEndpoint` with the same options as `Context.serve()` and its endpoint faults; a
+plain `EndpointOptions` or options dictionary still works. Endpoints are created but not started,
+as with `Context.serve()`: drive them with `Context.serve_all()`, `Endpoint.step()` or
+`Endpoint.start()`; `Context.endpoints` returns the created `Endpoint` objects, so their faults
+can be changed later. On failure `Context.build()` closes the half-built context and raises
+`ElkError`.
 
 ## Current scope
 
 This is the first slice of the declarative path. It covers devices, points, device faults, endpoint
-bindings, endpoint options and endpoint faults, including the terminal UI interval. Compared with a
-config, these are still missing from the options: functions (custom function codes), machines,
-point actions, links and remotes. Add them with the existing imperative calls after `elk_build()`
-returns, exactly as a program that builds its devices by hand does.
+bindings, endpoint options, endpoint faults and remotes, including the terminal UI interval.
+Compared with a config, these are still missing from the options: functions (custom function
+codes), machines, point actions and links. Add them with the existing imperative calls after
+`elk_build()` returns, exactly as a program that builds its devices by hand does.
 
 ## Example
 

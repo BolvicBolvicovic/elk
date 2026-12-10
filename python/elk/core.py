@@ -1124,6 +1124,19 @@ class BuildEndpoint:
 
 
 @dataclass
+class BuildRemote:
+    """@brief One remote of a BuildDesc.
+
+    The fields match `elk_remote_options_t`: a name and the settings of `Context.add_remote()`.
+    @param name Name of the remote: 1 to 31 letters, digits, `.`, `-` or `_`; unique in the context.
+    @param options `Context.add_remote()` keyword arguments except `name`, for example
+        `{"port": 4242, "unit": 3}`.
+    """
+    name: str
+    options: Mapping[str, Any] = field(default_factory=dict)
+
+
+@dataclass
 class BuildDesc:
     """@brief A whole context for Context.build().
 
@@ -1131,11 +1144,13 @@ class BuildDesc:
     started, exactly like Context.serve(): drive them with Context.serve_all(), Endpoint.step() or
     Endpoint.start().
     @param devices Devices, built in order.
+    @param remotes Remotes (real PLCs the context is the master of), built in order.
     @param endpoints Endpoints, built in order: a BuildEndpoint, an EndpointOptions or a dictionary
         of EndpointOptions keyword arguments.
     @param tui_ms Terminal UI interval, 0 = off, otherwise 10 to 60000.
     """
     devices: Sequence[BuildDevice] = ()
+    remotes: Sequence[BuildRemote] = ()
     endpoints: Sequence[Union[BuildEndpoint, EndpointOptions, Mapping[str, Any]]] = ()
     tui_ms: int = 0
 
@@ -2839,9 +2854,10 @@ class Context:
         """@brief Builds a whole context in one call from a BuildDesc.
 
         The Python counterpart of `elk_build()`: devices, their points, endpoint bindings, device
-        faults and endpoints are described as data and created together. Endpoints are created but
-        not started, like Context.serve(); drive them with Context.serve_all(), Endpoint.step() or
-        Endpoint.start(). On failure the half-built context is closed and the exception is raised.
+        faults, remotes and endpoints are described as data and created together. Endpoints are
+        created but not started, like Context.serve(); drive them with Context.serve_all(),
+        Endpoint.step() or Endpoint.start(). On failure the half-built context is closed and the
+        exception is raised.
         @param desc The description.
         @return The new Context.
         @throws ElkError If the description is invalid or a device or endpoint cannot be created.
@@ -2860,6 +2876,8 @@ class Context:
                 if spec.any_unit:
                     dev.set_any_unit(True)
                 devices.append((dev, spec))
+            for spec in desc.remotes:
+                ctx.add_remote(spec.name, **dict(spec.options))
             for dev, spec in devices:
                 for kind, params in spec.faults.items():
                     dev.set_fault(kind, **dict(params))
