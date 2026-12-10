@@ -424,7 +424,8 @@ device_mqtt_prefix_ok(const char* prefix)
 {
 	size_t	len = prefix ? strlen(prefix) : 0;
 
-	return len < DEVICE_MQTT_PREFIX_MAX &&
+	return prefix &&
+	       len < DEVICE_MQTT_PREFIX_MAX &&
 	       strcspn(prefix, "+#") == len;
 }
 
