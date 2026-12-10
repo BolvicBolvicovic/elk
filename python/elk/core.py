@@ -44,7 +44,7 @@ Device.add_point `elk_device_add_point`, Device.read/write `elk_device_read/writ
 registers), Device.get_value/set_value `elk_device_get_value/set_value` (decoded),
 Device.get_string/set_string `elk_device_get_string/set_string`, Device.set_access_hook
 `elk_device_set_access_hook`, Device.set_written_hook `elk_device_set_written_hook`,
-Device.add_point(on_read=/on_write=) `elk_point_on_read`/`elk_point_on_write`, Device.add_function_code `elk_device_add_function_code`, Device.set_fault/clear_fault `elk_device_set_fault`/`elk_device_clear_fault`, Device.set_custom_fault/clear_custom_fault/custom_faults `elk_device_set_custom_fault`/`elk_device_clear_custom_fault`/`elk_device_custom_fault_at`, Device.info `elk_device_info`, Device.points `elk_device_point_at`, Device.actions `elk_device_action_at`, Device.set_action_param/get_action_param `elk_device_set_action_param`/`elk_device_get_action_param`, Context.serve
+Device.point_on_read/point_on_write `elk_point_on_read`/`elk_point_on_write`, Device.add_function_code `elk_device_add_function_code`, Device.set_fault/clear_fault `elk_device_set_fault`/`elk_device_clear_fault`, Device.set_custom_fault/clear_custom_fault/custom_faults `elk_device_set_custom_fault`/`elk_device_clear_custom_fault`/`elk_device_custom_fault_at`, Device.info `elk_device_info`, Device.points `elk_device_point_at`, Device.actions `elk_device_action_at`, Device.set_action_param/get_action_param `elk_device_set_action_param`/`elk_device_get_action_param`, Context.serve
 `elk_endpoint_create`, Context.serve_config `elk_endpoint_create_from_config`, Context.config_endpoint_faults `elk_config_endpoint_fault`, Endpoint.step/run/stop/close
 `elk_endpoint_step/run/stop/close`, Endpoint.metrics `elk_endpoint_metrics`, Endpoint.set_frame_hook `elk_endpoint_set_frame_hook`, Endpoint.set_connection_hook `elk_endpoint_set_connection_hook`, Endpoint.set_fault/clear_fault `elk_endpoint_set_fault`/`elk_endpoint_clear_fault`, probe `elk_probe`,
 Client `elk_client_*` (a Modbus master, independent of every Context), decode_frame `elk_decode_frame`, rtu_timing `elk_rtu_timing` and the set_log_* functions `elk_set_log_level/format/sink`.
@@ -1241,6 +1241,55 @@ class Device:
                 traceback.print_exc()
 
         return _lib.POINT_FN(trampoline)
+
+    def _set_point_callback(self, space, address, fn, on_read: bool):
+        """Installs, replaces or clears a per-point callback through the C API."""
+        space = int(_coerce(Space, space, "space"))
+        address = _u(address, "address", 65536)
+        ref = None
+        if fn is not None:
+            if not callable(fn):
+                raise ElkError(f"callback must be callable or None, got {fn!r}")
+            ref = self._point_callback(fn)
+        code = (lib.elk_point_on_read if on_read else lib.elk_point_on_write)(
+            self._live(), space, address,
+            ref if ref is not None else ctypes.cast(None, _lib.POINT_FN), None)
+        if code:
+            raise _fail(self._ctx._h, code, "cannot set the point callback")
+        if ref is not None:
+            # The C side copied the function pointer; keep the ctypes object (and its closure) alive.
+            self._point_refs.append(ref)
+
+    @_locked
+    def point_on_read(self, space, address, fn) -> None:
+        """@brief Sets, replaces or clears the on-read callback of an existing point.
+
+        Runs `fn(access)` when a Modbus client reads the point, before the table value is served,
+        like `add_point(..., on_read=...)`: it attaches one to a point that was created elsewhere
+        (a config file, a machine). A new call replaces the callback; `fn=None` removes it. The
+        callback must be callable, or None. See the on_read parameter of add_point() for what the
+        callback receives and may do.
+        @param space The table: a Space or its name.
+        @param address First address of the point.
+        @param fn The callback `fn(access)`, or None to remove it.
+        @throws ElkError If no point starts at `address` in `space`, or the callback is neither callable nor None.
+        """
+        self._set_point_callback(space, address, fn, True)
+
+    @_locked
+    def point_on_write(self, space, address, fn) -> None:
+        """@brief Sets, replaces or clears the on-write callback of an existing point.
+
+        Runs `fn(access)` after a Modbus client write that touches the point was applied, before
+        the response is sent, like `add_point(..., on_write=...)`: it attaches one to a point that
+        was created elsewhere (a config file, a machine). A new call replaces the callback;
+        `fn=None` removes it. See point_on_read() and the on_write parameter of add_point().
+        @param space The table: a Space or its name.
+        @param address First address of the point.
+        @param fn The callback `fn(access)`, or None to remove it.
+        @throws ElkError If no point starts at `address` in `space`, or the callback is neither callable nor None.
+        """
+        self._set_point_callback(space, address, fn, False)
 
     @_locked
     def read(self, space, address, count=1) -> List[int]:
