@@ -693,7 +693,7 @@ PLAYGROUND_FILES = $(WASM_DIR)/elk.mjs $(WASM_DIR)/elk.wasm $(WASM_DIR)/cc.wasm 
 
 # The graph of the page is the web UI's (docs/dev/webui.md): its files are served from webui/, not
 # kept twice; playground-webui alone refreshes them after an edit.
-PLAYGROUND_WEBUI = src/webui/js/dom.js src/webui/js/graph.js src/webui/graph.css
+PLAYGROUND_WEBUI = src/webui/js/dom.js src/webui/js/graph.js src/webui/js/endpoint_faults.js src/webui/graph.css
 
 playground-webui:
 	mkdir -p $(PLAYGROUND_DIR)/webui && cp $(PLAYGROUND_WEBUI) $(PLAYGROUND_DIR)/webui/

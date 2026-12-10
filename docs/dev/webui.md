@@ -50,7 +50,8 @@ which `main.js` wires. The comment at the top of each file lists its exports and
 | `actions.js` | dom, api, session | the actions card |
 | `writer.js` | dom, api, session | the write form |
 | `graph.js` | dom | the graph of what runs (columns of cards, the lines between them, per-card logs, clickable cards), shared with the playground |
-| `overview.js` | dom, api, session, graph | the overview page: draws the graph from the devices, remotes and metrics |
+| `endpoint_faults.js` | dom | the endpoint fault chips and form of a server card, shared with the playground |
+| `overview.js` | dom, api, session, graph, endpoint_faults | the overview page: draws the graph from the devices, remotes, endpoint faults and metrics |
 | `poll.js` | dom, api, codec, session, table, plot, faults | the timer, the batched reads, the rate |
 | `main.js` | all | wiring, the pages (overview, or a device on `#device/UNIT`), header controls, tabs, device tiles, start-up |
 
@@ -58,15 +59,18 @@ which `main.js` wires. The comment at the top of each file lists its exports and
 reaches the DOM only through `textContent` (never `innerHTML`), no external resources, no framework,
 and `tests/obs.c` checks that the main element ids are in the served page.
 
-## The graph, shared with the playground
+## The graph and endpoint fault controls, shared with the playground
 
-`graph.js` and `graph.css` are the only copy of the graph of what runs: the web UI draws it on its
-overview page, and the [playground](../user/playground.md) draws its servers, devices, client nodes
-and their logs with it. `make playground` (or `make playground-webui` alone, after an edit) copies
-`dom.js`, `graph.js` and `graph.css` to `website/playground/webui/` (gitignored), where the page
-loads them as plain scripts and maps the `--g-*` colours to the site's theme. So `graph.js` uses
-nothing but `dom`, takes everything it draws as data (`create(host, empty).render(columns)`, see the
-comment at its top) and keeps no state of the web UI.
+`graph.js`, `graph.css` and `endpoint_faults.js` are the only copies of the graph of what runs and
+of the endpoint fault controls: the web UI draws its overview with them, and the
+[playground](../user/playground.md) draws its servers, devices, client nodes and their logs with
+them and puts the same endpoint fault form on its server cards. `make playground` (or
+`make playground-webui` alone, after an edit) copies `dom.js`, `graph.js`, `endpoint_faults.js` and
+`graph.css` to `website/playground/webui/` (gitignored), where the page loads them as plain scripts
+and maps the `--g-*` colours to the site's theme. So both use nothing but `dom`, take everything
+they draw as data (`graph.create(host, empty).render(columns)` and
+`endpointFaults.controls(faults, onSet, onClear)`, see the comments at their tops) and keep no state
+of the web UI.
 
 ## Build
 
