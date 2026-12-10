@@ -48,7 +48,7 @@ Setting any regular object (0x03-0x06) reports regular conformity (`0x82`). `Rea
   (product-code "EM-100")
   (major-minor-revision "2.3")
   (model-name "Energy meter")
-  (point "holding-1" (modbus (holding 0)) readable writable ))
+  (point "holding-1" (id (modbus (holding 0))) readable writable))
 ```
 
 ## See also

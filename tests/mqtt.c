@@ -314,10 +314,10 @@ TEST(MqttPublishesOnConnectAndOnChange)
 	DEFER(broker_stop, &broker);
 	ctx = start_context(&broker,
 			    "(device \"boiler\" (id (modbus 1) (mqtt \"/boiler\"))\n"
-			    "  (point \"temperature\" (type float32) (static 3.14) readable\n"
-			    "         (modbus (holding 0)) (mqtt \"/temperature\"))\n"
-			    "  (point \"counter\" (type u16) (ramp (from 0) (to 2) (step 1) (every-ms 100))\n"
-			    "         readable (modbus (holding 2)) (mqtt \"/counter\")))");
+			    "  (point \"temperature\" (id (modbus (holding 0)) (mqtt \"/temperature\")) (type float32) (static 3.14)\n"
+			    "         readable)\n"
+			    "  (point \"counter\" (id (modbus (holding 2)) (mqtt \"/counter\")) (type u16) (ramp (from 0) (to 2) (step 1) (every-ms 100))\n"
+			    "         readable))");
 	DEFER(ts_defer_destroy, &ctx);
 
 	snprintf(topic, sizeof(topic), "127.0.0.1:%u/boiler/temperature", (unsigned)broker.port);
@@ -338,8 +338,8 @@ TEST(MqttErrorFaultSuppressesThePublish)
 	DEFER(broker_stop, &broker);
 	ctx = start_context(&broker,
 			    "(device \"boiler\" (id (modbus 1) (mqtt \"/boiler\"))\n"
-			    "  (point \"counter\" (type u16) (ramp (from 0) (to 2) (step 1) (every-ms 100))\n"
-			    "         readable (modbus (holding 0)) (mqtt \"/counter\")))");
+			    "  (point \"counter\" (id (modbus (holding 0)) (mqtt \"/counter\")) (type u16) (ramp (from 0) (to 2) (step 1) (every-ms 100))\n"
+			    "         readable))");
 	DEFER(ts_defer_destroy, &ctx);
 	dev = elk_find_device(ctx, 1);
 	ASSERT(dev != NULL);

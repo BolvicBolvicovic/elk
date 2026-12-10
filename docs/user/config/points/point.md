@@ -7,7 +7,7 @@ MQTT topic.
 
 ```scheme
 (point "NAME"
-  (modbus (coil ADDRESS))   ; or (discrete ADDRESS), (input ADDRESS), (holding ADDRESS): optional
+  (id (modbus (coil ADDRESS)) (mqtt "/topic"))  ; both optional; one may be left out
   readable writable         ; client access flags, optional; see Behaviour
   (type ...)                ; registers only, default u16
   (word-order ...)          ; 32- and 64-bit types only, default high-first
@@ -18,7 +18,6 @@ MQTT topic.
   (noise ...)               ; optional, registers only: added to any of the above
   (degradation ...)         ; optional: drift, noise growth, stuck and fail over time
   (count N)                 ; optional: repeat for N consecutive points
-  (mqtt "/topic")           ; optional: published over MQTT when the value changes
   (on-read ...)             ; optional: action run on every client read (single mapped points only)
   (on-write ...)            ; optional: action run after a client write (writable mapped points only)
   (note "Text"))            ; optional comment, at most 127 bytes, shown next to the point
@@ -39,8 +38,9 @@ humans, for the host side (`name` in [List points](../../observability/api/api-l
 `elk_point_t::name` in the [C library](../../library/library-device.md)) and for MQTT. With
 `(count N)` the first copy keeps the name and the copies are auto-named `name-2` to `name-N`.
 
-**(modbus ...) maps the point into one of the four Modbus tables.** Use the one your real device
-uses:
+**`(id ...)` holds the point's protocol ids**, the same form a device uses: `(modbus ...)` maps the
+point into one of the four Modbus tables below and `(mqtt "/topic")` publishes it. Both are optional,
+and so is the id itself. Use the table your real device uses:
 
 | Entry | Table | Holds | Function codes |
 |---|---|---|---|
@@ -75,8 +75,8 @@ flags `readable` / `writable` a mapped point answers nothing:
 **Addresses you do not map do not exist.** A client reading or writing one gets exception 02. Each
 table has 65536 addresses; a device can have at most 8192 points in total (`DEVICE_MAX_POINTS`).
 
-**`(mqtt "/topic")`** publishes the point over MQTT: whenever its value changes, an MQTT connection
-of the context publishes it under the device's prefix. The full topic is
+**`(mqtt "/topic")` inside `(id ...)`** publishes the point over MQTT: whenever its value changes, an
+MQTT connection of the context publishes it under the device's prefix. The full topic is
 
 ```text
 broker-address:port/device-prefix/point-topic
@@ -111,7 +111,8 @@ Coils and discrete inputs are always on/off; do not give them a `type`. They can
 - `point 'X': address is already used by another point`: two points overlap. Remember 32-bit points use two addresses, 64-bit points four and strings `length`.
 - `count N would exceed the 8192-point limit for one device (M already used)`: the device is full.
 - `count N does not fit before address 65535`: the copies would run past the end of the table.
-- `on-read needs a (modbus ...) mapping` / `on-read needs a single point (remove (count N))`: actions run on one mapped point.
+- `(id ...): unknown option 'X'. Allowed: modbus, mqtt`: typo inside the point id.
+- `on-read needs an (id (modbus ...)) mapping` / `on-read needs a single point (remove (count N))`: actions run on one mapped point.
 - `on-write is only valid on a writable point`: add `writable` or use `on-read`.
 - `note is longer than 127 bytes`: shorten the note.
 - `the mqtt topic must be 1 to 255 bytes without '+' or '#'`: use a literal topic segment.
@@ -124,11 +125,11 @@ Coils and discrete inputs are always on/off; do not give them a `type`. They can
 ```scheme
 (endpoint "ep" (address "127.0.0.1") (port 15020))
 (device "boiler" (id (modbus 17) (mqtt "/boiler")) (endpoints "ep")
-  (point "temperature" (type float32) (static 3.14) readable writable
-         (modbus (holding 0)) (mqtt "/temperature") (note "deg C"))
-  (point "switch" readable writable (modbus (coil 0)))
+  (point "temperature" (id (modbus (holding 0)) (mqtt "/temperature")) (type float32) (static 3.14) readable writable
+         (note "deg C"))
+  (point "switch" (id (modbus (coil 0))) readable writable)
   (point "signal" (type float32) (ramp (from 0) (to 100) (step 1)))
-  (point "bank" (type u16) readable (modbus (holding 10)) (count 3)))
+  (point "bank" (id (modbus (holding 10))) (type u16) readable (count 3)))
 ```
 
 The `"signal"` point is unmapped: machines and the host API use it, clients cannot. `"bank"` maps
@@ -145,6 +146,7 @@ Read the first address, then one that is not mapped readable:
 
 - [type](type.md)
 - [count](count.md)
-- [id](../device/id.md)
+- [id](id.md)
+- [device id](../device/id.md)
 - [point actions](../actions/index.md)
 - [behaviours](../behaviours/index.md)

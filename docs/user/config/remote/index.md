@@ -7,11 +7,11 @@ broker that receives the values of the simulated points. Type in the box to narr
 (remote "plc" (mode tcp) (address "192.168.1.20") (port 502) (unit-id 1) (timeout-ms 500))
 
 (device "device-1" (id (modbus 1))
-  (point "coil-1" (modbus (coil 0)) readable writable (static #f)
+  (point "coil-1" (id (modbus (coil 0))) readable writable (static #f)
     (on-write (when self
                 (remote-write "plc" (holding 5) 1)                    ; sent, not awaited
                 (remote-read  "plc" (input 3) (into (holding 7))))))  ; (holding 7) is updated when the reply arrives
-  (point "holding-1" (modbus (holding 7)) readable writable (static 0)))
+  (point "holding-1" (id (modbus (holding 7))) readable writable (static 0)))
 ```
 
 With a Modbus remote your tests talk to elk as they would to any simulated slave; elk, in turn,
@@ -20,7 +20,7 @@ misbehaves: a device that stops answering, answers late, or reports nonsense (te
 the PLC, then its sensors).
 
 With `(mode mqtt)` the remote is a publisher instead: elk connects to a broker and publishes each
-point that has an `(mqtt ...)` topic when its value changes, see [MQTT publication](mqtt.md).
+point whose `(id ...)` has an `(mqtt ...)` topic when its value changes, see [MQTT publication](mqtt.md).
 
 A [`(remote ...)`](remote.md) form declares the Modbus PLC with the options of a client. Point
 [actions](../actions/index.md) and [machines](../machines/index.md) then use four things:

@@ -48,14 +48,14 @@ with each other.
 
 ```scheme
 (device "device-1" (id (modbus 1))
-  (point "holding-1" (modbus (holding 100)) readable writable (clock year))
-  (point "holding-2" (modbus (holding 101)) readable writable (clock month))
-  (point "holding-3" (modbus (holding 102)) readable writable (clock day))
-  (point "holding-4" (modbus (holding 103)) readable writable (clock hour))
-  (point "holding-5" (modbus (holding 104)) readable writable (clock minute))
-  (point "holding-6" (modbus (holding 105)) readable writable (clock second))
-  (point "holding-7" (modbus (holding 106)) readable writable (clock hour (utc on)))
-  (point "input-1" (modbus (input 200)) readable (type u32) (clock unix)))
+  (point "holding-1" (id (modbus (holding 100))) readable writable (clock year))
+  (point "holding-2" (id (modbus (holding 101))) readable writable (clock month))
+  (point "holding-3" (id (modbus (holding 102))) readable writable (clock day))
+  (point "holding-4" (id (modbus (holding 103))) readable writable (clock hour))
+  (point "holding-5" (id (modbus (holding 104))) readable writable (clock minute))
+  (point "holding-6" (id (modbus (holding 105))) readable writable (clock second))
+  (point "holding-7" (id (modbus (holding 106))) readable writable (clock hour (utc on)))
+  (point "input-1" (id (modbus (input 200))) readable (type u32) (clock unix)))
 ```
 
 ## See also

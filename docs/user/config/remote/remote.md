@@ -53,7 +53,7 @@ The options of a Modbus remote are those of a [client](../../library/library-cli
 `(mode mqtt)` is different: the remote is not a PLC but the context's
 [MQTT publisher](mqtt.md). It takes `address` and `port` only (default `127.0.0.1:1883`), and rejects
 `unit-id`, `timeout-ms`, `retries`, `byte-timeout-ms`, the serial options and `tls`. It publishes each
-point that has an `(mqtt "/topic")` below the device's `(id (mqtt "/prefix"))`, at
+point whose `(id ...)` has an `(mqtt "/topic")`, below the device's `(id (mqtt "/prefix"))`, at
 `broker-address:port/prefix/topic`, when the value changes. MQTT is never an endpoint mode.
 
 The name is 1 to 31 letters, digits, `.`, `-` or `_` and is unique in the context, counting remotes that were
@@ -89,7 +89,7 @@ after a failure. On the native Windows build a serial line's path is a COM port 
 (remote "broker" (mode mqtt) (address "127.0.0.1") (port 1883))
 
 (device "device-1" (id (modbus 1))
-  (point "holding-1" (modbus (holding 0)) readable writable (static 0)
+  (point "holding-1" (id (modbus (holding 0))) readable writable (static 0)
     (on-write (remote-write "plc" (holding 0) self))))
 ```
 

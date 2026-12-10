@@ -75,13 +75,13 @@ means one of the two, square brackets mean optional and `...` means more of the 
   (id (modbus 3))
   (note "Temperatures in 0.1 degrees C")
 
-  (point "flow-temp" readable (modbus (input 0)) (type s16)
+  (point "flow-temp" (id (modbus (input 0))) readable (type s16)
          (ramp (from 600) (to 850) (step 5) (every-ms 2000) (mode bounce)))
-  (point "pressure" readable (modbus (input 1)) (type float32) (static 1.8))  ; bar (addresses 1 and 2)
+  (point "pressure" (id (modbus (input 1))) readable (type float32) (static 1.8))  ; bar (addresses 1 and 2)
 
-  (point "setpoint" readable writable (modbus (holding 0)) (type s16) (static 750))
-  (point "burner-enable" readable writable (modbus (coil 0)) (static on))
-  (point "flame-failure" readable (modbus (discrete 0)) (static off))
+  (point "setpoint" (id (modbus (holding 0))) readable writable (type s16) (static 750))
+  (point "burner-enable" (id (modbus (coil 0))) readable writable (static on))
+  (point "flame-failure" (id (modbus (discrete 0))) readable (static off))
 
   (fault (kind delay) (delay-ms 400) (percent 10)))
 ```

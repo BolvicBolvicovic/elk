@@ -30,30 +30,30 @@ characters each, and read-only: a client that writes it gets exception 02.
   (id (modbus 1))
 
   ; Holding registers: a client can read and write them.
-  (point "holding-1" (modbus (holding 0)) readable writable (type float32) (static 2.5))      ; level setpoint in metres (registers 0 and 1)
-  (point "holding-2" (modbus (holding 2)) readable writable (type u16) (static 1))            ; mode: 0 off, 1 auto, 2 manual
-  (point "holding-3" (modbus (holding 10)) readable (type string) (length 8) (static "NORTH-01"))  ; site name
+  (point "holding-1" (id (modbus (holding 0))) readable writable (type float32) (static 2.5))      ; level setpoint in metres (registers 0 and 1)
+  (point "holding-2" (id (modbus (holding 2))) readable writable (type u16) (static 1))            ; mode: 0 off, 1 auto, 2 manual
+  (point "holding-3" (id (modbus (holding 10))) readable (type string) (length 8) (static "NORTH-01"))  ; site name
 
   ; Coil: one bit a client can switch.
-  (point "coil-1" (modbus (coil 0)) readable writable )                                     ; pump run command, used in manual mode
+  (point "coil-1" (id (modbus (coil 0))) readable writable)                                     ; pump run command, used in manual mode
 
   ; Discrete inputs: bits a client can only read.
-  (point "discrete-1" (modbus (discrete 0)) readable )                                 ; high-level alarm
-  (point "discrete-2" (modbus (discrete 1)) readable )                                 ; low-level alarm
-  (point "discrete-3" (modbus (discrete 2)) readable )                                 ; pump running
+  (point "discrete-1" (id (modbus (discrete 0))) readable)                                 ; high-level alarm
+  (point "discrete-2" (id (modbus (discrete 1))) readable)                                 ; low-level alarm
+  (point "discrete-3" (id (modbus (discrete 2))) readable)                                 ; pump running
 
   ; Input registers: measurements a client can only read.
-  (point "input-1" (modbus (input 0)) readable (type float32) (static 2.5))        ; tank level in metres (registers 0 and 1)
-  (point "input-2" (modbus (input 2)) readable (type float32) (static 40))         ; outflow in m3/h (registers 2 and 3)
-  (point "input-3" (modbus (input 4)) readable (type u16) (static 0))              ; motor current in tenths of an ampere
-  (point "input-4" (modbus (input 10)) readable (type u32) (static 0))             ; pump run time in seconds (registers 10 and 11)
+  (point "input-1" (id (modbus (input 0))) readable (type float32) (static 2.5))        ; tank level in metres (registers 0 and 1)
+  (point "input-2" (id (modbus (input 2))) readable (type float32) (static 40))         ; outflow in m3/h (registers 2 and 3)
+  (point "input-3" (id (modbus (input 4))) readable (type u16) (static 0))              ; motor current in tenths of an ampere
+  (point "input-4" (id (modbus (input 10))) readable (type u32) (static 0))             ; pump run time in seconds (registers 10 and 11)
 
   ; Inlet temperature in degrees C (registers 6 and 7): it moves by itself from 12 to 18 and
   ; back, 0.5 degrees every second, without any code of yours.
-  (point "input-5" (modbus (input 6)) readable (type float32) (ramp (from 12) (to 18) (step 0.5) (every-ms 1000) (mode bounce)))
+  (point "input-5" (id (modbus (input 6))) readable (type float32) (ramp (from 12) (to 18) (step 0.5) (every-ms 1000) (mode bounce)))
 
   ; Wall clock (registers 20 and 21): seconds since 1 January 1970.
-  (point "input-6" (modbus (input 20)) readable (type u32) (clock unix))
+  (point "input-6" (id (modbus (input 20))) readable (type u32) (clock unix))
 
   ; Event log, read and written with function codes 0x14 and 0x15: file 1 has the records 0 and 1.
   (file 1 (record 0 0 0))

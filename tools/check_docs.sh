@@ -122,7 +122,7 @@ examples() {
 (endpoint "tls-probe" (mode tcp)
   (tls (certificate "no-such-cert.pem") (private-key "no-such-key.pem")
        (require-client-certificate off)))
-(device "probe" (id (modbus 1)) (point "probe-0" (modbus (holding 0)) readable (static 1)))
+(device "probe" (id (modbus 1)) (point "probe-0" (id (modbus (holding 0))) readable (static 1)))
 EOF
 	"$bin" --check "$tls_probe" >/dev/null 2>"$tmpdir/tls-probe.err" || true
 	if grep -q 'built without TLS support' "$tmpdir/tls-probe.err"; then

@@ -16,7 +16,7 @@ data:
 
     (device "kubernetes-example"
       (id (modbus 1))
-      (point "holding-0" (modbus (holding 0)) readable (static 42)))
+      (point "holding-0" (id (modbus (holding 0))) readable (static 42)))
 ---
 apiVersion: apps/v1
 kind: Deployment

@@ -17,5 +17,5 @@
 (device "container-example"
   (id (modbus 1))
 
-  (point "holding-0" (modbus (holding 0)) readable (static 42))
-  (point "holding-1" (modbus (holding 1)) readable (ramp (from 0) (to 100) (step 10) (every-ms 1000) (mode wrap))))
+  (point "holding-0" (id (modbus (holding 0))) readable (static 42))
+  (point "holding-1" (id (modbus (holding 1))) readable (ramp (from 0) (to 100) (step 10) (every-ms 1000) (mode wrap))))

@@ -67,7 +67,7 @@ client never gets an answer: use a schedule or a lower percent.
 (endpoint "tcp" (mode tcp) (port 1502)
   (fault (kind restart) (delay-ms 2000)            ; one restart after 30 s: the server is gone for 2 s
     (schedule (step (after-ms 30000) (count 1)))))
-(device "device-1" (id (modbus 1)) (point "holding-1" (modbus (holding 0)) readable writable (static 1)))
+(device "device-1" (id (modbus 1)) (point "holding-1" (id (modbus (holding 0))) readable writable (static 1)))
 ```
 
 ## See also

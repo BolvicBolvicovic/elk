@@ -27,8 +27,8 @@ Modbus serial specification. In `rtu-pty`, `rtu-device`, `rtu-tcp`, `ascii-pty`,
 endpoints the same id may be used on different ones (see [endpoints](endpoints.md)).
 
 **(mqtt "/prefix")** is optional and only matters when the context publishes points over MQTT: the
-topics of the device's points (their `(mqtt "/topic")`, see [point](../points/point.md)) are published
-below this prefix. The full topic of a point is
+topics of the device's points (their `(id (mqtt "/topic"))`, see [point](../points/point.md)) are
+published below this prefix. The full topic of a point is
 
 ```text
 broker-address:port/device-prefix/point-topic
@@ -51,10 +51,9 @@ The prefix is 1 to 127 bytes and may not contain the wildcards `+` or `#`.
 ```scheme
 (endpoint "ep" (address "127.0.0.1") (port 15020))
 (device "boiler" (id (modbus 17)) (endpoints "ep")
-  (point "temperature" (type float32) (static 3.14) readable writable (modbus (holding 0))))
+  (point "temperature" (id (modbus (holding 0))) (type float32) (static 3.14) readable writable))
 (device "boiler-mqtt" (id (modbus 18) (mqtt "/boiler")) (endpoints "ep")
-  (point "temperature" (type float32) (static 3.14) readable writable
-         (modbus (holding 0)) (mqtt "/temperature")))
+  (point "temperature" (id (modbus (holding 0)) (mqtt "/temperature")) (type float32) (static 3.14) readable writable))
 ```
 
 The second device publishes its point at `broker-address:port/boiler/temperature`.
@@ -62,6 +61,7 @@ The second device publishes its point at `broker-address:port/boiler/temperature
 ## See also
 
 - [point](../points/point.md)
+- [point id](../points/id.md)
 - [any-unit](any-unit.md)
 - [endpoints](endpoints.md)
 - [mode](../endpoint/mode.md)

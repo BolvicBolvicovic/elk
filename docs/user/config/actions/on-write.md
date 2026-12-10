@@ -45,8 +45,8 @@ on-write handlers or hooks of the points it changes.
 
 ```scheme
 (device "device-1" (id (modbus 1))
-  (point "holding-1" (modbus (holding 0)) readable writable (static 5))
-  (point "coil-1" (modbus (coil 0)) readable writable (static #f)
+  (point "holding-1" (id (modbus (holding 0))) readable writable (static 5))
+  (point "coil-1" (id (modbus (coil 0))) readable writable (static #f)
     (on-write (when self
                 (set! (holding 0) 0)
                 (set! self #f)))))        ; a self-clearing reset coil

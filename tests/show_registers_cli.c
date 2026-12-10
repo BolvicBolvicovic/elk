@@ -22,7 +22,7 @@ static ts_server_t g_show = {
 };
 
 static const char* const g_devices =
-	"(device \"dev-7\" (id (modbus 7)) (point \"holding-10\" (modbus (holding 10)) readable writable (static 5)) (point \"holding-11\" (modbus (holding 11)) readable writable (type float32) (static 1.5)) (point \"holding-20\" (modbus (holding 20)) readable writable (type string) (length 2) (static \"Hi\")) (point \"coil-0\" (modbus (coil 0)) readable writable (static 1)))\n";
+	"(device \"dev-7\" (id (modbus 7)) (point \"holding-10\" (id (modbus (holding 10))) readable writable (static 5)) (point \"holding-11\" (id (modbus (holding 11))) readable writable (type float32) (static 1.5)) (point \"holding-20\" (id (modbus (holding 20))) readable writable (type string) (length 2) (static \"Hi\")) (point \"coil-0\" (id (modbus (coil 0))) readable writable (static 1)))\n";
 
 SETUP_SUITE()
 {

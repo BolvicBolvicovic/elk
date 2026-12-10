@@ -418,11 +418,7 @@
           "index": "docs/user/config/points/index.md",
           "title": "Points",
           "groups": [
-            {
-              "title": "Points",
-              "entries": [
-                "docs/user/config/points/point.md",
-                "docs/user/config/points/type.md",
+            {"title": "Points", "entries": ["docs/user/config/points/point.md", "docs/user/config/points/id.md", "docs/user/config/points/type.md",
                 "docs/user/config/points/word-order.md",
                 "docs/user/config/points/byte-order.md",
                 "docs/user/config/points/string.md",

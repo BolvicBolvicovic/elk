@@ -33,7 +33,7 @@ its meaning). The log is cleared by FC 08 Restart Communications Option with dat
   (com-status 0)
   (com-event 128)
   (com-event 255)
-  (point "holding-1" (modbus (holding 0)) readable writable ))
+  (point "holding-1" (id (modbus (holding 0))) readable writable))
 ```
 
 ## See also

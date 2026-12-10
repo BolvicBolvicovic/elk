@@ -37,7 +37,7 @@ The command-line option `--web` (`-w`) has the same effect without editing the c
 
 ```scheme
 (endpoint "tcp" (mode tcp) (port 1502) (http (port 9102) (ui on)))
-(device "device-1" (id (modbus 1)) (point "holding-1" (modbus (holding 0)) readable writable (static 1)))
+(device "device-1" (id (modbus 1)) (point "holding-1" (id (modbus (holding 0))) readable writable (static 1)))
 ```
 
 ## See also

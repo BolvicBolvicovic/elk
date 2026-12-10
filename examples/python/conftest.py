@@ -8,8 +8,8 @@ import elk
 CONFIG = """
 (endpoint "ep" (mode tcp) (port 15020))
 (device "meter" (id (modbus 1))
-  (point "holding-0" (modbus (holding 0)) readable writable (static 42))
-  (point "input-0" (modbus (input 0)) readable (type float32) (static 230.0)))
+  (point "holding-0" (id (modbus (holding 0))) readable writable (static 42))
+  (point "input-0" (id (modbus (input 0))) readable (type float32) (static 230.0)))
 """
 
 

@@ -212,7 +212,7 @@ def assign_point_names(points):
 
 
 def render_point(p):
-    parts = ["(modbus (%s %d))" % (p.table, p.addr), "readable"]
+    parts = ["(id (modbus (%s %d)))" % (p.table, p.addr), "readable"]
     if not p.read_only and p.table in ("coil", "holding"):
         parts.append("writable")
     if p.type not in (None, "u16"):

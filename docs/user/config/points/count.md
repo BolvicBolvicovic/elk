@@ -26,8 +26,8 @@ have at most 8192 points total (`DEVICE_MAX_POINTS`); a count that would exceed 
 
 ```scheme
 (device "device-1" (id (modbus 1))
-  (point "light" readable writable (modbus (coil 0)) (count 16))   ; coils 0..15, named light, light-2, ...
-  (point "tank" readable writable (modbus (holding 10)) (type u32) (count 3) (static 7))) ; addresses 10-11, 12-13, 14-15
+  (point "light" (id (modbus (coil 0))) readable writable (count 16))   ; coils 0..15, named light, light-2, ...
+  (point "tank" (id (modbus (holding 10))) readable writable (type u32) (count 3) (static 7))) ; addresses 10-11, 12-13, 14-15
 ```
 
 ## See also

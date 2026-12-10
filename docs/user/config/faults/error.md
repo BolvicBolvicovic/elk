@@ -42,10 +42,10 @@ counted, like [`drop`](drop.md); see [MQTT publication](../remote/mqtt.md).
 ## Examples
 
 ```scheme
-(device "device-1" (id (modbus 1)) (point "holding-1" (modbus (holding 0)) readable writable (static 1))
+(device "device-1" (id (modbus 1)) (point "holding-1" (id (modbus (holding 0))) readable writable (static 1))
   (fault (kind error) (code 6) (percent 100)))   ; server busy
 
-(device "device-2" (id (modbus 2)) (point "holding-2" (modbus (holding 0)) readable writable (static 1))
+(device "device-2" (id (modbus 2)) (point "holding-2" (id (modbus (holding 0))) readable writable (static 1))
   (fault (kind error) (percent 100)))            ; no code: exception 04
 ```
 

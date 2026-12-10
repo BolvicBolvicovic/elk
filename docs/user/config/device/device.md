@@ -54,7 +54,7 @@ common function codes.
 ```scheme
 (device "power-meter"
   (id (modbus 1))
-  (point "voltage" readable writable (modbus (holding 0)) (type u16) (static 230)))
+  (point "voltage" (id (modbus (holding 0))) readable writable (type u16) (static 230)))
 ```
 
 ## See also

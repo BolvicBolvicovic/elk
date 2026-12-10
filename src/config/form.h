@@ -5,7 +5,7 @@
  * @file
  * @brief Helpers to read the config forms that s7 hands back.
  *
- * A config is plain data: lists like (port 1502) or (point "p" (modbus (holding 0))).
+ * A config is plain data: lists like (port 1502) or (point "p" (id (modbus (holding 0)))).
  * "options" below means the list of such (key value...) forms inside a parent form.
  * Every function reports problems in ctx->err in plain words and returns false.
  * The opt_* functions leave `out` untouched when the option is absent.

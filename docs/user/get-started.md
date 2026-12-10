@@ -58,11 +58,11 @@ Create `my-device.scm`:
 
 (device "my-first-device"
   (id (modbus 1))
-  (point "constant" readable writable (modbus (holding 0)) (static 42))                                            ; never changes
-  (point "counter" readable writable (modbus (holding 1))
+  (point "constant" (id (modbus (holding 0))) readable writable (static 42))                                            ; never changes
+  (point "counter" (id (modbus (holding 1))) readable writable
          (ramp (from 0) (to 100) (step 10) (every-ms 1000) (mode wrap)))                                           ; counts up
-  (point "temperature" readable (modbus (input 0)) (type float32) (static 21.5))                                   ; two registers
-  (point "switch" readable writable (modbus (coil 0)) (static 1)))
+  (point "temperature" (id (modbus (input 0))) readable (type float32) (static 21.5))                                   ; two registers
+  (point "switch" (id (modbus (coil 0))) readable writable (static 1)))
 ```
 
 Check it without starting the server:

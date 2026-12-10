@@ -8,7 +8,7 @@ It is off by default, and while it is off every `/api/` path answers 404.
 (endpoint "tcp" (mode tcp) (port 1502)
   (http (port 9102) (address "127.0.0.1") (control on)))
 
-(device "meter" (id (modbus 1)) (point "holding-1" (modbus (holding 0)) readable writable (static 42)) (point "holding-2" (modbus (holding 10)) readable writable (type float32) (static 21.5)))
+(device "meter" (id (modbus 1)) (point "holding-1" (id (modbus (holding 0))) readable writable (static 42)) (point "holding-2" (id (modbus (holding 10))) readable writable (type float32) (static 21.5)))
 ```
 
 > **Warning:** the API has no authentication. Anyone who can reach the port can change device state

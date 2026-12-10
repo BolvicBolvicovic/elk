@@ -51,7 +51,7 @@ of the file and the FIFO.
 
   ; The mode: after every client write, a value that is not 0, 1 or 2 is put back to the last
   ; good mode, and every accepted write is counted in input 30 and recorded in input 31.
-  (point "holding-1" (modbus (holding 2)) readable writable (type u16) (static 1)
+  (point "holding-1" (id (modbus (holding 2))) readable writable (type u16) (static 1)
     (on-write
       (var last 1)
       (var bad #f)
@@ -63,20 +63,20 @@ of the file and the FIFO.
         (set! (input 30) (+ (input 30) 1))
         (set! (input 31) self))))
 
-  (point "holding-2" (modbus (holding 0)) readable writable (type float32) (static 2.5))      ; level setpoint in metres
-  (point "holding-3" (modbus (holding 10)) readable (type string) (length 8) (static "NORTH-01"))  ; site name
-  (point "coil-1" (modbus (coil 0)) readable writable )
-  (point "discrete-1" (modbus (discrete 0)) readable )
-  (point "discrete-2" (modbus (discrete 1)) readable )
-  (point "discrete-3" (modbus (discrete 2)) readable )
-  (point "input-1" (modbus (input 0)) readable (type float32) (static 2.5))
-  (point "input-2" (modbus (input 2)) readable (type float32) (static 40))
-  (point "input-3" (modbus (input 4)) readable (type u16) (static 0))
-  (point "input-4" (modbus (input 10)) readable (type u32) (static 0))
+  (point "holding-2" (id (modbus (holding 0))) readable writable (type float32) (static 2.5))      ; level setpoint in metres
+  (point "holding-3" (id (modbus (holding 10))) readable (type string) (length 8) (static "NORTH-01"))  ; site name
+  (point "coil-1" (id (modbus (coil 0))) readable writable)
+  (point "discrete-1" (id (modbus (discrete 0))) readable)
+  (point "discrete-2" (id (modbus (discrete 1))) readable)
+  (point "discrete-3" (id (modbus (discrete 2))) readable)
+  (point "input-1" (id (modbus (input 0))) readable (type float32) (static 2.5))
+  (point "input-2" (id (modbus (input 2))) readable (type float32) (static 40))
+  (point "input-3" (id (modbus (input 4))) readable (type u16) (static 0))
+  (point "input-4" (id (modbus (input 10))) readable (type u32) (static 0))
 
   ; The mode changes of the actions: how many were accepted, and the latest mode.
-  (point "input-5" (modbus (input 30)) readable (type u16) (static 0))
-  (point "input-6" (modbus (input 31)) readable (type u16) (static 1)))
+  (point "input-5" (id (modbus (input 30))) readable (type u16) (static 0))
+  (point "input-6" (id (modbus (input 31))) readable (type u16) (static 1)))
 ```
 
 ```c

@@ -8,31 +8,31 @@
   (id (modbus 1))
 
   ; Holding registers, coil and discrete inputs: as in step 1.
-  (point "holding-0" (modbus (holding 0)) readable writable (type float32) (static 2.5))      ; level setpoint in metres
-  (point "holding-2" (modbus (holding 2)) readable writable (type u16) (static 1))            ; mode: 0 off, 1 auto, 2 manual
-  (point "holding-10" (modbus (holding 10)) readable (type string) (length 8) (static "NORTH-01"))
-  (point "coil-0" (modbus (coil 0)) readable writable)                                     ; pump run command (manual mode)
-  (point "discrete-0" (modbus (discrete 0)) readable)                                 ; high-level alarm, set by the alarms machine
-  (point "discrete-1" (modbus (discrete 1)) readable)                                 ; low-level alarm, set by the alarms machine
-  (point "discrete-2" (modbus (discrete 2)) readable)                                 ; pump running, set by the pump machine
+  (point "holding-0" (id (modbus (holding 0))) readable writable (type float32) (static 2.5))      ; level setpoint in metres
+  (point "holding-2" (id (modbus (holding 2))) readable writable (type u16) (static 1))            ; mode: 0 off, 1 auto, 2 manual
+  (point "holding-10" (id (modbus (holding 10))) readable (type string) (length 8) (static "NORTH-01"))
+  (point "coil-0" (id (modbus (coil 0))) readable writable)                                     ; pump run command (manual mode)
+  (point "discrete-0" (id (modbus (discrete 0))) readable)                                 ; high-level alarm, set by the alarms machine
+  (point "discrete-1" (id (modbus (discrete 1))) readable)                                 ; low-level alarm, set by the alarms machine
+  (point "discrete-2" (id (modbus (discrete 2))) readable)                                 ; pump running, set by the pump machine
 
   ; Tank level in metres and pump run time in seconds: the pump machine below writes them.
-  (point "input-0" (modbus (input 0)) readable (type float32) (static 2.5))
-  (point "input-10" (modbus (input 10)) readable (type u32) (static 0))
+  (point "input-0" (id (modbus (input 0))) readable (type float32) (static 2.5))
+  (point "input-10" (id (modbus (input 10))) readable (type u32) (static 0))
 
   ; Outflow in m3/h: 40 plus or minus 6 over a two-minute period, with some random noise.
-  (point "input-2" (modbus (input 2)) readable (type float32)
+  (point "input-2" (id (modbus (input 2))) readable (type float32)
     (sine (offset 40) (amplitude 6) (period-ms 120000))
     (noise (amplitude 0.8) (every-ms 500) (distribution gaussian)))
 
   ; Motor current in tenths of an ampere: heads for 12.0 A (120) while "pump running" is on
   ; and back to 0 when it is off, closing 63% of the gap every 1.5 seconds.
-  (point "input-4" (modbus (input 4)) readable (type u16)
+  (point "input-4" (id (modbus (input 4))) readable (type u16)
     (lag (target (discrete 2)) (tau-ms 1500) (gain 120))
     (noise (amplitude 2) (every-ms 250)))
 
   ; Wall clock, seconds since 1970.
-  (point "input-20" (modbus (input 20)) readable (type u32) (clock unix))
+  (point "input-20" (id (modbus (input 20))) readable (type u32) (clock unix))
 
   ; The pump. The tank gains 2 cm per second while the pump is stopped and loses 4 cm per
   ; second while it runs. (elapsed-ms) is the time since the machine last ran.

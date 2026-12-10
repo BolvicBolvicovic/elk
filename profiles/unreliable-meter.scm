@@ -14,4 +14,4 @@
   (id (modbus 1))
   (fault (kind drop) (percent 20))
 
-  (point "input-0" (modbus (input 0)) readable (type float32) (ramp (from 0) (to 100000) (step 0.25) (every-ms 1000) (mode wrap))))
+  (point "input-0" (id (modbus (input 0))) readable (type float32) (ramp (from 0) (to 100000) (step 0.25) (every-ms 1000) (mode wrap))))

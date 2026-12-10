@@ -48,7 +48,7 @@ not available for coils and discrete inputs.
 
 ```scheme
 (device "device-1" (id (modbus 1))
-  (point "input-1" (modbus (input 0)) readable (type s16)
+  (point "input-1" (id (modbus (input 0))) readable (type s16)
     (ramp (from 180) (to 240) (step 2) (every-ms 3000) (mode bounce))))
 ```
 

@@ -67,7 +67,7 @@ changes which requests a device fault hits.
   (fault (kind drop)                                 ; the first two replies are lost,
     (schedule (step (after-ms 0) (count 2))))        ; then all is well
   (fault (kind corrupt) (percent 5)))                ; 1 reply in 20 carries a flipped byte
-(device "device-1" (id (modbus 1)) (point "holding-1" (modbus (holding 0)) readable writable (static 1)))
+(device "device-1" (id (modbus 1)) (point "holding-1" (id (modbus (holding 0))) readable writable (static 1)))
 ```
 
 ## See also

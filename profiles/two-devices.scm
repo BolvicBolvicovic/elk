@@ -8,8 +8,8 @@
 
 (device "room-temperature-sensor"
   (id (modbus 1))
-  (point "input-0" (modbus (input 0)) readable (type s16) (ramp (from 190) (to 240) (step 1) (every-ms 2000) (mode bounce))))
+  (point "input-0" (id (modbus (input 0))) readable (type s16) (ramp (from 190) (to 240) (step 1) (every-ms 2000) (mode bounce))))
 
 (device "water-flow-meter"
   (id (modbus 2))
-  (point "input-0" (modbus (input 0)) readable (type float32) (ramp (from 5) (to 25) (step 0.25) (every-ms 1000) (mode bounce))))
+  (point "input-0" (id (modbus (input 0))) readable (type float32) (ramp (from 5) (to 25) (step 0.25) (every-ms 1000) (mode bounce))))

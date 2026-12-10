@@ -30,7 +30,7 @@ tty's current rate is used where there is one. See [serial framing](framing.md).
 
 ```scheme
 (endpoint "rtu-pty" (mode rtu-pty) (baud 19200))
-(device "device-1" (id (modbus 1)) (point "holding-1" (modbus (holding 0)) readable writable (static 1)))
+(device "device-1" (id (modbus 1)) (point "holding-1" (id (modbus (holding 0))) readable writable (static 1)))
 ```
 
 ## See also

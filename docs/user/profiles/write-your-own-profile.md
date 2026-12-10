@@ -25,7 +25,7 @@ A config has one `(endpoint ...)` section and one or more `(device ...)` section
 ```scheme
 (endpoint "tcp" (mode tcp) (port 1502) (address "127.0.0.1"))
 
-(device "placeholder" (id (modbus 1)) (point "holding-1" (modbus (holding 0)) readable writable (static 1)))
+(device "placeholder" (id (modbus 1)) (point "holding-1" (id (modbus (holding 0))) readable writable (static 1)))
 ```
 
 `mode tcp` is Modbus TCP, `port` is where it listens (1502 avoids the privileged port 502) and
@@ -43,18 +43,18 @@ line is only there so the example is a complete config.
   (id (modbus 3))
 
   ;; read-only measurements (function code 04)
-  (point "input-1" (modbus (input 0)) readable (type s16) (ramp (from 600) (to 640) (step 2) (every-ms 1000) (mode bounce)))
-  (point "input-2" (modbus (input 1)) readable (type float32) (static 3.5))
+  (point "input-1" (id (modbus (input 0))) readable (type s16) (ramp (from 600) (to 640) (step 2) (every-ms 1000) (mode bounce)))
+  (point "input-2" (id (modbus (input 1))) readable (type float32) (static 3.5))
 
   ;; a writable setting (function codes 03, 06, 16)
-  (point "holding-1" (modbus (holding 0)) readable writable (static 650))
+  (point "holding-1" (id (modbus (holding 0))) readable writable (static 650))
 
   ;; a text register block: 8 registers hold up to 16 ASCII characters
-  (point "holding-2" (modbus (holding 10)) readable writable (type string) (length 8) (static "BOILER-7"))
+  (point "holding-2" (id (modbus (holding 10))) readable writable (type string) (length 8) (static "BOILER-7"))
 
   ;; bits
-  (point "coil-1" (modbus (coil 0)) readable writable (static off))
-  (point "discrete-1" (modbus (discrete 0)) readable (static on)))
+  (point "coil-1" (id (modbus (coil 0))) readable writable (static off))
+  (point "discrete-1" (id (modbus (discrete 0))) readable (static on)))
 ```
 
 - `(id (modbus 3))` is the address clients put in the request. Requests for another unit get no answer.
