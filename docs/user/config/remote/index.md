@@ -1,22 +1,28 @@
 # Remotes
 
-A remote is a real PLC that elk is the master of. Your tests talk to elk as they would to any
-simulated slave; elk, in turn, writes to and reads from the PLC behind it, so you can see how the
-PLC behaves when its master misbehaves: a device that stops answering, answers late, or reports
-nonsense (tests, then elk, then the PLC, then its sensors). Type in the box to narrow the list.
+A remote is an outbound connection of elk: a real PLC that elk is the master of, or an MQTT
+broker that receives the values of the simulated points. Type in the box to narrow the list.
 
 ```scheme
 (remote "plc" (mode tcp) (address "192.168.1.20") (port 502) (unit-id 1) (timeout-ms 500))
 
-(device "device-1" (unit-id 1)
-  (coil 0 (static #f)
+(device "device-1" (id (modbus 1))
+  (point "coil-1" (modbus (coil 0)) readable writable (static #f)
     (on-write (when self
                 (remote-write "plc" (holding 5) 1)                    ; sent, not awaited
                 (remote-read  "plc" (input 3) (into (holding 7))))))  ; (holding 7) is updated when the reply arrives
-  (holding 7 (static 0)))
+  (point "holding-1" (modbus (holding 7)) readable writable (static 0)))
 ```
 
-A [`(remote ...)`](remote.md) form declares the PLC with the options of a Modbus client. Point
+With a Modbus remote your tests talk to elk as they would to any simulated slave; elk, in turn,
+writes to and reads from the PLC behind it, so you can see how the PLC behaves when its master
+misbehaves: a device that stops answering, answers late, or reports nonsense (tests, then elk, then
+the PLC, then its sensors).
+
+With `(mode mqtt)` the remote is a publisher instead: elk connects to a broker and publishes each
+point that has an `(mqtt ...)` topic when its value changes, see [MQTT publication](mqtt.md).
+
+A [`(remote ...)`](remote.md) form declares the Modbus PLC with the options of a client. Point
 [actions](../actions/index.md) and [machines](../machines/index.md) then use four things:
 [`remote-write`](remote-write.md) and [`remote-read`](remote-read.md) are statements,
 [`remote-ok?`](remote-ok.md) and [`remote-age-ms`](remote-age-ms.md) are expressions that tell the logic
@@ -25,7 +31,7 @@ included, with `elk_remote_write()` / `elk_remote_read()` (Python `Context.remot
 `Context.remote_read()`), and reads the state with `elk_remote_info()`: see
 [C](../../library/library-remotes.md) and [Python](../../python/python-remotes.md).
 
-A whole device can also be a *gateway* to a remote, which forwards every request of every function code
+A whole device can also be a *gateway* to a Modbus remote, which forwards every request of every function code
 without a statement per point: see [`(gateway ...)`](../device/gateway.md) for the config and
 [gateway devices](../../library/library-device.md#gateway-devices) for C and Python.
 

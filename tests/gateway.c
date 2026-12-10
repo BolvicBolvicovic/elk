@@ -62,7 +62,7 @@ add_point(elk_device_t* dev, elk_space_t space, uint32_t address, double value)
 {
 	elk_point_t p = { .space = space, .address = address,
 			     .type = space == ELK_COIL || space == ELK_DISCRETE ? ELK_TYPE_BOOL : ELK_TYPE_U16,
-			     .value = value };
+			     .value = value, .readable = true };
 
 	return elk_device_add_point(dev, &p) == ELK_OK;
 }
@@ -610,7 +610,7 @@ TEST(GatewaySetupRules)
 	elk_device_t*	plain = NULL;
 	elk_client_options_t	co = elk_client_options_defaults();
 	elk_device_info_t	info;
-	elk_point_t		p = { .space = ELK_HOLDING, .address = 1, .type = ELK_TYPE_U16 };
+	elk_point_t		p = { .space = ELK_HOLDING, .address = 1, .type = ELK_TYPE_U16, .readable = true };
 
 	ASSERT_EQ(elk_create(&ctx), ELK_OK);
 	DEFER(ts_defer_destroy, &ctx);

@@ -169,6 +169,9 @@ class PointC(ctypes.Structure):
         ("on_read_user", ctypes.c_void_p),
         ("on_write", POINT_FN),
         ("on_write_user", ctypes.c_void_p),
+        ("mqtt_topic", ctypes.c_char_p),
+        ("name", ctypes.c_char_p),
+        ("readable", ctypes.c_bool),
     ]
 
 
@@ -418,6 +421,7 @@ _sig("elk_device_set_action_param", _c.c_int, _ptr, _c.c_int, _c.c_uint32, _c.c_
 _sig("elk_device_get_action_param", _c.c_int, _ptr, _c.c_int, _c.c_uint32, _c.c_bool, _c.c_char_p,
      _p(_c.c_double))
 _sig("elk_device_add_point", _c.c_int, _ptr, _p(PointC))
+_sig("elk_device_set_mqtt_prefix", _c.c_int, _ptr, _c.c_char_p)
 _sig("elk_device_set_fault", _c.c_int, _ptr, _c.c_int, _p(FaultC))
 _sig("elk_device_clear_fault", _c.c_int, _ptr, _c.c_int)
 _sig("elk_endpoint_set_fault", _c.c_int, _ptr, _c.c_int, _p(FaultC))

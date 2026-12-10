@@ -123,6 +123,8 @@ class Point:
     first: int = 0
     last: int = 0
     on_read: str = ""           # (on-read ...) attaching the stub of a custom pymodbus action
+    name: str = ""
+    key: str = ""            # preferred name source (CSV name/tag)
 
     @property
     def width(self):
@@ -191,8 +193,28 @@ def ramp_text(lo, hi, every_ms, mode="wrap", step=1):
         num(lo), num(hi), num(step), every_ms, mode)
 
 
+def point_name_base(p):
+    # Deterministic: table-address. (The CSV/pymodbus source name is kept in the note.)
+    return "%s-%d" % (p.table, p.addr)
+
+
+def assign_point_names(points):
+    taken = set()
+    for p in sorted(points, key=lambda x: (TABLES.index(x.table), x.addr)):
+        base = point_name_base(p)
+        name, k = base, 1
+        while name in taken:
+            k += 1
+            suf = "-%d" % k
+            name = base[:63 - len(suf)].rstrip("-") + suf
+        p.name = name
+        taken.add(name)
+
+
 def render_point(p):
-    parts = []
+    parts = ["(modbus (%s %d))" % (p.table, p.addr), "readable"]
+    if not p.read_only and p.table in ("coil", "holding"):
+        parts.append("writable")
     if p.type not in (None, "u16"):
         parts.append("(type %s)" % p.type)
     if p.type in WIDTH and WIDTH[p.type] > 1 and p.word_order != "high-first":
@@ -203,8 +225,6 @@ def render_point(p):
         parts.append("(length %d)" % p.length)
         if p.padding != "nul":
             parts.append("(padding %s)" % p.padding)
-    if p.read_only:
-        parts.append("(access read-only)")
     if p.extra:
         parts.extend(p.extra)
     elif p.value is not None:
@@ -216,7 +236,7 @@ def render_point(p):
     if p.note:
         note = p.note.encode("utf-8")[:127].decode("utf-8", "ignore")   # elk notes hold 127 bytes
         parts.append("(note %s)" % q(note))
-    lines = ["(%s %d" % (p.table, p.addr)]
+    lines = ["(point %s" % q(p.name)]
     for part in parts:
         if len(lines[-1]) + 1 + len(part) > 100:
             lines.append("    " + part)
@@ -270,11 +290,12 @@ def render_config(res, rep, tool_line):
         out.append("")
     device_names = set()
     for k, dev in enumerate([res] + res.more):
+        assign_point_names(dev.points)
         if k:
             out.append("")
         out.append("(device \"%s\"" % elk_name(dev.name[:63], device_names))
         device_names.add(dev.name[:63])
-        out.append("  (unit-id %d)" % dev.unit_id)
+        out.append("  (id (modbus %d))" % dev.unit_id)
         for item in dev.device_items:
             out.append("  " + item)
         for table in TABLES:
@@ -744,6 +765,7 @@ def convert_csv(args, rep):
         if scale_text:
             note = "%s, %s" % (note, scale_text) if note else scale_text
         p.note = note
+        p.key = name
 
         if access == "ro" and table in ("coil", "holding"):
             p.read_only = True

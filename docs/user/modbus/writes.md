@@ -18,7 +18,7 @@ and counts as an exception:
 
 - an address that is not configured;
 - a machine-owned point, including a machine state register: it is read-only to Modbus clients;
-- a point configured `(access read-only)`.
+- a mapped point without the bare `writable` flag.
 
 For FC 0x16 and the write range of FC 0x17 the check happens before anything is written or read.
 Read/Write Multiple Registers also validates the read range first, so an unavailable or malformed

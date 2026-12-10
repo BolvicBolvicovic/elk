@@ -122,7 +122,7 @@ its block; cells that no function code can reach are skipped with a warning.
 
 pymodbus makes everything read-only except the cells in `write`. The importer keeps every cell in
 `holding` (so reads with function code 03 work) and `input`, and marks the `holding` and `coil` copies
-of cells that are not in `write` as `(access read-only)`; the `input` and `discrete` copies are
+of cells that are not in `write` without the `writable` flag; the `input` and `discrete` copies are
 read-only anyway.
 
 ## Example

@@ -136,8 +136,8 @@ class StationTest(unittest.TestCase):
     def test_busy_station(self):
         # A station that answers every request with exception 06 (endpoint device busy).
         config = """
-        (device "device-1" (unit-id 1)
-          (input 0 (type float32) (static 2.5))
+        (device "device-1" (id (modbus 1))
+          (point "input-1" (modbus (input 0)) readable (type float32) (static 2.5))
           (fault (kind error) (code 6) (percent 100)))
         """
         with elk.serve(config_text=config, port=0) as busy:

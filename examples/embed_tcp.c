@@ -40,7 +40,8 @@ main(void)
 	elk_device_t* dev      = NULL;
 	elk_endpoint_t* endpoint   = NULL;
 	elk_endpoint_options_t options = elk_endpoint_options_defaults();
-	elk_point_t	point     = { .space = ELK_HOLDING, .address = 10, .type = ELK_TYPE_U16, .value = 1234 };
+	elk_point_t	point     = { .space = ELK_HOLDING, .address = 10, .type = ELK_TYPE_U16, .value = 1234,
+				      .name = "holding-10", .readable = true };
 	int		client    = -1;
 	int		status    = 1;
 

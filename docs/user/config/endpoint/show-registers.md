@@ -51,7 +51,7 @@ alone does not draw it.
 
 ```scheme
 (endpoint "tcp" (mode tcp) (port 1502) (show-registers 250))
-(device "device-1" (unit-id 1) (holding 0 (ramp (from 0) (to 100) (step 1) (every-ms 100))))
+(device "device-1" (id (modbus 1)) (point "holding-1" (modbus (holding 0)) readable writable (ramp (from 0) (to 100) (step 1) (every-ms 100))))
 ```
 
 ## See also

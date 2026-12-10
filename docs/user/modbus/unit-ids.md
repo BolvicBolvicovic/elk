@@ -4,7 +4,7 @@ Each device answers to its own unit id, and one device can also answer every oth
 
 ## Routing
 
-Each `(device ...)` must set `(unit-id N)` and answers to that id. A client using an id no device
+Each `(device ...)` must set `(id (modbus N))` and answers to that id. A client using an id no device
 has gets exception 0B in the MBAP transports (`tcp`, `udp`) and no response in RTU and ASCII.
 
 To answer every id with one device (the pymodbus "single" behaviour), give it

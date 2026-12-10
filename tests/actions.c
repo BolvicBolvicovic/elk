@@ -103,9 +103,7 @@ host_u16(device_t* dev, space_kind_t space, u32 address)
 TEST(ActionOnReadCounterRunsOncePerRead)
 {
 	device_t*	dev = load_device(SERVER COUNTER_ACTION
-		"(device \"dev-1\" (unit-id 1)"
-		" (holding 0 (static 0) (on-read (counter (step 5))))"
-		" (holding 1 (static 0) (on-read (counter (limit 3)))))");
+		"(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (static 0) (on-read (counter (step 5)))) (point \"holding-1\" (modbus (holding 1)) readable writable (static 0) (on-read (counter (limit 3)))))");
 	u16		value = 0;
 
 	ASSERT_SUCCESS(read_first(dev, 1000, 3, 0, 1, &value) == 0 && value == 5);
@@ -122,9 +120,7 @@ TEST(ActionOnReadCounterRunsOncePerRead)
 TEST(ActionInlineBodyAndAddressOrder)
 {
 	device_t*	dev = load_device(SERVER
-		"(device \"dev-1\" (unit-id 1)"
-		" (holding 0 (static 0) (on-read (var c 0) (set! c (+ c 1)) (set! self c)))"
-		" (holding 1 (static 0) (on-read (set! self (* 2 (holding 0))))))");
+		"(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (static 0) (on-read (var c 0) (set! c (+ c 1)) (set! self c))) (point \"holding-1\" (modbus (holding 1)) readable writable (static 0) (on-read (set! self (* 2 (holding 0))))))");
 	u8		req[5] = { 3, 0, 0, 0, 2 };
 	u8		resp[260];
 
@@ -141,10 +137,7 @@ TEST(ActionInlineBodyAndAddressOrder)
 TEST(ActionOnReadOnDiscreteAndCoilFunctionCodes)
 {
 	device_t*	dev = load_device(SERVER
-		"(device \"dev-1\" (unit-id 1)"
-		" (discrete 0 (static #f) (on-read (set! self (not self))))"
-		" (coil 0 (static #f) (on-read (set! self (not self))))"
-		" (input 0 (static 0) (on-read (set! self (+ self 3)))))");
+		"(device \"dev-1\" (id (modbus 1)) (point \"discrete-0\" (modbus (discrete 0)) readable (static #f) (on-read (set! self (not self)))) (point \"coil-0\" (modbus (coil 0)) readable writable (static #f) (on-read (set! self (not self)))) (point \"input-0\" (modbus (input 0)) readable (static 0) (on-read (set! self (+ self 3)))))");
 	u16		value = 0;
 
 	ASSERT_SUCCESS(read_first(dev, 1000, 2, 0, 1, &value) == 0 && value == 1);
@@ -157,9 +150,7 @@ TEST(ActionOnReadOnDiscreteAndCoilFunctionCodes)
 TEST(ActionOnReadRunsOnReadWriteMultipleRegistersReadHalf)
 {
 	device_t*	dev = load_device(SERVER
-		"(device \"dev-1\" (unit-id 1)"
-		" (holding 0 (static 0) (on-read (set! self (+ self 1))))"
-		" (holding 10 (static 0)))");
+		"(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (static 0) (on-read (set! self (+ self 1)))) (point \"holding-10\" (modbus (holding 10)) readable writable (static 0)))");
 	/* FC 17: read 1 register at 0, write 1 register of 0x0007 at 10. */
 	u8		req[12] = { 0x17, 0, 0, 0, 1, 0, 10, 0, 1, 2, 0, 7 };
 	u8		resp[260];
@@ -174,9 +165,7 @@ TEST(ActionOnReadRunsOnReadWriteMultipleRegistersReadHalf)
 TEST(ActionOnReadRunsInUserDefinedRegistersAction)
 {
 	device_t*	dev = load_device(SERVER
-		"(device \"dev-1\" (unit-id 1)"
-		" (holding 0 (static 0) (on-read (set! self (+ self 1))))"
-		" (function-code 65 \"fc\" (on \"\" (registers holding 0 1))))");
+		"(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (static 0) (on-read (set! self (+ self 1)))) (function-code 65 \"fc\" (on \"\" (registers holding 0 1))))");
 	u8		req[1] = { 0x41 };
 	u8		resp[260];
 
@@ -189,8 +178,7 @@ TEST(ActionOnReadRunsInUserDefinedRegistersAction)
 TEST(ActionWideAndSecondRegisterOverlapRunOncePerRequest)
 {
 	device_t*	dev = load_device(SERVER
-		"(device \"dev-1\" (unit-id 1)"
-		" (holding 0 (type u32) (static 0) (on-read (set! self (+ self 1)))))");
+		"(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (type u32) (static 0) (on-read (set! self (+ self 1)))))");
 	u8		req[5] = { 3, 0, 0, 0, 2 };
 	u8		resp[260];
 
@@ -217,8 +205,7 @@ veto(void* user, device_t* dev, const device_access_t* access)
 TEST(ActionAccessHookVetoStopsActions)
 {
 	device_t*	dev = load_device(SERVER
-		"(device \"dev-1\" (unit-id 1)"
-		" (holding 0 (static 0) (on-read (set! self (+ self 1)))))");
+		"(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (static 0) (on-read (set! self (+ self 1)))))");
 	u16		value = 0;
 
 	dev->access_fn = veto;
@@ -246,9 +233,7 @@ note_point(void* user, elk_device_t* dev, const elk_access_t* access)
 TEST(ActionPointOnReadRunsBeforeThePointAction)
 {
 	device_t*	dev = load_device(SERVER
-		"(device \"dev-1\" (unit-id 1)"
-		" (holding 0 (static 0) (on-read (set! self (+ self 1))))"
-		" (holding 1 (static 0) (on-read (set! self (/ 1 0)))))");
+		"(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (static 0) (on-read (set! self (+ self 1)))) (point \"holding-1\" (modbus (holding 1)) readable writable (static 0) (on-read (set! self (/ 1 0)))))");
 	u16		value = 0;
 
 	ASSERT_EQ(elk_point_on_read((elk_device_t*)dev, ELK_HOLDING, 0, note_point, "c"), ELK_OK);
@@ -276,10 +261,7 @@ TEST(ActionPointOnReadRunsBeforeThePointAction)
 TEST(ActionHostAccessNeverRunsActions)
 {
 	device_t*	dev = load_device(SERVER
-		"(device \"dev-1\" (unit-id 1)"
-		" (holding 0 (static 0) (on-read (set! self (+ self 1))))"
-		" (holding 1 (static 0) (on-write (set! (holding 2) 9)))"
-		" (holding 2 (static 0)))");
+		"(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (static 0) (on-read (set! self (+ self 1)))) (point \"holding-1\" (modbus (holding 1)) readable writable (static 0) (on-write (set! (holding 2) 9))) (point \"holding-2\" (modbus (holding 2)) readable writable (static 0)))");
 	u16		w = 5;
 	val_t		v = { 0 };
 
@@ -298,9 +280,7 @@ TEST(ActionHostAccessNeverRunsActions)
 TEST(ActionOnWriteRunsAfterClientWrite)
 {
 	device_t*	dev = load_device(SERVER
-		"(device \"dev-1\" (unit-id 1)"
-		" (holding 0 (static 5))"
-		" (coil 3 (static #f) (on-write (when self (set! (holding 0) 0)))))");
+		"(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (static 5)) (point \"coil-3\" (modbus (coil 3)) readable writable (static #f) (on-write (when self (set! (holding 0) 0)))))");
 
 	ASSERT_EQ(write_single(dev, 1000, 5, 3, 0x0000), 0);
 	ASSERT_EQ(host_u16(dev, SPACE_HOLDING, 0), 5);
@@ -311,10 +291,7 @@ TEST(ActionOnWriteRunsAfterClientWrite)
 TEST(ActionOnWriteDoesNotChainOrRecurse)
 {
 	device_t*	dev = load_device(SERVER
-		"(device \"dev-1\" (unit-id 1)"
-		" (holding 0 (static 0) (on-write (set! self (+ self 1)) (set! (holding 1) 7)))"
-		" (holding 1 (static 0) (on-write (set! (holding 2) 9)))"
-		" (holding 2 (static 0)))");
+		"(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (static 0) (on-write (set! self (+ self 1)) (set! (holding 1) 7))) (point \"holding-1\" (modbus (holding 1)) readable writable (static 0) (on-write (set! (holding 2) 9))) (point \"holding-2\" (modbus (holding 2)) readable writable (static 0)))");
 
 	ASSERT_EQ(write_single(dev, 1000, 6, 0, 10), 0);
 	/* self was stored (10) and then incremented once by the action; holding 1's action did not run. */
@@ -326,10 +303,7 @@ TEST(ActionOnWriteDoesNotChainOrRecurse)
 TEST(ActionFailureAnswersException04)
 {
 	device_t*	dev = load_device(SERVER
-		"(device \"dev-1\" (unit-id 1)"
-		" (holding 0 (static 0) (on-read (set! self (/ 1 0))))"
-		" (holding 1 (static 0) (on-write (set! self (/ 1 0))))"
-		" (holding 2 (static 3)))");
+		"(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (static 0) (on-read (set! self (/ 1 0)))) (point \"holding-1\" (modbus (holding 1)) readable writable (static 0) (on-write (set! self (/ 1 0)))) (point \"holding-2\" (modbus (holding 2)) readable writable (static 3)))");
 
 	ASSERT_EQ(read_first(dev, 1000, 3, 0, 1, NULL), 4);
 	ASSERT_EQ(read_first(dev, 1001, 3, 2, 1, NULL), 0);
@@ -341,9 +315,7 @@ TEST(ActionFailureAnswersException04)
 TEST(ActionRangeFailureAnswersException04)
 {
 	device_t*	dev = load_device(SERVER
-		"(device \"dev-1\" (unit-id 1)"
-		" (holding 0 (static 0) (on-read (set! self (bit-and 0.5 1))))"
-		" (holding 1 (static 0) (on-read (set! self (bit-and 6 3)))))");
+		"(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (static 0) (on-read (set! self (bit-and 0.5 1)))) (point \"holding-1\" (modbus (holding 1)) readable writable (static 0) (on-read (set! self (bit-and 6 3)))))");
 
 	ASSERT_EQ(read_first(dev, 1000, 3, 0, 1, NULL), 4);
 	ASSERT_EQ(read_first(dev, 1001, 3, 1, 1, NULL), 0);
@@ -353,9 +325,7 @@ TEST(ActionRangeFailureAnswersException04)
 TEST(ActionNowAndElapsedMs)
 {
 	device_t*	dev = load_device(SERVER
-		"(device \"dev-1\" (unit-id 1)"
-		" (holding 0 (static 0) (on-read (set! self (elapsed-ms))))"
-		" (holding 1 (static 0) (on-read (set! self (- (now-ms) 1000)))))");
+		"(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (static 0) (on-read (set! self (elapsed-ms)))) (point \"holding-1\" (modbus (holding 1)) readable writable (static 0) (on-read (set! self (- (now-ms) 1000)))))");
 	u16		value = 0;
 
 	ASSERT_SUCCESS(read_first(dev, 5000, 3, 0, 1, &value) == 0 && value == 0);
@@ -366,8 +336,7 @@ TEST(ActionNowAndElapsedMs)
 TEST(ActionRestartResetsVarsKeepsParams)
 {
 	device_t*	dev = load_device(SERVER COUNTER_ACTION
-		"(device \"dev-1\" (unit-id 1)"
-		" (holding 0 (static 0) (on-read (counter (step 2)))))");
+		"(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (static 0) (on-read (counter (step 2)))))");
 	u16		value = 0;
 	val_t		step = { .type = VAL_NUM, .n = 7 };
 	val_t		got = { 0 };
@@ -385,8 +354,7 @@ TEST(ActionRestartResetsVarsKeepsParams)
 TEST(ActionParamGetSetRules)
 {
 	device_t*	dev = load_device(SERVER
-		"(define-action \"gate\" (param on #t) (param level 1.5) (set! self (if on level 0)))"
-		"(device \"dev-1\" (unit-id 1) (holding 0 (static 0) (on-read (gate (level 4)))))");
+		"(define-action \"gate\" (param on #t) (param level 1.5) (set! self (if on level 0)))(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (static 0) (on-read (gate (level 4)))))");
 	val_t		v = { 0 };
 	val_t		flag = { .type = VAL_BOOL, .b = false };
 	val_t		num = { .type = VAL_NUM, .n = 2 };
@@ -410,48 +378,44 @@ TEST(ActionParamGetSetRules)
 
 TEST(ActionConfigErrors)
 {
-	EXPECT_ERROR(SERVER "(device \"dev-1\" (unit-id 1) (holding 0 (on-read (nothing))))",
+	EXPECT_ERROR(SERVER "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (on-read (nothing))))",
 		     "unknown action nothing");
-	EXPECT_ERROR(SERVER COUNTER_ACTION "(device \"dev-1\" (unit-id 1) (holding 0 (on-read counter)))",
+	EXPECT_ERROR(SERVER COUNTER_ACTION "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (on-read counter)))",
 		     "counter is a defined action; call it as a form: (counter)");
-	EXPECT_ERROR(SERVER "(device \"dev-1\" (unit-id 1) (holding 0 (on-read 42)))",
+	EXPECT_ERROR(SERVER "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (on-read 42)))",
 		     "expected a defined action like (counter (step 5)) or statements like (set! v 1), got 42");
-	EXPECT_ERROR(SERVER COUNTER_ACTION "(device \"dev-1\" (unit-id 1) (holding 0 (on-read (counter (nope 1)))))",
+	EXPECT_ERROR(SERVER COUNTER_ACTION "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (on-read (counter (nope 1)))))",
 		     "unknown param 'nope' for action 'counter'");
-	EXPECT_ERROR(SERVER COUNTER_ACTION "(device \"dev-1\" (unit-id 1) (holding 0 (on-read (counter (step #t)))))",
+	EXPECT_ERROR(SERVER COUNTER_ACTION "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (on-read (counter (step #t)))))",
 		     "param 'step' takes a number");
-	EXPECT_ERROR(SERVER COUNTER_ACTION "(device \"dev-1\" (unit-id 1) (holding 0 (on-read (counter (step 1) (step 2)))))",
+	EXPECT_ERROR(SERVER COUNTER_ACTION "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (on-read (counter (step 1) (step 2)))))",
 		     "given more than once");
-	EXPECT_ERROR(SERVER "(define-action \"a\" (param p 1) (set! p 2) (set! self 1))"
-		     "(device \"dev-1\" (unit-id 1) (holding 0 (on-read (a))))",
+	EXPECT_ERROR(SERVER "(define-action \"a\" (param p 1) (set! p 2) (set! self 1))(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (on-read (a))))",
 		     "a param is read-only");
-	EXPECT_ERROR(SERVER "(device \"dev-1\" (unit-id 1) (holding 0 (on-read (param p 1) (set! self p))))",
+	EXPECT_ERROR(SERVER "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (on-read (param p 1) (set! self p))))",
 		     "param is only valid in define-action");
-	EXPECT_ERROR(SERVER "(device \"dev-1\" (unit-id 1) (holding 0 (count 2) (on-read (set! self 1))))",
+	EXPECT_ERROR(SERVER "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (count 2) (on-read (set! self 1))))",
 		     "on-read needs a single point");
-	EXPECT_ERROR(SERVER "(device \"dev-1\" (unit-id 1) (holding 0 (type string) (length 2) (static \"ab\") (on-read (set! self 1))))",
+	EXPECT_ERROR(SERVER "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (type string) (length 2) (static \"ab\") (on-read (set! self 1))))",
 		     "not valid on a string point");
-	EXPECT_ERROR(SERVER "(device \"dev-1\" (unit-id 1) (input 0 (on-write (set! self 1))))",
-		     "on-write is only valid on coil and holding points");
-	EXPECT_ERROR(SERVER "(device \"dev-1\" (unit-id 1) (holding 0 (access read-only) (on-write (set! self 1))))",
-		     "on-write is not valid on a read-only point");
-	EXPECT_ERROR(SERVER "(device \"dev-1\" (unit-id 1) (holding 0 (on-read)))", "on-read needs a body");
-	EXPECT_ERROR(SERVER "(device \"dev-1\" (unit-id 1) (holding 0 (on-read (set! self 1)) (on-read (set! self 2))))",
+	EXPECT_ERROR(SERVER "(device \"dev-1\" (id (modbus 1)) (point \"input-0\" (modbus (input 0)) readable (on-write (set! self 1))))",
+		     "on-write is only valid on a writable point");
+	EXPECT_ERROR(SERVER "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable (on-write (set! self 1))))",
+		     "on-write is only valid on a writable point");
+	EXPECT_ERROR(SERVER "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (on-read)))", "on-read needs a body");
+	EXPECT_ERROR(SERVER "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (on-read (set! self 1)) (on-read (set! self 2))))",
 		     "more than once");
-	EXPECT_ERROR(SERVER "(device \"dev-1\" (unit-id 1) (holding 0 (on-read (set! (holding 9) 1))))",
+	EXPECT_ERROR(SERVER "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (on-read (set! (holding 9) 1))))",
 		     "set! target must name the first address of a configured point");
-	EXPECT_ERROR(SERVER "(device \"dev-1\" (unit-id 1) (holding 0 (on-read (set! self (holding 9)))))",
+	EXPECT_ERROR(SERVER "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (on-read (set! self (holding 9)))))",
 		     "point read must name the first address of a configured point");
-	EXPECT_ERROR(SERVER "(device \"dev-1\" (unit-id 1) (holding 0 (on-read (set! self (holding 1)))) (holding 1 (type string) (length 1)))",
+	EXPECT_ERROR(SERVER "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (on-read (set! self (holding 1)))) (point \"holding-1\" (modbus (holding 1)) readable writable (type string) (length 1)))",
 		     "a string point has no number to read or write");
-	EXPECT_ERROR(SERVER "(device \"dev-1\" (unit-id 1) (holding 0 (on-read (set! self #t))))",
+	EXPECT_ERROR(SERVER "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (on-read (set! self #t))))",
 		     "assignment value has the wrong type");
-	EXPECT_ERROR(SERVER "(device \"dev-1\" (unit-id 1) (holding 0 (static 0)"
-		     " (on-read (set! self 1)))"
-		     " (machine m (initial s) (state s (on-tick (set! (holding 0) (+ self 1))))))",
+	EXPECT_ERROR(SERVER "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (static 0) (on-read (set! self 1))) (machine m (initial s) (state s (on-tick (set! (holding 0) (+ self 1))))))",
 		     "self is only valid in point actions");
-	EXPECT_ERROR(SERVER "(device \"dev-1\" (unit-id 1) (holding 0) (holding 1 (on-read (set! (holding 0) 1)))"
-		     " (machine m (initial s) (state s (on-tick (set! (holding 0) 2)))))",
+	EXPECT_ERROR(SERVER "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable) (point \"holding-1\" (modbus (holding 1)) readable writable (on-read (set! (holding 0) 1))) (machine m (initial s) (state s (on-tick (set! (holding 0) 2)))))",
 		     "is driven by a machine");
 }
 
@@ -469,8 +433,7 @@ TEST(ActionDefineErrors)
 	EXPECT_ERROR(SERVER "(define-action \"a\" (param self 1) (set! self 1))", "self is a reserved name");
 	EXPECT_ERROR(SERVER "(define-action \"a\" (param p 1) (param p 2) (set! self 1))", "duplicate variable name");
 	EXPECT_ERROR(SERVER "(define-action \"a\" (param p x) (set! self 1))", "param literal must be");
-	EXPECT_ERROR(SERVER "(device \"dev-1\" (unit-id 1) (holding 0 (on-read (late))))"
-		     "(define-action \"late\" (set! self 1))",
+	EXPECT_ERROR(SERVER "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (on-read (late))))(define-action \"late\" (set! self 1))",
 		     "unknown action late");
 }
 
@@ -485,15 +448,15 @@ TEST(ActionLimits)
 		n += (u32)snprintf(text + n, sizeof(text) - n, "(define-action \"a%u\" (set! self 1))\n", i);
 	EXPECT_ERROR(text, "too many define-action forms (max 64)");
 
-	n = (u32)snprintf(text, sizeof(text), SERVER "(device \"dev-1\" (unit-id 1)");
+	n = (u32)snprintf(text, sizeof(text), SERVER "(device \"dev-1\" (id (modbus 1))");
 	for (u32 i = 0; i < 257; i++)
-		n += (u32)snprintf(text + n, sizeof(text) - n, " (coil %u (on-read (set! self #t)))", i);
+		n += (u32)snprintf(text + n, sizeof(text) - n, " (point \"coil-%u\" (modbus (coil %u)) readable writable (on-read (set! self #t)))", i, i);
 	snprintf(text + n, sizeof(text) - n, ")");
 	EXPECT_ERROR(text, "too many point actions on one device (max 256)");
 
-	n = (u32)snprintf(text, sizeof(text), SERVER "(device \"dev-1\" (unit-id 1)");
+	n = (u32)snprintf(text, sizeof(text), SERVER "(device \"dev-1\" (id (modbus 1))");
 	for (u32 i = 0; i < 256; i++)
-		n += (u32)snprintf(text + n, sizeof(text) - n, " (coil %u (on-read (set! self #t)))", i);
+		n += (u32)snprintf(text + n, sizeof(text) - n, " (point \"coil-%u\" (modbus (coil %u)) readable writable (on-read (set! self #t)))", i, i);
 	snprintf(text + n, sizeof(text) - n, ")");
 	ASSERT_SUCCESS(ts_load_config_text(text, &cfg, err, sizeof(err)));
 	ASSERT_EQ(cfg.devices[0]->actions->count, 256);
@@ -507,8 +470,7 @@ TEST(ActionDefinitionsAreSharedByDevicesAndSeparateInstances)
 
 	memset(&c, 0, sizeof(c));
 	ASSERT_SUCCESS(ts_load_config_text(SERVER COUNTER_ACTION
-		"(device \"dev-1\" (unit-id 1) (holding 0 (static 0) (on-read (counter))))"
-		"(device \"dev-2\" (unit-id 2) (holding 0 (static 0) (on-read (counter))))", &c, e, sizeof(e)));
+		"(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (static 0) (on-read (counter))))(device \"dev-2\" (id (modbus 2)) (point \"holding-0\" (modbus (holding 0)) readable writable (static 0) (on-read (counter))))", &c, e, sizeof(e)));
 	ASSERT_SUCCESS(read_first(c.devices[0], 1000, 3, 0, 1, &value) == 0 && value == 1);
 	ASSERT_SUCCESS(read_first(c.devices[0], 1001, 3, 0, 1, &value) == 0 && value == 2);
 	ASSERT_SUCCESS(read_first(c.devices[1], 1002, 3, 0, 1, &value) == 0 && value == 1);
@@ -517,9 +479,7 @@ TEST(ActionDefinitionsAreSharedByDevicesAndSeparateInstances)
 TEST(ActionPublicListingShowsParams)
 {
 	device_t*	dev = load_device(SERVER COUNTER_ACTION
-		"(device \"dev-1\" (unit-id 1)"
-		" (holding 0 (static 0) (on-read (counter (step 5))))"
-		" (coil 1 (static #f) (on-write (set! self #f))))");
+		"(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (static 0) (on-read (counter (step 5)))) (point \"coil-1\" (modbus (coil 1)) readable writable (static #f) (on-write (set! self #f))))");
 	elk_action_t	a;
 
 	ASSERT_SUCCESS(elk_device_action_at((const elk_device_t*)dev, 0, &a));
@@ -534,8 +494,7 @@ TEST(ActionPublicListingShowsParams)
 TEST(ActionPublicParamSetGet)
 {
 	device_t*	dev = load_device(SERVER
-		"(define-action \"gate\" (param on #t) (param level 1.5) (set! self (if on level 0)))"
-		"(device \"dev-1\" (unit-id 1) (holding 0 (static 0) (on-read (gate))))");
+		"(define-action \"gate\" (param on #t) (param level 1.5) (set! self (if on level 0)))(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (static 0) (on-read (gate))))");
 	elk_device_t* h = (elk_device_t*)dev;
 	double		v = -1;
 	u16		value = 0;
@@ -594,8 +553,7 @@ http_do(net_obs_t* obs, const char* method, const char* path, const char* body, 
 TEST(ActionHttpListAndSetParam)
 {
 	device_t*	dev = load_device(SERVER
-		"(define-action \"gate\" (param on #t) (param level 1.5) (set! self (if on level 0)))"
-		"(device \"dev-1\" (unit-id 1) (holding 0 (static 0) (on-read (gate))) (coil 4 (static #f) (on-write (set! self #f))))");
+		"(define-action \"gate\" (param on #t) (param level 1.5) (set! self (if on level 0)))(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (static 0) (on-read (gate))) (point \"coil-4\" (modbus (coil 4)) readable writable (static #f) (on-write (set! self #f))))");
 	device_t*	devs[] = { dev };
 	net_obs_t	obs;
 	proto_control_t	control = { 0 };
@@ -666,9 +624,9 @@ TEST(ActionHttpListPagesWithinTheResponseLimit)
 		pname[63] = '\0';
 		used += (u32)snprintf(text + used, sizeof(text) - used, " (param %s %u)", pname, p);
 	}
-	used += (u32)snprintf(text + used, sizeof(text) - used, " (set! self 1))(device \"dev-1\" (unit-id 1)");
+	used += (u32)snprintf(text + used, sizeof(text) - used, " (set! self 1))(device \"dev-1\" (id (modbus 1))");
 	for (u32 a = 0; a < 200; a++)
-		used += (u32)snprintf(text + used, sizeof(text) - used, " (holding %u (static 0) (on-read (big)))", a);
+		used += (u32)snprintf(text + used, sizeof(text) - used, " (point \"holding-%u\" (modbus (holding %u)) readable writable (static 0) (on-read (big)))", a, a);
 	snprintf(text + used, sizeof(text) - used, ")");
 	dev = load_device(text);
 	devs[0] = dev;

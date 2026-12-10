@@ -79,8 +79,8 @@ start_server() {
 	port=$2
 	cfg=$tmp/$mode.scm
 	cat >"$cfg" <<EOF
-(endpoint (mode $mode) (port $port) (http (port $3)))
-(device (name "win32 check") (unit-id 1) (holding 0 (static 42)))
+(endpoint "ep" (mode $mode) (port $port) (http (port $3)))
+(device "win32-check" (id (modbus 1)) (point "proc" (modbus (holding 0)) readable writable (static 42)))
 EOF
 	"$WINE" ./elk.exe "$cfg" >"$tmp/$mode.log" 2>&1 &
 	elk_pid=$!
@@ -147,7 +147,7 @@ wait "$elk_pid" 2>/dev/null || true
 elk_pid=''
 
 step "unsupported modes fail with a clear message"
-printf '(endpoint (mode rtu-pty))\n(device (name "p") (unit-id 1) (holding 0 (static 1)))\n' >"$tmp/pty.scm"
+printf '(endpoint "ep" (mode rtu-pty))\n(device "p" (id (modbus 1)) (point "p0" (modbus (holding 0)) readable writable (static 1)))\n' >"$tmp/pty.scm"
 if "$WINE" ./elk.exe "$tmp/pty.scm" >"$tmp/pty.log" 2>&1; then fail "rtu-pty started on Windows"; fi
 grep -q 'not available on Windows' "$tmp/pty.log" || { cat "$tmp/pty.log" >&2; fail "rtu-pty: unclear message"; }
 

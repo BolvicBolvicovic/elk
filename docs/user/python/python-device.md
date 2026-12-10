@@ -33,7 +33,23 @@ def build_station(ctx):
     return dev
 ```
 
-Each call passes the table, the first address, the type and the start value. Things worth noticing:
+That positional form (table, address, type, value) still works. The named form follows the config's
+[`(point "NAME" ...)`](../config/points/point.md) and is the one to use in new code: the name comes
+first, `modbus=(space, address)` maps the point into a table, and the bare `readable`/`writable`
+flags of a config become keyword arguments (off by default, like the config). `mqtt=` publishes the
+point under the device's prefix, set with `Device.set_mqtt_prefix()`:
+
+```python
+dev.add_point("temperature", type="f32", value=3.14, modbus=("holding", 0),
+              readable=True, mqtt="/temperature", note="deg C")
+dev.add_point("setpoint", value=2.5, modbus=("holding", 2), readable=True, writable=True)
+dev.add_point("scratch")        # unmapped: machines, hooks and MQTT only
+dev.set_mqtt_prefix("/boiler")
+```
+
+A point with neither `modbus` nor `space`/`address` is unmapped (`Space.NONE`): it keeps its value
+in itself and no Modbus client can reach it. Each call passes the table, the first address, the
+type and the start value. Things worth noticing:
 
 - Spaces, types and orders are plain strings (`"holding"`, `"f32"`, `"low-first"`); the enum members
   (\ref elk::core::Space "Space", \ref elk::core::ValueType "ValueType") work as well, and a
@@ -120,7 +136,8 @@ A config file has [machines](../config/machines/index.md) and [point actions](..
 ```python
 def before_read(access):
     """Runs when a client reads the point: what an on-read action and a machine of a config would do."""
-    # (holding 20 (on-read (set! self (+ self 1)))): a counter that grows at every client read.
+    # (point "counter" (modbus (holding 20)) readable writable (static 0)
+    #  (on-read (set! self (+ self 1)))): a counter that grows at every client read.
     dev.write("holding", 20, dev.read("holding", 20)[0] + 1)
     # A machine whose on-tick sets the high-level alarm: (set! (discrete 0) (> (input 0) 4)).
     dev.set_value("discrete", 0, dev.get_value("input", 0) > 4)
@@ -173,7 +190,7 @@ asks for a free one) and `ROOT` the repository root, so the second call loads th
 [`flow-meter` profile](https://github.com/BolvicBolvicovic/elk/blob/main/profiles/flow-meter.scm):
 
 ```python
-with elk.serve(config_text='(device "device-1" (unit-id 1) (holding 0 (static 7)))', port=0) as srv:
+with elk.serve(config_text='(device "device-1" (id (modbus 1)) (point "holding-1" (modbus (holding 0)) readable writable (static 7)))', port=0) as srv:
     with Client(srv.port) as plc:
         print("config_text:", plc.holding(0))
 

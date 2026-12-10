@@ -29,19 +29,19 @@
     (ui on)))             ; the web page on /; it needs and turns on the control API
 
 (device "process-rig"
-  (unit-id 1)
+  (id (modbus 1))
 
   ; A setpoint you can write from the UI or from a Modbus client.
-  (holding 0 (type s16) (static 450) (note "Setpoint (0.1 C)"))
+  (point "holding-0" (modbus (holding 0)) readable writable (type s16) (static 450) (note "Setpoint (0.1 C)"))
 
   ; Follows the setpoint (lag model) with a little noise: change the setpoint and watch it move.
-  (input 0 (type s16)
+  (point "input-0" (modbus (input 0)) readable (type s16)
     (lag (target (holding 0)) (tau-ms 20000) (initial 200))
     (noise (amplitude 1.0) (every-ms 500) (distribution gaussian)))
 
   ; A ramp: rises 1 % every 500 ms and bounces back at the ends.
-  (input 1 (ramp (from 0) (to 100) (step 1) (every-ms 500) (mode bounce)))
+  (point "input-1" (modbus (input 1)) readable (ramp (from 0) (to 100) (step 1) (every-ms 500) (mode bounce)))
 
   ; A sine model: a smooth wave to look at in the Plot view.
-  (input 2 (type s16)
+  (point "input-2" (modbus (input 2)) readable (type s16)
     (sine (offset 0) (amplitude 1000) (period-ms 30000))))

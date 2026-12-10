@@ -58,7 +58,7 @@ the byte order only.
 - The `default` cell becomes `(static ...)`: numbers as numbers, `on/off/true/false/1/0` for bits, text
   for strings. Out-of-range values are clamped with a warning. Without a default the point is 0.
 - `access` (R, RO, read only, W, RW, R/W, ...): a read-only entry in `holding` or `coil` becomes
-  `(access read-only)`, so clients cannot write it. A writable entry in `input` or `discrete` gives a
+  no `writable` flag, so clients cannot write it. A writable entry in `input` or `discrete` gives a
   warning; the table is never changed, because the table is what the map says.
 - A `scale` other than 1 gives a warning and is added to the note (`raw x 0.1`). elk stores raw
   register values and does not scale, so put the raw value in the default: for 230.4 V with scale 0.1,

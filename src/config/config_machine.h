@@ -47,8 +47,10 @@ bool	config_action_define(form_ctx_t* ctx, s7_pointer form);
 /**
  * @brief Queues the body of `form`, the (on-read ...) or (on-write ...) of the point at
  *        `space`/`address` that `event` names; it is compiled by config_action_compile().
+ *
+ * `name` is the point name, used in error messages; NULL for a point a program built.
  */
-bool	config_action_defer(form_ctx_t* ctx, space_kind_t space, u32 address,
+bool	config_action_defer(form_ctx_t* ctx, space_kind_t space, u32 address, const char* name,
 			    action_event_t event, s7_pointer form);
 
 /**

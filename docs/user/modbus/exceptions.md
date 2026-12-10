@@ -7,7 +7,7 @@ When elk cannot carry out a request it answers with an exception: the function c
 | Code | Name | When |
 |---|---|---|
 | 01 | Illegal Function | the function code is not one of the [function codes](function-codes.md) |
-| 02 | Illegal Data Address | any address of the request is not defined in the config (or is above 65535), a write targets a machine-owned point such as a state register, or a write touches a point configured `(access read-only)` |
+| 02 | Illegal Data Address | any address of the request is not defined in the config (or is above 65535), a write targets a machine-owned point such as a state register, or a write touches a mapped point without the `writable` flag |
 | 03 | Illegal Data Value | quantity is 0 or above the limit, the request has the wrong length or byte count, or a single-coil value is not `FF00` / `0000` |
 | 04 | Slave Device Failure | FC 01/02/03/04/23 and user-defined `(registers ...)` reads covering a point whose `(degradation (fail-after-ms ...))` has passed; successful FC 02/04 reads via `(fault (kind sensor-disconnect))`; any response via `(fault (kind error) (code 4))` |
 | 05 | Acknowledge | only via `(fault (kind error) (code 5))` |

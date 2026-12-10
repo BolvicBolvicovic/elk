@@ -91,7 +91,7 @@ if (python) {
 	await hooked;
 	check(!reply.error, 'a Python written hook runs on a client write');
 	rt.send({ type: 'run', nodes: [
-		{ id: 8, lang: 'scheme', source: '(endpoint "s" (port 1530))\n(device "dev-4" (unit-id 4) (endpoints "s") (holding 0 (static 5)))' },
+		{ id: 8, lang: 'scheme', source: '(endpoint "s" (port 1530))\n(device "dev-4" (id (modbus 4)) (endpoints "s") (point "h" (modbus (holding 0)) readable writable (static 5)))' },
 		{ id: 9, lang: 'c', source: '#include <elk.h>\nvoid setup(elk_t* ctx)\n{\n\telk_device_set_value(elk_find_device(ctx, 4), ELK_HOLDING, 0, 6);\n}\n' },
 		{ id: 10, lang: 'python', source: 'def setup(ctx):\n    print("unit 4 holds", ctx.find_device(4).get_value("holding", 0))\n' },
 	] });
@@ -106,7 +106,7 @@ if (python) {
 {
 	const rt = start();
 	await rt.next((m) => m.type === 'ready');
-	rt.send({ type: 'run', nodes: [{ id: 1, lang: 'scheme', source: '(endpoint "x" (mode tcp) (port 1502))\n(device "dev-1" (unit-id 1)\n  (holding 0 (statik 1)))\n' }] });
+	rt.send({ type: 'run', nodes: [{ id: 1, lang: 'scheme', source: '(endpoint "x" (mode tcp) (port 1502))\n(device "dev-1" (id (modbus 1))\n  (point "h" (modbus (holding 0)) (statik 1)))\n' }] });
 	const err = await rt.next((m) => m.type === 'error');
 	check(err.node === 1 && err.line === 3 && err.text.includes("'statik'"), `a config error names its node, line and the mistake (${err.text})`);
 

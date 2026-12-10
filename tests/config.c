@@ -28,7 +28,7 @@
 		ASSERT_EQ(strstr(e, (fragment)) != NULL);				\
 	} while (0)
 
-#define DEV " (device \"dev-1\" (unit-id 1) (holding 0))"
+#define DEV " (device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable))"
 #define MODE_LIST "expected one of: tcp, rtu-pty, rtu-device, rtu-tcp, ascii-pty, ascii-device, ascii-tcp, udp, ascii-udp, rtu-udp"
 
 /* Loads `text`, printing the error and failing the test when it does not load. */
@@ -133,12 +133,7 @@ TEST(ConfigLoadsServerAndDevice)
 	u16		out[2] = { 0, 0 };
 
 	ASSERT_SUCCESS(ts_load_config_text(
-		"; a comment\n"
-		"(endpoint \"ep\" (mode tcp) (port 1600) (address \"127.0.0.1\") (seed 5))\n"
-		"(device \"test\" (unit-id 4)\n"
-		"  (holding 0 (static 42))\n"
-		"  (input 0 (type float32) (static 1.0))\n"
-		"  (coil 3 (static on)))\n", &config, err, sizeof(err)));
+		"; a comment\n(endpoint \"ep\" (mode tcp) (port 1600) (address \"127.0.0.1\") (seed 5))\n(device \"test\" (id (modbus 4)) (point \"holding-0\" (modbus (holding 0)) readable writable (static 42)) (point \"input-0\" (modbus (input 0)) readable (type float32) (static 1.0)) (point \"coil-3\" (modbus (coil 3)) readable writable (static on)))\n", &config, err, sizeof(err)));
 
 	ASSERT_EQ(config.endpoints[0].port == 1600 && config.endpoints[0].seed == 5);
 	ASSERT_EQ(config.endpoints[0].address, "127.0.0.1");
@@ -157,7 +152,7 @@ TEST(ConfigCountExpandsConsecutiveAddresses)
 	config_t	config = { 0 };
 	u16		out[16];
 
-	config = load_ok("(device \"dev-1\" (unit-id 1) (coil 0 (count 16) (static on)) (holding 10 (type u32) (count 2) (static 7)))");
+	config = load_ok("(device \"dev-1\" (id (modbus 1)) (point \"coil-0\" (modbus (coil 0)) readable writable (count 16) (static on)) (point \"holding-10\" (modbus (holding 10)) readable writable (type u32) (count 2) (static 7)))");
 	ASSERT_SUCCESS(device_read(config.devices[0], SPACE_COIL, 0, 16, out));
 	ASSERT_EQ(out[15], 1);
 	ASSERT_SUCCESS(device_read(config.devices[0], SPACE_HOLDING, 10, 4, out));
@@ -170,29 +165,29 @@ TEST(ConfigPointNoteIsKeptAndSharedByCount)
 	config_t	config = { 0 };
 	device_t*	dev;
 
-	config = load_ok("(device \"dev-1\" (unit-id 1) (note \"device\") (holding 0 (count 3) (static 1) (note \"Flow\")) (holding 10 (static 1)))");
+	config = load_ok("(device \"dev-1\" (id (modbus 1)) (note \"device\") (point \"holding-0\" (modbus (holding 0)) readable writable (count 3) (static 1) (note \"Flow\")) (point \"holding-10\" (modbus (holding 10)) readable writable (static 1)))");
 	dev = config.devices[0];
 	ASSERT_EQ(dev->point_count, 4);
 	ASSERT_EQ(strcmp(dev->points[0].note, "Flow") == 0 && dev->points[1].note == dev->points[0].note &&
 		  dev->points[2].note == dev->points[0].note);
 	ASSERT_EQ(dev->points[3].note, NULL);
-	EXPECT_ERROR("(device \"dev-1\" (unit-id 1) (holding 0 (static 1) (note \"01234567890123456789012345678901234567890123456789012345678901230123456789012345678901234567890123456789012345678901234567890123\")))",
+	EXPECT_ERROR("(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (static 1) (note \"01234567890123456789012345678901234567890123456789012345678901230123456789012345678901234567890123456789012345678901234567890123\")))",
 		     "note is longer than 127 bytes");
 }
 
 TEST(ConfigReaderSyntaxErrors)
 {
-	EXPECT_ERROR("(device \"dev-1\" (unit-id 1) (holding 0", "syntax error: missing close paren");
-	EXPECT_ERROR("(device \"dev-1\" (unit-id 1) (holding 0)))", "syntax error: unexpected close paren");
-	EXPECT_ERROR("(device \"dev-1\" (unit-id 1) (note \"abc", "syntax error: end of input encountered while in a string");
-	EXPECT_ERROR("(device \"dev-1\" (unit-id 1) (holding 0)) #xyz", "syntax error: #xyz is not a number");
+	EXPECT_ERROR("(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable", "syntax error: missing close paren");
+	EXPECT_ERROR("(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable)))", "syntax error: unexpected close paren");
+	EXPECT_ERROR("(device \"dev-1\" (id (modbus 1)) (note \"abc", "syntax error: end of input encountered while in a string");
+	EXPECT_ERROR("(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable)) #xyz", "syntax error: #xyz is not a number");
 	/* a valid form before the broken one does not hide it */
-	EXPECT_ERROR("(device \"dev-1\" (unit-id 1) (holding 0)) (device", "syntax error");
+	EXPECT_ERROR("(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable)) (device", "syntax error");
 }
 
 TEST(ConfigReadsFormsInOrder)
 {
-	config_t	config = load_ok("(device \"dev-7\" (unit-id 7) (holding 0)) (device \"dev-3\" (unit-id 3) (holding 0)) (device \"dev-5\" (unit-id 5) (holding 0))");
+	config_t	config = load_ok("(device \"dev-7\" (id (modbus 7)) (point \"holding-0\" (modbus (holding 0)) readable writable)) (device \"dev-3\" (id (modbus 3)) (point \"holding-0\" (modbus (holding 0)) readable writable)) (device \"dev-5\" (id (modbus 5)) (point \"holding-0\" (modbus (holding 0)) readable writable))");
 
 	ASSERT_EQ(config.device_count, 3);
 	ASSERT_EQ(config.devices[0]->unit_id, 7);
@@ -209,132 +204,130 @@ TEST(ConfigEmptyTextHasNoDevice)
 TEST(ConfigErrorsAreReadable)
 {
 	static const struct cfg_case cases[] = {
-		{ "(device \"dev-1\" (unit-id 1) (holding 0 (static 1))", "syntax error" },
-		{ "(device \"dev-1\" (unit-id 1) (holding 0 (statik 1)))", "unknown option 'statik'" },
-		{ "(device \"dev-1\" (unit-id 1) (holding 70000))", "between 0 and 65535" },
-		{ "(device \"dev-1\" (unit-id 1) (holding 0 (static \"x\")))", "expected a number" },
-		{ "(device \"dev-1\" (unit-id 1) (coil 0 (ramp (from 0) (to 1))))", "can only be (static on/off)" },
-		{ "(device \"dev-1\" (unit-id 1) (holding 0 (ramp (from 0))))", "missing required option (to" },
-		{ "(device \"dev-1\" (unit-id 1) (holding 0) (holding 0))", "already used" },
-		{ "(device \"dev-1\" (unit-id 1) (fault (kind drop)) (fault (kind drop)))", "only one is allowed" },
-		{ "(device \"dev-1\" (unit-id 1) (holding 0) (frobnicate 1))", "unknown item 'frobnicate'" },
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (static 1))", "syntax error" },
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (statik 1)))", "unknown option 'statik'" },
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-70000\" (modbus (holding 70000)) readable writable))", "between 0 and 65535" },
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (static \"x\")))", "expected a number" },
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"coil-0\" (modbus (coil 0)) readable writable (ramp (from 0) (to 1))))", "can only be (static on/off)" },
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (ramp (from 0))))", "missing required option (to" },
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable) (point \"holding-0\" (modbus (holding 0)) readable writable))", "already used" },
+		{ "(device \"dev-1\" (id (modbus 1)) (fault (kind drop)) (fault (kind drop)))", "only one is allowed" },
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable) (frobnicate 1))", "unknown item 'frobnicate'" },
 		{ "(endpoint (port 1)) (endpoint (port 2))" DEV, "expected (endpoint \"ID\" ...)" },
-		{ "(device \"dev-1\" (unit-id 1) (holding 0 (ramp (from 0) (to 1e30))))", "too large for the step" },
-		{ "(device \"dev-1\" (unit-id 1) (holding 0 (ramp (from 0) (to 9223372036854775808.0) (step 1) (mode bounce))))",
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (ramp (from 0) (to 1e30))))", "too large for the step" },
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (ramp (from 0) (to 9223372036854775808.0) (step 1) (mode bounce))))",
 		  "too large for the step" },
-		{ "(device \"dev-1\" (unit-id 1) (holding 0 (ramp (from 0) (to 9223372036854777856.0) (step 1) (mode bounce))))",
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (ramp (from 0) (to 9223372036854777856.0) (step 1) (mode bounce))))",
 		  "too large for the step" },
 		{ "(endpoint \"e\" (port 1))", "no (device" },
-		{ "(endpoint \"ep\" (port 1601)) (device \"dev-1\" (unit-id 1) (endpoints \"ep\")) (device \"dev-1b\" (unit-id 1) (endpoints \"ep\"))",
+		{ "(endpoint \"ep\" (port 1601)) (device \"dev-1\" (id (modbus 1)) (endpoints \"ep\")) (device \"dev-1b\" (id (modbus 1)) (endpoints \"ep\"))",
 		  "both use unit-id 1" },
-		{ "(device \"dev-1\" (unit-id 1)) (device \"dev-1b\" (unit-id 1))", NULL },	/* no endpoint: only simulated */
+		{ "(device \"dev-1\" (id (modbus 1))) (device \"dev-1b\" (id (modbus 1)))", NULL },	/* no endpoint: only simulated */
 		{ "(oops)", "unknown top-level form 'oops'" },
-		{ "(device \"dev-1\" (unit-id 1) (fault (kind exception) (code 4)) (holding 0))",
+		{ "(device \"dev-1\" (id (modbus 1)) (fault (kind exception) (code 4)) (point \"holding-0\" (modbus (holding 0)) readable writable))",
 		  "expected one of: delay, drop, error, corrupt, disconnect, restart, sensor-disconnect" },
-		{ "(device \"dev-1\" (unit-id 1) (fault (kind error) (code 9)) (holding 0))", "code 9 is reserved" },
-		{ "(device \"dev-1\" (unit-id 1) (fault (kind error) (code 12)) (holding 0))", "must be between 1 and 11" },
-		{ "(device \"dev-1\" (unit-id 1) (fault (kind error) (code 0)) (holding 0))", "must be between 1 and 11" },
-		{ "(device \"dev-1\" (unit-id 1) (fault (kind error) (code \"4\")) (holding 0))",
+		{ "(device \"dev-1\" (id (modbus 1)) (fault (kind error) (code 9)) (point \"holding-0\" (modbus (holding 0)) readable writable))", "code 9 is reserved" },
+		{ "(device \"dev-1\" (id (modbus 1)) (fault (kind error) (code 12)) (point \"holding-0\" (modbus (holding 0)) readable writable))", "must be between 1 and 11" },
+		{ "(device \"dev-1\" (id (modbus 1)) (fault (kind error) (code 0)) (point \"holding-0\" (modbus (holding 0)) readable writable))", "must be between 1 and 11" },
+		{ "(device \"dev-1\" (id (modbus 1)) (fault (kind error) (code \"4\")) (point \"holding-0\" (modbus (holding 0)) readable writable))",
 		  "expected a whole number" },
-		{ "(device \"dev-1\" (unit-id 1) (fault (kind drop) (code 4)) (holding 0))",
+		{ "(device \"dev-1\" (id (modbus 1)) (fault (kind drop) (code 4)) (point \"holding-0\" (modbus (holding 0)) readable writable))",
 		  "code is only valid for kind error" },
-		{ "(device \"dev-1\" (unit-id 1) (fault (kind corrupt) (code 4)) (holding 0))",
+		{ "(device \"dev-1\" (id (modbus 1)) (fault (kind corrupt) (code 4)) (point \"holding-0\" (modbus (holding 0)) readable writable))",
 		  "code is only valid for kind error" },
-		{ "(device \"dev-1\" (unit-id 1) (fault (kind drop) (delay-ms 100)) (holding 0))",
+		{ "(device \"dev-1\" (id (modbus 1)) (fault (kind drop) (delay-ms 100)) (point \"holding-0\" (modbus (holding 0)) readable writable))",
 		  "delay-ms is only valid for kind delay" },
-		{ "(device \"dev-1\" (unit-id 1) (fault (kind error) (code 4) (delay-ms 100)) (holding 0))",
+		{ "(device \"dev-1\" (id (modbus 1)) (fault (kind error) (code 4) (delay-ms 100)) (point \"holding-0\" (modbus (holding 0)) readable writable))",
 		  "delay-ms is only valid for kind delay" },
-		{ "(device \"dev-1\" (unit-id 1) (fault (kind corrupt) (delay-ms 100)) (holding 0))",
+		{ "(device \"dev-1\" (id (modbus 1)) (fault (kind corrupt) (delay-ms 100)) (point \"holding-0\" (modbus (holding 0)) readable writable))",
 		  "delay-ms is only valid for kind delay" },
-		{ "(device \"dev-1\" (unit-id 1) (fault (kind error) (code 4) (code 5)) (holding 0))",
+		{ "(device \"dev-1\" (id (modbus 1)) (fault (kind error) (code 4) (code 5)) (point \"holding-0\" (modbus (holding 0)) readable writable))",
 		  "given more than once" },
-		{ "(device \"dev-1\" (unit-id 1) (fault (kind disconnect) (delay-ms 100)) (holding 0))",
+		{ "(device \"dev-1\" (id (modbus 1)) (fault (kind disconnect) (delay-ms 100)) (point \"holding-0\" (modbus (holding 0)) readable writable))",
 		  "delay-ms is only valid for kind delay" },
-		{ "(device \"dev-1\" (unit-id 1) (fault (kind disconnect) (code 4)) (holding 0))",
+		{ "(device \"dev-1\" (id (modbus 1)) (fault (kind disconnect) (code 4)) (point \"holding-0\" (modbus (holding 0)) readable writable))",
 		  "code is only valid for kind error" },
-		{ "(device \"dev-1\" (unit-id 1) (fault (kind disconnect) (percent 101)) (holding 0))", "between 0 and 100" },
-		{ "(device \"dev-1\" (unit-id 1) (input 0 (sine (offset 0) (amplitude 1))))",
+		{ "(device \"dev-1\" (id (modbus 1)) (fault (kind disconnect) (percent 101)) (point \"holding-0\" (modbus (holding 0)) readable writable))", "between 0 and 100" },
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"input-0\" (modbus (input 0)) readable (sine (offset 0) (amplitude 1))))",
 		  "missing required option (period-ms" },
-		{ "(device \"dev-1\" (unit-id 1) (input 0 (sine (offset 0) (period-ms 100))))",
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"input-0\" (modbus (input 0)) readable (sine (offset 0) (period-ms 100))))",
 		  "missing required option (amplitude" },
-		{ "(device \"dev-1\" (unit-id 1) (input 0 (sine (offset 0) (amplitude 1) (period-ms 0))))", "period-ms" },
-		{ "(device \"dev-1\" (unit-id 1) (input 0 (sine (offset 0) (amplitude 1) (period-ms 86400001))))",
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"input-0\" (modbus (input 0)) readable (sine (offset 0) (amplitude 1) (period-ms 0))))", "period-ms" },
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"input-0\" (modbus (input 0)) readable (sine (offset 0) (amplitude 1) (period-ms 86400001))))",
 		  "period-ms" },
-		{ "(device \"dev-1\" (unit-id 1) (input 0 (sine (offset 0) (amplitude 1) (period-ms 5) (speed 2))))",
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"input-0\" (modbus (input 0)) readable (sine (offset 0) (amplitude 1) (period-ms 5) (speed 2))))",
 		  "unknown option 'speed'" },
-		{ "(device \"dev-1\" (unit-id 1) (input 0 (lag (target 1))))", "missing required option (tau-ms" },
-		{ "(device \"dev-1\" (unit-id 1) (input 0 (lag (tau-ms 100))))", "missing required option (target" },
-		{ "(device \"dev-1\" (unit-id 1) (input 0 (lag (target 1) (tau-ms 0))))", "tau-ms" },
-		{ "(device \"dev-1\" (unit-id 1) (input 0 (lag (target \"x\") (tau-ms 10))))", "expected a number or a point" },
-		{ "(device \"dev-1\" (unit-id 1) (input 0 (lag (target (register 1)) (tau-ms 10))))",
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"input-0\" (modbus (input 0)) readable (lag (target 1))))", "missing required option (tau-ms" },
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"input-0\" (modbus (input 0)) readable (lag (tau-ms 100))))", "missing required option (target" },
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"input-0\" (modbus (input 0)) readable (lag (target 1) (tau-ms 0))))", "tau-ms" },
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"input-0\" (modbus (input 0)) readable (lag (target \"x\") (tau-ms 10))))", "expected a number or a point" },
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"input-0\" (modbus (input 0)) readable (lag (target (register 1)) (tau-ms 10))))",
 		  "expected a number or a point" },
-		{ "(device \"dev-1\" (unit-id 1) (input 0 (lag (target (holding 9)) (tau-ms 10))))",
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"input-0\" (modbus (input 0)) readable (lag (target (holding 9)) (tau-ms 10))))",
 		  "lag target holding 9 is not the first address of a configured point" },
-		{ "(device \"dev-1\" (unit-id 1) (holding 0 (type u32)) (input 0 (lag (target (holding 1)) (tau-ms 10))))",
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (type u32)) (point \"input-0\" (modbus (input 0)) readable (lag (target (holding 1)) (tau-ms 10))))",
 		  "is not the first address of a configured point" },
-		{ "(device \"dev-1\" (unit-id 1) (input 0 (lag (target (input 0)) (tau-ms 10))))", "cannot follow itself" },
-		{ "(device \"dev-1\" (unit-id 1) (coil 0 (sine (offset 0) (amplitude 1) (period-ms 10))))",
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"input-0\" (modbus (input 0)) readable (lag (target (input 0)) (tau-ms 10))))", "cannot follow itself" },
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"coil-0\" (modbus (coil 0)) readable writable (sine (offset 0) (amplitude 1) (period-ms 10))))",
 		  "can only be (static on/off)" },
-		{ "(device \"dev-1\" (unit-id 1) (discrete 0 (lag (target 1) (tau-ms 10))))", "can only be (static on/off)" },
-		{ "(device \"dev-1\" (unit-id 1) (coil 0 (static on) (noise (amplitude 1))))", "cannot have (noise" },
-		{ "(device \"dev-1\" (unit-id 1) (input 0 (noise (amplitude 1))))", "needs a (static" },
-		{ "(device \"dev-1\" (unit-id 1) (input 0 (static 1) (noise (amplitude 1) (distribution cauchy))))",
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"discrete-0\" (modbus (discrete 0)) readable (lag (target 1) (tau-ms 10))))", "can only be (static on/off)" },
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"coil-0\" (modbus (coil 0)) readable writable (static on) (noise (amplitude 1))))", "cannot have (noise" },
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"input-0\" (modbus (input 0)) readable (noise (amplitude 1))))", "needs a (static" },
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"input-0\" (modbus (input 0)) readable (static 1) (noise (amplitude 1) (distribution cauchy))))",
 		  "distribution" },
-		{ "(device \"dev-1\" (unit-id 1) (input 0 (static 1) (noise (every-ms 10))))",
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"input-0\" (modbus (input 0)) readable (static 1) (noise (every-ms 10))))",
 		  "missing required option (amplitude" },
-		{ "(device \"dev-1\" (unit-id 1) (input 0 (static 1) (noise (amplitude -1))))", "0 or more" },
-		{ "(device \"dev-1\" (unit-id 1) (input 0 (static 1) (noise (amplitude 1) (every-ms 0))))", "every-ms" },
-		{ "(device \"dev-1\" (unit-id 1) (input 0 (static 1) (sine (offset 0) (amplitude 1) (period-ms 10))))",
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"input-0\" (modbus (input 0)) readable (static 1) (noise (amplitude -1))))", "0 or more" },
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"input-0\" (modbus (input 0)) readable (static 1) (noise (amplitude 1) (every-ms 0))))", "every-ms" },
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"input-0\" (modbus (input 0)) readable (static 1) (sine (offset 0) (amplitude 1) (period-ms 10))))",
 		  "only one of" },
-		{ "(device \"dev-1\" (unit-id 1) (input 0 (sine (offset 0) (amplitude 1) (period-ms 10)) (lag (target 1) (tau-ms 10))))",
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"input-0\" (modbus (input 0)) readable (sine (offset 0) (amplitude 1) (period-ms 10)) (lag (target 1) (tau-ms 10))))",
 		  "only one of" },
-		{ "(device \"dev-1\" (unit-id 1) (input 0 (ramp (from 0) (to 1)) (lag (target 1) (tau-ms 10))))",
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"input-0\" (modbus (input 0)) readable (ramp (from 0) (to 1)) (lag (target 1) (tau-ms 10))))",
 		  "only one of" },
-		{ "(device \"dev-1\" (unit-id 1) (input 0 (static 1) (degradation)))", "needs at least one of" },
-		{ "(device \"dev-1\" (unit-id 1) (input 0 (static 1) (degradation (after-ms 100))))", "needs at least one of" },
-		{ "(device \"dev-1\" (unit-id 1) (input 0 (static 1) (degradation (drift-per-hour 0))))",
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"input-0\" (modbus (input 0)) readable (static 1) (degradation)))", "needs at least one of" },
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"input-0\" (modbus (input 0)) readable (static 1) (degradation (after-ms 100))))", "needs at least one of" },
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"input-0\" (modbus (input 0)) readable (static 1) (degradation (drift-per-hour 0))))",
 		  "needs at least one of" },
-		{ "(device \"dev-1\" (unit-id 1) (input 0 (static 1) (degradation (noise-growth-per-hour -1))))",
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"input-0\" (modbus (input 0)) readable (static 1) (degradation (noise-growth-per-hour -1))))",
 		  "noise-growth-per-hour must be 0 or more" },
-		{ "(device \"dev-1\" (unit-id 1) (input 0 (static 1) (degradation (fail-after-ms -1))))", "fail-after-ms" },
-		{ "(device \"dev-1\" (unit-id 1) (input 0 (static 1) (degradation (fail-after-ms 4294967296))))",
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"input-0\" (modbus (input 0)) readable (static 1) (degradation (fail-after-ms -1))))", "fail-after-ms" },
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"input-0\" (modbus (input 0)) readable (static 1) (degradation (fail-after-ms 4294967296))))",
 		  "fail-after-ms" },
-		{ "(device \"dev-1\" (unit-id 1) (input 0 (static 1) (degradation (stuck-after-ms -5))))", "stuck-after-ms" },
-		{ "(device \"dev-1\" (unit-id 1) (input 0 (static 1) (degradation (after-ms 4294967296) (drift-per-hour 1))))",
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"input-0\" (modbus (input 0)) readable (static 1) (degradation (stuck-after-ms -5))))", "stuck-after-ms" },
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"input-0\" (modbus (input 0)) readable (static 1) (degradation (after-ms 4294967296) (drift-per-hour 1))))",
 		  "after-ms" },
-		{ "(device \"dev-1\" (unit-id 1) (input 0 (static 1) (degradation (fail-after-ms 5) (speed 2))))",
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"input-0\" (modbus (input 0)) readable (static 1) (degradation (fail-after-ms 5) (speed 2))))",
 		  "unknown option 'speed'" },
-		{ "(device \"dev-1\" (unit-id 1) (input 0 (degradation (fail-after-ms 5))))", "needs a (static" },
-		{ "(device \"dev-1\" (unit-id 1) (coil 0 (static on) (degradation (drift-per-hour 1))))",
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"input-0\" (modbus (input 0)) readable (degradation (fail-after-ms 5))))", "needs a (static" },
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"coil-0\" (modbus (coil 0)) readable writable (static on) (degradation (drift-per-hour 1))))",
 		  "only support stuck-after-ms and fail-after-ms" },
-		{ "(device \"dev-1\" (unit-id 1) (discrete 0 (static on) (degradation (noise-growth-per-hour 1))))",
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"discrete-0\" (modbus (discrete 0)) readable (static on) (degradation (noise-growth-per-hour 1))))",
 		  "only support stuck-after-ms and fail-after-ms" },
-		{ "(device \"dev-1\" (unit-id 1) (input 0 (static 1) (degradation (drift-per-hour \"x\"))))",
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"input-0\" (modbus (input 0)) readable (static 1) (degradation (drift-per-hour \"x\"))))",
 		  "drift-per-hour" },
-		{ "(device \"dev-1\" (unit-id 1) (holding 0 (static 1) (degradation (fail-after-ms 5)))"
-		    " (machine m (initial idle) (state idle (on-enter (set! (holding 0) 3)))))",
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (static 1) (degradation (fail-after-ms 5))) (machine m (initial idle) (state idle (on-enter (set! (holding 0) 3)))))",
 		  "machine cannot drive a ramp or modeled point" },
-		{ "(device \"dev-1\" (unit-id 1) (holding 0 (ramp (from 0) (to 4611686018427387904.0) (step 1) (mode bounce))))",
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (ramp (from 0) (to 4611686018427387904.0) (step 1) (mode bounce))))",
 		  NULL },
-		{ "(device \"dev-1\" (unit-id 1) (holding 0 (ramp (from 0) (to 9223372036854775808.0) (step 1) (mode bounce))))",
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (ramp (from 0) (to 9223372036854775808.0) (step 1) (mode bounce))))",
 		  "ramp range is too large for the step" },
-		{ "(device \"dev-1\" (unit-id 1) (holding 0 (ramp (from 0) (to 9223372036854777856.0) (step 1) (mode bounce))))",
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (ramp (from 0) (to 9223372036854777856.0) (step 1) (mode bounce))))",
 		  "ramp range is too large for the step" },
-		{ "(device \"dev-1\" (unit-id 1) (coil 0 (count 8193)))", "8192-point limit" },
-		{ "(device \"dev-1\" (unit-id 1) (coil 0 (count 8192)) (coil 8192 (static on)))", "8192-point limit" },
-		{ "(endpoint \"ep\" (port 1601)) (device \"a\" (unit-id 1) (any-unit on) (endpoints \"ep\") (holding 0))"
-		    "(device \"b\" (unit-id 2) (any-unit on) (endpoints \"ep\") (holding 0))",
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"coil-0\" (modbus (coil 0)) readable writable (count 8193)))", "8192-point limit" },
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"coil-0\" (modbus (coil 0)) readable writable (count 8192)) (point \"coil-8192\" (modbus (coil 8192)) readable writable (static on)))", "8192-point limit" },
+		{ "(endpoint \"ep\" (port 1601)) (device \"a\" (id (modbus 1)) (any-unit on) (endpoints \"ep\") (point \"holding-0\" (modbus (holding 0)) readable writable))(device \"b\" (id (modbus 2)) (any-unit on) (endpoints \"ep\") (point \"holding-0\" (modbus (holding 0)) readable writable))",
 		  "devices 'a' and 'b' both set any-unit" },
-		{ "(device \"dev-1\" (unit-id 1) (any-unit maybe) (holding 0))", "any-unit" },
-		{ "(endpoint \"ep\" (mode rtu-tcp)) (device \"dev-0\" (unit-id 0) (any-unit on) (holding 0))",
+		{ "(device \"dev-1\" (id (modbus 1)) (any-unit maybe) (point \"holding-0\" (modbus (holding 0)) readable writable))", "any-unit" },
+		{ "(endpoint \"ep\" (mode rtu-tcp)) (device \"dev-0\" (id (modbus 0)) (any-unit on) (point \"holding-0\" (modbus (holding 0)) readable writable))",
 		  "not valid for RTU/ASCII" },
-		{ "(endpoint \"ep\" (mode ascii-tcp)) (device \"dev-250\" (unit-id 250) (any-unit on) (holding 0))",
+		{ "(endpoint \"ep\" (mode ascii-tcp)) (device \"dev-250\" (id (modbus 250)) (any-unit on) (point \"holding-0\" (modbus (holding 0)) readable writable))",
 		  "not valid for RTU/ASCII" },
-		{ "(endpoint \"ep\" (port 1601)) (device \"dev-2\" (unit-id 1) (any-unit on) (endpoints \"ep\") (holding 0)) (device \"dev-1\" (unit-id 1) (endpoints \"ep\") (holding 0))",
+		{ "(endpoint \"ep\" (port 1601)) (device \"dev-2\" (id (modbus 1)) (any-unit on) (endpoints \"ep\") (point \"holding-0\" (modbus (holding 0)) readable writable)) (device \"dev-1\" (id (modbus 1)) (endpoints \"ep\") (point \"holding-0\" (modbus (holding 0)) readable writable))",
 		  "both use unit-id 1" },
-		{ "(device \"dev-1\" (unit-id 1) (fault (kind drop) (mode pdu)) (holding 0))",
+		{ "(device \"dev-1\" (id (modbus 1)) (fault (kind drop) (mode pdu)) (point \"holding-0\" (modbus (holding 0)) readable writable))",
 		  "mode is only valid for kind corrupt" },
-		{ "(device \"dev-1\" (unit-id 1) (fault (kind restart) (mode register)) (holding 0))",
+		{ "(device \"dev-1\" (id (modbus 1)) (fault (kind restart) (mode register)) (point \"holding-0\" (modbus (holding 0)) readable writable))",
 		  "mode is only valid for kind corrupt" },
 	};
 	run_cases(cases, ARRAY_COUNT(cases));
@@ -342,7 +335,7 @@ TEST(ConfigErrorsAreReadable)
 
 TEST(ConfigDefaults)
 {
-	config_t	config = load_ok("(endpoint \"ep\") (device \"dev-1\" (unit-id 1) (holding 0))");
+	config_t	config = load_ok("(endpoint \"ep\") (device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable))");
 	ASSERT_EQ(config.endpoints[0].port, ENDPOINT_DEFAULT_PORT);
 	ASSERT_EQ(config.endpoints[0].idle_timeout_ms, ENDPOINT_DEFAULT_IDLE_TIMEOUT_MS);
 	ASSERT_EQ(config.endpoints[0].frame_gap_ms, 0);
@@ -354,7 +347,7 @@ TEST(ConfigDefaults)
 	ASSERT_EQ(config.endpoints[0].stop_bits, 1);
 	ASSERT_EQ(config.devices[0]->unit_id, 1);
 
-	config = load_ok("(endpoint \"ep\") (device \"dev-1\" (unit-id 1) (holding 0))");
+	config = load_ok("(endpoint \"ep\") (device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable))");
 	ASSERT_EQ(config.endpoints[0].mode, ELK_MODE_TCP);
 	ASSERT_EQ(config.endpoints[0].path[0], '\0');
 
@@ -363,7 +356,7 @@ TEST(ConfigDefaults)
 	ASSERT_EQ(config.endpoints[0].tls_enabled, false);
 
 	/* No (endpoint ...) form: no endpoint at all, the config only simulates the devices. */
-	config = load_ok("(device \"dev-1\" (unit-id 1) (holding 0))");
+	config = load_ok("(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable))");
 	ASSERT_EQ(config.endpoint_count, 0);
 	ASSERT_EQ(config.devices[0]->endpoint_count, 0);
 }
@@ -373,31 +366,31 @@ TEST(ConfigDeviceRequiresUnitId)
 	config_t	config = { 0 };
 
 	static const struct cfg_case cases[] = {
-		{ "(device \"pump\" (holding 0))", "device 'pump': missing (unit-id N)" },
+		{ "(device \"pump\" (point \"holding-0\" (modbus (holding 0)) readable writable))", "device 'pump': missing (id (modbus UNIT))" },
 		{ "(device)", "expected (device \"NAME\" ...)" },
-		{ "(device \"dev-1\" (unit-id 1) (holding 0)) (device \"dev\" (holding 1))", "missing (unit-id N)" },
-		{ "(device \"dev-1\" (unit-id 1) (unit-id 2) (holding 0))", "unit-id is given more than once" },
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable)) (device \"dev\" (point \"holding-1\" (modbus (holding 1)) readable writable))", "missing (id (modbus UNIT))" },
+		{ "(device \"dev-1\" (id (modbus 1)) (id (modbus 2)) (point \"holding-0\" (modbus (holding 0)) readable writable))", "id is given more than once" },
 	};
 	run_cases(cases, ARRAY_COUNT(cases));
-	config = load_ok("(device \"dev-0\" (unit-id 0) (holding 0))");
+	config = load_ok("(device \"dev-0\" (id (modbus 0)) (point \"holding-0\" (modbus (holding 0)) readable writable))");
 	ASSERT_EQ(config.devices[0]->unit_id, 0);
 }
 
 TEST(ConfigAnyUnitDefaultsOffAllowsOneDevice)
 {
-	config_t	config = load_ok("(device \"dev-1\" (unit-id 1) (holding 0))");
+	config_t	config = load_ok("(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable))");
 	ASSERT_EQ(!config.devices[0]->any_unit);
-	config = load_ok("(device \"dev-1\" (unit-id 1) (any-unit off) (holding 0))");
+	config = load_ok("(device \"dev-1\" (id (modbus 1)) (any-unit off) (point \"holding-0\" (modbus (holding 0)) readable writable))");
 	ASSERT_EQ(!config.devices[0]->any_unit);
-	config = load_ok("(device \"dev-1\" (unit-id 1) (holding 0)) (device \"dev-2\" (unit-id 2) (any-unit on) (holding 0))");
+	config = load_ok("(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable)) (device \"dev-2\" (id (modbus 2)) (any-unit on) (point \"holding-0\" (modbus (holding 0)) readable writable))");
 	ASSERT_EQ(!config.devices[0]->any_unit && config.devices[1]->any_unit);
 	ASSERT_EQ(config.devices[1]->unit_id, 2);
-	config = load_ok("(device \"dev-1\" (unit-id 1) (any-unit on) (holding 0)) (device \"dev-2\" (unit-id 2) (any-unit off) (holding 0))");
+	config = load_ok("(device \"dev-1\" (id (modbus 1)) (any-unit on) (point \"holding-0\" (modbus (holding 0)) readable writable)) (device \"dev-2\" (id (modbus 2)) (any-unit off) (point \"holding-0\" (modbus (holding 0)) readable writable))");
 }
 
 TEST(ConfigFaultIsParsed)
 {
-	config_t	config = load_ok("(device \"dev-1\" (unit-id 1) (fault (kind delay) (delay-ms 300) (percent 40)) (holding 0))");
+	config_t	config = load_ok("(device \"dev-1\" (id (modbus 1)) (fault (kind delay) (delay-ms 300) (percent 40)) (point \"holding-0\" (modbus (holding 0)) readable writable))");
 	ASSERT_EQ(config.devices[0]->faults.present, FAULT_BIT(FAULT_DELAY));
 	ASSERT_EQ(config.devices[0]->faults.by_kind[FAULT_DELAY].delay_ms, 300);
 	ASSERT_EQ(config.devices[0]->faults.by_kind[FAULT_DELAY].percent, 40);
@@ -405,12 +398,12 @@ TEST(ConfigFaultIsParsed)
 
 TEST(ConfigFaultExceptionAndCorruptAreParsed)
 {
-	config_t	config = load_ok("(device \"dev-1\" (unit-id 1) (fault (kind error) (code 4)) (holding 0))");
+	config_t	config = load_ok("(device \"dev-1\" (id (modbus 1)) (fault (kind error) (code 4)) (point \"holding-0\" (modbus (holding 0)) readable writable))");
 	ASSERT_EQ(config.devices[0]->faults.present, FAULT_BIT(FAULT_ERROR));
 	ASSERT_EQ(config.devices[0]->faults.by_kind[FAULT_ERROR].error_code, 4);
 	ASSERT_EQ(config.devices[0]->faults.by_kind[FAULT_ERROR].percent, 100);
 
-	config = load_ok("(device \"dev-1\" (unit-id 1) (fault (kind corrupt) (percent 25)) (holding 0))");
+	config = load_ok("(device \"dev-1\" (id (modbus 1)) (fault (kind corrupt) (percent 25)) (point \"holding-0\" (modbus (holding 0)) readable writable))");
 	ASSERT_EQ(config.devices[0]->faults.present, FAULT_BIT(FAULT_CORRUPT));
 	ASSERT_EQ(config.devices[0]->faults.by_kind[FAULT_CORRUPT].error_code, 0);
 	ASSERT_EQ(config.devices[0]->faults.by_kind[FAULT_CORRUPT].percent, 25);
@@ -418,7 +411,7 @@ TEST(ConfigFaultExceptionAndCorruptAreParsed)
 
 TEST(ConfigErrorFaultCodeIsOptional)
 {
-	config_t	config = load_ok("(device \"dev-1\" (unit-id 1) (fault (kind error)) (holding 0))");
+	config_t	config = load_ok("(device \"dev-1\" (id (modbus 1)) (fault (kind error)) (point \"holding-0\" (modbus (holding 0)) readable writable))");
 	ASSERT_EQ(config.devices[0]->faults.present, FAULT_BIT(FAULT_ERROR));
 	ASSERT_EQ(config.devices[0]->faults.by_kind[FAULT_ERROR].error_code, 0);
 	ASSERT_EQ(config.devices[0]->faults.by_kind[FAULT_ERROR].percent, 100);
@@ -432,7 +425,7 @@ TEST(ConfigFaultAcceptsEveryStandardExceptionCode)
 
 	for (u32 i = 0; i < sizeof(codes) / sizeof(codes[0]); i++)
 	{
-		snprintf(text, sizeof(text), "(device \"dev-1\" (unit-id 1) (fault (kind error) (code %u)) (holding 0))",
+		snprintf(text, sizeof(text), "(device \"dev-1\" (id (modbus 1)) (fault (kind error) (code %u)) (point \"holding-0\" (modbus (holding 0)) readable writable))",
 			 codes[i]);
 		config = load_ok(text);
 		ASSERT_EQ(config.devices[0]->faults.by_kind[FAULT_ERROR].error_code, codes[i]);
@@ -441,11 +434,7 @@ TEST(ConfigFaultAcceptsEveryStandardExceptionCode)
 
 TEST(ConfigAcceptsMultipleDifferentFaultKinds)
 {
-	config_t	config = load_ok("(device \"dev-1\" (unit-id 1) (fault (kind delay) (delay-ms 200) (percent 30))"
-		     " (fault (kind drop) (percent 20))"
-		     " (fault (kind error) (code 4) (percent 10))"
-		     " (fault (kind corrupt) (percent 5))"
-		     " (fault (kind disconnect) (percent 1)) (holding 0))");
+	config_t	config = load_ok("(device \"dev-1\" (id (modbus 1)) (fault (kind delay) (delay-ms 200) (percent 30)) (fault (kind drop) (percent 20)) (fault (kind error) (code 4) (percent 10)) (fault (kind corrupt) (percent 5)) (fault (kind disconnect) (percent 1)) (point \"holding-0\" (modbus (holding 0)) readable writable))");
 	ASSERT_EQ(config.devices[0]->faults.present,
 		  (FAULT_BIT(FAULT_DELAY) | FAULT_BIT(FAULT_DROP) | FAULT_BIT(FAULT_ERROR) | FAULT_BIT(FAULT_CORRUPT) | FAULT_BIT(FAULT_DISCONNECT)));
 	ASSERT_EQ(config.devices[0]->faults.by_kind[FAULT_DELAY].delay_ms, 200);
@@ -460,11 +449,11 @@ TEST(ConfigAcceptsMultipleDifferentFaultKinds)
 TEST(ConfigRejectsDuplicateFaultKind)
 {
 	static const char* const texts[] = {
-		"(device \"dev-1\" (unit-id 1) (fault (kind delay) (delay-ms 1)) (fault (kind delay) (delay-ms 2)))",
-		"(device \"dev-1\" (unit-id 1) (fault (kind drop)) (fault (kind drop)))",
-		"(device \"dev-1\" (unit-id 1) (fault (kind error) (code 2)) (fault (kind error) (code 3)))",
-		"(device \"dev-1\" (unit-id 1) (fault (kind corrupt)) (fault (kind corrupt)))",
-		"(device \"dev-1\" (unit-id 1) (fault (kind disconnect)) (fault (kind disconnect)))",
+		"(device \"dev-1\" (id (modbus 1)) (fault (kind delay) (delay-ms 1)) (fault (kind delay) (delay-ms 2)))",
+		"(device \"dev-1\" (id (modbus 1)) (fault (kind drop)) (fault (kind drop)))",
+		"(device \"dev-1\" (id (modbus 1)) (fault (kind error) (code 2)) (fault (kind error) (code 3)))",
+		"(device \"dev-1\" (id (modbus 1)) (fault (kind corrupt)) (fault (kind corrupt)))",
+		"(device \"dev-1\" (id (modbus 1)) (fault (kind disconnect)) (fault (kind disconnect)))",
 	};
 	static const char* const kinds[] = { "delay", "drop", "error", "corrupt", "disconnect" };
 	config_t	config = { 0 };
@@ -491,7 +480,7 @@ TEST(ConfigDisconnectFaultModeRestrictions)
 				SERVER_MODES[i].mode == ELK_MODE_ASCII_TCP;
 
 		snprintf(text, sizeof(text),
-			 "(endpoint \"ep\" (mode %s)%s) (device \"dev-1\" (unit-id 1) (fault (kind disconnect) (percent 20)) (holding 0))",
+			 "(endpoint \"ep\" (mode %s)%s) (device \"dev-1\" (id (modbus 1)) (fault (kind disconnect) (percent 20)) (point \"holding-0\" (modbus (holding 0)) readable writable))",
 			 SERVER_MODES[i].name, SERVER_MODES[i].path_option);
 		if (tcp_like)
 		{
@@ -510,11 +499,11 @@ TEST(ConfigDisconnectFaultModeRestrictions)
 
 TEST(ConfigFaultRestartAndSensorDisconnectAreParsed)
 {
-	config_t	config = load_ok("(device \"dev-1\" (unit-id 1) (fault (kind restart) (percent 40)) (holding 0))");
+	config_t	config = load_ok("(device \"dev-1\" (id (modbus 1)) (fault (kind restart) (percent 40)) (point \"holding-0\" (modbus (holding 0)) readable writable))");
 	ASSERT_EQ(config.devices[0]->faults.present, FAULT_BIT(FAULT_RESTART));
 	ASSERT_EQ(config.devices[0]->faults.by_kind[FAULT_RESTART].percent, 40);
 
-	config = load_ok("(device \"dev-1\" (unit-id 1) (fault (kind sensor-disconnect) (percent 60)) (holding 0))");
+	config = load_ok("(device \"dev-1\" (id (modbus 1)) (fault (kind sensor-disconnect) (percent 60)) (point \"holding-0\" (modbus (holding 0)) readable writable))");
 	ASSERT_EQ(config.devices[0]->faults.present, FAULT_BIT(FAULT_SENSOR_DISCONNECT));
 	ASSERT_EQ(config.devices[0]->faults.by_kind[FAULT_SENSOR_DISCONNECT].percent, 60);
 }
@@ -525,10 +514,10 @@ TEST(ConfigFaultCorruptModesAreParsed)
 		const char*		text;
 		fault_corrupt_mode_t	mode;
 	} cases[] = {
-		{ "(device \"dev-1\" (unit-id 1) (fault (kind corrupt) (percent 10)) (holding 0))", FAULT_CORRUPT_PDU },
-		{ "(device \"dev-1\" (unit-id 1) (fault (kind corrupt) (mode pdu) (percent 10)) (holding 0))",
+		{ "(device \"dev-1\" (id (modbus 1)) (fault (kind corrupt) (percent 10)) (point \"holding-0\" (modbus (holding 0)) readable writable))", FAULT_CORRUPT_PDU },
+		{ "(device \"dev-1\" (id (modbus 1)) (fault (kind corrupt) (mode pdu) (percent 10)) (point \"holding-0\" (modbus (holding 0)) readable writable))",
 		  FAULT_CORRUPT_PDU },
-		{ "(device \"dev-1\" (unit-id 1) (fault (kind corrupt) (mode register) (percent 10)) (holding 0))",
+		{ "(device \"dev-1\" (id (modbus 1)) (fault (kind corrupt) (mode register) (percent 10)) (point \"holding-0\" (modbus (holding 0)) readable writable))",
 		  FAULT_CORRUPT_REGISTER },
 	};
 	config_t	config = { 0 };
@@ -541,8 +530,7 @@ TEST(ConfigFaultCorruptModesAreParsed)
 			  cases[i].mode);
 	}
 
-	config = load_ok("(endpoint \"ep\" (mode rtu-tcp))"
-		     " (device \"dev-1\" (unit-id 1) (fault (kind corrupt) (mode checksum) (percent 10)) (holding 0))");
+	config = load_ok("(endpoint \"ep\" (mode rtu-tcp)) (device \"dev-1\" (id (modbus 1)) (fault (kind corrupt) (mode checksum) (percent 10)) (point \"holding-0\" (modbus (holding 0)) readable writable))");
 	ASSERT_EQ(config.devices[0]->faults.by_kind[FAULT_CORRUPT].corrupt_mode,
 		  FAULT_CORRUPT_CHECKSUM);
 }
@@ -555,7 +543,7 @@ TEST(ConfigCorruptChecksumModeRestrictions)
 	for (u32 i = 0; i < ARRAY_COUNT(SERVER_MODES); i++)
 	{
 		snprintf(text, sizeof(text),
-			 "(endpoint \"ep\" (mode %s)%s) (device \"dev-1\" (unit-id 1) (fault (kind corrupt) (mode checksum)) (holding 0))",
+			 "(endpoint \"ep\" (mode %s)%s) (device \"dev-1\" (id (modbus 1)) (fault (kind corrupt) (mode checksum)) (point \"holding-0\" (modbus (holding 0)) readable writable))",
 			 SERVER_MODES[i].name, SERVER_MODES[i].path_option);
 		if (SERVER_MODES[i].mode == ELK_MODE_TCP)
 		{
@@ -575,14 +563,10 @@ TEST(ConfigRejectsChecksumOverlayInTcpEvenWhenInactive)
 	config_t	config = { 0 };
 
 	EXPECT_ERROR(
-		"(endpoint \"ep\" (mode tcp)) (device \"dev-1\" (unit-id 1) (holding 0)"
-		" (machine m (initial idle)"
-		"  (state idle (fault (kind corrupt) (mode checksum)))))",
+		"(endpoint \"ep\" (mode tcp)) (device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable) (machine m (initial idle)  (state idle (fault (kind corrupt) (mode checksum)))))",
 		"checksum is not valid in tcp mode");
 
-	config = load_ok("(endpoint \"ep\" (mode rtu-tcp)) (device \"dev-1\" (unit-id 1) (holding 0)"
-		     " (machine m (initial idle)"
-		     "  (state idle (fault (kind corrupt) (mode checksum)))))");
+	config = load_ok("(endpoint \"ep\" (mode rtu-tcp)) (device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable) (machine m (initial idle)  (state idle (fault (kind corrupt) (mode checksum)))))");
 	{
 		const fault_set_t* overlay =
 			&config.devices[0]->machines->defs[0].states[0].faults;
@@ -596,9 +580,7 @@ TEST(ConfigFaultScheduleIsParsed)
 	config_t	config = { 0 };
 	fault_t*	fault  = NULL;
 
-	config = load_ok("(device \"dev-1\" (unit-id 1) (fault (kind drop)"
-		     " (schedule (step (after-ms 100) (count 2))"
-		     "           (step (after-ms 50) (count 3)))) (holding 0))");
+	config = load_ok("(device \"dev-1\" (id (modbus 1)) (fault (kind drop) (schedule (step (after-ms 100) (count 2))           (step (after-ms 50) (count 3)))) (point \"holding-0\" (modbus (holding 0)) readable writable))");
 	fault = &config.devices[0]->faults.by_kind[FAULT_DROP];
 	ASSERT_EQ(config.devices[0]->faults.present, FAULT_BIT(FAULT_DROP));
 	ASSERT_EQ(fault->schedule_count == 2 && fault->schedule_id != 0);
@@ -611,84 +593,77 @@ TEST(ConfigFaultScheduleRejectsBadShapes)
 	char	text[1024];
 
 	static const struct cfg_case cases[] = {
-		{ "(device \"dev-1\" (unit-id 1) (fault (kind drop) (schedule)) (holding 0))", "schedule needs at least one" },
-		{ "(device \"dev-1\" (unit-id 1) (fault (kind drop) (schedule (step (count 1)))) (holding 0))",
+		{ "(device \"dev-1\" (id (modbus 1)) (fault (kind drop) (schedule)) (point \"holding-0\" (modbus (holding 0)) readable writable))", "schedule needs at least one" },
+		{ "(device \"dev-1\" (id (modbus 1)) (fault (kind drop) (schedule (step (count 1)))) (point \"holding-0\" (modbus (holding 0)) readable writable))",
 		  "missing required option (after-ms ...)" },
-		{ "(device \"dev-1\" (unit-id 1) (fault (kind drop) (schedule (step (after-ms 1)))) (holding 0))",
+		{ "(device \"dev-1\" (id (modbus 1)) (fault (kind drop) (schedule (step (after-ms 1)))) (point \"holding-0\" (modbus (holding 0)) readable writable))",
 		  "missing required option (count ...)" },
-		{ "(device \"dev-1\" (unit-id 1) (fault (kind drop)"
-		    " (schedule (step (after-ms 1) (count 1) (bogus 2)))) (holding 0))",
+		{ "(device \"dev-1\" (id (modbus 1)) (fault (kind drop) (schedule (step (after-ms 1) (count 1) (bogus 2)))) (point \"holding-0\" (modbus (holding 0)) readable writable))",
 		  "unknown option 'bogus'" },
-		{ "(device \"dev-1\" (unit-id 1) (fault (kind drop)"
-		    " (schedule (step (after-ms 1) (after-ms 2) (count 1)))) (holding 0))",
+		{ "(device \"dev-1\" (id (modbus 1)) (fault (kind drop) (schedule (step (after-ms 1) (after-ms 2) (count 1)))) (point \"holding-0\" (modbus (holding 0)) readable writable))",
 		  "given more than once" },
-		{ "(device \"dev-1\" (unit-id 1) (fault (kind drop)"
-		    " (schedule (step (after-ms -1) (count 1)))) (holding 0))",
+		{ "(device \"dev-1\" (id (modbus 1)) (fault (kind drop) (schedule (step (after-ms -1) (count 1)))) (point \"holding-0\" (modbus (holding 0)) readable writable))",
 		  "between 0 and 86400000" },
-		{ "(device \"dev-1\" (unit-id 1) (fault (kind drop)"
-		    " (schedule (step (after-ms 86400001) (count 1)))) (holding 0))",
+		{ "(device \"dev-1\" (id (modbus 1)) (fault (kind drop) (schedule (step (after-ms 86400001) (count 1)))) (point \"holding-0\" (modbus (holding 0)) readable writable))",
 		  "between 0 and 86400000" },
-		{ "(device \"dev-1\" (unit-id 1) (fault (kind drop)"
-		    " (schedule (step (after-ms 1) (count 0)))) (holding 0))",
+		{ "(device \"dev-1\" (id (modbus 1)) (fault (kind drop) (schedule (step (after-ms 1) (count 0)))) (point \"holding-0\" (modbus (holding 0)) readable writable))",
 		  "between 1 and 1000000" },
-		{ "(device \"dev-1\" (unit-id 1) (fault (kind drop)"
-		    " (schedule (step (after-ms 1) (count 1000001)))) (holding 0))",
+		{ "(device \"dev-1\" (id (modbus 1)) (fault (kind drop) (schedule (step (after-ms 1) (count 1000001)))) (point \"holding-0\" (modbus (holding 0)) readable writable))",
 		  "between 1 and 1000000" },
-		{ "(device \"dev-1\" (unit-id 1) (fault (kind drop) (percent 5)"
-		    " (schedule (step (after-ms 1) (count 1)))) (holding 0))",
+		{ "(device \"dev-1\" (id (modbus 1)) (fault (kind drop) (percent 5) (schedule (step (after-ms 1) (count 1)))) (point \"holding-0\" (modbus (holding 0)) readable writable))",
 		  "percent cannot be combined with schedule" },
 	};
 	run_cases(cases, ARRAY_COUNT(cases));
 
-EXPECT_ERROR(gen_text(text, sizeof(text), "(device \"dev-1\" (unit-id 1) (fault (kind drop) (schedule",
+EXPECT_ERROR(gen_text(text, sizeof(text), "(device \"dev-1\" (id (modbus 1)) (fault (kind drop) (schedule",
 			      " (step (after-ms 1) (count 1))", TRIGGER_MAX_STEPS + 1, ")) (holding 0))"),
 		     "schedule has more than 8 steps");
 }
 
 TEST(ConfigExceptionStatus)
 {
-	config_t	config = load_ok("(device \"dev-1\" (unit-id 1) (exception-status 255) (holding 0))");
+	config_t	config = load_ok("(device \"dev-1\" (id (modbus 1)) (exception-status 255) (point \"holding-0\" (modbus (holding 0)) readable writable))");
 	ASSERT_EQ(config.devices[0]->exception_status, 255);
 
-	config = load_ok("(device \"dev-1\" (unit-id 1) (holding 0))");
+	config = load_ok("(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable))");
 	ASSERT_EQ(config.devices[0]->exception_status, 0);
 
 	char		err[256] = "";
 
-	ASSERT_FAILURE(ts_load_config_text("(device \"dev-1\" (unit-id 1) (exception-status 256) (holding 0))", &config, err, sizeof(err)));
+	ASSERT_FAILURE(ts_load_config_text("(device \"dev-1\" (id (modbus 1)) (exception-status 256) (point \"holding-0\" (modbus (holding 0)) readable writable))", &config, err, sizeof(err)));
 	ASSERT_EQ(strstr(err, "between 0 and 255") != NULL);
 }
 
 TEST(ConfigReportServerId)
 {
-	config_t	config = load_ok("(device \"dev-1\" (unit-id 1) (server-id 42) (run-indicator 0) (holding 0))");
+	config_t	config = load_ok("(device \"dev-1\" (id (modbus 1)) (server-id 42) (run-indicator 0) (point \"holding-0\" (modbus (holding 0)) readable writable))");
 	ASSERT_EQ(config.devices[0]->server_id, 42);
 	ASSERT_EQ(config.devices[0]->run_indicator, 0);
 
-	config = load_ok("(device \"dev-1\" (unit-id 1) (holding 0))");
+	config = load_ok("(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable))");
 	ASSERT_EQ(config.devices[0]->server_id, 0);
 	ASSERT_EQ(config.devices[0]->run_indicator, 0xFF);
 
 	static const struct cfg_case cases[] = {
-		{ "(device \"dev-1\" (unit-id 1) (server-id 256) (holding 0))", "between 0 and 255" },
-		{ "(device \"dev-1\" (unit-id 1) (run-indicator 256) (holding 0))", "between 0 and 255" },
+		{ "(device \"dev-1\" (id (modbus 1)) (server-id 256) (point \"holding-0\" (modbus (holding 0)) readable writable))", "between 0 and 255" },
+		{ "(device \"dev-1\" (id (modbus 1)) (run-indicator 256) (point \"holding-0\" (modbus (holding 0)) readable writable))", "between 0 and 255" },
 	};
 	run_cases(cases, ARRAY_COUNT(cases));
 }
 
 TEST(ConfigServerIdAdditionalData)
 {
-	config_t	config = load_ok("(device \"dev-1\" (unit-id 1) (server-id-additional-data \"00fFa510\") (holding 0))");
+	config_t	config = load_ok("(device \"dev-1\" (id (modbus 1)) (server-id-additional-data \"00fFa510\") (point \"holding-0\" (modbus (holding 0)) readable writable))");
 	ASSERT_EQ(config.devices[0]->server_id_additional_data_len, 4);
 	ASSERT_EQ(config.devices[0]->server_id_additional_data[0], 0x00);
 	ASSERT_EQ(config.devices[0]->server_id_additional_data[1], 0xFF);
 	ASSERT_EQ(config.devices[0]->server_id_additional_data[2], 0xA5);
 	ASSERT_EQ(config.devices[0]->server_id_additional_data[3], 0x10);
 
-	config = load_ok("(device \"dev-1\" (unit-id 1) (server-id-additional-data \"\") (holding 0))");
+	config = load_ok("(device \"dev-1\" (id (modbus 1)) (server-id-additional-data \"\") (point \"holding-0\" (modbus (holding 0)) readable writable))");
 	ASSERT_EQ(config.devices[0]->server_id_additional_data_len, 0);
 
-	config = load_ok("(device \"dev-1\" (unit-id 1) (holding 0))");
+	config = load_ok("(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable))");
 	ASSERT_EQ(config.devices[0]->server_id_additional_data_len, 0);
 
 	char		hex[2 * (DEVICE_SERVER_ID_ADDITIONAL_DATA_MAX + 1) + 1];
@@ -697,7 +672,7 @@ TEST(ConfigServerIdAdditionalData)
 	for (u32 i = 0; i < 2 * DEVICE_SERVER_ID_ADDITIONAL_DATA_MAX; i++)
 		hex[i] = (i % 2 == 0) ? 'A' : (char)('0' + (i / 2) % 10);
 	hex[2 * DEVICE_SERVER_ID_ADDITIONAL_DATA_MAX] = '\0';
-	snprintf(text, sizeof(text), "(device \"dev-1\" (unit-id 1) (server-id-additional-data \"%s\"))", hex);
+	snprintf(text, sizeof(text), "(device \"dev-1\" (id (modbus 1)) (server-id-additional-data \"%s\"))", hex);
 
 	config = load_ok(text);
 	ASSERT_EQ(config.devices[0]->server_id_additional_data_len,
@@ -707,9 +682,9 @@ TEST(ConfigServerIdAdditionalData)
 		  0xA8);
 
 	static const struct cfg_case cases[] = {
-		{ "(device \"dev-1\" (unit-id 1) (server-id-additional-data \"abc\"))", "even number of hex digits" },
-		{ "(device \"dev-1\" (unit-id 1) (server-id-additional-data \"00gg\"))", "invalid hex digit" },
-		{ "(device \"dev-1\" (unit-id 1) (server-id-additional-data 1234))", "expected text in double quotes" },
+		{ "(device \"dev-1\" (id (modbus 1)) (server-id-additional-data \"abc\"))", "even number of hex digits" },
+		{ "(device \"dev-1\" (id (modbus 1)) (server-id-additional-data \"00gg\"))", "invalid hex digit" },
+		{ "(device \"dev-1\" (id (modbus 1)) (server-id-additional-data 1234))", "expected text in double quotes" },
 	};
 	run_cases(cases, ARRAY_COUNT(cases));
 
@@ -717,7 +692,7 @@ TEST(ConfigServerIdAdditionalData)
 
 	memset(hex, '0', sizeof(hex) - 1);
 	hex[sizeof(hex) - 1] = '\0';
-	snprintf(text, sizeof(text), "(device \"dev-1\" (unit-id 1) (server-id-additional-data \"%s\"))", hex);
+	snprintf(text, sizeof(text), "(device \"dev-1\" (id (modbus 1)) (server-id-additional-data \"%s\"))", hex);
 
 	ASSERT_FAILURE(ts_load_config_text(text, &config, err, sizeof(err)));
 	ASSERT_EQ(strstr(err, "too many hex digits") != NULL);
@@ -726,66 +701,64 @@ TEST(ConfigServerIdAdditionalData)
 
 TEST(ConfigComStatus)
 {
-	config_t	config = load_ok("(device \"dev-1\" (unit-id 1) (com-status 65535) (holding 0))");
+	config_t	config = load_ok("(device \"dev-1\" (id (modbus 1)) (com-status 65535) (point \"holding-0\" (modbus (holding 0)) readable writable))");
 	ASSERT_EQ(config.devices[0]->com_status, 0xFFFF);
 
-	config = load_ok("(device \"dev-1\" (unit-id 1) (com-status 0) (holding 0))");
+	config = load_ok("(device \"dev-1\" (id (modbus 1)) (com-status 0) (point \"holding-0\" (modbus (holding 0)) readable writable))");
 	ASSERT_EQ(config.devices[0]->com_status, 0);
 
-	config = load_ok("(device \"dev-1\" (unit-id 1) (holding 0))");
+	config = load_ok("(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable))");
 	ASSERT_EQ(config.devices[0]->com_status, 0);
 
 	static const struct cfg_case cases[] = {
-		{ "(device \"dev-1\" (unit-id 1) (com-status 1) (holding 0))", "must be 0 (ready) or 65535 (busy)" },
-		{ "(device \"dev-1\" (unit-id 1) (com-status 65534) (holding 0))", "must be 0 (ready) or 65535 (busy)" },
-		{ "(device \"dev-1\" (unit-id 1) (com-status -1) (holding 0))", "between 0 and 65535" },
-		{ "(device \"dev-1\" (unit-id 1) (com-status 65536) (holding 0))", "between 0 and 65535" },
-		{ "(device \"dev-1\" (unit-id 1) (com-status \"busy\") (holding 0))", "whole number" },
+		{ "(device \"dev-1\" (id (modbus 1)) (com-status 1) (point \"holding-0\" (modbus (holding 0)) readable writable))", "must be 0 (ready) or 65535 (busy)" },
+		{ "(device \"dev-1\" (id (modbus 1)) (com-status 65534) (point \"holding-0\" (modbus (holding 0)) readable writable))", "must be 0 (ready) or 65535 (busy)" },
+		{ "(device \"dev-1\" (id (modbus 1)) (com-status -1) (point \"holding-0\" (modbus (holding 0)) readable writable))", "between 0 and 65535" },
+		{ "(device \"dev-1\" (id (modbus 1)) (com-status 65536) (point \"holding-0\" (modbus (holding 0)) readable writable))", "between 0 and 65535" },
+		{ "(device \"dev-1\" (id (modbus 1)) (com-status \"busy\") (point \"holding-0\" (modbus (holding 0)) readable writable))", "whole number" },
 	};
 	run_cases(cases, ARRAY_COUNT(cases));
 }
 
 TEST(ConfigComEvents)
 {
-	config_t	config = load_ok("(device \"dev-1\" (unit-id 1) (com-event 0) (com-event 255) (com-event 7) (holding 0))");
+	config_t	config = load_ok("(device \"dev-1\" (id (modbus 1)) (com-event 0) (com-event 255) (com-event 7) (point \"holding-0\" (modbus (holding 0)) readable writable))");
 	ASSERT_EQ(config.devices[0]->com_event_log_count, 3);
 	ASSERT_EQ(config.devices[0]->com_events[0], 0);
 	ASSERT_EQ(config.devices[0]->com_events[1], 255);
 	ASSERT_EQ(config.devices[0]->com_events[2], 7);
 
-	config = load_ok("(device \"dev-1\" (unit-id 1) (holding 0))");
+	config = load_ok("(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable))");
 	ASSERT_EQ(config.devices[0]->com_event_log_count, 0);
 
-	char		text[1024];
+	char		text[4096];
 
-	gen_text(text, sizeof(text), "(device \"dev-1\" (unit-id 1) (holding 0)", " (com-event @)", DEVICE_MAX_COM_EVENTS, ")");
+	gen_text(text, sizeof(text), "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable)", " (com-event @)", DEVICE_MAX_COM_EVENTS, ")");
 	config = load_ok(text);
 	ASSERT_EQ(config.devices[0]->com_event_log_count, DEVICE_MAX_COM_EVENTS);
 	for (u32 i = 0; i < DEVICE_MAX_COM_EVENTS; i++)
 		ASSERT_EQ(config.devices[0]->com_events[i], (u8)i);
 
-	gen_text(text, sizeof(text), "(device \"dev-1\" (unit-id 1) (holding 0)", " (com-event @)", DEVICE_MAX_COM_EVENTS + 1, ")");
+	gen_text(text, sizeof(text), "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable)", " (com-event @)", DEVICE_MAX_COM_EVENTS + 1, ")");
 	EXPECT_ERROR(text, "too many (com-event ...) entries (max 64)");
 
 	static const struct cfg_case cases[] = {
-		{ "(device \"dev-1\" (unit-id 1) (com-event 256) (holding 0))", "between 0 and 255" },
-		{ "(device \"dev-1\" (unit-id 1) (com-event -1) (holding 0))", "between 0 and 255" },
-		{ "(device \"dev-1\" (unit-id 1) (com-event \"x\") (holding 0))", "whole number" },
+		{ "(device \"dev-1\" (id (modbus 1)) (com-event 256) (point \"holding-0\" (modbus (holding 0)) readable writable))", "between 0 and 255" },
+		{ "(device \"dev-1\" (id (modbus 1)) (com-event -1) (point \"holding-0\" (modbus (holding 0)) readable writable))", "between 0 and 255" },
+		{ "(device \"dev-1\" (id (modbus 1)) (com-event \"x\") (point \"holding-0\" (modbus (holding 0)) readable writable))", "whole number" },
 	};
 	run_cases(cases, ARRAY_COUNT(cases));
 }
 
 TEST(ConfigDeviceIdentification)
 {
-	config_t	config = load_ok("(device \"dev-1\" (unit-id 1) (holding 0))");
+	config_t	config = load_ok("(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable))");
 	ASSERT_EQ(config.devices[0]->device_id[DEVICE_ID_VENDOR_NAME], "elk");
 	ASSERT_EQ(config.devices[0]->device_id[DEVICE_ID_PRODUCT_CODE], "elk");
 	ASSERT_EQ(config.devices[0]->device_id[DEVICE_ID_MAJOR_MINOR_REVISION], "1.0");
 	ASSERT_EQ(config.devices[0]->device_id[DEVICE_ID_VENDOR_URL][0], '\0');
 
-	config = load_ok("(device \"dev-1\" (unit-id 1) (vendor-name \"Acme\") (product-code \"P1\") (major-minor-revision \"2.3\")"
-	     "        (vendor-url \"https://acme.invalid\") (product-name \"Sim\")"
-	     "        (model-name \"M\") (user-application-name \"App\") (holding 0))");
+	config = load_ok("(device \"dev-1\" (id (modbus 1)) (vendor-name \"Acme\") (product-code \"P1\") (major-minor-revision \"2.3\") (vendor-url \"https://acme.invalid\") (product-name \"Sim\") (model-name \"M\") (user-application-name \"App\") (point \"holding-0\" (modbus (holding 0)) readable writable))");
 	ASSERT_EQ(config.devices[0]->device_id[DEVICE_ID_VENDOR_NAME], "Acme");
 	ASSERT_EQ(config.devices[0]->device_id[DEVICE_ID_PRODUCT_CODE], "P1");
 	ASSERT_EQ(config.devices[0]->device_id[DEVICE_ID_MAJOR_MINOR_REVISION], "2.3");
@@ -800,7 +773,7 @@ TEST(ConfigDeviceIdentification)
 
 	memset(longv, 'x', 245);
 	longv[245] = '\0';
-	snprintf(text, sizeof(text), "(device \"dev-1\" (unit-id 1) (vendor-name \"%s\") (holding 0))", longv);
+	snprintf(text, sizeof(text), "(device \"dev-1\" (id (modbus 1)) (vendor-name \"%s\") (point \"holding-0\" (modbus (holding 0)) readable writable))", longv);
 	ASSERT_FAILURE(ts_load_config_text(text, &config, err, sizeof(err)));
 	ASSERT_EQ(strstr(err, "vendor-name is too long") != NULL);
 	ASSERT_EQ(strstr(err, "FC 43 / 0x2B MEI 14") != NULL);
@@ -809,18 +782,17 @@ TEST(ConfigDeviceIdentification)
 
 	memset(maxv, 'V', 244);
 	maxv[244] = '\0';
-	snprintf(text, sizeof(text), "(device \"dev-1\" (unit-id 1) (vendor-name \"%s\") (holding 0))", maxv);
+	snprintf(text, sizeof(text), "(device \"dev-1\" (id (modbus 1)) (vendor-name \"%s\") (point \"holding-0\" (modbus (holding 0)) readable writable))", maxv);
 	config = load_ok(text);
 	ASSERT_EQ(strlen(config.devices[0]->device_id[DEVICE_ID_VENDOR_NAME]), 244);
 }
 
 TEST(ConfigDeviceIdObject)
 {
-	config_t	config = load_ok("(device \"dev-1\" (unit-id 1) (holding 0))");
+	config_t	config = load_ok("(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable))");
 	ASSERT_EQ(config.devices[0]->extended_id_count, 0);
 
-	config = load_ok("(device \"dev-1\" (unit-id 1) (device-id-object 200 \"last\") (device-id-object 128 \"first\")"
-	     "        (device-id-object 150 \"middle\") (holding 0))");
+	config = load_ok("(device \"dev-1\" (id (modbus 1)) (device-id-object 200 \"last\") (device-id-object 128 \"first\") (device-id-object 150 \"middle\") (point \"holding-0\" (modbus (holding 0)) readable writable))");
 	ASSERT_EQ(config.devices[0]->extended_id_count, 3);
 	ASSERT_EQ(config.devices[0]->extended_id[0].id, 128);
 	ASSERT_EQ(config.devices[0]->extended_id[0].value, "first");
@@ -833,11 +805,11 @@ TEST(ConfigDeviceIdObject)
 	u32		off = 0;
 	char		buf[80];
 
-	off += (u32)snprintf(text + off, sizeof(text) - off, "(device \"dev-1\" (unit-id 1)");
+	off += (u32)snprintf(text + off, sizeof(text) - off, "(device \"dev-1\" (id (modbus 1))");
 	for (u32 i = 0; i < DEVICE_MAX_EXTENDED_IDS; i++)
 		off += (u32)snprintf(text + off, sizeof(text) - off,
 				    " (device-id-object %u \"v%u\")", 128 + i, i);
-	off += (u32)snprintf(text + off, sizeof(text) - off, " (holding 0))");
+	off += (u32)snprintf(text + off, sizeof(text) - off, " (point \"holding-0\" (modbus (holding 0)) readable writable))");
 	config = load_ok(text);
 	ASSERT_EQ(config.devices[0]->extended_id_count, DEVICE_MAX_EXTENDED_IDS);
 	ASSERT_EQ(config.devices[0]->extended_id[0].id, 128);
@@ -847,21 +819,21 @@ TEST(ConfigDeviceIdObject)
 
 	config = (config_t){ 0 };
 	off = 0;
-	off += (u32)snprintf(text + off, sizeof(text) - off, "(device \"dev-1\" (unit-id 1)");
+	off += (u32)snprintf(text + off, sizeof(text) - off, "(device \"dev-1\" (id (modbus 1))");
 	for (u32 i = 0; i <= DEVICE_MAX_EXTENDED_IDS; i++)
 		off += (u32)snprintf(text + off, sizeof(text) - off,
 				    " (device-id-object %u \"v%u\")", 128 + i, i);
-	off += (u32)snprintf(text + off, sizeof(text) - off, " (holding 0))");
+	off += (u32)snprintf(text + off, sizeof(text) - off, " (point \"holding-0\" (modbus (holding 0)) readable writable))");
 	EXPECT_ERROR(text, "too many device-id-object entries (max 32)");
 
 	static const struct cfg_case cases[] = {
-		{ "(device \"dev-1\" (unit-id 1) (device-id-object 127 \"x\") (holding 0))",
+		{ "(device \"dev-1\" (id (modbus 1)) (device-id-object 127 \"x\") (point \"holding-0\" (modbus (holding 0)) readable writable))",
 		  "device-id-object ID must be between 128 and 255" },
-		{ "(device \"dev-1\" (unit-id 1) (device-id-object 256 \"x\") (holding 0))",
+		{ "(device \"dev-1\" (id (modbus 1)) (device-id-object 256 \"x\") (point \"holding-0\" (modbus (holding 0)) readable writable))",
 		  "device-id-object ID must be between 128 and 255" },
-		{ "(device \"dev-1\" (unit-id 1) (device-id-object 200 \"a\") (device-id-object 200 \"b\") (holding 0))",
+		{ "(device \"dev-1\" (id (modbus 1)) (device-id-object 200 \"a\") (device-id-object 200 \"b\") (point \"holding-0\" (modbus (holding 0)) readable writable))",
 		  "device-id-object 200 is configured more than once" },
-		{ "(device \"dev-1\" (unit-id 1) (device-id-object 128 \"\") (holding 0))",
+		{ "(device \"dev-1\" (id (modbus 1)) (device-id-object 128 \"\") (point \"holding-0\" (modbus (holding 0)) readable writable))",
 		  "device-id-object text must not be empty" },
 	};
 	run_cases(cases, ARRAY_COUNT(cases));
@@ -870,7 +842,7 @@ TEST(ConfigDeviceIdObject)
 
 	memset(longv, 'x', 245);
 	longv[245] = '\0';
-	snprintf(text, sizeof(text), "(device \"dev-1\" (unit-id 1) (device-id-object 128 \"%s\") (holding 0))", longv);
+	snprintf(text, sizeof(text), "(device \"dev-1\" (id (modbus 1)) (device-id-object 128 \"%s\") (point \"holding-0\" (modbus (holding 0)) readable writable))", longv);
 	EXPECT_ERROR(text, "device-id-object text is too long");
 }
 
@@ -900,16 +872,19 @@ TEST(ConfigErrorNamesTheLineOfTheOption)
 	char	e[512] = "";
 
 	/* An option of an endpoint written over several lines: the option's own line. */
-	load_error("(endpoint \"ep\"\n  (mode tcp)\n  (port 99999))\n(device \"dev-1\" (unit-id 1))", e, sizeof(e));
+	load_error("(endpoint \"ep\"\n  (mode tcp)\n  (port 99999))\n(device \"dev-1\" (id (modbus 1)))", e, sizeof(e));
 	ASSERT_MSG(strcmp(e, "line 3: (port 99999): must be between 1 and 65535") == 0, "got: %s", e);
 
 	/* An option nested two levels deep in a multi-line top-level form. */
-	load_error("; comment\n\n(device \"dev-1\"\n  (unit-id 1)\n  (holding 0\n    (static 1)\n    (bogus 5)))", e, sizeof(e));
-	ASSERT_MSG(strncmp(e, "line 7: holding: unknown option 'bogus'", 39) == 0, "got: %s", e);
+	load_error("; comment\n\n(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (static 1) (bogus 5)))", e, sizeof(e));
+	ASSERT_MSG(strncmp(e, "line 3: point: unknown option 'bogus'", 37) == 0, "got: %s", e);
 
 	/* A duplicated option is blamed on the second one. */
-	load_error("(device \"dev-1\" (unit-id 1)\n  (holding 0\n    (static 1)\n    (static 2)))", e, sizeof(e));
-	ASSERT_MSG(strncmp(e, "line 4: holding: option 'static' is given more than once", 57) == 0, "got: %s", e);
+	load_error("(device \"dev-1\"\n"
+		   "  (id (modbus 1))\n"
+		   "  (point \"holding-0\"\n"
+		   "    (modbus (holding 0)) readable writable (static 1) (static 2)))", e, sizeof(e));
+	ASSERT_MSG(strcmp(e, "line 4: point: option 'static' is given more than once") == 0, "got: %s", e);
 }
 
 TEST(ConfigErrorNamesTheLineOfTheForm)
@@ -918,19 +893,22 @@ TEST(ConfigErrorNamesTheLineOfTheForm)
 
 	/* An error about the form as a whole is on the line of its head, not where it ends. */
 	load_error("\n\n(device\n  \"a\")\n", e, sizeof(e));
-	ASSERT_MSG(strncmp(e, "line 3: device 'a': missing (unit-id N)", 39) == 0, "got: %s", e);
-	load_error("(device \"dev-1\" (unit-id 1))\n\n(frob 1)", e, sizeof(e));
+	ASSERT_MSG(strncmp(e, "line 3: device 'a': missing (id (modbus UNIT))", 46) == 0, "got: %s", e);
+	load_error("(device \"dev-1\" (id (modbus 1)))\n\n(frob 1)", e, sizeof(e));
 	ASSERT_MSG(strncmp(e, "line 3: unknown top-level form 'frob'", 37) == 0, "got: %s", e);
 
-	/* A deferred action body is blamed on its (on-write ...) form. */
-	load_error("(device \"dev-1\" (unit-id 1)\n  (holding 0\n    (static 1)\n    (on-write\n      (frob 1))))", e, sizeof(e));
-	ASSERT_MSG(strncmp(e, "line 4: ", 8) == 0, "got: %s", e);
+	/* A deferred action body is blamed on its (on-write ...) form and names the point. */
+	load_error("(device \"dev-1\"\n"
+		   "  (id (modbus 1))\n"
+		   "  (point \"holding-0\"\n"
+		   "    (modbus (holding 0)) readable writable (static 1) (on-write (frob 1))))", e, sizeof(e));
+	ASSERT_MSG(strcmp(e, "line 4: device 'dev-1': point 'holding-0' on-write: unknown action frob") == 0,
+		   "got: %s", e);
 
 	/* Checks across forms name the form that is at fault. */
-	load_error("(endpoint \"a\" (mode tcp) (port 1502))\n(endpoint \"b\" (mode tcp) (port 1502))\n"
-		   "(device \"dev-1\" (unit-id 1) (endpoints \"a\" \"b\"))", e, sizeof(e));
+	load_error("(endpoint \"a\" (mode tcp) (port 1502))\n(endpoint \"b\" (mode tcp) (port 1502))\n(device \"dev-1\" (id (modbus 1)) (endpoints \"a\" \"b\"))", e, sizeof(e));
 	ASSERT_MSG(strncmp(e, "line 2: endpoints 'a' and 'b' both listen on TCP port 1502", 58) == 0, "got: %s", e);
-	load_error("(endpoint \"ep\" (port 1502))\n(device \"dev-1\" (unit-id 1) (endpoints \"ep\"))\n(device\n  \"dev-1b\"\n  (unit-id 1)\n  (endpoints \"ep\"))", e, sizeof(e));
+	load_error("(endpoint \"ep\" (port 1502))\n(device \"dev-1\" (id (modbus 1)) (endpoints \"ep\"))\n(device \"dev-1b\" (id (modbus 1)) (endpoints \"ep\"))", e, sizeof(e));
 	ASSERT_MSG(strncmp(e, "line 3: devices ", 16) == 0, "got: %s", e);
 
 	/* Not about a form: no line. */
@@ -943,12 +921,12 @@ TEST(ConfigSyntaxErrorNamesALine)
 	char	e[512] = "";
 
 	/* A form that is never closed: the line it was opened on. */
-	load_error("(device \"dev-1\" (unit-id 1))\n\n; note\n(device\n  \"dev-2\"\n  (unit-id 2)\n", e, sizeof(e));
+	load_error("(device \"dev-1\" (id (modbus 1)))\n\n; note\n(device \"dev-2\" (id (modbus 2))", e, sizeof(e));
 	ASSERT_MSG(strcmp(e, "line 4: syntax error: missing close paren") == 0, "got: %s", e);
 	/* A stray close paren: its own line. */
-	load_error("(device \"dev-1\" (unit-id 1))\n  )\n", e, sizeof(e));
+	load_error("(device \"dev-1\" (id (modbus 1)))\n  )\n", e, sizeof(e));
 	ASSERT_MSG(strcmp(e, "line 2: syntax error: unexpected close paren") == 0, "got: %s", e);
-	load_error("#| a\nb |#\n(device \"dev-1\" (unit-id 1) (note \"abc", e, sizeof(e));
+	load_error("#| a\nb |#\n(device \"dev-1\" (id (modbus 1)) (note \"abc", e, sizeof(e));
 	ASSERT_MSG(strncmp(e, "line 3: syntax error: ", 22) == 0, "got: %s", e);
 }
 
@@ -960,8 +938,8 @@ TEST(ConfigFileErrorNamesTheFile)
 
 	DEFER(ts_defer_arena_release, &persist);
 	DEFER(ts_defer_arena_release, &scratch);
-	ASSERT_FAILURE(config_load(persist, scratch, "(device \"dev\"\n  (unit-id 70000))", "plc.scm", NULL, 0, &c));
-	ASSERT_MSG(strcmp(c.error, "plc.scm:2: (unit-id 70000): must be between 0 and 255") == 0, "got: %s", c.error);
+	ASSERT_FAILURE(config_load(persist, scratch, "(device \"dev\" (id (modbus 70000)))", "plc.scm", NULL, 0, &c));
+	ASSERT_MSG(strcmp(c.error, "plc.scm:1: (modbus 70000): expected (modbus UNIT) with a whole number between 0 and 255") == 0, "got: %s", c.error);
 	ASSERT_FAILURE(config_load(persist, scratch, "", "plc.scm", NULL, 0, &c));
 	ASSERT_MSG(strcmp(c.error, "plc.scm: the file has no (device ...) form") == 0, "got: %s", c.error);
 }
@@ -971,7 +949,7 @@ TEST(ConfigBoolWords)
 	config_t	config = { 0 };
 	u16		out = 9;
 
-	config = load_ok("(device \"dev-1\" (unit-id 1) (coil 0 (static yes)) (coil 1 (static #f)) (coil 2 (static 1)))");
+	config = load_ok("(device \"dev-1\" (id (modbus 1)) (point \"coil-0\" (modbus (coil 0)) readable writable (static yes)) (point \"coil-1\" (modbus (coil 1)) readable writable (static #f)) (point \"coil-2\" (modbus (coil 2)) readable writable (static 1)))");
 	device_read(config.devices[0], SPACE_COIL, 0, 1, &out);
 	ASSERT_EQ(out, 1);
 	device_read(config.devices[0], SPACE_COIL, 1, 1, &out);
@@ -985,22 +963,20 @@ TEST(ConfigFileRecords)
 	config_t	config = { 0 };
 	u16		out[3] = { 0, 0, 0 };
 
-	config = load_ok("(device \"dev-1\" (unit-id 1)"
-	     "  (file 1 (record 0 4660 22136))"
-	     "  (file 4 (record 10 1 2 3)))");
+	config = load_ok("(device \"dev-1\" (id (modbus 1)) (file 1 (record 0 4660 22136)) (file 4 (record 10 1 2 3)))");
 	ASSERT_SUCCESS(device_read_file_records(config.devices[0], 1, 0, 2, out));
 	ASSERT_EQ(out[0] == 0x1234 && out[1] == 0x5678);
 	ASSERT_SUCCESS(device_read_file_records(config.devices[0], 4, 10, 3, out));
 	ASSERT_EQ(out[0] == 1 && out[1] == 2 && out[2] == 3);
 
 	static const struct cfg_case cases[] = {
-		{ "(device \"dev-1\" (unit-id 1) (file 1))", "at least one (record" },
-		{ "(device \"dev-1\" (unit-id 1) (file 1 (record 0)))", "(record REC_NO VALUE" },
-		{ "(device \"dev-1\" (unit-id 1) (file 1 (record 10000 1)))", "between 0 and 9999" },
-		{ "(device \"dev-1\" (unit-id 1) (file 0 (record 0 1)))", "between 1 and 65535" },
-		{ "(device \"dev-1\" (unit-id 1) (file 65536 (record 0 1)))", "between 1 and 65535" },
-		{ "(device \"dev-1\" (unit-id 1) (file 1 (record 0 65536)))", "between 0 and 65535" },
-		{ "(device \"dev-1\" (unit-id 1) (file 1 (record 0 1 2) (record 1 3)))", "overlaps another record" },
+		{ "(device \"dev-1\" (id (modbus 1)) (file 1))", "at least one (record" },
+		{ "(device \"dev-1\" (id (modbus 1)) (file 1 (record 0)))", "(record REC_NO VALUE" },
+		{ "(device \"dev-1\" (id (modbus 1)) (file 1 (record 10000 1)))", "between 0 and 9999" },
+		{ "(device \"dev-1\" (id (modbus 1)) (file 0 (record 0 1)))", "between 1 and 65535" },
+		{ "(device \"dev-1\" (id (modbus 1)) (file 65536 (record 0 1)))", "between 1 and 65535" },
+		{ "(device \"dev-1\" (id (modbus 1)) (file 1 (record 0 65536)))", "between 0 and 65535" },
+		{ "(device \"dev-1\" (id (modbus 1)) (file 1 (record 0 1 2) (record 1 3)))", "overlaps another record" },
 	};
 	run_cases(cases, ARRAY_COUNT(cases));
 }
@@ -1011,9 +987,7 @@ TEST(ConfigFifoQueues)
 	u16		out[3] = { 0, 0, 0 };
 	u16		count  = 0;
 
-	config = load_ok("(device \"dev-1\" (unit-id 1)"
-	     "  (fifo 0 (values 4660 22136))"
-	     "  (fifo 1000 (values)))");
+	config = load_ok("(device \"dev-1\" (id (modbus 1)) (fifo 0 (values 4660 22136)) (fifo 1000 (values)))");
 	ASSERT_SUCCESS(device_read_fifo(config.devices[0], 0, &count, out));
 	ASSERT_EQ(count, 2);
 	ASSERT_EQ(out[0] == 0x1234 && out[1] == 0x5678);
@@ -1021,13 +995,13 @@ TEST(ConfigFifoQueues)
 	ASSERT_EQ(count, 0);
 
 	static const struct cfg_case cases[] = {
-		{ "(device \"dev-1\" (unit-id 1) (fifo))", "expected (fifo ADDRESS (values" },
-		{ "(device \"dev-1\" (unit-id 1) (fifo 0 1))", "expected (values" },
-		{ "(device \"dev-1\" (unit-id 1) (fifo 65536 (values)))", "between 0 and 65535" },
-		{ "(device \"dev-1\" (unit-id 1) (fifo 0 (vals)))", "expected (values" },
-		{ "(device \"dev-1\" (unit-id 1) (fifo 0 (values 65536)))", "between 0 and 65535" },
-		{ "(device \"dev-1\" (unit-id 1) (fifo 0 (values \"x\")))", "whole numbers" },
-		{ "(device \"dev-1\" (unit-id 1) (fifo 0 (values 1)) (fifo 0 (values 2)))", "already defined" },
+		{ "(device \"dev-1\" (id (modbus 1)) (fifo))", "expected (fifo ADDRESS (values" },
+		{ "(device \"dev-1\" (id (modbus 1)) (fifo 0 1))", "expected (values" },
+		{ "(device \"dev-1\" (id (modbus 1)) (fifo 65536 (values)))", "between 0 and 65535" },
+		{ "(device \"dev-1\" (id (modbus 1)) (fifo 0 (vals)))", "expected (values" },
+		{ "(device \"dev-1\" (id (modbus 1)) (fifo 0 (values 65536)))", "between 0 and 65535" },
+		{ "(device \"dev-1\" (id (modbus 1)) (fifo 0 (values \"x\")))", "whole numbers" },
+		{ "(device \"dev-1\" (id (modbus 1)) (fifo 0 (values 1)) (fifo 0 (values 2)))", "already defined" },
 	};
 	run_cases(cases, ARRAY_COUNT(cases));
 }
@@ -1038,9 +1012,7 @@ TEST(ConfigCanopenObjects)
 	const device_canopen_object_t*	obj = NULL;
 	u8				out[4] = { 0, 0, 0, 0 };
 
-	config = load_ok("(device \"dev-1\" (unit-id 1)"
-	     "  (canopen-object 5 #x6041 0 \"00fFa510\")"
-	     "  (canopen-object 127 0 255 \"aB\"))");
+	config = load_ok("(device \"dev-1\" (id (modbus 1)) (canopen-object 5 #x6041 0 \"00fFa510\") (canopen-object 127 0 255 \"aB\"))");
 	ASSERT_EQ(config.devices[0]->canopen_object_count, 2);
 	obj = device_find_canopen_object(config.devices[0], 5, 0x6041, 0);
 	ASSERT_SUCCESS(obj != NULL);
@@ -1060,7 +1032,7 @@ TEST(ConfigCanopenObjects)
 	for (u32 i = 0; i < 2 * DEVICE_MAX_CANOPEN_OBJECT_BYTES; i++)
 		hex[i] = (i % 2 == 0) ? 'A' : (char)('0' + (i / 2) % 10);
 	hex[2 * DEVICE_MAX_CANOPEN_OBJECT_BYTES] = '\0';
-	snprintf(text, sizeof(text), "(device \"dev-1\" (unit-id 1) (canopen-object 1 0 0 \"%s\"))", hex);
+	snprintf(text, sizeof(text), "(device \"dev-1\" (id (modbus 1)) (canopen-object 1 0 0 \"%s\"))", hex);
 
 	config = load_ok(text);
 	obj = device_find_canopen_object(config.devices[0], 1, 0, 0);
@@ -1070,19 +1042,19 @@ TEST(ConfigCanopenObjects)
 	ASSERT_EQ(obj->data[DEVICE_MAX_CANOPEN_OBJECT_BYTES - 1], 0xA7);
 
 	static const struct cfg_case cases[] = {
-		{ "(device \"dev-1\" (unit-id 1) (canopen-object 1 0 0))", "expected (canopen-object NODE INDEX" },
-		{ "(device \"dev-1\" (unit-id 1) (canopen-object \"1\" 0 0 \"00\"))", "expected (canopen-object NODE INDEX" },
-		{ "(device \"dev-1\" (unit-id 1) (canopen-object 0 0 0 \"00\"))", "node must be between 1 and 127" },
-		{ "(device \"dev-1\" (unit-id 1) (canopen-object 128 0 0 \"00\"))", "node must be between 1 and 127" },
-		{ "(device \"dev-1\" (unit-id 1) (canopen-object 1 -1 0 \"00\"))", "index must be between 0 and 65535" },
-		{ "(device \"dev-1\" (unit-id 1) (canopen-object 1 65536 0 \"00\"))", "index must be between 0 and 65535" },
-		{ "(device \"dev-1\" (unit-id 1) (canopen-object 1 0 -1 \"00\"))", "subindex must be between 0 and 255" },
-		{ "(device \"dev-1\" (unit-id 1) (canopen-object 1 0 256 \"00\"))", "subindex must be between 0 and 255" },
-		{ "(device \"dev-1\" (unit-id 1) (canopen-object 1 0 0 1234))", "HEXBYTES must be in double quotes" },
-		{ "(device \"dev-1\" (unit-id 1) (canopen-object 1 0 0 \"\"))", "too few hex digits" },
-		{ "(device \"dev-1\" (unit-id 1) (canopen-object 1 0 0 \"abc\"))", "even number of hex digits" },
-		{ "(device \"dev-1\" (unit-id 1) (canopen-object 1 0 0 \"00gg\"))", "invalid hex digit" },
-		{ "(device \"dev-1\" (unit-id 1) (canopen-object 1 0 0 \"00\") (canopen-object 1 0 0 \"11\"))",
+		{ "(device \"dev-1\" (id (modbus 1)) (canopen-object 1 0 0))", "expected (canopen-object NODE INDEX" },
+		{ "(device \"dev-1\" (id (modbus 1)) (canopen-object \"1\" 0 0 \"00\"))", "expected (canopen-object NODE INDEX" },
+		{ "(device \"dev-1\" (id (modbus 1)) (canopen-object 0 0 0 \"00\"))", "node must be between 1 and 127" },
+		{ "(device \"dev-1\" (id (modbus 1)) (canopen-object 128 0 0 \"00\"))", "node must be between 1 and 127" },
+		{ "(device \"dev-1\" (id (modbus 1)) (canopen-object 1 -1 0 \"00\"))", "index must be between 0 and 65535" },
+		{ "(device \"dev-1\" (id (modbus 1)) (canopen-object 1 65536 0 \"00\"))", "index must be between 0 and 65535" },
+		{ "(device \"dev-1\" (id (modbus 1)) (canopen-object 1 0 -1 \"00\"))", "subindex must be between 0 and 255" },
+		{ "(device \"dev-1\" (id (modbus 1)) (canopen-object 1 0 256 \"00\"))", "subindex must be between 0 and 255" },
+		{ "(device \"dev-1\" (id (modbus 1)) (canopen-object 1 0 0 1234))", "HEXBYTES must be in double quotes" },
+		{ "(device \"dev-1\" (id (modbus 1)) (canopen-object 1 0 0 \"\"))", "too few hex digits" },
+		{ "(device \"dev-1\" (id (modbus 1)) (canopen-object 1 0 0 \"abc\"))", "even number of hex digits" },
+		{ "(device \"dev-1\" (id (modbus 1)) (canopen-object 1 0 0 \"00gg\"))", "invalid hex digit" },
+		{ "(device \"dev-1\" (id (modbus 1)) (canopen-object 1 0 0 \"00\") (canopen-object 1 0 0 \"11\"))",
 		  "already configured" },
 	};
 	run_cases(cases, ARRAY_COUNT(cases));
@@ -1090,7 +1062,7 @@ TEST(ConfigCanopenObjects)
 	char		err[1024] = "";
 	memset(hex, '0', sizeof(hex) - 1);
 	hex[sizeof(hex) - 1] = '\0';
-	snprintf(text, sizeof(text), "(device \"dev-1\" (unit-id 1) (canopen-object 1 0 0 \"%s\"))", hex);
+	snprintf(text, sizeof(text), "(device \"dev-1\" (id (modbus 1)) (canopen-object 1 0 0 \"%s\"))", hex);
 
 	ASSERT_FAILURE(ts_load_config_text(text, &config, err, sizeof(err)));
 	ASSERT_EQ(strstr(err, "too many hex digits") != NULL);
@@ -1098,7 +1070,7 @@ TEST(ConfigCanopenObjects)
 
 	char		entry[80];
 
-	strcpy(text, "(device \"dev-1\" (unit-id 1)");
+	strcpy(text, "(device \"dev-1\" (id (modbus 1))");
 	for (u32 i = 0; i < DEVICE_MAX_CANOPEN_OBJECTS; i++)
 	{
 		snprintf(entry, sizeof(entry), " (canopen-object %u 0 0 \"00\")", i + 1);
@@ -1235,7 +1207,7 @@ TEST(ConfigServerModeAndPath)
 	};
 	config_t	config;
 	char		path[ENDPOINT_PATH_MAX + 1];
-	char		text[ENDPOINT_PATH_MAX + 128];
+	char		text[ENDPOINT_PATH_MAX + 512];
 
 	for (u32 i = 0; i < ARRAY_COUNT(SERVER_MODES); i++)
 	{
@@ -1273,16 +1245,7 @@ TEST(ConfigServerModeAndPath)
 #if WITH_TLS
 TEST(ConfigTlsFullFormIsParsed)
 {
-	config_t	config = load_ok("(endpoint \"ep\" (mode tcp)\n"
-		     "  (tls (certificate \"/tmp/server.pem\")\n"
-		     "       (private-key \"/tmp/server.key\")\n"
-		     "       (ca-certificate \"/tmp/ca.pem\")\n"
-		     "       (handshake-timeout-ms 250)\n"
-		     "       (require-client-certificate off)\n"
-		     "       (min-version tls1.3)\n"
-		     "       (tls1-2-ciphers \"ECDHE-RSA-AES128-GCM-SHA256\")\n"
-		     "       (tls1-3-ciphersuites \"TLS_AES_128_GCM_SHA256\")))\n"
-		     "(device \"dev-1\" (unit-id 1) (holding 0))");
+	config_t	config = load_ok("(endpoint \"ep\" (mode tcp)\n  (tls (certificate \"/tmp/server.pem\")\n       (private-key \"/tmp/server.key\")\n       (ca-certificate \"/tmp/ca.pem\")\n       (handshake-timeout-ms 250)\n       (require-client-certificate off)\n       (min-version tls1.3)\n       (tls1-2-ciphers \"ECDHE-RSA-AES128-GCM-SHA256\")\n       (tls1-3-ciphersuites \"TLS_AES_128_GCM_SHA256\")))\n(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable))");
 	ASSERT_EQ(config.endpoints[0].mode, ELK_MODE_TCP);
 	ASSERT_EQ(config.endpoints[0].port, CONFIG_DEFAULT_TLS_PORT);
 	ASSERT_EQ(config.endpoints[0].tls_enabled);
@@ -1298,9 +1261,7 @@ TEST(ConfigTlsFullFormIsParsed)
 
 TEST(ConfigTlsDefaultsAndExplicitPort)
 {
-	config_t	config = load_ok("(endpoint \"ep\" (tls (certificate \"cert.pem\") (private-key \"key.pem\")\n"
-		     "             (ca-certificate \"ca.pem\")))\n"
-		     "(device \"dev-1\" (unit-id 1) (holding 0))");
+	config_t	config = load_ok("(endpoint \"ep\" (tls (certificate \"cert.pem\") (private-key \"key.pem\")\n             (ca-certificate \"ca.pem\")))\n(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable))");
 	ASSERT_EQ(config.endpoints[0].port, CONFIG_DEFAULT_TLS_PORT);
 	ASSERT_EQ(config.endpoints[0].tls_enabled);
 	ASSERT_EQ(config.endpoints[0].tls_require_client_certificate, true);
@@ -1310,10 +1271,7 @@ TEST(ConfigTlsDefaultsAndExplicitPort)
 	ASSERT_EQ(config.endpoints[0].tls1_2_ciphers[0], '\0');
 	ASSERT_EQ(config.endpoints[0].tls1_3_ciphersuites[0], '\0');
 
-	config = load_ok("(endpoint \"ep\" (mode tcp) (port 1802)\n"
-		     "        (tls (certificate \"cert.pem\") (private-key \"key.pem\")\n"
-		     "             (require-client-certificate off)))\n"
-		     "(device \"dev-1\" (unit-id 1) (holding 0))");
+	config = load_ok("(endpoint \"ep\" (mode tcp) (port 1802)\n        (tls (certificate \"cert.pem\") (private-key \"key.pem\")\n             (require-client-certificate off)))\n(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable))");
 	ASSERT_EQ(config.endpoints[0].port, 1802);
 	ASSERT_EQ(config.endpoints[0].tls_ca_certificate[0], '\0');
 	ASSERT_EQ(config.endpoints[0].tls_require_client_certificate, false);
@@ -1336,9 +1294,7 @@ TEST(ConfigTlsOptions)
 	     "             (handshake-timeout-ms 86400000)))" DEV);
 	ASSERT_EQ(config.endpoints[0].tls_handshake_timeout_ms, 86400000);
 
-	config = load_ok("(endpoint \"ep\" (tls (certificate \"cert.pem\") (private-key \"key.pem\") "
-		     "(require-client-certificate off) (min-version tls1.2))) "
-		     "(device \"dev-1\" (unit-id 1) (holding 0))");
+	config = load_ok("(endpoint \"ep\" (tls (certificate \"cert.pem\") (private-key \"key.pem\") (require-client-certificate off) (min-version tls1.2))) (device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable))");
 	ASSERT_EQ(config.endpoints[0].tls_min_version, ELK_TLS_1_2);
 
 	char	path[ENDPOINT_TLS_PATH_MAX + 2];
@@ -1347,8 +1303,7 @@ TEST(ConfigTlsOptions)
 	memset(path, 'x', ENDPOINT_TLS_PATH_MAX);
 	path[ENDPOINT_TLS_PATH_MAX] = '\0';
 	snprintf(text, sizeof(text),
-		 "(endpoint \"ep\" (tls (certificate \"%s\") (private-key \"key.pem\"))) "
-		 "(device \"dev-1\" (unit-id 1) (holding 0))", path);
+		 "(endpoint \"ep\" (tls (certificate \"%s\") (private-key \"key.pem\"))) (device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable))", path);
 	EXPECT_ERROR(text, "certificate path is too long");
 
 	static const struct cfg_case cases[] = {
@@ -1364,22 +1319,15 @@ TEST(ConfigTlsOptions)
 		    "         (ca-certificate \"ca.pem\") "
 		    "         (handshake-timeout-ms nope)))" DEV,
 		  "whole number" },
-		{ "(endpoint \"ep\" (handshake-timeout-ms 250) "
-		    "        (tls (certificate \"cert.pem\") (private-key \"key.pem\") "
-		    "        (ca-certificate \"ca.pem\"))) "
-		    "(device \"dev-1\" (unit-id 1) (holding 0))",
+		{ "(endpoint \"ep\" (handshake-timeout-ms 250)         (tls (certificate \"cert.pem\") (private-key \"key.pem\")         (ca-certificate \"ca.pem\"))) (device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable))",
 		  "unknown option 'handshake-timeout-ms'" },
-		{ "(endpoint \"ep\" (tls (private-key \"key.pem\") (ca-certificate \"ca.pem\"))) "
-		    "(device \"dev-1\" (unit-id 1) (holding 0))",
+		{ "(endpoint \"ep\" (tls (private-key \"key.pem\") (ca-certificate \"ca.pem\"))) (device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable))",
 		  "missing required option (certificate ...)" },
-		{ "(endpoint \"ep\" (tls (certificate \"cert.pem\") (ca-certificate \"ca.pem\"))) "
-		    "(device \"dev-1\" (unit-id 1) (holding 0))",
+		{ "(endpoint \"ep\" (tls (certificate \"cert.pem\") (ca-certificate \"ca.pem\"))) (device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable))",
 		  "missing required option (private-key ...)" },
-		{ "(endpoint \"ep\" (tls (certificate \"\") (private-key \"key.pem\"))) "
-		    "(device \"dev-1\" (unit-id 1) (holding 0))",
+		{ "(endpoint \"ep\" (tls (certificate \"\") (private-key \"key.pem\"))) (device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable))",
 		  "certificate path must not be empty" },
-		{ "(endpoint \"ep\" (tls (certificate \"cert.pem\") (private-key \"key.pem\"))) "
-		    "(device \"dev-1\" (unit-id 1) (holding 0))",
+		{ "(endpoint \"ep\" (tls (certificate \"cert.pem\") (private-key \"key.pem\"))) (device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable))",
 		  "ca-certificate is required" },
 		{ "(endpoint \"ep\" (tls (certificate \"cert.pem\") (private-key \"key.pem\") "
 		    "(require-client-certificate on)))" DEV,
@@ -1431,9 +1379,7 @@ TEST(ConfigTlsIsRejectedOutsideTcpMode)
 TEST(ConfigTlsRejectedWithoutTlsSupport)
 {
 	static const struct cfg_case cases[] = {
-		{ "(endpoint \"ep\" (mode tcp) (tls (certificate \"cert.pem\") "
-		    "(private-key \"key.pem\") (ca-certificate \"ca.pem\"))) "
-		    "(device \"dev-1\" (unit-id 1) (holding 0))",
+		{ "(endpoint \"ep\" (mode tcp) (tls (certificate \"cert.pem\") (private-key \"key.pem\") (ca-certificate \"ca.pem\"))) (device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable))",
 		  "built without TLS support" },
 		{ "(endpoint \"ep\" (mode rtu-pty) (tls))" DEV, "built without TLS support" },
 	};
@@ -1453,7 +1399,7 @@ TEST(ConfigSerialModesRejectReservedUnitIds)
 	{
 		for (u32 j = 0; j < ARRAY_COUNT(ids); j++)
 		{
-			snprintf(text, sizeof(text), "(endpoint \"ep\" (mode %s)%s) (device \"dev-%u\" (unit-id %u) (holding 0))",
+			snprintf(text, sizeof(text), "(endpoint \"ep\" (mode %s)%s) (device \"dev-%u\" (id (modbus %u)) (point \"holding-0\" (modbus (holding 0)) readable writable))",
 				 SERVER_MODES[i].name, SERVER_MODES[i].path_option, ids[j], ids[j]);
 			ASSERT_FAILURE(ts_load_config_text(text, &config, err, sizeof(err)));
 			snprintf(fragment, sizeof(fragment), "unit-id %u is not valid for RTU/ASCII", ids[j]);
@@ -1472,7 +1418,7 @@ TEST(ConfigSerialModesAcceptUnitIdBoundaries)
 	{
 		for (u32 j = 0; j < ARRAY_COUNT(ids); j++)
 		{
-			snprintf(text, sizeof(text), "(endpoint \"ep\" (mode %s)%s) (device \"dev-%u\" (unit-id %u) (holding 0))",
+			snprintf(text, sizeof(text), "(endpoint \"ep\" (mode %s)%s) (device \"dev-%u\" (id (modbus %u)) (point \"holding-0\" (modbus (holding 0)) readable writable))",
 				 SERVER_MODES[i].name, SERVER_MODES[i].path_option, ids[j], ids[j]);
 			config = load_ok(text);
 			ASSERT_EQ(config.devices[0]->unit_id, ids[j]);
@@ -1488,7 +1434,7 @@ TEST(ConfigTcpModeAcceptsFullUnitIdRange)
 
 	for (u32 i = 0; i < ARRAY_COUNT(ids); i++)
 	{
-		snprintf(text, sizeof(text), "(endpoint \"ep\" (mode tcp)) (device \"dev-%u\" (unit-id %u) (holding 0))", ids[i], ids[i]);
+		snprintf(text, sizeof(text), "(endpoint \"ep\" (mode tcp)) (device \"dev-%u\" (id (modbus %u)) (point \"holding-0\" (modbus (holding 0)) readable writable))", ids[i], ids[i]);
 		config = load_ok(text);
 		ASSERT_EQ(config.endpoints[0].mode, ELK_MODE_TCP);
 		ASSERT_EQ(config.devices[0]->unit_id, ids[i]);
@@ -1520,8 +1466,7 @@ TEST(ConfigServerOptionsRejectedPerMode)
 		{ "(endpoint \"ep\" (mode tcp) (data-bits 7))" DEV, "data-bits is not valid in tcp mode" },
 		{ "(endpoint \"ep\" (mode ascii-pty) (broadcast-execute on))" DEV,
 		  "broadcast-execute is not valid in ascii-pty mode (ASCII never executes unit-0 broadcasts)" },
-		{ "(endpoint \"ep\" (mode ascii-device) (path \"/dev/ttyS0\") (broadcast-execute off))"
-		    " (device \"dev-1\" (unit-id 1) (holding 0))",
+		{ "(endpoint \"ep\" (mode ascii-device) (path \"/dev/ttyS0\") (broadcast-execute off)) (device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable))",
 		  "broadcast-execute is not valid in ascii-device mode (ASCII never executes unit-0 broadcasts)" },
 		{ "(endpoint \"ep\" (mode ascii-pty) (frame-gap-ms 20))" DEV, "frame-gap-ms is not valid in ascii-pty mode" },
 		{ "(endpoint \"ep\" (mode ascii-pty) (strict-t15 on))" DEV, "strict-t15 is not valid in ascii-pty mode" },
@@ -1542,9 +1487,7 @@ TEST(ConfigServerOptionsRejectedPerMode)
 
 TEST(ConfigRtuTcpAcceptsListenAndTimingOptions)
 {
-	config_t	config = load_ok("(endpoint \"ep\" (mode rtu-tcp) (port 1503) (address \"127.0.0.1\") (seed 4)"
-		     " (idle-timeout-ms 500) (baud 9600) (frame-gap-ms 20) (broadcast-execute on))"
-		     " (device \"dev-1\" (unit-id 1) (holding 0))");
+	config_t	config = load_ok("(endpoint \"ep\" (mode rtu-tcp) (port 1503) (address \"127.0.0.1\") (seed 4) (idle-timeout-ms 500) (baud 9600) (frame-gap-ms 20) (broadcast-execute on)) (device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable))");
 	ASSERT_EQ(config.endpoints[0].port, 1503);
 	ASSERT_EQ(config.endpoints[0].address, "127.0.0.1");
 	ASSERT_EQ(config.endpoints[0].seed, 4);
@@ -1601,8 +1544,7 @@ TEST(ConfigAsciiTcpAcceptsListenOptions)
 	ASSERT_EQ(config.endpoints[0].port, ENDPOINT_DEFAULT_PORT);
 	ASSERT_EQ(config.endpoints[0].address, "127.0.0.1");
 
-	config = load_ok("(endpoint \"ep\" (mode ascii-tcp) (port 1503) (address \"::1\") (seed 4) (idle-timeout-ms 500))"
-		     " (device \"dev-1\" (unit-id 1) (holding 0))");
+	config = load_ok("(endpoint \"ep\" (mode ascii-tcp) (port 1503) (address \"::1\") (seed 4) (idle-timeout-ms 500)) (device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable))");
 	ASSERT_EQ(config.endpoints[0].port, 1503);
 	ASSERT_EQ(config.endpoints[0].address, "::1");
 	ASSERT_EQ(config.endpoints[0].seed, 4);
@@ -1611,8 +1553,7 @@ TEST(ConfigAsciiTcpAcceptsListenOptions)
 
 TEST(ConfigSerialModesAcceptSerialOptions)
 {
-	config_t	config = load_ok("(endpoint \"ep\" (mode rtu-pty) (strict-t15 on) (parity even) (stop-bits 2) (baud 9600))"
-		     " (device \"dev-1\" (unit-id 1) (holding 0))");
+	config_t	config = load_ok("(endpoint \"ep\" (mode rtu-pty) (strict-t15 on) (parity even) (stop-bits 2) (baud 9600)) (device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable))");
 	ASSERT_EQ(config.endpoints[0].strict_t15, true);
 	ASSERT_EQ(config.endpoints[0].parity, PARITY_EVEN);
 	ASSERT_EQ(config.endpoints[0].stop_bits, 2);
@@ -1669,13 +1610,11 @@ TEST(ConfigRs485Errors)
 
 TEST(ConfigCharTiming)
 {
-	config_t	config = load_ok("(endpoint \"ep\" (mode rtu-pty) (baud 9600) (char-timing on))"
-		     " (device \"dev-1\" (unit-id 1) (holding 0))");
+	config_t	config = load_ok("(endpoint \"ep\" (mode rtu-pty) (baud 9600) (char-timing on)) (device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable))");
 
 	ASSERT_EQ(config.endpoints[0].char_timing, true);
 	/* A device takes its baud from the tty when the config has none. */
-	config = load_ok("(endpoint \"ep\" (mode rtu-device) (path \"/dev/ttyS0\") (char-timing on))"
-		     " (device \"dev-1\" (unit-id 1) (holding 0))");
+	config = load_ok("(endpoint \"ep\" (mode rtu-device) (path \"/dev/ttyS0\") (char-timing on)) (device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable))");
 	ASSERT_EQ(config.endpoints[0].char_timing, true);
 }
 
@@ -1686,9 +1625,7 @@ TEST(ConfigNonFiniteStatic)
 	u32		raw = 0;
 	f32		real = 0;
 
-	config = load_ok("(device \"dev-1\" (unit-id 1) (holding 0 (type float32) (static +nan.0))\n"
-	     "        (holding 2 (type float32) (static +inf.0))\n"
-	     "        (holding 4 (type float32) (static -inf.0)))");
+	config = load_ok("(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (type float32) (static +nan.0)) (point \"holding-2\" (modbus (holding 2)) readable writable (type float32) (static +inf.0)) (point \"holding-4\" (modbus (holding 4)) readable writable (type float32) (static -inf.0)))");
 	ASSERT_SUCCESS(device_read(config.devices[0], SPACE_HOLDING, 0, 2, out));
 	raw = ((u32)out[0] << 16) | out[1];
 	memcpy(&real, &raw, sizeof(real));
@@ -1699,17 +1636,17 @@ TEST(ConfigNonFiniteStatic)
 	ASSERT_EQ(out[0] == 0xFF80 && out[1] == 0x0000);
 
 	static const struct cfg_case cases[] = {
-		{ "(device \"dev-1\" (unit-id 1) (holding 0 (type u16) (static +nan.0)))", "only float32" },
-		{ "(device \"dev-1\" (unit-id 1) (holding 0 (type u16) (static +inf.0)))", "only float32" },
-		{ "(device \"dev-1\" (unit-id 1) (holding 0 (type s32) (static -inf.0)))", "only float32" },
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (type u16) (static +nan.0)))", "only float32" },
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (type u16) (static +inf.0)))", "only float32" },
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (type s32) (static -inf.0)))", "only float32" },
 	};
 	run_cases(cases, ARRAY_COUNT(cases));
 }
 
-#define MACHINE_DEVICE(body) "(device \"dev-1\" (unit-id 1) (holding 0) (machine " body "))"
+#define MACHINE_DEVICE(body) "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable) (machine " body "))"
 
 #define RANDOM_MACHINE_DEVICE \
-	"(device \"dev-1\" (unit-id 1) (holding 0)" \
+	"(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable)" \
 	"  (machine m (initial idle)" \
 	"    (state idle) (state done)" \
 	"    (transition idle done (after-ms (random 1 86400000)))))"
@@ -1744,13 +1681,7 @@ TEST(ConfigMachineLoadsCompiledDefinitionAndRuns)
 	const machine_def_t* def = NULL;
 	u16		out[1] = { 0 };
 
-	config = load_ok("(endpoint \"ep\" (seed 123))"
-		     " (device \"dev-1\" (unit-id 1) (holding 0)"
-		     "  (machine m (initial idle)"
-		     "    (var n 5) (var flag #t)"
-		     "    (state idle (on-enter (set! (holding 0) n)))"
-		     "    (state done (on-enter (set! (holding 0) 42)))"
-		     "    (transition idle done (after-ms 10))))");
+	config = load_ok("(endpoint \"ep\" (seed 123)) (device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable) (machine m (initial idle)    (var n 5) (var flag #t)    (state idle (on-enter (set! (holding 0) n)))    (state done (on-enter (set! (holding 0) 42)))    (transition idle done (after-ms 10))))");
 
 	dev = config.devices[0];
 	ASSERT_EQ(dev->machines->count == 1 && dev->machines->seed == 123);
@@ -1772,11 +1703,7 @@ TEST(ConfigMachineLoadsCompiledDefinitionAndRuns)
 
 TEST(ConfigMachineStorageIsLazyPerDevice)
 {
-	config_t	config = load_ok("(endpoint \"ep\" (seed 1))"
-		     " (device \"plain\" (unit-id 1) (holding 0))"
-		     " (device \"driven\" (unit-id 2) (holding 0)"
-		     "  (machine m (initial idle)"
-		     "    (state idle (on-tick (set! (holding 0) 7)))))");
+	config_t	config = load_ok("(endpoint \"ep\" (seed 1)) (device \"plain\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable)) (device \"driven\" (id (modbus 2)) (point \"holding-0\" (modbus (holding 0)) readable writable) (machine m (initial idle)    (state idle (on-tick (set! (holding 0) 7)))))");
 
 	ASSERT_EQ(config.device_count, 2);
 	ASSERT_EQ(config.devices[0]->name, "plain");
@@ -1807,10 +1734,7 @@ TEST(ConfigMachineSeedIgnoresServerFormOrder)
 TEST(ConfigMachineDeferredErrorKeepsFormTextWithServerLast)
 {
 	EXPECT_ERROR(
-		"(device \"dev-1\" (unit-id 1) (holding 0)"
-		" (machine m (initial idle)"
-		"  (state idle (on-enter (when (< (holding 5) 1) (set! (holding 0) 2))))))"
-		" (endpoint \"ep\" (seed 5))",
+		"(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable) (machine m (initial idle)  (state idle (on-enter (when (< (holding 5) 1) (set! (holding 0) 2)))))) (endpoint \"ep\" (seed 5))",
 		"(holding 5): machine 'm', state 'idle': point read must name the first address of a configured point");
 }
 
@@ -1819,13 +1743,7 @@ TEST(ConfigMachineResolvesForwardPointsAndNestedGuards)
 	config_t	config = { 0 };
 	u16		out[1] = { 0 };
 
-	config = load_ok("(device \"dev-1\" (unit-id 1)"
-		     "  (machine m (initial idle)"
-		     "    (var n 0)"
-		     "    (state idle"
-		     "      (on-tick (when #t (set! n 3) (when #f (set! n 9))"
-		     "                 (set! (holding 0) n)))))"
-		     "  (holding 0))");
+	config = load_ok("(device \"dev-1\" (id (modbus 1)) (machine m (initial idle)    (var n 0)    (state idle      (on-tick (when #t (set! n 3) (when #f (set! n 9))                 (set! (holding 0) n))))) (point \"holding-0\" (modbus (holding 0)) readable writable))");
 
 	ASSERT_SUCCESS(device_read(config.devices[0], SPACE_HOLDING, 0, 1, out));
 	ASSERT_EQ(out[0], 0);
@@ -1839,9 +1757,7 @@ TEST(ConfigMachineRejects)
 	static const struct cfg_case cases[] = {
 		{ MACHINE_DEVICE("m (initial idle) (bogus) (state idle)"), "unknown machine form" },
 		{ MACHINE_DEVICE("M (initial idle) (state idle)"), "bad machine name" },
-		{ "(device \"dev-1\" (unit-id 1) (holding 0)"
-		    " (machine m (initial idle) (state idle))"
-		    " (machine m (initial idle) (state idle)))",
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable) (machine m (initial idle) (state idle)) (machine m (initial idle) (state idle)))",
 		  "defined more than once" },
 		{ MACHINE_DEVICE("m (initial idle) (var n 0) (var n 1) (state idle)"), "duplicate variable name" },
 		{ MACHINE_DEVICE("m (initial idle) (state idle) (state idle)"), "duplicate state name" },
@@ -1881,9 +1797,7 @@ TEST(ConfigMachineRejects)
 		{ MACHINE_DEVICE("m (initial idle) (var n 0)"
 		    " (state idle (on-enter (set! n #t)))"),
 		  "assignment value has the wrong type" },
-		{ "(device \"dev-1\" (unit-id 1) (coil 0) (holding 0)"
-		    " (machine m (initial idle)"
-		    "  (state idle (on-enter (set! (coil 0) 1)))))",
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"coil-0\" (modbus (coil 0)) readable writable) (point \"holding-0\" (modbus (holding 0)) readable writable) (machine m (initial idle)  (state idle (on-enter (set! (coil 0) 1)))))",
 		  "assignment value has the wrong type" },
 		{ MACHINE_DEVICE("m (initial idle) (var n 0)"
 		    " (state idle (on-enter (when 1 (set! n 2))))"),
@@ -1912,31 +1826,15 @@ TEST(ConfigMachineRejects)
 		{ MACHINE_DEVICE("m (initial idle) (var n 0)"
 		    " (state idle (on-enter (when (and #t) (set! n 1))))"),
 		  "expected at least two operands" },
-		{ "(device \"dev-1\" (unit-id 1) (holding 0)"
-		    " (machine m (initial idle)"
-		    "  (state idle (on-enter (when (< (holding 5) 1) (set! (holding 0) 2))))))",
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable) (machine m (initial idle)  (state idle (on-enter (when (< (holding 5) 1) (set! (holding 0) 2))))))",
 		  "(holding 5)" },
-		{ "(device \"dev-1\" (unit-id 1) (holding 0 (type u32))"
-		    " (machine m (initial idle)"
-		    "  (state idle (on-enter (set! (holding 1) 3)))))",
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (type u32)) (machine m (initial idle)  (state idle (on-enter (set! (holding 1) 3)))))",
 		  "not the first address of a configured point" },
-		{ "(device \"dev-1\" (unit-id 1)"
-		    " (holding 0 (ramp (from 0) (to 10) (every-ms 100)))"
-		    " (machine m (initial idle)"
-		    "  (state idle (on-enter (set! (holding 0) 3)))))",
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (ramp (from 0) (to 10) (every-ms 100))) (machine m (initial idle)  (state idle (on-enter (set! (holding 0) 3)))))",
 		  "(holding 0): machine 'm', state 'idle': machine cannot drive a ramp or modeled point" },
-		{ "(device \"dev-1\" (unit-id 1) (holding 0)"
-		    " (machine a (initial idle)"
-		    "  (state idle (on-enter (set! (holding 0) 1))))"
-		    " (machine b (initial idle)"
-		    "  (state idle (on-enter (set! (holding 0) 2)))))",
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable) (machine a (initial idle)  (state idle (on-enter (set! (holding 0) 1)))) (machine b (initial idle)  (state idle (on-enter (set! (holding 0) 2)))))",
 		  "(holding 0): machine 'b', state 'idle': point holding 0 is already driven by another machine" },
-		{ "(device \"dev-1\" (unit-id 1) (holding 0)"
-		    " (machine a (initial idle)"
-		    "  (state idle (on-enter (set! (holding 0) (holding 0))))))"
-		    " (device \"dev-2\" (unit-id 2) (holding 0)"
-		    " (machine b (initial running)"
-		    "  (state running (on-enter (set! (holding 0) (holding 8))))))",
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable) (machine a (initial idle)  (state idle (on-enter (set! (holding 0) (holding 0)))))) (device \"dev-2\" (id (modbus 2)) (point \"holding-0\" (modbus (holding 0)) readable writable) (machine b (initial running)  (state running (on-enter (set! (holding 0) (holding 8))))))",
 		  "(holding 8)" },
 		{ MACHINE_DEVICE("m (initial idle) (state idle)"
 		    " (transition idle idle (after-ms 0))"),
@@ -1959,95 +1857,51 @@ TEST(ConfigMachineRejects)
 		{ MACHINE_DEVICE("m (initial idle) (state idle)"
 		    " (transition idle idle (after-ms 1) (after-ms 2))"),
 		  "duplicate (after-ms ...) trigger" },
-		{ "(device \"dev-1\" (unit-id 1) (holding 1)"
-		    " (machine m (initial idle) (state idle) (state-register (holding 1))))",
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-1\" (modbus (holding 1)) readable writable) (machine m (initial idle) (state idle) (state-register (holding 1))))",
 		  "state-register must immediately follow" },
-		{ "(device \"dev-1\" (unit-id 1) (holding 1)"
-		    " (machine m (initial idle) (state-register (holding 1))"
-		    "  (state idle (on-enter (set! (holding 1) 1)))))",
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-1\" (modbus (holding 1)) readable writable) (machine m (initial idle) (state-register (holding 1))  (state idle (on-enter (set! (holding 1) 1)))))",
 		  "state register cannot name a point driven by a machine" },
-		{ "(device \"dev-1\" (unit-id 1) (holding 1)"
-		    " (machine m (initial idle) (on-write (holding 1) (set! (holding 0) 1))"
-		    "  (state idle)))",
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-1\" (modbus (holding 1)) readable writable) (machine m (initial idle) (on-write (holding 1) (set! (holding 0) 1))  (state idle)))",
 		  "on-write must follow states and precede transitions" },
-		{ "(device \"dev-1\" (unit-id 1) (holding 0) (holding 1)"
-		    " (machine m (initial idle) (state idle)"
-		    "  (on-write (holding 1) (set! (holding 0) 1))"
-		    "  (on-write (holding 1) (set! (holding 0) 2))))",
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable) (point \"holding-1\" (modbus (holding 1)) readable writable) (machine m (initial idle) (state idle)  (on-write (holding 1) (set! (holding 0) 1))  (on-write (holding 1) (set! (holding 0) 2))))",
 		  "on-write is given more than once for the same point" },
-		{ "(device \"dev-1\" (unit-id 1) (holding 0) (holding 1)"
-		    " (machine m (initial idle)"
-		    "  (state idle (on-enter (set! (holding 1) 1)))"
-		    "  (on-write (holding 1) (set! (holding 0) 2))))",
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable) (point \"holding-1\" (modbus (holding 1)) readable writable) (machine m (initial idle)  (state idle (on-enter (set! (holding 1) 1)))  (on-write (holding 1) (set! (holding 0) 2))))",
 		  "on-write cannot watch a machine-driven point" },
 		{ MACHINE_DEVICE("m (initial idle)"
 		    " (state idle (fault (kind delay) (delay-ms 10))"
 		    "               (fault (kind delay) (delay-ms 20)))"),
 		  "state 'idle' already has a (fault (kind delay)" },
-		{ "(endpoint \"ep\" (mode ascii-pty))"
-		    " (device \"dev-1\" (unit-id 1) (holding 0)"
-		    "  (machine m (initial idle)"
-		    "   (state idle (fault (kind disconnect) (percent 100)))))",
+		{ "(endpoint \"ep\" (mode ascii-pty)) (device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable) (machine m (initial idle)   (state idle (fault (kind disconnect) (percent 100)))))",
 		  "(fault (kind disconnect)) is not valid in ascii-pty mode" },
-		{ "(endpoint \"ep\" (mode rtu-pty))"
-		    " (device \"dev-1\" (unit-id 1) (holding 0)"
-		    "  (machine m (initial idle)"
-		    "   (state idle) (state bad (fault (kind disconnect) (percent 100)))))",
+		{ "(endpoint \"ep\" (mode rtu-pty)) (device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable) (machine m (initial idle)   (state idle) (state bad (fault (kind disconnect) (percent 100)))))",
 		  "(fault (kind disconnect)) is not valid in rtu-pty mode" },
-		{ "(device \"dev-1\" (unit-id 1) (holding 0)"
-		    " (machine m (initial idle) (var n 0) (state-register (holding 0))"
-		    "  (state idle)))",
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable) (machine m (initial idle) (var n 0) (state-register (holding 0))  (state idle)))",
 		  "state-register must immediately follow" },
-		{ "(device \"dev-1\" (unit-id 1) (holding 0)"
-		    " (machine m (initial idle) (state-register (holding 0))"
-		    "  (state-register (holding 0)) (state idle)))",
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable) (machine m (initial idle) (state-register (holding 0))  (state-register (holding 0)) (state idle)))",
 		  "state-register must immediately follow" },
-		{ "(device \"dev-1\" (unit-id 1) (coil 0)"
-		    " (machine m (initial idle) (state-register (coil 0)) (state idle)))",
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"coil-0\" (modbus (coil 0)) readable writable) (machine m (initial idle) (state-register (coil 0)) (state idle)))",
 		  "state register must name a holding or input point" },
-		{ "(device \"dev-1\" (unit-id 1) (holding 0 (type u32))"
-		    " (machine m (initial idle) (state-register (holding 1)) (state idle)))",
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (type u32)) (machine m (initial idle) (state-register (holding 1)) (state idle)))",
 		  "state register must name the first address of a configured point" },
-		{ "(device \"dev-1\" (unit-id 1)"
-		    " (holding 0 (ramp (from 0) (to 10) (every-ms 100)))"
-		    " (machine m (initial idle) (state-register (holding 0)) (state idle)))",
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (ramp (from 0) (to 10) (every-ms 100))) (machine m (initial idle) (state-register (holding 0)) (state idle)))",
 		  "state register cannot name a ramp or modeled point" },
-		{ "(device \"dev-1\" (unit-id 1) (holding 0)"
-		    " (machine m (initial idle) (state-register (holding 0))"
-		    "  (state idle) (state done (on-enter (set! (holding 0) 1)))))",
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable) (machine m (initial idle) (state-register (holding 0))  (state idle) (state done (on-enter (set! (holding 0) 1)))))",
 		  "state register cannot name a point driven by a machine" },
-		{ "(device \"dev-1\" (unit-id 1) (holding 0)"
-		    " (machine a (initial idle) (state-register (holding 0)) (state idle))"
-		    " (machine b (initial idle) (state-register (holding 0)) (state idle)))",
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable) (machine a (initial idle) (state-register (holding 0)) (state idle)) (machine b (initial idle) (state-register (holding 0)) (state idle)))",
 		  "state register point is already used by another machine" },
-		{ "(device \"dev-1\" (unit-id 1) (holding 0) (holding 1)"
-		    " (machine m (initial idle) (state-register (holding 1))"
-		    "  (state idle) (on-write (holding 1) (set! (holding 0) 1))))",
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable) (point \"holding-1\" (modbus (holding 1)) readable writable) (machine m (initial idle) (state-register (holding 1))  (state idle) (on-write (holding 1) (set! (holding 0) 1))))",
 		  "on-write cannot watch a machine-driven point" },
-		{ "(device \"dev-1\" (unit-id 1) (holding 0)"
-		    " (machine m (initial idle)"
-		    "  (on-write (holding 0) (set! (holding 0) 1)) (state idle)))",
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable) (machine m (initial idle)  (on-write (holding 0) (set! (holding 0) 1)) (state idle)))",
 		  "on-write must follow states and precede transitions" },
-		{ "(device \"dev-1\" (unit-id 1) (holding 0)"
-		    " (machine m (initial idle) (state idle)"
-		    "  (transition idle idle (after-ms 1))"
-		    "  (on-write (holding 0) (set! (holding 0) 1))))",
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable) (machine m (initial idle) (state idle)  (transition idle idle (after-ms 1))  (on-write (holding 0) (set! (holding 0) 1))))",
 		  "on-write must follow states and precede transitions" },
-		{ "(device \"dev-1\" (unit-id 1) (holding 0)"
-		    " (machine m (initial idle) (state idle)"
-		    "  (on-write (holding 0) (set! (holding 0) 1)) (state done)))",
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable) (machine m (initial idle) (state idle)  (on-write (holding 0) (set! (holding 0) 1)) (state done)))",
 		  "state must precede on-write handlers" },
-		{ "(device \"dev-1\" (unit-id 1) (holding 0)"
-		    " (machine m (initial idle) (state idle)"
-		    "  (on-write (holding 1) (set! (holding 0) 1))))",
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable) (machine m (initial idle) (state idle)  (on-write (holding 1) (set! (holding 0) 1))))",
 		  "on-write target must name the first address of a configured point" },
-		{ "(device \"dev-1\" (unit-id 1) (holding 0 (type u32))"
-		    " (machine m (initial idle) (state idle)"
-		    "  (on-write (holding 1) (set! (holding 0) 1))))",
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (type u32)) (machine m (initial idle) (state idle)  (on-write (holding 1) (set! (holding 0) 1))))",
 		  "on-write target must name the first address of a configured point" },
-		{ "(device \"dev-1\" (unit-id 1) (holding 0)"
-		    " (machine m (initial idle) (state idle)"
-		    "  (on-write (holding 0))))",
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable) (machine m (initial idle) (state idle)  (on-write (holding 0))))",
 		  "expected (on-write POINT STATEMENT ...)" },
 		{ MACHINE_DEVICE("m (initial idle)"
 		    " (state idle (fault (kind delay) (percent 100)))"),
@@ -2086,9 +1940,7 @@ load_expr_case(const expr_case_t* ec, config_t* config, char* err, u32 err_size)
 	char text[512];
 
 	snprintf(text, sizeof(text),
-		 "(device \"dev-1\" (unit-id 1) (coil 0) (discrete 0) (input 0) (holding 0)"
-		 " (machine m (initial idle) (var n 0) (var b #f)"
-		 "  (state idle (on-enter (set! %s %s)))))",
+		 "(device \"dev-1\" (id (modbus 1)) (point \"coil-0\" (modbus (coil 0)) readable writable) (point \"discrete-0\" (modbus (discrete 0)) readable) (point \"input-0\" (modbus (input 0)) readable) (point \"holding-0\" (modbus (holding 0)) readable writable) (machine m (initial idle) (var n 0) (var b #f)  (state idle (on-enter (set! %s %s)))))",
 		 ec->type == VAL_NUM ? "n" : "b", ec->expr);
 	return ts_load_config_text(text, config, err, err_size);
 }
@@ -2154,9 +2006,7 @@ run_holding_expr(const char* expr)
 	u16		out[1] = { 0 };
 
 	snprintf(text, sizeof(text),
-		 "(device \"dev-1\" (unit-id 1) (holding 0) (machine m (initial idle)"
-		 " (state idle (on-enter (set! (holding 0) 7)"
-		 " (set! (holding 0) %s)))))", expr);
+		 "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable) (machine m (initial idle) (state idle (on-enter (set! (holding 0) 7) (set! (holding 0) %s)))))", expr);
 	config = load_ok(text);
 	device_tick(config.devices[0], config.devices[0]->start_ms);
 	ASSERT_SUCCESS(device_read(config.devices[0], SPACE_HOLDING, 0, 1, out));
@@ -2233,7 +2083,7 @@ TEST(ConfigMachineRejectsLimitViolations)
 {
 	char	text[16384];
 
-#define M_HEAD "(device \"dev-1\" (unit-id 1) (holding 0) (machine m (initial idle)"
+#define M_HEAD "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable) (machine m (initial idle)"
 	EXPECT_ERROR(gen_text(text, sizeof(text), M_HEAD, " (var v@ 0)", MACHINE_MAX_VARS + 1, " (state idle)))"),
 		     "MACHINE_MAX_VARS exceeded");
 	EXPECT_ERROR(gen_text(text, sizeof(text), M_HEAD, " (state s@)", MACHINE_MAX_STATES + 1, "))"),
@@ -2248,7 +2098,7 @@ TEST(ConfigMachineRejectsLimitViolations)
 			      " (set! n (+ (+ (+ 1 2) 3) 4))", 120, "))))"),
 		     "MACHINE_MAX_EXPR_NODES exceeded");
 #undef M_HEAD
-	EXPECT_ERROR(gen_text(text, sizeof(text), "(device \"dev-1\" (unit-id 1) (holding 0)",
+	EXPECT_ERROR(gen_text(text, sizeof(text), "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable)",
 			      " (machine m@ (initial idle) (state idle (on-enter (set! (holding 0) 1))))",
 			      MACHINE_MAX_MACHINES + 1, ")"),
 		     "(machine m8 (initial idle) (state idle (on-enter (set! (holding 0) 1)))): "
@@ -2264,13 +2114,7 @@ TEST(ConfigMachinePhase2Loads)
 	u16		word = 3;
 	u16		out = 0;
 
-	config = load_ok("(device \"dev-1\" (unit-id 1) (holding 0) (holding 1) (holding 2)"
-		     " (machine m (initial idle)"
-		     "  (state-register (holding 1))"
-		     "  (state idle (fault (kind drop) (percent 100)))"
-		     "  (state done (fault (kind error) (code 4)))"
-		     "  (on-write (holding 2) (set! (holding 0) 9))"
-		     "  (transition idle done (after-ms 100))))");
+	config = load_ok("(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable) (point \"holding-1\" (modbus (holding 1)) readable writable) (point \"holding-2\" (modbus (holding 2)) readable writable) (machine m (initial idle)  (state-register (holding 1))  (state idle (fault (kind drop) (percent 100)))  (state done (fault (kind error) (code 4)))  (on-write (holding 2) (set! (holding 0) 9))  (transition idle done (after-ms 100))))");
 	dev = config.devices[0];
 	def = &dev->machines->defs[0];
 	ASSERT_EQ(def->has_state_register);
@@ -2311,10 +2155,7 @@ TEST(ConfigMachineInputStateRegisterLoads)
 	device_t*	dev = NULL;
 	u16		out = 0;
 
-	config = load_ok("(device \"dev-1\" (unit-id 1) (input 3)"
-		     " (machine m (initial idle) (state-register (input 3))"
-		     "  (state idle) (state done)"
-		     "  (transition idle done (after-ms 5))))");
+	config = load_ok("(device \"dev-1\" (id (modbus 1)) (point \"input-3\" (modbus (input 3)) readable) (machine m (initial idle) (state-register (input 3))  (state idle) (state done)  (transition idle done (after-ms 5))))");
 	dev = config.devices[0];
 	ASSERT_EQ(dev->machines->defs[0].state_register_space, SPACE_INPUT);
 	ASSERT_EQ(dev->machines->defs[0].state_register_address, 3);
@@ -2348,10 +2189,7 @@ TEST(ConfigMachineAcceptsTcpLikeDisconnectOverlay)
 	for (u32 i = 0; i < ARRAY_COUNT(MODES); i++)
 	{
 		snprintf(text, sizeof(text),
-			 "(endpoint \"ep\" (mode %s))"
-			 " (device \"dev-1\" (unit-id 1) (holding 0)"
-			 "  (machine m (initial idle)"
-			 "   (state idle (fault (kind disconnect) (percent 100)))))",
+			 "(endpoint \"ep\" (mode %s)) (device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable) (machine m (initial idle)   (state idle (fault (kind disconnect) (percent 100)))))",
 			 MODES[i]);
 		config = load_ok(text);
 		ASSERT_EQ(device_machine_fault_present(config.devices[0], FAULT_DISCONNECT));
@@ -2385,12 +2223,9 @@ TEST(ConfigDatagramModes)
 		{ "(endpoint \"ep\" (mode @) (tls))" DEV, WITH_TLS ? "is not valid in @ mode" : "built without TLS support" },
 		{ "(endpoint \"ep\" (mode @) (path \"/dev/ttyS0\"))" DEV, "(path ...) is only valid" },
 		{ "(endpoint \"ep\" (mode @) (address \"bad host!\"))" DEV, "or a host name" },
-		{ "(endpoint \"ep\" (mode @)) (device \"dev-1\" (unit-id 1) (fault (kind disconnect)) (holding 0))",
+		{ "(endpoint \"ep\" (mode @)) (device \"dev-1\" (id (modbus 1)) (fault (kind disconnect)) (point \"holding-0\" (modbus (holding 0)) readable writable))",
 		  "(fault (kind disconnect)) is not valid in @ mode" },
-		{ "(endpoint \"ep\" (mode @)) (device \"dev-1\" (unit-id 1) (holding 0)"
-		    " (fault (kind drop) (percent 5)) (fault (kind delay) (delay-ms 10))"
-		    " (fault (kind error) (code 6) (percent 5)) (fault (kind corrupt) (mode register))"
-		    " (fault (kind restart) (percent 1)) (fault (kind sensor-disconnect) (percent 1)))",
+		{ "(endpoint \"ep\" (mode @)) (device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable) (fault (kind drop) (percent 5)) (fault (kind delay) (delay-ms 10)) (fault (kind error) (code 6) (percent 5)) (fault (kind corrupt) (mode register)) (fault (kind restart) (percent 1)) (fault (kind sensor-disconnect) (percent 1)))",
 		  NULL },
 	};
 	static const struct cfg_case no_broadcast[] = {
@@ -2398,20 +2233,17 @@ TEST(ConfigDatagramModes)
 		{ "(endpoint \"ep\" (mode @) (broadcast-execute off))" DEV, "is not valid in @ mode" },
 	};
 	static const struct cfg_case serial_units[] = {
-		{ "(endpoint \"ep\" (mode @)) (device \"dev-0\" (unit-id 0) (holding 0))", "is not valid for RTU/ASCII" },
-		{ "(endpoint \"ep\" (mode @)) (device \"dev-248\" (unit-id 248) (holding 0))", "is not valid for RTU/ASCII" },
-		{ "(endpoint \"ep\" (mode @)) (device \"dev-1\" (unit-id 1) (holding 0) (fault (kind corrupt) (mode checksum)))", NULL },
-		{ "(endpoint \"ep\" (mode @)) (device \"dev-1\" (unit-id 1) (holding 0)"
-		    " (fault (kind drop) (percent 5)) (fault (kind delay) (delay-ms 10))"
-		    " (fault (kind error) (code 6) (percent 5)) (fault (kind corrupt) (mode checksum))"
-		    " (fault (kind restart) (percent 1)) (fault (kind sensor-disconnect) (percent 1)))",
+		{ "(endpoint \"ep\" (mode @)) (device \"dev-0\" (id (modbus 0)) (point \"holding-0\" (modbus (holding 0)) readable writable))", "is not valid for RTU/ASCII" },
+		{ "(endpoint \"ep\" (mode @)) (device \"dev-248\" (id (modbus 248)) (point \"holding-0\" (modbus (holding 0)) readable writable))", "is not valid for RTU/ASCII" },
+		{ "(endpoint \"ep\" (mode @)) (device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable) (fault (kind corrupt) (mode checksum)))", NULL },
+		{ "(endpoint \"ep\" (mode @)) (device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable) (fault (kind drop) (percent 5)) (fault (kind delay) (delay-ms 10)) (fault (kind error) (code 6) (percent 5)) (fault (kind corrupt) (mode checksum)) (fault (kind restart) (percent 1)) (fault (kind sensor-disconnect) (percent 1)))",
 		  NULL },
 	};
 	static const struct cfg_case udp_checksum[] = {
-		{ "(endpoint \"ep\" (mode @)) (device \"dev-1\" (unit-id 1) (fault (kind corrupt) (mode checksum)) (holding 0))",
+		{ "(endpoint \"ep\" (mode @)) (device \"dev-1\" (id (modbus 1)) (fault (kind corrupt) (mode checksum)) (point \"holding-0\" (modbus (holding 0)) readable writable))",
 		  "checksum is not valid in @ mode" },
 	};
-	char	text[256];
+	char	text[1024];
 
 	for (u32 m = 0; m < ARRAY_COUNT(modes); m++)
 	{
@@ -2426,8 +2258,7 @@ TEST(ConfigDatagramModes)
 		ASSERT_EQ(config.endpoints[0].broadcast_execute, false);
 
 		snprintf(text, sizeof(text),
-			 "(endpoint \"ep\" (mode %s) (port 1503) (address \"::1\") (seed 9)%s)"
-			 " (device \"dev-%u\" (unit-id %u) (holding 0)) (device \"dev-%u\" (unit-id %u) (holding 0))",
+			 "(endpoint \"ep\" (mode %s) (port 1503) (address \"::1\") (seed 9)%s) (device \"dev-%u\" (id (modbus %u)) (point \"holding-0\" (modbus (holding 0)) readable writable)) (device \"dev-%u\" (id (modbus %u)) (point \"holding-0\" (modbus (holding 0)) readable writable))",
 			 modes[m].name, modes[m].extra_option, modes[m].first_unit, modes[m].first_unit, modes[m].last_unit, modes[m].last_unit);
 		config = load_ok(text);
 		ASSERT_EQ(config.endpoints[0].mode == modes[m].mode && config.endpoints[0].port == 1503 && config.endpoints[0].seed == 9);
@@ -2447,7 +2278,7 @@ TEST(ConfigDatagramModes)
 
 TEST(ConfigHttpEndpointDefaultsAndAllModes)
 {
-	config_t	config = load_ok("(device \"dev-1\" (unit-id 1) (holding 0))");
+	config_t	config = load_ok("(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable))");
 	ASSERT_EQ(!config.endpoints[0].http_enabled);
 	config = load_ok("(endpoint \"ep\" (http))" DEV);
 	ASSERT_EQ(config.endpoints[0].http_enabled && config.endpoints[0].http_port == 9102);
@@ -2457,8 +2288,7 @@ TEST(ConfigHttpEndpointDefaultsAndAllModes)
 	ASSERT_EQ(config.endpoints[0].http_enabled && config.endpoints[0].http_control);
 	config = load_ok("(endpoint \"ep\" (http (control off)))" DEV);
 	ASSERT_EQ(config.endpoints[0].http_enabled && !config.endpoints[0].http_control);
-	config = load_ok("(endpoint \"ep\" (mode rtu-pty) (http (port 9200) (address \"::\")))"
-		     " (device \"dev-1\" (unit-id 1) (holding 0))");
+	config = load_ok("(endpoint \"ep\" (mode rtu-pty) (http (port 9200) (address \"::\"))) (device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable))");
 	ASSERT_EQ(config.endpoints[0].http_enabled && config.endpoints[0].http_port == 9200 && strcmp(config.endpoints[0].http_address, "::") == 0);
 	/* Different protocols may share a number. */
 	config = load_ok("(endpoint \"ep\" (mode udp) (port 9102) (http))" DEV);
@@ -2499,8 +2329,7 @@ TEST(ConfigHttpUiAndAllowedHosts)
 	ASSERT_EQ(config.endpoints[0].http_ui && config.endpoints[0].http_control);	/* the UI needs the control API */
 	config = load_ok("(endpoint \"ep\" (http (ui off) (control off)))" DEV);
 	ASSERT_EQ(!config.endpoints[0].http_ui && !config.endpoints[0].http_control);
-	config = load_ok("(endpoint \"ep\" (http (allowed-host \"sim.lab\") (allowed-host \"elk-1\")))"
-		     " (device \"dev-1\" (unit-id 1) (holding 0))");
+	config = load_ok("(endpoint \"ep\" (http (allowed-host \"sim.lab\") (allowed-host \"elk-1\"))) (device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable))");
 	ASSERT_EQ(config.endpoints[0].http_allowed_hosts, "sim.lab,elk-1");
 	config = load_ok("(endpoint \"ep\" (http (allowed-host \"a\") (allowed-host \"b\") (allowed-host \"c\")"
 		     " (allowed-host \"d\") (allowed-host \"e\") (allowed-host \"f\") (allowed-host \"g\")"
@@ -2545,12 +2374,7 @@ TEST(ConfigUserDefinedFunctionCodes)
 	config_t			config = { 0 };
 	const device_custom_fc_t*	fc;
 
-	config = load_ok("(device \"dev-1\" (unit-id 1) (holding 0)"
-		     " (function-code #x41 \"vendor-status\""
-		     "   (on \"01 0a\" (reply \"00 12 34\"))"
-		     "   (on \"02\" (registers holding 0 1))"
-		     "   (on \"\" (exception 4)))"
-		     " (function-code 100 \"fc\" (echo)))");
+	config = load_ok("(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable) (function-code #x41 \"vendor-status\"   (on \"01 0a\" (reply \"00 12 34\"))   (on \"02\" (registers holding 0 1))   (on \"\" (exception 4))) (function-code 100 \"fc\" (echo)))");
 	ASSERT_EQ(config.devices[0]->custom_fc_count, 2);
 	fc = device_find_custom_fc(config.devices[0], 0x41);
 	ASSERT_EQ(fc != NULL && strcmp(fc->name, "vendor-status") == 0 && fc->case_count == 3);
@@ -2568,21 +2392,21 @@ TEST(ConfigUserDefinedFunctionCodes)
 TEST(ConfigUserDefinedFunctionCodeErrors)
 {
 	static const struct cfg_case cases[] = {
-		{ "(device \"dev-1\" (unit-id 1) (holding 0) (function-code 3 \"fc\" (echo)))",
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable) (function-code 3 \"fc\" (echo)))",
 		  "function code 3 (0x03) is implemented by elk and cannot be redefined" },
-		{ "(device \"dev-1\" (unit-id 1) (holding 0) (function-code 128 \"fc\" (echo)))", "CODE 1-127" },
-		{ "(device \"dev-1\" (unit-id 1) (holding 0) (function-code #x41 \"fc\"))", "needs at least one" },
-		{ "(device \"dev-1\" (unit-id 1) (holding 0) (function-code #x41 \"fc\" (reply \"1\")))",
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable) (function-code 128 \"fc\" (echo)))", "CODE 1-127" },
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable) (function-code #x41 \"fc\"))", "needs at least one" },
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable) (function-code #x41 \"fc\" (reply \"1\")))",
 		  "is not a list of hex bytes" },
-		{ "(device \"dev-1\" (unit-id 1) (holding 0) (function-code #x41 \"fc\" (on \"zz\" (echo))))",
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable) (function-code #x41 \"fc\" (on \"zz\" (echo))))",
 		  "is not a list of hex bytes" },
-		{ "(device \"dev-1\" (unit-id 1) (holding 0) (function-code #x41 \"fc\" (registers holding 0 126)))", "COUNT 1-125" },
-		{ "(device \"dev-1\" (unit-id 1) (holding 0) (function-code #x41 \"fc\" (registers coil 65535 2)))", "below 65536" },
-		{ "(device \"dev-1\" (unit-id 1) (holding 0) (function-code #x41 \"fc\" (registers tables 0 1)))",
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable) (function-code #x41 \"fc\" (registers holding 0 126)))", "COUNT 1-125" },
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable) (function-code #x41 \"fc\" (registers coil 65535 2)))", "below 65536" },
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable) (function-code #x41 \"fc\" (registers tables 0 1)))",
 		  "coil, discrete, input or holding" },
-		{ "(device \"dev-1\" (unit-id 1) (holding 0) (function-code #x41 \"fc\" (exception 0)))", "exception" },
-		{ "(device \"dev-1\" (unit-id 1) (holding 0) (function-code #x41 \"fc\" (frob)))", "expected (reply" },
-		{ "(device \"dev-1\" (unit-id 1) (holding 0) (function-code #x41 \"fc\" (echo)) (function-code #x41 \"fc\" (echo)))",
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable) (function-code #x41 \"fc\" (exception 0)))", "exception" },
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable) (function-code #x41 \"fc\" (frob)))", "expected (reply" },
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable) (function-code #x41 \"fc\" (echo)) (function-code #x41 \"fc\" (echo)))",
 		  "already defined" },
 	};
 	run_cases(cases, ARRAY_COUNT(cases));
@@ -2600,13 +2424,7 @@ TEST(ConfigParsesSineLagAndNoise)
 	device_t*	dev = NULL;
 	u16		w = 0;
 
-	config = load_ok("(device \"dev-1\" (unit-id 1)"
-		     " (input 0 (type s16) (lag (target (holding 1)) (tau-ms 1000) (initial 200)))"
-		     " (holding 1 (static 300))"
-		     " (input 1 (sine (offset 10) (amplitude 5) (period-ms 4000) (phase-deg 0)))"
-		     " (input 2 (lag (target 50) (tau-ms 1000) (gain 2) (offset 1)) (noise (amplitude 1)))"
-		     " (input 3 (static 7) (noise (amplitude 2) (every-ms 50) (distribution gaussian)))"
-		     " (input 4 (ramp (from 0) (to 10)) (noise (amplitude 0.5) (distribution uniform))))");
+	config = load_ok("(device \"dev-1\" (id (modbus 1)) (point \"input-0\" (modbus (input 0)) readable (type s16) (lag (target (holding 1)) (tau-ms 1000) (initial 200))) (point \"holding-1\" (modbus (holding 1)) readable writable (static 300)) (point \"input-1\" (modbus (input 1)) readable (sine (offset 10) (amplitude 5) (period-ms 4000) (phase-deg 0))) (point \"input-2\" (modbus (input 2)) readable (lag (target 50) (tau-ms 1000) (gain 2) (offset 1)) (noise (amplitude 1))) (point \"input-3\" (modbus (input 3)) readable (static 7) (noise (amplitude 2) (every-ms 50) (distribution gaussian))) (point \"input-4\" (modbus (input 4)) readable (ramp (from 0) (to 10)) (noise (amplitude 0.5) (distribution uniform))))");
 	dev = config.devices[0];
 	ASSERT_EQ(dev->points[0].kind == POINT_MODEL && dev->points[0].model.shape == MODEL_LAG);
 	ASSERT_EQ(dev->points[4].kind == POINT_MODEL && dev->points[4].model.noise.gaussian);
@@ -2620,18 +2438,14 @@ TEST(ConfigParsesSineLagAndNoise)
 	ASSERT_EQ(w, 15);
 
 	/* a lag without (initial ...) starts at its goal, even if the target is declared later */
-	config = load_ok("(device \"dev-1\" (unit-id 1) (input 0 (lag (target (holding 1)) (tau-ms 1000)))"
-		     " (holding 1 (static 300)))");
+	config = load_ok("(device \"dev-1\" (id (modbus 1)) (point \"input-0\" (modbus (input 0)) readable (lag (target (holding 1)) (tau-ms 1000))) (point \"holding-1\" (modbus (holding 1)) readable writable (static 300)))");
 	ASSERT_SUCCESS(device_read(config.devices[0], SPACE_INPUT, 0, 1, &w));
 	ASSERT_EQ(w, 300);
 }
 
 TEST(ConfigMachinesCannotDriveModeledPoints)
 {
-	EXPECT_ERROR("(device \"dev-1\" (unit-id 1)"
-		     " (holding 0 (sine (offset 0) (amplitude 1) (period-ms 100)))"
-		     " (machine m (initial idle)"
-		     "  (state idle (on-enter (set! (holding 0) 3)))))",
+	EXPECT_ERROR("(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (sine (offset 0) (amplitude 1) (period-ms 100))) (machine m (initial idle)  (state idle (on-enter (set! (holding 0) 3)))))",
 		     "machine cannot drive a ramp or modeled point");
 }
 
@@ -2640,13 +2454,7 @@ TEST(ConfigParsesDegradation)
 	config_t	config = { 0 };
 	device_t*	dev = NULL;
 
-	config = load_ok("(device \"dev-1\" (unit-id 1)"
-		     " (input 0 (static 10) (degradation (drift-per-hour -0.5)))"
-		     " (input 1 (sine (offset 0) (amplitude 1) (period-ms 100)) (noise (amplitude 1))"
-		     "  (degradation (after-ms 60000) (noise-growth-per-hour 2) (stuck-after-ms 0) (fail-after-ms 4294967295)))"
-		     " (holding 2 (ramp (from 0) (to 10)) (degradation (after-ms 5) (drift-per-hour 1)))"
-		     " (coil 0 (static on) (degradation (stuck-after-ms 100) (fail-after-ms 0)))"
-		     " (discrete 0 (static off) (degradation (fail-after-ms 5))))");
+	config = load_ok("(device \"dev-1\" (id (modbus 1)) (point \"input-0\" (modbus (input 0)) readable (static 10) (degradation (drift-per-hour -0.5))) (point \"input-1\" (modbus (input 1)) readable (sine (offset 0) (amplitude 1) (period-ms 100)) (noise (amplitude 1)) (degradation (after-ms 60000) (noise-growth-per-hour 2) (stuck-after-ms 0) (fail-after-ms 4294967295))) (point \"holding-2\" (modbus (holding 2)) readable writable (ramp (from 0) (to 10)) (degradation (after-ms 5) (drift-per-hour 1))) (point \"coil-0\" (modbus (coil 0)) readable writable (static on) (degradation (stuck-after-ms 100) (fail-after-ms 0))) (point \"discrete-0\" (modbus (discrete 0)) readable (static off) (degradation (fail-after-ms 5))))");
 	dev = config.devices[0];
 	ASSERT_EQ(dev->points[0].kind == POINT_MODEL &&
 		  dev->points[0].model.degradation.drift_per_hour == -0.5 &&
@@ -2676,14 +2484,7 @@ TEST(ConfigParsesSixtyFourBitTypesWordOrderAndByteOrder)
 	config_t	config = { 0 };
 	u16		w[4] = { 0 };
 
-	config = load_ok("(device \"dev-1\" (unit-id 1)\n"
-		     "  (holding 0 (type u64) (static #x0102030405060708))\n"
-		     "  (holding 4 (type u64) (word-order low-first) (static #x0102030405060708))\n"
-		     "  (holding 8 (type s64) (byte-order little) (static -2))\n"
-		     "  (holding 12 (type float64) (static 1.0))\n"
-		     "  (holding 16 (type float32) (byte-order little) (static 1.5))\n"
-		     "  (holding 18 (type u16) (byte-order little) (static #x1234))\n"
-		     "  (holding 20 (type float64) (static +nan.0)))");
+	config = load_ok("(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (type u64) (static #x0102030405060708)) (point \"holding-4\" (modbus (holding 4)) readable writable (type u64) (word-order low-first) (static #x0102030405060708)) (point \"holding-8\" (modbus (holding 8)) readable writable (type s64) (byte-order little) (static -2)) (point \"holding-12\" (modbus (holding 12)) readable writable (type float64) (static 1.0)) (point \"holding-16\" (modbus (holding 16)) readable writable (type float32) (byte-order little) (static 1.5)) (point \"holding-18\" (modbus (holding 18)) readable writable (type u16) (byte-order little) (static #x1234)) (point \"holding-20\" (modbus (holding 20)) readable writable (type float64) (static +nan.0)))");
 	ASSERT_SUCCESS(device_read(config.devices[0], SPACE_HOLDING, 0, 4, w));
 	ASSERT_EQ(w[0] == 0x0102 && w[1] == 0x0304 && w[2] == 0x0506 && w[3] == 0x0708);
 	ASSERT_SUCCESS(device_read(config.devices[0], SPACE_HOLDING, 4, 4, w));
@@ -2706,11 +2507,7 @@ TEST(ConfigStaticSixtyFourBitIntegersAreExact)
 	u16		w[4] = { 0 };
 
 	/* s7 reads integers as 64-bit: 2^63-1 and (as hex) 2^64-1 do not go through a double. */
-	config = load_ok("(device \"dev-1\" (unit-id 1)\n"
-		     "  (holding 0 (type s64) (static 9223372036854775807))\n"
-		     "  (holding 4 (type u64) (static #xFFFFFFFFFFFFFFFF))\n"
-		     "  (holding 8 (type s64) (static -9223372036854775808))\n"
-		     "  (holding 12 (type u64) (static 9007199254740993)))");
+	config = load_ok("(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (type s64) (static 9223372036854775807)) (point \"holding-4\" (modbus (holding 4)) readable writable (type u64) (static #xFFFFFFFFFFFFFFFF)) (point \"holding-8\" (modbus (holding 8)) readable writable (type s64) (static -9223372036854775808)) (point \"holding-12\" (modbus (holding 12)) readable writable (type u64) (static 9007199254740993)))");
 	ASSERT_SUCCESS(device_read(config.devices[0], SPACE_HOLDING, 0, 4, w));
 	ASSERT_EQ(w[0] == 0x7FFF && w[1] == 0xFFFF && w[2] == 0xFFFF && w[3] == 0xFFFF);
 	ASSERT_SUCCESS(device_read(config.devices[0], SPACE_HOLDING, 4, 4, w));
@@ -2727,12 +2524,7 @@ TEST(ConfigParsesStringPoints)
 	u16		w[4] = { 0 };
 	char		text[16];
 
-	config = load_ok("(device \"dev-1\" (unit-id 1)\n"
-		     "  (holding 0 (type string) (length 3) (static \"ABCDE\"))\n"
-		     "  (holding 10 (type string) (length 2) (padding space) (static \"HI\"))\n"
-		     "  (input 20 (type string) (length 2) (byte-order little) (static \"ABCD\"))\n"
-		     "  (holding 30 (type string) (length 1) (count 3) (static \"X\"))\n"
-		     "  (holding 40 (type string) (length 2)))");
+	config = load_ok("(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (type string) (length 3) (static \"ABCDE\")) (point \"holding-10\" (modbus (holding 10)) readable writable (type string) (length 2) (padding space) (static \"HI\")) (point \"input-20\" (modbus (input 20)) readable (type string) (length 2) (byte-order little) (static \"ABCD\")) (point \"holding-30\" (modbus (holding 30)) readable writable (type string) (length 1) (count 3) (static \"X\")) (point \"holding-40\" (modbus (holding 40)) readable writable (type string) (length 2)))");
 	ASSERT_SUCCESS(device_read(config.devices[0], SPACE_HOLDING, 0, 3, w));
 	ASSERT_EQ(w[0] == 0x4142 && w[1] == 0x4344 && w[2] == 0x4500);
 	ASSERT_SUCCESS(device_read(config.devices[0], SPACE_HOLDING, 10, 2, w));
@@ -2748,66 +2540,62 @@ TEST(ConfigParsesStringPoints)
 TEST(ConfigRejectsBadPointOptions)
 {
 	static const struct cfg_case cases[] = {
-		{ "(device \"dev-1\" (unit-id 1) (holding 0 (type string) (static \"AB\")))", "(length" },
-		{ "(device \"dev-1\" (unit-id 1) (holding 0 (type string) (length 0)))", "between 1 and 123" },
-		{ "(device \"dev-1\" (unit-id 1) (holding 0 (type string) (length 124)))", "between 1 and 123" },
-		{ "(device \"dev-1\" (unit-id 1) (holding 0 (type string) (length 1) (static \"ABC\")))",
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (type string) (static \"AB\")))", "(length" },
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (type string) (length 0)))", "between 1 and 123" },
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (type string) (length 124)))", "between 1 and 123" },
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (type string) (length 1) (static \"ABC\")))",
 		  "longer than 2 bytes" },
-		{ "(device \"dev-1\" (unit-id 1) (holding 0 (type string) (length 2) (static \"caf\xc3\xa9\")))",
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (type string) (length 2) (static \"caf\xc3\xa9\")))",
 		  "printable ASCII" },
-		{ "(device \"dev-1\" (unit-id 1) (holding 0 (type string) (length 2) (static \"a\\tb\")))", "printable ASCII" },
-		{ "(device \"dev-1\" (unit-id 1) (holding 0 (type string) (length 2) (static 5)))", "text in double quotes" },
-		{ "(device \"dev-1\" (unit-id 1) (holding 0 (type string) (length 2) (ramp (from 0) (to 1))))",
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (type string) (length 2) (static \"a\\tb\")))", "printable ASCII" },
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (type string) (length 2) (static 5)))", "text in double quotes" },
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (type string) (length 2) (ramp (from 0) (to 1))))",
 		  "can only be (static" },
-		{ "(device \"dev-1\" (unit-id 1) (holding 0 (type string) (length 2) (sine (offset 0) (amplitude 1) (period-ms 100))))",
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (type string) (length 2) (sine (offset 0) (amplitude 1) (period-ms 100))))",
 		  "can only be (static" },
-		{ "(device \"dev-1\" (unit-id 1) (holding 0 (type string) (length 2) (static \"A\") (noise (amplitude 1))))",
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (type string) (length 2) (static \"A\") (noise (amplitude 1))))",
 		  "cannot have (noise" },
-		{ "(device \"dev-1\" (unit-id 1) (holding 0 (type string) (length 2) (word-order low-first)))",
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (type string) (length 2) (word-order low-first)))",
 		  "no word order" },
-		{ "(device \"dev-1\" (unit-id 1) (holding 0 (type string) (length 2) (padding tab)))", "padding" },
-		{ "(device \"dev-1\" (unit-id 1) (holding 0 (type u16) (padding space)))", "only apply to (type string)" },
-		{ "(device \"dev-1\" (unit-id 1) (holding 0 (type u16) (length 2)))", "only apply to (type string)" },
-		{ "(device \"dev-1\" (unit-id 1) (coil 0 (type string) (length 2)))", "remove (type" },
-		{ "(device \"dev-1\" (unit-id 1) (holding 0 (type string) (length 2)) (holding 1 (static 1)))",
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (type string) (length 2) (padding tab)))", "padding" },
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (type u16) (padding space)))", "only apply to (type string)" },
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (type u16) (length 2)))", "only apply to (type string)" },
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"coil-0\" (modbus (coil 0)) readable writable (type string) (length 2)))", "remove (type" },
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (type string) (length 2)) (point \"holding-1\" (modbus (holding 1)) readable writable (static 1)))",
 		  "already used" },
-		{ "(device \"dev-1\" (unit-id 1) (holding 0 (byte-order middle)))", "byte-order" },
-		{ "(device \"dev-1\" (unit-id 1) (coil 0 (byte-order little)))", "remove (byte-order" },
-		{ "(device \"dev-1\" (unit-id 1) (holding 0 (type u64) (static 1.5) (static 2)))", "static" },
-		{ "(device \"dev-1\" (unit-id 1) (holding 65533 (type u64)))", "does not fit" },
-		{ "(device \"dev-1\" (unit-id 1) (holding 0 (type u16) (static +nan.0)))", "only float32 and float64" },
-		{ "(device \"dev-1\" (unit-id 1) (holding 0 (type string) (length 2)) (holding 5)"
-		    " (machine m (initial idle)"
-		    "  (state idle (on-enter (set! (holding 0) 1)))))",
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (byte-order middle)))", "byte-order" },
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"coil-0\" (modbus (coil 0)) readable writable (byte-order little)))", "remove (byte-order" },
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (type u64) (static 1.5) (static 2)))", "static" },
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-65533\" (modbus (holding 65533)) readable writable (type u64)))", "does not fit" },
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (type u16) (static +nan.0)))", "only float32 and float64" },
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (type string) (length 2)) (point \"holding-5\" (modbus (holding 5)) readable writable) (machine m (initial idle)  (state idle (on-enter (set! (holding 0) 1)))))",
 		  "machine cannot drive a string point" },
-		{ "(device \"dev-1\" (unit-id 1) (holding 0 (type string) (length 2)) (holding 5)"
-		    " (machine m (initial idle)"
-		    "  (state idle (on-enter (when (< (holding 0) 1) (set! (holding 5) 2))))))",
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (type string) (length 2)) (point \"holding-5\" (modbus (holding 5)) readable writable) (machine m (initial idle)  (state idle (on-enter (when (< (holding 0) 1) (set! (holding 5) 2))))))",
 		  "a string point has no number to read" },
-		{ "(device \"dev-1\" (unit-id 1) (holding 0 (type string) (length 2))"
-		    " (machine m (initial idle) (state-register (holding 0)) (state idle)))",
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (type string) (length 2)) (machine m (initial idle) (state-register (holding 0)) (state idle)))",
 		  "state register cannot name a string point" },
-		{ "(device \"dev-1\" (unit-id 1) (holding 0 (type string) (length 2)) (holding 5)"
-		    " (machine m (initial idle) (state idle)"
-		    "  (on-write (holding 0) (set! (holding 5) 1))))",
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (type string) (length 2)) (point \"holding-5\" (modbus (holding 5)) readable writable) (machine m (initial idle) (state idle)  (on-write (holding 0) (set! (holding 5) 1))))",
 		  "on-write cannot watch a string point" },
-		{ "(device \"dev-1\" (unit-id 1) (holding 0 (access sometimes)))", "access" },
-		{ "(device \"dev-1\" (unit-id 1) (holding 0 (access)))", "access" },
-		{ "(device \"dev-1\" (unit-id 1) (input 0 (access read-only)))", "input registers are always read-only" },
-		{ "(device \"dev-1\" (unit-id 1) (input 0 (access read-write)))", "remove (access" },
-		{ "(device \"dev-1\" (unit-id 1) (discrete 0 (access read-only)))", "discrete inputs are always read-only" },
-		{ "(device \"dev-1\" (unit-id 1) (holding 0 (clock fortnight)))", "unknown clock field" },
-		{ "(device \"dev-1\" (unit-id 1) (holding 0 (clock)))", "expected (clock FIELD)" },
-		{ "(device \"dev-1\" (unit-id 1) (holding 0 (clock unix)))", "clock unix needs a 32-bit or 64-bit type" },
-		{ "(device \"dev-1\" (unit-id 1) (holding 0 (type float32) (clock year)))",
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (access read-only)))",
+		  "unknown option 'access'" },
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"unmapped\" readable))", "cannot be readable" },
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"input-0\" (modbus (input 0)) readable writable))",
+		  "only coil and holding points can be writable" },
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable readable))",
+		  "readable is given more than once" },
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"discrete-0\" (modbus (discrete 0)) readable writable))",
+		  "only coil and holding points can be writable" },
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (clock fortnight)))", "unknown clock field" },
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (clock)))", "expected (clock FIELD)" },
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (clock unix)))", "clock unix needs a 32-bit or 64-bit type" },
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (type float32) (clock year)))",
 		  "clock points need an integer register type" },
-		{ "(device \"dev-1\" (unit-id 1) (coil 0 (clock year)))",
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"coil-0\" (modbus (coil 0)) readable writable (clock year)))",
 		  "coils and discrete inputs can only be (static on/off)" },
-		{ "(device \"dev-1\" (unit-id 1) (holding 0 (clock year) (static 1)))", "only one of" },
-		{ "(device \"dev-1\" (unit-id 1) (holding 0 (clock year) (noise (amplitude 1))))", "cannot have (noise" },
-		{ "(device \"dev-1\" (unit-id 1) (holding 0 (clock year (tz 1))))", "tz" },
-		{ "(device \"dev-1\" (unit-id 1) (holding 0 (clock year)) (machine m (initial idle)"
-		    " (state idle (on-enter (set! (holding 0) 3)))))",
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (clock year) (static 1)))", "only one of" },
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (clock year) (noise (amplitude 1))))", "cannot have (noise" },
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (clock year (tz 1))))", "tz" },
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (clock year)) (machine m (initial idle) (state idle (on-enter (set! (holding 0) 3)))))",
 		  "machine cannot drive" },
 	};
 	run_cases(cases, ARRAY_COUNT(cases));
@@ -2818,9 +2606,7 @@ TEST(ConfigSixtyFourBitPointsWorkInMachines)
 	config_t	config = { 0 };
 	u16		w[4] = { 0 };
 
-	config = load_ok("(device \"dev-1\" (unit-id 1) (holding 0 (type u64) (static 5)) (holding 4 (type float64))\n"
-		     " (machine m (initial idle)\n"
-		     "  (state idle (on-enter (set! (holding 4) (+ (holding 0) 0.5))))))");
+	config = load_ok("(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (type u64) (static 5)) (point \"holding-4\" (modbus (holding 4)) readable writable (type float64)) (machine m (initial idle)\n  (state idle (on-enter (set! (holding 4) (+ (holding 0) 0.5))))))");
 	device_tick(config.devices[0], 1);
 	ASSERT_SUCCESS(device_read(config.devices[0], SPACE_HOLDING, 4, 4, w));
 	ASSERT_EQ(w[0] == 0x4016 && w[1] == 0 && w[2] == 0 && w[3] == 0);	/* 5.5 */
@@ -2832,12 +2618,7 @@ TEST(ConfigParsesPointAccess)
 	device_t*	dev    = NULL;
 	u16		nine   = 9;
 
-	config = load_ok("(device \"dev-1\" (unit-id 1)\n"
-		     "  (holding 0 (access read-only) (type u32) (static 7))\n"
-		     "  (holding 2 (access read-write) (static 1))\n"
-		     "  (holding 3 (static 1) (count 2) (access read-only))\n"
-		     "  (coil 0 (access read-only) (static on) (count 2))\n"
-		     "  (coil 2))");
+	config = load_ok("(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable (type u32) (static 7)) (point \"holding-2\" (modbus (holding 2)) readable writable (static 1)) (point \"holding-3\" (modbus (holding 3)) readable (static 1) (count 2)) (point \"coil-0\" (modbus (coil 0)) readable (static on) (count 2)) (point \"coil-2\" (modbus (coil 2)) readable writable))");
 	dev = config.devices[0];
 	ASSERT_EQ(dev->points[0].read_only && !dev->points[1].read_only);
 	ASSERT_EQ(dev->points[2].read_only && dev->points[3].read_only);
@@ -2853,16 +2634,7 @@ TEST(ConfigClockPointsShowTheWallClock)
 	u16		out[4];
 	u16		nine   = 9;
 
-	config = load_ok("(device \"dev-1\" (unit-id 1)\n"
-		     "  (holding 0 (clock year (utc on)))\n"
-		     "  (holding 1 (clock month (utc on)))\n"
-		     "  (holding 2 (clock day (utc on)))\n"
-		     "  (holding 3 (clock weekday (utc on)))\n"
-		     "  (holding 4 (clock hour (utc on)))\n"
-		     "  (holding 5 (clock minute (utc on)))\n"
-		     "  (holding 6 (clock second (utc on)))\n"
-		     "  (input 10 (type u32) (clock unix))\n"
-		     "  (input 12 (type s64) (clock unix (utc off))))");
+	config = load_ok("(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (clock year (utc on))) (point \"holding-1\" (modbus (holding 1)) readable writable (clock month (utc on))) (point \"holding-2\" (modbus (holding 2)) readable writable (clock day (utc on))) (point \"holding-3\" (modbus (holding 3)) readable writable (clock weekday (utc on))) (point \"holding-4\" (modbus (holding 4)) readable writable (clock hour (utc on))) (point \"holding-5\" (modbus (holding 5)) readable writable (clock minute (utc on))) (point \"holding-6\" (modbus (holding 6)) readable writable (clock second (utc on))) (point \"input-10\" (modbus (input 10)) readable (type u32) (clock unix)) (point \"input-12\" (modbus (input 12)) readable (type s64) (clock unix (utc off))))");
 	dev = config.devices[0];
 	ASSERT_EQ(dev->points[0].kind == POINT_CLOCK && dev->points[0].clock_utc);
 	dev->wall_fixed_ms = 1735685156789LL; /* Tue 2024-12-31 22:45:56 UTC */
@@ -2901,7 +2673,7 @@ TEST(ConfigClockLocalTimeFollowsTheTimeZone)
 	device_t*	dev    = NULL;
 	u16		out[2];
 
-	config = load_ok("(device \"dev-1\" (unit-id 1) (holding 0 (clock hour)) (holding 1 (clock day)))");
+	config = load_ok("(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (clock hour)) (point \"holding-1\" (modbus (holding 1)) readable writable (clock day)))");
 	dev = config.devices[0];
 	dev->wall_fixed_ms = 1735685156789LL; /* 2024-12-31 22:45:56 UTC */
 	setenv("TZ", "UTC-3", 1);
@@ -2923,7 +2695,7 @@ struct multi_case {
 };
 
 #define S(id, extra)	"(endpoint \"" id "\" " extra ")"
-#define D(unit, endpoints) "(device \"dev-" STR(__COUNTER__) "\" (unit-id " #unit ") " endpoints " (holding 0))"
+#define D(unit, endpoints) "(device \"dev-" STR(__COUNTER__) "\" (id (modbus " STR(unit) ")) " endpoints " (point \"holding-0\" (modbus (holding 0)) readable writable))"
 
 TEST(ConfigSeveralServersTable)
 {
@@ -2939,13 +2711,11 @@ TEST(ConfigSeveralServersTable)
 		  "both use unit-id 1" },
 		{ "any-unit once per endpoint",
 		  S("a", "(port 1601)") S("b", "(port 1602)")
-		  "(device \"dev-1\" (unit-id 1) (any-unit on) (endpoints \"a\") (holding 0))"
-		  "(device \"dev-2\" (unit-id 2) (any-unit on) (endpoints \"b\") (holding 0))",
+		  "(device \"dev-1\" (id (modbus 1)) (any-unit on) (endpoints \"a\") (point \"holding-0\" (modbus (holding 0)) readable writable))(device \"dev-2\" (id (modbus 2)) (any-unit on) (endpoints \"b\") (point \"holding-0\" (modbus (holding 0)) readable writable))",
 		  NULL },
 		{ "any-unit twice on one endpoint",
 		  S("a", "(port 1601)") S("b", "(port 1602)")
-		  "(device \"dev-1\" (unit-id 1) (any-unit on) (endpoints \"a\") (holding 0))"
-		  "(device \"dev-2\" (unit-id 2) (any-unit on) (endpoints \"a\" \"b\") (holding 0))",
+		  "(device \"dev-1\" (id (modbus 1)) (any-unit on) (endpoints \"a\") (point \"holding-0\" (modbus (holding 0)) readable writable))(device \"dev-2\" (id (modbus 2)) (any-unit on) (endpoints \"a\" \"b\") (point \"holding-0\" (modbus (holding 0)) readable writable))",
 		  "both set any-unit" },
 		{ "unit 0 is fine on tcp, not on the rtu endpoint of the same file",
 		  S("a", "(port 1601)") S("b", "(mode rtu-tcp) (port 1602)") D(0, "(endpoints \"a\")") D(3, "(endpoints \"b\")"),
@@ -2955,12 +2725,12 @@ TEST(ConfigSeveralServersTable)
 		  "not valid for RTU/ASCII" },
 		{ "checksum corruption is checked per endpoint",
 		  S("a", "(mode rtu-tcp) (port 1601)") S("b", "(port 1602)")
-		  "(device \"dev-1\" (unit-id 1) (endpoints \"a\") (fault (kind corrupt) (percent 10) (mode checksum)) (holding 0))"
+		  "(device \"dev-1\" (id (modbus 1)) (endpoints \"a\") (fault (kind corrupt) (percent 10) (mode checksum)) (point \"holding-0\" (modbus (holding 0)) readable writable))"
 		  D(2, "(endpoints \"b\")"),
 		  NULL },
 		{ "checksum corruption on an endpoint without checksum",
 		  S("a", "(mode rtu-tcp) (port 1601)") S("b", "(port 1602)")
-		  "(device \"dev-1\" (unit-id 1) (endpoints \"a\" \"b\") (fault (kind corrupt) (percent 10) (mode checksum)) (holding 0))",
+		  "(device \"dev-1\" (id (modbus 1)) (endpoints \"a\" \"b\") (fault (kind corrupt) (percent 10) (mode checksum)) (point \"holding-0\" (modbus (holding 0)) readable writable))",
 		  "not valid in tcp mode" },
 		{ "several endpoints need ids",
 		  S("a", "(port 1601)") "(endpoint (port 1602))" D(1, "(endpoints \"a\")"),
@@ -2981,7 +2751,7 @@ TEST(ConfigSeveralServersTable)
 		  S("a", "(port 1601)") S("b", "(port 1602)") D(1, "(endpoints \"a\")"),
 		  "endpoint 'b' serves no device" },
 		{ "endpoints given twice",
-		  S("a", "(port 1601)") S("b", "(port 1602)") "(device \"dev-1\" (unit-id 1) (endpoints \"a\") (endpoints \"b\") (holding 0))",
+		  S("a", "(port 1601)") S("b", "(port 1602)") "(device \"dev-1\" (id (modbus 1)) (endpoints \"a\") (endpoints \"b\") (point \"holding-0\" (modbus (holding 0)) readable writable))",
 		  "endpoints is given more than once" },
 		{ "endpoint listed twice",
 		  S("a", "(port 1601)") S("b", "(port 1602)") D(1, "(endpoints \"a\" \"a\")"),
@@ -3066,7 +2836,7 @@ TEST(ConfigServersListsAndDefaults)
 	ASSERT_EQ(c.devices[0]->endpoint_count, 0);
 
 	/* One named server is assigned to every device that lists none. */
-	c = load_ok("(endpoint \"main\" (port 1601))" DEV " (device \"dev-2\" (unit-id 2) (holding 0))");
+	c = load_ok("(endpoint \"main\" (port 1601))" DEV " (device \"dev-2\" (id (modbus 2)) (point \"holding-0\" (modbus (holding 0)) readable writable))");
 	ASSERT_EQ(c.endpoint_count == 1 && strcmp(c.endpoints[0].id, "main") == 0);
 	ASSERT_EQ(c.devices[0]->endpoint_count == 1 && device_bound_to(c.devices[0], "main") &&
 		  device_bound_to(c.devices[1], "main") && !device_bound_to(c.devices[0], "other"));
@@ -3080,8 +2850,7 @@ TEST(ConfigServersListsAndDefaults)
 
 	/* A device is seeded by the first server (in file order) that serves it. */
 	c = load_ok(S("x", "(port 1701) (seed 5)") S("y", "(port 1702) (seed 9)")
-		    "(device \"dev-1\" (unit-id 1) (endpoints \"y\" \"x\") (holding 0) (machine m (initial idle) (state idle)))"
-		    "(device \"dev-2\" (unit-id 2) (endpoints \"y\") (holding 0) (machine m (initial idle) (state idle)))");
+		    "(device \"dev-1\" (id (modbus 1)) (endpoints \"y\" \"x\") (point \"holding-0\" (modbus (holding 0)) readable writable) (machine m (initial idle) (state idle)))(device \"dev-2\" (id (modbus 2)) (endpoints \"y\") (point \"holding-0\" (modbus (holding 0)) readable writable) (machine m (initial idle) (state idle)))");
 	ASSERT_EQ(c.devices[0]->machines->seed == 5 && c.devices[1]->machines->seed == 9);
 }
 
@@ -3098,16 +2867,16 @@ TEST(ConfigAtMostEightServers)
 		if (i == 7)
 		{
 			(void)snprintf(text + n, sizeof(text) - n,
-				       "(device \"dev-1\" (unit-id 1) (endpoints \"s0\" \"s1\" \"s2\" \"s3\" \"s4\" \"s5\" \"s6\" \"s7\") (holding 0))");
+				       "(device \"dev-1\" (id (modbus 1)) (endpoints \"s0\" \"s1\" \"s2\" \"s3\" \"s4\" \"s5\" \"s6\" \"s7\") (point \"holding-0\" (modbus (holding 0)) readable writable))");
 			ASSERT_EQ(ts_load_config_text(text, &c, e, sizeof(e)));
 			ASSERT_EQ(c.endpoint_count, 8);
 		}
 	}
-	snprintf(text + n, sizeof(text) - n, "(device \"dev-1\" (unit-id 1) (endpoints \"s0\") (holding 0))");
+	snprintf(text + n, sizeof(text) - n, "(device \"dev-1\" (id (modbus 1)) (endpoints \"s0\") (point \"holding-0\" (modbus (holding 0)) readable writable))");
 	ASSERT_EQ(!ts_load_config_text(text, &c, e, sizeof(e)) && strstr(e, "too many (endpoint") != NULL);
 }
 
-#define CUSTOM_DEV "(device \"dev-1\" (unit-id 1) (holding 0 (static 10)) (holding 1 (static 20)) (coil 0 (static #f))"
+#define CUSTOM_DEV "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (static 10)) (point \"holding-1\" (modbus (holding 1)) readable writable (static 20)) (point \"coil-0\" (modbus (coil 0)) readable writable (static #f))"
 #define CUSTOM_SET "(do (set! (holding 0) 1))"
 
 /* Sends one request through the whole request path (custom faults included). */
@@ -3260,7 +3029,7 @@ TEST(ConfigCustomFaultDoRunsWhenFired)
 TEST(ConfigCustomFaultDoSeesRampsAtTheRequestTime)
 {
 	config_t	config = load_ok(CUSTOM_DEV
-		" (input 5 (ramp (from 0) (to 100) (step 1) (every-ms 1000)))"
+		" (point \"input-5\" (modbus (input 5)) readable (ramp (from 0) (to 100) (step 1) (every-ms 1000)))"
 		" (fault (kind custom) (name \"copy\") (function-codes 3) (do (set! (holding 0) (input 5)))))");
 	device_t*	dev = config.devices[0];
 	rng_t		rng;
@@ -3322,10 +3091,7 @@ TEST(ConfigCustomFaultDecouplesTwoCoupledPoints)
 {
 	/* holding 1 follows holding 0 unless coil 0 is on; the fault turns coil 0 on while it fires. */
 	config_t	config = load_ok(
-		"(device \"dev-1\" (unit-id 1) (holding 0 (static 10)) (coil 0 (static #f))"
-		" (holding 1 (static 10) (on-read (unless (coil 0) (set! self (holding 0)))))"
-		" (fault (kind custom) (name \"decouple\") (target (holding 1)) (every 2)"
-		"  (do (set! (coil 0) #t)) (else (set! (coil 0) #f))))");
+		"(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (static 10)) (point \"coil-0\" (modbus (coil 0)) readable writable (static #f)) (point \"holding-1\" (modbus (holding 1)) readable writable (static 10) (on-read (unless (coil 0) (set! self (holding 0))))) (fault (kind custom) (name \"decouple\") (target (holding 1)) (every 2)  (do (set! (coil 0) #t)) (else (set! (coil 0) #f))))");
 	device_t*	dev = config.devices[0];
 	rng_t		rng;
 	u8		read_b[5] = { 3, 0, 1, 0, 1 };
@@ -3364,13 +3130,7 @@ TEST(ConfigCustomFaultFailedStatementStillServes)
 
 TEST(ConfigServerFaultsAreParsedPerKind)
 {
-	config_t c = load_ok("(endpoint \"a\" (mode tcp)"
-			     " (fault (kind delay) (delay-ms 250) (percent 40))"
-			     " (fault (kind drop))"
-			     " (fault (kind disconnect) (schedule (step (after-ms 10) (count 2)) (step (after-ms 0) (count 1))))"
-			     " (fault (kind corrupt) (mode pdu) (percent 0)))"
-			     " (endpoint \"b\" (port 1503))"
-			     " (device \"dev-1\" (unit-id 1) (endpoints \"a\" \"b\") (holding 0))");
+	config_t c = load_ok("(endpoint \"a\" (mode tcp) (fault (kind delay) (delay-ms 250) (percent 40)) (fault (kind drop)) (fault (kind disconnect) (schedule (step (after-ms 10) (count 2)) (step (after-ms 0) (count 1)))) (fault (kind corrupt) (mode pdu) (percent 0))) (endpoint \"b\" (port 1503)) (device \"dev-1\" (id (modbus 1)) (endpoints \"a\" \"b\") (point \"holding-0\" (modbus (holding 0)) readable writable))");
 	const fault_set_t* set = &c.endpoints[0].faults;
 
 	ASSERT_EQ(set->present, FAULT_BIT(FAULT_DELAY) | FAULT_BIT(FAULT_DROP) | FAULT_BIT(FAULT_DISCONNECT) |
@@ -3388,10 +3148,7 @@ TEST(ConfigServerFaultsAreParsedPerKind)
 
 TEST(ConfigEndpointRestartFaultKeepsItsDownTime)
 {
-	config_t c = load_ok("(endpoint \"a\" (mode udp) (port 1502)"
-			     " (fault (kind restart) (delay-ms 250) (schedule (step (after-ms 10) (count 1)))))"
-			     " (endpoint \"b\" (port 1503) (fault (kind restart)))"
-			     " (device \"dev-1\" (unit-id 1) (endpoints \"a\" \"b\") (holding 0))");
+	config_t c = load_ok("(endpoint \"a\" (mode udp) (port 1502) (fault (kind restart) (delay-ms 250) (schedule (step (after-ms 10) (count 1))))) (endpoint \"b\" (port 1503) (fault (kind restart))) (device \"dev-1\" (id (modbus 1)) (endpoints \"a\" \"b\") (point \"holding-0\" (modbus (holding 0)) readable writable))");
 
 	ASSERT_EQ(c.endpoints[0].faults.present, FAULT_BIT(FAULT_RESTART));
 	ASSERT_EQ(c.endpoints[0].faults.by_kind[FAULT_RESTART].delay_ms, 250);
@@ -3404,15 +3161,15 @@ TEST(ConfigEndpointRestartFaultKeepsItsDownTime)
 TEST(ConfigSameFaultFormIsADeviceFaultOrRejectedInAServer)
 {
 	static const struct cfg_case cases[] = {
-		{ "(endpoint \"ep\" (mode tcp)) (device \"dev-1\" (unit-id 1) (holding 0) (fault (kind error) (code 2)))", NULL },
-		{ "(endpoint \"ep\" (mode tcp)) (device \"dev-1\" (unit-id 1) (holding 0) (fault (kind restart)))", NULL },
-		{ "(endpoint \"ep\" (mode tcp)) (device \"dev-1\" (unit-id 1) (holding 0) (fault (kind restart) (delay-ms 5)))",
+		{ "(endpoint \"ep\" (mode tcp)) (device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable) (fault (kind error) (code 2)))", NULL },
+		{ "(endpoint \"ep\" (mode tcp)) (device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable) (fault (kind restart)))", NULL },
+		{ "(endpoint \"ep\" (mode tcp)) (device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable) (fault (kind restart) (delay-ms 5)))",
 		  "delay-ms is only valid for the restart of an endpoint" },
-		{ "(endpoint \"ep\" (mode tcp)) (device \"dev-1\" (unit-id 1) (holding 0) (fault (kind drop) (delay-ms 5)))",
+		{ "(endpoint \"ep\" (mode tcp)) (device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable) (fault (kind drop) (delay-ms 5)))",
 		  "delay-ms is only valid for kind delay and restart" },
-		{ "(endpoint \"ep\" (mode tcp)) (device \"dev-1\" (unit-id 1) (holding 0) (fault (kind custom) (name \"x\") (delay-ms 5) (do (set-holding 0 1))))",
+		{ "(endpoint \"ep\" (mode tcp)) (device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable) (fault (kind custom) (name \"x\") (delay-ms 5) (do (set-holding 0 1))))",
 		  "delay-ms is not valid for kind custom" },
-		{ "(endpoint \"ep\" (fault (kind error) (code 2))) (device \"dev-1\" (unit-id 1) (holding 0))",
+		{ "(endpoint \"ep\" (fault (kind error) (code 2))) (device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable))",
 		  "an endpoint fault is one of delay, drop, disconnect, corrupt or restart" },
 	};
 
@@ -3475,7 +3232,7 @@ TEST(ConfigServerDisconnectNeedsConnections)
 		config_t	c = { 0 };
 		char		err[256] = "";
 
-		snprintf(text, sizeof(text), "(endpoint \"ep\" (mode %s)%s (fault (kind disconnect))) (device \"dev-1\" (unit-id 1) (holding 0))",
+		snprintf(text, sizeof(text), "(endpoint \"ep\" (mode %s)%s (fault (kind disconnect))) (device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable))",
 			 SERVER_MODES[i].name, SERVER_MODES[i].path_option);
 		if (tcp_like)
 		{
@@ -3508,9 +3265,7 @@ TEST(ConfigServerFaultsReachTheServer)
 	int		fd = -1;
 
 	snprintf(text, sizeof(text),
-		 "(endpoint \"ep\" (port %u) (fault (kind drop) (schedule (step (after-ms 0) (count 1))))"
-		 " (fault (kind delay) (delay-ms 7) (percent 0)))"
-		 " (device \"dev-3\" (unit-id 3) (holding 0 (static 4660)))", port);
+		 "(endpoint \"ep\" (port %u) (fault (kind drop) (schedule (step (after-ms 0) (count 1)))) (fault (kind delay) (delay-ms 7) (percent 0))) (device \"dev-3\" (id (modbus 3)) (point \"holding-0\" (modbus (holding 0)) readable writable (static 4660)))", port);
 	DEFER(ts_defer_destroy, &ctx);
 	ASSERT_EQ(elk_create(&ctx), ELK_OK);
 	ASSERT_EQ(elk_load_config_text(ctx, text), ELK_OK);

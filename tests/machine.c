@@ -238,6 +238,7 @@ static_point(space_kind_t space, u32 address, value_type_t type, f64 value)
 	point.type = type;
 	point.kind = POINT_STATIC;
 	point.static_value = value;
+	point.readable = true;
 	return point;
 }
 
@@ -1659,7 +1660,7 @@ TEST(OverlayWithIdenticalScheduleRestartsProgress)
 	device_t*	dev   = device_new(arena, 0);
 	machine_def_t*	def   = new_def(arena, "m");
 	point_t		p     = { .space = SPACE_HOLDING, .type = VT_U16,
-			      .kind = POINT_STATIC, .static_value = 5 };
+			      .kind = POINT_STATIC, .static_value = 5, .readable = true };
 	rng_t		rng;
 	fault_decision_t decision = { 0 };
 	u8		req[] = { FC_READ_HOLDING_REGISTERS, 0, 0, 0, 1 };
@@ -1699,7 +1700,7 @@ TEST(OverlayScheduleAfterMsCountsFromActivation)
 	device_t*	dev   = device_new(arena, 0);
 	machine_def_t*	def   = new_def(arena, "m");
 	point_t		p     = { .space = SPACE_INPUT, .type = VT_U16,
-			      .kind = POINT_STATIC, .static_value = 7 };
+			      .kind = POINT_STATIC, .static_value = 7, .readable = true };
 	rng_t		rng;
 	fault_decision_t decision = { 0 };
 	u8		req[] = { FC_READ_INPUT_REGISTERS, 0, 0, 0, 1 };

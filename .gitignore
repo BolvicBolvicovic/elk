@@ -1,4 +1,6 @@
 *.o
+*.o.tmp
+.vibe/
 *.d
 *.asan.o
 /elk

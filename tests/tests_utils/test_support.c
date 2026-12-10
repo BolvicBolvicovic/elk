@@ -1236,6 +1236,7 @@ ts_make_device(arena_t* arena, u8 unit, space_kind_t space, u32 address, u16 val
 	p.type = VT_U16;
 	p.kind = POINT_STATIC;
 	p.static_value = (f64)value;
+	p.readable = true;
 	return device_add_point(dev, &p) == NULL ? dev : NULL;
 }
 
@@ -1244,7 +1245,8 @@ ts_add_u16_points(elk_device_t* dev, elk_space_t space, u32 count, u16 base)
 {
 	for (u32 i = 0; i < count; i++)
 	{
-		elk_point_t p = { .space = space, .address = i, .type = ELK_TYPE_U16, .value = base + i };
+		elk_point_t p = { .space = space, .address = i, .type = ELK_TYPE_U16, .value = base + i,
+				  .readable = true };
 
 		if (elk_device_add_point(dev, &p) != ELK_OK)
 			return false;

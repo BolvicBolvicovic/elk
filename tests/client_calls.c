@@ -837,11 +837,7 @@ TEST(ClientConfiguredValuesAndDeviceIdFollowUp)
 		big[i][200] = '\0';
 	}
 	snprintf(text, sizeof(text),
-		 "(endpoint \"ep\" (mode tcp) (port %u))\n"
-		 "(device \"dev-1\" (unit-id 1) (endpoints \"ep\") (exception-status 5) (server-id 7) (run-indicator 0)\n"
-		 "  (server-id-additional-data \"AABB\") (com-status 65535) (com-event 128) (com-event 255)\n"
-		 "  (device-id-object 128 \"%s\") (device-id-object 129 \"%s\") (device-id-object 130 \"%s\")\n"
-		 "  (holding 0 (static 1)))\n",
+		 "(endpoint \"ep\" (mode tcp) (port %u))\n(device \"dev-1\" (id (modbus 1)) (endpoints \"ep\") (exception-status 5) (server-id 7) (run-indicator 0) (server-id-additional-data \"AABB\") (com-status 65535) (com-event 128) (com-event 255) (device-id-object 128 \"%s\") (device-id-object 129 \"%s\") (device-id-object 130 \"%s\") (point \"holding-0\" (modbus (holding 0)) readable writable (static 1)))\n",
 		 port, big[0], big[1], big[2]);
 	ASSERT_EQ(ts_temp_file(path, sizeof(path), "/tmp/elk-calls-XXXXXX"));
 	DEFER(ts_defer_unlink, path);

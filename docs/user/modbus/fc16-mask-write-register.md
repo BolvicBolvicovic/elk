@@ -20,7 +20,7 @@ Exception: 96 | code (1)
 - The new value is `(current AND and_mask) OR (or_mask AND (NOT and_mask))`. Any 16-bit masks are
   accepted.
 - The current value is read at request time. Applying the result follows normal write rules: a ramp
-  becomes static, machine `on-write` handlers run, and a point configured `(access read-only)` or driven
+  becomes static, machine `on-write` handlers run, and a mapped point without `writable` or driven
   by a machine refuses the write. The check happens before anything is read or written.
 - The request must be exactly 7 bytes long.
 

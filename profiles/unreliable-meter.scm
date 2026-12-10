@@ -11,7 +11,7 @@
   (seed 11))
 
 (device "unreliable-energy-meter"
-  (unit-id 1)
+  (id (modbus 1))
   (fault (kind drop) (percent 20))
 
-  (input 0 (type float32) (ramp (from 0) (to 100000) (step 0.25) (every-ms 1000) (mode wrap))))
+  (point "input-0" (modbus (input 0)) readable (type float32) (ramp (from 0) (to 100000) (step 0.25) (every-ms 1000) (mode wrap))))

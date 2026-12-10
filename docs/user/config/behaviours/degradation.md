@@ -19,9 +19,7 @@ Ages a sensor: its value drifts, gets noisier, sticks and finally fails.
 
 ## Valid in
 
-- `(input ...)`
-- `(holding ...)`
-- `(coil ...)` and `(discrete ...)` (`stuck-after-ms` and `fail-after-ms` only)
+- `(point ...)` (`stuck-after-ms` and `fail-after-ms` also on coil and discrete points)
 
 ## Behaviour
 
@@ -68,8 +66,8 @@ point with `(degradation ...)`.
 ## Examples
 
 ```scheme
-(device "device-1" (unit-id 1)
-  (input 0 (type u16)
+(device "device-1" (id (modbus 1))
+  (point "input-1" (modbus (input 0)) readable (type u16)
     (sine (offset 500) (amplitude 40) (period-ms 600000))
     (noise (amplitude 1))
     (degradation
@@ -78,7 +76,7 @@ point with `(degradation ...)`.
       (noise-growth-per-hour 4)    ; and noisier by 4 per hour
       (stuck-after-ms 10800000)    ; frozen at 3 h
       (fail-after-ms 21600000)))   ; reads fail with exception 04 at 6 h
-  (coil 0 (static on) (degradation (fail-after-ms 60000))))
+  (point "coil-1" (modbus (coil 0)) readable writable (static on) (degradation (fail-after-ms 60000))))
 ```
 
 See [`profiles/aging-sensor.scm`](https://github.com/BolvicBolvicovic/elk/blob/main/profiles/aging-sensor.scm).

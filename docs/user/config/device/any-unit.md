@@ -19,8 +19,8 @@ Makes the device also answer every unit id that no other device has, like a pymo
 
 ## Behaviour
 
-Requests are routed to the device whose `unit-id` matches exactly; only when no device has the
-unit id does the `any-unit` device take the request. Its own `unit-id` stays required, unique and
+Requests are routed to the device whose `(id (modbus UNIT))` matches exactly; only when no device
+has the unit id does the `any-unit` device take the request. Its own unit id stays required, unique and
 range-checked (1-247 in RTU and ASCII modes), and replies carry the unit id of the request, not the
 device's own. Logs show the requested unit; metrics are counted on the device.
 
@@ -42,13 +42,13 @@ At most one device per config can set it, even with several endpoints.
 
 ```scheme
 (endpoint "tcp" (mode tcp))
-(device "device-1" (unit-id 1) (holding 0 (static 1)))
-(device "device-2" (unit-id 2) (any-unit on) (holding 0 (static 2)))
+(device "device-1" (id (modbus 1)) (point "holding-1" (modbus (holding 0)) readable writable (static 1)))
+(device "device-2" (id (modbus 2)) (any-unit on) (point "holding-2" (modbus (holding 0)) readable writable (static 2)))
 ```
 
 Unit 1 answers 1; units 2, 3, 100 and 255 answer 2.
 
 ## See also
 
-- [unit-id](unit-id.md)
+- [id](id.md)
 - [Unit ids and broadcast](../../modbus/unit-ids.md)

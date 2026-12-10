@@ -26,14 +26,29 @@ def wait_for(check, seconds=3.0):
 
 CONFIG = """
 (endpoint "ep" (mode tcp) (port 15020))
-(device "dev-1" (unit-id 1)
-  (coil 0 (static #f)
+(device "dev-1" (id (modbus 1))
+  (point "cmd" (modbus (coil 0)) readable writable (static #f)
     (on-write (when self
       (remote-write "plc" (holding 5) 7)
       (remote-read "plc" (input 3) (into (holding 7))))))
-  (holding 7 (static 0))
-  (coil 2 (static #f) (on-read (set! self (remote-ok? "plc")))))
+  (point "reply" (modbus (holding 7)) readable (static 0))
+  (point "alive" (modbus (coil 2)) readable (static #f) (on-read (set! self (remote-ok? "plc")))))
 """
+
+
+class MqttRemoteTest(unittest.TestCase):
+    """(remote (mode mqtt)) is an outbound publisher, not a Modbus client."""
+
+    def test_add_mqtt_remote(self):
+        with elk.Context() as ctx:
+            ctx.add_remote("broker", mode="mqtt", address="127.0.0.1", port=1883)
+            self.assertEqual([r.name for r in ctx.remotes], ["broker"])
+            with self.assertRaisesRegex(ElkError, "IP address"):
+                ctx.add_remote("named", mode="mqtt", address="broker.example")
+            with self.assertRaisesRegex(ElkError, "tls"):
+                ctx.add_remote("secure", mode="mqtt", tls=True)
+            with self.assertRaisesRegex(ElkError, "mqtt"):
+                ctx.add_remote("serial", mode="mqtt", path="/dev/ttyUSB0")
 
 
 class RemoteTest(unittest.TestCase):

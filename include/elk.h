@@ -352,8 +352,8 @@ enum elk_ramp_mode_t
  *
  * A string point has `length` registers of two ASCII bytes each, holding or input table only;
  * read and replace it with elk_device_get_string() and elk_device_set_string(). `read_only`
- * makes every Modbus write that touches the point fail with exception 02, like
- * `(access read-only)` in a config.
+ * makes every Modbus write that touches the point fail with exception 02, like a point
+ * without the `writable` flag in a config.
  */
 struct elk_point_t
 {
@@ -881,8 +881,8 @@ ELK_API elk_result_t	elk_device_read(elk_device_t* dev, elk_space_t space, uint3
 /**
  * @brief Writes consecutive raw 16-bit values, as a client write would.
  *
- * Works on every space, including the read-only ones and points configured with
- * `(access read-only)` or `read_only` (the host plays the physical side). A written ramp becomes
+ * Works on every space, including the read-only ones and points configured without the
+ * `writable` flag or with `read_only` (the host plays the physical side). A written ramp becomes
  * static, and matching machine on-write handlers run. Bit spaces accept only 0 or 1. It works on
  * raw register addresses (a float32 is two registers), unlike elk_device_set_value(), which
  * addresses a point. It never calls the access hook and never runs point callbacks or actions.

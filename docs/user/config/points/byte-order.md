@@ -1,4 +1,4 @@
-# `(holding (byte-order ...))`
+# `(point (byte-order ...))`
 
 Swaps the two bytes inside every register of a point.
 
@@ -14,8 +14,7 @@ Swaps the two bytes inside every register of a point.
 
 ## Valid in
 
-- `(holding ...)`
-- `(input ...)`
+- `(point ...)`
 
 ## Behaviour
 
@@ -44,9 +43,9 @@ swapped) and `low-first`/`little` is HGFEDCBA (the whole byte string reversed). 
 ## Examples
 
 ```scheme
-(device "device-1" (unit-id 1)
-  (input 0 (type float32) (static 1.5))                                         ; 3FC0 0000
-  (input 2 (type float32) (word-order low-first) (byte-order little) (static 1.5))) ; 0000 C03F
+(device "device-1" (id (modbus 1))
+  (point "a" readable (modbus (input 0)) (type float32) (static 1.5))                                         ; 3FC0 0000
+  (point "b" readable (modbus (input 2)) (type float32) (word-order low-first) (byte-order little) (static 1.5))) ; 0000 C03F
 ```
 
 Read both back as float32. The second point needs both options undone, `--low-first` for the word order and `--byte-order little` for the bytes:

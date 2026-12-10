@@ -10,6 +10,7 @@
 #include "util/log.h"
 #include <inttypes.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 /** @brief MQTT control packet types (the high nibble of the fixed header). */
@@ -50,31 +51,48 @@ mt_string(u8* frame, u32* len, const char* text, u32 n)
 	*len += n;
 }
 
-/** @brief Joins the device prefix and the point topic with exactly one `/` between them. */
+/** @brief Joins root, device prefix and point topic with exactly one `/` between them. */
 static u32
-mt_full_topic(const device_t* dev, const point_t* point, char out[DEVICE_MQTT_TOPIC_MAX])
+mt_full_topic(const mqtt_publisher_t* pub, const device_t* dev, const point_t* point,
+	      char out[MQTT_PUB_FRAME_MAX])
 {
-	const char*	prefix = dev->mqtt_prefix;
-	const char*	topic  = point->mqtt_topic;
-	u32		n = 0;
+	static const char* const	MQTT_NIL = "";
+	const char*			parts[3] = { pub->root, dev->mqtt_prefix, point->mqtt_topic };
+	u32				n = 0;
 
-	while (*prefix == '/')
-		prefix++;
-	while (topic[0] == '/')
-		topic++;
-	if (topic != point->mqtt_topic)
-		out[n++] = '/';
-	while (*prefix &&
-	       n < DEVICE_MQTT_TOPIC_MAX - 1)
-		out[n++] = *prefix++;
-	if (n > 0 &&
-	    out[n - 1] != '/')
-		out[n++] = '/';
-	while (*topic &&
-	       n < DEVICE_MQTT_TOPIC_MAX - 1)
-		out[n++] = *topic++;
+	for (u32 i = 0; i < 3; i++)
+	{
+		const char*	p = parts[i] ? parts[i] : MQTT_NIL;
+
+		while (*p == '/')
+			p++;
+		if (!*p)
+			continue;
+		if (n > 0 &&
+		    out[n - 1] != '/')
+			out[n++] = '/';
+		while (*p &&
+		       n < MQTT_PUB_FRAME_MAX - 1)
+			out[n++] = *p++;
+	}
 	out[n] = '\0';
 	return n;
+}
+
+/** @brief Writes the shortest text that parses back to the same value (through float for an
+ *         f32 point, through double for an f64 one). */
+static void
+mt_float_text(char* out, u32 cap, f64 value, bool as_float32)
+{
+	int	max = as_float32 ? 9 : 17;
+
+	for (int precision = 1; precision <= max; precision++)
+	{
+		snprintf(out, cap, "%.*g", precision, value);
+		if (as_float32 ? (float)strtof(out, NULL) == (float)value
+			       : strtod(out, NULL) == value)
+			return;
+	}
 }
 
 /** @brief The payload text of a watch event; returns its length. */
@@ -97,7 +115,7 @@ mt_payload(const watch_event_t* event, char out[MQTT_PUB_FRAME_MAX])
 	} break;
 	case WATCH_FLOAT:
 	{
-		snprintf(out, MQTT_PUB_FRAME_MAX, "%.17g", event->f);
+		mt_float_text(out, MQTT_PUB_FRAME_MAX, event->f, event->point->type == VT_F32);
 	} break;
 	default:
 	{
@@ -114,11 +132,12 @@ mt_payload(const watch_event_t* event, char out[MQTT_PUB_FRAME_MAX])
 
 /** @brief Builds a PUBLISH frame; false when it does not fit (a topic that is too long). */
 static bool
-mt_publish_frame(const watch_event_t* event, u8 frame[MQTT_PUB_FRAME_MAX], u32* frame_len)
+mt_publish_frame(const mqtt_publisher_t* pub, const watch_event_t* event,
+		 u8 frame[MQTT_PUB_FRAME_MAX], u32* frame_len)
 {
-	char	topic[DEVICE_MQTT_TOPIC_MAX];
+	char	topic[MQTT_PUB_FRAME_MAX];
 	char	payload[MQTT_PUB_FRAME_MAX];
-	u32	topic_len = mt_full_topic(event->dev, event->point, topic);
+	u32	topic_len = mt_full_topic(pub, event->dev, event->point, topic);
 	u32	payload_len = mt_payload(event, payload);
 	u32	len = 0;
 
@@ -153,7 +172,7 @@ mt_publish_one(mqtt_publisher_t* pub, const watch_event_t* event, u64 now_ms)
 		pub->dropped_fault++;
 		return;
 	}
-	if (!mt_publish_frame(event, frame, &len))
+	if (!mt_publish_frame(pub, event, frame, &len))
 	{
 		LOG_WARN("mqtt: topic of %s %u does not fit one publish",
 			 space_name(event->point->space), event->point->address);
@@ -209,12 +228,11 @@ mt_send_connect(mqtt_publisher_t* pub)
 {
 	u8	frame[MQTT_PUB_FRAME_MAX];
 	u32	payload_len = (u32)strlen(pub->client_id);
-	u32	vh_len = 10 + payload_len;
+	u32	rm_len = 10 + 2 + payload_len;	/* variable header plus the client-id string */
 	u32	len = 0;
-	u8	vint[4];
 
 	frame[len++] = MT_CONNECT;
-	len += mt_varint(vh_len, vint);
+	len += mt_varint(rm_len, frame + len);
 	frame[len++] = 0;
 	frame[len++] = 4;
 	memcpy(frame + len, "MQTT", 4);
@@ -441,6 +459,7 @@ mqtt_publisher_init(mqtt_publisher_t* pub, arena_t* arena,
 	pub->arena   = arena;
 	rng_seed(&pub->rng, options->seed);
 	snprintf(pub->client_id, sizeof(pub->client_id), "%s", client_id);
+	snprintf(pub->root, sizeof(pub->root), "%s:%u", host, (u32)port);
 	return net_tcp_out_init(&pub->out, &MQTT_PUB_PROTO, pub, host, port, NULL, options->obs);
 }
 

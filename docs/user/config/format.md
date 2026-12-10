@@ -53,8 +53,8 @@ The reference has one page per key or form, grouped by where the key is written:
 | Area | What is in it |
 |---|---|
 | [Endpoint](endpoint/index.md) | `(endpoint ...)`: transport mode, listen address, serial line, timing, TLS and HTTP |
-| [Device](device/index.md) | `(device ...)`: unit id, identification, diagnostics data, file records, FIFOs, function codes |
-| [Points](points/index.md) | `(coil ...)`, `(discrete ...)`, `(input ...)`, `(holding ...)` and their data layout |
+| [Device](device/index.md) | `(device ...)`: unit id and MQTT prefix, identification, diagnostics data, file records, FIFOs, function codes |
+| [Points](points/index.md) | `(point "NAME" ...)`: named points, their Modbus mapping and data layout |
 | [Behaviours](behaviours/index.md) | How a point's value moves: static, ramp, sine, lag, clock, noise, degradation |
 | [Faults](faults/index.md) | `(fault ...)`: delays, drops, exceptions, corruption, disconnects, restarts |
 | [Machines](machines/index.md) | `(machine ...)`: scripted state machines that drive points |
@@ -72,15 +72,16 @@ means one of the two, square brackets mean optional and `...` means more of the 
 (endpoint "tcp" (mode tcp) (port 1502) (seed 1))
 
 (device "boiler-controller"
-  (unit-id 3)
+  (id (modbus 3))
   (note "Temperatures in 0.1 degrees C")
 
-  (input 0 (type s16) (ramp (from 600) (to 850) (step 5) (every-ms 2000) (mode bounce)))
-  (input 1 (type float32) (static 1.8))          ; pressure, bar (addresses 1 and 2)
+  (point "flow-temp" readable (modbus (input 0)) (type s16)
+         (ramp (from 600) (to 850) (step 5) (every-ms 2000) (mode bounce)))
+  (point "pressure" readable (modbus (input 1)) (type float32) (static 1.8))  ; bar (addresses 1 and 2)
 
-  (holding 0 (type s16) (static 750))            ; setpoint, writable
-  (coil 0 (static on))                           ; burner enable, writable
-  (discrete 0 (static off))                      ; flame failure alarm
+  (point "setpoint" readable writable (modbus (holding 0)) (type s16) (static 750))
+  (point "burner-enable" readable writable (modbus (coil 0)) (static on))
+  (point "flame-failure" readable (modbus (discrete 0)) (static off))
 
   (fault (kind delay) (delay-ms 400) (percent 10)))
 ```

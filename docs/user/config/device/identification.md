@@ -43,12 +43,12 @@ Setting any regular object (0x03-0x06) reports regular conformity (`0x82`). `Rea
 ## Examples
 
 ```scheme
-(device "device-1" (unit-id 1)
+(device "device-1" (id (modbus 1))
   (vendor-name "Acme")
   (product-code "EM-100")
   (major-minor-revision "2.3")
   (model-name "Energy meter")
-  (holding 0))
+  (point "holding-1" (modbus (holding 0)) readable writable ))
 ```
 
 ## See also

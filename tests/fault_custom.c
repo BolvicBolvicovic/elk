@@ -77,9 +77,10 @@ make_device(arena_t* arena)
 	device_t*	dev = device_new(arena, 0);
 	point_t		p   = { 0 };
 
-	p.kind  = POINT_STATIC;
-	p.space = SPACE_HOLDING;
-	p.type  = VT_U16;
+	p.kind     = POINT_STATIC;
+	p.readable = true;
+	p.space    = SPACE_HOLDING;
+	p.type     = VT_U16;
 	for (u32 i = 0; i < 4; i++)
 	{
 		p.address      = i;
@@ -173,10 +174,11 @@ TEST(HandlerSeesTimeDrivenPointsAtTheRequestTime)
 	fault_custom_t	fault = custom("watch", &probe);
 	point_t		p     = { 0 };
 
-	p.kind  = POINT_RAMP;
-	p.space = SPACE_HOLDING;
-	p.type  = VT_U16;
-	p.address = 30;
+	p.kind     = POINT_RAMP;
+	p.readable = true;
+	p.space    = SPACE_HOLDING;
+	p.type     = VT_U16;
+	p.address  = 30;
 	p.ramp  = (ramp_params_t){ .from = 0, .to = 100, .step = 1, .every_ms = 1000 };
 	ASSERT_SUCCESS(device_add_point(dev, &p) == NULL);
 	rng_seed(&rng, 1);

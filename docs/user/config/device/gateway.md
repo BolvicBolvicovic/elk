@@ -36,7 +36,7 @@ statement per point is needed.
 - The [faults](../faults/index.md) of the device apply to the forwarded reply as to a local one. The request is always forwarded, and a
   delay counts from the moment the PLC's reply arrived.
 - A gateway device has no points, machines or function codes, and the order of the items does not matter.
-  `name`, `unit-id`, `any-unit`, `endpoints`, `note` and faults stay valid.
+  `name`, `id`, `any-unit`, `endpoints`, `note` and faults stay valid.
 - The server never blocks, in every mode: a connection waits for its forwarded reply before its next
   request is read, a serial line ignores frames while one request is upstream (a broadcast is not
   forwarded), and a datagram endpoint keeps up to 8 forwarded requests at once (a ninth gets exception 06).
@@ -57,7 +57,7 @@ statement per point is needed.
 ```scheme
 (remote "plc" (address "127.0.0.1") (port 1503) (unit-id 1) (timeout-ms 500))
 (endpoint "tcp" (mode tcp) (port 1502))
-(device "front" (unit-id 5) (gateway "plc" (unit-id 1)))
+(device "front" (id (modbus 5)) (gateway "plc" (unit-id 1)))
 ```
 
 Clients that talk to unit 5 on port 1502 are served by unit 1 of the PLC on port 1503, for every function code.
@@ -66,5 +66,5 @@ Clients that talk to unit 5 on port 1502 are served by unit 1 of the PLC on port
 
 - [remotes](../remote/index.md)
 - [gateway devices in C and Python](../../library/library-device.md#gateway-devices)
-- [unit-id](unit-id.md)
+- [id](id.md)
 - [`gateway.scm`](https://github.com/BolvicBolvicovic/elk/blob/main/profiles/gateway.scm)

@@ -77,7 +77,7 @@ Example PEM files from `tests/tls`; replace them with your own paths:
        (private-key "tests/tls/server.key")
        (ca-certificate "tests/tls/ca.pem")))
 
-(device "tls-device" (unit-id 1) (holding 0 (static 42)))
+(device "tls-device" (id (modbus 1)) (point "holding-1" (modbus (holding 0)) readable writable (static 42)))
 ```
 
 ## See also

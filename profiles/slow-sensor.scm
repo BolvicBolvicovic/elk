@@ -11,7 +11,7 @@
   (seed 7))     ; same seed = same sequence of late answers every run
 
 (device "slow-temperature-sensor"
-  (unit-id 1)
+  (id (modbus 1))
   (fault (kind delay) (delay-ms 1500) (percent 30))
 
-  (input 0 (type s16) (ramp (from 200) (to 250) (step 1) (every-ms 2000) (mode bounce))))
+  (point "input-0" (modbus (input 0)) readable (type s16) (ramp (from 200) (to 250) (step 1) (every-ms 2000) (mode bounce))))

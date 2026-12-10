@@ -16,22 +16,22 @@
 (device
   "read-actions"
   
-  (unit-id 1)
+  (id (modbus 1))
 
   ; (holding 0) counts by 5 and wraps at 100.
-  (holding 0 (static 0)
+  (point "holding-0" (modbus (holding 0)) readable writable (static 0)
     (on-read (rolling-counter (step 5) (limit 100))))
 
   ; Inline body: twice the counter, computed when the register is read.
-  (holding 1 (static 0)
+  (point "holding-1" (modbus (holding 1)) readable writable (static 0)
     (on-read (set! self (* 2 (holding 0)))))
 
   ; Time since this point was last read, in milliseconds (0 on the first read).
-  (holding 2 (static 0)
+  (point "holding-2" (modbus (holding 2)) readable writable (static 0)
     (on-read (set! self (min 65535 (elapsed-ms)))))
 
   ; Writing 1 to this coil resets the counter, then clears the coil.
-  (coil 0 (static #f)
+  (point "coil-0" (modbus (coil 0)) readable writable (static #f)
     (on-write
       (when self
         (set! (holding 0) 0)

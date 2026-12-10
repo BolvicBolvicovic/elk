@@ -1,4 +1,4 @@
-# `(holding (type ...))`
+# `(point (type ...))`
 
 Sets how a register point is encoded: integer, float or string, in one to four registers.
 
@@ -14,8 +14,7 @@ Sets how a register point is encoded: integer, float or string, in one to four r
 
 ## Valid in
 
-- `(holding ...)`
-- `(input ...)`
+- `(point ...)`
 
 ## Behaviour
 
@@ -37,8 +36,8 @@ sentinels). Finite `float32` values outside the representable float range become
 instead of causing undefined behavior. Non-finite static values are accepted only for the float
 types; integer and on/off static values must be finite.
 
-A multi-register point occupies consecutive addresses: `(input 4 (type u32) ...)` uses addresses 4
-and 5, `(input 4 (type u64) ...)` uses 4 to 7.
+A multi-register point occupies consecutive addresses: `(point "v" (modbus (input 4)) (type u32) ...)`
+uses addresses 4 and 5, `(type u64)` at address 4 uses 4 to 7.
 
 **64-bit precision.** Values are doubles inside elk (ramps, models, machines, `get_value`), so
 `u64` and `s64` integers above 2^53 (about 9.007e15) lose precision there. Raw register reads and
@@ -52,11 +51,11 @@ doubles.
 ## Examples
 
 ```scheme
-(device "device-1" (unit-id 1)
-  (input 0 (type s16) (static -40))
-  (input 2 (type float32) (static 0.97))       ; addresses 2 and 3
-  (input 4 (type u64) (static #xFFFFFFFFFFFFFFFF))  ; addresses 4 to 7
-  (holding 0 (type float32) (static +inf.0)))  ; invalid-sensor sentinel
+(device "device-1" (id (modbus 1))
+  (point "temp" readable (modbus (input 0)) (type s16) (static -40))
+  (point "rh" readable (modbus (input 2)) (type float32) (static 0.97))       ; addresses 2 and 3
+  (point "energy" readable (modbus (input 4)) (type u64) (static #xFFFFFFFFFFFFFFFF))  ; addresses 4 to 7
+  (point "raw" readable writable (modbus (holding 0)) (type float32) (static +inf.0)))  ; invalid-sensor sentinel
 ```
 
 Read the float as one value:

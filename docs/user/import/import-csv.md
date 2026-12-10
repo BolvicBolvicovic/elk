@@ -73,10 +73,10 @@ made with:
 ```
 
 ```text
-  (input 0 (type float32) (word-order low-first) (static 230.4)
+  (point "input-1" (modbus (input 0)) readable (type float32) (word-order low-first) (static 230.4)
       (note "Voltage L1 - Phase to neutral voltage (V)"))
-  (input 10 (static 5000) (note "Frequency - Line frequency (Hz), raw x 0.01"))
-  (input 12 (type u64) (static 1234567890) (note "Active energy - Total imported energy (Wh)"))
+  (point "input-2" (modbus (input 10)) readable (static 5000) (note "Frequency - Line frequency (Hz), raw x 0.01"))
+  (point "input-3" (modbus (input 12)) readable (type u64) (static 1234567890) (note "Active energy - Total imported energy (Wh)"))
 ```
 
 A test regenerates the committed files and fails if they differ, so they always match the tool.

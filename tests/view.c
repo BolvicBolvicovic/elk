@@ -14,7 +14,7 @@ make_device(elk_t* ctx, uint8_t unit, uint32_t points)
 	elk_add_device(ctx, unit, "d", &dev);
 	for (uint32_t i = 0; i < points; i++)
 	{
-		elk_point_t p = { .space = ELK_HOLDING, .address = i, .type = ELK_TYPE_U16, .value = 100 + i };
+		elk_point_t p = { .space = ELK_HOLDING, .address = i, .type = ELK_TYPE_U16, .value = 100 + i, .readable = true };
 
 		elk_device_add_point(dev, &p);
 	}
@@ -107,8 +107,8 @@ TEST(ViewShowsPointNotes)
 	device_t*	devices[1];
 	view_t		view = { .interval_ms = 1000, .table = true, .shown = shown };
 	elk_point_t	p = { .space = ELK_HOLDING, .address = 0, .type = ELK_TYPE_U16, .value = 5,
-			      .note = "Setpoint \"C\"" };
-	elk_point_t	q = { .space = ELK_HOLDING, .address = 1, .type = ELK_TYPE_U16, .value = 6 };
+			      .note = "Setpoint \"C\"", .readable = true };
+	elk_point_t	q = { .space = ELK_HOLDING, .address = 1, .type = ELK_TYPE_U16, .value = 6, .readable = true };
 	elk_point_t	back;
 	char		text[512];
 	FILE*		f = tmpfile();

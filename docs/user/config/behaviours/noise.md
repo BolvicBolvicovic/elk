@@ -14,8 +14,7 @@ Adds a pseudo-random offset to a `static`, `ramp`, `sine` or `lag` value.
 
 ## Valid in
 
-- `(input ...)`
-- `(holding ...)`
+- `(point ...)`
 
 ## Behaviour
 
@@ -40,8 +39,8 @@ integer types round to the nearest and clamp to their range.
 ## Examples
 
 ```scheme
-(device "device-1" (unit-id 1)
-  (input 2 (type s16)
+(device "device-1" (id (modbus 1))
+  (point "input-1" (modbus (input 2)) readable (type s16)
     (sine (offset 200) (amplitude 30) (period-ms 600000))
     (noise (amplitude 2) (every-ms 500) (distribution gaussian))))
 ```

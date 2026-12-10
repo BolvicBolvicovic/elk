@@ -1,29 +1,32 @@
-# `(coil|discrete|input|holding ADDRESS ...)`
+# `(point "NAME" ...)`
 
-Defines a point in one of the four Modbus tables, at an address a client can read or write.
+Defines one named signal of the device, with an optional Modbus mapping, client access flags and
+MQTT topic.
 
 ## Syntax
 
 ```scheme
-(holding ADDRESS
-  (type ...)          ; registers only, default u16
-  (word-order ...)    ; 32- and 64-bit types only, default high-first
-  (byte-order ...)    ; registers only, default big
-  (length N)          ; (type string) only: registers, 1-123
-  (padding ...)       ; (type string) only: nul (default) or space
-  (static VALUE)      ; or (ramp ...), (sine ...), (lag ...) or (clock FIELD): only one. None: 0 / off
-  (noise ...)         ; optional, registers only: added to any of the above
-  (degradation ...)   ; optional: drift, noise growth, stuck and fail over time
-  (access ...)        ; coil and holding only: read-write (default) or read-only
-  (on-read ...)       ; optional: action run on every client read (single points only)
-  (on-write ...)      ; optional: action run after a client write (coil and holding only)
-  (count N)           ; optional: repeat for N consecutive points
-  (note "Text"))      ; optional comment, at most 127 bytes, shown next to the point
+(point "NAME"
+  (modbus (coil ADDRESS))   ; or (discrete ADDRESS), (input ADDRESS), (holding ADDRESS): optional
+  readable writable         ; client access flags, optional; see Behaviour
+  (type ...)                ; registers only, default u16
+  (word-order ...)          ; 32- and 64-bit types only, default high-first
+  (byte-order ...)          ; registers only, default big
+  (length N)                ; (type string) only: registers, 1-123
+  (padding ...)             ; (type string) only: nul (default) or space
+  (static VALUE)            ; or (ramp ...), (sine ...), (lag ...) or (clock FIELD): only one. None: 0 / off
+  (noise ...)               ; optional, registers only: added to any of the above
+  (degradation ...)         ; optional: drift, noise growth, stuck and fail over time
+  (count N)                 ; optional: repeat for N consecutive points
+  (mqtt "/topic")           ; optional: published over MQTT when the value changes
+  (on-read ...)             ; optional: action run on every client read (single mapped points only)
+  (on-write ...)            ; optional: action run after a client write (writable mapped points only)
+  (note "Text"))            ; optional comment, at most 127 bytes, shown next to the point
 ```
 
 ## Default
 
-a point with no behaviour holds `0` (or off)
+an unmapped point that holds `0` (or off); only the host API and MQTT can see it
 
 ## Valid in
 
@@ -31,21 +34,57 @@ a point with no behaviour holds `0` (or off)
 
 ## Behaviour
 
-There are four Modbus tables. Use the one your real device uses.
+**The name** is 1 to 63 lowercase letters, digits or `-`, in double quotes. It names the point for
+humans, for the host side (`name` in [List points](../../observability/api/api-list-points.md),
+`elk_point_t::name` in the [C library](../../library/library-device.md)) and for MQTT. With
+`(count N)` the first copy keeps the name and the copies are auto-named `name-2` to `name-N`.
 
-| Entry | Table | Holds | Can a client write it? | Function codes |
-|---|---|---|---|---|
-| `coil` | Coils | on/off | yes | 01, 05, 15 |
-| `discrete` | Discrete inputs | on/off | no | 02 |
-| `input` | Input registers | numbers | no | 04 |
-| `holding` | Holding registers | numbers | yes | 03, 06, 16, 22, 23 |
+**(modbus ...) maps the point into one of the four Modbus tables.** Use the one your real device
+uses:
+
+| Entry | Table | Holds | Function codes |
+|---|---|---|---|
+| `coil` | Coils | on/off | 01, 05, 15 |
+| `discrete` | Discrete inputs | on/off | 02 |
+| `input` | Input registers | numbers | 04 |
+| `holding` | Holding registers | numbers | 03, 06, 16, 22, 23 |
 
 `ADDRESS` is the Modbus address as the client sends it on the wire (0-65535). If your device's manual
 says "40001", that is address `0` of the holding table; "40101" is `100`.
 
-**Addresses you do not define do not exist.** A client reading or writing one gets exception 02
-(illegal data address), like a real device. A read that covers a gap also fails. Each table has 65536
-addresses; a device can have at most 8192 points in total (`DEVICE_MAX_POINTS`).
+**A point without `(modbus ...)` is unmapped**: it keeps its value in itself (`ELK_SPACE_NONE` /
+`Space.NONE`) and no Modbus client can reach it. The host API and an MQTT publisher still see it,
+which makes it a scratchpad for [machines](../machines/index.md), actions and your program.
+
+**Readable and writable** decide what a Modbus client may do with a mapped point. Without the bare
+flags `readable` / `writable` a mapped point answers nothing:
+
+- `readable` lets client reads (FC 01-04) of the point's addresses through; without it they fail with
+  exception 02 (illegal data address), exactly like an undefined address.
+- `writable` (coil and holding points only) lets client writes through and is what makes
+  `(static on)`, a setpoint or a ramp writable: a client write to a writable point turns it into a
+  static value (see [client writes](../behaviours/client-writes.md)). Without `writable` a coil or
+  holding point is read-only: every write that touches it fails as a whole with exception 02, and a
+  ramp or sine on the point keeps moving.
+- Host reads and writes through the [C library](../../library/library-start.md), the
+  [control API](../../observability/api/control-api.md) and [machines](../machines/index.md) always
+  work, whatever the flags say.
+
+`readable` and `writable` are each given at most once. On an unmapped point they are an error.
+
+**Addresses you do not map do not exist.** A client reading or writing one gets exception 02. Each
+table has 65536 addresses; a device can have at most 8192 points in total (`DEVICE_MAX_POINTS`).
+
+**`(mqtt "/topic")`** publishes the point over MQTT: whenever its value changes, an MQTT connection
+of the context publishes it under the device's prefix. The full topic is
+
+```text
+broker-address:port/device-prefix/point-topic
+```
+
+where the device prefix is the `(mqtt "/prefix")` of the device's [`(id ...)`](../device/id.md) form.
+With `(count N)` only the first copy is published. The topic is 1 to 255 bytes and may not contain
+the wildcards `+` or `#`.
 
 **`(note "Text")`** is a short description of the point, at most 127 bytes. It does not change what a
 client sees. It is shown in the `NOTE` column of the [live register table](../endpoint/show-registers.md)
@@ -59,10 +98,23 @@ Coils and discrete inputs are always on/off; do not give them a `type`. They can
 
 ## Errors
 
+- `expected (point "NAME" ...) with the point name in double quotes`: the name is missing or not a quoted string.
+- `the point name 'X' must be 1 to 63 lowercase letters, digits or '-'`: use a lowercase name with dashes.
+- `point: readable is given more than once` / `point: writable is given more than once`: keep one of each.
+- `point: unknown option 'statik'. Allowed: ...`: typo. The message lists the valid names.
+- `point: unknown flag 'X'. Flags: readable, writable`: the bare word is not an access flag.
+- `(modbus ...): expected (modbus (coil 0)), (modbus (discrete 0)), (modbus (input 0)) or (modbus (holding 0))`: the mapping is not one of the four table forms.
+- `unknown space 'X' (use coil, discrete, input or holding)`: typo in the table name.
 - `address must be between 0 and 65535`: the address is out of range.
-- `address is already used by another point`: two points overlap. Remember 32-bit points use two addresses, 64-bit points four and strings `length`.
+- `only coil and holding points can be writable`: remove `writable` from an input or discrete point.
+- `a point without a Modbus mapping cannot be readable`: an unmapped point has no address for clients to read.
+- `point 'X': address is already used by another point`: two points overlap. Remember 32-bit points use two addresses, 64-bit points four and strings `length`.
+- `count N would exceed the 8192-point limit for one device (M already used)`: the device is full.
+- `count N does not fit before address 65535`: the copies would run past the end of the table.
+- `on-read needs a (modbus ...) mapping` / `on-read needs a single point (remove (count N))`: actions run on one mapped point.
+- `on-write is only valid on a writable point`: add `writable` or use `on-read`.
 - `note is longer than 127 bytes`: shorten the note.
-- `unknown option 'statik'. Allowed: ...`: typo. The message lists the valid names.
+- `the mqtt topic must be 1 to 255 bytes without '+' or '#'`: use a literal topic segment.
 - `expected a number` / `expected a whole number`: a value has the wrong form, for example text in quotes.
 - `coils and discrete inputs can only be (static on/off)`: no ramps and no `type` for bit tables.
 - `syntax error: missing close paren`: a `(` has no matching `)`. The reported line is where the unclosed entry starts.
@@ -70,24 +122,29 @@ Coils and discrete inputs are always on/off; do not give them a `type`. They can
 ## Examples
 
 ```scheme
-(device "device-1" (unit-id 1)
-  (coil 0 (static on))
-  (discrete 0 (static off))
-  (input 0 (type u16) (static 230))
-  (holding 0 (type u16) (static 1200)))
+(endpoint "ep" (address "127.0.0.1") (port 15020))
+(device "boiler" (id (modbus 17) (mqtt "/boiler")) (endpoints "ep")
+  (point "temperature" (type float32) (static 3.14) readable writable
+         (modbus (holding 0)) (mqtt "/temperature") (note "deg C"))
+  (point "switch" readable writable (modbus (coil 0)))
+  (point "signal" (type float32) (ramp (from 0) (to 100) (step 1)))
+  (point "bank" (type u16) readable (modbus (holding 10)) (count 3)))
 ```
 
-Read the first address, then one that is not defined:
+The `"signal"` point is unmapped: machines and the host API use it, clients cannot. `"bank"` maps
+`holding-10` to `holding-12` as `bank`, `bank-2` and `bank-3`.
+
+Read the first address, then one that is not mapped readable:
 
 ```bash
 ./tools/modbus_probe.py holding 0 1
-./tools/modbus_probe.py holding 5 1   # no point at 5: exception 02
+./tools/modbus_probe.py holding 5 1   # no readable point at 5: exception 02
 ```
 
 ## See also
 
 - [type](type.md)
-- [access](access.md)
 - [count](count.md)
+- [id](../device/id.md)
 - [point actions](../actions/index.md)
 - [behaviours](../behaviours/index.md)

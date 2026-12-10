@@ -33,10 +33,10 @@ MBAP/TCP or ASCII; supplying it in an ASCII or MBAP mode is a load-time error.
 
 ```scheme
 (endpoint "rtu-tcp" (mode rtu-tcp) (broadcast-execute on))
-(device "device-1" (unit-id 1) (holding 0 (static 1)))
+(device "device-1" (id (modbus 1)) (point "holding-1" (modbus (holding 0)) readable writable (static 1)))
 ```
 
 ## See also
 
 - [mode](mode.md)
-- [unit-id](../device/unit-id.md)
+- [id](../device/id.md)

@@ -24,19 +24,19 @@
 (device
   "plc-front"
   
-  (unit-id 1)
+  (id (modbus 1))
 
-  (coil 0 (static #f)
+  (point "coil-0" (modbus (coil 0)) readable writable (static #f)
     (on-write (remote-write "plc" (coil 0) self)))
 
-  (holding 0 (static 0)
+  (point "holding-0" (modbus (holding 0)) readable writable (static 0)
     (on-write (remote-write "plc" (holding 0) self)))
 
-  (input 0 (type u16) (static 0)
+  (point "input-0" (modbus (input 0)) readable (type u16) (static 0)
     (on-read (remote-read "plc" (input 0) (into self))))
 
-  (coil 8 (static #f)
+  (point "coil-8" (modbus (coil 8)) readable writable (static #f)
     (on-read (set! self (remote-ok? "plc"))))
 
-  (holding 8 (static 65535)
+  (point "holding-8" (modbus (holding 8)) readable writable (static 65535)
     (on-read (set! self (min 65535 (floor (/ (remote-age-ms "plc") 1000)))))))

@@ -44,7 +44,7 @@ add_point(elk_device_t* dev, elk_space_t space, uint32_t address, double value)
 {
 	elk_point_t p = { .space = space, .address = address,
 			     .type = space == ELK_COIL || space == ELK_DISCRETE ? ELK_TYPE_BOOL : ELK_TYPE_U16,
-			     .value = value };
+			     .value = value, .readable = true };
 
 	return elk_device_add_point(dev, &p) == ELK_OK;
 }
@@ -181,7 +181,7 @@ coil_is(elk_client_t* c, uint16_t address, bool want, u32 within_ms)
 	} while (0)
 
 #define REMOTE	"(remote \"plc\" (port 4242))\n"
-#define DEVICE(body)	"(device \"dev-1\" (unit-id 1) (holding 0 (static 0)) (coil 0 (static #f)) " body ")"
+#define DEVICE(body)	"(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (static 0)) (point \"coil-0\" (modbus (coil 0)) readable writable (static #f))" body ")"
 
 TEST(RemoteConfigIsRead)
 {
@@ -190,7 +190,7 @@ TEST(RemoteConfigIsRead)
 
 	memset(&c, 0, sizeof(c));
 	/* Declared after the device that uses it: remotes are read first. */
-	ASSERT_EQ(ts_load_config_text(DEVICE("(coil 1 (static #f) (on-write (remote-write \"b\" (holding 1) 2)))")
+	ASSERT_EQ(ts_load_config_text(DEVICE("(point \"coil-1\" (modbus (coil 1)) readable writable (static #f) (on-write (remote-write \"b\" (holding 1) 2)))")
 			    "(remote \"a\" (mode udp) (address \"10.0.0.7\") (port 502) (unit-id 9) (timeout-ms 250) (retries 2)"
 			    " (byte-timeout-ms 40))\n"
 			    "(remote \"b\" (mode rtu-device) (path \"/dev/ttyUSB0\") (baud 19200) (parity even) (stop-bits 2))\n",
@@ -260,36 +260,36 @@ TEST(RemoteConfigErrors)
 
 TEST(RemoteStatementErrors)
 {
-	EXPECT_ERROR(REMOTE DEVICE("(holding 1 (static 0) (on-write (remote-write \"nope\" (holding 1) 1)))"),
+	EXPECT_ERROR(REMOTE DEVICE("(point \"holding-1\" (modbus (holding 1)) readable writable (static 0) (on-write (remote-write \"nope\" (holding 1) 1)))"),
 		     "unknown remote 'nope'");
-	EXPECT_ERROR(REMOTE DEVICE("(holding 1 (static 0) (on-write (remote-write plc (holding 1) 1)))"),
+	EXPECT_ERROR(REMOTE DEVICE("(point \"holding-1\" (modbus (holding 1)) readable writable (static 0) (on-write (remote-write plc (holding 1) 1)))"),
 		     "named by a string");
-	EXPECT_ERROR(REMOTE DEVICE("(holding 1 (static 0) (on-write (remote-write \"plc\" (input 1) 1)))"),
+	EXPECT_ERROR(REMOTE DEVICE("(point \"holding-1\" (modbus (holding 1)) readable writable (static 0) (on-write (remote-write \"plc\" (input 1) 1)))"),
 		     "only be written at a coil or a holding register");
-	EXPECT_ERROR(REMOTE DEVICE("(holding 1 (static 0) (on-write (remote-write \"plc\" (coil 1) 1)))"),
+	EXPECT_ERROR(REMOTE DEVICE("(point \"holding-1\" (modbus (holding 1)) readable writable (static 0) (on-write (remote-write \"plc\" (coil 1) 1)))"),
 		     "must be a boolean");
-	EXPECT_ERROR(REMOTE DEVICE("(holding 1 (static 0) (on-write (remote-write \"plc\" (holding 1) #t)))"),
+	EXPECT_ERROR(REMOTE DEVICE("(point \"holding-1\" (modbus (holding 1)) readable writable (static 0) (on-write (remote-write \"plc\" (holding 1) #t)))"),
 		     "must be a number");
-	EXPECT_ERROR(REMOTE DEVICE("(holding 1 (static 0) (on-write (remote-write \"plc\" (holding 1))))"),
+	EXPECT_ERROR(REMOTE DEVICE("(point \"holding-1\" (modbus (holding 1)) readable writable (static 0) (on-write (remote-write \"plc\" (holding 1))))"),
 		     "expected (remote-write");
-	EXPECT_ERROR(REMOTE DEVICE("(holding 1 (static 0) (on-write (remote-write \"plc\" (holding 1) 1 (unit 0))))"),
+	EXPECT_ERROR(REMOTE DEVICE("(point \"holding-1\" (modbus (holding 1)) readable writable (static 0) (on-write (remote-write \"plc\" (holding 1) 1 (unit 0))))"),
 		     "(unit N)");
-	EXPECT_ERROR(REMOTE DEVICE("(holding 1 (static 0) (on-write (remote-read \"plc\" (input 1) (holding 1))))"),
+	EXPECT_ERROR(REMOTE DEVICE("(point \"holding-1\" (modbus (holding 1)) readable writable (static 0) (on-write (remote-read \"plc\" (input 1) (holding 1))))"),
 		     "expected (into TARGET)");
-	EXPECT_ERROR(REMOTE DEVICE("(holding 1 (static 0) (on-write (remote-read \"plc\" (coil 1) (into (holding 1)))))"),
+	EXPECT_ERROR(REMOTE DEVICE("(point \"holding-1\" (modbus (holding 1)) readable writable (static 0) (on-write (remote-read \"plc\" (coil 1) (into (holding 1)))))"),
 		     "reads a boolean");
-	EXPECT_ERROR(REMOTE DEVICE("(holding 1 (static 0) (on-write (remote-read \"plc\" (input 1) (into (holding 9)))))"),
+	EXPECT_ERROR(REMOTE DEVICE("(point \"holding-1\" (modbus (holding 1)) readable writable (static 0) (on-write (remote-read \"plc\" (input 1) (into (holding 9)))))"),
 		     "into target must name the first address of a configured point");
-	EXPECT_ERROR(REMOTE DEVICE("(holding 1 (static 0) (on-write (remote-read \"plc\" (input 1) (into nope))))"),
+	EXPECT_ERROR(REMOTE DEVICE("(point \"holding-1\" (modbus (holding 1)) readable writable (static 0) (on-write (remote-read \"plc\" (input 1) (into nope))))"),
 		     "unknown variable name");
-	EXPECT_ERROR(REMOTE DEVICE("(holding 1 (static 0) (on-write (set! self (remote-ok? \"plc\"))))"),
+	EXPECT_ERROR(REMOTE DEVICE("(point \"holding-1\" (modbus (holding 1)) readable writable (static 0) (on-write (set! self (remote-ok? \"plc\"))))"),
 		     "assignment value has the wrong type");
-	EXPECT_ERROR(REMOTE DEVICE("(holding 1 (static 0) (on-write (set! self (remote-age-ms \"x\"))))"),
+	EXPECT_ERROR(REMOTE DEVICE("(point \"holding-1\" (modbus (holding 1)) readable writable (static 0) (on-write (set! self (remote-age-ms \"x\"))))"),
 		     "unknown remote 'x'");
-	EXPECT_ERROR(REMOTE DEVICE("(holding 1 (static 0) (on-write (set! self (remote-ok?))))"),
+	EXPECT_ERROR(REMOTE DEVICE("(point \"holding-1\" (modbus (holding 1)) readable writable (static 0) (on-write (set! self (remote-ok?))))"),
 		     "expected (remote-ok? \"REMOTE\")");
 	/* A machine owns the into target: it cannot also be the target of an action. */
-	EXPECT_ERROR(REMOTE DEVICE("(holding 2 (static 0)) (holding 3 (static 0) (on-read (remote-read \"plc\" (input 1) (into (holding 2)))))"
+	EXPECT_ERROR(REMOTE DEVICE("(point \"holding-2\" (modbus (holding 2)) readable writable (static 0)) (point \"holding-3\" (modbus (holding 3)) readable writable (static 0) (on-read (remote-read \"plc\" (input 1) (into (holding 2)))))"
 				   "(machine m (initial a) (state a (on-tick (set! (holding 2) 1))))"),
 		     "driven by a machine");
 }
@@ -302,11 +302,11 @@ TEST(RemoteStatementsCompileInActionsDefinedActionsAndMachines)
 	memset(&c, 0, sizeof(c));
 	ASSERT_EQ(ts_load_config_text(REMOTE
 			    "(define-action \"ping\" (remote-write \"plc\" (coil 2) #t (unit 3)))\n"
-			    DEVICE("(coil 1 (static #f) (on-write (ping)))"
-				   "(holding 2 (static 0) (on-read (var n 0)"
+			    DEVICE("(point \"coil-1\" (modbus (coil 1)) readable writable (static #f) (on-write (ping)))"
+				   "(point \"holding-2\" (modbus (holding 2)) readable writable (static 0) (on-read (var n 0)"
 				   "   (remote-read \"plc\" (input 4) (into n))"
 				   "   (set! self (if (remote-ok? \"plc\") n (remote-age-ms \"plc\")))))"
-				   "(holding 3 (static 0))(holding 4 (static 0))"
+				   "(point \"holding-3\" (modbus (holding 3)) readable writable (static 0))(point \"holding-4\" (modbus (holding 4)) readable writable (static 0))"
 				   "(machine poll (initial run) (var v 0)"
 				   "  (state run (on-tick (remote-read \"plc\" (holding 8) (into (holding 3)))"
 				   "                      (remote-read \"plc\" (input 8) (into v))"
@@ -321,19 +321,7 @@ static void
 config_text(char* out, size_t cap, u16 plc_port, u16 main_port, const char* options)
 {
 	snprintf(out, cap,
-		 "(remote \"plc\" (address \"127.0.0.1\") (port %u) (unit-id 1) %s)\n"
-		 "(endpoint \"ep\" (mode tcp) (port %u))\n"
-		 "(device \"dev-1\" (unit-id 1)\n"
-		 "  (coil 0 (static #f)\n"
-		 "    (on-write (when self\n"
-		 "      (remote-write \"plc\" (holding 5) 1)\n"
-		 "      (remote-write \"plc\" (coil 4) #t)\n"
-		 "      (remote-read \"plc\" (input 3) (into (holding 7)))\n"
-		 "      (remote-read \"plc\" (discrete 2) (into (coil 6))))))\n"
-		 "  (coil 6 (static #f))\n"
-		 "  (holding 7 (static 0))\n"
-		 "  (coil 2 (static #f) (on-read (set! self (remote-ok? \"plc\"))))\n"
-		 "  (holding 9 (static 0) (on-read (set! self (min 60000 (remote-age-ms \"plc\"))))))\n",
+		 "(remote \"plc\" (address \"127.0.0.1\") (port %u) (unit-id 1) %s)\n(endpoint \"ep\" (mode tcp) (port %u))\n(device \"dev-1\" (id (modbus 1)) (point \"coil-0\" (modbus (coil 0)) readable writable (static #f) (on-write (when self\n      (remote-write \"plc\" (holding 5) 1)\n      (remote-write \"plc\" (coil 4) #t)\n      (remote-read \"plc\" (input 3) (into (holding 7)))\n      (remote-read \"plc\" (discrete 2) (into (coil 6)))))) (point \"coil-6\" (modbus (coil 6)) readable writable (static #f)) (point \"holding-7\" (modbus (holding 7)) readable writable (static 0)) (point \"coil-2\" (modbus (coil 2)) readable writable (static #f) (on-read (set! self (remote-ok? \"plc\")))) (point \"holding-9\" (modbus (holding 9)) readable writable (static 0) (on-read (set! self (min 60000 (remote-age-ms \"plc\"))))))\n",
 		 plc_port, options, main_port);
 }
 
@@ -566,17 +554,7 @@ TEST(RemoteMachineReadsIntoAVariableAndAPoint)
 	DEFER(svc_stop, &plc);
 	ASSERT_EQ(plc_start(&plc, true));
 	snprintf(text, sizeof(text),
-		 "(remote \"plc\" (port %u))\n"
-		 "(endpoint \"ep\" (mode tcp) (port %u))\n"
-		 "(device \"dev-1\" (unit-id 1)\n"
-		 "  (holding 0 (static 0))\n"
-		 "  (holding 1 (static 0))\n"
-		 "  (coil 0 (static #f))\n"
-		 "  (machine poll (initial run) (var seen 0)\n"
-		 "    (state run (on-tick (remote-read \"plc\" (input 3) (into seen))\n"
-		 "                        (remote-read \"plc\" (holding 3) (into (holding 1)))\n"
-		 "                        (set! (holding 0) seen)\n"
-		 "                        (set! (coil 0) (remote-ok? \"plc\"))))))\n",
+		 "(remote \"plc\" (port %u))\n(endpoint \"ep\" (mode tcp) (port %u))\n(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (static 0)) (point \"holding-1\" (modbus (holding 1)) readable writable (static 0)) (point \"coil-0\" (modbus (coil 0)) readable writable (static #f)) (machine poll (initial run) (var seen 0)\n    (state run (on-tick (remote-read \"plc\" (input 3) (into seen))\n                        (remote-read \"plc\" (holding 3) (into (holding 1)))\n                        (set! (holding 0) seen)\n                        (set! (coil 0) (remote-ok? \"plc\"))))))\n",
 		 plc.port, main_port);
 	DEFER(svc_stop, &primary);
 	ASSERT_EQ(main_start(&primary, text, error, sizeof(error)));
@@ -608,7 +586,7 @@ TEST(RemoteDeclaredWithTheApiIsUsableFromAConfig)
 	o.port = plc.port;
 	ASSERT_EQ(elk_context_add_remote(primary.ctx, "plc", &o, 1), ELK_OK);
 	snprintf(text, sizeof(text),
-		 "(device \"dev-1\" (unit-id 1) (coil 0 (static #f) (on-write (remote-write \"plc\" (holding 5) 9))))\n");
+		 "(device \"dev-1\" (id (modbus 1)) (point \"coil-0\" (modbus (coil 0)) readable writable (static #f) (on-write (remote-write \"plc\" (holding 5) 9))))\n");
 	ASSERT_EQ(ts_temp_file(path, sizeof(path), "/tmp/elk-remote-XXXXXX"));
 	DEFER(ts_defer_unlink, path);
 	f = fopen(path, "wb");
@@ -620,7 +598,7 @@ TEST(RemoteDeclaredWithTheApiIsUsableFromAConfig)
 	ASSERT_EQ(elk_device_add_endpoint(elk_device_at(primary.ctx, 0), "ep"), ELK_OK);
 	/* A file may not declare the name again. */
 	f = fopen(path, "wb");
-	fputs("(remote \"plc\" (port 1))\n(device \"dev-2\" (unit-id 2))\n", f);
+	fputs("(remote \"plc\" (port 1))\n(device \"dev-2\" (id (modbus 2)))\n", f);
 	fclose(f);
 	ASSERT_EQ(elk_load_config(primary.ctx, path), ELK_ERR_CONFIG);
 	ASSERT_EQ(strstr(elk_last_error(primary.ctx), "declared more than once") != NULL);
@@ -648,9 +626,7 @@ TEST(GatewayConfigIsRead)
 
 	memset(&c, 0, sizeof(c));
 	/* The remote may be declared after the device; the second form sets the upstream unit. */
-	ASSERT_EQ(ts_load_config_text("(device \"a\" (unit-id 1) (gateway \"b\" (unit-id 7)))\n"
-				      "(device \"dev-2\" (unit-id 2) (gateway \"a\") (note \"x\") (fault (kind delay) (delay-ms 5)))\n"
-				      "(remote \"a\" (port 1))(remote \"b\" (port 2))\n", &c, e, sizeof(e)));
+	ASSERT_EQ(ts_load_config_text("(device \"a\" (id (modbus 1)) (gateway \"b\" (unit-id 7)))\n(device \"dev-2\" (id (modbus 2)) (gateway \"a\") (note \"x\") (fault (kind delay) (delay-ms 5)))\n(remote \"a\" (port 1))(remote \"b\" (port 2))\n", &c, e, sizeof(e)));
 	ASSERT_EQ(c.device_count, 2);
 	ASSERT_EQ(c.devices[0]->gateway && c.devices[0]->gateway_remote == 1 && c.devices[0]->gateway_unit == 7);
 	ASSERT_EQ(c.devices[1]->gateway && c.devices[1]->gateway_remote == 0 && c.devices[1]->gateway_unit == 0);
@@ -659,17 +635,17 @@ TEST(GatewayConfigIsRead)
 
 TEST(GatewayConfigErrors)
 {
-	EXPECT_ERROR("(device \"dev-1\" (unit-id 1) (gateway \"nope\"))", "unknown remote 'nope'");
-	EXPECT_ERROR(REMOTE "(device \"dev-1\" (unit-id 1) (gateway plc))", "expected (gateway");
-	EXPECT_ERROR(REMOTE "(device \"dev-1\" (unit-id 1) (gateway))", "expected (gateway");
-	EXPECT_ERROR(REMOTE "(device \"dev-1\" (unit-id 1) (gateway \"plc\" (unit-id 256)))", "unit-id");
-	EXPECT_ERROR(REMOTE "(device \"dev-1\" (unit-id 1) (gateway \"plc\" (unit-id -1)))", "unit-id");
-	EXPECT_ERROR(REMOTE "(device \"dev-1\" (unit-id 1) (gateway \"plc\" (port 1)))", "unknown option 'port'");
-	EXPECT_ERROR(REMOTE "(device \"dev-1\" (unit-id 1) (gateway \"plc\") (gateway \"plc\"))", "gateway is given more than once");
-	EXPECT_ERROR(REMOTE "(device \"dev-1\" (unit-id 1) (gateway \"plc\") (holding 0 (static 0)))", "cannot also have");
-	EXPECT_ERROR(REMOTE "(device \"dev-1\" (unit-id 1) (coil 0 (static #f)) (gateway \"plc\"))", "cannot also have");
-	EXPECT_ERROR(REMOTE "(device \"dev-1\" (unit-id 1) (gateway \"plc\") (function-code #x41 \"fc\" (echo)))", "cannot also have");
-	EXPECT_ERROR(REMOTE "(device \"dev-1\" (unit-id 1) (gateway \"plc\") (machine m (initial a) (state a)))", "cannot also have");
+	EXPECT_ERROR("(device \"dev-1\" (id (modbus 1)) (gateway \"nope\"))", "unknown remote 'nope'");
+	EXPECT_ERROR(REMOTE "(device \"dev-1\" (id (modbus 1)) (gateway plc))", "expected (gateway");
+	EXPECT_ERROR(REMOTE "(device \"dev-1\" (id (modbus 1)) (gateway))", "expected (gateway");
+	EXPECT_ERROR(REMOTE "(device \"dev-1\" (id (modbus 1)) (gateway \"plc\" (unit-id 256)))", "unit-id");
+	EXPECT_ERROR(REMOTE "(device \"dev-1\" (id (modbus 1)) (gateway \"plc\" (unit-id -1)))", "unit-id");
+	EXPECT_ERROR(REMOTE "(device \"dev-1\" (id (modbus 1)) (gateway \"plc\" (port 1)))", "unknown option 'port'");
+	EXPECT_ERROR(REMOTE "(device \"dev-1\" (id (modbus 1)) (gateway \"plc\") (gateway \"plc\"))", "gateway is given more than once");
+	EXPECT_ERROR(REMOTE "(device \"dev-1\" (id (modbus 1)) (gateway \"plc\") (point \"holding-0\" (modbus (holding 0)) readable writable (static 0)))", "cannot also have");
+	EXPECT_ERROR(REMOTE "(device \"dev-1\" (id (modbus 1)) (point \"coil-0\" (modbus (coil 0)) readable writable (static #f)) (gateway \"plc\"))", "cannot also have");
+	EXPECT_ERROR(REMOTE "(device \"dev-1\" (id (modbus 1)) (gateway \"plc\") (function-code #x41 \"fc\" (echo)))", "cannot also have");
+	EXPECT_ERROR(REMOTE "(device \"dev-1\" (id (modbus 1)) (gateway \"plc\") (machine m (initial a) (state a)))", "cannot also have");
 }
 
 TEST(GatewayDeviceFromAConfigForwardsToTheRemote)
@@ -688,9 +664,7 @@ TEST(GatewayDeviceFromAConfigForwardsToTheRemote)
 	DEFER(svc_stop, &gw);
 	port = ts_free_port();
 	snprintf(text, sizeof(text),
-		 "(remote \"plc\" (address \"127.0.0.1\") (port %u) (timeout-ms 1000))\n"
-		 "(endpoint \"ep\" (mode tcp) (port %u))\n"
-		 "(device \"front\" (unit-id 5) (gateway \"plc\" (unit-id 1)))\n",
+		 "(remote \"plc\" (address \"127.0.0.1\") (port %u) (timeout-ms 1000))\n(endpoint \"ep\" (mode tcp) (port %u))\n(device \"front\" (id (modbus 5)) (gateway \"plc\" (unit-id 1)))\n",
 		 plc.port, port);
 	ASSERT_MSG(main_start(&gw, text, error, sizeof(error)), "%s", error);
 	ASSERT_EQ(elk_device_info(elk_device_at(gw.ctx, 0), &info));
@@ -720,7 +694,7 @@ TEST(GatewayConfigUsesTheIndexAfterTheRemotesTheContextHad)
 	elk_create(&gw.ctx);
 	o.port = 1;
 	ASSERT_EQ(elk_context_add_remote(gw.ctx, "dead", &o, 1), ELK_OK);
-	snprintf(text, sizeof(text), "(remote \"plc\" (port %u))\n(device \"dev-5\" (unit-id 5) (gateway \"plc\" (unit-id 1)))\n", plc.port);
+	snprintf(text, sizeof(text), "(remote \"plc\" (port %u))\n(device \"dev-5\" (id (modbus 5)) (gateway \"plc\" (unit-id 1)))\n", plc.port);
 	ASSERT_EQ(ts_temp_file(path, sizeof(path), "/tmp/elk-remote-XXXXXX"));
 	DEFER(ts_defer_unlink, path);
 	f = fopen(path, "wb");
@@ -794,9 +768,7 @@ TEST(RemoteStateIsOnTheMetricsAndTheControlApi)
 	DEFER(svc_stop, &plc);
 	ASSERT_EQ(plc_start(&plc, true));
 	snprintf(text, sizeof(text),
-		 "(remote \"plc\" (port %u) (timeout-ms 500))\n"
-		 "(endpoint \"ep\" (mode tcp) (port %u) (http (port %u) (control on)))\n"
-		 "(device \"dev-1\" (unit-id 1) (coil 0 (static #f) (on-write (remote-write \"plc\" (holding 5) 3))))\n",
+		 "(remote \"plc\" (port %u) (timeout-ms 500))\n(endpoint \"ep\" (mode tcp) (port %u) (http (port %u) (control on)))\n(device \"dev-1\" (id (modbus 1)) (point \"coil-0\" (modbus (coil 0)) readable writable (static #f) (on-write (remote-write \"plc\" (holding 5) 3))))\n",
 		 plc.port, main_port, http_port);
 	DEFER(svc_stop, &primary);
 	ASSERT_EQ(main_start(&primary, text, error, sizeof(error)));

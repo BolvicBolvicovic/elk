@@ -1,6 +1,7 @@
 # `(fault (kind error))`
 
-Replaces the response with an error of the protocol the endpoint speaks. Under Modbus that is an exception response.
+Replaces the response with an error of the protocol the endpoint speaks; over MQTT it suppresses the
+publish. Under Modbus that is an exception response.
 
 ## Syntax
 
@@ -24,11 +25,13 @@ Replaces the response with an error of the protocol the endpoint speaks. Under M
 | Protocol | Answer |
 |----------|--------|
 | Modbus (every mode) | An exception response with code N: one of 1-8, 10 or 11 (decimal); 9 is reserved. Without `code`: exception 04 (Server Device Failure). |
+| MQTT | The publish is suppressed. MQTT 3.1.1 has no per-message error, so `code` has no meaning here. |
 
 Under Modbus the response becomes `[FC|0x80][code]`. The request is still processed normally. A fired
 error wins over a [`sensor-disconnect`](sensor-disconnect.md) read. It is how a client sees the codes
 `04`, `05`, `06`, `07`, `08` and `0A` that the simulator never produces by itself; see
-[Modbus support](../../modbus/modbus-overview.md).
+[Modbus support](../../modbus/modbus-overview.md). Over MQTT the affected publish is dropped and
+counted, like [`drop`](drop.md); see [MQTT publication](../remote/mqtt.md).
 
 ## Errors
 
@@ -39,10 +42,10 @@ error wins over a [`sensor-disconnect`](sensor-disconnect.md) read. It is how a 
 ## Examples
 
 ```scheme
-(device "device-1" (unit-id 1) (holding 0 (static 1))
+(device "device-1" (id (modbus 1)) (point "holding-1" (modbus (holding 0)) readable writable (static 1))
   (fault (kind error) (code 6) (percent 100)))   ; server busy
 
-(device "device-2" (unit-id 2) (holding 0 (static 1))
+(device "device-2" (id (modbus 2)) (point "holding-2" (modbus (holding 0)) readable writable (static 1))
   (fault (kind error) (percent 100)))            ; no code: exception 04
 ```
 

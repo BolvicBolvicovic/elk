@@ -23,7 +23,7 @@ where they stop:
 | React after an accepted write | yes, the written hook | yes, `on-write` |
 | Write other points | yes | yes, with `set!` |
 | Write file records and FIFO queues | yes | no: statements reach points and variables only |
-| Plain refusal of every write | no need | `(access read-only)`, exception 02 |
+| Plain refusal of every write | no need | a mapped point without `writable`, exception 02 |
 
 `file` and `fifo` data (step 1) and `function-code` (below) are config forms too.
 
@@ -47,11 +47,11 @@ of the file and the FIFO.
 (endpoint "tcp" (mode tcp) (port 1502))
 
 (device "pump-station"
-  (unit-id 1)
+  (id (modbus 1))
 
   ; The mode: after every client write, a value that is not 0, 1 or 2 is put back to the last
   ; good mode, and every accepted write is counted in input 30 and recorded in input 31.
-  (holding 2 (type u16) (static 1)
+  (point "holding-1" (modbus (holding 2)) readable writable (type u16) (static 1)
     (on-write
       (var last 1)
       (var bad #f)
@@ -63,20 +63,20 @@ of the file and the FIFO.
         (set! (input 30) (+ (input 30) 1))
         (set! (input 31) self))))
 
-  (holding 0 (type float32) (static 2.5))      ; level setpoint in metres
-  (holding 10 (type string) (length 8) (access read-only) (static "NORTH-01"))  ; site name
-  (coil 0)
-  (discrete 0)
-  (discrete 1)
-  (discrete 2)
-  (input 0 (type float32) (static 2.5))
-  (input 2 (type float32) (static 40))
-  (input 4 (type u16) (static 0))
-  (input 10 (type u32) (static 0))
+  (point "holding-2" (modbus (holding 0)) readable writable (type float32) (static 2.5))      ; level setpoint in metres
+  (point "holding-3" (modbus (holding 10)) readable (type string) (length 8) (static "NORTH-01"))  ; site name
+  (point "coil-1" (modbus (coil 0)) readable writable )
+  (point "discrete-1" (modbus (discrete 0)) readable )
+  (point "discrete-2" (modbus (discrete 1)) readable )
+  (point "discrete-3" (modbus (discrete 2)) readable )
+  (point "input-1" (modbus (input 0)) readable (type float32) (static 2.5))
+  (point "input-2" (modbus (input 2)) readable (type float32) (static 40))
+  (point "input-3" (modbus (input 4)) readable (type u16) (static 0))
+  (point "input-4" (modbus (input 10)) readable (type u32) (static 0))
 
   ; The mode changes of the actions: how many were accepted, and the latest mode.
-  (input 30 (type u16) (static 0))
-  (input 31 (type u16) (static 1)))
+  (point "input-5" (modbus (input 30)) readable (type u16) (static 0))
+  (point "input-6" (modbus (input 31)) readable (type u16) (static 1)))
 ```
 
 ```c

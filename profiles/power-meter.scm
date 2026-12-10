@@ -18,23 +18,23 @@
 (endpoint "default-tcp" (mode tcp) (port 1502))
 
 (device "three-phase-power-meter"
-  (unit-id 1)
+  (id (modbus 1))
 
-  (input 0  (type float32) (ramp (from 228) (to 232) (step 0.5) (every-ms 2000) (mode bounce)))
-  (input 2  (type float32) (ramp (from 229) (to 233) (step 0.5) (every-ms 2300) (mode bounce)))
-  (input 4  (type float32) (ramp (from 227) (to 231) (step 0.5) (every-ms 2600) (mode bounce)))
+  (point "input-0" (modbus (input 0)) readable (type float32) (ramp (from 228) (to 232) (step 0.5) (every-ms 2000) (mode bounce)))
+  (point "input-2" (modbus (input 2)) readable (type float32) (ramp (from 229) (to 233) (step 0.5) (every-ms 2300) (mode bounce)))
+  (point "input-4" (modbus (input 4)) readable (type float32) (ramp (from 227) (to 231) (step 0.5) (every-ms 2600) (mode bounce)))
 
-  (input 6  (type float32) (ramp (from 4.0) (to 6.0) (step 0.1) (every-ms 1500) (mode bounce)))
-  (input 8  (type float32) (ramp (from 4.2) (to 6.4) (step 0.1) (every-ms 1700) (mode bounce)))
-  (input 10 (type float32) (ramp (from 3.8) (to 5.8) (step 0.1) (every-ms 1900) (mode bounce)))
+  (point "input-6" (modbus (input 6)) readable (type float32) (ramp (from 4.0) (to 6.0) (step 0.1) (every-ms 1500) (mode bounce)))
+  (point "input-8" (modbus (input 8)) readable (type float32) (ramp (from 4.2) (to 6.4) (step 0.1) (every-ms 1700) (mode bounce)))
+  (point "input-10" (modbus (input 10)) readable (type float32) (ramp (from 3.8) (to 5.8) (step 0.1) (every-ms 1900) (mode bounce)))
 
-  (input 12 (type float32) (ramp (from 2800) (to 3600) (step 50) (every-ms 1500) (mode bounce)))
-  (input 14 (type float32) (ramp (from 49.95) (to 50.05) (step 0.01) (every-ms 3000) (mode bounce)))
-  (input 16 (type float32) (static 0.97))
-  (input 18 (type float32) (ramp (from 1000) (to 100000) (step 0.5) (every-ms 1000) (mode wrap)))
+  (point "input-12" (modbus (input 12)) readable (type float32) (ramp (from 2800) (to 3600) (step 50) (every-ms 1500) (mode bounce)))
+  (point "input-14" (modbus (input 14)) readable (type float32) (ramp (from 49.95) (to 50.05) (step 0.01) (every-ms 3000) (mode bounce)))
+  (point "input-16" (modbus (input 16)) readable (type float32) (static 0.97))
+  (point "input-18" (modbus (input 18)) readable (type float32) (ramp (from 1000) (to 100000) (step 0.5) (every-ms 1000) (mode wrap)))
 
-  (holding 0 (static 1))
-  (holding 1 (static 15))
+  (point "holding-0" (modbus (holding 0)) readable writable (static 1))
+  (point "holding-1" (modbus (holding 1)) readable writable (static 15))
 
-  (coil 0 (static off))
-  (discrete 0 (static off)))
+  (point "coil-0" (modbus (coil 0)) readable writable (static off))
+  (point "discrete-0" (modbus (discrete 0)) readable (static off)))

@@ -402,15 +402,28 @@ load_config(elk_t* ctx, const char* text, const char* source)
 	}
 	for (u32 i = 0; i < loaded.remote_count; i++)
 	{
-		const char* why = remote_hub_add(&ctx->remotes, ctx->arena, loaded.remotes[i].name, clients[i],
-						 (u8)loaded.remotes[i].unit_id, endpoints[i]);
+		const config_remote_t*	r = &loaded.remotes[i];
+		const char*		why = NULL;
 
+		if (r->mode == ELK_MODE_MQTT)
+		{
+			why = remote_hub_add_mqtt(&ctx->remotes, ctx->arena, r->name,
+						  r->address[0] ? r->address : "127.0.0.1",
+						  r->port ? (u16)r->port : 1883, 0,
+						  ctx->devices, &ctx->device_count, endpoints[i]);
+		}
+		else
+		{
+			why = remote_hub_add(&ctx->remotes, ctx->arena, r->name, clients[i],
+					     (u8)r->unit_id, endpoints[i]);
+			if (!why)
+				clients[i] = NULL;
+		}
 		if (why)
 		{
-			fail(ctx, ELK_ERR_CONFIG, "remote '%s': %s", loaded.remotes[i].name, why);
+			fail(ctx, ELK_ERR_CONFIG, "remote '%s': %s", r->name, why);
 			goto done;
 		}
-		clients[i] = NULL;
 	}
 	for (u32 i = 0; i < loaded.device_count; i++)
 	{
@@ -463,6 +476,30 @@ elk_context_add_remote(elk_t* ctx, const char* name, const elk_client_options_t*
 	    !options)
 		return fail(ctx, ELK_ERR_INVALID, "a remote needs a name and client options");
 	serial = mode_is(options->mode, MODE_SERIAL);
+	if (options->mode == ELK_MODE_MQTT)
+	{
+		u16	port = options->port ? options->port : 1883;
+
+		if (!options->address ||
+		    !options->address[0])
+			return fail(ctx, ELK_ERR_INVALID, "an mqtt remote needs the broker address");
+		if (!os_ip_is_literal(options->address))
+			return fail(ctx, ELK_ERR_INVALID,
+				    "remote address '%s' must be an IP address (a name would be resolved while the endpoints wait)",
+				    options->address);
+		if (options->tls_enabled ||
+		    options->path ||
+		    serial)
+			return fail(ctx, ELK_ERR_INVALID, "an mqtt remote takes no serial or tls options");
+		if (ctx->remotes.count >= REMOTE_MAX)
+			return fail(ctx, ELK_ERR_INVALID, "too many remotes (max %d per context)", ELK_MAX_REMOTES);
+		snprintf(endpoint, sizeof(endpoint), "mqtt %s:%u", options->address, port);
+		text = remote_hub_add_mqtt(&ctx->remotes, ctx->arena, name, options->address, port, 0,
+					   ctx->devices, &ctx->device_count, endpoint);
+		if (text)
+			return fail(ctx, ELK_ERR_INVALID, "remote '%s': %s", name, text);
+		return ELK_OK;
+	}
 	if (!serial &&
 	    options->address &&
 	    !os_ip_is_literal(options->address))

@@ -52,10 +52,10 @@ the value is logged once and the reply is otherwise ignored.
 ```scheme
 (remote "plc" (port 4242))
 
-(device "device-1" (unit-id 1)
-  (input 0 (static 0)
+(device "device-1" (id (modbus 1))
+  (point "input-1" (modbus (input 0)) readable (static 0)
     (on-read (remote-read "plc" (input 3) (into self))))
-  (holding 1 (static 0)
+  (point "holding-1" (modbus (holding 1)) readable writable (static 0)
     (on-read (var last 0)
              (remote-read "plc" (holding 8) (into last))   ; arrives later
              (set! self last))))                           ; the previous reply

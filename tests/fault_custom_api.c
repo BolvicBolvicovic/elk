@@ -23,7 +23,7 @@ four_registers(elk_t** ctx)
 	for (uint32_t i = 0; i < 4; i++)
 	{
 		elk_point_t p = { .space = ELK_HOLDING, .address = i, .type = ELK_TYPE_U16,
-				     .value = 10.0 * (i + 1) };
+				     .value = 10.0 * (i + 1), .readable = true };
 
 		if (elk_device_add_point(dev, &p) != ELK_OK)
 			return NULL;

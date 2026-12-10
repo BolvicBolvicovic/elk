@@ -43,9 +43,9 @@ runs because of such a write, so actions cannot recurse.
 ## Examples
 
 ```scheme
-(device "device-1" (unit-id 1)
-  (discrete 0 (static #f) (on-read (set! self (not self))))   ; toggles on every read
-  (holding 0 (static 0) (on-read (set! self (+ self 1)))))   ; counts reads
+(device "device-1" (id (modbus 1))
+  (point "discrete-1" (modbus (discrete 0)) readable (static #f) (on-read (set! self (not self))))   ; toggles on every read
+  (point "holding-1" (modbus (holding 0)) readable writable (static 0) (on-read (set! self (+ self 1)))))   ; counts reads
 ```
 
 ## See also

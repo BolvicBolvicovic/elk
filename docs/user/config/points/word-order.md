@@ -1,4 +1,4 @@
-# `(holding (word-order ...))`
+# `(point (word-order ...))`
 
 Chooses which register holds the most significant part of a 32- or 64-bit value.
 
@@ -14,8 +14,7 @@ Chooses which register holds the most significant part of a 32- or 64-bit value.
 
 ## Valid in
 
-- `(holding ...)`
-- `(input ...)`
+- `(point ...)`
 
 ## Behaviour
 
@@ -34,9 +33,9 @@ Combined with [`byte-order`](byte-order.md) it gives the four layouts real meter
 ## Examples
 
 ```scheme
-(device "device-1" (unit-id 1)
-  (input 0 (type u32) (static 65536))                        ; 0001 0000
-  (input 2 (type u32) (word-order low-first) (static 65536))) ; 0000 0001
+(device "device-1" (id (modbus 1))
+  (point "a" readable (modbus (input 0)) (type u32) (static 65536))                        ; 0001 0000
+  (point "b" readable (modbus (input 2)) (type u32) (word-order low-first) (static 65536))) ; 0000 0001
 ```
 
 ## See also

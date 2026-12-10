@@ -71,34 +71,7 @@ fixture_start(void)
 	if (!g_server.probe_port)
 		return false;
 	n = snprintf(config, sizeof(config),
-		     "(endpoint \"ep\" (mode tcp) (port %u) (address \"127.0.0.1\") (seed 12345))\n"
-		     "(device \"dev-7\" (unit-id 7)\n"
-		     "  (coil 0) (coil 1)\n"
-		     "  (discrete 0) (discrete 1)\n"
-		     "  (input 0)\n"
-		     "  (holding 0 (static 1200))\n"
-		     "  (machine motor (initial idle)\n"
-		     "    (var speed 0)\n"
-		     "    (state idle\n"
-		     "      (on-enter (set! speed 0) (set! (discrete 0) #f)\n"
-		     "                 (set! (discrete 1) #f) (set! (input 0) 0)))\n"
-		     "    (state starting\n"
-		     "      (on-enter (set! speed 0) (set! (discrete 0) #f)\n"
-		     "                 (set! (discrete 1) #f) (set! (input 0) 0))\n"
-		     "      (on-tick (when (< speed (holding 0))\n"
-		     "                 (set! speed (min (+ speed 300) (holding 0)))\n"
-		     "                 (set! (input 0) speed))))\n"
-		     "    (state running\n"
-		     "      (on-enter (set! (discrete 0) #t) (set! (discrete 1) #f)\n"
-		     "                 (set! (input 0) (holding 0))))\n"
-		     "    (state tripped\n"
-		     "      (on-enter (set! (discrete 0) #f) (set! (discrete 1) #t)\n"
-		     "                 (set! (input 0) 0)))\n"
-		     "    (transition idle starting (when (coil 0)))\n"
-		     "    (transition starting running (after-ms 200))\n"
-		     "    (transition running tripped (after-ms (random %d %d)))\n"
-		     "    (transition running idle (when (not (coil 0))))\n"
-		     "    (transition tripped idle (when (coil 1)))))\n",
+		     "(endpoint \"ep\" (mode tcp) (port %u) (address \"127.0.0.1\") (seed 12345))\n(device \"dev-7\" (id (modbus 7)) (point \"coil-0\" (modbus (coil 0)) readable writable) (point \"coil-1\" (modbus (coil 1)) readable writable) (point \"discrete-0\" (modbus (discrete 0)) readable) (point \"discrete-1\" (modbus (discrete 1)) readable) (point \"input-0\" (modbus (input 0)) readable) (point \"holding-0\" (modbus (holding 0)) readable writable (static 1200)) (machine motor (initial idle)\n    (var speed 0)\n    (state idle\n      (on-enter (set! speed 0) (set! (discrete 0) #f)\n                 (set! (discrete 1) #f) (set! (input 0) 0)))\n    (state starting\n      (on-enter (set! speed 0) (set! (discrete 0) #f)\n                 (set! (discrete 1) #f) (set! (input 0) 0))\n      (on-tick (when (< speed (holding 0))\n                 (set! speed (min (+ speed 300) (holding 0)))\n                 (set! (input 0) speed))))\n    (state running\n      (on-enter (set! (discrete 0) #t) (set! (discrete 1) #f)\n                 (set! (input 0) (holding 0))))\n    (state tripped\n      (on-enter (set! (discrete 0) #f) (set! (discrete 1) #t)\n                 (set! (input 0) 0)))\n    (transition idle starting (when (coil 0)))\n    (transition starting running (after-ms 200))\n    (transition running tripped (after-ms (random %d %d)))\n    (transition running idle (when (not (coil 0))))\n    (transition tripped idle (when (coil 1)))))\n",
 		     g_server.probe_port, TRIP_MIN_MS, TRIP_MAX_MS);
 	if (n <= 0 || (size_t)n >= sizeof(config) ||
 	    !ts_write_config(&g_server, "/tmp/elk-machine-e2e-XXXXXX", config))

@@ -19,7 +19,7 @@ Exception: 85 | code (1)
 
 - The value must be exactly `FF00` or `0000`. The request must be exactly 5 bytes long.
 - The coil must be configured. A coil driven by a ramp keeps the written value from then on.
-- A point configured `(access read-only)` and a point driven by a machine refuse the write.
+- A mapped point without `writable` and a point driven by a machine refuse the write.
 - A successful write runs matching machine `on-write` handlers. Writes last until the simulator
   restarts; the config file is never changed.
 

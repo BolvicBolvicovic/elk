@@ -161,8 +161,7 @@ tls_check_run(const char* tls_options, int expected_status, const char* stderr_n
 
 	DEFER(ts_defer_server_cleanup, &check);
 	ASSERT_EQ(snprintf(config, sizeof(config),
-			   "(endpoint \"ep\" (mode tcp) (address \"127.0.0.1\") %s)\n"
-			   "(device \"dev-1\" (unit-id 1) (holding 0 (static 1)))\n",
+			   "(endpoint \"ep\" (mode tcp) (address \"127.0.0.1\") %s)\n(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (static 1)))\n",
 			   tls_options) < (int)sizeof(config));
 	ASSERT_EQ(ts_write_config(&check, "/tmp/elk-tlscheck-XXXXXX", config));
 	ASSERT_EQ(ts_temp_file(check.stderr_path, sizeof(check.stderr_path),
@@ -382,7 +381,7 @@ TEST(NetHealthFlagProbesTheRunningServer)
 	char	text[160];
 	int	fd;
 
-	ASSERT(server_start("", "(device \"dev-7\" (unit-id 7) (holding 0 (static 1)))"));
+	ASSERT(server_start("", "(device \"dev-7\" (id (modbus 7)) (point \"holding-0\" (modbus (holding 0)) readable writable (static 1)))"));
 	ASSERT_EQ(health_status(g_server.config), 0);
 	endpoint_stop();
 
@@ -391,7 +390,7 @@ TEST(NetHealthFlagProbesTheRunningServer)
 	DEFER(ts_defer_unlink, missing);
 	ASSERT(fd >= 0);
 	snprintf(text, sizeof(text),
-		 "(endpoint \"ep\" (mode tcp) (port %u))\n(device \"dev-7\" (unit-id 7) (holding 0 (static 1)))\n",
+		 "(endpoint \"ep\" (mode tcp) (port %u))\n(device \"dev-7\" (id (modbus 7)) (point \"holding-0\" (modbus (holding 0)) readable writable (static 1)))\n",
 		 ts_free_port());
 	ASSERT_EQ(write(fd, text, strlen(text)), (ssize_t)strlen(text));
 	ts_defer_close_fd(&fd);
@@ -406,10 +405,7 @@ TEST(NetPersistentConnectionServesRequestsInOrder)
 	u32	 len = 0;
 
 	ASSERT(server_start("",
-			    "(device \"basic\" (unit-id 1)\n"
-			    "  (holding 0 (static 4660))\n"
-			    "  (input 0 (static 7))\n"
-			    "  (coil 0 (static on)))"));
+			    "(device \"basic\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (static 4660)) (point \"input-0\" (modbus (input 0)) readable (static 7)) (point \"coil-0\" (modbus (coil 0)) readable writable (static on)))"));
 	DEFER(ts_defer_close_fd, &client.fd);
 	ASSERT(client_open(g_server.probe_port, NET_RECV_TIMEOUT_MS, &client));
 
@@ -445,7 +441,7 @@ TEST(NetPipelinedRequestsGetAnswersInOrder)
 	u16	 second = ts_next_tid();
 
 	ASSERT(server_start("",
-			    "(device \"dev-1\" (unit-id 1) (holding 0 (static 11)) (holding 1 (static 22)))"));
+			    "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (static 11)) (point \"holding-1\" (modbus (holding 1)) readable writable (static 22)))"));
 	DEFER(ts_defer_close_fd, &client.fd);
 	ASSERT(client_open(g_server.probe_port, NET_RECV_TIMEOUT_MS, &client));
 
@@ -475,8 +471,7 @@ TEST(NetTlsMutualAuthServesMbapRead)
 	u16		tid = ts_next_tid();
 
 	ASSERT(server_start(TLS_SERVER_OPTIONS,
-			    "(device \"dev-1\" (unit-id 1) (holding 0 (static 4660)) "
-			    "(holding 1 (static 7)))"));
+			    "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (static 4660)) (point \"holding-1\" (modbus (holding 1)) readable writable (static 7)))"));
 	DEFER(tls_defer_close, &client);
 	ASSERT_MSG(tls_client_open(g_server.probe_port, TLS_CLIENT_CERT_PATH, TLS_CLIENT_KEY_PATH,
 				   TLS_CA_PATH, &client),
@@ -500,7 +495,7 @@ TEST(NetTlsGracefulShutdownSendsCloseNotify)
 	tls_client_t client = { .fd = -1, .ssl = NULL };
 
 	ASSERT(server_start(TLS_SERVER_OPTIONS,
-			    "(device \"dev-1\" (unit-id 1) (holding 0 (static 4660)))"));
+			    "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (static 4660)))"));
 	DEFER(tls_defer_close, &client);
 	ASSERT_MSG(tls_client_open(g_server.probe_port, TLS_CLIENT_CERT_PATH, TLS_CLIENT_KEY_PATH,
 				   TLS_CA_PATH, &client),
@@ -528,7 +523,7 @@ TEST(NetTlsIdleTimeoutSendsCloseNotify)
 	tls_client_t client = { .fd = -1, .ssl = NULL };
 
 	ASSERT(server_start(TLS_IDLE_SERVER_OPTIONS,
-			    "(device \"dev-1\" (unit-id 1) (holding 0 (static 4660)))"));
+			    "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (static 4660)))"));
 	DEFER(tls_defer_close, &client);
 	ASSERT_MSG(tls_client_open(g_server.probe_port, TLS_CLIENT_CERT_PATH, TLS_CLIENT_KEY_PATH,
 				   TLS_CA_PATH, &client),
@@ -544,7 +539,7 @@ TEST(NetTlsLogsAuthenticatedPeerSubject)
 	tls_client_t client = { .fd = -1, .ssl = NULL };
 
 	ASSERT(server_start(TLS_SERVER_OPTIONS,
-			    "(device \"dev-1\" (unit-id 1) (holding 0 (static 4660)))"));
+			    "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (static 4660)))"));
 	DEFER(tls_defer_close, &client);
 	ASSERT_MSG(tls_client_open(g_server.probe_port, TLS_CLIENT_CERT_PATH, TLS_CLIENT_KEY_PATH,
 				   TLS_CA_PATH, &client),
@@ -570,7 +565,7 @@ TEST(NetTlsRejectsPlaintextClient)
 	u16		tid = ts_next_tid();
 
 	ASSERT(server_start(TLS_SERVER_OPTIONS,
-			    "(device \"dev-1\" (unit-id 1) (holding 0 (static 4660)))"));
+			    "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (static 4660)))"));
 	DEFER(ts_defer_close_fd, &client.fd);
 	ASSERT(client_open(g_server.probe_port, NET_RECV_TIMEOUT_MS, &client));
 	read_pdu(req, FC_READ_HOLDING_REGISTERS, 0, 1);
@@ -591,7 +586,7 @@ TEST(NetTlsRejectsClientWithoutCertificate)
 	bool		rejected;
 
 	ASSERT(server_start(TLS_SERVER_OPTIONS,
-			    "(device \"dev-1\" (unit-id 1) (holding 0 (static 4660)))"));
+			    "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (static 4660)))"));
 	DEFER(tls_defer_close, &client);
 
 	/* OpenSSL may reject the anonymous client during the handshake (client-side
@@ -618,7 +613,7 @@ TEST(NetTlsPipelinedRequestsBeyondRxBuffer)
 	u32		len = 0;
 
 	ASSERT(server_start(TLS_SERVER_OPTIONS,
-			    "(device \"dev-1\" (unit-id 1) (holding 0 (static 4660)))"));
+			    "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (static 4660)))"));
 	DEFER(tls_defer_close, &client);
 	ASSERT_MSG(tls_client_open(g_server.probe_port, TLS_CLIENT_CERT_PATH, TLS_CLIENT_KEY_PATH,
 				   TLS_CA_PATH, &client),
@@ -654,8 +649,7 @@ TEST(NetTlsDelayedFaultHonoredWithBufferedRequests)
 	u64		elapsed;
 
 	ASSERT(server_start(TLS_SERVER_OPTIONS,
-			    "(device \"dev-1\" (unit-id 1) (holding 0 (static 4660)) "
-			    " (fault (kind delay) (delay-ms 400) (percent 100)))"));
+			    "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (static 4660)) (fault (kind delay) (delay-ms 400) (percent 100)))"));
 	DEFER(tls_defer_close, &client);
 	ASSERT_MSG(tls_client_open(g_server.probe_port, TLS_CLIENT_CERT_PATH, TLS_CLIENT_KEY_PATH,
 				   TLS_CA_PATH, &client),
@@ -700,8 +694,7 @@ TEST(NetTlsClientDisconnectDuringDelayedResponse)
 	for (u32 i = 0; i < TLS_DISCONNECT_FILLERS; i++)
 		fillers[i] = (tls_client_t){ .fd = -1, .ssl = NULL };
 	ASSERT(server_start(TLS_SERVER_OPTIONS,
-			    "(device \"dev-1\" (unit-id 1) (holding 0 (static 4660)) "
-			    " (fault (kind delay) (delay-ms 300) (percent 100)))"));
+			    "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (static 4660)) (fault (kind delay) (delay-ms 300) (percent 100)))"));
 	DEFER(tls_defer_close, &client);
 	DEFER(tls_defer_close, &probe);
 	DEFER(tls_defer_close_fillers, fillers);
@@ -760,7 +753,7 @@ TEST(NetTlsHandshakeTimeoutFreesSlots)
 	for (u32 i = 0; i < TLS_HANDSHAKE_FILLERS; i++)
 		fillers[i].fd = -1;
 	ASSERT(server_start(TLS_SHORT_HANDSHAKE_OPTIONS,
-			    "(device \"dev-1\" (unit-id 1) (holding 0 (static 4660)))"));
+			    "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (static 4660)))"));
 	DEFER(clients_defer_close, fillers);
 	DEFER(tls_defer_close, &client);
 
@@ -792,8 +785,7 @@ TEST(NetUnitIdRoutingAndGatewayException)
 	u32	 len = 0;
 
 	ASSERT(server_start("",
-			    "(device \"dev-1\" (unit-id 1) (holding 0 (static 4369)))\n"
-			    "(device \"dev-2\" (unit-id 2) (holding 0 (static 8738)))"));
+			    "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (static 4369)))\n(device \"dev-2\" (id (modbus 2)) (point \"holding-0\" (modbus (holding 0)) readable writable (static 8738)))"));
 	DEFER(ts_defer_close_fd, &client.fd);
 	ASSERT(client_open(g_server.probe_port, NET_RECV_TIMEOUT_MS, &client));
 	ASSERT(reads_register(&client, 1, 0, 0x1111));
@@ -816,8 +808,7 @@ TEST(NetTcpUnitZeroIsNotBroadcast)
 
 	/* broadcast-execute is rejected in tcp mode, so unit 0 is just a unit id. */
 	ASSERT(server_start("",
-			    "(device \"dev-1\" (unit-id 1) (holding 0 (static 11)))\n"
-			    "(device \"dev-2\" (unit-id 2) (holding 0 (static 22)))"));
+			    "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (static 11)))\n(device \"dev-2\" (id (modbus 2)) (point \"holding-0\" (modbus (holding 0)) readable writable (static 22)))"));
 	DEFER(ts_defer_close_fd, &client.fd);
 	ASSERT(client_open(g_server.probe_port, NET_RECV_TIMEOUT_MS, &client));
 
@@ -836,8 +827,7 @@ TEST(NetAnyUnitDeviceAnswersUnknownUnitsAndExactMatchWins)
 	client_t client = { .fd = -1 };
 
 	ASSERT(server_start("",
-			    "(device \"dev-1\" (unit-id 1) (holding 0 (static 11)))\n"
-			    "(device \"dev-5\" (unit-id 5) (any-unit on) (holding 0 (static 55)))"));
+			    "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (static 11)))\n(device \"dev-5\" (id (modbus 5)) (any-unit on) (point \"holding-0\" (modbus (holding 0)) readable writable (static 55)))"));
 	DEFER(ts_defer_close_fd, &client.fd);
 	ASSERT(client_open(g_server.probe_port, NET_RECV_TIMEOUT_MS, &client));
 	/* exchange() only succeeds when the reply echoes the request's unit id */
@@ -858,7 +848,7 @@ TEST(NetExceptionsOverWire)
 	u8	 resp[MODBUS_MAX_PDU];
 	u32	 len = 0;
 
-	ASSERT(server_start("", "(device \"dev-1\" (unit-id 1) (holding 1) (input 0))"));
+	ASSERT(server_start("", "(device \"dev-1\" (id (modbus 1)) (point \"holding-1\" (modbus (holding 1)) readable writable) (point \"input-0\" (modbus (input 0)) readable))"));
 	DEFER(ts_defer_close_fd, &client.fd);
 	ASSERT(client_open(g_server.probe_port, NET_RECV_TIMEOUT_MS, &client));
 
@@ -910,7 +900,7 @@ TEST(NetDiagnosticsListenOnlySilenceOverWire)
 	client_t	client = { .fd = -1 };
 	u8		req[8];
 
-	ASSERT(server_start("", "(device \"dev-1\" (unit-id 1) (holding 0 (static 4660)))"));
+	ASSERT(server_start("", "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (static 4660)))"));
 	DEFER(ts_defer_close_fd, &client.fd);
 	ASSERT(client_open(g_server.probe_port, NET_SHORT_TIMEOUT_MS, &client));
 
@@ -937,7 +927,7 @@ TEST(NetDiagnosticsListenOnlySilenceOverWire)
 
 TEST(NetBadMbapHeaderClosesConnection)
 {
-	ASSERT(server_start("", "(device \"dev-1\" (unit-id 1) (holding 0))"));
+	ASSERT(server_start("", "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable))"));
 
 	for (u32 i = 0; i < 4; i++)
 	{
@@ -969,7 +959,7 @@ TEST(NetBadMbapHeaderClosesConnection)
 
 TEST(NetMbapLengthBoundariesOverWire)
 {
-	ASSERT(server_start("", "(device \"dev-1\" (unit-id 1) (holding 0 (static 4660)))"));
+	ASSERT(server_start("", "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (static 4660)))"));
 
 	for (u32 i = 0; i < 2; i++)
 	{
@@ -1035,7 +1025,7 @@ TEST(NetFragmentedAndCoalescedRequests)
 	u16		tid2 = ts_next_tid();
 
 	ASSERT(server_start("",
-			    "(device \"dev-1\" (unit-id 1) (holding 0 (static 4369)) (holding 1 (static 8738)))"));
+			    "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (static 4369)) (point \"holding-1\" (modbus (holding 1)) readable writable (static 8738)))"));
 	DEFER(ts_defer_close_fd, &client.fd);
 	ASSERT(client_open(g_server.probe_port, NET_RECV_TIMEOUT_MS, &client));
 
@@ -1108,9 +1098,7 @@ TEST(NetMaxSizePduBothDirections)
 	u32		len = 0;
 
 	ASSERT(server_start("",
-			    "(device \"dev-1\" (unit-id 1)"
-			    "  (coil 0 (count 2000) (static on))"
-			    "  (holding 0 (count 125) (static 4660)))"));
+			    "(device \"dev-1\" (id (modbus 1)) (point \"coil-0\" (modbus (coil 0)) readable writable (count 2000) (static on)) (point \"holding-0\" (modbus (holding 0)) readable writable (count 125) (static 4660)))"));
 	DEFER(ts_defer_close_fd, &client.fd);
 	ASSERT(client_open(g_server.probe_port, NET_RECV_TIMEOUT_MS, &client));
 
@@ -1212,7 +1200,7 @@ TEST(NetPartialSendLargeResponse)
 	u16		tid = ts_next_tid();
 	mbap_header_t	h   = { .transaction = tid, .length = 6, .unit = 1 };
 
-	ASSERT(server_start("", "(device \"dev-1\" (unit-id 1) (holding 0 (count 125) (static 13124)))"));
+	ASSERT(server_start("", "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (count 125) (static 13124)))"));
 	DEFER(ts_defer_close_fd, &client.fd);
 	ASSERT(client_open(g_server.probe_port, NET_RECV_TIMEOUT_MS, &client));
 	ASSERT(set_small_send_buffer(client.fd, 1024));
@@ -1239,8 +1227,7 @@ TEST(NetClientDisconnectDuringDelayedResponse)
 	mbap_header_t	h   = { .transaction = tid, .length = 6, .unit = 1 };
 
 	ASSERT(server_start("",
-			    "(device \"dev-1\" (unit-id 1) (holding 0 (static 9))"
-			    "  (fault (kind delay) (delay-ms 300) (percent 100)))"));
+			    "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (static 9)) (fault (kind delay) (delay-ms 300) (percent 100)))"));
 	DEFER(ts_defer_close_fd, &client.fd);
 	DEFER(ts_defer_close_fd, &probe.fd);
 	ASSERT(client_open(g_server.probe_port, NET_RECV_TIMEOUT_MS, &client));
@@ -1271,8 +1258,7 @@ TEST(NetClientHalfCloseDuringDelayedResponse)
 	mbap_header_t	h   = { .transaction = tid, .length = 6, .unit = 1 };
 
 	ASSERT(server_start("",
-			    "(device \"dev-1\" (unit-id 1) (holding 0 (static 9))"
-			    "  (fault (kind delay) (delay-ms 300) (percent 100)))"));
+			    "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (static 9)) (fault (kind delay) (delay-ms 300) (percent 100)))"));
 	DEFER(ts_defer_close_fd, &client.fd);
 	DEFER(ts_defer_close_fd, &probe.fd);
 	ASSERT(client_open(g_server.probe_port, NET_RECV_TIMEOUT_MS, &client));
@@ -1310,9 +1296,7 @@ TEST(NetDelayFaultDoesNotBlockOtherClients)
 	u64		delayed_ms;
 
 	ASSERT(server_start("",
-			    "(device \"dev-1\" (unit-id 1) (holding 0 (static 11))\n"
-			    "  (fault (kind delay) (delay-ms 600) (percent 100)))\n"
-			    "(device \"dev-2\" (unit-id 2) (holding 0 (static 22)))"));
+			    "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (static 11)) (fault (kind delay) (delay-ms 600) (percent 100)))\n(device \"dev-2\" (id (modbus 2)) (point \"holding-0\" (modbus (holding 0)) readable writable (static 22)))"));
 	DEFER(ts_defer_close_fd, &delayed.fd);
 	DEFER(ts_defer_close_fd, &fast.fd);
 	ASSERT(client_open(g_server.probe_port, NET_RECV_TIMEOUT_MS, &delayed));
@@ -1351,8 +1335,7 @@ TEST(NetDropFaultStillAppliesWrites)
 	bool	 served  = false;
 
 	ASSERT(server_start("(seed 1)",
-			    "(device \"dev-1\" (unit-id 1) (holding 0 (static 0))\n"
-			    "  (fault (kind drop) (percent 50)))"));
+			    "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (static 0)) (fault (kind drop) (percent 50)))"));
 	DEFER(ts_defer_close_fd, &client.fd);
 	ASSERT(client_open(g_server.probe_port, NET_SHORT_TIMEOUT_MS, &client));
 
@@ -1388,19 +1371,7 @@ TEST(NetFaultsReachTheWire)
 	u64	 start;
 
 	ASSERT(server_start("(seed 3)",
-			    "(device \"dev-1\" (unit-id 1) (holding 0 (static 42))"
-			    "  (fault (kind error) (code 6) (percent 100)))"
-			    "(device \"dev-2\" (unit-id 2) (holding 0 (static 42))"
-			    "  (fault (kind corrupt) (percent 100)))"
-			    "(device \"dev-3\" (unit-id 3) (holding 0 (static 42))"
-			    "  (fault (kind delay) (delay-ms 300) (percent 100))"
-			    "  (fault (kind corrupt) (percent 100)))"
-			    "(device \"dev-4\" (unit-id 4) (holding 0 (static 42))"
-			    "  (fault (kind error) (code 6) (percent 100))"
-			    "  (fault (kind corrupt) (percent 100)))"
-			    "(device \"dev-5\" (unit-id 5) (holding 0 (static 42))"
-			    "  (fault (kind drop) (percent 100))"
-			    "  (fault (kind error) (code 6) (percent 100)))"));
+			    "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (static 42)) (fault (kind error) (code 6) (percent 100)))(device \"dev-2\" (id (modbus 2)) (point \"holding-0\" (modbus (holding 0)) readable writable (static 42)) (fault (kind corrupt) (percent 100)))(device \"dev-3\" (id (modbus 3)) (point \"holding-0\" (modbus (holding 0)) readable writable (static 42)) (fault (kind delay) (delay-ms 300) (percent 100)) (fault (kind corrupt) (percent 100)))(device \"dev-4\" (id (modbus 4)) (point \"holding-0\" (modbus (holding 0)) readable writable (static 42)) (fault (kind error) (code 6) (percent 100)) (fault (kind corrupt) (percent 100)))(device \"dev-5\" (id (modbus 5)) (point \"holding-0\" (modbus (holding 0)) readable writable (static 42)) (fault (kind drop) (percent 100)) (fault (kind error) (code 6) (percent 100)))"));
 	DEFER(ts_defer_close_fd, &client.fd);
 	ASSERT(client_open(g_server.probe_port, NET_RECV_TIMEOUT_MS, &client));
 	read_pdu(req, FC_READ_HOLDING_REGISTERS, 0, 1);
@@ -1443,8 +1414,7 @@ TEST(NetDisconnectFaultClosesClient)
 	u32	 len = 0;
 
 	ASSERT(server_start("(seed 3)",
-			    "(device \"dev-1\" (unit-id 1) (holding 0 (static 42))"
-			    "  (fault (kind disconnect) (percent 100)))"));
+			    "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (static 42)) (fault (kind disconnect) (percent 100)))"));
 	DEFER(ts_defer_close_fd, &client.fd);
 	ASSERT(client_open(g_server.probe_port, NET_RECV_TIMEOUT_MS, &client));
 
@@ -1464,7 +1434,7 @@ TEST(NetConnectionLimit)
 
 	for (u32 i = 0; i < CLIENT_POOL; i++)
 		clients[i].fd = -1;
-	ASSERT(server_start("", "(device \"dev-1\" (unit-id 1) (holding 0 (static 5)))"));
+	ASSERT(server_start("", "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (static 5)))"));
 	DEFER(clients_defer_close, clients);
 	DEFER(ts_defer_close_fd, &extra.fd);
 
@@ -1495,7 +1465,7 @@ TEST(NetGetComEventCounterUnknownUnitDoesNotCount)
 	u8	 resp[MODBUS_MAX_PDU];
 	u32	 len = 0;
 
-	ASSERT(server_start("", "(device \"dev-1\" (unit-id 1) (holding 0 (static 1)))"));
+	ASSERT(server_start("", "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (static 1)))"));
 	DEFER(ts_defer_close_fd, &client.fd);
 	ASSERT(client_open(g_server.probe_port, NET_RECV_TIMEOUT_MS, &client));
 
@@ -1554,7 +1524,7 @@ TEST(NetPipelinedRequestsAreAnsweredPromptly)
 	int	 yes = 1;
 
 	ASSERT(server_start("",
-			    "(device \"dev-1\" (unit-id 1) (holding 0 (static 11)) (holding 1 (static 22)))"));
+			    "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (static 11)) (point \"holding-1\" (modbus (holding 1)) readable writable (static 22)))"));
 	DEFER(ts_defer_close_fd, &client.fd);
 	ASSERT(client_open(g_server.probe_port, NET_RECV_TIMEOUT_MS, &client));
 
@@ -1594,7 +1564,7 @@ TEST(NetAcceptEmfileBackoffDoesNotBusyLoop)
 	 * Hold only a few clients beyond that point: every extra one waits in the
 	 * listen backlog and costs another 1 s accept backoff during recovery. */
 	g_server_nofile = 20;
-	ASSERT(server_start("", "(device \"dev-1\" (unit-id 1) (holding 0 (static 5)))"));
+	ASSERT(server_start("", "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (static 5)))"));
 	DEFER(clients_defer_close, held);
 	DEFER(ts_defer_close_fd, &client.fd);
 
@@ -1645,7 +1615,7 @@ TEST(NetIdleTimeoutClosesIdleClient)
 	client_t client = { .fd = -1 };
 
 	ASSERT(server_start("(idle-timeout-ms 100)",
-			    "(device \"dev-1\" (unit-id 1) (holding 0 (static 7)))"));
+			    "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (static 7)))"));
 	DEFER(ts_defer_close_fd, &client.fd);
 	ASSERT(client_open(g_server.probe_port, NET_RECV_TIMEOUT_MS, &client));
 	ASSERT(wait_for_server_close(&client, 1500));
@@ -1664,8 +1634,7 @@ TEST(NetIdleTimeoutDoesNotCloseDelayedResponseClient)
 	u64	 elapsed;
 
 	ASSERT(server_start("(idle-timeout-ms 100)",
-			    "(device \"dev-1\" (unit-id 1) (holding 0 (static 11))"
-			    "  (fault (kind delay) (delay-ms 500) (percent 100)))"));
+			    "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (static 11)) (fault (kind delay) (delay-ms 500) (percent 100)))"));
 	DEFER(ts_defer_close_fd, &client.fd);
 	ASSERT(client_open(g_server.probe_port, 2000, &client));
 
@@ -1690,7 +1659,7 @@ TEST(NetIdleTimeoutFreesSlotsForNewClients)
 	for (u32 i = 0; i < CLIENT_POOL; i++)
 		clients[i].fd = -1;
 	ASSERT(server_start("(idle-timeout-ms 100)",
-			    "(device \"dev-1\" (unit-id 1) (holding 0 (static 5)))"));
+			    "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (static 5)))"));
 	DEFER(clients_defer_close, clients);
 	DEFER(ts_defer_close_fd, &extra.fd);
 
@@ -1727,7 +1696,7 @@ TEST(NetTcpIpv6LoopbackServesRequest)
 		return;
 	}
 
-	ASSERT(server_start_with_address("::1", "", "(device \"dev-1\" (unit-id 1) (holding 0 (static 42)))"));
+	ASSERT(server_start_with_address("::1", "", "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (static 42)))"));
 	DEFER(ts_defer_close_fd, &client.fd);
 	ASSERT(client_open_v6(g_server.probe_port, NET_RECV_TIMEOUT_MS, &client));
 	ASSERT(reads_register(&client, 1, 0, 42));
@@ -1813,8 +1782,7 @@ TEST(NetHttpEndpointServesMetricsAndJsonLogs)
 
 	snprintf(options, sizeof(options), "(http (port %u))", http_port);
 	g_server_json_logs = true;
-	ASSERT(server_start(options, "(device \"dev-1\" (unit-id 1) (holding 0 (static 5))"
-				     " (fault (kind delay) (delay-ms 20) (percent 100)))"));
+	ASSERT(server_start(options, "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (static 5)) (fault (kind delay) (delay-ms 20) (percent 100)))"));
 	DEFER(ts_defer_close_fd, &client.fd);
 	ASSERT(client_open(g_server.probe_port, NET_RECV_TIMEOUT_MS, &client));
 	read_pdu(req, FC_READ_HOLDING_REGISTERS, 0, 1);
@@ -1881,7 +1849,7 @@ TEST(NetHttpControlChangesRegistersAndFaults)
 	u32		len = 0;
 
 	snprintf(options, sizeof(options), "(http (port %u) (control on))", http_port);
-	ASSERT(server_start(options, "(device \"dev-1\" (unit-id 1) (holding 0 (static 5)))"));
+	ASSERT(server_start(options, "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (static 5)))"));
 	DEFER(ts_defer_close_fd, &client.fd);
 	ASSERT(ts_file_contains(g_server.stderr_path, "HTTP control API enabled"));
 	ASSERT(client_open(g_server.probe_port, NET_RECV_TIMEOUT_MS, &client));
@@ -1933,7 +1901,7 @@ TEST(NetHttpControlServerFaultDropsReply)
 	u32		len = 0;
 
 	snprintf(options, sizeof(options), "(http (port %u) (control on))", http_port);
-	ASSERT(server_start(options, "(device \"dev-1\" (unit-id 1) (holding 0 (static 5)))"));
+	ASSERT(server_start(options, "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (static 5)))"));
 	DEFER(ts_defer_close_fd, &client.fd);
 	ASSERT(ts_file_contains(g_server.stderr_path, "HTTP control API enabled"));
 	ASSERT(client_open(g_server.probe_port, 300, &client));
@@ -1966,7 +1934,7 @@ TEST(NetWebFlagServesPageAndGuardsApi)
 
 	snprintf(options, sizeof(options), "(http (port %u))", http_port);
 	g_server_web = true;
-	ASSERT(server_start(options, "(device \"dev-1\" (unit-id 1) (holding 0 (static 5)))"));
+	ASSERT(server_start(options, "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (static 5)))"));
 	ASSERT(ts_file_contains(g_server.stderr_path, "HTTP control API enabled"));
 	snprintf(req, sizeof(req), "GET / HTTP/1.1\r\nHost: 127.0.0.1:%u\r\n\r\n", http_port);
 	ASSERT(http_raw(http_port, req, text, sizeof(text)));
@@ -2003,7 +1971,7 @@ TEST(NetHttpUiFromConfigAndAllowedHost)
 	static char	text[8192];
 
 	snprintf(options, sizeof(options), "(http (port %u) (ui on) (allowed-host \"sim.lab\"))", http_port);
-	ASSERT(server_start(options, "(device \"dev-1\" (unit-id 1) (holding 0 (static 5)))"));
+	ASSERT(server_start(options, "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (static 5)))"));
 	ASSERT(ts_file_contains(g_server.stderr_path, "HTTP control API enabled"));
 	ASSERT(http_raw(http_port, "GET / HTTP/1.1\r\nHost: SIM.lab:9102\r\n\r\n", text, sizeof(text)));
 	ASSERT(strncmp(text, "HTTP/1.1 200 OK", 15) == 0);
@@ -2021,7 +1989,7 @@ TEST(NetHttpPageIsNotServedWithoutUi)
 	static char	text[4096];
 
 	snprintf(options, sizeof(options), "(http (port %u) (control on))", http_port);
-	ASSERT(server_start(options, "(device \"dev-1\" (unit-id 1) (holding 0 (static 5)))"));
+	ASSERT(server_start(options, "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (static 5)))"));
 	ASSERT(http_raw(http_port, "GET / HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n", text, sizeof(text)));
 	ASSERT(strncmp(text, "HTTP/1.1 404 ", 13) == 0);
 	endpoint_stop();
@@ -2034,7 +2002,7 @@ TEST(NetHttpControlIsOffUnlessEnabled)
 	static char	text[4096];
 
 	snprintf(options, sizeof(options), "(http (port %u))", http_port);
-	ASSERT(server_start(options, "(device \"dev-1\" (unit-id 1) (holding 0 (static 5)))"));
+	ASSERT(server_start(options, "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (static 5)))"));
 	ASSERT(http_send_binary(http_port, "PUT", "/api/devices/1/holding/0", "{\"values\":[77]}",
 				text, sizeof(text)));
 	ASSERT(strncmp(text, "HTTP/1.1 404 ", 13) == 0);
@@ -2053,13 +2021,13 @@ TEST(NetHttpPortInUseFailsToStart)
 	ts_server_t	second = { .pid = -1, .master_fd = -1, .label = "http clash",
 				   .flags = TS_CAPTURE_STDERR | TS_NULL_STDIN | TS_EXIT_IS_READY };
 
-	ASSERT(server_start("", "(device \"dev-1\" (unit-id 1) (holding 0 (static 5)))"));
+	ASSERT(server_start("", "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (static 5)))"));
 	busy = ts_connect_loopback(g_server.probe_port, AF_INET, 1000);
 	DEFER(ts_defer_close_fd, &busy);
 	ASSERT(busy >= 0);
 	/* the running Modbus listener holds this TCP port */
 	snprintf(config, sizeof(config),
-		 "(endpoint \"ep\" (mode tcp) (port %u) (http (port %u)))\n(device \"dev-1\" (unit-id 1) (holding 0))\n",
+		 "(endpoint \"ep\" (mode tcp) (port %u) (http (port %u)))\n(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable))\n",
 		 ts_free_port(), g_server.probe_port);
 	DEFER(ts_defer_server_cleanup, &second);
 	ASSERT(ts_write_config(&second, "/tmp/elk-http-XXXXXX", config));

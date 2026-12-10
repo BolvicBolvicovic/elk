@@ -44,8 +44,8 @@ reach it.
 ```scheme
 (endpoint "tcp" (mode tcp) (port 1502))
 (endpoint "rtu" (mode rtu-tcp) (port 1503))
-(device "device-1" (unit-id 1) (endpoints "tcp" "rtu") (holding 0 (static 1)))
-(device "device-2" (unit-id 2) (endpoints "rtu") (holding 0 (static 2)))
+(device "device-1" (id (modbus 1)) (endpoints "tcp" "rtu") (point "holding-1" (modbus (holding 0)) readable writable (static 1)))
+(device "device-2" (id (modbus 2)) (endpoints "rtu") (point "holding-2" (modbus (holding 0)) readable writable (static 2)))
 ```
 
 Unit 1 answers on both ports; unit 2 only on 1503.
@@ -53,5 +53,5 @@ Unit 1 answers on both ports; unit 2 only on 1503.
 ## See also
 
 - [endpoint](../endpoint/endpoint.md)
-- [unit-id](unit-id.md)
+- [id](id.md)
 - [server-id](server-id.md): the unrelated FC 17 Report Server ID byte

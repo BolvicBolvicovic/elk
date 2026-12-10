@@ -31,12 +31,12 @@
   (port 1502))
 
 (device "meter"
-  (unit-id 1)
+  (id (modbus 1))
   (endpoints "plant" "gateway")
-  (holding 0 (static 100))
-  (input 0 (ramp (from 0) (to 100) (step 5) (every-ms 1000) (mode wrap))))
+  (point "holding-0" (modbus (holding 0)) readable writable (static 100))
+  (point "input-0" (modbus (input 0)) readable (ramp (from 0) (to 100) (step 5) (every-ms 1000) (mode wrap))))
 
 (device "udp-sensor"
-  (unit-id 2)
+  (id (modbus 2))
   (endpoints "legacy")
-  (input 0 (ramp (from 200) (to 300) (step 10) (every-ms 1000) (mode bounce))))
+  (point "input-0" (modbus (input 0)) readable (ramp (from 200) (to 300) (step 10) (every-ms 1000) (mode bounce))))

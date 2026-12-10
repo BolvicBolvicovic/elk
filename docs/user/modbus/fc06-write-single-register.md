@@ -20,7 +20,7 @@ Exception: 86 | code (1)
 - Any 16-bit value is accepted. The request must be exactly 5 bytes long.
 - The register must be configured. Writing a register of a ramp freezes the owning point as a static
   value.
-- A point configured `(access read-only)` and a point driven by a machine refuse the write.
+- A mapped point without `writable` and a point driven by a machine refuse the write.
 - Matching machine `on-write` handlers run after the value is applied. Writes last until the
   simulator restarts.
 

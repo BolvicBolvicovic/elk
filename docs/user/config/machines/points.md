@@ -28,9 +28,9 @@ with [`(degradation ...)`](../behaviours/degradation.md) or a [string](../points
 ## Examples
 
 ```scheme
-(device "device-1" (unit-id 1)
-  (discrete 0)
-  (holding 0 (static 1))
+(device "device-1" (id (modbus 1))
+  (point "run" readable (modbus (discrete 0)))
+  (point "speed" readable writable (modbus (holding 0)) (static 1))
   (machine m
     (initial a)
     (state a (on-enter (set! (discrete 0) (> (holding 0) 0))))))

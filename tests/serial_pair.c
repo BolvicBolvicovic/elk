@@ -104,7 +104,7 @@ pair_round_trip(elk_mode_t mode)
 	ASSERT_EQ(ts_add_u16_points(dev, ELK_HOLDING, PAIR_HOLDING_COUNT, PAIR_HOLDING_BASE));
 	for (u32 i = 0; i < PAIR_COIL_COUNT; i++)
 	{
-		elk_point_t p = { .space = ELK_COIL, .address = i, .type = ELK_TYPE_BOOL, .value = i % 2 };
+		elk_point_t p = { .space = ELK_COIL, .address = i, .type = ELK_TYPE_BOOL, .value = i % 2, .readable = true };
 
 		ASSERT_EQ(elk_device_add_point(dev, &p), ELK_OK);
 	}

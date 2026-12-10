@@ -14,8 +14,7 @@ Calendar fields use local time (`(utc off)`). `unix` is always UTC.
 
 ## Valid in
 
-- `(input ...)`
-- `(holding ...)`
+- `(point ...)`
 
 ## Behaviour
 
@@ -48,15 +47,15 @@ with each other.
 ## Examples
 
 ```scheme
-(device "device-1" (unit-id 1)
-  (holding 100 (clock year))
-  (holding 101 (clock month))
-  (holding 102 (clock day))
-  (holding 103 (clock hour))
-  (holding 104 (clock minute))
-  (holding 105 (clock second))
-  (holding 106 (clock hour (utc on)))
-  (input 200 (type u32) (clock unix)))
+(device "device-1" (id (modbus 1))
+  (point "holding-1" (modbus (holding 100)) readable writable (clock year))
+  (point "holding-2" (modbus (holding 101)) readable writable (clock month))
+  (point "holding-3" (modbus (holding 102)) readable writable (clock day))
+  (point "holding-4" (modbus (holding 103)) readable writable (clock hour))
+  (point "holding-5" (modbus (holding 104)) readable writable (clock minute))
+  (point "holding-6" (modbus (holding 105)) readable writable (clock second))
+  (point "holding-7" (modbus (holding 106)) readable writable (clock hour (utc on)))
+  (point "input-1" (modbus (input 200)) readable (type u32) (clock unix)))
 ```
 
 ## See also

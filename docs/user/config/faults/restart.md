@@ -36,7 +36,7 @@ listen-only mode, or the RNG seed.
 ## Examples
 
 ```scheme
-(device "device-1" (unit-id 1) (holding 0 (static 1))
+(device "device-1" (id (modbus 1)) (point "holding-1" (modbus (holding 0)) readable writable (static 1))
   (fault (kind restart)                       ; one restart on the first request after 60 s
     (schedule (step (after-ms 60000) (count 1)))))
 ```

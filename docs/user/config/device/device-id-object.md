@@ -28,8 +28,8 @@ performs CANopen SDO transfers against [`(canopen-object ...)`](canopen-object.m
 ## Examples
 
 ```scheme
-(device "device-1" (unit-id 1)
-  (holding 0)
+(device "device-1" (id (modbus 1))
+  (point "holding-1" (modbus (holding 0)) readable writable )
   (device-id-object 128 "First extended object")
   (device-id-object 255 "Last extended object"))
 ```

@@ -10,10 +10,12 @@ void setup(elk_t* ctx)
 	elk_device_t*	dev = NULL;
 	elk_endpoint_t*	server = NULL;
 	elk_endpoint_options_t	options = elk_endpoint_options_defaults();
-	elk_point_t		setpoint = { .space = ELK_HOLDING, .address = 0, .value = 42, .note = "Setpoint" };
+	elk_point_t		setpoint = { .space = ELK_HOLDING, .address = 0, .value = 42, .note = "Setpoint",
+					     .name = "setpoint", .readable = true };
 	elk_point_t		level = {
 		.space = ELK_INPUT, .address = 0, .kind = ELK_POINT_RAMP, .note = "Level",
 		.ramp = { .from = 0, .to = 100, .step = 5, .every_ms = 1000 },
+		.name = "level", .readable = true,
 	};
 
 	elk_add_device(ctx, 2, "Boiler", &dev);
@@ -97,10 +99,10 @@ export const templates = {
 		source: `(endpoint "plc" (mode tcp) (port 1502))
 
 (device "sensor"
-  (unit-id 1)
+  (id (modbus 1))
   (endpoints "plc")
-  (holding 0 (static 42) (note "Setpoint"))
-  (input 0 (sine (offset 50) (amplitude 5) (period-ms 10000)) (note "Level")))
+  (point "holding-0" (modbus (holding 0)) readable writable (static 42) (note "Setpoint"))
+  (point "input-0" (modbus (input 0)) readable (sine (offset 50) (amplitude 5) (period-ms 10000)) (note "Level")))
 `,
 	},
 };
@@ -127,12 +129,12 @@ export const examples = [
 (endpoint "pump-tcp" (mode tcp) (port 1502))
 
 (device "pump-station-1"
-  (unit-id 1)
+  (id (modbus 1))
   (endpoints "pump-tcp")
-  (holding 0 (static 42) (note "Setpoint"))
-  (holding 1 (ramp (from 0) (to 100) (step 10) (every-ms 1000) (mode wrap)) (note "Flow"))
-  (input 0 (type float32) (sine (offset 50) (amplitude 5) (period-ms 60000)) (note "Pressure"))
-  (coil 0 (static 1) (note "Running"))
+  (point "holding-0" (modbus (holding 0)) readable writable (static 42) (note "Setpoint"))
+  (point "holding-1" (modbus (holding 1)) readable writable (ramp (from 0) (to 100) (step 10) (every-ms 1000) (mode wrap)) (note "Flow"))
+  (point "input-0" (modbus (input 0)) readable (type float32) (sine (offset 50) (amplitude 5) (period-ms 60000)) (note "Pressure"))
+  (point "coil-0" (modbus (coil 0)) readable writable (static 1) (note "Running"))
   (fault (kind delay) (delay-ms 150) (percent 5)))
 `,
 		}],
@@ -144,12 +146,12 @@ export const examples = [
 (endpoint "tcp" (mode tcp) (port 1502))
 (endpoint "udp" (mode udp) (port 1503))
 
-(device "tank" (unit-id 1) (endpoints "tcp")
-  (holding 0 (ramp (from 0) (to 1000) (step 25) (every-ms 500)) (note "Level")))
+(device "tank" (id (modbus 1)) (endpoints "tcp")
+  (point "holding-0" (modbus (holding 0)) readable writable (ramp (from 0) (to 1000) (step 25) (every-ms 500)) (note "Level")))
 
-(device "valve" (unit-id 2) (endpoints "udp")
-  (coil 0 (static 0) (note "Open"))
-  (holding 0 (static 30) (note "Position %")))
+(device "valve" (id (modbus 2)) (endpoints "udp")
+  (point "coil-0" (modbus (coil 0)) readable writable (static 0) (note "Open"))
+  (point "holding-0" (modbus (holding 0)) readable writable (static 30) (note "Position %")))
 `,
 		}],
 	},

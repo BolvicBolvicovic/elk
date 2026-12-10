@@ -199,7 +199,7 @@ TEST(RtuCliServesRtuOverPtyDevice)
 	u32 len = 0;
 
 	DEFER(ts_defer_server_cleanup, &g_rtu_cli);
-	ASSERT_EQ(rtu_cli_start_pty("", "(device \"dev-1\" (unit-id 1) (endpoints \"ep\") (holding 0 (static 4660)))\n"));
+	ASSERT_EQ(rtu_cli_start_pty("", "(device \"dev-1\" (id (modbus 1)) (endpoints \"ep\") (point \"holding-0\" (modbus (holding 0)) readable writable (static 4660)))\n"));
 
 	ASSERT_EQ(send_rtu_req_fd(g_rtu_cli.master_fd, 1, req, sizeof(req)));
 	ASSERT_EQ(recv_rtu_resp_fd(g_rtu_cli.master_fd, &addr, resp, &len, 1000));
@@ -229,7 +229,7 @@ TEST(RtuCliConfigFrameGapAffectsResponseTiming)
 
 	DEFER(ts_defer_server_cleanup, &g_rtu_cli);
 	ASSERT_EQ(rtu_cli_start_pty("(frame-gap-ms 300)",
-				    "(device \"dev-1\" (unit-id 1) (endpoints \"ep\") (holding 0 (static 7)))\n"));
+				    "(device \"dev-1\" (id (modbus 1)) (endpoints \"ep\") (point \"holding-0\" (modbus (holding 0)) readable writable (static 7)))\n"));
 	flen = modbus_rtu_encode(frame, 1, pdu, sizeof(pdu));
 	ASSERT_EQ(flen > 4);
 
@@ -254,7 +254,7 @@ TEST(RtuCliCheckSkipsReservedUnitIdWarningWithoutSerialMode)
 	int status = 0;
 
 	DEFER(ts_defer_server_cleanup, &g_rtu_cli);
-	ASSERT_EQ(rtu_cli_write_config("(device \"dev-0\" (unit-id 0) (holding 0))\n"));
+	ASSERT_EQ(rtu_cli_write_config("(device \"dev-0\" (id (modbus 0)) (point \"holding-0\" (modbus (holding 0)) readable writable))\n"));
 	ASSERT_EQ(rtu_cli_start_with_args(argv, true));
 	ASSERT_EQ(wait_for_process_exit(g_rtu_cli.pid, &status, 2000));
 	ASSERT_EQ(WIFEXITED(status) && WEXITSTATUS(status) == 0);
@@ -302,7 +302,7 @@ rtu_cli_start_real_pty(const char* options)
 	if (!bin)
 		bin = "./elk";
 	if (!rtu_cli_write_server_config("rtu-pty", NULL, options,
-					 "(device \"dev-1\" (unit-id 1) (endpoints \"ep\") (holding 0 (static 4660)))\n"))
+					 "(device \"dev-1\" (id (modbus 1)) (endpoints \"ep\") (point \"holding-0\" (modbus (holding 0)) readable writable (static 4660)))\n"))
 		return false;
 	argv[argc++] = (char*)bin;
 	argv[argc++] = fx->config;
@@ -385,7 +385,7 @@ TEST(RtuCliDeviceOpenDoesNotBlockOnFifoWithoutWriter)
 	ASSERT_EQ(mkfifo(fifo_path, 0600), 0);
 	DEFER(ts_defer_server_cleanup, &g_rtu_cli);
 	ASSERT_EQ(rtu_cli_write_server_config("rtu-device", fifo_path, "",
-					      "(device \"dev-1\" (unit-id 1) (endpoints \"ep\") (holding 0 (static 1)))\n"));
+					      "(device \"dev-1\" (id (modbus 1)) (endpoints \"ep\") (point \"holding-0\" (modbus (holding 0)) readable writable (static 1)))\n"));
 	if (!rtu_cli_verbose())
 		ASSERT_EQ(rtu_cli_capture_stderr());
 
@@ -474,7 +474,7 @@ TEST(RtuCliRtuDeviceSets8N1RawTermiosAndPreservesBaud)
 	ASSERT_EQ(tcsetattr(slave_fd, TCSANOW, &tio), 0);
 	DEFER(ts_defer_server_cleanup, &g_rtu_cli);
 	ASSERT_EQ(rtu_cli_write_server_config("rtu-device", name, "",
-					      "(device \"dev-1\" (unit-id 1) (endpoints \"ep\") (holding 0 (static 1)))\n"));
+					      "(device \"dev-1\" (id (modbus 1)) (endpoints \"ep\") (point \"holding-0\" (modbus (holding 0)) readable writable (static 1)))\n"));
 	if (!rtu_cli_verbose())
 		ASSERT_EQ(rtu_cli_capture_stderr());
 
@@ -629,7 +629,7 @@ TEST(RtuCliLineFlagsFromConfig)
 	{
 		struct termios after;
 
-		rtu_cli_pty_line_flags(cases[c].options, "(device \"dev-1\" (unit-id 1) (endpoints \"ep\") (holding 0))\n", &after);
+		rtu_cli_pty_line_flags(cases[c].options, "(device \"dev-1\" (id (modbus 1)) (endpoints \"ep\") (point \"holding-0\" (modbus (holding 0)) readable writable))\n", &after);
 		ASSERT_MSG(rtu_cli_line_flags_match(&after, cases[c].flags),
 			   "line flags case failed: \"%s\"", cases[c].options);
 	}
@@ -650,7 +650,7 @@ TEST(RtuCliConfigBaudAffectsRtuTiming)
 
 	DEFER(ts_defer_server_cleanup, &g_rtu_cli);
 	ASSERT_EQ(rtu_cli_start_pty("(baud 9600)",
-				    "(device \"dev-1\" (unit-id 1) (endpoints \"ep\") (holding 0 (static 4660)))\n"));
+				    "(device \"dev-1\" (id (modbus 1)) (endpoints \"ep\") (point \"holding-0\" (modbus (holding 0)) readable writable (static 4660)))\n"));
 	flen = modbus_rtu_encode(frame, 1, req, sizeof(req));
 
 	for (u32 i = 0; i < flen; i++)
@@ -690,7 +690,7 @@ TEST(RtuCliConfigFrameGapBeatsBaud)
 
 	DEFER(ts_defer_server_cleanup, &g_rtu_cli);
 	ASSERT_EQ(rtu_cli_start_pty("(baud 9600) (frame-gap-ms 80)",
-				    "(device \"dev-1\" (unit-id 1) (endpoints \"ep\") (holding 0 (static 4660)))\n"));
+				    "(device \"dev-1\" (id (modbus 1)) (endpoints \"ep\") (point \"holding-0\" (modbus (holding 0)) readable writable (static 4660)))\n"));
 	flen = modbus_rtu_encode(frame, 1, req, sizeof(req));
 	ASSERT(flen > 4);
 
@@ -757,8 +757,7 @@ TEST(RtuCliBroadcastExecuteFromConfigEnablesExecution)
 
 	DEFER(ts_defer_server_cleanup, &g_rtu_cli);
 	ASSERT_EQ(rtu_cli_start_pty("(broadcast-execute on)",
-				    "(device \"dev-1\" (unit-id 1) (endpoints \"ep\") (holding 0 (static 0)))\n"
-				    "(device \"dev-2\" (unit-id 2) (endpoints \"ep\") (holding 0 (static 0)))\n"));
+				    "(device \"dev-1\" (id (modbus 1)) (endpoints \"ep\") (point \"holding-0\" (modbus (holding 0)) readable writable (static 0)))\n(device \"dev-2\" (id (modbus 2)) (endpoints \"ep\") (point \"holding-0\" (modbus (holding 0)) readable writable (static 0)))\n"));
 
 	ASSERT_EQ(send_rtu_req_fd(g_rtu_cli.master_fd, 0, write_req, sizeof(write_req)));
 	ASSERT_EQ(recv_none_fd(g_rtu_cli.master_fd, 200));
@@ -780,8 +779,7 @@ TEST(RtuCliCheckTcpRejectsSerialLineConfig)
 	int status = 0;
 
 	DEFER(ts_defer_server_cleanup, &g_rtu_cli);
-	ASSERT_EQ(rtu_cli_write_config("(endpoint \"ep\" (mode tcp) (parity even) (stop-bits 2))\n"
-				       "(device \"dev-1\" (unit-id 1) (endpoints \"ep\") (holding 0))\n"));
+	ASSERT_EQ(rtu_cli_write_config("(endpoint \"ep\" (mode tcp) (parity even) (stop-bits 2))\n(device \"dev-1\" (id (modbus 1)) (endpoints \"ep\") (point \"holding-0\" (modbus (holding 0)) readable writable))\n"));
 	ASSERT_EQ(rtu_cli_start_with_args(argv, true));
 	ASSERT_EQ(wait_for_process_exit(g_rtu_cli.pid, &status, 2000));
 	ASSERT_EQ(WIFEXITED(status) && WEXITSTATUS(status) == 1);
@@ -819,7 +817,7 @@ rtu_cli_expect_cli_success(char* const argv[], const char* const* needles)
 TEST(RtuCliCheckSummarizesConfiguredModes)
 {
 	const char* bin = getenv("ELK_BIN");
-	const char devices[] = "(device \"dev-1\" (unit-id 1) (endpoints \"ep\") (holding 0 (static 1)))\n";
+	const char devices[] = "(device \"dev-1\" (id (modbus 1)) (endpoints \"ep\") (point \"holding-0\" (modbus (holding 0)) readable writable (static 1)))\n";
 	static const struct {
 		const char* mode;
 		const char* target;
@@ -855,7 +853,7 @@ TEST(RtuCliCheckPrintsNothingUnlessVerbose)
 	int status = 0;
 
 	DEFER(ts_defer_server_cleanup, &g_rtu_cli);
-	ASSERT_EQ(rtu_cli_write_config("(device \"dev-1\" (unit-id 1) (holding 0 (static 1)))\n"));
+	ASSERT_EQ(rtu_cli_write_config("(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (static 1)))\n"));
 	ASSERT_EQ(rtu_cli_start_with_args_capture_stdout(quiet));
 	ASSERT_EQ(wait_for_process_exit(g_rtu_cli.pid, &status, 2000));
 	g_rtu_cli.pid = -1;
@@ -864,9 +862,9 @@ TEST(RtuCliCheckPrintsNothingUnlessVerbose)
 	ASSERT_EQ(!rtu_cli_file_contains(g_rtu_cli.stdout_path, "device"));
 	rtu_cli_stop();
 
-	ASSERT_EQ(rtu_cli_write_config("(device \"dev-1\" (unit-id 1) (holding 0 (static 1)))\n"));
+	ASSERT_EQ(rtu_cli_write_config("(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (static 1)))\n"));
 	rtu_cli_expect_cli_success(verbose, (const char* const[]){ "1 device", "config OK", NULL });
-	ASSERT_EQ(rtu_cli_write_config("(device \"dev-1\" (unit-id 1) (holding 0 (static 1)))\n"));
+	ASSERT_EQ(rtu_cli_write_config("(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (static 1)))\n"));
 	rtu_cli_expect_cli_error(bad, "--check takes no value");
 }
 
@@ -879,7 +877,7 @@ TEST(RtuCliAcceptsOnlyGenericOptionsAndRejectsServerFlags)
 		"--frame-gap-ms", "--strict-t15", "--broadcast-execute",
 		"--parity", "--stop-bits"
 	};
-	const char valid[] = "(device \"dev-1\" (unit-id 1) (holding 0 (static 1)))\n";
+	const char valid[] = "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (static 1)))\n";
 
 	DEFER(ts_defer_server_cleanup, &g_rtu_cli);
 	if (!bin)

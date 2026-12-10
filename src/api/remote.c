@@ -24,6 +24,17 @@ enqueue(remote_hub_t* hub, u8 index, remote_request_t* req, u8 unit)
 
 	if (!r)
 		return false;
+	if (r->mqtt)
+	{
+		r->dropped++;
+		if (!r->drop_logged)
+		{
+			r->drop_logged = true;
+			LOG_WARN("remote '%s': an mqtt publisher takes no Modbus requests (logged once)",
+				 r->name);
+		}
+		return false;
+	}
 	req->unit = unit ? unit : r->unit;
 	if (r->count >= REMOTE_QUEUE_MAX)
 	{
@@ -158,6 +169,36 @@ remote_hub_add(remote_hub_t* hub, arena_t* arena, const char* name, client_t* cl
 	return NULL;
 }
 
+const char*
+remote_hub_add_mqtt(remote_hub_t* hub, arena_t* arena, const char* name, const char* host,
+		    u16 port, u32 seed, device_t* const* devices, const u32* device_count,
+		    const char* endpoint)
+{
+	remote_t*			r = NULL;
+	mqtt_publisher_options_t	opts = { .devices = devices, .device_count = device_count, .seed = seed };
+
+	if (!name ||
+	    name[0] == '\0' ||
+	    strlen(name) >= REMOTE_NAME_MAX ||
+	    strspn(name, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-_") != strlen(name))
+		return "a remote name is 1 to 31 letters, digits, '.', '-' or '_'";
+	if (remote_hub_find(hub, name) != REMOTE_MAX)
+		return "a remote with this name already exists";
+	if (hub->count >= REMOTE_MAX)
+		return "too many remotes (max 8 per context)";
+	r = ARENA_PUSH_ARRAY_ALIGNED(arena, remote_t, 1, 16);
+	if (!r)
+		return "out of memory while creating a remote";
+	memset(r, 0, sizeof(*r));
+	strcpy(r->name, name);
+	r->mqtt = true;
+	if (!mqtt_publisher_init(&r->pub, arena, &opts, host, port, name))
+		return "the broker address does not resolve";
+	snprintf(r->endpoint, sizeof(r->endpoint), "%s", endpoint);
+	hub->remotes[hub->count++] = r;
+	return NULL;
+}
+
 u32
 remote_hub_find(const remote_hub_t* hub, const char* name)
 {
@@ -174,7 +215,10 @@ remote_hub_close(remote_hub_t* hub)
 {
 	for (u32 i = 0; i < hub->count; i++)
 	{
-		client_free(hub->remotes[i]->client);
+		if (hub->remotes[i]->mqtt)
+			mqtt_publisher_close(&hub->remotes[i]->pub);
+		else
+			client_free(hub->remotes[i]->client);
 		hub->remotes[i]->client = NULL;
 	}
 }
@@ -279,9 +323,29 @@ complete(remote_t* r, elk_result_t st, const u8* reply, u32 len, u64 now_ms)
 }
 
 /* Starts the next queued request when idle and steps the one in flight, until one has to wait. */
+/* Steps an mqtt publisher's medium and refreshes the plain link state people read. */
+static void
+pump_mqtt(remote_t* r, u64 now_ms)
+{
+	net_tcp_out_step(&r->pub.out, 0);
+	r->ok = mqtt_publisher_up(&r->pub);
+	if (r->ok)
+	{
+		if (!r->ever)
+			LOG_INFO("remote '%s': the broker accepted the connection", r->name);
+		r->ever       = true;
+		r->last_ok_ms = now_ms;
+	}
+}
+
 static void
 pump_one(remote_t* r, u64 now_ms)
 {
+	if (r->mqtt)
+	{
+		pump_mqtt(r, now_ms);
+		return;
+	}
 	for (u32 guard = 0; guard <= REMOTE_QUEUE_MAX; guard++)
 	{
 		u8		reply[REMOTE_PDU_MAX];
@@ -333,8 +397,13 @@ wait_gather(remote_hub_t* hub, os_wait_entry_t* out, u32 cap, u64 now_ms, int* t
 		u64		until = 0;
 		u64		left;
 
-		if (!r->busy ||
-		    !client_wait_entry(r->client, &e, &until))
+		if (r->mqtt)
+		{
+			if (!net_tcp_out_wait_entry(&r->pub.out, &e, now_ms, &until))
+				continue;
+		}
+		else if (!r->busy ||
+			 !client_wait_entry(r->client, &e, &until))
 			continue;
 		left = until > now_ms ? until - now_ms : 0;
 		if (*timeout_ms < 0 || left < (u64)*timeout_ms)
@@ -364,11 +433,11 @@ wait_remotes(remote_hub_t* hub, net_remote_stat_t* out, u32 cap, u64 now_ms)
 			.ok       = r->ok,
 			.replied  = r->ever,
 			.age_ms   = r->ever && now_ms > r->last_ok_ms ? now_ms - r->last_ok_ms : 0,
-			.sent     = r->sent,
-			.answered = r->replied,
-			.failed   = r->failed,
-			.dropped  = r->dropped,
-			.queued   = r->count,
+			.sent     = r->mqtt ? r->pub.published : r->sent,
+			.answered = r->mqtt ? r->pub.published : r->replied,
+			.failed   = r->mqtt ? r->pub.dropped_fault + r->pub.dropped_full : r->failed,
+			.dropped  = r->mqtt ? 0 : r->dropped,
+			.queued   = r->mqtt ? 0 : r->count,
 		};
 		snprintf(out[i].name, sizeof(out[i].name), "%s", r->name);
 		snprintf(out[i].error, sizeof(out[i].error), "%s", r->error);

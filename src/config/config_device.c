@@ -1039,7 +1039,7 @@ parse_point(form_ctx_t* ctx, s7_pointer item, device_t* dev)
 		s7_pointer found = form_find(ctx, options, ACTION_EVENT_NAMES[e]);
 
 		if (!form_is_absent(ctx, found) &&
-		    !config_action_defer(ctx, point.space, (u32)address, (action_event_t)e, found))
+		    !config_action_defer(ctx, point.space, (u32)address, name, (action_event_t)e, found))
 			return false;
 	}
 	return true;

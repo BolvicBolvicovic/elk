@@ -16,14 +16,14 @@
 (endpoint "default-tcp" (mode tcp) (port 1502))
 
 (device "temperature-controller"
-  (unit-id 1)
+  (id (modbus 1))
 
-  (input 0 (type s16) (ramp (from 180) (to 240) (step 2) (every-ms 3000) (mode bounce)))
-  (input 1 (type u16) (ramp (from 0)   (to 100) (step 5) (every-ms 2000) (mode bounce)))
+  (point "input-0" (modbus (input 0)) readable (type s16) (ramp (from 180) (to 240) (step 2) (every-ms 3000) (mode bounce)))
+  (point "input-1" (modbus (input 1)) readable (type u16) (ramp (from 0)   (to 100) (step 5) (every-ms 2000) (mode bounce)))
 
-  (holding 0 (type s16) (static 210))
-  (holding 1 (static 1))
+  (point "holding-0" (modbus (holding 0)) readable writable (type s16) (static 210))
+  (point "holding-1" (modbus (holding 1)) readable writable (static 1))
 
-  (coil 0 (static on))
-  (discrete 0 (static off))
-  (discrete 1 (static off)))
+  (point "coil-0" (modbus (coil 0)) readable writable (static on))
+  (point "discrete-0" (modbus (discrete 0)) readable (static off))
+  (point "discrete-1" (modbus (discrete 1)) readable (static off)))

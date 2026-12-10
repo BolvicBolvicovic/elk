@@ -8,7 +8,7 @@ Add `(http ...)` to the `(endpoint ...)` section, in any mode:
 (endpoint "tcp" (mode tcp) (port 1502)
   (http (port 9102) (address "127.0.0.1")))
 
-(device "meter" (unit-id 1) (holding 0 (static 42)))
+(device "meter" (id (modbus 1)) (point "holding-1" (modbus (holding 0)) readable writable (static 42)))
 ```
 
 `port` defaults to 9102 and `address` to `"127.0.0.1"`; use `"0.0.0.0"` (or `"::"`) to reach it from

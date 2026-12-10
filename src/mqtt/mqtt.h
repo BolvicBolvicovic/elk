@@ -3,6 +3,10 @@
  * @brief MQTT 3.1.1 publisher: one connection to a broker, publishing the MQTT-registered
  *        points of its devices on change.
  *
+ * Every publish goes to `<address>:<port>/<device prefix>/<point topic>`: the root is the
+ * broker address and port the publisher was created with, the device prefix is the device's
+ * `(id (mqtt "/prefix"))` and the point topic its `(mqtt "/topic")`, joined with one `/`.
+ *
  * The adapter of a `net_tcp_out_t` medium (net_out_proto_t): the medium opens the connection,
  * retries with backoff and decides the link faults; the adapter speaks MQTT. On every (re)connect
  * it sends CONNECT with the client id it was given; a CONNACK with a zero return code marks the
@@ -42,6 +46,7 @@ enum
 	MQTT_PUB_KEEPALIVE_S	= 60,	/**< PINGREQ after this much silence */
 	MQTT_PUB_PONG_TIMEOUT_S	= 10,	/**< a PINGRESP later than this drops the connection */
 	MQTT_PUB_CLIENT_ID_MAX	= 64,	/**< client id of the CONNECT (the remote name) plus the NUL */
+	MQTT_PUB_ROOT_MAX	= 280,	/**< topic root "address:port" of every publish plus the NUL */
 };
 
 /** @brief What the publisher publishes; the device list is borrowed and read on every tick. */
@@ -67,6 +72,7 @@ struct mqtt_publisher_t
 	net_tcp_out_t	out;			/**< the medium; step it with net_tcp_out_step(, 0) */
 	rng_t		rng;
 	char		client_id[MQTT_PUB_CLIENT_ID_MAX];
+	char		root[MQTT_PUB_ROOT_MAX];	/**< "<address>:<port>", the head of every topic */
 	watch_t*	watch;			/**< created on the first tick that has devices */
 	u8		rx[MQTT_PUB_RX_MAX];	/**< broker bytes up to the end of the current packet */
 	u32		rx_len;
