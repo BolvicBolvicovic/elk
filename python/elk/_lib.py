@@ -228,7 +228,7 @@ class EndpointOptionsC(ctypes.Structure):
         ("id", ctypes.c_char_p),
         ("char_timing", ctypes.c_bool),
         ("rs485", Rs485OptionsC),
-        ("faults", ctypes.c_void_p),  # elk_build() only; BuildEndpoint sets them itself
+        ("faults", ctypes.c_void_p),  # elk_build() only: the array of elk_fault_t pointers
     ]
 
 
@@ -361,6 +361,45 @@ WRITTEN_FN = ctypes.CFUNCTYPE(None, ctypes.c_void_p, ctypes.c_void_p, ctypes.POI
 FUNCTION_FN = ctypes.CFUNCTYPE(ctypes.c_int, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_uint8, ctypes.c_uint8,
                               ctypes.POINTER(ctypes.c_uint8), ctypes.c_size_t, ctypes.POINTER(ctypes.c_uint8),
                               ctypes.c_size_t, ctypes.POINTER(ctypes.c_size_t))
+
+
+class FunctionCodeC(ctypes.Structure):
+    _fields_ = [("code", ctypes.c_uint8), ("fn", FUNCTION_FN), ("user", ctypes.c_void_p)]
+
+
+class DeviceOptionsC(ctypes.Structure):
+    _fields_ = [
+        ("name", ctypes.c_char_p),
+        ("id", ProtocolIdsC),
+        ("points", ctypes.POINTER(PointC)),
+        ("point_count", ctypes.c_uint32),
+        ("endpoints", ctypes.POINTER(ctypes.c_char_p)),
+        ("endpoint_count", ctypes.c_uint32),
+        ("faults", ctypes.POINTER(ctypes.POINTER(FaultC))),
+        ("any_unit", ctypes.c_bool),
+        ("gateway", ctypes.c_char_p),
+        ("gateway_unit", ctypes.c_uint8),
+        ("function_codes", ctypes.POINTER(FunctionCodeC)),
+        ("function_code_count", ctypes.c_uint32),
+        ("custom_faults", ctypes.POINTER(CustomFaultC)),
+        ("custom_fault_count", ctypes.c_uint32),
+    ]
+
+
+class RemoteOptionsC(ctypes.Structure):
+    _fields_ = [("name", ctypes.c_char_p), ("options", ClientOptionsC), ("unit_id", ctypes.c_uint8)]
+
+
+class OptionsC(ctypes.Structure):
+    _fields_ = [
+        ("devices", ctypes.POINTER(DeviceOptionsC)),
+        ("device_count", ctypes.c_uint32),
+        ("endpoints", ctypes.POINTER(EndpointOptionsC)),
+        ("endpoint_count", ctypes.c_uint32),
+        ("remotes", ctypes.POINTER(RemoteOptionsC)),
+        ("remote_count", ctypes.c_uint32),
+        ("tui_ms", ctypes.c_uint32),
+    ]
 LOG_FN = ctypes.CFUNCTYPE(None, ctypes.c_void_p, ctypes.c_int, ctypes.c_char_p)
 
 
@@ -467,6 +506,7 @@ _sig("elk_device_write_canopen", _c.c_int, _ptr, _c.c_uint8, _c.c_uint16, _c.c_u
      _c.c_uint16, _c.c_uint16, _p(_c.c_uint8))
 _sig("elk_endpoint_options_defaults", EndpointOptionsC)
 _sig("elk_endpoint_create", _c.c_int, _ptr, _p(EndpointOptionsC), _p(_ptr))
+_sig("elk_build", _c.c_int, _p(_ptr), _p(OptionsC))
 _sig("elk_endpoint_create_from_config", _c.c_int, _ptr, _p(_ptr))
 _sig("elk_config_endpoint_options", _c.c_int, _ptr, _p(EndpointOptionsC))
 _sig("elk_config_endpoint_fault", _c.c_bool, _ptr, _c.c_size_t, _c.c_int, _p(FaultC))

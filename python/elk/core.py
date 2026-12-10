@@ -1216,6 +1216,22 @@ def _fault_struct(percent, delay_ms, code, mode, schedule):
     return c
 
 
+def _fault_array(faults):
+    """Builds the `const elk_fault_t* const*` of a device or endpoint description; None when empty."""
+    if not faults:
+        return None, []
+    arr = (ctypes.POINTER(_lib.FaultC) * len(FaultKind))()
+    keep = []
+    for kind, params in faults.items():
+        params = dict(params)
+        c = _fault_struct(params.get("percent"), params.get("delay_ms", 0), params.get("code", 0),
+                          params.get("mode", "pdu"), params.get("schedule"))
+        keep.append(c)
+        arr[int(_coerce(FaultKind, kind, "fault kind"))] = ctypes.pointer(c)
+    keep.append(arr)
+    return arr, keep
+
+
 class Device:
     """@brief A simulated device: points in four tables, and the host side of the process.
 
@@ -1335,207 +1351,20 @@ class Device:
             applied, before the response is sent (like an `(on-write ...)` action). See on_write.
         @throws ElkError If the point is invalid, overlaps another or does not fit the table.
         """
-        # The two forms share one signature: a first positional argument that is a table (or a
-        # space-name string followed by an integer address) starts the legacy positional form
-        # (space, address[, type[, value]]); otherwise the first positional argument is the name.
-        args = list(args)
-        if args:
-            first = args[0]
-            if isinstance(first, Space) or (isinstance(first, int) and not isinstance(first, bool)):
-                legacy = True
-            elif isinstance(first, str):
-                try:
-                    _coerce(Space, first, "space")
-                    legacy = len(args) >= 2 and isinstance(args[1], int) and not isinstance(args[1], bool)
-                except ElkError:
-                    legacy = False
-            else:
-                legacy = False
-            if legacy:
-                if len(args) > 4:
-                    raise ElkError("add_point takes at most (space, address, type, value) positionally")
-                if space is not None or address is not None:
-                    raise ElkError("pass space and address either positionally or by keyword, not both")
-                space, address = first, args[1]
-                if len(args) >= 3:
-                    type = args[2]
-                if len(args) >= 4:
-                    value = args[3]
-                args = []
-            elif len(args) == 1:
-                if name is not None:
-                    raise ElkError("the point name is given both positionally and as name=")
-                name, args = args[0], []
-            else:
-                raise ElkError("add_point takes the point name, or (space, address, type, value), "
-                               "positionally; everything else is a keyword argument")
-        if ids is not None:
-            if modbus is not None or mqtt is not None or space is not None or address is not None:
-                raise ElkError("pass ids, or space/address/modbus/mqtt, not both")
-            if not isinstance(ids, ProtocolIds):
-                raise ElkError(f"ids must be a ProtocolIds, got {ids!r}")
-            modbus = ids.modbus or ModbusId()
-            mqtt = ids.mqtt
-        if modbus is not None:
-            if isinstance(modbus, ModbusId):
-                m_space, m_address = modbus.space, modbus.address
-            elif isinstance(modbus, dict):
-                if "space" not in modbus or not set(modbus) <= {"space", "address"}:
-                    raise ElkError(f"modbus takes the keys 'space' and 'address', got {sorted(modbus)}")
-                m_space, m_address = modbus["space"], modbus.get("address", 0)
-            else:
-                try:
-                    m_space, m_address = modbus
-                except (TypeError, ValueError):
-                    raise ElkError(f"modbus must be (space, address) or a dict with 'space' and "
-                                   f"'address', got {modbus!r}") from None
-            m_space = int(_coerce(Space, m_space, "space"))
-            if isinstance(m_address, bool) or not isinstance(m_address, int):
-                raise ElkError(f"modbus address must be an integer, got {m_address!r}")
-            _u(m_address, "modbus address", 65536)
-            if space is not None and int(_coerce(Space, space, "space")) != m_space:
-                raise ElkError("modbus and space name different tables")
-            if address is not None and address != m_address:
-                raise ElkError("modbus and address name different addresses")
-            space, address = m_space, m_address
-            via_modbus = True
-        else:
-            via_modbus = False
-        if readable is None:
-            # The named form follows the config: a mapped point answers client reads only with
-            # readable=True. The legacy space/address form keeps the old behaviour (always readable).
-            readable = space is not None and not via_modbus
-        writable_kind = space is not None and int(_coerce(Space, space, "space")) in (
-            int(Space.COIL), int(Space.HOLDING))
-        if writable is None:
-            # The named form follows the config here too: only a coil or holding point is writable,
-            # and only with writable=True. The legacy form keeps the old behaviour.
-            writable = (not read_only) if not via_modbus else False
-        elif writable and not writable_kind:
-            raise ElkError("only coil and holding points can be writable")
-        if writable and read_only:
-            raise ElkError("a point is either writable or read_only, not both")
-        if name is not None and (not isinstance(name, str) or not re.fullmatch(r"[a-z0-9-]{1,63}", name)):
-            raise ElkError(f"the point name must be 1 to 63 lowercase letters, digits or '-', got {name!r}")
-        if type is _UNSET:
-            # Like the config: a coil or discrete input is on/off, every other table u16.
-            type = "bool" if space is not None and int(_coerce(Space, space, "space")) in (int(Space.COIL),
-                                                                                            int(Space.DISCRETE)) \
-                else "u16"
-        p = _lib.PointC()
-        if space is None:
-            if address is not None:
-                raise ElkError("an address without a table: pass modbus=(space, address) or space=")
-            p.id.modbus.space = int(Space.NONE)  # the C side forces the address to 0
-        else:
-            if address is None:
-                raise ElkError("a mapped point needs an address")
-            p.id.modbus.space = int(_coerce(Space, space, "space"))
-            p.id.modbus.address = _u(address, "address", 65536)
-        p.readable = bool(readable)
-        if name is not None:
-            p.name = name.encode("utf-8")
-        if mqtt is not None:
-            if not isinstance(mqtt, str) or not mqtt:
-                raise ElkError(f"mqtt must be a non-empty topic without '+' or '#', got {mqtt!r}")
-            p.id.mqtt = mqtt.encode("utf-8")
-        p.type = int(_coerce(ValueType, type, "type"))
-        p.word_order = int(_coerce(WordOrder, word_order, "word_order"))
-        p.byte_order = int(_coerce(ByteOrder, byte_order, "byte_order"))
-        p.length = _u(length, "length", 1 << 32)
-        p.read_only = bool(read_only) or (writable_kind and not writable)
-        if note:
-            p.note = note.encode("utf-8")
-        if text is not None:
-            if p.type != ValueType.STRING:
-                raise ElkError("text only applies to type \"string\"")
-            p.text = text.encode("latin-1")
-        if sum(x is not None for x in (clock, ramp, sine, lag)) > 1:
-            raise ElkError("a point has only one of ramp, sine, lag and clock")
-        if noise is not None:
-            n = _from_dict(Noise, noise, "noise")
-            p.noise.amplitude = float(n.amplitude)
-            p.noise.every_ms = _u(n.every_ms, "noise every_ms", 1 << 32)
-            p.noise.gaussian = _coerce_choice(n.distribution, ("uniform", "gaussian"),
-                                              "noise distribution") == "gaussian"
-        if degradation is not None:
-            g = _from_dict(Degradation, degradation, "degradation")
-            p.degradation.after_ms = _u(g.after_ms, "degradation after_ms", 1 << 32)
-            p.degradation.drift_per_hour = float(g.drift_per_hour)
-            p.degradation.noise_growth_per_hour = float(g.noise_growth_per_hour)
-            if g.stuck_after_ms is not None:
-                p.degradation.has_stuck = True
-                p.degradation.stuck_after_ms = _u(g.stuck_after_ms, "degradation stuck_after_ms", 1 << 32)
-            if g.fail_after_ms is not None:
-                p.degradation.has_fail = True
-                p.degradation.fail_after_ms = _u(g.fail_after_ms, "degradation fail_after_ms", 1 << 32)
-        if clock is not None:
-            p.kind = 2
-            p.clock_field = int(_coerce(ClockField, clock, "clock field"))
-            p.clock_utc = bool(clock_utc)
-        elif sine is not None:
-            w = _from_dict(Sine, sine, "sine")
-            p.kind = 5
-            p.sine.offset = float(w.offset)
-            p.sine.amplitude = float(w.amplitude)
-            p.sine.period_ms = _u(w.period_ms, "sine period_ms", 1 << 32)
-            p.sine.phase_deg = float(w.phase_deg)
-        elif lag is not None:
-            g = _from_dict(Lag, lag, "lag")
-            p.kind = 6
-            if isinstance(g.target, (tuple, list)):
-                if len(g.target) != 2:
-                    raise ElkError("a lag target is a number or (space, address)")
-                p.lag.target_is_point = True
-                p.lag.target_space = int(_coerce(Space, g.target[0], "lag target space"))
-                p.lag.target_address = _u(g.target[1], "lag target address", 65536)
-            else:
-                p.lag.target = float(g.target)
-            p.lag.tau_ms = _u(g.tau_ms, "lag tau_ms", 1 << 32)
-            if g.initial is not None:
-                p.lag.has_initial = True
-                p.lag.initial = float(g.initial)
-            p.lag.gain = float(g.gain)
-            p.lag.offset = float(g.offset)
-        elif ramp is None:
-            p.kind = 0
-            p.value = float(value)
-        else:
-            r = Ramp.of(ramp)
-            p.kind = 1
-            p.ramp.from_ = float(r.from_)
-            p.ramp.to = float(r.to)
-            p.ramp.step = float(r.step)
-            p.ramp.every_ms = _u(r.every_ms, "ramp every_ms", 1 << 32)
-            p.ramp.mode = int(_coerce(RampMode, r.mode, "ramp mode"))
-        refs = []
-        if on_read is not None:
-            refs.append(self._point_callback(on_read))
-            p.on_read = refs[-1]
-        if on_write is not None:
-            refs.append(self._point_callback(on_write))
-            p.on_write = refs[-1]
+        p, refs = _point_c(*args, ids=ids, space=space, address=address, name=name, type=type,
+                           value=value, word_order=word_order, ramp=ramp, byte_order=byte_order,
+                           length=length, text=text, read_only=read_only, writable=writable,
+                           clock=clock, clock_utc=clock_utc, note=note, sine=sine, lag=lag,
+                           noise=noise, degradation=degradation, on_read=on_read, on_write=on_write,
+                           modbus=modbus, mqtt=mqtt, readable=readable)
         code = lib.elk_device_add_point(self._live(), ctypes.byref(p))
         if code:
             raise _fail(self._ctx._h, code, "cannot add point")
-        # The C side copied the function pointers; keep the ctypes objects (and their closures) alive.
         self._point_refs.extend(refs)
 
     def _point_callback(self, hook: Callable[[Access], None]):
-        """Wraps a per-point on_read/on_write handler into the C callback type."""
-        def trampoline(_user, _dev, access):
-            try:
-                a = ctypes.cast(access, ctypes.POINTER(_lib.AccessC)).contents
-                values = None
-                if a.kind == AccessKind.WRITE and a.values:
-                    values = [a.values[i] for i in range(a.count)]
-                hook(Access(AccessKind(a.kind), Space(a.space), a.address, a.count, values,
-                            a.function_code, AccessTarget(a.target), a.file, a.node, a.index,
-                            a.subindex, None))
-            except BaseException:  # an exception must not unwind into C
-                traceback.print_exc()
+        return _point_callback(hook)
 
-        return _lib.POINT_FN(trampoline)
 
     def _set_point_callback(self, space, address, fn, on_read: bool):
         """Installs, replaces or clears a per-point callback through the C API."""
@@ -2857,6 +2686,21 @@ class Context:
         self._devices: Dict[int, Device] = {}
         self._waiter: Optional[_Waiter] = None
         self._serving_all = False
+        self._build_refs: List[Any] = []  # objects the description kept alive after elk_build()
+
+    @classmethod
+    def _adopt(cls, handle: int) -> "Context":
+        """Wraps a context that elk_build() already created; the caller owns the handle."""
+        self = cls.__new__(cls)
+        self._lock = threading.RLock()
+        self._h = handle
+        self._endpoints: List[Endpoint] = []
+        self._remote_rs485: List[Rs485Options] = []
+        self._devices: Dict[int, Device] = {}
+        self._waiter: Optional[_Waiter] = None
+        self._serving_all = False
+        self._build_refs = []
+        return self
 
     @classmethod
     def build(cls, desc: BuildDesc) -> "Context":
@@ -2873,40 +2717,113 @@ class Context:
         """
         if not isinstance(desc, BuildDesc):
             raise ElkError(f"build takes a BuildDesc, got {desc!r}")
-        ctx = cls()
+        # elk_build() copies everything during the call; the ctypes arrays and the strings they
+        # point to must stay alive until it returns, and the point callbacks for the context's life.
+        keep: List[Any] = []
+
+        devices_c = (_lib.DeviceOptionsC * max(len(desc.devices), 1))()
+        for i, spec in enumerate(desc.devices):
+            d = devices_c[i]
+            name = _text(spec.name)
+            d.name = name
+            keep.append(name)
+            ids = spec.ids
+            if isinstance(ids, int) and not isinstance(ids, bool):
+                ids = ProtocolIds.device(ids)
+            if not isinstance(ids, ProtocolIds):
+                raise ElkError(f"ids must be a ProtocolIds or a unit id, got {ids!r}")
+            _u((ids.modbus or ModbusId()).address, "unit_id", 256)
+            ids_c = _protocol_ids_c(ids)
+            ids_c.mqtt = _text(ids.mqtt) if ids.mqtt is not None else None
+            d.id = ids_c
+            keep.extend([ids_c, ids_c.mqtt])
+            gateway = _text(spec.gateway)
+            d.gateway = gateway
+            d.gateway_unit = _u(spec.gateway_unit, "gateway_unit", 256)
+            d.any_unit = bool(spec.any_unit)
+            keep.append(gateway)
+            points_c = (_lib.PointC * max(len(spec.points), 1))()
+            for j, point in enumerate(spec.points):
+                p, refs = _point_c(**dict(point))
+                points_c[j] = p
+                keep.extend(refs)
+            d.points = points_c
+            d.point_count = len(spec.points)
+            keep.append(points_c)
+            endpoint_ids = [_text(endpoint_id) for endpoint_id in spec.endpoints]
+            endpoints_c = (ctypes.c_char_p * max(len(endpoint_ids), 1))(*endpoint_ids)
+            d.endpoints = endpoints_c
+            d.endpoint_count = len(endpoint_ids)
+            keep.extend(endpoint_ids)
+            keep.append(endpoints_c)
+            faults_c, faults_keep = _fault_array(spec.faults)
+            d.faults = faults_c
+            keep.extend(faults_keep)
+        keep.append(devices_c)
+
+        endpoint_options_c = (_lib.EndpointOptionsC * max(len(desc.endpoints), 1))()
+        for i, spec in enumerate(desc.endpoints):
+            if isinstance(spec, BuildEndpoint):
+                options, faults = spec.options, spec.faults
+            else:
+                options, faults = spec, {}
+            if not isinstance(options, EndpointOptions):
+                options = EndpointOptions(**dict(options))
+            c, c_keep = options._to_c()
+            keep.extend(c_keep)
+            faults_c, faults_keep = _fault_array(faults)
+            if faults_c is not None:
+                c.faults = ctypes.cast(faults_c, ctypes.c_void_p)
+            keep.extend(faults_keep)
+            endpoint_options_c[i] = c
+        keep.append(endpoint_options_c)
+
+        remotes_c = (_lib.RemoteOptionsC * max(len(desc.remotes), 1))()
+        for i, spec in enumerate(desc.remotes):
+            settings = dict(spec.options)
+            unit = settings.pop("unit", 1)
+            defaults = dict(transport="tcp", address="127.0.0.1", port=None, timeout_ms=1000,
+                            retries=0, path=None, baud=0, data_bits=8, parity=Parity.NONE,
+                            stop_bits=1, byte_timeout_ms=0, tls=False, tls_ca_file=None,
+                            tls_cert_file=None, tls_key_file=None, tls_server_name=None,
+                            tls_verify=True, rs485=None)
+            defaults.update(settings)
+            name = _text(spec.name)
+            remotes_c[i].name = name
+            remotes_c[i].unit_id = _u(unit, "unit", 256)
+            remotes_c[i].options = _client_options(**defaults)
+            keep.append(name)
+        keep.append(remotes_c)
+
+        options_c = _lib.OptionsC()
+        options_c.devices = devices_c
+        options_c.device_count = len(desc.devices)
+        options_c.endpoints = endpoint_options_c
+        options_c.endpoint_count = len(desc.endpoints)
+        options_c.remotes = remotes_c
+        options_c.remote_count = len(desc.remotes)
+        options_c.tui_ms = _u(desc.tui_ms, "tui_ms", 1 << 32)
+        out = ctypes.c_void_p()
+        code = lib.elk_build(ctypes.byref(out), ctypes.byref(options_c))
+        if code:
+            raise _fail(None, code, "cannot build the context")
+
+        ctx = cls._adopt(out.value)
+        ctx._build_refs = keep
         try:
-            devices = []
-            for spec in desc.devices:
-                dev = ctx.add_device(spec.ids, spec.name)
-                for point in spec.points:
-                    dev.add_point(**dict(point))
-                for code, callback in spec.function_codes:
-                    dev.add_function_code(code, callback)
+            i = 0
+            while True:
+                handle = lib.elk_endpoint_at(ctx._h, i)
+                if not handle:
+                    break
+                ctx._endpoints.append(Endpoint(ctx, handle))
+                i += 1
+            for i, spec in enumerate(desc.devices):
+                dev = ctx._device(lib.elk_device_at(ctx._h, i))
+                for function_code, callback in spec.function_codes:
+                    dev.add_function_code(function_code, callback)
                 for params in spec.custom_faults:
                     dev.set_custom_fault(**dict(params))
-                for endpoint_id in spec.endpoints:
-                    dev.add_endpoint(endpoint_id)
-                if spec.any_unit:
-                    dev.set_any_unit(True)
-                devices.append((dev, spec))
-            for spec in desc.remotes:
-                ctx.add_remote(spec.name, **dict(spec.options))
-            for dev, spec in devices:
-                if spec.gateway is not None:
-                    dev.set_gateway(spec.gateway, spec.gateway_unit)
-                for kind, params in spec.faults.items():
-                    dev.set_fault(kind, **dict(params))
-            for spec in desc.endpoints:
-                if isinstance(spec, BuildEndpoint):
-                    options, faults = spec.options, spec.faults
-                else:
-                    options, faults = spec, {}
-                endpoint = (ctx.serve(options) if isinstance(options, EndpointOptions)
-                            else ctx.serve(**dict(options)))
-                for kind, params in faults.items():
-                    endpoint.set_fault(kind, **dict(params))
-            if desc.tui_ms:
-                ctx.set_tui(desc.tui_ms)
             return ctx
         except BaseException:
             ctx.close()
@@ -4395,3 +4312,284 @@ class AsyncClient:
         @throws ModbusException If the server answered with an exception.
         """
         return await self._call(self._client.request, function_code, data, unit)
+
+
+# Point conversion and callbacks shared by Device.add_point() and Context.build().
+
+def _point_c(*args, ids=None, space=None, address=None, name=None, type=_UNSET, value=0,
+              word_order="high-first", ramp=None, byte_order="big", length=0, text=None,
+              read_only=False, writable=None, clock=None, clock_utc=False, note=None,
+              sine=None, lag=None, noise=None, degradation=None, on_read=None, on_write=None,
+              modbus=None, mqtt=None, readable=None):
+
+    """@brief Adds a point.
+
+    Two forms exist. The named-point form matches the config's `(point "name" ...)`:
+
+    ```python
+    dev.add_point("temperature", type="f32", value=3.14, modbus=("holding", 0),
+                  readable=True, mqtt="/temperature", note="deg C")
+    ```
+
+    The first argument is the point name (1 to 63 lowercase letters, digits or `-`, like the
+    config; None leaves the point unnamed). Without `modbus` and without `space`/`address` the
+    point is unmapped (`Space.NONE`): it keeps its value in itself and only the host methods and
+    the MQTT publisher reach it. `modbus=(space, address)` maps it into a Modbus table; a dict
+    `{"space": "holding", "address": 0}` works too.
+
+    The positional form of earlier versions still works and stays backward compatible:
+
+    ```python
+    dev.add_point("holding", 0, "u16", 1234)   # = space, address, type, value
+    ```
+
+    A point is static (`value`), a ramp (`ramp`), a sine wave (`sine`), a lag (`lag`) or a clock
+    (`clock`); the five are exclusive. `noise` and `degradation` modify a static, ramp, sine or lag
+    value. A multi-register type occupies consecutive addresses; an address that is already owned
+    is rejected. `u64`/`s64` values are stored as floats here, so integers above 2^53 round
+    (read() is exact). `byte_order="little"` swaps the two bytes inside every register of the
+    point.
+    @param args The point name (named form), or the table and up to three values (legacy
+        positional form), as described above.
+    @param name The point name, or None; also the first positional argument of the named form.
+    @param ids The protocol ids of the point (a ProtocolIds): its Modbus id is the mapping
+        (Space.NONE for an unmapped point) and its mqtt the topic. Replaces space, address,
+        modbus and mqtt.
+    @param space The table of a mapped point: a Space or its name. Given with `address` it is
+        the legacy keyword form; a point with neither `space` nor `modbus` is unmapped.
+    @param address First register or bit address, 0-65535 (with `space`, or inside `modbus`).
+    @param modbus The Modbus mapping of the named form: `(space, address)` — a Space or its
+        name, then the first address — or `{"space": ..., "address": ...}`. None maps nothing.
+    @param type A ValueType or its name; defaults to `"bool"` for a coil or discrete-input
+        mapping and `"u16"` everywhere else, like the config.
+    @param value Initial value of a static point.
+    @param word_order `"high-first"` (default) or `"low-first"` for 32 and 64-bit types.
+    @param ramp A Ramp or dict: the point moves by itself; excludes `clock`.
+    @param byte_order `"big"` (default) or `"little"`.
+    @param length For type `"string"`: the number of registers, 1-123.
+    @param text For type `"string"`: the initial text (Latin-1).
+    @param read_only Coils and holding registers: Modbus writes fail with exception 02. Device.write() and set_value() still change the point.
+    @param writable True lets a coil or holding point accept Modbus client writes. With the
+        named form (`modbus=`) it defaults to False, like the config's `writable` flag, so a
+        named point is read-only until this is set; the legacy `space`/`address` form keeps the
+        old behaviour (writable unless `read_only=True`).
+    @param readable True lets the mapped point answer Modbus client reads (FC 01-04). With the
+        named form (`modbus=`) it defaults to False, like the config's `readable` flag; the
+        legacy `space`/`address` form keeps the old behaviour and defaults to True. Client reads
+        of a mapped point without it answer exception 02. Host reads through the elk_device_*
+        calls (read(), get_value(), ...) always work. Unmapped points are never readable.
+    @param mqtt MQTT topic of the point, relative to the device prefix (Device.set_mqtt_prefix()):
+        an MQTT broker connection of the context publishes the point there when its value
+        changed; at most 255 bytes, no `+` or `#`. None does not publish the point.
+    @param clock `"year"`, `"month"`, `"day"`, `"weekday"`, `"hour"`, `"minute"`, `"second"` or `"unix"`: an integer register that shows that field of the wall clock (`"unix"` needs 32 bits and is always UTC); excludes `ramp`.
+    @param clock_utc Show the clock field in UTC rather than local time.
+    @param note A short note (at most 127 bytes of UTF-8) shown next to the point in the register view and the web UI.
+    @param sine A Sine or dict: the point follows a sine wave (registers only).
+    @param lag A Lag or dict: the point follows a goal with a first-order lag (registers only).
+    @param noise A Noise or dict added to the value (registers only).
+    @param degradation A Degradation or dict that ages the value.
+    @param on_read Runs `on_read(access)` when a Modbus client reads the point, before the table
+        value is served (like an `(on-read ...)` action in a config). See the on_read parameter.
+    @param on_write Runs `on_write(access)` after a Modbus client write that touches the point was
+        applied, before the response is sent (like an `(on-write ...)` action). See on_write.
+    @throws ElkError If the point is invalid, overlaps another or does not fit the table.
+    """
+    # The two forms share one signature: a first positional argument that is a table (or a
+    # space-name string followed by an integer address) starts the legacy positional form
+    # (space, address[, type[, value]]); otherwise the first positional argument is the name.
+    args = list(args)
+    if args:
+        first = args[0]
+        if isinstance(first, Space) or (isinstance(first, int) and not isinstance(first, bool)):
+            legacy = True
+        elif isinstance(first, str):
+            try:
+                _coerce(Space, first, "space")
+                legacy = len(args) >= 2 and isinstance(args[1], int) and not isinstance(args[1], bool)
+            except ElkError:
+                legacy = False
+        else:
+            legacy = False
+        if legacy:
+            if len(args) > 4:
+                raise ElkError("add_point takes at most (space, address, type, value) positionally")
+            if space is not None or address is not None:
+                raise ElkError("pass space and address either positionally or by keyword, not both")
+            space, address = first, args[1]
+            if len(args) >= 3:
+                type = args[2]
+            if len(args) >= 4:
+                value = args[3]
+            args = []
+        elif len(args) == 1:
+            if name is not None:
+                raise ElkError("the point name is given both positionally and as name=")
+            name, args = args[0], []
+        else:
+            raise ElkError("add_point takes the point name, or (space, address, type, value), "
+                           "positionally; everything else is a keyword argument")
+    if ids is not None:
+        if modbus is not None or mqtt is not None or space is not None or address is not None:
+            raise ElkError("pass ids, or space/address/modbus/mqtt, not both")
+        if not isinstance(ids, ProtocolIds):
+            raise ElkError(f"ids must be a ProtocolIds, got {ids!r}")
+        modbus = ids.modbus or ModbusId()
+        mqtt = ids.mqtt
+    if modbus is not None:
+        if isinstance(modbus, ModbusId):
+            m_space, m_address = modbus.space, modbus.address
+        elif isinstance(modbus, dict):
+            if "space" not in modbus or not set(modbus) <= {"space", "address"}:
+                raise ElkError(f"modbus takes the keys 'space' and 'address', got {sorted(modbus)}")
+            m_space, m_address = modbus["space"], modbus.get("address", 0)
+        else:
+            try:
+                m_space, m_address = modbus
+            except (TypeError, ValueError):
+                raise ElkError(f"modbus must be (space, address) or a dict with 'space' and "
+                               f"'address', got {modbus!r}") from None
+        m_space = int(_coerce(Space, m_space, "space"))
+        if isinstance(m_address, bool) or not isinstance(m_address, int):
+            raise ElkError(f"modbus address must be an integer, got {m_address!r}")
+        _u(m_address, "modbus address", 65536)
+        if space is not None and int(_coerce(Space, space, "space")) != m_space:
+            raise ElkError("modbus and space name different tables")
+        if address is not None and address != m_address:
+            raise ElkError("modbus and address name different addresses")
+        space, address = m_space, m_address
+        via_modbus = True
+    else:
+        via_modbus = False
+    if readable is None:
+        # The named form follows the config: a mapped point answers client reads only with
+        # readable=True. The legacy space/address form keeps the old behaviour (always readable).
+        readable = space is not None and not via_modbus
+    writable_kind = space is not None and int(_coerce(Space, space, "space")) in (
+        int(Space.COIL), int(Space.HOLDING))
+    if writable is None:
+        # The named form follows the config here too: only a coil or holding point is writable,
+        # and only with writable=True. The legacy form keeps the old behaviour.
+        writable = (not read_only) if not via_modbus else False
+    elif writable and not writable_kind:
+        raise ElkError("only coil and holding points can be writable")
+    if writable and read_only:
+        raise ElkError("a point is either writable or read_only, not both")
+    if name is not None and (not isinstance(name, str) or not re.fullmatch(r"[a-z0-9-]{1,63}", name)):
+        raise ElkError(f"the point name must be 1 to 63 lowercase letters, digits or '-', got {name!r}")
+    if type is _UNSET:
+        # Like the config: a coil or discrete input is on/off, every other table u16.
+        type = "bool" if space is not None and int(_coerce(Space, space, "space")) in (int(Space.COIL),
+                                                                                        int(Space.DISCRETE)) \
+            else "u16"
+    p = _lib.PointC()
+    if space is None:
+        if address is not None:
+            raise ElkError("an address without a table: pass modbus=(space, address) or space=")
+        p.id.modbus.space = int(Space.NONE)  # the C side forces the address to 0
+    else:
+        if address is None:
+            raise ElkError("a mapped point needs an address")
+        p.id.modbus.space = int(_coerce(Space, space, "space"))
+        p.id.modbus.address = _u(address, "address", 65536)
+    p.readable = bool(readable)
+    if name is not None:
+        p.name = name.encode("utf-8")
+    if mqtt is not None:
+        if not isinstance(mqtt, str) or not mqtt:
+            raise ElkError(f"mqtt must be a non-empty topic without '+' or '#', got {mqtt!r}")
+        p.id.mqtt = mqtt.encode("utf-8")
+    p.type = int(_coerce(ValueType, type, "type"))
+    p.word_order = int(_coerce(WordOrder, word_order, "word_order"))
+    p.byte_order = int(_coerce(ByteOrder, byte_order, "byte_order"))
+    p.length = _u(length, "length", 1 << 32)
+    p.read_only = bool(read_only) or (writable_kind and not writable)
+    if note:
+        p.note = note.encode("utf-8")
+    if text is not None:
+        if p.type != ValueType.STRING:
+            raise ElkError("text only applies to type \"string\"")
+        p.text = text.encode("latin-1")
+    if sum(x is not None for x in (clock, ramp, sine, lag)) > 1:
+        raise ElkError("a point has only one of ramp, sine, lag and clock")
+    if noise is not None:
+        n = _from_dict(Noise, noise, "noise")
+        p.noise.amplitude = float(n.amplitude)
+        p.noise.every_ms = _u(n.every_ms, "noise every_ms", 1 << 32)
+        p.noise.gaussian = _coerce_choice(n.distribution, ("uniform", "gaussian"),
+                                          "noise distribution") == "gaussian"
+    if degradation is not None:
+        g = _from_dict(Degradation, degradation, "degradation")
+        p.degradation.after_ms = _u(g.after_ms, "degradation after_ms", 1 << 32)
+        p.degradation.drift_per_hour = float(g.drift_per_hour)
+        p.degradation.noise_growth_per_hour = float(g.noise_growth_per_hour)
+        if g.stuck_after_ms is not None:
+            p.degradation.has_stuck = True
+            p.degradation.stuck_after_ms = _u(g.stuck_after_ms, "degradation stuck_after_ms", 1 << 32)
+        if g.fail_after_ms is not None:
+            p.degradation.has_fail = True
+            p.degradation.fail_after_ms = _u(g.fail_after_ms, "degradation fail_after_ms", 1 << 32)
+    if clock is not None:
+        p.kind = 2
+        p.clock_field = int(_coerce(ClockField, clock, "clock field"))
+        p.clock_utc = bool(clock_utc)
+    elif sine is not None:
+        w = _from_dict(Sine, sine, "sine")
+        p.kind = 5
+        p.sine.offset = float(w.offset)
+        p.sine.amplitude = float(w.amplitude)
+        p.sine.period_ms = _u(w.period_ms, "sine period_ms", 1 << 32)
+        p.sine.phase_deg = float(w.phase_deg)
+    elif lag is not None:
+        g = _from_dict(Lag, lag, "lag")
+        p.kind = 6
+        if isinstance(g.target, (tuple, list)):
+            if len(g.target) != 2:
+                raise ElkError("a lag target is a number or (space, address)")
+            p.lag.target_is_point = True
+            p.lag.target_space = int(_coerce(Space, g.target[0], "lag target space"))
+            p.lag.target_address = _u(g.target[1], "lag target address", 65536)
+        else:
+            p.lag.target = float(g.target)
+        p.lag.tau_ms = _u(g.tau_ms, "lag tau_ms", 1 << 32)
+        if g.initial is not None:
+            p.lag.has_initial = True
+            p.lag.initial = float(g.initial)
+        p.lag.gain = float(g.gain)
+        p.lag.offset = float(g.offset)
+    elif ramp is None:
+        p.kind = 0
+        p.value = float(value)
+    else:
+        r = Ramp.of(ramp)
+        p.kind = 1
+        p.ramp.from_ = float(r.from_)
+        p.ramp.to = float(r.to)
+        p.ramp.step = float(r.step)
+        p.ramp.every_ms = _u(r.every_ms, "ramp every_ms", 1 << 32)
+        p.ramp.mode = int(_coerce(RampMode, r.mode, "ramp mode"))
+    refs = []
+    if on_read is not None:
+        refs.append(_point_callback(on_read))
+        p.on_read = refs[-1]
+    if on_write is not None:
+        refs.append(_point_callback(on_write))
+        p.on_write = refs[-1]
+    return p, refs
+
+
+def _point_callback(hook):
+    """Wraps a per-point on_read/on_write handler into the C callback type."""
+    def trampoline(_user, _dev, access):
+        try:
+            a = ctypes.cast(access, ctypes.POINTER(_lib.AccessC)).contents
+            values = None
+            if a.kind == AccessKind.WRITE and a.values:
+                values = [a.values[i] for i in range(a.count)]
+            hook(Access(AccessKind(a.kind), Space(a.space), a.address, a.count, values,
+                        a.function_code, AccessTarget(a.target), a.file, a.node, a.index,
+                        a.subindex, None))
+        except BaseException:  # an exception must not unwind into C
+            traceback.print_exc()
+
+    return _lib.POINT_FN(trampoline)
+
