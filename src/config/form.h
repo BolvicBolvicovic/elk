@@ -135,6 +135,14 @@ bool		form_check_keys(form_ctx_t* ctx, s7_pointer options, const char* const* al
 bool		form_check_keys_repeat(form_ctx_t* ctx, s7_pointer options, const char* const* allowed,
 				       u32 count, const char* where, const char* repeatable);
 
+/**
+ * @brief form_check_keys() where the keys in `flags` may also appear as bare symbols
+ *        (`(point "a" readable)`); any other bare symbol is an error.
+ */
+bool		form_check_keys_flags(form_ctx_t* ctx, s7_pointer options, const char* const* allowed,
+				      u32 count, const char* const* flags, u32 flag_count,
+				      const char* where);
+
 /** @brief Fails if `key` is missing from options. */
 bool		form_need(form_ctx_t* ctx, s7_pointer options, const char* key, const char* where);
 

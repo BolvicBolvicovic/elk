@@ -12,7 +12,7 @@
 #include <stdbool.h>
 
 /** @brief Number of modes, the size of tables indexed by elk_mode_t (a public enum without a count member). */
-enum { MODE_COUNT = ELK_MODE_RTU_UDP + 1 };
+enum { MODE_COUNT = ELK_MODE_MQTT + 1 };
 
 /** @brief What a mode is made of; mode_is() tests them. */
 enum
@@ -25,6 +25,7 @@ enum
 	MODE_MBAP   = BIT5,	/**< MBAP framing */
 	MODE_RTU    = BIT6,	/**< RTU framing */
 	MODE_ASCII  = BIT7,	/**< ASCII framing */
+	MODE_MQTT   = BIT8,	/**< an MQTT 3.1.1 publisher to a broker (remote modes only) */
 
 	MODE_NETWORK = MODE_TCP | MODE_UDP,
 	MODE_STREAM  = MODE_SERIAL | MODE_PTY | MODE_FD,	/**< the byte-stream (serial-like) carriers */

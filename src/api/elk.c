@@ -698,7 +698,10 @@ elk_device_info(const elk_device_t* dev, elk_device_info_t* out)
 	out->unit_id = dev->unit_id;
 	out->any_unit = dev->any_unit;
 	for (u32 i = 0; i < dev->point_count; i++)
-		out->point_count[dev->points[i].space]++;
+	{
+		if (dev->points[i].space != SPACE_NONE)
+			out->point_count[dev->points[i].space]++;
+	}
 	for (u32 i = 0; i < FAULT_KIND_COUNT; i++)
 	{
 		const fault_t* fault = &dev->faults.by_kind[i];
@@ -878,6 +881,9 @@ elk_device_point_at(const elk_device_t* dev, uint32_t index, elk_point_t* out)
 	out->clock_field = (elk_clock_field_t)point->clock_field;
 	out->clock_utc   = point->clock_utc;
 	out->note        = point->note;
+	out->mqtt_topic  = point->mqtt_topic;
+	out->name        = point->name;
+	out->readable    = point->readable;
 	if (point->on_read)
 	{
 		const struct point_hook_t* hook = point->on_read_user;
@@ -1007,7 +1013,7 @@ elk_device_add_point(elk_device_t* dev, const elk_point_t* in)
 		return fail(ctx, ELK_ERR_INVALID, "device and point are required");
 	if (dev->gateway)
 		return fail(ctx, ELK_ERR_INVALID, "device '%s' is a gateway, it has no points", dev->name);
-	if ((unsigned)in->space >= SPACE_COUNT ||
+	if ((unsigned)in->space > ELK_SPACE_NONE ||
 	    (unsigned)in->type > ELK_TYPE_STRING ||
 	    (unsigned)in->word_order > ELK_WORDS_LOW_FIRST ||
 	    (unsigned)in->byte_order > ELK_BYTES_LITTLE ||
@@ -1023,12 +1029,15 @@ elk_device_add_point(elk_device_t* dev, const elk_point_t* in)
 			    "point has an invalid space, type, word order, byte order, kind, clock field or ramp mode");
 	}
 	point.space   = (space_kind_t)in->space;
-	point.address = in->address;
+	point.address = in->space == ELK_SPACE_NONE ? 0 : in->address;
 	point.type    = (value_type_t)in->type;
 	point.order   = (word_order_t)in->word_order;
 	point.byte_order = (byte_order_t)in->byte_order;
 	point.read_only  = in->read_only;
+	point.readable   = in->readable;
+	point.name       = in->name;
 	point.note       = in->note;
+	point.mqtt_topic = in->mqtt_topic;
 	if (point.type == VT_STRING)
 	{
 		if (in->length > DEVICE_MAX_STRING_REGISTERS)
@@ -1949,6 +1958,23 @@ elk_point_on_write(elk_device_t* dev, elk_space_t space, uint32_t address,
 		   elk_point_fn fn, void* user)
 {
 	return point_on_event(dev, space, address, ACTION_ON_WRITE, fn, user);
+}
+
+elk_result_t
+elk_device_set_mqtt_prefix(elk_device_t* dev, const char* prefix)
+{
+	elk_t*	ctx = dev ? dev->owner : NULL;
+	LOCK(ctx);
+
+	if (!dev)
+		return fail(ctx, ELK_ERR_INVALID, "a device is required");
+	if (!prefix)
+		prefix = "";
+	if (!device_mqtt_prefix_ok(prefix))
+		return fail(ctx, ELK_ERR_INVALID,
+			    "mqtt prefix must be at most 127 bytes without '+' or '#'");
+	snprintf(dev->mqtt_prefix, sizeof(dev->mqtt_prefix), "%s", prefix);
+	return ELK_OK;
 }
 
 elk_result_t

@@ -191,9 +191,10 @@ form_fail_moved(form_ctx_t* ctx, s7_pointer form, const char* where, const char*
 			    where, key, key, after);
 }
 
-bool
-form_check_keys_repeat(form_ctx_t* ctx, s7_pointer options, const char* const* allowed,
-		       u32 count, const char* where, const char* repeatable)
+static bool
+check_keys_impl(form_ctx_t* ctx, s7_pointer options, const char* const* allowed,
+		u32 count, const char* where, const char* repeatable,
+		const char* const* flags, u32 flag_count)
 {
 	char		list[256];
 	s7_pointer	p = options;
@@ -203,8 +204,27 @@ form_check_keys_repeat(form_ctx_t* ctx, s7_pointer options, const char* const* a
 		const char*	head = form_head_name(s7_car(p));
 
 		if (!head)
+		{
+			/* A bare symbol is allowed when it names a flag: (point "a" readable). */
+			if (s7_is_symbol(s7_car(p)))
+			{
+				const char*	sym = s7_symbol_name(s7_car(p));
+				bool		is_flag = false;
+
+				for (u32 i = 0; i < flag_count; i++)
+				{
+					if (strcmp(sym, flags[i]) == 0)
+						is_flag = true;
+				}
+				if (is_flag)
+					continue;
+				join_keys(list, sizeof(list), flags, flag_count);
+				return form_fail_at(ctx, s7_car(p), "%s: unknown flag '%s'. Flags: %s",
+						    where, sym, list);
+			}
 			return form_fail_at(ctx, s7_car(p), "%s: expected an option like (name value), got %s",
-					 where, form_text(ctx, s7_car(p)));
+					where, form_text(ctx, s7_car(p)));
+		}
 
 		join_keys(list, sizeof(list), allowed, count);
 		if (!key_is_allowed(head, allowed, count))
@@ -237,10 +257,24 @@ form_check_keys_repeat(form_ctx_t* ctx, s7_pointer options, const char* const* a
 }
 
 bool
+form_check_keys_repeat(form_ctx_t* ctx, s7_pointer options, const char* const* allowed,
+		       u32 count, const char* where, const char* repeatable)
+{
+	return check_keys_impl(ctx, options, allowed, count, where, repeatable, NULL, 0);
+}
+
+bool
 form_check_keys(form_ctx_t* ctx, s7_pointer options, const char* const* allowed,
 		u32 count, const char* where)
 {
-	return form_check_keys_repeat(ctx, options, allowed, count, where, NULL);
+	return check_keys_impl(ctx, options, allowed, count, where, NULL, NULL, 0);
+}
+
+bool
+form_check_keys_flags(form_ctx_t* ctx, s7_pointer options, const char* const* allowed,
+		      u32 count, const char* const* flags, u32 flag_count, const char* where)
+{
+	return check_keys_impl(ctx, options, allowed, count, where, NULL, flags, flag_count);
 }
 
 bool

@@ -279,7 +279,10 @@ list_devices(const proto_control_t* ctl, char* out, u32 cap)
 		char		name[2 * DEVICE_NAME_MAX + 2];
 
 		for (u32 p = 0; p < dev->point_count; p++)
-			points[dev->points[p].space]++;
+		{
+			if (dev->points[p].space != SPACE_NONE)
+				points[dev->points[p].space]++;
+		}
 		log_json_escape(name, sizeof(name), dev->name);
 		put(out, cap, &used, "%s{\"unit\":%u,\"name\":\"%s\",\"points\":{", i ? "," : "",
 		    dev->unit_id, name);

@@ -47,7 +47,10 @@ typedef int (*device_custom_fn_t)(void* user, device_t* dev, u8 unit, u8 code, c
 #define DEVICE_SERVER_ID_ADDITIONAL_DATA_MAX	249
 #define DEVICE_MAX_EXTENDED_IDS	32
 #define DEVICE_MAX_POINTS	8192
+#define DEVICE_POINT_NAME_MAX	64	/**< longest point name (63 bytes) plus the NUL */
 #define DEVICE_NOTE_MAX		128	/**< longest point note (127 bytes) plus the NUL */
+#define DEVICE_MQTT_PREFIX_MAX	128	/**< longest device MQTT topic prefix (127 bytes) plus the NUL */
+#define DEVICE_MQTT_TOPIC_MAX	256	/**< longest point MQTT topic (255 bytes) plus the NUL */
 #define DEVICE_MAX_STRING_REGISTERS	123	/**< a whole string fits one FC 03/04 read */
 #define ADDRESS_SPACE_SIZE	65536
 
@@ -58,7 +61,10 @@ enum space_kind_t
 	SPACE_DISCRETE,	/**< read-only bit     (FC 02)         */
 	SPACE_INPUT,	/**< read-only 16 bits (FC 04)         */
 	SPACE_HOLDING,	/**< read/write 16 bits(FC 03, 06, 16) */
-	SPACE_COUNT,
+	/** The point has no Modbus mapping: clients cannot reach it and its words live in the point itself. */
+	SPACE_NONE,
+	/** Number of Modbus data tables; SPACE_NONE doubles as "no table". */
+	SPACE_COUNT = SPACE_NONE,
 };
 
 /** @brief How the value of a point is produced. */
@@ -92,8 +98,8 @@ enum clock_field_t
  */
 struct point_t
 {
-	space_kind_t	space;
-	u32		address;
+	space_kind_t	space;			/**< SPACE_NONE: the point has no Modbus mapping */
+	u32		address;		/**< first Modbus address (0 when unmapped) */
 	value_type_t	type;
 	word_order_t	order;
 	byte_order_t	byte_order;		/**< swaps the two bytes of every register */
@@ -102,9 +108,12 @@ struct point_t
 	f64		static_value;
 	u64		static_raw;		/**< exact VT_U64/VT_S64 static value when static_exact */
 	bool		static_exact;
+	bool		readable;		/**< mapped only: client reads are served */
 	bool		read_only;		/**< coil/holding only: refused by client writes (host writes allowed) */
 	u16		length;			/**< VT_STRING: registers (1..DEVICE_MAX_STRING_REGISTERS) */
 	char		padding;		/**< VT_STRING: fills text up to 2*length bytes (0 or ' ') */
+	/** Point name as configured (lowercase letters, digits and '-'); device_add_point() copies a NUL-terminated string of at most DEVICE_POINT_NAME_MAX-1 bytes; NULL only for unnamed API-built points. */
+	const char*	name;
 	/**
 	 * VT_STRING: initial text. device_add_point() takes a NUL-terminated string of at most
 	 * 2*length bytes and replaces it with its own copy, padded to exactly 2*length bytes.
@@ -116,6 +125,10 @@ struct point_t
 	model_t		model;			/**< POINT_MODEL shape; noise modifier of POINT_RAMP */
 	/** Human note shown in the register view and web UI. device_add_point() copies a NUL-terminated string of at most DEVICE_NOTE_MAX-1 bytes; NULL means none. */
 	const char*	note;
+	/** MQTT topic of the point, relative to the device prefix (an MQTT publisher publishes the point there when it changed). device_add_point() copies a NUL-terminated string of at most DEVICE_MQTT_TOPIC_MAX-1 bytes with no `+` or `#` in it; NULL means the point is not published. */
+	const char*	mqtt_topic;
+	/** SPACE_NONE only: point_width() words holding the point's value in place of a table; allocated by device_add_point(). */
+	u16*		words;
 	/** @brief Host callback run before a client read serves the point (NULL: none). */
 	device_point_fn	on_read;
 	void*		on_read_user;
@@ -295,6 +308,7 @@ struct device_access_t
 struct elk_device_t
 {
 	char		name[DEVICE_NAME_MAX];
+	char		mqtt_prefix[DEVICE_MQTT_PREFIX_MAX];	/**< topic prefix of the device's MQTT registrations; "" = the device is not published over MQTT */
 	u8		unit_id;
 	bool		any_unit;		/**< also answers every unit id no other device has */
 	u32		endpoint_count;		/**< names in `endpoints`; 0 = the device lists no endpoint and no endpoint serves it */
@@ -401,6 +415,12 @@ bool		device_shares_endpoint(const device_t* a, const device_t* b);
  */
 const char*	device_add_point(device_t* dev, const point_t* point);
 
+/** @brief True when @p topic is a valid MQTT topic of a point: 1 to DEVICE_MQTT_TOPIC_MAX-1 bytes and no `+` or `#` (a publish may not carry wildcards). */
+bool		device_mqtt_topic_ok(const char* topic);
+
+/** @brief True when @p prefix is a valid device MQTT topic prefix: at most DEVICE_MQTT_PREFIX_MAX-1 bytes and no `+` or `#`. */
+bool		device_mqtt_prefix_ok(const char* prefix);
+
 /** @brief Registers (or bits) the point occupies: value_width(type), or `length` for a string. */
 u32		point_width(const point_t* point);
 
@@ -455,6 +475,17 @@ void		device_restart(device_t* dev, u64 now_ms);
  * Fails if any address is out of range or undefined.
  */
 bool		device_read(const device_t* dev, space_kind_t space, u32 address, u32 qty, u16* out);
+
+/** @brief True when every point owning an address of the range is readable (client reads). */
+bool		device_range_readable(const device_t* dev, space_kind_t space, u32 address, u32 qty);
+
+/**
+ * @brief device_read() as a Modbus client: also fails if any point in the range is not readable.
+ *
+ * Host-side reads (the C API, the HTTP control API, the register view) use device_read() and
+ * see every defined address.
+ */
+bool		device_client_read(const device_t* dev, space_kind_t space, u32 address, u32 qty, u16* out);
 
 /**
  * @brief Writes `qty` consecutive addresses.

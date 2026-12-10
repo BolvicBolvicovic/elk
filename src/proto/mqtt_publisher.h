@@ -1,0 +1,109 @@
+/**
+ * @file
+ * @brief MQTT 3.1.1 publisher: one connection to a broker, publishing the MQTT-registered
+ *        points of its devices on change.
+ *
+ * The adapter of a `net_tcp_out_t` medium (net_out_proto_t): the medium opens the connection,
+ * retries with backoff and decides the link faults; the adapter speaks MQTT. On every (re)connect
+ * it sends CONNECT with the client id it was given; a CONNACK with a zero return code marks the
+ * session up and makes the next poll report every point (publish all on connect). Points publish
+ * where their `mqtt_topic` says, below the topic prefix of their device, as QoS 0 with the decoded
+ * value as the payload; points without a topic and devices without a prefix are not published.
+ *
+ * The device faults are decided once per publish, like a Modbus request decides them once per
+ * request: the protocol-neutral `error` fault (its `code` has no meaning here, MQTT 3.1.1 has no
+ * per-message error) suppresses the publish, as do `drop` and `sensor-disconnect`; `restart`
+ * publishes and then restarts the device; `delay` holds the publish; `corrupt` flips a bit of the
+ * payload. Keep-alive: a PINGREQ every MQTT_PUB_KEEPALIVE_S of silence, and a PINGRESP that is
+ * more than MQTT_PUB_PONG_TIMEOUT_S late drops the connection (the medium reconnects).
+ *
+ * No allocation after mqtt_publisher_init(); everything runs inside a step with the context lock
+ * held and never blocks.
+ */
+#ifndef MQTT_PUBLISHER_H
+#define MQTT_PUBLISHER_H
+
+#include "device/device.h"
+#include "device/watch.h"
+#include "net/net_tcp_out.h"
+#include "vlib/arena.h"
+#include "util/rng.h"
+#include "vlib/c_types.h"
+#include <stdbool.h>
+
+typedef struct mqtt_publisher_options_t mqtt_publisher_options_t;
+typedef struct mqtt_publisher_t mqtt_publisher_t;
+
+/** @brief Limits and defaults of the publisher. */
+enum
+{
+	MQTT_PUB_RX_MAX		= 1024,	/**< bytes of broker packets buffered before a violation */
+	MQTT_PUB_FRAME_MAX	= 768,	/**< longest frame built: topic, payload and header */
+	MQTT_PUB_KEEPALIVE_S	= 60,	/**< PINGREQ after this much silence */
+	MQTT_PUB_PONG_TIMEOUT_S	= 10,	/**< a PINGRESP later than this drops the connection */
+	MQTT_PUB_CLIENT_ID_MAX	= 64,	/**< client id of the CONNECT (the remote name) plus the NUL */
+};
+
+/** @brief What the publisher publishes; the device list is borrowed and read on every tick. */
+struct mqtt_publisher_options_t
+{
+	device_t* const*	devices;	/**< the context's device table (it may still grow) */
+	const u32*		device_count;
+	u32			seed;		/**< dice of the device fault decisions; 0 = fixed default */
+	net_obs_t*		obs;		/**< metrics, frame hook, link faults; NULL = none */
+};
+
+/**
+ * @brief One publisher: the outbound medium plus the MQTT state.
+ *
+ * Caller-owned, stable address between mqtt_publisher_init and mqtt_publisher_close. A publisher
+ * publishes every device of `options.devices` that has a topic prefix; devices that exist at the
+ * first tick are watched (a point or device added later is not, like watch says).
+ */
+struct mqtt_publisher_t
+{
+	mqtt_publisher_options_t options;
+	arena_t*	arena;			/**< where the watch lives (the context's) */
+	net_tcp_out_t	out;			/**< the medium; step it with net_tcp_out_step(, 0) */
+	rng_t		rng;
+	char		client_id[MQTT_PUB_CLIENT_ID_MAX];
+	watch_t*	watch;			/**< created on the first tick that has devices */
+	u8		rx[MQTT_PUB_RX_MAX];	/**< broker bytes up to the end of the current packet */
+	u32		rx_len;
+	bool		session_up;		/**< a CONNACK with return code 0 arrived */
+	bool		close_req;		/**< the adapter asks the medium to drop the connection */
+	bool		awaiting_pong;
+	u64		ping_at_ms;		/**< send the next PINGREQ then (0 = on the next tick) */
+	u64		pong_deadline_ms;
+	bool		defer_set;		/**< a publish is held by a delay fault */
+	u64		defer_due_ms;
+	u8		defer_frame[MQTT_PUB_FRAME_MAX];
+	u32		defer_len;
+	u64		published;		/**< frames the broker accepted from us (queued) */
+	u64		dropped_fault;		/**< publishes a device fault suppressed */
+	u64		dropped_full;		/**< publishes the medium's queue refused */
+};
+
+/**
+ * @brief Prepares the publisher and resolves @p host once (which may block; the steps never do).
+ *
+ * Nothing is sent before the first step of the medium. Returns false when the host does not
+ * resolve (a WARN says so).
+ */
+bool	mqtt_publisher_init(mqtt_publisher_t* pub, arena_t* arena,
+			    const mqtt_publisher_options_t* options,
+			    const char* host, u16 port, const char* client_id);
+
+/** @brief Closes the connection; idempotent. */
+void	mqtt_publisher_close(mqtt_publisher_t* pub);
+
+/** @brief True while a CONNACK with return code 0 is in force (publishes are accepted). */
+bool	mqtt_publisher_up(const mqtt_publisher_t* pub);
+
+/** @brief True once a CONNACK with return code 0 has arrived on this or an earlier connection. */
+bool	mqtt_publisher_ever_connected(const mqtt_publisher_t* pub);
+
+/** @brief The connection is up (any state of the MQTT handshake), for `ok`-style reporting. */
+bool	mqtt_publisher_link_up(const mqtt_publisher_t* pub);
+
+#endif

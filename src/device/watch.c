@@ -81,7 +81,8 @@ watch_poll(watch_t* watch, u64 now_ms, watch_fn_t fn, void* user)
 		{
 			watch_slot_t*	slot = &wd->slots[i];
 			const point_t*	point = &dev->points[i];
-			const u16*	now = &dev->spaces[point->space].value[point->address];
+			const u16*	now = point->space == SPACE_NONE ? point->words :
+					&dev->spaces[point->space].value[point->address];
 			u16*		last = &watch->words[slot->offset];
 			watch_event_t	event = { .dev = dev, .index = i, .point = point };
 

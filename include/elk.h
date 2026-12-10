@@ -256,6 +256,8 @@ enum elk_space_t
 	ELK_INPUT,		/**< read-only 16 bits  (FC 04)         */
 	ELK_HOLDING,		/**< read/write 16 bits (FC 03, 06, 16) */
 	ELK_SPACE_COUNT,	/**< number of tables */
+	/** No Modbus mapping: the point keeps its value in itself; address-based reads/writes and Modbus clients cannot reach it. */
+	ELK_SPACE_NONE = ELK_SPACE_COUNT,
 };
 
 /**
@@ -449,6 +451,20 @@ struct elk_point_t
 						    was applied, before the response is sent; NULL (default)
 						    for none; see elk_point_on_write() */
 	void*		on_write_user;	/**< passed back to `on_write` */
+	const char*	mqtt_topic;	/**< MQTT topic of the point, relative to the device prefix
+						    (see elk_device_set_mqtt_prefix()): an MQTT broker
+						    connection of the context publishes the point there
+						    when its value changed; at most 255 bytes, no '+' or
+						    '#', copied; NULL (default) means the point is not
+						    published over MQTT */
+	const char*	name;		/**< point name: 1 to 63 lowercase letters, digits or '-',
+						    copied; NULL (default) leaves the point unnamed;
+						    elk_device_point_at() returns it (NULL for unnamed
+						    points) */
+	bool		readable;	/**< a mapped point answers Modbus client reads (FC 01-04);
+						    default (and forced for unmapped points) false: client
+						    reads of its address answer exception 02; host reads
+						    through the elk_device_* calls always work */
 };
 
 /**
@@ -1098,6 +1114,22 @@ ELK_API elk_result_t	elk_point_on_read(elk_device_t* dev, elk_space_t space, uin
 ELK_API elk_result_t	elk_point_on_write(elk_device_t* dev, elk_space_t space, uint32_t address,
 				   elk_point_fn fn, void* user);
 
+/**
+ * @brief Sets (or, with @p prefix NULL or empty, clears) the MQTT topic prefix of the device:
+ *        the base of the `mqtt_topic` of its points (an MQTT broker connection of the context
+ *        publishes a point at `prefix` + `mqtt_topic` when its value changed).
+ *
+ * The prefix is at most 127 bytes and carries no `+` or `#`. It has no effect unless the context
+ * has a `(remote (mode mqtt))` broker connection; a device can then be published by several
+ * brokers at once.
+ *
+ * @param dev Device.
+ * @param prefix Topic prefix, e.g. "/my-device", or NULL/"" to clear it.
+ * @return ELK_OK, or ELK_ERR_INVALID when @p dev is NULL or the prefix is invalid. The message
+ *         is in elk_last_error().
+ */
+ELK_API elk_result_t	elk_device_set_mqtt_prefix(elk_device_t* dev, const char* prefix);
+
 /** @brief What a custom fault acts on. */
 enum elk_fault_target_kind_t
 {
@@ -1489,6 +1521,7 @@ enum elk_mode_t
 	ELK_MODE_UDP,		/**< Modbus UDP: one MBAP ADU per datagram */
 	ELK_MODE_ASCII_UDP,		/**< Modbus ASCII: one CRLF-terminated frame per datagram */
 	ELK_MODE_RTU_UDP,		/**< RTU frames, one per UDP datagram */
+	ELK_MODE_MQTT,		/**< MQTT 3.1.1 publisher to a broker; a remote mode (a `(remote ... (mode mqtt))` or elk_context_add_remote() with mode MQTT), never an endpoint mode */
 };
 
 /**
