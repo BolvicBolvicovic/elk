@@ -157,12 +157,12 @@ free; the cost of churn is that every change is paid again in Python, wasm and t
    size up front, so the build reserves the arena once. Declarative is the default on every
    surface — the config lists options, and C and Python declare the same structs; imperative calls
    are the fallback for what static options cannot express or would make cumbersome (step 7).
-   - Progress: `elk_options_t` and `elk_device_options_t` exist and `elk_build(&ctx, &options)`
-     builds devices, points, endpoint bindings, endpoint options, endpoint faults and device
-     faults, with entry-qualified errors. The config loader still uses the imperative path, and
-     Python's `Context.build()` takes the same structs but implements them through the existing
-     calls.
-     Machines, point actions, remotes and links are not fields yet.
+   - Progress: `elk_options_t` and `elk_device_options_t` exist, `elk_endpoint_options_t` is the
+     endpoint entry, and `elk_remote_options_t` declares a remote; `elk_build(&ctx, &options)`
+     builds devices, points, endpoint bindings, endpoint options, endpoint faults, device faults
+     and remotes, with entry-qualified errors. The config loader still uses the imperative path,
+     and Python's `Context.build()` takes the same structs but implements them through the
+     existing calls. Machines, point actions and links are not fields yet.
    - References inside the description: by name in what people write (config, Python), resolved to
      indices at build time; C may use indices directly.
    - C options structs are ZII (zero-initialized means nothing set), with defaults macros where a

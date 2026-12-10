@@ -336,6 +336,44 @@ TEST(ApiBuildRejectsInvalidDescriptions)
 	ASSERT(strstr(elk_last_error(NULL), "devices[0].point_count") != NULL);
 }
 
+TEST(ApiBuildDeclaresRemotes)
+{
+	elk_t*			ctx = NULL;
+	elk_client_options_t	options = ELK_CLIENT_OPTIONS_INIT(.port = 4242);
+	elk_remote_options_t	remote = { 0 };
+	const elk_options_t	desc = { .remotes = &remote, .remote_count = 1 };
+	elk_remote_info_t	info;
+
+	remote.name = "plc";
+	remote.options = options;
+	remote.unit_id = 3;
+	ASSERT_EQ(elk_build(&ctx, &desc), ELK_OK);
+	DEFER(ts_defer_destroy, &ctx);
+	ASSERT_EQ(elk_remote_count(ctx), 1);
+	ASSERT_EQ(elk_remote_info(ctx, "plc", &info), ELK_OK);
+	ASSERT_EQ(info.unit_id, 3);
+}
+
+TEST(ApiBuildNamesAnInvalidRemote)
+{
+	elk_t*			ctx = NULL;
+	elk_client_options_t	options = ELK_CLIENT_OPTIONS_INIT(.port = 4242);
+	elk_remote_options_t	remote = { 0 };
+	const elk_options_t	desc = { .remotes = &remote, .remote_count = 1 };
+
+	remote.name = "plc";
+	remote.options = options;
+	remote.unit_id = 0;	/* unit 0 addresses no PLC */
+	ASSERT_EQ(elk_build(&ctx, &desc), ELK_ERR_INVALID);
+	ASSERT(ctx == NULL);
+	ASSERT(strstr(elk_last_error(NULL), "remotes[0]") != NULL);
+	remote.unit_id = 1;
+	remote.name = NULL;
+	ASSERT_EQ(elk_build(&ctx, &desc), ELK_ERR_INVALID);
+	ASSERT(ctx == NULL);
+	ASSERT(strstr(elk_last_error(NULL), "remotes[0].name") != NULL);
+}
+
 TEST(ApiDevicesPointsAndValues)
 {
 	elk_t*	ctx = NULL;

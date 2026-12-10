@@ -789,6 +789,20 @@ class BuildTest(unittest.TestCase):
                 {"modbus": ("holding", 0)},
             ])]))
 
+    def test_build_declares_remotes(self):
+        ctx = elk.Context.build(elk.BuildDesc(
+            remotes=[elk.BuildRemote("plc", {"port": 4242, "unit": 3})],
+        ))
+        self.addCleanup(ctx.close)
+        self.assertEqual([r.name for r in ctx.remotes], ["plc"])
+        self.assertEqual(ctx.remote("plc").unit_id, 3)
+
+    def test_build_closes_a_half_built_context_on_a_bad_remote(self):
+        with self.assertRaises(ElkError):
+            elk.Context.build(elk.BuildDesc(
+                remotes=[elk.BuildRemote("plc", {"port": 4242, "unit": 0})],
+            ))
+
 
 class EndpointTest(unittest.TestCase):
     def test_tcp_with_background_thread(self):

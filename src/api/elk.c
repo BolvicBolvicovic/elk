@@ -2479,10 +2479,15 @@ elk_build(elk_t** out, const elk_options_t* options)
 	if (options->endpoint_count > ELK_MAX_ENDPOINTS)
 		return build_options_error("the options have %u endpoints, at most %d fit",
 					options->endpoint_count, ELK_MAX_ENDPOINTS);
+	if (options->remote_count > ELK_MAX_REMOTES)
+		return build_options_error("the options have %u remotes, at most %d fit",
+					options->remote_count, ELK_MAX_REMOTES);
 	if (options->device_count && !options->devices)
 		return build_options_error("device_count is not 0 but devices is NULL");
 	if (options->endpoint_count && !options->endpoints)
 		return build_options_error("endpoint_count is not 0 but endpoints is NULL");
+	if (options->remote_count && !options->remotes)
+		return build_options_error("remote_count is not 0 but remotes is NULL");
 	if (options->tui_ms &&
 	    (options->tui_ms < 10 || options->tui_ms > 60000))
 		return build_options_error("tui_ms must be 0 or 10 to 60000");
@@ -2533,6 +2538,18 @@ elk_build(elk_t** out, const elk_options_t* options)
 			if (result != ELK_OK)
 				return build_abort(out, entry_fail(ctx, result, where));
 		}
+	}
+
+	for (u32 i = 0; i < options->remote_count; i++)
+	{
+		const elk_remote_options_t*	r = &options->remotes[i];
+
+		snprintf(where, sizeof(where), "remotes[%u]", i);
+		if (!r->name || !r->name[0])
+			return build_abort(out, fail(ctx, ELK_ERR_INVALID, "%s.name is required", where));
+		result = elk_context_add_remote(ctx, r->name, &r->options, r->unit_id);
+		if (result != ELK_OK)
+			return build_abort(out, entry_fail(ctx, result, where));
 	}
 
 	for (u32 i = 0; i < options->endpoint_count; i++)

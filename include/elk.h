@@ -66,6 +66,7 @@ typedef struct elk_modbus_id_t elk_modbus_id_t;
 typedef struct elk_protocol_ids_t elk_protocol_ids_t;
 typedef struct elk_point_t elk_point_t;
 typedef struct elk_device_options_t elk_device_options_t;
+typedef struct elk_remote_options_t elk_remote_options_t;
 typedef struct elk_options_t elk_options_t;
 typedef enum elk_fault_kind_t elk_fault_kind_t;
 typedef struct elk_device_info_t elk_device_info_t;
@@ -1731,9 +1732,9 @@ struct elk_device_options_t
  * @brief The options of a whole context for elk_build().
  *
  * The arrays are read during the build and not kept. Devices are created first, then their
- * points, endpoint bindings and the endpoints, then the endpoint faults and the device faults.
- * Options with no endpoints build a device-only context, as a config without `(endpoint ...)`
- * does.
+ * points, endpoint bindings and the remotes, then the endpoints, the endpoint faults and the
+ * device faults. Options with no endpoints build a device-only context, as a config without
+ * `(endpoint ...)` does.
  *
  * An endpoint entry is an elk_endpoint_options_t used as it is; its faults field, which
  * elk_endpoint_create() ignores, carries the endpoint faults to set after it is created.
@@ -1744,6 +1745,8 @@ struct elk_options_t
 	uint32_t			device_count;	/**< number of entries in `devices` */
 	const elk_endpoint_options_t*	endpoints;	/**< endpoint options, built in order */
 	uint32_t			endpoint_count;	/**< number of entries in `endpoints` */
+	const elk_remote_options_t*	remotes;		/**< remotes, built in order */
+	uint32_t			remote_count;	/**< number of entries in `remotes` */
 	uint32_t			tui_ms;		/**< terminal UI interval, 0 = off, otherwise 10 to 60000 */
 };
 
@@ -1786,7 +1789,7 @@ ELK_API elk_result_t	elk_endpoint_create(elk_t* ctx, const elk_endpoint_options_
  * elk_last_error(NULL), naming the entry that failed (for example
  * `devices[0].points[1]: ...`).
  *
- * The options are still partial: machines, point actions and remotes are not fields yet, so a
+ * The options are still partial: machines, point actions and links are not fields yet, so a
  * program that needs them adds them with the imperative calls after the build.
  *
  * @param out Receives the context, or NULL on failure.
@@ -2566,6 +2569,38 @@ struct elk_client_options_t
 	const char*	tls_server_name; /**< TLS: name to verify and send as SNI; NULL = address */
 	bool		tls_verify;	/**< TLS: verify the server certificate (the default); false trusts anyone */
 	elk_rs485_options_t rs485;	/**< serial modes only (other modes reject anything but `mode` ELK_RS485_OFF): RS-485 direction control */
+};
+
+/**
+ * @brief Initializer for elk_client_options_t with the defaults of elk_client_options_defaults().
+ *
+ * Use it for remote options that are static or const, and list the fields to change after it:
+ * `elk_client_options_t o = ELK_CLIENT_OPTIONS_INIT(.port = 502);`. Called with no field it is
+ * just the defaults. Overriding a default warns under -Wextra exactly as ELK_ENDPOINT_OPTIONS_INIT
+ * does; see its documentation for the pragma.
+ */
+#define ELK_CLIENT_OPTIONS_INIT(...) \
+	((elk_client_options_t){ \
+		.transport = ELK_TRANSPORT_TCP, .address = "127.0.0.1", .port = 1502, \
+		.data_bits = 8, .parity = ELK_PARITY_NONE, .stop_bits = 1, \
+		.timeout_ms = 1000, .tls_verify = true, \
+		__VA_ARGS__ \
+	})
+
+/**
+ * @brief One remote of an elk_options_t: a real PLC the context is the master of.
+ *
+ * The counterpart of the `(remote ...)` form and of elk_context_add_remote(). Start `options` from
+ * ELK_CLIENT_OPTIONS_INIT() (or elk_client_options_defaults()) and set the transport and its fields;
+ * network transports need an IP literal as address, since a name would be resolved while the
+ * endpoints wait.
+ */
+struct elk_remote_options_t
+{
+	const char*		name;		/**< 1 to 31 letters, digits, '.', '-' or '_'; unique in the
+						     context; copied */
+	elk_client_options_t	options;	/**< client settings, as for elk_context_add_remote() */
+	uint8_t			unit_id;	/**< unit id of calls that do not name one */
 };
 
 /**
