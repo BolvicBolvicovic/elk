@@ -22,18 +22,18 @@ typedef struct elk_client_t client_t;
 /** @brief Client settings; strings are copied by client_new(). */
 struct client_options_t
 {
-	elk_mode_t	mode;		/**< a network mode, ELK_MODE_RTU_DEVICE or ELK_MODE_ASCII_DEVICE */
+	elk_transport_t	transport;		/**< a network transport, ELK_TRANSPORT_RTU_DEVICE or ELK_TRANSPORT_ASCII_DEVICE */
 	const char*	address;		/**< IP literal or host name (resolved at connect time); NULL = 127.0.0.1 */
 	u16		port;		/**< 0 is 802 with TLS and invalid otherwise */
-	const char*	path;		/**< serial modes */
-	u32		baud;		/**< serial modes; 0 keeps the device's speed */
-	u32		data_bits;	/**< serial modes: 7 or 8 */
+	const char*	path;		/**< serial transports */
+	u32		baud;		/**< serial transports; 0 keeps the device's speed */
+	u32		data_bits;	/**< serial transports: 7 or 8 */
 	parity_t	parity;
-	u32		stop_bits;	/**< serial modes: 1 or 2 */
+	u32		stop_bits;	/**< serial transports: 1 or 2 */
 	u32		timeout_ms;	/**< per attempt; 0 = 1000 */
 	u32		retries;	/**< extra attempts after a timeout */
 	u32		byte_timeout_ms; /**< stream carriers: longest gap between the bytes of a reply; 0 = off */
-	bool		tls;		/**< TLS over TCP: ELK_MODE_TCP only, needs a build with TLS */
+	bool		tls;		/**< TLS over TCP: ELK_TRANSPORT_TCP only, needs a build with TLS */
 	const char*	tls_ca_file;	/**< PEM; NULL = the system trust store */
 	const char*	tls_cert_file;	/**< PEM client certificate, or NULL */
 	const char*	tls_key_file;	/**< PEM key; NULL = the key is in tls_cert_file */

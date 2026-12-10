@@ -54,7 +54,7 @@ per second. Run the command again and the second value changes.
 Create `my-device.scm`:
 
 ```scheme
-(endpoint "tcp" (mode tcp) (port 1502))
+(endpoint "tcp" (transport tcp) (port 1502))
 
 (device "my-first-device"
   (id (modbus 1))

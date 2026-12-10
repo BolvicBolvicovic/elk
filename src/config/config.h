@@ -26,7 +26,7 @@ typedef struct config_endpoint_t config_endpoint_t;
 struct config_remote_t
 {
 	char		name[REMOTE_NAME_MAX];
-	elk_mode_t	mode;			/**< a client mode (util/mode.h MODE_CLIENT) */
+	elk_transport_t	transport;			/**< a client mode (util/transport.h TRANSPORT_CLIENT) */
 	char		address[256];		/**< "" = 127.0.0.1 */
 	u16		port;			/**< 0 is 802 with TLS */
 	char		path[128];		/**< serial modes */
@@ -62,7 +62,7 @@ struct config_t
 	{
 		u32		line;			/**< line of the (endpoint ...) form, 0 if unknown */
 		char		id[ENDPOINT_ID_MAX];	/**< the id string right after (endpoint; lowercase letters, digits and '-' */
-		elk_mode_t	mode;
+		elk_transport_t	transport;
 		char		address[ENDPOINT_BIND_MAX];
 		char		path[ENDPOINT_PATH_MAX];
 		u16		port;

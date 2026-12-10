@@ -26,7 +26,7 @@ typedef struct tcp_mode_t tcp_mode_t;
 /** One framed TCP mode: server mode name, config template and framing helpers. */
 struct tcp_mode_t
 {
-	const char*	name;		/* also the config `(mode ...)` value */
+	const char*	name;		/* also the config `(transport ...)` value */
 	const char*	tmpl;
 	const char*	baud;		/* option text the mode used in the broadcast test */
 	const char*	disconnect_opts;	/* broadcast-execute exists only for RTU */

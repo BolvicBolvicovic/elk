@@ -33,7 +33,7 @@ The transports used to be Modbus-specific end to end, with the layer order `serv
 transports sat on top of the protocol instead of under it (the adapters have moved to `src/proto`, the bullets below describe the original problem):
 
 - Every server file is one framing times one medium (`tcp`, `rtu`, `ascii`, `rtu-tcp`, `ascii-tcp`,
-  `udp`, `rtu-udp`, `ascii-udp`), and `elk_mode_t` enumerates that product. MBAP parsing
+  `udp`, `rtu-udp`, `ascii-udp`), and `elk_transport_t` enumerates that product. MBAP parsing
   (`net_mbap_respond`), the RTU framer (`src/proto/rtu_framer.c`, t3.5 gaps) and ASCII scanning live inside
   the transports.
 - `proto/proto_common.h` includes `modbus/mbap.h` and `modbus/ascii.h`; `pending_response_t` is sized by
@@ -53,7 +53,7 @@ Target model, four kinds of object owned by the context:
   TLS. Moves bytes or datagrams and reports peers; knows no protocol. Servers and remotes use the
   same links (a remote is an outbound link).
 - **Endpoint**: one link plus one protocol adapter (Modbus MBAP, RTU, ASCII, later others) and its
-  options. Today's eight modes become endpoint presets; the config mode names stay as aliases.
+  options. Today's eight transports become endpoint presets; the config transport names stay as aliases.
   C (`elk_endpoint_*`), Python (`Endpoint`), HTTP (`/api/endpoint/...`), the config (`(endpoint ...)`,
   `--endpoint`) and the source (`src/endpoint/`) all say endpoint, with no alias: "server" means the
   whole that runs every endpoint of a context, not one of them.
@@ -70,7 +70,7 @@ Target model, four kinds of object owned by the context:
   is not addressing — it is the byte FC 17 Report Server ID returns, so it stays device data.)
   Links, endpoints and devices are many-to-many through bindings, so one device can be served on
   several endpoints and protocols at once. An endpoint with no binding written out (today's
-  `(endpoint (mode tcp) (port 502))`) binds every device by unit id.
+  `(endpoint (transport tcp) (port 502))`) binds every device by unit id.
 
 Design rules:
 
@@ -131,7 +131,7 @@ Phase B, prove it:
    - The device fault is the protocol-neutral `error` (optional `code`); each adapter maps it to its
      own error. Modbus is done (exception `code`, default 04); the MQTT adapter adds its mapping and a
      row on [the error fault page](../user/config/faults/error.md).
-   - Decided: a broker is a *remote*, not an endpoint kind. `(remote "broker" (mode mqtt) ...)` is an
+   - Decided: a broker is a *remote*, not an endpoint kind. `(remote "broker" (transport mqtt) ...)` is an
      outbound publisher connection of the context; a device is published under its
      `(id (mqtt "/prefix"))` prefix, each point below it at its `(mqtt "/topic")`
      (`broker-address:port/prefix/topic`), when its value changes. An endpoint that *serves* MQTT

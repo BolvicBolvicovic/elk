@@ -1,8 +1,8 @@
 ; This is a profile where I test the config format. Content will vary over time.
 
 ; --- FIRST THOUGHT ITERATION ---
-(endpoint "default-tcp" (mode tcp)) ; Testing defaults
-; (endpoint "default-tcp" (protocol modbus) (mode tcp)) ; This is the future default for modbus tcp
+(endpoint "default-tcp" (transport tcp)) ; Testing defaults
+; (endpoint "default-tcp" (protocol modbus) (transport tcp)) ; This is the future default for modbus tcp
 ; (endpoint "default-mqtt" (protocol mqtt)) ; This is the future default for mqtt. It is not the broker, just the endpoint.
 ; (endpoint "default-mqtt-broker" (protocol mqtt) (mqtt-broker)) ; This is the future default for mqtt broker.
 

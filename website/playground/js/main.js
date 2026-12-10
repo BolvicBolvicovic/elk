@@ -169,22 +169,22 @@ function codeLink(id, what) {
 // Clients (one card per node that opened one), servers, devices, remotes. A node's log goes to its
 // client card, else to the first device it added; a node with neither shows no log.
 function render(state) {
-	const serverId = (s) => `server:${s.id || `${s.mode}:${s.port}`}`;
+	const serverId = (s) => `server:${s.id || `${s.transport}:${s.port}`}`;
 	const clientNodes = [...new Set(state.clients.map((c) => c.node))];
 	const logShown = new Set(clientNodes);
 	const clients = clientNodes.map((node) => {
 		const mine = state.clients.filter((c) => c.node === node);
 		return {
-			id: `client:${node}`, kind: 'client', title: `${mine[0].mode} client`, head: codeLink(node, 'runs this client'),
-			links: state.servers.filter((s) => mine.some((c) => c.mode === s.mode && c.port === s.port)).map(serverId),
-			lines: mine.map((c) => ({ text: `${c.mode} ${c.host}:${c.port}`, cls: 'mono' })),
+			id: `client:${node}`, kind: 'client', title: `${mine[0].transport} client`, head: codeLink(node, 'runs this client'),
+			links: state.servers.filter((s) => mine.some((c) => c.transport === s.transport && c.port === s.port)).map(serverId),
+			lines: mine.map((c) => ({ text: `${c.transport} ${c.host}:${c.port}`, cls: 'mono' })),
 			log: nodeLogs.get(node),
 		};
 	});
 	const servers = state.servers.map((s) => ({
 		id: serverId(s), kind: 'server', title: s.id || 'server', count: s.requests,
 		links: state.devices.filter((d) => (d.servers.length ? d.servers.includes(s.id) : !s.id)).map((d) => `device:${d.unit}`),
-		lines: [{ text: `${s.mode} ${s.address}:${s.port}`, cls: 'mono' },
+		lines: [{ text: `${s.transport} ${s.address}:${s.port}`, cls: 'mono' },
 			{ text: `${s.connections} connection${s.connections === 1 ? '' : 's'} · ${s.requests} requests`, cls: 'faint' }],
 	}));
 	const devices = state.devices.map((d) => {
@@ -300,8 +300,8 @@ function faultControls(d) {
 function renderClientServers(servers) {
 	const sel = $('c-server');
 	const keep = sel.value;
-	const options = servers.filter((s) => ['tcp', 'udp', 'rtu-tcp', 'rtu-udp', 'ascii-tcp', 'ascii-udp'].includes(s.mode))
-		.map((s) => new Option(`${s.id ? `${s.id} · ` : ''}${s.mode} :${s.port}`, `${s.mode} ${s.port}`));
+	const options = servers.filter((s) => ['tcp', 'udp', 'rtu-tcp', 'rtu-udp', 'ascii-tcp', 'ascii-udp'].includes(s.transport))
+		.map((s) => new Option(`${s.id ? `${s.id} · ` : ''}${s.transport} :${s.port}`, `${s.transport} ${s.port}`));
 	if (options.map((o) => o.value).join() === [...sel.options].map((o) => o.value).join()) return;
 	sel.replaceChildren(...options);
 	if ([...sel.options].some((o) => o.value === keep)) sel.value = keep;
@@ -317,8 +317,8 @@ let requestId = 0;
 function sendRequest(e) {
 	e.preventDefault();
 	if (!worker || !running || !$('c-server').value) return log('warn', 'nothing to talk to: run a server first');
-	const [mode, port] = $('c-server').value.split(' ');
-	const req = { type: 'request', id: ++requestId, mode, host: '127.0.0.1', port: Number(port),
+	const [transport, port] = $('c-server').value.split(' ');
+	const req = { type: 'request', id: ++requestId, transport, host: '127.0.0.1', port: Number(port),
 		      unit: Number($('c-unit').value), fc: Number($('c-fc').value), address: Number($('c-address').value),
 		      count: Number($('c-count').value), value: Number($('c-value').value) };
 	const what = `${$('c-fc').selectedOptions[0].text} ${req.address}${req.fc < 5 ? ` ×${req.count}` : ` = ${req.value}`} @ unit ${req.unit}`;

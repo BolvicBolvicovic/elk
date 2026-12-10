@@ -25,7 +25,7 @@ config_endpoint_defaults(config_endpoint_t* ep)
 {
 	memset(ep, 0, sizeof(*ep));
 	strcpy(ep->address, "127.0.0.1");
-	ep->mode              = ELK_MODE_TCP;
+	ep->transport         = ELK_TRANSPORT_TCP;
 	ep->port              = ENDPOINT_DEFAULT_PORT;
 	ep->idle_timeout_ms   = ENDPOINT_DEFAULT_IDLE_TIMEOUT_MS;
 	ep->baud              = ENDPOINT_DEFAULT_BAUD;	/* frame gap 0: auto, derived from baud or the default gap */
@@ -130,7 +130,7 @@ parse_tls(form_ctx_t* ctx, s7_pointer options, config_endpoint_t* ep)
 #endif
 
 /* (http (port N) (address "ADDR") (control on) (ui on) (allowed-host "NAME")...): the health, readiness,
- * Prometheus, optional control and web UI endpoint, any mode. */
+ * Prometheus, optional control and web UI endpoint, any transport. */
 static bool
 parse_http(form_ctx_t* ctx, s7_pointer options, config_endpoint_t* ep)
 {
@@ -182,39 +182,39 @@ parse_http(form_ctx_t* ctx, s7_pointer options, config_endpoint_t* ep)
 	return true;
 }
 
-static const char* const TCP_KEYS[] = { "mode", "port", "address", "seed", "idle-timeout-ms", "tls", "show-registers" };
-static const char* const UDP_KEYS[] = { "mode", "port", "address", "seed", "show-registers" };
-static const char* const RTU_UDP_KEYS[] = { "mode", "port", "address", "seed", "broadcast-execute", "show-registers" };
-static const char* const ASCII_TCP_KEYS[] = { "mode", "port", "address", "seed", "idle-timeout-ms", "show-registers" };
-static const char* const RTU_TCP_KEYS[] = { "mode", "port", "address", "seed", "idle-timeout-ms", "baud", "frame-gap-ms", "broadcast-execute", "show-registers" };
-static const char* const RTU_SERIAL_KEYS[] = { "mode", "seed", "baud", "frame-gap-ms", "strict-t15", "char-timing", "broadcast-execute", "parity", "stop-bits", "show-registers" };
-static const char* const ASCII_SERIAL_KEYS[] = { "mode", "seed", "baud", "data-bits", "parity", "stop-bits", "show-registers" };
-static const char* const RTU_DEVICE_KEYS[] = { "mode", "seed", "baud", "frame-gap-ms", "strict-t15", "char-timing", "broadcast-execute", "parity", "stop-bits", "show-registers", "rs485", "rts-active", "rts-delay-before-us", "rts-delay-after-us" };
-static const char* const ASCII_DEVICE_KEYS[] = { "mode", "seed", "baud", "data-bits", "parity", "stop-bits", "show-registers", "rs485", "rts-active", "rts-delay-before-us", "rts-delay-after-us" };
+static const char* const TCP_KEYS[] = { "transport", "port", "address", "seed", "idle-timeout-ms", "tls", "show-registers" };
+static const char* const UDP_KEYS[] = { "transport", "port", "address", "seed", "show-registers" };
+static const char* const RTU_UDP_KEYS[] = { "transport", "port", "address", "seed", "broadcast-execute", "show-registers" };
+static const char* const ASCII_TCP_KEYS[] = { "transport", "port", "address", "seed", "idle-timeout-ms", "show-registers" };
+static const char* const RTU_TCP_KEYS[] = { "transport", "port", "address", "seed", "idle-timeout-ms", "baud", "frame-gap-ms", "broadcast-execute", "show-registers" };
+static const char* const RTU_SERIAL_KEYS[] = { "transport", "seed", "baud", "frame-gap-ms", "strict-t15", "char-timing", "broadcast-execute", "parity", "stop-bits", "show-registers" };
+static const char* const ASCII_SERIAL_KEYS[] = { "transport", "seed", "baud", "data-bits", "parity", "stop-bits", "show-registers" };
+static const char* const RTU_DEVICE_KEYS[] = { "transport", "seed", "baud", "frame-gap-ms", "strict-t15", "char-timing", "broadcast-execute", "parity", "stop-bits", "show-registers", "rs485", "rts-active", "rts-delay-before-us", "rts-delay-after-us" };
+static const char* const ASCII_DEVICE_KEYS[] = { "transport", "seed", "baud", "data-bits", "parity", "stop-bits", "show-registers", "rs485", "rts-active", "rts-delay-before-us", "rts-delay-after-us" };
 
-/** @brief The (endpoint ...) keys each mode accepts; the host-only fd modes accept none. */
+/** @brief The (endpoint ...) keys each transport accepts; the host-only fd transports accept none. */
 static const struct
 {
 	const char* const*	keys;
 	u32			count;
-} MODE_KEYS[MODE_COUNT] = {
-	[ELK_MODE_TCP]          = { TCP_KEYS,          ARRAY_COUNT(TCP_KEYS) },
-	[ELK_MODE_UDP]          = { UDP_KEYS,          ARRAY_COUNT(UDP_KEYS) },
-	[ELK_MODE_ASCII_UDP]    = { UDP_KEYS,          ARRAY_COUNT(UDP_KEYS) },
-	[ELK_MODE_RTU_UDP]      = { RTU_UDP_KEYS,      ARRAY_COUNT(RTU_UDP_KEYS) },
-	[ELK_MODE_ASCII_TCP]    = { ASCII_TCP_KEYS,    ARRAY_COUNT(ASCII_TCP_KEYS) },
-	[ELK_MODE_RTU_TCP]      = { RTU_TCP_KEYS,      ARRAY_COUNT(RTU_TCP_KEYS) },
-	[ELK_MODE_RTU_PTY]      = { RTU_SERIAL_KEYS,   ARRAY_COUNT(RTU_SERIAL_KEYS) },
-	[ELK_MODE_RTU_DEVICE]   = { RTU_DEVICE_KEYS,   ARRAY_COUNT(RTU_DEVICE_KEYS) },
-	[ELK_MODE_ASCII_PTY]    = { ASCII_SERIAL_KEYS, ARRAY_COUNT(ASCII_SERIAL_KEYS) },
-	[ELK_MODE_ASCII_DEVICE] = { ASCII_DEVICE_KEYS, ARRAY_COUNT(ASCII_DEVICE_KEYS) },
+} TRANSPORT_KEYS[TRANSPORT_COUNT] = {
+	[ELK_TRANSPORT_TCP]          = { TCP_KEYS,          ARRAY_COUNT(TCP_KEYS) },
+	[ELK_TRANSPORT_UDP]          = { UDP_KEYS,          ARRAY_COUNT(UDP_KEYS) },
+	[ELK_TRANSPORT_ASCII_UDP]    = { UDP_KEYS,          ARRAY_COUNT(UDP_KEYS) },
+	[ELK_TRANSPORT_RTU_UDP]      = { RTU_UDP_KEYS,      ARRAY_COUNT(RTU_UDP_KEYS) },
+	[ELK_TRANSPORT_ASCII_TCP]    = { ASCII_TCP_KEYS,    ARRAY_COUNT(ASCII_TCP_KEYS) },
+	[ELK_TRANSPORT_RTU_TCP]      = { RTU_TCP_KEYS,      ARRAY_COUNT(RTU_TCP_KEYS) },
+	[ELK_TRANSPORT_RTU_PTY]      = { RTU_SERIAL_KEYS,   ARRAY_COUNT(RTU_SERIAL_KEYS) },
+	[ELK_TRANSPORT_RTU_DEVICE]   = { RTU_DEVICE_KEYS,   ARRAY_COUNT(RTU_DEVICE_KEYS) },
+	[ELK_TRANSPORT_ASCII_PTY]    = { ASCII_SERIAL_KEYS, ARRAY_COUNT(ASCII_SERIAL_KEYS) },
+	[ELK_TRANSPORT_ASCII_DEVICE] = { ASCII_DEVICE_KEYS, ARRAY_COUNT(ASCII_DEVICE_KEYS) },
 };
 
 static bool
 parse_endpoint(form_ctx_t* ctx, s7_pointer form, config_endpoint_t* ep)
 {
 	FORM_SCOPE(ctx, form);
-	static const char* const keys[] = { "mode", "path", "port", "address", "seed", "idle-timeout-ms", "frame-gap-ms", "baud", "strict-t15", "char-timing", "broadcast-execute", "data-bits", "parity", "stop-bits", "rs485", "rts-active", "rts-delay-before-us", "rts-delay-after-us", "tls", "http", "fault", "show-registers" };
+	static const char* const keys[] = { "transport", "path", "port", "address", "seed", "idle-timeout-ms", "frame-gap-ms", "baud", "strict-t15", "char-timing", "broadcast-execute", "data-bits", "parity", "stop-bits", "rs485", "rts-active", "rts-delay-before-us", "rts-delay-after-us", "tls", "http", "fault", "show-registers" };
 	s7_pointer	options           = s7_cddr(form);
 	s64		port              = ep->port;
 	s64		seed              = ep->seed;
@@ -226,7 +226,7 @@ parse_endpoint(form_ctx_t* ctx, s7_pointer form, config_endpoint_t* ep)
 	s64		stop_bits         = ep->stop_bits;
 	parity_t	parity            = ep->parity;
 	os_rs485_t	rs485             = ep->rs485;
-	elk_mode_t	mode              = ep->mode;
+	elk_transport_t	transport         = ep->transport;
 	bool		strict_t15        = ep->strict_t15;
 	bool		char_timing       = ep->char_timing;
 	bool		broadcast_execute = ep->broadcast_execute;
@@ -255,21 +255,21 @@ parse_endpoint(form_ctx_t* ctx, s7_pointer form, config_endpoint_t* ep)
 		return form_fail(ctx, "tls: built without TLS support");
 #endif
 
-	if (!form_opt_mode(ctx, options, "mode", MODE_CONFIG, &mode))
+	if (!form_opt_transport(ctx, options, "transport", TRANSPORT_CONFIG, &transport))
 		return false;
 
 	if (!form_opt_string(ctx, options, "path", &path))
 		return false;
 
 	/* ASCII never executes broadcasts; call that out instead of relying on the
-	 * generic mode check below. */
-	if (mode_is(mode, MODE_ASCII) &&
+	 * generic transport check below. */
+	if (transport_is(transport, TRANSPORT_ASCII) &&
 	    !form_is_absent(ctx, form_find(ctx, options, "broadcast-execute")))
-		return form_fail(ctx, "endpoint: broadcast-execute is not valid in %s mode (ASCII never executes unit-0 broadcasts)",
-				 elk_mode_name(mode));
+		return form_fail(ctx, "endpoint: broadcast-execute is not valid for transport %s (ASCII never executes unit-0 broadcasts)",
+				 elk_transport_name(transport));
 
 	/* Check presence, not value: even a default-valued option is rejected when
-	 * the mode does not support it. (path) has its own required/forbidden checks below. */
+	 * the transport does not support it. (path) has its own required/forbidden checks below. */
 	for (u32 i = 0; i < ARRAY_COUNT(keys); i++)
 	{
 		bool supported = false;
@@ -279,15 +279,15 @@ parse_endpoint(form_ctx_t* ctx, s7_pointer form, config_endpoint_t* ep)
 		    strcmp(keys[i], "fault") == 0 ||
 		    form_is_absent(ctx, form_find(ctx, options, keys[i])))
 			continue;
-		for (u32 j = 0; j < MODE_KEYS[mode].count; j++)
+		for (u32 j = 0; j < TRANSPORT_KEYS[transport].count; j++)
 		{
-			if (strcmp(keys[i], MODE_KEYS[mode].keys[j]) != 0)
+			if (strcmp(keys[i], TRANSPORT_KEYS[transport].keys[j]) != 0)
 				continue;
 			supported = true;
 			break;
 		}
 		if (!supported)
-			return form_fail(ctx, "endpoint: %s is not valid in %s mode", keys[i], elk_mode_name(mode));
+			return form_fail(ctx, "endpoint: %s is not valid for transport %s", keys[i], elk_transport_name(transport));
 	}
 
 #if WITH_TLS
@@ -317,9 +317,9 @@ parse_endpoint(form_ctx_t* ctx, s7_pointer form, config_endpoint_t* ep)
 			return false;
 	}
 	if ((ep->faults.present & FAULT_BIT(FAULT_DISCONNECT)) != 0 &&
-	    !mode_is(mode, MODE_TCP))
-		return form_fail(ctx, "endpoint: (fault (kind disconnect)) is not valid in %s mode (TCP-like transports only)",
-				 elk_mode_name(mode));
+	    !transport_is(transport, TRANSPORT_TCP))
+		return form_fail(ctx, "endpoint: (fault (kind disconnect)) is not valid for transport %s (TCP-like transports only)",
+				 elk_transport_name(transport));
 
 	if (!form_opt_int(ctx, options, "seed", 0, 4294967295LL, &seed))
 		return false;
@@ -346,8 +346,8 @@ parse_endpoint(form_ctx_t* ctx, s7_pointer form, config_endpoint_t* ep)
 
 	if (char_timing &&
 	    baud == 0 &&
-	    mode == ELK_MODE_RTU_PTY)
-		return form_fail(ctx, "endpoint: char-timing needs (baud N) in rtu-pty mode");
+	    transport == ELK_TRANSPORT_RTU_PTY)
+		return form_fail(ctx, "endpoint: char-timing needs (baud N) in the rtu-pty transport");
 
 	if (!form_opt_bool(ctx, options, "broadcast-execute", &broadcast_execute))
 		return false;
@@ -376,13 +376,13 @@ parse_endpoint(form_ctx_t* ctx, s7_pointer form, config_endpoint_t* ep)
 		return form_fail(ctx, "endpoint: address '%s' is not an IPv4 or IPv6 address or a host name "
 				 "(letters, digits, '.', '-' and '_')", address);
 
-	if (mode_is(mode, MODE_SERIAL) &&
+	if (transport_is(transport, TRANSPORT_SERIAL) &&
 	    !path)
-		return form_fail(ctx, "endpoint: (path ...) is required in rtu-device and ascii-device modes");
+		return form_fail(ctx, "endpoint: (path ...) is required in rtu-device and ascii-device transports");
 
 	if (path &&
-	    !mode_is(mode, MODE_SERIAL))
-		return form_fail(ctx, "endpoint: (path ...) is only valid in rtu-device and ascii-device modes");
+	    !transport_is(transport, TRANSPORT_SERIAL))
+		return form_fail(ctx, "endpoint: (path ...) is only valid in rtu-device and ascii-device transports");
 
 	if (path && strlen(path) >= ENDPOINT_PATH_MAX)
 		return form_fail(ctx, "endpoint: path is too long (max %d characters)", ENDPOINT_PATH_MAX - 1);
@@ -392,11 +392,11 @@ parse_endpoint(form_ctx_t* ctx, s7_pointer form, config_endpoint_t* ep)
 	if (path)
 		strcpy(ep->path, path);
 
-	ep->mode              = mode;
+	ep->transport              = transport;
 	ep->port              = (u16)(ep->tls_enabled && !port_given ? CONFIG_DEFAULT_TLS_PORT : port);
 	if (ep->http_enabled &&
 	    ep->http_port == ep->port &&
-	    mode_is(mode, MODE_TCP))
+	    transport_is(transport, TRANSPORT_TCP))
 		return form_fail(ctx, "http: port %u is already the Modbus endpoint port", ep->port);
 	ep->seed              = (u32)seed;
 	ep->idle_timeout_ms   = (u32)idle;
@@ -462,7 +462,7 @@ endpoint_devices(const config_t* config, u32 s, const device_t** out)
 	return n;
 }
 
-/** @brief Unit ids, any-unit, RTU/ASCII unit range and fault/mode rules of the devices of each endpoint. */
+/** @brief Unit ids, any-unit, RTU/ASCII unit range and fault/transport rules of the devices of each endpoint. */
 static bool
 check_endpoint_devices(form_ctx_t* ctx, const config_t* config)
 {
@@ -472,7 +472,7 @@ check_endpoint_devices(form_ctx_t* ctx, const config_t* config)
 		const device_t*		devs[ENDPOINT_MAX_DEVICES];
 		u32			n = endpoint_devices(config, s, devs);
 		const device_t*		any = NULL;
-		bool			tcp_like = mode_is(ep->mode, MODE_TCP);
+		bool			tcp_like = transport_is(ep->transport, TRANSPORT_TCP);
 
 		if (n == 0)
 			return form_fail_line(ctx, (s32)ep->line, "endpoint '%s' serves no device; add (endpoints \"%s\") to a device",
@@ -508,20 +508,20 @@ check_endpoint_devices(form_ctx_t* ctx, const config_t* config)
 				(dev->faults.present & FAULT_BIT(FAULT_DISCONNECT)) != 0;
 			s32		line = device_line(config, dev);
 
-			if (!mode_is(ep->mode, MODE_MBAP) &&
+			if (!transport_is(ep->transport, TRANSPORT_MBAP) &&
 			    (id == 0 || id > 247))
 				return form_fail_line(ctx, line, "device '%s': unit-id %u is not valid for RTU/ASCII (allowed: 1-247; 0 is broadcast, 248-255 reserved)",
 						 dev->name, id);
-			if (mode_is(ep->mode, MODE_MBAP) &&
+			if (transport_is(ep->transport, TRANSPORT_MBAP) &&
 			    (base_checksum ||
 			     device_machine_corrupt_mode_present(dev, FAULT_CORRUPT_CHECKSUM)))
-				return form_fail_line(ctx, line, "device '%s': corrupt mode checksum is not valid in %s mode (MBAP frames have no checksum)",
-						 dev->name, elk_mode_name(ep->mode));
+				return form_fail_line(ctx, line, "device '%s': corrupt mode checksum is not valid for transport %s (MBAP frames have no checksum)",
+						 dev->name, elk_transport_name(ep->transport));
 			if (!tcp_like &&
 			    (base_disconnect ||
 			     device_machine_fault_present(dev, FAULT_DISCONNECT)))
-				return form_fail_line(ctx, line, "device '%s': (fault (kind disconnect)) is not valid in %s mode (TCP-like transports only)",
-						 dev->name, elk_mode_name(ep->mode));
+				return form_fail_line(ctx, line, "device '%s': (fault (kind disconnect)) is not valid for transport %s (TCP-like transports only)",
+						 dev->name, elk_transport_name(ep->transport));
 		}
 	}
 	return true;
@@ -554,11 +554,11 @@ endpoint_listeners(const config_endpoint_t* ep, struct listener_t* out)
 {
 	u32 n = 0;
 
-	if (mode_is(ep->mode, MODE_TCP))
+	if (transport_is(ep->transport, TRANSPORT_TCP))
 		out[n++] = (struct listener_t){ LISTEN_TCP, ep->address, ep->port };
-	else if (mode_is(ep->mode, MODE_UDP))
+	else if (transport_is(ep->transport, TRANSPORT_UDP))
 		out[n++] = (struct listener_t){ LISTEN_UDP, ep->address, ep->port };
-	else if (mode_is(ep->mode, MODE_SERIAL))
+	else if (transport_is(ep->transport, TRANSPORT_SERIAL))
 		out[n++] = (struct listener_t){ LISTEN_SERIAL, ep->path, 0 };
 	if (ep->http_enabled)
 		out[n++] = (struct listener_t){ LISTEN_TCP, ep->http_address, ep->http_port };

@@ -739,7 +739,7 @@ main(int argc, char** argv)
 
 	if (test)
 	{
-		options.mode = ELK_MODE_TCP;
+		options.transport = ELK_TRANSPORT_TCP;
 		options.address = "127.0.0.1";
 		options.port = free_port();
 		http_port = 0;

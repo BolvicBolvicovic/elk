@@ -21,7 +21,7 @@
 #include "os/os_time.h"
 #include "os/os_wait.h"
 #include "util/log.h"
-#include "util/mode.h"
+#include "util/transport.h"
 #include "util/serial_rts.h"
 #include "vlib/arena.h"
 #include <stdarg.h>
@@ -162,25 +162,25 @@ client_set_error(client_t* c, const char* fmt, ...)
 static inline bool
 is_serial(const client_t* c)
 {
-	return mode_is(c->o.mode, MODE_SERIAL);
+	return transport_is(c->o.transport, TRANSPORT_SERIAL);
 }
 
 static inline bool
 is_datagram(const client_t* c)
 {
-	return mode_is(c->o.mode, MODE_UDP);
+	return transport_is(c->o.transport, TRANSPORT_UDP);
 }
 
 static inline bool
 is_rtu(const client_t* c)
 {
-	return mode_is(c->o.mode, MODE_RTU);
+	return transport_is(c->o.transport, TRANSPORT_RTU);
 }
 
 static inline bool
 is_ascii(const client_t* c)
 {
-	return mode_is(c->o.mode, MODE_ASCII);
+	return transport_is(c->o.transport, TRANSPORT_ASCII);
 }
 
 elk_result_t
@@ -198,14 +198,14 @@ client_new(const client_options_t* options, client_t** out)
 		client_detached_errorf("options are required");
 		return ELK_ERR_INVALID;
 	}
-	if (!mode_is(options->mode, MODE_CLIENT))
+	if (!transport_is(options->transport, TRANSPORT_CLIENT))
 	{
-		client_detached_errorf("mode %d is not a client mode", (int)options->mode);
+		client_detached_errorf("transport %d is not a client transport", (int)options->transport);
 		return ELK_ERR_INVALID;
 	}
-	if (options->tls && options->mode != ELK_MODE_TCP)
+	if (options->tls && options->transport != ELK_TRANSPORT_TCP)
 	{
-		client_detached_errorf("TLS is only available in the tcp mode");
+		client_detached_errorf("TLS is only available for the tcp transport");
 		return ELK_ERR_INVALID;
 	}
 	if (options->tls && !net_tls_supported())

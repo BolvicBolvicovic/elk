@@ -1,6 +1,6 @@
 # Serial framing (RTU and ASCII)
 
-How RTU and ASCII frames are delimited and what is dropped, in every mode that carries them.
+How RTU and ASCII frames are delimited and what is dropped, in every transport that carries them.
 
 ## Behaviour
 
@@ -24,13 +24,13 @@ has no RTU timing options.
 - Rejected or undecodable frames increment FC08 `0x000C` on every device.
 - Serial ASCII ttys default to 8N1; `(data-bits 7) (parity even) (stop-bits 1)` selects 7E1 but does
   not change framing.
-- `ascii-tcp` carries the same frames over TCP and accepts only `mode`, `port`, `address`, `seed`, and
+- `ascii-tcp` carries the same frames over TCP and accepts only `transport`, `port`, `address`, `seed`, and
   `idle-timeout-ms`.
 - All ASCII modes ignore unit-0 broadcasts and reject `broadcast-execute`.
 
 ## See also
 
-- [mode](mode.md)
+- [transport](transport.md)
 - [baud](baud.md)
 - [frame-gap-ms](frame-gap-ms.md)
 - [strict-t15](strict-t15.md)

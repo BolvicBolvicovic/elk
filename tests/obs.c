@@ -1271,7 +1271,7 @@ TEST(ObsCountsFramesAndBytesOnUdp)
 	DEFER(ts_defer_destroy, &ctx);
 	wire_setup(&ctx);
 	o.id = "ep";
-	o.mode = ELK_MODE_UDP;
+	o.transport = ELK_TRANSPORT_UDP;
 	o.port = ts_free_port();
 	ASSERT_EQ(elk_endpoint_create(ctx, &o, &endpoint), ELK_OK);
 	DEFER(ts_defer_endpoint_close, &endpoint);
@@ -1308,7 +1308,7 @@ TEST(ObsCountsFramesAndBytesOnTheSerialLine)
 	DEFER(ts_defer_close_fd, &pair[0]);
 	DEFER(ts_defer_close_fd, &pair[1]);
 	o.id = "ep";
-	o.mode         = ELK_MODE_RTU_FD;
+	o.transport         = ELK_TRANSPORT_RTU_FD;
 	o.fd           = pair[1];
 	o.frame_gap_ms = 2;
 	ASSERT_EQ(elk_endpoint_create(ctx, &o, &endpoint), ELK_OK);

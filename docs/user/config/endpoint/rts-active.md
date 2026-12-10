@@ -27,7 +27,7 @@ The Windows RTS toggle mode of `kernel` only knows `high`, so `low` makes the en
 ## Examples
 
 ```scheme
-(endpoint "rtu-device" (mode rtu-device) (path "/dev/ttyS1") (rs485 kernel) (rts-active low))
+(endpoint "rtu-device" (transport rtu-device) (path "/dev/ttyS1") (rs485 kernel) (rts-active low))
 (device "device-1" (id (modbus 1)) (point "holding-1" (id (modbus (holding 0))) readable writable (static 1)))
 ```
 

@@ -22,15 +22,15 @@ Declare the remote before you load a config that uses it: the actions of the fil
 
 ## An MQTT broker is a remote too
 
-`ELK_MODE_MQTT` makes the remote a publisher instead of a Modbus client (the config's
-[`(remote (mode mqtt))`](../config/remote/mqtt.md)): the context connects to the broker and pushes the
+`ELK_TRANSPORT_MQTT` makes the remote a publisher instead of a Modbus client (the config's
+[`(remote (transport mqtt))`](../config/remote/mqtt.md)): the context connects to the broker and pushes the
 points that have a device prefix (@ref elk_device_set_mqtt_prefix "elk_device_set_mqtt_prefix()") and
 an `id.mqtt` whenever their value changes. It takes no Modbus client options (no unit, timeout,
 TLS or serial line), so set only `address` and `port`:
 
 ```c
 elk_client_options_t o = elk_client_options_defaults();
-o.mode    = ELK_MODE_MQTT;
+o.transport = ELK_TRANSPORT_MQTT;
 o.address = "127.0.0.1";
 o.port    = 1883;
 

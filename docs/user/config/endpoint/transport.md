@@ -1,11 +1,11 @@
-# `(endpoint (mode ...))`
+# `(endpoint (transport ...))`
 
 Selects the transport the endpoint speaks: Modbus TCP, UDP, RTU or ASCII, on a socket, a PTY or a serial device.
 
 ## Syntax
 
 ```scheme
-(mode tcp|udp|rtu-pty|rtu-device|rtu-tcp|rtu-udp|ascii-pty|ascii-device|ascii-tcp|ascii-udp)
+(transport tcp|udp|rtu-pty|rtu-device|rtu-tcp|rtu-udp|ascii-pty|ascii-device|ascii-tcp|ascii-udp)
 ```
 
 ## Default
@@ -18,9 +18,9 @@ Selects the transport the endpoint speaks: Modbus TCP, UDP, RTU or ASCII, on a s
 
 ## Behaviour
 
-There are ten modes. Device modes require `(path "PATH")`; the others forbid it.
+There are ten transports. Device transports require `(path "PATH")`; the others forbid it.
 
-| Mode | Transport | `(path ...)` |
+| Transport | Framing | `(path ...)` |
 |---|---|---|
 | `tcp` | Modbus TCP (MBAP) on a TCP listen socket, optionally wrapped in TLS | forbidden |
 | `rtu-pty` | Modbus RTU on a new Linux PTY (slave path is printed at startup) | forbidden |
@@ -35,14 +35,14 @@ There are ten modes. Device modes require `(path "PATH")`; the others forbid it.
 
 For how RTU and ASCII frames are delimited, see [serial framing](framing.md).
 
-MQTT is not an endpoint mode. elk does not serve MQTT: a broker is an outbound
+MQTT is not an endpoint transport. elk does not serve MQTT: a broker is an outbound
 [remote](../remote/mqtt.md) that publishes the points of the simulated devices
-(`(remote ... (mode mqtt))`), and `(mode mqtt)` in an `(endpoint ...)` is rejected.
+(`(remote ... (transport mqtt))`), and `(transport mqtt)` in an `(endpoint ...)` is rejected.
 
-### Datagram modes
+### Datagram transports
 
-In the three UDP modes replies go to the source address of the request, and there are no
-connections. Each accepts only `mode`, `port`, `address` and `seed` (`rtu-udp` also
+In the three UDP transports replies go to the source address of the request, and there are no
+connections. Each accepts only `transport`, `port`, `address` and `seed` (`rtu-udp` also
 [`broadcast-execute`](broadcast-execute.md)); `tls`, `idle-timeout-ms` (there are no connections),
 serial line options and RTU timing options are rejected at load time.
 
@@ -59,57 +59,57 @@ serial line options and RTU timing options are rejected at load time.
 ## Examples
 
 ```scheme
-(endpoint "tcp" (mode tcp) (port 1502) (address "127.0.0.1") (seed 1))
+(endpoint "tcp" (transport tcp) (port 1502) (address "127.0.0.1") (seed 1))
 (device "device-1" (id (modbus 1)) (point "holding-1" (id (modbus (holding 0))) readable writable (static 1)))
 ```
 
 ```scheme
-(endpoint "rtu-pty" (mode rtu-pty) (baud 9600) (frame-gap-ms 20)
+(endpoint "rtu-pty" (transport rtu-pty) (baud 9600) (frame-gap-ms 20)
         (parity even) (stop-bits 2) (strict-t15 on))
 (device "device-1" (id (modbus 1)) (point "holding-1" (id (modbus (holding 0))) readable writable (static 1)))
 ```
 
 ```scheme
-(endpoint "rtu-device" (mode rtu-device) (path "/dev/ttyUSB0") (baud 19200) (broadcast-execute on))
+(endpoint "rtu-device" (transport rtu-device) (path "/dev/ttyUSB0") (baud 19200) (broadcast-execute on))
 (device "device-1" (id (modbus 1)) (point "holding-1" (id (modbus (holding 0))) readable writable (static 1)))
 ```
 
 ```scheme
-(endpoint "rtu-tcp" (mode rtu-tcp) (port 1502) (address "0.0.0.0") (baud 9600)
+(endpoint "rtu-tcp" (transport rtu-tcp) (port 1502) (address "0.0.0.0") (baud 9600)
         (idle-timeout-ms 5000) (broadcast-execute on))
 (device "device-1" (id (modbus 1)) (point "holding-1" (id (modbus (holding 0))) readable writable (static 1)))
 ```
 
 ```scheme
-(endpoint "ascii-pty" (mode ascii-pty) (data-bits 7) (parity even) (stop-bits 1)) ; 7E1 line
+(endpoint "ascii-pty" (transport ascii-pty) (data-bits 7) (parity even) (stop-bits 1)) ; 7E1 line
 (device "device-1" (id (modbus 1)) (point "holding-1" (id (modbus (holding 0))) readable writable (static 1)))
 ```
 
 ```scheme
-(endpoint "ascii-tcp" (mode ascii-tcp) (port 1502) (address "127.0.0.1") (idle-timeout-ms 5000))
+(endpoint "ascii-tcp" (transport ascii-tcp) (port 1502) (address "127.0.0.1") (idle-timeout-ms 5000))
 (device "device-1" (id (modbus 1)) (point "holding-1" (id (modbus (holding 0))) readable writable (static 1)))
 ```
 
 ```scheme
 ; Modbus UDP: one MBAP ADU per datagram; replies go to the sender's address
-(endpoint "udp" (mode udp) (port 1502) (address "127.0.0.1"))
+(endpoint "udp" (transport udp) (port 1502) (address "127.0.0.1"))
 (device "device-1" (id (modbus 1)) (point "holding-1" (id (modbus (holding 0))) readable writable (static 1)))
 ```
 
 ```scheme
 ; Modbus ASCII over UDP: one :...CR LF frame per datagram
-(endpoint "ascii-udp" (mode ascii-udp) (port 1502) (address "127.0.0.1"))
+(endpoint "ascii-udp" (transport ascii-udp) (port 1502) (address "127.0.0.1"))
 (device "device-1" (id (modbus 1)) (point "holding-1" (id (modbus (holding 0))) readable writable (static 1)))
 ```
 
 ```scheme
 ; Modbus RTU frames, one per UDP datagram
-(endpoint "rtu-udp" (mode rtu-udp) (port 1502) (address "127.0.0.1") (broadcast-execute off))
+(endpoint "rtu-udp" (transport rtu-udp) (port 1502) (address "127.0.0.1") (broadcast-execute off))
 (device "device-1" (id (modbus 1)) (point "holding-1" (id (modbus (holding 0))) readable writable (static 1)))
 ```
 
 ```scheme
-(endpoint "ascii-device" (mode ascii-device) (path "/dev/ttyUSB1"))
+(endpoint "ascii-device" (transport ascii-device) (path "/dev/ttyUSB1"))
 (device "device-1" (id (modbus 1)) (point "holding-1" (id (modbus (holding 0))) readable writable (static 1)))
 ```
 

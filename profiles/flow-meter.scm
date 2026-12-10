@@ -7,7 +7,7 @@
 ;   coil 0      reset totalizer (writable)
 ;   discrete 0  empty-pipe alarm
 
-(endpoint "default-tcp" (mode tcp) (port 1502))
+(endpoint "default-tcp" (transport tcp) (port 1502))
 
 (device "flow-meter"
   (id (modbus 1))

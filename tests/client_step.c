@@ -25,7 +25,7 @@ struct fx_t
 };
 
 static bool
-fx_start(fx_t* fx, elk_mode_t mode)
+fx_start(fx_t* fx, elk_transport_t mode)
 {
 	elk_device_t*	dev;
 	elk_endpoint_options_t	o = elk_endpoint_options_defaults();
@@ -42,7 +42,7 @@ fx_start(fx_t* fx, elk_mode_t mode)
 	if (!ts_add_u16_points(dev, ELK_HOLDING, 4, 100))
 		return false;
 	o.id   = "ep";
-	o.mode = mode;
+	o.transport = mode;
 	o.port = fx->port;
 	elk_endpoint_create(fx->ctx, &o, &fx->endpoint);
 	return fx->endpoint != NULL;
@@ -65,9 +65,9 @@ fx_stop(void* arg)
 
 /* Replaces the fixture's client; the one before it is freed. */
 static client_t*
-client_open(fx_t* fx, elk_mode_t mode, u16 port, u32 timeout_ms, u32 retries)
+client_open(fx_t* fx, elk_transport_t mode, u16 port, u32 timeout_ms, u32 retries)
 {
-	client_options_t	o = { .mode = mode, .address = "127.0.0.1", .port = port,
+	client_options_t	o = { .transport = mode, .address = "127.0.0.1", .port = port,
 				      .timeout_ms = timeout_ms, .retries = retries };
 
 	if (fx->client)
@@ -108,9 +108,9 @@ static const u8 read_holding_0_2[] = { 0x03, 0x00, 0x00, 0x00, 0x02 };
 TEST(StepReadAcrossFramings)
 {
 	/* Client and endpoint share the mode: the same value names the framing on both ends. */
-	static const elk_mode_t cases[] = {
-		ELK_MODE_TCP, ELK_MODE_RTU_TCP, ELK_MODE_ASCII_TCP,
-		ELK_MODE_UDP, ELK_MODE_RTU_UDP, ELK_MODE_ASCII_UDP,
+	static const elk_transport_t cases[] = {
+		ELK_TRANSPORT_TCP, ELK_TRANSPORT_RTU_TCP, ELK_TRANSPORT_ASCII_TCP,
+		ELK_TRANSPORT_UDP, ELK_TRANSPORT_RTU_UDP, ELK_TRANSPORT_ASCII_UDP,
 	};
 
 	for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); i++)
@@ -122,7 +122,7 @@ TEST(StepReadAcrossFramings)
 		u32		steps;
 
 		DEFER(fx_stop, &fixture);
-		test_case = elk_mode_name(cases[i]);
+		test_case = elk_transport_name(cases[i]);
 		ASSERT_EQ(fx_start(&fixture, cases[i]));
 		c = client_open(&fixture, cases[i], fixture.port, 1000, 0);
 		ASSERT_EQ(c != NULL);
@@ -149,8 +149,8 @@ TEST(StepReportsAnExceptionAndAnInvalidRequest)
 	fx_t		fixture = { 0 };
 
 	DEFER(fx_stop, &fixture);
-	ASSERT_EQ(fx_start(&fixture, ELK_MODE_TCP));
-	c = client_open(&fixture, ELK_MODE_TCP, fixture.port, 1000, 0);
+	ASSERT_EQ(fx_start(&fixture, ELK_TRANSPORT_TCP));
+	c = client_open(&fixture, ELK_TRANSPORT_TCP, fixture.port, 1000, 0);
 	ASSERT_EQ(c != NULL);
 	ASSERT_EQ(client_step(c, reply, sizeof(reply), &n), ELK_ERR_INVALID);	/* nothing started */
 	ASSERT_EQ(client_begin(c, 0, bad, sizeof(bad)), ELK_ERR_INVALID);	/* unit 0 over TCP */
@@ -171,7 +171,7 @@ TEST(StepConnectRefusedFailsWithoutBlocking)
 	fx_t		fixture = { 0 };
 
 	DEFER(fx_stop, &fixture);
-	c = client_open(&fixture, ELK_MODE_TCP, ts_free_port(), 5000, 0);
+	c = client_open(&fixture, ELK_TRANSPORT_TCP, ts_free_port(), 5000, 0);
 	ASSERT_EQ(c != NULL);
 	ASSERT_EQ(client_begin(c, 1, read_holding_0_2, sizeof(read_holding_0_2)), ELK_OK);
 	ASSERT_EQ(drive(c, NULL, reply, &n, &steps), ELK_ERR_IO);
@@ -196,8 +196,8 @@ TEST(StepTimesOutAndRetries)
 
 	/* An endpoint that is never stepped accepts nothing and answers nothing. */
 	DEFER(fx_stop, &fixture);
-	ASSERT_EQ(fx_start(&fixture, ELK_MODE_UDP));
-	c = client_open(&fixture, ELK_MODE_UDP, fixture.port, 100, 1);
+	ASSERT_EQ(fx_start(&fixture, ELK_TRANSPORT_UDP));
+	c = client_open(&fixture, ELK_TRANSPORT_UDP, fixture.port, 100, 1);
 	ASSERT_EQ(c != NULL);
 	start = os_now_ms();
 	ASSERT_EQ(client_begin(c, 1, read_holding_0_2, sizeof(read_holding_0_2)), ELK_OK);
@@ -206,7 +206,7 @@ TEST(StepTimesOutAndRetries)
 	ASSERT_EQ(steps > 0);
 
 	/* The same client object serves a working request afterwards. */
-	c = client_open(&fixture, ELK_MODE_UDP, fixture.port, 1000, 0);
+	c = client_open(&fixture, ELK_TRANSPORT_UDP, fixture.port, 1000, 0);
 	ASSERT_EQ(c != NULL);
 	ASSERT_EQ(client_begin(c, 1, read_holding_0_2, sizeof(read_holding_0_2)), ELK_OK);
 	ASSERT_EQ(drive(c, &fixture, reply, &n, &steps) == ELK_OK && n == 6);
@@ -221,8 +221,8 @@ TEST(StepCancelAllowsANewRequest)
 	fx_t		fixture = { 0 };
 
 	DEFER(fx_stop, &fixture);
-	ASSERT_EQ(fx_start(&fixture, ELK_MODE_TCP));
-	c = client_open(&fixture, ELK_MODE_TCP, fixture.port, 1000, 0);
+	ASSERT_EQ(fx_start(&fixture, ELK_TRANSPORT_TCP));
+	c = client_open(&fixture, ELK_TRANSPORT_TCP, fixture.port, 1000, 0);
 	ASSERT_EQ(c != NULL);
 	ASSERT_EQ(client_begin(c, 1, read_holding_0_2, sizeof(read_holding_0_2)), ELK_OK);
 	ASSERT_EQ(client_step(c, reply, sizeof(reply), &n), ELK_PENDING);

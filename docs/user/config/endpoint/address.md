@@ -57,7 +57,7 @@ sockets default to loopback; remote connections require an explicit `(address "0
 ## Examples
 
 ```scheme
-(endpoint "tcp" (mode tcp) (address "0.0.0.0") (port 1502))
+(endpoint "tcp" (transport tcp) (address "0.0.0.0") (port 1502))
 (device "device-1" (id (modbus 1)) (point "holding-1" (id (modbus (holding 0))) readable writable (static 1)))
 ```
 

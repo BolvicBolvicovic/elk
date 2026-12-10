@@ -86,7 +86,7 @@ thread mode and other calls that start a thread fail; servers made with `ctx.ser
 
 ## Limits
 
-- Serial ports, PTYs and TLS are not available; every network mode is (TCP, UDP and the RTU and
+- Serial ports, PTYs and TLS are not available; every network transport is (TCP, UDP and the RTU and
   ASCII framings over both). Host names resolve to `127.0.0.1`.
 - At most 128 sockets. A node that loops forever (a C `setup()` or `tick()`) stops when you press
   **Restart**.

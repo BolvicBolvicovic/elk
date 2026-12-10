@@ -51,7 +51,7 @@ Cancelling the task (or leaving `running()`) stops the endpoint, runs a final st
 
 ```python
 ctx.serve(port=1502)
-ctx.serve(mode="udp", port=1502)
+ctx.serve(transport="udp", port=1502)
 task = asyncio.create_task(ctx.serve_all())
 ```
 

@@ -21,7 +21,7 @@ function complete(lang, text) {
 
 let r = complete('scheme', '(en|');
 check(r.labels.includes('endpoint') && r.labels.includes('device') && !r.labels.includes('port'), 'Scheme, top level: endpoint and device, no endpoint keys');
-r = complete('scheme', '(endpoint (mode tcp) (p|');
+r = complete('scheme', '(endpoint (transport tcp) (p|');
 check(r.labels.includes('port') && !r.labels.includes('unit-id'), 'Scheme, in (endpoint ...): its keys only');
 const P = '(device (id (modbus 1)) (point "p" (id (modbus (holding 0))) ';
 r = complete('scheme', `${P}; (endpoint\n  "(x" (ra|`);

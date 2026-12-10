@@ -61,8 +61,8 @@ for (const ex of examples.filter((e) => python || e.nodes.every((n) => n.lang !=
 	const server = state.servers[0];
 	const dev = state.devices.find((d) => server.id === '' ? d.servers.length === 0 : d.servers.includes(server.id));
 	const point = dev.points.find((p) => p.spaceName === 'holding');
-	const reply = await request(rt, { mode: server.mode, port: server.port, unit: dev.unit, fc: 3, address: point.address });
-	check(!reply.error && reply.values.length === 1, `${ex.title}: the page client reads ${server.mode} :${server.port} (${reply.error ?? reply.values})`);
+	const reply = await request(rt, { transport: server.transport, port: server.port, unit: dev.unit, fc: 3, address: point.address });
+	check(!reply.error && reply.values.length === 1, `${ex.title}: the page client reads ${server.transport} :${server.port} (${reply.error ?? reply.values})`);
 	await rt.w.terminate();
 }
 
@@ -87,7 +87,7 @@ if (python) {
 	await rt.next((m) => m.type === 'log' && /^setpoint 7, temperature \d+/.test(m.text));
 	check(true, 'a Python client node reads a Python device node every second (tick)');
 	const hooked = rt.next((m) => m.type === 'log' && m.text === 'a client wrote [11] to holding 0');
-	const reply = await request(rt, { mode: 'tcp', port: 1520, unit: 3, fc: 6, address: 0, value: 11 });
+	const reply = await request(rt, { transport: 'tcp', port: 1520, unit: 3, fc: 6, address: 0, value: 11 });
 	await hooked;
 	check(!reply.error, 'a Python written hook runs on a client write');
 	rt.send({ type: 'run', nodes: [
@@ -106,33 +106,33 @@ if (python) {
 {
 	const rt = start();
 	await rt.next((m) => m.type === 'ready');
-	rt.send({ type: 'run', nodes: [{ id: 1, lang: 'scheme', source: '(endpoint "x" (mode tcp) (port 1502))\n(device "dev-1" (id (modbus 1))\n  (point "h" (id (modbus (holding 0))) (statik 1)))\n' }] });
+	rt.send({ type: 'run', nodes: [{ id: 1, lang: 'scheme', source: '(endpoint "x" (transport tcp) (port 1502))\n(device "dev-1" (id (modbus 1))\n  (point "h" (id (modbus (holding 0))) (statik 1)))\n' }] });
 	const err = await rt.next((m) => m.type === 'error');
 	check(err.node === 1 && err.line === 3 && err.text.includes("'statik'"), `a config error names its node, line and the mistake (${err.text})`);
 
 	rt.send({ type: 'run', nodes: [{ id: 2, lang: 'scheme', source: examples.find((e) => e.title === 'Pump station').nodes[0].source }] });
 	await rt.next((m) => m.type === 'state');
 	rt.send({ type: 'value', unit: 1, space: 3, address: 0, value: 7 });
-	let reply = await request(rt, { mode: 'tcp', port: 1502, fc: 3, address: 0 });
+	let reply = await request(rt, { transport: 'tcp', port: 1502, fc: 3, address: 0 });
 	check(reply.values?.[0] === 7, 'a value set from the page is served');
-	reply = await request(rt, { mode: 'tcp', port: 1502, fc: 6, address: 0, value: 9 });
+	reply = await request(rt, { transport: 'tcp', port: 1502, fc: 6, address: 0, value: 9 });
 	check(/exception 0x02/.test(reply.error), 'a point set from the host is host-owned: client writes are refused');
-	reply = await request(rt, { mode: 'tcp', port: 1502, fc: 6, address: 1, value: 9 });
+	reply = await request(rt, { transport: 'tcp', port: 1502, fc: 6, address: 1, value: 9 });
 	const { state } = await rt.next((m) => m.type === 'state' && m.state.devices[0].points.find((p) => p.spaceName === 'holding' && p.address === 1)?.value === 9);
 	check(!reply.error && state.servers[0].requests >= 3, 'a client write reaches the device and counts as traffic');
 	// The page sends only the fields of the kind (FAULT_FIELDS in main.js).
 	rt.send({ type: 'fault', unit: 1, kind: 1, params: { percent: 100 } });
-	reply = await request(rt, { mode: 'tcp', port: 1502, fc: 3, address: 0 });
+	reply = await request(rt, { transport: 'tcp', port: 1502, fc: 3, address: 0 });
 	check(Boolean(reply.error), `a drop fault set from the page drops the reply (${reply.error})`);
 	rt.send({ type: 'fault', unit: 1, kind: 1 });
-	reply = await request(rt, { mode: 'tcp', port: 1502, fc: 3, address: 0 });
+	reply = await request(rt, { transport: 'tcp', port: 1502, fc: 3, address: 0 });
 	check(!reply.error, 'clearing the fault restores replies');
 	rt.send({ type: 'fault', unit: 1, kind: 3, params: { percent: 100, mode: 1 } });
-	reply = await request(rt, { mode: 'tcp', port: 1502, fc: 3, address: 0 });
+	reply = await request(rt, { transport: 'tcp', port: 1502, fc: 3, address: 0 });
 	check(!reply.error && reply.values?.[0] !== 7, `a corrupt fault keeps its mode: register flips the value (${reply.error ?? reply.values})`);
 	rt.send({ type: 'fault', unit: 1, kind: 3 });
 	rt.send({ type: 'fault', unit: 1, kind: 4, params: { percent: 100 } });
-	reply = await request(rt, { mode: 'tcp', port: 1502, fc: 3, address: 0 });
+	reply = await request(rt, { transport: 'tcp', port: 1502, fc: 3, address: 0 });
 	check(Boolean(reply.error), `a disconnect fault set from the page closes the connection (${reply.error})`);
 	rt.send({ type: 'fault', unit: 1, kind: 4 });
 	await rt.w.terminate();

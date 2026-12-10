@@ -49,7 +49,7 @@ load_device(const char* text)
 			   (fragment), e);						\
 	} while (0)
 
-#define SERVER "(endpoint \"ep\" (mode tcp) (port 15021))\n"
+#define SERVER "(endpoint \"ep\" (transport tcp) (port 15021))\n"
 
 /* Sends one request; returns the response length. */
 static u32

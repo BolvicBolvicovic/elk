@@ -5,7 +5,7 @@ An optional HTTP endpoint answers health and readiness probes and serves Prometh
 Add `(http ...)` to the `(endpoint ...)` section, in any mode:
 
 ```scheme
-(endpoint "tcp" (mode tcp) (port 1502)
+(endpoint "tcp" (transport tcp) (port 1502)
   (http (port 9102) (address "127.0.0.1")))
 
 (device "meter" (id (modbus 1)) (point "holding-1" (id (modbus (holding 0))) readable writable (static 42)))

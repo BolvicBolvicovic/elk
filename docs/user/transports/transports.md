@@ -1,11 +1,11 @@
 # Transports
 
-`(endpoint "NAME" (mode ...))` selects how clients reach the simulator: one of ten modes, from Modbus TCP to RTU frames on a serial line. One page per transport.
+`(endpoint "NAME" (transport ...))` selects how clients reach the simulator: one of ten transports, from Modbus TCP to RTU frames on a serial line. One page per transport.
 
-A config selects exactly one mode. Every mode serves the same devices and the same
+A config selects exactly one transport. Every transport serves the same devices and the same
 [function codes](../modbus/function-codes.md); only the framing and the transport differ.
 
-| Mode | Transport | Endpoint entries allowed with `mode` |
+| Transport | Framing | Endpoint entries allowed with `transport` |
 |---|---|---|
 | [`tcp`](transport-tcp.md) | Modbus TCP (MBAP) over TCP (listens on an IP address or host name), optionally [TLS-wrapped](transport-tls.md) | `port`, `address`, `seed`, `idle-timeout-ms`, `tls` |
 | [`rtu-pty`](transport-rtu.md) | Modbus RTU over a new Linux PTY (slave path printed at startup) | `seed`, `baud`, `frame-gap-ms`, `strict-t15`, `char-timing`, `broadcast-execute`, `parity`, `stop-bits` |
@@ -18,7 +18,7 @@ A config selects exactly one mode. Every mode serves the same devices and the sa
 | [`ascii-udp`](transport-ascii-udp.md) | Modbus ASCII: one `:`...CR LF frame per UDP datagram (listens on an IP address or host name) | `port`, `address`, `seed` |
 | [`rtu-udp`](transport-rtu-udp.md) | Modbus RTU frames, one per UDP datagram (listens on an IP address or host name) | `port`, `address`, `seed`, `broadcast-execute` |
 
-`mode` itself is allowed in every mode. Device modes require `(path "PATH")`; other modes reject it.
+`transport` itself is allowed in every transport. Device transports require `(path "PATH")`; other transports reject it.
 Any other entry is rejected at load time, even when its value is the default. See the
 [config reference](../config/format.md) for ranges and defaults.
 
@@ -34,7 +34,7 @@ explicitly to `0.0.0.0` (or `::` for IPv6) to accept remote connections.
 - IPv6 listen sockets set `IPV6_V6ONLY`, so `"0.0.0.0"` and `"::"` listen on separate address
   families and cannot both be used. A config may contain at most one `(endpoint ...)` block (defaults
   apply if omitted), and there is no dual-stack option.
-- These rules apply to all six network modes.
+- These rules apply to all six network transports.
 
 ## Checksums and framing at a glance
 
@@ -50,8 +50,8 @@ MBAP has no checksum field, so `(fault (kind corrupt) (mode checksum))` is rejec
 ## Choosing a transport
 
 - A SCADA, PLC or gateway that speaks Modbus TCP: `tcp`.
-- A serial client on the same machine: a PTY mode, which creates a pseudo-terminal and prints its path.
-- A real serial port: a `*-device` mode with `(path "/dev/ttyUSB0")`.
+- A serial client on the same machine: a PTY transport, which creates a pseudo-terminal and prints its path.
+- A real serial port: a `*-device` transport with `(path "/dev/ttyUSB0")`.
 - A client that tunnels serial frames over the network: `rtu-tcp` or `ascii-tcp`.
 - Datagram clients: `udp`, `rtu-udp` or `ascii-udp`.
 

@@ -1,4 +1,4 @@
-# `(remote (mode mqtt))`
+# `(remote (transport mqtt))`
 
 Publishes the MQTT points of the simulated devices to a broker when their value changes.
 
@@ -6,7 +6,7 @@ Publishes the MQTT points of the simulated devices to a broker when their value 
 
 ```scheme
 (remote "NAME"
-  (mode mqtt)
+  (transport mqtt)
   (address "IP")   ; optional, default "127.0.0.1"
   (port N))        ; optional, default 1883
 ```
@@ -18,11 +18,11 @@ Publishes the MQTT points of the simulated devices to a broker when their value 
 ## Valid in
 
 - the top level of the file, in any position, like every [`(remote ...)`](remote.md)
-- `(mode mqtt)` only in `(remote ...)`: an [`(endpoint ...)`](../endpoint/endpoint.md) rejects it
+- `(transport mqtt)` only in `(remote ...)`: an [`(endpoint ...)`](../endpoint/endpoint.md) rejects it
 
 ## Behaviour
 
-`(mode mqtt)` turns the remote into an MQTT 3.1.1 publisher instead of a Modbus client. It sends
+`(transport mqtt)` turns the remote into an MQTT 3.1.1 publisher instead of a Modbus client. It sends
 nothing to the device and does not answer requests: elk connects to the broker and pushes the
 device values, so any MQTT client can watch the simulation. A context has at most 8 remotes,
 MQTT publishers and Modbus clients together.
@@ -54,7 +54,7 @@ the client id. A connection that fails or drops is retried with an exponential b
 up to 30 s; a connection that stayed up for 10 s resets the backoff. Every 60 s of silence elk
 sends a PINGREQ, and a PINGRESP that arrives more than 10 s late drops the connection. There is no
 TLS, no authentication, no `unit-id`, no `timeout-ms`, `retries` or `byte-timeout-ms` yet, and no
-`path` or serial options: the options of the Modbus client modes do not apply.
+`path` or serial options: the options of the Modbus client transports do not apply.
 
 **Device faults.** A fault is decided once per publish, like a Modbus request decides it once per
 request. The protocol-neutral [`error`](../faults/error.md) has no per-message code in MQTT 3.1.1:
@@ -70,11 +70,11 @@ request. The protocol-neutral [`error`](../faults/error.md) has no per-message c
 
 ## Errors
 
-- `remote 'NAME': unit-id is not valid in mqtt mode (the publisher polls the devices itself)`: remove the client option; `timeout-ms`, `retries` and `byte-timeout-ms` give the same error.
-- `remote 'NAME': path is not valid in mqtt mode`: a broker is a network connection, not a serial line.
-- `remote 'NAME': tls is not valid in mqtt mode yet`: MQTT is plain TCP for now.
+- `remote 'NAME': unit-id is not valid for the mqtt transport (the publisher polls the devices itself)`: remove the client option; `timeout-ms`, `retries` and `byte-timeout-ms` give the same error.
+- `remote 'NAME': path is not valid for the mqtt transport`: a broker is a network connection, not a serial line.
+- `remote 'NAME': tls is not valid for the mqtt transport yet`: MQTT is plain TCP for now.
 - `remote 'NAME': address 'ADDRESS' must be an IP address (a name would be resolved while the servers wait)`: write the broker address as an IP literal.
-- `endpoint: mode is not valid in mqtt mode`: MQTT is a remote mode; write the broker as `(remote ...)`.
+- `endpoint: mqtt is not valid for this transport`: MQTT is a remote transport; write the broker as `(remote ...)`.
 - `device 'NAME': point 'P' has (mqtt ...) but the device has no (id (mqtt "/prefix"))`: add the device prefix.
 - `device 'NAME': points 'A' and 'B' publish the same mqtt topic 'TOPIC'`: give each point its own topic.
 - `(id (modbus N) (mqtt "PREFIX")): the mqtt prefix must be 1 to 127 bytes without '+' or '#'`: use a literal prefix.
@@ -83,7 +83,7 @@ request. The protocol-neutral [`error`](../faults/error.md) has no per-message c
 ## Examples
 
 ```scheme
-(remote "broker" (mode mqtt) (address "127.0.0.1") (port 1883))
+(remote "broker" (transport mqtt) (address "127.0.0.1") (port 1883))
 
 (device "boiler" (id (modbus 17) (mqtt "/boiler"))
   (point "temperature" (id (modbus (holding 0)) (mqtt "/temperature")) (type float32) (static 3.14) readable writable)
@@ -98,5 +98,5 @@ request. The protocol-neutral [`error`](../faults/error.md) has no per-message c
 - [remotes](remote.md)
 - [point](../points/point.md)
 - [id](../device/id.md)
-- [mode](../endpoint/mode.md)
+- [transport](../endpoint/transport.md)
 - [error](../faults/error.md)

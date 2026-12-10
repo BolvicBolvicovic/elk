@@ -67,8 +67,8 @@ time). What this achieves:
 
 ## Errors
 
-- `char-timing needs (baud N) in rtu-pty mode`: a PTY has no baud to read back, so it must be given.
-- `char-timing is not valid in rtu-tcp mode`: RTU-over-TCP and RTU-over-UDP are separate transports
+- `char-timing needs (baud N) in the rtu-pty transport`: a PTY has no baud to read back, so it must be given.
+- `char-timing is not valid for transport rtu-tcp`: RTU-over-TCP and RTU-over-UDP are separate transports
   without UART timing; ASCII has none either.
 - `RTU: character timing needs a known baud rate`: an `rtu-device` whose tty reports no baud, at
   start-up.
@@ -76,12 +76,12 @@ time). What this achieves:
 ## Examples
 
 ```scheme
-(endpoint "rtu-pty" (mode rtu-pty) (baud 9600) (char-timing on))
+(endpoint "rtu-pty" (transport rtu-pty) (baud 9600) (char-timing on))
 (device "device-1" (id (modbus 1)) (point "holding-1" (id (modbus (holding 0))) readable writable (static 1)))
 ```
 
 ```scheme
-(endpoint "rtu-device" (mode rtu-device) (path "/dev/ttyUSB0") (char-timing on))
+(endpoint "rtu-device" (transport rtu-device) (path "/dev/ttyUSB0") (char-timing on))
 (device "device-1" (id (modbus 1)) (point "holding-1" (id (modbus (holding 0))) readable writable (static 1)))
 ```
 

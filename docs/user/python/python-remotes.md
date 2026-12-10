@@ -10,21 +10,21 @@ import elk
 ctx = elk.Context()
 ctx.add_remote("plc", address="192.168.1.20", port=502, unit=1, timeout_ms=500)   # an IP address
 ctx.load_config("device-with-actions.scm")        # its actions name "plc"
-server = ctx.serve(mode="tcp", port=1502).start()
+server = ctx.serve(transport="tcp", port=1502).start()
 ```
 
 Declare the remote before you load a config that uses it. Nothing is connected until the first request, the remote reconnects by itself after a failure, and no request ever blocks a server: requests are queued (16 per remote), sent one at a time and completed while the context's servers wait.
 
 ## An MQTT broker is a remote too
 
-`mode="mqtt"` makes the remote a publisher instead of a Modbus client (the config's
-[`(remote (mode mqtt))`](../config/remote/mqtt.md)): the context connects to the broker and pushes
+`transport="mqtt"` makes the remote a publisher instead of a Modbus client (the config's
+[`(remote (transport mqtt))`](../config/remote/mqtt.md)): the context connects to the broker and pushes
 the points that have a device prefix and an `mqtt` topic whenever their value changes. It takes no
 Modbus client options (`unit`, `timeout_ms`, `retries`, `tls`, `path`), so pass only `address` and
 `port` (defaults `127.0.0.1:1883`).
 
 ```python
-ctx.add_remote("broker", mode="mqtt", address="127.0.0.1", port=1883)
+ctx.add_remote("broker", transport="mqtt", address="127.0.0.1", port=1883)
 dev = ctx.add_device(1)
 dev.set_mqtt_prefix("/boiler")
 dev.add_point("temperature", type="f32", value=3.14, modbus=("holding", 0), readable=True,

@@ -1,6 +1,6 @@
 # Native Windows build (experimental)
 
-A native `elk.exe` that runs the network modes and serial COM ports without WSL2 or Docker, and `elk.dll` for embedding it from C or Python. It is experimental: the network modes and TLS are tested on Windows, COM ports under Wine.
+A native `elk.exe` that runs the network transports and serial COM ports without WSL2 or Docker, and `elk.dll` for embedding it from C or Python. It is experimental: the network transports and TLS are tested on Windows, COM ports under Wine.
 
 ## Download
 
@@ -45,9 +45,9 @@ Windows 10 or later (or Wine).
 | `tcp`, `udp`, `rtu-tcp`, `rtu-udp`, `ascii-tcp`, `ascii-udp` | yes |
 | `(http ...)` endpoint, `--health`, config checks, the C library | yes |
 | TLS (`(tls ...)`, TLS clients and remotes) | yes (the release zip, or a build with OpenSSL: `WITH_TLS=1`) |
-| Serial ports (`rtu-device`, `ascii-device`, serial client modes and remotes) | yes, with `(path "COM3")`; see [Serial ports](#serial-ports) |
-| PTY modes (`rtu-pty`, `ascii-pty`) | no: PTYs do not exist on Windows (`RTU PTY mode is not available on Windows`) |
-| `rtu-fd`, `ascii-fd` (embedding) | no: rejected with `fd mode is not supported on this platform` |
+| Serial ports (`rtu-device`, `ascii-device`, serial client transports and remotes) | yes, with `(path "COM3")`; see [Serial ports](#serial-ports) |
+| PTY transports (`rtu-pty`, `ascii-pty`) | no: PTYs do not exist on Windows (`RTU PTY mode is not available on Windows`) |
+| `rtu-fd`, `ascii-fd` (embedding) | no: rejected with `fd transport is not supported on this platform` |
 | Python package | yes, against `elk.dll` |
 
 Ctrl-C, Ctrl-Break and closing the console stop the server cleanly. So does signalling the named event `Local\elk-stop-PID` (`PID` is the process id; `OpenEvent` and `SetEvent`), which works from any process of the same session, for example a service wrapper or a test harness, without sharing a console. UDP behaves like on Linux:
@@ -62,7 +62,7 @@ adapter is shown in Device Manager under "Ports (COM & LPT)", next to the adapte
 
 ```scheme
 (endpoint "rtu-device"
-  (mode rtu-device)
+  (transport rtu-device)
   (path "COM3")
   (baud 19200)
   (parity even))
@@ -83,7 +83,7 @@ When you embed the library and drive a server from your own event loop, COM port
 
 ## How it is tested
 
-The unit and integration tests run natively on Windows with TLS (every network mode, TLS servers and
+The unit and integration tests run natively on Windows with TLS (every network transport, TLS servers and
 clients, the command line, the Python package and the pymodbus interoperability script) and again
 without TLS under Wine on Linux. COM ports are tested under Wine, where two linked Linux PTYs play a
 null-modem cable between COM5 and COM6: a server on one end, a client on the other, in RTU and ASCII.

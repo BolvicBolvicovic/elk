@@ -11,7 +11,7 @@ endpoint_options_from_config(config_t* config, u32 index)
 
 	return (endpoint_options_t){
 		.id                       = ep->id[0] ? ep->id : NULL,
-		.mode                     = ep->mode,
+		.transport                     = ep->transport,
 		.address             = ep->address,
 		.port                     = ep->port,
 		.path                     = ep->path,

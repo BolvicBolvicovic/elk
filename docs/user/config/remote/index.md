@@ -4,7 +4,7 @@ A remote is an outbound connection of elk: a real PLC that elk is the master of,
 broker that receives the values of the simulated points. Type in the box to narrow the list.
 
 ```scheme
-(remote "plc" (mode tcp) (address "192.168.1.20") (port 502) (unit-id 1) (timeout-ms 500))
+(remote "plc" (transport tcp) (address "192.168.1.20") (port 502) (unit-id 1) (timeout-ms 500))
 
 (device "device-1" (id (modbus 1))
   (point "coil-1" (id (modbus (coil 0))) readable writable (static #f)
@@ -19,7 +19,7 @@ writes to and reads from the PLC behind it, so you can see how the PLC behaves w
 misbehaves: a device that stops answering, answers late, or reports nonsense (tests, then elk, then
 the PLC, then its sensors).
 
-With `(mode mqtt)` the remote is a publisher instead: elk connects to a broker and publishes each
+With `(transport mqtt)` the remote is a publisher instead: elk connects to a broker and publishes each
 point whose `(id ...)` has an `(mqtt ...)` topic when its value changes, see [MQTT publication](mqtt.md).
 
 A [`(remote ...)`](remote.md) form declares the Modbus PLC with the options of a client. Point

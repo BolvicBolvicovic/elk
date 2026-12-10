@@ -33,7 +33,7 @@ broker-address:port/device-prefix/point-topic
 
 The topic is 1 to 255 bytes and may not contain the wildcards `+` or `#`. A point with a topic on a
 device without a prefix is an error, and two points of one device may not publish the same topic.
-With `(count N)` only the first copy is published. See [`(remote (mode mqtt))`](../remote/mqtt.md).
+With `(count N)` only the first copy is published. See [`(remote (transport mqtt))`](../remote/mqtt.md).
 
 The same `(id ...)` form addresses a device, where `modbus` holds the unit id rather than a table and
 an address; see [device id](../device/id.md).

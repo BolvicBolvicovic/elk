@@ -16,9 +16,9 @@ void	wasm_detach(elk_t* ctx);
 void	wasm_step(void);
 
 static const char config[] =
-	"(endpoint \"tcp\" (mode tcp) (port 1502))\n"
-	"(endpoint \"udp\" (mode udp) (port 1503))\n"
-	"(endpoint \"rtu\" (mode rtu-tcp) (port 1504))\n"
+	"(endpoint \"tcp\" (transport tcp) (port 1502))\n"
+	"(endpoint \"udp\" (transport udp) (port 1503))\n"
+	"(endpoint \"rtu\" (transport rtu-tcp) (port 1504))\n"
 	"(device \"dev-1\" (id (modbus 1)) (endpoints \"tcp\" \"udp\" \"rtu\")\n"
 	"  (point \"holding-0\" (id (modbus (holding 0))) readable writable (static 42))\n"
 	"  (point \"holding-1\" (id (modbus (holding 1))) readable writable (static 0)))\n";
@@ -38,12 +38,12 @@ check(bool ok, const char* what)
 }
 
 static elk_client_t*
-open_client(elk_mode_t mode, uint16_t port, uint32_t timeout_ms)
+open_client(elk_transport_t transport, uint16_t port, uint32_t timeout_ms)
 {
 	elk_client_options_t	o = elk_client_options_defaults();
 	elk_client_t*	c = NULL;
 
-	o.mode       = mode;
+	o.transport       = transport;
 	o.address    = "127.0.0.1";
 	o.port       = port;
 	o.timeout_ms = timeout_ms;
@@ -54,7 +54,7 @@ open_client(elk_mode_t mode, uint16_t port, uint32_t timeout_ms)
 static void
 on_written(void* user, elk_device_t* dev, const elk_access_t* access)
 {
-	elk_client_t*	c = open_client(ELK_MODE_TCP, 1502, 50);
+	elk_client_t*	c = open_client(ELK_TRANSPORT_TCP, 1502, 50);
 	uint16_t		v = 0;
 
 	(void)user;
@@ -79,7 +79,7 @@ main(void)
 		      "start a server from the config");
 	check(wasm_attach(g_ctx), "attach the context to the runtime");
 
-	c = open_client(ELK_MODE_TCP, 1502, 1000);
+	c = open_client(ELK_TRANSPORT_TCP, 1502, 1000);
 	check(c && elk_client_read_holding_registers(c, 1, 0, 1, v) == ELK_OK && v[0] == 42,
 	      "tcp: blocking read answered by a server of the same instance");
 	check(elk_client_write_register(c, 1, 1, 7) == ELK_OK &&
@@ -87,24 +87,24 @@ main(void)
 	      value == 7, "tcp: write reaches the device");
 	elk_client_close(c);
 
-	c = open_client(ELK_MODE_UDP, 1503, 1000);
+	c = open_client(ELK_TRANSPORT_UDP, 1503, 1000);
 	check(c && elk_client_read_holding_registers(c, 1, 0, 2, v) == ELK_OK && v[0] == 42 && v[1] == 7,
 	      "udp: blocking read");
 	elk_client_close(c);
 
-	c = open_client(ELK_MODE_RTU_TCP, 1504, 1000);
+	c = open_client(ELK_TRANSPORT_RTU_TCP, 1504, 1000);
 	check(c && elk_client_read_holding_registers(c, 1, 0, 1, v) == ELK_OK && v[0] == 42,
 	      "rtu-tcp: blocking read");
 	elk_client_close(c);
 
-	c = open_client(ELK_MODE_TCP, 1599, 1000);
+	c = open_client(ELK_TRANSPORT_TCP, 1599, 1000);
 	check(c && elk_client_read_holding_registers(c, 1, 0, 1, v) != ELK_OK,
 	      "nothing listens: the request fails");
 	elk_client_close(c);
 
 	check(elk_point_on_write(elk_find_device(g_ctx, 1), ELK_HOLDING, 1, on_written, NULL) == ELK_OK,
 	      "install a point on-write callback");
-	c = open_client(ELK_MODE_TCP, 1502, 1000);
+	c = open_client(ELK_TRANSPORT_TCP, 1502, 1000);
 	check(c && elk_client_write_register(c, 1, 1, 8) == ELK_OK, "write that runs the callback");
 	check(g_nested == ELK_ERR_TIMEOUT, "a blocking call inside a step times out");
 	elk_client_close(c);

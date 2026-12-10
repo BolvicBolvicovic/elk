@@ -64,5 +64,5 @@ The second device publishes its point at `broker-address:port/boiler/temperature
 - [point id](../points/id.md)
 - [any-unit](any-unit.md)
 - [endpoints](endpoints.md)
-- [mode](../endpoint/mode.md)
+- [mode](../endpoint/transport.md)
 - [broadcast-execute](../endpoint/broadcast-execute.md)

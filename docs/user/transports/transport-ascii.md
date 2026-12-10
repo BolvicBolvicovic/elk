@@ -5,9 +5,9 @@ Modbus ASCII frames over a byte stream: a new Linux pseudo-terminal or an existi
 ## Syntax
 
 ```scheme
-(endpoint "ascii-pty" (mode ascii-pty) (baud 9600))
-(endpoint "ascii-device" (mode ascii-device) (path "/dev/ttyUSB1"))
-(endpoint "ascii-pty-2" (mode ascii-pty) (data-bits 7) (parity even) (stop-bits 1))   ; 7E1 line
+(endpoint "ascii-pty" (transport ascii-pty) (baud 9600))
+(endpoint "ascii-device" (transport ascii-device) (path "/dev/ttyUSB1"))
+(endpoint "ascii-pty-2" (transport ascii-pty) (data-bits 7) (parity even) (stop-bits 1))   ; 7E1 line
 ```
 
 ## Default
@@ -65,7 +65,7 @@ exception.
   invalid hex digit, an overlong frame, a `CR` followed by a non-`LF`, or a lone `LF` inside a frame.
 - **Bad LRC**: the decoded LRC does not match the sum of the address and PDU bytes.
 - **Unknown unit**: no device has that unit id (and no device has [`(any-unit on)`](../config/device/any-unit.md) with the address in 1-247).
-- **Broadcast (unit 0)**: ignored in every ASCII mode, never executed.
+- **Broadcast (unit 0)**: ignored in every ASCII transport, never executed.
 - **Fault drop or disconnect**: the fault suppresses the response; a disconnect also closes a
   TCP-like connection (never a serial fd).
 

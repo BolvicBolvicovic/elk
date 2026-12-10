@@ -24,7 +24,7 @@ characters each, and read-only: a client that writes it gets exception 02.
 ; Addresses are protocol addresses, counted from 0: address 0 of the holding table is the
 ; register a PLC manual calls 40001.
 
-(endpoint "tcp" (mode tcp) (port 1502))
+(endpoint "tcp" (transport tcp) (port 1502))
 
 (device "pump-station"
   (id (modbus 1))

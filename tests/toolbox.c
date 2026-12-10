@@ -202,7 +202,7 @@ TEST(ToolboxFaultsAreCheckedAgainstTheServersOfTheDevice)
 	ASSERT_EQ(elk_device_add_endpoint(dev, "udp"), ELK_OK);
 	ASSERT_EQ(elk_device_add_endpoint(dev, "tcp"), ELK_OK);
 	o.id = "udp";
-	o.mode = ELK_MODE_UDP;
+	o.transport = ELK_TRANSPORT_UDP;
 	o.port = ts_free_port();
 	ASSERT_EQ(elk_endpoint_create(ctx, &o, &endpoint), ELK_OK);
 	ASSERT_EQ(elk_device_set_fault(dev, ELK_FAULT_DISCONNECT, &f), ELK_ERR_INVALID);

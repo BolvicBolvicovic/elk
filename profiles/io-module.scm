@@ -7,7 +7,7 @@
 ;   input 0-7       analog inputs; channel 0 sweeps the full range, the rest are fixed
 ;   holding 0-3     analog outputs (writable)
 
-(endpoint "default-tcp" (mode tcp) (port 1502))
+(endpoint "default-tcp" (transport tcp) (port 1502))
 
 (device "remote-io-module"
   (id (modbus 1))

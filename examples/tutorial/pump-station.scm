@@ -1,6 +1,6 @@
 ; pump-station.scm - the pump station of step 1 with live values and a process behind them.
 
-(endpoint "default-tcp" (mode tcp) (port 1502) (seed 7)
+(endpoint "default-tcp" (transport tcp) (port 1502) (seed 7)
   (http (port 9102) (control on)))
 
 (device

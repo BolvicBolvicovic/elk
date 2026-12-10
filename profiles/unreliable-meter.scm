@@ -6,7 +6,7 @@
 ; Input register 0-1: energy counter (float32, kWh, counts up).
 
 (endpoint "default-tcp"
-  (mode tcp)
+  (transport tcp)
   (port 1502)
   (seed 11))
 

@@ -268,9 +268,9 @@ device_conflict(const elk_t* ctx, const device_t* dev)
 static inline void
 describe_endpoint(const elk_client_options_t* o, char* out, size_t size)
 {
-	const char* mode = elk_mode_name(o->mode);
+	const char* mode = elk_transport_name(o->transport);
 
-	if (mode_is(o->mode, MODE_SERIAL))
+	if (transport_is(o->transport, TRANSPORT_SERIAL))
 		snprintf(out, size, "%s %s", mode, o->path ? o->path : "");
 	else
 		snprintf(out, size, "%s%s %s:%u", mode, o->tls_enabled ? "+tls" : "",
@@ -285,7 +285,7 @@ open_config_remote(elk_t* ctx, const config_remote_t* r, client_t** out, char* e
 	elk_client_options_t	o = elk_client_options_defaults();
 	elk_client_t*	c = NULL;
 
-	o.mode            = r->mode;
+	o.transport            = r->transport;
 	o.address         = r->address[0] ? r->address : "127.0.0.1";
 	o.port            = r->port;
 	o.path            = r->path;
@@ -405,7 +405,7 @@ load_config(elk_t* ctx, const char* text, const char* source)
 		const config_remote_t*	r = &loaded.remotes[i];
 		const char*		why = NULL;
 
-		if (r->mode == ELK_MODE_MQTT)
+		if (r->transport == ELK_TRANSPORT_MQTT)
 		{
 			why = remote_hub_add_mqtt(&ctx->remotes, ctx->arena, r->name,
 						  r->address[0] ? r->address : "127.0.0.1",
@@ -475,8 +475,8 @@ elk_context_add_remote(elk_t* ctx, const char* name, const elk_client_options_t*
 	if (!name ||
 	    !options)
 		return fail(ctx, ELK_ERR_INVALID, "a remote needs a name and client options");
-	serial = mode_is(options->mode, MODE_SERIAL);
-	if (options->mode == ELK_MODE_MQTT)
+	serial = transport_is(options->transport, TRANSPORT_SERIAL);
+	if (options->transport == ELK_TRANSPORT_MQTT)
 	{
 		u16	port = options->port ? options->port : 1883;
 
@@ -507,7 +507,7 @@ elk_context_add_remote(elk_t* ctx, const char* name, const elk_client_options_t*
 			    "remote address '%s' must be an IP address (a name would be resolved while the endpoints wait)",
 			    options->address);
 	if (unit_id == 0 ||
-	    (!mode_is(options->mode, MODE_MBAP) && unit_id > 247))
+	    (!transport_is(options->transport, TRANSPORT_MBAP) && unit_id > 247))
 		return fail(ctx, ELK_ERR_INVALID, "remote unit id %u is outside the valid range", unit_id);
 	if (ctx->remotes.count >= REMOTE_MAX)
 		return fail(ctx, ELK_ERR_INVALID, "too many remotes (max %d per context)", ELK_MAX_REMOTES);
@@ -1298,7 +1298,7 @@ elk_device_set_fault(elk_device_t* dev, elk_fault_kind_t kind, const elk_fault_t
 	for (u32 i = 0; i < ELK_MAX_ENDPOINTS; i++)
 	{
 		const elk_endpoint_t*	endpoint = ctx->endpoints[i];
-		elk_mode_t		mode;
+		elk_transport_t		mode;
 		bool			serves = false;
 
 		if (!endpoint ||
@@ -1308,10 +1308,10 @@ elk_device_set_fault(elk_device_t* dev, elk_fault_kind_t kind, const elk_fault_t
 			serves = serves || endpoint->devices[d] == dev;
 		if (!serves)
 			continue;
-		mode = endpoint->endpoint.mode;
+		mode = endpoint->endpoint.transport;
 		any_endpoint = true;
 		error = fault_check((fault_kind_t)kind, &fault,
-				    mode_is(mode, MODE_TCP), mode_is(mode, MODE_MBAP), false);
+				    transport_is(mode, TRANSPORT_TCP), transport_is(mode, TRANSPORT_MBAP), false);
 		if (error)
 			return fail(ctx, ELK_ERR_INVALID, "%s", error);
 	}
@@ -2042,7 +2042,7 @@ elk_endpoint_options_t
 elk_endpoint_options_defaults(void)
 {
 	return (elk_endpoint_options_t){
-		.mode                           = ELK_MODE_TCP,
+		.transport                           = ELK_TRANSPORT_TCP,
 		.http_port                      = ENDPOINT_DEFAULT_HTTP_PORT,
 		.address                = "127.0.0.1",
 		.port                           = ENDPOINT_DEFAULT_PORT,
@@ -2120,12 +2120,12 @@ validate_options(elk_t* ctx, endpoint_options_t* o, struct strings_t* st, device
 			return fail(ctx, ELK_ERR_INVALID, "an endpoint with id '%s' already exists", o->id);
 	}
 	o->id = copy_string(ctx, st->id, sizeof(st->id), o->id, "endpoint id", &ok);
-	if (mode_is(o->mode, MODE_SERIAL) &&
+	if (transport_is(o->transport, TRANSPORT_SERIAL) &&
 	    (!o->path || !o->path[0]))
 	{
 		return fail(ctx, ELK_ERR_INVALID, "this mode needs a device path");
 	}
-	if (mode_is(o->mode, MODE_FD) && o->fd < 0)
+	if (transport_is(o->transport, TRANSPORT_FD) && o->fd < 0)
 	{
 		return fail(ctx, ELK_ERR_INVALID, "this mode needs an open fd");
 	}
@@ -2135,15 +2135,15 @@ validate_options(elk_t* ctx, endpoint_options_t* o, struct strings_t* st, device
 		return fail(ctx, ELK_ERR_INVALID, "show_registers_ms must be 0 or 10 to 60000");
 	}
 	if (o->char_timing &&
-	    !(mode_is(o->mode, MODE_RTU) && mode_is(o->mode, MODE_STREAM)))
+	    !(transport_is(o->transport, TRANSPORT_RTU) && transport_is(o->transport, TRANSPORT_STREAM)))
 		return fail(ctx, ELK_ERR_INVALID, "char_timing is only valid in the RTU serial modes");
 	if (o->char_timing &&
 	    o->baud == 0 &&
-	    o->mode != ELK_MODE_RTU_DEVICE)
+	    o->transport != ELK_TRANSPORT_RTU_DEVICE)
 		return fail(ctx, ELK_ERR_INVALID, "char_timing needs a baud rate");
 	if (o->rs485.mode != RS485_OFF &&
-	    (o->mode != ELK_MODE_RTU_DEVICE &&
-	     o->mode != ELK_MODE_ASCII_DEVICE))
+	    (o->transport != ELK_TRANSPORT_RTU_DEVICE &&
+	     o->transport != ELK_TRANSPORT_ASCII_DEVICE))
 		return fail(ctx, ELK_ERR_INVALID, "rs485 is only valid in the rtu-device and ascii-device modes");
 	if (!os_rs485_valid(&o->rs485))
 		return fail(ctx, ELK_ERR_INVALID, "invalid RS-485 settings (rs485 off, kernel or rts, RTS delays 0 to 100000 microseconds, set_rts only with rts)");
@@ -2166,7 +2166,7 @@ validate_options(elk_t* ctx, endpoint_options_t* o, struct strings_t* st, device
 
 		if (host &&
 		    i == 0 &&
-		    mode_is(o->mode, MODE_STREAM))
+		    transport_is(o->transport, TRANSPORT_STREAM))
 			continue;
 		if (host &&
 		    !os_ip_is_literal(host) &&
@@ -2222,7 +2222,7 @@ options_to_public(const endpoint_options_t* o)
 	return (elk_endpoint_options_t){
 		.id                             = o->id,
 		.show_registers_ms              = o->show_registers_ms,
-		.mode                           = o->mode,
+		.transport                           = o->transport,
 		.address                = o->address,
 		.port                           = o->port,
 		.http_address              = o->http_address,
@@ -2308,7 +2308,7 @@ create_endpoint(elk_t* ctx, endpoint_options_t o, elk_endpoint_t** out)
 		return fail(ctx, rc, "cannot listen on %s:%u (address in use, invalid, or TLS setup failed)",
 			    o.address ? o.address : "", o.port);
 	} break;
-	default: { return fail(ctx, rc, "cannot start the %s endpoint", elk_mode_name(o.mode)); } break;
+	default: { return fail(ctx, rc, "cannot start the %s endpoint", elk_transport_name(o.transport)); } break;
 	}
 	/* A port 0 request now holds the port the OS picked. */
 	if (endpoint_port(&s->endpoint) != 0)
@@ -2333,7 +2333,7 @@ static bool
 options_from_public(elk_t* ctx, const elk_endpoint_options_t* in, endpoint_options_t* o)
 {
 	if (!in ||
-	    (unsigned)in->mode >= MODE_COUNT ||
+	    (unsigned)in->transport >= TRANSPORT_COUNT ||
 	    (unsigned)in->parity > ELK_PARITY_SPACE ||
 	    (unsigned)in->rs485.mode > ELK_RS485_RTS ||
 	    (unsigned)in->tls_min_version > ELK_TLS_1_3)
@@ -2344,7 +2344,7 @@ options_from_public(elk_t* ctx, const elk_endpoint_options_t* in, endpoint_optio
 	*o = (endpoint_options_t){
 		.id                       = in->id,
 		.show_registers_ms        = in->show_registers_ms,
-		.mode                     = in->mode,
+		.transport                     = in->transport,
 		.address          = in->address ? in->address : "127.0.0.1",
 		.http_address        = in->http_address,
 		.http_port                = in->http_port,
@@ -2773,7 +2773,7 @@ frame_trampoline(void* user, net_frame_dir_t dir, const char* peer, u8* data, u3
 	elk_endpoint_t*	endpoint = user;
 	elk_frame_t		frame  = {
 		.direction = dir == NET_FRAME_SENT ? ELK_FRAME_SENT : ELK_FRAME_RECEIVED,
-		.mode      = endpoint->endpoint.mode,
+		.transport      = endpoint->endpoint.transport,
 		.peer      = peer ? peer : "",
 		.data      = data,
 		.len       = len,
@@ -2806,7 +2806,7 @@ conn_trampoline(void* user, u64 id, const char* peer, net_close_reason_t reason)
 	elk_connection_t	event  = {
 		.connected = reason == NET_CLOSE_NONE,
 		.id        = id,
-		.mode      = endpoint->endpoint.mode,
+		.transport      = endpoint->endpoint.transport,
 		.peer      = peer,
 		.reason    = (elk_close_reason_t)reason,
 	};

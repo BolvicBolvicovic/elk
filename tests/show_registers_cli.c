@@ -45,7 +45,7 @@ show_write_config(void)
 	g_show.probe_port = ts_free_port();
 	if (!g_show.probe_port)
 		return false;
-	snprintf(config, sizeof(config), "(endpoint \"ep\" (mode tcp) (port %u))\n%s", g_show.probe_port, g_devices);
+	snprintf(config, sizeof(config), "(endpoint \"ep\" (transport tcp) (port %u))\n%s", g_show.probe_port, g_devices);
 	return ts_write_config(&g_show, "/tmp/elk-show-XXXXXX", config);
 }
 

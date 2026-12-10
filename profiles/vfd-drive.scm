@@ -15,7 +15,7 @@
 ;   coil 0 run command   coil 1 fault reset
 ;   discrete 0 running   discrete 1 fault active
 
-(endpoint "default-tcp" (mode tcp) (port 1502))
+(endpoint "default-tcp" (transport tcp) (port 1502))
 
 (device "variable-frequency-drive"
   (id (modbus 1))

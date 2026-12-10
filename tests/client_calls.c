@@ -30,7 +30,7 @@ struct fx_t
 {
 	elk_t*		ctx;
 	elk_endpoint_t*	endpoint;
-	elk_mode_t		mode;
+	elk_transport_t		transport;
 	u16			port;
 	bool			tls;		/* serve TLS with client certificates required */
 	pthread_t		thread;
@@ -71,7 +71,7 @@ server_up(fx_t* fx)
 	elk_endpoint_options_t o = elk_endpoint_options_defaults();
 
 	o.id   = "ep";
-	o.mode = fx->mode;
+	o.transport = fx->transport;
 	o.port = fx->port;
 	if (fx->tls)
 	{
@@ -92,7 +92,7 @@ server_up(fx_t* fx)
 /* Unit 1: holding 0-9 = 100+i, file 1 records 0-4 = 10..14, FIFO 100 = {0x1234, 0x5678, 42},
  * CANopen object node 5, index 0x2000, subindex 0 of 4 bytes. */
 static bool
-fx_start(fx_t* fx, elk_mode_t mode, bool tls)
+fx_start(fx_t* fx, elk_transport_t mode, bool tls)
 {
 	elk_device_t*	dev;
 	const uint16_t		file[5]  = { 10, 11, 12, 13, 14 };
@@ -100,7 +100,7 @@ fx_start(fx_t* fx, elk_mode_t mode, bool tls)
 	const uint8_t		obj[4]   = { 0xDE, 0xAD, 0xBE, 0xEF };
 
 	memset(fx, 0, sizeof(*fx));
-	fx->mode = mode;
+	fx->transport = mode;
 	fx->tls  = tls;
 	fx->port = ts_free_port();
 	elk_create(&fx->ctx);
@@ -147,7 +147,7 @@ client_for(fx_t* fx)
 {
 	elk_client_options_t o = elk_client_options_defaults();
 
-	o.mode       = fx->mode;
+	o.transport       = fx->transport;
 	o.port       = fx->port;
 	o.timeout_ms = 1000;
 	elk_client_open(&o, &fx->client);
@@ -261,9 +261,9 @@ exercise_remaining_calls(elk_client_t* c)
 
 TEST(ClientRemainingCallsOverNetworkModes)
 {
-	static const elk_mode_t modes[] = { ELK_MODE_TCP, ELK_MODE_UDP, ELK_MODE_RTU_TCP,
-					       ELK_MODE_ASCII_TCP, ELK_MODE_RTU_UDP,
-					       ELK_MODE_ASCII_UDP };
+	static const elk_transport_t modes[] = { ELK_TRANSPORT_TCP, ELK_TRANSPORT_UDP, ELK_TRANSPORT_RTU_TCP,
+					       ELK_TRANSPORT_ASCII_TCP, ELK_TRANSPORT_RTU_UDP,
+					       ELK_TRANSPORT_ASCII_UDP };
 
 	for (size_t i = 0; i < sizeof(modes) / sizeof(modes[0]); i++)
 	{
@@ -585,7 +585,7 @@ TEST(ClientHostNames)
 
 	fx_t			fixture = { 0 };
 	DEFER(fx_stop, &fixture);
-	ASSERT_EQ(fx_start(&fixture, ELK_MODE_TCP, false));
+	ASSERT_EQ(fx_start(&fixture, ELK_TRANSPORT_TCP, false));
 	o.address    = "localhost";	/* may resolve to ::1 first: the next address is tried */
 	o.port       = fixture.port;
 	o.timeout_ms = 1000;
@@ -637,7 +637,7 @@ TEST(ClientTlsMutualAuthentication)
 
 	fx_t			fixture = { 0 };
 	DEFER(fx_stop, &fixture);
-	ASSERT_EQ(fx_start(&fixture, ELK_MODE_TCP, true));
+	ASSERT_EQ(fx_start(&fixture, ELK_TRANSPORT_TCP, true));
 	o = tls_options(&fixture);
 	ASSERT_EQ(elk_client_open(&o, &c), ELK_OK);
 	DEFER(ts_defer_client_close, &c);
@@ -664,7 +664,7 @@ TEST(ClientTlsRejectsWhatItCannotTrust)
 
 	fx_t			fixture = { 0 };
 	DEFER(fx_stop, &fixture);
-	ASSERT_EQ(fx_start(&fixture, ELK_MODE_TCP, true));
+	ASSERT_EQ(fx_start(&fixture, ELK_TRANSPORT_TCP, true));
 
 	/* A trust anchor that did not sign the endpoint certificate. */
 	o = tls_options(&fixture);
@@ -702,9 +702,9 @@ TEST(ClientTlsRejectsWhatItCannotTrust)
 	o.tls_ca_file = "/nonexistent/ca.pem";
 	ASSERT_EQ(elk_client_open(&o, &c) != ELK_OK && c == NULL);
 	o = tls_options(&fixture);
-	o.mode = ELK_MODE_RTU_TCP;
+	o.transport = ELK_TRANSPORT_RTU_TCP;
 	ASSERT_EQ(elk_client_open(&o, &c), ELK_ERR_INVALID);
-	ASSERT_EQ(strstr(elk_last_error(NULL), "tcp mode") != NULL);
+	ASSERT_EQ(strstr(elk_last_error(NULL), "tcp transport") != NULL);
 }
 
 TEST(ClientTlsAgainstPlainServerFailsCleanly)
@@ -716,7 +716,7 @@ TEST(ClientTlsAgainstPlainServerFailsCleanly)
 
 	fx_t			fixture = { 0 };
 	DEFER(fx_stop, &fixture);
-	ASSERT_EQ(fx_start(&fixture, ELK_MODE_TCP, false));
+	ASSERT_EQ(fx_start(&fixture, ELK_TRANSPORT_TCP, false));
 	o = tls_options(&fixture);
 	o.timeout_ms = 500;
 	ASSERT_EQ(elk_client_open(&o, &c), ELK_OK);
@@ -753,7 +753,7 @@ TEST(ProbeEchoesOverTls)
 	elk_add_device(fixture.ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "probe", &dev);
 	ASSERT_EQ(dev != NULL);
 	ASSERT_EQ(elk_device_add_endpoint(dev, "ep"), ELK_OK);
-	o.mode            = ELK_MODE_TCP;
+	o.transport            = ELK_TRANSPORT_TCP;
 	o.id              = "ep";
 	o.port            = fixture.port;
 	o.tls_enabled     = true;
@@ -771,7 +771,7 @@ TEST(ProbeEchoesOverTls)
 	fx_stop(&fixture);
 
 	/* A plain endpoint on the port: connecting is not enough. */
-	ASSERT_EQ(fx_start(&fixture, ELK_MODE_TCP, false));
+	ASSERT_EQ(fx_start(&fixture, ELK_TRANSPORT_TCP, false));
 	o.port = fixture.port;
 	ASSERT_EQ(elk_probe(&o, 1, 500), ELK_ERR_IO);
 	ASSERT_EQ(elk_last_error(NULL)[0] != '\0');
@@ -837,7 +837,7 @@ TEST(ClientConfiguredValuesAndDeviceIdFollowUp)
 		big[i][200] = '\0';
 	}
 	snprintf(text, sizeof(text),
-		 "(endpoint \"ep\" (mode tcp) (port %u))\n(device \"dev-1\" (id (modbus 1)) (endpoints \"ep\") (exception-status 5) (server-id 7) (run-indicator 0) (server-id-additional-data \"AABB\") (com-status 65535) (com-event 128) (com-event 255) (device-id-object 128 \"%s\") (device-id-object 129 \"%s\") (device-id-object 130 \"%s\") (point \"holding-0\" (id (modbus (holding 0))) readable writable (static 1)))\n",
+		 "(endpoint \"ep\" (transport tcp) (port %u))\n(device \"dev-1\" (id (modbus 1)) (endpoints \"ep\") (exception-status 5) (server-id 7) (run-indicator 0) (server-id-additional-data \"AABB\") (com-status 65535) (com-event 128) (com-event 255) (device-id-object 128 \"%s\") (device-id-object 129 \"%s\") (device-id-object 130 \"%s\") (point \"holding-0\" (id (modbus (holding 0))) readable writable (static 1)))\n",
 		 port, big[0], big[1], big[2]);
 	ASSERT_EQ(ts_temp_file(path, sizeof(path), "/tmp/elk-calls-XXXXXX"));
 	DEFER(ts_defer_unlink, path);

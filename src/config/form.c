@@ -175,11 +175,14 @@ static const struct
 	const char*	old;
 	const char*	name;
 	const char*	after;
+	bool		symbol;	/**< the new key takes a bare name, not a string */
 } RENAMED_KEYS[] = {
-	{ "endpoint", "bind", "address", NULL },
-	{ "http", "bind", "address", NULL },
-	{ "remote", "host", "address", NULL },
-	{ "endpoint", "id", NULL, "endpoint" },
+	{ "endpoint", "bind", "address", NULL, false },
+	{ "http", "bind", "address", NULL, false },
+	{ "remote", "host", "address", NULL, false },
+	{ "endpoint", "id", NULL, "endpoint", false },
+	{ "endpoint", "mode", "transport", NULL, true },
+	{ "remote", "mode", "transport", NULL, true },
 };
 
 /** @brief The one message for a key that moved into the string right after the parent keyword. */
@@ -235,6 +238,9 @@ check_keys_impl(form_ctx_t* ctx, s7_pointer options, const char* const* allowed,
 					continue;
 				if (RENAMED_KEYS[i].after)
 					return form_fail_moved(ctx, s7_car(p), where, head, RENAMED_KEYS[i].after);
+				if (RENAMED_KEYS[i].symbol)
+					return form_fail_at(ctx, s7_car(p), "%s: %s was renamed; use (%s NAME)",
+							    where, head, RENAMED_KEYS[i].name);
 				return form_fail_at(ctx, s7_car(p), "%s: %s was renamed; use (%s \"...\")",
 						    where, head, RENAMED_KEYS[i].name);
 			}
@@ -478,7 +484,7 @@ form_opt_choice(form_ctx_t* ctx, s7_pointer options, const char* key,
 }
 
 bool
-form_opt_mode(form_ctx_t* ctx, s7_pointer options, const char* key, u32 traits, elk_mode_t* out)
+form_opt_transport(form_ctx_t* ctx, s7_pointer options, const char* key, u32 traits, elk_transport_t* out)
 {
 	s7_pointer	found = form_find(ctx, options, key);
 	char		list[256];
@@ -488,9 +494,9 @@ form_opt_mode(form_ctx_t* ctx, s7_pointer options, const char* key, u32 traits, 
 	if (!value_form_ok(ctx, found))
 		return false;
 	if (s7_is_symbol(s7_cadr(found)) &&
-	    mode_from_name(s7_symbol_name(s7_cadr(found)), traits, out))
+	    transport_from_name(s7_symbol_name(s7_cadr(found)), traits, out))
 		return true;
-	mode_list(traits, list, sizeof(list));
+	transport_list(traits, list, sizeof(list));
 	return form_fail_at(ctx, found, "%s: expected one of: %s", form_text(ctx, found), list);
 }
 

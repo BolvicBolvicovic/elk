@@ -197,7 +197,7 @@ class Rs485OptionsC(ctypes.Structure):
 
 class EndpointOptionsC(ctypes.Structure):
     _fields_ = [
-        ("mode", ctypes.c_int),
+        ("transport", ctypes.c_int),
         ("address", ctypes.c_char_p),
         ("port", ctypes.c_uint16),
         ("path", ctypes.c_char_p),
@@ -238,7 +238,7 @@ class PollFdC(ctypes.Structure):
 
 class ClientOptionsC(ctypes.Structure):
     _fields_ = [
-        ("mode", ctypes.c_int),
+        ("transport", ctypes.c_int),
         ("address", ctypes.c_char_p),
         ("port", ctypes.c_uint16),
         ("path", ctypes.c_char_p),
@@ -336,7 +336,7 @@ class CustomFaultC(ctypes.Structure):
 class FrameC(ctypes.Structure):
     _fields_ = [
         ("direction", ctypes.c_int),
-        ("mode", ctypes.c_int),
+        ("transport", ctypes.c_int),
         ("peer", ctypes.c_char_p),
         ("data", ctypes.POINTER(ctypes.c_uint8)),
         ("len", ctypes.c_size_t),
@@ -348,7 +348,7 @@ class ConnectionC(ctypes.Structure):
     _fields_ = [
         ("connected", ctypes.c_bool),
         ("id", ctypes.c_uint64),
-        ("mode", ctypes.c_int),
+        ("transport", ctypes.c_int),
         ("peer", ctypes.c_char_p),
         ("reason", ctypes.c_int),
     ]
@@ -412,7 +412,7 @@ _sig("elk_create", _c.c_int, _p(_ptr))
 _sig("elk_destroy", None, _ptr)
 _sig("elk_last_error", _c.c_char_p, _ptr)
 _sig("elk_result_name", _c.c_char_p, _c.c_int)
-_sig("elk_mode_name", _c.c_char_p, _c.c_int)
+_sig("elk_transport_name", _c.c_char_p, _c.c_int)
 _sig("elk_load_config", _c.c_int, _ptr, _c.c_char_p)
 _sig("elk_load_config_text", _c.c_int, _ptr, _c.c_char_p)
 _sig("elk_add_device", _c.c_int, _ptr, _p(ProtocolIdsC), _c.c_char_p, _p(_ptr))

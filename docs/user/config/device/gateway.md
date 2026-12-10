@@ -56,7 +56,7 @@ statement per point is needed.
 
 ```scheme
 (remote "plc" (address "127.0.0.1") (port 1503) (unit-id 1) (timeout-ms 500))
-(endpoint "tcp" (mode tcp) (port 1502))
+(endpoint "tcp" (transport tcp) (port 1502))
 (device "front" (id (modbus 5)) (gateway "plc" (unit-id 1)))
 ```
 

@@ -18,7 +18,7 @@ elk_client_options_t
 elk_client_options_defaults(void)
 {
 	return (elk_client_options_t){
-		.mode       = ELK_MODE_TCP,
+		.transport       = ELK_TRANSPORT_TCP,
 		.address    = "127.0.0.1",
 		.port       = 1502,
 		.data_bits  = 8,
@@ -40,7 +40,7 @@ elk_client_open(const elk_client_options_t* options, elk_client_t** out)
 		client_detached_errorf("options are required");
 		return ELK_ERR_INVALID;
 	}
-	o.mode       = options->mode;
+	o.transport       = options->transport;
 	o.address    = options->address;
 	o.port       = options->port;
 	o.path       = options->path;

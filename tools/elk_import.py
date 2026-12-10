@@ -246,8 +246,8 @@ def render_point(p):
     return lines
 
 
-def server_form(mode, port=None, address=None, path=None, baud=None, extra=()):
-    parts = ["(mode %s)" % mode]
+def server_form(transport, port=None, address=None, path=None, baud=None, extra=()):
+    parts = ["(transport %s)" % transport]
     if port is not None:
         parts.append("(port %d)" % port)
     if address is not None:
@@ -257,7 +257,7 @@ def server_form(mode, port=None, address=None, path=None, baud=None, extra=()):
     if baud is not None:
         parts.append("(baud %d)" % baud)
     parts.extend(extra)
-    return "(endpoint \"default-%s\" " % mode + " ".join(parts) + ")"
+    return "(endpoint \"default-%s\" " % transport + " ".join(parts) + ")"
 
 
 def render_config(res, rep, tool_line):
@@ -803,18 +803,18 @@ def check_overlaps(points, rep):
 
 
 def make_server(args, rep):
-    mode = args.endpoint
-    if mode not in NET_MODES + DEVICE_MODES + PTY_MODES:
-        rep.error("unknown endpoint mode %r" % mode)
+    transport = args.endpoint
+    if transport not in NET_MODES + DEVICE_MODES + PTY_MODES:
+        rep.error("unknown transport %r" % transport)
         return ""
-    if args.port is not None and mode not in NET_MODES:
-        rep.error("--port is only valid for network modes")
-    if mode in DEVICE_MODES and not args.path:
-        rep.error("--endpoint %s needs --path" % mode)
-    return server_form(mode, args.port if mode in NET_MODES else None,
-                       args.address if mode in NET_MODES else None,
-                       args.path if mode in DEVICE_MODES else None,
-                       args.baud if mode not in ("tcp", "udp", "ascii-udp", "rtu-udp") else None)
+    if args.port is not None and transport not in NET_MODES:
+        rep.error("--port is only valid for network transports")
+    if transport in DEVICE_MODES and not args.path:
+        rep.error("--endpoint %s needs --path" % transport)
+    return server_form(transport, args.port if transport in NET_MODES else None,
+                       args.address if transport in NET_MODES else None,
+                       args.path if transport in DEVICE_MODES else None,
+                       args.baud if transport not in ("tcp", "udp", "ascii-udp", "rtu-udp") else None)
 
 
 # ---------------------------------------------------------------- pymodbus
@@ -1382,7 +1382,7 @@ def build_parser():
                    help="data type when the map has none (default u16)")
     c.add_argument("--layout", choices=sorted(LAYOUTS), default="ABCD",
                    help="byte layout when the map has none (default ABCD)")
-    c.add_argument("--endpoint", help="add a (endpoint ...) section with this mode (tcp, rtu-tcp, ...)")
+    c.add_argument("--endpoint", help="add a (endpoint ...) section with this transport (tcp, rtu-tcp, ...)")
     c.add_argument("--port", type=int)
     c.add_argument("--address")
     c.add_argument("--path", help="device path for rtu-device/ascii-device")

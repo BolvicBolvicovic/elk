@@ -83,7 +83,7 @@ pair_stop(void* arg)
 /* Holding 0-3 = 500+i and coils 0-7 (odd on) on unit 1, served in `mode` on A; a client in the
  * same mode on B reads and writes them. */
 static void
-pair_round_trip(elk_mode_t mode)
+pair_round_trip(elk_transport_t mode)
 {
 	char			a[256];
 	char			b[256];
@@ -109,7 +109,7 @@ pair_round_trip(elk_mode_t mode)
 		ASSERT_EQ(elk_device_add_point(dev, &p), ELK_OK);
 	}
 
-	so.mode = mode;
+	so.transport = mode;
 	so.path = a;
 	so.baud = PAIR_BAUD;
 	ASSERT_EQ(elk_endpoint_create(fixture.ctx, &so, &fixture.endpoint), ELK_OK);
@@ -117,7 +117,7 @@ pair_round_trip(elk_mode_t mode)
 	fixture.serving = pthread_create(&fixture.thread, NULL, pair_serve, &fixture) == 0;
 	ASSERT_EQ(fixture.serving);
 
-	co.mode       = mode;
+	co.transport       = mode;
 	co.path       = b;
 	co.baud       = PAIR_BAUD;
 	co.timeout_ms = PAIR_TIMEOUT_MS;
@@ -148,12 +148,12 @@ pair_round_trip(elk_mode_t mode)
 
 TEST(SerialPairRtuRoundTrip)
 {
-	pair_round_trip(ELK_MODE_RTU_DEVICE);
+	pair_round_trip(ELK_TRANSPORT_RTU_DEVICE);
 }
 
 TEST(SerialPairAsciiRoundTrip)
 {
-	pair_round_trip(ELK_MODE_ASCII_DEVICE);
+	pair_round_trip(ELK_TRANSPORT_ASCII_DEVICE);
 }
 
 TEST(SerialPairMissingPortFailsAtConnect)
@@ -166,7 +166,7 @@ TEST(SerialPairMissingPortFailsAtConnect)
 	elk_client_options_t o = elk_client_options_defaults();
 	elk_client_t*	c = NULL;
 
-	o.mode = ELK_MODE_RTU_DEVICE;
+	o.transport = ELK_TRANSPORT_RTU_DEVICE;
 	o.path = path;
 	o.baud = PAIR_BAUD;
 	ASSERT_EQ(elk_client_open(&o, &c), ELK_OK);

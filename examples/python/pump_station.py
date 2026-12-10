@@ -360,10 +360,10 @@ def main():
         with elk.Context() as ctx2:
             ctx2.load_config(str(ROOT / "profiles" / "flow-meter.scm"))
             wanted = ctx2.config_endpoint_options()
-            print(f"the profile asks for {wanted.mode.name.lower()} on port {wanted.port}")
+            print(f"the profile asks for {wanted.transport.name.lower()} on port {wanted.port}")
             for mode in ("tcp", "udp", "rtu-tcp", "ascii-tcp"):
-                ctx2.check_endpoint(wanted, mode=mode, port=0)
-            rtu = elk.EndpointOptions(mode="rtu-tcp", port=0, id=wanted.id)
+                ctx2.check_endpoint(wanted, transport=mode, port=0)
+            rtu = elk.EndpointOptions(transport="rtu-tcp", port=0, id=wanted.id)
             with ctx2.serve(rtu).start() as rtu_endpoint:
                 rtu.port = rtu_endpoint.port
                 alive = elk.probe(rtu, 1, 1000)

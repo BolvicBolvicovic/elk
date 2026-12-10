@@ -7,7 +7,7 @@
 ; Faults apply as in tcp mode, except disconnect (no connection) and corrupt mode checksum.
 
 (endpoint "default-udp"
-  (mode udp)
+  (transport udp)
   (port 1502))
 
 (device "udp-example"

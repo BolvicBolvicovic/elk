@@ -13,9 +13,9 @@ const FILE = 'node.py';
 // shows it with the node that runs it.
 const TRACK = `
 def _track(init):
-    def tracked(self, mode="tcp", address="127.0.0.1", port=None, *args, **kw):
-        init(self, mode, address, port, *args, **kw)
-        name = mode if isinstance(mode, str) else elk.Mode(mode).name.lower().replace("_", "-")
+    def tracked(self, transport="tcp", address="127.0.0.1", port=None, *args, **kw):
+        init(self, transport, address, port, *args, **kw)
+        name = transport if isinstance(transport, str) else elk.Transport(transport).name.lower().replace("_", "-")
         _opened(name, address, 1502 if port is None else port)
     return tracked
 elk.Client.__init__ = _track(elk.Client.__init__)
@@ -30,7 +30,7 @@ function pyError(err) {
 	return e;
 }
 
-// opened(mode, host, port) runs for each elk.Client a node creates (an AsyncClient makes one).
+// opened(transport, host, port) runs for each elk.Client a node creates (an AsyncClient makes one).
 export async function loadPython(log, stderr, opened) {
 	const url = globalThis.PYODIDE_URL ?? `https://cdn.jsdelivr.net/pyodide/v${PYODIDE_VERSION}/full/pyodide.mjs`;
 	const { loadPyodide } = await import(url);

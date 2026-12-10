@@ -5,7 +5,7 @@ elk [options] CONFIG.scm
 elk --decode [--framing F] [--direction D] [HEX...]
 ```
 
-There are no endpoint CLI options: the transport mode, path and all endpoint settings are selected in `(endpoint ...)` in the config file.
+There are no endpoint CLI options: the transport, path and all endpoint settings are selected in `(endpoint ...)` in the config file.
 
 ## Options
 

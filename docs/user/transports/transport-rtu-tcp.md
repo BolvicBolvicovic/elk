@@ -5,7 +5,7 @@ Modbus RTU frames carried on a TCP listen socket: no MBAP header, the frame is `
 ## Syntax
 
 ```scheme
-(endpoint "rtu-tcp" (mode rtu-tcp) (port 1502) (address "0.0.0.0") (baud 9600) (broadcast-execute on))
+(endpoint "rtu-tcp" (transport rtu-tcp) (port 1502) (address "0.0.0.0") (baud 9600) (broadcast-execute on))
 ```
 
 ## Default
@@ -25,7 +25,7 @@ Modbus RTU frames carried on a TCP listen socket: no MBAP header, the frame is `
 ## Behaviour
 
 - This is a separate transport from Modbus TCP (`tcp` still uses MBAP) and from RTU byte streams.
-  It is an explicit listen mode, not a transparent gateway or proxy.
+  It is an explicit listen transport, not a transparent gateway or proxy.
 - The same PDU handlers, device model, unit routing, fault injection and CRC validation are used as
   for [RTU](transport-rtu.md). Up to 32 clients are served, and `idle-timeout-ms` closes idle connections.
 - A bad CRC and an unknown unit (no exact match and no [any-unit](../config/device/any-unit.md) device) produce no response. Broadcast (unit 0) is ignored by default;
@@ -36,19 +36,19 @@ Modbus RTU frames carried on a TCP listen socket: no MBAP header, the frame is `
 - `baud` and `frame-gap-ms` select the inter-frame timing: an explicit `frame-gap-ms` wins, otherwise
   the baud-derived t3.5, otherwise the 20 ms default. t1.5 discard is never applied, because TCP
   `read()` boundaries do not reflect UART character timing and can split valid pipelined requests.
-- Serial parity and stop bits do not apply (there is no tty) and are rejected in this mode.
+- Serial parity and stop bits do not apply (there is no tty) and are rejected in this transport.
 - Unit ids must be 1 to 247.
 
 ## Errors
 
 | Message | Meaning |
 |---|---|
-| load error | `parity`, `stop-bits`, `strict-t15`, `char-timing`, `data-bits`, `path` or `tls` in this mode |
+| load error | `parity`, `stop-bits`, `strict-t15`, `char-timing`, `data-bits`, `path` or `tls` in this transport |
 
 ## Examples
 
 ```scheme
-(endpoint "rtu-tcp" (mode rtu-tcp) (port 1502) (address "0.0.0.0") (baud 9600) (broadcast-execute on))
+(endpoint "rtu-tcp" (transport rtu-tcp) (port 1502) (address "0.0.0.0") (baud 9600) (broadcast-execute on))
 (device "rtu-over-tcp" (id (modbus 1)) (point "holding-1" (id (modbus (holding 0))) readable writable (static 42)))
 ```
 

@@ -285,8 +285,8 @@ start_context(broker_t* b, const char* device)
 	elk_endpoint_t*	ep = NULL;
 
 	snprintf(text, sizeof(text),
-		 "(endpoint \"ep\" (mode tcp) (address \"127.0.0.1\") (port %u))\n"
-		 "(remote \"broker\" (mode mqtt) (address \"127.0.0.1\") (port %u))\n%s\n",
+		 "(endpoint \"ep\" (transport tcp) (address \"127.0.0.1\") (port %u))\n"
+		 "(remote \"broker\" (transport mqtt) (address \"127.0.0.1\") (port %u))\n%s\n",
 		 ts_free_port(), (unsigned)b->port, device);
 	ctx = load(text, error, sizeof(error));
 	ASSERT_MSG(ctx != NULL, "%s", error);
@@ -367,15 +367,15 @@ TEST(MqttErrorFaultSuppressesThePublish)
 TEST(MqttConfigRejectsModbusClientOptions)
 {
 	static const struct { const char* text; const char* error; } CASES[] = {
-		{ "(remote \"b\" (mode mqtt) (unit-id 1))\n(device \"d\" (id (modbus 1)))",
-		  "unit-id is not valid in mqtt mode" },
-		{ "(remote \"b\" (mode mqtt) (timeout-ms 500))\n(device \"d\" (id (modbus 1)))",
-		  "timeout-ms is not valid in mqtt mode" },
-		{ "(remote \"b\" (mode mqtt) (tls))\n(device \"d\" (id (modbus 1)))",
-		  "tls is not valid in mqtt mode" },
-		{ "(remote \"b\" (mode mqtt) (address \"broker.example\"))\n(device \"d\" (id (modbus 1)))",
+		{ "(remote \"b\" (transport mqtt) (unit-id 1))\n(device \"d\" (id (modbus 1)))",
+		  "unit-id is not valid for the mqtt transport" },
+		{ "(remote \"b\" (transport mqtt) (timeout-ms 500))\n(device \"d\" (id (modbus 1)))",
+		  "timeout-ms is not valid for the mqtt transport" },
+		{ "(remote \"b\" (transport mqtt) (tls))\n(device \"d\" (id (modbus 1)))",
+		  "tls is not valid for the mqtt transport" },
+		{ "(remote \"b\" (transport mqtt) (address \"broker.example\"))\n(device \"d\" (id (modbus 1)))",
 		  "must be an IP address" },
-		{ "(endpoint \"ep\" (mode mqtt))\n(device \"d\" (id (modbus 1)))",
+		{ "(endpoint \"ep\" (transport mqtt))\n(device \"d\" (id (modbus 1)))",
 		  "mqtt" },
 	};
 	elk_t*	ctx = NULL;

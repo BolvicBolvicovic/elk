@@ -17,7 +17,7 @@
 ; Alternative without the (http ...) block: elk --web profiles/minimal.scm
 
 (endpoint "default-tcp"
-  (mode tcp)
+  (transport tcp)
   (port 1502)
   (address "127.0.0.1")
 

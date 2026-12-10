@@ -8,7 +8,7 @@
 ; Mount your own file over /etc/elk/elk.scm, or pass another path as the container command.
 
 (endpoint "container-tcp"
-  (mode tcp)
+  (transport tcp)
   (port 1502)
   (address "0.0.0.0")
   (idle-timeout-ms 60000)

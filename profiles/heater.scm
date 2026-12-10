@@ -10,7 +10,7 @@
 ;
 ; Input 0 starts at 20.0 C and climbs towards the 45.0 C setpoint; write 600 to aim at 60.0 C.
 
-(endpoint "default-tcp" (mode tcp) (port 1502))
+(endpoint "default-tcp" (transport tcp) (port 1502))
 
 (device
   "heater"

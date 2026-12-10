@@ -1,11 +1,11 @@
 # Modbus TCP with TLS (`tcp` + `tls`)
 
-`(endpoint (tls ...))` wraps the MBAP exchange of `mode tcp` in TLS, the transport-security part of Modbus/TCP Security.
+`(endpoint (tls ...))` wraps the MBAP exchange of the `tcp` transport in TLS, the transport-security part of Modbus/TCP Security.
 
 ## Syntax
 
 ```scheme
-(endpoint "tcp" (mode tcp)
+(endpoint "tcp" (transport tcp)
   (tls (certificate "server.pem")
        (private-key "server.key")
        (ca-certificate "ca.pem")
@@ -19,7 +19,7 @@ port 802, client certificates required, TLS 1.2 minimum, `handshake-timeout-ms 1
 
 ## Valid in
 
-- `tcp` mode only
+- `tcp` transport only
 - builds with TLS support
 
 ## Behaviour
@@ -45,12 +45,12 @@ port 802, client certificates required, TLS 1.2 minimum, `handshake-timeout-ms 1
   reported with an empty OpenSSL error queue is treated as EOF, not logged as a TLS failure.
 - TLS is an optional build feature: `WITH_TLS=auto` enables it when OpenSSL is installed and
   `WITH_TLS=0` omits it. Plaintext TCP, UDP, RTU and ASCII transports work the same in both builds.
-- `(tls ...)` is rejected at load time in every other mode, and in every mode of a no-TLS build with
+- `(tls ...)` is rejected at load time in every other transport, and in every transport of a no-TLS build with
   `built without TLS support`.
 
 ### Modbus/TCP Security coverage
 
-TLS mode implements the transport-security part of the Modbus/TCP Security specification: the MBAP
+The TLS transport implements the transport-security part of the Modbus/TCP Security specification: the MBAP
 exchange is wrapped in TLS 1.2 or 1.3, the server presents a certificate, mutual TLS can require a
 client certificate signed by the configured CA, the CA is advertised in the TLS certificate request,
 TLS versions and cipher suites are configurable, and the authenticated peer subject is logged.
@@ -72,7 +72,7 @@ the advertised CA does not provision client trust stores.
 Example PEM files from `tests/tls`; replace them with your own paths:
 
 ```scheme
-(endpoint "tcp" (mode tcp) (address "127.0.0.1")
+(endpoint "tcp" (transport tcp) (address "127.0.0.1")
   (tls (certificate "tests/tls/server.pem")
        (private-key "tests/tls/server.key")
        (ca-certificate "tests/tls/ca.pem")))
