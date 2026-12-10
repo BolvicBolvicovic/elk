@@ -149,15 +149,18 @@ After step 5, before phase C:
 Phase C, public API, redesigned once before 1.0. Nothing has shipped, so API and ABI breaks are
 free; the cost of churn is that every change is paid again in Python, wasm and the docs:
 
-6. Declarative build as the main path: the user fills one public description (arrays of links,
+6. Declarative build as the main path: the user fills one public options struct (arrays of links,
    endpoints, devices with their points, faults and machines, bindings) and builds the context in
-   one call (`elk_build(&desc, &ctx)`). The config loader only fills the description, Python
-   fills the same structs and C users may write it as static (even `const`) data, so config, C and
-   Python share one path and toolbox parity holds by construction. The description gives every
-   table's size up front, so the build reserves the arena once. Declarative is the default on
-   every surface — the config lists options, and C and Python declare the same description;
-   imperative calls are the fallback for what a static description cannot express or would make
-   cumbersome (step 7).
+   one call (`elk_build(&ctx, &options)`). The config loader only fills the options, Python fills
+   the same structs and C users may write them as static (even `const`) data, so config, C and
+   Python share one path and toolbox parity holds by construction. The options give every table's
+   size up front, so the build reserves the arena once. Declarative is the default on every
+   surface — the config lists options, and C and Python declare the same structs; imperative calls
+   are the fallback for what static options cannot express or would make cumbersome (step 7).
+   - Progress: `elk_options_t` and `elk_device_options_t` exist and `elk_build(&ctx, &options)`
+     builds devices, points, endpoint bindings, endpoint options and device faults, with
+     entry-qualified errors. The config loader and Python still use the imperative path; machines,
+     point actions, remotes and links are not fields yet.
    - References inside the description: by name in what people write (config, Python), resolved to
      indices at build time; C may use indices directly.
    - C options structs are ZII (zero-initialized means nothing set), with defaults macros where a

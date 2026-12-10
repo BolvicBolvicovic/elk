@@ -1,0 +1,139 @@
+# Building from options
+
+`elk_build()` creates a whole context from one `elk_options_t` instead of a sequence of
+`elk_add_device()`, `elk_device_add_point()` and `elk_endpoint_create()` calls. The options are
+plain data, so they can be `static const`; the build copies what it keeps.
+
+```c
+elk_result_t elk_build(elk_t** out, const elk_options_t* options);
+```
+
+The context is first (`&ctx`), as in every constructor of the C API. The arrays in the options are
+read during the call and not kept.
+
+## Options
+
+```c
+struct elk_options_t
+{
+    const elk_device_options_t*     devices;
+    uint32_t                        device_count;
+    const elk_endpoint_options_t*   endpoints;
+    uint32_t                        endpoint_count;
+    uint32_t                        tui_ms;
+};
+```
+
+A device holds its protocol ids, its points, the ids of the endpoints that serve it, its device
+faults and `any_unit`:
+
+```c
+struct elk_device_options_t
+{
+    const char*             name;
+    elk_protocol_ids_t      id;
+    const elk_point_t*      points;
+    uint32_t                point_count;
+    const char* const*      endpoints;
+    uint32_t                endpoint_count;
+    const elk_fault_t* const* faults;   /* indexed by elk_fault_kind_t; NULL = none */
+    bool                    any_unit;
+};
+```
+
+An endpoint entry is `elk_endpoint_options_t`, the same options `elk_endpoint_create()` takes.
+Use `ELK_ENDPOINT_OPTIONS_INIT(...)` (or `elk_endpoint_options_defaults()` in non-static options)
+to start from the config defaults, then set `id`, the transport and its fields; the fields can also
+be listed in the initializer itself, `ELK_ENDPOINT_OPTIONS_INIT(.id = "plc", .port = 1502)`, and
+calling it with no field gives the defaults. Listing a field that has a default re-initializes it,
+which clang and gcc report under `-Wextra` (`-Winitializer-overrides` and `-Woverride-init`); a
+file that does it adds `#pragma GCC diagnostic ignored "-Woverride-init"`, as vlib's arena tests
+do for `ARENA_ALLOC` overrides.
+
+The build order is devices, points, `any_unit`, endpoint bindings, endpoints, then device faults
+(so a fault is checked against the transports that will carry it). Options with no endpoints build
+a device-only context, exactly as a config without `(endpoint ...)` does.
+
+## Errors
+
+A failed build destroys the half-built context, sets `*out` to NULL and leaves the reason in
+`elk_last_error(NULL)`. The message names the entry:
+
+```text
+devices[0].points[1]: holding 0: address overlaps another point
+endpoints[1]: cannot listen on 127.0.0.1:1502 (address in use, invalid, or TLS setup failed)
+```
+
+## Current scope
+
+This is the first slice of the declarative path. It covers devices, points, device faults, endpoint
+bindings and endpoint options, including the terminal UI interval. Compared with a config, these
+are still missing from the options: functions (custom function codes), machines, point actions,
+links and remotes. Add them with the existing imperative calls after `elk_build()` returns, exactly
+as a program that builds its devices by hand does.
+
+## Example
+
+```c
+#include <elk.h>
+#include <stdio.h>
+
+static const elk_point_t points[] = {
+    {
+        .name = "temperature",
+        .id = { .modbus = { ELK_HOLDING, 0 }, .mqtt = "/temperature" },
+        .type = ELK_TYPE_F32,
+        .value = 21.5,
+        .readable = true,
+    },
+};
+
+static const char* const endpoint_ids[] = { "plc" };
+
+static const elk_fault_t delay = { .percent = 10, .delay_ms = 250 };
+static const elk_fault_t* const faults[ELK_FAULT_KIND_COUNT] = {
+    [ELK_FAULT_DELAY] = &delay,
+};
+
+int main(void)
+{
+    elk_endpoint_options_t endpoint = ELK_ENDPOINT_OPTIONS_INIT();
+    const elk_device_options_t devices[] = {
+        {
+            .name = "boiler",
+            .id = { .modbus = { .address = 1 }, .mqtt = "/boiler" },
+            .points = points,
+            .point_count = 1,
+            .endpoints = endpoint_ids,
+            .endpoint_count = 1,
+            .faults = faults,
+        },
+    };
+    elk_t* ctx = NULL;
+    elk_result_t result;
+
+    endpoint.id = "plc";
+    endpoint.port = 1502;
+    const elk_options_t options = {
+        .devices = devices,
+        .device_count = 1,
+        .endpoints = &endpoint,
+        .endpoint_count = 1,
+    };
+
+    result = elk_build(&ctx, &options);
+    if (result != ELK_OK) {
+        fprintf(stderr, "build: %s\n", elk_last_error(NULL));
+        return 1;
+    }
+    result = (elk_result_t)elk_run(ctx);
+    elk_destroy(ctx);
+    return result == ELK_OK ? 0 : 1;
+}
+```
+
+## See also
+
+- [Devices and points](library-device.md)
+- [Endpoints](library-serve.md)
+- [The C API reference](https://github.com/BolvicBolvicovic/elk/blob/main/include/elk.h)

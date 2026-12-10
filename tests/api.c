@@ -23,6 +23,9 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
+/* The options initializers deliberately override their defaults, like vlib's ARENA_ALLOC. */
+#pragma GCC diagnostic ignored "-Woverride-init"
+
 static const u8 READ_HOLDING[] = { FC_READ_HOLDING_REGISTERS, 0x00, 0x00, 0x00, 0x01 };
 
 static elk_point_t
@@ -60,6 +63,20 @@ TEST(ApiVersionAndDefaults)
 	ASSERT_EQ(o.data_bits == 8 && o.parity == ELK_PARITY_NONE && o.stop_bits == 1);
 	ASSERT_EQ(o.tls_require_client_certificate && o.tls_handshake_timeout_ms == 10000);
 	elk_destroy(NULL);
+}
+
+TEST(ApiEndpointOptionsInitializerOverridesDefaults)
+{
+	elk_endpoint_options_t o = ELK_ENDPOINT_OPTIONS_INIT(.http_port = 8000, .port = 4242, .id = "plc");
+
+	ASSERT_EQ(o.port, 4242);
+	ASSERT_EQ(o.http_port, 8000);
+	ASSERT_EQ(strcmp(o.id, "plc"), 0);
+	ASSERT_EQ(o.transport, ELK_TRANSPORT_TCP);
+	ASSERT_EQ(strcmp(o.address, "127.0.0.1"), 0);
+	ASSERT_EQ(o.data_bits, 8);
+	ASSERT_EQ(o.tls_handshake_timeout_ms, 10000);
+	ASSERT(!o.tls_enabled);
 }
 
 TEST(ApiResultAndModeNames)
@@ -123,6 +140,104 @@ TEST(ApiTuiIsValidated)
 		  strstr(elk_last_error(ctx), "terminal UI") != NULL);
 	ASSERT_EQ(elk_set_tui(NULL, 50), ELK_ERR_INVALID);
 	ASSERT_EQ(elk_set_tui(ctx, 0), ELK_OK);
+}
+
+TEST(ApiBuildCreatesDevicesPointsAndEndpoint)
+{
+	elk_t*			ctx = NULL;
+	const elk_point_t	points[] = {
+		holding(0, 42),
+		{ .id.modbus.space = ELK_INPUT, .id.modbus.address = 3, .type = ELK_TYPE_U16, .value = 9 },
+	};
+	const char*		endpoints[] = { "ep" };
+	const elk_device_options_t	device = {
+		.name = "pump",
+		.id.modbus.address = 7,
+		.points = points,
+		.point_count = ARRAY_COUNT(points),
+		.endpoints = endpoints,
+		.endpoint_count = ARRAY_COUNT(endpoints),
+	};
+	elk_endpoint_options_t	options = ELK_ENDPOINT_OPTIONS_INIT(.id = "ep", .port = 0);
+	const elk_options_t	opts = {
+		.devices = &device,
+		.device_count = 1,
+		.endpoints = &options,
+		.endpoint_count = 1,
+	};
+	elk_endpoint_options_t	actual;
+	elk_device_t*		dev;
+	double			value;
+
+	ASSERT_EQ(elk_build(&ctx, &opts), ELK_OK);
+	DEFER(ts_defer_destroy, &ctx);
+	ASSERT(ctx != NULL);
+	ASSERT_EQ(elk_device_count(ctx), 1);
+	ASSERT_EQ(elk_endpoint_at(ctx, 0) != NULL);
+	dev = elk_find_device(ctx, 7);
+	ASSERT(dev != NULL);
+	ASSERT_EQ(strcmp(elk_device_endpoint_at(dev, 0), "ep"), 0);
+	ASSERT_EQ(elk_device_get_value(dev, ELK_HOLDING, 0, &value), ELK_OK);
+	ASSERT_EQ(value, 42);
+	ASSERT_EQ(elk_device_get_value(dev, ELK_INPUT, 3, &value), ELK_OK);
+	ASSERT_EQ(value, 9);
+	ASSERT_EQ(elk_endpoint_options(elk_endpoint_at(ctx, 0), &actual), ELK_OK);
+	ASSERT(actual.port != 0);
+}
+
+TEST(ApiBuildAppliesDeviceFaults)
+{
+	elk_t*				ctx = NULL;
+	static const elk_fault_t	delay = { .percent = 100, .delay_ms = 10 };
+	static const elk_fault_t* const	faults[ELK_FAULT_KIND_COUNT] = { [ELK_FAULT_DELAY] = &delay };
+	const elk_device_options_t	device = {
+		.id.modbus.address = 3,
+		.faults = faults,
+	};
+	const elk_options_t	opts = { .devices = &device, .device_count = 1 };
+	elk_device_info_t	info;
+
+	ASSERT_EQ(elk_build(&ctx, &opts), ELK_OK);
+	DEFER(ts_defer_destroy, &ctx);
+	ASSERT_EQ(elk_device_count(ctx), 1);
+	ASSERT(elk_device_info(elk_device_at(ctx, 0), &info));
+	ASSERT(info.faults[ELK_FAULT_DELAY].present);
+	ASSERT_EQ(info.faults[ELK_FAULT_DELAY].delay_ms, 10);
+}
+
+TEST(ApiBuildNamesTheFailingEntry)
+{
+	elk_point_t	points[] = { holding(0, 1), holding(0, 2) };
+	const elk_device_options_t	device = {
+		.id.modbus.address = 1,
+		.points = points,
+		.point_count = ARRAY_COUNT(points),
+	};
+	const elk_options_t	opts = { .devices = &device, .device_count = 1 };
+	elk_t*		ctx = NULL;
+
+	ASSERT_EQ(elk_build(&ctx, &opts), ELK_ERR_INVALID);
+	ASSERT(ctx == NULL);
+	ASSERT(strstr(elk_last_error(NULL), "devices[0].points[1]") != NULL);
+}
+
+TEST(ApiBuildRejectsInvalidDescriptions)
+{
+	elk_t*			ctx = (elk_t*)1;
+	const elk_options_t	empty = { 0 };
+	const elk_options_t	bad_tui = { .tui_ms = 9 };
+	elk_device_options_t	device = { 0 };
+	const elk_options_t	missing_points = { .devices = &device, .device_count = 1 };
+
+	ASSERT_EQ(elk_build(NULL, &empty), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_build(&ctx, NULL), ELK_ERR_INVALID);
+	ASSERT(ctx == NULL);
+	ASSERT_EQ(elk_build(&ctx, &bad_tui), ELK_ERR_INVALID);
+	ASSERT(ctx == NULL);
+	device.point_count = 1;
+	ASSERT_EQ(elk_build(&ctx, &missing_points), ELK_ERR_INVALID);
+	ASSERT(ctx == NULL);
+	ASSERT(strstr(elk_last_error(NULL), "devices[0].point_count") != NULL);
 }
 
 TEST(ApiDevicesPointsAndValues)
