@@ -46,9 +46,9 @@ on a string point. Text read back stops at the first NUL byte; a client may writ
 
 ```scheme
 (device "device-1" (id (modbus 1))
-  (point "serial" readable (modbus (input 20)) (type string) (length 8) (static "SN-000417"))              ; 16 bytes, NUL padded
-  (point "model" readable (modbus (input 28)) (type string) (length 8) (padding space) (static "EM-100")) ; space padded
-  (point "set-name" readable writable (modbus (holding 40)) (type string) (length 4)))                    ; empty, writable
+  (point "serial" (id (modbus (input 20))) readable (type string) (length 8) (static "SN-000417"))              ; 16 bytes, NUL padded
+  (point "model" (id (modbus (input 28))) readable (type string) (length 8) (padding space) (static "EM-100")) ; space padded
+  (point "set-name" (id (modbus (holding 40))) readable writable (type string) (length 4)))                    ; empty, writable
 ```
 
 Read the text back:

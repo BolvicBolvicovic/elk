@@ -76,7 +76,7 @@ whatever device answers, and takes only the kinds `delay`, `drop`, `disconnect`,
 
 ```scheme
 (device "device-1" (id (modbus 1))
-  (point "holding-1" (modbus (holding 0)) readable writable (static 1))
+  (point "holding-1" (id (modbus (holding 0))) readable writable (static 1))
   (fault (kind delay) (delay-ms 1500) (percent 30))   ; 3 in 10 answers arrive 1.5 s late
   (fault (kind drop) (percent 20))                    ; 1 in 5 answers never arrives
   (fault (kind error) (code 4) (percent 100))     ; every answer becomes exception 04

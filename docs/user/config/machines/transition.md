@@ -40,7 +40,7 @@ update in `on-exit` using `elapsed-ms` instead.
 
 ```scheme
 (device "device-1" (id (modbus 1))
-  (point "coil-1" (modbus (coil 0)) readable writable )
+  (point "coil-1" (id (modbus (coil 0))) readable writable)
   (machine m
     (initial idle)
     (state idle)

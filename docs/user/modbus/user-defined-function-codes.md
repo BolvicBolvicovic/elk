@@ -174,7 +174,7 @@ See @ref elk_device_add_function_code "elk_device_add_function_code()" and @ref 
 ```scheme
 (device "device-1"
   (id (modbus 1))
-  (point "holding-1" (modbus (holding 0)) readable writable (count 2) (static 7))
+  (point "holding-1" (id (modbus (holding 0))) readable writable (count 2) (static 7))
   (function-code #x41 "vendor-info"
     (on "01" (reply "04 56 45 4E 44"))   ; request 41 01 -> 41 04 56 45 4E 44
     (on "02" (registers holding 0 2))    ; request 41 02 -> 41 04 00 07 00 07

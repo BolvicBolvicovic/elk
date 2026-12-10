@@ -17,11 +17,11 @@
   
   (id (modbus 1))
 
-  (point "holding-0" (modbus (holding 0)) readable writable (type s16) (static 450) (note "Setpoint (0.1 C)"))
+  (point "holding-0" (id (modbus (holding 0))) readable writable (type s16) (static 450) (note "Setpoint (0.1 C)"))
 
-  (point "input-0" (modbus (input 0)) readable (type s16)
+  (point "input-0" (id (modbus (input 0))) readable (type s16)
     (lag (target (holding 0)) (tau-ms 60000) (initial 200))
     (noise (amplitude 1.5) (every-ms 1000) (distribution gaussian)))
 
-  (point "input-1" (modbus (input 1)) readable (type s16)
+  (point "input-1" (id (modbus (input 1))) readable (type s16)
     (sine (offset 200) (amplitude 30) (period-ms 86400000))))

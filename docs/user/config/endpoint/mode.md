@@ -60,57 +60,57 @@ serial line options and RTU timing options are rejected at load time.
 
 ```scheme
 (endpoint "tcp" (mode tcp) (port 1502) (address "127.0.0.1") (seed 1))
-(device "device-1" (id (modbus 1)) (point "holding-1" (modbus (holding 0)) readable writable (static 1)))
+(device "device-1" (id (modbus 1)) (point "holding-1" (id (modbus (holding 0))) readable writable (static 1)))
 ```
 
 ```scheme
 (endpoint "rtu-pty" (mode rtu-pty) (baud 9600) (frame-gap-ms 20)
         (parity even) (stop-bits 2) (strict-t15 on))
-(device "device-1" (id (modbus 1)) (point "holding-1" (modbus (holding 0)) readable writable (static 1)))
+(device "device-1" (id (modbus 1)) (point "holding-1" (id (modbus (holding 0))) readable writable (static 1)))
 ```
 
 ```scheme
 (endpoint "rtu-device" (mode rtu-device) (path "/dev/ttyUSB0") (baud 19200) (broadcast-execute on))
-(device "device-1" (id (modbus 1)) (point "holding-1" (modbus (holding 0)) readable writable (static 1)))
+(device "device-1" (id (modbus 1)) (point "holding-1" (id (modbus (holding 0))) readable writable (static 1)))
 ```
 
 ```scheme
 (endpoint "rtu-tcp" (mode rtu-tcp) (port 1502) (address "0.0.0.0") (baud 9600)
         (idle-timeout-ms 5000) (broadcast-execute on))
-(device "device-1" (id (modbus 1)) (point "holding-1" (modbus (holding 0)) readable writable (static 1)))
+(device "device-1" (id (modbus 1)) (point "holding-1" (id (modbus (holding 0))) readable writable (static 1)))
 ```
 
 ```scheme
 (endpoint "ascii-pty" (mode ascii-pty) (data-bits 7) (parity even) (stop-bits 1)) ; 7E1 line
-(device "device-1" (id (modbus 1)) (point "holding-1" (modbus (holding 0)) readable writable (static 1)))
+(device "device-1" (id (modbus 1)) (point "holding-1" (id (modbus (holding 0))) readable writable (static 1)))
 ```
 
 ```scheme
 (endpoint "ascii-tcp" (mode ascii-tcp) (port 1502) (address "127.0.0.1") (idle-timeout-ms 5000))
-(device "device-1" (id (modbus 1)) (point "holding-1" (modbus (holding 0)) readable writable (static 1)))
+(device "device-1" (id (modbus 1)) (point "holding-1" (id (modbus (holding 0))) readable writable (static 1)))
 ```
 
 ```scheme
 ; Modbus UDP: one MBAP ADU per datagram; replies go to the sender's address
 (endpoint "udp" (mode udp) (port 1502) (address "127.0.0.1"))
-(device "device-1" (id (modbus 1)) (point "holding-1" (modbus (holding 0)) readable writable (static 1)))
+(device "device-1" (id (modbus 1)) (point "holding-1" (id (modbus (holding 0))) readable writable (static 1)))
 ```
 
 ```scheme
 ; Modbus ASCII over UDP: one :...CR LF frame per datagram
 (endpoint "ascii-udp" (mode ascii-udp) (port 1502) (address "127.0.0.1"))
-(device "device-1" (id (modbus 1)) (point "holding-1" (modbus (holding 0)) readable writable (static 1)))
+(device "device-1" (id (modbus 1)) (point "holding-1" (id (modbus (holding 0))) readable writable (static 1)))
 ```
 
 ```scheme
 ; Modbus RTU frames, one per UDP datagram
 (endpoint "rtu-udp" (mode rtu-udp) (port 1502) (address "127.0.0.1") (broadcast-execute off))
-(device "device-1" (id (modbus 1)) (point "holding-1" (modbus (holding 0)) readable writable (static 1)))
+(device "device-1" (id (modbus 1)) (point "holding-1" (id (modbus (holding 0))) readable writable (static 1)))
 ```
 
 ```scheme
 (endpoint "ascii-device" (mode ascii-device) (path "/dev/ttyUSB1"))
-(device "device-1" (id (modbus 1)) (point "holding-1" (modbus (holding 0)) readable writable (static 1)))
+(device "device-1" (id (modbus 1)) (point "holding-1" (id (modbus (holding 0))) readable writable (static 1)))
 ```
 
 ## See also

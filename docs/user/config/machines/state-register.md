@@ -34,7 +34,7 @@ before the new state's `on-enter`, and is readable from machine expressions and 
 
 ```scheme
 (device "device-1" (id (modbus 1))
-  (point "input-1" (modbus (input 0)) readable (type u16))
+  (point "input-1" (id (modbus (input 0))) readable (type u16))
   (machine m
     (initial idle)
     (state-register (input 0))

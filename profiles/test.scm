@@ -19,9 +19,9 @@
   (id (modbus 1))
   (endpoints "default-tcp")
   (server-id 69) ; Isn't this supposed to be set in endpoint?
-  (point "holding-0" (modbus (holding 0)) readable writable (static 0) (on-read (test-action)))
+  (point "holding-0" (id (modbus (holding 0))) readable writable (static 0) (on-read (test-action)))
   ; why (on-read test-action) does not work? The error message is not obvious either if we don't want this
-  (point "coil-1" (modbus (coil 1)) readable writable (static on) (note "A test coil")) ; In the future, when it becomes protocol independent, this should look like: (point "My point name" (bool on) readable writable (modbus (coil 1)) (note "A test point"))
+  (point "coil-1" (id (modbus (coil 1))) readable writable (static on) (note "A test coil")) ; In the future, when it becomes protocol independent, this should look like: (point "My point name" (id (modbus (coil 1))) (bool on) readable writable (note "A test point"))
   (function-code #x41 "test-fc" ; Should be (function-code #x41 "Test FC" ...) I don't think naming should be optional. Forcing the user to put a name forces maintainability.
 	(on "01" (reply "69 96")))
   ; why can't a user defined FC with some kind of machine statement that is forced to returns one of the defined actions? (on "01" (set! (coil 1) #t) (reply "69 96"))
@@ -42,14 +42,14 @@
 ; An endpoint can send any kind of application layer protocol by sending a payload.
 ; If an endpoint is supposed to be a broker aswell, maybe there should be a special (mqtt-broker ...) that has (endpoints ...).
 
-; I was thinking that maybe a user has a special protocol that is not part of any standard and they need to define it. Since a device point should have some kind of point that has a standard elk-defined structure: (point "Point Name" (type f32) (static 3.14) (modbus 0) (mqtt "/point-name") (custom-protocol "-pointName") ...). Therefore something like this should exist:
+; I was thinking that maybe a user has a special protocol that is not part of any standard and they need to define it. Since a device point should have some kind of point that has a standard elk-defined structure: (point "Point Name" (id (modbus 0) (mqtt "/point-name")) (type f32) (static 3.14) (custom-protocol "-pointName") ...). Therefore something like this should exist:
 ; (define-protocol "my-protocol" (transports tcp udp rtu) (kind crud) (addressing "some kind of regex"))
 ; Note that this is just an idea and that it should be developped further.
 
 ; (device "test-device"
 ;	(endpoints "default-tcp" "special-udp" "faulty-tcp")
 ;	(fault (kind restart) (schedule (step (after-ms 60000) (count 1))))
-;	(point "temperature" (type f32) (static 3.14) readable writable (modbus (holding 0)) (mqtt "/temperature") (my-protocol "-temperature")) ; Note that the type of modbus data is checked against the type of the point. Same about it being readable and/or writable. The thought is that (modbus ...) cannot overwrite a point's options. It should trigger an error. By default, a point is non readable and non writable. It must be mentioned. This can be discussed.
+;	(point "temperature" (id (modbus (holding 0)) (mqtt "/temperature")) (type f32) (static 3.14) readable writable (my-protocol "-temperature")) ; Note that the type of modbus data is checked against the type of the point. Same about it being readable and/or writable. The thought is that (modbus ...) cannot overwrite a point's options. It should trigger an error. By default, a point is non readable and non writable. It must be mentioned. This can be discussed.
 ;	(point "pressure"
 ;		(type f32) (ramp (from 14.3) (to 3.14) (step -0.1) (every-ms 100))
 ;		(modbus (holding 1))

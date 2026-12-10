@@ -853,32 +853,85 @@ parse_encoding(form_ctx_t* ctx, s7_pointer options, bool is_bit, point_t* point)
 	return true;
 }
 
-/* (point "NAME" (modbus (coil 0)) readable writable (mqtt "/topic") ...): one named signal of
- * the device. The (modbus ...) mapping is optional: a point without one keeps its value in the
- * point itself and only the host API and an MQTT publisher see it. A mapped point is neither
- * readable nor writable for Modbus clients unless the matching flag is given. */
+/* (id (modbus (coil 0)) (mqtt "/topic")): the protocol ids of a point. Both are optional: a
+ * point without (modbus ...) keeps its value in the point itself and only the host API and an
+ * MQTT publisher see it; without (mqtt ...) it is not published. */
+static bool
+parse_point_id(form_ctx_t* ctx, s7_pointer item, point_t* point, const char** mqtt)
+{
+	FORM_SCOPE(ctx, item);
+	static const char* const	keys[] = { "modbus", "mqtt" };
+	static const struct { const char* name; space_kind_t space; } MAPPINGS[] = {
+		{ "coil", SPACE_COIL }, { "discrete", SPACE_DISCRETE },
+		{ "input", SPACE_INPUT }, { "holding", SPACE_HOLDING },
+	};
+	s7_pointer	options = s7_cdr(item);
+	s7_pointer	modbus  = NULL;
+	const char*	head    = NULL;
+	const char*	text    = NULL;
+	s64		address = 0;
+	u32		m       = 0;
+
+	if (!form_check_keys(ctx, options, keys, ARRAY_COUNT(keys), "id"))
+		return false;
+	modbus = form_find(ctx, options, "modbus");
+	if (!form_is_absent(ctx, modbus))
+	{
+		s7_pointer	space_form = s7_list_length(ctx->sc, modbus) == 2 ? s7_cadr(modbus) : s7_nil(ctx->sc);
+
+		head = form_head_name(space_form);
+		if (!head)
+			return form_fail(ctx, "%s: expected (modbus (coil 0)), (modbus (discrete 0)), "
+					 "(modbus (input 0)) or (modbus (holding 0))",
+					 form_text(ctx, modbus));
+		while (m < ARRAY_COUNT(MAPPINGS) &&
+		       strcmp(head, MAPPINGS[m].name) != 0)
+			m++;
+		if (m == ARRAY_COUNT(MAPPINGS))
+			return form_fail(ctx, "%s: unknown space '%s' (use coil, discrete, input or holding)",
+					 form_text(ctx, modbus), head);
+		if (s7_list_length(ctx->sc, space_form) != 2 ||
+		    !s7_is_integer(s7_cadr(space_form)))
+			return form_fail(ctx, "%s: expected (%s ADDRESS) with a whole-number address",
+					 form_text(ctx, modbus), head);
+		address = (s64)s7_integer(s7_cadr(space_form));
+		if (address < 0 || address > 65535)
+			return form_fail(ctx, "%s: address must be between 0 and 65535",
+					 form_text(ctx, space_form));
+		point->space   = MAPPINGS[m].space;
+		point->address = (u32)address;
+	}
+	if (!form_opt_string(ctx, options, "mqtt", &text))
+		return false;
+	if (text &&
+	    !device_mqtt_topic_ok(text))
+		return form_fail(ctx, "%s: the mqtt topic must be 1 to %d bytes without '+' or '#'",
+				 form_text(ctx, item), DEVICE_MQTT_TOPIC_MAX - 1);
+	*mqtt = text;
+	return true;
+}
+
+/* (point "NAME" (id (modbus (coil 0)) (mqtt "/topic")) readable writable ...): one named signal
+ * of the device. A mapped point is neither readable nor writable for Modbus clients unless the
+ * matching flag is given. */
 static bool
 parse_point(form_ctx_t* ctx, s7_pointer item, device_t* dev)
 {
 	FORM_SCOPE(ctx, item);
 	static const char* const keys[] = { "type", "word-order", "byte-order", "length", "padding", "static", "ramp", "sine", "lag", "clock",
-		"noise", "degradation", "count", "note", "modbus", "mqtt", "on-read", "on-write" };
+		"noise", "degradation", "count", "note", "id", "on-read", "on-write" };
 	static const char* const flags[] = { "readable", "writable" };
-	static const struct { const char* name; space_kind_t space; } MAPPINGS[] = {
-		{ "coil", SPACE_COIL }, { "discrete", SPACE_DISCRETE },
-		{ "input", SPACE_INPUT }, { "holding", SPACE_HOLDING },
-	};
 	s7_pointer	options = s7_cddr(item);
 	point_t		point   = { .space = SPACE_NONE };
-	s7_pointer	modbus  = NULL;
+	s7_pointer	id      = NULL;
 	const char*	name    = NULL;
 	const char*	text    = NULL;
 	const char*	mqtt    = NULL;
 	const char*	shared  = NULL;
 	s64		count   = 1;
-	s64		address = 0;
 	bool		readable = false;
 	bool		writable = false;
+	u32		base    = 0;
 	u32		width   = 0;
 
 	if (s7_list_length(ctx->sc, item) < 3 || !s7_is_string(s7_cadr(item)))
@@ -888,6 +941,11 @@ parse_point(form_ctx_t* ctx, s7_pointer item, device_t* dev)
 	if (!form_name_ok(name) || strlen(name) >= DEVICE_POINT_NAME_MAX)
 		return form_fail(ctx, "%s: the point name '%s' must be 1 to %d lowercase letters, digits or '-'",
 				 form_text(ctx, item), name, DEVICE_POINT_NAME_MAX - 1);
+	id = form_find(ctx, options, "id");
+	if (!form_is_absent(ctx, id) &&
+	    !parse_point_id(ctx, id, &point, &mqtt))
+		return false;
+	base = point.address;
 
 	for (s7_pointer p = options; s7_is_pair(p); p = s7_cdr(p))
 	{
@@ -912,35 +970,6 @@ parse_point(form_ctx_t* ctx, s7_pointer item, device_t* dev)
 	if (!form_check_keys_flags(ctx, options, keys, ARRAY_COUNT(keys), flags, ARRAY_COUNT(flags), "point"))
 		return false;
 
-	modbus = form_find(ctx, options, "modbus");
-	if (!form_is_absent(ctx, modbus))
-	{
-		s7_pointer	space_form = s7_list_length(ctx->sc, modbus) == 2 ? s7_cadr(modbus) : s7_nil(ctx->sc);
-		const char*	head = form_head_name(space_form);
-		u32		m = 0;
-
-		if (!head)
-			return form_fail(ctx, "%s: expected (modbus (coil 0)), (modbus (discrete 0)), "
-					 "(modbus (input 0)) or (modbus (holding 0))",
-					 form_text(ctx, modbus));
-		while (m < ARRAY_COUNT(MAPPINGS) &&
-		       strcmp(head, MAPPINGS[m].name) != 0)
-			m++;
-		if (m == ARRAY_COUNT(MAPPINGS))
-			return form_fail(ctx, "%s: unknown space '%s' (use coil, discrete, input or holding)",
-					 form_text(ctx, modbus), head);
-		if (s7_list_length(ctx->sc, space_form) != 2 ||
-		    !s7_is_integer(s7_cadr(space_form)))
-			return form_fail(ctx, "%s: expected (%s ADDRESS) with a whole-number address",
-					 form_text(ctx, modbus), head);
-		address = (s64)s7_integer(s7_cadr(space_form));
-		if (address < 0 || address > 65535)
-			return form_fail(ctx, "%s: address must be between 0 and 65535",
-					 form_text(ctx, space_form));
-		point.space = MAPPINGS[m].space;
-	}
-	point.address = point.space == SPACE_NONE ? 0 : (u32)address;
-
 	if (writable &&
 	    point.space != SPACE_COIL &&
 	    point.space != SPACE_HOLDING)
@@ -962,13 +991,6 @@ parse_point(form_ctx_t* ctx, s7_pointer item, device_t* dev)
 	    strlen(text) >= DEVICE_NOTE_MAX)
 		return form_fail(ctx, "%s: note is longer than %d bytes", form_text(ctx, item), DEVICE_NOTE_MAX - 1);
 
-	if (!form_opt_string(ctx, options, "mqtt", &mqtt))
-		return false;
-	if (mqtt &&
-	    !device_mqtt_topic_ok(mqtt))
-		return form_fail(ctx, "%s: the mqtt topic must be 1 to %d bytes without '+' or '#'",
-				 form_text(ctx, item), DEVICE_MQTT_TOPIC_MAX - 1);
-
 	if (!form_opt_int(ctx, options, "count", 1, 65536, &count))
 		return false;
 
@@ -977,7 +999,7 @@ parse_point(form_ctx_t* ctx, s7_pointer item, device_t* dev)
 		return form_fail(ctx, "%s: count %lld would exceed the %d-point limit for one device (%u already used)",
 				 form_text(ctx, item), (long long)count, DEVICE_MAX_POINTS, dev->point_count);
 	if (point.space != SPACE_NONE &&
-	    (u64)address + (u64)count * width > ADDRESS_SPACE_SIZE)
+	    (u64)point.address + (u64)count * width > ADDRESS_SPACE_SIZE)
 		return form_fail(ctx, "%s: count %lld does not fit before address 65535",
 				 form_text(ctx, item), (long long)count);
 
@@ -988,7 +1010,7 @@ parse_point(form_ctx_t* ctx, s7_pointer item, device_t* dev)
 		if (form_is_absent(ctx, found))
 			continue;
 		if (point.space == SPACE_NONE)
-			return form_fail(ctx, "%s: %s needs a (modbus ...) mapping",
+			return form_fail(ctx, "%s: %s needs an (id (modbus ...)) mapping",
 					 form_text(ctx, item), ACTION_EVENT_NAMES[e]);
 		if (count != 1)
 			return form_fail(ctx, "%s: %s needs a single point (remove (count %lld))",
@@ -1009,7 +1031,7 @@ parse_point(form_ctx_t* ctx, s7_pointer item, device_t* dev)
 		char		suffixed[DEVICE_POINT_NAME_MAX];
 		const char*	error = NULL;
 
-		point.address = (u32)address + (u32)i * width;
+		point.address = base + (u32)i * width;
 		if (i == 0)
 			point.name = name;
 		else
@@ -1039,7 +1061,7 @@ parse_point(form_ctx_t* ctx, s7_pointer item, device_t* dev)
 		s7_pointer found = form_find(ctx, options, ACTION_EVENT_NAMES[e]);
 
 		if (!form_is_absent(ctx, found) &&
-		    !config_action_defer(ctx, point.space, (u32)address, name, (action_event_t)e, found))
+		    !config_action_defer(ctx, point.space, base, name, (action_event_t)e, found))
 			return false;
 	}
 	return true;

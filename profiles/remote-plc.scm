@@ -26,17 +26,17 @@
   
   (id (modbus 1))
 
-  (point "coil-0" (modbus (coil 0)) readable writable (static #f)
+  (point "coil-0" (id (modbus (coil 0))) readable writable (static #f)
     (on-write (remote-write "plc" (coil 0) self)))
 
-  (point "holding-0" (modbus (holding 0)) readable writable (static 0)
+  (point "holding-0" (id (modbus (holding 0))) readable writable (static 0)
     (on-write (remote-write "plc" (holding 0) self)))
 
-  (point "input-0" (modbus (input 0)) readable (type u16) (static 0)
+  (point "input-0" (id (modbus (input 0))) readable (type u16) (static 0)
     (on-read (remote-read "plc" (input 0) (into self))))
 
-  (point "coil-8" (modbus (coil 8)) readable writable (static #f)
+  (point "coil-8" (id (modbus (coil 8))) readable writable (static #f)
     (on-read (set! self (remote-ok? "plc"))))
 
-  (point "holding-8" (modbus (holding 8)) readable writable (static 65535)
+  (point "holding-8" (id (modbus (holding 8))) readable writable (static 65535)
     (on-read (set! self (min 65535 (floor (/ (remote-age-ms "plc") 1000)))))))

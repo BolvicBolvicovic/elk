@@ -29,9 +29,9 @@ non-finite values, and [strings](../points/string.md) for text).
 
 ```scheme
 (device "device-1" (id (modbus 1))
-  (point "holding-1" (modbus (holding 0)) readable writable (static 230))
-  (point "input-1" (modbus (input 2)) readable (type float32) (static 0.97))
-  (point "coil-1" (modbus (coil 0)) readable writable (static on)))
+  (point "holding-1" (id (modbus (holding 0))) readable writable (static 230))
+  (point "input-1" (id (modbus (input 2))) readable (type float32) (static 0.97))
+  (point "coil-1" (id (modbus (coil 0))) readable writable (static on)))
 ```
 
 ## See also

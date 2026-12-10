@@ -34,8 +34,8 @@ Combined with [`byte-order`](byte-order.md) it gives the four layouts real meter
 
 ```scheme
 (device "device-1" (id (modbus 1))
-  (point "a" readable (modbus (input 0)) (type u32) (static 65536))                        ; 0001 0000
-  (point "b" readable (modbus (input 2)) (type u32) (word-order low-first) (static 65536))) ; 0000 0001
+  (point "a" (id (modbus (input 0))) readable (type u32) (static 65536))                        ; 0001 0000
+  (point "b" (id (modbus (input 2))) readable (type u32) (word-order low-first) (static 65536))) ; 0000 0001
 ```
 
 ## See also

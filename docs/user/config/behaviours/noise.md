@@ -40,7 +40,7 @@ integer types round to the nearest and clamp to their range.
 
 ```scheme
 (device "device-1" (id (modbus 1))
-  (point "input-1" (modbus (input 2)) readable (type s16)
+  (point "input-1" (id (modbus (input 2))) readable (type s16)
     (sine (offset 200) (amplitude 30) (period-ms 600000))
     (noise (amplitude 2) (every-ms 500) (distribution gaussian))))
 ```

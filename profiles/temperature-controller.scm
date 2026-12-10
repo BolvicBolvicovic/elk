@@ -18,12 +18,12 @@
 (device "temperature-controller"
   (id (modbus 1))
 
-  (point "input-0" (modbus (input 0)) readable (type s16) (ramp (from 180) (to 240) (step 2) (every-ms 3000) (mode bounce)))
-  (point "input-1" (modbus (input 1)) readable (type u16) (ramp (from 0)   (to 100) (step 5) (every-ms 2000) (mode bounce)))
+  (point "input-0" (id (modbus (input 0))) readable (type s16) (ramp (from 180) (to 240) (step 2) (every-ms 3000) (mode bounce)))
+  (point "input-1" (id (modbus (input 1))) readable (type u16) (ramp (from 0)   (to 100) (step 5) (every-ms 2000) (mode bounce)))
 
-  (point "holding-0" (modbus (holding 0)) readable writable (type s16) (static 210))
-  (point "holding-1" (modbus (holding 1)) readable writable (static 1))
+  (point "holding-0" (id (modbus (holding 0))) readable writable (type s16) (static 210))
+  (point "holding-1" (id (modbus (holding 1))) readable writable (static 1))
 
-  (point "coil-0" (modbus (coil 0)) readable writable (static on))
-  (point "discrete-0" (modbus (discrete 0)) readable (static off))
-  (point "discrete-1" (modbus (discrete 1)) readable (static off)))
+  (point "coil-0" (id (modbus (coil 0))) readable writable (static on))
+  (point "discrete-0" (id (modbus (discrete 0))) readable (static off))
+  (point "discrete-1" (id (modbus (discrete 1))) readable (static off)))

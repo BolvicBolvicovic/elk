@@ -28,8 +28,8 @@ matching types. At most 128 statements per machine, nested ones included.
 
 ```scheme
 (device "device-1" (id (modbus 1))
-  (point "coil-1" (modbus (coil 0)) readable writable )
-  (point "holding-1" (modbus (holding 0)) readable writable (static 0))
+  (point "coil-1" (id (modbus (coil 0))) readable writable)
+  (point "holding-1" (id (modbus (holding 0))) readable writable (static 0))
   (machine m
     (initial a)
     (var n 0)

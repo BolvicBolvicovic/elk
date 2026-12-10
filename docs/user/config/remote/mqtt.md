@@ -28,7 +28,7 @@ device values, so any MQTT client can watch the simulation. A context has at mos
 MQTT publishers and Modbus clients together.
 
 **The topic.** A device is published below the prefix of its `(id (mqtt "/prefix"))`; each point
-with an `(mqtt "/topic")` is published at
+whose `(id ...)` has an `(mqtt "/topic")` is published at
 
 ```text
 broker-address:port/prefix/topic
@@ -78,7 +78,7 @@ request. The protocol-neutral [`error`](../faults/error.md) has no per-message c
 - `device 'NAME': point 'P' has (mqtt ...) but the device has no (id (mqtt "/prefix"))`: add the device prefix.
 - `device 'NAME': points 'A' and 'B' publish the same mqtt topic 'TOPIC'`: give each point its own topic.
 - `(id (modbus N) (mqtt "PREFIX")): the mqtt prefix must be 1 to 127 bytes without '+' or '#'`: use a literal prefix.
-- `(point "P" (mqtt "TOPIC") ...): the mqtt topic must be 1 to 255 bytes without '+' or '#'`: use a literal topic.
+- `(point "P" (id (mqtt "TOPIC")) ...): the mqtt topic must be 1 to 255 bytes without '+' or '#'`: use a literal topic.
 
 ## Examples
 
@@ -86,9 +86,8 @@ request. The protocol-neutral [`error`](../faults/error.md) has no per-message c
 (remote "broker" (mode mqtt) (address "127.0.0.1") (port 1883))
 
 (device "boiler" (id (modbus 17) (mqtt "/boiler"))
-  (point "temperature" (type float32) (static 3.14) readable writable
-         (modbus (holding 0)) (mqtt "/temperature"))
-  (point "switch" readable writable (modbus (coil 0)) (mqtt "/switch")))
+  (point "temperature" (id (modbus (holding 0)) (mqtt "/temperature")) (type float32) (static 3.14) readable writable)
+  (point "switch" (id (modbus (coil 0)) (mqtt "/switch")) readable writable))
 ```
 
 `127.0.0.1:1883/boiler/temperature` carries `3.14` and `127.0.0.1:1883/boiler/switch`

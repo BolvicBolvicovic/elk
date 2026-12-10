@@ -26,7 +26,7 @@ Use it to make the simulated slave reflect the link, for example a status coil, 
 PLC that is down:
 
 ```scheme
-(point "coil-1" (modbus (coil 9)) readable writable (static #f) (on-read (set! self (remote-ok? "plc"))))
+(point "coil-1" (id (modbus (coil 9))) readable writable (static #f) (on-read (set! self (remote-ok? "plc"))))
 ```
 
 ## Errors
@@ -40,7 +40,7 @@ PLC that is down:
 (remote "plc" (port 4242))
 
 (device "device-1" (id (modbus 1))
-  (point "holding-1" (modbus (holding 0)) readable writable (static 0)
+  (point "holding-1" (id (modbus (holding 0))) readable writable (static 0)
     (on-write (when (remote-ok? "plc")
                 (remote-write "plc" (holding 0) self)))))
 ```

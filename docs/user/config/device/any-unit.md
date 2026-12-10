@@ -42,8 +42,8 @@ At most one device per config can set it, even with several endpoints.
 
 ```scheme
 (endpoint "tcp" (mode tcp))
-(device "device-1" (id (modbus 1)) (point "holding-1" (modbus (holding 0)) readable writable (static 1)))
-(device "device-2" (id (modbus 2)) (any-unit on) (point "holding-2" (modbus (holding 0)) readable writable (static 2)))
+(device "device-1" (id (modbus 1)) (point "holding-1" (id (modbus (holding 0))) readable writable (static 1)))
+(device "device-2" (id (modbus 2)) (any-unit on) (point "holding-2" (id (modbus (holding 0))) readable writable (static 2)))
 ```
 
 Unit 1 answers 1; units 2, 3, 100 and 255 answer 2.

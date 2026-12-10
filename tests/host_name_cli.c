@@ -25,7 +25,7 @@ check_config(const char* config)
 	return status;
 }
 
-#define DEV " (device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (modbus (holding 0)) readable writable (static 1)))"
+#define DEV " (device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable (static 1)))"
 
 TEST(HostNameCheckResolvesServerAndHttpAddresses)
 {

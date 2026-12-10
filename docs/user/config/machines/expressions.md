@@ -69,8 +69,8 @@ point's configured type.
 
 ```scheme
 (device "device-1" (id (modbus 1))
-  (point "holding-1" (modbus (holding 0)) readable writable (static 1200))
-  (point "input-1" (modbus (input 0)) readable )
+  (point "holding-1" (id (modbus (holding 0))) readable writable (static 1200))
+  (point "input-1" (id (modbus (input 0))) readable)
   (machine m
     (initial a)
     (var speed 0)
@@ -81,9 +81,9 @@ point's configured type.
 
 ```scheme
 (device "device-1" (id (modbus 1))
-  (point "holding-1" (modbus (holding 0)) readable writable (static 0))
-  (point "coil-1" (modbus (coil 0)) readable writable )
-  (point "input-1" (modbus (input 0)) readable )
+  (point "holding-1" (id (modbus (holding 0))) readable writable (static 0))
+  (point "coil-1" (id (modbus (coil 0))) readable writable)
+  (point "input-1" (id (modbus (input 0))) readable)
   (machine status
     (initial a)
     (state a

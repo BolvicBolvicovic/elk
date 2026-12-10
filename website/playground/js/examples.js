@@ -101,8 +101,8 @@ export const templates = {
 (device "sensor"
   (id (modbus 1))
   (endpoints "plc")
-  (point "holding-0" (modbus (holding 0)) readable writable (static 42) (note "Setpoint"))
-  (point "input-0" (modbus (input 0)) readable (sine (offset 50) (amplitude 5) (period-ms 10000)) (note "Level")))
+  (point "holding-0" (id (modbus (holding 0))) readable writable (static 42) (note "Setpoint"))
+  (point "input-0" (id (modbus (input 0))) readable (sine (offset 50) (amplitude 5) (period-ms 10000)) (note "Level")))
 `,
 	},
 };
@@ -131,10 +131,10 @@ export const examples = [
 (device "pump-station-1"
   (id (modbus 1))
   (endpoints "pump-tcp")
-  (point "holding-0" (modbus (holding 0)) readable writable (static 42) (note "Setpoint"))
-  (point "holding-1" (modbus (holding 1)) readable writable (ramp (from 0) (to 100) (step 10) (every-ms 1000) (mode wrap)) (note "Flow"))
-  (point "input-0" (modbus (input 0)) readable (type float32) (sine (offset 50) (amplitude 5) (period-ms 60000)) (note "Pressure"))
-  (point "coil-0" (modbus (coil 0)) readable writable (static 1) (note "Running"))
+  (point "holding-0" (id (modbus (holding 0))) readable writable (static 42) (note "Setpoint"))
+  (point "holding-1" (id (modbus (holding 1))) readable writable (ramp (from 0) (to 100) (step 10) (every-ms 1000) (mode wrap)) (note "Flow"))
+  (point "input-0" (id (modbus (input 0))) readable (type float32) (sine (offset 50) (amplitude 5) (period-ms 60000)) (note "Pressure"))
+  (point "coil-0" (id (modbus (coil 0))) readable writable (static 1) (note "Running"))
   (fault (kind delay) (delay-ms 150) (percent 5)))
 `,
 		}],
@@ -147,11 +147,11 @@ export const examples = [
 (endpoint "udp" (mode udp) (port 1503))
 
 (device "tank" (id (modbus 1)) (endpoints "tcp")
-  (point "holding-0" (modbus (holding 0)) readable writable (ramp (from 0) (to 1000) (step 25) (every-ms 500)) (note "Level")))
+  (point "holding-0" (id (modbus (holding 0))) readable writable (ramp (from 0) (to 1000) (step 25) (every-ms 500)) (note "Level")))
 
 (device "valve" (id (modbus 2)) (endpoints "udp")
-  (point "coil-0" (modbus (coil 0)) readable writable (static 0) (note "Open"))
-  (point "holding-0" (modbus (holding 0)) readable writable (static 30) (note "Position %")))
+  (point "coil-0" (id (modbus (coil 0))) readable writable (static 0) (note "Open"))
+  (point "holding-0" (id (modbus (holding 0))) readable writable (static 30) (note "Position %")))
 `,
 		}],
 	},

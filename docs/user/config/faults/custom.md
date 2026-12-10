@@ -94,9 +94,9 @@ those reads return the value holding 1 had before.
 
 ```scheme
 (device "device-1" (id (modbus 1))
-  (point "holding-1" (modbus (holding 0)) readable writable (static 100))
-  (point "coil-1" (modbus (coil 0)) readable writable (static #f))
-  (point "holding-2" (modbus (holding 1)) readable writable (static 100)
+  (point "holding-1" (id (modbus (holding 0))) readable writable (static 100))
+  (point "coil-1" (id (modbus (coil 0))) readable writable (static #f))
+  (point "holding-2" (id (modbus (holding 1))) readable writable (static 100)
     (on-read (unless (coil 0) (set! self (holding 0)))))
   (fault (kind custom) (name "decouple")
     (target (holding 1))
@@ -109,7 +109,7 @@ A glitch on a register that returns to normal when the fault does not fire, on e
 
 ```scheme
 (device "device-1" (id (modbus 1))
-  (point "holding-1" (modbus (holding 0)) readable writable (static 100))
+  (point "holding-1" (id (modbus (holding 0))) readable writable (static 100))
   (fault (kind custom) (name "glitch")
     (function-codes 3) (address 0 0)
     (every 10)

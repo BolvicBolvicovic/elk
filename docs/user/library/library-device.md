@@ -167,7 +167,7 @@ before_read(void* user, elk_device_t* dev, const elk_access_t* access)
 
 	(void)user;
 	(void)access;
-	/* (point "counter" (modbus (holding 20)) readable writable (static 0)
+	/* (point "counter" (id (modbus (holding 20))) readable writable (static 0)
 	 *  (on-read (set! self (+ self 1)))): a counter that grows at every client read. */
 	if (elk_device_read(dev, ELK_HOLDING, 20, 1, &count) == ELK_OK)
 	{

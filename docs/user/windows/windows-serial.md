@@ -53,7 +53,7 @@ driver for it. Then point elk at it:
 
 (device "serial-example"
   (id (modbus 1))
-  (point "holding-1" (modbus (holding 0)) readable writable (static 42)))
+  (point "holding-1" (id (modbus (holding 0))) readable writable (static 42)))
 ```
 
 Use `(mode ascii-device)` for Modbus ASCII. The serial options are described in
