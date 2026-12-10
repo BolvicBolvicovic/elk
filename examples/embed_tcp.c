@@ -1,7 +1,7 @@
 /**
  * @file
- * @brief Embeds elk in a host program: one device built in code, a Modbus TCP endpoint on a
- *        free loopback port, and a raw MBAP client in the same process.
+ * @brief Embeds elk in a host program: one device from a static description, a Modbus TCP
+ *        endpoint on a free loopback port, and a raw MBAP client in the same process.
  *
  * Only "elk.h" is included from the library. Exit status 0 means the register read back the
  * expected value.
@@ -33,6 +33,12 @@ free_port(void)
 	return port;
 }
 
+static const elk_point_t POINTS[] = {
+	{ .id.modbus.space = ELK_HOLDING, .id.modbus.address = 10, .type = ELK_TYPE_U16, .value = 1234,
+	  .name = "holding-10", .readable = true },
+};
+static const char* const ENDPOINTS[] = { "demo-tcp" };
+
 int
 main(void)
 {
@@ -40,30 +46,39 @@ main(void)
 	elk_device_t* dev      = NULL;
 	elk_endpoint_t* endpoint   = NULL;
 	elk_endpoint_options_t options = elk_endpoint_options_defaults();
-	elk_point_t	point     = { .id.modbus.space = ELK_HOLDING, .id.modbus.address = 10, .type = ELK_TYPE_U16, .value = 1234,
-				      .name = "holding-10", .readable = true };
 	int		client    = -1;
 	int		status    = 1;
 
 	printf("elk %s\n", elk_version());
-	options.id = "demo-tcp";	/* the endpoint id is required: the device below must list it */
-	if (elk_create(&ctx) != ELK_OK)
+	options.id = ENDPOINTS[0];	/* the endpoint id is required: the device below must list it */
+	options.port = free_port();
+	const elk_device_options_t devices[] = {
+		{
+			.name = "embedded",
+			.id = { .modbus = { .address = 1 } },
+			.points = POINTS,
+			.point_count = 1,
+			.endpoints = ENDPOINTS,
+			.endpoint_count = 1,
+		},
+	};
+	const elk_options_t build = {
+		.devices = devices,
+		.device_count = 1,
+		.endpoints = &options,
+		.endpoint_count = 1,
+	};
+
+	if (elk_build(&ctx, &build) != ELK_OK)
 	{
-		fprintf(stderr, "%s\n", elk_last_error(NULL));
+		fprintf(stderr, "build: %s\n", elk_last_error(NULL));
 		return 1;
 	}
-	if (elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "embedded", &dev) != ELK_OK ||
-	    elk_device_add_point(dev, &point) != ELK_OK ||
-	    elk_device_add_endpoint(dev, options.id) != ELK_OK)
+	dev = elk_find_device(ctx, 1);
+	endpoint = elk_endpoint_at(ctx, 0);
+	if (!dev || !endpoint)
 	{
-		fprintf(stderr, "device: %s\n", elk_last_error(ctx));
-		goto done;
-	}
-
-	options.port = free_port();
-	if (elk_endpoint_create(ctx, &options, &endpoint) != ELK_OK)
-	{
-		fprintf(stderr, "server: %s\n", elk_last_error(ctx));
+		fprintf(stderr, "build: the device or endpoint is missing\n");
 		goto done;
 	}
 
