@@ -132,9 +132,9 @@ What a config writes in its own language, and what a script uses instead:
 
 | Config | Python |
 |---|---|
-| [`on-read`](../config/actions/on-read.md) action | the point's `on_read` callback (`add_point(..., on_read=...)`), before the table value is served, or the access hook (\ref elk::core::Device::set_access_hook "Device.set_access_hook()") with `kind` READ, before the answer is built |
+| [`on-read`](../config/actions/on-read.md) action | the point's `on_read` callback (`add_point(..., on_read=...)` or \ref elk::core::Device::point_on_read "Device.point_on_read()"), before the table value is served, or the access hook (\ref elk::core::Device::set_access_hook "Device.set_access_hook()") with `kind` READ, before the answer is built |
 | `set!` of a point in an action (the point stays writable by clients) | \ref elk::core::Device::write "Device.write()" |
-| [`on-write`](../config/actions/on-write.md) action, machine [`on-write`](../config/machines/on-write.md) | the point's `on_write` callback (`add_point(..., on_write=...)`) or the written hook (\ref elk::core::Device::set_written_hook "Device.set_written_hook()"), after the write is stored; the access hook can also refuse the write with an exception, which an action and a callback cannot |
+| [`on-write`](../config/actions/on-write.md) action, machine [`on-write`](../config/machines/on-write.md) | the point's `on_write` callback (`add_point(..., on_write=...)` or \ref elk::core::Device::point_on_write "Device.point_on_write()") or the written hook (\ref elk::core::Device::set_written_hook "Device.set_written_hook()"), after the write is stored; the access hook can also refuse the write with an exception, which an action and a callback cannot |
 | action `var` and [`param`](../config/actions/param.md), machine `var` | variables of your script |
 | machine states, `on-tick`, `transition` with `when` or `after-ms`, `elapsed-ms` | your own loop (time from `time.monotonic()`), or the access hook at request time, like a machine |
 | `set!` of a point in a machine (the machine owns it: client writes answer exception 02) | \ref elk::core::Device::set_value "Device.set_value()" makes the point host-owned the same way |

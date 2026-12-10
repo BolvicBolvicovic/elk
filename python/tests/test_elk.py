@@ -1137,6 +1137,48 @@ class AccessHookTest(unittest.TestCase):
                 self.assertEqual(mbap_read(sock, 1, 0), [200])
             self.assertEqual(seen, [0, 100])  # callback first, then the action
 
+    def test_point_callbacks_attach_to_a_config_device(self):
+        config = ('(endpoint "ep-9" (mode tcp) (port 15031))'
+                  '(device "dev-11" (unit-id 1)'
+                  '  (holding 0 (static 1))'
+                  '  (input 10 (static 5)))')
+        with elk.serve(config_text=config, port=0) as srv:
+            dev = srv.device(1)
+            seen = []
+            # The point comes from the config file; the callback is attached afterwards.
+            dev.point_on_read("input", 10, lambda access: seen.append(("read", dev.get_value("input", 10))))
+            dev.point_on_write("holding", 0, lambda access: seen.append(("write", dev.read("holding", 0))))
+            with socket.create_connection(("127.0.0.1", srv.port), timeout=2) as sock:
+                self.assertEqual(mbap_read(sock, 1, 10, fc=4), [5])
+                self.assertEqual(self.raw_write(sock, 1, 0, 7), 7)
+            self.assertEqual(seen, [("read", 5.0), ("write", [7])])
+
+    def test_point_callback_replace_and_clear(self):
+        with elk.Context() as ctx:
+            dev = ctx.add_device(1)
+            dev.add_point("holding", 0, "u16", 1)
+            dev.add_endpoint("ep")
+            seen = []
+            dev.point_on_write("holding", 0, lambda access: seen.append("first"))
+            dev.point_on_write("holding", 0, lambda access: seen.append("second"))  # replaces
+            with ctx.serve(port=0, id="ep").start() as endpoint:
+                with socket.create_connection(("127.0.0.1", endpoint.port), timeout=2) as sock:
+                    self.assertEqual(self.raw_write(sock, 1, 0, 2), 2)
+                    self.assertEqual(seen, ["second"])
+                    seen.clear()
+                    dev.point_on_write("holding", 0, None)  # clears
+                    self.assertEqual(self.raw_write(sock, 1, 0, 3), 3)
+                    self.assertEqual(seen, [])
+
+    def test_point_callback_errors(self):
+        with elk.Context() as ctx:
+            dev = ctx.add_device(1)
+            dev.add_point("holding", 0, "u16", 1)
+            with self.assertRaises(ElkError):  # no point starts there
+                dev.point_on_read("holding", 5, lambda access: None)
+            with self.assertRaises(ElkError):
+                dev.point_on_write("holding", 0, "not callable")
+
     def test_range_access_calls_each_point_once_in_address_order(self):
         seen = []
         with elk.Context() as ctx:

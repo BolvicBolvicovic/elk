@@ -57,6 +57,17 @@ dev.add_point("holding", SETPOINT, "f32", 2.5, on_write=guards.setpoint_written)
 dev.add_point("holding", MODE, "u16", AUTO, on_write=guards.mode_written)
 ```
 
+A point that was created elsewhere — a config file, a machine — gets its callbacks afterwards,
+through \ref elk::core::Device::point_on_read "Device.point_on_read()" and
+\ref elk::core::Device::point_on_write "Device.point_on_write()", named like the C
+\ref elk_point_on_read "elk_point_on_read()" and \ref elk_point_on_write "elk_point_on_write()".
+They take the point's table and first address, set or replace a callback, and `None` removes one:
+
+```python
+dev.point_on_write("holding", MODE, guards.mode_written)   # a config-loaded point
+dev.point_on_read("input", CURRENT, None)                  # remove it again
+```
+
 The callback receives an \ref elk::core::Access "Access" with the kind (`AccessKind.WRITE`; `values`
 holds the registers that were stored, starting at `access.address`; None on a read), the table, the
 first address, the count and the function code. A write of several registers can cover the setpoint
