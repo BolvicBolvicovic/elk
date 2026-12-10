@@ -2521,6 +2521,8 @@ elk_build(elk_t** out, const elk_options_t* options)
 			return build_options_error("%s.endpoint_count is not 0 but endpoints is NULL", device_where);
 		if (options->devices[i].function_code_count && !options->devices[i].function_codes)
 			return build_options_error("%s.function_code_count is not 0 but function_codes is NULL", device_where);
+		if (options->devices[i].custom_fault_count && !options->devices[i].custom_faults)
+			return build_options_error("%s.custom_fault_count is not 0 but custom_faults is NULL", device_where);
 	}
 
 	result = elk_create(out);
@@ -2549,6 +2551,13 @@ elk_build(elk_t** out, const elk_options_t* options)
 			snprintf(where, sizeof(where), "%s.function_codes[%u]", device_where, j);
 			result = elk_device_add_function_code(devices[i], d->function_codes[j].code,
 							      d->function_codes[j].fn, d->function_codes[j].user);
+			if (result != ELK_OK)
+				return build_abort(out, entry_fail(ctx, result, where));
+		}
+		for (u32 j = 0; j < d->custom_fault_count; j++)
+		{
+			snprintf(where, sizeof(where), "%s.custom_faults[%u]", device_where, j);
+			result = elk_device_set_custom_fault(devices[i], &d->custom_faults[j]);
 			if (result != ELK_OK)
 				return build_abort(out, entry_fail(ctx, result, where));
 		}

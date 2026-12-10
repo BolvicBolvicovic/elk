@@ -1103,6 +1103,7 @@ class BuildDevice:
         `Device.set_gateway()`; None for an ordinary device. A gateway device has no points.
     @param gateway_unit Unit id sent to that remote; 0 means the unit of each request.
     @param function_codes `(code, callback)` pairs for `Device.add_function_code()`, in order.
+    @param custom_faults Keyword dictionaries for `Device.set_custom_fault()`, in order.
     """
     name: Optional[str] = None
     ids: Union[ProtocolIds, int] = 0
@@ -1113,6 +1114,7 @@ class BuildDevice:
     gateway: Optional[str] = None
     gateway_unit: int = 0
     function_codes: Sequence[Tuple[int, Callable[[bytes], Union[bytes, int, None]]]] = ()
+    custom_faults: Sequence[Mapping[str, Any]] = ()
 
 
 @dataclass
@@ -2880,6 +2882,8 @@ class Context:
                     dev.add_point(**dict(point))
                 for code, callback in spec.function_codes:
                     dev.add_function_code(code, callback)
+                for params in spec.custom_faults:
+                    dev.set_custom_fault(**dict(params))
                 for endpoint_id in spec.endpoints:
                     dev.add_endpoint(endpoint_id)
                 if spec.any_unit:
