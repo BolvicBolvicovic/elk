@@ -228,6 +228,7 @@ class EndpointOptionsC(ctypes.Structure):
         ("id", ctypes.c_char_p),
         ("char_timing", ctypes.c_bool),
         ("rs485", Rs485OptionsC),
+        ("faults", ctypes.c_void_p),  # elk_build() only; BuildEndpoint sets them itself
     ]
 
 

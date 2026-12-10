@@ -40,6 +40,7 @@ main(void)
 	F(RS, mode); F(RS, rts_active_low); F(RS, rts_delay_before_us); F(RS, rts_delay_after_us);
 	F(RS, set_rts); F(RS, set_rts_user);
 	F(O, rs485);
+	F(O, faults);
 
 	SIZE(P);
 	F(P, id);

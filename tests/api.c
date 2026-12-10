@@ -205,6 +205,102 @@ TEST(ApiBuildAppliesDeviceFaults)
 	ASSERT_EQ(info.faults[ELK_FAULT_DELAY].delay_ms, 10);
 }
 
+TEST(ApiBuildAppliesEndpointFaults)
+{
+	elk_t*				ctx = NULL;
+	static const elk_fault_t	delay = { .percent = 100, .delay_ms = 10 };
+	static const elk_fault_t* const	faults[ELK_FAULT_KIND_COUNT] = { [ELK_FAULT_DELAY] = &delay };
+	const char*			endpoint_ids[] = { "ep" };
+	const elk_device_options_t	device = {
+		.id.modbus.address = 3,
+		.endpoints = endpoint_ids,
+		.endpoint_count = ARRAY_COUNT(endpoint_ids),
+	};
+	elk_endpoint_options_t		endpoint = ELK_ENDPOINT_OPTIONS_INIT();
+	const elk_options_t		opts = {
+		.devices = &device,
+		.device_count = 1,
+		.endpoints = &endpoint,
+		.endpoint_count = 1,
+	};
+	elk_fault_t			got;
+
+	endpoint.id = "ep";
+	endpoint.port = 0;
+	endpoint.faults = faults;
+	ASSERT_EQ(elk_build(&ctx, &opts), ELK_OK);
+	DEFER(ts_defer_destroy, &ctx);
+	ASSERT(elk_endpoint_fault(elk_endpoint_at(ctx, 0), ELK_FAULT_DELAY, &got));
+	ASSERT_EQ(got.delay_ms, 10);
+}
+
+TEST(ApiBuildNamesAnInvalidEndpointFault)
+{
+	elk_t*				ctx = NULL;
+	static const elk_fault_t	error = { .percent = 100, .code = 4 };
+	static const elk_fault_t* const	faults[ELK_FAULT_KIND_COUNT] = { [ELK_FAULT_ERROR] = &error };
+	const char*			endpoint_ids[] = { "ep" };
+	const elk_device_options_t	device = {
+		.id.modbus.address = 3,
+		.endpoints = endpoint_ids,
+		.endpoint_count = ARRAY_COUNT(endpoint_ids),
+	};
+	elk_endpoint_options_t		endpoint = ELK_ENDPOINT_OPTIONS_INIT();
+	const elk_options_t		opts = {
+		.devices = &device,
+		.device_count = 1,
+		.endpoints = &endpoint,
+		.endpoint_count = 1,
+	};
+
+	endpoint.id = "ep";
+	endpoint.port = 0;
+	endpoint.faults = faults;
+	ASSERT_EQ(elk_build(&ctx, &opts), ELK_ERR_INVALID);
+	ASSERT(ctx == NULL);
+	ASSERT(strstr(elk_last_error(NULL), "endpoints[0]: faults[error]") != NULL);
+}
+
+TEST(ApiEndpointCreateAppliesFaults)
+{
+	elk_t*				ctx = NULL;
+	elk_device_t*			device = NULL;
+	elk_endpoint_t*			endpoint = NULL;
+	static const elk_fault_t	delay = { .percent = 100, .delay_ms = 10 };
+	static const elk_fault_t* const	faults[ELK_FAULT_KIND_COUNT] = { [ELK_FAULT_DELAY] = &delay };
+	elk_endpoint_options_t		options = ELK_ENDPOINT_OPTIONS_INIT(.id = "ep", .port = 0, .faults = faults);
+	elk_fault_t			got;
+
+	ASSERT_EQ(elk_create(&ctx), ELK_OK);
+	DEFER(ts_defer_destroy, &ctx);
+	ASSERT_EQ(elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 3 } }, NULL, &device), ELK_OK);
+	ASSERT_EQ(elk_device_add_endpoint(device, "ep"), ELK_OK);
+	ASSERT_EQ(elk_endpoint_create(ctx, &options, &endpoint), ELK_OK);
+	ASSERT(endpoint != NULL);
+	ASSERT(elk_endpoint_fault(endpoint, ELK_FAULT_DELAY, &got));
+	ASSERT_EQ(got.delay_ms, 10);
+}
+
+TEST(ApiEndpointCreateRejectsAnInvalidFault)
+{
+	elk_t*				ctx = NULL;
+	elk_device_t*			device = NULL;
+	elk_endpoint_t*			endpoint = NULL;
+	static const elk_fault_t	error = { .percent = 100, .code = 4 };
+	static const elk_fault_t* const	faults[ELK_FAULT_KIND_COUNT] = { [ELK_FAULT_ERROR] = &error };
+	elk_endpoint_options_t		options = ELK_ENDPOINT_OPTIONS_INIT(.id = "ep", .port = 0, .faults = faults);
+
+	ASSERT_EQ(elk_create(&ctx), ELK_OK);
+	DEFER(ts_defer_destroy, &ctx);
+	ASSERT_EQ(elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 3 } }, NULL, &device), ELK_OK);
+	ASSERT_EQ(elk_device_add_endpoint(device, "ep"), ELK_OK);
+	ASSERT_EQ(elk_endpoint_create(ctx, &options, &endpoint), ELK_ERR_INVALID);
+	ASSERT(endpoint == NULL);
+	ASSERT(strstr(elk_last_error(ctx), "faults[error]") != NULL);
+	options.faults = NULL;	/* the failed endpoint released its slot */
+	ASSERT_EQ(elk_endpoint_create(ctx, &options, &endpoint), ELK_OK);
+}
+
 TEST(ApiBuildNamesTheFailingEntry)
 {
 	elk_point_t	points[] = { holding(0, 1), holding(0, 2) };
