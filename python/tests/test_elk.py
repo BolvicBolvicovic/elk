@@ -771,6 +771,17 @@ class BuildTest(unittest.TestCase):
         self.assertEqual(len(ctx.running_endpoints), 1)
         self.assertNotEqual(ctx.running_endpoints[0].port, 0)
 
+    def test_build_sets_endpoint_faults(self):
+        ctx = elk.Context.build(elk.BuildDesc(
+            devices=[elk.BuildDevice(ids=1, endpoints=["ep"])],
+            endpoints=[elk.BuildEndpoint(
+                EndpointOptions(id="ep", port=0),
+                faults={"delay": {"percent": 100, "delay_ms": 15}},
+            )],
+        ))
+        self.addCleanup(ctx.close)
+        self.assertEqual(ctx.endpoints[0].fault("delay"), {"percent": 100, "delay_ms": 15})
+
     def test_build_closes_a_half_built_context_on_failure(self):
         with self.assertRaises(ElkError):
             elk.Context.build(elk.BuildDesc(devices=[elk.BuildDevice(points=[

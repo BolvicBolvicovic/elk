@@ -1109,6 +1109,21 @@ class BuildDevice:
 
 
 @dataclass
+class BuildEndpoint:
+    """@brief One endpoint of a BuildDesc.
+
+    The same options as `Context.serve()`, plus the endpoint faults to set once the endpoint runs.
+    In C they are the `faults` field of `elk_endpoint_options_t`, which `elk_endpoint_create()`
+    applies as well.
+    @param options Endpoint settings: an EndpointOptions or a dictionary of its keyword arguments.
+    @param faults Endpoint faults by kind name (`"delay"`, `"drop"`, `"disconnect"`, `"corrupt"`
+        or `"restart"`), each a dictionary of `Endpoint.set_fault()` options.
+    """
+    options: Union[EndpointOptions, Mapping[str, Any]] = field(default_factory=EndpointOptions)
+    faults: Mapping[str, Mapping[str, Any]] = field(default_factory=dict)
+
+
+@dataclass
 class BuildDesc:
     """@brief A whole context for Context.build().
 
@@ -1116,12 +1131,12 @@ class BuildDesc:
     started, exactly like Context.serve(): drive them with Context.serve_all(), Endpoint.step() or
     Endpoint.start().
     @param devices Devices, built in order.
-    @param endpoints Endpoint options, built in order; an EndpointOptions or a dictionary of its
-        keyword arguments.
+    @param endpoints Endpoints, built in order: a BuildEndpoint, an EndpointOptions or a dictionary
+        of EndpointOptions keyword arguments.
     @param tui_ms Terminal UI interval, 0 = off, otherwise 10 to 60000.
     """
     devices: Sequence[BuildDevice] = ()
-    endpoints: Sequence[Union[EndpointOptions, Mapping[str, Any]]] = ()
+    endpoints: Sequence[Union[BuildEndpoint, EndpointOptions, Mapping[str, Any]]] = ()
     tui_ms: int = 0
 
 
@@ -2848,11 +2863,15 @@ class Context:
             for dev, spec in devices:
                 for kind, params in spec.faults.items():
                     dev.set_fault(kind, **dict(params))
-            for options in desc.endpoints:
-                if isinstance(options, EndpointOptions):
-                    ctx.serve(options)
+            for spec in desc.endpoints:
+                if isinstance(spec, BuildEndpoint):
+                    options, faults = spec.options, spec.faults
                 else:
-                    ctx.serve(**dict(options))
+                    options, faults = spec, {}
+                endpoint = (ctx.serve(options) if isinstance(options, EndpointOptions)
+                            else ctx.serve(**dict(options)))
+                for kind, params in faults.items():
+                    endpoint.set_fault(kind, **dict(params))
             if desc.tui_ms:
                 ctx.set_tui(desc.tui_ms)
             return ctx
@@ -3150,6 +3169,16 @@ class Context:
                     entry["delay_ms"] = c.delay_ms
                 out[kind.name.lower()] = entry
             return out
+
+    @property
+    def endpoints(self) -> List["Endpoint"]:
+        """@brief The endpoint objects of the context, in creation order.
+
+        They may be created but not started, as after Context.build(); a closed endpoint is removed.
+        """
+        with self._lock:
+            self._check_open()
+            return list(self._endpoints)
 
     @property
     def running_endpoints(self) -> List[EndpointOptions]:

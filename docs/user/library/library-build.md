@@ -48,11 +48,14 @@ be listed in the initializer itself, `ELK_ENDPOINT_OPTIONS_INIT(.id = "plc", .po
 calling it with no field gives the defaults. Listing a field that has a default re-initializes it,
 which clang and gcc report under `-Wextra` (`-Winitializer-overrides` and `-Woverride-init`); a
 file that does it adds `#pragma GCC diagnostic ignored "-Woverride-init"`, as vlib's arena tests
-do for `ARENA_ALLOC` overrides.
+do for `ARENA_ALLOC` overrides. Its `faults` field carries the endpoint faults, which
+`elk_endpoint_create()` sets once the endpoint runs (the delay, drop, disconnect, corrupt and
+restart kinds, indexed by `elk_fault_kind_t`); a fault that does not apply closes the endpoint and
+fails the call with `faults[error]`.
 
-The build order is devices, points, `any_unit`, endpoint bindings, endpoints, then device faults
-(so a fault is checked against the transports that will carry it). Options with no endpoints build
-a device-only context, exactly as a config without `(endpoint ...)` does.
+The build order is devices, points, `any_unit`, endpoint bindings, endpoints, endpoint faults,
+then device faults (so a fault is checked against the transports that will carry it). Options with
+no endpoints build a device-only context, exactly as a config without `(endpoint ...)` does.
 
 ## Errors
 
@@ -62,6 +65,7 @@ A failed build destroys the half-built context, sets `*out` to NULL and leaves t
 ```text
 devices[0].points[1]: holding 0: address overlaps another point
 endpoints[1]: cannot listen on 127.0.0.1:1502 (address in use, invalid, or TLS setup failed)
+endpoints[0]: faults[error]: an endpoint fault is one of delay, drop, disconnect, corrupt or restart
 ```
 
 ## Python
@@ -82,22 +86,28 @@ ctx = elk.Context.build(elk.BuildDesc(
             faults={"delay": {"percent": 10, "delay_ms": 250}},
         ),
     ],
-    endpoints=[elk.EndpointOptions(id="plc", port=1502)],
+    endpoints=[elk.BuildEndpoint(
+        elk.EndpointOptions(id="plc", port=1502),
+        faults={"delay": {"percent": 5, "delay_ms": 100}},
+    )],
 ))
 ```
 
 Each point is a dictionary of `Device.add_point()` options, so ramps, models, callbacks and the
-other point features work as they do there. Endpoints are created but not started, as with
-`Context.serve()`: drive them with `Context.serve_all()`, `Endpoint.step()` or `Endpoint.start()`.
-On failure `Context.build()` closes the half-built context and raises `ElkError`.
+other point features work as they do there. An endpoint entry is a `BuildEndpoint` with the same
+options as `Context.serve()` and its endpoint faults; a plain `EndpointOptions` or options
+dictionary still works. Endpoints are created but not started, as with `Context.serve()`: drive
+them with `Context.serve_all()`, `Endpoint.step()` or `Endpoint.start()`; `Context.endpoints`
+returns the created `Endpoint` objects, so their faults can be changed later. On failure
+`Context.build()` closes the half-built context and raises `ElkError`.
 
 ## Current scope
 
 This is the first slice of the declarative path. It covers devices, points, device faults, endpoint
-bindings and endpoint options, including the terminal UI interval. Compared with a config, these
-are still missing from the options: functions (custom function codes), machines, point actions,
-links and remotes. Add them with the existing imperative calls after `elk_build()` returns, exactly
-as a program that builds its devices by hand does.
+bindings, endpoint options and endpoint faults, including the terminal UI interval. Compared with a
+config, these are still missing from the options: functions (custom function codes), machines,
+point actions, links and remotes. Add them with the existing imperative calls after `elk_build()`
+returns, exactly as a program that builds its devices by hand does.
 
 ## Example
 

@@ -2391,16 +2391,46 @@ options_from_public(elk_t* ctx, const elk_endpoint_options_t* in, endpoint_optio
 	return true;
 }
 
+/** @brief Adds the entry name to the error a failed call left in the context. */
+static elk_result_t
+entry_fail(elk_t* ctx, elk_result_t code, const char* where)
+{
+	char	detail[sizeof(ctx->error)];
+
+	snprintf(detail, sizeof(detail), "%s", ctx->error[0] ? ctx->error : "failed");
+	return fail(ctx, code, "%s: %s", where, detail);
+}
+
 elk_result_t
 elk_endpoint_create(elk_t* ctx, const elk_endpoint_options_t* in, elk_endpoint_t** out)
 {
-	endpoint_options_t o;
+	endpoint_options_t	o;
+	elk_result_t		result;
 	LOCK(ctx);
 
 	*out = NULL;
 	if (!options_from_public(ctx, in, &o))
 		return ELK_ERR_INVALID;
-	return create_endpoint(ctx, o, out);
+	result = create_endpoint(ctx, o, out);
+	if (result != ELK_OK ||
+	    !in->faults)
+		return result;
+	for (u32 kind = 0; kind < ELK_FAULT_KIND_COUNT; kind++)
+	{
+		char	where[32];
+
+		if (!in->faults[kind])
+			continue;
+		snprintf(where, sizeof(where), "faults[%s]", FAULT_KIND_NAMES[kind]);
+		result = elk_endpoint_set_fault(*out, (elk_fault_kind_t)kind, in->faults[kind]);
+		if (result != ELK_OK)
+		{
+			elk_endpoint_close(*out);
+			*out = NULL;
+			return entry_fail(ctx, result, where);
+		}
+	}
+	return ELK_OK;
 }
 
 /** @brief Sets a failure for a description that could not even create a context. */
@@ -2415,16 +2445,6 @@ build_options_error(const char* fmt, ...)
 	va_end(args);
 	client_detached_errorf("%s", text);
 	return ELK_ERR_INVALID;
-}
-
-/** @brief Adds the entry name to the error a failed public call left in the context. */
-static elk_result_t
-build_fail(elk_t* ctx, elk_result_t code, const char* where)
-{
-	char	detail[sizeof(ctx->error)];
-
-	snprintf(detail, sizeof(detail), "%s", ctx->error[0] ? ctx->error : "failed");
-	return fail(ctx, code, "%s: %s", where, detail);
 }
 
 /** @brief Destroys a half-built context, keeping its error for elk_last_error(NULL). */
@@ -2489,20 +2509,20 @@ elk_build(elk_t** out, const elk_options_t* options)
 		snprintf(where, sizeof(where), "devices[%u]", i);
 		result = elk_add_device(ctx, &d->id, d->name, &devices[i]);
 		if (result != ELK_OK)
-			return build_abort(out, build_fail(ctx, result, where));
+			return build_abort(out, entry_fail(ctx, result, where));
 		for (u32 j = 0; j < d->point_count; j++)
 		{
 			snprintf(where, sizeof(where), "devices[%u].points[%u]", i, j);
 			result = elk_device_add_point(devices[i], &d->points[j]);
 			if (result != ELK_OK)
-				return build_abort(out, build_fail(ctx, result, where));
+				return build_abort(out, entry_fail(ctx, result, where));
 		}
 		if (d->any_unit)
 		{
 			snprintf(where, sizeof(where), "devices[%u].any_unit", i);
 			result = elk_device_set_any_unit(devices[i], true);
 			if (result != ELK_OK)
-				return build_abort(out, build_fail(ctx, result, where));
+				return build_abort(out, entry_fail(ctx, result, where));
 		}
 		for (u32 j = 0; j < d->endpoint_count; j++)
 		{
@@ -2511,7 +2531,7 @@ elk_build(elk_t** out, const elk_options_t* options)
 				return build_abort(out, fail(ctx, ELK_ERR_INVALID, "%s: endpoint id is NULL", where));
 			result = elk_device_add_endpoint(devices[i], d->endpoints[j]);
 			if (result != ELK_OK)
-				return build_abort(out, build_fail(ctx, result, where));
+				return build_abort(out, entry_fail(ctx, result, where));
 		}
 	}
 
@@ -2522,10 +2542,10 @@ elk_build(elk_t** out, const elk_options_t* options)
 		snprintf(where, sizeof(where), "endpoints[%u]", i);
 		result = elk_endpoint_create(ctx, &options->endpoints[i], &endpoint);
 		if (result != ELK_OK)
-			return build_abort(out, build_fail(ctx, result, where));
+			return build_abort(out, entry_fail(ctx, result, where));
 	}
 
-	/* Faults are checked against the endpoint transports, so they come after the endpoints. */
+	/* Device faults are checked against the endpoint transports, so they come after the endpoints. */
 	for (u32 i = 0; i < options->device_count; i++)
 	{
 		const elk_device_options_t*	d = &options->devices[i];
@@ -2539,7 +2559,7 @@ elk_build(elk_t** out, const elk_options_t* options)
 			snprintf(where, sizeof(where), "devices[%u].faults[%s]", i, FAULT_KIND_NAMES[kind]);
 			result = elk_device_set_fault(devices[i], (elk_fault_kind_t)kind, d->faults[kind]);
 			if (result != ELK_OK)
-				return build_abort(out, build_fail(ctx, result, where));
+				return build_abort(out, entry_fail(ctx, result, where));
 		}
 	}
 
@@ -2547,7 +2567,7 @@ elk_build(elk_t** out, const elk_options_t* options)
 	{
 		result = elk_set_tui(ctx, options->tui_ms);
 		if (result != ELK_OK)
-			return build_abort(out, build_fail(ctx, result, "tui"));
+			return build_abort(out, entry_fail(ctx, result, "tui"));
 	}
 	return ELK_OK;
 }

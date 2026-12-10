@@ -158,9 +158,10 @@ free; the cost of churn is that every change is paid again in Python, wasm and t
    surface — the config lists options, and C and Python declare the same structs; imperative calls
    are the fallback for what static options cannot express or would make cumbersome (step 7).
    - Progress: `elk_options_t` and `elk_device_options_t` exist and `elk_build(&ctx, &options)`
-     builds devices, points, endpoint bindings, endpoint options and device faults, with
-     entry-qualified errors. The config loader still uses the imperative path, and Python's
-     `Context.build()` takes the same structs but implements them through the existing calls.
+     builds devices, points, endpoint bindings, endpoint options, endpoint faults and device
+     faults, with entry-qualified errors. The config loader still uses the imperative path, and
+     Python's `Context.build()` takes the same structs but implements them through the existing
+     calls.
      Machines, point actions, remotes and links are not fields yet.
    - References inside the description: by name in what people write (config, Python), resolved to
      indices at build time; C may use indices directly.

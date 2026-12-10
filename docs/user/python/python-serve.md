@@ -41,7 +41,9 @@ config: \ref elk::core::Context::config_endpoint_options "Context.config_endpoin
 `(endpoint ...)` section of a file loaded with `Context.load_config()` as `EndpointOptions` (or `None`),
 \ref elk::core::Context::serve_config "Context.serve_config()" serves exactly that, and
 `check_endpoint()` validates changes first. \ref elk::core::Context::running_endpoints "Context.running_endpoints"
-lists the options of every running endpoint of the context. The example loads a profile into a second context,
+lists the options of every running endpoint of the context, and \ref elk::core::Context::endpoints "Context.endpoints"
+returns the `Endpoint` objects themselves, including ones that are created but not started (for example by
+`Context.build()`). The example loads a profile into a second context,
 checks the same options in four transports (the keyword arguments of `check_endpoint` override fields of
 the options), serves one of them and probes it:
 

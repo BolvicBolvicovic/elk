@@ -1682,6 +1682,10 @@ struct elk_endpoint_options_t
 	const char*	id;			/**< names the endpoint: required, unique among the live endpoints of the context, at most 31 bytes; prefixes its log lines */
 	bool		char_timing;		/**< RTU byte streams: date every character (t1.5 and t3.5 between them) and, off a real serial port, send replies at the line rate; needs `baud` (a device may take it from the tty); supersedes `strict_t15` */
 	elk_rs485_options_t rs485;		/**< DEVICE modes only (other modes reject anything but `mode` ELK_RS485_OFF): RS-485 direction control */
+	const elk_fault_t* const* faults;	/**< endpoint faults indexed by elk_fault_kind_t
+						     (delay, drop, disconnect, corrupt and restart),
+						     applied once the endpoint runs; a NULL entry
+						     means no fault of that kind, NULL itself none */
 };
 
 /**
@@ -1727,8 +1731,12 @@ struct elk_device_options_t
  * @brief The options of a whole context for elk_build().
  *
  * The arrays are read during the build and not kept. Devices are created first, then their
- * points, endpoint bindings and the endpoints, then the device faults. Options with no endpoints
- * build a device-only context, as a config without `(endpoint ...)` does.
+ * points, endpoint bindings and the endpoints, then the endpoint faults and the device faults.
+ * Options with no endpoints build a device-only context, as a config without `(endpoint ...)`
+ * does.
+ *
+ * An endpoint entry is an elk_endpoint_options_t used as it is; its faults field, which
+ * elk_endpoint_create() ignores, carries the endpoint faults to set after it is created.
  */
 struct elk_options_t
 {
@@ -1756,12 +1764,14 @@ ELK_API elk_endpoint_options_t	elk_endpoint_options_defaults(void);
  * A device that lists no endpoint is served by no endpoint.
  *
  * @param ctx Context with at least one device for this endpoint.
- * @param options Endpoint settings; strings are copied.
+ * @param options Endpoint settings; strings are copied, and the faults it lists are set before
+ *        it returns, as elk_endpoint_set_fault() would.
  * @param out Receives the endpoint, or NULL on failure.
  * @return ELK_OK, or the reason the options are invalid or the transport cannot start (port in
  *         use, serial device missing, TLS files unreadable, no devices, ELK_MAX_ENDPOINTS
  *         reached): ELK_ERR_INVALID, ELK_ERR_SERIAL, ELK_ERR_LISTEN or ELK_ERR_NOMEM.
- *         The message is in elk_last_error().
+ *         The message is in elk_last_error(); a fault that does not apply closes the endpoint
+ *         and names it, `faults[error]`.
  */
 ELK_API elk_result_t	elk_endpoint_create(elk_t* ctx, const elk_endpoint_options_t* options,
 						     elk_endpoint_t** out);
@@ -1769,8 +1779,8 @@ ELK_API elk_result_t	elk_endpoint_create(elk_t* ctx, const elk_endpoint_options_
 /**
  * @brief Builds a whole context in one call from a description.
  *
- * The declarative path: devices, their points and faults, their endpoint bindings and the
- * endpoints are described as data and built together. The context is created by this call and
+ * The declarative path: devices, their points and faults, their endpoint bindings, the endpoints
+ * and their faults are described as data and built together. The context is created by this call and
  * returned through @p out; it is destroyed with elk_destroy() like one from elk_create(). A
  * failure destroys the half-built context, leaves @p out NULL and puts the reason in
  * elk_last_error(NULL), naming the entry that failed (for example
