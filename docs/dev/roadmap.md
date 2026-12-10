@@ -56,15 +56,6 @@ Writing style, on every page:
 - No "simply", "just" or "easily": if a step needs twenty lines, say so.
 - No marketing or comparisons on technical pages.
 
-## Branding
-
-- Revisit the logo animal: the mark is a moose, and "elk" names a moose in European English but a
-  wapiti in North American English. Decide which animal the project is named after — a moose
-  (European sense) or a wapiti (North American sense) — then draw that one in the same flat orange
-  style and proportions as the current mark, with the existing `elk` wordmark, and regenerate
-  `docs/assets/elk-logo.svg`, `elk-lockup.svg`, the README header, the favicon and the social
-  preview from that one source.
-
 ## Long term: industrial simulation and verification framework
 
 Next target once every item above is done. Goal: a C-native framework that simulates industrial
