@@ -131,7 +131,7 @@ fx_start(fx_t* fx, elk_mode_t mode)
 	elk_create(&fx->ctx);
 	if (!fx->ctx || fx->port == 0)
 		return false;
-	elk_add_device(fx->ctx, 1, "client-test", &dev);
+	elk_add_device(fx->ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "client-test", &dev);
 	if (!dev)
 		return false;
 	if (elk_device_add_endpoint(dev, "ep") != ELK_OK)
@@ -142,14 +142,14 @@ fx_start(fx_t* fx, elk_mode_t mode)
 		return false;
 	for (uint32_t i = 0; i < COIL_COUNT; i++)
 	{
-		elk_point_t p = { .space = ELK_COIL, .address = i, .type = ELK_TYPE_BOOL, .value = i & 1, .readable = true };
+		elk_point_t p = { .id.modbus.space = ELK_COIL, .id.modbus.address = i, .type = ELK_TYPE_BOOL, .value = i & 1, .readable = true };
 
 		if (elk_device_add_point(dev, &p) != ELK_OK)
 			return false;
 	}
 	for (uint32_t i = 0; i < 8; i++)
 	{
-		elk_point_t p = { .space = ELK_DISCRETE, .address = i, .type = ELK_TYPE_BOOL, .value = !(i & 1), .readable = true };
+		elk_point_t p = { .id.modbus.space = ELK_DISCRETE, .id.modbus.address = i, .type = ELK_TYPE_BOOL, .value = !(i & 1), .readable = true };
 
 		if (elk_device_add_point(dev, &p) != ELK_OK)
 			return false;
@@ -492,7 +492,7 @@ serial_round_trip(elk_mode_t server_mode, elk_mode_t client_mode)
 {
 	elk_t*		ctx = NULL;
 	elk_device_t*	dev = NULL;
-	elk_point_t		p = { .space = ELK_HOLDING, .address = 0, .type = ELK_TYPE_U16, .value = 4242, .readable = true };
+	elk_point_t		p = { .id.modbus.space = ELK_HOLDING, .id.modbus.address = 0, .type = ELK_TYPE_U16, .value = 4242, .readable = true };
 	elk_endpoint_options_t so = elk_endpoint_options_defaults();
 	elk_client_options_t co = elk_client_options_defaults();
 	elk_client_t*	c = NULL;
@@ -503,11 +503,11 @@ serial_round_trip(elk_mode_t server_mode, elk_mode_t client_mode)
 	ASSERT_EQ(elk_create(&ctx), ELK_OK);
 	fixture.ctx = ctx;
 	DEFER(fx_stop, &fixture);
-	elk_add_device(ctx, 1, "serial", &dev);
+	elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "serial", &dev);
 	ASSERT_EQ(dev != NULL);
 	ASSERT_EQ(elk_device_add_endpoint(dev, "ep"), ELK_OK);
 	ASSERT_EQ(elk_device_add_point(dev, &p), ELK_OK);
-	p.address = 1;
+	p.id.modbus.address = 1;
 	ASSERT_EQ(elk_device_add_point(dev, &p), ELK_OK);
 	so.mode    = server_mode;
 	so.id      = "ep";

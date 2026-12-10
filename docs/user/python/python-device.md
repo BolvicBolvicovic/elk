@@ -5,9 +5,12 @@ Create a context, add the pumping-station device to it and describe its points, 
 ## Context and device
 
 A \ref elk::core::Context "Context" owns devices and endpoints; use it as a context manager so
-everything is released on exit. \ref elk::core::Context::add_device "Context.add_device()" takes a
-unit id (the address a client puts in its requests) and a name and returns a
-\ref elk::core::Device "Device", the handle every later call uses.
+everything is released on exit. \ref elk::core::Context::add_device "Context.add_device()" takes
+the protocol ids of the device (a \ref elk::core::ProtocolIds "ProtocolIds" whose Modbus unit id is
+the address a client puts in its requests, or just the unit id) and a name, and returns a
+\ref elk::core::Device "Device", the handle every later call uses. `ProtocolIds.device(unit_id,
+"/prefix")` builds the ids of a device and `ProtocolIds.point(space, address, "/topic")` those of a
+point.
 \ref elk::core::Device::add_point "Device.add_point()" adds points to the device's four tables. The
 function `build_station(ctx)` of the example does all of it and returns the device; the code below is
 its body. `SETPOINT`, `MODE` and the other capitalised names are the register addresses of
@@ -37,11 +40,16 @@ That positional form (table, address, type, value) still works. The named form f
 [`(point "NAME" ...)`](../config/points/point.md) and is the one to use in new code: the name comes
 first, `modbus=(space, address)` maps the point into a table, and the bare `readable`/`writable`
 flags of a config become keyword arguments (off by default, like the config). `mqtt=` publishes the
-point under the device's prefix, set with `Device.set_mqtt_prefix()`:
+point under the device's prefix, set with `Device.set_mqtt_prefix()`; `ids=` passes the same thing
+as a \ref elk::core::ProtocolIds "ProtocolIds" (the form the C struct uses, with the Modbus mapping
+in `ids.modbus` and the topic in `ids.mqtt`):
 
 ```python
 dev.add_point("temperature", type="f32", value=3.14, modbus=("holding", 0),
               readable=True, mqtt="/temperature", note="deg C")
+# the same ids as a struct (also accepted by add_device):
+dev.add_point("temperature", type="f32", value=3.14,
+              ids=elk.ProtocolIds.point("holding", 0, "/temperature"), readable=True)
 dev.add_point("setpoint", value=2.5, modbus=("holding", 2), readable=True, writable=True)
 dev.add_point("scratch")        # unmapped: machines, hooks and MQTT only
 dev.set_mqtt_prefix("/boiler")

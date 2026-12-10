@@ -11,10 +11,10 @@ make_device(elk_t* ctx, uint8_t unit, uint32_t points)
 {
 	elk_device_t* dev = NULL;
 
-	elk_add_device(ctx, unit, "d", &dev);
+	elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = unit } }, "d", &dev);
 	for (uint32_t i = 0; i < points; i++)
 	{
-		elk_point_t p = { .space = ELK_HOLDING, .address = i, .type = ELK_TYPE_U16, .value = 100 + i, .readable = true };
+		elk_point_t p = { .id.modbus.space = ELK_HOLDING, .id.modbus.address = i, .type = ELK_TYPE_U16, .value = 100 + i, .readable = true };
 
 		elk_device_add_point(dev, &p);
 	}
@@ -106,9 +106,9 @@ TEST(ViewShowsPointNotes)
 	elk_device_t* dev = NULL;
 	device_t*	devices[1];
 	view_t		view = { .interval_ms = 1000, .table = true, .shown = shown };
-	elk_point_t	p = { .space = ELK_HOLDING, .address = 0, .type = ELK_TYPE_U16, .value = 5,
+	elk_point_t	p = { .id.modbus.space = ELK_HOLDING, .id.modbus.address = 0, .type = ELK_TYPE_U16, .value = 5,
 			      .note = "Setpoint \"C\"", .readable = true };
-	elk_point_t	q = { .space = ELK_HOLDING, .address = 1, .type = ELK_TYPE_U16, .value = 6, .readable = true };
+	elk_point_t	q = { .id.modbus.space = ELK_HOLDING, .id.modbus.address = 1, .type = ELK_TYPE_U16, .value = 6, .readable = true };
 	elk_point_t	back;
 	char		text[512];
 	FILE*		f = tmpfile();
@@ -116,7 +116,7 @@ TEST(ViewShowsPointNotes)
 
 	elk_create(&ctx);
 	DEFER(ts_defer_destroy, &ctx);
-	elk_add_device(ctx, 2, "d", &dev);
+	elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 2 } }, "d", &dev);
 	ASSERT_EQ(elk_device_add_point(dev, &p), ELK_OK);
 	ASSERT_EQ(elk_device_add_point(dev, &q), ELK_OK);
 	ASSERT_EQ(elk_device_point_at(dev, 0, &back) && strcmp(back.note, "Setpoint \"C\"") == 0);
@@ -136,7 +136,7 @@ TEST(ViewShowsPointNotes)
 	ASSERT_EQ(strstr(text, "\"value\":5,\"note\":\"Setpoint \\\"C\\\"\"}\n") != NULL);
 	ASSERT_EQ(strstr(text, "\"value\":6}\n") != NULL);
 	/* A 64-byte note is refused. */
-	p.address = 9;
+	p.id.modbus.address = 9;
 	p.note = "01234567890123456789012345678901234567890123456789012345678901230123456789012345678901234567890123456789012345678901234567890123";
 	ASSERT_EQ(elk_device_add_point(dev, &p) != ELK_OK);
 }

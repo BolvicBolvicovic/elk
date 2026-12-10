@@ -59,17 +59,17 @@ TEST(RemoteApiQueuesHostRequests)
 	elk_endpoint_options_t	so = elk_endpoint_options_defaults();
 	elk_endpoint_t*	silent = NULL;
 	elk_remote_info_t	info;
-	elk_point_t		reg = { .space = ELK_HOLDING, .address = 7, .type = ELK_TYPE_U16 };
-	elk_point_t		bit = { .space = ELK_COIL, .address = 6, .type = ELK_TYPE_BOOL };
-	elk_point_t		text = { .space = ELK_HOLDING, .address = 20, .type = ELK_TYPE_STRING,
+	elk_point_t		reg = { .id.modbus.space = ELK_HOLDING, .id.modbus.address = 7, .type = ELK_TYPE_U16 };
+	elk_point_t		bit = { .id.modbus.space = ELK_COIL, .id.modbus.address = 6, .type = ELK_TYPE_BOOL };
+	elk_point_t		text = { .id.modbus.space = ELK_HOLDING, .id.modbus.address = 20, .type = ELK_TYPE_STRING,
 					 .length = 2, .text = "ab" };
 
 	ASSERT_EQ(elk_create(&ctx), ELK_OK);
 	DEFER(ts_defer_destroy, &ctx);
 	ASSERT_EQ(elk_create(&other), ELK_OK);
 	DEFER(ts_defer_destroy, &other);
-	ASSERT_EQ(elk_add_device(ctx, 1, "dev", &dev), ELK_OK);
-	ASSERT_EQ(elk_add_device(other, 1, "stranger", &stranger), ELK_OK);
+	ASSERT_EQ(elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "dev", &dev), ELK_OK);
+	ASSERT_EQ(elk_add_device(other, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "stranger", &stranger), ELK_OK);
 	ASSERT_EQ(elk_device_add_point(dev, &reg), ELK_OK);
 	ASSERT_EQ(elk_device_add_point(dev, &bit), ELK_OK);
 	ASSERT_EQ(elk_device_add_point(dev, &text), ELK_OK);

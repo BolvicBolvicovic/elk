@@ -643,12 +643,20 @@ elk_remote_read(elk_t* ctx, const char* name, uint8_t unit, elk_space_t space,
 }
 
 elk_result_t
-elk_add_device(elk_t* ctx, uint8_t unit_id, const char* name, elk_device_t** out)
+elk_add_device(elk_t* ctx, const elk_protocol_ids_t* ids, const char* name, elk_device_t** out)
 {
 	device_t*	dev = NULL;
 	LOCK(ctx);
 
 	*out = NULL;
+	if (!ids ||
+	    ids->modbus.address > 255)
+		return fail(ctx, ELK_ERR_INVALID, "a device needs an id with a Modbus unit id of 0-255");
+	if (ids->mqtt &&
+	    ids->mqtt[0] &&
+	    !device_mqtt_prefix_ok(ids->mqtt))
+		return fail(ctx, ELK_ERR_INVALID, "the mqtt prefix must be at most %d bytes without '+' or '#'",
+			    DEVICE_MQTT_PREFIX_MAX - 1);
 	if (ctx->device_count >= ENDPOINT_MAX_DEVICES)
 		return fail(ctx, ELK_ERR_INVALID, "too many devices (max %d per context)", ENDPOINT_MAX_DEVICES);
 	if (name &&
@@ -657,7 +665,9 @@ elk_add_device(elk_t* ctx, uint8_t unit_id, const char* name, elk_device_t** out
 	dev = device_new(ctx->arena, os_now_ms());
 	if (!dev)
 		return fail(ctx, ELK_ERR_NOMEM, "out of memory while creating a device");
-	dev->unit_id = unit_id;
+	dev->unit_id = (u8)ids->modbus.address;
+	if (ids->mqtt)
+		strcpy(dev->mqtt_prefix, ids->mqtt);
 	dev->owner   = ctx;
 	dev->remote_ops = &ctx->remotes.ops;
 	strcpy(dev->name, name ? name : "unnamed");
@@ -867,8 +877,9 @@ elk_device_point_at(const elk_device_t* dev, uint32_t index, elk_point_t* out)
 		return false;
 	point = &dev->points[index];
 	memset(out, 0, sizeof(*out));
-	out->space       = (elk_space_t)point->space;
-	out->address     = point->address;
+	out->id.modbus.space   = (elk_space_t)point->space;
+	out->id.modbus.address = point->address;
+	out->id.mqtt           = point->mqtt_topic;
 	out->type        = (elk_value_type_t)point->type;
 	out->word_order  = (elk_word_order_t)point->order;
 	out->byte_order  = (elk_byte_order_t)point->byte_order;
@@ -918,7 +929,6 @@ elk_device_point_at(const elk_device_t* dev, uint32_t index, elk_point_t* out)
 	out->clock_field = (elk_clock_field_t)point->clock_field;
 	out->clock_utc   = point->clock_utc;
 	out->note        = point->note;
-	out->mqtt_topic  = point->mqtt_topic;
 	out->name        = point->name;
 	out->readable    = point->readable;
 	if (point->on_read)
@@ -1050,7 +1060,7 @@ elk_device_add_point(elk_device_t* dev, const elk_point_t* in)
 		return fail(ctx, ELK_ERR_INVALID, "device and point are required");
 	if (dev->gateway)
 		return fail(ctx, ELK_ERR_INVALID, "device '%s' is a gateway, it has no points", dev->name);
-	if ((unsigned)in->space > ELK_SPACE_NONE ||
+	if ((unsigned)in->id.modbus.space > ELK_SPACE_NONE ||
 	    (unsigned)in->type > ELK_TYPE_STRING ||
 	    (unsigned)in->word_order > ELK_WORDS_LOW_FIRST ||
 	    (unsigned)in->byte_order > ELK_BYTES_LITTLE ||
@@ -1065,8 +1075,8 @@ elk_device_add_point(elk_device_t* dev, const elk_point_t* in)
 		return fail(ctx, ELK_ERR_INVALID,
 			    "point has an invalid space, type, word order, byte order, kind, clock field or ramp mode");
 	}
-	point.space   = (space_kind_t)in->space;
-	point.address = in->space == ELK_SPACE_NONE ? 0 : in->address;
+	point.space   = (space_kind_t)in->id.modbus.space;
+	point.address = point.space == SPACE_NONE ? 0 : in->id.modbus.address;
 	point.type    = (value_type_t)in->type;
 	point.order   = (word_order_t)in->word_order;
 	point.byte_order = (byte_order_t)in->byte_order;
@@ -1074,7 +1084,7 @@ elk_device_add_point(elk_device_t* dev, const elk_point_t* in)
 	point.readable   = in->readable;
 	point.name       = in->name;
 	point.note       = in->note;
-	point.mqtt_topic = in->mqtt_topic;
+	point.mqtt_topic = in->id.mqtt;
 	if (point.type == VT_STRING)
 	{
 		if (in->length > DEVICE_MAX_STRING_REGISTERS)

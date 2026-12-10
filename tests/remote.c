@@ -42,7 +42,7 @@ svc_thread(void* arg)
 static bool
 add_point(elk_device_t* dev, elk_space_t space, uint32_t address, double value)
 {
-	elk_point_t p = { .space = space, .address = address,
+	elk_point_t p = { .id.modbus.space = space, .id.modbus.address = address,
 			     .type = space == ELK_COIL || space == ELK_DISCRETE ? ELK_TYPE_BOOL : ELK_TYPE_U16,
 			     .value = value, .readable = true };
 
@@ -61,7 +61,7 @@ plc_start(svc_t* s, bool serve)
 	elk_create(&s->ctx);
 	if (!s->ctx || !s->port)
 		return false;
-	elk_add_device(s->ctx, 1, "plc", &dev);
+	elk_add_device(s->ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "plc", &dev);
 	if (!dev ||
 	    !add_point(dev, ELK_HOLDING, 3, 77) ||
 	    !add_point(dev, ELK_HOLDING, 5, 0) ||
@@ -413,7 +413,7 @@ TEST(RemoteHostRequestsFromACallbackReachThePlc)
 	ro.port       = plc.port;
 	ro.timeout_ms = 500;
 	ASSERT_EQ(elk_context_add_remote(primary.ctx, "plc", &ro, 1), ELK_OK);
-	ASSERT_EQ(elk_add_device(primary.ctx, 1, "main", &dev), ELK_OK);
+	ASSERT_EQ(elk_add_device(primary.ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "main", &dev), ELK_OK);
 	ASSERT_EQ(add_point(dev, ELK_COIL, 0, 0) && add_point(dev, ELK_COIL, 6, 0) &&
 		  add_point(dev, ELK_HOLDING, 7, 0));
 	ASSERT_EQ(elk_device_add_endpoint(dev, "ep"), ELK_OK);
@@ -523,7 +523,7 @@ TEST(RemoteDeadPortFailsFastAndRecovers)
 		elk_endpoint_options_t	o = elk_endpoint_options_defaults();
 
 		elk_create(&plc.ctx);
-		elk_add_device(plc.ctx, 1, "plc", &dev);
+		elk_add_device(plc.ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "plc", &dev);
 		ASSERT_EQ(dev && add_point(dev, ELK_HOLDING, 5, 0) && add_point(dev, ELK_COIL, 4, 0) &&
 			  add_point(dev, ELK_INPUT, 3, 1234) && add_point(dev, ELK_DISCRETE, 2, 1));
 		ASSERT_EQ(elk_device_add_endpoint(dev, "ep"), ELK_OK);

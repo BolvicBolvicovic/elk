@@ -130,7 +130,7 @@ int main(void)
 	elk_device_t* dev = NULL;
 	elk_endpoint_t* server = NULL;
 	elk_client_t* client = NULL;
-	elk_point_t point = { .space = ELK_HOLDING, .address = 0, .type = ELK_TYPE_U16, .value = 1234 };
+	elk_point_t point = { .id = { .modbus = { .space = ELK_HOLDING, .address = 0 } }, .type = ELK_TYPE_U16, .value = 1234 };
 	elk_endpoint_options_t so = elk_endpoint_options_defaults();
 	elk_client_options_t co = elk_client_options_defaults();
 	uint8_t ask[] = { 0x01 }, reply[252];
@@ -139,7 +139,7 @@ int main(void)
 	pthread_t thread;
 
 	elk_create(&ctx);
-	elk_add_device(ctx, 1, "meter", &dev);
+	elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "meter", &dev);
 	elk_device_add_point(dev, &point);
 	elk_device_add_function_code(dev, 0x41, status, NULL);
 	so.port = co.port = 1502;                       /* the file asks the kernel for a free port */

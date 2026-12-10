@@ -145,10 +145,17 @@ class AccessC(ctypes.Structure):
 POINT_FN = ctypes.CFUNCTYPE(None, ctypes.c_void_p, ctypes.c_void_p, ctypes.POINTER(AccessC))
 
 
+class ModbusIdC(ctypes.Structure):
+    _fields_ = [("space", ctypes.c_int), ("address", ctypes.c_uint32)]
+
+
+class ProtocolIdsC(ctypes.Structure):
+    _fields_ = [("modbus", ModbusIdC), ("mqtt", ctypes.c_char_p)]
+
+
 class PointC(ctypes.Structure):
     _fields_ = [
-        ("space", ctypes.c_int),
-        ("address", ctypes.c_uint32),
+        ("id", ProtocolIdsC),
         ("type", ctypes.c_int),
         ("word_order", ctypes.c_int),
         ("kind", ctypes.c_int),
@@ -169,7 +176,6 @@ class PointC(ctypes.Structure):
         ("on_read_user", ctypes.c_void_p),
         ("on_write", POINT_FN),
         ("on_write_user", ctypes.c_void_p),
-        ("mqtt_topic", ctypes.c_char_p),
         ("name", ctypes.c_char_p),
         ("readable", ctypes.c_bool),
     ]
@@ -409,7 +415,7 @@ _sig("elk_result_name", _c.c_char_p, _c.c_int)
 _sig("elk_mode_name", _c.c_char_p, _c.c_int)
 _sig("elk_load_config", _c.c_int, _ptr, _c.c_char_p)
 _sig("elk_load_config_text", _c.c_int, _ptr, _c.c_char_p)
-_sig("elk_add_device", _c.c_int, _ptr, _c.c_uint8, _c.c_char_p, _p(_ptr))
+_sig("elk_add_device", _c.c_int, _ptr, _p(ProtocolIdsC), _c.c_char_p, _p(_ptr))
 _sig("elk_find_device", _ptr, _ptr, _c.c_uint8)
 _sig("elk_device_count", _c.c_size_t, _ptr)
 _sig("elk_device_at", _ptr, _ptr, _c.c_size_t)

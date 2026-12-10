@@ -137,38 +137,38 @@ static elk_result_t
 build_device(elk_t* ctx, struct station* st, uint8_t unit)
 {
 	const elk_point_t points[] = {
-		{ .space = ELK_HOLDING, .address = HOLD_SETPOINT, .type = ELK_TYPE_F32, .value = 2.5,
+		{ .id.modbus.space = ELK_HOLDING, .id.modbus.address = HOLD_SETPOINT, .type = ELK_TYPE_F32, .value = 2.5,
 		  .name = "setpoint", .readable = true },
-		{ .space = ELK_HOLDING, .address = HOLD_MODE, .type = ELK_TYPE_U16, .value = MODE_AUTO,
+		{ .id.modbus.space = ELK_HOLDING, .id.modbus.address = HOLD_MODE, .type = ELK_TYPE_U16, .value = MODE_AUTO,
 		  .name = "mode", .readable = true },
-		{ .space = ELK_HOLDING, .address = HOLD_SITE, .type = ELK_TYPE_STRING, .length = 8,
+		{ .id.modbus.space = ELK_HOLDING, .id.modbus.address = HOLD_SITE, .type = ELK_TYPE_STRING, .length = 8,
 		  .text = "NORTH-01", .read_only = true, .name = "site-name", .readable = true },
-		{ .space = ELK_COIL, .address = COIL_RUN, .type = ELK_TYPE_BOOL,
+		{ .id.modbus.space = ELK_COIL, .id.modbus.address = COIL_RUN, .type = ELK_TYPE_BOOL,
 		  .name = "run", .readable = true },
-		{ .space = ELK_DISCRETE, .address = DISC_HIGH, .type = ELK_TYPE_BOOL,
+		{ .id.modbus.space = ELK_DISCRETE, .id.modbus.address = DISC_HIGH, .type = ELK_TYPE_BOOL,
 		  .name = "high-alarm", .readable = true },
-		{ .space = ELK_DISCRETE, .address = DISC_LOW, .type = ELK_TYPE_BOOL,
+		{ .id.modbus.space = ELK_DISCRETE, .id.modbus.address = DISC_LOW, .type = ELK_TYPE_BOOL,
 		  .name = "low-alarm", .readable = true },
-		{ .space = ELK_DISCRETE, .address = DISC_RUNNING, .type = ELK_TYPE_BOOL,
+		{ .id.modbus.space = ELK_DISCRETE, .id.modbus.address = DISC_RUNNING, .type = ELK_TYPE_BOOL,
 		  .name = "running", .readable = true },
-		{ .space = ELK_INPUT, .address = IN_LEVEL, .type = ELK_TYPE_F32, .value = 2.4,
+		{ .id.modbus.space = ELK_INPUT, .id.modbus.address = IN_LEVEL, .type = ELK_TYPE_F32, .value = 2.4,
 		  .name = "level", .readable = true },
-		{ .space = ELK_INPUT, .address = IN_OUTFLOW, .type = ELK_TYPE_F32,
+		{ .id.modbus.space = ELK_INPUT, .id.modbus.address = IN_OUTFLOW, .type = ELK_TYPE_F32,
 		  .name = "outflow", .readable = true },
-		{ .space = ELK_INPUT, .address = IN_CURRENT, .type = ELK_TYPE_U16,
+		{ .id.modbus.space = ELK_INPUT, .id.modbus.address = IN_CURRENT, .type = ELK_TYPE_U16,
 		  .name = "current", .readable = true },
 		/* Not simulated by the host: the library moves these by itself. */
-		{ .space = ELK_INPUT, .address = IN_INLET_TEMP, .type = ELK_TYPE_F32, .kind = ELK_POINT_RAMP,
+		{ .id.modbus.space = ELK_INPUT, .id.modbus.address = IN_INLET_TEMP, .type = ELK_TYPE_F32, .kind = ELK_POINT_RAMP,
 		  .ramp = { .from = 12, .to = 18, .step = 0.5, .every_ms = 1000, .mode = ELK_RAMP_BOUNCE },
 		  .name = "inlet-temp", .readable = true },
-		{ .space = ELK_INPUT, .address = IN_RUN_SECONDS, .type = ELK_TYPE_U32,
+		{ .id.modbus.space = ELK_INPUT, .id.modbus.address = IN_RUN_SECONDS, .type = ELK_TYPE_U32,
 		  .name = "run-seconds", .readable = true },
-		{ .space = ELK_INPUT, .address = IN_CLOCK_MINUTE, .type = ELK_TYPE_U16, .kind = ELK_POINT_CLOCK,
+		{ .id.modbus.space = ELK_INPUT, .id.modbus.address = IN_CLOCK_MINUTE, .type = ELK_TYPE_U16, .kind = ELK_POINT_CLOCK,
 		  .clock_field = ELK_CLOCK_MINUTE, .clock_utc = true, .name = "clock-minute", .readable = true },
 	};
 	uint16_t zeros[LOG_RECORDS] = { 0 };
 
-	elk_result_t error = elk_add_device(ctx, unit, "Pump station", &st->dev);
+	elk_result_t error = elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = unit } }, "Pump station", &st->dev);
 
 	if (error != ELK_OK)
 		return error;

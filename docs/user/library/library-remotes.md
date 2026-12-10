@@ -25,7 +25,7 @@ Declare the remote before you load a config that uses it: the actions of the fil
 `ELK_MODE_MQTT` makes the remote a publisher instead of a Modbus client (the config's
 [`(remote (mode mqtt))`](../config/remote/mqtt.md)): the context connects to the broker and pushes the
 points that have a device prefix (@ref elk_device_set_mqtt_prefix "elk_device_set_mqtt_prefix()") and
-an `mqtt_topic` whenever their value changes. It takes no Modbus client options (no unit, timeout,
+an `id.mqtt` whenever their value changes. It takes no Modbus client options (no unit, timeout,
 TLS or serial line), so set only `address` and `port`:
 
 ```c
@@ -38,7 +38,7 @@ if (elk_context_add_remote(ctx, "broker", &o, 0) != ELK_OK)
 	fprintf(stderr, "remote: %s\n", elk_last_error(ctx));
 
 elk_device_set_mqtt_prefix(dev, "/boiler");
-/* A point with .mqtt_topic = "/temperature" is published at
+/* A point with .id.mqtt = "/temperature" is published at
  * 127.0.0.1:1883/boiler/temperature when it changes (and once when the broker accepts
  * the connection). */
 ```

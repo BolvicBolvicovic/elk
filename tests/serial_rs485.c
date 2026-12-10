@@ -142,7 +142,7 @@ rs485_server_attempt(elk_mode_t mode, const char* path, elk_rs485_t rs485, elk_r
 
 	ASSERT_EQ(elk_create(&ctx), ELK_OK);
 	DEFER(ts_defer_destroy, &ctx);
-	ASSERT_EQ(elk_add_device(ctx, 1, "d", &dev), ELK_OK);
+	ASSERT_EQ(elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "d", &dev), ELK_OK);
 	ASSERT_EQ(elk_device_add_endpoint(dev, "ep"), ELK_OK);
 	o.id    = "ep";
 	o.mode  = mode;
@@ -183,7 +183,7 @@ TEST(ApiRs485ServerCheckRejectsNonDeviceModes)
 
 	ASSERT_EQ(elk_create(&ctx), ELK_OK);
 	DEFER(ts_defer_destroy, &ctx);
-	ASSERT_EQ(elk_add_device(ctx, 1, "d", &dev), ELK_OK);
+	ASSERT_EQ(elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "d", &dev), ELK_OK);
 	ASSERT_EQ(elk_device_add_endpoint(dev, "ep"), ELK_OK);
 	o.id = "ep";
 	o.rs485.mode = ELK_RS485_KERNEL;
@@ -231,7 +231,7 @@ TEST(ApiRs485CallbackNeedsRtsMode)
 
 	ASSERT_EQ(elk_create(&ctx), ELK_OK);
 	DEFER(ts_defer_destroy, &ctx);
-	ASSERT_EQ(elk_add_device(ctx, 1, "d", &dev), ELK_OK);
+	ASSERT_EQ(elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "d", &dev), ELK_OK);
 	ASSERT_EQ(elk_device_add_endpoint(dev, "ep"), ELK_OK);
 	o.id = "ep";
 	o.mode = ELK_MODE_RTU_DEVICE;
@@ -337,7 +337,7 @@ rts_server_exchange(elk_mode_t mode, const u8* request, u32 request_len)
 	bus.master = p.master;
 	ASSERT_EQ(elk_create(&ctx), ELK_OK);
 	DEFER(ts_defer_destroy, &ctx);
-	ASSERT_EQ(elk_add_device(ctx, 1, "d", &dev), ELK_OK);
+	ASSERT_EQ(elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "d", &dev), ELK_OK);
 	ASSERT_EQ(ts_add_u16_points(dev, ELK_HOLDING, 1, 100));
 	ASSERT_EQ(elk_device_add_endpoint(dev, "ep"), ELK_OK);
 	o.id    = "ep";

@@ -157,8 +157,8 @@ wasm_layout(void)
 	     offsetof(elk_device_info_t, faults[0].delay_ms) - offsetof(elk_device_info_t, faults),
 	     offsetof(elk_device_info_t, faults[0].code) - offsetof(elk_device_info_t, faults));
 	emit("},\"point\":{\"size\":%zu", sizeof(elk_point_t));
-	FIELD(elk_point_t, space);
-	FIELD(elk_point_t, address);
+	emit(",\"space\":%zu,\"address\":%zu", offsetof(elk_point_t, id.modbus.space),
+	     offsetof(elk_point_t, id.modbus.address));
 	FIELD(elk_point_t, type);
 	FIELD(elk_point_t, kind);
 	FIELD(elk_point_t, read_only);

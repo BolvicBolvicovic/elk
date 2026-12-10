@@ -34,7 +34,7 @@ fx_start(fx_t* fx, elk_mode_t mode)
 	elk_create(&fx->ctx);
 	if (!fx->ctx || fx->port == 0)
 		return false;
-	elk_add_device(fx->ctx, 1, "step", &dev);
+	elk_add_device(fx->ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "step", &dev);
 	if (!dev)
 		return false;
 	if (elk_device_add_endpoint(dev, "ep") != ELK_OK)

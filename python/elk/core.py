@@ -486,6 +486,19 @@ def _decode(value: Optional[bytes]) -> Optional[str]:
     return None if value is None else os.fsdecode(value)
 
 
+def _protocol_ids_c(ids: "ProtocolIds") -> "_lib.ProtocolIdsC":
+    """Fills the ctypes mirror of elk_protocol_ids_t."""
+    c = _lib.ProtocolIdsC()
+    modbus = ids.modbus or ModbusId()
+    c.modbus.space = int(_coerce(Space, modbus.space, "space"))
+    c.modbus.address = _u(modbus.address, "address", 1 << 32)
+    if ids.mqtt is not None:
+        if not isinstance(ids.mqtt, str):
+            raise ElkError(f"mqtt must be a string or None, got {ids.mqtt!r}")
+        c.mqtt = ids.mqtt.encode("utf-8")
+    return c
+
+
 @dataclass
 class Access:
     """@brief A Modbus client access handed to a Device access hook, a per-point callback or a
@@ -782,6 +795,48 @@ class CustomFunctionCode:
     """
     code: int
     name: str
+
+
+@dataclass
+class ModbusId:
+    """@brief The Modbus id of a device or a point.
+    @param space The table of a point; `Space.NONE` for a device or an unmapped point.
+    @param address The unit id of a device (0-255), or the first address of a point.
+    """
+    space: Space = Space.NONE
+    address: int = 0
+
+
+@dataclass
+class ProtocolIds:
+    """@brief The ids of a device or a point, one per protocol.
+    @param modbus The Modbus id: a unit id for a device, a table and address for a point.
+    @param mqtt The MQTT topic prefix of a device, or the topic of a point; None for none.
+    """
+    modbus: ModbusId = field(default_factory=ModbusId)
+    mqtt: Optional[str] = None
+
+    @classmethod
+    def device(cls, unit_id: int, mqtt: Optional[str] = None) -> "ProtocolIds":
+        """@brief The ids of a device: a Modbus unit id and an optional MQTT prefix.
+        @param unit_id Modbus unit id, 0-255.
+        @param mqtt MQTT topic prefix of the device's points, or None.
+        @return The ids.
+        """
+        return cls(ModbusId(Space.NONE, _u(unit_id, "unit_id", 256)), mqtt)
+
+    @classmethod
+    def point(cls, space: Union[Space, str], address: int = 0,
+              mqtt: Optional[str] = None) -> "ProtocolIds":
+        """@brief The ids of a point: an optional Modbus mapping and an optional MQTT topic.
+        @param space Table of the point, or `Space.NONE` for an unmapped point.
+        @param address First address in that table, 0-65535; ignored when unmapped.
+        @param mqtt MQTT topic of the point, or None.
+        @return The ids.
+        """
+        table = _coerce(Space, space, "space") if space is not None else Space.NONE
+        address = 0 if table == Space.NONE else _u(address, "address", 65536)
+        return cls(ModbusId(table, address), mqtt)
 
 
 @dataclass
@@ -1125,7 +1180,7 @@ class Device:
         return self.info().name
 
     @_locked
-    def add_point(self, *args, space=None, address=None, name=None, type=_UNSET, value=0,
+    def add_point(self, *args, ids=None, space=None, address=None, name=None, type=_UNSET, value=0,
                   word_order="high-first", ramp=None, byte_order="big", length=0, text=None,
                   read_only=False, writable=None, clock=None, clock_utc=False, note=None,
                   sine=None, lag=None, noise=None, degradation=None, on_read=None, on_write=None,
@@ -1160,6 +1215,9 @@ class Device:
         @param args The point name (named form), or the table and up to three values (legacy
             positional form), as described above.
         @param name The point name, or None; also the first positional argument of the named form.
+        @param ids The protocol ids of the point (a ProtocolIds): its Modbus id is the mapping
+            (Space.NONE for an unmapped point) and its mqtt the topic. Replaces space, address,
+            modbus and mqtt.
         @param space The table of a mapped point: a Space or its name. Given with `address` it is
             the legacy keyword form; a point with neither `space` nor `modbus` is unmapped.
         @param address First register or bit address, 0-65535 (with `space`, or inside `modbus`).
@@ -1233,8 +1291,17 @@ class Device:
             else:
                 raise ElkError("add_point takes the point name, or (space, address, type, value), "
                                "positionally; everything else is a keyword argument")
+        if ids is not None:
+            if modbus is not None or mqtt is not None or space is not None or address is not None:
+                raise ElkError("pass ids, or space/address/modbus/mqtt, not both")
+            if not isinstance(ids, ProtocolIds):
+                raise ElkError(f"ids must be a ProtocolIds, got {ids!r}")
+            modbus = ids.modbus or ModbusId()
+            mqtt = ids.mqtt
         if modbus is not None:
-            if isinstance(modbus, dict):
+            if isinstance(modbus, ModbusId):
+                m_space, m_address = modbus.space, modbus.address
+            elif isinstance(modbus, dict):
                 if "space" not in modbus or not set(modbus) <= {"space", "address"}:
                     raise ElkError(f"modbus takes the keys 'space' and 'address', got {sorted(modbus)}")
                 m_space, m_address = modbus["space"], modbus.get("address", 0)
@@ -1281,19 +1348,19 @@ class Device:
         if space is None:
             if address is not None:
                 raise ElkError("an address without a table: pass modbus=(space, address) or space=")
-            p.space = int(Space.NONE)  # the C side forces the address to 0
+            p.id.modbus.space = int(Space.NONE)  # the C side forces the address to 0
         else:
             if address is None:
                 raise ElkError("a mapped point needs an address")
-            p.space = int(_coerce(Space, space, "space"))
-            p.address = _u(address, "address", 65536)
+            p.id.modbus.space = int(_coerce(Space, space, "space"))
+            p.id.modbus.address = _u(address, "address", 65536)
         p.readable = bool(readable)
         if name is not None:
             p.name = name.encode("utf-8")
         if mqtt is not None:
             if not isinstance(mqtt, str) or not mqtt:
                 raise ElkError(f"mqtt must be a non-empty topic without '+' or '#', got {mqtt!r}")
-            p.mqtt_topic = mqtt.encode("utf-8")
+            p.id.mqtt = mqtt.encode("utf-8")
         p.type = int(_coerce(ValueType, type, "type"))
         p.word_order = int(_coerce(WordOrder, word_order, "word_order"))
         p.byte_order = int(_coerce(ByteOrder, byte_order, "byte_order"))
@@ -2132,10 +2199,11 @@ class Device:
                 degradation = Degradation(d.after_ms, d.drift_per_hour, d.noise_growth_per_hour,
                                           d.stuck_after_ms if d.has_stuck else None,
                                           d.fail_after_ms if d.has_fail else None)
-            out.append(PointInfo(Space(c.space), c.address, ValueType(c.type), WordOrder(c.word_order),
-                                 ByteOrder(c.byte_order), c.length, bool(c.read_only),
-                                 (c.note or b"").decode("utf-8", "replace"), kind, sine, lag, noise,
-                                 degradation, bool(c.readable), _decode(c.name), _decode(c.mqtt_topic)))
+            out.append(PointInfo(Space(c.id.modbus.space), c.id.modbus.address, ValueType(c.type),
+                                 WordOrder(c.word_order), ByteOrder(c.byte_order), c.length,
+                                 bool(c.read_only), (c.note or b"").decode("utf-8", "replace"), kind,
+                                 sine, lag, noise, degradation, bool(c.readable), _decode(c.name),
+                                 _decode(c.id.mqtt)))
         return out
 
     @_locked
@@ -2754,18 +2822,25 @@ class Context:
             if code:
                 raise _fail(self._h, code, "cannot load config text")
 
-    def add_device(self, unit_id: int, name: Optional[str] = None) -> Device:
+    def add_device(self, ids: Union[ProtocolIds, int], name: Optional[str] = None) -> Device:
         """@brief Adds an empty device.
-        @param unit_id Unit id, 0-255 (RTU and ASCII answer 1-247).
+        @param ids Its ProtocolIds (a Modbus unit id of 0-255 and an optional MQTT prefix), or
+            just the unit id.
         @param name Optional name, shown in logs and by Device.info().
         @return The Device.
-        @throws ElkError If the unit id is taken or the limit of 16 devices is reached.
+        @throws ElkError If the unit id is taken, the MQTT prefix is invalid or the limit of 16
+            devices is reached.
         """
         with self._lock:
             self._check_open()
-            unit_id = _u(unit_id, "unit_id", 256)
+            if isinstance(ids, int) and not isinstance(ids, bool):
+                ids = ProtocolIds.device(ids)
+            if not isinstance(ids, ProtocolIds):
+                raise ElkError(f"ids must be a ProtocolIds or a unit id, got {ids!r}")
+            _u((ids.modbus or ModbusId()).address, "unit_id", 256)
+            c = _protocol_ids_c(ids)
             out = ctypes.c_void_p()
-            code = lib.elk_add_device(self._h, unit_id, _text(name), ctypes.byref(out))
+            code = lib.elk_add_device(self._h, ctypes.byref(c), _text(name), ctypes.byref(out))
             if code:
                 raise _fail(self._h, code, "cannot add device")
             return self._device(out.value)

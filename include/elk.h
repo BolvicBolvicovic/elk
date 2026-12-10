@@ -62,6 +62,8 @@ typedef enum elk_corrupt_mode_t elk_corrupt_mode_t;
 typedef struct elk_fault_t elk_fault_t;
 typedef enum elk_ramp_mode_t elk_ramp_mode_t;
 typedef enum elk_clock_field_t elk_clock_field_t;
+typedef struct elk_modbus_id_t elk_modbus_id_t;
+typedef struct elk_protocol_ids_t elk_protocol_ids_t;
 typedef struct elk_point_t elk_point_t;
 typedef enum elk_fault_kind_t elk_fault_kind_t;
 typedef struct elk_device_info_t elk_device_info_t;
@@ -331,10 +333,38 @@ enum elk_ramp_mode_t
 };
 
 /**
+ * @brief The Modbus id of a device or a point.
+ *
+ * A device is addressed by its unit id: `address` is 0-255 and `space` is ELK_SPACE_NONE. A
+ * point is addressed by the table it lives in and its first address; an unmapped point has
+ * `space` ELK_SPACE_NONE and no address.
+ */
+struct elk_modbus_id_t
+{
+	elk_space_t	space;		/**< point: the table; ELK_SPACE_NONE for a device or an
+					     unmapped point */
+	uint32_t	address;	/**< point: first address, below 65536; device: unit id, 0-255 */
+};
+
+/**
+ * @brief The ids of a device or a point, one per protocol.
+ *
+ * A device has a Modbus unit id and an optional MQTT topic prefix; a point has an optional
+ * Modbus mapping and an optional MQTT topic. A zero-initialised value is the coil table (for a
+ * point), unit 0 (for a device) and no MQTT id.
+ */
+struct elk_protocol_ids_t
+{
+	elk_modbus_id_t	modbus;	/**< Modbus unit id (device) or table and address (point) */
+	const char*	mqtt;	/**< device: topic prefix of its points; point: topic relative to
+				     that prefix; NULL means none */
+};
+
+/**
  * @brief One data point.
  *
  * Zero-initialise it, then set the fields you need: a zeroed point is a static 0 of type U16
- * in the coil table, so set `type` for any space but holding/input. A point occupies 1
+ * in the coil table (`id.modbus.space` ELK_COIL), so set `type` for any space but holding/input. A point occupies 1
  * address, 2 for 32-bit types, 4 for 64-bit types and `length` for strings. Addresses may not
  * overlap and must fit below 65536. Fields were appended over time (`byte_order`, `length`,
  * `text`, `read_only`, `clock_*`, `on_read`/`on_write`), so code built against an older header
@@ -357,8 +387,9 @@ enum elk_ramp_mode_t
  */
 struct elk_point_t
 {
-	elk_space_t		space;		/**< table the point lives in */
-	uint32_t		address;	/**< first address, below 65536 */
+	elk_protocol_ids_t	id;		/**< protocol ids: the Modbus table and address and
+						     the MQTT topic; a zeroed point is a
+						     coil point */
 	elk_value_type_t	type;		/**< register encoding */
 	elk_word_order_t	word_order;	/**< 32- and 64-bit types only */
 	elk_point_kind_t	kind;		/**< static, ramp, sine, lag or clock; noise and degradation
@@ -451,12 +482,6 @@ struct elk_point_t
 						    was applied, before the response is sent; NULL (default)
 						    for none; see elk_point_on_write() */
 	void*		on_write_user;	/**< passed back to `on_write` */
-	const char*	mqtt_topic;	/**< MQTT topic of the point, relative to the device prefix
-						    (see elk_device_set_mqtt_prefix()): an MQTT broker
-						    connection of the context publishes the point there
-						    when its value changed; at most 255 bytes, no '+' or
-						    '#', copied; NULL (default) means the point is not
-						    published over MQTT */
 	const char*	name;		/**< point name: 1 to 63 lowercase letters, digits or '-',
 						    copied; NULL (default) leaves the point unnamed;
 						    elk_device_point_at() returns it (NULL for unnamed
@@ -479,15 +504,18 @@ struct elk_point_t
  * in one context, which holds up to ELK_MAX_DEVICES devices.
  *
  * @param ctx Context.
- * @param unit_id Modbus unit id. Two devices may share one only when they are assigned to
- *        different endpoints (elk_device_add_endpoint()); elk_endpoint_create() and
- *        elk_device_add_endpoint() fail when two devices of one endpoint have the same id.
+ * @param id Protocol ids of the device: `id->modbus.address` is its Modbus unit id (0-255) and
+ *        `id->mqtt` its MQTT topic prefix (NULL for none); `id->modbus.space` is ignored.
+ *        Two devices may use one unit id only when they are assigned to different endpoints
+ *        (elk_device_add_endpoint()); elk_endpoint_create() and elk_device_add_endpoint()
+ *        fail when two devices of one endpoint have the same id.
  * @param name Device name, copied, at most 127 bytes; NULL means "unnamed".
  * @param out Receives the device, or NULL on failure.
- * @return ELK_OK, ELK_ERR_INVALID for a too long name or when ELK_MAX_DEVICES is
- *         reached, or ELK_ERR_NOMEM. The message is in elk_last_error().
+ * @return ELK_OK, ELK_ERR_INVALID for a NULL @p id, a unit id above 255, an invalid or too
+ *         long MQTT prefix, a too long name or when ELK_MAX_DEVICES is reached, or
+ *         ELK_ERR_NOMEM. The message is in elk_last_error().
  */
-ELK_API elk_result_t	elk_add_device(elk_t* ctx, uint8_t unit_id, const char* name,
+ELK_API elk_result_t	elk_add_device(elk_t* ctx, const elk_protocol_ids_t* id, const char* name,
 						  elk_device_t** out);
 
 /**
@@ -1116,8 +1144,8 @@ ELK_API elk_result_t	elk_point_on_write(elk_device_t* dev, elk_space_t space, ui
 
 /**
  * @brief Sets (or, with @p prefix NULL or empty, clears) the MQTT topic prefix of the device:
- *        the base of the `mqtt_topic` of its points (an MQTT broker connection of the context
- *        publishes a point at `prefix` + `mqtt_topic` when its value changed).
+ *        the base of the `id.mqtt` of its points (an MQTT broker connection of the context
+ *        publishes a point at `prefix` + `id.mqtt` when its value changed).
  *
  * The prefix is at most 127 bytes and carries no `+` or `#`. It has no effect unless the context
  * has a `(remote (mode mqtt))` broker connection; a device can then be published by several
