@@ -20,7 +20,8 @@ outstanding work is listed here. When an item is done, document it there and rem
 
 Next target once every item above is done. Goal: a C-native framework that simulates industrial
 devices and verifies real systems (PLCs, gateways, HMIs, SCADA) against them. It does not compete on
-protocol count (as ProtoForge does); it competes on the four points below, in order of priority.
+protocol count (as ProtoForge does); it competes on the four points below. System-level test
+execution is deliberately last, because it needs the deterministic time of step 3 to be usable.
 Reference scenario: a system integrator has a real Siemens PLC, a simulated Modbus flow meter, a
 simulated OPC UA pressure transmitter and an MQTT energy meter; one test run starts the simulated
 devices, connects everything, applies a process scenario, injects a communication failure, checks
@@ -220,17 +221,7 @@ free; the cost of churn is that every change is paid again in Python, wasm and t
   private protocol can be described in config; protocols land as internal adapters first, and this
   is revisited only once several of them exist.
 
-### 3. System-level test execution (main differentiator)
-
-- Test runs against real PLCs, gateways, HMIs and SCADA: a test file lists the simulated devices,
-  the real endpoints (remotes generalised beyond Modbus), the steps and the expected results.
-- Steps: start devices, wait for connections, apply a process scenario, inject a failure (fault or
-  link loss), and assert on what the system under test does (writes it makes, alarms it raises,
-  values it reports upstream), with timeouts.
-- Reports: a deterministic, machine-readable result (JUnit XML and JSON) plus a readable summary
-  with the trace of every step, the same for the same inputs.
-
-### 4. Deterministic simulation and automation
+### 3. Deterministic simulation and automation
 
 - Simulation time under control: a virtual clock for behaviours, machines, faults and deadlines
   (the wasm runtime's stepped `os_wait` is a starting point), plus real-time mode for real devices.
@@ -240,3 +231,20 @@ free; the cost of churn is that every change is paid again in Python, wasm and t
   derives from.
 - Recording: capture every frame and value change of a run and replay it against a new build.
 - CI: a headless runner with exit status and reports, documented for GitHub Actions and GitLab CI.
+
+### 4. System-level test execution (main differentiator; last item)
+
+- Likely built on [Robot Framework](https://robotframework.org): elk ships Robot libraries for the
+  simulated devices and for the real system under test, so a test file lists the simulated devices,
+  the real endpoints (remotes generalised beyond Modbus), the steps and the expected results in
+  Robot's keyword syntax instead of in a bespoke runner.
+- It comes last because it depends on step 3: Robot's sleeps, timeouts and keyword scheduling have
+  to run on simulation time, or a process scenario takes real minutes and a run stops being
+  reproducible. The integration is therefore attempted only once the virtual clock covers
+  behaviours, machines, faults and deadlines; until then an elk process or a Python harness driving
+  the existing API is the test path.
+- Steps: start devices, wait for connections, apply a process scenario, inject a failure (fault or
+  link loss), and assert on what the system under test does (writes it makes, alarms it raises,
+  values it reports upstream), with timeouts.
+- Reports: Robot emits JUnit XML itself; add a JSON trace of every step and value change so two runs
+  with the same inputs compare equal and a report is readable without the Robot log.
