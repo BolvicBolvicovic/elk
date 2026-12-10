@@ -28,7 +28,7 @@ describes and exits 0 if it is answered, 1 otherwise. The reason goes to stderr,
   accepts it, and a broken certificate or a misconfigured cipher list is not detected
   (`elk --check` finds those before you start).
 - **Only the first device is asked.** Other devices, their points and their faults are not checked.
-- Serial and PTY modes exit 1 with `health check needs a network mode`.
+- Serial and PTY modes exit 1 with `health check needs a network transport`.
 - The probe is itself a client: a TCP probe takes one of the 32 connection slots for a moment.
 
 ## Faults can fail the probe

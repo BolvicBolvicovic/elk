@@ -3,7 +3,7 @@
 ; coil a client writes to reset the counter.
 ; Try: mbpoll -a 1 -t 4 -r 1 -c 3 -p 1502 127.0.0.1   (the first register counts reads)
 (endpoint "default-tcp"
-  (mode tcp)
+  (transport tcp)
   (port 1502))
 
 ; A reusable action. Params are read-only and can be overridden per use. The count lives in

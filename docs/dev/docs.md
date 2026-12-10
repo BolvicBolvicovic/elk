@@ -27,7 +27,7 @@ unknown reference section or a reference entry out of order fail the build.
     {"title": "Reference", "items": [
       "docs/user/config/format.md",
       {"index": "docs/user/config/endpoint/index.md", "title": "Endpoint",
-       "groups": [{"title": "Endpoint", "entries": ["docs/user/config/endpoint/mode.md"]}]},
+       "groups": [{"title": "Endpoint", "entries": ["docs/user/config/endpoint/transport.md"]}]},
       {"api": "include/elk.h", "title": "C API"}
     ]},
     {"title": "Contributing", "items": ["CONTRIBUTING.md"]}

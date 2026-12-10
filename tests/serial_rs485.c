@@ -132,7 +132,7 @@ TEST(SleepUsWaitsAtLeastRequested)
 
 /* A context with one device and an endpoint in `mode` on `path`; creation must give `want`. */
 static void
-rs485_server_attempt(elk_mode_t mode, const char* path, elk_rs485_t rs485, elk_result_t want,
+rs485_server_attempt(elk_transport_t mode, const char* path, elk_rs485_t rs485, elk_result_t want,
 		     const char* error_part)
 {
 	elk_t*		ctx = NULL;
@@ -145,7 +145,7 @@ rs485_server_attempt(elk_mode_t mode, const char* path, elk_rs485_t rs485, elk_r
 	ASSERT_EQ(elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "d", &dev), ELK_OK);
 	ASSERT_EQ(elk_device_add_endpoint(dev, "ep"), ELK_OK);
 	o.id    = "ep";
-	o.mode  = mode;
+	o.transport  = mode;
 	o.path  = path;
 	o.baud  = 19200;
 	o.rs485.mode = rs485;
@@ -161,18 +161,18 @@ TEST(ApiRs485ServerKernelModeFailsOnPty)
 
 	DEFER(pty_close, &p);
 	ASSERT_MSG(p.master != OS_SERIAL_INVALID, "no PTY");
-	rs485_server_attempt(ELK_MODE_RTU_DEVICE, p.name, ELK_RS485_OFF, ELK_OK, NULL);
-	rs485_server_attempt(ELK_MODE_RTU_DEVICE, p.name, ELK_RS485_KERNEL, ELK_ERR_SERIAL, "RS-485");
-	rs485_server_attempt(ELK_MODE_ASCII_DEVICE, p.name, ELK_RS485_OFF, ELK_OK, NULL);
-	rs485_server_attempt(ELK_MODE_ASCII_DEVICE, p.name, ELK_RS485_KERNEL, ELK_ERR_SERIAL, "RS-485");
+	rs485_server_attempt(ELK_TRANSPORT_RTU_DEVICE, p.name, ELK_RS485_OFF, ELK_OK, NULL);
+	rs485_server_attempt(ELK_TRANSPORT_RTU_DEVICE, p.name, ELK_RS485_KERNEL, ELK_ERR_SERIAL, "RS-485");
+	rs485_server_attempt(ELK_TRANSPORT_ASCII_DEVICE, p.name, ELK_RS485_OFF, ELK_OK, NULL);
+	rs485_server_attempt(ELK_TRANSPORT_ASCII_DEVICE, p.name, ELK_RS485_KERNEL, ELK_ERR_SERIAL, "RS-485");
 	/* Manual RTS needs the modem line (or a callback): a PTY has none. */
 	if (PTY_TAKES_RTS)
 	{
 		fprintf(stderr, "skipped the RTS attempts: this PTY accepts the modem-line ioctls (FreeBSD)\n");
 		return;
 	}
-	rs485_server_attempt(ELK_MODE_RTU_DEVICE, p.name, ELK_RS485_RTS, ELK_ERR_SERIAL, "RS-485 RTS");
-	rs485_server_attempt(ELK_MODE_ASCII_DEVICE, p.name, ELK_RS485_RTS, ELK_ERR_SERIAL, "RS-485 RTS");
+	rs485_server_attempt(ELK_TRANSPORT_RTU_DEVICE, p.name, ELK_RS485_RTS, ELK_ERR_SERIAL, "RS-485 RTS");
+	rs485_server_attempt(ELK_TRANSPORT_ASCII_DEVICE, p.name, ELK_RS485_RTS, ELK_ERR_SERIAL, "RS-485 RTS");
 }
 
 TEST(ApiRs485ServerCheckRejectsNonDeviceModes)
@@ -189,9 +189,9 @@ TEST(ApiRs485ServerCheckRejectsNonDeviceModes)
 	o.rs485.mode = ELK_RS485_KERNEL;
 	ASSERT_EQ(elk_endpoint_check(ctx, &o), ELK_ERR_INVALID);	/* tcp */
 	ASSERT_MSG(strstr(elk_last_error(ctx), "rs485") != NULL, "error: %s", elk_last_error(ctx));
-	o.mode = ELK_MODE_RTU_PTY;
+	o.transport = ELK_TRANSPORT_RTU_PTY;
 	ASSERT_EQ(elk_endpoint_check(ctx, &o), ELK_ERR_INVALID);
-	o.mode = ELK_MODE_RTU_DEVICE;
+	o.transport = ELK_TRANSPORT_RTU_DEVICE;
 	o.path = "/dev/ttyUSB0";
 	ASSERT_EQ(elk_endpoint_check(ctx, &o), ELK_OK);
 	o.rs485.rts_delay_after_us = 100001;
@@ -202,14 +202,14 @@ TEST(ApiRs485ServerCheckRejectsNonDeviceModes)
 	/* Off ignores the other RS-485 fields in any mode. */
 	o.rs485.mode = ELK_RS485_OFF;
 	o.rs485.rts_active_low = true;
-	o.mode = ELK_MODE_TCP;
+	o.transport = ELK_TRANSPORT_TCP;
 	ASSERT_EQ(elk_endpoint_check(ctx, &o), ELK_OK);
 	/* Manual RTS is a device-mode feature like the kernel mode. */
 	o.rs485.mode = ELK_RS485_RTS;
 	ASSERT_EQ(elk_endpoint_check(ctx, &o), ELK_ERR_INVALID);
-	o.mode = ELK_MODE_ASCII_PTY;
+	o.transport = ELK_TRANSPORT_ASCII_PTY;
 	ASSERT_EQ(elk_endpoint_check(ctx, &o), ELK_ERR_INVALID);
-	o.mode = ELK_MODE_ASCII_DEVICE;
+	o.transport = ELK_TRANSPORT_ASCII_DEVICE;
 	o.path = "/dev/ttyUSB0";
 	ASSERT_EQ(elk_endpoint_check(ctx, &o), ELK_OK);
 }
@@ -234,7 +234,7 @@ TEST(ApiRs485CallbackNeedsRtsMode)
 	ASSERT_EQ(elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "d", &dev), ELK_OK);
 	ASSERT_EQ(elk_device_add_endpoint(dev, "ep"), ELK_OK);
 	o.id = "ep";
-	o.mode = ELK_MODE_RTU_DEVICE;
+	o.transport = ELK_TRANSPORT_RTU_DEVICE;
 	o.path = "/dev/ttyUSB0";
 	o.rs485.set_rts = rts_nop;
 	ASSERT_EQ(elk_endpoint_check(ctx, &o), ELK_ERR_INVALID);	/* mode off */
@@ -243,7 +243,7 @@ TEST(ApiRs485CallbackNeedsRtsMode)
 	o.rs485.mode = ELK_RS485_RTS;
 	ASSERT_EQ(elk_endpoint_check(ctx, &o), ELK_OK);
 
-	co.mode = ELK_MODE_RTU_DEVICE;
+	co.transport = ELK_TRANSPORT_RTU_DEVICE;
 	co.path = "/dev/ttyUSB0";
 	co.rs485.set_rts = rts_nop;
 	ASSERT_EQ(elk_client_open(&co, &c), ELK_ERR_INVALID);
@@ -311,7 +311,7 @@ bus_options(rts_bus_t* bus)
  * reply must be bracketed: RTS up before its first byte reaches the master, down after its last,
  * no sooner than the delays and its air time allow. */
 static void
-rts_server_exchange(elk_mode_t mode, const u8* request, u32 request_len)
+rts_server_exchange(elk_transport_t mode, const u8* request, u32 request_len)
 {
 #if !defined(__linux__)
 	/* The endpoint waits for the reply to leave the line (TIOCOUTQ/tcdrain) before it releases RTS.
@@ -341,7 +341,7 @@ rts_server_exchange(elk_mode_t mode, const u8* request, u32 request_len)
 	ASSERT_EQ(ts_add_u16_points(dev, ELK_HOLDING, 1, 100));
 	ASSERT_EQ(elk_device_add_endpoint(dev, "ep"), ELK_OK);
 	o.id    = "ep";
-	o.mode  = mode;
+	o.transport  = mode;
 	o.path  = p.name;
 	o.baud  = BUS_BAUD;
 	o.rs485 = bus_options(&bus);
@@ -379,7 +379,7 @@ TEST(ApiRs485RtsCallbackBracketsRtuReply)
 	u8	pdu[5] = { 3, 0, 0, 0, 1 };
 	u8	frame[MODBUS_RTU_MAX_FRAME];
 
-	rts_server_exchange(ELK_MODE_RTU_DEVICE, frame, modbus_rtu_encode(frame, 1, pdu, 5));
+	rts_server_exchange(ELK_TRANSPORT_RTU_DEVICE, frame, modbus_rtu_encode(frame, 1, pdu, 5));
 }
 
 TEST(ApiRs485RtsCallbackBracketsAsciiReply)
@@ -387,7 +387,7 @@ TEST(ApiRs485RtsCallbackBracketsAsciiReply)
 	u8	pdu[5] = { 3, 0, 0, 0, 1 };
 	u8	frame[MODBUS_ASCII_MAX_FRAME];
 
-	rts_server_exchange(ELK_MODE_ASCII_DEVICE, frame, modbus_ascii_encode(frame, 1, pdu, 5));
+	rts_server_exchange(ELK_TRANSPORT_ASCII_DEVICE, frame, modbus_ascii_encode(frame, 1, pdu, 5));
 }
 
 /* The PTY master as a device: waits for the whole request, then answers (or stays silent). */
@@ -450,7 +450,7 @@ rts_client_exchange(u32 baud, u32 timeout_ms, bool peer_answers, elk_result_t wa
 	peer.master = p.master;
 	if (peer_answers)
 		peer.reply_len = modbus_rtu_encode(peer.reply, 1, pdu, 4);
-	o.mode  = ELK_MODE_RTU_DEVICE;
+	o.transport  = ELK_TRANSPORT_RTU_DEVICE;
 	o.path  = p.name;
 	o.baud  = baud;
 	o.timeout_ms = timeout_ms;
@@ -510,7 +510,7 @@ TEST(ApiRs485ClientKernelModeFailsOnPty)
 
 	DEFER(pty_close, &p);
 	ASSERT_MSG(p.master != OS_SERIAL_INVALID, "no PTY");
-	o.mode  = ELK_MODE_RTU_DEVICE;
+	o.transport  = ELK_TRANSPORT_RTU_DEVICE;
 	o.path  = p.name;
 	o.baud  = 19200;
 	o.rs485.mode = ELK_RS485_KERNEL;
@@ -541,7 +541,7 @@ TEST(ApiRs485ClientRtsModeFailsOnPty)
 	o.timeout_ms = 200;
 	for (u32 i = 0; i < 2; i++)
 	{
-		o.mode = i ? ELK_MODE_ASCII_DEVICE : ELK_MODE_RTU_DEVICE;
+		o.transport = i ? ELK_TRANSPORT_ASCII_DEVICE : ELK_TRANSPORT_RTU_DEVICE;
 		ASSERT_EQ(elk_client_open(&o, &c), ELK_OK);
 		DEFER(ts_defer_client_close, &c);
 		ASSERT_EQ(elk_client_connect(c), ELK_ERR_IO);
@@ -560,7 +560,7 @@ TEST(ApiRs485ClientRejectsNonSerialModes)
 	o.rs485.mode = ELK_RS485_KERNEL;
 	ASSERT_EQ(elk_client_open(&o, &c), ELK_ERR_INVALID);
 	ASSERT_EQ(c, NULL);
-	o.mode = ELK_MODE_RTU_DEVICE;
+	o.transport = ELK_TRANSPORT_RTU_DEVICE;
 	o.path = "/dev/ttyUSB0";
 	o.rs485.rts_delay_before_us = 100001;
 	ASSERT_EQ(elk_client_open(&o, &c), ELK_ERR_INVALID);

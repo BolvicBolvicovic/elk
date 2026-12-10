@@ -44,7 +44,7 @@ main(void)
 	 * reachable from this computer only ("0.0.0.0" would open it to the network). */
 	elk_endpoint_options_t options = elk_endpoint_options_defaults();
 
-	options.mode = ELK_MODE_TCP;
+	options.transport = ELK_TRANSPORT_TCP;
 	options.address = "127.0.0.1";
 	options.port = 1502;
 
@@ -77,7 +77,7 @@ with elk.Context() as ctx:
 
     # Where to listen: Modbus TCP on port 1502, reachable from this computer only
     # ("0.0.0.0" would open it to the network).
-    options = elk.EndpointOptions(mode="tcp", address="127.0.0.1", port=1502)
+    options = elk.EndpointOptions(transport="tcp", address="127.0.0.1", port=1502)
 
     # start() serves on a background thread, so the script can go on and be the client.
     with ctx.serve(options).start():
@@ -106,18 +106,18 @@ with elk.Context() as ctx:
 - **Python.** \ref elk::core::Context::serve "Context.serve()" makes the server and \ref elk::core::Endpoint::start "Endpoint.start()" runs it on a background thread, so the script continues and can be a client of its own server.
 
 The same devices can be served over any other transport (Modbus UDP, RTU or ASCII over TCP, a serial line
-or a PTY) by changing only the `mode`; the devices do not change. For example, RTU frames over TCP:
+or a PTY) by changing only the `transport`; the devices do not change. For example, RTU frames over TCP:
 
 ```scheme
-(endpoint "rtu-tcp" (mode rtu-tcp) (port 1502))
+(endpoint "rtu-tcp" (transport rtu-tcp) (port 1502))
 ```
 
 ```c
-options.mode = ELK_MODE_RTU_TCP; /* in serve.c above, before elk_endpoint_create() */
+options.transport = ELK_TRANSPORT_RTU_TCP; /* in serve.c above, before elk_endpoint_create() */
 ```
 
 ```python
-options = elk.EndpointOptions(mode="rtu-tcp", port=1502)  # instead of the options of serve.py above
+options = elk.EndpointOptions(transport="rtu-tcp", port=1502)  # instead of the options of serve.py above
 ```
 
 [Transports](../transports/transports.md) lists the modes and what each one needs.

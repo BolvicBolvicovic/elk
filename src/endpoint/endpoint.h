@@ -19,7 +19,7 @@
 #include "proto/udp_server.h"
 #include "device/fault.h"
 #include "os/os_serial.h"
-#include "util/mode.h"
+#include "util/transport.h"
 #include "vlib/c_types.h"
 #include <stdbool.h>
 
@@ -49,29 +49,29 @@ enum
 /**
  * @brief What to run, independent of any config file.
  *
- * Strings and devices are borrowed and must outlive the endpoint. Fields a mode does not use are
+ * Strings and devices are borrowed and must outlive the endpoint. Fields a transport does not use are
  * ignored (see the per-transport option structs in net).
  */
 struct endpoint_options_t
 {
 	const char*	id;			/**< names the endpoint in logs and device assignments; NULL = none */
-	elk_mode_t	mode;			/**< any mode; the *_FD ones serve a host fd and a config cannot select them */
-	const char*	address;		/**< TCP-family and UDP modes */
-	u16		port;			/**< TCP-family and UDP modes */
-	const char*	path;			/**< *_DEVICE modes */
-	int		fd;			/**< *_FD modes: borrowed, never closed */
+	elk_transport_t	transport;			/**< any transport; the *_FD ones serve a host fd and a config cannot select them */
+	const char*	address;		/**< TCP-family and UDP transports */
+	u16		port;			/**< TCP-family and UDP transports */
+	const char*	path;			/**< *_DEVICE transports */
+	int		fd;			/**< *_FD transports: borrowed, never closed */
 	u32		seed;
-	u32		idle_timeout_ms;	/**< TCP-family modes; 0 = disabled */
-	u32		frame_gap_ms;		/**< RTU modes; 0 = auto */
+	u32		idle_timeout_ms;	/**< TCP-family transports; 0 = disabled */
+	u32		frame_gap_ms;		/**< RTU transports; 0 = auto */
 	u32		baud;			/**< RTU timing and serial line speed; 0 = unknown */
 	bool		strict_t15;		/**< RTU byte streams */
 	bool		char_timing;		/**< RTU byte streams: character-level timing and line-rate replies; needs baud */
-	bool		broadcast_execute;	/**< RTU modes */
-	u32		data_bits;		/**< ASCII serial modes: 7 or 8 (RTU always uses 8) */
-	parity_t	parity;			/**< serial modes */
-	u32		stop_bits;		/**< serial modes */
-	os_rs485_t	rs485;			/**< DEVICE modes: RS-485 direction control */
-	bool		tls_enabled;		/**< ELK_MODE_TCP only */
+	bool		broadcast_execute;	/**< RTU transports */
+	u32		data_bits;		/**< ASCII serial transports: 7 or 8 (RTU always uses 8) */
+	parity_t	parity;			/**< serial transports */
+	u32		stop_bits;		/**< serial transports */
+	os_rs485_t	rs485;			/**< DEVICE transports: RS-485 direction control */
+	bool		tls_enabled;		/**< ELK_TRANSPORT_TCP only */
 	u32		tls_handshake_timeout_ms;
 	net_tls_config_t tls;
 	const char*	http_address;	/**< HTTP health/metrics endpoint; NULL = off */
@@ -92,8 +92,8 @@ struct endpoint_options_t
  */
 struct endpoint_t
 {
-	elk_mode_t	mode;
-	/** @brief The transport selected by `mode`; only that member is in use. */
+	elk_transport_t	transport;
+	/** @brief The transport selected by `transport`; only that member is in use. */
 	union
 	{
 		tcp_server_t		tcp;

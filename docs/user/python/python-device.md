@@ -216,8 +216,8 @@ flow meter from profiles/flow-meter.scm: 12.5 m3/h
 The second block also sets a value from the host on the loaded device, `srv.device(1).set_value(...)`,
 the same call as for a device built in code. The endpoint uses what the `elk` binary would use: the
 config's own `(endpoint ...)` section, or the defaults (TCP on 1502) when it has none. Only the keyword
-arguments you pass override its fields (`elk.serve(config=path, port=0, mode="rtu-tcp",
-idle_timeout_ms=500)`); `port=0` in a network mode picks a free loopback port, and without a config you
+arguments you pass override its fields (`elk.serve(config=path, port=0, transport="rtu-tcp",
+idle_timeout_ms=500)`); `port=0` in a network transport picks a free loopback port, and without a config you
 get TCP on a free port.
 
 A config is the shortest way to describe a device that needs no code of yours, and the host side

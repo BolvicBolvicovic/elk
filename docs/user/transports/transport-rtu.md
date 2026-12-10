@@ -5,9 +5,9 @@ Modbus RTU frames over a byte stream: a new Linux pseudo-terminal or an existing
 ## Syntax
 
 ```scheme
-(endpoint "rtu-pty" (mode rtu-pty) (baud 9600) (frame-gap-ms 20)
+(endpoint "rtu-pty" (transport rtu-pty) (baud 9600) (frame-gap-ms 20)
         (parity even) (stop-bits 2) (strict-t15 on))
-(endpoint "rtu-device" (mode rtu-device) (path "/dev/ttyUSB0") (baud 19200))
+(endpoint "rtu-device" (transport rtu-device) (path "/dev/ttyUSB0") (baud 19200))
 ```
 
 ## Default
@@ -118,7 +118,7 @@ RTU uses inter-frame silence to find frame boundaries.
 ## Examples
 
 ```bash
-./elk profiles/power-meter.scm      # with (endpoint (mode rtu-pty)) in the config
+./elk profiles/power-meter.scm      # with (endpoint (transport rtu-pty)) in the config
 ```
 
 elk prints the slave path of the PTY; point your serial client at it.

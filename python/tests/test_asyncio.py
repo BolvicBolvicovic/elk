@@ -81,10 +81,10 @@ class ServeTest(AsyncTestCase):
         dev.add_endpoint("tcp")
         dev.add_endpoint("udp")
         tcp_port = ctx.serve(port=0, id="tcp").port
-        udp_port = ctx.serve(mode="udp", port=0, id="udp").port
+        udp_port = ctx.serve(transport="udp", port=0, id="udp").port
         task = asyncio.ensure_future(ctx.serve_all())
         try:
-            async with AsyncClient(port=tcp_port) as a, AsyncClient(mode="udp", port=udp_port) as b:
+            async with AsyncClient(port=tcp_port) as a, AsyncClient(transport="udp", port=udp_port) as b:
                 got = await asyncio.gather(a.read_holding_registers(0, 1), b.read_holding_registers(0, 1))
             self.assertEqual(got, [[1234], [1234]])
         finally:

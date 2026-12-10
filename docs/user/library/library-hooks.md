@@ -188,7 +188,7 @@ trace(void* user, elk_endpoint_t* endpoint, elk_frame_t* f)
 	(void)user;
 	(void)endpoint;
 	printf("%s %s %zu bytes\n", f->direction == ELK_FRAME_RECEIVED ? "rx" : "tx", f->peer, f->len);
-	if (f->direction == ELK_FRAME_SENT && f->mode == ELK_MODE_RTU_TCP)
+	if (f->direction == ELK_FRAME_SENT && f->mode == ELK_TRANSPORT_RTU_TCP)
 		f->data[f->len - 1] ^= 0xFF;	/* break the CRC of every answer */
 	return f->len;
 }
@@ -196,7 +196,7 @@ trace(void* user, elk_endpoint_t* endpoint, elk_frame_t* f)
 elk_endpoint_set_frame_hook(endpoint, trace, NULL);
 ```
 
-What the hook sees, as `elk_frame_t` (`direction`, `mode`, `peer`, `data`, `len`, `capacity`):
+What the hook sees, as `elk_frame_t` (`direction`, `transport`, `peer`, `data`, `len`, `capacity`):
 
 - **Received**: once per complete frame as the transport delimits it, before any validation or decoding. That is the MBAP ADU (7-byte header plus PDU) for TCP and UDP (for UDP every datagram that is not empty or oversized, well formed or not), the RTU frame with unit id and CRC for the RTU modes, and the ASCII frame from the colon through CR LF for the ASCII modes. On RTU byte streams and RTU over TCP the CRC is what delimits a frame, so only frames with a valid CRC reach the hook (the hook can still break it); an RTU-over-UDP datagram is passed whole. Bytes the framer throws away before a frame exists (resynchronization garbage, partial-frame timeouts, CR, LF and spaces between ASCII frames) are not shown.
 - **Sent**: once per complete encoded response, after fault injection (a `corrupt` fault is already applied) and just before it is written or queued. With a `delay` fault the hook runs when the response is built, not when the delayed bytes leave. Nothing is shown when there is no response (broadcast, `drop` fault, listen-only, bad CRC, unknown unit). A [endpoint fault](library-endpoint-faults.md) acts after the hook: the hook sees the frame as the endpoint built it, before the link delays, drops or corrupts it.
@@ -241,9 +241,9 @@ on_connection(void* user, elk_endpoint_t* endpoint, const elk_connection_t* c)
 elk_endpoint_set_connection_hook(endpoint, on_connection, NULL);
 ```
 
-`elk_connection_t` holds `connected`, `id`, `mode`, `peer` and `reason`:
+`elk_connection_t` holds `connected`, `id`, `transport`, `peer` and `reason`:
 
-- It works for the connection-oriented transports `ELK_MODE_TCP` (also with TLS), `ELK_MODE_RTU_TCP` and `ELK_MODE_ASCII_TCP`. UDP, serial, PTY and fd endpoints have no connections: setting the hook there succeeds (so a host can treat every endpoint the same) and it never fires.
+- It works for the connection-oriented transports `ELK_TRANSPORT_TCP` (also with TLS), `ELK_TRANSPORT_RTU_TCP` and `ELK_TRANSPORT_ASCII_TCP`. UDP, serial, PTY and fd endpoints have no connections: setting the hook there succeeds (so a host can treat every endpoint the same) and it never fires.
 - **Open**: sent when the endpoint accepts the socket, before any data and before a TLS handshake. A client refused because all 32 slots are in use is never accepted and is not reported.
 - **Close**: sent exactly once for every connection that was announced, with `reason`: `ELK_CLOSE_PEER` (end of stream or hang-up), `ELK_CLOSE_IDLE_TIMEOUT`, `ELK_CLOSE_DISCONNECT_FAULT`, `ELK_CLOSE_RESTART_FAULT` (an [endpoint restart](../config/endpoint/fault-restart.md) took the endpoint down), `ELK_CLOSE_TLS` (TLS setup failure, failed handshake or handshake timeout; the open event came first), `ELK_CLOSE_ENDPOINT_STOP` (the endpoint or context was closed with the client connected, including at the end of @ref elk_run "elk_run()") or `ELK_CLOSE_ERROR` (socket error, bad MBAP header, full receive buffer). Connections already open when the hook is installed are not announced and produce no close event.
 - `id` is the same in the open and the close event and is never reused by the endpoint, so a reused connection slot gets a new id. `peer` is `ip:port`, as in the log lines and in `elk_frame_t.peer`, and is valid only during the call.

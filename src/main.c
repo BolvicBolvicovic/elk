@@ -85,7 +85,7 @@ print_usage(void)
 	     "  -V, --version        print the version and exit\n"
 	     "  -h, --help           show this help\n"
 	     "\n"
-	     "Transport/endpoint settings (mode, path, port, bind, serial options) are\n"
+	     "Transport/endpoint settings (transport, path, port, bind, serial options) are\n"
 	     "defined in (endpoint ...) in the config file; there are no endpoint CLI options.\n"
 	     "A file with several (endpoint (id \"NAME\") ...) runs them all together; each\n"
 	     "device lists its endpoints with (endpoints \"NAME\" ...).\n"
@@ -94,18 +94,18 @@ print_usage(void)
 	     "or listener/TLS start-up failure.\n"
 	     "\n"
 	     "RTU byte streams use a PTY or an existing serial-like device selected by\n"
-	     "(endpoint (mode rtu-pty|rtu-device) ...). ASCII uses a byte stream (PTY or\n"
-	     "device) selected by (mode ascii-pty|ascii-device), or a TCP listen socket\n"
-	     "selected by (mode ascii-tcp); both carry the same raw ASCII frames.\n"
+	     "(endpoint (transport rtu-pty|rtu-device) ...). ASCII uses a byte stream (PTY or\n"
+	     "device) selected by (transport ascii-pty|ascii-device), or a TCP listen socket\n"
+	     "selected by (transport ascii-tcp); both carry the same raw ASCII frames.\n"
 	     "ASCII serial ttys default to 8N1; (data-bits 7) (parity even) (stop-bits 1) selects 7E1.\n"
 	     "ASCII frames are ':' + hex + LRC + CRLF, delimited by CRLF, not by timing.\n"
 	     "RTU-over-TCP serves Modbus RTU frames on a TCP listen socket (separate transport).\n"
 	     "Frame boundaries use Modbus t3.5 when baud is known, or frame-gap-ms/default.\n"
 	     "t1.5 discard and unit-0 broadcast execution are opt-in via (endpoint ...).\n"
-	     "(mode udp) serves Modbus UDP: one MBAP ADU per datagram on a UDP socket.\n"
-	     "(mode ascii-udp) carries one ASCII frame (:...CR LF) per UDP datagram.\n"
-	     "(mode rtu-udp) carries one RTU frame per UDP datagram (no frame-gap timing).\n"
-	     "Modbus TCP may be TLS-wrapped with (endpoint (mode tcp) (tls ...)); it then\n"
+	     "(transport udp) serves Modbus UDP: one MBAP ADU per datagram on a UDP socket.\n"
+	     "(transport ascii-udp) carries one ASCII frame (:...CR LF) per UDP datagram.\n"
+	     "(transport rtu-udp) carries one RTU frame per UDP datagram (no frame-gap timing).\n"
+	     "Modbus TCP may be TLS-wrapped with (endpoint (transport tcp) (tls ...)); it then\n"
 	     "defaults to port 802 unless (port N) is given, and requires OpenSSL at build time.\n"
 	     "\n"
 	     "Try:  elk profiles/minimal.scm\n"
@@ -421,13 +421,13 @@ print_summary(elk_t* ctx, size_t index, const elk_endpoint_options_t* options)
 	if (options->id)
 		printf("[%s] ", options->id);
 
-	if (options->mode == ELK_MODE_RTU_DEVICE ||
-	    options->mode == ELK_MODE_ASCII_DEVICE)
+	if (options->transport == ELK_TRANSPORT_RTU_DEVICE ||
+	    options->transport == ELK_TRANSPORT_ASCII_DEVICE)
 		serial_path = options->path;
 
-	switch (options->mode)
+	switch (options->transport)
 	{
-	case ELK_MODE_RTU_TCP:
+	case ELK_TRANSPORT_RTU_TCP:
 	{
 		printf("%zu device%s, RTU-over-TCP %s:%u",
 		       count, count == 1 ? "" : "s", options->address, options->port);
@@ -436,17 +436,17 @@ print_summary(elk_t* ctx, size_t index, const elk_endpoint_options_t* options)
 			printf(", broadcast-execute on");
 		putchar('\n');
 	} break;
-	case ELK_MODE_UDP:
+	case ELK_TRANSPORT_UDP:
 	{
 		printf("%zu device%s, UDP %s:%u\n",
 		       count, count == 1 ? "" : "s", options->address, options->port);
 	} break;
-	case ELK_MODE_ASCII_UDP:
+	case ELK_TRANSPORT_ASCII_UDP:
 	{
 		printf("%zu device%s, ASCII-over-UDP %s:%u\n",
 		       count, count == 1 ? "" : "s", options->address, options->port);
 	} break;
-	case ELK_MODE_RTU_UDP:
+	case ELK_TRANSPORT_RTU_UDP:
 	{
 		printf("%zu device%s, RTU-over-UDP %s:%u", count, count == 1 ? "" : "s",
 		       options->address, options->port);
@@ -454,18 +454,18 @@ print_summary(elk_t* ctx, size_t index, const elk_endpoint_options_t* options)
 			printf(", broadcast-execute on");
 		putchar('\n');
 	} break;
-	case ELK_MODE_ASCII_TCP:
+	case ELK_TRANSPORT_ASCII_TCP:
 	{
 		printf("%zu device%s, ASCII-over-TCP %s:%u\n",
 		       count, count == 1 ? "" : "s", options->address, options->port);
 	} break;
-	case ELK_MODE_ASCII_PTY:
-	case ELK_MODE_ASCII_DEVICE:
+	case ELK_TRANSPORT_ASCII_PTY:
+	case ELK_TRANSPORT_ASCII_DEVICE:
 	{
 		printf("%zu device%s, ASCII %s\n", count, count == 1 ? "" : "s", serial_path);
 	} break;
-	case ELK_MODE_RTU_PTY:
-	case ELK_MODE_RTU_DEVICE:
+	case ELK_TRANSPORT_RTU_PTY:
+	case ELK_TRANSPORT_RTU_DEVICE:
 	{
 		printf("%zu device%s, RTU %s", count, count == 1 ? "" : "s", serial_path);
 		print_rtu_timing(options);
@@ -473,7 +473,7 @@ print_summary(elk_t* ctx, size_t index, const elk_endpoint_options_t* options)
 			printf(", broadcast-execute on");
 		putchar('\n');
 	} break;
-	case ELK_MODE_TCP:
+	case ELK_TRANSPORT_TCP:
 	{
 		printf("%zu device%s on %s:%u", count, count == 1 ? "" : "s",
 		       options->address, options->port);
@@ -662,7 +662,7 @@ run_endpoints(const cli_t* cli, elk_t* ctx, const elk_endpoint_options_t* option
 		{
 			printf("%s%s%s%s PTY slave: %s\n", options[i].id ? "[" : "", options[i].id ? options[i].id : "",
 			       options[i].id ? "] " : "",
-			       options[i].mode == ELK_MODE_RTU_PTY ? "RTU" : "ASCII",
+			       options[i].transport == ELK_TRANSPORT_RTU_PTY ? "RTU" : "ASCII",
 			       elk_endpoint_pty_name(endpoint));
 			fflush(stdout);
 		}

@@ -23,12 +23,12 @@ Sets the TCP or UDP port the endpoint listens on.
 
 ## Behaviour
 
-`N` is 1-65535. When [`(http ...)`](http.md) is on in a TCP mode, its port must differ from this one.
+`N` is 1-65535. When [`(http ...)`](http.md) is on in a TCP transport, its port must differ from this one.
 
 ## Examples
 
 ```scheme
-(endpoint "tcp" (mode tcp) (port 5020))
+(endpoint "tcp" (transport tcp) (port 5020))
 (device "device-1" (id (modbus 1)) (point "holding-1" (id (modbus (holding 0))) readable writable (static 1)))
 ```
 

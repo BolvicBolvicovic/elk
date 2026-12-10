@@ -1200,7 +1200,7 @@ ts_listener_start(ts_server_t* s, const char* mode, const char* bind, int family
 	s->probe_family = family;
 	if (s->probe_port == 0)
 		return false;
-	n = snprintf(config, sizeof(config), "(endpoint \"ep\" (mode %s) (port %u) (address \"%s\") %s)\n%s\n",
+	n = snprintf(config, sizeof(config), "(endpoint \"ep\" (transport %s) (port %u) (address \"%s\") %s)\n%s\n",
 		     mode, s->probe_port, bind, options ? options : "", devices);
 	if (n <= 0 || (size_t)n >= sizeof(config) || !ts_write_config(s, tmpl, config))
 		return false;

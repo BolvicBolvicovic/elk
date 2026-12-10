@@ -15,7 +15,7 @@
 ;   coil 0      reset energy counter (writable)
 ;   discrete 0  phase-loss alarm
 
-(endpoint "default-tcp" (mode tcp) (port 1502))
+(endpoint "default-tcp" (transport tcp) (port 1502))
 
 (device "three-phase-power-meter"
   (id (modbus 1))

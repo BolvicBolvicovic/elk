@@ -18,7 +18,7 @@ of a manual.
 
 Every profile except the three UDP ones uses Modbus TCP, so `tools/modbus_probe.py` (a Modbus TCP
 client) can read it. To serve any profile over another transport, change its `(endpoint ...)` line,
-for example `(endpoint "rtu-pty" (mode rtu-pty))` or `(endpoint "udp" (mode udp))`; the devices stay the same.
+for example `(endpoint "rtu-pty" (transport rtu-pty))` or `(endpoint "udp" (transport udp))`; the devices stay the same.
 
 ## Try things
 

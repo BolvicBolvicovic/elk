@@ -10,7 +10,7 @@ the native build or WSL2.
 ## Native build: open the COM port
 
 The simplest route: unpack the [native Windows build](windows-native.md) and give the port name as
-the path, for example `(endpoint "rtu-device" (mode rtu-device) (path "COM3"))`. The adapter stays a normal Windows
+the path, for example `(endpoint "rtu-device" (transport rtu-device) (path "COM3"))`. The adapter stays a normal Windows
 COM port. Port names, line settings and limits are in
 [Serial ports](windows-native.md#serial-ports).
 
@@ -46,7 +46,7 @@ driver for it. Then point elk at it:
 
 ```scheme
 (endpoint "rtu-device"
-  (mode rtu-device)
+  (transport rtu-device)
   (path "/dev/ttyUSB0")
   (baud 19200)
   (parity even))
@@ -56,7 +56,7 @@ driver for it. Then point elk at it:
   (point "holding-1" (id (modbus (holding 0))) readable writable (static 42)))
 ```
 
-Use `(mode ascii-device)` for Modbus ASCII. The serial options are described in
+Use `(transport ascii-device)` for Modbus ASCII. The serial options are described in
 [Modbus RTU](../transports/transport-rtu.md) and the [config reference](../config/format.md).
 
 ## Windows software that only talks to a COM port

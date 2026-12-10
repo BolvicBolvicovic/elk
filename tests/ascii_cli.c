@@ -124,7 +124,7 @@ ascii_cli_start_device_with_options(const char* options, const char* devices, bo
 	g_ascii_slave = slave;
 #endif
 	n = snprintf(config, sizeof(config),
-		     "(endpoint \"ep\" (mode ascii-device) (path \"%s\")%s%s)\n%s\n",
+		     "(endpoint \"ep\" (transport ascii-device) (path \"%s\")%s%s)\n%s\n",
 		     name, options[0] ? " " : "", options, devices);
 	if (n <= 0 || (size_t)n >= sizeof(config))
 		return false;
@@ -446,10 +446,10 @@ ascii_cli_run_check(const char* config_text, char* const argv[],
 TEST(AsciiCliConfigModeValidatesUnitIdsAndRejectsRemovedFlags)
 {
 	const char* bin = getenv("ELK_BIN");
-	const char* ascii_valid = "(endpoint \"ep\" (mode ascii-pty))\n(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable (static 1)))\n";
-	const char* ascii_reserved = "(endpoint \"ep\" (mode ascii-pty))\n(device \"dev-248\" (id (modbus 248)) (point \"holding-0\" (id (modbus (holding 0))) readable writable))\n";
-	const char* ascii_7e1 = "(endpoint \"ep\" (mode ascii-device) (path \"/dev/ttyS0\") (data-bits 7) (parity even) (stop-bits 1))\n(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable (static 1)))\n";
-	const char* ascii_broadcast = "(endpoint \"ep\" (mode ascii-pty) (broadcast-execute on))\n(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable (static 1)))\n";
+	const char* ascii_valid = "(endpoint \"ep\" (transport ascii-pty))\n(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable (static 1)))\n";
+	const char* ascii_reserved = "(endpoint \"ep\" (transport ascii-pty))\n(device \"dev-248\" (id (modbus 248)) (point \"holding-0\" (id (modbus (holding 0))) readable writable))\n";
+	const char* ascii_7e1 = "(endpoint \"ep\" (transport ascii-device) (path \"/dev/ttyS0\") (data-bits 7) (parity even) (stop-bits 1))\n(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable (static 1)))\n";
+	const char* ascii_broadcast = "(endpoint \"ep\" (transport ascii-pty) (broadcast-execute on))\n(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable (static 1)))\n";
 	const char* valid = "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable (static 1)))\n";
 
 	DEFER(ts_defer_server_cleanup, &g_ascii_cli);

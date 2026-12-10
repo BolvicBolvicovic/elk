@@ -29,7 +29,7 @@ and Python programs below build the same device in code and run the same process
 ```scheme
 ; pump-station.scm - the pump station of step 1 with live values and a process behind them.
 
-(endpoint "tcp" (mode tcp) (port 1502) (seed 7))
+(endpoint "tcp" (transport tcp) (port 1502) (seed 7))
 
 (device "pump-station"
   (id (modbus 1))

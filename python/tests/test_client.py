@@ -17,7 +17,7 @@ def free_port(kind=socket.SOCK_STREAM):
 
 
 class ClientTest(unittest.TestCase):
-    def serve(self, mode="tcp"):
+    def serve(self, transport="tcp"):
         ctx = elk.Context()
         self.addCleanup(ctx.close)
         dev = ctx.add_device(1, "client-test")
@@ -37,15 +37,15 @@ class ClientTest(unittest.TestCase):
         dev.add_function_code(0x43, lambda request: 5)
         dev.add_function_code(0x42, lambda request: None)
         dev.add_endpoint("ep")
-        endpoint = ctx.serve(mode=mode, port=0, id="ep").start()
+        endpoint = ctx.serve(transport=transport, port=0, id="ep").start()
         self.addCleanup(endpoint.close)
         return endpoint.port
 
     def test_every_call_in_every_network_mode(self):
-        for mode in ("tcp", "udp", "rtu-tcp", "rtu-udp", "ascii-tcp", "ascii-udp"):
-            with self.subTest(mode=mode):
-                port = self.serve(mode)
-                with Client(mode=mode, port=port, timeout_ms=500) as c:
+        for transport in ("tcp", "udp", "rtu-tcp", "rtu-udp", "ascii-tcp", "ascii-udp"):
+            with self.subTest(transport=transport):
+                port = self.serve(transport)
+                with Client(transport=transport, port=port, timeout_ms=500) as c:
                     self.assertEqual(c.read_holding_registers(0, 3), [100, 101, 102])
                     self.assertEqual(c.read_input_registers(1, 2), [201, 202])
                     self.assertEqual(c.read_coils(0, 4), [False, True, False, True])
@@ -65,10 +65,10 @@ class ClientTest(unittest.TestCase):
                     self.assertEqual(c.request(0x41, b"\x01\x02\x03"), b"\x03\x02\x01")
 
     def test_remaining_calls_in_every_network_mode(self):
-        for mode in ("tcp", "udp", "rtu-tcp", "rtu-udp", "ascii-tcp", "ascii-udp"):
-            with self.subTest(mode=mode):
-                port = self.serve(mode)
-                with Client(mode=mode, port=port, timeout_ms=500) as c:
+        for transport in ("tcp", "udp", "rtu-tcp", "rtu-udp", "ascii-tcp", "ascii-udp"):
+            with self.subTest(transport=transport):
+                port = self.serve(transport)
+                with Client(transport=transport, port=port, timeout_ms=500) as c:
                     self.assertEqual(c.read_exception_status(), 0)
                     self.assertEqual(c.diagnostics(0x0000, b"\xAB\xCD\xEF\x01\x23\x45"), b"\xAB\xCD\xEF\x01\x23\x45")
                     self.assertEqual(c.diagnostics(0x000A, b"\0\0"), b"\0\0")
@@ -115,7 +115,7 @@ class ClientTest(unittest.TestCase):
         with self.assertRaises(ElkError):
             Client(address="bad host!")
         with self.assertRaises(ElkError):
-            Client(mode="udp", tls=True)
+            Client(transport="udp", tls=True)
 
     def test_byte_timeout(self):
         listener = socket.socket()
@@ -212,11 +212,11 @@ class ClientTest(unittest.TestCase):
             Client(rs485=elk.Rs485Options("kernel"))  # tcp is not a serial mode
         self.assertEqual(cm.exception.status, Status.INVALID)
         with self.assertRaises(ElkError):
-            Client(mode="rtu-device", path="/dev/ttyUSB0",
+            Client(transport="rtu-device", path="/dev/ttyUSB0",
                    rs485=elk.Rs485Options("kernel", rts_delay_after_us=100001))
         with self.assertRaises(ElkError):
-            Client(mode="rtu-device", path="/dev/ttyUSB0", rs485=elk.Rs485Options("manual"))
-        Client(mode="rtu-device", path="/dev/ttyUSB0", rs485=elk.Rs485Options("off", rts_active_low=True)).close()
+            Client(transport="rtu-device", path="/dev/ttyUSB0", rs485=elk.Rs485Options("manual"))
+        Client(transport="rtu-device", path="/dev/ttyUSB0", rs485=elk.Rs485Options("off", rts_active_low=True)).close()
 
     @unittest.skipUnless(hasattr(os, "openpty"), "needs a PTY")
     def test_rs485_refused_by_a_pty(self):
@@ -225,7 +225,7 @@ class ClientTest(unittest.TestCase):
         self.addCleanup(os.close, slave)
         path = os.ttyname(slave)
         # A PTY has no RS-485 driver: the first call fails with the serial error class.
-        with Client(mode="ascii-device", path=path, baud=19200, timeout_ms=200, 
+        with Client(transport="ascii-device", path=path, baud=19200, timeout_ms=200,
                     rs485=elk.Rs485Options(elk.Rs485.KERNEL, rts_delay_before_us=1500)) as c:
             with self.assertRaisesRegex(ElkError, "RS-485") as cm:
                 c.connect()
@@ -234,11 +234,11 @@ class ClientTest(unittest.TestCase):
     def test_rs485_rts_client(self):
         calls = []
         with self.assertRaises(ElkError):  # a callback only goes with the rts mode
-            Client(mode="rtu-device", path="/dev/ttyUSB0",
+            Client(transport="rtu-device", path="/dev/ttyUSB0",
                    rs485=elk.Rs485Options("kernel", set_rts=calls.append))
         with self.assertRaises(ElkError):
             Client(rs485=elk.Rs485Options("rts"))  # tcp is not a serial mode
-        Client(mode="rtu-device", path="/dev/ttyUSB0",
+        Client(transport="rtu-device", path="/dev/ttyUSB0",
                rs485=elk.Rs485Options("rts", rts_delay_before_us=500, set_rts=calls.append)).close()
         self.assertEqual(calls, [])  # nothing is opened before the first call
 
@@ -261,7 +261,7 @@ class ClientTest(unittest.TestCase):
         import fcntl
         fcntl.fcntl(master, fcntl.F_SETFL, fcntl.fcntl(master, fcntl.F_GETFL) | os.O_NONBLOCK)
         thread = threading.Thread(target=peer)
-        with Client(mode="rtu-device", path=os.ttyname(slave), baud=19200, timeout_ms=150,
+        with Client(transport="rtu-device", path=os.ttyname(slave), baud=19200, timeout_ms=150,
                     rs485=elk.Rs485Options("rts", rts_delay_before_us=3000, rts_delay_after_us=2000,
                                               set_rts=lambda t: events.append((t, time.monotonic())))) as c:
             c.connect()
@@ -280,7 +280,7 @@ class ClientTest(unittest.TestCase):
         with self.assertRaisesRegex(ElkError, "not an ip"):
             Client(address="not an ip")
         with self.assertRaises(ElkError):
-            Client(mode="rtu-pty")
+            Client(transport="rtu-pty")
         c = Client(port=free_port())
         with self.assertRaises(ElkError) as cm:
             c.connect()

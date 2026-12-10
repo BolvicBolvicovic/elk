@@ -16,7 +16,7 @@ _Static_assert((int)NET_OBS_MAX_DEVICES == (int)ENDPOINT_MAX_DEVICES, "metrics k
 const char*
 endpoint_set_fault(endpoint_t* endpoint, fault_kind_t kind, const fault_t* fault)
 {
-	return proto_control_set_endpoint_fault(&endpoint->obs.link, kind, fault, mode_is(endpoint->mode, MODE_TCP));
+	return proto_control_set_endpoint_fault(&endpoint->obs.link, kind, fault, transport_is(endpoint->transport, TRANSPORT_TCP));
 }
 
 bool
@@ -52,11 +52,11 @@ endpoint_open(endpoint_t* endpoint, const endpoint_options_t* options)
 	if (options->id)
 		snprintf(endpoint->id, sizeof(endpoint->id), "%s", options->id);
 	log_set_prefix(endpoint->id);
-	endpoint->mode     = options->mode;
+	endpoint->transport     = options->transport;
 	endpoint->fd       = -1;
 	endpoint->slave_fd = -1;
 	/* The endpoint opens first so a port clash fails start-up like a transport listener. */
-	if (net_obs_init(&endpoint->obs, elk_mode_name(options->mode), options->http_address,
+	if (net_obs_init(&endpoint->obs, elk_transport_name(options->transport), options->http_address,
 			 options->http_port) != 0)
 	{
 		net_obs_close(&endpoint->obs);
@@ -77,8 +77,8 @@ endpoint_open(endpoint_t* endpoint, const endpoint_options_t* options)
 	{
 		endpoint->control.obs      = &endpoint->obs;
 		endpoint->control.modbus   = &endpoint->modbus;
-		endpoint->control.tcp_like = mode_is(options->mode, MODE_TCP);
-		endpoint->control.mbap     = mode_is(options->mode, MODE_MBAP);
+		endpoint->control.tcp_like = transport_is(options->transport, TRANSPORT_TCP);
+		endpoint->control.mbap     = transport_is(options->transport, TRANSPORT_MBAP);
 		endpoint->obs.control.handler = proto_control_handle;
 		endpoint->obs.control.user    = &endpoint->control;
 		endpoint->obs.control.ui      = options->http_ui;
@@ -89,9 +89,9 @@ endpoint_open(endpoint_t* endpoint, const endpoint_options_t* options)
 			 "device state and faults", options->http_address, options->http_port);
 	}
 
-	switch (options->mode)
+	switch (options->transport)
 	{
-	case ELK_MODE_TCP:
+	case ELK_TRANSPORT_TCP:
 	{
 		tcp_server_options_t o = {
 			.address             = options->address,
@@ -108,7 +108,7 @@ endpoint_open(endpoint_t* endpoint, const endpoint_options_t* options)
 
 		rc = tcp_server_init(&endpoint->tcp, &o);
 	} break;
-	case ELK_MODE_UDP:
+	case ELK_TRANSPORT_UDP:
 	{
 		udp_server_options_t o = {
 			.address = options->address,
@@ -121,7 +121,7 @@ endpoint_open(endpoint_t* endpoint, const endpoint_options_t* options)
 
 		rc = udp_server_init(&endpoint->udp, &o);
 	} break;
-	case ELK_MODE_ASCII_UDP:
+	case ELK_TRANSPORT_ASCII_UDP:
 	{
 		ascii_udp_server_options_t o = {
 			.address = options->address,
@@ -134,7 +134,7 @@ endpoint_open(endpoint_t* endpoint, const endpoint_options_t* options)
 
 		rc = ascii_udp_server_init(&endpoint->ascii_udp, &o);
 	} break;
-	case ELK_MODE_RTU_UDP:
+	case ELK_TRANSPORT_RTU_UDP:
 	{
 		rtu_udp_server_options_t o = {
 			.address      = options->address,
@@ -148,7 +148,7 @@ endpoint_open(endpoint_t* endpoint, const endpoint_options_t* options)
 
 		rc = rtu_udp_server_init(&endpoint->rtu_udp, &o);
 	} break;
-	case ELK_MODE_RTU_TCP:
+	case ELK_TRANSPORT_RTU_TCP:
 	{
 		rtu_tcp_server_options_t o = {
 			.address      = options->address,
@@ -165,7 +165,7 @@ endpoint_open(endpoint_t* endpoint, const endpoint_options_t* options)
 
 		rc = rtu_tcp_server_init(&endpoint->rtu_tcp, &o);
 	} break;
-	case ELK_MODE_ASCII_TCP:
+	case ELK_TRANSPORT_ASCII_TCP:
 	{
 		ascii_tcp_server_options_t o = {
 			.address    = options->address,
@@ -179,9 +179,9 @@ endpoint_open(endpoint_t* endpoint, const endpoint_options_t* options)
 
 		rc = ascii_tcp_server_init(&endpoint->ascii_tcp, &o);
 	} break;
-	case ELK_MODE_RTU_PTY:
-	case ELK_MODE_RTU_DEVICE:
-	case ELK_MODE_RTU_FD:
+	case ELK_TRANSPORT_RTU_PTY:
+	case ELK_TRANSPORT_RTU_DEVICE:
+	case ELK_TRANSPORT_RTU_FD:
 	{
 		rtu_server_options_t o = {
 			.seed              = options->seed,
@@ -197,23 +197,23 @@ endpoint_open(endpoint_t* endpoint, const endpoint_options_t* options)
 			.obs               = &endpoint->obs,
 		};
 
-		if (options->mode != ELK_MODE_RTU_FD)
+		if (options->transport != ELK_TRANSPORT_RTU_FD)
 		{
-			fd = os_serial_open(options->mode == ELK_MODE_RTU_PTY, "RTU",
+			fd = os_serial_open(options->transport == ELK_TRANSPORT_RTU_PTY, "RTU",
 					    options->path, options->baud, 8, options->parity,
 					    options->stop_bits, &endpoint->slave_fd,
 					    endpoint->pty_name, sizeof(endpoint->pty_name));
 			if (fd < 0)
 				return ELK_ERR_SERIAL;
 			endpoint->fd = fd;
-			if (options->mode == ELK_MODE_RTU_DEVICE &&
+			if (options->transport == ELK_TRANSPORT_RTU_DEVICE &&
 			    !endpoint_open_rs485(endpoint, options))
 				return ELK_ERR_SERIAL;
 			/* PTY master/slave have no real UART baud; only auto-detect on real tty devices. */
-			if (o.baud == 0 && options->mode == ELK_MODE_RTU_DEVICE)
+			if (o.baud == 0 && options->transport == ELK_TRANSPORT_RTU_DEVICE)
 				o.baud = os_serial_baud(fd);
 			if (o.char_timing &&
-			    options->mode == ELK_MODE_RTU_DEVICE &&
+			    options->transport == ELK_TRANSPORT_RTU_DEVICE &&
 			    !os_serial_low_latency(fd))
 				LOG_WARN("RTU: no low-latency mode on %s; characters are dated as late as the driver delivers them",
 					 options->path);
@@ -232,9 +232,9 @@ endpoint_open(endpoint_t* endpoint, const endpoint_options_t* options)
 		o.fd = fd;
 		rc = rtu_server_init(&endpoint->rtu, &o);
 	} break;
-	case ELK_MODE_ASCII_PTY:
-	case ELK_MODE_ASCII_DEVICE:
-	case ELK_MODE_ASCII_FD:
+	case ELK_TRANSPORT_ASCII_PTY:
+	case ELK_TRANSPORT_ASCII_DEVICE:
+	case ELK_TRANSPORT_ASCII_FD:
 	{
 		ascii_server_options_t o = {
 			.seed         = options->seed,
@@ -246,20 +246,20 @@ endpoint_open(endpoint_t* endpoint, const endpoint_options_t* options)
 			.obs          = &endpoint->obs,
 		};
 
-		if (options->mode != ELK_MODE_ASCII_FD)
+		if (options->transport != ELK_TRANSPORT_ASCII_FD)
 		{
 			/* Baud sets only the serial line speed here; it never affects ASCII framing. */
-			fd = os_serial_open(options->mode == ELK_MODE_ASCII_PTY, "ASCII",
+			fd = os_serial_open(options->transport == ELK_TRANSPORT_ASCII_PTY, "ASCII",
 					    options->path, options->baud, options->data_bits,
 					    options->parity, options->stop_bits, &endpoint->slave_fd,
 					    endpoint->pty_name, sizeof(endpoint->pty_name));
 			if (fd < 0)
 				return ELK_ERR_SERIAL;
 			endpoint->fd = fd;
-			if (options->mode == ELK_MODE_ASCII_DEVICE &&
+			if (options->transport == ELK_TRANSPORT_ASCII_DEVICE &&
 			    !endpoint_open_rs485(endpoint, options))
 				return ELK_ERR_SERIAL;
-			if (o.baud == 0 && options->mode == ELK_MODE_ASCII_DEVICE)
+			if (o.baud == 0 && options->transport == ELK_TRANSPORT_ASCII_DEVICE)
 				o.baud = os_serial_baud(fd);
 		}
 		else if (!os_serial_fd_supported())
@@ -291,20 +291,20 @@ endpoint_init(endpoint_t* endpoint, const endpoint_options_t* options)
 static inline s32
 step_transport(endpoint_t* endpoint, s32 max_wait_ms)
 {
-	switch (endpoint->mode)
+	switch (endpoint->transport)
 	{
-	case ELK_MODE_TCP: { return tcp_server_step(&endpoint->tcp, max_wait_ms); } break;
-	case ELK_MODE_UDP: { return udp_server_step(&endpoint->udp, max_wait_ms); } break;
-	case ELK_MODE_ASCII_UDP: { return ascii_udp_server_step(&endpoint->ascii_udp, max_wait_ms); } break;
-	case ELK_MODE_RTU_UDP: { return rtu_udp_server_step(&endpoint->rtu_udp, max_wait_ms); } break;
-	case ELK_MODE_RTU_TCP: { return rtu_tcp_server_step(&endpoint->rtu_tcp, max_wait_ms); } break;
-	case ELK_MODE_ASCII_TCP: { return ascii_tcp_server_step(&endpoint->ascii_tcp, max_wait_ms); } break;
-	case ELK_MODE_RTU_PTY:
-	case ELK_MODE_RTU_DEVICE:
-	case ELK_MODE_RTU_FD: { return rtu_server_step(&endpoint->rtu, max_wait_ms); } break;
-	case ELK_MODE_ASCII_PTY:
-	case ELK_MODE_ASCII_DEVICE:
-	case ELK_MODE_ASCII_FD: { return ascii_server_step(&endpoint->ascii, max_wait_ms); } break;
+	case ELK_TRANSPORT_TCP: { return tcp_server_step(&endpoint->tcp, max_wait_ms); } break;
+	case ELK_TRANSPORT_UDP: { return udp_server_step(&endpoint->udp, max_wait_ms); } break;
+	case ELK_TRANSPORT_ASCII_UDP: { return ascii_udp_server_step(&endpoint->ascii_udp, max_wait_ms); } break;
+	case ELK_TRANSPORT_RTU_UDP: { return rtu_udp_server_step(&endpoint->rtu_udp, max_wait_ms); } break;
+	case ELK_TRANSPORT_RTU_TCP: { return rtu_tcp_server_step(&endpoint->rtu_tcp, max_wait_ms); } break;
+	case ELK_TRANSPORT_ASCII_TCP: { return ascii_tcp_server_step(&endpoint->ascii_tcp, max_wait_ms); } break;
+	case ELK_TRANSPORT_RTU_PTY:
+	case ELK_TRANSPORT_RTU_DEVICE:
+	case ELK_TRANSPORT_RTU_FD: { return rtu_server_step(&endpoint->rtu, max_wait_ms); } break;
+	case ELK_TRANSPORT_ASCII_PTY:
+	case ELK_TRANSPORT_ASCII_DEVICE:
+	case ELK_TRANSPORT_ASCII_FD: { return ascii_server_step(&endpoint->ascii, max_wait_ms); } break;
 	default: { return ELK_STEP_ERROR; } break;
 	}
 }
@@ -405,20 +405,20 @@ void
 endpoint_stop(endpoint_t* endpoint)
 {
 	endpoint->obs.ready = false;
-	switch (endpoint->mode)
+	switch (endpoint->transport)
 	{
-	case ELK_MODE_TCP: { tcp_server_stop(&endpoint->tcp); } break;
-	case ELK_MODE_UDP: { udp_server_stop(&endpoint->udp); } break;
-	case ELK_MODE_ASCII_UDP: { ascii_udp_server_stop(&endpoint->ascii_udp); } break;
-	case ELK_MODE_RTU_UDP: { rtu_udp_server_stop(&endpoint->rtu_udp); } break;
-	case ELK_MODE_RTU_TCP: { rtu_tcp_server_stop(&endpoint->rtu_tcp); } break;
-	case ELK_MODE_ASCII_TCP: { ascii_tcp_server_stop(&endpoint->ascii_tcp); } break;
-	case ELK_MODE_RTU_PTY:
-	case ELK_MODE_RTU_DEVICE:
-	case ELK_MODE_RTU_FD: { rtu_server_stop(&endpoint->rtu); } break;
-	case ELK_MODE_ASCII_PTY:
-	case ELK_MODE_ASCII_DEVICE:
-	case ELK_MODE_ASCII_FD: { ascii_server_stop(&endpoint->ascii); } break;
+	case ELK_TRANSPORT_TCP: { tcp_server_stop(&endpoint->tcp); } break;
+	case ELK_TRANSPORT_UDP: { udp_server_stop(&endpoint->udp); } break;
+	case ELK_TRANSPORT_ASCII_UDP: { ascii_udp_server_stop(&endpoint->ascii_udp); } break;
+	case ELK_TRANSPORT_RTU_UDP: { rtu_udp_server_stop(&endpoint->rtu_udp); } break;
+	case ELK_TRANSPORT_RTU_TCP: { rtu_tcp_server_stop(&endpoint->rtu_tcp); } break;
+	case ELK_TRANSPORT_ASCII_TCP: { ascii_tcp_server_stop(&endpoint->ascii_tcp); } break;
+	case ELK_TRANSPORT_RTU_PTY:
+	case ELK_TRANSPORT_RTU_DEVICE:
+	case ELK_TRANSPORT_RTU_FD: { rtu_server_stop(&endpoint->rtu); } break;
+	case ELK_TRANSPORT_ASCII_PTY:
+	case ELK_TRANSPORT_ASCII_DEVICE:
+	case ELK_TRANSPORT_ASCII_FD: { ascii_server_stop(&endpoint->ascii); } break;
 	default: { INVALID_CODE_PATH; } break;
 	}
 }
@@ -427,20 +427,20 @@ void
 endpoint_close(endpoint_t* endpoint)
 {
 	log_set_prefix(endpoint->id);
-	switch (endpoint->mode)
+	switch (endpoint->transport)
 	{
-	case ELK_MODE_TCP: { tcp_server_close(&endpoint->tcp); } break;
-	case ELK_MODE_UDP: { udp_server_close(&endpoint->udp); } break;
-	case ELK_MODE_ASCII_UDP: { ascii_udp_server_close(&endpoint->ascii_udp); } break;
-	case ELK_MODE_RTU_UDP: { rtu_udp_server_close(&endpoint->rtu_udp); } break;
-	case ELK_MODE_RTU_TCP: { rtu_tcp_server_close(&endpoint->rtu_tcp); } break;
-	case ELK_MODE_ASCII_TCP: { ascii_tcp_server_close(&endpoint->ascii_tcp); } break;
-	case ELK_MODE_RTU_PTY:
-	case ELK_MODE_RTU_DEVICE:
-	case ELK_MODE_RTU_FD: { rtu_server_close(&endpoint->rtu); } break;
-	case ELK_MODE_ASCII_PTY:
-	case ELK_MODE_ASCII_DEVICE:
-	case ELK_MODE_ASCII_FD: { ascii_server_close(&endpoint->ascii); } break;
+	case ELK_TRANSPORT_TCP: { tcp_server_close(&endpoint->tcp); } break;
+	case ELK_TRANSPORT_UDP: { udp_server_close(&endpoint->udp); } break;
+	case ELK_TRANSPORT_ASCII_UDP: { ascii_udp_server_close(&endpoint->ascii_udp); } break;
+	case ELK_TRANSPORT_RTU_UDP: { rtu_udp_server_close(&endpoint->rtu_udp); } break;
+	case ELK_TRANSPORT_RTU_TCP: { rtu_tcp_server_close(&endpoint->rtu_tcp); } break;
+	case ELK_TRANSPORT_ASCII_TCP: { ascii_tcp_server_close(&endpoint->ascii_tcp); } break;
+	case ELK_TRANSPORT_RTU_PTY:
+	case ELK_TRANSPORT_RTU_DEVICE:
+	case ELK_TRANSPORT_RTU_FD: { rtu_server_close(&endpoint->rtu); } break;
+	case ELK_TRANSPORT_ASCII_PTY:
+	case ELK_TRANSPORT_ASCII_DEVICE:
+	case ELK_TRANSPORT_ASCII_FD: { ascii_server_close(&endpoint->ascii); } break;
 	default: { INVALID_CODE_PATH; } break;
 	}
 	net_obs_close(&endpoint->obs);
@@ -456,20 +456,20 @@ endpoint_close(endpoint_t* endpoint)
 u16
 endpoint_port(const endpoint_t* endpoint)
 {
-	switch (endpoint->mode)
+	switch (endpoint->transport)
 	{
-	case ELK_MODE_TCP: { return endpoint->tcp.stream.bind.port; } break;
-	case ELK_MODE_RTU_TCP: { return endpoint->rtu_tcp.stream.bind.port; } break;
-	case ELK_MODE_ASCII_TCP: { return endpoint->ascii_tcp.stream.bind.port; } break;
-	case ELK_MODE_UDP: { return endpoint->udp.dgram.bind.port; } break;
-	case ELK_MODE_RTU_UDP: { return endpoint->rtu_udp.dgram.bind.port; } break;
-	case ELK_MODE_ASCII_UDP: { return endpoint->ascii_udp.dgram.bind.port; } break;
-	case ELK_MODE_RTU_PTY:
-	case ELK_MODE_RTU_DEVICE:
-	case ELK_MODE_RTU_FD:
-	case ELK_MODE_ASCII_PTY:
-	case ELK_MODE_ASCII_DEVICE:
-	case ELK_MODE_ASCII_FD: { return 0; } break;
+	case ELK_TRANSPORT_TCP: { return endpoint->tcp.stream.bind.port; } break;
+	case ELK_TRANSPORT_RTU_TCP: { return endpoint->rtu_tcp.stream.bind.port; } break;
+	case ELK_TRANSPORT_ASCII_TCP: { return endpoint->ascii_tcp.stream.bind.port; } break;
+	case ELK_TRANSPORT_UDP: { return endpoint->udp.dgram.bind.port; } break;
+	case ELK_TRANSPORT_RTU_UDP: { return endpoint->rtu_udp.dgram.bind.port; } break;
+	case ELK_TRANSPORT_ASCII_UDP: { return endpoint->ascii_udp.dgram.bind.port; } break;
+	case ELK_TRANSPORT_RTU_PTY:
+	case ELK_TRANSPORT_RTU_DEVICE:
+	case ELK_TRANSPORT_RTU_FD:
+	case ELK_TRANSPORT_ASCII_PTY:
+	case ELK_TRANSPORT_ASCII_DEVICE:
+	case ELK_TRANSPORT_ASCII_FD: { return 0; } break;
 	default: { INVALID_CODE_PATH; } break;
 	}
 	return 0;

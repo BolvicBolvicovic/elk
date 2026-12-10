@@ -8,7 +8,7 @@
 ; in ascii-tcp, except disconnect (no connection).
 
 (endpoint "default-ascii-udp"
-  (mode ascii-udp)
+  (transport ascii-udp)
   (port 1502))
 
 (device "ascii-udp-example"

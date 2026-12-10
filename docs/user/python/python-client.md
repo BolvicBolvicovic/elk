@@ -9,7 +9,7 @@ A Client is a Modbus master. It is independent of every \ref elk::core::Context 
 ```python
 import elk
 
-with elk.Client(mode="tcp", address="127.0.0.1", port=1502, unit=1, timeout_ms=1000) as c:
+with elk.Client(transport="tcp", address="127.0.0.1", port=1502, unit=1, timeout_ms=1000) as c:
     print(c.read_holding_registers(0, 4))        # [100, 101, 102, 103]
     c.write_register(10, 500)
     c.write_registers(20, [0x41C8, 0x0000])

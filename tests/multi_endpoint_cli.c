@@ -50,7 +50,7 @@ write_config(u16* tcp_port, u16* rtu_port, u16* udp_port)
 		return false;
 	g_multi.probe_port = *tcp_port;
 	snprintf(config, sizeof(config),
-		 "(endpoint \"plant\" (mode tcp) (port %u))\n(endpoint \"gateway\" (mode rtu-tcp) (port %u))\n(endpoint \"legacy\" (mode udp) (port %u))\n(device \"meter\" (id (modbus 1)) (endpoints \"plant\" \"gateway\") (point \"holding-0\" (id (modbus (holding 0))) readable writable (static 11)))\n(device \"sensor\" (id (modbus 2)) (endpoints \"legacy\") (point \"holding-0\" (id (modbus (holding 0))) readable writable (static 22)))\n",
+		 "(endpoint \"plant\" (transport tcp) (port %u))\n(endpoint \"gateway\" (transport rtu-tcp) (port %u))\n(endpoint \"legacy\" (transport udp) (port %u))\n(device \"meter\" (id (modbus 1)) (endpoints \"plant\" \"gateway\") (point \"holding-0\" (id (modbus (holding 0))) readable writable (static 11)))\n(device \"sensor\" (id (modbus 2)) (endpoints \"legacy\") (point \"holding-0\" (id (modbus (holding 0))) readable writable (static 22)))\n",
 		 *tcp_port, *rtu_port, *udp_port);
 	return ts_write_config(&g_multi, "/tmp/elk-multi-XXXXXX", config);
 }
@@ -175,7 +175,7 @@ TEST(MultiServerRefusesClashingPorts)
 	DEFER(ts_defer_server_cleanup, &g_multi);
 	g_multi.probe_port = port;
 	snprintf(config, sizeof(config),
-		 "(endpoint \"a\" (mode tcp) (port %u))\n(endpoint \"b\" (mode rtu-tcp) (port %u))\n(device \"dev-1\" (id (modbus 1)) (endpoints \"a\" \"b\") (point \"holding-0\" (id (modbus (holding 0))) readable writable))\n", port, port);
+		 "(endpoint \"a\" (transport tcp) (port %u))\n(endpoint \"b\" (transport rtu-tcp) (port %u))\n(device \"dev-1\" (id (modbus 1)) (endpoints \"a\" \"b\") (point \"holding-0\" (id (modbus (holding 0))) readable writable))\n", port, port);
 	ASSERT_EQ(ts_write_config(&g_multi, "/tmp/elk-multi-XXXXXX", config));
 	ASSERT_EQ(run_elk("--check", out, sizeof(out)), 1);
 	ASSERT_EQ(strstr(out, "both listen on TCP port") != NULL);

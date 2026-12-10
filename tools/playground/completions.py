@@ -93,7 +93,7 @@ def scheme_items(manifest):
         summary = re.search(r"\n\n(.+?)\n\n", text, re.S)
         syntax = re.search(r"## Syntax\n\n```scheme\n(.*?)\n```", text, re.S)
         valid = re.search(r"## Valid in\n\n((?:- .*\n?)+)", text)
-        parents = set(path[-2].split("|") if len(path) > 1 else [])	# `(endpoint (mode ...))`: mode in endpoint
+        parents = set(path[-2].split("|") if len(path) > 1 else [])	# `(endpoint (transport ...))`: transport in endpoint
         for line in valid.group(1).splitlines() if valid else []:
             forms = re.findall(r"`\(([a-z0-9-]+) \.\.\.\)`", line)
             parents.update(forms)

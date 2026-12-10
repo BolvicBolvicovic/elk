@@ -15,7 +15,7 @@ Restarts the endpoint itself: it closes every connection and its listener, socke
 ## Valid in
 
 - `(endpoint ...)`, one per endpoint
-- every mode
+- every transport
 
 ## Behaviour
 
@@ -26,7 +26,7 @@ and the frame hook saw the frame. When it fires:
 - every connection of the endpoint is closed (the [connection hook](../../library/library-hooks.md) reports
   `ELK_CLOSE_RESTART_FAULT`), with its partial frames, queued replies and requests a [gateway](../device/gateway.md) device
   had sent to its remote;
-- the endpoint's own link goes down, depending on the mode:
+- the endpoint's own link goes down, depending on the transport:
   - `tcp` (with or without TLS), `rtu-tcp` and `ascii-tcp`: the listener is closed, so a client that connects meanwhile is
     refused;
   - `udp`, `rtu-udp` and `ascii-udp`: the socket is closed, so datagrams sent meanwhile are lost, and replies still
@@ -64,7 +64,7 @@ client never gets an answer: use a schedule or a lower percent.
 ## Examples
 
 ```scheme
-(endpoint "tcp" (mode tcp) (port 1502)
+(endpoint "tcp" (transport tcp) (port 1502)
   (fault (kind restart) (delay-ms 2000)            ; one restart after 30 s: the server is gone for 2 s
     (schedule (step (after-ms 30000) (count 1)))))
 (device "device-1" (id (modbus 1)) (point "holding-1" (id (modbus (holding 0))) readable writable (static 1)))

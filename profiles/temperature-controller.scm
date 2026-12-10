@@ -13,7 +13,7 @@
 ;   discrete 0  high-temperature alarm
 ;   discrete 1  sensor-fault alarm
 
-(endpoint "default-tcp" (mode tcp) (port 1502))
+(endpoint "default-tcp" (transport tcp) (port 1502))
 
 (device "temperature-controller"
   (id (modbus 1))

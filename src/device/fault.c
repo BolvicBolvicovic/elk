@@ -66,12 +66,12 @@ fault_check(fault_kind_t kind, const fault_t* fault, bool tcp_like, bool mbap, b
 	{
 		if (fault->corrupt_mode == FAULT_CORRUPT_CHECKSUM &&
 		    mbap)
-			return "corrupt mode checksum is not valid in this mode (MBAP frames have no checksum)";
+			return "corrupt mode checksum is not valid for this transport (MBAP frames have no checksum)";
 	} break;
 	case FAULT_DISCONNECT:
 	{
 		if (!tcp_like)
-			return "disconnect is not valid in this mode (TCP-like transports only)";
+			return "disconnect is not valid for this transport (TCP-like transports only)";
 	} break;
 	case FAULT_RESTART:
 	{

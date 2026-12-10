@@ -119,7 +119,7 @@ examples() {
 	# build fails earlier in config loading with the explicit message.
 	tls_probe=$tmpdir/tls-probe.scm
 	cat >"$tls_probe" <<'EOF'
-(endpoint "tls-probe" (mode tcp)
+(endpoint "tls-probe" (transport tcp)
   (tls (certificate "no-such-cert.pem") (private-key "no-such-key.pem")
        (require-client-certificate off)))
 (device "probe" (id (modbus 1)) (point "probe-0" (id (modbus (holding 0))) readable (static 1)))

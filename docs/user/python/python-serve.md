@@ -36,7 +36,7 @@ alive: True
 
 One context can run several endpoints over the same devices, in any transport: TCP, UDP, RTU, ASCII and
 their over-TCP and over-UDP variants, and PTY or serial ports for RTU and ASCII (an endpoint for a PTY,
-`mode="rtu-pty"`, exposes `Endpoint.pty_name` for a serial client to open). Options can also come from a
+`transport="rtu-pty"`, exposes `Endpoint.pty_name` for a serial client to open). Options can also come from a
 config: \ref elk::core::Context::config_endpoint_options "Context.config_endpoint_options()" returns the
 `(endpoint ...)` section of a file loaded with `Context.load_config()` as `EndpointOptions` (or `None`),
 \ref elk::core::Context::serve_config "Context.serve_config()" serves exactly that, and
@@ -49,10 +49,10 @@ the options), serves one of them and probes it:
 with elk.Context() as ctx2:
     ctx2.load_config(str(ROOT / "profiles" / "flow-meter.scm"))
     wanted = ctx2.config_endpoint_options()
-    print(f"the profile asks for {wanted.mode.name.lower()} on port {wanted.port}")
-    for mode in ("tcp", "udp", "rtu-tcp", "ascii-tcp"):
-        ctx2.check_endpoint(wanted, mode=mode, port=0)
-    rtu = elk.EndpointOptions(mode="rtu-tcp", port=0)
+    print(f"the profile asks for {wanted.transport.name.lower()} on port {wanted.port}")
+    for transport in ("tcp", "udp", "rtu-tcp", "ascii-tcp"):
+        ctx2.check_endpoint(wanted, transport=transport, port=0)
+    rtu = elk.EndpointOptions(transport="rtu-tcp", port=0)
     with ctx2.serve(rtu).start() as rtu_endpoint:
         rtu.port = rtu_endpoint.port
         print("rtu-tcp endpoint probe:", elk.probe(rtu, 1, 1000))
@@ -70,7 +70,7 @@ use at a baud rate. Machines and faults are written in config files.
 
 ### RS-485
 
-A serial endpoint (`mode="rtu-device"` or `"ascii-device"`) switches an RS-485 transceiver through
+A serial endpoint (`transport="rtu-device"` or `"ascii-device"`) switches an RS-485 transceiver through
 `rs485=Rs485Options(...)`: `"kernel"` lets the driver toggle RTS, `"rts"` makes elk toggle it itself
 (assert, `rts_delay_before_us`, send, wait for the last bit, `rts_delay_after_us`, release; exact
 delays, no new request meanwhile). With `"rts"`, `set_rts` replaces the RTS line:
@@ -79,7 +79,7 @@ delays, no new request meanwhile). With `"rts"`, `set_rts` replaces the RTS line
 def direction(transmit: bool) -> None:
     gpio.write(17, transmit)   # True: enable the transmitter
 
-opts = elk.EndpointOptions(mode="rtu-device", path="/dev/ttyAMA0", baud=19200,
+opts = elk.EndpointOptions(transport="rtu-device", path="/dev/ttyAMA0", baud=19200,
                             rs485=elk.Rs485Options("rts", rts_delay_after_us=300, set_rts=direction))
 ```
 

@@ -114,7 +114,7 @@ emit(const char* fmt, ...)
 /** @brief Emits `"field":offset`, comma-separated. */
 #define FIELD(type, field)	emit(",\"%s\":%zu", #field, offsetof(type, field))
 
-static inline const char* mode_name(int i)	{ return elk_mode_name((elk_mode_t)i); }
+static inline const char* transport_name(int i)	{ return elk_transport_name((elk_transport_t)i); }
 static inline const char* space(int i)		{ return space_name((space_kind_t)i); }
 static inline const char* fault_name(int i)	{ return fault_kind_name((fault_kind_t)i); }
 /* elk_corrupt_mode_t is the internal mode minus one (FAULT_CORRUPT_NONE has no public value). */
@@ -143,7 +143,7 @@ wasm_layout(void)
 		return g_layout.text;
 	emit("{\"endpoint\":{\"size\":%zu", sizeof(elk_endpoint_options_t));
 	FIELD(elk_endpoint_options_t, id);
-	FIELD(elk_endpoint_options_t, mode);
+	FIELD(elk_endpoint_options_t, transport);
 	FIELD(elk_endpoint_options_t, address);
 	FIELD(elk_endpoint_options_t, port);
 	emit("},\"device\":{\"size\":%zu", sizeof(elk_device_info_t));
@@ -176,12 +176,12 @@ wasm_layout(void)
 	FIELD(elk_remote_info_t, failed);
 	FIELD(elk_remote_info_t, last_error);
 	emit("},\"client\":{\"size\":%zu", sizeof(elk_client_options_t));
-	FIELD(elk_client_options_t, mode);
+	FIELD(elk_client_options_t, transport);
 	FIELD(elk_client_options_t, address);
 	FIELD(elk_client_options_t, port);
 	FIELD(elk_client_options_t, timeout_ms);
 	emit("}");
-	names("modes", mode_name, ELK_MODE_RTU_UDP + 1);
+	names("transports", transport_name, ELK_TRANSPORT_RTU_UDP + 1);
 	names("spaces", space, ELK_SPACE_COUNT);
 	names("faults", fault_name, ELK_FAULT_KIND_COUNT);
 	names("corrupt_modes", corrupt_mode, ELK_CORRUPT_CHECKSUM + 1);

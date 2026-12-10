@@ -22,7 +22,7 @@ The form is the same `(fault ...)` as for a device; its position gives the scope
 ## Valid in
 
 - `(endpoint ...)`, repeatable, one per kind
-- every mode (`disconnect`: `tcp`, `rtu-tcp` and `ascii-tcp` only)
+- every transport (`disconnect`: `tcp`, `rtu-tcp` and `ascii-tcp` only)
 
 ## Behaviour
 
@@ -62,7 +62,7 @@ changes which requests a device fault hits.
 ## Examples
 
 ```scheme
-(endpoint "tcp" (mode tcp) (port 1502) (seed 7)
+(endpoint "tcp" (transport tcp) (port 1502) (seed 7)
   (fault (kind delay) (delay-ms 800) (percent 30))   ; 3 replies in 10 arrive 0.8 s late
   (fault (kind drop)                                 ; the first two replies are lost,
     (schedule (step (after-ms 0) (count 2))))        ; then all is well

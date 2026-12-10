@@ -31,8 +31,8 @@ parse_tls(form_ctx_t* ctx, s7_pointer options, config_remote_t* r)
 	const char*	name = NULL;
 	bool		verify = true;
 
-	if (r->mode != ELK_MODE_TCP)
-		return form_fail(ctx, "remote '%s': tls is only valid in tcp mode", r->name);
+	if (r->transport != ELK_TRANSPORT_TCP)
+		return form_fail(ctx, "remote '%s': tls is only valid for the tcp transport", r->name);
 	if (!form_check_keys(ctx, options, keys, ARRAY_COUNT(keys), "tls") ||
 	    !form_opt_string(ctx, options, "ca-certificate", &ca) ||
 	    !form_opt_string(ctx, options, "certificate", &cert) ||
@@ -57,7 +57,7 @@ bool
 config_remote_parse(form_ctx_t* ctx, s7_pointer form, config_t* config)
 {
 	FORM_SCOPE(ctx, form);
-	static const char* const keys[] = { "mode", "address", "port", "path", "baud", "data-bits", "parity",
+	static const char* const keys[] = { "transport", "address", "port", "path", "baud", "data-bits", "parity",
 					    "stop-bits", "rs485", "rts-active", "rts-delay-before-us",
 					    "rts-delay-after-us", "unit-id", "timeout-ms", "retries",
 					    "byte-timeout-ms", "tls" };
@@ -105,35 +105,35 @@ config_remote_parse(form_ctx_t* ctx, s7_pointer form, config_t* config)
 	options = s7_cddr(form);
 	if (!form_check_keys(ctx, options, keys, ARRAY_COUNT(keys), "remote"))
 		return false;
-	r->mode = ELK_MODE_TCP;
-	if (!form_opt_mode(ctx, options, "mode", MODE_CLIENT, &r->mode))
+	r->transport = ELK_TRANSPORT_TCP;
+	if (!form_opt_transport(ctx, options, "transport", TRANSPORT_CLIENT, &r->transport))
 		return false;
-	serial = mode_is(r->mode, MODE_SERIAL);
+	serial = transport_is(r->transport, TRANSPORT_SERIAL);
 
 	for (u32 i = 0; i < ARRAY_COUNT(network_only); i++)
 	{
 		if (serial &&
 		    !form_is_absent(ctx, form_find(ctx, options, network_only[i])))
-			return form_fail(ctx, "remote '%s': %s is not valid in %s mode", name, network_only[i],
-					 elk_mode_name(r->mode));
+			return form_fail(ctx, "remote '%s': %s is not valid for transport %s", name, network_only[i],
+					 elk_transport_name(r->transport));
 	}
 	for (u32 i = 0; i < ARRAY_COUNT(serial_only); i++)
 	{
 		if (!serial &&
 		    !form_is_absent(ctx, form_find(ctx, options, serial_only[i])))
-			return form_fail(ctx, "remote '%s': %s is not valid in %s mode", name, serial_only[i],
-					 elk_mode_name(r->mode));
+			return form_fail(ctx, "remote '%s': %s is not valid for transport %s", name, serial_only[i],
+					 elk_transport_name(r->transport));
 	}
-	if (r->mode == ELK_MODE_MQTT)
+	if (r->transport == ELK_TRANSPORT_MQTT)
 	{
 		for (u32 i = 0; i < ARRAY_COUNT(client_only); i++)
 		{
 			if (!form_is_absent(ctx, form_find(ctx, options, client_only[i])))
-				return form_fail(ctx, "remote '%s': %s is not valid in mqtt mode (the publisher "
+				return form_fail(ctx, "remote '%s': %s is not valid for the mqtt transport (the publisher "
 						 "polls the devices itself)", name, client_only[i]);
 		}
 		if (!form_is_absent(ctx, form_find(ctx, options, "tls")))
-			return form_fail(ctx, "remote '%s': tls is not valid in mqtt mode yet", name);
+			return form_fail(ctx, "remote '%s': tls is not valid for the mqtt transport yet", name);
 	}
 
 	if (!form_opt_int(ctx, options, "port", 1, 65535, &port) ||
@@ -142,7 +142,7 @@ config_remote_parse(form_ctx_t* ctx, s7_pointer form, config_t* config)
 	    !form_opt_parity(ctx, options, "parity", &parity) ||
 	    !form_opt_int(ctx, options, "stop-bits", 1, 2, &stop_bits) ||
 	    !form_opt_rs485(ctx, options, &rs485) ||
-	    !form_opt_int(ctx, options, "unit-id", 1, mode_is(r->mode, MODE_MBAP) ? 255 : 247,
+	    !form_opt_int(ctx, options, "unit-id", 1, transport_is(r->transport, TRANSPORT_MBAP) ? 255 : 247,
 			  &unit) ||
 	    !form_opt_int(ctx, options, "timeout-ms", 1, 86400000, &timeout) ||
 	    !form_opt_int(ctx, options, "retries", 0, 10, &retries) ||
@@ -168,12 +168,12 @@ config_remote_parse(form_ctx_t* ctx, s7_pointer form, config_t* config)
 	if (serial)
 	{
 		if (!text)
-			return form_fail(ctx, "remote '%s': %s mode needs (path \"DEVICE\")", name, elk_mode_name(r->mode));
+			return form_fail(ctx, "remote '%s': transport %s needs (path \"DEVICE\")", name, elk_transport_name(r->transport));
 		if (!copy_text(ctx, "path", text, r->path, sizeof(r->path)))
 			return false;
-		if (mode_is(r->mode, MODE_RTU) &&
+		if (transport_is(r->transport, TRANSPORT_RTU) &&
 		    data_bits != 8)
-			return form_fail(ctx, "remote '%s': %s mode uses 8 data bits", name, elk_mode_name(r->mode));
+			return form_fail(ctx, "remote '%s': transport %s uses 8 data bits", name, elk_transport_name(r->transport));
 	}
 
 	tls_form = form_find(ctx, options, "tls");
@@ -187,11 +187,11 @@ config_remote_parse(form_ctx_t* ctx, s7_pointer form, config_t* config)
 #endif
 	}
 	if (!serial &&
-	    r->mode != ELK_MODE_MQTT &&
+	    r->transport != ELK_TRANSPORT_MQTT &&
 	    port == 0 &&
 	    !r->tls)
 		return form_fail(ctx, "remote '%s': a port is required (port N)", name);
-	if (r->mode == ELK_MODE_MQTT &&
+	if (r->transport == ELK_TRANSPORT_MQTT &&
 	    port == 0)
 		port = 1883;
 

@@ -5,7 +5,7 @@ Modbus ASCII frames, exactly one per UDP datagram, no connection.
 ## Syntax
 
 ```scheme
-(endpoint "ascii-udp" (mode ascii-udp) (port 1502))
+(endpoint "ascii-udp" (transport ascii-udp) (port 1502))
 ```
 
 ## Default

@@ -30,7 +30,7 @@ main(void)
 	typedef elk_remote_info_t RI;
 
 	SIZE(O);
-	F(O, mode); F(O, address); F(O, port); F(O, path); F(O, fd); F(O, seed);
+	F(O, transport); F(O, address); F(O, port); F(O, path); F(O, fd); F(O, seed);
 	F(O, idle_timeout_ms); F(O, frame_gap_ms); F(O, baud); F(O, strict_t15);
 	F(O, broadcast_execute); F(O, data_bits); F(O, parity); F(O, stop_bits); F(O, tls_enabled);
 	F(O, tls_handshake_timeout_ms); F(O, tls_certificate); F(O, tls_private_key);
@@ -71,14 +71,14 @@ main(void)
 	F(A, kind); F(A, space); F(A, address); F(A, count); F(A, values); F(A, function_code);
 	F(A, target); F(A, file); F(A, node); F(A, subindex); F(A, index); F(A, data); F(A, data_len);
 	SIZE(FR);
-	F(FR, direction); F(FR, mode); F(FR, peer); F(FR, data); F(FR, len); F(FR, capacity);
+	F(FR, direction); F(FR, transport); F(FR, peer); F(FR, data); F(FR, len); F(FR, capacity);
 	SIZE(AC);
 	F(AC, space); F(AC, address); F(AC, on_write); F(AC, name); F(AC, param_count); F(AC, params);
 	F(AC, params[0].name); F(AC, params[0].is_bool); F(AC, params[0].flag); F(AC, params[0].number);
 	SIZE(CN);
-	F(CN, connected); F(CN, id); F(CN, mode); F(CN, peer); F(CN, reason);
+	F(CN, connected); F(CN, id); F(CN, transport); F(CN, peer); F(CN, reason);
 	SIZE(CO);
-	F(CO, mode); F(CO, address); F(CO, port); F(CO, path); F(CO, baud); F(CO, data_bits); F(CO, parity);
+	F(CO, transport); F(CO, address); F(CO, port); F(CO, path); F(CO, baud); F(CO, data_bits); F(CO, parity);
 	F(CO, stop_bits); F(CO, tls_enabled); F(CO, timeout_ms); F(CO, retries);
 	SIZE(PF);
 	F(PF, fd); F(PF, events);

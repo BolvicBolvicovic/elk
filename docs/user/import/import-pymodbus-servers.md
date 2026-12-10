@@ -4,7 +4,7 @@ How a pymodbus `server_list` entry becomes a `(endpoint ...)` section, and what 
 
 ## Servers
 
-| `comm` / `framer` | elk mode |
+| `comm` / `framer` | elk transport |
 |---|---|
 | `tcp` / `socket` | `tcp` (`host` becomes `address`, `port` the port) |
 | `tcp` / `rtu` | `rtu-tcp` |

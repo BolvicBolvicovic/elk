@@ -22,8 +22,8 @@ absent (plaintext); the default port becomes `802` when present
 ## Behaviour
 
 No Modbus framing or function-code behavior changes. `(tls ...)` is rejected at load time, including
-by `--check`, in every other mode (even as an empty `(tls)` form). A binary built with `WITH_TLS=0`
-has no OpenSSL support: `(tls ...)` is rejected at load time in every mode. Plaintext TCP is
+by `--check`, in every other transport (even as an empty `(tls)` form). A binary built with `WITH_TLS=0`
+has no OpenSSL support: `(tls ...)` is rejected at load time in every transport. Plaintext TCP is
 unchanged when `(tls ...)` is absent, in either build.
 
 Keys: [certificate](tls-certificate.md), [private-key](tls-private-key.md),
@@ -53,7 +53,7 @@ treated as EOF and is not logged as a TLS failure.
 ## Examples
 
 ```scheme
-(endpoint "tcp" (mode tcp) (address "127.0.0.1")
+(endpoint "tcp" (transport tcp) (address "127.0.0.1")
   (tls (certificate "/etc/modbus/server.pem")
        (private-key "/etc/modbus/server.key")
        (ca-certificate "/etc/modbus/ca.pem")

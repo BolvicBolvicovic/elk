@@ -18,9 +18,9 @@ The container config binds `0.0.0.0` inside the container, so the published port
 |---|---|
 | Windows programs on the same PC | `-p 127.0.0.1:1502:1502`, then connect to `localhost:1502` |
 | Other machines on the network | `-p 1502:1502` (no host address means all host interfaces); allow the connection in the Windows firewall |
-| UDP (`mode udp`, `ascii-udp`, `rtu-udp`) | add the protocol: `-p 127.0.0.1:1502:1502/udp`; to publish both, repeat `-p` for `/tcp` and `/udp` |
+| UDP (`transport udp`, `ascii-udp`, `rtu-udp`) | add the protocol: `-p 127.0.0.1:1502:1502/udp`; to publish both, repeat `-p` for `/tcp` and `/udp` |
 
-For UDP use a config with `(endpoint "udp" (mode udp) (port 1502) (address "0.0.0.0"))`, mounted over
+For UDP use a config with `(endpoint "udp" (transport udp) (port 1502) (address "0.0.0.0"))`, mounted over
 `/etc/elk/elk.scm` as shown in [Run elk in Docker](../deployment/docker.md#use-your-own-config).
 The address inside the container must be `0.0.0.0`, like in the default container config;
 `127.0.0.1` inside the container cannot be reached through a published port.

@@ -37,9 +37,9 @@ function as(who, fn) {
 // The clients the nodes open (a C node's elk_client_open, a Python elk.Client), drawn by the
 // page with the node that runs them; one entry per node and endpoint.
 let clients = new Map();
-function clientOpened(mode, host, port) {
+function clientOpened(transport, host, port) {
 	if (typeof current !== 'number') return;
-	clients.set(`${current} ${mode} ${host} ${port}`, { node: current, mode, host, port });
+	clients.set(`${current} ${transport} ${host} ${port}`, { node: current, transport, host, port });
 }
 
 // stderr is a warning, except the library's own info and debug lines.
@@ -57,7 +57,7 @@ const runners = {
 	c: async (node) => {
 		const exports = await runC(mb, node.source, (o) => {
 			const c = mb.clientOptions(o);
-			clientOpened(c.mode, c.host, c.port);
+			clientOpened(c.transport, c.host, c.port);
 		});
 		exports.setup(mb.ctx);
 		return exports.tick;

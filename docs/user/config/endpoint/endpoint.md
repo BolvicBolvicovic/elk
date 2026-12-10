@@ -5,7 +5,7 @@ Selects the transport and the listen, serial, timing, TLS and HTTP options of on
 ## Syntax
 
 ```scheme
-(endpoint "NAME" (mode NAME) [(port N)] [(address "ADDR")] [(seed N)] ...)
+(endpoint "NAME" (transport NAME) [(port N)] [(address "ADDR")] [(seed N)] ...)
 ```
 
 ## Default
@@ -25,7 +25,7 @@ endpoint. It is 1-31 lowercase letters, digits or `-` and must be unique in the 
 prefixes the endpoint's log lines (`[plant] listening on ...`), the `--check` summary and
 `--health --endpoint NAME`. Devices pick their endpoints with [endpoints](../device/endpoints.md).
 
-Only the keys listed for the selected mode are accepted. `mode` is allowed in every mode; a key that
+Only the keys listed for the selected transport are accepted. `transport` is allowed in every transport; a key that
 is present but not allowed is rejected at load time, even if its value would be the default (for
 example `(stop-bits 1)` in `tcp` mode). With several endpoints the devices choose theirs with
 [endpoints](../device/endpoints.md); without an `(endpoint ...)` form nothing serves the devices.
@@ -44,26 +44,26 @@ address, port and protocol (TCP and UDP ports are separate), or open the same se
 - `too many (endpoint ...) forms (max 8)`: a file holds at most 8 endpoints.
 - `endpoints 'A' and 'B' both listen on TCP port N (...)`: give them different ports or addresses.
 - `endpoints 'A' and 'B' both use the serial device PATH`: one serial line, one endpoint.
-- `endpoint: parity is not valid in tcp mode`: the entry is not allowed by the selected mode; move it to a mode that supports it or remove it.
+- `endpoint: parity is not valid for transport tcp`: the entry is not allowed by the selected transport; move it to a transport that supports it or remove it.
 
 ## Examples
 
 ```scheme
-(endpoint "tcp" (mode tcp) (port 1502) (address "127.0.0.1") (seed 1))
+(endpoint "tcp" (transport tcp) (port 1502) (address "127.0.0.1") (seed 1))
 (device "device-1" (id (modbus 1)) (point "holding-1" (id (modbus (holding 0))) readable writable (static 1)))
 ```
 
 Several endpoints in one file:
 
 ```scheme
-(endpoint "plant"  (mode tcp) (port 1502))
-(endpoint "legacy" (mode udp) (port 1502))
+(endpoint "plant"  (transport tcp) (port 1502))
+(endpoint "legacy" (transport udp) (port 1502))
 (device "device-1" (id (modbus 1)) (endpoints "plant" "legacy") (point "holding-1" (id (modbus (holding 0))) readable writable (static 1)))
 ```
 
 ## See also
 
-- [mode](mode.md)
+- [transport](transport.md)
 - [port](port.md)
 - [address](address.md)
 - [fault](fault.md)

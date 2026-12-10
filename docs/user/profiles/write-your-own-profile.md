@@ -23,7 +23,7 @@ A config has one `(endpoint ...)` section and one or more `(device ...)` section
 ### The endpoint section
 
 ```scheme
-(endpoint "tcp" (mode tcp) (port 1502) (address "127.0.0.1"))
+(endpoint "tcp" (transport tcp) (port 1502) (address "127.0.0.1"))
 
 (device "placeholder" (id (modbus 1)) (point "holding-1" (id (modbus (holding 0))) readable writable (static 1)))
 ```
@@ -37,7 +37,7 @@ line is only there so the example is a complete config.
 ### A device with points of different kinds
 
 ```scheme
-(endpoint "tcp" (mode tcp) (port 1502))
+(endpoint "tcp" (transport tcp) (port 1502))
 
 (device "boiler-controller"
   (id (modbus 3))

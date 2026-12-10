@@ -15,7 +15,7 @@ elk_info{version="0.0.1",transport="tcp"}
 
 ## Behaviour
 
-- The `version` label is the elk version and `transport` the `(endpoint (mode ...))` of this endpoint.
+- The `version` label is the elk version and `transport` the `(endpoint (transport ...))` of this endpoint.
 
 ## Examples
 

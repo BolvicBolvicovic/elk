@@ -15,7 +15,7 @@
 #include "os/os_socket.h"
 #include "os/os_time.h"
 #include "os/os_wait.h"
-#include "util/mode.h"
+#include "util/transport.h"
 #include <string.h>
 
 #define PROBE_TID	0x4D42
@@ -37,21 +37,21 @@ remaining_ms(u64 deadline)
  *        -1 = malformed or from somebody else.
  */
 static int
-parse_reply(elk_mode_t mode, const u8* buf, u32 len, u8 unit, u8* out, const u8** pdu, u32* pdu_len)
+parse_reply(elk_transport_t mode, const u8* buf, u32 len, u8 unit, u8* out, const u8** pdu, u32* pdu_len)
 {
 	u8 addr = 0;
 
 	switch (mode)
 	{
-	case ELK_MODE_RTU_TCP:
-	case ELK_MODE_RTU_UDP:
+	case ELK_TRANSPORT_RTU_TCP:
+	case ELK_TRANSPORT_RTU_UDP:
 	{
 		if (!modbus_rtu_decode(buf, len, &addr, pdu, pdu_len))
 			return 0;
 		return addr == unit ? 1 : -1;
 	} break;
-	case ELK_MODE_ASCII_TCP:
-	case ELK_MODE_ASCII_UDP:
+	case ELK_TRANSPORT_ASCII_TCP:
+	case ELK_TRANSPORT_ASCII_UDP:
 	{
 		u32 frame_len = 0;
 
@@ -91,7 +91,7 @@ elk_probe(const elk_endpoint_options_t* options, uint8_t unit_id, uint32_t timeo
 {
 	os_addr_t	addr;
 	const char*	host;
-	elk_mode_t	mode;
+	elk_transport_t	mode;
 	bool		datagram;
 	u8		frame[MODBUS_ASCII_MAX_FRAME];
 	u8		rx[MODBUS_ASCII_MAX_FRAME];
@@ -110,9 +110,9 @@ elk_probe(const elk_endpoint_options_t* options, uint8_t unit_id, uint32_t timeo
 		probe_err("options are required");
 		return ELK_ERR_INVALID;
 	}
-	mode     = options->mode;
-	datagram = mode_is(mode, MODE_UDP);
-	if (!mode_is(mode, MODE_NETWORK))
+	mode     = options->transport;
+	datagram = transport_is(mode, TRANSPORT_UDP);
+	if (!transport_is(mode, TRANSPORT_NETWORK))
 	{
 		probe_err("health check needs a network mode");
 		return ELK_ERR_INVALID;
@@ -135,13 +135,13 @@ elk_probe(const elk_endpoint_options_t* options, uint8_t unit_id, uint32_t timeo
 		return ELK_ERR_INVALID;
 	}
 
-	if (mode == ELK_MODE_TCP &&
+	if (mode == ELK_TRANSPORT_TCP &&
 	    options->tls_enabled &&
 	    !options->tls_require_client_certificate)
 	{
 		/* A real echo over TLS, without a client certificate and without verifying the
 		 * endpoint: the probe only asks whether the local listener is alive. */
-		client_options_t	co = { .mode            = ELK_MODE_TCP,
+		client_options_t	co = { .transport            = ELK_TRANSPORT_TCP,
 					       .address         = host,
 					       .port            = options->port,
 					       .tls             = true,
@@ -165,13 +165,13 @@ elk_probe(const elk_endpoint_options_t* options, uint8_t unit_id, uint32_t timeo
 
 	switch (mode)
 	{
-	case ELK_MODE_RTU_TCP:
-	case ELK_MODE_RTU_UDP:
+	case ELK_TRANSPORT_RTU_TCP:
+	case ELK_TRANSPORT_RTU_UDP:
 	{
 		frame_len = modbus_rtu_encode(frame, unit_id, PROBE_REQUEST, sizeof(PROBE_REQUEST));
 	} break;
-	case ELK_MODE_ASCII_TCP:
-	case ELK_MODE_ASCII_UDP:
+	case ELK_TRANSPORT_ASCII_TCP:
+	case ELK_TRANSPORT_ASCII_UDP:
 	{
 		frame_len = modbus_ascii_encode(frame, unit_id, PROBE_REQUEST, sizeof(PROBE_REQUEST));
 	} break;
@@ -218,7 +218,7 @@ elk_probe(const elk_endpoint_options_t* options, uint8_t unit_id, uint32_t timeo
 			goto done;
 		}
 	}
-	if (mode == ELK_MODE_TCP && options->tls_enabled)
+	if (mode == ELK_TRANSPORT_TCP && options->tls_enabled)
 	{
 		/* Client certificates are required and the probe has none (the endpoint's own
 		 * certificate is usually not valid for client authentication): an accepted

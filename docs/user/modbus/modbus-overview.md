@@ -63,7 +63,7 @@ dynamically or persisted, plus the limits below.
   is as precise as its driver (see [char-timing](../config/endpoint/char-timing.md)). RTU-over-TCP
   and RTU-over-UDP have no UART timing (one frame per datagram or TCP read).
 - TLS for RTU-over-TCP, ASCII-over-TCP, UDP, ASCII-over-UDP and RTU-over-UDP (no DTLS);
-  `(endpoint (tls ...))` is rejected outside `mode tcp`. TLS is also build-optional.
+  `(endpoint (tls ...))` is rejected outside the `tcp` transport. TLS is also build-optional.
 - Certificate revocation checking (CRL/OCSP): a client certificate signed by the configured CA is
   accepted for the lifetime configured in the certificate.
 - Modbus Security role authorization from x.509 role OIDs: a valid client certificate is either

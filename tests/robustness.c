@@ -46,13 +46,13 @@ struct fixture_t
 {
 	elk_t*		ctx;
 	elk_endpoint_t*	endpoint;
-	elk_mode_t		mode;
+	elk_transport_t		transport;
 	u16			port;
 };
 
 /* Asserts on every step; the caller DEFERs fixture_stop on `f` (zeroed) before calling it. */
 static void
-fixture_start(fixture_t* f, elk_mode_t mode)
+fixture_start(fixture_t* f, elk_transport_t mode)
 {
 	elk_point_t		p = { .id.modbus.space = ELK_HOLDING, .id.modbus.address = 0, .type = ELK_TYPE_U16,
 				      .kind = ELK_POINT_STATIC, .value = 0x1234, .readable = true };
@@ -60,7 +60,7 @@ fixture_start(fixture_t* f, elk_mode_t mode)
 	elk_device_t*	dev = NULL;
 
 	elk_create(&f->ctx);
-	f->mode = mode;
+	f->transport = mode;
 	f->port = ts_free_port();
 	ASSERT_MSG(f->ctx, "mode %d: no context", (int)mode);
 	elk_add_device(f->ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "robust", &dev);
@@ -68,7 +68,7 @@ fixture_start(fixture_t* f, elk_mode_t mode)
 	ASSERT_MSG(elk_device_add_point(dev, &p) == ELK_OK, "mode %d: add point", (int)mode);
 	ASSERT_MSG(elk_device_add_endpoint(dev, "ep") == ELK_OK, "mode %d: bind endpoint", (int)mode);
 	o.id = "ep";
-	o.mode = mode;
+	o.transport = mode;
 	o.port = f->port;
 	elk_endpoint_create(f->ctx, &o, &f->endpoint);
 	ASSERT_MSG(f->endpoint, "mode %d: no server", (int)mode);
@@ -84,15 +84,15 @@ fixture_stop(void* fixture)
 }
 
 static bool
-is_datagram(elk_mode_t mode)
+is_datagram(elk_transport_t mode)
 {
-	return mode == ELK_MODE_UDP || mode == ELK_MODE_RTU_UDP || mode == ELK_MODE_ASCII_UDP;
+	return mode == ELK_TRANSPORT_UDP || mode == ELK_TRANSPORT_RTU_UDP || mode == ELK_TRANSPORT_ASCII_UDP;
 }
 
 static int
 client_open(const fixture_t* f)
 {
-	return is_datagram(f->mode) ? ts_udp_loopback(f->port, AF_INET, 1000)
+	return is_datagram(f->transport) ? ts_udp_loopback(f->port, AF_INET, 1000)
 				    : ts_connect_loopback(f->port, AF_INET, 1000);
 }
 
@@ -108,14 +108,14 @@ step_for(fixture_t* f, u32 ms)
 
 /* The read-holding request in the mode's framing. */
 static u32
-encode_request(elk_mode_t mode, u8* out)
+encode_request(elk_transport_t mode, u8* out)
 {
 	switch (mode)
 	{
-		case ELK_MODE_RTU_TCP:
-		case ELK_MODE_RTU_UDP:	return modbus_rtu_encode(out, 1, READ_HOLDING, sizeof(READ_HOLDING));
-		case ELK_MODE_ASCII_TCP:
-		case ELK_MODE_ASCII_UDP:	return modbus_ascii_encode(out, 1, READ_HOLDING, sizeof(READ_HOLDING));
+		case ELK_TRANSPORT_RTU_TCP:
+		case ELK_TRANSPORT_RTU_UDP:	return modbus_rtu_encode(out, 1, READ_HOLDING, sizeof(READ_HOLDING));
+		case ELK_TRANSPORT_ASCII_TCP:
+		case ELK_TRANSPORT_ASCII_UDP:	return modbus_ascii_encode(out, 1, READ_HOLDING, sizeof(READ_HOLDING));
 		default:			return ts_mbap_encode(out, 1, 0x4242, READ_HOLDING, sizeof(READ_HOLDING));
 	}
 }
@@ -145,15 +145,15 @@ expect_reply(fixture_t* f, int fd)
 		if (got <= 0)
 			return false;
 		len += (u32)got;
-		switch (f->mode)
+		switch (f->transport)
 		{
-			case ELK_MODE_RTU_TCP:
-			case ELK_MODE_RTU_UDP:
+			case ELK_TRANSPORT_RTU_TCP:
+			case ELK_TRANSPORT_RTU_UDP:
 				if (!modbus_rtu_decode(buf, len, &addr, &pdu, &pdu_len))
 					continue;
 				break;
-			case ELK_MODE_ASCII_TCP:
-			case ELK_MODE_ASCII_UDP:
+			case ELK_TRANSPORT_ASCII_TCP:
+			case ELK_TRANSPORT_ASCII_UDP:
 				if (modbus_ascii_scan(buf, len, &frame_len) != MODBUS_ASCII_SCAN_FRAME ||
 				    !modbus_ascii_decode(buf, frame_len, decoded, &addr, &pdu, &pdu_len))
 					continue;
@@ -177,18 +177,18 @@ static void
 still_answers(fixture_t* f)
 {
 	u8	req[MODBUS_ASCII_MAX_FRAME];
-	u32	len = encode_request(f->mode, req);
+	u32	len = encode_request(f->transport, req);
 	int	fd = client_open(f);
 
 	DEFER(ts_defer_close_fd, &fd);
-	ASSERT_MSG(fd >= 0, "mode %d: connect", (int)f->mode);
+	ASSERT_MSG(fd >= 0, "mode %d: connect", (int)f->transport);
 	step_for(f, 30);	/* let RTU see a frame gap and the endpoint accept */
-	ASSERT_MSG(send(fd, req, len, MSG_NOSIGNAL) == (ssize_t)len, "mode %d: send", (int)f->mode);
-	ASSERT_MSG(expect_reply(f, fd), "mode %d: no valid reply", (int)f->mode);
+	ASSERT_MSG(send(fd, req, len, MSG_NOSIGNAL) == (ssize_t)len, "mode %d: send", (int)f->transport);
+	ASSERT_MSG(expect_reply(f, fd), "mode %d: no valid reply", (int)f->transport);
 }
 
 static void
-fragmented_request_is_answered(elk_mode_t mode)
+fragmented_request_is_answered(elk_transport_t mode)
 {
 	fixture_t	f = { 0 };
 	u8		req[MODBUS_ASCII_MAX_FRAME];
@@ -212,7 +212,7 @@ fragmented_request_is_answered(elk_mode_t mode)
 }
 
 static void
-survives_stream_garbage(elk_mode_t mode)
+survives_stream_garbage(elk_transport_t mode)
 {
 	fixture_t	f = { 0 };
 
@@ -247,7 +247,7 @@ survives_stream_garbage(elk_mode_t mode)
 }
 
 static void
-survives_datagram_garbage(elk_mode_t mode)
+survives_datagram_garbage(elk_transport_t mode)
 {
 	fixture_t	f = { 0 };
 	u8		req[MODBUS_ASCII_MAX_FRAME];
@@ -281,8 +281,8 @@ survives_datagram_garbage(elk_mode_t mode)
 	still_answers(&f);
 }
 
-static const elk_mode_t STREAM_MODES[] = { ELK_MODE_TCP, ELK_MODE_RTU_TCP, ELK_MODE_ASCII_TCP };
-static const elk_mode_t DATAGRAM_MODES[] = { ELK_MODE_UDP, ELK_MODE_RTU_UDP, ELK_MODE_ASCII_UDP };
+static const elk_transport_t STREAM_MODES[] = { ELK_TRANSPORT_TCP, ELK_TRANSPORT_RTU_TCP, ELK_TRANSPORT_ASCII_TCP };
+static const elk_transport_t DATAGRAM_MODES[] = { ELK_TRANSPORT_UDP, ELK_TRANSPORT_RTU_UDP, ELK_TRANSPORT_ASCII_UDP };
 
 TEST(RobustStreamTransportsAnswerAByteAtATimeRequest)
 {

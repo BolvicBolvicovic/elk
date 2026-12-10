@@ -14,7 +14,7 @@
 ;
 ; Read input 1 alone after 6 h to see that the process is still fine.
 
-(endpoint "default-tcp" (mode tcp) (port 1502))
+(endpoint "default-tcp" (transport tcp) (port 1502))
 
 (device "aging-pressure-transmitter"
   (id (modbus 1))

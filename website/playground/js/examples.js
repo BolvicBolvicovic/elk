@@ -96,7 +96,7 @@ export const templates = {
 	scheme: {
 		label: 'Scheme config',
 		name: 'config',
-		source: `(endpoint "plc" (mode tcp) (port 1502))
+		source: `(endpoint "plc" (transport tcp) (port 1502))
 
 (device "sensor"
   (id (modbus 1))
@@ -126,7 +126,7 @@ export const examples = [
 		title: 'Pump station',
 		nodes: [{
 			lang: 'scheme', name: 'pump station', source: `; A pump station on Modbus TCP, port 1502. Press Run, then read holding 0-1 with the client.
-(endpoint "pump-tcp" (mode tcp) (port 1502))
+(endpoint "pump-tcp" (transport tcp) (port 1502))
 
 (device "pump-station-1"
   (id (modbus 1))
@@ -143,8 +143,8 @@ export const examples = [
 		title: 'Two transports',
 		nodes: [{
 			lang: 'scheme', name: 'plant', source: `; One device on TCP 1502, another on UDP 1503.
-(endpoint "tcp" (mode tcp) (port 1502))
-(endpoint "udp" (mode udp) (port 1503))
+(endpoint "tcp" (transport tcp) (port 1502))
+(endpoint "udp" (transport udp) (port 1503))
 
 (device "tank" (id (modbus 1)) (endpoints "tcp")
   (point "holding-0" (id (modbus (holding 0))) readable writable (ramp (from 0) (to 1000) (step 25) (every-ms 500)) (note "Level")))

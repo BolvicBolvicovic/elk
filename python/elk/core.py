@@ -212,8 +212,8 @@ class ClockField(enum.IntEnum):
     UNIX = 7
 
 
-class Mode(enum.IntEnum):
-    """@brief The transport of an endpoint, a client or a remote. The names are the config's mode names (`"rtu-tcp"` is `RTU_TCP`).
+class Transport(enum.IntEnum):
+    """@brief The transport of an endpoint, a client or a remote. The names are the config's transport names (`"rtu-tcp"` is `RTU_TCP`).
     """
     ## Modbus TCP (MBAP), optionally TLS.
     TCP = 0
@@ -239,8 +239,8 @@ class Mode(enum.IntEnum):
     ASCII_UDP = 10
     ## One RTU frame per UDP datagram.
     RTU_UDP = 11
-    ## MQTT 3.1.1 publisher to a broker; a remote mode (`(remote ... (mode mqtt))` or
-    ## Context.add_remote() with mode MQTT), never an endpoint or client mode.
+    ## MQTT 3.1.1 publisher to a broker; a remote transport (`(remote ... (transport mqtt))` or
+    ## Context.add_remote() with transport MQTT), never an endpoint or client transport.
     MQTT = 12
 
 
@@ -275,7 +275,7 @@ class Rs485(enum.IntEnum):
 @dataclass
 class Rs485Options:
     """@brief RS-485 direction control of a serial line (`rs485=` of EndpointOptions, Client, AsyncClient and Context.add_remote).
-    @param mode An Rs485 or its name (`"off"`, `"kernel"`, `"rts"`); only serial modes accept anything but off.
+    @param mode An Rs485 or its name (`"off"`, `"kernel"`, `"rts"`); only serial transports accept anything but off.
     @param rts_active_low With the kernel and rts modes: False asserts RTS while sending (the usual wiring), True while receiving; Windows supports only False in the kernel mode.
     @param rts_delay_before_us 0 to 100000, RTS to the first bit. The kernel mode rounds it up to whole milliseconds (Windows supports only 0); the rts mode is exact.
     @param rts_delay_after_us 0 to 100000, last bit to RTS release; like the delay before.
@@ -549,16 +549,16 @@ class Frame:
     """@brief A transport frame handed to an Endpoint frame hook.
 
     `data` is the frame as it travels on the wire: the MBAP ADU (7-byte header plus PDU) for the
-    TCP and UDP modes, the RTU frame (unit id, PDU, CRC) for the RTU modes, the ASCII frame from the
-    colon through CR LF for the ASCII modes.
+    TCP and UDP transports, the RTU frame (unit id, PDU, CRC) for the RTU transports, the ASCII frame
+    from the colon through CR LF for the ASCII transports.
     @param direction RECEIVED or SENT.
-    @param mode The Mode of the endpoint.
+    @param transport The Transport of the endpoint.
     @param peer The client as in the request log line (`"ip:port"`), `""` on a serial byte stream.
     @param data The frame bytes.
     @param capacity The most bytes a replacement may have: 260 (MBAP), 256 (RTU) or 513 (ASCII).
     """
     direction: FrameDirection
-    mode: Mode
+    transport: Transport
     peer: str
     data: bytes
     capacity: int
@@ -590,13 +590,13 @@ class Connection:
     """@brief A client connection opening or closing, handed to an Endpoint connection hook.
     @param connected True when the connection opened, False when it closed.
     @param id Per-endpoint connection id, the same in the open and the close event.
-    @param mode The Mode of the endpoint.
+    @param transport The Transport of the endpoint.
     @param peer The client as in the log lines (`"ip:port"`).
     @param reason Why it closed (CloseReason); NONE for an open event.
     """
     connected: bool
     id: int
-    mode: Mode
+    transport: Transport
     peer: str
     reason: CloseReason
 
@@ -953,25 +953,25 @@ class RemoteInfo:
 class EndpointOptions:
     """@brief Endpoint settings, with the defaults of a config file: TCP on `127.0.0.1:1502`.
 
-    The fields are those of `elk_endpoint_options_t` in snake_case. Fields a mode does not use are
+    The fields are those of `elk_endpoint_options_t` in snake_case. Fields a transport does not use are
     ignored. Strings are encoded for the duration of the C call and copied by the library. A field
     holding an enum accepts the member, its name or its int. See the configuration reference for the
     meaning of each in a config file.
-    @param mode Transport: a Mode or its name (`"tcp"`, `"rtu-tcp"`, `"ascii-tcp"`, `"udp"`, `"rtu-udp"`, `"ascii-udp"`, the PTY, device and fd modes).
-    @param address TCP-family and UDP modes: address to listen on; `"0.0.0.0"` opts in to remote access.
-    @param port TCP-family and UDP modes; 0 asks serve() for a free loopback port; 802 by convention with TLS.
-    @param path `*_DEVICE` modes: the serial device.
-    @param fd `*_FD` modes: an open byte-stream fd you own; the library never closes it.
+    @param transport Transport: a Transport or its name (`"tcp"`, `"rtu-tcp"`, `"ascii-tcp"`, `"udp"`, `"rtu-udp"`, `"ascii-udp"`, the PTY, device and fd transports).
+    @param address TCP-family and UDP transports: address to listen on; `"0.0.0.0"` opts in to remote access.
+    @param port TCP-family and UDP transports; 0 asks serve() for a free loopback port; 802 by convention with TLS.
+    @param path `*_DEVICE` transports: the serial device.
+    @param fd `*_FD` transports: an open byte-stream fd you own; the library never closes it.
     @param seed Seed of the fault dice; 0 is a fixed default.
-    @param idle_timeout_ms TCP-family modes: drop idle clients after this; 0 never.
-    @param frame_gap_ms RTU modes: inter-frame gap override; 0 derives it from the baud rate.
+    @param idle_timeout_ms TCP-family transports: drop idle clients after this; 0 never.
+    @param frame_gap_ms RTU transports: inter-frame gap override; 0 derives it from the baud rate.
     @param baud RTU timing and serial speed; 0 unknown.
     @param strict_t15 RTU byte streams: discard frames with a t1.5 gap.
-    @param broadcast_execute RTU modes: run unit-0 requests (still no reply).
+    @param broadcast_execute RTU transports: run unit-0 requests (still no reply).
     @param data_bits Serial: 7 or 8 (RTU always uses 8).
     @param parity Serial: a Parity or its name.
     @param stop_bits Serial: 1 or 2.
-    @param tls_enabled TCP mode only; needs a library built with TLS.
+    @param tls_enabled TCP transport only; needs a library built with TLS.
     @param tls_handshake_timeout_ms Close unfinished TLS handshakes after this many milliseconds.
     @param tls_certificate Server certificate chain, PEM file.
     @param tls_private_key Server private key, PEM file.
@@ -988,9 +988,9 @@ class EndpointOptions:
     @param id Names the endpoint (at most 31 bytes, unique in the context; required and non-empty); it serves the devices that list it with `Device.add_endpoint`.
     @param show_registers_ms Show the point values of the context every this many milliseconds (10 to 60000; 0 is off): a live table when stdout is a terminal, text lines otherwise. Written by `elk_step()`, so it needs a stepping `Endpoint`.
     @param char_timing RTU byte streams: date every character so t1.5 and t3.5 are measured between characters, and send replies at the line rate when the handle is not a real serial port; needs `baud` (a device may take it from the tty); supersedes `strict_t15`.
-    @param rs485 `*_DEVICE` modes only: RS-485 direction control, an Rs485Options; other modes reject anything but mode off.
+    @param rs485 `*_DEVICE` transports only: RS-485 direction control, an Rs485Options; other transports reject anything but mode off.
     """
-    mode: Union[str, int, Mode] = Mode.TCP
+    transport: Union[str, int, Transport] = Transport.TCP
     address: Optional[str] = "127.0.0.1"
     port: int = 1502
     path: Optional[str] = None
@@ -1029,8 +1029,8 @@ class EndpointOptions:
         keep = []
         for f in dataclasses.fields(self):
             value = getattr(self, f.name)
-            if f.name == "mode":
-                value = int(_coerce(Mode, value, "mode"))
+            if f.name == "transport":
+                value = int(_coerce(Transport, value, "transport"))
             elif f.name == "parity":
                 value = int(_coerce(Parity, value, "parity"))
             elif f.name == "rs485":
@@ -1072,8 +1072,8 @@ class EndpointOptions:
         kwargs = {}
         for f in dataclasses.fields(cls):
             value = getattr(c, f.name)
-            if f.name == "mode":
-                value = Mode(value)
+            if f.name == "transport":
+                value = Transport(value)
             elif f.name == "parity":
                 value = Parity(value)
             elif f.name == "rs485":
@@ -1604,7 +1604,7 @@ class Device:
         connection waits for the reply while other clients are served. The device's faults apply to the
         forwarded reply as to a local one. The client gets exception 0x0B when the remote does not answer in
         time, 0x0A when it cannot be reached or answers garbage, 0x06 when its request queue (16, shared with
-        actions) is full; the remote's own exceptions pass through. Only the `tcp` mode forwards for now, other
+        actions) is full; the remote's own exceptions pass through. Only the `tcp` transport forwards for now, other
         modes answer 0x0A. A gateway device has no points, machines or function codes: add_point() and
         add_function_code() fail on it.
         @param remote Name of the remote, or None to make the device an ordinary one again.
@@ -1621,7 +1621,7 @@ class Device:
         """@brief Sets (or, with `prefix` None or empty, clears) the MQTT topic prefix of the device:
         the base of the `mqtt` topic of its points.
 
-        An MQTT broker connection of the context (`(remote (mode mqtt))` in a config) publishes a
+        An MQTT broker connection of the context (`(remote (transport mqtt))` in a config) publishes a
         point at `prefix` + its `mqtt` topic when its value changed, so a device can be published by
         several brokers at once. The prefix has no effect while the context has no such connection.
         @param prefix Topic prefix, e.g. `"/my-device"`, at most 127 bytes without `+` or `#`; None or `""` clears it.
@@ -2457,7 +2457,7 @@ class Endpoint:
     def port(self) -> int:
         """@brief The port a TCP-family or UDP endpoint is bound to; created with `port=0` it is the one the OS picked.
 
-        A restart fault reopens the endpoint on this port. In the serial modes it is the (unused) option.
+        A restart fault reopens the endpoint on this port. In the serial transports it is the (unused) option.
         """
         return self._bound_options().port
 
@@ -2503,7 +2503,7 @@ class Endpoint:
         ```python
         def hook(frame):
             print(frame.direction.name, frame.peer, frame.data.hex())
-            if frame.direction == elk.FrameDirection.SENT and frame.mode == elk.Mode.RTU_TCP:
+            if frame.direction == elk.FrameDirection.SENT and frame.transport == elk.Transport.RTU_TCP:
                 return frame.data[:-1] + bytes([frame.data[-1] ^ 0xFF])   # break the CRC of every answer
 
         endpoint.set_frame_hook(hook)
@@ -2521,7 +2521,7 @@ class Endpoint:
         def trampoline(_user, _server, frame):
             f = frame.contents
             try:
-                out = hook(Frame(FrameDirection(f.direction), Mode(f.mode), _decode(f.peer) or "",
+                out = hook(Frame(FrameDirection(f.direction), Transport(f.transport), _decode(f.peer) or "",
                                  ctypes.string_at(f.data, f.len), f.capacity))
                 if out is None:
                     return f.len
@@ -2601,7 +2601,7 @@ class Endpoint:
         def trampoline(_user, _server, event):
             e = event.contents
             try:
-                hook(Connection(bool(e.connected), e.id, Mode(e.mode), _decode(e.peer) or "",
+                hook(Connection(bool(e.connected), e.id, Transport(e.transport), _decode(e.peer) or "",
                                 CloseReason(e.reason)))
             except BaseException:  # an exception must not unwind into C
                 traceback.print_exc()
@@ -2871,7 +2871,7 @@ class Context:
             self._check_open()
             return lib.elk_device_count(self._h)
 
-    def add_remote(self, name: str, mode: Union[str, int, Mode] = "tcp", address: str = "127.0.0.1",
+    def add_remote(self, name: str, transport: Union[str, int, Transport] = "tcp", address: str = "127.0.0.1",
                    port: Optional[int] = None, unit: int = 1, timeout_ms: int = 1000, retries: int = 0,
                    path: Optional[str] = None, baud: int = 0, data_bits: int = 8,
                    parity: Union[str, int, Parity] = Parity.NONE, stop_bits: int = 1,
@@ -2884,33 +2884,33 @@ class Context:
         Point actions and machines reach it with `remote-write`, `remote-read`, `remote-ok?` and
         `remote-age-ms`. Requests are queued (16 per remote), sent one at a time and completed on
         later steps of the context's wait loop, so no server ever blocks. A remote lives until the
-        context is closed. The settings are those of Client; network modes need an IP address as
+        context is closed. The settings are those of Client; network transports need an IP address as
         `address`.
         @param name 1 to 31 letters, digits, `.`, `-` or `_`; unique in the context.
-        @param mode Framing and carrier as for Client: `"tcp"`, `"udp"`, `"rtu-tcp"`, `"rtu-udp"`, `"ascii-tcp"`, `"ascii-udp"`, `"rtu-device"`, `"ascii-device"` or `"mqtt"` (an MQTT 3.1.1 publisher to the broker at `address`/`port`; publishes the devices that set a MQTT prefix).
-        @param address IP address of the PLC (network modes); a host name is refused.
+        @param transport Framing and carrier as for Client: `"tcp"`, `"udp"`, `"rtu-tcp"`, `"rtu-udp"`, `"ascii-tcp"`, `"ascii-udp"`, `"rtu-device"`, `"ascii-device"` or `"mqtt"` (an MQTT 3.1.1 publisher to the broker at `address`/`port`; publishes the devices that set a MQTT prefix).
+        @param address IP address of the PLC (network transports); a host name is refused.
         @param port Port of the PLC; defaults to 1502, or 802 with `tls`.
         @param unit Unit id of calls that do not name one.
         @param timeout_ms How long to wait for each reply.
         @param retries Extra attempts after a timeout.
-        @param path Serial modes: the device, for example `/dev/ttyUSB0`.
-        @param baud Serial modes: the speed; 0 keeps the device's.
-        @param data_bits Serial modes: 7 or 8 (RTU always uses 8).
-        @param parity Serial modes: parity.
-        @param stop_bits Serial modes: 1 or 2.
-        @param byte_timeout_ms Stream modes: longest gap between the bytes of one reply; 0 is off.
-        @param tls TLS over TCP (`"tcp"` mode only).
+        @param path Serial transports: the device, for example `/dev/ttyUSB0`.
+        @param baud Serial transports: the speed; 0 keeps the device's.
+        @param data_bits Serial transports: 7 or 8 (RTU always uses 8).
+        @param parity Serial transports: parity.
+        @param stop_bits Serial transports: 1 or 2.
+        @param byte_timeout_ms Stream transports: longest gap between the bytes of one reply; 0 is off.
+        @param tls TLS over TCP (`"tcp"` transport only).
         @param tls_ca_file TLS: PEM file of the CA(s) trusted; None is the system trust store.
         @param tls_cert_file TLS: PEM client certificate.
         @param tls_key_file TLS: PEM private key; None means it is in `tls_cert_file`.
         @param tls_server_name TLS: name to verify and send as SNI; None is `address`.
         @param tls_verify TLS: verify the server certificate (the default); False trusts anyone.
-        @param rs485 Serial modes: RS-485 direction control, an Rs485Options; None is off.
+        @param rs485 Serial transports: RS-485 direction control, an Rs485Options; None is off.
         @return The state of the new remote.
         @throws ElkError If the name is taken or invalid, the limit of 8 is reached, the options are invalid or
                 the address is not an IP address.
         """
-        c = _client_options(mode, address, port, timeout_ms, retries, path, baud, data_bits, parity, stop_bits,
+        c = _client_options(transport, address, port, timeout_ms, retries, path, baud, data_bits, parity, stop_bits,
                             byte_timeout_ms, tls, tls_ca_file, tls_cert_file, tls_key_file, tls_server_name,
                             tls_verify, rs485)
         with self._lock:
@@ -3107,7 +3107,7 @@ class Context:
 
         ```python
         a = ctx.serve(port=1502)
-        b = ctx.serve(mode="udp", port=1502)
+        b = ctx.serve(transport="udp", port=1502)
         await ctx.serve_all()          # until a and b are stopped
         ```
         @param poll_interval Longest sleep between steps in the fallback that cannot watch descriptors, in seconds.
@@ -3169,7 +3169,7 @@ def probe_or_raise(options: EndpointOptions, unit_id: int, timeout_ms: int = 200
     @param options Settings of the endpoint to probe.
     @param unit_id Unit to ask, not 0.
     @param timeout_ms Time to wait for the reply.
-    @throws ElkError On a timeout, a refused connection, a malformed reply, a serial or fd mode, or unit 0.
+    @throws ElkError On a timeout, a refused connection, a malformed reply, a serial or fd transport, or unit 0.
     """
     c, keep = options._to_c()
     code = lib.elk_probe(ctypes.byref(c), _u(unit_id, "unit_id", 256),
@@ -3429,9 +3429,9 @@ def serve(config=None, config_text: Optional[str] = None, **options):
     """@brief Context manager for tests: loads a config, serves it from a background thread and cleans up on exit.
 
     The endpoint uses the config's own `(endpoint ...)` section; the keyword arguments you pass
-    override its fields (`mode`, `port`, `address`, any EndpointOptions field). A config without
+    override its fields (`transport`, `port`, `address`, any EndpointOptions field). A config without
     a section gets the config defaults (TCP 1502), as in the binary. With no config at all the
-    endpoint is TCP on a free loopback port. In a network mode, `port=0` picks a free port (read it
+    endpoint is TCP on a free loopback port. In a network transport, `port=0` picks a free port (read it
     from Served.port). On exit it stops the thread and destroys the context.
 
     ```python
@@ -3519,12 +3519,12 @@ class DeviceIdentification(NamedTuple):
     objects: Dict[int, bytes]
 
 
-def _client_options(mode, address, port, timeout_ms, retries, path, baud, data_bits, parity, stop_bits,
+def _client_options(transport, address, port, timeout_ms, retries, path, baud, data_bits, parity, stop_bits,
                     byte_timeout_ms, tls, tls_ca_file, tls_cert_file, tls_key_file, tls_server_name,
                     tls_verify, rs485=None):
     """Builds the elk_client_options_t of Client and Context.add_remote()."""
     c = _lib.ClientOptionsC()
-    c.mode = int(_coerce(Mode, mode, "mode"))
+    c.transport = int(_coerce(Transport, transport, "transport"))
     address_b, path_b = _text(address), _text(path)
     c.address = address_b
     if port is None:
@@ -3560,35 +3560,35 @@ class Client:
     Every call takes an optional `unit` that overrides the default one given at construction. A
     Modbus exception reply raises ModbusException, a missing reply ElkError with Status.TIMEOUT
     (after `retries` further attempts), other failures ElkError with Status.IO or Status.FRAME.
-    In the RTU and ASCII modes unit 0 broadcasts: writes return at once, nothing is awaited.
-    @param mode Transport: a Mode or its name: `"tcp"` (default), `"udp"`, `"rtu-tcp"`, `"rtu-udp"`,
+    In the RTU and ASCII transports unit 0 broadcasts: writes return at once, nothing is awaited.
+    @param transport Transport: a Transport or its name: `"tcp"` (default), `"udp"`, `"rtu-tcp"`, `"rtu-udp"`,
         `"ascii-tcp"`, `"ascii-udp"`, or `"rtu-device"`/`"ascii-device"` for a serial line.
-    @param address IP address (or `"localhost"`) of the server; network modes.
-    @param port Port of the server; network modes.
+    @param address IP address (or `"localhost"`) of the server; network transports.
+    @param port Port of the server; network transports.
     @param unit Default unit id of the calls.
     @param timeout_ms How long to wait for each reply.
     @param retries Extra attempts after a timeout; any other error is not retried.
-    @param path Serial device, e.g. `"/dev/ttyUSB0"`; serial modes.
+    @param path Serial device, e.g. `"/dev/ttyUSB0"`; serial transports.
     @param baud Serial speed; 0 keeps the device's.
     @param data_bits Serial data bits: 7 or 8 (RTU: 8).
     @param parity Serial Parity, a member or its name.
     @param stop_bits Serial stop bits: 1 or 2.
-    @param byte_timeout_ms Stream and serial modes: a reply fails with Status.TIMEOUT when, once its
+    @param byte_timeout_ms Stream and serial transports: a reply fails with Status.TIMEOUT when, once its
         first byte arrived, no further byte comes within this many milliseconds (0 = off).
-    @param tls Talk TLS (`"tcp"` mode only, a build with TLS; otherwise ElkError with Status.UNSUPPORTED).
+    @param tls Talk TLS (`"tcp"` transport only, a build with TLS; otherwise ElkError with Status.UNSUPPORTED).
     @param tls_ca_file PEM file of the CA(s) that signed the server's certificate; the system trust store when None.
     @param tls_cert_file PEM client certificate to present, or None.
     @param tls_key_file PEM private key of `tls_cert_file`; None when the key is in that file.
     @param tls_server_name Name the server certificate must carry, also sent as SNI; `address` when None.
     @param tls_verify Check the server certificate (the default); False trusts anyone.
-    @param rs485 Serial modes: RS-485 direction control, an Rs485Options (its `set_rts` callback runs on the calling thread with the client's lock held); None is off; other modes reject anything but mode off.
-    @throws ElkError If the options are invalid (not an address or host name, a server-only mode, ...).
+    @param rs485 Serial transports: RS-485 direction control, an Rs485Options (its `set_rts` callback runs on the calling thread with the client's lock held); None is off; other transports reject anything but mode off.
+    @throws ElkError If the options are invalid (not an address or host name, a server-only transport, ...).
 
     `address` may be a name: it is resolved when the client connects, which blocks for as long as the
     resolver takes. `port` defaults to 1502, or 802 with `tls`.
     """
 
-    def __init__(self, mode: Union[str, int, Mode] = "tcp", address: str = "127.0.0.1",
+    def __init__(self, transport: Union[str, int, Transport] = "tcp", address: str = "127.0.0.1",
                  port: Optional[int] = None,
                  unit: int = 1, timeout_ms: int = 1000, retries: int = 0, path: Optional[str] = None,
                  baud: int = 0, data_bits: int = 8, parity: Union[str, int, Parity] = Parity.NONE,
@@ -3598,7 +3598,7 @@ class Client:
                  tls_verify: bool = True, rs485: Optional[Rs485Options] = None):
         self._h = None
         self._lock = threading.RLock()
-        c = _client_options(mode, address, port, timeout_ms, retries, path, baud, data_bits, parity,
+        c = _client_options(transport, address, port, timeout_ms, retries, path, baud, data_bits, parity,
                             stop_bits, byte_timeout_ms, tls, tls_ca_file, tls_cert_file, tls_key_file,
                             tls_server_name, tls_verify, rs485)
         self.unit = _u(unit, "unit", 256)
@@ -3967,29 +3967,29 @@ class AsyncClient:
         regs, coils = await asyncio.gather(c.read_holding_registers(0, 4), c.read_coils(0, 8))
     ```
     The constructor takes the arguments of Client and does not connect.
-    @param mode Transport: a Mode or its name (see Client).
-    @param address IP address of the server; network modes.
-    @param port Port of the server; network modes.
+    @param transport Transport: a Transport or its name (see Client).
+    @param address IP address of the server; network transports.
+    @param port Port of the server; network transports.
     @param unit Default unit id of the calls.
     @param timeout_ms How long to wait for each reply.
     @param retries Extra attempts after a timeout.
-    @param path Serial device; serial modes.
+    @param path Serial device; serial transports.
     @param baud Serial speed; 0 keeps the device's.
     @param data_bits Serial data bits: 7 or 8 (RTU: 8).
     @param parity Serial Parity, a member or its name.
     @param stop_bits Serial stop bits: 1 or 2.
-    @param byte_timeout_ms Stream and serial modes: longest gap between the bytes of a reply (0 = off).
-    @param tls Talk TLS (`"tcp"` mode only).
+    @param byte_timeout_ms Stream and serial transports: longest gap between the bytes of a reply (0 = off).
+    @param tls Talk TLS (`"tcp"` transport only).
     @param tls_ca_file PEM file of the trusted CA(s); the system trust store when None.
     @param tls_cert_file PEM client certificate, or None.
     @param tls_key_file PEM private key of `tls_cert_file`; None when the key is in that file.
     @param tls_server_name Name the server certificate must carry, also sent as SNI; `address` when None.
     @param tls_verify Check the server certificate (the default).
-    @param rs485 Serial modes: RS-485 direction control, an Rs485Options or None (see Client).
+    @param rs485 Serial transports: RS-485 direction control, an Rs485Options or None (see Client).
     @throws ElkError If the options are invalid.
     """
 
-    def __init__(self, mode: Union[str, int, Mode] = "tcp", address: str = "127.0.0.1",
+    def __init__(self, transport: Union[str, int, Transport] = "tcp", address: str = "127.0.0.1",
                  port: Optional[int] = None,
                  unit: int = 1, timeout_ms: int = 1000, retries: int = 0, path: Optional[str] = None,
                  baud: int = 0, data_bits: int = 8, parity: Union[str, int, Parity] = Parity.NONE,
@@ -3997,7 +3997,7 @@ class AsyncClient:
                  tls_ca_file: Optional[str] = None, tls_cert_file: Optional[str] = None,
                  tls_key_file: Optional[str] = None, tls_server_name: Optional[str] = None,
                  tls_verify: bool = True, rs485: Optional[Rs485Options] = None):
-        self._client = Client(mode, address, port, unit, timeout_ms, retries, path, baud, data_bits,
+        self._client = Client(transport, address, port, unit, timeout_ms, retries, path, baud, data_bits,
                               parity, stop_bits, byte_timeout_ms, tls, tls_ca_file, tls_cert_file,
                               tls_key_file, tls_server_name, tls_verify, rs485)
         self._pool: Optional[concurrent.futures.ThreadPoolExecutor] = concurrent.futures.ThreadPoolExecutor(

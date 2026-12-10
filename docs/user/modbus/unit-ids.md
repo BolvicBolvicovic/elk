@@ -18,8 +18,8 @@ can have it; the C API calls it `elk_device_set_any_unit`.
 
 In RTU and ASCII modes unit ids must be 1 to 247. Address 0 is Modbus broadcast and 248 to 255 are
 reserved by the Modbus serial specification, so a device with one of these ids could not be
-addressed by a normal serial request. elk rejects such ids when it starts in an RTU or ASCII mode,
-and `--check` rejects them when it reads such a mode.
+addressed by a normal serial request. elk rejects such ids when it starts in an RTU or ASCII transport,
+and `--check` rejects them when it reads such a transport.
 
 ## Broadcast (unit 0)
 

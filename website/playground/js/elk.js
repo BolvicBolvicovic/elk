@@ -110,7 +110,7 @@ export class Elk {
 				for (const [, n] of metrics.matchAll(/^elk_responses_total\{[^}]*\} (\d+)/gm)) requests += Number(n);
 				return {
 					id: this.str(this.ptr(o + L.endpoint.id)),
-					mode: L.modes[this.u32(o + L.endpoint.mode)],
+					transport: L.transports[this.u32(o + L.endpoint.transport)],
 					address: this.str(this.ptr(o + L.endpoint.address)) || '127.0.0.1',
 					port: this.u16(o + L.endpoint.port),
 					requests,
@@ -170,17 +170,17 @@ export class Elk {
 	// The endpoint of the elk_client_options_t at o (as a C node passes it to elk_client_open).
 	clientOptions(o) {
 		const { L } = this;
-		return { mode: L.modes[this.u32(o + L.client.mode)], host: this.str(this.ptr(o + L.client.address)) || '127.0.0.1',
+		return { transport: L.transports[this.u32(o + L.client.transport)], host: this.str(this.ptr(o + L.client.address)) || '127.0.0.1',
 			 port: this.u16(o + L.client.port) };
 	}
 
 	// One request from the page's own client: open, ask, close. Blocking is fine in the worker:
 	// the runtime steps the servers while the call waits.
-	request({ mode, host, port, unit, fc, address, count, value }) {
+	request({ transport, host, port, unit, fc, address, count, value }) {
 		const { L, m } = this;
 		return this.text(host, (h) => this.scratch(L.client.size, (o) => this.scratch(4, (out) => {
 			m._elk_client_options_defaults(o);
-			m.HEAP32[(o + L.client.mode) >> 2] = L.modes.indexOf(mode);
+			m.HEAP32[(o + L.client.transport) >> 2] = L.transports.indexOf(transport);
 			m.HEAP32[(o + L.client.address) >> 2] = h;
 			m.HEAPU16[(o + L.client.port) >> 1] = port;
 			m.HEAP32[(o + L.client.timeout_ms) >> 2] = 1000;

@@ -3,7 +3,7 @@
 ; gateway device still apply to the replies. Every server mode forwards.
 ; Try: mbpoll -a 5 -t 4 -r 1 -p 1502 127.0.0.1
 (remote "plc"
-  (mode tcp)
+  (transport tcp)
   (address "127.0.0.1")
   (port 1503)
   (unit-id 1)
@@ -11,7 +11,7 @@
   (retries 1))
 
 (endpoint "default-tcp"
-  (mode tcp)
+  (transport tcp)
   (port 1502))
 
 (device

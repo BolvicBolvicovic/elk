@@ -11,7 +11,7 @@ device on the network (TCP or UDP) or on a serial byte stream. Point your SCADA,
 script at it.
 
 ```scheme
-(endpoint "minimal-tcp" (mode tcp) (port 1502))
+(endpoint "minimal-tcp" (transport tcp) (port 1502))
 
 (device "minimal-example"
   (id (modbus 1))

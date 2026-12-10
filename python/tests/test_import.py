@@ -431,7 +431,7 @@ class CsvWarningsAndOptions(ImportCase):
                              "--endpoint", "rtu-tcp", "--port", "1503", "--address", "0.0.0.0")
         self.assertIn('(device "pump"', out)
         self.assertIn("(id (modbus 7))", out)
-        self.assertIn('(endpoint "default-rtu-tcp" (mode rtu-tcp) (port 1503) (address "0.0.0.0"))', out)
+        self.assertIn('(endpoint "default-rtu-tcp" (transport rtu-tcp) (port 1503) (address "0.0.0.0"))', out)
         _, out, _ = self.csv("Address\n0\n")
         self.assertNotIn("(endpoint", out)
         self.assertIn('(device "map"', out)
@@ -678,7 +678,7 @@ class Pymodbus(ImportCase):
         with socket.socket() as s:
             s.bind(("127.0.0.1", 0))
             port = s.getsockname()[1]
-        out += "\n(endpoint \"ep-2\" (mode tcp) (port %d))\n" % port
+        out += "\n(endpoint \"ep-2\" (transport tcp) (port %d))\n" % port
         proc = subprocess.Popen([elk_bin(), str(self.write("srv.scm", out))],
                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         self.addCleanup(proc.wait)
@@ -756,21 +756,21 @@ class Pymodbus(ImportCase):
 
         cases = [
             (dict(comm="tcp", host="0.0.0.0", port=5020, framer="socket"),
-             '(endpoint "default-tcp" (mode tcp) (port 5020) (address "0.0.0.0"))'),
+             '(endpoint "default-tcp" (transport tcp) (port 5020) (address "0.0.0.0"))'),
             (dict(comm="tcp", host="127.0.0.1", port=5020, framer="rtu"),
-             '(endpoint "default-rtu-tcp" (mode rtu-tcp) (port 5020) (address "127.0.0.1"))'),
+             '(endpoint "default-rtu-tcp" (transport rtu-tcp) (port 5020) (address "127.0.0.1"))'),
             (dict(comm="tcp", host="127.0.0.1", port=5020, framer="ascii"),
-             '(endpoint "default-ascii-tcp" (mode ascii-tcp) (port 5020) (address "127.0.0.1"))'),
+             '(endpoint "default-ascii-tcp" (transport ascii-tcp) (port 5020) (address "127.0.0.1"))'),
             (dict(comm="udp", host="127.0.0.1", port=5021, framer="socket"),
-             '(endpoint "default-udp" (mode udp) (port 5021) (address "127.0.0.1"))'),
+             '(endpoint "default-udp" (transport udp) (port 5021) (address "127.0.0.1"))'),
             (dict(comm="udp", host="127.0.0.1", port=5021, framer="rtu"),
-             '(endpoint "default-rtu-udp" (mode rtu-udp) (port 5021) (address "127.0.0.1"))'),
+             '(endpoint "default-rtu-udp" (transport rtu-udp) (port 5021) (address "127.0.0.1"))'),
             (dict(comm="udp", host="127.0.0.1", port=5021, framer="ascii"),
-             '(endpoint "default-ascii-udp" (mode ascii-udp) (port 5021) (address "127.0.0.1"))'),
+             '(endpoint "default-ascii-udp" (transport ascii-udp) (port 5021) (address "127.0.0.1"))'),
             (dict(comm="serial", port="/dev/ttyS1", framer="rtu", baudrate=19200, parity="E", stopbits=2),
-             '(endpoint "default-rtu-device" (mode rtu-device) (path "/dev/ttyS1") (baud 19200) (parity even) (stop-bits 2))'),
+             '(endpoint "default-rtu-device" (transport rtu-device) (path "/dev/ttyS1") (baud 19200) (parity even) (stop-bits 2))'),
             (dict(comm="serial", port="/dev/ttyS1", framer="ascii", baudrate=9600, bytesize=7, parity="E"),
-             '(endpoint "default-ascii-device" (mode ascii-device) (path "/dev/ttyS1") (baud 9600) (parity even) (data-bits 7))'),
+             '(endpoint "default-ascii-device" (transport ascii-device) (path "/dev/ttyS1") (baud 9600) (parity even) (data-bits 7))'),
         ]
         for srv, want in cases:
             with self.subTest(want=want):
@@ -801,7 +801,7 @@ class Pymodbus(ImportCase):
         self.assertIn('(model-name "M")', out)
         self.assertIn("server_list has 2 entries", err)
         code, out, err = self.pm(pm_doc(servers=servers), "--server-name", "b")
-        self.assertIn("(mode udp)", out)
+        self.assertIn("(transport udp)", out)
         self.assertIn("(id (modbus 1))", out)
         code, out, _ = self.pm(pm_doc(servers=servers), "--no-server")
         self.assertNotIn("(endpoint", out)

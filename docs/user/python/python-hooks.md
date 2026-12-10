@@ -300,7 +300,7 @@ and `errors` lists the problems. See [Decoding frames](../modbus/decoding-frames
 
 \ref elk::core::Endpoint::set_connection_hook "Endpoint.set_connection_hook()" tells you when a client
 connects to or leaves an endpoint (the counterpart of pymodbus `trace_connect`). The hook gets a
-`Connection` (`connected`, `id`, `mode`, `peer`, `reason`); `id` is the same in the open and the close
+`Connection` (`connected`, `id`, `transport`, `peer`, `reason`); `id` is the same in the open and the close
 event, and `reason` is a `CloseReason` (`NONE` for an open event, then `PEER`, `IDLE_TIMEOUT`,
 `DISCONNECT_FAULT`, `TLS`, `ENDPOINT_STOP` or `ERROR`):
 

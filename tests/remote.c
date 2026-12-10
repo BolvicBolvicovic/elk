@@ -191,15 +191,15 @@ TEST(RemoteConfigIsRead)
 	memset(&c, 0, sizeof(c));
 	/* Declared after the device that uses it: remotes are read first. */
 	ASSERT_EQ(ts_load_config_text(DEVICE("(point \"coil-1\" (id (modbus (coil 1))) readable writable (static #f) (on-write (remote-write \"b\" (holding 1) 2)))")
-			    "(remote \"a\" (mode udp) (address \"10.0.0.7\") (port 502) (unit-id 9) (timeout-ms 250) (retries 2)"
+			    "(remote \"a\" (transport udp) (address \"10.0.0.7\") (port 502) (unit-id 9) (timeout-ms 250) (retries 2)"
 			    " (byte-timeout-ms 40))\n"
-			    "(remote \"b\" (mode rtu-device) (path \"/dev/ttyUSB0\") (baud 19200) (parity even) (stop-bits 2))\n",
+			    "(remote \"b\" (transport rtu-device) (path \"/dev/ttyUSB0\") (baud 19200) (parity even) (stop-bits 2))\n",
 			    &c, e, sizeof(e)));
 	ASSERT_EQ(c.remote_count == 2 && c.remote_base == 0);
-	ASSERT_EQ(strcmp(c.remotes[0].name, "a") == 0 && c.remotes[0].mode == ELK_MODE_UDP);
+	ASSERT_EQ(strcmp(c.remotes[0].name, "a") == 0 && c.remotes[0].transport == ELK_TRANSPORT_UDP);
 	ASSERT_EQ(strcmp(c.remotes[0].address, "10.0.0.7") == 0 && c.remotes[0].port == 502 && c.remotes[0].unit_id == 9);
 	ASSERT_EQ(c.remotes[0].timeout_ms == 250 && c.remotes[0].retries == 2 && c.remotes[0].byte_timeout_ms == 40);
-	ASSERT_EQ(c.remotes[1].mode == ELK_MODE_RTU_DEVICE && strcmp(c.remotes[1].path, "/dev/ttyUSB0") == 0);
+	ASSERT_EQ(c.remotes[1].transport == ELK_TRANSPORT_RTU_DEVICE && strcmp(c.remotes[1].path, "/dev/ttyUSB0") == 0);
 	ASSERT_EQ(c.remotes[1].baud == 19200 && c.remotes[1].parity == PARITY_EVEN && c.remotes[1].stop_bits == 2);
 	ASSERT_EQ(c.remotes[1].unit_id == 1 && c.remotes[1].timeout_ms == 1000 && c.remotes[1].retries == 0);
 }
@@ -212,10 +212,10 @@ TEST(RemoteConfigRs485)
 
 		memset(&cfg, 0, sizeof(cfg));
 		ASSERT_EQ(ts_load_config_text(DEVICE("")
-				    "(remote \"a\" (mode rtu-device) (path \"/dev/ttyUSB0\") (rs485 kernel) (rts-active low)"
+				    "(remote \"a\" (transport rtu-device) (path \"/dev/ttyUSB0\") (rs485 kernel) (rts-active low)"
 				    " (rts-delay-before-us 2000) (rts-delay-after-us 3000))\n"
-				    "(remote \"b\" (mode ascii-device) (path \"/dev/ttyUSB1\"))\n"
-				    "(remote \"c\" (mode rtu-device) (path \"/dev/ttyUSB2\") (rs485 rts) (rts-delay-after-us 750))\n",
+				    "(remote \"b\" (transport ascii-device) (path \"/dev/ttyUSB1\"))\n"
+				    "(remote \"c\" (transport rtu-device) (path \"/dev/ttyUSB2\") (rs485 rts) (rts-delay-after-us 750))\n",
 				    &cfg, err, sizeof(err)));
 		ASSERT_EQ(cfg.remotes[0].rs485.mode, RS485_KERNEL);
 		ASSERT_EQ(cfg.remotes[0].rs485.rts_active_low, true);
@@ -227,10 +227,10 @@ TEST(RemoteConfigRs485)
 		ASSERT_EQ(cfg.remotes[2].rs485.delay_after_us, 750);
 	}
 
-	EXPECT_ERROR("(remote \"plc\" (port 1) (rs485 kernel))\n" DEVICE(""), "rs485 is not valid in tcp mode");
-	EXPECT_ERROR("(remote \"plc\" (mode udp) (port 1) (rts-active low))\n" DEVICE(""), "rts-active is not valid in udp mode");
-	EXPECT_ERROR("(remote \"plc\" (mode rtu-device) (path \"/dev/x\") (rs485 auto))\n" DEVICE(""), "expected one of: off, kernel, rts");
-	EXPECT_ERROR("(remote \"plc\" (mode rtu-device) (path \"/dev/x\") (rts-delay-after-us 100001))\n" DEVICE(""), "rts-delay-after-us");
+	EXPECT_ERROR("(remote \"plc\" (port 1) (rs485 kernel))\n" DEVICE(""), "rs485 is not valid for transport tcp");
+	EXPECT_ERROR("(remote \"plc\" (transport udp) (port 1) (rts-active low))\n" DEVICE(""), "rts-active is not valid for transport udp");
+	EXPECT_ERROR("(remote \"plc\" (transport rtu-device) (path \"/dev/x\") (rs485 auto))\n" DEVICE(""), "expected one of: off, kernel, rts");
+	EXPECT_ERROR("(remote \"plc\" (transport rtu-device) (path \"/dev/x\") (rts-delay-after-us 100001))\n" DEVICE(""), "rts-delay-after-us");
 }
 
 TEST(RemoteConfigErrors)
@@ -240,17 +240,17 @@ TEST(RemoteConfigErrors)
 	EXPECT_ERROR("(remote \"a b\" (port 1))\n" DEVICE(""), "name 'a b' must be");
 	EXPECT_ERROR(REMOTE REMOTE DEVICE(""), "declared more than once");
 	EXPECT_ERROR("(remote \"plc\")\n" DEVICE(""), "a port is required");
-	EXPECT_ERROR("(remote \"plc\" (port 1) (mode ftp))\n" DEVICE(""), "expected one of");
+	EXPECT_ERROR("(remote \"plc\" (port 1) (transport ftp))\n" DEVICE(""), "expected one of");
 	EXPECT_ERROR("(remote \"plc\" (port 1) (bogus 1))\n" DEVICE(""), "bogus");
 	EXPECT_ERROR("(remote \"plc\" (port 1) (address \"plc.example\"))\n" DEVICE(""), "must be an IP address");
-	EXPECT_ERROR("(remote \"plc\" (port 1) (path \"/dev/x\"))\n" DEVICE(""), "path is not valid in tcp mode");
-	EXPECT_ERROR("(remote \"plc\" (mode rtu-device))\n" DEVICE(""), "needs (path");
-	EXPECT_ERROR("(remote \"plc\" (mode rtu-device) (path \"/dev/x\") (port 1))\n" DEVICE(""), "port is not valid in rtu-device mode");
-	EXPECT_ERROR("(remote \"plc\" (mode rtu-device) (path \"/dev/x\") (data-bits 7))\n" DEVICE(""), "8 data bits");
-	EXPECT_ERROR("(remote \"plc\" (mode rtu-device) (path \"/dev/x\") (baud 1234))\n" DEVICE(""), "standard termios rate");
-	EXPECT_ERROR("(remote \"plc\" (mode udp) (port 1) (tls (ca-certificate \"x\")))\n" DEVICE(""), "tls");
+	EXPECT_ERROR("(remote \"plc\" (port 1) (path \"/dev/x\"))\n" DEVICE(""), "path is not valid for transport tcp");
+	EXPECT_ERROR("(remote \"plc\" (transport rtu-device))\n" DEVICE(""), "needs (path");
+	EXPECT_ERROR("(remote \"plc\" (transport rtu-device) (path \"/dev/x\") (port 1))\n" DEVICE(""), "port is not valid for transport rtu-device");
+	EXPECT_ERROR("(remote \"plc\" (transport rtu-device) (path \"/dev/x\") (data-bits 7))\n" DEVICE(""), "8 data bits");
+	EXPECT_ERROR("(remote \"plc\" (transport rtu-device) (path \"/dev/x\") (baud 1234))\n" DEVICE(""), "standard termios rate");
+	EXPECT_ERROR("(remote \"plc\" (transport udp) (port 1) (tls (ca-certificate \"x\")))\n" DEVICE(""), "tls");
 	EXPECT_ERROR("(remote \"plc\" (port 1) (unit-id 0))\n" DEVICE(""), "unit-id");
-	EXPECT_ERROR("(remote \"plc\" (mode rtu-tcp) (port 1) (unit-id 248))\n" DEVICE(""), "unit-id");
+	EXPECT_ERROR("(remote \"plc\" (transport rtu-tcp) (port 1) (unit-id 248))\n" DEVICE(""), "unit-id");
 	EXPECT_ERROR("(remote \"plc\" (port 1) (retries 11))\n" DEVICE(""), "retries");
 	EXPECT_ERROR("(remote \"plc\" (port 1) (timeout-ms 0))\n" DEVICE(""), "timeout-ms");
 	EXPECT_ERROR(REMOTE "(remote \"a\" (port 1))(remote \"b\" (port 1))(remote \"c\" (port 1))(remote \"d\" (port 1))"
@@ -321,7 +321,7 @@ static void
 config_text(char* out, size_t cap, u16 plc_port, u16 main_port, const char* options)
 {
 	snprintf(out, cap,
-		 "(remote \"plc\" (address \"127.0.0.1\") (port %u) (unit-id 1) %s)\n(endpoint \"ep\" (mode tcp) (port %u))\n(device \"dev-1\" (id (modbus 1)) (point \"coil-0\" (id (modbus (coil 0))) readable writable (static #f) (on-write (when self\n      (remote-write \"plc\" (holding 5) 1)\n      (remote-write \"plc\" (coil 4) #t)\n      (remote-read \"plc\" (input 3) (into (holding 7)))\n      (remote-read \"plc\" (discrete 2) (into (coil 6)))))) (point \"coil-6\" (id (modbus (coil 6))) readable writable (static #f)) (point \"holding-7\" (id (modbus (holding 7))) readable writable (static 0)) (point \"coil-2\" (id (modbus (coil 2))) readable writable (static #f) (on-read (set! self (remote-ok? \"plc\")))) (point \"holding-9\" (id (modbus (holding 9))) readable writable (static 0) (on-read (set! self (min 60000 (remote-age-ms \"plc\"))))))\n",
+		 "(remote \"plc\" (address \"127.0.0.1\") (port %u) (unit-id 1) %s)\n(endpoint \"ep\" (transport tcp) (port %u))\n(device \"dev-1\" (id (modbus 1)) (point \"coil-0\" (id (modbus (coil 0))) readable writable (static #f) (on-write (when self\n      (remote-write \"plc\" (holding 5) 1)\n      (remote-write \"plc\" (coil 4) #t)\n      (remote-read \"plc\" (input 3) (into (holding 7)))\n      (remote-read \"plc\" (discrete 2) (into (coil 6)))))) (point \"coil-6\" (id (modbus (coil 6))) readable writable (static #f)) (point \"holding-7\" (id (modbus (holding 7))) readable writable (static 0)) (point \"coil-2\" (id (modbus (coil 2))) readable writable (static #f) (on-read (set! self (remote-ok? \"plc\")))) (point \"holding-9\" (id (modbus (holding 9))) readable writable (static 0) (on-read (set! self (min 60000 (remote-age-ms \"plc\"))))))\n",
 		 plc_port, options, main_port);
 }
 
@@ -554,7 +554,7 @@ TEST(RemoteMachineReadsIntoAVariableAndAPoint)
 	DEFER(svc_stop, &plc);
 	ASSERT_EQ(plc_start(&plc, true));
 	snprintf(text, sizeof(text),
-		 "(remote \"plc\" (port %u))\n(endpoint \"ep\" (mode tcp) (port %u))\n(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable (static 0)) (point \"holding-1\" (id (modbus (holding 1))) readable writable (static 0)) (point \"coil-0\" (id (modbus (coil 0))) readable writable (static #f)) (machine poll (initial run) (var seen 0)\n    (state run (on-tick (remote-read \"plc\" (input 3) (into seen))\n                        (remote-read \"plc\" (holding 3) (into (holding 1)))\n                        (set! (holding 0) seen)\n                        (set! (coil 0) (remote-ok? \"plc\"))))))\n",
+		 "(remote \"plc\" (port %u))\n(endpoint \"ep\" (transport tcp) (port %u))\n(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable (static 0)) (point \"holding-1\" (id (modbus (holding 1))) readable writable (static 0)) (point \"coil-0\" (id (modbus (coil 0))) readable writable (static #f)) (machine poll (initial run) (var seen 0)\n    (state run (on-tick (remote-read \"plc\" (input 3) (into seen))\n                        (remote-read \"plc\" (holding 3) (into (holding 1)))\n                        (set! (holding 0) seen)\n                        (set! (coil 0) (remote-ok? \"plc\"))))))\n",
 		 plc.port, main_port);
 	DEFER(svc_stop, &primary);
 	ASSERT_EQ(main_start(&primary, text, error, sizeof(error)));
@@ -664,7 +664,7 @@ TEST(GatewayDeviceFromAConfigForwardsToTheRemote)
 	DEFER(svc_stop, &gw);
 	port = ts_free_port();
 	snprintf(text, sizeof(text),
-		 "(remote \"plc\" (address \"127.0.0.1\") (port %u) (timeout-ms 1000))\n(endpoint \"ep\" (mode tcp) (port %u))\n(device \"front\" (id (modbus 5)) (gateway \"plc\" (unit-id 1)))\n",
+		 "(remote \"plc\" (address \"127.0.0.1\") (port %u) (timeout-ms 1000))\n(endpoint \"ep\" (transport tcp) (port %u))\n(device \"front\" (id (modbus 5)) (gateway \"plc\" (unit-id 1)))\n",
 		 plc.port, port);
 	ASSERT_MSG(main_start(&gw, text, error, sizeof(error)), "%s", error);
 	ASSERT_EQ(elk_device_info(elk_device_at(gw.ctx, 0), &info));
@@ -768,7 +768,7 @@ TEST(RemoteStateIsOnTheMetricsAndTheControlApi)
 	DEFER(svc_stop, &plc);
 	ASSERT_EQ(plc_start(&plc, true));
 	snprintf(text, sizeof(text),
-		 "(remote \"plc\" (port %u) (timeout-ms 500))\n(endpoint \"ep\" (mode tcp) (port %u) (http (port %u) (control on)))\n(device \"dev-1\" (id (modbus 1)) (point \"coil-0\" (id (modbus (coil 0))) readable writable (static #f) (on-write (remote-write \"plc\" (holding 5) 3))))\n",
+		 "(remote \"plc\" (port %u) (timeout-ms 500))\n(endpoint \"ep\" (transport tcp) (port %u) (http (port %u) (control on)))\n(device \"dev-1\" (id (modbus 1)) (point \"coil-0\" (id (modbus (coil 0))) readable writable (static #f) (on-write (remote-write \"plc\" (holding 5) 3))))\n",
 		 plc.port, main_port, http_port);
 	DEFER(svc_stop, &primary);
 	ASSERT_EQ(main_start(&primary, text, error, sizeof(error)));

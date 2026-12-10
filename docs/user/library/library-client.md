@@ -10,7 +10,7 @@ Start from @ref elk_client_options_defaults "elk_client_options_defaults()" (TCP
 
 ```c
 elk_client_options_t o = elk_client_options_defaults();
-o.mode       = ELK_MODE_RTU_TCP;   /* or TCP, UDP, RTU_UDP, ASCII_TCP, ASCII_UDP */
+o.transport  = ELK_TRANSPORT_RTU_TCP;   /* or TCP, UDP, RTU_UDP, ASCII_TCP, ASCII_UDP */
 o.address    = "192.168.1.20";        /* an IP address or a host name */
 o.port       = 502;
 o.timeout_ms = 500;
@@ -22,10 +22,10 @@ if (elk_client_open(&o, &c) != ELK_OK)
 	fprintf(stderr, "client: %s\n", elk_last_error(NULL));
 ```
 
-| Mode | Fields |
+| Transport | Fields |
 |---|---|
-| `ELK_MODE_TCP`, `UDP`, `RTU_TCP`, `RTU_UDP`, `ASCII_TCP`, `ASCII_UDP` | `address`, `port` |
-| `ELK_MODE_RTU_DEVICE`, `ASCII_DEVICE` (a serial line) | `path`, `baud`, `data_bits`, `parity`, `stop_bits`, and for an RS-485 bus the `rs485` member (a @ref elk_rs485_options_t "elk_rs485_options_t": `mode`, `rts_active_low`, `rts_delay_before_us`, `rts_delay_after_us`, `set_rts`, `set_rts_user`) |
+| `ELK_TRANSPORT_TCP`, `UDP`, `RTU_TCP`, `RTU_UDP`, `ASCII_TCP`, `ASCII_UDP` | `address`, `port` |
+| `ELK_TRANSPORT_RTU_DEVICE`, `ASCII_DEVICE` (a serial line) | `path`, `baud`, `data_bits`, `parity`, `stop_bits`, and for an RS-485 bus the `rs485` member (a @ref elk_rs485_options_t "elk_rs485_options_t": `mode`, `rts_active_low`, `rts_delay_before_us`, `rts_delay_after_us`, `set_rts`, `set_rts_user`) |
 
 The other modes are for servers and are refused. `rs485.mode` is `ELK_RS485_OFF` (the default), `ELK_RS485_KERNEL`, which asks the serial driver to toggle RTS around each transmission, or `ELK_RS485_RTS`, where the client toggles RTS itself (see [RS-485](../transports/transport-rtu.md#rs-485)); any other mode with `rs485.mode` set is refused with `ELK_ERR_INVALID`, and a driver that cannot do it fails the first call with `ELK_ERR_IO` and a message naming the device. The delays are 0 to 100000 microseconds; in the `RTS` mode they are exact, and the reply timeout starts when RTS has been released, not when the request was written, so a slow baud rate does not eat it. `rs485.set_rts` (only with `ELK_RS485_RTS`, `ELK_ERR_INVALID` otherwise) replaces the RTS line, as described for [servers](library-serve.md#rs-485-from-code); the client calls it on the thread that makes the call (or steps the remote), and it must not block.
 
@@ -39,7 +39,7 @@ The other modes are for servers and are refused. `rs485.mode` is `ELK_RS485_OFF`
 
 ### TLS
 
-Set `tls_enabled` to talk Modbus TCP over TLS (`ELK_MODE_TCP` only; port 0 then means 802). The handshake runs when the connection is made, within `timeout_ms`, and verifies the server by default:
+Set `tls_enabled` to talk Modbus TCP over TLS (`ELK_TRANSPORT_TCP` only; port 0 then means 802). The handshake runs when the connection is made, within `timeout_ms`, and verifies the server by default:
 
 ```c
 elk_client_options_t o = elk_client_options_defaults();
