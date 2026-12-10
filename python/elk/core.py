@@ -76,7 +76,7 @@ import threading
 import time
 import traceback
 from dataclasses import dataclass, field
-from typing import Any, Callable, Dict, Iterator, List, NamedTuple, Optional, Sequence, Tuple, Union
+from typing import Any, Callable, Dict, Iterator, List, Mapping, NamedTuple, Optional, Sequence, Tuple, Union
 
 from . import _lib
 from ._lib import lib
@@ -1082,6 +1082,47 @@ class EndpointOptions:
                 value = os.fsdecode(value)
             kwargs[f.name] = value
         return cls(**kwargs)
+
+
+@dataclass
+class BuildDevice:
+    """@brief One device of a BuildDesc.
+
+    The fields match `elk_device_options_t`: a name, protocol ids, points, endpoint bindings, device
+    faults and `any_unit`. Points are keyword dictionaries for `Device.add_point()`, so every point
+    option the Python API already has (ramp, sine, lag, clock, noise, degradation, callbacks, ...)
+    works in a build.
+    @param name Device name; None leaves it unnamed.
+    @param ids A ProtocolIds, or a Modbus unit id; 0 by default.
+    @param points Point keyword dictionaries, in definition order.
+    @param endpoints Ids of the endpoints that serve the device.
+    @param faults Device faults by kind name (for example `"delay"`), each a dictionary of
+        `Device.set_fault()` options.
+    @param any_unit Also answer every unit id that no other device has.
+    """
+    name: Optional[str] = None
+    ids: Union[ProtocolIds, int] = 0
+    points: Sequence[Mapping[str, Any]] = ()
+    endpoints: Sequence[str] = ()
+    faults: Mapping[str, Mapping[str, Any]] = field(default_factory=dict)
+    any_unit: bool = False
+
+
+@dataclass
+class BuildDesc:
+    """@brief A whole context for Context.build().
+
+    The descriptions are read once during the call and not kept. Endpoints are created but not
+    started, exactly like Context.serve(): drive them with Context.serve_all(), Endpoint.step() or
+    Endpoint.start().
+    @param devices Devices, built in order.
+    @param endpoints Endpoint options, built in order; an EndpointOptions or a dictionary of its
+        keyword arguments.
+    @param tui_ms Terminal UI interval, 0 = off, otherwise 10 to 60000.
+    """
+    devices: Sequence[BuildDevice] = ()
+    endpoints: Sequence[Union[EndpointOptions, Mapping[str, Any]]] = ()
+    tui_ms: int = 0
 
 
 class RtuTiming(NamedTuple):
@@ -2777,6 +2818,47 @@ class Context:
         self._devices: Dict[int, Device] = {}
         self._waiter: Optional[_Waiter] = None
         self._serving_all = False
+
+    @classmethod
+    def build(cls, desc: BuildDesc) -> "Context":
+        """@brief Builds a whole context in one call from a BuildDesc.
+
+        The Python counterpart of `elk_build()`: devices, their points, endpoint bindings, device
+        faults and endpoints are described as data and created together. Endpoints are created but
+        not started, like Context.serve(); drive them with Context.serve_all(), Endpoint.step() or
+        Endpoint.start(). On failure the half-built context is closed and the exception is raised.
+        @param desc The description.
+        @return The new Context.
+        @throws ElkError If the description is invalid or a device or endpoint cannot be created.
+        """
+        if not isinstance(desc, BuildDesc):
+            raise ElkError(f"build takes a BuildDesc, got {desc!r}")
+        ctx = cls()
+        try:
+            devices = []
+            for spec in desc.devices:
+                dev = ctx.add_device(spec.ids, spec.name)
+                for point in spec.points:
+                    dev.add_point(**dict(point))
+                for endpoint_id in spec.endpoints:
+                    dev.add_endpoint(endpoint_id)
+                if spec.any_unit:
+                    dev.set_any_unit(True)
+                devices.append((dev, spec))
+            for dev, spec in devices:
+                for kind, params in spec.faults.items():
+                    dev.set_fault(kind, **dict(params))
+            for options in desc.endpoints:
+                if isinstance(options, EndpointOptions):
+                    ctx.serve(options)
+                else:
+                    ctx.serve(**dict(options))
+            if desc.tui_ms:
+                ctx.set_tui(desc.tui_ms)
+            return ctx
+        except BaseException:
+            ctx.close()
+            raise
 
     def _check_open(self):
         if not self._h:
