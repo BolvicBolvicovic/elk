@@ -40,6 +40,11 @@ Four modes, never mixed on one page:
   Docker deployment), assuming the basics.
 - Reference and explanation: the generated API, config and CLI reference stays exact; the concept
   pages (architecture, transports, faults) keep the design rationale. The two stay separate.
+- The home page (`README.md`, the site home in `docs/site.json`) and the Doxygen project brief must
+  be realigned with what elk is aiming for: a simulation and verification framework that speaks
+  several protocols, not a Modbus device emulator. Today `README.md` opens with "A Modbus device
+  simulator." and the Doxygen brief repeats it, which undersells the endpoints, remotes, MQTT side
+  and the library.
 
 Writing style, on every page:
 
@@ -250,6 +255,12 @@ free; the cost of churn is that every change is paid again in Python, wasm and t
 - Each protocol declares which media it runs on (TCP, UDP, serial, TLS) and reuses the media from
   the precondition; no protocol owns sockets.
 - New protocols are added as adapters without touching media, devices or the endpoint facade.
+- The client is application-protocol agnostic as well: one `elk_client_*` should read a Modbus
+  register, an MQTT topic or whatever another supported protocol exposes, with the protocol taken
+  from the client options instead of from the function name. Today the client is Modbus-shaped
+  (`elk_client_read_holding_registers()`, `elk_client_write_coils()`, ...) with
+  `elk_client_request()` as the generic escape hatch, so check whether it really is agnostic and
+  settle a protocol-neutral request/response shape before freezing it.
 - Later, not designed yet: user-defined protocols (`(define-protocol "my-protocol" ...)` in
   [profiles/test.scm](https://github.com/BolvicBolvicovic/elk/blob/main/profiles/test.scm)) so a
   private protocol can be described in config; protocols land as internal adapters first, and this
