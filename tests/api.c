@@ -356,6 +356,42 @@ TEST(ApiBuildDeclaresRemotes)
 	ASSERT_EQ(info.unit_id, 3);
 }
 
+TEST(ApiBuildDeclaresAGateway)
+{
+	elk_t*				ctx = NULL;
+	elk_client_options_t		options = ELK_CLIENT_OPTIONS_INIT(.port = 4242);
+	elk_remote_options_t		remote = { .name = "plc", .options = options, .unit_id = 1 };
+	const elk_device_options_t	device = {
+		.name = "gw",
+		.gateway = "plc",
+		.gateway_unit = 7,
+	};
+	const elk_options_t		desc = {
+		.devices = &device,
+		.device_count = 1,
+		.remotes = &remote,
+		.remote_count = 1,
+	};
+	elk_device_info_t		info;
+
+	ASSERT_EQ(elk_build(&ctx, &desc), ELK_OK);
+	DEFER(ts_defer_destroy, &ctx);
+	ASSERT(elk_device_info(elk_device_at(ctx, 0), &info));
+	ASSERT(info.gateway != NULL && strcmp(info.gateway, "plc") == 0);
+	ASSERT_EQ(info.gateway_unit, 7);
+}
+
+TEST(ApiBuildNamesAnInvalidGateway)
+{
+	elk_t*				ctx = NULL;
+	elk_device_options_t		device = { .name = "gw", .gateway = "nope" };
+	const elk_options_t		desc = { .devices = &device, .device_count = 1 };
+
+	ASSERT_EQ(elk_build(&ctx, &desc), ELK_ERR_INVALID);
+	ASSERT(ctx == NULL);
+	ASSERT(strstr(elk_last_error(NULL), "devices[gw].gateway") != NULL);
+}
+
 TEST(ApiBuildNamesAnInvalidRemote)
 {
 	elk_t*			ctx = NULL;

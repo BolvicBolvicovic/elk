@@ -1099,6 +1099,9 @@ class BuildDevice:
     @param faults Device faults by kind name (for example `"delay"`), each a dictionary of
         `Device.set_fault()` options.
     @param any_unit Also answer every unit id that no other device has.
+    @param gateway Name of the remote the device forwards every request to, like
+        `Device.set_gateway()`; None for an ordinary device. A gateway device has no points.
+    @param gateway_unit Unit id sent to that remote; 0 means the unit of each request.
     """
     name: Optional[str] = None
     ids: Union[ProtocolIds, int] = 0
@@ -1106,6 +1109,8 @@ class BuildDevice:
     endpoints: Sequence[str] = ()
     faults: Mapping[str, Mapping[str, Any]] = field(default_factory=dict)
     any_unit: bool = False
+    gateway: Optional[str] = None
+    gateway_unit: int = 0
 
 
 @dataclass
@@ -2879,6 +2884,8 @@ class Context:
             for spec in desc.remotes:
                 ctx.add_remote(spec.name, **dict(spec.options))
             for dev, spec in devices:
+                if spec.gateway is not None:
+                    dev.set_gateway(spec.gateway, spec.gateway_unit)
                 for kind, params in spec.faults.items():
                     dev.set_fault(kind, **dict(params))
             for spec in desc.endpoints:

@@ -2572,6 +2572,21 @@ elk_build(elk_t** out, const elk_options_t* options)
 			return build_abort(out, entry_fail(ctx, result, where));
 	}
 
+	/* A gateway needs its remote, and a gateway device takes no points, so it is set here. */
+	for (u32 i = 0; i < options->device_count; i++)
+	{
+		const elk_device_options_t*	d = &options->devices[i];
+		char				device_where[80];
+
+		if (!d->gateway)
+			continue;
+		entry_where(device_where, sizeof(device_where), NULL, "devices", d->name, i);
+		snprintf(where, sizeof(where), "%s.gateway", device_where);
+		result = elk_device_set_gateway(devices[i], d->gateway, d->gateway_unit);
+		if (result != ELK_OK)
+			return build_abort(out, entry_fail(ctx, result, where));
+	}
+
 	for (u32 i = 0; i < options->endpoint_count; i++)
 	{
 		elk_endpoint_t*	endpoint;
