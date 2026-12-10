@@ -40,6 +40,8 @@ struct elk_device_options_t
     uint32_t                endpoint_count;
     const elk_fault_t* const* faults;   /* indexed by elk_fault_kind_t; NULL = none */
     bool                    any_unit;
+    const char*             gateway;    /* remote to forward every request to; NULL = none */
+    uint8_t                 gateway_unit;   /* unit id sent to that remote; 0 = the request's */
 };
 ```
 
@@ -72,9 +74,13 @@ the fields to change as for the endpoint initializer, or set them afterwards; ne
 need an IP literal as address. Remotes are declared before the endpoints and connect lazily, so a
 build never waits for a PLC.
 
-The build order is devices, points, `any_unit`, endpoint bindings, remotes, endpoints (each with
-its faults, applied as `elk_endpoint_create()` does), then device faults (so a fault is checked
-against the transports that will carry it).
+A device with a `gateway` forwards every request to that remote (`(gateway "REMOTE")` in a config)
+and takes no points, exactly as `elk_device_set_gateway()` requires; a failure names
+`devices[gw].gateway`.
+
+The build order is devices, points, `any_unit`, endpoint bindings, remotes, gateways, endpoints
+(each with its faults, applied as `elk_endpoint_create()` does), then device faults (so a fault is
+checked against the transports that will carry it).
 Options with no endpoints build a device-only context, exactly as a config without
 `(endpoint ...)` does.
 

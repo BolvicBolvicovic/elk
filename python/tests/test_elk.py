@@ -797,6 +797,15 @@ class BuildTest(unittest.TestCase):
         self.assertEqual([r.name for r in ctx.remotes], ["plc"])
         self.assertEqual(ctx.remote("plc").unit_id, 3)
 
+    def test_build_declares_gateway_devices(self):
+        ctx = elk.Context.build(elk.BuildDesc(
+            devices=[elk.BuildDevice(name="gw", gateway="plc", gateway_unit=2)],
+            remotes=[elk.BuildRemote("plc", {"port": 4242, "unit": 1})],
+        ))
+        self.addCleanup(ctx.close)
+        info = ctx.devices[0].info()
+        self.assertEqual((info.gateway, info.gateway_unit), ("plc", 2))
+
     def test_build_closes_a_half_built_context_on_a_bad_remote(self):
         with self.assertRaises(ElkError):
             elk.Context.build(elk.BuildDesc(

@@ -1726,14 +1726,19 @@ struct elk_device_options_t
 	const elk_fault_t* const* faults;	/**< indexed by elk_fault_kind_t; a NULL entry means no
 						     fault of that kind, NULL itself none */
 	bool			any_unit;	/**< also answer every unit id no other device has */
+	const char*		gateway;	/**< name of the remote the device forwards every request to,
+						     as elk_device_set_gateway(); NULL for an ordinary device;
+						     a gateway device has no points */
+	uint8_t			gateway_unit;	/**< unit id sent to that remote; 0 = the unit of each
+						     request */
 };
 
 /**
  * @brief The options of a whole context for elk_build().
  *
  * The arrays are read during the build and not kept. Devices are created first, then their
- * points, endpoint bindings and the remotes, then the endpoints, the endpoint faults and the
- * device faults. Options with no endpoints build a device-only context, as a config without
+ * points, endpoint bindings and the remotes, the gateways, the endpoints (with their faults) and
+ * the device faults. Options with no endpoints build a device-only context, as a config without
  * `(endpoint ...)` does.
  *
  * An endpoint entry is an elk_endpoint_options_t used as it is; its faults field, which
