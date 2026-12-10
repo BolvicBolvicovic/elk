@@ -29,6 +29,8 @@ typedef struct device_custom_fc_t device_custom_fc_t;
 typedef struct device_access_t device_access_t;
 typedef enum access_target_t access_target_t;
 typedef struct elk_device_t device_t;
+/** @brief Host callback attached to one point: runs when a Modbus client reads or writes it. */
+typedef void (*device_point_fn)(void* user, device_t* dev, const device_access_t* access);
 /** @brief The API context (include/elk.h), opaque to this layer. */
 typedef struct elk_t elk_t;
 /**
@@ -114,6 +116,12 @@ struct point_t
 	model_t		model;			/**< POINT_MODEL shape; noise modifier of POINT_RAMP */
 	/** Human note shown in the register view and web UI. device_add_point() copies a NUL-terminated string of at most DEVICE_NOTE_MAX-1 bytes; NULL means none. */
 	const char*	note;
+	/** @brief Host callback run before a client read serves the point (NULL: none). */
+	device_point_fn	on_read;
+	void*		on_read_user;
+	/** @brief Host callback run after a client write applied to the point (NULL: none). */
+	device_point_fn	on_write;
+	void*		on_write_user;
 };
 
 /**
@@ -260,7 +268,7 @@ enum access_target_t
 	ACCESS_CANOPEN,		/**< an FC 2B/0D object transfer */
 };
 
-/** @brief One Modbus client access handed to a device's access hook. */
+/** @brief One Modbus client access, handed to a device hook, a point callback or a custom fault handler. */
 struct device_access_t
 {
 	bool		write;		/**< a write (values set) rather than a read */
@@ -342,6 +350,7 @@ struct elk_device_t
 	space_t		spaces[SPACE_COUNT];
 	struct machine_system_t* machines; /**< up to MACHINE_MAX_MACHINES, arena-backed */
 	struct action_system_t* actions; /**< point actions (on-read/on-write), arena-backed, NULL when none */
+	u32		point_hooks;	/**< points carrying an on_read or on_write callback */
 	/** @brief Host hook run on Modbus client reads/writes (NULL: none); returns 0 or an exception code. */
 	u8		(*access_fn)(void* user, device_t* dev, const device_access_t* access);
 	void*		access_user;

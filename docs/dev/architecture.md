@@ -37,7 +37,7 @@
    one that matches the request (function codes, address filter, device or point target) rolls its
    trigger (percent, `every`/`fire` or schedule) and its handler (`fault_custom_fn`, an internal
    callback with a `void* user`) is called with `fired` true or false, in install order, before the
-   access hook and point actions, so it can change what the request then reads. Broadcasts (NULL
+   access hook, point callbacks and actions, so it can change what the request then reads. Broadcasts (NULL
    rng), listen-only devices and gateway devices (forwarded, not processed locally) never decide
    them. They roll before the built-in kinds, and a device without custom faults draws exactly the
    same random numbers as before. A failed handler is only logged at debug level; the request is
@@ -468,9 +468,9 @@ decides how often to poll.
 Sampling is side-effect free in the sense that matters: it does exactly the time update a Modbus read starts with,
 and nothing else. `device_tick()` moves ramps, models, clocks and machines to `now_ms` (they are computed at request
 time, so without it an idle device would never change), and that is a function of time only, so polling more or
-less often gives the same values (a lag uses its exact discrete solution). A poll never calls the access, written or
-frame hooks, point actions (`on-read` and `on-write` only run on the client path), fault decisions or any request
-counter, and no behaviour advances on a read. Values that host writes, client writes, machines or remote replies
+less often gives the same values (a lag uses its exact discrete solution). A poll never calls the access, written,
+frame or connection hooks, the point callbacks or actions (`on-read` and `on-write` only run on the client path),
+fault decisions or any request counter, and no behaviour advances on a read. Values that host writes, client writes, machines or remote replies
 changed are in the tables already, so the next poll reports them and no write path knows the watch. It runs inside an
 endpoint step with the context lock held and never locks or blocks.
 

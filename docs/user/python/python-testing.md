@@ -9,25 +9,29 @@ status screen and a setpoint raiser) in
 
 ## A fixture in one function
 
-`running_station()` in the example builds the device, installs the hook, pins the inflow so every run
-has the same curve, serves on free loopback ports with the control API on, and closes everything on
-exit. The process model is *not* ticking: a test moves simulated time by calling `process.tick()`,
-which makes tests fast and deterministic. The function yields a `Station`, a small object that holds `ctx`, `dev`, `process`, `policy`, `endpoint` and the ports, and has `client()` (a new `Client`) and `http(method, path, body)` (a call to the runtime control API of [runtime control](python-lifetimes.md#runtime-control)). The excerpt omits the lines that also install the post-write hook and the vendor function code of the [hooks](python-hooks.md).
+`running_station()` in the example builds the device with its point callbacks, pins the inflow so
+every run has the same curve, serves on free loopback ports with the control API on, and closes
+everything on exit. The process model is *not* ticking: a test moves simulated time by calling
+`process.tick()`, which makes tests fast and deterministic. The function yields a `Station`, a small
+object that holds `ctx`, `dev`, `process`, `guards`, `endpoint` and the ports, and has `client()` (a
+new `Client`) and `http(method, path, body)` (a call to the runtime control API of
+[runtime control](python-lifetimes.md#runtime-control)). The excerpt omits the lines that also attach
+the process to the guards' point callbacks and install the vendor function code of the
+[hooks](python-hooks.md).
 
 ```python
 @contextlib.contextmanager
 def running_station():
     with elk.Context() as ctx:
-        dev = build_station(ctx)
+        dev, guards = build_station(ctx)
         process = Process(dev)
-        policy = Policy(dev, process)
-        dev.set_access_hook(policy)
+        guards.process = process
         dev.set_value("input", INFLOW, 40.0)        # no ramp: the same level curve on every run
         options = elk.EndpointOptions(port=0, http_address="127.0.0.1",
                                        http_port=0, http_control=True)
         with ctx.serve(options).start() as endpoint:
             options.port, options.http_port = endpoint.port, endpoint.http_port
-            yield Station(ctx, dev, process, policy, endpoint, options)
+            yield Station(ctx, dev, process, guards, endpoint, options)
 ```
 
 Free ports (`port=0`, read back with \ref elk::core::Endpoint::port "Endpoint.port", or \ref elk::core::Served "Served.port" with \ref elk::core::serve "serve()") matter as soon as
@@ -53,9 +57,9 @@ class PumpStationTest(unittest.TestCase):
     def test_setpoint_rules(self):
         self.assertTrue(raise_setpoint(self.plc, 1.0))
         self.assertEqual(read_status(self.plc)["setpoint"], 3.5)
-        self.assertFalse(raise_setpoint(self.plc, 10.0))          # exception 03
-        self.assertEqual(read_status(self.plc)["setpoint"], 3.5)  # unchanged
-        self.assertEqual(self.station.policy.refused, 1)
+        self.assertFalse(raise_setpoint(self.plc, 10.0))          # put back by the callback
+        self.assertEqual(read_status(self.plc)["setpoint"], 3.5)  # the last good value
+        self.assertEqual(self.station.guards.repaired, 1)
 
     def test_alarms_event_log_and_fifo(self):
         process = self.station.process
@@ -79,9 +83,8 @@ Ran 8 tests in 0.183s
 OK
 ```
 
-The tests check the station and the client together: that the setpoint raiser copes with
-exception 03, that a status screen shows the alarms, that an injected exception 06 reaches the
-caller:
+The tests check the station and the client together: that the setpoint raiser copes with a repaired
+write, that a status screen shows the alarms, that an injected exception 06 reaches the caller:
 
 ```python
 def test_client_survives_an_injected_exception(self):
@@ -116,10 +119,9 @@ and tests that use it, parametrized:
 
 ```python
 @pytest.mark.parametrize("setpoint", [0.0, 0.4, 4.6, 9.0, float("nan")])
-def test_bad_setpoints_are_refused(station, setpoint):
-    with station.client() as plc, pytest.raises(ModbusException) as raised:
-        plc.write_f32(ps.SETPOINT, setpoint)
-    assert raised.value.code == 3
+def test_bad_setpoints_are_repaired(station, setpoint):
+    with station.client() as plc:
+        plc.write_f32(ps.SETPOINT, setpoint)   # a write is never refused; the callback repairs it
     assert station.dev.get_value("holding", ps.SETPOINT) == 2.5
 ```
 

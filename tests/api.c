@@ -581,6 +581,423 @@ TEST(ApiWrittenHookRunsOncePerDeviceOnBroadcastExecute)
 	ASSERT_EQ(written_log.values[0][0] == 0x2A && written_log.values[1][0] == 0x2A);
 }
 
+/* ---- per-point on-read/on-write callbacks ---- */
+
+/* Tags handed to the logging callback as its user pointer, so a test can tell which point ran. */
+enum point_tag_t
+{
+	TAG_HOLDING_0,
+	TAG_HOLDING_1,
+	TAG_HOLDING_2,
+	TAG_COIL_0,
+	TAG_DISCRETE_0,
+	TAG_INPUT_0,
+	TAG_DECL_READ,
+	TAG_DECL_WRITE,
+};
+
+#define POINT_LOG_MAX 8
+
+static struct point_log_t
+{
+	int		calls;
+	int		tags[POINT_LOG_MAX];	/* tag of the callback that ran, in call order */
+	elk_access_t	seen[POINT_LOG_MAX];
+	uint16_t	values[POINT_LOG_MAX][8];
+	double		refresh;	/* the on-read of holding 0 sets it to this */
+	bool		reentrant;	/* every on-write sets holding 3 to the call count */
+} point_log;
+
+/* One logging callback serves as every on-read and on-write installed below. */
+static void
+log_point(void* user, elk_device_t* dev, const elk_access_t* a)
+{
+	int	n = point_log.calls++;
+
+	if (a->kind == ELK_ACCESS_READ &&
+	    point_log.refresh &&
+	    (int)(intptr_t)user == TAG_HOLDING_0)
+		(void)elk_device_set_value(dev, ELK_HOLDING, 0, point_log.refresh);
+	if (a->kind == ELK_ACCESS_WRITE &&
+	    point_log.reentrant)
+		(void)elk_device_set_value(dev, ELK_HOLDING, 3, point_log.calls);
+	if (n >= POINT_LOG_MAX)
+		return;
+	point_log.tags[n] = (int)(intptr_t)user;
+	point_log.seen[n] = *a;
+	if (a->values)
+		memcpy(point_log.values[n], a->values,
+		       (a->count < 8 ? a->count : 8) * sizeof(uint16_t));
+}
+
+static void
+install_on_read(elk_device_t* dev, elk_space_t space, uint32_t address, int tag)
+{
+	ASSERT_EQ(elk_point_on_read(dev, space, address, log_point, (void*)(intptr_t)tag), ELK_OK);
+}
+
+static void
+install_on_write(elk_device_t* dev, elk_space_t space, uint32_t address, int tag)
+{
+	ASSERT_EQ(elk_point_on_write(dev, space, address, log_point, (void*)(intptr_t)tag), ELK_OK);
+}
+
+static uint32_t
+point_pdu(elk_device_t* dev, const u8* req, u32 len, u8* resp)
+{
+	return modbus_handle_pdu(dev, 0, req, len, resp);
+}
+
+static elk_device_t*
+point_device(elk_t** ctx)
+{
+	elk_device_t*	dev = NULL;
+	elk_point_t	p;
+
+	elk_create(ctx);
+	elk_add_device(*ctx, 1, "hook", &dev);
+	for (uint32_t i = 0; i < 4; i++)
+	{
+		p = holding(i, 1);
+		(void)elk_device_add_point(dev, &p);
+	}
+	p = holding(10, 5);
+	p.read_only = true;
+	(void)elk_device_add_point(dev, &p);
+	p = (elk_point_t){ .space = ELK_COIL, .address = 0, .type = ELK_TYPE_BOOL };
+	(void)elk_device_add_point(dev, &p);
+	p = (elk_point_t){ .space = ELK_DISCRETE, .address = 0, .type = ELK_TYPE_BOOL, .value = 1 };
+	(void)elk_device_add_point(dev, &p);
+	p = (elk_point_t){ .space = ELK_INPUT, .address = 0, .type = ELK_TYPE_U16, .value = 2 };
+	(void)elk_device_add_point(dev, &p);
+	p = (elk_point_t){ .space = ELK_HOLDING, .address = 20, .type = ELK_TYPE_STRING,
+			   .length = 2, .text = "hi" };
+	(void)elk_device_add_point(dev, &p);
+	memset(&point_log, 0, sizeof(point_log));
+	return dev;
+}
+
+TEST(ApiPointOnReadRefreshesValuesBeforeAClientRead)
+{
+	elk_t*	ctx = NULL;
+	DEFER(ts_defer_destroy, &ctx);
+	elk_device_t* dev = point_device(&ctx);
+	u8	resp[260];
+	u8	req[] = { FC_READ_HOLDING_REGISTERS, 0, 0, 0, 2 };
+
+	install_on_read(dev, ELK_HOLDING, 0, TAG_HOLDING_0);
+	point_log.refresh = 321;
+	ASSERT_EQ(point_pdu(dev, req, sizeof(req), resp), 6);
+	ASSERT_EQ(resp[2] == 0x01 && resp[3] == 0x41 && resp[5] == 1);
+	/* one call for the one point with a callback, for the whole request range */
+	ASSERT_EQ(point_log.calls == 1 && point_log.tags[0] == TAG_HOLDING_0);
+	ASSERT_EQ(point_log.seen[0].kind == ELK_ACCESS_READ);
+	ASSERT_EQ(point_log.seen[0].space == ELK_HOLDING && point_log.seen[0].address == 0);
+	ASSERT_EQ(point_log.seen[0].count == 2 && point_log.seen[0].values == NULL);
+	ASSERT_EQ(point_log.seen[0].function_code, FC_READ_HOLDING_REGISTERS);
+}
+
+TEST(ApiPointOnReadRunsForEveryReadFunction)
+{
+	elk_t*	ctx = NULL;
+	DEFER(ts_defer_destroy, &ctx);
+	elk_device_t* dev = point_device(&ctx);
+	u8	resp[260];
+	u8	coils[] = { FC_READ_COILS, 0, 0, 0, 1 };
+	u8	discrete[] = { FC_READ_DISCRETE_INPUTS, 0, 0, 0, 1 };
+	u8	holding[] = { FC_READ_HOLDING_REGISTERS, 0, 0, 0, 1 };
+	u8	input[] = { FC_READ_INPUT_REGISTERS, 0, 0, 0, 1 };
+	u8	rw[] = { FC_READ_WRITE_MULTIPLE_REGISTERS, 0, 0, 0, 1, 0, 2, 0, 1, 2, 0, 5 };
+
+	install_on_read(dev, ELK_COIL, 0, TAG_COIL_0);
+	install_on_read(dev, ELK_DISCRETE, 0, TAG_DISCRETE_0);
+	install_on_read(dev, ELK_INPUT, 0, TAG_INPUT_0);
+	install_on_read(dev, ELK_HOLDING, 0, TAG_HOLDING_0);
+
+	ASSERT_EQ(point_pdu(dev, coils, sizeof(coils), resp) == 3);
+	ASSERT_EQ(point_log.calls == 1 && point_log.tags[0] == TAG_COIL_0);
+	ASSERT_EQ(point_log.seen[0].kind == ELK_ACCESS_READ && point_log.seen[0].space == ELK_COIL);
+	ASSERT_EQ(point_log.seen[0].count == 1 && point_log.seen[0].function_code == FC_READ_COILS);
+
+	ASSERT_EQ(point_pdu(dev, discrete, sizeof(discrete), resp) == 3);
+	ASSERT_EQ(point_log.calls == 2 && point_log.tags[1] == TAG_DISCRETE_0);
+	ASSERT_EQ(point_log.seen[1].space == ELK_DISCRETE && point_log.seen[1].function_code == FC_READ_DISCRETE_INPUTS);
+
+	ASSERT_EQ(point_pdu(dev, holding, sizeof(holding), resp) == 4);
+	ASSERT_EQ(point_log.calls == 3 && point_log.tags[2] == TAG_HOLDING_0);
+	ASSERT_EQ(point_log.seen[2].space == ELK_HOLDING && point_log.seen[2].function_code == FC_READ_HOLDING_REGISTERS);
+
+	ASSERT_EQ(point_pdu(dev, input, sizeof(input), resp) == 4);
+	ASSERT_EQ(point_log.calls == 4 && point_log.tags[3] == TAG_INPUT_0);
+	ASSERT_EQ(point_log.seen[3].space == ELK_INPUT && point_log.seen[3].function_code == FC_READ_INPUT_REGISTERS);
+
+	/* only the read half of 17 notifies: the write half touches holding 2, without a callback */
+	ASSERT_EQ(point_pdu(dev, rw, sizeof(rw), resp) == 4);
+	ASSERT_EQ(point_log.calls == 5 && point_log.tags[4] == TAG_HOLDING_0);
+	ASSERT_EQ(point_log.seen[4].function_code == FC_READ_WRITE_MULTIPLE_REGISTERS);
+	ASSERT_EQ(point_log.seen[4].space == ELK_HOLDING && point_log.seen[4].address == 0);
+}
+
+TEST(ApiPointOnWriteRunsAfterEachClientWriteFunction)
+{
+	elk_t*	ctx = NULL;
+	DEFER(ts_defer_destroy, &ctx);
+	elk_device_t* dev = point_device(&ctx);
+	u8	resp[260];
+	u8	coil[] = { FC_WRITE_SINGLE_COIL, 0, 0, 0xFF, 0x00 };
+	u8	single[] = { FC_WRITE_SINGLE_REGISTER, 0, 2, 0x12, 0x34 };
+	u8	multi[] = { FC_WRITE_MULTIPLE_REGISTERS, 0, 0, 0, 2, 4, 0, 7, 0, 8 };
+	u8	coils[] = { FC_WRITE_MULTIPLE_COILS, 0, 0, 0, 1, 1, 0 };
+	u8	mask[] = { FC_MASK_WRITE_REGISTER, 0, 1, 0x00, 0xF0, 0x00, 0x0A };
+	u8	rw[] = { FC_READ_WRITE_MULTIPLE_REGISTERS, 0, 0, 0, 1, 0, 1, 0, 1, 2, 0, 9 };
+	u8	read[] = { FC_READ_HOLDING_REGISTERS, 0, 0, 0, 1 };
+	double	v = 0;
+
+	install_on_write(dev, ELK_COIL, 0, TAG_COIL_0);
+	install_on_write(dev, ELK_HOLDING, 0, TAG_HOLDING_0);
+	install_on_write(dev, ELK_HOLDING, 1, TAG_HOLDING_1);
+	install_on_write(dev, ELK_HOLDING, 2, TAG_HOLDING_2);
+	point_log.reentrant = true;
+
+	ASSERT_EQ(point_pdu(dev, coil, sizeof(coil), resp), 5);
+	ASSERT_EQ(point_log.calls == 1 && point_log.tags[0] == TAG_COIL_0);
+	ASSERT_EQ(point_log.seen[0].kind == ELK_ACCESS_WRITE);
+	ASSERT_EQ(point_log.seen[0].space == ELK_COIL && point_log.seen[0].address == 0);
+	ASSERT_EQ(point_log.seen[0].count == 1);
+	ASSERT_EQ(point_log.values[0][0] == 1 && point_log.seen[0].function_code == FC_WRITE_SINGLE_COIL);
+
+	ASSERT_EQ(point_pdu(dev, single, sizeof(single), resp), 5);
+	ASSERT_EQ(point_log.calls == 2 && point_log.tags[1] == TAG_HOLDING_2);
+	ASSERT_EQ(point_log.seen[1].space == ELK_HOLDING);
+	ASSERT_EQ(point_log.seen[1].address == 2 && point_log.values[1][0] == 0x1234);
+	ASSERT_EQ(point_log.seen[1].function_code, FC_WRITE_SINGLE_REGISTER);
+
+	/* a write spanning holding 0 and 1 notifies both points, in address order */
+	ASSERT_EQ(point_pdu(dev, multi, sizeof(multi), resp), 5);
+	ASSERT_EQ(point_log.calls == 4 &&
+		  point_log.tags[2] == TAG_HOLDING_0 && point_log.tags[3] == TAG_HOLDING_1);
+	ASSERT_EQ(point_log.seen[2].count == 2 && point_log.seen[2].address == 0);
+	ASSERT_EQ(point_log.values[2][0] == 7 && point_log.values[2][1] == 8);
+	ASSERT_EQ(point_log.values[3][0] == 7 && point_log.values[3][1] == 8);
+	ASSERT_EQ(point_log.seen[2].function_code, FC_WRITE_MULTIPLE_REGISTERS);
+
+	ASSERT_EQ(point_pdu(dev, coils, sizeof(coils), resp), 5);
+	ASSERT_EQ(point_log.calls == 5 && point_log.tags[4] == TAG_COIL_0);
+	ASSERT_EQ(point_log.seen[4].space == ELK_COIL);
+	ASSERT_EQ(point_log.values[4][0] == 0 && point_log.seen[4].function_code == FC_WRITE_MULTIPLE_COILS);
+
+	/* holding 1 is 1: (1 & 0x00F0) | (0x000A & ~0x00F0) = 0x0A, the stored value */
+	ASSERT_EQ(point_pdu(dev, mask, sizeof(mask), resp), 7);
+	ASSERT_EQ(point_log.calls == 6 && point_log.tags[5] == TAG_HOLDING_1);
+	ASSERT_EQ(point_log.values[5][0] == 0x0A);
+	ASSERT_EQ(point_log.seen[5].function_code, FC_MASK_WRITE_REGISTER);
+
+	/* only the write half of 17 notifies */
+	ASSERT_EQ(point_pdu(dev, rw, sizeof(rw), resp), 4);
+	ASSERT_EQ(point_log.calls == 7 && point_log.tags[6] == TAG_HOLDING_1);
+	ASSERT_EQ(point_log.seen[6].address == 1 && point_log.values[6][0] == 9);
+	ASSERT_EQ(point_log.seen[6].function_code, FC_READ_WRITE_MULTIPLE_REGISTERS);
+
+	/* the callback's own host write did not recurse, and reads are not notified */
+	ASSERT_EQ(point_pdu(dev, read, sizeof(read), resp) == 4 && point_log.calls == 7);
+	ASSERT_EQ(elk_device_get_value(dev, ELK_HOLDING, 3, &v) == ELK_OK && v == 7);
+}
+
+TEST(ApiPointOnWriteRunsBeforeOnReadForReadWriteMultiple)
+{
+	elk_t*	ctx = NULL;
+	DEFER(ts_defer_destroy, &ctx);
+	elk_device_t* dev = point_device(&ctx);
+	u8	resp[260];
+	u8	req[] = { FC_READ_WRITE_MULTIPLE_REGISTERS, 0, 0, 0, 1, 0, 0, 0, 1, 2, 0, 9 };
+
+	install_on_write(dev, ELK_HOLDING, 0, TAG_HOLDING_0);
+	install_on_read(dev, ELK_HOLDING, 0, TAG_HOLDING_0);
+	point_log.refresh = 100;
+	ASSERT_EQ(point_pdu(dev, req, sizeof(req), resp), 4);
+	ASSERT_EQ(point_log.calls == 2 &&
+		  point_log.seen[0].kind == ELK_ACCESS_WRITE &&
+		  point_log.seen[1].kind == ELK_ACCESS_READ);
+	ASSERT_EQ(point_log.seen[0].address == 0 && point_log.values[0][0] == 9);
+	ASSERT_EQ(point_log.seen[1].count == 1 && point_log.seen[1].values == NULL);
+	/* the read half served the refreshed value, not what the write half stored */
+	ASSERT_EQ(resp[2] == 0 && resp[3] == 100);
+}
+
+TEST(ApiPointCallbacksRunOncePerPointInAddressOrder)
+{
+	elk_t*	ctx = NULL;
+	DEFER(ts_defer_destroy, &ctx);
+	elk_device_t* dev = point_device(&ctx);
+	u8	resp[260];
+	u8	read[] = { FC_READ_HOLDING_REGISTERS, 0, 0, 0, 3 };
+	u8	write[] = { FC_WRITE_MULTIPLE_REGISTERS, 0, 0, 0, 3, 6, 0, 7, 0, 8, 0, 9 };
+	uint16_t words[3];
+
+	install_on_read(dev, ELK_HOLDING, 0, TAG_HOLDING_0);
+	install_on_read(dev, ELK_HOLDING, 1, TAG_HOLDING_1);
+	install_on_read(dev, ELK_HOLDING, 2, TAG_HOLDING_2);
+	install_on_write(dev, ELK_HOLDING, 0, TAG_HOLDING_0);
+	install_on_write(dev, ELK_HOLDING, 1, TAG_HOLDING_1);
+	install_on_write(dev, ELK_HOLDING, 2, TAG_HOLDING_2);
+
+	ASSERT_EQ(point_pdu(dev, read, sizeof(read), resp), 8);
+	ASSERT_EQ(point_log.calls == 3);
+	for (int i = 0; i < 3; i++)
+	{
+		ASSERT_EQ(point_log.tags[i] == TAG_HOLDING_0 + i);
+		ASSERT_EQ(point_log.seen[i].kind == ELK_ACCESS_READ);
+		ASSERT_EQ(point_log.seen[i].address == 0 && point_log.seen[i].count == 3);
+		ASSERT_EQ(point_log.seen[i].values == NULL);
+	}
+
+	point_log.calls = 0;
+	ASSERT_EQ(point_pdu(dev, write, sizeof(write), resp), 5);
+	ASSERT_EQ(point_log.calls == 3);
+	for (int i = 0; i < 3; i++)
+	{
+		ASSERT_EQ(point_log.tags[i] == TAG_HOLDING_0 + i);
+		ASSERT_EQ(point_log.seen[i].kind == ELK_ACCESS_WRITE);
+		ASSERT_EQ(point_log.seen[i].address == 0 && point_log.seen[i].count == 3);
+		ASSERT_EQ(point_log.values[i][0] == 7 &&
+			  point_log.values[i][1] == 8 &&
+			  point_log.values[i][2] == 9);
+	}
+	ASSERT_EQ(elk_device_read(dev, ELK_HOLDING, 0, 3, words), ELK_OK);
+	ASSERT_EQ(words[0] == 7 && words[1] == 8 && words[2] == 9);
+}
+
+TEST(ApiPointCallbacksAreSkippedForHostCallsAndExceptions)
+{
+	elk_t*	ctx = NULL;
+	DEFER(ts_defer_destroy, &ctx);
+	elk_device_t* dev = point_device(&ctx);
+	u8	resp[260];
+	u8	undefined_read[] = { FC_READ_HOLDING_REGISTERS, 0x01, 0x00, 0, 1 };
+	u8	undefined_write[] = { FC_WRITE_SINGLE_REGISTER, 0x01, 0x00, 0, 1 };
+	u8	read_only_write[] = { FC_WRITE_SINGLE_REGISTER, 0, 10, 0, 1 };
+	u8	bad_value[] = { FC_WRITE_SINGLE_COIL, 0, 0, 0x12, 0x34 };
+	char	text[8];
+	uint16_t word = 5;
+
+	install_on_read(dev, ELK_HOLDING, 0, TAG_HOLDING_0);
+	install_on_write(dev, ELK_HOLDING, 0, TAG_HOLDING_0);
+
+	/* requests answered with an exception never reach the callbacks */
+	ASSERT_EQ(point_pdu(dev, undefined_read, sizeof(undefined_read), resp) == 2 && resp[1] == 2);
+	ASSERT_EQ(point_pdu(dev, undefined_write, sizeof(undefined_write), resp) == 2 && resp[1] == 2);
+	ASSERT_EQ(point_pdu(dev, read_only_write, sizeof(read_only_write), resp) == 2 && resp[1] == 2);
+	ASSERT_EQ(point_pdu(dev, bad_value, sizeof(bad_value), resp) == 2 && resp[1] == 3);
+
+	/* host reads and writes see the stored value, with no callback */
+	ASSERT_EQ(elk_device_write(dev, ELK_HOLDING, 0, 1, &word), ELK_OK);
+	ASSERT_EQ(elk_device_set_value(dev, ELK_HOLDING, 1, 3), ELK_OK);
+	ASSERT_EQ(elk_device_read(dev, ELK_HOLDING, 0, 1, &word), ELK_OK);
+	ASSERT_EQ(elk_device_get_string(dev, ELK_HOLDING, 20, text, sizeof(text)), ELK_OK);
+	ASSERT_EQ(point_log.calls, 0);
+}
+
+TEST(ApiPointCallbacksCanBeReplacedAndCleared)
+{
+	elk_t*	ctx = NULL;
+	DEFER(ts_defer_destroy, &ctx);
+	elk_device_t* dev = point_device(&ctx);
+	u8	resp[260];
+	u8	read[] = { FC_READ_HOLDING_REGISTERS, 0, 0, 0, 1 };
+	u8	write[] = { FC_WRITE_SINGLE_REGISTER, 0, 0, 0, 5 };
+
+	install_on_read(dev, ELK_HOLDING, 0, TAG_HOLDING_0);
+	ASSERT_EQ(point_pdu(dev, read, sizeof(read), resp) == 4 && point_log.calls == 1);
+	install_on_read(dev, ELK_HOLDING, 0, TAG_HOLDING_1);	/* replaces */
+	ASSERT_EQ(point_pdu(dev, read, sizeof(read), resp) == 4 && point_log.calls == 2);
+	ASSERT_EQ(point_log.tags[1] == TAG_HOLDING_1);
+	ASSERT_EQ(elk_point_on_read(dev, ELK_HOLDING, 0, NULL, NULL), ELK_OK);
+	ASSERT_EQ(point_pdu(dev, read, sizeof(read), resp) == 4 && point_log.calls == 2);
+
+	install_on_write(dev, ELK_HOLDING, 0, TAG_HOLDING_0);
+	ASSERT_EQ(point_pdu(dev, write, sizeof(write), resp) == 5 && point_log.calls == 3);
+	ASSERT_EQ(elk_point_on_write(dev, ELK_HOLDING, 0, NULL, NULL), ELK_OK);
+	ASSERT_EQ(point_pdu(dev, write, sizeof(write), resp) == 5 && point_log.calls == 3);
+
+	/* no point starts at the address, and the device and table are checked */
+	ASSERT_EQ(elk_point_on_read(dev, ELK_HOLDING, 100, log_point, NULL), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_point_on_write(dev, ELK_HOLDING, 100, log_point, NULL), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_point_on_read(NULL, ELK_HOLDING, 0, log_point, NULL) != ELK_OK);
+	ASSERT_EQ(elk_point_on_read(dev, (elk_space_t)9, 0, log_point, NULL) != ELK_OK);
+}
+
+TEST(ApiPointAtReturnsTheCallbacksAsSet)
+{
+	elk_t*	ctx = NULL;
+	DEFER(ts_defer_destroy, &ctx);
+	elk_device_t* dev = point_device(&ctx);
+	elk_device_info_t info;
+	elk_point_t	p = holding(30, 1);
+	elk_point_t	q = holding(31, 1);
+	elk_point_t	out;
+	u32		index = 0;
+	u8		resp[260];
+	u8		read[] = { FC_READ_HOLDING_REGISTERS, 0, 30, 0, 1 };
+	u8		write[] = { FC_WRITE_SINGLE_REGISTER, 0, 30, 0, 5 };
+
+	p.on_read       = log_point;
+	p.on_read_user  = (void*)(intptr_t)TAG_DECL_READ;
+	p.on_write      = log_point;
+	p.on_write_user = (void*)(intptr_t)TAG_DECL_WRITE;
+	ASSERT_EQ(elk_device_add_point(dev, &p), ELK_OK);
+	ASSERT_EQ(elk_device_info(dev, &info));
+	for (int s = 0; s < ELK_SPACE_COUNT; s++)
+		index += info.point_count[s];
+	ASSERT_EQ(elk_device_point_at(dev, index - 1, &out));
+	ASSERT_EQ(out.on_read == p.on_read && out.on_read_user == p.on_read_user);
+	ASSERT_EQ(out.on_write == p.on_write && out.on_write_user == p.on_write_user);
+
+	/* declarative callbacks fire like the ones installed with the setters */
+	ASSERT_EQ(point_pdu(dev, read, sizeof(read), resp) == 4 && point_log.calls == 1);
+	ASSERT_EQ(point_log.tags[0] == TAG_DECL_READ);
+	ASSERT_EQ(point_pdu(dev, write, sizeof(write), resp) == 5 && point_log.calls == 2);
+	ASSERT_EQ(point_log.tags[1] == TAG_DECL_WRITE);
+
+	/* a point configured through the setters reports the same callbacks */
+	ASSERT_EQ(elk_device_add_point(dev, &q), ELK_OK);
+	ASSERT_EQ(elk_point_on_read(dev, ELK_HOLDING, 31, p.on_read, p.on_read_user), ELK_OK);
+	ASSERT_EQ(elk_point_on_write(dev, ELK_HOLDING, 31, p.on_write, p.on_write_user), ELK_OK);
+	ASSERT_EQ(elk_device_point_at(dev, index, &out));
+	ASSERT_EQ(out.on_read == p.on_read && out.on_read_user == p.on_read_user);
+	ASSERT_EQ(out.on_write == p.on_write && out.on_write_user == p.on_write_user);
+}
+
+TEST(ApiPointOnWriteRunsOncePerPointPerDeviceOnBroadcastExecute)
+{
+	elk_t*	ctx = NULL;
+	elk_create(&ctx);
+	DEFER(ts_defer_destroy, &ctx);
+	elk_device_t* a = NULL;
+	elk_add_device(ctx, 1, "a", &a);
+	elk_device_t* b = NULL;
+	elk_add_device(ctx, 2, "b", &b);
+	elk_point_t	p = holding(0, 0);
+	device_t*	devices[2] = { a, b };
+	rtu_framer_t	framer;
+	rng_t		rng;
+	rtu_framer_ctx_t fctx = { .devices = devices, .device_count = 2, .rng = &rng, .broadcast_execute = true };
+	u8	pdu[] = { FC_WRITE_SINGLE_REGISTER, 0, 0, 0, 0x2A };
+	u8	frame[MODBUS_RTU_MAX_FRAME];
+	u32	len = modbus_rtu_encode(frame, 0, pdu, sizeof(pdu));
+
+	ASSERT_EQ(elk_device_add_point(a, &p), ELK_OK);
+	ASSERT_EQ(elk_device_add_point(b, &p), ELK_OK);
+	memset(&point_log, 0, sizeof(point_log));
+	ASSERT_EQ(elk_point_on_write(a, ELK_HOLDING, 0, log_point, (void*)(intptr_t)TAG_HOLDING_0), ELK_OK);
+	ASSERT_EQ(elk_point_on_write(b, ELK_HOLDING, 0, log_point, (void*)(intptr_t)TAG_HOLDING_0), ELK_OK);
+	rng_seed(&rng, 1);
+	rtu_framer_init(&framer);
+	rtu_framer_handle_frame(&framer, &fctx, 0, frame, len, NULL);
+	ASSERT_EQ(point_log.calls == 2 && !framer.pending.active);
+	ASSERT_EQ(point_log.values[0][0] == 0x2A && point_log.values[1][0] == 0x2A);
+	ASSERT_EQ(point_log.tags[0] == TAG_HOLDING_0 && point_log.tags[1] == TAG_HOLDING_0);
+}
+
 TEST(ApiLastErrorKeepsTheMostRecentFailure)
 {
 	elk_t*	ctx = NULL;

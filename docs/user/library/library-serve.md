@@ -84,7 +84,7 @@ while (elk_endpoint_step(endpoint, 100) == ELK_STEP_CONTINUE)
 
 It returns `ELK_STEP_CONTINUE`, `ELK_STEP_DONE` (stopped, or the byte-stream peer went away) or `ELK_STEP_ERROR` (poll failed). The wait doubles as your loop's timer: 100 ms here means the simulation advances at least ten times a second even with no clients. If you have nothing else to do, @ref elk_endpoint_run "elk_endpoint_run()" steps until stopped for you.
 
-Requests are answered inside `elk_endpoint_step`, so the simulation, the access hook and a host write never run concurrently with a request: a context has one lock, held while a request is answered and released while the step waits (see [threading](library-lifetimes.md#threading)). A host that wants a background thread can run `elk_endpoint_run()` on it and keep calling `elk_device_*` from the others. A long computation between steps of your own loop still delays every client.
+Requests are answered inside `elk_endpoint_step`, so the simulation, a hook or point callback and a host write never run concurrently with a request: a context has one lock, held while a request is answered and released while the step waits (see [threading](library-lifetimes.md#threading)). A host that wants a background thread can run `elk_endpoint_run()` on it and keep calling `elk_device_*` from the others. A long computation between steps of your own loop still delays every client.
 
 ## Driving the endpoint from your own event loop
 

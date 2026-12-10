@@ -43,7 +43,8 @@ The classes mirror `elk.h`: Context is `elk_create`/`elk_destroy`, Context.load_
 Device.add_point `elk_device_add_point`, Device.read/write `elk_device_read/write` (raw
 registers), Device.get_value/set_value `elk_device_get_value/set_value` (decoded),
 Device.get_string/set_string `elk_device_get_string/set_string`, Device.set_access_hook
-`elk_device_set_access_hook`, Device.set_written_hook `elk_device_set_written_hook`, Device.add_function_code `elk_device_add_function_code`, Device.set_fault/clear_fault `elk_device_set_fault`/`elk_device_clear_fault`, Device.set_custom_fault/clear_custom_fault/custom_faults `elk_device_set_custom_fault`/`elk_device_clear_custom_fault`/`elk_device_custom_fault_at`, Device.info `elk_device_info`, Device.points `elk_device_point_at`, Device.actions `elk_device_action_at`, Device.set_action_param/get_action_param `elk_device_set_action_param`/`elk_device_get_action_param`, Context.serve
+`elk_device_set_access_hook`, Device.set_written_hook `elk_device_set_written_hook`,
+Device.add_point(on_read=/on_write=) `elk_point_on_read`/`elk_point_on_write`, Device.add_function_code `elk_device_add_function_code`, Device.set_fault/clear_fault `elk_device_set_fault`/`elk_device_clear_fault`, Device.set_custom_fault/clear_custom_fault/custom_faults `elk_device_set_custom_fault`/`elk_device_clear_custom_fault`/`elk_device_custom_fault_at`, Device.info `elk_device_info`, Device.points `elk_device_point_at`, Device.actions `elk_device_action_at`, Device.set_action_param/get_action_param `elk_device_set_action_param`/`elk_device_get_action_param`, Context.serve
 `elk_endpoint_create`, Context.serve_config `elk_endpoint_create_from_config`, Context.config_endpoint_faults `elk_config_endpoint_fault`, Endpoint.step/run/stop/close
 `elk_endpoint_step/run/stop/close`, Endpoint.metrics `elk_endpoint_metrics`, Endpoint.set_frame_hook `elk_endpoint_set_frame_hook`, Endpoint.set_connection_hook `elk_endpoint_set_connection_hook`, Endpoint.set_fault/clear_fault `elk_endpoint_set_fault`/`elk_endpoint_clear_fault`, probe `elk_probe`,
 Client `elk_client_*` (a Modbus master, independent of every Context), decode_frame `elk_decode_frame`, rtu_timing `elk_rtu_timing` and the set_log_* functions `elk_set_log_level/format/sink`.
@@ -475,10 +476,11 @@ def _decode(value: Optional[bytes]) -> Optional[str]:
 
 @dataclass
 class Access:
-    """@brief A Modbus client access handed to a Device access hook.
+    """@brief A Modbus client access handed to a Device access hook, a per-point callback or a
+    custom fault handler.
 
-    Check `target` first: a hook written for tables is also called for file records, FIFO queues and
-    CANopen objects.
+    Check `target` first: an access hook written for tables is also called for file records, FIFO
+    queues and CANopen objects; a point callback only sees tables.
     @param kind READ or WRITE.
     @param space The table (for other targets, the table of the function code, usually HOLDING).
     @param address First address. FILE_RECORD: the first record. FIFO: the queue address. CANOPEN: the byte offset.
@@ -1069,7 +1071,8 @@ class Device:
     until its Context is closed. Two kinds of write exist. write() is what a client write does: it also
     writes `read_only` points and fails on a point the host owns. set_value() is the host side: it
     makes the point host-owned (a ramp or model stops, a client write no longer changes it) and
-    ignores `read_only`. Neither reaches the access hook, which sees only client requests.
+    ignores `read_only`. Neither reaches the access hook nor runs point callbacks or actions,
+    which see only client requests.
     """
 
     def __init__(self, ctx: "Context", handle: int):
@@ -1077,6 +1080,7 @@ class Device:
         self._h = handle
         self._access_ref = None  # the C callback object, alive while the hook is installed
         self._written_ref = None  # same for the post-write hook
+        self._point_refs = []  # C callback objects of add_point(on_read=/on_write=), alive as long as the device
         self._function_refs = []  # C callback objects of add_function_code(), alive as long as the device
         self._fault_refs = {}  # name -> (C callback object, handler) of each installed custom fault
 
@@ -1104,7 +1108,8 @@ class Device:
     @_locked
     def add_point(self, space, address, type="u16", value=0, word_order="high-first", ramp=None,
                   byte_order="big", length=0, text=None, read_only=False, clock=None,
-                  clock_utc=False, note=None, sine=None, lag=None, noise=None, degradation=None):
+                  clock_utc=False, note=None, sine=None, lag=None, noise=None, degradation=None,
+                  on_read=None, on_write=None):
         """@brief Adds a point to a table.
 
         A point is static (`value`), a ramp (`ramp`), a sine wave (`sine`), a lag (`lag`) or a clock
@@ -1130,6 +1135,10 @@ class Device:
         @param lag A Lag or dict: the point follows a goal with a first-order lag (registers only).
         @param noise A Noise or dict added to the value (registers only).
         @param degradation A Degradation or dict that ages the value.
+        @param on_read Runs `on_read(access)` when a Modbus client reads the point, before the table
+            value is served (like an `(on-read ...)` action in a config). See the on_read parameter.
+        @param on_write Runs `on_write(access)` after a Modbus client write that touches the point was
+            applied, before the response is sent (like an `(on-write ...)` action). See on_write.
         @throws ElkError If the point is invalid, overlaps another or does not fit the table.
         """
         p = _lib.PointC()
@@ -1204,13 +1213,39 @@ class Device:
             p.ramp.step = float(r.step)
             p.ramp.every_ms = _u(r.every_ms, "ramp every_ms", 1 << 32)
             p.ramp.mode = int(_coerce(RampMode, r.mode, "ramp mode"))
+        refs = []
+        if on_read is not None:
+            refs.append(self._point_callback(on_read))
+            p.on_read = refs[-1]
+        if on_write is not None:
+            refs.append(self._point_callback(on_write))
+            p.on_write = refs[-1]
         code = lib.elk_device_add_point(self._live(), ctypes.byref(p))
         if code:
             raise _fail(self._ctx._h, code, "cannot add point")
+        # The C side copied the function pointers; keep the ctypes objects (and their closures) alive.
+        self._point_refs.extend(refs)
+
+    def _point_callback(self, hook: Callable[[Access], None]):
+        """Wraps a per-point on_read/on_write handler into the C callback type."""
+        def trampoline(_user, _dev, access):
+            try:
+                a = ctypes.cast(access, ctypes.POINTER(_lib.AccessC)).contents
+                values = None
+                if a.kind == AccessKind.WRITE and a.values:
+                    values = [a.values[i] for i in range(a.count)]
+                hook(Access(AccessKind(a.kind), Space(a.space), a.address, a.count, values,
+                            a.function_code, AccessTarget(a.target), a.file, a.node, a.index,
+                            a.subindex, None))
+            except BaseException:  # an exception must not unwind into C
+                traceback.print_exc()
+
+        return _lib.POINT_FN(trampoline)
 
     @_locked
     def read(self, space, address, count=1) -> List[int]:
-        """@brief Reads raw register (or bit) values the way a client read would, without the access hook.
+        """@brief Reads raw register (or bit) values the way a client read would, without the access hook
+        or point callbacks and actions.
         @param space The table.
         @param address First address.
         @param count Number of values; 0 returns an empty list.
@@ -1230,7 +1265,8 @@ class Device:
 
     @_locked
     def write(self, space, address, values: Union[int, Sequence[int]]) -> None:
-        """@brief Writes raw values the way a client write would, without the access hook.
+        """@brief Writes raw values the way a client write would, without the access hook or point
+        callbacks and actions.
 
         It also writes `read_only` points. All or nothing.
         @param space The table; clients can only write coils and holding registers, the host may also fill the others.
@@ -1352,7 +1388,8 @@ class Device:
         before every matching request is processed, whether the trigger fired or not, so it can change
         values the request then reads and undo it when the fault stops firing. It runs on the thread that
         steps the endpoint with the context lock held, so it must not block, and it may call the methods of
-        this device (they take the host path: no hook or point action runs). The request is served
+        this device (they take the host path: no hook, point callback, action or machine handler runs).
+        The request is served
         normally afterwards. Calling set_custom_fault() or clear_custom_fault() from a handler raises
         ElkError. At most 4 per device; exactly one trigger: `percent` (default 100), `schedule` or `every`.
 
@@ -2010,8 +2047,8 @@ class Endpoint:
         `elk_endpoint_poll_fds()`), so it costs nothing while idle and answers as soon as a request
         arrives. Every step runs with a wait of 0 on the loop's thread, with the context lock held, so hooks
         and callbacks run on the loop's thread and a slow one delays the loop. An exception raised by a
-        hook is handled as in the threaded mode: printed with its traceback and answered as the hook
-        documents.
+        hook or a point callback is printed with its traceback and handled as the respective method
+        documents (a failing hook answers exception 04, a failing callback is ignored).
 
         Cancelling the task (or leaving `async with endpoint.running()`) stops the endpoint and runs a final
         step, then raises CancelledError; it does not close the transport, so call close() to free the
@@ -2626,8 +2663,9 @@ class Context:
     def remote_write(self, name: str, space, address: int, value: int, unit: Optional[int] = None) -> None:
         """@brief Queues a write of one coil (FC 05) or holding register (FC 06) of a remote; it is sent, not awaited.
 
-        The host counterpart of the `remote-write` statement: it never blocks, so a hook may call it (a
-        written hook that forwards a client write to the PLC). The writes of one remote are sent in the
+        The host counterpart of the `remote-write` statement: it never blocks, so a hook or a point
+        callback may call it (a written hook or an on_write callback that forwards a client write to
+        the PLC). The writes of one remote are sent in the
         order they were queued; the reply is only counted (remote()).
         @param name Remote name.
         @param space `"coil"` or `"holding"` (or a Space).
@@ -2648,10 +2686,11 @@ class Context:
                     unit: Optional[int] = None) -> None:
         """@brief Queues a read of one point of a remote; the reply is stored in a point of `device` when it arrives.
 
-        The host counterpart of the `remote-read` statement: it never blocks, so a hook may call it (an
-        access hook that refreshes a point from the PLC then answers with the previous reply). The reply
-        is stored on a later step like a host write: the point freezes as after a client write and no
-        hook runs. An exception, a timeout or a connection error stores nothing.
+        The host counterpart of the `remote-read` statement: it never blocks, so a hook or a point
+        callback may call it (an access hook or an on_read callback that refreshes a point from the
+        PLC, the client getting the previous reply). The reply is stored on a later step like a host
+        write: the point freezes as after a client write and no hook or point callback runs. An
+        exception, a timeout or a connection error stores nothing.
         @param name Remote name.
         @param space Table of the remote point.
         @param address Address on the remote, 0-65535.

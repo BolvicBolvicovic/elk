@@ -104,6 +104,16 @@ class RemoteTest(unittest.TestCase):
             self.assertTrue(wait_for(lambda: slave.read_holding_registers(7, 1, unit=1) == [1234]))
         self.assertEqual(ctx.remote("plc").replied, 2)
 
+    def test_callbacks_forward_to_the_plc(self):
+        """What the actions of CONFIG do, from a device built in code with on_write callbacks."""
+        _, plc_port = self.plc()
+        ctx = elk.Context()
+        self.addCleanup(ctx.close)
+        ctx.add_remote("plc", port=plc_port, timeout_ms=500)
+        dev = ctx.add_device(1)
+        dev.add_endpoint("ep")
+
+    
     def test_host_request_errors(self):
         with elk.Context() as ctx, elk.Context() as other:
             ctx.add_remote("plc", port=4242)

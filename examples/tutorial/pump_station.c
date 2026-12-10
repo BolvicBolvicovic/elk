@@ -3,11 +3,11 @@
  * @brief Tutorial program: a water pumping station outstation embedded in a test harness.
  *
  * Builds the pumping-station device in code, serves it over Modbus TCP from the program's own loop,
- * simulates the process (tank level, pump, alarms, run time) from the host side, guards client
- * writes with an access hook, keeps an event log in file records and a level history in a FIFO,
- * and shuts down on Ctrl-C. `--self-test` makes the program its own Modbus client and exits 0 when
- * every check passes. Only "elk.h" is included from the library; see
- * docs/user/tutorial/tutorial-start.md.
+ * simulates the process (tank level, pump, alarms, run time) from the host side, reacts to client
+ * writes with per-point on-write callbacks (an out-of-range value is put back), keeps an event log
+ * in file records and a level history in a FIFO, and shuts down on Ctrl-C. `--self-test` makes the
+ * program its own Modbus client and exits 0 when every check passes. Only "elk.h" is included from
+ * the library; see docs/user/tutorial/tutorial-start.md.
  */
 #include "elk.h"
 #include <sys/socket.h>
@@ -22,7 +22,7 @@
 #include <time.h>
 #include <unistd.h>
 
-/** @brief Addresses of the scenario, shared by the device, the hook and the self-test. */
+/** @brief Addresses of the scenario, shared by the device, the point callbacks and the self-test. */
 enum
 {
 	HOLD_SETPOINT   = 0,	/* float32, metres */
@@ -63,7 +63,7 @@ enum
 	EVT_SETPOINT = 0x0500,
 };
 
-/** @brief The simulated process and what the access hook counts. */
+/** @brief The simulated process and what the point callbacks count. */
 struct station
 {
 	elk_device_t*	dev;
@@ -76,8 +76,10 @@ struct station
 	uint16_t		samples[FIFO_MAX];	/**< level history in cm, newest last */
 	size_t			sample_count;
 	uint32_t		events;
-	unsigned		refused;		/**< writes vetoed by the hook */
-	unsigned		accepted;		/**< writes the hook let through */
+	double		setpoint;		/**< last good setpoint, put back after a bad write */
+	uint16_t		mode;			/**< last good mode, put back after a bad write */
+	unsigned		repaired;		/**< writes the on-write callbacks put back */
+	unsigned		accepted;		/**< writes the on-write callbacks let stand */
 };
 
 /** @brief Where the signal handler finds the endpoint (see elk_stop_on_signals). */
@@ -107,7 +109,19 @@ float_of(const uint16_t* regs)
 	return f;
 }
 
-/** @brief Appends an event to the file-record log (host side, so the access hook is not called). */
+/** @brief Encodes a float32 as two registers, high word first (for elk_device_write). */
+static void
+regs_of(double value, uint16_t regs[2])
+{
+	uint32_t	raw;
+	float		f = (float)value;
+
+	memcpy(&raw, &f, sizeof(raw));
+	regs[0] = (uint16_t)(raw >> 16);
+	regs[1] = (uint16_t)raw;
+}
+
+/** @brief Appends an event to the file-record log (a host call, so no point callback runs). */
 static void
 log_event(struct station* st, uint16_t code)
 {
@@ -154,96 +168,98 @@ build_device(elk_t* ctx, struct station* st, uint8_t unit)
 			return error;
 	}
 	st->level = 2.4;
+	st->setpoint = 2.5;
+	st->mode = MODE_AUTO;
 	error = elk_device_add_file_record(st->dev, LOG_FILE, 1, LOG_RECORDS, zeros);
 	return error != ELK_OK ? error : elk_device_add_fifo(st->dev, FIFO_ADDRESS, 0, NULL);
 }
 
 /**
- * @brief Access hook: runs before every Modbus client read or write of the device.
+ * @brief On-write callback of the setpoint: runs after a client write that covers it was applied.
  *
- * Refuses writes while the station is off (except to the mode register), setpoints outside
- * 0.5-4.5 m (or written as half a float) and unknown modes; keeps the event log read-only for
- * clients; refreshes the FIFO just before a client reads it.
- */
-static uint8_t
-on_access(void* user, elk_device_t* dev, const elk_access_t* a)
-{
-	struct station*	st = user;
-	double		mode = MODE_AUTO;
-
-	if (a->target == ELK_TARGET_FIFO)
-	{
-		elk_device_set_fifo(dev, (uint16_t)a->address, (uint16_t)st->sample_count, st->samples);
-		return 0;
-	}
-	if (a->target == ELK_TARGET_FILE_RECORD)
-		return a->kind == ELK_ACCESS_WRITE ? 1 : 0;	/* the log is the host's */
-	if (a->target != ELK_TARGET_TABLE || a->kind != ELK_ACCESS_WRITE)
-		return 0;
-
-	elk_device_get_value(dev, ELK_HOLDING, HOLD_MODE, &mode);
-	if (mode == MODE_OFF &&
-	    !(a->space == ELK_HOLDING && a->address == HOLD_MODE && a->count == 1))
-	{
-		st->refused++;
-		return 4;			/* endpoint device failure: the station is off */
-	}
-	if (a->space == ELK_HOLDING)
-	{
-		uint32_t end = a->address + a->count;
-		bool	 has_hi = a->address <= HOLD_SETPOINT && end > HOLD_SETPOINT;
-		bool	 has_lo = a->address <= HOLD_SETPOINT + 1 && end > HOLD_SETPOINT + 1;
-
-		if (has_hi != has_lo)
-		{
-			st->refused++;
-			return 3;		/* half a float32 */
-		}
-		if (has_hi)
-		{
-			double sp = float_of(a->values + (HOLD_SETPOINT - a->address));
-
-			if (!(sp >= 0.5 && sp <= 4.5))
-			{
-				st->refused++;
-				return 3;
-			}
-		}
-		if (a->address <= HOLD_MODE &&
-		    end > HOLD_MODE &&
-		    a->values[HOLD_MODE - a->address] > MODE_MANUAL)
-		{
-			st->refused++;
-			return 3;
-		}
-	}
-	return 0;
-}
-
-/**
- * @brief Post-write hook: runs after a client write was applied and every rule let it through.
- *
- * Counts and logs the write and puts setpoint and mode changes in the event log, so the host reacts
- * to them without polling.
+ * A setpoint outside 0.5-4.5 m, or a write that does not carry both registers of the float32, is
+ * put back to the last good value; an accepted one is logged. A callback cannot refuse the write,
+ * so the station repairs it instead.
  */
 static void
-on_written(void* user, elk_device_t* dev, const elk_access_t* a)
+on_setpoint_write(void* user, elk_device_t* dev, const elk_access_t* a)
 {
 	struct station*	st = user;
 	uint32_t	end = a->address + a->count;
 
+	if (a->address <= HOLD_SETPOINT && end > HOLD_SETPOINT + 1)
+	{
+		double	sp = float_of(a->values + (HOLD_SETPOINT - a->address));
+
+		if (sp >= 0.5 && sp <= 4.5)
+		{
+			st->setpoint = sp;
+			st->accepted++;
+			printf("  client write: FC %02X, setpoint %.1f m\n", a->function_code, sp);
+			log_event(st, EVT_SETPOINT | (uint16_t)(sp * 10));
+			return;
+		}
+	}
+	st->repaired++;
+	printf("  client write: FC %02X, setpoint out of range, %.1f m put back\n",
+	       a->function_code, st->setpoint);
+	{
+		uint16_t regs[2];
+
+		regs_of(st->setpoint, regs);
+		elk_device_write(dev, ELK_HOLDING, HOLD_SETPOINT, 2, regs);
+	}
+}
+
+/**
+ * @brief On-write callback of the mode register: an unknown mode is put back to the last good one.
+ */
+static void
+on_mode_write(void* user, elk_device_t* dev, const elk_access_t* a)
+{
+	struct station*	st = user;
+
+	if (a->address <= HOLD_MODE && a->address + a->count > HOLD_MODE)
+	{
+		uint16_t	mode = a->values[HOLD_MODE - a->address];
+
+		if (mode <= MODE_MANUAL)
+		{
+			st->mode = mode;
+			st->accepted++;
+			printf("  client write: FC %02X, mode %u\n", a->function_code, mode);
+			log_event(st, EVT_MODE | mode);
+			return;
+		}
+		st->repaired++;
+		printf("  client write: FC %02X, mode %u is not a mode, %u put back\n",
+		       a->function_code, mode, st->mode);
+		elk_device_write(dev, ELK_HOLDING, HOLD_MODE, 1, &st->mode);
+	}
+}
+
+/** @brief On-write callback of the run command coil: counts the accepted writes. */
+static void
+on_run_write(void* user, elk_device_t* dev, const elk_access_t* a)
+{
+	struct station*	st = user;
+
 	(void)dev;
-	if (a->target != ELK_TARGET_TABLE)
-		return;
 	st->accepted++;
-	printf("  client write: FC %02X, %s address %u, %u item(s)\n", a->function_code,
-	       a->space == ELK_COIL ? "coil" : "holding", a->address, a->count);
-	if (a->space != ELK_HOLDING)
-		return;
-	if (a->address <= HOLD_SETPOINT && end > HOLD_SETPOINT)
-		log_event(st, EVT_SETPOINT | (uint16_t)(float_of(a->values + (HOLD_SETPOINT - a->address)) * 10));
-	if (a->address <= HOLD_MODE && end > HOLD_MODE)
-		log_event(st, EVT_MODE | a->values[HOLD_MODE - a->address]);
+	printf("  client write: FC %02X, run command %u\n", a->function_code, a->values[0]);
+}
+
+/**
+ * @brief On-read callback of the motor current: runs before the table value is served, so the
+ *        client always reads the current of the running pump, however slow the host loop is.
+ */
+static void
+on_current_read(void* user, elk_device_t* dev, const elk_access_t* a)
+{
+	struct station*	st = user;
+
+	(void)a;
+	elk_device_set_value(dev, ELK_INPUT, IN_CURRENT, st->pump ? 85 : 0);
 }
 
 /** @brief Moves the process forward by dt seconds and publishes it with host-side writes. */
@@ -300,12 +316,13 @@ simulate(struct station* st, double dt)
 		else
 			st->sample_count++;
 		st->samples[st->sample_count - 1] = (uint16_t)(st->level * 100);
+		elk_device_set_fifo(dev, FIFO_ADDRESS, (uint16_t)st->sample_count, st->samples);
 	}
 
-	/* set_value makes a point host-owned: right for sensor readings clients must not write. */
+	/* set_value makes a point host-owned: right for sensor readings clients must not write. The
+	 * motor current is not published here: its on-read callback computes it when a client asks. */
 	elk_device_set_value(dev, ELK_INPUT, IN_LEVEL, st->level);
 	elk_device_set_value(dev, ELK_INPUT, IN_OUTFLOW, pump ? 120.0 : 0.0);
-	elk_device_set_value(dev, ELK_INPUT, IN_CURRENT, pump ? 85 : 0);
 	elk_device_set_value(dev, ELK_INPUT, IN_RUN_SECONDS, (double)(uint32_t)st->run_s);
 	elk_device_set_value(dev, ELK_DISCRETE, DISC_HIGH, st->high);
 	elk_device_set_value(dev, ELK_DISCRETE, DISC_LOW, st->low);
@@ -448,6 +465,7 @@ self_test(elk_endpoint_t* endpoint, const elk_endpoint_options_t* options, struc
 	uint8_t*	pdu = r + 7;
 	char		text[32];
 	double		sp = 0;
+	double		mode = 0;
 	uint8_t		write_setpoint[] = { 0x10, 0, HOLD_SETPOINT, 0, 2, 4, 0, 0, 0, 0 };
 	uint8_t		write_site[] = { 0x10, 0, HOLD_SITE, 0, 1, 2, 0, 0 };
 	uint8_t		write_mode[] = { 0x06, 0, HOLD_MODE, 0, 0 };
@@ -457,7 +475,6 @@ self_test(elk_endpoint_t* endpoint, const elk_endpoint_options_t* options, struc
 	uint8_t		read_discrete[] = { 0x02, 0, 0, 0, 3 };
 	uint8_t		read_level[] = { 0x04, 0, IN_LEVEL, 0, 2 };
 	uint8_t		read_log[] = { 0x14, 7, 6, 0, LOG_FILE, 0, 1, 0, 1 };
-	uint8_t		write_log[] = { 0x15, 9, 6, 0, LOG_FILE, 0, 2, 0, 1, 0, 9 };
 	uint8_t		read_fifo[] = { 0x18, 0, FIFO_ADDRESS };
 	uint8_t		read_status[] = { FC_STATUS_BLOCK, 1 };
 	uint8_t		read_status_bad[] = { FC_STATUS_BLOCK, 9 };
@@ -478,21 +495,25 @@ self_test(elk_endpoint_t* endpoint, const elk_endpoint_options_t* options, struc
 	uint32_t	events_before = st->events;
 
 	put_float(write_setpoint + 6, 9.0f);
-	check(exchange(endpoint, fd, unit, write_setpoint, sizeof(write_setpoint), r) == 2 && is_exception(pdu, 0x10, 3),
-	      "FC 16 setpoint 9.0 m is refused by the hook: exception 03");
-	check(st->events == events_before, "the refused write did not reach the post-write hook");
+	check(exchange(endpoint, fd, unit, write_setpoint, sizeof(write_setpoint), r) == 5 && pdu[0] == 0x10,
+	      "FC 16 setpoint 9.0 m is accepted: nothing refuses a write");
+	check(exchange(endpoint, fd, unit, read_setpoint, sizeof(read_setpoint), r) == 6 &&
+	      float_at(pdu + 2) == 2.5, "the on-write callback put the last good setpoint back");
+	check(st->events == events_before, "the repaired write logged no setpoint event");
 	put_float(write_setpoint + 6, 3.0f);
 	check(exchange(endpoint, fd, unit, write_setpoint, sizeof(write_setpoint), r) == 5 && pdu[0] == 0x10,
 	      "FC 16 setpoint 3.0 m is accepted");
-	check(st->events == events_before + 1, "the post-write hook logged the setpoint event");
+	check(st->events == events_before + 1, "the on-write callback logged the setpoint event");
 	check(elk_device_get_value(st->dev, ELK_HOLDING, HOLD_SETPOINT, &sp) == ELK_OK && sp == 3.0,
 	      "the host reads the new setpoint back");
 	check(exchange(endpoint, fd, unit, write_site, sizeof(write_site), r) == 2 && is_exception(pdu, 0x10, 2),
 	      "FC 16 on the read-only site name: exception 02");
 
 	write_mode[4] = 7;
-	check(exchange(endpoint, fd, unit, write_mode, sizeof(write_mode), r) == 2 && is_exception(pdu, 6, 3),
-	      "FC 06 mode 7 is refused: exception 03");
+	check(exchange(endpoint, fd, unit, write_mode, sizeof(write_mode), r) == 5 && pdu[0] == 6,
+	      "FC 06 mode 7 is applied, the on-write callback repairs it");
+	check(elk_device_get_value(st->dev, ELK_HOLDING, HOLD_MODE, &mode) == ELK_OK && mode == MODE_AUTO,
+	      "the mode reads back as the last good one");
 	write_mode[4] = MODE_MANUAL;
 	check(exchange(endpoint, fd, unit, write_mode, sizeof(write_mode), r) == 5, "FC 06 switches to manual");
 	check(exchange(endpoint, fd, unit, write_coil, sizeof(write_coil), r) == 5, "FC 05 sets the run command");
@@ -502,8 +523,6 @@ self_test(elk_endpoint_t* endpoint, const elk_endpoint_options_t* options, struc
 
 	write_mode[4] = MODE_OFF;
 	check(exchange(endpoint, fd, unit, write_mode, sizeof(write_mode), r) == 5, "FC 06 switches the station off");
-	check(exchange(endpoint, fd, unit, write_coil, sizeof(write_coil), r) == 2 && is_exception(pdu, 5, 4),
-	      "FC 05 while off is refused: exception 04");
 	for (int i = 0; i < 100; i++)
 		simulate(st, 1.0);
 	check(exchange(endpoint, fd, unit, read_discrete, sizeof(read_discrete), r) == 3 && (pdu[2] & 1),
@@ -513,14 +532,12 @@ self_test(elk_endpoint_t* endpoint, const elk_endpoint_options_t* options, struc
 
 	check(exchange(endpoint, fd, unit, read_log, sizeof(read_log), r) == 6 && pdu[0] == 0x14 &&
 	      (pdu[4] << 8 | pdu[5]) >= 5, "FC 14 reads the event counter (at least 5 events)");
-	check(exchange(endpoint, fd, unit, write_log, sizeof(write_log), r) == 2 && is_exception(pdu, 0x15, 1),
-	      "FC 15 on the event log is refused: exception 01");
 	check(exchange(endpoint, fd, unit, read_fifo, sizeof(read_fifo), r) > 4 && pdu[0] == 0x18 &&
 	      (pdu[3] << 8 | pdu[4]) == FIFO_MAX, "FC 18 returns the last 31 level samples");
 
 	check(exchange(endpoint, fd, unit, read_status, sizeof(read_status), r) == 12 && pdu[0] == FC_STATUS_BLOCK &&
 	      pdu[1] == 1 && pdu[2] == MODE_OFF && (pdu[3] & 1) && (pdu[4] << 8 | pdu[5]) > 400 &&
-	      (pdu[8] << 8 | pdu[9]) == 3, "FC 0x41 returns the status block computed from the live values");
+	      (pdu[8] << 8 | pdu[9]) == 2, "FC 0x41 returns the status block computed from the live values");
 	check(exchange(endpoint, fd, unit, read_status_bad, sizeof(read_status_bad), r) == 2 &&
 	      is_exception(pdu, FC_STATUS_BLOCK, 3), "FC 0x41 with an unknown block id: exception 03");
 
@@ -528,7 +545,8 @@ self_test(elk_endpoint_t* endpoint, const elk_endpoint_options_t* options, struc
 	check(exchange(endpoint, fd, unit, write_mode, sizeof(write_mode), r) == 5, "FC 06 switches back to auto");
 	check(elk_device_get_string(st->dev, ELK_HOLDING, HOLD_SITE, text, sizeof(text)) == ELK_OK &&
 	      strcmp(text, "NORTH-01") == 0, "the host reads the site name with elk_device_get_string");
-	check(st->refused == 3 && st->accepted >= 5, "the hook counted its vetoes and accepted writes");
+	check(st->repaired == 2 && st->accepted >= 5,
+	      "the callbacks repaired 2 writes and counted the accepted ones");
 	close(fd);
 	return g_failed ? 1 : 0;
 }
@@ -538,7 +556,7 @@ self_test(elk_endpoint_t* endpoint, const elk_endpoint_options_t* options, struc
  *        values when the request arrives, as a vendor PLC would.
  *
  * Request data: one byte, the block id (1). Reply data: block id, mode, flags (bit 0 high, 1 low,
- * 2 running), level in cm (u16), outflow in 0.1 m3/h (u16), refused and accepted writes (u16 each).
+ * 2 running), level in cm (u16), outflow in 0.1 m3/h (u16), repaired and accepted writes (u16 each).
  */
 static int
 status_block(void* user, elk_device_t* dev, uint8_t unit_id, uint8_t function_code,
@@ -564,7 +582,7 @@ status_block(void* user, elk_device_t* dev, uint8_t unit_id, uint8_t function_co
 		discrete[0] |= (uint8_t)((bits[i] ? 1 : 0) << i);
 	fields[0] = (uint16_t)(level * 100.0 + 0.5);
 	fields[1] = (uint16_t)(outflow * 10.0 + 0.5);
-	fields[2] = (uint16_t)st->refused;
+	fields[2] = (uint16_t)st->repaired;
 	fields[3] = (uint16_t)st->accepted;
 	reply[0] = 1;
 	reply[1] = (uint8_t)mode;
@@ -588,9 +606,9 @@ print_metrics(const elk_endpoint_t* endpoint)
 		return;
 	puts("metrics:");
 	for (line = strtok(text, "\n"); line; line = strtok(NULL, "\n"))
-		if (strncmp(line, "elk_requests_total", 21) == 0 ||
-		    strncmp(line, "elk_device_exceptions_total", 30) == 0 ||
-		    strncmp(line, "elk_connections_total", 24) == 0)
+		if (strncmp(line, "elk_requests_total", sizeof "elk_requests_total" - 1) == 0 ||
+		    strncmp(line, "elk_device_exceptions_total", sizeof "elk_device_exceptions_total" - 1) == 0 ||
+		    strncmp(line, "elk_connections_total", sizeof "elk_connections_total" - 1) == 0)
 			printf("  %s\n", line);
 }
 
@@ -692,8 +710,16 @@ main(int argc, char** argv)
 		       info.unit_id, info.point_count[ELK_HOLDING], info.point_count[ELK_INPUT],
 		       info.point_count[ELK_COIL], info.point_count[ELK_DISCRETE]);
 	}
-	elk_device_set_access_hook(st.dev, on_access, &st);
-	elk_device_set_written_hook(st.dev, on_written, &st);
+	/* Per-point callbacks: the on-write side reacts to client writes (and repairs bad values),
+	 * the on-read side refreshes the motor current just before it is served. */
+	if (elk_point_on_read(st.dev, ELK_INPUT, IN_CURRENT, on_current_read, &st) != ELK_OK ||
+	    elk_point_on_write(st.dev, ELK_HOLDING, HOLD_SETPOINT, on_setpoint_write, &st) != ELK_OK ||
+	    elk_point_on_write(st.dev, ELK_HOLDING, HOLD_MODE, on_mode_write, &st) != ELK_OK ||
+	    elk_point_on_write(st.dev, ELK_COIL, COIL_RUN, on_run_write, &st) != ELK_OK)
+	{
+		fprintf(stderr, "callbacks: %s\n", elk_last_error(ctx));
+		goto done;
+	}
 	if (elk_device_add_function_code(st.dev, FC_STATUS_BLOCK, status_block, &st) != ELK_OK)
 	{
 		fprintf(stderr, "cannot define function code 0x%02X\n", FC_STATUS_BLOCK);
@@ -755,8 +781,8 @@ main(int argc, char** argv)
 			if (t - report >= 2)
 			{
 				report = t;
-				printf("level %.2f m, pump %s, events %u, client writes %u ok / %u refused\n", st.level,
-				       st.pump ? "ON" : "off", st.events, st.accepted, st.refused);
+				printf("level %.2f m, pump %s, events %u, client writes %u ok / %u repaired\n", st.level,
+				       st.pump ? "ON" : "off", st.events, st.accepted, st.repaired);
 			}
 			if (limit > 0 && t - start >= limit)
 				break;

@@ -27,11 +27,12 @@ modbus_exception(u8* resp, u8 function, u8 code)
 /* --- access hook --- */
 
 /**
- * @brief Runs the host's read hook, then the on-read point actions, for a range already known
- *        to be readable; 0 or an exception.
+ * @brief Runs the host's read hook, then the on-read point callbacks and actions, for a range
+ *        already known to be readable; 0 or an exception.
  *
- * A veto from the hook stops everything. A failed action answers exception 04. Callers read the
- * table again afterwards because hook and actions may have changed it.
+ * A veto from the hook stops everything; a point callback cannot. A failed action answers
+ * exception 04. Callers read the table again afterwards because hook, callbacks and actions may
+ * have changed it.
  */
 static u8
 access_read(device_t* dev, u8 fc, space_kind_t space, u32 address, u32 count)
@@ -41,7 +42,7 @@ access_read(device_t* dev, u8 fc, space_kind_t space, u32 address, u32 count)
 
 	if (code)
 		return code;
-	return device_actions_on_read(dev, space, address, count) ? 0 : EXC_SLAVE_DEVICE_FAILURE;
+	return device_actions_on_read(dev, &access) ? 0 : EXC_SLAVE_DEVICE_FAILURE;
 }
 
 /**
@@ -72,8 +73,8 @@ access_call(device_t* dev, const device_access_t* access)
 }
 
 /**
- * @brief Tells the host's post-write hook that a client write of a table range was applied,
- *        then runs the on-write point actions.
+ * @brief Tells the host's post-write hook, then the on-write point callbacks and actions, that
+ *        a client write of a table range was applied.
  *
  * Returns 0 or exception 04 when an action failed; the write stays applied.
  */
@@ -84,7 +85,7 @@ written_table(device_t* dev, u8 fc, space_kind_t space, u32 address, u32 count, 
 
 	if (dev->written_fn)
 		dev->written_fn(dev->written_user, dev, &access);
-	return device_actions_on_write(dev, space, address, count) ? 0 : EXC_SLAVE_DEVICE_FAILURE;
+	return device_actions_on_write(dev, &access) ? 0 : EXC_SLAVE_DEVICE_FAILURE;
 }
 
 /* --- reads --- */
@@ -109,7 +110,8 @@ read_bits(device_t* dev, space_kind_t space, const u8* req, u32 req_len, u8* res
 	if (!device_read(dev, space, address, qty, bits))
 		return modbus_exception(resp, req[0], EXC_ILLEGAL_DATA_ADDRESS);
 	if (dev->access_fn ||
-	    dev->actions)
+	    dev->actions ||
+	    dev->point_hooks)
 	{
 		u8 code = access_read(dev, req[0], space, address, qty);
 
@@ -150,7 +152,8 @@ read_registers(device_t* dev, space_kind_t space, const u8* req, u32 req_len, u8
 	if (!device_read(dev, space, address, qty, words))
 		return modbus_exception(resp, req[0], EXC_ILLEGAL_DATA_ADDRESS);
 	if (dev->access_fn ||
-	    dev->actions)
+	    dev->actions ||
+	    dev->point_hooks)
 	{
 		u8 code = access_read(dev, req[0], space, address, qty);
 
@@ -1424,7 +1427,8 @@ custom_respond(device_t* dev, const device_custom_fc_t* fc, const u8* req, u32 r
 			if (!device_read(dev, c->space, c->address, c->count, words))
 				return modbus_exception(resp, fc->code, EXC_ILLEGAL_DATA_ADDRESS);
 			if (dev->access_fn ||
-			    dev->actions)
+			    dev->actions ||
+			    dev->point_hooks)
 			{
 				u8 code = access_read(dev, fc->code, c->space, c->address, c->count);
 

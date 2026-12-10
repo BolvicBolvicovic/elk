@@ -1019,6 +1019,16 @@ class AccessHookTest(unittest.TestCase):
             return ("exception", reply[8])
         return struct.unpack(">H", reply[10:12])[0]
 
+    def raw_write_multiple(self, sock, unit, address, values):
+        """FC 16; returns (address, quantity) or ("exception", code)."""
+        pdu = struct.pack(">BHHB", 16, address, len(values), 2 * len(values))
+        pdu += struct.pack(">%dH" % len(values), *values)
+        sock.sendall(struct.pack(">HHHB", 2, 0, len(pdu) + 1, unit) + pdu)
+        reply = sock.recv(256)
+        if reply[7] & 0x80:
+            return ("exception", reply[8])
+        return struct.unpack(">HH", reply[8:12])
+
     def test_hook_refreshes_values_and_calls_back_into_the_device(self):
         seen = []
         with elk.Context() as ctx:
@@ -1087,6 +1097,69 @@ class AccessHookTest(unittest.TestCase):
                     dev.set_written_hook(None)
                     self.assertEqual(self.raw_write(sock, 1, 0, 4), 4)
                     self.assertEqual(len(seen), 2)
+
+    def test_raising_hook_prints_and_the_request_succeeds(self):
+        with elk.Context() as ctx:
+            dev = ctx.add_device(1)
+
+            def boom(access):
+                raise RuntimeError("boom")
+
+            dev.add_point("holding", 0, "u16", 1, on_read=boom, on_write=boom)
+            dev.add_endpoint("ep")
+            with ctx.serve(port=0, id="ep").start() as endpoint:
+                port = endpoint.port
+                with socket.create_connection(("127.0.0.1", port), timeout=2) as sock:
+                    err = io.StringIO()
+                    with contextlib.redirect_stderr(err):
+                        self.assertEqual(mbap_read(sock, 1, 0), [1])
+                        self.assertEqual(self.raw_write(sock, 1, 0, 9), 9)
+                    self.assertIn("RuntimeError: boom", err.getvalue())
+                    self.assertEqual(dev.read("holding", 0), [9])  # the write stays applied
+
+    def test_config_action_and_callback_run_in_order(self):
+        config = ('(endpoint "ep-9" (mode tcp) (port 15031))'
+                  '(device "dev-10" (unit-id 1)'
+                  '  (holding 0 (static 0) (on-read (set! self (+ self 100)))))')
+        with elk.serve(config_text=config, port=0) as srv:
+            dev = srv.device(1)
+            seen = []
+
+            def hook(access):
+                # Runs before the point's (on-read ...) action: the value is not updated yet.
+                seen.append(dev.get_value("holding", 0))
+
+            from elk import _lib
+            fn = dev._point_callback(hook)  # attach to the config-defined point through the C API
+            self.assertEqual(_lib.lib.elk_point_on_read(dev._live(), int(elk.Space.HOLDING), 0, fn, None), 0)
+            with socket.create_connection(("127.0.0.1", srv.port), timeout=2) as sock:
+                self.assertEqual(mbap_read(sock, 1, 0), [100])
+                self.assertEqual(mbap_read(sock, 1, 0), [200])
+            self.assertEqual(seen, [0, 100])  # callback first, then the action
+
+    def test_range_access_calls_each_point_once_in_address_order(self):
+        seen = []
+        with elk.Context() as ctx:
+            dev = ctx.add_device(1)
+
+            def cb(name):
+                return lambda access: seen.append((name, "read" if access.kind == elk.AccessKind.READ
+                                                   else "write"))
+
+            dev.add_point("holding", 0, "u16", 1, on_read=cb("0"), on_write=cb("0"))
+            dev.add_point("holding", 1, "u32", 0x00020003, on_read=cb("1"), on_write=cb("1"))
+            dev.add_point("holding", 3, "u16", 4, on_read=cb("3"), on_write=cb("3"))
+            dev.add_point("holding", 4, "u16", 5)  # no callback
+            dev.add_endpoint("ep")
+            with ctx.serve(port=0, id="ep").start() as endpoint:
+                port = endpoint.port
+                with socket.create_connection(("127.0.0.1", port), timeout=2) as sock:
+                    self.assertEqual(mbap_read(sock, 1, 0, 5), [1, 2, 3, 4, 5])
+                    self.assertEqual(seen, [("0", "read"), ("1", "read"), ("3", "read")])
+                    seen.clear()
+                    self.assertEqual(self.raw_write_multiple(sock, 1, 0, [7, 8, 9, 10, 11]), (0, 5))
+                    self.assertEqual(seen, [("0", "write"), ("1", "write"), ("3", "write")])
+
 
     def test_frame_hook_sees_rewrites_and_drops_frames(self):
         seen = []
@@ -1410,6 +1483,43 @@ class AccessTargetsTest(unittest.TestCase):
                 veto["on"] = False
                 self.assertEqual(mbap_pdu(sock, 1, write)[:2], bytes([0x2B, 0x0D]))
                 self.assertEqual(dev.read_canopen(5, 0x6041, 0, 4), b"\xAB\x02\x11\x22")
+            self.serve_and_run(ctx, run)
+
+    def test_file_record_roundtrip(self):
+        with elk.Context() as ctx:
+            dev = self.device(ctx)
+
+            def run(sock):
+                read = bytes([0x14, 14, 6, 0, 1, 0, 1, 0, 1, 6, 0, 2, 0, 5, 0, 1])
+                self.assertEqual(mbap_pdu(sock, 1, read),
+                                 bytes([0x14, 8, 3, 6, 0, 20, 3, 6, 0, 40]))
+                write = bytes([0x15, 18, 6, 0, 1, 0, 0, 0, 1, 0, 77, 6, 0, 1, 0, 1, 0, 1, 0, 88])
+                self.assertEqual(mbap_pdu(sock, 1, write), write)  # the reply echoes the request
+                self.assertEqual(dev.read_file_records(1, 0), [77])  # nothing else was written
+                self.assertEqual(dev.read_file_records(1, 1), [88])
+                self.assertEqual(dev.read_file_records(2, 5), [40])
+            self.serve_and_run(ctx, run)
+
+    def test_fifo_roundtrip(self):
+        with elk.Context() as ctx:
+            dev = self.device(ctx)
+
+            def run(sock):
+                self.assertEqual(mbap_pdu(sock, 1, bytes([0x18, 1, 0])),
+                                 bytes([0x18, 0, 8, 0, 3, 0, 1, 0, 2, 0, 3]))
+            self.serve_and_run(ctx, run)
+
+    def test_canopen_roundtrip(self):
+        with elk.Context() as ctx:
+            dev = self.device(ctx)
+
+            def run(sock):
+                read = bytes([0x2B, 0x0D, 0, 0, 5, 0x60, 0x41, 0, 0, 0, 0, 2])
+                self.assertEqual(mbap_pdu(sock, 1, read), read + b"\x01\x02")
+                write = bytes([0x2B, 0x0D, 1, 0, 5, 0x60, 0x41, 0, 0, 2, 0, 2, 0x11, 0x22])
+                self.assertEqual(mbap_pdu(sock, 1, write),
+                                 bytes([0x2B, 0x0D, 1, 0, 5, 0x60, 0x41, 0, 0, 2, 0, 0]))
+                self.assertEqual(dev.read_canopen(5, 0x6041, 0, 4), b"\x01\x02\x11\x22")
             self.serve_and_run(ctx, run)
 
 

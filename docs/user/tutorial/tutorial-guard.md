@@ -262,7 +262,9 @@ with elk.Context() as ctx:
 
 A hook runs on the thread that serves, with the context locked, so keep it short. An undefined address, a
 read-only point or a point that a machine drives answers exception 02 without calling the hook. More,
-including the hooks for file records and FIFO reads: [hooks in C](../library/library-hooks.md) and [hooks in
+including the per-point `on_read`/`on_write` callbacks — which run next to a point's actions but,
+unlike the access hook, cannot refuse a request — and the hooks for file records and FIFO reads:
+[hooks in C](../library/library-hooks.md) and [hooks in
 Python](../python/python-hooks.md).
 
 ## Try it

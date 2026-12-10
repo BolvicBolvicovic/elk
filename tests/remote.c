@@ -389,7 +389,8 @@ TEST(RemoteWriteAndReadReachThePlc)
 
 }
 
-/* What the on-write action of config_text() does for coil 0, from a written hook of a code-built device. */
+/* What the on-write action of config_text() does for coil 0, from a point callback of a
+ * code-built device. */
 static void
 forward_coil(void* user, elk_device_t* dev, const elk_access_t* access)
 {
@@ -405,7 +406,7 @@ forward_coil(void* user, elk_device_t* dev, const elk_access_t* access)
 	(void)elk_remote_read(ctx, "plc", 0, ELK_DISCRETE, 2, dev, ELK_COIL, 6);
 }
 
-TEST(RemoteHostRequestsFromAHookReachThePlc)
+TEST(RemoteHostRequestsFromACallbackReachThePlc)
 {
 	svc_t			plc = { 0 };
 	svc_t			primary = { 0 };
@@ -428,7 +429,7 @@ TEST(RemoteHostRequestsFromAHookReachThePlc)
 	ASSERT_EQ(add_point(dev, ELK_COIL, 0, 0) && add_point(dev, ELK_COIL, 6, 0) &&
 		  add_point(dev, ELK_HOLDING, 7, 0));
 	ASSERT_EQ(elk_device_add_endpoint(dev, "ep"), ELK_OK);
-	ASSERT_EQ(elk_device_set_written_hook(dev, forward_coil, primary.ctx), ELK_OK);
+	ASSERT_EQ(elk_point_on_write(dev, ELK_COIL, 0, forward_coil, primary.ctx), ELK_OK);
 	primary.port = ts_free_port();
 	so.id        = "ep";
 	so.port      = primary.port;
@@ -443,7 +444,7 @@ TEST(RemoteHostRequestsFromAHookReachThePlc)
 
 	start = os_now_ms();
 	ASSERT_EQ(elk_client_write_coil(slave, 1, 0, true), ELK_OK);
-	ASSERT_EQ(os_now_ms() - start < 150);		/* the hook queued, it did not wait for the PLC */
+	ASSERT_EQ(os_now_ms() - start < 150);		/* the callback queued, it did not wait for the PLC */
 	ASSERT_EQ(holding_is(direct, 5, 1, 2000));
 	ASSERT_EQ(coil_is(direct, 4, true, 2000));
 	ASSERT_EQ(holding_is(slave, 7, 1234, 2000));

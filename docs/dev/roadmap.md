@@ -18,22 +18,12 @@ outstanding work is listed here. When an item is done, document it there and rem
 
 ## Naming and config ergonomics
 
-Ideas from [profiles/test.scm](https://github.com/BolvicBolvicovic/elk/blob/main/profiles/test.scm),
-applied across config, C and Python so every surface says the same thing:
-
-- `on-read`/`on-write` name the client read and write callbacks on every surface, always per
-  point. The config has the point actions (`(on-read ...)`, `(on-write ...)`); C gets a
-  declarative `.on_read` field on the point description and `elk_point_on_read()` to set or
-  replace it in code (`.on_write` and `elk_point_on_write()` the same way); Python declares them
-  with the point, `Device.add_point(..., on_read=..., on_write=...)`. The timings are the point
-  actions': `on-read` runs before the table is read, `on-write` after a client write was applied,
-  and a point's callback runs next to its actions in address order.
-- The device-wide access hook and written hook go away: the per-point hooks take over their uses
-  (refresh a value before a read, react after a write), and code-built devices no longer switch
-  on addresses inside one callback. The pre-apply veto (answering an exception instead of a
-  request before it applies) is dropped with them: a user who needs it opens an issue. The
-  ordering docs change accordingly — nothing can end a request before the on-read side runs, and
-  FC 17 still runs the write side before the read side.
+- Python can only attach an `on_read`/`on_write` callback when the point is declared
+  (`Device.add_point(..., on_read=..., on_write=...)`). C can also set or replace one on an
+  existing point (`elk_point_on_read()`, `elk_point_on_write()`), so a config-loaded device can
+  get a C callback but not a Python one. Add the Python counterpart
+  (`Device.point_on_read(space, address, fn)` and `point_on_write`), so every surface can
+  attach a callback to every point, however it was created.
 
 ## Long term: industrial simulation and verification framework
 

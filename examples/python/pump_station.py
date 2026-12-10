@@ -34,25 +34,37 @@ OFF, AUTO, MANUAL = 0, 1, 2
 FC_STATUS_BLOCK = 0x41                        # vendor function code: read the station status block
 (EV_HIGH_ON, EV_HIGH_OFF, EV_LOW_ON, EV_LOW_OFF, EV_PUMP_ON, EV_PUMP_OFF, EV_SETPOINT) = range(1, 8)
 EVENT_RECORDS = 10                            # the event log keeps the last 10 events
-SETPOINT_RANGE = (0.5, 4.5)                   # metres; anything else is refused
+SETPOINT_RANGE = (0.5, 4.5)                   # metres; anything else is put back by the callback
 TANK_HEIGHT, TANK_AREA = 5.0, 2.0             # m, m2
 PUMP_FLOW = 90.0                              # m3/h when the pump runs
 HIGH_LEVEL, LOW_LEVEL = 4.0, 0.5              # alarm thresholds, m
 
 
-def build_station(ctx):
-    """Adds the pumping station (unit 1) to a context and returns it."""
-    dev = ctx.add_device(1, "Pump station")
+def build_station(ctx, guards=None):
+    """Adds the pumping station (unit 1) to a context; returns (device, guards).
 
-    dev.add_point("holding", SETPOINT, "f32", 2.5)                      # level setpoint, m
-    dev.add_point("holding", MODE, "u16", AUTO)
+    `guards` is the Guards object that carries the station's per-point on_read/on_write
+    callbacks; the callbacks are attached where the points are declared, so pass a Guards of
+    your own to keep a handle on the audit trail, or none to get a fresh one. A callback only
+    runs once an endpoint serves the device, and never for host calls.
+    """
+    dev = ctx.add_device(1, "Pump station")
+    if guards is None:
+        guards = Guards(dev)
+    guards.dev = dev
+
+    dev.add_point("holding", SETPOINT, "f32", 2.5,                      # level setpoint, m
+                  on_write=guards.setpoint_written)
+    dev.add_point("holding", MODE, "u16", AUTO, on_write=guards.mode_written)
     dev.add_point("holding", SITE_NAME, "string", length=8, text="NORTH-01", read_only=True)
-    dev.add_point("coil", RUN_COMMAND, "bool", 0)                       # pump run command (manual mode)
+    dev.add_point("coil", RUN_COMMAND, "bool", 0,                       # pump run command (manual mode)
+                  on_write=guards.run_written)
     for address in (HIGH_ALARM, LOW_ALARM, RUNNING):
         dev.add_point("discrete", address, "bool", 0)
     dev.add_point("input", LEVEL, "f32", 2.0)                           # tank level, m
     dev.add_point("input", OUTFLOW, "f32", 0.0)                         # m3/h
-    dev.add_point("input", CURRENT, "u16", 0)                           # motor current, 0.1 A
+    # The motor current is computed when a client asks for it, not on every tick.
+    dev.add_point("input", CURRENT, "u16", 0, on_read=guards.current_read)
     dev.add_point("input", RUN_SECONDS, "u32", 0)                       # pump run seconds
     # The inlet flow moves by itself like a real one, and a legacy meter sends the low word first.
     dev.add_point("input", INFLOW, "f32", word_order="low-first",
@@ -61,7 +73,7 @@ def build_station(ctx):
     # An event log (file 1, one register per record) and an alarm history (FIFO queue).
     dev.add_file_record(EVENT_FILE, 0, [0] * EVENT_RECORDS)
     dev.add_fifo(ALARM_FIFO, [])
-    return dev
+    return dev, guards
 
 
 class Process:
@@ -71,7 +83,8 @@ class Process:
     level around the setpoint with a 0.25 m band, manual follows the run command, off stops it),
     the level follows the flows, and the alarms, the feedback and the counters follow the level.
     It reads what clients wrote (setpoint, mode, run command) and writes what the plant would
-    measure with Device.set_value(), which makes those points host-owned.
+    measure with Device.set_value(), which makes those points host-owned. The motor current is
+    not published here: its on-read callback computes it when a client asks for it.
     """
 
     def __init__(self, dev):
@@ -113,7 +126,6 @@ class Process:
             self.seconds += dt
         dev.set_value("input", LEVEL, level)
         dev.set_value("input", OUTFLOW, outflow)
-        dev.set_value("input", CURRENT, round(10 * (10 + 2 * level)) if self.pump else 0)
         dev.set_value("input", RUN_SECONDS, int(self.seconds))
         dev.set_value("discrete", RUNNING, self.pump)
         if self.pump != was_running:
@@ -145,52 +157,76 @@ class Process:
             self.thread = None
 
 
-class Policy:
-    """The access hook: an audit trail of client writes, and the rules that refuse bad ones."""
+class Guards:
+    """The per-point callbacks of the station: react to client writes, keep the audit trail.
 
-    def __init__(self, dev, process=None):
+    A callback cannot refuse a write (nothing can end a request before or after it ran), so
+    the station repairs instead: the on_write callback of the setpoint and of the mode runs
+    after the write was applied and puts the last good value back when the client wrote
+    something the real controller would not accept. Host calls (set_value, write, the control
+    API, the process model) never run the callbacks, so they may call them freely.
+    """
+
+    def __init__(self, dev=None, process=None):
         self.dev = dev
         self.process = process
         self.audit = []             # (function code, space, address, values) of accepted writes
-        self.refused = 0
+        self.repaired = 0
+        self.last_setpoint = 2.5    # put back when a client writes an unusable setpoint
+        self.last_mode = AUTO
 
-    def __call__(self, access):
-        if access.kind != elk.AccessKind.WRITE or access.target != elk.AccessTarget.TABLE:
-            return None
-        values = access.values
+    def setpoint_written(self, access):
+        """The on_write callback of the setpoint: runs after the write was applied."""
         first, last = access.address, access.address + access.count - 1
-        if access.space == elk.Space.HOLDING:
-            if first <= SETPOINT + 1 and last >= SETPOINT:
-                # The setpoint is a float32 in two registers: both must be written together.
-                if first > SETPOINT or last < SETPOINT + 1:
-                    return self.refuse(access)
-                i = SETPOINT - first
-                setpoint = struct.unpack(">f", struct.pack(">HH", values[i], values[i + 1]))[0]
-                if not SETPOINT_RANGE[0] <= setpoint <= SETPOINT_RANGE[1]:
-                    return self.refuse(access)
-            if first <= MODE <= last and values[MODE - first] > MANUAL:
-                return self.refuse(access)
-        self.audit.append((access.function_code, access.space.name.lower(), access.address, list(values)))
-        return None
+        setpoint = None
+        if first <= SETPOINT and last >= SETPOINT + 1:
+            # The setpoint is a float32 in two registers: decode the pair the client stored.
+            i = SETPOINT - first
+            setpoint = struct.unpack(">f", struct.pack(">HH", access.values[i],
+                                                       access.values[i + 1]))[0]
+        if setpoint is not None and SETPOINT_RANGE[0] <= setpoint <= SETPOINT_RANGE[1]:
+            self.last_setpoint = setpoint
+            self.audit.append((access.function_code, access.space.name.lower(),
+                               access.address, list(access.values)))
+            if self.process is not None:
+                self.process.event(EV_SETPOINT)
+            return
+        # Out of range, or a write that does not carry both registers of the float32.
+        self.repaired += 1
+        self.dev.write("holding", SETPOINT,
+                       list(struct.unpack(">HH", struct.pack(">f", self.last_setpoint))))
 
-    def refuse(self, access):
-        self.refused += 1
-        return 3                    # illegal data value
+    def mode_written(self, access):
+        """The on_write callback of the mode register: an unknown mode is put back."""
+        if not access.address <= MODE < access.address + access.count:
+            return
+        mode = access.values[MODE - access.address]
+        if mode <= MANUAL:
+            self.last_mode = mode
+            self.audit.append((access.function_code, access.space.name.lower(),
+                               access.address, list(access.values)))
+            return
+        self.repaired += 1
+        self.dev.write("holding", MODE, [self.last_mode])
 
-    def written(self, access):
-        """The post-write hook: runs only once the write was applied, so a refused setpoint never logs."""
-        if (access.target == elk.AccessTarget.TABLE and
-                access.space == elk.Space.HOLDING and
-                access.address <= SETPOINT < access.address + access.count and
-                self.process is not None):
-            self.process.event(EV_SETPOINT)
+    def run_written(self, access):
+        """The on_write callback of the run command coil: records every accepted write."""
+        self.audit.append((access.function_code, access.space.name.lower(),
+                           access.address, list(access.values)))
+
+    def current_read(self, access):
+        """The on_read callback of the motor current: computed from the pump at request time."""
+        if self.process is None:
+            return
+        current = round(10 * (10 + 2 * self.dev.get_value("input", LEVEL))) if self.process.pump else 0
+        self.dev.set_value("input", CURRENT, current)
 
 
-def add_status_block(dev, process, policy):
+def add_status_block(dev, process, guards):
     """Defines the vendor function code 0x41, "read station status block", computed at request time.
 
     Request data: one byte, the block id (1). Reply data: block id, mode, flags (bit 0 high alarm,
-    1 low alarm, 2 pump running), level in cm (u16), outflow in 0.1 m3/h (u16), refused writes (u16).
+    1 low alarm, 2 pump running), level in cm (u16), outflow in 0.1 m3/h (u16), repaired writes (u16).
     An unknown block id is answered with exception 03.
     """
     def status(request):
@@ -199,7 +235,7 @@ def add_status_block(dev, process, policy):
         flags = process.high | (process.low << 1) | (process.pump << 2)
         return struct.pack(">BBBHHH", 1, int(dev.get_value("holding", MODE)), flags,
                            round(dev.get_value("input", LEVEL) * 100),
-                           round(dev.get_value("input", OUTFLOW) * 10), policy.refused)
+                           round(dev.get_value("input", OUTFLOW) * 10), guards.repaired)
 
     dev.add_function_code(FC_STATUS_BLOCK, status)
 
@@ -207,8 +243,8 @@ def add_status_block(dev, process, policy):
 class Station:
     """A station served on loopback, for tests: see running_station()."""
 
-    def __init__(self, ctx, dev, process, policy, endpoint, options):
-        self.ctx, self.dev, self.process, self.policy, self.endpoint = ctx, dev, process, policy, endpoint
+    def __init__(self, ctx, dev, process, guards, endpoint, options):
+        self.ctx, self.dev, self.process, self.guards, self.endpoint = ctx, dev, process, guards, endpoint
         self.port = options.port
         self.http_port = options.http_port
 
@@ -224,24 +260,22 @@ class Station:
 
 @contextlib.contextmanager
 def running_station():
-    """Builds, hooks and serves a station on free loopback ports; closes everything on exit.
+    """Builds, serves and wires a station on free loopback ports; closes everything on exit.
 
     The process model is not ticking: a test calls station.process.tick(dt) to move simulated time.
     """
     with elk.Context() as ctx:
-        dev = build_station(ctx)
+        dev, guards = build_station(ctx)
         process = Process(dev)
-        policy = Policy(dev, process)
-        dev.set_access_hook(policy)
-        dev.set_written_hook(policy.written)
-        add_status_block(dev, process, policy)
+        guards.process = process
+        add_status_block(dev, process, guards)
         dev.set_value("input", INFLOW, 40.0)        # no ramp: the same level curve on every run
         dev.add_endpoint("ep")
         options = elk.EndpointOptions(port=0, id="ep", http_address="127.0.0.1",
                                        http_port=0, http_control=True)
         with ctx.serve(options).start() as endpoint:
             options.port, options.http_port = endpoint.port, endpoint.http_port
-            yield Station(ctx, dev, process, policy, endpoint, options)
+            yield Station(ctx, dev, process, guards, endpoint, options)
 
 
 def wait_for(condition, seconds=3.0):
@@ -269,7 +303,7 @@ def main():
     # Step 1: build the device.
     heading("1. The device")
     ctx = elk.Context()
-    dev = build_station(ctx)
+    dev, guards = build_station(ctx)
     info = dev.info()
     print(f"{info.name!r}, unit {info.unit_id}, points per table: {info.point_counts}")
     print("site name from the host:", dev.get_string("holding", SITE_NAME))
@@ -295,10 +329,8 @@ def main():
     # Step 2: serve it and talk to it like a client would.
     heading("2. Serve and read")
     process = Process(dev)
-    policy = Policy(dev, process)
-    dev.set_access_hook(policy)
-    dev.set_written_hook(policy.written)
-    add_status_block(dev, process, policy)
+    guards.process = process          # the on-read/on-write callbacks see the process from here on
+    add_status_block(dev, process, guards)
     dev.add_endpoint("ep")
     options = elk.EndpointOptions(port=0, id="ep", http_address="127.0.0.1", http_port=0, http_control=True)
     ctx.check_endpoint(options)
@@ -352,24 +384,22 @@ def main():
                   f"{plc.input(RUN_SECONDS, 2)[1]:5d}")
         check("auto mode started the pump", plc.discrete(RUNNING)[0] == 1 or process.seconds > 0)
 
-        # Step 4: guard clients (access hook) and keep records.
-        heading("4. Guard clients and keep records: rules and the audit trail")
-        try:
-            plc.write_f32(SETPOINT, 9.0)
-        except ModbusException as exc:
-            print("setpoint 9.0 m:", exc)
-            check("an out-of-range setpoint is refused with exception 03", exc.code == 3)
-        try:
-            plc.write_register(SETPOINT + 1, 0)
-        except ModbusException as exc:
-            check("half a float32 is refused too", exc.code == 3)
+        # Step 4: react to client writes (the on_write callbacks) and keep records.
+        heading("4. React to client writes: the audit trail and repaired values")
+        plc.write_f32(SETPOINT, 9.0)      # a write is never refused: the station repairs instead
+        print("setpoint after writing 9.0:", plc.read_f32(3, SETPOINT))
+        check("the on_write callback put the last good setpoint back",
+              plc.read_f32(3, SETPOINT) == 2.5)
+        plc.write_register(SETPOINT + 1, 0x7FFF)   # half a float32: repaired as well
+        check("a write of half a float32 is repaired too",
+              plc.read_f32(3, SETPOINT) == 2.5)
         plc.write_f32(SETPOINT, 3.0)
         print("setpoint now:", plc.read_f32(3, SETPOINT))
         plc.write_register(MODE, MANUAL)
         plc.write_coil(RUN_COMMAND, False)
-        print("audit:", policy.audit)
+        print("audit:", guards.audit)
         check("the setpoint changed", dev.get_value("holding", SETPOINT) == 3.0)
-        check("two writes refused", policy.refused == 2)
+        check("two writes repaired", guards.repaired == 2)
 
         # Alarms: in manual mode with the pump stopped the tank fills up.
         heading("4b. Alarms, the event log and the alarm FIFO")
@@ -388,11 +418,11 @@ def main():
         # Vendor function code: the status block is computed when the request arrives.
         heading("4c. A vendor function code")
         block = plc.call(struct.pack(">BB", FC_STATUS_BLOCK, 1))
-        block_id, mode, flags, level_cm, outflow, refused = struct.unpack(">BBBHHH", block[1:])
+        block_id, mode, flags, level_cm, outflow, repaired = struct.unpack(">BBBHHH", block[1:])
         print(f"status block: mode {mode}, flags {flags:03b}, level {level_cm / 100} m, "
-              f"outflow {outflow / 10} m3/h, {refused} refused writes")
+              f"outflow {outflow / 10} m3/h, {repaired} repaired writes")
         check("the status block follows the live values",
-              block_id == 1 and refused == 2 and flags & 2 and level_cm == round(plc.read_f32(4, LEVEL) * 100))
+              block_id == 1 and repaired == 2 and flags & 2 and level_cm == round(plc.read_f32(4, LEVEL) * 100))
         try:
             plc.call(struct.pack(">BB", FC_STATUS_BLOCK, 9))
         except ModbusException as exc:

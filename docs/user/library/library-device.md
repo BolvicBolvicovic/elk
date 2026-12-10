@@ -142,44 +142,38 @@ if (elk_device_set_custom_fault(dev, &fault) != ELK_OK)
 
 The handler is called for every matching request, with `fired` telling whether the trigger fired, so it can undo what it did when the fault stops firing. A request matches when it passes the function code filter and, for a device target, the address filter (`address_filter`, `address_first`, `address_last`), or, for a point target, when it reads or writes the point's table and addresses. A request that does not match never advances the trigger and never calls the handler. Requests without a table range (diagnostics, identification, file records, FIFO, CANopen, user function codes) only match a device target without an address filter. Broadcasts, devices in listen-only mode and gateway devices never decide a custom fault.
 
-The handler runs on the thread that steps the endpoint, with the context lock held, so it must not block or step or close the endpoint. It may call the other `elk_device_*` functions on the device; they take the host path, so no hook or point action runs, and a write behaves like a host write. `access` describes the request (`values` and `data` are NULL, because the request is not processed yet). The request is always served normally afterwards; when `fired` is true and the handler returns something other than `ELK_OK`, one line is logged at the debug level. Custom faults run in install order, before the built-in faults are decided.
+The handler runs on the thread that steps the endpoint, with the context lock held, so it must not block or step or close the endpoint. It may call the other `elk_device_*` functions on the device; they take the host path, so no hook, point callback or point action runs, and a write behaves like a host write. `access` describes the request (`values` and `data` are NULL, because the request is not processed yet). The request is always served normally afterwards; when `fired` is true and the handler returns something other than `ELK_OK`, one line is logged at the debug level. Custom faults run in install order, before the built-in faults are decided.
 
 @ref elk_device_set_custom_fault "elk_device_set_custom_fault()" replaces the custom fault of the same name (its trigger progress restarts) or adds one (a device has at most `ELK_CUSTOM_FAULT_MAX`) and takes effect with the next request. It fails with `ELK_ERR_INVALID` for an invalid fault, a missing handler, a point target that is not the first address of a configured point, a full table, and when it is called from inside a custom fault handler (so is @ref elk_device_clear_custom_fault "elk_device_clear_custom_fault()"). The latter removes one by name (an unknown name is `ELK_ERR_INVALID`), and @ref elk_device_custom_fault_count "elk_device_custom_fault_count()" with @ref elk_device_custom_fault_at "elk_device_custom_fault_at()" lists the custom faults of a device, `fn` and `user` as you set them (`fn` is NULL for a fault that comes from a config). A config can describe custom faults with statements instead of a handler: see the [`(fault (kind custom) ...)` form](../config/faults/custom.md).
 
 ## Machines and actions in code
 
-A config file has [machines](../config/machines/index.md) and [point actions](../config/actions/index.md) so that it can hold some logic without code. A program already has code, so it gets the same effects with [hooks](library-hooks.md), functions of yours that elk calls on a Modbus client request, and with its own step loop. A machine and an action run at the moment a request arrives, and so does an access hook:
+A config file has [machines](../config/machines/index.md) and [point actions](../config/actions/index.md) so that it can hold some logic without code. A program already has code, so it gets the same effects with [hooks](library-hooks.md) — device-wide access and written hooks, and per-point callbacks — functions of yours that elk calls on a Modbus client request or when a client reads or writes one point, and with its own step loop. A machine and an action run at the moment a request arrives, and so does a point's `on_read` callback — before the table value is served:
 
 ```c
-/* Runs before every client request: what an on-read action and a machine of a config would do. */
-static uint8_t
-before_access(void* user, elk_device_t* dev, const elk_access_t* access)
+/* Runs when a client reads the point: what an on-read action and a machine of a config would do. */
+static void
+before_read(void* user, elk_device_t* dev, const elk_access_t* access)
 {
 	uint16_t count = 0;
 	double level = 0;
 
 	(void)user;
-	if (access->kind != ELK_ACCESS_READ ||
-	    access->target != ELK_TARGET_TABLE)
-		return 0;
+	(void)access;
 	/* (holding 20 (on-read (set! self (+ self 1)))): a counter that grows at every client read. */
-	if (access->space == ELK_HOLDING &&
-	    access->address <= 20 && access->address + access->count > 20 &&
-	    elk_device_read(dev, ELK_HOLDING, 20, 1, &count) == ELK_OK)
+	if (elk_device_read(dev, ELK_HOLDING, 20, 1, &count) == ELK_OK)
 	{
 		count += 1;
 		elk_device_write(dev, ELK_HOLDING, 20, 1, &count);
 	}
 	/* A machine whose on-tick sets the high-level alarm: (set! (discrete 0) (> (input 0) 4)). */
-	if (access->space == ELK_DISCRETE &&
-	    elk_device_get_value(dev, ELK_INPUT, 0, &level) == ELK_OK)
+	if (elk_device_get_value(dev, ELK_INPUT, 0, &level) == ELK_OK)
 		elk_device_set_value(dev, ELK_DISCRETE, 0, level > 4);
-	return 0;	/* or an exception code to refuse the request */
 }
 ```
 
 ```c
-if (elk_device_set_access_hook(dev, before_access, NULL) != ELK_OK)
+if (elk_point_on_read(dev, ELK_HOLDING, 20, before_read, NULL) != ELK_OK)
 	fprintf(stderr, "error: %s\n", elk_last_error(ctx));
 ```
 
@@ -187,18 +181,18 @@ What a config writes in its own language, and what a program uses instead:
 
 | Config | C |
 |---|---|
-| [`on-read`](../config/actions/on-read.md) action | access hook with `kind` read, before the answer is built |
+| [`on-read`](../config/actions/on-read.md) action | the point's `on_read` callback (@ref elk_point_on_read "elk_point_on_read()"), before the table value is served, or the access hook (@ref elk_device_set_access_hook "elk_device_set_access_hook()") with `kind` read, before the answer is built |
 | `set!` of a point in an action (the point stays writable by clients) | @ref elk_device_write "elk_device_write()" |
-| [`on-write`](../config/actions/on-write.md) action, machine [`on-write`](../config/machines/on-write.md) | written hook (@ref elk_device_set_written_hook "elk_device_set_written_hook()"), after the write is stored; the access hook can also refuse the write with an exception, which an action cannot |
-| action `var` and [`param`](../config/actions/param.md), machine `var` | variables of your program, reached through the hook's `user` pointer |
-| machine states, `on-tick`, `transition` with `when` or `after-ms`, `elapsed-ms` | the access hook (at request time, like a machine) or your loop around @ref elk_endpoint_step "elk_endpoint_step()"; time from @ref elk_now_ms "elk_now_ms()" |
+| [`on-write`](../config/actions/on-write.md) action, machine [`on-write`](../config/machines/on-write.md) | the point's `on_write` callback (@ref elk_point_on_write "elk_point_on_write()") or the written hook (@ref elk_device_set_written_hook "elk_device_set_written_hook()"), after the write is stored; the access hook can also refuse the write with an exception, which an action and a callback cannot |
+| action `var` and [`param`](../config/actions/param.md), machine `var` | variables of your program, reached through the callback's or hook's `user` pointer |
+| machine states, `on-tick`, `transition` with `when` or `after-ms`, `elapsed-ms` | your loop around @ref elk_endpoint_step "elk_endpoint_step()" (time from @ref elk_now_ms "elk_now_ms()"), or the access hook at request time, like a machine |
 | `set!` of a point in a machine (the machine owns it: client writes answer exception 02) | @ref elk_device_set_value "elk_device_set_value()" makes the point host-owned the same way |
 | machine [state faults](../config/machines/state-fault.md) | @ref elk_set_fault "elk_set_fault()" and @ref elk_clear_fault "elk_clear_fault()" when your state changes |
-| [`remote-write`](../config/remote/remote-write.md), [`remote-read`](../config/remote/remote-read.md) | @ref elk_remote_write "elk_remote_write()", @ref elk_remote_read "elk_remote_read()" ([remotes](library-remotes.md)); neither blocks, so a hook may call them |
+| [`remote-write`](../config/remote/remote-write.md), [`remote-read`](../config/remote/remote-read.md) | @ref elk_remote_write "elk_remote_write()", @ref elk_remote_read "elk_remote_read()" ([remotes](library-remotes.md)); neither blocks, so a hook or callback may call them |
 | [`remote-ok?`](../config/remote/remote-ok.md), [`remote-age-ms`](../config/remote/remote-age-ms.md) | @ref elk_remote_info "elk_remote_info()" |
 | [`function-code`](../config/device/function-code.md) patterns | @ref elk_device_add_function_code "elk_device_add_function_code()" with a callback |
 
-Hooks run on the thread that steps the endpoint, with the context locked: keep them short and never block. Like actions, they run only for Modbus client requests, so the host writes they make do not call them again. A device that comes from a config file keeps its machines and actions, and a program may add hooks to it as well; @ref elk_device_action_at "elk_device_action_at()" and @ref elk_device_set_action_param "elk_device_set_action_param()" inspect and tune the actions of a loaded config. [Step 3 of the tutorial](../tutorial/tutorial-simulate.md) builds the same pump station with machines in a config and with a hook in C and Python.
+Hooks and callbacks run on the thread that steps the endpoint, with the context locked: keep them short and never block. Like actions, they run only for Modbus client requests, so the host writes they make do not call them again. A device that comes from a config file keeps its machines and actions, and a program may add hooks or point callbacks to it as well; @ref elk_device_action_at "elk_device_action_at()" and @ref elk_device_set_action_param "elk_device_set_action_param()" inspect and tune the actions of a loaded config. [Step 3 of the tutorial](../tutorial/tutorial-simulate.md) builds the same pump station with machines in a config and with hooks and callbacks in C and Python.
 
 ## Gateway devices
 
@@ -235,11 +229,11 @@ error = elk_device_add_file_record(st->dev, LOG_FILE, 1, LOG_RECORDS, zeros);
 return error != ELK_OK ? error : elk_device_add_fifo(st->dev, FIFO_ADDRESS, 0, NULL);
 ```
 
-@ref elk_device_add_file_record "elk_device_add_file_record()" adds the file records (clients read them with FC 14 and write them with FC 15), and @ref elk_device_add_fifo "elk_device_add_fifo()" adds the queue (clients read it with FC 18); the last two arguments are the initial number of values and their array, here none. A file holds records numbered up to 9999, added in ranges of 1 to 126 records that must not overlap (at most 16 files and 64 ranges per file); a FIFO holds up to 31 values, and storage always has room for all 31 so it can grow later. CANopen objects for FC 2B/0D work the same way with @ref elk_device_add_canopen_object "elk_device_add_canopen_object()". [Step 4](library-hooks.md) fills and guards these.
+@ref elk_device_add_file_record "elk_device_add_file_record()" adds the file records (clients read them with FC 14 and write them with FC 15), and @ref elk_device_add_fifo "elk_device_add_fifo()" adds the queue (clients read it with FC 18); the last two arguments are the initial number of values and their array, here none. A file holds records numbered up to 9999, added in ranges of 1 to 126 records that must not overlap (at most 16 files and 64 ranges per file); a FIFO holds up to 31 values, and storage always has room for all 31 so it can grow later. CANopen objects for FC 2B/0D work the same way with @ref elk_device_add_canopen_object "elk_device_add_canopen_object()". [Step 4 of the tutorial](../tutorial/tutorial-guard.md) fills these from a program.
 
 ## Building the device from a config file
 
-The same station can be written as a config file (see [the tutorial](../tutorial/tutorial-start.md)). @ref elk_load_config "elk_load_config()" adds the devices of a file to the context and remembers its `(endpoint ...)` section; on failure the context is unchanged and `elk_last_error(ctx)` says why, starting with `PATH:LINE: ` for the form at fault (`line LINE: ` for the text variant). @ref elk_load_config_text "elk_load_config_text()" does the same with the text of a config already in memory (an editor buffer, a string in a test). Everything a config describes, a program can also build: points and behaviours with @ref elk_device_add_point "elk_device_add_point()", faults with @ref elk_device_set_fault "elk_device_set_fault()", user-defined function codes with @ref elk_device_add_function_code "elk_device_add_function_code()", and what machines and actions do with hooks ([above](#machines-and-actions-in-code)). Code-built and loaded devices can be mixed in one context.
+The same station can be written as a config file (see [the tutorial](../tutorial/tutorial-start.md)). @ref elk_load_config "elk_load_config()" adds the devices of a file to the context and remembers its `(endpoint ...)` section; on failure the context is unchanged and `elk_last_error(ctx)` says why, starting with `PATH:LINE: ` for the form at fault (`line LINE: ` for the text variant). @ref elk_load_config_text "elk_load_config_text()" does the same with the text of a config already in memory (an editor buffer, a string in a test). Everything a config describes, a program can also build: points and behaviours with @ref elk_device_add_point "elk_device_add_point()", faults with @ref elk_device_set_fault "elk_device_set_fault()", user-defined function codes with @ref elk_device_add_function_code "elk_device_add_function_code()", and what machines and actions do with hooks and point callbacks ([above](#machines-and-actions-in-code)). Code-built and loaded devices can be mixed in one context.
 
 The tutorial program takes `--config FILE`. `main()` loads the file before it builds the station, so the station is added next to the devices of the file. In the excerpt, `config` is the path from the command line, `options` the endpoint options the program will use (step 2) and `from_config` a temporary of the same type:
 

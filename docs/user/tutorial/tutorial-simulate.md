@@ -11,8 +11,8 @@ request arrives; nothing runs between requests:
 - **Python**: the same, with `add_point(sine=..., lag=..., noise=...)` and a loop of the script.
 
 Machines are how a config holds logic without code. A program already has code, so it plays the plant
-itself; the [hooks](tutorial-guard.md) of step 4 are its way to react at the moment a request arrives, as
-machines and actions do.
+itself; the [hooks and point callbacks](tutorial-guard.md) of step 4 are its way to react at the moment
+a request arrives, as machines and actions do.
 
 All routes model the same plant:
 
@@ -405,8 +405,8 @@ measure, and `write` (@ref elk_device_write "elk_device_write()", \ref elk::core
 side in C](../library/library-simulate.md) and [in Python](../python/python-simulate.md).
 
 A config can also run statements when a client reads or writes a point, for example a counter that
-increases at every read: [point actions](../config/actions/index.md). Step 4 shows them next to the hooks
-that do the same in C and Python.
+increases at every read: [point actions](../config/actions/index.md). Step 4 shows them next to the
+hooks and point callbacks that do the same in C and Python.
 
 ## Next
 

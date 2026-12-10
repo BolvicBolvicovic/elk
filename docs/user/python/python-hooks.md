@@ -1,15 +1,139 @@
 # Hooks in Python
 
-Install an access hook that vets client writes, react after accepted writes, log events in file records, serve an alarm FIFO, answer a vendor function code and watch or rewrite frames.
+Attach a callback to a point that reacts after a client write, refresh a value just before a client reads it, vet client writes with an access hook, log events in file records, answer a vendor function code and watch or rewrite frames.
+
+## Point callbacks
+
+The real controller does not accept every write, but a Python callback cannot refuse one: the write
+is applied before the callback runs, and only a device-wide access hook ([below](#the-access-hook))
+can end a request, before the point side runs. The simulated station repairs instead.
+\ref elk::core::Device::add_point "Device.add_point()" attaches the callbacks where the point is
+declared: `on_write=...` runs after a Modbus client write that touches the point was applied (the
+equivalent of pymodbus `setValues`), `on_read=...` runs when a client reads the point, before the
+table value is served (like an `(on-read ...)` action in a config). Host calls — `set_value()`,
+`write()`, the control API, the process model — never run them, so a callback may call them
+without looping.
+
+The example's class `Guards` keeps the device, the `Process` of the
+[tutorial](../tutorial/tutorial-simulate.md), a list `audit` of the writes it accepted and a
+counter `repaired`. The setpoint callback puts the last good value back when the client wrote
+something out of range or half a float32; the mode callback does the same for a mode that does not
+exist:
+
+```python
+class Guards:
+    def __init__(self, dev=None, process=None):
+        self.dev = dev
+        self.process = process
+        self.audit = []             # (function code, space, address, values) of accepted writes
+        self.repaired = 0
+        self.last_setpoint = 2.5    # put back when a client writes an unusable setpoint
+        self.last_mode = AUTO
+
+    def setpoint_written(self, access):
+        """The on_write callback of the setpoint: runs after the write was applied."""
+        first, last = access.address, access.address + access.count - 1
+        setpoint = None
+        if first <= SETPOINT and last >= SETPOINT + 1:
+            i = SETPOINT - first    # the float32 the client stored, both registers together
+            setpoint = struct.unpack(">f", struct.pack(">HH", access.values[i],
+                                                       access.values[i + 1]))[0]
+        if setpoint is not None and SETPOINT_RANGE[0] <= setpoint <= SETPOINT_RANGE[1]:
+            self.last_setpoint = setpoint
+            self.audit.append((access.function_code, access.space.name.lower(),
+                               access.address, list(access.values)))
+            if self.process is not None:
+                self.process.event(EV_SETPOINT)
+            return
+        self.repaired += 1
+        self.dev.write("holding", SETPOINT,
+                       list(struct.unpack(">HH", struct.pack(">f", self.last_setpoint))))
+```
+
+The callbacks are attached with the points; they only run once an endpoint serves the device:
+
+```python
+dev.add_point("holding", SETPOINT, "f32", 2.5, on_write=guards.setpoint_written)
+dev.add_point("holding", MODE, "u16", AUTO, on_write=guards.mode_written)
+```
+
+The callback receives an \ref elk::core::Access "Access" with the kind (`AccessKind.WRITE`; `values`
+holds the registers that were stored, starting at `access.address`; None on a read), the table, the
+first address, the count and the function code. A write of several registers can cover the setpoint
+without starting there, which is why the callback computes `SETPOINT - first`.
+
+Now a client (`plc`, the example's `Client`) that writes an out-of-range setpoint, then a valid
+one, then switches to manual mode and writes the run command:
+
+```python
+plc.write_f32(SETPOINT, 9.0)              # a write is never refused: the callback repairs it
+print("setpoint after:", plc.read_f32(3, SETPOINT))
+plc.write_f32(SETPOINT, 3.0)
+plc.write_register(MODE, MANUAL)
+plc.write_coil(RUN_COMMAND, False)
+print("audit:", guards.audit)
+```
+
+```text
+setpoint after: 2.5
+audit: [(16, 'holding', 0, [16448, 0]), (6, 'holding', 2, [2]), (5, 'coil', 0, [0])]
+```
+
+`16448, 0` is 3.0 as a float32 (`0x4040 0x0000`). The repaired writes are not in the audit trail:
+the callback only records what it let stand. Writing to the site name never reaches a callback: the
+point is `read_only`, so the request fails with exception 02 first.
+
+An `on_read` callback refreshes a value at request time. The example computes the motor current
+when a client asks for it, instead of publishing it on every tick of the process:
+
+```python
+def current_read(self, access):
+    """The on_read callback of the motor current: computed from the pump at request time."""
+    current = round(10 * (10 + 2 * self.dev.get_value("input", LEVEL))) if self.process.pump else 0
+    self.dev.set_value("input", CURRENT, current)
+
+dev.add_point("input", CURRENT, "u16", 0, on_read=guards.current_read)
+```
+
+The served value is read after every callback and action ran, so the client sees what the callback
+stored. An exception in a callback is printed with its traceback and swallowed: the read still
+returns the stored value and the write stays applied.
+
+> **Note:** The callback runs on the endpoint thread with the context lock held. The lock is reentrant, so
+> the callback can call the methods of its own device (the example's callbacks append to the event log),
+> but it must stay short. See [threads and locks](python-lifetimes.md#threads-and-locks).
+
+## Where a callback runs
+
+- Reads (FC 01, 02, 03, 04, the read half of FC 0x17 (decimal 23, Read/Write Multiple Registers)
+  and the `registers` action of [user-defined function codes](../modbus/user-defined-function-codes.md)):
+  after the range is known to be defined and before the table is read.
+- Writes (FC 05, 06, 0F, 10, 16 and the write half of FC 0x17): after the write was applied, before
+  the response is sent. FC 0x17 runs the write side first — `on_write` of the written range — and
+  then the read side, so what `on_write` repaired is what the read half serves.
+- A request that spans several points runs each point's callback once, in address order: first the
+  point's callback, then its `(on-read ...)`/`(on-write ...)` [actions](../config/actions/index.md).
+  A device-wide access hook ([below](#the-access-hook)) may have ended the request before the point
+  side ran; from there on, only a failing action answers exception 04, after it ran.
+- An undefined address, a read-only point or a machine-driven point answers exception 02 without
+  calling anything. A request answered with an exception never runs `on_write`.
+- Host calls never run callbacks. Built-in faults only alter the response, so `on_write` also runs
+  when the response is then dropped, delayed or corrupted. File records (FC 14, 15), FIFO queues
+  (FC 18) and CANopen objects (FC 2B/0D) have no callbacks.
+
+The rules per function code are in [Hooks in C](../library/library-hooks.md#per-point-callbacks).
 
 ## The access hook
 
-The real controller does not accept every write. An *access hook* gives the simulated one the same
-manners: \ref elk::core::Device::set_access_hook "Device.set_access_hook()" installs a callable
-that runs on every Modbus client request to the device (never on host calls) and either lets it
-through or answers an exception. The example's hook is an instance of its class `Policy`, which keeps
-the device, the `Process` of the [tutorial](../tutorial/tutorial-simulate.md), a list `audit` of the writes it accepted and
-a counter `refused`. It refuses setpoints outside 0.5 to 4.5 m, half a float32 and modes above 2:
+The real controller does not accept every write. A *device-wide access hook* gives the simulated one
+the same manners: \ref elk::core::Device::set_access_hook "Device.set_access_hook()" installs a
+callable that runs on every Modbus client request to the device (never on host calls) and either
+lets it through or answers an exception. It runs before the point side: a refused request never
+reaches a point's `on_read`/`on_write` callback or its actions, and a refused write is never applied.
+The tutorial example repairs instead of refusing (above); a program that refuses keeps its rules in
+a class like this one, which keeps the device, the `Process` of the
+[tutorial](../tutorial/tutorial-simulate.md), a list `audit` of the writes it accepted and a counter
+`refused`. It refuses setpoints outside 0.5 to 4.5 m, half a float32 and modes above 2:
 
 ```python
 class Policy:
@@ -49,11 +173,12 @@ table, the first address, the count, the raw values about to be written and the 
 Returning `None` lets the request go on; returning a code from 1 to 255 answers that Modbus exception
 and the write changes nothing. The same hook is called for file records, FIFO queues and CANopen
 objects, which is why it checks `access.target` first. Reads reach it too (a hook may refresh a value
-just before it is read). Here, `values[i]` and `values[i + 1]` are the two registers of the float32
-the client is writing, which the hook decodes with `struct`.
+just before it is read); after it lets a read through, the points' `on_read` callbacks and
+`(on-read ...)` actions still run before the value is served. Here, `values[i]` and `values[i + 1]`
+are the two registers of the float32 the client is writing, which the hook decodes with `struct`.
 
-Now a client (`plc`, the example's `Client`) that misbehaves: it writes an out-of-range setpoint, then
-a valid one, then switches to manual mode and writes the run command:
+Now a client (`plc`, a `Client`) that misbehaves: it writes an out-of-range setpoint, then a valid
+one, then switches to manual mode and writes the run command:
 
 ```python
 try:
@@ -78,7 +203,7 @@ hook only records what it let through. Writing to the site name never reaches th
 `read_only`, so the request fails with exception 02 first.
 
 > **Note:** The hook runs on the endpoint thread with the context lock held. The lock is reentrant, so
-> the hook can call the methods of its own device (the example's hook appends to the event log), but
+> the hook can call the methods of its own device (this hook appends to the event log), but
 > it must stay short. See [threads and locks](python-lifetimes.md#threads-and-locks).
 
 ## Reacting after a write
@@ -86,10 +211,12 @@ hook only records what it let through. Writing to the site name never reaches th
 The access hook runs before the write, so it is the wrong place to record that something changed: a
 later hook, or the write itself, may still refuse it. \ref elk::core::Device::set_written_hook "Device.set_written_hook()"
 installs a callable that runs after a client write was applied (the equivalent of pymodbus
-`setValues`), once per written range, with the same `Access` and `values` holding what was stored. It
-does not run for refused writes or for host calls such as `set_value()`, so it may call them without
-looping. The example uses the method `written` of the same `Policy` to log the setpoint change in the
-event log below (`self.process.event(...)` appends an event, see the next section):
+`setValues`, like the per-point `on_write` callback above, but one callable for the whole device —
+table points and file records — instead of one per point), once per written range, with the same
+`Access` and `values` holding what was stored. It does not run for refused writes or for host calls
+such as `set_value()`, so it may call them without looping. A method of the same class logs the
+setpoint change in the event log (`self.process.event(...)` appends an event, see the
+[tutorial](../tutorial/tutorial-simulate.md)):
 
 ```python
 def written(self, access):
@@ -107,7 +234,7 @@ this: the hook also runs when the response is then dropped.
 
 ## A vendor function code
 
-A device can also answer function codes the standard does not define, such as the vendor codes of commercial PLCs. \ref elk::core::Device::add_function_code "Device.add_function_code(code, callback)" defines one with a Python callback that gets the request data and returns the reply. The station answers 0x41 (`FC_STATUS_BLOCK`), "read station status block", with a block computed from the live values when the request arrives. In the example, `add_status_block(dev, process, policy)` defines it; `status` is the callback, and the reply carries the block id, the mode, the alarm and pump flags, the level in cm, the outflow in 0.1 m3/h and the hook's refusal count:
+A device can also answer function codes the standard does not define, such as the vendor codes of commercial PLCs. \ref elk::core::Device::add_function_code "Device.add_function_code(code, callback)" defines one with a Python callback that gets the request data and returns the reply. The station answers 0x41 (`FC_STATUS_BLOCK`), "read station status block", with a block computed from the live values when the request arrives. In the example, `add_status_block(dev, process, guards)` defines it; `status` is the callback, and the reply carries the block id, the mode, the alarm and pump flags, the level in cm, the outflow in 0.1 m3/h and the repaired-write count:
 
 ```python
 def status(request):
@@ -116,12 +243,12 @@ def status(request):
     flags = process.high | (process.low << 1) | (process.pump << 2)
     return struct.pack(">BBBHHH", 1, int(dev.get_value("holding", MODE)), flags,
                        round(dev.get_value("input", LEVEL) * 100),
-                       round(dev.get_value("input", OUTFLOW) * 10), policy.refused)
+                       round(dev.get_value("input", OUTFLOW) * 10), guards.repaired)
 
 dev.add_function_code(FC_STATUS_BLOCK, status)
 ```
 
-The callback returns bytes (the reply data, at most 252), an int (an exception code) or None (no response); an exception raised inside it is printed and answered with exception 04. Like the access hook it runs on the endpoint thread with the lock held, so it may read the device. The client side is one call, `call(pdu)`, which sends a raw request (the function code and its data) and returns the reply:
+The callback returns bytes (the reply data, at most 252), an int (an exception code) or None (no response); an exception raised inside it is printed and answered with exception 04. Like the point callbacks it runs on the endpoint thread with the lock held, so it may read the device. The client side is one call, `call(pdu)`, which sends a raw request (the function code and its data) and returns the reply:
 
 ```python
 block = plc.call(struct.pack(">BB", FC_STATUS_BLOCK, 1))
@@ -151,7 +278,7 @@ Received frames are shown before they are validated, so the rewritten bytes are 
 had arrived; sent frames are shown after fault injection and just before they are written. A
 replacement longer than `capacity` drops the frame and logs a warning, and an exception in the hook
 is printed and lets the frame through. The same rules per transport are in
-[Guard clients and keep records](../library/library-hooks.md#watching-and-rewriting-frames).
+[frame hooks in C](../library/library-hooks.md#watching-and-rewriting-frames).
 
 To read a frame, \ref elk::core::decode_frame "decode_frame()" decodes bytes (or hex text, or the
 ASCII text starting with `:`) into readable text, or with `as_dict=True` into a dict of the same fields:
@@ -173,7 +300,7 @@ endpoint.set_connection_hook(lambda c: print(c.id, c.peer, "open" if c.connected
 It fires for the `tcp`, `rtu-tcp` and `ascii-tcp` modes; on the other modes it is accepted and never
 called. Every announced connection gets exactly one close event, also when the endpoint is closed with
 clients connected. The rules are in
-[Guard clients and keep records](../library/library-hooks.md#watching-connections).
+[connection hooks in C](../library/library-hooks.md#watching-connections).
 
 ## See also
 

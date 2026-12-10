@@ -233,8 +233,9 @@ and \ref elk::core::Device::info "Device.info()".
 A program does not have to build a device by hand: @ref elk_load_config "elk_load_config()" and
 \ref elk::core::Context::load_config "Context.load_config()" add the devices of a config file to a
 context. The next steps do this with `station.scm`, so the programs stay short. The host side
-(`set_value`, hooks) works on the devices it loads as on the devices it builds; step 3 shows how a
-program does with a hook what the machines of a config do.
+(`set_value`, hooks, point callbacks) works on the devices it loads as on the devices it builds; step 3
+shows how a program does in its own loop what the machines of a config do, and step 4 how hooks and
+point callbacks react to client writes like the actions of a config.
 
 More on the API side: [points in C](../library/library-device.md), [points in Python](../python/python-device.md).
 

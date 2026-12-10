@@ -5,6 +5,7 @@
 #include "device/device.h"
 #include "device/watch.h"
 #include "modbus/pdu.h"
+#include "elk.h"
 #include "tests/tests_utils/test_support.h"
 #include <math.h>
 #include <string.h>
@@ -79,25 +80,15 @@ add(device_t* dev, point_t p)
 	ASSERT_EQ(device_add_point(dev, &p), NULL);
 }
 
-static u32 g_hook_calls;
-
-static u8
-count_access(void* user, device_t* dev, const device_access_t* access)
-{
-	(void)user;
-	(void)dev;
-	(void)access;
-	g_hook_calls++;
-	return 0;
-}
+static u32 g_point_calls;
 
 static void
-count_written(void* user, device_t* dev, const device_access_t* access)
+count_point(void* user, elk_device_t* dev, const elk_access_t* access)
 {
 	(void)user;
 	(void)dev;
 	(void)access;
-	g_hook_calls++;
+	g_point_calls++;
 }
 
 TEST(WatchFirstPollReportsEverythingThenNothing)
@@ -246,7 +237,7 @@ TEST(WatchTimedPointsChangeWithTimeAndNeedNoRead)
 	}
 }
 
-TEST(WatchSamplingRunsNoHooksAndCountsNothing)
+TEST(WatchSamplingRunsNoPointCallbacksAndCountsNothing)
 {
 	arena_t*	arena = ARENA_ALLOC();
 	DEFER(ts_defer_arena_release, &arena);
@@ -261,17 +252,20 @@ TEST(WatchSamplingRunsNoHooksAndCountsNothing)
 	ramp.ramp = (ramp_params_t){ .from = 0, .to = 100, .step = 1, .every_ms = 10, .mode = RAMP_WRAP };
 	add(dev, ramp);
 	add(dev, point(SPACE_HOLDING, 1, VT_U16, 0));
-	dev->access_fn = count_access;
-	dev->written_fn = count_written;
+	ASSERT_EQ(elk_point_on_read((elk_device_t*)dev, ELK_HOLDING, 0, count_point, NULL), ELK_OK);
+	ASSERT_EQ(elk_point_on_read((elk_device_t*)dev, ELK_HOLDING, 1, count_point, NULL), ELK_OK);
+	ASSERT_EQ(elk_point_on_write((elk_device_t*)dev, ELK_HOLDING, 0, count_point, NULL), ELK_OK);
+	ASSERT_EQ(elk_point_on_write((elk_device_t*)dev, ELK_HOLDING, 1, count_point, NULL), ELK_OK);
 	w = watch_new(arena, devs, 1);
-	g_hook_calls = 0;
+	g_point_calls = 0;
 
 	for (u64 t = 0; t < 500; t += 10)
 		poll_at(w, t, &seen);
 	ASSERT(device_write(dev, SPACE_HOLDING, 1, 1, &v));
 	poll_at(w, 500, &seen);
 
-	ASSERT_EQ(g_hook_calls, 0);
+	/* Sampling and host writes are neither client reads nor client writes. */
+	ASSERT_EQ(g_point_calls, 0);
 	ASSERT_EQ(dev->message_count, 0);
 	ASSERT_EQ(dev->com_event_count, 0);
 	ASSERT_EQ(dev->diag_exception_count, 0);

@@ -29,7 +29,7 @@ target.
 
 The statement only queues the request. When the reply arrives, on a later step of the loop, its value
 is stored in the target: in an action like a host write (the point freezes like after a client write
-and no hook, machine handler or other action runs), in a machine like a `set!` (the machine owns the
+and no hook or point callback, machine handler or other action runs), in a machine like a `set!` (the machine owns the
 point, so it cannot also be the target of an action). A reply that is an exception, a timeout or a
 connection error stores nothing and changes the [state](remote-ok.md) of the remote. A read in an `on-read`
 action therefore returns the value of the previous reply: the PLC is asked again each time.

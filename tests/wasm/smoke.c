@@ -100,10 +100,10 @@ main(void)
 	      "nothing listens: the request fails");
 	elk_client_close(c);
 
-	check(elk_device_set_written_hook(elk_find_device(g_ctx, 1), on_written, NULL) == ELK_OK,
-	      "install a written hook");
+	check(elk_point_on_write(elk_find_device(g_ctx, 1), ELK_HOLDING, 1, on_written, NULL) == ELK_OK,
+	      "install a point on-write callback");
 	c = open_client(ELK_MODE_TCP, 1502, 1000);
-	check(c && elk_client_write_register(c, 1, 1, 8) == ELK_OK, "write that runs the hook");
+	check(c && elk_client_write_register(c, 1, 1, 8) == ELK_OK, "write that runs the callback");
 	check(g_nested == ELK_ERR_TIMEOUT, "a blocking call inside a step times out");
 	elk_client_close(c);
 

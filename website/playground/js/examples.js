@@ -61,9 +61,9 @@ const pyDevice = `import elk
 def setup(ctx):
     """Runs once when you press Run: add devices and servers to the shared context."""
     dev = ctx.add_device(3, "Chiller")
-    dev.add_point("holding", 0, value=7, note="Setpoint")
+    dev.add_point("holding", 0, value=7, note="Setpoint",
+                  on_write=lambda access: print(f"a client wrote {list(access.values)} to holding {access.address}"))
     dev.add_point("input", 0, ramp={"from": 0, "to": 50, "step": 1, "every_ms": 1000}, note="Temperature")
-    dev.set_written_hook(lambda access: print(f"a client wrote {list(access.values)} to holding {access.address}"))
     dev.add_endpoint("chiller")
     ctx.serve(id="chiller", port=1520)
 `;

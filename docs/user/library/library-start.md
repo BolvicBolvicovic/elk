@@ -11,7 +11,7 @@ From Python, see [Using elk from Python](../python/python-start.md): a `ctypes` 
 - [Devices and points](library-device.md): context, points of every type, strings, behaviours (ramp, sine, lag, noise, degradation), faults, machines and actions from config text, file records, FIFOs, devices from a config file.
 - [Endpoints](library-serve.md): options, several endpoints, your own loop or event loop, probing, the HTTP endpoint.
 - [Host writes](library-simulate.md): client writes against host writes, decoded and raw values, strings.
-- [Hooks](library-hooks.md): the access hook, the post-write hook, vendor function codes, frame and connection hooks.
+- [Hooks](library-hooks.md): the device-wide access and written hooks, the per-point on-read/on-write callbacks, vendor function codes, frame and connection hooks.
 - [Logging, shutdown, lifetimes and threading](library-lifetimes.md)
 - [The C client](library-client.md)
 

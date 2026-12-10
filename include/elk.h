@@ -96,6 +96,28 @@ typedef enum elk_direction_t elk_direction_t;
 typedef struct elk_t		elk_t;
 /** @brief A simulated device (one unit id), owned by its context. */
 typedef struct elk_device_t	elk_device_t;
+/**
+ * @brief Per-point on-read/on-write callback: runs when a Modbus client reads or writes the
+ *        point it is attached to.
+ *
+ * It runs on the thread that steps the endpoint, with the context lock held, and may call the
+ * other `elk_device_*` functions on the same device (for example elk_device_set_value() to
+ * refresh a value before it is served). The pointers in the access (`values`) are valid only
+ * during the call. A callback cannot end the request or answer an exception: a device-wide
+ * access hook (elk_device_set_access_hook()) may veto the whole request before the point side
+ * runs, and only a failing action (an `on-read`/`on-write` config form) can still fail it with
+ * exception 04.
+ *
+ * @param user Pointer given to elk_point_on_read()/elk_point_on_write(), or set in
+ *        elk_point_t::on_read_user / elk_point_t::on_write_user.
+ * @param dev Device being accessed.
+ * @param access The access: `kind` is ELK_ACCESS_READ before the table value of the point is
+ *        served, ELK_ACCESS_WRITE after a write that touches the point was applied (`values`
+ *        the registers stored); `space`, `address`, `count` and `function_code` describe the
+ *        request range, with `target` ELK_TARGET_TABLE. The range may extend past the point:
+ *        a read of ten registers around the point calls the callback once, for the point.
+ */
+typedef void (*elk_point_fn)(void* user, elk_device_t* dev, const elk_access_t* access);
 /** @brief A running endpoint: one transport serving the devices of a context. */
 typedef struct elk_endpoint_t	elk_endpoint_t;
 
@@ -313,8 +335,8 @@ enum elk_ramp_mode_t
  * in the coil table, so set `type` for any space but holding/input. A point occupies 1
  * address, 2 for 32-bit types, 4 for 64-bit types and `length` for strings. Addresses may not
  * overlap and must fit below 65536. Fields were appended over time (`byte_order`, `length`,
- * `text`, `read_only`, `clock_*`), so code built against an older header keeps working when it
- * zero-initialises the struct.
+ * `text`, `read_only`, `clock_*`, `on_read`/`on_write`), so code built against an older header
+ * keeps working when it zero-initialises the struct.
  *
  * Register layout of a 32-bit value 0x0A0B0C0D (64-bit types extend the same rule), by
  * `word_order` and `byte_order`:
@@ -419,6 +441,14 @@ struct elk_point_t
 		bool			has_fail;	/**< reads of the point answer exception 04 from `fail_after_ms` on */
 		uint32_t		fail_after_ms;
 	} degradation;
+	elk_point_fn	on_read;	/**< runs when a Modbus client reads the point, before the
+						    table value is served; NULL (default) for none; see
+						    elk_point_on_read() */
+	void*		on_read_user;	/**< passed back to `on_read` */
+	elk_point_fn	on_write;	/**< runs after a Modbus client write that touches the point
+						    was applied, before the response is sent; NULL (default)
+						    for none; see elk_point_on_write() */
+	void*		on_write_user;	/**< passed back to `on_write` */
 };
 
 /**
@@ -426,8 +456,10 @@ struct elk_point_t
  *
  * Points support static values, ramps, sine waves, lags, noise, degradation and wall-clock fields;
  * faults come from elk_set_fault(). Machines and point actions are config forms
- * (elk_load_config()); a program gets the same effects with hooks (elk_device_set_access_hook(),
- * elk_device_set_written_hook()) and its own step loop. Code-built and loaded devices can be mixed
+ * (elk_load_config()); a program gets the same effects with device hooks
+ * (elk_device_set_access_hook(), elk_device_set_written_hook()) or per-point callbacks
+ * (elk_point_t::on_read, elk_point_on_write()), and runs its own step loop. Code-built and loaded
+ * devices can be mixed
  * in one context, which holds up to ELK_MAX_DEVICES devices.
  *
  * @param ctx Context.
@@ -818,7 +850,7 @@ ELK_API elk_result_t	elk_device_add_point(elk_device_t* dev, const elk_point_t* 
  * @brief Reads consecutive raw 16-bit values of a table.
  *
  * Ramps are advanced to the current time first. Bit spaces read as 0 or 1. Host side: it never
- * calls the access hook.
+ * calls the access hook and never runs point callbacks or actions.
  *
  * @param dev Device.
  * @param space Table.
@@ -837,7 +869,7 @@ ELK_API elk_result_t	elk_device_read(elk_device_t* dev, elk_space_t space, uint3
  * `(access read-only)` or `read_only` (the host plays the physical side). A written ramp becomes
  * static, and matching machine on-write handlers run. Bit spaces accept only 0 or 1. It works on
  * raw register addresses (a float32 is two registers), unlike elk_device_set_value(), which
- * addresses a point. It never calls the access hook.
+ * addresses a point. It never calls the access hook and never runs point callbacks or actions.
  *
  * @param dev Device.
  * @param space Table.
@@ -871,7 +903,8 @@ ELK_API elk_result_t	elk_device_get_value(elk_device_t* dev, elk_space_t space,
  *
  * Works on every space, including read-only ones. The point becomes host-owned: a ramp stops
  * and client writes to it get Modbus exception 02 until the device restarts. Use
- * elk_device_write() to change a value the way a client would. It never calls the access hook.
+ * elk_device_write() to change a value the way a client would. It never calls the access hook
+ * and never runs point callbacks or actions.
  *
  * @param dev Device.
  * @param space Table.
@@ -915,7 +948,7 @@ ELK_API elk_result_t	elk_device_get_string(elk_device_t* dev, elk_space_t space,
 ELK_API elk_result_t	elk_device_set_string(elk_device_t* dev, elk_space_t space,
 							 uint32_t address, const char* text);
 
-/** @brief Kind of Modbus client access an access hook is asked about. */
+/** @brief Kind of Modbus client access an access hook, a point callback or a custom fault handler is asked about. */
 enum elk_access_kind_t
 {
 	ELK_ACCESS_READ,	/**< a client is about to read a range */
@@ -932,7 +965,8 @@ enum elk_access_target_t
 };
 
 /**
- * @brief A Modbus client access, as seen by an access hook.
+ * @brief A Modbus client access, as seen by an access hook, a point callback (elk_point_fn) or
+ *        a custom fault handler (elk_fault_fn).
  *
  * `target` says which fields are meaningful. The fields from `target` on are only set for the
  * non-table targets (zero for tables); they are appended so older code that ignores them still works.
@@ -1006,6 +1040,64 @@ typedef uint8_t (*elk_access_fn)(void* user, elk_device_t* dev, const elk_access
  */
 ELK_API elk_result_t	elk_device_set_access_hook(elk_device_t* dev, elk_access_fn fn, void* user);
 
+/**
+ * @brief Sets (or, with @p fn NULL, removes) the on-read callback of the point that starts at
+ *        @p address in @p space: it runs when a Modbus client reads the point, before the
+ *        table value is served (see elk_point_fn).
+ *
+ * Only Modbus client requests call it (FC 01-04, the read half of 17 and the `registers`
+ * action of a user-defined function code), never host reads (elk_device_read(),
+ * elk_device_get_string(), the HTTP control API or machines), which see the stored value.
+ * The callback runs next to the point's `on-read` actions from a config, in address order,
+ * and may refresh the value with elk_device_set_value(); the served value is read after every
+ * callback and action ran. It cannot end the request: a device-wide access hook may still
+ * veto the request before the point side runs, and only a failing action answers exception 04.
+ *
+ * A new call replaces the callback. The callback is not part of a config and does not survive
+ * elk_destroy(). It runs on the thread that steps the endpoint, so it must not block.
+ *
+ * @param dev Device.
+ * @param space Table of the point.
+ * @param address First address of the point.
+ * @param fn Callback, or NULL to remove it.
+ * @param user Passed back to @p fn.
+ * @return ELK_OK, or ELK_ERR_INVALID when @p dev is NULL, @p space is not a table, or no
+ *         point starts at @p address. The message is in elk_last_error().
+ */
+ELK_API elk_result_t	elk_point_on_read(elk_device_t* dev, elk_space_t space, uint32_t address,
+				  elk_point_fn fn, void* user);
+
+/**
+ * @brief Sets (or, with @p fn NULL, removes) the on-write callback of the point that starts
+ *        at @p address in @p space: it runs after a Modbus client write that touches the
+ *        point was applied, before the response is sent (see elk_point_fn).
+ *
+ * pymodbus calls `setValues` after a write; this is the same notification, so a host can react
+ * to a client write (a mode change, a command register) instead of polling for it. Covered
+ * (hex codes): FC 05, 06, 0F, 10, 16 (the masked result) and the write half of 17. It is not
+ * called for a request answered with an exception, or for host writes (elk_device_write(),
+ * elk_device_set_value(), the HTTP control API, machines). Built-in faults only alter the
+ * response, so it is also called when the response is then dropped, delayed or corrupted; a
+ * `restart` fault resets the device after the response is built, so the callback has already
+ * run. A write that spans several points calls each point's callback once, in address order,
+ * next to the point's `on-write` actions from a config. It cannot end the request: a
+ * device-wide access hook may veto the write before it is applied, but the write stays applied
+ * whatever the callback does.
+ *
+ * A new call replaces the callback. The callback is not part of a config and does not survive
+ * elk_destroy(). It runs on the thread that steps the endpoint, so it must not block.
+ *
+ * @param dev Device.
+ * @param space Table of the point.
+ * @param address First address of the point.
+ * @param fn Callback, or NULL to remove it.
+ * @param user Passed back to @p fn.
+ * @return ELK_OK, or ELK_ERR_INVALID when @p dev is NULL, @p space is not a table, or no
+ *         point starts at @p address. The message is in elk_last_error().
+ */
+ELK_API elk_result_t	elk_point_on_write(elk_device_t* dev, elk_space_t space, uint32_t address,
+				   elk_point_fn fn, void* user);
+
 /** @brief What a custom fault acts on. */
 enum elk_fault_target_kind_t
 {
@@ -1044,7 +1136,8 @@ struct elk_fault_target_t
  * It runs on the thread that steps the endpoint, with the context lock held, and is called for
  * EVERY request that matches the fault, whether the trigger fired or not, so a handler can undo
  * what it did when the fault stops firing. It may call the other `elk_device_*` functions on
- * the device (they take the host path, so no hook or point action runs and a write behaves like a
+ * the device (they take the host path, so no hook, point callback, action or machine handler runs
+ * and a write behaves like a
  * host write), so what it changes is what the request then reads. It must not block or step or
  * close the endpoint. elk_device_set_custom_fault() and elk_device_clear_custom_fault()
  * fail with ELK_ERR_INVALID when called from a handler. The request is always served normally
@@ -1258,7 +1351,8 @@ ELK_API elk_result_t	elk_device_add_function_code(elk_device_t* dev, uint8_t cod
  *
  * Clients read them with FC 14 and write them with FC 15. Records of one file must not overlap.
  * The host reads and changes them with elk_device_read_file_records() and
- * elk_device_write_file_records(); those never call the access hook. Values are 16-bit registers.
+ * elk_device_write_file_records(); those never call the access hook and never run point
+ * callbacks or actions. Values are 16-bit registers.
  *
  * @param dev Device.
  * @param file File number, 1-65535.
@@ -2151,8 +2245,9 @@ ELK_API elk_result_t	elk_remote_info_at(const elk_t* ctx, size_t index,
 /**
  * @brief Queues a write of one coil (FC 05) or holding register (FC 06) of a remote; it is sent, not awaited.
  *
- * The host counterpart of the `remote-write` statement: it never blocks, so a hook may call it
- * (for example a written hook that forwards a client write to the PLC). The writes of one remote
+ * The host counterpart of the `remote-write` statement: it never blocks, so a hook or a point
+ * callback may call it (for example a written hook or an on-write callback that forwards a
+ * client write to the PLC). The writes of one remote
  * are sent in the order they were queued; the reply is only counted (elk_remote_info()).
  *
  * @param ctx Context.
@@ -2170,10 +2265,11 @@ ELK_API elk_result_t	elk_remote_write(elk_t* ctx, const char* name, uint8_t unit
 /**
  * @brief Queues a read of one point of a remote; the reply is stored in a point of a device when it arrives.
  *
- * The host counterpart of the `remote-read` statement: it never blocks, so a hook may call it (an
- * access hook that refreshes a point from the PLC then answers with the previous reply). The reply
+ * The host counterpart of the `remote-read` statement: it never blocks, so a hook or a point
+ * callback may call it (an access hook or an on-read callback that refreshes a point from the
+ * PLC, the client getting the previous reply). The reply
  * arrives on a later step of the context and is stored like a host write: the point freezes as
- * after a client write (a ramp or other behaviour stops) and no hook runs. A reply that is an exception, a timeout or a
+ * after a client write (a ramp or other behaviour stops) and no hook or point callback runs. A reply that is an exception, a timeout or a
  * connection error stores nothing.
  *
  * @param ctx Context.

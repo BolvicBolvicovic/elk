@@ -43,9 +43,10 @@ struct hammer_t
 	pthread_t	thread;
 };
 
-/* The access hook runs on the serving thread with the context locked and calls the context again. */
-static uint8_t
-reentrant_access(void* user, elk_device_t* dev, const elk_access_t* access)
+/* The point on-read callback runs on the serving thread with the context locked and calls the
+ * context again. */
+static void
+reentrant_read(void* user, elk_device_t* dev, const elk_access_t* access)
 {
 	fx_t*	fx    = user;
 	double	value = 0;
@@ -54,8 +55,7 @@ reentrant_access(void* user, elk_device_t* dev, const elk_access_t* access)
 	atomic_fetch_add(&fx->hook_calls, 1);
 	if (elk_device_get_value(dev, ELK_HOLDING, 2, &value) != ELK_OK ||
 	    elk_device_set_value(dev, ELK_HOLDING, 2, value + 1) != ELK_OK)
-		return 4;
-	return 0;
+		return;
 }
 
 static int
@@ -208,7 +208,7 @@ TEST(CallbacksMayCallBackIntoTheContext)
 
 	DEFER(fx_cleanup, &fixture);
 	ASSERT_EQ(fx_start(&fixture));
-	ASSERT_EQ(elk_device_set_access_hook(fixture.dev, reentrant_access, &fixture), ELK_OK);
+	ASSERT_EQ(elk_point_on_read(fixture.dev, ELK_HOLDING, 0, reentrant_read, &fixture), ELK_OK);
 	ASSERT_EQ(elk_device_add_function_code(fixture.dev, CUSTOM_FC, reentrant_fc, &fixture), ELK_OK);
 	client = client_for(&fixture);
 	ASSERT_EQ(client != NULL);

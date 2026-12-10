@@ -156,6 +156,44 @@ class ServeTest(AsyncTestCase):
                 self.assertEqual(await c.read_holding_registers(0, 1), [1234])
         self.assertIn("boom", errors.getvalue())
 
+    async def test_point_callback_runs_in_the_loop_thread(self):
+        ctx, dev = self.make_ctx()
+        threads = []
+        dev.add_point("holding", 2, "u16", 0, on_read=lambda access: threads.append(threading.get_ident()))
+        async with ctx.serve(port=0, id="ep").running() as endpoint:
+            port = endpoint.port
+            async with AsyncClient(port=port) as c:
+                await c.read_holding_registers(2, 1)
+        self.assertEqual(threads, [threading.get_ident()])
+
+    async def test_point_callback_can_refresh_the_value_it_serves(self):
+        ctx, dev = self.make_ctx()
+        dev.add_point("holding", 2, "u16", 0, on_read=lambda access: dev.set_value("holding", 2, 4321))
+        async with ctx.serve(port=0, id="ep").running() as endpoint:
+            port = endpoint.port
+            async with AsyncClient(port=port) as c:
+                self.assertEqual(await c.read_holding_registers(2, 1), [4321])
+
+    async def test_point_callback_exception_is_printed_and_serving_goes_on(self):
+        ctx, dev = self.make_ctx()
+        calls = []
+
+        def hook(access):
+            calls.append(access)
+            if len(calls) == 1:
+                raise RuntimeError("boom")
+
+        dev.add_point("holding", 2, "u16", 1234, on_read=hook)
+        errors = io.StringIO()
+        async with ctx.serve(port=0, id="ep").running() as endpoint:
+            port = endpoint.port
+            async with AsyncClient(port=port) as c:
+                with redirect_stderr(errors):
+                    self.assertEqual(await c.read_holding_registers(2, 1), [1234])
+                    self.assertEqual(await c.read_holding_registers(2, 1), [1234])
+        self.assertIn("boom", errors.getvalue())
+        self.assertEqual(len(calls), 2)
+
     async def test_cancellation_stops_the_server_and_frees_the_port(self):
         ctx, _ = self.make_ctx()
         endpoint = ctx.serve(port=0, id="ep")

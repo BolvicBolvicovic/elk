@@ -34,19 +34,22 @@ elk_set_log_sink(log_sink, NULL);
 
 ```text
 metrics:
-  elk_requests_total{fc="3"} 2
-  elk_requests_total{fc="5"} 2
+  elk_requests_total{fc="2"} 2
+  elk_requests_total{fc="3"} 3
+  elk_requests_total{fc="4"} 1
+  elk_requests_total{fc="5"} 1
+  elk_requests_total{fc="6"} 4
+  elk_requests_total{fc="8"} 2
   elk_requests_total{fc="16"} 3
   elk_requests_total{fc="20"} 1
-  elk_requests_total{fc="21"} 1
   elk_requests_total{fc="24"} 1
+  elk_requests_total{fc="65"} 2
   elk_connections_total 3
-  elk_device_exceptions_total{unit="10",code="1"} 1
-  elk_device_exceptions_total{unit="10",code="3"} 2
-  elk_device_exceptions_total{unit="10",code="4"} 1
+  elk_device_exceptions_total{unit="10",code="2"} 1
+  elk_device_exceptions_total{unit="10",code="3"} 1
 ```
 
-The vetoes of the [guard step](../tutorial/tutorial-guard.md) are counted like any exception the simulator answers: one `01` (event log write), two `03` (setpoint 9.0 and mode 7) and one `04` (coil while off). A test can assert on them instead of parsing logs.
+The exceptions the tutorial program's self-test answers are counted like any exception the simulator answers: one `02` (the write to the read-only site name) and one `03` (the unknown status block). A test can assert on them instead of parsing logs.
 
 ## Stopping on signals
 
@@ -99,7 +102,7 @@ done:
 ## Threading
 
 - **Thread-safe per context.** Every call that takes a context, one of its devices or one of its endpoints holds one recursive lock of that context while it runs, so any thread may call them at any time: one thread can run @ref elk_endpoint_run "elk_endpoint_run()" (or loop on `elk_endpoint_step()`) while others call `elk_device_set_value()`, `elk_device_get_value()` or `elk_device_add_point()` on the same devices. A step releases the lock while it waits for I/O and holds it while it answers requests, so a host call waits at most for the request being served. Different contexts are independent.
-- **Callbacks hold the lock.** The access, written, frame and function-code hooks run on the thread that steps the endpoint with the lock held. The lock is recursive, so they may call `elk_device_*` on the same context, but they must not block or wait for another thread that wants the context (that thread waits for the lock the hook holds).
+- **Callbacks hold the lock.** The access and written hooks, the point callbacks, the frame and connection hooks and the function-code callbacks run on the thread that steps the endpoint with the lock held. The lock is recursive, so they may call `elk_device_*` on the same context, but they must not block or wait for another thread that wants the context (that thread waits for the lock the hook or callback holds).
 - **No lock for stopping.** @ref elk_endpoint_stop "elk_endpoint_stop()", @ref elk_stop "elk_stop()" and the signal helpers only set a flag, so they are async-signal-safe and may come from any thread or a signal handler. A step that is waiting for I/O notices the flag within one second (sooner when a request arrives or a timer is due), then `elk_endpoint_step()` returns `ELK_STEP_DONE`.
 - **Not covered.** @ref elk_destroy "elk_destroy()" and @ref elk_endpoint_close "elk_endpoint_close()" free what other threads may be using: stop the endpoint, wait for the thread that steps it (join it), then close. A client is used by one thread at a time (one client per thread to talk in parallel, see [the client](library-client.md#threads-and-the-server)). The message of `elk_last_error(ctx)` is shared by the threads of a context, so another thread's failure can replace it before you read it; the return code is always yours. Log level, format and sink are process-wide: set them before starting threads.
 - **Why always on.** There is no build or runtime switch. An uncontended lock costs tens of nanoseconds, against microseconds to milliseconds for the I/O of every request, so an option would only add API surface and a mode in which a second thread silently corrupts a device.

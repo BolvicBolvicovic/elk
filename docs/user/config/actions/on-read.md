@@ -28,15 +28,19 @@ The body is either exactly one use of a [defined action](define-action.md), with
 and it needs a single point: `(count N)` with more than one copy is rejected, and so are string points.
 
 When a client request reads a range, the device first checks that the range exists and runs the
-host's access hook; a veto from the hook ends the request and no action runs. Then every on-read
-action whose point overlaps the range runs once, in address order (a 32-bit point read through both of
-its registers runs once), and the table is read afterwards, so the client sees what the actions
-stored. This covers FC 01, 02, 03, 04, the read half of FC 23 and a user-defined function code with a
-`registers` action. Host reads never run actions. `(now-ms)` is the tick time of the request and
-`(elapsed-ms)` the time since this instance last ran, 0 on its first run.
+device's access hook, if it has one; a veto from the hook ends the request and no callback or action
+runs. Then every point that overlaps the range runs its `on_read` callback of a C or Python program
+(see [machines and actions in code](../../library/library-device.md#machines-and-actions-in-code); a
+callback cannot end the request) followed by its on-read action, in address order (a 32-bit point read
+through both of its registers runs once), and the table is read afterwards, so the client sees what
+the callbacks and actions stored. This covers FC 01, 02, 03, 04, the read half of FC 23 and a
+user-defined function code with a `registers` action. Host reads never run callbacks or actions.
+`(now-ms)` is the tick time of the request and `(elapsed-ms)` the time since this instance last ran,
+0 on its first run.
 
 If an action fails the request is answered with exception 04 (endpoint device failure) and the failure is
-logged once per instance and failure kind with the device unit and the point.
+logged once per instance and failure kind with the device unit and the point. A failing action is the
+only way a request still fails on the read side: a callback cannot end it.
 
 ## Errors
 

@@ -727,6 +727,94 @@ elk_device_info(const elk_device_t* dev, elk_device_info_t* out)
 	return true;
 }
 
+/** @brief A point's callback and its user pointer, the `user` of the trampoline. */
+struct point_hook_t
+{
+	elk_point_fn	fn;
+	void*		user;
+};
+
+/* Device-level callback: maps the layer-neutral access onto the public one. */
+static void
+point_trampoline(void* user, device_t* dev, const device_access_t* in)
+{
+	const struct point_hook_t*	hook   = user;
+	elk_access_t			access = {
+		.kind          = in->write ? ELK_ACCESS_WRITE : ELK_ACCESS_READ,
+		.space         = (elk_space_t)in->space,
+		.address       = in->address,
+		.count         = in->count,
+		.values        = in->values,
+		.function_code = in->function_code,
+		.target        = (elk_access_target_t)in->target,
+		.file          = in->file_no,
+		.node          = in->node_id,
+		.subindex      = in->subindex,
+		.index         = in->index,
+		.data          = in->data,
+		.data_len      = in->data_len,
+	};
+
+	hook->fn(hook->user, dev, &access);
+}
+
+/**
+ * @brief Installs (or, with @p fn NULL, removes) one point callback, keeping the holder across
+ *        replacements and the device's point_hooks counter in step. The context lock is held.
+ */
+static elk_result_t
+point_hook_install(device_t* dev, device_point_fn* slot_fn, void** slot_user,
+		   elk_point_fn fn, void* user)
+{
+	struct point_hook_t*	hook = NULL;
+
+	if (!fn)
+	{
+		if (*slot_fn)
+			dev->point_hooks--;
+		*slot_fn   = NULL;
+		*slot_user = NULL;
+		return ELK_OK;
+	}
+	hook = *slot_fn == point_trampoline ? *slot_user
+		: ARENA_PUSH_ARRAY_ALIGNED(dev->arena, struct point_hook_t, 1, _Alignof(struct point_hook_t));
+	if (!hook)
+		return fail(dev->owner, ELK_ERR_NOMEM, "out of memory while installing the callback");
+	hook->fn   = fn;
+	hook->user = user;
+	if (!*slot_fn)
+		dev->point_hooks++;
+	*slot_fn   = point_trampoline;
+	*slot_user = hook;
+	return ELK_OK;
+}
+
+/**
+ * @brief Sets or clears the on-read or on-write callback of the point that starts at
+ *        @p address; the context lock is held.
+ */
+static elk_result_t
+point_on_event(elk_device_t* dev, elk_space_t space, uint32_t address,
+	       action_event_t event, elk_point_fn fn, void* user)
+{
+	elk_t*	ctx = dev ? dev->owner : NULL;
+	u32	index = 0;
+	LOCK(ctx);
+
+	if (!dev ||
+	    (unsigned)space >= SPACE_COUNT)
+		return fail(ctx, ELK_ERR_INVALID, "a device and a valid table are required");
+	index = device_find_point(dev, (space_kind_t)space, address);
+	if (index == DEVICE_MAX_POINTS)
+		return fail(ctx, ELK_ERR_INVALID, "no point starts at %s %u",
+			    space_name((space_kind_t)space), address);
+	if (event == ACTION_ON_READ)
+		return point_hook_install(dev, &dev->points[index].on_read,
+					  &dev->points[index].on_read_user, fn, user);
+	return point_hook_install(dev, &dev->points[index].on_write,
+				  &dev->points[index].on_write_user, fn, user);
+}
+
 bool
 elk_device_point_at(const elk_device_t* dev, uint32_t index, elk_point_t* out)
 {
@@ -790,6 +878,20 @@ elk_device_point_at(const elk_device_t* dev, uint32_t index, elk_point_t* out)
 	out->clock_field = (elk_clock_field_t)point->clock_field;
 	out->clock_utc   = point->clock_utc;
 	out->note        = point->note;
+	if (point->on_read)
+	{
+		const struct point_hook_t* hook = point->on_read_user;
+
+		out->on_read      = hook->fn;
+		out->on_read_user = hook->user;
+	}
+	if (point->on_write)
+	{
+		const struct point_hook_t* hook = point->on_write_user;
+
+		out->on_write      = hook->fn;
+		out->on_write_user = hook->user;
+	}
 	return true;
 }
 
@@ -1050,9 +1152,23 @@ elk_device_add_point(elk_device_t* dev, const elk_point_t* in)
 		return fail(ctx, ELK_ERR_INVALID, "clock points cannot have noise or degradation");
 
 	error = device_add_point(dev, &point);
-	return error ?
-	    fail(ctx, ELK_ERR_INVALID, "%s %u: %s", space_name(point.space), point.address, error) :
-	    ELK_OK;
+	if (error)
+		return fail(ctx, ELK_ERR_INVALID, "%s %u: %s", space_name(point.space),
+			    point.address, error);
+	if (in->on_read ||
+	    in->on_write)
+	{
+		point_t*	stored = &dev->points[dev->point_count - 1];
+		elk_result_t	result = point_hook_install(dev, &stored->on_read,
+							    &stored->on_read_user,
+							    in->on_read, in->on_read_user);
+
+		if (result != ELK_OK)
+			return result;
+		return point_hook_install(dev, &stored->on_write, &stored->on_write_user,
+					  in->on_write, in->on_write_user);
+	}
+	return ELK_OK;
 }
 
 elk_fault_t
@@ -1819,6 +1935,20 @@ elk_device_set_written_hook(elk_device_t* dev, elk_written_fn fn, void* user)
 	dev->written_fn   = written_trampoline;
 	dev->written_user = hook;
 	return ELK_OK;
+}
+
+elk_result_t
+elk_point_on_read(elk_device_t* dev, elk_space_t space, uint32_t address,
+		  elk_point_fn fn, void* user)
+{
+	return point_on_event(dev, space, address, ACTION_ON_READ, fn, user);
+}
+
+elk_result_t
+elk_point_on_write(elk_device_t* dev, elk_space_t space, uint32_t address,
+		   elk_point_fn fn, void* user)
+{
+	return point_on_event(dev, space, address, ACTION_ON_WRITE, fn, user);
 }
 
 elk_result_t

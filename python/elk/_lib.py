@@ -124,6 +124,27 @@ class FaultC(ctypes.Structure):
     ]
 
 
+class AccessC(ctypes.Structure):
+    _fields_ = [
+        ("kind", ctypes.c_int),
+        ("space", ctypes.c_int),
+        ("address", ctypes.c_uint32),
+        ("count", ctypes.c_uint32),
+        ("values", ctypes.POINTER(ctypes.c_uint16)),
+        ("function_code", ctypes.c_uint8),
+        ("target", ctypes.c_int),
+        ("file", ctypes.c_uint16),
+        ("node", ctypes.c_uint8),
+        ("subindex", ctypes.c_uint8),
+        ("index", ctypes.c_uint16),
+        ("data", ctypes.POINTER(ctypes.c_uint8)),
+        ("data_len", ctypes.c_uint32),
+    ]
+
+
+POINT_FN = ctypes.CFUNCTYPE(None, ctypes.c_void_p, ctypes.c_void_p, ctypes.POINTER(AccessC))
+
+
 class PointC(ctypes.Structure):
     _fields_ = [
         ("space", ctypes.c_int),
@@ -144,6 +165,10 @@ class PointC(ctypes.Structure):
         ("lag", _Lag),
         ("noise", _Noise),
         ("degradation", _Degradation),
+        ("on_read", POINT_FN),
+        ("on_read_user", ctypes.c_void_p),
+        ("on_write", POINT_FN),
+        ("on_write_user", ctypes.c_void_p),
     ]
 
 
@@ -260,24 +285,6 @@ class RequestC(ctypes.Structure):
         ("reply", ctypes.POINTER(ctypes.c_uint8)),
         ("reply_cap", ctypes.c_size_t),
         ("reply_len", ctypes.c_size_t),
-    ]
-
-
-class AccessC(ctypes.Structure):
-    _fields_ = [
-        ("kind", ctypes.c_int),
-        ("space", ctypes.c_int),
-        ("address", ctypes.c_uint32),
-        ("count", ctypes.c_uint32),
-        ("values", ctypes.POINTER(ctypes.c_uint16)),
-        ("function_code", ctypes.c_uint8),
-        ("target", ctypes.c_int),
-        ("file", ctypes.c_uint16),
-        ("node", ctypes.c_uint8),
-        ("subindex", ctypes.c_uint8),
-        ("index", ctypes.c_uint16),
-        ("data", ctypes.POINTER(ctypes.c_uint8)),
-        ("data_len", ctypes.c_uint32),
     ]
 
 
@@ -430,6 +437,8 @@ _sig("elk_device_set_any_unit", _c.c_int, _ptr, _c.c_bool)
 _sig("elk_device_set_gateway", _c.c_int, _ptr, _c.c_char_p, _c.c_uint8)
 _sig("elk_device_set_access_hook", _c.c_int, _ptr, ACCESS_FN, _ptr)
 _sig("elk_device_set_written_hook", _c.c_int, _ptr, WRITTEN_FN, _ptr)
+_sig("elk_point_on_read", _c.c_int, _ptr, _c.c_int, _c.c_uint32, POINT_FN, _ptr)
+_sig("elk_point_on_write", _c.c_int, _ptr, _c.c_int, _c.c_uint32, POINT_FN, _ptr)
 _sig("elk_device_add_function_code", _c.c_int, _ptr, _c.c_uint8, FUNCTION_FN, _ptr)
 _sig("elk_device_add_file_record", _c.c_int, _ptr, _c.c_uint16, _c.c_uint16, _c.c_uint16,
      _p(_c.c_uint16))
