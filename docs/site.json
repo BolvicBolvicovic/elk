@@ -158,6 +158,7 @@
       "title": "Embedding in C and Python",
       "items": [
         "docs/user/library/library-start.md",
+        "docs/user/library/library-build.md",
         "docs/user/library/library-device.md",
         "docs/user/library/library-serve.md",
         "docs/user/library/library-simulate.md",

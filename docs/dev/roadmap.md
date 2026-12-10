@@ -151,13 +151,17 @@ free; the cost of churn is that every change is paid again in Python, wasm and t
 
 6. Declarative build as the main path: the user fills one public description (arrays of links,
    endpoints, devices with their points, faults and machines, bindings) and builds the context in
-   one call (`elk_build(&desc, &ctx)`). The config loader only fills the description, Python
+   one call (`elk_build(&ctx, &desc)`). The config loader only fills the description, Python
    fills the same structs and C users may write it as static (even `const`) data, so config, C and
    Python share one path and toolbox parity holds by construction. The description gives every
    table's size up front, so the build reserves the arena once. Declarative is the default on
    every surface — the config lists options, and C and Python declare the same description;
    imperative calls are the fallback for what a static description cannot express or would make
    cumbersome (step 7).
+   - Progress: `elk_desc_t` and `elk_desc_device_t` exist and `elk_build(&ctx, &desc)` builds
+     devices, points, endpoint bindings, endpoint options and device faults, with entry-qualified
+     errors. The config loader and Python still use the imperative path; machines, point actions,
+     remotes and links are not fields yet.
    - References inside the description: by name in what people write (config, Python), resolved to
      indices at build time; C may use indices directly.
    - C options structs are ZII (zero-initialized means nothing set), with defaults macros where a

@@ -8,6 +8,7 @@ From Python, see [Using elk from Python](../python/python-start.md): a `ctypes` 
 
 ## Pages
 
+- [Building from a description](library-build.md): `elk_build()` and the static `elk_desc_t` description.
 - [Devices and points](library-device.md): context, points of every type, strings, behaviours (ramp, sine, lag, noise, degradation), faults, machines and actions from config text, file records, FIFOs, devices from a config file.
 - [Endpoints](library-serve.md): options, several endpoints, your own loop or event loop, probing, the HTTP endpoint.
 - [Host writes](library-simulate.md): client writes against host writes, decoded and raw values, strings.

@@ -2077,21 +2077,7 @@ elk_device_set_string(elk_device_t* dev, elk_space_t space, uint32_t address,
 elk_endpoint_options_t
 elk_endpoint_options_defaults(void)
 {
-	return (elk_endpoint_options_t){
-		.transport                           = ELK_TRANSPORT_TCP,
-		.http_port                      = ENDPOINT_DEFAULT_HTTP_PORT,
-		.address                = "127.0.0.1",
-		.port                           = ENDPOINT_DEFAULT_PORT,
-		.fd                             = -1,
-		.idle_timeout_ms                = ENDPOINT_DEFAULT_IDLE_TIMEOUT_MS,
-		.baud                           = ENDPOINT_DEFAULT_BAUD,
-		.data_bits                      = 8,
-		.parity                         = ELK_PARITY_NONE,
-		.stop_bits                      = 1,
-		.tls_handshake_timeout_ms       = ENDPOINT_DEFAULT_TLS_HANDSHAKE_TIMEOUT_MS,
-		.tls_require_client_certificate = true,
-		.tls_min_version                = ELK_TLS_1_2,
-	};
+	return (elk_endpoint_options_t)ELK_ENDPOINT_OPTIONS_INIT;
 }
 
 /** @brief Copies src into dst; NULL stays NULL and a too-long string fails with *ok = false. */
@@ -2415,6 +2401,155 @@ elk_endpoint_create(elk_t* ctx, const elk_endpoint_options_t* in, elk_endpoint_t
 	if (!options_from_public(ctx, in, &o))
 		return ELK_ERR_INVALID;
 	return create_endpoint(ctx, o, out);
+}
+
+/** @brief Sets a failure for a description that could not even create a context. */
+static elk_result_t __attribute__((format(printf, 1, 2)))
+build_desc_error(const char* fmt, ...)
+{
+	va_list	args;
+	char	text[512];
+
+	va_start(args, fmt);
+	vsnprintf(text, sizeof(text), fmt, args);
+	va_end(args);
+	client_detached_errorf("%s", text);
+	return ELK_ERR_INVALID;
+}
+
+/** @brief Adds the entry name to the error a failed public call left in the context. */
+static elk_result_t
+build_fail(elk_t* ctx, elk_result_t code, const char* where)
+{
+	char	detail[sizeof(ctx->error)];
+
+	snprintf(detail, sizeof(detail), "%s", ctx->error[0] ? ctx->error : "failed");
+	return fail(ctx, code, "%s: %s", where, detail);
+}
+
+/** @brief Destroys a half-built context, keeping its error for elk_last_error(NULL). */
+static elk_result_t
+build_abort(elk_t** out, elk_result_t code)
+{
+	char	error[sizeof((*out)->error)];
+
+	snprintf(error, sizeof(error), "%s", (*out)->error[0] ? (*out)->error : "cannot build the context");
+	elk_destroy(*out);
+	*out = NULL;
+	client_detached_errorf("%s", error);
+	return code;
+}
+
+elk_result_t
+elk_build(elk_t** out, const elk_desc_t* desc)
+{
+	elk_result_t		result;
+	elk_t*			ctx;
+	elk_device_t*		devices[ELK_MAX_DEVICES] = { 0 };
+	char			where[96];
+
+	if (!out)
+		return build_desc_error("the context output is required");
+	*out = NULL;
+	if (!desc)
+		return build_desc_error("a description is required");
+	if (desc->device_count > ELK_MAX_DEVICES)
+		return build_desc_error("the description has %u devices, at most %d fit",
+					desc->device_count, ELK_MAX_DEVICES);
+	if (desc->endpoint_count > ELK_MAX_ENDPOINTS)
+		return build_desc_error("the description has %u endpoints, at most %d fit",
+					desc->endpoint_count, ELK_MAX_ENDPOINTS);
+	if (desc->device_count && !desc->devices)
+		return build_desc_error("device_count is not 0 but devices is NULL");
+	if (desc->endpoint_count && !desc->endpoints)
+		return build_desc_error("endpoint_count is not 0 but endpoints is NULL");
+	if (desc->tui_ms &&
+	    (desc->tui_ms < 10 || desc->tui_ms > 60000))
+		return build_desc_error("tui_ms must be 0 or 10 to 60000");
+	for (u32 i = 0; i < desc->device_count; i++)
+	{
+		if (desc->devices[i].point_count > ELK_MAX_POINTS)
+			return build_desc_error("devices[%u] has %u points, at most %d fit", i,
+						desc->devices[i].point_count, ELK_MAX_POINTS);
+		if (desc->devices[i].point_count && !desc->devices[i].points)
+			return build_desc_error("devices[%u].point_count is not 0 but points is NULL", i);
+		if (desc->devices[i].endpoint_count && !desc->devices[i].endpoints)
+			return build_desc_error("devices[%u].endpoint_count is not 0 but endpoints is NULL", i);
+	}
+
+	result = elk_create(out);
+	if (result != ELK_OK)
+		return result;
+	ctx = *out;
+
+	for (u32 i = 0; i < desc->device_count; i++)
+	{
+		const elk_desc_device_t*	d = &desc->devices[i];
+
+		snprintf(where, sizeof(where), "devices[%u]", i);
+		result = elk_add_device(ctx, &d->id, d->name, &devices[i]);
+		if (result != ELK_OK)
+			return build_abort(out, build_fail(ctx, result, where));
+		for (u32 j = 0; j < d->point_count; j++)
+		{
+			snprintf(where, sizeof(where), "devices[%u].points[%u]", i, j);
+			result = elk_device_add_point(devices[i], &d->points[j]);
+			if (result != ELK_OK)
+				return build_abort(out, build_fail(ctx, result, where));
+		}
+		if (d->any_unit)
+		{
+			snprintf(where, sizeof(where), "devices[%u].any_unit", i);
+			result = elk_device_set_any_unit(devices[i], true);
+			if (result != ELK_OK)
+				return build_abort(out, build_fail(ctx, result, where));
+		}
+		for (u32 j = 0; j < d->endpoint_count; j++)
+		{
+			snprintf(where, sizeof(where), "devices[%u].endpoints[%u]", i, j);
+			if (!d->endpoints[j])
+				return build_abort(out, fail(ctx, ELK_ERR_INVALID, "%s: endpoint id is NULL", where));
+			result = elk_device_add_endpoint(devices[i], d->endpoints[j]);
+			if (result != ELK_OK)
+				return build_abort(out, build_fail(ctx, result, where));
+		}
+	}
+
+	for (u32 i = 0; i < desc->endpoint_count; i++)
+	{
+		elk_endpoint_t*	endpoint;
+
+		snprintf(where, sizeof(where), "endpoints[%u]", i);
+		result = elk_endpoint_create(ctx, &desc->endpoints[i], &endpoint);
+		if (result != ELK_OK)
+			return build_abort(out, build_fail(ctx, result, where));
+	}
+
+	/* Faults are checked against the endpoint transports, so they come after the endpoints. */
+	for (u32 i = 0; i < desc->device_count; i++)
+	{
+		const elk_desc_device_t*	d = &desc->devices[i];
+
+		if (!d->faults)
+			continue;
+		for (u32 kind = 0; kind < ELK_FAULT_KIND_COUNT; kind++)
+		{
+			if (!d->faults[kind])
+				continue;
+			snprintf(where, sizeof(where), "devices[%u].faults[%s]", i, FAULT_KIND_NAMES[kind]);
+			result = elk_device_set_fault(devices[i], (elk_fault_kind_t)kind, d->faults[kind]);
+			if (result != ELK_OK)
+				return build_abort(out, build_fail(ctx, result, where));
+		}
+	}
+
+	if (desc->tui_ms)
+	{
+		result = elk_set_tui(ctx, desc->tui_ms);
+		if (result != ELK_OK)
+			return build_abort(out, build_fail(ctx, result, "tui"));
+	}
+	return ELK_OK;
 }
 
 elk_result_t

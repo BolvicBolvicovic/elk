@@ -65,6 +65,8 @@ typedef enum elk_clock_field_t elk_clock_field_t;
 typedef struct elk_modbus_id_t elk_modbus_id_t;
 typedef struct elk_protocol_ids_t elk_protocol_ids_t;
 typedef struct elk_point_t elk_point_t;
+typedef struct elk_desc_device_t elk_desc_device_t;
+typedef struct elk_desc_t elk_desc_t;
 typedef enum elk_fault_kind_t elk_fault_kind_t;
 typedef struct elk_device_info_t elk_device_info_t;
 typedef struct elk_action_t elk_action_t;
@@ -1683,6 +1685,55 @@ struct elk_endpoint_options_t
 };
 
 /**
+ * @brief Initializer for elk_endpoint_options_t with the defaults of elk_endpoint_options_defaults().
+ *
+ * Use it for an endpoint description that is static or const:
+ * `elk_endpoint_options_t o = ELK_ENDPOINT_OPTIONS_INIT;` followed by the fields to change.
+ */
+#define ELK_ENDPOINT_OPTIONS_INIT \
+	{ \
+		.transport = ELK_TRANSPORT_TCP, .address = "127.0.0.1", .port = 1502, .fd = -1, \
+		.data_bits = 8, .parity = ELK_PARITY_NONE, .stop_bits = 1, \
+		.http_port = 9102, .tls_handshake_timeout_ms = 10000, \
+		.tls_require_client_certificate = true, .tls_min_version = ELK_TLS_1_2 \
+	}
+
+/**
+ * @brief One device of an elk_desc_t: its ids, points, endpoint bindings and faults.
+ *
+ * A zero-initialised device is unnamed, unit 0, with no points, endpoints or faults. The arrays
+ * are read during elk_build() and not kept.
+ */
+struct elk_desc_device_t
+{
+	const char*		name;		/**< name, copied; NULL means "unnamed" */
+	elk_protocol_ids_t	id;		/**< Modbus unit id and MQTT prefix */
+	const elk_point_t*	points;		/**< points, copied in order */
+	uint32_t		point_count;	/**< number of entries in `points` */
+	const char* const*	endpoints;	/**< ids of the endpoints that serve the device; copied */
+	uint32_t		endpoint_count;	/**< number of entries in `endpoints` */
+	const elk_fault_t* const* faults;	/**< indexed by elk_fault_kind_t; a NULL entry means no
+						     fault of that kind, NULL itself none */
+	bool			any_unit;	/**< also answer every unit id no other device has */
+};
+
+/**
+ * @brief A complete context description for elk_build().
+ *
+ * The arrays are read during the build and not kept. Devices are created first, then their
+ * points, endpoint bindings and the endpoints, then the device faults. A description with no
+ * endpoints builds a device-only context, as a config without `(endpoint ...)` does.
+ */
+struct elk_desc_t
+{
+	const elk_desc_device_t*	devices;	/**< devices, built in order */
+	uint32_t			device_count;	/**< number of entries in `devices` */
+	const elk_endpoint_options_t*	endpoints;	/**< endpoint options, built in order */
+	uint32_t			endpoint_count;	/**< number of entries in `endpoints` */
+	uint32_t			tui_ms;		/**< terminal UI interval, 0 = off, otherwise 10 to 60000 */
+};
+
+/**
  * @brief Returns the defaults of a config file.
  *
  * TCP on 127.0.0.1:1502, no idle timeout, 8N1, TLS off (when enabled: handshake timeout
@@ -1708,6 +1759,27 @@ ELK_API elk_endpoint_options_t	elk_endpoint_options_defaults(void);
  */
 ELK_API elk_result_t	elk_endpoint_create(elk_t* ctx, const elk_endpoint_options_t* options,
 						     elk_endpoint_t** out);
+
+/**
+ * @brief Builds a whole context in one call from a description.
+ *
+ * The declarative path: devices, their points and faults, their endpoint bindings and the
+ * endpoints are described as data and built together. The context is created by this call and
+ * returned through @p out; it is destroyed with elk_destroy() like one from elk_create(). A
+ * failure destroys the half-built context, leaves @p out NULL and puts the reason in
+ * elk_last_error(NULL), naming the entry that failed (for example
+ * `devices[0].points[1]: ...`).
+ *
+ * The description is still partial: machines, point actions and remotes are not fields yet, so a
+ * program that needs them adds them with the imperative calls after the build.
+ *
+ * @param out Receives the context, or NULL on failure.
+ * @param desc Description; the arrays are read during the call and not kept.
+ * @return ELK_OK, ELK_ERR_INVALID for a NULL argument or an invalid description entry, or the
+ *         reason a device or endpoint cannot be created (ELK_ERR_NOMEM, ELK_ERR_LISTEN,
+ *         ELK_ERR_SERIAL). The message is in elk_last_error(NULL) on failure.
+ */
+ELK_API elk_result_t	elk_build(elk_t** out, const elk_desc_t* desc);
 
 /**
  * @brief Starts an endpoint with the (endpoint ...) section of the last elk_load_config().
