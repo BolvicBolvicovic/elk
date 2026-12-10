@@ -56,6 +56,14 @@ Writing style, on every page:
 - No "simply", "just" or "easily": if a step needs twenty lines, say so.
 - No marketing or comparisons on technical pages.
 
+## Branding
+
+- Rethink the logo: it is a moose, and the framework is called elk. Why: the mark should not
+  confuse the name — a larger animal than the one drawn — with the project, and it should say what
+  elk does: simulate devices and verify real systems. Decide between an elk, an abstract mark
+  (endpoints and traffic, a Modbus frame, a signal) and dropping the animal, then redo the README
+  header, the site favicon and the social preview from that one source.
+
 ## Long term: industrial simulation and verification framework
 
 Next target once every item above is done. Goal: a C-native framework that simulates industrial
@@ -198,13 +206,16 @@ free; the cost of churn is that every change is paid again in Python, wasm and t
    size up front, so the build reserves the arena once. Declarative is the default on every
    surface — the config lists options, and C and Python declare the same structs; imperative calls
    are the fallback for what static options cannot express or would make cumbersome (step 7).
-   - Progress: `elk_options_t` and `elk_device_options_t` exist, `elk_endpoint_options_t` is the
-     endpoint entry, and `elk_remote_options_t` declares a remote; `elk_build(&ctx, &options)`
-     builds devices, points, endpoint bindings, endpoint options, endpoint faults, device faults,
-     remotes, gateway devices, user-defined function codes and custom faults, with entry-qualified
-     errors. The config loader still uses the imperative path,
-     and Python's `Context.build()` takes the same structs but implements them through the
-     existing calls. Machines, point actions and links are not fields yet.
+   - Progress: `elk_options_t`, `elk_device_options_t` (name, ids, points, endpoint bindings,
+     faults, `any_unit`, gateway, function codes, custom faults), `elk_endpoint_options_t` with its
+     faults and `elk_remote_options_t` exist; `elk_build(&ctx, &options)` builds all of it plus the
+     remotes and the endpoints, and names the failing entry by name when it has one
+     (`devices[boiler].points[temperature]`, `endpoints[plc]: faults[error]`).
+     `examples/embed_tcp.c` builds that way. Still open: the config loader and Python's
+     `Context.build()` take the description but go through the imperative calls, the build does not
+     reserve the arena from the option counts yet, the playground's C example is not switched, and
+     machines, point actions and links are not fields — machines and point actions have no
+     programmatic API either, so they need a design before they can be described.
    - References inside the description: by name in what people write (config, Python), resolved to
      indices at build time; C may use indices directly.
    - C options structs are ZII (zero-initialized means nothing set), with defaults macros where a
