@@ -142,5 +142,5 @@ options.http_ui = true;
 
 ## Showing the register values
 
-`show_registers_ms` (10 to 60000; 0 = off) asks the context to show the points of all its devices while it is stepped: a table redrawn in place when stdout is a terminal, text or JSON lines otherwise (full snapshot, then changes), the same view as `elk --show-registers`. It is drawn by @ref elk_step "elk_step()" and @ref elk_run "elk_run()", at the smallest interval any live endpoint asked for, and the log lines go below the table while it is on (a host log sink installed with @ref elk_set_log_sink "elk_set_log_sink()" keeps them). See [show-registers](../config/endpoint/show-registers.md).
+@ref elk_set_tui "elk_set_tui()" (10 to 60000; 0 = off) shows the points of all the devices of the context while it is stepped: a table redrawn in place when stdout is a terminal, text or JSON lines otherwise (full snapshot, then changes), the same view as `elk --tui`. It is a setting of the context, not of an endpoint, so it also works with no endpoint; it is drawn by @ref elk_step "elk_step()" and @ref elk_run "elk_run()", and the log lines go below the table while it is on (a host log sink installed with @ref elk_set_log_sink "elk_set_log_sink()" keeps them). See [tui](../config/tui.md).
 

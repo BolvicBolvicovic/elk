@@ -426,6 +426,13 @@ load_config(elk_t* ctx, const char* text, const char* source)
 			goto done;
 		}
 	}
+	/* The terminal UI belongs to the context: a config turns it on even with no endpoint. */
+	if (loaded.tui_ms &&
+	    !view_open(&ctx->view, ctx->arena, loaded.tui_ms))
+	{
+		fail(ctx, ELK_ERR_NOMEM, "out of memory opening the terminal UI");
+		goto done;
+	}
 	for (u32 i = 0; i < loaded.device_count; i++)
 	{
 		loaded.devices[i]->owner = ctx;
@@ -2158,11 +2165,6 @@ validate_options(elk_t* ctx, endpoint_options_t* o, struct strings_t* st, device
 	{
 		return fail(ctx, ELK_ERR_INVALID, "this mode needs an open fd");
 	}
-	if (o->show_registers_ms != 0 &&
-	    (o->show_registers_ms < 10 || o->show_registers_ms > 60000))
-	{
-		return fail(ctx, ELK_ERR_INVALID, "show_registers_ms must be 0 or 10 to 60000");
-	}
 	if (o->char_timing &&
 	    !(transport_is(o->transport, TRANSPORT_RTU) && transport_is(o->transport, TRANSPORT_STREAM)))
 		return fail(ctx, ELK_ERR_INVALID, "char_timing is only valid in the RTU serial modes");
@@ -2250,7 +2252,6 @@ options_to_public(const endpoint_options_t* o)
 {
 	return (elk_endpoint_options_t){
 		.id                             = o->id,
-		.show_registers_ms              = o->show_registers_ms,
 		.transport                           = o->transport,
 		.address                = o->address,
 		.port                           = o->port,
@@ -2314,10 +2315,6 @@ create_endpoint(elk_t* ctx, endpoint_options_t o, elk_endpoint_t** out)
 		return error;
 	}
 
-	if (o.show_registers_ms &&
-	    !view_open(&ctx->view, ctx->arena, o.show_registers_ms))
-		return fail(ctx, ELK_ERR_NOMEM, "out of memory opening the register view");
-
 	o.devices      = s->devices;
 	o.device_count = s->device_count;
 	rc = endpoint_init(&s->endpoint, &o);
@@ -2372,7 +2369,6 @@ options_from_public(elk_t* ctx, const elk_endpoint_options_t* in, endpoint_optio
 	}
 	*o = (endpoint_options_t){
 		.id                       = in->id,
-		.show_registers_ms        = in->show_registers_ms,
 		.transport                     = in->transport,
 		.address          = in->address ? in->address : "127.0.0.1",
 		.http_address        = in->http_address,
@@ -2969,6 +2965,23 @@ void
 elk_set_log_format(elk_log_format_t format)
 {
 	log_set_format((log_format_t)format);
+}
+
+elk_result_t
+elk_set_tui(elk_t* ctx, uint32_t interval_ms)
+{
+	LOCK(ctx);
+	if (!ctx ||
+	    (interval_ms != 0 && (interval_ms < 10 || interval_ms > 60000)))
+		return fail(ctx, ELK_ERR_INVALID, "the terminal UI interval must be 0 or 10 to 60000 milliseconds");
+	if (!interval_ms)
+	{
+		view_close(&ctx->view);
+		return ELK_OK;
+	}
+	if (!view_open(&ctx->view, ctx->arena, interval_ms))
+		return fail(ctx, ELK_ERR_NOMEM, "out of memory opening the terminal UI");
+	return ELK_OK;
 }
 
 size_t

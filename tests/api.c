@@ -59,7 +59,6 @@ TEST(ApiVersionAndDefaults)
 	ASSERT_EQ(o.port == 1502 && o.fd == -1 && o.idle_timeout_ms == 0);
 	ASSERT_EQ(o.data_bits == 8 && o.parity == ELK_PARITY_NONE && o.stop_bits == 1);
 	ASSERT_EQ(o.tls_require_client_certificate && o.tls_handshake_timeout_ms == 10000);
-	ASSERT_EQ(o.show_registers_ms, 0);
 	elk_destroy(NULL);
 }
 
@@ -110,29 +109,20 @@ TEST(ApiCharTimingIsValidated)
 	ASSERT_EQ(elk_endpoint_check(ctx, &o), ELK_OK);
 }
 
-TEST(ApiShowRegistersMsIsValidated)
+TEST(ApiTuiIsValidated)
 {
 	elk_t*		ctx = NULL;
-	elk_device_t*	dev;
-	elk_point_t		p = holding(0, 1);
-	elk_endpoint_options_t	o = elk_endpoint_options_defaults();
 	static const uint32_t	values[] = { 0, 1, 9, 10, 1000, 60000, 60001 };
 
 	ASSERT_EQ(elk_create(&ctx), ELK_OK);
 	DEFER(ts_defer_destroy, &ctx);
-	elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "d", &dev);
-	ASSERT_EQ(elk_device_add_point(dev, &p), ELK_OK);
-	ASSERT_EQ(elk_device_add_endpoint(dev, "ep"), ELK_OK);
-	o.id = "ep";
 	for (size_t i = 0; i < sizeof(values) / sizeof(values[0]); i++)
-	{
-		o.show_registers_ms = values[i];
-		ASSERT_EQ((elk_endpoint_check(ctx, &o) == ELK_OK),
+		ASSERT_EQ(elk_set_tui(ctx, values[i]) == ELK_OK,
 			  (values[i] == 0 || (values[i] >= 10 && values[i] <= 60000)));
-	}
-	o.show_registers_ms = 5;
-	ASSERT_EQ(elk_endpoint_check(ctx, &o) == ELK_ERR_INVALID &&
-		  strstr(elk_last_error(ctx), "show_registers_ms") != NULL);
+	ASSERT_EQ(elk_set_tui(ctx, 5) == ELK_ERR_INVALID &&
+		  strstr(elk_last_error(ctx), "terminal UI") != NULL);
+	ASSERT_EQ(elk_set_tui(NULL, 50), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_set_tui(ctx, 0), ELK_OK);
 }
 
 TEST(ApiDevicesPointsAndValues)

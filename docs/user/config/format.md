@@ -30,6 +30,7 @@ produce an error message.
 ## Overall shape
 
 ```scheme
+(tui MS)        ; optional; live terminal UI of every device, 10 to 60000 ms
 (endpoint "NAME" ...)  ; optional; several run together, each with its name
 (remote ...)    ; optional; PLCs elk is the master of, up to 8
 
@@ -37,14 +38,14 @@ produce an error message.
 (device "NAME" ...)
 ```
 
-Anything else at the top level is rejected with `unknown top-level form`: only `(endpoint ...)`, `(remote ...)`,
+Anything else at the top level is rejected with `unknown top-level form`: only `(tui MS)`, `(endpoint ...)`, `(remote ...)`,
 `(define-action ...)` and `(device ...)` are allowed there. `elk --check FILE` reads the file, reports the first problem
 and exits. Messages start with `FILE:LINE:` (`line LINE:` for config text in memory) and say what is wrong and show the entry; every entry page lists its own messages
 under Errors, and the [error index](errors.md) lists them all.
 
 ## Errors
 
-- `unknown top-level form`: only `(endpoint ...)`, `(remote ...)`, `(define-action ...)` and `(device ...)` are allowed at the top level of the file.
+- `unknown top-level form`: only `(tui MS)`, `(endpoint ...)`, `(remote ...)`, `(define-action ...)` and `(device ...)` are allowed at the top level of the file.
 
 ## How to read the reference
 
@@ -52,6 +53,7 @@ The reference has one page per key or form, grouped by where the key is written:
 
 | Area | What is in it |
 |---|---|
+| [Context](tui.md) | `(tui MS)`: the live terminal UI of every device |
 | [Endpoint](endpoint/index.md) | `(endpoint ...)`: transport mode, listen address, serial line, timing, TLS and HTTP |
 | [Device](device/index.md) | `(device ...)`: unit id and MQTT prefix, identification, diagnostics data, file records, FIFOs, function codes |
 | [Points](points/index.md) | `(point "NAME" ...)`: named points, their Modbus mapping and data layout |

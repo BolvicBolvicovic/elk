@@ -2371,22 +2371,27 @@ TEST(ConfigHttpUiAndAllowedHosts)
 	run_cases(cases, ARRAY_COUNT(cases));
 }
 
-TEST(ConfigShowRegisters)
+TEST(ConfigTui)
 {
-	config_t config = load_ok("(endpoint \"ep\" (transport tcp))" DEV);
+	config_t config = load_ok(DEV);
 
-	ASSERT_EQ(config.endpoints[0].show_registers_ms, 0);
-	config = load_ok("(endpoint \"ep\" (transport tcp) (show-registers 250))" DEV);
-	ASSERT_EQ(config.endpoints[0].show_registers_ms, 250);
-	config = load_ok("(endpoint \"ep\" (transport udp) (show-registers 10))" DEV);
-	ASSERT_EQ(config.endpoints[0].show_registers_ms, 10);
-	config = load_ok("(endpoint \"ep\" (transport rtu-pty) (show-registers 60000))" DEV);
-	ASSERT_EQ(config.endpoints[0].show_registers_ms, 60000);
+	ASSERT_EQ(config.tui_ms, 0);
+	config = load_ok("(tui 250)" DEV);
+	ASSERT_EQ(config.tui_ms, 250);
+	config = load_ok("(tui 10)" DEV);
+	ASSERT_EQ(config.tui_ms, 10);
+	config = load_ok("(tui 60000)" DEV);
+	ASSERT_EQ(config.tui_ms, 60000);
+	config = load_ok("(endpoint \"ep\" (transport tcp)) (tui 500)" DEV);
+	ASSERT_EQ(config.tui_ms, 500);
 	static const struct cfg_case cases[] = {
-		{ "(endpoint \"ep\" (show-registers 9))" DEV, "show-registers" },
-		{ "(endpoint \"ep\" (show-registers 60001))" DEV, "show-registers" },
-		{ "(endpoint \"ep\" (show-registers fast))" DEV, "show-registers" },
-		{ "(endpoint \"ep\" (show-registers 100) (show-registers 200))" DEV, "more than once" },
+		{ "(tui 9)" DEV, "tui" },
+		{ "(tui 60001)" DEV, "tui" },
+		{ "(tui fast)" DEV, "tui" },
+		{ "(tui)" DEV, "tui" },
+		{ "(tui 100) (tui 200)" DEV, "more than once" },
+		/* It belongs to the context: the old endpoint key is rejected and points at the new form. */
+		{ "(endpoint \"ep\" (show-registers 250))" DEV, "top level" },
 	};
 	run_cases(cases, ARRAY_COUNT(cases));
 }

@@ -15,8 +15,8 @@ There are no endpoint CLI options: the transport, path and all endpoint settings
       --health         probe the running server described by the config; exit 0 if healthy, 1 if not
       --timeout-ms N   reply timeout of --health in milliseconds (default 2000)
   -w, --web            serve the web UI on the HTTP endpoint (turns the control API on too)
-  -r, --show-registers[=MS]
-                       show the point values every MS ms (10-60000, default 1000): a live table on a terminal
+  -t, --tui[=MS]       show the point values every MS ms (10-60000, default 1000): the terminal UI,
+                       counterpart of --web; a live table on a terminal
       --decode         decode captured frames instead of running a server (see below)
       --framing F      with --decode: auto (default), mbap, rtu or ascii
       --direction D    with --decode: auto (default), request or response
@@ -36,13 +36,13 @@ address and where the UI is reachable on this machine, for example
 `web UI on http://0.0.0.0:9102/ (reachable at http://127.0.0.1:9102/)`. There is no authentication: see the
 [security notes](observability/web-ui.md#security).
 
-## `--show-registers`
+## `--tui`
 
-`elk --show-registers CONFIG.scm` (or `-r`; `--show-registers=250` sets the interval in
-milliseconds, 10 to 60000, default 1000) shows the current value of every configured point while the
-server runs, in every mode including serial and PTY. It is the `(endpoint (show-registers MS))` option of
-the library (see [show-registers](config/endpoint/show-registers.md)); the flag sets it on every endpoint
-of the file.
+`elk --tui CONFIG.scm` (or `-t`; `--tui=250` sets the interval in milliseconds, 10 to 60000, default
+1000) shows the current value of every configured point in the terminal while the simulator runs, in
+every mode including serial and PTY, and also when the file has no `(endpoint ...)` (the devices are
+only simulated). It is the top-level `(tui MS)` form of the library (see [tui](config/tui.md)) and the
+terminal counterpart of `--web`; the flag wins over the file.
 
 On a terminal one table (unit, table, address, type, value) is redrawn in place, with the refresh
 interval and the achieved refresh rate in its first line; log lines are kept below it instead of

@@ -87,7 +87,7 @@ With `(count N)` only the first copy is published. The topic is 1 to 255 bytes a
 the wildcards `+` or `#`.
 
 **`(note "Text")`** is a short description of the point, at most 127 bytes. It does not change what a
-client sees. It is shown in the `NOTE` column of the [live register table](../endpoint/show-registers.md)
+client sees. It is shown in the `NOTE` column of the [terminal UI](../tui.md)
 (and as `# Text` in its line output and a `"note"` field in its JSON lines), in the `Note` column of the
 [web UI](../../observability/web-ui.md) and as `note` in [List points](../../observability/api/api-list-points.md).
 With `(count N)` the N points share the note. A `(note ...)` written directly in the device is

@@ -52,7 +52,7 @@ struct view_t
 };
 
 /**
- * @brief Opens the view, or lowers the interval of an open one.
+ * @brief Opens the view, or sets the interval of an open one.
  *
  * A terminal table is drawn only when stdout is a terminal and the log format is not JSON; the
  * log format is read here.

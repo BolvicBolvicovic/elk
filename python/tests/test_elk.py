@@ -737,6 +737,15 @@ class ConfigTest(unittest.TestCase):
                 ctx.serve(port=blocker.getsockname()[1], id="ep")
             self.assertEqual(caught.exception.status, elk.Status.LISTEN)
 
+    def test_tui_interval_is_validated(self):
+        with elk.Context() as ctx:
+            for interval_ms in (0, 10, 60000):
+                ctx.set_tui(interval_ms)
+            with self.assertRaises(ElkError):
+                ctx.set_tui(5)
+            with self.assertRaises(ElkError):
+                ctx.set_tui(60001)
+
 
 class EndpointTest(unittest.TestCase):
     def test_tcp_with_background_thread(self):

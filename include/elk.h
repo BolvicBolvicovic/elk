@@ -1644,12 +1644,8 @@ enum elk_tls_version_t
  * endpoints at all. The devices are picked when the endpoint is created. A context holds up to
  * ELK_MAX_ENDPOINTS endpoints, which elk_step() and elk_run() drive together.
  *
- * `show_registers_ms` is a setting of the context rather than of the endpoint: while any live
- * endpoint has it set, elk_step() (and so elk_run()) shows the points of every device of
- * the context at the smallest interval asked for. On a terminal that is one table redrawn in
- * place, with the log lines in a pane below it; otherwise (a pipe, a file, or a JSON log
- * format) the full snapshot is printed as text or JSON lines, then only the changes. Read
- * values go to stdout, not through elk_set_log_sink().
+ * The live terminal UI is a setting of the context, independent of endpoints: see
+ * elk_set_tui(). Read values go to stdout, not through elk_set_log_sink().
  */
 struct elk_endpoint_options_t
 {
@@ -1682,7 +1678,6 @@ struct elk_endpoint_options_t
 	bool		http_ui;		/**< serve the web UI on `/` (needs the endpoint; implies http_control) */
 	const char*	http_allowed_hosts;	/**< extra Host names /api/ and the UI accept (loopback and the endpoint address always passes): up to 8 comma-separated names; NULL = none */
 	const char*	id;			/**< names the endpoint: required, unique among the live endpoints of the context, at most 31 bytes; prefixes its log lines */
-	uint32_t	show_registers_ms;	/**< live register view of the context, 10 to 60000 ms; 0 = off (see below) */
 	bool		char_timing;		/**< RTU byte streams: date every character (t1.5 and t3.5 between them) and, off a real serial port, send replies at the line rate; needs `baud` (a device may take it from the tty); supersedes `strict_t15` */
 	elk_rs485_options_t rs485;		/**< DEVICE modes only (other modes reject anything but `mode` ELK_RS485_OFF): RS-485 direction control */
 };
@@ -2025,6 +2020,23 @@ ELK_API elk_result_t	elk_poll_fds(elk_t* ctx, elk_poll_fd_t* out, size_t cap,
  * @return 0 after a clean stop, 1 on a poll error.
  */
 ELK_API int		elk_run(elk_t* ctx);
+
+/**
+ * @brief Turns the terminal UI of the context on, changes its interval, or turns it off.
+ *
+ * The terminal UI is the CLI counterpart of the web UI (`elk --web`): while it is on,
+ * elk_step() and elk_run() show the point values of every device of the context every
+ * interval_ms. On a terminal that is one table redrawn in place, with the log lines in a pane
+ * below it; otherwise (a pipe, a file, or a JSON log format) the full snapshot is printed as
+ * text or JSON lines, then only the changes. It belongs to the context, not to an endpoint, so
+ * a config with no (endpoint ...) shows its devices too.
+ *
+ * @param ctx Context.
+ * @param interval_ms 0 turns it off; otherwise 10 to 60000 milliseconds.
+ * @return ELK_OK, ELK_ERR_INVALID for a NULL context or an interval out of range, or
+ *         ELK_ERR_NOMEM if the view buffers cannot be allocated.
+ */
+ELK_API elk_result_t	elk_set_tui(elk_t* ctx, uint32_t interval_ms);
 
 /**
  * @brief Asks every endpoint of the context to stop and ends its device simulation; the next

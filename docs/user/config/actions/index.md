@@ -12,7 +12,7 @@ defined once with [define-action](define-action.md), given [params](param.md) an
 points. Inside it, [self](self.md) is the attached point.
 
 - Actions run only for Modbus client requests. Host reads and writes (the C and Python libraries, the
-  HTTP control API, the web UI, `--show-registers`) never run them.
+  HTTP control API, the web UI, `--tui`) never run them.
 - Every use is its own instance with its own params and variables.
 - A failed action (budget exhausted, division by zero, a point that cannot be read or written) is
   logged once per instance and failure kind and the request is answered with exception 04.

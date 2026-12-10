@@ -57,6 +57,7 @@ struct config_t
 {
 	char		error[1024];		/**< why the last config_load() failed; "" otherwise */
 	u32		endpoint_count;
+	u32		tui_ms;			/**< (tui MS): live terminal UI of the context; 0 = off */
 	/** @brief One (endpoint ...) section. */
 	struct config_endpoint_t
 	{
@@ -67,7 +68,6 @@ struct config_t
 		char		path[ENDPOINT_PATH_MAX];
 		u16		port;
 		u32		seed;			/**< seed for fault dice; 0 = fixed default */
-		u32		show_registers_ms;	/**< (show-registers MS): live register view; 0 = off */
 		u32		idle_timeout_ms;	/**< close idle connections after N ms; 0 = disabled */
 		u32		frame_gap_ms;		/**< RTU inter-frame silence override in ms; 0 = auto (baud-derived or default) */
 		u32		baud;			/**< RTU serial baud rate; 0 = unknown */
