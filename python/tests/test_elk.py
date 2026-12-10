@@ -1033,70 +1033,133 @@ class AccessHookTest(unittest.TestCase):
         seen = []
         with elk.Context() as ctx:
             dev = ctx.add_device(1)
+            dev.add_point("holding", 0, "u16", 1)
+            dev.add_point("holding", 1, "u16", 2)
+            dev.add_endpoint("ep")
 
             def hook(access):
                 seen.append(access)
-                dev.set_value("holding", 0, 500 + len(seen))  # reentrant: the lock is an RLock
-                dev.get_value("holding", 1)
+                if access.kind == elk.AccessKind.READ:
+                    dev.set_value("holding", 0, 500 + len(seen))  # reentrant: the lock is an RLock
+                    dev.get_value("holding", 1)
 
-            dev.add_point("holding", 0, "u16", 1, on_read=hook)
-            dev.add_point("holding", 1, "u16", 2)  # no callback: never called
-            dev.add_endpoint("ep")
+            dev.set_access_hook(hook)
             with ctx.serve(port=0, id="ep").start() as endpoint:
                 port = endpoint.port
                 with socket.create_connection(("127.0.0.1", port), timeout=2) as sock:
                     self.assertEqual(mbap_read(sock, 1, 0, 2), [501, 2])
-                    self.assertEqual(len(seen), 1)  # one call for the point, not one per register
                     self.assertEqual(mbap_read(sock, 1, 0), [502])
-                    self.assertEqual(mbap_read(sock, 1, 1), [2])
-                    self.assertEqual(len(seen), 2)  # the point without a callback is not called
                     self.assertEqual(seen[0].kind, elk.AccessKind.READ)
                     self.assertEqual(
                         (seen[0].space, seen[0].address, seen[0].count, seen[0].values, seen[0].function_code),
                         (elk.Space.HOLDING, 0, 2, None, 3))
-                    self.assertEqual((seen[1].address, seen[1].count), (0, 1))
+                    self.assertEqual(self.raw_write(sock, 1, 1, 77), 77)
+                    self.assertEqual(seen[-1].kind, elk.AccessKind.WRITE)
+                    self.assertEqual((seen[-1].values, seen[-1].function_code), ([77], 6))
+                    dev.set_access_hook(None)
+                    n = len(seen)
+                    self.assertEqual(mbap_read(sock, 1, 0), [502])
+                    self.assertEqual(len(seen), n)
 
     def test_written_hook_after_client_writes_only(self):
         seen = []
         with elk.Context() as ctx:
             dev = ctx.add_device(1)
+            dev.add_point("holding", 0, "u16", 1)
+            dev.add_point("holding", 1, "u16", 0)
+            dev.add_endpoint("ep")
             mode = {"v": "ok"}
 
             def written(access):
                 seen.append((access.kind, access.function_code, access.address, access.values))
                 if mode["v"] == "raise":
                     raise RuntimeError("boom")
-                dev.write("holding", 1, access.values[0] + 1)  # reentrant host write, no recursion
+                dev.set_value("holding", 1, access.values[0] + 1)  # reentrant host write, no recursion
 
-            def ro_written(access):
-                seen.append(("read-only", access.values))
+            def veto(access):
+                return 6 if access.kind == elk.AccessKind.WRITE and access.values[0] == 99 else None
 
-            dev.add_point("holding", 0, "u16", 1, on_write=written)
-            dev.add_point("holding", 1, "u16", 0)
-            dev.add_point("holding", 2, "u16", 0, read_only=True, on_write=ro_written)
-            dev.add_endpoint("ep")
+            dev.set_written_hook(written)
+            dev.set_access_hook(veto)
             with ctx.serve(port=0, id="ep").start() as endpoint:
                 port = endpoint.port
                 with socket.create_connection(("127.0.0.1", port), timeout=2) as sock:
                     self.assertEqual(self.raw_write(sock, 1, 0, 7), 7)
                     self.assertEqual(seen, [(elk.AccessKind.WRITE, 6, 0, [7])])
                     self.assertEqual(dev.get_value("holding", 1), 8)
-                    seen.clear()
-                    self.assertEqual(self.raw_write_multiple(sock, 1, 0, [7, 8]), (0, 2))
-                    self.assertEqual(seen, [(elk.AccessKind.WRITE, 16, 0, [7, 8])])
-                    self.assertEqual(dev.get_value("holding", 1), 8)
-                    # A request answered with an exception never runs the callbacks.
-                    seen.clear()
-                    self.assertEqual(self.raw_write(sock, 1, 2, 9), ("exception", 2))
-                    self.assertEqual(self.raw_write(sock, 1, 500, 9), ("exception", 2))
-                    self.assertEqual(len(seen), 0)
-                    dev.write("holding", 0, [5])  # host write: not reported
-                    self.assertEqual(len(seen), 0)
-                    mode["v"] = "raise"
-                    with contextlib.redirect_stderr(io.StringIO()):
-                        self.assertEqual(self.raw_write(sock, 1, 0, 3), 3)  # raising callback: write stays
-                    self.assertEqual(dev.get_value("holding", 0), 3)
+                    self.assertEqual(self.raw_write(sock, 1, 0, 99), ("exception", 6))
                     self.assertEqual(len(seen), 1)
+                    dev.write("holding", 0, [5])  # host write: not reported
+                    self.assertEqual(len(seen), 1)
+                    mode["v"] = "raise"
+                    self.assertEqual(self.raw_write(sock, 1, 0, 3), 3)  # raising hook: write stays
+                    self.assertEqual(len(seen), 2)
+                    dev.set_written_hook(None)
+                    self.assertEqual(self.raw_write(sock, 1, 0, 4), 4)
+                    self.assertEqual(len(seen), 2)
+
+    def test_raising_hook_prints_and_the_request_succeeds(self):
+        with elk.Context() as ctx:
+            dev = ctx.add_device(1)
+
+            def boom(access):
+                raise RuntimeError("boom")
+
+            dev.add_point("holding", 0, "u16", 1, on_read=boom, on_write=boom)
+            dev.add_endpoint("ep")
+            with ctx.serve(port=0, id="ep").start() as endpoint:
+                port = endpoint.port
+                with socket.create_connection(("127.0.0.1", port), timeout=2) as sock:
+                    err = io.StringIO()
+                    with contextlib.redirect_stderr(err):
+                        self.assertEqual(mbap_read(sock, 1, 0), [1])
+                        self.assertEqual(self.raw_write(sock, 1, 0, 9), 9)
+                    self.assertIn("RuntimeError: boom", err.getvalue())
+                    self.assertEqual(dev.read("holding", 0), [9])  # the write stays applied
+
+    def test_config_action_and_callback_run_in_order(self):
+        config = ('(endpoint "ep-9" (mode tcp) (port 15031))'
+                  '(device "dev-10" (unit-id 1)'
+                  '  (holding 0 (static 0) (on-read (set! self (+ self 100)))))')
+        with elk.serve(config_text=config, port=0) as srv:
+            dev = srv.device(1)
+            seen = []
+
+            def hook(access):
+                # Runs before the point's (on-read ...) action: the value is not updated yet.
+                seen.append(dev.get_value("holding", 0))
+
+            from elk import _lib
+            fn = dev._point_callback(hook)  # attach to the config-defined point through the C API
+            self.assertEqual(_lib.lib.elk_point_on_read(dev._live(), int(elk.Space.HOLDING), 0, fn, None), 0)
+            with socket.create_connection(("127.0.0.1", srv.port), timeout=2) as sock:
+                self.assertEqual(mbap_read(sock, 1, 0), [100])
+                self.assertEqual(mbap_read(sock, 1, 0), [200])
+            self.assertEqual(seen, [0, 100])  # callback first, then the action
+
+    def test_range_access_calls_each_point_once_in_address_order(self):
+        seen = []
+        with elk.Context() as ctx:
+            dev = ctx.add_device(1)
+
+            def cb(name):
+                return lambda access: seen.append((name, "read" if access.kind == elk.AccessKind.READ
+                                                   else "write"))
+
+            dev.add_point("holding", 0, "u16", 1, on_read=cb("0"), on_write=cb("0"))
+            dev.add_point("holding", 1, "u32", 0x00020003, on_read=cb("1"), on_write=cb("1"))
+            dev.add_point("holding", 3, "u16", 4, on_read=cb("3"), on_write=cb("3"))
+            dev.add_point("holding", 4, "u16", 5)  # no callback
+            dev.add_endpoint("ep")
+            with ctx.serve(port=0, id="ep").start() as endpoint:
+                port = endpoint.port
+                with socket.create_connection(("127.0.0.1", port), timeout=2) as sock:
+                    self.assertEqual(mbap_read(sock, 1, 0, 5), [1, 2, 3, 4, 5])
+                    self.assertEqual(seen, [("0", "read"), ("1", "read"), ("3", "read")])
+                    seen.clear()
+                    self.assertEqual(self.raw_write_multiple(sock, 1, 0, [7, 8, 9, 10, 11]), (0, 5))
+                    self.assertEqual(seen, [("0", "write"), ("1", "write"), ("3", "write")])
+
 
     def test_frame_hook_sees_rewrites_and_drops_frames(self):
         seen = []
@@ -1211,67 +1274,29 @@ class AccessHookTest(unittest.TestCase):
                 self.assertIn("RuntimeError: boom", err.getvalue())
                 endpoint.set_connection_hook(None)
 
-    def test_raising_hook_prints_and_the_request_succeeds(self):
+    def test_hook_veto_and_raising_hook(self):
         with elk.Context() as ctx:
             dev = ctx.add_device(1)
-
-            def boom(access):
-                raise RuntimeError("boom")
-
-            dev.add_point("holding", 0, "u16", 1, on_read=boom, on_write=boom)
+            dev.add_point("holding", 0, "u16", 1)
             dev.add_endpoint("ep")
-            with ctx.serve(port=0, id="ep").start() as endpoint:
-                port = endpoint.port
-                with socket.create_connection(("127.0.0.1", port), timeout=2) as sock:
-                    err = io.StringIO()
-                    with contextlib.redirect_stderr(err):
-                        self.assertEqual(mbap_read(sock, 1, 0), [1])
-                        self.assertEqual(self.raw_write(sock, 1, 0, 9), 9)
-                    self.assertIn("RuntimeError: boom", err.getvalue())
-                    self.assertEqual(dev.read("holding", 0), [9])  # the write stays applied
-
-    def test_config_action_and_callback_run_in_order(self):
-        config = ('(endpoint "ep-9" (mode tcp) (port 15031))'
-                  '(device "dev-10" (unit-id 1)'
-                  '  (holding 0 (static 0) (on-read (set! self (+ self 100)))))')
-        with elk.serve(config_text=config, port=0) as srv:
-            dev = srv.device(1)
-            seen = []
+            mode = {"v": "veto"}
 
             def hook(access):
-                # Runs before the point's (on-read ...) action: the value is not updated yet.
-                seen.append(dev.get_value("holding", 0))
+                if mode["v"] == "raise":
+                    raise RuntimeError("boom")
+                return 6 if access.kind == elk.AccessKind.WRITE else None
 
-            from elk import _lib
-            fn = dev._point_callback(hook)  # attach to the config-defined point through the C API
-            self.assertEqual(_lib.lib.elk_point_on_read(dev._live(), int(elk.Space.HOLDING), 0, fn, None), 0)
-            with socket.create_connection(("127.0.0.1", srv.port), timeout=2) as sock:
-                self.assertEqual(mbap_read(sock, 1, 0), [100])
-                self.assertEqual(mbap_read(sock, 1, 0), [200])
-            self.assertEqual(seen, [0, 100])  # callback first, then the action
-
-    def test_range_access_calls_each_point_once_in_address_order(self):
-        seen = []
-        with elk.Context() as ctx:
-            dev = ctx.add_device(1)
-
-            def cb(name):
-                return lambda access: seen.append((name, "read" if access.kind == elk.AccessKind.READ
-                                                   else "write"))
-
-            dev.add_point("holding", 0, "u16", 1, on_read=cb("0"), on_write=cb("0"))
-            dev.add_point("holding", 1, "u32", 0x00020003, on_read=cb("1"), on_write=cb("1"))
-            dev.add_point("holding", 3, "u16", 4, on_read=cb("3"), on_write=cb("3"))
-            dev.add_point("holding", 4, "u16", 5)  # no callback
-            dev.add_endpoint("ep")
+            dev.set_access_hook(hook)
             with ctx.serve(port=0, id="ep").start() as endpoint:
                 port = endpoint.port
                 with socket.create_connection(("127.0.0.1", port), timeout=2) as sock:
-                    self.assertEqual(mbap_read(sock, 1, 0, 5), [1, 2, 3, 4, 5])
-                    self.assertEqual(seen, [("0", "read"), ("1", "read"), ("3", "read")])
-                    seen.clear()
-                    self.assertEqual(self.raw_write_multiple(sock, 1, 0, [7, 8, 9, 10, 11]), (0, 5))
-                    self.assertEqual(seen, [("0", "write"), ("1", "write"), ("3", "write")])
+                    self.assertEqual(self.raw_write(sock, 1, 0, 9), ("exception", 6))
+                    self.assertEqual(dev.read("holding", 0), [1])
+                    mode["v"] = "raise"
+                    with contextlib.redirect_stderr(io.StringIO()):
+                        self.assertEqual(mbap_read(sock, 1, 0), ("exception", 4))
+                        self.assertEqual(self.raw_write(sock, 1, 0, 9), ("exception", 4))
+                    self.assertEqual(dev.read("holding", 0), [1])
 
 
 def mbap_pdu(sock, unit, pdu):
@@ -1329,7 +1354,7 @@ class FunctionCodeTest(unittest.TestCase):
 
 
 class AccessTargetsTest(unittest.TestCase):
-    """The host API and the Modbus wire protocol for file records, FIFO queues and CANopen objects."""
+    """The host API and the access hook for file records, FIFO queues and CANopen objects."""
 
     def device(self, ctx):
         dev = ctx.add_device(1)
@@ -1375,6 +1400,90 @@ class AccessTargetsTest(unittest.TestCase):
             port = endpoint.port
             with socket.create_connection(("127.0.0.1", port), timeout=2) as sock:
                 fn(sock)
+
+    def test_file_record_hook(self):
+        seen = []
+        with elk.Context() as ctx:
+            dev = self.device(ctx)
+
+            def hook(access):
+                seen.append(access)
+                if access.target != elk.AccessTarget.FILE_RECORD:
+                    return None
+                if access.kind == elk.AccessKind.READ:
+                    dev.write_file_records(access.file, access.address, 99)  # refresh
+                elif access.address == 1:
+                    return 6  # veto the second sub-request
+
+            dev.set_access_hook(hook)
+
+            def run(sock):
+                read = bytes([0x14, 14, 6, 0, 1, 0, 1, 0, 1, 6, 0, 2, 0, 5, 0, 1])
+                self.assertEqual(mbap_pdu(sock, 1, read),
+                                 bytes([0x14, 8, 3, 6, 0, 99, 3, 6, 0, 99]))
+                self.assertEqual([(a.kind, a.file, a.address, a.count, a.values) for a in seen],
+                                 [(elk.AccessKind.READ, 1, 1, 1, None),
+                                  (elk.AccessKind.READ, 2, 5, 1, None)])
+                seen.clear()
+                write = bytes([0x15, 18, 6, 0, 1, 0, 0, 0, 1, 0, 77, 6, 0, 1, 0, 1, 0, 1, 0, 88])
+                self.assertEqual(mbap_pdu(sock, 1, write), bytes([0x95, 6]))
+                self.assertEqual([(a.address, a.values) for a in seen], [(0, [77]), (1, [88])])
+                self.assertEqual(dev.read_file_records(1, 0), [10])  # nothing written
+            self.serve_and_run(ctx, run)
+
+    def test_fifo_hook(self):
+        with elk.Context() as ctx:
+            dev = self.device(ctx)
+            seen = []
+
+            def hook(access):
+                seen.append(access)
+                if access.target == elk.AccessTarget.FIFO:
+                    dev.set_fifo(access.address, [7, 8])
+
+            dev.set_access_hook(hook)
+
+            def run(sock):
+                self.assertEqual(mbap_pdu(sock, 1, bytes([0x18, 1, 0])),
+                                 bytes([0x18, 0, 6, 0, 2, 0, 7, 0, 8]))
+                self.assertEqual((seen[0].target, seen[0].address, seen[0].function_code),
+                                 (elk.AccessTarget.FIFO, 0x100, 0x18))
+            self.serve_and_run(ctx, run)
+
+    def test_canopen_hook(self):
+        with elk.Context() as ctx:
+            dev = self.device(ctx)
+            seen = []
+            veto = {"on": False}
+
+            def hook(access):
+                seen.append(access)
+                if access.target != elk.AccessTarget.CANOPEN:
+                    return None
+                if access.kind == elk.AccessKind.READ:
+                    dev.write_canopen(access.node, access.index, access.subindex, b"\xAB")
+                elif veto["on"]:
+                    return 2
+
+            dev.set_access_hook(hook)
+
+            def run(sock):
+                read = bytes([0x2B, 0x0D, 0, 0, 5, 0x60, 0x41, 0, 0, 0, 0, 2])
+                self.assertEqual(mbap_pdu(sock, 1, read), read + b"\xAB\x02")
+                a = seen[0]
+                self.assertEqual((a.target, a.kind, a.node, a.index, a.subindex, a.address, a.count, a.data),
+                                 (elk.AccessTarget.CANOPEN, elk.AccessKind.READ, 5, 0x6041, 0, 0, 2, None))
+                write = bytes([0x2B, 0x0D, 1, 0, 5, 0x60, 0x41, 0, 0, 2, 0, 2, 0x11, 0x22])
+                veto["on"] = True
+                self.assertEqual(mbap_pdu(sock, 1, write),
+                                 bytes([0xAB, 0xFF, 0x00, 0x06, 0x0D, 0xCE, 0x20, 0x00, 0x00, 0x08]))
+                self.assertEqual((seen[-1].kind, seen[-1].address, seen[-1].data),
+                                 (elk.AccessKind.WRITE, 2, b"\x11\x22"))
+                self.assertEqual(dev.read_canopen(5, 0x6041, 0, 4), b"\xAB\x02\x03\x04")
+                veto["on"] = False
+                self.assertEqual(mbap_pdu(sock, 1, write)[:2], bytes([0x2B, 0x0D]))
+                self.assertEqual(dev.read_canopen(5, 0x6041, 0, 4), b"\xAB\x02\x11\x22")
+            self.serve_and_run(ctx, run)
 
     def test_file_record_roundtrip(self):
         with elk.Context() as ctx:

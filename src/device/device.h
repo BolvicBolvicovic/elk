@@ -268,7 +268,7 @@ enum access_target_t
 	ACCESS_CANOPEN,		/**< an FC 2B/0D object transfer */
 };
 
-/** @brief One Modbus client access, handed to a point callback or a custom fault handler. */
+/** @brief One Modbus client access, handed to a device hook, a point callback or a custom fault handler. */
 struct device_access_t
 {
 	bool		write;		/**< a write (values set) rather than a read */
@@ -351,6 +351,12 @@ struct elk_device_t
 	struct machine_system_t* machines; /**< up to MACHINE_MAX_MACHINES, arena-backed */
 	struct action_system_t* actions; /**< point actions (on-read/on-write), arena-backed, NULL when none */
 	u32		point_hooks;	/**< points carrying an on_read or on_write callback */
+	/** @brief Host hook run on Modbus client reads/writes (NULL: none); returns 0 or an exception code. */
+	u8		(*access_fn)(void* user, device_t* dev, const device_access_t* access);
+	void*		access_user;
+	/** @brief Host hook run after a Modbus client write was applied (NULL: none); the access carries the stored values. */
+	void		(*written_fn)(void* user, device_t* dev, const device_access_t* access);
+	void*		written_user;
 	bool		gateway;		/**< every request is forwarded to the remote `gateway_remote`; the device has no points, machines or function codes */
 	u8		gateway_remote;		/**< index of the remote in the context */
 	u8		gateway_unit;		/**< unit id sent upstream; 0 = the unit of the request */

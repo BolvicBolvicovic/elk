@@ -109,13 +109,13 @@ dev.custom_faults()                  # [CustomFault(name="decouple", handler=<fu
 dev.clear_custom_fault("decouple")
 ```
 
-The handler gets the `Device`, the `FaultTarget` (`FaultTarget.device()` or `FaultTarget.point(space, address)`, the first address of a configured point), the `Access` of the matching request (`values` is None) and `fired`. It is called for every matching request, fired or not, so it can undo what it did. It returns None for success, or a `Status` or int (not 0) for a failure; an exception raised by the handler is printed with its traceback and counts as a failure. The request is served normally either way. The handler runs on the thread that steps the endpoint with the context lock held, so it must not block; the lock is reentrant, so it may call the methods of its device (host path: no point callback or point action runs). Calling `set_custom_fault()` or `clear_custom_fault()` from a handler raises `ElkError`.
+The handler gets the `Device`, the `FaultTarget` (`FaultTarget.device()` or `FaultTarget.point(space, address)`, the first address of a configured point), the `Access` of the matching request (`values` is None) and `fired`. It is called for every matching request, fired or not, so it can undo what it did. It returns None for success, or a `Status` or int (not 0) for a failure; an exception raised by the handler is printed with its traceback and counts as a failure. The request is served normally either way. The handler runs on the thread that steps the endpoint with the context lock held, so it must not block; the lock is reentrant, so it may call the methods of its device (host path: no hook, point callback or point action runs). Calling `set_custom_fault()` or `clear_custom_fault()` from a handler raises `ElkError`.
 
 The options are the trigger (`percent`, or `every` with `fire`, or `schedule`), `function_codes` and `address` filters (an address range needs a device target). A device has at most 4 custom faults; setting a name again replaces it. `ElkError` is raised for an invalid fault, a point target that is not a point, a full table and an unknown name in `clear_custom_fault()`. See the [C description](../library/library-device.md#custom-faults) for which requests match. A config can describe custom faults with statements instead of a handler: see the [`(fault (kind custom) ...)` form](../config/faults/custom.md).
 
 ## Machines and actions in code
 
-A config file has [machines](../config/machines/index.md) and [point actions](../config/actions/index.md) so that it can hold some logic without code. A script already has code, so it gets the same effects with [point callbacks](python-hooks.md#point-callbacks), functions of yours that elk calls when a Modbus client reads or writes one point, and with its own loop. A machine and an action run at the moment a request arrives, and so does a point's `on_read` callback — before the table value is served:
+A config file has [machines](../config/machines/index.md) and [point actions](../config/actions/index.md) so that it can hold some logic without code. A script already has code, so it gets the same effects with [hooks](python-hooks.md) — the device-wide access and written hooks, and per-point callbacks — functions of yours that elk calls on a Modbus client request or when a client reads or writes one point, and with its own loop. A machine and an action run at the moment a request arrives, and so does a point's `on_read` callback — before the table value is served:
 
 ```python
 def before_read(access):
@@ -132,18 +132,18 @@ What a config writes in its own language, and what a script uses instead:
 
 | Config | Python |
 |---|---|
-| [`on-read`](../config/actions/on-read.md) action | the point's `on_read` callback (`add_point(..., on_read=...)`), before the table value is served |
+| [`on-read`](../config/actions/on-read.md) action | the point's `on_read` callback (`add_point(..., on_read=...)`), before the table value is served, or the access hook (\ref elk::core::Device::set_access_hook "Device.set_access_hook()") with `kind` READ, before the answer is built |
 | `set!` of a point in an action (the point stays writable by clients) | \ref elk::core::Device::write "Device.write()" |
-| [`on-write`](../config/actions/on-write.md) action, machine [`on-write`](../config/machines/on-write.md) | the point's `on_write` callback (`add_point(..., on_write=...)`), after the write is stored; like an action, it cannot refuse the write |
+| [`on-write`](../config/actions/on-write.md) action, machine [`on-write`](../config/machines/on-write.md) | the point's `on_write` callback (`add_point(..., on_write=...)`) or the written hook (\ref elk::core::Device::set_written_hook "Device.set_written_hook()"), after the write is stored; the access hook can also refuse the write with an exception, which an action and a callback cannot |
 | action `var` and [`param`](../config/actions/param.md), machine `var` | variables of your script |
-| machine states, `on-tick`, `transition` with `when` or `after-ms`, `elapsed-ms` | your own loop (time from `time.monotonic()`); a callback runs only on client traffic |
+| machine states, `on-tick`, `transition` with `when` or `after-ms`, `elapsed-ms` | your own loop (time from `time.monotonic()`), or the access hook at request time, like a machine |
 | `set!` of a point in a machine (the machine owns it: client writes answer exception 02) | \ref elk::core::Device::set_value "Device.set_value()" makes the point host-owned the same way |
 | machine [state faults](../config/machines/state-fault.md) | `set_fault()` and `clear_fault()` when your state changes |
-| [`remote-write`](../config/remote/remote-write.md), [`remote-read`](../config/remote/remote-read.md) | \ref elk::core::Context::remote_write "Context.remote_write()", \ref elk::core::Context::remote_read "Context.remote_read()" ([remotes](python-remotes.md)); neither blocks, so a callback may call them |
+| [`remote-write`](../config/remote/remote-write.md), [`remote-read`](../config/remote/remote-read.md) | \ref elk::core::Context::remote_write "Context.remote_write()", \ref elk::core::Context::remote_read "Context.remote_read()" ([remotes](python-remotes.md)); neither blocks, so a hook or callback may call them |
 | [`remote-ok?`](../config/remote/remote-ok.md), [`remote-age-ms`](../config/remote/remote-age-ms.md) | \ref elk::core::Context::remote "Context.remote()" |
 | [`function-code`](../config/device/function-code.md) patterns | `add_function_code()` with a callback |
 
-A callback runs on the thread that serves, with the context locked: keep it short and never block. Like actions, callbacks run only for Modbus client requests, so the host writes they make do not call them again. A device loaded from a config file keeps its machines and actions, and a script may add callbacks to its points as well; `Device.actions` and `set_action_param()` inspect and tune the actions of a loaded config. [Step 3 of the tutorial](../tutorial/tutorial-simulate.md) builds the same pump station with machines in a config and with callbacks in C and Python.
+Hooks and callbacks run on the thread that serves, with the context locked: keep it short and never block. Like actions, they run only for Modbus client requests, so the host writes they make do not call them again. A device loaded from a config file keeps its machines and actions, and a script may add hooks to it and callbacks to its points as well; `Device.actions` and `set_action_param()` inspect and tune the actions of a loaded config. [Step 3 of the tutorial](../tutorial/tutorial-simulate.md) builds the same pump station with machines in a config and with hooks and callbacks in C and Python.
 
 ## File records and a FIFO
 
@@ -196,7 +196,7 @@ idle_timeout_ms=500)`); `port=0` in a network mode picks a free loopback port, a
 get TCP on a free port.
 
 A config is the shortest way to describe a device that needs no code of yours, and the host side
-(`set_value()`, point callbacks) still works on the devices it loads, so a profile and a few lines of Python often
+(`set_value()`, hooks, point callbacks) still works on the devices it loads, so a profile and a few lines of Python often
 replace a whole model class. To mix both, load a file into
 a context you already have with \ref elk::core::Context::load_config "Context.load_config()"; its
 `(endpoint ...)` section is then available from

@@ -30,7 +30,7 @@ def forward(access):
 dev.add_point("coil", 0, "bool", 0, on_write=forward)
 ```
 
-This is the `on-write` action of the [Remotes](../config/remote/index.md) example, written as a [point callback](python-hooks.md#point-callbacks). `remote_write()` queues a write of one coil or holding register; `remote_read()` queues a read of one point and stores the reply in a point of a device of the context (a bit into a coil or discrete input, a register into a register) like a host write. `unit=` addresses another unit behind the same connection. Neither call waits for the PLC, so both are safe in a callback; they raise `ElkError` for an unknown remote, a bad argument or a full queue.
+This is the `on-write` action of the [Remotes](../config/remote/index.md) example, written as a [point callback](python-hooks.md#point-callbacks). `remote_write()` queues a write of one coil or holding register; `remote_read()` queues a read of one point and stores the reply in a point of a device of the context (a bit into a coil or discrete input, a register into a register) like a host write. `unit=` addresses another unit behind the same connection. Neither call waits for the PLC, so both are safe in a hook or callback; they raise `ElkError` for an unknown remote, a bad argument or a full queue.
 
 ## Read its state
 

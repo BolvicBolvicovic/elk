@@ -21,14 +21,14 @@ Every step shows its code as tabs, and the choice is remembered from step to ste
 do the same things; they differ in who writes the description:
 
 - **Scheme / Bash**: a config file and the `elk` program. No programming. A config also describes things that need no code at all: values that move by themselves, state machines, faults, point actions.
-- **C**: your own program holds the devices and runs the server ([Embedding elk in C](../library/library-start.md)). Points, behaviours and faults are fields of structs and function calls; what the machines and point actions of a config do, your program does in plain C, in *point callbacks* that elk calls on a client request and in its own loop.
+- **C**: your own program holds the devices and runs the server ([Embedding elk in C](../library/library-start.md)). Points, behaviours and faults are fields of structs and function calls; what the machines and point actions of a config do, your program does in plain C, in *hooks* that elk calls on a client request and in its own loop.
 - **Python**: the same in Python, with the `elk` package ([Using elk from Python](../python/python-start.md)).
 
 All three routes end up with the same station, on the same Modbus address, and you can mix them: a C or
 Python program can load a config file with `elk_load_config()` / `Context.load_config()` and still use
-its host side (point callbacks, `set_value`). The one thing a config cannot do is run code of yours:
-point callbacks, and the host loop that plays a plant, are C and Python only, and the page where they
-appear says what a config does instead.
+its host side (hooks, `set_value`). The one thing a config cannot do is run code of yours: hooks, and the
+host loop that plays a plant, are C and Python only, and the page where they appear says what a config
+does instead.
 
 ## Before you start
 
@@ -99,7 +99,7 @@ One device, Modbus unit id 1, named "Pump station". Addresses are protocol addre
 | [1. Build the device](tutorial-device.md) | the points above, in a config and in code |
 | [2. Serve it and read it](tutorial-serve.md) | start the server, read it with a client |
 | [3. Make it behave](tutorial-simulate.md) | the tank fills and the pump runs |
-| [4. React to client writes and keep records](tutorial-guard.md) | corrected writes, an event log, a FIFO, a vendor function code |
+| [4. Guard clients and keep records](tutorial-guard.md) | refused writes, an event log, a FIFO, a vendor function code |
 | [5. Break it on purpose](tutorial-faults.md) | slow and failing answers, set from a test |
 | [6. Observe it](tutorial-observe.md) | web UI, health, metrics, logs |
 | [7. Test your client](tutorial-test.md) | the station as a test fixture |

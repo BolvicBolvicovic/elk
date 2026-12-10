@@ -1,56 +1,48 @@
-# Step 4: React to client writes and keep records
+# Step 4: Guard clients and keep records
 
-> **Summary:** Make the station correct what the real PLC would not accept, keep an event log and an alarm history that clients can read, and answer a vendor function code, with point callbacks in C and Python and with point actions in a config, and say plainly where a callback cannot do what an action can.
+> **Summary:** Make the station refuse what the real PLC would refuse, keep an event log and an alarm history that clients can read, and answer a vendor function code, with hooks in C and Python and with point actions in a config, and say plainly where a config cannot do it.
 
 The real controller does not accept every write, and it keeps records a data logger reads. In C and
-Python, the simulated station reacts with *point callbacks*, functions of your program that elk calls
-when a Modbus client reads or writes one point (see
-[the reference](../library/library-hooks.md#per-point-callbacks)):
+Python, two kinds of *hooks*, functions of your program that elk calls on a Modbus client request, do
+this:
 
-- The *on-read callback* runs when a client reads the point, before the table value is served.
-- The *on-write callback* runs after a client write that touches the point was applied, before the response is sent.
+- The *access hook* runs before a client request touches the device. It returns 0 to let the request through, or a Modbus exception code to refuse it. A refused write changes nothing.
+- The *written hook* runs after a client write was accepted and stored.
 
-A callback cannot refuse a write: nothing can end a request before or after it ran. The station
-therefore *corrects* instead: the on-write callback of the mode register puts the last good mode back
-when the client wrote something that is not a mode, and the client reads the corrected value back.
-Only a config can still fail a request on the write side — a failing `(on-write ...)` action answers
-exception 04, after it ran — and `(access read-only)` refuses every write with exception 02.
+Hooks see only what a Modbus client does. Your own `set_value` and `write` calls (step 3) never call them,
+so a hook can change the device without calling itself again.
 
-Callbacks see only what a Modbus client does. Your own `set_value` and `write` calls (step 3) never
-call them, so a callback can change the device without calling itself again.
-
-A config has no callbacks, because it holds no code of yours. What it has instead is
+A config has no hooks, because it holds no code of yours. What it has instead is
 [point actions](../config/actions/index.md): statements attached to a point with `on-read` and `on-write`
-that run when a client reads or writes it, next to the callbacks a program may add. What each can do:
+that run when a client reads or writes it. They cover part of what the hooks do here, and the page says
+where they stop:
 
-| | Callbacks (C, Python) | Actions (config) |
+| | Hooks (C, Python) | Actions (config) |
 |---|---|---|
-| React after a client write | yes, the point's `on_write` callback | yes, `on-write` |
-| Put an unusable value back | yes, with a host write | yes, with `set!` |
-| Fail the request with an exception | no: a callback cannot end a request | a failing action answers exception 04, after it ran |
-| Write other points | yes, with host writes | yes, with `set!` |
+| Refuse a write with an exception code of your choice | yes, the access hook | no: an action runs after the write was stored and can only put another value back |
+| React after an accepted write | yes, the written hook | yes, `on-write` |
+| Write other points | yes | yes, with `set!` |
 | Write file records and FIFO queues | yes | no: statements reach points and variables only |
-| Keep state between runs | variables of your program | `(var ...)` items |
-| Refuse every write | yes, the point is `read_only` | `(access read-only)`, exception 02 |
+| Plain refusal of every write | no need | `(access read-only)`, exception 02 |
 
 `file` and `fifo` data (step 1) and `function-code` (below) are config forms too.
 
-## Correct writes and record them
+## Refuse writes and record them
 
-The station of this step has one rule and two records:
+The station of this step has two rules and two records:
 
-- A write of the mode (holding 2) with a value above 2 is corrected: the write is applied, then the on-write callback of the mode puts the last good mode back, so the client reads the last good one.
+- A write of the mode (holding 2) with a value above 2 is refused with exception 03 (illegal data value).
 - After an accepted write of the mode, the event log (file 1) holds the number of mode changes in record 0 and the latest mode in record 1, and the alarm history (FIFO 0) holds the last modes, up to 31 of them.
 
-The programs below serve the station of step 1 and then play a client that tries it. The C program
-loads `station.scm` and adds the callback to the loaded device; the Python script builds the same
-device in code, because a Python callback is attached where the point is declared. The config route
-cannot write the file and the FIFO records (see the table above), so its station, `guard.scm`, keeps
-the number of accepted mode changes and the latest mode in two more input registers, 30 and 31, in
-place of the file and the FIFO — and it corrects the mode with an action, like the callbacks do.
+The programs below load `station.scm` of step 1 and then play both the station and a client that tries it.
+For the C route the client is a second program, `try_guard.c`. The config route cannot do the first rule
+and the two records as they are written (see the table above), so its station, `guard.scm`, does the
+closest thing with an action: it puts a mode that does not exist back to the last good one, and it keeps
+the number of accepted mode changes and the latest mode in two more input registers, 30 and 31, in place
+of the file and the FIFO.
 
 ```scheme
-; guard.scm - the pump station of step 1, with the mode corrected by an action.
+; guard.scm - the pump station of step 1, with the mode guarded by an action.
 
 (endpoint "tcp" (mode tcp) (port 1502))
 
@@ -82,45 +74,64 @@ place of the file and the FIFO — and it corrects the mode with an action, like
   (input 4 (type u16) (static 0))
   (input 10 (type u32) (static 0))
 
-  ; The mode changes of the action: how many were accepted, and the latest mode.
+  ; The mode changes of the actions: how many were accepted, and the latest mode.
   (input 30 (type u16) (static 0))
   (input 31 (type u16) (static 1)))
 ```
 
 ```c
-/* guard.c - serve the pump station and correct what clients write to it. */
+/* guard.c - serve the pump station and guard what clients write to it. */
 #include <stdio.h>
+#include <string.h>
 #include "elk.h"
 
-/* The last modes a client wrote, kept by the program and handed to the callback as `user`. */
+/* The last modes a client wrote, kept by the program and handed to the hook as `user`. */
 struct mode_history
 {
 	uint16_t modes[31]; /* oldest first; a FIFO holds at most 31 values */
 	size_t count;       /* how many of them are used */
-	uint16_t last_good; /* the last good mode, put back after a bad write */
 };
 
-/* The on_write callback of the mode register: runs after a client write that covers it was
- * applied. A mode that does not exist is put back to the last good one; an accepted one is
- * recorded. A callback cannot refuse the write, so the station corrects it instead. */
+/* Runs before every write a Modbus client makes to the device. Return 0 to let the request
+ * through, or a Modbus exception code to refuse it (nothing is written then). */
+static uint8_t
+check_write(void* user, elk_device_t* dev, const elk_access_t* access)
+{
+	(void)user;
+	(void)dev;
+
+	/* Only writes to the holding registers are checked. */
+	if (access->kind != ELK_ACCESS_WRITE
+	    || access->target != ELK_TARGET_TABLE
+	    || access->space != ELK_HOLDING)
+		return 0;
+
+	/* Does the write cover holding register 2, the mode? `values` are the registers about to be
+	 * stored, starting at access->address. */
+	if (access->address <= 2 && access->address + access->count > 2)
+	{
+		uint16_t mode = access->values[2 - access->address];
+
+		if (mode > 2)
+			return 3; /* exception 03, illegal data value: the modes are 0, 1 and 2 */
+	}
+	return 0;
+}
+
+/* Runs after a client write was accepted and stored. */
 static void
-mode_written(void* user, elk_device_t* dev, const elk_access_t* access)
+record_mode_change(void* user, elk_device_t* dev, const elk_access_t* access)
 {
 	struct mode_history* history = user;
 
-	/* Only a write that covers holding register 2, the mode, is recorded. `values` are the
-	 * registers that were stored, starting at access->address. */
-	if (access->address > 2 || access->address + access->count <= 2)
+	/* Only a write that covers holding register 2, the mode, is recorded. */
+	if (access->target != ELK_TARGET_TABLE
+	    || access->space != ELK_HOLDING
+	    || access->address > 2
+	    || access->address + access->count <= 2)
 		return;
 
 	uint16_t mode = access->values[2 - access->address];
-
-	if (mode > 2)
-	{
-		elk_device_write(dev, ELK_HOLDING, 2, 1, &history->last_good);
-		return;
-	}
-	history->last_good = mode;
 
 	/* Event log, file 1: record 0 counts the changes, record 1 is the latest mode. */
 	uint16_t event_log[2] = { 0, 0 };
@@ -146,7 +157,7 @@ main(void)
 {
 	elk_t* ctx = NULL;
 	elk_endpoint_t* server = NULL;
-	struct mode_history history = { .count = 0, .last_good = 1 };
+	struct mode_history history = { .count = 0 };
 
 	if (elk_create(&ctx) != ELK_OK)
 	{
@@ -161,7 +172,8 @@ main(void)
 
 	elk_device_t* dev = elk_find_device(ctx, 1); /* the device with unit id 1 */
 
-	if (elk_point_on_write(dev, ELK_HOLDING, 2, mode_written, &history) != ELK_OK)
+	if (elk_device_set_access_hook(dev, check_write, NULL) != ELK_OK
+	    || elk_device_set_written_hook(dev, record_mode_change, &history) != ELK_OK)
 	{
 		fprintf(stderr, "error: %s\n", elk_last_error(ctx));
 		return 1;
@@ -185,25 +197,34 @@ main(void)
 ```
 
 ```python
-# guard.py - serve the pump station, correct what clients write to it, then try it as a client.
+# guard.py - serve the pump station, guard what clients write to it, then try it as a client.
 import elk
 
 with elk.Context() as ctx:
-    history = []            # the last modes a client wrote, oldest first
-    last_good = [1]         # the last good mode, put back after a bad write
+    ctx.load_config("station.scm")
+    dev = ctx.find_device(1)  # the device with unit id 1
+    history = []              # the last modes a client wrote, oldest first
 
-    def mode_written(access):
-        """The on_write callback of the mode: runs after the write was applied."""
-        # Only a write that covers holding register 2, the mode, is recorded. access.values are
-        # the registers that were stored, starting at access.address.
-        if not access.address <= 2 < access.address + access.count:
+    def check_write(access):
+        """Runs before every write a Modbus client makes. Return None to let it through, or a
+        Modbus exception code to refuse it (nothing is written then)."""
+        # Only writes to the holding registers are checked.
+        if access.kind != elk.AccessKind.WRITE or access.space != elk.Space.HOLDING:
+            return None
+        # Does the write cover holding register 2, the mode? access.values are the registers
+        # about to be stored, starting at access.address.
+        if access.address <= 2 < access.address + access.count:
+            mode = access.values[2 - access.address]
+            if mode > 2:
+                return 3  # exception 03, illegal data value: the modes are 0, 1 and 2
+        return None
+
+    def record_mode_change(access):
+        """Runs after a client write was accepted and stored."""
+        # Only a write that covers holding register 2, the mode, is recorded.
+        if access.space != elk.Space.HOLDING or not access.address <= 2 < access.address + access.count:
             return
         mode = access.values[2 - access.address]
-        if mode > 2:
-            # Not a mode: put the last good one back (a callback cannot refuse the write).
-            dev.write("holding", 2, last_good)
-            return
-        last_good[0] = mode
 
         # Event log, file 1: record 0 counts the changes, record 1 is the latest mode.
         changes = dev.read_file_records(1, 0, 1)[0] + 1
@@ -213,18 +234,18 @@ with elk.Context() as ctx:
         history.append(mode)
         dev.set_fifo(0, history[-31:])
 
-    # A Python callback is attached where the point is declared, so this script builds the
-    # device of step 1 in code instead of loading station.scm.
-    dev = ctx.add_device(1, "Pump station")
-    dev.add_point("holding", 2, "u16", 1, on_write=mode_written)   # the mode
+    dev.set_access_hook(check_write)
+    dev.set_written_hook(record_mode_change)
 
     with ctx.serve(elk.EndpointOptions(port=1502)).start():
         with elk.Client(port=1502, unit=1) as plc:
-            # A mode that does not exist is not refused: the callback puts the last good one back.
-            plc.write_register(2, 7)
-            print("mode after writing 7:", plc.holding(2))
+            # A mode that does not exist is refused with exception 03 ...
+            try:
+                plc.write_register(2, 7)
+            except elk.ModbusException as exc:
+                print("mode 7 refused: exception", exc.code)
 
-            # A valid one is accepted, then recorded.
+            # ... and a valid one is accepted, then recorded.
             plc.write_register(2, 2)
             plc.write_register(2, 1)
 
@@ -233,15 +254,17 @@ with elk.Context() as ctx:
             print("alarm history:", plc.read_fifo(0))
 ```
 
-- **Scheme / Bash.** `on-write` is the [action](../config/actions/on-write.md) that runs after a client write was stored. `self` is the value just written; `(var ...)` items are the action's own variables, which keep their value between runs (here `last`, the last good mode). The action stores the check in `bad` first, because putting the value back changes `self`. The counter and the latest mode are other points, written with `set!`. A write of 7 is answered like any accepted write, and the mode reads back as the last good one. The `var` that an action keeps between runs is, in a callback, a variable of your program (here `history`).
-- **Callback arguments.** The access passed to a callback is a @ref elk_access_t "elk_access_t" (Python \ref elk::core::Access "Access"): the `kind` (read or write), the target (always the table for a point callback), the table `space`, the first `address`, the `count` and, for a write, the `values` that were stored, starting at that address. A write of several registers can cover the mode register without starting there, which is why the callback computes `2 - address`.
-- **C.** @ref elk_point_on_write "elk_point_on_write()" takes the device, the table and address of the point, your function and one pointer, `user`, that elk hands back on every call; the program passes its `history` structure that way. It works on a device loaded from a config file as well as on one built in code.
-- **Python.** The callback is a parameter of \ref elk::core::Device::add_point "Device.add_point()": `on_write=mode_written` (and `on_read=...` for the read side). The callback returns nothing; it corrects the device with host calls.
-- **Host side.** The callbacks write the records with @ref elk_device_write_file_records "elk_device_write_file_records()" and @ref elk_device_set_fifo "elk_device_set_fifo()" (Python `write_file_records()` and `set_fifo()`). The host fills the stores; a client only reads them, with function codes 0x14 and 0x18.
+- **Scheme / Bash.** `on-write` is the [action](../config/actions/on-write.md) that runs after a client write was stored. `self` is the value just written; `(var ...)` items are the action's own variables, which keep their value between runs (here `last`, the last good mode). The action stores the check in `bad` first, because putting the value back changes `self`. The counter and the latest mode are other points, written with `set!`. A write of 7 is answered like any accepted write, and the mode reads back as the last good one. The `var` that an action keeps between runs is, in a hook, a variable of your program (here `history`).
+- **Hook arguments.** The access passed to a hook is a @ref elk_access_t "elk_access_t" (Python \ref elk::core::Access "Access"): the `kind` (read or write), the `target` (a table, a file record, a FIFO), the table `space`, the first `address`, the `count` and, for a write, the `values` that are about to be stored, starting at that address. A write of several registers can cover the mode register without starting there, which is why the hooks compute `2 - address`.
+- **C.** @ref elk_device_set_access_hook "elk_device_set_access_hook()" and @ref elk_device_set_written_hook "elk_device_set_written_hook()" take your function and one pointer, `user`, that elk hands back on every call; the program passes its `history` structure that way. The hook returns `uint8_t`: 0 or an exception code.
+- **Python.** \ref elk::core::Device::set_access_hook "Device.set_access_hook()" and \ref elk::core::Device::set_written_hook "Device.set_written_hook()" take any function that accepts an `Access`. The access hook returns `None` or an exception code.
+- **Host side.** The hooks write the records with @ref elk_device_write_file_records "elk_device_write_file_records()" and @ref elk_device_set_fifo "elk_device_set_fifo()" (Python `write_file_records()` and `set_fifo()`). The host fills the stores; a client only reads them, with function codes 0x14 and 0x18.
 
-A callback runs on the thread that serves, with the context locked, so keep it short. An undefined address, a
-read-only point or a point that a machine drives answers exception 02 without calling anything. More,
-including the read side and the timing rules: [hooks in C](../library/library-hooks.md) and [hooks in
+A hook runs on the thread that serves, with the context locked, so keep it short. An undefined address, a
+read-only point or a point that a machine drives answers exception 02 without calling the hook. More,
+including the per-point `on_read`/`on_write` callbacks — which run next to a point's actions but,
+unlike the access hook, cannot refuse a request — and the hooks for file records and FIFO reads:
+[hooks in C](../library/library-hooks.md) and [hooks in
 Python](../python/python-hooks.md).
 
 ## Try it
@@ -249,7 +272,7 @@ Python](../python/python-hooks.md).
 The Python script is its own client and prints:
 
 ```text
-mode after writing 7: [1]
+mode 7 refused: exception 3
 event log: [2, 1]
 alarm history: [2, 1]
 ```
@@ -272,8 +295,8 @@ ok
 [2, 1]
 ```
 
-The write of 7 is answered like any accepted write: nothing refuses it, and the action puts the last
-good mode back, so the next read shows 1. Only the two accepted writes are counted.
+The write of 7 is answered `ok` and not refused with exception 03: that is the difference from the hooks,
+and why a config cannot be a strict guard. Only the two accepted writes are counted.
 
 For the C route, build `guard.c` and `try_guard.c`, start `./guard` in one terminal and run this client in
 another:
@@ -295,13 +318,9 @@ main(void)
 		return 1;
 	}
 
-	/* A mode that does not exist is not refused: the callback puts the last good one back ... */
-	elk_client_write_register(plc, 1, 2, 7);
-
-	uint16_t mode = 0;
-
-	elk_client_read_holding_registers(plc, 1, 2, 1, &mode);
-	printf("mode after writing 7: %u\n", (unsigned)mode);
+	/* A mode that does not exist is refused with exception 03 ... */
+	if (elk_client_write_register(plc, 1, 2, 7) != ELK_OK)
+		printf("mode 7 refused: exception %u\n", (unsigned)elk_client_last_exception(plc));
 
 	/* ... and a valid one is accepted, then recorded. */
 	elk_client_write_register(plc, 1, 2, 2);
@@ -338,14 +357,15 @@ main(void)
 ```
 
 ```text
-mode after writing 7: 1
+mode 7 refused: exception 3
 event log: 2 changes, latest mode 1
 alarm history: 2 1
 ```
 
-Only the two accepted writes (mode 2, then mode 1) are in the log and in the history; the write of 7 is
-applied and corrected, but it changes no record. Reading file records and FIFO queues from a client is
-the same on every route.
+The refused write of 7 is not counted: only the two accepted writes (mode 2, then mode 1) are in the log
+and in the history. Reading file records and FIFO queues from a client is the same on every route; with
+the `modbus_probe.py` tool you can see the refusal (`./tools/modbus_probe.py write-reg 2 7` prints `error:
+exception 0x03: illegal data value`).
 
 ## A vendor function code
 
@@ -412,7 +432,7 @@ this call goes into `main()` of `guard.c` after `dev` is found and before the se
 	}
 ```
 
-The Python function and its `add_function_code()` call go into `guard.py`, before the server is started.
+The Python function and its `add_function_code()` call go into `guard.py` before `dev.set_access_hook(check_write)`.
 The client side is a raw request: in `try_guard.c`, before `elk_client_close(plc)`:
 
 ```c

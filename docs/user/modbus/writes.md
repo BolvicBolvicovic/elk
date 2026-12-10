@@ -30,7 +30,9 @@ or malformed request changes no record, and it can update only configured file-r
 - A ramp that is written becomes a static value.
 - After the raw values are applied, the write range's point callbacks and actions run in the same
   request, in address order (a callback cannot change the outcome), then matching machine `on-write`
-  handlers run. They do not fire transitions or advance the machine.
+  handlers run. They do not fire transitions or advance the machine. A device-wide written hook runs
+  earlier, right after the values were applied; a device-wide access hook ran before that and its
+  veto means nothing was written.
 - Values last until the simulator restarts. The config file is never changed.
 
 The host side (the C library, the control API, machines) writes with `device_write` semantics:

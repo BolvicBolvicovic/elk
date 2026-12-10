@@ -345,8 +345,10 @@ class ConnectionC(ctypes.Structure):
     ]
 
 
+ACCESS_FN = ctypes.CFUNCTYPE(ctypes.c_uint8, ctypes.c_void_p, ctypes.c_void_p, ctypes.POINTER(AccessC))
 FRAME_FN = ctypes.CFUNCTYPE(ctypes.c_size_t, ctypes.c_void_p, ctypes.c_void_p, ctypes.POINTER(FrameC))
 CONNECTION_FN = ctypes.CFUNCTYPE(None, ctypes.c_void_p, ctypes.c_void_p, ctypes.POINTER(ConnectionC))
+WRITTEN_FN = ctypes.CFUNCTYPE(None, ctypes.c_void_p, ctypes.c_void_p, ctypes.POINTER(AccessC))
 FUNCTION_FN = ctypes.CFUNCTYPE(ctypes.c_int, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_uint8, ctypes.c_uint8,
                               ctypes.POINTER(ctypes.c_uint8), ctypes.c_size_t, ctypes.POINTER(ctypes.c_uint8),
                               ctypes.c_size_t, ctypes.POINTER(ctypes.c_size_t))
@@ -433,6 +435,8 @@ _sig("elk_device_set_string", _c.c_int, _ptr, _c.c_int, _c.c_uint32, _c.c_char_p
 _sig("elk_device_add_endpoint", _c.c_int, _ptr, _c.c_char_p)
 _sig("elk_device_set_any_unit", _c.c_int, _ptr, _c.c_bool)
 _sig("elk_device_set_gateway", _c.c_int, _ptr, _c.c_char_p, _c.c_uint8)
+_sig("elk_device_set_access_hook", _c.c_int, _ptr, ACCESS_FN, _ptr)
+_sig("elk_device_set_written_hook", _c.c_int, _ptr, WRITTEN_FN, _ptr)
 _sig("elk_point_on_read", _c.c_int, _ptr, _c.c_int, _c.c_uint32, POINT_FN, _ptr)
 _sig("elk_point_on_write", _c.c_int, _ptr, _c.c_int, _c.c_uint32, POINT_FN, _ptr)
 _sig("elk_device_add_function_code", _c.c_int, _ptr, _c.c_uint8, FUNCTION_FN, _ptr)

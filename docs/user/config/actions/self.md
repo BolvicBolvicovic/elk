@@ -28,7 +28,7 @@ Other points are reached with the normal accessors: `(holding N)`, `(coil N)`, `
 `(discrete N)` read, `(set! (holding N) EXPR)` writes. A point that is read or written must be
 configured at its first address and must not be a string. A `set!` target must also not be driven by a
 machine; this is checked once the whole file is read. Targets may be read-only, ramp, sine or other
-points: writing one freezes it like a client write. No point callback, machine on-write handler or other action
+points: writing one freezes it like a client write. No hook or point callback, machine on-write handler or other action
 runs because of such a write, so actions cannot recurse.
 
 ## Errors

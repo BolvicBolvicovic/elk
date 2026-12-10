@@ -815,189 +815,6 @@ point_on_event(elk_device_t* dev, elk_space_t space, uint32_t address,
 				  &dev->points[index].on_write_user, fn, user);
 }
 
-elk_result_t
-elk_device_add_file_record(elk_device_t* dev, uint16_t file, uint16_t record, uint16_t count,
-			      const uint16_t* values)
-{
-	elk_t*	ctx   = dev ? dev->owner : NULL;
-	const char*	error = NULL;
-	LOCK(ctx);
-
-	if (!dev ||
-	    !values)
-		return fail(ctx, ELK_ERR_INVALID, "device and values are required");
-	error = device_add_file_record(dev, file, record, count, values);
-	return error ? fail(ctx, ELK_ERR_INVALID, "%s", error) : ELK_OK;
-}
-
-elk_result_t
-elk_device_read_file_records(elk_device_t* dev, uint16_t file, uint16_t record, uint16_t count,
-				uint16_t* out)
-{
-	elk_t*	ctx = dev ? dev->owner : NULL;
-	LOCK(ctx);
-	if (!dev ||
-	    !out)
-		return fail(ctx, ELK_ERR_INVALID, "device and output buffer are required");
-	if (!device_read_file_records(dev, file, record, count, out))
-		return fail(ctx, ELK_ERR_INVALID,
-			    "file %u records %u..%u are not all defined", file, record, record + count - 1);
-	return ELK_OK;
-}
-
-elk_result_t
-elk_device_write_file_records(elk_device_t* dev, uint16_t file, uint16_t record, uint16_t count,
-				 const uint16_t* values)
-{
-	elk_t*	ctx = dev ? dev->owner : NULL;
-	LOCK(ctx);
-	if (!dev ||
-	    !values)
-		return fail(ctx, ELK_ERR_INVALID, "device and values are required");
-	if (!device_write_file_records(dev, file, record, count, values))
-		return fail(ctx, ELK_ERR_INVALID,
-			    "file %u records %u..%u are not all defined", file, record, record + count - 1);
-	return ELK_OK;
-}
-
-elk_result_t
-elk_device_add_fifo(elk_device_t* dev, uint16_t address, uint16_t count, const uint16_t* values)
-{
-	elk_t*	ctx   = dev ? dev->owner : NULL;
-	const char*	error = NULL;
-	LOCK(ctx);
-
-	if (!dev ||
-	    (count > 0 && !values))
-		return fail(ctx, ELK_ERR_INVALID, "device and values are required");
-	error = device_add_fifo(dev, address, count, values);
-	return error ? fail(ctx, ELK_ERR_INVALID, "%s", error) : ELK_OK;
-}
-
-elk_result_t
-elk_device_set_fifo(elk_device_t* dev, uint16_t address, uint16_t count, const uint16_t* values)
-{
-	elk_t*	ctx = dev ? dev->owner : NULL;
-	LOCK(ctx);
-	if (!dev ||
-	    (count > 0 && !values))
-		return fail(ctx, ELK_ERR_INVALID, "device and values are required");
-	if (!device_set_fifo(dev, address, count, values))
-		return fail(ctx, ELK_ERR_INVALID,
-			    "no FIFO is defined at address %u, or it cannot hold %u values", address, count);
-	return ELK_OK;
-}
-
-elk_result_t
-elk_device_add_canopen_object(elk_device_t* dev, uint8_t node, uint16_t index, uint8_t subindex,
-				 uint16_t length, const uint8_t* data)
-{
-	elk_t*	ctx   = dev ? dev->owner : NULL;
-	const char*	error = NULL;
-	LOCK(ctx);
-
-	if (!dev ||
-	    !data)
-		return fail(ctx, ELK_ERR_INVALID, "device and data are required");
-	error = device_add_canopen_object(dev, node, index, subindex, length, data);
-	return error ? fail(ctx, ELK_ERR_INVALID, "%s", error) : ELK_OK;
-}
-
-elk_result_t
-elk_device_read_canopen(elk_device_t* dev, uint8_t node, uint16_t index, uint8_t subindex,
-			   uint16_t offset, uint16_t count, uint8_t* out)
-{
-	elk_t*	ctx = dev ? dev->owner : NULL;
-	LOCK(ctx);
-	if (!dev ||
-	    !out)
-		return fail(ctx, ELK_ERR_INVALID, "device and output buffer are required");
-	if (!device_canopen_read(dev, node, index, subindex, offset, count, out))
-		return fail(ctx, ELK_ERR_INVALID,
-			    "CANopen object %u:%04X:%u does not exist or the range is outside its length",
-			    node, index, subindex);
-	return ELK_OK;
-}
-
-elk_result_t
-elk_device_write_canopen(elk_device_t* dev, uint8_t node, uint16_t index, uint8_t subindex,
-			    uint16_t offset, uint16_t count, const uint8_t* data)
-{
-	elk_t*	ctx = dev ? dev->owner : NULL;
-	LOCK(ctx);
-	if (!dev ||
-	    !data)
-		return fail(ctx, ELK_ERR_INVALID, "device and data are required");
-	if (!device_canopen_write(dev, node, index, subindex, offset, count, data))
-		return fail(ctx, ELK_ERR_INVALID,
-			    "CANopen object %u:%04X:%u does not exist or the range is outside its length",
-			    node, index, subindex);
-	return ELK_OK;
-}
-
-elk_result_t
-elk_device_set_gateway(elk_device_t* dev, const char* remote, uint8_t unit)
-{
-	elk_t*	ctx   = dev ? dev->owner : NULL;
-	u32		index = REMOTE_MAX;
-	LOCK(ctx);
-
-	if (!ctx)
-		return fail(ctx, ELK_ERR_INVALID, "a device is required");
-	if (!remote)
-	{
-		dev->gateway      = false;
-		dev->gateway_unit = 0;
-		return ELK_OK;
-	}
-	index = remote_hub_find(&ctx->remotes, remote);
-	if (index == REMOTE_MAX)
-		return fail(ctx, ELK_ERR_INVALID, "unknown remote '%s'", remote);
-	if (dev->point_count > 0 ||
-	    dev->machines ||
-	    dev->actions ||
-	    dev->custom_fc_count > 0)
-		return fail(ctx, ELK_ERR_INVALID,
-			    "device '%s' has points, machines or function codes, a gateway device has none", dev->name);
-	dev->gateway        = true;
-	dev->gateway_remote = (u8)index;
-	dev->gateway_unit   = unit;
-	return ELK_OK;
-}
-
-elk_result_t
-elk_device_set_any_unit(elk_device_t* dev, bool on)
-{
-	elk_t*	ctx = dev ? dev->owner : NULL;
-	LOCK(ctx);
-
-	if (!ctx)
-		return fail(ctx, ELK_ERR_INVALID, "a device is required");
-	for (u32 i = 0; on && i < ctx->device_count; i++)
-	{
-		if (ctx->devices[i] != dev &&
-		    ctx->devices[i]->any_unit)
-			return fail(ctx, ELK_ERR_INVALID, "device '%s' already answers every unit id",
-				    ctx->devices[i]->name);
-	}
-	dev->any_unit = on;
-	return ELK_OK;
-}
-
-elk_result_t
-elk_point_on_read(elk_device_t* dev, elk_space_t space, uint32_t address,
-		  elk_point_fn fn, void* user)
-{
-	return point_on_event(dev, space, address, ACTION_ON_READ, fn, user);
-}
-
-elk_result_t
-elk_point_on_write(elk_device_t* dev, elk_space_t space, uint32_t address,
-		   elk_point_fn fn, void* user)
-{
-	return point_on_event(dev, space, address, ACTION_ON_WRITE, fn, user);
-}
-
 bool
 elk_device_point_at(const elk_device_t* dev, uint32_t index, elk_point_t* out)
 {
@@ -1842,6 +1659,296 @@ elk_device_get_string(elk_device_t* dev, elk_space_t space, uint32_t address,
 		return fail(ctx, ELK_ERR_INVALID,
 			    "no string point starts at address %u, or the buffer is too small", address);
 	return ELK_OK;
+}
+
+/** @brief The host's hook and user pointer of one device, the `user` of its trampoline. */
+struct access_hook_t
+{
+	elk_access_fn fn;
+	void*		user;
+};
+
+/* Device-level hook: maps the layer-neutral access onto the public one. */
+static u8
+access_trampoline(void* user, device_t* dev, const device_access_t* in)
+{
+	const struct access_hook_t*	hook   = user;
+	elk_access_t			access = {
+		.kind          = in->write ? ELK_ACCESS_WRITE : ELK_ACCESS_READ,
+		.space         = (elk_space_t)in->space,
+		.address    = in->address,
+		.count         = in->count,
+		.values        = in->values,
+		.function_code = in->function_code,
+		.target        = (elk_access_target_t)in->target,
+		.file          = in->file_no,
+		.node          = in->node_id,
+		.subindex      = in->subindex,
+		.index         = in->index,
+		.data          = in->data,
+		.data_len      = in->data_len,
+	};
+
+	return hook->fn(hook->user, dev, &access);
+}
+
+/** @brief The host's post-write hook and user pointer of one device, the `user` of its trampoline. */
+struct written_hook_t
+{
+	elk_written_fn fn;
+	void*		user;
+};
+
+static void
+written_trampoline(void* user, device_t* dev, const device_access_t* in)
+{
+	const struct written_hook_t*	hook   = user;
+	elk_access_t			access = {
+		.kind          = ELK_ACCESS_WRITE,
+		.space         = (elk_space_t)in->space,
+		.address    = in->address,
+		.count         = in->count,
+		.values        = in->values,
+		.function_code = in->function_code,
+		.target        = (elk_access_target_t)in->target,
+		.file          = in->file_no,
+	};
+
+	hook->fn(hook->user, dev, &access);
+}
+
+elk_result_t
+elk_device_add_file_record(elk_device_t* dev, uint16_t file, uint16_t record, uint16_t count,
+			      const uint16_t* values)
+{
+	elk_t*	ctx   = dev ? dev->owner : NULL;
+	const char*	error = NULL;
+	LOCK(ctx);
+
+	if (!dev ||
+	    !values)
+		return fail(ctx, ELK_ERR_INVALID, "device and values are required");
+	error = device_add_file_record(dev, file, record, count, values);
+	return error ? fail(ctx, ELK_ERR_INVALID, "%s", error) : ELK_OK;
+}
+
+elk_result_t
+elk_device_read_file_records(elk_device_t* dev, uint16_t file, uint16_t record, uint16_t count,
+				uint16_t* out)
+{
+	elk_t*	ctx = dev ? dev->owner : NULL;
+	LOCK(ctx);
+	if (!dev ||
+	    !out)
+		return fail(ctx, ELK_ERR_INVALID, "device and output buffer are required");
+	if (!device_read_file_records(dev, file, record, count, out))
+		return fail(ctx, ELK_ERR_INVALID,
+			    "file %u records %u..%u are not all defined", file, record, record + count - 1);
+	return ELK_OK;
+}
+
+elk_result_t
+elk_device_write_file_records(elk_device_t* dev, uint16_t file, uint16_t record, uint16_t count,
+				 const uint16_t* values)
+{
+	elk_t*	ctx = dev ? dev->owner : NULL;
+	LOCK(ctx);
+	if (!dev ||
+	    !values)
+		return fail(ctx, ELK_ERR_INVALID, "device and values are required");
+	if (!device_write_file_records(dev, file, record, count, values))
+		return fail(ctx, ELK_ERR_INVALID,
+			    "file %u records %u..%u are not all defined", file, record, record + count - 1);
+	return ELK_OK;
+}
+
+elk_result_t
+elk_device_add_fifo(elk_device_t* dev, uint16_t address, uint16_t count, const uint16_t* values)
+{
+	elk_t*	ctx   = dev ? dev->owner : NULL;
+	const char*	error = NULL;
+	LOCK(ctx);
+
+	if (!dev ||
+	    (count > 0 && !values))
+		return fail(ctx, ELK_ERR_INVALID, "device and values are required");
+	error = device_add_fifo(dev, address, count, values);
+	return error ? fail(ctx, ELK_ERR_INVALID, "%s", error) : ELK_OK;
+}
+
+elk_result_t
+elk_device_set_fifo(elk_device_t* dev, uint16_t address, uint16_t count, const uint16_t* values)
+{
+	elk_t*	ctx = dev ? dev->owner : NULL;
+	LOCK(ctx);
+	if (!dev ||
+	    (count > 0 && !values))
+		return fail(ctx, ELK_ERR_INVALID, "device and values are required");
+	if (!device_set_fifo(dev, address, count, values))
+		return fail(ctx, ELK_ERR_INVALID,
+			    "no FIFO is defined at address %u, or it cannot hold %u values", address, count);
+	return ELK_OK;
+}
+
+elk_result_t
+elk_device_add_canopen_object(elk_device_t* dev, uint8_t node, uint16_t index, uint8_t subindex,
+				 uint16_t length, const uint8_t* data)
+{
+	elk_t*	ctx   = dev ? dev->owner : NULL;
+	const char*	error = NULL;
+	LOCK(ctx);
+
+	if (!dev ||
+	    !data)
+		return fail(ctx, ELK_ERR_INVALID, "device and data are required");
+	error = device_add_canopen_object(dev, node, index, subindex, length, data);
+	return error ? fail(ctx, ELK_ERR_INVALID, "%s", error) : ELK_OK;
+}
+
+elk_result_t
+elk_device_read_canopen(elk_device_t* dev, uint8_t node, uint16_t index, uint8_t subindex,
+			   uint16_t offset, uint16_t count, uint8_t* out)
+{
+	elk_t*	ctx = dev ? dev->owner : NULL;
+	LOCK(ctx);
+	if (!dev ||
+	    !out)
+		return fail(ctx, ELK_ERR_INVALID, "device and output buffer are required");
+	if (!device_canopen_read(dev, node, index, subindex, offset, count, out))
+		return fail(ctx, ELK_ERR_INVALID,
+			    "CANopen object %u:%04X:%u does not exist or the range is outside its length",
+			    node, index, subindex);
+	return ELK_OK;
+}
+
+elk_result_t
+elk_device_write_canopen(elk_device_t* dev, uint8_t node, uint16_t index, uint8_t subindex,
+			    uint16_t offset, uint16_t count, const uint8_t* data)
+{
+	elk_t*	ctx = dev ? dev->owner : NULL;
+	LOCK(ctx);
+	if (!dev ||
+	    !data)
+		return fail(ctx, ELK_ERR_INVALID, "device and data are required");
+	if (!device_canopen_write(dev, node, index, subindex, offset, count, data))
+		return fail(ctx, ELK_ERR_INVALID,
+			    "CANopen object %u:%04X:%u does not exist or the range is outside its length",
+			    node, index, subindex);
+	return ELK_OK;
+}
+
+elk_result_t
+elk_device_set_gateway(elk_device_t* dev, const char* remote, uint8_t unit)
+{
+	elk_t*	ctx   = dev ? dev->owner : NULL;
+	u32		index = REMOTE_MAX;
+	LOCK(ctx);
+
+	if (!ctx)
+		return fail(ctx, ELK_ERR_INVALID, "a device is required");
+	if (!remote)
+	{
+		dev->gateway      = false;
+		dev->gateway_unit = 0;
+		return ELK_OK;
+	}
+	index = remote_hub_find(&ctx->remotes, remote);
+	if (index == REMOTE_MAX)
+		return fail(ctx, ELK_ERR_INVALID, "unknown remote '%s'", remote);
+	if (dev->point_count > 0 ||
+	    dev->machines ||
+	    dev->actions ||
+	    dev->custom_fc_count > 0)
+		return fail(ctx, ELK_ERR_INVALID,
+			    "device '%s' has points, machines or function codes, a gateway device has none", dev->name);
+	dev->gateway        = true;
+	dev->gateway_remote = (u8)index;
+	dev->gateway_unit   = unit;
+	return ELK_OK;
+}
+
+elk_result_t
+elk_device_set_any_unit(elk_device_t* dev, bool on)
+{
+	elk_t*	ctx = dev ? dev->owner : NULL;
+	LOCK(ctx);
+
+	if (!ctx)
+		return fail(ctx, ELK_ERR_INVALID, "a device is required");
+	for (u32 i = 0; on && i < ctx->device_count; i++)
+	{
+		if (ctx->devices[i] != dev &&
+		    ctx->devices[i]->any_unit)
+			return fail(ctx, ELK_ERR_INVALID, "device '%s' already answers every unit id",
+				    ctx->devices[i]->name);
+	}
+	dev->any_unit = on;
+	return ELK_OK;
+}
+
+elk_result_t
+elk_device_set_access_hook(elk_device_t* dev, elk_access_fn fn, void* user)
+{
+	elk_t*		ctx  = dev ? dev->owner : NULL;
+	struct access_hook_t*	hook = NULL;
+	LOCK(ctx);
+
+	if (!dev)
+		return fail(NULL, ELK_ERR_INVALID, "a device is required");
+	if (!fn)
+	{
+		dev->access_fn   = NULL;
+		dev->access_user = NULL;
+		return ELK_OK;
+	}
+	/* The holder is allocated once per device and reused by later calls. */
+	hook = dev->access_fn == access_trampoline ? dev->access_user : ARENA_PUSH_ARRAY_ALIGNED(dev->arena, struct access_hook_t, 1, _Alignof(struct access_hook_t));
+	if (!hook)
+		return fail(ctx, ELK_ERR_NOMEM, "out of memory while installing the hook");
+	hook->fn         = fn;
+	hook->user       = user;
+	dev->access_fn   = access_trampoline;
+	dev->access_user = hook;
+	return ELK_OK;
+}
+
+elk_result_t
+elk_device_set_written_hook(elk_device_t* dev, elk_written_fn fn, void* user)
+{
+	elk_t*		ctx  = dev ? dev->owner : NULL;
+	struct written_hook_t*	hook = NULL;
+	LOCK(ctx);
+
+	if (!dev)
+		return fail(NULL, ELK_ERR_INVALID, "a device is required");
+	if (!fn)
+	{
+		dev->written_fn   = NULL;
+		dev->written_user = NULL;
+		return ELK_OK;
+	}
+	hook = dev->written_fn == written_trampoline ? dev->written_user : ARENA_PUSH_ARRAY_ALIGNED(dev->arena, struct written_hook_t, 1, _Alignof(struct written_hook_t));
+	if (!hook)
+		return fail(ctx, ELK_ERR_NOMEM, "out of memory while installing the hook");
+	hook->fn          = fn;
+	hook->user        = user;
+	dev->written_fn   = written_trampoline;
+	dev->written_user = hook;
+	return ELK_OK;
+}
+
+elk_result_t
+elk_point_on_read(elk_device_t* dev, elk_space_t space, uint32_t address,
+		  elk_point_fn fn, void* user)
+{
+	return point_on_event(dev, space, address, ACTION_ON_READ, fn, user);
+}
+
+elk_result_t
+elk_point_on_write(elk_device_t* dev, elk_space_t space, uint32_t address,
+		   elk_point_fn fn, void* user)
+{
+	return point_on_event(dev, space, address, ACTION_ON_WRITE, fn, user);
 }
 
 elk_result_t

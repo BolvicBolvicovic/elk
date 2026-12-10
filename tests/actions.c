@@ -205,6 +205,29 @@ TEST(ActionWideAndSecondRegisterOverlapRunOncePerRequest)
 	ASSERT_EQ(resp[1] == 2 && resp[3] == 3);
 }
 
+static u8
+veto(void* user, device_t* dev, const device_access_t* access)
+{
+	(void)user;
+	(void)dev;
+	(void)access;
+	return 2;
+}
+
+TEST(ActionAccessHookVetoStopsActions)
+{
+	device_t*	dev = load_device(SERVER
+		"(device \"dev-1\" (unit-id 1)"
+		" (holding 0 (static 0) (on-read (set! self (+ self 1)))))");
+	u16		value = 0;
+
+	dev->access_fn = veto;
+	ASSERT_EQ(read_first(dev, 1000, 3, 0, 1, &value), 2);
+	ASSERT_EQ(host_u16(dev, SPACE_HOLDING, 0), 0);
+	dev->access_fn = NULL;
+	ASSERT_SUCCESS(read_first(dev, 1001, 3, 0, 1, &value) == 0 && value == 1);
+}
+
 /* The point callback (elk_point_on_read) of the tests below appends its user string here, so the
  * order against the point's config on-read actions is visible. */
 static char g_point_log[32];

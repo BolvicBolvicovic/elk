@@ -22,9 +22,9 @@ points. Inside it, [self](self.md) is the attached point.
 - A device holds at most 256 action instances and a file at most 64 definitions. The statement,
   expression and variable limits of a [machine](../machines/statements.md) apply to each action.
 
-Actions are how a config holds logic without code. A C or Python program does the same with the
-per-point callbacks of `add_point`/`elk_point_t`: an `on_read` callback in place of `on-read`, an
-`on_write` callback in place of `on-write`, with the same timings; see
+Actions are how a config holds logic without code. A C or Python program does the same with hooks or
+per-point callbacks: an access hook or an `on_read` callback in place of `on-read`, a written hook or
+an `on_write` callback in place of `on-write`, with the same timings; see
 [machines and actions in C](../../library/library-device.md#machines-and-actions-in-code) and
 [in Python](../../python/python-device.md#machines-and-actions-in-code). A device loaded from a config
 keeps its actions, and the program can tune their params (`elk_device_set_action_param()`).

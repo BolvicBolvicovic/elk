@@ -49,7 +49,7 @@ metrics:
   elk_device_exceptions_total{unit="10",code="3"} 1
 ```
 
-The exceptions the [step 4 programs](../tutorial/tutorial-guard.md) still answer are counted like any exception: one `02` (the read-only site name) and one `03` (the unknown status block). A test can assert on them instead of parsing logs.
+The exceptions the tutorial program's self-test answers are counted like any exception the simulator answers: one `02` (the write to the read-only site name) and one `03` (the unknown status block). A test can assert on them instead of parsing logs.
 
 ## Stopping on signals
 
@@ -102,7 +102,7 @@ done:
 ## Threading
 
 - **Thread-safe per context.** Every call that takes a context, one of its devices or one of its endpoints holds one recursive lock of that context while it runs, so any thread may call them at any time: one thread can run @ref elk_endpoint_run "elk_endpoint_run()" (or loop on `elk_endpoint_step()`) while others call `elk_device_set_value()`, `elk_device_get_value()` or `elk_device_add_point()` on the same devices. A step releases the lock while it waits for I/O and holds it while it answers requests, so a host call waits at most for the request being served. Different contexts are independent.
-- **Callbacks hold the lock.** The point callbacks, the frame and connection hooks and the function-code callbacks run on the thread that steps the endpoint with the lock held. The lock is recursive, so they may call `elk_device_*` on the same context, but they must not block or wait for another thread that wants the context (that thread waits for the lock the callback holds).
+- **Callbacks hold the lock.** The access and written hooks, the point callbacks, the frame and connection hooks and the function-code callbacks run on the thread that steps the endpoint with the lock held. The lock is recursive, so they may call `elk_device_*` on the same context, but they must not block or wait for another thread that wants the context (that thread waits for the lock the hook or callback holds).
 - **No lock for stopping.** @ref elk_endpoint_stop "elk_endpoint_stop()", @ref elk_stop "elk_stop()" and the signal helpers only set a flag, so they are async-signal-safe and may come from any thread or a signal handler. A step that is waiting for I/O notices the flag within one second (sooner when a request arrives or a timer is due), then `elk_endpoint_step()` returns `ELK_STEP_DONE`.
 - **Not covered.** @ref elk_destroy "elk_destroy()" and @ref elk_endpoint_close "elk_endpoint_close()" free what other threads may be using: stop the endpoint, wait for the thread that steps it (join it), then close. A client is used by one thread at a time (one client per thread to talk in parallel, see [the client](library-client.md#threads-and-the-server)). The message of `elk_last_error(ctx)` is shared by the threads of a context, so another thread's failure can replace it before you read it; the return code is always yours. Log level, format and sink are process-wide: set them before starting threads.
 - **Why always on.** There is no build or runtime switch. An uncontended lock costs tens of nanoseconds, against microseconds to milliseconds for the I/O of every request, so an option would only add API surface and a mode in which a second thread silently corrupts a device.
@@ -113,7 +113,7 @@ The [Python package](../python/python-lifetimes.md#threads-and-locks) adds its o
 
 ## Where next
 
-- [Config reference](../config/format.md) for what `elk_load_config()` reads (and what a program does instead with [point callbacks](library-hooks.md#per-point-callbacks): [machines and actions in code](library-device.md#machines-and-actions-in-code)), and [profiles](../profiles/using-profiles.md) to load with `elk_load_config`.
+- [Config reference](../config/format.md) for what `elk_load_config()` reads (and what a program does instead with [hooks](library-hooks.md): [machines and actions in code](library-device.md#machines-and-actions-in-code)), and [profiles](../profiles/using-profiles.md) to load with `elk_load_config`.
 - [Transports](../transports/transports.md) for the serial, PTY and fd modes, and [TLS](../transports/transport-tls.md) to serve Modbus TCP over TLS from `elk_endpoint_options_t`.
 - [Observability](../observability/logs.md) for the log fields, `/metrics` and the control API.
 - [Pumping station tutorial](../tutorial/tutorial-start.md), with the same program in config, C and Python.

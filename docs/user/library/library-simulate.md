@@ -14,7 +14,7 @@ elk_device_get_value(dev, ELK_HOLDING, HOLD_SETPOINT, &setpoint);
 elk_device_read(dev, ELK_COIL, COIL_RUN, 1, &coil);
 ```
 
-Both take the point's first address. Reads advance ramps to the current time first. Reading is a host call, so it never runs point callbacks or actions. The self-test writes a setpoint of 3.0 m as a client and checks that the host reads it back:
+Both take the point's first address. Reads advance ramps to the current time first. Reading is a host call, so it never invokes the access hook, point callbacks or actions. The self-test writes a setpoint of 3.0 m as a client and checks that the host reads it back:
 
 ```text
   ok   FC 16 setpoint 3.0 m is accepted
@@ -47,7 +47,7 @@ if (mode != MODE_MANUAL && coil != pump)
 }
 ```
 
-`elk_device_write` is what a client write does: it addresses raw registers, works on every table and on read-only points (the host plays the physical side), turns a ramp static, runs machine on-write handlers, and fails on points a machine drives or that `set_value` claimed. It leaves the point writable by clients, which is why the coil keeps working in manual mode. Like every host call it skips the point callbacks and actions.
+`elk_device_write` is what a client write does: it addresses raw registers, works on every table and on read-only points (the host plays the physical side), turns a ramp static, runs machine on-write handlers, and fails on points a machine drives or that `set_value` claimed. It leaves the point writable by clients, which is why the coil keeps working in manual mode. Like every host call it skips the hooks, point callbacks and actions.
 
 | | `elk_device_set_value` | `elk_device_write` |
 |---|---|---|

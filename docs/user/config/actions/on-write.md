@@ -25,13 +25,13 @@ not `(access read-only)`, and a point has at most one. After a client write was 
 15, 16, 22, and the write half of FC 23) every point that overlaps the written range runs its
 `on_write` callback of a C or Python program (see
 [machines and actions in code](../../library/library-device.md#machines-and-actions-in-code)) followed
-by its on-write action, in address order. `self` reads the value just stored. A callback cannot end
-the request and the write stays applied whatever it does. Writes that failed, and host writes, never
-run callbacks or actions.
+by its on-write action, in address order, after the device's post-write hook. `self` reads the value
+just stored. A callback cannot end the request and the write stays applied whatever it does. Writes
+that were vetoed or failed, and host writes, never run callbacks or actions.
 
 If an action fails the request is answered with exception 04 but the write stays applied, as with a
-failing callback. Writing a point from the action does not run the callbacks, actions or machine
-on-write handlers of the points it changes.
+failing host read hook. Writing a point from the action does not run the callbacks, actions, machine
+on-write handlers or hooks of the points it changes.
 
 ## Errors
 

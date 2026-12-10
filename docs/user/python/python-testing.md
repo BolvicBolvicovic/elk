@@ -17,7 +17,7 @@ object that holds `ctx`, `dev`, `process`, `guards`, `endpoint` and the ports, a
 new `Client`) and `http(method, path, body)` (a call to the runtime control API of
 [runtime control](python-lifetimes.md#runtime-control)). The excerpt omits the lines that also attach
 the process to the guards' point callbacks and install the vendor function code of the
-[point callbacks](python-hooks.md).
+[hooks](python-hooks.md).
 
 ```python
 @contextlib.contextmanager

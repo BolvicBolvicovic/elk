@@ -46,7 +46,7 @@ forward(void* user, elk_device_t* dev, const elk_access_t* access)
 elk_point_on_write(dev, ELK_COIL, 0, forward, ctx);
 ```
 
-This is the `on-write` action of the [Remotes](../config/remote/index.md) example, written as a [point callback](library-hooks.md#per-point-callbacks). @ref elk_remote_write "elk_remote_write()" queues a write of one coil (FC 05) or holding register (FC 06); @ref elk_remote_read "elk_remote_read()" queues a read of one point and stores the reply in a point of a device of the context (a bit into a coil or discrete input, a register into a register) like a host write: the point freezes as after a client write and no point callback runs. Unit 0 means the remote's own unit id. Neither call waits for the PLC, so both are safe in a callback; they fail with `ELK_ERR_INVALID` for an unknown remote, a bad argument or a full queue (the request is then dropped and counted).
+This is the `on-write` action of the [Remotes](../config/remote/index.md) example, written as a [point callback](library-hooks.md#per-point-callbacks). @ref elk_remote_write "elk_remote_write()" queues a write of one coil (FC 05) or holding register (FC 06); @ref elk_remote_read "elk_remote_read()" queues a read of one point and stores the reply in a point of a device of the context (a bit into a coil or discrete input, a register into a register) like a host write: the point freezes as after a client write and no hook or point callback runs. Unit 0 means the remote's own unit id. Neither call waits for the PLC, so both are safe in a hook or callback; they fail with `ELK_ERR_INVALID` for an unknown remote, a bad argument or a full queue (the request is then dropped and counted).
 
 ## Read its state
 
