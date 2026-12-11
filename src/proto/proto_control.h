@@ -25,6 +25,9 @@ struct proto_control_t
 	bool		mbap;		/**< transport frames have no checksum: corrupt checksum is invalid */
 };
 
+/** @brief The checks of proto_control_set_endpoint_fault() alone: NULL, else why the fault is refused. */
+const char*	proto_control_check_endpoint_fault(fault_kind_t kind, const fault_t* fault, bool tcp_like);
+
 /**
  * @brief Validates and installs an endpoint fault in @p link (shared by the HTTP API, the library and the config).
  *

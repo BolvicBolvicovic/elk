@@ -1363,6 +1363,25 @@ elk_device_clear_fault(elk_device_t* dev, elk_fault_kind_t kind)
 	return ELK_OK;
 }
 
+/* Maps a public endpoint fault and checks it against the transport of the endpoint. */
+static elk_result_t
+endpoint_fault_from_public(elk_t* ctx, elk_transport_t transport, elk_fault_kind_t kind,
+			   const elk_fault_t* in, fault_t* fault)
+{
+	const char*	error;
+	elk_result_t	result;
+
+	if (in->mode != ELK_CORRUPT_PDU)
+		return fail(ctx, ELK_ERR_INVALID, "an endpoint fault corrupts bytes: only corrupt mode pdu applies");
+	result = fault_from_public(ctx, kind, in, fault);
+	if (result != ELK_OK)
+		return result;
+	error = endpoint_check_fault(transport, (fault_kind_t)kind, fault);
+	if (error)
+		return fail(ctx, ELK_ERR_INVALID, "%s", error);
+	return ELK_OK;
+}
+
 elk_result_t
 elk_endpoint_set_fault(elk_endpoint_t* endpoint, elk_fault_kind_t kind, const elk_fault_t* in)
 {
@@ -1379,9 +1398,7 @@ elk_endpoint_set_fault(elk_endpoint_t* endpoint, elk_fault_kind_t kind, const el
 	if ((unsigned)kind >= FAULT_KIND_COUNT)
 		return fail(ctx, ELK_ERR_INVALID,
 			    "an endpoint fault is one of delay, drop, disconnect, corrupt or restart");
-	if (in->mode != ELK_CORRUPT_PDU)
-		return fail(ctx, ELK_ERR_INVALID, "an endpoint fault corrupts bytes: only corrupt mode pdu applies");
-	result = fault_from_public(ctx, kind, in, &fault);
+	result = endpoint_fault_from_public(ctx, endpoint->endpoint.transport, kind, in, &fault);
 	if (result != ELK_OK)
 		return result;
 	error = endpoint_set_fault(&endpoint->endpoint, (fault_kind_t)kind, &fault);
@@ -2686,11 +2703,30 @@ elk_endpoint_check(elk_t* ctx, const elk_endpoint_options_t* in)
 	struct strings_t	strings;
 	device_t*		devices[ENDPOINT_MAX_DEVICES];
 	u32			count;
+	elk_result_t		result;
 	LOCK(ctx);
 
 	if (!options_from_public(ctx, in, &o))
 		return ELK_ERR_INVALID;
-	return validate_options(ctx, &o, &strings, devices, &count);
+	result = validate_options(ctx, &o, &strings, devices, &count);
+	if (result != ELK_OK ||
+	    !in->faults)
+		return result;
+	for (u32 kind = 0; kind < ELK_FAULT_KIND_COUNT; kind++)
+	{
+		fault_t	fault;
+		char	where[32];
+
+		if (!in->faults[kind])
+			continue;
+		result = endpoint_fault_from_public(ctx, o.transport, (elk_fault_kind_t)kind, in->faults[kind], &fault);
+		if (result != ELK_OK)
+		{
+			snprintf(where, sizeof(where), "faults[%s]", FAULT_KIND_NAMES[kind]);
+			return entry_fail(ctx, result, where);
+		}
+	}
+	return ELK_OK;
 }
 
 #if WITH_CONFIG

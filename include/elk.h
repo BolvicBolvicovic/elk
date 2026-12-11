@@ -1756,8 +1756,8 @@ struct elk_device_options_t
  * the device faults. Options with no endpoints build a device-only context, as a config without
  * `(endpoint ...)` does.
  *
- * An endpoint entry is an elk_endpoint_options_t used as it is; its faults field, which
- * elk_endpoint_create() ignores, carries the endpoint faults to set after it is created.
+ * An endpoint entry is an elk_endpoint_options_t used as it is, faults included: they are set
+ * once the endpoint is created, as elk_endpoint_create() does.
  */
 struct elk_options_t
 {
@@ -1891,8 +1891,9 @@ ELK_API bool	elk_config_endpoint_fault(elk_t* ctx, size_t index, elk_fault_kind_
 /**
  * @brief Validates options exactly as elk_endpoint_create() would, without starting anything.
  *
- * Checks the device path, fd, serial line, string lengths and TLS files (through a throwaway TLS
- * context), but opens no listener, serial device or PTY, so a port in use still passes.
+ * Checks the device path, fd, serial line, string lengths, TLS files (through a throwaway TLS
+ * context) and the endpoint faults of `options->faults`, but opens no listener, serial device or
+ * PTY, so a port in use still passes.
  *
  * @param ctx Context.
  * @param options Endpoint settings.
@@ -2107,7 +2108,7 @@ ELK_API int		elk_step(elk_t* ctx, int max_wait_ms);
  *        the nearest deadline, to be followed by elk_step(ctx, 0).
  *
  * The descriptors include those of the remotes, with or without endpoints. The timeout also
- * honours the register view of the context (see elk_endpoint_options_t), which elk_step() draws.
+ * honours the register view of the context (see elk_set_tui()), which elk_step() draws.
  * It is 0 when the next elk_step() returns ELK_STEP_DONE, at most 10 ms when the context has
  * devices but no endpoint, so that a host loop keeps simulating them, and the next deadline of
  * the remotes (at most 1 s) when it has only those. The descriptors of one context never

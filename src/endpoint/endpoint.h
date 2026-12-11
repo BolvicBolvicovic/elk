@@ -128,6 +128,12 @@ u32		endpoint_arena_bytes(void);
 elk_result_t	endpoint_init(endpoint_t* endpoint, const endpoint_options_t* options);
 
 /**
+ * @brief The checks of endpoint_set_fault() for an endpoint of @p transport, without one.
+ * @return NULL if it would accept the fault, else a static message.
+ */
+const char*	endpoint_check_fault(elk_transport_t transport, fault_kind_t kind, const fault_t* fault);
+
+/**
  * @brief Sets the endpoint fault of @p kind on an endpoint (the path of endpoint_init() and the API).
  *
  * Replaces the fault of that kind and restarts its schedule. Only delay, drop, disconnect,

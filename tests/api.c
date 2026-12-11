@@ -2299,6 +2299,56 @@ TEST(ApiFailuresSetOutToNullAndKeepText)
 	ASSERT_EQ(strstr(elk_last_error(ctx), "undefined") != NULL);
 }
 
+TEST(ApiEndpointCheckValidatesFaultsAsCreateDoes)
+{
+	static const elk_fault_t	error = { .percent = 100 };
+	static const elk_fault_t	delay = { .percent = 100, .delay_ms = 10 };
+	static const elk_fault_t	no_delay = { .percent = 100 };
+	static const elk_fault_t	disconnect = { .percent = 100 };
+	const struct
+	{
+		elk_fault_kind_t	kind;
+		const elk_fault_t*	fault;
+		elk_transport_t		transport;
+		const char*		message;
+	} cases[] = {
+		{ ELK_FAULT_ERROR, &error, ELK_TRANSPORT_TCP, "faults[error]: an endpoint fault is one of" },
+		{ ELK_FAULT_DELAY, &no_delay, ELK_TRANSPORT_TCP, "faults[delay]: delay_ms must be" },
+		{ ELK_FAULT_DISCONNECT, &disconnect, ELK_TRANSPORT_UDP, "faults[disconnect]: disconnect is not valid" },
+		{ ELK_FAULT_DELAY, &delay, ELK_TRANSPORT_TCP, NULL },
+		{ ELK_FAULT_DISCONNECT, &disconnect, ELK_TRANSPORT_TCP, NULL },
+	};
+	elk_t*		ctx = NULL;
+	elk_device_t*	dev;
+
+	elk_create(&ctx);
+	DEFER(ts_defer_destroy, &ctx);
+	ASSERT_EQ(ctx != NULL);
+	elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "chk", &dev);
+	ASSERT_EQ(dev != NULL && elk_device_add_endpoint(dev, "ep") == ELK_OK);
+	for (u32 i = 0; i < ARRAY_COUNT(cases); i++)
+	{
+		const elk_fault_t*	faults[ELK_FAULT_KIND_COUNT] = { NULL };
+		elk_endpoint_options_t	o = elk_endpoint_options_defaults();
+		elk_endpoint_t*		endpoint = NULL;
+		elk_result_t		expected = cases[i].message ? ELK_ERR_INVALID : ELK_OK;
+
+		faults[cases[i].kind] = cases[i].fault;
+		o.id		= "ep";
+		o.transport	= cases[i].transport;
+		o.port		= 0;
+		o.faults	= faults;
+		ASSERT_EQ(elk_endpoint_check(ctx, &o), expected);
+		if (cases[i].message)
+			ASSERT_MSG(strstr(elk_last_error(ctx), cases[i].message), "check: %s", elk_last_error(ctx));
+		ASSERT_EQ(elk_endpoint_create(ctx, &o, &endpoint), expected);
+		if (cases[i].message)
+			ASSERT_MSG(strstr(elk_last_error(ctx), cases[i].message), "create: %s", elk_last_error(ctx));
+		else
+			elk_endpoint_close(endpoint);
+	}
+}
+
 TEST(ApiServerCheckValidatesWithoutOpeningAnything)
 {
 	elk_t*	ctx = NULL;

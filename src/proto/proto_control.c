@@ -552,11 +552,9 @@ link_kind(fault_kind_t kind, net_link_kind_t* out)
 }
 
 const char*
-proto_control_set_endpoint_fault(net_link_t* link, fault_kind_t kind, const fault_t* fault, bool tcp_like)
+proto_control_check_endpoint_fault(fault_kind_t kind, const fault_t* fault, bool tcp_like)
 {
-	net_link_fault_t lf = { 0 };
-	net_link_kind_t	 id;
-	const char*	 error;
+	net_link_kind_t	id;
 
 	if (!link_kind(kind, &id))
 		return "an endpoint fault is one of delay, drop, disconnect, corrupt or restart";
@@ -564,9 +562,19 @@ proto_control_set_endpoint_fault(net_link_t* link, fault_kind_t kind, const faul
 	    fault->corrupt_mode != FAULT_CORRUPT_PDU &&
 	    fault->corrupt_mode != FAULT_CORRUPT_NONE)
 		return "an endpoint fault corrupts bytes: only corrupt mode pdu applies";
-	error = fault_check(kind, fault, tcp_like, false, true);
+	return fault_check(kind, fault, tcp_like, false, true);
+}
+
+const char*
+proto_control_set_endpoint_fault(net_link_t* link, fault_kind_t kind, const fault_t* fault, bool tcp_like)
+{
+	net_link_fault_t lf = { 0 };
+	net_link_kind_t	 id;
+	const char*	 error = proto_control_check_endpoint_fault(kind, fault, tcp_like);
+
 	if (error)
 		return error;
+	link_kind(kind, &id);
 	lf.percent        = fault->percent;
 	lf.delay_ms       = fault->delay_ms;
 	lf.schedule_count = fault->schedule_count;

@@ -998,7 +998,7 @@ static bool
 compile_stmt(compile_t* c, s7_pointer form, bool top)
 {
 	if (!form_head_name(form))
-		return fail_at(c, form, "expected a statement like (set! v 1)");
+		return fail_at(c, form, "expected a statement like (set! %s 1)", c->action_dev ? "self" : "v");
 	if (is_head(form, "set!"))
 		return compile_set(c, form, top);
 	if (is_head(form, "when") || is_head(form, "unless"))
@@ -1688,7 +1688,7 @@ config_action_define(form_ctx_t* ctx, s7_pointer form)
 	for (s7_pointer p = rest; s7_is_pair(p); p = s7_cdr(p))
 	{
 		if (!statement_form(s7_car(p)))
-			return fail_at(&c, s7_car(p), "expected a statement like (set! v 1); param and var must come first");
+			return fail_at(&c, s7_car(p), "expected a statement like (set! self 1); param and var must come first");
 		statements++;
 	}
 	if (statements == 0)
@@ -1785,7 +1785,7 @@ compile_pending_action(form_ctx_t* ctx, machine_state_t* state, device_t* dev,
 						 owner, name, name);
 		}
 		return form_fail(ctx, "%s: expected a defined action like (counter (step 5)) or statements"
-				 " like (set! v 1), got %s",
+				 " like (set! self 1), got %s",
 				 owner, form_text(ctx, first));
 	}
 

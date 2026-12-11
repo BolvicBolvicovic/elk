@@ -209,7 +209,8 @@ check_keys_impl(form_ctx_t* ctx, s7_pointer options, const char* const* allowed,
 		if (!head)
 		{
 			/* A bare symbol is allowed when it names a flag: (point "a" readable). */
-			if (s7_is_symbol(s7_car(p)))
+			if (s7_is_symbol(s7_car(p)) &&
+			    flag_count)
 			{
 				const char*	sym = s7_symbol_name(s7_car(p));
 				bool		is_flag = false;

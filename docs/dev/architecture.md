@@ -23,7 +23,7 @@
 0. `main` turns each loaded `(endpoint ...)` into a `endpoint_options_t` (`endpoint_config`), creates one
    `elk_endpoint_t` per section and runs them all with `elk_run` (one `os_wait` over the fds of every
    live endpoint, `elk_step`); each `(endpoint ...)` picks the transport below; a host can build the options
-   itself and skip `config`. An endpoint `id` (`(id "NAME")`) names an endpoint; a device lists its endpoints
+   itself and skip `config`. An endpoint `id` (`(endpoint "ID" ...)`) names an endpoint; a device lists its endpoints
    with `(endpoints ...)` (`device_t.endpoints`, `device_serves()`), and an endpoint serves only those devices.
    Unit ids are unique per endpoint, which the config loader, `elk_device_add_endpoint` and
    `elk_endpoint_create` check.
