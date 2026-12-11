@@ -151,8 +151,13 @@ mt_publish_frame(const mqtt_publisher_t* pub, const watch_event_t* event,
 	return true;
 }
 
-/** @brief One changed point: decides the device faults and queues the publish (or suppresses it). */
-static void
+/**
+ * @brief One changed point: decides the device faults and queues the publish (or suppresses it).
+ *
+ * False when the medium's queue has no room for the frame: nothing was decided, and the watch keeps
+ * the point changed so a later poll, once the queue drained, publishes it.
+ */
+static bool
 mt_publish_one(mqtt_publisher_t* pub, const watch_event_t* event, u64 now_ms)
 {
 	fault_set_t	faults = device_effective_faults(event->dev);
@@ -162,7 +167,19 @@ mt_publish_one(mqtt_publisher_t* pub, const watch_event_t* event, u64 now_ms)
 
 	if (!event->point->mqtt_topic ||
 	    !event->dev->mqtt_prefix[0])
-		return;
+		return true;
+	if (!mt_publish_frame(pub, event, frame, &len))
+	{
+		LOG_WARN("mqtt: topic of %s %u does not fit one publish",
+			 space_name(event->point->space), event->point->address);
+		pub->dropped_full++;
+		return true;
+	}
+	if (!net_tcp_out_fits(&pub->out, len))
+	{
+		pub->backlog = true;
+		return false;
+	}
 	decision = fault_decide_at(&faults, &pub->rng, &event->dev->fault_runtime,
 				   now_ms, event->dev->start_ms);
 	if (decision.exception_code != 0 ||
@@ -170,14 +187,7 @@ mt_publish_one(mqtt_publisher_t* pub, const watch_event_t* event, u64 now_ms)
 	    decision.sensor_disconnect)
 	{
 		pub->dropped_fault++;
-		return;
-	}
-	if (!mt_publish_frame(pub, event, frame, &len))
-	{
-		LOG_WARN("mqtt: topic of %s %u does not fit one publish",
-			 space_name(event->point->space), event->point->address);
-		pub->dropped_full++;
-		return;
+		return true;
 	}
 	if (decision.corrupt != FAULT_CORRUPT_NONE &&
 	    len > 0)
@@ -189,7 +199,7 @@ mt_publish_one(mqtt_publisher_t* pub, const watch_event_t* event, u64 now_ms)
 		pub->defer_due_ms = now_ms + decision.delay_ms;
 		pub->defer_len    = len;
 		memcpy(pub->defer_frame, frame, len);
-		return;
+		return true;
 	}
 	if (net_tcp_out_send(&pub->out, frame, len))
 	{
@@ -200,13 +210,14 @@ mt_publish_one(mqtt_publisher_t* pub, const watch_event_t* event, u64 now_ms)
 		pub->dropped_full++;
 	if (decision.restart)
 		device_restart(event->dev, now_ms);
+	return true;
 }
 
-/** @brief watch_poll callback: one call per changed point. */
-static void
+/** @brief watch_poll callback: one call per changed point; false leaves it for a later poll. */
+static bool
 mt_on_change(void* user, const watch_event_t* event)
 {
-	mt_publish_one((mqtt_publisher_t*)user, event, os_now_ms());
+	return mt_publish_one((mqtt_publisher_t*)user, event, os_now_ms());
 }
 
 /** @brief Creates the watch on the first tick that has devices (config reads remotes first). */
@@ -353,6 +364,7 @@ mt_connected(void* actx, u64 now_ms)
 	pub->rx_len       = 0;
 	pub->awaiting_pong = false;
 	pub->defer_set    = false;
+	pub->backlog      = false;
 	mt_send_connect(pub);
 }
 
@@ -368,6 +380,7 @@ mt_disconnected(void* actx, net_close_reason_t reason, u64 now_ms)
 	pub->rx_len        = 0;
 	pub->awaiting_pong = false;
 	pub->defer_set     = false;
+	pub->backlog       = false;
 }
 
 static u64
@@ -378,6 +391,11 @@ mt_deadline(void* actx, u64 now_ms)
 
 	if (!pub->session_up)
 		return 0;
+	/* Changes the queue could not take: poll again as soon as it drained (until then the medium
+	 * waits for the socket to take the queued bytes). */
+	if (pub->backlog &&
+	    net_tcp_out_pending(&pub->out) == 0)
+		return now_ms;
 	if (pub->awaiting_pong)
 		deadline = pub->pong_deadline_ms;
 	if (pub->ping_at_ms != 0 &&
@@ -418,7 +436,10 @@ mt_tick(void* actx, u64 now_ms)
 		return;
 	}
 	if (pub->watch)
+	{
+		pub->backlog = false;
 		watch_poll(pub->watch, now_ms, mt_on_change, pub);
+	}
 	if (pub->ping_at_ms == 0 ||
 	    now_ms >= pub->ping_at_ms)
 	{

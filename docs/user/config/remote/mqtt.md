@@ -45,7 +45,9 @@ published, and two points of one device may not publish the same topic.
 
 **When it publishes.** A point is published when its value changes, once per change, with QoS 0 and
 the retain flag clear. After every connection elk publishes the points once more, so a fresh broker
-connection has the current values. The payload is the value as text: `true` or `false` for bits,
+connection has the current values. Every changed point is published however many change at
+once: elk queues up to 16 publishes on the connection, and the rest go out as soon as the broker
+has taken those. The payload is the value as text: `true` or `false` for bits,
 the decimal digits for integers, the shortest round-trip form for floats and the text for string
 points.
 

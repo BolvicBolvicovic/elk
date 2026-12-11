@@ -438,7 +438,9 @@ default; a connection that stayed up `stable_ms` starts the backoff over). The a
 `net_out_proto_t` (`net/net_proto.h`, no protocol include): `connected` (queue the opening frame),
 `feed`, `disconnected`, `deadline`/`tick` (only while up) and `close_requested`. It sends through
 `net_tcp_out_send`, one call per frame, into a fixed queue (4096 bytes, 16 frames) in the struct; a frame
-that does not fit, or any send while not up, returns false and the adapter decides what that means. A
+that does not fit, or any send while not up, returns false and the adapter decides what that means
+(`net_tcp_out_fits()` asks first; the MQTT publisher leaves the change in its watch and polls again once
+`net_tcp_out_pending()` is 0). A
 partial write is finished on later steps (the wait asks for OUT while the queue is non-empty). The wait
 goes through `net_poll()` only, so remotes, wait groups and the context lock work as for the other media.
 Bytes are counted with `net_obs_bytes()`, a sent frame goes through `net_frame_trace()` when queued
@@ -459,7 +461,10 @@ everything from them in the arena: per point one slot (offset and width into one
 registers last reported, strings by their register length; nothing allocates after that, and a point added
 later is not watched. `watch_poll(w, now_ms, fn, user)` calls `device_tick()` on each device, compares each
 point's registers with its slot and calls `fn` with a `watch_event_t` (device, point, and the value as `b`, `i`, `u`,
-`f` or `text` by `kind`) for each one that differs, then stores them. A new watch, or
+`f` or `text` by `kind`) for each one that differs, and stores the ones `fn` took. `fn` returns false when it
+cannot take a change now (the MQTT publisher's send queue is full): that point stays changed, the poll stops there
+and the next poll starts with it, wrapping around the device list, so a caller that takes only part of the changes
+per poll still reaches every point in turn. A new watch, or
 `watch_mark_all_changed()`, makes the next poll report every point (publish all on connect). Comparing raw registers
 makes every type, multi-register values and strings compare alike, and a point rewritten with the same value is no
 change. A poll costs O(points) per call plus one `device_tick()` per device; there is no minimum interval, the caller
