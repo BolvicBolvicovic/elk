@@ -17,6 +17,7 @@
 #include <stdbool.h>
 
 typedef struct client_options_t client_options_t;
+typedef struct client_mqtt_t client_mqtt_t;
 typedef struct elk_client_t client_t;
 
 /** @brief Client settings; strings are copied by client_new(). */
@@ -39,7 +40,18 @@ struct client_options_t
 	const char*	tls_key_file;	/**< PEM key; NULL = the key is in tls_cert_file */
 	const char*	tls_server_name; /**< name to check and send as SNI; NULL = address */
 	bool		tls_verify;	/**< check the server certificate */
+	const char*	client_id;	/**< ELK_TRANSPORT_MQTT: the client id, 1 to 64 bytes; NULL = "elk-client" */
 	os_rs485_t	rs485;		/**< serial modes: RS-485 direction control; other modes reject anything but RS485_OFF */
+};
+
+/** @brief The MQTT session of a client of ELK_TRANSPORT_MQTT (see client/client_mqtt.h); unused by the others. */
+struct client_mqtt_t
+{
+	bool	up;		/**< CONNACK arrived on this connection */
+	u16	packet_id;	/**< last packet id used */
+	u32	rx_len;		/**< bytes of an incomplete packet in `rx` */
+	u8	rx[512];	/**< received bytes not yet taken as a packet */
+	char	id[72];		/**< the client id */
 };
 
 /**
@@ -103,6 +115,61 @@ bool		client_busy(const client_t* c);
 
 /** @brief Abandons the request in flight; a stream connection is closed so a late reply is not misread. */
 void		client_cancel(client_t* c);
+
+/** @brief The reply timeout of a call in milliseconds (the option, 1000 when it was 0). */
+u32		client_timeout_ms(const client_t* c);
+
+/**
+ * @brief Reads the value an MQTT broker holds for @p topic: subscribes, takes the retained message the
+ *        broker sends at once and unsubscribes.
+ *
+ * One exchange on a connection that stays open for the next call; it never waits for a later
+ * publish. A PINGREQ sent behind the SUBSCRIBE tells that no retained message is held without
+ * waiting for the timeout. Retries do not apply.
+ * @param c The client.
+ * @param topic The topic, 1 to 255 bytes, no wildcards.
+ * @param payload Receives the payload of the retained message.
+ * @param cap Size of @p payload.
+ * @param len Receives its length.
+ * @return ELK_OK, ELK_ERR_NO_VALUE (no retained message), ELK_ERR_INVALID (a bad topic, or a payload larger than @p cap),
+ *         ELK_ERR_TIMEOUT, ELK_ERR_IO or ELK_ERR_FRAME.
+ */
+elk_result_t	client_mqtt_read(client_t* c, const char* topic, u8* payload, u32 cap, u32* len);
+
+/**
+ * @brief Publishes @p payload on @p topic (QoS 0, retain clear) and checks with a PINGREQ that the broker took it.
+ * @return ELK_OK, ELK_ERR_INVALID, ELK_ERR_TIMEOUT, ELK_ERR_IO or ELK_ERR_FRAME.
+ */
+elk_result_t	client_mqtt_write(client_t* c, const char* topic, const u8* payload, u32 len);
+
+/** @brief The transport the client was created with. */
+elk_transport_t	client_transport(const client_t* c);
+
+/** @brief The MQTT session of a client; only meaningful when client_transport() is ELK_TRANSPORT_MQTT. */
+client_mqtt_t*	client_mqtt_state(client_t* c);
+
+/**
+ * @brief Sends every byte of @p data on the connected stream before @p deadline_ms (os_now_ms() time).
+ *
+ * The raw byte stream of a client that speaks something else than Modbus (MQTT): the connection is
+ * made by client_connect(). A failure closes the connection and leaves its text in client_error().
+ * @return ELK_OK, ELK_ERR_TIMEOUT or ELK_ERR_IO.
+ */
+elk_result_t	client_stream_send(client_t* c, const u8* data, u32 len, u64 deadline_ms);
+
+/**
+ * @brief Waits for at least one byte of the stream (at most @p cap) before @p deadline_ms.
+ * @param c The client.
+ * @param buf Receives the bytes.
+ * @param cap Size of @p buf.
+ * @param got Receives the byte count.
+ * @param deadline_ms Absolute time (os_now_ms()) to give up at.
+ * @return ELK_OK, ELK_ERR_TIMEOUT (nothing arrived; the connection stays) or ELK_ERR_IO (closed or failed, the connection is closed).
+ */
+elk_result_t	client_stream_recv(client_t* c, u8* buf, u32 cap, u32* got, u64 deadline_ms);
+
+/** @brief Closes the stream; the next call connects again. */
+void		client_stream_close(client_t* c);
 
 /** @brief Text of the last failed call on this client; "" before the first failure. */
 const char*	client_error(const client_t* c);

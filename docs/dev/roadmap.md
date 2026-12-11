@@ -107,10 +107,11 @@ report.
   `elk_client_write()` (and `Client.read()`/`write()` in Python) take a target (the ids of a point
   plus its encoding) and a tagged value (bit, unsigned, signed, float, text), and over Modbus pick
   the function code and encode or decode the registers; the per-function-code calls stay for raw
-  registers and the other function codes. Still open: an MQTT client transport, where a read
-  returns the last retained value of a topic (one exchange, no polling, no waiting for a change)
-  and needs a result for "no value held" (a new result code, only returned by that transport);
-  and the remotes (`elk_remote_write()`, `elk_remote_read()`, `remote-write`, `remote-read`),
+  registers and the other function codes. The MQTT client transport is there too: a read returns
+  the retained value of a topic (one exchange, no polling, no waiting for a change; a topic with
+  none is `ELK_ERR_NO_VALUE`) and a write publishes. Still open: the publisher does not set the
+  retain flag, so elk's own topics hold nothing for a read (decide whether it should, and whether
+  per remote); TLS and authentication for the MQTT client; and the remotes (`elk_remote_write()`, `elk_remote_read()`, `remote-write`, `remote-read`),
   which still take a Modbus unit, table and address and should take the same target.
 - Later, not designed yet: user-defined protocols (`(define-protocol "my-protocol" ...)` in
   [profiles/test.scm](https://github.com/BolvicBolvicovic/elk/blob/main/profiles/test.scm)) so a

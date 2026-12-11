@@ -241,8 +241,8 @@ class Transport(enum.IntEnum):
     ASCII_UDP = 10
     ## One RTU frame per UDP datagram.
     RTU_UDP = 11
-    ## MQTT 3.1.1 publisher to a broker; a remote transport (`(remote ... (transport mqtt))` or
-    ## Context.add_remote() with transport MQTT), never an endpoint or client transport.
+    ## MQTT 3.1.1: a publisher to a broker (a remote transport: `(remote ... (transport mqtt))` or
+    ## Context.add_remote()), or a Client of a broker for Client.read() and Client.write(); never an endpoint transport.
     MQTT = 12
 
 
@@ -394,6 +394,8 @@ class Status(enum.IntEnum):
     FRAME = 10
     ## Not an error: a stepwise operation is not finished yet (internal; no call returns it).
     PENDING = 11
+    ## The server holds no value for the target: an MQTT topic with no retained message (Client.read()).
+    NO_VALUE = 12
 
 
 class LogLevel(enum.IntEnum):
@@ -3911,7 +3913,7 @@ class DeviceIdentification(NamedTuple):
 
 def _client_options(transport, address, port, timeout_ms, retries, path, baud, data_bits, parity, stop_bits,
                     byte_timeout_ms, tls, tls_ca_file, tls_cert_file, tls_key_file, tls_server_name,
-                    tls_verify, rs485=None):
+                    tls_verify, rs485=None, client_id=None):
     """Builds the elk_client_options_t of Client and Context.add_remote()."""
     c = _lib.ClientOptionsC()
     c.transport = int(_coerce(Transport, transport, "transport"))
@@ -3935,11 +3937,12 @@ def _client_options(transport, address, port, timeout_ms, retries, path, baud, d
     if rs485 is not None and not isinstance(rs485, Rs485Options):
         raise ElkError(f"rs485 must be an Rs485Options or None, got {rs485!r}")
     c.rs485 = (rs485 or Rs485Options())._to_c()
+    c.client_id = _text(client_id)
     return c
 
 
 class Client:
-    """@brief A Modbus client (master): a connection to one endpoint, wrapping `elk_client_*`.
+    """@brief A Modbus client (master) or an MQTT client: a connection to one endpoint or broker, wrapping `elk_client_*`.
 
     Independent of every Context and Endpoint: it only talks to the endpoint over the wire, so it can
     query an Endpoint of the same process started with Endpoint.start() or one that runs elsewhere. It connects
@@ -3952,7 +3955,8 @@ class Client:
     (after `retries` further attempts), other failures ElkError with Status.IO or Status.FRAME.
     In the RTU and ASCII transports unit 0 broadcasts: writes return at once, nothing is awaited.
     @param transport Transport: a Transport or its name: `"tcp"` (default), `"udp"`, `"rtu-tcp"`, `"rtu-udp"`,
-        `"ascii-tcp"`, `"ascii-udp"`, or `"rtu-device"`/`"ascii-device"` for a serial line.
+        `"ascii-tcp"`, `"ascii-udp"`, or `"rtu-device"`/`"ascii-device"` for a serial line; `"mqtt"` for a broker (port 1883
+        by default; only read() and write() work, the Modbus calls raise ElkError with Status.INVALID).
     @param address IP address (or `"localhost"`) of the server; network transports.
     @param port Port of the server; network transports.
     @param unit Default unit id of the calls.
@@ -3972,6 +3976,7 @@ class Client:
     @param tls_server_name Name the server certificate must carry, also sent as SNI; `address` when None.
     @param tls_verify Check the server certificate (the default); False trusts anyone.
     @param rs485 Serial transports: RS-485 direction control, an Rs485Options (its `set_rts` callback runs on the calling thread with the client's lock held); None is off; other transports reject anything but mode off.
+    @param client_id `"mqtt"` transport: the MQTT client id, 1 to 64 bytes; `"elk-client"` when None.
     @throws ElkError If the options are invalid (not an address or host name, a server-only transport, ...).
 
     `address` may be a name: it is resolved when the client connects, which blocks for as long as the
@@ -3985,12 +3990,13 @@ class Client:
                  stop_bits: int = 1, byte_timeout_ms: int = 0, tls: bool = False,
                  tls_ca_file: Optional[str] = None, tls_cert_file: Optional[str] = None,
                  tls_key_file: Optional[str] = None, tls_server_name: Optional[str] = None,
-                 tls_verify: bool = True, rs485: Optional[Rs485Options] = None):
+                 tls_verify: bool = True, rs485: Optional[Rs485Options] = None,
+                 client_id: Optional[str] = None):
         self._h = None
         self._lock = threading.RLock()
         c = _client_options(transport, address, port, timeout_ms, retries, path, baud, data_bits, parity,
                             stop_bits, byte_timeout_ms, tls, tls_ca_file, tls_cert_file, tls_key_file,
-                            tls_server_name, tls_verify, rs485)
+                            tls_server_name, tls_verify, rs485, client_id)
         self.unit = _u(unit, "unit", 256)
         self._rs485 = rs485  # keeps the RTS callback alive
         out = ctypes.c_void_p()
@@ -4323,11 +4329,18 @@ class Client:
             self._check(code, bytes(out[:n.value]))
         return bytes(out[:n.value])
 
-    def _target(self, space, address, type, length, word_order, byte_order, unit):
+    def _target(self, space, address, type, length, word_order, byte_order, unit, mqtt):
         kind = _coerce(ValueType, type, "type")
         t = _lib.TargetC()
-        t.id.modbus.space = int(_coerce(Space, space, "space"))
-        t.id.modbus.address = _u(address, "address", 1 << 32)
+        if mqtt is not None:
+            if space is not None or address is not None:
+                raise ElkError("give either space and address (Modbus) or mqtt (a topic), not both", Status.INVALID)
+            t.id.mqtt = _text(mqtt)
+        else:
+            if space is None or address is None:
+                raise ElkError("a Modbus target needs space and address; an MQTT one needs mqtt=topic", Status.INVALID)
+            t.id.modbus.space = int(_coerce(Space, space, "space"))
+            t.id.modbus.address = _u(address, "address", 1 << 32)
         t.unit = self._unit(unit)
         t.type = int(kind)
         t.word_order = int(_coerce(WordOrder, word_order, "word_order"))
@@ -4335,8 +4348,8 @@ class Client:
         t.length = _u(length, "length", 124)
         return t, kind
 
-    def read(self, space, address: int, type="u16", length: int = 0, word_order="high-first",
-             byte_order="big", unit: Optional[int] = None) -> Union[bool, int, float, str]:
+    def read(self, space=None, address: Optional[int] = None, type="u16", length: int = 0, word_order="high-first",
+             byte_order="big", unit: Optional[int] = None, mqtt: Optional[str] = None) -> Union[bool, int, float, str]:
         """@brief Reads the value of a point as a Python value (`elk_client_read()`), in one exchange.
 
         It returns what the server holds now and never waits for a change. The registers are decoded
@@ -4349,13 +4362,16 @@ class Client:
         @param word_order A WordOrder or its name; 32- and 64-bit types.
         @param byte_order A ByteOrder or its name.
         @param unit Unit id; the client's default when None.
+        @param mqtt `"mqtt"` transport: the topic as it is on the wire (instead of `space` and `address`). The value
+            is the retained message of the topic: a bool (`true`/`false`), a number (decimal text) or text.
         @return A bool, an int (exact for 64-bit types), a float or a str, by the type.
+        @throws ElkError With Status.NO_VALUE when an MQTT topic has no retained message.
         @throws ElkError With Status.INVALID for a target the transport cannot reach.
         @throws ModbusException If the server answered with an exception.
         """
-        t, kind = self._target(space, address, type, length, word_order, byte_order, unit)
+        t, kind = self._target(space, address, type, length, word_order, byte_order, unit, mqtt)
         v = _lib.ValueC()
-        buf = ctypes.create_string_buffer(2 * t.length + 1)
+        buf = ctypes.create_string_buffer(2 * t.length + 1 if mqtt is None else 512)
         v.text = ctypes.cast(buf, ctypes.c_char_p)
         v.text_size = len(buf)
         with self._lock:
@@ -4368,8 +4384,9 @@ class Client:
             return v.value.as_f64
         return v.value.as_s64 if kind in (ValueType.S16, ValueType.S32, ValueType.S64) else v.value.as_u64
 
-    def write(self, space, address: int, type, value, length: int = 0, word_order="high-first",
-              byte_order="big", unit: Optional[int] = None) -> None:
+    def write(self, space=None, address: Optional[int] = None, type="u16", value=None, length: int = 0,
+              word_order="high-first", byte_order="big", unit: Optional[int] = None,
+              mqtt: Optional[str] = None) -> None:
         """@brief Writes a Python value to a point (`elk_client_write()`), in one exchange.
 
         A bool is written to a coil, an int or float to a numeric register type, a str to a string.
@@ -4384,10 +4401,12 @@ class Client:
         @param word_order A WordOrder or its name; 32- and 64-bit types.
         @param byte_order A ByteOrder or its name.
         @param unit Unit id; the client's default when None.
+        @param mqtt `"mqtt"` transport: the topic to publish to (instead of `space` and `address`); the value is
+            sent as text (`true`/`false`, decimal digits, the shortest round-trip float, the text), QoS 0, not retained.
         @throws ElkError With Status.INVALID for a value that does not fit the target.
         @throws ModbusException If the server answered with an exception.
         """
-        t, _ = self._target(space, address, type, length, word_order, byte_order, unit)
+        t, _ = self._target(space, address, type, length, word_order, byte_order, unit, mqtt)
         v = _lib.ValueC()
         if isinstance(value, bool):
             v.kind = 0
@@ -4462,6 +4481,7 @@ class AsyncClient:
     @param tls_server_name Name the server certificate must carry, also sent as SNI; `address` when None.
     @param tls_verify Check the server certificate (the default).
     @param rs485 Serial transports: RS-485 direction control, an Rs485Options or None (see Client).
+    @param client_id `"mqtt"` transport: the MQTT client id (see Client).
     @throws ElkError If the options are invalid.
     """
 
@@ -4472,10 +4492,11 @@ class AsyncClient:
                  stop_bits: int = 1, byte_timeout_ms: int = 0, tls: bool = False,
                  tls_ca_file: Optional[str] = None, tls_cert_file: Optional[str] = None,
                  tls_key_file: Optional[str] = None, tls_server_name: Optional[str] = None,
-                 tls_verify: bool = True, rs485: Optional[Rs485Options] = None):
+                 tls_verify: bool = True, rs485: Optional[Rs485Options] = None,
+                 client_id: Optional[str] = None):
         self._client = Client(transport, address, port, unit, timeout_ms, retries, path, baud, data_bits,
                               parity, stop_bits, byte_timeout_ms, tls, tls_ca_file, tls_cert_file,
-                              tls_key_file, tls_server_name, tls_verify, rs485)
+                              tls_key_file, tls_server_name, tls_verify, rs485, client_id)
         self._pool: Optional[concurrent.futures.ThreadPoolExecutor] = concurrent.futures.ThreadPoolExecutor(
             max_workers=1, thread_name_prefix="elk-client")
 
@@ -4681,8 +4702,9 @@ class AsyncClient:
         """
         return await self._call(self._client.canopen_request, request, unit)
 
-    async def read(self, space, address: int, type="u16", length: int = 0, word_order="high-first",
-                   byte_order="big", unit: Optional[int] = None) -> Union[bool, int, float, str]:
+    async def read(self, space=None, address: Optional[int] = None, type="u16", length: int = 0,
+                   word_order="high-first", byte_order="big", unit: Optional[int] = None,
+                   mqtt: Optional[str] = None) -> Union[bool, int, float, str]:
         """@brief Reads the value of a point as a Python value, see Client.read().
         @param space The table: a Space or its name.
         @param address First address of the point.
@@ -4691,12 +4713,14 @@ class AsyncClient:
         @param word_order A WordOrder or its name.
         @param byte_order A ByteOrder or its name.
         @param unit Unit id; the client's default when None.
+        @param mqtt MQTT topic, instead of `space` and `address`.
         @return A bool, an int, a float or a str, by the type.
         """
-        return await self._call(self._client.read, space, address, type, length, word_order, byte_order, unit)
+        return await self._call(self._client.read, space, address, type, length, word_order, byte_order, unit, mqtt)
 
-    async def write(self, space, address: int, type, value, length: int = 0, word_order="high-first",
-                    byte_order="big", unit: Optional[int] = None) -> None:
+    async def write(self, space=None, address: Optional[int] = None, type="u16", value=None, length: int = 0,
+                    word_order="high-first", byte_order="big", unit: Optional[int] = None,
+                    mqtt: Optional[str] = None) -> None:
         """@brief Writes a Python value to a point, see Client.write().
         @param space The table: a Space or its name; `"coil"` or `"holding"`.
         @param address First address of the point.
@@ -4706,8 +4730,9 @@ class AsyncClient:
         @param word_order A WordOrder or its name.
         @param byte_order A ByteOrder or its name.
         @param unit Unit id; the client's default when None.
+        @param mqtt MQTT topic, instead of `space` and `address`.
         """
-        return await self._call(self._client.write, space, address, type, value, length, word_order, byte_order, unit)
+        return await self._call(self._client.write, space, address, type, value, length, word_order, byte_order, unit, mqtt)
 
     async def request(self, function_code: int, data: bytes = b"", unit: Optional[int] = None) -> bytes:
         """@brief Sends any request, including a user-defined function code, see Client.request().

@@ -63,6 +63,16 @@ c.write("coil", 0, "bool", True)
 
 The methods above stay for raw registers and for the function codes that are not a read or a write of one point.
 
+With `transport="mqtt"` the client talks to an MQTT broker (port 1883 by default, `client_id=` names it) and `read()` and `write()` take `mqtt="topic"` instead of the table and address. A read returns the retained message of the topic parsed as `type` (it never waits for a later publish; a topic with no retained message raises `ElkError` with `Status.NO_VALUE`), a write publishes the value as text with QoS 0:
+
+```python
+with elk.Client(transport="mqtt", address="127.0.0.1") as c:
+    print(c.read(mqtt="127.0.0.1:1883/boiler/temperature", type="f32"))   # 21.5
+    c.write(mqtt="boiler/set/enable", type="bool", value=True)
+```
+
+The payload format, the topic rules and what the publisher does about the retain flag are in [the C client](../library/library-client.md#talking-to-an-mqtt-broker).
+
 Registers are raw 16-bit values. \ref elk::core::registers_to_value "registers_to_value()" and \ref elk::core::value_to_registers "value_to_registers()" decode and encode numbers with the encoding of the simulator's points, for every type and every word and byte order (`ABCD` is `high-first` with `big`, `CDAB` is `low-first` with `big`, `BADC` and `DCBA` use `little`); \ref elk::core::registers_to_text "registers_to_text()" and \ref elk::core::text_to_registers "text_to_registers()" do the same for ASCII text. 64-bit integers are exact.
 
 ```python

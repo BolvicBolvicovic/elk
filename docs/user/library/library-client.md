@@ -102,6 +102,32 @@ A read returns what the server holds now, in one exchange; it never waits for a 
 
 The per-function-code calls stay: they are for raw registers and for the function codes that are not a read or a write of one point.
 
+### Talking to an MQTT broker
+
+The same two calls speak MQTT when the client is opened with `ELK_TRANSPORT_MQTT` (`address` and `port` of the broker, port 0 is 1883, `client_id` names the client, `"elk-client"` when NULL). The target is the topic, `id.mqtt`, exactly as it is on the wire, and the value is the text of the payload:
+
+```c
+elk_client_options_t o = elk_client_options_defaults();
+o.transport = ELK_TRANSPORT_MQTT;
+o.port      = 1883;
+elk_client_open(&o, &c);
+
+elk_target_t temp = { .id.mqtt = "127.0.0.1:1883/boiler/temperature", .type = ELK_TYPE_F32 };
+elk_value_t  v;
+
+if (elk_client_read(c, &temp, &v) == ELK_ERR_NO_VALUE)
+	puts("the broker holds no value for the topic");
+else
+	printf("%g\n", v.value.as_f64);
+elk_client_write(c, &(elk_target_t){ .id.mqtt = "boiler/set/enable", .type = ELK_TYPE_BOOL },
+		 &(elk_value_t){ .kind = ELK_VALUE_BOOL, .value.as_bool = true });
+```
+
+- **Read** returns the retained message of the topic: it subscribes, takes the retained message the broker sends at once, and unsubscribes. It never waits for a later publish and never polls, so a topic with no retained message gives `ELK_ERR_NO_VALUE` right away (a PINGREQ behind the SUBSCRIBE tells that the broker has nothing to send; it does not wait for the timeout). The payload is parsed as the target's type: `true`, `false`, `1` or `0` for a bit, decimal digits for an integer (it must fit the type), a number for a float, the bytes for a string. A payload that is not that type is `ELK_ERR_FRAME`.
+- **Write** publishes the value as text with QoS 0 and the retain flag clear, then a PINGREQ checks that the broker took it: `true` or `false`, decimal digits, the shortest text that parses back to the same float, the text itself. The value must fit the type as for Modbus.
+- The topic has 1 to 255 bytes and no `#` or `+`. The topics that elk's own MQTT publisher uses start with the broker's `address:port` (see [MQTT publication](../config/remote/mqtt.md)), so a read of one of its points names that root too. Note that the publisher does not set the retain flag today, so a broker holds nothing for those topics.
+- The connection stays open between calls and is made again once when the broker closed it. `retries` and `byte_timeout_ms` do not apply, and there is no TLS or authentication yet. The Modbus calls on an MQTT client fail with `ELK_ERR_INVALID`.
+
 ### Floats, 32-bit and 64-bit integers and text
 
 Registers are raw 16-bit values. @ref elk_registers_to_value "elk_registers_to_value()" and @ref elk_value_to_registers "elk_value_to_registers()" turn them into numbers and back with the same encoding the simulator uses for its points, in any of the four layouts of a 32-bit value (`ABCD` is `ELK_WORDS_HIGH_FIRST` with `ELK_BYTES_BIG`, `CDAB` is `ELK_WORDS_LOW_FIRST` with `ELK_BYTES_BIG`, `BADC` and `DCBA` use `ELK_BYTES_LITTLE`; the table is at @ref elk_point_t). They are what libmodbus calls `modbus_get_float_abcd()` and friends, for every type and order. They need no client and no context.

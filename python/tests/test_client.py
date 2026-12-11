@@ -16,6 +16,76 @@ def free_port(kind=socket.SOCK_STREAM):
         return s.getsockname()[1]
 
 
+class StubBroker:
+    """A minimal MQTT 3.1.1 broker on a thread: CONNACK, SUBACK with a retained message, UNSUBACK, PINGRESP; records PUBLISH."""
+
+    def __init__(self, retained):
+        self.retained, self.published, self.client_ids = dict(retained), [], []
+        self.sock = socket.socket()
+        self.sock.bind(("127.0.0.1", 0))
+        self.sock.listen(4)
+        self.port = self.sock.getsockname()[1]
+        threading.Thread(target=self._accept, daemon=True).start()
+
+    def close(self):
+        self.sock.close()
+
+    def _accept(self):
+        while True:
+            try:
+                conn, _ = self.sock.accept()
+            except OSError:
+                return
+            threading.Thread(target=self._serve, args=(conn,), daemon=True).start()
+
+    @staticmethod
+    def _packet(conn):
+        head = conn.recv(1)
+        if not head:
+            return None
+        n, mult = 0, 1
+        while True:
+            b = conn.recv(1)[0]
+            n += (b & 0x7F) * mult
+            mult *= 128
+            if not b & 0x80:
+                break
+        body = b""
+        while len(body) < n:
+            body += conn.recv(n - len(body))
+        return head[0], body
+
+    @staticmethod
+    def _frame(first, body):
+        return bytes([first, len(body)]) + body
+
+    def _serve(self, conn):
+        with conn:
+            while True:
+                p = self._packet(conn)
+                if p is None:
+                    return
+                kind, body = p[0] & 0xF0, p[1]
+                if kind == 0x10:
+                    n = struct.unpack(">H", body[10:12])[0]
+                    self.client_ids.append(body[12:12 + n].decode())
+                    conn.sendall(self._frame(0x20, b"\x00\x00"))
+                elif kind == 0x30:
+                    n = struct.unpack(">H", body[:2])[0]
+                    self.published.append((body[2:2 + n].decode(), body[2 + n:].decode()))
+                elif kind == 0x80:
+                    n = struct.unpack(">H", body[2:4])[0]
+                    topic = body[4:4 + n].decode()
+                    conn.sendall(self._frame(0x90, body[:2] + b"\x00"))
+                    if topic in self.retained:
+                        t, v = topic.encode(), self.retained[topic].encode()
+                        conn.sendall(self._frame(0x30, struct.pack(">H", len(t)) + t + v))
+                elif kind == 0xA0:
+                    conn.sendall(self._frame(0xB0, body[:2]))
+                elif kind == 0xC0:
+                    conn.sendall(self._frame(0xD0, b""))
+
+
 class ClientTest(unittest.TestCase):
     def serve(self, transport="tcp"):
         ctx = elk.Context()
@@ -125,6 +195,33 @@ class ClientTest(unittest.TestCase):
             with self.assertRaises(ModbusException) as raised:
                 c.read("holding", 5000, "u16")
             self.assertEqual(raised.exception.code, 2)
+
+    def test_mqtt_client_reads_retained_values_and_writes(self):
+        broker = StubBroker({"plant/flag": "true", "plant/count": "70000", "plant/big": "18446744073709551615",
+                             "plant/temp": "21.5", "plant/name": "boiler"})
+        self.addCleanup(broker.close)
+        with Client(transport="mqtt", port=broker.port, timeout_ms=2000, client_id="py-client") as c:
+            self.assertIs(c.read(mqtt="plant/flag", type="bool"), True)
+            self.assertEqual(c.read(mqtt="plant/count", type="u32"), 70000)
+            self.assertEqual(c.read(mqtt="plant/big", type="u64"), 2 ** 64 - 1)
+            self.assertEqual(c.read(mqtt="plant/temp", type="f32"), 21.5)
+            self.assertEqual(c.read(mqtt="plant/name", type="string"), "boiler")
+            with self.assertRaises(ElkError) as raised:
+                c.read(mqtt="plant/missing", type="u16")
+            self.assertEqual(raised.exception.status, Status.NO_VALUE)
+            c.write(mqtt="plant/set/flag", type="bool", value=False)
+            c.write(mqtt="plant/set/offset", type="s32", value=-70000)
+            c.write(mqtt="plant/set/temp", type="f32", value=0.1)
+            c.write(mqtt="plant/set/name", type="string", value="pump 2")
+            with self.assertRaises(ElkError):
+                c.write(mqtt="plant/set/x", type="u16", value=65536)
+            with self.assertRaises(ElkError):
+                c.read(0, 0, mqtt="plant/flag", type="bool")      # both a Modbus and an MQTT target
+            with self.assertRaises(ElkError):
+                c.read_holding_registers(0, 1)                    # a Modbus call on an MQTT client
+        self.assertEqual(broker.client_ids, ["py-client"])
+        self.assertEqual(broker.published, [("plant/set/flag", "false"), ("plant/set/offset", "-70000"),
+                                            ("plant/set/temp", "0.1"), ("plant/set/name", "pump 2")])
 
     def test_remaining_calls_in_every_network_mode(self):
         for transport in ("tcp", "udp", "rtu-tcp", "rtu-udp", "ascii-tcp", "ascii-udp"):

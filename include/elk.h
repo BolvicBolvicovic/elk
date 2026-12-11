@@ -214,6 +214,7 @@ enum elk_result_t
 	ELK_ERR_EXCEPTION,	/**< the server answered with a Modbus exception, see elk_client_last_exception() */
 	ELK_ERR_FRAME,	/**< malformed reply, or one that does not answer the request; elk_decode_frame(): the frame is malformed (its text is still written) */
 	ELK_PENDING,		/**< not an error: a stepwise operation is not finished yet (internal; no public call returns it) */
+	ELK_ERR_NO_VALUE,	/**< the server holds no value for the target: an MQTT topic with no retained message (appended after ELK_PENDING so the earlier values stay stable) */
 };
 
 /**
@@ -2847,6 +2848,11 @@ typedef struct elk_client_t		elk_client_t;
  * ELK_TRANSPORT_ASCII_TCP and ELK_TRANSPORT_ASCII_UDP use address and port; ELK_TRANSPORT_RTU_DEVICE and
  * ELK_TRANSPORT_ASCII_DEVICE use the serial line fields. Every other mode is rejected.
  *
+ * ELK_TRANSPORT_MQTT makes an MQTT 3.1.1 client of a broker at address and port (port 0 is 1883; no TLS, no
+ * authentication yet): it is used with elk_client_read() and
+ * elk_client_write() only, the Modbus calls fail with ELK_ERR_INVALID. `retries` and
+ * `byte_timeout_ms` do not apply to it.
+ *
  * TLS (ELK_TRANSPORT_TCP only, a build with TLS): set tls_enabled; the server certificate is checked
  * against tls_ca_file (the system trust store when NULL) and tls_server_name (address when NULL), and
  * tls_cert_file/tls_key_file present a client certificate. Port 0 then means 802.
@@ -2871,6 +2877,7 @@ struct elk_client_options_t
 	const char*	tls_server_name; /**< TLS: name to verify and send as SNI; NULL = address */
 	bool		tls_verify;	/**< TLS: verify the server certificate (the default); false trusts anyone */
 	elk_rs485_options_t rs485;	/**< serial modes only (other modes reject anything but `mode` ELK_RS485_OFF): RS-485 direction control */
+	const char*	client_id;	/**< ELK_TRANSPORT_MQTT: the MQTT client id, 1 to 64 bytes (a broker drops the older connection of a repeated id); NULL = "elk-client" */
 };
 
 /**

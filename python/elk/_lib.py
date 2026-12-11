@@ -287,6 +287,7 @@ class ClientOptionsC(ctypes.Structure):
         ("tls_server_name", ctypes.c_char_p),
         ("tls_verify", ctypes.c_bool),
         ("rs485", Rs485OptionsC),
+        ("client_id", ctypes.c_char_p),
     ]
 
 

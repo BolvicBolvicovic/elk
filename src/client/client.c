@@ -35,6 +35,7 @@ enum
 	CLIENT_HOST_MAX		  = 256,
 	CLIENT_ADDR_MAX		  = 4,
 	CLIENT_TLS_PORT		  = 802,
+	CLIENT_MQTT_PORT	  = 1883,
 	CLIENT_PATH_MAX		  = 128,
 	CLIENT_ERROR_MAX	  = 256,
 };
@@ -88,6 +89,7 @@ struct elk_client_t
 	u8		exception;
 	u32		rx_len;
 	u8		rx[MODBUS_ASCII_MAX_FRAME];
+	client_mqtt_t	mqtt;		/* ELK_TRANSPORT_MQTT */
 	u8		decoded[MODBUS_MAX_PDU + 2];
 	char		error[CLIENT_ERROR_MAX];
 	/* the request in flight */
@@ -198,7 +200,8 @@ client_new(const client_options_t* options, client_t** out)
 		client_detached_errorf("options are required");
 		return ELK_ERR_INVALID;
 	}
-	if (!transport_is(options->transport, TRANSPORT_CLIENT))
+	if (!transport_is(options->transport, TRANSPORT_CLIENT) &&
+	    options->transport != ELK_TRANSPORT_MQTT)
 	{
 		client_detached_errorf("transport %d is not a client transport", (int)options->transport);
 		return ELK_ERR_INVALID;
@@ -275,6 +278,8 @@ client_new(const client_options_t* options, client_t** out)
 	host = options->address ? options->address : "127.0.0.1";
 	if (options->port == 0 && options->tls)
 		c->o.port = CLIENT_TLS_PORT;
+	if (options->port == 0 && options->transport == ELK_TRANSPORT_MQTT)
+		c->o.port = CLIENT_MQTT_PORT;
 	if (c->o.port == 0)
 	{
 		client_detached_errorf("a port is required");
@@ -289,6 +294,18 @@ client_new(const client_options_t* options, client_t** out)
 	}
 	c->addr_count = c->literal ? 1 : 0;
 	snprintf(c->host, sizeof(c->host), "%s", host);
+	if (options->transport == ELK_TRANSPORT_MQTT)
+	{
+		const char*	id = options->client_id ? options->client_id : "elk-client";
+
+		if (id[0] == '\0' ||
+		    strlen(id) > 64)
+		{
+			client_detached_errorf("an MQTT client id is 1 to 64 bytes");
+			goto bad;
+		}
+		snprintf(c->mqtt.id, sizeof(c->mqtt.id), "%s", id);
+	}
 	if (options->tls)
 	{
 		const char*		name = options->tls_server_name ? options->tls_server_name : host;
@@ -338,6 +355,8 @@ disconnect(client_t* c)
 	c->slave     = OS_SERIAL_INVALID;
 	c->connected = false;
 	c->rx_len    = 0;
+	c->mqtt.up     = false;
+	c->mqtt.rx_len = 0;
 }
 
 void
@@ -984,6 +1003,8 @@ client_begin(client_t* c, u8 unit, const u8* req, u32 req_len)
 	if (c->op != OP_IDLE)
 		return fail(c, ELK_ERR_INVALID, "a request is already in flight");
 	c->error[0] = '\0';
+	if (c->o.transport == ELK_TRANSPORT_MQTT)
+		return fail(c, ELK_ERR_INVALID, "this client speaks MQTT: use elk_client_read() and elk_client_write()");
 	if (!req ||
 	    req_len == 0 ||
 	    req_len > MODBUS_MAX_PDU)
@@ -1087,4 +1108,105 @@ client_request(client_t* c, u8 unit, const u8* req, u32 req_len, u8* reply, u32 
 	while ((st = client_step(c, reply, reply_cap, reply_len)) == ELK_PENDING)
 		wait_op(c);
 	return st;
+}
+
+elk_transport_t
+client_transport(const client_t* c)
+{
+	return c->o.transport;
+}
+
+client_mqtt_t*
+client_mqtt_state(client_t* c)
+{
+	return &c->mqtt;
+}
+
+void
+client_stream_close(client_t* c)
+{
+	disconnect(c);
+}
+
+elk_result_t
+client_stream_send(client_t* c, const u8* data, u32 len, u64 deadline_ms)
+{
+	u32	sent = 0;
+
+	while (sent < len)
+	{
+		s64	n = carrier_write(c, data + sent, len - sent);
+
+		if (n > 0)
+		{
+			sent += (u32)n;
+			continue;
+		}
+		if (n < 0 &&
+		    would_block(c))
+		{
+			os_wait_entry_t	pfd = { .fd = c->sock, .events = (short)wait_events(c, OS_WAIT_OUT) };
+
+			if (past(deadline_ms))
+			{
+				disconnect(c);
+				return fail(c, ELK_ERR_TIMEOUT, "sending to %s:%u timed out", c->host, c->o.port);
+			}
+			if (os_wait(&pfd, 1, remaining_ms(deadline_ms)) < 0 &&
+			    !os_interrupted())
+			{
+				disconnect(c);
+				return fail(c, ELK_ERR_IO, "waiting for %s:%u failed", c->host, c->o.port);
+			}
+			continue;
+		}
+		fail(c, ELK_ERR_IO, "send to %s:%u failed: %s", c->host, c->o.port, carrier_error_text(c));
+		disconnect(c);
+		return ELK_ERR_IO;
+	}
+	return ELK_OK;
+}
+
+elk_result_t
+client_stream_recv(client_t* c, u8* buf, u32 cap, u32* got, u64 deadline_ms)
+{
+	*got = 0;
+	for (;;)
+	{
+		s64	n = carrier_read(c, buf, cap);
+
+		if (n > 0)
+		{
+			*got = (u32)n;
+			return ELK_OK;
+		}
+		if (n == 0)
+		{
+			disconnect(c);
+			return fail(c, ELK_ERR_IO, "%s:%u closed the connection", c->host, c->o.port);
+		}
+		if (would_block(c))
+		{
+			os_wait_entry_t	pfd = { .fd = c->sock, .events = (short)wait_events(c, OS_WAIT_IN) };
+
+			if (past(deadline_ms))
+				return fail(c, ELK_ERR_TIMEOUT, "no reply from %s:%u within the timeout", c->host, c->o.port);
+			if (os_wait(&pfd, 1, remaining_ms(deadline_ms)) < 0 &&
+			    !os_interrupted())
+			{
+				disconnect(c);
+				return fail(c, ELK_ERR_IO, "waiting for %s:%u failed", c->host, c->o.port);
+			}
+			continue;
+		}
+		fail(c, ELK_ERR_IO, "receive from %s:%u failed: %s", c->host, c->o.port, carrier_error_text(c));
+		disconnect(c);
+		return ELK_ERR_IO;
+	}
+}
+
+u32
+client_timeout_ms(const client_t* c)
+{
+	return c->o.timeout_ms;
 }

@@ -114,7 +114,8 @@ TEST(ApiResultAndModeNames)
 	ASSERT_EQ(elk_result_name(ELK_ERR_TIMEOUT), "ELK_ERR_TIMEOUT");
 	ASSERT_EQ(elk_result_name(ELK_PENDING), "ELK_PENDING");
 	ASSERT_EQ(elk_result_name((elk_result_t)-1), "ELK_RESULT_UNKNOWN");
-	ASSERT_EQ(elk_result_name((elk_result_t)(ELK_PENDING + 1)), "ELK_RESULT_UNKNOWN");
+	ASSERT_EQ(elk_result_name(ELK_ERR_NO_VALUE), "ELK_ERR_NO_VALUE");
+	ASSERT_EQ(elk_result_name((elk_result_t)(ELK_ERR_NO_VALUE + 1)), "ELK_RESULT_UNKNOWN");
 	ASSERT_EQ(elk_transport_name(ELK_TRANSPORT_TCP), "tcp");
 	ASSERT_EQ(elk_transport_name(ELK_TRANSPORT_RTU_DEVICE), "rtu-device");
 	ASSERT_EQ(elk_transport_name(ELK_TRANSPORT_RTU_UDP), "rtu-udp");
