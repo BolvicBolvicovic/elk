@@ -629,12 +629,11 @@ TEST(RemoteDeclaredWithTheApiIsUsableFromAConfig)
 
 TEST(GatewayConfigIsRead)
 {
-	static config_t	c;
+	ts_loaded_t	c;
 	char		e[1024] = "";
 
-	memset(&c, 0, sizeof(c));
 	/* The remote may be declared after the device; the second form sets the upstream unit. */
-	ASSERT_EQ(ts_load_config_text("(device \"a\" (id (modbus 1)) (gateway \"b\" (unit-id 7)))\n(device \"dev-2\" (id (modbus 2)) (gateway \"a\") (note \"x\") (fault (kind delay) (delay-ms 5)))\n(remote \"a\" (port 1))(remote \"b\" (port 2))\n", &c, e, sizeof(e)));
+	ASSERT_EQ(ts_load_devices("(device \"a\" (id (modbus 1)) (gateway \"b\" (unit-id 7)))\n(device \"dev-2\" (id (modbus 2)) (gateway \"a\") (note \"x\") (fault (kind delay) (delay-ms 5)))\n(remote \"a\" (port 1))(remote \"b\" (port 2))\n", &c, e, sizeof(e)));
 	ASSERT_EQ(c.device_count, 2);
 	ASSERT_EQ(c.devices[0]->gateway && c.devices[0]->gateway_remote == 1 && c.devices[0]->gateway_unit == 7);
 	ASSERT_EQ(c.devices[1]->gateway && c.devices[1]->gateway_remote == 0 && c.devices[1]->gateway_unit == 0);

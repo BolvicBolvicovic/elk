@@ -32,8 +32,20 @@
 #define MODE_LIST "expected one of: tcp, rtu-pty, rtu-device, rtu-tcp, ascii-pty, ascii-device, ascii-tcp, udp, ascii-udp, rtu-udp"
 
 /* Loads `text`, printing the error and failing the test when it does not load. */
-static config_t
+static ts_loaded_t
 load_ok(const char* text)
+{
+	ts_loaded_t	loaded;
+	char		e[512] = "";
+	bool		ok = ts_load_devices(text, &loaded, e, sizeof(e));
+
+	ASSERT_MSG(ok, "config failed to load: %s -- got: %s", text, e);
+	return loaded;
+}
+
+/* The same for the settings that stay in the config (endpoints, remotes, lines). */
+static config_t
+load_config_ok(const char* text)
 {
 	config_t	c = { 0 };
 	char		e[512] = "";
@@ -134,22 +146,25 @@ TEST(ConfigLoadsServerAndDevice)
 
 	ASSERT_SUCCESS(ts_load_config_text(
 		"; a comment\n(endpoint \"ep\" (transport tcp) (port 1600) (address \"127.0.0.1\") (seed 5))\n(device \"test\" (id (modbus 4)) (point \"holding-0\" (id (modbus (holding 0))) readable writable (static 42)) (point \"input-0\" (id (modbus (input 0))) readable (type float32) (static 1.0)) (point \"coil-3\" (id (modbus (coil 3))) readable writable (static on)))\n", &config, err, sizeof(err)));
+	ts_loaded_t	loaded;
+	ASSERT_SUCCESS(ts_load_devices(
+		"; a comment\n(endpoint \"ep\" (transport tcp) (port 1600) (address \"127.0.0.1\") (seed 5))\n(device \"test\" (id (modbus 4)) (point \"holding-0\" (id (modbus (holding 0))) readable writable (static 42)) (point \"input-0\" (id (modbus (input 0))) readable (type float32) (static 1.0)) (point \"coil-3\" (id (modbus (coil 3))) readable writable (static on)))\n", &loaded, err, sizeof(err)));
 
 	ASSERT_EQ(config.endpoints[0].port == 1600 && config.endpoints[0].seed == 5);
 	ASSERT_EQ(config.endpoints[0].address, "127.0.0.1");
-	ASSERT_EQ(config.device_count, 1);
-	ASSERT_EQ(config.devices[0]->unit_id == 4 && strcmp(config.devices[0]->name, "test") == 0);
-	ASSERT_SUCCESS(device_read(config.devices[0], SPACE_HOLDING, 0, 1, out));
+	ASSERT_EQ(loaded.device_count, 1);
+	ASSERT_EQ(loaded.devices[0]->unit_id == 4 && strcmp(loaded.devices[0]->name, "test") == 0);
+	ASSERT_SUCCESS(device_read(loaded.devices[0], SPACE_HOLDING, 0, 1, out));
 	ASSERT_EQ(out[0], 42);
-	ASSERT_SUCCESS(device_read(config.devices[0], SPACE_INPUT, 0, 2, out));
+	ASSERT_SUCCESS(device_read(loaded.devices[0], SPACE_INPUT, 0, 2, out));
 	ASSERT_EQ(out[0] == 0x3F80 && out[1] == 0);
-	ASSERT_SUCCESS(device_read(config.devices[0], SPACE_COIL, 3, 1, out));
+	ASSERT_SUCCESS(device_read(loaded.devices[0], SPACE_COIL, 3, 1, out));
 	ASSERT_EQ(out[0], 1);
 }
 
 TEST(ConfigCountExpandsConsecutiveAddresses)
 {
-	config_t	config = { 0 };
+	ts_loaded_t	config = { 0 };
 	u16		out[16];
 
 	config = load_ok("(device \"dev-1\" (id (modbus 1)) (point \"coil-0\" (id (modbus (coil 0))) readable writable (count 16) (static on)) (point \"holding-10\" (id (modbus (holding 10))) readable writable (type u32) (count 2) (static 7)))");
@@ -162,7 +177,7 @@ TEST(ConfigCountExpandsConsecutiveAddresses)
 
 TEST(ConfigPointNoteIsKeptAndSharedByCount)
 {
-	config_t	config = { 0 };
+	ts_loaded_t	config = { 0 };
 	device_t*	dev;
 
 	config = load_ok("(device \"dev-1\" (id (modbus 1)) (note \"device\") (point \"holding-0\" (id (modbus (holding 0))) readable writable (count 3) (static 1) (note \"Flow\")) (point \"holding-10\" (id (modbus (holding 10))) readable writable (static 1)))");
@@ -177,7 +192,7 @@ TEST(ConfigPointNoteIsKeptAndSharedByCount)
 
 TEST(ConfigParsesPointIds)
 {
-	config_t	config = load_ok("(device \"dev-1\" (id (modbus 1) (mqtt \"/dev\"))"
+	ts_loaded_t	config = load_ok("(device \"dev-1\" (id (modbus 1) (mqtt \"/dev\"))"
 					 " (point \"none\" (id))"
 					 " (point \"published\" (id (mqtt \"/t\")) (static 1))"
 					 " (point \"both\" (id (modbus (input 5)) (mqtt \"/both\")))"
@@ -207,7 +222,7 @@ TEST(ConfigReaderSyntaxErrors)
 
 TEST(ConfigReadsFormsInOrder)
 {
-	config_t	config = load_ok("(device \"dev-7\" (id (modbus 7)) (point \"holding-0\" (id (modbus (holding 0))) readable writable)) (device \"dev-3\" (id (modbus 3)) (point \"holding-0\" (id (modbus (holding 0))) readable writable)) (device \"dev-5\" (id (modbus 5)) (point \"holding-0\" (id (modbus (holding 0))) readable writable))");
+	ts_loaded_t	config = load_ok("(device \"dev-7\" (id (modbus 7)) (point \"holding-0\" (id (modbus (holding 0))) readable writable)) (device \"dev-3\" (id (modbus 3)) (point \"holding-0\" (id (modbus (holding 0))) readable writable)) (device \"dev-5\" (id (modbus 5)) (point \"holding-0\" (id (modbus (holding 0))) readable writable))");
 
 	ASSERT_EQ(config.device_count, 3);
 	ASSERT_EQ(config.devices[0]->unit_id, 7);
@@ -363,7 +378,8 @@ TEST(ConfigErrorsAreReadable)
 
 TEST(ConfigDefaults)
 {
-	config_t	config = load_ok("(endpoint \"ep\") (device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable))");
+	config_t	config = load_config_ok("(endpoint \"ep\") (device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable))");
+	ts_loaded_t	loaded = load_ok("(endpoint \"ep\") (device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable))");
 	ASSERT_EQ(config.endpoints[0].port, ENDPOINT_DEFAULT_PORT);
 	ASSERT_EQ(config.endpoints[0].idle_timeout_ms, ENDPOINT_DEFAULT_IDLE_TIMEOUT_MS);
 	ASSERT_EQ(config.endpoints[0].frame_gap_ms, 0);
@@ -373,25 +389,26 @@ TEST(ConfigDefaults)
 	ASSERT_EQ(config.endpoints[0].data_bits, 8);
 	ASSERT_EQ(config.endpoints[0].parity, PARITY_NONE);
 	ASSERT_EQ(config.endpoints[0].stop_bits, 1);
-	ASSERT_EQ(config.devices[0]->unit_id, 1);
+	ASSERT_EQ(loaded.devices[0]->unit_id, 1);
 
-	config = load_ok("(endpoint \"ep\") (device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable))");
+	config = load_config_ok("(endpoint \"ep\") (device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable))");
 	ASSERT_EQ(config.endpoints[0].transport, ELK_TRANSPORT_TCP);
 	ASSERT_EQ(config.endpoints[0].path[0], '\0');
 
-	config = load_ok("(endpoint \"ep\" (transport tcp))" DEV);
+	config = load_config_ok("(endpoint \"ep\" (transport tcp))" DEV);
 	ASSERT_EQ(config.endpoints[0].port, ENDPOINT_DEFAULT_PORT);
 	ASSERT_EQ(config.endpoints[0].tls_enabled, false);
 
 	/* No (endpoint ...) form: no endpoint at all, the config only simulates the devices. */
-	config = load_ok("(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable))");
+	config = load_config_ok("(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable))");
+	loaded = load_ok("(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable))");
 	ASSERT_EQ(config.endpoint_count, 0);
-	ASSERT_EQ(config.devices[0]->endpoint_count, 0);
+	ASSERT_EQ(loaded.devices[0]->endpoint_count, 0);
 }
 
 TEST(ConfigDeviceRequiresUnitId)
 {
-	config_t	config = { 0 };
+	ts_loaded_t	config = { 0 };
 
 	static const struct cfg_case cases[] = {
 		{ "(device \"pump\" (point \"holding-0\" (id (modbus (holding 0))) readable writable))", "device 'pump': missing (id (modbus UNIT))" },
@@ -409,7 +426,7 @@ TEST(ConfigDeviceRequiresUnitId)
 
 TEST(ConfigAnyUnitDefaultsOffAllowsOneDevice)
 {
-	config_t	config = load_ok("(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable))");
+	ts_loaded_t	config = load_ok("(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable))");
 	ASSERT_EQ(!config.devices[0]->any_unit);
 	config = load_ok("(device \"dev-1\" (id (modbus 1)) (any-unit off) (point \"holding-0\" (id (modbus (holding 0))) readable writable))");
 	ASSERT_EQ(!config.devices[0]->any_unit);
@@ -421,7 +438,7 @@ TEST(ConfigAnyUnitDefaultsOffAllowsOneDevice)
 
 TEST(ConfigFaultIsParsed)
 {
-	config_t	config = load_ok("(device \"dev-1\" (id (modbus 1)) (fault (kind delay) (delay-ms 300) (percent 40)) (point \"holding-0\" (id (modbus (holding 0))) readable writable))");
+	ts_loaded_t	config = load_ok("(device \"dev-1\" (id (modbus 1)) (fault (kind delay) (delay-ms 300) (percent 40)) (point \"holding-0\" (id (modbus (holding 0))) readable writable))");
 	ASSERT_EQ(config.devices[0]->faults.present, FAULT_BIT(FAULT_DELAY));
 	ASSERT_EQ(config.devices[0]->faults.by_kind[FAULT_DELAY].delay_ms, 300);
 	ASSERT_EQ(config.devices[0]->faults.by_kind[FAULT_DELAY].percent, 40);
@@ -429,7 +446,7 @@ TEST(ConfigFaultIsParsed)
 
 TEST(ConfigFaultExceptionAndCorruptAreParsed)
 {
-	config_t	config = load_ok("(device \"dev-1\" (id (modbus 1)) (fault (kind error) (code 4)) (point \"holding-0\" (id (modbus (holding 0))) readable writable))");
+	ts_loaded_t	config = load_ok("(device \"dev-1\" (id (modbus 1)) (fault (kind error) (code 4)) (point \"holding-0\" (id (modbus (holding 0))) readable writable))");
 	ASSERT_EQ(config.devices[0]->faults.present, FAULT_BIT(FAULT_ERROR));
 	ASSERT_EQ(config.devices[0]->faults.by_kind[FAULT_ERROR].error_code, 4);
 	ASSERT_EQ(config.devices[0]->faults.by_kind[FAULT_ERROR].percent, 100);
@@ -442,7 +459,7 @@ TEST(ConfigFaultExceptionAndCorruptAreParsed)
 
 TEST(ConfigErrorFaultCodeIsOptional)
 {
-	config_t	config = load_ok("(device \"dev-1\" (id (modbus 1)) (fault (kind error)) (point \"holding-0\" (id (modbus (holding 0))) readable writable))");
+	ts_loaded_t	config = load_ok("(device \"dev-1\" (id (modbus 1)) (fault (kind error)) (point \"holding-0\" (id (modbus (holding 0))) readable writable))");
 	ASSERT_EQ(config.devices[0]->faults.present, FAULT_BIT(FAULT_ERROR));
 	ASSERT_EQ(config.devices[0]->faults.by_kind[FAULT_ERROR].error_code, 0);
 	ASSERT_EQ(config.devices[0]->faults.by_kind[FAULT_ERROR].percent, 100);
@@ -451,7 +468,7 @@ TEST(ConfigErrorFaultCodeIsOptional)
 TEST(ConfigFaultAcceptsEveryStandardExceptionCode)
 {
 	static const u8 codes[] = { 1, 2, 3, 4, 5, 6, 7, 8, 10, 11 };
-	config_t	config = { 0 };
+	ts_loaded_t	config = { 0 };
 	char		text[128];
 
 	for (u32 i = 0; i < sizeof(codes) / sizeof(codes[0]); i++)
@@ -465,7 +482,7 @@ TEST(ConfigFaultAcceptsEveryStandardExceptionCode)
 
 TEST(ConfigAcceptsMultipleDifferentFaultKinds)
 {
-	config_t	config = load_ok("(device \"dev-1\" (id (modbus 1)) (fault (kind delay) (delay-ms 200) (percent 30)) (fault (kind drop) (percent 20)) (fault (kind error) (code 4) (percent 10)) (fault (kind corrupt) (percent 5)) (fault (kind disconnect) (percent 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable))");
+	ts_loaded_t	config = load_ok("(device \"dev-1\" (id (modbus 1)) (fault (kind delay) (delay-ms 200) (percent 30)) (fault (kind drop) (percent 20)) (fault (kind error) (code 4) (percent 10)) (fault (kind corrupt) (percent 5)) (fault (kind disconnect) (percent 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable))");
 	ASSERT_EQ(config.devices[0]->faults.present,
 		  (FAULT_BIT(FAULT_DELAY) | FAULT_BIT(FAULT_DROP) | FAULT_BIT(FAULT_ERROR) | FAULT_BIT(FAULT_CORRUPT) | FAULT_BIT(FAULT_DISCONNECT)));
 	ASSERT_EQ(config.devices[0]->faults.by_kind[FAULT_DELAY].delay_ms, 200);
@@ -500,7 +517,7 @@ TEST(ConfigRejectsDuplicateFaultKind)
 
 TEST(ConfigDisconnectFaultModeRestrictions)
 {
-	config_t	config = { 0 };
+	ts_loaded_t	config = { 0 };
 	char		err[256] = "";
 	char		text[256];
 
@@ -521,7 +538,7 @@ TEST(ConfigDisconnectFaultModeRestrictions)
 		}
 		else
 		{
-			ASSERT_FAILURE(ts_load_config_text(text, &config, err, sizeof(err)));
+			ASSERT_FAILURE(ts_load_devices(text, &config, err, sizeof(err)));
 			ASSERT_EQ(strstr(err, "(fault (kind disconnect)) is not valid") != NULL);
 			ASSERT_EQ(strstr(err, SERVER_MODES[i].name) != NULL);
 		}
@@ -530,7 +547,7 @@ TEST(ConfigDisconnectFaultModeRestrictions)
 
 TEST(ConfigFaultRestartAndSensorDisconnectAreParsed)
 {
-	config_t	config = load_ok("(device \"dev-1\" (id (modbus 1)) (fault (kind restart) (percent 40)) (point \"holding-0\" (id (modbus (holding 0))) readable writable))");
+	ts_loaded_t	config = load_ok("(device \"dev-1\" (id (modbus 1)) (fault (kind restart) (percent 40)) (point \"holding-0\" (id (modbus (holding 0))) readable writable))");
 	ASSERT_EQ(config.devices[0]->faults.present, FAULT_BIT(FAULT_RESTART));
 	ASSERT_EQ(config.devices[0]->faults.by_kind[FAULT_RESTART].percent, 40);
 
@@ -551,7 +568,7 @@ TEST(ConfigFaultCorruptModesAreParsed)
 		{ "(device \"dev-1\" (id (modbus 1)) (fault (kind corrupt) (mode register) (percent 10)) (point \"holding-0\" (id (modbus (holding 0))) readable writable))",
 		  FAULT_CORRUPT_REGISTER },
 	};
-	config_t	config = { 0 };
+	ts_loaded_t	config = { 0 };
 
 	for (u32 i = 0; i < ARRAY_COUNT(cases); i++)
 	{
@@ -568,7 +585,7 @@ TEST(ConfigFaultCorruptModesAreParsed)
 
 TEST(ConfigCorruptChecksumModeRestrictions)
 {
-	config_t	config = { 0 };
+	ts_loaded_t	config = { 0 };
 	char		text[256];
 
 	for (u32 i = 0; i < ARRAY_COUNT(SERVER_MODES); i++)
@@ -591,7 +608,7 @@ TEST(ConfigCorruptChecksumModeRestrictions)
 
 TEST(ConfigRejectsChecksumOverlayInTcpEvenWhenInactive)
 {
-	config_t	config = { 0 };
+	ts_loaded_t	config = { 0 };
 
 	EXPECT_ERROR(
 		"(endpoint \"ep\" (transport tcp)) (device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable) (machine m (initial idle)  (state idle (fault (kind corrupt) (mode checksum)))))",
@@ -608,7 +625,7 @@ TEST(ConfigRejectsChecksumOverlayInTcpEvenWhenInactive)
 
 TEST(ConfigFaultScheduleIsParsed)
 {
-	config_t	config = { 0 };
+	ts_loaded_t	config = { 0 };
 	fault_t*	fault  = NULL;
 
 	config = load_ok("(device \"dev-1\" (id (modbus 1)) (fault (kind drop) (schedule (step (after-ms 100) (count 2))           (step (after-ms 50) (count 3)))) (point \"holding-0\" (id (modbus (holding 0))) readable writable))");
@@ -653,7 +670,7 @@ EXPECT_ERROR(gen_text(text, sizeof(text), "(device \"dev-1\" (id (modbus 1)) (fa
 
 TEST(ConfigExceptionStatus)
 {
-	config_t	config = load_ok("(device \"dev-1\" (id (modbus 1)) (exception-status 255) (point \"holding-0\" (id (modbus (holding 0))) readable writable))");
+	ts_loaded_t	config = load_ok("(device \"dev-1\" (id (modbus 1)) (exception-status 255) (point \"holding-0\" (id (modbus (holding 0))) readable writable))");
 	ASSERT_EQ(config.devices[0]->exception_status, 255);
 
 	config = load_ok("(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable))");
@@ -661,13 +678,13 @@ TEST(ConfigExceptionStatus)
 
 	char		err[256] = "";
 
-	ASSERT_FAILURE(ts_load_config_text("(device \"dev-1\" (id (modbus 1)) (exception-status 256) (point \"holding-0\" (id (modbus (holding 0))) readable writable))", &config, err, sizeof(err)));
+	ASSERT_FAILURE(ts_load_devices("(device \"dev-1\" (id (modbus 1)) (exception-status 256) (point \"holding-0\" (id (modbus (holding 0))) readable writable))", &config, err, sizeof(err)));
 	ASSERT_EQ(strstr(err, "between 0 and 255") != NULL);
 }
 
 TEST(ConfigReportServerId)
 {
-	config_t	config = load_ok("(device \"dev-1\" (id (modbus 1)) (server-id 42) (run-indicator 0) (point \"holding-0\" (id (modbus (holding 0))) readable writable))");
+	ts_loaded_t	config = load_ok("(device \"dev-1\" (id (modbus 1)) (server-id 42) (run-indicator 0) (point \"holding-0\" (id (modbus (holding 0))) readable writable))");
 	ASSERT_EQ(config.devices[0]->server_id, 42);
 	ASSERT_EQ(config.devices[0]->run_indicator, 0);
 
@@ -684,7 +701,7 @@ TEST(ConfigReportServerId)
 
 TEST(ConfigServerIdAdditionalData)
 {
-	config_t	config = load_ok("(device \"dev-1\" (id (modbus 1)) (server-id-additional-data \"00fFa510\") (point \"holding-0\" (id (modbus (holding 0))) readable writable))");
+	ts_loaded_t	config = load_ok("(device \"dev-1\" (id (modbus 1)) (server-id-additional-data \"00fFa510\") (point \"holding-0\" (id (modbus (holding 0))) readable writable))");
 	ASSERT_EQ(config.devices[0]->server_id_additional_data_len, 4);
 	ASSERT_EQ(config.devices[0]->server_id_additional_data[0], 0x00);
 	ASSERT_EQ(config.devices[0]->server_id_additional_data[1], 0xFF);
@@ -725,14 +742,14 @@ TEST(ConfigServerIdAdditionalData)
 	hex[sizeof(hex) - 1] = '\0';
 	snprintf(text, sizeof(text), "(device \"dev-1\" (id (modbus 1)) (server-id-additional-data \"%s\"))", hex);
 
-	ASSERT_FAILURE(ts_load_config_text(text, &config, err, sizeof(err)));
+	ASSERT_FAILURE(ts_load_devices(text, &config, err, sizeof(err)));
 	ASSERT_EQ(strstr(err, "too many hex digits") != NULL);
 	ASSERT_EQ(strstr(err, "249 bytes") != NULL);
 }
 
 TEST(ConfigComStatus)
 {
-	config_t	config = load_ok("(device \"dev-1\" (id (modbus 1)) (com-status 65535) (point \"holding-0\" (id (modbus (holding 0))) readable writable))");
+	ts_loaded_t	config = load_ok("(device \"dev-1\" (id (modbus 1)) (com-status 65535) (point \"holding-0\" (id (modbus (holding 0))) readable writable))");
 	ASSERT_EQ(config.devices[0]->com_status, 0xFFFF);
 
 	config = load_ok("(device \"dev-1\" (id (modbus 1)) (com-status 0) (point \"holding-0\" (id (modbus (holding 0))) readable writable))");
@@ -753,7 +770,7 @@ TEST(ConfigComStatus)
 
 TEST(ConfigComEvents)
 {
-	config_t	config = load_ok("(device \"dev-1\" (id (modbus 1)) (com-event 0) (com-event 255) (com-event 7) (point \"holding-0\" (id (modbus (holding 0))) readable writable))");
+	ts_loaded_t	config = load_ok("(device \"dev-1\" (id (modbus 1)) (com-event 0) (com-event 255) (com-event 7) (point \"holding-0\" (id (modbus (holding 0))) readable writable))");
 	ASSERT_EQ(config.devices[0]->com_event_log_count, 3);
 	ASSERT_EQ(config.devices[0]->com_events[0], 0);
 	ASSERT_EQ(config.devices[0]->com_events[1], 255);
@@ -783,7 +800,7 @@ TEST(ConfigComEvents)
 
 TEST(ConfigDeviceIdentification)
 {
-	config_t	config = load_ok("(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable))");
+	ts_loaded_t	config = load_ok("(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable))");
 	ASSERT_EQ(config.devices[0]->device_id[DEVICE_ID_VENDOR_NAME], "elk");
 	ASSERT_EQ(config.devices[0]->device_id[DEVICE_ID_PRODUCT_CODE], "elk");
 	ASSERT_EQ(config.devices[0]->device_id[DEVICE_ID_MAJOR_MINOR_REVISION], "1.0");
@@ -805,7 +822,7 @@ TEST(ConfigDeviceIdentification)
 	memset(longv, 'x', 245);
 	longv[245] = '\0';
 	snprintf(text, sizeof(text), "(device \"dev-1\" (id (modbus 1)) (vendor-name \"%s\") (point \"holding-0\" (id (modbus (holding 0))) readable writable))", longv);
-	ASSERT_FAILURE(ts_load_config_text(text, &config, err, sizeof(err)));
+	ASSERT_FAILURE(ts_load_devices(text, &config, err, sizeof(err)));
 	ASSERT_EQ(strstr(err, "vendor-name is too long") != NULL);
 	ASSERT_EQ(strstr(err, "FC 43 / 0x2B MEI 14") != NULL);
 
@@ -820,7 +837,7 @@ TEST(ConfigDeviceIdentification)
 
 TEST(ConfigDeviceIdObject)
 {
-	config_t	config = load_ok("(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable))");
+	ts_loaded_t	config = load_ok("(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable))");
 	ASSERT_EQ(config.devices[0]->extended_id_count, 0);
 
 	config = load_ok("(device \"dev-1\" (id (modbus 1)) (device-id-object 200 \"last\") (device-id-object 128 \"first\") (device-id-object 150 \"middle\") (point \"holding-0\" (id (modbus (holding 0))) readable writable))");
@@ -848,7 +865,7 @@ TEST(ConfigDeviceIdObject)
 	snprintf(buf, sizeof(buf), "v%d", DEVICE_MAX_EXTENDED_IDS - 1);
 	ASSERT_EQ(config.devices[0]->extended_id[DEVICE_MAX_EXTENDED_IDS - 1].value, buf);
 
-	config = (config_t){ 0 };
+	config = (ts_loaded_t){ 0 };
 	off = 0;
 	off += (u32)snprintf(text + off, sizeof(text) - off, "(device \"dev-1\" (id (modbus 1))");
 	for (u32 i = 0; i <= DEVICE_MAX_EXTENDED_IDS; i++)
@@ -977,7 +994,7 @@ TEST(ConfigFileErrorNamesTheFile)
 
 TEST(ConfigBoolWords)
 {
-	config_t	config = { 0 };
+	ts_loaded_t	config = { 0 };
 	u16		out = 9;
 
 	config = load_ok("(device \"dev-1\" (id (modbus 1)) (point \"coil-0\" (id (modbus (coil 0))) readable writable (static yes)) (point \"coil-1\" (id (modbus (coil 1))) readable writable (static #f)) (point \"coil-2\" (id (modbus (coil 2))) readable writable (static 1)))");
@@ -991,7 +1008,7 @@ TEST(ConfigBoolWords)
 
 TEST(ConfigFileRecords)
 {
-	config_t	config = { 0 };
+	ts_loaded_t	config = { 0 };
 	u16		out[3] = { 0, 0, 0 };
 
 	config = load_ok("(device \"dev-1\" (id (modbus 1)) (file 1 (record 0 4660 22136)) (file 4 (record 10 1 2 3)))");
@@ -1014,7 +1031,7 @@ TEST(ConfigFileRecords)
 
 TEST(ConfigFifoQueues)
 {
-	config_t	config = { 0 };
+	ts_loaded_t	config = { 0 };
 	u16		out[3] = { 0, 0, 0 };
 	u16		count  = 0;
 
@@ -1039,7 +1056,7 @@ TEST(ConfigFifoQueues)
 
 TEST(ConfigCanopenObjects)
 {
-	config_t			config = { 0 };
+	ts_loaded_t			config = { 0 };
 	const device_canopen_object_t*	obj = NULL;
 	u8				out[4] = { 0, 0, 0, 0 };
 
@@ -1095,7 +1112,7 @@ TEST(ConfigCanopenObjects)
 	hex[sizeof(hex) - 1] = '\0';
 	snprintf(text, sizeof(text), "(device \"dev-1\" (id (modbus 1)) (canopen-object 1 0 0 \"%s\"))", hex);
 
-	ASSERT_FAILURE(ts_load_config_text(text, &config, err, sizeof(err)));
+	ASSERT_FAILURE(ts_load_devices(text, &config, err, sizeof(err)));
 	ASSERT_EQ(strstr(err, "too many hex digits") != NULL);
 	ASSERT_EQ(strstr(err, "238 bytes") != NULL);
 
@@ -1133,7 +1150,7 @@ TEST(ConfigServerBind)
 
 	for (u32 i = 0; i < ARRAY_COUNT(loads); i++)
 	{
-		config_t	config = load_ok(loads[i].text);
+		config_t	config = load_config_ok(loads[i].text);
 
 		if (strcmp(config.endpoints[0].address, loads[i].address) != 0)
 			fprintf(stderr, "wrong address for: %s\n", loads[i].text);
@@ -1208,7 +1225,7 @@ TEST(ConfigServerLineKeys)
 
 	for (u32 i = 0; i < ARRAY_COUNT(loads); i++)
 	{
-		config_t	config = load_ok(loads[i].text);
+		config_t	config = load_config_ok(loads[i].text);
 		u32		got[] = { [IDLE] = config.endpoints[0].idle_timeout_ms, [GAP] = config.endpoints[0].frame_gap_ms,
 					  [BAUD] = config.endpoints[0].baud, [SEED] = (u32)config.endpoints[0].seed,
 					  [BROADCAST] = config.endpoints[0].broadcast_execute,
@@ -1244,7 +1261,7 @@ TEST(ConfigServerModeAndPath)
 	{
 		snprintf(text, sizeof(text), "(endpoint \"ep\" (transport %s)%s)" DEV,
 			 SERVER_MODES[i].name, SERVER_MODES[i].path_option);
-		config = load_ok(text);
+		config = load_config_ok(text);
 		ASSERT_EQ(config.endpoints[0].transport, SERVER_MODES[i].transport);
 		if (*SERVER_MODES[i].path_option)
 			ASSERT_EQ(config.endpoints[0].path, "/dev/ttyS0");
@@ -1252,10 +1269,10 @@ TEST(ConfigServerModeAndPath)
 			ASSERT_EQ(config.endpoints[0].path[0], '\0');
 	}
 
-	config = load_ok("(endpoint \"ep\" (transport rtu-device) (path \"/dev/ttyUSB0\"))" DEV);
+	config = load_config_ok("(endpoint \"ep\" (transport rtu-device) (path \"/dev/ttyUSB0\"))" DEV);
 	ASSERT_EQ(config.endpoints[0].transport, ELK_TRANSPORT_RTU_DEVICE);
 	ASSERT_EQ(config.endpoints[0].path, "/dev/ttyUSB0");
-	config = load_ok("(endpoint \"ep\" (transport ascii-device) (path \"/dev/ttyUSB1\"))" DEV);
+	config = load_config_ok("(endpoint \"ep\" (transport ascii-device) (path \"/dev/ttyUSB1\"))" DEV);
 	ASSERT_EQ(config.endpoints[0].transport, ELK_TRANSPORT_ASCII_DEVICE);
 	ASSERT_EQ(config.endpoints[0].path, "/dev/ttyUSB1");
 	run_cases(cases, ARRAY_COUNT(cases));
@@ -1263,7 +1280,7 @@ TEST(ConfigServerModeAndPath)
 	memset(path, 'x', ENDPOINT_PATH_MAX - 1);
 	path[ENDPOINT_PATH_MAX - 1] = '\0';
 	snprintf(text, sizeof(text), "(endpoint \"ep\" (transport rtu-device) (path \"%s\"))" DEV, path);
-	config = load_ok(text);
+	config = load_config_ok(text);
 	ASSERT_EQ(strlen(config.endpoints[0].path), ENDPOINT_PATH_MAX - 1);
 
 	memset(path, 'x', ENDPOINT_PATH_MAX);
@@ -1276,7 +1293,7 @@ TEST(ConfigServerModeAndPath)
 #if WITH_TLS
 TEST(ConfigTlsFullFormIsParsed)
 {
-	config_t	config = load_ok("(endpoint \"ep\" (transport tcp)\n  (tls (certificate \"/tmp/server.pem\")\n       (private-key \"/tmp/server.key\")\n       (ca-certificate \"/tmp/ca.pem\")\n       (handshake-timeout-ms 250)\n       (require-client-certificate off)\n       (min-version tls1.3)\n       (tls1-2-ciphers \"ECDHE-RSA-AES128-GCM-SHA256\")\n       (tls1-3-ciphersuites \"TLS_AES_128_GCM_SHA256\")))\n(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable))");
+	config_t	config = load_config_ok("(endpoint \"ep\" (transport tcp)\n  (tls (certificate \"/tmp/server.pem\")\n       (private-key \"/tmp/server.key\")\n       (ca-certificate \"/tmp/ca.pem\")\n       (handshake-timeout-ms 250)\n       (require-client-certificate off)\n       (min-version tls1.3)\n       (tls1-2-ciphers \"ECDHE-RSA-AES128-GCM-SHA256\")\n       (tls1-3-ciphersuites \"TLS_AES_128_GCM_SHA256\")))\n(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable))");
 	ASSERT_EQ(config.endpoints[0].transport, ELK_TRANSPORT_TCP);
 	ASSERT_EQ(config.endpoints[0].port, CONFIG_DEFAULT_TLS_PORT);
 	ASSERT_EQ(config.endpoints[0].tls_enabled);
@@ -1292,7 +1309,7 @@ TEST(ConfigTlsFullFormIsParsed)
 
 TEST(ConfigTlsDefaultsAndExplicitPort)
 {
-	config_t	config = load_ok("(endpoint \"ep\" (tls (certificate \"cert.pem\") (private-key \"key.pem\")\n             (ca-certificate \"ca.pem\")))\n(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable))");
+	config_t	config = load_config_ok("(endpoint \"ep\" (tls (certificate \"cert.pem\") (private-key \"key.pem\")\n             (ca-certificate \"ca.pem\")))\n(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable))");
 	ASSERT_EQ(config.endpoints[0].port, CONFIG_DEFAULT_TLS_PORT);
 	ASSERT_EQ(config.endpoints[0].tls_enabled);
 	ASSERT_EQ(config.endpoints[0].tls_require_client_certificate, true);
@@ -1302,7 +1319,7 @@ TEST(ConfigTlsDefaultsAndExplicitPort)
 	ASSERT_EQ(config.endpoints[0].tls1_2_ciphers[0], '\0');
 	ASSERT_EQ(config.endpoints[0].tls1_3_ciphersuites[0], '\0');
 
-	config = load_ok("(endpoint \"ep\" (transport tcp) (port 1802)\n        (tls (certificate \"cert.pem\") (private-key \"key.pem\")\n             (require-client-certificate off)))\n(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable))");
+	config = load_config_ok("(endpoint \"ep\" (transport tcp) (port 1802)\n        (tls (certificate \"cert.pem\") (private-key \"key.pem\")\n             (require-client-certificate off)))\n(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable))");
 	ASSERT_EQ(config.endpoints[0].port, 1802);
 	ASSERT_EQ(config.endpoints[0].tls_ca_certificate[0], '\0');
 	ASSERT_EQ(config.endpoints[0].tls_require_client_certificate, false);
@@ -1310,22 +1327,22 @@ TEST(ConfigTlsDefaultsAndExplicitPort)
 
 TEST(ConfigTlsOptions)
 {
-	config_t	config = load_ok("(endpoint \"ep\" (tls (certificate \"cert.pem\") (private-key \"key.pem\") "
+	config_t	config = load_config_ok("(endpoint \"ep\" (tls (certificate \"cert.pem\") (private-key \"key.pem\") "
 	     "             (ca-certificate \"ca.pem\") "
 	     "             (handshake-timeout-ms 250)))" DEV);
 	ASSERT_EQ(config.endpoints[0].tls_handshake_timeout_ms, 250);
 
-	config = load_ok("(endpoint \"ep\" (tls (certificate \"cert.pem\") (private-key \"key.pem\") "
+	config = load_config_ok("(endpoint \"ep\" (tls (certificate \"cert.pem\") (private-key \"key.pem\") "
 	     "             (ca-certificate \"ca.pem\") "
 	     "             (handshake-timeout-ms 1)))" DEV);
 	ASSERT_EQ(config.endpoints[0].tls_handshake_timeout_ms, 1);
 
-	config = load_ok("(endpoint \"ep\" (tls (certificate \"cert.pem\") (private-key \"key.pem\") "
+	config = load_config_ok("(endpoint \"ep\" (tls (certificate \"cert.pem\") (private-key \"key.pem\") "
 	     "             (ca-certificate \"ca.pem\") "
 	     "             (handshake-timeout-ms 86400000)))" DEV);
 	ASSERT_EQ(config.endpoints[0].tls_handshake_timeout_ms, 86400000);
 
-	config = load_ok("(endpoint \"ep\" (tls (certificate \"cert.pem\") (private-key \"key.pem\") (require-client-certificate off) (min-version tls1.2))) (device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable))");
+	config = load_config_ok("(endpoint \"ep\" (tls (certificate \"cert.pem\") (private-key \"key.pem\") (require-client-certificate off) (min-version tls1.2))) (device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable))");
 	ASSERT_EQ(config.endpoints[0].tls_min_version, ELK_TLS_1_2);
 
 	char	path[ENDPOINT_TLS_PATH_MAX + 2];
@@ -1441,7 +1458,7 @@ TEST(ConfigSerialModesRejectReservedUnitIds)
 
 TEST(ConfigSerialModesAcceptUnitIdBoundaries)
 {
-	config_t		config = { 0 };
+	ts_loaded_t		config = { 0 };
 	char			text[256];
 	static const u32	ids[] = { 1, 247 };
 
@@ -1466,9 +1483,10 @@ TEST(ConfigTcpModeAcceptsFullUnitIdRange)
 	for (u32 i = 0; i < ARRAY_COUNT(ids); i++)
 	{
 		snprintf(text, sizeof(text), "(endpoint \"ep\" (transport tcp)) (device \"dev-%u\" (id (modbus %u)) (point \"holding-0\" (id (modbus (holding 0))) readable writable))", ids[i], ids[i]);
-		config = load_ok(text);
+		config = load_config_ok(text);
+		ts_loaded_t	loaded = load_ok(text);
 		ASSERT_EQ(config.endpoints[0].transport, ELK_TRANSPORT_TCP);
-		ASSERT_EQ(config.devices[0]->unit_id, ids[i]);
+		ASSERT_EQ(loaded.devices[0]->unit_id, ids[i]);
 	}
 }
 
@@ -1518,7 +1536,7 @@ TEST(ConfigServerOptionsRejectedPerMode)
 
 TEST(ConfigRtuTcpAcceptsListenAndTimingOptions)
 {
-	config_t	config = load_ok("(endpoint \"ep\" (transport rtu-tcp) (port 1503) (address \"127.0.0.1\") (seed 4) (idle-timeout-ms 500) (baud 9600) (frame-gap-ms 20) (broadcast-execute on)) (device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable))");
+	config_t	config = load_config_ok("(endpoint \"ep\" (transport rtu-tcp) (port 1503) (address \"127.0.0.1\") (seed 4) (idle-timeout-ms 500) (baud 9600) (frame-gap-ms 20) (broadcast-execute on)) (device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable))");
 	ASSERT_EQ(config.endpoints[0].port, 1503);
 	ASSERT_EQ(config.endpoints[0].address, "127.0.0.1");
 	ASSERT_EQ(config.endpoints[0].seed, 4);
@@ -1553,7 +1571,7 @@ TEST(ConfigSerialModesRejectTcpListenOptions)
 
 TEST(ConfigAsciiModeAcceptsLineSettings)
 {
-	config_t	config = load_ok("(endpoint \"ep\" (transport ascii-pty) (seed 3) (baud 115200)"
+	config_t	config = load_config_ok("(endpoint \"ep\" (transport ascii-pty) (seed 3) (baud 115200)"
 		     " (data-bits 7) (parity even) (stop-bits 1))" DEV);
 	ASSERT_EQ(config.endpoints[0].baud, 115200);
 	ASSERT_EQ(config.endpoints[0].seed, 3);
@@ -1561,7 +1579,7 @@ TEST(ConfigAsciiModeAcceptsLineSettings)
 	ASSERT_EQ(config.endpoints[0].parity, PARITY_EVEN);
 	ASSERT_EQ(config.endpoints[0].stop_bits, 1);
 
-	config = load_ok("(endpoint \"ep\" (transport ascii-device) (path \"/dev/ttyS0\") (data-bits 8)"
+	config = load_config_ok("(endpoint \"ep\" (transport ascii-device) (path \"/dev/ttyS0\") (data-bits 8)"
 		     " (parity odd) (stop-bits 2))" DEV);
 	ASSERT_EQ(config.endpoints[0].data_bits, 8);
 	ASSERT_EQ(config.endpoints[0].parity, PARITY_ODD);
@@ -1570,12 +1588,12 @@ TEST(ConfigAsciiModeAcceptsLineSettings)
 
 TEST(ConfigAsciiTcpAcceptsListenOptions)
 {
-	config_t	config = load_ok("(endpoint \"ep\" (transport ascii-tcp))" DEV);
+	config_t	config = load_config_ok("(endpoint \"ep\" (transport ascii-tcp))" DEV);
 	ASSERT_EQ(config.endpoints[0].transport, ELK_TRANSPORT_ASCII_TCP);
 	ASSERT_EQ(config.endpoints[0].port, ENDPOINT_DEFAULT_PORT);
 	ASSERT_EQ(config.endpoints[0].address, "127.0.0.1");
 
-	config = load_ok("(endpoint \"ep\" (transport ascii-tcp) (port 1503) (address \"::1\") (seed 4) (idle-timeout-ms 500)) (device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable))");
+	config = load_config_ok("(endpoint \"ep\" (transport ascii-tcp) (port 1503) (address \"::1\") (seed 4) (idle-timeout-ms 500)) (device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable))");
 	ASSERT_EQ(config.endpoints[0].port, 1503);
 	ASSERT_EQ(config.endpoints[0].address, "::1");
 	ASSERT_EQ(config.endpoints[0].seed, 4);
@@ -1584,7 +1602,7 @@ TEST(ConfigAsciiTcpAcceptsListenOptions)
 
 TEST(ConfigSerialModesAcceptSerialOptions)
 {
-	config_t	config = load_ok("(endpoint \"ep\" (transport rtu-pty) (strict-t15 on) (parity even) (stop-bits 2) (baud 9600)) (device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable))");
+	config_t	config = load_config_ok("(endpoint \"ep\" (transport rtu-pty) (strict-t15 on) (parity even) (stop-bits 2) (baud 9600)) (device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable))");
 	ASSERT_EQ(config.endpoints[0].strict_t15, true);
 	ASSERT_EQ(config.endpoints[0].parity, PARITY_EVEN);
 	ASSERT_EQ(config.endpoints[0].stop_bits, 2);
@@ -1594,7 +1612,7 @@ TEST(ConfigSerialModesAcceptSerialOptions)
 
 TEST(ConfigRs485AcceptedInDeviceModes)
 {
-	config_t	config = load_ok("(endpoint \"ep\" (transport rtu-device) (path \"/dev/ttyS0\") (rs485 kernel) (rts-active low)"
+	config_t	config = load_config_ok("(endpoint \"ep\" (transport rtu-device) (path \"/dev/ttyS0\") (rs485 kernel) (rts-active low)"
 		     " (rts-delay-before-us 1500) (rts-delay-after-us 100000))" DEV);
 
 	ASSERT_EQ(config.endpoints[0].rs485.mode, RS485_KERNEL);
@@ -1602,22 +1620,22 @@ TEST(ConfigRs485AcceptedInDeviceModes)
 	ASSERT_EQ(config.endpoints[0].rs485.delay_before_us, 1500);
 	ASSERT_EQ(config.endpoints[0].rs485.delay_after_us, 100000);
 
-	config = load_ok("(endpoint \"ep\" (transport ascii-device) (path \"/dev/ttyS0\") (rs485 kernel) (rts-active high))" DEV);
+	config = load_config_ok("(endpoint \"ep\" (transport ascii-device) (path \"/dev/ttyS0\") (rs485 kernel) (rts-active high))" DEV);
 	ASSERT_EQ(config.endpoints[0].rs485.mode, RS485_KERNEL);
 	ASSERT_EQ(config.endpoints[0].rs485.rts_active_low, false);
 	ASSERT_EQ(config.endpoints[0].rs485.delay_before_us, 0);
 
-	config = load_ok("(endpoint \"ep\" (transport rtu-device) (path \"/dev/ttyS0\") (rs485 rts) (rts-delay-before-us 500))" DEV);
+	config = load_config_ok("(endpoint \"ep\" (transport rtu-device) (path \"/dev/ttyS0\") (rs485 rts) (rts-delay-before-us 500))" DEV);
 	ASSERT_EQ(config.endpoints[0].rs485.mode, RS485_RTS);
 	ASSERT_EQ(config.endpoints[0].rs485.delay_before_us, 500);
 	ASSERT_EQ(config.endpoints[0].rs485.set_rts == NULL);
 
-	config = load_ok("(endpoint \"ep\" (transport ascii-device) (path \"/dev/ttyS0\") (rs485 rts))" DEV);
+	config = load_config_ok("(endpoint \"ep\" (transport ascii-device) (path \"/dev/ttyS0\") (rs485 rts))" DEV);
 	ASSERT_EQ(config.endpoints[0].rs485.mode, RS485_RTS);
 
-	config = load_ok("(endpoint \"ep\" (transport rtu-device) (path \"/dev/ttyS0\") (rs485 off))" DEV);
+	config = load_config_ok("(endpoint \"ep\" (transport rtu-device) (path \"/dev/ttyS0\") (rs485 off))" DEV);
 	ASSERT_EQ(config.endpoints[0].rs485.mode, RS485_OFF);
-	config = load_ok("(endpoint \"ep\" (transport rtu-device) (path \"/dev/ttyS0\"))" DEV);
+	config = load_config_ok("(endpoint \"ep\" (transport rtu-device) (path \"/dev/ttyS0\"))" DEV);
 	ASSERT_EQ(config.endpoints[0].rs485.mode, RS485_OFF);
 	ASSERT_EQ(config.endpoints[0].rs485.rts_active_low, false);
 }
@@ -1641,17 +1659,17 @@ TEST(ConfigRs485Errors)
 
 TEST(ConfigCharTiming)
 {
-	config_t	config = load_ok("(endpoint \"ep\" (transport rtu-pty) (baud 9600) (char-timing on)) (device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable))");
+	config_t	config = load_config_ok("(endpoint \"ep\" (transport rtu-pty) (baud 9600) (char-timing on)) (device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable))");
 
 	ASSERT_EQ(config.endpoints[0].char_timing, true);
 	/* A device takes its baud from the tty when the config has none. */
-	config = load_ok("(endpoint \"ep\" (transport rtu-device) (path \"/dev/ttyS0\") (char-timing on)) (device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable))");
+	config = load_config_ok("(endpoint \"ep\" (transport rtu-device) (path \"/dev/ttyS0\") (char-timing on)) (device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable))");
 	ASSERT_EQ(config.endpoints[0].char_timing, true);
 }
 
 TEST(ConfigNonFiniteStatic)
 {
-	config_t	config = { 0 };
+	ts_loaded_t	config = { 0 };
 	u16		out[2] = { 0, 0 };
 	u32		raw = 0;
 	f32		real = 0;
@@ -1707,7 +1725,7 @@ load_random_deadline(u32 seed, bool server_first, config_t* config, char* err, u
 
 TEST(ConfigMachineLoadsCompiledDefinitionAndRuns)
 {
-	config_t	config = { 0 };
+	ts_loaded_t	config = { 0 };
 	device_t*	dev = NULL;
 	const machine_def_t* def = NULL;
 	u16		out[1] = { 0 };
@@ -1734,7 +1752,7 @@ TEST(ConfigMachineLoadsCompiledDefinitionAndRuns)
 
 TEST(ConfigMachineStorageIsLazyPerDevice)
 {
-	config_t	config = load_ok("(endpoint \"ep\" (seed 1)) (device \"plain\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable)) (device \"driven\" (id (modbus 2)) (point \"holding-0\" (id (modbus (holding 0))) readable writable) (machine m (initial idle)    (state idle (on-tick (set! (holding 0) 7)))))");
+	ts_loaded_t	config = load_ok("(endpoint \"ep\" (seed 1)) (device \"plain\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable)) (device \"driven\" (id (modbus 2)) (point \"holding-0\" (id (modbus (holding 0))) readable writable) (machine m (initial idle)    (state idle (on-tick (set! (holding 0) 7)))))");
 
 	ASSERT_EQ(config.device_count, 2);
 	ASSERT_EQ(config.devices[0]->name, "plain");
@@ -1771,7 +1789,7 @@ TEST(ConfigMachineDeferredErrorKeepsFormTextWithServerLast)
 
 TEST(ConfigMachineResolvesForwardPointsAndNestedGuards)
 {
-	config_t	config = { 0 };
+	ts_loaded_t	config = { 0 };
 	u16		out[1] = { 0 };
 
 	config = load_ok("(device \"dev-1\" (id (modbus 1)) (machine m (initial idle)    (var n 0)    (state idle      (on-tick (when #t (set! n 3) (when #f (set! n 9))                 (set! (holding 0) n))))) (point \"holding-0\" (id (modbus (holding 0))) readable writable))");
@@ -1966,14 +1984,14 @@ struct expr_case_t
 };
 
 static bool
-load_expr_case(const expr_case_t* ec, config_t* config, char* err, u32 err_size)
+load_expr_case(const expr_case_t* ec, ts_loaded_t* config, char* err, u32 err_size)
 {
 	char text[512];
 
 	snprintf(text, sizeof(text),
 		 "(device \"dev-1\" (id (modbus 1)) (point \"coil-0\" (id (modbus (coil 0))) readable writable) (point \"discrete-0\" (id (modbus (discrete 0))) readable) (point \"input-0\" (id (modbus (input 0))) readable) (point \"holding-0\" (id (modbus (holding 0))) readable writable) (machine m (initial idle) (var n 0) (var b #f)  (state idle (on-enter (set! %s %s)))))",
 		 ec->type == VAL_NUM ? "n" : "b", ec->expr);
-	return ts_load_config_text(text, config, err, err_size);
+	return ts_load_devices(text, config, err, err_size);
 }
 
 TEST(ConfigMachineExpressionHeadsCompileFromTable)
@@ -2014,7 +2032,7 @@ TEST(ConfigMachineExpressionHeadsCompileFromTable)
 
 	for (u32 i = 0; i < ARRAY_COUNT(CASES); i++)
 	{
-		config_t		config = { 0 };
+		ts_loaded_t		config = { 0 };
 		char			err[256] = "";
 		const machine_def_t*	def = NULL;
 
@@ -2033,7 +2051,7 @@ static u16
 run_holding_expr(const char* expr)
 {
 	char		text[512];
-	config_t	config = { 0 };
+	ts_loaded_t	config;
 	u16		out[1] = { 0 };
 
 	snprintf(text, sizeof(text),
@@ -2138,7 +2156,7 @@ TEST(ConfigMachineRejectsLimitViolations)
 
 TEST(ConfigMachinePhase2Loads)
 {
-	config_t	config = { 0 };
+	ts_loaded_t	config = { 0 };
 	device_t*	dev = NULL;
 	const machine_def_t* def = NULL;
 	fault_set_t	effective = { 0 };
@@ -2182,7 +2200,7 @@ TEST(ConfigMachinePhase2Loads)
 
 TEST(ConfigMachineInputStateRegisterLoads)
 {
-	config_t	config = { 0 };
+	ts_loaded_t	config = { 0 };
 	device_t*	dev = NULL;
 	u16		out = 0;
 
@@ -2214,7 +2232,7 @@ TEST(ConfigMachinePhase2Ordering)
 TEST(ConfigMachineAcceptsTcpLikeDisconnectOverlay)
 {
 	static const char* const MODES[] = { "tcp", "rtu-tcp", "ascii-tcp" };
-	config_t	config = { 0 };
+	ts_loaded_t	config = { 0 };
 	char		text[256] = "";
 
 	for (u32 i = 0; i < ARRAY_COUNT(MODES); i++)
@@ -2282,7 +2300,7 @@ TEST(ConfigDatagramModes)
 		config_t	config;
 
 		snprintf(text, sizeof(text), "(endpoint \"ep\" (transport %s))" DEV, modes[m].name);
-		config = load_ok(text);
+		config = load_config_ok(text);
 		ASSERT_EQ(config.endpoints[0].transport, modes[m].transport);
 		ASSERT_EQ(config.endpoints[0].port, 1502);
 		ASSERT_EQ(config.endpoints[0].address, "127.0.0.1");
@@ -2291,10 +2309,11 @@ TEST(ConfigDatagramModes)
 		snprintf(text, sizeof(text),
 			 "(endpoint \"ep\" (transport %s) (port 1503) (address \"::1\") (seed 9)%s) (device \"dev-%u\" (id (modbus %u)) (point \"holding-0\" (id (modbus (holding 0))) readable writable)) (device \"dev-%u\" (id (modbus %u)) (point \"holding-0\" (id (modbus (holding 0))) readable writable))",
 			 modes[m].name, modes[m].extra_option, modes[m].first_unit, modes[m].first_unit, modes[m].last_unit, modes[m].last_unit);
-		config = load_ok(text);
+		config = load_config_ok(text);
+		ts_loaded_t	loaded = load_ok(text);
 		ASSERT_EQ(config.endpoints[0].transport == modes[m].transport && config.endpoints[0].port == 1503 && config.endpoints[0].seed == 9);
 		ASSERT_EQ(config.endpoints[0].address, "::1");
-		ASSERT_EQ(config.device_count, 2);
+		ASSERT_EQ(loaded.device_count, 2);
 		ASSERT_EQ(config.endpoints[0].broadcast_execute, (modes[m].extra_option[0] != '\0'));
 
 		run_mode_cases(modes[m].name, common, ARRAY_COUNT(common));
@@ -2309,20 +2328,20 @@ TEST(ConfigDatagramModes)
 
 TEST(ConfigHttpEndpointDefaultsAndAllModes)
 {
-	config_t	config = load_ok("(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable))");
+	config_t	config = load_config_ok("(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable))");
 	ASSERT_EQ(!config.endpoints[0].http_enabled);
-	config = load_ok("(endpoint \"ep\" (http))" DEV);
+	config = load_config_ok("(endpoint \"ep\" (http))" DEV);
 	ASSERT_EQ(config.endpoints[0].http_enabled && config.endpoints[0].http_port == 9102);
 	ASSERT_EQ(config.endpoints[0].http_address, "127.0.0.1");
 	ASSERT_EQ(!config.endpoints[0].http_control);
-	config = load_ok("(endpoint \"ep\" (http (control on)))" DEV);
+	config = load_config_ok("(endpoint \"ep\" (http (control on)))" DEV);
 	ASSERT_EQ(config.endpoints[0].http_enabled && config.endpoints[0].http_control);
-	config = load_ok("(endpoint \"ep\" (http (control off)))" DEV);
+	config = load_config_ok("(endpoint \"ep\" (http (control off)))" DEV);
 	ASSERT_EQ(config.endpoints[0].http_enabled && !config.endpoints[0].http_control);
-	config = load_ok("(endpoint \"ep\" (transport rtu-pty) (http (port 9200) (address \"::\"))) (device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable))");
+	config = load_config_ok("(endpoint \"ep\" (transport rtu-pty) (http (port 9200) (address \"::\"))) (device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable))");
 	ASSERT_EQ(config.endpoints[0].http_enabled && config.endpoints[0].http_port == 9200 && strcmp(config.endpoints[0].http_address, "::") == 0);
 	/* Different protocols may share a number. */
-	config = load_ok("(endpoint \"ep\" (transport udp) (port 9102) (http))" DEV);
+	config = load_config_ok("(endpoint \"ep\" (transport udp) (port 9102) (http))" DEV);
 }
 
 TEST(ConfigHttpEndpointRejectsBadValues)
@@ -2360,15 +2379,15 @@ TEST(ConfigRenamedAddressKeysNameTheReplacement)
 
 TEST(ConfigHttpUiAndAllowedHosts)
 {
-	config_t	config = load_ok("(endpoint \"ep\" (http))" DEV);
+	config_t	config = load_config_ok("(endpoint \"ep\" (http))" DEV);
 	ASSERT_EQ(!config.endpoints[0].http_ui && config.endpoints[0].http_allowed_hosts[0] == '\0');
-	config = load_ok("(endpoint \"ep\" (http (ui on)))" DEV);
+	config = load_config_ok("(endpoint \"ep\" (http (ui on)))" DEV);
 	ASSERT_EQ(config.endpoints[0].http_ui && config.endpoints[0].http_control);	/* the UI needs the control API */
-	config = load_ok("(endpoint \"ep\" (http (ui off) (control off)))" DEV);
+	config = load_config_ok("(endpoint \"ep\" (http (ui off) (control off)))" DEV);
 	ASSERT_EQ(!config.endpoints[0].http_ui && !config.endpoints[0].http_control);
-	config = load_ok("(endpoint \"ep\" (http (allowed-host \"sim.lab\") (allowed-host \"elk-1\"))) (device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable))");
+	config = load_config_ok("(endpoint \"ep\" (http (allowed-host \"sim.lab\") (allowed-host \"elk-1\"))) (device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable))");
 	ASSERT_EQ(config.endpoints[0].http_allowed_hosts, "sim.lab,elk-1");
-	config = load_ok("(endpoint \"ep\" (http (allowed-host \"a\") (allowed-host \"b\") (allowed-host \"c\")"
+	config = load_config_ok("(endpoint \"ep\" (http (allowed-host \"a\") (allowed-host \"b\") (allowed-host \"c\")"
 		     " (allowed-host \"d\") (allowed-host \"e\") (allowed-host \"f\") (allowed-host \"g\")"
 		     " (allowed-host \"h\")))" DEV);
 	ASSERT_EQ(config.endpoints[0].http_allowed_hosts, "a,b,c,d,e,f,g,h");
@@ -2388,16 +2407,16 @@ TEST(ConfigHttpUiAndAllowedHosts)
 
 TEST(ConfigTui)
 {
-	config_t config = load_ok(DEV);
+	config_t config = load_config_ok(DEV);
 
 	ASSERT_EQ(config.tui_ms, 0);
-	config = load_ok("(tui 250)" DEV);
+	config = load_config_ok("(tui 250)" DEV);
 	ASSERT_EQ(config.tui_ms, 250);
-	config = load_ok("(tui 10)" DEV);
+	config = load_config_ok("(tui 10)" DEV);
 	ASSERT_EQ(config.tui_ms, 10);
-	config = load_ok("(tui 60000)" DEV);
+	config = load_config_ok("(tui 60000)" DEV);
 	ASSERT_EQ(config.tui_ms, 60000);
-	config = load_ok("(endpoint \"ep\" (transport tcp)) (tui 500)" DEV);
+	config = load_config_ok("(endpoint \"ep\" (transport tcp)) (tui 500)" DEV);
 	ASSERT_EQ(config.tui_ms, 500);
 	static const struct cfg_case cases[] = {
 		{ "(tui 9)" DEV, "tui" },
@@ -2413,7 +2432,7 @@ TEST(ConfigTui)
 
 TEST(ConfigUserDefinedFunctionCodes)
 {
-	config_t			config = { 0 };
+	ts_loaded_t			config = { 0 };
 	const device_custom_fc_t*	fc;
 
 	config = load_ok("(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable) (function-code #x41 \"vendor-status\"   (on \"01 0a\" (reply \"00 12 34\"))   (on \"02\" (registers holding 0 1))   (on \"\" (exception 4))) (function-code 100 \"fc\" (echo)))");
@@ -2462,7 +2481,7 @@ TEST(ConfigBuiltinFunctionCodesMatchThePduHandler)
 
 TEST(ConfigParsesSineLagAndNoise)
 {
-	config_t	config = { 0 };
+	ts_loaded_t	config = { 0 };
 	device_t*	dev = NULL;
 	u16		w = 0;
 
@@ -2493,7 +2512,7 @@ TEST(ConfigMachinesCannotDriveModeledPoints)
 
 TEST(ConfigParsesDegradation)
 {
-	config_t	config = { 0 };
+	ts_loaded_t	config = { 0 };
 	device_t*	dev = NULL;
 
 	config = load_ok("(device \"dev-1\" (id (modbus 1)) (point \"input-0\" (id (modbus (input 0))) readable (static 10) (degradation (drift-per-hour -0.5))) (point \"input-1\" (id (modbus (input 1))) readable (sine (offset 0) (amplitude 1) (period-ms 100)) (noise (amplitude 1)) (degradation (after-ms 60000) (noise-growth-per-hour 2) (stuck-after-ms 0) (fail-after-ms 4294967295))) (point \"holding-2\" (id (modbus (holding 2))) readable writable (ramp (from 0) (to 10)) (degradation (after-ms 5) (drift-per-hour 1))) (point \"coil-0\" (id (modbus (coil 0))) readable writable (static on) (degradation (stuck-after-ms 100) (fail-after-ms 0))) (point \"discrete-0\" (id (modbus (discrete 0))) readable (static off) (degradation (fail-after-ms 5))))");
@@ -2523,7 +2542,7 @@ TEST(ConfigParsesDegradation)
 
 TEST(ConfigParsesSixtyFourBitTypesWordOrderAndByteOrder)
 {
-	config_t	config = { 0 };
+	ts_loaded_t	config = { 0 };
 	u16		w[4] = { 0 };
 
 	config = load_ok("(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable (type u64) (static #x0102030405060708)) (point \"holding-4\" (id (modbus (holding 4))) readable writable (type u64) (word-order low-first) (static #x0102030405060708)) (point \"holding-8\" (id (modbus (holding 8))) readable writable (type s64) (byte-order little) (static -2)) (point \"holding-12\" (id (modbus (holding 12))) readable writable (type float64) (static 1.0)) (point \"holding-16\" (id (modbus (holding 16))) readable writable (type float32) (byte-order little) (static 1.5)) (point \"holding-18\" (id (modbus (holding 18))) readable writable (type u16) (byte-order little) (static #x1234)) (point \"holding-20\" (id (modbus (holding 20))) readable writable (type float64) (static +nan.0)))");
@@ -2545,7 +2564,7 @@ TEST(ConfigParsesSixtyFourBitTypesWordOrderAndByteOrder)
 
 TEST(ConfigStaticSixtyFourBitIntegersAreExact)
 {
-	config_t	config = { 0 };
+	ts_loaded_t	config = { 0 };
 	u16		w[4] = { 0 };
 
 	/* s7 reads integers as 64-bit: 2^63-1 and (as hex) 2^64-1 do not go through a double. */
@@ -2562,7 +2581,7 @@ TEST(ConfigStaticSixtyFourBitIntegersAreExact)
 
 TEST(ConfigParsesStringPoints)
 {
-	config_t	config = { 0 };
+	ts_loaded_t	config = { 0 };
 	u16		w[4] = { 0 };
 	char		text[16];
 
@@ -2649,7 +2668,7 @@ TEST(ConfigRejectsBadPointOptions)
 
 TEST(ConfigSixtyFourBitPointsWorkInMachines)
 {
-	config_t	config = { 0 };
+	ts_loaded_t	config = { 0 };
 	u16		w[4] = { 0 };
 
 	config = load_ok("(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable (type u64) (static 5)) (point \"holding-4\" (id (modbus (holding 4))) readable writable (type float64)) (machine m (initial idle)\n  (state idle (on-enter (set! (holding 4) (+ (holding 0) 0.5))))))");
@@ -2660,7 +2679,7 @@ TEST(ConfigSixtyFourBitPointsWorkInMachines)
 
 TEST(ConfigParsesPointAccess)
 {
-	config_t	config = { 0 };
+	ts_loaded_t	config = { 0 };
 	device_t*	dev    = NULL;
 	u16		nine   = 9;
 
@@ -2675,7 +2694,7 @@ TEST(ConfigParsesPointAccess)
 
 TEST(ConfigClockPointsShowTheWallClock)
 {
-	config_t	config = { 0 };
+	ts_loaded_t	config = { 0 };
 	device_t*	dev    = NULL;
 	u16		out[4];
 	u16		nine   = 9;
@@ -2715,7 +2734,7 @@ TEST(ConfigClockPointsShowTheWallClock)
 #ifndef _WIN32
 TEST(ConfigClockLocalTimeFollowsTheTimeZone)
 {
-	config_t	config = { 0 };
+	ts_loaded_t	config = { 0 };
 	device_t*	dev    = NULL;
 	u16		out[2];
 
@@ -2877,27 +2896,33 @@ TEST(ConfigServersListsAndDefaults)
 	config_t	c;
 
 	/* No (endpoint ...): no endpoint at all; the devices exist and stay unassigned. */
-	c = load_ok(DEV);
+	c = load_config_ok(DEV);
+	ts_loaded_t	loaded = load_ok(DEV);
 	ASSERT_EQ(c.endpoint_count == 0);
-	ASSERT_EQ(c.devices[0]->endpoint_count, 0);
+	ASSERT_EQ(loaded.devices[0]->endpoint_count, 0);
 
 	/* One named server is assigned to every device that lists none. */
-	c = load_ok("(endpoint \"main\" (port 1601))" DEV " (device \"dev-2\" (id (modbus 2)) (point \"holding-0\" (id (modbus (holding 0))) readable writable))");
+	c = load_config_ok("(endpoint \"main\" (port 1601))" DEV " (device \"dev-2\" (id (modbus 2)) (point \"holding-0\" (id (modbus (holding 0))) readable writable))");
+	loaded = load_ok("(endpoint \"main\" (port 1601))" DEV " (device \"dev-2\" (id (modbus 2)) (point \"holding-0\" (id (modbus (holding 0))) readable writable))");
 	ASSERT_EQ(c.endpoint_count == 1 && strcmp(c.endpoints[0].id, "main") == 0);
-	ASSERT_EQ(c.devices[0]->endpoint_count == 1 && device_bound_to(c.devices[0], "main") &&
-		  device_bound_to(c.devices[1], "main") && !device_bound_to(c.devices[0], "other"));
+	ASSERT_EQ(loaded.devices[0]->endpoint_count == 1 && device_bound_to(loaded.devices[0], "main") &&
+		  device_bound_to(loaded.devices[1], "main") && !device_bound_to(loaded.devices[0], "other"));
 
 	/* Several servers keep their own settings, in file order. */
-	c = load_ok(S("x", "(transport udp) (port 1701) (seed 3)") S("y", "(port 1702) (idle-timeout-ms 500)")
+	c = load_config_ok(S("x", "(transport udp) (port 1701) (seed 3)") S("y", "(port 1702) (idle-timeout-ms 500)")
+		    D(1, "(endpoints \"x\" \"y\")"));
+	loaded = load_ok(S("x", "(transport udp) (port 1701) (seed 3)") S("y", "(port 1702) (idle-timeout-ms 500)")
 		    D(1, "(endpoints \"x\" \"y\")"));
 	ASSERT_EQ(c.endpoint_count == 2 && c.endpoints[0].transport == ELK_TRANSPORT_UDP && c.endpoints[0].port == 1701 &&
 		  c.endpoints[1].transport == ELK_TRANSPORT_TCP && c.endpoints[1].idle_timeout_ms == 500);
-	ASSERT_EQ(device_bound_to(c.devices[0], "x") && device_bound_to(c.devices[0], "y") && !device_bound_to(c.devices[0], "z"));
+	ASSERT_EQ(device_bound_to(loaded.devices[0], "x") && device_bound_to(loaded.devices[0], "y") && !device_bound_to(loaded.devices[0], "z"));
 
 	/* A device is seeded by the first server (in file order) that serves it. */
-	c = load_ok(S("x", "(port 1701) (seed 5)") S("y", "(port 1702) (seed 9)")
+	c = load_config_ok(S("x", "(port 1701) (seed 5)") S("y", "(port 1702) (seed 9)")
 		    "(device \"dev-1\" (id (modbus 1)) (endpoints \"y\" \"x\") (point \"holding-0\" (id (modbus (holding 0))) readable writable) (machine m (initial idle) (state idle)))(device \"dev-2\" (id (modbus 2)) (endpoints \"y\") (point \"holding-0\" (id (modbus (holding 0))) readable writable) (machine m (initial idle) (state idle)))");
-	ASSERT_EQ(c.devices[0]->machines->seed == 5 && c.devices[1]->machines->seed == 9);
+	loaded = load_ok(S("x", "(port 1701) (seed 5)") S("y", "(port 1702) (seed 9)")
+		    "(device \"dev-1\" (id (modbus 1)) (endpoints \"y\" \"x\") (point \"holding-0\" (id (modbus (holding 0))) readable writable) (machine m (initial idle) (state idle)))(device \"dev-2\" (id (modbus 2)) (endpoints \"y\") (point \"holding-0\" (id (modbus (holding 0))) readable writable) (machine m (initial idle) (state idle)))");
+	ASSERT_EQ(loaded.devices[0]->machines->seed == 5 && loaded.devices[1]->machines->seed == 9);
 }
 
 TEST(ConfigAtMostEightServers)
@@ -2934,7 +2959,7 @@ custom_request(device_t* dev, rng_t* rng, const u8* req, u32 len, u8* resp, faul
 
 TEST(ConfigCustomFaultParsesEveryForm)
 {
-	config_t	config = load_ok(CUSTOM_DEV
+	ts_loaded_t	config = load_ok(CUSTOM_DEV
 		" (fault (kind custom) (name \"a\") (every 3) (fire 2) " CUSTOM_SET ")"
 		" (fault (kind custom) (name \"b\") (percent 25) (function-codes 3 4) (address 0 9)"
 		"  (do (set! (holding 0) 2)) (else (set! (holding 0) 3)))"
@@ -3057,7 +3082,7 @@ TEST(ConfigCustomFaultErrors)
 
 TEST(ConfigCustomFaultDoRunsWhenFired)
 {
-	config_t	config = load_ok(CUSTOM_DEV
+	ts_loaded_t	config = load_ok(CUSTOM_DEV
 		" (fault (kind custom) (name \"set\") (function-codes 3) (do (set! (holding 0) 77))))");
 	device_t*	dev = config.devices[0];
 	rng_t		rng;
@@ -3074,7 +3099,7 @@ TEST(ConfigCustomFaultDoRunsWhenFired)
 
 TEST(ConfigCustomFaultDoSeesRampsAtTheRequestTime)
 {
-	config_t	config = load_ok(CUSTOM_DEV
+	ts_loaded_t	config = load_ok(CUSTOM_DEV
 		" (point \"input-5\" (id (modbus (input 5))) readable (ramp (from 0) (to 100) (step 1) (every-ms 1000)))"
 		" (fault (kind custom) (name \"copy\") (function-codes 3) (do (set! (holding 0) (input 5)))))");
 	device_t*	dev = config.devices[0];
@@ -3091,7 +3116,7 @@ TEST(ConfigCustomFaultDoSeesRampsAtTheRequestTime)
 
 TEST(ConfigCustomFaultElseRunsWhenNotFired)
 {
-	config_t	config = load_ok(CUSTOM_DEV
+	ts_loaded_t	config = load_ok(CUSTOM_DEV
 		" (fault (kind custom) (name \"flip\") (every 2) (function-codes 1)"
 		"  (do (set! (holding 0) 1)) (else (set! (holding 0) 2))))");
 	device_t*	dev = config.devices[0];
@@ -3115,7 +3140,7 @@ TEST(ConfigCustomFaultElseRunsWhenNotFired)
 
 TEST(ConfigCustomFaultSelfNamesThePointTarget)
 {
-	config_t	config = load_ok(CUSTOM_DEV
+	ts_loaded_t	config = load_ok(CUSTOM_DEV
 		" (fault (kind custom) (name \"self\") (target (holding 1)) (do (set! self (+ self 5)))))");
 	device_t*	dev = config.devices[0];
 	rng_t		rng;
@@ -3136,7 +3161,7 @@ TEST(ConfigCustomFaultSelfNamesThePointTarget)
 TEST(ConfigCustomFaultDecouplesTwoCoupledPoints)
 {
 	/* holding 1 follows holding 0 unless coil 0 is on; the fault turns coil 0 on while it fires. */
-	config_t	config = load_ok(
+	ts_loaded_t	config = load_ok(
 		"(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable (static 10)) (point \"coil-0\" (id (modbus (coil 0))) readable writable (static #f)) (point \"holding-1\" (id (modbus (holding 1))) readable writable (static 10) (on-read (unless (coil 0) (set! self (holding 0))))) (fault (kind custom) (name \"decouple\") (target (holding 1)) (every 2)  (do (set! (coil 0) #t)) (else (set! (coil 0) #f))))");
 	device_t*	dev = config.devices[0];
 	rng_t		rng;
@@ -3157,7 +3182,7 @@ TEST(ConfigCustomFaultDecouplesTwoCoupledPoints)
 
 TEST(ConfigCustomFaultFailedStatementStillServes)
 {
-	config_t	config = load_ok(CUSTOM_DEV
+	ts_loaded_t	config = load_ok(CUSTOM_DEV
 		" (fault (kind custom) (name \"bad\") (function-codes 3)"
 		"  (do (set! (holding 1) 99) (set! (holding 0) (/ 1 (- (holding 1) 99))))))");
 	device_t*	dev = config.devices[0];
@@ -3176,7 +3201,8 @@ TEST(ConfigCustomFaultFailedStatementStillServes)
 
 TEST(ConfigServerFaultsAreParsedPerKind)
 {
-	config_t c = load_ok("(endpoint \"a\" (transport tcp) (fault (kind delay) (delay-ms 250) (percent 40)) (fault (kind drop)) (fault (kind disconnect) (schedule (step (after-ms 10) (count 2)) (step (after-ms 0) (count 1)))) (fault (kind corrupt) (mode pdu) (percent 0))) (endpoint \"b\" (port 1503)) (device \"dev-1\" (id (modbus 1)) (endpoints \"a\" \"b\") (point \"holding-0\" (id (modbus (holding 0))) readable writable))");
+	config_t c = load_config_ok("(endpoint \"a\" (transport tcp) (fault (kind delay) (delay-ms 250) (percent 40)) (fault (kind drop)) (fault (kind disconnect) (schedule (step (after-ms 10) (count 2)) (step (after-ms 0) (count 1)))) (fault (kind corrupt) (mode pdu) (percent 0))) (endpoint \"b\" (port 1503)) (device \"dev-1\" (id (modbus 1)) (endpoints \"a\" \"b\") (point \"holding-0\" (id (modbus (holding 0))) readable writable))");
+	ts_loaded_t	loaded = load_ok("(endpoint \"a\" (transport tcp) (fault (kind delay) (delay-ms 250) (percent 40)) (fault (kind drop)) (fault (kind disconnect) (schedule (step (after-ms 10) (count 2)) (step (after-ms 0) (count 1)))) (fault (kind corrupt) (mode pdu) (percent 0))) (endpoint \"b\" (port 1503)) (device \"dev-1\" (id (modbus 1)) (endpoints \"a\" \"b\") (point \"holding-0\" (id (modbus (holding 0))) readable writable))");
 	const fault_set_t* set = &c.endpoints[0].faults;
 
 	ASSERT_EQ(set->present, FAULT_BIT(FAULT_DELAY) | FAULT_BIT(FAULT_DROP) | FAULT_BIT(FAULT_DISCONNECT) |
@@ -3189,19 +3215,20 @@ TEST(ConfigServerFaultsAreParsedPerKind)
 	ASSERT_EQ(set->by_kind[FAULT_DISCONNECT].schedule[0].count, 2);
 	ASSERT_EQ(set->by_kind[FAULT_CORRUPT].percent, 0);
 	ASSERT_EQ(c.endpoints[1].faults.present, 0);
-	ASSERT_EQ(c.devices[0]->faults.present, 0);
+	ASSERT_EQ(loaded.devices[0]->faults.present, 0);
 }
 
 TEST(ConfigEndpointRestartFaultKeepsItsDownTime)
 {
-	config_t c = load_ok("(endpoint \"a\" (transport udp) (port 1502) (fault (kind restart) (delay-ms 250) (schedule (step (after-ms 10) (count 1))))) (endpoint \"b\" (port 1503) (fault (kind restart))) (device \"dev-1\" (id (modbus 1)) (endpoints \"a\" \"b\") (point \"holding-0\" (id (modbus (holding 0))) readable writable))");
+	config_t c = load_config_ok("(endpoint \"a\" (transport udp) (port 1502) (fault (kind restart) (delay-ms 250) (schedule (step (after-ms 10) (count 1))))) (endpoint \"b\" (port 1503) (fault (kind restart))) (device \"dev-1\" (id (modbus 1)) (endpoints \"a\" \"b\") (point \"holding-0\" (id (modbus (holding 0))) readable writable))");
+	ts_loaded_t	loaded = load_ok("(endpoint \"a\" (transport udp) (port 1502) (fault (kind restart) (delay-ms 250) (schedule (step (after-ms 10) (count 1))))) (endpoint \"b\" (port 1503) (fault (kind restart))) (device \"dev-1\" (id (modbus 1)) (endpoints \"a\" \"b\") (point \"holding-0\" (id (modbus (holding 0))) readable writable))");
 
 	ASSERT_EQ(c.endpoints[0].faults.present, FAULT_BIT(FAULT_RESTART));
 	ASSERT_EQ(c.endpoints[0].faults.by_kind[FAULT_RESTART].delay_ms, 250);
 	ASSERT_EQ(c.endpoints[0].faults.by_kind[FAULT_RESTART].schedule_count, 1);
 	ASSERT_EQ(c.endpoints[1].faults.by_kind[FAULT_RESTART].delay_ms, 0);
 	ASSERT_EQ(c.endpoints[1].faults.by_kind[FAULT_RESTART].percent, 100);
-	ASSERT_EQ(c.devices[0]->faults.present, 0);
+	ASSERT_EQ(loaded.devices[0]->faults.present, 0);
 }
 
 TEST(ConfigSameFaultFormIsADeviceFaultOrRejectedInAServer)
@@ -3282,7 +3309,7 @@ TEST(ConfigServerDisconnectNeedsConnections)
 			 SERVER_MODES[i].name, SERVER_MODES[i].path_option);
 		if (tcp_like)
 		{
-			c = load_ok(text);
+			c = load_config_ok(text);
 			ASSERT_EQ(c.endpoints[0].faults.present, FAULT_BIT(FAULT_DISCONNECT));
 			continue;
 		}

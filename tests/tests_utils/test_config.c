@@ -16,3 +16,22 @@ ts_load_config_text(const char* text, config_t* config, char* err, u32 err_size)
 	arena_release(scratch);
 	return ok;
 }
+
+bool
+ts_load_devices(const char* text, ts_loaded_t* out, char* err, u32 err_size)
+{
+	elk_t*	ctx = NULL;
+
+	memset(out, 0, sizeof(*out));
+	if (elk_create(&ctx) != ELK_OK ||
+	    elk_load_config_text(ctx, text) != ELK_OK)
+	{
+		snprintf(err, err_size, "%s", ctx ? elk_last_error(ctx) : "cannot create a context");
+		elk_destroy(ctx);
+		return false;
+	}
+	out->device_count = (u32)elk_device_count(ctx);
+	for (u32 i = 0; i < out->device_count; i++)
+		out->devices[i] = elk_device_at(ctx, i);
+	return true;
+}
