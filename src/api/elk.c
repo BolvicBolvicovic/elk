@@ -195,19 +195,21 @@ elk_version(void)
 	return VERSION_STRING(ELK_VERSION_MAJOR, ELK_VERSION_MINOR, ELK_VERSION_PATCH);
 }
 
-/** @brief Creates a context whose arena reserves @p reserve bytes (0: the default arena). */
+/** @brief Creates a context whose arena reserves @p reserve bytes. */
 static elk_result_t
 context_create(elk_t** out, u32 reserve)
 {
-	arena_t*	arena = reserve ?
-		arena_alloc(&(arena_parameters_t){
-			.flags			= ARENA_FLAGS_DEFAULT,
-			.reserve_size		= reserve,
-			.commit_size		= MIN(reserve, ARENA_COMMIT_SIZE_DEFAULT),
-			.allocation_site_file	= __FILE__,
-			.allocation_site_line	= __LINE__,
-		}) :
-		ARENA_ALLOC();
+	/* ARENA_ALLOC() sets every default, so naming a field again overrides it. */
+#pragma GCC diagnostic push
+#ifdef __clang__
+#pragma GCC diagnostic ignored "-Winitializer-overrides"
+#else
+#pragma GCC diagnostic ignored "-Woverride-init"
+#endif
+	arena_t*	arena = ARENA_ALLOC(
+		.reserve_size	= reserve,
+		.commit_size	= MIN(reserve, ARENA_COMMIT_SIZE_DEFAULT));
+#pragma GCC diagnostic pop
 	elk_t*	ctx   = NULL;
 
 	*out = NULL;
@@ -236,7 +238,7 @@ context_create(elk_t** out, u32 reserve)
 elk_result_t
 elk_create(elk_t** out)
 {
-	return context_create(out, 0);
+	return context_create(out, ARENA_RESERVE_SIZE_DEFAULT);
 }
 
 void
