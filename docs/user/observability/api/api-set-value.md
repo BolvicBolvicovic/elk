@@ -26,7 +26,7 @@ PUT /api/devices/{unit}/{space}/{address}/value
 | Status | When |
 |---|---|
 | 400 | malformed JSON, an unknown field or a missing `value` |
-| 422 | no point starts at the address, or a machine drives the point |
+| 422 | no point starts at the address, a machine drives the point, or the value is outside the point's `(range ...)` |
 
 ## Examples
 

@@ -94,8 +94,20 @@ the wildcards `+` or `#`.
 needed). The point's start value must lie inside: a static value, a ramp's `from` and `to`, a sine's
 `offset +- amplitude`, a lag's `initial` and a lag's constant goal `gain * target + offset`; the load
 fails with the point's name otherwise. A bool, string or clock point refuses a range. It is listed as
-`min` and `max` in [List points](../../observability/api/api-list-points.md). Refusing writes outside
-it is not done yet.
+`min` and `max` in [List points](../../observability/api/api-list-points.md).
+
+- **Writes outside it are refused.** A Modbus client write that would leave the point outside gets
+  exception 03 (illegal data value), and nothing of that request is written. The check is on the value
+  the point would hold afterwards, so a 32-bit point written as two single-register requests can be
+  refused on the first: write all of a ranged point's registers in one request. A write the point
+  refuses for another reason (read-only, machine-driven, undefined address) keeps answering exception 02.
+  The C and Python writes of the host (`elk_device_write()`, `elk_device_set_value()`,
+  `elk_device_set_point_value()`) fail with an error, and the HTTP value writes answer 422.
+- **The model saturates at it.** A ramp, sine or lag with noise or degradation drift never leaves the
+  range; it sticks at `min` or `max` like a sensor at the end of its span.
+- **What is not checked:** machines and point actions (their `set!` and `(set ...)`), so a machine can
+  still drive a point out of range on purpose, and value faults (an `error` or `sensor-disconnect`
+  fault is the point of injecting one).
 
 **`(unit "Text")`** names the unit of the value (`"degC"`, `"bar"`, `"m3/h"`), at most
 15 bytes. It is metadata: no value, register or encoding changes, so the config still holds the raw
