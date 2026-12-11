@@ -6,6 +6,7 @@
 #include "elk.h"
 #include "net/net_link.h"
 #include "os/os_time.h"
+#include "os/os_wait.h"
 #include "util/log.h"
 #include "vlib/macros.h"
 #include <stdio.h>
@@ -127,7 +128,19 @@ out_maintain(net_tcp_out_t* out, u64 now_ms)
 		out_connect_start(out, now_ms);
 	if (out->state == NET_OUT_CONNECTING &&
 	    now_ms >= out->connect_deadline_ms)
-		out_connect_check(out, now_ms);
+	{
+		/* SO_ERROR is 0 while the connect is still in progress, so only a writable socket
+		 * finished it; otherwise the time is up. */
+		os_wait_entry_t	fd = { .fd = out->fd, .events = OS_WAIT_OUT };
+
+		if (os_wait(&fd, 1, 0) > 0)
+			out_connect_check(out, now_ms);
+		else
+		{
+			LOG_DEBUG("%s: connect: timed out", out->peer);
+			out_close(out, NET_CLOSE_ERROR, now_ms);
+		}
+	}
 }
 
 /* Drops the head frame from the queue. */

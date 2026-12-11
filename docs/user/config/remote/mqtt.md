@@ -56,7 +56,8 @@ the decimal digits for integers, the shortest round-trip form for floats and the
 points.
 
 **The connection.** elk opens the connection itself, with a clean session and the remote name as
-the client id. A connection that fails or drops is retried with an exponential backoff from 500 ms
+the client id. A TCP connection that is not established within 5 s, or whose CONNECT gets no CONNACK within 10 s,
+is dropped. A connection that fails or drops is retried with an exponential backoff from 500 ms
 up to 30 s; a connection that stayed up for 10 s resets the backoff. Every 60 s of silence elk
 sends a PINGREQ, and a PINGRESP that arrives more than 10 s late drops the connection. There is no
 TLS, no authentication, no `unit-id`, no `timeout-ms`, `retries` or `byte-timeout-ms` yet, and no
