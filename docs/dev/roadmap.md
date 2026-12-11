@@ -216,10 +216,12 @@ free; the cost of churn is that every change is paid again in Python, wasm and t
 7. Imperative as the fallback: runtime changes stay incremental (`elk_add_*`/`elk_remove_*` for
    devices, endpoints, faults, bindings), because a test adds a device, pulls a link or changes a
    fault mid-run without rebuilding the context. They are built on the same tables.
-8. Handles become small values instead of pointers: `{ uint32_t index, gen; }` per kind
-   (`elk_device_id`, ...). The index is the entry's position in the description, so the user
-   usually knows it already; the generation makes a stale id fail cleanly after a removal. Calls
-   take the context and lock it (`elk_device_set_value(ctx, id, ...)`).
+8. Naming the context's objects is decided together with the remove calls of step 7, once for
+   every kind (devices, endpoints, remotes, links, bindings), because it only matters once
+   something can be removed. Today devices and endpoints are pointers and remotes are names.
+   - Preferred: keep pointers, and a pointer becomes invalid when its object is removed.
+   - Alternative, if an old pointer silently naming a newer object is not acceptable:
+     `{ uint32_t index, gen; }` values for every kind, with calls that take the context.
 9. Links, endpoints and bindings in `include/elk.h`, Python and config; the context supervises
     them. The low-level `elk_step()`/`elk_poll_fds()` stay.
 
