@@ -40,6 +40,8 @@ struct broker_t
 	atomic_bool	stop;
 	atomic_bool	connected;	/**< a CONNECT arrived */
 	atomic_uint	records;	/**< publishes recorded so far */
+	atomic_uint	connects;	/**< connections accepted so far */
+	bool		mute;		/**< never answer CONNECT (set before broker_start) */
 	char		client_id[BROKER_CLIENT_MAX];
 	char		topics[BROKER_RECORDS_MAX][BROKER_TOPIC_MAX];
 	char		payloads[BROKER_RECORDS_MAX][BROKER_PAYLOAD_MAX];
@@ -137,8 +139,23 @@ broker_session(broker_t* b, int fd)
 	u8		body[BROKER_BODY_MAX];
 	u8		type = 0;
 	u32		len = 0;
-	int		rc = broker_packet(b, fd, &type, body, &len);
+	int		rc;
 
+	atomic_fetch_add(&b->connects, 1);
+	if (b->mute)
+	{
+		/* Accepts and reads, never answers; ends when the client closes. */
+		while (!atomic_load(&b->stop))
+		{
+			struct pollfd	p = { .fd = fd, .events = POLLIN };
+
+			if (poll(&p, 1, 50) > 0 &&
+			    recv(fd, body, sizeof(body), 0) <= 0)
+				return;
+		}
+		return;
+	}
+	rc = broker_packet(b, fd, &type, body, &len);
 	if (rc != 1 ||
 	    type != 0x10)
 		return;
@@ -194,13 +211,14 @@ broker_thread(void* arg)
 }
 
 static bool
-broker_start(broker_t* b)
+broker_start_mode(broker_t* b, bool mute)
 {
 	struct sockaddr_in	addr = { .sin_family = AF_INET, .sin_addr.s_addr = htonl(INADDR_LOOPBACK) };
 	socklen_t		len = sizeof(addr);
 	int			on = 1;
 
 	memset(b, 0, sizeof(*b));
+	b->mute = mute;
 	b->fd = socket(AF_INET, SOCK_STREAM, 0);
 	if (b->fd < 0)
 		return false;
@@ -221,6 +239,12 @@ broker_start(broker_t* b)
 		return false;
 	}
 	return true;
+}
+
+static bool
+broker_start(broker_t* b)
+{
+	return broker_start_mode(b, false);
 }
 
 /* DEFER callback: stops the thread and closes the listener. Safe to call twice. */
@@ -325,6 +349,29 @@ TEST(MqttPublishesOnConnectAndOnChange)
 	ASSERT(wait_publish(ctx, &broker, counter_topic(&broker, temp, sizeof(temp)), "1", WAIT_MS));
 	ASSERT(atomic_load(&broker.connected));
 	ASSERT_MSG(strcmp(broker.client_id, "broker") == 0, "client id: %s", broker.client_id);
+}
+
+TEST(MqttReconnectsWhenTheBrokerNeverAnswersConnect)
+{
+	broker_t	broker;
+	elk_t*		ctx;
+	u64		deadline;
+
+	ASSERT(broker_start_mode(&broker, true));
+	DEFER(broker_stop, &broker);
+	ctx = start_context(&broker,
+			    "(device \"boiler\" (id (modbus 1) (mqtt \"/boiler\"))\n"
+			    "  (point \"temperature\" (id (modbus (holding 0)) (mqtt \"/temperature\")) (type float32) (static 3.14)\n"
+			    "         readable))");
+	DEFER(ts_defer_destroy, &ctx);
+	/* The broker accepts the TCP connection and stays silent: the CONNACK deadline (10 s) drops it
+	 * and the publisher connects again. */
+	deadline = os_now_ms() + 15000;
+	while (atomic_load(&broker.connects) < 2 &&
+	       os_now_ms() < deadline)
+		(void)elk_step(ctx, 50);
+	ASSERT_MSG(atomic_load(&broker.connects) >= 2, "connects: %u", atomic_load(&broker.connects));
+	ASSERT_EQ(atomic_load(&broker.records), 0u);
 }
 
 TEST(MqttPublishesWithoutAnEndpoint)

@@ -423,8 +423,8 @@ mt_connected(void* actx, u64 now_ms)
 {
 	mqtt_publisher_t* pub = actx;
 
-	(void)now_ms;
 	pub->session_up   = false;
+	pub->connack_deadline_ms = now_ms + (u64)MQTT_PUB_CONNACK_TIMEOUT_S * 1000;
 	pub->close_req    = false;
 	pub->rx_len       = 0;
 	pub->awaiting_pong = false;
@@ -459,7 +459,7 @@ mt_deadline(void* actx, u64 now_ms)
 	bool	drained = net_tcp_out_pending(&pub->out) == 0;
 
 	if (!pub->session_up)
-		return 0;
+		return pub->connack_deadline_ms;
 	/* Changes the queue could not take: poll again as soon as it drained (until then the medium
 	 * waits for the socket to take the queued bytes). A full hold drains at its due times. */
 	if (pub->backlog &&
@@ -492,7 +492,11 @@ mt_tick(void* actx, u64 now_ms)
 		return;
 	mt_ensure_watch(pub);
 	if (!pub->session_up)
+	{
+		if (now_ms >= pub->connack_deadline_ms)
+			mt_violation(pub, "the broker did not answer CONNECT");
 		return;
+	}
 	mt_release_held(pub, now_ms);
 	if (pub->awaiting_pong &&
 	    now_ms >= pub->pong_deadline_ms)

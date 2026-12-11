@@ -22,7 +22,8 @@
  * publishes and then restarts the device; `delay` holds the publish (each one on its own, up to
  * MQTT_PUB_HELD_MAX at once, sent when its delay is over; a change that finds the hold full stays
  * changed in the watch until there is room); `corrupt` flips the last payload byte. Keep-alive: a PINGREQ every MQTT_PUB_KEEPALIVE_S of silence, and a PINGRESP that is
- * more than MQTT_PUB_PONG_TIMEOUT_S late drops the connection (the medium reconnects).
+ * more than MQTT_PUB_PONG_TIMEOUT_S late drops the connection (the medium reconnects), as does a CONNACK more than
+ * MQTT_PUB_CONNACK_TIMEOUT_S late.
  *
  * The watch is built at the first tick that has devices and built again, in the publisher's own two
  * arenas taking turns, when a device or a point was added since: late points are published too,
@@ -49,6 +50,7 @@ enum
 	MQTT_PUB_RX_MAX		= 1024,	/**< bytes of broker packets buffered before a violation */
 	MQTT_PUB_FRAME_MAX	= 768,	/**< longest frame built: topic, payload and header */
 	MQTT_PUB_KEEPALIVE_S	= 60,	/**< PINGREQ after this much silence */
+	MQTT_PUB_CONNACK_TIMEOUT_S = 10,	/**< a CONNACK later than this drops the connection */
 	MQTT_PUB_PONG_TIMEOUT_S	= 10,	/**< a PINGRESP later than this drops the connection */
 	MQTT_PUB_CLIENT_ID_MAX	= 64,	/**< client id of the CONNECT (the remote name) plus the NUL */
 	MQTT_PUB_ROOT_MAX	= 280,	/**< topic root "address:port" of every publish plus the NUL */
@@ -86,6 +88,7 @@ struct mqtt_publisher_t
 	u8		rx[MQTT_PUB_RX_MAX];	/**< broker bytes up to the end of the current packet */
 	u32		rx_len;
 	bool		session_up;		/**< a CONNACK with return code 0 arrived */
+	u64		connack_deadline_ms;	/**< drop the connection if no CONNACK arrived by then */
 	bool		close_req;		/**< the adapter asks the medium to drop the connection */
 	bool		awaiting_pong;
 	u64		ping_at_ms;		/**< send the next PINGREQ then (0 = on the next tick) */

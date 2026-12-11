@@ -314,6 +314,33 @@ TEST(OutConnectsOnceTheServerAppears)
 	ASSERT_EQ(f->echo.connects, 1u);
 }
 
+/* A connect that never completes (the listener's backlog is full, the SYN is dropped) is not a
+ * connection when the connect timeout passes. */
+TEST(OutConnectTimeoutIsNotAConnection)
+{
+	fix_t*		f = &fix;
+	os_socket_t	fill[8];
+	os_addr_t	addr;
+
+	DEFER(fix_cleanup, f);
+	fix_start(f, false);
+	f->listener = net_tcp_listen("127.0.0.1", f->port, 0);
+	ASSERT(os_socket_valid(f->listener));
+	ASSERT(os_addr_parse(&addr, "127.0.0.1", f->port));
+	for (u32 i = 0; i < 8u; i++)
+	{
+		fill[i] = os_socket_open(&addr, false);
+		ASSERT(os_socket_valid(fill[i]));
+		(void)os_connect(fill[i], &addr);
+	}
+	/* The first attempts may complete from the queue; only a connection the listener never accepted
+	 * and that the medium reports must be a real one. */
+	(void)pump(f, NULL, 1200);
+	for (u32 i = 0; i < 8u; i++)
+		os_socket_close(fill[i]);
+	ASSERT_EQ(f->echo.connects, 0u);
+}
+
 TEST(OutReconnectsWhenTheServerCloses)
 {
 	fix_t* f = &fix;
