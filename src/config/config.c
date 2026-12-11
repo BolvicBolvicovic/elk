@@ -695,7 +695,7 @@ parse_forms(form_ctx_t* ctx, s7_pointer forms, arena_t* arena, config_t* config)
 		form_enter(ctx, s7_car(p));
 		if (head &&
 		    strcmp(head, "remote") == 0 &&
-		    !config_remote_parse(ctx, s7_car(p), config))
+		    !config_remote_parse(ctx, s7_car(p), arena, config))
 			return false;
 	}
 	for (s7_pointer p = forms; s7_is_pair(p); p = s7_cdr(p))

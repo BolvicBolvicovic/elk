@@ -11,8 +11,8 @@
 /**
  * @brief Reads one (remote ...) form into config->remotes and registers its name in ctx.
  *
- * Reports errors through ctx->err. The remote's index for actions is ctx->remote_count before the call.
+ * The strings of the options are copied into `arena`. Reports errors through ctx->err. The remote's index for actions is ctx->remote_count before the call.
  */
-bool	config_remote_parse(form_ctx_t* ctx, s7_pointer form, config_t* config);
+bool	config_remote_parse(form_ctx_t* ctx, s7_pointer form, arena_t* arena, config_t* config);
 
 #endif

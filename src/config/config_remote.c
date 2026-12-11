@@ -8,20 +8,29 @@
 #include "vlib/macros.h"
 #include <string.h>
 
-static inline bool
-copy_text(form_ctx_t* ctx, const char* what, const char* value, char* out, u32 size)
+/** @brief Stores a copy of a non-empty `value` of at most `max` characters in `arena`. */
+static bool
+copy_text(form_ctx_t* ctx, arena_t* arena, const char* what, const char* value, u32 max, const char** out)
 {
-	if (!value[0])
+	size_t	len = strlen(value);
+	char*	copy;
+
+	if (!len)
 		return form_fail(ctx, "remote: %s must not be empty", what);
-	if (strlen(value) >= size)
-		return form_fail(ctx, "remote: %s is too long (max %u characters)", what, size - 1);
-	strcpy(out, value);
+	if (len > max)
+		return form_fail(ctx, "remote: %s is too long (max %u characters)", what, max);
+	/* Rounded up to 8 so that the next arena struct stays aligned. */
+	copy = ARENA_PUSH_ARRAY_ALIGNED(arena, char, (len + 8) & ~(size_t)7, 8);
+	if (!copy)
+		return form_fail(ctx, "out of memory while reading a remote");
+	memcpy(copy, value, len + 1);
+	*out = copy;
 	return true;
 }
 
 #if WITH_TLS
 static bool
-parse_tls(form_ctx_t* ctx, s7_pointer options, config_remote_t* r)
+parse_tls(form_ctx_t* ctx, s7_pointer options, arena_t* arena, elk_remote_options_t* r)
 {
 	static const char* const keys[] = { "ca-certificate", "certificate", "private-key", "server-name",
 					    "verify" };
@@ -31,7 +40,7 @@ parse_tls(form_ctx_t* ctx, s7_pointer options, config_remote_t* r)
 	const char*	name = NULL;
 	bool		verify = true;
 
-	if (r->transport != ELK_TRANSPORT_TCP)
+	if (r->options.transport != ELK_TRANSPORT_TCP)
 		return form_fail(ctx, "remote '%s': tls is only valid for the tcp transport", r->name);
 	if (!form_check_keys(ctx, options, keys, ARRAY_COUNT(keys), "tls") ||
 	    !form_opt_string(ctx, options, "ca-certificate", &ca) ||
@@ -42,19 +51,19 @@ parse_tls(form_ctx_t* ctx, s7_pointer options, config_remote_t* r)
 		return false;
 	if (key && !cert)
 		return form_fail(ctx, "remote '%s': tls private-key needs a certificate", r->name);
-	if ((ca && !copy_text(ctx, "tls ca-certificate", ca, r->tls_ca_file, sizeof(r->tls_ca_file))) ||
-	    (cert && !copy_text(ctx, "tls certificate", cert, r->tls_cert_file, sizeof(r->tls_cert_file))) ||
-	    (key && !copy_text(ctx, "tls private-key", key, r->tls_key_file, sizeof(r->tls_key_file))) ||
-	    (name && !copy_text(ctx, "tls server-name", name, r->tls_server_name, sizeof(r->tls_server_name))))
+	if ((ca && !copy_text(ctx, arena, "tls ca-certificate", ca, ENDPOINT_TLS_PATH_MAX - 1, &r->options.tls_ca_file)) ||
+	    (cert && !copy_text(ctx, arena, "tls certificate", cert, ENDPOINT_TLS_PATH_MAX - 1, &r->options.tls_cert_file)) ||
+	    (key && !copy_text(ctx, arena, "tls private-key", key, ENDPOINT_TLS_PATH_MAX - 1, &r->options.tls_key_file)) ||
+	    (name && !copy_text(ctx, arena, "tls server-name", name, 255, &r->options.tls_server_name)))
 		return false;
-	r->tls        = true;
-	r->tls_verify = verify;
+	r->options.tls_enabled = true;
+	r->options.tls_verify  = verify;
 	return true;
 }
 #endif
 
 bool
-config_remote_parse(form_ctx_t* ctx, s7_pointer form, config_t* config)
+config_remote_parse(form_ctx_t* ctx, s7_pointer form, arena_t* arena, config_t* config)
 {
 	FORM_SCOPE(ctx, form);
 	static const char* const keys[] = { "transport", "address", "port", "path", "baud", "data-bits", "parity",
@@ -65,7 +74,8 @@ config_remote_parse(form_ctx_t* ctx, s7_pointer form, config_t* config)
 	static const char* const serial_only[] = { "path", "baud", "data-bits", "parity", "stop-bits", "rs485",
 					      "rts-active", "rts-delay-before-us", "rts-delay-after-us" };
 	static const char* const client_only[] = { "unit-id", "timeout-ms", "retries", "byte-timeout-ms" };
-	config_remote_t* r = NULL;
+	elk_remote_options_t* r = NULL;
+	elk_transport_t	transport = ELK_TRANSPORT_TCP;
 	s7_pointer	options = NULL;
 	const char*	name = NULL;
 	const char*	text = NULL;
@@ -100,31 +110,32 @@ config_remote_parse(form_ctx_t* ctx, s7_pointer form, config_t* config)
 	}
 
 	r = &config->remotes[config->remote_count];
-	memset(r, 0, sizeof(*r));
-	strcpy(r->name, name);
+	*r = (elk_remote_options_t){ .options = { .tls_verify = true } };
+	if (!copy_text(ctx, arena, "name", name, REMOTE_NAME_MAX - 1, &r->name))
+		return false;
 	options = s7_cddr(form);
 	if (!form_check_keys(ctx, options, keys, ARRAY_COUNT(keys), "remote"))
 		return false;
-	r->transport = ELK_TRANSPORT_TCP;
-	if (!form_opt_transport(ctx, options, "transport", TRANSPORT_CLIENT, &r->transport))
+	if (!form_opt_transport(ctx, options, "transport", TRANSPORT_CLIENT, &transport))
 		return false;
-	serial = transport_is(r->transport, TRANSPORT_SERIAL);
+	r->options.transport = transport;
+	serial = transport_is(transport, TRANSPORT_SERIAL);
 
 	for (u32 i = 0; i < ARRAY_COUNT(network_only); i++)
 	{
 		if (serial &&
 		    !form_is_absent(ctx, form_find(ctx, options, network_only[i])))
 			return form_fail(ctx, "remote '%s': %s is not valid for transport %s", name, network_only[i],
-					 elk_transport_name(r->transport));
+					 elk_transport_name(transport));
 	}
 	for (u32 i = 0; i < ARRAY_COUNT(serial_only); i++)
 	{
 		if (!serial &&
 		    !form_is_absent(ctx, form_find(ctx, options, serial_only[i])))
 			return form_fail(ctx, "remote '%s': %s is not valid for transport %s", name, serial_only[i],
-					 elk_transport_name(r->transport));
+					 elk_transport_name(transport));
 	}
-	if (r->transport == ELK_TRANSPORT_MQTT)
+	if (transport == ELK_TRANSPORT_MQTT)
 	{
 		for (u32 i = 0; i < ARRAY_COUNT(client_only); i++)
 		{
@@ -142,7 +153,7 @@ config_remote_parse(form_ctx_t* ctx, s7_pointer form, config_t* config)
 	    !form_opt_parity(ctx, options, "parity", &parity) ||
 	    !form_opt_int(ctx, options, "stop-bits", 1, 2, &stop_bits) ||
 	    !form_opt_rs485(ctx, options, &rs485) ||
-	    !form_opt_int(ctx, options, "unit-id", 1, transport_is(r->transport, TRANSPORT_MBAP) ? 255 : 247,
+	    !form_opt_int(ctx, options, "unit-id", 1, transport_is(transport, TRANSPORT_MBAP) ? 255 : 247,
 			  &unit) ||
 	    !form_opt_int(ctx, options, "timeout-ms", 1, 86400000, &timeout) ||
 	    !form_opt_int(ctx, options, "retries", 0, 10, &retries) ||
@@ -154,13 +165,11 @@ config_remote_parse(form_ctx_t* ctx, s7_pointer form, config_t* config)
 				 name);
 	if (text)
 	{
-		if (strlen(text) >= sizeof(r->address))
-			return form_fail(ctx, "remote '%s': address is too long (max %u characters)", name,
-					 (u32)sizeof(r->address) - 1);
 		if (!os_ip_is_literal(text))
 			return form_fail(ctx, "remote '%s': address '%s' must be an IP address (a name would be resolved "
 					 "while the servers wait)", name, text);
-		strcpy(r->address, text);
+		if (!copy_text(ctx, arena, "address", text, 255, &r->options.address))
+			return false;
 	}
 	text = NULL;
 	if (!form_opt_string(ctx, options, "path", &text))
@@ -168,44 +177,52 @@ config_remote_parse(form_ctx_t* ctx, s7_pointer form, config_t* config)
 	if (serial)
 	{
 		if (!text)
-			return form_fail(ctx, "remote '%s': transport %s needs (path \"DEVICE\")", name, elk_transport_name(r->transport));
-		if (!copy_text(ctx, "path", text, r->path, sizeof(r->path)))
+			return form_fail(ctx, "remote '%s': transport %s needs (path \"DEVICE\")", name, elk_transport_name(transport));
+		if (!copy_text(ctx, arena, "path", text, ENDPOINT_PATH_MAX - 1, &r->options.path))
 			return false;
-		if (transport_is(r->transport, TRANSPORT_RTU) &&
+		if (transport_is(transport, TRANSPORT_RTU) &&
 		    data_bits != 8)
-			return form_fail(ctx, "remote '%s': transport %s uses 8 data bits", name, elk_transport_name(r->transport));
+			return form_fail(ctx, "remote '%s': transport %s uses 8 data bits", name, elk_transport_name(transport));
 	}
 
 	tls_form = form_find(ctx, options, "tls");
 	if (!form_is_absent(ctx, tls_form))
 	{
 #if WITH_TLS
-		if (!parse_tls(ctx, s7_cdr(tls_form), r))
+		if (!parse_tls(ctx, s7_cdr(tls_form), arena, r))
 			return false;
 #else
 		return form_fail(ctx, "tls: built without TLS support");
 #endif
 	}
 	if (!serial &&
-	    r->transport != ELK_TRANSPORT_MQTT &&
+	    transport != ELK_TRANSPORT_MQTT &&
 	    port == 0 &&
-	    !r->tls)
+	    !r->options.tls_enabled)
 		return form_fail(ctx, "remote '%s': a port is required (port N)", name);
-	if (r->transport == ELK_TRANSPORT_MQTT &&
+	if (transport == ELK_TRANSPORT_MQTT &&
 	    port == 0)
 		port = 1883;
+	if (!serial &&
+	    !r->options.address)
+		r->options.address = "127.0.0.1";
 
-	r->port            = (u16)port;
-	r->baud            = (u32)baud;
-	r->data_bits       = (u32)data_bits;
-	r->parity          = parity;
-	r->stop_bits       = (u32)stop_bits;
-	r->rs485           = rs485;
-	r->unit_id         = (u32)unit;
-	r->timeout_ms      = (u32)timeout;
-	r->retries         = (u32)retries;
-	r->byte_timeout_ms = (u32)byte_timeout;
-	if (r->transport == ELK_TRANSPORT_MQTT)
+	r->options.port            = (u16)port;
+	r->options.baud            = (u32)baud;
+	r->options.data_bits       = (u32)data_bits;
+	r->options.parity          = (elk_parity_t)parity;
+	r->options.stop_bits       = (u32)stop_bits;
+	r->options.rs485           = (elk_rs485_options_t){
+		.mode                = (elk_rs485_t)rs485.mode,
+		.rts_active_low      = rs485.rts_active_low,
+		.rts_delay_before_us = rs485.delay_before_us,
+		.rts_delay_after_us  = rs485.delay_after_us,
+	};
+	r->unit_id                 = (u8)unit;
+	r->options.timeout_ms      = (u32)timeout;
+	r->options.retries         = (u32)retries;
+	r->options.byte_timeout_ms = (u32)byte_timeout;
+	if (transport == ELK_TRANSPORT_MQTT)
 		ctx->remote_mqtt |= (u8)(1u << ctx->remote_count);
 	strcpy(ctx->remote_names[ctx->remote_count++], name);
 	config->remote_count++;
