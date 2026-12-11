@@ -324,7 +324,8 @@ TEST(OutConnectTimeoutIsNotAConnection)
 
 	DEFER(fix_cleanup, f);
 	fix_start(f, false);
-	f->listener = net_tcp_listen("127.0.0.1", f->port, 0);
+	/* Not 0: macOS reads that as the system maximum, and the connect would complete. */
+	f->listener = net_tcp_listen("127.0.0.1", f->port, 1);
 	ASSERT(os_socket_valid(f->listener));
 	ASSERT(os_addr_parse(&addr, "127.0.0.1", f->port));
 	for (u32 i = 0; i < 8u; i++)
