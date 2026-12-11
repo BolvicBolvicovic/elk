@@ -179,10 +179,14 @@ TEST(RemoteApiStepServesRemotesWithoutEndpointsOrDevices)
 	ASSERT_EQ(elk_device_get_value(dev, ELK_HOLDING, 3, &value), ELK_OK);
 	ASSERT_EQ(value, 42.0);
 
+	/* A stop makes the host step at once and ends that run; a later step serves the remotes again. */
 	elk_stop(ctx);
-	ASSERT_EQ(elk_step(ctx, 0), ELK_STEP_DONE);
 	ASSERT_EQ(elk_poll_fds(ctx, fds, 8, &n, &timeout), ELK_OK);
 	ASSERT(n == 0 && timeout == 0);
+	ASSERT_EQ(elk_step(ctx, 0), ELK_STEP_DONE);
+	ASSERT_EQ(elk_poll_fds(ctx, fds, 8, &n, &timeout), ELK_OK);
+	ASSERT(timeout > 0);
+	ASSERT_EQ(elk_step(ctx, 0), ELK_STEP_CONTINUE);
 }
 
 static void*

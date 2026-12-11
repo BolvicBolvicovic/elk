@@ -33,6 +33,7 @@
 #endif
 #include <math.h>
 #include <stdarg.h>
+#include <stdatomic.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -144,7 +145,7 @@ struct elk_t
 	remote_hub_t	remotes;	/**< PLCs the context is the master of, see elk_context_add_remote() */
 	device_t*	devices[ENDPOINT_MAX_DEVICES];
 	u32		device_count;
-	os_stop_flag_t	stopped;	/**< elk_stop() was called: elk_step() reports done */
+	os_stop_flag_t	stopped;	/**< elk_stop() was called: the next elk_step() reports done and clears it */
 	elk_endpoint_t* endpoints[ELK_MAX_ENDPOINTS];
 	char		error[1024];	/**< message of the last failed call; empty if none */
 	os_mutex_t	lock;		/**< recursive; held by every call that touches the context, released while a step waits */
@@ -3142,7 +3143,8 @@ elk_step(elk_t* ctx, int max_wait_ms)
 	bool		waited = false;
 	LOCK(ctx);
 
-	if (ctx->stopped)
+	/* A stop ends the run under way, not the context: reported once, a later step serves again. */
+	if (atomic_exchange(&ctx->stopped, 0))
 		return ELK_STEP_DONE;
 	/* Devices belong to the frame loop: no frame waits longer than this, served or not. */
 	if (ctx->device_count &&
@@ -3201,6 +3203,8 @@ elk_run(elk_t* ctx)
 	while ((rc = elk_step(ctx, ELK_FRAME_MS)) == ELK_STEP_CONTINUE)
 		;
 	LOCK(ctx);
+	/* The endpoints may have ended the run before a step saw the stop: it is used up either way. */
+	ctx->stopped = 0;
 	for (u32 i = 0; i < ELK_MAX_ENDPOINTS; i++)
 	{
 		if (ctx->endpoints[i] &&

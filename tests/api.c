@@ -3550,6 +3550,49 @@ TEST(ApiServersServeTheirAssignedDevicesTogether)
 	ASSERT_EQ(elk_run(ctx), 0);
 }
 
+/* elk_stop() ends the run under way, not the context: a later step or run serves again. */
+TEST(ApiContextRunsAgainAfterStop)
+{
+	elk_t*			ctx = NULL;
+	elk_device_t*		dev = NULL;
+	elk_point_t		p   = holding(0, 44);
+	elk_endpoint_options_t	o   = elk_endpoint_options_defaults();
+	elk_endpoint_t*		ep  = NULL;
+	u8			exception = 0;
+	int			fd;
+
+	DEFER(ts_defer_destroy, &ctx);
+	ASSERT_EQ(elk_create(&ctx), ELK_OK);
+	ASSERT_EQ(elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "d", &dev), ELK_OK);
+	ASSERT_EQ(elk_device_add_point(dev, &p), ELK_OK);
+	ASSERT_EQ(elk_device_add_endpoint(dev, "tcp"), ELK_OK);
+
+	/* A device-only simulation: the stop is reported once, then the devices tick again. */
+	elk_stop(ctx);
+	ASSERT_EQ(elk_step(ctx, 0), ELK_STEP_DONE);
+	ASSERT_EQ(elk_step(ctx, 0), ELK_STEP_CONTINUE);
+
+	/* A stop before the run is not lost: the run returns at once. */
+	elk_stop(ctx);
+	ASSERT_EQ(elk_run(ctx), 0);
+	ASSERT_EQ(elk_step(ctx, 0), ELK_STEP_CONTINUE);
+
+	/* A stopped and closed endpoint gives way to a new one that is served. */
+	o.id   = "tcp";
+	o.port = ts_free_port();
+	ASSERT_EQ(elk_endpoint_create(ctx, &o, &ep), ELK_OK);
+	elk_stop(ctx);
+	ASSERT_EQ(elk_run(ctx), 0);
+	elk_endpoint_close(ep);
+	o.port = ts_free_port();
+	ASSERT_EQ(elk_endpoint_create(ctx, &o, &ep), ELK_OK);
+	fd = ts_connect_loopback(o.port, AF_INET, 1000);
+	DEFER(ts_defer_close_fd, &fd);
+	ASSERT_EQ(fd >= 0);
+	ASSERT_EQ(mbap_read(ctx, fd, false, 1, &exception), 44);
+	ASSERT_EQ(elk_step(ctx, 0), ELK_STEP_CONTINUE);
+}
+
 #if WITH_CONFIG
 TEST(ApiLoadsSeveralServersFromAConfig)
 {
