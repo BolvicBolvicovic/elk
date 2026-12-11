@@ -195,10 +195,21 @@ elk_version(void)
 	return VERSION_STRING(ELK_VERSION_MAJOR, ELK_VERSION_MINOR, ELK_VERSION_PATCH);
 }
 
-elk_result_t
-elk_create(elk_t** out)
+/** @brief Creates a context whose arena reserves @p reserve bytes. */
+static elk_result_t
+context_create(elk_t** out, u32 reserve)
 {
-	arena_t*	arena = ARENA_ALLOC();
+	/* ARENA_ALLOC() sets every default, so naming a field again overrides it. */
+#pragma GCC diagnostic push
+#ifdef __clang__
+#pragma GCC diagnostic ignored "-Winitializer-overrides"
+#else
+#pragma GCC diagnostic ignored "-Woverride-init"
+#endif
+	arena_t*	arena = ARENA_ALLOC(
+		.reserve_size	= reserve,
+		.commit_size	= MIN(reserve, ARENA_COMMIT_SIZE_DEFAULT));
+#pragma GCC diagnostic pop
 	elk_t*	ctx   = NULL;
 
 	*out = NULL;
@@ -222,6 +233,12 @@ elk_create(elk_t** out)
 	remote_hub_init(&ctx->remotes);
 	*out = ctx;
 	return ELK_OK;
+}
+
+elk_result_t
+elk_create(elk_t** out)
+{
+	return context_create(out, ARENA_RESERVE_SIZE_DEFAULT);
 }
 
 void
@@ -2476,6 +2493,24 @@ entry_where(char* out, size_t size, const char* parent, const char* kind, const 
 		snprintf(out, size, "%s", entry);
 }
 
+/** @brief The most a build reserves up front; the arena still chains when a description needs more. */
+#define BUILD_ARENA_MAX	MB(256)
+
+/** @brief Bytes a description reserves before it is built, from its device, endpoint and remote counts. */
+static u32
+build_arena_reserve(const elk_options_t* options)
+{
+	u64	bytes = sizeof(elk_t) + PAGE_SIZE;
+
+	for (u32 i = 0; i < options->device_count; i++)
+		bytes += device_arena_bytes(options->devices[i].point_count);
+	bytes += (u64)options->endpoint_count * (sizeof(elk_endpoint_t) + endpoint_arena_bytes());
+	bytes += (u64)options->remote_count * remote_hub_arena_bytes();
+	/* Faults, function codes and custom faults are small but their tables are per entry. */
+	bytes += (u64)(options->device_count + options->endpoint_count + options->remote_count) * PAGE_SIZE;
+	return (u32)ALIGN(MIN(bytes, (u64)BUILD_ARENA_MAX), PAGE_SIZE);
+}
+
 elk_result_t
 elk_build(elk_t** out, const elk_options_t* options)
 {
@@ -2525,7 +2560,7 @@ elk_build(elk_t** out, const elk_options_t* options)
 			return build_options_error("%s.custom_fault_count is not 0 but custom_faults is NULL", device_where);
 	}
 
-	result = elk_create(out);
+	result = context_create(out, build_arena_reserve(options));
 	if (result != ELK_OK)
 		return result;
 	ctx = *out;

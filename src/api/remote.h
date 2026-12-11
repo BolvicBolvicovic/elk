@@ -77,6 +77,9 @@ struct remote_hub_t
 };
 
 /** @brief Prepares an empty hub whose ops operate on itself. */
+/** @brief Bytes one remote takes in a context arena, for sizing a build. */
+u32		remote_hub_arena_bytes(void);
+
 void		remote_hub_init(remote_hub_t* hub);
 
 /**

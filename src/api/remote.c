@@ -134,6 +134,12 @@ op_age_ms(remote_hub_t* hub, u8 remote, u64 now_ms)
 	return (f64)(now_ms > r->last_ok_ms ? now_ms - r->last_ok_ms : 0);
 }
 
+u32
+remote_hub_arena_bytes(void)
+{
+	return sizeof(remote_t);
+}
+
 void
 remote_hub_init(remote_hub_t* hub)
 {

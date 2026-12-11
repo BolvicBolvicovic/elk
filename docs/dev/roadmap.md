@@ -205,9 +205,11 @@ free; the cost of churn is that every change is paid again in Python, wasm and t
      (`devices[boiler].points[temperature]`, `endpoints[plc]: faults[error]`).
      `examples/embed_tcp.c` builds that way, and Python's `Context.build()` fills the same structs
      through ctypes and calls `elk_build()` (function codes and custom faults are registered right
-     after the call, because their callbacks are Python objects). Still open: the config loader
-     uses the imperative path, the build does not reserve the arena from the option counts yet, the
-     playground's C example is not switched, and machines, point actions and links are not fields
+     after the call, because their callbacks are Python objects). `elk_build()` sizes its arena
+     from the description (`device_arena_bytes()`, `endpoint_arena_bytes()`,
+     `remote_hub_arena_bytes()`), up to 256 MB, and still chains if a description needs more. Still
+     open: the config loader uses the imperative path, the playground's C example is not switched,
+     and machines, point actions and links are not fields
      — machines and point actions have no programmatic API either, so they need a design before
      they can be described.
    - References inside the description: by name in what people write (config, Python), resolved to
