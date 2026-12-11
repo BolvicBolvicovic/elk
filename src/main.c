@@ -733,6 +733,17 @@ run(const cli_t* cli, elk_t* ctx)
 	}
 	if (count == 0)
 	{
+		/* --web and --endpoint apply to an endpoint of the config; with none they would be ignored. */
+		if (cli->endpoint_id)
+		{
+			fprintf(stderr, "%s: no endpoint with id '%s'\n", cli->config_path, cli->endpoint_id);
+			return 2;
+		}
+		if (cli->web)
+		{
+			fprintf(stderr, "%s: --web needs an (endpoint ...) to serve the web UI on\n", cli->config_path);
+			return 2;
+		}
 		/* No endpoint: --check validates the file; a run simulates its devices and serves its remotes. */
 		if (cli->check == CHECK_OFF)
 		{

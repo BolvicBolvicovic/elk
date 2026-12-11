@@ -43,6 +43,11 @@ view_log_sink(void* user, log_level_t level, const char* message)
 bool
 view_open(view_t* view, arena_t* arena, u32 interval_ms)
 {
+	/* The buffers come from the arena, which never frees: a closed view keeps them for the
+	 * next open (the table and the lines modes each have their own). */
+	char*	frame = view->frame;
+	u64	(*shown)[DEVICE_MAX_POINTS] = view->shown;
+
 	if (view->interval_ms)
 	{
 		view->interval_ms = interval_ms;
@@ -52,14 +57,24 @@ view_open(view_t* view, arena_t* arena, u32 interval_ms)
 	view->json  = log_format() == LOG_FORMAT_JSON;
 	view->table = !view->json &&
 		      os_console_terminal(NULL, NULL);
+	view->frame = frame;
+	view->shown = shown;
 	if (view->table)
-		view->frame = ARENA_PUSH_ARRAY_ALIGNED(arena, char, VIEW_FRAME_MAX, 16);
+	{
+		if (!view->frame)
+			view->frame = ARENA_PUSH_ARRAY_ALIGNED(arena, char, VIEW_FRAME_MAX, 16);
+		if (!view->frame)
+			return false;
+	}
 	else
-		view->shown = (u64 (*)[DEVICE_MAX_POINTS])ARENA_PUSH_ARRAY_ALIGNED(
-			arena, u64, (u64)VIEW_MAX_DEVICES * DEVICE_MAX_POINTS, 16);
-	if (!view->frame &&
-	    !view->shown)
-		return false;
+	{
+		if (!view->shown)
+			view->shown = (u64 (*)[DEVICE_MAX_POINTS])ARENA_PUSH_ARRAY_ALIGNED(
+				arena, u64, (u64)VIEW_MAX_DEVICES * DEVICE_MAX_POINTS, 16);
+		if (!view->shown)
+			return false;
+		memset(view->shown, 0, sizeof(*view->shown) * VIEW_MAX_DEVICES);
+	}
 	if (view->table &&
 	    !log_get_sink())
 	{
@@ -94,7 +109,7 @@ point_text(const device_t* dev, const point_t* point, bool json, char* value, u3
 	u32	used = 0;
 
 	if (point->type != VT_STRING &&
-	    device_get_point(dev, point->space, point->address, &val))
+	    device_get_point_at(dev, (u32)(point - dev->points), &val))
 	{
 		number = val.type == VAL_BOOL ? (val.b ? 1.0 : 0.0) : val.n;
 		if (!isfinite(number))
@@ -105,7 +120,18 @@ point_text(const device_t* dev, const point_t* point, bool json, char* value, u3
 		return;
 	}
 	if (point->type == VT_STRING)
-		(void)device_get_string(dev, point->space, point->address, text, sizeof(text));
+	{
+		u8	bytes[2 * DEVICE_MAX_STRING_REGISTERS];
+		u32	len = 0;
+
+		decode_string(point->byte_order, point->space == SPACE_NONE ? point->words :
+			      &dev->spaces[point->space].value[point->address], point->length, bytes);
+		while (len < 2u * point->length &&
+		       bytes[len] != 0)
+			len++;
+		memcpy(text, bytes, len);
+		text[len] = '\0';
+	}
 
 	value[used++] = '"';
 	for (const char* c = text; *c && used + 7 < size; c++)
@@ -153,16 +179,28 @@ view_render_lines(view_t* view, device_t* const* devices, u32 count, bool all, u
 			if (view->json)
 			{
 				char escaped[6 * DEVICE_NOTE_MAX] = "";
+				char name[6 * DEVICE_POINT_NAME_MAX] = "";
 
 				if (point->note)
 					log_json_escape(escaped, sizeof(escaped), point->note);
-				fprintf(out, "{\"unit\":%u,\"space\":\"%s\",\"address\":%u,\"value\":%s%s%s%s}\n",
-					dev->unit_id, space_name(point->space), point->address, value,
+				if (point->space == SPACE_NONE &&
+				    point->name)
+					log_json_escape(name, sizeof(name), point->name);
+				fprintf(out, "{\"unit\":%u,\"space\":\"%s\",\"address\":%u,%s%s%s\"value\":%s%s%s%s}\n",
+					dev->unit_id, space_name(point->space), point->address,
+					name[0] ? "\"name\":\"" : "", name, name[0] ? "\"," : "", value,
 					point->note ? ",\"note\":\"" : "", escaped, point->note ? "\"" : "");
 			}
 			else
-				fprintf(out, "unit %u %s %u = %s%s%s\n", dev->unit_id, space_name(point->space),
-					point->address, value, point->note ? "  # " : "", point->note ? point->note : "");
+			{
+				char	addr[12];
+
+				/* An unmapped point has no address: its name (if any) takes the place of one. */
+				snprintf(addr, sizeof(addr), "%u", point->address);
+				fprintf(out, "unit %u %s %s = %s%s%s\n", dev->unit_id, space_name(point->space),
+					point->space != SPACE_NONE ? addr : point->name ? point->name : "-", value,
+					point->note ? "  # " : "", point->note ? point->note : "");
+			}
 		}
 	}
 }
@@ -247,7 +285,7 @@ view_render_table(view_t* view, device_t* const* devices, u32 count, u32 rows, u
 			n = (u32)strlen(value);
 			if (n > width)
 				width = n > 24 ? 24 : n;
-			notes = notes || point->note;
+			notes = notes || point->note || (point->space == SPACE_NONE && point->name);
 		}
 	}
 	if (!notes)
@@ -263,12 +301,21 @@ view_render_table(view_t* view, device_t* const* devices, u32 count, u32 rows, u
 
 		for (u32 i = 0; i < dev->point_count && printed < shown; i++, printed++)
 		{
-			const point_t* point = &dev->points[i];
+			const point_t*	point = &dev->points[i];
+			char		addr[12] = "-";
+			char		label[DEVICE_POINT_NAME_MAX + DEVICE_NOTE_MAX + 4] = "";
 
+			/* An unmapped point has no address: its name takes the place of one. */
+			if (point->space != SPACE_NONE)
+				snprintf(addr, sizeof(addr), "%u", point->address);
+			else if (point->name)
+				snprintf(label, sizeof(label), "%s%s", point->name, point->note ? " - " : "");
+			if (point->note)
+				snprintf(label + strlen(label), sizeof(label) - strlen(label), "%s", point->note);
 			point_text(dev, point, false, value, sizeof(value));
-			put_line(out, &len, size, true, cols, "%-4u  %-8s  %5u  %-6s  %-*s%s%s", dev->unit_id,
-				 space_name(point->space), point->address, TYPE_NAMES[point->type], (int)width, value,
-				 notes ? "  " : "", point->note ? point->note : "");
+			put_line(out, &len, size, true, cols, "%-4u  %-8s  %5s  %-6s  %-*s%s%s", dev->unit_id,
+				 space_name(point->space), addr, TYPE_NAMES[point->type], (int)width, value,
+				 notes ? "  " : "", label);
 			view->height++;
 		}
 	}

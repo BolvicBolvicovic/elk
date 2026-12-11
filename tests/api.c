@@ -1060,6 +1060,44 @@ point_device(elk_t** ctx)
 	return dev;
 }
 
+/* A point without a Modbus mapping has no table and address: the host reaches it by name. */
+TEST(ApiUnmappedPointsAreReachedByName)
+{
+	elk_t*		ctx = NULL;
+	elk_device_t*	dev = NULL;
+	elk_point_t	scratch = { .id.modbus.space = ELK_SPACE_NONE, .type = ELK_TYPE_F32, .value = 1.5, .name = "scratch" };
+	elk_point_t	flag = { .id.modbus.space = ELK_SPACE_NONE, .type = ELK_TYPE_BOOL, .name = "flag" };
+	elk_point_t	mapped = { .id.modbus.space = ELK_HOLDING, .id.modbus.address = 4, .type = ELK_TYPE_U16, .value = 9, .name = "mapped", .readable = true };
+	elk_point_t	with_hook = scratch;
+	double		out = 0;
+
+	ASSERT_EQ(elk_create(&ctx), ELK_OK);
+	DEFER(ts_defer_destroy, &ctx);
+	ASSERT_EQ(elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "d", &dev), ELK_OK);
+	ASSERT_EQ(elk_device_add_point(dev, &scratch), ELK_OK);
+	ASSERT_EQ(elk_device_add_point(dev, &flag), ELK_OK);
+	ASSERT_EQ(elk_device_add_point(dev, &mapped), ELK_OK);
+	ASSERT_EQ(elk_device_get_point_value(dev, "scratch", &out), ELK_OK);
+	ASSERT_EQ(out, 1.5);
+	ASSERT_EQ(elk_device_set_point_value(dev, "scratch", -7.25), ELK_OK);
+	ASSERT_EQ(elk_device_get_point_value(dev, "scratch", &out), ELK_OK);
+	ASSERT_EQ(out, -7.25);
+	ASSERT_EQ(elk_device_set_point_value(dev, "flag", 3), ELK_OK);
+	ASSERT_EQ(elk_device_get_point_value(dev, "flag", &out), ELK_OK);
+	ASSERT_EQ(out, 1.0);
+	ASSERT_EQ(elk_device_set_point_value(dev, "mapped", 12), ELK_OK);
+	ASSERT_EQ(elk_device_get_value(dev, ELK_HOLDING, 4, &out), ELK_OK);
+	ASSERT_EQ(out, 12.0);
+	ASSERT_EQ(elk_device_get_point_value(dev, "nosuch", &out), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_device_set_point_value(dev, "nosuch", 1), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_device_get_point_value(dev, NULL, &out), ELK_ERR_INVALID);
+
+	/* A callback on a point no client can reach could never run: refused like the config does. */
+	with_hook.name    = "hooked";
+	with_hook.on_read = log_point;
+	ASSERT_EQ(elk_device_add_point(dev, &with_hook), ELK_ERR_INVALID);
+}
+
 TEST(ApiPointOnReadRefreshesValuesBeforeAClientRead)
 {
 	elk_t*	ctx = NULL;

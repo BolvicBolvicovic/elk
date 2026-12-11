@@ -270,3 +270,101 @@ TEST(RunWithoutAnEndpointLetsHostThreadsIn)
 	pthread_join(thread, NULL);
 	ASSERT_MSG(worst < IDLE_CALL_MS, "slowest call %llu ms", (unsigned long long)worst);
 }
+
+#if WITH_CONFIG
+enum
+{
+	SLOW_READ_MS  = 20,
+	SLOW_CLIENTS  = 8,
+	TICK_RUN_MS   = 1500,
+	TICK_SLACK_MS = 150,
+};
+
+typedef struct poller_t poller_t;
+
+/* One client connection reading the slow point until the deadline. */
+struct poller_t
+{
+	fx_t*		fx;
+	u64		until_ms;
+	bool		ok;
+	pthread_t	thread;
+};
+
+/* An on-read callback that takes a while, so the later requests of a frame end well after it
+ * started. */
+static void
+slow_read(void* user, elk_device_t* dev, const elk_access_t* access)
+{
+	(void)user; (void)dev; (void)access;
+	nanosleep(&(struct timespec){ .tv_nsec = SLOW_READ_MS * 1000000L }, NULL);
+}
+
+static void*
+poll_thread(void* arg)
+{
+	poller_t*	p      = arg;
+	elk_client_t*	client = client_for(p->fx);
+
+	p->ok = client != NULL;
+	while (p->ok &&
+	       os_now_ms() < p->until_ms)
+	{
+		uint16_t reg = 0;
+
+		p->ok = elk_client_read_holding_registers(client, 1, 2, 1, &reg) == ELK_OK;
+	}
+	elk_client_close(client);
+	return NULL;
+}
+
+/* With the terminal UI on, the view ticks the devices after the requests of a frame: at the
+ * current time, never at the frame's start, so a machine summing (elapsed-ms) keeps real time
+ * while several clients make each frame long. */
+TEST(TuiTicksDevicesForwardOnly)
+{
+	fx_t			fx = { 0 };
+	poller_t		pollers[SLOW_CLIENTS];
+	elk_endpoint_options_t	o = elk_endpoint_options_defaults();
+	double			total = 0;
+	u64			start;
+	u64			wall;
+
+	DEFER(fx_cleanup, &fx);
+	fx.port = ts_free_port();
+	start   = os_now_ms();
+	ASSERT_EQ(elk_create(&fx.ctx), ELK_OK);
+	ASSERT_EQ(elk_load_config_text(fx.ctx,
+		"(device \"d\" (id (modbus 1))"
+		"  (point \"total\" (id (modbus (holding 0))) readable (type u32) (static 0))"
+		"  (point \"slow\" (id (modbus (holding 2))) readable (type u16) (static 0))"
+		"  (machine clock (initial a) (var total 0)"
+		"    (state a (on-tick (set! total (+ total (elapsed-ms))) (set! (holding 0) total)))))"), ELK_OK);
+	fx.dev = elk_find_device(fx.ctx, 1);
+	ASSERT_EQ(fx.dev != NULL);
+	ASSERT_EQ(elk_device_add_endpoint(fx.dev, "ep"), ELK_OK);
+	ASSERT_EQ(elk_point_on_read(fx.dev, ELK_HOLDING, 2, slow_read, NULL), ELK_OK);
+	ASSERT_EQ(elk_set_tui(fx.ctx, 50), ELK_OK);
+	o.id   = "ep";
+	o.port = fx.port;
+	ASSERT_EQ(elk_endpoint_create(fx.ctx, &o, &fx.endpoint), ELK_OK);
+	ASSERT_EQ(pthread_create(&fx.thread, NULL, run_thread, fx.ctx), 0);
+	fx.serving = true;
+	for (u32 i = 0; i < SLOW_CLIENTS; i++)
+	{
+		pollers[i] = (poller_t){ .fx = &fx, .until_ms = start + TICK_RUN_MS };
+		ASSERT_EQ(pthread_create(&pollers[i].thread, NULL, poll_thread, &pollers[i]), 0);
+	}
+	for (u32 i = 0; i < SLOW_CLIENTS; i++)
+		pthread_join(pollers[i].thread, NULL);
+	elk_stop(fx.ctx);
+	pthread_join(fx.thread, NULL);
+	fx.serving = false;
+	wall = os_now_ms() - start;
+	for (u32 i = 0; i < SLOW_CLIENTS; i++)
+		ASSERT_EQ(pollers[i].ok);
+	ASSERT_EQ(elk_device_get_value(fx.dev, ELK_HOLDING, 0, &total), ELK_OK);
+	ASSERT_MSG(total > 0 && total <= (double)(wall + TICK_SLACK_MS),
+		   "summed elapsed-ms %.0f over %llu ms", total, (unsigned long long)wall);
+}
+#endif

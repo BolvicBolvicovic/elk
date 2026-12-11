@@ -51,12 +51,12 @@ dev.add_point("temperature", type="f32", value=3.14, modbus=("holding", 0),
 dev.add_point("temperature", type="f32", value=3.14,
               ids=elk.ProtocolIds.point("holding", 0, "/temperature"), readable=True)
 dev.add_point("setpoint", value=2.5, modbus=("holding", 2), readable=True, writable=True)
-dev.add_point("scratch")        # unmapped: machines, hooks and MQTT only
+dev.add_point("scratch")        # unmapped: host (by name) and MQTT only
 dev.set_mqtt_prefix("/boiler")
 ```
 
 A point with neither `modbus` nor `space`/`address` is unmapped (`Space.NONE`): it keeps its value
-in itself and no Modbus client can reach it. Each call passes the table, the first address, the
+in itself and no Modbus client can reach it; read and write it with `dev.get_point_value("scratch")` and `dev.set_point_value("scratch", 1.5)`. `on_read` and `on_write` need a mapping. Each call passes the table, the first address, the
 type and the start value. Things worth noticing:
 
 - Spaces, types and orders are plain strings (`"holding"`, `"f32"`, `"low-first"`); the enum members

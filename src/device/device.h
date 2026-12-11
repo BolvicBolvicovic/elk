@@ -453,6 +453,15 @@ u32		point_width(const point_t* point);
 /** @brief Index of the point whose first address is `address`, or DEVICE_MAX_POINTS. */
 u32		device_find_point(const device_t* dev, space_kind_t space, u32 address);
 
+/** @brief Index of the point named @p name (mapped or not), or DEVICE_MAX_POINTS. */
+u32		device_find_point_named(const device_t* dev, const char* name);
+
+/** @brief Reads the decoded value of point @p index, mapped or not; fails on strings. */
+bool		device_get_point_at(const device_t* dev, u32 index, val_t* out);
+
+/** @brief device_set_point_host() for point @p index, mapped or not. */
+bool		device_set_point_host_at(device_t* dev, u32 index, const val_t* in);
+
 /**
  * @brief Moves every ramp to its value at `now_ms`.
  *

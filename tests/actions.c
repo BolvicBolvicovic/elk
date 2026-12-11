@@ -258,6 +258,29 @@ TEST(ActionPointOnReadRunsBeforeThePointAction)
 		  ELK_ERR_INVALID);
 }
 
+/* Removing a callback keeps its holder for the next install, so replacing callbacks all day does
+ * not grow the device's arena (arena memory is never freed). */
+TEST(ActionPointCallbackReinstallDoesNotGrowTheArena)
+{
+	device_t*	dev = load_device(SERVER
+		"(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable (static 0)))");
+	u32		pos;
+
+	ASSERT_EQ(elk_point_on_read((elk_device_t*)dev, ELK_HOLDING, 0, note_point, "a"), ELK_OK);
+	ASSERT_EQ(elk_point_on_read((elk_device_t*)dev, ELK_HOLDING, 0, NULL, NULL), ELK_OK);
+	pos = arena_pos(dev->arena);
+	for (u32 i = 0; i < 1000; i++)
+	{
+		ASSERT_EQ(elk_point_on_read((elk_device_t*)dev, ELK_HOLDING, 0, note_point, "b"), ELK_OK);
+		ASSERT_EQ(elk_point_on_read((elk_device_t*)dev, ELK_HOLDING, 0, NULL, NULL), ELK_OK);
+	}
+	ASSERT_EQ(arena_pos(dev->arena), pos);
+	g_point_log[0] = '\0';
+	ASSERT_EQ(elk_point_on_read((elk_device_t*)dev, ELK_HOLDING, 0, note_point, "c"), ELK_OK);
+	ASSERT_SUCCESS(read_first(dev, 1000, 3, 0, 1, NULL) == 0);
+	ASSERT_MSG(strcmp(g_point_log, "c") == 0, "the reinstalled callback runs: %s", g_point_log);
+}
+
 TEST(ActionHostAccessNeverRunsActions)
 {
 	device_t*	dev = load_device(SERVER

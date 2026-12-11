@@ -164,3 +164,62 @@ TEST(ViewLinesPrintTheSnapshotThenOnlyChanges)
 	ASSERT_EQ(strstr(text, "unit 7 holding 0 = 100\nunit 7 holding 1 = 101\nunit 7 holding 1 = 5\n") != NULL);
 	ASSERT_EQ(count_char(text, '\n'), 3);
 }
+
+/* Closing a view keeps its buffers for the next open: toggling the terminal UI all day does not
+ * grow the arena (arena memory is never freed). */
+TEST(ViewReopenReusesItsBuffers)
+{
+	arena_t*	arena = ARENA_ALLOC();
+	view_t		view  = { 0 };
+	u32		pos;
+
+	DEFER(ts_defer_arena_release, &arena);
+	ASSERT_EQ(view_open(&view, arena, 100));
+	view_close(&view);
+	pos = arena_pos(arena);
+	for (u32 i = 0; i < 1000; i++)
+	{
+		ASSERT_EQ(view_open(&view, arena, 100));
+		ASSERT_EQ(view.interval_ms, 100);
+		view_close(&view);
+		ASSERT_EQ(view.interval_ms, 0);
+	}
+	ASSERT_EQ(arena_pos(arena), pos);
+}
+
+/* An unmapped point has no table and address: the view shows its own value and its name. */
+TEST(ViewShowsUnmappedPointsByNameWithTheirValue)
+{
+	static char	out[VIEW_FRAME_MAX];
+	static u64	shown[VIEW_MAX_DEVICES][DEVICE_MAX_POINTS];
+	elk_t*		ctx = NULL;
+	elk_device_t*	dev = NULL;
+	device_t*	devices[1];
+	view_t		view = { .interval_ms = 250, .table = true, .shown = shown };
+	elk_point_t	scratch = { .id.modbus.space = ELK_SPACE_NONE, .type = ELK_TYPE_U16, .value = 42, .name = "scratch" };
+	elk_point_t	label = { .id.modbus.space = ELK_SPACE_NONE, .type = ELK_TYPE_STRING, .length = 4, .text = "hi", .name = "label" };
+	char		text[512];
+	FILE*		f = tmpfile();
+	size_t		n;
+
+	elk_create(&ctx);
+	DEFER(ts_defer_destroy, &ctx);
+	elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 3 } }, "d", &dev);
+	ASSERT_EQ(elk_device_add_point(dev, &scratch), ELK_OK);
+	ASSERT_EQ(elk_device_add_point(dev, &label), ELK_OK);
+	devices[0] = (device_t*)dev;
+	view_render_table(&view, devices, 1, 24, 100, 1000, out, sizeof(out));
+	ASSERT_MSG(strstr(out, "none          -  u16     42     scratch") != NULL, "%s", out);
+	
+	ASSERT_EQ(strstr(out, "\"hi\"") != NULL);
+	ASSERT_EQ(strstr(out, "label") != NULL);
+	view_render_lines(&view, devices, 1, true, 1000, f);
+	view.json = true;
+	view_render_lines(&view, devices, 1, true, 1000, f);
+	rewind(f);
+	n = fread(text, 1, sizeof(text) - 1, f);
+	text[n] = '\0';
+	fclose(f);
+	ASSERT_EQ(strstr(text, "unit 3 none scratch = 42\nunit 3 none label = \"hi\"\n") != NULL);
+	ASSERT_EQ(strstr(text, "\"name\":\"scratch\",\"value\":42}") != NULL);
+}

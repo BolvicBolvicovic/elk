@@ -25,7 +25,7 @@ MQTT topic.
 
 ## Default
 
-an unmapped point that holds `0` (or off); only the host API and MQTT can see it
+an unmapped point that holds `0` (or off); only the host API (by point name), MQTT and the terminal view can see it
 
 ## Valid in
 
@@ -53,8 +53,10 @@ and so is the id itself. Use the table your real device uses:
 says "40001", that is address `0` of the holding table; "40101" is `100`.
 
 **A point without `(modbus ...)` is unmapped**: it keeps its value in itself (`ELK_SPACE_NONE` /
-`Space.NONE`) and no Modbus client can reach it. The host API and an MQTT publisher still see it,
-which makes it a scratchpad for [machines](../machines/index.md), actions and your program.
+`Space.NONE`) and no Modbus client can reach it. The host reads and writes it by name with
+`elk_device_get_point_value()` / `elk_device_set_point_value()` (Python `get_point_value()` /
+`set_point_value()`), an MQTT publisher publishes it and `--tui` shows it with its name. Machine
+expressions and point actions address values by table and address, so they cannot use it.
 
 **Readable and writable** decide what a Modbus client may do with a mapped point. Without the bare
 flags `readable` / `writable` a mapped point answers nothing:
@@ -132,7 +134,7 @@ Coils and discrete inputs are always on/off; do not give them a `type`. They can
   (point "bank" (id (modbus (holding 10))) (type u16) readable (count 3)))
 ```
 
-The `"signal"` point is unmapped: machines and the host API use it, clients cannot. `"bank"` maps
+The `"signal"` point is unmapped: the host API and MQTT use it, clients cannot. `"bank"` maps
 `holding-10` to `holding-12` as `bank`, `bank-2` and `bank-3`.
 
 Read the first address, then one that is not mapped readable:

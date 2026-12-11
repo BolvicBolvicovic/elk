@@ -480,6 +480,8 @@ _sig("elk_device_read", _c.c_int, _ptr, _c.c_int, _c.c_uint32, _c.c_uint32, _p(_
 _sig("elk_device_write", _c.c_int, _ptr, _c.c_int, _c.c_uint32, _c.c_uint32, _p(_c.c_uint16))
 _sig("elk_device_get_value", _c.c_int, _ptr, _c.c_int, _c.c_uint32, _p(_c.c_double))
 _sig("elk_device_set_value", _c.c_int, _ptr, _c.c_int, _c.c_uint32, _c.c_double)
+_sig("elk_device_get_point_value", _c.c_int, _ptr, _c.c_char_p, _p(_c.c_double))
+_sig("elk_device_set_point_value", _c.c_int, _ptr, _c.c_char_p, _c.c_double)
 _sig("elk_device_get_string", _c.c_int, _ptr, _c.c_int, _c.c_uint32, _c.c_char_p, _c.c_size_t)
 _sig("elk_device_set_string", _c.c_int, _ptr, _c.c_int, _c.c_uint32, _c.c_char_p)
 _sig("elk_device_add_endpoint", _c.c_int, _ptr, _c.c_char_p)
