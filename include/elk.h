@@ -584,6 +584,20 @@ ELK_API elk_device_t*	elk_find_device(elk_t* ctx, uint8_t unit_id);
 ELK_API elk_result_t	elk_device_add_endpoint(elk_device_t* dev, const char* id);
 
 /**
+ * @brief Drops the assignment of the device to the endpoint with the given id.
+ *
+ * The next endpoint created with that `id` no longer serves the device, and the devices after the
+ * dropped id move up one position in elk_device_endpoint_at(). The device and the endpoint stay.
+ *
+ * @param dev Device.
+ * @param id Endpoint id.
+ * @return ELK_OK, or ELK_ERR_INVALID for a NULL argument, an id the device is not assigned to, or
+ *         while an open endpoint with that id serves the device (remove the endpoint first with
+ *         elk_remove_endpoint()). The message is in elk_last_error().
+ */
+ELK_API elk_result_t	elk_device_remove_endpoint(elk_device_t* dev, const char* id);
+
+/**
  * @brief Returns the id of an endpoint the device is assigned to.
  * @param dev Device.
  * @param index Position in the order of elk_device_add_endpoint() calls (or of the config's
@@ -2360,6 +2374,18 @@ ELK_API size_t	elk_endpoint_metrics(const elk_endpoint_t* endpoint, char* out, s
  * @return The endpoint, or NULL past the last one.
  */
 ELK_API elk_endpoint_t*	elk_endpoint_at(elk_t* ctx, size_t index);
+
+/**
+ * @brief Returns a device an endpoint serves.
+ *
+ * The devices are the ones assigned to the endpoint's id when it was created, in the order of the
+ * context; assignments made or dropped later do not change them.
+ *
+ * @param endpoint Endpoint.
+ * @param index Position, from 0.
+ * @return The device, or NULL past the last one or for a removed endpoint.
+ */
+ELK_API elk_device_t*	elk_endpoint_device_at(const elk_endpoint_t* endpoint, size_t index);
 
 /**
  * @brief Returns the options an endpoint was created with.

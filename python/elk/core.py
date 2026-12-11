@@ -1862,6 +1862,30 @@ class Device:
             raise _fail(self._ctx._h, code, "cannot assign the endpoint")
 
     @_locked
+    def remove_endpoint(self, server_id: str) -> None:
+        """@brief Drops the assignment made by add_endpoint(); the next endpoint with that id does not serve the device.
+        @param server_id The endpoint id.
+        @throws ElkError If the device is not assigned to it, or an open endpoint with that id serves
+            the device (close the endpoint first).
+        """
+        code = lib.elk_device_remove_endpoint(self._live(), _text(server_id))
+        if code:
+            raise _fail(self._ctx._h, code, "cannot drop the endpoint assignment")
+
+    @property
+    @_locked
+    def endpoints(self) -> List[str]:
+        """@brief The ids of the endpoints this device is assigned to, in the order of add_endpoint().
+        """
+        out: List[str] = []
+        handle = self._live()
+        while True:
+            text = lib.elk_device_endpoint_at(handle, len(out))
+            if text is None:
+                return out
+            out.append(text.decode())
+
+    @_locked
     def set_access_hook(self, hook: Optional[Callable[[Access], Optional[int]]]) -> None:
         """@brief Runs `hook(access)` on every Modbus client read or write of this device; None removes it.
 
@@ -2488,6 +2512,19 @@ class Endpoint:
         """@brief True once close() ran.
         """
         return not self._h
+
+    @property
+    @_locked
+    def devices(self) -> List["Device"]:
+        """@brief The devices this endpoint serves: the ones assigned to its id when it was created.
+        """
+        out: List[Device] = []
+        handle = self._live()
+        while True:
+            dev = lib.elk_endpoint_device_at(handle, len(out))
+            if not dev:
+                return out
+            out.append(self._ctx._device(dev))
 
     def _bound_options(self) -> "EndpointOptions":
         c = _lib.EndpointOptionsC()

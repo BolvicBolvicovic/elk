@@ -799,6 +799,41 @@ elk_device_add_endpoint(elk_device_t* dev, const char* id)
 	return ELK_OK;
 }
 
+elk_result_t
+elk_device_remove_endpoint(elk_device_t* dev, const char* id)
+{
+	elk_t*	ctx = dev ? dev->owner : NULL;
+	LOCK(ctx);
+
+	if (!dev ||
+	    !id)
+		return ELK_ERR_INVALID;
+	if (!device_bound_to(dev, id))
+		return fail(ctx, ELK_ERR_INVALID, "device '%s' is not assigned to endpoint '%s'", dev->name, id);
+	for (u32 i = 0; i < ELK_MAX_ENDPOINTS; i++)
+	{
+		const elk_endpoint_t*	endpoint = ctx->endpoints[i];
+
+		for (u32 d = 0; endpoint && endpoint->in_use && d < endpoint->device_count; d++)
+		{
+			if (endpoint->devices[d] == dev &&
+			    strcmp(endpoint->strings.id, id) == 0)
+				return fail(ctx, ELK_ERR_INVALID,
+					    "endpoint '%s' serves device '%s'; remove the endpoint first", id, dev->name);
+		}
+	}
+	device_remove_endpoint(dev, id);
+	return ELK_OK;
+}
+
+elk_device_t*
+elk_endpoint_device_at(const elk_endpoint_t* endpoint, size_t index)
+{
+	LOCK(endpoint ? endpoint->ctx : NULL);
+
+	return endpoint && endpoint->in_use && index < endpoint->device_count ? endpoint->devices[index] : NULL;
+}
+
 const char*
 elk_device_endpoint_at(const elk_device_t* dev, size_t index)
 {

@@ -47,6 +47,21 @@ device_add_endpoint(device_t* dev, const char* id)
 }
 
 bool
+device_remove_endpoint(device_t* dev, const char* id)
+{
+	for (u32 i = 0; i < dev->endpoint_count; i++)
+	{
+		if (strcmp(dev->endpoints[i], id) != 0)
+			continue;
+		for (u32 j = i + 1; j < dev->endpoint_count; j++)
+			strcpy(dev->endpoints[j - 1], dev->endpoints[j]);
+		dev->endpoint_count--;
+		return true;
+	}
+	return false;
+}
+
+bool
 device_bound_to(const device_t* dev, const char* id)
 {
 	for (u32 i = 0; i < dev->endpoint_count; i++)

@@ -418,6 +418,9 @@ bool		device_remove_custom_fault(device_t* dev, const char* name);
  */
 const char*	device_add_endpoint(device_t* dev, const char* id);
 
+/** @brief Drops the assignment to the endpoint named `id`; false if the device was not assigned to it. */
+bool		device_remove_endpoint(device_t* dev, const char* id);
+
 /** @brief True if the device is assigned to the endpoint named `id` by an (endpoints ...) form or elk_device_add_endpoint(). */
 bool		device_bound_to(const device_t* dev, const char* id);
 

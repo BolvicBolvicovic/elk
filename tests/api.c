@@ -2648,6 +2648,46 @@ TEST(ApiRemoveDeviceNeedsItsEndpointRemovedFirst)
 	ASSERT_EQ(elk_device_at(ts_ctx, 0) == again);
 }
 
+TEST(ApiBindingsCanBeListedAndDropped)
+{
+	elk_device_t*		a        = NULL;
+	elk_device_t*		b        = NULL;
+	elk_endpoint_t*		endpoint = NULL;
+	elk_endpoint_options_t	o        = elk_endpoint_options_defaults();
+
+	ASSERT_EQ(elk_add_device(ts_ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "a", &a), ELK_OK);
+	ASSERT_EQ(elk_add_device(ts_ctx, &(elk_protocol_ids_t){ .modbus = { .address = 2 } }, "b", &b), ELK_OK);
+	ASSERT_EQ(elk_device_add_endpoint(a, "one"), ELK_OK);
+	ASSERT_EQ(elk_device_add_endpoint(a, "two"), ELK_OK);
+	ASSERT_EQ(elk_device_add_endpoint(b, "one"), ELK_OK);
+	o.id   = "one";
+	o.port = ts_free_port();
+	ASSERT_EQ(elk_endpoint_create(ts_ctx, &o, &endpoint), ELK_OK);
+	ASSERT(elk_endpoint_device_at(endpoint, 0) == a);
+	ASSERT(elk_endpoint_device_at(endpoint, 1) == b);
+	ASSERT(elk_endpoint_device_at(endpoint, 2) == NULL);
+
+	/* An open endpoint keeps its devices, so its binding stays; the other one can go. */
+	ASSERT_EQ(elk_device_remove_endpoint(a, "one"), ELK_ERR_INVALID);
+	ASSERT_EQ(strstr(elk_last_error(ts_ctx), "endpoint 'one' serves device 'a'") != NULL);
+	ASSERT_EQ(elk_device_remove_endpoint(a, "two"), ELK_OK);
+	ASSERT_EQ(strcmp(elk_device_endpoint_at(a, 0), "one"), 0);
+	ASSERT(elk_device_endpoint_at(a, 1) == NULL);
+	ASSERT_EQ(elk_device_remove_endpoint(a, "two"), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_device_remove_endpoint(NULL, "two"), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_device_remove_endpoint(a, NULL), ELK_ERR_INVALID);
+
+	/* Once the endpoint is gone the binding can be dropped, and the next endpoint skips the device. */
+	elk_remove_endpoint(endpoint);
+	ASSERT(elk_endpoint_device_at(endpoint, 0) == NULL);
+	ASSERT_EQ(elk_device_remove_endpoint(a, "one"), ELK_OK);
+	ASSERT(elk_device_endpoint_at(a, 0) == NULL);
+	o.port = ts_free_port();
+	ASSERT_EQ(elk_endpoint_create(ts_ctx, &o, &endpoint), ELK_OK);
+	ASSERT(elk_endpoint_device_at(endpoint, 0) == b);
+	ASSERT(elk_endpoint_device_at(endpoint, 1) == NULL);
+}
+
 TEST(ApiRemovedDevicesAreReusedAndStartClean)
 {
 	elk_device_t*	dev = NULL;

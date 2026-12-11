@@ -277,6 +277,26 @@ class DeviceTest(unittest.TestCase):
         self.ctx.remove_device(self.dev)
         self.assertEqual(len(self.ctx), 0)
 
+    def test_bindings_are_listed_and_dropped(self):
+        other = self.ctx.add_device(2, "other")
+        self.dev.add_endpoint("ep")
+        self.dev.add_endpoint("spare")
+        other.add_endpoint("ep")
+        self.assertEqual(self.dev.endpoints, ["ep", "spare"])
+        endpoint = self.ctx.serve(EndpointOptions(port=0, id="ep"))
+        self.assertEqual(endpoint.devices, [self.dev, other])
+        with self.assertRaisesRegex(ElkError, "serves device"):
+            self.dev.remove_endpoint("ep")
+        self.dev.remove_endpoint("spare")
+        self.assertEqual(self.dev.endpoints, ["ep"])
+        with self.assertRaisesRegex(ElkError, "not assigned"):
+            self.dev.remove_endpoint("spare")
+        endpoint.close()
+        self.dev.remove_endpoint("ep")
+        self.assertEqual(self.dev.endpoints, [])
+        again = self.ctx.serve(EndpointOptions(port=0, id="ep"))
+        self.assertEqual(again.devices, [other])
+
     def test_static_64_bit_start_values_are_exact(self):
         cases = [("u64", 2 ** 64 - 1), ("s64", -(2 ** 63) + 1), ("u64", 2 ** 53 + 1)]
         for i, (type_, value) in enumerate(cases):
