@@ -2688,6 +2688,41 @@ TEST(ApiBindingsCanBeListedAndDropped)
 	ASSERT(elk_endpoint_device_at(endpoint, 1) == NULL);
 }
 
+TEST(ApiPointsCarryAnEngineeringUnit)
+{
+	elk_device_t*	dev = NULL;
+	elk_point_t	p   = { .id.modbus = { .space = ELK_HOLDING, .address = 0 }, .type = ELK_TYPE_F32,
+				.engineering_unit = "m3/h", .readable = true };
+	elk_point_t	back;
+
+	ASSERT_EQ(elk_add_device(ts_ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "dev", &dev), ELK_OK);
+	ASSERT_EQ(elk_device_add_point(dev, &p), ELK_OK);
+	p.id.modbus.address = 2;
+	p.engineering_unit  = NULL;
+	ASSERT_EQ(elk_device_add_point(dev, &p), ELK_OK);
+	ASSERT_EQ(elk_device_point_at(dev, 0, &back), true);
+	ASSERT_EQ(strcmp(back.engineering_unit, "m3/h"), 0);
+	ASSERT_EQ(elk_device_point_at(dev, 1, &back), true);
+	ASSERT(back.engineering_unit == NULL);
+
+	/* It describes a number: bool, string and clock points refuse it, and it has a size limit. */
+	p = (elk_point_t){ .id.modbus = { .space = ELK_COIL, .address = 0 }, .type = ELK_TYPE_BOOL, .engineering_unit = "bar" };
+	ASSERT_EQ(elk_device_add_point(dev, &p), ELK_ERR_INVALID);
+	ASSERT_EQ(strstr(elk_last_error(ts_ctx), "needs a numeric point") != NULL);
+	p = (elk_point_t){ .id.modbus = { .space = ELK_HOLDING, .address = 10 }, .type = ELK_TYPE_STRING, .length = 2,
+			   .engineering_unit = "bar" };
+	ASSERT_EQ(elk_device_add_point(dev, &p), ELK_ERR_INVALID);
+	p = (elk_point_t){ .id.modbus = { .space = ELK_HOLDING, .address = 10 }, .type = ELK_TYPE_U16,
+			   .kind = ELK_POINT_CLOCK, .clock_field = ELK_CLOCK_SECOND, .engineering_unit = "s" };
+	ASSERT_EQ(elk_device_add_point(dev, &p), ELK_ERR_INVALID);
+	p = (elk_point_t){ .id.modbus = { .space = ELK_HOLDING, .address = 10 }, .type = ELK_TYPE_U16,
+			   .engineering_unit = "0123456789abcdef" };
+	ASSERT_EQ(elk_device_add_point(dev, &p), ELK_ERR_INVALID);
+	ASSERT_EQ(strstr(elk_last_error(ts_ctx), "longer than 15 bytes") != NULL);
+	p.engineering_unit = "0123456789abcde";
+	ASSERT_EQ(elk_device_add_point(dev, &p), ELK_OK);
+}
+
 TEST(ApiRemovedDevicesAreReusedAndStartClean)
 {
 	elk_device_t*	dev = NULL;

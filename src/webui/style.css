@@ -84,6 +84,7 @@ input[type="checkbox"] { accent-color: var(--acc); }
 .seg button:hover:not(:disabled) { position: relative; }
 table.noacc .acc { display: none; }
 table.nonote .note { display: none; }
+table.nounit .eu { display: none; }
 td.note { color: var(--muted); font-size: 12px; }
 td.num { font-size: 16px; font-weight: 600; }
 /* Live/paused status in the header, fault rows. */

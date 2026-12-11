@@ -56,12 +56,14 @@ const table = (function (dom, api, codec, session) {
       tr.appendChild(kc);
       tr.appendChild(ac);
       tr.appendChild(v);
+      tr.appendChild(el("td", pt.engineering_unit || "", "eu"));
       tr.appendChild(r);
       tr.appendChild(el("td", pt.note || "", "note"));
       body.appendChild(tr);
       return { pt: pt, v: v, r: r };
     });
     $("ptable").classList.toggle("noacc", !all.some(function (pt) { return pt.read_only; }));
+    $("ptable").classList.toggle("nounit", !all.some(function (pt) { return pt.engineering_unit; }));
     $("ptable").classList.toggle("nonote", !all.some(function (pt) { return pt.note; }));
     $("range").textContent = all.length ? "points " + (from + 1) + "-" + (from + part.length) + " of " + all.length : "no points in this table";
     $("prev").disabled = page === 0;

@@ -238,7 +238,7 @@ free; the cost of churn is that every change is paid again in Python, wasm and t
   faults, with no protocol addresses. Started: points are named signals with optional per-protocol
   mappings (`(point "NAME" ...)` with `(modbus (holding 0))`, `(mqtt "/topic")`, bare
   `readable`/`writable` flags and `(count N)`; see [point](../user/config/points/point.md)).
-  Still missing: units and ranges on a signal.
+  Still missing: ranges on a signal.
 - Per-protocol mappings that expose the same signals: the Modbus register map and the MQTT topic
   mapping exist (Modbus tables and per-point `(mqtt ...)` below the device's `(id (mqtt "/prefix"))`
   prefix); OPC UA nodes and serving one device over several protocols at once are still open.
