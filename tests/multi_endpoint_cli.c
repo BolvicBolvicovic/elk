@@ -183,6 +183,25 @@ TEST(NoEndpointCheckShowsTheRemotes)
 	ASSERT(strstr(out, "only simulates") == NULL);
 }
 
+/* --web and --endpoint apply to an endpoint of the config: with none they are an error, not
+ * silently ignored (neither a run nor --check starts anything for them). */
+TEST(NoEndpointConfigRejectsWebAndEndpointOptions)
+{
+	char	out[4096];
+
+	ts_server_init(&g_multi, "no endpoint web");
+	DEFER(ts_defer_server_cleanup, &g_multi);
+	ASSERT(ts_write_config(&g_multi, "/tmp/elk-noep-XXXXXX",
+		"(device \"motor\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable))"));
+	ASSERT_EQ(run_elk("--web", out, sizeof(out)), 2);
+	ASSERT(strstr(out, "--web needs an (endpoint ...)") != NULL);
+	ASSERT_EQ(run_elk("--check --web", out, sizeof(out)), 2);
+	ASSERT_EQ(run_elk("--endpoint nosuch", out, sizeof(out)), 2);
+	ASSERT(strstr(out, "no endpoint with id 'nosuch'") != NULL);
+	ASSERT_EQ(run_elk("--check --endpoint nosuch", out, sizeof(out)), 2);
+	ASSERT_EQ(run_elk("--check=verbose", out, sizeof(out)), 0);
+}
+
 TEST(MultiServerHealthProbesTheFirstOrTheSelectedServer)
 {
 	u16	tcp_port, rtu_port, udp_port;

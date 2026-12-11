@@ -13,8 +13,8 @@ Selects the transport and the listen, serial, timing, TLS and HTTP options of on
 If the form is omitted: no endpoint is created; the file simulates its devices and serves its remotes. `elk`
 accepts it, logs a warning that there is no endpoint to run, and keeps simulating the devices in
 its frame loop until Ctrl-C (exit 0); the devices tick at least every 10 ms even with no client.
-`--check` validates the same file without starting anything (`--web` still works: it serves the
-special HTTP endpoint, not the config's).
+`--check` validates the same file without starting anything. `--web` and `--endpoint ID` apply to an
+endpoint of the config, so with no endpoint `elk` rejects them with an error and exit status 2.
 
 ## Valid in
 
