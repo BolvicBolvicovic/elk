@@ -295,42 +295,13 @@ describe_endpoint(const elk_client_options_t* o, char* out, size_t size)
 			 o->address ? o->address : "127.0.0.1", o->port);
 }
 
+static elk_result_t	entry_fail(elk_t* ctx, elk_result_t code, const char* where);
+static elk_result_t	remote_open(elk_t* ctx, const char* name, const elk_client_options_t* options,
+				    uint8_t unit_id, elk_client_t** out);
+static elk_result_t	remote_commit(elk_t* ctx, const char* name, const elk_client_options_t* options,
+				      uint8_t unit_id, elk_client_t* client);
+
 #if WITH_CONFIG
-/** @brief Opens the client of a (remote ...) of a config; false with the failure in ctx. */
-static bool
-open_config_remote(elk_t* ctx, const config_remote_t* r, client_t** out, char* endpoint, size_t size)
-{
-	elk_client_options_t	o = elk_client_options_defaults();
-	elk_client_t*	c = NULL;
-
-	o.transport            = r->transport;
-	o.address         = r->address[0] ? r->address : "127.0.0.1";
-	o.port            = r->port;
-	o.path            = r->path;
-	o.baud            = r->baud;
-	o.data_bits       = r->data_bits;
-	o.parity          = (elk_parity_t)r->parity;
-	o.stop_bits       = r->stop_bits;
-	o.rs485           = rs485_to_public(&r->rs485);
-	o.timeout_ms      = r->timeout_ms;
-	o.retries         = r->retries;
-	o.byte_timeout_ms = r->byte_timeout_ms;
-	o.tls_enabled     = r->tls;
-	o.tls_ca_file     = r->tls_ca_file[0] ? r->tls_ca_file : NULL;
-	o.tls_cert_file   = r->tls_cert_file[0] ? r->tls_cert_file : NULL;
-	o.tls_key_file    = r->tls_key_file[0] ? r->tls_key_file : NULL;
-	o.tls_server_name = r->tls_server_name[0] ? r->tls_server_name : NULL;
-	o.tls_verify      = r->tls ? r->tls_verify : true;
-	describe_endpoint(&o, endpoint, size);
-	if (elk_client_open(&o, &c) != ELK_OK)
-	{
-		fail(ctx, ELK_ERR_CONFIG, "remote '%s': %s", r->name, elk_last_error(NULL));
-		return false;
-	}
-	*out = c;
-	return true;
-}
-
 static elk_result_t	load_config(elk_t* ctx, const char* text, const char* source);
 
 elk_result_t
@@ -363,8 +334,7 @@ load_config(elk_t* ctx, const char* text, const char* source)
 	arena_t*	scratch = ARENA_ALLOC();
 	char		known[REMOTE_MAX][REMOTE_NAME_MAX];
 	u8		known_mqtt = 0;
-	client_t*	clients[REMOTE_MAX] = { NULL };
-	char		endpoints[REMOTE_MAX][96];
+	elk_client_t*	clients[REMOTE_MAX] = { NULL };
 	u32		pos;
 	elk_result_t	error   = ELK_ERR_CONFIG;
 	LOCK(ctx);
@@ -440,33 +410,29 @@ load_config(elk_t* ctx, const char* text, const char* source)
 			goto done;
 		}
 	}
+	/* Open every client before the context takes any remote. */
 	for (u32 i = 0; i < loaded.remote_count; i++)
 	{
-		if (!open_config_remote(ctx, &loaded.remotes[i], &clients[i], endpoints[i], sizeof(endpoints[i])))
+		const elk_remote_options_t*	r = &loaded.remotes[i];
+
+		if (remote_open(ctx, r->name, &r->options, r->unit_id, &clients[i]) != ELK_OK)
+		{
+			char	where[REMOTE_NAME_MAX + 16];
+
+			snprintf(where, sizeof(where), "remote '%s'", r->name);
+			entry_fail(ctx, ELK_ERR_CONFIG, where);
 			goto done;
+		}
 	}
 	for (u32 i = 0; i < loaded.remote_count; i++)
 	{
-		const config_remote_t*	r = &loaded.remotes[i];
-		const char*		why = NULL;
+		const elk_remote_options_t*	r = &loaded.remotes[i];
+		elk_client_t*			client = clients[i];
 
-		if (r->transport == ELK_TRANSPORT_MQTT)
+		clients[i] = NULL;
+		if (remote_commit(ctx, r->name, &r->options, r->unit_id, client) != ELK_OK)
 		{
-			why = remote_hub_add_mqtt(&ctx->remotes, ctx->arena, r->name,
-						  r->address[0] ? r->address : "127.0.0.1",
-						  r->port ? (u16)r->port : 1883, 0,
-						  ctx->devices, &ctx->device_count, endpoints[i]);
-		}
-		else
-		{
-			why = remote_hub_add(&ctx->remotes, ctx->arena, r->name, clients[i],
-					     (u8)r->unit_id, endpoints[i]);
-			if (!why)
-				clients[i] = NULL;
-		}
-		if (why)
-		{
-			fail(ctx, ELK_ERR_CONFIG, "remote '%s': %s", r->name, why);
+			error = ELK_ERR_CONFIG;
 			goto done;
 		}
 	}
@@ -514,45 +480,27 @@ elk_load_config_text(elk_t* ctx, const char* text)
 }
 #endif
 
-elk_result_t
-elk_context_add_remote(elk_t* ctx, const char* name, const elk_client_options_t* options,
-			  uint8_t unit_id)
+/**
+ * @brief Validates a remote and opens its client into @p out; the context takes nothing yet.
+ *        An mqtt remote has no client (the hub connects it), so @p out is NULL.
+ */
+static elk_result_t
+remote_open(elk_t* ctx, const char* name, const elk_client_options_t* options, uint8_t unit_id,
+	    elk_client_t** out)
 {
-	elk_client_t*	client = NULL;
-	char			endpoint[96];
-	const char*		text;
-	bool			serial;
-	elk_result_t		result;
-	LOCK(ctx);
+	bool		serial;
+	elk_result_t	result;
 
+	*out = NULL;
 	if (!name ||
 	    !options)
 		return fail(ctx, ELK_ERR_INVALID, "a remote needs a name and client options");
 	serial = transport_is(options->transport, TRANSPORT_SERIAL);
 	if (options->transport == ELK_TRANSPORT_MQTT)
 	{
-		u16	port = options->port ? options->port : 1883;
-
 		if (!options->address ||
 		    !options->address[0])
 			return fail(ctx, ELK_ERR_INVALID, "an mqtt remote needs the broker address");
-		if (!os_ip_is_literal(options->address))
-			return fail(ctx, ELK_ERR_INVALID,
-				    "remote address '%s' must be an IP address (a name would be resolved while the endpoints wait)",
-				    options->address);
-		if (options->tls_enabled ||
-		    options->path ||
-		    serial)
-			return fail(ctx, ELK_ERR_INVALID, "an mqtt remote takes no serial or tls options");
-		if (ctx->remotes.count >= REMOTE_MAX)
-			return fail(ctx, ELK_ERR_INVALID, "too many remotes (max %d per context)", ELK_MAX_REMOTES);
-		snprintf(endpoint, sizeof(endpoint), "mqtt %s:%u", options->address, port);
-		text = remote_hub_add_mqtt(&ctx->remotes, ctx->arena, name, options->address, port, 0,
-					   ctx->devices, &ctx->device_count, endpoint);
-		if (text)
-			return fail(ctx, text == REMOTE_NOMEM_TEXT ? ELK_ERR_NOMEM : ELK_ERR_INVALID,
-				    "remote '%s': %s", name, text);
-		return ELK_OK;
 	}
 	if (!serial &&
 	    options->address &&
@@ -560,16 +508,47 @@ elk_context_add_remote(elk_t* ctx, const char* name, const elk_client_options_t*
 		return fail(ctx, ELK_ERR_INVALID,
 			    "remote address '%s' must be an IP address (a name would be resolved while the endpoints wait)",
 			    options->address);
-	if (unit_id == 0 ||
-	    (!transport_is(options->transport, TRANSPORT_MBAP) && unit_id > 247))
+	if (options->transport == ELK_TRANSPORT_MQTT)
+	{
+		if (options->tls_enabled ||
+		    options->path ||
+		    serial)
+			return fail(ctx, ELK_ERR_INVALID, "an mqtt remote takes no serial or tls options");
+	}
+	else if (unit_id == 0 ||
+		 (!transport_is(options->transport, TRANSPORT_MBAP) && unit_id > 247))
 		return fail(ctx, ELK_ERR_INVALID, "remote unit id %u is outside the valid range", unit_id);
 	if (ctx->remotes.count >= REMOTE_MAX)
 		return fail(ctx, ELK_ERR_INVALID, "too many remotes (max %d per context)", ELK_MAX_REMOTES);
-	result = elk_client_open(options, &client);
+	if (options->transport == ELK_TRANSPORT_MQTT)
+		return ELK_OK;
+	result = elk_client_open(options, out);
 	if (result != ELK_OK)
 		return fail(ctx, result, "%s", elk_last_error(NULL));
-	describe_endpoint(options, endpoint, sizeof(endpoint));
-	text = remote_hub_add(&ctx->remotes, ctx->arena, name, client, unit_id, endpoint);
+	return ELK_OK;
+}
+
+/** @brief Adds a remote that remote_open() accepted; takes the client, which it closes on failure. */
+static elk_result_t
+remote_commit(elk_t* ctx, const char* name, const elk_client_options_t* options, uint8_t unit_id,
+	      elk_client_t* client)
+{
+	char		endpoint[96];
+	const char*	text;
+
+	if (options->transport == ELK_TRANSPORT_MQTT)
+	{
+		u16	port = options->port ? options->port : 1883;
+
+		snprintf(endpoint, sizeof(endpoint), "mqtt %s:%u", options->address, port);
+		text = remote_hub_add_mqtt(&ctx->remotes, ctx->arena, name, options->address, port, 0,
+					   ctx->devices, &ctx->device_count, endpoint);
+	}
+	else
+	{
+		describe_endpoint(options, endpoint, sizeof(endpoint));
+		text = remote_hub_add(&ctx->remotes, ctx->arena, name, client, unit_id, endpoint);
+	}
 	if (text)
 	{
 		elk_client_close(client);
@@ -577,6 +556,20 @@ elk_context_add_remote(elk_t* ctx, const char* name, const elk_client_options_t*
 			    "remote '%s': %s", name, text);
 	}
 	return ELK_OK;
+}
+
+elk_result_t
+elk_context_add_remote(elk_t* ctx, const char* name, const elk_client_options_t* options,
+			  uint8_t unit_id)
+{
+	elk_client_t*	client = NULL;
+	elk_result_t	result;
+	LOCK(ctx);
+
+	result = remote_open(ctx, name, options, unit_id, &client);
+	if (result != ELK_OK)
+		return result;
+	return remote_commit(ctx, name, options, unit_id, client);
 }
 
 size_t

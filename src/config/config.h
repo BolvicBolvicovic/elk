@@ -6,6 +6,7 @@
 #define CONFIG_H
 
 #include "build_config.h"
+#include "elk.h"
 #include "vlib/c_types.h"
 #include "vlib/arena.h"
 #include "device/device.h"
@@ -15,37 +16,11 @@
 #include <stdbool.h>
 
 typedef struct config_t config_t;
-typedef struct config_remote_t config_remote_t;
 /** @brief One (endpoint ...) section; defined inside config_t. */
 typedef struct config_endpoint_t config_endpoint_t;
 
 #define CONFIG_DEFAULT_FRAME_GAP_MS	20	/**< fallback when baud is unknown and no explicit gap is set */
 #define CONFIG_DEFAULT_TLS_PORT		802	/**< IANA mbap-s; plaintext TCP stays on 1502 */
-
-/** @brief One (remote "NAME" ...): the PLC elk is the master of, with the client settings. */
-struct config_remote_t
-{
-	char		name[REMOTE_NAME_MAX];
-	elk_transport_t	transport;			/**< a client mode (util/transport.h TRANSPORT_CLIENT) */
-	char		address[256];		/**< "" = 127.0.0.1 */
-	u16		port;			/**< 0 is 802 with TLS */
-	char		path[128];		/**< serial modes */
-	u32		baud;
-	u32		data_bits;
-	parity_t	parity;
-	u32		stop_bits;
-	os_rs485_t	rs485;			/**< serial modes */
-	u32		unit_id;		/**< default unit of the calls */
-	u32		timeout_ms;
-	u32		retries;
-	u32		byte_timeout_ms;
-	bool		tls;
-	char		tls_ca_file[ENDPOINT_TLS_PATH_MAX];
-	char		tls_cert_file[ENDPOINT_TLS_PATH_MAX];
-	char		tls_key_file[ENDPOINT_TLS_PATH_MAX];
-	char		tls_server_name[256];
-	bool		tls_verify;
-};
 
 /**
  * @brief Everything read from a config file.
@@ -99,7 +74,8 @@ struct config_t
 	device_t*	devices[ENDPOINT_MAX_DEVICES];
 	u32		device_lines[ENDPOINT_MAX_DEVICES];	/**< line of each (device ...) form, 0 if unknown */
 	u32		remote_count;
-	config_remote_t	remotes[REMOTE_MAX];	/**< in file order; actions name them by index (the first is `remote_base`) */
+	/** @brief The (remote ...) forms in file order, strings in the persistent arena; actions name them by index (the first is `remote_base`). */
+	elk_remote_options_t	remotes[REMOTE_MAX];
 	u32		remote_base;		/**< remotes the context already had: the file's remotes follow them */
 };
 

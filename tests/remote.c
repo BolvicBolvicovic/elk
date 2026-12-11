@@ -181,6 +181,8 @@ coil_is(elk_client_t* c, uint16_t address, bool want, u32 within_ms)
 	} while (0)
 
 #define REMOTE	"(remote \"plc\" (port 4242))\n"
+#define X16	"xxxxxxxxxxxxxxxx"
+#define X128	X16 X16 X16 X16 X16 X16 X16 X16
 #define DEVICE(body)	"(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable (static 0)) (point \"coil-0\" (id (modbus (coil 0))) readable writable (static #f))" body ")"
 
 TEST(RemoteConfigIsRead)
@@ -196,12 +198,12 @@ TEST(RemoteConfigIsRead)
 			    "(remote \"b\" (transport rtu-device) (path \"/dev/ttyUSB0\") (baud 19200) (parity even) (stop-bits 2))\n",
 			    &c, e, sizeof(e)));
 	ASSERT_EQ(c.remote_count == 2 && c.remote_base == 0);
-	ASSERT_EQ(strcmp(c.remotes[0].name, "a") == 0 && c.remotes[0].transport == ELK_TRANSPORT_UDP);
-	ASSERT_EQ(strcmp(c.remotes[0].address, "10.0.0.7") == 0 && c.remotes[0].port == 502 && c.remotes[0].unit_id == 9);
-	ASSERT_EQ(c.remotes[0].timeout_ms == 250 && c.remotes[0].retries == 2 && c.remotes[0].byte_timeout_ms == 40);
-	ASSERT_EQ(c.remotes[1].transport == ELK_TRANSPORT_RTU_DEVICE && strcmp(c.remotes[1].path, "/dev/ttyUSB0") == 0);
-	ASSERT_EQ(c.remotes[1].baud == 19200 && c.remotes[1].parity == PARITY_EVEN && c.remotes[1].stop_bits == 2);
-	ASSERT_EQ(c.remotes[1].unit_id == 1 && c.remotes[1].timeout_ms == 1000 && c.remotes[1].retries == 0);
+	ASSERT_EQ(strcmp(c.remotes[0].name, "a") == 0 && c.remotes[0].options.transport == ELK_TRANSPORT_UDP);
+	ASSERT_EQ(strcmp(c.remotes[0].options.address, "10.0.0.7") == 0 && c.remotes[0].options.port == 502 && c.remotes[0].unit_id == 9);
+	ASSERT_EQ(c.remotes[0].options.timeout_ms == 250 && c.remotes[0].options.retries == 2 && c.remotes[0].options.byte_timeout_ms == 40);
+	ASSERT_EQ(c.remotes[1].options.transport == ELK_TRANSPORT_RTU_DEVICE && strcmp(c.remotes[1].options.path, "/dev/ttyUSB0") == 0);
+	ASSERT_EQ(c.remotes[1].options.baud == 19200 && c.remotes[1].options.parity == ELK_PARITY_EVEN && c.remotes[1].options.stop_bits == 2);
+	ASSERT_EQ(c.remotes[1].unit_id == 1 && c.remotes[1].options.timeout_ms == 1000 && c.remotes[1].options.retries == 0);
 }
 
 TEST(RemoteConfigRs485)
@@ -217,16 +219,18 @@ TEST(RemoteConfigRs485)
 				    "(remote \"b\" (transport ascii-device) (path \"/dev/ttyUSB1\"))\n"
 				    "(remote \"c\" (transport rtu-device) (path \"/dev/ttyUSB2\") (rs485 rts) (rts-delay-after-us 750))\n",
 				    &cfg, err, sizeof(err)));
-		ASSERT_EQ(cfg.remotes[0].rs485.mode, RS485_KERNEL);
-		ASSERT_EQ(cfg.remotes[0].rs485.rts_active_low, true);
-		ASSERT_EQ(cfg.remotes[0].rs485.delay_before_us, 2000);
-		ASSERT_EQ(cfg.remotes[0].rs485.delay_after_us, 3000);
-		ASSERT_EQ(cfg.remotes[1].rs485.mode, RS485_OFF);
-		ASSERT_EQ(cfg.remotes[1].rs485.rts_active_low, false);
-		ASSERT_EQ(cfg.remotes[2].rs485.mode, RS485_RTS);
-		ASSERT_EQ(cfg.remotes[2].rs485.delay_after_us, 750);
+		ASSERT_EQ(cfg.remotes[0].options.rs485.mode, ELK_RS485_KERNEL);
+		ASSERT_EQ(cfg.remotes[0].options.rs485.rts_active_low, true);
+		ASSERT_EQ(cfg.remotes[0].options.rs485.rts_delay_before_us, 2000);
+		ASSERT_EQ(cfg.remotes[0].options.rs485.rts_delay_after_us, 3000);
+		ASSERT_EQ(cfg.remotes[1].options.rs485.mode, ELK_RS485_OFF);
+		ASSERT_EQ(cfg.remotes[1].options.rs485.rts_active_low, false);
+		ASSERT_EQ(cfg.remotes[2].options.rs485.mode, ELK_RS485_RTS);
+		ASSERT_EQ(cfg.remotes[2].options.rs485.rts_delay_after_us, 750);
 	}
 
+	EXPECT_ERROR("(remote \"plc\" (transport rtu-device) (path \"/dev/" X128 "\"))\n" DEVICE(""),
+		     "remote: path is too long (max 127 characters)");
 	EXPECT_ERROR("(remote \"plc\" (port 1) (rs485 kernel))\n" DEVICE(""), "rs485 is not valid for transport tcp");
 	EXPECT_ERROR("(remote \"plc\" (transport udp) (port 1) (rts-active low))\n" DEVICE(""), "rts-active is not valid for transport udp");
 	EXPECT_ERROR("(remote \"plc\" (transport rtu-device) (path \"/dev/x\") (rs485 auto))\n" DEVICE(""), "expected one of: off, kernel, rts");
@@ -792,3 +796,19 @@ TEST(RemoteStateIsOnTheMetricsAndTheControlApi)
 	ASSERT_EQ(strstr(body, "elk_remote_requests_total{remote=\"plc\",result=\"ok\"} 1\n") != NULL);
 	ASSERT_EQ(strstr(body, "elk_remote_requests_total{remote=\"plc\",result=\"dropped\"} 0\n") != NULL);
 }
+
+#if WITH_TLS
+TEST(RemoteLoadAddsNoRemoteWhenOneCannotOpen)
+{
+	elk_t*	ctx = NULL;
+
+	ASSERT_EQ(elk_create(&ctx), ELK_OK);
+	DEFER(ts_defer_destroy, &ctx);
+	ASSERT_EQ(elk_load_config_text(ctx, "(remote \"a\" (port 4242))\n"
+				       "(remote \"b\" (port 4243) (tls (ca-certificate \"/nonexistent.pem\")))\n" DEVICE("")),
+		  ELK_ERR_CONFIG);
+	ASSERT_MSG(strncmp(elk_last_error(ctx), "remote 'b': ", 12) == 0, "%s", elk_last_error(ctx));
+	ASSERT_EQ(elk_remote_count(ctx), 0);
+	ASSERT_EQ(elk_device_count(ctx), 0);
+}
+#endif
