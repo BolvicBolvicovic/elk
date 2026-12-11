@@ -2465,42 +2465,54 @@ TEST(ConfigTui)
 TEST(ConfigUserDefinedFunctionCodes)
 {
 	ts_loaded_t			config = { 0 };
-	const device_custom_fc_t*	fc;
+	const device_function_t*	fc;
 
-	config = load_ok("(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable) (function-code #x41 \"vendor-status\"   (on \"01 0a\" (reply \"00 12 34\"))   (on \"02\" (registers holding 0 1))   (on \"\" (exception 4))) (function-code 100 \"fc\" (echo)))");
-	ASSERT_EQ(config.devices[0]->custom_fc_count, 2);
-	fc = device_find_custom_fc(config.devices[0], 0x41);
+	config = load_ok("(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable) (function \"vendor-status\" (id (modbus #x41)) (on (modbus \"01 0a\") (reply \"00 12 34\")) (on (modbus \"02\") (registers holding 0 1)) (on (modbus \"\") (exception 4))) (function \"fc\" (id (modbus 100)) (on (modbus \"\") (echo))))");
+	ASSERT_EQ(config.devices[0]->function_count, 2);
+	fc = device_find_function(config.devices[0], 0x41);
 	ASSERT_EQ(fc != NULL && strcmp(fc->name, "vendor-status") == 0 && fc->case_count == 3);
-	ASSERT_EQ(fc->cases[0].prefix_len == 2 && fc->cases[0].prefix[0] == 0x01 && fc->cases[0].prefix[1] == 0x0A);
-	ASSERT_EQ(fc->cases[0].action == CUSTOM_REPLY && fc->cases[0].reply_len == 3 && fc->cases[0].reply[2] == 0x34);
-	ASSERT_EQ(fc->cases[1].action == CUSTOM_REGISTERS && fc->cases[1].space == SPACE_HOLDING &&
+	ASSERT_EQ(fc->cases[0].modbus_prefix_len == 2 && fc->cases[0].modbus_prefix[0] == 0x01 && fc->cases[0].modbus_prefix[1] == 0x0A);
+	ASSERT_EQ(fc->cases[0].action == FUNCTION_REPLY && fc->cases[0].reply_len == 3 && fc->cases[0].reply[2] == 0x34);
+	ASSERT_EQ(fc->cases[1].action == FUNCTION_REGISTERS && fc->cases[1].space == SPACE_HOLDING &&
 		  fc->cases[1].count == 1);
-	ASSERT_EQ(fc->cases[2].prefix_len == 0 && fc->cases[2].action == CUSTOM_EXCEPTION &&
+	ASSERT_EQ(fc->cases[2].modbus_prefix_len == 0 && fc->cases[2].action == FUNCTION_EXCEPTION &&
 		  fc->cases[2].exception_code == 4);
-	fc = device_find_custom_fc(config.devices[0], 100);
-	ASSERT_EQ(fc != NULL && fc->case_count == 1 && fc->cases[0].prefix_len == 0 &&
-		  fc->cases[0].action == CUSTOM_ECHO);
+	fc = device_find_function(config.devices[0], 100);
+	ASSERT_EQ(fc != NULL && fc->case_count == 1 && fc->cases[0].modbus_prefix_len == 0 &&
+		  fc->cases[0].action == FUNCTION_ECHO);
 }
 
-TEST(ConfigUserDefinedFunctionCodeErrors)
+TEST(ConfigFunctionErrors)
 {
 	static const struct cfg_case cases[] = {
-		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable) (function-code 3 \"fc\" (echo)))",
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable) (function \"fc\" (id (modbus 3)) (on (modbus \"\") (echo))))",
 		  "function code 3 (0x03) is implemented by elk and cannot be redefined" },
-		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable) (function-code 128 \"fc\" (echo)))", "CODE 1-127" },
-		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable) (function-code #x41 \"fc\"))", "needs at least one" },
-		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable) (function-code #x41 \"fc\" (reply \"1\")))",
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable) (function \"fc\" (id (modbus 128)) (on (modbus \"\") (echo))))", "between 1 and 127" },
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable) (function \"fc\" (id (modbus #x41))))", "needs at least one" },
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable) (function \"fc\" (id (modbus #x41)) (on (modbus \"\") (reply \"1\"))))",
 		  "is not a list of hex bytes" },
-		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable) (function-code #x41 \"fc\" (on \"zz\" (echo))))",
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable) (function \"fc\" (id (modbus #x41)) (on (modbus \"zz\") (echo))))",
 		  "is not a list of hex bytes" },
-		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable) (function-code #x41 \"fc\" (registers holding 0 126)))", "COUNT 1-125" },
-		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable) (function-code #x41 \"fc\" (registers coil 65535 2)))", "below 65536" },
-		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable) (function-code #x41 \"fc\" (registers tables 0 1)))",
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable) (function \"fc\" (id (modbus #x41)) (on (modbus \"\") (registers holding 0 126))))", "COUNT 1-125" },
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable) (function \"fc\" (id (modbus #x41)) (on (modbus \"\") (registers coil 65535 2))))", "below 65536" },
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable) (function \"fc\" (id (modbus #x41)) (on (modbus \"\") (registers tables 0 1))))",
 		  "coil, discrete, input or holding" },
-		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable) (function-code #x41 \"fc\" (exception 0)))", "exception" },
-		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable) (function-code #x41 \"fc\" (frob)))", "expected (reply" },
-		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable) (function-code #x41 \"fc\" (echo)) (function-code #x41 \"fc\" (echo)))",
-		  "already defined" },
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable) (function \"fc\" (id (modbus #x41)) (on (modbus \"\") (exception 0))))", "exception" },
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable) (function \"fc\" (id (modbus #x41)) (on (modbus \"\") (frob))))", "expected (reply" },
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable) (function \"fc\" (id (modbus #x41)) (on (modbus \"\") (echo))) (function \"fd\" (id (modbus #x41)) (on (modbus \"\") (echo))))",
+		  "with that Modbus function code is already defined" },
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable) (function \"fc\" (id (modbus #x41)) (on (modbus \"\") (echo))) (function \"fc\" (id (modbus #x42)) (on (modbus \"\") (echo))))",
+		  "with that name is already defined" },
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable) (function \"fc\" (on (modbus \"\") (echo))))", "needs an (id (modbus CODE))" },
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable) (function \"fc\" (id (modbus (holding 0))) (on (modbus \"\") (echo))))", "between 1 and 127" },
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable) (function \"fc\" (id (modbus #x41) (mqtt \"/fc\")) (on (modbus \"\") (echo))))", "over Modbus only for now" },
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable) (function \"fc\" (id (modbus #x41)) (echo)))", "unknown option 'echo'. Allowed: id, on" },
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable) (function \"fc\" (id (modbus #x41)) (on (echo))))", "expected (on (modbus" },
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable) (function \"fc\" (id (modbus #x41)) (on \"01\" (echo))))", "expected a selector" },
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable) (function \"fc\" (id (modbus #x41)) (on (mqtt \"/x\") (echo))))", "expected a selector" },
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable) (function \"fc\" (id (modbus #x41)) (on (modbus \"01\") (modbus \"02\") (echo))))", "given twice" },
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable) (function \"Bad Name\" (id (modbus #x41)) (on (modbus \"\") (echo))))", "lowercase letters" },
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable) (function-code #x41 \"fc\" (echo)))", "function-code was replaced by (function" },
 	};
 	run_cases(cases, ARRAY_COUNT(cases));
 }

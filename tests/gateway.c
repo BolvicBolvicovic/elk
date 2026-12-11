@@ -73,15 +73,13 @@ add_point(elk_device_t* dev, elk_space_t space, uint32_t address, double value)
 	return elk_device_add_point(dev, &p) == ELK_OK;
 }
 
-static int
-custom_fc(void* user, elk_device_t* dev, uint8_t unit, uint8_t code, const uint8_t* data, size_t len,
-	  uint8_t* reply, size_t cap, size_t* reply_len)
+static void
+custom_fc(void* user, elk_device_t* dev, const elk_call_t* call, elk_reply_t* reply)
 {
-	(void)user; (void)dev; (void)code; (void)cap;
-	reply[0]   = unit;
-	reply[1]   = len ? data[0] : 0;
-	*reply_len = 2;
-	return 0;
+	(void)user; (void)dev;
+	reply->data[0] = call->payload.modbus.unit_id;
+	reply->data[1] = call->payload.modbus.len ? call->payload.modbus.data[0] : 0;
+	reply->len     = 2;
 }
 
 /* The PLC: unit 1, holding 3 = 77, holding 5 = 0, coil 4 = off, user-defined function code 0x41 (replies
@@ -102,7 +100,7 @@ plc_start(svc_t* s, bool serve)
 	    !add_point(s->dev, ELK_HOLDING, 5, 0) ||
 	    !add_point(s->dev, ELK_COIL, 4, 0) ||
 	    elk_device_add_endpoint(s->dev, "ep") != ELK_OK ||
-	    elk_device_add_function_code(s->dev, 0x41, custom_fc, NULL) != ELK_OK)
+	    elk_device_add_function(s->dev, &(elk_function_t){ .name = "custom", .id.modbus = 0x41, .fn = custom_fc }) != ELK_OK)
 		return false;
 	o.id   = "ep";
 	o.port = s->port;
@@ -677,7 +675,7 @@ TEST(GatewaySetupRules)
 	ASSERT_EQ(info.gateway_unit, 9);
 	ASSERT_EQ(elk_device_add_point(dev, &p), ELK_ERR_INVALID);
 	ASSERT_EQ(strstr(elk_last_error(ts_ctx), "gateway") != NULL);
-	ASSERT_EQ(elk_device_add_function_code(dev, 0x41, custom_fc, NULL), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_device_add_function(dev, &(elk_function_t){ .name = "custom", .id.modbus = 0x41, .fn = custom_fc }), ELK_ERR_INVALID);
 
 	ASSERT_EQ(elk_device_set_gateway(dev, NULL, 0), ELK_OK);
 	ASSERT_EQ(elk_device_info(dev, &info));

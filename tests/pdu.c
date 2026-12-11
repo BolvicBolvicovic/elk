@@ -2479,24 +2479,24 @@ static device_t*
 make_custom_fc_device(arena_t* arena)
 {
 	device_t*		dev = make_device(arena);
-	device_custom_fc_t	fc  = { .code = 0x41 };
+	device_function_t	fc  = { .modbus_code = 0x41, .name = "vendor" };
 
-	fc.cases[0] = (struct device_custom_case_t){ .prefix = { 0x01 }, .prefix_len = 1,
-		.action = CUSTOM_REPLY, .reply = { 0x00, 0xAB, 0xCD }, .reply_len = 3 };
-	fc.cases[1] = (struct device_custom_case_t){ .prefix = { 0x02 }, .prefix_len = 1,
-		.action = CUSTOM_REGISTERS, .space = SPACE_HOLDING, .address = 0, .count = 2 };
-	fc.cases[2] = (struct device_custom_case_t){ .prefix = { 0x03 }, .prefix_len = 1,
-		.action = CUSTOM_REGISTERS, .space = SPACE_COIL, .address = 0, .count = 10 };
-	fc.cases[3] = (struct device_custom_case_t){ .prefix = { 0x04, 0x05 }, .prefix_len = 2,
-		.action = CUSTOM_ECHO };
-	fc.cases[4] = (struct device_custom_case_t){ .prefix = { 0x04 }, .prefix_len = 1,
-		.action = CUSTOM_EXCEPTION, .exception_code = 0x04 };
-	fc.cases[5] = (struct device_custom_case_t){ .prefix = { 0x06 }, .prefix_len = 1,
-		.action = CUSTOM_NO_RESPONSE };
-	fc.cases[6] = (struct device_custom_case_t){ .prefix = { 0x07 }, .prefix_len = 1,
-		.action = CUSTOM_REGISTERS, .space = SPACE_HOLDING, .address = 500, .count = 1 };
+	fc.cases[0] = (struct device_function_case_t){ .modbus_prefix = { 0x01 }, .modbus_prefix_len = 1,
+		.action = FUNCTION_REPLY, .reply = { 0x00, 0xAB, 0xCD }, .reply_len = 3 };
+	fc.cases[1] = (struct device_function_case_t){ .modbus_prefix = { 0x02 }, .modbus_prefix_len = 1,
+		.action = FUNCTION_REGISTERS, .space = SPACE_HOLDING, .address = 0, .count = 2 };
+	fc.cases[2] = (struct device_function_case_t){ .modbus_prefix = { 0x03 }, .modbus_prefix_len = 1,
+		.action = FUNCTION_REGISTERS, .space = SPACE_COIL, .address = 0, .count = 10 };
+	fc.cases[3] = (struct device_function_case_t){ .modbus_prefix = { 0x04, 0x05 }, .modbus_prefix_len = 2,
+		.action = FUNCTION_ECHO };
+	fc.cases[4] = (struct device_function_case_t){ .modbus_prefix = { 0x04 }, .modbus_prefix_len = 1,
+		.action = FUNCTION_EXCEPTION, .exception_code = 0x04 };
+	fc.cases[5] = (struct device_function_case_t){ .modbus_prefix = { 0x06 }, .modbus_prefix_len = 1,
+		.action = FUNCTION_NO_RESPONSE };
+	fc.cases[6] = (struct device_function_case_t){ .modbus_prefix = { 0x07 }, .modbus_prefix_len = 1,
+		.action = FUNCTION_REGISTERS, .space = SPACE_HOLDING, .address = 500, .count = 1 };
 	fc.case_count = 7;
-	ASSERT_EQ(device_add_custom_fc(dev, &fc), NULL);
+	ASSERT_EQ(device_add_function(dev, &fc), NULL);
 	return dev;
 }
 
@@ -2548,20 +2548,20 @@ TEST(UserDefinedFunctionCodesKeepBuiltinsAndUnknownCodes)
 	arena_t*		arena = ARENA_ALLOC();
 	DEFER(ts_defer_arena_release, &arena);
 	device_t*		dev = make_custom_fc_device(arena);
-	device_custom_fc_t	shadow = { .code = FC_READ_HOLDING_REGISTERS, .case_count = 1 };
+	device_function_t	shadow = { .modbus_code = FC_READ_HOLDING_REGISTERS, .case_count = 1 };
 	u8			resp[MODBUS_MAX_PDU];
 	const u8		read[] = { FC_READ_HOLDING_REGISTERS, 0, 0, 0, 1 };
 	const u8		other[] = { 0x42, 0x01 };
 	u32			len;
 
 	/* Config rejects redefining a built-in code; even if a device had one, the built-in wins. */
-	shadow.cases[0] = (struct device_custom_case_t){ .action = CUSTOM_ECHO };
-	ASSERT_EQ(device_add_custom_fc(dev, &shadow), NULL);
+	shadow.cases[0] = (struct device_function_case_t){ .action = FUNCTION_ECHO };
+	ASSERT_EQ(device_add_function(dev, &shadow), NULL);
 	len = custom_call(dev, read, sizeof(read), resp);
 	ASSERT_EQ(len == 4 && resp[0] == FC_READ_HOLDING_REGISTERS && get_be16(resp + 2) == 0x1234);
 	len = custom_call(dev, other, sizeof(other), resp);
 	ASSERT_EQ(len == 2 && resp[0] == 0xC2 && resp[1] == EXC_ILLEGAL_FUNCTION);
-	ASSERT_EQ(device_add_custom_fc(dev, &shadow) != NULL);	/* duplicate code */
+	ASSERT_EQ(device_add_function(dev, &shadow) != NULL);	/* duplicate code */
 }
 
 TEST(UserDefinedFunctionCodesGoThroughFaultsAndCounters)

@@ -22,8 +22,8 @@
   (point "holding-0" (id (modbus (holding 0))) readable writable (static 0) (on-read (test-action)))
   ; why (on-read test-action) does not work? The error message is not obvious either if we don't want this
   (point "coil-1" (id (modbus (coil 1))) readable writable (static on) (note "A test coil")) ; In the future, when it becomes protocol independent, this should look like: (point "My point name" (id (modbus (coil 1))) (bool on) readable writable (note "A test point"))
-  (function-code #x41 "test-fc" ; Should be (function-code #x41 "Test FC" ...) I don't think naming should be optional. Forcing the user to put a name forces maintainability.
-	(on "01" (reply "69 96")))
+  (function "test-fc" (id (modbus #x41)) ; Should be (function "Test FC" ...) I don't think naming should be optional. Forcing the user to put a name forces maintainability.
+	(on (modbus "01") (reply "69 96")))
   ; why can't a user defined FC with some kind of machine statement that is forced to returns one of the defined actions? (on "01" (set! (coil 1) #t) (reply "69 96"))
 )
 

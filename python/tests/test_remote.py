@@ -274,7 +274,7 @@ class GatewayTest(unittest.TestCase):
         with self.assertRaises(ElkError):
             dev.add_point("holding", 0, "u16", 0)
         with self.assertRaises(ElkError):
-            dev.add_function_code(0x41, lambda request: b"")
+            dev.add_function("fn", lambda call: b"", modbus=0x41)
         endpoint = ctx.serve(transport="tcp", port=0, id="ep").start()
         self.addCleanup(endpoint.close)
         port = endpoint.port

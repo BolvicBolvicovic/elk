@@ -63,19 +63,21 @@ reentrant_read(void* user, elk_device_t* dev, const elk_access_t* access)
 		return;
 }
 
-static int
-reentrant_fc(void* user, elk_device_t* dev, uint8_t unit, uint8_t fc, const uint8_t* data, size_t len,
-	     uint8_t* reply, size_t cap, size_t* reply_len)
+static void
+reentrant_fc(void* user, elk_device_t* dev, const elk_call_t* call, elk_reply_t* reply)
 {
 	fx_t* fx = user;
 
-	(void)unit; (void)fc; (void)data; (void)len; (void)cap;
+	(void)call;
 	atomic_fetch_add(&fx->fc_calls, 1);
 	if (elk_device_set_value(dev, ELK_HOLDING, 3, 7) != ELK_OK)
-		return 4;
-	reply[0]   = 0x2a;
-	*reply_len = 1;
-	return 0;
+	{
+		reply->kind = ELK_REPLY_EXCEPTION;
+		reply->code = 4;
+		return;
+	}
+	reply->data[0] = 0x2a;
+	reply->len     = 1;
 }
 
 static void*
@@ -221,7 +223,7 @@ TEST(CallbacksMayCallBackIntoTheContext)
 	DEFER(fx_cleanup, &fixture);
 	ASSERT_EQ(fx_start(&fixture));
 	ASSERT_EQ(elk_point_on_read(fixture.dev, ELK_HOLDING, 0, reentrant_read, &fixture), ELK_OK);
-	ASSERT_EQ(elk_device_add_function_code(fixture.dev, CUSTOM_FC, reentrant_fc, &fixture), ELK_OK);
+	ASSERT_EQ(elk_device_add_function(fixture.dev, &(elk_function_t){ .name = "reentrant", .id.modbus = CUSTOM_FC, .fn = reentrant_fc, .user = &fixture }), ELK_OK);
 	client = client_for(&fixture);
 	ASSERT_EQ(client != NULL);
 	DEFER(ts_defer_client_close, &client);

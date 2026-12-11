@@ -164,7 +164,7 @@ TEST(ActionOnReadRunsOnReadWriteMultipleRegistersReadHalf)
 TEST(ActionOnReadRunsInUserDefinedRegistersAction)
 {
 	device_t*	dev = load_device(SERVER
-		"(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable (static 0) (on-read (set! self (+ self 1)))) (function-code 65 \"fc\" (on \"\" (registers holding 0 1))))");
+		"(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable (static 0) (on-read (set! self (+ self 1)))) (function \"fc\" (id (modbus 65)) (on (modbus \"\") (registers holding 0 1))))");
 	u8		req[1] = { 0x41 };
 	u8		resp[260];
 

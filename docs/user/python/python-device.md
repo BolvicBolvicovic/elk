@@ -171,7 +171,7 @@ What a config writes in its own language, and what a script uses instead:
 | machine [state faults](../config/machines/state-fault.md) | `set_fault()` and `clear_fault()` when your state changes |
 | [`remote-write`](../config/remote/remote-write.md), [`remote-read`](../config/remote/remote-read.md) | \ref elk::core::Context::remote_write "Context.remote_write()", \ref elk::core::Context::remote_read "Context.remote_read()" ([remotes](python-remotes.md)); neither blocks, so a hook or callback may call them |
 | [`remote-ok?`](../config/remote/remote-ok.md), [`remote-age-ms`](../config/remote/remote-age-ms.md) | \ref elk::core::Context::remote "Context.remote()" |
-| [`function-code`](../config/device/function-code.md) patterns | `add_function_code()` with a callback |
+| [`function`](../config/device/function.md) cases | `add_function()` with a callback |
 
 Hooks and callbacks run on the thread that serves, with the context locked: keep it short and never block. Like actions, they run only for Modbus client requests, so the host writes they make do not call them again. A device loaded from a config file keeps its machines and actions, and a script may add hooks to it and callbacks to its points as well; `Device.actions` and `set_action_param()` inspect and tune the actions of a loaded config. [Step 3 of the tutorial](../tutorial/tutorial-simulate.md) builds the same pump station with machines in a config and with hooks and callbacks in C and Python.
 

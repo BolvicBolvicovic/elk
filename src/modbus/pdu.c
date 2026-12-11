@@ -1407,7 +1407,7 @@ is_restart_request(const u8* req, u32 req_len)
 
 /* A user-defined function code: the first case whose prefix starts the request data answers. */
 static u32
-custom_respond(device_t* dev, const device_custom_fc_t* fc, const u8* req, u32 req_len, u8* resp)
+function_respond(device_t* dev, const device_function_t* fc, const u8* req, u32 req_len, u8* resp)
 {
 	const u8*	data     = req + 1;
 	u32		data_len = req_len - 1;
@@ -1415,65 +1415,65 @@ custom_respond(device_t* dev, const device_custom_fc_t* fc, const u8* req, u32 r
 	if (fc->fn)
 	{
 		u32 reply_len = 0;
-		int result    = fc->fn(fc->user, dev, dev->request_unit, fc->code, data, data_len,
+		int result    = fc->fn(fc->user, dev, dev->request_unit, fc->modbus_code, data, data_len,
 				       resp + 1, MODBUS_MAX_PDU - 1, &reply_len);
 
-		if (result == DEVICE_CUSTOM_NO_RESPONSE)
+		if (result == DEVICE_FUNCTION_NO_RESPONSE)
 			return 0;
 		if (result >= 1 &&
 		    result <= 255)
-			return modbus_exception(resp, fc->code, (u8)result);
+			return modbus_exception(resp, fc->modbus_code, (u8)result);
 		/* Any other result, or a reply longer than the PDU, is a broken callback. */
 		if (result != 0 ||
 		    reply_len > MODBUS_MAX_PDU - 1)
-			return modbus_exception(resp, fc->code, EXC_SLAVE_DEVICE_FAILURE);
-		resp[0] = fc->code;
+			return modbus_exception(resp, fc->modbus_code, EXC_SLAVE_DEVICE_FAILURE);
+		resp[0] = fc->modbus_code;
 		return 1 + reply_len;
 	}
 
 	for (u32 i = 0; i < fc->case_count; i++)
 	{
-		const struct device_custom_case_t* c = &fc->cases[i];
+		const struct device_function_case_t* c = &fc->cases[i];
 
-		if (c->prefix_len > data_len ||
-		    memcmp(data, c->prefix, c->prefix_len) != 0)
+		if (c->modbus_prefix_len > data_len ||
+		    memcmp(data, c->modbus_prefix, c->modbus_prefix_len) != 0)
 			continue;
 		switch (c->action)
 		{
-		case CUSTOM_REPLY:
+		case FUNCTION_REPLY:
 		{
-			resp[0] = fc->code;
+			resp[0] = fc->modbus_code;
 			memcpy(resp + 1, c->reply, c->reply_len);
 			return 1 + c->reply_len;
 		} break;
-		case CUSTOM_ECHO:
+		case FUNCTION_ECHO:
 		{
-			resp[0] = fc->code;
+			resp[0] = fc->modbus_code;
 			memcpy(resp + 1, data, data_len);
 			return req_len;
 		} break;
-		case CUSTOM_EXCEPTION: { return modbus_exception(resp, fc->code, c->exception_code); } break;
-		case CUSTOM_NO_RESPONSE: { return 0; } break;
-		case CUSTOM_REGISTERS:
+		case FUNCTION_EXCEPTION: { return modbus_exception(resp, fc->modbus_code, c->exception_code); } break;
+		case FUNCTION_NO_RESPONSE: { return 0; } break;
+		case FUNCTION_REGISTERS:
 		{
 			u16 words[MB_MAX_READ_BITS];
 
 			if (!device_read(dev, c->space, c->address, c->count, words))
-				return modbus_exception(resp, fc->code, EXC_ILLEGAL_DATA_ADDRESS);
+				return modbus_exception(resp, fc->modbus_code, EXC_ILLEGAL_DATA_ADDRESS);
 			if (dev->access_fn ||
 			    dev->actions ||
 			    dev->point_hooks)
 			{
-				u8 code = access_read(dev, fc->code, c->space, c->address, c->count);
+				u8 code = access_read(dev, fc->modbus_code, c->space, c->address, c->count);
 
 				if (code)
-					return modbus_exception(resp, fc->code, code);
+					return modbus_exception(resp, fc->modbus_code, code);
 				if (!device_read(dev, c->space, c->address, c->count, words))
-					return modbus_exception(resp, fc->code, EXC_ILLEGAL_DATA_ADDRESS);
+					return modbus_exception(resp, fc->modbus_code, EXC_ILLEGAL_DATA_ADDRESS);
 			}
 			if (device_range_failed(dev, c->space, c->address, c->count))
-				return modbus_exception(resp, fc->code, EXC_SLAVE_DEVICE_FAILURE);
-			resp[0] = fc->code;
+				return modbus_exception(resp, fc->modbus_code, EXC_SLAVE_DEVICE_FAILURE);
+			resp[0] = fc->modbus_code;
 			if (space_is_bit(c->space))
 			{
 				u32 bytes = (c->count + 7u) / 8u;
@@ -1492,7 +1492,7 @@ custom_respond(device_t* dev, const device_custom_fc_t* fc, const u8* req, u32 r
 		default: {} break;
 		}
 	}
-	return modbus_exception(resp, fc->code, EXC_ILLEGAL_DATA_VALUE);
+	return modbus_exception(resp, fc->modbus_code, EXC_ILLEGAL_DATA_VALUE);
 }
 
 bool
@@ -1505,7 +1505,7 @@ u32
 modbus_handle_pdu(device_t* dev, u64 now_ms, const u8* req, u32 req_len, u8* resp)
 {
 	pdu_handler_t			handler = NULL;
-	const device_custom_fc_t*	custom   = NULL;
+	const device_function_t*	custom   = NULL;
 	u32				resp_len = 0;
 	u8				fc       = 0;
 
@@ -1529,11 +1529,11 @@ modbus_handle_pdu(device_t* dev, u64 now_ms, const u8* req, u32 req_len, u8* res
 	device_tick(dev, now_ms);
 
 	handler = find_pdu_handler(fc);
-	custom  = handler ? NULL : device_find_custom_fc(dev, fc);
+	custom  = handler ? NULL : device_find_function(dev, fc);
 	if (handler)
 		resp_len = handler(dev, req, req_len, resp);
 	else if (custom)
-		resp_len = custom_respond(dev, custom, req, req_len, resp);
+		resp_len = function_respond(dev, custom, req, req_len, resp);
 	else
 	{
 		account_exception(dev, EXC_ILLEGAL_FUNCTION, 1);

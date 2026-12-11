@@ -45,7 +45,7 @@ Device.add_point `elk_device_add_point`, Device.read/write `elk_device_read/writ
 registers), Device.get_value/set_value `elk_device_get_value/set_value` (decoded), Device.get_point_value/set_point_value `elk_device_get_point_value/set_point_value` (decoded, by name),
 Device.get_string/set_string `elk_device_get_string/set_string`, Device.set_access_hook
 `elk_device_set_access_hook`, Device.set_written_hook `elk_device_set_written_hook`,
-Device.point_on_read/point_on_write `elk_point_on_read`/`elk_point_on_write`, Device.set_mqtt_prefix `elk_device_set_mqtt_prefix`, Device.add_function_code `elk_device_add_function_code`, Device.set_fault/clear_fault `elk_device_set_fault`/`elk_device_clear_fault`, Device.set_custom_fault/clear_custom_fault/custom_faults `elk_device_set_custom_fault`/`elk_device_clear_custom_fault`/`elk_device_custom_fault_at`, Device.info `elk_device_info`, Device.points `elk_device_point_at`, Device.actions `elk_device_action_at`, Device.set_action_param/get_action_param `elk_device_set_action_param`/`elk_device_get_action_param`, Context.serve
+Device.point_on_read/point_on_write `elk_point_on_read`/`elk_point_on_write`, Device.set_mqtt_prefix `elk_device_set_mqtt_prefix`, Device.add_function `elk_device_add_function`, Device.set_fault/clear_fault `elk_device_set_fault`/`elk_device_clear_fault`, Device.set_custom_fault/clear_custom_fault/custom_faults `elk_device_set_custom_fault`/`elk_device_clear_custom_fault`/`elk_device_custom_fault_at`, Device.info `elk_device_info`, Device.points `elk_device_point_at`, Device.actions `elk_device_action_at`, Device.set_action_param/get_action_param `elk_device_set_action_param`/`elk_device_get_action_param`, Context.serve
 `elk_endpoint_create`, Context.serve_config `elk_endpoint_create_from_config`, Context.config_endpoint_faults `elk_config_endpoint_fault`, Endpoint.step/run/stop/close
 `elk_endpoint_step/run/stop/close`, Endpoint.metrics `elk_endpoint_metrics`, Endpoint.set_frame_hook `elk_endpoint_set_frame_hook`, Endpoint.set_connection_hook `elk_endpoint_set_connection_hook`, Endpoint.set_fault/clear_fault `elk_endpoint_set_fault`/`elk_endpoint_clear_fault`, probe `elk_probe`,
 Client `elk_client_*` (a Modbus master, independent of every Context), decode_frame `elk_decode_frame`, rtu_timing `elk_rtu_timing` and the set_log_* functions `elk_set_log_level/format/sink`.
@@ -790,13 +790,56 @@ class CustomFault:
 
 
 @dataclass
-class CustomFunctionCode:
-    """@brief A user-defined function code of a device (config `(function-code ...)`).
-    @param code The function code, 1-127.
-    @param name Its name in the config.
+class FunctionInfo:
+    """@brief A function of a device (config `(function ...)`, or Device.add_function()).
+    @param name Its name.
+    @param modbus Its Modbus function code, 1-127; 0 when Modbus does not reach it.
     """
-    code: int
     name: str
+    modbus: int
+
+
+class CallKind(enum.IntEnum):
+    """@brief The protocol a Call came in on; it tells which member of the Call is set.
+    """
+    ## A Modbus request, in `Call.modbus`.
+    MODBUS = 0
+
+
+@dataclass
+class ModbusCall:
+    """@brief A Modbus request to a function.
+    @param unit_id Unit id of the request (the device's own, the one an any-unit device received, or 0 for a broadcast).
+    @param function_code The function code, 1-127.
+    @param data The request data: the bytes after the function code.
+    """
+    unit_id: int
+    function_code: int
+    data: bytes
+
+
+@dataclass
+class Call:
+    """@brief One call of a function: the protocol it came in on and what the client sent.
+    @param kind The protocol; read the member that matches it.
+    @param function Name of the called function.
+    @param modbus The request when `kind` is `CallKind.MODBUS`, otherwise None.
+    """
+    kind: CallKind
+    function: str
+    modbus: Optional[ModbusCall] = None
+
+
+@dataclass
+class BuildFunction:
+    """@brief A function of a BuildDevice, like `Device.add_function()`.
+    @param name The function's name: lowercase letters, digits and '-'.
+    @param callback `callback(call)`, see `Device.add_function()`.
+    @param modbus The Modbus function code, 1-127.
+    """
+    name: str
+    callback: Callable[["Call"], Union[bytes, int, None]]
+    modbus: int = 0
 
 
 @dataclass
@@ -907,7 +950,7 @@ class DeviceInfo:
     @param any_unit True when the device also answers unit ids no other device has.
     @param point_counts Number of points per table, keyed `"coil"`, `"discrete"`, `"input"`, `"holding"`.
     @param faults The configured faults only, keyed by kind name (for example `"delay"`, `"sensor-disconnect"`).
-    @param custom_function_codes The device's user-defined function codes.
+    @param functions The device's functions.
     @param gateway Name of the remote the device forwards every request to (Device.set_gateway()); None for an ordinary device.
     @param gateway_unit Unit id sent to that remote; 0 means the unit of each request.
     """
@@ -916,7 +959,7 @@ class DeviceInfo:
     any_unit: bool
     point_counts: Dict[str, int]
     faults: Dict[str, FaultInfo]
-    custom_function_codes: List[CustomFunctionCode]
+    functions: List[FunctionInfo]
     gateway: Optional[str] = None
     gateway_unit: int = 0
 
@@ -1126,7 +1169,7 @@ class BuildDevice:
     @param gateway Name of the remote the device forwards every request to, like
         `Device.set_gateway()`; None for an ordinary device. A gateway device has no points.
     @param gateway_unit Unit id sent to that remote; 0 means the unit of each request.
-    @param function_codes `(code, callback)` pairs for `Device.add_function_code()`, in order.
+    @param functions BuildFunction entries, added with `Device.add_function()` in order.
     @param custom_faults Keyword dictionaries for `Device.set_custom_fault()`, in order.
     @param file_records `(file, record, values)` entries, like `Device.add_file_record()`.
     @param fifos `(address, values)` entries, like `Device.add_fifo()`.
@@ -1147,7 +1190,7 @@ class BuildDevice:
     any_unit: bool = False
     gateway: Optional[str] = None
     gateway_unit: int = 0
-    function_codes: Sequence[Tuple[int, Callable[[bytes], Union[bytes, int, None]]]] = ()
+    functions: Sequence[BuildFunction] = ()
     custom_faults: Sequence[Mapping[str, Any]] = ()
     file_records: Sequence[Tuple[int, int, Sequence[int]]] = ()
     fifos: Sequence[Tuple[int, Sequence[int]]] = ()
@@ -1355,7 +1398,7 @@ class Device:
         self._written_ref = None  # same for the post-write hook
         self._point_refs = []  # C callback objects of add_point(on_read=/on_write=), alive as long as the device
         self._point_cb_refs = {}  # (space, address, on_read) -> C callback object installed by point_on_read/write
-        self._function_refs = []  # C callback objects of add_function_code(), alive as long as the device
+        self._function_refs = []  # C callback objects of add_function(), alive as long as the device
         self._fault_refs = {}  # name -> (C callback object, handler) of each installed custom fault
 
     def _live(self):
@@ -1655,7 +1698,7 @@ class Device:
         time, 0x0A when it cannot be reached or answers garbage, 0x06 when its request queue (16, shared with
         actions) is full; the remote's own exceptions pass through. Only the `tcp` transport forwards for now, other
         modes answer 0x0A. A gateway device has no points, machines or function codes: add_point() and
-        add_function_code() fail on it.
+        add_function() fail on it.
         @param remote Name of the remote, or None to make the device an ordinary one again.
         @param unit Unit id sent to the remote; 0 means the unit of each request.
         @throws ElkError If the remote is unknown or an MQTT publisher, or the device already has points, machines or function codes.
@@ -2002,12 +2045,14 @@ class Device:
             raise ElkError("cannot install the written hook (out of memory)")
         self._written_ref = ref
 
-    def add_function_code(self, code: int, callback: Callable[[bytes], Union[bytes, int, None]]) -> None:
-        """@brief Answers the user-defined function code `code` by calling `callback(request)`.
+    def add_function(self, name: str, callback: Callable[["Call"], Union[bytes, int, None]], *,
+                     modbus: int = 0) -> None:
+        """@brief Adds the function `name`, answered by calling `callback(call)`.
 
-        Like `(function-code CODE ...)` in a config, with code in place of the cases: unit routing,
-        faults, listen-only, the FC 08 counters, metrics and the access log treat the request as any
-        other. `request` is the bytes after the function code. The callback returns bytes (at most 252)
+        Like `(function "NAME" (id (modbus CODE)) ...)` in a config, with code in place of the `(on ...)`
+        cases: unit routing, faults, listen-only, the FC 08 counters, metrics and the access log treat the
+        request as any other. `call` is a Call; `call.kind` tells the protocol it came in on and
+        `call.modbus.data` holds the bytes after the function code. The callback returns bytes (at most 252)
         to answer with that reply data, an int (1-255) to answer that Modbus exception, or None to send no
         response. Anything else, a reply that is too long, or an exception raised by the callback is
         answered with exception 04 (an exception is also printed with its traceback). With the endpoint's
@@ -2015,46 +2060,56 @@ class Device:
 
         It runs on the thread that steps the endpoint with the context lock held. The lock is reentrant,
         so the callback may call the methods of this device, for example get_value() to build a reply from
-        live values. A code cannot be removed or redefined; it counts toward the limit of 8 per device and
-        appears in info() with an empty name.
+        live values. A function cannot be removed or redefined; it counts toward the limit of 8 per device.
 
         ```python
-        def status(request):
-            if request[:1] != b"\x01":
+        def status(call):
+            if call.modbus.data[:1] != b"\x01":
                 return 3                                  # illegal data value
             return struct.pack(">H", int(dev.get_value("holding", 0)))
 
-        dev.add_function_code(0x41, status)
+        dev.add_function("status", status, modbus=0x41)
         ```
-        @param code Function code, 1-127 and not one elk implements.
-        @param callback A callable taking the request data and returning bytes, an exception code or None.
-        @throws ElkError If the code is invalid, built in, already defined, over the limit or out of memory.
+        @param name Lowercase letters, digits and '-', unique on the device.
+        @param callback A callable taking a Call and returning bytes, an exception code or None.
+        @param modbus Modbus function code, 1-127 and not one elk implements.
+        @throws ElkError If the name or the code is invalid, the code is built in, either is already
+            used, the device has 8 functions or is out of memory.
         """
-        code = _u(code, "function code", 128)
+        fc = _u(modbus, "modbus function code", 128)
 
-        def trampoline(_user, _dev, _unit, _code, data, length, reply, reply_cap, reply_len):
+        def trampoline(_user, _dev, call, reply):
+            out = reply.contents
             try:
-                result = callback(ctypes.string_at(data, length) if length else b"")
+                c = call.contents
+                m = c.payload.modbus
+                result = callback(Call(CallKind(c.kind), _decode(c.function) or "",
+                                       ModbusCall(m.unit_id, m.function_code,
+                                                  ctypes.string_at(m.data, m.len) if m.len else b"")))
                 if result is None:
-                    return -1
+                    out.kind = 2  # ELK_REPLY_NONE
+                    return
                 if isinstance(result, int) and not isinstance(result, bool):
                     if not 1 <= result <= 255:
                         raise ValueError(f"exception code {result} is not in 1..255")
-                    return result
+                    out.kind = 1  # ELK_REPLY_EXCEPTION
+                    out.code = result
+                    return
                 result = bytes(result)
-                if len(result) > reply_cap:
-                    raise ValueError(f"reply of {len(result)} bytes is longer than {reply_cap}")
-                ctypes.memmove(reply, result, len(result))
-                reply_len[0] = len(result)
-                return 0
+                if len(result) > out.cap:
+                    raise ValueError(f"reply of {len(result)} bytes is longer than {out.cap}")
+                ctypes.memmove(out.data, result, len(result))
+                out.len = len(result)
             except BaseException:  # an exception must not unwind into C
                 traceback.print_exc()
-                return 4
+                out.kind = 1
+                out.code = 4
 
         ref = _lib.FUNCTION_FN(trampoline)
-        if lib.elk_device_add_function_code(self._live(), code, ref, None):
-            raise ElkError(f"cannot add function code 0x{code:02X} (not 1-127, built in, already defined, "
-                              "or the device has 8)")
+        fn = _lib.FunctionC(name.encode(), _lib.FunctionIdsC(fc), ref, None)
+        status = lib.elk_device_add_function(self._live(), ctypes.byref(fn))
+        if status:
+            raise _fail(self._ctx._h, status, f"cannot add function '{name}'")
         self._function_refs.append(ref)
 
     @_locked
@@ -2236,15 +2291,15 @@ class Device:
                 FaultInfo(f.scheduled, f.percent, f.delay_ms, f.code)
             for i, f in enumerate(c.faults) if f.present
         }
-        fcs = [CustomFunctionCode(c.custom_fcs[i].code, _decode(c.custom_fcs[i].name) or "")
-               for i in range(min(c.custom_fc_count, 8))]
+        functions = [FunctionInfo(_decode(c.functions[i].name) or "", c.functions[i].id.modbus)
+                     for i in range(min(c.function_count, 8))]
         return DeviceInfo(
             name=_decode(c.name) or "",
             unit_id=c.unit_id,
             any_unit=bool(c.any_unit),
             point_counts={Space(i).name.lower(): c.point_count[i] for i in range(4)},
             faults=faults,
-            custom_function_codes=fcs,
+            functions=functions,
             gateway=_decode(c.gateway),
             gateway_unit=c.gateway_unit)
 
@@ -3005,8 +3060,8 @@ class Context:
                 i += 1
             for i, spec in enumerate(desc.devices):
                 dev = ctx._device(lib.elk_device_at(ctx._h, i))
-                for function_code, callback in spec.function_codes:
-                    dev.add_function_code(function_code, callback)
+                for function in spec.functions:
+                    dev.add_function(function.name, function.callback, modbus=function.modbus)
                 for params in spec.custom_faults:
                     dev.set_custom_fault(**dict(params))
             return ctx

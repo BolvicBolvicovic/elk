@@ -42,8 +42,8 @@ struct elk_device_options_t
     bool                    any_unit;
     const char*             gateway;    /* remote to forward every request to; NULL = none */
     uint8_t                 gateway_unit;   /* unit id sent to that remote; 0 = the request's */
-    const elk_function_code_t* function_codes;  /* user-defined function codes */
-    uint32_t                function_code_count;
+    const elk_function_t*   functions;          /* functions with a callback */
+    uint32_t                function_count;
     const elk_custom_fault_t* custom_faults;    /* custom faults, copied in order */
     uint32_t                custom_fault_count;
     const elk_file_record_t*    file_records;       /* FC 20 and 21 */
@@ -102,9 +102,9 @@ the fields to change as for the endpoint initializer, or set them afterwards; ne
 need an IP literal as address. Remotes are declared before the endpoints and connect lazily, so a
 build never waits for a PLC.
 
-A user-defined function code is `{ code, fn, user }`, the callback form of `(function-code ...)`;
-it is registered with `elk_device_add_function_code()`, so a failure names
-`devices[boiler].function_codes[0]`. A custom fault is an `elk_custom_fault_t` from
+A function is `{ name, id, fn, user }`, the callback form of `(function ...)`;
+it is registered with `elk_device_add_function()`, so a failure names
+`devices[boiler].functions[0]`. A custom fault is an `elk_custom_fault_t` from
 `elk_custom_fault_defaults()` with a name and a handler, set with
 `elk_device_set_custom_fault()`; a failure names `devices[boiler].custom_faults[0]`.
 

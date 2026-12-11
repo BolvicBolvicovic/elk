@@ -142,20 +142,20 @@ fuzz_device(void)
 	FUZZ_CHECK(device_add_fifo(dev, 5, 3, fifo_values) == NULL);
 	FUZZ_CHECK(device_add_canopen_object(dev, 1, 0x6041, 0, sizeof(sdo), sdo) == NULL);
 	{
-		static device_custom_fc_t fc = { .code = 0x41, .case_count = 6 };
+		static device_function_t fc = { .modbus_code = 0x41, .case_count = 6 };
 
-		fc.cases[0] = (struct device_custom_case_t){ .prefix = { 1 }, .prefix_len = 1,
-			.action = CUSTOM_REPLY, .reply = { 0x12, 0x34 }, .reply_len = 2 };
-		fc.cases[1] = (struct device_custom_case_t){ .prefix = { 2 }, .prefix_len = 1,
-			.action = CUSTOM_REGISTERS, .space = SPACE_HOLDING, .address = 0, .count = 16 };
-		fc.cases[2] = (struct device_custom_case_t){ .prefix = { 3 }, .prefix_len = 1,
-			.action = CUSTOM_REGISTERS, .space = SPACE_COIL, .address = 0, .count = 24 };
-		fc.cases[3] = (struct device_custom_case_t){ .prefix = { 4, 4 }, .prefix_len = 2,
-			.action = CUSTOM_ECHO };
-		fc.cases[4] = (struct device_custom_case_t){ .prefix = { 5 }, .prefix_len = 1,
-			.action = CUSTOM_NO_RESPONSE };
-		fc.cases[5] = (struct device_custom_case_t){ .action = CUSTOM_EXCEPTION, .exception_code = 4 };
-		FUZZ_CHECK(device_add_custom_fc(dev, &fc) == NULL);
+		fc.cases[0] = (struct device_function_case_t){ .modbus_prefix = { 1 }, .modbus_prefix_len = 1,
+			.action = FUNCTION_REPLY, .reply = { 0x12, 0x34 }, .reply_len = 2 };
+		fc.cases[1] = (struct device_function_case_t){ .modbus_prefix = { 2 }, .modbus_prefix_len = 1,
+			.action = FUNCTION_REGISTERS, .space = SPACE_HOLDING, .address = 0, .count = 16 };
+		fc.cases[2] = (struct device_function_case_t){ .modbus_prefix = { 3 }, .modbus_prefix_len = 1,
+			.action = FUNCTION_REGISTERS, .space = SPACE_COIL, .address = 0, .count = 24 };
+		fc.cases[3] = (struct device_function_case_t){ .modbus_prefix = { 4, 4 }, .modbus_prefix_len = 2,
+			.action = FUNCTION_ECHO };
+		fc.cases[4] = (struct device_function_case_t){ .modbus_prefix = { 5 }, .modbus_prefix_len = 1,
+			.action = FUNCTION_NO_RESPONSE };
+		fc.cases[5] = (struct device_function_case_t){ .action = FUNCTION_EXCEPTION, .exception_code = 4 };
+		FUZZ_CHECK(device_add_function(dev, &fc) == NULL);
 	}
 	snprintf(dev->name, sizeof(dev->name), "fuzz device");
 	return dev;

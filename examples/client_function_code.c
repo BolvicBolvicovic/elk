@@ -36,21 +36,28 @@ free_port(void)
 }
 
 /* Request 41 01 answers with the live value of holding register 0; anything else is exception 03. */
-static int
-status(void* user, elk_device_t* dev, uint8_t unit_id, uint8_t code, const uint8_t* data, size_t len,
-       uint8_t* reply, size_t reply_cap, size_t* reply_len)
+static void
+status(void* user, elk_device_t* dev, const elk_call_t* call, elk_reply_t* reply)
 {
 	double value = 0;
 
-	(void)user; (void)unit_id; (void)code; (void)reply_cap;
-	if (len != 1 || data[0] != 0x01)
-		return 3;
+	(void)user;
+	if (call->payload.modbus.len != 1 ||
+	    call->payload.modbus.data[0] != 0x01)
+	{
+		reply->kind = ELK_REPLY_EXCEPTION;
+		reply->code = 3;
+		return;
+	}
 	if (elk_device_get_value(dev, ELK_HOLDING, 0, &value) != ELK_OK)
-		return 4;
-	reply[0]   = (uint8_t)((unsigned)value >> 8);
-	reply[1]   = (uint8_t)value;
-	*reply_len = 2;
-	return 0;
+	{
+		reply->kind = ELK_REPLY_EXCEPTION;
+		reply->code = 4;
+		return;
+	}
+	reply->data[0] = (uint8_t)((unsigned)value >> 8);
+	reply->data[1] = (uint8_t)value;
+	reply->len     = 2;
 }
 
 static void*
@@ -83,7 +90,7 @@ main(void)
 	}
 	if (elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "meter", &dev) != ELK_OK ||
 	    elk_device_add_point(dev, &point) != ELK_OK ||
-	    elk_device_add_function_code(dev, STATUS_CODE, status, NULL) != ELK_OK ||
+	    elk_device_add_function(dev, &(elk_function_t){ .name = "status", .id.modbus = STATUS_CODE, .fn = status }) != ELK_OK ||
 	    elk_device_add_endpoint(dev, so.id) != ELK_OK)
 	{
 		fprintf(stderr, "device: %s\n", elk_last_error(ctx));

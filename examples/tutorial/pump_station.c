@@ -569,22 +569,26 @@ self_test(elk_endpoint_t* endpoint, const elk_endpoint_options_t* options, struc
  * Request data: one byte, the block id (1). Reply data: block id, mode, flags (bit 0 high, 1 low,
  * 2 running), level in cm (u16), outflow in 0.1 m3/h (u16), repaired and accepted writes (u16 each).
  */
-static int
-status_block(void* user, elk_device_t* dev, uint8_t unit_id, uint8_t function_code,
-	     const uint8_t* data, size_t len, uint8_t* reply, size_t reply_cap, size_t* reply_len)
+static void
+status_block(void* user, elk_device_t* dev, const elk_call_t* call, elk_reply_t* out)
 {
 	const struct station*	st = user;
+	const uint8_t*		data = call->payload.modbus.data;
+	size_t			len  = call->payload.modbus.len;
+	uint8_t*		reply = out->data;
 	double			mode = 0, level = 0, outflow = 0;
 	uint16_t		fields[4];
 	uint8_t			discrete[3] = { 0 };
 	uint16_t		bits[3];
 
-	(void)unit_id;
-	(void)function_code;
 	if (len != 1 ||
 	    data[0] != 1 ||
-	    reply_cap < 11)
-		return 3;				/* exception 03: unknown block */
+	    out->cap < 11)
+	{
+		out->kind = ELK_REPLY_EXCEPTION;	/* exception 03: unknown block */
+		out->code = 3;
+		return;
+	}
 	elk_device_get_value(dev, ELK_HOLDING, HOLD_MODE, &mode);
 	elk_device_get_value(dev, ELK_INPUT, IN_LEVEL, &level);
 	elk_device_get_value(dev, ELK_INPUT, IN_OUTFLOW, &outflow);
@@ -603,8 +607,7 @@ status_block(void* user, elk_device_t* dev, uint8_t unit_id, uint8_t function_co
 		reply[3 + 2 * i] = (uint8_t)(fields[i] >> 8);
 		reply[4 + 2 * i] = (uint8_t)fields[i];
 	}
-	*reply_len = 11;
-	return 0;
+	out->len = 11;
 }
 
 static void
@@ -731,7 +734,8 @@ main(int argc, char** argv)
 		fprintf(stderr, "callbacks: %s\n", elk_last_error(ctx));
 		goto done;
 	}
-	if (elk_device_add_function_code(st.dev, FC_STATUS_BLOCK, status_block, &st) != ELK_OK)
+	if (elk_device_add_function(st.dev, &(elk_function_t){ .name = "status-block", .id.modbus = FC_STATUS_BLOCK,
+						       .fn = status_block, .user = &st }) != ELK_OK)
 	{
 		fprintf(stderr, "cannot define function code 0x%02X\n", FC_STATUS_BLOCK);
 		goto done;

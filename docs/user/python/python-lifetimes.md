@@ -171,7 +171,7 @@ Who runs where:
 
 - The C memory of a context lives until `Context.close()`; there is no per-device removal. The Python
   objects (`Device`, `Endpoint`) are handles that raise `ElkError` once their context is closed.
-- The package keeps the hooks, sinks and function-code callbacks you install alive for as long as they are set, so you do not need to hold a reference yourself. A hook is not part of a config and goes away with its device or endpoint.
+- The package keeps the hooks, sinks and function callbacks you install alive for as long as they are set, so you do not need to hold a reference yourself. A hook is not part of a config and goes away with its device or endpoint.
 - A fallible call raises \ref elk::core::ElkError "ElkError" carrying the status code and
   the message of the C library (`elk_last_error`).
 

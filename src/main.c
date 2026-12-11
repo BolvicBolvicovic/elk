@@ -520,9 +520,9 @@ print_summary(elk_t* ctx, size_t index, const elk_endpoint_options_t* options)
 				printf(" as unit %u", info.gateway_unit);
 			putchar('\n');
 		}
-		for (uint32_t f = 0; f < info.custom_fc_count; f++)
-			printf("           function code 0x%02X%s%s\n", info.custom_fcs[f].code,
-			       info.custom_fcs[f].name[0] ? " " : "", info.custom_fcs[f].name);
+		for (uint32_t f = 0; f < info.function_count; f++)
+			printf("           function %s (function code 0x%02X)\n", info.functions[f].name,
+			       info.functions[f].id.modbus);
 		for (uint32_t cf = 0;; cf++)
 		{
 			elk_custom_fault_t	cfault;

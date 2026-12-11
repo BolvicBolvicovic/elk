@@ -43,6 +43,6 @@
   (point "input-10" (id (modbus (input 10))) readable (type string) (length 4) (byte-order little) (static "ABCDEFGH"))
   (file 1 (record 0 #x1234 #x5678 #x9ABC))
   (fifo 5 (values 1 2 3))
-  (function-code #x41 "vendor-test"
-    (on "01" (reply "04 DE AD BE EF"))
-    (on "02" (registers holding 0 2))))
+  (function "vendor-test" (id (modbus #x41))
+    (on (modbus "01") (reply "04 DE AD BE EF"))
+    (on (modbus "02") (registers holding 0 2))))
