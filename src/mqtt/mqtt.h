@@ -19,8 +19,9 @@
  * The device faults are decided once per publish, like a Modbus request decides them once per
  * request: the protocol-neutral `error` fault (its `code` has no meaning here, MQTT 3.1.1 has no
  * per-message error) suppresses the publish, as do `drop` and `sensor-disconnect`; `restart`
- * publishes and then restarts the device; `delay` holds the publish; `corrupt` flips a bit of the
- * payload. Keep-alive: a PINGREQ every MQTT_PUB_KEEPALIVE_S of silence, and a PINGRESP that is
+ * publishes and then restarts the device; `delay` holds the publish (each one on its own, up to
+ * MQTT_PUB_HELD_MAX at once, sent when its delay is over; a change that finds the hold full stays
+ * changed in the watch until there is room); `corrupt` flips the last payload byte. Keep-alive: a PINGREQ every MQTT_PUB_KEEPALIVE_S of silence, and a PINGRESP that is
  * more than MQTT_PUB_PONG_TIMEOUT_S late drops the connection (the medium reconnects).
  *
  * No allocation after mqtt_publisher_init(); everything runs inside a step with the context lock
@@ -49,6 +50,8 @@ enum
 	MQTT_PUB_PONG_TIMEOUT_S	= 10,	/**< a PINGRESP later than this drops the connection */
 	MQTT_PUB_CLIENT_ID_MAX	= 64,	/**< client id of the CONNECT (the remote name) plus the NUL */
 	MQTT_PUB_ROOT_MAX	= 280,	/**< topic root "address:port" of every publish plus the NUL */
+	MQTT_PUB_HELD_MAX	= 16,	/**< publishes a delay fault holds at once */
+	MQTT_PUB_HELD_BYTES	= 4096,	/**< bytes of the held publishes */
 };
 
 /** @brief What the publisher publishes; the device list is borrowed and read on every tick. */
@@ -84,13 +87,14 @@ struct mqtt_publisher_t
 	u64		ping_at_ms;		/**< send the next PINGREQ then (0 = on the next tick) */
 	u64		pong_deadline_ms;
 	bool		backlog;		/**< the last poll left changes the queue had no room for */
-	bool		defer_set;		/**< a publish is held by a delay fault */
-	u64		defer_due_ms;
-	u8		defer_frame[MQTT_PUB_FRAME_MAX];
-	u32		defer_len;
+	u32		held;			/**< publishes held by a delay fault, in decision order */
+	u32		held_bytes;		/**< bytes of them in `held_tx` */
+	u64		held_due_ms[MQTT_PUB_HELD_MAX];	/**< when each one is sent */
+	u32		held_len[MQTT_PUB_HELD_MAX];
+	u8		held_tx[MQTT_PUB_HELD_BYTES];	/**< the held frames, back to back */
 	u64		published;		/**< frames the broker accepted from us (queued) */
 	u64		dropped_fault;		/**< publishes a device fault suppressed */
-	u64		dropped_full;		/**< publishes that could not be sent (a topic too long, a held one refused) */
+	u64		dropped_full;		/**< publishes that could not be built (a topic too long) */
 };
 
 /**

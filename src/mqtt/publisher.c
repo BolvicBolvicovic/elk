@@ -154,8 +154,8 @@ mt_publish_frame(const mqtt_publisher_t* pub, const watch_event_t* event,
 /**
  * @brief One changed point: decides the device faults and queues the publish (or suppresses it).
  *
- * False when the medium's queue has no room for the frame: nothing was decided, and the watch keeps
- * the point changed so a later poll, once the queue drained, publishes it.
+ * False when the medium's queue (or the hold of delayed publishes) has no room for the frame:
+ * nothing was decided, and the watch keeps the point changed so a later poll publishes it.
  */
 static bool
 mt_publish_one(mqtt_publisher_t* pub, const watch_event_t* event, u64 now_ms)
@@ -175,7 +175,9 @@ mt_publish_one(mqtt_publisher_t* pub, const watch_event_t* event, u64 now_ms)
 		pub->dropped_full++;
 		return true;
 	}
-	if (!net_tcp_out_fits(&pub->out, len))
+	if (!net_tcp_out_fits(&pub->out, len) ||
+	    pub->held >= MQTT_PUB_HELD_MAX ||
+	    pub->held_bytes + len > MQTT_PUB_HELD_BYTES)
 	{
 		pub->backlog = true;
 		return false;
@@ -194,23 +196,65 @@ mt_publish_one(mqtt_publisher_t* pub, const watch_event_t* event, u64 now_ms)
 		frame[len - 1] ^= 0xFF;
 	if (decision.delay_ms > 0)
 	{
-		/* One slot: a newer publish of the same run replaces the held one. */
-		pub->defer_set    = true;
-		pub->defer_due_ms = now_ms + decision.delay_ms;
-		pub->defer_len    = len;
-		memcpy(pub->defer_frame, frame, len);
-		return true;
+		/* Every held publish keeps its own frame and due time. */
+		memcpy(pub->held_tx + pub->held_bytes, frame, len);
+		pub->held_due_ms[pub->held] = now_ms + decision.delay_ms;
+		pub->held_len[pub->held]    = len;
+		pub->held++;
+		pub->held_bytes += len;
 	}
-	if (net_tcp_out_send(&pub->out, frame, len))
+	else if (net_tcp_out_send(&pub->out, frame, len))
 	{
 		pub->published++;
 		pub->ping_at_ms = now_ms + (u64)MQTT_PUB_KEEPALIVE_S * 1000;
 	}
-	else
-		pub->dropped_full++;
 	if (decision.restart)
 		device_restart(event->dev, now_ms);
 	return true;
+}
+
+/** @brief Queues the held publishes whose delay is over, in decision order, while the medium takes them. */
+static void
+mt_release_held(mqtt_publisher_t* pub, u64 now_ms)
+{
+	u32	i = 0;
+	u32	at = 0;
+
+	while (i < pub->held)
+	{
+		u32	len = pub->held_len[i];
+
+		if (pub->held_due_ms[i] > now_ms)
+		{
+			at += len;
+			i++;
+			continue;
+		}
+		if (!net_tcp_out_send(&pub->out, pub->held_tx + at, len))
+			return;		/* the queue is full: the rest waits for it to drain */
+		pub->published++;
+		pub->ping_at_ms = now_ms + (u64)MQTT_PUB_KEEPALIVE_S * 1000;
+		memmove(pub->held_tx + at, pub->held_tx + at + len, pub->held_bytes - at - len);
+		memmove(pub->held_due_ms + i, pub->held_due_ms + i + 1, (pub->held - i - 1) * sizeof(pub->held_due_ms[0]));
+		memmove(pub->held_len + i, pub->held_len + i + 1, (pub->held - i - 1) * sizeof(pub->held_len[0]));
+		pub->held--;
+		pub->held_bytes -= len;
+	}
+}
+
+/** @brief The earliest due time of the held publishes; 0 when none is held. */
+static u64
+mt_held_due(const mqtt_publisher_t* pub)
+{
+	u64	due = 0;
+
+	for (u32 i = 0; i < pub->held; i++)
+	{
+		if (due == 0 ||
+		    pub->held_due_ms[i] < due)
+			due = pub->held_due_ms[i];
+	}
+	return due;
 }
 
 /** @brief watch_poll callback: one call per changed point; false leaves it for a later poll. */
@@ -363,7 +407,8 @@ mt_connected(void* actx, u64 now_ms)
 	pub->close_req    = false;
 	pub->rx_len       = 0;
 	pub->awaiting_pong = false;
-	pub->defer_set    = false;
+	pub->held         = 0;
+	pub->held_bytes   = 0;
 	pub->backlog      = false;
 	mt_send_connect(pub);
 }
@@ -379,7 +424,8 @@ mt_disconnected(void* actx, net_close_reason_t reason, u64 now_ms)
 	pub->close_req     = false;
 	pub->rx_len        = 0;
 	pub->awaiting_pong = false;
-	pub->defer_set     = false;
+	pub->held          = 0;
+	pub->held_bytes    = 0;
 	pub->backlog       = false;
 }
 
@@ -388,15 +434,24 @@ mt_deadline(void* actx, u64 now_ms)
 {
 	mqtt_publisher_t* pub = actx;
 	u64	deadline = 0;
+	u64	held_due = mt_held_due(pub);
+	bool	drained = net_tcp_out_pending(&pub->out) == 0;
 
 	if (!pub->session_up)
 		return 0;
 	/* Changes the queue could not take: poll again as soon as it drained (until then the medium
-	 * waits for the socket to take the queued bytes). */
+	 * waits for the socket to take the queued bytes). A full hold drains at its due times. */
 	if (pub->backlog &&
-	    net_tcp_out_pending(&pub->out) == 0)
+	    drained &&
+	    pub->held < MQTT_PUB_HELD_MAX)
 		return now_ms;
-	if (pub->awaiting_pong)
+	/* A held publish wakes the step when it is due (a due one that waits for room in the queue
+	 * is released by the step the socket wakes). */
+	if (held_due != 0 &&
+	    (held_due > now_ms || drained))
+		deadline = held_due;
+	if (pub->awaiting_pong &&
+	    (deadline == 0 || pub->pong_deadline_ms < deadline))
 		deadline = pub->pong_deadline_ms;
 	if (pub->ping_at_ms != 0 &&
 	    (deadline == 0 || pub->ping_at_ms < deadline))
@@ -415,20 +470,9 @@ mt_tick(void* actx, u64 now_ms)
 	if (pub->close_req)
 		return;
 	mt_ensure_watch(pub);
-	if (pub->defer_set &&
-	    now_ms >= pub->defer_due_ms)
-	{
-		if (net_tcp_out_send(&pub->out, pub->defer_frame, pub->defer_len))
-		{
-			pub->published++;
-			pub->ping_at_ms = now_ms + (u64)MQTT_PUB_KEEPALIVE_S * 1000;
-		}
-		else
-			pub->dropped_full++;
-		pub->defer_set = false;
-	}
 	if (!pub->session_up)
 		return;
+	mt_release_held(pub, now_ms);
 	if (pub->awaiting_pong &&
 	    now_ms >= pub->pong_deadline_ms)
 	{

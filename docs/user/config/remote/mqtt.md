@@ -66,7 +66,7 @@ request. The protocol-neutral [`error`](../faults/error.md) has no per-message c
 | [`error`](../faults/error.md) | suppressed (`code` has no meaning here) |
 | [`drop`](../faults/drop.md) | suppressed |
 | [`sensor-disconnect`](../faults/sensor-disconnect.md) | suppressed |
-| [`delay`](../faults/delay.md) | held for `delay-ms`, then sent; a newer change replaces the held one |
+| [`delay`](../faults/delay.md) | held for `delay-ms`, then sent; every change is held on its own (up to 16 at once, a change past that waits until one is sent) |
 | [`restart`](../faults/restart.md) | published, then the device restarts |
 | [`corrupt`](../faults/corrupt.md) | the last payload byte is flipped (XOR `0xFF`) |
 
