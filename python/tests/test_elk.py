@@ -1384,7 +1384,7 @@ class AccessHookTest(unittest.TestCase):
 
             from elk import _lib
             fn = dev._point_callback(hook)  # attach to the config-defined point through the C API
-            self.assertEqual(_lib.lib.elk_point_on_read(dev._live(), int(elk.Space.HOLDING), 0, fn, None), 0)
+            self.assertEqual(_lib.lib.elk_point_on_read(dev._ctx._h, dev._live(), int(elk.Space.HOLDING), 0, fn, None), 0)
             with socket.create_connection(("127.0.0.1", srv.port), timeout=2) as sock:
                 self.assertEqual(mbap_read(sock, 1, 0), [100])
                 self.assertEqual(mbap_read(sock, 1, 0), [200])
