@@ -30,12 +30,11 @@ obs_init(net_obs_t* obs, const char* transport, device_t** devs, u32 count, cons
 static device_t*
 load_device(const char* text)
 {
-	static config_t	c;
+	ts_loaded_t	c;
 	char		e[1024] = "";
 	bool		ok = false;
 
-	memset(&c, 0, sizeof(c));
-	ok = ts_load_config_text(text, &c, e, sizeof(e));
+	ok = ts_load_devices(text, &c, e, sizeof(e));
 	ASSERT_MSG(ok, "config failed to load: %s -- got: %s", text, e);
 	return c.devices[0];
 }
@@ -468,7 +467,7 @@ TEST(ActionLimits)
 {
 	char	text[200000];
 	u32	n = (u32)snprintf(text, sizeof(text), SERVER);
-	config_t cfg = { 0 };
+	ts_loaded_t	loaded;
 	char	err[1024] = "";
 
 	for (u32 i = 0; i < 65; i++)
@@ -485,18 +484,17 @@ TEST(ActionLimits)
 	for (u32 i = 0; i < 256; i++)
 		n += (u32)snprintf(text + n, sizeof(text) - n, " (point \"coil-%u\" (id (modbus (coil %u))) readable writable (on-read (set! self #t)))", i, i);
 	snprintf(text + n, sizeof(text) - n, ")");
-	ASSERT_SUCCESS(ts_load_config_text(text, &cfg, err, sizeof(err)));
-	ASSERT_EQ(cfg.devices[0]->actions->count, 256);
+	ASSERT_SUCCESS(ts_load_devices(text, &loaded, err, sizeof(err)));
+	ASSERT_EQ(loaded.devices[0]->actions->count, 256);
 }
 
 TEST(ActionDefinitionsAreSharedByDevicesAndSeparateInstances)
 {
-	static config_t c;
+	ts_loaded_t	c;
 	char		e[1024] = "";
 	u16		value = 0;
 
-	memset(&c, 0, sizeof(c));
-	ASSERT_SUCCESS(ts_load_config_text(SERVER COUNTER_ACTION
+	ASSERT_SUCCESS(ts_load_devices(SERVER COUNTER_ACTION
 		"(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable (static 0) (on-read (counter))))(device \"dev-2\" (id (modbus 2)) (point \"holding-0\" (id (modbus (holding 0))) readable writable (static 0) (on-read (counter))))", &c, e, sizeof(e)));
 	ASSERT_SUCCESS(read_first(c.devices[0], 1000, 3, 0, 1, &value) == 0 && value == 1);
 	ASSERT_SUCCESS(read_first(c.devices[0], 1001, 3, 0, 1, &value) == 0 && value == 2);
