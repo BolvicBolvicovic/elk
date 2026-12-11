@@ -10,6 +10,7 @@
 #include "modbus/mbap.h"
 #include "modbus/mei_canopen.h"
 #include "modbus/pdu.h"
+#include "util/log.h"
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
@@ -764,4 +765,333 @@ elk_client_canopen_request(elk_client_t* client, uint8_t unit, const uint8_t* re
 	memcpy(reply, pdu + 2, pdu_len - 2);
 	*reply_len = pdu_len - 2;
 	return ELK_OK;
+}
+
+/** @brief The register type of a target; the ELK_RANGED flag of a copied point type is ignored. */
+static elk_value_type_t
+target_type(const elk_target_t* t)
+{
+	return (elk_value_type_t)(t->type & ELK_TYPE_MASK);
+}
+
+/** @brief Registers a target of this type occupies; 0 for a type that has no register layout. */
+static u32
+target_registers(const elk_target_t* t)
+{
+	switch (target_type(t))
+	{
+		case ELK_TYPE_U16:
+		case ELK_TYPE_S16:
+		{
+			return 1;
+		}
+		case ELK_TYPE_U32:
+		case ELK_TYPE_S32:
+		case ELK_TYPE_F32:
+		{
+			return 2;
+		}
+		case ELK_TYPE_U64:
+		case ELK_TYPE_S64:
+		case ELK_TYPE_F64:
+		{
+			return 4;
+		}
+		case ELK_TYPE_STRING:
+		{
+			return t->length >= 1 && t->length <= 123 ? t->length : 0;
+		}
+		case ELK_TYPE_BOOL:
+		case ELK_TYPE_MASK:
+		case ELK_RANGED:
+		default:
+		{
+			return 0;
+		}
+	}
+}
+
+/**
+ * @brief Checks that the target can be reached over Modbus and says whether it is a bit table.
+ *
+ * Sets the message of the client and returns false when it cannot.
+ */
+static bool
+target_check(elk_client_t* client, const elk_target_t* t, bool* bits, u32* count)
+{
+	elk_space_t	space = t->id.modbus.space;
+
+	if (space >= ELK_SPACE_COUNT ||
+	    t->id.modbus.address > 0xFFFF)
+	{
+		fail(client, ELK_ERR_INVALID, "a Modbus target needs a table and an address below 65536");
+		return false;
+	}
+	*bits = space == ELK_COIL || space == ELK_DISCRETE;
+	if (*bits)
+	{
+		if (target_type(t) != ELK_TYPE_BOOL)
+		{
+			fail(client, ELK_ERR_INVALID, "a coil or discrete input target has type ELK_TYPE_BOOL");
+			return false;
+		}
+		*count = 1;
+		return true;
+	}
+	*count = target_registers(t);
+	if (*count == 0)
+	{
+		fail(client, ELK_ERR_INVALID, "a register target needs a numeric type, or a string with length 1-123");
+		return false;
+	}
+	return true;
+}
+
+elk_result_t
+elk_client_read(elk_client_t* client, const elk_target_t* target, elk_value_t* value)
+{
+	bool		bits = false;
+	u32		count = 0;
+	u16		regs[123];
+	u16		address;
+	elk_result_t	err;
+
+	if (!client)
+		return ELK_ERR_INVALID;
+	if (!target ||
+	    !value)
+		return fail(client, ELK_ERR_INVALID, "a target and a value are required");
+	if (!target_check(client, target, &bits, &count))
+		return ELK_ERR_INVALID;
+	if (target_type(target) == ELK_TYPE_STRING &&
+	    (!value->text || value->text_size == 0))
+		return fail(client, ELK_ERR_INVALID, "reading a string needs a text buffer of 2 * length + 1 bytes");
+	address = (u16)target->id.modbus.address;
+	if (bits)
+	{
+		u8	bit = 0;
+
+		err = target->id.modbus.space == ELK_COIL
+			? elk_client_read_coils(client, target->unit, address, 1, &bit)
+			: elk_client_read_discrete_inputs(client, target->unit, address, 1, &bit);
+		if (err != ELK_OK)
+			return err;
+		value->kind    = ELK_VALUE_BOOL;
+		value->value.as_bool = bit != 0;
+		return ELK_OK;
+	}
+	err = target->id.modbus.space == ELK_HOLDING
+		? elk_client_read_holding_registers(client, target->unit, address, (u16)count, regs)
+		: elk_client_read_input_registers(client, target->unit, address, (u16)count, regs);
+	if (err != ELK_OK)
+		return err;
+	switch (target_type(target))
+	{
+		case ELK_TYPE_STRING:
+		{
+			if (elk_registers_to_text(regs, count, target->byte_order, value->text, value->text_size) != ELK_OK)
+				return fail(client, ELK_ERR_INVALID, "the text buffer is too small, 2 * length + 1 bytes hold any text");
+			value->kind = ELK_VALUE_TEXT;
+		} break;
+		case ELK_TYPE_U64:
+		case ELK_TYPE_S64:
+		{
+			u64	bits64 = 0;
+
+			elk_registers_to_u64(regs, target->word_order, target->byte_order, &bits64);
+			if (target_type(target) == ELK_TYPE_U64)
+			{
+				value->kind   = ELK_VALUE_UINT;
+				value->value.as_u64 = bits64;
+			}
+			else
+			{
+				value->kind   = ELK_VALUE_INT;
+				value->value.as_s64 = (s64)bits64;
+			}
+		} break;
+		case ELK_TYPE_U16:
+		case ELK_TYPE_U32:
+		{
+			double	d = 0;
+
+			elk_registers_to_value(regs, target_type(target), target->word_order, target->byte_order, &d);
+			value->kind   = ELK_VALUE_UINT;
+			value->value.as_u64 = (u64)d;
+		} break;
+		case ELK_TYPE_S16:
+		case ELK_TYPE_S32:
+		{
+			double	d = 0;
+
+			elk_registers_to_value(regs, target_type(target), target->word_order, target->byte_order, &d);
+			value->kind   = ELK_VALUE_INT;
+			value->value.as_s64 = (s64)d;
+		} break;
+		case ELK_TYPE_F32:
+		case ELK_TYPE_F64:
+		{
+			elk_registers_to_value(regs, target_type(target), target->word_order, target->byte_order, &value->value.as_f64);
+			value->kind = ELK_VALUE_FLOAT;
+		} break;
+		case ELK_TYPE_BOOL:
+		case ELK_TYPE_MASK:
+		case ELK_RANGED:
+		default:
+		{
+			INVALID_CODE_PATH;
+		}
+	}
+	return ELK_OK;
+}
+
+/** @brief A number as a sign and a magnitude when it is a whole number that fits 64 bits; false otherwise. */
+static bool
+value_as_integer(const elk_value_t* v, bool* neg, u64* mag)
+{
+	switch (v->kind)
+	{
+		case ELK_VALUE_UINT:
+		{
+			*neg = false;
+			*mag = v->value.as_u64;
+			return true;
+		}
+		case ELK_VALUE_INT:
+		{
+			*neg = v->value.as_s64 < 0;
+			*mag = *neg ? (u64)0 - (u64)v->value.as_s64 : (u64)v->value.as_s64;
+			return true;
+		}
+		case ELK_VALUE_FLOAT:
+		{
+			double	f = v->value.as_f64;
+			double	g = f < 0 ? -f : f;
+
+			if (!(g < 18446744073709551616.0) ||	/* also NaN */
+			    (double)(u64)g != g)
+				return false;
+			*mag = (u64)g;
+			*neg = f < 0 && *mag != 0;
+			return true;
+		}
+		case ELK_VALUE_BOOL:
+		case ELK_VALUE_TEXT:
+		default:
+		{
+			return false;
+		}
+	}
+}
+
+/** @brief Whether the whole number sign/mag lies in the range of an integer register type. */
+static bool
+integer_fits(elk_value_type_t type, bool neg, u64 mag)
+{
+	switch (type)
+	{
+		case ELK_TYPE_U16:
+		{
+			return !neg && mag <= 0xFFFF;
+		}
+		case ELK_TYPE_S16:
+		{
+			return mag <= (neg ? 0x8000u : 0x7FFFu);
+		}
+		case ELK_TYPE_U32:
+		{
+			return !neg && mag <= 0xFFFFFFFFu;
+		}
+		case ELK_TYPE_S32:
+		{
+			return mag <= (neg ? 0x80000000u : 0x7FFFFFFFu);
+		}
+		case ELK_TYPE_U64:
+		{
+			return !neg;
+		}
+		case ELK_TYPE_S64:
+		{
+			return mag <= (neg ? (u64)1 << 63 : ((u64)1 << 63) - 1);
+		}
+		case ELK_TYPE_F32:
+		case ELK_TYPE_F64:
+		case ELK_TYPE_BOOL:
+		case ELK_TYPE_STRING:
+		case ELK_TYPE_MASK:
+		case ELK_RANGED:
+		default:
+		{
+			return false;
+		}
+	}
+}
+
+elk_result_t
+elk_client_write(elk_client_t* client, const elk_target_t* target, const elk_value_t* value)
+{
+	bool		bits = false;
+	u32		count = 0;
+	u16		regs[123];
+	u16		address;
+
+	if (!client)
+		return ELK_ERR_INVALID;
+	if (!target ||
+	    !value)
+		return fail(client, ELK_ERR_INVALID, "a target and a value are required");
+	if (!target_check(client, target, &bits, &count))
+		return ELK_ERR_INVALID;
+	if (target->id.modbus.space == ELK_DISCRETE ||
+	    target->id.modbus.space == ELK_INPUT)
+		return fail(client, ELK_ERR_INVALID, "only coils and holding registers can be written");
+	address = (u16)target->id.modbus.address;
+	if (bits)
+	{
+		if (value->kind != ELK_VALUE_BOOL)
+			return fail(client, ELK_ERR_INVALID, "a coil takes a value of kind ELK_VALUE_BOOL");
+		return elk_client_write_coil(client, target->unit, address, value->value.as_bool);
+	}
+	if (target_type(target) == ELK_TYPE_STRING)
+	{
+		if (value->kind != ELK_VALUE_TEXT ||
+		    !value->text)
+			return fail(client, ELK_ERR_INVALID, "a string takes a value of kind ELK_VALUE_TEXT with text");
+		if (elk_text_to_registers(value->text, count, target->byte_order, regs) != ELK_OK)
+			return fail(client, ELK_ERR_INVALID, "the text is longer than 2 * length bytes");
+	}
+	else if (target_type(target) == ELK_TYPE_F32 ||
+		 target_type(target) == ELK_TYPE_F64)
+	{
+		bool	neg = false;
+		u64	mag = 0;
+		double	d;
+
+		if (value->kind == ELK_VALUE_FLOAT)
+			d = value->value.as_f64;
+		else if (value_as_integer(value, &neg, &mag))
+			d = neg ? -(double)mag : (double)mag;
+		else
+			return fail(client, ELK_ERR_INVALID, "a float register takes a number");
+		elk_value_to_registers(d, target_type(target), target->word_order, target->byte_order, regs, NULL);
+	}
+	else
+	{
+		bool	neg = false;
+		u64	mag = 0;
+
+		if (!value_as_integer(value, &neg, &mag))
+			return fail(client, ELK_ERR_INVALID, "an integer register takes a whole number");
+		if (!integer_fits(target_type(target), neg, mag))
+			return fail(client, ELK_ERR_INVALID, "the value is outside the range of the type");
+		if (target_type(target) == ELK_TYPE_U64 ||
+		    target_type(target) == ELK_TYPE_S64)
+			elk_u64_to_registers(neg ? (u64)0 - mag : mag, target->word_order, target->byte_order, regs);
+		else
+			elk_value_to_registers(neg ? -(double)mag : (double)mag, target_type(target),
+					       target->word_order, target->byte_order, regs, NULL);
+	}
+	if (count == 1)
+		return elk_client_write_register(client, target->unit, address, regs[0]);
+	return elk_client_write_registers(client, target->unit, address, (u16)count, regs);
 }

@@ -99,6 +99,9 @@ typedef struct elk_client_options_t elk_client_options_t;
 typedef struct elk_remote_info_t elk_remote_info_t;
 typedef struct elk_client_file_record_t elk_client_file_record_t;
 typedef struct elk_request_t elk_request_t;
+typedef enum elk_value_kind_t elk_value_kind_t;
+typedef struct elk_value_t elk_value_t;
+typedef struct elk_target_t elk_target_t;
 typedef enum elk_frame_direction_t elk_frame_direction_t;
 typedef struct elk_frame_t elk_frame_t;
 typedef struct elk_poll_fd_t elk_poll_fd_t;
@@ -3313,6 +3316,105 @@ ELK_API elk_result_t	elk_client_read_fifo(elk_client_t* client, uint8_t unit, ui
 ELK_API elk_result_t	elk_client_canopen_request(elk_client_t* client, uint8_t unit,
 							      const uint8_t* request, size_t request_len,
 							      uint8_t* reply, size_t cap, size_t* reply_len);
+
+/** @brief What an elk_value_t holds. */
+enum elk_value_kind_t
+{
+	ELK_VALUE_BOOL,		/**< a bit: `as_bool` */
+	ELK_VALUE_UINT,		/**< an unsigned integer, exact to 64 bits: `as_u64` */
+	ELK_VALUE_INT,		/**< a signed integer, exact to 64 bits: `as_s64` */
+	ELK_VALUE_FLOAT,	/**< a floating-point number: `as_f64` */
+	ELK_VALUE_TEXT,		/**< text: `text` */
+};
+
+/**
+ * @brief One value of a point, whatever the protocol: a bit, a number or text.
+ *
+ * elk_client_read() sets `kind` and the member of that kind (the kind follows the type of the
+ * target: bool, unsigned for U16/U32/U64, signed for S16/S32/S64, float for F32/F64, text for a
+ * string). For text the caller sets `text` and `text_size` first, and the value is written to
+ * `text` as a NUL-terminated string. elk_client_write() takes the same struct: a bool for a
+ * bit target, a number of any numeric kind for a numeric target (it must fit the target's type
+ * exactly (an integer type refuses a fraction or a value outside its range; a float type rounds to its precision), text for a string target; for text `text` is
+ * the input and `text_size` is ignored.
+ */
+struct elk_value_t
+{
+	elk_value_kind_t	kind;		/**< which member holds the value */
+	/** @brief The number or bit of the value, in the member of its `kind`. */
+	union
+	{
+		bool		as_bool;	/**< ELK_VALUE_BOOL */
+		uint64_t	as_u64;		/**< ELK_VALUE_UINT */
+		int64_t		as_s64;		/**< ELK_VALUE_INT */
+		double		as_f64;		/**< ELK_VALUE_FLOAT */
+	} value;				/**< the bit or number; not used for text */
+	char*			text;		/**< ELK_VALUE_TEXT: the text; a buffer of the caller on a read */
+	size_t			text_size;	/**< ELK_VALUE_TEXT, read: size of `text` (2 * length + 1 holds any text) */
+};
+
+/**
+ * @brief Where a point lives on a server and how its value is encoded: what elk_client_read() and
+ *        elk_client_write() address.
+ *
+ * It is the mapping of a point seen from outside: the same ids a point has (`id`, one member per
+ * protocol), and the encoding of its value. The transport of the client says which protocol is
+ * spoken and so which member of `id` is used; a target with no id for that protocol is refused
+ * with ELK_ERR_INVALID. Over the Modbus transports `unit` is the unit id of the server (as for
+ * every elk_client_* call), `id.modbus` is the table and the first address, `type`, `word_order`
+ * and `byte_order` give the register layout (see elk_point_t) and `length` the registers of a
+ * string. `id.mqtt` is not used by the Modbus transports.
+ */
+struct elk_target_t
+{
+	elk_protocol_ids_t	id;		/**< the table and address (Modbus) of the point */
+	uint8_t			unit;		/**< Modbus: the unit id to ask */
+	elk_value_type_t	type;		/**< how the value is encoded: ELK_TYPE_BOOL for ELK_COIL and
+						     ELK_DISCRETE, a register type for ELK_HOLDING and ELK_INPUT;
+						     the ELK_RANGED flag of a point's type is ignored */
+	elk_word_order_t	word_order;	/**< 32- and 64-bit types only */
+	elk_byte_order_t	byte_order;	/**< swaps the bytes of every register; not for bits */
+	uint32_t		length;		/**< ELK_TYPE_STRING: registers, 1 to 123 */
+};
+
+/**
+ * @brief Reads the value a server currently holds for a target: one exchange, whatever the protocol.
+ *
+ * It never waits for the value to change and never polls: it returns what the server holds now.
+ * Over Modbus that is one read function code (01, 02, 03 or 04 by the table of the target) and
+ * the registers are decoded with the target's type and orders, the way elk_registers_to_value()
+ * and elk_registers_to_text() do. The per-function-code calls (elk_client_read_holding_registers()
+ * and the others) stay for what a typed value does not cover: raw registers and the function
+ * codes beyond reading and writing a point.
+ *
+ * @param client Client.
+ * @param target What to read.
+ * @param value Receives the value; for text set `text` and `text_size` first.
+ * @return ELK_OK; ELK_ERR_INVALID for a NULL argument, a target the transport cannot reach (no
+ *         id for its protocol, a type that does not fit the table, a bad length) or a text
+ *         buffer that is too small; otherwise an error as for elk_client_request().
+ */
+ELK_API elk_result_t	elk_client_read(elk_client_t* client, const elk_target_t* target,
+					   elk_value_t* value);
+
+/**
+ * @brief Writes a value to a target: one exchange, whatever the protocol.
+ *
+ * Over Modbus a bit is written with function code 05, one register with 06 and several (32- and
+ * 64-bit numbers, strings) with 16, after encoding the value with the target's type and orders,
+ * the way elk_value_to_registers() and elk_text_to_registers() do. Only ELK_COIL and ELK_HOLDING
+ * can be written. The value must fit the type exactly: a fraction for an integer type, a
+ * number outside the range of the type or text longer than `2 * length` bytes is refused
+ * before anything is sent.
+ *
+ * @param client Client.
+ * @param target Where to write.
+ * @param value What to write; its `kind` must suit the type of the target.
+ * @return ELK_OK; ELK_ERR_INVALID for a NULL argument, a target the transport cannot write, or a
+ *         value that does not suit it; otherwise an error as for elk_client_request().
+ */
+ELK_API elk_result_t	elk_client_write(elk_client_t* client, const elk_target_t* target,
+					    const elk_value_t* value);
 
 /**
  * @brief Decodes one number from registers, the way a point of that type, word order and byte order is read.

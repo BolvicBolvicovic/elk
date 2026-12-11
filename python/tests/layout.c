@@ -24,6 +24,8 @@ main(void)
 	typedef elk_poll_fd_t PF;
 	typedef elk_client_file_record_t CF;
 	typedef elk_request_t RQ;
+	typedef elk_value_t VAL;
+	typedef elk_target_t TG;
 	typedef elk_fault_t FL;
 	typedef elk_fault_target_t FT;
 	typedef elk_custom_fault_t CU;
@@ -93,6 +95,10 @@ main(void)
 	F(CF, file); F(CF, record); F(CF, length); F(CF, values);
 	SIZE(RQ);
 	F(RQ, unit); F(RQ, function_code); F(RQ, data); F(RQ, data_len); F(RQ, reply); F(RQ, reply_cap); F(RQ, reply_len);
+	SIZE(VAL);
+	F(VAL, kind); F(VAL, value); F(VAL, value.as_bool); F(VAL, value.as_u64); F(VAL, value.as_s64); F(VAL, value.as_f64); F(VAL, text); F(VAL, text_size);
+	SIZE(TG);
+	F(TG, id); F(TG, unit); F(TG, type); F(TG, word_order); F(TG, byte_order); F(TG, length);
 	SIZE(FL);
 	F(FL, percent); F(FL, delay_ms); F(FL, code); F(FL, mode); F(FL, schedule_count); F(FL, schedule);
 	F(FL, schedule[0].after_ms); F(FL, schedule[0].count);

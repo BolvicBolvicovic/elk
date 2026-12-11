@@ -52,6 +52,17 @@ print(c.read_fifo(100))                                  # [4660, 22136, 42]
 print(c.read_device_identification(3).objects)           # every object, however many replies it took
 ```
 
+`read()` and `write()` move a *value* of a point instead of raw registers: they take the table, the address and the type (and `length`, `word_order`, `byte_order` where the type needs them), pick the function code and decode or encode for you. A read returns a `bool`, an `int` (exact for the 64-bit types), a `float` or a `str` by the type; a write takes the same. A write must fit the type exactly: an integer type refuses a fraction or a number outside its range (`ElkError` with `Status.INVALID`, nothing is sent), a float type rounds, and only coils and holding registers can be written. A read never waits for a change; it returns what the server holds now.
+
+```python
+c.write("holding", 10, "u64", 2**64 - 1)               # one write, four registers
+print(c.read("holding", 10, "u64"))                      # 18446744073709551615, exact
+print(c.read("holding", 40, "string", length=8))         # "ELK-1"
+c.write("coil", 0, "bool", True)
+```
+
+The methods above stay for raw registers and for the function codes that are not a read or a write of one point.
+
 Registers are raw 16-bit values. \ref elk::core::registers_to_value "registers_to_value()" and \ref elk::core::value_to_registers "value_to_registers()" decode and encode numbers with the encoding of the simulator's points, for every type and every word and byte order (`ABCD` is `high-first` with `big`, `CDAB` is `low-first` with `big`, `BADC` and `DCBA` use `little`); \ref elk::core::registers_to_text "registers_to_text()" and \ref elk::core::text_to_registers "text_to_registers()" do the same for ASCII text. 64-bit integers are exact.
 
 ```python

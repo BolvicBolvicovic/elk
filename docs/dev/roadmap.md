@@ -103,10 +103,15 @@ report.
 - New protocols are added as adapters without touching media, devices or the endpoint facade.
 - The client is application-protocol agnostic as well: one `elk_client_*` should read a Modbus
   register, an MQTT topic or whatever another supported protocol exposes, with the protocol taken
-  from the client options instead of from the function name. Today the client is Modbus-shaped
-  (`elk_client_read_holding_registers()`, `elk_client_write_coils()`, ...) with
-  `elk_client_request()` as the generic escape hatch, so check whether it really is agnostic and
-  settle a protocol-neutral request/response shape before freezing it.
+  from the client options instead of from the function name. Done: `elk_client_read()` and
+  `elk_client_write()` (and `Client.read()`/`write()` in Python) take a target (the ids of a point
+  plus its encoding) and a tagged value (bit, unsigned, signed, float, text), and over Modbus pick
+  the function code and encode or decode the registers; the per-function-code calls stay for raw
+  registers and the other function codes. Still open: an MQTT client transport, where a read
+  returns the last retained value of a topic (one exchange, no polling, no waiting for a change)
+  and needs a result for "no value held" (a new result code, only returned by that transport);
+  and the remotes (`elk_remote_write()`, `elk_remote_read()`, `remote-write`, `remote-read`),
+  which still take a Modbus unit, table and address and should take the same target.
 - Later, not designed yet: user-defined protocols (`(define-protocol "my-protocol" ...)` in
   [profiles/test.scm](https://github.com/BolvicBolvicovic/elk/blob/main/profiles/test.scm)) so a
   private protocol can be described in config; protocols land as internal adapters first, and this

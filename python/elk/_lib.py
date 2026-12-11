@@ -328,6 +328,33 @@ class RequestC(ctypes.Structure):
     ]
 
 
+class _ValueUnion(ctypes.Union):
+    """@brief The `value` union of elk_value_t."""
+
+    _fields_ = [("as_bool", ctypes.c_bool), ("as_u64", ctypes.c_uint64), ("as_s64", ctypes.c_int64),
+                ("as_f64", ctypes.c_double)]
+
+
+class ValueC(ctypes.Structure):
+    _fields_ = [
+        ("kind", ctypes.c_int),
+        ("value", _ValueUnion),
+        ("text", ctypes.c_char_p),
+        ("text_size", ctypes.c_size_t),
+    ]
+
+
+class TargetC(ctypes.Structure):
+    _fields_ = [
+        ("id", ProtocolIdsC),
+        ("unit", ctypes.c_uint8),
+        ("type", ctypes.c_int),
+        ("word_order", ctypes.c_int),
+        ("byte_order", ctypes.c_int),
+        ("length", ctypes.c_uint32),
+    ]
+
+
 class _FaultPointC(ctypes.Structure):
     _fields_ = [("space", ctypes.c_int), ("address", ctypes.c_uint32)]
 
@@ -616,6 +643,8 @@ _sig("elk_client_last_error", _c.c_char_p, _ptr)
 _sig("elk_client_last_exception", _c.c_uint8, _ptr)
 _sig("elk_client_connect", _c.c_int, _ptr)
 _sig("elk_client_request", _c.c_int, _ptr, _p(RequestC))
+_sig("elk_client_read", _c.c_int, _ptr, _p(TargetC), _p(ValueC))
+_sig("elk_client_write", _c.c_int, _ptr, _p(TargetC), _p(ValueC))
 _sig("elk_client_read_coils", _c.c_int, _ptr, _c.c_uint8, _c.c_uint16, _c.c_uint16, _p(_c.c_uint8))
 _sig("elk_client_read_discrete_inputs", _c.c_int, _ptr, _c.c_uint8, _c.c_uint16, _c.c_uint16,
      _p(_c.c_uint8))

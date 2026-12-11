@@ -81,6 +81,27 @@ elk_client_write_registers(c, 1, 20, 2, (uint16_t[]){ 0x41C8, 0x0000 });	/* the 
 elk_client_mask_write_register(c, 1, 30, 0x00FF, 0x0F00);
 ```
 
+### Reading and writing a value
+
+The calls below are per function code and move raw registers. To read or write a *value* of a point (a number, a bit or text at a table and address) use @ref elk_client_read "elk_client_read()" and @ref elk_client_write "elk_client_write()". They take an @ref elk_target_t "elk_target_t" (where the point lives and how it is encoded: the same table, address, type and orders a point has, so `elk_point_t.type` and the two orders can be copied over) and an @ref elk_value_t "elk_value_t" (a bit, an unsigned or signed integer exact to 64 bits, a double or text), and they pick the function code, decode or encode the registers and check the reply for you:
+
+```c
+elk_target_t speed = { .id.modbus = { ELK_HOLDING, 10 }, .unit = 1, .type = ELK_TYPE_U64 };
+elk_value_t  v     = { .kind = ELK_VALUE_UINT, .value.as_u64 = 18446744073709551615ull };
+
+elk_client_write(c, &speed, &v);          /* function code 16 over 4 registers */
+elk_client_read(c, &speed, &v);           /* function code 03; v.value.as_u64 is exact */
+
+char label[17];
+elk_target_t name = { .id.modbus = { ELK_HOLDING, 40 }, .unit = 1, .type = ELK_TYPE_STRING, .length = 8 };
+v = (elk_value_t){ .text = label, .text_size = sizeof(label) };
+elk_client_read(c, &name, &v);            /* v.kind is ELK_VALUE_TEXT */
+```
+
+A read returns what the server holds now, in one exchange; it never waits for a change. A write must fit the type exactly: an integer type refuses a fraction or a number outside its range (nothing is sent), a float type rounds to its precision, and only coils and holding registers can be written. A target the transport cannot reach, a type that does not fit the table or a value of the wrong kind fails with `ELK_ERR_INVALID`; everything else fails as the per-function-code calls do. The target names a Modbus table and address today because Modbus is the only protocol the client speaks; the calls do not mention Modbus, so another protocol can use them with its own member of `id`.
+
+The per-function-code calls stay: they are for raw registers and for the function codes that are not a read or a write of one point.
+
 ### Floats, 32-bit and 64-bit integers and text
 
 Registers are raw 16-bit values. @ref elk_registers_to_value "elk_registers_to_value()" and @ref elk_value_to_registers "elk_value_to_registers()" turn them into numbers and back with the same encoding the simulator uses for its points, in any of the four layouts of a 32-bit value (`ABCD` is `ELK_WORDS_HIGH_FIRST` with `ELK_BYTES_BIG`, `CDAB` is `ELK_WORDS_LOW_FIRST` with `ELK_BYTES_BIG`, `BADC` and `DCBA` use `ELK_BYTES_LITTLE`; the table is at @ref elk_point_t). They are what libmodbus calls `modbus_get_float_abcd()` and friends, for every type and order. They need no client and no context.

@@ -159,6 +159,8 @@ class LayoutTest(unittest.TestCase):
         expected.update(mine("PF", _lib.PollFdC, []))
         expected.update(mine("CF", _lib.ClientFileRecordC, []))
         expected.update(mine("RQ", _lib.RequestC, []))
+        expected.update(mine("VAL", _lib.ValueC, [("value", _lib._ValueUnion)]))
+        expected.update(mine("TG", _lib.TargetC, []))
         expected.update(mine("FL", _lib.FaultC, [("schedule[0]", _lib._FaultStep)]))
         expected.update(mine("RI", _lib.RemoteInfoC, []))
         expected.update(mine("CU", _lib.CustomFaultC, [("schedule[0]", _lib._FaultStep)]))
@@ -202,7 +204,8 @@ class LayoutTest(unittest.TestCase):
                   "FL": {"schedule": _lib._FaultStep},
                   "CU": {"schedule": _lib._FaultStep},
                   "I": {"faults": _lib._FaultInfo, "functions": _lib._InfoFunction},
-                  "AC": {"params": _lib._ActionParam}}
+                  "AC": {"params": _lib._ActionParam},
+                  "VAL": {"value": _lib._ValueUnion}}
         for key, tag, cls in (("O", "elk_endpoint_options_t", _lib.EndpointOptionsC),
                               ("P", "elk_point_t", _lib.PointC),
                               ("PID", "elk_protocol_ids_t", _lib.ProtocolIdsC),
@@ -217,6 +220,8 @@ class LayoutTest(unittest.TestCase):
                               ("PF", "elk_poll_fd_t", _lib.PollFdC),
                               ("CF", "elk_client_file_record_t", _lib.ClientFileRecordC),
                               ("RQ", "elk_request_t", _lib.RequestC),
+                              ("VAL", "elk_value_t", _lib.ValueC),
+                              ("TG", "elk_target_t", _lib.TargetC),
                               ("FL", "elk_fault_t", _lib.FaultC),
                               ("RI", "elk_remote_info_t", _lib.RemoteInfoC),
                               ("CU", "elk_custom_fault_t", _lib.CustomFaultC),
