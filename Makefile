@@ -247,7 +247,7 @@ S7_FLAGS    = -std=gnu11 -O0 -w -fstack-protector-strong -fPIC -fvisibility=hidd
 
 # Without config there is no binary, no s7 and nothing that loads a config file.
 ifeq ($(WITH_CONFIG),0)
-SRCS        := $(filter-out $(SRC_DIR)/config/% $(SRC_DIR)/endpoint/endpoint_config.c,$(SRCS))
+SRCS        := $(filter-out $(SRC_DIR)/config/%,$(SRCS))
 CFG_S7_OBJ  =
 else
 CFG_S7_OBJ  = $(S7_OBJ)

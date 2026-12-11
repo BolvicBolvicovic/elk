@@ -150,8 +150,8 @@ TEST(ConfigLoadsServerAndDevice)
 	ASSERT_SUCCESS(ts_load_devices(
 		"; a comment\n(endpoint \"ep\" (transport tcp) (port 1600) (address \"127.0.0.1\") (seed 5))\n(device \"test\" (id (modbus 4)) (point \"holding-0\" (id (modbus (holding 0))) readable writable (static 42)) (point \"input-0\" (id (modbus (input 0))) readable (type float32) (static 1.0)) (point \"coil-3\" (id (modbus (coil 3))) readable writable (static on)))\n", &loaded, err, sizeof(err)));
 
-	ASSERT_EQ(config.endpoints[0].port == 1600 && config.endpoints[0].seed == 5);
-	ASSERT_EQ(config.endpoints[0].address, "127.0.0.1");
+	ASSERT_EQ(config.endpoints[0].options.port == 1600 && config.endpoints[0].options.seed == 5);
+	ASSERT_EQ(config.endpoints[0].options.address, "127.0.0.1");
 	ASSERT_EQ(loaded.device_count, 1);
 	ASSERT_EQ(loaded.devices[0]->unit_id == 4 && strcmp(loaded.devices[0]->name, "test") == 0);
 	ASSERT_SUCCESS(device_read(loaded.devices[0], SPACE_HOLDING, 0, 1, out));
@@ -382,24 +382,24 @@ TEST(ConfigDefaults)
 {
 	config_t	config = load_config_ok("(endpoint \"ep\") (device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable))");
 	ts_loaded_t	loaded = load_ok("(endpoint \"ep\") (device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable))");
-	ASSERT_EQ(config.endpoints[0].port, ENDPOINT_DEFAULT_PORT);
-	ASSERT_EQ(config.endpoints[0].idle_timeout_ms, ENDPOINT_DEFAULT_IDLE_TIMEOUT_MS);
-	ASSERT_EQ(config.endpoints[0].frame_gap_ms, 0);
-	ASSERT_EQ(config.endpoints[0].baud, 0);
-	ASSERT_EQ(config.endpoints[0].strict_t15, false);
-	ASSERT_EQ(config.endpoints[0].broadcast_execute, false);
-	ASSERT_EQ(config.endpoints[0].data_bits, 8);
-	ASSERT_EQ(config.endpoints[0].parity, PARITY_NONE);
-	ASSERT_EQ(config.endpoints[0].stop_bits, 1);
+	ASSERT_EQ(config.endpoints[0].options.port, ENDPOINT_DEFAULT_PORT);
+	ASSERT_EQ(config.endpoints[0].options.idle_timeout_ms, ENDPOINT_DEFAULT_IDLE_TIMEOUT_MS);
+	ASSERT_EQ(config.endpoints[0].options.frame_gap_ms, 0);
+	ASSERT_EQ(config.endpoints[0].options.baud, 0);
+	ASSERT_EQ(config.endpoints[0].options.strict_t15, false);
+	ASSERT_EQ(config.endpoints[0].options.broadcast_execute, false);
+	ASSERT_EQ(config.endpoints[0].options.data_bits, 8);
+	ASSERT_EQ(config.endpoints[0].options.parity, PARITY_NONE);
+	ASSERT_EQ(config.endpoints[0].options.stop_bits, 1);
 	ASSERT_EQ(loaded.devices[0]->unit_id, 1);
 
 	config = load_config_ok("(endpoint \"ep\") (device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable))");
-	ASSERT_EQ(config.endpoints[0].transport, ELK_TRANSPORT_TCP);
-	ASSERT_EQ(config.endpoints[0].path[0], '\0');
+	ASSERT_EQ(config.endpoints[0].options.transport, ELK_TRANSPORT_TCP);
+	ASSERT_EQ(config.endpoints[0].options.path, NULL);
 
 	config = load_config_ok("(endpoint \"ep\" (transport tcp))" DEV);
-	ASSERT_EQ(config.endpoints[0].port, ENDPOINT_DEFAULT_PORT);
-	ASSERT_EQ(config.endpoints[0].tls_enabled, false);
+	ASSERT_EQ(config.endpoints[0].options.port, ENDPOINT_DEFAULT_PORT);
+	ASSERT_EQ(config.endpoints[0].options.tls_enabled, false);
 
 	/* No (endpoint ...) form: no endpoint at all, the config only simulates the devices. */
 	config = load_config_ok("(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable))");
@@ -1154,9 +1154,9 @@ TEST(ConfigServerBind)
 	{
 		config_t	config = load_config_ok(loads[i].text);
 
-		if (strcmp(config.endpoints[0].address, loads[i].address) != 0)
+		if (strcmp(config.endpoints[0].options.address, loads[i].address) != 0)
 			fprintf(stderr, "wrong address for: %s\n", loads[i].text);
-		ASSERT_EQ(config.endpoints[0].address, loads[i].address);
+		ASSERT_EQ(config.endpoints[0].options.address, loads[i].address);
 	}
 	EXPECT_ERROR("(endpoint \"ep\" (transport tcp) (address \"bad host!\"))" DEV, "or a host name");
 	EXPECT_ERROR("(endpoint \"ep\" (transport tcp) (address \"\"))" DEV, "or a host name");
@@ -1228,11 +1228,11 @@ TEST(ConfigServerLineKeys)
 	for (u32 i = 0; i < ARRAY_COUNT(loads); i++)
 	{
 		config_t	config = load_config_ok(loads[i].text);
-		u32		got[] = { [IDLE] = config.endpoints[0].idle_timeout_ms, [GAP] = config.endpoints[0].frame_gap_ms,
-					  [BAUD] = config.endpoints[0].baud, [SEED] = (u32)config.endpoints[0].seed,
-					  [BROADCAST] = config.endpoints[0].broadcast_execute,
-					  [DATA_BITS] = config.endpoints[0].data_bits, [PARITY] = (u32)config.endpoints[0].parity,
-					  [STOP_BITS] = config.endpoints[0].stop_bits };
+		u32		got[] = { [IDLE] = config.endpoints[0].options.idle_timeout_ms, [GAP] = config.endpoints[0].options.frame_gap_ms,
+					  [BAUD] = config.endpoints[0].options.baud, [SEED] = (u32)config.endpoints[0].options.seed,
+					  [BROADCAST] = config.endpoints[0].options.broadcast_execute,
+					  [DATA_BITS] = config.endpoints[0].options.data_bits, [PARITY] = (u32)config.endpoints[0].options.parity,
+					  [STOP_BITS] = config.endpoints[0].options.stop_bits };
 
 		if (got[loads[i].key] != loads[i].value)
 			fprintf(stderr, "wrong value for: %s\n", loads[i].text);
@@ -1264,26 +1264,26 @@ TEST(ConfigServerModeAndPath)
 		snprintf(text, sizeof(text), "(endpoint \"ep\" (transport %s)%s)" DEV,
 			 SERVER_MODES[i].name, SERVER_MODES[i].path_option);
 		config = load_config_ok(text);
-		ASSERT_EQ(config.endpoints[0].transport, SERVER_MODES[i].transport);
+		ASSERT_EQ(config.endpoints[0].options.transport, SERVER_MODES[i].transport);
 		if (*SERVER_MODES[i].path_option)
-			ASSERT_EQ(config.endpoints[0].path, "/dev/ttyS0");
+			ASSERT_EQ(config.endpoints[0].options.path, "/dev/ttyS0");
 		else
-			ASSERT_EQ(config.endpoints[0].path[0], '\0');
+			ASSERT_EQ(config.endpoints[0].options.path, NULL);
 	}
 
 	config = load_config_ok("(endpoint \"ep\" (transport rtu-device) (path \"/dev/ttyUSB0\"))" DEV);
-	ASSERT_EQ(config.endpoints[0].transport, ELK_TRANSPORT_RTU_DEVICE);
-	ASSERT_EQ(config.endpoints[0].path, "/dev/ttyUSB0");
+	ASSERT_EQ(config.endpoints[0].options.transport, ELK_TRANSPORT_RTU_DEVICE);
+	ASSERT_EQ(config.endpoints[0].options.path, "/dev/ttyUSB0");
 	config = load_config_ok("(endpoint \"ep\" (transport ascii-device) (path \"/dev/ttyUSB1\"))" DEV);
-	ASSERT_EQ(config.endpoints[0].transport, ELK_TRANSPORT_ASCII_DEVICE);
-	ASSERT_EQ(config.endpoints[0].path, "/dev/ttyUSB1");
+	ASSERT_EQ(config.endpoints[0].options.transport, ELK_TRANSPORT_ASCII_DEVICE);
+	ASSERT_EQ(config.endpoints[0].options.path, "/dev/ttyUSB1");
 	run_cases(cases, ARRAY_COUNT(cases));
 
 	memset(path, 'x', ENDPOINT_PATH_MAX - 1);
 	path[ENDPOINT_PATH_MAX - 1] = '\0';
 	snprintf(text, sizeof(text), "(endpoint \"ep\" (transport rtu-device) (path \"%s\"))" DEV, path);
 	config = load_config_ok(text);
-	ASSERT_EQ(strlen(config.endpoints[0].path), ENDPOINT_PATH_MAX - 1);
+	ASSERT_EQ(strlen(config.endpoints[0].options.path), ENDPOINT_PATH_MAX - 1);
 
 	memset(path, 'x', ENDPOINT_PATH_MAX);
 	path[ENDPOINT_PATH_MAX] = '\0';
@@ -1296,35 +1296,35 @@ TEST(ConfigServerModeAndPath)
 TEST(ConfigTlsFullFormIsParsed)
 {
 	config_t	config = load_config_ok("(endpoint \"ep\" (transport tcp)\n  (tls (certificate \"/tmp/server.pem\")\n       (private-key \"/tmp/server.key\")\n       (ca-certificate \"/tmp/ca.pem\")\n       (handshake-timeout-ms 250)\n       (require-client-certificate off)\n       (min-version tls1.3)\n       (tls1-2-ciphers \"ECDHE-RSA-AES128-GCM-SHA256\")\n       (tls1-3-ciphersuites \"TLS_AES_128_GCM_SHA256\")))\n(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable))");
-	ASSERT_EQ(config.endpoints[0].transport, ELK_TRANSPORT_TCP);
-	ASSERT_EQ(config.endpoints[0].port, CONFIG_DEFAULT_TLS_PORT);
-	ASSERT_EQ(config.endpoints[0].tls_enabled);
-	ASSERT_EQ(config.endpoints[0].tls_certificate, "/tmp/server.pem");
-	ASSERT_EQ(config.endpoints[0].tls_private_key, "/tmp/server.key");
-	ASSERT_EQ(config.endpoints[0].tls_ca_certificate, "/tmp/ca.pem");
-	ASSERT_EQ(config.endpoints[0].tls_require_client_certificate, false);
-	ASSERT_EQ(config.endpoints[0].tls_min_version, ELK_TLS_1_3);
-	ASSERT_EQ(config.endpoints[0].tls_handshake_timeout_ms, 250);
-	ASSERT_EQ(config.endpoints[0].tls1_2_ciphers, "ECDHE-RSA-AES128-GCM-SHA256");
-	ASSERT_EQ(config.endpoints[0].tls1_3_ciphersuites, "TLS_AES_128_GCM_SHA256");
+	ASSERT_EQ(config.endpoints[0].options.transport, ELK_TRANSPORT_TCP);
+	ASSERT_EQ(config.endpoints[0].options.port, CONFIG_DEFAULT_TLS_PORT);
+	ASSERT_EQ(config.endpoints[0].options.tls_enabled);
+	ASSERT_EQ(config.endpoints[0].options.tls_certificate, "/tmp/server.pem");
+	ASSERT_EQ(config.endpoints[0].options.tls_private_key, "/tmp/server.key");
+	ASSERT_EQ(config.endpoints[0].options.tls_ca_certificate, "/tmp/ca.pem");
+	ASSERT_EQ(config.endpoints[0].options.tls_require_client_certificate, false);
+	ASSERT_EQ(config.endpoints[0].options.tls_min_version, ELK_TLS_1_3);
+	ASSERT_EQ(config.endpoints[0].options.tls_handshake_timeout_ms, 250);
+	ASSERT_EQ(config.endpoints[0].options.tls_ciphers_1_2, "ECDHE-RSA-AES128-GCM-SHA256");
+	ASSERT_EQ(config.endpoints[0].options.tls_ciphersuites_1_3, "TLS_AES_128_GCM_SHA256");
 }
 
 TEST(ConfigTlsDefaultsAndExplicitPort)
 {
 	config_t	config = load_config_ok("(endpoint \"ep\" (tls (certificate \"cert.pem\") (private-key \"key.pem\")\n             (ca-certificate \"ca.pem\")))\n(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable))");
-	ASSERT_EQ(config.endpoints[0].port, CONFIG_DEFAULT_TLS_PORT);
-	ASSERT_EQ(config.endpoints[0].tls_enabled);
-	ASSERT_EQ(config.endpoints[0].tls_require_client_certificate, true);
-	ASSERT_EQ(config.endpoints[0].tls_min_version, ELK_TLS_1_2);
-	ASSERT_EQ(config.endpoints[0].tls_handshake_timeout_ms,
+	ASSERT_EQ(config.endpoints[0].options.port, CONFIG_DEFAULT_TLS_PORT);
+	ASSERT_EQ(config.endpoints[0].options.tls_enabled);
+	ASSERT_EQ(config.endpoints[0].options.tls_require_client_certificate, true);
+	ASSERT_EQ(config.endpoints[0].options.tls_min_version, ELK_TLS_1_2);
+	ASSERT_EQ(config.endpoints[0].options.tls_handshake_timeout_ms,
 		  ENDPOINT_DEFAULT_TLS_HANDSHAKE_TIMEOUT_MS);
-	ASSERT_EQ(config.endpoints[0].tls1_2_ciphers[0], '\0');
-	ASSERT_EQ(config.endpoints[0].tls1_3_ciphersuites[0], '\0');
+	ASSERT_EQ(config.endpoints[0].options.tls_ciphers_1_2, NULL);
+	ASSERT_EQ(config.endpoints[0].options.tls_ciphersuites_1_3, NULL);
 
 	config = load_config_ok("(endpoint \"ep\" (transport tcp) (port 1802)\n        (tls (certificate \"cert.pem\") (private-key \"key.pem\")\n             (require-client-certificate off)))\n(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable))");
-	ASSERT_EQ(config.endpoints[0].port, 1802);
-	ASSERT_EQ(config.endpoints[0].tls_ca_certificate[0], '\0');
-	ASSERT_EQ(config.endpoints[0].tls_require_client_certificate, false);
+	ASSERT_EQ(config.endpoints[0].options.port, 1802);
+	ASSERT_EQ(config.endpoints[0].options.tls_ca_certificate, NULL);
+	ASSERT_EQ(config.endpoints[0].options.tls_require_client_certificate, false);
 }
 
 TEST(ConfigTlsOptions)
@@ -1332,20 +1332,20 @@ TEST(ConfigTlsOptions)
 	config_t	config = load_config_ok("(endpoint \"ep\" (tls (certificate \"cert.pem\") (private-key \"key.pem\") "
 	     "             (ca-certificate \"ca.pem\") "
 	     "             (handshake-timeout-ms 250)))" DEV);
-	ASSERT_EQ(config.endpoints[0].tls_handshake_timeout_ms, 250);
+	ASSERT_EQ(config.endpoints[0].options.tls_handshake_timeout_ms, 250);
 
 	config = load_config_ok("(endpoint \"ep\" (tls (certificate \"cert.pem\") (private-key \"key.pem\") "
 	     "             (ca-certificate \"ca.pem\") "
 	     "             (handshake-timeout-ms 1)))" DEV);
-	ASSERT_EQ(config.endpoints[0].tls_handshake_timeout_ms, 1);
+	ASSERT_EQ(config.endpoints[0].options.tls_handshake_timeout_ms, 1);
 
 	config = load_config_ok("(endpoint \"ep\" (tls (certificate \"cert.pem\") (private-key \"key.pem\") "
 	     "             (ca-certificate \"ca.pem\") "
 	     "             (handshake-timeout-ms 86400000)))" DEV);
-	ASSERT_EQ(config.endpoints[0].tls_handshake_timeout_ms, 86400000);
+	ASSERT_EQ(config.endpoints[0].options.tls_handshake_timeout_ms, 86400000);
 
 	config = load_config_ok("(endpoint \"ep\" (tls (certificate \"cert.pem\") (private-key \"key.pem\") (require-client-certificate off) (min-version tls1.2))) (device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable))");
-	ASSERT_EQ(config.endpoints[0].tls_min_version, ELK_TLS_1_2);
+	ASSERT_EQ(config.endpoints[0].options.tls_min_version, ELK_TLS_1_2);
 
 	char	path[ENDPOINT_TLS_PATH_MAX + 2];
 	char	text[ENDPOINT_TLS_PATH_MAX + 160];
@@ -1487,7 +1487,7 @@ TEST(ConfigTcpModeAcceptsFullUnitIdRange)
 		snprintf(text, sizeof(text), "(endpoint \"ep\" (transport tcp)) (device \"dev-%u\" (id (modbus %u)) (point \"holding-0\" (id (modbus (holding 0))) readable writable))", ids[i], ids[i]);
 		config = load_config_ok(text);
 		ts_loaded_t	loaded = load_ok(text);
-		ASSERT_EQ(config.endpoints[0].transport, ELK_TRANSPORT_TCP);
+		ASSERT_EQ(config.endpoints[0].options.transport, ELK_TRANSPORT_TCP);
 		ASSERT_EQ(loaded.devices[0]->unit_id, ids[i]);
 	}
 }
@@ -1539,13 +1539,13 @@ TEST(ConfigServerOptionsRejectedPerMode)
 TEST(ConfigRtuTcpAcceptsListenAndTimingOptions)
 {
 	config_t	config = load_config_ok("(endpoint \"ep\" (transport rtu-tcp) (port 1503) (address \"127.0.0.1\") (seed 4) (idle-timeout-ms 500) (baud 9600) (frame-gap-ms 20) (broadcast-execute on)) (device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable))");
-	ASSERT_EQ(config.endpoints[0].port, 1503);
-	ASSERT_EQ(config.endpoints[0].address, "127.0.0.1");
-	ASSERT_EQ(config.endpoints[0].seed, 4);
-	ASSERT_EQ(config.endpoints[0].idle_timeout_ms, 500);
-	ASSERT_EQ(config.endpoints[0].baud, 9600);
-	ASSERT_EQ(config.endpoints[0].frame_gap_ms, 20);
-	ASSERT_EQ(config.endpoints[0].broadcast_execute, true);
+	ASSERT_EQ(config.endpoints[0].options.port, 1503);
+	ASSERT_EQ(config.endpoints[0].options.address, "127.0.0.1");
+	ASSERT_EQ(config.endpoints[0].options.seed, 4);
+	ASSERT_EQ(config.endpoints[0].options.idle_timeout_ms, 500);
+	ASSERT_EQ(config.endpoints[0].options.baud, 9600);
+	ASSERT_EQ(config.endpoints[0].options.frame_gap_ms, 20);
+	ASSERT_EQ(config.endpoints[0].options.broadcast_execute, true);
 }
 
 TEST(ConfigSerialModesRejectTcpListenOptions)
@@ -1575,41 +1575,41 @@ TEST(ConfigAsciiModeAcceptsLineSettings)
 {
 	config_t	config = load_config_ok("(endpoint \"ep\" (transport ascii-pty) (seed 3) (baud 115200)"
 		     " (data-bits 7) (parity even) (stop-bits 1))" DEV);
-	ASSERT_EQ(config.endpoints[0].baud, 115200);
-	ASSERT_EQ(config.endpoints[0].seed, 3);
-	ASSERT_EQ(config.endpoints[0].data_bits, 7);
-	ASSERT_EQ(config.endpoints[0].parity, PARITY_EVEN);
-	ASSERT_EQ(config.endpoints[0].stop_bits, 1);
+	ASSERT_EQ(config.endpoints[0].options.baud, 115200);
+	ASSERT_EQ(config.endpoints[0].options.seed, 3);
+	ASSERT_EQ(config.endpoints[0].options.data_bits, 7);
+	ASSERT_EQ(config.endpoints[0].options.parity, PARITY_EVEN);
+	ASSERT_EQ(config.endpoints[0].options.stop_bits, 1);
 
 	config = load_config_ok("(endpoint \"ep\" (transport ascii-device) (path \"/dev/ttyS0\") (data-bits 8)"
 		     " (parity odd) (stop-bits 2))" DEV);
-	ASSERT_EQ(config.endpoints[0].data_bits, 8);
-	ASSERT_EQ(config.endpoints[0].parity, PARITY_ODD);
-	ASSERT_EQ(config.endpoints[0].stop_bits, 2);
+	ASSERT_EQ(config.endpoints[0].options.data_bits, 8);
+	ASSERT_EQ(config.endpoints[0].options.parity, PARITY_ODD);
+	ASSERT_EQ(config.endpoints[0].options.stop_bits, 2);
 }
 
 TEST(ConfigAsciiTcpAcceptsListenOptions)
 {
 	config_t	config = load_config_ok("(endpoint \"ep\" (transport ascii-tcp))" DEV);
-	ASSERT_EQ(config.endpoints[0].transport, ELK_TRANSPORT_ASCII_TCP);
-	ASSERT_EQ(config.endpoints[0].port, ENDPOINT_DEFAULT_PORT);
-	ASSERT_EQ(config.endpoints[0].address, "127.0.0.1");
+	ASSERT_EQ(config.endpoints[0].options.transport, ELK_TRANSPORT_ASCII_TCP);
+	ASSERT_EQ(config.endpoints[0].options.port, ENDPOINT_DEFAULT_PORT);
+	ASSERT_EQ(config.endpoints[0].options.address, "127.0.0.1");
 
 	config = load_config_ok("(endpoint \"ep\" (transport ascii-tcp) (port 1503) (address \"::1\") (seed 4) (idle-timeout-ms 500)) (device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable))");
-	ASSERT_EQ(config.endpoints[0].port, 1503);
-	ASSERT_EQ(config.endpoints[0].address, "::1");
-	ASSERT_EQ(config.endpoints[0].seed, 4);
-	ASSERT_EQ(config.endpoints[0].idle_timeout_ms, 500);
+	ASSERT_EQ(config.endpoints[0].options.port, 1503);
+	ASSERT_EQ(config.endpoints[0].options.address, "::1");
+	ASSERT_EQ(config.endpoints[0].options.seed, 4);
+	ASSERT_EQ(config.endpoints[0].options.idle_timeout_ms, 500);
 }
 
 TEST(ConfigSerialModesAcceptSerialOptions)
 {
 	config_t	config = load_config_ok("(endpoint \"ep\" (transport rtu-pty) (strict-t15 on) (parity even) (stop-bits 2) (baud 9600)) (device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable))");
-	ASSERT_EQ(config.endpoints[0].strict_t15, true);
-	ASSERT_EQ(config.endpoints[0].parity, PARITY_EVEN);
-	ASSERT_EQ(config.endpoints[0].stop_bits, 2);
-	ASSERT_EQ(config.endpoints[0].baud, 9600);
-	ASSERT_EQ(config.endpoints[0].char_timing, false);
+	ASSERT_EQ(config.endpoints[0].options.strict_t15, true);
+	ASSERT_EQ(config.endpoints[0].options.parity, PARITY_EVEN);
+	ASSERT_EQ(config.endpoints[0].options.stop_bits, 2);
+	ASSERT_EQ(config.endpoints[0].options.baud, 9600);
+	ASSERT_EQ(config.endpoints[0].options.char_timing, false);
 }
 
 TEST(ConfigRs485AcceptedInDeviceModes)
@@ -1617,29 +1617,29 @@ TEST(ConfigRs485AcceptedInDeviceModes)
 	config_t	config = load_config_ok("(endpoint \"ep\" (transport rtu-device) (path \"/dev/ttyS0\") (rs485 kernel) (rts-active low)"
 		     " (rts-delay-before-us 1500) (rts-delay-after-us 100000))" DEV);
 
-	ASSERT_EQ(config.endpoints[0].rs485.mode, RS485_KERNEL);
-	ASSERT_EQ(config.endpoints[0].rs485.rts_active_low, true);
-	ASSERT_EQ(config.endpoints[0].rs485.delay_before_us, 1500);
-	ASSERT_EQ(config.endpoints[0].rs485.delay_after_us, 100000);
+	ASSERT_EQ(config.endpoints[0].options.rs485.mode, RS485_KERNEL);
+	ASSERT_EQ(config.endpoints[0].options.rs485.rts_active_low, true);
+	ASSERT_EQ(config.endpoints[0].options.rs485.rts_delay_before_us, 1500);
+	ASSERT_EQ(config.endpoints[0].options.rs485.rts_delay_after_us, 100000);
 
 	config = load_config_ok("(endpoint \"ep\" (transport ascii-device) (path \"/dev/ttyS0\") (rs485 kernel) (rts-active high))" DEV);
-	ASSERT_EQ(config.endpoints[0].rs485.mode, RS485_KERNEL);
-	ASSERT_EQ(config.endpoints[0].rs485.rts_active_low, false);
-	ASSERT_EQ(config.endpoints[0].rs485.delay_before_us, 0);
+	ASSERT_EQ(config.endpoints[0].options.rs485.mode, RS485_KERNEL);
+	ASSERT_EQ(config.endpoints[0].options.rs485.rts_active_low, false);
+	ASSERT_EQ(config.endpoints[0].options.rs485.rts_delay_before_us, 0);
 
 	config = load_config_ok("(endpoint \"ep\" (transport rtu-device) (path \"/dev/ttyS0\") (rs485 rts) (rts-delay-before-us 500))" DEV);
-	ASSERT_EQ(config.endpoints[0].rs485.mode, RS485_RTS);
-	ASSERT_EQ(config.endpoints[0].rs485.delay_before_us, 500);
-	ASSERT_EQ(config.endpoints[0].rs485.set_rts == NULL);
+	ASSERT_EQ(config.endpoints[0].options.rs485.mode, RS485_RTS);
+	ASSERT_EQ(config.endpoints[0].options.rs485.rts_delay_before_us, 500);
+	ASSERT_EQ(config.endpoints[0].options.rs485.set_rts == NULL);
 
 	config = load_config_ok("(endpoint \"ep\" (transport ascii-device) (path \"/dev/ttyS0\") (rs485 rts))" DEV);
-	ASSERT_EQ(config.endpoints[0].rs485.mode, RS485_RTS);
+	ASSERT_EQ(config.endpoints[0].options.rs485.mode, RS485_RTS);
 
 	config = load_config_ok("(endpoint \"ep\" (transport rtu-device) (path \"/dev/ttyS0\") (rs485 off))" DEV);
-	ASSERT_EQ(config.endpoints[0].rs485.mode, RS485_OFF);
+	ASSERT_EQ(config.endpoints[0].options.rs485.mode, RS485_OFF);
 	config = load_config_ok("(endpoint \"ep\" (transport rtu-device) (path \"/dev/ttyS0\"))" DEV);
-	ASSERT_EQ(config.endpoints[0].rs485.mode, RS485_OFF);
-	ASSERT_EQ(config.endpoints[0].rs485.rts_active_low, false);
+	ASSERT_EQ(config.endpoints[0].options.rs485.mode, RS485_OFF);
+	ASSERT_EQ(config.endpoints[0].options.rs485.rts_active_low, false);
 }
 
 TEST(ConfigRs485Errors)
@@ -1663,10 +1663,10 @@ TEST(ConfigCharTiming)
 {
 	config_t	config = load_config_ok("(endpoint \"ep\" (transport rtu-pty) (baud 9600) (char-timing on)) (device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable))");
 
-	ASSERT_EQ(config.endpoints[0].char_timing, true);
+	ASSERT_EQ(config.endpoints[0].options.char_timing, true);
 	/* A device takes its baud from the tty when the config has none. */
 	config = load_config_ok("(endpoint \"ep\" (transport rtu-device) (path \"/dev/ttyS0\") (char-timing on)) (device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable))");
-	ASSERT_EQ(config.endpoints[0].char_timing, true);
+	ASSERT_EQ(config.endpoints[0].options.char_timing, true);
 }
 
 TEST(ConfigNonFiniteStatic)
@@ -1716,7 +1716,7 @@ load_random_deadline(u32 seed, bool server_first, config_t* config, char* err, u
 	else
 		snprintf(text, sizeof(text), "%s %s", RANDOM_MACHINE_DEVICE, server);
 	ASSERT_SUCCESS(ts_load_config_text(text, config, err, err_size));
-	ASSERT_EQ(config->endpoints[0].seed, seed);
+	ASSERT_EQ(config->endpoints[0].options.seed, seed);
 	ASSERT_SUCCESS(config->device_count == 1 &&
 		       config->devices[0]->machines != NULL &&
 		       config->devices[0]->machines->count == 1);
@@ -2303,20 +2303,20 @@ TEST(ConfigDatagramModes)
 
 		snprintf(text, sizeof(text), "(endpoint \"ep\" (transport %s))" DEV, modes[m].name);
 		config = load_config_ok(text);
-		ASSERT_EQ(config.endpoints[0].transport, modes[m].transport);
-		ASSERT_EQ(config.endpoints[0].port, 1502);
-		ASSERT_EQ(config.endpoints[0].address, "127.0.0.1");
-		ASSERT_EQ(config.endpoints[0].broadcast_execute, false);
+		ASSERT_EQ(config.endpoints[0].options.transport, modes[m].transport);
+		ASSERT_EQ(config.endpoints[0].options.port, 1502);
+		ASSERT_EQ(config.endpoints[0].options.address, "127.0.0.1");
+		ASSERT_EQ(config.endpoints[0].options.broadcast_execute, false);
 
 		snprintf(text, sizeof(text),
 			 "(endpoint \"ep\" (transport %s) (port 1503) (address \"::1\") (seed 9)%s) (device \"dev-%u\" (id (modbus %u)) (point \"holding-0\" (id (modbus (holding 0))) readable writable)) (device \"dev-%u\" (id (modbus %u)) (point \"holding-0\" (id (modbus (holding 0))) readable writable))",
 			 modes[m].name, modes[m].extra_option, modes[m].first_unit, modes[m].first_unit, modes[m].last_unit, modes[m].last_unit);
 		config = load_config_ok(text);
 		ts_loaded_t	loaded = load_ok(text);
-		ASSERT_EQ(config.endpoints[0].transport == modes[m].transport && config.endpoints[0].port == 1503 && config.endpoints[0].seed == 9);
-		ASSERT_EQ(config.endpoints[0].address, "::1");
+		ASSERT_EQ(config.endpoints[0].options.transport == modes[m].transport && config.endpoints[0].options.port == 1503 && config.endpoints[0].options.seed == 9);
+		ASSERT_EQ(config.endpoints[0].options.address, "::1");
 		ASSERT_EQ(loaded.device_count, 2);
-		ASSERT_EQ(config.endpoints[0].broadcast_execute, (modes[m].extra_option[0] != '\0'));
+		ASSERT_EQ(config.endpoints[0].options.broadcast_execute, (modes[m].extra_option[0] != '\0'));
 
 		run_mode_cases(modes[m].name, common, ARRAY_COUNT(common));
 		if (modes[m].transport != ELK_TRANSPORT_RTU_UDP)
@@ -2331,17 +2331,17 @@ TEST(ConfigDatagramModes)
 TEST(ConfigHttpEndpointDefaultsAndAllModes)
 {
 	config_t	config = load_config_ok("(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable))");
-	ASSERT_EQ(!config.endpoints[0].http_enabled);
+	ASSERT_EQ(config.endpoints[0].options.http_address == NULL);
 	config = load_config_ok("(endpoint \"ep\" (http))" DEV);
-	ASSERT_EQ(config.endpoints[0].http_enabled && config.endpoints[0].http_port == 9102);
-	ASSERT_EQ(config.endpoints[0].http_address, "127.0.0.1");
-	ASSERT_EQ(!config.endpoints[0].http_control);
+	ASSERT_EQ((config.endpoints[0].options.http_address != NULL) && config.endpoints[0].options.http_port == 9102);
+	ASSERT_EQ(config.endpoints[0].options.http_address, "127.0.0.1");
+	ASSERT_EQ(!config.endpoints[0].options.http_control);
 	config = load_config_ok("(endpoint \"ep\" (http (control on)))" DEV);
-	ASSERT_EQ(config.endpoints[0].http_enabled && config.endpoints[0].http_control);
+	ASSERT_EQ((config.endpoints[0].options.http_address != NULL) && config.endpoints[0].options.http_control);
 	config = load_config_ok("(endpoint \"ep\" (http (control off)))" DEV);
-	ASSERT_EQ(config.endpoints[0].http_enabled && !config.endpoints[0].http_control);
+	ASSERT_EQ((config.endpoints[0].options.http_address != NULL) && !config.endpoints[0].options.http_control);
 	config = load_config_ok("(endpoint \"ep\" (transport rtu-pty) (http (port 9200) (address \"::\"))) (device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable))");
-	ASSERT_EQ(config.endpoints[0].http_enabled && config.endpoints[0].http_port == 9200 && strcmp(config.endpoints[0].http_address, "::") == 0);
+	ASSERT_EQ((config.endpoints[0].options.http_address != NULL) && config.endpoints[0].options.http_port == 9200 && strcmp(config.endpoints[0].options.http_address, "::") == 0);
 	/* Different protocols may share a number. */
 	config = load_config_ok("(endpoint \"ep\" (transport udp) (port 9102) (http))" DEV);
 }
@@ -2382,17 +2382,17 @@ TEST(ConfigRenamedAddressKeysNameTheReplacement)
 TEST(ConfigHttpUiAndAllowedHosts)
 {
 	config_t	config = load_config_ok("(endpoint \"ep\" (http))" DEV);
-	ASSERT_EQ(!config.endpoints[0].http_ui && config.endpoints[0].http_allowed_hosts[0] == '\0');
+	ASSERT_EQ(!config.endpoints[0].options.http_ui && config.endpoints[0].options.http_allowed_hosts == NULL);
 	config = load_config_ok("(endpoint \"ep\" (http (ui on)))" DEV);
-	ASSERT_EQ(config.endpoints[0].http_ui && config.endpoints[0].http_control);	/* the UI needs the control API */
+	ASSERT_EQ(config.endpoints[0].options.http_ui && config.endpoints[0].options.http_control);	/* the UI needs the control API */
 	config = load_config_ok("(endpoint \"ep\" (http (ui off) (control off)))" DEV);
-	ASSERT_EQ(!config.endpoints[0].http_ui && !config.endpoints[0].http_control);
+	ASSERT_EQ(!config.endpoints[0].options.http_ui && !config.endpoints[0].options.http_control);
 	config = load_config_ok("(endpoint \"ep\" (http (allowed-host \"sim.lab\") (allowed-host \"elk-1\"))) (device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable))");
-	ASSERT_EQ(config.endpoints[0].http_allowed_hosts, "sim.lab,elk-1");
+	ASSERT_EQ(config.endpoints[0].options.http_allowed_hosts, "sim.lab,elk-1");
 	config = load_config_ok("(endpoint \"ep\" (http (allowed-host \"a\") (allowed-host \"b\") (allowed-host \"c\")"
 		     " (allowed-host \"d\") (allowed-host \"e\") (allowed-host \"f\") (allowed-host \"g\")"
 		     " (allowed-host \"h\")))" DEV);
-	ASSERT_EQ(config.endpoints[0].http_allowed_hosts, "a,b,c,d,e,f,g,h");
+	ASSERT_EQ(config.endpoints[0].options.http_allowed_hosts, "a,b,c,d,e,f,g,h");
 	static const struct cfg_case cases[] = {
 		{ "(endpoint \"ep\" (http (allowed-host \"a\") (allowed-host \"b\") (allowed-host \"c\")"
 		    " (allowed-host \"d\") (allowed-host \"e\") (allowed-host \"f\") (allowed-host \"g\")"
@@ -2930,7 +2930,7 @@ TEST(ConfigServersListsAndDefaults)
 	/* One named server is assigned to every device that lists none. */
 	c = load_config_ok("(endpoint \"main\" (port 1601))" DEV " (device \"dev-2\" (id (modbus 2)) (point \"holding-0\" (id (modbus (holding 0))) readable writable))");
 	loaded = load_ok("(endpoint \"main\" (port 1601))" DEV " (device \"dev-2\" (id (modbus 2)) (point \"holding-0\" (id (modbus (holding 0))) readable writable))");
-	ASSERT_EQ(c.endpoint_count == 1 && strcmp(c.endpoints[0].id, "main") == 0);
+	ASSERT_EQ(c.endpoint_count == 1 && strcmp(c.endpoints[0].options.id, "main") == 0);
 	ASSERT_EQ(loaded.devices[0]->endpoint_count == 1 && device_bound_to(loaded.devices[0], "main") &&
 		  device_bound_to(loaded.devices[1], "main") && !device_bound_to(loaded.devices[0], "other"));
 
@@ -2939,8 +2939,8 @@ TEST(ConfigServersListsAndDefaults)
 		    D(1, "(endpoints \"x\" \"y\")"));
 	loaded = load_ok(S("x", "(transport udp) (port 1701) (seed 3)") S("y", "(port 1702) (idle-timeout-ms 500)")
 		    D(1, "(endpoints \"x\" \"y\")"));
-	ASSERT_EQ(c.endpoint_count == 2 && c.endpoints[0].transport == ELK_TRANSPORT_UDP && c.endpoints[0].port == 1701 &&
-		  c.endpoints[1].transport == ELK_TRANSPORT_TCP && c.endpoints[1].idle_timeout_ms == 500);
+	ASSERT_EQ(c.endpoint_count == 2 && c.endpoints[0].options.transport == ELK_TRANSPORT_UDP && c.endpoints[0].options.port == 1701 &&
+		  c.endpoints[1].options.transport == ELK_TRANSPORT_TCP && c.endpoints[1].options.idle_timeout_ms == 500);
 	ASSERT_EQ(device_bound_to(loaded.devices[0], "x") && device_bound_to(loaded.devices[0], "y") && !device_bound_to(loaded.devices[0], "z"));
 
 	/* A device is seeded by the first server (in file order) that serves it. */
