@@ -209,6 +209,45 @@ TEST(GatewayForwardsReadsAndWrites)
 	ASSERT_EQ(info.failed, 0);
 }
 
+/* Steps the whole context instead of one endpoint: its frame wait serves the remote. */
+static void*
+context_thread(void* arg)
+{
+	svc_t* s = arg;
+
+	while (!atomic_load(&s->stop))
+		(void)elk_step(s->ctx, 200);
+	return NULL;
+}
+
+TEST(GatewayForwardsThroughTheContextStep)
+{
+	svc_t			plc = { 0 };
+	svc_t			gw  = { 0 };
+	elk_client_t*	c;
+	uint16_t		v = 0;
+	uint8_t			exc = 0;
+
+	DEFER(svc_stop, &plc);
+	DEFER(svc_stop, &gw);
+	ASSERT_EQ(plc_start(&plc, true));
+	ASSERT_EQ(gw_start(&gw, plc.port, 1000, 1, 0, ELK_TRANSPORT_TCP));
+	atomic_store(&gw.stop, true);
+	pthread_join(gw.thread, NULL);
+	atomic_store(&gw.stop, false);
+	gw.running = pthread_create(&gw.thread, NULL, context_thread, &gw) == 0;
+	ASSERT(gw.running);
+	c = open_client(gw.port, ELK_TRANSPORT_TCP, 2000);
+	DEFER(ts_defer_client_close, &c);
+	ASSERT(c != NULL);
+
+	for (u32 i = 0; i < 3; i++)
+	{
+		ASSERT_EQ(read_holding(c, 1, 3, &v, &exc), ELK_OK);
+		ASSERT_EQ(v, 77);
+	}
+}
+
 TEST(GatewayForwardsOtherFunctionCodesAndExceptions)
 {
 	svc_t			plc = { 0 };

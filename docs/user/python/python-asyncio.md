@@ -47,7 +47,7 @@ Cancelling the task (or leaving `running()`) stops the endpoint, runs a final st
 
 ## Several endpoints
 
-\ref elk::core::Context::serve_all "Context.serve_all()" drives every endpoint of a context with one wait (the Python form of `elk_run()`) and returns when all have stopped; with no endpoint it keeps stepping the context (devices tick in the same loop) until the task is cancelled:
+\ref elk::core::Context::serve_all "Context.serve_all()" drives every endpoint of a context with one wait (the Python form of `elk_run()`) and returns when all have stopped; with no endpoint it keeps stepping the context (devices tick and remotes are served in the same loop) until the task is cancelled:
 
 ```python
 ctx.serve(port=1502)
