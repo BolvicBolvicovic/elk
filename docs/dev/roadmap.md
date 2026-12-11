@@ -186,7 +186,8 @@ free; the cost of churn is that every change is paid again in Python, wasm and t
    surface — the config lists options, and C and Python declare the same structs; imperative calls
    are the fallback for what static options cannot express or would make cumbersome (step 7).
    - Progress: `elk_options_t`, `elk_device_options_t` (name, ids, points, endpoint bindings,
-     faults, `any_unit`, gateway, function codes, custom faults), `elk_endpoint_options_t` with its
+     faults, `any_unit`, gateway, function codes, custom faults, file records, FIFOs, CANopen
+     objects, identification and status bytes), `elk_endpoint_options_t` with its
      faults and `elk_remote_options_t` exist; `elk_build(&ctx, &options)` builds all of it plus the
      remotes and the endpoints, and names the failing entry by name when it has one
      (`devices[boiler].points[temperature]`, `endpoints[plc]: faults[error]`).

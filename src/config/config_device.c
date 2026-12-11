@@ -71,8 +71,8 @@ parse_device_id_object(form_ctx_t* ctx, s7_pointer item, device_t* dev)
 {
 	FORM_SCOPE(ctx, item);
 	const char*	value = NULL;
+	const char*	error = NULL;
 	s64		id    = 0;
-	u32		pos   = 0;
 
 	if (s7_list_length(ctx->sc, item) != 3)
 		return form_fail(ctx, "%s: expected (device-id-object ID \"Text\")",
@@ -101,20 +101,9 @@ parse_device_id_object(form_ctx_t* ctx, s7_pointer item, device_t* dev)
 		return form_fail(ctx, "%s: too many device-id-object entries (max %d)",
 				 form_text(ctx, item), DEVICE_MAX_EXTENDED_IDS);
 
-	while (pos < dev->extended_id_count && dev->extended_id[pos].id < (u8)id)
-		pos++;
-	if (pos < dev->extended_id_count && dev->extended_id[pos].id == (u8)id)
-		return form_fail(ctx, "%s: device-id-object %d is configured more than once",
-				 form_text(ctx, item), (int)id);
-
-	if (pos < dev->extended_id_count)
-	{
-		memmove(dev->extended_id + pos + 1, dev->extended_id + pos,
-			(dev->extended_id_count - pos) * sizeof(dev->extended_id[0]));
-	}
-	dev->extended_id[pos].id = (u8)id;
-	strcpy(dev->extended_id[pos].value, value);
-	dev->extended_id_count++;
+	error = device_add_id_object(dev, (u8)id, value);
+	if (error)
+		return form_fail(ctx, "%s: device-id-object %d %s", form_text(ctx, item), (int)id, error);
 	return true;
 }
 

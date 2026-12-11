@@ -649,6 +649,13 @@ bool		device_set_fifo(device_t* dev, u16 address, u16 count, const u16* values);
 const char*	device_add_canopen_object(device_t* dev, u8 node_id, u16 index, u8 subindex,
 					  u16 length, const u8* data);
 
+/**
+ * @brief Sets a standard identification object, or adds an extended one (id 128-255) in id order.
+ *
+ * The failure text is a predicate the caller prefixes with the object it names.
+ */
+const char*	device_add_id_object(device_t* dev, u8 id, const char* value);
+
 /** @brief Finds a configured CANopen object, or NULL if there is none. */
 const device_canopen_object_t* device_find_canopen_object(const device_t* dev, u8 node_id,
 							   u16 index, u8 subindex);

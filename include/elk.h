@@ -65,6 +65,11 @@ typedef enum elk_clock_field_t elk_clock_field_t;
 typedef struct elk_modbus_id_t elk_modbus_id_t;
 typedef struct elk_protocol_ids_t elk_protocol_ids_t;
 typedef struct elk_point_t elk_point_t;
+typedef enum elk_id_object_kind_t elk_id_object_kind_t;
+typedef struct elk_id_object_t elk_id_object_t;
+typedef struct elk_file_record_t elk_file_record_t;
+typedef struct elk_fifo_t elk_fifo_t;
+typedef struct elk_canopen_object_t elk_canopen_object_t;
 typedef struct elk_device_options_t elk_device_options_t;
 typedef struct elk_remote_options_t elk_remote_options_t;
 typedef struct elk_function_code_t elk_function_code_t;
@@ -1756,6 +1761,52 @@ struct elk_endpoint_options_t
 		__VA_ARGS__ \
 	})
 
+/** @brief The standard objects of Read Device Identification (FC 43 / 14). */
+enum elk_id_object_kind_t
+{
+	ELK_ID_VENDOR_NAME,		/**< default "elk" */
+	ELK_ID_PRODUCT_CODE,		/**< default "elk" */
+	ELK_ID_MAJOR_MINOR_REVISION,	/**< default "1.0" */
+	ELK_ID_VENDOR_URL,		/**< default "" */
+	ELK_ID_PRODUCT_NAME,		/**< default "" */
+	ELK_ID_MODEL_NAME,		/**< default "" */
+	ELK_ID_USER_APPLICATION_NAME,	/**< default "" */
+};
+
+/** @brief One identification object of an elk_device_options_t. */
+struct elk_id_object_t
+{
+	uint8_t		id;	/**< an elk_id_object_kind_t, or 128-255 for an extended object */
+	const char*	value;	/**< text, at most 244 bytes, copied; not empty for an extended object */
+};
+
+/** @brief Consecutive file records of an elk_device_options_t, as elk_device_add_file_record(). */
+struct elk_file_record_t
+{
+	uint16_t	file;		/**< file number, 1-65535 */
+	uint16_t	record;		/**< first record number */
+	uint16_t	count;		/**< number of records, 1-126 */
+	const uint16_t*	values;		/**< `count` initial values, copied */
+};
+
+/** @brief A FIFO queue of an elk_device_options_t, as elk_device_add_fifo(). */
+struct elk_fifo_t
+{
+	uint16_t	address;	/**< FIFO pointer address */
+	uint16_t	count;		/**< initial number of values, 0-31 */
+	const uint16_t*	values;		/**< `count` values, copied; may be NULL when `count` is 0 */
+};
+
+/** @brief A CANopen object of an elk_device_options_t, as elk_device_add_canopen_object(). */
+struct elk_canopen_object_t
+{
+	uint8_t		node;		/**< node id, 1-127 */
+	uint8_t		subindex;	/**< object subindex */
+	uint16_t	index;		/**< object index */
+	uint16_t	length;		/**< object size in bytes, 1-238 */
+	const uint8_t*	data;		/**< `length` initial bytes, copied */
+};
+
 /**
  * @brief One device of an elk_options_t: its ids, points, endpoint bindings and faults.
  *
@@ -1784,6 +1835,26 @@ struct elk_device_options_t
 	const elk_custom_fault_t*	custom_faults;	/**< custom faults, copied in order; at most
 						     ELK_CUSTOM_FAULT_MAX per device */
 	uint32_t			custom_fault_count;	/**< number of entries in `custom_faults` */
+	const elk_file_record_t*	file_records;	/**< file records (FC 20 and 21), copied */
+	uint32_t			file_record_count;	/**< number of entries in `file_records` */
+	const elk_fifo_t*		fifos;		/**< FIFO queues (FC 24), copied */
+	uint32_t			fifo_count;	/**< number of entries in `fifos` */
+	const elk_canopen_object_t*	canopen_objects;	/**< CANopen objects (FC 43 / 13), copied */
+	uint32_t			canopen_object_count;	/**< number of entries in `canopen_objects` */
+	const elk_id_object_t*		device_id_objects;	/**< identification objects (FC 43 / 14), each id
+							     once, at most 32 from 128 up, copied */
+	uint32_t			device_id_object_count;	/**< number of entries in `device_id_objects` */
+	const uint8_t*			server_id_additional_data;	/**< additional data of Report Server ID
+							     (FC 17), copied */
+	uint32_t			server_id_additional_data_len;	/**< bytes of `server_id_additional_data`, at most 249 */
+	const uint8_t*			com_event_log;	/**< event bytes of Get Comm Event Log (FC 12),
+							     copied */
+	uint32_t			com_event_log_count;	/**< number of entries in `com_event_log`, at most 64 */
+	uint8_t				server_id;	/**< server id byte of Report Server ID (FC 17) */
+	bool				has_run_indicator;	/**< use `run_indicator` instead of 255 */
+	uint8_t				run_indicator;	/**< run indicator byte of FC 17 (255 run, 0 off) */
+	uint8_t				exception_status;	/**< byte of Read Exception Status (FC 07) */
+	uint16_t			com_status;	/**< status word of FC 11 and 12: 0 ready, 65535 busy */
 };
 
 /**

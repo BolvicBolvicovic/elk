@@ -1085,6 +1085,24 @@ class EndpointOptions:
         return cls(**kwargs)
 
 
+class IdObject(enum.IntEnum):
+    """@brief The standard identification objects of FC 43 / 14 (`elk_id_object_kind_t`)."""
+    ## Vendor name.
+    VENDOR_NAME = 0
+    ## Product code.
+    PRODUCT_CODE = 1
+    ## Major and minor revision.
+    MAJOR_MINOR_REVISION = 2
+    ## Vendor URL.
+    VENDOR_URL = 3
+    ## Product name.
+    PRODUCT_NAME = 4
+    ## Model name.
+    MODEL_NAME = 5
+    ## User application name.
+    USER_APPLICATION_NAME = 6
+
+
 @dataclass
 class BuildDevice:
     """@brief One device of a BuildDesc.
@@ -1105,6 +1123,16 @@ class BuildDevice:
     @param gateway_unit Unit id sent to that remote; 0 means the unit of each request.
     @param function_codes `(code, callback)` pairs for `Device.add_function_code()`, in order.
     @param custom_faults Keyword dictionaries for `Device.set_custom_fault()`, in order.
+    @param file_records `(file, record, values)` entries, like `Device.add_file_record()`.
+    @param fifos `(address, values)` entries, like `Device.add_fifo()`.
+    @param canopen_objects `(node, index, subindex, data)` entries, like `Device.add_canopen_object()`.
+    @param device_id_objects Identification texts by object id: an IdObject, or 128-255 for an extended one.
+    @param server_id Server id byte of Report Server ID (FC 17).
+    @param run_indicator Run indicator byte of FC 17; None keeps 255 (run).
+    @param server_id_additional_data Additional data of FC 17.
+    @param exception_status Byte of Read Exception Status (FC 07).
+    @param com_status Status word of FC 11 and 12: 0 ready, 65535 busy.
+    @param com_event_log Event bytes of Get Comm Event Log (FC 12).
     """
     name: Optional[str] = None
     ids: Union[ProtocolIds, int] = 0
@@ -1116,6 +1144,68 @@ class BuildDevice:
     gateway_unit: int = 0
     function_codes: Sequence[Tuple[int, Callable[[bytes], Union[bytes, int, None]]]] = ()
     custom_faults: Sequence[Mapping[str, Any]] = ()
+    file_records: Sequence[Tuple[int, int, Sequence[int]]] = ()
+    fifos: Sequence[Tuple[int, Sequence[int]]] = ()
+    canopen_objects: Sequence[Tuple[int, int, int, bytes]] = ()
+    device_id_objects: Mapping[int, str] = field(default_factory=dict)
+    server_id: int = 0
+    run_indicator: Optional[int] = None
+    server_id_additional_data: bytes = b""
+    exception_status: int = 0
+    com_status: int = 0
+    com_event_log: bytes = b""
+
+
+def _registers(values):
+    """@brief A ctypes register array of `values`, and its length."""
+    values = [_u(v, "register value", 65536) for v in values]
+    return (ctypes.c_uint16 * max(len(values), 1))(*values), len(values)
+
+
+def _bytes_c(data):
+    """@brief A ctypes byte array of `data`, and its length."""
+    data = bytes(data)
+    return (ctypes.c_uint8 * max(len(data), 1)).from_buffer_copy(data or b"\0"), len(data)
+
+
+def _device_data_c(spec, d, keep):
+    """@brief Fills the tables and identity of a DeviceOptionsC from a BuildDevice; `keep` holds the buffers."""
+    records = (_lib.FileRecordC * max(len(spec.file_records), 1))()
+    for r, (number, record, values) in zip(records, spec.file_records):
+        r.file = _u(number, "file", 65536)
+        r.record = _u(record, "record", 65536)
+        r.values, count = _registers(values)
+        r.count = _u(count, "record count", 65536)
+    fifos = (_lib.FifoC * max(len(spec.fifos), 1))()
+    for f, (address, values) in zip(fifos, spec.fifos):
+        f.address = _u(address, "address", 65536)
+        f.values, count = _registers(values)
+        f.count = _u(count, "fifo count", 65536)
+    objects = (_lib.CanopenObjectC * max(len(spec.canopen_objects), 1))()
+    for o, (node, index, subindex, data) in zip(objects, spec.canopen_objects):
+        o.node = _u(node, "node", 256)
+        o.index = _u(index, "index", 65536)
+        o.subindex = _u(subindex, "subindex", 256)
+        o.data, length = _bytes_c(data)
+        o.length = _u(length, "CANopen length", 65536)
+    ids = (_lib.IdObjectC * max(len(spec.device_id_objects), 1))()
+    for entry, (number, value) in zip(ids, spec.device_id_objects.items()):
+        entry.id = _u(number, "identification object id", 256)
+        entry.value = _text(value)
+        keep.append(entry.value)
+    d.file_records, d.file_record_count = records, len(spec.file_records)
+    d.fifos, d.fifo_count = fifos, len(spec.fifos)
+    d.canopen_objects, d.canopen_object_count = objects, len(spec.canopen_objects)
+    d.device_id_objects, d.device_id_object_count = ids, len(spec.device_id_objects)
+    d.server_id_additional_data, d.server_id_additional_data_len = _bytes_c(spec.server_id_additional_data)
+    d.com_event_log, d.com_event_log_count = _bytes_c(spec.com_event_log)
+    d.server_id = _u(spec.server_id, "server_id", 256)
+    d.has_run_indicator = spec.run_indicator is not None
+    if spec.run_indicator is not None:
+        d.run_indicator = _u(spec.run_indicator, "run_indicator", 256)
+    d.exception_status = _u(spec.exception_status, "exception_status", 256)
+    d.com_status = _u(spec.com_status, "com_status", 65536)
+    keep.extend([records, fifos, objects, ids])
 
 
 @dataclass
@@ -2801,6 +2891,7 @@ class Context:
             faults_c, faults_keep = _fault_array(spec.faults)
             d.faults = faults_c
             keep.extend(faults_keep)
+            _device_data_c(spec, d, keep)
         keep.append(devices_c)
 
         endpoint_options_c = (_lib.EndpointOptionsC * max(len(desc.endpoints), 1))()

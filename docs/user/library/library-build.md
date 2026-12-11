@@ -46,8 +46,32 @@ struct elk_device_options_t
     uint32_t                function_code_count;
     const elk_custom_fault_t* custom_faults;    /* custom faults, copied in order */
     uint32_t                custom_fault_count;
+    const elk_file_record_t*    file_records;       /* FC 20 and 21 */
+    uint32_t                    file_record_count;
+    const elk_fifo_t*           fifos;              /* FC 24 */
+    uint32_t                    fifo_count;
+    const elk_canopen_object_t* canopen_objects;    /* FC 43 / 13 */
+    uint32_t                    canopen_object_count;
+    const elk_id_object_t*      device_id_objects;         /* FC 43 / 14 */
+    uint32_t                    device_id_object_count;
+    const uint8_t*              server_id_additional_data;     /* FC 17 additional data */
+    uint32_t                    server_id_additional_data_len;
+    const uint8_t*              com_event_log;        /* FC 12 event bytes */
+    uint32_t                    com_event_log_count;
+    uint8_t                     server_id;          /* FC 17 */
+    bool                        has_run_indicator;  /* false = 255 (run) */
+    uint8_t                     run_indicator;
+    uint8_t                     exception_status;   /* FC 07 */
+    uint16_t                    com_status;         /* FC 11 and 12: 0 or 65535 */
 };
 ```
+
+The fields after `custom_fault_count` are the data forms of a config: `(file ...)`, `(fifo ...)`,
+`(canopen-object ...)`, the [identification](../config/device/identification.md) strings and
+`(device-id-object ...)`, and the status bytes. An identification object is `{ id, value }`: an
+`elk_id_object_kind_t` such as `ELK_ID_VENDOR_NAME`, or 128-255 for an extended object. Listing an
+id twice fails, as does anything the matching `elk_device_add_*` call rejects
+(`devices[boiler].fifos[1]: ...`).
 
 An endpoint entry is `elk_endpoint_options_t`, the same options `elk_endpoint_create()` takes.
 Use `ELK_ENDPOINT_OPTIONS_INIT(...)` (or `elk_endpoint_options_defaults()` in non-static options)
@@ -155,15 +179,18 @@ entry is a `BuildEndpoint` with the same options as `Context.serve()` and its en
 plain `EndpointOptions` or options dictionary still works. Endpoints are created but not started,
 as with `Context.serve()`: drive them with `Context.serve_all()`, `Endpoint.step()` or
 `Endpoint.start()`; `Context.endpoints` returns the created `Endpoint` objects, so their faults
-can be changed later. On failure `Context.build()` closes the half-built context and raises
+can be changed later. A `BuildDevice` also takes the data fields: `file_records=[(file, record,
+values)]`, `fifos=[(address, values)]`, `canopen_objects=[(node, index, subindex, data)]`,
+`device_id_objects={elk.IdObject.VENDOR_NAME: "acme"}`, `server_id`, `run_indicator`, `server_id_additional_data`,
+`exception_status`, `com_status` and `com_event_log`. On failure `Context.build()` closes the half-built context and raises
 `ElkError`.
 
 ## Current scope
 
 This is the first slice of the declarative path. It covers devices, points, device faults, endpoint
-bindings, endpoint options, endpoint faults and remotes, including the terminal UI interval.
-Compared with a config, these are still missing from the options: functions (custom function
-codes), machines, point actions and links. Add them with the existing imperative calls after
+bindings, endpoint options, endpoint faults and remotes, including the terminal UI interval, and
+the device data above. Compared with a config, these are still missing from the options: machines,
+point actions and links. Add them with the existing imperative calls after
 `elk_build()` returns, exactly as a program that builds its devices by hand does.
 
 ## Example
