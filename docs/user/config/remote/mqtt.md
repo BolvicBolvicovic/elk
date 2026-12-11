@@ -83,7 +83,7 @@ request. The protocol-neutral [`error`](../faults/error.md) has no per-message c
 - `remote 'NAME': address 'ADDRESS' must be an IP address (a name would be resolved while the servers wait)`: write the broker address as an IP literal.
 - `endpoint: mqtt is not valid for this transport`: MQTT is a remote transport; write the broker as `(remote ...)`.
 - `device 'NAME': point 'P' has (mqtt ...) but the device has no (id (mqtt "/prefix"))`: add the device prefix.
-- `device 'NAME': points 'A' and 'B' publish the same mqtt topic 'TOPIC'`: give each point its own topic.
+- `point 'X': another point of the device publishes this mqtt topic`: give each point its own topic.
 - `devices 'A' and 'B' publish the same mqtt topic 'TOPIC' (points 'P' and 'Q')`: two devices whose prefix and topic join to one topic; change a prefix or a topic.
 - `device 'NAME': gateway names remote 'REMOTE', an mqtt publisher; a gateway needs a Modbus remote`: an MQTT remote forwards nothing; name a Modbus remote.
 - `remote 'REMOTE' is an mqtt publisher; it takes no Modbus requests`: a `remote-write` or `remote-read` named the MQTT remote.

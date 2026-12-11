@@ -25,8 +25,9 @@
    live endpoint, `elk_step`); each `(endpoint ...)` picks the transport below; a host can build the options
    itself and skip `config`. An endpoint `id` (`(id "NAME")`) names an endpoint; a device lists its endpoints
    with `(endpoints ...)` (`device_t.endpoints`, `device_serves()`), and an endpoint serves only those devices.
-   Unit ids are unique per endpoint, which the config loader, `elk_device_add_endpoint` and
-   `elk_endpoint_create` check.
+   Unit ids are unique per endpoint, and at most one device of an endpoint has any-unit, which the
+   config loader, `elk_device_add_endpoint` and `elk_endpoint_create` check; the RTU/ASCII unit range
+   is `transport_unit_ok()` for both paths, and point name/topic uniqueness is `device_add_point()`'s.
 1. At start-up, `config` reads the Scheme file with s7, **without evaluating it**, and builds
    `device_t` objects (data tables plus a list of points).
 2. `proto/tcp_server` (Modbus TCP MBAP, optionally TLS-wrapped via `net/net_tls`), `proto/rtu_server` (RTU CRC-framed byte stream),

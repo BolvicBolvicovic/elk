@@ -240,6 +240,11 @@ class DeviceTest(unittest.TestCase):
 
     def test_any_unit(self):
         other = self.ctx.add_device(2)
+        separate = self.ctx.add_device(3, "separate")
+        self.dev.add_endpoint("ep")
+        other.add_endpoint("ep")
+        separate.add_endpoint("other-ep")
+        separate.set_any_unit()  # devices of separate endpoints may each have it
         self.assertFalse(self.dev.info().any_unit)
         self.dev.set_any_unit()
         self.assertTrue(self.dev.info().any_unit)

@@ -366,6 +366,126 @@ TEST(ApiBuildRejectsInvalidDescriptions)
 	ASSERT(strstr(elk_last_error(NULL), "devices[0].point_count") != NULL);
 }
 
+/* Runs elk_build() on `opts` and checks it fails with `fragment` in the message. */
+static void
+build_fails_with(const elk_options_t* opts, const char* fragment)
+{
+	elk_t*	ctx = NULL;
+
+	ASSERT_EQ(elk_build(&ctx, opts), ELK_ERR_INVALID);
+	ASSERT(ctx == NULL);
+	ASSERT_MSG(strstr(elk_last_error(NULL), fragment) != NULL, "expected '%s', got: %s",
+		   fragment, elk_last_error(NULL));
+}
+
+/* elk_build() applies the checks a config applies (#199). */
+TEST(ApiBuildAppliesTheChecksOfAConfig)
+{
+	const char*		endpoints[] = { "ep", "ep-typo" };
+	elk_point_t		points[2] = { holding(0, 1), holding(1, 2) };
+	elk_custom_fault_t	faults[2] = { elk_custom_fault_defaults(), elk_custom_fault_defaults() };
+	elk_device_options_t	devices[2] = {
+		{ .name = "a", .id.modbus.address = 1, .endpoints = endpoints, .endpoint_count = 1 },
+		{ .name = "b", .id.modbus.address = 2, .endpoints = endpoints, .endpoint_count = 1 },
+	};
+	elk_endpoint_options_t	endpoint = ELK_ENDPOINT_OPTIONS_INIT(.id = "ep", .port = 0);
+	elk_options_t		opts = { .devices = devices, .device_count = 2, .endpoints = &endpoint,
+					 .endpoint_count = 1 };
+
+	/* A mistyped endpoint id of a device whose endpoint serves another device. */
+	devices[1].endpoints = &endpoints[1];
+	build_fails_with(&opts, "devices[b].endpoints[ep-typo]: no endpoint of the description has this id");
+	devices[1].endpoints = endpoints;
+
+	/* Unit 0 and 248-255 on an RTU endpoint; a zeroed device is unit 0. */
+	endpoint.transport = ELK_TRANSPORT_RTU_PTY;
+	devices[0].id.modbus.address = 0;
+	build_fails_with(&opts, "device 'a': unit id 0 is not valid for rtu-pty");
+	devices[0].id.modbus.address = 248;
+	build_fails_with(&opts, "device 'a': unit id 248 is not valid");
+	devices[0].id.modbus.address = 1;
+	endpoint.transport = ELK_TRANSPORT_TCP;
+
+	/* Two custom faults with one name. */
+	snprintf(faults[0].name, sizeof(faults[0].name), "cf");
+	snprintf(faults[1].name, sizeof(faults[1].name), "cf");
+	faults[0].fn = noop_fault;
+	faults[1].fn = noop_fault;
+	devices[0].custom_faults = faults;
+	devices[0].custom_fault_count = 2;
+	build_fails_with(&opts, "devices[a].custom_faults[1]: custom_faults[0] has the same name 'cf'");
+	devices[0].custom_fault_count = 0;
+
+	/* Duplicate point names or topics, a topic without a device prefix, a name outside the charset. */
+	devices[0].points = points;
+	devices[0].point_count = 2;
+	points[0].name = "level";
+	points[1].name = "level";
+	build_fails_with(&opts, "another point of the device has this name");
+	points[1].name = "Level";
+	build_fails_with(&opts, "point name must be 1 to 63 lowercase letters, digits or '-'");
+	points[1].name = "flow";
+	points[0].id.mqtt = "/t";
+	points[1].id.mqtt = "/t";
+	devices[0].id.mqtt = "/a";
+	build_fails_with(&opts, "another point of the device publishes this mqtt topic");
+	points[1].id.mqtt = NULL;
+	devices[0].id.mqtt = NULL;
+	build_fails_with(&opts, "the point has an mqtt topic but the device has no mqtt prefix");
+	devices[0].id.mqtt = "/a";
+
+	/* What is left is valid, and any_unit on devices of two separate endpoints is too. */
+	{
+		elk_t*			ctx = NULL;
+		elk_endpoint_options_t	two[2] = {
+			ELK_ENDPOINT_OPTIONS_INIT(.id = "ep", .port = 0),
+			ELK_ENDPOINT_OPTIONS_INIT(.id = "ep-typo", .port = 0),
+		};
+
+		devices[0].any_unit = true;
+		devices[1].any_unit = true;
+		devices[1].endpoints = &endpoints[1];
+		opts.endpoints = two;
+		opts.endpoint_count = 2;
+		ASSERT_MSG(elk_build(&ctx, &opts) == ELK_OK, "%s", elk_last_error(NULL));
+		DEFER(ts_defer_destroy, &ctx);
+	}
+	devices[1].endpoints = endpoints;
+	opts.endpoints = &endpoint;
+	opts.endpoint_count = 1;
+	build_fails_with(&opts, "devices[b].endpoints[ep]: devices 'a' and 'b' both answer every unit id on endpoint 'ep'");
+}
+
+/* Two serial endpoints cannot open one serial device (#199). */
+TEST(ApiEndpointRejectsASerialDeviceInUse)
+{
+	elk_t*			ctx = NULL;
+	elk_device_t*		dev = NULL;
+	elk_endpoint_t*		pty = NULL;
+	elk_endpoint_t*		serial = NULL;
+	elk_endpoint_options_t	o = elk_endpoint_options_defaults();
+	char			path[256];
+
+	elk_create(&ctx);
+	DEFER(ts_defer_destroy, &ctx);
+	ASSERT_EQ(elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "d", &dev), ELK_OK);
+	ASSERT_EQ(elk_device_add_endpoint(dev, "pty"), ELK_OK);
+	ASSERT_EQ(elk_device_add_endpoint(dev, "one"), ELK_OK);
+	ASSERT_EQ(elk_device_add_endpoint(dev, "two"), ELK_OK);
+	o.id = "pty";
+	o.transport = ELK_TRANSPORT_RTU_PTY;
+	ASSERT_EQ(elk_endpoint_create(ctx, &o, &pty), ELK_OK);
+	snprintf(path, sizeof(path), "%s", elk_endpoint_pty_name(pty));
+	o.id = "one";
+	o.transport = ELK_TRANSPORT_RTU_DEVICE;
+	o.path = path;
+	o.baud = 9600;
+	ASSERT_MSG(elk_endpoint_create(ctx, &o, &serial) == ELK_OK, "%s", elk_last_error(ctx));
+	o.id = "two";
+	ASSERT_EQ(elk_endpoint_check(ctx, &o), ELK_ERR_INVALID);
+	ASSERT(strstr(elk_last_error(ctx), "endpoints 'one' and 'two' both use the serial device") != NULL);
+}
+
 TEST(ApiBuildDeclaresRemotes)
 {
 	elk_t*			ctx = NULL;
@@ -2086,6 +2206,8 @@ TEST(ApiAnyUnitAllowsOnlyOneDeviceAndShowsInInfo)
 	elk_device_info_t	info;
 
 	ASSERT_EQ(a != NULL && b != NULL);
+	ASSERT_EQ(elk_device_add_endpoint(a, "ep"), ELK_OK);
+	ASSERT_EQ(elk_device_add_endpoint(b, "ep"), ELK_OK);
 	ASSERT_EQ(elk_device_info(a, &info) && !info.any_unit);
 	ASSERT_EQ(elk_device_set_any_unit(a, true), ELK_OK);
 	ASSERT_EQ(elk_device_info(a, &info) && info.any_unit);
@@ -2096,6 +2218,15 @@ TEST(ApiAnyUnitAllowsOnlyOneDeviceAndShowsInInfo)
 	ASSERT_EQ(elk_device_set_any_unit(b, true), ELK_OK);
 	ASSERT_EQ(elk_device_info(b, &info) && info.any_unit);
 	ASSERT_EQ(elk_device_set_any_unit(NULL, true) != ELK_OK);
+
+	/* Devices of separate endpoints may each answer every unit id, as in a config (#199). */
+	elk_device_t*	c = NULL;
+	ASSERT_EQ(elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 3 } }, "c", &c), ELK_OK);
+	ASSERT_EQ(elk_device_set_any_unit(c, true), ELK_OK);
+	ASSERT_EQ(elk_device_add_endpoint(c, "other"), ELK_OK);
+	ASSERT_EQ(elk_device_add_endpoint(c, "ep"), ELK_ERR_INVALID);	/* b answers every unit id there */
+	ASSERT(strstr(elk_last_error(ctx), "both answer every unit id") != NULL);
+	ASSERT_EQ(elk_device_endpoint_at(c, 1), NULL);
 }
 
 #if WITH_CONFIG

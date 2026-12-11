@@ -505,8 +505,7 @@ check_endpoint_devices(form_ctx_t* ctx, const config_t* config)
 				(dev->faults.present & FAULT_BIT(FAULT_DISCONNECT)) != 0;
 			s32		line = device_line(config, dev);
 
-			if (!transport_is(ep->transport, TRANSPORT_MBAP) &&
-			    (id == 0 || id > 247))
+			if (!transport_unit_ok(ep->transport, id))
 				return form_fail_line(ctx, line, "device '%s': unit-id %u is not valid for RTU/ASCII (allowed: 1-247; 0 is broadcast, 248-255 reserved)",
 						 dev->name, id);
 			if (transport_is(ep->transport, TRANSPORT_MBAP) &&

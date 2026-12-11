@@ -738,12 +738,14 @@ ELK_API elk_result_t	elk_device_get_action_param(elk_device_t* dev, elk_space_t 
  *
  * Exact unit ids still win. RTU and ASCII never answer the broadcast address 0 or the reserved
  * addresses 248-255 this way; on Modbus TCP/UDP unit 0 and 255 are ordinary addresses. Only one
- * device of a context can have it (the `(any-unit on)` config key does the same).
+ * device of an endpoint can have it (the `(any-unit on)` config key does the same); devices of
+ * separate endpoints may each have it. elk_device_add_endpoint() and elk_endpoint_create() also
+ * reject a second such device on one endpoint.
  *
  * @param dev Device.
  * @param on true to enable, false to disable.
- * @return ELK_OK, or ELK_ERR_INVALID if @p dev is NULL or another device of the context
- *         already has it. The message is in elk_last_error().
+ * @return ELK_OK, or ELK_ERR_INVALID if @p dev is NULL or another device that shares an
+ *         endpoint with it already has it. The message is in elk_last_error().
  */
 ELK_API elk_result_t	elk_device_set_any_unit(elk_device_t* dev, bool on);
 

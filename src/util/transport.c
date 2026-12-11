@@ -41,6 +41,13 @@ transport_is(elk_transport_t transport, u32 traits)
 }
 
 bool
+transport_unit_ok(elk_transport_t transport, u8 unit)
+{
+	return transport_is(transport, TRANSPORT_MBAP) ||
+	       (unit >= 1 && unit <= 247);
+}
+
+bool
 transport_from_name(const char* name, u32 traits, elk_transport_t* out)
 {
 	for (u32 i = 0; i < TRANSPORT_COUNT; i++)

@@ -1528,10 +1528,10 @@ class Device:
 
         RTU and ASCII keep 0 and 248-255 unanswered.
         @param on True to turn it on, False to turn it off.
-        @throws ElkError If another device of the context already has it.
+        @throws ElkError If another device that shares an endpoint with it already has it.
         """
         if lib.elk_device_set_any_unit(self._live(), bool(on)):
-            raise ElkError("another device of the context already answers any unit id")
+            raise ElkError("another device of the same endpoint already answers any unit id")
 
     @_locked
     def set_gateway(self, remote: Optional[str], unit: int = 0) -> None:

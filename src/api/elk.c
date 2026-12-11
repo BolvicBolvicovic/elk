@@ -768,6 +768,17 @@ elk_device_add_endpoint(elk_device_t* dev, const char* id)
 				    "unit id %u of device '%s' is already used by device '%s' on endpoint '%s'",
 				    dev->unit_id, dev->name, other->name, id);
 		}
+		for (u32 i = 0; dev->any_unit && i < ctx->device_count; i++)
+		{
+			if (ctx->devices[i] == dev ||
+			    !ctx->devices[i]->any_unit ||
+			    !device_bound_to(ctx->devices[i], id))
+				continue;
+			dev->endpoint_count = count;
+			return fail(ctx, ELK_ERR_INVALID,
+				    "devices '%s' and '%s' both answer every unit id on endpoint '%s'",
+				    ctx->devices[i]->name, dev->name, id);
+		}
 	}
 	return ELK_OK;
 }
@@ -1108,29 +1119,15 @@ elk_rtu_timing(uint32_t baud, uint32_t frame_gap_ms, uint32_t* t35_us, uint32_t*
 		*gap_ms = rtu_effective_gap_ms(frame_gap_ms, baud);
 }
 
-/* Fails when a point of @p dev with @p topic would publish where another point does: a point of
- * the same device with an equivalent topic ("/t" and "t"), or, once @p prefix is set, a point of
- * another device of the context at the same full path. @p skip is the point itself (or
- * DEVICE_MAX_POINTS). */
+/* Fails when a point of @p dev with @p topic would publish, under @p prefix, where a point of
+ * another device of the context does. device_add_point() checks the points of @p dev itself. */
 static elk_result_t
-mqtt_topic_clash(elk_t* ctx, const device_t* dev, const char* prefix, const char* topic, u32 skip)
+mqtt_topic_clash(elk_t* ctx, const device_t* dev, const char* prefix, const char* topic)
 {
 	char		path[DEVICE_MQTT_PATH_MAX];
-	char		other[DEVICE_MQTT_PATH_MAX];
 	const device_t*	owner;
 	u32		index = 0;
 
-	device_mqtt_path(NULL, topic, path);
-	for (u32 i = 0; i < dev->point_count; i++)
-	{
-		if (i == skip ||
-		    !dev->points[i].mqtt_topic)
-			continue;
-		device_mqtt_path(NULL, dev->points[i].mqtt_topic, other);
-		if (strcmp(other, path) == 0)
-			return fail(ctx, ELK_ERR_INVALID, "device '%s': mqtt topic '%s' is already published by point %u",
-				    dev->name, topic, i);
-	}
 	if (!prefix[0])
 		return ELK_OK;
 	device_mqtt_path(prefix, topic, path);
@@ -1309,7 +1306,7 @@ elk_device_add_point(elk_device_t* dev, const elk_point_t* in)
 	if (point.mqtt_topic &&
 	    point.mqtt_topic[0] &&
 	    device_mqtt_topic_ok(point.mqtt_topic) &&
-	    mqtt_topic_clash(ctx, dev, dev->mqtt_prefix, point.mqtt_topic, DEVICE_MAX_POINTS) != ELK_OK)
+	    mqtt_topic_clash(ctx, dev, dev->mqtt_prefix, point.mqtt_topic) != ELK_OK)
 		return ELK_ERR_INVALID;
 	error = device_add_point(dev, &point);
 	if (error)
@@ -2117,8 +2114,9 @@ elk_device_set_any_unit(elk_device_t* dev, bool on)
 	for (u32 i = 0; on && i < ctx->device_count; i++)
 	{
 		if (ctx->devices[i] != dev &&
-		    ctx->devices[i]->any_unit)
-			return fail(ctx, ELK_ERR_INVALID, "device '%s' already answers every unit id",
+		    ctx->devices[i]->any_unit &&
+		    device_shares_endpoint(ctx->devices[i], dev))
+			return fail(ctx, ELK_ERR_INVALID, "device '%s' of the same endpoint already answers every unit id",
 				    ctx->devices[i]->name);
 	}
 	dev->any_unit = on;
@@ -2206,7 +2204,7 @@ elk_device_set_mqtt_prefix(elk_device_t* dev, const char* prefix)
 	for (u32 i = 0; prefix[0] && i < dev->point_count; i++)
 	{
 		if (dev->points[i].mqtt_topic &&
-		    mqtt_topic_clash(ctx, dev, prefix, dev->points[i].mqtt_topic, i) != ELK_OK)
+		    mqtt_topic_clash(ctx, dev, prefix, dev->points[i].mqtt_topic) != ELK_OK)
 			return ELK_ERR_INVALID;
 	}
 	snprintf(dev->mqtt_prefix, sizeof(dev->mqtt_prefix), "%s", prefix);
@@ -2285,14 +2283,32 @@ validate_options(elk_t* ctx, endpoint_options_t* o, struct strings_t* st, device
 					    "unit id %u is used by devices '%s' and '%s' of the same endpoint; "
 					    "assign them to different endpoints with elk_device_add_endpoint()",
 					    devices[i]->unit_id, devices[j]->name, devices[i]->name);
+			if (devices[j]->any_unit &&
+			    devices[i]->any_unit)
+				return fail(ctx, ELK_ERR_INVALID,
+					    "devices '%s' and '%s' of the same endpoint both answer every unit id",
+					    devices[j]->name, devices[i]->name);
 		}
+		if (!transport_unit_ok(o->transport, devices[i]->unit_id))
+			return fail(ctx, ELK_ERR_INVALID,
+				    "device '%s': unit id %u is not valid for %s (allowed: 1-247; 0 is broadcast, 248-255 reserved)",
+				    devices[i]->name, devices[i]->unit_id, elk_transport_name(o->transport));
 	}
 	for (u32 i = 0; i < ELK_MAX_ENDPOINTS; i++)
 	{
-		if (ctx->endpoints[i] &&
-		    ctx->endpoints[i]->in_use &&
-		    strcmp(ctx->endpoints[i]->strings.id, o->id) == 0)
+		const elk_endpoint_t*	other = ctx->endpoints[i];
+
+		if (!other ||
+		    !other->in_use)
+			continue;
+		if (strcmp(other->strings.id, o->id) == 0)
 			return fail(ctx, ELK_ERR_INVALID, "an endpoint with id '%s' already exists", o->id);
+		if (transport_is(o->transport, TRANSPORT_SERIAL) &&
+		    transport_is(other->options.transport, TRANSPORT_SERIAL) &&
+		    o->path &&
+		    strcmp(other->strings.path, o->path) == 0)
+			return fail(ctx, ELK_ERR_INVALID, "endpoints '%s' and '%s' both use the serial device %s",
+				    other->strings.id, o->id, o->path);
 	}
 	o->id = copy_string(ctx, st->id, sizeof(st->id), o->id, "endpoint id", &ok);
 	if (transport_is(o->transport, TRANSPORT_SERIAL) &&
@@ -2725,9 +2741,28 @@ elk_build(elk_t** out, const elk_options_t* options)
 			if (result != ELK_OK)
 				return build_abort(out, entry_fail(ctx, result, where));
 		}
+		for (u32 j = 0; j < d->point_count; j++)
+		{
+			if (!d->points[j].id.mqtt ||
+			    devices[i]->mqtt_prefix[0])
+				continue;
+			entry_where(where, sizeof(where), device_where, "points", d->points[j].id.mqtt, j);
+			return build_abort(out, fail(ctx, ELK_ERR_INVALID,
+						     "%s: the point has an mqtt topic but the device has no mqtt prefix (id.mqtt)",
+						     where));
+		}
 		for (u32 j = 0; j < d->custom_fault_count; j++)
 		{
 			snprintf(where, sizeof(where), "%s.custom_faults[%u]", device_where, j);
+			for (u32 k = 0; k < j; k++)
+			{
+				if (strncmp(d->custom_faults[k].name, d->custom_faults[j].name,
+					    sizeof(d->custom_faults[j].name)) == 0)
+					return build_abort(out, fail(ctx, ELK_ERR_INVALID,
+								     "%s: custom_faults[%u] has the same name '%.*s'",
+								     where, k, (int)sizeof(d->custom_faults[j].name),
+								     d->custom_faults[j].name));
+			}
 			result = elk_device_set_custom_fault(devices[i], &d->custom_faults[j]);
 			if (result != ELK_OK)
 				return build_abort(out, entry_fail(ctx, result, where));
@@ -2785,6 +2820,27 @@ elk_build(elk_t** out, const elk_options_t* options)
 		result = elk_endpoint_create(ctx, &options->endpoints[i], &endpoint);
 		if (result != ELK_OK)
 			return build_abort(out, entry_fail(ctx, result, where));
+	}
+
+	/* An endpoint id that names no endpoint of the description is a typo: that device would be served by nothing. */
+	for (u32 i = 0; i < options->device_count; i++)
+	{
+		const elk_device_options_t*	d = &options->devices[i];
+		char				device_where[80];
+
+		entry_where(device_where, sizeof(device_where), NULL, "devices", d->name, i);
+		for (u32 j = 0; j < d->endpoint_count; j++)
+		{
+			bool	found = false;
+
+			for (u32 k = 0; k < options->endpoint_count && !found; k++)
+				found = options->endpoints[k].id && strcmp(options->endpoints[k].id, d->endpoints[j]) == 0;
+			if (found)
+				continue;
+			entry_where(where, sizeof(where), device_where, "endpoints", d->endpoints[j], j);
+			return build_abort(out, fail(ctx, ELK_ERR_INVALID, "%s: no endpoint of the description has this id",
+						     where));
+		}
 	}
 
 	/* Device faults are checked against the endpoint transports, so they come after the endpoints. */
