@@ -90,6 +90,15 @@ const char*	device_install_fault_script(device_t* dev, fault_custom_t* fault,
 					    const action_instance_t* other);
 
 /**
+ * @brief Runs the statements a function case carries before it responds, like a point action
+ *        (writes freeze like a client write; no point callbacks, actions or machine handlers run).
+ *
+ * Returns false when a statement failed (logged once per case and failure kind); the caller
+ * answers exception 04.
+ */
+bool		device_function_script_run(device_t* dev, action_instance_t* script);
+
+/**
  * @brief True if `dev` reaches the remote `index` of its context: as a gateway, in a machine, in
  *        a point action or in a custom fault script.
  */

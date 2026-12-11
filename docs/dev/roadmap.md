@@ -83,11 +83,10 @@ report.
   and a protocol that is not Modbus-shaped, so it comes after them.
 - Functions: `(function "name" (id (modbus CODE)) (on (modbus "HEX") ACTION))` and `elk_device_add_function()`
   declare a device entry point once, with its address in each protocol and a selector per protocol in
-  each case, and one C or Python handler dispatches on a tagged call. Only Modbus reaches a function
-  today. Still open: a trigger that runs machine statements before it responds
-  (`(on (modbus "01") (set! (point "alarm") #t) (reply "69 96"))`, with `log` available as a
-  statement, and the response forced as the last form), and an address and selector for each further
-  protocol, such as an MQTT path below the device's prefix, once an endpoint serves it.
+  each case, and one C or Python handler dispatches on a tagged call. A case can run machine statements
+  before it responds (`(on (modbus "01") (set! (coil 0) #t) (reply "69 96"))`). Only Modbus reaches a
+  function today. Still open: an address and selector for each further protocol, such as an MQTT path
+  below the device's prefix, once an endpoint serves it.
 - Keep toolbox parity: config, C and Python describe the same model.
 
 ### 2. Protocol and transport separation

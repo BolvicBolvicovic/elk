@@ -1556,6 +1556,9 @@ parse_function(form_ctx_t* ctx, s7_pointer item, device_t* dev)
 	s7_pointer		id      = NULL;
 	const char*		name    = NULL;
 	const char*		error;
+	s7_pointer		bodies[DEVICE_MAX_FUNCTION_CASES] = { 0 };	/* statements of each case */
+	u32			body_counts[DEVICE_MAX_FUNCTION_CASES] = { 0 };
+	s7_pointer		entries[DEVICE_MAX_FUNCTION_CASES] = { 0 };
 
 	if (s7_list_length(ctx->sc, item) < 3 || !s7_is_string(s7_cadr(item)))
 		return form_fail(ctx, "%s: expected (function \"NAME\" (id (modbus CODE)) (on (modbus \"HEX\") ACTION)...) "
@@ -1629,8 +1632,31 @@ parse_function(form_ctx_t* ctx, s7_pointer item, device_t* dev)
 				any     = true;
 			}
 			if (!known)
-				return form_fail(ctx, "%s: expected a selector such as (modbus \"HEX PREFIX\") before the action",
-						 form_text(ctx, last));
+			{
+				/* Past the selectors: every form but the last is a statement. */
+				if (!any)
+					return form_fail(ctx, "%s: expected a selector such as (modbus \"HEX PREFIX\") before the action",
+							 form_text(ctx, last));
+				bodies[fc.case_count] = q;
+				entries[fc.case_count] = entry;
+				for (s7_pointer r = q; s7_is_pair(r); r = s7_cdr(r))
+				{
+					last = s7_car(r);
+					if (!s7_is_pair(s7_cdr(r)))
+						break;
+					head = form_head_name(last);
+					if (head &&
+					    (strcmp(head, "reply") == 0 ||
+					     strcmp(head, "echo") == 0 ||
+					     strcmp(head, "exception") == 0 ||
+					     strcmp(head, "registers") == 0 ||
+					     strcmp(head, "no-response") == 0))
+						return form_fail(ctx, "%s: the response (%s ...) must be the last form of the case",
+								 form_text(ctx, entry), head);
+					body_counts[fc.case_count]++;
+				}
+				break;
+			}
 		}
 		if (!any)
 			return form_fail(ctx, "%s: expected (on (modbus \"HEX PREFIX\") ACTION)", form_text(ctx, entry));
@@ -1643,6 +1669,12 @@ parse_function(form_ctx_t* ctx, s7_pointer item, device_t* dev)
 	error = device_add_function(dev, &fc);
 	if (error)
 		return form_fail(ctx, "%s: %s", form_text(ctx, item), error);
+	for (u32 i = 0; i < fc.case_count; i++)
+	{
+		if (body_counts[i] > 0 &&
+		    !config_function_defer(ctx, entries[i], fc.modbus_code, (u8)i, bodies[i], body_counts[i]))
+			return false;
+	}
 	return true;
 }
 

@@ -7,7 +7,7 @@ Declares a named entry point of the device: how it answers a function code that 
 ```scheme
 (function "NAME"
   (id (modbus CODE))
-  (on (modbus "HEX PREFIX") ACTION)       ; repeatable, up to 16 cases
+  (on (modbus "HEX PREFIX") STATEMENT... ACTION)   ; repeatable, up to 16 cases
   ...)
 ```
 
@@ -45,6 +45,18 @@ elk does not implement is allowed, because real products use others too.
 
 The actions are listed in [function actions](function-actions.md).
 
+Between the selector and the action a case can carry [statements](../machines/statements.md), the ones a
+[point action](../actions/index.md) uses: `set!` on a [point](../machines/points.md) such as `(set! (coil 0) #t)`,
+`when`, `unless` and the remote statements. They run
+in the order written once the case matched and before the response is built, so a `registers` response
+reads what they wrote. The last form of a case is always the response, and it is written once. The
+statements run like those of an `on-write` action: writes freeze like a client write, no point
+callbacks, actions or machine handlers run for them, and `self` is not available (a function has no
+point). A statement that fails (a division by zero, for example) answers exception 04 and the response
+is not built. A point a [machine](../machines/machine.md) drives cannot be a `set!` target. A case with
+statements and a [fault](../faults/fault.md) that drops or delays the request run the statements first: the fault
+decides after the function answered, like for any other request.
+
 Functions go through the same processing as the built-in function codes: the device tick, the
 diagnostic counters of FC 08/0x0B/0x0C, [metrics](../../observability/http-endpoint.md), listen-only mode and
 [faults](../faults/fault.md) (a `delay`, `drop`, `error`, `corrupt` or `restart` fault applies to
@@ -70,6 +82,9 @@ case's prefix into `(modbus "HEX")` and a bare action became `(on (modbus "") AC
 - `the (modbus ...) selector is given twice`: one selector per protocol in a case.
 - `a function with that name is already defined on this device` / `a function with that Modbus function code is already defined on this device`: declare each name and each code once per device; put several cases in one `(function ...)`.
 - `too many functions on one device (max 8)`: remove a function or move it to another device.
+- `the response (reply ...) must be the last form of the case`: a case has one response, written after its statements.
+- `device 'D': function 'NAME' case N: ...`: a statement is invalid, for example it names a point that is not configured.
+- `function 'NAME' case N: set! target ... is driven by a machine`: write a point no machine drives.
 - `too many cases (max 16)`: merge or remove `(on ...)` cases.
 - `"..." is not a list of hex bytes (two digits ...)`: a `reply` or `modbus` string has an odd digit count or a non-hex character.
 - `too many bytes (max 252)` / `(max 16)`: a `reply` holds at most 252 bytes, a `modbus` prefix 16.
@@ -90,6 +105,17 @@ case's prefix into `(modbus "HEX")` and a bare action became `(on (modbus "") AC
     (id (modbus #x64))
     (on (modbus "7E") (no-response))
     (on (modbus "") (exception 4))))              ; any other request -> exception 04
+
+(device "device-2"
+  (id (modbus 2))
+  (point "alarm" (id (modbus (coil 0))) readable writable (static #f))
+  (point "counter" (id (modbus (holding 0))) readable writable (static 0))
+  (function "trip"
+    (id (modbus #x42))
+    (on (modbus "01")
+        (set! (coil 0) #t)
+        (set! (holding 0) (+ (holding 0) 1))
+        (registers holding 0 1))))               ; request 42 01 sets the alarm, then answers the counter
 ```
 
 ## See also
