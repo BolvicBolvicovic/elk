@@ -135,6 +135,7 @@ export class Elk {
 						this.m.HEAPU8.fill(0, f, f + L.fault.size);
 						if (!m._elk_endpoint_fault(s, k, f)) continue;
 						faults.push({ kind: k, name: L.faults[k], percent: this.u32(f + L.fault.percent),
+							      scheduled: this.u32(f + L.fault.schedule_count) > 0,
 							      delay_ms: this.u32(f + L.fault.delay_ms) });
 					}
 				});
@@ -181,6 +182,7 @@ export class Elk {
 				const f = p + D.faults + k * D.fault_size;
 				if (this.u8(f + D.fault_present))
 					faults.push({ kind: k, name: L.faults[k], percent: this.u32(f + D.fault_percent),
+						      scheduled: Boolean(this.u8(f + D.fault_scheduled)),
 						      delay_ms: this.u32(f + D.fault_delay_ms), code: this.u8(f + D.fault_code) });
 			}
 			return { name: this.str(this.ptr(p + D.name)), unit: this.u8(p + D.unit_id), faults };

@@ -252,7 +252,7 @@ const FAULT_FIELDS = { delay: ['percent', 'delay_ms'], error: ['percent', 'code'
 function faultControls(d) {
 	const box = el('div', 'pg-faults');
 	for (const f of d.faults) {
-		const chip = el('button', 'pg-chip', `${f.name} ${f.percent}%${f.name === 'delay' ? ` ${f.delay_ms} ms` : ''} ×`);
+		const chip = el('button', 'pg-chip', `${f.name} ${f.scheduled ? 'scheduled' : `${f.percent}%`}${f.name === 'delay' ? ` ${f.delay_ms} ms` : ''} ×`);
 		chip.title = 'Clear this fault';
 		chip.onclick = () => worker.postMessage({ type: 'fault', unit: d.unit, kind: f.kind });
 		box.append(chip);

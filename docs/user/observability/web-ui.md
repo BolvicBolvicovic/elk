@@ -39,8 +39,9 @@ connections and answered requests), its devices (unit id and points per table) a
 [remotes](../config/remote/index.md) (sent, ok and failed requests, the last error). A line goes from
 the clients to the server and from the server to each device; it lights up while requests come in.
 A remote that has not replied is marked. The server card lists its [endpoint
-faults](../library/library-endpoint-faults.md) as chips (also ones set by a config or the library)
-and has a **+ endpoint fault** form that sets and clears them [over the API](api/api-set-fault.md).
+faults](../library/library-endpoint-faults.md) as chips (also ones set by a config or the library;
+a chip shows the fault's percent, or "scheduled" for one that fires by its
+[schedule](../config/faults/schedule.md)) and has a **+ endpoint fault** form that sets and clears them [over the API](api/api-set-fault.md).
 A click on a device card (or its **open** button) opens that device's page. While the overview is
 shown, the graph reads
 [List devices](api/api-list-devices.md), [List remotes](api/api-list-remotes.md), [List endpoint

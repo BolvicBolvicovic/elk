@@ -145,6 +145,13 @@ if (python) {
 	rt.send({ type: 'endpoint-fault', index: 0, kind: 1 });
 	reply = await request(rt, { transport: 'tcp', port: 1502, fc: 3, address: 0 });
 	check(!reply.error && reply.values?.[0] === 7, 'clearing the endpoint fault restores replies');
+	// A scheduled fault has no percent: the chips say "scheduled", as the web UI's do.
+	rt.send({ type: 'run', nodes: [{ id: 3, lang: 'scheme', source: '(endpoint "s" (port 1531) (fault (kind drop) (schedule (step (after-ms 60000) (count 1)))))\n(device "dev-1" (id (modbus 1)) (endpoints "s") (fault (kind delay) (delay-ms 5) (schedule (step (after-ms 60000) (count 1))))\n  (point "h" (id (modbus (holding 0))) readable writable))\n' }] });
+	const { state: sched } = await rt.next((m) => m.type === 'state' && m.state.servers[0]?.port === 1531);
+	const ef = sched.servers[0].faults.find((f) => f.name === 'drop');
+	check(ef?.scheduled === true && ef.percent === 0, 'a scheduled endpoint fault is listed as scheduled');
+	const df = sched.devices[0].faults.find((f) => f.name === 'delay');
+	check(df?.scheduled === true, 'a scheduled device fault is listed as scheduled');
 	await rt.w.terminate();
 }
 console.log('playground runtime test passed');

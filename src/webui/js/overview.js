@@ -41,7 +41,7 @@ const overview = (function (dom, api, session, graph, endpointFaults) {
     var requests = sum(metrics, "elk_responses_total");
     var units = devices.map(function (d) { return "device:" + d.unit; });
     var faults = faultList.map(function (f) {
-      return { name: f.kind, percent: f.percent, delay_ms: f.delay_ms };
+      return { name: f.kind, percent: f.percent, scheduled: f.scheduled, delay_ms: f.delay_ms };
     });
     var server = { id: "server", kind: "server", title: "this server", links: units, count: requests,
                    lines: [{ text: transport || "server", cls: "mono" },
