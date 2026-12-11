@@ -135,7 +135,7 @@ fx_stop(void* arg)
 		fx->serving = false;
 	}
 	if (fx->endpoint)
-		elk_endpoint_close(fx->endpoint);
+		elk_remove_endpoint(fx->endpoint);
 	fx->endpoint = NULL;
 	if (fx->ctx)
 		elk_destroy(fx->ctx);

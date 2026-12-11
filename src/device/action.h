@@ -90,6 +90,12 @@ const char*	device_install_fault_script(device_t* dev, fault_custom_t* fault,
 					    const action_instance_t* other);
 
 /**
+ * @brief True if `dev` reaches the remote `index` of its context: as a gateway, in a machine, in
+ *        a point action or in a custom fault script.
+ */
+bool		device_uses_remote(const device_t* dev, u8 index);
+
+/**
  * @brief Adds a point action, copying the compiled body of `body`.
  *
  * `body` holds one state whose on-tick statements are the action; its first `param_count`

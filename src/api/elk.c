@@ -146,6 +146,8 @@ struct elk_t
 	remote_hub_t	remotes;	/**< PLCs the context is the master of, see elk_context_add_remote() */
 	device_t*	devices[ENDPOINT_MAX_DEVICES];
 	u32		device_count;
+	device_t*	spare[ENDPOINT_MAX_DEVICES];	/**< removed devices, taken again by elk_add_device() (the arena cannot free them) */
+	u32		spare_count;
 	os_stop_flag_t	stopped;	/**< elk_stop() was called: the next elk_step() reports done and clears it */
 	elk_endpoint_t* endpoints[ELK_MAX_ENDPOINTS];
 	char		error[1024];	/**< message of the last failed call; empty if none */
@@ -250,7 +252,7 @@ elk_destroy(elk_t* ctx)
 	for (u32 i = 0; i < ELK_MAX_ENDPOINTS; i++)
 	{
 		if (ctx->endpoints[i] && ctx->endpoints[i]->in_use)
-			elk_endpoint_close(ctx->endpoints[i]);
+			elk_remove_endpoint(ctx->endpoints[i]);
 	}
 	tui_close(&ctx->tui);
 	remote_hub_close(&ctx->remotes);
@@ -567,7 +569,29 @@ size_t
 elk_remote_count(const elk_t* ctx)
 {
 	LOCK(ctx);
-	return ctx->remotes.count;
+	return remote_hub_live(&ctx->remotes);
+}
+
+elk_result_t
+elk_remove_remote(elk_t* ctx, const char* name)
+{
+	u32 index;
+	LOCK(ctx);
+
+	if (!ctx ||
+	    !name)
+		return ELK_ERR_INVALID;
+	index = remote_hub_find(&ctx->remotes, name);
+	if (index == REMOTE_MAX)
+		return fail(ctx, ELK_ERR_INVALID, "no remote called '%s'", name);
+	for (u32 i = 0; i < ctx->device_count; i++)
+	{
+		if (device_uses_remote(ctx->devices[i], (u8)index))
+			return fail(ctx, ELK_ERR_INVALID, "remote '%s' is used by device '%s'; remove the device first",
+				    name, ctx->devices[i]->name);
+	}
+	remote_hub_remove(&ctx->remotes, index);
+	return ELK_OK;
 }
 
 static elk_result_t
@@ -598,9 +622,9 @@ elk_remote_info_at(const elk_t* ctx, size_t index, elk_remote_info_t* out)
 
 	if (!ctx ||
 	    !out ||
-	    index >= ctx->remotes.count)
+	    index >= remote_hub_live(&ctx->remotes))
 		return ELK_ERR_INVALID;
-	return fill_remote_info(ctx->remotes.remotes[index], out);
+	return fill_remote_info(remote_hub_nth(&ctx->remotes, (u32)index), out);
 }
 
 elk_result_t
@@ -712,7 +736,13 @@ elk_add_device(elk_t* ctx, const elk_protocol_ids_t* ids, const char* name, elk_
 		if (strcmp(ctx->devices[i]->name, name) == 0)
 			return fail(ctx, ELK_ERR_INVALID, "device name '%s' is already used", name);
 	}
-	dev = device_new(ctx->arena, os_now_ms());
+	if (ctx->spare_count)
+	{
+		dev = ctx->spare[--ctx->spare_count];
+		device_reset(dev, os_now_ms());
+	}
+	else
+		dev = device_new(ctx->arena, os_now_ms());
 	if (!dev)
 		return fail(ctx, ELK_ERR_NOMEM, "out of memory while creating a device");
 	dev->unit_id = (u8)ids->modbus.address;
@@ -789,6 +819,42 @@ elk_device_at(elk_t* ctx, size_t index)
 {
 	LOCK(ctx);
 	return index < ctx->device_count ? ctx->devices[index] : NULL;
+}
+
+elk_result_t
+elk_remove_device(elk_device_t* dev)
+{
+	elk_t*	ctx = dev ? dev->owner : NULL;
+	u32	index = 0;
+	LOCK(ctx);
+
+	if (!dev ||
+	    !ctx)
+		return ELK_ERR_INVALID;
+	while (index < ctx->device_count &&
+	       ctx->devices[index] != dev)
+		index++;
+	if (index == ctx->device_count)
+		return fail(ctx, ELK_ERR_INVALID, "the device is not (or no longer) in the context");
+	for (u32 i = 0; i < ELK_MAX_ENDPOINTS; i++)
+	{
+		const elk_endpoint_t*	endpoint = ctx->endpoints[i];
+
+		for (u32 d = 0; endpoint && endpoint->in_use && d < endpoint->device_count; d++)
+		{
+			if (endpoint->devices[d] == dev)
+				return fail(ctx, ELK_ERR_INVALID,
+					    "device '%s' is served by an open endpoint; remove the endpoint first",
+					    dev->name);
+		}
+	}
+	remote_hub_forget_device(&ctx->remotes, dev);
+	for (u32 i = index + 1; i < ctx->device_count; i++)
+		ctx->devices[i - 1] = ctx->devices[i];
+	ctx->devices[--ctx->device_count] = NULL;
+	if (ctx->spare_count < ENDPOINT_MAX_DEVICES)
+		ctx->spare[ctx->spare_count++] = dev;
+	return ELK_OK;
 }
 
 bool
@@ -2474,7 +2540,7 @@ elk_endpoint_create(elk_t* ctx, const elk_endpoint_options_t* in, elk_endpoint_t
 		result = elk_endpoint_set_fault(*out, (elk_fault_kind_t)kind, in->faults[kind]);
 		if (result != ELK_OK)
 		{
-			elk_endpoint_close(*out);
+			elk_remove_endpoint(*out);
 			*out = NULL;
 			return entry_fail(ctx, result, where);
 		}
@@ -3361,7 +3427,7 @@ elk_endpoint_run(elk_endpoint_t* endpoint)
 }
 
 void
-elk_endpoint_close(elk_endpoint_t* endpoint)
+elk_remove_endpoint(elk_endpoint_t* endpoint)
 {
 	LOCK(endpoint ? endpoint->ctx : NULL);
 	if (!endpoint || !endpoint->in_use)

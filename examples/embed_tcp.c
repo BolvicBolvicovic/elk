@@ -139,7 +139,7 @@ main(void)
 done:
 	if (client >= 0)
 		close(client);
-	elk_endpoint_close(endpoint);
+	elk_remove_endpoint(endpoint);
 	elk_destroy(ctx);
 	return status;
 }

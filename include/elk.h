@@ -22,14 +22,15 @@
  *    and may call back into the context. The exceptions: elk_endpoint_stop(),
  *    elk_stop() and the signal helpers take no lock (async-signal-safe, any thread; a
  *    running step notices within one second); a client (elk_client_t) is used by one thread
- *    at a time; elk_destroy() and elk_endpoint_close() must not race with any other call
+ *    at a time; elk_destroy() and elk_remove_endpoint() must not race with any other call
  *    on the same context or endpoint; logging settings are process-wide and belong to
  *    start-up; the message of elk_last_error() is shared by the threads of a context.
  *  - Nothing is allocated with malloc; memory comes from an mmap-backed arena
- *    owned by the context and is released by elk_destroy(). Devices live as
- *    long as the context (there is no per-device removal), so a pointer to a
- *    device or a context stays valid until elk_destroy().
- *  - A elk_endpoint_t is valid until elk_endpoint_close() (or
+ *    owned by the context and is released by elk_destroy(). A pointer to a device stays
+ *    valid until elk_remove_device() (the next elk_add_device() may return the same address), a
+ *    pointer to a context until elk_destroy(). A pointer that was removed names nothing
+ *    any more: do not use it, even if a later call returned an object at the same place.
+ *  - A elk_endpoint_t is valid until elk_remove_endpoint() (or
  *    elk_destroy(), which closes every endpoint of the context).
  *  - Strings you pass in (paths, address, TLS files, names) are copied
  *    during the call; you may free them afterwards. Strings the library returns
@@ -540,6 +541,24 @@ struct elk_point_t
  */
 ELK_API elk_result_t	elk_add_device(elk_t* ctx, const elk_protocol_ids_t* id, const char* name,
 						  elk_device_t** out);
+
+/**
+ * @brief Removes a device from its context.
+ *
+ * The handle, and every pointer taken from the device (for example from elk_device_point_at()),
+ * is invalid afterwards; elk_device_at() and elk_find_device() no longer return it and the
+ * devices after it move up one position. Its unit id and MQTT prefix can be used again. Queued
+ * reads of remotes that would store into it are dropped, and the MQTT publisher stops publishing
+ * its points. The next elk_add_device() reuses its memory, so adding and removing devices
+ * again and again does not grow the context; only the strings its points copied stay until
+ * elk_destroy(). Because the same pointer may come back as a new device, drop the old one.
+ *
+ * @param dev Device; NULL fails.
+ * @return ELK_OK, or ELK_ERR_INVALID for a NULL or an already removed device, or while an endpoint
+ *         still serves it (remove the endpoint first with elk_remove_endpoint()). The message is
+ *         in elk_last_error().
+ */
+ELK_API elk_result_t	elk_remove_device(elk_device_t* dev);
 
 /**
  * @brief Finds a device by unit id, including devices loaded from config.
@@ -2252,7 +2271,7 @@ ELK_API elk_result_t	elk_poll_fds(elk_t* ctx, elk_poll_fd_t* out, size_t cap,
  * A frame runs one elk_step(): every device of the context ticks and every live endpoint is
  * polled, so devices advance and remotes are served with or without endpoints until elk_stop()
  * or a signal. With no endpoint it logs a warning and keeps doing both.
- * Still call elk_endpoint_close() or elk_destroy() afterwards.
+ * Still call elk_remove_endpoint() or elk_destroy() afterwards.
  * @param ctx Context.
  * @return 0 after a clean stop, 1 on a poll error.
  */
@@ -2301,20 +2320,21 @@ ELK_API void		elk_stop_context_on_signals(elk_t* volatile* slot);
 /**
  * @brief Steps until stopped or the byte-stream peer goes away, then closes the transport.
  *
- * Still call elk_endpoint_close() afterwards to release the handle.
+ * Still call elk_remove_endpoint() afterwards to release the handle.
  * @param endpoint Endpoint.
  * @return 0 after a clean stop, 1 on a poll error.
  */
 ELK_API int		elk_endpoint_run(elk_endpoint_t* endpoint);
 
 /**
- * @brief Closes the transport and releases the handle.
+ * @brief Removes an endpoint: closes the transport and releases the handle.
  *
  * Client connections are dropped; fds you passed in are left open. The slot is reused by the next
- * elk_endpoint_create().
+ * elk_endpoint_create(). The handle is invalid afterwards. The devices of the endpoint stay in the
+ * context.
  * @param endpoint Endpoint; NULL is ignored.
  */
-ELK_API void		elk_endpoint_close(elk_endpoint_t* endpoint);
+ELK_API void		elk_remove_endpoint(elk_endpoint_t* endpoint);
 
 /**
  * @brief Renders the endpoint's metrics in the Prometheus text format.
@@ -2344,7 +2364,7 @@ ELK_API elk_endpoint_t*	elk_endpoint_at(elk_t* ctx, size_t index);
 /**
  * @brief Returns the options an endpoint was created with.
  *
- * Strings are borrowed from the endpoint and live until elk_endpoint_close(); `fd` is -1.
+ * Strings are borrowed from the endpoint and live until elk_remove_endpoint(); `fd` is -1.
  * An endpoint created with `port` 0 (or `http_port` 0 with an HTTP address) reports the port the OS
  * picked, in every TCP-family and UDP mode, with or without TLS; a restart fault reopens it on that
  * port. Use it to avoid picking a free port, closing it and hoping nobody takes it before the
@@ -2491,7 +2511,7 @@ typedef void (*elk_connection_fn)(void* user, elk_endpoint_t* endpoint, const el
  * An open event is sent when the endpoint accepts the socket, before any data or TLS handshake. A client
  * refused for lack of slots is never accepted and is not reported. A close event follows exactly once
  * for every connection announced, with the reason: a TLS handshake failure or timeout closes with
- * ELK_CLOSE_TLS (after the open event), and closing the endpoint (elk_endpoint_close(),
+ * ELK_CLOSE_TLS (after the open event), and closing the endpoint (elk_remove_endpoint(),
  * elk_destroy(), the end of elk_run()) reports every still connected client with
  * ELK_CLOSE_ENDPOINT_STOP. Connections open when the hook is installed are not announced and
  * produce no close event; a hook removed before a close misses it. An endpoint has one hook; a new one
@@ -2539,7 +2559,7 @@ struct elk_remote_info_t
  *
  * The options are those of elk_client_open() (TLS and serial lines included); network transports
  * need an IP literal as host, since a name would be resolved while the endpoints wait. A remote
- * cannot be removed; it lives until elk_destroy().
+ * lives until elk_remove_remote() or elk_destroy().
  *
  * @param ctx Context.
  * @param name 1 to 31 letters, digits, '.', '-' or '_'; unique in the context.
@@ -2553,6 +2573,21 @@ struct elk_remote_info_t
 ELK_API elk_result_t	elk_context_add_remote(elk_t* ctx, const char* name,
 							  const elk_client_options_t* options,
 							  uint8_t unit_id);
+
+/**
+ * @brief Removes the remote called @p name: closes its connection or publisher.
+ *
+ * Requests still waiting for it are dropped, and a gateway request in flight is answered with
+ * exception 0x0A (gateway path unavailable). The other remotes keep their position
+ * in elk_remote_info_at(), shifted only by the one removed.
+ *
+ * @param ctx Context.
+ * @param name Remote name.
+ * @return ELK_OK, or ELK_ERR_INVALID for a NULL argument, an unknown name, or a remote a device
+ *         still uses (as its gateway, or in a machine, point action or custom fault of a config);
+ *         remove that device first. The message is in elk_last_error().
+ */
+ELK_API elk_result_t	elk_remove_remote(elk_t* ctx, const char* name);
 
 /**
  * @brief Returns how many remotes the context has (declared in config files or with elk_context_add_remote()).

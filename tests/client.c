@@ -114,7 +114,7 @@ server_down(fx_t* fx)
 		pthread_join(fx->thread, NULL);
 		fx->serving = false;
 	}
-	elk_endpoint_close(fx->endpoint);
+	elk_remove_endpoint(fx->endpoint);
 	fx->endpoint = NULL;
 }
 

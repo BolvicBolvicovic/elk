@@ -51,7 +51,7 @@ svc_stop(void* arg)
 		pthread_join(s->thread, NULL);
 	}
 	if (s->endpoint)
-		elk_endpoint_close(s->endpoint);
+		elk_remove_endpoint(s->endpoint);
 	if (s->ctx)
 		elk_destroy(s->ctx);
 	memset(s, 0, sizeof(*s));

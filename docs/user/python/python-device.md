@@ -11,6 +11,8 @@ the address a client puts in its requests, or just the unit id) and a name, and 
 \ref elk::core::Device "Device", the handle every later call uses. `ProtocolIds.device(unit_id,
 "/prefix")` builds the ids of a device and `ProtocolIds.point(space, address, "/topic")` those of a
 point.
+\ref elk::core::Context::remove_device "Context.remove_device()" removes a device that no open endpoint serves; the
+Device object raises `ElkError` afterwards, and its unit id and name can be used again.
 \ref elk::core::Device::add_point "Device.add_point()" adds points to the device's four tables. The
 function `build_station(ctx)` of the example does all of it and returns the device; the code below is
 its body. `SETPOINT`, `MODE` and the other capitalised names are the register addresses of

@@ -96,6 +96,23 @@ count_point(void* user, elk_device_t* dev, const elk_access_t* access)
 	g_point_calls++;
 }
 
+TEST(WatchDoesNotCoverADeviceThatWasResetAtTheSameAddress)
+{
+	arena_t*	arena = ARENA_ALLOC();
+	DEFER(ts_defer_arena_release, &arena);
+	device_t*	dev = device_new(arena, 0);
+	device_t*	devs[1] = { dev };
+	watch_t*	w;
+
+	add(dev, point(SPACE_HOLDING, 0, VT_U16, 7));
+	w = watch_new(arena, devs, 1);
+	ASSERT(w != NULL);
+	ASSERT(watch_covers(w, devs, 1));
+	device_reset(dev, 0);		/* a removed device taken again: the same pointer, another device */
+	add(dev, point(SPACE_HOLDING, 0, VT_U32, 9));
+	ASSERT(!watch_covers(w, devs, 1));
+}
+
 TEST(WatchFirstPollReportsEverythingThenNothing)
 {
 	arena_t*	arena = ARENA_ALLOC();

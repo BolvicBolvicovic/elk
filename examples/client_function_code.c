@@ -141,7 +141,7 @@ done:
 		elk_endpoint_stop(endpoint);
 		pthread_join(thread, NULL);
 	}
-	elk_endpoint_close(endpoint);
+	elk_remove_endpoint(endpoint);
 	elk_destroy(ctx);
 	return status_code;
 }

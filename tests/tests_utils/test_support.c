@@ -1121,7 +1121,7 @@ ts_defer_endpoint_close(void* server)
 	elk_endpoint_t** p = server;
 
 	if (*p) {
-		elk_endpoint_close(*p);
+		elk_remove_endpoint(*p);
 		*p = NULL;
 	}
 }

@@ -221,15 +221,15 @@ free; the cost of churn is that every change is paid again in Python, wasm and t
      (`devices[3].points[7]: address overlaps devices[3].points[2]`).
    - Public structs need no size or version field before 1.0; layouts change freely and the Python
      layout check (`python/tests/layout.c`) covers the larger set of mirrored structs.
-7. Imperative as the fallback: runtime changes stay incremental (`elk_add_*`/`elk_remove_*` for
-   devices, endpoints, faults, bindings), because a test adds a device, pulls a link or changes a
-   fault mid-run without rebuilding the context. They are built on the same tables.
-8. Naming the context's objects is decided together with the remove calls of step 7, once for
-   every kind (devices, endpoints, remotes, links, bindings), because it only matters once
-   something can be removed. Today devices and endpoints are pointers and remotes are names.
-   - Preferred: keep pointers, and a pointer becomes invalid when its object is removed.
-   - Alternative, if an old pointer silently naming a newer object is not acceptable:
-     `{ uint32_t index, gen; }` values for every kind, with calls that take the context.
+7. Imperative as the fallback: runtime changes stay incremental, because a test adds a device,
+   pulls a link or changes a fault mid-run without rebuilding the context. They are built on the
+   same tables. `elk_remove_endpoint()`, `elk_remove_device()` and `elk_remove_remote()` exist; the
+   remove calls of links and bindings come with step 9. A removed device and a removed remote wait in
+   a spare list and are reused by the next add (`device_reset()`, `remote_take()`), because the arena
+   frees nothing; the strings a removed device's points copied stay until `elk_destroy()`.
+8. Objects are named by pointers (devices, endpoints) and by name (remotes), decided: a pointer
+   becomes invalid when its object is removed, and the docs say so. Links and bindings follow the
+   same rule in step 9; `{ uint32_t index, gen; }` values were the alternative and are not planned.
 9. Links, endpoints and bindings in `include/elk.h`, Python and config; the context supervises
     them. The low-level `elk_step()`/`elk_poll_fds()` stay.
 

@@ -22,7 +22,8 @@ enqueue(remote_hub_t* hub, u8 index, remote_request_t* req, u8 unit)
 {
 	remote_t* r = index < hub->count ? hub->remotes[index] : NULL;
 
-	if (!r)
+	if (!r ||
+	    r->removed)
 		return false;
 	if (r->mqtt)
 	{
@@ -129,7 +130,8 @@ op_age_ms(remote_hub_t* hub, u8 remote, u64 now_ms)
 {
 	remote_t*	r   = remote < hub->count ? hub->remotes[remote] : NULL;
 
-	if (!r || !r->ever)
+	if (!r ||
+	    !r->ever)
 		return REMOTE_AGE_NEVER;
 	return (f64)(now_ms > r->last_ok_ms ? now_ms - r->last_ok_ms : 0);
 }
@@ -146,6 +148,26 @@ remote_hub_init(remote_hub_t* hub)
 	memset(hub, 0, sizeof(*hub));
 	hub->ops = (remote_ops_t){ .hub = hub, .write = op_write, .read = op_read, .ok = op_ok,
 				   .age_ms = op_age_ms, .forward = op_forward, .cancel = op_cancel };
+}
+
+/* A zeroed remote: one that left the table, else a new one from the arena. */
+static remote_t*
+remote_take(remote_hub_t* hub, arena_t* arena)
+{
+	remote_t*	r = hub->spare_count ? hub->spare[--hub->spare_count] :
+				ARENA_PUSH_ARRAY_ALIGNED(arena, remote_t, 1, 16);
+
+	if (r)
+		memset(r, 0, sizeof(*r));
+	return r;
+}
+
+/* Gives the table place `index` up: its memory waits in the spare list. */
+static inline void
+remote_give(remote_hub_t* hub, u32 index)
+{
+	hub->spare[hub->spare_count++] = hub->remotes[index];
+	hub->remotes[index] = NULL;
 }
 
 const char	REMOTE_NOMEM_TEXT[] = "out of memory while creating a remote";
@@ -165,10 +187,9 @@ remote_hub_add(remote_hub_t* hub, arena_t* arena, const char* name, client_t* cl
 		return "a remote with this name already exists";
 	if (hub->count >= REMOTE_MAX)
 		return "too many remotes (max 8 per context)";
-	r = ARENA_PUSH_ARRAY_ALIGNED(arena, remote_t, 1, 16);
+	r = remote_take(hub, arena);
 	if (!r)
 		return REMOTE_NOMEM_TEXT;
-	memset(r, 0, sizeof(*r));
 	strcpy(r->name, name);
 	r->client = client;
 	r->unit   = unit;
@@ -194,10 +215,9 @@ remote_hub_add_mqtt(remote_hub_t* hub, arena_t* arena, const char* name, const c
 		return "a remote with this name already exists";
 	if (hub->count >= REMOTE_MAX)
 		return "too many remotes (max 8 per context)";
-	r = ARENA_PUSH_ARRAY_ALIGNED(arena, remote_t, 1, 16);
+	r = remote_take(hub, arena);
 	if (!r)
 		return REMOTE_NOMEM_TEXT;
-	memset(r, 0, sizeof(*r));
 	strcpy(r->name, name);
 	r->mqtt = true;
 	if (!mqtt_publisher_init(&r->pub, &opts, host, port, name))
@@ -212,7 +232,8 @@ remote_hub_find(const remote_hub_t* hub, const char* name)
 {
 	for (u32 i = 0; i < hub->count; i++)
 	{
-		if (strcmp(hub->remotes[i]->name, name) == 0)
+		if (!hub->remotes[i]->removed &&
+		    strcmp(hub->remotes[i]->name, name) == 0)
 			return i;
 	}
 	return REMOTE_MAX;
@@ -223,15 +244,101 @@ remote_hub_truncate(remote_hub_t* hub, u32 count)
 {
 	for (u32 i = count; i < hub->count; i++)
 	{
-		if (hub->remotes[i]->mqtt)
+		if (hub->remotes[i]->removed)
+			;
+		else if (hub->remotes[i]->mqtt)
 			mqtt_publisher_close(&hub->remotes[i]->pub);
 		else
 			client_free(hub->remotes[i]->client);
 		hub->remotes[i]->client = NULL;
-		hub->remotes[i] = NULL;
+		hub->remotes[i] = NULL;	/* not spare: the caller pops the arena these came from */
 	}
 	if (count < hub->count)
 		hub->count = count;
+}
+
+void
+remote_hub_remove(remote_hub_t* hub, u32 index)
+{
+	remote_t*	r = hub->remotes[index];
+
+	/* Whoever waits for a forwarded reply gets the exception of a path that is gone. */
+	for (u32 q = 0; q <= r->count; q++)
+	{
+		remote_request_t*	req = q == 0 ? &r->current : &r->queue[(r->head + q - 1) % REMOTE_QUEUE_MAX];
+
+		if ((q == 0 && !r->busy) ||
+		    !req->forward ||
+		    !req->fwd)
+			continue;
+		req->fwd->resp_len = modbus_exception(req->fwd->resp, req->fwd->req[0], EXC_GATEWAY_PATH_UNAVAILABLE);
+		req->fwd->state    = REMOTE_FORWARD_DONE;
+		req->fwd           = NULL;
+	}
+	if (r->mqtt)
+		mqtt_publisher_close(&r->pub);
+	else
+		client_free(r->client);
+	r->client     = NULL;
+	r->mqtt       = false;
+	r->removed    = true;
+	r->busy       = false;
+	r->ok         = false;
+	r->ever       = false;
+	r->count      = 0;
+	r->name[0]    = '\0';
+	r->endpoint[0] = '\0';
+	while (hub->count > 0 &&
+	       hub->remotes[hub->count - 1]->removed)
+		remote_give(hub, --hub->count);
+}
+
+void
+remote_hub_forget_device(remote_hub_t* hub, const device_t* dev)
+{
+	for (u32 i = 0; i < hub->count; i++)
+	{
+		remote_t*	r = hub->remotes[i];
+		u32		kept = 0;
+
+		if (r->busy &&
+		    r->current.dest.dev == dev)
+			r->current.dest.dev = NULL;
+		for (u32 q = 0; q < r->count; q++)
+		{
+			remote_request_t*	req = &r->queue[(r->head + q) % REMOTE_QUEUE_MAX];
+
+			if (!req->forward &&
+			    !req->write &&
+			    req->dest.dev == dev)
+				continue;
+			r->queue[(r->head + kept++) % REMOTE_QUEUE_MAX] = *req;
+		}
+		r->count = kept;
+	}
+}
+
+u32
+remote_hub_live(const remote_hub_t* hub)
+{
+	u32	n = 0;
+
+	for (u32 i = 0; i < hub->count; i++)
+		n += !hub->remotes[i]->removed;
+	return n;
+}
+
+remote_t*
+remote_hub_nth(const remote_hub_t* hub, u32 n)
+{
+	for (u32 i = 0; i < hub->count; i++)
+	{
+		if (hub->remotes[i]->removed)
+			continue;
+		if (n-- == 0)
+			return hub->remotes[i];
+	}
+	return NULL;
 }
 
 void
@@ -239,6 +346,8 @@ remote_hub_close(remote_hub_t* hub)
 {
 	for (u32 i = 0; i < hub->count; i++)
 	{
+		if (hub->remotes[i]->removed)
+			continue;
 		if (hub->remotes[i]->mqtt)
 			mqtt_publisher_close(&hub->remotes[i]->pub);
 		else
@@ -261,6 +370,8 @@ deliver(remote_t* r, const remote_request_t* req, const u8* reply, u32 len)
 	else
 		value = (val_t){ .type = VAL_NUM, .n = (f64)(((u32)reply[2] << 8) | reply[3]) };
 	(void)len;
+	if (!d->dev)	/* its device was removed while the request was in flight */
+		return;
 	if (!d->to_point)
 	{
 		*d->var = value;
@@ -365,6 +476,8 @@ pump_mqtt(remote_t* r, u64 now_ms)
 static void
 pump_one(remote_t* r, u64 now_ms)
 {
+	if (r->removed)
+		return;
 	if (r->mqtt)
 	{
 		pump_mqtt(r, now_ms);
@@ -447,13 +560,15 @@ wait_ready(remote_hub_t* hub, u64 now_ms)
 static u32
 wait_remotes(remote_hub_t* hub, net_remote_stat_t* out, u32 cap, u64 now_ms)
 {
-	u32		n   = hub->count < cap ? hub->count : cap;
+	u32		n   = 0;
 
-	for (u32 i = 0; i < n; i++)
+	for (u32 i = 0; i < hub->count && n < cap; i++)
 	{
 		const remote_t* r = hub->remotes[i];
 
-		out[i] = (net_remote_stat_t){
+		if (r->removed)
+			continue;
+		out[n] = (net_remote_stat_t){
 			.ok       = r->ok,
 			.replied  = r->ever,
 			.age_ms   = r->ever && now_ms > r->last_ok_ms ? now_ms - r->last_ok_ms : 0,
@@ -463,8 +578,9 @@ wait_remotes(remote_hub_t* hub, net_remote_stat_t* out, u32 cap, u64 now_ms)
 			.dropped  = r->mqtt ? 0 : r->dropped,
 			.queued   = r->mqtt ? 0 : r->count,
 		};
-		snprintf(out[i].name, sizeof(out[i].name), "%s", r->name);
-		snprintf(out[i].error, sizeof(out[i].error), "%s", r->error);
+		snprintf(out[n].name, sizeof(out[n].name), "%s", r->name);
+		snprintf(out[n].error, sizeof(out[n].error), "%s", r->error);
+		n++;
 	}
 	return n;
 }

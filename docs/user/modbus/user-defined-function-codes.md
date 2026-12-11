@@ -153,7 +153,7 @@ int main(void)
 	elk_client_close(client);
 	elk_endpoint_stop(server);                     /* lock-free: any thread or a signal handler */
 	pthread_join(thread, NULL);
-	elk_endpoint_close(server);
+	elk_remove_endpoint(server);
 	elk_destroy(ctx);
 	return 0;
 }
