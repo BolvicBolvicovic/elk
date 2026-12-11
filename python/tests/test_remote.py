@@ -50,6 +50,27 @@ class MqttRemoteTest(unittest.TestCase):
             with self.assertRaisesRegex(ElkError, "mqtt"):
                 ctx.add_remote("serial", transport="mqtt", path="/dev/ttyUSB0")
 
+    def test_mqtt_remote_is_no_modbus_target(self):
+        with elk.Context() as ctx:
+            ctx.add_remote("broker", transport="mqtt", address="127.0.0.1", port=1883)
+            gw = ctx.add_device(1, "gw")
+            with self.assertRaisesRegex(ElkError, "mqtt publisher"):
+                gw.set_gateway("broker")
+            with self.assertRaisesRegex(ElkError, "mqtt publisher"):
+                ctx.remote_write("broker", "holding", 0, 1)
+
+    def test_mqtt_topics_that_publish_at_one_place(self):
+        with elk.Context() as ctx:
+            a = ctx.add_device(1, "a")
+            a.add_point("p", modbus=("holding", 0), mqtt="/t")
+            with self.assertRaisesRegex(ElkError, "already published"):
+                a.add_point("q", modbus=("holding", 1), mqtt="t")
+            a.set_mqtt_prefix("/x")
+            b = ctx.add_device(2, "b")
+            b.add_point("p", modbus=("holding", 0), mqtt="t")
+            with self.assertRaisesRegex(ElkError, "same mqtt topic 'x/t'"):
+                b.set_mqtt_prefix("x/")
+
 
 class RemoteTest(unittest.TestCase):
     def plc(self):

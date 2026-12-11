@@ -24,8 +24,10 @@
  * changed in the watch until there is room); `corrupt` flips the last payload byte. Keep-alive: a PINGREQ every MQTT_PUB_KEEPALIVE_S of silence, and a PINGRESP that is
  * more than MQTT_PUB_PONG_TIMEOUT_S late drops the connection (the medium reconnects).
  *
- * No allocation after mqtt_publisher_init(); everything runs inside a step with the context lock
- * held and never blocks.
+ * The watch is built at the first tick that has devices and built again, in the publisher's own two
+ * arenas taking turns, when a device or a point was added since: late points are published too,
+ * and what was already reported is kept. Nothing else allocates after mqtt_publisher_init();
+ * everything runs inside a step with the context lock held and never blocks.
  */
 #ifndef MQTT_PUBLISHER_H
 #define MQTT_PUBLISHER_H
@@ -50,6 +52,7 @@ enum
 	MQTT_PUB_PONG_TIMEOUT_S	= 10,	/**< a PINGRESP later than this drops the connection */
 	MQTT_PUB_CLIENT_ID_MAX	= 64,	/**< client id of the CONNECT (the remote name) plus the NUL */
 	MQTT_PUB_ROOT_MAX	= 280,	/**< topic root "address:port" of every publish plus the NUL */
+	MQTT_PUB_TOPIC_MAX	= MQTT_PUB_ROOT_MAX + DEVICE_MQTT_PATH_MAX,	/**< full topic: root, `/`, path, NUL */
 	MQTT_PUB_HELD_MAX	= 16,	/**< publishes a delay fault holds at once */
 	MQTT_PUB_HELD_BYTES	= 4096,	/**< bytes of the held publishes */
 };
@@ -67,13 +70,14 @@ struct mqtt_publisher_options_t
  * @brief One publisher: the outbound medium plus the MQTT state.
  *
  * Caller-owned, stable address between mqtt_publisher_init and mqtt_publisher_close. A publisher
- * publishes every device of `options.devices` that has a topic prefix; devices that exist at the
- * first tick are watched (a point or device added later is not, like watch says).
+ * publishes every device of `options.devices` that has a topic prefix, including devices and
+ * points added after it connected.
  */
 struct mqtt_publisher_t
 {
 	mqtt_publisher_options_t options;
-	arena_t*	arena;			/**< where the watch lives (the context's) */
+	arena_t*	watch_arena[2];		/**< the watch and the one it replaces live in these, in turn */
+	u32		watch_side;		/**< index of the arena holding `watch` */
 	net_tcp_out_t	out;			/**< the medium; step it with net_tcp_out_step(, 0) */
 	rng_t		rng;
 	char		client_id[MQTT_PUB_CLIENT_ID_MAX];
@@ -103,7 +107,7 @@ struct mqtt_publisher_t
  * Nothing is sent before the first step of the medium. Returns false when the host does not
  * resolve (a WARN says so).
  */
-bool	mqtt_publisher_init(mqtt_publisher_t* pub, arena_t* arena,
+bool	mqtt_publisher_init(mqtt_publisher_t* pub,
 			    const mqtt_publisher_options_t* options,
 			    const char* host, u16 port, const char* client_id);
 

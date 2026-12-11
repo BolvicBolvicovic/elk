@@ -459,7 +459,9 @@ medium yet.
 values, so something has to notice them. `watch_new()` is given the devices an endpoint serves and sizes
 everything from them in the arena: per point one slot (offset and width into one `u16` pool) holding the raw
 registers last reported, strings by their register length; nothing allocates after that, and a point added
-later is not watched. `watch_poll(w, now_ms, fn, user)` calls `device_tick()` on each device, compares each
+later is not watched by that watch: `watch_covers()` tells a caller that devices or points were added, and
+`watch_carry()` copies what the old watch reported into a new one, so only the new points are reported (the MQTT
+publisher rebuilds its watch that way, in two arenas of its own that take turns). `watch_poll(w, now_ms, fn, user)` calls `device_tick()` on each device, compares each
 point's registers with its slot and calls `fn` with a `watch_event_t` (device, point, and the value as `b`, `i`, `u`,
 `f` or `text` by `kind`) for each one that differs, and stores the ones `fn` took. `fn` returns false when it
 cannot take a change now (the MQTT publisher's send queue is full): that point stays changed, the poll stops there

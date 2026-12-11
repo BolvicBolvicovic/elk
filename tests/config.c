@@ -874,7 +874,7 @@ TEST(ConfigWithoutTextIsAnError)
 
 	DEFER(ts_defer_arena_release, &persist);
 	DEFER(ts_defer_arena_release, &scratch);
-	ASSERT_FAILURE(config_load(persist, scratch, NULL, NULL, NULL, 0, &config));
+	ASSERT_FAILURE(config_load(persist, scratch, NULL, NULL, NULL, 0, 0, &config));
 	ASSERT_EQ(strstr(config.error, "no config text") != NULL);
 }
 
@@ -958,9 +958,9 @@ TEST(ConfigFileErrorNamesTheFile)
 
 	DEFER(ts_defer_arena_release, &persist);
 	DEFER(ts_defer_arena_release, &scratch);
-	ASSERT_FAILURE(config_load(persist, scratch, "(device \"dev\" (id (modbus 70000)))", "plc.scm", NULL, 0, &c));
+	ASSERT_FAILURE(config_load(persist, scratch, "(device \"dev\" (id (modbus 70000)))", "plc.scm", NULL, 0, 0, &c));
 	ASSERT_MSG(strcmp(c.error, "plc.scm:1: (modbus 70000): expected (modbus UNIT) with a whole number between 0 and 255") == 0, "got: %s", c.error);
-	ASSERT_FAILURE(config_load(persist, scratch, "", "plc.scm", NULL, 0, &c));
+	ASSERT_FAILURE(config_load(persist, scratch, "", "plc.scm", NULL, 0, 0, &c));
 	ASSERT_MSG(strcmp(c.error, "plc.scm: the file has no (device ...) form") == 0, "got: %s", c.error);
 }
 

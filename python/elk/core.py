@@ -1337,7 +1337,8 @@ class Device:
             calls (read(), get_value(), ...) always work. Unmapped points are never readable.
         @param mqtt MQTT topic of the point, relative to the device prefix (Device.set_mqtt_prefix()):
             an MQTT broker connection of the context publishes the point there when its value
-            changed; at most 255 bytes, no `+` or `#`. None does not publish the point.
+            changed; at most 255 bytes, no `+` or `#`, and no topic another point publishes at
+            (`"/t"` and `"t"` are one topic). None does not publish the point.
         @param clock `"year"`, `"month"`, `"day"`, `"weekday"`, `"hour"`, `"minute"`, `"second"` or `"unix"`: an integer register that shows that field of the wall clock (`"unix"` needs 32 bits and is always UTC); excludes `ramp`.
         @param clock_utc Show the clock field in UTC rather than local time.
         @param note A short note (at most 127 bytes of UTF-8) shown next to the point in the register view and the web UI.
@@ -1516,7 +1517,7 @@ class Device:
         add_function_code() fail on it.
         @param remote Name of the remote, or None to make the device an ordinary one again.
         @param unit Unit id sent to the remote; 0 means the unit of each request.
-        @throws ElkError If the remote is unknown or the device already has points, machines or function codes.
+        @throws ElkError If the remote is unknown or an MQTT publisher, or the device already has points, machines or function codes.
         """
         unit = _u(unit, "unit", 256)
         code = lib.elk_device_set_gateway(self._live(), None if remote is None else _text(remote), unit)
@@ -1532,7 +1533,8 @@ class Device:
         point at `prefix` + its `mqtt` topic when its value changed, so a device can be published by
         several brokers at once. The prefix has no effect while the context has no such connection.
         @param prefix Topic prefix, e.g. `"/my-device"`, at most 127 bytes without `+` or `#`; None or `""` clears it.
-        @throws ElkError If the prefix is invalid.
+        @throws ElkError If the prefix is invalid, or a point of the device would then publish at the
+            same topic as a point of another device (`"/a"` + `"/b/c"` and `"a/b"` + `"c"` are one topic).
         """
         code = lib.elk_device_set_mqtt_prefix(self._live(), _text(prefix))
         if code:
@@ -3048,7 +3050,7 @@ class Context:
         @param address Address on the remote, 0-65535.
         @param value Coil: true or nonzero is on. Holding register: the raw value 0-65535.
         @param unit Unit id 1-247 to address; None is the remote's own.
-        @throws ElkError If the remote is unknown, an argument is invalid or its queue (16) is full.
+        @throws ElkError If the remote is unknown or an MQTT publisher, an argument is invalid or its queue (16) is full.
         """
         sp = int(_coerce(Space, space, "space"))
         with self._lock:
@@ -3074,7 +3076,7 @@ class Context:
         @param into_space Table of the target point: a bit table for a bit, a register table for a register.
         @param into_address First address of the target point (not a string).
         @param unit Unit id 1-247 to address; None is the remote's own.
-        @throws ElkError If the remote is unknown, an argument is invalid, the target point is missing or does not match, or the queue is full.
+        @throws ElkError If the remote is unknown or an MQTT publisher, an argument is invalid, the target point is missing or does not match, or the queue is full.
         """
         sp = int(_coerce(Space, space, "space"))
         into = int(_coerce(Space, into_space, "space"))

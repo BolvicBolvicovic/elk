@@ -23,7 +23,8 @@ Publishes the MQTT points of the simulated devices to a broker when their value 
 ## Behaviour
 
 `(transport mqtt)` turns the remote into an MQTT 3.1.1 publisher instead of a Modbus client. It sends
-nothing to the device and does not answer requests: elk connects to the broker and pushes the
+nothing to the device and does not answer requests, so a `(gateway ...)`, `remote-write` or
+`remote-read` may not name it: elk connects to the broker and pushes the
 device values, so any MQTT client can watch the simulation. A context has at most 8 remotes,
 MQTT publishers and Modbus clients together.
 
@@ -41,11 +42,14 @@ leading `/` in the prefix or the topic is dropped, so `(address "192.168.1.20") 
 
 A point without `(mqtt ...)` is not published, and neither is a device without a prefix. A point
 with a topic on a device without a prefix is an error. With `(count N)` only the first copy is
-published, and two points of one device may not publish the same topic.
+published. No two points may publish at the same topic, compared as published: `(mqtt "/t")` and
+`(mqtt "t")` are one topic, and so are prefix `/a` with topic `/b/c` and prefix `a/b` with topic
+`c` on two devices. The check covers the devices of earlier files of the context too.
 
 **When it publishes.** A point is published when its value changes, once per change, with QoS 0 and
 the retain flag clear. After every connection elk publishes the points once more, so a fresh broker
-connection has the current values. Every changed point is published however many change at
+connection has the current values. Devices and points added after elk connected (another
+config file, or the C and Python calls) are published too, from the next poll on. Every changed point is published however many change at
 once: elk queues up to 16 publishes on the connection, and the rest go out as soon as the broker
 has taken those. The payload is the value as text: `true` or `false` for bits,
 the decimal digits for integers, the shortest round-trip form for floats and the text for string
@@ -79,6 +83,9 @@ request. The protocol-neutral [`error`](../faults/error.md) has no per-message c
 - `endpoint: mqtt is not valid for this transport`: MQTT is a remote transport; write the broker as `(remote ...)`.
 - `device 'NAME': point 'P' has (mqtt ...) but the device has no (id (mqtt "/prefix"))`: add the device prefix.
 - `device 'NAME': points 'A' and 'B' publish the same mqtt topic 'TOPIC'`: give each point its own topic.
+- `devices 'A' and 'B' publish the same mqtt topic 'TOPIC' (points 'P' and 'Q')`: two devices whose prefix and topic join to one topic; change a prefix or a topic.
+- `device 'NAME': gateway names remote 'REMOTE', an mqtt publisher; a gateway needs a Modbus remote`: an MQTT remote forwards nothing; name a Modbus remote.
+- `remote 'REMOTE' is an mqtt publisher; it takes no Modbus requests`: a `remote-write` or `remote-read` named the MQTT remote.
 - `(id (modbus N) (mqtt "PREFIX")): the mqtt prefix must be 1 to 127 bytes without '+' or '#'`: use a literal prefix.
 - `(point "P" (id (mqtt "TOPIC")) ...): the mqtt topic must be 1 to 255 bytes without '+' or '#'`: use a literal topic.
 

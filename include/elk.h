@@ -764,8 +764,8 @@ ELK_API elk_result_t	elk_device_set_any_unit(elk_device_t* dev, bool on);
  * @param dev Device.
  * @param remote Name of the remote, or NULL to make the device an ordinary one again.
  * @param unit Unit id sent to the remote; 0 = the unit of each request.
- * @return ELK_OK, or ELK_ERR_INVALID if @p dev is NULL, the remote is unknown, or the device
- *         has points, machines or function codes. The message is in elk_last_error().
+ * @return ELK_OK, or ELK_ERR_INVALID if @p dev is NULL, the remote is unknown or an MQTT
+ *         publisher, or the device has points, machines or function codes. The message is in elk_last_error().
  */
 ELK_API elk_result_t	elk_device_set_gateway(elk_device_t* dev, const char* remote, uint8_t unit);
 
@@ -904,8 +904,10 @@ ELK_API bool		elk_device_point_at(const elk_device_t* dev, uint32_t index,
  * @param dev Device.
  * @param point Point description; copied.
  * @return ELK_OK, or ELK_ERR_INVALID for an invalid point: type does not fit the space,
- *         overlapping or out-of-range address, bad ramp. The message is in elk_last_error()
- *         of the device's context.
+ *         overlapping or out-of-range address, bad ramp, or an MQTT topic that publishes where
+ *         another point does (an equivalent topic of the same device, such as "/t" and "t", or,
+ *         once the device has a prefix, the same full topic as a point of another device). The
+ *         message is in elk_last_error() of the device's context.
  */
 ELK_API elk_result_t	elk_device_add_point(elk_device_t* dev, const elk_point_t* point);
 
@@ -1172,7 +1174,9 @@ ELK_API elk_result_t	elk_point_on_write(elk_device_t* dev, elk_space_t space, ui
  *
  * @param dev Device.
  * @param prefix Topic prefix, e.g. "/my-device", or NULL/"" to clear it.
- * @return ELK_OK, or ELK_ERR_INVALID when @p dev is NULL or the prefix is invalid. The message
+ * @return ELK_OK, or ELK_ERR_INVALID when @p dev is NULL, the prefix is invalid or a point of the
+ *         device would then publish at the same topic as a point of another device (prefix and
+ *         topic are joined as published: "/a" + "/b/c" and "a/b" + "c" are one topic). The message
  *         is in elk_last_error().
  */
 ELK_API elk_result_t	elk_device_set_mqtt_prefix(elk_device_t* dev, const char* prefix);
@@ -2469,7 +2473,8 @@ ELK_API elk_result_t	elk_remote_info_at(const elk_t* ctx, size_t index,
  * @param space ELK_COIL or ELK_HOLDING.
  * @param address Address on the remote, 0-65535.
  * @param value Coil: nonzero is on. Holding register: the raw 16-bit value.
- * @return ELK_OK, or ELK_ERR_INVALID for an unknown remote, a bad argument or a full queue
+ * @return ELK_OK, or ELK_ERR_INVALID for an unknown remote, an MQTT publisher remote (it takes
+ *         no Modbus requests), a bad argument or a full queue
  *         (16 requests; the request is dropped and counted). The message is in elk_last_error().
  */
 ELK_API elk_result_t	elk_remote_write(elk_t* ctx, const char* name, uint8_t unit,
@@ -2494,7 +2499,7 @@ ELK_API elk_result_t	elk_remote_write(elk_t* ctx, const char* name, uint8_t unit
  * @param into_space Table of the target point: a coil or discrete input for a bit, a register for
  *        a register.
  * @param into_address First address of the target point (not a string).
- * @return ELK_OK, or ELK_ERR_INVALID for an unknown remote, a bad argument, a missing or
+ * @return ELK_OK, or ELK_ERR_INVALID for an unknown remote, an MQTT publisher remote, a bad argument, a missing or
  *         mismatched target point or a full queue. The message is in elk_last_error().
  */
 ELK_API elk_result_t	elk_remote_read(elk_t* ctx, const char* name, uint8_t unit,

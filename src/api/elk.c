@@ -361,6 +361,7 @@ load_config(elk_t* ctx, const char* text, const char* source)
 	config_t	loaded;
 	arena_t*	scratch = ARENA_ALLOC();
 	char		known[REMOTE_MAX][REMOTE_NAME_MAX];
+	u8		known_mqtt = 0;
 	client_t*	clients[REMOTE_MAX] = { NULL };
 	char		endpoints[REMOTE_MAX][96];
 	u32		pos;
@@ -371,14 +372,18 @@ load_config(elk_t* ctx, const char* text, const char* source)
 	if (!scratch)
 		return fail(ctx, ELK_ERR_NOMEM, "out of memory allocating scratch arena");
 	for (u32 i = 0; i < ctx->remotes.count; i++)
+	{
 		memcpy(known[i], ctx->remotes.remotes[i]->name, REMOTE_NAME_MAX);
+		if (ctx->remotes.remotes[i]->mqtt)
+			known_mqtt |= (u8)(1u << i);
+	}
 	if (!text)
 	{
 		error = fail(ctx, ELK_ERR_INVALID, "config text is required");
 		goto done;
 	}
 	if (!config_load(ctx->arena, scratch, text, source, (const char (*)[REMOTE_NAME_MAX])known,
-			 ctx->remotes.count, &loaded))
+			 ctx->remotes.count, known_mqtt, &loaded))
 	{
 		fail(ctx, ELK_ERR_CONFIG, "%s", loaded.error);
 		goto done;
@@ -395,6 +400,28 @@ load_config(elk_t* ctx, const char* text, const char* source)
 			fail(ctx, ELK_ERR_CONFIG, "unit id %u is already used by another device",
 			     loaded.devices[i]->unit_id);
 			goto done;
+		}
+	}
+	for (u32 i = 0; i < loaded.device_count; i++)
+	{
+		const device_t*	dev = loaded.devices[i];
+
+		for (u32 p = 0; dev->mqtt_prefix[0] && p < dev->point_count; p++)
+		{
+			char		path[DEVICE_MQTT_PATH_MAX];
+			const device_t*	owner;
+			u32		index = 0;
+
+			if (!dev->points[p].mqtt_topic)
+				continue;
+			device_mqtt_path(dev->mqtt_prefix, dev->points[p].mqtt_topic, path);
+			owner = device_mqtt_find(ctx->devices, ctx->device_count, path, NULL, &index);
+			if (owner)
+			{
+				fail(ctx, ELK_ERR_CONFIG, "devices '%s' and '%s' publish the same mqtt topic '%s'",
+				     owner->name, dev->name, path);
+				goto done;
+			}
 		}
 	}
 	for (u32 i = 0; i < loaded.device_count; i++)
@@ -617,6 +644,8 @@ elk_remote_write(elk_t* ctx, const char* name, uint8_t unit, elk_space_t space,
 	index = remote_hub_find(&ctx->remotes, name);
 	if (index == REMOTE_MAX)
 		return fail(ctx, ELK_ERR_INVALID, "unknown remote '%s'", name);
+	if (ctx->remotes.remotes[index]->mqtt)
+		return fail(ctx, ELK_ERR_INVALID, "remote '%s' is an mqtt publisher; it takes no Modbus requests", name);
 	if ((space != ELK_COIL && space != ELK_HOLDING) ||
 	    address > 0xFFFF ||
 	    unit > 247)
@@ -648,6 +677,8 @@ elk_remote_read(elk_t* ctx, const char* name, uint8_t unit, elk_space_t space,
 	index = remote_hub_find(&ctx->remotes, name);
 	if (index == REMOTE_MAX)
 		return fail(ctx, ELK_ERR_INVALID, "unknown remote '%s'", name);
+	if (ctx->remotes.remotes[index]->mqtt)
+		return fail(ctx, ELK_ERR_INVALID, "remote '%s' is an mqtt publisher; it takes no Modbus requests", name);
 	if ((unsigned)space >= SPACE_COUNT ||
 	    address > 0xFFFF ||
 	    unit > 247)
@@ -1071,6 +1102,39 @@ elk_rtu_timing(uint32_t baud, uint32_t frame_gap_ms, uint32_t* t35_us, uint32_t*
 		*gap_ms = rtu_effective_gap_ms(frame_gap_ms, baud);
 }
 
+/* Fails when a point of @p dev with @p topic would publish where another point does: a point of
+ * the same device with an equivalent topic ("/t" and "t"), or, once @p prefix is set, a point of
+ * another device of the context at the same full path. @p skip is the point itself (or
+ * DEVICE_MAX_POINTS). */
+static elk_result_t
+mqtt_topic_clash(elk_t* ctx, const device_t* dev, const char* prefix, const char* topic, u32 skip)
+{
+	char		path[DEVICE_MQTT_PATH_MAX];
+	char		other[DEVICE_MQTT_PATH_MAX];
+	const device_t*	owner;
+	u32		index = 0;
+
+	device_mqtt_path(NULL, topic, path);
+	for (u32 i = 0; i < dev->point_count; i++)
+	{
+		if (i == skip ||
+		    !dev->points[i].mqtt_topic)
+			continue;
+		device_mqtt_path(NULL, dev->points[i].mqtt_topic, other);
+		if (strcmp(other, path) == 0)
+			return fail(ctx, ELK_ERR_INVALID, "device '%s': mqtt topic '%s' is already published by point %u",
+				    dev->name, topic, i);
+	}
+	if (!prefix[0])
+		return ELK_OK;
+	device_mqtt_path(prefix, topic, path);
+	owner = device_mqtt_find(ctx->devices, ctx->device_count, path, dev, &index);
+	if (owner)
+		return fail(ctx, ELK_ERR_INVALID, "devices '%s' and '%s' would publish the same mqtt topic '%s'",
+			    owner->name, dev->name, path);
+	return ELK_OK;
+}
+
 elk_result_t
 elk_device_add_point(elk_device_t* dev, const elk_point_t* in)
 {
@@ -1231,6 +1295,11 @@ elk_device_add_point(elk_device_t* dev, const elk_point_t* in)
 		 in->degradation.has_fail)
 		return fail(ctx, ELK_ERR_INVALID, "clock points cannot have noise or degradation");
 
+	if (point.mqtt_topic &&
+	    point.mqtt_topic[0] &&
+	    device_mqtt_topic_ok(point.mqtt_topic) &&
+	    mqtt_topic_clash(ctx, dev, dev->mqtt_prefix, point.mqtt_topic, DEVICE_MAX_POINTS) != ELK_OK)
+		return ELK_ERR_INVALID;
 	error = device_add_point(dev, &point);
 	if (error)
 		return fail(ctx, ELK_ERR_INVALID, "%s %u: %s", space_name(point.space),
@@ -1963,6 +2032,8 @@ elk_device_set_gateway(elk_device_t* dev, const char* remote, uint8_t unit)
 	index = remote_hub_find(&ctx->remotes, remote);
 	if (index == REMOTE_MAX)
 		return fail(ctx, ELK_ERR_INVALID, "unknown remote '%s'", remote);
+	if (ctx->remotes.remotes[index]->mqtt)
+		return fail(ctx, ELK_ERR_INVALID, "remote '%s' is an mqtt publisher; a gateway needs a Modbus remote", remote);
 	if (dev->point_count > 0 ||
 	    dev->machines ||
 	    dev->actions ||
@@ -2072,6 +2143,12 @@ elk_device_set_mqtt_prefix(elk_device_t* dev, const char* prefix)
 	if (!device_mqtt_prefix_ok(prefix))
 		return fail(ctx, ELK_ERR_INVALID,
 			    "mqtt prefix must be at most 127 bytes without '+' or '#'");
+	for (u32 i = 0; prefix[0] && i < dev->point_count; i++)
+	{
+		if (dev->points[i].mqtt_topic &&
+		    mqtt_topic_clash(ctx, dev, prefix, dev->points[i].mqtt_topic, i) != ELK_OK)
+			return ELK_ERR_INVALID;
+	}
 	snprintf(dev->mqtt_prefix, sizeof(dev->mqtt_prefix), "%s", prefix);
 	return ELK_OK;
 }

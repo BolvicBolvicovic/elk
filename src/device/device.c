@@ -445,6 +445,58 @@ device_mqtt_prefix_ok(const char* prefix)
 	       strcspn(prefix, "+#") == len;
 }
 
+u32
+device_mqtt_path(const char* prefix, const char* topic, char out[DEVICE_MQTT_PATH_MAX])
+{
+	const char*	parts[2] = { prefix ? prefix : "", topic ? topic : "" };
+	u32		n = 0;
+
+	for (u32 i = 0; i < 2; i++)
+	{
+		const char*	p = parts[i];
+
+		while (*p == '/')
+			p++;
+		if (!*p)
+			continue;
+		if (n > 0 &&
+		    out[n - 1] != '/')
+			out[n++] = '/';
+		while (*p &&
+		       n < DEVICE_MQTT_PATH_MAX - 1)
+			out[n++] = *p++;
+	}
+	out[n] = '\0';
+	return n;
+}
+
+const device_t*
+device_mqtt_find(device_t* const* devices, u32 count, const char* path,
+		 const device_t* skip, u32* index)
+{
+	char	other[DEVICE_MQTT_PATH_MAX];
+
+	for (u32 d = 0; d < count; d++)
+	{
+		const device_t*	dev = devices[d];
+
+		if (dev == skip ||
+		    !dev->mqtt_prefix[0])
+			continue;
+		for (u32 i = 0; i < dev->point_count; i++)
+		{
+			if (!dev->points[i].mqtt_topic)
+				continue;
+			device_mqtt_path(dev->mqtt_prefix, dev->points[i].mqtt_topic, other);
+			if (strcmp(other, path) != 0)
+				continue;
+			*index = i;
+			return dev;
+		}
+	}
+	return NULL;
+}
+
 const char*
 device_add_point(device_t* dev, const point_t* point)
 {

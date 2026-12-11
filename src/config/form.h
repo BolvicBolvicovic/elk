@@ -33,6 +33,7 @@ struct form_ctx_t
 	void*		machine_state;	/**< opaque config_machine parser state */
 	char		remote_names[REMOTE_MAX][REMOTE_NAME_MAX];	/**< remotes statements may name, by index */
 	u32		remote_count;
+	u8		remote_mqtt;	/**< bit i set: remote i is an MQTT publisher, which takes no Modbus requests */
 };
 
 /**

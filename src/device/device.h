@@ -51,6 +51,7 @@ typedef int (*device_custom_fn_t)(void* user, device_t* dev, u8 unit, u8 code, c
 #define DEVICE_NOTE_MAX		128	/**< longest point note (127 bytes) plus the NUL */
 #define DEVICE_MQTT_PREFIX_MAX	128	/**< longest device MQTT topic prefix (127 bytes) plus the NUL */
 #define DEVICE_MQTT_TOPIC_MAX	256	/**< longest point MQTT topic (255 bytes) plus the NUL */
+#define DEVICE_MQTT_PATH_MAX	(DEVICE_MQTT_PREFIX_MAX + DEVICE_MQTT_TOPIC_MAX)	/**< device_mqtt_path() output plus the NUL */
 #define DEVICE_MAX_STRING_REGISTERS	123	/**< a whole string fits one FC 03/04 read */
 #define ADDRESS_SPACE_SIZE	65536
 
@@ -426,6 +427,25 @@ bool		device_mqtt_topic_ok(const char* topic);
 
 /** @brief True when @p prefix is a valid device MQTT topic prefix: at most DEVICE_MQTT_PREFIX_MAX-1 bytes and no `+` or `#`. */
 bool		device_mqtt_prefix_ok(const char* prefix);
+
+/**
+ * @brief Joins a device prefix and a point topic the way a publisher does: leading `/` of each
+ *        part dropped, empty parts skipped, one `/` between them. Returns the length.
+ *
+ * Two points publish at the same topic exactly when their paths are equal (`"/t"` and `"t"`,
+ * prefixes `"/a"` and `"a"`, or `"a/b"` + `"c"` and `"a"` + `"b/c"`). Also used by the publisher
+ * to put the broker root in front (@p prefix the root, @p topic a path).
+ */
+u32		device_mqtt_path(const char* prefix, const char* topic, char out[DEVICE_MQTT_PATH_MAX]);
+
+/**
+ * @brief Finds a published point of @p devices whose path (device_mqtt_path() of its device's
+ *        prefix and its topic) is @p path, skipping device @p skip (may be NULL). Devices without
+ *        a prefix publish nothing and are skipped. Returns the device (and the point in @p index),
+ *        or NULL.
+ */
+const device_t*	device_mqtt_find(device_t* const* devices, u32 count, const char* path,
+				 const device_t* skip, u32* index);
 
 /** @brief Registers (or bits) the point occupies: value_width(type), or `length` for a string. */
 u32		point_width(const point_t* point);

@@ -9,7 +9,7 @@ ts_load_config_text(const char* text, config_t* config, char* err, u32 err_size)
 {
 	arena_t*	persist = ARENA_ALLOC();	/* kept: config points into it (a test may load hundreds) */
 	arena_t*	scratch = ARENA_ALLOC();
-	bool		ok      = config_load(persist, scratch, text, NULL, NULL, 0, config);
+	bool		ok      = config_load(persist, scratch, text, NULL, NULL, 0, 0, config);
 
 	if (!ok)
 		snprintf(err, err_size, "%s", config->error);

@@ -113,11 +113,13 @@ struct config_t
  *               (NULL when there are none): actions may name them too, and a (remote ...) of the
  *               text may not reuse a name. The text's remotes get the indices after them
  *               (config_t.remote_base).
+ * - known_mqtt: bit i set when known remote i is an MQTT publisher (a gateway, remote-write or
+ *               remote-read may not name it).
  * The text is read as data, never evaluated. On failure returns false and leaves a message a human
  * can act on in out->error. A message about a form starts with its position: `SOURCE:LINE: ` for
  * a file, `line LINE: ` for text in memory.
  */
 bool	config_load(arena_t* persistent, arena_t* scratch, const char* text, const char* source,
-		    const char (*known)[REMOTE_NAME_MAX], u32 known_count, config_t* out);
+		    const char (*known)[REMOTE_NAME_MAX], u32 known_count, u8 known_mqtt, config_t* out);
 
 #endif
