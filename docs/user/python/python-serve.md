@@ -2,7 +2,7 @@
 
 Pick a transport, create the endpoint, start it on a background thread and read the station with a client, the way your own code will.
 
-An endpoint has an id and exposes, over one transport, the devices of its context that list that id with \ref elk::core::Device::add_endpoint "Device.add_endpoint()" (in a config, `(endpoints ...)`) at the moment it is created. A device that lists no endpoint is only simulated, and devices added later are not served, so build the devices first, as in [step 1](python-device.md). A context holds up to 8 endpoints.
+An endpoint has an id and exposes, over one transport, the devices of its context that list that id with \ref elk::core::Device::add_endpoint "Device.add_endpoint()" (in a config, `(endpoints ...)`) at the moment it is created; \ref elk::core::Device::remove_endpoint "Device.remove_endpoint()" drops an assignment (refused while an open endpoint serves the device), \ref elk::core::Device::endpoints "Device.endpoints" lists them and \ref elk::core::Endpoint::devices "Endpoint.devices" lists the devices an endpoint serves. A device that lists no endpoint is only simulated, and devices added later are not served, so build the devices first, as in [step 1](python-device.md). A context holds up to 8 endpoints.
 
 ## Options
 

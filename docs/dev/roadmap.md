@@ -88,11 +88,13 @@ What already helps: `net_tcp_pool`, `net_udp`, `net_tls`, `net_poll()` and the `
 protocol logic, and `device_tick`, behaviours, machines, actions and faults are mostly
 protocol-neutral.
 
-Target model, four kinds of object owned by the context:
+Target model, kinds of object owned by the context:
 
 - **Link** (medium): a TCP listener and its pool, a UDP socket, a serial port/PTY/fd, optionally
   TLS. Moves bytes or datagrams and reports peers; knows no protocol. Servers and remotes use the
-  same links (a remote is an outbound link).
+  same links (a remote is an outbound link). A link is internal, the byte-moving half of an
+  endpoint, and has no public object: the endpoint's options, faults and `elk_remove_endpoint()` are
+  how a program controls it.
 - **Endpoint**: one link plus one protocol adapter (Modbus MBAP, RTU, ASCII, later others) and its
   options. Today's eight transports become endpoint presets; the config transport names stay as aliases.
   C (`elk_endpoint_*`), Python (`Endpoint`), HTTP (`/api/endpoint/...`), the config (`(endpoint ...)`,
@@ -224,14 +226,11 @@ free; the cost of churn is that every change is paid again in Python, wasm and t
 7. Imperative as the fallback: runtime changes stay incremental, because a test adds a device,
    pulls a link or changes a fault mid-run without rebuilding the context. They are built on the
    same tables. `elk_remove_endpoint()`, `elk_remove_device()` and `elk_remove_remote()` exist; the
-   remove calls of links and bindings come with step 9. A removed device and a removed remote wait in
+   remove call of a binding is `elk_device_remove_endpoint()`. A removed device and a removed remote wait in
    a spare list and are reused by the next add (`device_reset()`, `remote_take()`), because the arena
    frees nothing; the strings a removed device's points copied stay until `elk_destroy()`.
 8. Objects are named by pointers (devices, endpoints) and by name (remotes), decided: a pointer
-   becomes invalid when its object is removed, and the docs say so. Links and bindings follow the
-   same rule in step 9; `{ uint32_t index, gen; }` values were the alternative and are not planned.
-9. Links, endpoints and bindings in `include/elk.h`, Python and config; the context supervises
-    them. The low-level `elk_step()`/`elk_poll_fds()` stay.
+   becomes invalid when its object is removed, and the docs say so. Bindings are named by the endpoint id; `{ uint32_t index, gen; }` values were the alternative and are not planned.
 
 ### 1. Protocol-independent device models
 
