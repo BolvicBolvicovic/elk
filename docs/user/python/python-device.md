@@ -48,7 +48,7 @@ in `ids.modbus` and the topic in `ids.mqtt`):
 
 ```python
 dev.add_point("temperature", type="f32", value=3.14, modbus=("holding", 0),
-              readable=True, mqtt="/temperature", engineering_unit="degC")
+              readable=True, mqtt="/temperature", unit="degC")
 # the same ids as a struct (also accepted by add_device):
 dev.add_point("temperature", type="f32", value=3.14,
               ids=elk.ProtocolIds.point("holding", 0, "/temperature"), readable=True)

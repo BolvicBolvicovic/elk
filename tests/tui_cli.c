@@ -146,10 +146,10 @@ TEST(TuiPrintsJsonLinesWithLogFormatJson)
 	DEFER(ts_defer_server_cleanup, &g_show);
 	ASSERT_EQ(show_start("-t", true));
 
-	ASSERT_EQ(show_wait("{\"unit\":7,\"space\":\"holding\",\"address\":10,\"value\":5}"));
-	ASSERT_EQ(show_wait("{\"unit\":7,\"space\":\"holding\",\"address\":20,\"value\":\"Hi\"}"));
+	ASSERT_EQ(show_wait("{\"modbus_id\":7,\"space\":\"holding\",\"address\":10,\"value\":5}"));
+	ASSERT_EQ(show_wait("{\"modbus_id\":7,\"space\":\"holding\",\"address\":20,\"value\":\"Hi\"}"));
 	ASSERT_EQ(show_write_holding(10, 43));
-	ASSERT_EQ(show_wait("{\"unit\":7,\"space\":\"holding\",\"address\":10,\"value\":43}"));
+	ASSERT_EQ(show_wait("{\"modbus_id\":7,\"space\":\"holding\",\"address\":10,\"value\":43}"));
 	ASSERT_EQ(ts_server_stop(&g_show));
 }
 

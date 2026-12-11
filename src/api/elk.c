@@ -1088,7 +1088,7 @@ elk_device_point_at(const elk_device_t* dev, uint32_t index, elk_point_t* out)
 	out->clock_field = (elk_clock_field_t)point->clock_field;
 	out->clock_utc   = point->clock_utc;
 	out->note        = point->note;
-	out->engineering_unit        = point->engineering_unit;
+	out->unit        = point->unit;
 	out->name        = point->name;
 	out->readable    = point->readable;
 	if (point->on_read)

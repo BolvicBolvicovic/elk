@@ -34,7 +34,7 @@ point_from_public(const elk_point_t* in, point_t* out)
 	point.readable   = in->readable;
 	point.name       = in->name;
 	point.note       = in->note;
-	point.engineering_unit       = in->engineering_unit;
+	point.unit       = in->unit;
 	point.mqtt_topic = in->id.mqtt;
 	if (point.type == VT_STRING)
 	{

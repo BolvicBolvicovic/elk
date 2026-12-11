@@ -437,7 +437,7 @@ struct elk_point_t
 	const char*		note;		/**< short human note shown next to the point in the register
 						     view and the web UI; at most 127 bytes, copied; NULL or
 						     empty means none; elk_device_point_at() returns it */
-	const char*		engineering_unit;	/**< engineering unit of the value, such as "degC" or "bar"; at
+	const char*		unit;	/**< unit of the value, such as "degC" or "bar"; at
 						     most 15 bytes, copied; NULL or empty means none. Metadata
 						     only: it changes no value. Numeric points only (an error on
 						     bool, string and clock points); elk_device_point_at() returns it */

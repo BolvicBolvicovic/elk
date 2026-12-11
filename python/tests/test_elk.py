@@ -1233,16 +1233,16 @@ class ServeHelperTest(unittest.TestCase):
             with self.assertRaisesRegex(ElkError, "note"):
                 dev.add_point("holding", 2, "u16", 6, note="x" * 128)
 
-    def test_engineering_units(self):
+    def test_units(self):
         with elk.Context() as ctx:
             dev = ctx.add_device(1)
-            dev.add_point("holding", 0, "f32", 1.5, engineering_unit="m3/h")
+            dev.add_point("holding", 0, "f32", 1.5, unit="m3/h")
             dev.add_point("holding", 2, "u16", 6)
-            self.assertEqual([p.engineering_unit for p in dev.points()], ["m3/h", ""])
+            self.assertEqual([p.unit for p in dev.points()], ["m3/h", ""])
             with self.assertRaisesRegex(ElkError, "numeric"):
-                dev.add_point("coil", 0, "bool", False, engineering_unit="bar")
+                dev.add_point("coil", 0, "bool", False, unit="bar")
             with self.assertRaisesRegex(ElkError, "15 bytes"):
-                dev.add_point("holding", 5, "u16", 1, engineering_unit="x" * 16)
+                dev.add_point("holding", 5, "u16", 1, unit="x" * 16)
 
     def test_read_only_points(self):
         with elk.Context() as ctx:

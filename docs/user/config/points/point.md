@@ -20,7 +20,7 @@ MQTT topic.
   (count N)                 ; optional: repeat for N consecutive points
   (on-read ...)             ; optional: action run on every client read (single mapped points only)
   (on-write ...)            ; optional: action run after a client write (writable mapped points only)
-  (engineering-unit "Text") ; optional unit of the value, at most 15 bytes, numeric points only
+  (unit "Text") ; optional unit of the value, at most 15 bytes, numeric points only
   (note "Text"))            ; optional comment, at most 127 bytes, shown next to the point
 ```
 
@@ -89,13 +89,12 @@ where the device prefix is the `(mqtt "/prefix")` of the device's [`(id ...)`](.
 With `(count N)` only the first copy is published. The topic is 1 to 255 bytes and may not contain
 the wildcards `+` or `#`.
 
-**`(engineering-unit "Text")`** names the unit of the value (`"degC"`, `"bar"`, `"m3/h"`), at most
+**`(unit "Text")`** names the unit of the value (`"degC"`, `"bar"`, `"m3/h"`), at most
 15 bytes. It is metadata: no value, register or encoding changes, so the config still holds the raw
 number. A bool, string or clock point refuses it. The unit is shown after the value in the terminal
-UI's line output (and as `"engineering_unit"` in its JSON lines), in the `Unit` column of the
-[web UI](../../observability/web-ui.md) and as `engineering_unit` in
+UI's line output (and as `"unit"` in its JSON lines), in the `Unit` column of the
+[web UI](../../observability/web-ui.md) and as `unit` in
 [List points](../../observability/api/api-list-points.md); with `(count N)` the N points share it.
-The key is not `unit`, which already means the Modbus unit id in the terminal UI's output.
 
 **`(note "Text")`** is a short description of the point, at most 127 bytes. It does not change what a
 client sees. It is shown in the `NOTE` column of the [terminal UI](../tui.md)

@@ -49,7 +49,7 @@ typedef int (*device_custom_fn_t)(void* user, device_t* dev, u8 unit, u8 code, c
 #define DEVICE_MAX_POINTS	8192
 #define DEVICE_POINT_NAME_MAX	64	/**< longest point name (63 bytes) plus the NUL */
 #define DEVICE_NOTE_MAX		128	/**< longest point note (127 bytes) plus the NUL */
-#define DEVICE_ENGINEERING_UNIT_MAX	16	/**< longest point unit (15 bytes) plus the NUL */
+#define DEVICE_UNIT_MAX	16	/**< longest point unit (15 bytes) plus the NUL */
 #define DEVICE_MQTT_PREFIX_MAX	128	/**< longest device MQTT topic prefix (127 bytes) plus the NUL */
 #define DEVICE_MQTT_TOPIC_MAX	256	/**< longest point MQTT topic (255 bytes) plus the NUL */
 #define DEVICE_MQTT_PATH_MAX	(DEVICE_MQTT_PREFIX_MAX + DEVICE_MQTT_TOPIC_MAX)	/**< device_mqtt_path() output plus the NUL */
@@ -127,8 +127,8 @@ struct point_t
 	model_t		model;			/**< POINT_MODEL shape; noise modifier of POINT_RAMP */
 	/** Human note shown in the register view and web UI. device_add_point() copies a NUL-terminated string of at most DEVICE_NOTE_MAX-1 bytes; NULL means none. */
 	const char*	note;
-	/** Engineering unit of the value (`degC`, `bar`, `m3/h`). Metadata only: it changes no value or encoding. Numeric points only (not bool, string or clock). device_add_point() copies a NUL-terminated string of at most DEVICE_ENGINEERING_UNIT_MAX-1 bytes; NULL means none. */
-	const char*	engineering_unit;
+	/** Unit of the value (`degC`, `bar`, `m3/h`). Metadata only: it changes no value or encoding. Numeric points only (not bool, string or clock). device_add_point() copies a NUL-terminated string of at most DEVICE_UNIT_MAX-1 bytes; NULL means none. */
+	const char*	unit;
 	/** MQTT topic of the point, relative to the device prefix (an MQTT publisher publishes the point there when it changed). device_add_point() copies a NUL-terminated string of at most DEVICE_MQTT_TOPIC_MAX-1 bytes with no `+` or `#` in it; NULL means the point is not published. */
 	const char*	mqtt_topic;
 	/** SPACE_NONE only: point_width() words holding the point's value in place of a table; allocated by device_add_point(). */

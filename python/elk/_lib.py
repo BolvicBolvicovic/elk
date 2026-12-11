@@ -176,7 +176,7 @@ class PointC(ctypes.Structure):
         ("clock_field", ctypes.c_int),
         ("clock_utc", ctypes.c_bool),
         ("note", ctypes.c_char_p),
-        ("engineering_unit", ctypes.c_char_p),
+        ("unit", ctypes.c_char_p),
         ("sine", _Sine),
         ("lag", _Lag),
         ("noise", _Noise),

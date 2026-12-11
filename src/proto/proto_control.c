@@ -363,7 +363,7 @@ list_points(const device_t* dev, space_kind_t space, u32 from, u32 limit, char* 
 	u32		next = ADDRESS_SPACE_SIZE;
 	char		note[6 * DEVICE_NOTE_MAX];
 	char		name[6 * DEVICE_POINT_NAME_MAX];
-	char		unit[6 * DEVICE_ENGINEERING_UNIT_MAX];
+	char		unit[6 * DEVICE_UNIT_MAX];
 
 	put(out, cap, &used, "{\"points\":[");
 	for (u32 a = from; a < ADDRESS_SPACE_SIZE; a++)
@@ -389,8 +389,8 @@ list_points(const device_t* dev, space_kind_t space, u32 from, u32 limit, char* 
 		if (pt->note)
 			log_json_escape(note, sizeof(note), pt->note);
 		unit[0] = '\0';
-		if (pt->engineering_unit)
-			log_json_escape(unit, sizeof(unit), pt->engineering_unit);
+		if (pt->unit)
+			log_json_escape(unit, sizeof(unit), pt->unit);
 		name[0] = '\0';
 		if (pt->name)
 			log_json_escape(name, sizeof(name), pt->name);
@@ -402,8 +402,8 @@ list_points(const device_t* dev, space_kind_t space, u32 from, u32 limit, char* 
 		    KINDS[pt->kind], pt->readable ? "true" : "false",
 		    pt->read_only ? "true" : "false",
 		    WORD_ORDER_NAMES[pt->order], BYTE_ORDER_NAMES[pt->byte_order],
-		    pt->engineering_unit ? ",\"engineering_unit\":\"" : "", unit,
-		    pt->engineering_unit ? "\"" : "",
+		    pt->unit ? ",\"unit\":\"" : "", unit,
+		    pt->unit ? "\"" : "",
 		    pt->note ? ",\"note\":\"" : "", note, pt->note ? "\"" : "");
 		n++;
 	}

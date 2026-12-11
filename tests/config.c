@@ -191,14 +191,14 @@ TEST(ConfigPointNoteIsKeptAndSharedByCount)
 	EXPECT_ERROR("(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable (static 1) (note \"01234567890123456789012345678901234567890123456789012345678901230123456789012345678901234567890123456789012345678901234567890123\")))",
 		     "note is longer than 127 bytes");
 
-	config = load_ok("(device \"dev-1\" (id (modbus 1)) (point \"flow\" (id (modbus (holding 0))) readable (type float32) (count 2) (engineering-unit \"m3/h\")) (point \"mode\" (id (modbus (holding 10))) readable (static 1)))");
+	config = load_ok("(device \"dev-1\" (id (modbus 1)) (point \"flow\" (id (modbus (holding 0))) readable (type float32) (count 2) (unit \"m3/h\")) (point \"mode\" (id (modbus (holding 10))) readable (static 1)))");
 	dev = config.devices[0];
-	ASSERT_EQ(strcmp(dev->points[0].engineering_unit, "m3/h"), 0);
-	ASSERT(dev->points[1].engineering_unit == dev->points[0].engineering_unit);
-	ASSERT(dev->points[2].engineering_unit == NULL);
-	EXPECT_ERROR("(device \"dev-1\" (id (modbus 1)) (point \"flow\" (id (modbus (holding 0))) readable (engineering-unit \"0123456789abcdef\")))",
-		     "engineering-unit is longer than 15 bytes");
-	EXPECT_ERROR("(device \"dev-1\" (id (modbus 1)) (point \"flag\" (id (modbus (coil 0))) readable (engineering-unit \"bar\")))",
+	ASSERT_EQ(strcmp(dev->points[0].unit, "m3/h"), 0);
+	ASSERT(dev->points[1].unit == dev->points[0].unit);
+	ASSERT(dev->points[2].unit == NULL);
+	EXPECT_ERROR("(device \"dev-1\" (id (modbus 1)) (point \"flow\" (id (modbus (holding 0))) readable (unit \"0123456789abcdef\")))",
+		     "unit is longer than 15 bytes");
+	EXPECT_ERROR("(device \"dev-1\" (id (modbus 1)) (point \"flag\" (id (modbus (coil 0))) readable (unit \"bar\")))",
 		     "needs a numeric point");
 }
 
