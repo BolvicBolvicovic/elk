@@ -120,6 +120,52 @@ can be tested alone, and are (see `tests/`).
 
 Headers sit next to their `.c` files.
 
+## Object model
+
+A context owns five kinds of object, each in one table of its arena and reached through a small
+function interface:
+
+- **Link** (medium): a TCP listener and its pool, a UDP socket, a serial port, PTY or fd,
+  optionally TLS. It moves bytes or datagrams and reports peers; it knows no protocol. Endpoints and
+  remotes use the same links (a remote is an outbound link). A link is internal, the byte-moving half
+  of an endpoint, and has no public object: the endpoint's options, faults and `elk_remove_endpoint()`
+  are how a program controls it.
+- **Endpoint**: one link plus one protocol adapter (Modbus MBAP, RTU, ASCII, ...) and its options.
+  The eight transports are endpoint presets. C (`elk_endpoint_*`), Python (`Endpoint`), HTTP
+  (`/api/endpoint/...`), the config (`(endpoint ...)`, `--endpoint`) and the source
+  (`src/endpoint/`) all say endpoint; "server" means the whole that runs every endpoint of a context.
+- **Remote**: an outbound connection of the context (a Modbus client target, an MQTT broker).
+- **Device**: the simulated model (points, behaviours, machines, actions, value faults). A device
+  never references a link or an endpoint.
+- **Binding**: endpoint + device, stored as the device's list of endpoint ids. The per-protocol
+  address of a device stays on the device, in one id struct with one optional member per protocol
+  (`.modbus` unit id, `.mqtt` topic prefix; an unset member means that protocol does not serve the
+  device); in config, `(id (modbus 5) (mqtt "/my-device"))`. `(server-id ...)` is not addressing: it
+  is the byte FC 17 returns. An endpoint with no binding binds every device by id. An endpoint
+  resolves its devices when it is created, so a binding changed later only affects endpoints created
+  afterwards, and `elk_device_remove_endpoint()` refuses a binding an open endpoint still serves.
+
+Rules:
+
+- Objects are named by pointer (devices, endpoints) or by name (remotes). A pointer is invalid once
+  its object is removed, and may name a new object after the arena reuses the slot (removed devices
+  and remotes wait in a spare list, because the arena frees nothing).
+- One step loop and one `os_wait` drive everything, which keeps runs deterministic and leaves room
+  for a virtual clock. The context supervises each endpoint and remote: start, stop, restart and
+  health, one at a time.
+- Faults sit at two levels: value faults and the device `restart` (a power cycle of the model) on
+  the device; endpoint faults (delay, drop, disconnect, corrupt, and the restart of the endpoint
+  itself) on the endpoint, for any protocol. The device fault `error` is protocol-neutral; each
+  adapter maps it to its own error.
+- Declarative first: the options structs (`elk_options_t` and the ones inside it) describe a whole
+  context, `elk_build()` builds it, and the config loader and Python fill the same structs, so the
+  three surfaces share one path. The imperative calls (`elk_device_add_point()`, `elk_set_fault()`,
+  `elk_remove_*`) change a running context. Machines, point actions, function codes and custom
+  faults are not fields: they stay config forms, and C and Python register callbacks instead.
+- The high-level path (declare, then `elk_run()`) is built on the low-level one, which stays public:
+  `elk_step()`, `elk_poll_fds()` and `elk_endpoint_step()` carry Python asyncio, the wasm runtime
+  and hosts with their own event loop.
+
 ## Device model
 
 - A `device_t` has four tables (`coil`, `discrete`, `input`, `holding`), each 65536 values.
