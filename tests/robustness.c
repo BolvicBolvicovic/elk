@@ -57,16 +57,16 @@ fixture_start(fixture_t* f, elk_transport_t mode)
 	elk_point_t		p = { .id.modbus.space = ELK_HOLDING, .id.modbus.address = 0, .type = ELK_TYPE_U16,
 				      .kind = ELK_POINT_STATIC, .value = 0x1234, .readable = true };
 	elk_endpoint_options_t	o = elk_endpoint_options_defaults();
-	elk_device_t*	dev = NULL;
+	elk_device_id_t	dev = ELK_DEVICE_NONE;
 
 	elk_create(&f->ctx);
 	f->transport = mode;
 	f->port = ts_free_port();
 	ASSERT_MSG(f->ctx, "mode %d: no context", (int)mode);
 	elk_add_device(f->ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "robust", &dev);
-	ASSERT_MSG(dev, "mode %d: no device", (int)mode);
-	ASSERT_MSG(elk_device_add_point(dev, &p) == ELK_OK, "mode %d: add point", (int)mode);
-	ASSERT_MSG(elk_device_add_endpoint(dev, "ep") == ELK_OK, "mode %d: bind endpoint", (int)mode);
+	ASSERT_MSG(dev.index != ELK_DEVICE_NONE.index, "mode %d: no device", (int)mode);
+	ASSERT_MSG(elk_device_add_point(f->ctx, dev, &p) == ELK_OK, "mode %d: add point", (int)mode);
+	ASSERT_MSG(elk_device_add_endpoint(f->ctx, dev, "ep") == ELK_OK, "mode %d: bind endpoint", (int)mode);
 	o.id = "ep";
 	o.transport = mode;
 	o.port = f->port;

@@ -27,13 +27,13 @@ enum
 static void
 setup(elk_t** ctx)
 {
-	elk_device_t*	dev = NULL;
+	elk_device_id_t	dev = ELK_DEVICE_NONE;
 	elk_point_t	p   = { .id.modbus.space = ELK_HOLDING, .id.modbus.address = 0, .type = ELK_TYPE_U16, .value = 0x1234, .readable = true };
 
 	ASSERT_EQ(elk_create(ctx), ELK_OK);
 	ASSERT_EQ(elk_add_device(*ctx, &(elk_protocol_ids_t){ .modbus = { .address = 3 } }, "link", &dev), ELK_OK);
-	ASSERT_EQ(elk_device_add_point(dev, &p), ELK_OK);
-	ASSERT_EQ(elk_device_add_endpoint(dev, "ep"), ELK_OK);
+	ASSERT_EQ(elk_device_add_point(*ctx, dev, &p), ELK_OK);
+	ASSERT_EQ(elk_device_add_endpoint(*ctx, dev, "ep"), ELK_OK);
 }
 
 /* Serves the endpoint for @p ms. */
@@ -74,7 +74,7 @@ restart_fault(u32 percent, u32 delay_ms)
 static void
 host_write(elk_t* ctx, u16 value)
 {
-	ASSERT_EQ(elk_device_write(elk_device_at(ctx, 0), ELK_HOLDING, 0, 1, &value), ELK_OK);
+	ASSERT_EQ(elk_device_write(ctx, elk_device_at(ctx, 0), ELK_HOLDING, 0, 1, &value), ELK_OK);
 }
 
 static elk_endpoint_t*
@@ -144,11 +144,11 @@ TEST(LinkDropOnTcpKeepsTheConnection)
 	DEFER(ts_defer_close_fd, &fd);
 	ASSERT(fd >= 0);
 	ASSERT_EQ(counter(endpoint, "drop"), 0);
-	ASSERT_EQ(elk_set_fault(endpoint, ELK_FAULT_DROP, &f), ELK_OK);
+	ASSERT_EQ(elk_set_fault(ctx, endpoint, ELK_FAULT_DROP, &f), ELK_OK);
 	ASSERT(!tcp_ask(endpoint, fd, reply, 100));
 	ASSERT(ts_no_data(fd, 50));
 	ASSERT_EQ(counter(endpoint, "drop"), 1);
-	ASSERT_EQ(elk_clear_fault(endpoint, ELK_FAULT_DROP), ELK_OK);
+	ASSERT_EQ(elk_clear_fault(ctx, endpoint, ELK_FAULT_DROP), ELK_OK);
 	ASSERT(tcp_ask(endpoint, fd, reply, 100));	/* same connection, answered */
 	ASSERT_EQ(reply[8], 2);
 	ASSERT_EQ(counter(endpoint, "drop"), 1);
@@ -172,7 +172,7 @@ TEST(LinkDelayOnTcpHoldsTheReply)
 	DEFER(ts_defer_close_fd, &fd);
 	ASSERT(fd >= 0);
 	f.delay_ms = 300;
-	ASSERT_EQ(elk_set_fault(endpoint, ELK_FAULT_DELAY, &f), ELK_OK);
+	ASSERT_EQ(elk_set_fault(ctx, endpoint, ELK_FAULT_DELAY, &f), ELK_OK);
 	ASSERT(ts_mbap_send(fd, 3, 1, READ_REQ, sizeof(READ_REQ)));
 	pump(endpoint, 150);
 	ASSERT(ts_no_data(fd, 1));	/* not before the delay */
@@ -201,8 +201,8 @@ TEST(LinkDelayAddsToTheDeviceDelay)
 	DEFER(ts_defer_close_fd, &fd);
 	link.delay_ms  = 200;
 	dev_f.delay_ms = 200;
-	ASSERT_EQ(elk_set_fault(endpoint, ELK_FAULT_DELAY, &link), ELK_OK);
-	ASSERT_EQ(elk_device_set_fault(elk_device_at(ctx, 0), ELK_FAULT_DELAY, &dev_f), ELK_OK);
+	ASSERT_EQ(elk_set_fault(ctx, endpoint, ELK_FAULT_DELAY, &link), ELK_OK);
+	ASSERT_EQ(elk_device_set_fault(ctx, elk_device_at(ctx, 0), ELK_FAULT_DELAY, &dev_f), ELK_OK);
 	ASSERT(ts_mbap_send(fd, 3, 1, READ_REQ, sizeof(READ_REQ)));
 	pump(endpoint, 350);
 	ASSERT(ts_no_data(fd, 1));	/* 200 + 200 ms in all */
@@ -225,7 +225,7 @@ TEST(LinkDisconnectClosesTheTcpConnection)
 	DEFER(ts_defer_endpoint_close, &endpoint);
 	fd = ts_connect_loopback(port, AF_INET, 1000);
 	DEFER(ts_defer_close_fd, &fd);
-	ASSERT_EQ(elk_set_fault(endpoint, ELK_FAULT_DISCONNECT, &f), ELK_OK);
+	ASSERT_EQ(elk_set_fault(ctx, endpoint, ELK_FAULT_DISCONNECT, &f), ELK_OK);
 	ASSERT(ts_mbap_send(fd, 3, 1, READ_REQ, sizeof(READ_REQ)));
 	pump(endpoint, 100);
 	ASSERT(ts_wait_eof(fd, 500));
@@ -257,7 +257,7 @@ TEST(LinkDisconnectReportsTheDisconnectFaultReason)
 	ASSERT_EQ(elk_endpoint_set_connection_hook(endpoint, on_connection, &reason), ELK_OK);
 	fd = ts_connect_loopback(port, AF_INET, 1000);
 	DEFER(ts_defer_close_fd, &fd);
-	ASSERT_EQ(elk_set_fault(endpoint, ELK_FAULT_DISCONNECT, &f), ELK_OK);
+	ASSERT_EQ(elk_set_fault(ctx, endpoint, ELK_FAULT_DISCONNECT, &f), ELK_OK);
 	ASSERT(ts_mbap_send(fd, 3, 1, READ_REQ, sizeof(READ_REQ)));
 	pump(endpoint, 100);
 	ASSERT_EQ(reason, ELK_CLOSE_DISCONNECT_FAULT);
@@ -281,7 +281,7 @@ TEST(LinkCorruptOnTcpFlipsOneByte)
 	fd = ts_connect_loopback(port, AF_INET, 1000);
 	DEFER(ts_defer_close_fd, &fd);
 	ASSERT(tcp_ask(endpoint, fd, clean, 50));
-	ASSERT_EQ(elk_set_fault(endpoint, ELK_FAULT_CORRUPT, &f), ELK_OK);
+	ASSERT_EQ(elk_set_fault(ctx, endpoint, ELK_FAULT_CORRUPT, &f), ELK_OK);
 	ASSERT(tcp_ask(endpoint, fd, bad, 50));
 	ASSERT_EQ(differing(clean, bad, TCP_REPLY_LEN), 1);
 	ASSERT_EQ(counter(endpoint, "corrupt"), 1);
@@ -307,7 +307,7 @@ TEST(LinkCorruptOnRtuTcpFlipsOneByte)
 	ASSERT(ts_rtu_send(fd, 3, READ_REQ, sizeof(READ_REQ), true));
 	pump(endpoint, 100);
 	ASSERT(ts_recv_exact(fd, clean, sizeof(clean), 100));
-	ASSERT_EQ(elk_set_fault(endpoint, ELK_FAULT_CORRUPT, &f), ELK_OK);
+	ASSERT_EQ(elk_set_fault(ctx, endpoint, ELK_FAULT_CORRUPT, &f), ELK_OK);
 	ASSERT(ts_rtu_send(fd, 3, READ_REQ, sizeof(READ_REQ), true));
 	pump(endpoint, 100);
 	ASSERT(ts_recv_exact(fd, bad, sizeof(bad), 100));
@@ -338,13 +338,13 @@ TEST(LinkDropAndCorruptOnUdp)
 	pump(endpoint, 50);
 	ASSERT_EQ(ts_udp_recv(fd, clean, sizeof(clean), 100), TCP_REPLY_LEN);
 
-	ASSERT_EQ(elk_set_fault(endpoint, ELK_FAULT_DROP, &drop), ELK_OK);
+	ASSERT_EQ(elk_set_fault(ctx, endpoint, ELK_FAULT_DROP, &drop), ELK_OK);
 	ASSERT(ts_mbap_send(fd, 3, 1, READ_REQ, sizeof(READ_REQ)));
 	pump(endpoint, 50);
 	ASSERT_EQ(ts_udp_recv(fd, bad, sizeof(bad), 50), -1);
-	ASSERT_EQ(elk_clear_fault(endpoint, ELK_FAULT_DROP), ELK_OK);
+	ASSERT_EQ(elk_clear_fault(ctx, endpoint, ELK_FAULT_DROP), ELK_OK);
 
-	ASSERT_EQ(elk_set_fault(endpoint, ELK_FAULT_CORRUPT, &corrupt), ELK_OK);
+	ASSERT_EQ(elk_set_fault(ctx, endpoint, ELK_FAULT_CORRUPT, &corrupt), ELK_OK);
 	ASSERT(ts_mbap_send(fd, 3, 1, READ_REQ, sizeof(READ_REQ)));
 	pump(endpoint, 50);
 	n = ts_udp_recv(fd, bad, sizeof(bad), 100);
@@ -371,7 +371,7 @@ TEST(LinkDelayOnUdpHoldsTheReply)
 	fd = ts_udp_loopback(port, AF_INET, 1000);
 	DEFER(ts_defer_close_fd, &fd);
 	f.delay_ms = 300;
-	ASSERT_EQ(elk_set_fault(endpoint, ELK_FAULT_DELAY, &f), ELK_OK);
+	ASSERT_EQ(elk_set_fault(ctx, endpoint, ELK_FAULT_DELAY, &f), ELK_OK);
 	ASSERT(ts_mbap_send(fd, 3, 1, READ_REQ, sizeof(READ_REQ)));
 	pump(endpoint, 150);
 	ASSERT(ts_no_data(fd, 1));
@@ -400,12 +400,12 @@ TEST(LinkDropOnTheSerialLine)
 	o.frame_gap_ms = 2;
 	ASSERT_EQ(elk_endpoint_create(ctx, &o, &endpoint), ELK_OK);
 	DEFER(ts_defer_endpoint_close, &endpoint);
-	ASSERT_EQ(elk_set_fault(endpoint, ELK_FAULT_DROP, &f), ELK_OK);
+	ASSERT_EQ(elk_set_fault(ctx, endpoint, ELK_FAULT_DROP, &f), ELK_OK);
 	ASSERT(ts_rtu_send(pair[0], 3, READ_REQ, sizeof(READ_REQ), true));
 	pump(endpoint, 100);
 	ASSERT(ts_no_data(pair[0], 50));
 	ASSERT_EQ(counter(endpoint, "drop"), 1);
-	ASSERT_EQ(elk_clear_fault(endpoint, ELK_FAULT_DROP), ELK_OK);
+	ASSERT_EQ(elk_clear_fault(ctx, endpoint, ELK_FAULT_DROP), ELK_OK);
 	ASSERT(ts_rtu_send(pair[0], 3, READ_REQ, sizeof(READ_REQ), true));
 	pump(endpoint, 100);
 	ASSERT(ts_recv_exact(pair[0], reply, sizeof(reply), 100));
@@ -438,9 +438,9 @@ TEST(LinkCorruptAndDelayOnTheSerialLine)
 	pump(endpoint, 100);
 	ASSERT(ts_recv_exact(pair[0], clean, sizeof(clean), 100));
 
-	ASSERT_EQ(elk_set_fault(endpoint, ELK_FAULT_CORRUPT, &corrupt), ELK_OK);
+	ASSERT_EQ(elk_set_fault(ctx, endpoint, ELK_FAULT_CORRUPT, &corrupt), ELK_OK);
 	delay.delay_ms = 250;
-	ASSERT_EQ(elk_set_fault(endpoint, ELK_FAULT_DELAY, &delay), ELK_OK);
+	ASSERT_EQ(elk_set_fault(ctx, endpoint, ELK_FAULT_DELAY, &delay), ELK_OK);
 	ASSERT(ts_rtu_send(pair[0], 3, READ_REQ, sizeof(READ_REQ), true));
 	pump(endpoint, 120);
 	ASSERT(ts_no_data(pair[0], 1));
@@ -470,13 +470,13 @@ TEST(LinkRestartOnTheSerialLineGoesSilentThenAnswersAgain)
 	ASSERT_EQ(elk_endpoint_create(ctx, &o, &endpoint), ELK_OK);
 	DEFER(ts_defer_endpoint_close, &endpoint);
 	host_write(ctx, 0x4321);
-	ASSERT_EQ(elk_set_fault(endpoint, ELK_FAULT_RESTART, &f), ELK_OK);
+	ASSERT_EQ(elk_set_fault(ctx, endpoint, ELK_FAULT_RESTART, &f), ELK_OK);
 	ASSERT(ts_rtu_send(pair[0], 3, READ_REQ, sizeof(READ_REQ), true));
 	pump(endpoint, 50);
 	down_at = os_now_ms();
 	ASSERT(ts_no_data(pair[0], 30));
 	ASSERT_EQ(counter(endpoint, "restart"), 1);
-	ASSERT_EQ(elk_clear_fault(endpoint, ELK_FAULT_RESTART), ELK_OK);
+	ASSERT_EQ(elk_clear_fault(ctx, endpoint, ELK_FAULT_RESTART), ELK_OK);
 
 	ASSERT(ts_rtu_send(pair[0], 3, READ_REQ, sizeof(READ_REQ), true));	/* sent while down: lost */
 	pump(endpoint, 60);
@@ -511,7 +511,7 @@ TEST(LinkScheduleFiresOnExactlyTheFirstReplies)
 	f.percent           = 0;
 	f.schedule_count    = 1;
 	f.schedule[0].count = 2;
-	ASSERT_EQ(elk_set_fault(endpoint, ELK_FAULT_DROP, &f), ELK_OK);
+	ASSERT_EQ(elk_set_fault(ctx, endpoint, ELK_FAULT_DROP, &f), ELK_OK);
 	ASSERT(!tcp_ask(endpoint, fd, reply, 60));
 	ASSERT(!tcp_ask(endpoint, fd, reply, 60));
 	ASSERT(tcp_ask(endpoint, fd, reply, 60));
@@ -541,7 +541,7 @@ TEST(LinkRestartClosesTheConnectionsAndRefusesNewOnesWhileDown)
 	fd = ts_connect_loopback(port, AF_INET, 1000);
 	DEFER(ts_defer_close_fd, &fd);
 	ASSERT(fd >= 0);
-	ASSERT_EQ(elk_set_fault(endpoint, ELK_FAULT_RESTART, &f), ELK_OK);
+	ASSERT_EQ(elk_set_fault(ctx, endpoint, ELK_FAULT_RESTART, &f), ELK_OK);
 	ASSERT(ts_mbap_send(fd, 3, 1, READ_REQ, sizeof(READ_REQ)));
 	pump(endpoint, 50);
 	down_at = os_now_ms();
@@ -554,7 +554,7 @@ TEST(LinkRestartClosesTheConnectionsAndRefusesNewOnesWhileDown)
 	ASSERT(late < 0);
 	late = -1;
 
-	ASSERT_EQ(elk_clear_fault(endpoint, ELK_FAULT_RESTART), ELK_OK);
+	ASSERT_EQ(elk_clear_fault(ctx, endpoint, ELK_FAULT_RESTART), ELK_OK);
 	pump_until(endpoint, down_at + 400);	/* past the down time */
 	late = ts_connect_loopback(port, AF_INET, 1000);
 	ASSERT(late >= 0);
@@ -590,12 +590,12 @@ restart_keeps_the_port(elk_transport_t mode)
 				    ts_connect_loopback(got.port, AF_INET, 1000);
 	DEFER(ts_defer_close_fd, &fd);
 	ASSERT(fd >= 0);
-	ASSERT_EQ(elk_set_fault(endpoint, ELK_FAULT_RESTART, &f), ELK_OK);
+	ASSERT_EQ(elk_set_fault(ctx, endpoint, ELK_FAULT_RESTART, &f), ELK_OK);
 	ASSERT(ts_mbap_send(fd, 3, 1, READ_REQ, sizeof(READ_REQ)));
 	pump(endpoint, 50);
 	down_at = os_now_ms();
 	ASSERT_EQ(counter(endpoint, "restart"), 1);
-	ASSERT_EQ(elk_clear_fault(endpoint, ELK_FAULT_RESTART), ELK_OK);
+	ASSERT_EQ(elk_clear_fault(ctx, endpoint, ELK_FAULT_RESTART), ELK_OK);
 	pump_until(endpoint, down_at + 300);	/* past the down time */
 	ts_defer_close_fd(&fd);
 	if (mode == ELK_TRANSPORT_UDP)
@@ -644,11 +644,11 @@ TEST(LinkRestartWithoutDownTimeReopensAtTheNextStep)
 	DEFER(ts_defer_endpoint_close, &endpoint);
 	fd = ts_connect_loopback(port, AF_INET, 1000);
 	DEFER(ts_defer_close_fd, &fd);
-	ASSERT_EQ(elk_set_fault(endpoint, ELK_FAULT_RESTART, &f), ELK_OK);
+	ASSERT_EQ(elk_set_fault(ctx, endpoint, ELK_FAULT_RESTART, &f), ELK_OK);
 	ASSERT(ts_mbap_send(fd, 3, 1, READ_REQ, sizeof(READ_REQ)));
 	pump(endpoint, 50);
 	ASSERT(ts_wait_eof(fd, 500));
-	ASSERT_EQ(elk_clear_fault(endpoint, ELK_FAULT_RESTART), ELK_OK);
+	ASSERT_EQ(elk_clear_fault(ctx, endpoint, ELK_FAULT_RESTART), ELK_OK);
 	again = ts_connect_loopback(port, AF_INET, 1000);	/* the listener is back */
 	DEFER(ts_defer_close_fd, &again);
 	ASSERT(again >= 0);
@@ -681,7 +681,7 @@ TEST(LinkRestartByScheduleFiresOnceAndEveryConnectionGoes)
 	ASSERT(a >= 0 && b >= 0);
 	f.schedule_count    = 1;
 	f.schedule[0].count = 1;
-	ASSERT_EQ(elk_set_fault(endpoint, ELK_FAULT_RESTART, &f), ELK_OK);
+	ASSERT_EQ(elk_set_fault(ctx, endpoint, ELK_FAULT_RESTART, &f), ELK_OK);
 	pump(endpoint, 20);
 	ASSERT(ts_mbap_send(a, 3, 1, READ_REQ, sizeof(READ_REQ)));
 	pump(endpoint, 50);
@@ -734,13 +734,13 @@ TEST(LinkRestartOnUdpClosesTheSocketAndBindsItAgain)
 	DEFER(ts_defer_close_fd, &fd);
 	ASSERT(fd >= 0);
 	host_write(ctx, 0x4321);
-	ASSERT_EQ(elk_set_fault(endpoint, ELK_FAULT_RESTART, &f), ELK_OK);
+	ASSERT_EQ(elk_set_fault(ctx, endpoint, ELK_FAULT_RESTART, &f), ELK_OK);
 	ASSERT(ts_mbap_send(fd, 3, 1, READ_REQ, sizeof(READ_REQ)));
 	pump(endpoint, 50);
 	down_at = os_now_ms();
 	ASSERT_EQ(ts_udp_recv(fd, reply, sizeof(reply), 50), -1);	/* no reply, and the socket is gone */
 	ASSERT_EQ(counter(endpoint, "restart"), 1);
-	ASSERT_EQ(elk_clear_fault(endpoint, ELK_FAULT_RESTART), ELK_OK);
+	ASSERT_EQ(elk_clear_fault(ctx, endpoint, ELK_FAULT_RESTART), ELK_OK);
 	(void)ts_mbap_send(fd, 3, 2, READ_REQ, sizeof(READ_REQ));	/* nobody listens */
 	pump(endpoint, 40);
 	ASSERT_EQ(ts_udp_recv(fd, reply, sizeof(reply), 20), -1);
@@ -772,11 +772,11 @@ TEST(LinkRestartRetriesWhileThePortIsTaken)
 	DEFER(ts_defer_endpoint_close, &endpoint);
 	fd = ts_connect_loopback(port, AF_INET, 1000);
 	DEFER(ts_defer_close_fd, &fd);
-	ASSERT_EQ(elk_set_fault(endpoint, ELK_FAULT_RESTART, &f), ELK_OK);
+	ASSERT_EQ(elk_set_fault(ctx, endpoint, ELK_FAULT_RESTART, &f), ELK_OK);
 	ASSERT(ts_mbap_send(fd, 3, 1, READ_REQ, sizeof(READ_REQ)));
 	pump(endpoint, 50);
 	ASSERT(ts_wait_eof(fd, 500));
-	ASSERT_EQ(elk_clear_fault(endpoint, ELK_FAULT_RESTART), ELK_OK);
+	ASSERT_EQ(elk_clear_fault(ctx, endpoint, ELK_FAULT_RESTART), ELK_OK);
 	/* While the endpoint is down another process takes its port. */
 	ASSERT(os_addr_parse(&addr, "127.0.0.1", port));
 	thief = os_tcp_listen(&addr, 4);
@@ -807,14 +807,14 @@ TEST(LinkRejectsWhatALinkCannotDo)
 
 	DEFER(ts_defer_destroy, &ctx);
 	setup(&ctx);
-	ASSERT_EQ(elk_device_add_endpoint(elk_device_at(ctx, 0), "tcp"), ELK_OK);
-	ASSERT_EQ(elk_device_add_endpoint(elk_device_at(ctx, 0), "udp"), ELK_OK);
+	ASSERT_EQ(elk_device_add_endpoint(ctx, elk_device_at(ctx, 0), "tcp"), ELK_OK);
+	ASSERT_EQ(elk_device_add_endpoint(ctx, elk_device_at(ctx, 0), "udp"), ELK_OK);
 	tcp = make_server(ctx, ELK_TRANSPORT_TCP, "tcp", &port);
 	udp = make_server(ctx, ELK_TRANSPORT_UDP, "udp", &port);
 	ASSERT(tcp != NULL && udp != NULL);
 
-	ASSERT_EQ(elk_set_fault(tcp, ELK_FAULT_ERROR, &f), ELK_ERR_INVALID);
-	ASSERT_EQ(elk_set_fault(tcp, ELK_FAULT_RESTART, &f), ELK_OK);	/* the restart of an endpoint */
+	ASSERT_EQ(elk_set_fault(ctx, tcp, ELK_FAULT_ERROR, &f), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_set_fault(ctx, tcp, ELK_FAULT_RESTART, &f), ELK_OK);	/* the restart of an endpoint */
 	ASSERT(elk_endpoint_fault(tcp, ELK_FAULT_RESTART, &got));
 	ASSERT_EQ(got.percent, 100);
 	ASSERT_EQ(got.mode, ELK_CORRUPT_PDU);
@@ -822,52 +822,52 @@ TEST(LinkRejectsWhatALinkCannotDo)
 	ASSERT(!elk_endpoint_fault(tcp, ELK_FAULT_DROP, &got));
 	ASSERT(!elk_endpoint_fault(tcp, ELK_FAULT_ERROR, &got));
 	ASSERT(!elk_endpoint_fault(NULL, ELK_FAULT_RESTART, &got));
-	ASSERT_EQ(elk_set_fault(udp, ELK_FAULT_RESTART, &f), ELK_OK);	/* in every mode */
-	ASSERT_EQ(elk_clear_fault(tcp, ELK_FAULT_RESTART), ELK_OK);
-	ASSERT_EQ(elk_set_fault(tcp, ELK_FAULT_SENSOR_DISCONNECT, &f), ELK_ERR_INVALID);
-	ASSERT_EQ(elk_set_fault(tcp, ELK_FAULT_KIND_COUNT, &f), ELK_ERR_INVALID);
-	ASSERT_EQ(elk_set_fault(tcp, ELK_FAULT_DROP, NULL), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_set_fault(ctx, udp, ELK_FAULT_RESTART, &f), ELK_OK);	/* in every mode */
+	ASSERT_EQ(elk_clear_fault(ctx, tcp, ELK_FAULT_RESTART), ELK_OK);
+	ASSERT_EQ(elk_set_fault(ctx, tcp, ELK_FAULT_SENSOR_DISCONNECT, &f), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_set_fault(ctx, tcp, ELK_FAULT_KIND_COUNT, &f), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_set_fault(ctx, tcp, ELK_FAULT_DROP, NULL), ELK_ERR_INVALID);
 	ASSERT_EQ(elk_endpoint_set_fault(NULL, ELK_FAULT_DROP, &f), ELK_ERR_INVALID);
 
 	f = fault(ELK_FAULT_DISCONNECT, 100);
-	ASSERT_EQ(elk_set_fault(udp, ELK_FAULT_DISCONNECT, &f), ELK_ERR_INVALID);
-	ASSERT_EQ(elk_set_fault(tcp, ELK_FAULT_DISCONNECT, &f), ELK_OK);
+	ASSERT_EQ(elk_set_fault(ctx, udp, ELK_FAULT_DISCONNECT, &f), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_set_fault(ctx, tcp, ELK_FAULT_DISCONNECT, &f), ELK_OK);
 
 	bad = fault(ELK_FAULT_CORRUPT, 100);
 	bad.mode = ELK_CORRUPT_CHECKSUM;
-	ASSERT_EQ(elk_set_fault(tcp, ELK_FAULT_CORRUPT, &bad), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_set_fault(ctx, tcp, ELK_FAULT_CORRUPT, &bad), ELK_ERR_INVALID);
 	bad.mode = ELK_CORRUPT_REGISTER;
-	ASSERT_EQ(elk_set_fault(tcp, ELK_FAULT_CORRUPT, &bad), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_set_fault(ctx, tcp, ELK_FAULT_CORRUPT, &bad), ELK_ERR_INVALID);
 
 	bad = fault(ELK_FAULT_DELAY, 100);	/* delay_ms required */
-	ASSERT_EQ(elk_set_fault(tcp, ELK_FAULT_DELAY, &bad), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_set_fault(ctx, tcp, ELK_FAULT_DELAY, &bad), ELK_ERR_INVALID);
 	bad.delay_ms = 60001;
-	ASSERT_EQ(elk_set_fault(tcp, ELK_FAULT_DELAY, &bad), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_set_fault(ctx, tcp, ELK_FAULT_DELAY, &bad), ELK_ERR_INVALID);
 	bad = fault(ELK_FAULT_DROP, 101);
-	ASSERT_EQ(elk_set_fault(tcp, ELK_FAULT_DROP, &bad), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_set_fault(ctx, tcp, ELK_FAULT_DROP, &bad), ELK_ERR_INVALID);
 	bad = fault(ELK_FAULT_DROP, 100);
 	bad.delay_ms = 5;	/* an option of another kind */
-	ASSERT_EQ(elk_set_fault(tcp, ELK_FAULT_DROP, &bad), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_set_fault(ctx, tcp, ELK_FAULT_DROP, &bad), ELK_ERR_INVALID);
 	bad = fault(ELK_FAULT_DROP, 100);
 	bad.schedule_count    = 1;	/* a percent with a schedule */
 	bad.schedule[0].count = 1;
-	ASSERT_EQ(elk_set_fault(tcp, ELK_FAULT_DROP, &bad), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_set_fault(ctx, tcp, ELK_FAULT_DROP, &bad), ELK_ERR_INVALID);
 
-	ASSERT_EQ(elk_clear_fault(tcp, ELK_FAULT_DROP), ELK_ERR_INVALID);	/* not set */
-	ASSERT_EQ(elk_clear_fault(tcp, ELK_FAULT_DISCONNECT), ELK_OK);
-	ASSERT_EQ(elk_clear_fault(tcp, ELK_FAULT_DISCONNECT), ELK_ERR_INVALID);
-	ASSERT_EQ(elk_clear_fault(tcp, ELK_FAULT_ERROR), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_clear_fault(ctx, tcp, ELK_FAULT_DROP), ELK_ERR_INVALID);	/* not set */
+	ASSERT_EQ(elk_clear_fault(ctx, tcp, ELK_FAULT_DISCONNECT), ELK_OK);
+	ASSERT_EQ(elk_clear_fault(ctx, tcp, ELK_FAULT_DISCONNECT), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_clear_fault(ctx, tcp, ELK_FAULT_ERROR), ELK_ERR_INVALID);
 	ASSERT_EQ(elk_endpoint_clear_fault(NULL, ELK_FAULT_DROP), ELK_ERR_INVALID);
 
 	bad = fault(ELK_FAULT_RESTART, 100);	/* delay_ms is the down time: at most 60000 */
 	bad.delay_ms = 60001;
-	ASSERT_EQ(elk_set_fault(tcp, ELK_FAULT_RESTART, &bad), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_set_fault(ctx, tcp, ELK_FAULT_RESTART, &bad), ELK_ERR_INVALID);
 	bad.delay_ms = 60000;
-	ASSERT_EQ(elk_set_fault(tcp, ELK_FAULT_RESTART, &bad), ELK_OK);
+	ASSERT_EQ(elk_set_fault(ctx, tcp, ELK_FAULT_RESTART, &bad), ELK_OK);
 	bad = fault(ELK_FAULT_DROP, 100);
 	bad.delay_ms = 5;
-	ASSERT_EQ(elk_set_fault(tcp, ELK_FAULT_DROP, &bad), ELK_ERR_INVALID);
-	ASSERT_EQ(elk_set_fault(elk_device_at(ctx, 0), ELK_FAULT_DROP, &bad), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_set_fault(ctx, tcp, ELK_FAULT_DROP, &bad), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_set_fault(ctx, elk_device_at(ctx, 0), ELK_FAULT_DROP, &bad), ELK_ERR_INVALID);
 }
 
 TEST(LinkRestartOfADeviceHasNoDownTime)
@@ -877,9 +877,9 @@ TEST(LinkRestartOfADeviceHasNoDownTime)
 
 	DEFER(ts_defer_destroy, &ctx);
 	setup(&ctx);
-	ASSERT_EQ(elk_set_fault(elk_device_at(ctx, 0), ELK_FAULT_RESTART, &f), ELK_OK);
+	ASSERT_EQ(elk_set_fault(ctx, elk_device_at(ctx, 0), ELK_FAULT_RESTART, &f), ELK_OK);
 	f.delay_ms = 5;
-	ASSERT_EQ(elk_set_fault(elk_device_at(ctx, 0), ELK_FAULT_RESTART, &f), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_set_fault(ctx, elk_device_at(ctx, 0), ELK_FAULT_RESTART, &f), ELK_ERR_INVALID);
 }
 
 TEST(LinkMetricsListEveryKind)
@@ -939,10 +939,10 @@ answered_pattern(bool with_link, u32 count)
 	o.seed = 7;
 	ASSERT_EQ(elk_endpoint_create(ctx, &o, &endpoint), ELK_OK);
 	DEFER(ts_defer_endpoint_close, &endpoint);
-	ASSERT_EQ(elk_device_set_fault(elk_device_at(ctx, 0), ELK_FAULT_DROP, &device_drop), ELK_OK);
+	ASSERT_EQ(elk_device_set_fault(ctx, elk_device_at(ctx, 0), ELK_FAULT_DROP, &device_drop), ELK_OK);
 	link.delay_ms = 1;
 	if (with_link)
-		ASSERT_EQ(elk_set_fault(endpoint, ELK_FAULT_DELAY, &link), ELK_OK);
+		ASSERT_EQ(elk_set_fault(ctx, endpoint, ELK_FAULT_DELAY, &link), ELK_OK);
 	fd = ts_udp_loopback(o.port, AF_INET, 1000);
 	DEFER(ts_defer_close_fd, &fd);
 	for (u32 i = 0; i < count; i++)

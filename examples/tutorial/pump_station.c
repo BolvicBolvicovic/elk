@@ -66,7 +66,8 @@ enum
 /** @brief The simulated process and what the point callbacks count. */
 struct station
 {
-	elk_device_t*	dev;
+	elk_t*		ctx;			/**< context of the device */
+	elk_device_id_t	dev;
 	double			level;			/**< tank level, m */
 	double			run_s;			/**< pump run time, s */
 	double			sample_s;		/**< time since the last FIFO sample */
@@ -128,8 +129,8 @@ log_event(struct station* st, uint16_t code)
 	uint16_t slot = (uint16_t)(2 + st->events % (LOG_RECORDS - 1));
 	uint16_t count = (uint16_t)++st->events;
 
-	elk_device_write_file_records(st->dev, LOG_FILE, slot, 1, &code);
-	elk_device_write_file_records(st->dev, LOG_FILE, 1, 1, &count);
+	elk_device_write_file_records(st->ctx, st->dev, LOG_FILE, slot, 1, &code);
+	elk_device_write_file_records(st->ctx, st->dev, LOG_FILE, 1, 1, &count);
 }
 
 /** @brief Builds the device of the scenario. The failure text is in elk_last_error(ctx). */
@@ -168,21 +169,23 @@ build_device(elk_t* ctx, struct station* st, uint8_t unit)
 	};
 	uint16_t zeros[LOG_RECORDS] = { 0 };
 
+	st->ctx = ctx;
+
 	elk_result_t error = elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = unit } }, "Pump station", &st->dev);
 
 	if (error != ELK_OK)
 		return error;
 	for (size_t i = 0; i < sizeof(points) / sizeof(points[0]); i++)
 	{
-		error = elk_device_add_point(st->dev, &points[i]);
+		error = elk_device_add_point(ctx, st->dev, &points[i]);
 		if (error != ELK_OK)
 			return error;
 	}
 	st->level = 2.4;
 	st->setpoint = 2.5;
 	st->mode = MODE_AUTO;
-	error = elk_device_add_file_record(st->dev, LOG_FILE, 1, LOG_RECORDS, zeros);
-	return error != ELK_OK ? error : elk_device_add_fifo(st->dev, FIFO_ADDRESS, 0, NULL);
+	error = elk_device_add_file_record(ctx, st->dev, LOG_FILE, 1, LOG_RECORDS, zeros);
+	return error != ELK_OK ? error : elk_device_add_fifo(ctx, st->dev, FIFO_ADDRESS, 0, NULL);
 }
 
 /**
@@ -193,7 +196,7 @@ build_device(elk_t* ctx, struct station* st, uint8_t unit)
  * so the station repairs it instead.
  */
 static void
-on_setpoint_write(void* user, elk_device_t* dev, const elk_access_t* a)
+on_setpoint_write(void* user, elk_t* ctx, elk_device_id_t dev, const elk_access_t* a)
 {
 	struct station*	st = user;
 	uint32_t	end = a->address + a->count;
@@ -218,7 +221,7 @@ on_setpoint_write(void* user, elk_device_t* dev, const elk_access_t* a)
 		uint16_t regs[2];
 
 		regs_of(st->setpoint, regs);
-		elk_device_write(dev, ELK_HOLDING, HOLD_SETPOINT, 2, regs);
+		elk_device_write(ctx, dev, ELK_HOLDING, HOLD_SETPOINT, 2, regs);
 	}
 }
 
@@ -226,7 +229,7 @@ on_setpoint_write(void* user, elk_device_t* dev, const elk_access_t* a)
  * @brief On-write callback of the mode register: an unknown mode is put back to the last good one.
  */
 static void
-on_mode_write(void* user, elk_device_t* dev, const elk_access_t* a)
+on_mode_write(void* user, elk_t* ctx, elk_device_id_t dev, const elk_access_t* a)
 {
 	struct station*	st = user;
 
@@ -245,14 +248,15 @@ on_mode_write(void* user, elk_device_t* dev, const elk_access_t* a)
 		st->repaired++;
 		printf("  client write: FC %02X, mode %u is not a mode, %u put back\n",
 		       a->function_code, mode, st->mode);
-		elk_device_write(dev, ELK_HOLDING, HOLD_MODE, 1, &st->mode);
+		elk_device_write(ctx, dev, ELK_HOLDING, HOLD_MODE, 1, &st->mode);
 	}
 }
 
 /** @brief On-write callback of the run command coil: counts the accepted writes. */
 static void
-on_run_write(void* user, elk_device_t* dev, const elk_access_t* a)
+on_run_write(void* user, elk_t* ctx, elk_device_id_t dev, const elk_access_t* a)
 {
+	(void)ctx;
 	struct station*	st = user;
 
 	(void)dev;
@@ -265,27 +269,28 @@ on_run_write(void* user, elk_device_t* dev, const elk_access_t* a)
  *        client always reads the current of the running pump, however slow the host loop is.
  */
 static void
-on_current_read(void* user, elk_device_t* dev, const elk_access_t* a)
+on_current_read(void* user, elk_t* ctx, elk_device_id_t dev, const elk_access_t* a)
 {
 	struct station*	st = user;
 
 	(void)a;
-	elk_device_set_value(dev, ELK_INPUT, IN_CURRENT, st->pump ? 85 : 0);
+	elk_device_set_value(ctx, dev, ELK_INPUT, IN_CURRENT, st->pump ? 85 : 0);
 }
 
 /** @brief Moves the process forward by dt seconds and publishes it with host-side writes. */
 static void
 simulate(struct station* st, double dt)
 {
-	elk_device_t*	dev = st->dev;
+	elk_t*		ctx = st->ctx;
+	elk_device_id_t	dev = st->dev;
 	double			mode = MODE_AUTO;
 	double			setpoint = 2.5;
 	uint16_t		coil = 0;
 	bool			pump = st->pump;
 
-	elk_device_get_value(dev, ELK_HOLDING, HOLD_MODE, &mode);
-	elk_device_get_value(dev, ELK_HOLDING, HOLD_SETPOINT, &setpoint);
-	elk_device_read(dev, ELK_COIL, COIL_RUN, 1, &coil);
+	elk_device_get_value(ctx, dev, ELK_HOLDING, HOLD_MODE, &mode);
+	elk_device_get_value(ctx, dev, ELK_HOLDING, HOLD_SETPOINT, &setpoint);
+	elk_device_read(ctx, dev, ELK_COIL, COIL_RUN, 1, &coil);
 
 	if (mode == MODE_OFF)
 		pump = false;
@@ -304,7 +309,7 @@ simulate(struct station* st, double dt)
 	{
 		uint16_t v = pump;
 
-		elk_device_write(dev, ELK_COIL, COIL_RUN, 1, &v);
+		elk_device_write(ctx, dev, ELK_COIL, COIL_RUN, 1, &v);
 	}
 
 	st->level += (0.02 - (pump ? 0.05 : 0.0)) * dt;
@@ -327,17 +332,17 @@ simulate(struct station* st, double dt)
 		else
 			st->sample_count++;
 		st->samples[st->sample_count - 1] = (uint16_t)(st->level * 100);
-		elk_device_set_fifo(dev, FIFO_ADDRESS, (uint16_t)st->sample_count, st->samples);
+		elk_device_set_fifo(ctx, dev, FIFO_ADDRESS, (uint16_t)st->sample_count, st->samples);
 	}
 
 	/* set_value makes a point host-owned: right for sensor readings clients must not write. The
 	 * motor current is not published here: its on-read callback computes it when a client asks. */
-	elk_device_set_value(dev, ELK_INPUT, IN_LEVEL, st->level);
-	elk_device_set_value(dev, ELK_INPUT, IN_OUTFLOW, pump ? 120.0 : 0.0);
-	elk_device_set_value(dev, ELK_INPUT, IN_RUN_SECONDS, (double)(uint32_t)st->run_s);
-	elk_device_set_value(dev, ELK_DISCRETE, DISC_HIGH, st->high);
-	elk_device_set_value(dev, ELK_DISCRETE, DISC_LOW, st->low);
-	elk_device_set_value(dev, ELK_DISCRETE, DISC_RUNNING, pump);
+	elk_device_set_value(ctx, dev, ELK_INPUT, IN_LEVEL, st->level);
+	elk_device_set_value(ctx, dev, ELK_INPUT, IN_OUTFLOW, pump ? 120.0 : 0.0);
+	elk_device_set_value(ctx, dev, ELK_INPUT, IN_RUN_SECONDS, (double)(uint32_t)st->run_s);
+	elk_device_set_value(ctx, dev, ELK_DISCRETE, DISC_HIGH, st->high);
+	elk_device_set_value(ctx, dev, ELK_DISCRETE, DISC_LOW, st->low);
+	elk_device_set_value(ctx, dev, ELK_DISCRETE, DISC_RUNNING, pump);
 }
 
 static double
@@ -515,7 +520,7 @@ self_test(elk_endpoint_t* endpoint, const elk_endpoint_options_t* options, struc
 	check(exchange(endpoint, fd, unit, write_setpoint, sizeof(write_setpoint), r) == 5 && pdu[0] == 0x10,
 	      "FC 16 setpoint 3.0 m is accepted");
 	check(st->events == events_before + 1, "the on-write callback logged the setpoint event");
-	check(elk_device_get_value(st->dev, ELK_HOLDING, HOLD_SETPOINT, &sp) == ELK_OK && sp == 3.0,
+	check(elk_device_get_value(st->ctx, st->dev, ELK_HOLDING, HOLD_SETPOINT, &sp) == ELK_OK && sp == 3.0,
 	      "the host reads the new setpoint back");
 	check(exchange(endpoint, fd, unit, write_site, sizeof(write_site), r) == 2 && is_exception(pdu, 0x10, 2),
 	      "FC 16 on the read-only site name: exception 02");
@@ -523,7 +528,7 @@ self_test(elk_endpoint_t* endpoint, const elk_endpoint_options_t* options, struc
 	write_mode[4] = 7;
 	check(exchange(endpoint, fd, unit, write_mode, sizeof(write_mode), r) == 5 && pdu[0] == 6,
 	      "FC 06 mode 7 is applied, the on-write callback repairs it");
-	check(elk_device_get_value(st->dev, ELK_HOLDING, HOLD_MODE, &mode) == ELK_OK && mode == MODE_AUTO,
+	check(elk_device_get_value(st->ctx, st->dev, ELK_HOLDING, HOLD_MODE, &mode) == ELK_OK && mode == MODE_AUTO,
 	      "the mode reads back as the last good one");
 	write_mode[4] = MODE_MANUAL;
 	check(exchange(endpoint, fd, unit, write_mode, sizeof(write_mode), r) == 5, "FC 06 switches to manual");
@@ -554,7 +559,7 @@ self_test(elk_endpoint_t* endpoint, const elk_endpoint_options_t* options, struc
 
 	write_mode[4] = MODE_AUTO;
 	check(exchange(endpoint, fd, unit, write_mode, sizeof(write_mode), r) == 5, "FC 06 switches back to auto");
-	check(elk_device_get_string(st->dev, ELK_HOLDING, HOLD_SITE, text, sizeof(text)) == ELK_OK &&
+	check(elk_device_get_string(st->ctx, st->dev, ELK_HOLDING, HOLD_SITE, text, sizeof(text)) == ELK_OK &&
 	      strcmp(text, "NORTH-01") == 0, "the host reads the site name with elk_device_get_string");
 	check(st->repaired == 2 && st->accepted >= 5,
 	      "the callbacks repaired 2 writes and counted the accepted ones");
@@ -570,7 +575,7 @@ self_test(elk_endpoint_t* endpoint, const elk_endpoint_options_t* options, struc
  * 2 running), level in cm (u16), outflow in 0.1 m3/h (u16), repaired and accepted writes (u16 each).
  */
 static int
-status_block(void* user, elk_device_t* dev, uint8_t unit_id, uint8_t function_code,
+status_block(void* user, elk_t* ctx, elk_device_id_t dev, uint8_t unit_id, uint8_t function_code,
 	     const uint8_t* data, size_t len, uint8_t* reply, size_t reply_cap, size_t* reply_len)
 {
 	const struct station*	st = user;
@@ -585,10 +590,10 @@ status_block(void* user, elk_device_t* dev, uint8_t unit_id, uint8_t function_co
 	    data[0] != 1 ||
 	    reply_cap < 11)
 		return 3;				/* exception 03: unknown block */
-	elk_device_get_value(dev, ELK_HOLDING, HOLD_MODE, &mode);
-	elk_device_get_value(dev, ELK_INPUT, IN_LEVEL, &level);
-	elk_device_get_value(dev, ELK_INPUT, IN_OUTFLOW, &outflow);
-	elk_device_read(dev, ELK_DISCRETE, DISC_HIGH, 3, bits);
+	elk_device_get_value(ctx, dev, ELK_HOLDING, HOLD_MODE, &mode);
+	elk_device_get_value(ctx, dev, ELK_INPUT, IN_LEVEL, &level);
+	elk_device_get_value(ctx, dev, ELK_INPUT, IN_OUTFLOW, &outflow);
+	elk_device_read(ctx, dev, ELK_DISCRETE, DISC_HIGH, 3, bits);
 	for (int i = 0; i < 3; i++)
 		discrete[0] |= (uint8_t)((bits[i] ? 1 : 0) << i);
 	fields[0] = (uint16_t)(level * 100.0 + 0.5);
@@ -708,7 +713,7 @@ main(int argc, char** argv)
 	 * that id are served; without a config the endpoint falls back to "pump-station". */
 	if (!options.id || !options.id[0])
 		options.id = "pump-station";
-	if (elk_device_add_endpoint(st.dev, options.id) != ELK_OK)
+	if (elk_device_add_endpoint(ctx, st.dev, options.id) != ELK_OK)
 	{
 		fprintf(stderr, "device: %s\n", elk_last_error(ctx));
 		goto done;
@@ -716,22 +721,22 @@ main(int argc, char** argv)
 	{
 		elk_device_info_t info;
 
-		elk_device_info(st.dev, &info);
+		elk_device_info(ctx, st.dev, &info);
 		printf("device \"%s\", unit %u: %u holding, %u input, %u coil, %u discrete points\n", info.name,
 		       info.unit_id, info.point_count[ELK_HOLDING], info.point_count[ELK_INPUT],
 		       info.point_count[ELK_COIL], info.point_count[ELK_DISCRETE]);
 	}
 	/* Per-point callbacks: the on-write side reacts to client writes (and repairs bad values),
 	 * the on-read side refreshes the motor current just before it is served. */
-	if (elk_point_on_read(st.dev, ELK_INPUT, IN_CURRENT, on_current_read, &st) != ELK_OK ||
-	    elk_point_on_write(st.dev, ELK_HOLDING, HOLD_SETPOINT, on_setpoint_write, &st) != ELK_OK ||
-	    elk_point_on_write(st.dev, ELK_HOLDING, HOLD_MODE, on_mode_write, &st) != ELK_OK ||
-	    elk_point_on_write(st.dev, ELK_COIL, COIL_RUN, on_run_write, &st) != ELK_OK)
+	if (elk_point_on_read(ctx, st.dev, ELK_INPUT, IN_CURRENT, on_current_read, &st) != ELK_OK ||
+	    elk_point_on_write(ctx, st.dev, ELK_HOLDING, HOLD_SETPOINT, on_setpoint_write, &st) != ELK_OK ||
+	    elk_point_on_write(ctx, st.dev, ELK_HOLDING, HOLD_MODE, on_mode_write, &st) != ELK_OK ||
+	    elk_point_on_write(ctx, st.dev, ELK_COIL, COIL_RUN, on_run_write, &st) != ELK_OK)
 	{
 		fprintf(stderr, "callbacks: %s\n", elk_last_error(ctx));
 		goto done;
 	}
-	if (elk_device_add_function_code(st.dev, FC_STATUS_BLOCK, status_block, &st) != ELK_OK)
+	if (elk_device_add_function_code(ctx, st.dev, FC_STATUS_BLOCK, status_block, &st) != ELK_OK)
 	{
 		fprintf(stderr, "cannot define function code 0x%02X\n", FC_STATUS_BLOCK);
 		goto done;

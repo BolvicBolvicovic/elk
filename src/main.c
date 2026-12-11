@@ -396,13 +396,13 @@ print_url(const char* prefix, const char* host, uint16_t port)
 
 /** @brief True if the endpoint with this id (NULL: an endpoint without id) serves the device. */
 static inline bool
-serves(const elk_device_t* dev, const char* id)
+serves(elk_t* ctx, elk_device_id_t dev, const char* id)
 {
 	if (!id)
-		return elk_device_endpoint_at(dev, 0) == NULL;
-	for (size_t i = 0; elk_device_endpoint_at(dev, i); i++)
+		return elk_device_endpoint_at(ctx, dev, 0) == NULL;
+	for (size_t i = 0; elk_device_endpoint_at(ctx, dev, i); i++)
 	{
-		if (strcmp(elk_device_endpoint_at(dev, i), id) == 0)
+		if (strcmp(elk_device_endpoint_at(ctx, dev, i), id) == 0)
 			return true;
 	}
 	return false;
@@ -416,7 +416,7 @@ print_summary(elk_t* ctx, size_t index, const elk_endpoint_options_t* options)
 	size_t		count       = 0;
 
 	for (size_t i = 0; i < elk_device_count(ctx); i++)
-		count += serves(elk_device_at(ctx, i), options->id);
+		count += serves(ctx, elk_device_at(ctx, i), options->id);
 	if (options->id)
 		printf("[%s] ", options->id);
 
@@ -505,9 +505,9 @@ print_summary(elk_t* ctx, size_t index, const elk_endpoint_options_t* options)
 	{
 		elk_device_info_t info;
 
-		if (!serves(elk_device_at(ctx, i), options->id))
+		if (!serves(ctx, elk_device_at(ctx, i), options->id))
 			continue;
-		elk_device_info(elk_device_at(ctx, i), &info);
+		elk_device_info(ctx, elk_device_at(ctx, i), &info);
 		printf("  unit %-3u %-32s coils %u, discrete %u, input %u, holding %u, fault: %s%s\n",
 		       info.unit_id, info.name, info.point_count[ELK_COIL],
 		       info.point_count[ELK_DISCRETE], info.point_count[ELK_INPUT],
@@ -527,7 +527,7 @@ print_summary(elk_t* ctx, size_t index, const elk_endpoint_options_t* options)
 		{
 			elk_custom_fault_t	cfault;
 
-			if (!elk_device_custom_fault_at(elk_device_at(ctx, i), cf, &cfault))
+			if (!elk_device_custom_fault_at(ctx, elk_device_at(ctx, i), cf, &cfault))
 				break;
 			printf("           custom fault '%s', target ", cfault.name);
 			if (cfault.target.kind == ELK_FAULT_TARGET_POINT)
@@ -554,7 +554,7 @@ print_summary(elk_t* ctx, size_t index, const elk_endpoint_options_t* options)
 		{
 			elk_action_t action;
 
-			if (!elk_device_action_at(elk_device_at(ctx, i), a, &action))
+			if (!elk_device_action_at(ctx, elk_device_at(ctx, i), a, &action))
 				break;
 			printf("           %s %u %s%s%s", SPACE_NAMES[action.space], action.address,
 			       action.on_write ? "on-write" : "on-read",
@@ -597,15 +597,14 @@ static int
 run_health(const cli_t* cli, elk_t* ctx, const elk_endpoint_options_t* options)
 {
 	elk_device_info_t	info;
-	elk_device_t*	first = NULL;
+	elk_device_id_t	first = ELK_DEVICE_NONE;
 
-	for (size_t i = 0; i < elk_device_count(ctx) && !first; i++)
+	for (size_t i = 0; i < elk_device_count(ctx) && first.index == ELK_DEVICE_NONE.index; i++)
 	{
-		if (serves(elk_device_at(ctx, i), options->id))
+		if (serves(ctx, elk_device_at(ctx, i), options->id))
 			first = elk_device_at(ctx, i);
 	}
-	if (!first ||
-	    !elk_device_info(first, &info))
+	if (!elk_device_info(ctx, first, &info))
 	{
 		fprintf(stderr, "%s: no device to probe\n", cli->config_path);
 		return 1;

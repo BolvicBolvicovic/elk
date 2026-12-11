@@ -1,5 +1,6 @@
 /* Public C API (include/elk.h), driven in-process the way an embedding host would. */
 #define _GNU_SOURCE
+#include "api/elk_internal.h"
 #include "device/device.h"
 #include "vtest.h"
 #include "tests/tests_utils/test_case.h"
@@ -31,9 +32,10 @@ static const u8 READ_HOLDING[] = { FC_READ_HOLDING_REGISTERS, 0x00, 0x00, 0x00, 
 
 /* A custom fault handler that does nothing. */
 static elk_result_t
-noop_fault(void* user, elk_device_t* dev, const elk_fault_target_t* target,
+noop_fault(void* user, elk_t* ctx, elk_device_id_t dev, const elk_fault_target_t* target,
 	   const elk_access_t* access, bool fired)
 {
+	(void)ctx;
 	(void)user;
 	(void)dev;
 	(void)target;
@@ -44,9 +46,10 @@ noop_fault(void* user, elk_device_t* dev, const elk_fault_target_t* target,
 
 /* Answers a user-defined function code with the request data. */
 static int
-echo_function(void* user, elk_device_t* dev, uint8_t unit_id, uint8_t function_code,
+echo_function(void* user, elk_t* ctx, elk_device_id_t dev, uint8_t unit_id, uint8_t function_code,
 	      const uint8_t* data, size_t len, uint8_t* reply, size_t reply_cap, size_t* reply_len)
 {
+	(void)ctx;
 	(void)user;
 	(void)dev;
 	(void)unit_id;
@@ -134,7 +137,7 @@ TEST(ApiResultAndModeNames)
 TEST(ApiCharTimingIsValidated)
 {
 	elk_t*		ctx = NULL;
-	elk_device_t*	dev;
+	elk_device_id_t	dev;
 	elk_point_t		p = holding(0, 1);
 	elk_endpoint_options_t	o = elk_endpoint_options_defaults();
 
@@ -142,8 +145,8 @@ TEST(ApiCharTimingIsValidated)
 	ASSERT_EQ(elk_create(&ctx), ELK_OK);
 	DEFER(ts_defer_destroy, &ctx);
 	elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "d", &dev);
-	ASSERT_EQ(elk_device_add_point(dev, &p), ELK_OK);
-	ASSERT_EQ(elk_device_add_endpoint(dev, "ep"), ELK_OK);
+	ASSERT_EQ(elk_device_add_point(ctx, dev, &p), ELK_OK);
+	ASSERT_EQ(elk_device_add_endpoint(ctx, dev, "ep"), ELK_OK);
 	o.id = "ep";
 	o.char_timing = true;
 	ASSERT_EQ(elk_endpoint_check(ctx, &o) == ELK_ERR_INVALID &&
@@ -195,7 +198,7 @@ TEST(ApiBuildCreatesDevicesPointsAndEndpoint)
 		.endpoint_count = 1,
 	};
 	elk_endpoint_options_t	actual;
-	elk_device_t*		dev;
+	elk_device_id_t		dev;
 	double			value;
 
 	ASSERT_EQ(elk_build(&ctx, &opts), ELK_OK);
@@ -204,11 +207,11 @@ TEST(ApiBuildCreatesDevicesPointsAndEndpoint)
 	ASSERT_EQ(elk_device_count(ctx), 1);
 	ASSERT_EQ(elk_endpoint_at(ctx, 0) != NULL);
 	dev = elk_find_device(ctx, 7);
-	ASSERT(dev != NULL);
-	ASSERT_EQ(strcmp(elk_device_endpoint_at(dev, 0), "ep"), 0);
-	ASSERT_EQ(elk_device_get_value(dev, ELK_HOLDING, 0, &value), ELK_OK);
+	ASSERT(dev.index != ELK_DEVICE_NONE.index);
+	ASSERT_EQ(strcmp(elk_device_endpoint_at(ctx, dev, 0), "ep"), 0);
+	ASSERT_EQ(elk_device_get_value(ctx, dev, ELK_HOLDING, 0, &value), ELK_OK);
 	ASSERT_EQ(value, 42);
-	ASSERT_EQ(elk_device_get_value(dev, ELK_INPUT, 3, &value), ELK_OK);
+	ASSERT_EQ(elk_device_get_value(ctx, dev, ELK_INPUT, 3, &value), ELK_OK);
 	ASSERT_EQ(value, 9);
 	ASSERT_EQ(elk_endpoint_options(elk_endpoint_at(ctx, 0), &actual), ELK_OK);
 	ASSERT(actual.port != 0);
@@ -229,7 +232,7 @@ TEST(ApiBuildAppliesDeviceFaults)
 	ASSERT_EQ(elk_build(&ctx, &opts), ELK_OK);
 	DEFER(ts_defer_destroy, &ctx);
 	ASSERT_EQ(elk_device_count(ctx), 1);
-	ASSERT(elk_device_info(elk_device_at(ctx, 0), &info));
+	ASSERT(elk_device_info(ctx, elk_device_at(ctx, 0), &info));
 	ASSERT(info.faults[ELK_FAULT_DELAY].present);
 	ASSERT_EQ(info.faults[ELK_FAULT_DELAY].delay_ms, 10);
 }
@@ -293,7 +296,7 @@ TEST(ApiBuildNamesAnInvalidEndpointFault)
 TEST(ApiEndpointCreateAppliesFaults)
 {
 	elk_t*				ctx = NULL;
-	elk_device_t*			device = NULL;
+	elk_device_id_t			device = ELK_DEVICE_NONE;
 	elk_endpoint_t*			endpoint = NULL;
 	static const elk_fault_t	delay = { .percent = 100, .delay_ms = 10 };
 	static const elk_fault_t* const	faults[ELK_FAULT_KIND_COUNT] = { [ELK_FAULT_DELAY] = &delay };
@@ -303,7 +306,7 @@ TEST(ApiEndpointCreateAppliesFaults)
 	ASSERT_EQ(elk_create(&ctx), ELK_OK);
 	DEFER(ts_defer_destroy, &ctx);
 	ASSERT_EQ(elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 3 } }, NULL, &device), ELK_OK);
-	ASSERT_EQ(elk_device_add_endpoint(device, "ep"), ELK_OK);
+	ASSERT_EQ(elk_device_add_endpoint(ctx, device, "ep"), ELK_OK);
 	ASSERT_EQ(elk_endpoint_create(ctx, &options, &endpoint), ELK_OK);
 	ASSERT(endpoint != NULL);
 	ASSERT(elk_endpoint_fault(endpoint, ELK_FAULT_DELAY, &got));
@@ -313,7 +316,7 @@ TEST(ApiEndpointCreateAppliesFaults)
 TEST(ApiEndpointCreateRejectsAnInvalidFault)
 {
 	elk_t*				ctx = NULL;
-	elk_device_t*			device = NULL;
+	elk_device_id_t			device = ELK_DEVICE_NONE;
 	elk_endpoint_t*			endpoint = NULL;
 	static const elk_fault_t	error = { .percent = 100, .code = 4 };
 	static const elk_fault_t* const	faults[ELK_FAULT_KIND_COUNT] = { [ELK_FAULT_ERROR] = &error };
@@ -322,7 +325,7 @@ TEST(ApiEndpointCreateRejectsAnInvalidFault)
 	ASSERT_EQ(elk_create(&ctx), ELK_OK);
 	DEFER(ts_defer_destroy, &ctx);
 	ASSERT_EQ(elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 3 } }, NULL, &device), ELK_OK);
-	ASSERT_EQ(elk_device_add_endpoint(device, "ep"), ELK_OK);
+	ASSERT_EQ(elk_device_add_endpoint(ctx, device, "ep"), ELK_OK);
 	ASSERT_EQ(elk_endpoint_create(ctx, &options, &endpoint), ELK_ERR_INVALID);
 	ASSERT(endpoint == NULL);
 	ASSERT(strstr(elk_last_error(ctx), "faults[error]") != NULL);
@@ -418,12 +421,12 @@ TEST(ApiBuildDeclaresDeviceData)
 
 	ASSERT_MSG(elk_build(&ctx, &desc) == ELK_OK, "%s", elk_last_error(NULL));
 	DEFER(ts_defer_destroy, &ctx);
-	ASSERT_EQ(elk_device_read_file_records(elk_device_at(ctx, 0), 4, 7, 2, read), ELK_OK);
+	ASSERT_EQ(elk_device_read_file_records(ctx, elk_device_at(ctx, 0), 4, 7, 2, read), ELK_OK);
 	ASSERT_EQ(read[1], 12);
-	ASSERT_EQ(elk_device_read_canopen(elk_device_at(ctx, 0), 1, 0x1000, 0, 0, 2, data), ELK_OK);
+	ASSERT_EQ(elk_device_read_canopen(ctx, elk_device_at(ctx, 0), 1, 0x1000, 0, 0, 2, data), ELK_OK);
 	ASSERT_EQ(data[1], 0xCD);
 	{
-		const device_t*	dev = elk_device_at(ctx, 0);
+		const device_t*	dev = elk_device_internal(ctx, elk_device_at(ctx, 0));
 
 		ASSERT_EQ(dev->server_id, 42);
 		ASSERT_EQ(dev->run_indicator, 0);
@@ -539,7 +542,7 @@ TEST(ApiBuildAppliesTheChecksOfAConfig)
 TEST(ApiEndpointRejectsASerialDeviceInUse)
 {
 	elk_t*			ctx = NULL;
-	elk_device_t*		dev = NULL;
+	elk_device_id_t		dev = ELK_DEVICE_NONE;
 	elk_endpoint_t*		pty = NULL;
 	elk_endpoint_t*		serial = NULL;
 	elk_endpoint_options_t	o = elk_endpoint_options_defaults();
@@ -548,9 +551,9 @@ TEST(ApiEndpointRejectsASerialDeviceInUse)
 	elk_create(&ctx);
 	DEFER(ts_defer_destroy, &ctx);
 	ASSERT_EQ(elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "d", &dev), ELK_OK);
-	ASSERT_EQ(elk_device_add_endpoint(dev, "pty"), ELK_OK);
-	ASSERT_EQ(elk_device_add_endpoint(dev, "one"), ELK_OK);
-	ASSERT_EQ(elk_device_add_endpoint(dev, "two"), ELK_OK);
+	ASSERT_EQ(elk_device_add_endpoint(ctx, dev, "pty"), ELK_OK);
+	ASSERT_EQ(elk_device_add_endpoint(ctx, dev, "one"), ELK_OK);
+	ASSERT_EQ(elk_device_add_endpoint(ctx, dev, "two"), ELK_OK);
 	o.id = "pty";
 	o.transport = ELK_TRANSPORT_RTU_PTY;
 	ASSERT_EQ(elk_endpoint_create(ctx, &o, &pty), ELK_OK);
@@ -604,7 +607,7 @@ TEST(ApiBuildDeclaresAGateway)
 
 	ASSERT_EQ(elk_build(&ctx, &desc), ELK_OK);
 	DEFER(ts_defer_destroy, &ctx);
-	ASSERT(elk_device_info(elk_device_at(ctx, 0), &info));
+	ASSERT(elk_device_info(ctx, elk_device_at(ctx, 0), &info));
 	ASSERT(info.gateway != NULL && strcmp(info.gateway, "plc") == 0);
 	ASSERT_EQ(info.gateway_unit, 7);
 }
@@ -635,7 +638,7 @@ TEST(ApiBuildDeclaresFunctionCodes)
 
 	ASSERT_EQ(elk_build(&ctx, &desc), ELK_OK);
 	DEFER(ts_defer_destroy, &ctx);
-	ASSERT(elk_device_info(elk_device_at(ctx, 0), &info));
+	ASSERT(elk_device_info(ctx, elk_device_at(ctx, 0), &info));
 	ASSERT_EQ(info.custom_fc_count, 1);
 	ASSERT_EQ(info.custom_fcs[0].code, 0x64);
 }
@@ -673,8 +676,8 @@ TEST(ApiBuildDeclaresCustomFaults)
 	fault.fn = noop_fault;
 	ASSERT_EQ(elk_build(&ctx, &desc), ELK_OK);
 	DEFER(ts_defer_destroy, &ctx);
-	ASSERT_EQ(elk_device_custom_fault_count(elk_device_at(ctx, 0)), 1);
-	ASSERT(elk_device_custom_fault_at(elk_device_at(ctx, 0), 0, &got));
+	ASSERT_EQ(elk_device_custom_fault_count(ctx, elk_device_at(ctx, 0)), 1);
+	ASSERT(elk_device_custom_fault_at(ctx, elk_device_at(ctx, 0), 0, &got));
 	ASSERT_EQ(strcmp(got.name, "cf"), 0);
 }
 
@@ -767,7 +770,7 @@ TEST(ApiBuildKeepsTheCodeOfAFailedRemote)
 TEST(ApiAddressesNearUint32MaxAreRejected)
 {
 	elk_t*		ctx = NULL;
-	elk_device_t*	dev = NULL;
+	elk_device_id_t	dev = ELK_DEVICE_NONE;
 	elk_point_t	p;
 	uint16_t	words[2] = { 1, 1 };
 
@@ -775,24 +778,24 @@ TEST(ApiAddressesNearUint32MaxAreRejected)
 	DEFER(ts_defer_destroy, &ctx);
 	ASSERT_EQ(elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "d", &dev), ELK_OK);
 	p = holding(0, 42);
-	ASSERT_EQ(elk_device_add_point(dev, &p), ELK_OK);
+	ASSERT_EQ(elk_device_add_point(ctx, dev, &p), ELK_OK);
 
-	ASSERT_EQ(elk_device_read(dev, ELK_HOLDING, 0xFFFFFFFFu, 2, words), ELK_ERR_INVALID);
-	ASSERT_EQ(elk_device_read(dev, ELK_HOLDING, 0xFFFFFFFFu, 1, words), ELK_ERR_INVALID);
-	ASSERT_EQ(elk_device_read(dev, ELK_HOLDING, 1, 0xFFFFFFFFu, words), ELK_ERR_INVALID);
-	ASSERT_EQ(elk_device_write(dev, ELK_HOLDING, 0xFFFFFFFFu, 2, words), ELK_ERR_INVALID);
-	ASSERT_EQ(elk_device_write(dev, ELK_HOLDING, 0xFFFFFFFEu, 2, words), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_device_read(ctx, dev, ELK_HOLDING, 0xFFFFFFFFu, 2, words), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_device_read(ctx, dev, ELK_HOLDING, 0xFFFFFFFFu, 1, words), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_device_read(ctx, dev, ELK_HOLDING, 1, 0xFFFFFFFFu, words), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_device_write(ctx, dev, ELK_HOLDING, 0xFFFFFFFFu, 2, words), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_device_write(ctx, dev, ELK_HOLDING, 0xFFFFFFFEu, 2, words), ELK_ERR_INVALID);
 	for (uint32_t address = 0xFFFFFFFEu; address != 0; address++)
 	{
 		p = (elk_point_t){ .id.modbus.space = ELK_HOLDING, .id.modbus.address = address,
 				   .type = ELK_TYPE_U32, .readable = true };
-		ASSERT_EQ(elk_device_add_point(dev, &p), ELK_ERR_INVALID);
+		ASSERT_EQ(elk_device_add_point(ctx, dev, &p), ELK_ERR_INVALID);
 	}
 	p = (elk_point_t){ .id.modbus.space = ELK_HOLDING, .id.modbus.address = 65535,
 			   .type = ELK_TYPE_U32, .readable = true };
-	ASSERT_EQ(elk_device_add_point(dev, &p), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_device_add_point(ctx, dev, &p), ELK_ERR_INVALID);
 	p.id.modbus.address = 65534;
-	ASSERT_EQ(elk_device_add_point(dev, &p), ELK_OK);
+	ASSERT_EQ(elk_device_add_point(ctx, dev, &p), ELK_OK);
 }
 
 TEST(ApiDevicesPointsAndValues)
@@ -800,53 +803,53 @@ TEST(ApiDevicesPointsAndValues)
 	elk_t*	ctx = NULL;
 	elk_create(&ctx);
 	DEFER(ts_defer_destroy, &ctx);
-	elk_device_t* dev;
+	elk_device_id_t dev;
 	elk_point_t	p;
 	uint16_t	words[2] = { 0, 0 };
 	double		v = 0;
 
 	ASSERT_EQ(ctx != NULL);
 	elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 7 } }, "pump", &dev);
-	ASSERT_EQ(dev != NULL && elk_find_device(ctx, 7) == dev);
-	ASSERT_EQ(elk_find_device(ctx, 8), NULL);
+	ASSERT_EQ(dev.index != ELK_DEVICE_NONE.index && elk_find_device(ctx, 7).index == dev.index);
+	ASSERT_EQ(elk_find_device(ctx, 8).index, ELK_DEVICE_NONE.index);
 	ASSERT_EQ(elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 8 } }, "pump", &dev), ELK_ERR_INVALID);
-	ASSERT(dev == NULL && strstr(elk_last_error(ctx), "already used") != NULL);
+	ASSERT(dev.index == ELK_DEVICE_NONE.index && strstr(elk_last_error(ctx), "already used") != NULL);
 	dev = elk_find_device(ctx, 7);
 
 	p = holding(0, 42);
-	ASSERT_EQ(elk_device_add_point(dev, &p), ELK_OK);
+	ASSERT_EQ(elk_device_add_point(ctx, dev, &p), ELK_OK);
 	p = (elk_point_t){ .id.modbus.space = ELK_INPUT, .id.modbus.address = 10, .type = ELK_TYPE_F32, .value = 1.5,
 			      .word_order = ELK_WORDS_LOW_FIRST, .readable = true };
-	ASSERT_EQ(elk_device_add_point(dev, &p), ELK_OK);
+	ASSERT_EQ(elk_device_add_point(ctx, dev, &p), ELK_OK);
 	p = (elk_point_t){ .id.modbus.space = ELK_COIL, .id.modbus.address = 3, .type = ELK_TYPE_BOOL, .value = 1, .readable = true };
-	ASSERT_EQ(elk_device_add_point(dev, &p), ELK_OK);
+	ASSERT_EQ(elk_device_add_point(ctx, dev, &p), ELK_OK);
 	p = (elk_point_t){ .id.modbus.space = ELK_HOLDING, .id.modbus.address = 20, .type = ELK_TYPE_U16,
 			      .kind = ELK_POINT_RAMP,
 			      .ramp = { .from = 5, .to = 5, .step = 1, .every_ms = 1000, .mode = ELK_RAMP_HOLD }, .readable = true };
-	ASSERT_EQ(elk_device_add_point(dev, &p), ELK_OK);
+	ASSERT_EQ(elk_device_add_point(ctx, dev, &p), ELK_OK);
 
-	ASSERT_EQ(elk_device_read(dev, ELK_HOLDING, 0, 1, words) == ELK_OK && words[0] == 42);
-	ASSERT_EQ(elk_device_get_value(dev, ELK_INPUT, 10, &v) == ELK_OK && v == 1.5);
-	ASSERT_EQ(elk_device_get_value(dev, ELK_COIL, 3, &v) == ELK_OK && v == 1.0);
-	ASSERT_EQ(elk_device_get_value(dev, ELK_HOLDING, 20, &v) == ELK_OK && v == 5.0);
-	ASSERT_EQ(elk_device_get_value(dev, ELK_HOLDING, 1, &v) != ELK_OK);	/* undefined */
-	ASSERT_EQ(elk_device_read(dev, ELK_HOLDING, 0, 2, words) != ELK_OK);	/* 1 is undefined */
+	ASSERT_EQ(elk_device_read(ctx, dev, ELK_HOLDING, 0, 1, words) == ELK_OK && words[0] == 42);
+	ASSERT_EQ(elk_device_get_value(ctx, dev, ELK_INPUT, 10, &v) == ELK_OK && v == 1.5);
+	ASSERT_EQ(elk_device_get_value(ctx, dev, ELK_COIL, 3, &v) == ELK_OK && v == 1.0);
+	ASSERT_EQ(elk_device_get_value(ctx, dev, ELK_HOLDING, 20, &v) == ELK_OK && v == 5.0);
+	ASSERT_EQ(elk_device_get_value(ctx, dev, ELK_HOLDING, 1, &v) != ELK_OK);	/* undefined */
+	ASSERT_EQ(elk_device_read(ctx, dev, ELK_HOLDING, 0, 2, words) != ELK_OK);	/* 1 is undefined */
 
 	/* A raw write behaves like a client write; the point stays writable. */
 	words[0] = 99;
-	ASSERT_EQ(elk_device_write(dev, ELK_HOLDING, 0, 1, words), ELK_OK);
-	ASSERT_EQ(elk_device_get_value(dev, ELK_HOLDING, 0, &v) == ELK_OK && v == 99);
+	ASSERT_EQ(elk_device_write(ctx, dev, ELK_HOLDING, 0, 1, words), ELK_OK);
+	ASSERT_EQ(elk_device_get_value(ctx, dev, ELK_HOLDING, 0, &v) == ELK_OK && v == 99);
 	words[0] = 2;
-	ASSERT_EQ(elk_device_write(dev, ELK_COIL, 3, 1, words) != ELK_OK);	/* bits are 0/1 */
+	ASSERT_EQ(elk_device_write(ctx, dev, ELK_COIL, 3, 1, words) != ELK_OK);	/* bits are 0/1 */
 
 	/* set_value claims the point for the host, also on read-only spaces. */
-	ASSERT_EQ(elk_device_set_value(dev, ELK_INPUT, 10, -2.25), ELK_OK);
-	ASSERT_EQ(elk_device_get_value(dev, ELK_INPUT, 10, &v) == ELK_OK && v == -2.25);
-	ASSERT_EQ(elk_device_set_value(dev, ELK_COIL, 3, 0), ELK_OK);
-	ASSERT_EQ(elk_device_get_value(dev, ELK_COIL, 3, &v) == ELK_OK && v == 0.0);
+	ASSERT_EQ(elk_device_set_value(ctx, dev, ELK_INPUT, 10, -2.25), ELK_OK);
+	ASSERT_EQ(elk_device_get_value(ctx, dev, ELK_INPUT, 10, &v) == ELK_OK && v == -2.25);
+	ASSERT_EQ(elk_device_set_value(ctx, dev, ELK_COIL, 3, 0), ELK_OK);
+	ASSERT_EQ(elk_device_get_value(ctx, dev, ELK_COIL, 3, &v) == ELK_OK && v == 0.0);
 	words[0] = 1;
-	ASSERT_EQ(elk_device_write(dev, ELK_COIL, 3, 1, words) != ELK_OK);	/* host-owned now */
-	ASSERT_EQ(elk_device_set_value(dev, ELK_HOLDING, 5, 1) != ELK_OK);	/* no point there */
+	ASSERT_EQ(elk_device_write(ctx, dev, ELK_COIL, 3, 1, words) != ELK_OK);	/* host-owned now */
+	ASSERT_EQ(elk_device_set_value(ctx, dev, ELK_HOLDING, 5, 1) != ELK_OK);	/* no point there */
 }
 
 TEST(ApiReadOnlyPointsRefuseClientsButNotTheHost)
@@ -854,21 +857,21 @@ TEST(ApiReadOnlyPointsRefuseClientsButNotTheHost)
 	elk_t*	ctx = NULL;
 	elk_create(&ctx);
 	DEFER(ts_defer_destroy, &ctx);
-	elk_device_t* dev = NULL;
+	elk_device_id_t dev = ELK_DEVICE_NONE;
 	elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "ro", &dev);
 	elk_point_t	p = holding(0, 5);
 	uint16_t	words[1] = { 77 };
 	double		v = 0;
 
 	p.read_only = true;
-	ASSERT_EQ(elk_device_add_point(dev, &p), ELK_OK);
+	ASSERT_EQ(elk_device_add_point(ctx, dev, &p), ELK_OK);
 	p = (elk_point_t){ .id.modbus.space = ELK_INPUT, .id.modbus.address = 0, .type = ELK_TYPE_U16, .read_only = true };
-	ASSERT_EQ(elk_device_add_point(dev, &p) != ELK_OK);
+	ASSERT_EQ(elk_device_add_point(ctx, dev, &p) != ELK_OK);
 
-	ASSERT_EQ(elk_device_write(dev, ELK_HOLDING, 0, 1, words), ELK_OK);
-	ASSERT_EQ(elk_device_get_value(dev, ELK_HOLDING, 0, &v) == ELK_OK && v == 77);
-	ASSERT_EQ(elk_device_set_value(dev, ELK_HOLDING, 0, 12), ELK_OK);
-	ASSERT_EQ(elk_device_get_value(dev, ELK_HOLDING, 0, &v) == ELK_OK && v == 12);
+	ASSERT_EQ(elk_device_write(ctx, dev, ELK_HOLDING, 0, 1, words), ELK_OK);
+	ASSERT_EQ(elk_device_get_value(ctx, dev, ELK_HOLDING, 0, &v) == ELK_OK && v == 77);
+	ASSERT_EQ(elk_device_set_value(ctx, dev, ELK_HOLDING, 0, 12), ELK_OK);
+	ASSERT_EQ(elk_device_get_value(ctx, dev, ELK_HOLDING, 0, &v) == ELK_OK && v == 12);
 }
 
 TEST(ApiClockPointsShowTheWallClock)
@@ -876,17 +879,17 @@ TEST(ApiClockPointsShowTheWallClock)
 	elk_t*	ctx = NULL;
 	elk_create(&ctx);
 	DEFER(ts_defer_destroy, &ctx);
-	elk_device_t* dev = NULL;
+	elk_device_id_t dev = ELK_DEVICE_NONE;
 	elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "clock", &dev);
 	elk_point_t	p = { .id.modbus.space = ELK_HOLDING, .type = ELK_TYPE_U16, .kind = ELK_POINT_CLOCK,
 			      .clock_field = ELK_CLOCK_YEAR, .clock_utc = true, .readable = true };
 	double		v = 0;
 
-	ASSERT_EQ(elk_device_add_point(dev, &p), ELK_OK);
-	ASSERT_EQ(elk_device_get_value(dev, ELK_HOLDING, 0, &v) == ELK_OK && v >= 2024);
+	ASSERT_EQ(elk_device_add_point(ctx, dev, &p), ELK_OK);
+	ASSERT_EQ(elk_device_get_value(ctx, dev, ELK_HOLDING, 0, &v) == ELK_OK && v >= 2024);
 	p.id.modbus.address     = 1;
 	p.clock_field = ELK_CLOCK_UNIX;
-	ASSERT_EQ(elk_device_add_point(dev, &p) != ELK_OK);
+	ASSERT_EQ(elk_device_add_point(ctx, dev, &p) != ELK_OK);
 	ASSERT_EQ(strstr(elk_last_error(ctx), "32-bit") != NULL);
 }
 
@@ -905,7 +908,7 @@ static struct hook_log_t
 } hook_log;
 
 static uint8_t
-test_hook(void* user, elk_device_t* dev, const elk_access_t* a)
+test_hook(void* user, elk_t* ctx, elk_device_id_t dev, const elk_access_t* a)
 {
 	(void)user;
 	if (hook_log.calls < 4)
@@ -919,7 +922,7 @@ test_hook(void* user, elk_device_t* dev, const elk_access_t* a)
 	{
 		hook_log.reads++;
 		if (!hook_log.answer)
-			elk_device_set_value(dev, ELK_HOLDING, 0, hook_log.refresh);
+			elk_device_set_value(ctx, dev, ELK_HOLDING, 0, hook_log.refresh);
 	}
 	else
 		hook_log.writes++;
@@ -927,15 +930,15 @@ test_hook(void* user, elk_device_t* dev, const elk_access_t* a)
 }
 
 static uint32_t
-hook_pdu(elk_device_t* dev, const u8* req, u32 len, u8* resp)
+hook_pdu(elk_t* ctx, elk_device_id_t dev, const u8* req, u32 len, u8* resp)
 {
-	return modbus_handle_pdu(dev, 0, req, len, resp);
+	return modbus_handle_pdu(elk_device_internal(ctx, dev), 0, req, len, resp);
 }
 
-static elk_device_t*
+static elk_device_id_t
 hook_device(elk_t** ctx)
 {
-	elk_device_t*	dev = NULL;
+	elk_device_id_t	dev = ELK_DEVICE_NONE;
 	elk_point_t		p   = holding(0, 1);
 
 	elk_create(ctx);
@@ -943,15 +946,15 @@ hook_device(elk_t** ctx)
 	for (uint32_t i = 0; i < 4; i++)
 	{
 		p = holding(i, 1);
-		(void)elk_device_add_point(dev, &p);
+		(void)elk_device_add_point(*ctx, dev, &p);
 	}
 	p = holding(10, 5);
 	p.read_only = true;
-	(void)elk_device_add_point(dev, &p);
+	(void)elk_device_add_point(*ctx, dev, &p);
 	p = (elk_point_t){ .id.modbus.space = ELK_COIL, .id.modbus.address = 0, .type = ELK_TYPE_BOOL, .readable = true };
-	(void)elk_device_add_point(dev, &p);
+	(void)elk_device_add_point(*ctx, dev, &p);
 	memset(&hook_log, 0, sizeof(hook_log));
-	ASSERT_EQ(elk_device_set_access_hook(dev, test_hook, NULL), ELK_OK);
+	ASSERT_EQ(elk_device_set_access_hook(*ctx, dev, test_hook, NULL), ELK_OK);
 	return dev;
 }
 
@@ -959,12 +962,12 @@ TEST(ApiAccessHookRefreshesValuesBeforeAClientRead)
 {
 	elk_t*	ctx = NULL;
 	DEFER(ts_defer_destroy, &ctx);
-	elk_device_t* dev = hook_device(&ctx);
+	elk_device_id_t dev = hook_device(&ctx);
 	u8		resp[260];
 	u8		req[] = { FC_READ_HOLDING_REGISTERS, 0, 0, 0, 2 };
 
 	hook_log.refresh = 321;
-	ASSERT_EQ(hook_pdu(dev, req, sizeof(req), resp), 6);
+	ASSERT_EQ(hook_pdu(ctx, dev, req, sizeof(req), resp), 6);
 	ASSERT_EQ(resp[2] == 0x01 && resp[3] == 0x41 && resp[5] == 1);
 	ASSERT_EQ(hook_log.calls == 1 && hook_log.last.kind == ELK_ACCESS_READ);
 	ASSERT_EQ(hook_log.last.space == ELK_HOLDING && hook_log.last.address == 0);
@@ -976,12 +979,12 @@ TEST(ApiAccessHookReadExceptionAnswersIt)
 {
 	elk_t*	ctx = NULL;
 	DEFER(ts_defer_destroy, &ctx);
-	elk_device_t* dev = hook_device(&ctx);
+	elk_device_id_t dev = hook_device(&ctx);
 	u8		resp[260];
 	u8		req[] = { FC_READ_HOLDING_REGISTERS, 0, 0, 0, 1 };
 
 	hook_log.answer = 6;
-	ASSERT_EQ(hook_pdu(dev, req, sizeof(req), resp), 2);
+	ASSERT_EQ(hook_pdu(ctx, dev, req, sizeof(req), resp), 2);
 	ASSERT_EQ(resp[0] == (FC_READ_HOLDING_REGISTERS | 0x80) && resp[1] == 6);
 }
 
@@ -989,21 +992,21 @@ TEST(ApiAccessHookWriteVetoChangesNothing)
 {
 	elk_t*	ctx = NULL;
 	DEFER(ts_defer_destroy, &ctx);
-	elk_device_t* dev = hook_device(&ctx);
+	elk_device_id_t dev = hook_device(&ctx);
 	u8		resp[260];
 	u8		req[] = { FC_WRITE_MULTIPLE_REGISTERS, 0, 0, 0, 3, 6, 0, 7, 0, 8, 0, 9 };
 	uint16_t	words[3];
 
 	hook_log.answer = 4;
-	ASSERT_EQ(hook_pdu(dev, req, sizeof(req), resp) == 2 && resp[1] == 4);
+	ASSERT_EQ(hook_pdu(ctx, dev, req, sizeof(req), resp) == 2 && resp[1] == 4);
 	ASSERT_EQ(hook_log.writes == 1 && hook_log.last.count == 3);
 	ASSERT_EQ(hook_log.values[0] == 7 && hook_log.values[1] == 8 && hook_log.values[2] == 9);
-	ASSERT_EQ(elk_device_read(dev, ELK_HOLDING, 0, 3, words), ELK_OK);
+	ASSERT_EQ(elk_device_read(ctx, dev, ELK_HOLDING, 0, 3, words), ELK_OK);
 	ASSERT_EQ(words[0] == 1 && words[1] == 1 && words[2] == 1);
 
 	hook_log.answer = 0;
-	ASSERT_EQ(hook_pdu(dev, req, sizeof(req), resp), 5);
-	ASSERT_EQ(elk_device_read(dev, ELK_HOLDING, 0, 3, words), ELK_OK);
+	ASSERT_EQ(hook_pdu(ctx, dev, req, sizeof(req), resp), 5);
+	ASSERT_EQ(elk_device_read(ctx, dev, ELK_HOLDING, 0, 3, words), ELK_OK);
 	ASSERT_EQ(words[0] == 7 && words[1] == 8 && words[2] == 9);
 }
 
@@ -1011,20 +1014,20 @@ TEST(ApiAccessHookSeesSingleCoilAndMaskWriteResults)
 {
 	elk_t*	ctx = NULL;
 	DEFER(ts_defer_destroy, &ctx);
-	elk_device_t* dev = hook_device(&ctx);
+	elk_device_id_t dev = hook_device(&ctx);
 	u8		resp[260];
 	u8		coil[] = { FC_WRITE_SINGLE_COIL, 0, 0, 0xFF, 0x00 };
 	u8		mask[] = { FC_MASK_WRITE_REGISTER, 0, 1, 0x00, 0xF0, 0x00, 0x0A };
 	u8		single[] = { FC_WRITE_SINGLE_REGISTER, 0, 2, 0x12, 0x34 };
 
-	ASSERT_EQ(hook_pdu(dev, coil, sizeof(coil), resp), 5);
+	ASSERT_EQ(hook_pdu(ctx, dev, coil, sizeof(coil), resp), 5);
 	ASSERT_EQ(hook_log.last.kind == ELK_ACCESS_WRITE && hook_log.last.space == ELK_COIL);
 	ASSERT_EQ(hook_log.values[0] == 1 && hook_log.last.function_code == FC_WRITE_SINGLE_COIL);
 	/* holding 1 is 1: (1 & 0x00F0) | (0x000A & ~0x00F0) = 0x0A */
-	ASSERT_EQ(hook_pdu(dev, mask, sizeof(mask), resp), 7);
+	ASSERT_EQ(hook_pdu(ctx, dev, mask, sizeof(mask), resp), 7);
 	ASSERT_EQ(hook_log.last.address == 1 && hook_log.last.count == 1 && hook_log.values[0] == 0x0A);
 	ASSERT_EQ(hook_log.last.function_code, FC_MASK_WRITE_REGISTER);
-	ASSERT_EQ(hook_pdu(dev, single, sizeof(single), resp), 5);
+	ASSERT_EQ(hook_pdu(ctx, dev, single, sizeof(single), resp), 5);
 	ASSERT_EQ(hook_log.values[0] == 0x1234 && hook_log.last.function_code == FC_WRITE_SINGLE_REGISTER);
 }
 
@@ -1032,12 +1035,12 @@ TEST(ApiAccessHookReadWriteMultipleWritesFirst)
 {
 	elk_t*	ctx = NULL;
 	DEFER(ts_defer_destroy, &ctx);
-	elk_device_t* dev = hook_device(&ctx);
+	elk_device_id_t dev = hook_device(&ctx);
 	u8		resp[260];
 	u8		req[] = { FC_READ_WRITE_MULTIPLE_REGISTERS, 0, 0, 0, 1, 0, 1, 0, 1, 2, 0, 9 };
 
 	hook_log.refresh = 100;
-	ASSERT_EQ(hook_pdu(dev, req, sizeof(req), resp), 4);
+	ASSERT_EQ(hook_pdu(ctx, dev, req, sizeof(req), resp), 4);
 	ASSERT_EQ(hook_log.calls == 2 && hook_log.order[0] == ELK_ACCESS_WRITE);
 	ASSERT_EQ(hook_log.order[1], ELK_ACCESS_READ);
 	ASSERT_EQ(resp[2] == 0 && resp[3] == 100);
@@ -1047,19 +1050,19 @@ TEST(ApiAccessHookIsSkippedForBadRangesAndHostCalls)
 {
 	elk_t*	ctx = NULL;
 	DEFER(ts_defer_destroy, &ctx);
-	elk_device_t* dev = hook_device(&ctx);
+	elk_device_id_t dev = hook_device(&ctx);
 	u8		resp[260];
 	u8		undefined_read[] = { FC_READ_HOLDING_REGISTERS, 0x01, 0x00, 0, 1 };
 	u8		undefined_write[] = { FC_WRITE_SINGLE_REGISTER, 0x01, 0x00, 0, 1 };
 	u8		read_only_write[] = { FC_WRITE_SINGLE_REGISTER, 0, 10, 0, 1 };
 	uint16_t	word = 5;
 
-	ASSERT_EQ(hook_pdu(dev, undefined_read, sizeof(undefined_read), resp) == 2 && resp[1] == 2);
-	ASSERT_EQ(hook_pdu(dev, undefined_write, sizeof(undefined_write), resp) == 2 && resp[1] == 2);
-	ASSERT_EQ(hook_pdu(dev, read_only_write, sizeof(read_only_write), resp) == 2 && resp[1] == 2);
-	ASSERT_EQ(elk_device_write(dev, ELK_HOLDING, 0, 1, &word), ELK_OK);
-	ASSERT_EQ(elk_device_set_value(dev, ELK_HOLDING, 1, 3), ELK_OK);
-	ASSERT_EQ(elk_device_read(dev, ELK_HOLDING, 0, 1, &word), ELK_OK);
+	ASSERT_EQ(hook_pdu(ctx, dev, undefined_read, sizeof(undefined_read), resp) == 2 && resp[1] == 2);
+	ASSERT_EQ(hook_pdu(ctx, dev, undefined_write, sizeof(undefined_write), resp) == 2 && resp[1] == 2);
+	ASSERT_EQ(hook_pdu(ctx, dev, read_only_write, sizeof(read_only_write), resp) == 2 && resp[1] == 2);
+	ASSERT_EQ(elk_device_write(ctx, dev, ELK_HOLDING, 0, 1, &word), ELK_OK);
+	ASSERT_EQ(elk_device_set_value(ctx, dev, ELK_HOLDING, 1, 3), ELK_OK);
+	ASSERT_EQ(elk_device_read(ctx, dev, ELK_HOLDING, 0, 1, &word), ELK_OK);
 	ASSERT_EQ(hook_log.calls, 0);
 }
 
@@ -1067,15 +1070,15 @@ TEST(ApiAccessHookCanBeReplacedAndCleared)
 {
 	elk_t*	ctx = NULL;
 	DEFER(ts_defer_destroy, &ctx);
-	elk_device_t* dev = hook_device(&ctx);
+	elk_device_id_t dev = hook_device(&ctx);
 	u8		resp[260];
 	u8		req[] = { FC_READ_HOLDING_REGISTERS, 0, 0, 0, 1 };
 
-	ASSERT_EQ(elk_device_set_access_hook(dev, test_hook, NULL), ELK_OK);	/* replace */
-	ASSERT_EQ(hook_pdu(dev, req, sizeof(req), resp) == 4 && hook_log.calls == 1);
-	ASSERT_EQ(elk_device_set_access_hook(dev, NULL, NULL), ELK_OK);
-	ASSERT_EQ(hook_pdu(dev, req, sizeof(req), resp) == 4 && hook_log.calls == 1);
-	ASSERT_EQ(elk_device_set_access_hook(NULL, test_hook, NULL) != ELK_OK);
+	ASSERT_EQ(elk_device_set_access_hook(ctx, dev, test_hook, NULL), ELK_OK);	/* replace */
+	ASSERT_EQ(hook_pdu(ctx, dev, req, sizeof(req), resp) == 4 && hook_log.calls == 1);
+	ASSERT_EQ(elk_device_set_access_hook(ctx, dev, NULL, NULL), ELK_OK);
+	ASSERT_EQ(hook_pdu(ctx, dev, req, sizeof(req), resp) == 4 && hook_log.calls == 1);
+	ASSERT_EQ(elk_device_set_access_hook(ctx, ELK_DEVICE_NONE, test_hook, NULL) != ELK_OK);
 }
 
 static struct written_log_t
@@ -1087,7 +1090,7 @@ static struct written_log_t
 } written_log;
 
 static void
-test_written(void* user, elk_device_t* dev, const elk_access_t* a)
+test_written(void* user, elk_t* ctx, elk_device_id_t dev, const elk_access_t* a)
 {
 	int	n = written_log.calls++;
 
@@ -1099,14 +1102,14 @@ test_written(void* user, elk_device_t* dev, const elk_access_t* a)
 			memcpy(written_log.values[n], a->values, (a->count < 8 ? a->count : 8) * sizeof(uint16_t));
 	}
 	if (written_log.reentrant)
-		(void)elk_device_set_value(dev, ELK_HOLDING, 3, written_log.calls);
+		(void)elk_device_set_value(ctx, dev, ELK_HOLDING, 3, written_log.calls);
 }
 
 TEST(ApiWrittenHookRunsAfterEachClientWriteFunction)
 {
 	elk_t*	ctx = NULL;
 	DEFER(ts_defer_destroy, &ctx);
-	elk_device_t* dev = hook_device(&ctx);
+	elk_device_id_t dev = hook_device(&ctx);
 	u8		resp[260];
 	u8		coil[] = { FC_WRITE_SINGLE_COIL, 0, 0, 0xFF, 0x00 };
 	u8		single[] = { FC_WRITE_SINGLE_REGISTER, 0, 2, 0x12, 0x34 };
@@ -1119,40 +1122,40 @@ TEST(ApiWrittenHookRunsAfterEachClientWriteFunction)
 
 	written_log.calls = 0;
 	written_log.reentrant = 1;
-	ASSERT_EQ(elk_device_set_written_hook(dev, test_written, NULL), ELK_OK);
+	ASSERT_EQ(elk_device_set_written_hook(ctx, dev, test_written, NULL), ELK_OK);
 
-	ASSERT_EQ(hook_pdu(dev, coil, sizeof(coil), resp), 5);
+	ASSERT_EQ(hook_pdu(ctx, dev, coil, sizeof(coil), resp), 5);
 	ASSERT_EQ(written_log.calls == 1 && written_log.seen[0].kind == ELK_ACCESS_WRITE);
 	ASSERT_EQ(written_log.seen[0].space == ELK_COIL && written_log.seen[0].count == 1);
 	ASSERT_EQ(written_log.values[0][0] == 1 && written_log.seen[0].function_code == FC_WRITE_SINGLE_COIL);
-	ASSERT_EQ(hook_pdu(dev, single, sizeof(single), resp), 5);
+	ASSERT_EQ(hook_pdu(ctx, dev, single, sizeof(single), resp), 5);
 	ASSERT_EQ(written_log.calls == 2 && written_log.seen[1].space == ELK_HOLDING);
 	ASSERT_EQ(written_log.seen[1].address == 2 && written_log.values[1][0] == 0x1234);
-	ASSERT_EQ(hook_pdu(dev, multi, sizeof(multi), resp), 5);
+	ASSERT_EQ(hook_pdu(ctx, dev, multi, sizeof(multi), resp), 5);
 	ASSERT_EQ(written_log.calls == 3 && written_log.seen[2].count == 2);
 	ASSERT_EQ(written_log.values[2][0] == 7 && written_log.values[2][1] == 8);
 	ASSERT_EQ(written_log.seen[2].function_code, FC_WRITE_MULTIPLE_REGISTERS);
-	ASSERT_EQ(hook_pdu(dev, coils, sizeof(coils), resp), 5);
+	ASSERT_EQ(hook_pdu(ctx, dev, coils, sizeof(coils), resp), 5);
 	ASSERT_EQ(written_log.calls == 4 && written_log.seen[3].space == ELK_COIL);
 	ASSERT_EQ(written_log.values[3][0] == 0 && written_log.seen[3].function_code == FC_WRITE_MULTIPLE_COILS);
 	/* holding 1 is 1: (1 & 0x00F0) | (0x000A & ~0x00F0) = 0x0A, the stored value */
-	ASSERT_EQ(hook_pdu(dev, mask, sizeof(mask), resp), 7);
+	ASSERT_EQ(hook_pdu(ctx, dev, mask, sizeof(mask), resp), 7);
 	ASSERT_EQ(written_log.calls == 5 && written_log.values[4][0] == 0x0A);
 	ASSERT_EQ(written_log.seen[4].function_code, FC_MASK_WRITE_REGISTER);
-	ASSERT_EQ(hook_pdu(dev, rw, sizeof(rw), resp), 4);
+	ASSERT_EQ(hook_pdu(ctx, dev, rw, sizeof(rw), resp), 4);
 	ASSERT_EQ(written_log.calls == 6 && written_log.seen[5].address == 1 && written_log.values[5][0] == 9);
 	ASSERT_EQ(written_log.seen[5].function_code, FC_READ_WRITE_MULTIPLE_REGISTERS);
 
 	/* the hook's own host writes did not recurse, and reads are not notified */
-	ASSERT_EQ(hook_pdu(dev, read, sizeof(read), resp) == 4 && written_log.calls == 6);
-	ASSERT_EQ(elk_device_get_value(dev, ELK_HOLDING, 3, &v) == ELK_OK && v == 6);
+	ASSERT_EQ(hook_pdu(ctx, dev, read, sizeof(read), resp) == 4 && written_log.calls == 6);
+	ASSERT_EQ(elk_device_get_value(ctx, dev, ELK_HOLDING, 3, &v) == ELK_OK && v == 6);
 }
 
 TEST(ApiWrittenHookRunsOncePerFileRecordSubRequest)
 {
 	elk_t*	ctx = NULL;
 	DEFER(ts_defer_destroy, &ctx);
-	elk_device_t* dev = hook_device(&ctx);
+	elk_device_id_t dev = hook_device(&ctx);
 	u8		resp[260];
 	u8		req[] = { FC_WRITE_FILE_RECORD, 20,
 			  6, 0, 1, 0, 0, 0, 2, 0, 5, 0, 6,	/* file 1, records 0-1 */
@@ -1162,25 +1165,25 @@ TEST(ApiWrittenHookRunsOncePerFileRecordSubRequest)
 	uint16_t	file2[] = { 4 };
 	uint16_t	out[3];
 
-	ASSERT_EQ(elk_device_add_file_record(dev, 1, 0, 3, file1), ELK_OK);
-	ASSERT_EQ(elk_device_add_file_record(dev, 2, 5, 1, file2), ELK_OK);
+	ASSERT_EQ(elk_device_add_file_record(ctx, dev, 1, 0, 3, file1), ELK_OK);
+	ASSERT_EQ(elk_device_add_file_record(ctx, dev, 2, 5, 1, file2), ELK_OK);
 	written_log.calls = 0;
 	written_log.reentrant = 0;
-	ASSERT_EQ(elk_device_set_written_hook(dev, test_written, NULL), ELK_OK);
+	ASSERT_EQ(elk_device_set_written_hook(ctx, dev, test_written, NULL), ELK_OK);
 
-	ASSERT_EQ(hook_pdu(dev, req, sizeof(req), resp), sizeof(req));
+	ASSERT_EQ(hook_pdu(ctx, dev, req, sizeof(req), resp), sizeof(req));
 	ASSERT_EQ(written_log.calls, 2);
 	ASSERT_EQ(written_log.seen[0].target == ELK_TARGET_FILE_RECORD && written_log.seen[0].file == 1);
 	ASSERT_EQ(written_log.seen[0].address == 0 && written_log.seen[0].count == 2);
 	ASSERT_EQ(written_log.values[0][0] == 5 && written_log.values[0][1] == 6);
 	ASSERT_EQ(written_log.seen[0].function_code, FC_WRITE_FILE_RECORD);
 	ASSERT_EQ(written_log.seen[1].file == 2 && written_log.seen[1].address == 5 && written_log.values[1][0] == 7);
-	ASSERT_EQ(elk_device_read_file_records(dev, 1, 0, 3, out) == ELK_OK && out[0] == 5 && out[1] == 6 && out[2] == 3);
+	ASSERT_EQ(elk_device_read_file_records(ctx, dev, 1, 0, 3, out) == ELK_OK && out[0] == 5 && out[1] == 6 && out[2] == 3);
 
 	/* a veto by the access hook happens before anything is written and never reaches it */
 	memset(&hook_log, 0, sizeof(hook_log));
 	hook_log.answer = 4;
-	ASSERT_EQ(hook_pdu(dev, again, sizeof(again), resp) == 2 && resp[1] == 4);
+	ASSERT_EQ(hook_pdu(ctx, dev, again, sizeof(again), resp) == 2 && resp[1] == 4);
 	ASSERT_EQ(written_log.calls, 2);
 }
 
@@ -1188,7 +1191,7 @@ TEST(ApiWrittenHookIsSkippedForVetoesExceptionsAndHostWrites)
 {
 	elk_t*	ctx = NULL;
 	DEFER(ts_defer_destroy, &ctx);
-	elk_device_t* dev = hook_device(&ctx);
+	elk_device_id_t dev = hook_device(&ctx);
 	u8		resp[260];
 	u8		write[] = { FC_WRITE_SINGLE_REGISTER, 0, 0, 0, 5 };
 	u8		undefined[] = { FC_WRITE_SINGLE_REGISTER, 0x01, 0x00, 0, 1 };
@@ -1198,22 +1201,22 @@ TEST(ApiWrittenHookIsSkippedForVetoesExceptionsAndHostWrites)
 
 	written_log.calls = 0;
 	written_log.reentrant = 0;
-	ASSERT_EQ(elk_device_set_written_hook(dev, test_written, NULL), ELK_OK);
+	ASSERT_EQ(elk_device_set_written_hook(ctx, dev, test_written, NULL), ELK_OK);
 
 	hook_log.answer = 6;
-	ASSERT_EQ(hook_pdu(dev, write, sizeof(write), resp) == 2 && resp[1] == 6);
+	ASSERT_EQ(hook_pdu(ctx, dev, write, sizeof(write), resp) == 2 && resp[1] == 6);
 	hook_log.answer = 0;
-	ASSERT_EQ(hook_pdu(dev, undefined, sizeof(undefined), resp) == 2 && resp[1] == 2);
-	ASSERT_EQ(hook_pdu(dev, read_only, sizeof(read_only), resp) == 2 && resp[1] == 2);
-	ASSERT_EQ(hook_pdu(dev, bad_value, sizeof(bad_value), resp) == 2 && resp[1] == 3);
-	ASSERT_EQ(elk_device_write(dev, ELK_HOLDING, 0, 1, &word), ELK_OK);
-	ASSERT_EQ(elk_device_set_value(dev, ELK_HOLDING, 1, 3), ELK_OK);
+	ASSERT_EQ(hook_pdu(ctx, dev, undefined, sizeof(undefined), resp) == 2 && resp[1] == 2);
+	ASSERT_EQ(hook_pdu(ctx, dev, read_only, sizeof(read_only), resp) == 2 && resp[1] == 2);
+	ASSERT_EQ(hook_pdu(ctx, dev, bad_value, sizeof(bad_value), resp) == 2 && resp[1] == 3);
+	ASSERT_EQ(elk_device_write(ctx, dev, ELK_HOLDING, 0, 1, &word), ELK_OK);
+	ASSERT_EQ(elk_device_set_value(ctx, dev, ELK_HOLDING, 1, 3), ELK_OK);
 	ASSERT_EQ(written_log.calls, 0);
 
-	ASSERT_EQ(hook_pdu(dev, write, sizeof(write), resp) == 5 && written_log.calls == 1);
-	ASSERT_EQ(elk_device_set_written_hook(dev, NULL, NULL), ELK_OK);
-	ASSERT_EQ(hook_pdu(dev, write, sizeof(write), resp) == 5 && written_log.calls == 1);
-	ASSERT_EQ(elk_device_set_written_hook(NULL, test_written, NULL) != ELK_OK);
+	ASSERT_EQ(hook_pdu(ctx, dev, write, sizeof(write), resp) == 5 && written_log.calls == 1);
+	ASSERT_EQ(elk_device_set_written_hook(ctx, dev, NULL, NULL), ELK_OK);
+	ASSERT_EQ(hook_pdu(ctx, dev, write, sizeof(write), resp) == 5 && written_log.calls == 1);
+	ASSERT_EQ(elk_device_set_written_hook(ctx, ELK_DEVICE_NONE, test_written, NULL) != ELK_OK);
 }
 
 TEST(ApiWrittenHookRunsOncePerDeviceOnBroadcastExecute)
@@ -1221,12 +1224,12 @@ TEST(ApiWrittenHookRunsOncePerDeviceOnBroadcastExecute)
 	elk_t*	ctx = NULL;
 	elk_create(&ctx);
 	DEFER(ts_defer_destroy, &ctx);
-	elk_device_t* a = NULL;
+	elk_device_id_t a = ELK_DEVICE_NONE;
 	elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "a", &a);
-	elk_device_t* b = NULL;
+	elk_device_id_t b = ELK_DEVICE_NONE;
 	elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 2 } }, "b", &b);
 	elk_point_t	p = holding(0, 0);
-	device_t*	devices[2] = { a, b };
+	device_t*	devices[2] = { elk_device_internal(ctx, a), elk_device_internal(ctx, b) };
 	rtu_framer_t	framer;
 	rng_t		rng;
 	rtu_framer_ctx_t fctx = { .devices = devices, .device_count = 2, .rng = &rng, .broadcast_execute = true };
@@ -1234,12 +1237,12 @@ TEST(ApiWrittenHookRunsOncePerDeviceOnBroadcastExecute)
 	u8		frame[MODBUS_RTU_MAX_FRAME];
 	u32		len = modbus_rtu_encode(frame, 0, pdu, sizeof(pdu));
 
-	ASSERT_EQ(elk_device_add_point(a, &p), ELK_OK);
-	ASSERT_EQ(elk_device_add_point(b, &p), ELK_OK);
+	ASSERT_EQ(elk_device_add_point(ctx, a, &p), ELK_OK);
+	ASSERT_EQ(elk_device_add_point(ctx, b, &p), ELK_OK);
 	written_log.calls = 0;
 	written_log.reentrant = 0;
-	ASSERT_EQ(elk_device_set_written_hook(a, test_written, NULL), ELK_OK);
-	ASSERT_EQ(elk_device_set_written_hook(b, test_written, NULL), ELK_OK);
+	ASSERT_EQ(elk_device_set_written_hook(ctx, a, test_written, NULL), ELK_OK);
+	ASSERT_EQ(elk_device_set_written_hook(ctx, b, test_written, NULL), ELK_OK);
 	rng_seed(&rng, 1);
 	rtu_framer_init(&framer);
 	rtu_framer_handle_frame(&framer, &fctx, 0, frame, len, NULL);
@@ -1276,17 +1279,17 @@ static struct point_log_t
 
 /* One logging callback serves as every on-read and on-write installed below. */
 static void
-log_point(void* user, elk_device_t* dev, const elk_access_t* a)
+log_point(void* user, elk_t* ctx, elk_device_id_t dev, const elk_access_t* a)
 {
 	int	n = point_log.calls++;
 
 	if (a->kind == ELK_ACCESS_READ &&
 	    point_log.refresh &&
 	    (int)(intptr_t)user == TAG_HOLDING_0)
-		(void)elk_device_set_value(dev, ELK_HOLDING, 0, point_log.refresh);
+		(void)elk_device_set_value(ctx, dev, ELK_HOLDING, 0, point_log.refresh);
 	if (a->kind == ELK_ACCESS_WRITE &&
 	    point_log.reentrant)
-		(void)elk_device_set_value(dev, ELK_HOLDING, 3, point_log.calls);
+		(void)elk_device_set_value(ctx, dev, ELK_HOLDING, 3, point_log.calls);
 	if (n >= POINT_LOG_MAX)
 		return;
 	point_log.tags[n] = (int)(intptr_t)user;
@@ -1297,27 +1300,27 @@ log_point(void* user, elk_device_t* dev, const elk_access_t* a)
 }
 
 static void
-install_on_read(elk_device_t* dev, elk_space_t space, uint32_t address, int tag)
+install_on_read(elk_t* ctx, elk_device_id_t dev, elk_space_t space, uint32_t address, int tag)
 {
-	ASSERT_EQ(elk_point_on_read(dev, space, address, log_point, (void*)(intptr_t)tag), ELK_OK);
+	ASSERT_EQ(elk_point_on_read(ctx, dev, space, address, log_point, (void*)(intptr_t)tag), ELK_OK);
 }
 
 static void
-install_on_write(elk_device_t* dev, elk_space_t space, uint32_t address, int tag)
+install_on_write(elk_t* ctx, elk_device_id_t dev, elk_space_t space, uint32_t address, int tag)
 {
-	ASSERT_EQ(elk_point_on_write(dev, space, address, log_point, (void*)(intptr_t)tag), ELK_OK);
+	ASSERT_EQ(elk_point_on_write(ctx, dev, space, address, log_point, (void*)(intptr_t)tag), ELK_OK);
 }
 
 static uint32_t
-point_pdu(elk_device_t* dev, const u8* req, u32 len, u8* resp)
+point_pdu(elk_t* ctx, elk_device_id_t dev, const u8* req, u32 len, u8* resp)
 {
-	return modbus_handle_pdu(dev, 0, req, len, resp);
+	return modbus_handle_pdu(elk_device_internal(ctx, dev), 0, req, len, resp);
 }
 
-static elk_device_t*
+static elk_device_id_t
 point_device(elk_t** ctx)
 {
-	elk_device_t*	dev = NULL;
+	elk_device_id_t	dev = ELK_DEVICE_NONE;
 	elk_point_t	p;
 
 	elk_create(ctx);
@@ -1325,20 +1328,20 @@ point_device(elk_t** ctx)
 	for (uint32_t i = 0; i < 4; i++)
 	{
 		p = holding(i, 1);
-		(void)elk_device_add_point(dev, &p);
+		(void)elk_device_add_point(*ctx, dev, &p);
 	}
 	p = holding(10, 5);
 	p.read_only = true;
-	(void)elk_device_add_point(dev, &p);
+	(void)elk_device_add_point(*ctx, dev, &p);
 	p = (elk_point_t){ .id.modbus.space = ELK_COIL, .id.modbus.address = 0, .type = ELK_TYPE_BOOL, .readable = true };
-	(void)elk_device_add_point(dev, &p);
+	(void)elk_device_add_point(*ctx, dev, &p);
 	p = (elk_point_t){ .id.modbus.space = ELK_DISCRETE, .id.modbus.address = 0, .type = ELK_TYPE_BOOL, .value = 1, .readable = true };
-	(void)elk_device_add_point(dev, &p);
+	(void)elk_device_add_point(*ctx, dev, &p);
 	p = (elk_point_t){ .id.modbus.space = ELK_INPUT, .id.modbus.address = 0, .type = ELK_TYPE_U16, .value = 2, .readable = true };
-	(void)elk_device_add_point(dev, &p);
+	(void)elk_device_add_point(*ctx, dev, &p);
 	p = (elk_point_t){ .id.modbus.space = ELK_HOLDING, .id.modbus.address = 20, .type = ELK_TYPE_STRING,
 			   .length = 2, .text = "hi", .readable = true };
-	(void)elk_device_add_point(dev, &p);
+	(void)elk_device_add_point(*ctx, dev, &p);
 	memset(&point_log, 0, sizeof(point_log));
 	return dev;
 }
@@ -1347,7 +1350,7 @@ point_device(elk_t** ctx)
 TEST(ApiUnmappedPointsAreReachedByName)
 {
 	elk_t*		ctx = NULL;
-	elk_device_t*	dev = NULL;
+	elk_device_id_t	dev = ELK_DEVICE_NONE;
 	elk_point_t	scratch = { .id.modbus.space = ELK_SPACE_NONE, .type = ELK_TYPE_F32, .value = 1.5, .name = "scratch" };
 	elk_point_t	flag = { .id.modbus.space = ELK_SPACE_NONE, .type = ELK_TYPE_BOOL, .name = "flag" };
 	elk_point_t	mapped = { .id.modbus.space = ELK_HOLDING, .id.modbus.address = 4, .type = ELK_TYPE_U16, .value = 9, .name = "mapped", .readable = true };
@@ -1357,41 +1360,41 @@ TEST(ApiUnmappedPointsAreReachedByName)
 	ASSERT_EQ(elk_create(&ctx), ELK_OK);
 	DEFER(ts_defer_destroy, &ctx);
 	ASSERT_EQ(elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "d", &dev), ELK_OK);
-	ASSERT_EQ(elk_device_add_point(dev, &scratch), ELK_OK);
-	ASSERT_EQ(elk_device_add_point(dev, &flag), ELK_OK);
-	ASSERT_EQ(elk_device_add_point(dev, &mapped), ELK_OK);
-	ASSERT_EQ(elk_device_get_point_value(dev, "scratch", &out), ELK_OK);
+	ASSERT_EQ(elk_device_add_point(ctx, dev, &scratch), ELK_OK);
+	ASSERT_EQ(elk_device_add_point(ctx, dev, &flag), ELK_OK);
+	ASSERT_EQ(elk_device_add_point(ctx, dev, &mapped), ELK_OK);
+	ASSERT_EQ(elk_device_get_point_value(ctx, dev, "scratch", &out), ELK_OK);
 	ASSERT_EQ(out, 1.5);
-	ASSERT_EQ(elk_device_set_point_value(dev, "scratch", -7.25), ELK_OK);
-	ASSERT_EQ(elk_device_get_point_value(dev, "scratch", &out), ELK_OK);
+	ASSERT_EQ(elk_device_set_point_value(ctx, dev, "scratch", -7.25), ELK_OK);
+	ASSERT_EQ(elk_device_get_point_value(ctx, dev, "scratch", &out), ELK_OK);
 	ASSERT_EQ(out, -7.25);
-	ASSERT_EQ(elk_device_set_point_value(dev, "flag", 3), ELK_OK);
-	ASSERT_EQ(elk_device_get_point_value(dev, "flag", &out), ELK_OK);
+	ASSERT_EQ(elk_device_set_point_value(ctx, dev, "flag", 3), ELK_OK);
+	ASSERT_EQ(elk_device_get_point_value(ctx, dev, "flag", &out), ELK_OK);
 	ASSERT_EQ(out, 1.0);
-	ASSERT_EQ(elk_device_set_point_value(dev, "mapped", 12), ELK_OK);
-	ASSERT_EQ(elk_device_get_value(dev, ELK_HOLDING, 4, &out), ELK_OK);
+	ASSERT_EQ(elk_device_set_point_value(ctx, dev, "mapped", 12), ELK_OK);
+	ASSERT_EQ(elk_device_get_value(ctx, dev, ELK_HOLDING, 4, &out), ELK_OK);
 	ASSERT_EQ(out, 12.0);
-	ASSERT_EQ(elk_device_get_point_value(dev, "nosuch", &out), ELK_ERR_INVALID);
-	ASSERT_EQ(elk_device_set_point_value(dev, "nosuch", 1), ELK_ERR_INVALID);
-	ASSERT_EQ(elk_device_get_point_value(dev, NULL, &out), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_device_get_point_value(ctx, dev, "nosuch", &out), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_device_set_point_value(ctx, dev, "nosuch", 1), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_device_get_point_value(ctx, dev, NULL, &out), ELK_ERR_INVALID);
 
 	/* A callback on a point no client can reach could never run: refused like the config does. */
 	with_hook.name    = "hooked";
 	with_hook.on_read = log_point;
-	ASSERT_EQ(elk_device_add_point(dev, &with_hook), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_device_add_point(ctx, dev, &with_hook), ELK_ERR_INVALID);
 }
 
 TEST(ApiPointOnReadRefreshesValuesBeforeAClientRead)
 {
 	elk_t*	ctx = NULL;
 	DEFER(ts_defer_destroy, &ctx);
-	elk_device_t* dev = point_device(&ctx);
+	elk_device_id_t dev = point_device(&ctx);
 	u8	resp[260];
 	u8	req[] = { FC_READ_HOLDING_REGISTERS, 0, 0, 0, 2 };
 
-	install_on_read(dev, ELK_HOLDING, 0, TAG_HOLDING_0);
+	install_on_read(ctx, dev, ELK_HOLDING, 0, TAG_HOLDING_0);
 	point_log.refresh = 321;
-	ASSERT_EQ(point_pdu(dev, req, sizeof(req), resp), 6);
+	ASSERT_EQ(point_pdu(ctx, dev, req, sizeof(req), resp), 6);
 	ASSERT_EQ(resp[2] == 0x01 && resp[3] == 0x41 && resp[5] == 1);
 	/* one call for the one point with a callback, for the whole request range */
 	ASSERT_EQ(point_log.calls == 1 && point_log.tags[0] == TAG_HOLDING_0);
@@ -1405,7 +1408,7 @@ TEST(ApiPointOnReadRunsForEveryReadFunction)
 {
 	elk_t*	ctx = NULL;
 	DEFER(ts_defer_destroy, &ctx);
-	elk_device_t* dev = point_device(&ctx);
+	elk_device_id_t dev = point_device(&ctx);
 	u8	resp[260];
 	u8	coils[] = { FC_READ_COILS, 0, 0, 0, 1 };
 	u8	discrete[] = { FC_READ_DISCRETE_INPUTS, 0, 0, 0, 1 };
@@ -1413,30 +1416,30 @@ TEST(ApiPointOnReadRunsForEveryReadFunction)
 	u8	input[] = { FC_READ_INPUT_REGISTERS, 0, 0, 0, 1 };
 	u8	rw[] = { FC_READ_WRITE_MULTIPLE_REGISTERS, 0, 0, 0, 1, 0, 2, 0, 1, 2, 0, 5 };
 
-	install_on_read(dev, ELK_COIL, 0, TAG_COIL_0);
-	install_on_read(dev, ELK_DISCRETE, 0, TAG_DISCRETE_0);
-	install_on_read(dev, ELK_INPUT, 0, TAG_INPUT_0);
-	install_on_read(dev, ELK_HOLDING, 0, TAG_HOLDING_0);
+	install_on_read(ctx, dev, ELK_COIL, 0, TAG_COIL_0);
+	install_on_read(ctx, dev, ELK_DISCRETE, 0, TAG_DISCRETE_0);
+	install_on_read(ctx, dev, ELK_INPUT, 0, TAG_INPUT_0);
+	install_on_read(ctx, dev, ELK_HOLDING, 0, TAG_HOLDING_0);
 
-	ASSERT_EQ(point_pdu(dev, coils, sizeof(coils), resp) == 3);
+	ASSERT_EQ(point_pdu(ctx, dev, coils, sizeof(coils), resp) == 3);
 	ASSERT_EQ(point_log.calls == 1 && point_log.tags[0] == TAG_COIL_0);
 	ASSERT_EQ(point_log.seen[0].kind == ELK_ACCESS_READ && point_log.seen[0].space == ELK_COIL);
 	ASSERT_EQ(point_log.seen[0].count == 1 && point_log.seen[0].function_code == FC_READ_COILS);
 
-	ASSERT_EQ(point_pdu(dev, discrete, sizeof(discrete), resp) == 3);
+	ASSERT_EQ(point_pdu(ctx, dev, discrete, sizeof(discrete), resp) == 3);
 	ASSERT_EQ(point_log.calls == 2 && point_log.tags[1] == TAG_DISCRETE_0);
 	ASSERT_EQ(point_log.seen[1].space == ELK_DISCRETE && point_log.seen[1].function_code == FC_READ_DISCRETE_INPUTS);
 
-	ASSERT_EQ(point_pdu(dev, holding, sizeof(holding), resp) == 4);
+	ASSERT_EQ(point_pdu(ctx, dev, holding, sizeof(holding), resp) == 4);
 	ASSERT_EQ(point_log.calls == 3 && point_log.tags[2] == TAG_HOLDING_0);
 	ASSERT_EQ(point_log.seen[2].space == ELK_HOLDING && point_log.seen[2].function_code == FC_READ_HOLDING_REGISTERS);
 
-	ASSERT_EQ(point_pdu(dev, input, sizeof(input), resp) == 4);
+	ASSERT_EQ(point_pdu(ctx, dev, input, sizeof(input), resp) == 4);
 	ASSERT_EQ(point_log.calls == 4 && point_log.tags[3] == TAG_INPUT_0);
 	ASSERT_EQ(point_log.seen[3].space == ELK_INPUT && point_log.seen[3].function_code == FC_READ_INPUT_REGISTERS);
 
 	/* only the read half of 17 notifies: the write half touches holding 2, without a callback */
-	ASSERT_EQ(point_pdu(dev, rw, sizeof(rw), resp) == 4);
+	ASSERT_EQ(point_pdu(ctx, dev, rw, sizeof(rw), resp) == 4);
 	ASSERT_EQ(point_log.calls == 5 && point_log.tags[4] == TAG_HOLDING_0);
 	ASSERT_EQ(point_log.seen[4].function_code == FC_READ_WRITE_MULTIPLE_REGISTERS);
 	ASSERT_EQ(point_log.seen[4].space == ELK_HOLDING && point_log.seen[4].address == 0);
@@ -1446,7 +1449,7 @@ TEST(ApiPointOnWriteRunsAfterEachClientWriteFunction)
 {
 	elk_t*	ctx = NULL;
 	DEFER(ts_defer_destroy, &ctx);
-	elk_device_t* dev = point_device(&ctx);
+	elk_device_id_t dev = point_device(&ctx);
 	u8	resp[260];
 	u8	coil[] = { FC_WRITE_SINGLE_COIL, 0, 0, 0xFF, 0x00 };
 	u8	single[] = { FC_WRITE_SINGLE_REGISTER, 0, 2, 0x12, 0x34 };
@@ -1457,27 +1460,27 @@ TEST(ApiPointOnWriteRunsAfterEachClientWriteFunction)
 	u8	read[] = { FC_READ_HOLDING_REGISTERS, 0, 0, 0, 1 };
 	double	v = 0;
 
-	install_on_write(dev, ELK_COIL, 0, TAG_COIL_0);
-	install_on_write(dev, ELK_HOLDING, 0, TAG_HOLDING_0);
-	install_on_write(dev, ELK_HOLDING, 1, TAG_HOLDING_1);
-	install_on_write(dev, ELK_HOLDING, 2, TAG_HOLDING_2);
+	install_on_write(ctx, dev, ELK_COIL, 0, TAG_COIL_0);
+	install_on_write(ctx, dev, ELK_HOLDING, 0, TAG_HOLDING_0);
+	install_on_write(ctx, dev, ELK_HOLDING, 1, TAG_HOLDING_1);
+	install_on_write(ctx, dev, ELK_HOLDING, 2, TAG_HOLDING_2);
 	point_log.reentrant = true;
 
-	ASSERT_EQ(point_pdu(dev, coil, sizeof(coil), resp), 5);
+	ASSERT_EQ(point_pdu(ctx, dev, coil, sizeof(coil), resp), 5);
 	ASSERT_EQ(point_log.calls == 1 && point_log.tags[0] == TAG_COIL_0);
 	ASSERT_EQ(point_log.seen[0].kind == ELK_ACCESS_WRITE);
 	ASSERT_EQ(point_log.seen[0].space == ELK_COIL && point_log.seen[0].address == 0);
 	ASSERT_EQ(point_log.seen[0].count == 1);
 	ASSERT_EQ(point_log.values[0][0] == 1 && point_log.seen[0].function_code == FC_WRITE_SINGLE_COIL);
 
-	ASSERT_EQ(point_pdu(dev, single, sizeof(single), resp), 5);
+	ASSERT_EQ(point_pdu(ctx, dev, single, sizeof(single), resp), 5);
 	ASSERT_EQ(point_log.calls == 2 && point_log.tags[1] == TAG_HOLDING_2);
 	ASSERT_EQ(point_log.seen[1].space == ELK_HOLDING);
 	ASSERT_EQ(point_log.seen[1].address == 2 && point_log.values[1][0] == 0x1234);
 	ASSERT_EQ(point_log.seen[1].function_code, FC_WRITE_SINGLE_REGISTER);
 
 	/* a write spanning holding 0 and 1 notifies both points, in address order */
-	ASSERT_EQ(point_pdu(dev, multi, sizeof(multi), resp), 5);
+	ASSERT_EQ(point_pdu(ctx, dev, multi, sizeof(multi), resp), 5);
 	ASSERT_EQ(point_log.calls == 4 &&
 		  point_log.tags[2] == TAG_HOLDING_0 && point_log.tags[3] == TAG_HOLDING_1);
 	ASSERT_EQ(point_log.seen[2].count == 2 && point_log.seen[2].address == 0);
@@ -1485,40 +1488,40 @@ TEST(ApiPointOnWriteRunsAfterEachClientWriteFunction)
 	ASSERT_EQ(point_log.values[3][0] == 7 && point_log.values[3][1] == 8);
 	ASSERT_EQ(point_log.seen[2].function_code, FC_WRITE_MULTIPLE_REGISTERS);
 
-	ASSERT_EQ(point_pdu(dev, coils, sizeof(coils), resp), 5);
+	ASSERT_EQ(point_pdu(ctx, dev, coils, sizeof(coils), resp), 5);
 	ASSERT_EQ(point_log.calls == 5 && point_log.tags[4] == TAG_COIL_0);
 	ASSERT_EQ(point_log.seen[4].space == ELK_COIL);
 	ASSERT_EQ(point_log.values[4][0] == 0 && point_log.seen[4].function_code == FC_WRITE_MULTIPLE_COILS);
 
 	/* holding 1 is 1: (1 & 0x00F0) | (0x000A & ~0x00F0) = 0x0A, the stored value */
-	ASSERT_EQ(point_pdu(dev, mask, sizeof(mask), resp), 7);
+	ASSERT_EQ(point_pdu(ctx, dev, mask, sizeof(mask), resp), 7);
 	ASSERT_EQ(point_log.calls == 6 && point_log.tags[5] == TAG_HOLDING_1);
 	ASSERT_EQ(point_log.values[5][0] == 0x0A);
 	ASSERT_EQ(point_log.seen[5].function_code, FC_MASK_WRITE_REGISTER);
 
 	/* only the write half of 17 notifies */
-	ASSERT_EQ(point_pdu(dev, rw, sizeof(rw), resp), 4);
+	ASSERT_EQ(point_pdu(ctx, dev, rw, sizeof(rw), resp), 4);
 	ASSERT_EQ(point_log.calls == 7 && point_log.tags[6] == TAG_HOLDING_1);
 	ASSERT_EQ(point_log.seen[6].address == 1 && point_log.values[6][0] == 9);
 	ASSERT_EQ(point_log.seen[6].function_code, FC_READ_WRITE_MULTIPLE_REGISTERS);
 
 	/* the callback's own host write did not recurse, and reads are not notified */
-	ASSERT_EQ(point_pdu(dev, read, sizeof(read), resp) == 4 && point_log.calls == 7);
-	ASSERT_EQ(elk_device_get_value(dev, ELK_HOLDING, 3, &v) == ELK_OK && v == 7);
+	ASSERT_EQ(point_pdu(ctx, dev, read, sizeof(read), resp) == 4 && point_log.calls == 7);
+	ASSERT_EQ(elk_device_get_value(ctx, dev, ELK_HOLDING, 3, &v) == ELK_OK && v == 7);
 }
 
 TEST(ApiPointOnWriteRunsBeforeOnReadForReadWriteMultiple)
 {
 	elk_t*	ctx = NULL;
 	DEFER(ts_defer_destroy, &ctx);
-	elk_device_t* dev = point_device(&ctx);
+	elk_device_id_t dev = point_device(&ctx);
 	u8	resp[260];
 	u8	req[] = { FC_READ_WRITE_MULTIPLE_REGISTERS, 0, 0, 0, 1, 0, 0, 0, 1, 2, 0, 9 };
 
-	install_on_write(dev, ELK_HOLDING, 0, TAG_HOLDING_0);
-	install_on_read(dev, ELK_HOLDING, 0, TAG_HOLDING_0);
+	install_on_write(ctx, dev, ELK_HOLDING, 0, TAG_HOLDING_0);
+	install_on_read(ctx, dev, ELK_HOLDING, 0, TAG_HOLDING_0);
 	point_log.refresh = 100;
-	ASSERT_EQ(point_pdu(dev, req, sizeof(req), resp), 4);
+	ASSERT_EQ(point_pdu(ctx, dev, req, sizeof(req), resp), 4);
 	ASSERT_EQ(point_log.calls == 2 &&
 		  point_log.seen[0].kind == ELK_ACCESS_WRITE &&
 		  point_log.seen[1].kind == ELK_ACCESS_READ);
@@ -1532,20 +1535,20 @@ TEST(ApiPointCallbacksRunOncePerPointInAddressOrder)
 {
 	elk_t*	ctx = NULL;
 	DEFER(ts_defer_destroy, &ctx);
-	elk_device_t* dev = point_device(&ctx);
+	elk_device_id_t dev = point_device(&ctx);
 	u8	resp[260];
 	u8	read[] = { FC_READ_HOLDING_REGISTERS, 0, 0, 0, 3 };
 	u8	write[] = { FC_WRITE_MULTIPLE_REGISTERS, 0, 0, 0, 3, 6, 0, 7, 0, 8, 0, 9 };
 	uint16_t words[3];
 
-	install_on_read(dev, ELK_HOLDING, 0, TAG_HOLDING_0);
-	install_on_read(dev, ELK_HOLDING, 1, TAG_HOLDING_1);
-	install_on_read(dev, ELK_HOLDING, 2, TAG_HOLDING_2);
-	install_on_write(dev, ELK_HOLDING, 0, TAG_HOLDING_0);
-	install_on_write(dev, ELK_HOLDING, 1, TAG_HOLDING_1);
-	install_on_write(dev, ELK_HOLDING, 2, TAG_HOLDING_2);
+	install_on_read(ctx, dev, ELK_HOLDING, 0, TAG_HOLDING_0);
+	install_on_read(ctx, dev, ELK_HOLDING, 1, TAG_HOLDING_1);
+	install_on_read(ctx, dev, ELK_HOLDING, 2, TAG_HOLDING_2);
+	install_on_write(ctx, dev, ELK_HOLDING, 0, TAG_HOLDING_0);
+	install_on_write(ctx, dev, ELK_HOLDING, 1, TAG_HOLDING_1);
+	install_on_write(ctx, dev, ELK_HOLDING, 2, TAG_HOLDING_2);
 
-	ASSERT_EQ(point_pdu(dev, read, sizeof(read), resp), 8);
+	ASSERT_EQ(point_pdu(ctx, dev, read, sizeof(read), resp), 8);
 	ASSERT_EQ(point_log.calls == 3);
 	for (int i = 0; i < 3; i++)
 	{
@@ -1556,7 +1559,7 @@ TEST(ApiPointCallbacksRunOncePerPointInAddressOrder)
 	}
 
 	point_log.calls = 0;
-	ASSERT_EQ(point_pdu(dev, write, sizeof(write), resp), 5);
+	ASSERT_EQ(point_pdu(ctx, dev, write, sizeof(write), resp), 5);
 	ASSERT_EQ(point_log.calls == 3);
 	for (int i = 0; i < 3; i++)
 	{
@@ -1567,7 +1570,7 @@ TEST(ApiPointCallbacksRunOncePerPointInAddressOrder)
 			  point_log.values[i][1] == 8 &&
 			  point_log.values[i][2] == 9);
 	}
-	ASSERT_EQ(elk_device_read(dev, ELK_HOLDING, 0, 3, words), ELK_OK);
+	ASSERT_EQ(elk_device_read(ctx, dev, ELK_HOLDING, 0, 3, words), ELK_OK);
 	ASSERT_EQ(words[0] == 7 && words[1] == 8 && words[2] == 9);
 }
 
@@ -1575,7 +1578,7 @@ TEST(ApiPointCallbacksAreSkippedForHostCallsAndExceptions)
 {
 	elk_t*	ctx = NULL;
 	DEFER(ts_defer_destroy, &ctx);
-	elk_device_t* dev = point_device(&ctx);
+	elk_device_id_t dev = point_device(&ctx);
 	u8	resp[260];
 	u8	undefined_read[] = { FC_READ_HOLDING_REGISTERS, 0x01, 0x00, 0, 1 };
 	u8	undefined_write[] = { FC_WRITE_SINGLE_REGISTER, 0x01, 0x00, 0, 1 };
@@ -1584,20 +1587,20 @@ TEST(ApiPointCallbacksAreSkippedForHostCallsAndExceptions)
 	char	text[8];
 	uint16_t word = 5;
 
-	install_on_read(dev, ELK_HOLDING, 0, TAG_HOLDING_0);
-	install_on_write(dev, ELK_HOLDING, 0, TAG_HOLDING_0);
+	install_on_read(ctx, dev, ELK_HOLDING, 0, TAG_HOLDING_0);
+	install_on_write(ctx, dev, ELK_HOLDING, 0, TAG_HOLDING_0);
 
 	/* requests answered with an exception never reach the callbacks */
-	ASSERT_EQ(point_pdu(dev, undefined_read, sizeof(undefined_read), resp) == 2 && resp[1] == 2);
-	ASSERT_EQ(point_pdu(dev, undefined_write, sizeof(undefined_write), resp) == 2 && resp[1] == 2);
-	ASSERT_EQ(point_pdu(dev, read_only_write, sizeof(read_only_write), resp) == 2 && resp[1] == 2);
-	ASSERT_EQ(point_pdu(dev, bad_value, sizeof(bad_value), resp) == 2 && resp[1] == 3);
+	ASSERT_EQ(point_pdu(ctx, dev, undefined_read, sizeof(undefined_read), resp) == 2 && resp[1] == 2);
+	ASSERT_EQ(point_pdu(ctx, dev, undefined_write, sizeof(undefined_write), resp) == 2 && resp[1] == 2);
+	ASSERT_EQ(point_pdu(ctx, dev, read_only_write, sizeof(read_only_write), resp) == 2 && resp[1] == 2);
+	ASSERT_EQ(point_pdu(ctx, dev, bad_value, sizeof(bad_value), resp) == 2 && resp[1] == 3);
 
 	/* host reads and writes see the stored value, with no callback */
-	ASSERT_EQ(elk_device_write(dev, ELK_HOLDING, 0, 1, &word), ELK_OK);
-	ASSERT_EQ(elk_device_set_value(dev, ELK_HOLDING, 1, 3), ELK_OK);
-	ASSERT_EQ(elk_device_read(dev, ELK_HOLDING, 0, 1, &word), ELK_OK);
-	ASSERT_EQ(elk_device_get_string(dev, ELK_HOLDING, 20, text, sizeof(text)), ELK_OK);
+	ASSERT_EQ(elk_device_write(ctx, dev, ELK_HOLDING, 0, 1, &word), ELK_OK);
+	ASSERT_EQ(elk_device_set_value(ctx, dev, ELK_HOLDING, 1, 3), ELK_OK);
+	ASSERT_EQ(elk_device_read(ctx, dev, ELK_HOLDING, 0, 1, &word), ELK_OK);
+	ASSERT_EQ(elk_device_get_string(ctx, dev, ELK_HOLDING, 20, text, sizeof(text)), ELK_OK);
 	ASSERT_EQ(point_log.calls, 0);
 }
 
@@ -1605,36 +1608,36 @@ TEST(ApiPointCallbacksCanBeReplacedAndCleared)
 {
 	elk_t*	ctx = NULL;
 	DEFER(ts_defer_destroy, &ctx);
-	elk_device_t* dev = point_device(&ctx);
+	elk_device_id_t dev = point_device(&ctx);
 	u8	resp[260];
 	u8	read[] = { FC_READ_HOLDING_REGISTERS, 0, 0, 0, 1 };
 	u8	write[] = { FC_WRITE_SINGLE_REGISTER, 0, 0, 0, 5 };
 
-	install_on_read(dev, ELK_HOLDING, 0, TAG_HOLDING_0);
-	ASSERT_EQ(point_pdu(dev, read, sizeof(read), resp) == 4 && point_log.calls == 1);
-	install_on_read(dev, ELK_HOLDING, 0, TAG_HOLDING_1);	/* replaces */
-	ASSERT_EQ(point_pdu(dev, read, sizeof(read), resp) == 4 && point_log.calls == 2);
+	install_on_read(ctx, dev, ELK_HOLDING, 0, TAG_HOLDING_0);
+	ASSERT_EQ(point_pdu(ctx, dev, read, sizeof(read), resp) == 4 && point_log.calls == 1);
+	install_on_read(ctx, dev, ELK_HOLDING, 0, TAG_HOLDING_1);	/* replaces */
+	ASSERT_EQ(point_pdu(ctx, dev, read, sizeof(read), resp) == 4 && point_log.calls == 2);
 	ASSERT_EQ(point_log.tags[1] == TAG_HOLDING_1);
-	ASSERT_EQ(elk_point_on_read(dev, ELK_HOLDING, 0, NULL, NULL), ELK_OK);
-	ASSERT_EQ(point_pdu(dev, read, sizeof(read), resp) == 4 && point_log.calls == 2);
+	ASSERT_EQ(elk_point_on_read(ctx, dev, ELK_HOLDING, 0, NULL, NULL), ELK_OK);
+	ASSERT_EQ(point_pdu(ctx, dev, read, sizeof(read), resp) == 4 && point_log.calls == 2);
 
-	install_on_write(dev, ELK_HOLDING, 0, TAG_HOLDING_0);
-	ASSERT_EQ(point_pdu(dev, write, sizeof(write), resp) == 5 && point_log.calls == 3);
-	ASSERT_EQ(elk_point_on_write(dev, ELK_HOLDING, 0, NULL, NULL), ELK_OK);
-	ASSERT_EQ(point_pdu(dev, write, sizeof(write), resp) == 5 && point_log.calls == 3);
+	install_on_write(ctx, dev, ELK_HOLDING, 0, TAG_HOLDING_0);
+	ASSERT_EQ(point_pdu(ctx, dev, write, sizeof(write), resp) == 5 && point_log.calls == 3);
+	ASSERT_EQ(elk_point_on_write(ctx, dev, ELK_HOLDING, 0, NULL, NULL), ELK_OK);
+	ASSERT_EQ(point_pdu(ctx, dev, write, sizeof(write), resp) == 5 && point_log.calls == 3);
 
 	/* no point starts at the address, and the device and table are checked */
-	ASSERT_EQ(elk_point_on_read(dev, ELK_HOLDING, 100, log_point, NULL), ELK_ERR_INVALID);
-	ASSERT_EQ(elk_point_on_write(dev, ELK_HOLDING, 100, log_point, NULL), ELK_ERR_INVALID);
-	ASSERT_EQ(elk_point_on_read(NULL, ELK_HOLDING, 0, log_point, NULL) != ELK_OK);
-	ASSERT_EQ(elk_point_on_read(dev, (elk_space_t)9, 0, log_point, NULL) != ELK_OK);
+	ASSERT_EQ(elk_point_on_read(ctx, dev, ELK_HOLDING, 100, log_point, NULL), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_point_on_write(ctx, dev, ELK_HOLDING, 100, log_point, NULL), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_point_on_read(ctx, ELK_DEVICE_NONE, ELK_HOLDING, 0, log_point, NULL) != ELK_OK);
+	ASSERT_EQ(elk_point_on_read(ctx, dev, (elk_space_t)9, 0, log_point, NULL) != ELK_OK);
 }
 
 TEST(ApiPointAtReturnsTheCallbacksAsSet)
 {
 	elk_t*	ctx = NULL;
 	DEFER(ts_defer_destroy, &ctx);
-	elk_device_t* dev = point_device(&ctx);
+	elk_device_id_t dev = point_device(&ctx);
 	elk_device_info_t info;
 	elk_point_t	p = holding(30, 1);
 	elk_point_t	q = holding(31, 1);
@@ -1648,25 +1651,25 @@ TEST(ApiPointAtReturnsTheCallbacksAsSet)
 	p.on_read_user  = (void*)(intptr_t)TAG_DECL_READ;
 	p.on_write      = log_point;
 	p.on_write_user = (void*)(intptr_t)TAG_DECL_WRITE;
-	ASSERT_EQ(elk_device_add_point(dev, &p), ELK_OK);
-	ASSERT_EQ(elk_device_info(dev, &info));
+	ASSERT_EQ(elk_device_add_point(ctx, dev, &p), ELK_OK);
+	ASSERT_EQ(elk_device_info(ctx, dev, &info));
 	for (int s = 0; s < ELK_SPACE_COUNT; s++)
 		index += info.point_count[s];
-	ASSERT_EQ(elk_device_point_at(dev, index - 1, &out));
+	ASSERT_EQ(elk_device_point_at(ctx, dev, index - 1, &out));
 	ASSERT_EQ(out.on_read == p.on_read && out.on_read_user == p.on_read_user);
 	ASSERT_EQ(out.on_write == p.on_write && out.on_write_user == p.on_write_user);
 
 	/* declarative callbacks fire like the ones installed with the setters */
-	ASSERT_EQ(point_pdu(dev, read, sizeof(read), resp) == 4 && point_log.calls == 1);
+	ASSERT_EQ(point_pdu(ctx, dev, read, sizeof(read), resp) == 4 && point_log.calls == 1);
 	ASSERT_EQ(point_log.tags[0] == TAG_DECL_READ);
-	ASSERT_EQ(point_pdu(dev, write, sizeof(write), resp) == 5 && point_log.calls == 2);
+	ASSERT_EQ(point_pdu(ctx, dev, write, sizeof(write), resp) == 5 && point_log.calls == 2);
 	ASSERT_EQ(point_log.tags[1] == TAG_DECL_WRITE);
 
 	/* a point configured through the setters reports the same callbacks */
-	ASSERT_EQ(elk_device_add_point(dev, &q), ELK_OK);
-	ASSERT_EQ(elk_point_on_read(dev, ELK_HOLDING, 31, p.on_read, p.on_read_user), ELK_OK);
-	ASSERT_EQ(elk_point_on_write(dev, ELK_HOLDING, 31, p.on_write, p.on_write_user), ELK_OK);
-	ASSERT_EQ(elk_device_point_at(dev, index, &out));
+	ASSERT_EQ(elk_device_add_point(ctx, dev, &q), ELK_OK);
+	ASSERT_EQ(elk_point_on_read(ctx, dev, ELK_HOLDING, 31, p.on_read, p.on_read_user), ELK_OK);
+	ASSERT_EQ(elk_point_on_write(ctx, dev, ELK_HOLDING, 31, p.on_write, p.on_write_user), ELK_OK);
+	ASSERT_EQ(elk_device_point_at(ctx, dev, index, &out));
 	ASSERT_EQ(out.on_read == p.on_read && out.on_read_user == p.on_read_user);
 	ASSERT_EQ(out.on_write == p.on_write && out.on_write_user == p.on_write_user);
 }
@@ -1676,12 +1679,12 @@ TEST(ApiPointOnWriteRunsOncePerPointPerDeviceOnBroadcastExecute)
 	elk_t*	ctx = NULL;
 	elk_create(&ctx);
 	DEFER(ts_defer_destroy, &ctx);
-	elk_device_t* a = NULL;
+	elk_device_id_t a = ELK_DEVICE_NONE;
 	elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "a", &a);
-	elk_device_t* b = NULL;
+	elk_device_id_t b = ELK_DEVICE_NONE;
 	elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 2 } }, "b", &b);
 	elk_point_t	p = holding(0, 0);
-	device_t*	devices[2] = { a, b };
+	device_t*	devices[2] = { elk_device_internal(ctx, a), elk_device_internal(ctx, b) };
 	rtu_framer_t	framer;
 	rng_t		rng;
 	rtu_framer_ctx_t fctx = { .devices = devices, .device_count = 2, .rng = &rng, .broadcast_execute = true };
@@ -1689,11 +1692,11 @@ TEST(ApiPointOnWriteRunsOncePerPointPerDeviceOnBroadcastExecute)
 	u8	frame[MODBUS_RTU_MAX_FRAME];
 	u32	len = modbus_rtu_encode(frame, 0, pdu, sizeof(pdu));
 
-	ASSERT_EQ(elk_device_add_point(a, &p), ELK_OK);
-	ASSERT_EQ(elk_device_add_point(b, &p), ELK_OK);
+	ASSERT_EQ(elk_device_add_point(ctx, a, &p), ELK_OK);
+	ASSERT_EQ(elk_device_add_point(ctx, b, &p), ELK_OK);
 	memset(&point_log, 0, sizeof(point_log));
-	ASSERT_EQ(elk_point_on_write(a, ELK_HOLDING, 0, log_point, (void*)(intptr_t)TAG_HOLDING_0), ELK_OK);
-	ASSERT_EQ(elk_point_on_write(b, ELK_HOLDING, 0, log_point, (void*)(intptr_t)TAG_HOLDING_0), ELK_OK);
+	ASSERT_EQ(elk_point_on_write(ctx, a, ELK_HOLDING, 0, log_point, (void*)(intptr_t)TAG_HOLDING_0), ELK_OK);
+	ASSERT_EQ(elk_point_on_write(ctx, b, ELK_HOLDING, 0, log_point, (void*)(intptr_t)TAG_HOLDING_0), ELK_OK);
 	rng_seed(&rng, 1);
 	rtu_framer_init(&framer);
 	rtu_framer_handle_frame(&framer, &fctx, 0, frame, len, NULL);
@@ -1708,21 +1711,21 @@ TEST(ApiLastErrorKeepsTheMostRecentFailure)
 	elk_create(&ctx);
 	DEFER(ts_defer_destroy, &ctx);
 	elk_point_t	p = holding(0, 1);
-	elk_device_t* dev;
+	elk_device_id_t dev;
 
 	ASSERT_EQ(ctx != NULL);
 	ASSERT_EQ(elk_last_error(ctx)[0], '\0');
 	elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "a", &dev);
-	ASSERT_EQ(dev != NULL);
-	ASSERT_EQ(elk_device_add_endpoint(dev, ""), ELK_ERR_INVALID);
+	ASSERT_EQ(dev.index != ELK_DEVICE_NONE.index);
+	ASSERT_EQ(elk_device_add_endpoint(ctx, dev, ""), ELK_ERR_INVALID);
 	ASSERT_EQ(elk_last_error(ctx)[0] != '\0');
 	/* A call that returns the code reports it itself, and its text replaces the previous one. */
 	ASSERT_EQ(elk_load_config(ctx, "/nonexistent/elk.scm") != ELK_OK);
 	ASSERT_EQ(elk_last_error(ctx)[0] != '\0');
 	/* Success leaves the last error alone. */
-	ASSERT_EQ(elk_device_add_point(dev, &p), ELK_OK);
+	ASSERT_EQ(elk_device_add_point(ctx, dev, &p), ELK_OK);
 	ASSERT_EQ(elk_last_error(ctx)[0] != '\0');
-	ASSERT_EQ(elk_device_add_point(dev, &p) == ELK_ERR_INVALID && strstr(elk_last_error(ctx), "already used"));
+	ASSERT_EQ(elk_device_add_point(ctx, dev, &p) == ELK_ERR_INVALID && strstr(elk_last_error(ctx), "already used"));
 	ASSERT_EQ(elk_probe(NULL, 1, 100) == ELK_ERR_INVALID && elk_last_error(NULL)[0] != '\0');
 }
 
@@ -1731,55 +1734,55 @@ TEST(ApiRejectsBadInput)
 	elk_t*	ctx = NULL;
 	elk_create(&ctx);
 	DEFER(ts_defer_destroy, &ctx);
-	elk_device_t* dev;
-	elk_device_t* again;
+	elk_device_id_t dev;
+	elk_device_id_t again;
 	elk_point_t	p;
 	char		name[100];
 
 	ASSERT_EQ(ctx != NULL);
 	elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, NULL, &dev);
-	ASSERT_EQ(dev != NULL);
+	ASSERT_EQ(dev.index != ELK_DEVICE_NONE.index);
 
 	/* The same unit id is accepted (another endpoint may use it) but one endpoint cannot serve both. */
 	ASSERT_EQ(elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "again", &again), ELK_OK);
-	ASSERT_EQ(elk_device_add_endpoint(dev, "ep"), ELK_OK);
-	ASSERT_EQ(elk_device_add_endpoint(again, "ep") == ELK_ERR_INVALID &&
+	ASSERT_EQ(elk_device_add_endpoint(ctx, dev, "ep"), ELK_OK);
+	ASSERT_EQ(elk_device_add_endpoint(ctx, again, "ep") == ELK_ERR_INVALID &&
 		  strstr(elk_last_error(ctx), "unit id 1") != NULL);
 	memset(name, 'x', sizeof(name) - 1);
 	name[sizeof(name) - 1] = '\0';
-	ASSERT_EQ(elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 2 } }, name, &(elk_device_t*){ NULL }) != ELK_OK && strstr(elk_last_error(ctx), "too long"));
-	ASSERT_EQ(elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 2 } }, "ok", &(elk_device_t*){ NULL }), ELK_OK);
-	ASSERT_EQ(elk_add_device(ctx, NULL, "no id", &(elk_device_t*){ NULL }) != ELK_OK &&
+	ASSERT_EQ(elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 2 } }, name, &(elk_device_id_t){ 0 }) != ELK_OK && strstr(elk_last_error(ctx), "too long"));
+	ASSERT_EQ(elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 2 } }, "ok", &(elk_device_id_t){ 0 }), ELK_OK);
+	ASSERT_EQ(elk_add_device(ctx, NULL, "no id", &(elk_device_id_t){ 0 }) != ELK_OK &&
 		  strstr(elk_last_error(ctx), "unit id") != NULL);
-	ASSERT_EQ(elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 256 } }, "big", &(elk_device_t*){ NULL }) != ELK_OK);
-	ASSERT_EQ(elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 3 }, .mqtt = "a/+" }, "bad", &(elk_device_t*){ NULL }) != ELK_OK &&
+	ASSERT_EQ(elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 256 } }, "big", &(elk_device_id_t){ 0 }) != ELK_OK);
+	ASSERT_EQ(elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 3 }, .mqtt = "a/+" }, "bad", &(elk_device_id_t){ 0 }) != ELK_OK &&
 		  strstr(elk_last_error(ctx), "prefix") != NULL);
 
 	p = holding(0, 1);
 	p.type = ELK_TYPE_BOOL;					/* bool in a register table */
-	ASSERT_EQ(elk_device_add_point(dev, &p) != ELK_OK && elk_last_error(ctx)[0]);
+	ASSERT_EQ(elk_device_add_point(ctx, dev, &p) != ELK_OK && elk_last_error(ctx)[0]);
 	p = holding(65535, 1);
 	p.type = ELK_TYPE_U32;					/* does not fit */
-	ASSERT_EQ(elk_device_add_point(dev, &p) != ELK_OK);
+	ASSERT_EQ(elk_device_add_point(ctx, dev, &p) != ELK_OK);
 	p = holding(5, 1);
-	ASSERT_EQ(elk_device_add_point(dev, &p), ELK_OK);
-	ASSERT_EQ(elk_device_add_point(dev, &p) != ELK_OK && strstr(elk_last_error(ctx), "already used"));
+	ASSERT_EQ(elk_device_add_point(ctx, dev, &p), ELK_OK);
+	ASSERT_EQ(elk_device_add_point(ctx, dev, &p) != ELK_OK && strstr(elk_last_error(ctx), "already used"));
 	p = holding(6, 0);
 	p.kind = ELK_POINT_RAMP;					/* step 0 */
-	ASSERT_EQ(elk_device_add_point(dev, &p) != ELK_OK);
+	ASSERT_EQ(elk_device_add_point(ctx, dev, &p) != ELK_OK);
 	p = holding(6, 0);
 	p.value = 1.0 / 0.0;						/* infinity needs float32 */
-	ASSERT_EQ(elk_device_add_point(dev, &p) != ELK_OK);
+	ASSERT_EQ(elk_device_add_point(ctx, dev, &p) != ELK_OK);
 	p = (elk_point_t){ .id.modbus.space = ELK_COIL, .id.modbus.address = 1, .type = ELK_TYPE_BOOL,
 			      .kind = ELK_POINT_RAMP, .ramp = { .step = 1, .every_ms = 1 }, .readable = true };
-	ASSERT_EQ(elk_device_add_point(dev, &p) != ELK_OK);	/* ramping coil */
+	ASSERT_EQ(elk_device_add_point(ctx, dev, &p) != ELK_OK);	/* ramping coil */
 	p = holding(7, 0);
 	p.id.modbus.space = (elk_space_t)9;
-	ASSERT_EQ(elk_device_add_point(dev, &p) != ELK_OK);
+	ASSERT_EQ(elk_device_add_point(ctx, dev, &p) != ELK_OK);
 
 	for (int unit = 3; unit < ELK_MAX_DEVICES; unit++)
-		ASSERT_EQ(elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = (uint8_t)unit } }, NULL, &(elk_device_t*){ NULL }), ELK_OK);
-	ASSERT_EQ(elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 100 } }, NULL, &(elk_device_t*){ NULL }) != ELK_OK);
+		ASSERT_EQ(elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = (uint8_t)unit } }, NULL, &(elk_device_id_t){ 0 }), ELK_OK);
+	ASSERT_EQ(elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 100 } }, NULL, &(elk_device_id_t){ 0 }) != ELK_OK);
 	ASSERT_EQ(strstr(elk_last_error(ctx), "too many devices") != NULL);
 }
 
@@ -1788,7 +1791,7 @@ TEST(ApiServesDevicesOverTcpAndRejectsBadServers)
 	elk_t*	ctx = NULL;
 	elk_create(&ctx);
 	DEFER(ts_defer_destroy, &ctx);
-	elk_device_t* dev;
+	elk_device_id_t dev;
 	elk_point_t	p = holding(0, 0x1234);
 	elk_endpoint_options_t o = elk_endpoint_options_defaults();
 	elk_endpoint_t* endpoint;
@@ -1804,9 +1807,9 @@ TEST(ApiServesDevicesOverTcpAndRejectsBadServers)
 	ASSERT_EQ(strstr(elk_last_error(ctx), "no devices") != NULL);
 
 	elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "tcp", &dev);
-	ASSERT_EQ(dev != NULL && elk_device_add_point(dev, &p) == ELK_OK);
-	ASSERT_EQ(elk_device_add_endpoint(dev, "ep"), ELK_OK);
-	ASSERT_EQ(elk_device_add_endpoint(dev, "busy"), ELK_OK);
+	ASSERT_EQ(dev.index != ELK_DEVICE_NONE.index && elk_device_add_point(ctx, dev, &p) == ELK_OK);
+	ASSERT_EQ(elk_device_add_endpoint(ctx, dev, "ep"), ELK_OK);
+	ASSERT_EQ(elk_device_add_endpoint(ctx, dev, "busy"), ELK_OK);
 	elk_endpoint_create(ctx, &o, &endpoint);
 	ASSERT_EQ(endpoint != NULL);
 	ASSERT_EQ(elk_endpoint_pty_name(endpoint), NULL);
@@ -1822,7 +1825,7 @@ TEST(ApiServesDevicesOverTcpAndRejectsBadServers)
 	ASSERT_EQ(len == 4 && resp[2] == 0x12 && resp[3] == 0x34);
 
 	/* A host change shows up on the wire. */
-	ASSERT_EQ(elk_device_set_value(dev, ELK_HOLDING, 0, 0x4321), ELK_OK);
+	ASSERT_EQ(elk_device_set_value(ctx, dev, ELK_HOLDING, 0, 0x4321), ELK_OK);
 	ASSERT_EQ(ts_mbap_send(fd, 1, 8, READ_HOLDING, sizeof(READ_HOLDING)));
 	ASSERT_EQ(pump(endpoint, fd));
 	ASSERT_EQ(ts_mbap_recv(fd, 1, 8, resp, &len, 1000));
@@ -1908,11 +1911,11 @@ TEST(ApiProbeAnswersOnEveryNetworkMode)
 		elk_create(&ctx);
 		DEFER(ts_defer_destroy, &ctx);
 		elk_endpoint_options_t o = elk_endpoint_options_defaults();
-		elk_device_t* dev;
+		elk_device_id_t dev;
 		elk_endpoint_t* endpoint;
 
-		ASSERT_EQ(ctx != NULL && elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 9 } }, "probe", &dev) == ELK_OK && dev != NULL);
-		ASSERT_EQ(elk_device_add_endpoint(dev, "ep"), ELK_OK);
+		ASSERT_EQ(ctx != NULL && elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 9 } }, "probe", &dev) == ELK_OK && dev.index != ELK_DEVICE_NONE.index);
+		ASSERT_EQ(elk_device_add_endpoint(ctx, dev, "ep"), ELK_OK);
 		o.id = "ep";
 		o.transport = modes[i];
 		o.port = ts_free_port();
@@ -1945,11 +1948,11 @@ TEST(ApiProbeFailsWhenTheUnitIsUnknownOrSilent)
 	elk_create(&ctx);
 	DEFER(ts_defer_destroy, &ctx);
 	elk_endpoint_options_t o = elk_endpoint_options_defaults();
-	elk_device_t* dev;
+	elk_device_id_t dev;
 	elk_endpoint_t* endpoint;
 
-	ASSERT_EQ(ctx != NULL && elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 9 } }, "probe", &dev) == ELK_OK && dev != NULL);
-	ASSERT_EQ(elk_device_add_endpoint(dev, "ep"), ELK_OK);
+	ASSERT_EQ(ctx != NULL && elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 9 } }, "probe", &dev) == ELK_OK && dev.index != ELK_DEVICE_NONE.index);
+	ASSERT_EQ(elk_device_add_endpoint(ctx, dev, "ep"), ELK_OK);
 	o.id = "ep";
 	o.transport = ELK_TRANSPORT_RTU_TCP;	/* an unknown RTU unit gets no reply */
 	o.port = ts_free_port();
@@ -1999,7 +2002,7 @@ TEST(ApiServesHealthAndMetricsOverHttp)
 	elk_t*	ctx = NULL;
 	elk_create(&ctx);
 	DEFER(ts_defer_destroy, &ctx);
-	elk_device_t* dev;
+	elk_device_id_t dev;
 	elk_point_t	p = holding(0, 0x1234);
 	elk_endpoint_options_t o = elk_endpoint_options_defaults();
 	elk_endpoint_options_t clash;
@@ -2011,9 +2014,9 @@ TEST(ApiServesHealthAndMetricsOverHttp)
 
 	ASSERT_EQ(ctx != NULL);
 	elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "http", &dev);
-	ASSERT_EQ(dev != NULL && elk_device_add_point(dev, &p) == ELK_OK);
-	ASSERT_EQ(elk_device_add_endpoint(dev, "ep"), ELK_OK);
-	ASSERT_EQ(elk_device_add_endpoint(dev, "http"), ELK_OK);
+	ASSERT_EQ(dev.index != ELK_DEVICE_NONE.index && elk_device_add_point(ctx, dev, &p) == ELK_OK);
+	ASSERT_EQ(elk_device_add_endpoint(ctx, dev, "ep"), ELK_OK);
+	ASSERT_EQ(elk_device_add_endpoint(ctx, dev, "http"), ELK_OK);
 	ASSERT_EQ(o.http_address == NULL && o.http_port == 9102);
 	ASSERT_EQ(!o.http_ui && o.http_allowed_hosts == NULL);
 	o.id                = "ep";
@@ -2064,7 +2067,7 @@ TEST(ApiBindsHostNames)
 {
 	static const char UNRESOLVABLE[] = "elk-no-such-host.invalid";
 	elk_t*	ctx = NULL;
-	elk_device_t* dev;
+	elk_device_id_t dev;
 	elk_point_t	p = holding(0, 0x1234);
 	elk_endpoint_options_t o = elk_endpoint_options_defaults();
 	elk_endpoint_t* endpoint;
@@ -2077,8 +2080,8 @@ TEST(ApiBindsHostNames)
 	DEFER(ts_defer_destroy, &ctx);
 	ASSERT_EQ(ctx != NULL);
 	elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "names", &dev);
-	ASSERT_EQ(dev != NULL && elk_device_add_point(dev, &p) == ELK_OK);
-	ASSERT_EQ(elk_device_add_endpoint(dev, "ep"), ELK_OK);
+	ASSERT_EQ(dev.index != ELK_DEVICE_NONE.index && elk_device_add_point(ctx, dev, &p) == ELK_OK);
+	ASSERT_EQ(elk_device_add_endpoint(ctx, dev, "ep"), ELK_OK);
 
 	/* A name resolves at creation; IPv4 is tried first, so "localhost" is 127.0.0.1. */
 	o.id           = "ep";
@@ -2135,7 +2138,7 @@ TEST(ApiServesDevicesOverDatagramModes)
 		elk_t*	ctx = NULL;
 		elk_create(&ctx);
 		DEFER(ts_defer_destroy, &ctx);
-		elk_device_t* dev;
+		elk_device_id_t dev;
 		elk_point_t	p = holding(0, 0x1234);
 		elk_endpoint_options_t o = elk_endpoint_options_defaults();
 		elk_endpoint_t* endpoint;
@@ -2149,8 +2152,8 @@ TEST(ApiServesDevicesOverDatagramModes)
 
 		ASSERT_EQ(ctx != NULL);
 		elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "datagram", &dev);
-		ASSERT_EQ(dev != NULL && elk_device_add_point(dev, &p) == ELK_OK);
-		ASSERT_EQ(elk_device_add_endpoint(dev, "ep"), ELK_OK);
+		ASSERT_EQ(dev.index != ELK_DEVICE_NONE.index && elk_device_add_point(ctx, dev, &p) == ELK_OK);
+		ASSERT_EQ(elk_device_add_endpoint(ctx, dev, "ep"), ELK_OK);
 		o.id = "ep";
 		o.transport = modes[c];
 		o.port = ts_free_port();
@@ -2199,7 +2202,7 @@ TEST(ApiListsRunningServersWithTheirOptions)
 	elk_t*		ctx = NULL;
 	elk_create(&ctx);
 	DEFER(ts_defer_destroy, &ctx);
-	elk_device_t*	dev = NULL;
+	elk_device_id_t	dev = ELK_DEVICE_NONE;
 	elk_point_t		p = holding(0, 1);
 	elk_endpoint_options_t	o = elk_endpoint_options_defaults();
 	elk_endpoint_options_t	got;
@@ -2207,9 +2210,9 @@ TEST(ApiListsRunningServersWithTheirOptions)
 	elk_endpoint_t*	b = NULL;
 
 	elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "dev", &dev);
-	ASSERT_EQ(elk_device_add_point(dev, &p), ELK_OK);
-	ASSERT_EQ(elk_device_add_endpoint(dev, "a"), ELK_OK);
-	ASSERT_EQ(elk_device_add_endpoint(dev, "b"), ELK_OK);
+	ASSERT_EQ(elk_device_add_point(ctx, dev, &p), ELK_OK);
+	ASSERT_EQ(elk_device_add_endpoint(ctx, dev, "a"), ELK_OK);
+	ASSERT_EQ(elk_device_add_endpoint(ctx, dev, "b"), ELK_OK);
 	ASSERT_EQ(elk_endpoint_at(ctx, 0), NULL);
 	o.id   = "a";
 	o.port = ts_free_port();
@@ -2241,14 +2244,14 @@ TEST(ApiPortZeroReportsThePortTheOsPicked)
 		ELK_TRANSPORT_UDP, ELK_TRANSPORT_RTU_UDP, ELK_TRANSPORT_ASCII_UDP,
 	};
 	elk_t*		ctx = NULL;
-	elk_device_t*	dev = NULL;
+	elk_device_id_t	dev = ELK_DEVICE_NONE;
 	elk_point_t	p   = holding(0, 0x1234);
 
 	ASSERT_EQ(elk_create(&ctx), ELK_OK);
 	DEFER(ts_defer_destroy, &ctx);
 	ASSERT_EQ(elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "dev", &dev), ELK_OK);
-	ASSERT_EQ(elk_device_add_point(dev, &p), ELK_OK);
-	ASSERT_EQ(elk_device_add_endpoint(dev, "ep"), ELK_OK);
+	ASSERT_EQ(elk_device_add_point(ctx, dev, &p), ELK_OK);
+	ASSERT_EQ(elk_device_add_endpoint(ctx, dev, "ep"), ELK_OK);
 	for (u32 i = 0; i < sizeof(modes) / sizeof(modes[0]); i++)
 	{
 		elk_endpoint_options_t	o = elk_endpoint_options_defaults();
@@ -2297,15 +2300,15 @@ TEST(ApiPortZeroReportsThePortOfATlsEndpoint)
 	elk_endpoint_options_t	o   = elk_endpoint_options_defaults();
 	elk_endpoint_options_t	got;
 	elk_endpoint_t*		endpoint = NULL;
-	elk_device_t*		dev = NULL;
+	elk_device_id_t		dev = ELK_DEVICE_NONE;
 	elk_point_t		p = holding(0, 1);
 	int			fd;
 
 	ASSERT_EQ(elk_create(&ctx), ELK_OK);
 	DEFER(ts_defer_destroy, &ctx);
 	ASSERT_EQ(elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "dev", &dev), ELK_OK);
-	ASSERT_EQ(elk_device_add_point(dev, &p), ELK_OK);
-	ASSERT_EQ(elk_device_add_endpoint(dev, "ep"), ELK_OK);
+	ASSERT_EQ(elk_device_add_point(ctx, dev, &p), ELK_OK);
+	ASSERT_EQ(elk_device_add_endpoint(ctx, dev, "ep"), ELK_OK);
 	o.port                           = 0;
 	o.id                             = "ep";
 	o.tls_enabled                    = true;
@@ -2327,34 +2330,34 @@ TEST(ApiAnyUnitAllowsOnlyOneDeviceAndShowsInInfo)
 	elk_t*		ctx = NULL;
 	elk_create(&ctx);
 	DEFER(ts_defer_destroy, &ctx);
-	elk_device_t*	a = NULL;
+	elk_device_id_t	a = ELK_DEVICE_NONE;
 	elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "a", &a);
-	elk_device_t*	b = NULL;
+	elk_device_id_t	b = ELK_DEVICE_NONE;
 	elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 2 } }, "b", &b);
 	elk_device_info_t	info;
 
-	ASSERT_EQ(a != NULL && b != NULL);
-	ASSERT_EQ(elk_device_add_endpoint(a, "ep"), ELK_OK);
-	ASSERT_EQ(elk_device_add_endpoint(b, "ep"), ELK_OK);
-	ASSERT_EQ(elk_device_info(a, &info) && !info.any_unit);
-	ASSERT_EQ(elk_device_set_any_unit(a, true), ELK_OK);
-	ASSERT_EQ(elk_device_info(a, &info) && info.any_unit);
-	ASSERT_EQ(elk_device_set_any_unit(b, true) != ELK_OK);
-	ASSERT_EQ(elk_device_set_any_unit(a, true), ELK_OK);	/* idempotent */
-	ASSERT_EQ(elk_device_set_any_unit(b, false), ELK_OK);
-	ASSERT_EQ(elk_device_set_any_unit(a, false), ELK_OK);
-	ASSERT_EQ(elk_device_set_any_unit(b, true), ELK_OK);
-	ASSERT_EQ(elk_device_info(b, &info) && info.any_unit);
-	ASSERT_EQ(elk_device_set_any_unit(NULL, true) != ELK_OK);
+	ASSERT_EQ(a.index != ELK_DEVICE_NONE.index && b.index != ELK_DEVICE_NONE.index);
+	ASSERT_EQ(elk_device_add_endpoint(ctx, a, "ep"), ELK_OK);
+	ASSERT_EQ(elk_device_add_endpoint(ctx, b, "ep"), ELK_OK);
+	ASSERT_EQ(elk_device_info(ctx, a, &info) && !info.any_unit);
+	ASSERT_EQ(elk_device_set_any_unit(ctx, a, true), ELK_OK);
+	ASSERT_EQ(elk_device_info(ctx, a, &info) && info.any_unit);
+	ASSERT_EQ(elk_device_set_any_unit(ctx, b, true) != ELK_OK);
+	ASSERT_EQ(elk_device_set_any_unit(ctx, a, true), ELK_OK);	/* idempotent */
+	ASSERT_EQ(elk_device_set_any_unit(ctx, b, false), ELK_OK);
+	ASSERT_EQ(elk_device_set_any_unit(ctx, a, false), ELK_OK);
+	ASSERT_EQ(elk_device_set_any_unit(ctx, b, true), ELK_OK);
+	ASSERT_EQ(elk_device_info(ctx, b, &info) && info.any_unit);
+	ASSERT_EQ(elk_device_set_any_unit(ctx, ELK_DEVICE_NONE, true) != ELK_OK);
 
 	/* Devices of separate endpoints may each answer every unit id, as in a config (#199). */
-	elk_device_t*	c = NULL;
+	elk_device_id_t	c = ELK_DEVICE_NONE;
 	ASSERT_EQ(elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 3 } }, "c", &c), ELK_OK);
-	ASSERT_EQ(elk_device_set_any_unit(c, true), ELK_OK);
-	ASSERT_EQ(elk_device_add_endpoint(c, "other"), ELK_OK);
-	ASSERT_EQ(elk_device_add_endpoint(c, "ep"), ELK_ERR_INVALID);	/* b answers every unit id there */
+	ASSERT_EQ(elk_device_set_any_unit(ctx, c, true), ELK_OK);
+	ASSERT_EQ(elk_device_add_endpoint(ctx, c, "other"), ELK_OK);
+	ASSERT_EQ(elk_device_add_endpoint(ctx, c, "ep"), ELK_ERR_INVALID);	/* b answers every unit id there */
 	ASSERT(strstr(elk_last_error(ctx), "both answer every unit id") != NULL);
-	ASSERT_EQ(elk_device_endpoint_at(c, 1), NULL);
+	ASSERT_EQ(elk_device_endpoint_at(ctx, c, 1), NULL);
 }
 
 #if WITH_CONFIG
@@ -2370,7 +2373,7 @@ TEST(ApiLoadsConfigText)
 	ASSERT_EQ(elk_load_config_text(ctx, "(device \"dev-3\" (id (modbus 3)) (point \"holding-0\" (id (modbus (holding 0))) readable writable (statik 1)))"), ELK_ERR_CONFIG);
 	ASSERT_EQ(elk_device_count(ctx), (size_t)0);
 	ASSERT_EQ(elk_load_config_text(ctx, "(device \"dev-3\" (id (modbus 3)) (point \"holding-0\" (id (modbus (holding 0))) readable writable (static 9)))"), ELK_OK);
-	ASSERT_EQ(elk_device_get_value(elk_find_device(ctx, 3), ELK_HOLDING, 0, &v), ELK_OK);
+	ASSERT_EQ(elk_device_get_value(ctx, elk_find_device(ctx, 3), ELK_HOLDING, 0, &v), ELK_OK);
 	ASSERT_EQ(v, 9.0);
 	ASSERT_EQ(elk_load_config(ctx, NULL), ELK_ERR_CONFIG);
 }
@@ -2414,7 +2417,7 @@ TEST(ApiLoadsConfigAndServesFromIt)
 	elk_t*	ctx = NULL;
 	elk_create(&ctx);
 	DEFER(ts_defer_destroy, &ctx);
-	elk_device_t* dev;
+	elk_device_id_t dev;
 	elk_endpoint_t* endpoint;
 	u16		port = ts_free_port();
 	u8		resp[MODBUS_MAX_PDU];
@@ -2434,20 +2437,20 @@ TEST(ApiLoadsConfigAndServesFromIt)
 	ASSERT_EQ(elk_load_config(ctx, "/nonexistent/elk.scm") != ELK_OK && elk_last_error(ctx)[0]);
 	ASSERT_EQ(elk_load_config(ctx, path), ELK_OK);
 	dev = elk_find_device(ctx, 4);
-	ASSERT_EQ(dev != NULL && elk_device_get_value(dev, ELK_HOLDING, 0, &v) == ELK_OK && v == 77);
+	ASSERT_EQ(dev.index != ELK_DEVICE_NONE.index && elk_device_get_value(ctx, dev, ELK_HOLDING, 0, &v) == ELK_OK && v == 77);
 
 	/* Loading again would duplicate unit 4: rejected, context unchanged. */
 	ASSERT_EQ(elk_load_config(ctx, path) != ELK_OK && strstr(elk_last_error(ctx), "unit id 4"));
-	ASSERT_EQ(elk_find_device(ctx, 4), dev);
+	ASSERT_EQ(elk_find_device(ctx, 4).index, dev.index);
 
 	/* Devices built in code list the config's endpoint id to be served next to the loaded ones. */
 	{
-		elk_device_t* extra = NULL;
+		elk_device_id_t extra = ELK_DEVICE_NONE;
 		elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 5 } }, "extra", &extra);
 		elk_point_t p = holding(0, 5);
 
-		ASSERT_EQ(extra != NULL && elk_device_add_point(extra, &p) == ELK_OK);
-		ASSERT_EQ(elk_device_add_endpoint(extra, "ep"), ELK_OK);
+		ASSERT_EQ(extra.index != ELK_DEVICE_NONE.index && elk_device_add_point(ctx, extra, &p) == ELK_OK);
+		ASSERT_EQ(elk_device_add_endpoint(ctx, extra, "ep"), ELK_OK);
 	}
 	elk_endpoint_create_from_config(ctx, &endpoint);
 	ASSERT_EQ(endpoint != NULL);
@@ -2489,7 +2492,7 @@ TEST(ApiServesAnExistingFdInRtuAndAsciiModes)
 		elk_t*	ctx = NULL;
 		elk_create(&ctx);
 		DEFER(ts_defer_destroy, &ctx);
-		elk_device_t* dev = NULL;
+		elk_device_id_t dev = ELK_DEVICE_NONE;
 		elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 3 } }, "fd", &dev);
 		elk_point_t	p = holding(0, 0xABCD);
 		elk_endpoint_options_t o = elk_endpoint_options_defaults();
@@ -2500,8 +2503,8 @@ TEST(ApiServesAnExistingFdInRtuAndAsciiModes)
 		u32		len = 0;
 		bool		sent;
 
-		ASSERT_EQ(dev != NULL && elk_device_add_point(dev, &p) == ELK_OK);
-		ASSERT_EQ(elk_device_add_endpoint(dev, "ep"), ELK_OK);
+		ASSERT_EQ(dev.index != ELK_DEVICE_NONE.index && elk_device_add_point(ctx, dev, &p) == ELK_OK);
+		ASSERT_EQ(elk_device_add_endpoint(ctx, dev, "ep"), ELK_OK);
 		ASSERT_EQ(socketpair(AF_UNIX, SOCK_STREAM, 0, pair), 0);
 		DEFER(ts_defer_close_fd, &pair[0]);
 		DEFER(ts_defer_close_fd, &pair[1]);
@@ -2562,14 +2565,14 @@ TEST(ApiLogSinkReceivesServerLogs)
 	elk_t*	ctx = NULL;
 	elk_create(&ctx);
 	DEFER(ts_defer_destroy, &ctx);
-	elk_device_t* dev = NULL;
+	elk_device_id_t dev = ELK_DEVICE_NONE;
 	elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, NULL, &dev);
 	elk_point_t	p = holding(0, 1);
 	elk_endpoint_options_t o = elk_endpoint_options_defaults();
 	elk_endpoint_t* endpoint;
 
-	ASSERT_EQ(dev != NULL && elk_device_add_point(dev, &p) == ELK_OK);
-	ASSERT_EQ(elk_device_add_endpoint(dev, "ep"), ELK_OK);
+	ASSERT_EQ(dev.index != ELK_DEVICE_NONE.index && elk_device_add_point(ctx, dev, &p) == ELK_OK);
+	ASSERT_EQ(elk_device_add_endpoint(ctx, dev, "ep"), ELK_OK);
 	o.id = "ep";
 	o.port = ts_free_port();
 	DEFER(reset_log, NULL);
@@ -2612,7 +2615,7 @@ TEST(ApiRtuTimingMatchesTheServer)
 TEST(ApiFailuresSetOutToNullAndKeepText)
 {
 	elk_t*		ctx    = NULL;
-	elk_device_t*	dev    = (elk_device_t*)1;
+	elk_device_id_t	dev    = { 0 };
 	elk_endpoint_t*	endpoint = (elk_endpoint_t*)1;
 	elk_endpoint_options_t	o      = elk_endpoint_options_defaults();
 	uint16_t		words[1];
@@ -2621,13 +2624,13 @@ TEST(ApiFailuresSetOutToNullAndKeepText)
 	DEFER(ts_defer_destroy, &ctx);
 	ASSERT_EQ(elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "this name is much too long for a device, it has more than 63 bytes", &dev),
 		  ELK_ERR_INVALID);
-	ASSERT_EQ(dev == NULL && strstr(elk_last_error(ctx), "too long") != NULL);
+	ASSERT_EQ(dev.index == ELK_DEVICE_NONE.index && strstr(elk_last_error(ctx), "too long") != NULL);
 	o.id = "ep";
 	ASSERT_EQ(elk_endpoint_create(ctx, &o, &endpoint), ELK_ERR_INVALID);	/* no devices */
 	ASSERT_EQ(endpoint == NULL && strstr(elk_last_error(ctx), "no devices") != NULL);
 	ASSERT_EQ(elk_endpoint_create_from_config(ctx, &endpoint) != ELK_OK && endpoint == NULL);
-	ASSERT_EQ(elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "ok", &dev) == ELK_OK && dev != NULL);
-	ASSERT_EQ(elk_device_read(dev, ELK_HOLDING, 0, 1, words), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "ok", &dev) == ELK_OK && dev.index != ELK_DEVICE_NONE.index);
+	ASSERT_EQ(elk_device_read(ctx, dev, ELK_HOLDING, 0, 1, words), ELK_ERR_INVALID);
 	ASSERT_EQ(strstr(elk_last_error(ctx), "undefined") != NULL);
 }
 
@@ -2651,13 +2654,13 @@ TEST(ApiEndpointCheckValidatesFaultsAsCreateDoes)
 		{ ELK_FAULT_DISCONNECT, &disconnect, ELK_TRANSPORT_TCP, NULL },
 	};
 	elk_t*		ctx = NULL;
-	elk_device_t*	dev;
+	elk_device_id_t	dev;
 
 	elk_create(&ctx);
 	DEFER(ts_defer_destroy, &ctx);
 	ASSERT_EQ(ctx != NULL);
 	elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "chk", &dev);
-	ASSERT_EQ(dev != NULL && elk_device_add_endpoint(dev, "ep") == ELK_OK);
+	ASSERT_EQ(dev.index != ELK_DEVICE_NONE.index && elk_device_add_endpoint(ctx, dev, "ep") == ELK_OK);
 	for (u32 i = 0; i < ARRAY_COUNT(cases); i++)
 	{
 		const elk_fault_t*	faults[ELK_FAULT_KIND_COUNT] = { NULL };
@@ -2686,7 +2689,7 @@ TEST(ApiServerCheckValidatesWithoutOpeningAnything)
 	elk_t*	ctx = NULL;
 	elk_create(&ctx);
 	DEFER(ts_defer_destroy, &ctx);
-	elk_device_t* dev;
+	elk_device_id_t dev;
 	elk_point_t	p = holding(0, 1);
 	elk_endpoint_options_t o = elk_endpoint_options_defaults();
 	elk_endpoint_t* endpoint;
@@ -2696,9 +2699,9 @@ TEST(ApiServerCheckValidatesWithoutOpeningAnything)
 	ASSERT_EQ(elk_endpoint_check(ctx, &o) != ELK_OK && strstr(elk_last_error(ctx), "no devices"));
 	ASSERT_EQ(elk_endpoint_create(ctx, &o, &(elk_endpoint_t*){ NULL }), ELK_ERR_INVALID);
 	elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "chk", &dev);
-	ASSERT_EQ(dev != NULL && elk_device_add_point(dev, &p) == ELK_OK);
-	ASSERT_EQ(elk_device_add_endpoint(dev, "ep"), ELK_OK);
-	ASSERT_EQ(elk_device_add_endpoint(dev, "busy"), ELK_OK);
+	ASSERT_EQ(dev.index != ELK_DEVICE_NONE.index && elk_device_add_point(ctx, dev, &p) == ELK_OK);
+	ASSERT_EQ(elk_device_add_endpoint(ctx, dev, "ep"), ELK_OK);
+	ASSERT_EQ(elk_device_add_endpoint(ctx, dev, "busy"), ELK_OK);
 
 	/* A port that is already in use passes the check, but not the create. */
 	o.port = ts_free_port();
@@ -2842,22 +2845,22 @@ TEST(ApiEnumeratesDevicesAndDescribesThem)
 	elk_device_info_t info;
 	elk_point_t	p = holding(0, 1);
 
-	ASSERT_EQ(elk_device_count(ctx) == 0 && elk_device_at(ctx, 0) == NULL);
+	ASSERT_EQ(elk_device_count(ctx) == 0 && elk_device_at(ctx, 0).index == ELK_DEVICE_NONE.index);
 	ASSERT_EQ(write_config(path,
 		"(device \"meter\" (id (modbus 3)) (point \"coil-0\" (id (modbus (coil 0))) readable writable (static 1)) (point \"coil-1\" (id (modbus (coil 1))) readable writable (static 0)) (point \"discrete-5\" (id (modbus (discrete 5))) readable (static 1)) (point \"input-0\" (id (modbus (input 0))) readable (static 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable (static 2)) (point \"holding-1\" (id (modbus (holding 1))) readable writable (static 3)) (point \"holding-2\" (id (modbus (holding 2))) readable writable (static 4)) (fault (kind delay) (percent 25) (delay-ms 40)) (fault (kind error) (code 6) (percent 10)) (fault (kind drop) (schedule (step (after-ms 100) (count 2)))) (fault (kind sensor-disconnect) (percent 100)))\n(device \"dev-9\" (id (modbus 9)) (point \"holding-0\" (id (modbus (holding 0))) readable writable) (point \"input-0\" (id (modbus (input 0))) readable (sine (offset 5) (amplitude 1) (period-ms 1000))))\n"));
 	ASSERT_EQ(elk_load_config(ctx, path), ELK_OK);
 	{
-		elk_device_t* extra = NULL;
+		elk_device_id_t extra = ELK_DEVICE_NONE;
 		elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 11 } }, "code", &extra);
 
-		ASSERT_EQ(extra != NULL && elk_device_add_point(extra, &p) == ELK_OK);
+		ASSERT_EQ(extra.index != ELK_DEVICE_NONE.index && elk_device_add_point(ctx, extra, &p) == ELK_OK);
 	}
 	ASSERT_EQ(elk_device_count(ctx), 3);
-	ASSERT_EQ(elk_device_at(ctx, 3), NULL);
-	ASSERT_EQ(elk_device_at(ctx, 0), elk_find_device(ctx, 3));
-	ASSERT_EQ(elk_device_at(ctx, 2), elk_find_device(ctx, 11));
+	ASSERT_EQ(elk_device_at(ctx, 3).index, ELK_DEVICE_NONE.index);
+	ASSERT_EQ(elk_device_at(ctx, 0).index, elk_find_device(ctx, 3).index);
+	ASSERT_EQ(elk_device_at(ctx, 2).index, elk_find_device(ctx, 11).index);
 
-	ASSERT_EQ(elk_device_info(elk_device_at(ctx, 0), &info));
+	ASSERT_EQ(elk_device_info(ctx, elk_device_at(ctx, 0), &info));
 	ASSERT_EQ(strcmp(info.name, "meter") == 0 && info.unit_id == 3);
 	ASSERT_EQ(info.point_count[ELK_COIL] == 2 && info.point_count[ELK_DISCRETE] == 1);
 	ASSERT_EQ(info.point_count[ELK_INPUT] == 1 && info.point_count[ELK_HOLDING] == 3);
@@ -2870,26 +2873,26 @@ TEST(ApiEnumeratesDevicesAndDescribesThem)
 	ASSERT_EQ(!info.faults[ELK_FAULT_CORRUPT].present && !info.faults[ELK_FAULT_DISCONNECT].present);
 	ASSERT_EQ(!info.faults[ELK_FAULT_RESTART].present);
 
-	ASSERT_EQ(elk_device_info(elk_device_at(ctx, 2), &info));
+	ASSERT_EQ(elk_device_info(ctx, elk_device_at(ctx, 2), &info));
 	ASSERT_EQ(strcmp(info.name, "code") == 0 && info.point_count[ELK_HOLDING] == 1);
-	ASSERT_EQ(!info.faults[ELK_FAULT_DELAY].present && !elk_device_info(NULL, &info));
+	ASSERT_EQ(!info.faults[ELK_FAULT_DELAY].present && !elk_device_info(ctx, ELK_DEVICE_NONE, &info));
 	{
 		elk_point_t pt;
 		uint32_t       n = 0;
 
 		/* 7 points in definition order (two coils, discrete, input, three holding), then the end. */
-		while (elk_device_point_at(elk_device_at(ctx, 0), n, &pt))
+		while (elk_device_point_at(ctx, elk_device_at(ctx, 0), n, &pt))
 			n++;
 		ASSERT_EQ(n, 7);
-		ASSERT_EQ(elk_device_point_at(elk_device_at(ctx, 0), 0, &pt));
+		ASSERT_EQ(elk_device_point_at(ctx, elk_device_at(ctx, 0), 0, &pt));
 		ASSERT_EQ(pt.id.modbus.space == ELK_COIL && pt.id.modbus.address == 0 && pt.type == ELK_TYPE_BOOL);
-		ASSERT_EQ(elk_device_point_at(elk_device_at(ctx, 0), 6, &pt));
+		ASSERT_EQ(elk_device_point_at(ctx, elk_device_at(ctx, 0), 6, &pt));
 		ASSERT_EQ(pt.id.modbus.space == ELK_HOLDING && pt.id.modbus.address == 2 && pt.type == ELK_TYPE_U16 &&
 			  pt.kind == ELK_POINT_STATIC);
-		ASSERT_EQ(elk_device_point_at(elk_device_at(ctx, 1), 1, &pt));
+		ASSERT_EQ(elk_device_point_at(ctx, elk_device_at(ctx, 1), 1, &pt));
 		ASSERT_EQ(pt.id.modbus.space == ELK_INPUT && pt.kind == ELK_POINT_SINE);
-		ASSERT_EQ(!elk_device_point_at(NULL, 0, &pt) &&
-			  !elk_device_point_at(elk_device_at(ctx, 0), 0, NULL));
+		ASSERT_EQ(!elk_device_point_at(ctx, ELK_DEVICE_NONE, 0, &pt) &&
+			  !elk_device_point_at(ctx, elk_device_at(ctx, 0), 0, NULL));
 	}
 }
 
@@ -2899,17 +2902,17 @@ TEST(ApiLoadConfigRejectsSecondAnyUnitDevice)
 	elk_t*	ctx = NULL;
 	elk_create(&ctx);
 	DEFER(ts_defer_destroy, &ctx);
-	elk_device_t* a = NULL;
+	elk_device_id_t a = ELK_DEVICE_NONE;
 	elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "a", &a);
 
 	ASSERT_EQ(write_config(path, "(endpoint \"ep\" (port 1601))\n(device \"b\" (id (modbus 2)) (any-unit on) (endpoints \"ep\") (point \"holding-0\" (id (modbus (holding 0))) readable writable))\n"));
-	ASSERT_EQ(a != NULL && elk_device_set_any_unit(a, true) == ELK_OK);
-	ASSERT_EQ(elk_device_add_endpoint(a, "ep"), ELK_OK);
+	ASSERT_EQ(a.index != ELK_DEVICE_NONE.index && elk_device_set_any_unit(ctx, a, true) == ELK_OK);
+	ASSERT_EQ(elk_device_add_endpoint(ctx, a, "ep"), ELK_OK);
 	ASSERT_EQ(elk_load_config(ctx, path) != ELK_OK);
 	ASSERT_EQ(strstr(elk_last_error(ctx), "both set any-unit") != NULL && elk_device_count(ctx) == 1);
-	ASSERT_EQ(elk_device_set_any_unit(a, false), ELK_OK);
+	ASSERT_EQ(elk_device_set_any_unit(ctx, a, false), ELK_OK);
 	ASSERT_EQ(elk_load_config(ctx, path), ELK_OK);
-	ASSERT_EQ(elk_device_set_any_unit(a, true) != ELK_OK);
+	ASSERT_EQ(elk_device_set_any_unit(ctx, a, true) != ELK_OK);
 }
 #else
 TEST(ApiConfigOptionsAreUnavailableWithoutConfigSupport)
@@ -2928,7 +2931,7 @@ TEST(ApiSixtyFourBitByteOrderAndStringPoints)
 	elk_t*	ctx = NULL;
 	elk_create(&ctx);
 	DEFER(ts_defer_destroy, &ctx);
-	elk_device_t* dev;
+	elk_device_id_t dev;
 	elk_point_t	p;
 	uint16_t	w[4] = { 0 };
 	double		v = 0;
@@ -2936,57 +2939,57 @@ TEST(ApiSixtyFourBitByteOrderAndStringPoints)
 
 	ASSERT_EQ(ctx != NULL);
 	elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, NULL, &dev);
-	ASSERT_EQ(dev != NULL);
+	ASSERT_EQ(dev.index != ELK_DEVICE_NONE.index);
 
 	p = (elk_point_t){ .id.modbus.space = ELK_HOLDING, .id.modbus.address = 0, .type = ELK_TYPE_U64,
 			      .value = 4294967296.0, .byte_order = ELK_BYTES_LITTLE, .readable = true };
-	ASSERT_EQ(elk_device_add_point(dev, &p), ELK_OK);
-	ASSERT_EQ(elk_device_read(dev, ELK_HOLDING, 0, 4, w), ELK_OK);
+	ASSERT_EQ(elk_device_add_point(ctx, dev, &p), ELK_OK);
+	ASSERT_EQ(elk_device_read(ctx, dev, ELK_HOLDING, 0, 4, w), ELK_OK);
 	ASSERT_EQ(w[0] == 0 && w[1] == 0x0100 && w[2] == 0 && w[3] == 0);
-	ASSERT_EQ(elk_device_get_value(dev, ELK_HOLDING, 0, &v) == ELK_OK && v == 4294967296.0);
+	ASSERT_EQ(elk_device_get_value(ctx, dev, ELK_HOLDING, 0, &v) == ELK_OK && v == 4294967296.0);
 	p = (elk_point_t){ .id.modbus.space = ELK_HOLDING, .id.modbus.address = 4, .type = ELK_TYPE_F64,
 			      .value = -2.5, .word_order = ELK_WORDS_LOW_FIRST, .readable = true };
-	ASSERT_EQ(elk_device_add_point(dev, &p), ELK_OK);
-	ASSERT_EQ(elk_device_read(dev, ELK_HOLDING, 4, 4, w), ELK_OK);
+	ASSERT_EQ(elk_device_add_point(ctx, dev, &p), ELK_OK);
+	ASSERT_EQ(elk_device_read(ctx, dev, ELK_HOLDING, 4, 4, w), ELK_OK);
 	ASSERT_EQ(w[0] == 0 && w[1] == 0 && w[2] == 0 && w[3] == 0xC004);
 	p = (elk_point_t){ .id.modbus.space = ELK_HOLDING, .id.modbus.address = 8, .type = ELK_TYPE_S64, .value = -1, .readable = true };
-	ASSERT_EQ(elk_device_add_point(dev, &p), ELK_OK);
-	ASSERT_EQ(elk_device_get_value(dev, ELK_HOLDING, 8, &v) == ELK_OK && v == -1);
+	ASSERT_EQ(elk_device_add_point(ctx, dev, &p), ELK_OK);
+	ASSERT_EQ(elk_device_get_value(ctx, dev, ELK_HOLDING, 8, &v) == ELK_OK && v == -1);
 
 	p = (elk_point_t){ .id.modbus.space = ELK_HOLDING, .id.modbus.address = 20, .type = ELK_TYPE_STRING,
 			      .length = 4, .text = "SN-1234", .readable = true };
-	ASSERT_EQ(elk_device_add_point(dev, &p), ELK_OK);
-	ASSERT_EQ(elk_device_get_string(dev, ELK_HOLDING, 20, text, sizeof(text)), ELK_OK);
+	ASSERT_EQ(elk_device_add_point(ctx, dev, &p), ELK_OK);
+	ASSERT_EQ(elk_device_get_string(ctx, dev, ELK_HOLDING, 20, text, sizeof(text)), ELK_OK);
 	ASSERT_EQ(text, "SN-1234");
-	ASSERT_EQ(elk_device_get_value(dev, ELK_HOLDING, 20, &v) != ELK_OK);	/* a string has no number */
-	ASSERT_EQ(elk_device_set_value(dev, ELK_HOLDING, 20, 1) != ELK_OK);
-	ASSERT_EQ(elk_device_get_string(dev, ELK_HOLDING, 20, text, 4) != ELK_OK);	/* too small */
-	ASSERT_EQ(elk_device_get_string(dev, ELK_HOLDING, 0, text, sizeof(text)) != ELK_OK);	/* not a string */
-	ASSERT_EQ(elk_device_set_string(dev, ELK_HOLDING, 20, "NEW"), ELK_OK);
-	ASSERT_EQ(elk_device_get_string(dev, ELK_HOLDING, 20, text, sizeof(text)), ELK_OK);
+	ASSERT_EQ(elk_device_get_value(ctx, dev, ELK_HOLDING, 20, &v) != ELK_OK);	/* a string has no number */
+	ASSERT_EQ(elk_device_set_value(ctx, dev, ELK_HOLDING, 20, 1) != ELK_OK);
+	ASSERT_EQ(elk_device_get_string(ctx, dev, ELK_HOLDING, 20, text, 4) != ELK_OK);	/* too small */
+	ASSERT_EQ(elk_device_get_string(ctx, dev, ELK_HOLDING, 0, text, sizeof(text)) != ELK_OK);	/* not a string */
+	ASSERT_EQ(elk_device_set_string(ctx, dev, ELK_HOLDING, 20, "NEW"), ELK_OK);
+	ASSERT_EQ(elk_device_get_string(ctx, dev, ELK_HOLDING, 20, text, sizeof(text)), ELK_OK);
 	ASSERT_EQ(text, "NEW");
-	ASSERT_EQ(elk_device_set_string(dev, ELK_HOLDING, 20, "123456789") != ELK_OK);	/* > 2*length */
-	ASSERT_EQ(elk_device_set_string(dev, ELK_HOLDING, 21, "A") != ELK_OK);
+	ASSERT_EQ(elk_device_set_string(ctx, dev, ELK_HOLDING, 20, "123456789") != ELK_OK);	/* > 2*length */
+	ASSERT_EQ(elk_device_set_string(ctx, dev, ELK_HOLDING, 21, "A") != ELK_OK);
 	/* A client write still works and shows up in get_string. */
 	w[0] = 0x4F4B;
 	w[1] = w[2] = w[3] = 0;
-	ASSERT_EQ(elk_device_write(dev, ELK_HOLDING, 20, 4, w), ELK_OK);
-	ASSERT_EQ(elk_device_get_string(dev, ELK_HOLDING, 20, text, sizeof(text)), ELK_OK);
+	ASSERT_EQ(elk_device_write(ctx, dev, ELK_HOLDING, 20, 4, w), ELK_OK);
+	ASSERT_EQ(elk_device_get_string(ctx, dev, ELK_HOLDING, 20, text, sizeof(text)), ELK_OK);
 	ASSERT_EQ(text, "OK");
 
 	/* strings are limited to 1..123 registers and need a register table */
 	p = (elk_point_t){ .id.modbus.space = ELK_HOLDING, .id.modbus.address = 100, .type = ELK_TYPE_STRING, .readable = true };
-	ASSERT_EQ(elk_device_add_point(dev, &p) != ELK_OK && strstr(elk_last_error(ctx), "between 1 and 123"));
+	ASSERT_EQ(elk_device_add_point(ctx, dev, &p) != ELK_OK && strstr(elk_last_error(ctx), "between 1 and 123"));
 	p.length = 124;
-	ASSERT_EQ(elk_device_add_point(dev, &p) != ELK_OK);
+	ASSERT_EQ(elk_device_add_point(ctx, dev, &p) != ELK_OK);
 	p = (elk_point_t){ .id.modbus.space = ELK_HOLDING, .id.modbus.address = 100, .type = ELK_TYPE_STRING,
 			      .length = 1, .text = "TOO LONG", .readable = true };
-	ASSERT_EQ(elk_device_add_point(dev, &p) != ELK_OK);
+	ASSERT_EQ(elk_device_add_point(ctx, dev, &p) != ELK_OK);
 	p = (elk_point_t){ .id.modbus.space = ELK_COIL, .id.modbus.address = 0, .type = ELK_TYPE_STRING, .length = 1, .readable = true };
-	ASSERT_EQ(elk_device_add_point(dev, &p) != ELK_OK);
+	ASSERT_EQ(elk_device_add_point(ctx, dev, &p) != ELK_OK);
 	p = (elk_point_t){ .id.modbus.space = ELK_HOLDING, .id.modbus.address = 100, .type = ELK_TYPE_U16,
 			      .byte_order = (elk_byte_order_t)7, .readable = true };
-	ASSERT_EQ(elk_device_add_point(dev, &p) != ELK_OK);
+	ASSERT_EQ(elk_device_add_point(ctx, dev, &p) != ELK_OK);
 }
 
 /* ---- host API for file records, FIFO queues and CANopen objects, and their hook ---- */
@@ -3003,7 +3006,7 @@ static struct target_log_t
 } target_log;
 
 static uint8_t
-target_hook(void* user, elk_device_t* dev, const elk_access_t* a)
+target_hook(void* user, elk_t* ctx, elk_device_id_t dev, const elk_access_t* a)
 {
 	int	n = target_log.calls++;
 
@@ -3028,19 +3031,19 @@ target_hook(void* user, elk_device_t* dev, const elk_access_t* a)
 		uint8_t		bytes[2]  = { 0xAB, 0xCD };
 
 		if (a->target == ELK_TARGET_FIFO)
-			(void)elk_device_set_fifo(dev, (uint16_t)a->address, 2, fifo);
+			(void)elk_device_set_fifo(ctx, dev, (uint16_t)a->address, 2, fifo);
 		else if (a->target == ELK_TARGET_FILE_RECORD)
-			(void)elk_device_write_file_records(dev, a->file, (uint16_t)a->address, 1, record);
+			(void)elk_device_write_file_records(ctx, dev, a->file, (uint16_t)a->address, 1, record);
 		else if (a->target == ELK_TARGET_CANOPEN)
-			(void)elk_device_write_canopen(dev, a->node, a->index, a->subindex, 0, 2, bytes);
+			(void)elk_device_write_canopen(ctx, dev, a->node, a->index, a->subindex, 0, 2, bytes);
 	}
 	return 0;
 }
 
-static elk_device_t*
+static elk_device_id_t
 target_device(elk_t** ctx)
 {
-	elk_device_t*	dev    = NULL;
+	elk_device_id_t	dev    = ELK_DEVICE_NONE;
 	uint16_t		file1[] = { 10, 20, 30 };
 	uint16_t		file2[] = { 40 };
 	uint16_t		fifo[]  = { 1, 2, 3 };
@@ -3048,12 +3051,12 @@ target_device(elk_t** ctx)
 
 	elk_create(ctx);
 	elk_add_device(*ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "targets", &dev);
-	ASSERT_EQ(elk_device_add_file_record(dev, 1, 0, 3, file1), ELK_OK);
-	ASSERT_EQ(elk_device_add_file_record(dev, 2, 5, 1, file2), ELK_OK);
-	ASSERT_EQ(elk_device_add_fifo(dev, 0x0100, 3, fifo), ELK_OK);
-	ASSERT_EQ(elk_device_add_canopen_object(dev, 5, 0x6041, 0, 4, obj), ELK_OK);
+	ASSERT_EQ(elk_device_add_file_record(*ctx, dev, 1, 0, 3, file1), ELK_OK);
+	ASSERT_EQ(elk_device_add_file_record(*ctx, dev, 2, 5, 1, file2), ELK_OK);
+	ASSERT_EQ(elk_device_add_fifo(*ctx, dev, 0x0100, 3, fifo), ELK_OK);
+	ASSERT_EQ(elk_device_add_canopen_object(*ctx, dev, 5, 0x6041, 0, 4, obj), ELK_OK);
 	memset(&target_log, 0, sizeof(target_log));
-	ASSERT_EQ(elk_device_set_access_hook(dev, target_hook, NULL), ELK_OK);
+	ASSERT_EQ(elk_device_set_access_hook(*ctx, dev, target_hook, NULL), ELK_OK);
 	return dev;
 }
 
@@ -3062,7 +3065,7 @@ TEST(ApiHostFileRecordFifoAndCanopenFunctions)
 	elk_t*	ctx = NULL;
 	elk_create(&ctx);
 	DEFER(ts_defer_destroy, &ctx);
-	elk_device_t* dev = NULL;
+	elk_device_id_t dev = ELK_DEVICE_NONE;
 	elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "host", &dev);
 	uint16_t	in[3]  = { 1, 2, 3 };
 	uint16_t	out[3] = { 0 };
@@ -3070,61 +3073,61 @@ TEST(ApiHostFileRecordFifoAndCanopenFunctions)
 	uint8_t		bout[4] = { 0 };
 
 	/* file records */
-	ASSERT_EQ(elk_device_add_file_record(dev, 3, 10, 3, in), ELK_OK);
-	ASSERT_EQ(elk_device_read_file_records(dev, 3, 11, 2, out) == ELK_OK && out[0] == 2 && out[1] == 3);
-	ASSERT_EQ(elk_device_write_file_records(dev, 3, 10, 2, in + 1), ELK_OK);
-	ASSERT_EQ(elk_device_read_file_records(dev, 3, 10, 3, out) == ELK_OK && out[0] == 2 && out[1] == 3 && out[2] == 3);
-	ASSERT_EQ(elk_device_add_file_record(dev, 3, 12, 2, in) != ELK_OK);	/* overlap */
+	ASSERT_EQ(elk_device_add_file_record(ctx, dev, 3, 10, 3, in), ELK_OK);
+	ASSERT_EQ(elk_device_read_file_records(ctx, dev, 3, 11, 2, out) == ELK_OK && out[0] == 2 && out[1] == 3);
+	ASSERT_EQ(elk_device_write_file_records(ctx, dev, 3, 10, 2, in + 1), ELK_OK);
+	ASSERT_EQ(elk_device_read_file_records(ctx, dev, 3, 10, 3, out) == ELK_OK && out[0] == 2 && out[1] == 3 && out[2] == 3);
+	ASSERT_EQ(elk_device_add_file_record(ctx, dev, 3, 12, 2, in) != ELK_OK);	/* overlap */
 	ASSERT_EQ(strstr(elk_last_error(ctx), "overlaps") != NULL);
-	ASSERT_EQ(elk_device_add_file_record(dev, 0, 0, 1, in) != ELK_OK);
-	ASSERT_EQ(elk_device_add_file_record(dev, 4, 9999, 2, in) != ELK_OK);
-	ASSERT_EQ(elk_device_add_file_record(dev, 4, 0, 0, in) != ELK_OK);
-	ASSERT_EQ(elk_device_add_file_record(dev, 4, 0, 1, NULL) != ELK_OK);
-	ASSERT_EQ(elk_device_add_file_record(NULL, 4, 0, 1, in) != ELK_OK);
-	ASSERT_EQ(elk_device_read_file_records(dev, 3, 12, 2, out) != ELK_OK);	/* record 13 is undefined */
-	ASSERT_EQ(elk_device_read_file_records(dev, 9, 0, 1, out) != ELK_OK);
-	ASSERT_EQ(elk_device_write_file_records(dev, 3, 12, 2, in) != ELK_OK);
-	ASSERT_EQ(elk_device_read_file_records(dev, 3, 12, 1, out) == ELK_OK && out[0] == 3);	/* untouched */
-	ASSERT_EQ(elk_device_read_file_records(dev, 3, 10, 0, out) != ELK_OK);
+	ASSERT_EQ(elk_device_add_file_record(ctx, dev, 0, 0, 1, in) != ELK_OK);
+	ASSERT_EQ(elk_device_add_file_record(ctx, dev, 4, 9999, 2, in) != ELK_OK);
+	ASSERT_EQ(elk_device_add_file_record(ctx, dev, 4, 0, 0, in) != ELK_OK);
+	ASSERT_EQ(elk_device_add_file_record(ctx, dev, 4, 0, 1, NULL) != ELK_OK);
+	ASSERT_EQ(elk_device_add_file_record(ctx, ELK_DEVICE_NONE, 4, 0, 1, in) != ELK_OK);
+	ASSERT_EQ(elk_device_read_file_records(ctx, dev, 3, 12, 2, out) != ELK_OK);	/* record 13 is undefined */
+	ASSERT_EQ(elk_device_read_file_records(ctx, dev, 9, 0, 1, out) != ELK_OK);
+	ASSERT_EQ(elk_device_write_file_records(ctx, dev, 3, 12, 2, in) != ELK_OK);
+	ASSERT_EQ(elk_device_read_file_records(ctx, dev, 3, 12, 1, out) == ELK_OK && out[0] == 3);	/* untouched */
+	ASSERT_EQ(elk_device_read_file_records(ctx, dev, 3, 10, 0, out) != ELK_OK);
 
 	/* FIFO */
-	ASSERT_EQ(elk_device_add_fifo(dev, 7, 0, NULL), ELK_OK);	/* empty queue */
-	ASSERT_EQ(elk_device_set_fifo(dev, 7, 3, in), ELK_OK);
-	ASSERT_EQ(elk_device_add_fifo(dev, 7, 1, in) != ELK_OK);	/* duplicate */
+	ASSERT_EQ(elk_device_add_fifo(ctx, dev, 7, 0, NULL), ELK_OK);	/* empty queue */
+	ASSERT_EQ(elk_device_set_fifo(ctx, dev, 7, 3, in), ELK_OK);
+	ASSERT_EQ(elk_device_add_fifo(ctx, dev, 7, 1, in) != ELK_OK);	/* duplicate */
 	ASSERT_EQ(strstr(elk_last_error(ctx), "already defined") != NULL);
-	ASSERT_EQ(elk_device_set_fifo(dev, 8, 1, in) != ELK_OK);
-	ASSERT_EQ(elk_device_set_fifo(dev, 7, 32, in) != ELK_OK);
-	ASSERT_EQ(elk_device_add_fifo(dev, 9, 32, in) != ELK_OK);
-	ASSERT_EQ(elk_device_set_fifo(dev, 7, 0, NULL), ELK_OK);
+	ASSERT_EQ(elk_device_set_fifo(ctx, dev, 8, 1, in) != ELK_OK);
+	ASSERT_EQ(elk_device_set_fifo(ctx, dev, 7, 32, in) != ELK_OK);
+	ASSERT_EQ(elk_device_add_fifo(ctx, dev, 9, 32, in) != ELK_OK);
+	ASSERT_EQ(elk_device_set_fifo(ctx, dev, 7, 0, NULL), ELK_OK);
 
 	/* CANopen */
-	ASSERT_EQ(elk_device_add_canopen_object(dev, 5, 0x6041, 1, 4, bin), ELK_OK);
-	ASSERT_EQ(elk_device_read_canopen(dev, 5, 0x6041, 1, 1, 2, bout) == ELK_OK && bout[0] == 8 && bout[1] == 7);
-	ASSERT_EQ(elk_device_write_canopen(dev, 5, 0x6041, 1, 2, 2, bin), ELK_OK);
-	ASSERT_EQ(elk_device_read_canopen(dev, 5, 0x6041, 1, 0, 4, bout), ELK_OK);
+	ASSERT_EQ(elk_device_add_canopen_object(ctx, dev, 5, 0x6041, 1, 4, bin), ELK_OK);
+	ASSERT_EQ(elk_device_read_canopen(ctx, dev, 5, 0x6041, 1, 1, 2, bout) == ELK_OK && bout[0] == 8 && bout[1] == 7);
+	ASSERT_EQ(elk_device_write_canopen(ctx, dev, 5, 0x6041, 1, 2, 2, bin), ELK_OK);
+	ASSERT_EQ(elk_device_read_canopen(ctx, dev, 5, 0x6041, 1, 0, 4, bout), ELK_OK);
 	ASSERT_EQ(bout[0] == 9 && bout[1] == 8 && bout[2] == 9 && bout[3] == 8);
-	ASSERT_EQ(elk_device_write_canopen(dev, 5, 0x6041, 1, 3, 2, bin) != ELK_OK);	/* past the length */
-	ASSERT_EQ(elk_device_read_canopen(dev, 5, 0x6041, 1, 0, 5, bout) != ELK_OK);
-	ASSERT_EQ(elk_device_read_canopen(dev, 5, 0x6041, 2, 0, 1, bout) != ELK_OK);
-	ASSERT_EQ(elk_device_add_canopen_object(dev, 5, 0x6041, 1, 4, bin) != ELK_OK);
-	ASSERT_EQ(elk_device_add_canopen_object(dev, 0, 0x6041, 2, 4, bin) != ELK_OK);
-	ASSERT_EQ(elk_device_add_canopen_object(dev, 128, 0x6041, 2, 4, bin) != ELK_OK);
-	ASSERT_EQ(elk_device_add_canopen_object(dev, 5, 0x6041, 2, 0, bin) != ELK_OK);
-	ASSERT_EQ(elk_device_add_canopen_object(dev, 5, 0x6041, 2, 239, bin) != ELK_OK);
+	ASSERT_EQ(elk_device_write_canopen(ctx, dev, 5, 0x6041, 1, 3, 2, bin) != ELK_OK);	/* past the length */
+	ASSERT_EQ(elk_device_read_canopen(ctx, dev, 5, 0x6041, 1, 0, 5, bout) != ELK_OK);
+	ASSERT_EQ(elk_device_read_canopen(ctx, dev, 5, 0x6041, 2, 0, 1, bout) != ELK_OK);
+	ASSERT_EQ(elk_device_add_canopen_object(ctx, dev, 5, 0x6041, 1, 4, bin) != ELK_OK);
+	ASSERT_EQ(elk_device_add_canopen_object(ctx, dev, 0, 0x6041, 2, 4, bin) != ELK_OK);
+	ASSERT_EQ(elk_device_add_canopen_object(ctx, dev, 128, 0x6041, 2, 4, bin) != ELK_OK);
+	ASSERT_EQ(elk_device_add_canopen_object(ctx, dev, 5, 0x6041, 2, 0, bin) != ELK_OK);
+	ASSERT_EQ(elk_device_add_canopen_object(ctx, dev, 5, 0x6041, 2, 239, bin) != ELK_OK);
 }
 
 TEST(ApiAccessHookFileRecordReadRunsPerSubRequestAndRefreshes)
 {
 	elk_t*	ctx = NULL;
 	DEFER(ts_defer_destroy, &ctx);
-	elk_device_t* dev = target_device(&ctx);
+	elk_device_id_t dev = target_device(&ctx);
 	u8		resp[260];
 	u8		req[] = { FC_READ_FILE_RECORD, 14,
 			  6, 0, 1, 0, 1, 0, 2,		/* file 1, records 1-2 */
 			  6, 0, 2, 0, 5, 0, 1 };	/* file 2, record 5 */
 
 	target_log.refresh = true;
-	ASSERT_EQ(hook_pdu(dev, req, sizeof(req), resp), 2 + 5 + 3 + 2);
+	ASSERT_EQ(hook_pdu(ctx, dev, req, sizeof(req), resp), 2 + 5 + 3 + 2);
 	ASSERT_EQ(target_log.calls, 2);
 	ASSERT_EQ(target_log.seen[0].target == ELK_TARGET_FILE_RECORD &&
 		  target_log.seen[0].kind == ELK_ACCESS_READ &&
@@ -3143,7 +3146,7 @@ TEST(ApiAccessHookFileRecordReadRunsPerSubRequestAndRefreshes)
 	memset(&target_log, 0, sizeof(target_log));
 	target_log.veto_call = 2;
 	target_log.answer    = 6;
-	ASSERT_EQ(hook_pdu(dev, req, sizeof(req), resp) == 2 && resp[0] == (FC_READ_FILE_RECORD | 0x80) && resp[1] == 6);
+	ASSERT_EQ(hook_pdu(ctx, dev, req, sizeof(req), resp) == 2 && resp[0] == (FC_READ_FILE_RECORD | 0x80) && resp[1] == 6);
 	ASSERT_EQ(target_log.calls, 2);
 }
 
@@ -3151,7 +3154,7 @@ TEST(ApiAccessHookFileRecordSkippedForInvalidRequests)
 {
 	elk_t*	ctx = NULL;
 	DEFER(ts_defer_destroy, &ctx);
-	elk_device_t* dev = target_device(&ctx);
+	elk_device_id_t dev = target_device(&ctx);
 	u8		resp[260];
 	u8		bad_record[] = { FC_READ_FILE_RECORD, 14,
 				 6, 0, 1, 0, 1, 0, 1,
@@ -3161,9 +3164,9 @@ TEST(ApiAccessHookFileRecordSkippedForInvalidRequests)
 				6, 0, 1, 0, 0, 0, 1, 0, 7,
 				6, 0, 1, 0, 3, 0, 1, 0, 8 };
 
-	ASSERT_EQ(hook_pdu(dev, bad_record, sizeof(bad_record), resp) == 2 && resp[1] == 2);
-	ASSERT_EQ(hook_pdu(dev, bad_shape, sizeof(bad_shape), resp) == 2 && resp[1] == 3);
-	ASSERT_EQ(hook_pdu(dev, bad_write, sizeof(bad_write), resp) == 2 && resp[1] == 2);
+	ASSERT_EQ(hook_pdu(ctx, dev, bad_record, sizeof(bad_record), resp) == 2 && resp[1] == 2);
+	ASSERT_EQ(hook_pdu(ctx, dev, bad_shape, sizeof(bad_shape), resp) == 2 && resp[1] == 3);
+	ASSERT_EQ(hook_pdu(ctx, dev, bad_write, sizeof(bad_write), resp) == 2 && resp[1] == 2);
 	ASSERT_EQ(target_log.calls, 0);
 }
 
@@ -3171,7 +3174,7 @@ TEST(ApiAccessHookFileRecordWriteVetoWritesNothing)
 {
 	elk_t*	ctx = NULL;
 	DEFER(ts_defer_destroy, &ctx);
-	elk_device_t* dev = target_device(&ctx);
+	elk_device_id_t dev = target_device(&ctx);
 	u8		resp[260];
 	u8		req[] = { FC_WRITE_FILE_RECORD, 18,
 			  6, 0, 1, 0, 0, 0, 1, 0, 77,		/* file 1, record 0 = 77 */
@@ -3180,7 +3183,7 @@ TEST(ApiAccessHookFileRecordWriteVetoWritesNothing)
 
 	target_log.veto_call = 2;
 	target_log.answer    = 4;
-	ASSERT_EQ(hook_pdu(dev, req, sizeof(req), resp) == 2 && resp[0] == (FC_WRITE_FILE_RECORD | 0x80) && resp[1] == 4);
+	ASSERT_EQ(hook_pdu(ctx, dev, req, sizeof(req), resp) == 2 && resp[0] == (FC_WRITE_FILE_RECORD | 0x80) && resp[1] == 4);
 	ASSERT_EQ(target_log.calls, 2);
 	ASSERT_EQ(target_log.seen[0].kind == ELK_ACCESS_WRITE &&
 		  target_log.seen[0].target == ELK_TARGET_FILE_RECORD &&
@@ -3189,13 +3192,13 @@ TEST(ApiAccessHookFileRecordWriteVetoWritesNothing)
 		  target_log.seen[0].count == 1 &&
 		  target_log.values[0][0] == 77);
 	ASSERT_EQ(target_log.values[1][0] == 88 && target_log.seen[1].address == 1);
-	ASSERT_EQ(elk_device_read_file_records(dev, 1, 0, 3, out), ELK_OK);
+	ASSERT_EQ(elk_device_read_file_records(ctx, dev, 1, 0, 3, out), ELK_OK);
 	ASSERT_EQ(out[0] == 10 && out[1] == 20 && out[2] == 30);
 
 	memset(&target_log, 0, sizeof(target_log));
-	ASSERT_EQ(hook_pdu(dev, req, sizeof(req), resp) == sizeof(req) && memcmp(resp, req, sizeof(req)) == 0);
+	ASSERT_EQ(hook_pdu(ctx, dev, req, sizeof(req), resp) == sizeof(req) && memcmp(resp, req, sizeof(req)) == 0);
 	ASSERT_EQ(target_log.calls, 2);
-	ASSERT_EQ(elk_device_read_file_records(dev, 1, 0, 3, out), ELK_OK);
+	ASSERT_EQ(elk_device_read_file_records(ctx, dev, 1, 0, 3, out), ELK_OK);
 	ASSERT_EQ(out[0] == 77 && out[1] == 88 && out[2] == 30);
 }
 
@@ -3203,16 +3206,16 @@ TEST(ApiAccessHookFifoRefreshesBeforeTheRead)
 {
 	elk_t*	ctx = NULL;
 	DEFER(ts_defer_destroy, &ctx);
-	elk_device_t* dev = target_device(&ctx);
+	elk_device_id_t dev = target_device(&ctx);
 	u8		resp[260];
 	u8		req[]     = { FC_READ_FIFO_QUEUE, 0x01, 0x00 };
 	u8		missing[] = { FC_READ_FIFO_QUEUE, 0x02, 0x00 };
 
-	ASSERT_EQ(hook_pdu(dev, missing, sizeof(missing), resp) == 2 && resp[1] == 2);
+	ASSERT_EQ(hook_pdu(ctx, dev, missing, sizeof(missing), resp) == 2 && resp[1] == 2);
 	ASSERT_EQ(target_log.calls, 0);
 
 	target_log.refresh = true;
-	ASSERT_EQ(hook_pdu(dev, req, sizeof(req), resp), 5 + 4);
+	ASSERT_EQ(hook_pdu(ctx, dev, req, sizeof(req), resp), 5 + 4);
 	ASSERT_EQ(target_log.calls == 1 &&
 		  target_log.seen[0].target == ELK_TARGET_FIFO &&
 		  target_log.seen[0].kind == ELK_ACCESS_READ &&
@@ -3223,14 +3226,14 @@ TEST(ApiAccessHookFifoRefreshesBeforeTheRead)
 	memset(&target_log, 0, sizeof(target_log));
 	target_log.veto_call = 1;
 	target_log.answer    = 6;
-	ASSERT_EQ(hook_pdu(dev, req, sizeof(req), resp) == 2 && resp[0] == (FC_READ_FIFO_QUEUE | 0x80) && resp[1] == 6);
+	ASSERT_EQ(hook_pdu(ctx, dev, req, sizeof(req), resp) == 2 && resp[0] == (FC_READ_FIFO_QUEUE | 0x80) && resp[1] == 6);
 }
 
 TEST(ApiAccessHookCanopenReadRefreshesAndWriteVetoUsesAbortCode)
 {
 	elk_t*	ctx = NULL;
 	DEFER(ts_defer_destroy, &ctx);
-	elk_device_t* dev = target_device(&ctx);
+	elk_device_id_t dev = target_device(&ctx);
 	u8		resp[260];
 	u8		read[]  = { FC_ENCAPSULATED_INTERFACE_TRANSPORT, 0x0D, 0x00, 0x00, 5, 0x60, 0x41, 0,
 				    0, 0, 0, 4 };
@@ -3240,11 +3243,11 @@ TEST(ApiAccessHookCanopenReadRefreshesAndWriteVetoUsesAbortCode)
 				      0, 0, 0, 1 };
 	u8		out[4];
 
-	ASSERT_EQ(hook_pdu(dev, missing, sizeof(missing), resp) == 10 && resp[6] == 0x0B);
+	ASSERT_EQ(hook_pdu(ctx, dev, missing, sizeof(missing), resp) == 10 && resp[6] == 0x0B);
 	ASSERT_EQ(target_log.calls, 0);
 
 	target_log.refresh = true;
-	ASSERT_EQ(hook_pdu(dev, read, sizeof(read), resp), 12 + 4);
+	ASSERT_EQ(hook_pdu(ctx, dev, read, sizeof(read), resp), 12 + 4);
 	ASSERT_EQ(target_log.calls == 1 &&
 		  target_log.seen[0].target == ELK_TARGET_CANOPEN &&
 		  target_log.seen[0].kind == ELK_ACCESS_READ &&
@@ -3260,7 +3263,7 @@ TEST(ApiAccessHookCanopenReadRefreshesAndWriteVetoUsesAbortCode)
 	memset(&target_log, 0, sizeof(target_log));
 	target_log.veto_call = 1;
 	target_log.answer    = 6;
-	ASSERT_EQ(hook_pdu(dev, write, sizeof(write), resp), 10);
+	ASSERT_EQ(hook_pdu(ctx, dev, write, sizeof(write), resp), 10);
 	{
 		const u8 want[] = { 0xAB, 0xFF, 0x00, 0x06, 0x0D, 0xCE, 0x20, 0x00, 0x00, 0x08 };
 
@@ -3272,12 +3275,12 @@ TEST(ApiAccessHookCanopenReadRefreshesAndWriteVetoUsesAbortCode)
 		  target_log.seen[0].data_len == 2 &&
 		  target_log.data[0][0] == 0x11 &&
 		  target_log.data[0][1] == 0x22);
-	ASSERT_EQ(elk_device_read_canopen(dev, 5, 0x6041, 0, 0, 4, out), ELK_OK);
+	ASSERT_EQ(elk_device_read_canopen(ctx, dev, 5, 0x6041, 0, 0, 4, out), ELK_OK);
 	ASSERT_EQ(out[0] == 0xAB && out[1] == 0xCD && out[2] == 3 && out[3] == 4);	/* the read refresh, not the vetoed write */
 
 	memset(&target_log, 0, sizeof(target_log));
-	ASSERT_EQ(hook_pdu(dev, write, sizeof(write), resp), 12);
-	ASSERT_EQ(elk_device_read_canopen(dev, 5, 0x6041, 0, 0, 4, out), ELK_OK);
+	ASSERT_EQ(hook_pdu(ctx, dev, write, sizeof(write), resp), 12);
+	ASSERT_EQ(elk_device_read_canopen(ctx, dev, 5, 0x6041, 0, 0, 4, out), ELK_OK);
 	ASSERT_EQ(out[0] == 0xAB && out[1] == 0x11 && out[2] == 0x22 && out[3] == 4);
 }
 
@@ -3285,15 +3288,15 @@ TEST(ApiHostCallsNeverRunTheTargetHook)
 {
 	elk_t*	ctx = NULL;
 	DEFER(ts_defer_destroy, &ctx);
-	elk_device_t* dev = target_device(&ctx);
+	elk_device_id_t dev = target_device(&ctx);
 	uint16_t	word = 1;
 	uint8_t		byte = 1;
 
-	ASSERT_EQ(elk_device_write_file_records(dev, 1, 0, 1, &word), ELK_OK);
-	ASSERT_EQ(elk_device_read_file_records(dev, 1, 0, 1, &word), ELK_OK);
-	ASSERT_EQ(elk_device_set_fifo(dev, 0x0100, 1, &word), ELK_OK);
-	ASSERT_EQ(elk_device_write_canopen(dev, 5, 0x6041, 0, 0, 1, &byte), ELK_OK);
-	ASSERT_EQ(elk_device_read_canopen(dev, 5, 0x6041, 0, 0, 1, &byte), ELK_OK);
+	ASSERT_EQ(elk_device_write_file_records(ctx, dev, 1, 0, 1, &word), ELK_OK);
+	ASSERT_EQ(elk_device_read_file_records(ctx, dev, 1, 0, 1, &word), ELK_OK);
+	ASSERT_EQ(elk_device_set_fifo(ctx, dev, 0x0100, 1, &word), ELK_OK);
+	ASSERT_EQ(elk_device_write_canopen(ctx, dev, 5, 0x6041, 0, 0, 1, &byte), ELK_OK);
+	ASSERT_EQ(elk_device_read_canopen(ctx, dev, 5, 0x6041, 0, 0, 1, &byte), ELK_OK);
 	ASSERT_EQ(target_log.calls, 0);
 }
 
@@ -3313,7 +3316,7 @@ static struct function_log
 /* Replies with the request data reversed, plus a live holding value; the first data byte picks
  * the other outcomes. */
 static int
-station_fn(void* user, elk_device_t* dev, uint8_t unit, uint8_t code, const uint8_t* data,
+station_fn(void* user, elk_t* ctx, elk_device_id_t dev, uint8_t unit, uint8_t code, const uint8_t* data,
 	   size_t len, uint8_t* reply, size_t reply_cap, size_t* reply_len)
 {
 	double v = 0;
@@ -3342,7 +3345,7 @@ station_fn(void* user, elk_device_t* dev, uint8_t unit, uint8_t code, const uint
 	}
 	if (len > 0 && data[0] == 0xE4)
 		return 300;
-	(void)elk_device_get_value(dev, ELK_HOLDING, 0, &v);
+	(void)elk_device_get_value(ctx, dev, ELK_HOLDING, 0, &v);
 	for (size_t i = 0; i < len; i++)
 		reply[i] = data[len - 1 - i];
 	reply[len]     = (uint8_t)v;
@@ -3350,17 +3353,17 @@ station_fn(void* user, elk_device_t* dev, uint8_t unit, uint8_t code, const uint
 	return fn_log.result;
 }
 
-static elk_device_t*
+static elk_device_id_t
 function_device(elk_t** ctx, int* user)
 {
-	elk_device_t* dev = NULL;
+	elk_device_id_t dev = ELK_DEVICE_NONE;
 	elk_point_t	p = holding(0, 7);
 
 	elk_create(ctx);
 	elk_add_device(*ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "fn", &dev);
-	(void)elk_device_add_point(dev, &p);
+	(void)elk_device_add_point(*ctx, dev, &p);
 	memset(&fn_log, 0, sizeof(fn_log));
-	ASSERT_EQ(elk_device_add_function_code(dev, 0x41, station_fn, user), ELK_OK);
+	ASSERT_EQ(elk_device_add_function_code(*ctx, dev, 0x41, station_fn, user), ELK_OK);
 	return dev;
 }
 
@@ -3369,26 +3372,26 @@ TEST(ApiFunctionCodeAnswersWithTheCallbackReply)
 	elk_t*	ctx = NULL;
 	DEFER(ts_defer_destroy, &ctx);
 	int		count = 0;
-	elk_device_t* dev = function_device(&ctx, &count);
+	elk_device_id_t dev = function_device(&ctx, &count);
 	u8		resp[MODBUS_MAX_PDU];
 	const u8	req[] = { 0x41, 1, 2, 3 };
 	elk_device_info_t info;
 
-	ASSERT_EQ(hook_pdu(dev, req, sizeof(req), resp), 5);
+	ASSERT_EQ(hook_pdu(ctx, dev, req, sizeof(req), resp), 5);
 	ASSERT_EQ(resp[0] == 0x41 && resp[1] == 3 && resp[2] == 2 && resp[3] == 1 && resp[4] == 7);
 	ASSERT_EQ(count == 1 && fn_log.code == 0x41 && fn_log.len == 3 && fn_log.data[0] == 1);
-	elk_device_set_value(dev, ELK_HOLDING, 0, 9);
-	ASSERT_EQ(hook_pdu(dev, req, sizeof(req), resp) == 5 && resp[4] == 9);
-	ASSERT_EQ(elk_device_info(dev, &info));
+	elk_device_set_value(ctx, dev, ELK_HOLDING, 0, 9);
+	ASSERT_EQ(hook_pdu(ctx, dev, req, sizeof(req), resp) == 5 && resp[4] == 9);
+	ASSERT_EQ(elk_device_info(ctx, dev, &info));
 	ASSERT_EQ(info.custom_fc_count == 1 && info.custom_fcs[0].code == 0x41 && info.custom_fcs[0].name[0] == 0);
-	ASSERT_EQ(dev->message_count == 2 && dev->com_event_count == 2);
+	ASSERT_EQ(elk_device_internal(ctx, dev)->message_count == 2 && elk_device_internal(ctx, dev)->com_event_count == 2);
 }
 
 TEST(ApiFunctionCodeExceptionNoResponseAndBrokenCallbacks)
 {
 	elk_t*	ctx = NULL;
 	DEFER(ts_defer_destroy, &ctx);
-	elk_device_t* dev = function_device(&ctx, NULL);
+	elk_device_id_t dev = function_device(&ctx, NULL);
 	u8		resp[MODBUS_MAX_PDU];
 	const u8	exc[]   = { 0x41, 0xE0, 6 };
 	const u8	silent[] = { 0x41, 0xE1 };
@@ -3397,24 +3400,25 @@ TEST(ApiFunctionCodeExceptionNoResponseAndBrokenCallbacks)
 	const u8	bad[]   = { 0x41, 0xE4 };
 	const u8	empty[] = { 0x41 };
 
-	ASSERT_EQ(hook_pdu(dev, exc, sizeof(exc), resp), 2);
+	ASSERT_EQ(hook_pdu(ctx, dev, exc, sizeof(exc), resp), 2);
 	ASSERT_EQ(resp[0] == 0xC1 && resp[1] == 6);
-	ASSERT_EQ(dev->diag_exception_count, 1);
-	ASSERT_EQ(hook_pdu(dev, silent, sizeof(silent), resp), 0);
-	ASSERT_EQ(hook_pdu(dev, full, sizeof(full), resp), MODBUS_MAX_PDU);
+	ASSERT_EQ(elk_device_internal(ctx, dev)->diag_exception_count, 1);
+	ASSERT_EQ(hook_pdu(ctx, dev, silent, sizeof(silent), resp), 0);
+	ASSERT_EQ(hook_pdu(ctx, dev, full, sizeof(full), resp), MODBUS_MAX_PDU);
 	ASSERT_EQ(resp[0] == 0x41 && resp[1] == 0xAB && resp[252] == 0xAB);
-	ASSERT_EQ(hook_pdu(dev, over, sizeof(over), resp), 2);	/* too long: exception 04 */
+	ASSERT_EQ(hook_pdu(ctx, dev, over, sizeof(over), resp), 2);	/* too long: exception 04 */
 	ASSERT_EQ(resp[0] == 0xC1 && resp[1] == 4);
-	ASSERT_EQ(hook_pdu(dev, bad, sizeof(bad), resp), 2);	/* result 300 */
+	ASSERT_EQ(hook_pdu(ctx, dev, bad, sizeof(bad), resp), 2);	/* result 300 */
 	ASSERT_EQ(resp[0] == 0xC1 && resp[1] == 4);
-	ASSERT_EQ(hook_pdu(dev, empty, sizeof(empty), resp), 2);
+	ASSERT_EQ(hook_pdu(ctx, dev, empty, sizeof(empty), resp), 2);
 	ASSERT_EQ(resp[0] == 0x41 && resp[1] == 7 && fn_log.len == 0);
 }
 
 static int
-noop_fn(void* user, elk_device_t* dev, uint8_t unit, uint8_t code, const uint8_t* data,
+noop_fn(void* user, elk_t* ctx, elk_device_id_t dev, uint8_t unit, uint8_t code, const uint8_t* data,
 	size_t len, uint8_t* reply, size_t reply_cap, size_t* reply_len)
 {
+	(void)ctx;
 	(void)user; (void)dev; (void)unit; (void)code; (void)data; (void)len; (void)reply; (void)reply_cap;
 	*reply_len = 0;
 	return 0;
@@ -3424,18 +3428,18 @@ TEST(ApiFunctionCodeRejectsBuiltinDuplicatesAndTheLimit)
 {
 	elk_t*	ctx = NULL;
 	DEFER(ts_defer_destroy, &ctx);
-	elk_device_t* dev = function_device(&ctx, NULL);
+	elk_device_id_t dev = function_device(&ctx, NULL);
 
-	ASSERT_EQ(elk_device_add_function_code(NULL, 0x42, noop_fn, NULL) != ELK_OK);
-	ASSERT_EQ(elk_device_add_function_code(dev, 0x42, NULL, NULL) != ELK_OK);
-	ASSERT_EQ(elk_device_add_function_code(dev, 0, noop_fn, NULL) != ELK_OK);
-	ASSERT_EQ(elk_device_add_function_code(dev, 128, noop_fn, NULL) != ELK_OK);
-	ASSERT_EQ(elk_device_add_function_code(dev, 0x03, noop_fn, NULL) != ELK_OK);	/* built in */
-	ASSERT_EQ(elk_device_add_function_code(dev, 0x2B, noop_fn, NULL) != ELK_OK);
-	ASSERT_EQ(elk_device_add_function_code(dev, 0x41, noop_fn, NULL) != ELK_OK);	/* duplicate */
+	ASSERT_EQ(elk_device_add_function_code(ctx, ELK_DEVICE_NONE, 0x42, noop_fn, NULL) != ELK_OK);
+	ASSERT_EQ(elk_device_add_function_code(ctx, dev, 0x42, NULL, NULL) != ELK_OK);
+	ASSERT_EQ(elk_device_add_function_code(ctx, dev, 0, noop_fn, NULL) != ELK_OK);
+	ASSERT_EQ(elk_device_add_function_code(ctx, dev, 128, noop_fn, NULL) != ELK_OK);
+	ASSERT_EQ(elk_device_add_function_code(ctx, dev, 0x03, noop_fn, NULL) != ELK_OK);	/* built in */
+	ASSERT_EQ(elk_device_add_function_code(ctx, dev, 0x2B, noop_fn, NULL) != ELK_OK);
+	ASSERT_EQ(elk_device_add_function_code(ctx, dev, 0x41, noop_fn, NULL) != ELK_OK);	/* duplicate */
 	for (uint8_t c = 0x42; c <= 0x48; c++)
-		ASSERT_EQ(elk_device_add_function_code(dev, c, noop_fn, NULL), ELK_OK);
-	ASSERT_EQ(elk_device_add_function_code(dev, 0x49, noop_fn, NULL) != ELK_OK);	/* ninth */
+		ASSERT_EQ(elk_device_add_function_code(ctx, dev, c, noop_fn, NULL), ELK_OK);
+	ASSERT_EQ(elk_device_add_function_code(ctx, dev, 0x49, noop_fn, NULL) != ELK_OK);	/* ninth */
 }
 
 #if WITH_CONFIG
@@ -3445,7 +3449,7 @@ TEST(ApiFunctionCodeConflictsWithConfigAndSharesFaultsAndListenOnly)
 	elk_t*	ctx = NULL;
 	elk_create(&ctx);
 	DEFER(ts_defer_destroy, &ctx);
-	elk_device_t* dev = NULL;
+	elk_device_id_t dev = ELK_DEVICE_NONE;
 	elk_device_info_t info;
 	u8		resp[MODBUS_MAX_PDU];
 	const u8	req[] = { 0x41, 5 };
@@ -3457,15 +3461,15 @@ TEST(ApiFunctionCodeConflictsWithConfigAndSharesFaultsAndListenOnly)
 		"(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable (static 7)) (function-code 66 \"cfg\" (on \"01\" (reply \"AA\"))) (fault (kind error) (code 6) (percent 100)))\n"));
 	ASSERT_EQ(elk_load_config(ctx, path), ELK_OK);
 	dev = elk_find_device(ctx, 1);
-	ASSERT_EQ(elk_device_add_function_code(dev, 66, noop_fn, NULL) != ELK_OK);	/* defined by config */
-	ASSERT_EQ(elk_device_add_function_code(dev, 0x41, station_fn, NULL), ELK_OK);
-	ASSERT_EQ(elk_device_info(dev, &info) && info.custom_fc_count == 2);
+	ASSERT_EQ(elk_device_add_function_code(ctx, dev, 66, noop_fn, NULL) != ELK_OK);	/* defined by config */
+	ASSERT_EQ(elk_device_add_function_code(ctx, dev, 0x41, station_fn, NULL), ELK_OK);
+	ASSERT_EQ(elk_device_info(ctx, dev, &info) && info.custom_fc_count == 2);
 	ASSERT_EQ(info.custom_fcs[0].code == 66 && strcmp(info.custom_fcs[0].name, "cfg") == 0);
 	ASSERT_EQ(info.custom_fcs[1].code == 0x41 && info.custom_fcs[1].name[0] == 0);
 	rng_seed(&rng, 1);
-	ASSERT_EQ(modbus_handle_request(dev, &rng, 0, req, sizeof(req), resp, &decision) > 0);
+	ASSERT_EQ(modbus_handle_request(elk_device_internal(ctx, dev), &rng, 0, req, sizeof(req), resp, &decision) > 0);
 	ASSERT_EQ(decision.exception_code, 6);	/* the fault still replaces the answer */
-	ASSERT_EQ(modbus_handle_request(dev, &rng, 0, cfg, sizeof(cfg), resp, &decision),
+	ASSERT_EQ(modbus_handle_request(elk_device_internal(ctx, dev), &rng, 0, cfg, sizeof(cfg), resp, &decision),
 		  2);
 	ASSERT_EQ(decision.exception_code, 6);
 	/* listen-only: no call, no response */
@@ -3473,8 +3477,8 @@ TEST(ApiFunctionCodeConflictsWithConfigAndSharesFaultsAndListenOnly)
 		const u8 listen[] = { 0x08, 0x00, 0x04, 0x00, 0x00 };
 		int	 before   = fn_log.calls;
 
-		ASSERT_EQ(modbus_handle_pdu(dev, 0, listen, sizeof(listen), resp), 0);
-		ASSERT_EQ(modbus_handle_pdu(dev, 0, req, sizeof(req), resp), 0);
+		ASSERT_EQ(modbus_handle_pdu(elk_device_internal(ctx, dev), 0, listen, sizeof(listen), resp), 0);
+		ASSERT_EQ(modbus_handle_pdu(elk_device_internal(ctx, dev), 0, req, sizeof(req), resp), 0);
 		ASSERT_EQ(fn_log.calls, before);
 	}
 }
@@ -3709,7 +3713,7 @@ TEST(ApiFrameHookSeesRewritesAndDropsFramesOnEveryTransport)
 			elk_t*	ctx = NULL;
 			int		pair[2] = { -1, -1 };
 			int		sock = -1;
-			elk_device_t* dev = NULL;
+			elk_device_id_t dev = ELK_DEVICE_NONE;
 			elk_point_t	p0 = holding(0, 0x1111);
 			elk_point_t	p1 = holding(1, 0x2222);
 			elk_endpoint_options_t o = elk_endpoint_options_defaults();
@@ -3733,9 +3737,9 @@ TEST(ApiFrameHookSeesRewritesAndDropsFramesOnEveryTransport)
 			elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "frames", &dev);
 			memset(&frame_log, 0, sizeof(frame_log));
 			memcpy(frame_log.rule, cases[c].rule, sizeof(frame_log.rule));
-			ASSERT_EQ(dev != NULL && elk_device_add_point(dev, &p0) == ELK_OK &&
-				  elk_device_add_point(dev, &p1) == ELK_OK);
-			ASSERT_EQ(elk_device_add_endpoint(dev, "ep"), ELK_OK);
+			ASSERT_EQ(dev.index != ELK_DEVICE_NONE.index && elk_device_add_point(ctx, dev, &p0) == ELK_OK &&
+				  elk_device_add_point(ctx, dev, &p1) == ELK_OK);
+			ASSERT_EQ(elk_device_add_endpoint(ctx, dev, "ep"), ELK_OK);
 			o.id = "ep";
 			o.transport = modes[m].transport;
 			o.frame_gap_ms = 2;
@@ -3838,8 +3842,8 @@ TEST(ApiServersServeTheirAssignedDevicesTogether)
 	elk_t*	ctx = NULL;
 	elk_create(&ctx);
 	DEFER(ts_defer_destroy, &ctx);
-	elk_device_t* one;
-	elk_device_t* two;
+	elk_device_id_t one;
+	elk_device_id_t two;
 	elk_point_t	p1 = holding(0, 11);
 	elk_point_t	p2 = holding(0, 22);
 	elk_endpoint_options_t a = elk_endpoint_options_defaults();
@@ -3854,32 +3858,32 @@ TEST(ApiServersServeTheirAssignedDevicesTogether)
 	ASSERT_EQ(ctx != NULL);
 	elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "one", &one);
 	elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 2 } }, "two", &two);
-	ASSERT_EQ(one != NULL && two != NULL);
-	ASSERT_EQ(elk_device_add_point(one, &p1) == ELK_OK && elk_device_add_point(two, &p2) == ELK_OK);
-	ASSERT_EQ(elk_device_endpoint_at(one, 0), NULL);
+	ASSERT_EQ(one.index != ELK_DEVICE_NONE.index && two.index != ELK_DEVICE_NONE.index);
+	ASSERT_EQ(elk_device_add_point(ctx, one, &p1) == ELK_OK && elk_device_add_point(ctx, two, &p2) == ELK_OK);
+	ASSERT_EQ(elk_device_endpoint_at(ctx, one, 0), NULL);
 
 	/* Bad assignments. */
-	ASSERT_EQ(elk_device_add_endpoint(one, ""), ELK_ERR_INVALID);
-	ASSERT_EQ(elk_device_add_endpoint(one, "0123456789012345678901234567890123456789") == ELK_ERR_INVALID &&
+	ASSERT_EQ(elk_device_add_endpoint(ctx, one, ""), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_device_add_endpoint(ctx, one, "0123456789012345678901234567890123456789") == ELK_ERR_INVALID &&
 		  strstr(elk_last_error(ctx), "too long") != NULL);
 
-	ASSERT_EQ(elk_device_add_endpoint(one, "tcp"), ELK_OK);
-	ASSERT_EQ(elk_device_add_endpoint(one, "tcp"), ELK_OK);	/* twice is fine */
-	ASSERT_EQ(elk_device_add_endpoint(two, "udp"), ELK_OK);
-	ASSERT_EQ(elk_device_add_endpoint(one, "udp"), ELK_OK);	/* served by both */
-	ASSERT_EQ(strcmp(elk_device_endpoint_at(one, 0), "tcp") == 0 &&
-		  strcmp(elk_device_endpoint_at(one, 1), "udp") == 0 &&
-		  elk_device_endpoint_at(one, 2) == NULL);
+	ASSERT_EQ(elk_device_add_endpoint(ctx, one, "tcp"), ELK_OK);
+	ASSERT_EQ(elk_device_add_endpoint(ctx, one, "tcp"), ELK_OK);	/* twice is fine */
+	ASSERT_EQ(elk_device_add_endpoint(ctx, two, "udp"), ELK_OK);
+	ASSERT_EQ(elk_device_add_endpoint(ctx, one, "udp"), ELK_OK);	/* served by both */
+	ASSERT_EQ(strcmp(elk_device_endpoint_at(ctx, one, 0), "tcp") == 0 &&
+		  strcmp(elk_device_endpoint_at(ctx, one, 1), "udp") == 0 &&
+		  elk_device_endpoint_at(ctx, one, 2) == NULL);
 
 	/* A second unit 1 may exist, on another endpoint only. */
 	{
-		elk_device_t* dup = NULL;
+		elk_device_id_t dup = ELK_DEVICE_NONE;
 		elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "dup", &dup);
 
-		ASSERT_EQ(dup != NULL);
-		ASSERT_EQ(elk_device_add_endpoint(dup, "tcp") == ELK_ERR_INVALID &&
+		ASSERT_EQ(dup.index != ELK_DEVICE_NONE.index);
+		ASSERT_EQ(elk_device_add_endpoint(ctx, dup, "tcp") == ELK_ERR_INVALID &&
 			  strstr(elk_last_error(ctx), "unit id 1") != NULL);
-		ASSERT_EQ(elk_device_add_endpoint(dup, "other"), ELK_OK);
+		ASSERT_EQ(elk_device_add_endpoint(ctx, dup, "other"), ELK_OK);
 	}
 
 	a.id   = "tcp";
@@ -3919,7 +3923,7 @@ TEST(ApiServersServeTheirAssignedDevicesTogether)
 	ASSERT_EQ(mbap_read(ctx, tcp, false, 2, &exception) == -2 && exception == 0x0B);
 
 	/* The shared device shows a host write on both transports. */
-	ASSERT_EQ(elk_device_set_value(one, ELK_HOLDING, 0, 33), ELK_OK);
+	ASSERT_EQ(elk_device_set_value(ctx, one, ELK_HOLDING, 0, 33), ELK_OK);
 	ASSERT_EQ(mbap_read(ctx, tcp, false, 1, &exception), 33);
 	ASSERT_EQ(mbap_read(ctx, udp, true, 1, &exception), 33);
 
@@ -3936,7 +3940,7 @@ TEST(ApiServersServeTheirAssignedDevicesTogether)
 TEST(ApiContextRunsAgainAfterStop)
 {
 	elk_t*			ctx = NULL;
-	elk_device_t*		dev = NULL;
+	elk_device_id_t		dev = ELK_DEVICE_NONE;
 	elk_point_t		p   = holding(0, 44);
 	elk_endpoint_options_t	o   = elk_endpoint_options_defaults();
 	elk_endpoint_t*		ep  = NULL;
@@ -3946,8 +3950,8 @@ TEST(ApiContextRunsAgainAfterStop)
 	DEFER(ts_defer_destroy, &ctx);
 	ASSERT_EQ(elk_create(&ctx), ELK_OK);
 	ASSERT_EQ(elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "d", &dev), ELK_OK);
-	ASSERT_EQ(elk_device_add_point(dev, &p), ELK_OK);
-	ASSERT_EQ(elk_device_add_endpoint(dev, "tcp"), ELK_OK);
+	ASSERT_EQ(elk_device_add_point(ctx, dev, &p), ELK_OK);
+	ASSERT_EQ(elk_device_add_endpoint(ctx, dev, "tcp"), ELK_OK);
 
 	/* A device-only simulation: the stop is reported once, then the devices tick again. */
 	elk_stop(ctx);
@@ -4098,7 +4102,7 @@ TEST(ApiConnectionHookReportsOpenAndCloseOnTcpTransports)
 	for (u32 m = 0; m < ARRAY_COUNT(modes); m++)
 	{
 		elk_t*		ctx = NULL;
-		elk_device_t*	dev = NULL;
+		elk_device_id_t	dev = ELK_DEVICE_NONE;
 		elk_point_t		p0  = holding(0, 0x1111);
 		elk_endpoint_options_t	o   = elk_endpoint_options_defaults();
 		elk_endpoint_t*	endpoint = NULL;
@@ -4115,8 +4119,8 @@ TEST(ApiConnectionHookReportsOpenAndCloseOnTcpTransports)
 		DEFER(ts_defer_close_fd, &c4);
 		DEFER(ts_defer_destroy, &ctx);
 		ASSERT_EQ(elk_create(&ctx) == ELK_OK);
-		ASSERT_EQ(elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "conn", &dev) == ELK_OK && elk_device_add_point(dev, &p0) == ELK_OK);
-		ASSERT_EQ(elk_device_add_endpoint(dev, "ep"), ELK_OK);
+		ASSERT_EQ(elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "conn", &dev) == ELK_OK && elk_device_add_point(ctx, dev, &p0) == ELK_OK);
+		ASSERT_EQ(elk_device_add_endpoint(ctx, dev, "ep"), ELK_OK);
 		o.transport            = modes[m].transport;
 		o.id              = "ep";
 		o.port            = ts_free_port();
@@ -4182,7 +4186,7 @@ TEST(ApiConnectionHookReportsOpenAndCloseOnTcpTransports)
 TEST(ApiConnectionHookAcceptsNoConnectionTransportsAndNeverFires)
 {
 	elk_t*		ctx = NULL;
-	elk_device_t*	dev = NULL;
+	elk_device_id_t	dev = ELK_DEVICE_NONE;
 	elk_point_t		p0  = holding(0, 0x1111);
 	elk_endpoint_options_t	o   = elk_endpoint_options_defaults();
 	elk_endpoint_t*	endpoint = NULL;
@@ -4191,8 +4195,8 @@ TEST(ApiConnectionHookAcceptsNoConnectionTransportsAndNeverFires)
 	memset(&conn_log, 0, sizeof(conn_log));
 	ASSERT_EQ(elk_create(&ctx), ELK_OK);
 	DEFER(ts_defer_destroy, &ctx);
-	ASSERT_EQ(elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "udp", &dev) == ELK_OK && elk_device_add_point(dev, &p0) == ELK_OK);
-	ASSERT_EQ(elk_device_add_endpoint(dev, "ep"), ELK_OK);
+	ASSERT_EQ(elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "udp", &dev) == ELK_OK && elk_device_add_point(ctx, dev, &p0) == ELK_OK);
+	ASSERT_EQ(elk_device_add_endpoint(ctx, dev, "ep"), ELK_OK);
 	o.transport = ELK_TRANSPORT_UDP;
 	o.id = "ep";
 	o.port = ts_free_port();
@@ -4228,7 +4232,7 @@ TEST(ApiConnectionHookReportsDisconnectFault)
 		ASSERT_EQ(elk_create(&ctx), ELK_OK);
 		DEFER(ts_defer_destroy, &ctx);
 		ASSERT_EQ(elk_load_config(ctx, path), ELK_OK);
-		ASSERT_EQ(elk_device_add_endpoint(elk_find_device(ctx, 1), "ep"), ELK_OK);
+		ASSERT_EQ(elk_device_add_endpoint(ctx, elk_find_device(ctx, 1), "ep"), ELK_OK);
 		o.transport         = modes[m].transport;
 		o.id           = "ep";
 		o.port         = ts_free_port();
@@ -4254,7 +4258,7 @@ TEST(ApiConnectionHookReportsErrorForBadMbapHeader)
 {
 	static const u8		bad[] = { 0, 1, 0, 9, 0, 6, 1, 3, 0, 0, 0, 1 };	/* protocol id 9 */
 	elk_t*		ctx = NULL;
-	elk_device_t*	dev = NULL;
+	elk_device_id_t	dev = ELK_DEVICE_NONE;
 	elk_point_t		p0  = holding(0, 1);
 	elk_endpoint_options_t	o   = elk_endpoint_options_defaults();
 	elk_endpoint_t*	endpoint = NULL;
@@ -4263,8 +4267,8 @@ TEST(ApiConnectionHookReportsErrorForBadMbapHeader)
 	memset(&conn_log, 0, sizeof(conn_log));
 	ASSERT_EQ(elk_create(&ctx), ELK_OK);
 	DEFER(ts_defer_destroy, &ctx);
-	ASSERT_EQ(elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "bad", &dev) == ELK_OK && elk_device_add_point(dev, &p0) == ELK_OK);
-	ASSERT_EQ(elk_device_add_endpoint(dev, "ep"), ELK_OK);
+	ASSERT_EQ(elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "bad", &dev) == ELK_OK && elk_device_add_point(ctx, dev, &p0) == ELK_OK);
+	ASSERT_EQ(elk_device_add_endpoint(ctx, dev, "ep"), ELK_OK);
 	o.id = "ep";
 	o.port = ts_free_port();
 	ASSERT_EQ(elk_endpoint_create(ctx, &o, &endpoint), ELK_OK);
@@ -4284,7 +4288,7 @@ TEST(ApiConnectionHookReportsTlsHandshakeFailureAndTimeout)
 {
 	static const u8		garbage[] = "GET / HTTP/1.1\r\nHost: x\r\n\r\n";
 	elk_t*		ctx = NULL;
-	elk_device_t*	dev = NULL;
+	elk_device_id_t	dev = ELK_DEVICE_NONE;
 	elk_point_t		p0  = holding(0, 1);
 	elk_endpoint_options_t	o   = elk_endpoint_options_defaults();
 	elk_endpoint_t*	endpoint = NULL;
@@ -4293,8 +4297,8 @@ TEST(ApiConnectionHookReportsTlsHandshakeFailureAndTimeout)
 	memset(&conn_log, 0, sizeof(conn_log));
 	ASSERT_EQ(elk_create(&ctx), ELK_OK);
 	DEFER(ts_defer_destroy, &ctx);
-	ASSERT_EQ(elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "tls", &dev) == ELK_OK && elk_device_add_point(dev, &p0) == ELK_OK);
-	ASSERT_EQ(elk_device_add_endpoint(dev, "ep"), ELK_OK);
+	ASSERT_EQ(elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "tls", &dev) == ELK_OK && elk_device_add_point(ctx, dev, &p0) == ELK_OK);
+	ASSERT_EQ(elk_device_add_endpoint(ctx, dev, "ep"), ELK_OK);
 	o.port                           = ts_free_port();
 	o.id                             = "ep";
 	o.tls_enabled                    = true;
@@ -4325,3 +4329,24 @@ TEST(ApiConnectionHookReportsTlsHandshakeFailureAndTimeout)
 	ASSERT_EQ(conn_log.ev[3].id != conn_log.ev[0].id && conn_log.ev[3].reason == ELK_CLOSE_TLS);
 }
 #endif
+
+/* An id is a position and a generation: a literal names a device, anything else fails the call. */
+TEST(ApiDeviceIdsNameAPositionAndItsGeneration)
+{
+	elk_t*			ctx = NULL;
+	elk_device_id_t		dev = ELK_DEVICE_NONE;
+	elk_device_info_t	info;
+	double			value = 0;
+
+	ASSERT_EQ(elk_create(&ctx), ELK_OK);
+	DEFER(ts_defer_destroy, &ctx);
+	ASSERT_EQ(elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "a", &dev), ELK_OK);
+	ASSERT_EQ(elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 2 } }, "b", &dev), ELK_OK);
+	ASSERT_EQ(dev.index == 1 && dev.gen == 0);
+	ASSERT(elk_device_info(ctx, (elk_device_id_t){ .index = 1 }, &info));
+	ASSERT(strcmp(info.name, "b") == 0);
+	ASSERT(!elk_device_info(ctx, (elk_device_id_t){ .index = 1, .gen = 1 }, &info));
+	ASSERT(!elk_device_info(ctx, (elk_device_id_t){ .index = 2 }, &info));
+	ASSERT_EQ(elk_device_get_value(ctx, ELK_DEVICE_NONE, ELK_HOLDING, 0, &value), ELK_ERR_INVALID);
+	ASSERT(strstr(elk_last_error(ctx), "no device") != NULL);
+}

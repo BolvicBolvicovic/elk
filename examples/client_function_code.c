@@ -37,7 +37,7 @@ free_port(void)
 
 /* Request 41 01 answers with the live value of holding register 0; anything else is exception 03. */
 static int
-status(void* user, elk_device_t* dev, uint8_t unit_id, uint8_t code, const uint8_t* data, size_t len,
+status(void* user, elk_t* ctx, elk_device_id_t dev, uint8_t unit_id, uint8_t code, const uint8_t* data, size_t len,
        uint8_t* reply, size_t reply_cap, size_t* reply_len)
 {
 	double value = 0;
@@ -45,7 +45,7 @@ status(void* user, elk_device_t* dev, uint8_t unit_id, uint8_t code, const uint8
 	(void)user; (void)unit_id; (void)code; (void)reply_cap;
 	if (len != 1 || data[0] != 0x01)
 		return 3;
-	if (elk_device_get_value(dev, ELK_HOLDING, 0, &value) != ELK_OK)
+	if (elk_device_get_value(ctx, dev, ELK_HOLDING, 0, &value) != ELK_OK)
 		return 4;
 	reply[0]   = (uint8_t)((unsigned)value >> 8);
 	reply[1]   = (uint8_t)value;
@@ -64,7 +64,7 @@ int
 main(void)
 {
 	elk_t*		ctx = NULL;
-	elk_device_t*	dev = NULL;
+	elk_device_id_t	dev = ELK_DEVICE_NONE;
 	elk_point_t		point   = { .id.modbus.space = ELK_HOLDING, .id.modbus.address = 0, .type = ELK_TYPE_U16, .value = 1234,
 					     .name = "holding-0", .readable = true };
 	elk_endpoint_options_t	so      = elk_endpoint_options_defaults();
@@ -82,9 +82,9 @@ main(void)
 		return 1;
 	}
 	if (elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "meter", &dev) != ELK_OK ||
-	    elk_device_add_point(dev, &point) != ELK_OK ||
-	    elk_device_add_function_code(dev, STATUS_CODE, status, NULL) != ELK_OK ||
-	    elk_device_add_endpoint(dev, so.id) != ELK_OK)
+	    elk_device_add_point(ctx, dev, &point) != ELK_OK ||
+	    elk_device_add_function_code(ctx, dev, STATUS_CODE, status, NULL) != ELK_OK ||
+	    elk_device_add_endpoint(ctx, dev, so.id) != ELK_OK)
 	{
 		fprintf(stderr, "device: %s\n", elk_last_error(ctx));
 		goto done;

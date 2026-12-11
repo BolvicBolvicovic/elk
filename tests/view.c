@@ -1,4 +1,5 @@
 /* The live register view: the table drawn for a fake terminal size and the line output. */
+#include "api/elk_internal.h"
 #include "vtest.h"
 #include "tests/tests_utils/test_support.h"
 #include "elk.h"
@@ -9,16 +10,16 @@
 static device_t*
 make_device(elk_t* ctx, uint8_t unit, uint32_t points)
 {
-	elk_device_t* dev = NULL;
+	elk_device_id_t dev = ELK_DEVICE_NONE;
 
 	elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = unit } }, "d", &dev);
 	for (uint32_t i = 0; i < points; i++)
 	{
 		elk_point_t p = { .id.modbus.space = ELK_HOLDING, .id.modbus.address = i, .type = ELK_TYPE_U16, .value = 100 + i, .readable = true };
 
-		elk_device_add_point(dev, &p);
+		elk_device_add_point(ctx, dev, &p);
 	}
-	return dev;
+	return elk_device_internal(ctx, dev);
 }
 
 static u32
@@ -103,7 +104,7 @@ TEST(ViewShowsPointNotes)
 	static u64	shown[VIEW_MAX_DEVICES][DEVICE_MAX_POINTS];
 	static char	out[VIEW_FRAME_MAX];
 	elk_t*	ctx = NULL;
-	elk_device_t* dev = NULL;
+	elk_device_id_t dev = ELK_DEVICE_NONE;
 	device_t*	devices[1];
 	view_t		view = { .interval_ms = 1000, .table = true, .shown = shown };
 	elk_point_t	p = { .id.modbus.space = ELK_HOLDING, .id.modbus.address = 0, .type = ELK_TYPE_U16, .value = 5,
@@ -117,11 +118,11 @@ TEST(ViewShowsPointNotes)
 	elk_create(&ctx);
 	DEFER(ts_defer_destroy, &ctx);
 	elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 2 } }, "d", &dev);
-	ASSERT_EQ(elk_device_add_point(dev, &p), ELK_OK);
-	ASSERT_EQ(elk_device_add_point(dev, &q), ELK_OK);
-	ASSERT_EQ(elk_device_point_at(dev, 0, &back) && strcmp(back.note, "Setpoint \"C\"") == 0);
-	ASSERT_EQ(elk_device_point_at(dev, 1, &back) && back.note == NULL);
-	devices[0] = dev;
+	ASSERT_EQ(elk_device_add_point(ctx, dev, &p), ELK_OK);
+	ASSERT_EQ(elk_device_add_point(ctx, dev, &q), ELK_OK);
+	ASSERT_EQ(elk_device_point_at(ctx, dev, 0, &back) && strcmp(back.note, "Setpoint \"C\"") == 0);
+	ASSERT_EQ(elk_device_point_at(ctx, dev, 1, &back) && back.note == NULL);
+	devices[0] = elk_device_internal(ctx, dev);
 	view_render_table(&view, devices, 1, 24, 80, 1000, out, sizeof(out));
 	ASSERT_EQ(strstr(out, "VALUE  NOTE") != NULL);
 	ASSERT_EQ(strstr(out, "u16     5      Setpoint \"C\"") != NULL);
@@ -138,7 +139,7 @@ TEST(ViewShowsPointNotes)
 	/* A 64-byte note is refused. */
 	p.id.modbus.address = 9;
 	p.note = "01234567890123456789012345678901234567890123456789012345678901230123456789012345678901234567890123456789012345678901234567890123";
-	ASSERT_EQ(elk_device_add_point(dev, &p) != ELK_OK);
+	ASSERT_EQ(elk_device_add_point(ctx, dev, &p) != ELK_OK);
 }
 
 TEST(ViewLinesPrintTheSnapshotThenOnlyChanges)
@@ -155,7 +156,7 @@ TEST(ViewLinesPrintTheSnapshotThenOnlyChanges)
 	DEFER(ts_defer_destroy, &ctx);
 	devices[0] = make_device(ctx, 7, 2);
 	view_render_lines(&view, devices, 1, true, 1000, f);
-	elk_device_set_value((elk_device_t*)devices[0], ELK_HOLDING, 1, 5);
+	elk_device_set_value(ctx, elk_device_at(ctx, 0), ELK_HOLDING, 1, 5);
 	view_render_lines(&view, devices, 1, false, 2000, f);
 	rewind(f);
 	n = fread(text, 1, sizeof(text) - 1, f);
@@ -193,7 +194,7 @@ TEST(ViewShowsUnmappedPointsByNameWithTheirValue)
 	static char	out[VIEW_FRAME_MAX];
 	static u64	shown[VIEW_MAX_DEVICES][DEVICE_MAX_POINTS];
 	elk_t*		ctx = NULL;
-	elk_device_t*	dev = NULL;
+	elk_device_id_t	dev = ELK_DEVICE_NONE;
 	device_t*	devices[1];
 	view_t		view = { .interval_ms = 250, .table = true, .shown = shown };
 	elk_point_t	scratch = { .id.modbus.space = ELK_SPACE_NONE, .type = ELK_TYPE_U16, .value = 42, .name = "scratch" };
@@ -205,9 +206,9 @@ TEST(ViewShowsUnmappedPointsByNameWithTheirValue)
 	elk_create(&ctx);
 	DEFER(ts_defer_destroy, &ctx);
 	elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 3 } }, "d", &dev);
-	ASSERT_EQ(elk_device_add_point(dev, &scratch), ELK_OK);
-	ASSERT_EQ(elk_device_add_point(dev, &label), ELK_OK);
-	devices[0] = (device_t*)dev;
+	ASSERT_EQ(elk_device_add_point(ctx, dev, &scratch), ELK_OK);
+	ASSERT_EQ(elk_device_add_point(ctx, dev, &label), ELK_OK);
+	devices[0] = elk_device_internal(ctx, dev);
 	view_render_table(&view, devices, 1, 24, 100, 1000, out, sizeof(out));
 	ASSERT_MSG(strstr(out, "none          -  u16     42     scratch") != NULL, "%s", out);
 	

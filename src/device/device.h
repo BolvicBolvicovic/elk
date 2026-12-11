@@ -28,7 +28,7 @@ typedef enum custom_action_t custom_action_t;
 typedef struct device_custom_fc_t device_custom_fc_t;
 typedef struct device_access_t device_access_t;
 typedef enum access_target_t access_target_t;
-typedef struct elk_device_t device_t;
+typedef struct device_t device_t;
 /** @brief Host callback attached to one point: runs when a Modbus client reads or writes it. */
 typedef void (*device_point_fn)(void* user, device_t* dev, const device_access_t* access);
 /** @brief The API context (include/elk.h), opaque to this layer. */
@@ -302,11 +302,8 @@ struct device_access_t
 
 /**
  * @brief One simulated device: its tables, points, faults, machines and counters.
- *
- * The tag is the public handle's (`elk_device_t` in include/elk.h), so a handle is a device
- * without a cast.
  */
-struct elk_device_t
+struct device_t
 {
 	char		name[DEVICE_NAME_MAX];
 	char		mqtt_prefix[DEVICE_MQTT_PREFIX_MAX];	/**< topic prefix of the device's MQTT registrations; "" = the device is not published over MQTT */
@@ -315,6 +312,7 @@ struct elk_device_t
 	u32		endpoint_count;		/**< names in `endpoints`; 0 = the device lists no endpoint and no endpoint serves it */
 	char		endpoints[DEVICE_MAX_ENDPOINTS][DEVICE_ENDPOINT_NAME_MAX];	/**< ids of the endpoints that serve the device */
 	elk_t*	owner;			/**< API context that holds the device (set by the API) */
+	u32		index;			/**< position in the context's devices (set by the API) */
 	const struct remote_ops_t* remote_ops;	/**< remotes of the context for point actions and machines, or NULL */
 	u8		exception_status;	/**< FC 07 (Read Exception Status) response byte */
 	u8		server_id;		/**< FC 17 (Report Server ID) server ID byte */

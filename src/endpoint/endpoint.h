@@ -23,7 +23,7 @@
 #include "vlib/c_types.h"
 #include <stdbool.h>
 
-typedef struct elk_device_t device_t;
+typedef struct device_t device_t;
 typedef struct endpoint_options_t endpoint_options_t;
 typedef struct endpoint_t endpoint_t;
 

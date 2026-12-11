@@ -137,6 +137,6 @@ device_t*	ts_make_device(arena_t* arena, u8 unit, space_kind_t space, u32 addres
 #define ts_make_holding_device(arena, unit, value)	ts_make_device(arena, unit, SPACE_HOLDING, 0, value)
 
 /* Adds `count` public-API u16 points of `space` at addresses 0.., with values base + address. */
-bool	ts_add_u16_points(elk_device_t* dev, elk_space_t space, u32 count, u16 base);
+bool	ts_add_u16_points(elk_t* ctx, elk_device_id_t dev, elk_space_t space, u32 count, u16 base);
 
 #endif

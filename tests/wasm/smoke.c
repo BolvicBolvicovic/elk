@@ -52,7 +52,7 @@ open_client(elk_transport_t transport, uint16_t port, uint32_t timeout_ms)
 
 /** A blocking call from inside a step cannot step again: it must time out, not recurse or hang. */
 static void
-on_written(void* user, elk_device_t* dev, const elk_access_t* access)
+on_written(void* user, elk_t* ctx, elk_device_id_t dev, const elk_access_t* access)
 {
 	elk_client_t*	c = open_client(ELK_TRANSPORT_TCP, 1502, 50);
 	uint16_t		v = 0;
@@ -83,7 +83,7 @@ main(void)
 	check(c && elk_client_read_holding_registers(c, 1, 0, 1, v) == ELK_OK && v[0] == 42,
 	      "tcp: blocking read answered by a server of the same instance");
 	check(elk_client_write_register(c, 1, 1, 7) == ELK_OK &&
-	      elk_device_get_value(elk_find_device(g_ctx, 1), ELK_HOLDING, 1, &value) == ELK_OK &&
+	      elk_device_get_value(ctx, elk_find_device(g_ctx, 1), ELK_HOLDING, 1, &value) == ELK_OK &&
 	      value == 7, "tcp: write reaches the device");
 	elk_client_close(c);
 
@@ -102,7 +102,7 @@ main(void)
 	      "nothing listens: the request fails");
 	elk_client_close(c);
 
-	check(elk_point_on_write(elk_find_device(g_ctx, 1), ELK_HOLDING, 1, on_written, NULL) == ELK_OK,
+	check(elk_point_on_write(ctx, elk_find_device(g_ctx, 1), ELK_HOLDING, 1, on_written, NULL) == ELK_OK,
 	      "install a point on-write callback");
 	c = open_client(ELK_TRANSPORT_TCP, 1502, 1000);
 	check(c && elk_client_write_register(c, 1, 1, 8) == ELK_OK, "write that runs the callback");

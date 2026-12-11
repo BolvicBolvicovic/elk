@@ -1,3 +1,5 @@
+#include "api/elk_internal.h"
+#include "tests/tests_utils/test_support.h"
 #include "vtest.h"
 #include "tests/tests_utils/test_config.h"
 #include "config/config.h"
@@ -38,6 +40,24 @@ load_device(const char* text)
 	ok = ts_load_config_text(text, &c, e, sizeof(e));
 	ASSERT_MSG(ok, "config failed to load: %s -- got: %s", text, e);
 	return c.devices[0];
+}
+
+/* load_device() into a context: the point callbacks are installed through the public API. */
+static device_t*
+load_into(elk_t* ctx, const char* text, elk_device_id_t* id)
+{
+	char	path[256];
+	FILE*	f;
+
+	ASSERT(ts_temp_file(path, sizeof(path), "/tmp/elk-actions-XXXXXX"));
+	f = fopen(path, "wb");
+	ASSERT(f != NULL);
+	fputs(text, f);
+	fclose(f);
+	ASSERT_MSG(elk_load_config(ctx, path) == ELK_OK, "%s", elk_last_error(ctx));
+	remove(path);
+	*id = elk_device_at(ctx, 0);
+	return elk_device_internal(ctx, *id);
 }
 
 #define EXPECT_ERROR(text, fragment)							\
@@ -204,8 +224,14 @@ veto(void* user, device_t* dev, const device_access_t* access)
 
 TEST(ActionAccessHookVetoStopsActions)
 {
-	device_t*	dev = load_device(SERVER
-		"(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable (static 0) (on-read (set! self (+ self 1)))))");
+	elk_t*		ctx = NULL;
+	elk_device_id_t	id;
+	device_t*	dev;
+
+	elk_create(&ctx);
+	DEFER(ts_defer_destroy, &ctx);
+	dev = load_into(ctx, SERVER
+		"(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable (static 0) (on-read (set! self (+ self 1)))))", &id);
 	u16		value = 0;
 
 	dev->access_fn = veto;
@@ -220,8 +246,9 @@ TEST(ActionAccessHookVetoStopsActions)
 static char g_point_log[32];
 
 static void
-note_point(void* user, elk_device_t* dev, const elk_access_t* access)
+note_point(void* user, elk_t* ctx, elk_device_id_t dev, const elk_access_t* access)
 {
+	(void)ctx;
 	(void)dev;
 	(void)access;
 
@@ -232,29 +259,35 @@ note_point(void* user, elk_device_t* dev, const elk_access_t* access)
 
 TEST(ActionPointOnReadRunsBeforeThePointAction)
 {
-	device_t*	dev = load_device(SERVER
-		"(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable (static 0) (on-read (set! self (+ self 1)))) (point \"holding-1\" (id (modbus (holding 1))) readable writable (static 0) (on-read (set! self (/ 1 0)))))");
+	elk_t*		ctx = NULL;
+	elk_device_id_t	id;
+	device_t*	dev;
+
+	elk_create(&ctx);
+	DEFER(ts_defer_destroy, &ctx);
+	dev = load_into(ctx, SERVER
+		"(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable (static 0) (on-read (set! self (+ self 1)))) (point \"holding-1\" (id (modbus (holding 1))) readable writable (static 0) (on-read (set! self (/ 1 0)))))", &id);
 	u16		value = 0;
 
-	ASSERT_EQ(elk_point_on_read((elk_device_t*)dev, ELK_HOLDING, 0, note_point, "c"), ELK_OK);
+	ASSERT_EQ(elk_point_on_read(ctx, id, ELK_HOLDING, 0, note_point, "c"), ELK_OK);
 	ASSERT_SUCCESS(read_first(dev, 1000, 3, 0, 1, &value) == 0 && value == 1);
 	ASSERT_MSG(strcmp(g_point_log, "c") == 0, "the callback ran before the action: %s", g_point_log);
 
 	/* The callback cannot veto the request: point 0 runs, then point 1's callback runs and its
 	 * failing action still answers exception 04 after it. */
 	g_point_log[0] = '\0';
-	ASSERT_EQ(elk_point_on_read((elk_device_t*)dev, ELK_HOLDING, 1, note_point, "d"), ELK_OK);
+	ASSERT_EQ(elk_point_on_read(ctx, id, ELK_HOLDING, 1, note_point, "d"), ELK_OK);
 	ASSERT_EQ(read_first(dev, 1001, 3, 0, 2, NULL), 4);
 	ASSERT_MSG(strcmp(g_point_log, "cd") == 0, "the callbacks ran in address order: %s", g_point_log);
 	ASSERT_EQ(host_u16(dev, SPACE_HOLDING, 0), 2);
 
 	/* fn NULL removes a callback; the read of the point answers normally without it. */
-	ASSERT_EQ(elk_point_on_read((elk_device_t*)dev, ELK_HOLDING, 1, NULL, NULL), ELK_OK);
-	ASSERT_EQ(elk_point_on_read((elk_device_t*)dev, ELK_HOLDING, 0, NULL, NULL), ELK_OK);
+	ASSERT_EQ(elk_point_on_read(ctx, id, ELK_HOLDING, 1, NULL, NULL), ELK_OK);
+	ASSERT_EQ(elk_point_on_read(ctx, id, ELK_HOLDING, 0, NULL, NULL), ELK_OK);
 	g_point_log[0] = '\0';
 	ASSERT_SUCCESS(read_first(dev, 1002, 3, 0, 1, NULL) == 0);
 	ASSERT_EQ(g_point_log[0], '\0');
-	ASSERT_EQ(elk_point_on_read((elk_device_t*)dev, ELK_HOLDING, 5, note_point, "c"),
+	ASSERT_EQ(elk_point_on_read(ctx, id, ELK_HOLDING, 5, note_point, "c"),
 		  ELK_ERR_INVALID);
 }
 
@@ -262,34 +295,46 @@ TEST(ActionPointOnReadRunsBeforeThePointAction)
  * not grow the device's arena (arena memory is never freed). */
 TEST(ActionPointCallbackReinstallDoesNotGrowTheArena)
 {
-	device_t*	dev = load_device(SERVER
-		"(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable (static 0)))");
+	elk_t*		ctx = NULL;
+	elk_device_id_t	id;
+	device_t*	dev;
+
+	elk_create(&ctx);
+	DEFER(ts_defer_destroy, &ctx);
+	dev = load_into(ctx, SERVER
+		"(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable (static 0)))", &id);
 	u32		pos;
 
-	ASSERT_EQ(elk_point_on_read((elk_device_t*)dev, ELK_HOLDING, 0, note_point, "a"), ELK_OK);
-	ASSERT_EQ(elk_point_on_read((elk_device_t*)dev, ELK_HOLDING, 0, NULL, NULL), ELK_OK);
+	ASSERT_EQ(elk_point_on_read(ctx, id, ELK_HOLDING, 0, note_point, "a"), ELK_OK);
+	ASSERT_EQ(elk_point_on_read(ctx, id, ELK_HOLDING, 0, NULL, NULL), ELK_OK);
 	pos = arena_pos(dev->arena);
 	for (u32 i = 0; i < 1000; i++)
 	{
-		ASSERT_EQ(elk_point_on_read((elk_device_t*)dev, ELK_HOLDING, 0, note_point, "b"), ELK_OK);
-		ASSERT_EQ(elk_point_on_read((elk_device_t*)dev, ELK_HOLDING, 0, NULL, NULL), ELK_OK);
+		ASSERT_EQ(elk_point_on_read(ctx, id, ELK_HOLDING, 0, note_point, "b"), ELK_OK);
+		ASSERT_EQ(elk_point_on_read(ctx, id, ELK_HOLDING, 0, NULL, NULL), ELK_OK);
 	}
 	ASSERT_EQ(arena_pos(dev->arena), pos);
 	g_point_log[0] = '\0';
-	ASSERT_EQ(elk_point_on_read((elk_device_t*)dev, ELK_HOLDING, 0, note_point, "c"), ELK_OK);
+	ASSERT_EQ(elk_point_on_read(ctx, id, ELK_HOLDING, 0, note_point, "c"), ELK_OK);
 	ASSERT_SUCCESS(read_first(dev, 1000, 3, 0, 1, NULL) == 0);
 	ASSERT_MSG(strcmp(g_point_log, "c") == 0, "the reinstalled callback runs: %s", g_point_log);
 }
 
 TEST(ActionHostAccessNeverRunsActions)
 {
-	device_t*	dev = load_device(SERVER
-		"(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable (static 0) (on-read (set! self (+ self 1)))) (point \"holding-1\" (id (modbus (holding 1))) readable writable (static 0) (on-write (set! (holding 2) 9))) (point \"holding-2\" (id (modbus (holding 2))) readable writable (static 0)))");
+	elk_t*		ctx = NULL;
+	elk_device_id_t	id;
+	device_t*	dev;
+
+	elk_create(&ctx);
+	DEFER(ts_defer_destroy, &ctx);
+	dev = load_into(ctx, SERVER
+		"(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable (static 0) (on-read (set! self (+ self 1)))) (point \"holding-1\" (id (modbus (holding 1))) readable writable (static 0) (on-write (set! (holding 2) 9))) (point \"holding-2\" (id (modbus (holding 2))) readable writable (static 0)))", &id);
 	u16		w = 5;
 	val_t		v = { 0 };
 
-	ASSERT_EQ(elk_point_on_read((elk_device_t*)dev, ELK_HOLDING, 0, note_point, "c"), ELK_OK);
-	ASSERT_EQ(elk_point_on_write((elk_device_t*)dev, ELK_HOLDING, 1, note_point, "c"), ELK_OK);
+	ASSERT_EQ(elk_point_on_read(ctx, id, ELK_HOLDING, 0, note_point, "c"), ELK_OK);
+	ASSERT_EQ(elk_point_on_write(ctx, id, ELK_HOLDING, 1, note_point, "c"), ELK_OK);
 	g_point_log[0] = '\0';
 	ASSERT_EQ(host_u16(dev, SPACE_HOLDING, 0), 0);
 	ASSERT_SUCCESS(device_get_point(dev, SPACE_HOLDING, 0, &v));
@@ -505,51 +550,61 @@ TEST(ActionDefinitionsAreSharedByDevicesAndSeparateInstances)
 
 TEST(ActionPublicListingShowsParams)
 {
-	device_t*	dev = load_device(SERVER COUNTER_ACTION
-		"(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable (static 0) (on-read (counter (step 5)))) (point \"coil-1\" (id (modbus (coil 1))) readable writable (static #f) (on-write (set! self #f))))");
+	elk_t*		ctx = NULL;
+	elk_device_id_t	id;
+
+	elk_create(&ctx);
+	DEFER(ts_defer_destroy, &ctx);
+	load_into(ctx, SERVER COUNTER_ACTION
+		"(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable (static 0) (on-read (counter (step 5)))) (point \"coil-1\" (id (modbus (coil 1))) readable writable (static #f) (on-write (set! self #f))))", &id);
 	elk_action_t	a;
 
-	ASSERT_SUCCESS(elk_device_action_at((const elk_device_t*)dev, 0, &a));
+	ASSERT_SUCCESS(elk_device_action_at(ctx, id, 0, &a));
 	ASSERT_EQ(a.space == ELK_COIL && a.address == 1 && a.on_write && a.name[0] == '\0');
-	ASSERT_SUCCESS(elk_device_action_at((const elk_device_t*)dev, 1, &a));
+	ASSERT_SUCCESS(elk_device_action_at(ctx, id, 1, &a));
 	ASSERT_EQ(a.space == ELK_HOLDING && !a.on_write && strcmp(a.name, "counter") == 0);
 	ASSERT_EQ(a.param_count == 2 && strcmp(a.params[0].name, "step") == 0 &&
 		  !a.params[0].is_bool && a.params[0].number == 5);
-	ASSERT_FAILURE(elk_device_action_at((const elk_device_t*)dev, 2, &a));
+	ASSERT_FAILURE(elk_device_action_at(ctx, id, 2, &a));
 }
 
 TEST(ActionPublicParamSetGet)
 {
-	device_t*	dev = load_device(SERVER
-		"(define-action \"gate\" (param on #t) (param level 1.5) (set! self (if on level 0)))(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable (static 0) (on-read (gate))))");
-	elk_device_t* h = (elk_device_t*)dev;
+	elk_t*		ctx = NULL;
+	elk_device_id_t	id;
+
+	elk_create(&ctx);
+	DEFER(ts_defer_destroy, &ctx);
+	load_into(ctx, SERVER
+		"(define-action \"gate\" (param on #t) (param level 1.5) (set! self (if on level 0)))(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable (static 0) (on-read (gate))))", &id);
+	elk_device_id_t h = id;
 	double		v = -1;
 	u16		value = 0;
 
-	ASSERT_SUCCESS(elk_device_get_action_param(h, ELK_HOLDING, 0, false, "on", &v) == ELK_OK && v == 1);
-	ASSERT_SUCCESS(elk_device_set_action_param(h, ELK_HOLDING, 0, false, "level", 7) == ELK_OK);
-	ASSERT_SUCCESS(read_first(dev, 1000, 3, 0, 1, &value) == 0 && value == 7);
-	ASSERT_SUCCESS(elk_device_set_action_param(h, ELK_HOLDING, 0, false, "on", 0) == ELK_OK);
-	ASSERT_SUCCESS(elk_device_get_action_param(h, ELK_HOLDING, 0, false, "on", &v) == ELK_OK && v == 0);
-	ASSERT_SUCCESS(read_first(dev, 1001, 3, 0, 1, &value) == 0 && value == 0);
+	ASSERT_SUCCESS(elk_device_get_action_param(ctx, h, ELK_HOLDING, 0, false, "on", &v) == ELK_OK && v == 1);
+	ASSERT_SUCCESS(elk_device_set_action_param(ctx, h, ELK_HOLDING, 0, false, "level", 7) == ELK_OK);
+	ASSERT_SUCCESS(read_first(elk_device_internal(ctx, id), 1000, 3, 0, 1, &value) == 0 && value == 7);
+	ASSERT_SUCCESS(elk_device_set_action_param(ctx, h, ELK_HOLDING, 0, false, "on", 0) == ELK_OK);
+	ASSERT_SUCCESS(elk_device_get_action_param(ctx, h, ELK_HOLDING, 0, false, "on", &v) == ELK_OK && v == 0);
+	ASSERT_SUCCESS(read_first(elk_device_internal(ctx, id), 1001, 3, 0, 1, &value) == 0 && value == 0);
 	/* Rejected: a boolean takes 0 or 1, the value must be finite, and the target must exist. */
-	ASSERT_EQ(elk_device_set_action_param(h, ELK_HOLDING, 0, false, "on", 2),
+	ASSERT_EQ(elk_device_set_action_param(ctx, h, ELK_HOLDING, 0, false, "on", 2),
 		  ELK_ERR_INVALID);
-	ASSERT_EQ(elk_device_set_action_param(h, ELK_HOLDING, 0, false, "level", (double)NAN),
+	ASSERT_EQ(elk_device_set_action_param(ctx, h, ELK_HOLDING, 0, false, "level", (double)NAN),
 		  ELK_ERR_INVALID);
-	ASSERT_EQ(elk_device_set_action_param(h, ELK_HOLDING, 0, false, "nope", 1),
+	ASSERT_EQ(elk_device_set_action_param(ctx, h, ELK_HOLDING, 0, false, "nope", 1),
 		  ELK_ERR_INVALID);
-	ASSERT_EQ(elk_device_set_action_param(h, ELK_HOLDING, 0, true, "on", 1),
+	ASSERT_EQ(elk_device_set_action_param(ctx, h, ELK_HOLDING, 0, true, "on", 1),
 		  ELK_ERR_INVALID);
-	ASSERT_EQ(elk_device_set_action_param(h, ELK_HOLDING, 5, false, "on", 1),
+	ASSERT_EQ(elk_device_set_action_param(ctx, h, ELK_HOLDING, 5, false, "on", 1),
 		  ELK_ERR_INVALID);
-	ASSERT_EQ(elk_device_get_action_param(h, ELK_HOLDING, 0, false, "nope", &v),
+	ASSERT_EQ(elk_device_get_action_param(ctx, h, ELK_HOLDING, 0, false, "nope", &v),
 		  ELK_ERR_INVALID);
-	ASSERT_EQ(elk_device_set_action_param(NULL, ELK_HOLDING, 0, false, "on", 1),
+	ASSERT_EQ(elk_device_set_action_param(ctx, ELK_DEVICE_NONE, ELK_HOLDING, 0, false, "on", 1),
 		  ELK_ERR_INVALID);
 	/* A restart keeps the current parameter values. */
-	device_restart(dev, 2000);
-	ASSERT_SUCCESS(elk_device_get_action_param(h, ELK_HOLDING, 0, false, "level", &v) == ELK_OK && v == 7);
+	device_restart(elk_device_internal(ctx, id), 2000);
+	ASSERT_SUCCESS(elk_device_get_action_param(ctx, h, ELK_HOLDING, 0, false, "level", &v) == ELK_OK && v == 7);
 }
 
 static struct net_http_conn_t g_conn;

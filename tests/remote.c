@@ -40,20 +40,20 @@ svc_thread(void* arg)
 }
 
 static bool
-add_point(elk_device_t* dev, elk_space_t space, uint32_t address, double value)
+add_point(elk_t* ctx, elk_device_id_t dev, elk_space_t space, uint32_t address, double value)
 {
 	elk_point_t p = { .id.modbus.space = space, .id.modbus.address = address,
 			     .type = space == ELK_COIL || space == ELK_DISCRETE ? ELK_TYPE_BOOL : ELK_TYPE_U16,
 			     .value = value, .readable = true };
 
-	return elk_device_add_point(dev, &p) == ELK_OK;
+	return elk_device_add_point(ctx, dev, &p) == ELK_OK;
 }
 
 /* The PLC: holding 3 = 77, holding 5 = 0, input 3 = 1234, coil 4 = off, discrete 2 = on. */
 static bool
 plc_start(svc_t* s, bool serve)
 {
-	elk_device_t*	dev;
+	elk_device_id_t	dev;
 	elk_endpoint_options_t	o = elk_endpoint_options_defaults();
 
 	memset(s, 0, sizeof(*s));
@@ -62,14 +62,14 @@ plc_start(svc_t* s, bool serve)
 	if (!s->ctx || !s->port)
 		return false;
 	elk_add_device(s->ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "plc", &dev);
-	if (!dev ||
-	    !add_point(dev, ELK_HOLDING, 3, 77) ||
-	    !add_point(dev, ELK_HOLDING, 5, 0) ||
-	    !add_point(dev, ELK_INPUT, 3, 1234) ||
-	    !add_point(dev, ELK_COIL, 4, 0) ||
-	    !add_point(dev, ELK_DISCRETE, 2, 1))
+	if (dev.index == ELK_DEVICE_NONE.index ||
+	    !add_point(s->ctx, dev, ELK_HOLDING, 3, 77) ||
+	    !add_point(s->ctx, dev, ELK_HOLDING, 5, 0) ||
+	    !add_point(s->ctx, dev, ELK_INPUT, 3, 1234) ||
+	    !add_point(s->ctx, dev, ELK_COIL, 4, 0) ||
+	    !add_point(s->ctx, dev, ELK_DISCRETE, 2, 1))
 		return false;
-	if (elk_device_add_endpoint(dev, "ep") != ELK_OK)
+	if (elk_device_add_endpoint(s->ctx, dev, "ep") != ELK_OK)
 		return false;
 	o.id = "ep";
 	o.port = s->port;
@@ -380,10 +380,9 @@ TEST(RemoteWriteAndReadReachThePlc)
 /* What the on-write action of config_text() does for coil 0, from a point callback of a
  * code-built device. */
 static void
-forward_coil(void* user, elk_device_t* dev, const elk_access_t* access)
+forward_coil(void* user, elk_t* ctx, elk_device_id_t dev, const elk_access_t* access)
 {
-	elk_t* ctx = user;
-
+	(void)user;
 	if (access->space != ELK_COIL ||
 	    access->address != 0 ||
 	    !access->values[0])
@@ -400,7 +399,7 @@ TEST(RemoteHostRequestsFromACallbackReachThePlc)
 	svc_t			primary = { 0 };
 	elk_client_options_t	ro = elk_client_options_defaults();
 	elk_endpoint_options_t	so = elk_endpoint_options_defaults();
-	elk_device_t*	dev = NULL;
+	elk_device_id_t	dev = ELK_DEVICE_NONE;
 	elk_client_t*	slave;
 	elk_client_t*	direct;
 	elk_remote_info_t	info;
@@ -414,10 +413,10 @@ TEST(RemoteHostRequestsFromACallbackReachThePlc)
 	ro.timeout_ms = 500;
 	ASSERT_EQ(elk_context_add_remote(primary.ctx, "plc", &ro, 1), ELK_OK);
 	ASSERT_EQ(elk_add_device(primary.ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "main", &dev), ELK_OK);
-	ASSERT_EQ(add_point(dev, ELK_COIL, 0, 0) && add_point(dev, ELK_COIL, 6, 0) &&
-		  add_point(dev, ELK_HOLDING, 7, 0));
-	ASSERT_EQ(elk_device_add_endpoint(dev, "ep"), ELK_OK);
-	ASSERT_EQ(elk_point_on_write(dev, ELK_COIL, 0, forward_coil, primary.ctx), ELK_OK);
+	ASSERT_EQ(add_point(primary.ctx, dev, ELK_COIL, 0, 0) && add_point(primary.ctx, dev, ELK_COIL, 6, 0) &&
+		  add_point(primary.ctx, dev, ELK_HOLDING, 7, 0));
+	ASSERT_EQ(elk_device_add_endpoint(primary.ctx, dev, "ep"), ELK_OK);
+	ASSERT_EQ(elk_point_on_write(primary.ctx, dev, ELK_COIL, 0, forward_coil, primary.ctx), ELK_OK);
 	primary.port = ts_free_port();
 	so.id        = "ep";
 	so.port      = primary.port;
@@ -519,14 +518,14 @@ TEST(RemoteDeadPortFailsFastAndRecovers)
 	ASSERT_EQ(plc_start(&plc, false));
 	svc_stop(&plc);
 	{
-		elk_device_t*	dev;
+		elk_device_id_t	dev;
 		elk_endpoint_options_t	o = elk_endpoint_options_defaults();
 
 		elk_create(&plc.ctx);
 		elk_add_device(plc.ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "plc", &dev);
-		ASSERT_EQ(dev && add_point(dev, ELK_HOLDING, 5, 0) && add_point(dev, ELK_COIL, 4, 0) &&
-			  add_point(dev, ELK_INPUT, 3, 1234) && add_point(dev, ELK_DISCRETE, 2, 1));
-		ASSERT_EQ(elk_device_add_endpoint(dev, "ep"), ELK_OK);
+		ASSERT_EQ(dev.index != ELK_DEVICE_NONE.index && add_point(plc.ctx, dev, ELK_HOLDING, 5, 0) && add_point(plc.ctx, dev, ELK_COIL, 4, 0) &&
+			  add_point(plc.ctx, dev, ELK_INPUT, 3, 1234) && add_point(plc.ctx, dev, ELK_DISCRETE, 2, 1));
+		ASSERT_EQ(elk_device_add_endpoint(plc.ctx, dev, "ep"), ELK_OK);
 		o.id = "ep";
 		o.port = plc_port;
 		elk_endpoint_create(plc.ctx, &o, &plc.endpoint);
@@ -595,7 +594,7 @@ TEST(RemoteDeclaredWithTheApiIsUsableFromAConfig)
 	fclose(f);
 	ASSERT_EQ(elk_load_config(primary.ctx, path), ELK_OK);
 	/* The config has no (endpoint ...): the C-API endpoint below needs the device bound to it. */
-	ASSERT_EQ(elk_device_add_endpoint(elk_device_at(primary.ctx, 0), "ep"), ELK_OK);
+	ASSERT_EQ(elk_device_add_endpoint(primary.ctx, elk_device_at(primary.ctx, 0), "ep"), ELK_OK);
 	/* A file may not declare the name again. */
 	f = fopen(path, "wb");
 	fputs("(remote \"plc\" (port 1))\n(device \"dev-2\" (id (modbus 2)))\n", f);
@@ -667,7 +666,7 @@ TEST(GatewayDeviceFromAConfigForwardsToTheRemote)
 		 "(remote \"plc\" (address \"127.0.0.1\") (port %u) (timeout-ms 1000))\n(endpoint \"ep\" (transport tcp) (port %u))\n(device \"front\" (id (modbus 5)) (gateway \"plc\" (unit-id 1)))\n",
 		 plc.port, port);
 	ASSERT_MSG(main_start(&gw, text, error, sizeof(error)), "%s", error);
-	ASSERT_EQ(elk_device_info(elk_device_at(gw.ctx, 0), &info));
+	ASSERT_EQ(elk_device_info(gw.ctx, elk_device_at(gw.ctx, 0), &info));
 	ASSERT_EQ(info.gateway, "plc");
 	ASSERT_EQ(info.gateway_unit, 1);
 	c = open_client(port);
@@ -703,7 +702,7 @@ TEST(GatewayConfigUsesTheIndexAfterTheRemotesTheContextHad)
 	fclose(f);
 	ASSERT_EQ(elk_load_config(gw.ctx, path), ELK_OK);
 	/* The config has no (endpoint ...): the C-API endpoint below needs the device bound to it. */
-	ASSERT_EQ(elk_device_add_endpoint(elk_device_at(gw.ctx, 0), "ep"), ELK_OK);
+	ASSERT_EQ(elk_device_add_endpoint(gw.ctx, elk_device_at(gw.ctx, 0), "ep"), ELK_OK);
 	{
 		elk_endpoint_options_t so = elk_endpoint_options_defaults();
 

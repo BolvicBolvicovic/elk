@@ -29,7 +29,7 @@ typedef struct hammer_t hammer_t;
 struct fx_t
 {
 	elk_t*		ctx;
-	elk_device_t*	dev;
+	elk_device_id_t	dev;
 	elk_endpoint_t*	endpoint;
 	u16			port;
 	pthread_t		thread;
@@ -49,27 +49,27 @@ struct hammer_t
 /* The point on-read callback runs on the serving thread with the context locked and calls the
  * context again. */
 static void
-reentrant_read(void* user, elk_device_t* dev, const elk_access_t* access)
+reentrant_read(void* user, elk_t* ctx, elk_device_id_t dev, const elk_access_t* access)
 {
 	fx_t*	fx    = user;
 	double	value = 0;
 
 	(void)access;
 	atomic_fetch_add(&fx->hook_calls, 1);
-	if (elk_device_get_value(dev, ELK_HOLDING, 2, &value) != ELK_OK ||
-	    elk_device_set_value(dev, ELK_HOLDING, 2, value + 1) != ELK_OK)
+	if (elk_device_get_value(ctx, dev, ELK_HOLDING, 2, &value) != ELK_OK ||
+	    elk_device_set_value(ctx, dev, ELK_HOLDING, 2, value + 1) != ELK_OK)
 		return;
 }
 
 static int
-reentrant_fc(void* user, elk_device_t* dev, uint8_t unit, uint8_t fc, const uint8_t* data, size_t len,
+reentrant_fc(void* user, elk_t* ctx, elk_device_id_t dev, uint8_t unit, uint8_t fc, const uint8_t* data, size_t len,
 	     uint8_t* reply, size_t cap, size_t* reply_len)
 {
 	fx_t* fx = user;
 
 	(void)unit; (void)fc; (void)data; (void)len; (void)cap;
 	atomic_fetch_add(&fx->fc_calls, 1);
-	if (elk_device_set_value(dev, ELK_HOLDING, 3, 7) != ELK_OK)
+	if (elk_device_set_value(ctx, dev, ELK_HOLDING, 3, 7) != ELK_OK)
 		return 4;
 	reply[0]   = 0x2a;
 	*reply_len = 1;
@@ -102,8 +102,8 @@ hammer_thread(void* arg)
 	{
 		double value = 0;
 
-		if (elk_device_set_value(h->fx->dev, ELK_HOLDING, h->address, i % 60000) != ELK_OK ||
-		    elk_device_get_value(h->fx->dev, ELK_HOLDING, h->address, &value) != ELK_OK ||
+		if (elk_device_set_value(h->fx->ctx, h->fx->dev, ELK_HOLDING, h->address, i % 60000) != ELK_OK ||
+		    elk_device_get_value(h->fx->ctx, h->fx->dev, ELK_HOLDING, h->address, &value) != ELK_OK ||
 		    value != (double)(i % 60000))
 			h->ok = false;
 	}
@@ -120,13 +120,13 @@ fx_start(fx_t* fx)
 	if (fx->port == 0 ||
 	    elk_create(&fx->ctx) != ELK_OK ||
 	    elk_add_device(fx->ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "threads", &fx->dev) != ELK_OK ||
-	    elk_device_add_endpoint(fx->dev, "ep") != ELK_OK)
+	    elk_device_add_endpoint(fx->ctx, fx->dev, "ep") != ELK_OK)
 		return false;
 	for (uint32_t i = 0; i < 4; i++)
 	{
 		elk_point_t p = { .id.modbus.space = ELK_HOLDING, .id.modbus.address = i, .type = ELK_TYPE_U16, .readable = true };
 
-		if (elk_device_add_point(fx->dev, &p) != ELK_OK)
+		if (elk_device_add_point(fx->ctx, fx->dev, &p) != ELK_OK)
 			return false;
 	}
 	o.id   = "ep";
@@ -218,15 +218,15 @@ TEST(CallbacksMayCallBackIntoTheContext)
 
 	DEFER(fx_cleanup, &fixture);
 	ASSERT_EQ(fx_start(&fixture));
-	ASSERT_EQ(elk_point_on_read(fixture.dev, ELK_HOLDING, 0, reentrant_read, &fixture), ELK_OK);
-	ASSERT_EQ(elk_device_add_function_code(fixture.dev, CUSTOM_FC, reentrant_fc, &fixture), ELK_OK);
+	ASSERT_EQ(elk_point_on_read(fixture.ctx, fixture.dev, ELK_HOLDING, 0, reentrant_read, &fixture), ELK_OK);
+	ASSERT_EQ(elk_device_add_function_code(fixture.ctx, fixture.dev, CUSTOM_FC, reentrant_fc, &fixture), ELK_OK);
 	client = client_for(&fixture);
 	ASSERT_EQ(client != NULL);
 	DEFER(ts_defer_client_close, &client);
 	ASSERT_EQ(elk_client_read_holding_registers(client, 1, 0, 1, regs), ELK_OK);
 	ASSERT_EQ(elk_client_read_holding_registers(client, 1, 0, 1, regs), ELK_OK);
 	ASSERT_EQ(atomic_load(&fixture.hook_calls), 2);
-	ASSERT_EQ(elk_device_get_value(fixture.dev, ELK_HOLDING, 2, &value) == ELK_OK && value == 2);
+	ASSERT_EQ(elk_device_get_value(fixture.ctx, fixture.dev, ELK_HOLDING, 2, &value) == ELK_OK && value == 2);
 	{
 		elk_request_t request = { .unit = 1, .function_code = CUSTOM_FC, .reply = reply, .reply_cap = sizeof(reply) };
 
@@ -242,7 +242,7 @@ TEST(CallbacksMayCallBackIntoTheContext)
 TEST(RunWithoutAnEndpointLetsHostThreadsIn)
 {
 	elk_t*		ctx = NULL;
-	elk_device_t*	dev = NULL;
+	elk_device_id_t	dev = ELK_DEVICE_NONE;
 	elk_point_t	p   = { .id.modbus.space = ELK_HOLDING, .type = ELK_TYPE_U16, .readable = true };
 	pthread_t	thread;
 	u64		worst = 0;
@@ -250,7 +250,7 @@ TEST(RunWithoutAnEndpointLetsHostThreadsIn)
 	DEFER(ts_defer_destroy, &ctx);
 	ASSERT_EQ(elk_create(&ctx), ELK_OK);
 	ASSERT_EQ(elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "idle", &dev), ELK_OK);
-	ASSERT_EQ(elk_device_add_point(dev, &p), ELK_OK);
+	ASSERT_EQ(elk_device_add_point(ctx, dev, &p), ELK_OK);
 	ASSERT_EQ(pthread_create(&thread, NULL, run_thread, ctx), 0);
 	for (u32 i = 0; i < IDLE_CALLS; i++)
 	{
@@ -262,7 +262,7 @@ TEST(RunWithoutAnEndpointLetsHostThreadsIn)
 		nanosleep(&(struct timespec){ .tv_nsec = 3000000 }, NULL);
 		start = os_now_ms();
 
-		ASSERT_EQ(elk_device_get_value(dev, ELK_HOLDING, 0, &value), ELK_OK);
+		ASSERT_EQ(elk_device_get_value(ctx, dev, ELK_HOLDING, 0, &value), ELK_OK);
 		took  = os_now_ms() - start;
 		worst = took > worst ? took : worst;
 	}
@@ -294,8 +294,9 @@ struct poller_t
 /* An on-read callback that takes a while, so the later requests of a frame end well after it
  * started. */
 static void
-slow_read(void* user, elk_device_t* dev, const elk_access_t* access)
+slow_read(void* user, elk_t* ctx, elk_device_id_t dev, const elk_access_t* access)
 {
+	(void)ctx;
 	(void)user; (void)dev; (void)access;
 	nanosleep(&(struct timespec){ .tv_nsec = SLOW_READ_MS * 1000000L }, NULL);
 }
@@ -341,9 +342,9 @@ TEST(TuiTicksDevicesForwardOnly)
 		"  (machine clock (initial a) (var total 0)"
 		"    (state a (on-tick (set! total (+ total (elapsed-ms))) (set! (holding 0) total)))))"), ELK_OK);
 	fx.dev = elk_find_device(fx.ctx, 1);
-	ASSERT_EQ(fx.dev != NULL);
-	ASSERT_EQ(elk_device_add_endpoint(fx.dev, "ep"), ELK_OK);
-	ASSERT_EQ(elk_point_on_read(fx.dev, ELK_HOLDING, 2, slow_read, NULL), ELK_OK);
+	ASSERT_EQ(fx.dev.index != ELK_DEVICE_NONE.index);
+	ASSERT_EQ(elk_device_add_endpoint(fx.ctx, fx.dev, "ep"), ELK_OK);
+	ASSERT_EQ(elk_point_on_read(fx.ctx, fx.dev, ELK_HOLDING, 2, slow_read, NULL), ELK_OK);
 	ASSERT_EQ(elk_set_tui(fx.ctx, 50), ELK_OK);
 	o.id   = "ep";
 	o.port = fx.port;
@@ -363,7 +364,7 @@ TEST(TuiTicksDevicesForwardOnly)
 	wall = os_now_ms() - start;
 	for (u32 i = 0; i < SLOW_CLIENTS; i++)
 		ASSERT_EQ(pollers[i].ok);
-	ASSERT_EQ(elk_device_get_value(fx.dev, ELK_HOLDING, 0, &total), ELK_OK);
+	ASSERT_EQ(elk_device_get_value(fx.ctx, fx.dev, ELK_HOLDING, 0, &total), ELK_OK);
 	ASSERT_MSG(total > 0 && total <= (double)(wall + TICK_SLACK_MS),
 		   "summed elapsed-ms %.0f over %llu ms", total, (unsigned long long)wall);
 }

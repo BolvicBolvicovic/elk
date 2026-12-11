@@ -401,7 +401,7 @@ TEST(MqttErrorFaultSuppressesThePublish)
 {
 	broker_t	broker;
 	elk_t*		ctx;
-	elk_device_t*	dev;
+	elk_device_id_t	dev;
 	char		topic[160];
 
 	ASSERT(broker_start(&broker));
@@ -412,11 +412,11 @@ TEST(MqttErrorFaultSuppressesThePublish)
 			    "         readable))");
 	DEFER(ts_defer_destroy, &ctx);
 	dev = elk_find_device(ctx, 1);
-	ASSERT(dev != NULL);
+	ASSERT(dev.index != ELK_DEVICE_NONE.index);
 	{
 		elk_fault_t fault = { .percent = 100 };
 
-		ASSERT_EQ(elk_device_set_fault(dev, ELK_FAULT_ERROR, &fault), ELK_OK);
+		ASSERT_EQ(elk_device_set_fault(ctx, dev, ELK_FAULT_ERROR, &fault), ELK_OK);
 	}
 
 	/* The CONNACK is accepted, but every publish of the connect and the ramp is suppressed. */
@@ -429,7 +429,7 @@ TEST(MqttErrorFaultSuppressesThePublish)
 	ASSERT(atomic_load(&broker.connected));
 	ASSERT_EQ(atomic_load(&broker.records), 0);
 
-	ASSERT_EQ(elk_device_clear_fault(dev, ELK_FAULT_ERROR), ELK_OK);
+	ASSERT_EQ(elk_device_clear_fault(ctx, dev, ELK_FAULT_ERROR), ELK_OK);
 	counter_topic(&broker, topic, sizeof(topic));
 	ASSERT_MSG(wait_publish(ctx, &broker, topic, "1", WAIT_MS), "no publish after clearing the fault");
 }
@@ -536,8 +536,8 @@ TEST(MqttPublishesPointsAndDevicesAddedLater)
 {
 	broker_t	broker;
 	elk_t*		ctx;
-	elk_device_t*	dev;
-	elk_device_t*	late = NULL;
+	elk_device_id_t	dev;
+	elk_device_id_t	late = ELK_DEVICE_NONE;
 	char		topic[160];
 	elk_point_t	pt = { .id = { .modbus = { .space = ELK_HOLDING, .address = 5 }, .mqtt = "/late" },
 			       .type = ELK_TYPE_U16, .kind = ELK_POINT_STATIC, .value = 42 };
@@ -552,13 +552,13 @@ TEST(MqttPublishesPointsAndDevicesAddedLater)
 
 	/* A point of a watched device and a whole new device, both after the first publish. */
 	dev = elk_find_device(ctx, 1);
-	ASSERT(dev != NULL);
-	ASSERT_EQ(elk_device_add_point(dev, &pt), ELK_OK);
+	ASSERT(dev.index != ELK_DEVICE_NONE.index);
+	ASSERT_EQ(elk_device_add_point(ctx, dev, &pt), ELK_OK);
 	ASSERT_EQ(elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 2 }, .mqtt = "/pump" },
 				 "pump", &late), ELK_OK);
 	pt.id.mqtt = "/speed";
 	pt.value   = 9;
-	ASSERT_EQ(elk_device_add_point(late, &pt), ELK_OK);
+	ASSERT_EQ(elk_device_add_point(ctx, late, &pt), ELK_OK);
 
 	snprintf(topic, sizeof(topic), "127.0.0.1:%u/boiler/late", (unsigned)broker.port);
 	ASSERT_MSG(wait_publish(ctx, &broker, topic, "42", WAIT_MS), "the late point is not published");
@@ -608,8 +608,8 @@ TEST(MqttTopicsThatPublishAtOnePlaceAreRefused)
 TEST(MqttApiRefusesTopicsThatPublishAtOnePlace)
 {
 	elk_t*		ctx = NULL;
-	elk_device_t*	a = NULL;
-	elk_device_t*	b = NULL;
+	elk_device_id_t	a = ELK_DEVICE_NONE;
+	elk_device_id_t	b = ELK_DEVICE_NONE;
 	elk_point_t	pt = { .id = { .modbus = { .space = ELK_HOLDING, .address = 0 }, .mqtt = "/t" },
 			       .type = ELK_TYPE_U16, .kind = ELK_POINT_STATIC };
 
@@ -617,24 +617,24 @@ TEST(MqttApiRefusesTopicsThatPublishAtOnePlace)
 	DEFER(ts_defer_destroy, &ctx);
 	/* No prefix yet: the topics of one device still may not collide. */
 	ASSERT_EQ(elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "a", &a), ELK_OK);
-	ASSERT_EQ(elk_device_add_point(a, &pt), ELK_OK);
+	ASSERT_EQ(elk_device_add_point(ctx, a, &pt), ELK_OK);
 	pt.id.modbus.address = 1;
 	pt.id.mqtt = "t";
-	ASSERT_EQ(elk_device_add_point(a, &pt), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_device_add_point(ctx, a, &pt), ELK_ERR_INVALID);
 	ASSERT_MSG(strstr(elk_last_error(ctx), "publishes this mqtt topic") != NULL, "got: %s", elk_last_error(ctx));
-	ASSERT_EQ(elk_device_set_mqtt_prefix(a, "/x"), ELK_OK);
+	ASSERT_EQ(elk_device_set_mqtt_prefix(ctx, a, "/x"), ELK_OK);
 
 	/* Another device: its point would publish at x/t once its prefix is x. */
 	ASSERT_EQ(elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 2 } }, "b", &b), ELK_OK);
 	pt.id.mqtt = "/t";
-	ASSERT_EQ(elk_device_add_point(b, &pt), ELK_OK);
-	ASSERT_EQ(elk_device_set_mqtt_prefix(b, "x/"), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_device_add_point(ctx, b, &pt), ELK_OK);
+	ASSERT_EQ(elk_device_set_mqtt_prefix(ctx, b, "x/"), ELK_ERR_INVALID);
 	ASSERT_MSG(strstr(elk_last_error(ctx), "same mqtt topic 'x/t'") != NULL, "got: %s", elk_last_error(ctx));
-	ASSERT_EQ(elk_device_set_mqtt_prefix(b, "/y"), ELK_OK);
+	ASSERT_EQ(elk_device_set_mqtt_prefix(ctx, b, "/y"), ELK_OK);
 	pt.id.modbus.address = 2;
 	pt.id.mqtt = "../t";
-	ASSERT_EQ(elk_device_add_point(b, &pt), ELK_OK);
-	ASSERT_EQ(elk_device_set_mqtt_prefix(a, "y"), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_device_add_point(ctx, b, &pt), ELK_OK);
+	ASSERT_EQ(elk_device_set_mqtt_prefix(ctx, a, "y"), ELK_ERR_INVALID);
 }
 
 TEST(MqttRemoteIsNoModbusTarget)
@@ -647,7 +647,7 @@ TEST(MqttRemoteIsNoModbusTarget)
 		"  (point \"p\" (id (modbus (holding 0))) (static 1) (on-read (remote-read \"broker\" (holding 0) (into self)))))",
 	};
 	elk_t*		ctx = NULL;
-	elk_device_t*	dev = NULL;
+	elk_device_id_t	dev = ELK_DEVICE_NONE;
 	char		text[600];
 
 	for (u32 i = 0; i < (u32)ARRAY_COUNT(DEVICES); i++)
@@ -669,7 +669,7 @@ TEST(MqttRemoteIsNoModbusTarget)
 	ASSERT_EQ(elk_load_config_text(ctx, DEVICES[0]), ELK_ERR_CONFIG);
 	ASSERT_MSG(strstr(elk_last_error(ctx), "mqtt publisher") != NULL, "got: %s", elk_last_error(ctx));
 	ASSERT_EQ(elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 2 } }, "g", &dev), ELK_OK);
-	ASSERT_EQ(elk_device_set_gateway(dev, "broker", 0), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_device_set_gateway(ctx, dev, "broker", 0), ELK_ERR_INVALID);
 	ASSERT_EQ(elk_remote_write(ctx, "broker", 1, ELK_HOLDING, 0, 1), ELK_ERR_INVALID);
 	ASSERT_MSG(strstr(elk_last_error(ctx), "mqtt publisher") != NULL, "got: %s", elk_last_error(ctx));
 }

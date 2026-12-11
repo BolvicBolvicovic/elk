@@ -106,7 +106,24 @@ typedef enum elk_direction_t elk_direction_t;
 /** @brief A context: owns devices, endpoints and their memory. */
 typedef struct elk_t		elk_t;
 /** @brief A simulated device (one unit id), owned by its context. */
-typedef struct elk_device_t	elk_device_t;
+typedef struct elk_device_id_t	elk_device_id_t;
+/**
+ * @brief Names a device of a context.
+ *
+ * `index` is the device's position in the order the devices were created (the order of
+ * elk_options_t::devices or of a config file's `(device ...)` forms), so
+ * `(elk_device_id_t){ .index = 1 }` names the second one. `gen` is 0 for the first device of a
+ * position. An id that names no device makes the call fail.
+ */
+struct elk_device_id_t
+{
+	uint32_t	index;	/**< position of the device */
+	uint32_t	gen;	/**< generation of that position */
+};
+
+/** @brief The elk_device_id_t that names no device. */
+#define ELK_DEVICE_NONE	((elk_device_id_t){ UINT32_MAX, 0 })
+
 /**
  * @brief Per-point on-read/on-write callback: runs when a Modbus client reads or writes the
  *        point it is attached to.
@@ -121,6 +138,7 @@ typedef struct elk_device_t	elk_device_t;
  *
  * @param user Pointer given to elk_point_on_read()/elk_point_on_write(), or set in
  *        elk_point_t::on_read_user / elk_point_t::on_write_user.
+ * @param ctx Context.
  * @param dev Device being accessed.
  * @param access The access: `kind` is ELK_ACCESS_READ before the table value of the point is
  *        served, ELK_ACCESS_WRITE after a write that touches the point was applied (`values`
@@ -128,7 +146,7 @@ typedef struct elk_device_t	elk_device_t;
  *        request range, with `target` ELK_TARGET_TABLE. The range may extend past the point:
  *        a read of ten registers around the point calls the callback once, for the point.
  */
-typedef void (*elk_point_fn)(void* user, elk_device_t* dev, const elk_access_t* access);
+typedef void (*elk_point_fn)(void* user, elk_t* ctx, elk_device_id_t dev, const elk_access_t* access);
 /** @brief A running endpoint: one transport serving the devices of a context. */
 typedef struct elk_endpoint_t	elk_endpoint_t;
 
@@ -520,22 +538,23 @@ struct elk_point_t
  *        fail when two devices of one endpoint have the same id.
  * @param name Device name, copied, at most 63 bytes, unique in the context; NULL means
  *        "unnamed" (any number of devices may be added without a name).
- * @param out Receives the device, or NULL on failure.
+ * @param out Receives the device, or ELK_DEVICE_NONE on failure.
  * @return ELK_OK, ELK_ERR_INVALID for a NULL @p id, a unit id above 255, an invalid or too
  *         long MQTT prefix, a too long name, a name another device of the context already
  *         has or when ELK_MAX_DEVICES is reached, or
  *         ELK_ERR_NOMEM. The message is in elk_last_error().
  */
 ELK_API elk_result_t	elk_add_device(elk_t* ctx, const elk_protocol_ids_t* id, const char* name,
-						  elk_device_t** out);
+						  elk_device_id_t* out);
 
 /**
  * @brief Finds a device by unit id, including devices loaded from config.
  * @param ctx Context.
  * @param unit_id Unit id to look up.
- * @return The first device with that unit id, or NULL (several may share it on different endpoints).
+ * @return The first device with that unit id, or ELK_DEVICE_NONE (several may share it on
+ *         different endpoints).
  */
-ELK_API elk_device_t*	elk_find_device(elk_t* ctx, uint8_t unit_id);
+ELK_API elk_device_id_t	elk_find_device(elk_t* ctx, uint8_t unit_id);
 
 /**
  * @brief Assigns the device to the endpoint with the given id.
@@ -544,23 +563,25 @@ ELK_API elk_device_t*	elk_find_device(elk_t* ctx, uint8_t unit_id);
  * several endpoints. Only endpoints
  * created afterwards are affected. Two devices with the same unit id cannot share an endpoint.
  *
+ * @param ctx Context.
  * @param dev Device.
  * @param id Endpoint id, 1 to 31 bytes; copied. At most 8 endpoints per device.
  * @return ELK_OK (also when already assigned), or ELK_ERR_INVALID for an empty or too long
  *         id, too many endpoints or a unit id already used by a device of that endpoint; the
  *         message is in elk_last_error().
  */
-ELK_API elk_result_t	elk_device_add_endpoint(elk_device_t* dev, const char* id);
+ELK_API elk_result_t	elk_device_add_endpoint(elk_t* ctx, elk_device_id_t dev, const char* id);
 
 /**
  * @brief Returns the id of an endpoint the device is assigned to.
+ * @param ctx Context.
  * @param dev Device.
  * @param index Position in the order of elk_device_add_endpoint() calls (or of the config's
  *        `(endpoints ...)`; a config with one named endpoint assigns it to every device that lists none).
  * @return The id, borrowed from the device, or NULL when @p index is out of range; a device that
  *         lists no endpoint has none and is served by no endpoint.
  */
-ELK_API const char*	elk_device_endpoint_at(const elk_device_t* dev, size_t index);
+ELK_API const char*	elk_device_endpoint_at(elk_t* ctx, elk_device_id_t dev, size_t index);
 
 /**
  * @brief Returns the number of devices in the context.
@@ -575,9 +596,9 @@ ELK_API size_t		elk_device_count(const elk_t* ctx);
  * @brief Returns the device at an index of the enumeration order (see elk_device_count()).
  * @param ctx Context.
  * @param index 0..count-1.
- * @return The device, or NULL if @p index is out of range.
+ * @return The device, or ELK_DEVICE_NONE if @p index is out of range.
  */
-ELK_API elk_device_t*	elk_device_at(elk_t* ctx, size_t index);
+ELK_API elk_device_id_t	elk_device_at(elk_t* ctx, size_t index);
 
 /** @brief Fault kinds a device can have (see docs/user/config/faults/fault.md). */
 enum elk_fault_kind_t
@@ -695,12 +716,13 @@ struct elk_action_t
  * Actions come only from a config file (`on-read` and `on-write` point options) and are ordered
  * by space, address, then read before write.
  *
+ * @param ctx Context.
  * @param dev Device.
  * @param index Position of the action.
  * @param out Receives the description.
  * @return false if @p dev or @p out is NULL or @p index is past the last action.
  */
-ELK_API bool		elk_device_action_at(const elk_device_t* dev, uint32_t index,
+ELK_API bool		elk_device_action_at(elk_t* ctx, elk_device_id_t dev, uint32_t index,
 						elk_action_t* out);
 
 /**
@@ -709,6 +731,7 @@ ELK_API bool		elk_device_action_at(const elk_device_t* dev, uint32_t index,
  * Parameters are read-only to the action itself. A boolean parameter takes exactly 0 or 1; a
  * number parameter takes any finite number. A device restart keeps the current value.
  *
+ * @param ctx Context.
  * @param dev Device.
  * @param space Table of the point the action is attached to.
  * @param address Address of that point.
@@ -719,12 +742,13 @@ ELK_API bool		elk_device_action_at(const elk_device_t* dev, uint32_t index,
  *         does not fit the parameter. The message is in elk_last_error() of the device's
  *         context.
  */
-ELK_API elk_result_t	elk_device_set_action_param(elk_device_t* dev, elk_space_t space,
+ELK_API elk_result_t	elk_device_set_action_param(elk_t* ctx, elk_device_id_t dev, elk_space_t space,
 							      uint32_t address, bool on_write,
 							      const char* name, double value);
 
 /**
  * @brief Reads the current value of a point action parameter (a boolean reads back 0 or 1).
+ * @param ctx Context.
  * @param dev Device.
  * @param space Table of the point the action is attached to.
  * @param address Address of that point.
@@ -734,7 +758,7 @@ ELK_API elk_result_t	elk_device_set_action_param(elk_device_t* dev, elk_space_t 
  * @return ELK_OK, or ELK_ERR_INVALID when no such action or parameter exists. The message
  *         is in elk_last_error() of the device's context.
  */
-ELK_API elk_result_t	elk_device_get_action_param(elk_device_t* dev, elk_space_t space,
+ELK_API elk_result_t	elk_device_get_action_param(elk_t* ctx, elk_device_id_t dev, elk_space_t space,
 							      uint32_t address, bool on_write,
 							      const char* name, double* out);
 
@@ -747,12 +771,13 @@ ELK_API elk_result_t	elk_device_get_action_param(elk_device_t* dev, elk_space_t 
  * separate endpoints may each have it. elk_device_add_endpoint() and elk_endpoint_create() also
  * reject a second such device on one endpoint.
  *
+ * @param ctx Context.
  * @param dev Device.
  * @param on true to enable, false to disable.
  * @return ELK_OK, or ELK_ERR_INVALID if @p dev is NULL or another device that shares an
  *         endpoint with it already has it. The message is in elk_last_error().
  */
-ELK_API elk_result_t	elk_device_set_any_unit(elk_device_t* dev, bool on);
+ELK_API elk_result_t	elk_device_set_any_unit(elk_t* ctx, elk_device_id_t dev, bool on);
 
 /**
  * @brief Makes a device a gateway to one remote: every request it receives, of any function code,
@@ -770,21 +795,23 @@ ELK_API elk_result_t	elk_device_set_any_unit(elk_device_t* dev, bool on);
  * elk_device_add_point() and elk_device_add_function_code() fail on it, and this call fails
  * on a device that has any.
  *
+ * @param ctx Context.
  * @param dev Device.
  * @param remote Name of the remote, or NULL to make the device an ordinary one again.
  * @param unit Unit id sent to the remote; 0 = the unit of each request.
  * @return ELK_OK, or ELK_ERR_INVALID if @p dev is NULL, the remote is unknown or an MQTT
  *         publisher, or the device has points, machines or function codes. The message is in elk_last_error().
  */
-ELK_API elk_result_t	elk_device_set_gateway(elk_device_t* dev, const char* remote, uint8_t unit);
+ELK_API elk_result_t	elk_device_set_gateway(elk_t* ctx, elk_device_id_t dev, const char* remote, uint8_t unit);
 
 /**
  * @brief Fills a snapshot of a device's points and faults.
+ * @param ctx Context.
  * @param dev Device.
  * @param out Receives the snapshot.
  * @return false if @p dev or @p out is NULL.
  */
-ELK_API bool		elk_device_info(const elk_device_t* dev, elk_device_info_t* out);
+ELK_API bool		elk_device_info(elk_t* ctx, elk_device_id_t dev, elk_device_info_t* out);
 
 /**
  * @brief Sets the fault of one kind on a device, replacing the fault of that kind it had (from a
@@ -794,6 +821,7 @@ ELK_API bool		elk_device_info(const elk_device_t* dev, elk_device_info_t* out);
  * `(fault ...)` form (see the fault pages of the config reference). Like the HTTP control API it is
  * a host call: requests already answered are not affected.
  *
+ * @param ctx Context.
  * @param dev Device.
  * @param kind Fault kind.
  * @param fault Fault options; copied. Fields the kind does not use must be 0.
@@ -804,17 +832,18 @@ ELK_API bool		elk_device_info(const elk_device_t* dev, elk_device_info_t* out);
  *         transport with a checksum). An endpoint created afterwards is not checked. The message is
  *         in elk_last_error() of the device's context.
  */
-ELK_API elk_result_t	elk_device_set_fault(elk_device_t* dev, elk_fault_kind_t kind,
+ELK_API elk_result_t	elk_device_set_fault(elk_t* ctx, elk_device_id_t dev, elk_fault_kind_t kind,
 							const elk_fault_t* fault);
 
 /**
  * @brief Removes the fault of one kind from a device. Call it as elk_clear_fault().
+ * @param ctx Context.
  * @param dev Device.
  * @param kind Fault kind.
  * @return ELK_OK, or ELK_ERR_INVALID for an invalid device or kind, or when the kind is not
  *         set on the device.
  */
-ELK_API elk_result_t	elk_device_clear_fault(elk_device_t* dev, elk_fault_kind_t kind);
+ELK_API elk_result_t	elk_device_clear_fault(elk_t* ctx, elk_device_id_t dev, elk_fault_kind_t kind);
 
 /**
  * @brief Sets an endpoint fault: a fault of the endpoint's connections or line, whatever device
@@ -866,28 +895,45 @@ ELK_API elk_result_t	elk_endpoint_clear_fault(elk_endpoint_t* endpoint, elk_faul
 ELK_API bool		elk_endpoint_fault(elk_endpoint_t* endpoint, elk_fault_kind_t kind, elk_fault_t* out);
 
 #ifndef __cplusplus
+/** @brief The endpoint branch of elk_set_fault(); an endpoint knows its context, so `ctx` is unused. */
+static inline elk_result_t
+elk_endpoint_set_fault_in(elk_t* ctx, elk_endpoint_t* endpoint, elk_fault_kind_t kind,
+			  const elk_fault_t* fault)
+{
+	(void)ctx;
+	return elk_endpoint_set_fault(endpoint, kind, fault);
+}
+
+/** @brief The endpoint branch of elk_clear_fault(). */
+static inline elk_result_t
+elk_endpoint_clear_fault_in(elk_t* ctx, elk_endpoint_t* endpoint, elk_fault_kind_t kind)
+{
+	(void)ctx;
+	return elk_endpoint_clear_fault(endpoint, kind);
+}
+
 /**
  * @brief Sets a fault on a device or on an endpoint: the one way to set a fault.
  *
- * Expands to elk_device_set_fault() for an `elk_device_t*` and to elk_endpoint_set_fault() for an
+ * Expands to elk_device_set_fault() for an `elk_device_id_t` and to elk_endpoint_set_fault() for an
  * `elk_endpoint_t*`; see those for the options and the result. In C++ elk_set_fault() is an
  * overloaded inline function with the same two targets.
  */
-#define elk_set_fault(target, kind, fault) \
+#define elk_set_fault(ctx, target, kind, fault) \
 	_Generic((target), \
-		 elk_device_t*: elk_device_set_fault, \
-		 elk_endpoint_t*: elk_endpoint_set_fault)((target), (kind), (fault))
+		 elk_device_id_t: elk_device_set_fault, \
+		 elk_endpoint_t*: elk_endpoint_set_fault_in)((ctx), (target), (kind), (fault))
 
 /**
  * @brief Removes the fault of one kind from a device or from an endpoint: the one way to clear a fault.
  *
- * Expands to elk_device_clear_fault() for an `elk_device_t*` and to elk_endpoint_clear_fault() for
+ * Expands to elk_device_clear_fault() for an `elk_device_id_t` and to elk_endpoint_clear_fault() for
  * an `elk_endpoint_t*`. In C++ it is an overloaded inline function.
  */
-#define elk_clear_fault(target, kind) \
+#define elk_clear_fault(ctx, target, kind) \
 	_Generic((target), \
-		 elk_device_t*: elk_device_clear_fault, \
-		 elk_endpoint_t*: elk_endpoint_clear_fault)((target), (kind))
+		 elk_device_id_t: elk_device_clear_fault, \
+		 elk_endpoint_t*: elk_endpoint_clear_fault_in)((ctx), (target), (kind))
 #endif
 
 /**
@@ -900,16 +946,18 @@ ELK_API bool		elk_endpoint_fault(elk_endpoint_t* endpoint, elk_fault_kind_t kind
  * elk_device_get_value() or elk_device_get_string(). `kind` also takes ELK_POINT_MODEL for
  * a static value with noise or degradation, and ELK_POINT_MACHINE for a point a machine drives.
  *
+ * @param ctx Context.
  * @param dev Device.
  * @param index Position of the point.
  * @param out Receives the description.
  * @return false if @p dev or @p out is NULL or @p index is past the last point.
  */
-ELK_API bool		elk_device_point_at(const elk_device_t* dev, uint32_t index,
+ELK_API bool		elk_device_point_at(elk_t* ctx, elk_device_id_t dev, uint32_t index,
 					       elk_point_t* out);
 
 /**
  * @brief Adds a point to a device.
+ * @param ctx Context.
  * @param dev Device.
  * @param point Point description; copied.
  * @return ELK_OK, or ELK_ERR_INVALID for an invalid point: type does not fit the space,
@@ -918,7 +966,7 @@ ELK_API bool		elk_device_point_at(const elk_device_t* dev, uint32_t index,
  *         once the device has a prefix, the same full topic as a point of another device). The
  *         message is in elk_last_error() of the device's context.
  */
-ELK_API elk_result_t	elk_device_add_point(elk_device_t* dev, const elk_point_t* point);
+ELK_API elk_result_t	elk_device_add_point(elk_t* ctx, elk_device_id_t dev, const elk_point_t* point);
 
 /**
  * @brief Reads consecutive raw 16-bit values of a table.
@@ -926,6 +974,7 @@ ELK_API elk_result_t	elk_device_add_point(elk_device_t* dev, const elk_point_t* 
  * Ramps are advanced to the current time first. Bit spaces read as 0 or 1. Host side: it never
  * calls the access hook and never runs point callbacks or actions.
  *
+ * @param ctx Context.
  * @param dev Device.
  * @param space Table.
  * @param address First address.
@@ -934,7 +983,7 @@ ELK_API elk_result_t	elk_device_add_point(elk_device_t* dev, const elk_point_t* 
  * @return ELK_OK, or ELK_ERR_INVALID, changing nothing, if any address is undefined or out
  *         of range. The message is in elk_last_error().
  */
-ELK_API elk_result_t	elk_device_read(elk_device_t* dev, elk_space_t space, uint32_t address,
+ELK_API elk_result_t	elk_device_read(elk_t* ctx, elk_device_id_t dev, elk_space_t space, uint32_t address,
 						   uint32_t count, uint16_t* out);
 /**
  * @brief Writes consecutive raw 16-bit values, as a client write would.
@@ -945,6 +994,7 @@ ELK_API elk_result_t	elk_device_read(elk_device_t* dev, elk_space_t space, uint3
  * raw register addresses (a float32 is two registers), unlike elk_device_set_value(), which
  * addresses a point. It never calls the access hook and never runs point callbacks or actions.
  *
+ * @param ctx Context.
  * @param dev Device.
  * @param space Table.
  * @param address First address.
@@ -954,7 +1004,7 @@ ELK_API elk_result_t	elk_device_read(elk_device_t* dev, elk_space_t space, uint3
  *         of range, a value does not fit, or a point is driven by a machine or claimed with
  *         elk_device_set_value(). The message is in elk_last_error().
  */
-ELK_API elk_result_t	elk_device_write(elk_device_t* dev, elk_space_t space, uint32_t address,
+ELK_API elk_result_t	elk_device_write(elk_t* ctx, elk_device_id_t dev, elk_space_t space, uint32_t address,
 						    uint32_t count, const uint16_t* in);
 
 /**
@@ -963,6 +1013,7 @@ ELK_API elk_result_t	elk_device_write(elk_device_t* dev, elk_space_t space, uint
  * @p address is the point's first address, not an address inside it. Bit points read as
  * 0.0 or 1.0. 64-bit integers above 2^53 are rounded to the nearest double.
  *
+ * @param ctx Context.
  * @param dev Device.
  * @param space Table.
  * @param address First address of the point.
@@ -970,7 +1021,7 @@ ELK_API elk_result_t	elk_device_write(elk_device_t* dev, elk_space_t space, uint
  * @return ELK_OK, or ELK_ERR_INVALID if no point starts at @p address, or the point is a
  *         string (use elk_device_get_string()). The message is in elk_last_error().
  */
-ELK_API elk_result_t	elk_device_get_value(elk_device_t* dev, elk_space_t space,
+ELK_API elk_result_t	elk_device_get_value(elk_t* ctx, elk_device_id_t dev, elk_space_t space,
 							uint32_t address, double* out);
 /**
  * @brief Sets a point's value from the host side, like a machine output.
@@ -980,6 +1031,7 @@ ELK_API elk_result_t	elk_device_get_value(elk_device_t* dev, elk_space_t space,
  * elk_device_write() to change a value the way a client would. It never calls the access hook
  * and never runs point callbacks or actions.
  *
+ * @param ctx Context.
  * @param dev Device.
  * @param space Table.
  * @param address First address of the point.
@@ -987,7 +1039,7 @@ ELK_API elk_result_t	elk_device_get_value(elk_device_t* dev, elk_space_t space,
  * @return ELK_OK, or ELK_ERR_INVALID if no point starts at @p address, or the point is a
  *         string (use elk_device_set_string()). The message is in elk_last_error().
  */
-ELK_API elk_result_t	elk_device_set_value(elk_device_t* dev, elk_space_t space,
+ELK_API elk_result_t	elk_device_set_value(elk_t* ctx, elk_device_id_t dev, elk_space_t space,
 							uint32_t address, double value);
 
 /**
@@ -996,13 +1048,14 @@ ELK_API elk_result_t	elk_device_set_value(elk_device_t* dev, elk_space_t space,
  * This is the way to reach a point without a Modbus mapping, which has no table and address.
  * It also works on mapped points. If two points share a name the first one is read.
  *
+ * @param ctx Context.
  * @param dev Device.
  * @param name Point name, as given to `name` of elk_point_t or `(point "NAME" ...)`.
  * @param out Receives the value; bit points read as 0.0 or 1.0.
  * @return ELK_OK, or ELK_ERR_INVALID if no point has that name or it is a string. The
  *         message is in elk_last_error().
  */
-ELK_API elk_result_t	elk_device_get_point_value(elk_device_t* dev, const char* name,
+ELK_API elk_result_t	elk_device_get_point_value(elk_t* ctx, elk_device_id_t dev, const char* name,
 							double* out);
 
 /**
@@ -1011,13 +1064,14 @@ ELK_API elk_result_t	elk_device_get_point_value(elk_device_t* dev, const char* n
  * Like elk_device_set_value() (the point becomes host-owned, no hook, callback or action
  * runs), but addressed by name so that it also reaches a point without a Modbus mapping.
  *
+ * @param ctx Context.
  * @param dev Device.
  * @param name Point name.
  * @param value New value; for bit points nonzero means on.
  * @return ELK_OK, or ELK_ERR_INVALID if no point has that name or it is a string. The
  *         message is in elk_last_error().
  */
-ELK_API elk_result_t	elk_device_set_point_value(elk_device_t* dev, const char* name,
+ELK_API elk_result_t	elk_device_set_point_value(elk_t* ctx, elk_device_id_t dev, const char* name,
 							double value);
 
 /**
@@ -1025,6 +1079,7 @@ ELK_API elk_result_t	elk_device_set_point_value(elk_device_t* dev, const char* n
  *
  * Reflects client writes. The bytes are returned as stored; clients can write any byte.
  *
+ * @param ctx Context.
  * @param dev Device.
  * @param space ELK_HOLDING or ELK_INPUT.
  * @param address First address of the string point.
@@ -1033,7 +1088,7 @@ ELK_API elk_result_t	elk_device_set_point_value(elk_device_t* dev, const char* n
  * @return ELK_OK, or ELK_ERR_INVALID if no string point starts at @p address or @p out is
  *         too small. The message is in elk_last_error().
  */
-ELK_API elk_result_t	elk_device_get_string(elk_device_t* dev, elk_space_t space,
+ELK_API elk_result_t	elk_device_get_string(elk_t* ctx, elk_device_id_t dev, elk_space_t space,
 							 uint32_t address, char* out, size_t size);
 
 /**
@@ -1042,6 +1097,7 @@ ELK_API elk_result_t	elk_device_get_string(elk_device_t* dev, elk_space_t space,
  * Unlike elk_device_set_value() it does not make the point host-owned: clients can still
  * write it, and a restart restores the configured text.
  *
+ * @param ctx Context.
  * @param dev Device.
  * @param space ELK_HOLDING or ELK_INPUT.
  * @param address First address of the string point.
@@ -1049,7 +1105,7 @@ ELK_API elk_result_t	elk_device_get_string(elk_device_t* dev, elk_space_t space,
  * @return ELK_OK, or ELK_ERR_INVALID if no string point starts at @p address or @p text is
  *         too long. The message is in elk_last_error().
  */
-ELK_API elk_result_t	elk_device_set_string(elk_device_t* dev, elk_space_t space,
+ELK_API elk_result_t	elk_device_set_string(elk_t* ctx, elk_device_id_t dev, elk_space_t space,
 							 uint32_t address, const char* text);
 
 /** @brief Kind of Modbus client access an access hook, a point callback or a custom fault handler is asked about. */
@@ -1102,12 +1158,13 @@ struct elk_access_t
  * hook that was written before they existed.
  *
  * @param user Pointer given to elk_device_set_access_hook().
+ * @param ctx Context.
  * @param dev Device being accessed.
  * @param access The access.
  * @return 0 to let the request go on, or a Modbus exception code (1-255) to answer instead; a
  *         vetoed write changes nothing.
  */
-typedef uint8_t (*elk_access_fn)(void* user, elk_device_t* dev, const elk_access_t* access);
+typedef uint8_t (*elk_access_fn)(void* user, elk_t* ctx, elk_device_id_t dev, const elk_access_t* access);
 
 /**
  * @brief Installs (or, with @p fn NULL, removes) the access hook of a device.
@@ -1137,12 +1194,13 @@ typedef uint8_t (*elk_access_fn)(void* user, elk_device_t* dev, const elk_access
  * A device has one hook; a new one replaces it. The hook is not part of a config and does not
  * survive elk_destroy(). It runs on the thread that steps the endpoint, so it must not block.
  *
+ * @param ctx Context.
  * @param dev Device.
  * @param fn Hook, or NULL to remove it.
  * @param user Passed back to @p fn.
  * @return ELK_OK, ELK_ERR_INVALID if @p dev is NULL, or ELK_ERR_NOMEM.
  */
-ELK_API elk_result_t	elk_device_set_access_hook(elk_device_t* dev, elk_access_fn fn, void* user);
+ELK_API elk_result_t	elk_device_set_access_hook(elk_t* ctx, elk_device_id_t dev, elk_access_fn fn, void* user);
 
 /**
  * @brief Sets (or, with @p fn NULL, removes) the on-read callback of the point that starts at
@@ -1160,6 +1218,7 @@ ELK_API elk_result_t	elk_device_set_access_hook(elk_device_t* dev, elk_access_fn
  * A new call replaces the callback. The callback is not part of a config and does not survive
  * elk_destroy(). It runs on the thread that steps the endpoint, so it must not block.
  *
+ * @param ctx Context.
  * @param dev Device.
  * @param space Table of the point.
  * @param address First address of the point.
@@ -1168,7 +1227,7 @@ ELK_API elk_result_t	elk_device_set_access_hook(elk_device_t* dev, elk_access_fn
  * @return ELK_OK, or ELK_ERR_INVALID when @p dev is NULL, @p space is not a table, or no
  *         point starts at @p address. The message is in elk_last_error().
  */
-ELK_API elk_result_t	elk_point_on_read(elk_device_t* dev, elk_space_t space, uint32_t address,
+ELK_API elk_result_t	elk_point_on_read(elk_t* ctx, elk_device_id_t dev, elk_space_t space, uint32_t address,
 				  elk_point_fn fn, void* user);
 
 /**
@@ -1191,6 +1250,7 @@ ELK_API elk_result_t	elk_point_on_read(elk_device_t* dev, elk_space_t space, uin
  * A new call replaces the callback. The callback is not part of a config and does not survive
  * elk_destroy(). It runs on the thread that steps the endpoint, so it must not block.
  *
+ * @param ctx Context.
  * @param dev Device.
  * @param space Table of the point.
  * @param address First address of the point.
@@ -1199,7 +1259,7 @@ ELK_API elk_result_t	elk_point_on_read(elk_device_t* dev, elk_space_t space, uin
  * @return ELK_OK, or ELK_ERR_INVALID when @p dev is NULL, @p space is not a table, or no
  *         point starts at @p address. The message is in elk_last_error().
  */
-ELK_API elk_result_t	elk_point_on_write(elk_device_t* dev, elk_space_t space, uint32_t address,
+ELK_API elk_result_t	elk_point_on_write(elk_t* ctx, elk_device_id_t dev, elk_space_t space, uint32_t address,
 				   elk_point_fn fn, void* user);
 
 /**
@@ -1211,6 +1271,7 @@ ELK_API elk_result_t	elk_point_on_write(elk_device_t* dev, elk_space_t space, ui
  * has a `(remote (transport mqtt))` broker connection; a device can then be published by several
  * brokers at once.
  *
+ * @param ctx Context.
  * @param dev Device.
  * @param prefix Topic prefix, e.g. "/my-device", or NULL/"" to clear it.
  * @return ELK_OK, or ELK_ERR_INVALID when @p dev is NULL, the prefix is invalid or a point of the
@@ -1218,7 +1279,7 @@ ELK_API elk_result_t	elk_point_on_write(elk_device_t* dev, elk_space_t space, ui
  *         topic are joined as published: "/a" + "/b/c" and "a/b" + "c" are one topic). The message
  *         is in elk_last_error().
  */
-ELK_API elk_result_t	elk_device_set_mqtt_prefix(elk_device_t* dev, const char* prefix);
+ELK_API elk_result_t	elk_device_set_mqtt_prefix(elk_t* ctx, elk_device_id_t dev, const char* prefix);
 
 /** @brief What a custom fault acts on. */
 enum elk_fault_target_kind_t
@@ -1266,6 +1327,7 @@ struct elk_fault_target_t
  * afterwards; a failing handler is only logged (at the debug level, when `fired`).
  *
  * @param user Pointer given in elk_custom_fault_t::user, passed back untouched.
+ * @param ctx Context.
  * @param dev Device the fault belongs to.
  * @param target What the fault acts on.
  * @param access The request that matched: `kind` read (FC 01-04, 23) or write (FC 05, 06, 15, 16,
@@ -1276,7 +1338,7 @@ struct elk_fault_target_t
  * @param fired Whether the trigger fired for this request.
  * @return ELK_OK, or any other result when the handler failed.
  */
-typedef elk_result_t (*elk_fault_fn)(void* user, elk_device_t* dev,
+typedef elk_result_t (*elk_fault_fn)(void* user, elk_t* ctx, elk_device_id_t dev,
 					   const elk_fault_target_t* target,
 					   const elk_access_t* access, bool fired);
 
@@ -1329,6 +1391,7 @@ ELK_API elk_custom_fault_t	elk_custom_fault_defaults(void);
  * The fault applies from the next request. Like elk_set_fault() it is a host call. A
  * device has at most ELK_CUSTOM_FAULT_MAX. The fault does not survive elk_destroy().
  *
+ * @param ctx Context.
  * @param dev Device.
  * @param fault Custom fault; copied.
  * @return ELK_OK, ELK_ERR_INVALID for a NULL argument, an invalid fault (name, trigger,
@@ -1337,35 +1400,38 @@ ELK_API elk_custom_fault_t	elk_custom_fault_defaults(void);
  *         ELK_CUSTOM_FAULT_MAX), or a call from inside a custom fault handler, or
  *         ELK_ERR_NOMEM. The message is in elk_last_error() of the device's context.
  */
-ELK_API elk_result_t	elk_device_set_custom_fault(elk_device_t* dev,
+ELK_API elk_result_t	elk_device_set_custom_fault(elk_t* ctx, elk_device_id_t dev,
 							       const elk_custom_fault_t* fault);
 
 /**
  * @brief Removes the custom fault of that name from a device.
+ * @param ctx Context.
  * @param dev Device.
  * @param name Name given to elk_device_set_custom_fault().
  * @return ELK_OK, or ELK_ERR_INVALID for an invalid device or NULL name, when the device
  *         has no custom fault of that name, or for a call from inside a custom fault handler.
  */
-ELK_API elk_result_t	elk_device_clear_custom_fault(elk_device_t* dev, const char* name);
+ELK_API elk_result_t	elk_device_clear_custom_fault(elk_t* ctx, elk_device_id_t dev, const char* name);
 
 /**
  * @brief Returns how many custom faults a device has; they are indexed 0..count-1 in
  *        installation order.
+ * @param ctx Context.
  * @param dev Device.
  * @return The count, 0 for a NULL device.
  */
-ELK_API uint32_t		elk_device_custom_fault_count(const elk_device_t* dev);
+ELK_API uint32_t		elk_device_custom_fault_count(elk_t* ctx, elk_device_id_t dev);
 
 /**
  * @brief Reads one custom fault of a device.
+ * @param ctx Context.
  * @param dev Device.
  * @param index 0..elk_device_custom_fault_count()-1.
  * @param out Receives the fault as it was set, `fn` and `user` included (`fn` is NULL for a
  *        fault that did not come from elk_device_set_custom_fault()).
  * @return true, or false (and @p out untouched) if @p index is out of range or an argument is NULL.
  */
-ELK_API bool			elk_device_custom_fault_at(const elk_device_t* dev, uint32_t index,
+ELK_API bool			elk_device_custom_fault_at(elk_t* ctx, elk_device_id_t dev, uint32_t index,
 							      elk_custom_fault_t* out);
 
 /**
@@ -1376,12 +1442,13 @@ ELK_API bool			elk_device_custom_fault_at(const elk_device_t* dev, uint32_t inde
  * in the access are valid only during the call.
  *
  * @param user Pointer given to elk_device_set_written_hook().
+ * @param ctx Context.
  * @param dev Device that was written.
  * @param access The write: `kind` is ELK_ACCESS_WRITE, `values` the registers (bits as 0/1) that
  *        were stored (the masked result for FC 16), `function_code`, `target` and the range as for
  *        the access hook (ELK_TARGET_TABLE or ELK_TARGET_FILE_RECORD).
  */
-typedef void (*elk_written_fn)(void* user, elk_device_t* dev, const elk_access_t* access);
+typedef void (*elk_written_fn)(void* user, elk_t* ctx, elk_device_id_t dev, const elk_access_t* access);
 
 /**
  * @brief Installs (or, with @p fn NULL, removes) the post-write hook of a device.
@@ -1402,12 +1469,13 @@ typedef void (*elk_written_fn)(void* user, elk_device_t* dev, const elk_access_t
  * A device has one hook; a new one replaces it. The hook is not part of a config and does not
  * survive elk_destroy(). It must not block.
  *
+ * @param ctx Context.
  * @param dev Device.
  * @param fn Hook, or NULL to remove it.
  * @param user Passed back to @p fn.
  * @return ELK_OK, ELK_ERR_INVALID if @p dev is NULL, or ELK_ERR_NOMEM.
  */
-ELK_API elk_result_t	elk_device_set_written_hook(elk_device_t* dev, elk_written_fn fn, void* user);
+ELK_API elk_result_t	elk_device_set_written_hook(elk_t* ctx, elk_device_id_t dev, elk_written_fn fn, void* user);
 
 /**
  * @name User-defined function codes with a callback
@@ -1427,6 +1495,7 @@ enum { ELK_FUNCTION_REPLY_MAX = 252 };
  * the same device; it must not block. `data` is valid only during the call.
  *
  * @param user Pointer given to elk_device_add_function_code().
+ * @param ctx Context.
  * @param dev Device answering.
  * @param unit_id Unit id of the request (the device's own, or the one an any-unit device
  *        received; 0 for a broadcast executed on every device).
@@ -1440,7 +1509,7 @@ enum { ELK_FUNCTION_REPLY_MAX = 252 };
  *         ELK_FUNCTION_NO_RESPONSE for silence. Any other value, or `*reply_len` above
  *         @p reply_cap, is answered as exception 04 (slave device failure).
  */
-typedef int (*elk_function_fn)(void* user, elk_device_t* dev, uint8_t unit_id,
+typedef int (*elk_function_fn)(void* user, elk_t* ctx, elk_device_id_t dev, uint8_t unit_id,
 				  uint8_t function_code, const uint8_t* data, size_t len,
 				  uint8_t* reply, size_t reply_cap, size_t* reply_len);
 
@@ -1463,6 +1532,7 @@ struct elk_function_code_t
  * elk_device_info() with an empty name. It is not part of a config, cannot be removed and does not
  * survive elk_destroy().
  *
+ * @param ctx Context.
  * @param dev Device.
  * @param code Function code, 1-127 and not one elk implements.
  * @param fn Callback; must not be NULL.
@@ -1471,7 +1541,7 @@ struct elk_function_code_t
  *         built in or already defined on the device (by config or by this function) or the device
  *         already has 8 codes, or ELK_ERR_NOMEM. The message is in elk_last_error().
  */
-ELK_API elk_result_t	elk_device_add_function_code(elk_device_t* dev, uint8_t code,
+ELK_API elk_result_t	elk_device_add_function_code(elk_t* ctx, elk_device_id_t dev, uint8_t code,
 								elk_function_fn fn, void* user);
 
 /** @} */
@@ -1484,6 +1554,7 @@ ELK_API elk_result_t	elk_device_add_function_code(elk_device_t* dev, uint8_t cod
  * elk_device_write_file_records(); those never call the access hook and never run point
  * callbacks or actions. Values are 16-bit registers.
  *
+ * @param ctx Context.
  * @param dev Device.
  * @param file File number, 1-65535.
  * @param record First record number; @p record + @p count - 1 must be at most 9999.
@@ -1493,11 +1564,12 @@ ELK_API elk_result_t	elk_device_add_function_code(elk_device_t* dev, uint8_t cod
  *         too many files (16) or records per file (64), or out of memory. The message is in
  *         elk_last_error() of the device's context.
  */
-ELK_API elk_result_t	elk_device_add_file_record(elk_device_t* dev, uint16_t file, uint16_t record,
+ELK_API elk_result_t	elk_device_add_file_record(elk_t* ctx, elk_device_id_t dev, uint16_t file, uint16_t record,
 							      uint16_t count, const uint16_t* values);
 
 /**
  * @brief Reads @p count consecutive file records starting at @p record (host side, no hook).
+ * @param ctx Context.
  * @param dev Device.
  * @param file File number.
  * @param record First record number.
@@ -1506,11 +1578,12 @@ ELK_API elk_result_t	elk_device_add_file_record(elk_device_t* dev, uint16_t file
  * @return ELK_OK, or ELK_ERR_INVALID if the file or any record is not defined, @p count is 0
  *         or @p out is NULL. The message is in elk_last_error().
  */
-ELK_API elk_result_t	elk_device_read_file_records(elk_device_t* dev, uint16_t file, uint16_t record,
+ELK_API elk_result_t	elk_device_read_file_records(elk_t* ctx, elk_device_id_t dev, uint16_t file, uint16_t record,
 								uint16_t count, uint16_t* out);
 
 /**
  * @brief Writes @p count consecutive file records starting at @p record (host side, no hook).
+ * @param ctx Context.
  * @param dev Device.
  * @param file File number.
  * @param record First record number.
@@ -1519,7 +1592,7 @@ ELK_API elk_result_t	elk_device_read_file_records(elk_device_t* dev, uint16_t fi
  * @return ELK_OK, or ELK_ERR_INVALID if the file or any record is not defined, @p count is 0
  *         or @p values is NULL; nothing is written then. The message is in elk_last_error().
  */
-ELK_API elk_result_t	elk_device_write_file_records(elk_device_t* dev, uint16_t file, uint16_t record,
+ELK_API elk_result_t	elk_device_write_file_records(elk_t* ctx, elk_device_id_t dev, uint16_t file, uint16_t record,
 								 uint16_t count, const uint16_t* values);
 
 /**
@@ -1527,6 +1600,7 @@ ELK_API elk_result_t	elk_device_write_file_records(elk_device_t* dev, uint16_t f
  *
  * Storage always has capacity for 31 values (the Modbus maximum), so elk_device_set_fifo() can
  * grow the queue later.
+ * @param ctx Context.
  * @param dev Device.
  * @param address FIFO pointer address.
  * @param count Initial number of values, 0-31.
@@ -1534,7 +1608,7 @@ ELK_API elk_result_t	elk_device_write_file_records(elk_device_t* dev, uint16_t f
  * @return ELK_OK, or ELK_ERR_INVALID for a duplicate address, too many values or queues
  *         (16), or out of memory. The message is in elk_last_error() of the device's context.
  */
-ELK_API elk_result_t	elk_device_add_fifo(elk_device_t* dev, uint16_t address, uint16_t count,
+ELK_API elk_result_t	elk_device_add_fifo(elk_t* ctx, elk_device_id_t dev, uint16_t address, uint16_t count,
 						       const uint16_t* values);
 
 /**
@@ -1542,6 +1616,7 @@ ELK_API elk_result_t	elk_device_add_fifo(elk_device_t* dev, uint16_t address, ui
  *
  * Typically called from an access hook to refresh the queue just before a client reads it.
  *
+ * @param ctx Context.
  * @param dev Device.
  * @param address FIFO pointer address of an existing queue.
  * @param count New number of values, 0-31.
@@ -1549,11 +1624,12 @@ ELK_API elk_result_t	elk_device_add_fifo(elk_device_t* dev, uint16_t address, ui
  * @return ELK_OK, or ELK_ERR_INVALID if no queue is defined at @p address or @p count is
  *         above 31. The message is in elk_last_error().
  */
-ELK_API elk_result_t	elk_device_set_fifo(elk_device_t* dev, uint16_t address, uint16_t count,
+ELK_API elk_result_t	elk_device_set_fifo(elk_t* ctx, elk_device_id_t dev, uint16_t address, uint16_t count,
 						       const uint16_t* values);
 
 /**
  * @brief Adds a CANopen object served by FC 2B/0D, as `(canopen-object ...)` does in a config.
+ * @param ctx Context.
  * @param dev Device.
  * @param node Node id, 1-127.
  * @param index Object index.
@@ -1564,11 +1640,12 @@ ELK_API elk_result_t	elk_device_set_fifo(elk_device_t* dev, uint16_t address, ui
  *         index, subindex), too many objects (64) or a NULL argument. The message is in
  *         elk_last_error() of the device's context.
  */
-ELK_API elk_result_t	elk_device_add_canopen_object(elk_device_t* dev, uint8_t node, uint16_t index,
+ELK_API elk_result_t	elk_device_add_canopen_object(elk_t* ctx, elk_device_id_t dev, uint8_t node, uint16_t index,
 								 uint8_t subindex, uint16_t length, const uint8_t* data);
 
 /**
  * @brief Reads @p count bytes at @p offset of a CANopen object (host side, no hook).
+ * @param ctx Context.
  * @param dev Device.
  * @param node Node id.
  * @param index Object index.
@@ -1579,7 +1656,7 @@ ELK_API elk_result_t	elk_device_add_canopen_object(elk_device_t* dev, uint8_t no
  * @return ELK_OK, or ELK_ERR_INVALID if the object does not exist or the range is outside
  *         its length. The message is in elk_last_error().
  */
-ELK_API elk_result_t	elk_device_read_canopen(elk_device_t* dev, uint8_t node, uint16_t index,
+ELK_API elk_result_t	elk_device_read_canopen(elk_t* ctx, elk_device_id_t dev, uint8_t node, uint16_t index,
 							   uint8_t subindex, uint16_t offset, uint16_t count,
 							   uint8_t* out);
 
@@ -1588,6 +1665,7 @@ ELK_API elk_result_t	elk_device_read_canopen(elk_device_t* dev, uint8_t node, ui
  *
  * The object keeps its length, as for a client write.
  *
+ * @param ctx Context.
  * @param dev Device.
  * @param node Node id.
  * @param index Object index.
@@ -1598,7 +1676,7 @@ ELK_API elk_result_t	elk_device_read_canopen(elk_device_t* dev, uint8_t node, ui
  * @return ELK_OK, or ELK_ERR_INVALID if the object does not exist or the range is outside
  *         its length. The message is in elk_last_error().
  */
-ELK_API elk_result_t	elk_device_write_canopen(elk_device_t* dev, uint8_t node, uint16_t index,
+ELK_API elk_result_t	elk_device_write_canopen(elk_t* ctx, elk_device_id_t dev, uint8_t node, uint16_t index,
 							    uint8_t subindex, uint16_t offset, uint16_t count,
 							    const uint8_t* data);
 
@@ -2614,7 +2692,7 @@ ELK_API elk_result_t	elk_remote_write(elk_t* ctx, const char* name, uint8_t unit
  */
 ELK_API elk_result_t	elk_remote_read(elk_t* ctx, const char* name, uint8_t unit,
 						   elk_space_t space, uint32_t address,
-						   elk_device_t* dev, elk_space_t into_space,
+						   elk_device_id_t dev, elk_space_t into_space,
 						   uint32_t into_address);
 
 /* ---- Logging (process-wide) ---- */
@@ -3252,30 +3330,30 @@ ELK_API elk_result_t	elk_text_to_registers(const char* text, size_t count,
 
 /** @brief Sets a fault on a device (C++ overload of the elk_set_fault() macro of C). */
 static inline elk_result_t
-elk_set_fault(elk_device_t* dev, elk_fault_kind_t kind, const elk_fault_t* fault)
+elk_set_fault(elk_t* ctx, elk_device_id_t dev, elk_fault_kind_t kind, const elk_fault_t* fault)
 {
-	return elk_device_set_fault(dev, kind, fault);
+	return elk_device_set_fault(ctx, dev, kind, fault);
 }
 
 /** @brief Sets a fault on an endpoint (C++ overload of the elk_set_fault() macro of C). */
 static inline elk_result_t
-elk_set_fault(elk_endpoint_t* endpoint, elk_fault_kind_t kind, const elk_fault_t* fault)
+elk_set_fault(elk_t* ctx, elk_endpoint_t* endpoint, elk_fault_kind_t kind, const elk_fault_t* fault)
 {
-	return elk_endpoint_set_fault(endpoint, kind, fault);
+	return elk_endpoint_set_fault_in(ctx, endpoint, kind, fault);
 }
 
 /** @brief Removes a fault from a device (C++ overload of the elk_clear_fault() macro of C). */
 static inline elk_result_t
-elk_clear_fault(elk_device_t* dev, elk_fault_kind_t kind)
+elk_clear_fault(elk_t* ctx, elk_device_id_t dev, elk_fault_kind_t kind)
 {
-	return elk_device_clear_fault(dev, kind);
+	return elk_device_clear_fault(ctx, dev, kind);
 }
 
 /** @brief Removes a fault from an endpoint (C++ overload of the elk_clear_fault() macro of C). */
 static inline elk_result_t
-elk_clear_fault(elk_endpoint_t* endpoint, elk_fault_kind_t kind)
+elk_clear_fault(elk_t* ctx, elk_endpoint_t* endpoint, elk_fault_kind_t kind)
 {
-	return elk_endpoint_clear_fault(endpoint, kind);
+	return elk_endpoint_clear_fault_in(ctx, endpoint, kind);
 }
 #endif
 

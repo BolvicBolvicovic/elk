@@ -6,6 +6,7 @@
  * Nothing else includes this module. Handles are structs pushed on the context arena, so the
  * API itself never calls malloc.
  */
+#include "api/elk_internal.h"
 #include "elk.h"
 #include "api/remote.h"
 #include "api/rs485_api.h"
@@ -145,6 +146,7 @@ struct elk_t
 	remote_hub_t	remotes;	/**< PLCs the context is the master of, see elk_context_add_remote() */
 	device_t*	devices[ENDPOINT_MAX_DEVICES];
 	u32		device_count;
+	u32		device_gen[ENDPOINT_MAX_DEVICES];	/**< generation of each device position, see elk_device_id_t */
 	os_stop_flag_t	stopped;	/**< elk_stop() was called: the next elk_step() reports done and clears it */
 	elk_endpoint_t* endpoints[ELK_MAX_ENDPOINTS];
 	char		error[1024];	/**< message of the last failed call; empty if none */
@@ -169,6 +171,28 @@ unlock_ctx(elk_t** held)
 
 /** @brief Holds the context lock until the end of the enclosing function, whatever way it returns. */
 #define LOCK(ctx)	elk_t* lock_guard_ __attribute__((cleanup(unlock_ctx))) = lock_ctx(ctx)
+
+/** @brief The device an id names, or NULL. The context lock is held. */
+static inline device_t*
+device_of(const elk_t* ctx, elk_device_id_t id)
+{
+	if (!ctx || id.index >= ctx->device_count || ctx->device_gen[id.index] != id.gen)
+		return NULL;
+	return ctx->devices[id.index];
+}
+
+device_t*
+elk_device_internal(elk_t* ctx, elk_device_id_t dev)
+{
+	return device_of(ctx, dev);
+}
+
+/** @brief The id of a device of a context, for the callbacks and getters. */
+static inline elk_device_id_t
+id_of(const device_t* dev)
+{
+	return (elk_device_id_t){ dev->index, dev->owner->device_gen[dev->index] };
+}
 
 /** @brief Records a failure message in the context and returns the code, so callers can `return fail(...)`. */
 static elk_result_t __attribute__((format(printf, 3, 4)))
@@ -481,6 +505,7 @@ load_config(elk_t* ctx, const char* text, const char* source)
 	{
 		loaded.devices[i]->owner = ctx;
 		loaded.devices[i]->remote_ops = &ctx->remotes.ops;
+		loaded.devices[i]->index = ctx->device_count;
 		ctx->devices[ctx->device_count++] = loaded.devices[i];
 	}
 	ctx->config     = loaded;
@@ -665,18 +690,19 @@ elk_remote_write(elk_t* ctx, const char* name, uint8_t unit, elk_space_t space,
 
 elk_result_t
 elk_remote_read(elk_t* ctx, const char* name, uint8_t unit, elk_space_t space,
-		   uint32_t address, elk_device_t* dev, elk_space_t into_space,
+		   uint32_t address, elk_device_id_t handle, elk_space_t into_space,
 		   uint32_t into_address)
 {
 	u32		index;
 	u32		point;
 	remote_dest_t	dest;
+	device_t*	dev = NULL;
 	LOCK(ctx);
 
+	dev = device_of(ctx, handle);
 	if (!ctx ||
 	    !name ||
-	    !dev ||
-	    dev->owner != ctx)
+	    !dev)
 		return ctx ? fail(ctx, ELK_ERR_INVALID, "a remote read needs a remote name and a device of the context") :
 			     ELK_ERR_INVALID;
 	index = remote_hub_find(&ctx->remotes, name);
@@ -703,12 +729,12 @@ elk_remote_read(elk_t* ctx, const char* name, uint8_t unit, elk_space_t space,
 }
 
 elk_result_t
-elk_add_device(elk_t* ctx, const elk_protocol_ids_t* ids, const char* name, elk_device_t** out)
+elk_add_device(elk_t* ctx, const elk_protocol_ids_t* ids, const char* name, elk_device_id_t* out)
 {
 	device_t*	dev = NULL;
 	LOCK(ctx);
 
-	*out = NULL;
+	*out = ELK_DEVICE_NONE;
 	if (!ids ||
 	    ids->modbus.address > 255)
 		return fail(ctx, ELK_ERR_INVALID, "a device needs an id with a Modbus unit id of 0-255");
@@ -736,25 +762,32 @@ elk_add_device(elk_t* ctx, const elk_protocol_ids_t* ids, const char* name, elk_
 	dev->owner   = ctx;
 	dev->remote_ops = &ctx->remotes.ops;
 	strcpy(dev->name, name ? name : "unnamed");
+	dev->index = ctx->device_count;
 	ctx->devices[ctx->device_count++] = dev;
-	*out = dev;
+	*out = id_of(dev);
 	return ELK_OK;
 }
 
-elk_device_t*
+elk_device_id_t
 elk_find_device(elk_t* ctx, uint8_t unit_id)
 {
+	const device_t*	dev = NULL;
 	LOCK(ctx);
-	return find_device(ctx, unit_id);
+
+	dev = find_device(ctx, unit_id);
+	return dev ? id_of(dev) : ELK_DEVICE_NONE;
 }
 
 elk_result_t
-elk_device_add_endpoint(elk_device_t* dev, const char* id)
+elk_device_add_endpoint(elk_t* ctx, elk_device_id_t handle, const char* id)
 {
-	elk_t*	ctx   = dev->owner;
+	device_t*	dev = NULL;
 	u32		count;
 	const char*	error;
 	LOCK(ctx);
+	dev = device_of(ctx, handle);
+	if (!dev)
+		return fail(ctx, ELK_ERR_INVALID, "no device of the context has this id");
 
 	count = dev->endpoint_count;
 	error = device_add_endpoint(dev, id);
@@ -788,9 +821,13 @@ elk_device_add_endpoint(elk_device_t* dev, const char* id)
 }
 
 const char*
-elk_device_endpoint_at(const elk_device_t* dev, size_t index)
+elk_device_endpoint_at(elk_t* ctx, elk_device_id_t handle, size_t index)
 {
-	LOCK(dev ? dev->owner : NULL);
+	device_t*	dev = NULL;
+	LOCK(ctx);
+	dev = device_of(ctx, handle);
+	if (!dev)
+		return NULL;
 
 	return index < dev->endpoint_count ? dev->endpoints[index] : NULL;
 }
@@ -802,17 +839,21 @@ elk_device_count(const elk_t* ctx)
 	return ctx->device_count;
 }
 
-elk_device_t*
+elk_device_id_t
 elk_device_at(elk_t* ctx, size_t index)
 {
 	LOCK(ctx);
-	return index < ctx->device_count ? ctx->devices[index] : NULL;
+	return index < ctx->device_count ? id_of(ctx->devices[index]) : ELK_DEVICE_NONE;
 }
 
 bool
-elk_device_info(const elk_device_t* dev, elk_device_info_t* out)
+elk_device_info(elk_t* ctx, elk_device_id_t handle, elk_device_info_t* out)
 {
-	LOCK(dev ? dev->owner : NULL);
+	device_t*	dev = NULL;
+	LOCK(ctx);
+	dev = device_of(ctx, handle);
+	if (!dev)
+		return false;
 
 	if (!dev || !out)
 		return false;
@@ -881,7 +922,7 @@ point_trampoline(void* user, device_t* dev, const device_access_t* in)
 		.data_len      = in->data_len,
 	};
 
-	hook->fn(hook->user, dev, &access);
+	hook->fn(hook->user, dev->owner, id_of(dev), &access);
 }
 
 /**
@@ -920,15 +961,17 @@ point_hook_install(device_t* dev, device_point_fn* slot_fn, void** slot_user,
  *        @p address; the context lock is held.
  */
 static elk_result_t
-point_on_event(elk_device_t* dev, elk_space_t space, uint32_t address,
+point_on_event(elk_t* ctx, elk_device_id_t handle, elk_space_t space, uint32_t address,
 	       action_event_t event, elk_point_fn fn, void* user)
 {
-	elk_t*	ctx = dev ? dev->owner : NULL;
+	device_t*	dev = NULL;
 	u32	index = 0;
 	LOCK(ctx);
+	dev = device_of(ctx, handle);
+	if (!dev)
+		return fail(ctx, ELK_ERR_INVALID, "no device of the context has this id");
 
-	if (!dev ||
-	    (unsigned)space >= SPACE_COUNT)
+	if ((unsigned)space >= SPACE_COUNT)
 		return fail(ctx, ELK_ERR_INVALID, "a device and a valid table are required");
 	index = device_find_point(dev, (space_kind_t)space, address);
 	if (index == DEVICE_MAX_POINTS)
@@ -942,13 +985,16 @@ point_on_event(elk_device_t* dev, elk_space_t space, uint32_t address,
 }
 
 bool
-elk_device_point_at(const elk_device_t* dev, uint32_t index, elk_point_t* out)
+elk_device_point_at(elk_t* ctx, elk_device_id_t handle, uint32_t index, elk_point_t* out)
 {
+	device_t*	dev = NULL;
 	const point_t*	point;
-	LOCK(dev ? dev->owner : NULL);
+	LOCK(ctx);
+	dev = device_of(ctx, handle);
+	if (!dev)
+		return false;
 
-	if (!dev ||
-	    !out ||
+	if (!out ||
 	    index >= dev->point_count)
 		return false;
 	point = &dev->points[index];
@@ -1025,10 +1071,14 @@ elk_device_point_at(const elk_device_t* dev, uint32_t index, elk_point_t* out)
 }
 
 bool
-elk_device_action_at(const elk_device_t* dev, uint32_t index, elk_action_t* out)
+elk_device_action_at(elk_t* ctx, elk_device_id_t handle, uint32_t index, elk_action_t* out)
 {
+	device_t*	dev = NULL;
 	const action_instance_t* inst;
-	LOCK(dev ? dev->owner : NULL);
+	LOCK(ctx);
+	dev = device_of(ctx, handle);
+	if (!dev)
+		return false;
 
 	inst = device_action_at(dev, index);
 
@@ -1051,17 +1101,19 @@ elk_device_action_at(const elk_device_t* dev, uint32_t index, elk_action_t* out)
 }
 
 elk_result_t
-elk_device_set_action_param(elk_device_t* dev, elk_space_t space, uint32_t address,
+elk_device_set_action_param(elk_t* ctx, elk_device_id_t handle, elk_space_t space, uint32_t address,
 			       bool on_write, const char* name, double value)
 {
-	elk_t*	ctx = dev ? dev->owner : NULL;
+	device_t*	dev = NULL;
 	action_event_t	event = on_write ? ACTION_ON_WRITE : ACTION_ON_READ;
 	val_t		current = { 0 };
 	val_t		next = { 0 };
 	LOCK(ctx);
+	dev = device_of(ctx, handle);
+	if (!dev)
+		return fail(ctx, ELK_ERR_INVALID, "no device of the context has this id");
 
-	if (!dev ||
-	    !name ||
+	if (!name ||
 	    (unsigned)space >= SPACE_COUNT)
 		return fail(ctx, ELK_ERR_INVALID, "device, space and parameter name are required");
 	if (!device_action_param_get(dev, (space_kind_t)space, address, event, name, &current))
@@ -1086,15 +1138,17 @@ elk_device_set_action_param(elk_device_t* dev, elk_space_t space, uint32_t addre
 }
 
 elk_result_t
-elk_device_get_action_param(elk_device_t* dev, elk_space_t space, uint32_t address,
+elk_device_get_action_param(elk_t* ctx, elk_device_id_t handle, elk_space_t space, uint32_t address,
 			       bool on_write, const char* name, double* out)
 {
-	elk_t*	ctx = dev ? dev->owner : NULL;
+	device_t*	dev = NULL;
 	val_t		v = { 0 };
 	LOCK(ctx);
+	dev = device_of(ctx, handle);
+	if (!dev)
+		return fail(ctx, ELK_ERR_INVALID, "no device of the context has this id");
 
-	if (!dev ||
-	    !name ||
+	if (!name ||
 	    !out ||
 	    (unsigned)space >= SPACE_COUNT)
 		return fail(ctx, ELK_ERR_INVALID, "device, space, parameter name and output are required");
@@ -1143,15 +1197,17 @@ mqtt_topic_clash(elk_t* ctx, const device_t* dev, const char* prefix, const char
 }
 
 elk_result_t
-elk_device_add_point(elk_device_t* dev, const elk_point_t* in)
+elk_device_add_point(elk_t* ctx, elk_device_id_t handle, const elk_point_t* in)
 {
-	elk_t*	ctx   = dev ? dev->owner : NULL;
+	device_t*	dev = NULL;
 	point_t		point = { 0 };
 	const char*	error = NULL;
 	LOCK(ctx);
+	dev = device_of(ctx, handle);
+	if (!dev)
+		return fail(ctx, ELK_ERR_INVALID, "no device of the context has this id");
 
-	if (!dev ||
-	    !in)
+	if (!in)
 		return fail(ctx, ELK_ERR_INVALID, "device and point are required");
 	if (dev->gateway)
 		return fail(ctx, ELK_ERR_INVALID, "device '%s' is a gateway, it has no points", dev->name);
@@ -1384,17 +1440,19 @@ fault_from_public(elk_t* ctx, elk_fault_kind_t kind, const elk_fault_t* in, faul
 }
 
 elk_result_t
-elk_device_set_fault(elk_device_t* dev, elk_fault_kind_t kind, const elk_fault_t* in)
+elk_device_set_fault(elk_t* ctx, elk_device_id_t handle, elk_fault_kind_t kind, const elk_fault_t* in)
 {
-	elk_t*	ctx   = dev ? dev->owner : NULL;
+	device_t*	dev = NULL;
 	fault_t		fault = { 0 };
 	const char*	error = NULL;
 	bool		any_endpoint = false;
 	elk_result_t	result;
 	LOCK(ctx);
+	dev = device_of(ctx, handle);
+	if (!dev)
+		return fail(ctx, ELK_ERR_INVALID, "no device of the context has this id");
 
-	if (!dev ||
-	    !in ||
+	if (!in ||
 	    (unsigned)kind >= FAULT_KIND_COUNT)
 		return fail(ctx, ELK_ERR_INVALID, "device, fault and a valid fault kind are required");
 	result = fault_from_public(ctx, kind, in, &fault);
@@ -1431,13 +1489,15 @@ elk_device_set_fault(elk_device_t* dev, elk_fault_kind_t kind, const elk_fault_t
 }
 
 elk_result_t
-elk_device_clear_fault(elk_device_t* dev, elk_fault_kind_t kind)
+elk_device_clear_fault(elk_t* ctx, elk_device_id_t handle, elk_fault_kind_t kind)
 {
-	elk_t*	ctx = dev ? dev->owner : NULL;
+	device_t*	dev = NULL;
 	LOCK(ctx);
+	dev = device_of(ctx, handle);
+	if (!dev)
+		return fail(ctx, ELK_ERR_INVALID, "no device of the context has this id");
 
-	if (!dev ||
-	    (unsigned)kind >= FAULT_KIND_COUNT)
+	if ((unsigned)kind >= FAULT_KIND_COUNT)
 		return fail(ctx, ELK_ERR_INVALID, "device and a valid fault kind are required");
 	if (!fault_set_remove(&dev->faults, &dev->fault_runtime, (fault_kind_t)kind))
 		return fail(ctx, ELK_ERR_INVALID, "fault is not set");
@@ -1584,7 +1644,7 @@ custom_fault_trampoline(void* user, device_t* dev, const fault_target_t* in_targ
 		target.point.space   = (elk_space_t)in_target->space;
 		target.point.address = in_target->address;
 	}
-	return holder->fn(holder->user, dev, &target, &access, fired) == ELK_OK;
+	return holder->fn(holder->user, dev->owner, id_of(dev), &target, &access, fired) == ELK_OK;
 }
 
 elk_custom_fault_t
@@ -1598,18 +1658,20 @@ elk_custom_fault_defaults(void)
 }
 
 elk_result_t
-elk_device_set_custom_fault(elk_device_t* dev, const elk_custom_fault_t* in)
+elk_device_set_custom_fault(elk_t* ctx, elk_device_id_t handle, const elk_custom_fault_t* in)
 {
-	elk_t*			ctx    = dev ? dev->owner : NULL;
+	device_t*	dev = NULL;
 	fault_custom_t			fault  = fault_custom_defaults();
 	struct custom_fault_holder_t*	pool;
 	struct custom_fault_holder_t*	holder = NULL;
 	const char*			error;
 	bool				replaces = false;
 	LOCK(ctx);
+	dev = device_of(ctx, handle);
+	if (!dev)
+		return fail(ctx, ELK_ERR_INVALID, "no device of the context has this id");
 
-	if (!dev ||
-	    !in)
+	if (!in)
 		return fail(ctx, ELK_ERR_INVALID, "device and custom fault are required");
 	if (dev->custom_running)
 		return fail(ctx, ELK_ERR_INVALID, "custom faults cannot be changed from a custom fault handler");
@@ -1700,13 +1762,15 @@ elk_device_set_custom_fault(elk_device_t* dev, const elk_custom_fault_t* in)
 }
 
 elk_result_t
-elk_device_clear_custom_fault(elk_device_t* dev, const char* name)
+elk_device_clear_custom_fault(elk_t* ctx, elk_device_id_t handle, const char* name)
 {
-	elk_t*	ctx = dev ? dev->owner : NULL;
+	device_t*	dev = NULL;
 	LOCK(ctx);
+	dev = device_of(ctx, handle);
+	if (!dev)
+		return fail(ctx, ELK_ERR_INVALID, "no device of the context has this id");
 
-	if (!dev ||
-	    !name)
+	if (!name)
 		return fail(ctx, ELK_ERR_INVALID, "device and custom fault name are required");
 	if (dev->custom_running)
 		return fail(ctx, ELK_ERR_INVALID, "custom faults cannot be changed from a custom fault handler");
@@ -1716,21 +1780,28 @@ elk_device_clear_custom_fault(elk_device_t* dev, const char* name)
 }
 
 uint32_t
-elk_device_custom_fault_count(const elk_device_t* dev)
+elk_device_custom_fault_count(elk_t* ctx, elk_device_id_t handle)
 {
-	LOCK(dev ? dev->owner : NULL);
+	device_t*	dev = NULL;
+	LOCK(ctx);
+	dev = device_of(ctx, handle);
+	if (!dev)
+		return 0;
 
 	return dev ? dev->custom_faults.count : 0;
 }
 
 bool
-elk_device_custom_fault_at(const elk_device_t* dev, uint32_t index, elk_custom_fault_t* out)
+elk_device_custom_fault_at(elk_t* ctx, elk_device_id_t handle, uint32_t index, elk_custom_fault_t* out)
 {
+	device_t*	dev = NULL;
 	const fault_custom_t*	fault;
-	LOCK(dev ? dev->owner : NULL);
+	LOCK(ctx);
+	dev = device_of(ctx, handle);
+	if (!dev)
+		return false;
 
-	if (!dev ||
-	    !out ||
+	if (!out ||
 	    index >= dev->custom_faults.count)
 		return false;
 	fault = &dev->custom_faults.faults[index];
@@ -1767,11 +1838,14 @@ elk_device_custom_fault_at(const elk_device_t* dev, uint32_t index, elk_custom_f
 }
 
 elk_result_t
-elk_device_read(elk_device_t* dev, elk_space_t space, uint32_t address,
+elk_device_read(elk_t* ctx, elk_device_id_t handle, elk_space_t space, uint32_t address,
 		   uint32_t count, uint16_t* out)
 {
-	elk_t*	ctx = dev ? dev->owner : NULL;
+	device_t*	dev = NULL;
 	LOCK(ctx);
+	dev = device_of(ctx, handle);
+	if (!dev)
+		return fail(ctx, ELK_ERR_INVALID, "no device of the context has this id");
 
 	if ((unsigned)space >= SPACE_COUNT ||
 	    count == 0 ||
@@ -1785,11 +1859,14 @@ elk_device_read(elk_device_t* dev, elk_space_t space, uint32_t address,
 }
 
 elk_result_t
-elk_device_write(elk_device_t* dev, elk_space_t space, uint32_t address,
+elk_device_write(elk_t* ctx, elk_device_id_t handle, elk_space_t space, uint32_t address,
 		    uint32_t count, const uint16_t* in)
 {
-	elk_t*	ctx = dev ? dev->owner : NULL;
+	device_t*	dev = NULL;
 	LOCK(ctx);
+	dev = device_of(ctx, handle);
+	if (!dev)
+		return fail(ctx, ELK_ERR_INVALID, "no device of the context has this id");
 
 	if ((unsigned)space >= SPACE_COUNT ||
 	    count == 0 ||
@@ -1812,11 +1889,14 @@ elk_device_write(elk_device_t* dev, elk_space_t space, uint32_t address,
 }
 
 elk_result_t
-elk_device_get_value(elk_device_t* dev, elk_space_t space, uint32_t address, double* out)
+elk_device_get_value(elk_t* ctx, elk_device_id_t handle, elk_space_t space, uint32_t address, double* out)
 {
-	elk_t*	ctx = dev ? dev->owner : NULL;
+	device_t*	dev = NULL;
 	val_t		val;
 	LOCK(ctx);
+	dev = device_of(ctx, handle);
+	if (!dev)
+		return fail(ctx, ELK_ERR_INVALID, "no device of the context has this id");
 
 	if ((unsigned)space >= SPACE_COUNT ||
 	    !out)
@@ -1829,11 +1909,14 @@ elk_device_get_value(elk_device_t* dev, elk_space_t space, uint32_t address, dou
 }
 
 elk_result_t
-elk_device_set_value(elk_device_t* dev, elk_space_t space, uint32_t address, double value)
+elk_device_set_value(elk_t* ctx, elk_device_id_t handle, elk_space_t space, uint32_t address, double value)
 {
-	elk_t*	ctx = dev ? dev->owner : NULL;
+	device_t*	dev = NULL;
 	val_t		val = { 0 };
 	LOCK(ctx);
+	dev = device_of(ctx, handle);
+	if (!dev)
+		return fail(ctx, ELK_ERR_INVALID, "no device of the context has this id");
 
 	if ((unsigned)space >= SPACE_COUNT)
 		return fail(ctx, ELK_ERR_INVALID, "invalid table");
@@ -1854,15 +1937,17 @@ elk_device_set_value(elk_device_t* dev, elk_space_t space, uint32_t address, dou
 }
 
 elk_result_t
-elk_device_get_point_value(elk_device_t* dev, const char* name, double* out)
+elk_device_get_point_value(elk_t* ctx, elk_device_id_t handle, const char* name, double* out)
 {
-	elk_t*	ctx = dev ? dev->owner : NULL;
+	device_t*	dev = NULL;
 	val_t	val;
 	u32	index;
 	LOCK(ctx);
+	dev = device_of(ctx, handle);
+	if (!dev)
+		return fail(ctx, ELK_ERR_INVALID, "no device of the context has this id");
 
-	if (!dev ||
-	    !name ||
+	if (!name ||
 	    !out)
 		return fail(ctx, ELK_ERR_INVALID, "a device, a point name and an output pointer are required");
 	device_tick(dev, os_now_ms());
@@ -1874,15 +1959,17 @@ elk_device_get_point_value(elk_device_t* dev, const char* name, double* out)
 }
 
 elk_result_t
-elk_device_set_point_value(elk_device_t* dev, const char* name, double value)
+elk_device_set_point_value(elk_t* ctx, elk_device_id_t handle, const char* name, double value)
 {
-	elk_t*	ctx = dev ? dev->owner : NULL;
+	device_t*	dev = NULL;
 	val_t	val = { 0 };
 	u32	index;
 	LOCK(ctx);
+	dev = device_of(ctx, handle);
+	if (!dev)
+		return fail(ctx, ELK_ERR_INVALID, "no device of the context has this id");
 
-	if (!dev ||
-	    !name)
+	if (!name)
 		return fail(ctx, ELK_ERR_INVALID, "a device and a point name are required");
 	device_tick(dev, os_now_ms());
 	index = device_find_point_named(dev, name);
@@ -1903,11 +1990,14 @@ elk_device_set_point_value(elk_device_t* dev, const char* name, double value)
 }
 
 elk_result_t
-elk_device_get_string(elk_device_t* dev, elk_space_t space, uint32_t address,
+elk_device_get_string(elk_t* ctx, elk_device_id_t handle, elk_space_t space, uint32_t address,
 			 char* out, size_t size)
 {
-	elk_t*	ctx = dev ? dev->owner : NULL;
+	device_t*	dev = NULL;
 	LOCK(ctx);
+	dev = device_of(ctx, handle);
+	if (!dev)
+		return fail(ctx, ELK_ERR_INVALID, "no device of the context has this id");
 	if ((unsigned)space >= SPACE_COUNT)
 		return fail(ctx, ELK_ERR_INVALID, "invalid table");
 	if (!device_get_string(dev, (space_kind_t)space, address, out, size))
@@ -1944,7 +2034,7 @@ access_trampoline(void* user, device_t* dev, const device_access_t* in)
 		.data_len      = in->data_len,
 	};
 
-	return hook->fn(hook->user, dev, &access);
+	return hook->fn(hook->user, dev->owner, id_of(dev), &access);
 }
 
 /** @brief The host's post-write hook and user pointer of one device, the `user` of its trampoline. */
@@ -1969,32 +2059,36 @@ written_trampoline(void* user, device_t* dev, const device_access_t* in)
 		.file          = in->file_no,
 	};
 
-	hook->fn(hook->user, dev, &access);
+	hook->fn(hook->user, dev->owner, id_of(dev), &access);
 }
 
 elk_result_t
-elk_device_add_file_record(elk_device_t* dev, uint16_t file, uint16_t record, uint16_t count,
+elk_device_add_file_record(elk_t* ctx, elk_device_id_t handle, uint16_t file, uint16_t record, uint16_t count,
 			      const uint16_t* values)
 {
-	elk_t*	ctx   = dev ? dev->owner : NULL;
+	device_t*	dev = NULL;
 	const char*	error = NULL;
 	LOCK(ctx);
+	dev = device_of(ctx, handle);
+	if (!dev)
+		return fail(ctx, ELK_ERR_INVALID, "no device of the context has this id");
 
-	if (!dev ||
-	    !values)
+	if (!values)
 		return fail(ctx, ELK_ERR_INVALID, "device and values are required");
 	error = device_add_file_record(dev, file, record, count, values);
 	return error ? fail(ctx, ELK_ERR_INVALID, "%s", error) : ELK_OK;
 }
 
 elk_result_t
-elk_device_read_file_records(elk_device_t* dev, uint16_t file, uint16_t record, uint16_t count,
+elk_device_read_file_records(elk_t* ctx, elk_device_id_t handle, uint16_t file, uint16_t record, uint16_t count,
 				uint16_t* out)
 {
-	elk_t*	ctx = dev ? dev->owner : NULL;
+	device_t*	dev = NULL;
 	LOCK(ctx);
-	if (!dev ||
-	    !out)
+	dev = device_of(ctx, handle);
+	if (!dev)
+		return fail(ctx, ELK_ERR_INVALID, "no device of the context has this id");
+	if (!out)
 		return fail(ctx, ELK_ERR_INVALID, "device and output buffer are required");
 	if (!device_read_file_records(dev, file, record, count, out))
 		return fail(ctx, ELK_ERR_INVALID,
@@ -2003,13 +2097,15 @@ elk_device_read_file_records(elk_device_t* dev, uint16_t file, uint16_t record, 
 }
 
 elk_result_t
-elk_device_write_file_records(elk_device_t* dev, uint16_t file, uint16_t record, uint16_t count,
+elk_device_write_file_records(elk_t* ctx, elk_device_id_t handle, uint16_t file, uint16_t record, uint16_t count,
 				 const uint16_t* values)
 {
-	elk_t*	ctx = dev ? dev->owner : NULL;
+	device_t*	dev = NULL;
 	LOCK(ctx);
-	if (!dev ||
-	    !values)
+	dev = device_of(ctx, handle);
+	if (!dev)
+		return fail(ctx, ELK_ERR_INVALID, "no device of the context has this id");
+	if (!values)
 		return fail(ctx, ELK_ERR_INVALID, "device and values are required");
 	if (!device_write_file_records(dev, file, record, count, values))
 		return fail(ctx, ELK_ERR_INVALID,
@@ -2018,26 +2114,30 @@ elk_device_write_file_records(elk_device_t* dev, uint16_t file, uint16_t record,
 }
 
 elk_result_t
-elk_device_add_fifo(elk_device_t* dev, uint16_t address, uint16_t count, const uint16_t* values)
+elk_device_add_fifo(elk_t* ctx, elk_device_id_t handle, uint16_t address, uint16_t count, const uint16_t* values)
 {
-	elk_t*	ctx   = dev ? dev->owner : NULL;
+	device_t*	dev = NULL;
 	const char*	error = NULL;
 	LOCK(ctx);
+	dev = device_of(ctx, handle);
+	if (!dev)
+		return fail(ctx, ELK_ERR_INVALID, "no device of the context has this id");
 
-	if (!dev ||
-	    (count > 0 && !values))
+	if ((count > 0 && !values))
 		return fail(ctx, ELK_ERR_INVALID, "device and values are required");
 	error = device_add_fifo(dev, address, count, values);
 	return error ? fail(ctx, ELK_ERR_INVALID, "%s", error) : ELK_OK;
 }
 
 elk_result_t
-elk_device_set_fifo(elk_device_t* dev, uint16_t address, uint16_t count, const uint16_t* values)
+elk_device_set_fifo(elk_t* ctx, elk_device_id_t handle, uint16_t address, uint16_t count, const uint16_t* values)
 {
-	elk_t*	ctx = dev ? dev->owner : NULL;
+	device_t*	dev = NULL;
 	LOCK(ctx);
-	if (!dev ||
-	    (count > 0 && !values))
+	dev = device_of(ctx, handle);
+	if (!dev)
+		return fail(ctx, ELK_ERR_INVALID, "no device of the context has this id");
+	if ((count > 0 && !values))
 		return fail(ctx, ELK_ERR_INVALID, "device and values are required");
 	if (!device_set_fifo(dev, address, count, values))
 		return fail(ctx, ELK_ERR_INVALID,
@@ -2046,28 +2146,32 @@ elk_device_set_fifo(elk_device_t* dev, uint16_t address, uint16_t count, const u
 }
 
 elk_result_t
-elk_device_add_canopen_object(elk_device_t* dev, uint8_t node, uint16_t index, uint8_t subindex,
+elk_device_add_canopen_object(elk_t* ctx, elk_device_id_t handle, uint8_t node, uint16_t index, uint8_t subindex,
 				 uint16_t length, const uint8_t* data)
 {
-	elk_t*	ctx   = dev ? dev->owner : NULL;
+	device_t*	dev = NULL;
 	const char*	error = NULL;
 	LOCK(ctx);
+	dev = device_of(ctx, handle);
+	if (!dev)
+		return fail(ctx, ELK_ERR_INVALID, "no device of the context has this id");
 
-	if (!dev ||
-	    !data)
+	if (!data)
 		return fail(ctx, ELK_ERR_INVALID, "device and data are required");
 	error = device_add_canopen_object(dev, node, index, subindex, length, data);
 	return error ? fail(ctx, ELK_ERR_INVALID, "%s", error) : ELK_OK;
 }
 
 elk_result_t
-elk_device_read_canopen(elk_device_t* dev, uint8_t node, uint16_t index, uint8_t subindex,
+elk_device_read_canopen(elk_t* ctx, elk_device_id_t handle, uint8_t node, uint16_t index, uint8_t subindex,
 			   uint16_t offset, uint16_t count, uint8_t* out)
 {
-	elk_t*	ctx = dev ? dev->owner : NULL;
+	device_t*	dev = NULL;
 	LOCK(ctx);
-	if (!dev ||
-	    !out)
+	dev = device_of(ctx, handle);
+	if (!dev)
+		return fail(ctx, ELK_ERR_INVALID, "no device of the context has this id");
+	if (!out)
 		return fail(ctx, ELK_ERR_INVALID, "device and output buffer are required");
 	if (!device_canopen_read(dev, node, index, subindex, offset, count, out))
 		return fail(ctx, ELK_ERR_INVALID,
@@ -2077,13 +2181,15 @@ elk_device_read_canopen(elk_device_t* dev, uint8_t node, uint16_t index, uint8_t
 }
 
 elk_result_t
-elk_device_write_canopen(elk_device_t* dev, uint8_t node, uint16_t index, uint8_t subindex,
+elk_device_write_canopen(elk_t* ctx, elk_device_id_t handle, uint8_t node, uint16_t index, uint8_t subindex,
 			    uint16_t offset, uint16_t count, const uint8_t* data)
 {
-	elk_t*	ctx = dev ? dev->owner : NULL;
+	device_t*	dev = NULL;
 	LOCK(ctx);
-	if (!dev ||
-	    !data)
+	dev = device_of(ctx, handle);
+	if (!dev)
+		return fail(ctx, ELK_ERR_INVALID, "no device of the context has this id");
+	if (!data)
 		return fail(ctx, ELK_ERR_INVALID, "device and data are required");
 	if (!device_canopen_write(dev, node, index, subindex, offset, count, data))
 		return fail(ctx, ELK_ERR_INVALID,
@@ -2093,11 +2199,14 @@ elk_device_write_canopen(elk_device_t* dev, uint8_t node, uint16_t index, uint8_
 }
 
 elk_result_t
-elk_device_set_gateway(elk_device_t* dev, const char* remote, uint8_t unit)
+elk_device_set_gateway(elk_t* ctx, elk_device_id_t handle, const char* remote, uint8_t unit)
 {
-	elk_t*	ctx   = dev ? dev->owner : NULL;
+	device_t*	dev = NULL;
 	u32		index = REMOTE_MAX;
 	LOCK(ctx);
+	dev = device_of(ctx, handle);
+	if (!dev)
+		return fail(ctx, ELK_ERR_INVALID, "no device of the context has this id");
 
 	if (!ctx)
 		return fail(ctx, ELK_ERR_INVALID, "a device is required");
@@ -2125,10 +2234,13 @@ elk_device_set_gateway(elk_device_t* dev, const char* remote, uint8_t unit)
 }
 
 elk_result_t
-elk_device_set_any_unit(elk_device_t* dev, bool on)
+elk_device_set_any_unit(elk_t* ctx, elk_device_id_t handle, bool on)
 {
-	elk_t*	ctx = dev ? dev->owner : NULL;
+	device_t*	dev = NULL;
 	LOCK(ctx);
+	dev = device_of(ctx, handle);
+	if (!dev)
+		return fail(ctx, ELK_ERR_INVALID, "no device of the context has this id");
 
 	if (!ctx)
 		return fail(ctx, ELK_ERR_INVALID, "a device is required");
@@ -2145,14 +2257,15 @@ elk_device_set_any_unit(elk_device_t* dev, bool on)
 }
 
 elk_result_t
-elk_device_set_access_hook(elk_device_t* dev, elk_access_fn fn, void* user)
+elk_device_set_access_hook(elk_t* ctx, elk_device_id_t handle, elk_access_fn fn, void* user)
 {
-	elk_t*		ctx  = dev ? dev->owner : NULL;
+	device_t*	dev = NULL;
 	struct access_hook_t*	hook = NULL;
 	LOCK(ctx);
-
+	dev = device_of(ctx, handle);
 	if (!dev)
-		return fail(NULL, ELK_ERR_INVALID, "a device is required");
+		return fail(ctx, ELK_ERR_INVALID, "no device of the context has this id");
+
 	if (!fn)
 	{
 		dev->access_fn   = NULL;
@@ -2171,14 +2284,15 @@ elk_device_set_access_hook(elk_device_t* dev, elk_access_fn fn, void* user)
 }
 
 elk_result_t
-elk_device_set_written_hook(elk_device_t* dev, elk_written_fn fn, void* user)
+elk_device_set_written_hook(elk_t* ctx, elk_device_id_t handle, elk_written_fn fn, void* user)
 {
-	elk_t*		ctx  = dev ? dev->owner : NULL;
+	device_t*	dev = NULL;
 	struct written_hook_t*	hook = NULL;
 	LOCK(ctx);
-
+	dev = device_of(ctx, handle);
 	if (!dev)
-		return fail(NULL, ELK_ERR_INVALID, "a device is required");
+		return fail(ctx, ELK_ERR_INVALID, "no device of the context has this id");
+
 	if (!fn)
 	{
 		dev->written_fn   = NULL;
@@ -2196,24 +2310,27 @@ elk_device_set_written_hook(elk_device_t* dev, elk_written_fn fn, void* user)
 }
 
 elk_result_t
-elk_point_on_read(elk_device_t* dev, elk_space_t space, uint32_t address,
+elk_point_on_read(elk_t* ctx, elk_device_id_t handle, elk_space_t space, uint32_t address,
 		  elk_point_fn fn, void* user)
 {
-	return point_on_event(dev, space, address, ACTION_ON_READ, fn, user);
+	return point_on_event(ctx, handle, space, address, ACTION_ON_READ, fn, user);
 }
 
 elk_result_t
-elk_point_on_write(elk_device_t* dev, elk_space_t space, uint32_t address,
+elk_point_on_write(elk_t* ctx, elk_device_id_t handle, elk_space_t space, uint32_t address,
 		   elk_point_fn fn, void* user)
 {
-	return point_on_event(dev, space, address, ACTION_ON_WRITE, fn, user);
+	return point_on_event(ctx, handle, space, address, ACTION_ON_WRITE, fn, user);
 }
 
 elk_result_t
-elk_device_set_mqtt_prefix(elk_device_t* dev, const char* prefix)
+elk_device_set_mqtt_prefix(elk_t* ctx, elk_device_id_t handle, const char* prefix)
 {
-	elk_t*	ctx = dev ? dev->owner : NULL;
+	device_t*	dev = NULL;
 	LOCK(ctx);
+	dev = device_of(ctx, handle);
+	if (!dev)
+		return fail(ctx, ELK_ERR_INVALID, "no device of the context has this id");
 
 	if (!dev)
 		return fail(ctx, ELK_ERR_INVALID, "a device is required");
@@ -2233,11 +2350,14 @@ elk_device_set_mqtt_prefix(elk_device_t* dev, const char* prefix)
 }
 
 elk_result_t
-elk_device_set_string(elk_device_t* dev, elk_space_t space, uint32_t address,
+elk_device_set_string(elk_t* ctx, elk_device_id_t handle, elk_space_t space, uint32_t address,
 			 const char* text)
 {
-	elk_t*	ctx = dev ? dev->owner : NULL;
+	device_t*	dev = NULL;
 	LOCK(ctx);
+	dev = device_of(ctx, handle);
+	if (!dev)
+		return fail(ctx, ELK_ERR_INVALID, "no device of the context has this id");
 	if ((unsigned)space >= SPACE_COUNT)
 		return fail(ctx, ELK_ERR_INVALID, "invalid table");
 	if (!device_set_string(dev, (space_kind_t)space, address, text))
@@ -2668,8 +2788,9 @@ entry_where(char* out, size_t size, const char* parent, const char* kind, const 
 
 /** @brief Builds the tables and identity of one description entry that points do not cover. */
 static elk_result_t
-build_device_data(elk_t* ctx, elk_device_t* dev, const elk_device_options_t* d, const char* parent)
+build_device_data(elk_t* ctx, elk_device_id_t id, const elk_device_options_t* d, const char* parent)
 {
+	device_t*	dev = device_of(ctx, id);
 	elk_result_t	result;
 	char		where[128];
 
@@ -2678,7 +2799,7 @@ build_device_data(elk_t* ctx, elk_device_t* dev, const elk_device_options_t* d, 
 		const elk_file_record_t*	r = &d->file_records[j];
 
 		snprintf(where, sizeof(where), "%s.file_records[%u]", parent, j);
-		result = elk_device_add_file_record(dev, r->file, r->record, r->count, r->values);
+		result = elk_device_add_file_record(ctx, id, r->file, r->record, r->count, r->values);
 		if (result != ELK_OK)
 			return entry_fail(ctx, result, where);
 	}
@@ -2687,7 +2808,7 @@ build_device_data(elk_t* ctx, elk_device_t* dev, const elk_device_options_t* d, 
 		const elk_fifo_t*	f = &d->fifos[j];
 
 		snprintf(where, sizeof(where), "%s.fifos[%u]", parent, j);
-		result = elk_device_add_fifo(dev, f->address, f->count, f->values);
+		result = elk_device_add_fifo(ctx, id, f->address, f->count, f->values);
 		if (result != ELK_OK)
 			return entry_fail(ctx, result, where);
 	}
@@ -2696,7 +2817,7 @@ build_device_data(elk_t* ctx, elk_device_t* dev, const elk_device_options_t* d, 
 		const elk_canopen_object_t*	o = &d->canopen_objects[j];
 
 		snprintf(where, sizeof(where), "%s.canopen_objects[%u]", parent, j);
-		result = elk_device_add_canopen_object(dev, o->node, o->index, o->subindex,
+		result = elk_device_add_canopen_object(ctx, id, o->node, o->index, o->subindex,
 						       o->length, o->data);
 		if (result != ELK_OK)
 			return entry_fail(ctx, result, where);
@@ -2771,7 +2892,7 @@ elk_build(elk_t** out, const elk_options_t* options)
 {
 	elk_result_t		result;
 	elk_t*			ctx;
-	elk_device_t*		devices[ELK_MAX_DEVICES] = { 0 };
+	elk_device_id_t		devices[ELK_MAX_DEVICES] = { 0 };
 	char			where[256];
 
 	if (!out)
@@ -2844,7 +2965,7 @@ elk_build(elk_t** out, const elk_options_t* options)
 		for (u32 j = 0; j < d->point_count; j++)
 		{
 			entry_where(where, sizeof(where), device_where, "points", d->points[j].name, j);
-			result = elk_device_add_point(devices[i], &d->points[j]);
+			result = elk_device_add_point(ctx, devices[i], &d->points[j]);
 			if (result != ELK_OK)
 				return build_abort(out, entry_fail(ctx, result, where));
 		}
@@ -2854,7 +2975,7 @@ elk_build(elk_t** out, const elk_options_t* options)
 		for (u32 j = 0; j < d->function_code_count; j++)
 		{
 			snprintf(where, sizeof(where), "%s.function_codes[%u]", device_where, j);
-			result = elk_device_add_function_code(devices[i], d->function_codes[j].code,
+			result = elk_device_add_function_code(ctx, devices[i], d->function_codes[j].code,
 							      d->function_codes[j].fn, d->function_codes[j].user);
 			if (result != ELK_OK)
 				return build_abort(out, entry_fail(ctx, result, where));
@@ -2862,7 +2983,7 @@ elk_build(elk_t** out, const elk_options_t* options)
 		for (u32 j = 0; j < d->point_count; j++)
 		{
 			if (!d->points[j].id.mqtt ||
-			    devices[i]->mqtt_prefix[0])
+			    device_of(ctx, devices[i])->mqtt_prefix[0])
 				continue;
 			entry_where(where, sizeof(where), device_where, "points", d->points[j].name, j);
 			return build_abort(out, fail(ctx, ELK_ERR_INVALID,
@@ -2881,14 +3002,14 @@ elk_build(elk_t** out, const elk_options_t* options)
 								     where, k, (int)sizeof(d->custom_faults[j].name),
 								     d->custom_faults[j].name));
 			}
-			result = elk_device_set_custom_fault(devices[i], &d->custom_faults[j]);
+			result = elk_device_set_custom_fault(ctx, devices[i], &d->custom_faults[j]);
 			if (result != ELK_OK)
 				return build_abort(out, entry_fail(ctx, result, where));
 		}
 		if (d->any_unit)
 		{
 			snprintf(where, sizeof(where), "%s.any_unit", device_where);
-			result = elk_device_set_any_unit(devices[i], true);
+			result = elk_device_set_any_unit(ctx, devices[i], true);
 			if (result != ELK_OK)
 				return build_abort(out, entry_fail(ctx, result, where));
 		}
@@ -2897,7 +3018,7 @@ elk_build(elk_t** out, const elk_options_t* options)
 			entry_where(where, sizeof(where), device_where, "endpoints", d->endpoints[j], j);
 			if (!d->endpoints[j])
 				return build_abort(out, fail(ctx, ELK_ERR_INVALID, "%s: endpoint id is NULL", where));
-			result = elk_device_add_endpoint(devices[i], d->endpoints[j]);
+			result = elk_device_add_endpoint(ctx, devices[i], d->endpoints[j]);
 			if (result != ELK_OK)
 				return build_abort(out, entry_fail(ctx, result, where));
 		}
@@ -2925,7 +3046,7 @@ elk_build(elk_t** out, const elk_options_t* options)
 			continue;
 		entry_where(device_where, sizeof(device_where), NULL, "devices", d->name, i);
 		snprintf(where, sizeof(where), "%s.gateway", device_where);
-		result = elk_device_set_gateway(devices[i], d->gateway, d->gateway_unit);
+		result = elk_device_set_gateway(ctx, devices[i], d->gateway, d->gateway_unit);
 		if (result != ELK_OK)
 			return build_abort(out, entry_fail(ctx, result, where));
 	}
@@ -2975,7 +3096,7 @@ elk_build(elk_t** out, const elk_options_t* options)
 			if (!d->faults[kind])
 				continue;
 			snprintf(where, sizeof(where), "%s.faults[%s]", device_where, FAULT_KIND_NAMES[kind]);
-			result = elk_device_set_fault(devices[i], (elk_fault_kind_t)kind, d->faults[kind]);
+			result = elk_device_set_fault(ctx, devices[i], (elk_fault_kind_t)kind, d->faults[kind]);
 			if (result != ELK_OK)
 				return build_abort(out, entry_fail(ctx, result, where));
 		}
@@ -3663,7 +3784,7 @@ function_trampoline(void* user, device_t* dev, u8 unit, u8 code, const u8* data,
 {
 	const struct function_hook_t*	hook = user;
 	size_t				out  = 0;
-	int				result = hook->fn(hook->user, dev, unit, code, data, len,
+	int				result = hook->fn(hook->user, dev->owner, id_of(dev), unit, code, data, len,
 							  reply, cap, &out);
 
 	*reply_len = out > cap ? cap + 1 : (u32)out;
@@ -3671,16 +3792,18 @@ function_trampoline(void* user, device_t* dev, u8 unit, u8 code, const u8* data,
 }
 
 elk_result_t
-elk_device_add_function_code(elk_device_t* dev, uint8_t code, elk_function_fn fn, void* user)
+elk_device_add_function_code(elk_t* ctx, elk_device_id_t handle, uint8_t code, elk_function_fn fn, void* user)
 {
-	elk_t*		ctx  = dev ? dev->owner : NULL;
+	device_t*	dev = NULL;
 	struct function_hook_t*	hook = NULL;
 	device_custom_fc_t	entry = { 0 };
 	const char*		error = NULL;
 	LOCK(ctx);
+	dev = device_of(ctx, handle);
+	if (!dev)
+		return fail(ctx, ELK_ERR_INVALID, "no device of the context has this id");
 
-	if (!dev ||
-	    !fn ||
+	if (!fn ||
 	    code < 1 ||
 	    code > 127 ||
 	    modbus_fc_is_builtin(code))

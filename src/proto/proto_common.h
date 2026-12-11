@@ -17,7 +17,7 @@
 #include "net/net_udp.h"
 #include "os/os_socket.h"
 
-typedef struct elk_device_t device_t;
+typedef struct device_t device_t;
 typedef struct rng_t rng_t;
 typedef struct fault_decision_t fault_decision_t;
 typedef struct net_obs_t net_obs_t;

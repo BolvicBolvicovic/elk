@@ -48,9 +48,10 @@ ask(elk_client_t* c, uint8_t fc, const uint8_t* data, size_t data_len, uint8_t* 
 }
 
 static int
-reverse_fn(void* user, elk_device_t* dev, uint8_t unit, uint8_t fc, const uint8_t* data, size_t len,
+reverse_fn(void* user, elk_t* ctx, elk_device_id_t dev, uint8_t unit, uint8_t fc, const uint8_t* data, size_t len,
 	   uint8_t* reply, size_t cap, size_t* reply_len)
 {
+	(void)ctx;
 	(void)user; (void)dev; (void)unit; (void)fc;
 	if (len > cap)
 		return 3;
@@ -61,18 +62,20 @@ reverse_fn(void* user, elk_device_t* dev, uint8_t unit, uint8_t fc, const uint8_
 }
 
 static int
-silent_fn(void* user, elk_device_t* dev, uint8_t unit, uint8_t fc, const uint8_t* data, size_t len,
+silent_fn(void* user, elk_t* ctx, elk_device_id_t dev, uint8_t unit, uint8_t fc, const uint8_t* data, size_t len,
 	  uint8_t* reply, size_t cap, size_t* reply_len)
 {
+	(void)ctx;
 	(void)dev; (void)unit; (void)fc; (void)data; (void)len; (void)reply; (void)cap; (void)reply_len;
 	atomic_fetch_add(&((fx_t*)user)->silent_hits, 1);
 	return ELK_FUNCTION_NO_RESPONSE;
 }
 
 static int
-refusing_fn(void* user, elk_device_t* dev, uint8_t unit, uint8_t fc, const uint8_t* data, size_t len,
+refusing_fn(void* user, elk_t* ctx, elk_device_id_t dev, uint8_t unit, uint8_t fc, const uint8_t* data, size_t len,
 	    uint8_t* reply, size_t cap, size_t* reply_len)
 {
+	(void)ctx;
 	(void)user; (void)dev; (void)unit; (void)fc; (void)data; (void)len; (void)reply; (void)cap; (void)reply_len;
 	return 5;
 }
@@ -123,7 +126,7 @@ server_down(fx_t* fx)
 static bool
 fx_start(fx_t* fx, elk_transport_t mode)
 {
-	elk_device_t* dev;
+	elk_device_id_t dev;
 
 	memset(fx, 0, sizeof(*fx));
 	fx->transport = mode;
@@ -132,31 +135,31 @@ fx_start(fx_t* fx, elk_transport_t mode)
 	if (!fx->ctx || fx->port == 0)
 		return false;
 	elk_add_device(fx->ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "client-test", &dev);
-	if (!dev)
+	if (dev.index == ELK_DEVICE_NONE.index)
 		return false;
-	if (elk_device_add_endpoint(dev, "ep") != ELK_OK)
+	if (elk_device_add_endpoint(fx->ctx, dev, "ep") != ELK_OK)
 		return false;
-	if (!ts_add_u16_points(dev, ELK_HOLDING, 40, 100))
+	if (!ts_add_u16_points(fx->ctx, dev, ELK_HOLDING, 40, 100))
 		return false;
-	if (!ts_add_u16_points(dev, ELK_INPUT, 4, 200))
+	if (!ts_add_u16_points(fx->ctx, dev, ELK_INPUT, 4, 200))
 		return false;
 	for (uint32_t i = 0; i < COIL_COUNT; i++)
 	{
 		elk_point_t p = { .id.modbus.space = ELK_COIL, .id.modbus.address = i, .type = ELK_TYPE_BOOL, .value = i & 1, .readable = true };
 
-		if (elk_device_add_point(dev, &p) != ELK_OK)
+		if (elk_device_add_point(fx->ctx, dev, &p) != ELK_OK)
 			return false;
 	}
 	for (uint32_t i = 0; i < 8; i++)
 	{
 		elk_point_t p = { .id.modbus.space = ELK_DISCRETE, .id.modbus.address = i, .type = ELK_TYPE_BOOL, .value = !(i & 1), .readable = true };
 
-		if (elk_device_add_point(dev, &p) != ELK_OK)
+		if (elk_device_add_point(fx->ctx, dev, &p) != ELK_OK)
 			return false;
 	}
-	return elk_device_add_function_code(dev, CUSTOM_FC, reverse_fn, fx) == ELK_OK &&
-	       elk_device_add_function_code(dev, SILENT_FC, silent_fn, fx) == ELK_OK &&
-	       elk_device_add_function_code(dev, REFUSING_FC, refusing_fn, fx) == ELK_OK &&
+	return elk_device_add_function_code(fx->ctx, dev, CUSTOM_FC, reverse_fn, fx) == ELK_OK &&
+	       elk_device_add_function_code(fx->ctx, dev, SILENT_FC, silent_fn, fx) == ELK_OK &&
+	       elk_device_add_function_code(fx->ctx, dev, REFUSING_FC, refusing_fn, fx) == ELK_OK &&
 	       server_up(fx);
 }
 
@@ -491,7 +494,7 @@ static void
 serial_round_trip(elk_transport_t server_mode, elk_transport_t client_mode)
 {
 	elk_t*		ctx = NULL;
-	elk_device_t*	dev = NULL;
+	elk_device_id_t	dev = ELK_DEVICE_NONE;
 	elk_point_t		p = { .id.modbus.space = ELK_HOLDING, .id.modbus.address = 0, .type = ELK_TYPE_U16, .value = 4242, .readable = true };
 	elk_endpoint_options_t so = elk_endpoint_options_defaults();
 	elk_client_options_t co = elk_client_options_defaults();
@@ -504,11 +507,11 @@ serial_round_trip(elk_transport_t server_mode, elk_transport_t client_mode)
 	fixture.ctx = ctx;
 	DEFER(fx_stop, &fixture);
 	elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "serial", &dev);
-	ASSERT_EQ(dev != NULL);
-	ASSERT_EQ(elk_device_add_endpoint(dev, "ep"), ELK_OK);
-	ASSERT_EQ(elk_device_add_point(dev, &p), ELK_OK);
+	ASSERT_EQ(dev.index != ELK_DEVICE_NONE.index);
+	ASSERT_EQ(elk_device_add_endpoint(ctx, dev, "ep"), ELK_OK);
+	ASSERT_EQ(elk_device_add_point(ctx, dev, &p), ELK_OK);
 	p.id.modbus.address = 1;
-	ASSERT_EQ(elk_device_add_point(dev, &p), ELK_OK);
+	ASSERT_EQ(elk_device_add_point(ctx, dev, &p), ELK_OK);
 	so.transport    = server_mode;
 	so.id      = "ep";
 	elk_endpoint_create(ctx, &so, &fixture.endpoint);

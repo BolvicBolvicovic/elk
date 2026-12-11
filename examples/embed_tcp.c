@@ -43,7 +43,7 @@ int
 main(void)
 {
 	elk_t*	ctx = NULL;
-	elk_device_t* dev      = NULL;
+	elk_device_id_t dev      = ELK_DEVICE_NONE;
 	elk_endpoint_t* endpoint   = NULL;
 	elk_endpoint_options_t options = elk_endpoint_options_defaults();
 	int		client    = -1;
@@ -76,7 +76,7 @@ main(void)
 	}
 	dev = elk_find_device(ctx, 1);
 	endpoint = elk_endpoint_at(ctx, 0);
-	if (!dev || !endpoint)
+	if (dev.index == ELK_DEVICE_NONE.index || !endpoint)
 	{
 		fprintf(stderr, "build: the device or endpoint is missing\n");
 		goto done;
@@ -130,7 +130,7 @@ main(void)
 	{
 		double value = 0;
 
-		if (elk_device_get_value(dev, ELK_HOLDING, 10, &value) != ELK_OK || value != 1234)
+		if (elk_device_get_value(ctx, dev, ELK_HOLDING, 10, &value) != ELK_OK || value != 1234)
 			goto done;
 	}
 	puts("read holding register 10 = 1234 over TCP");

@@ -88,7 +88,7 @@ add(device_t* dev, point_t p)
 static u32 g_point_calls;
 
 static void
-count_point(void* user, elk_device_t* dev, const elk_access_t* access)
+count_point(void* user, device_t* dev, const device_access_t* access)
 {
 	(void)user;
 	(void)dev;
@@ -306,10 +306,11 @@ TEST(WatchSamplingRunsNoPointCallbacksAndCountsNothing)
 	ramp.ramp = (ramp_params_t){ .from = 0, .to = 100, .step = 1, .every_ms = 10, .mode = RAMP_WRAP };
 	add(dev, ramp);
 	add(dev, point(SPACE_HOLDING, 1, VT_U16, 0));
-	ASSERT_EQ(elk_point_on_read((elk_device_t*)dev, ELK_HOLDING, 0, count_point, NULL), ELK_OK);
-	ASSERT_EQ(elk_point_on_read((elk_device_t*)dev, ELK_HOLDING, 1, count_point, NULL), ELK_OK);
-	ASSERT_EQ(elk_point_on_write((elk_device_t*)dev, ELK_HOLDING, 0, count_point, NULL), ELK_OK);
-	ASSERT_EQ(elk_point_on_write((elk_device_t*)dev, ELK_HOLDING, 1, count_point, NULL), ELK_OK);
+	dev->points[0].on_read = count_point;
+	dev->points[1].on_read = count_point;
+	dev->points[0].on_write = count_point;
+	dev->points[1].on_write = count_point;
+	dev->point_hooks = 4;
 	w = watch_new(arena, devs, 1);
 	g_point_calls = 0;
 

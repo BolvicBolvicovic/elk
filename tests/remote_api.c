@@ -54,8 +54,8 @@ TEST(RemoteApiQueuesHostRequests)
 {
 	elk_t*		ctx = NULL;
 	elk_t*		other = NULL;
-	elk_device_t*	dev = NULL;
-	elk_device_t*	stranger = NULL;
+	elk_device_id_t	dev = ELK_DEVICE_NONE;
+	elk_device_id_t	stranger = ELK_DEVICE_NONE;
 	elk_client_options_t	o = elk_client_options_defaults();
 	elk_endpoint_options_t	so = elk_endpoint_options_defaults();
 	elk_endpoint_t*	silent = NULL;
@@ -71,11 +71,11 @@ TEST(RemoteApiQueuesHostRequests)
 	DEFER(ts_defer_destroy, &other);
 	ASSERT_EQ(elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "dev", &dev), ELK_OK);
 	ASSERT_EQ(elk_add_device(other, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "stranger", &stranger), ELK_OK);
-	ASSERT_EQ(elk_device_add_point(dev, &reg), ELK_OK);
-	ASSERT_EQ(elk_device_add_point(dev, &bit), ELK_OK);
-	ASSERT_EQ(elk_device_add_point(dev, &text), ELK_OK);
-	ASSERT_EQ(elk_device_add_point(stranger, &reg), ELK_OK);
-	ASSERT_EQ(elk_device_add_endpoint(stranger, "ep"), ELK_OK);
+	ASSERT_EQ(elk_device_add_point(ctx, dev, &reg), ELK_OK);
+	ASSERT_EQ(elk_device_add_point(ctx, dev, &bit), ELK_OK);
+	ASSERT_EQ(elk_device_add_point(ctx, dev, &text), ELK_OK);
+	ASSERT_EQ(elk_device_add_point(other, stranger, &reg), ELK_OK);
+	ASSERT_EQ(elk_device_add_endpoint(other, stranger, "ep"), ELK_OK);
 	/* The PLC is an endpoint that is never stepped: it accepts the connection and never answers. */
 	so.id = "ep";
 	so.port = ts_free_port();
@@ -102,8 +102,8 @@ TEST(RemoteApiQueuesHostRequests)
 	ASSERT_EQ(elk_remote_read(ctx, "plc", 0, ELK_INPUT, 3, dev, ELK_COIL, 6), ELK_ERR_INVALID);	/* register into a bit */
 	ASSERT_EQ(elk_remote_read(ctx, "plc", 0, ELK_COIL, 3, dev, ELK_HOLDING, 7), ELK_ERR_INVALID);	/* bit into a register */
 	ASSERT_EQ(elk_remote_read(ctx, "plc", 0, ELK_HOLDING, 3, dev, ELK_HOLDING, 20), ELK_ERR_INVALID);	/* string */
-	ASSERT_EQ(elk_remote_read(ctx, "plc", 0, ELK_HOLDING, 3, stranger, ELK_HOLDING, 7), ELK_ERR_INVALID);
-	ASSERT_EQ(elk_remote_read(ctx, "plc", 0, ELK_HOLDING, 3, NULL, ELK_HOLDING, 7), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_remote_read(ctx, "plc", 0, ELK_HOLDING, 3, ((elk_device_id_t){ .index = 1 }), ELK_HOLDING, 7), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_remote_read(ctx, "plc", 0, ELK_HOLDING, 3, ELK_DEVICE_NONE, ELK_HOLDING, 7), ELK_ERR_INVALID);
 	ASSERT_EQ(elk_remote_info(ctx, "plc", &info), ELK_OK);
 	ASSERT_EQ(info.queued + info.sent, 4);
 
@@ -118,7 +118,7 @@ TEST(RemoteApiQueuesHostRequests)
 
 /* The PLC of the tests below: an endpoint with holding register 3, stepped by the test itself. */
 static elk_t*
-plc_create(uint16_t* port, elk_device_t** dev)
+plc_create(uint16_t* port, elk_device_id_t* dev)
 {
 	elk_t*			plc = NULL;
 	elk_endpoint_t*		endpoint = NULL;
@@ -130,8 +130,8 @@ plc_create(uint16_t* port, elk_device_t** dev)
 	so.id   = "ep";
 	so.port = *port = ts_free_port();
 	if (elk_add_device(plc, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "plc", dev) != ELK_OK ||
-	    elk_device_add_point(*dev, &reg) != ELK_OK ||
-	    elk_device_add_endpoint(*dev, "ep") != ELK_OK ||
+	    elk_device_add_point(plc, *dev, &reg) != ELK_OK ||
+	    elk_device_add_endpoint(plc, *dev, "ep") != ELK_OK ||
 	    elk_endpoint_create(plc, &so, &endpoint) != ELK_OK)
 	{
 		elk_destroy(plc);
@@ -144,7 +144,7 @@ TEST(RemoteApiStepServesRemotesWithoutEndpointsOrDevices)
 {
 	elk_t*			ctx = NULL;
 	elk_t*			plc = NULL;
-	elk_device_t*		dev = NULL;
+	elk_device_id_t		dev = ELK_DEVICE_NONE;
 	elk_client_options_t	o = elk_client_options_defaults();
 	elk_remote_info_t	info = { 0 };
 	elk_poll_fd_t		fds[8];
@@ -176,7 +176,7 @@ TEST(RemoteApiStepServesRemotesWithoutEndpointsOrDevices)
 		ASSERT_EQ(elk_remote_info(ctx, "plc", &info), ELK_OK);
 	}
 	ASSERT(info.ok && info.sent == 1);
-	ASSERT_EQ(elk_device_get_value(dev, ELK_HOLDING, 3, &value), ELK_OK);
+	ASSERT_EQ(elk_device_get_value(plc, dev, ELK_HOLDING, 3, &value), ELK_OK);
 	ASSERT_EQ(value, 42.0);
 
 	/* A stop makes the host step at once and ends that run; a later step serves the remotes again. */
@@ -200,7 +200,7 @@ TEST(RemoteApiRunWithoutAnEndpointWaitsWithoutTheLock)
 {
 	elk_t*			ctx = NULL;
 	elk_t*			plc = NULL;
-	elk_device_t*		dev = NULL;
+	elk_device_id_t		dev = ELK_DEVICE_NONE;
 	elk_client_options_t	o = elk_client_options_defaults();
 	elk_remote_info_t	info = { 0 };
 	pthread_t		thread;
