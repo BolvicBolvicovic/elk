@@ -196,10 +196,10 @@ free; the cost of churn is that every change is paid again in Python, wasm and t
      after the call, because their callbacks are Python objects). `elk_build()` sizes its arena
      from the description (`device_arena_bytes()`, `endpoint_arena_bytes()`,
      `remote_hub_arena_bytes()`), up to 256 MB, and still chains if a description needs more. Still
-     open: the config loader uses the imperative path, the playground's C example is not switched,
-     and machines, point actions and links are not fields
-     — machines and point actions have no programmatic API either, so they need a design before
-     they can be described.
+     open: the config loader uses the imperative path, and links are not fields.
+   - Machines and point actions are not fields and are not planned to be: they stay config forms,
+     and C and Python get the same effects with callbacks (point callbacks and device hooks). The
+     config loader attaches them to the devices it builds.
    - References inside the description: by name in what people write (config, Python), resolved to
      indices at build time; C may use indices directly.
    - C options structs are ZII (zero-initialized means nothing set), with defaults macros where a
@@ -207,9 +207,8 @@ free; the cost of churn is that every change is paid again in Python, wasm and t
      are tagged unions, not a nullable pointer or loose fields per case.
    - The description mirrors the config field for field: everything a config form can express is a
      field of the matching description struct, so a device is one statically defined struct, not a
-     sequence of `elk_add_*` calls. The exceptions are handlers, which are registered as callbacks
-     where the config writes machine statements. The playground's C example switches to it, so the
-     parity is visible where a newcomer looks first.
+     sequence of `elk_add_*` calls. The exceptions are handlers: where a config writes statements
+     (function codes, custom faults, machines, point actions), a program registers callbacks.
    - One call fails in many places, so errors name the entry
      (`devices[3].points[7]: address overlaps devices[3].points[2]`).
    - Public structs need no size or version field before 1.0; layouts change freely and the Python

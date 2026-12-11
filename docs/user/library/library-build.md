@@ -189,9 +189,10 @@ values)]`, `fifos=[(address, values)]`, `canopen_objects=[(node, index, subindex
 
 This is the first slice of the declarative path. It covers devices, points, device faults, endpoint
 bindings, endpoint options, endpoint faults and remotes, including the terminal UI interval, and
-the device data above. Compared with a config, these are still missing from the options: machines,
-point actions and links. Add them with the existing imperative calls after
-`elk_build()` returns, exactly as a program that builds its devices by hand does.
+the device data above. Compared with a config, links are still missing from the options.
+
+Machines and point actions are config forms only. A program gets the same effects with the point
+callbacks (`on_read`, `on_write`) and the device hooks.
 
 ## Example
 
