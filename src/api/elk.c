@@ -3175,14 +3175,8 @@ elk_step(elk_t* ctx, int max_wait_ms)
 		rc = ELK_STEP_CONTINUE;
 	if (rc == ELK_STEP_CONTINUE)
 	{
-		if (!live &&
-		    !ctx->remotes.count)
-		{
-			/* Devices only: sleep out the frame. */
-			if (max_wait_ms)
-				(void)os_wait(NULL, 0, max_wait_ms);
-		}
-		else if (!frame_wait(ctx, max_wait_ms, &waited))
+		/* With devices only the table is empty and the frame is slept out, the lock free too. */
+		if (!frame_wait(ctx, max_wait_ms, &waited))
 			rc = ELK_STEP_ERROR;
 		else if (waited &&
 			 live)
