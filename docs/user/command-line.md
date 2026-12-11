@@ -68,8 +68,8 @@ unit 1 holding 0 = 600
 With `--log-format json` each line is a JSON object instead:
 
 ```text
-{"unit":1,"space":"input","address":1,"value":1}
-{"unit":1,"space":"holding","address":0,"value":600}
+{"modbus_id":1,"space":"input","address":1,"value":1}
+{"modbus_id":1,"space":"holding","address":0,"value":600}
 ```
 
 An interval outside 10-60000, or one that is not a number, exits with status 2. The interval is

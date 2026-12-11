@@ -27,7 +27,7 @@ enum
 	MAX_BITS     = 2000,
 	POINTS_DEFAULT_LIMIT = 100,
 	POINTS_MAX_LIMIT     = 200,	/* ~125 bytes each without a note */
-	POINT_ENTRY_MAX      = 1300,	/* worst entry: fields, a name and a note, each escaped to 6 bytes per byte */
+	POINT_ENTRY_MAX      = 1450,	/* worst entry: fields, a name, a note and a unit, each escaped to 6 bytes per byte */
 	ACTIONS_DEFAULT_LIMIT = 50,
 	ACTIONS_MAX_LIMIT    = 256,
 	ACTION_ENTRY_MAX     = 4096,	/* worst case of one listed action: 16 params with 63-char names */
@@ -363,6 +363,7 @@ list_points(const device_t* dev, space_kind_t space, u32 from, u32 limit, char* 
 	u32		next = ADDRESS_SPACE_SIZE;
 	char		note[6 * DEVICE_NOTE_MAX];
 	char		name[6 * DEVICE_POINT_NAME_MAX];
+	char		unit[6 * DEVICE_UNIT_MAX];
 
 	put(out, cap, &used, "{\"points\":[");
 	for (u32 a = from; a < ADDRESS_SPACE_SIZE; a++)
@@ -387,17 +388,22 @@ list_points(const device_t* dev, space_kind_t space, u32 from, u32 limit, char* 
 		note[0] = '\0';
 		if (pt->note)
 			log_json_escape(note, sizeof(note), pt->note);
+		unit[0] = '\0';
+		if (pt->unit)
+			log_json_escape(unit, sizeof(unit), pt->unit);
 		name[0] = '\0';
 		if (pt->name)
 			log_json_escape(name, sizeof(name), pt->name);
 		put(out, cap, &used,
 		    "%s{\"address\":%u,\"name\":\"%s\",\"registers\":%u,\"type\":\"%s\","
 		    "\"kind\":\"%s\",\"readable\":%s,\"read_only\":%s,"
-		    "\"word_order\":\"%s\",\"byte_order\":\"%s\"%s%s%s}",
+		    "\"word_order\":\"%s\",\"byte_order\":\"%s\"%s%s%s%s%s%s}",
 		    n ? "," : "", a, name, point_width(pt), VALUE_TYPE_NAMES[pt->type],
 		    KINDS[pt->kind], pt->readable ? "true" : "false",
 		    pt->read_only ? "true" : "false",
 		    WORD_ORDER_NAMES[pt->order], BYTE_ORDER_NAMES[pt->byte_order],
+		    pt->unit ? ",\"unit\":\"" : "", unit,
+		    pt->unit ? "\"" : "",
 		    pt->note ? ",\"note\":\"" : "", note, pt->note ? "\"" : "");
 		n++;
 	}

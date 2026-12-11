@@ -36,8 +36,8 @@ option `-t, --tui[=MS]` turns it on and wins over the file. From a program, use
   (Windows 10 or newer).
 - **Otherwise** (a pipe, a file, or `--log-format json`) the view prints a full snapshot first and then
   only the points whose value changed, one line per point, as `unit U table A = VALUE` or as a JSON
-  object with `--log-format json`. A point with a note gets `  # note` after the value in text lines and
-  `"note":"..."` in JSON lines. Log lines stay on stderr.
+  object with `--log-format json`. A point with a unit gets ` unit` after the value in text lines and
+  `"unit":"..."` in JSON lines (the Modbus id is `"modbus_id"` there); a point with a note gets `  # note` and `"note":"..."`. Log lines stay on stderr.
 
 Values are decoded as configured: integers and floats as numbers, coils and discrete inputs as `0` or
 `1`, string points as quoted text. Reads go through the device like a host read, so ramps, models and

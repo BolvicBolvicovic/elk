@@ -989,7 +989,7 @@ parse_point(form_ctx_t* ctx, s7_pointer item, device_t* dev)
 {
 	FORM_SCOPE(ctx, item);
 	static const char* const keys[] = { "type", "word-order", "byte-order", "length", "padding", "static", "ramp", "sine", "lag", "clock",
-		"noise", "degradation", "count", "note", "id", "on-read", "on-write" };
+		"noise", "degradation", "count", "note", "unit", "id", "on-read", "on-write" };
 	static const char* const flags[] = { "readable", "writable" };
 	s7_pointer	options = s7_cddr(item);
 	elk_point_t	in      = { .id.modbus.space = ELK_SPACE_NONE };
@@ -999,6 +999,8 @@ parse_point(form_ctx_t* ctx, s7_pointer item, device_t* dev)
 	const char*	text    = NULL;
 	const char*	mqtt    = NULL;
 	const char*	shared  = NULL;
+	const char*	unit_text   = NULL;
+	const char*	shared_unit = NULL;
 	const char*	invalid = NULL;
 	char		padding = '\0';
 	s64		count   = 1;
@@ -1087,6 +1089,12 @@ parse_point(form_ctx_t* ctx, s7_pointer item, device_t* dev)
 	    strlen(text) >= DEVICE_NOTE_MAX)
 		return form_fail(ctx, "%s: note is longer than %d bytes", form_text(ctx, item), DEVICE_NOTE_MAX - 1);
 
+	if (!form_opt_string(ctx, options, "unit", &unit_text))
+		return false;
+	if (unit_text &&
+	    strlen(unit_text) >= DEVICE_UNIT_MAX)
+		return form_fail(ctx, "%s: unit is longer than %d bytes", form_text(ctx, item), DEVICE_UNIT_MAX - 1);
+
 	if (!form_opt_int(ctx, options, "count", 1, 65536, &count))
 		return false;
 
@@ -1143,6 +1151,7 @@ parse_point(form_ctx_t* ctx, s7_pointer item, device_t* dev)
 			point.name = suffixed;
 		}
 		point.note       = i == 0 ? text : NULL;
+		point.unit       = i == 0 ? unit_text : NULL;
 		point.mqtt_topic = i == 0 ? mqtt : NULL;
 		error = device_add_point(dev, &point);
 		if (error)
@@ -1151,11 +1160,13 @@ parse_point(form_ctx_t* ctx, s7_pointer item, device_t* dev)
 		if (i == 0)
 		{
 			shared = dev->points[dev->point_count - 1].note;
+			shared_unit = dev->points[dev->point_count - 1].unit;
 			mqtt   = dev->points[dev->point_count - 1].mqtt_topic;
 		}
 		else
 		{
 			dev->points[dev->point_count - 1].note       = shared;
+			dev->points[dev->point_count - 1].unit       = shared_unit;
 			dev->points[dev->point_count - 1].mqtt_topic = NULL;
 		}
 	}

@@ -165,6 +165,7 @@ wasm_layout(void)
 	FIELD(elk_point_t, kind);
 	FIELD(elk_point_t, read_only);
 	FIELD(elk_point_t, note);
+	FIELD(elk_point_t, unit);
 	emit("},\"fault\":{\"size\":%zu", sizeof(elk_fault_t));
 	FIELD(elk_fault_t, percent);
 	FIELD(elk_fault_t, delay_ms);

@@ -180,15 +180,20 @@ tui_render_lines(tui_t* tui, device_t* const* devices, u32 count, bool all, u64 
 			{
 				char escaped[6 * DEVICE_NOTE_MAX] = "";
 				char name[6 * DEVICE_POINT_NAME_MAX] = "";
+				char unit[6 * DEVICE_UNIT_MAX] = "";
 
 				if (point->note)
 					log_json_escape(escaped, sizeof(escaped), point->note);
+				if (point->unit)
+					log_json_escape(unit, sizeof(unit), point->unit);
 				if (point->space == SPACE_NONE &&
 				    point->name)
 					log_json_escape(name, sizeof(name), point->name);
-				fprintf(out, "{\"unit\":%u,\"space\":\"%s\",\"address\":%u,%s%s%s\"value\":%s%s%s%s}\n",
+				fprintf(out, "{\"modbus_id\":%u,\"space\":\"%s\",\"address\":%u,%s%s%s\"value\":%s%s%s%s%s%s%s}\n",
 					dev->unit_id, space_name(point->space), point->address,
 					name[0] ? "\"name\":\"" : "", name, name[0] ? "\"," : "", value,
+					point->unit ? ",\"unit\":\"" : "", unit,
+					point->unit ? "\"" : "",
 					point->note ? ",\"note\":\"" : "", escaped, point->note ? "\"" : "");
 			}
 			else
@@ -197,8 +202,10 @@ tui_render_lines(tui_t* tui, device_t* const* devices, u32 count, bool all, u64 
 
 				/* An unmapped point has no address: its name (if any) takes the place of one. */
 				snprintf(addr, sizeof(addr), "%u", point->address);
-				fprintf(out, "unit %u %s %s = %s%s%s\n", dev->unit_id, space_name(point->space),
+				fprintf(out, "unit %u %s %s = %s%s%s%s%s\n", dev->unit_id, space_name(point->space),
 					point->space != SPACE_NONE ? addr : point->name ? point->name : "-", value,
+					point->unit ? " " : "",
+					point->unit ? point->unit : "",
 					point->note ? "  # " : "", point->note ? point->note : "");
 			}
 		}

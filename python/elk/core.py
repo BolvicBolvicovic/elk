@@ -860,6 +860,7 @@ class PointInfo:
     @param readable True when the point answers Modbus client reads (FC 01-04); always False for an unmapped point.
     @param name The point name; None when unnamed.
     @param mqtt_topic The MQTT topic of the point, relative to the device prefix; None when it is not published.
+    @param unit The unit of the point (`"degC"`); empty when none.
     """
     space: Space
     address: int
@@ -877,6 +878,7 @@ class PointInfo:
     readable: bool = False
     name: Optional[str] = None
     mqtt_topic: Optional[str] = None
+    unit: str = ""
 
 
 @dataclass
@@ -1380,7 +1382,7 @@ class Device:
     @_locked
     def add_point(self, *args, ids=None, space=None, address=None, name=None, type=_UNSET, value=0,
                   word_order="high-first", ramp=None, byte_order="big", length=0, text=None,
-                  read_only=False, writable=None, clock=None, clock_utc=False, note=None,
+                  read_only=False, writable=None, clock=None, clock_utc=False, note=None, unit=None,
                   sine=None, lag=None, noise=None, degradation=None, on_read=None, on_write=None,
                   modbus=None, mqtt=None, readable=None):
         """@brief Adds a point.
@@ -1389,7 +1391,7 @@ class Device:
 
         ```python
         dev.add_point("temperature", type="f32", value=3.14, modbus=("holding", 0),
-                      readable=True, mqtt="/temperature", note="deg C")
+                      readable=True, mqtt="/temperature", unit="degC")
         ```
 
         The first argument is the point name (1 to 63 lowercase letters, digits or `-`, like the
@@ -1446,6 +1448,7 @@ class Device:
         @param clock `"year"`, `"month"`, `"day"`, `"weekday"`, `"hour"`, `"minute"`, `"second"` or `"unix"`: an integer register that shows that field of the wall clock (`"unix"` needs 32 bits and is always UTC); excludes `ramp`.
         @param clock_utc Show the clock field in UTC rather than local time.
         @param note A short note (at most 127 bytes of UTF-8) shown next to the point in the register view and the web UI.
+        @param unit The unit of the value, such as `"degC"` or `"bar"` (at most 15 bytes of UTF-8). Metadata only; numeric points only, an error on bool, string and clock points.
         @param sine A Sine or dict: the point follows a sine wave (registers only).
         @param lag A Lag or dict: the point follows a goal with a first-order lag (registers only).
         @param noise A Noise or dict added to the value (registers only).
@@ -1459,7 +1462,7 @@ class Device:
         p, refs = _point_c(*args, ids=ids, space=space, address=address, name=name, type=type,
                            value=value, word_order=word_order, ramp=ramp, byte_order=byte_order,
                            length=length, text=text, read_only=read_only, writable=writable,
-                           clock=clock, clock_utc=clock_utc, note=note, sine=sine, lag=lag,
+                           clock=clock, clock_utc=clock_utc, note=note, unit=unit, sine=sine, lag=lag,
                            noise=noise, degradation=degradation, on_read=on_read, on_write=on_write,
                            modbus=modbus, mqtt=mqtt, readable=readable)
         code = lib.elk_device_add_point(self._live(), ctypes.byref(p))
@@ -2269,7 +2272,7 @@ class Device:
                                  WordOrder(c.word_order), ByteOrder(c.byte_order), c.length,
                                  bool(c.read_only), (c.note or b"").decode("utf-8", "replace"), kind,
                                  sine, lag, noise, degradation, bool(c.readable), _decode(c.name),
-                                 _decode(c.id.mqtt)))
+                                 _decode(c.id.mqtt), (c.unit or b"").decode("utf-8", "replace")))
         return out
 
     @_locked
@@ -4564,7 +4567,7 @@ def _set_static_value(p, value):
 
 def _point_c(*args, ids=None, space=None, address=None, name=None, type=_UNSET, value=0,
               word_order="high-first", ramp=None, byte_order="big", length=0, text=None,
-              read_only=False, writable=None, clock=None, clock_utc=False, note=None,
+              read_only=False, writable=None, clock=None, clock_utc=False, note=None, unit=None,
               sine=None, lag=None, noise=None, degradation=None, on_read=None, on_write=None,
               modbus=None, mqtt=None, readable=None):
 
@@ -4574,7 +4577,7 @@ def _point_c(*args, ids=None, space=None, address=None, name=None, type=_UNSET, 
 
     ```python
     dev.add_point("temperature", type="f32", value=3.14, modbus=("holding", 0),
-                  readable=True, mqtt="/temperature", note="deg C")
+                  readable=True, mqtt="/temperature", unit="degC")
     ```
 
     The first argument is the point name (1 to 63 lowercase letters, digits or `-`, like the
@@ -4630,6 +4633,7 @@ def _point_c(*args, ids=None, space=None, address=None, name=None, type=_UNSET, 
     @param clock `"year"`, `"month"`, `"day"`, `"weekday"`, `"hour"`, `"minute"`, `"second"` or `"unix"`: an integer register that shows that field of the wall clock (`"unix"` needs 32 bits and is always UTC); excludes `ramp`.
     @param clock_utc Show the clock field in UTC rather than local time.
     @param note A short note (at most 127 bytes of UTF-8) shown next to the point in the register view and the web UI.
+    @param unit The unit of the value, such as `"degC"` or `"bar"` (at most 15 bytes of UTF-8). Metadata only; numeric points only, an error on bool, string and clock points.
     @param sine A Sine or dict: the point follows a sine wave (registers only).
     @param lag A Lag or dict: the point follows a goal with a first-order lag (registers only).
     @param noise A Noise or dict added to the value (registers only).
@@ -4751,6 +4755,8 @@ def _point_c(*args, ids=None, space=None, address=None, name=None, type=_UNSET, 
     p.read_only = bool(read_only) or (writable_kind and not writable)
     if note:
         p.note = note.encode("utf-8")
+    if unit:
+        p.unit = unit.encode("utf-8")
     if text is not None:
         if p.type != ValueType.STRING:
             raise ElkError("text only applies to type \"string\"")

@@ -120,8 +120,8 @@ device_arena_bytes(u32 points)
 	bytes += (u64)DEVICE_MAX_FILES * sizeof(device_file_t);
 	bytes += (u64)DEVICE_MAX_FIFOS * sizeof(device_fifo_t);
 	bytes += (u64)DEVICE_MAX_CANOPEN_OBJECTS * sizeof(device_canopen_object_t);
-	/* device_add_point() copies each name, note and MQTT topic. */
-	bytes += (u64)points * (DEVICE_POINT_NAME_MAX + DEVICE_NOTE_MAX + DEVICE_MQTT_TOPIC_MAX);
+	/* device_add_point() copies each name, note, unit and MQTT topic. */
+	bytes += (u64)points * (DEVICE_POINT_NAME_MAX + DEVICE_NOTE_MAX + DEVICE_UNIT_MAX + DEVICE_MQTT_TOPIC_MAX);
 	return (u32)bytes;
 }
 
@@ -399,6 +399,17 @@ validate_point(const device_t* dev, const point_t* point)
 	    strlen(point->note) >= DEVICE_NOTE_MAX)
 		return "note is longer than 127 bytes";
 
+	if (point->unit &&
+	    point->unit[0])
+	{
+		if (strlen(point->unit) >= DEVICE_UNIT_MAX)
+			return "unit is longer than 15 bytes";
+		if (point->type == VT_BOOL ||
+		    point->type == VT_STRING ||
+		    point->kind == POINT_CLOCK)
+			return "a unit needs a numeric point (not bool, string or clock)";
+	}
+
 	if (point->mqtt_topic &&
 	    !device_mqtt_topic_ok(point->mqtt_topic))
 		return "mqtt topic must be 1 to 255 bytes without '+' or '#'";
@@ -660,6 +671,7 @@ device_add_point(device_t* dev, const point_t* point)
 	char*		name = NULL;
 	char*		text = NULL;
 	char*		note = NULL;
+	char*		unit_text = NULL;
 
 	if (error)
 		return error;
@@ -699,6 +711,17 @@ device_add_point(device_t* dev, const point_t* point)
 		memcpy(note, point->note, len);
 	}
 
+	if (point->unit &&
+	    point->unit[0])
+	{
+		size_t	len = strlen(point->unit) + 1;
+
+		unit_text = ARENA_PUSH_ARRAY(dev->arena, char, len);
+		if (!unit_text)
+			return "out of memory while storing a unit";
+		memcpy(unit_text, point->unit, len);
+	}
+
 	char*	mqtt_topic = NULL;
 
 	if (point->mqtt_topic &&
@@ -728,6 +751,7 @@ device_add_point(device_t* dev, const point_t* point)
 	dev->points[index].name = name;
 	dev->points[index].text = text;
 	dev->points[index].note = note;
+	dev->points[index].unit = unit_text;
 	dev->points[index].mqtt_topic = mqtt_topic;
 	dev->points[index].words = words;
 	dev->points[index].configured_kind = point->kind;

@@ -52,7 +52,7 @@ main(void)
 	F(P, value.as_u32); F(P, value.as_s32); F(P, value.as_f32);
 	F(P, value.as_u16); F(P, value.as_s16); F(P, value.as_bool); F(P, ramp);
 	F(P, ramp.from); F(P, ramp.to); F(P, ramp.step); F(P, ramp.every_ms); F(P, ramp.mode);
-	F(P, byte_order); F(P, length); F(P, text); F(P, read_only); F(P, clock_field); F(P, clock_utc); F(P, note);
+	F(P, byte_order); F(P, length); F(P, text); F(P, read_only); F(P, clock_field); F(P, clock_utc); F(P, note); F(P, unit);
 	F(P, sine); F(P, lag); F(P, noise); F(P, degradation);
 	F(P, sine.offset); F(P, sine.amplitude); F(P, sine.period_ms); F(P, sine.phase_deg);
 	F(P, lag.target_is_point); F(P, lag.target); F(P, lag.target_space); F(P, lag.target_address);

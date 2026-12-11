@@ -99,7 +99,7 @@ TEST(ViewShowsPointNotes)
 	device_t*	devices[1];
 	tui_t		tui = { .interval_ms = 1000, .table = true, .shown = shown };
 	elk_point_t	p = { .id.modbus.space = ELK_HOLDING, .id.modbus.address = 0, .type = ELK_TYPE_U16, .value.as_u16 = 5,
-			      .note = "Setpoint \"C\"", .readable = true };
+			      .note = "Setpoint \"C\"", .unit = "bar", .readable = true };
 	elk_point_t	q = { .id.modbus.space = ELK_HOLDING, .id.modbus.address = 1, .type = ELK_TYPE_U16, .value.as_u16 = 6, .readable = true };
 	elk_point_t	back;
 	char		text[512];
@@ -122,8 +122,8 @@ TEST(ViewShowsPointNotes)
 	n = fread(text, 1, sizeof(text) - 1, f);
 	text[n] = '\0';
 	fclose(f);
-	ASSERT_EQ(strstr(text, "unit 2 holding 0 = 5  # Setpoint \"C\"\nunit 2 holding 1 = 6\n") != NULL);
-	ASSERT_EQ(strstr(text, "\"value\":5,\"note\":\"Setpoint \\\"C\\\"\"}\n") != NULL);
+	ASSERT_EQ(strstr(text, "unit 2 holding 0 = 5 bar  # Setpoint \"C\"\nunit 2 holding 1 = 6\n") != NULL);
+	ASSERT_EQ(strstr(text, "\"value\":5,\"unit\":\"bar\",\"note\":\"Setpoint \\\"C\\\"\"}\n") != NULL);
 	ASSERT_EQ(strstr(text, "\"value\":6}\n") != NULL);
 	/* A 64-byte note is refused. */
 	p.id.modbus.address = 9;
