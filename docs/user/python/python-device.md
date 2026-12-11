@@ -18,7 +18,7 @@ its body. `SETPOINT`, `MODE` and the other capitalised names are the register ad
 
 ```python
 def build_station(ctx):
-    dev = ctx.add_device(1, "Pump station")
+    dev = ctx.add_device(1, "pump-station")
 
     dev.add_point("holding", SETPOINT, "f32", 2.5)                      # level setpoint, m
     dev.add_point("holding", MODE, "u16", AUTO)

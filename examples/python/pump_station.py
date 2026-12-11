@@ -48,7 +48,7 @@ def build_station(ctx, guards=None):
     your own to keep a handle on the audit trail, or none to get a fresh one. A callback only
     runs once an endpoint serves the device, and never for host calls.
     """
-    dev = ctx.add_device(1, "Pump station")
+    dev = ctx.add_device(1, "pump-station")
     if guards is None:
         guards = Guards(dev)
     guards.dev = dev

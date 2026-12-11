@@ -102,9 +102,6 @@ const char*	form_text(form_ctx_t* ctx, s7_pointer form);
  */
 const char*	form_head_name(s7_pointer form);
 
-/** @brief True if `name` is 1 or more lowercase letters, digits or '-': the one name charset. */
-bool		form_name_ok(const char* name);
-
 /**
  * @brief form_fail_at() for a key that moved into the string right after the parent keyword.
  *

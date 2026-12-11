@@ -285,7 +285,7 @@ curl -s -X PUT -d '{"value":4.5}' localhost:9102/api/devices/1/input/0/value
 ```
 
 ```text
-[{"unit":1,"name":"Pump station","points":{"coil":1,"discrete":3,"input":6,"holding":3}}]
+[{"unit":1,"name":"pump-station","points":{"coil":1,"discrete":3,"input":6,"holding":3}}]
 {"ok":true}
 [4.5]
 ```

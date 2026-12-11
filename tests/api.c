@@ -1806,7 +1806,9 @@ TEST(ApiRejectsBadInput)
 		  strstr(elk_last_error(ctx), "unit id 1") != NULL);
 	memset(name, 'x', sizeof(name) - 1);
 	name[sizeof(name) - 1] = '\0';
-	ASSERT_EQ(elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 2 } }, name, &(elk_device_t*){ NULL }) != ELK_OK && strstr(elk_last_error(ctx), "too long"));
+	ASSERT_EQ(elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 2 } }, name, &(elk_device_t*){ NULL }) != ELK_OK && strstr(elk_last_error(ctx), "must be 1 to 63"));
+	ASSERT_EQ(elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 2 } }, "Pump station", &(elk_device_t*){ NULL }) != ELK_OK &&
+		  strstr(elk_last_error(ctx), "lowercase letters, digits or '-'") != NULL);
 	ASSERT_EQ(elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 2 } }, "ok", &(elk_device_t*){ NULL }), ELK_OK);
 	ASSERT_EQ(elk_add_device(ctx, NULL, "no id", &(elk_device_t*){ NULL }) != ELK_OK &&
 		  strstr(elk_last_error(ctx), "unit id") != NULL);
@@ -2665,6 +2667,43 @@ TEST(ApiRtuTimingMatchesTheServer)
 	ASSERT_EQ(gap == 5 && t35 == 4011);
 }
 
+TEST(ApiRejectsEndpointIdWithOtherCharacters)
+{
+	elk_t*			ctx      = NULL;
+	elk_device_t*		dev      = NULL;
+	elk_endpoint_t*		endpoint = NULL;
+	elk_endpoint_options_t	o        = elk_endpoint_options_defaults();
+
+	ASSERT_EQ(elk_create(&ctx), ELK_OK);
+	DEFER(ts_defer_destroy, &ctx);
+	ASSERT_EQ(elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "dev", &dev), ELK_OK);
+	o.id = "Main_Line";
+	ASSERT_EQ(elk_device_add_endpoint(dev, "Main_Line"), ELK_OK);
+	ASSERT_EQ(elk_endpoint_create(ctx, &o, &endpoint), ELK_ERR_INVALID);
+	ASSERT_EQ(endpoint == NULL && strstr(elk_last_error(ctx), "endpoint id must be 1 to 31") != NULL);
+}
+
+TEST(ApiEndpointRejectsLagWithoutTargetPoint)
+{
+	elk_t*			ctx      = NULL;
+	elk_device_t*		dev      = NULL;
+	elk_endpoint_t*		endpoint = NULL;
+	elk_endpoint_options_t	o        = elk_endpoint_options_defaults();
+	elk_point_t		lag      = { .id.modbus.space = ELK_INPUT, .id.modbus.address = 1, .type = ELK_TYPE_U16,
+					     .kind = ELK_POINT_LAG, .readable = true,
+					     .lag = { .target_is_point = true, .target_space = ELK_HOLDING,
+						      .target_address = 7, .tau_ms = 1000 } };
+
+	ASSERT_EQ(elk_create(&ctx), ELK_OK);
+	DEFER(ts_defer_destroy, &ctx);
+	ASSERT_EQ(elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "dev", &dev), ELK_OK);
+	ASSERT_EQ(elk_device_add_point(dev, &lag), ELK_OK);	/* the target may come later */
+	o.id = "ep";
+	ASSERT_EQ(elk_device_add_endpoint(dev, "ep"), ELK_OK);
+	ASSERT_EQ(elk_endpoint_create(ctx, &o, &endpoint), ELK_ERR_INVALID);
+	ASSERT_EQ(endpoint == NULL && strstr(elk_last_error(ctx), "lag target holding 7") != NULL);
+}
+
 TEST(ApiFailuresSetOutToNullAndKeepText)
 {
 	elk_t*		ctx    = NULL;
@@ -2677,7 +2716,7 @@ TEST(ApiFailuresSetOutToNullAndKeepText)
 	DEFER(ts_defer_destroy, &ctx);
 	ASSERT_EQ(elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "this name is much too long for a device, it has more than 63 bytes", &dev),
 		  ELK_ERR_INVALID);
-	ASSERT_EQ(dev == NULL && strstr(elk_last_error(ctx), "too long") != NULL);
+	ASSERT_EQ(dev == NULL && strstr(elk_last_error(ctx), "must be 1 to 63") != NULL);
 	o.id = "ep";
 	ASSERT_EQ(elk_endpoint_create(ctx, &o, &endpoint), ELK_ERR_INVALID);	/* no devices */
 	ASSERT_EQ(endpoint == NULL && strstr(elk_last_error(ctx), "no devices") != NULL);

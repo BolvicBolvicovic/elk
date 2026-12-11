@@ -12,10 +12,10 @@ Everything the library allocates belongs to a context, created with @ref elk_cre
 elk_t* ctx = NULL;
 elk_create(&ctx);                /* in main() */
 ...
-error = elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = unit } }, "Pump station", &st->dev);
+error = elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = unit } }, "pump-station", &st->dev);
 ```
 
-Every fallible call returns a @ref elk_result_t "elk_result_t": `ELK_OK` or the reason. A call that makes an object (@ref elk_create "elk_create()", @ref elk_add_device "elk_add_device()", @ref elk_endpoint_create "elk_endpoint_create()", @ref elk_client_open "elk_client_open()") hands it back through its last parameter, which is set to NULL on failure. @ref elk_add_device "elk_add_device()" fails on a name that is too long or when the context has 16 devices. The text of the failure is kept by the context: @ref elk_last_error "elk_last_error(ctx)". That is why `build_device()` simply returns what `elk_add_device()` returned.
+Every fallible call returns a @ref elk_result_t "elk_result_t": `ELK_OK` or the reason. A call that makes an object (@ref elk_create "elk_create()", @ref elk_add_device "elk_add_device()", @ref elk_endpoint_create "elk_endpoint_create()", @ref elk_client_open "elk_client_open()") hands it back through its last parameter, which is set to NULL on failure. @ref elk_add_device "elk_add_device()" fails on a name that is too long or has characters other than lowercase letters, digits and `-` or when the context has 16 devices. The text of the failure is kept by the context: @ref elk_last_error "elk_last_error(ctx)". That is why `build_device()` simply returns what `elk_add_device()` returned.
 
 ## Points
 
@@ -260,7 +260,7 @@ if (elk_config_endpoint_options(ctx, &from_config) == ELK_OK)
 
 ```text
 loaded profiles/two-devices.scm: 2 device(s)
-device "Pump station", unit 10: 3 holding, 6 input, 1 coil, 3 discrete points
+device "pump-station", unit 10: 3 holding, 6 input, 1 coil, 3 discrete points
 serving 3 device(s) on 127.0.0.1:41347
 ```
 

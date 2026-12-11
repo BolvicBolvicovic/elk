@@ -461,6 +461,9 @@ const device_t*	device_mqtt_find(device_t* const* devices, u32 count, const char
 const device_t*	device_find_mqtt_clash(device_t* const* devices, u32 count, const device_t* dev,
 				       const char* prefix, u32* point, u32* other_point);
 
+/** @brief Index of the first point from index @p first on that is a lag whose target is no point of @p dev, or DEVICE_MAX_POINTS. */
+u32		device_find_lag_without_target(const device_t* dev, u32 first);
+
 /** @brief Index of the first point of @p dev with an mqtt topic when the device has no mqtt prefix, or DEVICE_MAX_POINTS. */
 u32		device_find_topic_without_prefix(const device_t* dev);
 
