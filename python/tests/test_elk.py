@@ -837,6 +837,14 @@ class BuildTest(unittest.TestCase):
         self.addCleanup(ctx.close)
         self.assertEqual([f.name for f in ctx.devices[0].custom_faults()], ["cf"])
 
+    def test_build_names_a_failing_point_by_name(self):
+        with self.assertRaises(ElkError) as cm:
+            elk.Context.build(elk.BuildDesc(devices=[elk.BuildDevice(name="boiler", points=[
+                {"name": "first", "modbus": ("holding", 0)},
+                {"name": "second", "modbus": ("holding", 0)},
+            ])]))
+        self.assertIn("devices[boiler].points[second]", str(cm.exception))
+
     def test_build_closes_a_half_built_context_on_a_bad_remote(self):
         with self.assertRaises(ElkError):
             elk.Context.build(elk.BuildDesc(

@@ -522,6 +522,7 @@ elk_context_add_remote(elk_t* ctx, const char* name, const elk_client_options_t*
 	char			endpoint[96];
 	const char*		text;
 	bool			serial;
+	elk_result_t		result;
 	LOCK(ctx);
 
 	if (!name ||
@@ -549,7 +550,8 @@ elk_context_add_remote(elk_t* ctx, const char* name, const elk_client_options_t*
 		text = remote_hub_add_mqtt(&ctx->remotes, ctx->arena, name, options->address, port, 0,
 					   ctx->devices, &ctx->device_count, endpoint);
 		if (text)
-			return fail(ctx, ELK_ERR_INVALID, "remote '%s': %s", name, text);
+			return fail(ctx, text == REMOTE_NOMEM_TEXT ? ELK_ERR_NOMEM : ELK_ERR_INVALID,
+				    "remote '%s': %s", name, text);
 		return ELK_OK;
 	}
 	if (!serial &&
@@ -563,14 +565,16 @@ elk_context_add_remote(elk_t* ctx, const char* name, const elk_client_options_t*
 		return fail(ctx, ELK_ERR_INVALID, "remote unit id %u is outside the valid range", unit_id);
 	if (ctx->remotes.count >= REMOTE_MAX)
 		return fail(ctx, ELK_ERR_INVALID, "too many remotes (max %d per context)", ELK_MAX_REMOTES);
-	if (elk_client_open(options, &client) != ELK_OK)
-		return fail(ctx, ELK_ERR_INVALID, "%s", elk_last_error(NULL));
+	result = elk_client_open(options, &client);
+	if (result != ELK_OK)
+		return fail(ctx, result, "%s", elk_last_error(NULL));
 	describe_endpoint(options, endpoint, sizeof(endpoint));
 	text = remote_hub_add(&ctx->remotes, ctx->arena, name, client, unit_id, endpoint);
 	if (text)
 	{
 		elk_client_close(client);
-		return fail(ctx, ELK_ERR_INVALID, "remote '%s': %s", name, text);
+		return fail(ctx, text == REMOTE_NOMEM_TEXT ? ELK_ERR_NOMEM : ELK_ERR_INVALID,
+			    "remote '%s': %s", name, text);
 	}
 	return ELK_OK;
 }
@@ -2633,7 +2637,7 @@ build_abort(elk_t** out, elk_result_t code)
 static void
 entry_where(char* out, size_t size, const char* parent, const char* kind, const char* name, u32 index)
 {
-	char	entry[64];
+	char	entry[128];
 
 	if (name && name[0])
 		snprintf(entry, sizeof(entry), "%s[%s]", kind, name);
@@ -2669,7 +2673,7 @@ elk_build(elk_t** out, const elk_options_t* options)
 	elk_result_t		result;
 	elk_t*			ctx;
 	elk_device_t*		devices[ELK_MAX_DEVICES] = { 0 };
-	char			where[96];
+	char			where[256];
 
 	if (!out)
 		return build_options_error("the context output is required");
@@ -2728,7 +2732,7 @@ elk_build(elk_t** out, const elk_options_t* options)
 			return build_abort(out, entry_fail(ctx, result, device_where));
 		for (u32 j = 0; j < d->point_count; j++)
 		{
-			entry_where(where, sizeof(where), device_where, "points", d->points[j].id.mqtt, j);
+			entry_where(where, sizeof(where), device_where, "points", d->points[j].name, j);
 			result = elk_device_add_point(devices[i], &d->points[j]);
 			if (result != ELK_OK)
 				return build_abort(out, entry_fail(ctx, result, where));
@@ -2746,7 +2750,7 @@ elk_build(elk_t** out, const elk_options_t* options)
 			if (!d->points[j].id.mqtt ||
 			    devices[i]->mqtt_prefix[0])
 				continue;
-			entry_where(where, sizeof(where), device_where, "points", d->points[j].id.mqtt, j);
+			entry_where(where, sizeof(where), device_where, "points", d->points[j].name, j);
 			return build_abort(out, fail(ctx, ELK_ERR_INVALID,
 						     "%s: the point has an mqtt topic but the device has no mqtt prefix (id.mqtt)",
 						     where));

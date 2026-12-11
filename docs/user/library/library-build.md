@@ -110,7 +110,9 @@ A build rejects what a config rejects:
 
 A failed build destroys the half-built context, sets `*out` to NULL and leaves the reason in
 `elk_last_error(NULL)`. The message names the entry as the description does, by its name when it
-has one and by its index otherwise:
+has one and by its index otherwise (a point by its `name`; its MQTT topic is not its name). The result
+code is the one of the failing call: a remote that cannot be added reports `ELK_ERR_NOMEM` or
+`ELK_ERR_UNSUPPORTED` where that is the cause, `ELK_ERR_INVALID` for a bad description:
 
 ```text
 devices[boiler].points[temperature]: holding 0: address overlaps another point

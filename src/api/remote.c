@@ -148,6 +148,8 @@ remote_hub_init(remote_hub_t* hub)
 				   .age_ms = op_age_ms, .forward = op_forward, .cancel = op_cancel };
 }
 
+const char	REMOTE_NOMEM_TEXT[] = "out of memory while creating a remote";
+
 const char*
 remote_hub_add(remote_hub_t* hub, arena_t* arena, const char* name, client_t* client, u8 unit,
 	       const char* endpoint)
@@ -165,7 +167,7 @@ remote_hub_add(remote_hub_t* hub, arena_t* arena, const char* name, client_t* cl
 		return "too many remotes (max 8 per context)";
 	r = ARENA_PUSH_ARRAY_ALIGNED(arena, remote_t, 1, 16);
 	if (!r)
-		return "out of memory while creating a remote";
+		return REMOTE_NOMEM_TEXT;
 	memset(r, 0, sizeof(*r));
 	strcpy(r->name, name);
 	r->client = client;
@@ -194,7 +196,7 @@ remote_hub_add_mqtt(remote_hub_t* hub, arena_t* arena, const char* name, const c
 		return "too many remotes (max 8 per context)";
 	r = ARENA_PUSH_ARRAY_ALIGNED(arena, remote_t, 1, 16);
 	if (!r)
-		return "out of memory while creating a remote";
+		return REMOTE_NOMEM_TEXT;
 	memset(r, 0, sizeof(*r));
 	strcpy(r->name, name);
 	r->mqtt = true;

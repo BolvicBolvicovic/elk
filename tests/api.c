@@ -341,7 +341,7 @@ TEST(ApiBuildNamesTheFailingEntry)
 	const elk_options_t	opts = { .devices = &device, .device_count = 1 };
 	elk_t*		ctx = NULL;
 
-	points[1].id.mqtt = "temperature";
+	points[1].name = "temperature";
 	ASSERT_EQ(elk_build(&ctx, &opts), ELK_ERR_INVALID);
 	ASSERT(ctx == NULL);
 	ASSERT(strstr(elk_last_error(NULL), "devices[boiler].points[temperature]") != NULL);
@@ -634,6 +634,54 @@ TEST(ApiBuildNamesAnInvalidRemote)
 	ASSERT(ctx == NULL);
 	ASSERT(strstr(elk_last_error(NULL), "remotes[0].name") != NULL);
 }
+
+/* A failing point is named by its name, with or without a topic, however long (#200). */
+TEST(ApiBuildNamesAFailingPointByName)
+{
+	elk_t*			ctx = NULL;
+	char			name[64];
+	elk_point_t		points[2] = { holding(0, 1), holding(0, 1) };
+	elk_device_options_t	device = { .points = points, .point_count = 2 };
+	const elk_options_t	desc = { .devices = &device, .device_count = 1 };
+
+	memset(name, 'a', sizeof(name) - 1);
+	name[sizeof(name) - 1] = '\0';
+	device.name = "boiler";
+	points[0].name = "first";
+	points[1].name = name;
+	ASSERT_EQ(elk_build(&ctx, &desc), ELK_ERR_INVALID);
+	ASSERT(ctx == NULL);
+	ASSERT(strstr(elk_last_error(NULL), "devices[boiler].points[") != NULL);
+	ASSERT(strstr(elk_last_error(NULL), name) != NULL);
+	ASSERT(strstr(elk_last_error(NULL), "address") != NULL);
+
+	points[1].name = NULL;
+	ASSERT_EQ(elk_build(&ctx, &desc), ELK_ERR_INVALID);
+	ASSERT(strstr(elk_last_error(NULL), "devices[boiler].points[1]") != NULL);
+
+	points[0].name = "first";
+	points[1] = holding(1, 1);
+	points[1].name = "second";
+	points[1].id.mqtt = "topic";
+	ASSERT_EQ(elk_build(&ctx, &desc), ELK_ERR_INVALID);
+	ASSERT(strstr(elk_last_error(NULL), "devices[boiler].points[second]") != NULL);
+}
+
+#if !WITH_TLS
+/* A remote the build cannot support reports ELK_ERR_UNSUPPORTED, not ELK_ERR_INVALID (#200). */
+TEST(ApiBuildKeepsTheCodeOfAFailedRemote)
+{
+	elk_t*			ctx = NULL;
+	elk_client_options_t	options = ELK_CLIENT_OPTIONS_INIT(.port = 4242, .tls_enabled = true);
+	elk_remote_options_t	remote = { .name = "plc", .unit_id = 1 };
+	const elk_options_t	desc = { .remotes = &remote, .remote_count = 1 };
+
+	remote.options = options;
+	ASSERT_EQ(elk_build(&ctx, &desc), ELK_ERR_UNSUPPORTED);
+	ASSERT(ctx == NULL);
+	ASSERT(strstr(elk_last_error(NULL), "remotes[plc]") != NULL);
+}
+#endif
 
 /* Addresses near UINT32_MAX must not wrap the range checks (#209). */
 TEST(ApiAddressesNearUint32MaxAreRejected)
