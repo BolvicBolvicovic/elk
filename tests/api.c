@@ -1,5 +1,6 @@
 /* Public C API (include/elk.h), driven in-process the way an embedding host would. */
 #define _GNU_SOURCE
+#include "device/device.h"
 #include "vtest.h"
 #include "tests/tests_utils/test_case.h"
 #include "build_config.h"
@@ -376,6 +377,83 @@ build_fails_with(const elk_options_t* opts, const char* fragment)
 	ASSERT(ctx == NULL);
 	ASSERT_MSG(strstr(elk_last_error(NULL), fragment) != NULL, "expected '%s', got: %s",
 		   fragment, elk_last_error(NULL));
+}
+
+TEST(ApiBuildDeclaresDeviceData)
+{
+	elk_t*				ctx = NULL;
+	static const uint16_t		words[] = { 11, 12 };
+	static const uint8_t		bytes[] = { 0xAB, 0xCD };
+	static const elk_file_record_t	record = { .file = 4, .record = 7, .count = 2, .values = words };
+	static const elk_fifo_t		fifo = { .address = 100, .count = 2, .values = words };
+	static const elk_canopen_object_t object = { .node = 1, .index = 0x1000, .length = 2, .data = bytes };
+	static const elk_id_object_t	ids[] = {
+		{ .id = 0x81, .value = "second" },
+		{ .id = ELK_ID_VENDOR_NAME, .value = "acme" },
+		{ .id = 0x80, .value = "first" },
+	};
+	const elk_device_options_t	device = {
+		.name = "d",
+		.id.modbus.address = 1,
+		.file_records = &record,
+		.file_record_count = 1,
+		.fifos = &fifo,
+		.fifo_count = 1,
+		.canopen_objects = &object,
+		.canopen_object_count = 1,
+		.id_objects = ids,
+		.id_object_count = ARRAY_COUNT(ids),
+		.server_id_data = bytes,
+		.server_id_data_len = 2,
+		.com_events = bytes,
+		.com_event_count = 2,
+		.server_id = 42,
+		.has_run_indicator = true,
+		.exception_status = 5,
+		.com_busy = true,
+	};
+	const elk_options_t		desc = { .devices = &device, .device_count = 1 };
+	uint16_t			read[2] = { 0 };
+	uint8_t				data[2] = { 0 };
+
+	ASSERT_MSG(elk_build(&ctx, &desc) == ELK_OK, "%s", elk_last_error(NULL));
+	DEFER(ts_defer_destroy, &ctx);
+	ASSERT_EQ(elk_device_read_file_records(elk_device_at(ctx, 0), 4, 7, 2, read), ELK_OK);
+	ASSERT_EQ(read[1], 12);
+	ASSERT_EQ(elk_device_read_canopen(elk_device_at(ctx, 0), 1, 0x1000, 0, 0, 2, data), ELK_OK);
+	ASSERT_EQ(data[1], 0xCD);
+	{
+		const device_t*	dev = elk_device_at(ctx, 0);
+
+		ASSERT_EQ(dev->server_id, 42);
+		ASSERT_EQ(dev->run_indicator, 0);
+		ASSERT_EQ(dev->server_id_additional_data_len, 2);
+		ASSERT_EQ(dev->com_event_log_count, 2);
+		ASSERT_EQ(dev->exception_status, 5);
+		ASSERT_EQ(dev->com_status, 0xFFFF);
+		ASSERT(strcmp(dev->device_id[ELK_ID_VENDOR_NAME], "acme") == 0);
+		/* Extended objects are kept in id order, whatever order they are listed in. */
+		ASSERT_EQ(dev->extended_id_count, 2);
+		ASSERT_EQ(dev->extended_id[0].id, 0x80);
+	}
+}
+
+TEST(ApiBuildNamesInvalidDeviceData)
+{
+	static const elk_id_object_t	twice[] = { { .id = 0, .value = "a" }, { .id = 0, .value = "b" } };
+	static const elk_id_object_t	range = { .id = 7, .value = "a" };
+	static const elk_fifo_t		fifos[] = { { .address = 1 }, { .address = 1 } };
+	elk_device_options_t		device = { .name = "d", .id_objects = twice, .id_object_count = 2 };
+	const elk_options_t		desc = { .devices = &device, .device_count = 1 };
+
+	build_fails_with(&desc, "devices[d].id_objects[1]");
+	device.id_objects = &range;
+	device.id_object_count = 1;
+	build_fails_with(&desc, "devices[d].id_objects[0]");
+	device = (elk_device_options_t){ .name = "d", .fifos = fifos, .fifo_count = 2 };
+	build_fails_with(&desc, "devices[d].fifos[1]");
+	device = (elk_device_options_t){ .name = "d", .com_event_count = 1 };
+	build_fails_with(&desc, "devices[d].com_event_count");
 }
 
 /* elk_build() applies the checks a config applies (#199). */

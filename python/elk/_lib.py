@@ -367,6 +367,25 @@ class FunctionCodeC(ctypes.Structure):
     _fields_ = [("code", ctypes.c_uint8), ("fn", FUNCTION_FN), ("user", ctypes.c_void_p)]
 
 
+class IdObjectC(ctypes.Structure):
+    _fields_ = [("id", ctypes.c_uint8), ("value", ctypes.c_char_p)]
+
+
+class FileRecordC(ctypes.Structure):
+    _fields_ = [("file", ctypes.c_uint16), ("record", ctypes.c_uint16), ("count", ctypes.c_uint16),
+                ("values", ctypes.POINTER(ctypes.c_uint16))]
+
+
+class FifoC(ctypes.Structure):
+    _fields_ = [("address", ctypes.c_uint16), ("count", ctypes.c_uint16),
+                ("values", ctypes.POINTER(ctypes.c_uint16))]
+
+
+class CanopenObjectC(ctypes.Structure):
+    _fields_ = [("node", ctypes.c_uint8), ("subindex", ctypes.c_uint8), ("index", ctypes.c_uint16),
+                ("length", ctypes.c_uint16), ("data", ctypes.POINTER(ctypes.c_uint8))]
+
+
 class DeviceOptionsC(ctypes.Structure):
     _fields_ = [
         ("name", ctypes.c_char_p),
@@ -383,6 +402,23 @@ class DeviceOptionsC(ctypes.Structure):
         ("function_code_count", ctypes.c_uint32),
         ("custom_faults", ctypes.POINTER(CustomFaultC)),
         ("custom_fault_count", ctypes.c_uint32),
+        ("file_records", ctypes.POINTER(FileRecordC)),
+        ("file_record_count", ctypes.c_uint32),
+        ("fifos", ctypes.POINTER(FifoC)),
+        ("fifo_count", ctypes.c_uint32),
+        ("canopen_objects", ctypes.POINTER(CanopenObjectC)),
+        ("canopen_object_count", ctypes.c_uint32),
+        ("id_objects", ctypes.POINTER(IdObjectC)),
+        ("id_object_count", ctypes.c_uint32),
+        ("server_id_data", ctypes.POINTER(ctypes.c_uint8)),
+        ("server_id_data_len", ctypes.c_uint32),
+        ("com_events", ctypes.POINTER(ctypes.c_uint8)),
+        ("com_event_count", ctypes.c_uint32),
+        ("server_id", ctypes.c_uint8),
+        ("has_run_indicator", ctypes.c_bool),
+        ("run_indicator", ctypes.c_uint8),
+        ("exception_status", ctypes.c_uint8),
+        ("com_busy", ctypes.c_bool),
     ]
 
 

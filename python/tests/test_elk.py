@@ -161,6 +161,10 @@ class LayoutTest(unittest.TestCase):
         expected.update(mine("RO", _lib.RemoteOptionsC, []))
         expected.update(mine("OP", _lib.OptionsC, []))
         expected.update(mine("FC", _lib.FunctionCodeC, []))
+        expected.update(mine("IO", _lib.IdObjectC, []))
+        expected.update(mine("REC", _lib.FileRecordC, []))
+        expected.update(mine("FI", _lib.FifoC, []))
+        expected.update(mine("CAN", _lib.CanopenObjectC, []))
         expected["FT"] = (ctypes.sizeof(_lib.FaultTargetC),)
         expected["FT.kind"] = (_lib.FaultTargetC.kind.offset, _lib.FaultTargetC.kind.size)
         expected["FT.point"] = (_lib.FaultTargetC.point.offset, _lib.FaultTargetC.point.size)
@@ -207,7 +211,11 @@ class LayoutTest(unittest.TestCase):
                               ("DO", "elk_device_options_t", _lib.DeviceOptionsC),
                               ("RO", "elk_remote_options_t", _lib.RemoteOptionsC),
                               ("OP", "elk_options_t", _lib.OptionsC),
-                              ("FC", "elk_function_code_t", _lib.FunctionCodeC)):
+                              ("FC", "elk_function_code_t", _lib.FunctionCodeC),
+                              ("IO", "elk_id_object_t", _lib.IdObjectC),
+                              ("REC", "elk_file_record_t", _lib.FileRecordC),
+                              ("FI", "elk_fifo_t", _lib.FifoC),
+                              ("CAN", "elk_canopen_object_t", _lib.CanopenObjectC)):
             want = header_fields(text, tag)
             have = set()
             for name, _ in cls._fields_:
@@ -834,6 +842,21 @@ class BuildTest(unittest.TestCase):
         ))
         self.addCleanup(ctx.close)
         self.assertEqual([fc.code for fc in ctx.devices[0].info().custom_function_codes], [0x64])
+
+    def test_build_declares_tables_and_identity(self):
+        ctx = elk.Context.build(elk.BuildDesc(devices=[elk.BuildDevice(
+            name="d", ids=1,
+            file_records=[(4, 7, [11, 12])],
+            fifos=[(100, [1, 2, 3]), (101, [])],
+            canopen_objects=[(1, 0x1000, 0, b"\x92\x01")],
+            id_objects={elk.IdObject.VENDOR_NAME: "acme", 0x80: "extra"},
+        )]))
+        self.addCleanup(ctx.close)
+        dev = ctx.devices[0]
+        self.assertEqual(dev.read_file_records(4, 7, 2), [11, 12])
+        self.assertEqual(dev.read_canopen(1, 0x1000, 0, 2), b"\x92\x01")
+        with self.assertRaisesRegex(elk.ElkError, r"devices\[d\]\.id_objects\[0\]"):
+            elk.Context.build(elk.BuildDesc(devices=[elk.BuildDevice(name="d", id_objects={9: "x"})]))
 
     def test_build_declares_custom_faults(self):
         def handler(dev, target, access, fired):

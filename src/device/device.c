@@ -1277,6 +1277,36 @@ device_add_canopen_object(device_t* dev, u8 node_id, u16 index, u8 subindex,
 	return NULL;
 }
 
+const char*
+device_add_id_object(device_t* dev, u8 id, const char* value)
+{
+	u32	pos = 0;
+
+	if (id >= DEVICE_ID_STANDARD_COUNT && id < 0x80)
+		return "has an id outside 0-6 and 128-255";
+	if (id >= 0x80 && !value[0])
+		return "text must not be empty";
+	if (strlen(value) > DEVICE_ID_OBJECT_MAX)
+		return "text is too long (max 244 bytes)";
+	if (id < DEVICE_ID_STANDARD_COUNT)
+	{
+		strcpy(dev->device_id[id], value);
+		return NULL;
+	}
+	while (pos < dev->extended_id_count && dev->extended_id[pos].id < id)
+		pos++;
+	if (pos < dev->extended_id_count && dev->extended_id[pos].id == id)
+		return "is configured more than once";
+	if (dev->extended_id_count >= DEVICE_MAX_EXTENDED_IDS)
+		return "is one extended object too many (max 32)";
+	memmove(dev->extended_id + pos + 1, dev->extended_id + pos,
+		(dev->extended_id_count - pos) * sizeof(dev->extended_id[0]));
+	dev->extended_id[pos].id = id;
+	strcpy(dev->extended_id[pos].value, value);
+	dev->extended_id_count++;
+	return NULL;
+}
+
 const device_canopen_object_t*
 device_find_canopen_object(const device_t* dev, u8 node_id, u16 index, u8 subindex)
 {
