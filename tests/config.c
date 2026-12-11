@@ -2339,6 +2339,10 @@ TEST(ConfigRenamedAddressKeysNameTheReplacement)
 		{ "(endpoint \"ep\" (transport tcp) (bind \"127.0.0.1\"))" DEV, "endpoint: bind was renamed; use (address \"...\")" },
 		{ "(endpoint \"ep\" (http (bind \"127.0.0.1\")))" DEV, "http: bind was renamed; use (address \"...\")" },
 		{ "(remote \"plc\" (host \"127.0.0.1\") (port 502))" DEV, "remote: host was renamed; use (address \"...\")" },
+		{ "(endpoint \"ep\") (device \"d\" (id (modbus 1)) (point \"p\" (modbus (holding 0)) readable))",
+		  "point: modbus moved into (id ...); write (id (modbus ...))" },
+		{ "(endpoint \"ep\") (device \"d\" (id (modbus 1) (mqtt \"/d\")) (point \"p\" (id (modbus (holding 0))) (mqtt \"t\") readable))",
+		  "point: mqtt moved into (id ...); write (id (mqtt ...))" },
 	};
 	run_cases(cases, ARRAY_COUNT(cases));
 }

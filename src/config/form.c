@@ -167,7 +167,8 @@ join_keys(char* out, u32 out_size, const char* const* keys, u32 count)
  * @brief Keys that were renamed: the error names the new one instead of listing the allowed keys.
  *
  * `after` is set for keys that moved into the string right after the parent keyword
- * (`after` is that keyword); `name` for keys that became another (key ...).
+ * (`after` is that keyword); `name` for keys that became another (key ...); `into` for keys
+ * that moved, unchanged, inside another (key ...).
  */
 static const struct
 {
@@ -176,13 +177,16 @@ static const struct
 	const char*	name;
 	const char*	after;
 	bool		symbol;	/**< the new key takes a bare name, not a string */
+	const char*	into;
 } RENAMED_KEYS[] = {
-	{ "endpoint", "bind", "address", NULL, false },
-	{ "http", "bind", "address", NULL, false },
-	{ "remote", "host", "address", NULL, false },
-	{ "endpoint", "id", NULL, "endpoint", false },
-	{ "endpoint", "mode", "transport", NULL, true },
-	{ "remote", "mode", "transport", NULL, true },
+	{ "endpoint", "bind", "address", NULL, false, NULL },
+	{ "http", "bind", "address", NULL, false, NULL },
+	{ "remote", "host", "address", NULL, false, NULL },
+	{ "endpoint", "id", NULL, "endpoint", false, NULL },
+	{ "endpoint", "mode", "transport", NULL, true, NULL },
+	{ "remote", "mode", "transport", NULL, true, NULL },
+	{ "point", "modbus", NULL, NULL, false, "id" },
+	{ "point", "mqtt", NULL, NULL, false, "id" },
 };
 
 /** @brief The one message for a key that moved into the string right after the parent keyword. */
@@ -236,6 +240,9 @@ check_keys_impl(form_ctx_t* ctx, s7_pointer options, const char* const* allowed,
 			{
 				if (strcmp(where, RENAMED_KEYS[i].where) != 0 || strcmp(head, RENAMED_KEYS[i].old) != 0)
 					continue;
+				if (RENAMED_KEYS[i].into)
+					return form_fail_at(ctx, s7_car(p), "%s: %s moved into (%s ...); write (%s (%s ...))",
+							    where, head, RENAMED_KEYS[i].into, RENAMED_KEYS[i].into, head);
 				if (RENAMED_KEYS[i].after)
 					return form_fail_moved(ctx, s7_car(p), where, head, RENAMED_KEYS[i].after);
 				if (RENAMED_KEYS[i].symbol)
