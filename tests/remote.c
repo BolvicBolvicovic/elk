@@ -181,6 +181,8 @@ coil_is(elk_client_t* c, uint16_t address, bool want, u32 within_ms)
 	} while (0)
 
 #define REMOTE	"(remote \"plc\" (port 4242))\n"
+#define X16	"xxxxxxxxxxxxxxxx"
+#define X128	X16 X16 X16 X16 X16 X16 X16 X16
 #define DEVICE(body)	"(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable (static 0)) (point \"coil-0\" (id (modbus (coil 0))) readable writable (static #f))" body ")"
 
 TEST(RemoteConfigIsRead)
@@ -227,6 +229,8 @@ TEST(RemoteConfigRs485)
 		ASSERT_EQ(cfg.remotes[2].options.rs485.rts_delay_after_us, 750);
 	}
 
+	EXPECT_ERROR("(remote \"plc\" (transport rtu-device) (path \"/dev/" X128 "\"))\n" DEVICE(""),
+		     "remote: path is too long (max 127 characters)");
 	EXPECT_ERROR("(remote \"plc\" (port 1) (rs485 kernel))\n" DEVICE(""), "rs485 is not valid for transport tcp");
 	EXPECT_ERROR("(remote \"plc\" (transport udp) (port 1) (rts-active low))\n" DEVICE(""), "rts-active is not valid for transport udp");
 	EXPECT_ERROR("(remote \"plc\" (transport rtu-device) (path \"/dev/x\") (rs485 auto))\n" DEVICE(""), "expected one of: off, kernel, rts");

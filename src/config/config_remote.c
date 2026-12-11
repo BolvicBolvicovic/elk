@@ -178,7 +178,8 @@ config_remote_parse(form_ctx_t* ctx, s7_pointer form, arena_t* arena, config_t* 
 	{
 		if (!text)
 			return form_fail(ctx, "remote '%s': transport %s needs (path \"DEVICE\")", name, elk_transport_name(transport));
-		if (!copy_text(ctx, arena, "path", text, ENDPOINT_PATH_MAX - 1, &r->options.path))
+		/* 127: the longest path a client takes (CLIENT_PATH_MAX). */
+		if (!copy_text(ctx, arena, "path", text, 127, &r->options.path))
 			return false;
 		if (transport_is(transport, TRANSPORT_RTU) &&
 		    data_bits != 8)
