@@ -52,6 +52,7 @@ struct watch_slot_t
 struct watch_device_t
 {
 	device_t*	dev;
+	u32		generation;	/**< device_t::generation when the watch was built */
 	u32		points;
 	watch_slot_t*	slots;
 };

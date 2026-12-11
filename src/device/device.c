@@ -110,6 +110,19 @@ device_arena_bytes(u32 points)
 	return (u32)bytes;
 }
 
+/* Sets what a new device starts with; the device is zeroed and has its arena and tables. */
+static void
+device_init(device_t* dev, u64 start_ms)
+{
+	dev->unit_id          = 1;
+	dev->run_indicator    = 0xFF;
+	dev->start_ms         = start_ms;
+	dev->now_ms           = start_ms;
+	strcpy(dev->device_id[DEVICE_ID_VENDOR_NAME], "elk");
+	strcpy(dev->device_id[DEVICE_ID_PRODUCT_CODE], "elk");
+	strcpy(dev->device_id[DEVICE_ID_MAJOR_MINOR_REVISION], "1.0");
+}
+
 device_t*
 device_new(arena_t* arena, u64 start_ms)
 {
@@ -119,7 +132,6 @@ device_new(arena_t* arena, u64 start_ms)
 		return NULL;
 
 	dev->arena = arena;
-	dev->machines = NULL;
 
 	dev->points = ARENA_PUSH_ARRAY_ALIGNED(arena, point_t, DEVICE_MAX_POINTS, _Alignof(point_t));
 	if (!dev->points)
@@ -138,31 +150,52 @@ device_new(arena_t* arena, u64 start_ms)
 	if (!dev->canopen_objects)
 		return NULL;
 
-	dev->unit_id          = 1;
-	dev->exception_status = 0;
-	dev->server_id        = 0;
-	dev->run_indicator    = 0xFF;
-	dev->server_id_additional_data_len = 0;
-	dev->com_status             = 0;
-	dev->com_event_count        = 0;
-	dev->message_count          = 0;
-	dev->com_event_log_count    = 0;
-	memset(dev->com_events, 0, sizeof(dev->com_events));
-	dev->diagnostic_register    = 0;
-	dev->diag_comm_error_count  = 0;
-	dev->diag_exception_count   = 0;
-	dev->diag_no_response_count = 0;
-	dev->diag_nak_count         = 0;
-	dev->diag_busy_count        = 0;
-	dev->diag_overrun_count     = 0;
-	dev->listen_only            = false;
-	dev->fault_runtime          = (fault_runtime_t){ 0 };
-	dev->start_ms               = start_ms;
-	dev->now_ms                 = start_ms;
-	strcpy(dev->device_id[DEVICE_ID_VENDOR_NAME], "elk");
-	strcpy(dev->device_id[DEVICE_ID_PRODUCT_CODE], "elk");
-	strcpy(dev->device_id[DEVICE_ID_MAJOR_MINOR_REVISION], "1.0");
+	device_init(dev, start_ms);
 	return dev;
+}
+
+void
+device_reset(device_t* dev, u64 start_ms)
+{
+	/* What the device keeps: the arena and the storage it took from it (a device is 1 MB, not a stack copy). */
+	struct
+	{
+		u32				generation;
+		arena_t*			arena;
+		point_t*			points;
+		device_file_t*			files;
+		device_fifo_t*			fifos;
+		device_canopen_object_t*	canopen_objects;
+		device_custom_fc_t*		custom_fcs;
+		struct machine_system_t*	machines;
+		struct action_system_t*		actions;
+		void*				custom_holders;
+	} keep = { dev->generation + 1, dev->arena, dev->points, dev->files, dev->fifos, dev->canopen_objects, dev->custom_fcs,
+		   dev->machines, dev->actions, dev->custom_holders };
+
+	/* Tables and the storage allocated on first use are zeroed again, so they hold what new ones do. */
+	memset(dev->points, 0, (size_t)DEVICE_MAX_POINTS * sizeof(*dev->points));
+	memset(dev->files, 0, (size_t)DEVICE_MAX_FILES * sizeof(*dev->files));
+	memset(dev->fifos, 0, (size_t)DEVICE_MAX_FIFOS * sizeof(*dev->fifos));
+	memset(dev->canopen_objects, 0, (size_t)DEVICE_MAX_CANOPEN_OBJECTS * sizeof(*dev->canopen_objects));
+	if (dev->custom_fcs)
+		memset(dev->custom_fcs, 0, (size_t)DEVICE_MAX_CUSTOM_FCS * sizeof(*dev->custom_fcs));
+	if (dev->machines)
+		memset(dev->machines, 0, sizeof(*dev->machines));
+	if (dev->actions)
+		memset(dev->actions, 0, sizeof(*dev->actions));
+	memset(dev, 0, sizeof(*dev));
+	dev->generation      = keep.generation;
+	dev->arena           = keep.arena;
+	dev->points          = keep.points;
+	dev->files           = keep.files;
+	dev->fifos           = keep.fifos;
+	dev->canopen_objects = keep.canopen_objects;
+	dev->custom_fcs      = keep.custom_fcs;
+	dev->machines        = keep.machines;
+	dev->actions         = keep.actions;
+	dev->custom_holders  = keep.custom_holders;
+	device_init(dev, start_ms);
 }
 
 bool

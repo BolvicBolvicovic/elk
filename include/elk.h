@@ -27,7 +27,7 @@
  *    start-up; the message of elk_last_error() is shared by the threads of a context.
  *  - Nothing is allocated with malloc; memory comes from an mmap-backed arena
  *    owned by the context and is released by elk_destroy(). A pointer to a device stays
- *    valid until elk_remove_device() (its memory only returns at elk_destroy()), a
+ *    valid until elk_remove_device() (the next elk_add_device() may return the same address), a
  *    pointer to a context until elk_destroy(). A pointer that was removed names nothing
  *    any more: do not use it, even if a later call returned an object at the same place.
  *  - A elk_endpoint_t is valid until elk_remove_endpoint() (or
@@ -549,7 +549,9 @@ ELK_API elk_result_t	elk_add_device(elk_t* ctx, const elk_protocol_ids_t* id, co
  * is invalid afterwards; elk_device_at() and elk_find_device() no longer return it and the
  * devices after it move up one position. Its unit id and MQTT prefix can be used again. Queued
  * reads of remotes that would store into it are dropped, and the MQTT publisher stops publishing
- * its points. The memory of the device is returned when the context is destroyed.
+ * its points. The next elk_add_device() reuses its memory, so adding and removing devices
+ * again and again does not grow the context; only the strings its points copied stay until
+ * elk_destroy(). Because the same pointer may come back as a new device, drop the old one.
  *
  * @param dev Device; NULL fails.
  * @return ELK_OK, or ELK_ERR_INVALID for a NULL or an already removed device, or while an endpoint

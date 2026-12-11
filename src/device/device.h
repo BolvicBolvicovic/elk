@@ -344,6 +344,7 @@ struct elk_device_t
 	bool		custom_running;		/**< fault_custom_run() is calling handlers: they must not change the table */
 	void*		custom_holders;		/**< the API's handler holders, one per installable custom fault */
 	arena_t*	arena;			/**< backing arena for dynamic config storage */
+	u32		generation;		/**< counts device_reset(): the same pointer with another generation is another device */
 	u32		point_count;
 	point_t*	points;			/**< DEVICE_MAX_POINTS entries */
 	u32		file_count;
@@ -390,6 +391,14 @@ struct elk_device_t
 u32		device_arena_bytes(u32 points);
 
 device_t*	device_new(arena_t* arena, u64 start_ms);
+
+/**
+ * @brief Makes @p dev what device_new() returns, keeping the memory it already has.
+ *
+ * Its points, tables, machines and actions are cleared and every field starts over, so a removed
+ * device can serve as a new one. The strings that its points copied into the arena stay there.
+ */
+void		device_reset(device_t* dev, u64 start_ms);
 
 /**
  * @brief Installs a custom fault on the device (replaces the one of the same name, appends

@@ -224,8 +224,9 @@ free; the cost of churn is that every change is paid again in Python, wasm and t
 7. Imperative as the fallback: runtime changes stay incremental, because a test adds a device,
    pulls a link or changes a fault mid-run without rebuilding the context. They are built on the
    same tables. `elk_remove_endpoint()`, `elk_remove_device()` and `elk_remove_remote()` exist; the
-   remove calls of links and bindings come with step 9, and a removed device or remote gives its
-   arena memory back only at `elk_destroy()` (a per-device arena would return it).
+   remove calls of links and bindings come with step 9. A removed device and a removed remote wait in
+   a spare list and are reused by the next add (`device_reset()`, `remote_take()`), because the arena
+   frees nothing; the strings a removed device's points copied stay until `elk_destroy()`.
 8. Objects are named by pointers (devices, endpoints) and by name (remotes), decided: a pointer
    becomes invalid when its object is removed, and the docs say so. Links and bindings follow the
    same rule in step 9; `{ uint32_t index, gen; }` values were the alternative and are not planned.

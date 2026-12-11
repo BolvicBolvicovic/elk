@@ -146,6 +146,8 @@ struct elk_t
 	remote_hub_t	remotes;	/**< PLCs the context is the master of, see elk_context_add_remote() */
 	device_t*	devices[ENDPOINT_MAX_DEVICES];
 	u32		device_count;
+	device_t*	spare[ENDPOINT_MAX_DEVICES];	/**< removed devices, taken again by elk_add_device() (the arena cannot free them) */
+	u32		spare_count;
 	os_stop_flag_t	stopped;	/**< elk_stop() was called: the next elk_step() reports done and clears it */
 	elk_endpoint_t* endpoints[ELK_MAX_ENDPOINTS];
 	char		error[1024];	/**< message of the last failed call; empty if none */
@@ -734,7 +736,13 @@ elk_add_device(elk_t* ctx, const elk_protocol_ids_t* ids, const char* name, elk_
 		if (strcmp(ctx->devices[i]->name, name) == 0)
 			return fail(ctx, ELK_ERR_INVALID, "device name '%s' is already used", name);
 	}
-	dev = device_new(ctx->arena, os_now_ms());
+	if (ctx->spare_count)
+	{
+		dev = ctx->spare[--ctx->spare_count];
+		device_reset(dev, os_now_ms());
+	}
+	else
+		dev = device_new(ctx->arena, os_now_ms());
 	if (!dev)
 		return fail(ctx, ELK_ERR_NOMEM, "out of memory while creating a device");
 	dev->unit_id = (u8)ids->modbus.address;
@@ -844,6 +852,8 @@ elk_remove_device(elk_device_t* dev)
 	for (u32 i = index + 1; i < ctx->device_count; i++)
 		ctx->devices[i - 1] = ctx->devices[i];
 	ctx->devices[--ctx->device_count] = NULL;
+	if (ctx->spare_count < ENDPOINT_MAX_DEVICES)
+		ctx->spare[ctx->spare_count++] = dev;
 	return ELK_OK;
 }
 

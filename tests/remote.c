@@ -241,6 +241,29 @@ TEST(RemoteHubRemoveKeepsTheOtherIndices)
 	arena_release(arena);
 }
 
+TEST(RemoteHubReusesTheMemoryOfARemovedRemote)
+{
+	remote_hub_t*	hub   = NULL;
+	arena_t*	arena = ARENA_ALLOC();
+	remote_t*	first;
+
+	ASSERT_MSG(arena != NULL, "arena");
+	hub = ARENA_PUSH_STRUCT(arena, remote_hub_t);
+	remote_hub_init(hub);
+	ASSERT_EQ(remote_hub_add(hub, arena, "a", NULL, 1, "x") == NULL, true);
+	first = hub->remotes[0];
+	first->sent = 9;
+	remote_hub_remove(hub, 0);
+	ASSERT_EQ(hub->spare_count, 1u);
+	ASSERT_EQ(remote_hub_add(hub, arena, "b", NULL, 2, "y") == NULL, true);
+	ASSERT_EQ(hub->remotes[0] == first, true);
+	ASSERT_EQ(hub->spare_count, 0u);
+	ASSERT_EQ(hub->remotes[0]->sent, 0u);		/* as new: nothing of "a" is left */
+	ASSERT_EQ(hub->remotes[0]->removed, false);
+	remote_hub_truncate(hub, 0);
+	arena_release(arena);
+}
+
 TEST(RemoteConfigIsRead)
 {
 	static config_t	c;

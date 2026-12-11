@@ -3079,7 +3079,7 @@ class Context:
         """@brief Removes a device from the context; the object raises ElkError afterwards.
 
         Its unit id, name and MQTT prefix can be used again, and the devices after it move up one
-        position in `devices`. The memory of the device is returned when the context is closed.
+        position in `devices`. The next add_device() reuses its memory.
         @param device A Device of this context.
         @throws ElkError If an endpoint still serves it (close the endpoint first) or it was
             already removed.

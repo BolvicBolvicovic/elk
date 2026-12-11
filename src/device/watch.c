@@ -29,7 +29,7 @@ watch_new(arena_t* arena, device_t* const* devices, u32 count)
 	{
 		device_t*	dev = devices[d];
 
-		watch->devices[d] = (watch_device_t){ .dev = dev, .points = dev->point_count };
+		watch->devices[d] = (watch_device_t){ .dev = dev, .generation = dev->generation, .points = dev->point_count };
 		if (!dev->point_count)
 			continue;
 		watch->devices[d].slots = ARENA_PUSH_ARRAY(arena, watch_slot_t, dev->point_count);
@@ -62,6 +62,7 @@ watch_covers(const watch_t* watch, device_t* const* devices, u32 count)
 	for (u32 d = 0; d < count; d++)
 	{
 		if (watch->devices[d].dev != devices[d] ||
+		    watch->devices[d].generation != devices[d]->generation ||
 		    watch->devices[d].points != devices[d]->point_count)
 			return false;
 	}
@@ -78,7 +79,8 @@ watch_carry(watch_t* to, const watch_t* from)
 
 		for (u32 k = 0; k < from->device_count && !old; k++)
 		{
-			if (from->devices[k].dev == wd->dev)
+			if (from->devices[k].dev == wd->dev &&
+			    from->devices[k].generation == wd->generation)
 				old = &from->devices[k];
 		}
 		for (u32 i = 0; old && i < wd->points && i < old->points; i++)

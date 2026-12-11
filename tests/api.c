@@ -2742,6 +2742,34 @@ TEST(ApiRemoveDeviceNeedsItsEndpointRemovedFirst)
 	ASSERT_EQ(elk_device_at(ctx, 0) == again);
 }
 
+TEST(ApiRemovedDevicesAreReusedAndStartClean)
+{
+	elk_t*		ctx = NULL;
+	elk_device_t*	dev = NULL;
+	elk_point_t	p   = { .id.modbus.space = ELK_HOLDING, .id.modbus.address = 7, .type = ELK_TYPE_U16,
+				.readable = true, .name = "tank-level" };
+	elk_device_info_t info;
+	uint16_t	word = 0;
+
+	ASSERT_EQ(elk_create(&ctx), ELK_OK);
+	DEFER(ts_defer_destroy, &ctx);
+	/* A device is megabytes of tables, so the removed one is taken again instead of a new one. */
+	for (int i = 0; i < 200; i++)
+	{
+		elk_device_t*	before = dev;
+
+		ASSERT_EQ(elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 5 } }, "again", &dev), ELK_OK);
+		ASSERT_EQ(i == 0 || dev == before);
+		ASSERT_EQ(elk_device_info(dev, &info));
+		ASSERT_EQ(info.point_count[ELK_HOLDING], 0);
+		ASSERT_EQ(elk_device_read(dev, ELK_HOLDING, 7, 1, &word), ELK_ERR_INVALID);	/* nothing of the last one */
+		ASSERT_EQ(elk_device_add_point(dev, &p), ELK_OK);
+		ASSERT_EQ(elk_device_set_value(dev, ELK_HOLDING, 7, 321), ELK_OK);
+		ASSERT_EQ(elk_remove_device(dev), ELK_OK);
+	}
+	ASSERT_EQ(elk_device_count(ctx), 0);
+}
+
 TEST(ApiRemoveRemoteKeepsTheOthersAndRefusesWhileADeviceUsesIt)
 {
 	elk_t*			ctx     = NULL;

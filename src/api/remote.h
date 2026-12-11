@@ -74,6 +74,8 @@ struct remote_hub_t
 {
 	remote_t*	remotes[REMOTE_MAX];
 	u32		count;
+	remote_t*	spare[REMOTE_MAX];	/**< remotes that left the table, taken again by the next add (the arena cannot free them) */
+	u32		spare_count;
 	remote_ops_t	ops;
 };
 
@@ -132,7 +134,7 @@ u32		remote_hub_live(const remote_hub_t* hub);
 /** @brief The `n`th remote that was not removed, or NULL. */
 remote_t*	remote_hub_nth(const remote_hub_t* hub, u32 n);
 
-/** @brief Closes and forgets the remotes from index `count` on: gives back what a rejected config load added. */
+/** @brief Closes and forgets the remotes from index `count` on: gives back what a rejected config load added; the caller pops the arena they live in. */
 void		remote_hub_truncate(remote_hub_t* hub, u32 count);
 
 /** @brief Steps every remote without blocking: starts queued requests, completes finished ones. */

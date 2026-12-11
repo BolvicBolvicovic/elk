@@ -150,6 +150,26 @@ remote_hub_init(remote_hub_t* hub)
 				   .age_ms = op_age_ms, .forward = op_forward, .cancel = op_cancel };
 }
 
+/* A zeroed remote: one that left the table, else a new one from the arena. */
+static remote_t*
+remote_take(remote_hub_t* hub, arena_t* arena)
+{
+	remote_t*	r = hub->spare_count ? hub->spare[--hub->spare_count] :
+				ARENA_PUSH_ARRAY_ALIGNED(arena, remote_t, 1, 16);
+
+	if (r)
+		memset(r, 0, sizeof(*r));
+	return r;
+}
+
+/* Gives the table place `index` up: its memory waits in the spare list. */
+static inline void
+remote_give(remote_hub_t* hub, u32 index)
+{
+	hub->spare[hub->spare_count++] = hub->remotes[index];
+	hub->remotes[index] = NULL;
+}
+
 const char	REMOTE_NOMEM_TEXT[] = "out of memory while creating a remote";
 
 const char*
@@ -167,10 +187,9 @@ remote_hub_add(remote_hub_t* hub, arena_t* arena, const char* name, client_t* cl
 		return "a remote with this name already exists";
 	if (hub->count >= REMOTE_MAX)
 		return "too many remotes (max 8 per context)";
-	r = ARENA_PUSH_ARRAY_ALIGNED(arena, remote_t, 1, 16);
+	r = remote_take(hub, arena);
 	if (!r)
 		return REMOTE_NOMEM_TEXT;
-	memset(r, 0, sizeof(*r));
 	strcpy(r->name, name);
 	r->client = client;
 	r->unit   = unit;
@@ -196,10 +215,9 @@ remote_hub_add_mqtt(remote_hub_t* hub, arena_t* arena, const char* name, const c
 		return "a remote with this name already exists";
 	if (hub->count >= REMOTE_MAX)
 		return "too many remotes (max 8 per context)";
-	r = ARENA_PUSH_ARRAY_ALIGNED(arena, remote_t, 1, 16);
+	r = remote_take(hub, arena);
 	if (!r)
 		return REMOTE_NOMEM_TEXT;
-	memset(r, 0, sizeof(*r));
 	strcpy(r->name, name);
 	r->mqtt = true;
 	if (!mqtt_publisher_init(&r->pub, &opts, host, port, name))
@@ -233,7 +251,7 @@ remote_hub_truncate(remote_hub_t* hub, u32 count)
 		else
 			client_free(hub->remotes[i]->client);
 		hub->remotes[i]->client = NULL;
-		hub->remotes[i] = NULL;
+		hub->remotes[i] = NULL;	/* not spare: the caller pops the arena these came from */
 	}
 	if (count < hub->count)
 		hub->count = count;
@@ -272,7 +290,7 @@ remote_hub_remove(remote_hub_t* hub, u32 index)
 	r->endpoint[0] = '\0';
 	while (hub->count > 0 &&
 	       hub->remotes[hub->count - 1]->removed)
-		hub->remotes[--hub->count] = NULL;
+		remote_give(hub, --hub->count);
 }
 
 void
