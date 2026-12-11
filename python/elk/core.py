@@ -68,6 +68,7 @@ import ctypes
 import dataclasses
 import enum
 import functools
+import inspect
 import json
 import os
 import re
@@ -1220,12 +1221,21 @@ def _fault_array(faults):
     """Builds the `const elk_fault_t* const*` of a device or endpoint description; None when empty."""
     if not faults:
         return None, []
+    # The options of a fault: the keyword arguments of Device.set_fault and Endpoint.set_fault.
+    options = {name: p.default for name, p in inspect.signature(Device.set_fault).parameters.items()
+               if name not in ("self", "kind")}
     arr = (ctypes.POINTER(_lib.FaultC) * len(FaultKind))()
     keep = []
     for kind, params in faults.items():
-        params = dict(params)
-        c = _fault_struct(params.get("percent"), params.get("delay_ms", 0), params.get("code", 0),
-                          params.get("mode", "pdu"), params.get("schedule"))
+        if not isinstance(params, Mapping):
+            raise ElkError(f"fault {kind!r}: expected a dictionary of set_fault() options, got {params!r}")
+        unknown = sorted(set(params) - set(options), key=str)
+        if unknown:
+            raise ElkError(f"fault {kind!r}: unknown option {', '.join(map(repr, unknown))}; "
+                           f"valid: {', '.join(options)}")
+        params = {**options, **params}
+        c = _fault_struct(params["percent"], params["delay_ms"], params["code"], params["mode"],
+                          params["schedule"])
         keep.append(c)
         arr[int(_coerce(FaultKind, kind, "fault kind"))] = ctypes.pointer(c)
     keep.append(arr)
@@ -2277,7 +2287,7 @@ class Endpoint:
         epoll rejects) it steps every `poll_interval` seconds instead, at most.
 
         ```python
-        endpoint = ctx.serve(port=1502)
+        endpoint = ctx.serve(id="main", port=1502)     # its devices called add_endpoint("main")
         task = asyncio.create_task(endpoint.serve())
         ...
         endpoint.stop()
@@ -2308,7 +2318,7 @@ class Endpoint:
         exception that ended the serving task early (a poll error) is raised at exit.
 
         ```python
-        async with ctx.serve(port=1502).running():
+        async with ctx.serve(id="main", port=1502).running():
             await asyncio.sleep(60)
         ```
         @param poll_interval See serve().
@@ -2800,7 +2810,7 @@ class Context:
             else:
                 options, faults = spec, {}
             if not isinstance(options, EndpointOptions):
-                options = EndpointOptions(**dict(options))
+                options = _merge(None, dict(options))
             c, c_keep = options._to_c()
             keep.extend(c_keep)
             faults_c, faults_keep = _fault_array(faults)
@@ -2819,6 +2829,10 @@ class Context:
                             stop_bits=1, byte_timeout_ms=0, tls=False, tls_ca_file=None,
                             tls_cert_file=None, tls_key_file=None, tls_server_name=None,
                             tls_verify=True, rs485=None)
+            unknown = sorted(set(settings) - set(defaults), key=str)
+            if unknown:
+                raise ElkError(f"remote {spec.name!r}: unknown option {', '.join(map(repr, unknown))}; "
+                               "the options are those of Context.add_remote()")
             defaults.update(settings)
             name = _text(spec.name)
             remotes_c[i].name = name
@@ -2943,12 +2957,15 @@ class Context:
 
     def add_device(self, ids: Union[ProtocolIds, int], name: Optional[str] = None) -> Device:
         """@brief Adds an empty device.
+
+        Devices may share a unit id as long as they are served by different endpoints: the conflict
+        is reported by Device.add_endpoint() when both are assigned to the same endpoint.
         @param ids Its ProtocolIds (a Modbus unit id of 0-255 and an optional MQTT prefix), or
             just the unit id.
-        @param name Optional name, shown in logs and by Device.info().
+        @param name Optional name (at most 63 bytes), shown in logs and by Device.info().
         @return The Device.
-        @throws ElkError If the unit id is taken, the MQTT prefix is invalid or the limit of 16
-            devices is reached.
+        @throws ElkError If the unit id is above 255, the MQTT prefix is invalid or too long, the name
+            is longer than 63 bytes or the limit of 16 devices is reached.
         """
         with self._lock:
             self._check_open()
@@ -3008,7 +3025,7 @@ class Context:
         @param name 1 to 31 letters, digits, `.`, `-` or `_`; unique in the context.
         @param transport Framing and carrier as for Client: `"tcp"`, `"udp"`, `"rtu-tcp"`, `"rtu-udp"`, `"ascii-tcp"`, `"ascii-udp"`, `"rtu-device"`, `"ascii-device"` or `"mqtt"` (an MQTT 3.1.1 publisher to the broker at `address`/`port`; publishes the devices that set a MQTT prefix).
         @param address IP address of the PLC (network transports); a host name is refused.
-        @param port Port of the PLC; defaults to 1502, or 802 with `tls`.
+        @param port Port of the PLC; defaults to 1502, 802 with `tls`, or 1883 for `"mqtt"`.
         @param unit Unit id of calls that do not name one.
         @param timeout_ms How long to wait for each reply.
         @param retries Extra attempts after a timeout.
@@ -3120,7 +3137,7 @@ class Context:
 
     def config_endpoint_options(self) -> Optional[EndpointOptions]:
         """@brief The `(endpoint ...)` section of the loaded config as EndpointOptions.
-        @return The options, or None when no config is loaded.
+        @return The options, or None when no config is loaded or it has no `(endpoint ...)` section.
         """
         with self._lock:
             self._check_open()
@@ -3193,14 +3210,22 @@ class Context:
                 raise _fail(self._h, code, "invalid endpoint options")
 
     def serve(self, options: Optional[EndpointOptions] = None, **overrides) -> Endpoint:
-        """@brief Creates an endpoint for the devices assigned to its id (see Device.add_endpoint; every device unless one is assigned elsewhere).
+        """@brief Creates an endpoint for the devices assigned to its id.
 
+        The id is required (`id=` or EndpointOptions.id), and the endpoint serves only the devices
+        that list it with Device.add_endpoint(); a device that lists no endpoint is not served.
         Not started: call Endpoint.start(), Endpoint.run() or Endpoint.step(). A device added later is not
         served by this endpoint.
-        @param options Endpoint settings; default settings (TCP on 127.0.0.1:1502) when None.
+
+        ```python
+        dev = ctx.add_device(1)
+        dev.add_endpoint("main")
+        endpoint = ctx.serve(id="main", port=0).start()
+        ```
+        @param options Endpoint settings; default settings (TCP on 127.0.0.1:1502, no id) when None.
         @param overrides EndpointOptions fields to override, as keyword arguments.
         @return The Endpoint.
-        @throws ElkError If the options are invalid, there are no devices or the transport cannot start (for example the port is in use); `status` tells which.
+        @throws ElkError If the options are invalid, the id is missing, no device is assigned to it or the transport cannot start (for example the port is in use); `status` tells which.
         """
         options = _merge(options, overrides)
         with self._lock:
@@ -3236,8 +3261,10 @@ class Context:
         individually meanwhile.
 
         ```python
-        a = ctx.serve(port=1502)
-        b = ctx.serve(transport="udp", port=1502)
+        dev.add_endpoint("tcp")
+        dev.add_endpoint("udp")
+        a = ctx.serve(id="tcp", port=1502)
+        b = ctx.serve(id="udp", transport="udp", port=1502)
         await ctx.serve_all()          # until a and b are stopped
         ```
         @param poll_interval Longest sleep between steps in the fallback that cannot watch descriptors, in seconds.
@@ -3558,24 +3585,27 @@ class Served:
 def serve(config=None, config_text: Optional[str] = None, **options):
     """@brief Context manager for tests: loads a config, serves it from a background thread and cleans up on exit.
 
-    The endpoint uses the config's own `(endpoint ...)` section; the keyword arguments you pass
-    override its fields (`transport`, `port`, `address`, any EndpointOptions field). A config without
-    a section gets the config defaults (TCP 1502), as in the binary. With no config at all the
-    endpoint is TCP on a free loopback port. In a network transport, `port=0` picks a free port (read it
-    from Served.port). On exit it stops the thread and destroys the context.
+    The endpoint uses the config's first `(endpoint ...)` section and serves the devices assigned to
+    it; the keyword arguments you pass override its fields (`transport`, `port`, `address`, any
+    EndpointOptions field). A config without an `(endpoint ...)` section, which the binary only
+    simulates, gets an endpoint with the config defaults (TCP 1502) and the id `"default"` (or the
+    `id` you pass), and every device of the config is assigned to it. In a network transport, `port=0`
+    picks a free port (read it from Served.port). On exit it stops the thread and destroys the context.
 
     ```python
     with elk.serve(config="profiles/minimal.scm", port=0) as srv:
         srv.device(1).set_value("holding", 0, 1234)   # a client on srv.port now reads 1234
     ```
-    @param config Path to a config file.
+    @param config Path to a config file; this or `config_text` is required.
     @param config_text The config as text (written to a temporary file); not with `config`.
     @param options EndpointOptions fields to override.
     @return A context manager yielding a Served.
-    @throws ElkError If both `config` and `config_text` are given, the config is invalid or the endpoint cannot start.
+    @throws ElkError If neither or both of `config` and `config_text` are given, the config is invalid or the endpoint cannot start.
     """
     if config is not None and config_text is not None:
         raise ElkError("pass config or config_text, not both")
+    if config is None and config_text is None:
+        raise ElkError("serve() needs config or config_text: the devices to serve come from a config")
     ctx = Context()
     try:
         base = None
@@ -3585,15 +3615,16 @@ def serve(config=None, config_text: Optional[str] = None, **options):
                 with tempfile.NamedTemporaryFile("w", suffix=".scm", delete=False) as f:
                     f.write(config_text)
                 tmp = config = f.name
-            if config is not None:
-                ctx.load_config(config)
-                base = ctx.config_endpoint_options()
+            ctx.load_config(config)
+            base = ctx.config_endpoint_options()
         finally:
             if tmp:
                 os.unlink(tmp)
+        opts = _merge(base or EndpointOptions(id="default"), options)
         if base is None:
-            base = EndpointOptions(port=0)
-        opts = _merge(base, options)
+            # No (endpoint ...) section: no device lists an endpoint, so assign them all to this one.
+            for dev in ctx.devices:
+                dev.add_endpoint(opts.id)
         endpoint = ctx.serve(opts)
         endpoint.start()
         yield Served(ctx, endpoint, endpoint.port)
@@ -3657,8 +3688,8 @@ def _client_options(transport, address, port, timeout_ms, retries, path, baud, d
     c.transport = int(_coerce(Transport, transport, "transport"))
     address_b, path_b = _text(address), _text(path)
     c.address = address_b
-    if port is None:
-        port = 802 if tls else 1502
+    if port is None:  # 0 lets the C library pick the MQTT default, 1883
+        port = 0 if c.transport == Transport.MQTT else 802 if tls else 1502
     c.port = _u(port, "port", 1 << 16)
     c.path = path_b
     c.baud = _u(baud, "baud", 1 << 32)

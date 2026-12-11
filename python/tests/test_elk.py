@@ -238,6 +238,13 @@ class DeviceTest(unittest.TestCase):
         with self.assertRaisesRegex(ElkError, "already used"):
             self.ctx.add_device(3, "unit one")
 
+    def test_shared_unit_id_conflicts_only_on_one_endpoint(self):
+        twin = self.ctx.add_device(1, "twin")  # a shared unit id is not an error by itself
+        self.dev.add_endpoint("a")
+        twin.add_endpoint("b")
+        with self.assertRaisesRegex(ElkError, "unit id 1 .* already used .* endpoint 'a'"):
+            twin.add_endpoint("a")
+
     def test_any_unit(self):
         other = self.ctx.add_device(2)
         separate = self.ctx.add_device(3, "separate")
@@ -845,6 +852,31 @@ class BuildTest(unittest.TestCase):
             ])]))
         self.assertIn("devices[boiler].points[second]", str(cm.exception))
 
+    def test_build_rejects_unknown_fault_options(self):
+        # A misspelt key must not silently install the fault with its defaults (here: drop everything).
+        with self.assertRaisesRegex(ElkError, "fault 'delay': unknown option 'percentage'"):
+            elk.Context.build(elk.BuildDesc(
+                devices=[elk.BuildDevice(ids=1, faults={"delay": {"percentage": 1}})],
+            ))
+        with self.assertRaisesRegex(ElkError, "fault 'drop': unknown option 'percentage'"):
+            elk.Context.build(elk.BuildDesc(
+                devices=[elk.BuildDevice(ids=1, endpoints=["ep"])],
+                endpoints=[elk.BuildEndpoint(EndpointOptions(id="ep", port=0),
+                                             faults={"drop": {"percentage": 1}})],
+            ))
+        with self.assertRaisesRegex(ElkError, "fault 'delay': expected a dictionary"):
+            elk.Context.build(elk.BuildDesc(devices=[elk.BuildDevice(ids=1, faults={"delay": 5})]))
+
+    def test_build_rejects_unknown_endpoint_and_remote_options(self):
+        with self.assertRaisesRegex(ElkError, "invalid endpoint option.*prot"):
+            elk.Context.build(elk.BuildDesc(
+                devices=[elk.BuildDevice(ids=1, endpoints=["ep"])],
+                endpoints=[{"id": "ep", "prot": 0}],
+            ))
+        with self.assertRaisesRegex(ElkError, "remote 'plc': unknown option 'prot'.*add_remote") as raised:
+            elk.Context.build(elk.BuildDesc(remotes=[elk.BuildRemote("plc", {"prot": 4242})]))
+        self.assertNotIn("_client_options", str(raised.exception))
+
     def test_build_closes_a_half_built_context_on_a_bad_remote(self):
         with self.assertRaises(ElkError):
             elk.Context.build(elk.BuildDesc(
@@ -1182,9 +1214,26 @@ class ServeHelperTest(unittest.TestCase):
             with socket.create_connection(("127.0.0.1", srv.port), timeout=2) as sock:
                 self.assertEqual(mbap_read(sock, 7, 0), [42])
 
+    def test_serve_config_without_endpoint(self):
+        # The binary only simulates such a config; the helper gives it an endpoint that serves every device.
+        two = DEVICES + '(device "other" (id (modbus 8)) (point "q" (id (modbus (holding 0))) readable (static 5)))'
+        with elk.serve(config_text=two, port=0) as srv:
+            self.assertEqual(srv.context.running_endpoints[0].id, "default")
+            with socket.create_connection(("127.0.0.1", srv.port), timeout=2) as sock:
+                self.assertEqual(mbap_read(sock, 7, 0), [42])
+                self.assertEqual(mbap_read(sock, 8, 0), [5])
+        with elk.serve(config_text=DEVICES, port=0, id="mine") as srv:
+            self.assertEqual(srv.context.running_endpoints[0].id, "mine")
+            with socket.create_connection(("127.0.0.1", srv.port), timeout=2) as sock:
+                self.assertEqual(mbap_read(sock, 7, 0), [42])
+
     def test_serve_errors(self):
-        with self.assertRaises(ElkError):
+        with self.assertRaisesRegex(ElkError, "config or config_text"):
             with elk.serve(id="ep"):  # no devices
+                pass
+        same_unit = DEVICES + '(device "twin" (id (modbus 7)) (point "q" (id (modbus (holding 0))) readable (static 5)))'
+        with self.assertRaisesRegex(ElkError, "unit id 7"):
+            with elk.serve(config_text=same_unit, port=0):
                 pass
         with self.assertRaises(ElkError):
             with elk.serve(config_text="(device", ):

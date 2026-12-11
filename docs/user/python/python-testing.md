@@ -27,7 +27,8 @@ def running_station():
         process = Process(dev)
         guards.process = process
         dev.set_value("input", INFLOW, 40.0)        # no ramp: the same level curve on every run
-        options = elk.EndpointOptions(port=0, http_address="127.0.0.1",
+        dev.add_endpoint("ep")
+        options = elk.EndpointOptions(port=0, id="ep", http_address="127.0.0.1",
                                        http_port=0, http_control=True)
         with ctx.serve(options).start() as endpoint:
             options.port, options.http_port = endpoint.port, endpoint.http_port

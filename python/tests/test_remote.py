@@ -71,6 +71,15 @@ class MqttRemoteTest(unittest.TestCase):
             with self.assertRaisesRegex(ElkError, "same mqtt topic 'x/t'"):
                 b.set_mqtt_prefix("x/")
 
+    def test_mqtt_remote_defaults_to_port_1883(self):
+        with elk.Context() as ctx:
+            self.assertEqual(ctx.add_remote("broker", transport="mqtt").endpoint, "mqtt 127.0.0.1:1883")
+            self.assertEqual(ctx.add_remote("other", transport="mqtt", port=1884).endpoint,
+                             "mqtt 127.0.0.1:1884")
+        ctx = elk.Context.build(elk.BuildDesc(remotes=[elk.BuildRemote("broker", {"transport": "mqtt"})]))
+        self.addCleanup(ctx.close)
+        self.assertEqual(ctx.remote("broker").endpoint, "mqtt 127.0.0.1:1883")
+
 
 class RemoteTest(unittest.TestCase):
     def plc(self):

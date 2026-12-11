@@ -38,8 +38,8 @@ tags() {
 		t="$t c" ;;
 	esac
 	case $1 in
-	python/*|tools/elk_import.py|examples/python/*|examples/import/*|include/elk.h)
-		t="$t python" ;;
+	python/*|tools/elk_import.py|examples/python/*|examples/import/*|include/elk.h|docs/user/python/*)
+		t="$t python" ;;	# python/tests/test_docs.py runs the examples of docs/user/python/
 	esac
 	case $1 in
 	*.md|docs/*|Doxyfile|tools/docs/*|tools/check_docs.sh|third_party/doxygen-awesome-css/*)
@@ -50,6 +50,8 @@ tags() {
 		t="$t cfile" ;;
 	website/playground/js/*)
 		t="$t code" ;;	# tested by the wasm job (tests/wasm/playground.mjs); code also builds the docs
+	docs/user/python/*)
+		t="$t code" ;;	# the python job runs their examples (python/tests/test_docs.py); code also builds the docs
 	Doxyfile|README.md|CONTRIBUTING.md|SECURITY.md|NOTICE.md|AGENTS.md|docs/*|\
 	third_party/doxygen-awesome-css/*|tools/docs/*|website/*)
 		t="$t site" ;;
@@ -192,6 +194,8 @@ self_test() {
 	[ "$out" = "c,python" ] || fail "elk.h -> $out"
 	out=$(printf 'README.md\ntools/docs/build.py\n' | classify | summarize | cut -f1)
 	[ "$out" = "docs" ] || fail "docs -> $out"
+	out=$(printf 'docs/user/python/python-serve.md\n' | classify | summarize | cut -f1)
+	[ "$out" = "python,docs" ] || fail "python docs -> $out"
 	out=$(printf '.github/workflows/ci.yml\n' | classify | summarize | cut -f1)
 	[ "$out" = "c" ] || fail "fallback -> $out"
 
@@ -232,6 +236,11 @@ self_test() {
 	printf 'p\n' >"$tmp/docs/p.md"
 	commit docs
 	check "docs" 'code=false docs=true docker=false '
+	base=$(cd "$tmp" && git rev-parse HEAD)
+	mkdir -p "$tmp/docs/user/python"
+	printf 'p\n' >"$tmp/docs/user/python/p.md"
+	commit python-docs
+	check "python docs" 'code=true docs=true docker=true '
 	base=$(cd "$tmp" && git rev-parse HEAD)
 	printf 'z\n' >"$tmp/LICENSE"
 	commit license
