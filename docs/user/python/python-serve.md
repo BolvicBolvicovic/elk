@@ -2,7 +2,7 @@
 
 Pick a transport, create the endpoint, start it on a background thread and read the station with a client, the way your own code will.
 
-An endpoint exposes every device its context has at the moment it is created, over one transport. Devices added later are not served, so build the devices first, as in [step 1](python-device.md). A context holds up to 8 endpoints.
+An endpoint has an id and exposes, over one transport, the devices of its context that list that id with \ref elk::core::Device::add_endpoint "Device.add_endpoint()" (in a config, `(endpoints ...)`) at the moment it is created. A device that lists no endpoint is only simulated, and devices added later are not served, so build the devices first, as in [step 1](python-device.md). A context holds up to 8 endpoints.
 
 ## Options
 
@@ -13,11 +13,12 @@ picks a free port (tests can run in parallel, and nobody can take the port betwe
 \ref elk::core::Endpoint::http_port "Endpoint.http_port" the HTTP one). The example also turns on the HTTP endpoint that [runtime control](python-lifetimes.md#runtime-control) uses.
 \ref elk::core::Context::check_endpoint "Context.check_endpoint()" validates the options without
 starting anything, \ref elk::core::Context::serve "Context.serve()" creates the endpoint (`ctx` is
-the context) and \ref elk::core::Endpoint::start "Endpoint.start()" runs it on a background
+the context, `dev` its device, assigned to the endpoint `"ep"`) and \ref elk::core::Endpoint::start "Endpoint.start()" runs it on a background
 thread, so your program keeps control of the process:
 
 ```python
-options = elk.EndpointOptions(port=0, http_address="127.0.0.1", http_port=0, http_control=True)
+dev.add_endpoint("ep")
+options = elk.EndpointOptions(port=0, id="ep", http_address="127.0.0.1", http_port=0, http_control=True)
 ctx.check_endpoint(options)
 endpoint = ctx.serve(options).start()
 options.port, options.http_port = endpoint.port, endpoint.http_port
@@ -45,7 +46,7 @@ lists the options of every running endpoint of the context, and \ref elk::core::
 returns the `Endpoint` objects themselves, including ones that are created but not started (for example by
 `Context.build()`). The example loads a profile into a second context,
 checks the same options in four transports (the keyword arguments of `check_endpoint` override fields of
-the options), serves one of them and probes it:
+the options), serves one of them under the profile's endpoint id, which its device lists, and probes it:
 
 ```python
 with elk.Context() as ctx2:
@@ -54,7 +55,7 @@ with elk.Context() as ctx2:
     print(f"the profile asks for {wanted.transport.name.lower()} on port {wanted.port}")
     for transport in ("tcp", "udp", "rtu-tcp", "ascii-tcp"):
         ctx2.check_endpoint(wanted, transport=transport, port=0)
-    rtu = elk.EndpointOptions(transport="rtu-tcp", port=0)
+    rtu = elk.EndpointOptions(transport="rtu-tcp", port=0, id=wanted.id)
     with ctx2.serve(rtu).start() as rtu_endpoint:
         rtu.port = rtu_endpoint.port
         print("rtu-tcp endpoint probe:", elk.probe(rtu, 1, 1000))

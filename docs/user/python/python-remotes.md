@@ -10,10 +10,10 @@ import elk
 ctx = elk.Context()
 ctx.add_remote("plc", address="192.168.1.20", port=502, unit=1, timeout_ms=500)   # an IP address
 ctx.load_config("device-with-actions.scm")        # its actions name "plc"
-server = ctx.serve(transport="tcp", port=1502).start()
+server = ctx.serve_config().start()               # its (endpoint ...) section
 ```
 
-Declare the remote before you load a config that uses it. Nothing is connected until the first request, the remote reconnects by itself after a failure, and no request ever blocks a server: requests are queued (16 per remote), sent one at a time and completed while the context's servers wait.
+Declare the remote before you load a config that uses it. A device built in code is served by an endpoint once it lists the endpoint's id (`dev.add_endpoint("main")`, then `ctx.serve(id="main", ...)`). Nothing is connected until the first request, the remote reconnects by itself after a failure, and no request ever blocks a server: requests are queued (16 per remote), sent one at a time and completed while the context's servers wait.
 
 ## An MQTT broker is a remote too
 

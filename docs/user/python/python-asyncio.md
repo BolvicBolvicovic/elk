@@ -13,18 +13,21 @@ async def main():
     with elk.Context() as ctx:
         dev = ctx.add_device(1, "station")
         dev.add_point("holding", 0, "u16", 1234)
-        async with ctx.serve(port=1502).running():          # serves as a task of this loop
-            async with elk.AsyncClient(port=1502) as plc:
+        dev.add_endpoint("main")                            # the endpoint "main" serves this device
+        async with ctx.serve(id="main", port=0).running() as endpoint:   # a task of this loop
+            async with elk.AsyncClient(port=endpoint.port) as plc:
                 print(await plc.read_holding_registers(0, 1))   # [1234]
             dev.set_value("holding", 0, 99)                 # host calls work as usual
 
 asyncio.run(main())
 ```
 
+An endpoint serves only the devices that list its id with \ref elk::core::Device::add_endpoint "Device.add_endpoint()", and `port=0` picks a free port that \ref elk::core::Endpoint::port "Endpoint.port" reports.
+
 \ref elk::core::Endpoint::running "Endpoint.running()" starts \ref elk::core::Endpoint::serve "serve()" as a task, and on exit cancels it, runs a final step and closes the endpoint, like `with endpoint:` does for a threaded one. To manage the task yourself:
 
 ```python
-endpoint = ctx.serve(port=1502)
+endpoint = ctx.serve(id="main", port=1502)
 task = asyncio.create_task(endpoint.serve())    # returns 0 when the endpoint stops, 1 on a poll error
 ...
 endpoint.stop()                                 # from the loop, a hook or another thread: wakes the task
@@ -50,8 +53,10 @@ Cancelling the task (or leaving `running()`) stops the endpoint, runs a final st
 \ref elk::core::Context::serve_all "Context.serve_all()" drives every endpoint of a context with one wait (the Python form of `elk_run()`) and returns when all have stopped; with no endpoint it keeps stepping the context (devices tick and remotes are served in the same loop) until the task is cancelled:
 
 ```python
-ctx.serve(port=1502)
-ctx.serve(transport="udp", port=1502)
+dev.add_endpoint("tcp")
+dev.add_endpoint("udp")
+ctx.serve(id="tcp", port=1502)
+ctx.serve(id="udp", transport="udp", port=1502)
 task = asyncio.create_task(ctx.serve_all())
 ```
 

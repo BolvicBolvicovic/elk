@@ -1182,9 +1182,26 @@ class ServeHelperTest(unittest.TestCase):
             with socket.create_connection(("127.0.0.1", srv.port), timeout=2) as sock:
                 self.assertEqual(mbap_read(sock, 7, 0), [42])
 
+    def test_serve_config_without_endpoint(self):
+        # The binary only simulates such a config; the helper gives it an endpoint that serves every device.
+        two = DEVICES + '(device "other" (id (modbus 8)) (point "q" (id (modbus (holding 0))) readable (static 5)))'
+        with elk.serve(config_text=two, port=0) as srv:
+            self.assertEqual(srv.context.running_endpoints[0].id, "default")
+            with socket.create_connection(("127.0.0.1", srv.port), timeout=2) as sock:
+                self.assertEqual(mbap_read(sock, 7, 0), [42])
+                self.assertEqual(mbap_read(sock, 8, 0), [5])
+        with elk.serve(config_text=DEVICES, port=0, id="mine") as srv:
+            self.assertEqual(srv.context.running_endpoints[0].id, "mine")
+            with socket.create_connection(("127.0.0.1", srv.port), timeout=2) as sock:
+                self.assertEqual(mbap_read(sock, 7, 0), [42])
+
     def test_serve_errors(self):
-        with self.assertRaises(ElkError):
+        with self.assertRaisesRegex(ElkError, "config or config_text"):
             with elk.serve(id="ep"):  # no devices
+                pass
+        same_unit = DEVICES + '(device "twin" (id (modbus 7)) (point "q" (id (modbus (holding 0))) readable (static 5)))'
+        with self.assertRaisesRegex(ElkError, "unit id 7"):
+            with elk.serve(config_text=same_unit, port=0):
                 pass
         with self.assertRaises(ElkError):
             with elk.serve(config_text="(device", ):

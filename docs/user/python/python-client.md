@@ -87,14 +87,18 @@ except elk.ElkError as e:
 ## Against a server of the same process
 
 ```python
+import elk
+
 with elk.Context() as ctx:
-    ctx.add_device(1).add_point("holding", 0, "u16", 1234)
-    with ctx.serve(port=1502).start():           # steps on a background thread
-        with elk.Client(port=1502) as c:
+    dev = ctx.add_device(1)
+    dev.add_point("holding", 0, "u16", 1234)
+    dev.add_endpoint("main")
+    with ctx.serve(id="main", port=0).start() as endpoint:   # steps on a background thread
+        with elk.Client(port=endpoint.port) as c:
             assert c.read_holding_registers(0, 1) == [1234]
 ```
 
-The server must be started (`start()`): the client blocks until the reply arrives, so it cannot share the thread that steps the server. A Client takes its own lock per call, so threads may share one, though it handles one request at a time; use one Client per thread to talk in parallel.
+The endpoint serves the devices that list its id (`add_endpoint`), and `port=0` picks a free port. The server must be started (`start()`): the client blocks until the reply arrives, so it cannot share the thread that steps the server. A Client takes its own lock per call, so threads may share one, though it handles one request at a time; use one Client per thread to talk in parallel.
 
 ## From asyncio
 
