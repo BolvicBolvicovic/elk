@@ -227,7 +227,7 @@ call `elk_device_*` while an endpoint is idle, and a request is answered with th
 is recursive because hooks and callbacks run inside the step and may call `elk_device_*`.
 `elk_endpoint_run` and `elk_run` are loops of locked single steps, which also gives waiting host
 threads a window between requests; `elk_run` frames last at most 10 ms and every frame ticks all
-the devices of the context, so a context without an endpoint still simulates them until `elk_stop`. Stopping must stay async-signal-safe, so `endpoint_stop` takes no
+the devices of the context, so a context without an endpoint still simulates them until `elk_stop`. `elk_stop` sets `elk_t.stopped`, which the step that reports `ELK_STEP_DONE` clears with an atomic exchange (and `elk_run` on return), so a stop ends one run and the context can be stepped again. Stopping must stay async-signal-safe, so `endpoint_stop` takes no
 lock: the stop flags (`os_stop_flag_t`) and `net_obs_t.ready` are atomics, and a step waiting in
 `os_wait` notices within its timeout (at most 1 s). Not covered: `elk_destroy` and
 `elk_endpoint_close` racing other calls, a client used by two threads, and the process-wide log

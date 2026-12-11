@@ -2161,7 +2161,11 @@ ELK_API elk_result_t	elk_set_tui(elk_t* ctx, uint32_t interval_ms);
  * @brief Asks every endpoint of the context to stop and ends its device simulation; the next
  *        elk_step() returns ELK_STEP_DONE.
  *
- * Async-signal-safe, like elk_endpoint_stop().
+ * Async-signal-safe, like elk_endpoint_stop(). It ends the run under way, not the context: the
+ * stop is used up by the elk_step() that reports it (or by elk_run() when it returns), so a later
+ * elk_step() or elk_run() ticks the devices again and serves endpoints created since. Endpoints
+ * that were running stay stopped; close them and create new ones. A stop that comes before the
+ * run (a signal during start-up) still ends the next one at once.
  * @param ctx Context.
  */
 ELK_API void		elk_stop(elk_t* ctx);
