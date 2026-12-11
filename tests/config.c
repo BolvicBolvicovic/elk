@@ -303,6 +303,8 @@ TEST(ConfigErrorsAreReadable)
 		{ "(device \"dev-1\" (id (modbus 1)) (point \"input-0\" (id (modbus (input 0))) readable (lag (target 1))))", "missing required option (tau-ms" },
 		{ "(device \"dev-1\" (id (modbus 1)) (point \"input-0\" (id (modbus (input 0))) readable (lag (tau-ms 100))))", "missing required option (target" },
 		{ "(device \"dev-1\" (id (modbus 1)) (point \"input-0\" (id (modbus (input 0))) readable (lag (target 1) (tau-ms 0))))", "tau-ms" },
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"input-0\" (id (modbus (input 0))) readable (lag (target 1) (tau-ms 10) (gain 0) (offset 3))))",
+		  "gain must not be 0" },
 		{ "(device \"dev-1\" (id (modbus 1)) (point \"input-0\" (id (modbus (input 0))) readable (lag (target \"x\") (tau-ms 10))))", "expected a number or a point" },
 		{ "(device \"dev-1\" (id (modbus 1)) (point \"input-0\" (id (modbus (input 0))) readable (lag (target (register 1)) (tau-ms 10))))",
 		  "expected a number or a point" },
@@ -2591,8 +2593,7 @@ TEST(ConfigStaticValuesOutsideTheTypeAreClamped)
 			 " (point \"c\" (id (modbus (holding 2))) (static 1.5))"
 			 " (point \"d\" (id (modbus (holding 3))) (type s16) (static -70000))"
 			 " (point \"e\" (id (modbus (holding 4))) (type float32) (static 1e39))"
-			 " (point \"f\" (id (modbus (holding 6))) (type u32) (static 5000000000))"
-			 " (point \"g\" (id (modbus (input 0))) (lag (target 4) (tau-ms 10) (gain 0) (offset 3))))");
+			 " (point \"f\" (id (modbus (holding 6))) (type u32) (static 5000000000)))");
 	ASSERT_SUCCESS(device_read(config.devices[0], SPACE_HOLDING, 0, 8, w));
 	ASSERT_EQ(w[0], 65535);
 	ASSERT_EQ(w[1], 0);
@@ -2602,9 +2603,6 @@ TEST(ConfigStaticValuesOutsideTheTypeAreClamped)
 	ASSERT_EQ(w[5], 0);
 	ASSERT_EQ(w[6], 0xFFFF);
 	ASSERT_EQ(w[7], 0xFFFF);
-	/* (gain 0) stays 0, although elk_point_t reads a zero gain as 1: the value is the offset. */
-	ASSERT_SUCCESS(device_read(config.devices[0], SPACE_INPUT, 0, 1, w));
-	ASSERT_EQ(w[0], 3);
 }
 
 TEST(ConfigParsesStringPoints)
