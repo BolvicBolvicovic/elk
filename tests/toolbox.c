@@ -60,7 +60,7 @@ TEST(ToolboxSetAndClearFaultChangeTheResponse)
 	DEFER(ts_defer_destroy, &ctx);
 	elk_device_info_t	info;
 	elk_fault_t		f = elk_fault_defaults(ELK_FAULT_ERROR);
-	elk_point_t		p = { .id.modbus.space = ELK_HOLDING, .id.modbus.address = 0, .type = ELK_TYPE_U16, .value.as_f64 = 7, .readable = true };
+	elk_point_t		p = { .id.modbus.space = ELK_HOLDING, .id.modbus.address = 0, .type = ELK_TYPE_U16, .value.as_u16 = 7, .readable = true };
 
 	ASSERT_EQ(dev != NULL && elk_device_add_point(dev, &p) == ELK_OK);
 	ASSERT_EQ(decide(dev, READ_HOLDING, sizeof(READ_HOLDING)).exception_code, 0);
@@ -193,7 +193,7 @@ TEST(ToolboxFaultsAreCheckedAgainstTheServersOfTheDevice)
 	elk_endpoint_options_t	o = elk_endpoint_options_defaults();
 	elk_endpoint_t*	endpoint = NULL;
 	elk_fault_t		f = elk_fault_defaults(ELK_FAULT_DISCONNECT);
-	elk_point_t		p = { .id.modbus.space = ELK_HOLDING, .id.modbus.address = 0, .type = ELK_TYPE_U16, .value.as_f64 = 0x1234, .readable = true };
+	elk_point_t		p = { .id.modbus.space = ELK_HOLDING, .id.modbus.address = 0, .type = ELK_TYPE_U16, .value.as_u16 = 0x1234, .readable = true };
 	u8			resp[MODBUS_MAX_PDU];
 	u32			len = 0;
 	int			fd;
@@ -265,7 +265,7 @@ TEST(ToolboxSineAndLagPoints)
 	ASSERT_EQ(elk_device_get_value(dev, ELK_INPUT, 0, &v) == ELK_OK && v == 230);
 
 	/* A lag that follows a setpoint holding register, starting far from it. */
-	p = (elk_point_t){ .id.modbus.space = ELK_HOLDING, .id.modbus.address = 1, .type = ELK_TYPE_U16, .value.as_f64 = 400, .readable = true };
+	p = (elk_point_t){ .id.modbus.space = ELK_HOLDING, .id.modbus.address = 1, .type = ELK_TYPE_U16, .value.as_u16 = 400, .readable = true };
 	ASSERT_EQ(elk_device_add_point(dev, &p), ELK_OK);
 	p = (elk_point_t){ .id.modbus.space = ELK_INPUT, .id.modbus.address = 1, .type = ELK_TYPE_U16,
 			      .kind = ELK_POINT_LAG,
@@ -294,7 +294,7 @@ TEST(ToolboxPointTypeErrorsNameTheTableAndTheType)
 	elk_t*		ctx = NULL;
 	elk_device_t*	dev = new_device(&ctx);
 	DEFER(ts_defer_destroy, &ctx);
-	elk_point_t		discrete = { .id.modbus.space = ELK_DISCRETE, .id.modbus.address = 1, .value.as_f64 = 24, .readable = true };
+	elk_point_t		discrete = { .id.modbus.space = ELK_DISCRETE, .id.modbus.address = 1, .value.as_u16 = 24, .readable = true };
 	elk_point_t		holding = { .id.modbus.space = ELK_HOLDING, .id.modbus.address = 7, .type = ELK_TYPE_BOOL, .readable = true };
 
 	ASSERT_EQ(dev != NULL);
@@ -354,7 +354,7 @@ TEST(ToolboxNoiseStaysInsideItsAmplitudeAndDegradationFailsReads)
 	double			v = 0;
 
 	ASSERT_EQ(dev != NULL);
-	p = (elk_point_t){ .id.modbus.space = ELK_HOLDING, .id.modbus.address = 0, .type = ELK_TYPE_U16, .value.as_f64 = 1000,
+	p = (elk_point_t){ .id.modbus.space = ELK_HOLDING, .id.modbus.address = 0, .type = ELK_TYPE_U16, .value.as_u16 = 1000,
 			      .noise = { .amplitude = 5, .every_ms = 1 }, .readable = true };
 	ASSERT_EQ(elk_device_add_point(dev, &p), ELK_OK);
 	for (int i = 0; i < 20; i++)
@@ -375,7 +375,7 @@ TEST(ToolboxNoiseStaysInsideItsAmplitudeAndDegradationFailsReads)
 	ASSERT_EQ(p.noise.amplitude == 2 && p.noise.every_ms == 1000 && p.noise.gaussian);
 
 	/* fail-after-ms 0: every client read of the point answers exception 04. */
-	p = (elk_point_t){ .id.modbus.space = ELK_HOLDING, .id.modbus.address = 5, .type = ELK_TYPE_U16, .value.as_f64 = 3,
+	p = (elk_point_t){ .id.modbus.space = ELK_HOLDING, .id.modbus.address = 5, .type = ELK_TYPE_U16, .value.as_u16 = 3,
 			      .degradation = { .has_fail = true, .fail_after_ms = 0 }, .readable = true };
 	ASSERT_EQ(elk_device_add_point(dev, &p), ELK_OK);
 	ASSERT_EQ(read_holding(dev, 5, resp) == 2 && resp[0] == (FC_READ_HOLDING_REGISTERS | 0x80) && resp[1] == 4);
@@ -383,7 +383,7 @@ TEST(ToolboxNoiseStaysInsideItsAmplitudeAndDegradationFailsReads)
 	ASSERT_EQ(elk_device_point_at(dev, 2, &p) && p.degradation.has_fail && p.degradation.fail_after_ms == 0);
 
 	/* A coil can get stuck; drift and noise are for registers only. */
-	p = (elk_point_t){ .id.modbus.space = ELK_COIL, .id.modbus.address = 0, .type = ELK_TYPE_BOOL, .value.as_f64 = 1,
+	p = (elk_point_t){ .id.modbus.space = ELK_COIL, .id.modbus.address = 0, .type = ELK_TYPE_BOOL, .value.as_bool = true,
 			      .degradation = { .has_stuck = true, .stuck_after_ms = 10 }, .readable = true };
 	ASSERT_EQ(elk_device_add_point(dev, &p), ELK_OK);
 	p = (elk_point_t){ .id.modbus.space = ELK_COIL, .id.modbus.address = 1, .type = ELK_TYPE_BOOL,

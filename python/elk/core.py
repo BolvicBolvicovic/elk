@@ -4471,6 +4471,23 @@ class AsyncClient:
 
 # Point conversion and callbacks shared by Device.add_point() and Context.build().
 
+def _set_static_value(p, value):
+    """@brief Fills the member of `p.value` that matches `p.type`; a string has `text` instead."""
+    kind = ValueType(p.type)
+    if kind == ValueType.STRING:
+        return
+    if kind == ValueType.BOOL:
+        p.value.as_bool = float(value) != 0
+        return
+    if kind in (ValueType.F32, ValueType.F64):
+        setattr(p.value, "as_" + kind.name.lower(), float(value))
+        return
+    if isinstance(value, float) and not math.isfinite(value):
+        raise ElkError("only float32 and float64 static values can be NaN or infinity")
+    # An int in range stays exact; anything else rounds and saturates like a decoded write.
+    setattr(p.value, "as_" + kind.name.lower(), registers_to_value(value_to_registers(value, kind), kind))
+
+
 def _point_c(*args, ids=None, space=None, address=None, name=None, type=_UNSET, value=0,
               word_order="high-first", ramp=None, byte_order="big", length=0, text=None,
               read_only=False, writable=None, clock=None, clock_utc=False, note=None,
@@ -4713,13 +4730,7 @@ def _point_c(*args, ids=None, space=None, address=None, name=None, type=_UNSET, 
         p.lag.offset = float(g.offset)
     elif ramp is None:
         p.kind = 0
-        if p.type not in (ValueType.U64, ValueType.S64):
-            p.value.as_f64 = float(value)
-        else:
-            if isinstance(value, float) and not math.isfinite(value):
-                raise ElkError("only float32 and float64 static values can be NaN or infinity")
-            # Exact for an int in range; anything else rounds and saturates like the other types.
-            p.value.as_u64 = registers_to_value(value_to_registers(value, p.type), p.type) % (1 << 64)
+        _set_static_value(p, value)
     else:
         r = Ramp.of(ramp)
         p.kind = 1

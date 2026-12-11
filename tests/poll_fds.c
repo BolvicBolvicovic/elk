@@ -67,7 +67,7 @@ make(elk_endpoint_t** endpoints, uint16_t* ports, int count)
 {
 	elk_t*		ctx;
 	elk_device_t*	dev;
-	elk_point_t		pt = { .id.modbus.space = ELK_HOLDING, .id.modbus.address = 0, .type = ELK_TYPE_U16, .value.as_f64 = 0x1234, .readable = true };
+	elk_point_t		pt = { .id.modbus.space = ELK_HOLDING, .id.modbus.address = 0, .type = ELK_TYPE_U16, .value.as_u16 = 0x1234, .readable = true };
 
 	elk_create(&ctx);
 	elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "d", &dev);

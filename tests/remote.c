@@ -44,8 +44,12 @@ add_point(elk_device_t* dev, elk_space_t space, uint32_t address, double value)
 {
 	elk_point_t p = { .id.modbus.space = space, .id.modbus.address = address,
 			     .type = space == ELK_COIL || space == ELK_DISCRETE ? ELK_TYPE_BOOL : ELK_TYPE_U16,
-			     .value.as_f64 = value, .readable = true };
+			     .readable = true };
 
+	if (p.type == ELK_TYPE_BOOL)
+		p.value.as_bool = value != 0;
+	else
+		p.value.as_u16 = (uint16_t)value;
 	return elk_device_add_point(dev, &p) == ELK_OK;
 }
 

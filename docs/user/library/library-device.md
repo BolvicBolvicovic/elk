@@ -19,13 +19,13 @@ Every fallible call returns a @ref elk_result_t "elk_result_t": `ELK_OK` or the 
 
 ## Points
 
-A point is a @ref elk_point_t "elk_point_t": zero-initialise it and set what you need. Its protocol ids are an @ref elk_protocol_ids_t "elk_protocol_ids_t" in `id`: `id.modbus.space` and `id.modbus.address` are its Modbus mapping, `id.mqtt` its MQTT topic (the same struct addresses a device, with the unit id in `id.modbus.address` and the MQTT prefix in `id.mqtt`). A zeroed point is a static 0 of type u16 in the coil table, so bit points need `type = ELK_TYPE_BOOL`. A mapped point is invisible to Modbus clients until `readable` is set (and refuses their writes unless it is a coil or holding register with `read_only` left 0), so points a client should see set `.readable = true`. `name` is optional: it names the point for humans and for MQTT, like `(point "NAME" ...)` in a config; `id.modbus.space = ELK_SPACE_NONE` keeps a point unmapped, visible only to the host, which reaches it by name with @ref elk_device_get_point_value "elk_device_get_point_value()" and @ref elk_device_set_point_value "elk_device_set_point_value()" (`on_read` and `on_write` need a mapping). `build_device()` lists the station's points in an array of designated initializers and adds them in a loop with @ref elk_device_add_point "elk_device_add_point()". These four entries are the setpoint (a float32 starting at 2.5), the mode (a u16 starting at auto), the run command (a coil) and the run seconds (a u32):
+A point is a @ref elk_point_t "elk_point_t": zero-initialise it and set what you need. Its protocol ids are an @ref elk_protocol_ids_t "elk_protocol_ids_t" in `id`: `id.modbus.space` and `id.modbus.address` are its Modbus mapping, `id.mqtt` its MQTT topic (the same struct addresses a device, with the unit id in `id.modbus.address` and the MQTT prefix in `id.mqtt`). A zeroed point is a static 0 of type u16 in the coil table, so bit points need `type = ELK_TYPE_BOOL`. The start value goes in the member of `value` that matches `type` (`value.as_u16`, `value.as_s32`, `value.as_f32`, `value.as_bool`, ...); a string uses `text`. A mapped point is invisible to Modbus clients until `readable` is set (and refuses their writes unless it is a coil or holding register with `read_only` left 0), so points a client should see set `.readable = true`. `name` is optional: it names the point for humans and for MQTT, like `(point "NAME" ...)` in a config; `id.modbus.space = ELK_SPACE_NONE` keeps a point unmapped, visible only to the host, which reaches it by name with @ref elk_device_get_point_value "elk_device_get_point_value()" and @ref elk_device_set_point_value "elk_device_set_point_value()" (`on_read` and `on_write` need a mapping). `build_device()` lists the station's points in an array of designated initializers and adds them in a loop with @ref elk_device_add_point "elk_device_add_point()". These four entries are the setpoint (a float32 starting at 2.5), the mode (a u16 starting at auto), the run command (a coil) and the run seconds (a u32):
 
 ```c
 { .name = "setpoint", .id = { .modbus = { .space = ELK_HOLDING, .address = HOLD_SETPOINT } },
-  .type = ELK_TYPE_F32, .value.as_f64 = 2.5, .readable = true },
+  .type = ELK_TYPE_F32, .value.as_f32 = 2.5, .readable = true },
 { .name = "mode", .id = { .modbus = { .space = ELK_HOLDING, .address = HOLD_MODE } },
-  .type = ELK_TYPE_U16, .value.as_f64 = MODE_AUTO, .readable = true },
+  .type = ELK_TYPE_U16, .value.as_u16 = MODE_AUTO, .readable = true },
 { .name = "run", .id = { .modbus = { .space = ELK_COIL, .address = COIL_RUN } },
   .type = ELK_TYPE_BOOL, .readable = true },
 { .name = "run-seconds", .id = { .modbus = { .space = ELK_INPUT, .address = IN_RUN_SECONDS } },
@@ -46,7 +46,7 @@ for (size_t i = 0; i < sizeof(points) / sizeof(points[0]); i++)
 A float32 or u32 occupies two registers, so setpoint (holding 0-1) and mode (holding 2) sit side by side without overlapping; the library rejects overlaps and addresses above 65535. The types are `U16`, `S16`, `U32`, `S32`, `F32`, `BOOL`, `U64`, `S64`, `F64` and `STRING`.
 
 - `word_order` (32- and 64-bit types) says which register holds the most significant part; `byte_order` swaps the two bytes of every register. Together they give the ABCD, CDAB, BADC and DCBA layouts tabulated in @ref elk_point_t "the point struct". The station uses the defaults (big-endian words and bytes, the common case).
-- Decoded access goes through a `double`, so `u64` and `s64` above 2^53 round in `value`, @ref elk_device_get_value "elk_device_get_value()" and ramps; the raw register functions are exact, and so is a static point's start value given in `elk_point_t::value.as_u64`.
+- Decoded access goes through a `double`, so `u64` and `s64` above 2^53 round in `value`, @ref elk_device_get_value "elk_device_get_value()" and ramps; the raw register functions are exact, and so is a static point's start value given in `elk_point_t::value.as_u64` or `value.as_s64`.
 - Code built against an older header keeps working when it zero-initialises the struct, because fields were only ever appended.
 
 ## A read-only string

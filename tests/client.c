@@ -142,14 +142,14 @@ fx_start(fx_t* fx, elk_transport_t mode)
 		return false;
 	for (uint32_t i = 0; i < COIL_COUNT; i++)
 	{
-		elk_point_t p = { .id.modbus.space = ELK_COIL, .id.modbus.address = i, .type = ELK_TYPE_BOOL, .value.as_f64 = i & 1, .readable = true };
+		elk_point_t p = { .id.modbus.space = ELK_COIL, .id.modbus.address = i, .type = ELK_TYPE_BOOL, .value.as_bool = i & 1, .readable = true };
 
 		if (elk_device_add_point(dev, &p) != ELK_OK)
 			return false;
 	}
 	for (uint32_t i = 0; i < 8; i++)
 	{
-		elk_point_t p = { .id.modbus.space = ELK_DISCRETE, .id.modbus.address = i, .type = ELK_TYPE_BOOL, .value.as_f64 = !(i & 1), .readable = true };
+		elk_point_t p = { .id.modbus.space = ELK_DISCRETE, .id.modbus.address = i, .type = ELK_TYPE_BOOL, .value.as_bool = !(i & 1), .readable = true };
 
 		if (elk_device_add_point(dev, &p) != ELK_OK)
 			return false;
@@ -492,7 +492,7 @@ serial_round_trip(elk_transport_t server_mode, elk_transport_t client_mode)
 {
 	elk_t*		ctx = NULL;
 	elk_device_t*	dev = NULL;
-	elk_point_t		p = { .id.modbus.space = ELK_HOLDING, .id.modbus.address = 0, .type = ELK_TYPE_U16, .value.as_f64 = 4242, .readable = true };
+	elk_point_t		p = { .id.modbus.space = ELK_HOLDING, .id.modbus.address = 0, .type = ELK_TYPE_U16, .value.as_u16 = 4242, .readable = true };
 	elk_endpoint_options_t so = elk_endpoint_options_defaults();
 	elk_client_options_t co = elk_client_options_defaults();
 	elk_client_t*	c = NULL;

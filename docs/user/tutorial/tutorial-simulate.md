@@ -122,16 +122,16 @@ main(void)
 
 	elk_point_t points[] = {
 		/* As in step 1: the points a client writes, and the ones the program drives. */
-		{ .id = { .modbus = { .space = ELK_HOLDING, .address = 0 } }, .type = ELK_TYPE_F32, .value.as_f64 = 2.5 },  /* setpoint, m */
-		{ .id = { .modbus = { .space = ELK_HOLDING, .address = 2 } }, .type = ELK_TYPE_U16, .value.as_f64 = 1 },    /* mode */
+		{ .id = { .modbus = { .space = ELK_HOLDING, .address = 0 } }, .type = ELK_TYPE_F32, .value.as_f32 = 2.5 },  /* setpoint, m */
+		{ .id = { .modbus = { .space = ELK_HOLDING, .address = 2 } }, .type = ELK_TYPE_U16, .value.as_u16 = 1 },    /* mode */
 		{ .id = { .modbus = { .space = ELK_HOLDING, .address = 10 } }, .type = ELK_TYPE_STRING, .length = 8,
 		  .text = "NORTH-01", .read_only = true },                                         /* site name */
 		{ .id = { .modbus = { .space = ELK_COIL, .address = 0 } }, .type = ELK_TYPE_BOOL },                  /* run command */
 		{ .id = { .modbus = { .space = ELK_DISCRETE, .address = 0 } }, .type = ELK_TYPE_BOOL },              /* high alarm */
 		{ .id = { .modbus = { .space = ELK_DISCRETE, .address = 1 } }, .type = ELK_TYPE_BOOL },              /* low alarm */
 		{ .id = { .modbus = { .space = ELK_DISCRETE, .address = 2 } }, .type = ELK_TYPE_BOOL },              /* pump running */
-		{ .id = { .modbus = { .space = ELK_INPUT, .address = 0 } }, .type = ELK_TYPE_F32, .value.as_f64 = 2.5 },    /* level, m */
-		{ .id = { .modbus = { .space = ELK_INPUT, .address = 10 } }, .type = ELK_TYPE_U32, .value.as_f64 = 0 },     /* run seconds */
+		{ .id = { .modbus = { .space = ELK_INPUT, .address = 0 } }, .type = ELK_TYPE_F32, .value.as_f32 = 2.5 },    /* level, m */
+		{ .id = { .modbus = { .space = ELK_INPUT, .address = 10 } }, .type = ELK_TYPE_U32, .value.as_u32 = 0 },     /* run seconds */
 
 		/* Outflow in m3/h: 40 plus or minus 6 over a two-minute period, with some gaussian noise. */
 		{ .id = { .modbus = { .space = ELK_INPUT, .address = 2 } }, .type = ELK_TYPE_F32, .kind = ELK_POINT_SINE,
