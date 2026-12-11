@@ -56,8 +56,14 @@ struct watch_device_t
 	watch_slot_t*	slots;
 };
 
-/** @brief Caller callback of watch_poll(): one call per changed point. */
-typedef void (*watch_fn_t)(void* user, const watch_event_t* event);
+/**
+ * @brief Caller callback of watch_poll(): one call per changed point.
+ *
+ * Returns true when the caller took the change (the watch remembers the value as reported), false
+ * when it cannot take it now (a full send queue): the point stays changed and the poll stops there,
+ * and the next poll starts with that point.
+ */
+typedef bool (*watch_fn_t)(void* user, const watch_event_t* event);
 
 /**
  * @brief What a publisher needs to publish "on change": the last value reported per point.
@@ -71,6 +77,8 @@ struct watch_t
 	u32		device_count;
 	watch_device_t*	devices;
 	u16*		words;
+	u32		resume_device;	/**< where the next poll starts: the point a refused callback left */
+	u32		resume_point;
 };
 
 /** @brief Creates a watch over `devices` (borrowed, `count` entries) in `arena`; NULL when it is out of memory. Every point is reported by the first poll. */
@@ -81,7 +89,11 @@ void		watch_mark_all_changed(watch_t* watch);
 
 /**
  * @brief Samples every point as of `now_ms` and calls `fn` for each one whose value differs from the
- *        last reported one, then remembers it. Returns the number of calls.
+ *        last reported one, and remembers it when `fn` took it. Returns the number of changes taken.
+ *
+ * Points are visited in order, starting where the last poll stopped and wrapping around, so a
+ * caller that can take only part of the changes per poll reaches every point in turn. When `fn`
+ * refuses a change the poll stops there.
  *
  * It costs O(points): one device_tick() per device plus a register compare per point. Sampling
  * is the time update a Modbus read does first, and nothing else: no hook, point action, fault

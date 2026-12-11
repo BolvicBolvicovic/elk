@@ -19,7 +19,7 @@
 
 enum
 {
-	BROKER_RECORDS_MAX = 32,
+	BROKER_RECORDS_MAX = 128,
 	BROKER_TOPIC_MAX   = 160,
 	BROKER_PAYLOAD_MAX = 64,
 	BROKER_CLIENT_MAX  = 64,
@@ -279,7 +279,7 @@ wait_publish(elk_t* ctx, broker_t* b, const char* topic, const char* payload, u3
 static elk_t*
 start_context(broker_t* b, const char* device)
 {
-	char		text[1200];
+	char		text[8192];
 	char		error[256] = "";
 	elk_t*		ctx;
 	elk_endpoint_t*	ep = NULL;
@@ -385,6 +385,59 @@ TEST(MqttErrorFaultSuppressesThePublish)
 	ASSERT_EQ(elk_device_clear_fault(dev, ELK_FAULT_ERROR), ELK_OK);
 	counter_topic(&broker, topic, sizeof(topic));
 	ASSERT_MSG(wait_publish(ctx, &broker, topic, "1", WAIT_MS), "no publish after clearing the fault");
+}
+
+/* Distinct topics among the publishes recorded so far. */
+static u32
+distinct_topics(broker_t* b)
+{
+	u32	n = atomic_load(&b->records);
+	u32	distinct = 0;
+
+	for (u32 i = 0; i < n; i++)
+	{
+		bool	seen = false;
+
+		for (u32 j = 0; j < i && !seen; j++)
+			seen = strcmp(b->topics[i], b->topics[j]) == 0;
+		distinct += !seen;
+	}
+	return distinct;
+}
+
+TEST(MqttPublishesEveryPointBeyondOneQueue)
+{
+	enum { POINTS = 40 };
+	broker_t	broker;
+	elk_t*		ctx;
+	char		device[6000];
+	u32		len;
+	u64		deadline;
+
+	ASSERT(broker_start(&broker));
+	DEFER(broker_stop, &broker);
+	len = (u32)snprintf(device, sizeof(device), "(device \"boiler\" (id (modbus 1) (mqtt \"/boiler\"))\n");
+	for (u32 i = 0; i < POINTS; i++)
+		len += (u32)snprintf(device + len, sizeof(device) - len,
+				     "  (point \"p%u\" (id (modbus (holding %u)) (mqtt \"/p%u\")) (type u16) (static %u) readable)\n",
+				     i, i, i, 100 + i);
+	snprintf(device + len, sizeof(device) - len, ")");
+	ctx = start_context(&broker, device);
+	DEFER(ts_defer_destroy, &ctx);
+
+	/* The connect reports all 40 points at once: more than the medium's queue holds. The rest
+	 * go out as soon as the queue drained, not at the next keep-alive or frame deadline. */
+	deadline = os_now_ms() + WAIT_MS;
+	while (atomic_load(&broker.records) == 0 &&
+	       os_now_ms() < deadline)
+		(void)elk_step(ctx, 5);
+	ASSERT(atomic_load(&broker.records) > 0);
+	deadline = os_now_ms() + 900;
+	while (distinct_topics(&broker) < POINTS &&
+	       os_now_ms() < deadline)
+		(void)elk_step(ctx, 1000);
+	ASSERT_EQ(distinct_topics(&broker), (u32)POINTS);
+	ASSERT_EQ(atomic_load(&broker.records), (u32)POINTS);
 }
 
 TEST(MqttConfigRejectsModbusClientOptions)

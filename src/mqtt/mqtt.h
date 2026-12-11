@@ -10,7 +10,9 @@
  * The adapter of a `net_tcp_out_t` medium (net_out_proto_t): the medium opens the connection,
  * retries with backoff and decides the link faults; the adapter speaks MQTT. On every (re)connect
  * it sends CONNECT with the client id it was given; a CONNACK with a zero return code marks the
- * session up and makes the next poll report every point (publish all on connect). Points publish
+ * session up and makes the next poll report every point (publish all on connect). A change the
+ * medium's queue has no room for stays changed in the watch, and the publisher polls again as soon
+ * as the queue drained, so no change is lost to a full queue. Points publish
  * where their `mqtt_topic` says, below the topic prefix of their device, as QoS 0 with the decoded
  * value as the payload; points without a topic and devices without a prefix are not published.
  *
@@ -81,13 +83,14 @@ struct mqtt_publisher_t
 	bool		awaiting_pong;
 	u64		ping_at_ms;		/**< send the next PINGREQ then (0 = on the next tick) */
 	u64		pong_deadline_ms;
+	bool		backlog;		/**< the last poll left changes the queue had no room for */
 	bool		defer_set;		/**< a publish is held by a delay fault */
 	u64		defer_due_ms;
 	u8		defer_frame[MQTT_PUB_FRAME_MAX];
 	u32		defer_len;
 	u64		published;		/**< frames the broker accepted from us (queued) */
 	u64		dropped_fault;		/**< publishes a device fault suppressed */
-	u64		dropped_full;		/**< publishes the medium's queue refused */
+	u64		dropped_full;		/**< publishes that could not be sent (a topic too long, a held one refused) */
 };
 
 /**

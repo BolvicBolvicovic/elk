@@ -111,6 +111,9 @@ s32	net_tcp_out_step(net_tcp_out_t* out, s32 max_wait_ms);
  */
 bool	net_tcp_out_send(net_tcp_out_t* out, const u8* data, u32 len);
 
+/** @brief True when net_tcp_out_send() would take a frame of @p len bytes now (up, with room). */
+bool	net_tcp_out_fits(const net_tcp_out_t* out, u32 len);
+
 /** @brief Bytes queued and not yet written (the adapter may step until 0 before closing). */
 u32	net_tcp_out_pending(const net_tcp_out_t* out);
 

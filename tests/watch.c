@@ -22,24 +22,29 @@ enum
 typedef struct
 {
 	u32		count;
+	u32		limit;		/**< refuse changes past this many (0 = take all) */
 	device_t*	dev[MAX_SEEN];
 	u32		address[MAX_SEEN];
 	space_kind_t	space[MAX_SEEN];
 	watch_event_t	ev[MAX_SEEN];
 } seen_t;
 
-static void
+static bool
 collect(void* user, const watch_event_t* event)
 {
 	seen_t*	seen = user;
 
+	if (seen->limit != 0 &&
+	    seen->count >= seen->limit)
+		return false;
 	if (seen->count >= MAX_SEEN)
-		return;
+		return true;
 	seen->dev[seen->count] = event->dev;
 	seen->space[seen->count] = event->point->space;
 	seen->address[seen->count] = event->point->address;
 	seen->ev[seen->count] = *event;
 	seen->count++;
+	return true;
 }
 
 static u32
@@ -122,6 +127,55 @@ TEST(WatchFirstPollReportsEverythingThenNothing)
 	watch_mark_all_changed(w);
 	ASSERT_EQ(poll_at(w, 3000, &seen), 3);
 	ASSERT_EQ(poll_at(w, 4000, &seen), 0);
+}
+
+TEST(WatchRefusedChangeStaysChangedAndResumesThere)
+{
+	arena_t*	arena = ARENA_ALLOC();
+	DEFER(ts_defer_arena_release, &arena);
+	device_t*	a = device_new(arena, 0);
+	device_t*	b = device_new(arena, 0);
+	device_t*	devs[2] = { a, b };
+	seen_t		seen;
+	watch_t*	w = NULL;
+
+	add(a, point(SPACE_HOLDING, 0, VT_U16, 1));
+	add(a, point(SPACE_HOLDING, 1, VT_U16, 2));
+	add(a, point(SPACE_HOLDING, 2, VT_U16, 3));
+	add(b, point(SPACE_HOLDING, 0, VT_U16, 4));
+	add(b, point(SPACE_HOLDING, 1, VT_U16, 5));
+	w = watch_new(arena, devs, 2);
+	ASSERT(w != NULL);
+
+	/* Two taken, the third refused: the poll stops there. */
+	memset(&seen, 0, sizeof(seen));
+	seen.limit = 2;
+	ASSERT_EQ(watch_poll(w, 1000, collect, &seen), 2);
+	ASSERT_EQ(seen.ev[0].u, 1);
+	ASSERT_EQ(seen.ev[1].u, 2);
+
+	/* The next poll starts with the refused point and crosses into the second device. */
+	memset(&seen, 0, sizeof(seen));
+	seen.limit = 2;
+	ASSERT_EQ(watch_poll(w, 1001, collect, &seen), 2);
+	ASSERT_EQ(seen.ev[0].u, 3);
+	ASSERT(seen.ev[0].dev == a);
+	ASSERT_EQ(seen.ev[1].u, 4);
+	ASSERT(seen.ev[1].dev == b);
+
+	/* A change behind the resume position is reached after wrapping around. */
+	{
+		u16	v = 9;
+
+		ASSERT(device_write(a, SPACE_HOLDING, 0, 1, &v));
+	}
+	ASSERT_EQ(poll_at(w, 1002, &seen), 2);
+	ASSERT_EQ(seen.ev[0].u, 5);
+	ASSERT(seen.ev[0].dev == b);
+	ASSERT_EQ(seen.ev[1].u, 9);
+	ASSERT(seen.ev[1].dev == a);
+
+	ASSERT_EQ(poll_at(w, 1003, &seen), 0);
 }
 
 TEST(WatchEmptyListsAreFine)

@@ -342,15 +342,21 @@ net_tcp_out_step(net_tcp_out_t* out, s32 max_wait_ms)
 }
 
 bool
+net_tcp_out_fits(const net_tcp_out_t* out, u32 len)
+{
+	return out->state == NET_OUT_UP &&
+	       len > 0 &&
+	       len <= NET_OUT_TX_MAX - out->tx_len &&
+	       out->frames < NET_OUT_FRAMES_MAX;
+}
+
+bool
 net_tcp_out_send(net_tcp_out_t* out, const u8* data, u32 len)
 {
 	u32 room = NET_OUT_TX_MAX - out->tx_len;
 	u32 kept;
 
-	if (out->state != NET_OUT_UP ||
-	    len == 0 ||
-	    len > room ||
-	    out->frames >= NET_OUT_FRAMES_MAX)
+	if (!net_tcp_out_fits(out, len))
 		return false;
 	memcpy(out->tx + out->tx_len, data, len);
 	kept = net_frame_trace(out->obs, NET_FRAME_SENT, out->peer, out->tx + out->tx_len, len, room);

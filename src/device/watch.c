@@ -4,6 +4,7 @@
  */
 #include "device/watch.h"
 #include "util/log.h"
+#include "vlib/macros.h"
 #include <string.h>
 
 watch_t*
@@ -67,17 +68,33 @@ u32
 watch_poll(watch_t* watch, u64 now_ms, watch_fn_t fn, void* user)
 {
 	u32	calls = 0;
+	u32	d = watch->resume_device;
+	u32	i = watch->resume_point;
+	u32	start_point;
 
-	for (u32 d = 0; d < watch->device_count; d++)
+	/* The time update a read does before it reads the tables: ramps, models, clocks and
+	 * machines move to now_ms. Nothing else a request runs is called here. */
+	for (u32 k = 0; k < watch->device_count; k++)
+		device_tick(watch->devices[k].dev, now_ms);
+	if (watch->device_count == 0)
+		return 0;
+	if (d >= watch->device_count)
+	{
+		d = 0;
+		i = 0;
+	}
+	start_point = i;
+
+	/* Every point once, from the resume position round to just before it. */
+	for (u32 visited = 0; visited <= watch->device_count; visited++)
 	{
 		watch_device_t*	wd = &watch->devices[d];
 		device_t*	dev = wd->dev;
+		u32		end = wd->points;
 
-		/* The time update a read does before it reads the tables: ramps, models, clocks and
-		 * machines move to now_ms. Nothing else a request runs is called here. */
-		device_tick(dev, now_ms);
-
-		for (u32 i = 0; i < wd->points; i++)
+		if (visited == watch->device_count)
+			end = MIN(start_point, wd->points);	/* the start device again, up to where we began */
+		for (; i < end; i++)
 		{
 			watch_slot_t*	slot = &wd->slots[i];
 			const point_t*	point = &dev->points[i];
@@ -89,8 +106,6 @@ watch_poll(watch_t* watch, u64 now_ms, watch_fn_t fn, void* user)
 			if (slot->valid &&
 			    memcmp(last, now, slot->width * sizeof(u16)) == 0)
 				continue;
-			memcpy(last, now, slot->width * sizeof(u16));
-			slot->valid = true;
 
 			switch (point->type)
 			{
@@ -131,9 +146,18 @@ watch_poll(watch_t* watch, u64 now_ms, watch_fn_t fn, void* user)
 			} break;
 			default: { INVALID_CODE_PATH; } break;
 			}
-			fn(user, &event);
+			if (!fn(user, &event))
+			{
+				watch->resume_device = d;
+				watch->resume_point  = i;
+				return calls;
+			}
+			memcpy(last, now, slot->width * sizeof(u16));
+			slot->valid = true;
 			calls++;
 		}
+		d = (d + 1) % watch->device_count;
+		i = 0;
 	}
 	return calls;
 }
