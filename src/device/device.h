@@ -110,6 +110,9 @@ struct point_t
 	f64		static_value;
 	u64		static_raw;		/**< exact VT_U64/VT_S64 static value when static_exact */
 	bool		static_exact;
+	bool		has_range;		/**< numeric points only: the value stays within range_min..range_max */
+	f64		range_min;
+	f64		range_max;
 	bool		readable;		/**< mapped only: client reads are served */
 	bool		read_only;		/**< coil/holding only: refused by client writes (host writes allowed) */
 	u16		length;			/**< VT_STRING: registers (1..DEVICE_MAX_STRING_REGISTERS) */

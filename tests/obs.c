@@ -1081,7 +1081,7 @@ TEST(ObsPointNotesAreListedAndNeverOverflowAPage)
 	net_obs_t	obs;
 	char		note[DEVICE_NOTE_MAX + 1];
 	point_t		p = { .kind = POINT_STATIC, .space = SPACE_HOLDING, .type = VT_U16, .note = "Setpoint \"x\"",
-		      .unit = "bar" };
+		      .unit = "bar", .has_range = true, .range_min = 0, .range_max = 100 };
 	u32		seen = 0;
 	u32		from = 0;
 	char		request[160];
@@ -1092,10 +1092,11 @@ TEST(ObsPointNotesAreListedAndNeverOverflowAPage)
 	p.address = 1;
 	p.note    = NULL;
 	p.unit = NULL;
+	p.has_range = false;
 	ASSERT_EQ(device_add_point(devs[0], &p), NULL);
 	guarded_obs(&obs, devs, "127.0.0.1", "", false);
 	ASSERT_EQ(feed_status(&obs, "GET /api/devices/3/points?space=holding HTTP/1.1\r\n\r\n"), 200);
-	ASSERT_EQ(strstr(g_conn.out, "\"byte_order\":\"big\",\"unit\":\"bar\",\"note\":\"Setpoint \\\"x\\\"\"},{\"address\":1,") != NULL);
+	ASSERT_EQ(strstr(g_conn.out, "\"byte_order\":\"big\",\"min\":0,\"max\":100,\"unit\":\"bar\",\"note\":\"Setpoint \\\"x\\\"\"},{\"address\":1,") != NULL);
 	ASSERT_EQ((void*)strstr(g_conn.out, "\"note\""), strstr(g_conn.out, "\"note\":\"Setpoint"));
 
 	/* The longest notes, all control bytes (six bytes each once escaped): pages end early. */

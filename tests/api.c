@@ -2723,6 +2723,83 @@ TEST(ApiPointsCarryAnEngineeringUnit)
 	ASSERT_EQ(elk_device_add_point(dev, &p), ELK_OK);
 }
 
+TEST(ApiRangedPointsKeepTheirLimitsAndStart)
+{
+	elk_device_t*	dev = NULL;
+	elk_point_t	back;
+	uint16_t	regs[1] = { 0 };
+	double		out = 0;
+
+	ASSERT_EQ(elk_add_device(ts_ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "dev", &dev), ELK_OK);
+
+	/* Distinct min, start and max, so a reader that mixes up the shared bytes of `value` fails. */
+	elk_point_t	u = { .id.modbus = { .space = ELK_HOLDING, .address = 0 }, .type = ELK_TYPE_U16 | ELK_RANGED,
+			      .value.range.as_u16 = { .min = 10, .max = 90, .start = 37 }, .readable = true };
+	elk_point_t	f = { .id.modbus = { .space = ELK_HOLDING, .address = 2 }, .type = ELK_TYPE_F32 | ELK_RANGED,
+			      .value.range.as_f32 = { .min = -1.5f, .max = 8.5f, .start = 2.25f }, .readable = true };
+	elk_point_t	r = { .id.modbus = { .space = ELK_HOLDING, .address = 4 }, .type = ELK_TYPE_S16 | ELK_RANGED,
+			      .kind = ELK_POINT_RAMP, .ramp = { .from = -5, .to = 5, .step = 1, .every_ms = 100 },
+			      .value.range.as_s16 = { .min = -10, .max = 10, .start = 0 } };
+
+	ASSERT_EQ(elk_device_add_point(dev, &u), ELK_OK);
+	ASSERT_EQ(elk_device_add_point(dev, &f), ELK_OK);
+	ASSERT_EQ(elk_device_add_point(dev, &r), ELK_OK);
+	ASSERT_EQ(elk_device_point_at(dev, 0, &back), true);
+	ASSERT_EQ(back.type, ELK_TYPE_U16 | ELK_RANGED);
+	ASSERT_EQ(back.value.range.as_u16.min, 10);
+	ASSERT_EQ(back.value.range.as_u16.start, 37);
+	ASSERT_EQ(back.value.range.as_u16.max, 90);
+	ASSERT_EQ(elk_device_point_at(dev, 1, &back), true);
+	ASSERT_EQ(back.value.range.as_f32.min, -1.5f);
+	ASSERT_EQ(back.value.range.as_f32.start, 2.25f);
+	ASSERT_EQ(elk_device_point_at(dev, 2, &back), true);
+	ASSERT_EQ(back.kind, ELK_POINT_RAMP);
+	ASSERT_EQ(back.value.range.as_s16.start, 0);
+	ASSERT_EQ(elk_device_get_value(dev, ELK_HOLDING, 0, &out), ELK_OK);
+	ASSERT_EQ(out, 37.0);
+
+	/* A plain type is not a flagged one: the register codecs refuse the flag. */
+	ASSERT_EQ(elk_registers_to_value(regs, ELK_TYPE_U16 | ELK_RANGED, ELK_WORDS_HIGH_FIRST, ELK_BYTES_BIG, &out),
+		  ELK_ERR_INVALID);
+
+	/* What the build refuses. */
+	elk_point_t	bad = u;
+
+	bad.id.modbus.address = 10;
+	bad.value.range.as_u16 = (__typeof__(bad.value.range.as_u16)){ .min = 50, .max = 40, .start = 45 };
+	ASSERT_EQ(elk_device_add_point(dev, &bad), ELK_ERR_INVALID);
+	ASSERT_EQ(strstr(elk_last_error(ts_ctx), "min <= max") != NULL);
+	bad.value.range.as_u16 = (__typeof__(bad.value.range.as_u16)){ .min = 10, .max = 90, .start = 91 };
+	ASSERT_EQ(elk_device_add_point(dev, &bad), ELK_ERR_INVALID);
+	ASSERT_EQ(strstr(elk_last_error(ts_ctx), "start value is outside the range") != NULL);
+	bad = r;
+	bad.id.modbus.address = 10;
+	bad.ramp.to = 11;
+	ASSERT_EQ(elk_device_add_point(dev, &bad), ELK_ERR_INVALID);
+	ASSERT_EQ(strstr(elk_last_error(ts_ctx), "ramp from and to") != NULL);
+	bad = (elk_point_t){ .id.modbus = { .space = ELK_HOLDING, .address = 10 }, .type = ELK_TYPE_U16 | ELK_RANGED,
+			     .kind = ELK_POINT_SINE, .sine = { .offset = 50, .amplitude = 45, .period_ms = 1000 },
+			     .value.range.as_u16 = { .min = 10, .max = 90 } };
+	ASSERT_EQ(elk_device_add_point(dev, &bad), ELK_ERR_INVALID);
+	ASSERT_EQ(strstr(elk_last_error(ts_ctx), "sine offset +- amplitude") != NULL);
+	bad.sine.amplitude = 40;
+	ASSERT_EQ(elk_device_add_point(dev, &bad), ELK_OK);
+	bad = (elk_point_t){ .id.modbus = { .space = ELK_HOLDING, .address = 11 }, .type = ELK_TYPE_U16 | ELK_RANGED,
+			     .kind = ELK_POINT_LAG, .lag = { .target = 95, .tau_ms = 1000 },
+			     .value.range.as_u16 = { .min = 10, .max = 90 } };
+	ASSERT_EQ(elk_device_add_point(dev, &bad), ELK_ERR_INVALID);
+	ASSERT_EQ(strstr(elk_last_error(ts_ctx), "lag goal") != NULL);
+	bad.lag.target  = 50;
+	bad.lag.has_initial = true;
+	bad.lag.initial = 5;
+	ASSERT_EQ(elk_device_add_point(dev, &bad), ELK_ERR_INVALID);
+	ASSERT_EQ(strstr(elk_last_error(ts_ctx), "lag initial") != NULL);
+	bad = (elk_point_t){ .id.modbus = { .space = ELK_COIL, .address = 0 }, .type = ELK_TYPE_BOOL | ELK_RANGED };
+	ASSERT_EQ(elk_device_add_point(dev, &bad), ELK_ERR_INVALID);
+	bad = (elk_point_t){ .id.modbus = { .space = ELK_HOLDING, .address = 12 }, .type = (elk_value_type_t)0x200 };
+	ASSERT_EQ(elk_device_add_point(dev, &bad), ELK_ERR_INVALID);
+}
+
 TEST(ApiRemovedDevicesAreReusedAndStartClean)
 {
 	elk_device_t*	dev = NULL;

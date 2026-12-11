@@ -20,6 +20,7 @@ MQTT topic.
   (count N)                 ; optional: repeat for N consecutive points
   (on-read ...)             ; optional: action run on every client read (single mapped points only)
   (on-write ...)            ; optional: action run after a client write (writable mapped points only)
+  (range (min N) (max N))   ; optional, numeric points only: the value stays inside
   (unit "Text") ; optional unit of the value, at most 15 bytes, numeric points only
   (note "Text"))            ; optional comment, at most 127 bytes, shown next to the point
 ```
@@ -88,6 +89,13 @@ broker-address:port/device-prefix/point-topic
 where the device prefix is the `(mqtt "/prefix")` of the device's [`(id ...)`](../device/id.md) form.
 With `(count N)` only the first copy is published. The topic is 1 to 255 bytes and may not contain
 the wildcards `+` or `#`.
+
+**`(range (min N) (max N))`** limits the value of a numeric point to `min`..`max` (`min <= max`, both
+needed). The point's start value must lie inside: a static value, a ramp's `from` and `to`, a sine's
+`offset +- amplitude`, a lag's `initial` and a lag's constant goal `gain * target + offset`; the load
+fails with the point's name otherwise. A bool, string or clock point refuses a range. It is listed as
+`min` and `max` in [List points](../../observability/api/api-list-points.md). Refusing writes outside
+it is not done yet.
 
 **`(unit "Text")`** names the unit of the value (`"degC"`, `"bar"`, `"m3/h"`), at most
 15 bytes. It is metadata: no value, register or encoding changes, so the config still holds the raw

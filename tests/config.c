@@ -200,6 +200,24 @@ TEST(ConfigPointNoteIsKeptAndSharedByCount)
 		     "unit is longer than 15 bytes");
 	EXPECT_ERROR("(device \"dev-1\" (id (modbus 1)) (point \"flag\" (id (modbus (coil 0))) readable (unit \"bar\")))",
 		     "needs a numeric point");
+
+	config = load_ok("(device \"dev-1\" (id (modbus 1)) (point \"level\" (id (modbus (holding 0))) readable (type s16) (static 37) (range (min -10) (max 90))) (point \"flow\" (id (modbus (holding 2))) readable (type float32) (static 2.25) (range (min -1.5) (max 8.5))) (point \"free\" (id (modbus (holding 4))) readable (static 5)))");
+	dev = config.devices[0];
+	ASSERT(dev->points[0].has_range);
+	ASSERT_EQ(dev->points[0].range_min, -10.0);
+	ASSERT_EQ(dev->points[0].range_max, 90.0);
+	ASSERT_EQ(dev->points[0].static_value, 37.0);
+	ASSERT_EQ(dev->points[1].range_min, -1.5);
+	ASSERT_EQ(dev->points[1].static_value, 2.25);
+	ASSERT(!dev->points[2].has_range);
+	EXPECT_ERROR("(device \"dev-1\" (id (modbus 1)) (point \"level\" (id (modbus (holding 0))) readable (static 95) (range (min 0) (max 90))))",
+		     "start value is outside the range");
+	EXPECT_ERROR("(device \"dev-1\" (id (modbus 1)) (point \"level\" (id (modbus (holding 0))) readable (range (min 9) (max 3))))",
+		     "min <= max");
+	EXPECT_ERROR("(device \"dev-1\" (id (modbus 1)) (point \"level\" (id (modbus (holding 0))) readable (range (min 9))))",
+		     "max");
+	EXPECT_ERROR("(device \"dev-1\" (id (modbus 1)) (point \"flag\" (id (modbus (coil 0))) readable (range (min 0) (max 1))))",
+		     "needs a numeric point");
 }
 
 TEST(ConfigParsesPointIds)

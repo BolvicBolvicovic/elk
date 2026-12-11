@@ -410,6 +410,50 @@ validate_point(const device_t* dev, const point_t* point)
 			return "a unit needs a numeric point (not bool, string or clock)";
 	}
 
+	if (point->has_range)
+	{
+		f64	min = point->range_min;
+		f64	max = point->range_max;
+
+		if (point->type == VT_BOOL ||
+		    point->type == VT_STRING ||
+		    point->kind == POINT_CLOCK)
+			return "a range needs a numeric point (not bool, string or clock)";
+		if (!isfinite(min) ||
+		    !isfinite(max) ||
+		    min > max)
+			return "range needs finite limits with min <= max";
+		if ((point->kind == POINT_STATIC ||
+		     (point->kind == POINT_MODEL &&
+		      point->model.shape == MODEL_BASE)) &&
+		    (point->static_value < min ||
+		     point->static_value > max))
+			return "the start value is outside the range";
+		if (point->kind == POINT_RAMP &&
+		    (point->ramp.from < min || point->ramp.from > max ||
+		     point->ramp.to < min || point->ramp.to > max))
+			return "ramp from and to must lie inside the range";
+		if (point->kind == POINT_MODEL &&
+		    point->model.shape == MODEL_SINE &&
+		    (point->model.offset - fabs(point->model.amplitude) < min ||
+		     point->model.offset + fabs(point->model.amplitude) > max))
+			return "sine offset +- amplitude must lie inside the range";
+		if (point->kind == POINT_MODEL &&
+		    point->model.shape == MODEL_LAG)
+		{
+			f64	goal = point->model.gain * point->model.target_value + point->model.offset;
+
+			if (point->model.has_initial &&
+			    (point->model.initial < min ||
+			     point->model.initial > max))
+				return "lag initial must lie inside the range";
+			if (!point->model.target_is_point &&
+			    (goal < min ||
+			     goal > max))
+				return "the lag goal gain * target + offset must lie inside the range";
+		}
+	}
+
 	if (point->mqtt_topic &&
 	    !device_mqtt_topic_ok(point->mqtt_topic))
 		return "mqtt topic must be 1 to 255 bytes without '+' or '#'";

@@ -597,6 +597,72 @@ set_start_value(elk_point_t* point, f64 value)
 	}
 }
 
+/** @brief The start value `set_start_value()` stored, as a double. */
+static f64
+start_value(const elk_point_t* point)
+{
+	switch (point->type)
+	{
+	case ELK_TYPE_U16: { return point->value.as_u16; } break;
+	case ELK_TYPE_S16: { return point->value.as_s16; } break;
+	case ELK_TYPE_U32: { return point->value.as_u32; } break;
+	case ELK_TYPE_S32: { return point->value.as_s32; } break;
+	case ELK_TYPE_F32: { return (f64)point->value.as_f32; } break;
+	case ELK_TYPE_U64: { return (f64)point->value.as_u64; } break;
+	case ELK_TYPE_S64: { return (f64)point->value.as_s64; } break;
+	case ELK_TYPE_F64: { return point->value.as_f64; } break;
+	default: { INVALID_CODE_PATH; } break;
+	}
+	return 0;
+}
+
+/**
+ * @brief Reads (range (min N) (max N)): the limits of the value.
+ *
+ * The start value of a static point moves into `value.range.start`, which shares its bytes with
+ * the single value, so this runs after the behaviour was parsed.
+ */
+static bool
+parse_range(form_ctx_t* ctx, s7_pointer item, elk_point_t* point)
+{
+	FORM_SCOPE(ctx, item);
+	static const char* const keys[] = { "min", "max" };
+	s7_pointer	options = s7_cdr(item);
+	f64		min   = 0;
+	f64		max   = 0;
+	f64		start = 0;
+	f64		limit[3];
+	elk_point_t	scratch = { .type = point->type };
+	u32		size;
+
+	if (point->type == ELK_TYPE_BOOL ||
+	    point->type == ELK_TYPE_STRING ||
+	    point->kind == ELK_POINT_CLOCK)
+		return form_fail(ctx, "%s: a range needs a numeric point (not bool, string or clock)", form_text(ctx, item));
+	if (!form_check_keys(ctx, options, keys, ARRAY_COUNT(keys), "range") ||
+	    !form_need(ctx, options, "min", "range") ||
+	    !form_need(ctx, options, "max", "range") ||
+	    !form_opt_number(ctx, options, "min", &min) ||
+	    !form_opt_number(ctx, options, "max", &max))
+		return false;
+	if (point->kind == ELK_POINT_STATIC)
+		start = start_value(point);
+	limit[0] = min;
+	limit[1] = max;
+	limit[2] = start;
+	size = point->type == ELK_TYPE_U16 || point->type == ELK_TYPE_S16 ? 2 :
+	       point->type == ELK_TYPE_U64 || point->type == ELK_TYPE_S64 || point->type == ELK_TYPE_F64 ? 8 : 4;
+	/* min, max and start are three consecutive members of the type, converted as the registers are. */
+	memset(&point->value, 0, sizeof(point->value));
+	for (u32 i = 0; i < 3; i++)
+	{
+		set_start_value(&scratch, limit[i]);
+		memcpy((char*)&point->value.range + i * size, &scratch.value, size);
+	}
+	point->type = (elk_value_type_t)((unsigned)point->type | ELK_RANGED);
+	return true;
+}
+
 static bool
 parse_static(form_ctx_t* ctx, s7_pointer item, elk_point_t* point)
 {
@@ -989,7 +1055,7 @@ parse_point(form_ctx_t* ctx, s7_pointer item, device_t* dev)
 {
 	FORM_SCOPE(ctx, item);
 	static const char* const keys[] = { "type", "word-order", "byte-order", "length", "padding", "static", "ramp", "sine", "lag", "clock",
-		"noise", "degradation", "count", "note", "unit", "id", "on-read", "on-write" };
+		"noise", "degradation", "count", "note", "unit", "range", "id", "on-read", "on-write" };
 	static const char* const flags[] = { "readable", "writable" };
 	s7_pointer	options = s7_cddr(item);
 	elk_point_t	in      = { .id.modbus.space = ELK_SPACE_NONE };
@@ -1082,6 +1148,14 @@ parse_point(form_ctx_t* ctx, s7_pointer item, device_t* dev)
 
 	if (!parse_behaviour(ctx, options, space_is_bit(space), &in))
 		return false;
+
+	{
+		s7_pointer	range = form_find(ctx, options, "range");
+
+		if (!form_is_absent(ctx, range) &&
+		    !parse_range(ctx, range, &in))
+			return false;
+	}
 
 	if (!form_opt_string(ctx, options, "note", &text))
 		return false;

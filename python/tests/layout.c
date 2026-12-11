@@ -50,7 +50,8 @@ main(void)
 	F(PID, modbus); F(PID, mqtt);
 	F(P, type); F(P, word_order); F(P, kind); F(P, value); F(P, value.as_u64); F(P, value.as_s64); F(P, value.as_f64);
 	F(P, value.as_u32); F(P, value.as_s32); F(P, value.as_f32);
-	F(P, value.as_u16); F(P, value.as_s16); F(P, value.as_bool); F(P, ramp);
+	F(P, value.as_u16); F(P, value.as_s16); F(P, value.as_bool); F(P, value.range); F(P, value.range.as_u64); F(P, value.range.as_s64); F(P, value.range.as_f64); F(P, value.range.as_u32);
+	F(P, value.range.as_s32); F(P, value.range.as_f32); F(P, value.range.as_u16); F(P, value.range.as_s16); F(P, ramp);
 	F(P, ramp.from); F(P, ramp.to); F(P, ramp.step); F(P, ramp.every_ms); F(P, ramp.mode);
 	F(P, byte_order); F(P, length); F(P, text); F(P, read_only); F(P, clock_field); F(P, clock_utc); F(P, note); F(P, unit);
 	F(P, sine); F(P, lag); F(P, noise); F(P, degradation);
