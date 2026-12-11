@@ -26,7 +26,9 @@ page. Servers listen on a network that exists only inside the page.
      (delay, drop, disconnect, corrupt or restart) that damages every reply on the wire, whichever
      device built it; `delay_ms` is the added delay for delay and the down time for restart;
      a chip on the card lists every endpoint fault that is set (also one set by a config or a
-     node's code); click a chip to clear it.
+     node's code); click a chip to clear it. A fault chip, of a device or a server, shows the
+     fault's percent, or "scheduled" for one that fires by its
+     [schedule](config/faults/schedule.md).
 5. While it runs, **Run** turns into **Pause**: the page stops stepping the servers and calling
    `tick()` until **Resume**, so the client nodes go quiet. **Restart** (or
    Ctrl+Enter) runs everything again from the code as it is now, with empty logs.

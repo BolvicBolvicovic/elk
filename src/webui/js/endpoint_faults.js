@@ -1,6 +1,7 @@
 /* Endpoint fault controls: a chip per fault that is set, and the form that sets one. Shared by the
    web UI overview and the playground (docs/dev/webui.md); it builds only DOM, the page owns the
-   data and the calls. faults is [{ name, percent, delay_ms }], onSet(name, params) and
+   data and the calls. faults is [{ name, percent, scheduled, delay_ms }] (a scheduled fault fires
+   by its schedule, so its chip says "scheduled" instead of a percent), onSet(name, params) and
    onClear(name) are the page's calls.
    Exports: controls(faults, onSet, onClear). */
 const endpointFaults = (function (dom) {
@@ -16,7 +17,7 @@ const endpointFaults = (function (dom) {
   function controls(faults, onSet, onClear) {
     var box = el("div", undefined, "ef-controls");
     (faults || []).forEach(function (f) {
-      var text = f.name + " " + f.percent + "%";
+      var text = f.name + " " + (f.scheduled ? "scheduled" : f.percent + "%");
       if (f.name === "delay") { text += " " + f.delay_ms + " ms"; }
       if (f.name === "restart") { text += " " + f.delay_ms + " ms down"; }
       var chip = el("button", text + " ×", "ef-chip");

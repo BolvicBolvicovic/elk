@@ -156,6 +156,8 @@ wasm_layout(void)
 	     offsetof(elk_device_info_t, faults[0].percent) - offsetof(elk_device_info_t, faults),
 	     offsetof(elk_device_info_t, faults[0].delay_ms) - offsetof(elk_device_info_t, faults),
 	     offsetof(elk_device_info_t, faults[0].code) - offsetof(elk_device_info_t, faults));
+	emit(",\"fault_scheduled\":%zu",
+	     offsetof(elk_device_info_t, faults[0].scheduled) - offsetof(elk_device_info_t, faults));
 	emit("},\"point\":{\"size\":%zu", sizeof(elk_point_t));
 	emit(",\"space\":%zu,\"address\":%zu", offsetof(elk_point_t, id.modbus.space),
 	     offsetof(elk_point_t, id.modbus.address));
@@ -168,6 +170,7 @@ wasm_layout(void)
 	FIELD(elk_fault_t, delay_ms);
 	FIELD(elk_fault_t, code);
 	FIELD(elk_fault_t, mode);
+	FIELD(elk_fault_t, schedule_count);
 	emit("},\"remote\":{\"size\":%zu", sizeof(elk_remote_info_t));
 	FIELD(elk_remote_info_t, name);
 	FIELD(elk_remote_info_t, endpoint);
