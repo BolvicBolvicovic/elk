@@ -12,7 +12,7 @@ Spaces (`"coil"`, `"discrete"`, `"input"`, `"holding"`, plus `"none"` for an unm
 types (`"u16"`, `"s16"`, `"u32"`,
 `"s32"`, `"f32"`/`"float32"`, `"bool"`, `"u64"`, `"s64"`, `"f64"`/`"float64"`, `"string"`), word
 orders (`"high-first"`, `"low-first"`), byte orders (`"big"`, `"little"`), ramp modes (`"wrap"`,
-`"bounce"`, `"hold"`), endpoint modes (`"tcp"`, `"rtu-tcp"`, `"ascii-udp"`, ...) and the other
+`"bounce"`, `"hold"`), transports (`"tcp"`, `"rtu-tcp"`, `"ascii-udp"`, ...) and the other
 enumerations are accepted as strings (case-insensitive, `-` or `_`), as the enum members, or as
 plain ints. Anything else raises ElkError listing the valid names.
 

@@ -406,7 +406,11 @@ TEST(ActionConfigErrors)
 	EXPECT_ERROR(SERVER COUNTER_ACTION "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable (on-read counter)))",
 		     "counter is a defined action; call it as a form: (counter)");
 	EXPECT_ERROR(SERVER "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable (on-read 42)))",
-		     "expected a defined action like (counter (step 5)) or statements like (set! v 1), got 42");
+		     "expected a defined action like (counter (step 5)) or statements like (set! self 1), got 42");
+	EXPECT_ERROR(SERVER "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable (on-read (set! self 1) 42)))",
+		     "expected a statement like (set! self 1)");
+	EXPECT_ERROR(SERVER "(define-action \"a\" 42)(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable))",
+		     "expected a statement like (set! self 1); param and var must come first");
 	EXPECT_ERROR(SERVER COUNTER_ACTION "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable (on-read (counter (nope 1)))))",
 		     "unknown param 'nope' for action 'counter'");
 	EXPECT_ERROR(SERVER COUNTER_ACTION "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable (on-read (counter (step #t)))))",

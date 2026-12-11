@@ -240,6 +240,8 @@ TEST(ConfigErrorsAreReadable)
 		{ "(device \"dev-1\" (id (modbus 1)) (fault (kind drop)) (fault (kind drop)))", "only one is allowed" },
 		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable) (frobnicate 1))", "unknown item 'frobnicate'" },
 		{ "(endpoint (port 1)) (endpoint (port 2))" DEV, "expected (endpoint \"ID\" ...)" },
+		{ "(endpoint \"ep\" verbose)" DEV, "expected an option like (name value), got verbose" },
+		{ "(device \"dev-1\" (id (modbus 1)) (fault (kind drop) always))", "expected an option like (name value), got always" },
 		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable (ramp (from 0) (to 1e30))))", "too large for the step" },
 		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable (ramp (from 0) (to 9223372036854775808.0) (step 1) (mode bounce))))",
 		  "too large for the step" },

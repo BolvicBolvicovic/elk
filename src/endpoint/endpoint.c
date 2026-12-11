@@ -13,6 +13,12 @@
 _Static_assert((int)NET_OBS_MAX_DEVICES == (int)ENDPOINT_MAX_DEVICES, "metrics keep one slot per device");
 
 const char*
+endpoint_check_fault(elk_transport_t transport, fault_kind_t kind, const fault_t* fault)
+{
+	return proto_control_check_endpoint_fault(kind, fault, transport_is(transport, TRANSPORT_TCP));
+}
+
+const char*
 endpoint_set_fault(endpoint_t* endpoint, fault_kind_t kind, const fault_t* fault)
 {
 	return proto_control_set_endpoint_fault(&endpoint->obs.link, kind, fault, transport_is(endpoint->transport, TRANSPORT_TCP));
