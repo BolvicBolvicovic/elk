@@ -415,6 +415,12 @@ bool		device_bound_to(const device_t* dev, const char* id);
 /** @brief True if some endpoint is listed by both devices, so their unit ids must differ. */
 bool		device_shares_endpoint(const device_t* a, const device_t* b);
 
+/** @brief The first of `devices[0..count)`, other than `dev`, that has the unit id of `dev` and shares an endpoint with it; NULL if none. */
+device_t*	device_find_unit_conflict(device_t* const* devices, u32 count, const device_t* dev);
+
+/** @brief The first of `devices[0..count)`, other than `dev`, that answers every unit id and shares an endpoint with it; NULL if none. */
+device_t*	device_find_any_unit_clash(device_t* const* devices, u32 count, const device_t* dev);
+
 /**
  * @brief Adds a point.
  *

@@ -449,7 +449,7 @@ check_device_endpoints(form_ctx_t* ctx, const config_t* config)
 
 /** @brief Devices served by endpoint `s`, in file order; returns how many. */
 static u32
-endpoint_devices(const config_t* config, u32 s, const device_t** out)
+endpoint_devices(const config_t* config, u32 s, device_t** out)
 {
 	u32 n = 0;
 
@@ -468,33 +468,30 @@ check_endpoint_devices(form_ctx_t* ctx, const config_t* config)
 	for (u32 s = 0; s < config->endpoint_count; s++)
 	{
 		const config_endpoint_t*	ep = &config->endpoints[s];
-		const device_t*		devs[ENDPOINT_MAX_DEVICES];
+		device_t*		devs[ENDPOINT_MAX_DEVICES];
 		u32			n = endpoint_devices(config, s, devs);
-		const device_t*		any = NULL;
 		bool			tcp_like = transport_is(ep->options.transport, TRANSPORT_TCP);
 
 		if (n == 0)
 			return form_fail_line(ctx, (s32)ep->line, "endpoint '%s' serves no device; add (endpoints \"%s\") to a device",
 					 ep->options.id, ep->options.id);
-		for (u32 i = 0; i < n; i++)
+		for (u32 i = 1; i < n; i++)
 		{
-			for (u32 j = i + 1; j < n; j++)
-			{
-				if (devs[i]->unit_id == devs[j]->unit_id)
-					return form_fail_line(ctx, device_line(config, devs[j]),
-							 "devices '%s' and '%s' both use unit-id %u",
-							 devs[i]->name, devs[j]->name, devs[i]->unit_id);
-			}
+			const device_t*	same = device_find_unit_conflict(devs, i, devs[i]);
+
+			if (same)
+				return form_fail_line(ctx, device_line(config, devs[i]),
+						 "devices '%s' and '%s' both use unit-id %u",
+						 same->name, devs[i]->name, same->unit_id);
 		}
-		for (u32 i = 0; i < n; i++)
+		for (u32 i = 1; i < n; i++)
 		{
-			if (!devs[i]->any_unit)
-				continue;
+			const device_t*	any = devs[i]->any_unit ? device_find_any_unit_clash(devs, i, devs[i]) : NULL;
+
 			if (any)
 				return form_fail_line(ctx, device_line(config, devs[i]),
 						 "devices '%s' and '%s' both set any-unit; only one device may answer every unit id",
 						 any->name, devs[i]->name);
-			any = devs[i];
 		}
 		for (u32 i = 0; i < n; i++)
 		{

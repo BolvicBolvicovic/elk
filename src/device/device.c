@@ -67,6 +67,32 @@ device_shares_endpoint(const device_t* a, const device_t* b)
 	return false;
 }
 
+device_t*
+device_find_unit_conflict(device_t* const* devices, u32 count, const device_t* dev)
+{
+	for (u32 i = 0; i < count; i++)
+	{
+		if (devices[i] != dev &&
+		    devices[i]->unit_id == dev->unit_id &&
+		    device_shares_endpoint(devices[i], dev))
+			return devices[i];
+	}
+	return NULL;
+}
+
+device_t*
+device_find_any_unit_clash(device_t* const* devices, u32 count, const device_t* dev)
+{
+	for (u32 i = 0; i < count; i++)
+	{
+		if (devices[i] != dev &&
+		    devices[i]->any_unit &&
+		    device_shares_endpoint(devices[i], dev))
+			return devices[i];
+	}
+	return NULL;
+}
+
 u32
 device_arena_bytes(u32 points)
 {
