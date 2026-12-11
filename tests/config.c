@@ -2579,6 +2579,34 @@ TEST(ConfigStaticSixtyFourBitIntegersAreExact)
 	ASSERT_EQ(w[0] == 0x0020 && w[1] == 0 && w[2] == 0 && w[3] == 0x0001);	/* 2^53 + 1 */
 }
 
+/* The loader hands values on in elk_point_t, whose members are typed: the registers must not change. */
+TEST(ConfigStaticValuesOutsideTheTypeAreClamped)
+{
+	ts_loaded_t	config = { 0 };
+	u16		w[8] = { 0 };
+
+	config = load_ok("(device \"dev-1\" (id (modbus 1))"
+			 " (point \"a\" (id (modbus (holding 0))) (static 70000))"
+			 " (point \"b\" (id (modbus (holding 1))) (static -1))"
+			 " (point \"c\" (id (modbus (holding 2))) (static 1.5))"
+			 " (point \"d\" (id (modbus (holding 3))) (type s16) (static -70000))"
+			 " (point \"e\" (id (modbus (holding 4))) (type float32) (static 1e39))"
+			 " (point \"f\" (id (modbus (holding 6))) (type u32) (static 5000000000))"
+			 " (point \"g\" (id (modbus (input 0))) (lag (target 4) (tau-ms 10) (gain 0) (offset 3))))");
+	ASSERT_SUCCESS(device_read(config.devices[0], SPACE_HOLDING, 0, 8, w));
+	ASSERT_EQ(w[0], 65535);
+	ASSERT_EQ(w[1], 0);
+	ASSERT_EQ(w[2], 2);
+	ASSERT_EQ(w[3], 0x8000);
+	ASSERT_EQ(w[4], 0x7F80);	/* +infinity */
+	ASSERT_EQ(w[5], 0);
+	ASSERT_EQ(w[6], 0xFFFF);
+	ASSERT_EQ(w[7], 0xFFFF);
+	/* (gain 0) stays 0, although elk_point_t reads a zero gain as 1: the value is the offset. */
+	ASSERT_SUCCESS(device_read(config.devices[0], SPACE_INPUT, 0, 1, w));
+	ASSERT_EQ(w[0], 3);
+}
+
 TEST(ConfigParsesStringPoints)
 {
 	ts_loaded_t	config = { 0 };
