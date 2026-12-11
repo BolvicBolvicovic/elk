@@ -1164,6 +1164,11 @@ elk_device_add_point(elk_device_t* dev, const elk_point_t* in)
 		return fail(ctx, ELK_ERR_INVALID,
 			    "point has an invalid space, type, word order, byte order, kind, clock field or ramp mode");
 	}
+	if (in->id.modbus.space == ELK_SPACE_NONE &&
+	    (in->on_read ||
+	     in->on_write))
+		return fail(ctx, ELK_ERR_INVALID,
+			    "on_read and on_write need a Modbus mapping: no client can read or write an unmapped point");
 	point.space   = (space_kind_t)in->id.modbus.space;
 	point.address = point.space == SPACE_NONE ? 0 : in->id.modbus.address;
 	point.type    = (value_type_t)in->type;
@@ -1822,6 +1827,55 @@ elk_device_set_value(elk_device_t* dev, elk_space_t space, uint32_t address, dou
 	}
 	if (!device_set_point(dev, (space_kind_t)space, address, &val))
 		return fail(ctx, ELK_ERR_INVALID, "no numeric point starts at address %u", address);
+	return ELK_OK;
+}
+
+elk_result_t
+elk_device_get_point_value(elk_device_t* dev, const char* name, double* out)
+{
+	elk_t*	ctx = dev ? dev->owner : NULL;
+	val_t	val;
+	u32	index;
+	LOCK(ctx);
+
+	if (!dev ||
+	    !name ||
+	    !out)
+		return fail(ctx, ELK_ERR_INVALID, "a device, a point name and an output pointer are required");
+	device_tick(dev, os_now_ms());
+	index = device_find_point_named(dev, name);
+	if (!device_get_point_at(dev, index, &val))
+		return fail(ctx, ELK_ERR_INVALID, "no numeric point named '%s'", name);
+	*out = val.type == VAL_BOOL ? (val.b ? 1.0 : 0.0) : val.n;
+	return ELK_OK;
+}
+
+elk_result_t
+elk_device_set_point_value(elk_device_t* dev, const char* name, double value)
+{
+	elk_t*	ctx = dev ? dev->owner : NULL;
+	val_t	val = { 0 };
+	u32	index;
+	LOCK(ctx);
+
+	if (!dev ||
+	    !name)
+		return fail(ctx, ELK_ERR_INVALID, "a device and a point name are required");
+	device_tick(dev, os_now_ms());
+	index = device_find_point_named(dev, name);
+	if (index != DEVICE_MAX_POINTS &&
+	    dev->points[index].type == VT_BOOL)
+	{
+		val.type = VAL_BOOL;
+		val.b    = value != 0;
+	}
+	else
+	{
+		val.type = VAL_NUM;
+		val.n    = value;
+	}
+	if (!device_set_point_host_at(dev, index, &val))
+		return fail(ctx, ELK_ERR_INVALID, "no numeric point named '%s'", name);
 	return ELK_OK;
 }
 

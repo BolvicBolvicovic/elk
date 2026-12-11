@@ -262,7 +262,7 @@ enum elk_space_t
 	ELK_INPUT,		/**< read-only 16 bits  (FC 04)         */
 	ELK_HOLDING,		/**< read/write 16 bits (FC 03, 06, 16) */
 	ELK_SPACE_COUNT,	/**< number of tables */
-	/** No Modbus mapping: the point keeps its value in itself; address-based reads/writes and Modbus clients cannot reach it. */
+	/** No Modbus mapping: the point keeps its value in itself; address-based reads/writes and Modbus clients cannot reach it; use elk_device_get_point_value() and elk_device_set_point_value(). */
 	ELK_SPACE_NONE = ELK_SPACE_COUNT,
 };
 
@@ -480,11 +480,11 @@ struct elk_point_t
 	} degradation;
 	elk_point_fn	on_read;	/**< runs when a Modbus client reads the point, before the
 						    table value is served; NULL (default) for none; see
-						    elk_point_on_read() */
+						    elk_point_on_read(); needs a Modbus mapping */
 	void*		on_read_user;	/**< passed back to `on_read` */
 	elk_point_fn	on_write;	/**< runs after a Modbus client write that touches the point
 						    was applied, before the response is sent; NULL (default)
-						    for none; see elk_point_on_write() */
+						    for none; see elk_point_on_write(); needs a Modbus mapping */
 	void*		on_write_user;	/**< passed back to `on_write` */
 	const char*	name;		/**< point name: 1 to 63 lowercase letters, digits or '-',
 						    copied; NULL (default) leaves the point unnamed;
@@ -980,6 +980,36 @@ ELK_API elk_result_t	elk_device_get_value(elk_device_t* dev, elk_space_t space,
  */
 ELK_API elk_result_t	elk_device_set_value(elk_device_t* dev, elk_space_t space,
 							uint32_t address, double value);
+
+/**
+ * @brief Reads the decoded value of the point called @p name, mapped or not.
+ *
+ * This is the way to reach a point without a Modbus mapping, which has no table and address.
+ * It also works on mapped points. If two points share a name the first one is read.
+ *
+ * @param dev Device.
+ * @param name Point name, as given to `name` of elk_point_t or `(point "NAME" ...)`.
+ * @param out Receives the value; bit points read as 0.0 or 1.0.
+ * @return ELK_OK, or ELK_ERR_INVALID if no point has that name or it is a string. The
+ *         message is in elk_last_error().
+ */
+ELK_API elk_result_t	elk_device_get_point_value(elk_device_t* dev, const char* name,
+							double* out);
+
+/**
+ * @brief Sets the value of the point called @p name from the host side, mapped or not.
+ *
+ * Like elk_device_set_value() (the point becomes host-owned, no hook, callback or action
+ * runs), but addressed by name so that it also reaches a point without a Modbus mapping.
+ *
+ * @param dev Device.
+ * @param name Point name.
+ * @param value New value; for bit points nonzero means on.
+ * @return ELK_OK, or ELK_ERR_INVALID if no point has that name or it is a string. The
+ *         message is in elk_last_error().
+ */
+ELK_API elk_result_t	elk_device_set_point_value(elk_device_t* dev, const char* name,
+							double value);
 
 /**
  * @brief Reads a string point as text, up to its first NUL byte.

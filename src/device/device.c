@@ -804,64 +804,103 @@ device_client_write(device_t* dev, space_kind_t space, u32 address, u32 qty, con
 	       device_write(dev, space, address, qty, in);
 }
 
+/** @brief The words that hold a point's value: its table cells, or its own words when unmapped. */
+static u16*
+point_store(const device_t* dev, const point_t* point)
+{
+	return point->space == SPACE_NONE ? point->words : (u16*)dev->spaces[point->space].value + point->address;
+}
+
+u32
+device_find_point_named(const device_t* dev, const char* name)
+{
+	for (u32 i = 0; name && i < dev->point_count; i++)
+	{
+		if (dev->points[i].name &&
+		    strcmp(dev->points[i].name, name) == 0)
+			return i;
+	}
+	return DEVICE_MAX_POINTS;
+}
+
 bool
-device_get_point(const device_t* dev, space_kind_t space, u32 address, val_t* out)
+device_get_point_at(const device_t* dev, u32 index, val_t* out)
 {
 	const point_t*	point = NULL;
-	u16		words[4] = { 0 };
-	u32		index = device_find_point(dev, space, address);
 
-	if (index == DEVICE_MAX_POINTS || !out)
+	if (index >= dev->point_count ||
+	    !out ||
+	    dev->points[index].type == VT_STRING)
 		return false;
 
 	point = &dev->points[index];
-	if (point->type == VT_STRING)
-		return false;
-	for (u32 i = 0; i < value_width(point->type); i++)
-		words[i] = dev->spaces[space].value[address + i];
-
-	if (space_is_bit(space))
+	if (point->type == VT_BOOL)
 	{
 		out->type = VAL_BOOL;
-		out->b    = words[0] != 0;
+		out->b    = point_store(dev, point)[0] != 0;
 		out->n    = 0;
 	}
 	else
 	{
 		out->type = VAL_NUM;
-		out->n    = decode_value(point->type, point->order, point->byte_order, words);
+		out->n    = decode_value(point->type, point->order, point->byte_order,
+					 point_store(dev, point));
 		out->b    = false;
 	}
+	return true;
+}
+
+bool
+device_get_point(const device_t* dev, space_kind_t space, u32 address, val_t* out)
+{
+	u32	index = device_find_point(dev, space, address);
+
+	return index != DEVICE_MAX_POINTS &&
+	       device_get_point_at(dev, index, out);
+}
+
+static bool
+set_point_at(device_t* dev, u32 index, const val_t* in, bool machine)
+{
+	point_t*	point = NULL;
+	u16		words[4] = { 0 };
+	u16*		store = NULL;
+	f64		value = 0;
+
+	if (index >= dev->point_count ||
+	    !in ||
+	    dev->points[index].type == VT_STRING)
+		return false;
+	point = &dev->points[index];
+	if (in->type != (point->type == VT_BOOL ? VAL_BOOL : VAL_NUM))
+		return false;
+
+	value = in->type == VAL_BOOL ? (in->b ? 1.0 : 0.0) : in->n;
+	encode_value(point->type, point->order, point->byte_order, value, words);
+	store = point_store(dev, point);
+	for (u32 i = 0; i < value_width(point->type); i++)
+		store[i] = words[i];
+
+	if (machine)
+		point->kind = POINT_MACHINE;
+	else if (point->kind != POINT_MACHINE)
+		point->kind = POINT_STATIC;
 	return true;
 }
 
 static bool
 set_point(device_t* dev, space_kind_t space, u32 address, const val_t* in, bool machine)
 {
-	const point_t*	point = NULL;
-	u16		words[4] = { 0 };
-	u32		index = device_find_point(dev, space, address);
-	f64		value = 0;
+	u32	index = device_find_point(dev, space, address);
 
-	if (index == DEVICE_MAX_POINTS ||
-	    !in ||
-	    dev->points[index].type == VT_STRING)
-		return false;
-	if (in->type != (space_is_bit(space) ? VAL_BOOL : VAL_NUM))
-		return false;
+	return index != DEVICE_MAX_POINTS &&
+	       set_point_at(dev, index, in, machine);
+}
 
-	point = &dev->points[index];
-	value = in->type == VAL_BOOL ? (in->b ? 1.0 : 0.0) : in->n;
-	encode_value(point->type, point->order, point->byte_order, value, words);
-
-	for (u32 i = 0; i < value_width(point->type); i++)
-		dev->spaces[space].value[address + i] = words[i];
-
-	if (machine)
-		dev->points[index].kind = POINT_MACHINE;
-	else if (dev->points[index].kind != POINT_MACHINE)
-		dev->points[index].kind = POINT_STATIC;
-	return true;
+bool
+device_set_point_host_at(device_t* dev, u32 index, const val_t* in)
+{
+	return set_point_at(dev, index, in, false);
 }
 
 bool

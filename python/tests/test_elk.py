@@ -1350,6 +1350,21 @@ class AccessHookTest(unittest.TestCase):
             dev.point_on_read("holding", 0, lambda access: None)
             self.assertEqual(len(dev._point_cb_refs), 1)
 
+    def test_unmapped_points_are_reached_by_name(self):
+        with elk.Context() as ctx:
+            dev = ctx.add_device(1)
+            dev.add_point("scratch", type="f32", value=1.5)
+            dev.add_point("mapped", modbus=("holding", 4), value=9)
+            self.assertEqual(dev.get_point_value("scratch"), 1.5)
+            dev.set_point_value("scratch", -7.25)
+            self.assertEqual(dev.get_point_value("scratch"), -7.25)
+            dev.set_point_value("mapped", 12)
+            self.assertEqual(dev.get_value("holding", 4), 12)
+            with self.assertRaises(ElkError):
+                dev.get_point_value("nosuch")
+            with self.assertRaises(ElkError):  # no client can reach an unmapped point
+                dev.add_point("hooked", on_read=lambda access: None)
+
     def test_point_callback_errors(self):
         with elk.Context() as ctx:
             dev = ctx.add_device(1)

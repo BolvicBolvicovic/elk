@@ -22,7 +22,7 @@ none: a point without `(id ...)` is unmapped and not published
 `input` or `holding`, and `ADDRESS` is the address the client sends on the wire (0-65535); if your
 device's manual says "40001", that is address `0` of the holding table. A point without
 `(modbus ...)` is unmapped: it keeps its value in itself (`ELK_SPACE_NONE` / `Space.NONE`) and only
-the host API and MQTT reach it. Two points may not overlap.
+the host API (by point name) and MQTT reach it. Two points may not overlap.
 
 **(mqtt "/topic")** publishes the point over MQTT when its value changes, below the prefix of the
 device's [`(id (mqtt "/prefix"))`](../device/id.md). The full topic is

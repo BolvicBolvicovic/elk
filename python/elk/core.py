@@ -42,7 +42,7 @@ write device values. Endpoint.stop() takes no lock. Logging is process-wide (set
 The classes mirror `elk.h`: Context is `elk_create`/`elk_destroy`, Context.load_config
 `elk_load_config`, Context.add_device/find_device `elk_add_device`/`elk_find_device`,
 Device.add_point `elk_device_add_point`, Device.read/write `elk_device_read/write` (raw
-registers), Device.get_value/set_value `elk_device_get_value/set_value` (decoded),
+registers), Device.get_value/set_value `elk_device_get_value/set_value` (decoded), Device.get_point_value/set_point_value `elk_device_get_point_value/set_point_value` (decoded, by name),
 Device.get_string/set_string `elk_device_get_string/set_string`, Device.set_access_hook
 `elk_device_set_access_hook`, Device.set_written_hook `elk_device_set_written_hook`,
 Device.point_on_read/point_on_write `elk_point_on_read`/`elk_point_on_write`, Device.set_mqtt_prefix `elk_device_set_mqtt_prefix`, Device.add_function_code `elk_device_add_function_code`, Device.set_fault/clear_fault `elk_device_set_fault`/`elk_device_clear_fault`, Device.set_custom_fault/clear_custom_fault/custom_faults `elk_device_set_custom_fault`/`elk_device_clear_custom_fault`/`elk_device_custom_fault_at`, Device.info `elk_device_info`, Device.points `elk_device_point_at`, Device.actions `elk_device_action_at`, Device.set_action_param/get_action_param `elk_device_set_action_param`/`elk_device_get_action_param`, Context.serve
@@ -106,7 +106,7 @@ class Space(enum.IntEnum):
     ## Read/write 16-bit registers.
     HOLDING = 3
     ## No Modbus mapping: the point keeps its value in itself; address-based reads and writes and
-    ## Modbus clients cannot reach it. add_point() uses it for a point with neither `modbus` nor
+    ## Modbus clients cannot reach it; use get_point_value() and set_point_value(). add_point() uses it for a point with neither `modbus` nor
     ## `space`/`address`.
     NONE = 4
 
@@ -1291,8 +1291,8 @@ class Device:
 
         The first argument is the point name (1 to 63 lowercase letters, digits or `-`, like the
         config; None leaves the point unnamed). Without `modbus` and without `space`/`address` the
-        point is unmapped (`Space.NONE`): it keeps its value in itself and only the host methods and
-        the MQTT publisher reach it. `modbus=(space, address)` maps it into a Modbus table; a dict
+        point is unmapped (`Space.NONE`): it keeps its value in itself and only get_point_value()/set_point_value()
+        (by name), the TUI and the MQTT publisher reach it. on_read and on_write need a mapping. `modbus=(space, address)` maps it into a Modbus table; a dict
         `{"space": "holding", "address": 0}` works too.
 
         The positional form of earlier versions still works and stays backward compatible:
@@ -1495,6 +1495,32 @@ class Device:
         address = _u(address, "address", 65536)
         if lib.elk_device_set_value(self._live(), space, address, float(value)):
             raise ElkError(f"no point starts at {Space(space).name.lower()} {address}")
+
+    @_locked
+    def get_point_value(self, name: str) -> float:
+        """@brief The decoded value of the point called `name`, mapped or not.
+
+        This is how the host reaches an unmapped point (`Space.NONE`), which has no table and address.
+        @param name The point's name.
+        @return The value as a float (bits 0.0 or 1.0).
+        @throws ElkError If no point has that name, or it is a string.
+        """
+        out = ctypes.c_double()
+        if lib.elk_device_get_point_value(self._live(), str(name).encode(), ctypes.byref(out)):
+            raise ElkError(f"no numeric point named {name!r}")
+        return out.value
+
+    @_locked
+    def set_point_value(self, name: str, value: float) -> None:
+        """@brief Sets the decoded value of the point called `name` from the host, mapped or not.
+
+        Like set_value(): the point becomes host-owned and no callback or action runs.
+        @param name The point's name.
+        @param value The new value.
+        @throws ElkError If no point has that name, or it is a string.
+        """
+        if lib.elk_device_set_point_value(self._live(), str(name).encode(), float(value)):
+            raise ElkError(f"no numeric point named {name!r}")
 
     @_locked
     def set_any_unit(self, on: bool = True) -> None:
