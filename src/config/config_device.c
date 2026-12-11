@@ -1505,6 +1505,9 @@ parse_gateway(form_ctx_t* ctx, s7_pointer item, device_t* dev)
 	{
 		if (strcmp(ctx->remote_names[i], name) != 0)
 			continue;
+		if (ctx->remote_mqtt & (1u << i))
+			return form_fail(ctx, "device '%s': gateway names remote '%s', an mqtt publisher; a gateway needs a Modbus remote",
+					 dev->name, name);
 		dev->gateway        = true;
 		dev->gateway_remote = (u8)i;
 		dev->gateway_unit   = (u8)unit;
@@ -1684,13 +1687,20 @@ config_parse_device(form_ctx_t* ctx, s7_pointer form, arena_t* arena,
 		if (!dev->mqtt_prefix[0])
 			return form_fail(ctx, "device '%s': point '%s' has (mqtt ...) but the device has no (id (mqtt \"/prefix\"))",
 					 dev->name, point->name);
+		/* Compared as published: "/t" and "t" are one topic. */
+		char	path[DEVICE_MQTT_PATH_MAX];
+		char	other[DEVICE_MQTT_PATH_MAX];
+
+		device_mqtt_path(dev->mqtt_prefix, point->mqtt_topic, path);
 		for (u32 j = 0; j < i; j++)
 		{
-			if (dev->points[j].mqtt_topic &&
-			    strcmp(dev->points[j].mqtt_topic, point->mqtt_topic) == 0)
+			if (!dev->points[j].mqtt_topic)
+				continue;
+			device_mqtt_path(dev->mqtt_prefix, dev->points[j].mqtt_topic, other);
+			if (strcmp(other, path) == 0)
 				return form_fail(ctx, "device '%s': points '%s' and '%s' publish the same mqtt topic '%s'",
 						 dev->name, dev->points[j].name,
-						 point->name, point->mqtt_topic);
+						 point->name, path);
 		}
 	}
 	device_reset_models(dev, dev->start_ms);

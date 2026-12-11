@@ -198,7 +198,7 @@ remote_hub_add_mqtt(remote_hub_t* hub, arena_t* arena, const char* name, const c
 	memset(r, 0, sizeof(*r));
 	strcpy(r->name, name);
 	r->mqtt = true;
-	if (!mqtt_publisher_init(&r->pub, arena, &opts, host, port, name))
+	if (!mqtt_publisher_init(&r->pub, &opts, host, port, name))
 		return "the broker address does not resolve";
 	snprintf(r->endpoint, sizeof(r->endpoint), "%s", endpoint);
 	hub->remotes[hub->count++] = r;

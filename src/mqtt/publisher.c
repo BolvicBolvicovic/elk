@@ -51,32 +51,15 @@ mt_string(u8* frame, u32* len, const char* text, u32 n)
 	*len += n;
 }
 
-/** @brief Joins root, device prefix and point topic with exactly one `/` between them. */
+/** @brief The full topic of a point: the broker root, then the device prefix and point topic. */
 static u32
 mt_full_topic(const mqtt_publisher_t* pub, const device_t* dev, const point_t* point,
-	      char out[MQTT_PUB_FRAME_MAX])
+	      char out[MQTT_PUB_TOPIC_MAX])
 {
-	static const char* const	MQTT_NIL = "";
-	const char*			parts[3] = { pub->root, dev->mqtt_prefix, point->mqtt_topic };
-	u32				n = 0;
+	char	path[DEVICE_MQTT_PATH_MAX];
 
-	for (u32 i = 0; i < 3; i++)
-	{
-		const char*	p = parts[i] ? parts[i] : MQTT_NIL;
-
-		while (*p == '/')
-			p++;
-		if (!*p)
-			continue;
-		if (n > 0 &&
-		    out[n - 1] != '/')
-			out[n++] = '/';
-		while (*p &&
-		       n < MQTT_PUB_FRAME_MAX - 1)
-			out[n++] = *p++;
-	}
-	out[n] = '\0';
-	return n;
+	device_mqtt_path(dev->mqtt_prefix, point->mqtt_topic, path);
+	return (u32)snprintf(out, MQTT_PUB_TOPIC_MAX, "%s/%s", pub->root, path);
 }
 
 /** @brief Writes the shortest text that parses back to the same value (through float for an
@@ -135,7 +118,7 @@ static bool
 mt_publish_frame(const mqtt_publisher_t* pub, const watch_event_t* event,
 		 u8 frame[MQTT_PUB_FRAME_MAX], u32* frame_len)
 {
-	char	topic[MQTT_PUB_FRAME_MAX];
+	char	topic[MQTT_PUB_TOPIC_MAX];
 	char	payload[MQTT_PUB_FRAME_MAX];
 	u32	topic_len = mt_full_topic(pub, event->dev, event->point, topic);
 	u32	payload_len = mt_payload(event, payload);
@@ -264,17 +247,55 @@ mt_on_change(void* user, const watch_event_t* event)
 	return mt_publish_one((mqtt_publisher_t*)user, event, os_now_ms());
 }
 
-/** @brief Creates the watch on the first tick that has devices (config reads remotes first). */
+/**
+ * @brief Creates the watch on the first tick that has devices (config reads remotes first), and
+ *        builds it again when a device or a point was added since, keeping what the old one
+ *        reported, so late points are published too. The two arenas take turns: the new watch is
+ *        built in the free one, then the old one is dropped.
+ */
 static void
 mt_ensure_watch(mqtt_publisher_t* pub)
 {
-	if (pub->watch ||
-	    pub->options.device_count == NULL ||
-	    *pub->options.device_count == 0)
+	device_t* const*	devices = pub->options.devices;
+	u32			count = pub->options.device_count ? *pub->options.device_count : 0;
+	u32			side = pub->watch ? 1 - pub->watch_side : 0;
+	watch_t*		watch;
+
+	if (count == 0 ||
+	    (pub->watch &&
+	     watch_covers(pub->watch, devices, count)))
 		return;
-	pub->watch = watch_new(pub->arena, pub->options.devices, *pub->options.device_count);
-	if (!pub->watch)
+	if (!pub->watch_arena[side])
+		pub->watch_arena[side] = ARENA_ALLOC();
+	if (!pub->watch_arena[side])
+	{
 		LOG_WARN("mqtt: out of memory while watching the devices");
+		return;
+	}
+	arena_clear(pub->watch_arena[side]);
+	watch = watch_new(pub->watch_arena[side], devices, count);
+	if (!watch)
+	{
+		LOG_WARN("mqtt: out of memory while watching the devices");
+		return;
+	}
+	if (pub->watch)
+		watch_carry(watch, pub->watch);
+	pub->watch      = watch;
+	pub->watch_side = side;
+	for (u32 d = 0; d < count; d++)
+	{
+		if (devices[d]->mqtt_prefix[0])
+			continue;
+		for (u32 i = 0; i < devices[d]->point_count; i++)
+		{
+			if (!devices[d]->points[i].mqtt_topic)
+				continue;
+			LOG_WARN("mqtt: device '%s' has points with an mqtt topic but no mqtt prefix; they are not published",
+				 devices[d]->name);
+			break;
+		}
+	}
 }
 
 /** @brief Sends the CONNECT (clean session, the client id, keep-alive). */
@@ -515,13 +536,12 @@ static const net_out_proto_t MQTT_PUB_PROTO = {
 };
 
 bool
-mqtt_publisher_init(mqtt_publisher_t* pub, arena_t* arena,
+mqtt_publisher_init(mqtt_publisher_t* pub,
 		    const mqtt_publisher_options_t* options,
 		    const char* host, u16 port, const char* client_id)
 {
 	memset(pub, 0, sizeof(*pub));
 	pub->options = *options;
-	pub->arena   = arena;
 	rng_seed(&pub->rng, options->seed);
 	snprintf(pub->client_id, sizeof(pub->client_id), "%s", client_id);
 	snprintf(pub->root, sizeof(pub->root), "%s:%u", host, (u32)port);
@@ -532,6 +552,13 @@ void
 mqtt_publisher_close(mqtt_publisher_t* pub)
 {
 	net_tcp_out_close(&pub->out);
+	pub->watch = NULL;
+	for (u32 i = 0; i < 2; i++)
+	{
+		if (pub->watch_arena[i])
+			arena_release(pub->watch_arena[i]);
+		pub->watch_arena[i] = NULL;
+	}
 }
 
 bool

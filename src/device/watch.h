@@ -84,6 +84,17 @@ struct watch_t
 /** @brief Creates a watch over `devices` (borrowed, `count` entries) in `arena`; NULL when it is out of memory. Every point is reported by the first poll. */
 watch_t*	watch_new(arena_t* arena, device_t* const* devices, u32 count);
 
+/** @brief True when @p watch was made for exactly these devices with their current point counts
+ *         (false: a device or a point was added since, and a new watch is needed to see it). */
+bool		watch_covers(const watch_t* watch, device_t* const* devices, u32 count);
+
+/**
+ * @brief Copies what @p from last reported into @p to, for every point both watch (same device,
+ *        same index), so a watch rebuilt after devices or points were added reports only the new
+ *        points and the real changes; the poll position carries over too.
+ */
+void		watch_carry(watch_t* to, const watch_t* from);
+
 /** @brief Makes the next poll report every point again (a publisher that just connected). */
 void		watch_mark_all_changed(watch_t* watch);
 

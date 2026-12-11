@@ -205,6 +205,8 @@ config_remote_parse(form_ctx_t* ctx, s7_pointer form, config_t* config)
 	r->timeout_ms      = (u32)timeout;
 	r->retries         = (u32)retries;
 	r->byte_timeout_ms = (u32)byte_timeout;
+	if (r->transport == ELK_TRANSPORT_MQTT)
+		ctx->remote_mqtt |= (u8)(1u << ctx->remote_count);
 	strcpy(ctx->remote_names[ctx->remote_count++], name);
 	config->remote_count++;
 	return true;

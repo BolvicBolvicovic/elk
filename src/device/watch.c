@@ -54,6 +54,49 @@ watch_new(arena_t* arena, device_t* const* devices, u32 count)
 	return watch;
 }
 
+bool
+watch_covers(const watch_t* watch, device_t* const* devices, u32 count)
+{
+	if (watch->device_count != count)
+		return false;
+	for (u32 d = 0; d < count; d++)
+	{
+		if (watch->devices[d].dev != devices[d] ||
+		    watch->devices[d].points != devices[d]->point_count)
+			return false;
+	}
+	return true;
+}
+
+void
+watch_carry(watch_t* to, const watch_t* from)
+{
+	for (u32 d = 0; d < to->device_count; d++)
+	{
+		const watch_device_t*	old = NULL;
+		watch_device_t*		wd = &to->devices[d];
+
+		for (u32 k = 0; k < from->device_count && !old; k++)
+		{
+			if (from->devices[k].dev == wd->dev)
+				old = &from->devices[k];
+		}
+		for (u32 i = 0; old && i < wd->points && i < old->points; i++)
+		{
+			const watch_slot_t*	was = &old->slots[i];
+			watch_slot_t*		slot = &wd->slots[i];
+
+			if (!was->valid ||
+			    was->width != slot->width)
+				continue;
+			memcpy(&to->words[slot->offset], &from->words[was->offset], slot->width * sizeof(u16));
+			slot->valid = true;
+		}
+	}
+	to->resume_device = from->resume_device;
+	to->resume_point  = from->resume_point;
+}
+
 void
 watch_mark_all_changed(watch_t* watch)
 {

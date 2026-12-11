@@ -689,6 +689,16 @@ find_remote(compile_t* c, s7_pointer form, s7_pointer name, u8* index)
 		       s7_string(name), s7_string(name));
 }
 
+/** @brief Fails when remote @p index is an MQTT publisher: remote-write and remote-read need a Modbus remote. */
+static bool
+modbus_remote(compile_t* c, s7_pointer form, u8 index)
+{
+	if (c->ctx->remote_mqtt & (1u << index))
+		return fail_at(c, form, "remote '%s' is an mqtt publisher; it takes no Modbus requests",
+			       c->ctx->remote_names[index]);
+	return true;
+}
+
 static bool
 compile_remote_state(compile_t* c, s7_pointer form, const expr_form_t* spec,
 		     val_type_t* type, u16* root)
@@ -903,6 +913,7 @@ compile_remote_write(compile_t* c, s7_pointer form, bool top)
 	if (length != 4 && length != 5)
 		return fail_at(c, form, "expected (remote-write \"REMOTE\" (holding N) VALUE [(unit N)])");
 	if (!find_remote(c, form, s7_cadr(form), &stmt.remote) ||
+	    !modbus_remote(c, form, stmt.remote) ||
 	    !parse_point_form(c, s7_caddr(form), &space, &stmt.remote_address))
 		return false;
 	if (space != SPACE_COIL && space != SPACE_HOLDING)
@@ -936,6 +947,7 @@ compile_remote_read(compile_t* c, s7_pointer form, bool top)
 		return fail_at(c, form, "expected (remote-read \"REMOTE\" (input N) (into TARGET) [(unit N)])");
 	into = s7_cadddr(form);
 	if (!find_remote(c, form, s7_cadr(form), &stmt.remote) ||
+	    !modbus_remote(c, form, stmt.remote) ||
 	    !parse_point_form(c, s7_caddr(form), &space, &stmt.remote_address))
 		return false;
 	stmt.remote_space = (u8)space;
