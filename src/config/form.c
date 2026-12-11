@@ -88,22 +88,6 @@ form_head_name(s7_pointer form)
 	return s7_symbol_name(s7_car(form));
 }
 
-bool
-form_name_ok(const char* name)
-{
-	if (!name || !name[0])
-		return false;
-	for (const char* p = name; *p; p++)
-	{
-		if ((*p >= 'a' && *p <= 'z') ||
-		    (*p >= '0' && *p <= '9') ||
-		    *p == '-')
-			continue;
-		return false;
-	}
-	return true;
-}
-
 s7_pointer
 form_find(form_ctx_t* ctx, s7_pointer options, const char* key)
 {
