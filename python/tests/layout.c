@@ -134,6 +134,8 @@ main(void)
 	SIZE(OP);
 	F(OP, devices); F(OP, device_count); F(OP, endpoints); F(OP, endpoint_count);
 	F(OP, remotes); F(OP, remote_count); F(OP, tui_ms);
+	typedef elk_device_id_t DID;
+	SIZE(DID); F(DID, index); F(DID, gen);
 	printf("faults_count %d\n", ELK_FAULT_KIND_COUNT);
 	printf("space_count %d\n", ELK_SPACE_COUNT);
 	return 0;

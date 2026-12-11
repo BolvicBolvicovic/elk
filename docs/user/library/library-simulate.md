@@ -2,11 +2,11 @@
 
 Move the tank level, pump, alarms and run time from the program, and see how host writes differ from what a client's write does.
 
-Between steps of the endpoint loop ([endpoint loop](library-serve.md#the-loop)), the program's function `simulate(st, dt)` advances the process by `dt` simulated seconds and publishes the result to the device. `st` is the `struct station` of the tutorial program ([step 1](../tutorial/tutorial-device.md)): it holds the device handle `st->dev` and the process state (`level`, `pump`, `high`, `low`, `run_s`). Nothing is computed per request: values change when the host changes them (or, for ramps and clock points, when they are read). The self-test of the tutorial program calls `simulate(st, 1.0)` directly to move simulated time without waiting.
+Between steps of the endpoint loop ([endpoint loop](library-serve.md#the-loop)), the program's function `simulate(st, dt)` advances the process by `dt` simulated seconds and publishes the result to the device. `st` is the `struct station` of the tutorial program ([step 1](../tutorial/tutorial-device.md)): it holds the context `st->ctx`, the device id `st->dev` and the process state (`level`, `pump`, `high`, `low`, `run_s`). Nothing is computed per request: values change when the host changes them (or, for ramps and clock points, when they are read). The self-test of the tutorial program calls `simulate(st, 1.0)` directly to move simulated time without waiting.
 
 ## Reading what the client wrote
 
-Clients drive the model through the setpoint, the mode and the run command, so the host reads them back at the start of each tick (`dev` is `st->dev`; the three variables are the program's locals `mode`, `setpoint` and `coil`). @ref elk_device_get_value "elk_device_get_value()" returns the decoded value of the point that starts at an address (a float32 comes back as the number, not two registers); @ref elk_device_read "elk_device_read()" returns raw 16-bit registers (bits as 0 or 1) and is exact for any type:
+Clients drive the model through the setpoint, the mode and the run command, so the host reads them back at the start of each tick (`ctx` is `st->ctx` and `dev` is `st->dev`; the three variables are the program's locals `mode`, `setpoint` and `coil`). @ref elk_device_get_value "elk_device_get_value()" returns the decoded value of the point that starts at an address (a float32 comes back as the number, not two registers); @ref elk_device_read "elk_device_read()" returns raw 16-bit registers (bits as 0 or 1) and is exact for any type:
 
 ```c
 elk_device_get_value(ctx, dev, ELK_HOLDING, HOLD_MODE, &mode);

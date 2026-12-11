@@ -46,16 +46,7 @@ load_device(const char* text)
 static device_t*
 load_into(elk_t* ctx, const char* text, elk_device_id_t* id)
 {
-	char	path[256];
-	FILE*	f;
-
-	ASSERT(ts_temp_file(path, sizeof(path), "/tmp/elk-actions-XXXXXX"));
-	f = fopen(path, "wb");
-	ASSERT(f != NULL);
-	fputs(text, f);
-	fclose(f);
-	ASSERT_MSG(elk_load_config(ctx, path) == ELK_OK, "%s", elk_last_error(ctx));
-	remove(path);
+	ASSERT_MSG(elk_load_config_text(ctx, text) == ELK_OK, "%s", elk_last_error(ctx));
 	*id = elk_device_at(ctx, 0);
 	return elk_device_internal(ctx, *id);
 }

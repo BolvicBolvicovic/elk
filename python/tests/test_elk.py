@@ -165,6 +165,7 @@ class LayoutTest(unittest.TestCase):
         expected.update(mine("REC", _lib.FileRecordC, []))
         expected.update(mine("FI", _lib.FifoC, []))
         expected.update(mine("CAN", _lib.CanopenObjectC, []))
+        expected.update(mine("DID", _lib.DeviceIdC, []))
         expected["FT"] = (ctypes.sizeof(_lib.FaultTargetC),)
         expected["FT.kind"] = (_lib.FaultTargetC.kind.offset, _lib.FaultTargetC.kind.size)
         expected["FT.point"] = (_lib.FaultTargetC.point.offset, _lib.FaultTargetC.point.size)
@@ -215,7 +216,8 @@ class LayoutTest(unittest.TestCase):
                               ("IO", "elk_id_object_t", _lib.IdObjectC),
                               ("REC", "elk_file_record_t", _lib.FileRecordC),
                               ("FI", "elk_fifo_t", _lib.FifoC),
-                              ("CAN", "elk_canopen_object_t", _lib.CanopenObjectC)):
+                              ("CAN", "elk_canopen_object_t", _lib.CanopenObjectC),
+                              ("DID", "elk_device_id_t", _lib.DeviceIdC)):
             want = header_fields(text, tag)
             have = set()
             for name, _ in cls._fields_:

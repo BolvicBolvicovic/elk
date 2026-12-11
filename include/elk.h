@@ -3339,7 +3339,8 @@ elk_set_fault(elk_t* ctx, elk_device_id_t dev, elk_fault_kind_t kind, const elk_
 static inline elk_result_t
 elk_set_fault(elk_t* ctx, elk_endpoint_t* endpoint, elk_fault_kind_t kind, const elk_fault_t* fault)
 {
-	return elk_endpoint_set_fault_in(ctx, endpoint, kind, fault);
+	(void)ctx;
+	return elk_endpoint_set_fault(endpoint, kind, fault);
 }
 
 /** @brief Removes a fault from a device (C++ overload of the elk_clear_fault() macro of C). */
@@ -3353,7 +3354,8 @@ elk_clear_fault(elk_t* ctx, elk_device_id_t dev, elk_fault_kind_t kind)
 static inline elk_result_t
 elk_clear_fault(elk_t* ctx, elk_endpoint_t* endpoint, elk_fault_kind_t kind)
 {
-	return elk_endpoint_clear_fault_in(ctx, endpoint, kind);
+	(void)ctx;
+	return elk_endpoint_clear_fault(endpoint, kind);
 }
 #endif
 

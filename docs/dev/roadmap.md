@@ -221,7 +221,8 @@ free; the cost of churn is that every change is paid again in Python, wasm and t
     index is the entry's position in the description, so the user usually knows it already; the
     generation (0 for the first entry of a position) makes a stale id fail cleanly after a removal.
     Calls take the context and lock it (`elk_device_set_value(ctx, id, ...)`). Done for devices
-    (`elk_device_id_t`); endpoints are still pointers.
+    (`elk_device_id_t`); endpoints are still pointers. Step 7 has to settle whether a removed device
+    leaves a hole in the table: loops over `elk_device_count()` and `elk_device_at()` assume none.
 9. Links, endpoints and bindings in `include/elk.h`, Python and config; the context supervises
     them. The low-level `elk_step()`/`elk_poll_fds()` stay.
 

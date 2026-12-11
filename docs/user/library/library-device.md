@@ -6,7 +6,7 @@ Create a context, add the pumping-station device to it and describe its points, 
 
 Everything the library allocates belongs to a context, created with @ref elk_create "elk_create()" and released with @ref elk_destroy "elk_destroy()". A context holds up to `ELK_MAX_DEVICES` devices; each device has one unit id, the address a client puts in its requests. Memory comes from an arena owned by the context, so there is no per-device free and no `malloc` in the library.
 
-`main()` creates the context, and `build_device()` adds the device to it and stores the handle in `st->dev` (`unit` is 1 unless `--unit` says otherwise):
+`main()` creates the context, and `build_device()` adds the device to it keeps the context in `st->ctx` and stores the device id in `st->dev` (`unit` is 1 unless `--unit` says otherwise):
 
 ```c
 elk_t* ctx = NULL;
