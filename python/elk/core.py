@@ -3022,7 +3022,7 @@ class Context:
         @param name 1 to 31 letters, digits, `.`, `-` or `_`; unique in the context.
         @param transport Framing and carrier as for Client: `"tcp"`, `"udp"`, `"rtu-tcp"`, `"rtu-udp"`, `"ascii-tcp"`, `"ascii-udp"`, `"rtu-device"`, `"ascii-device"` or `"mqtt"` (an MQTT 3.1.1 publisher to the broker at `address`/`port`; publishes the devices that set a MQTT prefix).
         @param address IP address of the PLC (network transports); a host name is refused.
-        @param port Port of the PLC; defaults to 1502, or 802 with `tls`.
+        @param port Port of the PLC; defaults to 1502, 802 with `tls`, or 1883 for `"mqtt"`.
         @param unit Unit id of calls that do not name one.
         @param timeout_ms How long to wait for each reply.
         @param retries Extra attempts after a timeout.
@@ -3685,8 +3685,8 @@ def _client_options(transport, address, port, timeout_ms, retries, path, baud, d
     c.transport = int(_coerce(Transport, transport, "transport"))
     address_b, path_b = _text(address), _text(path)
     c.address = address_b
-    if port is None:
-        port = 802 if tls else 1502
+    if port is None:  # 0 lets the C library pick the MQTT default, 1883
+        port = 0 if c.transport == Transport.MQTT else 802 if tls else 1502
     c.port = _u(port, "port", 1 << 16)
     c.path = path_b
     c.baud = _u(baud, "baud", 1 << 32)
