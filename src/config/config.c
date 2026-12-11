@@ -11,6 +11,7 @@
 #include "os/os_serial.h"
 #include "os/os_socket.h"
 #include "os/os_time.h"
+#include "util/name.h"
 #include "util/rs485.h"
 #include "vlib/macros.h"
 #include <ctype.h>
@@ -243,7 +244,7 @@ parse_endpoint(form_ctx_t* ctx, s7_pointer form, arena_t* arena, config_endpoint
 		return form_fail(ctx, "%s: expected (endpoint \"ID\" ...) with the endpoint id in double quotes",
 				 form_text(ctx, form));
 	id = s7_string(s7_cadr(form));
-	if (!form_name_ok(id) || strlen(id) >= ENDPOINT_ID_MAX)
+	if (!name_ok(id, ENDPOINT_ID_MAX))
 		return form_fail(ctx, "%s: the endpoint id '%s' must be 1 to %d lowercase letters, digits or '-'",
 				 form_text(ctx, form), id, ENDPOINT_ID_MAX - 1);
 	if (!copy_text(ctx, arena, id, &ep->options.id))

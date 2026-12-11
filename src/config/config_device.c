@@ -8,6 +8,7 @@
 #include "device/point_options.h"
 #include "elk.h"
 #include "util/log.h"
+#include "util/name.h"
 #include "vlib/macros.h"
 #include <math.h>
 #include <stdio.h>
@@ -1011,7 +1012,7 @@ parse_point(form_ctx_t* ctx, s7_pointer item, device_t* dev)
 		return form_fail(ctx, "%s: expected (point \"NAME\" ...) with the point name in double quotes",
 				 form_text(ctx, item));
 	name = s7_string(s7_cadr(item));
-	if (!form_name_ok(name) || strlen(name) >= DEVICE_POINT_NAME_MAX)
+	if (!name_ok(name, DEVICE_POINT_NAME_MAX))
 		return form_fail(ctx, "%s: the point name '%s' must be 1 to %d lowercase letters, digits or '-'",
 				 form_text(ctx, item), name, DEVICE_POINT_NAME_MAX - 1);
 	id = form_find(ctx, options, "id");
@@ -1462,7 +1463,7 @@ parse_function_code(form_ctx_t* ctx, s7_pointer item, device_t* dev)
 	if (strlen(name) >= sizeof(fc.name))
 		return form_fail(ctx, "%s: name is too long (max %u characters)",
 				 form_text(ctx, item), (u32)sizeof(fc.name) - 1);
-	if (!form_name_ok(name))
+	if (!name_ok(name, sizeof(fc.name)))
 		return form_fail(ctx, "%s: the name '%s' must be lowercase letters, digits or '-'",
 				 form_text(ctx, item), name);
 	strcpy(fc.name, name);
@@ -1627,20 +1628,15 @@ parse_item(form_ctx_t* ctx, s7_pointer item, device_t* dev)
 static bool
 check_lag_targets(form_ctx_t* ctx, const device_t* dev, u32 first)
 {
-	for (u32 i = first; i < dev->point_count; i++)
+	u32	i = device_find_lag_without_target(dev, first);
+
+	if (i != DEVICE_MAX_POINTS)
 	{
 		const point_t*	point = &dev->points[i];
-		u32		target = 0;
 
-		if (!model_needs_target(&point->model))
-			continue;
-
-		target = device_find_point(dev, (space_kind_t)point->model.target_space,
-					   point->model.target_address);
-		if (target == DEVICE_MAX_POINTS)
-			return form_fail(ctx, "device '%s': %s %u: lag target %s %u is not the first address of a configured point",
-					 dev->name, space_name(point->space), point->address,
-					 space_name((space_kind_t)point->model.target_space), point->model.target_address);
+		return form_fail(ctx, "device '%s': %s %u: lag target %s %u is not the first address of a configured point",
+				 dev->name, space_name(point->space), point->address,
+				 space_name((space_kind_t)point->model.target_space), point->model.target_address);
 	}
 	return true;
 }
@@ -1661,7 +1657,7 @@ config_parse_device(form_ctx_t* ctx, s7_pointer form, arena_t* arena,
 		return form_fail(ctx, "%s: expected (device \"NAME\" ...) with the device name in double quotes",
 				 form_text(ctx, form));
 	name = s7_string(s7_cadr(form));
-	if (!form_name_ok(name) || strlen(name) >= DEVICE_NAME_MAX)
+	if (!name_ok(name, DEVICE_NAME_MAX))
 		return form_fail(ctx, "%s: the device name '%s' must be 1 to %d lowercase letters, digits or '-'",
 				 form_text(ctx, form), name, DEVICE_NAME_MAX - 1);
 	strcpy(dev->name, name);

@@ -6,6 +6,7 @@
 #include "device/action.h"
 #include "device/machine.h"
 #include "os/os_time.h"
+#include "util/name.h"
 #include <math.h>
 #include <string.h>
 
@@ -310,9 +311,7 @@ validate_point(const device_t* dev, const point_t* point)
 	f64		steps = 0;
 
 	if (point->name &&
-	    (!point->name[0] ||
-	     strlen(point->name) >= DEVICE_POINT_NAME_MAX ||
-	     strspn(point->name, "abcdefghijklmnopqrstuvwxyz0123456789-") != strlen(point->name)))
+	    !name_ok(point->name, DEVICE_POINT_NAME_MAX))
 		return "point name must be 1 to 63 lowercase letters, digits or '-'";
 
 	if (mapped &&
@@ -574,6 +573,21 @@ device_find_mqtt_clash(device_t* const* devices, u32 count, const device_t* dev,
 		}
 	}
 	return NULL;
+}
+
+u32
+device_find_lag_without_target(const device_t* dev, u32 first)
+{
+	for (u32 i = first; i < dev->point_count; i++)
+	{
+		const point_t*	point = &dev->points[i];
+
+		if (model_needs_target(&point->model) &&
+		    device_find_point(dev, (space_kind_t)point->model.target_space,
+				      point->model.target_address) == DEVICE_MAX_POINTS)
+			return i;
+	}
+	return DEVICE_MAX_POINTS;
 }
 
 u32

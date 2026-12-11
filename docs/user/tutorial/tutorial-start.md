@@ -71,7 +71,7 @@ The programs do not release memory when they stop on an error: the operating sys
 
 ## The station
 
-One device, Modbus unit id 1, named "Pump station". Addresses are protocol addresses, counted from 0
+One device, Modbus unit id 1, named "pump-station". Addresses are protocol addresses, counted from 0
 (register 40001 of a PLC manual is address 0 of the holding table).
 
 | Table | Address | Type | Meaning |

@@ -233,7 +233,7 @@ class DeviceTest(unittest.TestCase):
     def setUp(self):
         self.ctx = elk.Context()
         self.addCleanup(self.ctx.close)
-        self.dev = self.ctx.add_device(1, "unit one")
+        self.dev = self.ctx.add_device(1, "unit-one")
 
     def test_devices(self):
         self.assertIs(self.ctx.find_device(1), self.dev)
@@ -241,11 +241,11 @@ class DeviceTest(unittest.TestCase):
         self.ctx.add_device(2)
         self.assertEqual([d.unit_id for d in self.ctx.devices], [1, 2])
         self.assertEqual([d.unit_id for d in self.ctx], [1, 2])
-        self.assertEqual(self.dev.name, "unit one")
+        self.assertEqual(self.dev.name, "unit-one")
         with self.assertRaises(ElkError):
             self.ctx.add_device(3, "x" * 64)
         with self.assertRaisesRegex(ElkError, "already used"):
-            self.ctx.add_device(3, "unit one")
+            self.ctx.add_device(3, "unit-one")
 
     def test_static_64_bit_start_values_are_exact(self):
         cases = [("u64", 2 ** 64 - 1), ("s64", -(2 ** 63) + 1), ("u64", 2 ** 53 + 1)]
@@ -299,7 +299,7 @@ class DeviceTest(unittest.TestCase):
         self.assertEqual(d.read("holding", 0, 0), [])
         info = d.info()
         self.assertEqual(info.unit_id, 1)
-        self.assertEqual(info.name, "unit one")
+        self.assertEqual(info.name, "unit-one")
         self.assertEqual(info.point_counts["holding"], 3)
         self.assertEqual(info.point_counts["coil"], 1)
         self.assertEqual(info.faults, {})

@@ -78,7 +78,7 @@ main(void)
 		fprintf(stderr, "error: %s\n", elk_last_error(NULL));
 		return 1;
 	}
-	if (elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "Pump station", &dev) != ELK_OK)
+	if (elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "pump-station", &dev) != ELK_OK)
 	{
 		fprintf(stderr, "error: %s\n", elk_last_error(ctx));
 		return 1;
@@ -148,7 +148,7 @@ main(void)
 import elk
 
 with elk.Context() as ctx:                # owns everything; leaving the block releases it
-    dev = ctx.add_device(1, "Pump station")  # Modbus unit id 1
+    dev = ctx.add_device(1, "pump-station")  # Modbus unit id 1
 
     # add_point(table, first address, type, start value)
     dev.add_point("holding", 0, "f32", 2.5)   # level setpoint in metres (registers 0 and 1)
@@ -208,20 +208,20 @@ Run the program, or ask `elk` to read the config without opening a port:
 
 ```text
 1 device on 127.0.0.1:1502
-  unit 1   Pump station                     coils 1, discrete 3, input 6, holding 3, fault: none
+  unit 1   pump-station                     coils 1, discrete 3, input 6, holding 3, fault: none
 config OK
 ```
 
 The C program prints this line:
 
 ```text
-device "Pump station", unit 1: 3 holding, 6 input, 1 coil, 3 discrete points
+device "pump-station", unit 1: 3 holding, 6 input, 1 coil, 3 discrete points
 ```
 
 and the Python script this one:
 
 ```text
-device 'Pump station', unit 1, points per table: {'coil': 1, 'discrete': 3, 'input': 6, 'holding': 3}
+device 'pump-station', unit 1, points per table: {'coil': 1, 'discrete': 3, 'input': 6, 'holding': 3}
 ```
 
 Plain `--check` prints nothing when the file is valid; a mistake is reported with its file and line, see

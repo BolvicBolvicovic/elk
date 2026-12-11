@@ -57,7 +57,7 @@ Build the tutorial program ([the tutorial](../tutorial/tutorial-start.md)) with 
 
 ```text
 elk 0.0.1 pump station
-device "Pump station", unit 1: 3 holding, 6 input, 1 coil, 3 discrete points
+device "pump-station", unit 1: 3 holding, 6 input, 1 coil, 3 discrete points
 serving 1 device(s) on 127.0.0.1:1502
 self-check: elk_probe answered
 press Ctrl-C to stop

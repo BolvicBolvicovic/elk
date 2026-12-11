@@ -18,7 +18,7 @@ void setup(elk_t* ctx)
 		.name = "level", .readable = true,
 	};
 
-	elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 2 } }, "Boiler", &dev);
+	elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 2 } }, "boiler", &dev);
 	elk_device_add_point(dev, &setpoint);
 	elk_device_add_point(dev, &level);
 	elk_device_add_endpoint(dev, "boiler");
@@ -62,7 +62,7 @@ const pyDevice = `import elk
 
 def setup(ctx):
     """Runs once when you press Run: add devices and servers to the shared context."""
-    dev = ctx.add_device(3, "Chiller")
+    dev = ctx.add_device(3, "chiller")
     dev.add_point("holding", 0, value=7, note="Setpoint",
                   on_write=lambda access: print(f"a client wrote {list(access.values)} to holding {access.address}"))
     dev.add_point("input", 0, ramp={"from": 0, "to": 50, "step": 1, "every_ms": 1000}, note="Temperature")

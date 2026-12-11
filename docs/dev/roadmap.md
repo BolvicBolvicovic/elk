@@ -204,8 +204,7 @@ free; the cost of churn is that every change is paid again in Python, wasm and t
      device prefix and a lag that follows itself are found by device-layer functions
      (`device_find_unit_conflict()`, `device_find_any_unit_clash()`, `device_find_mqtt_clash()`,
      `device_find_topic_without_prefix()`, `device_add_point()`) used by the loader, `elk_build()`,
-     `elk_load_config()` and the `elk_device_*` calls. Still open: the loader creates its `device_t` itself,
-     and a lag target that is no configured point is checked only by the loader. Links are not fields.
+     `elk_load_config()` and the `elk_device_*` calls. Names (device, point, endpoint id) follow one rule (`name_ok()`), and a lag target that is no point of its device is rejected by `elk_endpoint_create()` as well as by the loader. Both paths create a device with `device_new()` and end in one `device_adopt()`. Links are not fields.
    - Machines and point actions are not fields and are not planned to be: they stay config forms,
      and C and Python get the same effects with callbacks (point callbacks and device hooks). The
      config loader attaches them to the devices it builds.

@@ -8,6 +8,7 @@
  */
 #include "elk.h"
 #include "api/remote.h"
+#include "util/name.h"
 #include "util/rs485.h"
 #include "build_config.h"
 #include "client/client.h"
@@ -287,6 +288,15 @@ static elk_result_t	remote_open(elk_t* ctx, const char* name, const elk_client_o
 static elk_result_t	remote_commit(elk_t* ctx, const char* name, const elk_client_options_t* options,
 				      uint8_t unit_id, elk_client_t* client);
 
+/* Makes @p dev a device of @p ctx: elk_add_device() and elk_load_config() both end here. */
+static void
+device_adopt(elk_t* ctx, device_t* dev)
+{
+	dev->owner      = ctx;
+	dev->remote_ops = &ctx->remotes.ops;
+	ctx->devices[ctx->device_count++] = dev;
+}
+
 #if WITH_CONFIG
 static elk_result_t	load_config(elk_t* ctx, const char* text, const char* source);
 
@@ -426,11 +436,7 @@ load_config(elk_t* ctx, const char* text, const char* source)
 		goto done;
 	}
 	for (u32 i = 0; i < loaded.device_count; i++)
-	{
-		loaded.devices[i]->owner = ctx;
-		loaded.devices[i]->remote_ops = &ctx->remotes.ops;
-		ctx->devices[ctx->device_count++] = loaded.devices[i];
-	}
+		device_adopt(ctx, loaded.devices[i]);
 	ctx->config     = loaded;
 	ctx->has_config = true;
 	error = ELK_OK;
@@ -698,8 +704,9 @@ elk_add_device(elk_t* ctx, const elk_protocol_ids_t* ids, const char* name, elk_
 	if (ctx->device_count >= ENDPOINT_MAX_DEVICES)
 		return fail(ctx, ELK_ERR_INVALID, "too many devices (max %d per context)", ENDPOINT_MAX_DEVICES);
 	if (name &&
-	    strlen(name) >= DEVICE_NAME_MAX)
-		return fail(ctx, ELK_ERR_INVALID, "device name is too long (max %d bytes)", DEVICE_NAME_MAX - 1);
+	    !name_ok(name, DEVICE_NAME_MAX))
+		return fail(ctx, ELK_ERR_INVALID, "the device name must be 1 to %d lowercase letters, digits or '-'",
+			    DEVICE_NAME_MAX - 1);
 	for (u32 i = 0; name && i < ctx->device_count; i++)
 	{
 		if (strcmp(ctx->devices[i]->name, name) == 0)
@@ -711,10 +718,8 @@ elk_add_device(elk_t* ctx, const elk_protocol_ids_t* ids, const char* name, elk_
 	dev->unit_id = (u8)ids->modbus.address;
 	if (ids->mqtt)
 		strcpy(dev->mqtt_prefix, ids->mqtt);
-	dev->owner   = ctx;
-	dev->remote_ops = &ctx->remotes.ops;
 	strcpy(dev->name, name ? name : "unnamed");
-	ctx->devices[ctx->device_count++] = dev;
+	device_adopt(ctx, dev);
 	*out = dev;
 	return ELK_OK;
 }
@@ -2152,6 +2157,15 @@ validate_options(elk_t* ctx, endpoint_options_t* o, struct strings_t* st, device
 			return fail(ctx, ELK_ERR_INVALID,
 				    "devices '%s' and '%s' of the same endpoint both answer every unit id",
 				    any->name, devices[i]->name);
+		u32	lag = device_find_lag_without_target(devices[i], 0);
+
+		if (lag != DEVICE_MAX_POINTS)
+			return fail(ctx, ELK_ERR_INVALID,
+				    "device '%s': %s %u: lag target %s %u is not the first address of a configured point",
+				    devices[i]->name, space_name(devices[i]->points[lag].space),
+				    devices[i]->points[lag].address,
+				    space_name((space_kind_t)devices[i]->points[lag].model.target_space),
+				    devices[i]->points[lag].model.target_address);
 		if (!transport_unit_ok(o->transport, devices[i]->unit_id))
 			return fail(ctx, ELK_ERR_INVALID,
 				    "device '%s': unit id %u is not valid for %s (allowed: 1-247; 0 is broadcast, 248-255 reserved)",
@@ -2173,6 +2187,9 @@ validate_options(elk_t* ctx, endpoint_options_t* o, struct strings_t* st, device
 			return fail(ctx, ELK_ERR_INVALID, "endpoints '%s' and '%s' both use the serial device %s",
 				    other->strings.id, o->id, o->path);
 	}
+	if (!name_ok(o->id, ENDPOINT_ID_MAX))
+		return fail(ctx, ELK_ERR_INVALID, "the endpoint id must be 1 to %d lowercase letters, digits or '-'",
+			    ENDPOINT_ID_MAX - 1);
 	o->id = copy_string(ctx, st->id, sizeof(st->id), o->id, "endpoint id", &ok);
 	if (transport_is(o->transport, TRANSPORT_SERIAL) &&
 	    (!o->path || !o->path[0]))

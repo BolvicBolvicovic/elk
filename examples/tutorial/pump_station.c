@@ -168,7 +168,7 @@ build_device(elk_t* ctx, struct station* st, uint8_t unit)
 	};
 	uint16_t zeros[LOG_RECORDS] = { 0 };
 
-	elk_result_t error = elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = unit } }, "Pump station", &st->dev);
+	elk_result_t error = elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = unit } }, "pump-station", &st->dev);
 
 	if (error != ELK_OK)
 		return error;

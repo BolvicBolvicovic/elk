@@ -114,7 +114,7 @@ main(void)
 		fprintf(stderr, "error: %s\n", elk_last_error(NULL));
 		return 1;
 	}
-	if (elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "Pump station", &dev) != ELK_OK)
+	if (elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "pump-station", &dev) != ELK_OK)
 	{
 		fprintf(stderr, "error: %s\n", elk_last_error(ctx));
 		return 1;
@@ -237,7 +237,7 @@ import time
 import elk
 
 with elk.Context() as ctx:
-    dev = ctx.add_device(1, "Pump station")
+    dev = ctx.add_device(1, "pump-station")
 
     # As in step 1: the points a client writes, and the ones the script drives.
     dev.add_point("holding", 0, "f32", 2.5)   # level setpoint in metres

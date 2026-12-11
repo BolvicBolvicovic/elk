@@ -1112,7 +1112,7 @@ class BuildDevice:
     faults and `any_unit`. Points are keyword dictionaries for `Device.add_point()`, so every point
     option the Python API already has (ramp, sine, lag, clock, noise, degradation, callbacks, ...)
     works in a build.
-    @param name Device name; None leaves it unnamed.
+    @param name Device name (1 to 63 lowercase letters, digits or "-"); None leaves it unnamed.
     @param ids A ProtocolIds, or a Modbus unit id; 0 by default.
     @param points Point keyword dictionaries, in definition order.
     @param endpoints Ids of the endpoints that serve the device.
@@ -3054,7 +3054,7 @@ class Context:
         is reported by Device.add_endpoint() when both are assigned to the same endpoint.
         @param ids Its ProtocolIds (a Modbus unit id of 0-255 and an optional MQTT prefix), or
             just the unit id.
-        @param name Optional name (at most 63 bytes), shown in logs and by Device.info().
+        @param name Optional name (1 to 63 lowercase letters, digits or "-"), shown in logs and by Device.info().
         @return The Device.
         @throws ElkError If the unit id is above 255, the MQTT prefix is invalid or too long, the name
             is longer than 63 bytes or the limit of 16 devices is reached.
