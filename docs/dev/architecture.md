@@ -141,7 +141,7 @@ function interface:
   address of a device stays on the device, in one id struct with one optional member per protocol
   (`.modbus` unit id, `.mqtt` topic prefix; an unset member means that protocol does not serve the
   device); in config, `(id (modbus 5) (mqtt "/my-device"))`. `(server-id ...)` is not addressing: it
-  is the byte FC 17 returns. An endpoint with no binding binds every device by id. An endpoint
+  is the byte FC 17 returns. An endpoint with no device assigned is refused. An endpoint
   resolves its devices when it is created, so a binding changed later only affects endpoints created
   afterwards, and `elk_device_remove_endpoint()` refuses a binding an open endpoint still serves.
 
@@ -151,12 +151,11 @@ Rules:
   its object is removed, and may name a new object after the arena reuses the slot (removed devices
   and remotes wait in a spare list, because the arena frees nothing).
 - One step loop and one `os_wait` drive everything, which keeps runs deterministic and leaves room
-  for a virtual clock. The context supervises each endpoint and remote: start, stop, restart and
-  health, one at a time.
+  for a virtual clock.
 - Faults sit at two levels: value faults and the device `restart` (a power cycle of the model) on
   the device; endpoint faults (delay, drop, disconnect, corrupt, and the restart of the endpoint
   itself) on the endpoint, for any protocol. The device fault `error` is protocol-neutral; each
-  adapter maps it to its own error.
+  adapter maps it to its own error (the Modbus exception `code`).
 - Declarative first: the options structs (`elk_options_t` and the ones inside it) describe a whole
   context, `elk_build()` builds it, and the config loader and Python fill the same structs, so the
   three surfaces share one path. The imperative calls (`elk_device_add_point()`, `elk_set_fault()`,

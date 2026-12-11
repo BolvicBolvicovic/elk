@@ -92,12 +92,13 @@ report.
   must end in one of the defined responses (`(on "01" (set! (coil 1) #t) (reply "69 96"))`, with
   `log` available as a statement); in C, one handler per function dispatches on a tagged payload
   kind instead of one callback per trigger.
-- Faults attach to the object they belong to: a point's value fault on the point, the device
-  restart on the device, endpoint faults on the endpoint.
 - Keep toolbox parity: config, C and Python describe the same model.
 
 ### 2. Protocol and transport separation
 
+- Supervision: the context starts, stops, restarts and reports the health of each endpoint and
+  remote on its own, so a test that pulls one link does not stop the rest. Today `elk_remove_*`
+  and the endpoint restart fault exist; there is no per-object state or health call.
 - Each protocol declares which media it runs on (TCP, UDP, serial, TLS) and reuses the media from
   the precondition; no protocol owns sockets.
 - New protocols are added as adapters without touching media, devices or the endpoint facade.
