@@ -10,6 +10,7 @@
 #include <stdatomic.h>
 #include <stdio.h>
 #include <string.h>
+#include <time.h>
 
 enum
 {
@@ -17,6 +18,8 @@ enum
 	CLIENT_READS  = 300,
 	REPLY_WAIT_MS = 3000,
 	STOP_BOUND_MS = 1500,	/* the documented bound is one second */
+	IDLE_CALLS    = 50,
+	IDLE_CALL_MS  = 200,	/* a frame is 10 ms; a call waiting behind a sleeping frame took seconds */
 	CUSTOM_FC     = 0x41,
 };
 
@@ -79,6 +82,13 @@ serve_thread(void* arg)
 	fx_t* fx = arg;
 
 	elk_endpoint_run(fx->endpoint);
+	return NULL;
+}
+
+static void*
+run_thread(void* arg)
+{
+	elk_run(arg);
 	return NULL;
 }
 
@@ -225,4 +235,38 @@ TEST(CallbacksMayCallBackIntoTheContext)
 	}
 	ASSERT_EQ(reply_len == 1 && reply[0] == 0x2a && atomic_load(&fixture.fc_calls) == 1);
 	ASSERT_EQ(fx_stop(&fixture) < STOP_BOUND_MS);
+}
+
+/* elk_run() with devices and no endpoint sleeps out each frame without the lock, so a host thread
+ * gets in between frames. */
+TEST(RunWithoutAnEndpointLetsHostThreadsIn)
+{
+	elk_t*		ctx = NULL;
+	elk_device_t*	dev = NULL;
+	elk_point_t	p   = { .id.modbus.space = ELK_HOLDING, .type = ELK_TYPE_U16, .readable = true };
+	pthread_t	thread;
+	u64		worst = 0;
+
+	DEFER(ts_defer_destroy, &ctx);
+	ASSERT_EQ(elk_create(&ctx), ELK_OK);
+	ASSERT_EQ(elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "idle", &dev), ELK_OK);
+	ASSERT_EQ(elk_device_add_point(dev, &p), ELK_OK);
+	ASSERT_EQ(pthread_create(&thread, NULL, run_thread, ctx), 0);
+	for (u32 i = 0; i < IDLE_CALLS; i++)
+	{
+		double	value = 0;
+		u64	start;
+		u64	took;
+
+		/* Land the calls at random points of the frames, the run thread at work. */
+		nanosleep(&(struct timespec){ .tv_nsec = 3000000 }, NULL);
+		start = os_now_ms();
+
+		ASSERT_EQ(elk_device_get_value(dev, ELK_HOLDING, 0, &value), ELK_OK);
+		took  = os_now_ms() - start;
+		worst = took > worst ? took : worst;
+	}
+	elk_stop(ctx);
+	pthread_join(thread, NULL);
+	ASSERT_MSG(worst < IDLE_CALL_MS, "slowest call %llu ms", (unsigned long long)worst);
 }
