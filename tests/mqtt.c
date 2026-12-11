@@ -440,6 +440,51 @@ TEST(MqttPublishesEveryPointBeyondOneQueue)
 	ASSERT_EQ(atomic_load(&broker.records), (u32)POINTS);
 }
 
+TEST(MqttDelayFaultHoldsEveryChangedPoint)
+{
+	broker_t	broker;
+	elk_t*		ctx;
+	char		topic[160];
+	u64		deadline;
+	u64		connected_at;
+
+	ASSERT(broker_start(&broker));
+	DEFER(broker_stop, &broker);
+	ctx = start_context(&broker,
+			    "(device \"boiler\" (id (modbus 1) (mqtt \"/boiler\"))\n"
+			    "  (fault (kind delay) (delay-ms 300))\n"
+			    "  (point \"a\" (id (modbus (holding 0)) (mqtt \"/a\")) (type u16) (static 1) readable)\n"
+			    "  (point \"b\" (id (modbus (holding 1)) (mqtt \"/b\")) (type u16) (static 2) readable)\n"
+			    "  (point \"c\" (id (modbus (holding 2)) (mqtt \"/c\")) (type u16) (static 3) readable))");
+	DEFER(ts_defer_destroy, &ctx);
+
+	deadline = os_now_ms() + WAIT_MS;
+	while (!atomic_load(&broker.connected) &&
+	       os_now_ms() < deadline)
+		(void)elk_step(ctx, 5);
+	ASSERT(atomic_load(&broker.connected));
+	connected_at = os_now_ms();
+
+	/* All three changes of the connect are held, none replaces another; the publisher wakes
+	 * for the held frames itself (long step waits), and none goes out before its delay. */
+	deadline = connected_at + WAIT_MS;
+	while (atomic_load(&broker.records) < 3 &&
+	       os_now_ms() < deadline)
+	{
+		(void)elk_step(ctx, 1000);
+		if (atomic_load(&broker.records) == 0)
+			ASSERT_MSG(os_now_ms() - connected_at < 900, "the held publishes are late");
+	}
+	ASSERT_EQ(atomic_load(&broker.records), 3);
+	ASSERT(os_now_ms() - connected_at >= 250);
+	snprintf(topic, sizeof(topic), "127.0.0.1:%u/boiler/a", (unsigned)broker.port);
+	ASSERT(wait_publish(ctx, &broker, topic, "1", 0));
+	snprintf(topic, sizeof(topic), "127.0.0.1:%u/boiler/b", (unsigned)broker.port);
+	ASSERT(wait_publish(ctx, &broker, topic, "2", 0));
+	snprintf(topic, sizeof(topic), "127.0.0.1:%u/boiler/c", (unsigned)broker.port);
+	ASSERT(wait_publish(ctx, &broker, topic, "3", 0));
+}
+
 TEST(MqttConfigRejectsModbusClientOptions)
 {
 	static const struct { const char* text; const char* error; } CASES[] = {
