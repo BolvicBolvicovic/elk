@@ -7,7 +7,7 @@ set -eu
 #   net -> util -> os (media, pools, TLS, observability; net must not include proto/, modbus/ or device/)
 #   net -> webui (a static page; webui includes only util and os)
 #   config -> device -> util
-#   endpoint -> proto, net, config -> endpoint (endpoint.h only)
+#   endpoint -> proto, net; config -> endpoint (endpoint.h only)
 #   mqtt -> net, device (the MQTT publisher adapter on a net_tcp_out medium)
 #   client -> modbus, util, net/net_tls.h (a master over the wire; it knows no endpoint, device or other net header)
 #   view -> device, util, os (the live register view; api -> view)
@@ -16,10 +16,10 @@ set -eu
 #   main.c -> elk.h only (the binary is a pure client of the public API)
 #   wasm -> elk.h, device, endpoint, os (the browser playground runtime, built by `make wasm`;
 #           device and endpoint only for their name tables)
-# Only src/endpoint/endpoint_config.{c,h} may use config/, and config/ may use only
-# endpoint.h from endpoint/ (the transport enum and the limits; endpoint.h includes net/ headers
-# itself, so config sees them transitively, but this check looks at direct includes only), so
-# WITH_CONFIG=0 leaves out config/ and endpoint_config.c and nothing else changes.
+# endpoint/ never uses config/, and config/ may use only endpoint.h from endpoint/ (the transport
+# enum and the limits; endpoint.h includes net/ headers itself, so config sees them transitively,
+# but this check looks at direct includes only), so WITH_CONFIG=0 leaves out config/ and nothing
+# else changes: the api turns the config's elk_endpoint_options_t into endpoint options itself.
 #
 # os/ is the bottom layer and the only place in src/ that may include OS headers (see
 # check_os_headers); every layer may include os/, and os/ includes no other module.
@@ -94,12 +94,14 @@ check_extra_rules() {
 	# Issue 50: RTU timing/framing helpers live in proto/rtu_framer; the TCP RTU server
 	# is a peer of the byte-stream RTU server, not its client.
 	check_file_forbidden_include "$root/src/proto/rtu_tcp_server.c" 		'^[[:space:]]*#[[:space:]]*include[[:space:]]*[<"]((\.\./)*)proto/rtu_server\.h[">]' 		"rtu_tcp_server.c must not include rtu_server.h"
-	check_dir_forbidden_include "$root/src/endpoint" \
-		'^[[:space:]]*#[[:space:]]*include[[:space:]]*[<"]((\.\./)*)config/' \
-		"only endpoint_config.{c,h} may include config/" 'endpoint_config.*'
-	check_dir_forbidden_include "$root/src/config" \
-		'^[[:space:]]*#[[:space:]]*include[[:space:]]*[<"]((\.\./)*)endpoint/endpoint_config\.h[">]' \
-		"config/ may include only endpoint.h from endpoint/"
+	# config/ takes only endpoint.h from endpoint/.
+	bad=$(grep -rnE '^[[:space:]]*#[[:space:]]*include[[:space:]]*[<"]((\.\./)*)endpoint/' "$root/src/config" 2>/dev/null |
+		grep -v 'endpoint/endpoint\.h' || true)
+	if [ -n "$bad" ]; then
+		printf 'Forbidden dependency include found (config/ may include only endpoint.h from endpoint/):\n' >&2
+		printf '%s\n' "$bad" >&2
+		exit 1
+	fi
 	# The client talks TLS through net_tls (and nothing else of net/).
 	bad=$(grep -rnE '^[[:space:]]*#[[:space:]]*include[[:space:]]*[<"]((\.\./)*)net/' "$root/src/client" 2>/dev/null |
 		grep -v 'net/net_tls\.h' || true)
@@ -147,7 +149,7 @@ check_tree() {
 	check_layer "$root" modbus "modbus device util os"
 	check_layer "$root" device "device util os"
 	check_layer "$root" config "config device endpoint util os"
-	check_layer "$root" endpoint "endpoint proto net modbus device util config os"
+	check_layer "$root" endpoint "endpoint proto net modbus device util os"
 	check_layer "$root" client "client modbus net util os"
 	check_layer "$root" view   "view device util os"
 	check_layer "$root" decode "decode modbus util os"
@@ -168,7 +170,6 @@ self_test() {
 	mkdir -p "$clean/src/config" "$clean/src/device" "$clean/src/endpoint" "$clean/src/api" \
 		 "$clean/src/modbus" "$clean/src/net" "$clean/src/proto" "$clean/src/util" "$clean/src/os"
 	printf '#include "endpoint/endpoint.h"\n' >"$clean/src/config/ok-endpoint.c"
-	printf '#include "config/config.h"\n#include "proto/proto_common.h"\n' >"$clean/src/endpoint/endpoint_config.c"
 	printf '#include "proto/proto_common.h"\n' >"$clean/src/endpoint/ok.c"
 	printf '#include "endpoint/endpoint.h"\n#include "config/config.h"\n' >"$clean/src/api/ok.c"
 	printf '#include "device/device.h"\n' >"$clean/src/config/ok.c"
@@ -233,7 +234,7 @@ self_test() {
 	expect_fail device-webui    device "webui/webui.h"
 	expect_fail net-endpoint      net    "endpoint/endpoint.h"
 	expect_fail device-api      device "api/x.h"
-	expect_fail config-endpoint   config "endpoint/endpoint_config.h"
+	expect_fail config-endpoint   config "endpoint/endpoint_x.h"
 	expect_fail endpoint-config endpoint "config/config.h"
 	expect_fail client-net      client "net/net_bind.h"
 	expect_fail client-device   client "device/device.h"

@@ -20,7 +20,7 @@
                   (s7 reads text)
 ```
 
-0. `main` turns each loaded `(endpoint ...)` into a `endpoint_options_t` (`endpoint_config`), creates one
+0. The loader reads each `(endpoint ...)` into an `elk_endpoint_options_t` (the type `elk_endpoint_create()` takes), and `main` creates one
    `elk_endpoint_t` per section and runs them all with `elk_run` (one `os_wait` over the fds of every
    live endpoint, `elk_step`); each `(endpoint ...)` picks the transport below; a host can build the options
    itself and skip `config`. An endpoint `id` (`(endpoint "ID" ...)`) names an endpoint; a device lists its endpoints
@@ -92,7 +92,7 @@ vlib/           git submodule: the vlib toolchain (arena allocator, test framewo
 | `src/proto` | `tcp_server`, `rtu_server`, `ascii_server`, `rtu_tcp_server`, `ascii_tcp_server`, `udp_server`, `rtu_udp_server`, `ascii_udp_server`, `rtu_framer`, `proto_common`, `proto_control`, `proto_obs` | the Modbus protocol adapters (one framing each, on a medium of `src/net`): MBAP, RTU and ASCII framing, shared RTU rx/framing, delayed replies (`pending_response_t`), PDU dispatch with fault decision and observability, gateway forward slots and MBAP replies (`proto_common`), the runtime control API behind `/api/` (`proto_control`), the Modbus counters and request log (`proto_obs`) |
 | `src/webui` | `webui`, `index.html`, `style.css`, `logo.html`, `js/*.js` | the web page served on `/` of the HTTP endpoint (a vanilla-JS client of `/api/`): the markup in `index.html`, the stylesheet and one file per JavaScript module, merged and minified by `tools/webui_bundle.sh` and turned into a C array by a Makefile rule (`sh`, `awk` and `od`, no other tools) in the gitignored `page_data.h` (see [Web UI sources](webui.md)); knows nothing of the other modules |
 | `src/config` | `form`, `config_device`, `config_machine`, `config_fault`, `config` | s7 reading, option checking, error messages |
-| `src/endpoint` | `endpoint` (with the transport enum `elk_transport_t` and the limits and option defaults), `endpoint_config` | transport-independent facade: `endpoint_options_t`/`endpoint_t` (`init/step/stop/close/serve/run`), PTY/serial open and baud auto-detect, TLS validation (`endpoint_check_tls`); `endpoint_config` is the only file that reads `config_t` |
+| `src/endpoint` | `endpoint` (with the transport enum `elk_transport_t` and the limits and option defaults) | transport-independent facade: `endpoint_options_t`/`endpoint_t` (`init/step/stop/close/serve/run`), PTY/serial open and baud auto-detect, TLS validation (`endpoint_check_tls`) |
 | `src/view` | `view` | the live terminal UI of a context (`elk_set_tui()`): a terminal table redrawn in place (ANSI sequences, size from `os_console_terminal`, log lines kept in a pane below it through a log sink) or snapshot-then-changes text/JSON lines; renders into a buffer so tests can use a fake terminal size; knows only `device`, `util` and `os` |
 | `src/decode` | `decode` | the frame decoder behind `elk --decode`, `elk_decode_frame()` and Python `decode_frame()`: writes the ADU (MBAP, RTU, ASCII) and PDU fields of every supported function code as text or JSON into a caller buffer, with no allocation and no context. One walk feeds a small writer for both formats; framing is detected from the bytes (protocol id and length, CRC, `:` and LRC), the direction by decoding the PDU both ways with the output muted and comparing the structural problems and the refused values each reading finds; knows only the `modbus` codecs, `util` and `os` |
 | `src/client` | `client` | the Modbus client (master): one request/reply exchange, stepwise (`client_begin`/`client_step`/`client_wait_entry`, never blocking) or blocking (`client_request()` is the same state machine driven by a wait), over TCP (optionally TLS through `net_tls`), UDP or a serial line in every framing (MBAP, RTU, ASCII), lazy connect (names are resolved with `os_resolve` at connect time, the first address that connects wins), reconnect after an error, deadlines, byte timeouts and timeout retries; owns its arena and shares nothing with the servers; knows only the `modbus` codecs, `net/net_tls.h`, `util` and `os` |
@@ -100,13 +100,13 @@ vlib/           git submodule: the vlib toolchain (arena allocator, test framewo
 | `src/main.c` | | command line, `--check` (quiet by default, `=verbose` prints the summary), printing the PTY slave name; a pure client of `elk.h` (it includes nothing else) and linked against the static library, so the binary and an embedding host share one wiring path |
 
 Dependencies point one way: `endpoint → proto → net`, `proto → modbus → device → util → os`, `net → modbus → util → os` (`net` must not include `proto`), `net → webui` (webui includes only util and os), `config → device → util`, every layer may also use `os`, and `os` includes no other module (only vlib),
-`endpoint_config → endpoint, config`, `view → device, util, os`, `decode → modbus, util, os`, `main → api` (only through `include/elk.h`), and `client → modbus, util, os` and `net/net_tls.h` only (no endpoint, no device), and `api → client, endpoint_config, endpoint, view, config, decode, net, modbus, device, util, os` (`net` only for the RTU timing helpers, `modbus` only for the probe's codecs). `config` includes only
-`endpoint/endpoint.h` among the endpoint headers (never `endpoint_config.h`), for the transport enum `elk_transport_t` and the array limits and
+`view → device, util, os`, `decode → modbus, util, os`, `main → api` (only through `include/elk.h`), and `client → modbus, util, os` and `net/net_tls.h` only (no endpoint, no device), and `api → client, endpoint, view, config, decode, net, modbus, device, util, os` (`net` only for the RTU timing helpers, `modbus` only for the probe's codecs). `config` includes only
+`endpoint/endpoint.h` among the endpoint headers, for the transport enum `elk_transport_t` and the array limits and
 option defaults shared with `api`. `endpoint.h` includes the `net` headers for the per-transport option structs it embeds, so config sees them
 transitively; `tools/check_deps.sh` checks direct includes, and config itself uses nothing from `net`.
-A host that builds `endpoint_options_t` itself can drop `config/` and `endpoint_config.c`: `WITH_CONFIG=0`
+A host that builds its options itself can drop `config/`: `WITH_CONFIG=0`
 does exactly that (plus s7 and `main.c`); `api` then compiles its config entry points (`elk_load_config`,
-`elk_load_config_text`, ...) as stubs that fail with `ELK_ERR_UNSUPPORTED`. `tools/check_deps.sh` enforces that only `endpoint_config.{c,h}` includes `config/` and that `main.c` includes only `elk.h`.
+`elk_load_config_text`, ...) as stubs that fail with `ELK_ERR_UNSUPPORTED`. `tools/check_deps.sh` enforces that `endpoint/` never includes `config/` and that `main.c` includes only `elk.h`.
 `net_tls` wraps OpenSSL and keeps its headers out of other modules; `net_tls_ctx_t` is a
 caller-owned struct holding the `SSL_CTX*` plus its own pool of 32 `net_tls_conn_t` sessions
 (handshake/want flags and deadline), so there is no process-global TLS state. In a no-TLS build `net_tls_stub.c`
@@ -114,8 +114,7 @@ implements the same API without OpenSSL. `net_tcp_pool` owns only listener, acce
 poll-table bookkeeping for the three TCP transports and is the only place that calls the connection hook
 (`net_obs_t.conn_fn`, open at accept, close from `net_tcp_pool_close_conn` with a `net_close_reason_t` chosen by the
 endpoint's call site; `net_tcp_conn_t.id`/`announced` give the per-endpoint id and the once-only close); per-connection
-framing/TLS setup stays in the protocol adapters. `endpoint_config` only supplies borrowed TLS strings through `endpoint_options_t` and `config`
-rejects `(tls ...)` at load time in no-TLS builds.
+framing/TLS setup stays in the protocol adapters. `config` rejects `(tls ...)` at load time in no-TLS builds.
 `build_config.h` provides the `WITH_TLS` and `WITH_CONFIG` fallbacks for direct compilations. `device` and `modbus`
 can be tested alone, and are (see `tests/`).
 
@@ -673,7 +672,7 @@ with no OpenSSL install step, which also runs `WITH_CONFIG=0` (and `WITH_CONFIG=
 sources recursively because modules have sub-folders. `WITH_TLS=auto` (default) detects OpenSSL
 via `pkg-config`; `WITH_TLS=1` requires it and fails early otherwise, while `WITH_TLS=0` compiles
 only the no-TLS stub and omits OpenSSL flags/libraries. `WITH_CONFIG=1` (default) or `0`: with `0` the
-Makefile skips `src/config/*`, `src/endpoint/endpoint_config.c`, `main.c` and s7, so there is no `elk`
+Makefile skips `src/config/*`, `main.c` and s7, so there is no `elk`
 binary, `make` builds the libraries, and `make tests` builds the test binary without the tests that need
 the config loader or the binary (`config`, the `*_cli`, `tcp_server`, `*_tcp_server`, `udp_server`, `*_udp_server` and `machine_e2e` test files).
 The `elk` binary is `main.o` linked with a static library of the same build variant (`libelk.a` in a prod build, else `libelk.dev.a`, `libelk.notls.asan.a`, ...; `make clean` removes them all), never with the `.so`. Object files are tagged per TLS (`.notls`) and config (`.nocfg`) setting, and `.build-mode` records

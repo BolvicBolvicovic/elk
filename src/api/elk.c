@@ -8,7 +8,7 @@
  */
 #include "elk.h"
 #include "api/remote.h"
-#include "api/rs485_api.h"
+#include "util/rs485.h"
 #include "build_config.h"
 #include "client/client.h"
 #include "device/action.h"
@@ -30,7 +30,6 @@
 #if WITH_CONFIG
 #include "config/config.h"
 #include "vlib/readfile.h"
-#include "endpoint/endpoint_config.h"
 #endif
 #include <math.h>
 #include <stdarg.h>
@@ -2906,14 +2905,19 @@ elk_config_endpoint_count(const elk_t* ctx)
 elk_result_t
 elk_endpoint_create_from_config_at(elk_t* ctx, size_t index, elk_endpoint_t** out)
 {
+	endpoint_options_t	o;
 	LOCK(ctx);
+
 	*out = NULL;
 	if (!ctx->has_config)
 		return fail(ctx, ELK_ERR_INVALID, "no config loaded; call elk_load_config first");
 	if (index >= ctx->config.endpoint_count)
 		return fail(ctx, ELK_ERR_INVALID, "the config has %u endpoint%s, no endpoint %zu",
 			    ctx->config.endpoint_count, ctx->config.endpoint_count == 1 ? "" : "s", index);
-	return create_endpoint(ctx, endpoint_options_from_config(&ctx->config, (u32)index), out);
+	if (!options_from_public(ctx, &ctx->config.endpoints[index].options, &o))
+		return ELK_ERR_INVALID;
+	o.faults = &ctx->config.endpoints[index].faults;
+	return create_endpoint(ctx, o, out);
 }
 
 elk_result_t
@@ -2926,7 +2930,6 @@ elk_endpoint_create_from_config(elk_t* ctx, elk_endpoint_t** out)
 elk_result_t
 elk_config_endpoint_options_at(elk_t* ctx, size_t index, elk_endpoint_options_t* out)
 {
-	endpoint_options_t	o;
 	LOCK(ctx);
 
 	if (!ctx->has_config)
@@ -2934,8 +2937,7 @@ elk_config_endpoint_options_at(elk_t* ctx, size_t index, elk_endpoint_options_t*
 	if (index >= ctx->config.endpoint_count)
 		return fail(ctx, ELK_ERR_INVALID, "the config has %u endpoint%s, no endpoint %zu",
 			    ctx->config.endpoint_count, ctx->config.endpoint_count == 1 ? "" : "s", index);
-	o = endpoint_options_from_config(&ctx->config, (u32)index);
-	*out = options_to_public(&o);
+	*out = ctx->config.endpoints[index].options;
 	return ELK_OK;
 }
 

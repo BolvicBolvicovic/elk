@@ -196,9 +196,10 @@ free; the cost of churn is that every change is paid again in Python, wasm and t
      after the call, because their callbacks are Python objects). `elk_build()` sizes its arena
      from the description (`device_arena_bytes()`, `endpoint_arena_bytes()`,
      `remote_hub_arena_bytes()`), up to 256 MB, and still chains if a description needs more. The config loader
-     fills `elk_remote_options_t`, and its points go through `elk_point_t` and the conversion
-     `elk_device_add_point()` uses. Still open: devices and endpoints are built by the loader's own
-     path, and links are not fields.
+     fills `elk_remote_options_t` and `elk_endpoint_options_t` (the endpoint section is exactly what
+     `elk_endpoint_create()` takes), and its points go through `elk_point_t` and the conversion
+     `elk_device_add_point()` uses. Still open: devices are created by the loader's own path, and links are not
+     fields.
    - Machines and point actions are not fields and are not planned to be: they stay config forms,
      and C and Python get the same effects with callbacks (point callbacks and device hooks). The
      config loader attaches them to the devices it builds.

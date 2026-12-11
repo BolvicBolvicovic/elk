@@ -4,7 +4,7 @@
  *        checking over the client transport.
  */
 #include "elk.h"
-#include "api/rs485_api.h"
+#include "util/rs485.h"
 #include "client/client.h"
 #include "modbus/bytes.h"
 #include "modbus/mbap.h"
