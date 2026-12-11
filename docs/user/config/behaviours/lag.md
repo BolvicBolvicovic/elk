@@ -26,7 +26,7 @@ distance every `tau-ms`. It is the "heater following its setpoint" model. Regist
 | `(target X)` | a number, or a point to follow: `(holding 1)`, `(input 4)`, `(coil 0)`, `(discrete 0)`. The point must be a configured point (first address); bits count as 0 or 1 | required |
 | `(tau-ms N)` | time constant, 1-86400000 | required |
 | `(initial N)` | value at start and after a restart | the goal |
-| `(gain N)` | multiplier of the target | `1` |
+| `(gain N)` | multiplier of the target, not 0 (a value that is only the offset is a `(static ...)`) | `1` |
 | `(offset N)` | added to `gain * target` | `0` |
 
 The target may be declared before or after the point, but not be the point itself. The value is
@@ -39,6 +39,7 @@ and every request, reads and writes alike, evaluates the lag first.
 
 - `lag target holding 9 is not the first address of a configured point`: a lag follows a configured point; declare it or fix the address.
 - `a lag cannot follow itself`: point the `target` at another point.
+- `gain must not be 0`: the value would only be the `offset`; use `(static ...)`.
 
 ## Examples
 

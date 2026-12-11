@@ -757,6 +757,10 @@ parse_lag(form_ctx_t* ctx, s7_pointer item, elk_point_t* point)
 	    !isfinite(point->lag.gain) ||
 	    !isfinite(point->lag.offset))
 		return form_fail(ctx, "%s: lag numbers must be finite", form_text(ctx, item));
+	/* elk_point_t reads a gain of 0 as 1, so the config cannot say it either. */
+	if (point->lag.gain == 0)
+		return form_fail(ctx, "%s: gain must not be 0: the value would only be the offset, use (static ...)",
+				 form_text(ctx, item));
 
 	point->kind       = ELK_POINT_LAG;
 	point->lag.tau_ms = (u32)tau;
@@ -1089,10 +1093,8 @@ parse_point(form_ctx_t* ctx, s7_pointer item, device_t* dev)
 	invalid = point_from_public(&in, &point);
 	if (invalid)
 		return form_fail(ctx, "point '%s': %s", name, invalid);
-	/* Two things elk_point_t does not say: the pad byte, and (gain 0), which it reads as 1. */
+	/* The pad byte is the one thing elk_point_t does not say: a program pads its text itself. */
 	point.padding = padding;
-	if (in.kind == ELK_POINT_LAG)
-		point.model.gain = in.lag.gain;
 
 	width = point_width(&point);
 	if ((u64)count > (u64)DEVICE_MAX_POINTS - dev->point_count)
