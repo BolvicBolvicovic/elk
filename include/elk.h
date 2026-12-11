@@ -293,6 +293,8 @@ enum elk_value_type_t
 	ELK_TYPE_S64,
 	ELK_TYPE_F64,
 	ELK_TYPE_STRING,
+	ELK_TYPE_MASK = 0xFF,	/**< the bits of `elk_point_t.type` that hold the type */
+	ELK_RANGED = 0x100,	/**< flag, ORed into `elk_point_t.type`: the point has a range, see elk_point_t */
 };
 
 /** @brief For 32- and 64-bit values: which register holds the most significant part. */
@@ -370,6 +372,9 @@ struct elk_protocol_ids_t
 				     that prefix; NULL means none */
 };
 
+/** @brief The limits and start value of a ranged point, for the member of `elk_point_t.value.range` of type T. */
+#define ELK_LIMITS(T) struct { T min, max, start; }
+
 /**
  * @brief One data point.
  *
@@ -400,7 +405,8 @@ struct elk_point_t
 	elk_protocol_ids_t	id;		/**< protocol ids: the Modbus table and address and
 						     the MQTT topic; a zeroed point is a
 						     coil point */
-	elk_value_type_t	type;		/**< register encoding */
+	elk_value_type_t	type;		/**< register encoding; OR in ELK_RANGED to give the point a range
+						     (`.type = ELK_TYPE_U16 | ELK_RANGED`), see `value.range` */
 	elk_word_order_t	word_order;	/**< 32- and 64-bit types only */
 	elk_point_kind_t	kind;		/**< static, ramp, sine, lag or clock; noise and degradation
 						     apply to the first four */
@@ -416,6 +422,25 @@ struct elk_point_t
 		uint16_t	as_u16;		/**< ELK_TYPE_U16 */
 		int16_t		as_s16;		/**< ELK_TYPE_S16 */
 		bool		as_bool;	/**< ELK_TYPE_BOOL: coils and discrete inputs */
+		/**
+		 * @brief With ELK_RANGED, the start value and the limits, in the member that matches the type.
+		 *
+		 * It shares its bytes with the single value above, so a ranged point has no `as_u16`: read
+		 * `range.as_u16`. `min <= start <= max` is checked for a static point; a ramp, sine or lag
+		 * point has its own start, `start` is ignored there, and its ramp bounds, sine
+		 * `offset +- amplitude`, lag `initial` and constant lag goal must lie inside `min`..`max`.
+		 */
+		union
+		{
+			ELK_LIMITS(uint64_t)	as_u64;	/**< ELK_TYPE_U64 */
+			ELK_LIMITS(int64_t)	as_s64;	/**< ELK_TYPE_S64 */
+			ELK_LIMITS(double)	as_f64;	/**< ELK_TYPE_F64 */
+			ELK_LIMITS(uint32_t)	as_u32;	/**< ELK_TYPE_U32 */
+			ELK_LIMITS(int32_t)	as_s32;	/**< ELK_TYPE_S32 */
+			ELK_LIMITS(float)	as_f32;	/**< ELK_TYPE_F32 */
+			ELK_LIMITS(uint16_t)	as_u16;	/**< ELK_TYPE_U16 */
+			ELK_LIMITS(int16_t)	as_s16;	/**< ELK_TYPE_S16 */
+		} range;				/**< ELK_RANGED */
 	} value;				/**< ELK_POINT_STATIC */
 	/** @brief Ramp parameters, used when `kind` is ELK_POINT_RAMP. */
 	struct
@@ -517,6 +542,7 @@ struct elk_point_t
 						    reads of its address answer exception 02; host reads
 						    through the elk_device_* calls always work */
 };
+#undef ELK_LIMITS
 
 /**
  * @brief Adds an empty device to the context.

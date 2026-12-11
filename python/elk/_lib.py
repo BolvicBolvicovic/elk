@@ -153,10 +153,28 @@ class ProtocolIdsC(ctypes.Structure):
     _fields_ = [("modbus", ModbusIdC), ("mqtt", ctypes.c_char_p)]
 
 
+def _limits(ctype):
+    """@brief A struct of min, max and start, the members of the `range` union of elk_point_t."""
+
+    class Limits(ctypes.Structure):
+        _fields_ = [("min", ctype), ("max", ctype), ("start", ctype)]
+
+    return Limits
+
+
+class _PointRange(ctypes.Union):
+    """@brief The `value.range` union of elk_point_t: the limits and start value, by type."""
+
+    _fields_ = [("as_u64", _limits(ctypes.c_uint64)), ("as_s64", _limits(ctypes.c_int64)),
+                ("as_f64", _limits(ctypes.c_double)), ("as_u32", _limits(ctypes.c_uint32)),
+                ("as_s32", _limits(ctypes.c_int32)), ("as_f32", _limits(ctypes.c_float)),
+                ("as_u16", _limits(ctypes.c_uint16)), ("as_s16", _limits(ctypes.c_int16))]
+
+
 class _PointValue(ctypes.Union):
     """@brief The `value` union of elk_point_t."""
 
-    _fields_ = [("as_u64", ctypes.c_uint64), ("as_s64", ctypes.c_int64), ("as_f64", ctypes.c_double),
+    _fields_ = [("range", _PointRange), ("as_u64", ctypes.c_uint64), ("as_s64", ctypes.c_int64), ("as_f64", ctypes.c_double),
                 ("as_u32", ctypes.c_uint32), ("as_s32", ctypes.c_int32), ("as_f32", ctypes.c_float),
                 ("as_u16", ctypes.c_uint16), ("as_s16", ctypes.c_int16), ("as_bool", ctypes.c_bool)]
 

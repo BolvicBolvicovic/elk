@@ -142,6 +142,10 @@ class LayoutTest(unittest.TestCase):
                                                 ("lag", _lib._Lag), ("noise", _lib._Noise),
                                                 ("degradation", _lib._Degradation),
                                                 ("value", _lib._PointValue)]))
+        base = _lib.PointC.value.offset + _lib._PointValue.range.offset
+        for name, _ in _lib._PointRange._fields_:
+            d = getattr(_lib._PointRange, name)
+            expected[f"P.value.range.{name}"] = (base + d.offset, d.size)
         expected.update(mine("PID", _lib.ProtocolIdsC, []))
         expected.update(mine("MID", _lib.ModbusIdC, []))
         expected.update(mine("I", _lib.DeviceInfoC, [("faults[0]", _lib._FaultInfo),
@@ -224,6 +228,8 @@ class LayoutTest(unittest.TestCase):
                 for inner, icls in nested.get(key, {}).items():
                     if name == inner:
                         have.update(f"{inner}.{n.rstrip('_')}" for n, _ in icls._fields_)
+                if key == "P" and name == "value":
+                    have.update(f"value.range.{n}" for n, _ in _lib._PointRange._fields_)
             laid_out = {re.sub(r"\[\d+\]", "", k[len(key) + 1:]) for k in c if k.startswith(key + ".")}
             self.assertEqual(want, have, f"{tag}: header and ctypes fields differ")
             self.assertEqual(want, laid_out, f"{tag}: header and layout.c fields differ")
@@ -1243,6 +1249,26 @@ class ServeHelperTest(unittest.TestCase):
                 dev.add_point("coil", 0, "bool", False, unit="bar")
             with self.assertRaisesRegex(ElkError, "15 bytes"):
                 dev.add_point("holding", 5, "u16", 1, unit="x" * 16)
+
+    def test_ranges(self):
+        with elk.Context() as ctx:
+            dev = ctx.add_device(1)
+            dev.add_point("holding", 0, "u16", 37, range=(10, 90))
+            dev.add_point("holding", 1, "u16", 6)
+            dev.add_point("holding", 2, "f32", 2.25, range=(-1.5, 8.5))
+            dev.add_point("holding", 4, "s16", ramp={"from": -5, "to": 5, "step": 1}, range=(-10, 10))
+            self.assertEqual([p.range for p in dev.points()], [(10, 90), None, (-1.5, 8.5), (-10, 10)])
+            self.assertEqual([p.type for p in dev.points()],
+                             [elk.ValueType.U16, elk.ValueType.U16, elk.ValueType.F32, elk.ValueType.S16])
+            self.assertEqual(dev.get_value("holding", 0), 37)
+            with self.assertRaisesRegex(ElkError, "start value is outside"):
+                dev.add_point("holding", 8, "u16", 95, range=(10, 90))
+            with self.assertRaisesRegex(ElkError, "min <= max"):
+                dev.add_point("holding", 8, "u16", 5, range=(10, 3))
+            with self.assertRaisesRegex(ElkError, "numeric"):
+                dev.add_point("coil", 0, "bool", False, range=(0, 1))
+            with self.assertRaisesRegex(ElkError, "range is"):
+                dev.add_point("holding", 8, "u16", 5, range=10)
 
     def test_read_only_points(self):
         with elk.Context() as ctx:

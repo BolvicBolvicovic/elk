@@ -1041,6 +1041,31 @@ elk_device_point_at(const elk_device_t* dev, uint32_t index, elk_point_t* out)
 	out->id.mqtt           = point->mqtt_topic;
 	out->type        = (elk_value_type_t)point->type;
 	out->word_order  = (elk_word_order_t)point->order;
+	if (point->has_range)
+	{
+		/* The start is the static value; a point with its own start (ramp, sine, lag) reports 0. */
+		f64	min   = point->range_min;
+		f64	max   = point->range_max;
+		f64	start = point->kind == POINT_STATIC ||
+				(point->kind == POINT_MODEL &&
+				 point->model.shape == MODEL_BASE) ? point->static_value : 0;
+
+		out->type = (elk_value_type_t)((unsigned)out->type | ELK_RANGED);
+		switch (point->type)
+		{
+		case VT_U16: { out->value.range.as_u16 = (__typeof__(out->value.range.as_u16)){ (uint16_t)min, (uint16_t)max, (uint16_t)start }; } break;
+		case VT_S16: { out->value.range.as_s16 = (__typeof__(out->value.range.as_s16)){ (int16_t)min, (int16_t)max, (int16_t)start }; } break;
+		case VT_U32: { out->value.range.as_u32 = (__typeof__(out->value.range.as_u32)){ (uint32_t)min, (uint32_t)max, (uint32_t)start }; } break;
+		case VT_S32: { out->value.range.as_s32 = (__typeof__(out->value.range.as_s32)){ (int32_t)min, (int32_t)max, (int32_t)start }; } break;
+		case VT_F32: { out->value.range.as_f32 = (__typeof__(out->value.range.as_f32)){ (float)min, (float)max, (float)start }; } break;
+		case VT_F64: { out->value.range.as_f64 = (__typeof__(out->value.range.as_f64)){ min, max, start }; } break;
+		case VT_U64: { out->value.range.as_u64 = (__typeof__(out->value.range.as_u64)){ (uint64_t)min, (uint64_t)max, (uint64_t)start }; } break;
+		case VT_S64: { out->value.range.as_s64 = (__typeof__(out->value.range.as_s64)){ (int64_t)min, (int64_t)max, (int64_t)start }; } break;
+		case VT_BOOL:
+		case VT_STRING: break;
+		default: { INVALID_CODE_PATH; } break;
+		}
+	}
 	out->byte_order  = (elk_byte_order_t)point->byte_order;
 	switch (point->kind)
 	{

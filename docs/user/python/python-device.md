@@ -49,6 +49,8 @@ in `ids.modbus` and the topic in `ids.mqtt`):
 ```python
 dev.add_point("temperature", type="f32", value=3.14, modbus=("holding", 0),
               readable=True, mqtt="/temperature", unit="degC")
+# a numeric point can carry a range, checked when it is added; value is the start
+dev.add_point("level", type="u16", value=37, modbus=("holding", 10), range=(10, 90))
 # the same ids as a struct (also accepted by add_device):
 dev.add_point("temperature", type="f32", value=3.14,
               ids=elk.ProtocolIds.point("holding", 0, "/temperature"), readable=True)

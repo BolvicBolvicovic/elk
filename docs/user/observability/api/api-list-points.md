@@ -30,7 +30,7 @@ GET /api/devices/{unit}/points?space={space}[&from={address}][&limit={n}]
   `u64`, `s64`, `float64`, `string`, or `bit` in the coil and discrete tables), `kind` (`static`,
   `ramp`, `model`, `clock` or `machine`), `readable` (a mapped point answers client reads: the config's
   `readable` flag), `read_only` (a mapped point without `writable`), and `word_order` (`high-first` or
-  `low-first`) and `byte_order` (`big` or `little`) to decode the raw registers of a read, `unit`
+  `low-first`) and `byte_order` (`big` or `little`) to decode the raw registers of a read, `min` and `max` (the point's `(range ...)`, only when it has one), `unit`
   (the point's `(unit "...")`) and `note` (the point's `(note "...")`), both JSON-escaped and
   present only when the point has one.
 - `kind` is the current kind: a point written over Modbus or the API becomes `static`.

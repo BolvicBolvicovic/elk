@@ -861,6 +861,7 @@ class PointInfo:
     @param name The point name; None when unnamed.
     @param mqtt_topic The MQTT topic of the point, relative to the device prefix; None when it is not published.
     @param unit The unit of the point (`"degC"`); empty when none.
+    @param range `(min, max)` of the point; None when it has no range.
     """
     space: Space
     address: int
@@ -879,6 +880,7 @@ class PointInfo:
     name: Optional[str] = None
     mqtt_topic: Optional[str] = None
     unit: str = ""
+    range: Optional[Tuple[float, float]] = None
 
 
 @dataclass
@@ -1382,7 +1384,7 @@ class Device:
     @_locked
     def add_point(self, *args, ids=None, space=None, address=None, name=None, type=_UNSET, value=0,
                   word_order="high-first", ramp=None, byte_order="big", length=0, text=None,
-                  read_only=False, writable=None, clock=None, clock_utc=False, note=None, unit=None,
+                  read_only=False, writable=None, clock=None, clock_utc=False, note=None, unit=None, range=None,
                   sine=None, lag=None, noise=None, degradation=None, on_read=None, on_write=None,
                   modbus=None, mqtt=None, readable=None):
         """@brief Adds a point.
@@ -1449,6 +1451,7 @@ class Device:
         @param clock_utc Show the clock field in UTC rather than local time.
         @param note A short note (at most 127 bytes of UTF-8) shown next to the point in the register view and the web UI.
         @param unit The unit of the value, such as `"degC"` or `"bar"` (at most 15 bytes of UTF-8). Metadata only; numeric points only, an error on bool, string and clock points.
+        @param range `(min, max)`: the value stays inside it. `value` is the start of a static point and must lie inside; a ramp, sine or lag point must keep its own bounds inside. Numeric points only.
         @param sine A Sine or dict: the point follows a sine wave (registers only).
         @param lag A Lag or dict: the point follows a goal with a first-order lag (registers only).
         @param noise A Noise or dict added to the value (registers only).
@@ -1462,7 +1465,7 @@ class Device:
         p, refs = _point_c(*args, ids=ids, space=space, address=address, name=name, type=type,
                            value=value, word_order=word_order, ramp=ramp, byte_order=byte_order,
                            length=length, text=text, read_only=read_only, writable=writable,
-                           clock=clock, clock_utc=clock_utc, note=note, unit=unit, sine=sine, lag=lag,
+                           clock=clock, clock_utc=clock_utc, note=note, unit=unit, range=range, sine=sine, lag=lag,
                            noise=noise, degradation=degradation, on_read=on_read, on_write=on_write,
                            modbus=modbus, mqtt=mqtt, readable=readable)
         code = lib.elk_device_add_point(self._live(), ctypes.byref(p))
@@ -2268,11 +2271,11 @@ class Device:
                 degradation = Degradation(d.after_ms, d.drift_per_hour, d.noise_growth_per_hour,
                                           d.stuck_after_ms if d.has_stuck else None,
                                           d.fail_after_ms if d.has_fail else None)
-            out.append(PointInfo(Space(c.id.modbus.space), c.id.modbus.address, ValueType(c.type),
+            out.append(PointInfo(Space(c.id.modbus.space), c.id.modbus.address, ValueType(c.type & 0xFF),
                                  WordOrder(c.word_order), ByteOrder(c.byte_order), c.length,
                                  bool(c.read_only), (c.note or b"").decode("utf-8", "replace"), kind,
                                  sine, lag, noise, degradation, bool(c.readable), _decode(c.name),
-                                 _decode(c.id.mqtt), (c.unit or b"").decode("utf-8", "replace")))
+                                 _decode(c.id.mqtt), (c.unit or b"").decode("utf-8", "replace"), _range_of(c)))
         return out
 
     @_locked
@@ -4565,9 +4568,47 @@ def _set_static_value(p, value):
     setattr(p.value, "as_" + kind.name.lower(), registers_to_value(value_to_registers(value, kind), kind))
 
 
+RANGED = 0x100  # ELK_RANGED: the flag of elk_point_t.type
+
+
+def _set_range(p, limits, start):
+    """@brief Turns `p` into a ranged point: `limits` is (min, max), `start` the start value (0 for a point with its own)."""
+    kind = ValueType(p.type)
+    if kind in (ValueType.BOOL, ValueType.STRING) or p.kind == 2:
+        raise ElkError("a range needs a numeric point (not bool, string or clock)")
+    try:
+        lo, hi = limits
+    except (TypeError, ValueError):
+        raise ElkError("range is (min, max)") from None
+    name = "as_" + kind.name.lower()
+    scratch = _lib.PointC()
+    scratch.type = p.type
+    triple = []
+    for v in (lo, hi, start):
+        _set_static_value(scratch, v)
+        triple.append(getattr(scratch.value, name))
+    target = getattr(p.value.range, name)
+    target.min, target.max, target.start = triple
+    p.type |= RANGED
+
+
+def _range_of(c):
+    """@brief `(min, max)` of an elk_point_t read back from the library, or None."""
+    if not c.type & RANGED:
+        return None
+    limits = getattr(c.value.range, "as_" + ValueType(c.type & 0xFF).name.lower())
+    return (limits.min, limits.max)
+
+
+def _static_start(p):
+    """@brief The start value `_set_static_value()` stored in `p.value`."""
+    kind = ValueType(p.type)
+    return 0 if kind in (ValueType.BOOL, ValueType.STRING) else getattr(p.value, "as_" + kind.name.lower())
+
+
 def _point_c(*args, ids=None, space=None, address=None, name=None, type=_UNSET, value=0,
               word_order="high-first", ramp=None, byte_order="big", length=0, text=None,
-              read_only=False, writable=None, clock=None, clock_utc=False, note=None, unit=None,
+              read_only=False, writable=None, clock=None, clock_utc=False, note=None, unit=None, range=None,
               sine=None, lag=None, noise=None, degradation=None, on_read=None, on_write=None,
               modbus=None, mqtt=None, readable=None):
 
@@ -4634,6 +4675,7 @@ def _point_c(*args, ids=None, space=None, address=None, name=None, type=_UNSET, 
     @param clock_utc Show the clock field in UTC rather than local time.
     @param note A short note (at most 127 bytes of UTF-8) shown next to the point in the register view and the web UI.
     @param unit The unit of the value, such as `"degC"` or `"bar"` (at most 15 bytes of UTF-8). Metadata only; numeric points only, an error on bool, string and clock points.
+    @param range `(min, max)`: the value stays inside it. `value` is the start of a static point and must lie inside; a ramp, sine or lag point must keep its own bounds inside. Numeric points only.
     @param sine A Sine or dict: the point follows a sine wave (registers only).
     @param lag A Lag or dict: the point follows a goal with a first-order lag (registers only).
     @param noise A Noise or dict added to the value (registers only).
@@ -4811,6 +4853,8 @@ def _point_c(*args, ids=None, space=None, address=None, name=None, type=_UNSET, 
     elif ramp is None:
         p.kind = 0
         _set_static_value(p, value)
+        if range is not None:
+            _set_range(p, range, _static_start(p))
     else:
         r = Ramp.of(ramp)
         p.kind = 1
@@ -4819,6 +4863,8 @@ def _point_c(*args, ids=None, space=None, address=None, name=None, type=_UNSET, 
         p.ramp.step = float(r.step)
         p.ramp.every_ms = _u(r.every_ms, "ramp every_ms", 1 << 32)
         p.ramp.mode = int(_coerce(RampMode, r.mode, "ramp mode"))
+    if range is not None and p.kind != 0:
+        _set_range(p, range, 0)
     refs = []
     if on_read is not None:
         refs.append(_point_callback(on_read))

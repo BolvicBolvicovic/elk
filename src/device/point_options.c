@@ -9,10 +9,14 @@
 const char*
 point_from_public(const elk_point_t* in, point_t* out)
 {
-	point_t	point = { 0 };
+	point_t		point = { 0 };
+	unsigned	kind_bits = (unsigned)in->type & ELK_TYPE_MASK;
+	bool		ranged    = ((unsigned)in->type & ELK_RANGED) != 0;
 
+	if (((unsigned)in->type & ~(unsigned)(ELK_TYPE_MASK | ELK_RANGED)) != 0)
+		return "point has an invalid type";
 	if ((unsigned)in->id.modbus.space > ELK_SPACE_NONE ||
-	    (unsigned)in->type > ELK_TYPE_STRING ||
+	    kind_bits > ELK_TYPE_STRING ||
 	    (unsigned)in->word_order > ELK_WORDS_LOW_FIRST ||
 	    (unsigned)in->byte_order > ELK_BYTES_LITTLE ||
 	    (in->kind != ELK_POINT_STATIC &&
@@ -27,7 +31,7 @@ point_from_public(const elk_point_t* in, point_t* out)
 	}
 	point.space   = (space_kind_t)in->id.modbus.space;
 	point.address = point.space == SPACE_NONE ? 0 : in->id.modbus.address;
-	point.type    = (value_type_t)in->type;
+	point.type    = (value_type_t)kind_bits;
 	point.order   = (word_order_t)in->word_order;
 	point.byte_order = (byte_order_t)in->byte_order;
 	point.read_only  = in->read_only;
@@ -109,29 +113,48 @@ point_from_public(const elk_point_t* in, point_t* out)
 		switch (point.type)
 		{
 		case VT_BOOL: { point.static_value = in->value.as_bool ? 1.0 : 0.0; } break;
-		case VT_U16: { point.static_value = in->value.as_u16; } break;
-		case VT_S16: { point.static_value = in->value.as_s16; } break;
-		case VT_U32: { point.static_value = in->value.as_u32; } break;
-		case VT_S32: { point.static_value = in->value.as_s32; } break;
-		case VT_F32: { point.static_value = (f64)in->value.as_f32; } break;
-		case VT_F64: { point.static_value = in->value.as_f64; } break;
+		case VT_U16: { point.static_value = ranged ? in->value.range.as_u16.start : in->value.as_u16; } break;
+		case VT_S16: { point.static_value = ranged ? in->value.range.as_s16.start : in->value.as_s16; } break;
+		case VT_U32: { point.static_value = ranged ? in->value.range.as_u32.start : in->value.as_u32; } break;
+		case VT_S32: { point.static_value = ranged ? in->value.range.as_s32.start : in->value.as_s32; } break;
+		case VT_F32: { point.static_value = (f64)(ranged ? in->value.range.as_f32.start : in->value.as_f32); } break;
+		case VT_F64: { point.static_value = ranged ? in->value.range.as_f64.start : in->value.as_f64; } break;
 		/* The double is what noise and degradation start from; the registers get the exact bits. */
 		case VT_U64:
 		{
-			point.static_raw   = in->value.as_u64;
+			point.static_raw   = ranged ? in->value.range.as_u64.start : in->value.as_u64;
 			point.static_exact = true;
-			point.static_value = (f64)in->value.as_u64;
+			point.static_value = (f64)point.static_raw;
 		} break;
 		case VT_S64:
 		{
-			point.static_raw   = (u64)in->value.as_s64;
+			point.static_raw   = (u64)(ranged ? in->value.range.as_s64.start : in->value.as_s64);
 			point.static_exact = true;
-			point.static_value = (f64)in->value.as_s64;
+			point.static_value = (f64)(s64)point.static_raw;
 		} break;
 		case VT_STRING: break;
 		default: { INVALID_CODE_PATH; } break;
 		}
 	} break;
+	}
+
+	if (ranged)
+	{
+		point.has_range = true;
+		switch (point.type)
+		{
+		case VT_U16: { point.range_min = in->value.range.as_u16.min; point.range_max = in->value.range.as_u16.max; } break;
+		case VT_S16: { point.range_min = in->value.range.as_s16.min; point.range_max = in->value.range.as_s16.max; } break;
+		case VT_U32: { point.range_min = in->value.range.as_u32.min; point.range_max = in->value.range.as_u32.max; } break;
+		case VT_S32: { point.range_min = in->value.range.as_s32.min; point.range_max = in->value.range.as_s32.max; } break;
+		case VT_F32: { point.range_min = in->value.range.as_f32.min; point.range_max = in->value.range.as_f32.max; } break;
+		case VT_F64: { point.range_min = in->value.range.as_f64.min; point.range_max = in->value.range.as_f64.max; } break;
+		case VT_U64: { point.range_min = (f64)in->value.range.as_u64.min; point.range_max = (f64)in->value.range.as_u64.max; } break;
+		case VT_S64: { point.range_min = (f64)in->value.range.as_s64.min; point.range_max = (f64)in->value.range.as_s64.max; } break;
+		case VT_BOOL:
+		case VT_STRING: { return "a range needs a numeric point (not bool, string or clock)"; } break;
+		default: { INVALID_CODE_PATH; } break;
+		}
 	}
 
 	if (in->kind != ELK_POINT_CLOCK)
