@@ -456,6 +456,7 @@ TEST(ApiBuildAppliesTheChecksOfAConfig)
 	build_fails_with(&opts, "devices[b].endpoints[ep]: devices 'a' and 'b' both answer every unit id on endpoint 'ep'");
 }
 
+#ifndef _WIN32	/* PTY mode does not exist on Windows */
 /* Two serial endpoints cannot open one serial device (#199). */
 TEST(ApiEndpointRejectsASerialDeviceInUse)
 {
@@ -485,6 +486,7 @@ TEST(ApiEndpointRejectsASerialDeviceInUse)
 	ASSERT_EQ(elk_endpoint_check(ctx, &o), ELK_ERR_INVALID);
 	ASSERT(strstr(elk_last_error(ctx), "endpoints 'one' and 'two' both use the serial device") != NULL);
 }
+#endif
 
 TEST(ApiBuildDeclaresRemotes)
 {
