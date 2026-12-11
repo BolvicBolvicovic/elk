@@ -12,15 +12,16 @@
 #include <sys/socket.h>
 #include <unistd.h>
 
+TS_CONTEXT_PER_TEST(ts_ctx)
+
 static const u8 READ_HOLDING[] = { FC_READ_HOLDING_REGISTERS, 0x00, 0x00, 0x00, 0x01 };
 
 static elk_device_t*
-new_device(elk_t** ctx)
+new_device(elk_t* ctx)
 {
 	elk_device_t* dev = NULL;
 
-	if (elk_create(ctx) != ELK_OK ||
-	    elk_add_device(*ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "toolbox", &dev) != ELK_OK)
+	if (elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "toolbox", &dev) != ELK_OK)
 		return NULL;
 	return dev;
 }
@@ -55,9 +56,7 @@ TEST(ToolboxFaultDefaults)
 
 TEST(ToolboxSetAndClearFaultChangeTheResponse)
 {
-	elk_t*		ctx = NULL;
-	elk_device_t*	dev = new_device(&ctx);
-	DEFER(ts_defer_destroy, &ctx);
+	elk_device_t*	dev = new_device(ts_ctx);
 	elk_device_info_t	info;
 	elk_fault_t		f = elk_fault_defaults(ELK_FAULT_ERROR);
 	elk_point_t		p = { .id.modbus.space = ELK_HOLDING, .id.modbus.address = 0, .type = ELK_TYPE_U16, .value.as_u16 = 7, .readable = true };
@@ -112,9 +111,7 @@ TEST(ToolboxSetAndClearFaultChangeTheResponse)
 
 TEST(ToolboxFaultScheduleFiresForItsCountOnly)
 {
-	elk_t*		ctx = NULL;
-	elk_device_t*	dev = new_device(&ctx);
-	DEFER(ts_defer_destroy, &ctx);
+	elk_device_t*	dev = new_device(ts_ctx);
 	elk_fault_t		f = elk_fault_defaults(ELK_FAULT_DROP);
 	elk_device_info_t	info;
 	elk_point_t		p = { .id.modbus.space = ELK_HOLDING, .id.modbus.address = 0, .type = ELK_TYPE_U16, .readable = true };
@@ -154,9 +151,7 @@ TEST(ToolboxSetFaultRejectsInvalidFaults)
 		{ ELK_FAULT_CORRUPT,    100, 0,     0,  0, 0,        0, (elk_corrupt_mode_t)7, "mode" },
 		{ ELK_FAULT_KIND_COUNT, 100, 0,     0,  0, 0,        0, ELK_CORRUPT_PDU, "kind" },
 	};
-	elk_t*		ctx = NULL;
-	elk_device_t*	dev = new_device(&ctx);
-	DEFER(ts_defer_destroy, &ctx);
+	elk_device_t*	dev = new_device(ts_ctx);
 	elk_fault_t		f;
 
 	ASSERT_EQ(dev != NULL);
@@ -175,7 +170,7 @@ TEST(ToolboxSetFaultRejectsInvalidFaults)
 		}
 		test_case = cases[i].why;
 		ASSERT_EQ(elk_device_set_fault(dev, cases[i].kind, &f) == ELK_ERR_INVALID);
-		ASSERT_EQ(strstr(elk_last_error(ctx), cases[i].why) != NULL);
+		ASSERT_EQ(strstr(elk_last_error(ts_ctx), cases[i].why) != NULL);
 	}
 	test_case = 0;
 	f = elk_fault_defaults(ELK_FAULT_DROP);
@@ -187,9 +182,7 @@ TEST(ToolboxSetFaultRejectsInvalidFaults)
 
 TEST(ToolboxFaultsAreCheckedAgainstTheServersOfTheDevice)
 {
-	elk_t*		ctx = NULL;
-	elk_device_t*	dev = new_device(&ctx);
-	DEFER(ts_defer_destroy, &ctx);
+	elk_device_t*	dev = new_device(ts_ctx);
 	elk_endpoint_options_t	o = elk_endpoint_options_defaults();
 	elk_endpoint_t*	endpoint = NULL;
 	elk_fault_t		f = elk_fault_defaults(ELK_FAULT_DISCONNECT);
@@ -204,9 +197,9 @@ TEST(ToolboxFaultsAreCheckedAgainstTheServersOfTheDevice)
 	o.id = "udp";
 	o.transport = ELK_TRANSPORT_UDP;
 	o.port = ts_free_port();
-	ASSERT_EQ(elk_endpoint_create(ctx, &o, &endpoint), ELK_OK);
+	ASSERT_EQ(elk_endpoint_create(ts_ctx, &o, &endpoint), ELK_OK);
 	ASSERT_EQ(elk_device_set_fault(dev, ELK_FAULT_DISCONNECT, &f), ELK_ERR_INVALID);
-	ASSERT_EQ(strstr(elk_last_error(ctx), "disconnect") != NULL);
+	ASSERT_EQ(strstr(elk_last_error(ts_ctx), "disconnect") != NULL);
 	f = elk_fault_defaults(ELK_FAULT_CORRUPT);
 	f.mode = ELK_CORRUPT_CHECKSUM;
 	ASSERT_EQ(elk_device_set_fault(dev, ELK_FAULT_CORRUPT, &f), ELK_ERR_INVALID);
@@ -216,7 +209,7 @@ TEST(ToolboxFaultsAreCheckedAgainstTheServersOfTheDevice)
 	o = elk_endpoint_options_defaults();
 	o.id = "tcp";
 	o.port = ts_free_port();
-	ASSERT_EQ(elk_endpoint_create(ctx, &o, &endpoint), ELK_OK);
+	ASSERT_EQ(elk_endpoint_create(ts_ctx, &o, &endpoint), ELK_OK);
 	f = elk_fault_defaults(ELK_FAULT_DISCONNECT);
 	ASSERT_EQ(elk_device_set_fault(dev, ELK_FAULT_DISCONNECT, &f), ELK_OK);
 	fd = ts_connect_loopback(o.port, AF_INET, 1000);
@@ -250,9 +243,7 @@ read_holding(elk_device_t* dev, uint32_t address, u8* resp)
 
 TEST(ToolboxSineAndLagPoints)
 {
-	elk_t*		ctx = NULL;
-	elk_device_t*	dev = new_device(&ctx);
-	DEFER(ts_defer_destroy, &ctx);
+	elk_device_t*	dev = new_device(ts_ctx);
 	elk_point_t		p;
 	double			v = 0;
 
@@ -291,26 +282,22 @@ TEST(ToolboxSineAndLagPoints)
 
 TEST(ToolboxPointTypeErrorsNameTheTableAndTheType)
 {
-	elk_t*		ctx = NULL;
-	elk_device_t*	dev = new_device(&ctx);
-	DEFER(ts_defer_destroy, &ctx);
+	elk_device_t*	dev = new_device(ts_ctx);
 	elk_point_t		discrete = { .id.modbus.space = ELK_DISCRETE, .id.modbus.address = 1, .value.as_u16 = 24, .readable = true };
 	elk_point_t		holding = { .id.modbus.space = ELK_HOLDING, .id.modbus.address = 7, .type = ELK_TYPE_BOOL, .readable = true };
 
 	ASSERT_EQ(dev != NULL);
 	ASSERT_EQ(elk_device_add_point(dev, &discrete), ELK_ERR_INVALID);
-	ASSERT_MSG(strstr(elk_last_error(ctx), "discrete 1: discrete inputs need type bool") != NULL,
-		   "got: %s", elk_last_error(ctx));
+	ASSERT_MSG(strstr(elk_last_error(ts_ctx), "discrete 1: discrete inputs need type bool") != NULL,
+		   "got: %s", elk_last_error(ts_ctx));
 	ASSERT_EQ(elk_device_add_point(dev, &holding), ELK_ERR_INVALID);
-	ASSERT_MSG(strstr(elk_last_error(ctx), "holding 7: holding registers cannot be bool") != NULL,
-		   "got: %s", elk_last_error(ctx));
+	ASSERT_MSG(strstr(elk_last_error(ts_ctx), "holding 7: holding registers cannot be bool") != NULL,
+		   "got: %s", elk_last_error(ts_ctx));
 }
 
 TEST(ToolboxSineAndLagRejectBadParameters)
 {
-	elk_t*		ctx = NULL;
-	elk_device_t*	dev = new_device(&ctx);
-	DEFER(ts_defer_destroy, &ctx);
+	elk_device_t*	dev = new_device(ts_ctx);
 	elk_point_t		sine = { .id.modbus.space = ELK_INPUT, .id.modbus.address = 0, .type = ELK_TYPE_U16,
 					 .kind = ELK_POINT_SINE, .sine = { .amplitude = 1, .period_ms = 1000 }, .readable = true };
 	elk_point_t		lag = { .id.modbus.space = ELK_INPUT, .id.modbus.address = 0, .type = ELK_TYPE_U16,
@@ -335,7 +322,7 @@ TEST(ToolboxSineAndLagRejectBadParameters)
 	lag.lag.target_space = ELK_INPUT;
 	lag.lag.target_address = 0;
 	ASSERT_EQ(elk_device_add_point(dev, &lag), ELK_ERR_INVALID);	/* follows itself */
-	ASSERT_EQ(strstr(elk_last_error(ctx), "itself") != NULL);
+	ASSERT_EQ(strstr(elk_last_error(ts_ctx), "itself") != NULL);
 	lag.lag.target_address = 70000;
 	ASSERT_EQ(elk_device_add_point(dev, &lag), ELK_ERR_INVALID);
 	lag.lag.target_is_point = false;
@@ -346,9 +333,7 @@ TEST(ToolboxSineAndLagRejectBadParameters)
 
 TEST(ToolboxNoiseStaysInsideItsAmplitudeAndDegradationFailsReads)
 {
-	elk_t*		ctx = NULL;
-	elk_device_t*	dev = new_device(&ctx);
-	DEFER(ts_defer_destroy, &ctx);
+	elk_device_t*	dev = new_device(ts_ctx);
 	elk_point_t		p;
 	u8			resp[MODBUS_MAX_PDU];
 	double			v = 0;
@@ -396,9 +381,7 @@ TEST(ToolboxNoiseStaysInsideItsAmplitudeAndDegradationFailsReads)
 
 TEST(ToolboxNoiseAndDegradationRejectBadParameters)
 {
-	elk_t*		ctx = NULL;
-	elk_device_t*	dev = new_device(&ctx);
-	DEFER(ts_defer_destroy, &ctx);
+	elk_device_t*	dev = new_device(ts_ctx);
 	elk_point_t		p = { .id.modbus.space = ELK_HOLDING, .id.modbus.address = 0, .type = ELK_TYPE_U16, .readable = true };
 
 	ASSERT_EQ(dev != NULL);

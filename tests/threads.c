@@ -12,6 +12,8 @@
 #include <string.h>
 #include <time.h>
 
+TS_CONTEXT_PER_TEST(ts_ctx)
+
 enum
 {
 	HAMMER_ROUNDS = 20000,
@@ -241,17 +243,14 @@ TEST(CallbacksMayCallBackIntoTheContext)
  * gets in between frames. */
 TEST(RunWithoutAnEndpointLetsHostThreadsIn)
 {
-	elk_t*		ctx = NULL;
 	elk_device_t*	dev = NULL;
 	elk_point_t	p   = { .id.modbus.space = ELK_HOLDING, .type = ELK_TYPE_U16, .readable = true };
 	pthread_t	thread;
 	u64		worst = 0;
 
-	DEFER(ts_defer_destroy, &ctx);
-	ASSERT_EQ(elk_create(&ctx), ELK_OK);
-	ASSERT_EQ(elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "idle", &dev), ELK_OK);
+	ASSERT_EQ(elk_add_device(ts_ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "idle", &dev), ELK_OK);
 	ASSERT_EQ(elk_device_add_point(dev, &p), ELK_OK);
-	ASSERT_EQ(pthread_create(&thread, NULL, run_thread, ctx), 0);
+	ASSERT_EQ(pthread_create(&thread, NULL, run_thread, ts_ctx), 0);
 	for (u32 i = 0; i < IDLE_CALLS; i++)
 	{
 		double	value = 0;
@@ -266,7 +265,7 @@ TEST(RunWithoutAnEndpointLetsHostThreadsIn)
 		took  = os_now_ms() - start;
 		worst = took > worst ? took : worst;
 	}
-	elk_stop(ctx);
+	elk_stop(ts_ctx);
 	pthread_join(thread, NULL);
 	ASSERT_MSG(worst < IDLE_CALL_MS, "slowest call %llu ms", (unsigned long long)worst);
 }

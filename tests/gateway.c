@@ -15,6 +15,8 @@
 #include <string.h>
 #include <unistd.h>
 
+TS_CONTEXT_PER_TEST(ts_ctx)
+
 typedef struct svc_t svc_t;
 
 /** @brief A context with one endpoint stepped on its own thread. */
@@ -648,24 +650,21 @@ TEST(GatewayForwardsOnSerialLinesAndIgnoresFramesWhileWaiting)
 
 TEST(GatewaySetupRules)
 {
-	elk_t*		ctx = NULL;
 	elk_device_t*	dev = NULL;
 	elk_device_t*	plain = NULL;
 	elk_client_options_t	co = elk_client_options_defaults();
 	elk_device_info_t	info;
 	elk_point_t		p = { .id.modbus.space = ELK_HOLDING, .id.modbus.address = 1, .type = ELK_TYPE_U16, .readable = true };
 
-	ASSERT_EQ(elk_create(&ctx), ELK_OK);
-	DEFER(ts_defer_destroy, &ctx);
 	co.port = 1;
-	ASSERT_EQ(elk_context_add_remote(ctx, "plc", &co, 1), ELK_OK);
-	ASSERT_EQ(elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "gw", &dev), ELK_OK);
-	ASSERT_EQ(elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 2 } }, "plain", &plain), ELK_OK);
+	ASSERT_EQ(elk_context_add_remote(ts_ctx, "plc", &co, 1), ELK_OK);
+	ASSERT_EQ(elk_add_device(ts_ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "gw", &dev), ELK_OK);
+	ASSERT_EQ(elk_add_device(ts_ctx, &(elk_protocol_ids_t){ .modbus = { .address = 2 } }, "plain", &plain), ELK_OK);
 
 	ASSERT_EQ(elk_device_info(dev, &info));
 	ASSERT_EQ(info.gateway == NULL);
 	ASSERT_EQ(elk_device_set_gateway(dev, "nope", 0), ELK_ERR_INVALID);
-	ASSERT_EQ(strstr(elk_last_error(ctx), "nope") != NULL);
+	ASSERT_EQ(strstr(elk_last_error(ts_ctx), "nope") != NULL);
 	ASSERT_EQ(elk_device_set_gateway(NULL, "plc", 0), ELK_ERR_INVALID);
 	ASSERT_EQ(elk_device_add_point(plain, &p), ELK_OK);
 	ASSERT_EQ(elk_device_set_gateway(plain, "plc", 0), ELK_ERR_INVALID);	/* has a point */
@@ -677,7 +676,7 @@ TEST(GatewaySetupRules)
 	ASSERT_EQ(info.gateway, "plc");
 	ASSERT_EQ(info.gateway_unit, 9);
 	ASSERT_EQ(elk_device_add_point(dev, &p), ELK_ERR_INVALID);
-	ASSERT_EQ(strstr(elk_last_error(ctx), "gateway") != NULL);
+	ASSERT_EQ(strstr(elk_last_error(ts_ctx), "gateway") != NULL);
 	ASSERT_EQ(elk_device_add_function_code(dev, 0x41, custom_fc, NULL), ELK_ERR_INVALID);
 
 	ASSERT_EQ(elk_device_set_gateway(dev, NULL, 0), ELK_OK);

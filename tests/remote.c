@@ -17,6 +17,8 @@
 #include <string.h>
 #include <unistd.h>
 
+TS_CONTEXT_PER_TEST(ts_ctx)
+
 typedef struct svc_t svc_t;
 
 /** @brief A context with one endpoint stepped on its own thread. */
@@ -877,51 +879,45 @@ TEST(RemoteStateIsOnTheMetricsAndTheControlApi)
 
 TEST(RemoveRemoteIsRefusedWhileAMachineOrActionNamesIt)
 {
-	elk_t*			ctx = NULL;
 	elk_client_options_t	co  = elk_client_options_defaults();
 	elk_device_t*		dev;
 
-	ASSERT_EQ(elk_create(&ctx), ELK_OK);
-	DEFER(ts_defer_destroy, &ctx);
 	co.port = 1;
-	ASSERT_EQ(elk_context_add_remote(ctx, "other", &co, 1), ELK_OK);
-	ASSERT_EQ(elk_context_add_remote(ctx, "plc", &co, 1), ELK_OK);
-	ASSERT_EQ(elk_context_add_remote(ctx, "free", &co, 1), ELK_OK);
-	ASSERT_EQ(elk_load_config_text(ctx,
+	ASSERT_EQ(elk_context_add_remote(ts_ctx, "other", &co, 1), ELK_OK);
+	ASSERT_EQ(elk_context_add_remote(ts_ctx, "plc", &co, 1), ELK_OK);
+	ASSERT_EQ(elk_context_add_remote(ts_ctx, "free", &co, 1), ELK_OK);
+	ASSERT_EQ(elk_load_config_text(ts_ctx,
 		"(device \"by-action\" (id (modbus 1)) (point \"coil-0\" (id (modbus (coil 0))) readable writable (static #f)"
 		" (on-write (remote-write \"plc\" (holding 5) 9))))\n"
 		"(device \"by-machine\" (id (modbus 2)) (point \"holding-0\" (id (modbus (holding 0))) readable writable (static 0))"
 		" (machine poll (initial run) (state run (on-tick (set! (holding 0) (remote-age-ms \"other\"))))))\n"),
 		  ELK_OK);
-	ASSERT_EQ(elk_remove_remote(ctx, "plc"), ELK_ERR_INVALID);
-	ASSERT_EQ(strstr(elk_last_error(ctx), "remote 'plc' is used by device 'by-action'") != NULL);
-	ASSERT_EQ(elk_remove_remote(ctx, "other"), ELK_ERR_INVALID);
-	ASSERT_EQ(strstr(elk_last_error(ctx), "remote 'other' is used by device 'by-machine'") != NULL);
-	ASSERT_EQ(elk_remove_remote(ctx, "free"), ELK_OK);
-	ASSERT_EQ(elk_remote_count(ctx), 2);
+	ASSERT_EQ(elk_remove_remote(ts_ctx, "plc"), ELK_ERR_INVALID);
+	ASSERT_EQ(strstr(elk_last_error(ts_ctx), "remote 'plc' is used by device 'by-action'") != NULL);
+	ASSERT_EQ(elk_remove_remote(ts_ctx, "other"), ELK_ERR_INVALID);
+	ASSERT_EQ(strstr(elk_last_error(ts_ctx), "remote 'other' is used by device 'by-machine'") != NULL);
+	ASSERT_EQ(elk_remove_remote(ts_ctx, "free"), ELK_OK);
+	ASSERT_EQ(elk_remote_count(ts_ctx), 2);
 
-	dev = elk_find_device(ctx, 1);
+	dev = elk_find_device(ts_ctx, 1);
 	ASSERT_EQ(dev != NULL);
 	ASSERT_EQ(elk_remove_device(dev), ELK_OK);
-	ASSERT_EQ(elk_remove_remote(ctx, "plc"), ELK_OK);
-	ASSERT_EQ(elk_remove_remote(ctx, "other"), ELK_ERR_INVALID);
-	ASSERT_EQ(elk_remove_device(elk_find_device(ctx, 2)), ELK_OK);
-	ASSERT_EQ(elk_remove_remote(ctx, "other"), ELK_OK);
-	ASSERT_EQ(elk_remote_count(ctx), 0);
+	ASSERT_EQ(elk_remove_remote(ts_ctx, "plc"), ELK_OK);
+	ASSERT_EQ(elk_remove_remote(ts_ctx, "other"), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_remove_device(elk_find_device(ts_ctx, 2)), ELK_OK);
+	ASSERT_EQ(elk_remove_remote(ts_ctx, "other"), ELK_OK);
+	ASSERT_EQ(elk_remote_count(ts_ctx), 0);
 }
 
 #if WITH_TLS
 TEST(RemoteLoadAddsNoRemoteWhenOneCannotOpen)
 {
-	elk_t*	ctx = NULL;
 
-	ASSERT_EQ(elk_create(&ctx), ELK_OK);
-	DEFER(ts_defer_destroy, &ctx);
-	ASSERT_EQ(elk_load_config_text(ctx, "(remote \"a\" (port 4242))\n"
+	ASSERT_EQ(elk_load_config_text(ts_ctx, "(remote \"a\" (port 4242))\n"
 				       "(remote \"b\" (port 4243) (tls (ca-certificate \"/nonexistent.pem\")))\n" DEVICE("")),
 		  ELK_ERR_CONFIG);
-	ASSERT_MSG(strncmp(elk_last_error(ctx), "remote 'b': ", 12) == 0, "%s", elk_last_error(ctx));
-	ASSERT_EQ(elk_remote_count(ctx), 0);
-	ASSERT_EQ(elk_device_count(ctx), 0);
+	ASSERT_MSG(strncmp(elk_last_error(ts_ctx), "remote 'b': ", 12) == 0, "%s", elk_last_error(ts_ctx));
+	ASSERT_EQ(elk_remote_count(ts_ctx), 0);
+	ASSERT_EQ(elk_device_count(ts_ctx), 0);
 }
 #endif

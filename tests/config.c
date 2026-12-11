@@ -20,6 +20,8 @@
 #include <sys/socket.h>
 #endif
 
+TS_CONTEXT_PER_TEST(ts_ctx)
+
 #define EXPECT_ERROR(text, fragment)							\
 	do {										\
 		config_t	c = { 0 };						\
@@ -3353,7 +3355,6 @@ TEST(ConfigServerDisconnectNeedsConnections)
 
 TEST(ConfigServerFaultsReachTheServer)
 {
-	elk_t*		ctx = NULL;
 	elk_endpoint_t*	server = NULL;
 	elk_fault_t	fault;
 	char		text[512];
@@ -3365,17 +3366,15 @@ TEST(ConfigServerFaultsReachTheServer)
 
 	snprintf(text, sizeof(text),
 		 "(endpoint \"ep\" (port %u) (fault (kind drop) (schedule (step (after-ms 0) (count 1)))) (fault (kind delay) (delay-ms 7) (percent 0))) (device \"dev-3\" (id (modbus 3)) (point \"holding-0\" (id (modbus (holding 0))) readable writable (static 4660)))", port);
-	DEFER(ts_defer_destroy, &ctx);
-	ASSERT_EQ(elk_create(&ctx), ELK_OK);
-	ASSERT_EQ(elk_load_config_text(ctx, text), ELK_OK);
-	ASSERT(elk_config_endpoint_fault(ctx, 0, ELK_FAULT_DELAY, &fault));
+	ASSERT_EQ(elk_load_config_text(ts_ctx, text), ELK_OK);
+	ASSERT(elk_config_endpoint_fault(ts_ctx, 0, ELK_FAULT_DELAY, &fault));
 	ASSERT_EQ(fault.delay_ms, 7);
 	ASSERT_EQ(fault.percent, 0);
-	ASSERT(elk_config_endpoint_fault(ctx, 0, ELK_FAULT_DROP, &fault));
+	ASSERT(elk_config_endpoint_fault(ts_ctx, 0, ELK_FAULT_DROP, &fault));
 	ASSERT_EQ(fault.schedule_count, 1);
-	ASSERT(!elk_config_endpoint_fault(ctx, 0, ELK_FAULT_CORRUPT, &fault));
-	ASSERT(!elk_config_endpoint_fault(ctx, 1, ELK_FAULT_DROP, &fault));
-	ASSERT_EQ(elk_endpoint_create_from_config(ctx, &server), ELK_OK);
+	ASSERT(!elk_config_endpoint_fault(ts_ctx, 0, ELK_FAULT_CORRUPT, &fault));
+	ASSERT(!elk_config_endpoint_fault(ts_ctx, 1, ELK_FAULT_DROP, &fault));
+	ASSERT_EQ(elk_endpoint_create_from_config(ts_ctx, &server), ELK_OK);
 	DEFER(ts_defer_endpoint_close, &server);
 	fd = ts_connect_loopback(port, AF_INET, 1000);
 	DEFER(ts_defer_close_fd, &fd);

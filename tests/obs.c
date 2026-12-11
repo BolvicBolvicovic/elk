@@ -20,6 +20,8 @@
 #include <unistd.h>
 #endif
 
+TS_CONTEXT_PER_TEST(ts_ctx)
+
 static net_obs_modbus_t g_modbus;	/* the protocol section of the test's obs, as the endpoint owns it */
 
 static s32
@@ -1215,20 +1217,18 @@ wire_pump(elk_endpoint_t* endpoint, int fd)
 static const u8 WIRE_READ[] = { FC_READ_HOLDING_REGISTERS, 0x00, 0x00, 0x00, 0x01 };
 
 static void
-wire_setup(elk_t** ctx)
+wire_setup(elk_t* ctx)
 {
 	elk_device_t*	dev = NULL;
 	elk_point_t	p   = { .id.modbus.space = ELK_HOLDING, .id.modbus.address = 0, .type = ELK_TYPE_U16, .value.as_u16 = 0x1234, .readable = true };
 
-	ASSERT_EQ(elk_create(ctx), ELK_OK);
-	ASSERT_EQ(elk_add_device(*ctx, &(elk_protocol_ids_t){ .modbus = { .address = 3 } }, "wire", &dev), ELK_OK);
+	ASSERT_EQ(elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 3 } }, "wire", &dev), ELK_OK);
 	ASSERT_EQ(elk_device_add_point(dev, &p), ELK_OK);
 	ASSERT_EQ(elk_device_add_endpoint(dev, "ep"), ELK_OK);
 }
 
 TEST(ObsCountsFramesAndBytesOnTcp)
 {
-	elk_t*			ctx = NULL;
 	elk_endpoint_t*		endpoint = NULL;
 	elk_endpoint_options_t	o = elk_endpoint_options_defaults();
 	wire_counts_t		c;
@@ -1236,11 +1236,10 @@ TEST(ObsCountsFramesAndBytesOnTcp)
 	u32			len = 0;
 	int			fd;
 
-	DEFER(ts_defer_destroy, &ctx);
-	wire_setup(&ctx);
+	wire_setup(ts_ctx);
 	o.id = "ep";
 	o.port = ts_free_port();
-	ASSERT_EQ(elk_endpoint_create(ctx, &o, &endpoint), ELK_OK);
+	ASSERT_EQ(elk_endpoint_create(ts_ctx, &o, &endpoint), ELK_OK);
 	DEFER(ts_defer_endpoint_close, &endpoint);
 	fd = ts_connect_loopback(o.port, AF_INET, 1000);
 	DEFER(ts_defer_close_fd, &fd);
@@ -1260,7 +1259,6 @@ TEST(ObsCountsFramesAndBytesOnTcp)
 
 TEST(ObsCountsFramesAndBytesOnUdp)
 {
-	elk_t*			ctx = NULL;
 	elk_endpoint_t*		endpoint = NULL;
 	elk_endpoint_options_t	o = elk_endpoint_options_defaults();
 	wire_counts_t		c;
@@ -1268,12 +1266,11 @@ TEST(ObsCountsFramesAndBytesOnUdp)
 	u32			len = 0;
 	int			fd;
 
-	DEFER(ts_defer_destroy, &ctx);
-	wire_setup(&ctx);
+	wire_setup(ts_ctx);
 	o.id = "ep";
 	o.transport = ELK_TRANSPORT_UDP;
 	o.port = ts_free_port();
-	ASSERT_EQ(elk_endpoint_create(ctx, &o, &endpoint), ELK_OK);
+	ASSERT_EQ(elk_endpoint_create(ts_ctx, &o, &endpoint), ELK_OK);
 	DEFER(ts_defer_endpoint_close, &endpoint);
 	fd = ts_udp_loopback(o.port, AF_INET, 1000);
 	DEFER(ts_defer_close_fd, &fd);
@@ -1293,7 +1290,6 @@ TEST(ObsCountsFramesAndBytesOnUdp)
 
 TEST(ObsCountsFramesAndBytesOnTheSerialLine)
 {
-	elk_t*			ctx = NULL;
 	elk_endpoint_t*		endpoint = NULL;
 	elk_endpoint_options_t	o = elk_endpoint_options_defaults();
 	wire_counts_t		c;
@@ -1302,8 +1298,7 @@ TEST(ObsCountsFramesAndBytesOnTheSerialLine)
 	u32			len = 0;
 	int			pair[2];
 
-	DEFER(ts_defer_destroy, &ctx);
-	wire_setup(&ctx);
+	wire_setup(ts_ctx);
 	ASSERT_EQ(socketpair(AF_UNIX, SOCK_STREAM, 0, pair), 0);
 	DEFER(ts_defer_close_fd, &pair[0]);
 	DEFER(ts_defer_close_fd, &pair[1]);
@@ -1311,7 +1306,7 @@ TEST(ObsCountsFramesAndBytesOnTheSerialLine)
 	o.transport         = ELK_TRANSPORT_RTU_FD;
 	o.fd           = pair[1];
 	o.frame_gap_ms = 2;
-	ASSERT_EQ(elk_endpoint_create(ctx, &o, &endpoint), ELK_OK);
+	ASSERT_EQ(elk_endpoint_create(ts_ctx, &o, &endpoint), ELK_OK);
 	DEFER(ts_defer_endpoint_close, &endpoint);
 	for (u32 i = 0; i < 2; i++)
 	{
@@ -1336,17 +1331,15 @@ drop_sent_frames(void* user, elk_endpoint_t* endpoint, elk_frame_t* frame)
 
 TEST(ObsDoesNotCountSentFramesTheHookDrops)
 {
-	elk_t*			ctx = NULL;
 	elk_endpoint_t*		endpoint = NULL;
 	elk_endpoint_options_t	o = elk_endpoint_options_defaults();
 	wire_counts_t		c;
 	int			fd;
 
-	DEFER(ts_defer_destroy, &ctx);
-	wire_setup(&ctx);
+	wire_setup(ts_ctx);
 	o.id = "ep";
 	o.port = ts_free_port();
-	ASSERT_EQ(elk_endpoint_create(ctx, &o, &endpoint), ELK_OK);
+	ASSERT_EQ(elk_endpoint_create(ts_ctx, &o, &endpoint), ELK_OK);
 	DEFER(ts_defer_endpoint_close, &endpoint);
 	ASSERT_EQ(elk_endpoint_set_frame_hook(endpoint, drop_sent_frames, NULL), ELK_OK);
 	fd = ts_connect_loopback(o.port, AF_INET, 1000);

@@ -11,6 +11,8 @@
 #include <stdatomic.h>
 #include <string.h>
 
+TS_CONTEXT_PER_TEST(ts_ctx)
+
 typedef struct pty_t pty_t;
 
 /* A FreeBSD PTY master accepts the modem-line ioctls (TIOCMBIS/TIOCMBIC) that a Linux or macOS one
@@ -177,41 +179,38 @@ TEST(ApiRs485ServerKernelModeFailsOnPty)
 
 TEST(ApiRs485ServerCheckRejectsNonDeviceModes)
 {
-	elk_t*		ctx = NULL;
 	elk_device_t*	dev = NULL;
 	elk_endpoint_options_t	o = elk_endpoint_options_defaults();
 
-	ASSERT_EQ(elk_create(&ctx), ELK_OK);
-	DEFER(ts_defer_destroy, &ctx);
-	ASSERT_EQ(elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "d", &dev), ELK_OK);
+	ASSERT_EQ(elk_add_device(ts_ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "d", &dev), ELK_OK);
 	ASSERT_EQ(elk_device_add_endpoint(dev, "ep"), ELK_OK);
 	o.id = "ep";
 	o.rs485.mode = ELK_RS485_KERNEL;
-	ASSERT_EQ(elk_endpoint_check(ctx, &o), ELK_ERR_INVALID);	/* tcp */
-	ASSERT_MSG(strstr(elk_last_error(ctx), "rs485") != NULL, "error: %s", elk_last_error(ctx));
+	ASSERT_EQ(elk_endpoint_check(ts_ctx, &o), ELK_ERR_INVALID);	/* tcp */
+	ASSERT_MSG(strstr(elk_last_error(ts_ctx), "rs485") != NULL, "error: %s", elk_last_error(ts_ctx));
 	o.transport = ELK_TRANSPORT_RTU_PTY;
-	ASSERT_EQ(elk_endpoint_check(ctx, &o), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_endpoint_check(ts_ctx, &o), ELK_ERR_INVALID);
 	o.transport = ELK_TRANSPORT_RTU_DEVICE;
 	o.path = "/dev/ttyUSB0";
-	ASSERT_EQ(elk_endpoint_check(ctx, &o), ELK_OK);
+	ASSERT_EQ(elk_endpoint_check(ts_ctx, &o), ELK_OK);
 	o.rs485.rts_delay_after_us = 100001;
-	ASSERT_EQ(elk_endpoint_check(ctx, &o), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_endpoint_check(ts_ctx, &o), ELK_ERR_INVALID);
 	o.rs485.rts_delay_after_us = 0;
 	o.rs485.mode = (elk_rs485_t)7;
-	ASSERT_EQ(elk_endpoint_check(ctx, &o), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_endpoint_check(ts_ctx, &o), ELK_ERR_INVALID);
 	/* Off ignores the other RS-485 fields in any mode. */
 	o.rs485.mode = ELK_RS485_OFF;
 	o.rs485.rts_active_low = true;
 	o.transport = ELK_TRANSPORT_TCP;
-	ASSERT_EQ(elk_endpoint_check(ctx, &o), ELK_OK);
+	ASSERT_EQ(elk_endpoint_check(ts_ctx, &o), ELK_OK);
 	/* Manual RTS is a device-mode feature like the kernel mode. */
 	o.rs485.mode = ELK_RS485_RTS;
-	ASSERT_EQ(elk_endpoint_check(ctx, &o), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_endpoint_check(ts_ctx, &o), ELK_ERR_INVALID);
 	o.transport = ELK_TRANSPORT_ASCII_PTY;
-	ASSERT_EQ(elk_endpoint_check(ctx, &o), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_endpoint_check(ts_ctx, &o), ELK_ERR_INVALID);
 	o.transport = ELK_TRANSPORT_ASCII_DEVICE;
 	o.path = "/dev/ttyUSB0";
-	ASSERT_EQ(elk_endpoint_check(ctx, &o), ELK_OK);
+	ASSERT_EQ(elk_endpoint_check(ts_ctx, &o), ELK_OK);
 }
 
 static void
@@ -223,25 +222,22 @@ rts_nop(void* user, bool transmit)
 
 TEST(ApiRs485CallbackNeedsRtsMode)
 {
-	elk_t*		ctx = NULL;
 	elk_device_t*	dev = NULL;
 	elk_endpoint_options_t	o = elk_endpoint_options_defaults();
 	elk_client_options_t	co = elk_client_options_defaults();
 	elk_client_t*	c = NULL;
 
-	ASSERT_EQ(elk_create(&ctx), ELK_OK);
-	DEFER(ts_defer_destroy, &ctx);
-	ASSERT_EQ(elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "d", &dev), ELK_OK);
+	ASSERT_EQ(elk_add_device(ts_ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "d", &dev), ELK_OK);
 	ASSERT_EQ(elk_device_add_endpoint(dev, "ep"), ELK_OK);
 	o.id = "ep";
 	o.transport = ELK_TRANSPORT_RTU_DEVICE;
 	o.path = "/dev/ttyUSB0";
 	o.rs485.set_rts = rts_nop;
-	ASSERT_EQ(elk_endpoint_check(ctx, &o), ELK_ERR_INVALID);	/* mode off */
+	ASSERT_EQ(elk_endpoint_check(ts_ctx, &o), ELK_ERR_INVALID);	/* mode off */
 	o.rs485.mode = ELK_RS485_KERNEL;
-	ASSERT_EQ(elk_endpoint_check(ctx, &o), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_endpoint_check(ts_ctx, &o), ELK_ERR_INVALID);
 	o.rs485.mode = ELK_RS485_RTS;
-	ASSERT_EQ(elk_endpoint_check(ctx, &o), ELK_OK);
+	ASSERT_EQ(elk_endpoint_check(ts_ctx, &o), ELK_OK);
 
 	co.transport = ELK_TRANSPORT_RTU_DEVICE;
 	co.path = "/dev/ttyUSB0";
