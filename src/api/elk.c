@@ -24,7 +24,7 @@
 #include "os/os_time.h"
 #include "endpoint/endpoint.h"
 #include "util/log.h"
-#include "view/view.h"
+#include "tui/tui.h"
 #include "vlib/arena.h"
 #include "vlib/macros.h"
 #if WITH_CONFIG
@@ -39,7 +39,7 @@
 #include <string.h>
 
 /** @brief The public enums are mapped by value, so they must match the internal ones. */
-_Static_assert((int)VIEW_MAX_DEVICES == (int)ENDPOINT_MAX_DEVICES, "view and context device limits differ");
+_Static_assert((int)TUI_MAX_DEVICES == (int)ENDPOINT_MAX_DEVICES, "tui and context device limits differ");
 _Static_assert(ELK_MAX_POINTS == DEVICE_MAX_POINTS, "public and internal point limits differ");
 _Static_assert((int)ELK_CUSTOM_FAULT_MAX == (int)FAULT_MAX_CUSTOM &&
 	       (int)ELK_CUSTOM_FAULT_NAME_MAX == (int)FAULT_CUSTOM_NAME_MAX &&
@@ -142,7 +142,7 @@ struct elk_t
 	bool		has_config;
 #endif
 	net_poll_group_t group;		/**< scratch of the shared wait of elk_step() */
-	view_t		view;		/**< live register view, open while an endpoint asked for it */
+	tui_t		tui;		/**< live register TUI, open while an endpoint asked for it */
 	remote_hub_t	remotes;	/**< PLCs the context is the master of, see elk_context_add_remote() */
 	device_t*	devices[ENDPOINT_MAX_DEVICES];
 	u32		device_count;
@@ -252,7 +252,7 @@ elk_destroy(elk_t* ctx)
 		if (ctx->endpoints[i] && ctx->endpoints[i]->in_use)
 			elk_endpoint_close(ctx->endpoints[i]);
 	}
-	view_close(&ctx->view);
+	tui_close(&ctx->tui);
 	remote_hub_close(&ctx->remotes);
 	os_mutex_destroy(&ctx->lock);
 	arena_release(ctx->arena);	/* the context lives in its own arena */
@@ -439,7 +439,7 @@ load_config(elk_t* ctx, const char* text, const char* source)
 	}
 	/* The terminal UI belongs to the context: a config turns it on even with no endpoint. */
 	if (loaded.tui_ms &&
-	    !view_open(&ctx->view, ctx->arena, loaded.tui_ms))
+	    !tui_open(&ctx->tui, ctx->arena, loaded.tui_ms))
 	{
 		fail(ctx, ELK_ERR_NOMEM, "out of memory opening the terminal UI");
 		goto done;
@@ -3200,9 +3200,9 @@ elk_poll_fds(elk_t* ctx, elk_poll_fd_t* out, size_t cap, size_t* count, int* tim
 			*timeout_ms = ELK_FRAME_MS;
 	}
 	if (rc == ELK_OK &&
-	    ctx->view.interval_ms)
+	    ctx->tui.interval_ms)
 	{
-		u32 due = view_wait_ms(&ctx->view, os_now_ms());
+		u32 due = tui_wait_ms(&ctx->tui, os_now_ms());
 
 		if ((u32)*timeout_ms > due)
 			*timeout_ms = (int)due;
@@ -3275,9 +3275,9 @@ elk_step(elk_t* ctx, int max_wait_ms)
 	    (max_wait_ms < 0 || max_wait_ms > ELK_FRAME_MS))
 		max_wait_ms = ELK_FRAME_MS;
 	now = os_now_ms();
-	if (ctx->view.interval_ms)
+	if (ctx->tui.interval_ms)
 	{
-		u32 due = view_wait_ms(&ctx->view, now);
+		u32 due = tui_wait_ms(&ctx->tui, now);
 
 		if (max_wait_ms < 0 ||
 		    (u32)max_wait_ms > due)
@@ -3308,9 +3308,9 @@ elk_step(elk_t* ctx, int max_wait_ms)
 			 live)
 			rc = endpoint_group_replay(endpoints, ELK_MAX_ENDPOINTS, &ctx->group);
 	}
-	/* The view ticks the devices it draws: at the time after the wait and the requests, since
+	/* The TUI ticks the devices it draws: at the time after the wait and the requests, since
 	 * a request may have ticked them later than the frame's start (no tick goes backwards). */
-	view_update(&ctx->view, ctx->devices, ctx->device_count, os_now_ms());
+	tui_update(&ctx->tui, ctx->devices, ctx->device_count, os_now_ms());
 	return rc;
 }
 
@@ -3337,7 +3337,7 @@ elk_run(elk_t* ctx)
 		    ctx->endpoints[i]->in_use)
 			endpoint_close(&ctx->endpoints[i]->endpoint);
 	}
-	view_close(&ctx->view);
+	tui_close(&ctx->tui);
 	return rc == ELK_STEP_ERROR ? 1 : 0;
 }
 
@@ -3502,10 +3502,10 @@ elk_set_tui(elk_t* ctx, uint32_t interval_ms)
 		return fail(ctx, ELK_ERR_INVALID, "the terminal UI interval must be 0 or 10 to 60000 milliseconds");
 	if (!interval_ms)
 	{
-		view_close(&ctx->view);
+		tui_close(&ctx->tui);
 		return ELK_OK;
 	}
-	if (!view_open(&ctx->view, ctx->arena, interval_ms))
+	if (!tui_open(&ctx->tui, ctx->arena, interval_ms))
 		return fail(ctx, ELK_ERR_NOMEM, "out of memory opening the terminal UI");
 	return ELK_OK;
 }

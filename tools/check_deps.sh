@@ -10,9 +10,9 @@ set -eu
 #   endpoint -> proto, net, config -> endpoint (endpoint.h only)
 #   mqtt -> net, device (the MQTT publisher adapter on a net_tcp_out medium)
 #   client -> modbus, util, net/net_tls.h (a master over the wire; it knows no endpoint, device or other net header)
-#   view -> device, util, os (the live register view; api -> view)
+#   tui -> device, util, os (the live register TUI; api -> tui)
 #   decode -> modbus, util (a frame decoder; no device state, endpoint or net)
-#   api -> client, config, decode, device, modbus, net, proto, endpoint, view, util
+#   api -> client, config, decode, device, modbus, net, proto, endpoint, tui, util
 #   main.c -> elk.h only (the binary is a pure client of the public API)
 #   wasm -> elk.h, device, endpoint, os (the browser playground runtime, built by `make wasm`;
 #           device and endpoint only for their name tables)
@@ -36,7 +36,7 @@ check_layer() {
 	[ -d "$dir" ] || return 0
 
 	bad=$(grep -rnE \
-		'^[[:space:]]*#[[:space:]]*include[[:space:]]*[<"]((\.\./)*(net|proto|modbus|device|config|endpoint|api|client|decode|util|os|webui|view)/[^">]+)[">]' \
+		'^[[:space:]]*#[[:space:]]*include[[:space:]]*[<"]((\.\./)*(net|proto|modbus|device|config|endpoint|api|client|decode|util|os|webui|tui)/[^">]+)[">]' \
 		"$dir" 2>/dev/null || true)
 	[ -n "$bad" ] || return 0
 
@@ -48,7 +48,7 @@ check_layer() {
 		IFS=$old_ifs
 		[ -n "$line" ] || continue
 		include=$(printf '%s\n' "$line" | sed -nE \
-			's!.*#[[:space:]]*include[[:space:]]*[<"](((\.\./)*(net|proto|modbus|device|config|endpoint|api|client|decode|util|os|webui|view)/[^">]+))[">].*!\1!p')
+			's!.*#[[:space:]]*include[[:space:]]*[<"](((\.\./)*(net|proto|modbus|device|config|endpoint|api|client|decode|util|os|webui|tui)/[^">]+))[">].*!\1!p')
 		target=$(printf '%s\n' "$include" | sed -E 's!^(\.\./)*!!; s!/.*!!')
 		case " $allowed " in
 		*" $target "*) ;;
@@ -149,9 +149,9 @@ check_tree() {
 	check_layer "$root" config "config device endpoint util os"
 	check_layer "$root" endpoint "endpoint proto net modbus device util config os"
 	check_layer "$root" client "client modbus net util os"
-	check_layer "$root" view   "view device util os"
+	check_layer "$root" tui   "tui device util os"
 	check_layer "$root" decode "decode modbus util os"
-	check_layer "$root" api    "api client config decode device modbus mqtt net proto endpoint view util os"
+	check_layer "$root" api    "api client config decode device modbus mqtt net proto endpoint tui util os"
 	check_layer "$root" util   "util os"
 	check_layer "$root" os     "os"
 	check_layer "$root" wasm   "wasm device endpoint os"
@@ -251,11 +251,11 @@ self_test() {
 		fi
 	done
 	expect_fail os-util         os     "util/log.h"
-	expect_fail view-net        view   "net/net_bind.h"
-	expect_fail view-endpoint     view   "endpoint/endpoint.h"
-	expect_fail view-api        view   "api/x.h"
-	expect_fail device-view     device "view/view.h"
-	expect_fail net-view        net    "view/view.h"
+	expect_fail tui-net        tui   "net/net_bind.h"
+	expect_fail tui-endpoint     tui   "endpoint/endpoint.h"
+	expect_fail tui-api        tui   "api/x.h"
+	expect_fail device-tui     device "tui/tui.h"
+	expect_fail net-tui        net    "tui/tui.h"
 	expect_fail decode-net      decode "net/net_bind.h"
 	expect_fail decode-config   decode "config/config.h"
 	expect_fail decode-api      decode "api/x.h"
