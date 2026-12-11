@@ -25,7 +25,7 @@ where they stop:
 | Write file records and FIFO queues | yes | no: statements reach points and variables only |
 | Plain refusal of every write | no need | a mapped point without `writable`, exception 02 |
 
-`file` and `fifo` data (step 1) and `function-code` (below) are config forms too.
+`file` and `fifo` data (step 1) and `function` (below) are config forms too.
 
 ## Refuse writes and record them
 
@@ -371,68 +371,68 @@ exception 0x03: illegal data value`).
 
 Some devices answer function codes the standard does not define. This station answers 0x41, "read station
 status": the request has one data byte, the block number 1, and the reply is the mode followed by 1 if the
-pump runs. In a config, `(function-code ...)` matches the request data against patterns and replies with
+pump runs. In a config, `(function ...)` matches the request data against patterns and replies with
 fixed bytes, live registers or an echo; C and Python compute the reply in a function.
 
 ```scheme
-(function-code #x41 "station-status"
-  (on "01" (registers input 0 2))   ; block 1: reply with the two input registers 0 and 1, the level
-  (on "02" (echo)))                 ; block 2: reply with the request data
+(function "station-status"
+  (id (modbus #x41))
+  (on (modbus "01") (registers input 0 2))   ; block 1: reply with the two input registers 0 and 1, the level
+  (on (modbus "02") (echo)))                 ; block 2: reply with the request data
 ```
 
 ```c
 /* Function code 0x41, "read station status": the request data is one byte, the block number 1.
  * The reply is two bytes: the mode, then 1 if the pump runs and 0 if not. */
-static int
-status_block(void* user, elk_device_t* dev, uint8_t unit_id, uint8_t function_code,
-	     const uint8_t* data, size_t length, uint8_t* reply, size_t reply_capacity,
-	     size_t* reply_length)
+static void
+status_block(void* user, elk_device_t* dev, const elk_call_t* call, elk_reply_t* reply)
 {
 	(void)user;
-	(void)unit_id;
-	(void)function_code;
-	(void)reply_capacity;
 
-	if (length != 1 || data[0] != 1)
-		return 3; /* exception 03: only block 1 exists */
+	if (call->payload.modbus.len != 1 || call->payload.modbus.data[0] != 1)
+	{
+		reply->kind = ELK_REPLY_EXCEPTION; /* exception 03: only block 1 exists */
+		reply->code = 3;
+		return;
+	}
 
 	double mode = 0;
 	double running = 0;
 
 	elk_device_get_value(dev, ELK_HOLDING, 2, &mode);
 	elk_device_get_value(dev, ELK_DISCRETE, 2, &running);
-	reply[0] = (uint8_t)mode;
-	reply[1] = running != 0 ? 1 : 0;
-	*reply_length = 2;
-	return 0; /* 0 means "send the reply"; another value is the exception code to answer */
+	reply->data[0] = (uint8_t)mode;
+	reply->data[1] = running != 0 ? 1 : 0;
+	reply->len = 2; /* the default kind, ELK_REPLY_DATA, sends the reply */
 }
 ```
 
 ```python
-    def status_block(request):
+    def status_block(call):
         """Function code 0x41, "read station status": the request data is one byte, the block
         number 1. The reply is two bytes: the mode, then 1 if the pump runs and 0 if not."""
-        if request != b"\x01":
+        if call.modbus.data != b"\x01":
             return 3  # exception 03: only block 1 exists
         mode = int(dev.get_value("holding", 2))
         running = int(dev.get_value("discrete", 2))
         return bytes([mode, running])  # bytes are the reply; an int is the exception code to answer
 
-    dev.add_function_code(0x41, status_block)
+    dev.add_function("status-block", status_block, modbus=0x41)
 ```
 
 The Scheme form goes inside the `(device ...)` form. The C function goes above `main()` of `guard.c`, and
 this call goes into `main()` of `guard.c` after `dev` is found and before the server is created:
 
 ```c
-	if (elk_device_add_function_code(dev, 0x41, status_block, NULL) != ELK_OK)
+	if (elk_device_add_function(dev, &(elk_function_t){ .name = "status-block", .id.modbus = 0x41,
+	                                                  .fn = status_block }) != ELK_OK)
 	{
 		fprintf(stderr, "error: %s\n", elk_last_error(ctx));
 		return 1;
 	}
 ```
 
-The Python function and its `add_function_code()` call go into `guard.py` before `dev.set_access_hook(check_write)`.
+The Python function and its `add_function()` call go into `guard.py` before `dev.set_access_hook(check_write)`.
 The client side is a raw request: in `try_guard.c`, before `elk_client_close(plc)`:
 
 ```c
@@ -466,10 +466,10 @@ status block: mode 1, pump 0
 ```
 
 (The Python script prints `status block: [1, 0]`.) The request goes through the same path as any other:
-faults, counters and metrics apply. A callback returns 0 (or, in Python, bytes) to answer, an exception
-code to refuse, and `ELK_FUNCTION_NO_RESPONSE` (Python `None`) to stay silent. The rules are in
-[user-defined function codes](../modbus/user-defined-function-codes.md) and
-[`function-code`](../config/device/function-code.md).
+faults, counters and metrics apply. A C callback sets `reply->len` (in Python it returns bytes) to answer, `ELK_REPLY_EXCEPTION`
+with a code to refuse (in Python an int), and `ELK_REPLY_NONE` (Python `None`) to stay silent. The rules are in
+[functions](../modbus/user-defined-function-codes.md) and
+[`function`](../config/device/function.md).
 
 ## Watching traffic
 

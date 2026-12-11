@@ -18,8 +18,12 @@ class _FaultInfo(ctypes.Structure):
     ]
 
 
-class _CustomFc(ctypes.Structure):
-    _fields_ = [("code", ctypes.c_uint8), ("name", ctypes.c_char_p)]
+class FunctionIdsC(ctypes.Structure):
+    _fields_ = [("modbus", ctypes.c_uint8)]
+
+
+class _InfoFunction(ctypes.Structure):
+    _fields_ = [("name", ctypes.c_char_p), ("id", FunctionIdsC)]
 
 
 class DeviceInfoC(ctypes.Structure):
@@ -29,8 +33,8 @@ class DeviceInfoC(ctypes.Structure):
         ("any_unit", ctypes.c_bool),
         ("point_count", ctypes.c_uint32 * 4),
         ("faults", _FaultInfo * 7),
-        ("custom_fc_count", ctypes.c_uint32),
-        ("custom_fcs", _CustomFc * 8),
+        ("function_count", ctypes.c_uint32),
+        ("functions", _InfoFunction * 8),
         ("gateway", ctypes.c_char_p),
         ("gateway_unit", ctypes.c_uint8),
     ]
@@ -385,13 +389,30 @@ ACCESS_FN = ctypes.CFUNCTYPE(ctypes.c_uint8, ctypes.c_void_p, ctypes.c_void_p, c
 FRAME_FN = ctypes.CFUNCTYPE(ctypes.c_size_t, ctypes.c_void_p, ctypes.c_void_p, ctypes.POINTER(FrameC))
 CONNECTION_FN = ctypes.CFUNCTYPE(None, ctypes.c_void_p, ctypes.c_void_p, ctypes.POINTER(ConnectionC))
 WRITTEN_FN = ctypes.CFUNCTYPE(None, ctypes.c_void_p, ctypes.c_void_p, ctypes.POINTER(AccessC))
-FUNCTION_FN = ctypes.CFUNCTYPE(ctypes.c_int, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_uint8, ctypes.c_uint8,
-                              ctypes.POINTER(ctypes.c_uint8), ctypes.c_size_t, ctypes.POINTER(ctypes.c_uint8),
-                              ctypes.c_size_t, ctypes.POINTER(ctypes.c_size_t))
+class _ModbusCallC(ctypes.Structure):
+    _fields_ = [("unit_id", ctypes.c_uint8), ("function_code", ctypes.c_uint8),
+                ("data", ctypes.POINTER(ctypes.c_uint8)), ("len", ctypes.c_size_t)]
 
 
-class FunctionCodeC(ctypes.Structure):
-    _fields_ = [("code", ctypes.c_uint8), ("fn", FUNCTION_FN), ("user", ctypes.c_void_p)]
+class _CallPayloadC(ctypes.Union):
+    _fields_ = [("modbus", _ModbusCallC)]
+
+
+class CallC(ctypes.Structure):
+    _fields_ = [("kind", ctypes.c_int), ("function", ctypes.c_char_p), ("payload", _CallPayloadC)]
+
+
+class ReplyC(ctypes.Structure):
+    _fields_ = [("kind", ctypes.c_int), ("code", ctypes.c_uint8), ("data", ctypes.POINTER(ctypes.c_uint8)),
+                ("cap", ctypes.c_size_t), ("len", ctypes.c_size_t)]
+
+
+FUNCTION_FN = ctypes.CFUNCTYPE(None, ctypes.c_void_p, ctypes.c_void_p, ctypes.POINTER(CallC),
+                               ctypes.POINTER(ReplyC))
+
+
+class FunctionC(ctypes.Structure):
+    _fields_ = [("name", ctypes.c_char_p), ("id", FunctionIdsC), ("fn", FUNCTION_FN), ("user", ctypes.c_void_p)]
 
 
 class IdObjectC(ctypes.Structure):
@@ -425,8 +446,8 @@ class DeviceOptionsC(ctypes.Structure):
         ("any_unit", ctypes.c_bool),
         ("gateway", ctypes.c_char_p),
         ("gateway_unit", ctypes.c_uint8),
-        ("function_codes", ctypes.POINTER(FunctionCodeC)),
-        ("function_code_count", ctypes.c_uint32),
+        ("functions", ctypes.POINTER(FunctionC)),
+        ("function_count", ctypes.c_uint32),
         ("custom_faults", ctypes.POINTER(CustomFaultC)),
         ("custom_fault_count", ctypes.c_uint32),
         ("file_records", ctypes.POINTER(FileRecordC)),
@@ -558,7 +579,7 @@ _sig("elk_device_set_access_hook", _c.c_int, _ptr, ACCESS_FN, _ptr)
 _sig("elk_device_set_written_hook", _c.c_int, _ptr, WRITTEN_FN, _ptr)
 _sig("elk_point_on_read", _c.c_int, _ptr, _c.c_int, _c.c_uint32, POINT_FN, _ptr)
 _sig("elk_point_on_write", _c.c_int, _ptr, _c.c_int, _c.c_uint32, POINT_FN, _ptr)
-_sig("elk_device_add_function_code", _c.c_int, _ptr, _c.c_uint8, FUNCTION_FN, _ptr)
+_sig("elk_device_add_function", _c.c_int, _ptr, _p(FunctionC))
 _sig("elk_device_add_file_record", _c.c_int, _ptr, _c.c_uint16, _c.c_uint16, _c.c_uint16,
      _p(_c.c_uint16))
 _sig("elk_device_read_file_records", _c.c_int, _ptr, _c.c_uint16, _c.c_uint16, _c.c_uint16,

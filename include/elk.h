@@ -73,7 +73,12 @@ typedef struct elk_fifo_t elk_fifo_t;
 typedef struct elk_canopen_object_t elk_canopen_object_t;
 typedef struct elk_device_options_t elk_device_options_t;
 typedef struct elk_remote_options_t elk_remote_options_t;
-typedef struct elk_function_code_t elk_function_code_t;
+typedef enum elk_call_kind_t elk_call_kind_t;
+typedef enum elk_reply_kind_t elk_reply_kind_t;
+typedef struct elk_function_ids_t elk_function_ids_t;
+typedef struct elk_call_t elk_call_t;
+typedef struct elk_reply_t elk_reply_t;
+typedef struct elk_function_t elk_function_t;
 typedef struct elk_options_t elk_options_t;
 typedef enum elk_fault_kind_t elk_fault_kind_t;
 typedef struct elk_device_info_t elk_device_info_t;
@@ -370,6 +375,15 @@ struct elk_protocol_ids_t
 	elk_modbus_id_t	modbus;	/**< Modbus unit id (device) or table and address (point) */
 	const char*	mqtt;	/**< device: topic prefix of its points; point: topic relative to
 				     that prefix; NULL means none */
+};
+
+/**
+ * @brief The address of a function in each protocol; a zero member means the protocol does not
+ *        reach the function. A new protocol adds a member.
+ */
+struct elk_function_ids_t
+{
+	uint8_t		modbus;	/**< user-defined function code, 1-127 and not one elk implements */
 };
 
 /** @brief The limits and start value of a ranged point, for the member of `elk_point_t.value.range` of type T. */
@@ -717,8 +731,8 @@ ELK_API elk_fault_t	elk_fault_defaults(elk_fault_kind_t kind);
  * elk_fault_kind_t and only those configured on the device itself are listed. A fault fires
  * on `percent` of the responses, or by a fixed schedule when `scheduled` is set (percent is
  * then meaningless). delay_ms is set for ELK_FAULT_DELAY and code for
- * ELK_FAULT_ERROR. Faults come from a config (elk_load_config()) or from elk_set_fault(). User-defined function codes come from the config or from
- * elk_device_add_function_code(); the latter are listed with an empty name.
+ * ELK_FAULT_ERROR. Faults come from a config (elk_load_config()) or from elk_set_fault(). Functions
+ * come from the config or from elk_device_add_function().
  */
 struct elk_device_info_t
 {
@@ -735,13 +749,13 @@ struct elk_device_info_t
 		uint32_t	delay_ms;	/**< ELK_FAULT_DELAY only */
 		uint8_t		code;		/**< ELK_FAULT_ERROR only */
 	} faults[ELK_FAULT_KIND_COUNT];	/**< indexed by elk_fault_kind_t */
-	uint32_t	custom_fc_count;	/**< user-defined function codes, from (function-code ...) or elk_device_add_function_code() */
-	/** @brief One user-defined function code of the device. */
+	uint32_t	function_count;		/**< functions, from (function ...) or elk_device_add_function() */
+	/** @brief One function of the device. */
 	struct
 	{
-		uint8_t		code;		/**< 1-127 */
-		const char*	name;		/**< borrowed; "" when unnamed */
-	} custom_fcs[8];
+		const char*	name;		/**< borrowed */
+		elk_function_ids_t id;		/**< the function's address in each protocol */
+	} functions[8];
 	const char*	gateway;		/**< name of the remote the device forwards every request to (elk_device_set_gateway()); NULL for an ordinary device; borrowed */
 	uint8_t		gateway_unit;		/**< unit id sent to that remote; 0 = the unit of each request */
 };
@@ -841,8 +855,8 @@ ELK_API elk_result_t	elk_device_set_any_unit(elk_device_t* dev, bool on);
  * remote's own exceptions pass through unchanged. Only the `tcp` transport (plain and TLS)
  * forwards for now; other transports answer a gateway device with exception 0x0A.
  *
- * A gateway device has no points, no machines and no user-defined function codes:
- * elk_device_add_point() and elk_device_add_function_code() fail on it, and this call fails
+ * A gateway device has no points, no machines and no functions:
+ * elk_device_add_point() and elk_device_add_function() fail on it, and this call fails
  * on a device that has any.
  *
  * @param dev Device.
@@ -1485,69 +1499,112 @@ typedef void (*elk_written_fn)(void* user, elk_device_t* dev, const elk_access_t
 ELK_API elk_result_t	elk_device_set_written_hook(elk_device_t* dev, elk_written_fn fn, void* user);
 
 /**
- * @name User-defined function codes with a callback
+ * @name Functions
  * @{
  */
-
-/** @brief elk_function_fn result: send no response (the request still counts and is logged). */
-enum { ELK_FUNCTION_NO_RESPONSE = -1 };
 
 /** @brief Largest reply data of a elk_function_fn: the 253-byte PDU less the function code. */
 enum { ELK_FUNCTION_REPLY_MAX = 252 };
 
-/**
- * @brief Callback that answers a user-defined function code (see elk_device_add_function_code()).
- *
- * It runs on the thread that steps the endpoint and may call the other `elk_device_*` functions on
- * the same device; it must not block. `data` is valid only during the call.
- *
- * @param user Pointer given to elk_device_add_function_code().
- * @param dev Device answering.
- * @param unit_id Unit id of the request (the device's own, or the one an any-unit device
- *        received; 0 for a broadcast executed on every device).
- * @param function_code The function code (1-127).
- * @param data Request data: the bytes after the function code.
- * @param len Bytes in @p data.
- * @param reply Buffer for the reply data, the bytes after the function code.
- * @param reply_cap Size of @p reply, ELK_FUNCTION_REPLY_MAX.
- * @param reply_len Set to the bytes written to @p reply when returning 0.
- * @return 0 to answer with `reply[0..*reply_len)`; 1-255 to answer that Modbus exception;
- *         ELK_FUNCTION_NO_RESPONSE for silence. Any other value, or `*reply_len` above
- *         @p reply_cap, is answered as exception 04 (slave device failure).
- */
-typedef int (*elk_function_fn)(void* user, elk_device_t* dev, uint8_t unit_id,
-				  uint8_t function_code, const uint8_t* data, size_t len,
-				  uint8_t* reply, size_t reply_cap, size_t* reply_len);
-
-/** @brief One user-defined function code of an elk_device_options_t, as elk_device_add_function_code(). */
-struct elk_function_code_t
+/** @brief The protocol a elk_call_t came in on; it tags `elk_call_t.payload`. */
+enum elk_call_kind_t
 {
-	uint8_t			code;	/**< function code, 1-127 and not one elk implements */
+	ELK_CALL_MODBUS,	/**< a request with a user-defined function code, `payload.modbus` */
+};
+
+/** @brief What a elk_function_fn answers with. */
+enum elk_reply_kind_t
+{
+	ELK_REPLY_DATA,		/**< reply with `data[0..len)`; the default, an empty reply when untouched */
+	ELK_REPLY_EXCEPTION,	/**< Modbus exception `code` (1-255) */
+	ELK_REPLY_NONE,		/**< no response (the request still counts and is logged) */
+};
+
+/**
+ * @brief One call of a function: which protocol it came in on and what the client sent.
+ *
+ * `kind` tags `payload`; read only the member it names.
+ */
+struct elk_call_t
+{
+	elk_call_kind_t	kind;		/**< protocol of the call */
+	const char*	function;	/**< name of the called function, valid during the call */
+	/** @brief The call's data, one member per protocol. */
+	union
+	{
+		/** @brief ELK_CALL_MODBUS: a request. */
+		struct
+		{
+			uint8_t		unit_id;	/**< unit id of the request (the device's own, or the one an
+							     any-unit device received; 0 for a broadcast executed on every
+							     device) */
+			uint8_t		function_code;	/**< the function code, 1-127 */
+			const uint8_t*	data;		/**< request data: the bytes after the function code */
+			size_t		len;		/**< bytes in `data` */
+		} modbus;
+	} payload;				/**< the call's data, tagged by `kind` */
+};
+
+/**
+ * @brief What a elk_function_fn writes: the response and its data.
+ *
+ * It is zero-initialised when the callback is entered: `kind` ELK_REPLY_DATA, `len` 0, which
+ * answers with no data. `data` and `cap` are set by the library.
+ */
+struct elk_reply_t
+{
+	elk_reply_kind_t kind;		/**< the response; ELK_REPLY_DATA by default */
+	uint8_t		code;		/**< ELK_REPLY_EXCEPTION: the Modbus exception code, 1-255 */
+	uint8_t*	data;		/**< buffer for the reply data, the bytes after the function code */
+	size_t		cap;		/**< size of `data`, ELK_FUNCTION_REPLY_MAX */
+	size_t		len;		/**< ELK_REPLY_DATA: bytes written to `data`; above `cap` it is
+					     answered as exception 04 (slave device failure) */
+};
+
+/**
+ * @brief Callback that answers a function (see elk_device_add_function()).
+ *
+ * One callback serves every protocol of the function and tells them apart by `call->kind`. It runs
+ * on the thread that steps the endpoint and may call the other `elk_device_*` functions on the same
+ * device; it must not block. `call` and `reply->data` are valid only during the call. A
+ * ELK_REPLY_EXCEPTION with `code` 0 is answered as exception 04 (slave device failure).
+ *
+ * @param user Pointer given to elk_device_add_function().
+ * @param dev Device answering.
+ * @param call What the client sent.
+ * @param reply What to answer.
+ */
+typedef void (*elk_function_fn)(void* user, elk_device_t* dev, const elk_call_t* call,
+				   elk_reply_t* reply);
+
+/** @brief One function of an elk_device_options_t, as elk_device_add_function(). */
+struct elk_function_t
+{
+	const char*		name;	/**< 1 to 63 lowercase letters, digits or '-', unique on the device; copied */
+	elk_function_ids_t	id;	/**< address in each protocol; at least one member must be set */
 	elk_function_fn		fn;	/**< callback that answers it; required */
 	void*			user;	/**< pointer passed back to `fn` */
 };
 
 /**
- * @brief Defines a user-defined function code answered by a callback.
+ * @brief Adds a function answered by a callback.
  *
- * Works like `(function-code CODE ...)` in a config, with the callback in place of the cases: the
- * request goes through the same unit routing, faults, listen-only, FC 08 counters, metrics, access
- * log and (with `broadcast-execute`) broadcast handling, where the callback runs once per device
- * and its reply is dropped. A callback's reply is limited to ELK_FUNCTION_REPLY_MAX bytes.
- * Codes share the limit of 8 per device with the config ones. The code is listed by
- * elk_device_info() with an empty name. It is not part of a config, cannot be removed and does not
- * survive elk_destroy().
+ * Works like `(function "NAME" (id (modbus CODE)) ...)` in a config, with the callback in place of
+ * the `(on ...)` cases: the request goes through the same unit routing, faults, listen-only, FC 08
+ * counters, metrics, access log and (with `broadcast-execute`) broadcast handling, where the
+ * callback runs once per device and its reply is dropped. A callback's reply is limited to
+ * ELK_FUNCTION_REPLY_MAX bytes. A device has at most 8 functions, config ones included. It is
+ * listed by elk_device_info(), is not part of a config, cannot be removed and does not survive
+ * elk_destroy().
  *
  * @param dev Device.
- * @param code Function code, 1-127 and not one elk implements.
- * @param fn Callback; must not be NULL.
- * @param user Passed back to @p fn.
- * @return ELK_OK, ELK_ERR_INVALID if @p dev or @p fn is NULL, the code is out of range,
- *         built in or already defined on the device (by config or by this function) or the device
- *         already has 8 codes, or ELK_ERR_NOMEM. The message is in elk_last_error().
+ * @param function The function; copied, `fn` must not be NULL.
+ * @return ELK_OK, ELK_ERR_INVALID if @p dev or @p function is NULL, the name is invalid or used,
+ *         `fn` is NULL, no id member is set, the Modbus code is out of range, built in or already
+ *         used by the device (by config or by this function), the device is a gateway or already
+ *         has 8 functions, or ELK_ERR_NOMEM. The message is in elk_last_error().
  */
-ELK_API elk_result_t	elk_device_add_function_code(elk_device_t* dev, uint8_t code,
-								elk_function_fn fn, void* user);
+ELK_API elk_result_t	elk_device_add_function(elk_device_t* dev, const elk_function_t* function);
 
 /** @} */
 
@@ -1904,9 +1961,9 @@ struct elk_device_options_t
 						     a gateway device has no points */
 	uint8_t			gateway_unit;	/**< unit id sent to that remote; 0 = the unit of each
 						     request */
-	const elk_function_code_t*	function_codes;	/**< user-defined function codes, copied in order;
-						     together with the config ones, at most 8 per device */
-	uint32_t			function_code_count;	/**< number of entries in `function_codes` */
+	const elk_function_t*		functions;	/**< functions, copied in order; together with
+						     the config ones, at most 8 per device */
+	uint32_t			function_count;	/**< number of entries in `functions` */
 	const elk_custom_fault_t*	custom_faults;	/**< custom faults, copied in order; at most
 						     ELK_CUSTOM_FAULT_MAX per device */
 	uint32_t			custom_fault_count;	/**< number of entries in `custom_faults` */

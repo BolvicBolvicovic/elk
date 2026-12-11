@@ -24,8 +24,8 @@ typedef struct file_segment_t file_segment_t;
 typedef struct device_file_t device_file_t;
 typedef struct device_fifo_t device_fifo_t;
 typedef struct device_canopen_object_t device_canopen_object_t;
-typedef enum custom_action_t custom_action_t;
-typedef struct device_custom_fc_t device_custom_fc_t;
+typedef enum function_action_t function_action_t;
+typedef struct device_function_t device_function_t;
 typedef struct device_access_t device_access_t;
 typedef enum access_target_t access_target_t;
 typedef struct elk_device_t device_t;
@@ -35,9 +35,9 @@ typedef void (*device_point_fn)(void* user, device_t* dev, const device_access_t
 typedef struct elk_t elk_t;
 /**
  * @brief Host callback of a user-defined function code: returns 0 to reply with `reply[0..*reply_len)`
- *        (at most `cap` bytes), 1-255 to answer that exception, DEVICE_CUSTOM_NO_RESPONSE for silence.
+ *        (at most `cap` bytes), 1-255 to answer that exception, DEVICE_FUNCTION_NO_RESPONSE for silence.
  */
-typedef int (*device_custom_fn_t)(void* user, device_t* dev, u8 unit, u8 code, const u8* data, u32 len, u8* reply, u32 cap, u32* reply_len);
+typedef int (*device_function_fn_t)(void* user, device_t* dev, u8 unit, u8 code, const u8* data, u32 len, u8* reply, u32 cap, u32* reply_len);
 
 #define DEVICE_NAME_MAX		64
 #define DEVICE_MAX_ENDPOINTS	8	/**< endpoints one device can be assigned to */
@@ -160,11 +160,11 @@ struct space_t
 #define DEVICE_MAX_FILE_SEGMENTS	64
 #define DEVICE_MAX_RECORD_VALUES	126
 #define DEVICE_MAX_FIFOS		16
-#define DEVICE_CUSTOM_NO_RESPONSE	(-1)	/**< device_custom_fn_t result: send nothing */
-#define DEVICE_MAX_CUSTOM_FCS		8	/**< user-defined function codes per device */
-#define DEVICE_MAX_CUSTOM_CASES		16	/**< (on ...) cases per user-defined code */
-#define DEVICE_CUSTOM_PREFIX_MAX	16	/**< request bytes an (on "...") case matches */
-#define DEVICE_CUSTOM_REPLY_MAX		252	/**< reply data after the function code */
+#define DEVICE_FUNCTION_NO_RESPONSE	(-1)	/**< device_function_fn_t result: send nothing */
+#define DEVICE_MAX_FUNCTIONS		8	/**< user-defined function codes per device */
+#define DEVICE_MAX_FUNCTION_CASES		16	/**< (on ...) cases per user-defined code */
+#define DEVICE_FUNCTION_PREFIX_MAX	16	/**< request bytes an (on "...") case matches */
+#define DEVICE_FUNCTION_REPLY_MAX		252	/**< reply data after the function code */
 #define DEVICE_MAX_FIFO_VALUES		31
 #define DEVICE_MAX_COM_EVENTS		64
 #define DEVICE_MAX_CANOPEN_OBJECTS	64
@@ -236,43 +236,45 @@ enum device_id_object
 };
 
 /** @brief What a user-defined function code answers for one matching request. */
-enum custom_action_t
+enum function_action_t
 {
-	CUSTOM_REPLY,		/**< fixed reply data after the function code */
-	CUSTOM_ECHO,		/**< the request data, unchanged */
-	CUSTOM_EXCEPTION,	/**< exception response with `exception_code` */
-	CUSTOM_REGISTERS,	/**< byte count + current values of a table range, like FC 01-04 */
-	CUSTOM_NO_RESPONSE,	/**< no response at all */
+	FUNCTION_REPLY,		/**< fixed reply data after the function code */
+	FUNCTION_ECHO,		/**< the request data, unchanged */
+	FUNCTION_EXCEPTION,	/**< exception response with `exception_code` */
+	FUNCTION_REGISTERS,	/**< byte count + current values of a table range, like FC 01-04 */
+	FUNCTION_NO_RESPONSE,	/**< no response at all */
 };
 
 /**
- * @brief One user-defined function code: cases matched in order on the request data (the bytes
- *        after the function code).
+ * @brief One device function: a named entry point a client reaches through a protocol address.
  *
- * A case matches when the request data starts with its prefix; an empty prefix matches every
- * request. A request no case matches gets exception 03 (illegal data value). A code the host defines
- * has `fn` set and no cases: `fn` answers every request (see device_custom_fn_t).
+ * Today the only protocol is Modbus: the address is a user-defined function code and a case
+ * matches when the request data (the bytes after the function code) starts with its prefix; an empty
+ * prefix matches every request. Another protocol adds its own address next to `modbus_code` and its
+ * own selector next to `modbus_prefix` in each case. A request no case matches gets exception 03
+ * (illegal data value). A function the host defines has `fn` set and no cases: `fn` answers every
+ * request (see device_function_fn_t).
  */
-struct device_custom_fc_t
+struct device_function_t
 {
-	u8		code;			/**< 1-127, not a function code elk implements */
-	char		name[DEVICE_NAME_MAX];	/**< for logs and summaries; may be empty */
+	u8		modbus_code;		/**< 1-127, not a function code elk implements */
+	char		name[DEVICE_NAME_MAX];	/**< lowercase letters, digits and '-'; unique on the device */
 	u32		case_count;
-	device_custom_fn_t fn;			/**< host callback (NULL: the cases answer) */
+	device_function_fn_t fn;			/**< host callback (NULL: the cases answer) */
 	void*		user;			/**< passed to `fn` */
 	/** @brief One `(on ...)` case of a user-defined function code. */
-	struct device_custom_case_t
+	struct device_function_case_t
 	{
-		u8		prefix[DEVICE_CUSTOM_PREFIX_MAX];
-		u8		prefix_len;
-		custom_action_t	action;
-		u8		exception_code;	/**< CUSTOM_EXCEPTION */
-		space_kind_t	space;		/**< CUSTOM_REGISTERS */
-		u16		address;	/**< CUSTOM_REGISTERS: first address */
-		u16		count;		/**< CUSTOM_REGISTERS: registers (or bits) */
-		u16		reply_len;	/**< CUSTOM_REPLY */
-		u8		reply[DEVICE_CUSTOM_REPLY_MAX];
-	} cases[DEVICE_MAX_CUSTOM_CASES];
+		u8		modbus_prefix[DEVICE_FUNCTION_PREFIX_MAX];
+		u8		modbus_prefix_len;
+		function_action_t	action;
+		u8		exception_code;	/**< FUNCTION_EXCEPTION */
+		space_kind_t	space;		/**< FUNCTION_REGISTERS */
+		u16		address;	/**< FUNCTION_REGISTERS: first address */
+		u16		count;		/**< FUNCTION_REGISTERS: registers (or bits) */
+		u16		reply_len;	/**< FUNCTION_REPLY */
+		u8		reply[DEVICE_FUNCTION_REPLY_MAX];
+	} cases[DEVICE_MAX_FUNCTION_CASES];
 };
 
 /** @brief One simulated Modbus device (one unit id). */
@@ -359,8 +361,8 @@ struct elk_device_t
 	device_fifo_t*	fifos;			/**< DEVICE_MAX_FIFOS entries */
 	u32		canopen_object_count;
 	device_canopen_object_t* canopen_objects; /**< DEVICE_MAX_CANOPEN_OBJECTS entries */
-	u32		custom_fc_count;
-	device_custom_fc_t* custom_fcs;	/**< DEVICE_MAX_CUSTOM_FCS entries, allocated on first use */
+	u32		function_count;
+	device_function_t* functions;	/**< DEVICE_MAX_FUNCTIONS entries, allocated on first use */
 	char		device_id[DEVICE_ID_STANDARD_COUNT][DEVICE_ID_OBJECT_MAX + 1];
 	/** @brief One extended Read Device Identification object. */
 	struct
@@ -658,15 +660,15 @@ bool		device_write_file_records(device_t* dev, u16 file_no, u16 record, u16 leng
 					  const u16* in);
 
 /**
- * @brief Adds a user-defined function code (copied).
+ * @brief Adds a function (copied).
  *
  * The caller checks that the code is not one elk implements. Returns NULL on success, or a
- * static error message (duplicate code, too many codes, out of memory).
+ * static error message (duplicate code or name, too many functions, out of memory).
  */
-const char*	device_add_custom_fc(device_t* dev, const device_custom_fc_t* fc);
+const char*	device_add_function(device_t* dev, const device_function_t* fc);
 
-/** @brief The user-defined function code `code`, or NULL. */
-const device_custom_fc_t* device_find_custom_fc(const device_t* dev, u8 code);
+/** @brief The function whose Modbus function code is `code`, or NULL. */
+const device_function_t* device_find_function(const device_t* dev, u8 code);
 
 /**
  * @brief Adds a FIFO queue identified by `address` with `count` register values.

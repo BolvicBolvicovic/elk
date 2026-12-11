@@ -1446,10 +1446,10 @@ parse_hex_bytes(form_ctx_t* ctx, s7_pointer value, const char* what, u8* out, u3
 	return true;
 }
 
-/* One action of a user-defined function code: (reply "HEX"), (echo), (exception N),
+/* One action of a function: (reply "HEX"), (echo), (exception N),
  * (registers SPACE ADDRESS COUNT) or (no-response). */
 static bool
-parse_custom_action(form_ctx_t* ctx, s7_pointer action, struct device_custom_case_t* c)
+parse_function_action(form_ctx_t* ctx, s7_pointer action, struct device_function_case_t* c)
 {
 	const char*	head = form_head_name(action);
 	long		len  = s7_list_length(ctx->sc, action);
@@ -1460,27 +1460,27 @@ parse_custom_action(form_ctx_t* ctx, s7_pointer action, struct device_custom_cas
 				 "(registers SPACE ADDRESS COUNT) or (no-response)", form_text(ctx, action));
 	if (strcmp(head, "reply") == 0 && len == 2)
 	{
-		c->action = CUSTOM_REPLY;
-		if (!parse_hex_bytes(ctx, s7_cadr(action), "reply", c->reply, DEVICE_CUSTOM_REPLY_MAX, &n))
+		c->action = FUNCTION_REPLY;
+		if (!parse_hex_bytes(ctx, s7_cadr(action), "reply", c->reply, DEVICE_FUNCTION_REPLY_MAX, &n))
 			return false;
 		c->reply_len = (u16)n;
 		return true;
 	}
 	if (strcmp(head, "echo") == 0 && len == 1)
 	{
-		c->action = CUSTOM_ECHO;
+		c->action = FUNCTION_ECHO;
 		return true;
 	}
 	if (strcmp(head, "no-response") == 0 && len == 1)
 	{
-		c->action = CUSTOM_NO_RESPONSE;
+		c->action = FUNCTION_NO_RESPONSE;
 		return true;
 	}
 	if (strcmp(head, "exception") == 0 && len == 2)
 	{
 		s64 code = 0;
 
-		c->action = CUSTOM_EXCEPTION;
+		c->action = FUNCTION_EXCEPTION;
 		if (!form_get_int(ctx, action, 1, 255, &code))
 			return false;
 		c->exception_code = (u8)code;
@@ -1493,7 +1493,7 @@ parse_custom_action(form_ctx_t* ctx, s7_pointer action, struct device_custom_cas
 		s7_pointer	count = s7_cadddr(action);
 		u32		max;
 
-		c->action = CUSTOM_REGISTERS;
+		c->action = FUNCTION_REGISTERS;
 		c->space  = SPACE_COUNT;
 		for (space_kind_t i = 0; i < SPACE_COUNT; i++)
 		{
@@ -1520,70 +1520,127 @@ parse_custom_action(form_ctx_t* ctx, s7_pointer action, struct device_custom_cas
 			 "(registers SPACE ADDRESS COUNT) or (no-response)", form_text(ctx, action));
 }
 
-/* (function-code CODE "NAME" (on "HEX" ACTION)... | ACTION). */
+/** @brief Reads the selector of one protocol of an (on ...) case into the case. */
+typedef bool (*selector_parser_t)(form_ctx_t*, s7_pointer, struct device_function_case_t*);
+
+/* (modbus "HEX"): the case matches when the bytes after the function code start with HEX. */
 static bool
-parse_function_code(form_ctx_t* ctx, s7_pointer item, device_t* dev)
+parse_modbus_selector(form_ctx_t* ctx, s7_pointer form, struct device_function_case_t* c)
+{
+	u32	n = 0;
+
+	if (s7_list_length(ctx->sc, form) != 2)
+		return form_fail(ctx, "%s: expected (modbus \"HEX PREFIX\")", form_text(ctx, form));
+	if (!parse_hex_bytes(ctx, s7_cadr(form), "modbus", c->modbus_prefix, DEVICE_FUNCTION_PREFIX_MAX, &n))
+		return false;
+	c->modbus_prefix_len = (u8)n;
+	return true;
+}
+
+/** @brief The protocols an (on ...) case can select on: a new protocol adds one entry and one `id` member. */
+static const struct { const char* name; selector_parser_t parse; } SELECTOR_MEMBERS[] = {
+	{ "modbus", parse_modbus_selector },
+};
+
+/* (function "NAME" (id (modbus CODE)) (on (modbus "HEX") ACTION)...): a named entry point of the
+ * device. The id gives its address in each protocol, each (on ...) case a selector per protocol and
+ * the response. */
+static bool
+parse_function(form_ctx_t* ctx, s7_pointer item, device_t* dev)
 {
 	FORM_SCOPE(ctx, item);
-	device_custom_fc_t	fc = { 0 };
-	s7_pointer		code = s7_is_pair(s7_cdr(item)) ? s7_cadr(item) : NULL;
-	const char*		name = NULL;
+	static const char* const keys[] = { "id", "on" };
+	device_function_t	fc      = { 0 };
+	elk_protocol_ids_t	ids     = { 0 };
+	s7_pointer		options = s7_is_pair(s7_cdr(item)) ? s7_cddr(item) : s7_nil(ctx->sc);
+	s7_pointer		id      = NULL;
+	const char*		name    = NULL;
 	const char*		error;
 
-	if (!code ||
-	    !s7_is_integer(code) ||
-	    s7_integer(code) < 1 ||
-	    s7_integer(code) > 127)
-		return form_fail(ctx, "%s: expected (function-code CODE \"NAME\" ...) with CODE 1-127",
-				 form_text(ctx, item));
-	fc.code = (u8)s7_integer(code);
-	if (config_fc_is_builtin(fc.code))
-		return form_fail(ctx, "%s: function code %u (0x%02X) is implemented by elk and cannot be "
-				 "redefined", form_text(ctx, item), fc.code, fc.code);
-
-	if (s7_list_length(ctx->sc, item) < 3 || !s7_is_string(s7_caddr(item)))
-		return form_fail(ctx, "%s: expected (function-code CODE \"NAME\" ...) with the name in double quotes",
-				 form_text(ctx, item));
-	name = s7_string(s7_caddr(item));
-	if (strlen(name) >= sizeof(fc.name))
-		return form_fail(ctx, "%s: name is too long (max %u characters)",
-				 form_text(ctx, item), (u32)sizeof(fc.name) - 1);
+	if (s7_list_length(ctx->sc, item) < 3 || !s7_is_string(s7_cadr(item)))
+		return form_fail(ctx, "%s: expected (function \"NAME\" (id (modbus CODE)) (on (modbus \"HEX\") ACTION)...) "
+				 "with the name in double quotes", form_text(ctx, item));
+	name = s7_string(s7_cadr(item));
 	if (!name_ok(name, sizeof(fc.name)))
-		return form_fail(ctx, "%s: the name '%s' must be lowercase letters, digits or '-'",
-				 form_text(ctx, item), name);
+		return form_fail(ctx, "%s: the name '%s' must be 1 to %u lowercase letters, digits or '-'",
+				 form_text(ctx, item), name, (u32)sizeof(fc.name) - 1);
 	strcpy(fc.name, name);
+	if (!form_check_keys_repeat(ctx, options, keys, ARRAY_COUNT(keys), "function", "on"))
+		return false;
 
-	for (s7_pointer p = s7_cdr(s7_cddr(item)); s7_is_pair(p); p = s7_cdr(p))
+	id = form_find(ctx, options, "id");
+	if (form_is_absent(ctx, id))
+		return form_fail(ctx, "%s: needs an (id (modbus CODE)): the function code Modbus clients call it by",
+				 form_text(ctx, item));
+	if (!parse_id(ctx, id, &ids))
+		return false;
+	if (ids.mqtt)
+		return form_fail(ctx, "%s: a function is reached over Modbus only for now, write (id (modbus CODE))",
+				 form_text(ctx, id));
+	if (ids.modbus.space != ELK_SPACE_NONE ||
+	    ids.modbus.address < 1 ||
+	    ids.modbus.address > 127)
+		return form_fail(ctx, "%s: expected (modbus CODE) with a function code between 1 and 127",
+				 form_text(ctx, id));
+	fc.modbus_code = (u8)ids.modbus.address;
+	if (config_fc_is_builtin(fc.modbus_code))
+		return form_fail(ctx, "%s: function code %u (0x%02X) is implemented by elk and cannot be "
+				 "redefined", form_text(ctx, id), fc.modbus_code, fc.modbus_code);
+
+	for (s7_pointer p = options; s7_is_pair(p); p = s7_cdr(p))
 	{
 		s7_pointer			entry = s7_car(p);
-		const char*			head  = form_head_name(entry);
-		struct device_custom_case_t*	c;
+		struct device_function_case_t*	c;
+		s7_pointer			last = s7_nil(ctx->sc);
+		bool				seen[ARRAY_COUNT(SELECTOR_MEMBERS)] = { 0 };
+		bool				any = false;
 
-		if (head && strcmp(head, "name") == 0)
-			return form_fail_moved(ctx, entry, "function-code", "name", "function-code");
-		if (fc.case_count >= DEVICE_MAX_CUSTOM_CASES)
+		const char*			entry_head = form_head_name(entry);
+
+		if (!entry_head ||
+		    strcmp(entry_head, "on") != 0)
+			continue;
+		if (fc.case_count >= DEVICE_MAX_FUNCTION_CASES)
 			return form_fail(ctx, "%s: too many cases (max %d)", form_text(ctx, item),
-					 DEVICE_MAX_CUSTOM_CASES);
+					 DEVICE_MAX_FUNCTION_CASES);
 		c = &fc.cases[fc.case_count];
-		if (head && strcmp(head, "on") == 0)
+		if (s7_list_length(ctx->sc, entry) < 3)
+			return form_fail(ctx, "%s: expected (on (modbus \"HEX PREFIX\") ACTION)", form_text(ctx, entry));
+		for (s7_pointer q = s7_cdr(entry); s7_is_pair(q); q = s7_cdr(q))
 		{
-			u32 n = 0;
+			const char*	head = NULL;
+			bool		known = false;
 
-			if (s7_list_length(ctx->sc, entry) != 3)
-				return form_fail(ctx, "%s: expected (on \"HEX PREFIX\" ACTION)", form_text(ctx, entry));
-			if (!parse_hex_bytes(ctx, s7_cadr(entry), "on", c->prefix, DEVICE_CUSTOM_PREFIX_MAX, &n) ||
-			    !parse_custom_action(ctx, s7_caddr(entry), c))
-				return false;
-			c->prefix_len = (u8)n;
+			last = s7_car(q);
+			if (!s7_is_pair(s7_cdr(q)))
+				break;
+			head = form_head_name(last);
+			for (u32 m = 0; head && m < ARRAY_COUNT(SELECTOR_MEMBERS); m++)
+			{
+				if (strcmp(head, SELECTOR_MEMBERS[m].name) != 0)
+					continue;
+				if (seen[m])
+					return form_fail(ctx, "%s: the (%s ...) selector is given twice",
+							 form_text(ctx, entry), head);
+				if (!SELECTOR_MEMBERS[m].parse(ctx, last, c))
+					return false;
+				known = true;
+				seen[m] = true;
+				any     = true;
+			}
+			if (!known)
+				return form_fail(ctx, "%s: expected a selector such as (modbus \"HEX PREFIX\") before the action",
+						 form_text(ctx, last));
 		}
-		else if (!parse_custom_action(ctx, entry, c))	/* a bare action matches every request */
+		if (!any)
+			return form_fail(ctx, "%s: expected (on (modbus \"HEX PREFIX\") ACTION)", form_text(ctx, entry));
+		if (!parse_function_action(ctx, last, c))
 			return false;
 		fc.case_count++;
 	}
 	if (fc.case_count == 0)
-		return form_fail(ctx, "%s: needs at least one (on \"HEX\" ACTION) or ACTION",
-				 form_text(ctx, item));
-	error = device_add_custom_fc(dev, &fc);
+		return form_fail(ctx, "%s: needs at least one (on (modbus \"HEX\") ACTION)", form_text(ctx, item));
+	error = device_add_function(dev, &fc);
 	if (error)
 		return form_fail(ctx, "%s: %s", form_text(ctx, item), error);
 	return true;
@@ -1669,7 +1726,7 @@ static const item_entry_t DEVICE_ITEMS[] = {
 	{ "file",             parse_file             },
 	{ "fifo",             parse_fifo             },
 	{ "canopen-object",   parse_canopen_object   },
-	{ "function-code",    parse_function_code    },
+	{ "function",         parse_function         },
 	{ "machine",          parse_machine          },
 	{ "gateway",          parse_gateway          },
 };
@@ -1699,12 +1756,16 @@ parse_item(form_ctx_t* ctx, s7_pointer item, device_t* dev)
 	if (strcmp(head, "name") == 0)
 		return form_fail_moved(ctx, item, "device", "name", "device");
 
+	if (strcmp(head, "function-code") == 0)
+		return form_fail(ctx, "%s: function-code was replaced by (function \"NAME\" (id (modbus CODE)) "
+				 "(on (modbus \"HEX\") ACTION)...)", form_text(ctx, item));
+
 	if (!entry)
 		return form_fail(ctx, "device: unknown item '%s'. Use id, any-unit, endpoints, exception-status, server-id, "
 				 "run-indicator, server-id-additional-data, com-status, com-event, vendor-name, "
 				 "product-code, major-minor-revision, vendor-url, product-name, model-name, "
 				 "user-application-name, device-id-object, fault, note, point, "
-				 "file, fifo, canopen-object, machine or gateway (unit-id moved into (id (modbus UNIT)))", head);
+				 "file, fifo, canopen-object, function, machine or gateway (unit-id moved into (id (modbus UNIT)))", head);
 
 	return entry->parse(ctx, item, dev);
 }
@@ -1763,7 +1824,7 @@ config_parse_device(form_ctx_t* ctx, s7_pointer form, arena_t* arena,
 	if (dev->gateway &&
 	    (dev->point_count > 0 ||
 	     dev->machines ||
-	     dev->custom_fc_count > 0))
+	     dev->function_count > 0))
 		return form_fail(ctx, "device '%s': a gateway device forwards everything, so it cannot also have "
 				 "points, machines or function codes", dev->name);
 	/* Clients address devices by unit id, so it is never implied. */

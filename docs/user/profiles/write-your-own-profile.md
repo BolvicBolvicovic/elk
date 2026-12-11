@@ -79,7 +79,7 @@ exception 02. The full list of point keys is in the [config reference](../config
 - **Realistic noise.** Use a small `bounce` ramp around the normal value, for example
   `(from 228) (to 232) (step 0.5)` for a mains voltage.
 - **Vendor function codes.** If the product also uses its own function codes, define them with
-  `(function-code ...)`; see `vendor-function-codes.scm` and
+  `(function ...)`; see `vendor-function-codes.scm` and
   [User-defined function codes](../modbus/user-defined-function-codes.md).
 - **Counters.** A `wrap` ramp with a large range and a small step makes a counter that keeps growing
   (energy, totalizers).

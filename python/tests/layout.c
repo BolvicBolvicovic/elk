@@ -66,11 +66,11 @@ main(void)
 	F(P, name); F(P, readable);
 
 	SIZE(I);
-	F(I, name); F(I, unit_id); F(I, any_unit); F(I, point_count); F(I, faults); F(I, custom_fc_count);
-	F(I, custom_fcs); F(I, gateway); F(I, gateway_unit);
+	F(I, name); F(I, unit_id); F(I, any_unit); F(I, point_count); F(I, faults); F(I, function_count);
+	F(I, functions); F(I, gateway); F(I, gateway_unit);
 	F(I, faults[0].present); F(I, faults[0].scheduled); F(I, faults[0].percent);
 	F(I, faults[0].delay_ms); F(I, faults[0].code);
-	F(I, custom_fcs[0].code); F(I, custom_fcs[0].name);
+	F(I, functions[0].name); F(I, functions[0].id);
 	SIZE(A);
 	F(A, kind); F(A, space); F(A, address); F(A, count); F(A, values); F(A, function_code);
 	F(A, target); F(A, file); F(A, node); F(A, subindex); F(A, index); F(A, data); F(A, data_len);
@@ -111,11 +111,14 @@ main(void)
 	typedef elk_device_options_t DO;
 	typedef elk_remote_options_t RO;
 	typedef elk_options_t OP;
-	typedef elk_function_code_t FC;
+	typedef elk_function_t FC;
+	typedef elk_function_ids_t FID;
+	typedef elk_call_t CL;
+	typedef elk_reply_t RP;
 	SIZE(DO);
 	F(DO, name); F(DO, id); F(DO, points); F(DO, point_count); F(DO, endpoints);
 	F(DO, endpoint_count); F(DO, faults); F(DO, any_unit); F(DO, gateway);
-	F(DO, gateway_unit); F(DO, function_codes); F(DO, function_code_count);
+	F(DO, gateway_unit); F(DO, functions); F(DO, function_count);
 	F(DO, custom_faults); F(DO, custom_fault_count);
 	F(DO, file_records); F(DO, file_record_count); F(DO, fifos); F(DO, fifo_count);
 	F(DO, canopen_objects); F(DO, canopen_object_count); F(DO, device_id_objects);
@@ -131,7 +134,12 @@ main(void)
 	SIZE(FI); F(FI, address); F(FI, count); F(FI, values);
 	SIZE(CAN); F(CAN, node); F(CAN, subindex); F(CAN, index); F(CAN, length); F(CAN, data);
 	SIZE(FC);
-	F(FC, code); F(FC, fn); F(FC, user);
+	F(FC, name); F(FC, id); F(FC, fn); F(FC, user);
+	SIZE(FID); F(FID, modbus);
+	SIZE(CL); F(CL, kind); F(CL, function); F(CL, payload); F(CL, payload.modbus);
+	F(CL, payload.modbus.unit_id); F(CL, payload.modbus.function_code); F(CL, payload.modbus.data);
+	F(CL, payload.modbus.len);
+	SIZE(RP); F(RP, kind); F(RP, code); F(RP, data); F(RP, cap); F(RP, len);
 	SIZE(RO);
 	F(RO, name); F(RO, options); F(RO, unit_id);
 	SIZE(OP);

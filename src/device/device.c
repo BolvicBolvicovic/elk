@@ -181,11 +181,11 @@ device_reset(device_t* dev, u64 start_ms)
 		device_file_t*			files;
 		device_fifo_t*			fifos;
 		device_canopen_object_t*	canopen_objects;
-		device_custom_fc_t*		custom_fcs;
+		device_function_t*		functions;
 		struct machine_system_t*	machines;
 		struct action_system_t*		actions;
 		void*				custom_holders;
-	} keep = { dev->generation + 1, dev->arena, dev->points, dev->files, dev->fifos, dev->canopen_objects, dev->custom_fcs,
+	} keep = { dev->generation + 1, dev->arena, dev->points, dev->files, dev->fifos, dev->canopen_objects, dev->functions,
 		   dev->machines, dev->actions, dev->custom_holders };
 
 	/* Tables and the storage allocated on first use are zeroed again, so they hold what new ones do. */
@@ -193,8 +193,8 @@ device_reset(device_t* dev, u64 start_ms)
 	memset(dev->files, 0, (size_t)DEVICE_MAX_FILES * sizeof(*dev->files));
 	memset(dev->fifos, 0, (size_t)DEVICE_MAX_FIFOS * sizeof(*dev->fifos));
 	memset(dev->canopen_objects, 0, (size_t)DEVICE_MAX_CANOPEN_OBJECTS * sizeof(*dev->canopen_objects));
-	if (dev->custom_fcs)
-		memset(dev->custom_fcs, 0, (size_t)DEVICE_MAX_CUSTOM_FCS * sizeof(*dev->custom_fcs));
+	if (dev->functions)
+		memset(dev->functions, 0, (size_t)DEVICE_MAX_FUNCTIONS * sizeof(*dev->functions));
 	if (dev->machines)
 		memset(dev->machines, 0, sizeof(*dev->machines));
 	if (dev->actions)
@@ -206,7 +206,7 @@ device_reset(device_t* dev, u64 start_ms)
 	dev->files           = keep.files;
 	dev->fifos           = keep.fifos;
 	dev->canopen_objects = keep.canopen_objects;
-	dev->custom_fcs      = keep.custom_fcs;
+	dev->functions      = keep.functions;
 	dev->machines        = keep.machines;
 	dev->actions         = keep.actions;
 	dev->custom_holders  = keep.custom_holders;
@@ -1397,31 +1397,36 @@ find_fifo(const device_t* dev, u16 address)
 	return NULL;
 }
 
-const device_custom_fc_t*
-device_find_custom_fc(const device_t* dev, u8 code)
+const device_function_t*
+device_find_function(const device_t* dev, u8 code)
 {
-	for (u32 i = 0; i < dev->custom_fc_count; i++)
+	for (u32 i = 0; i < dev->function_count; i++)
 	{
-		if (dev->custom_fcs[i].code == code)
-			return &dev->custom_fcs[i];
+		if (dev->functions[i].modbus_code == code)
+			return &dev->functions[i];
 	}
 	return NULL;
 }
 
 const char*
-device_add_custom_fc(device_t* dev, const device_custom_fc_t* fc)
+device_add_function(device_t* dev, const device_function_t* fc)
 {
-	if (device_find_custom_fc(dev, fc->code))
-		return "function code is already defined on this device";
-	if (dev->custom_fc_count >= DEVICE_MAX_CUSTOM_FCS)
-		return "too many user-defined function codes on one device (max 8)";
-	if (!dev->custom_fcs)
+	for (u32 i = 0; i < dev->function_count; i++)
 	{
-		dev->custom_fcs = ARENA_PUSH_ARRAY_ALIGNED(dev->arena, device_custom_fc_t, DEVICE_MAX_CUSTOM_FCS, _Alignof(device_custom_fc_t));
-		if (!dev->custom_fcs)
-			return "out of memory while storing a user-defined function code";
+		if (strcmp(dev->functions[i].name, fc->name) == 0)
+			return "a function with that name is already defined on this device";
 	}
-	dev->custom_fcs[dev->custom_fc_count++] = *fc;
+	if (device_find_function(dev, fc->modbus_code))
+		return "a function with that Modbus function code is already defined on this device";
+	if (dev->function_count >= DEVICE_MAX_FUNCTIONS)
+		return "too many functions on one device (max 8)";
+	if (!dev->functions)
+	{
+		dev->functions = ARENA_PUSH_ARRAY_ALIGNED(dev->arena, device_function_t, DEVICE_MAX_FUNCTIONS, _Alignof(device_function_t));
+		if (!dev->functions)
+			return "out of memory while storing a function";
+	}
+	dev->functions[dev->function_count++] = *fc;
 	return NULL;
 }
 

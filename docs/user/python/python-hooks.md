@@ -245,18 +245,18 @@ this: the hook also runs when the response is then dropped.
 
 ## A vendor function code
 
-A device can also answer function codes the standard does not define, such as the vendor codes of commercial PLCs. \ref elk::core::Device::add_function_code "Device.add_function_code(code, callback)" defines one with a Python callback that gets the request data and returns the reply. The station answers 0x41 (`FC_STATUS_BLOCK`), "read station status block", with a block computed from the live values when the request arrives. In the example, `add_status_block(dev, process, guards)` defines it; `status` is the callback, and the reply carries the block id, the mode, the alarm and pump flags, the level in cm, the outflow in 0.1 m3/h and the repaired-write count:
+A device can also answer function codes the standard does not define, such as the vendor codes of commercial PLCs. \ref elk::core::Device::add_function "Device.add_function(name, callback, modbus=CODE)" declares one with a Python callback that gets the call and returns the reply. The station answers 0x41 (`FC_STATUS_BLOCK`), "read station status block", with a block computed from the live values when the request arrives. In the example, `add_status_block(dev, process, guards)` defines it; `status` is the callback, and the reply carries the block id, the mode, the alarm and pump flags, the level in cm, the outflow in 0.1 m3/h and the repaired-write count:
 
 ```python
-def status(request):
-    if request != b"\x01":
+def status(call):
+    if call.modbus.data != b"\x01":
         return 3                                  # an int is a Modbus exception code
     flags = process.high | (process.low << 1) | (process.pump << 2)
     return struct.pack(">BBBHHH", 1, int(dev.get_value("holding", MODE)), flags,
                        round(dev.get_value("input", LEVEL) * 100),
                        round(dev.get_value("input", OUTFLOW) * 10), guards.repaired)
 
-dev.add_function_code(FC_STATUS_BLOCK, status)
+dev.add_function("status-block", status, modbus=FC_STATUS_BLOCK)
 ```
 
 The callback returns bytes (the reply data, at most 252), an int (an exception code) or None (no response); an exception raised inside it is printed and answered with exception 04. Like the point callbacks it runs on the endpoint thread with the lock held, so it may read the device. The client side is one call, `call(pdu)`, which sends a raw request (the function code and its data) and returns the reply:
@@ -265,7 +265,7 @@ The callback returns bytes (the reply data, at most 252), an int (an exception c
 block = plc.call(struct.pack(">BB", FC_STATUS_BLOCK, 1))
 ```
 
-The request goes through the same path as any other: faults, listen-only, counters and metrics apply. See [user-defined function codes](../modbus/user-defined-function-codes.md#programmable-from-c-and-python) for the rules.
+The request goes through the same path as any other: faults, listen-only, counters and metrics apply. See [functions](../modbus/user-defined-function-codes.md#programmable-from-c-and-python) for the rules.
 
 ## Watching and rewriting frames
 

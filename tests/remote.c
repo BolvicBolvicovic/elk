@@ -728,7 +728,7 @@ TEST(GatewayConfigErrors)
 	EXPECT_ERROR(REMOTE "(device \"dev-1\" (id (modbus 1)) (gateway \"plc\") (gateway \"plc\"))", "gateway is given more than once");
 	EXPECT_ERROR(REMOTE "(device \"dev-1\" (id (modbus 1)) (gateway \"plc\") (point \"holding-0\" (id (modbus (holding 0))) readable writable (static 0)))", "cannot also have");
 	EXPECT_ERROR(REMOTE "(device \"dev-1\" (id (modbus 1)) (point \"coil-0\" (id (modbus (coil 0))) readable writable (static #f)) (gateway \"plc\"))", "cannot also have");
-	EXPECT_ERROR(REMOTE "(device \"dev-1\" (id (modbus 1)) (gateway \"plc\") (function-code #x41 \"fc\" (echo)))", "cannot also have");
+	EXPECT_ERROR(REMOTE "(device \"dev-1\" (id (modbus 1)) (gateway \"plc\") (function \"fc\" (id (modbus #x41)) (on (modbus \"\") (echo))))", "cannot also have");
 	EXPECT_ERROR(REMOTE "(device \"dev-1\" (id (modbus 1)) (gateway \"plc\") (machine m (initial a) (state a)))", "cannot also have");
 }
 

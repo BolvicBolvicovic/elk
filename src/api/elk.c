@@ -87,8 +87,8 @@ _Static_assert((int)ELK_FAULT_DELAY == (int)FAULT_DELAY &&
 	       (int)ELK_FAULT_SENSOR_DISCONNECT == (int)FAULT_SENSOR_DISCONNECT &&
 	       (int)ELK_FAULT_KIND_COUNT == (int)FAULT_KIND_COUNT, "fault kind enum");
 _Static_assert((int)ELK_MAX_DEVICES == (int)ENDPOINT_MAX_DEVICES, "device limit");
-_Static_assert(sizeof(((elk_device_info_t*)0)->custom_fcs) /
-	       sizeof(((elk_device_info_t*)0)->custom_fcs[0]) == DEVICE_MAX_CUSTOM_FCS,
+_Static_assert(sizeof(((elk_device_info_t*)0)->functions) /
+	       sizeof(((elk_device_info_t*)0)->functions[0]) == DEVICE_MAX_FUNCTIONS,
 	       "custom function code limit");
 _Static_assert((int)ELK_LOG_TEXT == (int)LOG_FORMAT_TEXT &&
 	       (int)ELK_LOG_JSON == (int)LOG_FORMAT_JSON, "log format enum");
@@ -920,11 +920,11 @@ elk_device_info(const elk_device_t* dev, elk_device_info_t* out)
 		out->faults[i].delay_ms       = fault->delay_ms;
 		out->faults[i].code = fault->error_code;
 	}
-	out->custom_fc_count = dev->custom_fc_count;
-	for (u32 i = 0; i < dev->custom_fc_count; i++)
+	out->function_count = dev->function_count;
+	for (u32 i = 0; i < dev->function_count; i++)
 	{
-		out->custom_fcs[i].code = dev->custom_fcs[i].code;
-		out->custom_fcs[i].name = dev->custom_fcs[i].name;
+		out->functions[i].id.modbus = dev->functions[i].modbus_code;
+		out->functions[i].name = dev->functions[i].name;
 	}
 	if (dev->gateway &&
 	    dev->owner &&
@@ -2089,9 +2089,9 @@ elk_device_set_gateway(elk_device_t* dev, const char* remote, uint8_t unit)
 	if (dev->point_count > 0 ||
 	    dev->machines ||
 	    dev->actions ||
-	    dev->custom_fc_count > 0)
+	    dev->function_count > 0)
 		return fail(ctx, ELK_ERR_INVALID,
-			    "device '%s' has points, machines or function codes, a gateway device has none", dev->name);
+			    "device '%s' has points, machines or functions, a gateway device has none", dev->name);
 	dev->gateway        = true;
 	dev->gateway_remote = (u8)index;
 	dev->gateway_unit   = unit;
@@ -2759,11 +2759,10 @@ build_device(elk_t* ctx, const elk_device_options_t* d, const char* device_where
 	result = build_device_data(ctx, dev, d, device_where);
 	if (result != ELK_OK)
 		return result;
-	for (u32 j = 0; j < d->function_code_count; j++)
+	for (u32 j = 0; j < d->function_count; j++)
 	{
-		snprintf(where, sizeof(where), "%s.function_codes[%u]", device_where, j);
-		result = elk_device_add_function_code(dev, d->function_codes[j].code,
-						      d->function_codes[j].fn, d->function_codes[j].user);
+		snprintf(where, sizeof(where), "%s.functions[%u]", device_where, j);
+		result = elk_device_add_function(dev, &d->functions[j]);
 		if (result != ELK_OK)
 			return entry_fail(ctx, result, where);
 	}
@@ -2879,8 +2878,8 @@ elk_build(elk_t** out, const elk_options_t* options)
 			return build_options_error("%s.point_count is not 0 but points is NULL", device_where);
 		if (options->devices[i].endpoint_count && !options->devices[i].endpoints)
 			return build_options_error("%s.endpoint_count is not 0 but endpoints is NULL", device_where);
-		if (options->devices[i].function_code_count && !options->devices[i].function_codes)
-			return build_options_error("%s.function_code_count is not 0 but function_codes is NULL", device_where);
+		if (options->devices[i].function_count && !options->devices[i].functions)
+			return build_options_error("%s.function_count is not 0 but functions is NULL", device_where);
 		if (options->devices[i].custom_fault_count && !options->devices[i].custom_faults)
 			return build_options_error("%s.custom_fault_count is not 0 but custom_faults is NULL", device_where);
 		if (options->devices[i].file_record_count && !options->devices[i].file_records)
@@ -3663,52 +3662,76 @@ elk_endpoint_metrics(const elk_endpoint_t* endpoint, char* out, size_t size)
 	return net_obs_render_metrics(&endpoint->endpoint.obs, out, size > UINT32_MAX ? UINT32_MAX : (u32)size);
 }
 
-/** @brief The host's callback and user pointer of one user-defined function code. */
+/** @brief The host's callback, user pointer and name of one function. */
 struct function_hook_t
 {
 	elk_function_fn fn;
 	void*		user;
+	char		name[DEVICE_NAME_MAX];
 };
 
+/* Adapts the device layer's Modbus-shaped callback to the tagged call and reply of the public one. */
 static int
 function_trampoline(void* user, device_t* dev, u8 unit, u8 code, const u8* data, u32 len,
 		    u8* reply, u32 cap, u32* reply_len)
 {
-	const struct function_hook_t*	hook = user;
-	size_t				out  = 0;
-	int				result = hook->fn(hook->user, dev, unit, code, data, len,
-							  reply, cap, &out);
+	const struct function_hook_t*	hook  = user;
+	elk_call_t			call  = {
+		.kind     = ELK_CALL_MODBUS,
+		.function = hook->name,
+		.payload.modbus = { .unit_id = unit, .function_code = code, .data = data, .len = len },
+	};
+	elk_reply_t			out   = { .data = reply, .cap = cap };
 
-	*reply_len = out > cap ? cap + 1 : (u32)out;
-	return result;
+	hook->fn(hook->user, dev, &call, &out);
+	switch (out.kind)
+	{
+	case ELK_REPLY_DATA:
+	{
+		*reply_len = out.len > cap ? cap + 1 : (u32)out.len;
+		return 0;
+	} break;
+	case ELK_REPLY_EXCEPTION: { return out.code ? out.code : EXC_SLAVE_DEVICE_FAILURE; } break;
+	case ELK_REPLY_NONE: { return DEVICE_FUNCTION_NO_RESPONSE; } break;
+	default: { return -2; } break;	/* a broken callback: the device layer answers exception 04 */
+	}
 }
 
 elk_result_t
-elk_device_add_function_code(elk_device_t* dev, uint8_t code, elk_function_fn fn, void* user)
+elk_device_add_function(elk_device_t* dev, const elk_function_t* function)
 {
 	elk_t*		ctx  = dev ? dev->owner : NULL;
 	struct function_hook_t*	hook = NULL;
-	device_custom_fc_t	entry = { 0 };
+	device_function_t	entry = { 0 };
 	const char*		error = NULL;
 	LOCK(ctx);
 
 	if (!dev ||
-	    !fn ||
-	    code < 1 ||
-	    code > 127 ||
-	    modbus_fc_is_builtin(code))
-		return fail(ctx, ELK_ERR_INVALID,
-			    "function code %u must be 1-127, not built in, and have a callback", code);
+	    !function ||
+	    !function->fn)
+		return fail(ctx, ELK_ERR_INVALID, "a function needs a device and a callback");
+	if (!function->name ||
+	    !name_ok(function->name, sizeof(entry.name)))
+		return fail(ctx, ELK_ERR_INVALID, "the function name must be 1 to %u lowercase letters, digits or '-'",
+			    (u32)sizeof(entry.name) - 1);
+	if (function->id.modbus == 0)
+		return fail(ctx, ELK_ERR_INVALID, "function '%s' needs an id: set id.modbus", function->name);
+	if (function->id.modbus > 127 ||
+	    modbus_fc_is_builtin(function->id.modbus))
+		return fail(ctx, ELK_ERR_INVALID, "function '%s': function code %u must be 1-127 and not built in",
+			    function->name, function->id.modbus);
 	if (dev->gateway)
-		return fail(ctx, ELK_ERR_INVALID, "device '%s' is a gateway, it has no function codes", dev->name);
+		return fail(ctx, ELK_ERR_INVALID, "device '%s' is a gateway, it has no functions", dev->name);
 	hook = ARENA_PUSH_ARRAY_ALIGNED(dev->arena, struct function_hook_t, 1, _Alignof(struct function_hook_t));
 	if (!hook)
-		return fail(ctx, ELK_ERR_NOMEM, "out of memory while adding the function code");
-	hook->fn   = fn;
-	hook->user = user;
-	entry.code = code;
-	entry.fn   = function_trampoline;
-	entry.user = hook;
-	error = device_add_custom_fc(dev, &entry);
+		return fail(ctx, ELK_ERR_NOMEM, "out of memory while adding the function");
+	hook->fn   = function->fn;
+	hook->user = function->user;
+	strcpy(hook->name, function->name);
+	strcpy(entry.name, function->name);
+	entry.modbus_code = function->id.modbus;
+	entry.fn          = function_trampoline;
+	entry.user        = hook;
+	error = device_add_function(dev, &entry);
 	return error ? fail(ctx, ELK_ERR_INVALID, "%s", error) : ELK_OK;
 }

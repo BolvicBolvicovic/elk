@@ -47,34 +47,38 @@ ask(elk_client_t* c, uint8_t fc, const uint8_t* data, size_t data_len, uint8_t* 
 	return err;
 }
 
-static int
-reverse_fn(void* user, elk_device_t* dev, uint8_t unit, uint8_t fc, const uint8_t* data, size_t len,
-	   uint8_t* reply, size_t cap, size_t* reply_len)
+static void
+reverse_fn(void* user, elk_device_t* dev, const elk_call_t* call, elk_reply_t* reply)
 {
-	(void)user; (void)dev; (void)unit; (void)fc;
-	if (len > cap)
-		return 3;
+	const uint8_t*	data = call->payload.modbus.data;
+	size_t		len  = call->payload.modbus.len;
+
+	(void)user; (void)dev;
+	if (len > reply->cap)
+	{
+		reply->kind = ELK_REPLY_EXCEPTION;
+		reply->code = 3;
+		return;
+	}
 	for (size_t i = 0; i < len; i++)
-		reply[i] = data[len - 1 - i];
-	*reply_len = len;
-	return 0;
+		reply->data[i] = data[len - 1 - i];
+	reply->len = len;
 }
 
-static int
-silent_fn(void* user, elk_device_t* dev, uint8_t unit, uint8_t fc, const uint8_t* data, size_t len,
-	  uint8_t* reply, size_t cap, size_t* reply_len)
+static void
+silent_fn(void* user, elk_device_t* dev, const elk_call_t* call, elk_reply_t* reply)
 {
-	(void)dev; (void)unit; (void)fc; (void)data; (void)len; (void)reply; (void)cap; (void)reply_len;
+	(void)dev; (void)call;
 	atomic_fetch_add(&((fx_t*)user)->silent_hits, 1);
-	return ELK_FUNCTION_NO_RESPONSE;
+	reply->kind = ELK_REPLY_NONE;
 }
 
-static int
-refusing_fn(void* user, elk_device_t* dev, uint8_t unit, uint8_t fc, const uint8_t* data, size_t len,
-	    uint8_t* reply, size_t cap, size_t* reply_len)
+static void
+refusing_fn(void* user, elk_device_t* dev, const elk_call_t* call, elk_reply_t* reply)
 {
-	(void)user; (void)dev; (void)unit; (void)fc; (void)data; (void)len; (void)reply; (void)cap; (void)reply_len;
-	return 5;
+	(void)user; (void)dev; (void)call;
+	reply->kind = ELK_REPLY_EXCEPTION;
+	reply->code = 5;
 }
 
 static void*
@@ -154,9 +158,9 @@ fx_start(fx_t* fx, elk_transport_t mode)
 		if (elk_device_add_point(dev, &p) != ELK_OK)
 			return false;
 	}
-	return elk_device_add_function_code(dev, CUSTOM_FC, reverse_fn, fx) == ELK_OK &&
-	       elk_device_add_function_code(dev, SILENT_FC, silent_fn, fx) == ELK_OK &&
-	       elk_device_add_function_code(dev, REFUSING_FC, refusing_fn, fx) == ELK_OK &&
+	return elk_device_add_function(dev, &(elk_function_t){ .name = "reverse", .id.modbus = CUSTOM_FC, .fn = reverse_fn, .user = fx }) == ELK_OK &&
+	       elk_device_add_function(dev, &(elk_function_t){ .name = "silent", .id.modbus = SILENT_FC, .fn = silent_fn, .user = fx }) == ELK_OK &&
+	       elk_device_add_function(dev, &(elk_function_t){ .name = "refusing", .id.modbus = REFUSING_FC, .fn = refusing_fn, .user = fx }) == ELK_OK &&
 	       server_up(fx);
 }
 

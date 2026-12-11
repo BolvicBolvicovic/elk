@@ -30,7 +30,7 @@ all checks passed
 ```
 
 The two `FC 41` rows cover a user-defined function code: `device.scm` defines `0x41` with
-`(function-code ...)`, and the script sends it through pymodbus' custom PDU support (a `ModbusPDU`
+`(function ...)`, and the script sends it through pymodbus' custom PDU support (a `ModbusPDU`
 subclass for the request, another registered with `client.register()` for the response). One case
 answers a fixed reply, the other the live value of holding register 0, so the check shows that an
 independent client decodes both over every framing, including the RTU frame length it derives from
@@ -72,8 +72,8 @@ The same method applies to products you cannot script directly:
    product's timeouts, retries and alarms.
 
 Products often use vendor-specific function codes or quirks on top of the standard ones. Model
-those with `(function-code ...)` (see the
-[config reference](../../docs/user/config/device/function-code.md)
+those with `(function ...)` (see the
+[config reference](../../docs/user/config/device/function.md)
 and [`profiles/vendor-function-codes.scm`](../../profiles/vendor-function-codes.scm)): a fixed
 reply, an echo, an exception, live register values or silence per request prefix. The logs and
 `/metrics` then show the vendor codes like any other.

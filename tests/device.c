@@ -1464,18 +1464,18 @@ TEST(DegradationFailAppliesToUserDefinedRegistersAndSurvivesAHostClaim)
 	arena_t*	arena = ARENA_ALLOC();
 	DEFER(ts_defer_arena_release, &arena);
 	device_t*	dev   = make_failing_device(arena);
-	device_custom_fc_t	fc = { .code = 0x41, .case_count = 2 };
+	device_function_t	fc = { .modbus_code = 0x41, .case_count = 2 };
 	val_t		v = { .type = VAL_NUM, .n = 5 };
 	u8		ok[2]  = { 0x41, 0x01 };
 	u8		bad[2] = { 0x41, 0x02 };
 	u8		in0[5] = { 0x04, 0, 0, 0, 1 };
 	u8		resp[260];
 
-	fc.cases[0] = (struct device_custom_case_t){ .prefix = { 0x01 }, .prefix_len = 1,
-		.action = CUSTOM_REGISTERS, .space = SPACE_HOLDING, .address = 1, .count = 1 };
-	fc.cases[1] = (struct device_custom_case_t){ .prefix = { 0x02 }, .prefix_len = 1,
-		.action = CUSTOM_REGISTERS, .space = SPACE_HOLDING, .address = 0, .count = 2 };
-	ASSERT_EQ(device_add_custom_fc(dev, &fc), NULL);
+	fc.cases[0] = (struct device_function_case_t){ .modbus_prefix = { 0x01 }, .modbus_prefix_len = 1,
+		.action = FUNCTION_REGISTERS, .space = SPACE_HOLDING, .address = 1, .count = 1 };
+	fc.cases[1] = (struct device_function_case_t){ .modbus_prefix = { 0x02 }, .modbus_prefix_len = 1,
+		.action = FUNCTION_REGISTERS, .space = SPACE_HOLDING, .address = 0, .count = 2 };
+	ASSERT_EQ(device_add_function(dev, &fc), NULL);
 
 	ASSERT_EQ(modbus_handle_pdu(dev, 9000, ok, 2, resp), 4);
 	ASSERT_EQ(modbus_handle_pdu(dev, 9000, bad, 2, resp), 2);

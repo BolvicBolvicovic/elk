@@ -81,12 +81,13 @@ report.
 - Later, not before the second serving protocol is designed: OPC UA nodes as a mapping (a node id
   and browse name per point). It needs units and ranges first (an OPC UA analog item carries both)
   and a protocol that is not Modbus-shaped, so it comes after them.
-- Functions (device entry points: a Modbus function code, an MQTT path) are declared once with
-  per-protocol addresses and per-protocol triggers, like points, so a device can be queried the
-  same way over every protocol it serves. A trigger runs machine statements that mutate points and
-  must end in one of the defined responses (`(on "01" (set! (coil 1) #t) (reply "69 96"))`, with
-  `log` available as a statement); in C, one handler per function dispatches on a tagged payload
-  kind instead of one callback per trigger.
+- Functions: `(function "name" (id (modbus CODE)) (on (modbus "HEX") ACTION))` and `elk_device_add_function()`
+  declare a device entry point once, with its address in each protocol and a selector per protocol in
+  each case, and one C or Python handler dispatches on a tagged call. Only Modbus reaches a function
+  today. Still open: a trigger that runs machine statements before it responds
+  (`(on (modbus "01") (set! (point "alarm") #t) (reply "69 96"))`, with `log` available as a
+  statement, and the response forced as the last form), and an address and selector for each further
+  protocol, such as an MQTT path below the device's prefix, once an endpoint serves it.
 - Keep toolbox parity: config, C and Python describe the same model.
 
 ### 2. Protocol and transport separation

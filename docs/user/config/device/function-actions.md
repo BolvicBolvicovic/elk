@@ -1,6 +1,6 @@
-# `(function-code (on ...))` actions
+# `(function (on ...))` actions
 
-Lists what a matched user-defined function code can answer: `reply`, `echo`, `exception`, `registers` or `no-response`.
+Lists what a matched case of a function can answer: `reply`, `echo`, `exception`, `registers` or `no-response`.
 
 ## Syntax
 
@@ -14,7 +14,7 @@ Lists what a matched user-defined function code can answer: `reply`, `echo`, `ex
 
 ## Valid in
 
-- `(function-code ...)`
+- `(on ... ACTION)` in `(function ...)`
 
 ## Behaviour
 
@@ -39,9 +39,10 @@ A [`fail-after-ms`](../behaviours/degradation.md) point inside a `registers` ran
 ```scheme
 (device "device-1" (id (modbus 1))
   (point "holding-1" (id (modbus (holding 0))) readable writable (count 2) (static 7))
-  (function-code #x41 "vendor-read" (registers holding 0 2)))   ; request 41 -> 41 04 00 07 00 07
+  (function "vendor-read" (id (modbus #x41))
+    (on (modbus "") (registers holding 0 2))))   ; request 41 -> 41 04 00 07 00 07
 ```
 
 ## See also
 
-- [function-code](function-code.md)
+- [function](function.md)

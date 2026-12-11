@@ -229,15 +229,15 @@ def add_status_block(dev, process, guards):
     1 low alarm, 2 pump running), level in cm (u16), outflow in 0.1 m3/h (u16), repaired writes (u16).
     An unknown block id is answered with exception 03.
     """
-    def status(request):
-        if request != b"\x01":
+    def status(call):
+        if call.modbus.data != b"\x01":
             return 3
         flags = process.high | (process.low << 1) | (process.pump << 2)
         return struct.pack(">BBBHHH", 1, int(dev.get_value("holding", MODE)), flags,
                            round(dev.get_value("input", LEVEL) * 100),
                            round(dev.get_value("input", OUTFLOW) * 10), guards.repaired)
 
-    dev.add_function_code(FC_STATUS_BLOCK, status)
+    dev.add_function("status-block", status, modbus=FC_STATUS_BLOCK)
 
 
 class Station:

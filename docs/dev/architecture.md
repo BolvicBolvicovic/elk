@@ -46,8 +46,9 @@
    overlays) with trigger progress in `fault_runtime_t.custom`. The trigger machinery itself (schedule steps, progress, hash, percent-or-schedule roll) is device-independent and lives in `util/trigger`.
 3. The handler calls `device_tick` (ramps compute their value for "now" and write it into the
    tables), then reads or writes the tables. A function code with no built-in handler goes to
-   `custom_respond` when the device defines it with `(function-code ...)` (`device_custom_fc_t`:
-   cases matched by prefix on the request data), otherwise to exception 01.
+   `function_respond` when the device declares it with `(function ...)` (`device_function_t`: a name,
+   a Modbus code and cases matched by a per-protocol selector, today the prefix of the request data;
+   a host callback answers instead of the cases), otherwise to exception 01.
 4. After processing, `fault_decide_at` evaluates every effective fault kind (a percent roll or a schedule step) and the
    transport applies the combined decision (drop, delay, exception, pdu/register/checksum corrupt,
    or disconnect on TCP-like transports). Effective faults are device faults with overlays from the

@@ -149,7 +149,7 @@ class LayoutTest(unittest.TestCase):
         expected.update(mine("PID", _lib.ProtocolIdsC, []))
         expected.update(mine("MID", _lib.ModbusIdC, []))
         expected.update(mine("I", _lib.DeviceInfoC, [("faults[0]", _lib._FaultInfo),
-                                                     ("custom_fcs[0]", _lib._CustomFc)]))
+                                                     ("functions[0]", _lib._InfoFunction)]))
         expected.update(mine("A", _lib.AccessC, []))
         expected.update(mine("FR", _lib.FrameC, []))
         expected.update(mine("AC", _lib.ActionC, [("params[0]", _lib._ActionParam)]))
@@ -165,7 +165,14 @@ class LayoutTest(unittest.TestCase):
         expected.update(mine("DO", _lib.DeviceOptionsC, []))
         expected.update(mine("RO", _lib.RemoteOptionsC, []))
         expected.update(mine("OP", _lib.OptionsC, []))
-        expected.update(mine("FC", _lib.FunctionCodeC, []))
+        expected.update(mine("FC", _lib.FunctionC, []))
+        expected.update(mine("FID", _lib.FunctionIdsC, []))
+        expected.update(mine("CL", _lib.CallC, [("payload", _lib._CallPayloadC)]))
+        base = _lib.CallC.payload.offset + _lib._CallPayloadC.modbus.offset
+        for name, _ in _lib._ModbusCallC._fields_:
+            d = getattr(_lib._ModbusCallC, name)
+            expected[f"CL.payload.modbus.{name}"] = (base + d.offset, d.size)
+        expected.update(mine("RP", _lib.ReplyC, []))
         expected.update(mine("IO", _lib.IdObjectC, []))
         expected.update(mine("REC", _lib.FileRecordC, []))
         expected.update(mine("FI", _lib.FifoC, []))
@@ -194,7 +201,7 @@ class LayoutTest(unittest.TestCase):
                         "degradation": _lib._Degradation, "value": _lib._PointValue},
                   "FL": {"schedule": _lib._FaultStep},
                   "CU": {"schedule": _lib._FaultStep},
-                  "I": {"faults": _lib._FaultInfo, "custom_fcs": _lib._CustomFc},
+                  "I": {"faults": _lib._FaultInfo, "functions": _lib._InfoFunction},
                   "AC": {"params": _lib._ActionParam}}
         for key, tag, cls in (("O", "elk_endpoint_options_t", _lib.EndpointOptionsC),
                               ("P", "elk_point_t", _lib.PointC),
@@ -216,7 +223,10 @@ class LayoutTest(unittest.TestCase):
                               ("DO", "elk_device_options_t", _lib.DeviceOptionsC),
                               ("RO", "elk_remote_options_t", _lib.RemoteOptionsC),
                               ("OP", "elk_options_t", _lib.OptionsC),
-                              ("FC", "elk_function_code_t", _lib.FunctionCodeC),
+                              ("FC", "elk_function_t", _lib.FunctionC),
+                              ("FID", "elk_function_ids_t", _lib.FunctionIdsC),
+                              ("CL", "elk_call_t", _lib.CallC),
+                              ("RP", "elk_reply_t", _lib.ReplyC),
                               ("IO", "elk_id_object_t", _lib.IdObjectC),
                               ("REC", "elk_file_record_t", _lib.FileRecordC),
                               ("FI", "elk_fifo_t", _lib.FifoC),
@@ -228,6 +238,8 @@ class LayoutTest(unittest.TestCase):
                 for inner, icls in nested.get(key, {}).items():
                     if name == inner:
                         have.update(f"{inner}.{n.rstrip('_')}" for n, _ in icls._fields_)
+                if key == "CL" and name == "payload":
+                    have.update(["payload.modbus"] + [f"payload.modbus.{n}" for n, _ in _lib._ModbusCallC._fields_])
                 if key == "P" and name == "value":
                     have.update(f"value.range.{n}" for n, _ in _lib._PointRange._fields_)
             laid_out = {re.sub(r"\[\d+\]", "", k[len(key) + 1:]) for k in c if k.startswith(key + ".")}
@@ -359,7 +371,7 @@ class DeviceTest(unittest.TestCase):
         self.assertEqual(info.point_counts["holding"], 3)
         self.assertEqual(info.point_counts["coil"], 1)
         self.assertEqual(info.faults, {})
-        self.assertEqual(info.custom_function_codes, [])
+        self.assertEqual(info.functions, [])
         pts = d.points()
         self.assertEqual([(q.space, q.address, q.type) for q in pts],
                          [(elk.Space.HOLDING, 0, elk.ValueType.U16),
@@ -899,12 +911,13 @@ class BuildTest(unittest.TestCase):
         info = ctx.devices[0].info()
         self.assertEqual((info.gateway, info.gateway_unit), ("plc", 2))
 
-    def test_build_declares_function_codes(self):
+    def test_build_declares_functions(self):
         ctx = elk.Context.build(elk.BuildDesc(
-            devices=[elk.BuildDevice(ids=1, function_codes=[(0x64, lambda request: request)])],
+            devices=[elk.BuildDevice(ids=1, functions=[
+                elk.BuildFunction("echo", lambda call: call.modbus.data, modbus=0x64)])],
         ))
         self.addCleanup(ctx.close)
-        self.assertEqual([fc.code for fc in ctx.devices[0].info().custom_function_codes], [0x64])
+        self.assertEqual(ctx.devices[0].info().functions, [elk.FunctionInfo("echo", 0x64)])
 
     def test_build_declares_tables_and_identity(self):
         ctx = elk.Context.build(elk.BuildDesc(devices=[elk.BuildDevice(
@@ -1736,13 +1749,16 @@ def mbap_pdu(sock, unit, pdu):
     return reply[7:6 + length]
 
 
-class FunctionCodeTest(unittest.TestCase):
+class FunctionTest(unittest.TestCase):
     def test_reply_exception_silence_and_errors(self):
         with elk.Context() as ctx:
             dev = ctx.add_device(1)
             dev.add_point("holding", 0, "u16", value=7)
 
-            def status(request):
+            def status(call):
+                request = call.modbus.data
+                self.assertEqual((call.kind, call.function, call.modbus.function_code),
+                                 (elk.CallKind.MODBUS, "status", 0x41))
                 if request == b"\x00":
                     return None
                 if request == b"\x01":
@@ -1753,14 +1769,18 @@ class FunctionCodeTest(unittest.TestCase):
                     return b"x" * 253
                 return bytes(reversed(request)) + bytes([int(dev.get_value("holding", 0))])  # reentrant
 
-            dev.add_function_code(0x41, status)
-            self.assertEqual([c.code for c in dev.info().custom_function_codes], [0x41])
+            dev.add_function("status", status, modbus=0x41)
+            self.assertEqual(dev.info().functions, [elk.FunctionInfo("status", 0x41)])
             with self.assertRaises(elk.ElkError):
-                dev.add_function_code(0x41, status)
+                dev.add_function("other", status, modbus=0x41)  # code used
             with self.assertRaises(elk.ElkError):
-                dev.add_function_code(0x03, status)
+                dev.add_function("status", status, modbus=0x42)  # name used
             with self.assertRaises(elk.ElkError):
-                dev.add_function_code(0, status)
+                dev.add_function("builtin", status, modbus=0x03)
+            with self.assertRaises(elk.ElkError):
+                dev.add_function("none", status)  # needs a Modbus code
+            with self.assertRaises(elk.ElkError):
+                dev.add_function("Bad Name", status, modbus=0x43)
             dev.add_endpoint("ep")
             with ctx.serve(port=0, id="ep").start() as endpoint:
                 port = endpoint.port

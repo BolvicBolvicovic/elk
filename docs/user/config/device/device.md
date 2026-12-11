@@ -42,7 +42,7 @@ common function codes.
 | [`(canopen-object ...)`](canopen-object.md) | 0x2B / MEI 0x0D SDO data |
 | [`(file ...)`](file.md) | 0x14/0x15 file records |
 | [`(fifo ...)`](fifo.md) | 0x18 FIFO queues |
-| [`(function-code ...)`](function-code.md) | User-defined function codes |
+| [`(function ...)`](function.md) | Named entry points, such as user-defined function codes |
 | [`(gateway "REMOTE")`](gateway.md) | Forward every request of the device to a remote PLC |
 
 ## Errors

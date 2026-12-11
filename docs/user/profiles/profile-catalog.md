@@ -254,19 +254,19 @@ See [`http`](../config/endpoint/http.md) and [Web UI](../observability/web-ui.md
 A vendor-style device with user-defined function codes: a status word, a serial number, a setpoint and two live inputs, plus function code 0x41 ("Vendor info": a fixed reply, live registers or an echo, depending on the request data) and 0x64 ("Vendor service": an acknowledge, an exception or no response at all). A client needs to send raw PDUs to try them; the comment of the file lists what each request returns.
 
 ```scheme
-  (function-code #x41 "vendor-info"
-    (on "01" (reply "04 56 45 4E 44"))
-    (on "02" (registers holding 0 3))
-    (on "03" (registers input 0 2))
-    (on "04" (echo)))
+  (function "vendor-info" (id (modbus #x41))
+    (on (modbus "01") (reply "04 56 45 4E 44"))
+    (on (modbus "02") (registers holding 0 3))
+    (on (modbus "03") (registers input 0 2))
+    (on (modbus "04") (echo)))
 
-  (function-code #x64 "vendor-service"
-    (on "00 00" (reply "00 01"))
-    (on "00 FF" (exception 4))
-    (on "7E" (no-response))))
+  (function "vendor-service" (id (modbus #x64))
+    (on (modbus "00 00") (reply "00 01"))
+    (on (modbus "00 FF") (exception 4))
+    (on (modbus "7E") (no-response))))
 ```
 
-See [`function-code`](../config/device/function-code.md) and [user-defined function codes](../modbus/user-defined-function-codes.md).
+See [`function`](../config/device/function.md) and [user-defined function codes](../modbus/user-defined-function-codes.md).
 
 ## [`read-actions.scm`](https://github.com/BolvicBolvicovic/elk/blob/main/profiles/read-actions.scm)
 

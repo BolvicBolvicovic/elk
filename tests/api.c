@@ -45,18 +45,13 @@ noop_fault(void* user, elk_device_t* dev, const elk_fault_target_t* target,
 }
 
 /* Answers a user-defined function code with the request data. */
-static int
-echo_function(void* user, elk_device_t* dev, uint8_t unit_id, uint8_t function_code,
-	      const uint8_t* data, size_t len, uint8_t* reply, size_t reply_cap, size_t* reply_len)
+static void
+echo_function(void* user, elk_device_t* dev, const elk_call_t* call, elk_reply_t* reply)
 {
 	(void)user;
 	(void)dev;
-	(void)unit_id;
-	(void)function_code;
-	(void)reply_cap;
-	memcpy(reply, data, len);
-	*reply_len = len;
-	return 0;
+	memcpy(reply->data, call->payload.modbus.data, call->payload.modbus.len);
+	reply->len = call->payload.modbus.len;
 }
 
 static elk_point_t
@@ -610,12 +605,12 @@ TEST(ApiBuildNamesAnInvalidGateway)
 TEST(ApiBuildDeclaresFunctionCodes)
 {
 	elk_t*				ctx = NULL;
-	static const elk_function_code_t	codes[] = { { .code = 0x64, .fn = echo_function } };
+	static const elk_function_t	functions[] = { { .name = "echo", .id.modbus = 0x64, .fn = echo_function } };
 	const elk_device_options_t	device = {
 		.name = "d",
 		.id.modbus.address = 1,
-		.function_codes = codes,
-		.function_code_count = ARRAY_COUNT(codes),
+		.functions = functions,
+		.function_count = ARRAY_COUNT(functions),
 	};
 	const elk_options_t		desc = { .devices = &device, .device_count = 1 };
 	elk_device_info_t		info;
@@ -623,24 +618,25 @@ TEST(ApiBuildDeclaresFunctionCodes)
 	ASSERT_EQ(elk_build(&ctx, &desc), ELK_OK);
 	DEFER(ts_defer_destroy, &ctx);
 	ASSERT(elk_device_info(elk_device_at(ctx, 0), &info));
-	ASSERT_EQ(info.custom_fc_count, 1);
-	ASSERT_EQ(info.custom_fcs[0].code, 0x64);
+	ASSERT_EQ(info.function_count, 1);
+	ASSERT_EQ(info.functions[0].id.modbus, 0x64);
+	ASSERT_EQ(strcmp(info.functions[0].name, "echo"), 0);
 }
 
-TEST(ApiBuildNamesAnInvalidFunctionCode)
+TEST(ApiBuildNamesAnInvalidFunction)
 {
 	elk_t*				ctx = NULL;
-	static const elk_function_code_t	codes[] = { { .code = 0x03 } };	/* built in */
+	static const elk_function_t	functions[] = { { .name = "fc", .id.modbus = 0x03, .fn = echo_function } };	/* built in */
 	const elk_device_options_t	device = {
 		.name = "d",
-		.function_codes = codes,
-		.function_code_count = ARRAY_COUNT(codes),
+		.functions = functions,
+		.function_count = ARRAY_COUNT(functions),
 	};
 	const elk_options_t		desc = { .devices = &device, .device_count = 1 };
 
 	ASSERT_EQ(elk_build(&ctx, &desc), ELK_ERR_INVALID);
 	ASSERT(ctx == NULL);
-	ASSERT(strstr(elk_last_error(NULL), "devices[d].function_codes[0]") != NULL);
+	ASSERT(strstr(elk_last_error(NULL), "devices[d].functions[0]") != NULL);
 }
 
 TEST(ApiBuildDeclaresCustomFaults)
@@ -3588,42 +3584,57 @@ static struct function_log
 
 /* Replies with the request data reversed, plus a live holding value; the first data byte picks
  * the other outcomes. */
-static int
-station_fn(void* user, elk_device_t* dev, uint8_t unit, uint8_t code, const uint8_t* data,
-	   size_t len, uint8_t* reply, size_t reply_cap, size_t* reply_len)
+static void
+station_fn(void* user, elk_device_t* dev, const elk_call_t* call, elk_reply_t* reply)
 {
-	double v = 0;
+	const uint8_t*	data = call->payload.modbus.data;
+	size_t		len  = call->payload.modbus.len;
+	double		v    = 0;
 
 	fn_log.calls++;
-	fn_log.unit = unit;
-	fn_log.code = code;
+	fn_log.unit = call->payload.modbus.unit_id;
+	fn_log.code = call->payload.modbus.function_code;
 	fn_log.len  = len;
 	memcpy(fn_log.data, data, len < sizeof(fn_log.data) ? len : sizeof(fn_log.data));
 	if (user)
 		(*(int*)user)++;
 	if (len > 0 && data[0] == 0xE0)
-		return data[1];
+	{
+		reply->kind = ELK_REPLY_EXCEPTION;
+		reply->code = data[1];
+		return;
+	}
 	if (len > 0 && data[0] == 0xE1)
-		return ELK_FUNCTION_NO_RESPONSE;
+	{
+		reply->kind = ELK_REPLY_NONE;
+		return;
+	}
 	if (len > 0 && data[0] == 0xE2)
 	{
-		memset(reply, 0xAB, reply_cap);
-		*reply_len = reply_cap;
-		return 0;
+		memset(reply->data, 0xAB, reply->cap);
+		reply->len = reply->cap;
+		return;
 	}
 	if (len > 0 && data[0] == 0xE3)
 	{
-		*reply_len = reply_cap + 1;
-		return 0;
+		reply->len = reply->cap + 1;
+		return;
 	}
 	if (len > 0 && data[0] == 0xE4)
-		return 300;
+	{
+		reply->kind = (elk_reply_kind_t)99;
+		return;
+	}
+	if (len > 0 && data[0] == 0xE5)
+	{
+		reply->kind = ELK_REPLY_EXCEPTION;	/* code 0 is not an exception */
+		return;
+	}
 	(void)elk_device_get_value(dev, ELK_HOLDING, 0, &v);
 	for (size_t i = 0; i < len; i++)
-		reply[i] = data[len - 1 - i];
-	reply[len]     = (uint8_t)v;
-	*reply_len     = len + 1;
-	return fn_log.result;
+		reply->data[i] = data[len - 1 - i];
+	reply->data[len] = (uint8_t)v;
+	reply->len       = len + 1;
 }
 
 static elk_device_t*
@@ -3636,11 +3647,12 @@ function_device(elk_t** ctx, int* user)
 	elk_add_device(*ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "fn", &dev);
 	(void)elk_device_add_point(dev, &p);
 	memset(&fn_log, 0, sizeof(fn_log));
-	ASSERT_EQ(elk_device_add_function_code(dev, 0x41, station_fn, user), ELK_OK);
+	ASSERT_EQ(elk_device_add_function(dev, &(elk_function_t){ .name = "station", .id.modbus = 0x41,
+								     .fn = station_fn, .user = user }), ELK_OK);
 	return dev;
 }
 
-TEST(ApiFunctionCodeAnswersWithTheCallbackReply)
+TEST(ApiFunctionAnswersWithTheCallbackReply)
 {
 	elk_t*	ctx = NULL;
 	DEFER(ts_defer_destroy, &ctx);
@@ -3656,11 +3668,12 @@ TEST(ApiFunctionCodeAnswersWithTheCallbackReply)
 	elk_device_set_value(dev, ELK_HOLDING, 0, 9);
 	ASSERT_EQ(hook_pdu(dev, req, sizeof(req), resp) == 5 && resp[4] == 9);
 	ASSERT_EQ(elk_device_info(dev, &info));
-	ASSERT_EQ(info.custom_fc_count == 1 && info.custom_fcs[0].code == 0x41 && info.custom_fcs[0].name[0] == 0);
+	ASSERT_EQ(info.function_count == 1 && info.functions[0].id.modbus == 0x41 &&
+		  strcmp(info.functions[0].name, "station") == 0);
 	ASSERT_EQ(dev->message_count == 2 && dev->com_event_count == 2);
 }
 
-TEST(ApiFunctionCodeExceptionNoResponseAndBrokenCallbacks)
+TEST(ApiFunctionExceptionNoResponseAndBrokenCallbacks)
 {
 	elk_t*	ctx = NULL;
 	DEFER(ts_defer_destroy, &ctx);
@@ -3671,6 +3684,7 @@ TEST(ApiFunctionCodeExceptionNoResponseAndBrokenCallbacks)
 	const u8	full[]  = { 0x41, 0xE2 };
 	const u8	over[]  = { 0x41, 0xE3 };
 	const u8	bad[]   = { 0x41, 0xE4 };
+	const u8	zero[]  = { 0x41, 0xE5 };
 	const u8	empty[] = { 0x41 };
 
 	ASSERT_EQ(hook_pdu(dev, exc, sizeof(exc), resp), 2);
@@ -3681,41 +3695,49 @@ TEST(ApiFunctionCodeExceptionNoResponseAndBrokenCallbacks)
 	ASSERT_EQ(resp[0] == 0x41 && resp[1] == 0xAB && resp[252] == 0xAB);
 	ASSERT_EQ(hook_pdu(dev, over, sizeof(over), resp), 2);	/* too long: exception 04 */
 	ASSERT_EQ(resp[0] == 0xC1 && resp[1] == 4);
-	ASSERT_EQ(hook_pdu(dev, bad, sizeof(bad), resp), 2);	/* result 300 */
+	ASSERT_EQ(hook_pdu(dev, bad, sizeof(bad), resp), 2);	/* unknown reply kind */
+	ASSERT_EQ(resp[0] == 0xC1 && resp[1] == 4);
+	ASSERT_EQ(hook_pdu(dev, zero, sizeof(zero), resp), 2);	/* exception code 0 */
 	ASSERT_EQ(resp[0] == 0xC1 && resp[1] == 4);
 	ASSERT_EQ(hook_pdu(dev, empty, sizeof(empty), resp), 2);
 	ASSERT_EQ(resp[0] == 0x41 && resp[1] == 7 && fn_log.len == 0);
 }
 
-static int
-noop_fn(void* user, elk_device_t* dev, uint8_t unit, uint8_t code, const uint8_t* data,
-	size_t len, uint8_t* reply, size_t reply_cap, size_t* reply_len)
+static void
+noop_fn(void* user, elk_device_t* dev, const elk_call_t* call, elk_reply_t* reply)
 {
-	(void)user; (void)dev; (void)unit; (void)code; (void)data; (void)len; (void)reply; (void)reply_cap;
-	*reply_len = 0;
-	return 0;
+	(void)user; (void)dev; (void)call; (void)reply;
 }
 
-TEST(ApiFunctionCodeRejectsBuiltinDuplicatesAndTheLimit)
+TEST(ApiFunctionRejectsBuiltinDuplicatesAndTheLimit)
 {
 	elk_t*	ctx = NULL;
 	DEFER(ts_defer_destroy, &ctx);
 	elk_device_t* dev = function_device(&ctx, NULL);
+	char	name[8];
 
-	ASSERT_EQ(elk_device_add_function_code(NULL, 0x42, noop_fn, NULL) != ELK_OK);
-	ASSERT_EQ(elk_device_add_function_code(dev, 0x42, NULL, NULL) != ELK_OK);
-	ASSERT_EQ(elk_device_add_function_code(dev, 0, noop_fn, NULL) != ELK_OK);
-	ASSERT_EQ(elk_device_add_function_code(dev, 128, noop_fn, NULL) != ELK_OK);
-	ASSERT_EQ(elk_device_add_function_code(dev, 0x03, noop_fn, NULL) != ELK_OK);	/* built in */
-	ASSERT_EQ(elk_device_add_function_code(dev, 0x2B, noop_fn, NULL) != ELK_OK);
-	ASSERT_EQ(elk_device_add_function_code(dev, 0x41, noop_fn, NULL) != ELK_OK);	/* duplicate */
+	ASSERT_EQ(elk_device_add_function(NULL, &(elk_function_t){ .name = "a", .id.modbus = 0x42, .fn = noop_fn }) != ELK_OK);
+	ASSERT_EQ(elk_device_add_function(dev, NULL) != ELK_OK);
+	ASSERT_EQ(elk_device_add_function(dev, &(elk_function_t){ .name = "a", .id.modbus = 0x42 }) != ELK_OK);	/* no callback */
+	ASSERT_EQ(elk_device_add_function(dev, &(elk_function_t){ .name = "a", .fn = noop_fn }) != ELK_OK);	/* no id */
+	ASSERT(strstr(elk_last_error(ctx), "id.modbus") != NULL);
+	ASSERT_EQ(elk_device_add_function(dev, &(elk_function_t){ .id.modbus = 0x42, .fn = noop_fn }) != ELK_OK);	/* no name */
+	ASSERT_EQ(elk_device_add_function(dev, &(elk_function_t){ .name = "Bad Name", .id.modbus = 0x42, .fn = noop_fn }) != ELK_OK);
+	ASSERT_EQ(elk_device_add_function(dev, &(elk_function_t){ .name = "a", .id.modbus = 128, .fn = noop_fn }) != ELK_OK);
+	ASSERT_EQ(elk_device_add_function(dev, &(elk_function_t){ .name = "a", .id.modbus = 0x03, .fn = noop_fn }) != ELK_OK);	/* built in */
+	ASSERT_EQ(elk_device_add_function(dev, &(elk_function_t){ .name = "a", .id.modbus = 0x2B, .fn = noop_fn }) != ELK_OK);
+	ASSERT_EQ(elk_device_add_function(dev, &(elk_function_t){ .name = "a", .id.modbus = 0x41, .fn = noop_fn }) != ELK_OK);	/* duplicate code */
+	ASSERT_EQ(elk_device_add_function(dev, &(elk_function_t){ .name = "station", .id.modbus = 0x42, .fn = noop_fn }) != ELK_OK);	/* duplicate name */
 	for (uint8_t c = 0x42; c <= 0x48; c++)
-		ASSERT_EQ(elk_device_add_function_code(dev, c, noop_fn, NULL), ELK_OK);
-	ASSERT_EQ(elk_device_add_function_code(dev, 0x49, noop_fn, NULL) != ELK_OK);	/* ninth */
+	{
+		snprintf(name, sizeof(name), "f%u", c);
+		ASSERT_EQ(elk_device_add_function(dev, &(elk_function_t){ .name = name, .id.modbus = c, .fn = noop_fn }), ELK_OK);
+	}
+	ASSERT_EQ(elk_device_add_function(dev, &(elk_function_t){ .name = "ninth", .id.modbus = 0x49, .fn = noop_fn }) != ELK_OK);
 }
 
 #if WITH_CONFIG
-TEST(ApiFunctionCodeConflictsWithConfigAndSharesFaultsAndListenOnly)
+TEST(ApiFunctionConflictsWithConfigAndSharesFaultsAndListenOnly)
 {
 	char		path[] = "/tmp/elk-api-XXXXXX";
 	elk_device_t* dev = NULL;
@@ -3727,14 +3749,15 @@ TEST(ApiFunctionCodeConflictsWithConfigAndSharesFaultsAndListenOnly)
 	rng_t		rng;
 
 	ASSERT_EQ(write_config(path,
-		"(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable (static 7)) (function-code 66 \"cfg\" (on \"01\" (reply \"AA\"))) (fault (kind error) (code 6) (percent 100)))\n"));
+		"(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable (static 7)) (function \"cfg\" (id (modbus 66)) (on (modbus \"01\") (reply \"AA\"))) (fault (kind error) (code 6) (percent 100)))\n"));
 	ASSERT_EQ(elk_load_config(ts_ctx, path), ELK_OK);
 	dev = elk_find_device(ts_ctx, 1);
-	ASSERT_EQ(elk_device_add_function_code(dev, 66, noop_fn, NULL) != ELK_OK);	/* defined by config */
-	ASSERT_EQ(elk_device_add_function_code(dev, 0x41, station_fn, NULL), ELK_OK);
-	ASSERT_EQ(elk_device_info(dev, &info) && info.custom_fc_count == 2);
-	ASSERT_EQ(info.custom_fcs[0].code == 66 && strcmp(info.custom_fcs[0].name, "cfg") == 0);
-	ASSERT_EQ(info.custom_fcs[1].code == 0x41 && info.custom_fcs[1].name[0] == 0);
+	ASSERT_EQ(elk_device_add_function(dev, &(elk_function_t){ .name = "other", .id.modbus = 66, .fn = noop_fn }) != ELK_OK);	/* code defined by config */
+	ASSERT_EQ(elk_device_add_function(dev, &(elk_function_t){ .name = "cfg", .id.modbus = 67, .fn = noop_fn }) != ELK_OK);	/* name defined by config */
+	ASSERT_EQ(elk_device_add_function(dev, &(elk_function_t){ .name = "station", .id.modbus = 0x41, .fn = station_fn }), ELK_OK);
+	ASSERT_EQ(elk_device_info(dev, &info) && info.function_count == 2);
+	ASSERT_EQ(info.functions[0].id.modbus == 66 && strcmp(info.functions[0].name, "cfg") == 0);
+	ASSERT_EQ(info.functions[1].id.modbus == 0x41 && strcmp(info.functions[1].name, "station") == 0);
 	rng_seed(&rng, 1);
 	ASSERT_EQ(modbus_handle_request(dev, &rng, 0, req, sizeof(req), resp, &decision) > 0);
 	ASSERT_EQ(decision.exception_code, 6);	/* the fault still replaces the answer */
