@@ -115,10 +115,10 @@ main(void)
 	F(DO, gateway_unit); F(DO, function_codes); F(DO, function_code_count);
 	F(DO, custom_faults); F(DO, custom_fault_count);
 	F(DO, file_records); F(DO, file_record_count); F(DO, fifos); F(DO, fifo_count);
-	F(DO, canopen_objects); F(DO, canopen_object_count); F(DO, id_objects);
-	F(DO, id_object_count); F(DO, server_id_data); F(DO, server_id_data_len);
-	F(DO, com_events); F(DO, com_event_count); F(DO, server_id); F(DO, has_run_indicator);
-	F(DO, run_indicator); F(DO, exception_status); F(DO, com_busy);
+	F(DO, canopen_objects); F(DO, canopen_object_count); F(DO, device_id_objects);
+	F(DO, device_id_object_count); F(DO, server_id_additional_data); F(DO, server_id_additional_data_len);
+	F(DO, com_event_log); F(DO, com_event_log_count); F(DO, server_id); F(DO, has_run_indicator);
+	F(DO, run_indicator); F(DO, exception_status); F(DO, com_status);
 	typedef elk_id_object_t IO;
 	typedef elk_file_record_t REC;
 	typedef elk_fifo_t FI;

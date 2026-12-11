@@ -2701,18 +2701,18 @@ build_device_data(elk_t* ctx, elk_device_t* dev, const elk_device_options_t* d, 
 		if (result != ELK_OK)
 			return entry_fail(ctx, result, where);
 	}
-	for (u32 j = 0; j < d->id_object_count; j++)
+	for (u32 j = 0; j < d->device_id_object_count; j++)
 	{
-		const elk_id_object_t*	o = &d->id_objects[j];
+		const elk_id_object_t*	o = &d->device_id_objects[j];
 		const char*		error = NULL;
 
-		snprintf(where, sizeof(where), "%s.id_objects[%u]", parent, j);
+		snprintf(where, sizeof(where), "%s.device_id_objects[%u]", parent, j);
 		if (!o->value)
 			return fail(ctx, ELK_ERR_INVALID, "%s: value is required", where);
 		/* Extended ids are checked on insert; a standard one would be overwritten silently. */
 		for (u32 k = 0; k < j; k++)
 		{
-			if (d->id_objects[k].id == o->id)
+			if (d->device_id_objects[k].id == o->id)
 				return fail(ctx, ELK_ERR_INVALID, "%s: object %u is configured more than once",
 					    where, o->id);
 		}
@@ -2720,21 +2720,21 @@ build_device_data(elk_t* ctx, elk_device_t* dev, const elk_device_options_t* d, 
 		if (error)
 			return fail(ctx, ELK_ERR_INVALID, "%s: object %u %s", where, o->id, error);
 	}
-	if (d->server_id_data_len > DEVICE_SERVER_ID_ADDITIONAL_DATA_MAX)
-		return fail(ctx, ELK_ERR_INVALID, "%s.server_id_data has %u bytes, at most %d fit",
-			    parent, d->server_id_data_len, DEVICE_SERVER_ID_ADDITIONAL_DATA_MAX);
-	if (d->com_event_count > DEVICE_MAX_COM_EVENTS)
-		return fail(ctx, ELK_ERR_INVALID, "%s.com_events has %u events, at most %d fit",
-			    parent, d->com_event_count, DEVICE_MAX_COM_EVENTS);
-	if (d->server_id_data_len)
-		memcpy(dev->server_id_additional_data, d->server_id_data, d->server_id_data_len);
-	dev->server_id_additional_data_len = (u8)d->server_id_data_len;
-	if (d->com_event_count)
-		memcpy(dev->com_events, d->com_events, d->com_event_count);
-	dev->com_event_log_count = (u16)d->com_event_count;
+	if (d->server_id_additional_data_len > DEVICE_SERVER_ID_ADDITIONAL_DATA_MAX)
+		return fail(ctx, ELK_ERR_INVALID, "%s.server_id_additional_data has %u bytes, at most %d fit",
+			    parent, d->server_id_additional_data_len, DEVICE_SERVER_ID_ADDITIONAL_DATA_MAX);
+	if (d->com_event_log_count > DEVICE_MAX_COM_EVENTS)
+		return fail(ctx, ELK_ERR_INVALID, "%s.com_event_log has %u events, at most %d fit",
+			    parent, d->com_event_log_count, DEVICE_MAX_COM_EVENTS);
+	if (d->server_id_additional_data_len)
+		memcpy(dev->server_id_additional_data, d->server_id_additional_data, d->server_id_additional_data_len);
+	dev->server_id_additional_data_len = (u8)d->server_id_additional_data_len;
+	if (d->com_event_log_count)
+		memcpy(dev->com_events, d->com_event_log, d->com_event_log_count);
+	dev->com_event_log_count = (u16)d->com_event_log_count;
 	dev->server_id        = d->server_id;
 	dev->exception_status = d->exception_status;
-	dev->com_status       = d->com_busy ? 0xFFFF : 0;
+	dev->com_status       = d->com_status;
 	if (d->has_run_indicator)
 		dev->run_indicator = d->run_indicator;
 	return ELK_OK;
@@ -2819,12 +2819,12 @@ elk_build(elk_t** out, const elk_options_t* options)
 			return build_options_error("%s.fifo_count is not 0 but fifos is NULL", device_where);
 		if (options->devices[i].canopen_object_count && !options->devices[i].canopen_objects)
 			return build_options_error("%s.canopen_object_count is not 0 but canopen_objects is NULL", device_where);
-		if (options->devices[i].id_object_count && !options->devices[i].id_objects)
-			return build_options_error("%s.id_object_count is not 0 but id_objects is NULL", device_where);
-		if (options->devices[i].server_id_data_len && !options->devices[i].server_id_data)
-			return build_options_error("%s.server_id_data_len is not 0 but server_id_data is NULL", device_where);
-		if (options->devices[i].com_event_count && !options->devices[i].com_events)
-			return build_options_error("%s.com_event_count is not 0 but com_events is NULL", device_where);
+		if (options->devices[i].device_id_object_count && !options->devices[i].device_id_objects)
+			return build_options_error("%s.device_id_object_count is not 0 but device_id_objects is NULL", device_where);
+		if (options->devices[i].server_id_additional_data_len && !options->devices[i].server_id_additional_data)
+			return build_options_error("%s.server_id_additional_data_len is not 0 but server_id_additional_data is NULL", device_where);
+		if (options->devices[i].com_event_log_count && !options->devices[i].com_event_log)
+			return build_options_error("%s.com_event_log_count is not 0 but com_event_log is NULL", device_where);
 	}
 
 	result = context_create(out, build_arena_reserve(options));

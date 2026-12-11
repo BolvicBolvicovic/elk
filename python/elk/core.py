@@ -1126,13 +1126,13 @@ class BuildDevice:
     @param file_records `(file, record, values)` entries, like `Device.add_file_record()`.
     @param fifos `(address, values)` entries, like `Device.add_fifo()`.
     @param canopen_objects `(node, index, subindex, data)` entries, like `Device.add_canopen_object()`.
-    @param id_objects Identification texts by object id: an IdObject, or 128-255 for an extended one.
+    @param device_id_objects Identification texts by object id: an IdObject, or 128-255 for an extended one.
     @param server_id Server id byte of Report Server ID (FC 17).
     @param run_indicator Run indicator byte of FC 17; None keeps 255 (run).
-    @param server_id_data Additional data of FC 17.
+    @param server_id_additional_data Additional data of FC 17.
     @param exception_status Byte of Read Exception Status (FC 07).
-    @param com_busy FC 11 and 12 report busy instead of ready.
-    @param com_events Event bytes of Get Comm Event Log (FC 12).
+    @param com_status Status word of FC 11 and 12: 0 ready, 65535 busy.
+    @param com_event_log Event bytes of Get Comm Event Log (FC 12).
     """
     name: Optional[str] = None
     ids: Union[ProtocolIds, int] = 0
@@ -1147,13 +1147,13 @@ class BuildDevice:
     file_records: Sequence[Tuple[int, int, Sequence[int]]] = ()
     fifos: Sequence[Tuple[int, Sequence[int]]] = ()
     canopen_objects: Sequence[Tuple[int, int, int, bytes]] = ()
-    id_objects: Mapping[int, str] = field(default_factory=dict)
+    device_id_objects: Mapping[int, str] = field(default_factory=dict)
     server_id: int = 0
     run_indicator: Optional[int] = None
-    server_id_data: bytes = b""
+    server_id_additional_data: bytes = b""
     exception_status: int = 0
-    com_busy: bool = False
-    com_events: bytes = b""
+    com_status: int = 0
+    com_event_log: bytes = b""
 
 
 def _registers(values):
@@ -1188,23 +1188,23 @@ def _device_data_c(spec, d, keep):
         o.subindex = _u(subindex, "subindex", 256)
         o.data, length = _bytes_c(data)
         o.length = _u(length, "CANopen length", 65536)
-    ids = (_lib.IdObjectC * max(len(spec.id_objects), 1))()
-    for entry, (number, value) in zip(ids, spec.id_objects.items()):
+    ids = (_lib.IdObjectC * max(len(spec.device_id_objects), 1))()
+    for entry, (number, value) in zip(ids, spec.device_id_objects.items()):
         entry.id = _u(number, "identification object id", 256)
         entry.value = _text(value)
         keep.append(entry.value)
     d.file_records, d.file_record_count = records, len(spec.file_records)
     d.fifos, d.fifo_count = fifos, len(spec.fifos)
     d.canopen_objects, d.canopen_object_count = objects, len(spec.canopen_objects)
-    d.id_objects, d.id_object_count = ids, len(spec.id_objects)
-    d.server_id_data, d.server_id_data_len = _bytes_c(spec.server_id_data)
-    d.com_events, d.com_event_count = _bytes_c(spec.com_events)
+    d.device_id_objects, d.device_id_object_count = ids, len(spec.device_id_objects)
+    d.server_id_additional_data, d.server_id_additional_data_len = _bytes_c(spec.server_id_additional_data)
+    d.com_event_log, d.com_event_log_count = _bytes_c(spec.com_event_log)
     d.server_id = _u(spec.server_id, "server_id", 256)
     d.has_run_indicator = spec.run_indicator is not None
     if spec.run_indicator is not None:
         d.run_indicator = _u(spec.run_indicator, "run_indicator", 256)
     d.exception_status = _u(spec.exception_status, "exception_status", 256)
-    d.com_busy = bool(spec.com_busy)
+    d.com_status = _u(spec.com_status, "com_status", 65536)
     keep.extend([records, fifos, objects, ids])
 
 

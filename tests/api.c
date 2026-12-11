@@ -401,16 +401,16 @@ TEST(ApiBuildDeclaresDeviceData)
 		.fifo_count = 1,
 		.canopen_objects = &object,
 		.canopen_object_count = 1,
-		.id_objects = ids,
-		.id_object_count = ARRAY_COUNT(ids),
-		.server_id_data = bytes,
-		.server_id_data_len = 2,
-		.com_events = bytes,
-		.com_event_count = 2,
+		.device_id_objects = ids,
+		.device_id_object_count = ARRAY_COUNT(ids),
+		.server_id_additional_data = bytes,
+		.server_id_additional_data_len = 2,
+		.com_event_log = bytes,
+		.com_event_log_count = 2,
 		.server_id = 42,
 		.has_run_indicator = true,
 		.exception_status = 5,
-		.com_busy = true,
+		.com_status = 0xFFFF,
 	};
 	const elk_options_t		desc = { .devices = &device, .device_count = 1 };
 	uint16_t			read[2] = { 0 };
@@ -443,17 +443,17 @@ TEST(ApiBuildNamesInvalidDeviceData)
 	static const elk_id_object_t	twice[] = { { .id = 0, .value = "a" }, { .id = 0, .value = "b" } };
 	static const elk_id_object_t	range = { .id = 7, .value = "a" };
 	static const elk_fifo_t		fifos[] = { { .address = 1 }, { .address = 1 } };
-	elk_device_options_t		device = { .name = "d", .id_objects = twice, .id_object_count = 2 };
+	elk_device_options_t		device = { .name = "d", .device_id_objects = twice, .device_id_object_count = 2 };
 	const elk_options_t		desc = { .devices = &device, .device_count = 1 };
 
-	build_fails_with(&desc, "devices[d].id_objects[1]");
-	device.id_objects = &range;
-	device.id_object_count = 1;
-	build_fails_with(&desc, "devices[d].id_objects[0]");
+	build_fails_with(&desc, "devices[d].device_id_objects[1]");
+	device.device_id_objects = &range;
+	device.device_id_object_count = 1;
+	build_fails_with(&desc, "devices[d].device_id_objects[0]");
 	device = (elk_device_options_t){ .name = "d", .fifos = fifos, .fifo_count = 2 };
 	build_fails_with(&desc, "devices[d].fifos[1]");
-	device = (elk_device_options_t){ .name = "d", .com_event_count = 1 };
-	build_fails_with(&desc, "devices[d].com_event_count");
+	device = (elk_device_options_t){ .name = "d", .com_event_log_count = 1 };
+	build_fails_with(&desc, "devices[d].com_event_log_count");
 }
 
 /* elk_build() applies the checks a config applies (#199). */

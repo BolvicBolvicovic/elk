@@ -1841,20 +1841,20 @@ struct elk_device_options_t
 	uint32_t			fifo_count;	/**< number of entries in `fifos` */
 	const elk_canopen_object_t*	canopen_objects;	/**< CANopen objects (FC 43 / 13), copied */
 	uint32_t			canopen_object_count;	/**< number of entries in `canopen_objects` */
-	const elk_id_object_t*		id_objects;	/**< identification objects (FC 43 / 14), each id
+	const elk_id_object_t*		device_id_objects;	/**< identification objects (FC 43 / 14), each id
 							     once, at most 32 from 128 up, copied */
-	uint32_t			id_object_count;	/**< number of entries in `id_objects` */
-	const uint8_t*			server_id_data;	/**< additional data of Report Server ID
+	uint32_t			device_id_object_count;	/**< number of entries in `device_id_objects` */
+	const uint8_t*			server_id_additional_data;	/**< additional data of Report Server ID
 							     (FC 17), copied */
-	uint32_t			server_id_data_len;	/**< bytes of `server_id_data`, at most 249 */
-	const uint8_t*			com_events;	/**< event bytes of Get Comm Event Log (FC 12),
+	uint32_t			server_id_additional_data_len;	/**< bytes of `server_id_additional_data`, at most 249 */
+	const uint8_t*			com_event_log;	/**< event bytes of Get Comm Event Log (FC 12),
 							     copied */
-	uint32_t			com_event_count;	/**< number of entries in `com_events`, at most 64 */
+	uint32_t			com_event_log_count;	/**< number of entries in `com_event_log`, at most 64 */
 	uint8_t				server_id;	/**< server id byte of Report Server ID (FC 17) */
 	bool				has_run_indicator;	/**< use `run_indicator` instead of 255 */
 	uint8_t				run_indicator;	/**< run indicator byte of FC 17 (255 run, 0 off) */
 	uint8_t				exception_status;	/**< byte of Read Exception Status (FC 07) */
-	bool				com_busy;	/**< FC 11 and 12 report busy (0xFFFF) instead of ready */
+	uint16_t			com_status;	/**< status word of FC 11 and 12: 0 ready, 65535 busy */
 };
 
 /**

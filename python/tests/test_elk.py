@@ -849,14 +849,14 @@ class BuildTest(unittest.TestCase):
             file_records=[(4, 7, [11, 12])],
             fifos=[(100, [1, 2, 3]), (101, [])],
             canopen_objects=[(1, 0x1000, 0, b"\x92\x01")],
-            id_objects={elk.IdObject.VENDOR_NAME: "acme", 0x80: "extra"},
+            device_id_objects={elk.IdObject.VENDOR_NAME: "acme", 0x80: "extra"},
         )]))
         self.addCleanup(ctx.close)
         dev = ctx.devices[0]
         self.assertEqual(dev.read_file_records(4, 7, 2), [11, 12])
         self.assertEqual(dev.read_canopen(1, 0x1000, 0, 2), b"\x92\x01")
-        with self.assertRaisesRegex(elk.ElkError, r"devices\[d\]\.id_objects\[0\]"):
-            elk.Context.build(elk.BuildDesc(devices=[elk.BuildDevice(name="d", id_objects={9: "x"})]))
+        with self.assertRaisesRegex(elk.ElkError, r"devices\[d\]\.device_id_objects\[0\]"):
+            elk.Context.build(elk.BuildDesc(devices=[elk.BuildDevice(name="d", device_id_objects={9: "x"})]))
 
     def test_build_declares_custom_faults(self):
         def handler(dev, target, access, fired):

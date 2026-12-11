@@ -52,17 +52,17 @@ struct elk_device_options_t
     uint32_t                    fifo_count;
     const elk_canopen_object_t* canopen_objects;    /* FC 43 / 13 */
     uint32_t                    canopen_object_count;
-    const elk_id_object_t*      id_objects;         /* FC 43 / 14 */
-    uint32_t                    id_object_count;
-    const uint8_t*              server_id_data;     /* FC 17 additional data */
-    uint32_t                    server_id_data_len;
-    const uint8_t*              com_events;         /* FC 12 event bytes */
-    uint32_t                    com_event_count;
+    const elk_id_object_t*      device_id_objects;         /* FC 43 / 14 */
+    uint32_t                    device_id_object_count;
+    const uint8_t*              server_id_additional_data;     /* FC 17 additional data */
+    uint32_t                    server_id_additional_data_len;
+    const uint8_t*              com_event_log;        /* FC 12 event bytes */
+    uint32_t                    com_event_log_count;
     uint8_t                     server_id;          /* FC 17 */
     bool                        has_run_indicator;  /* false = 255 (run) */
     uint8_t                     run_indicator;
     uint8_t                     exception_status;   /* FC 07 */
-    bool                        com_busy;           /* FC 11 and 12 */
+    uint16_t                    com_status;         /* FC 11 and 12: 0 or 65535 */
 };
 ```
 
@@ -181,8 +181,8 @@ as with `Context.serve()`: drive them with `Context.serve_all()`, `Endpoint.step
 `Endpoint.start()`; `Context.endpoints` returns the created `Endpoint` objects, so their faults
 can be changed later. A `BuildDevice` also takes the data fields: `file_records=[(file, record,
 values)]`, `fifos=[(address, values)]`, `canopen_objects=[(node, index, subindex, data)]`,
-`id_objects={elk.IdObject.VENDOR_NAME: "acme"}`, `server_id`, `run_indicator`, `server_id_data`,
-`exception_status`, `com_busy` and `com_events`. On failure `Context.build()` closes the half-built context and raises
+`device_id_objects={elk.IdObject.VENDOR_NAME: "acme"}`, `server_id`, `run_indicator`, `server_id_additional_data`,
+`exception_status`, `com_status` and `com_event_log`. On failure `Context.build()` closes the half-built context and raises
 `ElkError`.
 
 ## Current scope
