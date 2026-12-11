@@ -45,6 +45,42 @@ TEST(DeviceStoresStaticValue)
 	ASSERT_EQ(out, 42);
 }
 
+TEST(DeviceFindsMqttClashAndRejectsSelfLag)
+{
+	arena_t*	arena = ARENA_ALLOC();
+	DEFER(ts_defer_arena_release, &arena);
+	device_t*	a       = fresh_device(arena);
+	device_t*	b       = fresh_device(arena);
+	device_t*	devices[2] = { a, b };
+	point_t		p       = static_point(SPACE_HOLDING, 1, VT_U16, 0);
+	point_t		lag     = static_point(SPACE_HOLDING, 2, VT_U16, 0);
+	u32		point   = 9;
+	u32		other   = 9;
+
+	p.mqtt_topic = "b/c";
+	snprintf(a->mqtt_prefix, sizeof(a->mqtt_prefix), "/a");
+	snprintf(b->mqtt_prefix, sizeof(b->mqtt_prefix), "a/b");
+	ASSERT_EQ(device_add_point(a, &p), NULL);
+	p.mqtt_topic = "/c";
+	ASSERT_EQ(device_add_point(b, &p), NULL);
+
+	ASSERT(device_find_mqtt_clash(devices, 2, b, b->mqtt_prefix, &point, &other) == a);
+	ASSERT_EQ(point, 0);
+	ASSERT_EQ(other, 0);
+	ASSERT(device_find_mqtt_clash(devices, 2, b, "", &point, &other) == NULL);
+	ASSERT(device_find_mqtt_clash(devices, 2, b, "z", &point, &other) == NULL);
+
+	lag.kind = POINT_MODEL;
+	lag.model.shape = MODEL_LAG;
+	lag.model.target_is_point = true;
+	lag.model.tau_ms = 10;
+	lag.model.target_space = SPACE_HOLDING;
+	lag.model.target_address = 2;
+	ASSERT_MSG(device_add_point(a, &lag) != NULL, "a lag must not follow itself");
+	lag.model.target_address = 1;
+	ASSERT_EQ(device_add_point(a, &lag), NULL);
+}
+
 TEST(DeviceRejectsUndefinedAndOutOfRange)
 {
 	arena_t*	arena = ARENA_ALLOC();

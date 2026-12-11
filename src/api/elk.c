@@ -364,23 +364,19 @@ load_config(elk_t* ctx, const char* text, const char* source)
 	for (u32 i = 0; i < loaded.device_count; i++)
 	{
 		const device_t*	dev = loaded.devices[i];
+		u32		point = 0;
+		u32		other_point = 0;
+		const device_t*	owner = device_find_mqtt_clash(ctx->devices, ctx->device_count, dev,
+								       dev->mqtt_prefix, &point, &other_point);
 
-		for (u32 p = 0; dev->mqtt_prefix[0] && p < dev->point_count; p++)
+		if (owner)
 		{
-			char		path[DEVICE_MQTT_PATH_MAX];
-			const device_t*	owner;
-			u32		index = 0;
+			char	path[DEVICE_MQTT_PATH_MAX];
 
-			if (!dev->points[p].mqtt_topic)
-				continue;
-			device_mqtt_path(dev->mqtt_prefix, dev->points[p].mqtt_topic, path);
-			owner = device_mqtt_find(ctx->devices, ctx->device_count, path, NULL, &index);
-			if (owner)
-			{
-				fail(ctx, ELK_ERR_CONFIG, "devices '%s' and '%s' publish the same mqtt topic '%s'",
-				     owner->name, dev->name, path);
-				goto done;
-			}
+			device_mqtt_path(dev->mqtt_prefix, dev->points[point].mqtt_topic, path);
+			fail(ctx, ELK_ERR_CONFIG, "devices '%s' and '%s' publish the same mqtt topic '%s'",
+			     owner->name, dev->name, path);
+			goto done;
 		}
 	}
 	for (u32 i = 0; i < loaded.device_count; i++)
@@ -1144,12 +1140,6 @@ elk_device_add_point(elk_device_t* dev, const elk_point_t* in)
 	error = point_from_public(in, &point);
 	if (error)
 		return fail(ctx, ELK_ERR_INVALID, "%s", error);
-	if (in->kind == ELK_POINT_LAG &&
-	    point.model.target_is_point &&
-	    (space_kind_t)point.model.target_space == point.space &&
-	    point.model.target_address == point.address)
-		return fail(ctx, ELK_ERR_INVALID, "a lag cannot follow itself");
-
 	if (point.mqtt_topic &&
 	    point.mqtt_topic[0] &&
 	    device_mqtt_topic_ok(point.mqtt_topic) &&
@@ -2065,11 +2055,20 @@ elk_device_set_mqtt_prefix(elk_device_t* dev, const char* prefix)
 	if (!device_mqtt_prefix_ok(prefix))
 		return fail(ctx, ELK_ERR_INVALID,
 			    "mqtt prefix must be at most 127 bytes without '+' or '#'");
-	for (u32 i = 0; prefix[0] && i < dev->point_count; i++)
 	{
-		if (dev->points[i].mqtt_topic &&
-		    mqtt_topic_clash(ctx, dev, prefix, dev->points[i].mqtt_topic) != ELK_OK)
-			return ELK_ERR_INVALID;
+		u32		point = 0;
+		u32		other_point = 0;
+		const device_t*	owner = device_find_mqtt_clash(ctx->devices, ctx->device_count, dev, prefix,
+								       &point, &other_point);
+
+		if (owner)
+		{
+			char	path[DEVICE_MQTT_PATH_MAX];
+
+			device_mqtt_path(prefix, dev->points[point].mqtt_topic, path);
+			return fail(ctx, ELK_ERR_INVALID, "devices '%s' and '%s' would publish the same mqtt topic '%s'",
+				    owner->name, dev->name, path);
+		}
 	}
 	snprintf(dev->mqtt_prefix, sizeof(dev->mqtt_prefix), "%s", prefix);
 	return ELK_OK;
@@ -2615,11 +2614,10 @@ build_device(elk_t* ctx, const elk_device_options_t* d, const char* device_where
 		if (result != ELK_OK)
 			return entry_fail(ctx, result, where);
 	}
-	for (u32 j = 0; j < d->point_count; j++)
+	if (device_find_topic_without_prefix(dev) != DEVICE_MAX_POINTS)
 	{
-		if (!d->points[j].id.mqtt ||
-		    dev->mqtt_prefix[0])
-			continue;
+		u32	j = device_find_topic_without_prefix(dev);
+
 		entry_where(where, sizeof(where), device_where, "points", d->points[j].name, j);
 		return fail(ctx, ELK_ERR_INVALID,
 			    "%s: the point has an mqtt topic but the device has no mqtt prefix (id.mqtt)", where);

@@ -361,6 +361,12 @@ validate_point(const device_t* dev, const point_t* point)
 	    width > ADDRESS_SPACE_SIZE - point->address))
 		return "point does not fit before address 65535";
 
+	if (mapped &&
+	    model_needs_target(&point->model) &&
+	    point->model.target_space == (u32)point->space &&
+	    point->model.target_address == point->address)
+		return "a lag cannot follow itself";
+
 	if (dev->point_count >= DEVICE_MAX_POINTS)
 		return "too many points on one device (max 8192)";
 
@@ -546,6 +552,40 @@ device_mqtt_find(device_t* const* devices, u32 count, const char* path,
 		}
 	}
 	return NULL;
+}
+
+const device_t*
+device_find_mqtt_clash(device_t* const* devices, u32 count, const device_t* dev, const char* prefix,
+		       u32* point, u32* other_point)
+{
+	for (u32 p = 0; prefix[0] && p < dev->point_count; p++)
+	{
+		char		path[DEVICE_MQTT_PATH_MAX];
+		const device_t*	other;
+
+		if (!dev->points[p].mqtt_topic)
+			continue;
+		device_mqtt_path(prefix, dev->points[p].mqtt_topic, path);
+		other = device_mqtt_find(devices, count, path, dev, other_point);
+		if (other)
+		{
+			*point = p;
+			return other;
+		}
+	}
+	return NULL;
+}
+
+u32
+device_find_topic_without_prefix(const device_t* dev)
+{
+	for (u32 i = 0; !dev->mqtt_prefix[0] && i < dev->point_count; i++)
+	{
+		if (dev->points[i].mqtt_topic &&
+		    dev->points[i].mqtt_topic[0])
+			return i;
+	}
+	return DEVICE_MAX_POINTS;
 }
 
 const char*
