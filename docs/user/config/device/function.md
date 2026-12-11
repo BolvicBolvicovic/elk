@@ -24,8 +24,8 @@ none: undefined function codes get exception 01 (illegal function)
 A function is declared once, with its address in each protocol in `(id ...)` and one `(on ...)` case per
 request it answers. Like a [point](../points/point.md), it names the protocols that reach it; Modbus is the
 only one that does for now, so `(id ...)` takes `(modbus CODE)` and each case a `(modbus "HEX PREFIX")`
-selector. A case with the selector of a protocol the function has no id for would never match, and
-another protocol adds its own id member and selector without changing this form.
+selector, and a case must name at least one. Other selectors are refused until a protocol adds its own;
+that protocol brings its own id member and selector without changing this form.
 
 The Modbus specification reserves 65-72 and 100-110 for user-defined codes, but any code 1-127 that
 elk does not implement is allowed, because real products use others too.
