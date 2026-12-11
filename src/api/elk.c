@@ -2747,6 +2747,82 @@ build_device_data(elk_t* ctx, elk_device_t* dev, const elk_device_options_t* d, 
 	return ELK_OK;
 }
 
+/**
+ * @brief Adds one device of a description to the context, with everything that needs no remote
+ *        and no endpoint: the gateway and the faults are set after those exist.
+ */
+static elk_result_t
+build_device(elk_t* ctx, const elk_device_options_t* d, const char* device_where, elk_device_t** out)
+{
+	elk_device_t*	dev;
+	elk_result_t	result;
+	char		where[256];
+
+	result = elk_add_device(ctx, &d->id, d->name, &dev);
+	if (result != ELK_OK)
+		return entry_fail(ctx, result, device_where);
+	for (u32 j = 0; j < d->point_count; j++)
+	{
+		entry_where(where, sizeof(where), device_where, "points", d->points[j].name, j);
+		result = elk_device_add_point(dev, &d->points[j]);
+		if (result != ELK_OK)
+			return entry_fail(ctx, result, where);
+	}
+	result = build_device_data(ctx, dev, d, device_where);
+	if (result != ELK_OK)
+		return result;
+	for (u32 j = 0; j < d->function_code_count; j++)
+	{
+		snprintf(where, sizeof(where), "%s.function_codes[%u]", device_where, j);
+		result = elk_device_add_function_code(dev, d->function_codes[j].code,
+						      d->function_codes[j].fn, d->function_codes[j].user);
+		if (result != ELK_OK)
+			return entry_fail(ctx, result, where);
+	}
+	for (u32 j = 0; j < d->point_count; j++)
+	{
+		if (!d->points[j].id.mqtt ||
+		    dev->mqtt_prefix[0])
+			continue;
+		entry_where(where, sizeof(where), device_where, "points", d->points[j].name, j);
+		return fail(ctx, ELK_ERR_INVALID,
+			    "%s: the point has an mqtt topic but the device has no mqtt prefix (id.mqtt)", where);
+	}
+	for (u32 j = 0; j < d->custom_fault_count; j++)
+	{
+		snprintf(where, sizeof(where), "%s.custom_faults[%u]", device_where, j);
+		for (u32 k = 0; k < j; k++)
+		{
+			if (strncmp(d->custom_faults[k].name, d->custom_faults[j].name,
+				    sizeof(d->custom_faults[j].name)) == 0)
+				return fail(ctx, ELK_ERR_INVALID, "%s: custom_faults[%u] has the same name '%.*s'",
+					    where, k, (int)sizeof(d->custom_faults[j].name),
+					    d->custom_faults[j].name);
+		}
+		result = elk_device_set_custom_fault(dev, &d->custom_faults[j]);
+		if (result != ELK_OK)
+			return entry_fail(ctx, result, where);
+	}
+	if (d->any_unit)
+	{
+		snprintf(where, sizeof(where), "%s.any_unit", device_where);
+		result = elk_device_set_any_unit(dev, true);
+		if (result != ELK_OK)
+			return entry_fail(ctx, result, where);
+	}
+	for (u32 j = 0; j < d->endpoint_count; j++)
+	{
+		entry_where(where, sizeof(where), device_where, "endpoints", d->endpoints[j], j);
+		if (!d->endpoints[j])
+			return fail(ctx, ELK_ERR_INVALID, "%s: endpoint id is NULL", where);
+		result = elk_device_add_endpoint(dev, d->endpoints[j]);
+		if (result != ELK_OK)
+			return entry_fail(ctx, result, where);
+	}
+	*out = dev;
+	return ELK_OK;
+}
+
 /** @brief The most a build reserves up front; the arena still chains when a description needs more. */
 #define BUILD_ARENA_MAX	MB(256)
 
@@ -2845,69 +2921,9 @@ elk_build(elk_t** out, const elk_options_t* options)
 		char				device_where[80];
 
 		entry_where(device_where, sizeof(device_where), NULL, "devices", d->name, i);
-		result = elk_add_device(ctx, &d->id, d->name, &devices[i]);
-		if (result != ELK_OK)
-			return build_abort(out, entry_fail(ctx, result, device_where));
-		for (u32 j = 0; j < d->point_count; j++)
-		{
-			entry_where(where, sizeof(where), device_where, "points", d->points[j].name, j);
-			result = elk_device_add_point(devices[i], &d->points[j]);
-			if (result != ELK_OK)
-				return build_abort(out, entry_fail(ctx, result, where));
-		}
-		result = build_device_data(ctx, devices[i], d, device_where);
+		result = build_device(ctx, d, device_where, &devices[i]);
 		if (result != ELK_OK)
 			return build_abort(out, result);
-		for (u32 j = 0; j < d->function_code_count; j++)
-		{
-			snprintf(where, sizeof(where), "%s.function_codes[%u]", device_where, j);
-			result = elk_device_add_function_code(devices[i], d->function_codes[j].code,
-							      d->function_codes[j].fn, d->function_codes[j].user);
-			if (result != ELK_OK)
-				return build_abort(out, entry_fail(ctx, result, where));
-		}
-		for (u32 j = 0; j < d->point_count; j++)
-		{
-			if (!d->points[j].id.mqtt ||
-			    devices[i]->mqtt_prefix[0])
-				continue;
-			entry_where(where, sizeof(where), device_where, "points", d->points[j].name, j);
-			return build_abort(out, fail(ctx, ELK_ERR_INVALID,
-						     "%s: the point has an mqtt topic but the device has no mqtt prefix (id.mqtt)",
-						     where));
-		}
-		for (u32 j = 0; j < d->custom_fault_count; j++)
-		{
-			snprintf(where, sizeof(where), "%s.custom_faults[%u]", device_where, j);
-			for (u32 k = 0; k < j; k++)
-			{
-				if (strncmp(d->custom_faults[k].name, d->custom_faults[j].name,
-					    sizeof(d->custom_faults[j].name)) == 0)
-					return build_abort(out, fail(ctx, ELK_ERR_INVALID,
-								     "%s: custom_faults[%u] has the same name '%.*s'",
-								     where, k, (int)sizeof(d->custom_faults[j].name),
-								     d->custom_faults[j].name));
-			}
-			result = elk_device_set_custom_fault(devices[i], &d->custom_faults[j]);
-			if (result != ELK_OK)
-				return build_abort(out, entry_fail(ctx, result, where));
-		}
-		if (d->any_unit)
-		{
-			snprintf(where, sizeof(where), "%s.any_unit", device_where);
-			result = elk_device_set_any_unit(devices[i], true);
-			if (result != ELK_OK)
-				return build_abort(out, entry_fail(ctx, result, where));
-		}
-		for (u32 j = 0; j < d->endpoint_count; j++)
-		{
-			entry_where(where, sizeof(where), device_where, "endpoints", d->endpoints[j], j);
-			if (!d->endpoints[j])
-				return build_abort(out, fail(ctx, ELK_ERR_INVALID, "%s: endpoint id is NULL", where));
-			result = elk_device_add_endpoint(devices[i], d->endpoints[j]);
-			if (result != ELK_OK)
-				return build_abort(out, entry_fail(ctx, result, where));
-		}
 	}
 
 	for (u32 i = 0; i < options->remote_count; i++)
