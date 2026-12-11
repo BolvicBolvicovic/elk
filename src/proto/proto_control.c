@@ -1005,6 +1005,9 @@ proto_control_handle(void* user, const char* method, const char* path, const cha
 			val.type = VAL_NUM;
 			val.n    = parsed.num[F_VALUE];
 		}
+		if (val.type == VAL_NUM &&
+		    !device_value_in_limits(dev, device_find_point(dev, (space_kind_t)space, address), val.n))
+			return fail(out, cap, status, 422, "value is outside the range of the point");
 		if (!device_set_point(dev, (space_kind_t)space, address, &val))
 			return fail(out, cap, status, 422, value_refusal(dev, (space_kind_t)space, address));
 		return done(out, cap, status);
@@ -1059,6 +1062,8 @@ proto_control_handle(void* user, const char* method, const char* path, const cha
 					    bits ? "values must be 0 or 1" : "values must be integers from 0 to 65535");
 			regs[i] = (u16)parsed.values[i];
 		}
+		if (!device_write_in_limits(dev, (space_kind_t)space, address, parsed.value_count, regs))
+			return fail(out, cap, status, 422, "write refused: a point would leave its range");
 		if (!device_write(dev, (space_kind_t)space, address, parsed.value_count, regs))
 			return fail(out, cap, status, 422,
 				    "write refused: undefined address or a point driven by a machine or the host");

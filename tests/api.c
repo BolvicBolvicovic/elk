@@ -2800,6 +2800,45 @@ TEST(ApiRangedPointsKeepTheirLimitsAndStart)
 	ASSERT_EQ(elk_device_add_point(dev, &bad), ELK_ERR_INVALID);
 }
 
+TEST(ApiHostWritesAndTheModelStayInsideARange)
+{
+	elk_device_t*	dev = NULL;
+	elk_point_t	level = { .id.modbus = { .space = ELK_HOLDING, .address = 0 }, .name = "level",
+				  .type = ELK_TYPE_U16 | ELK_RANGED, .readable = true,
+				  .value.range.as_u16 = { .min = 10, .max = 90, .start = 37 } };
+	elk_point_t	noisy = { .id.modbus = { .space = ELK_HOLDING, .address = 2 }, .type = ELK_TYPE_U16 | ELK_RANGED,
+				  .kind = ELK_POINT_RAMP, .ramp = { .from = 20, .to = 80, .step = 1, .every_ms = 10 },
+				  .noise = { .amplitude = 60, .every_ms = 1 },
+				  .value.range.as_u16 = { .min = 10, .max = 90 } };
+	uint16_t	regs[1];
+	double		value = 0;
+
+	ASSERT_EQ(elk_add_device(ts_ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "dev", &dev), ELK_OK);
+	ASSERT_EQ(elk_device_add_point(dev, &level), ELK_OK);
+	ASSERT_EQ(elk_device_add_point(dev, &noisy), ELK_OK);
+
+	regs[0] = 95;
+	ASSERT_EQ(elk_device_write(dev, ELK_HOLDING, 0, 1, regs), ELK_ERR_INVALID);
+	ASSERT_EQ(strstr(elk_last_error(ts_ctx), "outside its range") != NULL);
+	ASSERT_EQ(elk_device_set_value(dev, ELK_HOLDING, 0, 9), ELK_ERR_INVALID);
+	ASSERT_EQ(strstr(elk_last_error(ts_ctx), "outside the range") != NULL);
+	ASSERT_EQ(elk_device_set_point_value(dev, "level", 91), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_device_get_value(dev, ELK_HOLDING, 0, &value), ELK_OK);
+	ASSERT_EQ(value, 37.0);
+	regs[0] = 90;
+	ASSERT_EQ(elk_device_write(dev, ELK_HOLDING, 0, 1, regs), ELK_OK);
+	ASSERT_EQ(elk_device_set_value(dev, ELK_HOLDING, 0, 10), ELK_OK);
+	ASSERT_EQ(elk_device_set_point_value(dev, "level", 55), ELK_OK);
+
+	/* A ramp with noise much wider than its range saturates at the limits instead of leaving them. */
+	for (int i = 0; i < 50; i++)
+	{
+		ASSERT_EQ(elk_device_read(dev, ELK_HOLDING, 2, 1, regs), ELK_OK);
+		ASSERT(regs[0] >= 10 && regs[0] <= 90);
+		usleep(3000);
+	}
+}
+
 TEST(ApiRemovedDevicesAreReusedAndStartClean)
 {
 	elk_device_t*	dev = NULL;

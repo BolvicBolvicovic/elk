@@ -326,6 +326,13 @@ point_apply(device_t* dev, u32 index, u64 now_ms)
 				    ((u64)dev->unit_id << 32) | index);
 	}
 
+	/* The model's output, noise and drift included, saturates at the limits like a real sensor's span. */
+	if (point->has_range &&
+	    point->kind != POINT_CLOCK &&
+	    !(point->static_exact &&
+	      point->kind == POINT_STATIC))
+		value = value < point->range_min ? point->range_min : value > point->range_max ? point->range_max : value;
+
 	if (point->static_exact &&
 	    point->kind == POINT_STATIC)
 	{
@@ -1032,6 +1039,50 @@ static u16*
 point_store(const device_t* dev, const point_t* point)
 {
 	return point->space == SPACE_NONE ? point->words : (u16*)dev->spaces[point->space].value + point->address;
+}
+
+bool
+device_write_in_limits(const device_t* dev, space_kind_t space, u32 address, u32 qty, const u16* in)
+{
+	const space_t*	table = &dev->spaces[space];
+
+	for (u32 i = 0; i < qty && address + i < ADDRESS_SPACE_SIZE; i++)
+	{
+		u16		owner = table->owner[address + i];
+		const point_t*	point = owner ? &dev->points[owner - 1] : NULL;
+		u16		words[4];
+		u32		width;
+
+		/* A point is checked once: at its first cell, or at the first cell the write touches. */
+		if (!point ||
+		    !point->has_range ||
+		    point->space != space ||
+		    point->read_only ||
+		    point->kind == POINT_MACHINE ||
+		    (point->address != address + i && i != 0))
+			continue;
+		width = point_width(point);
+		for (u32 j = 0; j < width; j++)
+		{
+			u32	cell = point->address + j;
+
+			words[j] = cell >= address && cell < address + qty ? in[cell - address] : table->value[cell];
+		}
+		if (!device_value_in_limits(dev, (u32)(point - dev->points),
+					    decode_value(point->type, point->order, point->byte_order, words)))
+			return false;
+	}
+	return true;
+}
+
+bool
+device_value_in_limits(const device_t* dev, u32 index, f64 value)
+{
+	const point_t*	point = index < dev->point_count ? &dev->points[index] : NULL;
+
+	return !point ||
+	       !point->has_range ||
+	       (value >= point->range_min && value <= point->range_max);
 }
 
 u32

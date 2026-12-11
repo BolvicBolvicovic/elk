@@ -65,6 +65,24 @@ access_write(device_t* dev, u8 fc, space_kind_t space, u32 address, u32 count, c
 	return dev->access_fn(dev->access_user, dev, &access);
 }
 
+/**
+ * @brief 03 when a client write would take a ranged point out of its range, else 0.
+ *
+ * Runs before any hook or write. A range that is undefined or not writable is not its concern: the
+ * code after it answers 02 for those.
+ */
+static u8
+limits_exception(const device_t* dev, space_kind_t space, u32 address, u32 count, const u16* values)
+{
+	u16	scratch[MB_MAX_WRITE_BITS];
+
+	if (!device_read(dev, space, address, count, scratch) ||
+	    !device_range_writable(dev, space, address, count) ||
+	    device_write_in_limits(dev, space, address, count, values))
+		return 0;
+	return EXC_ILLEGAL_DATA_VALUE;
+}
+
 /** @brief Runs the host's hook for a non-table target (already validated); 0 or an exception. */
 static inline u8
 access_call(device_t* dev, const device_access_t* access)
@@ -223,7 +241,11 @@ write_single_register(device_t* dev, const u8* req, u32 req_len, u8* resp)
 	address = get_be16(req + 1);
 	value   = get_be16(req + 3);
 	{
-		u8 code = access_write(dev, req[0], SPACE_HOLDING, address, 1, &value);
+		u8 code = limits_exception(dev, SPACE_HOLDING, address, 1, &value);
+
+		if (code)
+			return modbus_exception(resp, req[0], code);
+		code = access_write(dev, req[0], SPACE_HOLDING, address, 1, &value);
 
 		if (code)
 			return modbus_exception(resp, req[0], code);
@@ -307,7 +329,11 @@ write_multiple_registers(device_t* dev, const u8* req, u32 req_len, u8* resp)
 		words[i] = get_be16(req + 6 + i * 2);
 
 	{
-		u8 code = access_write(dev, req[0], SPACE_HOLDING, address, qty, words);
+		u8 code = limits_exception(dev, SPACE_HOLDING, address, qty, words);
+
+		if (code)
+			return modbus_exception(resp, req[0], code);
+		code = access_write(dev, req[0], SPACE_HOLDING, address, qty, words);
 
 		if (code)
 			return modbus_exception(resp, req[0], code);
@@ -368,7 +394,11 @@ read_write_multiple_registers(device_t* dev, const u8* req, u32 req_len, u8* res
 		return modbus_exception(resp, req[0], EXC_SLAVE_DEVICE_FAILURE);
 
 	{
-		u8 code = access_write(dev, req[0], SPACE_HOLDING, write_addr, write_qty, write_words);
+		u8 code = limits_exception(dev, SPACE_HOLDING, write_addr, write_qty, write_words);
+
+		if (code)
+			return modbus_exception(resp, req[0], code);
+		code = access_write(dev, req[0], SPACE_HOLDING, write_addr, write_qty, write_words);
 
 		if (code)
 			return modbus_exception(resp, req[0], code);
@@ -747,7 +777,11 @@ mask_write_register(device_t* dev, const u8* req, u32 req_len, u8* resp)
 
 	result = (u16)((current & and_mask) | (or_mask & (u16)~and_mask));
 	{
-		u8 code = access_write(dev, req[0], SPACE_HOLDING, address, 1, &result);
+		u8 code = limits_exception(dev, SPACE_HOLDING, address, 1, &result);
+
+		if (code)
+			return modbus_exception(resp, req[0], code);
+		code = access_write(dev, req[0], SPACE_HOLDING, address, 1, &result);
 
 		if (code)
 			return modbus_exception(resp, req[0], code);

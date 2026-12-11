@@ -1598,12 +1598,13 @@ class Device:
         @param space The table.
         @param address First address of the point.
         @param value The new value.
-        @throws ElkError If no point starts there, the value does not fit the type, or it is a string (use set_string()).
+        @throws ElkError If no point starts there, the value does not fit the type, it is outside the point's range, or it is a string (use set_string()).
         """
         space = int(_coerce(Space, space, "space"))
         address = _u(address, "address", 65536)
-        if lib.elk_device_set_value(self._live(), space, address, float(value)):
-            raise ElkError(f"no point starts at {Space(space).name.lower()} {address}")
+        code = lib.elk_device_set_value(self._live(), space, address, float(value))
+        if code:
+            raise _fail(self._ctx._h, code, f"no point starts at {Space(space).name.lower()} {address}")
 
     @_locked
     def get_point_value(self, name: str) -> float:
@@ -1628,8 +1629,9 @@ class Device:
         @param value The new value.
         @throws ElkError If no point has that name, or it is a string.
         """
-        if lib.elk_device_set_point_value(self._live(), str(name).encode(), float(value)):
-            raise ElkError(f"no numeric point named {name!r}")
+        code = lib.elk_device_set_point_value(self._live(), str(name).encode(), float(value))
+        if code:
+            raise _fail(self._ctx._h, code, f"no numeric point named {name!r}")
 
     @_locked
     def set_any_unit(self, on: bool = True) -> None:

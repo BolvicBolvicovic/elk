@@ -29,7 +29,7 @@ PUT /api/devices/{unit}/{space}/{address}
 |---|---|
 | 400 | malformed JSON, an unknown field, a missing `values`, or a bad number |
 | 413 | `Content-Length` over 1024 |
-| 422 | an address is undefined, or a point is driven by a machine or by the host |
+| 422 | an address is undefined, a point is driven by a machine or by the host, or the write would take a ranged point outside its `(range ...)` |
 
 ## Examples
 

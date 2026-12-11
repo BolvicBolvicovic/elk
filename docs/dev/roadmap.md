@@ -70,17 +70,11 @@ report.
 
 ### 1. Protocol-independent device models
 
-- A device defined once as signals (typed values with units and ranges), behaviour, machines and
-  faults, with no protocol addresses. Started: points are named signals with optional per-protocol
-  mappings (`(point "NAME" ...)` with `(modbus (holding 0))`, `(mqtt "/topic")`, bare
-  `readable`/`writable` flags and `(count N)`; see [point](../user/config/points/point.md)).
-  A range is described and checked at build (`ELK_RANGED`, `(range ...)`); still missing: refusing
-  writes outside it (Modbus exception 03, an API error) and clamping noise and lag to it.
 - Per-protocol mappings that expose the same signals: the Modbus register map and the MQTT topic
   mapping exist (Modbus tables and per-point `(mqtt ...)` below the device's `(id (mqtt "/prefix"))`
   prefix; a broker is a remote, and a device is published when a value changes). Still open: an
   endpoint that *serves* MQTT (subscriptions, writes from the broker side), serving one device over
-  several protocols at once, and the per-protocol mapping of the `exception` fault. A mapping never
+  several protocols at once, and the `error` fault mapping of the MQTT side. A mapping never
   overrides the signal it exposes: its data type is checked against the point's type, it carries the
   access (`readable`, `writable`, off by default, stated explicitly) and conflicting options are an
   error, not a silent overwrite.

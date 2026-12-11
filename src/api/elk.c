@@ -1769,6 +1769,9 @@ elk_device_write(elk_device_t* dev, elk_space_t space, uint32_t address,
 		}
 	}
 	device_tick(dev, os_now_ms());
+	if (!device_write_in_limits(dev, (space_kind_t)space, address, count, in))
+		return fail(ctx, ELK_ERR_INVALID, "the write takes a point in %u..%u outside its range",
+			    address, address + count - 1);
 	if (!device_write(dev, (space_kind_t)space, address, count, in))
 		return fail(ctx, ELK_ERR_INVALID,
 			    "an address in %u..%u is undefined, out of range or driven by a machine or the host",
@@ -1813,6 +1816,9 @@ elk_device_set_value(elk_device_t* dev, elk_space_t space, uint32_t address, dou
 		val.type = VAL_NUM;
 		val.n    = value;
 	}
+	if (val.type == VAL_NUM &&
+	    !device_value_in_limits(dev, device_find_point(dev, (space_kind_t)space, address), val.n))
+		return fail(ctx, ELK_ERR_INVALID, "the value is outside the range of the point at address %u", address);
 	if (!device_set_point(dev, (space_kind_t)space, address, &val))
 		return fail(ctx, ELK_ERR_INVALID, "no numeric point starts at address %u", address);
 	return ELK_OK;
@@ -1862,6 +1868,9 @@ elk_device_set_point_value(elk_device_t* dev, const char* name, double value)
 		val.type = VAL_NUM;
 		val.n    = value;
 	}
+	if (val.type == VAL_NUM &&
+	    !device_value_in_limits(dev, index, val.n))
+		return fail(ctx, ELK_ERR_INVALID, "the value is outside the range of point '%s'", name);
 	if (!device_set_point_host_at(dev, index, &val))
 		return fail(ctx, ELK_ERR_INVALID, "no numeric point named '%s'", name);
 	return ELK_OK;

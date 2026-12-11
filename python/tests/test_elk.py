@@ -1261,6 +1261,10 @@ class ServeHelperTest(unittest.TestCase):
             self.assertEqual([p.type for p in dev.points()],
                              [elk.ValueType.U16, elk.ValueType.U16, elk.ValueType.F32, elk.ValueType.S16])
             self.assertEqual(dev.get_value("holding", 0), 37)
+            with self.assertRaisesRegex(ElkError, "outside"):
+                dev.set_value("holding", 0, 95)
+            dev.set_value("holding", 0, 90)
+            self.assertEqual(dev.get_value("holding", 0), 90)
             with self.assertRaisesRegex(ElkError, "start value is outside"):
                 dev.add_point("holding", 8, "u16", 95, range=(10, 90))
             with self.assertRaisesRegex(ElkError, "min <= max"):

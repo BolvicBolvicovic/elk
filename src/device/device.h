@@ -580,6 +580,20 @@ bool		device_range_writable(const device_t* dev, space_kind_t space, u32 address
 bool		device_client_write(device_t* dev, space_kind_t space, u32 address, u32 qty, const u16* in);
 
 /**
+ * @brief True when writing @p in to the range leaves every ranged point in it within its limits.
+ *
+ * The check is on the value the point would hold afterwards, so a write that covers only some of a
+ * 32- or 64-bit point's registers is judged on those registers plus the others as they are. Read-only
+ * and machine-driven points, which a write refuses for another reason, are skipped. Used by the
+ * Modbus write functions and by the host-facing writes (C API, HTTP); machines, point actions and
+ * the model do not call it.
+ */
+bool		device_write_in_limits(const device_t* dev, space_kind_t space, u32 address, u32 qty, const u16* in);
+
+/** @brief True when @p value is within the range of point @p index, or the point has none. */
+bool		device_value_in_limits(const device_t* dev, u32 index, f64 value);
+
+/**
  * @brief Reads/writes one decoded point value.
  *
  * Machine-driven points use these instead of raw register access. Both fail on strings.

@@ -2727,6 +2727,72 @@ TEST(ReadOnlyHoldingRefusesEveryClientWrite)
 	assert_regs(dev, 100, 8, 300, 9);
 }
 
+/* holding 0: u16 in 10..90 (37); holding 1: u16 free; holding 2-3: u32 in 0..100000;
+ * holding 5: read-only u16 in 0..5. */
+static device_t*
+make_ranged_device(arena_t* arena)
+{
+	device_t*	dev = device_new(arena, 0);
+	point_t		p   = { .kind = POINT_STATIC, .space = SPACE_HOLDING, .type = VT_U16 };
+
+	p.has_range = true; p.range_min = 10; p.range_max = 90; p.static_value = 37;
+	ASSERT_SUCCESS(device_add_point(dev, &p) == NULL);
+	p = (point_t){ .kind = POINT_STATIC, .space = SPACE_HOLDING, .type = VT_U16, .address = 1, .static_value = 7 };
+	ASSERT_SUCCESS(device_add_point(dev, &p) == NULL);
+	p = (point_t){ .kind = POINT_STATIC, .space = SPACE_HOLDING, .type = VT_U32, .address = 2,
+		       .has_range = true, .range_min = 0, .range_max = 100000 };
+	ASSERT_SUCCESS(device_add_point(dev, &p) == NULL);
+	p = (point_t){ .kind = POINT_STATIC, .space = SPACE_HOLDING, .type = VT_U16, .address = 5, .static_value = 3,
+		       .has_range = true, .range_min = 0, .range_max = 5, .read_only = true };
+	ASSERT_SUCCESS(device_add_point(dev, &p) == NULL);
+	return dev;
+}
+
+TEST(ClientWritesOutsideARangeAnswerIllegalDataValue)
+{
+	arena_t*	arena = ARENA_ALLOC();
+	DEFER(ts_defer_arena_release, &arena);
+	device_t*	dev   = make_ranged_device(arena);
+	u8		resp[MODBUS_MAX_PDU];
+	u8		fc06_high[] = { 0x06, 0x00, 0x00, 0x00, 0x5B };		/* 91 */
+	u8		fc06_ok[]   = { 0x06, 0x00, 0x00, 0x00, 0x32 };		/* 50 */
+	u8		fc16_mixed[] = { 0x10, 0x00, 0x00, 0x00, 0x02, 0x04, 0x00, 0x5B, 0x00, 0x09 };	/* 91, 9 */
+	u8		fc06_high_word[] = { 0x06, 0x00, 0x02, 0x00, 0x02 };	/* u32 = 0x00020000 = 131072 */
+	u8		fc06_low_word[]  = { 0x06, 0x00, 0x03, 0xC3, 0x50 };	/* u32 = 50000 */
+	u8		fc22[]      = { 0x16, 0x00, 0x00, 0x00, 0x00, 0x00, 0x5F };	/* (x & 0) | 95 */
+	u8		fc23[]      = { 0x17, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x02, 0x00, 0x05 };	/* write 5 to 0 */
+	u8		fc06_ro[]   = { 0x06, 0x00, 0x05, 0x00, 0x63 };		/* read-only and outside: 02 wins */
+	u16		out[2];
+
+	ASSERT_EQ(run(dev, fc06_high, sizeof(fc06_high), resp), 2);
+	ASSERT_EQ(resp[0] == 0x86 && resp[1] == EXC_ILLEGAL_DATA_VALUE);
+	ASSERT_SUCCESS(device_read(dev, SPACE_HOLDING, 0, 1, out));
+	ASSERT_EQ(out[0], 37);
+
+	/* FC 16 is all or nothing: the in-range register next to the refused one stays as it was. */
+	ASSERT_EQ(run(dev, fc16_mixed, sizeof(fc16_mixed), resp), 2);
+	ASSERT_EQ(resp[0] == 0x90 && resp[1] == EXC_ILLEGAL_DATA_VALUE);
+	ASSERT_SUCCESS(device_read(dev, SPACE_HOLDING, 0, 2, out));
+	ASSERT_EQ(out[0] == 37 && out[1] == 7);
+
+	/* A 32-bit point is judged on the whole value, with the register the write does not touch. */
+	ASSERT_EQ(run(dev, fc06_high_word, sizeof(fc06_high_word), resp), 2);
+	ASSERT_EQ(resp[0] == 0x86 && resp[1] == EXC_ILLEGAL_DATA_VALUE);
+	ASSERT_EQ(run(dev, fc06_low_word, sizeof(fc06_low_word), resp), 5);
+
+	ASSERT_EQ(run(dev, fc22, sizeof(fc22), resp), 2);
+	ASSERT_EQ(resp[0] == 0x96 && resp[1] == EXC_ILLEGAL_DATA_VALUE);
+	ASSERT_EQ(run(dev, fc23, sizeof(fc23), resp), 2);
+	ASSERT_EQ(resp[0] == 0x97 && resp[1] == EXC_ILLEGAL_DATA_VALUE);
+
+	ASSERT_EQ(run(dev, fc06_ro, sizeof(fc06_ro), resp), 2);
+	ASSERT_EQ(resp[0] == 0x86 && resp[1] == EXC_ILLEGAL_DATA_ADDRESS);
+
+	ASSERT_EQ(run(dev, fc06_ok, sizeof(fc06_ok), resp), 5);
+	ASSERT_SUCCESS(device_read(dev, SPACE_HOLDING, 0, 1, out));
+	ASSERT_EQ(out[0], 50);
+}
+
 TEST(ReadOnlyCoilRefusesClientWrites)
 {
 	arena_t*	arena = ARENA_ALLOC();
