@@ -2113,9 +2113,9 @@ ELK_API int		elk_step(elk_t* ctx, int max_wait_ms);
  * The descriptors include those of the remotes, with or without endpoints. The timeout also
  * honours the register view of the context (see elk_endpoint_options_t), which elk_step() draws.
  * It is 0 when the next elk_step() returns ELK_STEP_DONE, at most 10 ms when the context has
- * devices but no endpoint, so that a host loop keeps simulating them, and the next deadline of
- * the remotes (at most 1 s) when it has only those. The descriptors of one context never
- * exceed 512.
+ * devices, with or without endpoints, so that a host loop ticks them as often as elk_run() does,
+ * and otherwise the next deadline of the endpoints and remotes (at most 1 s). The descriptors of
+ * one context never exceed 512.
  *
  * @param ctx Context.
  * @param out Receives the descriptors; may be NULL when @p cap is 0.
