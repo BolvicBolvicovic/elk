@@ -63,7 +63,7 @@ class MqttRemoteTest(unittest.TestCase):
         with elk.Context() as ctx:
             a = ctx.add_device(1, "a")
             a.add_point("p", modbus=("holding", 0), mqtt="/t")
-            with self.assertRaisesRegex(ElkError, "already published"):
+            with self.assertRaisesRegex(ElkError, "publishes this mqtt topic"):
                 a.add_point("q", modbus=("holding", 1), mqtt="t")
             a.set_mqtt_prefix("/x")
             b = ctx.add_device(2, "b")

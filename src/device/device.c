@@ -284,8 +284,10 @@ validate_point(const device_t* dev, const point_t* point)
 	f64		steps = 0;
 
 	if (point->name &&
-	    strlen(point->name) >= DEVICE_POINT_NAME_MAX)
-		return "point name is longer than 63 bytes";
+	    (!point->name[0] ||
+	     strlen(point->name) >= DEVICE_POINT_NAME_MAX ||
+	     strspn(point->name, "abcdefghijklmnopqrstuvwxyz0123456789-") != strlen(point->name)))
+		return "point name must be 1 to 63 lowercase letters, digits or '-'";
 
 	if (mapped &&
 	    space_is_bit(point->space) != (point->type == VT_BOOL))
@@ -329,11 +331,34 @@ validate_point(const device_t* dev, const point_t* point)
 		return "mqtt topic must be 1 to 255 bytes without '+' or '#'";
 
 	if (mapped &&
-	    point->address + width > ADDRESS_SPACE_SIZE)
+	    (point->address >= ADDRESS_SPACE_SIZE ||
+	    width > ADDRESS_SPACE_SIZE - point->address))
 		return "point does not fit before address 65535";
 
 	if (dev->point_count >= DEVICE_MAX_POINTS)
 		return "too many points on one device (max 8192)";
+
+	/* Topics are compared as published: "/t" and "t" are one topic. */
+	char	path[DEVICE_MQTT_PATH_MAX];
+	char	other_path[DEVICE_MQTT_PATH_MAX];
+
+	if (point->mqtt_topic)
+		device_mqtt_path(NULL, point->mqtt_topic, path);
+	for (u32 i = 0; i < dev->point_count; i++)
+	{
+		const point_t*	other = &dev->points[i];
+
+		if (point->name &&
+		    other->name &&
+		    strcmp(other->name, point->name) == 0)
+			return "another point of the device has this name";
+		if (!point->mqtt_topic ||
+		    !other->mqtt_topic)
+			continue;
+		device_mqtt_path(NULL, other->mqtt_topic, other_path);
+		if (strcmp(other_path, path) == 0)
+			return "another point of the device publishes this mqtt topic";
+	}
 
 	if (mapped)
 	{
@@ -706,7 +731,9 @@ device_find_point(const device_t* dev, space_kind_t space, u32 address)
 static inline bool
 range_is_defined(const space_t* space, u32 address, u32 qty)
 {
-	if (qty == 0 || address + qty > ADDRESS_SPACE_SIZE)
+	if (qty == 0 ||
+	    address >= ADDRESS_SPACE_SIZE ||
+	    qty > ADDRESS_SPACE_SIZE - address)
 		return false;
 
 	for (u32 i = 0; i < qty; i++)

@@ -82,6 +82,9 @@ u32		remote_hub_arena_bytes(void);
 
 void		remote_hub_init(remote_hub_t* hub);
 
+/** @brief The error text of remote_hub_add*() for out of memory; compare it by address to tell it from the invalid ones. */
+extern const char	REMOTE_NOMEM_TEXT[];
+
 /**
  * @brief Adds a remote that owns `client` (freed by remote_hub_close()).
  *

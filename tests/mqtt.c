@@ -574,7 +574,7 @@ TEST(MqttTopicsThatPublishAtOnePlaceAreRefused)
 		{ "(device \"d\" (id (modbus 1) (mqtt \"/d\"))\n"
 		  "  (point \"a\" (id (modbus (holding 0)) (mqtt \"/t\")) (static 1))\n"
 		  "  (point \"b\" (id (modbus (holding 1)) (mqtt \"t\")) (static 1)))",
-		  "points 'a' and 'b' publish the same mqtt topic 'd/t'" },
+		  "point 'b': another point of the device publishes this mqtt topic" },
 		{ "(device \"x\" (id (modbus 1) (mqtt \"/a\"))\n"
 		  "  (point \"p\" (id (modbus (holding 0)) (mqtt \"/b/c\")) (static 1)))\n"
 		  "(device \"y\" (id (modbus 2) (mqtt \"a/b\"))\n"
@@ -621,7 +621,7 @@ TEST(MqttApiRefusesTopicsThatPublishAtOnePlace)
 	pt.id.modbus.address = 1;
 	pt.id.mqtt = "t";
 	ASSERT_EQ(elk_device_add_point(a, &pt), ELK_ERR_INVALID);
-	ASSERT_MSG(strstr(elk_last_error(ctx), "already published") != NULL, "got: %s", elk_last_error(ctx));
+	ASSERT_MSG(strstr(elk_last_error(ctx), "publishes this mqtt topic") != NULL, "got: %s", elk_last_error(ctx));
 	ASSERT_EQ(elk_device_set_mqtt_prefix(a, "/x"), ELK_OK);
 
 	/* Another device: its point would publish at x/t once its prefix is x. */

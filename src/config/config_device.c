@@ -1665,43 +1665,15 @@ config_parse_device(form_ctx_t* ctx, s7_pointer form, arena_t* arena,
 
 	if (!check_lag_targets(ctx, dev, 0))
 		return false;
+	/* Duplicate point names and topics were rejected by device_add_point(). */
 	for (u32 i = 0; i < dev->point_count; i++)
 	{
 		const point_t*	point = &dev->points[i];
 
-		for (u32 j = 0; j < i; j++)
-		{
-			if (point->name &&
-			    dev->points[j].name &&
-			    strcmp(dev->points[j].name, point->name) == 0)
-				return form_fail(ctx, "device '%s': two points are named '%s'",
-						 dev->name, point->name);
-		}
-	}
-	for (u32 i = 0; i < dev->point_count; i++)
-	{
-		const point_t*	point = &dev->points[i];
-
-		if (!point->mqtt_topic)
-			continue;
-		if (!dev->mqtt_prefix[0])
+		if (point->mqtt_topic &&
+		    !dev->mqtt_prefix[0])
 			return form_fail(ctx, "device '%s': point '%s' has (mqtt ...) but the device has no (id (mqtt \"/prefix\"))",
 					 dev->name, point->name);
-		/* Compared as published: "/t" and "t" are one topic. */
-		char	path[DEVICE_MQTT_PATH_MAX];
-		char	other[DEVICE_MQTT_PATH_MAX];
-
-		device_mqtt_path(dev->mqtt_prefix, point->mqtt_topic, path);
-		for (u32 j = 0; j < i; j++)
-		{
-			if (!dev->points[j].mqtt_topic)
-				continue;
-			device_mqtt_path(dev->mqtt_prefix, dev->points[j].mqtt_topic, other);
-			if (strcmp(other, path) == 0)
-				return form_fail(ctx, "device '%s': points '%s' and '%s' publish the same mqtt topic '%s'",
-						 dev->name, dev->points[j].name,
-						 point->name, path);
-		}
 	}
 	device_reset_models(dev, dev->start_ms);
 

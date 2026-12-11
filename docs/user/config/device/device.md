@@ -22,7 +22,7 @@ none: a file needs at least one device.
 ## Behaviour
 
 The name is a string right after `device`: lowercase letters, digits and `-`, up to 63 characters. It
-is required and names the device in logs and `--check`.
+is required, must be unique in the file and names the device in logs and `--check`.
 
 Unit ids must be unique among the devices of an endpoint. The device holds named points
 ([points](../points/point.md)), optionally mapped into the four Modbus tables, plus optional
@@ -48,6 +48,7 @@ common function codes.
 ## Errors
 
 - `the name is missing; write it as a string right after (device`: every device needs a name.
+- `device 'NAME': the name is already used by the device on line N`: two devices have the same name.
 
 ## Examples
 

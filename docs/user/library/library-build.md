@@ -95,11 +95,24 @@ checked against the transports that will carry it).
 Options with no endpoints build a device-only context, exactly as a config without
 `(endpoint ...)` does.
 
+A build rejects what a config rejects:
+- a device endpoint id that names no endpoint of the description (that device would be served
+  by nothing);
+- a unit id of 0 or 248-255 on an RTU or ASCII endpoint (a zeroed device is unit 0);
+- two devices of one endpoint with the same unit id, or both with `any_unit` (devices of separate
+  endpoints may each have it);
+- two custom faults of one device with the same name;
+- two points of one device with the same name or MQTT topic, a point name that is not 1 to 63
+  lowercase letters, digits or `-`, and a point with an MQTT topic on a device without a prefix;
+- two serial endpoints on one serial device path.
+
 ## Errors
 
 A failed build destroys the half-built context, sets `*out` to NULL and leaves the reason in
 `elk_last_error(NULL)`. The message names the entry as the description does, by its name when it
-has one and by its index otherwise:
+has one and by its index otherwise (a point by its `name`; its MQTT topic is not its name). The result
+code is the one of the failing call: a remote that cannot be added reports `ELK_ERR_NOMEM` or
+`ELK_ERR_UNSUPPORTED` where that is the cause, `ELK_ERR_INVALID` for a bad description:
 
 ```text
 devices[boiler].points[temperature]: holding 0: address overlaps another point

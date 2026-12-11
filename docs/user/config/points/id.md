@@ -45,6 +45,8 @@ an address; see [device id](../device/id.md).
 - `unknown space 'X' (use coil, discrete, input or holding)`: typo in the table name.
 - `address must be between 0 and 65535`: the address is out of range.
 - `the mqtt topic must be 1 to 255 bytes without '+' or '#'`: use a literal topic segment.
+- `point: modbus moved into (id ...); write (id (modbus ...))` (or `mqtt`): the old point keys
+  `(modbus ...)` and `(mqtt ...)` are no longer accepted; put them inside `(id ...)`.
 
 ## Examples
 

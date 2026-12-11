@@ -110,6 +110,8 @@ Coils and discrete inputs are always on/off; do not give them a `type`. They can
 - `address must be between 0 and 65535`: the address is out of range.
 - `only coil and holding points can be writable`: remove `writable` from an input or discrete point.
 - `a point without a Modbus mapping cannot be readable`: an unmapped point has no address for clients to read.
+- `point 'X': another point of the device has this name`: point names are unique in a device (a
+  `(count N)` copy is named `X-2`, `X-3`, ..., which may clash with another point).
 - `point 'X': address is already used by another point`: two points overlap. Remember 32-bit points use two addresses, 64-bit points four and strings `length`.
 - `count N would exceed the 8192-point limit for one device (M already used)`: the device is full.
 - `count N does not fit before address 65535`: the copies would run past the end of the table.

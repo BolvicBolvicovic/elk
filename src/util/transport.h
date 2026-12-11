@@ -36,6 +36,12 @@ enum
 /** @brief True when `transport` is a valid transport with any of the `traits`. */
 bool	transport_is(elk_transport_t transport, u32 traits);
 
+/**
+ * @brief True when a device with unit id `unit` can be served over `transport`: MBAP framing
+ *        carries any unit id, RTU and ASCII only 1-247 (0 is broadcast, 248-255 are reserved).
+ */
+bool	transport_unit_ok(elk_transport_t transport, u8 unit);
+
 /** @brief The transport called `name` among those with any of the `traits`; false when there is none. */
 bool	transport_from_name(const char* name, u32 traits, elk_transport_t* out);
 

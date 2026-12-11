@@ -505,8 +505,7 @@ check_endpoint_devices(form_ctx_t* ctx, const config_t* config)
 				(dev->faults.present & FAULT_BIT(FAULT_DISCONNECT)) != 0;
 			s32		line = device_line(config, dev);
 
-			if (!transport_is(ep->transport, TRANSPORT_MBAP) &&
-			    (id == 0 || id > 247))
+			if (!transport_unit_ok(ep->transport, id))
 				return form_fail_line(ctx, line, "device '%s': unit-id %u is not valid for RTU/ASCII (allowed: 1-247; 0 is broadcast, 248-255 reserved)",
 						 dev->name, id);
 			if (transport_is(ep->transport, TRANSPORT_MBAP) &&
@@ -671,8 +670,16 @@ parse_top_level_form(form_ctx_t* ctx, s7_pointer form, arena_t* arena, u64 now_m
 		return form_fail(ctx, "too many devices (max %d)", ENDPOINT_MAX_DEVICES);
 
 	config->device_lines[config->device_count] = (u32)s7_pair_line(form);
-	return config_parse_device(ctx, form, arena, now_ms,
-				   &config->devices[config->device_count++]);
+	if (!config_parse_device(ctx, form, arena, now_ms, &config->devices[config->device_count++]))
+		return false;
+	for (u32 i = 0; i + 1 < config->device_count; i++)
+	{
+		if (strcmp(config->devices[i]->name, config->devices[config->device_count - 1]->name) == 0)
+			return form_fail_line(ctx, (s32)config->device_lines[config->device_count - 1],
+					      "device '%s': the name is already used by the device on line %u",
+					      config->devices[i]->name, config->device_lines[i]);
+	}
+	return true;
 }
 
 static bool

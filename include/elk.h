@@ -513,10 +513,12 @@ struct elk_point_t
  *        Two devices may use one unit id only when they are assigned to different endpoints
  *        (elk_device_add_endpoint()); elk_endpoint_create() and elk_device_add_endpoint()
  *        fail when two devices of one endpoint have the same id.
- * @param name Device name, copied, at most 127 bytes; NULL means "unnamed".
+ * @param name Device name, copied, at most 63 bytes, unique in the context; NULL means
+ *        "unnamed" (any number of devices may be added without a name).
  * @param out Receives the device, or NULL on failure.
  * @return ELK_OK, ELK_ERR_INVALID for a NULL @p id, a unit id above 255, an invalid or too
- *         long MQTT prefix, a too long name or when ELK_MAX_DEVICES is reached, or
+ *         long MQTT prefix, a too long name, a name another device of the context already
+ *         has or when ELK_MAX_DEVICES is reached, or
  *         ELK_ERR_NOMEM. The message is in elk_last_error().
  */
 ELK_API elk_result_t	elk_add_device(elk_t* ctx, const elk_protocol_ids_t* id, const char* name,
@@ -736,12 +738,14 @@ ELK_API elk_result_t	elk_device_get_action_param(elk_device_t* dev, elk_space_t 
  *
  * Exact unit ids still win. RTU and ASCII never answer the broadcast address 0 or the reserved
  * addresses 248-255 this way; on Modbus TCP/UDP unit 0 and 255 are ordinary addresses. Only one
- * device of a context can have it (the `(any-unit on)` config key does the same).
+ * device of an endpoint can have it (the `(any-unit on)` config key does the same); devices of
+ * separate endpoints may each have it. elk_device_add_endpoint() and elk_endpoint_create() also
+ * reject a second such device on one endpoint.
  *
  * @param dev Device.
  * @param on true to enable, false to disable.
- * @return ELK_OK, or ELK_ERR_INVALID if @p dev is NULL or another device of the context
- *         already has it. The message is in elk_last_error().
+ * @return ELK_OK, or ELK_ERR_INVALID if @p dev is NULL or another device that shares an
+ *         endpoint with it already has it. The message is in elk_last_error().
  */
 ELK_API elk_result_t	elk_device_set_any_unit(elk_device_t* dev, bool on);
 
@@ -1850,7 +1854,7 @@ ELK_API elk_result_t	elk_endpoint_create(elk_t* ctx, const elk_endpoint_options_
  * @param out Receives the context, or NULL on failure.
  * @param options Options; the arrays are read during the call and not kept.
  * @return ELK_OK, ELK_ERR_INVALID for a NULL argument or an invalid options entry, or the
- *         reason a device or endpoint cannot be created (ELK_ERR_NOMEM, ELK_ERR_LISTEN,
+ *         reason a device or endpoint cannot be created (ELK_ERR_NOMEM, ELK_ERR_UNSUPPORTED, ELK_ERR_LISTEN,
  *         ELK_ERR_SERIAL). The message is in elk_last_error(NULL) on failure.
  */
 ELK_API elk_result_t	elk_build(elk_t** out, const elk_options_t* options);

@@ -230,7 +230,13 @@ TEST(ConfigErrorsAreReadable)
 		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable (static \"x\")))", "expected a number" },
 		{ "(device \"dev-1\" (id (modbus 1)) (point \"coil-0\" (id (modbus (coil 0))) readable writable (ramp (from 0) (to 1))))", "can only be (static on/off)" },
 		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable (ramp (from 0))))", "missing required option (to" },
-		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable) (point \"holding-0\" (id (modbus (holding 0))) readable writable))", "already used" },
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable) (point \"other\" (id (modbus (holding 0))) readable writable))", "address is already used" },
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable) (point \"holding-0\" (id (modbus (holding 1))) readable writable))",
+		  "point 'holding-0': another point of the device has this name" },
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"a\" (id (modbus (holding 0))) readable (count 2)) (point \"a-2\" (id (modbus (holding 5))) readable))",
+		  "point 'a-2': another point of the device has this name" },
+		{ "(device \"dev-1\" (id (modbus 1) (mqtt \"/d\")) (point \"a\" (id (modbus (holding 0)) (mqtt \"/t\")) readable) (point \"b\" (id (modbus (holding 1)) (mqtt \"/t\")) readable))",
+		  "point 'b': another point of the device publishes this mqtt topic" },
 		{ "(device \"dev-1\" (id (modbus 1)) (fault (kind drop)) (fault (kind drop)))", "only one is allowed" },
 		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable) (frobnicate 1))", "unknown item 'frobnicate'" },
 		{ "(endpoint (port 1)) (endpoint (port 2))" DEV, "expected (endpoint \"ID\" ...)" },
@@ -390,6 +396,9 @@ TEST(ConfigDeviceRequiresUnitId)
 		{ "(device)", "expected (device \"NAME\" ...)" },
 		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable)) (device \"dev\" (point \"holding-1\" (id (modbus (holding 1))) readable writable))", "missing (id (modbus UNIT))" },
 		{ "(device \"dev-1\" (id (modbus 1)) (id (modbus 2)) (point \"holding-0\" (id (modbus (holding 0))) readable writable))", "id is given more than once" },
+		{ "(device \"boiler\" (id (modbus 1)) (point \"p\" (id (modbus (holding 0))) readable))\n"
+		  "(device \"boiler\" (id (modbus 2)) (point \"p\" (id (modbus (holding 0))) readable))",
+		  "2: device 'boiler': the name is already used by the device on line 1" },
 	};
 	run_cases(cases, ARRAY_COUNT(cases));
 	config = load_ok("(device \"dev-0\" (id (modbus 0)) (point \"holding-0\" (id (modbus (holding 0))) readable writable))");
@@ -2339,6 +2348,10 @@ TEST(ConfigRenamedAddressKeysNameTheReplacement)
 		{ "(endpoint \"ep\" (transport tcp) (bind \"127.0.0.1\"))" DEV, "endpoint: bind was renamed; use (address \"...\")" },
 		{ "(endpoint \"ep\" (http (bind \"127.0.0.1\")))" DEV, "http: bind was renamed; use (address \"...\")" },
 		{ "(remote \"plc\" (host \"127.0.0.1\") (port 502))" DEV, "remote: host was renamed; use (address \"...\")" },
+		{ "(endpoint \"ep\") (device \"d\" (id (modbus 1)) (point \"p\" (modbus (holding 0)) readable))",
+		  "point: modbus moved into (id ...); write (id (modbus ...))" },
+		{ "(endpoint \"ep\") (device \"d\" (id (modbus 1) (mqtt \"/d\")) (point \"p\" (id (modbus (holding 0))) (mqtt \"t\") readable))",
+		  "point: mqtt moved into (id ...); write (id (mqtt ...))" },
 	};
 	run_cases(cases, ARRAY_COUNT(cases));
 }

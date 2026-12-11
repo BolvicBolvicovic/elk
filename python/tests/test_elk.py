@@ -235,9 +235,16 @@ class DeviceTest(unittest.TestCase):
         self.assertEqual(self.dev.name, "unit one")
         with self.assertRaises(ElkError):
             self.ctx.add_device(3, "x" * 64)
+        with self.assertRaisesRegex(ElkError, "already used"):
+            self.ctx.add_device(3, "unit one")
 
     def test_any_unit(self):
         other = self.ctx.add_device(2)
+        separate = self.ctx.add_device(3, "separate")
+        self.dev.add_endpoint("ep")
+        other.add_endpoint("ep")
+        separate.add_endpoint("other-ep")
+        separate.set_any_unit()  # devices of separate endpoints may each have it
         self.assertFalse(self.dev.info().any_unit)
         self.dev.set_any_unit()
         self.assertTrue(self.dev.info().any_unit)
@@ -829,6 +836,14 @@ class BuildTest(unittest.TestCase):
         ))
         self.addCleanup(ctx.close)
         self.assertEqual([f.name for f in ctx.devices[0].custom_faults()], ["cf"])
+
+    def test_build_names_a_failing_point_by_name(self):
+        with self.assertRaises(ElkError) as cm:
+            elk.Context.build(elk.BuildDesc(devices=[elk.BuildDevice(name="boiler", points=[
+                {"name": "first", "modbus": ("holding", 0)},
+                {"name": "second", "modbus": ("holding", 0)},
+            ])]))
+        self.assertIn("devices[boiler].points[second]", str(cm.exception))
 
     def test_build_closes_a_half_built_context_on_a_bad_remote(self):
         with self.assertRaises(ElkError):
