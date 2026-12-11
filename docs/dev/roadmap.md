@@ -200,11 +200,12 @@ free; the cost of churn is that every change is paid again in Python, wasm and t
      `elk_endpoint_create()` takes), and its points go through `elk_point_t` and the conversion
      `elk_device_add_point()` uses. The device tables (file records, FIFOs, CANopen objects, identification
      objects, endpoint bindings) already reach the device through the same `device_add_*` calls in the loader and
-     in `elk_build()`; the loader only checks the form's syntax first, so its messages keep the line. Unit-id and any-unit clashes between devices are
-     found by one pair of device-layer functions (`device_find_unit_conflict()`, `device_find_any_unit_clash()`)
-     used by the loader, `elk_build()`, `elk_load_config()` and the `elk_device_*` calls. Still open: the loader
-     creates its `device_t` itself, and the mqtt topic clashes, the lag targets and a point's topic without a
-     device prefix are checked in two places. Links are not fields.
+     in `elk_build()`; the loader only checks the form's syntax first, so its messages keep the line. Clashes between devices (unit id, any-unit, mqtt topic), a point's topic without a
+     device prefix and a lag that follows itself are found by device-layer functions
+     (`device_find_unit_conflict()`, `device_find_any_unit_clash()`, `device_find_mqtt_clash()`,
+     `device_find_topic_without_prefix()`, `device_add_point()`) used by the loader, `elk_build()`,
+     `elk_load_config()` and the `elk_device_*` calls. Still open: the loader creates its `device_t` itself,
+     and a lag target that is no configured point is checked only by the loader. Links are not fields.
    - Machines and point actions are not fields and are not planned to be: they stay config forms,
      and C and Python get the same effects with callbacks (point callbacks and device hooks). The
      config loader attaches them to the devices it builds.

@@ -453,6 +453,17 @@ u32		device_mqtt_path(const char* prefix, const char* topic, char out[DEVICE_MQT
 const device_t*	device_mqtt_find(device_t* const* devices, u32 count, const char* path,
 				 const device_t* skip, u32* index);
 
+/**
+ * @brief Finds a device of @p devices (not @p dev itself) that publishes at the path of one of the
+ *        points of @p dev under @p prefix. Returns it, with the point of @p dev in @p point and
+ *        the other device's in @p other_point, or NULL. An empty @p prefix publishes nothing.
+ */
+const device_t*	device_find_mqtt_clash(device_t* const* devices, u32 count, const device_t* dev,
+				       const char* prefix, u32* point, u32* other_point);
+
+/** @brief Index of the first point of @p dev with an mqtt topic when the device has no mqtt prefix, or DEVICE_MAX_POINTS. */
+u32		device_find_topic_without_prefix(const device_t* dev);
+
 /** @brief Registers (or bits) the point occupies: value_width(type), or `length` for a string. */
 u32		point_width(const point_t* point);
 

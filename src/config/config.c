@@ -763,24 +763,20 @@ parse_forms(form_ctx_t* ctx, s7_pointer forms, arena_t* arena, config_t* config)
 	for (u32 i = 1; i < config->device_count; i++)
 	{
 		const device_t*	dev = config->devices[i];
+		u32		point = 0;
+		u32		other_point = 0;
+		const device_t*	other = device_find_mqtt_clash(config->devices, i, dev, dev->mqtt_prefix,
+								       &point, &other_point);
 
-		if (!dev->mqtt_prefix[0])
-			continue;
-		for (u32 p = 0; p < dev->point_count; p++)
+		if (other)
 		{
-			char		path[DEVICE_MQTT_PATH_MAX];
-			const device_t*	other;
-			u32		index = 0;
+			char	path[DEVICE_MQTT_PATH_MAX];
 
-			if (!dev->points[p].mqtt_topic)
-				continue;
-			device_mqtt_path(dev->mqtt_prefix, dev->points[p].mqtt_topic, path);
-			other = device_mqtt_find(config->devices, i, path, NULL, &index);
-			if (other)
-				return form_fail_line(ctx, (s32)config->device_lines[i],
-						      "devices '%s' and '%s' publish the same mqtt topic '%s' (points '%s' and '%s')",
-						      other->name, dev->name, path,
-						      other->points[index].name, dev->points[p].name);
+			device_mqtt_path(dev->mqtt_prefix, dev->points[point].mqtt_topic, path);
+			return form_fail_line(ctx, (s32)config->device_lines[i],
+					      "devices '%s' and '%s' publish the same mqtt topic '%s' (points '%s' and '%s')",
+					      other->name, dev->name, path,
+					      other->points[other_point].name, dev->points[point].name);
 		}
 	}
 

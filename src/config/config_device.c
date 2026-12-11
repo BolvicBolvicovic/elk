@@ -1641,9 +1641,6 @@ check_lag_targets(form_ctx_t* ctx, const device_t* dev, u32 first)
 			return form_fail(ctx, "device '%s': %s %u: lag target %s %u is not the first address of a configured point",
 					 dev->name, space_name(point->space), point->address,
 					 space_name((space_kind_t)point->model.target_space), point->model.target_address);
-		if (target == i)
-			return form_fail(ctx, "device '%s': %s %u: a lag cannot follow itself",
-					 dev->name, space_name(point->space), point->address);
 	}
 	return true;
 }
@@ -1696,15 +1693,9 @@ config_parse_device(form_ctx_t* ctx, s7_pointer form, arena_t* arena,
 	if (!check_lag_targets(ctx, dev, 0))
 		return false;
 	/* Duplicate point names and topics were rejected by device_add_point(). */
-	for (u32 i = 0; i < dev->point_count; i++)
-	{
-		const point_t*	point = &dev->points[i];
-
-		if (point->mqtt_topic &&
-		    !dev->mqtt_prefix[0])
-			return form_fail(ctx, "device '%s': point '%s' has (mqtt ...) but the device has no (id (mqtt \"/prefix\"))",
-					 dev->name, point->name);
-	}
+	if (device_find_topic_without_prefix(dev) != DEVICE_MAX_POINTS)
+		return form_fail(ctx, "device '%s': point '%s' has (mqtt ...) but the device has no (id (mqtt \"/prefix\"))",
+				 dev->name, dev->points[device_find_topic_without_prefix(dev)].name);
 	device_reset_models(dev, dev->start_ms);
 
 	if (!config_machine_check_points(ctx, dev) ||
