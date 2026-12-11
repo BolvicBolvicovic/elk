@@ -188,6 +188,26 @@ TEST(MultiServerHealthProbesTheFirstOrTheSelectedServer)
 	ASSERT_EQ(run_elk("--health --timeout-ms 200 --endpoint legacy", out, sizeof(out)), 1);
 }
 
+TEST(ServerAppliesTheEndpointFaultsOfEachSection)
+{
+	char	config[512];
+	char	out[4096];
+	u16	tcp_port = ts_free_port();
+	u16	udp_port = ts_free_port();
+
+	DEFER(ts_defer_server_cleanup, &g_multi);
+	ASSERT(tcp_port && udp_port);
+	g_multi.probe_port = tcp_port;
+	snprintf(config, sizeof(config),
+		 "(endpoint \"clean\" (transport tcp) (port %u))\n(endpoint \"lossy\" (transport udp) (port %u) (fault (kind drop)))\n(device \"dev-1\" (id (modbus 1)) (endpoints \"clean\" \"lossy\") (point \"holding-0\" (id (modbus (holding 0))) readable writable))\n",
+		 tcp_port, udp_port);
+	ASSERT(ts_write_config(&g_multi, "/tmp/elk-multi-XXXXXX", config));
+	ASSERT(start(NULL));
+	ASSERT_EQ(run_elk("--health --endpoint clean", out, sizeof(out)), 0);
+	ASSERT_EQ(run_elk("--health --timeout-ms 200 --endpoint lossy", out, sizeof(out)), 1);
+	ASSERT(ts_server_stop(&g_multi));
+}
+
 TEST(MultiServerRefusesClashingPorts)
 {
 	char	config[512];

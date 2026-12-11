@@ -637,6 +637,21 @@ run_check(const cli_t* cli, elk_t* ctx, const elk_endpoint_options_t* options, s
 	return 0;
 }
 
+/** @brief Sets the faults of endpoint section @p index, which its options do not carry. */
+static bool
+set_endpoint_faults(elk_t* ctx, size_t index, elk_endpoint_t* endpoint)
+{
+	for (elk_fault_kind_t kind = 0; kind < ELK_FAULT_KIND_COUNT; kind++)
+	{
+		elk_fault_t fault;
+
+		if (elk_config_endpoint_fault(ctx, index, kind, &fault) &&
+		    elk_endpoint_set_fault(endpoint, kind, &fault) != ELK_OK)
+			return false;
+	}
+	return true;
+}
+
 /** @brief Starts every endpoint and runs them until stopped; the exit status. */
 static int
 run_endpoints(const cli_t* cli, elk_t* ctx, const elk_endpoint_options_t* options, size_t count)
@@ -663,6 +678,11 @@ run_endpoints(const cli_t* cli, elk_t* ctx, const elk_endpoint_options_t* option
 			if (failure == ELK_ERR_INVALID)
 				fprintf(stderr, "%s: %s\n", cli->config_path, elk_last_error(ctx));
 			return failure == ELK_ERR_SERIAL ? 1 : 2;
+		}
+		if (!set_endpoint_faults(ctx, i, endpoint))
+		{
+			fprintf(stderr, "%s: %s\n", cli->config_path, elk_last_error(ctx));
+			return 2;
 		}
 		if (elk_endpoint_pty_name(endpoint))
 		{
