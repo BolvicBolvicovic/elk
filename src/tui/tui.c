@@ -1,8 +1,8 @@
 /**
  * @file
- * @brief Live view of the point values: the terminal table and the line output.
+ * @brief Live terminal UI of the point values: the terminal table and the line output.
  */
-#include "view/view.h"
+#include "tui/tui.h"
 #include "os/os_console.h"
 #include "os/os_time.h"
 #include <math.h>
@@ -12,8 +12,8 @@
 /** @brief Buffer sizes and the fixed lines of a table frame. */
 enum
 {
-	VIEW_VALUE_MAX	= 2 * DEVICE_MAX_STRING_REGISTERS * 6 + 8,	/**< a quoted string with every byte escaped as six characters */
-	VIEW_FIXED_ROWS	= 2,						/**< title and column header */
+	TUI_VALUE_MAX	= 2 * DEVICE_MAX_STRING_REGISTERS * 6 + 8,	/**< a quoted string with every byte escaped as six characters */
+	TUI_FIXED_ROWS	= 2,						/**< title and column header */
 };
 
 static const char* const TYPE_NAMES[] = {
@@ -23,77 +23,77 @@ static const char* const TYPE_NAMES[] = {
 
 /** @brief Keeps a log line for the pane; control characters would break the drawing. */
 static inline void
-view_log_sink(void* user, log_level_t level, const char* message)
+tui_log_sink(void* user, log_level_t level, const char* message)
 {
-	view_t*	view = user;
-	char*	slot = view->log[view->log_next];
+	tui_t*	tui = user;
+	char*	slot = tui->log[tui->log_next];
 
-	snprintf(slot, VIEW_LOG_WIDTH, "[%s] %s", level < LOG_LEVEL_OFF ? log_level_name(level) : "log", message);
+	snprintf(slot, TUI_LOG_WIDTH, "[%s] %s", level < LOG_LEVEL_OFF ? log_level_name(level) : "log", message);
 	for (char* c = slot; *c; c++)
 	{
 		if ((unsigned char)*c < 0x20 ||
 		    *c == 0x7F)
 			*c = ' ';
 	}
-	view->log_next = (view->log_next + 1) % VIEW_LOG_LINES;
-	if (view->log_count < VIEW_LOG_LINES)
-		view->log_count++;
+	tui->log_next = (tui->log_next + 1) % TUI_LOG_LINES;
+	if (tui->log_count < TUI_LOG_LINES)
+		tui->log_count++;
 }
 
 bool
-view_open(view_t* view, arena_t* arena, u32 interval_ms)
+tui_open(tui_t* tui, arena_t* arena, u32 interval_ms)
 {
-	/* The buffers come from the arena, which never frees: a closed view keeps them for the
+	/* The buffers come from the arena, which never frees: a closed tui keeps them for the
 	 * next open (the table and the lines modes each have their own). */
-	char*	frame = view->frame;
-	u64	(*shown)[DEVICE_MAX_POINTS] = view->shown;
+	char*	frame = tui->frame;
+	u64	(*shown)[DEVICE_MAX_POINTS] = tui->shown;
 
-	if (view->interval_ms)
+	if (tui->interval_ms)
 	{
-		view->interval_ms = interval_ms;
+		tui->interval_ms = interval_ms;
 		return true;
 	}
-	memset(view, 0, sizeof(*view));
-	view->json  = log_format() == LOG_FORMAT_JSON;
-	view->table = !view->json &&
+	memset(tui, 0, sizeof(*tui));
+	tui->json  = log_format() == LOG_FORMAT_JSON;
+	tui->table = !tui->json &&
 		      os_console_terminal(NULL, NULL);
-	view->frame = frame;
-	view->shown = shown;
-	if (view->table)
+	tui->frame = frame;
+	tui->shown = shown;
+	if (tui->table)
 	{
-		if (!view->frame)
-			view->frame = ARENA_PUSH_ARRAY_ALIGNED(arena, char, VIEW_FRAME_MAX, 16);
-		if (!view->frame)
+		if (!tui->frame)
+			tui->frame = ARENA_PUSH_ARRAY_ALIGNED(arena, char, TUI_FRAME_MAX, 16);
+		if (!tui->frame)
 			return false;
 	}
 	else
 	{
-		if (!view->shown)
-			view->shown = (u64 (*)[DEVICE_MAX_POINTS])ARENA_PUSH_ARRAY_ALIGNED(
-				arena, u64, (u64)VIEW_MAX_DEVICES * DEVICE_MAX_POINTS, 16);
-		if (!view->shown)
+		if (!tui->shown)
+			tui->shown = (u64 (*)[DEVICE_MAX_POINTS])ARENA_PUSH_ARRAY_ALIGNED(
+				arena, u64, (u64)TUI_MAX_DEVICES * DEVICE_MAX_POINTS, 16);
+		if (!tui->shown)
 			return false;
-		memset(view->shown, 0, sizeof(*view->shown) * VIEW_MAX_DEVICES);
+		memset(tui->shown, 0, sizeof(*tui->shown) * TUI_MAX_DEVICES);
 	}
-	if (view->table &&
+	if (tui->table &&
 	    !log_get_sink())
 	{
-		log_set_sink(view_log_sink, view);
-		view->hooked = true;
+		log_set_sink(tui_log_sink, tui);
+		tui->hooked = true;
 	}
-	view->snapshot    = true;
-	view->interval_ms = interval_ms;
+	tui->snapshot    = true;
+	tui->interval_ms = interval_ms;
 	return true;
 }
 
 u32
-view_wait_ms(const view_t* view, u64 now_ms)
+tui_wait_ms(const tui_t* tui, u64 now_ms)
 {
-	if (!view->interval_ms)
+	if (!tui->interval_ms)
 		return 0xFFFFFFFFu;
-	if (view->next_ms <= now_ms)
+	if (tui->next_ms <= now_ms)
 		return 0;
-	return view->next_ms - now_ms > 0xFFFFFFFEull ? 0xFFFFFFFEu : (u32)(view->next_ms - now_ms);
+	return tui->next_ms - now_ms > 0xFFFFFFFEull ? 0xFFFFFFFEu : (u32)(tui->next_ms - now_ms);
 }
 
 /**
@@ -155,11 +155,11 @@ point_text(const device_t* dev, const point_t* point, bool json, char* value, u3
 }
 
 void
-view_render_lines(view_t* view, device_t* const* devices, u32 count, bool all, u64 now_ms, FILE* out)
+tui_render_lines(tui_t* tui, device_t* const* devices, u32 count, bool all, u64 now_ms, FILE* out)
 {
-	char value[VIEW_VALUE_MAX];
+	char value[TUI_VALUE_MAX];
 
-	for (u32 d = 0; d < count && d < VIEW_MAX_DEVICES; d++)
+	for (u32 d = 0; d < count && d < TUI_MAX_DEVICES; d++)
 	{
 		device_t* dev = devices[d];
 
@@ -169,14 +169,14 @@ view_render_lines(view_t* view, device_t* const* devices, u32 count, bool all, u
 			const point_t*	point = &dev->points[i];
 			u64		hash  = 14695981039346656037ull;
 
-			point_text(dev, point, view->json, value, sizeof(value));
+			point_text(dev, point, tui->json, value, sizeof(value));
 			for (const char* c = value; *c; c++)
 				hash = (hash ^ (unsigned char)*c) * 1099511628211ull;
 			if (!all &&
-			    hash == view->shown[d][i])
+			    hash == tui->shown[d][i])
 				continue;
-			view->shown[d][i] = hash;
-			if (view->json)
+			tui->shown[d][i] = hash;
+			if (tui->json)
 			{
 				char escaped[6 * DEVICE_NOTE_MAX] = "";
 				char name[6 * DEVICE_POINT_NAME_MAX] = "";
@@ -209,7 +209,7 @@ view_render_lines(view_t* view, device_t* const* devices, u32 count, bool all, u
 static void __attribute__((format(printf, 6, 7)))
 put_line(char* out, u32* len, u32 size, bool newline, u32 cols, const char* fmt, ...)
 {
-	char	line[VIEW_MAX_COLS + 2 * VIEW_VALUE_MAX];
+	char	line[TUI_MAX_COLS + 2 * TUI_VALUE_MAX];
 	va_list	args;
 	u32	n;
 
@@ -230,10 +230,10 @@ put_line(char* out, u32* len, u32 size, bool newline, u32 cols, const char* fmt,
 }
 
 u32
-view_render_table(view_t* view, device_t* const* devices, u32 count, u32 rows, u32 cols,
+tui_render_table(tui_t* tui, device_t* const* devices, u32 count, u32 rows, u32 cols,
 		  u64 now_ms, char* out, u32 size)
 {
-	char		value[VIEW_VALUE_MAX];
+	char		value[TUI_VALUE_MAX];
 	char		achieved[48] = "-";
 	os_civil_t	civil        = { 0 };
 	u32		len          = 0;
@@ -245,33 +245,33 @@ view_render_table(view_t* view, device_t* const* devices, u32 count, u32 rows, u
 	u32		body;
 	u32		shown;
 
-	rows = rows > VIEW_MAX_ROWS ? VIEW_MAX_ROWS : rows < 4 ? 4 : rows;
-	cols = cols > VIEW_MAX_COLS ? VIEW_MAX_COLS : cols < 20 ? 20 : cols;
-	if (count > VIEW_MAX_DEVICES)
-		count = VIEW_MAX_DEVICES;
+	rows = rows > TUI_MAX_ROWS ? TUI_MAX_ROWS : rows < 4 ? 4 : rows;
+	cols = cols > TUI_MAX_COLS ? TUI_MAX_COLS : cols < 20 ? 20 : cols;
+	if (count > TUI_MAX_DEVICES)
+		count = TUI_MAX_DEVICES;
 	for (u32 d = 0; d < count; d++)
 	{
 		device_tick(devices[d], now_ms);
 		total += devices[d]->point_count;
 	}
-	if (view->log_count &&
+	if (tui->log_count &&
 	    rows >= 12)
-		pane = view->log_count < (rows - 6) / 3 ? view->log_count : (rows - 6) / 3;
-	body  = rows - VIEW_FIXED_ROWS - (pane ? pane + 1 : 0);
+		pane = tui->log_count < (rows - 6) / 3 ? tui->log_count : (rows - 6) / 3;
+	body  = rows - TUI_FIXED_ROWS - (pane ? pane + 1 : 0);
 	shown = total > body ? body - 1 : total;
 
 	/* Back to the first line of the previous frame, which this one overwrites. */
-	if (view->height > 1)
-		len = (u32)snprintf(out, size, "\r\x1b[%uA", view->height - 1);
+	if (tui->height > 1)
+		len = (u32)snprintf(out, size, "\r\x1b[%uA", tui->height - 1);
 	else
 		len = (u32)snprintf(out, size, "\r");
 
-	if (view->last_ms &&
-	    now_ms > view->last_ms)
-		snprintf(achieved, sizeof(achieved), "%.2f/s", 1000.0 / (double)(now_ms - view->last_ms));
+	if (tui->last_ms &&
+	    now_ms > tui->last_ms)
+		snprintf(achieved, sizeof(achieved), "%.2f/s", 1000.0 / (double)(now_ms - tui->last_ms));
 	(void)os_civil_from_unix(os_wall_ms() / 1000, false, &civil);
 	put_line(out, &len, size, true, cols, "elk  %u device%s, %u point%s  refresh %u ms, achieved %s  %02u:%02u:%02u",
-		 count, count == 1 ? "" : "s", total, total == 1 ? "" : "s", view->interval_ms, achieved,
+		 count, count == 1 ? "" : "s", total, total == 1 ? "" : "s", tui->interval_ms, achieved,
 		 civil.hour, civil.min, civil.sec);
 	/* The NOTE column exists only when a shown point has a note. */
 	for (u32 d = 0, seen = 0; d < count && seen < shown; d++)
@@ -292,8 +292,8 @@ view_render_table(view_t* view, device_t* const* devices, u32 count, u32 rows, u
 		width = 0;
 	put_line(out, &len, size, true, cols, "%-4s  %-8s  %5s  %-6s  %-*s%s", "UNIT", "TABLE", "ADDR", "TYPE",
 		 (int)width, "VALUE", notes ? "  NOTE" : "");
-	view->height = VIEW_FIXED_ROWS;
-	view->pane   = pane ? pane + 1 : 0;
+	tui->height = TUI_FIXED_ROWS;
+	tui->pane   = pane ? pane + 1 : 0;
 
 	for (u32 d = 0; d < count && printed < shown; d++)
 	{
@@ -316,25 +316,25 @@ view_render_table(view_t* view, device_t* const* devices, u32 count, u32 rows, u
 			put_line(out, &len, size, true, cols, "%-4u  %-8s  %5s  %-6s  %-*s%s%s", dev->unit_id,
 				 space_name(point->space), addr, TYPE_NAMES[point->type], (int)width, value,
 				 notes ? "  " : "", label);
-			view->height++;
+			tui->height++;
 		}
 	}
 	if (total > shown)
 	{
 		put_line(out, &len, size, true, cols, "... %u more point%s (the terminal is too small)", total - shown,
 			 total - shown == 1 ? "" : "s");
-		view->height++;
+		tui->height++;
 	}
 	if (pane)
 	{
 		put_line(out, &len, size, true, cols, "-- log --");
-		view->height++;
+		tui->height++;
 		for (u32 i = 0; i < pane; i++)
 		{
-			u32 slot = (view->log_next + VIEW_LOG_LINES - pane + i) % VIEW_LOG_LINES;
+			u32 slot = (tui->log_next + TUI_LOG_LINES - pane + i) % TUI_LOG_LINES;
 
-			put_line(out, &len, size, i + 1 < pane, cols, "%s", view->log[slot]);
-			view->height++;
+			put_line(out, &len, size, i + 1 < pane, cols, "%s", tui->log[slot]);
+			tui->height++;
 		}
 	}
 	else if (len > 0 &&
@@ -350,62 +350,62 @@ view_render_table(view_t* view, device_t* const* devices, u32 count, u32 rows, u
 }
 
 u32
-view_render_close(const view_t* view, char* out, u32 size)
+tui_render_close(const tui_t* tui, char* out, u32 size)
 {
-	switch (view->pane)
+	switch (tui->pane)
 	{
 	case 0: { return (u32)snprintf(out, size, "\n\x1b[?25h"); } break;
 	case 1: { return (u32)snprintf(out, size, "\r\x1b[J\x1b[?25h"); } break;
-	default: { return (u32)snprintf(out, size, "\r\x1b[%uA\x1b[J\x1b[?25h", view->pane - 1); } break;
+	default: { return (u32)snprintf(out, size, "\r\x1b[%uA\x1b[J\x1b[?25h", tui->pane - 1); } break;
 	}
 }
 
 void
-view_update(view_t* view, device_t* const* devices, u32 count, u64 now_ms)
+tui_update(tui_t* tui, device_t* const* devices, u32 count, u64 now_ms)
 {
-	if (!view->interval_ms ||
-	    now_ms < view->next_ms)
+	if (!tui->interval_ms ||
+	    now_ms < tui->next_ms)
 		return;
-	if (view->table)
+	if (tui->table)
 	{
 		u32 rows = 24;
 		u32 cols = 80;
 		u32 n;
 
 		(void)os_console_terminal(&rows, &cols);
-		n = view_render_table(view, devices, count, rows, cols, now_ms, view->frame, VIEW_FRAME_MAX);
-		if (!view->last_ms)
+		n = tui_render_table(tui, devices, count, rows, cols, now_ms, tui->frame, TUI_FRAME_MAX);
+		if (!tui->last_ms)
 			fputs("\x1b[?25l", stdout);
-		fwrite(view->frame, 1, n, stdout);
+		fwrite(tui->frame, 1, n, stdout);
 	}
 	else
 	{
-		view_render_lines(view, devices, count, view->snapshot, now_ms, stdout);
-		view->snapshot = false;
+		tui_render_lines(tui, devices, count, tui->snapshot, now_ms, stdout);
+		tui->snapshot = false;
 	}
 	fflush(stdout);
-	view->last_ms = now_ms;
-	view->next_ms = now_ms + view->interval_ms;
+	tui->last_ms = now_ms;
+	tui->next_ms = now_ms + tui->interval_ms;
 }
 
 void
-view_close(view_t* view)
+tui_close(tui_t* tui)
 {
-	if (!view->interval_ms)
+	if (!tui->interval_ms)
 		return;
-	if (view->table &&
-	    view->height)
+	if (tui->table &&
+	    tui->height)
 	{
 		char out[32];
 
-		view_render_close(view, out, sizeof(out));
+		tui_render_close(tui, out, sizeof(out));
 		fputs(out, stdout);
 		fflush(stdout);
 	}
-	if (view->hooked &&
-	    log_get_sink() == view_log_sink)
+	if (tui->hooked &&
+	    log_get_sink() == tui_log_sink)
 		log_set_sink(NULL, NULL);
-	for (u32 i = 0; i < view->log_count; i++)
-		fprintf(stderr, "%s\n", view->log[(view->log_next + VIEW_LOG_LINES - view->log_count + i) % VIEW_LOG_LINES]);
-	view->interval_ms = 0;
+	for (u32 i = 0; i < tui->log_count; i++)
+		fprintf(stderr, "%s\n", tui->log[(tui->log_next + TUI_LOG_LINES - tui->log_count + i) % TUI_LOG_LINES]);
+	tui->interval_ms = 0;
 }
