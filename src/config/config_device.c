@@ -5,7 +5,9 @@
 #include "config/config_device.h"
 #include "config/config_fault.h"
 #include "config/config_machine.h"
+#include "device/point_options.h"
 #include "elk.h"
+#include "util/log.h"
 #include "vlib/macros.h"
 #include <math.h>
 #include <stdio.h>
@@ -497,7 +499,7 @@ parse_fault(form_ctx_t* ctx, s7_pointer item, device_t* dev)
 /* --- points --- */
 
 static bool
-parse_ramp(form_ctx_t* ctx, s7_pointer item, point_t* point)
+parse_ramp(form_ctx_t* ctx, s7_pointer item, elk_point_t* point)
 {
 	FORM_SCOPE(ctx, item);
 	static const char* const keys[] = { "from", "to", "step", "every-ms", "mode" };
@@ -528,15 +530,15 @@ parse_ramp(form_ctx_t* ctx, s7_pointer item, point_t* point)
 	if (!form_opt_choice(ctx, options, "mode", RAMP_MODE_NAMES, ARRAY_COUNT(RAMP_MODE_NAMES), &mode))
 		return false;
 
-	point->kind           = POINT_RAMP;
+	point->kind           = ELK_POINT_RAMP;
 	point->ramp.every_ms  = (u32)every;
-	point->ramp.mode      = (ramp_mode_t)mode;
+	point->ramp.mode      = (elk_ramp_mode_t)mode;
 	return true;
 }
 
 /** @brief Reads (clock FIELD) or (clock FIELD (utc on)). */
 static bool
-parse_clock(form_ctx_t* ctx, s7_pointer item, point_t* point)
+parse_clock(form_ctx_t* ctx, s7_pointer item, elk_point_t* point)
 {
 	FORM_SCOPE(ctx, item);
 	static const char* const keys[] = { "utc" };
@@ -551,7 +553,7 @@ parse_clock(form_ctx_t* ctx, s7_pointer item, point_t* point)
 	{
 		if (strcmp(s7_symbol_name(field), CLOCK_NAMES[i]) != 0)
 			continue;
-		point->clock_field = (clock_field_t)i;
+		point->clock_field = (elk_clock_field_t)i;
 		break;
 	}
 	if (strcmp(s7_symbol_name(field), CLOCK_NAMES[point->clock_field]) != 0)
@@ -560,19 +562,49 @@ parse_clock(form_ctx_t* ctx, s7_pointer item, point_t* point)
 	if (!form_check_keys(ctx, options, keys, ARRAY_COUNT(keys), "clock") ||
 	    !form_opt_bool(ctx, options, "utc", &utc))
 		return false;
-	point->kind      = POINT_CLOCK;
+	point->kind      = ELK_POINT_CLOCK;
 	point->clock_utc = utc;
 	return true;
 }
 
+/** @brief Sets the member of `value` that matches the point's type, rounded and clamped as the registers are. */
+static void
+set_start_value(elk_point_t* point, f64 value)
+{
+	u16	words[4] = { 0 };
+	u32	width = encode_value((value_type_t)point->type, WORDS_HIGH_FIRST, BYTES_BIG, value, words);
+	u64	raw = 0;
+
+	for (u32 i = 0; i < width; i++)
+		raw = raw << 16 | words[i];
+	switch (point->type)
+	{
+	case ELK_TYPE_U16: { point->value.as_u16 = (u16)raw; } break;
+	case ELK_TYPE_S16: { point->value.as_s16 = (s16)raw; } break;
+	case ELK_TYPE_U32: { point->value.as_u32 = (u32)raw; } break;
+	case ELK_TYPE_S32: { point->value.as_s32 = (s32)raw; } break;
+	case ELK_TYPE_F32:
+	{
+		u32	bits = (u32)raw;
+
+		memcpy(&point->value.as_f32, &bits, sizeof(bits));
+	} break;
+	case ELK_TYPE_U64: { point->value.as_u64 = raw; } break;
+	case ELK_TYPE_S64: { point->value.as_s64 = (s64)raw; } break;
+	case ELK_TYPE_F64: { memcpy(&point->value.as_f64, &raw, sizeof(raw)); } break;
+	default: { INVALID_CODE_PATH; } break;
+	}
+}
+
 static bool
-parse_static(form_ctx_t* ctx, s7_pointer item, bool is_bit, point_t* point)
+parse_static(form_ctx_t* ctx, s7_pointer item, elk_point_t* point)
 {
 	FORM_SCOPE(ctx, item);
+	f64	number = 0;
 	bool	on = false;
 
-	point->kind = POINT_STATIC;
-	if (point->type == VT_STRING)
+	point->kind = ELK_POINT_STATIC;
+	if (point->type == ELK_TYPE_STRING)
 	{
 		const char*	text = NULL;
 
@@ -587,42 +619,41 @@ parse_static(form_ctx_t* ctx, s7_pointer item, bool is_bit, point_t* point)
 		}
 		if (strlen(text) > 2u * point->length)
 			return form_fail(ctx, "%s: text is longer than %u bytes (2 per register, length %u)",
-					 form_text(ctx, item), 2u * point->length, (u32)point->length);
+					 form_text(ctx, item), 2u * point->length, point->length);
 		point->text = text;
 		return true;
 	}
 
-	if (!is_bit)
+	if (point->type == ELK_TYPE_BOOL)
 	{
-		if (!form_get_number(ctx, item, &point->static_value))
+		if (!form_get_bool(ctx, item, &on))
 			return false;
-		if (!isfinite(point->static_value) &&
-		    point->type != VT_F32 &&
-		    point->type != VT_F64)
-			return form_fail(ctx, "%s: only float32 and float64 static values can be NaN or infinity",
-					 form_text(ctx, item));
-
-		/* s7 integers are 64-bit: keep a 64-bit integer exactly instead of through f64. */
-		if ((point->type == VT_U64 || point->type == VT_S64) &&
-		    s7_is_integer(s7_cadr(item)))
-		{
-			point->static_raw   = (u64)s7_integer(s7_cadr(item));
-			point->static_exact = true;
-			point->static_value = point->type == VT_U64 ? (f64)point->static_raw :
-					      (f64)(s64)point->static_raw;
-		}
+		point->value.as_bool = on;
 		return true;
 	}
 
-	if (!form_get_bool(ctx, item, &on))
+	if (!form_get_number(ctx, item, &number))
 		return false;
+	if (!isfinite(number) &&
+	    point->type != ELK_TYPE_F32 &&
+	    point->type != ELK_TYPE_F64)
+		return form_fail(ctx, "%s: only float32 and float64 static values can be NaN or infinity",
+				 form_text(ctx, item));
 
-	point->static_value = on ? 1.0 : 0.0;
+	/* s7 integers are 64-bit: keep a 64-bit integer exactly instead of through f64. */
+	if (point->type == ELK_TYPE_U64 &&
+	    s7_is_integer(s7_cadr(item)))
+		point->value.as_u64 = (u64)s7_integer(s7_cadr(item));
+	else if (point->type == ELK_TYPE_S64 &&
+		 s7_is_integer(s7_cadr(item)))
+		point->value.as_s64 = (s64)s7_integer(s7_cadr(item));
+	else
+		set_start_value(point, number);
 	return true;
 }
 
 static bool
-parse_sine(form_ctx_t* ctx, s7_pointer item, point_t* point)
+parse_sine(form_ctx_t* ctx, s7_pointer item, elk_point_t* point)
 {
 	FORM_SCOPE(ctx, item);
 	static const char* const keys[] = { "offset", "amplitude", "period-ms", "phase-deg" };
@@ -635,26 +666,25 @@ parse_sine(form_ctx_t* ctx, s7_pointer item, point_t* point)
 	    !form_need(ctx, options, "period-ms", "sine"))
 		return false;
 
-	if (!form_opt_number(ctx, options, "offset", &point->model.offset) ||
-	    !form_opt_number(ctx, options, "amplitude", &point->model.amplitude) ||
-	    !form_opt_number(ctx, options, "phase-deg", &point->model.phase_deg) ||
+	if (!form_opt_number(ctx, options, "offset", &point->sine.offset) ||
+	    !form_opt_number(ctx, options, "amplitude", &point->sine.amplitude) ||
+	    !form_opt_number(ctx, options, "phase-deg", &point->sine.phase_deg) ||
 	    !form_opt_int(ctx, options, "period-ms", 1, 86400000, &period))
 		return false;
 
-	if (!isfinite(point->model.offset) ||
-	    !isfinite(point->model.amplitude) ||
-	    !isfinite(point->model.phase_deg))
+	if (!isfinite(point->sine.offset) ||
+	    !isfinite(point->sine.amplitude) ||
+	    !isfinite(point->sine.phase_deg))
 		return form_fail(ctx, "%s: sine numbers must be finite", form_text(ctx, item));
 
-	point->kind              = POINT_MODEL;
-	point->model.shape       = MODEL_SINE;
-	point->model.period_ms   = (u32)period;
+	point->kind           = ELK_POINT_SINE;
+	point->sine.period_ms = (u32)period;
 	return true;
 }
 
 /** @brief Reads (target NUMBER) or (target (holding|input|coil|discrete ADDRESS)). */
 static bool
-parse_lag_target(form_ctx_t* ctx, s7_pointer options, model_t* model)
+parse_lag_target(form_ctx_t* ctx, s7_pointer options, elk_point_t* point)
 {
 	s7_pointer	form  = form_find(ctx, options, "target");
 	s7_pointer	value = NULL;
@@ -671,8 +701,8 @@ parse_lag_target(form_ctx_t* ctx, s7_pointer options, model_t* model)
 	value = s7_cadr(form);
 	if (s7_is_real(value))
 	{
-		model->target_value = (f64)s7_real(value);
-		if (!isfinite(model->target_value))
+		point->lag.target = (f64)s7_real(value);
+		if (!isfinite(point->lag.target))
 			return form_fail(ctx, "%s: lag numbers must be finite", form_text(ctx, form));
 		return true;
 	}
@@ -693,9 +723,9 @@ parse_lag_target(form_ctx_t* ctx, s7_pointer options, model_t* model)
 		if (address < 0 || address > 65535)
 			return form_fail(ctx, "%s: address must be between 0 and 65535",
 					 form_text(ctx, value));
-		model->target_is_point = true;
-		model->target_space    = space;
-		model->target_address  = (u32)address;
+		point->lag.target_is_point = true;
+		point->lag.target_space    = (elk_space_t)space;
+		point->lag.target_address  = (u32)address;
 		return true;
 	}
 	return form_fail(ctx, "%s: expected a number or a point like (holding 1)",
@@ -703,40 +733,38 @@ parse_lag_target(form_ctx_t* ctx, s7_pointer options, model_t* model)
 }
 
 static bool
-parse_lag(form_ctx_t* ctx, s7_pointer item, point_t* point)
+parse_lag(form_ctx_t* ctx, s7_pointer item, elk_point_t* point)
 {
 	FORM_SCOPE(ctx, item);
 	static const char* const keys[] = { "target", "tau-ms", "initial", "gain", "offset" };
 	s7_pointer	options = s7_cdr(item);
-	model_t*	model   = &point->model;
 	s64		tau     = 0;
 
-	model->gain = 1.0;
+	point->lag.gain = 1.0;
 	if (!form_check_keys(ctx, options, keys, ARRAY_COUNT(keys), "lag") ||
 	    !form_need(ctx, options, "tau-ms", "lag") ||
-	    !parse_lag_target(ctx, options, model))
+	    !parse_lag_target(ctx, options, point))
 		return false;
 
-	model->has_initial = !form_is_absent(ctx, form_find(ctx, options, "initial"));
+	point->lag.has_initial = !form_is_absent(ctx, form_find(ctx, options, "initial"));
 	if (!form_opt_int(ctx, options, "tau-ms", 1, 86400000, &tau) ||
-	    !form_opt_number(ctx, options, "initial", &model->initial) ||
-	    !form_opt_number(ctx, options, "gain", &model->gain) ||
-	    !form_opt_number(ctx, options, "offset", &model->offset))
+	    !form_opt_number(ctx, options, "initial", &point->lag.initial) ||
+	    !form_opt_number(ctx, options, "gain", &point->lag.gain) ||
+	    !form_opt_number(ctx, options, "offset", &point->lag.offset))
 		return false;
 
-	if (!isfinite(model->initial) ||
-	    !isfinite(model->gain) ||
-	    !isfinite(model->offset))
+	if (!isfinite(point->lag.initial) ||
+	    !isfinite(point->lag.gain) ||
+	    !isfinite(point->lag.offset))
 		return form_fail(ctx, "%s: lag numbers must be finite", form_text(ctx, item));
 
-	point->kind      = POINT_MODEL;
-	model->shape     = MODEL_LAG;
-	model->tau_ms    = (u32)tau;
+	point->kind       = ELK_POINT_LAG;
+	point->lag.tau_ms = (u32)tau;
 	return true;
 }
 
 static bool
-parse_noise(form_ctx_t* ctx, s7_pointer item, point_t* point)
+parse_noise(form_ctx_t* ctx, s7_pointer item, elk_point_t* point)
 {
 	FORM_SCOPE(ctx, item);
 	static const char* const keys[] = { "amplitude", "every-ms", "distribution" };
@@ -748,29 +776,28 @@ parse_noise(form_ctx_t* ctx, s7_pointer item, point_t* point)
 	    !form_need(ctx, options, "amplitude", "noise"))
 		return false;
 
-	if (!form_opt_number(ctx, options, "amplitude", &point->model.noise.amplitude) ||
+	if (!form_opt_number(ctx, options, "amplitude", &point->noise.amplitude) ||
 	    !form_opt_int(ctx, options, "every-ms", 1, 86400000, &every) ||
 	    !form_opt_choice(ctx, options, "distribution", DIST_NAMES, ARRAY_COUNT(DIST_NAMES), &dist))
 		return false;
 
-	if (!isfinite(point->model.noise.amplitude) ||
-	    point->model.noise.amplitude < 0)
+	if (!isfinite(point->noise.amplitude) ||
+	    point->noise.amplitude < 0)
 		return form_fail(ctx, "%s: noise amplitude must be 0 or more", form_text(ctx, item));
 
-	point->model.noise.every_ms  = (u32)every;
-	point->model.noise.gaussian  = dist == 1;
+	point->noise.every_ms  = (u32)every;
+	point->noise.gaussian  = dist == 1;
 	return true;
 }
 
 static bool
-parse_degradation(form_ctx_t* ctx, s7_pointer item, bool is_bit, point_t* point)
+parse_degradation(form_ctx_t* ctx, s7_pointer item, bool is_bit, elk_point_t* point)
 {
 	FORM_SCOPE(ctx, item);
 	static const char* const keys[] = { "after-ms", "drift-per-hour", "noise-growth-per-hour",
 		"stuck-after-ms", "fail-after-ms" };
 	s7_pointer	options = s7_cdr(item);
-	struct model_degradation_t*	deg = &point->model.degradation;
-	s64		after = 0;
+		s64		after = 0;
 	s64		stuck = 0;
 	s64		fail  = 0;
 
@@ -780,31 +807,34 @@ parse_degradation(form_ctx_t* ctx, s7_pointer item, bool is_bit, point_t* point)
 	if (!form_opt_int(ctx, options, "after-ms", 0, 4294967295LL, &after) ||
 	    !form_opt_int(ctx, options, "stuck-after-ms", 0, 4294967295LL, &stuck) ||
 	    !form_opt_int(ctx, options, "fail-after-ms", 0, 4294967295LL, &fail) ||
-	    !form_opt_number(ctx, options, "drift-per-hour", &deg->drift_per_hour) ||
-	    !form_opt_number(ctx, options, "noise-growth-per-hour", &deg->noise_growth_per_hour))
+	    !form_opt_number(ctx, options, "drift-per-hour", &point->degradation.drift_per_hour) ||
+	    !form_opt_number(ctx, options, "noise-growth-per-hour", &point->degradation.noise_growth_per_hour))
 		return false;
 
-	if (!isfinite(deg->drift_per_hour) ||
-	    !isfinite(deg->noise_growth_per_hour))
+	if (!isfinite(point->degradation.drift_per_hour) ||
+	    !isfinite(point->degradation.noise_growth_per_hour))
 		return form_fail(ctx, "%s: degradation numbers must be finite", form_text(ctx, item));
 
-	if (deg->noise_growth_per_hour < 0)
+	if (point->degradation.noise_growth_per_hour < 0)
 		return form_fail(ctx, "%s: noise-growth-per-hour must be 0 or more", form_text(ctx, item));
 
-	deg->after_ms        = (u32)after;
-	deg->has_stuck       = !form_is_absent(ctx, form_find(ctx, options, "stuck-after-ms"));
-	deg->stuck_after_ms  = (u32)stuck;
-	deg->has_fail        = !form_is_absent(ctx, form_find(ctx, options, "fail-after-ms"));
-	deg->fail_after_ms   = (u32)fail;
+	point->degradation.after_ms        = (u32)after;
+	point->degradation.has_stuck       = !form_is_absent(ctx, form_find(ctx, options, "stuck-after-ms"));
+	point->degradation.stuck_after_ms  = (u32)stuck;
+	point->degradation.has_fail        = !form_is_absent(ctx, form_find(ctx, options, "fail-after-ms"));
+	point->degradation.fail_after_ms   = (u32)fail;
 
-	if (!model_has_degradation(&point->model))
+	if (point->degradation.drift_per_hour == 0 &&
+	    point->degradation.noise_growth_per_hour == 0 &&
+	    !point->degradation.has_stuck &&
+	    !point->degradation.has_fail)
 		return form_fail(ctx, "%s: degradation needs at least one of drift-per-hour, "
 				      "noise-growth-per-hour, stuck-after-ms and fail-after-ms",
 				 form_text(ctx, item));
 
 	if (is_bit &&
-	    (deg->drift_per_hour != 0 ||
-	     deg->noise_growth_per_hour != 0))
+	    (point->degradation.drift_per_hour != 0 ||
+	     point->degradation.noise_growth_per_hour != 0))
 		return form_fail(ctx, "%s: coils and discrete inputs only support stuck-after-ms and "
 				      "fail-after-ms", form_text(ctx, item));
 	return true;
@@ -817,7 +847,7 @@ parse_degradation(form_ctx_t* ctx, s7_pointer item, bool is_bit, point_t* point)
  * With none of the four, the point is a static 0.
  */
 static bool
-parse_behaviour(form_ctx_t* ctx, s7_pointer options, bool is_bit, point_t* point)
+parse_behaviour(form_ctx_t* ctx, s7_pointer options, bool is_bit, elk_point_t* point)
 {
 	static const char* const names[] = { "static", "ramp", "sine", "lag", "clock" };
 	s7_pointer	found[ARRAY_COUNT(names)];
@@ -835,7 +865,7 @@ parse_behaviour(form_ctx_t* ctx, s7_pointer options, bool is_bit, point_t* point
 	if (present > 1)
 		return form_fail(ctx, "a point can have only one of (static ...), (ramp ...), (sine ...), (lag ...) and (clock ...)");
 
-	if (point->type == VT_STRING)
+	if (point->type == ELK_TYPE_STRING)
 	{
 		for (u32 i = 1; i < ARRAY_COUNT(names); i++)
 		{
@@ -875,7 +905,7 @@ parse_behaviour(form_ctx_t* ctx, s7_pointer options, bool is_bit, point_t* point
 		return form_fail(ctx, "%s: (degradation ...) needs a (static ...), (ramp ...), (sine ...) or (lag ...) to age",
 				 form_text(ctx, degradation));
 
-	point->kind = POINT_STATIC;
+	point->kind = ELK_POINT_STATIC;
 	if (!form_is_absent(ctx, found[1]) && !parse_ramp(ctx, found[1], point))
 		return false;
 	if (!form_is_absent(ctx, found[2]) && !parse_sine(ctx, found[2], point))
@@ -884,7 +914,7 @@ parse_behaviour(form_ctx_t* ctx, s7_pointer options, bool is_bit, point_t* point
 		return false;
 	if (!form_is_absent(ctx, found[4]) && !parse_clock(ctx, found[4], point))
 		return false;
-	if (!form_is_absent(ctx, found[0]) && !parse_static(ctx, found[0], is_bit, point))
+	if (!form_is_absent(ctx, found[0]) && !parse_static(ctx, found[0], point))
 		return false;
 
 	if (!form_is_absent(ctx, noise) && !parse_noise(ctx, noise, point))
@@ -893,25 +923,20 @@ parse_behaviour(form_ctx_t* ctx, s7_pointer options, bool is_bit, point_t* point
 	if (!form_is_absent(ctx, degradation) && !parse_degradation(ctx, degradation, is_bit, point))
 		return false;
 
-	/* A static value with noise or degradation is evaluated like a model; a ramp keeps its own kind. */
-	if (point->kind == POINT_STATIC &&
-	    (point->model.noise.amplitude > 0 ||
-	     model_has_degradation(&point->model)))
-		point->kind = POINT_MODEL;
 	return true;
 }
 
 /** @brief Reads (type ...), (word-order ...), (byte-order ...), (length ...) and (padding ...). */
 static bool
-parse_encoding(form_ctx_t* ctx, s7_pointer options, bool is_bit, point_t* point)
+parse_encoding(form_ctx_t* ctx, s7_pointer options, bool is_bit, elk_point_t* point, char* padding)
 {
 	u32	type  = 0;
 	u32	order = WORDS_HIGH_FIRST;
 	u32	bytes = BYTES_BIG;
-	u32	padding = 0;
+	u32	spaced = 0;
 	s64	length  = 0;
 
-	point->type = is_bit ? VT_BOOL : VT_U16;
+	point->type = is_bit ? ELK_TYPE_BOOL : ELK_TYPE_U16;
 	if (is_bit && !form_is_absent(ctx, form_find(ctx, options, "type")))
 		return form_fail(ctx, "coils and discrete inputs are always on/off: remove (type ...)");
 
@@ -928,11 +953,11 @@ parse_encoding(form_ctx_t* ctx, s7_pointer options, bool is_bit, point_t* point)
 	    !form_is_absent(ctx, form_find(ctx, options, "byte-order")))
 		return form_fail(ctx, "coils and discrete inputs are single bits: remove (byte-order ...)");
 
-	point->type       = is_bit ? VT_BOOL : (value_type_t)type;
-	point->order      = (word_order_t)order;
-	point->byte_order = (byte_order_t)bytes;
+	point->type       = is_bit ? ELK_TYPE_BOOL : (elk_value_type_t)type;
+	point->word_order = (elk_word_order_t)order;
+	point->byte_order = (elk_byte_order_t)bytes;
 
-	if (point->type != VT_STRING)
+	if (point->type != ELK_TYPE_STRING)
 	{
 		if (!form_is_absent(ctx, form_find(ctx, options, "length")) ||
 		    !form_is_absent(ctx, form_find(ctx, options, "padding")))
@@ -944,10 +969,10 @@ parse_encoding(form_ctx_t* ctx, s7_pointer options, bool is_bit, point_t* point)
 		return form_fail(ctx, "strings have no word order: remove (word-order ...)");
 	if (!form_need(ctx, options, "length", "a string point") ||
 	    !form_opt_int(ctx, options, "length", 1, DEVICE_MAX_STRING_REGISTERS, &length) ||
-	    !form_opt_choice(ctx, options, "padding", PADDING_NAMES, ARRAY_COUNT(PADDING_NAMES), &padding))
+	    !form_opt_choice(ctx, options, "padding", PADDING_NAMES, ARRAY_COUNT(PADDING_NAMES), &spaced))
 		return false;
-	point->length  = (u16)length;
-	point->padding = padding == 1 ? ' ' : '\0';
+	point->length = (u32)length;
+	*padding      = spaced == 1 ? ' ' : '\0';
 	return true;
 }
 
@@ -962,15 +987,19 @@ parse_point(form_ctx_t* ctx, s7_pointer item, device_t* dev)
 		"noise", "degradation", "count", "note", "id", "on-read", "on-write" };
 	static const char* const flags[] = { "readable", "writable" };
 	s7_pointer	options = s7_cddr(item);
-	point_t		point   = { .space = SPACE_NONE };
+	elk_point_t	in      = { .id.modbus.space = ELK_SPACE_NONE };
+	point_t		point   = { 0 };
 	s7_pointer	id      = NULL;
 	const char*	name    = NULL;
 	const char*	text    = NULL;
 	const char*	mqtt    = NULL;
 	const char*	shared  = NULL;
+	const char*	invalid = NULL;
+	char		padding = '\0';
 	s64		count   = 1;
 	bool		readable = false;
 	bool		writable = false;
+	space_kind_t	space   = SPACE_NONE;
 	u32		base    = 0;
 	u32		width   = 0;
 
@@ -997,8 +1026,8 @@ parse_point(form_ctx_t* ctx, s7_pointer item, device_t* dev)
 					 form_text(ctx, modbus));
 		if (!form_is_absent(ctx, modbus))
 		{
-			point.space   = (space_kind_t)ids.modbus.space;
-			point.address = ids.modbus.address;
+			in.id.modbus.space   = ids.modbus.space;
+			in.id.modbus.address = ids.modbus.address;
 		}
 		if (ids.mqtt &&
 		    !device_mqtt_topic_ok(ids.mqtt))
@@ -1006,7 +1035,8 @@ parse_point(form_ctx_t* ctx, s7_pointer item, device_t* dev)
 					 form_text(ctx, id), DEVICE_MQTT_TOPIC_MAX - 1);
 		mqtt = ids.mqtt;
 	}
-	base = point.address;
+	space = (space_kind_t)in.id.modbus.space;
+	base  = space == SPACE_NONE ? 0 : in.id.modbus.address;
 
 	for (s7_pointer p = options; s7_is_pair(p); p = s7_cdr(p))
 	{
@@ -1032,18 +1062,18 @@ parse_point(form_ctx_t* ctx, s7_pointer item, device_t* dev)
 		return false;
 
 	if (writable &&
-	    point.space != SPACE_COIL &&
-	    point.space != SPACE_HOLDING)
+	    space != SPACE_COIL &&
+	    space != SPACE_HOLDING)
 		return form_fail(ctx, "%s: only coil and holding points can be writable",
 				 form_text(ctx, item));
-	point.readable  = readable;
-	point.read_only = (point.space == SPACE_COIL ||
-			   point.space == SPACE_HOLDING) && !writable;
+	in.readable  = readable;
+	in.read_only = (space == SPACE_COIL ||
+			space == SPACE_HOLDING) && !writable;
 
-	if (!parse_encoding(ctx, options, space_is_bit(point.space), &point))
+	if (!parse_encoding(ctx, options, space_is_bit(space), &in, &padding))
 		return false;
 
-	if (!parse_behaviour(ctx, options, space_is_bit(point.space), &point))
+	if (!parse_behaviour(ctx, options, space_is_bit(space), &in))
 		return false;
 
 	if (!form_opt_string(ctx, options, "note", &text))
@@ -1054,6 +1084,15 @@ parse_point(form_ctx_t* ctx, s7_pointer item, device_t* dev)
 
 	if (!form_opt_int(ctx, options, "count", 1, 65536, &count))
 		return false;
+
+	/* The same conversion elk_device_add_point() uses. */
+	invalid = point_from_public(&in, &point);
+	if (invalid)
+		return form_fail(ctx, "point '%s': %s", name, invalid);
+	/* Two things elk_point_t does not say: the pad byte, and (gain 0), which it reads as 1. */
+	point.padding = padding;
+	if (in.kind == ELK_POINT_LAG)
+		point.model.gain = in.lag.gain;
 
 	width = point_width(&point);
 	if ((u64)count > (u64)DEVICE_MAX_POINTS - dev->point_count)
