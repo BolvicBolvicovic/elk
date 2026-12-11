@@ -3065,13 +3065,13 @@ elk_poll_fds(elk_t* ctx, elk_poll_fd_t* out, size_t cap, size_t* count, int* tim
 	    ctx->device_count &&
 	    !ctx->stopped)
 	{
-		/* No endpoint to wait on: the host still wakes once per frame to move the devices. */
+		/* The host wakes at least once per frame to move the devices, idle endpoints or not. */
 		bool any = false;
 
 		for (u32 i = 0; i < ELK_MAX_ENDPOINTS; i++)
 			any = any || (ctx->endpoints[i] && ctx->endpoints[i]->in_use);
-		if (!any &&
-		    (!ctx->remotes.count || *timeout_ms > ELK_FRAME_MS))
+		if ((!any && !ctx->remotes.count) ||
+		    *timeout_ms > ELK_FRAME_MS)
 			*timeout_ms = ELK_FRAME_MS;
 	}
 	if (rc == ELK_OK &&

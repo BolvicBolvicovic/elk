@@ -156,3 +156,22 @@ TEST(PollFdsStopMeansStepNow)
 	ASSERT(n == 0 && timeout == 0);
 	ASSERT_EQ(elk_poll_fds(NULL, fds, TABLE_MAX, &n, &timeout), ELK_ERR_INVALID);
 }
+
+/* A context with devices wakes its host loop every frame even when its endpoint is idle, as
+ * elk_run() ticks them; a lone endpoint step does not tick devices and keeps its own deadline. */
+TEST(PollFdsWithDevicesWakesEveryFrame)
+{
+	elk_endpoint_t*	s[1];
+	uint16_t	port[1];
+	elk_t*		ctx = make(s, port, 1);
+	elk_poll_fd_t	fds[TABLE_MAX];
+	size_t		n = 0;
+	int		timeout = -1;
+
+	DEFER(ts_defer_destroy, &ctx);
+	ASSERT_EQ(elk_poll_fds(ctx, fds, TABLE_MAX, &n, &timeout), ELK_OK);
+	ASSERT_EQ(n, 1);
+	ASSERT_MSG(timeout > 0 && timeout <= 10, "timeout %d", timeout);
+	ASSERT_EQ(elk_endpoint_poll_fds(s[0], fds, TABLE_MAX, &n, &timeout), ELK_OK);
+	ASSERT_MSG(timeout > 10, "timeout %d", timeout);
+}
