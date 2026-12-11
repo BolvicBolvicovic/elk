@@ -515,6 +515,38 @@ TEST(ApiBuildNamesAnInvalidRemote)
 	ASSERT(strstr(elk_last_error(NULL), "remotes[0].name") != NULL);
 }
 
+/* Addresses near UINT32_MAX must not wrap the range checks (#209). */
+TEST(ApiAddressesNearUint32MaxAreRejected)
+{
+	elk_t*		ctx = NULL;
+	elk_device_t*	dev = NULL;
+	elk_point_t	p;
+	uint16_t	words[2] = { 1, 1 };
+
+	elk_create(&ctx);
+	DEFER(ts_defer_destroy, &ctx);
+	ASSERT_EQ(elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "d", &dev), ELK_OK);
+	p = holding(0, 42);
+	ASSERT_EQ(elk_device_add_point(dev, &p), ELK_OK);
+
+	ASSERT_EQ(elk_device_read(dev, ELK_HOLDING, 0xFFFFFFFFu, 2, words), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_device_read(dev, ELK_HOLDING, 0xFFFFFFFFu, 1, words), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_device_read(dev, ELK_HOLDING, 1, 0xFFFFFFFFu, words), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_device_write(dev, ELK_HOLDING, 0xFFFFFFFFu, 2, words), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_device_write(dev, ELK_HOLDING, 0xFFFFFFFEu, 2, words), ELK_ERR_INVALID);
+	for (uint32_t address = 0xFFFFFFFEu; address != 0; address++)
+	{
+		p = (elk_point_t){ .id.modbus.space = ELK_HOLDING, .id.modbus.address = address,
+				   .type = ELK_TYPE_U32, .readable = true };
+		ASSERT_EQ(elk_device_add_point(dev, &p), ELK_ERR_INVALID);
+	}
+	p = (elk_point_t){ .id.modbus.space = ELK_HOLDING, .id.modbus.address = 65535,
+			   .type = ELK_TYPE_U32, .readable = true };
+	ASSERT_EQ(elk_device_add_point(dev, &p), ELK_ERR_INVALID);
+	p.id.modbus.address = 65534;
+	ASSERT_EQ(elk_device_add_point(dev, &p), ELK_OK);
+}
+
 TEST(ApiDevicesPointsAndValues)
 {
 	elk_t*	ctx = NULL;

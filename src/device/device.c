@@ -329,7 +329,8 @@ validate_point(const device_t* dev, const point_t* point)
 		return "mqtt topic must be 1 to 255 bytes without '+' or '#'";
 
 	if (mapped &&
-	    point->address + width > ADDRESS_SPACE_SIZE)
+	    (point->address >= ADDRESS_SPACE_SIZE ||
+	    width > ADDRESS_SPACE_SIZE - point->address))
 		return "point does not fit before address 65535";
 
 	if (dev->point_count >= DEVICE_MAX_POINTS)
@@ -706,7 +707,9 @@ device_find_point(const device_t* dev, space_kind_t space, u32 address)
 static inline bool
 range_is_defined(const space_t* space, u32 address, u32 qty)
 {
-	if (qty == 0 || address + qty > ADDRESS_SPACE_SIZE)
+	if (qty == 0 ||
+	    address >= ADDRESS_SPACE_SIZE ||
+	    qty > ADDRESS_SPACE_SIZE - address)
 		return false;
 
 	for (u32 i = 0; i < qty; i++)
