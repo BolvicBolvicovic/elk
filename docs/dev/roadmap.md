@@ -198,8 +198,12 @@ free; the cost of churn is that every change is paid again in Python, wasm and t
      `remote_hub_arena_bytes()`), up to 256 MB, and still chains if a description needs more. The config loader
      fills `elk_remote_options_t` and `elk_endpoint_options_t` (the endpoint section is exactly what
      `elk_endpoint_create()` takes), and its points go through `elk_point_t` and the conversion
-     `elk_device_add_point()` uses. Still open: devices are created by the loader's own path, and links are not
-     fields.
+     `elk_device_add_point()` uses. The device tables (file records, FIFOs, CANopen objects, identification
+     objects, endpoint bindings) already reach the device through the same `device_add_*` calls in the loader and
+     in `elk_build()`; the loader only checks the form's syntax first, so its messages keep the line. Still open:
+     the loader creates its `device_t` itself and checks the rules between devices in `config.c`
+     (unit ids, any-unit, mqtt topics, lag targets), where `elk_build()` and `elk_device_add_endpoint()` check
+     them again; those checks should become one set of device-layer functions. Links are not fields.
    - Machines and point actions are not fields and are not planned to be: they stay config forms,
      and C and Python get the same effects with callbacks (point callbacks and device hooks). The
      config loader attaches them to the devices it builds.
