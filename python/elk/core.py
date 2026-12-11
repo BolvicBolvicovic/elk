@@ -68,6 +68,7 @@ import ctypes
 import dataclasses
 import enum
 import functools
+import inspect
 import json
 import os
 import re
@@ -1220,12 +1221,21 @@ def _fault_array(faults):
     """Builds the `const elk_fault_t* const*` of a device or endpoint description; None when empty."""
     if not faults:
         return None, []
+    # The options of a fault: the keyword arguments of Device.set_fault and Endpoint.set_fault.
+    options = {name: p.default for name, p in inspect.signature(Device.set_fault).parameters.items()
+               if name not in ("self", "kind")}
     arr = (ctypes.POINTER(_lib.FaultC) * len(FaultKind))()
     keep = []
     for kind, params in faults.items():
-        params = dict(params)
-        c = _fault_struct(params.get("percent"), params.get("delay_ms", 0), params.get("code", 0),
-                          params.get("mode", "pdu"), params.get("schedule"))
+        if not isinstance(params, Mapping):
+            raise ElkError(f"fault {kind!r}: expected a dictionary of set_fault() options, got {params!r}")
+        unknown = sorted(set(params) - set(options), key=str)
+        if unknown:
+            raise ElkError(f"fault {kind!r}: unknown option {', '.join(map(repr, unknown))}; "
+                           f"valid: {', '.join(options)}")
+        params = {**options, **params}
+        c = _fault_struct(params["percent"], params["delay_ms"], params["code"], params["mode"],
+                          params["schedule"])
         keep.append(c)
         arr[int(_coerce(FaultKind, kind, "fault kind"))] = ctypes.pointer(c)
     keep.append(arr)
@@ -2800,7 +2810,7 @@ class Context:
             else:
                 options, faults = spec, {}
             if not isinstance(options, EndpointOptions):
-                options = EndpointOptions(**dict(options))
+                options = _merge(None, dict(options))
             c, c_keep = options._to_c()
             keep.extend(c_keep)
             faults_c, faults_keep = _fault_array(faults)
@@ -2819,6 +2829,10 @@ class Context:
                             stop_bits=1, byte_timeout_ms=0, tls=False, tls_ca_file=None,
                             tls_cert_file=None, tls_key_file=None, tls_server_name=None,
                             tls_verify=True, rs485=None)
+            unknown = sorted(set(settings) - set(defaults), key=str)
+            if unknown:
+                raise ElkError(f"remote {spec.name!r}: unknown option {', '.join(map(repr, unknown))}; "
+                               "the options are those of Context.add_remote()")
             defaults.update(settings)
             name = _text(spec.name)
             remotes_c[i].name = name

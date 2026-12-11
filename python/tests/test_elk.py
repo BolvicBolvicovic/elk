@@ -845,6 +845,31 @@ class BuildTest(unittest.TestCase):
             ])]))
         self.assertIn("devices[boiler].points[second]", str(cm.exception))
 
+    def test_build_rejects_unknown_fault_options(self):
+        # A misspelt key must not silently install the fault with its defaults (here: drop everything).
+        with self.assertRaisesRegex(ElkError, "fault 'delay': unknown option 'percentage'"):
+            elk.Context.build(elk.BuildDesc(
+                devices=[elk.BuildDevice(ids=1, faults={"delay": {"percentage": 1}})],
+            ))
+        with self.assertRaisesRegex(ElkError, "fault 'drop': unknown option 'percentage'"):
+            elk.Context.build(elk.BuildDesc(
+                devices=[elk.BuildDevice(ids=1, endpoints=["ep"])],
+                endpoints=[elk.BuildEndpoint(EndpointOptions(id="ep", port=0),
+                                             faults={"drop": {"percentage": 1}})],
+            ))
+        with self.assertRaisesRegex(ElkError, "fault 'delay': expected a dictionary"):
+            elk.Context.build(elk.BuildDesc(devices=[elk.BuildDevice(ids=1, faults={"delay": 5})]))
+
+    def test_build_rejects_unknown_endpoint_and_remote_options(self):
+        with self.assertRaisesRegex(ElkError, "invalid endpoint option.*prot"):
+            elk.Context.build(elk.BuildDesc(
+                devices=[elk.BuildDevice(ids=1, endpoints=["ep"])],
+                endpoints=[{"id": "ep", "prot": 0}],
+            ))
+        with self.assertRaisesRegex(ElkError, "remote 'plc': unknown option 'prot'.*add_remote") as raised:
+            elk.Context.build(elk.BuildDesc(remotes=[elk.BuildRemote("plc", {"prot": 4242})]))
+        self.assertNotIn("_client_options", str(raised.exception))
+
     def test_build_closes_a_half_built_context_on_a_bad_remote(self):
         with self.assertRaises(ElkError):
             elk.Context.build(elk.BuildDesc(
