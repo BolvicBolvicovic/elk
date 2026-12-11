@@ -153,14 +153,19 @@ class ProtocolIdsC(ctypes.Structure):
     _fields_ = [("modbus", ModbusIdC), ("mqtt", ctypes.c_char_p)]
 
 
+class _PointValue(ctypes.Union):
+    """@brief The `value` union of elk_point_t."""
+
+    _fields_ = [("as_f64", ctypes.c_double), ("as_u64", ctypes.c_uint64)]
+
+
 class PointC(ctypes.Structure):
     _fields_ = [
         ("id", ProtocolIdsC),
         ("type", ctypes.c_int),
         ("word_order", ctypes.c_int),
         ("kind", ctypes.c_int),
-        ("value", ctypes.c_double),
-        ("value_u64", ctypes.c_uint64),
+        ("value", _PointValue),
         ("ramp", _Ramp),
         ("byte_order", ctypes.c_int),
         ("length", ctypes.c_uint32),

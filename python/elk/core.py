@@ -65,6 +65,7 @@ import asyncio
 import concurrent.futures
 import contextlib
 import ctypes
+import math
 import dataclasses
 import enum
 import functools
@@ -4712,11 +4713,13 @@ def _point_c(*args, ids=None, space=None, address=None, name=None, type=_UNSET, 
         p.lag.offset = float(g.offset)
     elif ramp is None:
         p.kind = 0
-        low, high = {ValueType.U64: (0, 1 << 64), ValueType.S64: (-(1 << 63), 1 << 63)}.get(p.type, (0, 0))
-        if isinstance(value, int) and low <= value < high:
-            p.value_u64 = value % (1 << 64)     # exact; a double rounds above 2**53
+        if p.type not in (ValueType.U64, ValueType.S64):
+            p.value.as_f64 = float(value)
         else:
-            p.value = float(value)
+            if isinstance(value, float) and not math.isfinite(value):
+                raise ElkError("only float32 and float64 static values can be NaN or infinity")
+            # Exact for an int in range; anything else rounds and saturates like the other types.
+            p.value.as_u64 = registers_to_value(value_to_registers(value, p.type), p.type) % (1 << 64)
     else:
         r = Ramp.of(ramp)
         p.kind = 1

@@ -14,7 +14,7 @@ make_device(elk_t* ctx, uint8_t unit, uint32_t points)
 	elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = unit } }, "d", &dev);
 	for (uint32_t i = 0; i < points; i++)
 	{
-		elk_point_t p = { .id.modbus.space = ELK_HOLDING, .id.modbus.address = i, .type = ELK_TYPE_U16, .value = 100 + i, .readable = true };
+		elk_point_t p = { .id.modbus.space = ELK_HOLDING, .id.modbus.address = i, .type = ELK_TYPE_U16, .value.as_f64 = 100 + i, .readable = true };
 
 		elk_device_add_point(dev, &p);
 	}
@@ -106,9 +106,9 @@ TEST(ViewShowsPointNotes)
 	elk_device_t* dev = NULL;
 	device_t*	devices[1];
 	view_t		view = { .interval_ms = 1000, .table = true, .shown = shown };
-	elk_point_t	p = { .id.modbus.space = ELK_HOLDING, .id.modbus.address = 0, .type = ELK_TYPE_U16, .value = 5,
+	elk_point_t	p = { .id.modbus.space = ELK_HOLDING, .id.modbus.address = 0, .type = ELK_TYPE_U16, .value.as_f64 = 5,
 			      .note = "Setpoint \"C\"", .readable = true };
-	elk_point_t	q = { .id.modbus.space = ELK_HOLDING, .id.modbus.address = 1, .type = ELK_TYPE_U16, .value = 6, .readable = true };
+	elk_point_t	q = { .id.modbus.space = ELK_HOLDING, .id.modbus.address = 1, .type = ELK_TYPE_U16, .value.as_f64 = 6, .readable = true };
 	elk_point_t	back;
 	char		text[512];
 	FILE*		f = tmpfile();
@@ -196,7 +196,7 @@ TEST(ViewShowsUnmappedPointsByNameWithTheirValue)
 	elk_device_t*	dev = NULL;
 	device_t*	devices[1];
 	view_t		view = { .interval_ms = 250, .table = true, .shown = shown };
-	elk_point_t	scratch = { .id.modbus.space = ELK_SPACE_NONE, .type = ELK_TYPE_U16, .value = 42, .name = "scratch" };
+	elk_point_t	scratch = { .id.modbus.space = ELK_SPACE_NONE, .type = ELK_TYPE_U16, .value.as_f64 = 42, .name = "scratch" };
 	elk_point_t	label = { .id.modbus.space = ELK_SPACE_NONE, .type = ELK_TYPE_STRING, .length = 4, .text = "hi", .name = "label" };
 	char		text[512];
 	FILE*		f = tmpfile();

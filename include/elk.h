@@ -403,11 +403,13 @@ struct elk_point_t
 	elk_word_order_t	word_order;	/**< 32- and 64-bit types only */
 	elk_point_kind_t	kind;		/**< static, ramp, sine, lag or clock; noise and degradation
 						     apply to the first four */
-	double			value;		/**< ELK_POINT_STATIC; bits: nonzero = on */
-	uint64_t		value_u64;	/**< ELK_POINT_STATIC of ELK_TYPE_U64 or ELK_TYPE_S64: the
-						     exact start value as its 64-bit pattern (cast an
-						     int64_t for S64); 0 means `value` is used, and when it
-						     is not 0, `value` must be */
+	/** @brief The start value of ELK_POINT_STATIC; `type` says which member is read. */
+	union
+	{
+		double		as_f64;		/**< every type but U64 and S64; bits: nonzero = on */
+		uint64_t	as_u64;		/**< ELK_TYPE_U64 and ELK_TYPE_S64: the exact 64-bit
+						     pattern (cast an int64_t for S64) */
+	} value;				/**< ELK_POINT_STATIC */
 	/** @brief Ramp parameters, used when `kind` is ELK_POINT_RAMP. */
 	struct
 	{

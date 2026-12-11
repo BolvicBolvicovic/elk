@@ -85,14 +85,14 @@ class VersionTest(unittest.TestCase):
 
 
 def header_fields(text, tag):
-    """Field names of `struct TAG { ... };` in elk.h; nested anonymous structs
+    """Field names of `struct TAG { ... };` in elk.h; nested anonymous structs and unions
     give "outer.inner" names next to "outer"."""
     body = re.search(r"\nstruct %s\s*\{(.*?)\n\};" % tag, text, re.S).group(1)
     body = re.sub(r"/\*.*?\*/", "", body, flags=re.S)
     stack = [[]]
     for line in body.split("\n"):
         line = line.strip()
-        if not line or line == "struct":
+        if not line or line in ("struct", "union"):
             continue
         if line == "{":
             stack.append([])
@@ -140,7 +140,8 @@ class LayoutTest(unittest.TestCase):
         expected.update(mine("O", _lib.EndpointOptionsC, []))
         expected.update(mine("P", _lib.PointC, [("ramp", _lib._Ramp), ("sine", _lib._Sine),
                                                 ("lag", _lib._Lag), ("noise", _lib._Noise),
-                                                ("degradation", _lib._Degradation)]))
+                                                ("degradation", _lib._Degradation),
+                                                ("value", _lib._PointValue)]))
         expected.update(mine("PID", _lib.ProtocolIdsC, []))
         expected.update(mine("MID", _lib.ModbusIdC, []))
         expected.update(mine("I", _lib.DeviceInfoC, [("faults[0]", _lib._FaultInfo),
@@ -186,7 +187,7 @@ class LayoutTest(unittest.TestCase):
             self.skipTest("include/elk.h not found")
         text = header.read_text()
         nested = {"P": {"ramp": _lib._Ramp, "sine": _lib._Sine, "lag": _lib._Lag, "noise": _lib._Noise,
-                        "degradation": _lib._Degradation},
+                        "degradation": _lib._Degradation, "value": _lib._PointValue},
                   "FL": {"schedule": _lib._FaultStep},
                   "CU": {"schedule": _lib._FaultStep},
                   "I": {"faults": _lib._FaultInfo, "custom_fcs": _lib._CustomFc},

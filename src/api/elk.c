@@ -1189,14 +1189,6 @@ elk_device_add_point(elk_device_t* dev, const elk_point_t* in)
 	}
 	point.clock_field = (clock_field_t)in->clock_field;
 	point.clock_utc   = in->clock_utc;
-	if (in->value_u64)
-	{
-		if (in->kind != ELK_POINT_STATIC ||
-		    (point.type != VT_U64 && point.type != VT_S64))
-			return fail(ctx, ELK_ERR_INVALID, "value_u64 is only for static u64 and s64 points");
-		if (in->value != 0)
-			return fail(ctx, ELK_ERR_INVALID, "set either value or value_u64, not both");
-	}
 	switch (in->kind)
 	{
 	case ELK_POINT_CLOCK:
@@ -1261,8 +1253,16 @@ elk_device_add_point(elk_device_t* dev, const elk_point_t* in)
 	{
 		point.kind = POINT_STATIC;
 		if (space_is_bit(point.space))
-			point.static_value = in->value != 0 ? 1.0 : 0.0;
-		else if (!isfinite(in->value) &&
+			point.static_value = in->value.as_f64 != 0 ? 1.0 : 0.0;
+		else if (point.type == VT_U64 ||
+			 point.type == VT_S64)
+		{
+			/* The double is what noise and degradation start from; the registers get the exact bits. */
+			point.static_raw   = in->value.as_u64;
+			point.static_exact = true;
+			point.static_value = point.type == VT_U64 ? (f64)in->value.as_u64 : (f64)(s64)in->value.as_u64;
+		}
+		else if (!isfinite(in->value.as_f64) &&
 			 point.type != VT_F32 &&
 			 point.type != VT_F64)
 		{
@@ -1270,14 +1270,7 @@ elk_device_add_point(elk_device_t* dev, const elk_point_t* in)
 				    "only float32 and float64 static values can be NaN or infinity");
 		}
 		else
-			point.static_value = in->value;
-		/* The double is what noise and degradation start from; the registers get the exact bits. */
-		if (in->value_u64)
-		{
-			point.static_raw   = in->value_u64;
-			point.static_exact = true;
-			point.static_value = point.type == VT_U64 ? (f64)in->value_u64 : (f64)(s64)in->value_u64;
-		}
+			point.static_value = in->value.as_f64;
 	} break;
 	}
 

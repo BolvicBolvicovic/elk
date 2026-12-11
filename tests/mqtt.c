@@ -540,7 +540,7 @@ TEST(MqttPublishesPointsAndDevicesAddedLater)
 	elk_device_t*	late = NULL;
 	char		topic[160];
 	elk_point_t	pt = { .id = { .modbus = { .space = ELK_HOLDING, .address = 5 }, .mqtt = "/late" },
-			       .type = ELK_TYPE_U16, .kind = ELK_POINT_STATIC, .value = 42 };
+			       .type = ELK_TYPE_U16, .kind = ELK_POINT_STATIC, .value.as_f64 = 42 };
 
 	ASSERT(broker_start(&broker));
 	DEFER(broker_stop, &broker);
@@ -557,7 +557,7 @@ TEST(MqttPublishesPointsAndDevicesAddedLater)
 	ASSERT_EQ(elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 2 }, .mqtt = "/pump" },
 				 "pump", &late), ELK_OK);
 	pt.id.mqtt = "/speed";
-	pt.value   = 9;
+	pt.value.as_f64   = 9;
 	ASSERT_EQ(elk_device_add_point(late, &pt), ELK_OK);
 
 	snprintf(topic, sizeof(topic), "127.0.0.1:%u/boiler/late", (unsigned)broker.port);
