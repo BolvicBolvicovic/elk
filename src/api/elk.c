@@ -268,20 +268,6 @@ find_device(const elk_t* ctx, u8 unit)
 	return NULL;
 }
 
-/** @brief The first device that has the unit id of `dev` and shares an endpoint with it, or NULL. */
-static inline device_t*
-device_conflict(const elk_t* ctx, const device_t* dev)
-{
-	for (u32 i = 0; i < ctx->device_count; i++)
-	{
-		if (ctx->devices[i] != dev &&
-		    ctx->devices[i]->unit_id == dev->unit_id &&
-		    device_shares_endpoint(ctx->devices[i], dev))
-			return ctx->devices[i];
-	}
-	return NULL;
-}
-
 /** @brief Text for people about where a remote is, e.g. "tcp 127.0.0.1:4242". */
 static inline void
 describe_endpoint(const elk_client_options_t* o, char* out, size_t size)
@@ -366,7 +352,7 @@ load_config(elk_t* ctx, const char* text, const char* source)
 	}
 	for (u32 i = 0; i < loaded.device_count; i++)
 	{
-		if (device_conflict(ctx, loaded.devices[i]))
+		if (device_find_unit_conflict(ctx->devices, ctx->device_count, loaded.devices[i]))
 		{
 			fail(ctx, ELK_ERR_CONFIG, "unit id %u is already used by another device",
 			     loaded.devices[i]->unit_id);
@@ -397,16 +383,14 @@ load_config(elk_t* ctx, const char* text, const char* source)
 	}
 	for (u32 i = 0; i < loaded.device_count; i++)
 	{
-		if (!loaded.devices[i]->any_unit)
-			continue;
-		for (u32 j = 0; j < ctx->device_count; j++)
+		const device_t*	clash = loaded.devices[i]->any_unit ?
+			device_find_any_unit_clash(ctx->devices, ctx->device_count, loaded.devices[i]) : NULL;
+
+		if (clash)
 		{
-			if (!ctx->devices[j]->any_unit ||
-			    !device_shares_endpoint(ctx->devices[j], loaded.devices[i]))
-				continue;
 			fail(ctx, ELK_ERR_CONFIG,
 			     "devices '%s' and '%s' both set any-unit; only one device may answer every unit id",
-			     ctx->devices[j]->name, loaded.devices[i]->name);
+			     clash->name, loaded.devices[i]->name);
 			goto done;
 		}
 	}
@@ -756,7 +740,7 @@ elk_device_add_endpoint(elk_device_t* dev, const char* id)
 	if (dev->endpoint_count != count)
 	{
 		/* Another device with this unit id may already be served by `id`. */
-		device_t* other = device_conflict(ctx, dev);
+		device_t* other = device_find_unit_conflict(ctx->devices, ctx->device_count, dev);
 
 		if (other)
 		{
@@ -765,16 +749,15 @@ elk_device_add_endpoint(elk_device_t* dev, const char* id)
 				    "unit id %u of device '%s' is already used by device '%s' on endpoint '%s'",
 				    dev->unit_id, dev->name, other->name, id);
 		}
-		for (u32 i = 0; dev->any_unit && i < ctx->device_count; i++)
+		device_t* clash = dev->any_unit ?
+			device_find_any_unit_clash(ctx->devices, ctx->device_count, dev) : NULL;
+
+		if (clash)
 		{
-			if (ctx->devices[i] == dev ||
-			    !ctx->devices[i]->any_unit ||
-			    !device_bound_to(ctx->devices[i], id))
-				continue;
 			dev->endpoint_count = count;
 			return fail(ctx, ELK_ERR_INVALID,
 				    "devices '%s' and '%s' both answer every unit id on endpoint '%s'",
-				    ctx->devices[i]->name, dev->name, id);
+				    clash->name, dev->name, id);
 		}
 	}
 	return ELK_OK;
@@ -1987,13 +1970,13 @@ elk_device_set_any_unit(elk_device_t* dev, bool on)
 
 	if (!ctx)
 		return fail(ctx, ELK_ERR_INVALID, "a device is required");
-	for (u32 i = 0; on && i < ctx->device_count; i++)
+	if (on)
 	{
-		if (ctx->devices[i] != dev &&
-		    ctx->devices[i]->any_unit &&
-		    device_shares_endpoint(ctx->devices[i], dev))
+		const device_t*	clash = device_find_any_unit_clash(ctx->devices, ctx->device_count, dev);
+
+		if (clash)
 			return fail(ctx, ELK_ERR_INVALID, "device '%s' of the same endpoint already answers every unit id",
-				    ctx->devices[i]->name);
+				    clash->name);
 	}
 	dev->any_unit = on;
 	return ELK_OK;
@@ -2152,19 +2135,19 @@ validate_options(elk_t* ctx, endpoint_options_t* o, struct strings_t* st, device
 			    "no device is assigned to endpoint '%s'; see elk_device_add_endpoint()", o->id);
 	for (u32 i = 0; i < *count; i++)
 	{
-		for (u32 j = 0; j < i; j++)
-		{
-			if (devices[j]->unit_id == devices[i]->unit_id)
-				return fail(ctx, ELK_ERR_INVALID,
-					    "unit id %u is used by devices '%s' and '%s' of the same endpoint; "
-					    "assign them to different endpoints with elk_device_add_endpoint()",
-					    devices[i]->unit_id, devices[j]->name, devices[i]->name);
-			if (devices[j]->any_unit &&
-			    devices[i]->any_unit)
-				return fail(ctx, ELK_ERR_INVALID,
-					    "devices '%s' and '%s' of the same endpoint both answer every unit id",
-					    devices[j]->name, devices[i]->name);
-		}
+		const device_t*	same = device_find_unit_conflict(devices, i, devices[i]);
+		const device_t*	any  = devices[i]->any_unit ?
+			device_find_any_unit_clash(devices, i, devices[i]) : NULL;
+
+		if (same)
+			return fail(ctx, ELK_ERR_INVALID,
+				    "unit id %u is used by devices '%s' and '%s' of the same endpoint; "
+				    "assign them to different endpoints with elk_device_add_endpoint()",
+				    devices[i]->unit_id, same->name, devices[i]->name);
+		if (any)
+			return fail(ctx, ELK_ERR_INVALID,
+				    "devices '%s' and '%s' of the same endpoint both answer every unit id",
+				    any->name, devices[i]->name);
 		if (!transport_unit_ok(o->transport, devices[i]->unit_id))
 			return fail(ctx, ELK_ERR_INVALID,
 				    "device '%s': unit id %u is not valid for %s (allowed: 1-247; 0 is broadcast, 248-255 reserved)",
