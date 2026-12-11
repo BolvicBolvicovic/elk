@@ -280,7 +280,7 @@ TEST(WatchStringsAndMultiRegisterValuesCompareWhole)
 	device_t*	devs[1] = { dev };
 	seen_t		seen;
 	point_t		str = point(SPACE_HOLDING, 0, VT_STRING, 0);
-	point_t		f32 = point(SPACE_HOLDING, 10, VT_F32, 1.5);
+	point_t		flt = point(SPACE_HOLDING, 10, VT_F32, 1.5);
 	point_t		u64p = point(SPACE_HOLDING, 20, VT_U64, 0);
 	point_t		little = point(SPACE_HOLDING, 30, VT_S32, -2);
 	u16		regs[4] = { 0 };
@@ -294,7 +294,7 @@ TEST(WatchStringsAndMultiRegisterValuesCompareWhole)
 	little.order = WORDS_LOW_FIRST;
 	little.byte_order = BYTES_LITTLE;
 	add(dev, str);
-	add(dev, f32);
+	add(dev, flt);
 	add(dev, u64p);
 	add(dev, little);
 	w = watch_new(arena, devs, 1);
