@@ -230,6 +230,63 @@ fault_script_run(void* user, device_t* dev, const fault_target_t* target,
 	return !script->has_other || run_instance(dev, &script->other);
 }
 
+/* True if one compiled body (statements and expression nodes) names the remote `index`. */
+static bool
+body_uses_remote(const machine_stmt_t* statements, u16 statement_count, const expr_node_t* nodes,
+		 u16 node_count, u8 index)
+{
+	for (u16 i = 0; i < statement_count; i++)
+	{
+		if ((statements[i].kind == STMT_REMOTE_READ || statements[i].kind == STMT_REMOTE_WRITE) &&
+		    statements[i].remote == index)
+			return true;
+	}
+	for (u16 i = 0; i < node_count; i++)
+	{
+		if ((nodes[i].kind == EXPR_REMOTE_OK || nodes[i].kind == EXPR_REMOTE_AGE_MS) &&
+		    nodes[i].address == index)
+			return true;
+	}
+	return false;
+}
+
+static inline bool
+instance_uses_remote(const action_instance_t* inst, u8 index)
+{
+	return body_uses_remote(inst->statements, inst->statement_count, inst->nodes, inst->node_count, index);
+}
+
+bool
+device_uses_remote(const device_t* dev, u8 index)
+{
+	if (dev->gateway &&
+	    dev->gateway_remote == index)
+		return true;
+	for (u16 m = 0; dev->machines && m < dev->machines->count; m++)
+	{
+		const machine_def_t*	def = &dev->machines->defs[m];
+
+		if (body_uses_remote(def->statements, def->statement_count, def->nodes, def->node_count, index))
+			return true;
+	}
+	for (u16 a = 0; dev->actions && a < dev->actions->count; a++)
+	{
+		if (instance_uses_remote(&dev->actions->items[a], index))
+			return true;
+	}
+	for (u32 i = 0; i < dev->custom_faults.count; i++)
+	{
+		const fault_custom_t*		fault  = &dev->custom_faults.faults[i];
+		const action_fault_script_t*	script = fault->user;
+
+		if (fault->fn == fault_script_run &&
+		    (instance_uses_remote(&script->run, index) ||
+		     (script->has_other && instance_uses_remote(&script->other, index))))
+			return true;
+	}
+	return false;
+}
+
 const char*
 device_install_fault_script(device_t* dev, fault_custom_t* fault, const action_instance_t* run,
 			    const action_instance_t* other)

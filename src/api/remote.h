@@ -44,7 +44,8 @@ struct remote_request_t
  *        (`client`) or an MQTT publisher (`pub`, `mqtt` set, no client and no queue). */
 struct remote_t
 {
-	char		name[REMOTE_NAME_MAX];
+	char		name[REMOTE_NAME_MAX];	/**< empty once removed */
+	bool		removed;	/**< remote_hub_remove() took it: the slot stays so that the other indices hold */
 	client_t*	client;
 	bool		mqtt;		/**< an MQTT publisher: pump() steps pub.out, no requests */
 	mqtt_publisher_t pub;		/**< mqtt only */
@@ -111,6 +112,25 @@ const char*	remote_hub_add_mqtt(remote_hub_t* hub, arena_t* arena, const char* n
 
 /** @brief Index of the remote called `name`, or REMOTE_MAX. */
 u32		remote_hub_find(const remote_hub_t* hub, const char* name);
+
+/**
+ * @brief Removes the remote `index`: closes it, answers its waiting forwarded requests with an
+ *        exception and forgets its name.
+ *
+ * The other remotes keep their indices (devices, machines and actions hold them), so the slot
+ * stays until the remotes after it are gone; then the count shrinks. The caller checks that no
+ * device uses the remote.
+ */
+void		remote_hub_remove(remote_hub_t* hub, u32 index);
+
+/** @brief Drops the queued reads that would store into `dev` and the reply of the one in flight. */
+void		remote_hub_forget_device(remote_hub_t* hub, const device_t* dev);
+
+/** @brief Number of remotes that were not removed. */
+u32		remote_hub_live(const remote_hub_t* hub);
+
+/** @brief The `n`th remote that was not removed, or NULL. */
+remote_t*	remote_hub_nth(const remote_hub_t* hub, u32 n);
 
 /** @brief Closes and forgets the remotes from index `count` on: gives back what a rejected config load added. */
 void		remote_hub_truncate(remote_hub_t* hub, u32 count);

@@ -127,7 +127,7 @@ svc_stop(void* arg)
 		pthread_join(s->thread, NULL);
 	}
 	if (s->endpoint)
-		elk_endpoint_close(s->endpoint);
+		elk_remove_endpoint(s->endpoint);
 	if (s->ctx)
 		elk_destroy(s->ctx);
 	memset(s, 0, sizeof(*s));
@@ -209,6 +209,33 @@ TEST(RemoteHubTruncateForgetsTheLaterRemotes)
 	ASSERT_EQ(remote_hub_add(hub, arena, "b", NULL, 2, "y") == NULL, true);
 	remote_hub_truncate(hub, 5);
 	ASSERT_EQ(hub->count, 2u);
+	remote_hub_truncate(hub, 0);
+	ASSERT_EQ(hub->count, 0u);
+	arena_release(arena);
+}
+
+TEST(RemoteHubRemoveKeepsTheOtherIndices)
+{
+	remote_hub_t*	hub   = NULL;
+	arena_t*	arena = ARENA_ALLOC();
+
+	ASSERT_MSG(arena != NULL, "arena");
+	hub = ARENA_PUSH_STRUCT(arena, remote_hub_t);
+	remote_hub_init(hub);
+	ASSERT_EQ(remote_hub_add(hub, arena, "a", NULL, 1, "x") == NULL, true);
+	ASSERT_EQ(remote_hub_add(hub, arena, "b", NULL, 2, "y") == NULL, true);
+	ASSERT_EQ(remote_hub_add(hub, arena, "c", NULL, 3, "z") == NULL, true);
+	remote_hub_remove(hub, 1);
+	ASSERT_EQ(hub->count, 3u);			/* the place stays: "c" is still number 2 */
+	ASSERT_EQ(remote_hub_find(hub, "c"), 2u);
+	ASSERT_EQ(remote_hub_find(hub, "b") == REMOTE_MAX, true);
+	ASSERT_EQ(remote_hub_live(hub), 2u);
+	ASSERT_EQ(remote_hub_nth(hub, 1) == hub->remotes[2], true);
+	ASSERT_EQ(remote_hub_nth(hub, 2) == NULL, true);
+	ASSERT_EQ(hub->ops.ok(hub, 1), false);		/* a request to the gone place fails like a down remote */
+	ASSERT_EQ(hub->ops.write(hub, 1, 0, SPACE_COIL, 0, &(val_t){ .type = VAL_BOOL, .b = true }), false);
+	remote_hub_remove(hub, 2);			/* the last one: the free place before it goes too */
+	ASSERT_EQ(hub->count, 1u);
 	remote_hub_truncate(hub, 0);
 	ASSERT_EQ(hub->count, 0u);
 	arena_release(arena);
@@ -823,6 +850,41 @@ TEST(RemoteStateIsOnTheMetricsAndTheControlApi)
 	ASSERT_EQ(strstr(body, "elk_remote_reply_age_seconds{remote=\"plc\"} ") != NULL);
 	ASSERT_EQ(strstr(body, "elk_remote_requests_total{remote=\"plc\",result=\"ok\"} 1\n") != NULL);
 	ASSERT_EQ(strstr(body, "elk_remote_requests_total{remote=\"plc\",result=\"dropped\"} 0\n") != NULL);
+}
+
+TEST(RemoveRemoteIsRefusedWhileAMachineOrActionNamesIt)
+{
+	elk_t*			ctx = NULL;
+	elk_client_options_t	co  = elk_client_options_defaults();
+	elk_device_t*		dev;
+
+	ASSERT_EQ(elk_create(&ctx), ELK_OK);
+	DEFER(ts_defer_destroy, &ctx);
+	co.port = 1;
+	ASSERT_EQ(elk_context_add_remote(ctx, "other", &co, 1), ELK_OK);
+	ASSERT_EQ(elk_context_add_remote(ctx, "plc", &co, 1), ELK_OK);
+	ASSERT_EQ(elk_context_add_remote(ctx, "free", &co, 1), ELK_OK);
+	ASSERT_EQ(elk_load_config_text(ctx,
+		"(device \"by-action\" (id (modbus 1)) (point \"coil-0\" (id (modbus (coil 0))) readable writable (static #f)"
+		" (on-write (remote-write \"plc\" (holding 5) 9))))\n"
+		"(device \"by-machine\" (id (modbus 2)) (point \"holding-0\" (id (modbus (holding 0))) readable writable (static 0))"
+		" (machine poll (initial run) (state run (on-tick (set! (holding 0) (remote-age-ms \"other\"))))))\n"),
+		  ELK_OK);
+	ASSERT_EQ(elk_remove_remote(ctx, "plc"), ELK_ERR_INVALID);
+	ASSERT_EQ(strstr(elk_last_error(ctx), "remote 'plc' is used by device 'by-action'") != NULL);
+	ASSERT_EQ(elk_remove_remote(ctx, "other"), ELK_ERR_INVALID);
+	ASSERT_EQ(strstr(elk_last_error(ctx), "remote 'other' is used by device 'by-machine'") != NULL);
+	ASSERT_EQ(elk_remove_remote(ctx, "free"), ELK_OK);
+	ASSERT_EQ(elk_remote_count(ctx), 2);
+
+	dev = elk_find_device(ctx, 1);
+	ASSERT_EQ(dev != NULL);
+	ASSERT_EQ(elk_remove_device(dev), ELK_OK);
+	ASSERT_EQ(elk_remove_remote(ctx, "plc"), ELK_OK);
+	ASSERT_EQ(elk_remove_remote(ctx, "other"), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_remove_device(elk_find_device(ctx, 2)), ELK_OK);
+	ASSERT_EQ(elk_remove_remote(ctx, "other"), ELK_OK);
+	ASSERT_EQ(elk_remote_count(ctx), 0);
 }
 
 #if WITH_TLS

@@ -2,7 +2,7 @@
 
 Declare a remote and your devices become the slave side of a chain: your tests talk to the context, the context talks to a real PLC.
 
-A *remote* is a PLC that a context is the master of: point actions and machines of a config write to it with `remote-write`, read it with `remote-read`, and look at `remote-ok?` and `remote-age-ms` (see [Remotes](../config/remote/index.md) for the statements); your program does the same with @ref elk_remote_write "elk_remote_write()", @ref elk_remote_read "elk_remote_read()" and @ref elk_remote_info "elk_remote_info()". A remote is declared in a config file with a `(remote ...)` form or in code with @ref elk_context_add_remote "elk_context_add_remote()"; both give the same thing.
+A *remote* is a PLC that a context is the master of: point actions and machines of a config write to it with `remote-write`, read it with `remote-read`, and look at `remote-ok?` and `remote-age-ms` (see [Remotes](../config/remote/index.md) for the statements); your program does the same with @ref elk_remote_write "elk_remote_write()", @ref elk_remote_read "elk_remote_read()" and @ref elk_remote_info "elk_remote_info()". A remote is declared in a config file with a `(remote ...)` form or in code with @ref elk_context_add_remote "elk_context_add_remote()"; both give the same thing. @ref elk_remove_remote "elk_remove_remote()" closes it again: it fails while a device still uses the remote (as its gateway, or in a machine, point action or custom fault of a config), so remove that device first. Requests waiting for the remote are dropped, a gateway request in flight is answered with exception 0x0A, and the other remotes keep their order.
 
 ## Declare a remote
 

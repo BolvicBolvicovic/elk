@@ -57,7 +57,7 @@ fx_stop(void* arg)
 	if (fx->client)
 		client_free(fx->client);
 	if (fx->endpoint)
-		elk_endpoint_close(fx->endpoint);
+		elk_remove_endpoint(fx->endpoint);
 	if (fx->ctx)
 		elk_destroy(fx->ctx);
 	memset(fx, 0, sizeof(*fx));

@@ -1888,8 +1888,8 @@ TEST(ApiServesDevicesOverTcpAndRejectsBadServers)
 
 	elk_endpoint_stop(endpoint);
 	ASSERT_EQ(elk_endpoint_step(endpoint, 0), ELK_STEP_DONE);
-	elk_endpoint_close(endpoint);
-	elk_endpoint_close(NULL);
+	elk_remove_endpoint(endpoint);
+	elk_remove_endpoint(NULL);
 
 	/* The slot and the port are free again. */
 	o.id = "ep";
@@ -2115,7 +2115,7 @@ TEST(ApiServesHealthAndMetricsOverHttp)
 
 	elk_endpoint_stop(endpoint);
 	ASSERT_EQ(elk_endpoint_step(endpoint, 0), ELK_STEP_DONE);
-	elk_endpoint_close(endpoint);
+	elk_remove_endpoint(endpoint);
 }
 
 TEST(ApiBindsHostNames)
@@ -2153,7 +2153,7 @@ TEST(ApiBindsHostNames)
 	ASSERT_EQ(len == 4 && resp[2] == 0x12 && resp[3] == 0x34);
 	ASSERT_EQ(http_get(endpoint, o.http_port, "/healthz", text, sizeof(text)));
 	ASSERT_EQ(strncmp(text, "HTTP/1.1 200 OK", 15) == 0);
-	elk_endpoint_close(endpoint);
+	elk_remove_endpoint(endpoint);
 	ts_defer_close_fd(&fd);
 
 	/* The same for a datagram transport. */
@@ -2164,7 +2164,7 @@ TEST(ApiBindsHostNames)
 	fd = ts_udp_loopback(o.port, AF_INET, 1000);
 	ASSERT_EQ(fd >= 0 && ts_mbap_send(fd, 1, 7, READ_HOLDING, sizeof(READ_HOLDING)));
 	ASSERT_EQ(pump(endpoint, fd) && ts_udp_mbap_recv(fd, 1, 7, resp, &len, 1000));
-	elk_endpoint_close(endpoint);
+	elk_remove_endpoint(endpoint);
 
 	/* A name that does not resolve fails with its own message, in check and in create. */
 	o = elk_endpoint_options_defaults();
@@ -2243,7 +2243,7 @@ TEST(ApiServesDevicesOverDatagramModes)
 
 		elk_endpoint_stop(endpoint);
 		ASSERT_EQ(elk_endpoint_step(endpoint, 0), ELK_STEP_DONE);
-		elk_endpoint_close(endpoint);
+		elk_remove_endpoint(endpoint);
 
 		o.transport = (elk_transport_t)(ELK_TRANSPORT_MQTT + 1);
 		ASSERT_EQ(elk_endpoint_create(ctx, &o, &(elk_endpoint_t*){ NULL }) != ELK_OK && elk_last_error(ctx)[0]);
@@ -2287,7 +2287,7 @@ TEST(ApiListsRunningServersWithTheirOptions)
 	ASSERT_EQ(got.fd, -1);
 	ASSERT_EQ(elk_endpoint_options(NULL, &got), ELK_ERR_INVALID);
 
-	elk_endpoint_close(a);
+	elk_remove_endpoint(a);
 	ASSERT_EQ(elk_endpoint_at(ctx, 0), b);
 	ASSERT_EQ(elk_endpoint_at(ctx, 1), NULL);
 }
@@ -2344,7 +2344,7 @@ TEST(ApiPortZeroReportsThePortTheOsPicked)
 			ASSERT_EQ(resp[3], 0x34);
 		}
 		ts_defer_close_fd(&fd);
-		elk_endpoint_close(endpoint);
+		elk_remove_endpoint(endpoint);
 	}
 }
 
@@ -2376,7 +2376,7 @@ TEST(ApiPortZeroReportsThePortOfATlsEndpoint)
 	fd = ts_connect_loopback(got.port, AF_INET, 1000);
 	DEFER(ts_defer_close_fd, &fd);
 	ASSERT(fd >= 0);
-	elk_endpoint_close(endpoint);
+	elk_remove_endpoint(endpoint);
 }
 #endif
 
@@ -2581,7 +2581,7 @@ TEST(ApiServesAnExistingFdInRtuAndAsciiModes)
 
 		elk_endpoint_stop(endpoint);
 		ASSERT_EQ(elk_endpoint_run(endpoint), 0);	/* returns at once */
-		elk_endpoint_close(endpoint);
+		elk_remove_endpoint(endpoint);
 		ASSERT_EQ(write(pair[1], "x", 1), 1);		/* the fd stayed ours */
 	}
 }
@@ -2642,7 +2642,7 @@ TEST(ApiLogSinkReceivesServerLogs)
 	{
 		unsigned before = sink.count;
 
-		elk_endpoint_close(endpoint);
+		elk_remove_endpoint(endpoint);
 		ASSERT_EQ(sink.count, before);
 	}
 }
@@ -2702,6 +2702,92 @@ TEST(ApiEndpointRejectsLagWithoutTargetPoint)
 	ASSERT_EQ(elk_device_add_endpoint(dev, "ep"), ELK_OK);
 	ASSERT_EQ(elk_endpoint_create(ctx, &o, &endpoint), ELK_ERR_INVALID);
 	ASSERT_EQ(endpoint == NULL && strstr(elk_last_error(ctx), "lag target holding 7") != NULL);
+}
+
+TEST(ApiRemoveDeviceNeedsItsEndpointRemovedFirst)
+{
+	elk_t*			ctx      = NULL;
+	elk_device_t*		first    = NULL;
+	elk_device_t*		second   = NULL;
+	elk_device_t*		again    = NULL;
+	elk_endpoint_t*		endpoint = NULL;
+	elk_endpoint_options_t	o        = elk_endpoint_options_defaults();
+
+	ASSERT_EQ(elk_create(&ctx), ELK_OK);
+	DEFER(ts_defer_destroy, &ctx);
+	ASSERT_EQ(elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "first", &first), ELK_OK);
+	ASSERT_EQ(elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 2 } }, "second", &second), ELK_OK);
+	ASSERT_EQ(elk_device_add_endpoint(first, "ep"), ELK_OK);
+	o.id   = "ep";
+	o.port = ts_free_port();
+	ASSERT_EQ(elk_endpoint_create(ctx, &o, &endpoint), ELK_OK);
+
+	ASSERT_EQ(elk_remove_device(first), ELK_ERR_INVALID);
+	ASSERT_EQ(strstr(elk_last_error(ctx), "device 'first' is served by an open endpoint") != NULL);
+	ASSERT_EQ(elk_device_count(ctx), 2);
+	elk_remove_endpoint(endpoint);
+
+	ASSERT_EQ(elk_remove_device(NULL), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_remove_device(first), ELK_OK);
+	ASSERT_EQ(elk_device_count(ctx), 1);
+	ASSERT_EQ(elk_device_at(ctx, 0) == second);
+	ASSERT_EQ(elk_find_device(ctx, 1) == NULL);
+	ASSERT_EQ(elk_find_device(ctx, 2) == second);
+	/* The unit id and the name are free again. */
+	ASSERT_EQ(elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "first", &again), ELK_OK);
+	ASSERT_EQ(elk_device_count(ctx), 2);
+	ASSERT_EQ(elk_device_at(ctx, 1) == again);
+	/* A device that is a member of no endpoint goes with the endpoint's devices left alone. */
+	ASSERT_EQ(elk_remove_device(second), ELK_OK);
+	ASSERT_EQ(elk_device_at(ctx, 0) == again);
+}
+
+TEST(ApiRemoveRemoteKeepsTheOthersAndRefusesWhileADeviceUsesIt)
+{
+	elk_t*			ctx     = NULL;
+	elk_device_t*		gateway = NULL;
+	elk_client_options_t	co      = elk_client_options_defaults();
+	elk_remote_info_t	info;
+	elk_device_info_t	dinfo;
+
+	ASSERT_EQ(elk_create(&ctx), ELK_OK);
+	DEFER(ts_defer_destroy, &ctx);
+	co.port = 1;
+	ASSERT_EQ(elk_context_add_remote(ctx, "one", &co, 1), ELK_OK);
+	ASSERT_EQ(elk_context_add_remote(ctx, "two", &co, 1), ELK_OK);
+	ASSERT_EQ(elk_context_add_remote(ctx, "three", &co, 1), ELK_OK);
+	ASSERT_EQ(elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "gw", &gateway), ELK_OK);
+	ASSERT_EQ(elk_device_set_gateway(gateway, "two", 0), ELK_OK);
+
+	ASSERT_EQ(elk_remove_remote(ctx, "two"), ELK_ERR_INVALID);
+	ASSERT_EQ(strstr(elk_last_error(ctx), "remote 'two' is used by device 'gw'") != NULL);
+	ASSERT_EQ(elk_remove_remote(ctx, "nope"), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_remove_remote(ctx, NULL), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_remove_remote(NULL, "one"), ELK_ERR_INVALID);
+
+	ASSERT_EQ(elk_remove_remote(ctx, "one"), ELK_OK);
+	ASSERT_EQ(elk_remote_count(ctx), 2);
+	ASSERT_EQ(elk_remote_info(ctx, "one", &info), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_remote_info_at(ctx, 0, &info), ELK_OK);
+	ASSERT_EQ(info.name, "two");
+	ASSERT_EQ(elk_remote_info_at(ctx, 1, &info), ELK_OK);
+	ASSERT_EQ(info.name, "three");
+	ASSERT_EQ(elk_remote_info_at(ctx, 2, &info), ELK_ERR_INVALID);
+	/* The gateway still names its own remote: the others do not move into the freed place. */
+	ASSERT_EQ(elk_remove_remote(ctx, "three"), ELK_OK);
+	ASSERT_EQ(elk_device_info(gateway, &dinfo));
+	ASSERT_EQ(dinfo.gateway, "two");
+
+	ASSERT_EQ(elk_remove_device(gateway), ELK_OK);
+	ASSERT_EQ(elk_remove_remote(ctx, "two"), ELK_OK);
+	ASSERT_EQ(elk_remote_count(ctx), 0);
+	/* Adding and removing again and again does not run out of places. */
+	for (int i = 0; i < 3 * ELK_MAX_REMOTES; i++)
+	{
+		ASSERT_EQ(elk_context_add_remote(ctx, "again", &co, 1), ELK_OK);
+		ASSERT_EQ(elk_remove_remote(ctx, "again"), ELK_OK);
+	}
+	ASSERT_EQ(elk_remote_count(ctx), 0);
 }
 
 TEST(ApiFailuresSetOutToNullAndKeepText)
@@ -2772,7 +2858,7 @@ TEST(ApiEndpointCheckValidatesFaultsAsCreateDoes)
 		if (cases[i].message)
 			ASSERT_MSG(strstr(elk_last_error(ctx), cases[i].message), "create: %s", elk_last_error(ctx));
 		else
-			elk_endpoint_close(endpoint);
+			elk_remove_endpoint(endpoint);
 	}
 }
 
@@ -3883,7 +3969,7 @@ TEST(ApiFrameHookSeesRewritesAndDropsFramesOnEveryTransport)
 			ASSERT_EQ(frame_log.calls == calls);
 
 			elk_set_log_sink(NULL, NULL);
-			elk_endpoint_close(endpoint);
+			elk_remove_endpoint(endpoint);
 		}
 	}
 	test_case = 0;
@@ -4020,7 +4106,7 @@ TEST(ApiServersServeTheirAssignedDevicesTogether)
 
 	/* An endpoint closed on its own leaves the others running; elk_stop() ends the combined step. */
 	ASSERT_EQ(elk_step(ctx, 0), ELK_STEP_CONTINUE);
-	elk_endpoint_close(sb);
+	elk_remove_endpoint(sb);
 	ASSERT_EQ(mbap_read(ctx, tcp, false, 1, &exception), 33);
 	elk_stop(ctx);
 	ASSERT_EQ(elk_step(ctx, 0), ELK_STEP_DONE);
@@ -4060,7 +4146,7 @@ TEST(ApiContextRunsAgainAfterStop)
 	ASSERT_EQ(elk_endpoint_create(ctx, &o, &ep), ELK_OK);
 	elk_stop(ctx);
 	ASSERT_EQ(elk_run(ctx), 0);
-	elk_endpoint_close(ep);
+	elk_remove_endpoint(ep);
 	o.port = ts_free_port();
 	ASSERT_EQ(elk_endpoint_create(ctx, &o, &ep), ELK_OK);
 	fd = ts_connect_loopback(o.port, AF_INET, 1000);
@@ -4263,7 +4349,7 @@ TEST(ApiConnectionHookReportsOpenAndCloseOnTcpTransports)
 		ASSERT_EQ(c3 >= 0);
 		ASSERT_EQ(conn_wait(endpoint, 5));
 		ASSERT_EQ(conn_log.ev[4].connected);
-		elk_endpoint_close(endpoint);
+		elk_remove_endpoint(endpoint);
 		ASSERT_EQ(conn_log.n == 6);
 		ASSERT_EQ(!conn_log.ev[5].connected && conn_log.ev[5].id == conn_log.ev[4].id);
 		ASSERT_EQ(conn_log.ev[5].reason == ELK_CLOSE_ENDPOINT_STOP && conn_log.ev[5].endpoint == endpoint);
@@ -4297,7 +4383,7 @@ TEST(ApiConnectionHookAcceptsNoConnectionTransportsAndNeverFires)
 	DEFER(ts_defer_close_fd, &fd);
 	ASSERT_EQ(fd >= 0);
 	ASSERT_EQ(frame_roundtrip(endpoint, ELK_TRANSPORT_UDP, fd), 0x1111);
-	elk_endpoint_close(endpoint);
+	elk_remove_endpoint(endpoint);
 	ASSERT_EQ(conn_log.n, 0);
 	ASSERT_EQ(elk_endpoint_set_connection_hook(endpoint, conn_hook, NULL) != ELK_OK);	/* closed */
 }

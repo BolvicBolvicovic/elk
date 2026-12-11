@@ -1337,7 +1337,7 @@ class Device:
     """@brief A simulated device: points in four tables, and the host side of the process.
 
     Obtain it from Context.add_device(), Context.find_device() or Context.devices; it is valid
-    until its Context is closed. Two kinds of write exist. write() is what a client write does: it also
+    until Context.remove_device() or until its Context is closed. Two kinds of write exist. write() is what a client write does: it also
     writes `read_only` points and fails on a point the host owns. set_value() is the host side: it
     makes the point host-owned (a ramp or model stops, a client write no longer changes it) and
     ignores `read_only`. Neither reaches the access hook nor runs point callbacks or actions,
@@ -1356,10 +1356,12 @@ class Device:
 
     def _live(self):
         self._ctx._check_open()
+        if not self._h:
+            raise ElkError("the device was removed")
         return self._h
 
     def __repr__(self):
-        return f"<Device unit={self.unit_id}>"
+        return f"<Device unit={self.unit_id}>" if self._h else "<Device removed>"
 
     @property
     @_locked
@@ -2471,12 +2473,12 @@ class Endpoint:
             self._thread = None
 
     def close(self) -> None:
-        """@brief Stops, joins the thread and closes the transport. Safe to call twice.
+        """@brief Stops, joins the thread and removes the endpoint from its context (elk_remove_endpoint()). Safe to call twice.
         """
         self.stop()
         with self._ctx._lock:
             if self._h:
-                lib.elk_endpoint_close(self._h)
+                lib.elk_remove_endpoint(self._h)
                 self._h = None
                 with contextlib.suppress(ValueError):
                     self._ctx._endpoints.remove(self)
@@ -3073,6 +3075,26 @@ class Context:
                 raise _fail(self._h, code, "cannot add device")
             return self._device(out.value)
 
+    def remove_device(self, device: Device) -> None:
+        """@brief Removes a device from the context; the object raises ElkError afterwards.
+
+        Its unit id, name and MQTT prefix can be used again, and the devices after it move up one
+        position in `devices`. The memory of the device is returned when the context is closed.
+        @param device A Device of this context.
+        @throws ElkError If an endpoint still serves it (close the endpoint first) or it was
+            already removed.
+        """
+        with self._lock:
+            self._check_open()
+            if not isinstance(device, Device) or device._ctx is not self:
+                raise ElkError("device must be a Device of this context")
+            handle = device._live()
+            code = lib.elk_remove_device(handle)
+            if code:
+                raise _fail(self._h, code, "cannot remove device")
+            device._h = None
+            self._devices.pop(handle, None)
+
     def find_device(self, unit_id: int) -> Optional[Device]:
         """@brief The device with this unit id.
         @param unit_id Unit id.
@@ -3162,6 +3184,21 @@ class Context:
                 if lib.elk_remote_info_at(self._h, i, ctypes.byref(info)) == 0:
                     out.append(RemoteInfo._from_c(info))
             return out
+
+    def remove_remote(self, name: str) -> None:
+        """@brief Removes the remote called `name` and closes its connection.
+
+        Requests still waiting for it are dropped, and a gateway request in flight is answered with
+        exception 0x0A.
+        @param name Remote name.
+        @throws ElkError If there is no such remote, or a device still uses it (as its gateway, or
+            in a machine, point action or custom fault of a config): remove that device first.
+        """
+        with self._lock:
+            self._check_open()
+            code = lib.elk_remove_remote(self._h, _text(name))
+            if code:
+                raise _fail(self._h, code, f"cannot remove remote {name!r}")
 
     def remote(self, name: str) -> RemoteInfo:
         """@brief The state of the remote called `name`.

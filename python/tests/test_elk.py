@@ -247,6 +247,36 @@ class DeviceTest(unittest.TestCase):
         with self.assertRaisesRegex(ElkError, "already used"):
             self.ctx.add_device(3, "unit-one")
 
+    def test_remove_device(self):
+        other = self.ctx.add_device(2)
+        self.ctx.remove_device(self.dev)
+        self.assertEqual([d.unit_id for d in self.ctx.devices], [2])
+        self.assertIsNone(self.ctx.find_device(1))
+        self.assertIs(self.ctx.find_device(2), other)
+        with self.assertRaisesRegex(ElkError, "removed"):
+            self.dev.unit_id
+        with self.assertRaisesRegex(ElkError, "removed"):
+            self.ctx.remove_device(self.dev)
+        self.assertEqual(repr(self.dev), "<Device removed>")
+        # The unit id and the name are free again.
+        again = self.ctx.add_device(1, "unit-one")
+        self.assertIsNot(again, self.dev)
+        self.assertEqual(len(self.ctx), 2)
+        with self.assertRaisesRegex(ElkError, "must be a Device"):
+            self.ctx.remove_device(object())
+        with elk.Context() as foreign:
+            with self.assertRaisesRegex(ElkError, "this context"):
+                foreign.remove_device(again)
+
+    def test_remove_device_is_refused_while_an_endpoint_serves_it(self):
+        self.dev.add_endpoint("ep")
+        endpoint = self.ctx.serve(EndpointOptions(port=0, id="ep"))
+        with self.assertRaisesRegex(ElkError, "open endpoint"):
+            self.ctx.remove_device(self.dev)
+        endpoint.close()
+        self.ctx.remove_device(self.dev)
+        self.assertEqual(len(self.ctx), 0)
+
     def test_static_64_bit_start_values_are_exact(self):
         cases = [("u64", 2 ** 64 - 1), ("s64", -(2 ** 63) + 1), ("u64", 2 ** 53 + 1)]
         for i, (type_, value) in enumerate(cases):

@@ -50,6 +50,23 @@ class MqttRemoteTest(unittest.TestCase):
             with self.assertRaisesRegex(ElkError, "mqtt"):
                 ctx.add_remote("serial", transport="mqtt", path="/dev/ttyUSB0")
 
+    def test_remove_remote(self):
+        with elk.Context() as ctx:
+            ctx.add_remote("one", port=1)
+            ctx.add_remote("two", port=1)
+            ctx.remove_remote("one")
+            self.assertEqual([r.name for r in ctx.remotes], ["two"])
+            with self.assertRaisesRegex(ElkError, "no remote called"):
+                ctx.remove_remote("one")
+            ctx.add_remote("one", port=1)
+            self.assertEqual([r.name for r in ctx.remotes], ["two", "one"])
+            gateway = ctx.add_device(1)
+            gateway.set_gateway("two")
+            with self.assertRaisesRegex(ElkError, "used by device"):
+                ctx.remove_remote("two")
+            ctx.remove_device(gateway)
+            ctx.remove_remote("two")
+
     def test_mqtt_remote_is_no_modbus_target(self):
         with elk.Context() as ctx:
             ctx.add_remote("broker", transport="mqtt", address="127.0.0.1", port=1883)

@@ -807,7 +807,7 @@ main(int argc, char** argv)
 
 done:
 	g_server = NULL;
-	elk_endpoint_close(endpoint);
+	elk_remove_endpoint(endpoint);
 	elk_destroy(ctx);
 	return result;
 }
