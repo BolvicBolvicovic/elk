@@ -6,6 +6,8 @@
 #include <stdio.h>
 #include <string.h>
 
+TS_CONTEXT_PER_TEST(ts_ctx)
+
 static device_t*
 make_device(elk_t* ctx, uint8_t unit, uint32_t points)
 {
@@ -34,13 +36,10 @@ count_char(const char* text, char c)
 TEST(ViewTableShowsHeaderRateAndPoints)
 {
 	static char	out[TUI_FRAME_MAX];
-	elk_t*	ctx = NULL;
 	device_t*	devices[1];
 	tui_t		tui = { .interval_ms = 250, .table = true };
 
-	elk_create(&ctx);
-	DEFER(ts_defer_destroy, &ctx);
-	devices[0] = make_device(ctx, 7, 3);
+	devices[0] = make_device(ts_ctx, 7, 3);
 	tui_render_table(&tui, devices, 1, 24, 80, 1000, out, sizeof(out));
 	ASSERT_EQ(strstr(out, "elk  1 device, 3 points  refresh 250 ms, achieved -") != NULL);
 	ASSERT_EQ(strstr(out, "UNIT  TABLE") != NULL);
@@ -59,13 +58,10 @@ TEST(ViewTableShowsHeaderRateAndPoints)
 TEST(ViewTableFitsTheTerminalHeight)
 {
 	static char	out[TUI_FRAME_MAX];
-	elk_t*	ctx = NULL;
 	device_t*	devices[1];
 	tui_t		tui = { .interval_ms = 1000, .table = true };
 
-	elk_create(&ctx);
-	DEFER(ts_defer_destroy, &ctx);
-	devices[0] = make_device(ctx, 1, 40);
+	devices[0] = make_device(ts_ctx, 1, 40);
 	tui_render_table(&tui, devices, 1, 10, 80, 1000, out, sizeof(out));
 	ASSERT_EQ(tui.height, 10);
 	ASSERT_EQ(count_char(out, '\n'), 9);
@@ -76,13 +72,10 @@ TEST(ViewTableFitsTheTerminalHeight)
 TEST(ViewTableCutsLinesToTheWidthAndKeepsALogPane)
 {
 	static char	out[TUI_FRAME_MAX];
-	elk_t*	ctx = NULL;
 	device_t*	devices[1];
 	tui_t		tui = { .interval_ms = 1000, .table = true };
 
-	elk_create(&ctx);
-	DEFER(ts_defer_destroy, &ctx);
-	devices[0] = make_device(ctx, 1, 2);
+	devices[0] = make_device(ts_ctx, 1, 2);
 	snprintf(tui.log[0], TUI_LOG_WIDTH, "[warn] something went wrong");
 	tui.log_count = 1;
 	tui.log_next  = 1;
@@ -102,7 +95,6 @@ TEST(ViewShowsPointNotes)
 {
 	static u64	shown[TUI_MAX_DEVICES][DEVICE_MAX_POINTS];
 	static char	out[TUI_FRAME_MAX];
-	elk_t*	ctx = NULL;
 	elk_device_t* dev = NULL;
 	device_t*	devices[1];
 	tui_t		tui = { .interval_ms = 1000, .table = true, .shown = shown };
@@ -114,9 +106,7 @@ TEST(ViewShowsPointNotes)
 	FILE*		f = tmpfile();
 	size_t		n;
 
-	elk_create(&ctx);
-	DEFER(ts_defer_destroy, &ctx);
-	elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 2 } }, "d", &dev);
+	elk_add_device(ts_ctx, &(elk_protocol_ids_t){ .modbus = { .address = 2 } }, "d", &dev);
 	ASSERT_EQ(elk_device_add_point(dev, &p), ELK_OK);
 	ASSERT_EQ(elk_device_add_point(dev, &q), ELK_OK);
 	ASSERT_EQ(elk_device_point_at(dev, 0, &back) && strcmp(back.note, "Setpoint \"C\"") == 0);
@@ -144,16 +134,13 @@ TEST(ViewShowsPointNotes)
 TEST(ViewLinesPrintTheSnapshotThenOnlyChanges)
 {
 	static u64	shown[TUI_MAX_DEVICES][DEVICE_MAX_POINTS];
-	elk_t*	ctx = NULL;
 	device_t*	devices[1];
 	tui_t		tui = { .interval_ms = 1000, .shown = shown };
 	char		text[512];
 	FILE*		f = tmpfile();
 	size_t		n;
 
-	elk_create(&ctx);
-	DEFER(ts_defer_destroy, &ctx);
-	devices[0] = make_device(ctx, 7, 2);
+	devices[0] = make_device(ts_ctx, 7, 2);
 	tui_render_lines(&tui, devices, 1, true, 1000, f);
 	elk_device_set_value((elk_device_t*)devices[0], ELK_HOLDING, 1, 5);
 	tui_render_lines(&tui, devices, 1, false, 2000, f);
@@ -192,7 +179,6 @@ TEST(ViewShowsUnmappedPointsByNameWithTheirValue)
 {
 	static char	out[TUI_FRAME_MAX];
 	static u64	shown[TUI_MAX_DEVICES][DEVICE_MAX_POINTS];
-	elk_t*		ctx = NULL;
 	elk_device_t*	dev = NULL;
 	device_t*	devices[1];
 	tui_t		tui = { .interval_ms = 250, .table = true, .shown = shown };
@@ -202,9 +188,7 @@ TEST(ViewShowsUnmappedPointsByNameWithTheirValue)
 	FILE*		f = tmpfile();
 	size_t		n;
 
-	elk_create(&ctx);
-	DEFER(ts_defer_destroy, &ctx);
-	elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 3 } }, "d", &dev);
+	elk_add_device(ts_ctx, &(elk_protocol_ids_t){ .modbus = { .address = 3 } }, "d", &dev);
 	ASSERT_EQ(elk_device_add_point(dev, &scratch), ELK_OK);
 	ASSERT_EQ(elk_device_add_point(dev, &label), ELK_OK);
 	devices[0] = (device_t*)dev;

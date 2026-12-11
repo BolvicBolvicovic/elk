@@ -9,16 +9,17 @@
 #include <stdio.h>
 #include <string.h>
 
+TS_CONTEXT_PER_TEST(ts_ctx)
+
 static const u8 READ_HOLDING[] = { FC_READ_HOLDING_REGISTERS, 0x00, 0x00, 0x00, 0x01 };
 
 /* Four holding registers 0..3 with the values 10, 20, 30, 40. */
 static elk_device_t*
-four_registers(elk_t** ctx)
+four_registers(elk_t* ctx)
 {
 	elk_device_t* dev = NULL;
 
-	if (elk_create(ctx) != ELK_OK ||
-	    elk_add_device(*ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "faults", &dev) != ELK_OK)
+	if (elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "faults", &dev) != ELK_OK)
 		return NULL;
 	for (uint32_t i = 0; i < 4; i++)
 	{
@@ -104,9 +105,7 @@ TEST(CustomFaultApiDefaults)
 
 TEST(CustomFaultApiSetsReplacesListsAndClears)
 {
-	elk_t*		ctx = NULL;
-	elk_device_t*	dev = four_registers(&ctx);
-	DEFER(ts_defer_destroy, &ctx);
+	elk_device_t*	dev = four_registers(ts_ctx);
 	seen_t			seen  = { 0 };
 	seen_t			other = { 0 };
 	elk_custom_fault_t	f = custom("temps", record_fn, &seen);
@@ -159,7 +158,7 @@ TEST(CustomFaultApiSetsReplacesListsAndClears)
 	ASSERT_EQ(elk_device_clear_custom_fault(dev, "temps"), ELK_OK);
 	ASSERT_EQ(elk_device_custom_fault_count(dev), 1);
 	ASSERT_EQ(elk_device_clear_custom_fault(dev, "temps"), ELK_ERR_INVALID);
-	ASSERT_MSG(strstr(elk_last_error(ctx), "temps") != NULL, "%s", elk_last_error(ctx));
+	ASSERT_MSG(strstr(elk_last_error(ts_ctx), "temps") != NULL, "%s", elk_last_error(ts_ctx));
 	ASSERT_EQ(elk_device_clear_custom_fault(dev, "every3"), ELK_OK);
 	ASSERT_EQ(elk_device_custom_fault_count(dev), 0);
 	seen.calls = other.calls = 0;
@@ -169,9 +168,7 @@ TEST(CustomFaultApiSetsReplacesListsAndClears)
 
 TEST(CustomFaultApiTableFullAndSlotsAreReused)
 {
-	elk_t*		ctx = NULL;
-	elk_device_t*	dev = four_registers(&ctx);
-	DEFER(ts_defer_destroy, &ctx);
+	elk_device_t*	dev = four_registers(ts_ctx);
 	seen_t			seen = { 0 };
 	elk_custom_fault_t	f = custom("a", record_fn, &seen);
 	elk_custom_fault_t	out;
@@ -204,9 +201,7 @@ TEST(CustomFaultApiTableFullAndSlotsAreReused)
 
 TEST(CustomFaultApiRejectsInvalidFaults)
 {
-	elk_t*		ctx = NULL;
-	elk_device_t*	dev = four_registers(&ctx);
-	DEFER(ts_defer_destroy, &ctx);
+	elk_device_t*	dev = four_registers(ts_ctx);
 	elk_custom_fault_t	f;
 
 	ASSERT_EQ(dev != NULL, true);
@@ -247,14 +242,12 @@ TEST(CustomFaultApiRejectsInvalidFaults)
 	f = custom("x", record_fn, NULL);
 	f.target.kind = ELK_FAULT_TARGET_COUNT;
 	ASSERT_EQ(elk_device_set_custom_fault(dev, &f), ELK_ERR_INVALID);
-	ASSERT_MSG(elk_last_error(ctx)[0] != '\0', "an error message is kept");
+	ASSERT_MSG(elk_last_error(ts_ctx)[0] != '\0', "an error message is kept");
 }
 
 TEST(CustomFaultApiPointTargetMustBeAPoint)
 {
-	elk_t*		ctx = NULL;
-	elk_device_t*	dev = four_registers(&ctx);
-	DEFER(ts_defer_destroy, &ctx);
+	elk_device_t*	dev = four_registers(ts_ctx);
 	seen_t			seen = { 0 };
 	elk_custom_fault_t	f = custom("p", record_fn, &seen);
 	elk_custom_fault_t	out;
@@ -268,7 +261,7 @@ TEST(CustomFaultApiPointTargetMustBeAPoint)
 	f.target.point.space   = ELK_HOLDING;
 	f.target.point.address = 9;	/* no such point */
 	ASSERT_EQ(elk_device_set_custom_fault(dev, &f), ELK_ERR_INVALID);
-	ASSERT_MSG(strstr(elk_last_error(ctx), "point") != NULL, "%s", elk_last_error(ctx));
+	ASSERT_MSG(strstr(elk_last_error(ts_ctx), "point") != NULL, "%s", elk_last_error(ts_ctx));
 	f.target.point.space   = ELK_INPUT;	/* wrong table */
 	f.target.point.address = 1;
 	ASSERT_EQ(elk_device_set_custom_fault(dev, &f), ELK_ERR_INVALID);
@@ -290,9 +283,7 @@ TEST(CustomFaultApiPointTargetMustBeAPoint)
 
 TEST(CustomFaultApiHandlerGetsTargetAccessFiredAndUser)
 {
-	elk_t*		ctx = NULL;
-	elk_device_t*	dev = four_registers(&ctx);
-	DEFER(ts_defer_destroy, &ctx);
+	elk_device_t*	dev = four_registers(ts_ctx);
 	seen_t			seen = { 0 };
 	elk_custom_fault_t	f = custom("watch", record_fn, &seen);
 	u8			resp[MODBUS_MAX_PDU];
@@ -336,9 +327,7 @@ TEST(CustomFaultApiHandlerGetsTargetAccessFiredAndUser)
 
 TEST(CustomFaultApiCannotBeChangedFromAHandler)
 {
-	elk_t*		ctx = NULL;
-	elk_device_t*	dev = four_registers(&ctx);
-	DEFER(ts_defer_destroy, &ctx);
+	elk_device_t*	dev = four_registers(ts_ctx);
 	seen_t			seen = { .ret = ELK_OK };
 	elk_custom_fault_t	f = custom("record", record_fn, &seen);
 	u8			resp[MODBUS_MAX_PDU];
@@ -356,9 +345,7 @@ TEST(CustomFaultApiCannotBeChangedFromAHandler)
 
 TEST(CustomFaultApiFailingHandlerIsStillServed)
 {
-	elk_t*		ctx = NULL;
-	elk_device_t*	dev = four_registers(&ctx);
-	DEFER(ts_defer_destroy, &ctx);
+	elk_device_t*	dev = four_registers(ts_ctx);
 	seen_t			seen = { .ret = ELK_ERR_INVALID };
 	elk_custom_fault_t	f = custom("fails", record_fn, &seen);
 	u8			resp[MODBUS_MAX_PDU];
@@ -397,9 +384,7 @@ decouple_fn(void* user, elk_device_t* dev, const elk_fault_target_t* target,
 
 TEST(CustomFaultApiHandlerDecouplesTwoPointsWhileFiring)
 {
-	elk_t*		ctx = NULL;
-	elk_device_t*	dev = four_registers(&ctx);
-	DEFER(ts_defer_destroy, &ctx);
+	elk_device_t*	dev = four_registers(ts_ctx);
 	coupling_t		coupling = { .frozen = 777 };
 	elk_custom_fault_t	f = custom("decouple", decouple_fn, &coupling);
 	uint16_t		source = 55;

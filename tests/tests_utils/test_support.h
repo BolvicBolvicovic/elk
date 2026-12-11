@@ -121,6 +121,16 @@ bool	ts_ascii_recv_frames(int fd, u32 expected, u8* addrs, u8 (*pdus)[MODBUS_MAX
  * close it and reset it before reassigning, or use another variable. A helper that returns the
  * resource to its caller cannot DEFER it: it registers a test-end cleanup with vtest_defer(fn,
  * arg, __LINE__), whose arg must outlive the helper (heap, arena or static object). */
+/**
+ * Declares the context `var` of a test file: made before every test of the file and destroyed after
+ * it and after its DEFER cleanups, a failing test included. A test that needs another context (a
+ * build, a second one) makes its own.
+ */
+#define TS_CONTEXT_PER_TEST(var)					\
+	static elk_t*	var;						\
+	PRE_TEST() { ASSERT_EQ(elk_create(&var), ELK_OK); }		\
+	POST_TEST() { ts_defer_destroy(&var); }
+
 void	ts_defer_destroy(void* ctx);		/* arg: a elk_t** (*arg NULL ok), reset to NULL */
 void	ts_defer_endpoint_close(void* endpoint);	/* arg: a elk_endpoint_t** (*arg NULL ok), reset to NULL */
 void	ts_defer_client_close(void* client);	/* arg: a elk_client_t** (*arg NULL ok), reset to NULL */

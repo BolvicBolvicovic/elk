@@ -17,6 +17,8 @@
 #include <sys/socket.h>
 #include <unistd.h>
 
+TS_CONTEXT_PER_TEST(ts_ctx)
+
 enum
 {
 	BROKER_RECORDS_MAX = 128,
@@ -607,29 +609,26 @@ TEST(MqttTopicsThatPublishAtOnePlaceAreRefused)
 
 TEST(MqttApiRefusesTopicsThatPublishAtOnePlace)
 {
-	elk_t*		ctx = NULL;
 	elk_device_t*	a = NULL;
 	elk_device_t*	b = NULL;
 	elk_point_t	pt = { .id = { .modbus = { .space = ELK_HOLDING, .address = 0 }, .mqtt = "/t" },
 			       .type = ELK_TYPE_U16, .kind = ELK_POINT_STATIC };
 
-	ASSERT_EQ(elk_create(&ctx), ELK_OK);
-	DEFER(ts_defer_destroy, &ctx);
 	/* No prefix yet: the topics of one device still may not collide. */
-	ASSERT_EQ(elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "a", &a), ELK_OK);
+	ASSERT_EQ(elk_add_device(ts_ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "a", &a), ELK_OK);
 	ASSERT_EQ(elk_device_add_point(a, &pt), ELK_OK);
 	pt.id.modbus.address = 1;
 	pt.id.mqtt = "t";
 	ASSERT_EQ(elk_device_add_point(a, &pt), ELK_ERR_INVALID);
-	ASSERT_MSG(strstr(elk_last_error(ctx), "publishes this mqtt topic") != NULL, "got: %s", elk_last_error(ctx));
+	ASSERT_MSG(strstr(elk_last_error(ts_ctx), "publishes this mqtt topic") != NULL, "got: %s", elk_last_error(ts_ctx));
 	ASSERT_EQ(elk_device_set_mqtt_prefix(a, "/x"), ELK_OK);
 
 	/* Another device: its point would publish at x/t once its prefix is x. */
-	ASSERT_EQ(elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 2 } }, "b", &b), ELK_OK);
+	ASSERT_EQ(elk_add_device(ts_ctx, &(elk_protocol_ids_t){ .modbus = { .address = 2 } }, "b", &b), ELK_OK);
 	pt.id.mqtt = "/t";
 	ASSERT_EQ(elk_device_add_point(b, &pt), ELK_OK);
 	ASSERT_EQ(elk_device_set_mqtt_prefix(b, "x/"), ELK_ERR_INVALID);
-	ASSERT_MSG(strstr(elk_last_error(ctx), "same mqtt topic 'x/t'") != NULL, "got: %s", elk_last_error(ctx));
+	ASSERT_MSG(strstr(elk_last_error(ts_ctx), "same mqtt topic 'x/t'") != NULL, "got: %s", elk_last_error(ts_ctx));
 	ASSERT_EQ(elk_device_set_mqtt_prefix(b, "/y"), ELK_OK);
 	pt.id.modbus.address = 2;
 	pt.id.mqtt = "../t";
