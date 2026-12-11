@@ -95,7 +95,7 @@ struct mode_history
 /* Runs before every write a Modbus client makes to the device. Return 0 to let the request
  * through, or a Modbus exception code to refuse it (nothing is written then). */
 static uint8_t
-check_write(void* user, elk_device_t* dev, const elk_access_t* access)
+check_write(void* user, elk_t* ctx, elk_device_id_t dev, const elk_access_t* access)
 {
 	(void)user;
 	(void)dev;
@@ -120,7 +120,7 @@ check_write(void* user, elk_device_t* dev, const elk_access_t* access)
 
 /* Runs after a client write was accepted and stored. */
 static void
-record_mode_change(void* user, elk_device_t* dev, const elk_access_t* access)
+record_mode_change(void* user, elk_t* ctx, elk_device_id_t dev, const elk_access_t* access)
 {
 	struct mode_history* history = user;
 
@@ -136,10 +136,10 @@ record_mode_change(void* user, elk_device_t* dev, const elk_access_t* access)
 	/* Event log, file 1: record 0 counts the changes, record 1 is the latest mode. */
 	uint16_t event_log[2] = { 0, 0 };
 
-	elk_device_read_file_records(dev, 1, 0, 2, event_log);
+	elk_device_read_file_records(ctx, dev, 1, 0, 2, event_log);
 	event_log[0] += 1;
 	event_log[1] = mode;
-	elk_device_write_file_records(dev, 1, 0, 2, event_log);
+	elk_device_write_file_records(ctx, dev, 1, 0, 2, event_log);
 
 	/* Alarm history, FIFO 0: the last 31 modes, oldest first. */
 	if (history->count == 31)
@@ -149,7 +149,7 @@ record_mode_change(void* user, elk_device_t* dev, const elk_access_t* access)
 	}
 	history->modes[history->count] = mode;
 	history->count += 1;
-	elk_device_set_fifo(dev, 0, (uint16_t)history->count, history->modes);
+	elk_device_set_fifo(ctx, dev, 0, (uint16_t)history->count, history->modes);
 }
 
 int
@@ -170,10 +170,10 @@ main(void)
 		return 1;
 	}
 
-	elk_device_t* dev = elk_find_device(ctx, 1); /* the device with unit id 1 */
+	elk_device_id_t dev = elk_find_device(ctx, 1); /* the device with unit id 1 */
 
-	if (elk_device_set_access_hook(dev, check_write, NULL) != ELK_OK
-	    || elk_device_set_written_hook(dev, record_mode_change, &history) != ELK_OK)
+	if (elk_device_set_access_hook(ctx, dev, check_write, NULL) != ELK_OK
+	    || elk_device_set_written_hook(ctx, dev, record_mode_change, &history) != ELK_OK)
 	{
 		fprintf(stderr, "error: %s\n", elk_last_error(ctx));
 		return 1;
@@ -384,7 +384,7 @@ fixed bytes, live registers or an echo; C and Python compute the reply in a func
 /* Function code 0x41, "read station status": the request data is one byte, the block number 1.
  * The reply is two bytes: the mode, then 1 if the pump runs and 0 if not. */
 static int
-status_block(void* user, elk_device_t* dev, uint8_t unit_id, uint8_t function_code,
+status_block(void* user, elk_t* ctx, elk_device_id_t dev, uint8_t unit_id, uint8_t function_code,
 	     const uint8_t* data, size_t length, uint8_t* reply, size_t reply_capacity,
 	     size_t* reply_length)
 {
@@ -399,8 +399,8 @@ status_block(void* user, elk_device_t* dev, uint8_t unit_id, uint8_t function_co
 	double mode = 0;
 	double running = 0;
 
-	elk_device_get_value(dev, ELK_HOLDING, 2, &mode);
-	elk_device_get_value(dev, ELK_DISCRETE, 2, &running);
+	elk_device_get_value(ctx, dev, ELK_HOLDING, 2, &mode);
+	elk_device_get_value(ctx, dev, ELK_DISCRETE, 2, &running);
 	reply[0] = (uint8_t)mode;
 	reply[1] = running != 0 ? 1 : 0;
 	*reply_length = 2;
@@ -425,7 +425,7 @@ The Scheme form goes inside the `(device ...)` form. The C function goes above `
 this call goes into `main()` of `guard.c` after `dev` is found and before the server is created:
 
 ```c
-	if (elk_device_add_function_code(dev, 0x41, status_block, NULL) != ELK_OK)
+	if (elk_device_add_function_code(ctx, dev, 0x41, status_block, NULL) != ELK_OK)
 	{
 		fprintf(stderr, "error: %s\n", elk_last_error(ctx));
 		return 1;

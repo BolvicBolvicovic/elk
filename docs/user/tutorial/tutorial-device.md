@@ -71,7 +71,7 @@ int
 main(void)
 {
 	elk_t* ctx = NULL;        /* owns everything the library allocates */
-	elk_device_t* dev = NULL; /* the pump station, Modbus unit id 1 */
+	elk_device_id_t dev; /* the pump station, Modbus unit id 1 */
 
 	if (elk_create(&ctx) != ELK_OK)
 	{
@@ -112,7 +112,7 @@ main(void)
 
 	for (size_t i = 0; i < point_count; i++)
 	{
-		if (elk_device_add_point(dev, &points[i]) != ELK_OK)
+		if (elk_device_add_point(ctx, dev, &points[i]) != ELK_OK)
 		{
 			fprintf(stderr, "error: %s\n", elk_last_error(ctx));
 			return 1;
@@ -123,8 +123,8 @@ main(void)
 	 * both starting at 0. Alarm history, read with function code 0x18: FIFO 0, empty. */
 	uint16_t event_log[2] = { 0, 0 };
 
-	if (elk_device_add_file_record(dev, 1, 0, 2, event_log) != ELK_OK
-	    || elk_device_add_fifo(dev, 0, 0, NULL) != ELK_OK)
+	if (elk_device_add_file_record(ctx, dev, 1, 0, 2, event_log) != ELK_OK
+	    || elk_device_add_fifo(ctx, dev, 0, 0, NULL) != ELK_OK)
 	{
 		fprintf(stderr, "error: %s\n", elk_last_error(ctx));
 		return 1;
@@ -132,7 +132,7 @@ main(void)
 
 	elk_device_info_t info;
 
-	elk_device_info(dev, &info);
+	elk_device_info(ctx, dev, &info);
 	printf("device \"%s\", unit %u: %u holding, %u input, %u coil, %u discrete points\n",
 	       info.name, (unsigned)info.unit_id, (unsigned)info.point_count[ELK_HOLDING],
 	       (unsigned)info.point_count[ELK_INPUT], (unsigned)info.point_count[ELK_COIL],

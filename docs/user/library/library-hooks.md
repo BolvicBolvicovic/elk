@@ -13,17 +13,17 @@ Declare the callback with the point (the @ref elk_point_t "elk_point_t" fields `
 In the tutorial program, `main()` installs its functions on the station's points, passing the address of its `struct station` (see [step 1](../tutorial/tutorial-device.md)) as the `user` pointer, which the library hands back on every call:
 
 ```c
-elk_point_on_read(st.dev, ELK_INPUT, IN_CURRENT, on_current_read, &st);
-elk_point_on_write(st.dev, ELK_HOLDING, HOLD_SETPOINT, on_setpoint_write, &st);
-elk_point_on_write(st.dev, ELK_HOLDING, HOLD_MODE, on_mode_write, &st);
-elk_point_on_write(st.dev, ELK_COIL, COIL_RUN, on_run_write, &st);
+elk_point_on_read(ctx, st.dev, ELK_INPUT, IN_CURRENT, on_current_read, &st);
+elk_point_on_write(ctx, st.dev, ELK_HOLDING, HOLD_SETPOINT, on_setpoint_write, &st);
+elk_point_on_write(ctx, st.dev, ELK_HOLDING, HOLD_MODE, on_mode_write, &st);
+elk_point_on_write(ctx, st.dev, ELK_COIL, COIL_RUN, on_run_write, &st);
 ```
 
 Each point has its own callback, so the program does not switch on addresses inside one function. The real controller does not accept every setpoint, but a callback cannot refuse a write — the write is applied before the callback runs, and only a device-wide access hook ([below](#the-device-wide-access-hook)) can end a request, before the point side runs — so the station repairs instead: the on-write callback of the setpoint puts the last good value back when the client wrote something out of range, and logs the accepted changes in the event log (below) instead of polling the register every tick:
 
 ```c
 static void
-on_setpoint_write(void* user, elk_device_t* dev, const elk_access_t* a)
+on_setpoint_write(void* user, elk_t* ctx, elk_device_id_t dev, const elk_access_t* a)
 {
 	struct station*	st = user;
 	uint32_t	end = a->address + a->count;
@@ -43,7 +43,7 @@ on_setpoint_write(void* user, elk_device_t* dev, const elk_access_t* a)
 	}
 	st->repaired++;
 	regs_of(st->setpoint, regs);
-	elk_device_write(dev, ELK_HOLDING, HOLD_SETPOINT, 2, regs);	/* put the good value back */
+	elk_device_write(ctx, dev, ELK_HOLDING, HOLD_SETPOINT, 2, regs);	/* put the good value back */
 }
 ```
 
@@ -51,12 +51,12 @@ The on-read callback of the motor current refreshes the value at request time, s
 
 ```c
 static void
-on_current_read(void* user, elk_device_t* dev, const elk_access_t* a)
+on_current_read(void* user, elk_t* ctx, elk_device_id_t dev, const elk_access_t* a)
 {
 	struct station*	st = user;
 
 	(void)a;
-	elk_device_set_value(dev, ELK_INPUT, IN_CURRENT, st->pump ? 85 : 0);
+	elk_device_set_value(ctx, dev, ELK_INPUT, IN_CURRENT, st->pump ? 85 : 0);
 }
 ```
 
@@ -88,7 +88,7 @@ A *device-wide access hook* (@ref elk_access_fn "elk_access_fn") runs on the Mod
 
 ```c
 static uint8_t
-on_access(void* user, elk_device_t* dev, const elk_access_t* a)
+on_access(void* user, elk_t* ctx, elk_device_id_t dev, const elk_access_t* a)
 {
 	if (a->kind == ELK_ACCESS_WRITE && a->space == ELK_HOLDING
 	    && a->address <= HOLD_MODE && a->address + a->count > HOLD_MODE
@@ -97,7 +97,7 @@ on_access(void* user, elk_device_t* dev, const elk_access_t* a)
 	return 0;
 }
 
-elk_device_set_access_hook(st.dev, on_access, &st);
+elk_device_set_access_hook(ctx, st.dev, on_access, &st);
 ```
 
 The hook gets the `user` pointer, the device and a @ref elk_access_t "elk_access_t" describing the request: `kind` (read or write), the `target`, the `function_code` and the fields the target uses. For the four tables those are `space`, the first `address`, the `count` of registers or bits and, for writes, the raw `values` about to be stored (bits as 0 or 1; NULL for reads). Return 0 to let the request go on, or a Modbus exception code to answer instead. A vetoed write changes nothing, so [writes stay all-or-nothing](../modbus/writes.md).
@@ -120,7 +120,7 @@ The access hook runs before a write, so it cannot tell that the write happened. 
 
 ```c
 static void
-on_written(void* user, elk_device_t* dev, const elk_access_t* a)
+on_written(void* user, elk_t* ctx, elk_device_id_t dev, const elk_access_t* a)
 {
 	struct station* st = user;
 	uint32_t end = a->address + a->count;
@@ -129,7 +129,7 @@ on_written(void* user, elk_device_t* dev, const elk_access_t* a)
 		log_event(st, EVT_MODE | a->values[HOLD_MODE - a->address]);
 }
 
-elk_device_set_written_hook(st.dev, on_written, &st);
+elk_device_set_written_hook(ctx, st.dev, on_written, &st);
 ```
 
 In the excerpt, `a` is the access describing the write that was applied and `end` the first address after the written range; the program writes a line to its event log when the range covers the mode register. It gets the same @ref elk_access_t "elk_access_t" as the access hook, with `kind` always `ELK_ACCESS_WRITE` and `values` the registers that were stored (bits as 0 or 1; for FC 16 the masked result). It runs once per written range: FC 05, 06, 0F, 10, 16, the write half of FC 17 (before the read half is answered) and, once per sub-request in order, FC 15 file records (`ELK_TARGET_FILE_RECORD`). With `broadcast-execute` on it runs once per device.
@@ -161,7 +161,7 @@ For a single table point, the per-point `on_write` callback above does the same 
 Some devices answer function codes the standard does not define. The pump station answers the vendor code 0x41, "read station status block", with a block computed from the live values at request time. @ref elk_device_add_function_code "elk_device_add_function_code()" defines it with a callback (@ref elk_function_fn "elk_function_fn"), the programmable counterpart of the config's `(function-code ...)`:
 
 ```c
-elk_device_add_function_code(st.dev, FC_STATUS_BLOCK, status_block, &st);
+elk_device_add_function_code(ctx, st.dev, FC_STATUS_BLOCK, status_block, &st);
 ```
 
 `FC_STATUS_BLOCK` is the program's constant for 0x41, `status_block` its callback and `&st` the `user` pointer again. `status_block` gets the request data (one byte, the block id) and writes the reply data: block id, mode, flags (high, low, running), level in cm, outflow in 0.1 m3/h and the repaired and accepted write counts, read with `elk_device_get_value()` and `elk_device_read()`. It returns 0 to reply, a Modbus exception code to refuse (an unknown block id answers 3) or `ELK_FUNCTION_NO_RESPONSE` for silence. The request counts in the diagnostic counters and metrics like any other, and faults and listen-only apply. See [user-defined function codes](../modbus/user-defined-function-codes.md#programmable-from-c-and-python) for the rules (1-127, not built in, 8 per device).

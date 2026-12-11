@@ -106,7 +106,7 @@ int
 main(void)
 {
 	elk_t* ctx = NULL;
-	elk_device_t* dev = NULL;
+	elk_device_id_t dev;
 	elk_endpoint_t* server = NULL;
 
 	if (elk_create(&ctx) != ELK_OK)
@@ -152,7 +152,7 @@ main(void)
 
 	for (size_t i = 0; i < sizeof points / sizeof points[0]; i++)
 	{
-		if (elk_device_add_point(dev, &points[i]) != ELK_OK)
+		if (elk_device_add_point(ctx, dev, &points[i]) != ELK_OK)
 		{
 			fprintf(stderr, "error: %s\n", elk_last_error(ctx));
 			return 1;
@@ -190,9 +190,9 @@ main(void)
 		double mode = 0;
 		double run_command = 0;
 
-		elk_device_get_value(dev, ELK_HOLDING, 0, &setpoint);
-		elk_device_get_value(dev, ELK_HOLDING, 2, &mode);
-		elk_device_get_value(dev, ELK_COIL, 0, &run_command);
+		elk_device_get_value(ctx, dev, ELK_HOLDING, 0, &setpoint);
+		elk_device_get_value(ctx, dev, ELK_HOLDING, 2, &mode);
+		elk_device_get_value(ctx, dev, ELK_COIL, 0, &run_command);
 
 		/* The on-tick of each state: the tank gains 2 cm per second while the pump is stopped
 		 * and loses 4 cm per second while it runs. */
@@ -219,11 +219,11 @@ main(void)
 			pump = false;
 
 		/* Publish what the machines set. Clients can read these points but not write them. */
-		elk_device_set_value(dev, ELK_INPUT, 0, level);          /* level, m */
-		elk_device_set_value(dev, ELK_INPUT, 10, run_seconds);   /* run time, s */
-		elk_device_set_value(dev, ELK_DISCRETE, 2, pump);        /* pump running */
-		elk_device_set_value(dev, ELK_DISCRETE, 0, level > 4);   /* the alarms machine: high */
-		elk_device_set_value(dev, ELK_DISCRETE, 1, level < 1);   /* and low */
+		elk_device_set_value(ctx, dev, ELK_INPUT, 0, level);          /* level, m */
+		elk_device_set_value(ctx, dev, ELK_INPUT, 10, run_seconds);   /* run time, s */
+		elk_device_set_value(ctx, dev, ELK_DISCRETE, 2, pump);        /* pump running */
+		elk_device_set_value(ctx, dev, ELK_DISCRETE, 0, level > 4);   /* the alarms machine: high */
+		elk_device_set_value(ctx, dev, ELK_DISCRETE, 1, level < 1);   /* and low */
 	}
 
 	elk_destroy(ctx);

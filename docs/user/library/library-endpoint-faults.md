@@ -4,7 +4,7 @@ Delay, drop, corrupt or cut the replies of a whole endpoint, or restart the endp
 
 A *device fault* ([`fault`](../config/faults/fault.md), @ref elk_set_fault "elk_set_fault()" on a device) belongs to one device: it changes the response that device builds for a request. A *endpoint fault* belongs to the endpoint, the endpoint that carries the frames. It does not look at the request or the device, only at each reply frame about to leave, and damages the bytes on the wire. Use it to test how a client copes with a flaky connection or line, with the same endpoint and devices.
 
-There are five kinds, all set with the same call as a device fault, @ref elk_set_fault "elk_set_fault()", given an endpoint:
+There are five kinds, all set with the same call as a device fault, @ref elk_set_fault "elk_set_fault()", given the context and an endpoint:
 
 | Kind | What happens to a reply | Modes |
 |------|-------------------------|-------|

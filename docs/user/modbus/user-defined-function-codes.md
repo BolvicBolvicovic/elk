@@ -48,10 +48,10 @@ None: any code that is not built in gets exception 01.
 When fixed replies are not enough (a status block computed from live values, a counter, a checksum over the request), the host defines the code with a callback. In C:
 
 ```c
-int status(void* user, elk_device_t* dev, uint8_t unit_id, uint8_t code,
+int status(void* user, elk_t* ctx, elk_device_id_t dev, uint8_t unit_id, uint8_t code,
            const uint8_t* data, size_t len, uint8_t* reply, size_t reply_cap, size_t* reply_len);
 
-elk_device_add_function_code(dev, 0x41, status, &state);
+elk_device_add_function_code(ctx, dev, 0x41, status, &state);
 ```
 
 The callback gets the request data and fills `reply` (at most 252 bytes) and `*reply_len`. It returns 0 to answer with that reply, 1 to 255 to answer that exception, or `ELK_FUNCTION_NO_RESPONSE` for silence; any other return value, or a longer reply, is answered with exception 04. In Python, @ref elk::core::Device::add_function_code "Device.add_function_code(code, callback)" takes `callback(request) -> bytes | int | None`: bytes are the reply, an int is the exception code and None is no response; an exception raised by the callback is printed and answered with exception 04.
@@ -108,14 +108,14 @@ A complete program, [examples/client_function_code.c](https://github.com/BolvicB
 #include <stdio.h>
 
 /* Request 41 01 answers with the live value of holding register 0; anything else is exception 03. */
-static int status(void* user, elk_device_t* dev, uint8_t unit_id, uint8_t code, const uint8_t* data,
+static int status(void* user, elk_t* ctx, elk_device_id_t dev, uint8_t unit_id, uint8_t code, const uint8_t* data,
                   size_t len, uint8_t* reply, size_t reply_cap, size_t* reply_len)
 {
 	double value = 0;
 
 	if (len != 1 || data[0] != 0x01)
 		return 3;
-	elk_device_get_value(dev, ELK_HOLDING, 0, &value);
+	elk_device_get_value(ctx, dev, ELK_HOLDING, 0, &value);
 	reply[0] = (uint8_t)((unsigned)value >> 8);
 	reply[1] = (uint8_t)value;
 	*reply_len = 2;
@@ -127,7 +127,7 @@ static void* serve(void* server) { elk_endpoint_run(server); return NULL; }
 int main(void)
 {
 	elk_t* ctx = NULL;
-	elk_device_t* dev = NULL;
+	elk_device_id_t dev;
 	elk_endpoint_t* server = NULL;
 	elk_client_t* client = NULL;
 	elk_point_t point = { .id = { .modbus = { .space = ELK_HOLDING, .address = 0 } }, .type = ELK_TYPE_U16, .value = 1234 };
@@ -140,8 +140,8 @@ int main(void)
 
 	elk_create(&ctx);
 	elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "meter", &dev);
-	elk_device_add_point(dev, &point);
-	elk_device_add_function_code(dev, 0x41, status, NULL);
+	elk_device_add_point(ctx, dev, &point);
+	elk_device_add_function_code(ctx, dev, 0x41, status, NULL);
 	so.port = co.port = 1502;                       /* the file asks the kernel for a free port */
 	elk_endpoint_create(ctx, &so, &server);
 	pthread_create(&thread, NULL, serve, server);   /* the server has its own thread ... */

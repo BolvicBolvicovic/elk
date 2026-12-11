@@ -590,10 +590,11 @@ and `mbap` of the handler's `proto_control_t`, set by `endpoint_init()`.
   with `TRANSPORT_TCP`, `TRANSPORT_UDP`, `TRANSPORT_SERIAL`, `TRANSPORT_PTY`, `TRANSPORT_FD`, `TRANSPORT_MBAP`, `TRANSPORT_RTU`,
   `TRANSPORT_ASCII`; `TRANSPORT_CONFIG` / `TRANSPORT_CLIENT` are what an endpoint form / a client or remote accepts).
   The config parses `(transport NAME)` straight to the enum (`form_opt_transport()`).
-- Public handles are the internal structs: `device_t` is `struct elk_device_t` and `client_t` is
-  `struct elk_client_t` (their tags are the public names), `elk_t` and `elk_endpoint_t` are
-  defined in `src/api/elk.c`, so a handle is used as is, without a cast or an accessor, and
-  `include/elk.h` stays opaque. Callbacks between layers take the typed object (`remote_ops_t`
+- Devices are named by value: `elk_device_id_t` is the position of the device in the context
+  and the generation of that position, resolved under the context lock by `device_of()` in
+  `src/api/elk.c`. The other public handles are the internal structs: `client_t` is
+  `struct elk_client_t` (its tag is the public name), `elk_t` and `elk_endpoint_t` are defined in
+  `src/api/elk.c`, so those are used as they are, and `include/elk.h` stays opaque. Callbacks between layers take the typed object (`remote_ops_t`
   and `net_wait_hook_t` take the `remote_hub_t*`, forward-declared where it is used); `void* user`
   is only for host data of public hooks and for callbacks with several implementers
   (`net_tcp_pool_t`, the log sink).

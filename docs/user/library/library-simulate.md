@@ -9,9 +9,9 @@ Between steps of the endpoint loop ([endpoint loop](library-serve.md#the-loop)),
 Clients drive the model through the setpoint, the mode and the run command, so the host reads them back at the start of each tick (`dev` is `st->dev`; the three variables are the program's locals `mode`, `setpoint` and `coil`). @ref elk_device_get_value "elk_device_get_value()" returns the decoded value of the point that starts at an address (a float32 comes back as the number, not two registers); @ref elk_device_read "elk_device_read()" returns raw 16-bit registers (bits as 0 or 1) and is exact for any type:
 
 ```c
-elk_device_get_value(dev, ELK_HOLDING, HOLD_MODE, &mode);
-elk_device_get_value(dev, ELK_HOLDING, HOLD_SETPOINT, &setpoint);
-elk_device_read(dev, ELK_COIL, COIL_RUN, 1, &coil);
+elk_device_get_value(ctx, dev, ELK_HOLDING, HOLD_MODE, &mode);
+elk_device_get_value(ctx, dev, ELK_HOLDING, HOLD_SETPOINT, &setpoint);
+elk_device_read(ctx, dev, ELK_COIL, COIL_RUN, 1, &coil);
 ```
 
 Both take the point's first address. Reads advance ramps to the current time first. Reading is a host call, so it never invokes the access hook, point callbacks or actions. The self-test writes a setpoint of 3.0 m as a client and checks that the host reads it back:
@@ -26,10 +26,10 @@ Both take the point's first address. Reads advance ramps to the current time fir
 Sensor readings are what clients must not write, so at the end of `simulate()` the host publishes them with @ref elk_device_set_value "elk_device_set_value()" (`st->level`, `st->high` and `pump` are the process state computed above; the input and discrete addresses are the constants of step 1):
 
 ```c
-elk_device_set_value(dev, ELK_INPUT, IN_LEVEL, st->level);
-elk_device_set_value(dev, ELK_INPUT, IN_CURRENT, pump ? 85 : 0);
-elk_device_set_value(dev, ELK_INPUT, IN_RUN_SECONDS, (double)(uint32_t)st->run_s);
-elk_device_set_value(dev, ELK_DISCRETE, DISC_HIGH, st->high);
+elk_device_set_value(ctx, dev, ELK_INPUT, IN_LEVEL, st->level);
+elk_device_set_value(ctx, dev, ELK_INPUT, IN_CURRENT, pump ? 85 : 0);
+elk_device_set_value(ctx, dev, ELK_INPUT, IN_RUN_SECONDS, (double)(uint32_t)st->run_s);
+elk_device_set_value(ctx, dev, ELK_DISCRETE, DISC_HIGH, st->high);
 ```
 
 It is the host side of a point, like a machine output: it works on every table (inputs and discrete inputs cannot be written by a client at all, and read-only points too), but the point becomes host-owned, so a ramp stops and any client write to it gets exception 02. Values are decoded numbers, so a float32, a u32 and a bit are set the same way; for bit points nonzero means on.
@@ -43,7 +43,7 @@ if (mode != MODE_MANUAL && coil != pump)
 {
 	uint16_t v = pump;
 
-	elk_device_write(dev, ELK_COIL, COIL_RUN, 1, &v);
+	elk_device_write(ctx, dev, ELK_COIL, COIL_RUN, 1, &v);
 }
 ```
 
