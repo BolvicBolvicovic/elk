@@ -20,6 +20,7 @@ typedef struct compile_t compile_t;
 typedef struct action_def_t action_def_t;
 typedef struct action_pending_t action_pending_t;
 typedef struct fault_pending_t fault_pending_t;
+typedef struct function_pending_t function_pending_t;
 typedef enum operand_rule_t operand_rule_t;
 typedef enum result_rule_t result_rule_t;
 typedef struct expr_form_t expr_form_t;
@@ -90,6 +91,16 @@ struct fault_pending_t
 	s7_pointer	at;		/**< the (fault ...) form, for error lines */
 };
 
+/** @brief The statements of one (on ...) case of a (function ...) of the current device, compiled at its end. */
+struct function_pending_t
+{
+	u8		code;		/**< Modbus function code of the function */
+	u8		case_index;
+	u32		count;		/**< statements at the start of `body` */
+	s7_pointer	body;		/**< the statements, followed by the response form */
+	s7_pointer	at;		/**< the (on ...) case, for error lines */
+};
+
 /** @brief Parser state lives in the scratch arena, never in a device or machine_def_t. */
 struct machine_state_t
 {
@@ -104,6 +115,8 @@ struct machine_state_t
 	u16		action_pending_count;
 	fault_pending_t	fault_pending[FAULT_MAX_CUSTOM];
 	u8		fault_pending_count;
+	function_pending_t function_pending[DEVICE_MAX_FUNCTIONS * DEVICE_MAX_FUNCTION_CASES];
+	u16		function_pending_count;
 };
 
 /** @brief A parsed statement waiting for its children before it is emitted in order. */
@@ -1893,36 +1906,36 @@ config_fault_defer(form_ctx_t* ctx, s7_pointer item, const fault_custom_t* fault
 	return true;
 }
 
-/** @brief Compiles the statements `body` of one custom fault body into `inst`. */
+/**
+ * @brief Compiles the first `count` statements of `body` into `inst`; `self_point` names the point
+ *        `self` stands for, NULL when the script has none.
+ */
 static bool
-compile_fault_body(form_ctx_t* ctx, machine_state_t* state, device_t* dev,
-		   const fault_custom_t* fault, const char* which, s7_pointer body,
-		   action_instance_t* inst)
+compile_script(form_ctx_t* ctx, machine_state_t* state, device_t* dev, const char* owner,
+	       const fault_target_t* self_point, s7_pointer body, u32 count, action_instance_t* inst)
 {
 	compile_t	c = { 0 };
 	machine_def_t	def = { 0 };
-	char		owner[MACHINE_NAME_MAX + 128];
 	const char*	error = NULL;
 	top_list_t*	list = &c.tops[0][HANDLER_TICK];
 
-	snprintf(owner, sizeof(owner), "device '%s': custom fault '%s' %s", dev->name, fault->name,
-		 which);
 	c.ctx = ctx;
 	c.state = state;
 	c.def = &def;
 	c.action_dev = dev;
 	c.owner = owner;
-	if (fault->target.kind == FAULT_TARGET_POINT)
+	if (self_point &&
+	    self_point->kind == FAULT_TARGET_POINT)
 	{
-		c.self_space = (space_kind_t)fault->target.space;
-		c.self_address = fault->target.address;
+		c.self_space = (space_kind_t)self_point->space;
+		c.self_address = self_point->address;
 	}
 	else
 		c.no_self = true;
 	def.state_count = 1;
 	strcpy(def.states[0].name, "action");
 	c.handler = HANDLER_TICK;
-	for (s7_pointer p = body; s7_is_pair(p); p = s7_cdr(p))
+	for (s7_pointer p = body; count > 0 && s7_is_pair(p); p = s7_cdr(p), count--)
 	{
 		u16 top_index = (u16)c.staged_count;
 
@@ -1940,6 +1953,66 @@ compile_fault_body(form_ctx_t* ctx, machine_state_t* state, device_t* dev,
 	if (error)
 		return form_fail(ctx, "%s: %s", owner, error);
 	return true;
+}
+
+/** @brief Compiles the statements `body` of one custom fault body into `inst`. */
+static bool
+compile_fault_body(form_ctx_t* ctx, machine_state_t* state, device_t* dev,
+		   const fault_custom_t* fault, const char* which, s7_pointer body,
+		   action_instance_t* inst)
+{
+	char owner[MACHINE_NAME_MAX + 128];
+
+	snprintf(owner, sizeof(owner), "device '%s': custom fault '%s' %s", dev->name, fault->name,
+		 which);
+	return compile_script(ctx, state, dev, owner, &fault->target, body,
+			      (u32)s7_list_length(ctx->sc, body), inst);
+}
+
+bool
+config_function_defer(form_ctx_t* ctx, s7_pointer entry, u8 code, u8 case_index, s7_pointer body,
+		      u32 count)
+{
+	machine_state_t* state = get_machine_state(ctx);
+
+	if (!state)
+		return false;
+	state->function_pending[state->function_pending_count++] = (function_pending_t){
+		.code = code,
+		.case_index = case_index,
+		.count = count,
+		.body = body,
+		.at = entry,
+	};
+	return true;
+}
+
+static bool
+compile_pending_function(form_ctx_t* ctx, machine_state_t* state, device_t* dev,
+			 const function_pending_t* pending)
+{
+	FORM_SCOPE(ctx, pending->at);
+	char			owner[MACHINE_NAME_MAX + 128];
+	action_instance_t*	inst = NULL;
+
+	for (u32 f = 0; f < dev->function_count; f++)
+	{
+		device_function_t* fc = &dev->functions[f];
+
+		if (fc->modbus_code != pending->code)
+			continue;
+		snprintf(owner, sizeof(owner), "device '%s': function '%s' case %u", dev->name, fc->name,
+			 pending->case_index + 1u);
+		inst = ARENA_PUSH_ARRAY_ALIGNED(dev->arena, action_instance_t, 1, _Alignof(action_instance_t));
+		if (!inst)
+			return form_fail(ctx, "%s: out of memory while storing compiled statements", owner);
+		memset(inst, 0, sizeof(*inst));
+		if (!compile_script(ctx, state, dev, owner, NULL, pending->body, pending->count, inst))
+			return false;
+		fc->cases[pending->case_index].script = inst;
+		return true;
+	}
+	return form_fail(ctx, "device '%s': a function with code %u was not found", dev->name, pending->code);
 }
 
 static bool
@@ -1987,6 +2060,12 @@ config_action_compile(form_ctx_t* ctx, device_t* dev)
 			return false;
 	}
 	state->fault_pending_count = 0;
+	for (u16 i = 0; i < state->function_pending_count; i++)
+	{
+		if (!compile_pending_function(ctx, state, dev, &state->function_pending[i]))
+			return false;
+	}
+	state->function_pending_count = 0;
 	return true;
 }
 

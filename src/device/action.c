@@ -174,6 +174,22 @@ device_finalize_actions(const device_t* dev)
 			return error_text;
 		}
 	}
+	for (u32 f = 0; f < dev->function_count; f++)
+	{
+		for (u32 c = 0; c < dev->functions[f].case_count; c++)
+		{
+			const action_instance_t* inst = dev->functions[f].cases[c].script;
+			const machine_stmt_t* stmt = inst ? machine_driven_target(dev, inst) : NULL;
+
+			if (!stmt)
+				continue;
+			snprintf(error_text, sizeof(error_text),
+				 "function '%s' case %u: set! target %s %u is driven by a machine",
+				 dev->functions[f].name, c + 1u, space_name((space_kind_t)stmt->space),
+				 stmt->address);
+			return error_text;
+		}
+	}
 	return NULL;
 }
 
@@ -230,6 +246,13 @@ fault_script_run(void* user, device_t* dev, const fault_target_t* target,
 	return !script->has_other || run_instance(dev, &script->other);
 }
 
+bool
+device_function_script_run(device_t* dev, action_instance_t* script)
+{
+	return script == NULL ||
+	       run_instance(dev, script);
+}
+
 /* True if one compiled body (statements and expression nodes) names the remote `index`. */
 static bool
 body_uses_remote(const machine_stmt_t* statements, u16 statement_count, const expr_node_t* nodes,
@@ -273,6 +296,17 @@ device_uses_remote(const device_t* dev, u8 index)
 	{
 		if (instance_uses_remote(&dev->actions->items[a], index))
 			return true;
+	}
+	for (u32 f = 0; f < dev->function_count; f++)
+	{
+		for (u32 c = 0; c < dev->functions[f].case_count; c++)
+		{
+			const action_instance_t* inst = dev->functions[f].cases[c].script;
+
+			if (inst &&
+			    instance_uses_remote(inst, index))
+				return true;
+		}
 	}
 	for (u32 i = 0; i < dev->custom_faults.count; i++)
 	{

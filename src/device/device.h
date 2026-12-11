@@ -245,6 +245,8 @@ enum function_action_t
 	FUNCTION_NO_RESPONSE,	/**< no response at all */
 };
 
+struct action_instance_t; /* defined in device/action.h */
+
 /**
  * @brief One device function: a named entry point a client reaches through a protocol address.
  *
@@ -274,6 +276,7 @@ struct device_function_t
 		u16		count;		/**< FUNCTION_REGISTERS: registers (or bits) */
 		u16		reply_len;	/**< FUNCTION_REPLY */
 		u8		reply[DEVICE_FUNCTION_REPLY_MAX];
+		struct action_instance_t* script; /**< statements run before the response, or NULL */
 	} cases[DEVICE_MAX_FUNCTION_CASES];
 };
 

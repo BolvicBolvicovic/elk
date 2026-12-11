@@ -64,6 +64,15 @@ bool	config_fault_defer(form_ctx_t* ctx, s7_pointer item, const fault_custom_t* 
 			   s7_pointer run, s7_pointer other);
 
 /**
+ * @brief Queues the first `count` statements of `body`, which come before the response in the
+ *        (on ...) case `case_index` of the function with Modbus code `code`.
+ *
+ * `entry` is the (on ...) form, for error lines. They are compiled by config_action_compile().
+ */
+bool	config_function_defer(form_ctx_t* ctx, s7_pointer entry, u8 code, u8 case_index,
+			      s7_pointer body, u32 count);
+
+/**
  * @brief Compiles the queued actions and custom faults of `dev` and stores them on it.
  *
  * Called after the last item of a device, when every point it can name exists.

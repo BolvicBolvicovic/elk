@@ -3,6 +3,7 @@
  * @brief PDU dispatch: every supported function code against a device.
  */
 #include "modbus/pdu.h"
+#include "device/action.h"
 #include "device/machine.h"
 #include "modbus/bytes.h"
 #include "modbus/mbap.h"
@@ -1438,6 +1439,10 @@ function_respond(device_t* dev, const device_function_t* fc, const u8* req, u32 
 		if (c->modbus_prefix_len > data_len ||
 		    memcmp(data, c->modbus_prefix, c->modbus_prefix_len) != 0)
 			continue;
+		/* The statements of a case run once it matched and before its response. */
+		if (c->script &&
+		    !device_function_script_run(dev, c->script))
+			return modbus_exception(resp, fc->modbus_code, EXC_SLAVE_DEVICE_FAILURE);
 		switch (c->action)
 		{
 		case FUNCTION_REPLY:

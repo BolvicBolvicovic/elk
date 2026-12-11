@@ -174,6 +174,94 @@ TEST(ActionOnReadRunsInUserDefinedRegistersAction)
 	ASSERT_EQ(resp[3], 2);
 }
 
+#define STATEMENT_DEVICE \
+	"(device \"dev-1\" (id (modbus 1))" \
+	" (point \"holding-0\" (id (modbus (holding 0))) readable writable (static 0))" \
+	" (point \"holding-1\" (id (modbus (holding 1))) readable writable (static 0))" \
+	" (point \"coil-0\" (id (modbus (coil 0))) readable writable (static #f))"
+
+TEST(FunctionStatementsRunBeforeTheResponse)
+{
+	device_t*	dev = load_device(SERVER STATEMENT_DEVICE
+		" (function \"vendor\" (id (modbus 65))"
+		"  (on (modbus \"01\") (set! (holding 0) 5) (set! (coil 0) #t) (registers holding 0 1))"
+		"  (on (modbus \"02\") (set! (holding 1) (+ (holding 1) 1)) (reply \"AA\"))"
+		"  (on (modbus \"\") (echo))))");
+	u8		a[2] = { 0x41, 0x01 };
+	u8		b[2] = { 0x41, 0x02 };
+	u8		c[2] = { 0x41, 0x09 };
+	u8		resp[260];
+
+	/* The statements ran first: the reply reads the value they wrote. */
+	ASSERT_EQ(request(dev, 1000, a, 2, resp), 4);
+	ASSERT_EQ(resp[3], 5);
+	ASSERT_EQ(host_u16(dev, SPACE_HOLDING, 0), 5);
+	ASSERT_EQ(host_u16(dev, SPACE_COIL, 0), 1);
+	/* A case without statements and a case that does not match run none. */
+	ASSERT_EQ(request(dev, 1001, c, 2, resp), 2);
+	ASSERT_EQ(host_u16(dev, SPACE_HOLDING, 1), 0);
+	ASSERT_EQ(request(dev, 1002, b, 2, resp), 2);
+	ASSERT_EQ(resp[1], 0xAA);
+	ASSERT_EQ(request(dev, 1003, b, 2, resp), 2);
+	ASSERT_EQ(host_u16(dev, SPACE_HOLDING, 1), 2);
+}
+
+TEST(FunctionStatementsFailureAnswersException04)
+{
+	device_t*	dev = load_device(SERVER STATEMENT_DEVICE
+		" (function \"vendor\" (id (modbus 65))"
+		"  (on (modbus \"\") (set! (holding 0) 7) (set! (holding 1) (/ 1 0)) (reply \"AA\"))))");
+	u8		req[1] = { 0x41 };
+	u8		resp[260];
+
+	ASSERT_EQ(request(dev, 1000, req, 1, resp), 2);
+	ASSERT_EQ(resp[0], 0xC1);
+	ASSERT_EQ(resp[1], 4);
+	ASSERT_EQ(host_u16(dev, SPACE_HOLDING, 0), 7);
+}
+
+TEST(FunctionStatementsReplyAfterSilentAndExceptionActions)
+{
+	device_t*	dev = load_device(SERVER STATEMENT_DEVICE
+		" (function \"vendor\" (id (modbus 65))"
+		"  (on (modbus \"01\") (set! (holding 0) 1) (no-response))"
+		"  (on (modbus \"02\") (set! (holding 0) 2) (exception 6))))");
+	u8		a[2] = { 0x41, 0x01 };
+	u8		b[2] = { 0x41, 0x02 };
+	u8		resp[260];
+
+	ASSERT_EQ(request(dev, 1000, a, 2, resp), 0);
+	ASSERT_EQ(host_u16(dev, SPACE_HOLDING, 0), 1);
+	ASSERT_EQ(request(dev, 1001, b, 2, resp), 2);
+	ASSERT_EQ(resp[1], 6);
+	ASSERT_EQ(host_u16(dev, SPACE_HOLDING, 0), 2);
+}
+
+TEST(FunctionStatementErrors)
+{
+	/* A statement may only come after the selector, and each case still needs its response. */
+	EXPECT_ERROR(SERVER STATEMENT_DEVICE " (function \"v\" (id (modbus 65)) (on (set! (holding 0) 1) (modbus \"\") (echo))))",
+		     "expected a selector such as (modbus");
+	EXPECT_ERROR(SERVER STATEMENT_DEVICE " (function \"v\" (id (modbus 65)) (on (modbus \"\") (echo) (echo))))",
+		     "the response (echo ...) must be the last form of the case");
+	EXPECT_ERROR(SERVER STATEMENT_DEVICE " (function \"v\" (id (modbus 65)) (on (modbus \"\") (set! (holding 9) 1) (echo))))",
+		     "function 'v' case 1");
+	EXPECT_ERROR(SERVER STATEMENT_DEVICE " (function \"v\" (id (modbus 65)) (on (modbus \"\") (set! self 1) (echo))))",
+		     "function 'v' case 1");
+	EXPECT_ERROR(SERVER STATEMENT_DEVICE " (function \"v\" (id (modbus 65)) (on (modbus \"\") (set! (holding 0) \"x\") (echo))))",
+		     "function 'v' case 1");
+}
+
+TEST(FunctionStatementsCannotSetAMachineDrivenPoint)
+{
+	EXPECT_ERROR(SERVER
+		"(device \"dev-1\" (id (modbus 1))"
+		" (point \"holding-0\" (id (modbus (holding 0))) readable writable (static 0))"
+		" (machine m (initial s) (state s (on-tick (set! (holding 0) 1))))"
+		" (function \"v\" (id (modbus 65)) (on (modbus \"\") (set! (holding 0) 2) (echo))))",
+		"is driven by a machine");
+}
+
 TEST(ActionWideAndSecondRegisterOverlapRunOncePerRequest)
 {
 	device_t*	dev = load_device(SERVER
