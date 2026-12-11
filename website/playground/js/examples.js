@@ -7,7 +7,7 @@ const cDevice = `#include <elk.h>
 /* Runs once when you press Run: add devices and servers to the shared context. */
 void setup(elk_t* ctx)
 {
-	elk_device_t*	dev = NULL;
+	elk_device_id_t	dev;
 	elk_endpoint_t*	server = NULL;
 	elk_endpoint_options_t	options = elk_endpoint_options_defaults();
 	elk_point_t		setpoint = { .id = { .modbus = { .space = ELK_HOLDING, .address = 0 } },
@@ -19,9 +19,9 @@ void setup(elk_t* ctx)
 	};
 
 	elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 2 } }, "Boiler", &dev);
-	elk_device_add_point(dev, &setpoint);
-	elk_device_add_point(dev, &level);
-	elk_device_add_endpoint(dev, "boiler");
+	elk_device_add_point(ctx, dev, &setpoint);
+	elk_device_add_point(ctx, dev, &level);
+	elk_device_add_endpoint(ctx, dev, "boiler");
 	options.id = "boiler";
 	options.port = 1510;
 	if (elk_endpoint_create(ctx, &options, &server) != ELK_OK)
