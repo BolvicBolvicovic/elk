@@ -2957,12 +2957,15 @@ class Context:
 
     def add_device(self, ids: Union[ProtocolIds, int], name: Optional[str] = None) -> Device:
         """@brief Adds an empty device.
+
+        Devices may share a unit id as long as they are served by different endpoints: the conflict
+        is reported by Device.add_endpoint() when both are assigned to the same endpoint.
         @param ids Its ProtocolIds (a Modbus unit id of 0-255 and an optional MQTT prefix), or
             just the unit id.
-        @param name Optional name, shown in logs and by Device.info().
+        @param name Optional name (at most 63 bytes), shown in logs and by Device.info().
         @return The Device.
-        @throws ElkError If the unit id is taken, the MQTT prefix is invalid or the limit of 16
-            devices is reached.
+        @throws ElkError If the unit id is above 255, the MQTT prefix is invalid or too long, the name
+            is longer than 63 bytes or the limit of 16 devices is reached.
         """
         with self._lock:
             self._check_open()

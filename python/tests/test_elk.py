@@ -238,6 +238,13 @@ class DeviceTest(unittest.TestCase):
         with self.assertRaisesRegex(ElkError, "already used"):
             self.ctx.add_device(3, "unit one")
 
+    def test_shared_unit_id_conflicts_only_on_one_endpoint(self):
+        twin = self.ctx.add_device(1, "twin")  # a shared unit id is not an error by itself
+        self.dev.add_endpoint("a")
+        twin.add_endpoint("b")
+        with self.assertRaisesRegex(ElkError, "unit id 1 .* already used .* endpoint 'a'"):
+            twin.add_endpoint("a")
+
     def test_any_unit(self):
         other = self.ctx.add_device(2)
         separate = self.ctx.add_device(3, "separate")
