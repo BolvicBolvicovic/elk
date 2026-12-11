@@ -1919,8 +1919,8 @@ ELK_API elk_result_t	elk_endpoint_create(elk_t* ctx, const elk_endpoint_options_
  * (`devices[boiler].points[temperature]: ...`, `endpoints[plc]: ...`) and by index otherwise
  * (`devices[0].point_count is not 0 but points is NULL`).
  *
- * The options are still partial: machines, point actions and links are not fields yet, so a
- * program that needs them adds them with the imperative calls after the build.
+ * Links are not fields yet. Machines and point actions are config forms only; a program gets the
+ * same effects with point callbacks and device hooks.
  *
  * @param out Receives the context, or NULL on failure.
  * @param options Options; the arrays are read during the call and not kept.
