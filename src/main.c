@@ -699,6 +699,19 @@ run_endpoints(const cli_t* cli, elk_t* ctx, const elk_endpoint_options_t* option
 	return status;
 }
 
+/** @brief --check=verbose and the start-up summary: one line per remote. */
+static void
+print_remotes(elk_t* ctx)
+{
+	for (size_t i = 0; i < elk_remote_count(ctx); i++)
+	{
+		elk_remote_info_t remote;
+
+		if (elk_remote_info_at(ctx, i, &remote) == ELK_OK)
+			printf("remote %s: %s, unit %u\n", remote.name, remote.endpoint, remote.unit_id);
+	}
+}
+
 /** @brief Everything after the arguments are known; the exit status. */
 static int
 run(const cli_t* cli, elk_t* ctx)
@@ -720,7 +733,7 @@ run(const cli_t* cli, elk_t* ctx)
 	}
 	if (count == 0)
 	{
-		/* No endpoint: --check validates the file; a run is a simulation of its devices only. */
+		/* No endpoint: --check validates the file; a run simulates its devices and serves its remotes. */
 		if (cli->check == CHECK_OFF)
 		{
 			if (cli->health)
@@ -731,8 +744,12 @@ run(const cli_t* cli, elk_t* ctx)
 			return run_endpoints(cli, ctx, options, 0);
 		}
 		if (cli->check != CHECK_QUIET)
-			printf("%zu device%s, no endpoint: the config only simulates the devices\n",
-			       elk_device_count(ctx), elk_device_count(ctx) == 1 ? "" : "s");
+		{
+			printf("%zu device%s, no endpoint%s\n", elk_device_count(ctx),
+			       elk_device_count(ctx) == 1 ? "" : "s",
+			       elk_remote_count(ctx) ? "" : ": the config only simulates the devices");
+			print_remotes(ctx);
+		}
 		if (cli->check == CHECK_VERBOSE)
 			puts("config OK");
 		return 0;
@@ -760,13 +777,7 @@ run(const cli_t* cli, elk_t* ctx)
 	{
 		for (size_t i = 0; i < count; i++)
 			print_summary(ctx, i, &options[i]);
-		for (size_t i = 0; i < elk_remote_count(ctx); i++)
-		{
-			elk_remote_info_t remote;
-
-			if (elk_remote_info_at(ctx, i, &remote) == ELK_OK)
-				printf("remote %s: %s, unit %u\n", remote.name, remote.endpoint, remote.unit_id);
-		}
+		print_remotes(ctx);
 	}
 	if (cli->check != CHECK_OFF)
 		return run_check(cli, ctx, options, count);

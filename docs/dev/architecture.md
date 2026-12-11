@@ -222,8 +222,7 @@ The public API is thread-safe per context and always on; there is no option. `el
 recursive `os_mutex_t` and every public function that takes a context, device or endpoint locks it for
 its duration (`LOCK()` in `src/api/elk.c`, a `cleanup` attribute guard, so every return path
 unlocks). The layers below the API (`endpoint`, `net`, `device`) know nothing about threads except
-two hooks for waiting: `net_poll()` (through `net_obs_t.lock`) and `endpoint_group_step()` (through
-`net_poll_group_t.lock`) unlock around `os_wait()` and lock again afterwards, so a host thread can
+two waits: `net_poll()` (through `net_obs_t.lock`) and `frame_wait()` of `elk_step()` unlock around `os_wait()` and lock again afterwards, so a host thread can
 call `elk_device_*` while an endpoint is idle, and a request is answered with the lock held. The lock
 is recursive because hooks and callbacks run inside the step and may call `elk_device_*`.
 `elk_endpoint_run` and `elk_run` are loops of locked single steps, which also gives waiting host
@@ -485,9 +484,12 @@ its context when a device is created or loaded. `remote_hub_t` holds up to 8 `re
 the context arena when declared, each with a client (`client_begin`/`client_step`, so connect, TLS
 handshake, send and receive never block), a fixed queue of 16 requests, one request in flight and
 the counters. Requests are started from the request path (non-blocking connect and send) and driven
-from `net_poll()` through `net_wait_hook_t` on `net_obs_t`: `gather` pumps the remotes and appends the
-sockets in flight and their deadline to the wait table (so `elk_poll_fds()` includes them), `ready`
-pumps again after the wait returns, and `remotes` reports the state for `/metrics` and `GET /api/remotes`.
+by the frame loop of the context, with or without endpoints: `elk_step()` lets `remote_hub_gather()`
+pump the remotes and append the sockets in flight and their deadline to the one wait of the frame, and
+pumps them again when it returns, before the endpoints handle their events; `elk_poll_fds()` includes
+the same descriptors. A lone endpoint (`elk_endpoint_step()`) does the same from `net_poll()` through
+`net_wait_hook_t` on `net_obs_t` (`gather`, `ready`), whose `remotes` also reports the state for
+`/metrics` and `GET /api/remotes`.
 A reply is delivered by `device_set_point[_host]()` or into the variable on that step, with the
 context lock held. Host names are refused (the resolver would block the servers). The config adds
 `config_remote.c`; `config_load()` takes the names of the remotes a context already has so

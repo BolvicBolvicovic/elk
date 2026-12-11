@@ -3197,8 +3197,8 @@ class Context:
 
         The asyncio counterpart of `elk_run()`: one coroutine drives all endpoints (`elk_step()`),
         watching their sockets together, and returns once every endpoint stopped or finished. With no
-        endpoint it keeps stepping the context, so its devices tick in the same loop, until the task is
-        cancelled. Everything said for Endpoint.serve() applies: no thread, the steps run on the
+        endpoint it keeps stepping the context while it has devices or remotes, so devices tick and
+        remotes are served in the same loop, until the task is cancelled. Everything said for Endpoint.serve() applies: no thread, the steps run on the
         loop's thread, cancelling stops every endpoint after a final step and does not close them, and
         `poll_interval` is the fallback sleep. The endpoints must not be started on threads or served
         individually meanwhile.

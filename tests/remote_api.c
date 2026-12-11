@@ -2,6 +2,7 @@
  * a remote reports, and the host requests elk_remote_write()/elk_remote_read() queue. */
 #include "vtest.h"
 #include "elk.h"
+#include <pthread.h>
 #include "tests/tests_utils/test_support.h"
 #include <stdio.h>
 #include <string.h>
@@ -113,4 +114,112 @@ TEST(RemoteApiQueuesHostRequests)
 	ASSERT_EQ(strstr(elk_last_error(ctx), "queue full") != NULL);
 	ASSERT_EQ(elk_remote_info(ctx, "plc", &info), ELK_OK);
 	ASSERT_EQ(info.dropped, 1);
+}
+
+/* The PLC of the tests below: an endpoint with holding register 3, stepped by the test itself. */
+static elk_t*
+plc_create(uint16_t* port, elk_device_t** dev)
+{
+	elk_t*			plc = NULL;
+	elk_endpoint_t*		endpoint = NULL;
+	elk_endpoint_options_t	so = elk_endpoint_options_defaults();
+	elk_point_t		reg = { .id.modbus.space = ELK_HOLDING, .id.modbus.address = 3, .type = ELK_TYPE_U16 };
+
+	if (elk_create(&plc) != ELK_OK)
+		return NULL;
+	so.id   = "ep";
+	so.port = *port = ts_free_port();
+	if (elk_add_device(plc, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "plc", dev) != ELK_OK ||
+	    elk_device_add_point(*dev, &reg) != ELK_OK ||
+	    elk_device_add_endpoint(*dev, "ep") != ELK_OK ||
+	    elk_endpoint_create(plc, &so, &endpoint) != ELK_OK)
+	{
+		elk_destroy(plc);
+		return NULL;
+	}
+	return plc;
+}
+
+TEST(RemoteApiStepServesRemotesWithoutEndpointsOrDevices)
+{
+	elk_t*			ctx = NULL;
+	elk_t*			plc = NULL;
+	elk_device_t*		dev = NULL;
+	elk_client_options_t	o = elk_client_options_defaults();
+	elk_remote_info_t	info = { 0 };
+	elk_poll_fd_t		fds[8];
+	size_t			n = 0;
+	int			timeout = -1;
+	uint16_t		port = 0;
+	double			value = 0;
+
+	plc = plc_create(&port, &dev);
+	DEFER(ts_defer_destroy, &plc);
+	ASSERT(plc != NULL);
+	ASSERT_EQ(elk_create(&ctx), ELK_OK);
+	DEFER(ts_defer_destroy, &ctx);
+	ASSERT_EQ(elk_step(ctx, 0), ELK_STEP_DONE);
+	o.port       = port;
+	o.timeout_ms = 60000;
+	ASSERT_EQ(elk_context_add_remote(ctx, "plc", &o, 1), ELK_OK);
+	ASSERT_EQ(elk_remote_write(ctx, "plc", 0, ELK_HOLDING, 3, 42), ELK_OK);
+
+	/* A host loop gets the socket of the request in flight and the next deadline. */
+	ASSERT_EQ(elk_poll_fds(ctx, fds, 8, &n, &timeout), ELK_OK);
+	ASSERT_EQ(n, 1);
+	ASSERT(timeout > 0 && timeout <= 1000);
+
+	for (u32 i = 0; i < 300 && !info.has_replied; i++)
+	{
+		ASSERT_EQ(elk_step(plc, 0), ELK_STEP_CONTINUE);
+		ASSERT_EQ(elk_step(ctx, 10), ELK_STEP_CONTINUE);
+		ASSERT_EQ(elk_remote_info(ctx, "plc", &info), ELK_OK);
+	}
+	ASSERT(info.ok && info.sent == 1);
+	ASSERT_EQ(elk_device_get_value(dev, ELK_HOLDING, 3, &value), ELK_OK);
+	ASSERT_EQ(value, 42.0);
+
+	elk_stop(ctx);
+	ASSERT_EQ(elk_step(ctx, 0), ELK_STEP_DONE);
+	ASSERT_EQ(elk_poll_fds(ctx, fds, 8, &n, &timeout), ELK_OK);
+	ASSERT(n == 0 && timeout == 0);
+}
+
+static void*
+run_context(void* arg)
+{
+	(void)elk_run(arg);
+	return NULL;
+}
+
+TEST(RemoteApiRunWithoutAnEndpointWaitsWithoutTheLock)
+{
+	elk_t*			ctx = NULL;
+	elk_t*			plc = NULL;
+	elk_device_t*		dev = NULL;
+	elk_client_options_t	o = elk_client_options_defaults();
+	elk_remote_info_t	info = { 0 };
+	pthread_t		thread;
+	uint16_t		port = 0;
+	u64			start;
+	u64			took;
+
+	/* The PLC is never stepped, so the request stays in flight and elk_run() waits on it. */
+	plc = plc_create(&port, &dev);
+	DEFER(ts_defer_destroy, &plc);
+	ASSERT(plc != NULL);
+	ASSERT_EQ(elk_create(&ctx), ELK_OK);
+	DEFER(ts_defer_destroy, &ctx);
+	o.port       = port;
+	o.timeout_ms = 60000;
+	ASSERT_EQ(elk_context_add_remote(ctx, "plc", &o, 1), ELK_OK);
+	ASSERT_EQ(elk_remote_write(ctx, "plc", 0, ELK_HOLDING, 3, 42), ELK_OK);
+	ASSERT_EQ(pthread_create(&thread, NULL, run_context, ctx), 0);
+	start = elk_now_ms();
+	for (u32 i = 0; i < 100; i++)
+		(void)elk_remote_info(ctx, "plc", &info);
+	took = elk_now_ms() - start;
+	elk_stop(ctx);
+	pthread_join(thread, NULL);
+	ASSERT_MSG(took < 2000, "100 calls took %llu ms", (unsigned long long)took);
 }

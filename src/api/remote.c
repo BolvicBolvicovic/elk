@@ -390,8 +390,8 @@ remote_hub_pump(remote_hub_t* hub, u64 now_ms)
 		pump_one(hub->remotes[i], now_ms);
 }
 
-static u32
-wait_gather(remote_hub_t* hub, os_wait_entry_t* out, u32 cap, u64 now_ms, int* timeout_ms)
+u32
+remote_hub_gather(remote_hub_t* hub, os_wait_entry_t* out, u32 cap, u64 now_ms, int* timeout_ms)
 {
 	u32		n   = 0;
 
@@ -454,6 +454,6 @@ wait_remotes(remote_hub_t* hub, net_remote_stat_t* out, u32 cap, u64 now_ms)
 net_wait_hook_t
 remote_hub_wait_hook(remote_hub_t* hub)
 {
-	return (net_wait_hook_t){ .hub = hub, .gather = wait_gather, .ready = wait_ready,
+	return (net_wait_hook_t){ .hub = hub, .gather = remote_hub_gather, .ready = wait_ready,
 				  .remotes = wait_remotes };
 }

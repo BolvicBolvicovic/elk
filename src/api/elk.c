@@ -229,7 +229,6 @@ context_create(elk_t** out, u32 reserve)
 		return ELK_ERR_NOMEM;
 	}
 	ctx->arena      = arena;
-	ctx->group.lock = &ctx->lock;
 	remote_hub_init(&ctx->remotes);
 	*out = ctx;
 	return ELK_OK;
@@ -2840,6 +2839,48 @@ enum
 	ELK_FRAME_MS = 10,
 };
 
+/* Appends what the remotes wait on to the gathered table of the context. */
+static void
+gather_remotes(elk_t* ctx)
+{
+	net_poll_group_t* group = &ctx->group;
+
+	group->count += remote_hub_gather(&ctx->remotes, &group->entries[group->count],
+					  NET_OBS_GROUP_MAX - group->count, os_now_ms(),
+					  &group->timeout_ms);
+}
+
+/**
+ * @brief The one wait of a frame: what the endpoints gathered plus the remotes, without the lock.
+ *        The remotes are handled when it returns. False if the wait failed.
+ */
+static bool
+frame_wait(elk_t* ctx, int max_wait_ms, bool* waited)
+{
+	net_poll_group_t*	group = &ctx->group;
+	int			timeout;
+	int			rc;
+
+	gather_remotes(ctx);
+	timeout = group->timeout_ms < 0 ? 1000 : group->timeout_ms;
+	if (max_wait_ms >= 0 &&
+	    max_wait_ms < timeout)
+		timeout = max_wait_ms;
+	os_mutex_unlock(&ctx->lock);
+	rc = os_wait(group->entries, group->count, timeout);
+	os_mutex_lock(&ctx->lock);
+	*waited = rc >= 0;
+	if (rc < 0)
+	{
+		if (os_interrupted())
+			return true;
+		LOG_WARN("poll failed: %s", os_last_error_text());
+		return false;
+	}
+	remote_hub_pump(&ctx->remotes, os_now_ms());
+	return true;
+}
+
 /**
  * @brief Runs the gather phase of a group step for `endpoints` and copies the wait table out.
  *
@@ -2851,8 +2892,10 @@ poll_fds_of(elk_t* ctx, endpoint_t* const* endpoints, u32 n, elk_poll_fd_t* out,
 	    size_t* count, int* timeout_ms)
 {
 	net_poll_group_t*	group = &ctx->group;
+	u32			present = 0;
 	u32			live  = 0;
 	bool			ready = false;
+	bool			remotes_alone;
 
 	group->phase      = NET_POLL_GATHER;
 	group->count      = 0;
@@ -2861,8 +2904,10 @@ poll_fds_of(elk_t* ctx, endpoint_t* const* endpoints, u32 n, elk_poll_fd_t* out,
 	{
 		endpoint_t* s = endpoints[i];
 
-		if (!s ||
-		    s->done)
+		if (!s)
+			continue;
+		present++;
+		if (s->done)
 			continue;
 		s->obs.group = group;
 		if (endpoint_step(s, -1) == ELK_STEP_CONTINUE)
@@ -2871,8 +2916,13 @@ poll_fds_of(elk_t* ctx, endpoint_t* const* endpoints, u32 n, elk_poll_fd_t* out,
 			ready = true;
 		s->obs.group = NULL;
 	}
+	/* With no endpoint at all the remotes still have descriptors and deadlines of their own. */
+	remotes_alone = !present && ctx->remotes.count && !ctx->stopped;
+	if (live ||
+	    remotes_alone)
+		gather_remotes(ctx);
 	*count      = group->count;
-	*timeout_ms = (ready || !live) ? 0 : (group->timeout_ms < 0 || group->timeout_ms > 1000) ? 1000 : group->timeout_ms;
+	*timeout_ms = (ready || (!live && !remotes_alone)) ? 0 : (group->timeout_ms < 0 || group->timeout_ms > 1000) ? 1000 : group->timeout_ms;
 	if (group->count > cap)
 		return fail(ctx, ELK_ERR_INVALID, "poll table needs %u entries, got room for %zu", group->count, cap);
 	*count = 0;
@@ -2943,7 +2993,8 @@ elk_poll_fds(elk_t* ctx, elk_poll_fd_t* out, size_t cap, size_t* count, int* tim
 
 		for (u32 i = 0; i < ELK_MAX_ENDPOINTS; i++)
 			any = any || (ctx->endpoints[i] && ctx->endpoints[i]->in_use);
-		if (!any)
+		if (!any &&
+		    (!ctx->remotes.count || *timeout_ms > ELK_FRAME_MS))
 			*timeout_ms = ELK_FRAME_MS;
 	}
 	if (rc == ELK_OK &&
@@ -3011,6 +3062,7 @@ elk_step(elk_t* ctx, int max_wait_ms)
 	u32		live = 0;
 	u64		now;
 	int		rc;
+	bool		waited = false;
 	LOCK(ctx);
 
 	if (ctx->stopped)
@@ -3039,17 +3091,26 @@ elk_step(elk_t* ctx, int max_wait_ms)
 			live++;
 		}
 	}
-	if (live)
-		rc = endpoint_group_step(endpoints, ELK_MAX_ENDPOINTS, &ctx->group, max_wait_ms);
-	else if (ctx->device_count)
-	{
-		/* No endpoint: the frame loop still simulates the devices until stopped. */
-		if (max_wait_ms)
-			(void)os_wait(NULL, 0, max_wait_ms);
+	/* Endpoints record what they wait for; with none, devices and remotes keep the loop alive. */
+	rc = endpoint_group_gather(endpoints, ELK_MAX_ENDPOINTS, &ctx->group, max_wait_ms);
+	if (!live &&
+	    (ctx->device_count || ctx->remotes.count))
 		rc = ELK_STEP_CONTINUE;
+	if (rc == ELK_STEP_CONTINUE)
+	{
+		if (!live &&
+		    !ctx->remotes.count)
+		{
+			/* Devices only: sleep out the frame. */
+			if (max_wait_ms)
+				(void)os_wait(NULL, 0, max_wait_ms);
+		}
+		else if (!frame_wait(ctx, max_wait_ms, &waited))
+			rc = ELK_STEP_ERROR;
+		else if (waited &&
+			 live)
+			rc = endpoint_group_replay(endpoints, ELK_MAX_ENDPOINTS, &ctx->group);
 	}
-	else
-		rc = ELK_STEP_DONE;
 	view_update(&ctx->view, ctx->devices, ctx->device_count, now);
 	return rc;
 }
@@ -3063,7 +3124,8 @@ elk_run(elk_t* ctx)
 	for (u32 i = 0; i < ELK_MAX_ENDPOINTS; i++)
 		any = any || (ctx->endpoints[i] && ctx->endpoints[i]->in_use);
 	if (!any)
-		LOG_WARN("no endpoint to run; the devices are only simulated");
+		LOG_WARN(ctx->remotes.count ? "no endpoint to run; the devices are simulated and the remotes served" :
+					      "no endpoint to run; the devices are only simulated");
 	/* One frame at a time: the lock is free between frames for other threads. */
 	while ((rc = elk_step(ctx, ELK_FRAME_MS)) == ELK_STEP_CONTINUE)
 		;
