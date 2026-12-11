@@ -336,10 +336,12 @@ load_config(elk_t* ctx, const char* text, const char* source)
 	u8		known_mqtt = 0;
 	elk_client_t*	clients[REMOTE_MAX] = { NULL };
 	u32		pos;
+	u32		remotes_before;
 	elk_result_t	error   = ELK_ERR_CONFIG;
 	LOCK(ctx);
 
 	pos = arena_pos(ctx->arena);
+	remotes_before = ctx->remotes.count;
 	if (!scratch)
 		return fail(ctx, ELK_ERR_NOMEM, "out of memory allocating scratch arena");
 	for (u32 i = 0; i < ctx->remotes.count; i++)
@@ -454,9 +456,12 @@ load_config(elk_t* ctx, const char* text, const char* source)
 	error = ELK_OK;
 
 done:
-	/* Give back what a rejected load took from the context arena. */
+	/* Give back what a rejected load took from the context: its remotes live in that arena. */
 	if (error != ELK_OK)
+	{
+		remote_hub_truncate(&ctx->remotes, remotes_before);
 		arena_pop_to(ctx->arena, pos);
+	}
 	for (u32 i = 0; i < REMOTE_MAX; i++)
 		client_free(clients[i]);
 	arena_release(scratch);

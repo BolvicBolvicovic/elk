@@ -112,6 +112,9 @@ const char*	remote_hub_add_mqtt(remote_hub_t* hub, arena_t* arena, const char* n
 /** @brief Index of the remote called `name`, or REMOTE_MAX. */
 u32		remote_hub_find(const remote_hub_t* hub, const char* name);
 
+/** @brief Closes and forgets the remotes from index `count` on: gives back what a rejected config load added. */
+void		remote_hub_truncate(remote_hub_t* hub, u32 count);
+
 /** @brief Steps every remote without blocking: starts queued requests, completes finished ones. */
 void		remote_hub_pump(remote_hub_t* hub, u64 now_ms);
 

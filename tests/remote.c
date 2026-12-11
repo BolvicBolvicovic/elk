@@ -5,6 +5,7 @@
 #include "vtest.h"
 #include "tests/tests_utils/test_case.h"
 #include "config/config.h"
+#include "api/remote.h"
 #include "elk.h"
 #include "os/os_time.h"
 #include "tests/tests_utils/test_support.h"
@@ -188,6 +189,30 @@ coil_is(elk_client_t* c, uint16_t address, bool want, u32 within_ms)
 #define X16	"xxxxxxxxxxxxxxxx"
 #define X128	X16 X16 X16 X16 X16 X16 X16 X16
 #define DEVICE(body)	"(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable (static 0)) (point \"coil-0\" (id (modbus (coil 0))) readable writable (static #f))" body ")"
+
+TEST(RemoteHubTruncateForgetsTheLaterRemotes)
+{
+	remote_hub_t*	hub   = NULL;
+	arena_t*	arena = ARENA_ALLOC();
+
+	ASSERT_MSG(arena != NULL, "arena");
+	hub = ARENA_PUSH_STRUCT(arena, remote_hub_t);
+	remote_hub_init(hub);
+	ASSERT_EQ(remote_hub_add(hub, arena, "a", NULL, 1, "x") == NULL, true);
+	ASSERT_EQ(remote_hub_add(hub, arena, "b", NULL, 2, "y") == NULL, true);
+	ASSERT_EQ(remote_hub_add(hub, arena, "c", NULL, 3, "z") == NULL, true);
+	remote_hub_truncate(hub, 1);
+	ASSERT_EQ(hub->count, 1u);
+	ASSERT_EQ(remote_hub_find(hub, "a"), 0u);
+	ASSERT_EQ(remote_hub_find(hub, "b") == REMOTE_MAX, true);
+	/* The names are free again. */
+	ASSERT_EQ(remote_hub_add(hub, arena, "b", NULL, 2, "y") == NULL, true);
+	remote_hub_truncate(hub, 5);
+	ASSERT_EQ(hub->count, 2u);
+	remote_hub_truncate(hub, 0);
+	ASSERT_EQ(hub->count, 0u);
+	arena_release(arena);
+}
 
 TEST(RemoteConfigIsRead)
 {

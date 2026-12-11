@@ -219,6 +219,22 @@ remote_hub_find(const remote_hub_t* hub, const char* name)
 }
 
 void
+remote_hub_truncate(remote_hub_t* hub, u32 count)
+{
+	for (u32 i = count; i < hub->count; i++)
+	{
+		if (hub->remotes[i]->mqtt)
+			mqtt_publisher_close(&hub->remotes[i]->pub);
+		else
+			client_free(hub->remotes[i]->client);
+		hub->remotes[i]->client = NULL;
+		hub->remotes[i] = NULL;
+	}
+	if (count < hub->count)
+		hub->count = count;
+}
+
+void
 remote_hub_close(remote_hub_t* hub)
 {
 	for (u32 i = 0; i < hub->count; i++)
