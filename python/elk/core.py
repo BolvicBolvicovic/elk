@@ -1249,6 +1249,7 @@ class Device:
         self._access_ref = None  # the C callback object, alive while the hook is installed
         self._written_ref = None  # same for the post-write hook
         self._point_refs = []  # C callback objects of add_point(on_read=/on_write=), alive as long as the device
+        self._point_cb_refs = {}  # (space, address, on_read) -> C callback object installed by point_on_read/write
         self._function_refs = []  # C callback objects of add_function_code(), alive as long as the device
         self._fault_refs = {}  # name -> (C callback object, handler) of each installed custom fault
 
@@ -1381,9 +1382,12 @@ class Device:
             ref if ref is not None else ctypes.cast(None, _lib.POINT_FN), None)
         if code:
             raise _fail(self._ctx._h, code, "cannot set the point callback")
+        # The C side copied the function pointer; keep the ctypes object (and its closure) alive
+        # while it is installed, and let a replaced or removed one go.
         if ref is not None:
-            # The C side copied the function pointer; keep the ctypes object (and its closure) alive.
-            self._point_refs.append(ref)
+            self._point_cb_refs[(space, address, on_read)] = ref
+        else:
+            self._point_cb_refs.pop((space, address, on_read), None)
 
     @_locked
     def point_on_read(self, space, address, fn) -> None:

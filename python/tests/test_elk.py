@@ -1336,6 +1336,20 @@ class AccessHookTest(unittest.TestCase):
                     self.assertEqual(self.raw_write(sock, 1, 0, 3), 3)
                     self.assertEqual(seen, [])
 
+    def test_point_callback_replace_and_clear_release_the_old_callbacks(self):
+        with elk.Context() as ctx:
+            dev = ctx.add_device(1)
+            dev.add_point("holding", 0, "u16", 1)
+            for _ in range(100):
+                dev.point_on_read("holding", 0, lambda access: None)
+                dev.point_on_read("holding", 0, lambda access: None)  # replaces
+                dev.point_on_write("holding", 0, lambda access: None)
+                dev.point_on_read("holding", 0, None)
+                dev.point_on_write("holding", 0, None)
+            self.assertEqual(len(dev._point_cb_refs), 0)
+            dev.point_on_read("holding", 0, lambda access: None)
+            self.assertEqual(len(dev._point_cb_refs), 1)
+
     def test_point_callback_errors(self):
         with elk.Context() as ctx:
             dev = ctx.add_device(1)

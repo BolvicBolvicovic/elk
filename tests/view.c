@@ -164,3 +164,25 @@ TEST(ViewLinesPrintTheSnapshotThenOnlyChanges)
 	ASSERT_EQ(strstr(text, "unit 7 holding 0 = 100\nunit 7 holding 1 = 101\nunit 7 holding 1 = 5\n") != NULL);
 	ASSERT_EQ(count_char(text, '\n'), 3);
 }
+
+/* Closing a view keeps its buffers for the next open: toggling the terminal UI all day does not
+ * grow the arena (arena memory is never freed). */
+TEST(ViewReopenReusesItsBuffers)
+{
+	arena_t*	arena = ARENA_ALLOC();
+	view_t		view  = { 0 };
+	u32		pos;
+
+	DEFER(ts_defer_arena_release, &arena);
+	ASSERT_EQ(view_open(&view, arena, 100));
+	view_close(&view);
+	pos = arena_pos(arena);
+	for (u32 i = 0; i < 1000; i++)
+	{
+		ASSERT_EQ(view_open(&view, arena, 100));
+		ASSERT_EQ(view.interval_ms, 100);
+		view_close(&view);
+		ASSERT_EQ(view.interval_ms, 0);
+	}
+	ASSERT_EQ(arena_pos(arena), pos);
+}

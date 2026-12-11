@@ -876,13 +876,13 @@ point_hook_install(device_t* dev, device_point_fn* slot_fn, void** slot_user,
 
 	if (!fn)
 	{
+		/* The holder stays in the slot, unused, for the next install: the arena never frees. */
 		if (*slot_fn)
 			dev->point_hooks--;
-		*slot_fn   = NULL;
-		*slot_user = NULL;
+		*slot_fn = NULL;
 		return ELK_OK;
 	}
-	hook = *slot_fn == point_trampoline ? *slot_user
+	hook = *slot_user ? *slot_user
 		: ARENA_PUSH_ARRAY_ALIGNED(dev->arena, struct point_hook_t, 1, _Alignof(struct point_hook_t));
 	if (!hook)
 		return fail(dev->owner, ELK_ERR_NOMEM, "out of memory while installing the callback");

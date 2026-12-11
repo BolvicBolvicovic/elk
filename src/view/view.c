@@ -43,6 +43,11 @@ view_log_sink(void* user, log_level_t level, const char* message)
 bool
 view_open(view_t* view, arena_t* arena, u32 interval_ms)
 {
+	/* The buffers come from the arena, which never frees: a closed view keeps them for the
+	 * next open (the table and the lines modes each have their own). */
+	char*	frame = view->frame;
+	u64	(*shown)[DEVICE_MAX_POINTS] = view->shown;
+
 	if (view->interval_ms)
 	{
 		view->interval_ms = interval_ms;
@@ -52,14 +57,24 @@ view_open(view_t* view, arena_t* arena, u32 interval_ms)
 	view->json  = log_format() == LOG_FORMAT_JSON;
 	view->table = !view->json &&
 		      os_console_terminal(NULL, NULL);
+	view->frame = frame;
+	view->shown = shown;
 	if (view->table)
-		view->frame = ARENA_PUSH_ARRAY_ALIGNED(arena, char, VIEW_FRAME_MAX, 16);
+	{
+		if (!view->frame)
+			view->frame = ARENA_PUSH_ARRAY_ALIGNED(arena, char, VIEW_FRAME_MAX, 16);
+		if (!view->frame)
+			return false;
+	}
 	else
-		view->shown = (u64 (*)[DEVICE_MAX_POINTS])ARENA_PUSH_ARRAY_ALIGNED(
-			arena, u64, (u64)VIEW_MAX_DEVICES * DEVICE_MAX_POINTS, 16);
-	if (!view->frame &&
-	    !view->shown)
-		return false;
+	{
+		if (!view->shown)
+			view->shown = (u64 (*)[DEVICE_MAX_POINTS])ARENA_PUSH_ARRAY_ALIGNED(
+				arena, u64, (u64)VIEW_MAX_DEVICES * DEVICE_MAX_POINTS, 16);
+		if (!view->shown)
+			return false;
+		memset(view->shown, 0, sizeof(*view->shown) * VIEW_MAX_DEVICES);
+	}
 	if (view->table &&
 	    !log_get_sink())
 	{
