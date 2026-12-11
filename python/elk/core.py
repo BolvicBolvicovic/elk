@@ -65,6 +65,7 @@ import asyncio
 import concurrent.futures
 import contextlib
 import ctypes
+import math
 import dataclasses
 import enum
 import functools
@@ -1404,8 +1405,8 @@ class Device:
         A point is static (`value`), a ramp (`ramp`), a sine wave (`sine`), a lag (`lag`) or a clock
         (`clock`); the five are exclusive. `noise` and `degradation` modify a static, ramp, sine or lag
         value. A multi-register type occupies consecutive addresses; an address that is already owned
-        is rejected. `u64`/`s64` values are stored as floats here, so integers above 2^53 round
-        (read() is exact). `byte_order="little"` swaps the two bytes inside every register of the
+        is rejected. An `int` start value of a static `u64`/`s64` point is stored exactly; the other
+        numbers of a point are floats, so integers above 2^53 round. `byte_order="little"` swaps the two bytes inside every register of the
         point.
         @param args The point name (named form), or the table and up to three values (legacy
             positional form), as described above.
@@ -4470,6 +4471,23 @@ class AsyncClient:
 
 # Point conversion and callbacks shared by Device.add_point() and Context.build().
 
+def _set_static_value(p, value):
+    """@brief Fills the member of `p.value` that matches `p.type`; a string has `text` instead."""
+    kind = ValueType(p.type)
+    if kind == ValueType.STRING:
+        return
+    if kind == ValueType.BOOL:
+        p.value.as_bool = float(value) != 0
+        return
+    if kind in (ValueType.F32, ValueType.F64):
+        setattr(p.value, "as_" + kind.name.lower(), float(value))
+        return
+    if isinstance(value, float) and not math.isfinite(value):
+        raise ElkError("only float32 and float64 static values can be NaN or infinity")
+    # An int in range stays exact; anything else rounds and saturates like a decoded write.
+    setattr(p.value, "as_" + kind.name.lower(), registers_to_value(value_to_registers(value, kind), kind))
+
+
 def _point_c(*args, ids=None, space=None, address=None, name=None, type=_UNSET, value=0,
               word_order="high-first", ramp=None, byte_order="big", length=0, text=None,
               read_only=False, writable=None, clock=None, clock_utc=False, note=None,
@@ -4712,7 +4730,7 @@ def _point_c(*args, ids=None, space=None, address=None, name=None, type=_UNSET, 
         p.lag.offset = float(g.offset)
     elif ramp is None:
         p.kind = 0
-        p.value = float(value)
+        _set_static_value(p, value)
     else:
         r = Ramp.of(ramp)
         p.kind = 1

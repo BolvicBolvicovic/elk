@@ -1252,17 +1252,31 @@ elk_device_add_point(elk_device_t* dev, const elk_point_t* in)
 	default:
 	{
 		point.kind = POINT_STATIC;
-		if (space_is_bit(point.space))
-			point.static_value = in->value != 0 ? 1.0 : 0.0;
-		else if (!isfinite(in->value) &&
-			 point.type != VT_F32 &&
-			 point.type != VT_F64)
+		switch (point.type)
 		{
-			return fail(ctx, ELK_ERR_INVALID,
-				    "only float32 and float64 static values can be NaN or infinity");
+		case VT_BOOL: { point.static_value = in->value.as_bool ? 1.0 : 0.0; } break;
+		case VT_U16: { point.static_value = in->value.as_u16; } break;
+		case VT_S16: { point.static_value = in->value.as_s16; } break;
+		case VT_U32: { point.static_value = in->value.as_u32; } break;
+		case VT_S32: { point.static_value = in->value.as_s32; } break;
+		case VT_F32: { point.static_value = (f64)in->value.as_f32; } break;
+		case VT_F64: { point.static_value = in->value.as_f64; } break;
+		/* The double is what noise and degradation start from; the registers get the exact bits. */
+		case VT_U64:
+		{
+			point.static_raw   = in->value.as_u64;
+			point.static_exact = true;
+			point.static_value = (f64)in->value.as_u64;
+		} break;
+		case VT_S64:
+		{
+			point.static_raw   = (u64)in->value.as_s64;
+			point.static_exact = true;
+			point.static_value = (f64)in->value.as_s64;
+		} break;
+		case VT_STRING: break;
+		default: { INVALID_CODE_PATH; } break;
 		}
-		else
-			point.static_value = in->value;
 	} break;
 	}
 

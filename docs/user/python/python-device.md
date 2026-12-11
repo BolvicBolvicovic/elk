@@ -65,8 +65,9 @@ type and the start value. Things worth noticing:
 - A point owns as many addresses as its type needs: the float32 setpoint is addresses 0 and 1.
   Only configured points exist; an address with no owner stays undefined and a client gets exception
   02 for it.
-- Points are created with a start value; `u64` and `s64` start values are floats here, so integers
-  above 2^53 round (\ref elk::core::Device::read "Device.read()" is always exact).
+- Points are created with a start value; an `int` start value of a static `u64` or `s64` point is
+  exact. Decoded reads, ramps and the other numbers are floats, so integers above 2^53 round there
+  (\ref elk::core::Device::read "Device.read()" is always exact).
 
 ## A read-only string
 

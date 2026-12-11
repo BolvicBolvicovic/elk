@@ -87,18 +87,18 @@ main(void)
 	/* One entry per point: the table, the first address, the type and the start value.
 	 * A float32 or a u32 uses two registers; the string uses 8 registers of two characters. */
 	elk_point_t points[] = {
-		{ .id = { .modbus = { .space = ELK_HOLDING, .address = 0 } }, .type = ELK_TYPE_F32, .value = 2.5 },  /* setpoint, m */
-		{ .id = { .modbus = { .space = ELK_HOLDING, .address = 2 } }, .type = ELK_TYPE_U16, .value = 1 },    /* mode */
+		{ .id = { .modbus = { .space = ELK_HOLDING, .address = 0 } }, .type = ELK_TYPE_F32, .value.as_f32 = 2.5 },  /* setpoint, m */
+		{ .id = { .modbus = { .space = ELK_HOLDING, .address = 2 } }, .type = ELK_TYPE_U16, .value.as_u16 = 1 },    /* mode */
 		{ .id = { .modbus = { .space = ELK_HOLDING, .address = 10 } }, .type = ELK_TYPE_STRING, .length = 8,
 		  .text = "NORTH-01", .read_only = true },                                         /* site name */
 		{ .id = { .modbus = { .space = ELK_COIL, .address = 0 } }, .type = ELK_TYPE_BOOL },                  /* run command */
 		{ .id = { .modbus = { .space = ELK_DISCRETE, .address = 0 } }, .type = ELK_TYPE_BOOL },              /* high alarm */
 		{ .id = { .modbus = { .space = ELK_DISCRETE, .address = 1 } }, .type = ELK_TYPE_BOOL },              /* low alarm */
 		{ .id = { .modbus = { .space = ELK_DISCRETE, .address = 2 } }, .type = ELK_TYPE_BOOL },              /* pump running */
-		{ .id = { .modbus = { .space = ELK_INPUT, .address = 0 } }, .type = ELK_TYPE_F32, .value = 2.5 },    /* level, m */
-		{ .id = { .modbus = { .space = ELK_INPUT, .address = 2 } }, .type = ELK_TYPE_F32, .value = 40 },     /* outflow, m3/h */
-		{ .id = { .modbus = { .space = ELK_INPUT, .address = 4 } }, .type = ELK_TYPE_U16, .value = 0 },      /* current, 0.1 A */
-		{ .id = { .modbus = { .space = ELK_INPUT, .address = 10 } }, .type = ELK_TYPE_U32, .value = 0 },     /* run seconds */
+		{ .id = { .modbus = { .space = ELK_INPUT, .address = 0 } }, .type = ELK_TYPE_F32, .value.as_f32 = 2.5 },    /* level, m */
+		{ .id = { .modbus = { .space = ELK_INPUT, .address = 2 } }, .type = ELK_TYPE_F32, .value.as_f32 = 40 },     /* outflow, m3/h */
+		{ .id = { .modbus = { .space = ELK_INPUT, .address = 4 } }, .type = ELK_TYPE_U16, .value.as_u16 = 0 },      /* current, 0.1 A */
+		{ .id = { .modbus = { .space = ELK_INPUT, .address = 10 } }, .type = ELK_TYPE_U32, .value.as_u32 = 0 },     /* run seconds */
 
 		/* Inlet temperature in degrees C: it moves by itself from 12 to 18 and back, 0.5 degrees
 		 * every second, without any code of yours. */

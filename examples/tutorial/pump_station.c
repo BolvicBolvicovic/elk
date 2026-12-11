@@ -137,9 +137,9 @@ static elk_result_t
 build_device(elk_t* ctx, struct station* st, uint8_t unit)
 {
 	const elk_point_t points[] = {
-		{ .id.modbus.space = ELK_HOLDING, .id.modbus.address = HOLD_SETPOINT, .type = ELK_TYPE_F32, .value = 2.5,
+		{ .id.modbus.space = ELK_HOLDING, .id.modbus.address = HOLD_SETPOINT, .type = ELK_TYPE_F32, .value.as_f32 = 2.5,
 		  .name = "setpoint", .readable = true },
-		{ .id.modbus.space = ELK_HOLDING, .id.modbus.address = HOLD_MODE, .type = ELK_TYPE_U16, .value = MODE_AUTO,
+		{ .id.modbus.space = ELK_HOLDING, .id.modbus.address = HOLD_MODE, .type = ELK_TYPE_U16, .value.as_u16 = MODE_AUTO,
 		  .name = "mode", .readable = true },
 		{ .id.modbus.space = ELK_HOLDING, .id.modbus.address = HOLD_SITE, .type = ELK_TYPE_STRING, .length = 8,
 		  .text = "NORTH-01", .read_only = true, .name = "site-name", .readable = true },
@@ -151,7 +151,7 @@ build_device(elk_t* ctx, struct station* st, uint8_t unit)
 		  .name = "low-alarm", .readable = true },
 		{ .id.modbus.space = ELK_DISCRETE, .id.modbus.address = DISC_RUNNING, .type = ELK_TYPE_BOOL,
 		  .name = "running", .readable = true },
-		{ .id.modbus.space = ELK_INPUT, .id.modbus.address = IN_LEVEL, .type = ELK_TYPE_F32, .value = 2.4,
+		{ .id.modbus.space = ELK_INPUT, .id.modbus.address = IN_LEVEL, .type = ELK_TYPE_F32, .value.as_f32 = 2.4,
 		  .name = "level", .readable = true },
 		{ .id.modbus.space = ELK_INPUT, .id.modbus.address = IN_OUTFLOW, .type = ELK_TYPE_F32,
 		  .name = "outflow", .readable = true },

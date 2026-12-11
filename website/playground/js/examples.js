@@ -11,7 +11,7 @@ void setup(elk_t* ctx)
 	elk_endpoint_t*	server = NULL;
 	elk_endpoint_options_t	options = elk_endpoint_options_defaults();
 	elk_point_t		setpoint = { .id = { .modbus = { .space = ELK_HOLDING, .address = 0 } },
-					     .value = 42, .note = "Setpoint", .name = "setpoint", .readable = true };
+					     .value.as_u16 = 42, .note = "Setpoint", .name = "setpoint", .readable = true };
 	elk_point_t		level = {
 		.id = { .modbus = { .space = ELK_INPUT, .address = 0 } }, .kind = ELK_POINT_RAMP, .note = "Level",
 		.ramp = { .from = 0, .to = 100, .step = 5, .every_ms = 1000 },

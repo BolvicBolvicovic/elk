@@ -130,7 +130,7 @@ int main(void)
 	elk_device_t* dev = NULL;
 	elk_endpoint_t* server = NULL;
 	elk_client_t* client = NULL;
-	elk_point_t point = { .id = { .modbus = { .space = ELK_HOLDING, .address = 0 } }, .type = ELK_TYPE_U16, .value = 1234 };
+	elk_point_t point = { .id = { .modbus = { .space = ELK_HOLDING, .address = 0 } }, .type = ELK_TYPE_U16, .value.as_u16 = 1234 };
 	elk_endpoint_options_t so = elk_endpoint_options_defaults();
 	elk_client_options_t co = elk_client_options_defaults();
 	uint8_t ask[] = { 0x01 }, reply[252];

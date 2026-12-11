@@ -205,7 +205,7 @@ static const elk_point_t points[] = {
         .name = "temperature",
         .id = { .modbus = { ELK_HOLDING, 0 }, .mqtt = "/temperature" },
         .type = ELK_TYPE_F32,
-        .value = 21.5,
+        .value.as_f32 = 21.5,
         .readable = true,
     },
 };
