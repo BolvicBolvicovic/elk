@@ -569,7 +569,7 @@ const char*
 proto_control_set_endpoint_fault(net_link_t* link, fault_kind_t kind, const fault_t* fault, bool tcp_like)
 {
 	net_link_fault_t lf = { 0 };
-	net_link_kind_t	 id;
+	net_link_kind_t	 id = NET_LINK_DELAY;
 	const char*	 error = proto_control_check_endpoint_fault(kind, fault, tcp_like);
 
 	if (error)
