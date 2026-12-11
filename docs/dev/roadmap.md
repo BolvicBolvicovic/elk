@@ -86,7 +86,11 @@ report.
   each case, and one C or Python handler dispatches on a tagged call. A case can run machine statements
   before it responds (`(on (modbus "01") (set! (coil 0) #t) (reply "69 96"))`). Only Modbus reaches a
   function today. Still open: an address and selector for each further protocol, such as an MQTT path
-  below the device's prefix, once an endpoint serves it.
+  below the device's prefix, once an endpoint serves it. The statements of a case are already
+  protocol-independent (they belong to the case, not to its selector); the response forms
+  (`reply`, `echo`, `registers`, `exception`, `no-response`) build Modbus PDUs, so a protocol with
+  another reply shape, such as an MQTT payload or an OPC UA result, needs its own response form or a
+  protocol-neutral one. Decide that when the second protocol is designed.
 - Keep toolbox parity: config, C and Python describe the same model.
 
 ### 2. Protocol and transport separation
