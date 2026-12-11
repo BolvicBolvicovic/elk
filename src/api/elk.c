@@ -3184,7 +3184,9 @@ elk_step(elk_t* ctx, int max_wait_ms)
 			 live)
 			rc = endpoint_group_replay(endpoints, ELK_MAX_ENDPOINTS, &ctx->group);
 	}
-	view_update(&ctx->view, ctx->devices, ctx->device_count, now);
+	/* The view ticks the devices it draws: at the time after the wait and the requests, since
+	 * a request may have ticked them later than the frame's start (no tick goes backwards). */
+	view_update(&ctx->view, ctx->devices, ctx->device_count, os_now_ms());
 	return rc;
 }
 
