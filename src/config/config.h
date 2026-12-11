@@ -33,42 +33,12 @@ struct config_t
 	char		error[1024];		/**< why the last config_load() failed; "" otherwise */
 	u32		endpoint_count;
 	u32		tui_ms;			/**< (tui MS): live terminal UI of the context; 0 = off */
-	/** @brief One (endpoint ...) section. */
+	/** @brief One (endpoint ...) section: the options the library takes, plus what a config adds. */
 	struct config_endpoint_t
 	{
-		u32		line;			/**< line of the (endpoint ...) form, 0 if unknown */
-		char		id[ENDPOINT_ID_MAX];	/**< the id string right after (endpoint; lowercase letters, digits and '-' */
-		elk_transport_t	transport;
-		char		address[ENDPOINT_BIND_MAX];
-		char		path[ENDPOINT_PATH_MAX];
-		u16		port;
-		u32		seed;			/**< seed for fault dice; 0 = fixed default */
-		u32		idle_timeout_ms;	/**< close idle connections after N ms; 0 = disabled */
-		u32		frame_gap_ms;		/**< RTU inter-frame silence override in ms; 0 = auto (baud-derived or default) */
-		u32		baud;			/**< RTU serial baud rate; 0 = unknown */
-		bool		strict_t15;		/**< RTU byte streams: opt-in t1.5 discard heuristic */
-		bool		char_timing;		/**< RTU byte streams: character-level timing and line-rate replies */
-		bool		broadcast_execute;	/**< RTU transports: execute unit-0 requests on all devices */
-		u32		data_bits;		/**< ASCII byte streams: 7 or 8 */
-		parity_t	parity;			/**< RTU and ASCII byte streams: serial parity */
-		u32		stop_bits;		/**< RTU and ASCII byte streams: 1 or 2 */
-		os_rs485_t	rs485;			/**< DEVICE modes: (rs485 off|kernel|rts), (rts-active low), (rts-delay-before-us N), (rts-delay-after-us N) */
-		fault_set_t	faults;			/**< (fault ...) in (endpoint ...): delay, drop, disconnect, corrupt at the endpoint */
-		bool		http_enabled;		/**< (http ...): health, readiness and metrics endpoint */
-		u16		http_port;
-		bool		http_control;		/**< (http (control on)): runtime control API under /api/ */
-		bool		http_ui;		/**< (http (ui on)): web page on `/` (implies control) */
-		char		http_allowed_hosts[256];	/**< (http (allowed-host "NAME")): comma-separated, at most 8 */
-		char		http_address[ENDPOINT_BIND_MAX];
-		bool		tls_enabled;		/**< tcp mode only: wrap MBAP in TLS */
-		u32		tls_handshake_timeout_ms;	/**< TLS only: deadline from accept to handshake completion */
-		char		tls_certificate[ENDPOINT_TLS_PATH_MAX];
-		char		tls_private_key[ENDPOINT_TLS_PATH_MAX];
-		char		tls_ca_certificate[ENDPOINT_TLS_PATH_MAX];
-		bool		tls_require_client_certificate;
-		elk_tls_version_t tls_min_version;
-		char		tls1_2_ciphers[ENDPOINT_TLS_CIPHER_MAX];
-		char		tls1_3_ciphersuites[ENDPOINT_TLS_CIPHER_MAX];
+		u32			line;		/**< line of the (endpoint ...) form, 0 if unknown */
+		elk_endpoint_options_t	options;	/**< as elk_endpoint_create() takes them; strings in the persistent arena */
+		fault_set_t		faults;		/**< (fault ...) in (endpoint ...): delay, drop, disconnect, corrupt at the endpoint */
 	} endpoints[ENDPOINT_MAX_ENDPOINTS];
 	u32		device_count;
 	device_t*	devices[ENDPOINT_MAX_DEVICES];

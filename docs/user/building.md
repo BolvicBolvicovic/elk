@@ -62,7 +62,7 @@ by `tools/check_docs.sh examples` when checking a no-TLS binary.
 ## Config loader: `WITH_CONFIG`
 
 `WITH_CONFIG=1|0` (default `1`) controls the config file loader. `make WITH_CONFIG=0` compiles without
-`src/config`, `src/endpoint/endpoint_config.c` and the vendored s7, and builds only `libelk.a` and
+`src/config` and the vendored s7, and builds only `libelk.a` and
 `libelk.so` (there is no `elk` binary); the config functions of the C API then fail with `built
 without config support`. `make WITH_CONFIG=0 tests` runs the tests that do not need config or the
 binary. See [Embedding elk in C](library/library-start.md).

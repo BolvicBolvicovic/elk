@@ -2,8 +2,8 @@
  * @file
  * @brief Conversions between the public elk_rs485_options_t and the internal os_rs485_t.
  */
-#ifndef API_RS485_API_H
-#define API_RS485_API_H
+#ifndef UTIL_RS485_H
+#define UTIL_RS485_H
 
 #include "elk.h"
 #include "os/os_serial.h"
