@@ -774,7 +774,9 @@ net_poll(net_obs_t* obs, os_wait_entry_t* fds, u32 count, int timeout_ms)
 		}
 	}
 	http_end = n;
+	/* In a group the host adds the hook's descriptors to the shared wait itself, once. */
 	if (obs &&
+	    !group &&
 	    obs->wait_hook.gather &&
 	    n < NET_OBS_POLL_MAX)
 		n += obs->wait_hook.gather(obs->wait_hook.hub, &all[n], NET_OBS_POLL_MAX - n, now_ms,
@@ -829,6 +831,7 @@ net_poll(net_obs_t* obs, os_wait_entry_t* fds, u32 count, int timeout_ms)
 	}
 	if (rc >= 0 &&
 	    obs &&
+	    !group &&
 	    obs->wait_hook.ready)
 		obs->wait_hook.ready(obs->wait_hook.hub, os_now_ms());
 	if (rc <= 0)

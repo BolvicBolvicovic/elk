@@ -62,7 +62,6 @@ enum net_poll_phase_t
 struct net_poll_group_t
 {
 	net_poll_phase_t phase;
-	os_mutex_t*	lock;		/**< released around the shared wait; NULL = none */
 	int		timeout_ms;	/**< shortest timeout a gathered step asked for; -1 = none */
 	u32		count;
 	os_wait_entry_t	entries[NET_OBS_GROUP_MAX];
@@ -143,8 +142,9 @@ struct net_remote_stat_t
  *        work when the wait returns (the API uses it to step the remotes of a context), and
  *        reports the state of those remotes.
  *
- * Both functions run with the context lock held, in every phase of a group step that waits or
- * gathers, so they must be cheap and idempotent. NULL functions do nothing.
+ * Both functions run with the context lock held, so they must be cheap and idempotent. net_poll()
+ * calls them only for a server waiting on its own: in a group (see net_poll_group_t) the host adds
+ * that work to the shared wait itself. NULL functions do nothing.
  */
 struct net_wait_hook_t
 {

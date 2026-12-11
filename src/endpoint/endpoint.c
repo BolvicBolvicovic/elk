@@ -5,7 +5,6 @@
 #include "endpoint/endpoint.h"
 #include "os/os_error.h"
 #include "os/os_time.h"
-#include "os/os_wait.h"
 #include "util/log.h"
 #include "util/serial_rts.h"
 #include <stdio.h>
@@ -327,17 +326,13 @@ endpoint_step(endpoint_t* endpoint, s32 max_wait_ms)
 	return rc;
 }
 
-s32
-endpoint_group_step(endpoint_t** endpoints, u32 count, net_poll_group_t* group, s32 max_wait_ms)
+/* Steps every endpoint that has not finished, in the current phase of the group. */
+static s32
+group_pass(endpoint_t** endpoints, u32 count, net_poll_group_t* group, s32 max_wait_ms)
 {
 	u32	live   = 0;
 	s32	result = ELK_STEP_CONTINUE;
-	int	timeout;
-	int	rc;
 
-	group->phase      = NET_POLL_GATHER;
-	group->count      = 0;
-	group->timeout_ms = -1;
 	for (u32 i = 0; i < count; i++)
 	{
 		endpoint_t* s = endpoints[i];
@@ -352,60 +347,27 @@ endpoint_group_step(endpoint_t** endpoints, u32 count, net_poll_group_t* group, 
 		case ELK_STEP_ERROR: { result = ELK_STEP_ERROR; } break;
 		default: { live++; } break;
 		}
-	}
-	if (live > 0 &&
-	    result == ELK_STEP_CONTINUE)
-	{
-		timeout = group->timeout_ms < 0 ? 1000 : group->timeout_ms;
-		if (max_wait_ms >= 0 &&
-		    max_wait_ms < timeout)
-			timeout = max_wait_ms;
-		if (group->lock)
-			os_mutex_unlock(group->lock);
-		rc = os_wait(group->entries, group->count, timeout);
-		if (group->lock)
-			os_mutex_lock(group->lock);
-		if (rc < 0 &&
-		    !os_interrupted())
-		{
-			LOG_WARN("poll failed: %s", os_last_error_text());
-			result = ELK_STEP_ERROR;
-		}
-		else if (rc >= 0)
-		{
-			/* Each step runs again and reads the revents of its entries. */
-			group->phase = NET_POLL_REPLAY;
-			live         = 0;
-			for (u32 i = 0; i < count; i++)
-			{
-				endpoint_t* s = endpoints[i];
-
-				if (!s ||
-				    s->done)
-					continue;
-				switch (endpoint_step(s, 0))
-				{
-				case ELK_STEP_DONE: { s->done = true; } break;
-				case ELK_STEP_ERROR: { result = ELK_STEP_ERROR; } break;
-				default: { live++; } break;
-				}
-			}
-		}
-	}
-	for (u32 i = 0; i < count; i++)
-	{
-		if (endpoints[i])
-			endpoints[i]->obs.group = NULL;
+		s->obs.group = NULL;
 	}
 	if (result == ELK_STEP_ERROR)
 		return result;
-	for (u32 i = 0; i < count; i++)
-	{
-		if (endpoints[i] &&
-		    !endpoints[i]->done)
-			return ELK_STEP_CONTINUE;
-	}
-	return ELK_STEP_DONE;
+	return live ? ELK_STEP_CONTINUE : ELK_STEP_DONE;
+}
+
+s32
+endpoint_group_gather(endpoint_t** endpoints, u32 count, net_poll_group_t* group, s32 max_wait_ms)
+{
+	group->phase      = NET_POLL_GATHER;
+	group->count      = 0;
+	group->timeout_ms = -1;
+	return group_pass(endpoints, count, group, max_wait_ms);
+}
+
+s32
+endpoint_group_replay(endpoint_t** endpoints, u32 count, net_poll_group_t* group)
+{
+	group->phase = NET_POLL_REPLAY;
+	return group_pass(endpoints, count, group, 0);
 }
 
 void

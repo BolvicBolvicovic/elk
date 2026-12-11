@@ -2092,10 +2092,12 @@ ELK_API void		elk_stop_on_signals(elk_endpoint_t* volatile* slot);
  *
  * @param ctx Context.
  * @param max_wait_ms Longest time to block: 0 = do not block, -1 = until the nearest deadline of
- *        any endpoint (at most 1 s). A context with devices waits at most 10 ms either way, and
- *        with no live endpoint it sleeps that long, so a frame loop keeps ticking.
- * @return ELK_STEP_CONTINUE while some endpoint is live or the context has devices,
- *         ELK_STEP_DONE once every endpoint has stopped or finished (also with neither),
+ *        any endpoint or remote (at most 1 s). A context with devices waits at most 10 ms either
+ *        way, and with no endpoint it still waits that long, so a frame loop keeps ticking. The
+ *        remotes of the context are served with or without endpoints and devices.
+ * @return ELK_STEP_CONTINUE while some endpoint is live, or, with no endpoint, while the context
+ *         has devices or remotes,
+ *         ELK_STEP_DONE once every endpoint has stopped or finished (also with none of the three),
  *         ELK_STEP_ERROR if a wait failed.
  */
 ELK_API int		elk_step(elk_t* ctx, int max_wait_ms);
@@ -2104,10 +2106,11 @@ ELK_API int		elk_step(elk_t* ctx, int max_wait_ms);
  * @brief elk_endpoint_poll_fds() for the whole context: the descriptors of every live endpoint and
  *        the nearest deadline, to be followed by elk_step(ctx, 0).
  *
- * The timeout also honours the register view of the context (see elk_endpoint_options_t), which
- * elk_step() draws. It is 0 when no live endpoint is left and the context has no devices, so
- * that the next elk_step() returns ELK_STEP_DONE, and 10 ms when the context has devices but
- * no endpoint, so that a host loop keeps simulating them. The descriptors of one context never
+ * The descriptors include those of the remotes, with or without endpoints. The timeout also
+ * honours the register view of the context (see elk_endpoint_options_t), which elk_step() draws.
+ * It is 0 when the next elk_step() returns ELK_STEP_DONE, at most 10 ms when the context has
+ * devices but no endpoint, so that a host loop keeps simulating them, and the next deadline of
+ * the remotes (at most 1 s) when it has only those. The descriptors of one context never
  * exceed 512.
  *
  * @param ctx Context.
@@ -2125,8 +2128,8 @@ ELK_API elk_result_t	elk_poll_fds(elk_t* ctx, elk_poll_fd_t* out, size_t cap,
  *        transports.
  *
  * A frame runs one elk_step(): every device of the context ticks and every live endpoint is
- * polled, so devices advance with or without endpoints until elk_stop() or a signal. With no
- * endpoint it logs a warning that the devices are only simulated and keeps simulating them.
+ * polled, so devices advance and remotes are served with or without endpoints until elk_stop()
+ * or a signal. With no endpoint it logs a warning and keeps doing both.
  * Still call elk_endpoint_close() or elk_destroy() afterwards.
  * @param ctx Context.
  * @return 0 after a clean stop, 1 on a poll error.

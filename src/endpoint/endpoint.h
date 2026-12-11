@@ -143,16 +143,25 @@ bool		endpoint_clear_fault(endpoint_t* endpoint, fault_kind_t kind);
 s32	endpoint_step(endpoint_t* endpoint, s32 max_wait_ms);
 
 /**
- * @brief One poll iteration of several endpoints with a single wait (see net_poll_group_t).
+ * @brief First half of one frame of several endpoints with a single wait (see net_poll_group_t):
+ *        resets @p group and records the wait of every live endpoint in it, without waiting.
+ *
+ * The caller may append its own entries, waits on the group, then calls endpoint_group_replay().
  *
  * @param endpoints Endpoints to step; NULL entries and endpoints that already finished are skipped.
  * @param count Number of entries in @p endpoints.
  * @param group Scratch for the shared wait, caller-owned.
- * @param max_wait_ms Longest wait; negative = until the nearest deadline of any endpoint (at most 1 s).
+ * @param max_wait_ms Longest wait the caller will take; negative = until the nearest deadline.
  * @return ELK_STEP_CONTINUE while some endpoint is live, ELK_STEP_DONE once every one has finished
- *         (or when there is none), ELK_STEP_ERROR if a wait or an endpoint failed.
+ *         (or when there is none), ELK_STEP_ERROR if an endpoint failed.
  */
-s32	endpoint_group_step(endpoint_t** endpoints, u32 count, net_poll_group_t* group, s32 max_wait_ms);
+s32	endpoint_group_gather(endpoint_t** endpoints, u32 count, net_poll_group_t* group, s32 max_wait_ms);
+
+/**
+ * @brief Second half: after the wait, each endpoint steps again and reads the revents of its
+ *        entries. Parameters and return values as endpoint_group_gather().
+ */
+s32	endpoint_group_replay(endpoint_t** endpoints, u32 count, net_poll_group_t* group);
 
 /** @brief Asks the endpoint to stop; async-signal-safe, the next step returns ELK_STEP_DONE. */
 void	endpoint_stop(endpoint_t* endpoint);

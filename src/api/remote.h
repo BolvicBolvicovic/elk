@@ -3,8 +3,8 @@
  * @brief Remotes of a context: real PLCs elk is the master of, driven without ever blocking.
  *
  * Point actions and machines queue requests through remote_ops_t; this module sends them one at
- * a time per remote with the stepwise client, from the context's own wait loop (see
- * net_wait_hook_t), and delivers the replies into points and variables. Nothing here allocates
+ * a time per remote with the stepwise client, from the context's own frame loop (elk_step(), or
+ * the wait of a lone endpoint through net_wait_hook_t), and delivers the replies into points and variables. Nothing here allocates
  * after remote_hub_add().
  */
 #ifndef API_REMOTE_H
@@ -112,7 +112,13 @@ u32		remote_hub_find(const remote_hub_t* hub, const char* name);
 /** @brief Steps every remote without blocking: starts queued requests, completes finished ones. */
 void		remote_hub_pump(remote_hub_t* hub, u64 now_ms);
 
-/** @brief The hook an endpoint's wait calls: pumps, then appends the descriptors of the requests in flight. */
+/**
+ * @brief Pumps, then appends the descriptors the remotes wait on to `out` (at most `cap`) and
+ *        lowers `*timeout_ms` (negative = none yet) to their next deadline; returns how many.
+ */
+u32		remote_hub_gather(remote_hub_t* hub, os_wait_entry_t* out, u32 cap, u64 now_ms, int* timeout_ms);
+
+/** @brief The hook a lone endpoint's wait calls (elk_endpoint_step()). */
 net_wait_hook_t	remote_hub_wait_hook(remote_hub_t* hub);
 
 /** @brief Closes every client. */

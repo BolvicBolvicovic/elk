@@ -327,6 +327,29 @@ TEST(MqttPublishesOnConnectAndOnChange)
 	ASSERT_MSG(strcmp(broker.client_id, "broker") == 0, "client id: %s", broker.client_id);
 }
 
+TEST(MqttPublishesWithoutAnEndpoint)
+{
+	broker_t	broker;
+	elk_t*		ctx;
+	char		text[600];
+	char		error[256] = "";
+	char		topic[160];
+
+	ASSERT(broker_start(&broker));
+	DEFER(broker_stop, &broker);
+	snprintf(text, sizeof(text),
+		 "(remote \"broker\" (transport mqtt) (address \"127.0.0.1\") (port %u))\n"
+		 "(device \"boiler\" (id (modbus 1) (mqtt \"/boiler\"))\n"
+		 "  (point \"counter\" (id (modbus (holding 0)) (mqtt \"/counter\")) (type u16) (static 7) readable))",
+		 (unsigned)broker.port);
+	ctx = load(text, error, sizeof(error));
+	ASSERT_MSG(ctx != NULL, "%s", error);
+	DEFER(ts_defer_destroy, &ctx);
+
+	ASSERT_MSG(wait_publish(ctx, &broker, counter_topic(&broker, topic, sizeof(topic)), "7", WAIT_MS),
+		   "no publish");
+}
+
 TEST(MqttErrorFaultSuppressesThePublish)
 {
 	broker_t	broker;

@@ -168,6 +168,21 @@ TEST(NoEndpointConfigKeepsSimulatingUntilStopped)
 	ASSERT(ts_server_stop(&s));	/* SIGTERM: a clean stop, exit 0 */
 }
 
+TEST(NoEndpointCheckShowsTheRemotes)
+{
+	char	out[4096];
+
+	ts_server_init(&g_multi, "no endpoint check");
+	DEFER(ts_defer_server_cleanup, &g_multi);
+	ASSERT(ts_write_config(&g_multi, "/tmp/elk-noep-XXXXXX",
+		"(remote \"broker\" (transport mqtt) (address \"127.0.0.1\") (port 1883))\n"
+		"(device \"motor\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable))"));
+	ASSERT_EQ(run_elk("--check=verbose", out, sizeof(out)), 0);
+	ASSERT(strstr(out, "1 device, no endpoint") != NULL);
+	ASSERT(strstr(out, "remote broker: ") != NULL);
+	ASSERT(strstr(out, "only simulates") == NULL);
+}
+
 TEST(MultiServerHealthProbesTheFirstOrTheSelectedServer)
 {
 	u16	tcp_port, rtu_port, udp_port;
