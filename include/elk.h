@@ -513,10 +513,12 @@ struct elk_point_t
  *        Two devices may use one unit id only when they are assigned to different endpoints
  *        (elk_device_add_endpoint()); elk_endpoint_create() and elk_device_add_endpoint()
  *        fail when two devices of one endpoint have the same id.
- * @param name Device name, copied, at most 127 bytes; NULL means "unnamed".
+ * @param name Device name, copied, at most 63 bytes, unique in the context; NULL means
+ *        "unnamed" (any number of devices may be added without a name).
  * @param out Receives the device, or NULL on failure.
  * @return ELK_OK, ELK_ERR_INVALID for a NULL @p id, a unit id above 255, an invalid or too
- *         long MQTT prefix, a too long name or when ELK_MAX_DEVICES is reached, or
+ *         long MQTT prefix, a too long name, a name another device of the context already
+ *         has or when ELK_MAX_DEVICES is reached, or
  *         ELK_ERR_NOMEM. The message is in elk_last_error().
  */
 ELK_API elk_result_t	elk_add_device(elk_t* ctx, const elk_protocol_ids_t* id, const char* name,

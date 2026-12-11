@@ -718,6 +718,11 @@ elk_add_device(elk_t* ctx, const elk_protocol_ids_t* ids, const char* name, elk_
 	if (name &&
 	    strlen(name) >= DEVICE_NAME_MAX)
 		return fail(ctx, ELK_ERR_INVALID, "device name is too long (max %d bytes)", DEVICE_NAME_MAX - 1);
+	for (u32 i = 0; name && i < ctx->device_count; i++)
+	{
+		if (strcmp(ctx->devices[i]->name, name) == 0)
+			return fail(ctx, ELK_ERR_INVALID, "device name '%s' is already used", name);
+	}
 	dev = device_new(ctx->arena, os_now_ms());
 	if (!dev)
 		return fail(ctx, ELK_ERR_NOMEM, "out of memory while creating a device");

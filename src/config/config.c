@@ -671,8 +671,16 @@ parse_top_level_form(form_ctx_t* ctx, s7_pointer form, arena_t* arena, u64 now_m
 		return form_fail(ctx, "too many devices (max %d)", ENDPOINT_MAX_DEVICES);
 
 	config->device_lines[config->device_count] = (u32)s7_pair_line(form);
-	return config_parse_device(ctx, form, arena, now_ms,
-				   &config->devices[config->device_count++]);
+	if (!config_parse_device(ctx, form, arena, now_ms, &config->devices[config->device_count++]))
+		return false;
+	for (u32 i = 0; i + 1 < config->device_count; i++)
+	{
+		if (strcmp(config->devices[i]->name, config->devices[config->device_count - 1]->name) == 0)
+			return form_fail_line(ctx, (s32)config->device_lines[config->device_count - 1],
+					      "device '%s': the name is already used by the device on line %u",
+					      config->devices[i]->name, config->device_lines[i]);
+	}
+	return true;
 }
 
 static bool

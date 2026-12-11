@@ -390,6 +390,9 @@ TEST(ConfigDeviceRequiresUnitId)
 		{ "(device)", "expected (device \"NAME\" ...)" },
 		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable)) (device \"dev\" (point \"holding-1\" (id (modbus (holding 1))) readable writable))", "missing (id (modbus UNIT))" },
 		{ "(device \"dev-1\" (id (modbus 1)) (id (modbus 2)) (point \"holding-0\" (id (modbus (holding 0))) readable writable))", "id is given more than once" },
+		{ "(device \"boiler\" (id (modbus 1)) (point \"p\" (id (modbus (holding 0))) readable))\n"
+		  "(device \"boiler\" (id (modbus 2)) (point \"p\" (id (modbus (holding 0))) readable))",
+		  "2: device 'boiler': the name is already used by the device on line 1" },
 	};
 	run_cases(cases, ARRAY_COUNT(cases));
 	config = load_ok("(device \"dev-0\" (id (modbus 0)) (point \"holding-0\" (id (modbus (holding 0))) readable writable))");

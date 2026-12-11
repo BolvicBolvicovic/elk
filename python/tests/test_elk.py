@@ -235,6 +235,8 @@ class DeviceTest(unittest.TestCase):
         self.assertEqual(self.dev.name, "unit one")
         with self.assertRaises(ElkError):
             self.ctx.add_device(3, "x" * 64)
+        with self.assertRaisesRegex(ElkError, "already used"):
+            self.ctx.add_device(3, "unit one")
 
     def test_any_unit(self):
         other = self.ctx.add_device(2)

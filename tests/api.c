@@ -561,6 +561,9 @@ TEST(ApiDevicesPointsAndValues)
 	elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 7 } }, "pump", &dev);
 	ASSERT_EQ(dev != NULL && elk_find_device(ctx, 7) == dev);
 	ASSERT_EQ(elk_find_device(ctx, 8), NULL);
+	ASSERT_EQ(elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 8 } }, "pump", &dev), ELK_ERR_INVALID);
+	ASSERT(dev == NULL && strstr(elk_last_error(ctx), "already used") != NULL);
+	dev = elk_find_device(ctx, 7);
 
 	p = holding(0, 42);
 	ASSERT_EQ(elk_device_add_point(dev, &p), ELK_OK);
