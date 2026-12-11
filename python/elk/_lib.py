@@ -160,6 +160,7 @@ class PointC(ctypes.Structure):
         ("word_order", ctypes.c_int),
         ("kind", ctypes.c_int),
         ("value", ctypes.c_double),
+        ("value_u64", ctypes.c_uint64),
         ("ramp", _Ramp),
         ("byte_order", ctypes.c_int),
         ("length", ctypes.c_uint32),

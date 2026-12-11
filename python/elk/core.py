@@ -1404,8 +1404,8 @@ class Device:
         A point is static (`value`), a ramp (`ramp`), a sine wave (`sine`), a lag (`lag`) or a clock
         (`clock`); the five are exclusive. `noise` and `degradation` modify a static, ramp, sine or lag
         value. A multi-register type occupies consecutive addresses; an address that is already owned
-        is rejected. `u64`/`s64` values are stored as floats here, so integers above 2^53 round
-        (read() is exact). `byte_order="little"` swaps the two bytes inside every register of the
+        is rejected. An `int` start value of a static `u64`/`s64` point is stored exactly; the other
+        numbers of a point are floats, so integers above 2^53 round. `byte_order="little"` swaps the two bytes inside every register of the
         point.
         @param args The point name (named form), or the table and up to three values (legacy
             positional form), as described above.
@@ -4712,7 +4712,11 @@ def _point_c(*args, ids=None, space=None, address=None, name=None, type=_UNSET, 
         p.lag.offset = float(g.offset)
     elif ramp is None:
         p.kind = 0
-        p.value = float(value)
+        low, high = {ValueType.U64: (0, 1 << 64), ValueType.S64: (-(1 << 63), 1 << 63)}.get(p.type, (0, 0))
+        if isinstance(value, int) and low <= value < high:
+            p.value_u64 = value % (1 << 64)     # exact; a double rounds above 2**53
+        else:
+            p.value = float(value)
     else:
         r = Ramp.of(ramp)
         p.kind = 1

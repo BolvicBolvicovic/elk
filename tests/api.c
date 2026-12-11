@@ -795,6 +795,45 @@ TEST(ApiAddressesNearUint32MaxAreRejected)
 	ASSERT_EQ(elk_device_add_point(dev, &p), ELK_OK);
 }
 
+TEST(ApiStatic64BitStartValuesAreExact)
+{
+	elk_t*		ctx = NULL;
+	elk_device_t*	dev;
+	elk_point_t	p;
+	uint16_t	words[4] = { 0 };
+
+	ASSERT_EQ(elk_create(&ctx), ELK_OK);
+	DEFER(ts_defer_destroy, &ctx);
+	ASSERT_EQ(elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "meter", &dev), ELK_OK);
+
+	/* 2^53 + 1, which a double cannot hold, and the most negative S64. */
+	p = (elk_point_t){ .id.modbus.space = ELK_HOLDING, .type = ELK_TYPE_U64, .value_u64 = 9007199254740993ull };
+	ASSERT_EQ(elk_device_add_point(dev, &p), ELK_OK);
+	ASSERT_EQ(elk_device_read(dev, ELK_HOLDING, 0, 4, words), ELK_OK);
+	ASSERT_MSG(words[0] == 0x20 && words[1] == 0 && words[2] == 0 && words[3] == 1, "%u %u %u %u",
+		   words[0], words[1], words[2], words[3]);
+	p = (elk_point_t){ .id.modbus.space = ELK_HOLDING, .id.modbus.address = 4, .type = ELK_TYPE_S64,
+			   .value_u64 = (uint64_t)INT64_MIN + 1 };
+	ASSERT_EQ(elk_device_add_point(dev, &p), ELK_OK);
+	ASSERT_EQ(elk_device_read(dev, ELK_HOLDING, 4, 4, words), ELK_OK);
+	ASSERT(words[0] == 0x8000 && words[1] == 0 && words[2] == 0 && words[3] == 1);
+
+	p.id.modbus.address = 8;
+	p.value = 1;
+	ASSERT_EQ(elk_device_add_point(dev, &p), ELK_ERR_INVALID);
+	ASSERT(strstr(elk_last_error(ctx), "not both") != NULL);
+	p.value = 0;
+	p.type = ELK_TYPE_U32;
+	ASSERT_EQ(elk_device_add_point(dev, &p), ELK_ERR_INVALID);
+	p.type = ELK_TYPE_U64;
+	p.kind = ELK_POINT_RAMP;
+	p.ramp.to = 1;
+	p.ramp.step = 1;
+	p.ramp.every_ms = 1000;
+	ASSERT_EQ(elk_device_add_point(dev, &p), ELK_ERR_INVALID);
+	ASSERT(strstr(elk_last_error(ctx), "only for static") != NULL);
+}
+
 TEST(ApiDevicesPointsAndValues)
 {
 	elk_t*	ctx = NULL;

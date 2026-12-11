@@ -48,7 +48,7 @@ main(void)
 	F(MID, space); F(MID, address);
 	SIZE(PID);
 	F(PID, modbus); F(PID, mqtt);
-	F(P, type); F(P, word_order); F(P, kind); F(P, value); F(P, ramp);
+	F(P, type); F(P, word_order); F(P, kind); F(P, value); F(P, value_u64); F(P, ramp);
 	F(P, ramp.from); F(P, ramp.to); F(P, ramp.step); F(P, ramp.every_ms); F(P, ramp.mode);
 	F(P, byte_order); F(P, length); F(P, text); F(P, read_only); F(P, clock_field); F(P, clock_utc); F(P, note);
 	F(P, sine); F(P, lag); F(P, noise); F(P, degradation);

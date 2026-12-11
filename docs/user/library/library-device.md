@@ -46,7 +46,7 @@ for (size_t i = 0; i < sizeof(points) / sizeof(points[0]); i++)
 A float32 or u32 occupies two registers, so setpoint (holding 0-1) and mode (holding 2) sit side by side without overlapping; the library rejects overlaps and addresses above 65535. The types are `U16`, `S16`, `U32`, `S32`, `F32`, `BOOL`, `U64`, `S64`, `F64` and `STRING`.
 
 - `word_order` (32- and 64-bit types) says which register holds the most significant part; `byte_order` swaps the two bytes of every register. Together they give the ABCD, CDAB, BADC and DCBA layouts tabulated in @ref elk_point_t "the point struct". The station uses the defaults (big-endian words and bytes, the common case).
-- Decoded access goes through a `double`, so `u64` and `s64` above 2^53 round in `value`, @ref elk_device_get_value "elk_device_get_value()" and ramps; the raw register functions are exact.
+- Decoded access goes through a `double`, so `u64` and `s64` above 2^53 round in `value`, @ref elk_device_get_value "elk_device_get_value()" and ramps; the raw register functions are exact, and so is a static point's start value given in `elk_point_t::value_u64`.
 - Code built against an older header keeps working when it zero-initialises the struct, because fields were only ever appended.
 
 ## A read-only string

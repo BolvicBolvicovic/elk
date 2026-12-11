@@ -404,6 +404,10 @@ struct elk_point_t
 	elk_point_kind_t	kind;		/**< static, ramp, sine, lag or clock; noise and degradation
 						     apply to the first four */
 	double			value;		/**< ELK_POINT_STATIC; bits: nonzero = on */
+	uint64_t		value_u64;	/**< ELK_POINT_STATIC of ELK_TYPE_U64 or ELK_TYPE_S64: the
+						     exact start value as its 64-bit pattern (cast an
+						     int64_t for S64); 0 means `value` is used, and when it
+						     is not 0, `value` must be */
 	/** @brief Ramp parameters, used when `kind` is ELK_POINT_RAMP. */
 	struct
 	{
