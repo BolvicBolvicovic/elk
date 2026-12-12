@@ -4,6 +4,7 @@
 #define _GNU_SOURCE
 #include "vtest.h"
 #include "tests/tests_utils/test_case.h"
+#include "tests/tests_utils/mqtt_broker.h"
 #include "tests/tests_utils/test_support.h"
 #include "elk.h"
 #include "os/os_time.h"
@@ -21,268 +22,6 @@
 #include <string.h>
 #include <sys/socket.h>
 #include <unistd.h>
-
-enum
-{
-	RETAINED_MAX = 16,
-	RECORDS_MAX  = 16,
-	TEXT_MAX     = 160,
-};
-
-typedef struct broker_t broker_t;
-
-struct broker_t
-{
-	int		fd;
-	u16		port;
-	pthread_t	thread;
-	atomic_bool	stop;
-	atomic_uint	connects;
-	atomic_uint	records;
-	atomic_int	conn_fd;	/* the connection being served, -1 when none */
-	atomic_bool	drop;		/* close the connection at once */
-	atomic_uint	unsubscribes;
-	atomic_uint	subscribes;
-	u8		connack_code;	/* return code of the CONNACK */
-	bool		refuse_subscribe;
-	bool		drop_second_request;	/* closes the first connection when its second request arrives */
-	char		retained_topic[RETAINED_MAX][TEXT_MAX];
-	char		retained_payload[RETAINED_MAX][TEXT_MAX];
-	u32		retained_count;
-	char		topics[RECORDS_MAX][TEXT_MAX];
-	char		payloads[RECORDS_MAX][TEXT_MAX];
-	bool		retained[RECORDS_MAX];
-	char		client_id[TEXT_MAX];
-	char		user[TEXT_MAX];		/* what the CONNECT carried */
-	char		pass[TEXT_MAX];
-	const char*	want_user;		/* refuses (code 4) a CONNECT with other credentials */
-	const char*	want_pass;
-};
-
-static bool
-recv_all(broker_t* b, int fd, u8* buf, u32 n)
-{
-	u32	got = 0;
-
-	while (got < n)
-	{
-		struct pollfd	p = { .fd = fd, .events = POLLIN };
-		ssize_t		rc;
-
-		if (atomic_load(&b->stop) ||
-		    atomic_exchange(&b->drop, false))
-			return false;
-		if (poll(&p, 1, 50) <= 0)
-			continue;
-		rc = recv(fd, (char*)buf + got, n - got, 0);
-		if (rc <= 0)
-			return false;
-		got += (u32)rc;
-	}
-	return true;
-}
-
-static bool
-read_packet(broker_t* b, int fd, u8* first, u8* body, u32* len)
-{
-	u32	n = 0;
-	u32	mult = 1;
-
-	if (!recv_all(b, fd, first, 1))
-		return false;
-	for (u32 i = 0; i < 4; i++)
-	{
-		u8	byte;
-
-		if (!recv_all(b, fd, &byte, 1))
-			return false;
-		n += (u32)(byte & 0x7F) * mult;
-		mult *= 128;
-		if (!(byte & 0x80))
-			break;
-	}
-	if (n > 1024 ||
-	    (n && !recv_all(b, fd, body, n)))
-		return false;
-	*len = n;
-	return true;
-}
-
-static void
-send_publish(int fd, const char* topic, const char* payload)
-{
-	u8	frame[512];
-	u32	n = mqtt_publish_frame(frame, sizeof(frame), topic, (const u8*)payload, (u32)strlen(payload), false);
-
-	ts_send_socket(fd, frame, n);
-}
-
-static void
-session(broker_t* b, int fd, bool first_connection)
-{
-	u8	body[1024];
-	u8	first;
-	u32	len;
-	u32	requests = 0;
-
-	atomic_fetch_add(&b->connects, 1);
-	atomic_store(&b->conn_fd, fd);
-	while (read_packet(b, fd, &first, body, &len))
-	{
-		switch (first & 0xF0)
-		{
-		case 0x10:
-		{
-			u8	connack[4] = { 0x20, 0x02, 0x00, b->connack_code };
-			u32	id_len = (u32)body[10] << 8 | body[11];
-
-			u32	at = 12 + id_len;
-			u32	n;
-
-			memcpy(b->client_id, body + 12, id_len);
-			b->client_id[id_len] = '\0';
-			b->user[0] = b->pass[0] = '\0';
-			if (body[7] & 0x80)
-			{
-				n = (u32)body[at] << 8 | body[at + 1];
-				memcpy(b->user, body + at + 2, n);
-				b->user[n] = '\0';
-				at += 2 + n;
-			}
-			if (body[7] & 0x40)
-			{
-				n = (u32)body[at] << 8 | body[at + 1];
-				memcpy(b->pass, body + at + 2, n);
-				b->pass[n] = '\0';
-			}
-			if (b->want_user &&
-			    (strcmp(b->user, b->want_user) != 0 ||
-			     strcmp(b->pass, b->want_pass ? b->want_pass : "") != 0))
-				connack[3] = 4;
-			ts_send_socket(fd, connack, sizeof(connack));
-			if (b->connack_code ||
-			    connack[3])
-				return;
-		} break;
-		case 0x30:
-		{
-			u32	tl = (u32)body[0] << 8 | body[1];
-			u32	slot = atomic_load(&b->records);
-
-			if (slot < RECORDS_MAX)
-			{
-				memcpy(b->topics[slot], body + 2, tl);
-				b->topics[slot][tl] = '\0';
-				memcpy(b->payloads[slot], body + 2 + tl, len - 2 - tl);
-				b->payloads[slot][len - 2 - tl] = '\0';
-				b->retained[slot] = (first & 1) != 0;
-				atomic_store(&b->records, slot + 1);
-			}
-			if (b->drop_second_request && first_connection && ++requests == 2)
-				return;
-		} break;
-		case 0x80:
-		{
-			u32	tl = (u32)body[2] << 8 | body[3];
-			char	topic[TEXT_MAX];
-			u8	suback[5] = { 0x90, 0x03, body[0], body[1], b->refuse_subscribe ? 0x80 : 0x00 };
-
-			memcpy(topic, body + 4, tl);
-			topic[tl] = '\0';
-			if (b->drop_second_request && first_connection && ++requests == 2)
-				return;
-			ts_send_socket(fd, suback, sizeof(suback));
-			atomic_fetch_add(&b->subscribes, 1);
-			for (u32 i = 0; i < b->retained_count; i++)
-				if (mqtt_topic_match(topic, b->retained_topic[i]))
-					send_publish(fd, b->retained_topic[i], b->retained_payload[i]);
-		} break;
-		case 0xA0:
-		{
-			u8	unsuback[4] = { 0xB0, 0x02, body[0], body[1] };
-
-			atomic_fetch_add(&b->unsubscribes, 1);
-
-			ts_send_socket(fd, unsuback, sizeof(unsuback));
-		} break;
-		case 0xC0:
-		{
-			u8	pong[2] = { 0xD0, 0x00 };
-
-			ts_send_socket(fd, pong, sizeof(pong));
-		} break;
-		default: { return; }
-		}
-	}
-}
-
-static void*
-broker_thread(void* arg)
-{
-	broker_t*	b = arg;
-	bool		first = true;
-
-	while (!atomic_load(&b->stop))
-	{
-		struct pollfd	p = { .fd = b->fd, .events = POLLIN };
-		int		fd;
-
-		if (poll(&p, 1, 50) <= 0)
-			continue;
-		fd = accept(b->fd, NULL, NULL);
-		if (fd < 0)
-			continue;
-		session(b, fd, first);
-		first = false;
-		close(fd);
-	}
-	return NULL;
-}
-
-/* Publishes to the connected client, as a broker does when another client publishes. */
-static void
-push(broker_t* b, const char* topic, const char* payload)
-{
-	send_publish(atomic_load(&b->conn_fd), topic, payload);
-}
-
-static void
-retain(broker_t* b, const char* topic, const char* payload)
-{
-	snprintf(b->retained_topic[b->retained_count], TEXT_MAX, "%s", topic);
-	snprintf(b->retained_payload[b->retained_count], TEXT_MAX, "%s", payload);
-	b->retained_count++;
-}
-
-static bool
-broker_start(broker_t* b)
-{
-	struct sockaddr_in	addr = { .sin_family = AF_INET, .sin_addr.s_addr = htonl(INADDR_LOOPBACK) };
-	socklen_t		len = sizeof(addr);
-
-	atomic_store(&b->conn_fd, -1);
-	b->fd = socket(AF_INET, SOCK_STREAM, 0);
-	if (b->fd < 0 ||
-	    bind(b->fd, (struct sockaddr*)&addr, sizeof(addr)) != 0 ||
-	    listen(b->fd, 4) != 0 ||
-	    getsockname(b->fd, (struct sockaddr*)&addr, &len) != 0)
-		return false;
-	b->port = ntohs(addr.sin_port);
-	return pthread_create(&b->thread, NULL, broker_thread, b) == 0;
-}
-
-static void
-broker_stop(void* arg)
-{
-	broker_t* b = arg;
-
-	if (b->fd <= 0)
-		return;
-	atomic_store(&b->stop, true);
-	pthread_join(b->thread, NULL);
-	close(b->fd);
-	b->fd = -1;
-}
 
 #if WITH_TLS
 /* A TLS front for the stub broker: accepts TLS on its own port, connects to the broker in plain and
@@ -446,7 +185,7 @@ proxy_stop(void* arg)
 
 
 static elk_client_t*
-mqtt_client_retaining(const broker_t* b, const char* id, bool retain)
+mqtt_client_retaining(const mqtt_broker_t* b, const char* id, bool retain)
 {
 	elk_client_options_t	o = elk_client_options_defaults();
 	elk_client_t*		c = NULL;
@@ -461,7 +200,7 @@ mqtt_client_retaining(const broker_t* b, const char* id, bool retain)
 }
 
 static elk_client_t*
-mqtt_client_as(const broker_t* b, const char* user, const char* pass)
+mqtt_client_as(const mqtt_broker_t* b, const char* user, const char* pass)
 {
 	elk_client_options_t	o = elk_client_options_defaults();
 	elk_client_t*		c = NULL;
@@ -476,7 +215,7 @@ mqtt_client_as(const broker_t* b, const char* user, const char* pass)
 }
 
 static elk_client_t*
-mqtt_client(const broker_t* b, const char* id)
+mqtt_client(const mqtt_broker_t* b, const char* id)
 {
 	return mqtt_client_retaining(b, id, false);
 }
@@ -489,22 +228,22 @@ topic_target(const char* topic, elk_value_type_t type)
 
 TEST(MqttClientReadsRetainedValuesOfEveryType)
 {
-	broker_t	b = { 0 };
+	mqtt_broker_t	b = { 0 };
 	elk_client_t*	c;
 	elk_value_t	v;
 	elk_target_t	t;
 	char		text[32];
 
-	retain(&b, "plant/flag", "true");
-	retain(&b, "plant/bit", "0");
-	retain(&b, "plant/count", "70000");
-	retain(&b, "plant/offset", "-1234");
-	retain(&b, "plant/big", "18446744073709551615");
-	retain(&b, "plant/min", "-9223372036854775808");
-	retain(&b, "plant/temp", "21.5");
-	retain(&b, "plant/name", "boiler");
-	DEFER(broker_stop, &b);
-	ASSERT_EQ(broker_start(&b));
+	mqtt_broker_retain(&b, "plant/flag", "true");
+	mqtt_broker_retain(&b, "plant/bit", "0");
+	mqtt_broker_retain(&b, "plant/count", "70000");
+	mqtt_broker_retain(&b, "plant/offset", "-1234");
+	mqtt_broker_retain(&b, "plant/big", "18446744073709551615");
+	mqtt_broker_retain(&b, "plant/min", "-9223372036854775808");
+	mqtt_broker_retain(&b, "plant/temp", "21.5");
+	mqtt_broker_retain(&b, "plant/name", "boiler");
+	DEFER(mqtt_broker_stop, &b);
+	ASSERT_EQ(mqtt_broker_start(&b));
 	c = mqtt_client(&b, "reader-1");
 	DEFER(ts_defer_client_close, &c);
 	ASSERT_EQ(c != NULL);
@@ -548,14 +287,14 @@ TEST(MqttClientReadsRetainedValuesOfEveryType)
 
 TEST(MqttClientAnswersAtOnceWhenNothingIsRetained)
 {
-	broker_t	b = { 0 };
+	mqtt_broker_t	b = { 0 };
 	elk_client_t*	c;
 	elk_value_t	v;
 	elk_target_t	t = topic_target("plant/none", ELK_TYPE_U16);
 	u64		start;
 
-	DEFER(broker_stop, &b);
-	ASSERT_EQ(broker_start(&b));
+	DEFER(mqtt_broker_stop, &b);
+	ASSERT_EQ(mqtt_broker_start(&b));
 	c = mqtt_client(&b, NULL);
 	DEFER(ts_defer_client_close, &c);
 	start = os_now_ms();
@@ -567,13 +306,13 @@ TEST(MqttClientAnswersAtOnceWhenNothingIsRetained)
 
 TEST(MqttClientWritesValuesAsText)
 {
-	broker_t	b = { 0 };
+	mqtt_broker_t	b = { 0 };
 	elk_client_t*	c;
 	elk_value_t	v;
 	elk_target_t	t;
 
-	DEFER(broker_stop, &b);
-	ASSERT_EQ(broker_start(&b));
+	DEFER(mqtt_broker_stop, &b);
+	ASSERT_EQ(mqtt_broker_start(&b));
 	c = mqtt_client(&b, "writer");
 	DEFER(ts_defer_client_close, &c);
 
@@ -608,14 +347,14 @@ TEST(MqttClientWritesValuesAsText)
 
 TEST(MqttClientPublishesRetainedOnlyWhenAsked)
 {
-	broker_t	b = { 0 };
+	mqtt_broker_t	b = { 0 };
 	elk_target_t	t = topic_target("plant/set/flag", ELK_TYPE_BOOL);
 	elk_value_t	v = (elk_value_t)ELK_BOOL(true);
 	elk_client_t*	plain;
 	elk_client_t*	retaining;
 
-	DEFER(broker_stop, &b);
-	ASSERT_EQ(broker_start(&b));
+	DEFER(mqtt_broker_stop, &b);
+	ASSERT_EQ(mqtt_broker_start(&b));
 	plain = mqtt_client(&b, "plain");
 	ASSERT_EQ(elk_client_write(plain, 1, &t, &v), ELK_OK);
 	elk_client_close(plain);	/* the stub broker serves one connection at a time */
@@ -630,17 +369,17 @@ TEST(MqttClientPublishesRetainedOnlyWhenAsked)
 
 TEST(MqttClientRefusesWhatDoesNotFit)
 {
-	broker_t	b = { 0 };
+	mqtt_broker_t	b = { 0 };
 	elk_client_t*	c;
 	elk_value_t	v;
 	elk_target_t	t;
 	uint16_t	regs[1];
 
-	retain(&b, "plant/word", "hello");
-	retain(&b, "plant/big", "70000");
-	retain(&b, "plant/frac", "2.5");
-	DEFER(broker_stop, &b);
-	ASSERT_EQ(broker_start(&b));
+	mqtt_broker_retain(&b, "plant/word", "hello");
+	mqtt_broker_retain(&b, "plant/big", "70000");
+	mqtt_broker_retain(&b, "plant/frac", "2.5");
+	DEFER(mqtt_broker_stop, &b);
+	ASSERT_EQ(mqtt_broker_start(&b));
 	c = mqtt_client(&b, "strict");
 	DEFER(ts_defer_client_close, &c);
 
@@ -684,13 +423,13 @@ TEST(MqttClientRefusesWhatDoesNotFit)
 
 TEST(MqttClientReportsBrokerFailures)
 {
-	broker_t	b = { .connack_code = 5 };
+	mqtt_broker_t	b = { .connack_code = 5 };
 	elk_client_t*	c;
 	elk_value_t	v;
 	elk_target_t	t = topic_target("plant/a", ELK_TYPE_U16);
 
-	DEFER(broker_stop, &b);
-	ASSERT_EQ(broker_start(&b));
+	DEFER(mqtt_broker_stop, &b);
+	ASSERT_EQ(mqtt_broker_start(&b));
 	c = mqtt_client(&b, "refused");
 	DEFER(ts_defer_client_close, &c);
 	ASSERT_EQ(elk_client_read(c, 1, &t, &v), ELK_ERR_IO);
@@ -700,15 +439,15 @@ TEST(MqttClientReportsBrokerFailures)
 
 TEST(MqttClientSendsItsCredentialsAndReportsARefusal)
 {
-	broker_t		b = { .want_user = "operator", .want_pass = "s3cret" };
+	mqtt_broker_t		b = { .want_user = "operator", .want_pass = "s3cret" };
 	elk_client_t*		c;
 	elk_client_options_t	o = elk_client_options_defaults();
 	elk_value_t		v;
 	elk_target_t		t = topic_target("plant/a", ELK_TYPE_U16);
 
-	retain(&b, "plant/a", "5");
-	DEFER(broker_stop, &b);
-	ASSERT_EQ(broker_start(&b));
+	mqtt_broker_retain(&b, "plant/a", "5");
+	DEFER(mqtt_broker_stop, &b);
+	ASSERT_EQ(mqtt_broker_start(&b));
 
 	c = mqtt_client_as(&b, "operator", "s3cret");
 	DEFER(ts_defer_client_close, &c);
@@ -732,13 +471,13 @@ TEST(MqttClientSendsItsCredentialsAndReportsARefusal)
 
 TEST(MqttClientSubscribeRefused)
 {
-	broker_t	b = { .refuse_subscribe = true };
+	mqtt_broker_t	b = { .refuse_subscribe = true };
 	elk_client_t*	c;
 	elk_value_t	v;
 	elk_target_t	t = topic_target("plant/a", ELK_TYPE_U16);
 
-	DEFER(broker_stop, &b);
-	ASSERT_EQ(broker_start(&b));
+	DEFER(mqtt_broker_stop, &b);
+	ASSERT_EQ(mqtt_broker_start(&b));
 	c = mqtt_client(&b, "nosub");
 	DEFER(ts_defer_client_close, &c);
 	ASSERT_EQ(elk_client_read(c, 1, &t, &v), ELK_ERR_IO);
@@ -747,14 +486,14 @@ TEST(MqttClientSubscribeRefused)
 
 TEST(MqttClientConnectsAgainAfterTheBrokerDropsIt)
 {
-	broker_t	b = { .drop_second_request = true };
+	mqtt_broker_t	b = { .drop_second_request = true };
 	elk_client_t*	c;
 	elk_value_t	v;
 	elk_target_t	t = topic_target("plant/n", ELK_TYPE_U16);
 
-	retain(&b, "plant/n", "5");
-	DEFER(broker_stop, &b);
-	ASSERT_EQ(broker_start(&b));
+	mqtt_broker_retain(&b, "plant/n", "5");
+	DEFER(mqtt_broker_stop, &b);
+	ASSERT_EQ(mqtt_broker_start(&b));
 	c = mqtt_client(&b, "again");
 	DEFER(ts_defer_client_close, &c);
 	ASSERT_EQ(elk_client_read(c, 1, &t, &v), ELK_OK);
@@ -769,16 +508,16 @@ TEST(MqttClientConnectsAgainAfterTheBrokerDropsIt)
 #if WITH_TLS
 TEST(MqttClientTalksTlsAndChecksTheServer)
 {
-	broker_t		b = { 0 };
+	mqtt_broker_t		b = { 0 };
 	tls_proxy_t		proxy = { .fd = -1 };
 	elk_client_options_t	o = elk_client_options_defaults();
 	elk_client_t*		c = NULL;
 	elk_value_t		v;
 	elk_target_t		t = topic_target("plant/a", ELK_TYPE_U16);
 
-	retain(&b, "plant/a", "5");
-	DEFER(broker_stop, &b);
-	ASSERT_EQ(broker_start(&b));
+	mqtt_broker_retain(&b, "plant/a", "5");
+	DEFER(mqtt_broker_stop, &b);
+	ASSERT_EQ(mqtt_broker_start(&b));
 	DEFER(proxy_stop, &proxy);
 	ASSERT_EQ(proxy_start(&proxy, b.port));
 
@@ -828,7 +567,7 @@ filter_target(const char* filter, elk_value_type_t type)
 
 TEST(MqttSubscribeFeedsOneMailboxFromManyTopicsInOrder)
 {
-	broker_t	b = { 0 };
+	mqtt_broker_t	b = { 0 };
 	elk_client_t*	c;
 	elk_mailbox_t*	mb = NULL;
 	elk_message_t	m;
@@ -836,10 +575,10 @@ TEST(MqttSubscribeFeedsOneMailboxFromManyTopicsInOrder)
 	elk_target_t	flag = filter_target("plant/flag", ELK_TYPE_BOOL);
 	elk_target_t	name = filter_target("plant/name", ELK_TYPE_STRING);
 
-	retain(&b, "plant/a/temp", "21.5");
-	retain(&b, "plant/flag", "true");
-	DEFER(broker_stop, &b);
-	ASSERT_EQ(broker_start(&b));
+	mqtt_broker_retain(&b, "plant/a/temp", "21.5");
+	mqtt_broker_retain(&b, "plant/flag", "true");
+	DEFER(mqtt_broker_stop, &b);
+	ASSERT_EQ(mqtt_broker_start(&b));
 	c = mqtt_client(&b, "sub-1");
 	DEFER(ts_defer_client_close, &c);
 	ASSERT_EQ(elk_mailbox_create(&mb), ELK_OK);
@@ -861,10 +600,10 @@ TEST(MqttSubscribeFeedsOneMailboxFromManyTopicsInOrder)
 	ASSERT_EQ(elk_mailbox_receive(mb, 0, &m), ELK_ERR_TIMEOUT);
 
 	/* Later messages of every topic come in the order they were published. */
-	push(&b, "plant/b/temp", "19");
-	push(&b, "plant/name", "boiler");
-	push(&b, "plant/a/temp", "22.25");
-	push(&b, "plant/other", "ignored");		/* no subscription matches */
+	mqtt_broker_push(&b, "plant/b/temp", "19");
+	mqtt_broker_push(&b, "plant/name", "boiler");
+	mqtt_broker_push(&b, "plant/a/temp", "22.25");
+	mqtt_broker_push(&b, "plant/other", "ignored");		/* no subscription matches */
 	ASSERT_EQ(elk_mailbox_receive(mb, 2000, &m), ELK_OK);
 	ASSERT_EQ(m.topic, "plant/b/temp");
 	ASSERT_EQ(m.value.value.as_f32 == 19.0f);
@@ -884,15 +623,15 @@ TEST(MqttSubscribeFeedsOneMailboxFromManyTopicsInOrder)
 
 TEST(MqttMailboxDropsTheOldestWhenFullAndCountsWhatIsNotAValue)
 {
-	broker_t	b = { 0 };
+	mqtt_broker_t	b = { 0 };
 	elk_client_t*	c;
 	elk_mailbox_t*	mb = NULL;
 	elk_message_t	m;
 	elk_target_t	n = filter_target("plant/n", ELK_TYPE_U16);
 	char		payload[16];
 
-	DEFER(broker_stop, &b);
-	ASSERT_EQ(broker_start(&b));
+	DEFER(mqtt_broker_stop, &b);
+	ASSERT_EQ(mqtt_broker_start(&b));
 	c = mqtt_client(&b, "sub-2");
 	DEFER(ts_defer_client_close, &c);
 	ASSERT_EQ(elk_mailbox_create(&mb), ELK_OK);
@@ -903,7 +642,7 @@ TEST(MqttMailboxDropsTheOldestWhenFullAndCountsWhatIsNotAValue)
 	for (int i = 1; i <= 70; i++)
 	{
 		snprintf(payload, sizeof(payload), "%d", i);
-		push(&b, "plant/n", payload);
+		mqtt_broker_push(&b, "plant/n", payload);
 	}
 	ASSERT_EQ(elk_client_write(c, 1, &(elk_target_t){ .id.mqtt = "plant/x", .type = ELK_TYPE_U16 }, &ELK_U16(1)), ELK_OK);
 	ASSERT_EQ(elk_mailbox_dropped(mb), 6);
@@ -917,9 +656,9 @@ TEST(MqttMailboxDropsTheOldestWhenFullAndCountsWhatIsNotAValue)
 	ASSERT_EQ(elk_mailbox_receive(mb, 0, &m), ELK_ERR_TIMEOUT);
 
 	/* A payload that is not a value of the type is counted and skipped. */
-	push(&b, "plant/n", "abc");
-	push(&b, "plant/n", "70000");
-	push(&b, "plant/n", "8");
+	mqtt_broker_push(&b, "plant/n", "abc");
+	mqtt_broker_push(&b, "plant/n", "70000");
+	mqtt_broker_push(&b, "plant/n", "8");
 	ASSERT_EQ(elk_mailbox_receive(mb, 2000, &m), ELK_OK);
 	ASSERT_EQ(m.value.value.as_u16, 8);
 	ASSERT_EQ(elk_mailbox_dropped(mb), 8);
@@ -927,24 +666,24 @@ TEST(MqttMailboxDropsTheOldestWhenFullAndCountsWhatIsNotAValue)
 
 TEST(MqttUnsubscribeStopsTheMessagesAndTellsTheBroker)
 {
-	broker_t	b = { 0 };
+	mqtt_broker_t	b = { 0 };
 	elk_client_t*	c;
 	elk_mailbox_t*	mb = NULL;
 	elk_message_t	m;
 	elk_target_t	n = filter_target("plant/n", ELK_TYPE_U16);
 
-	DEFER(broker_stop, &b);
-	ASSERT_EQ(broker_start(&b));
+	DEFER(mqtt_broker_stop, &b);
+	ASSERT_EQ(mqtt_broker_start(&b));
 	c = mqtt_client(&b, "sub-3");
 	DEFER(ts_defer_client_close, &c);
 	ASSERT_EQ(elk_mailbox_create(&mb), ELK_OK);
 	DEFER(ts_defer_mailbox_destroy, &mb);
 	ASSERT_EQ(elk_client_subscribe(c, &n, mb), ELK_OK);
-	push(&b, "plant/n", "1");
+	mqtt_broker_push(&b, "plant/n", "1");
 	ASSERT_EQ(elk_mailbox_receive(mb, 2000, &m), ELK_OK);
 	ASSERT_EQ(elk_client_unsubscribe(c, &n, mb), ELK_OK);
 	ASSERT_EQ(atomic_load(&b.unsubscribes), 1);
-	push(&b, "plant/n", "2");
+	mqtt_broker_push(&b, "plant/n", "2");
 	ASSERT_EQ(elk_client_write(c, 1, &(elk_target_t){ .id.mqtt = "plant/x", .type = ELK_TYPE_U16 }, &ELK_U16(1)), ELK_OK);
 	ASSERT_EQ(elk_mailbox_receive(mb, 0, &m), ELK_ERR_INVALID);	/* nothing feeds it any more */
 	ASSERT_EQ(elk_client_unsubscribe(c, &n, mb), ELK_ERR_INVALID);	/* not subscribed */
@@ -952,15 +691,15 @@ TEST(MqttUnsubscribeStopsTheMessagesAndTellsTheBroker)
 
 TEST(MqttSubscriptionsComeBackWhenTheConnectionIsLost)
 {
-	broker_t	b = { 0 };
+	mqtt_broker_t	b = { 0 };
 	elk_client_t*	c;
 	elk_mailbox_t*	mb = NULL;
 	elk_message_t	m;
 	elk_target_t	n = filter_target("plant/n", ELK_TYPE_U16);
 
-	retain(&b, "plant/n", "5");
-	DEFER(broker_stop, &b);
-	ASSERT_EQ(broker_start(&b));
+	mqtt_broker_retain(&b, "plant/n", "5");
+	DEFER(mqtt_broker_stop, &b);
+	ASSERT_EQ(mqtt_broker_start(&b));
 	c = mqtt_client(&b, "sub-4");
 	DEFER(ts_defer_client_close, &c);
 	ASSERT_EQ(elk_mailbox_create(&mb), ELK_OK);
@@ -980,7 +719,7 @@ TEST(MqttSubscriptionsComeBackWhenTheConnectionIsLost)
 
 TEST(MqttSubscribeRefusesWhatCannotBeServed)
 {
-	broker_t	b = { .refuse_subscribe = true };
+	mqtt_broker_t	b = { .refuse_subscribe = true };
 	elk_client_t*	c;
 	elk_client_t*	modbus = NULL;
 	elk_client_options_t o = elk_client_options_defaults();
@@ -989,8 +728,8 @@ TEST(MqttSubscribeRefusesWhatCannotBeServed)
 	elk_target_t	t = filter_target("plant/n", ELK_TYPE_U16);
 	char		filter[16];
 
-	DEFER(broker_stop, &b);
-	ASSERT_EQ(broker_start(&b));
+	DEFER(mqtt_broker_stop, &b);
+	ASSERT_EQ(mqtt_broker_start(&b));
 	c = mqtt_client(&b, "sub-5");
 	DEFER(ts_defer_client_close, &c);
 	ASSERT_EQ(elk_mailbox_create(&mb), ELK_OK);
@@ -1020,20 +759,20 @@ TEST(MqttSubscribeRefusesWhatCannotBeServed)
 
 TEST(MqttMailboxAndClientMayEndInEitherOrder)
 {
-	broker_t	b = { 0 };
-	broker_t	b2 = { 0 };
+	mqtt_broker_t	b = { 0 };
+	mqtt_broker_t	b2 = { 0 };
 	elk_client_t*	first;
 	elk_client_t*	second;
 	elk_mailbox_t*	mb = NULL;
 	elk_message_t	m;
 	elk_target_t	n = filter_target("plant/n", ELK_TYPE_U16);
 
-	retain(&b, "plant/n", "3");
-	retain(&b2, "plant/n", "4");
-	DEFER(broker_stop, &b);
-	DEFER(broker_stop, &b2);
-	ASSERT_EQ(broker_start(&b));
-	ASSERT_EQ(broker_start(&b2));
+	mqtt_broker_retain(&b, "plant/n", "3");
+	mqtt_broker_retain(&b2, "plant/n", "4");
+	DEFER(mqtt_broker_stop, &b);
+	DEFER(mqtt_broker_stop, &b2);
+	ASSERT_EQ(mqtt_broker_start(&b));
+	ASSERT_EQ(mqtt_broker_start(&b2));
 	first  = mqtt_client(&b, "sub-6");
 	second = mqtt_client(&b2, "sub-7");
 	ASSERT_EQ(elk_mailbox_create(&mb), ELK_OK);
