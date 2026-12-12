@@ -157,6 +157,7 @@ class LayoutTest(unittest.TestCase):
         expected.update(mine("RQ", _lib.RequestC, []))
         expected.update(mine("FL", _lib.FaultC, [("schedule[0]", _lib._FaultStep)]))
         expected.update(mine("VL", _lib.ValueC, [("value", _lib._PointValue)]))
+        expected.update(mine("TG", _lib.TargetC, []))
         expected.update(mine("RI", _lib.RemoteInfoC, []))
         expected.update(mine("CU", _lib.CustomFaultC, [("schedule[0]", _lib._FaultStep)]))
         expected.update(mine("DO", _lib.DeviceOptionsC, []))
@@ -218,6 +219,7 @@ class LayoutTest(unittest.TestCase):
                               ("RQ", "elk_request_t", _lib.RequestC),
                               ("FL", "elk_fault_t", _lib.FaultC),
                               ("VL", "elk_value_t", _lib.ValueC),
+                              ("TG", "elk_target_t", _lib.TargetC),
                               ("RI", "elk_remote_info_t", _lib.RemoteInfoC),
                               ("CU", "elk_custom_fault_t", _lib.CustomFaultC),
                               ("DO", "elk_device_options_t", _lib.DeviceOptionsC),

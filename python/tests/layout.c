@@ -29,6 +29,7 @@ main(void)
 	typedef elk_custom_fault_t CU;
 	typedef elk_remote_info_t RI;
 	typedef elk_value_t VL;
+	typedef elk_target_t TG;
 
 	SIZE(O);
 	F(O, transport); F(O, address); F(O, port); F(O, path); F(O, fd); F(O, seed);
@@ -110,6 +111,8 @@ main(void)
 	F(VL, type); F(VL, value); F(VL, value.as_bool); F(VL, value.as_u64); F(VL, value.as_s64); F(VL, value.as_f64);
 	F(VL, value.as_u32); F(VL, value.as_s32); F(VL, value.as_f32); F(VL, value.as_u16); F(VL, value.as_s16);
 	F(VL, text); F(VL, text_size);
+	SIZE(TG);
+	F(TG, id); F(TG, type); F(TG, word_order); F(TG, byte_order); F(TG, length);
 	SIZE(RI);
 	F(RI, name); F(RI, endpoint); F(RI, unit_id); F(RI, ok); F(RI, has_replied); F(RI, age_ms); F(RI, sent);
 	F(RI, replied); F(RI, failed); F(RI, dropped); F(RI, queued); F(RI, last_error);
