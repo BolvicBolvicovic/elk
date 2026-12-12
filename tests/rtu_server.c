@@ -135,6 +135,12 @@ rtu_child_start(rtu_child_t* child, device_t** devices, u32 device_count, u32 fr
 }
 
 static bool
+rtu_child_start_one(rtu_child_t* child, device_t* dev, u32 frame_gap_ms)
+{
+	return rtu_child_start(child, &dev, 1, frame_gap_ms);
+}
+
+static bool
 rtu_child_stop(rtu_child_t* child)
 {
 	int	status = 0;
@@ -287,10 +293,7 @@ TEST(RtuServerWriteAndReadBack)
 	DEFER(ts_defer_arena_release, &arena);
 	DEFER(child_abort, &child);
 	ASSERT_EQ(dev != NULL);
-	{
-		device_t* devices[] = { dev };
-		ASSERT_EQ(rtu_child_start(&child, devices, 1, 5));
-	}
+	ASSERT_EQ(rtu_child_start_one(&child, dev, 5));
 
 	ASSERT_EQ(send_rtu_req(child.fd, 1, write_req, sizeof(write_req)));
 	ASSERT_EQ(recv_rtu_resp(child.fd, &addr, resp, &len, 500));
@@ -323,10 +326,7 @@ TEST(RtuServerBadCrcIsIgnored)
 	DEFER(ts_defer_arena_release, &arena);
 	DEFER(child_abort, &child);
 	ASSERT_EQ(dev != NULL);
-	{
-		device_t* devices[] = { dev };
-		ASSERT_EQ(rtu_child_start(&child, devices, 1, 5));
-	}
+	ASSERT_EQ(rtu_child_start_one(&child, dev, 5));
 
 	frame_len = modbus_rtu_encode(frame, 1, pdu, sizeof(pdu));
 	frame[frame_len - 1] ^= 0xFF;
@@ -353,10 +353,7 @@ TEST(RtuServerUnknownUnitNoResponse)
 	DEFER(ts_defer_arena_release, &arena);
 	DEFER(child_abort, &child);
 	ASSERT_EQ(dev != NULL);
-	{
-		device_t* devices[] = { dev };
-		ASSERT_EQ(rtu_child_start(&child, devices, 1, 5));
-	}
+	ASSERT_EQ(rtu_child_start_one(&child, dev, 5));
 
 	ASSERT_EQ(send_rtu_req(child.fd, 2, req, sizeof(req)));
 	ASSERT_EQ(recv_none_fd(child.fd, 150));
@@ -383,10 +380,7 @@ TEST(RtuServerBroadcastNoResponse)
 	DEFER(ts_defer_arena_release, &arena);
 	DEFER(child_abort, &child);
 	ASSERT_EQ(dev != NULL);
-	{
-		device_t* devices[] = { dev };
-		ASSERT_EQ(rtu_child_start(&child, devices, 1, 5));
-	}
+	ASSERT_EQ(rtu_child_start_one(&child, dev, 5));
 
 	ASSERT_EQ(send_rtu_req(child.fd, 0, req, sizeof(req)));
 	ASSERT_EQ(recv_none_fd(child.fd, 150));
@@ -447,10 +441,7 @@ TEST(RtuServerExceptionResponseHasRtuCrc)
 	DEFER(ts_defer_arena_release, &arena);
 	DEFER(child_abort, &child);
 	ASSERT_EQ(dev != NULL);
-	{
-		device_t* devices[] = { dev };
-		ASSERT_EQ(rtu_child_start(&child, devices, 1, 5));
-	}
+	ASSERT_EQ(rtu_child_start_one(&child, dev, 5));
 
 	ASSERT_EQ(send_rtu_req(child.fd, 1, req, sizeof(req)));
 	ASSERT_EQ(recv_rtu_resp(child.fd, &addr, resp, &len, 500));
@@ -580,10 +571,7 @@ TEST(RtuServerShortJunkThenValidRequest)
 	DEFER(ts_defer_arena_release, &arena);
 	DEFER(child_abort, &child);
 	ASSERT_EQ(dev != NULL);
-	{
-		device_t* devices[] = { dev };
-		ASSERT_EQ(rtu_child_start(&child, devices, 1, 20));
-	}
+	ASSERT_EQ(rtu_child_start_one(&child, dev, 20));
 
 	for (u32 junk_len = 1; junk_len <= 3; junk_len++)
 	{
@@ -626,10 +614,7 @@ TEST(RtuServerValidFramePlusTrailingByteThenValidRequest)
 	DEFER(ts_defer_arena_release, &arena);
 	DEFER(child_abort, &child);
 	ASSERT_EQ(dev != NULL);
-	{
-		device_t* devices[] = { dev };
-		ASSERT_EQ(rtu_child_start(&child, devices, 1, 20));
-	}
+	ASSERT_EQ(rtu_child_start_one(&child, dev, 20));
 
 	frame_len = modbus_rtu_encode(frame, 1, req, sizeof(req));
 	ASSERT(frame_len > 0 && frame_len < sizeof(frame));
@@ -716,10 +701,7 @@ TEST(RtuServerValidRequestFollowedByPartialFrame)
 	DEFER(ts_defer_arena_release, &arena);
 	DEFER(child_abort, &child);
 	ASSERT_EQ(dev != NULL);
-	{
-		device_t* devices[] = { dev };
-		ASSERT_EQ(rtu_child_start(&child, devices, 1, 20));
-	}
+	ASSERT_EQ(rtu_child_start_one(&child, dev, 20));
 
 	first_len = modbus_rtu_encode(wire, 1, req, sizeof(req));
 	second_len = modbus_rtu_encode(wire + first_len, 1, req, sizeof(req));
@@ -856,10 +838,7 @@ TEST(RtuServerPrefixValidCrcDoesNotSplitLongFc16)
 	}
 	ASSERT_EQ(found);
 
-	{
-		device_t* devices[] = { dev };
-		ASSERT_EQ(rtu_child_start(&child, devices, 1, 20));
-	}
+	ASSERT_EQ(rtu_child_start_one(&child, dev, 20));
 
 	ASSERT_EQ(ts_send_fd(child.fd, req, frame_len));
 	ASSERT_EQ(recv_rtu_resp(child.fd, &addr, resp, &len, 800));
@@ -1066,10 +1045,7 @@ TEST(RtuServerMaxSizeFc16AndFc03)
 	DEFER(child_abort, &child);
 	ASSERT_EQ(dev != NULL);
 
-	{
-		device_t* devices[] = { dev };
-		ASSERT_EQ(rtu_child_start(&child, devices, 1, 20));
-	}
+	ASSERT_EQ(rtu_child_start_one(&child, dev, 20));
 
 	pdu[0] = FC_WRITE_MULTIPLE_REGISTERS;
 	put_be16(pdu + 1, 0);
@@ -1156,10 +1132,7 @@ TEST(RtuCorruptFaultSendsValidCrcWithWrongData)
 	DEFER(child_abort, &child);
 	ASSERT_EQ(dev != NULL);
 	set_fault(dev, FAULT_CORRUPT, 0, 100);
-	{
-		device_t* devices[] = { dev };
-		ASSERT_EQ(rtu_child_start(&child, devices, 1, 20));
-	}
+	ASSERT_EQ(rtu_child_start_one(&child, dev, 20));
 
 	/* recv_rtu_resp accepts only frames whose CRC matches the returned PDU. */
 	ASSERT_EQ(send_rtu_req(child.fd, 1, req, sizeof(req)));
@@ -1277,10 +1250,7 @@ TEST(RtuServerSupportedFunctionCodesFraming)
 		}
 		ASSERT_EQ(device_add_file_record(dev, 1, 0, 1, &rec), NULL);
 	}
-	{
-		device_t* devices[] = { dev };
-		ASSERT_EQ(rtu_child_start(&child, devices, 1, 20));
-	}
+	ASSERT_EQ(rtu_child_start_one(&child, dev, 20));
 
 	for (u32 c = 0; c < sizeof(cases) / sizeof(cases[0]); c++)
 	{

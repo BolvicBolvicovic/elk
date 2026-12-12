@@ -99,7 +99,7 @@ TEST_WITH_ARG(UdpModesWriteThenRead, _m)
 	u32 len = 0;
 	int fd;
 
-	server_start(m, "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable (static 0)))\n");
+	server_start(m, TS_HOLDING_DEVICE(1, 0));
 	fd = client_open();
 	DEFER(ts_defer_close_fd, &fd);
 	ASSERT(fd >= 0);
@@ -110,6 +110,24 @@ TEST_WITH_ARG(UdpModesWriteThenRead, _m)
 	ASSERT_EQ(ts_listener_stop(&g_fx));
 }
 
+TEST_WITH_ARG(UdpModesRouteByUnit, _m)
+{
+	const udp_mode_t* m = _m;
+	u8  resp[MODBUS_MAX_PDU];
+	u32 len = 0;
+	int fd;
+
+	server_start(m, TS_HOLDING_DEVICE(1, 11) TS_HOLDING_DEVICE(2, 22));
+	fd = client_open();
+	DEFER(ts_defer_close_fd, &fd);
+	ASSERT(fd >= 0);
+	ASSERT_EQ(m->exchange(fd, 2, READ_HOLDING_0, sizeof(READ_HOLDING_0), resp, &len));
+	ASSERT_EQ(get_be16(resp + 2), 22);
+	ASSERT_EQ(m->exchange(fd, 1, READ_HOLDING_0, sizeof(READ_HOLDING_0), resp, &len));
+	ASSERT_EQ(get_be16(resp + 2), 11);
+	ASSERT_EQ(ts_listener_stop(&g_fx));
+}
+
 TEST_WITH_ARG(UdpModesDropsOversizedDatagram, _m)
 {
 	const udp_mode_t* m = _m;
@@ -117,7 +135,7 @@ TEST_WITH_ARG(UdpModesDropsOversizedDatagram, _m)
 	u32 len = 0;
 	int fd;
 
-	server_start(m, "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable (static 7)))\n");
+	server_start(m, TS_HOLDING_DEVICE(1, 7));
 	fd = client_open();
 	DEFER(ts_defer_close_fd, &fd);
 	ASSERT(fd >= 0);
@@ -140,7 +158,7 @@ TEST_WITH_ARG(UdpModesDropFaultStillAppliesWrites, _m)
 	int fd;
 
 	/* Device 1 drops every response; device 2 shares nothing but proves liveness. */
-	server_start(m, "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable (static 0)) (fault (kind drop) (percent 100)))\n(device \"dev-2\" (id (modbus 2)) (point \"holding-0\" (id (modbus (holding 0))) readable writable (static 5)))\n");
+	server_start(m, "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable (static 0)) (fault (kind drop) (percent 100)))\n" TS_HOLDING_DEVICE(2, 5));
 	fd = client_open();
 	DEFER(ts_defer_close_fd, &fd);
 	ASSERT(fd >= 0);
@@ -161,7 +179,7 @@ TEST_WITH_ARG(UdpModesPortInUseFailsToStart, _m)
 	char*	    argv[3];
 	int	    status = 0;
 
-	server_start(m, "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable (static 1)))\n");
+	server_start(m, TS_HOLDING_DEVICE(1, 1));
 	DEFER(ts_defer_server_cleanup, &second);
 	argv[0] = (char*)(bin ? bin : "./elk");
 	argv[1] = g_fx.config;
@@ -179,6 +197,7 @@ SETUP_SUITE()
 	for (size_t i = 0; i < sizeof(g_modes) / sizeof(g_modes[0]); i++)
 	{
 		TEST_INPUT_PTR(UdpModesWriteThenRead, &g_modes[i]);
+		TEST_INPUT_PTR(UdpModesRouteByUnit, &g_modes[i]);
 		TEST_INPUT_PTR(UdpModesDropsOversizedDatagram, &g_modes[i]);
 		TEST_INPUT_PTR(UdpModesDropFaultStillAppliesWrites, &g_modes[i]);
 		TEST_INPUT_PTR(UdpModesPortInUseFailsToStart, &g_modes[i]);

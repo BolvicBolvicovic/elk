@@ -58,7 +58,7 @@ TEST(RtuOverTcpBadCrcGetsNoResponse)
 	u8 frame[MODBUS_RTU_MAX_FRAME], resp[MODBUS_MAX_PDU], addr = 0;
 	u32 plen = 0, flen;
 
-	server_start("", "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable (static 1)))\n");
+	server_start("", TS_HOLDING_DEVICE(1, 1));
 	fd = connect_port(100, 2000);
 	DEFER(ts_defer_close_fd, &fd);
 	ASSERT(fd >= 0);
@@ -80,7 +80,7 @@ TEST(RtuOverTcpBroadcastExecuteWritesAllDevicesWithoutResponse)
 	u32 plen = 0, flen;
 
 	server_start("(broadcast-execute on)",
-		     "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable (static 0)))\n(device \"dev-2\" (id (modbus 2)) (point \"holding-0\" (id (modbus (holding 0))) readable writable (static 0)))\n");
+		     TS_HOLDING_DEVICE(1, 0) TS_HOLDING_DEVICE(2, 0));
 	fd = connect_port(100, 2000);
 	DEFER(ts_defer_close_fd, &fd);
 	ASSERT(fd >= 0);
@@ -188,7 +188,7 @@ TEST(RtuOverTcpIncompleteFc08SplitAnswered)
 	int fd;
 
 	/* A 100 ms gap keeps the 6 ms pause inside one frame, even with coarse sleeps. */
-	server_start("(frame-gap-ms 100)", "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable (static 0)))\n");
+	server_start("(frame-gap-ms 100)", TS_HOLDING_DEVICE(1, 0));
 	fd = connect_port(100, 2000);
 	DEFER(ts_defer_close_fd, &fd);
 	ASSERT(fd >= 0);
@@ -214,7 +214,7 @@ TEST(RtuOverTcpTruncatedFrameDoesNotLoseValidRequest)
 	u8 addr = 0;
 	int fd;
 
-	server_start("(baud 9600)", "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable (static 4386)))\n");
+	server_start("(baud 9600)", TS_HOLDING_DEVICE(1, 4386));
 	fd = connect_port(100, 2000);
 	DEFER(ts_defer_close_fd, &fd);
 	ASSERT(fd >= 0);

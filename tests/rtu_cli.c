@@ -853,7 +853,7 @@ TEST(RtuCliCheckPrintsNothingUnlessVerbose)
 	int status = 0;
 
 	DEFER(ts_defer_server_cleanup, &g_rtu_cli);
-	ASSERT_EQ(rtu_cli_write_config("(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable (static 1)))\n"));
+	ASSERT_EQ(rtu_cli_write_config(TS_HOLDING_DEVICE(1, 1)));
 	ASSERT_EQ(rtu_cli_start_with_args_capture_stdout(quiet));
 	ASSERT_EQ(wait_for_process_exit(g_rtu_cli.pid, &status, 2000));
 	g_rtu_cli.pid = -1;
@@ -862,9 +862,9 @@ TEST(RtuCliCheckPrintsNothingUnlessVerbose)
 	ASSERT_EQ(!rtu_cli_file_contains(g_rtu_cli.stdout_path, "device"));
 	rtu_cli_stop();
 
-	ASSERT_EQ(rtu_cli_write_config("(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable (static 1)))\n"));
+	ASSERT_EQ(rtu_cli_write_config(TS_HOLDING_DEVICE(1, 1)));
 	rtu_cli_expect_cli_success(verbose, (const char* const[]){ "1 device", "config OK", NULL });
-	ASSERT_EQ(rtu_cli_write_config("(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable (static 1)))\n"));
+	ASSERT_EQ(rtu_cli_write_config(TS_HOLDING_DEVICE(1, 1)));
 	rtu_cli_expect_cli_error(bad, "--check takes no value");
 }
 
@@ -877,7 +877,7 @@ TEST(RtuCliAcceptsOnlyGenericOptionsAndRejectsServerFlags)
 		"--frame-gap-ms", "--strict-t15", "--broadcast-execute",
 		"--parity", "--stop-bits"
 	};
-	const char valid[] = "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable (static 1)))\n";
+	const char valid[] = TS_HOLDING_DEVICE(1, 1);
 
 	DEFER(ts_defer_server_cleanup, &g_rtu_cli);
 	if (!bin)

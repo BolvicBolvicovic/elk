@@ -46,20 +46,16 @@ SETUP_SUITE()
 	(void)_ss_arena;
 }
 
-TEST(UdpRoutesByUnitAndUnknownUnitGetsGatewayException)
+TEST(UdpUnknownUnitGetsGatewayException)
 {
 	u8  resp[MODBUS_MAX_PDU];
 	u32 len = 0;
 	int fd;
 
-	server_start("", "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable (static 11)))\n(device \"dev-2\" (id (modbus 2)) (point \"holding-0\" (id (modbus (holding 0))) readable writable (static 22)))\n");
+	server_start("", TS_HOLDING_DEVICE(1, 11) TS_HOLDING_DEVICE(2, 22));
 	fd = client_open();
 	DEFER(ts_defer_close_fd, &fd);
 	ASSERT(fd >= 0);
-	ASSERT_EQ(mbap_udp_exchange(fd, 2, READ_HOLDING_0, sizeof(READ_HOLDING_0), resp, &len));
-	ASSERT_EQ(get_be16(resp + 2), 22);
-	ASSERT_EQ(mbap_udp_exchange(fd, 1, READ_HOLDING_0, sizeof(READ_HOLDING_0), resp, &len));
-	ASSERT_EQ(get_be16(resp + 2), 11);
 	ASSERT_EQ(mbap_udp_exchange(fd, 9, READ_HOLDING_0, sizeof(READ_HOLDING_0), resp, &len));
 	ASSERT_EQ(len == 2 && resp[0] == (FC_READ_HOLDING_REGISTERS | 0x80) &&
 		  resp[1] == EXC_GATEWAY_TARGET_FAILED);
@@ -72,7 +68,7 @@ TEST(UdpAnyUnitDeviceAnswersUnknownUnits)
 	u32 len = 0;
 	int fd;
 
-	server_start("", "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable (static 11)))\n(device \"dev-2\" (id (modbus 2)) (any-unit on) (point \"holding-0\" (id (modbus (holding 0))) readable writable (static 22)))\n");
+	server_start("", TS_HOLDING_DEVICE(1, 11) "(device \"dev-2\" (id (modbus 2)) (any-unit on) (point \"holding-0\" (id (modbus (holding 0))) readable writable (static 22)))\n");
 	fd = client_open();
 	DEFER(ts_defer_close_fd, &fd);
 	ASSERT(fd >= 0);
@@ -94,7 +90,7 @@ TEST(UdpIgnoresMalformedDatagramsAndKeepsServing)
 	u32 len = 0, n;
 	int fd;
 
-	server_start("", "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable (static 7)))\n");
+	server_start("", TS_HOLDING_DEVICE(1, 7));
 	fd = client_open();
 	DEFER(ts_defer_close_fd, &fd);
 	ASSERT(fd >= 0);
@@ -132,7 +128,7 @@ TEST(UdpDelayFaultDoesNotBlockOtherPeers)
 	u16 tid_slow = ts_next_tid();
 	int slow, fast;
 
-	server_start("", "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable (static 11)) (fault (kind delay) (delay-ms 500) (percent 100)))\n(device \"dev-2\" (id (modbus 2)) (point \"holding-0\" (id (modbus (holding 0))) readable writable (static 22)))\n");
+	server_start("", "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable (static 11)) (fault (kind delay) (delay-ms 500) (percent 100)))\n" TS_HOLDING_DEVICE(2, 22));
 	slow = client_open();
 	DEFER(ts_defer_close_fd, &slow);
 	fast = client_open();
@@ -161,7 +157,7 @@ TEST(UdpRepliesToEachPeerSeparately)
 	u16 tid_b = ts_next_tid();
 	int a, b;
 
-	server_start("", "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable (static 33)))\n");
+	server_start("", TS_HOLDING_DEVICE(1, 33));
 	a = client_open();
 	DEFER(ts_defer_close_fd, &a);
 	b = client_open();
