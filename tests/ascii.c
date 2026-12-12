@@ -480,7 +480,7 @@ ascii_child_start(ascii_child_t* child, device_t** devices, u32 device_count)
 	}
 	if (child->pid == 0)
 	{
-		ascii_server_options_t opts = {
+		proto_server_options_t opts = {
 			.fd           = fds[1],
 			.seed         = 1,
 			.devices      = devices,

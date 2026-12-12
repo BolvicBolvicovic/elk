@@ -52,6 +52,7 @@ endpoint_open(endpoint_t* endpoint, const endpoint_options_t* options)
 {
 	elk_result_t rc = ELK_OK;
 	int fd = options->fd;
+	proto_server_options_t o;
 
 	memset(endpoint, 0, sizeof(*endpoint));
 	if (options->id)
@@ -94,114 +95,38 @@ endpoint_open(endpoint_t* endpoint, const endpoint_options_t* options)
 			 "device state and faults", options->http_address, options->http_port);
 	}
 
+	o = (proto_server_options_t){
+		.address                  = options->address,
+		.port                     = options->port,
+		.seed                     = options->seed,
+		.idle_timeout_ms          = options->idle_timeout_ms,
+		.frame_gap_ms             = options->frame_gap_ms,
+		.baud                     = options->baud,
+		.strict_t15               = options->strict_t15,
+		.char_timing              = options->char_timing,
+		.broadcast_execute        = options->broadcast_execute,
+		.rs485                    = options->rs485,
+		.char_bits                = serial_char_bits(transport_is(options->transport, TRANSPORT_ASCII) ?
+							     options->data_bits : 8, options->parity, options->stop_bits),
+		.tls_enabled              = options->tls_enabled,
+		.tls_handshake_timeout_ms = options->tls_handshake_timeout_ms,
+		.tls                      = options->tls,
+		.devices                  = options->devices,
+		.device_count             = options->device_count,
+		.obs                      = &endpoint->obs,
+	};
 	switch (options->transport)
 	{
-	case ELK_TRANSPORT_TCP:
-	{
-		tcp_server_options_t o = {
-			.address             = options->address,
-			.port                     = options->port,
-			.seed                     = options->seed,
-			.idle_timeout_ms          = options->idle_timeout_ms,
-			.tls_enabled              = options->tls_enabled,
-			.tls_handshake_timeout_ms = options->tls_handshake_timeout_ms,
-			.tls                      = options->tls,
-			.devices                  = options->devices,
-			.device_count             = options->device_count,
-			.obs                      = &endpoint->obs,
-		};
-
-		rc = tcp_server_init(&endpoint->tcp, &o);
-	} break;
-	case ELK_TRANSPORT_UDP:
-	{
-		udp_server_options_t o = {
-			.address = options->address,
-			.port         = options->port,
-			.seed         = options->seed,
-			.devices      = options->devices,
-			.device_count = options->device_count,
-			.obs          = &endpoint->obs,
-		};
-
-		rc = udp_server_init(&endpoint->udp, &o);
-	} break;
-	case ELK_TRANSPORT_ASCII_UDP:
-	{
-		ascii_udp_server_options_t o = {
-			.address = options->address,
-			.port         = options->port,
-			.seed         = options->seed,
-			.devices      = options->devices,
-			.device_count = options->device_count,
-			.obs          = &endpoint->obs,
-		};
-
-		rc = ascii_udp_server_init(&endpoint->ascii_udp, &o);
-	} break;
-	case ELK_TRANSPORT_RTU_UDP:
-	{
-		rtu_udp_server_options_t o = {
-			.address      = options->address,
-			.port              = options->port,
-			.seed              = options->seed,
-			.broadcast_execute = options->broadcast_execute,
-			.devices           = options->devices,
-			.device_count      = options->device_count,
-			.obs               = &endpoint->obs,
-		};
-
-		rc = rtu_udp_server_init(&endpoint->rtu_udp, &o);
-	} break;
-	case ELK_TRANSPORT_RTU_TCP:
-	{
-		rtu_tcp_server_options_t o = {
-			.address      = options->address,
-			.port              = options->port,
-			.seed              = options->seed,
-			.idle_timeout_ms   = options->idle_timeout_ms,
-			.frame_gap_ms      = options->frame_gap_ms,
-			.baud              = options->baud,
-			.broadcast_execute = options->broadcast_execute,
-			.devices           = options->devices,
-			.device_count      = options->device_count,
-			.obs               = &endpoint->obs,
-		};
-
-		rc = rtu_tcp_server_init(&endpoint->rtu_tcp, &o);
-	} break;
-	case ELK_TRANSPORT_ASCII_TCP:
-	{
-		ascii_tcp_server_options_t o = {
-			.address    = options->address,
-			.port            = options->port,
-			.seed            = options->seed,
-			.idle_timeout_ms = options->idle_timeout_ms,
-			.devices         = options->devices,
-			.device_count    = options->device_count,
-			.obs             = &endpoint->obs,
-		};
-
-		rc = ascii_tcp_server_init(&endpoint->ascii_tcp, &o);
-	} break;
+	case ELK_TRANSPORT_TCP: { rc = tcp_server_init(&endpoint->tcp, &o); } break;
+	case ELK_TRANSPORT_UDP: { rc = udp_server_init(&endpoint->udp, &o); } break;
+	case ELK_TRANSPORT_ASCII_UDP: { rc = ascii_udp_server_init(&endpoint->ascii_udp, &o); } break;
+	case ELK_TRANSPORT_RTU_UDP: { rc = rtu_udp_server_init(&endpoint->rtu_udp, &o); } break;
+	case ELK_TRANSPORT_RTU_TCP: { rc = rtu_tcp_server_init(&endpoint->rtu_tcp, &o); } break;
+	case ELK_TRANSPORT_ASCII_TCP: { rc = ascii_tcp_server_init(&endpoint->ascii_tcp, &o); } break;
 	case ELK_TRANSPORT_RTU_PTY:
 	case ELK_TRANSPORT_RTU_DEVICE:
 	case ELK_TRANSPORT_RTU_FD:
 	{
-		rtu_server_options_t o = {
-			.seed              = options->seed,
-			.frame_gap_ms      = options->frame_gap_ms,
-			.baud              = options->baud,
-			.strict_t15        = options->strict_t15,
-			.char_timing       = options->char_timing,
-			.broadcast_execute = options->broadcast_execute,
-			.rs485             = options->rs485,
-			.char_bits         = serial_char_bits(8, options->parity, options->stop_bits),
-			.devices           = options->devices,
-			.device_count      = options->device_count,
-			.obs               = &endpoint->obs,
-		};
-
 		if (options->transport != ELK_TRANSPORT_RTU_FD)
 		{
 			fd = os_serial_open(options->transport == ELK_TRANSPORT_RTU_PTY, "RTU",
@@ -241,16 +166,6 @@ endpoint_open(endpoint_t* endpoint, const endpoint_options_t* options)
 	case ELK_TRANSPORT_ASCII_DEVICE:
 	case ELK_TRANSPORT_ASCII_FD:
 	{
-		ascii_server_options_t o = {
-			.seed         = options->seed,
-			.baud         = options->baud,
-			.rs485        = options->rs485,
-			.char_bits    = serial_char_bits(options->data_bits, options->parity, options->stop_bits),
-			.devices      = options->devices,
-			.device_count = options->device_count,
-			.obs          = &endpoint->obs,
-		};
-
 		if (options->transport != ELK_TRANSPORT_ASCII_FD)
 		{
 			/* Baud sets only the serial line speed here; it never affects ASCII framing. */
@@ -467,9 +382,9 @@ endpoint_port(const endpoint_t* endpoint)
 	case ELK_TRANSPORT_TCP: { return endpoint->tcp.stream.bind.port; } break;
 	case ELK_TRANSPORT_RTU_TCP: { return endpoint->rtu_tcp.stream.bind.port; } break;
 	case ELK_TRANSPORT_ASCII_TCP: { return endpoint->ascii_tcp.stream.bind.port; } break;
-	case ELK_TRANSPORT_UDP: { return endpoint->udp.dgram.bind.port; } break;
-	case ELK_TRANSPORT_RTU_UDP: { return endpoint->rtu_udp.dgram.bind.port; } break;
-	case ELK_TRANSPORT_ASCII_UDP: { return endpoint->ascii_udp.dgram.bind.port; } break;
+	case ELK_TRANSPORT_UDP: { return endpoint->udp.core.dgram.bind.port; } break;
+	case ELK_TRANSPORT_RTU_UDP: { return endpoint->rtu_udp.core.dgram.bind.port; } break;
+	case ELK_TRANSPORT_ASCII_UDP: { return endpoint->ascii_udp.core.dgram.bind.port; } break;
 	case ELK_TRANSPORT_RTU_PTY:
 	case ELK_TRANSPORT_RTU_DEVICE:
 	case ELK_TRANSPORT_RTU_FD:
