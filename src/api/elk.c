@@ -507,6 +507,12 @@ remote_open(elk_t* ctx, const char* name, const elk_client_options_t* options, u
 		    options->path ||
 		    serial)
 			return fail(ctx, ELK_ERR_INVALID, "an mqtt remote takes no serial or tls options");
+		if ((options->username && strlen(options->username) > 127) ||
+		    (options->password && strlen(options->password) > 127))
+			return fail(ctx, ELK_ERR_INVALID, "an mqtt user name and password are at most 127 bytes");
+		if (options->password && options->password[0] &&
+		    !(options->username && options->username[0]))
+			return fail(ctx, ELK_ERR_INVALID, "an mqtt password needs a user name");
 	}
 	else if (unit_id == 0 ||
 		 (!transport_is(options->transport, TRANSPORT_MBAP) && unit_id > 247))
@@ -535,6 +541,7 @@ remote_commit(elk_t* ctx, const char* name, const elk_client_options_t* options,
 
 		snprintf(endpoint, sizeof(endpoint), "mqtt %s:%u", options->address, port);
 		text = remote_hub_add_mqtt(&ctx->remotes, ctx->arena, name, options->address, port, 0, options->retain,
+					   options->username, options->password,
 					   ctx->devices, &ctx->device_count, endpoint);
 	}
 	else

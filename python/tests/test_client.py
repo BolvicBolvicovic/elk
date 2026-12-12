@@ -21,7 +21,7 @@ class StubBroker:
 
     def __init__(self, retained):
         self.retained, self.published, self.client_ids, self.conn = dict(retained), [], [], None
-        self.retain_flags = []
+        self.retain_flags, self.credentials = [], []
         self.sock = socket.socket()
         self.sock.bind(("127.0.0.1", 0))
         self.sock.listen(4)
@@ -76,6 +76,13 @@ class StubBroker:
                 if kind == 0x10:
                     n = struct.unpack(">H", body[10:12])[0]
                     self.client_ids.append(body[12:12 + n].decode())
+                    at, creds = 12 + n, []
+                    for flag in (0x80, 0x40):
+                        if body[7] & flag:
+                            m = struct.unpack(">H", body[at:at + 2])[0]
+                            creds.append(body[at + 2:at + 2 + m].decode())
+                            at += 2 + m
+                    self.credentials.append(tuple(creds))
                     conn.sendall(self._frame(0x20, b"\x00\x00"))
                 elif kind == 0x30:
                     n = struct.unpack(">H", body[:2])[0]
@@ -151,6 +158,17 @@ class ClientTest(unittest.TestCase):
         with Client(transport="mqtt", port=broker.port, timeout_ms=2000, retain=True) as c:
             c.write(mqtt="plant/b", type="u16", value=2)
         self.assertEqual(broker.retain_flags, [False, True])
+
+    def test_mqtt_client_sends_its_credentials(self):
+        broker = StubBroker({})
+        self.addCleanup(broker.close)
+        with Client(transport="mqtt", port=broker.port, timeout_ms=2000, username="operator", password="s3cret") as c:
+            c.write(mqtt="plant/a", type="u16", value=1)
+        with Client(transport="mqtt", port=broker.port, timeout_ms=2000) as c:
+            c.write(mqtt="plant/a", type="u16", value=1)
+        self.assertEqual(broker.credentials, [("operator", "s3cret"), ()])
+        with self.assertRaises(ElkError):
+            Client(transport="mqtt", port=broker.port, password="no user")
 
     def test_remaining_calls_in_every_network_mode(self):
         for transport in ("tcp", "udp", "rtu-tcp", "rtu-udp", "ascii-tcp", "ascii-udp"):

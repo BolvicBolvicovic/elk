@@ -53,6 +53,7 @@ enum
 	MQTT_PUB_CONNACK_TIMEOUT_S = 10,	/**< a CONNACK later than this drops the connection */
 	MQTT_PUB_PONG_TIMEOUT_S	= 10,	/**< a PINGRESP later than this drops the connection */
 	MQTT_PUB_CLIENT_ID_MAX	= 64,	/**< client id of the CONNECT (the remote name) plus the NUL */
+	MQTT_PUB_CREDENTIAL_MAX	= 128,	/**< user name or password of the CONNECT plus the NUL */
 	MQTT_PUB_ROOT_MAX	= 280,	/**< topic root "address:port" of every publish plus the NUL */
 	MQTT_PUB_TOPIC_MAX	= MQTT_PUB_ROOT_MAX + DEVICE_MQTT_PATH_MAX,	/**< full topic: root, `/`, path, NUL */
 	MQTT_PUB_HELD_MAX	= 16,	/**< publishes a delay fault holds at once */
@@ -65,6 +66,8 @@ struct mqtt_publisher_options_t
 	device_t* const*	devices;	/**< the context's device table (it may still grow) */
 	const u32*		device_count;
 	bool			retain;		/**< set the retain flag of every publish */
+	const char*		username;	/**< CONNECT user name (1 to 127 bytes); NULL = none; copied by init */
+	const char*		password;	/**< CONNECT password; needs a user name; NULL = none; copied by init */
 	u32			seed;		/**< dice of the device fault decisions; 0 = fixed default */
 	net_obs_t*		obs;		/**< metrics, frame hook, link faults; NULL = none */
 };
@@ -84,6 +87,8 @@ struct mqtt_publisher_t
 	net_tcp_out_t	out;			/**< the medium; step it with net_tcp_out_step(, 0) */
 	rng_t		rng;
 	char		client_id[MQTT_PUB_CLIENT_ID_MAX];
+	char		username[MQTT_PUB_CREDENTIAL_MAX];	/**< empty = none */
+	char		password[MQTT_PUB_CREDENTIAL_MAX];
 	char		root[MQTT_PUB_ROOT_MAX];	/**< "<address>:<port>", the head of every topic */
 	watch_t*	watch;			/**< created on the first tick that has devices */
 	u8		rx[MQTT_PUB_RX_MAX];	/**< broker bytes up to the end of the current packet */

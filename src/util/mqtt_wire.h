@@ -23,6 +23,9 @@ enum
 	MQTT_PINGRESP	= 0xD0,
 	MQTT_DISCONNECT	= 0xE0,
 	MQTT_TOPIC_MAX	= 255,		/**< longest topic the client sends or matches */
+	MQTT_ID_MAX	= 64,		/**< longest client id */
+	MQTT_CREDENTIAL_MAX = 127,	/**< longest user name or password elk sends */
+	MQTT_CONNECT_MAX = 352,		/**< bytes that hold any CONNECT elk builds */
 };
 
 /** @brief Writes @p len as an MQTT remaining-length varint at @p out; returns the bytes written. */
@@ -35,11 +38,17 @@ void	mqtt_string(u8* frame, u32* len, const char* text, u32 n);
 void	mqtt_float_text(char* out, u32 cap, f64 value, bool as_float32);
 
 /**
- * @brief Builds a CONNECT (clean session) in @p out; returns its length, or 0 when the client id is longer than 64 bytes.
+ * @brief Builds a CONNECT (clean session) in @p out of @p cap bytes; returns its length, or 0 when it does not fit.
  *
- * @p out holds at least 80 bytes. A keep-alive of 0 turns the broker's keep-alive check off.
+ * 0 also when the client id is longer than MQTT_ID_MAX, a credential longer than MQTT_CREDENTIAL_MAX, or
+ * a password comes without a user name (3.1.1). @p username and @p password may be NULL or empty (not sent).
+ * @p cap of MQTT_CONNECT_MAX always fits. A keep-alive of 0 turns the broker's keep-alive check off.
  */
-u32	mqtt_connect_frame(u8* out, const char* client_id, u16 keepalive_s);
+u32	mqtt_connect_frame(u8* out, u32 cap, const char* client_id, const char* username, const char* password,
+			   u16 keepalive_s);
+
+/** @brief The reason of a CONNACK return code 1 to 5 as text ("unknown" for any other). */
+const char*	mqtt_connack_text(u8 code);
 
 /** @brief Builds a QoS 0 PUBLISH, with the retain flag set when @p retain; returns its length, or 0 when it does not fit @p cap. */
 u32	mqtt_publish_frame(u8* out, u32 cap, const char* topic, const u8* payload, u32 payload_len, bool retain);

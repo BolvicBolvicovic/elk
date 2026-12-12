@@ -85,7 +85,7 @@ static elk_result_t
 session_up(client_t* c, u64 deadline)
 {
 	client_mqtt_t*	m = client_mqtt_state(c);
-	u8		frame[80];
+	u8		frame[MQTT_CONNECT_MAX];
 	u8		body[PACKET_MAX];
 	u8		first = 0;
 	u32		len = 0;
@@ -97,7 +97,7 @@ session_up(client_t* c, u64 deadline)
 	if (st != ELK_OK)
 		return st;
 	m->rx_len = 0;
-	len = mqtt_connect_frame(frame, m->id, 0);
+	len = mqtt_connect_frame(frame, sizeof(frame), m->id, m->username, m->password, 0);
 	st = client_stream_send(c, frame, len, deadline);
 	if (st != ELK_OK)
 		return st;
@@ -114,7 +114,8 @@ session_up(client_t* c, u64 deadline)
 	if (body[1] != 0)
 	{
 		client_stream_close(c);
-		client_set_error(c, "the broker refused the connection (return code %u)", body[1]);
+		client_set_error(c, "the broker refused the connection (return code %u: %s)", body[1],
+			       mqtt_connack_text(body[1]));
 		return ELK_ERR_IO;
 	}
 	m->up = true;

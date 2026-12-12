@@ -49,6 +49,10 @@ struct broker_t
 	char		payloads[RECORDS_MAX][TEXT_MAX];
 	bool		retained[RECORDS_MAX];
 	char		client_id[TEXT_MAX];
+	char		user[TEXT_MAX];		/* what the CONNECT carried */
+	char		pass[TEXT_MAX];
+	const char*	want_user;		/* refuses (code 4) a CONNECT with other credentials */
+	const char*	want_pass;
 };
 
 static bool
@@ -128,10 +132,32 @@ session(broker_t* b, int fd, bool first_connection)
 			u8	connack[4] = { 0x20, 0x02, 0x00, b->connack_code };
 			u32	id_len = (u32)body[10] << 8 | body[11];
 
+			u32	at = 12 + id_len;
+			u32	n;
+
 			memcpy(b->client_id, body + 12, id_len);
 			b->client_id[id_len] = '\0';
+			b->user[0] = b->pass[0] = '\0';
+			if (body[7] & 0x80)
+			{
+				n = (u32)body[at] << 8 | body[at + 1];
+				memcpy(b->user, body + at + 2, n);
+				b->user[n] = '\0';
+				at += 2 + n;
+			}
+			if (body[7] & 0x40)
+			{
+				n = (u32)body[at] << 8 | body[at + 1];
+				memcpy(b->pass, body + at + 2, n);
+				b->pass[n] = '\0';
+			}
+			if (b->want_user &&
+			    (strcmp(b->user, b->want_user) != 0 ||
+			     strcmp(b->pass, b->want_pass ? b->want_pass : "") != 0))
+				connack[3] = 4;
 			ts_send_socket(fd, connack, sizeof(connack));
-			if (b->connack_code)
+			if (b->connack_code ||
+			    connack[3])
 				return;
 		} break;
 		case 0x30:
@@ -265,6 +291,21 @@ mqtt_client_retaining(const broker_t* b, const char* id, bool retain)
 	o.timeout_ms = 2000;
 	o.client_id  = id;
 	o.retain     = retain;
+	elk_client_open(&o, &c);
+	return c;
+}
+
+static elk_client_t*
+mqtt_client_as(const broker_t* b, const char* user, const char* pass)
+{
+	elk_client_options_t	o = elk_client_options_defaults();
+	elk_client_t*		c = NULL;
+
+	o.transport  = ELK_TRANSPORT_MQTT;
+	o.port       = b->port;
+	o.timeout_ms = 2000;
+	o.username   = user;
+	o.password   = pass;
 	elk_client_open(&o, &c);
 	return c;
 }
@@ -490,6 +531,38 @@ TEST(MqttClientReportsBrokerFailures)
 	ASSERT_EQ(elk_client_read(c, 1, &t, &v), ELK_ERR_IO);
 	ASSERT_EQ(strstr(elk_client_last_error(c), "return code 5") != NULL);
 	ASSERT_EQ(elk_client_write(c, 1, &t, &ELK_U16(1)), ELK_ERR_IO);
+}
+
+TEST(MqttClientSendsItsCredentialsAndReportsARefusal)
+{
+	broker_t		b = { .want_user = "operator", .want_pass = "s3cret" };
+	elk_client_t*		c;
+	elk_client_options_t	o = elk_client_options_defaults();
+	elk_value_t		v;
+	elk_target_t		t = topic_target("plant/a", ELK_TYPE_U16);
+
+	retain(&b, "plant/a", "5");
+	DEFER(broker_stop, &b);
+	ASSERT_EQ(broker_start(&b));
+
+	c = mqtt_client_as(&b, "operator", "s3cret");
+	DEFER(ts_defer_client_close, &c);
+	ASSERT_EQ(elk_client_read(c, 1, &t, &v), ELK_OK);
+	ASSERT_EQ(b.user, "operator");
+	ASSERT_EQ(b.pass, "s3cret");
+	elk_client_close(c);
+
+	c = mqtt_client_as(&b, "operator", "wrong");
+	ASSERT_EQ(elk_client_read(c, 1, &t, &v), ELK_ERR_IO);
+	ASSERT_EQ(strstr(elk_client_last_error(c), "return code 4: bad user name or password") != NULL);
+	elk_client_close(c);
+
+	/* A password without a user name, or a credential past 127 bytes, is no client at all. */
+	o.transport = ELK_TRANSPORT_MQTT;
+	o.password  = "x";
+	c = NULL;
+	ASSERT_EQ(elk_client_open(&o, &c), ELK_ERR_INVALID);
+	ASSERT(c == NULL);
 }
 
 TEST(MqttClientSubscribeRefused)

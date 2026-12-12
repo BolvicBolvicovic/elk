@@ -60,6 +60,8 @@ elk_client_open(const elk_client_options_t* options, elk_client_t** out)
 	o.tls_verify      = options->tls_verify;
 	o.client_id       = options->client_id;
 	o.retain          = options->retain;
+	o.username        = options->username;
+	o.password        = options->password;
 	o.rs485           = rs485_from_public(&options->rs485);
 	return client_new(&o, out);
 }

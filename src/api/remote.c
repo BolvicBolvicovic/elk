@@ -237,12 +237,12 @@ remote_hub_add(remote_hub_t* hub, arena_t* arena, const char* name, client_t* cl
 
 const char*
 remote_hub_add_mqtt(remote_hub_t* hub, arena_t* arena, const char* name, const char* host,
-		    u16 port, u32 seed, bool retain, device_t* const* devices, const u32* device_count,
+		    u16 port, u32 seed, bool retain, const char* username, const char* password, device_t* const* devices, const u32* device_count,
 		    const char* endpoint)
 {
 	remote_t*			r = NULL;
 	mqtt_publisher_options_t	opts = { .devices = devices, .device_count = device_count, .seed = seed,
-						 .retain = retain };
+						 .retain = retain, .username = username, .password = password };
 
 	if (!name ||
 	    name[0] == '\0' ||
