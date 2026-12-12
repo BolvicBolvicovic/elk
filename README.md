@@ -66,18 +66,42 @@ make -j$(nproc)                        # builds ./elk
 
 ## Where to go next
 
+The documentation is organised by what you are trying to do.
+
+**Start and learn**
+
+| I want to | Read |
+|---|---|
+| try elk in five minutes | [Get started](docs/user/get-started.md), [Playground](docs/user/playground.md) |
+| learn it step by step | [Tutorial](docs/user/tutorial/tutorial-start.md) |
+| see everything it can do | [What elk does](docs/user/features.md) |
+
+**How-to guides**
+
 | I want to | Read |
 |---|---|
 | start from a ready-made device | [Using a profile](docs/user/profiles/using-profiles.md), [Profile catalog](docs/user/profiles/profile-catalog.md) |
 | convert a vendor register map | [Importing a register map](docs/user/import/import-overview.md) |
-| look up a config entry | [Config reference](docs/user/config/format.md) |
-| know what the server answers | [Modbus support](docs/user/modbus/modbus-overview.md), [Function codes](docs/user/modbus/function-codes.md), [Exception codes](docs/user/modbus/exceptions.md) |
-| pick a transport | [Transports](docs/user/transports/transports.md) |
 | run it in a container | [Run elk in Docker](docs/user/deployment/docker.md), [Kubernetes](docs/user/deployment/kubernetes.md) |
 | monitor or control it | [Health, readiness and metrics](docs/user/observability/http-endpoint.md), [Runtime control API](docs/user/observability/api/control-api.md), [Logs](docs/user/observability/logs.md) |
 | use it from code | [Embedding elk in C](docs/user/library/library-start.md), [Using elk from Python](docs/user/python/python-start.md) |
 | use it on Windows | [Running elk on Windows](docs/user/windows/windows-route.md) |
-| build with other options | [Build from source](docs/user/building.md), [Command line](docs/user/command-line.md) |
+| build with other options | [Build from source](docs/user/building.md) |
+
+**Reference**
+
+| I want to | Read |
+|---|---|
+| look up a config entry | [Config reference](docs/user/config/format.md) |
+| look up a command-line option | [Command line](docs/user/command-line.md) |
+| know what the server answers | [Function codes](docs/user/modbus/function-codes.md), [Exception codes](docs/user/modbus/exceptions.md) |
+| pick a transport | [Transports](docs/user/transports/transports.md) |
+
+**Explanation and contributing**
+
+| I want to | Read |
+|---|---|
+| understand how Modbus is supported | [Modbus support](docs/user/modbus/modbus-overview.md) |
 | work on elk itself | [CONTRIBUTING.md](CONTRIBUTING.md), [Architecture](docs/dev/architecture.md), [Release process](docs/dev/release.md) |
 
 ## Safe by default
