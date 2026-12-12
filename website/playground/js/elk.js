@@ -15,6 +15,7 @@ export class Elk {
 		this.m = mod;
 		this.L = JSON.parse(mod.UTF8ToString(mod._wasm_layout()));
 		this.ctx = 0;
+		this.valueKind = { bool: 0, uint: 1, int: 2, float: 3, text: 4 };	// elk_value_kind_t
 	}
 
 	// Runs fn(ptr) with `size` zeroed bytes of wasm memory, freed afterwards.
@@ -76,8 +77,26 @@ export class Elk {
 	}
 
 	setValue(unit, space, address, value) {
-		if (this.m._elk_device_set_value(this.device(unit), space, address, value) !== 0)
-			throw new Error(this.error());
+		const { m, L } = this;
+		const dev = this.device(unit);
+		this.scratch(L.value.size, (v) => {
+			m.HEAP32[(v + L.value.kind) >> 2] = this.valueKind.float;
+			m.HEAPF64[(v + L.value.value) >> 3] = value;
+			if (m._elk_device_set_value(dev, space, address, v) !== 0)
+				throw new Error(this.error());
+		});
+	}
+
+	// The number an elk_value_t at v holds, by its kind (elk_value_kind_t).
+	valueNumber(v) {
+		const { m, L } = this;
+		const at = v + L.value.value;
+		switch (this.u32(v + L.value.kind)) {
+		case this.valueKind.bool: return m.HEAPU8[at];
+		case this.valueKind.uint: return this.u32(at) + this.u32(at + 4) * 4294967296;
+		case this.valueKind.int: return this.u32(at) + m.HEAP32[(at >> 2) + 1] * 4294967296;
+		default: return m.HEAPF64[at >> 3];
+		}
 	}
 
 	// Only the fields given are written: elk_device_set_fault rejects fields the kind does not use.
@@ -190,15 +209,16 @@ export class Elk {
 		info.servers = [];
 		for (let i = 0, id; (id = m._elk_device_endpoint_at(d, i)); i++) info.servers.push(this.str(id));
 		info.points = [];
-		this.scratch(L.point.size, (p) => this.scratch(8, (v) => {
+		this.scratch(L.point.size, (p) => this.scratch(L.value.size, (v) => {
 			for (let i = 0; m._elk_device_point_at(d, i, p); i++) {
 				const space = this.u32(p + L.point.space);
 				const address = this.u32(p + L.point.address);
-				m._elk_device_get_value(d, space, address, v);
+				m.HEAPU8.fill(0, v, v + L.value.size);
+				const got = m._elk_device_get_value(d, space, address, v) === 0;
 				info.points.push({ space, spaceName: L.spaces[space], address,
 						   note: this.str(this.ptr(p + L.point.note)),
 						   readOnly: this.u8(p + L.point.read_only) !== 0,
-						   value: m.HEAPF64[v >> 3] });
+						   value: got ? this.valueNumber(v) : 0 });
 			}
 		}));
 		return info;

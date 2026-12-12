@@ -58,6 +58,8 @@ typedef enum elk_space_t elk_space_t;
 typedef enum elk_value_type_t elk_value_type_t;
 typedef enum elk_word_order_t elk_word_order_t;
 typedef enum elk_byte_order_t elk_byte_order_t;
+typedef enum elk_value_kind_t elk_value_kind_t;
+typedef struct elk_value_t elk_value_t;
 typedef enum elk_point_kind_t elk_point_kind_t;
 typedef enum elk_corrupt_mode_t elk_corrupt_mode_t;
 typedef struct elk_fault_t elk_fault_t;
@@ -316,6 +318,54 @@ enum elk_byte_order_t
 	ELK_BYTES_LITTLE,	/**< bytes swapped inside every register */
 };
 
+/** @brief What an elk_value_t holds. */
+enum elk_value_kind_t
+{
+	ELK_VALUE_BOOL,		/**< a bit: `as_bool` */
+	ELK_VALUE_UINT,		/**< an unsigned integer: `as_u64` */
+	ELK_VALUE_INT,		/**< a signed integer: `as_s64` */
+	ELK_VALUE_FLOAT,	/**< a floating-point number: `as_f64` */
+	ELK_VALUE_TEXT,		/**< text: `text` */
+};
+
+/**
+ * @brief One value of a point: a bit, a number or text.
+ *
+ * It is the one way a value goes in or out of a point (elk_device_get_value() and the other
+ * `elk_device_*_value()` calls). On a read, `kind` and the member of that kind are set (the kind
+ * follows the type of the point: bool, unsigned for U16/U32/U64, signed for S16/S32/S64, float
+ * for F32/F64, text for a string); for text the caller sets `text` and `text_size` first, and the
+ * value is written to `text` as a NUL-terminated string. On a write a bit takes a bool or any
+ * number (nonzero is on), a numeric point takes a number of any kind, a string point takes text
+ * (`text`; `text_size` is ignored). Values are doubles inside the library, so an integer above
+ * 2^53 is refused on a write and rounded on a read.
+ */
+struct elk_value_t
+{
+	elk_value_kind_t	kind;		/**< which member holds the value */
+	/** @brief The number or bit of the value, in the member of its `kind`. */
+	union
+	{
+		bool		as_bool;	/**< ELK_VALUE_BOOL */
+		uint64_t	as_u64;		/**< ELK_VALUE_UINT */
+		int64_t		as_s64;		/**< ELK_VALUE_INT */
+		double		as_f64;		/**< ELK_VALUE_FLOAT */
+	} value;				/**< the bit or number; not used for text */
+	char*			text;		/**< ELK_VALUE_TEXT: the text; a buffer of the caller on a read */
+	size_t			text_size;	/**< ELK_VALUE_TEXT, read: size of `text` (2 * length + 1 holds any text) */
+};
+
+/** @brief An elk_value_t holding a bit, for a write: `elk_device_set_value(dev, space, address, &ELK_BOOL(true))`. */
+#define ELK_BOOL(v)	((elk_value_t){ .kind = ELK_VALUE_BOOL, .value.as_bool = (v) })
+/** @brief An elk_value_t holding an unsigned integer. */
+#define ELK_UINT(v)	((elk_value_t){ .kind = ELK_VALUE_UINT, .value.as_u64 = (v) })
+/** @brief An elk_value_t holding a signed integer. */
+#define ELK_INT(v)	((elk_value_t){ .kind = ELK_VALUE_INT, .value.as_s64 = (v) })
+/** @brief An elk_value_t holding a floating-point number. */
+#define ELK_FLOAT(v)	((elk_value_t){ .kind = ELK_VALUE_FLOAT, .value.as_f64 = (v) })
+/** @brief An elk_value_t holding text, for a write. */
+#define ELK_TEXT(s)	((elk_value_t){ .kind = ELK_VALUE_TEXT, .text = (char*)(s) })
+
 /** @brief How a point's value behaves over time. */
 enum elk_point_kind_t
 {
@@ -410,7 +460,7 @@ struct elk_function_ids_t
  * | ELK_WORDS_LOW_FIRST | ELK_BYTES_LITTLE | 0x0D0C 0x0B0A | DCBA |
  *
  * A string point has `length` registers of two ASCII bytes each, holding or input table only;
- * read and replace it with elk_device_get_string() and elk_device_set_string(). `read_only`
+ * read and replace it with elk_device_get_value() and elk_device_set_value(). `read_only`
  * makes every Modbus write that touches the point fail with exception 02, like a point
  * without the `writable` flag in a config.
  */
@@ -986,7 +1036,7 @@ ELK_API bool		elk_endpoint_fault(elk_endpoint_t* endpoint, elk_fault_kind_t kind
  * fields are filled (`space`, `address`, `type`, `word_order`, `byte_order`, `length`, `read_only`,
  * `clock_field`, `clock_utc`) and, for a point with a time behaviour, its parameters (`sine`,
  * `lag`, `noise`, `degradation`); `value`, `ramp` and `text` are zero, and read the current value with
- * elk_device_get_value() or elk_device_get_string(). `kind` also takes ELK_POINT_MODEL for
+ * elk_device_get_value(). `kind` also takes ELK_POINT_MODEL for
  * a static value with noise or degradation, and ELK_POINT_MACHINE for a point a machine drives.
  *
  * @param dev Device.
@@ -1049,97 +1099,70 @@ ELK_API elk_result_t	elk_device_write(elk_device_t* dev, elk_space_t space, uint
 /**
  * @brief Reads the decoded value of the point that starts at @p address.
  *
- * @p address is the point's first address, not an address inside it. Bit points read as
- * 0.0 or 1.0. 64-bit integers above 2^53 are rounded to the nearest double.
+ * @p address is the point's first address, not an address inside it. @p out gets the kind of the
+ * point's type (see elk_value_t); for a string point set `out->text` and `out->text_size` first.
+ * Integers above 2^53 are rounded to the nearest double.
  *
  * @param dev Device.
  * @param space Table.
  * @param address First address of the point.
  * @param out Receives the value.
- * @return ELK_OK, or ELK_ERR_INVALID if no point starts at @p address, or the point is a
- *         string (use elk_device_get_string()). The message is in elk_last_error().
+ * @return ELK_OK, or ELK_ERR_INVALID if no point starts at @p address, or the text buffer is too
+ *         small (2 * length + 1 bytes hold any text). The message is in elk_last_error().
  */
 ELK_API elk_result_t	elk_device_get_value(elk_device_t* dev, elk_space_t space,
-							uint32_t address, double* out);
+							uint32_t address, elk_value_t* out);
 /**
  * @brief Sets a point's value from the host side, like a machine output.
  *
- * Works on every space, including read-only ones. The point becomes host-owned: a ramp stops
- * and client writes to it get Modbus exception 02 until the device restarts. Use
- * elk_device_write() to change a value the way a client would. It never calls the access hook
- * and never runs point callbacks or actions.
+ * Works on every space, including read-only ones. A numeric point becomes host-owned: a ramp
+ * stops and client writes to it get Modbus exception 02 until the device restarts. Use
+ * elk_device_write() to change a value the way a client would. A string point is not made
+ * host-owned: clients can still write it, and a restart restores the configured text. It never
+ * calls the access hook and never runs point callbacks or actions.
  *
  * @param dev Device.
  * @param space Table.
  * @param address First address of the point.
- * @param value New value; for bit points nonzero means on.
- * @return ELK_OK, or ELK_ERR_INVALID if no point starts at @p address, or the point is a
- *         string (use elk_device_set_string()). The message is in elk_last_error().
+ * @param value New value: for a bit point a bool or a number (nonzero is on), for a numeric point
+ *              a number of any kind, for a string point text of at most 2 * length bytes.
+ * @return ELK_OK, or ELK_ERR_INVALID if no point starts at @p address, or the value does not suit
+ *         the point (its kind, its range, an integer above 2^53, a text too long). The message
+ *         is in elk_last_error().
  */
 ELK_API elk_result_t	elk_device_set_value(elk_device_t* dev, elk_space_t space,
-							uint32_t address, double value);
+							uint32_t address, const elk_value_t* value);
 
 /**
  * @brief Reads the decoded value of the point called @p name, mapped or not.
  *
  * This is the way to reach a point without a Modbus mapping, which has no table and address.
- * It also works on mapped points. If two points share a name the first one is read.
+ * It also works on mapped points. If two points share a name the first one is read. The value is
+ * as for elk_device_get_value().
  *
  * @param dev Device.
  * @param name Point name, as given to `name` of elk_point_t or `(point "NAME" ...)`.
- * @param out Receives the value; bit points read as 0.0 or 1.0.
- * @return ELK_OK, or ELK_ERR_INVALID if no point has that name or it is a string. The
- *         message is in elk_last_error().
+ * @param out Receives the value.
+ * @return ELK_OK, or ELK_ERR_INVALID if no point has that name or the text buffer is too small.
+ *         The message is in elk_last_error().
  */
 ELK_API elk_result_t	elk_device_get_point_value(elk_device_t* dev, const char* name,
-							double* out);
+							elk_value_t* out);
 
 /**
  * @brief Sets the value of the point called @p name from the host side, mapped or not.
  *
- * Like elk_device_set_value() (the point becomes host-owned, no hook, callback or action
- * runs), but addressed by name so that it also reaches a point without a Modbus mapping.
+ * Like elk_device_set_value(), but addressed by name so that it also reaches a point without a
+ * Modbus mapping.
  *
  * @param dev Device.
  * @param name Point name.
- * @param value New value; for bit points nonzero means on.
- * @return ELK_OK, or ELK_ERR_INVALID if no point has that name or it is a string. The
- *         message is in elk_last_error().
+ * @param value New value, as for elk_device_set_value().
+ * @return ELK_OK, or ELK_ERR_INVALID if no point has that name or the value does not suit it.
+ *         The message is in elk_last_error().
  */
 ELK_API elk_result_t	elk_device_set_point_value(elk_device_t* dev, const char* name,
-							double value);
-
-/**
- * @brief Reads a string point as text, up to its first NUL byte.
- *
- * Reflects client writes. The bytes are returned as stored; clients can write any byte.
- *
- * @param dev Device.
- * @param space ELK_HOLDING or ELK_INPUT.
- * @param address First address of the string point.
- * @param out Receives the NUL-terminated text.
- * @param size Size of @p out; at most 2*length + 1 bytes are needed.
- * @return ELK_OK, or ELK_ERR_INVALID if no string point starts at @p address or @p out is
- *         too small. The message is in elk_last_error().
- */
-ELK_API elk_result_t	elk_device_get_string(elk_device_t* dev, elk_space_t space,
-							 uint32_t address, char* out, size_t size);
-
-/**
- * @brief Replaces a string point's text from the host side, NUL padded.
- *
- * Unlike elk_device_set_value() it does not make the point host-owned: clients can still
- * write it, and a restart restores the configured text.
- *
- * @param dev Device.
- * @param space ELK_HOLDING or ELK_INPUT.
- * @param address First address of the string point.
- * @param text NUL-terminated text, at most 2*length bytes.
- * @return ELK_OK, or ELK_ERR_INVALID if no string point starts at @p address or @p text is
- *         too long. The message is in elk_last_error().
- */
-ELK_API elk_result_t	elk_device_set_string(elk_device_t* dev, elk_space_t space,
-							 uint32_t address, const char* text);
+							const elk_value_t* value);
 
 /** @brief Kind of Modbus client access an access hook, a point callback or a custom fault handler is asked about. */
 enum elk_access_kind_t
@@ -1240,7 +1263,7 @@ ELK_API elk_result_t	elk_device_set_access_hook(elk_device_t* dev, elk_access_fn
  *
  * Only Modbus client requests call it (FC 01-04, the read half of 17 and the `registers`
  * action of a user-defined function code), never host reads (elk_device_read(),
- * elk_device_get_string(), the HTTP control API or machines), which see the stored value.
+ * elk_device_get_value(), the HTTP control API or machines), which see the stored value.
  * The callback runs next to the point's `on-read` actions from a config, in address order,
  * and may refresh the value with elk_device_set_value(); the served value is read after every
  * callback and action ran. It cannot end the request: a device-wide access hook may still

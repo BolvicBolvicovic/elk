@@ -290,6 +290,20 @@ class ClientOptionsC(ctypes.Structure):
     ]
 
 
+class _ValueUnion(ctypes.Union):
+    """@brief The `value` union of elk_value_t."""
+
+    _fields_ = [("as_bool", ctypes.c_bool), ("as_u64", ctypes.c_uint64), ("as_s64", ctypes.c_int64),
+                ("as_f64", ctypes.c_double)]
+
+
+class ValueC(ctypes.Structure):
+    """@brief elk_value_t: one value of a point, tagged by `kind` (0 bool, 1 unsigned, 2 signed, 3 float, 4 text)."""
+
+    _fields_ = [("kind", ctypes.c_int), ("value", _ValueUnion), ("text", ctypes.c_char_p),
+                ("text_size", ctypes.c_size_t)]
+
+
 class RemoteInfoC(ctypes.Structure):
     _fields_ = [
         ("name", ctypes.c_char * 32),
@@ -563,12 +577,10 @@ _sig("elk_device_custom_fault_count", _c.c_uint32, _ptr)
 _sig("elk_device_custom_fault_at", _c.c_bool, _ptr, _c.c_uint32, _p(CustomFaultC))
 _sig("elk_device_read", _c.c_int, _ptr, _c.c_int, _c.c_uint32, _c.c_uint32, _p(_c.c_uint16))
 _sig("elk_device_write", _c.c_int, _ptr, _c.c_int, _c.c_uint32, _c.c_uint32, _p(_c.c_uint16))
-_sig("elk_device_get_value", _c.c_int, _ptr, _c.c_int, _c.c_uint32, _p(_c.c_double))
-_sig("elk_device_set_value", _c.c_int, _ptr, _c.c_int, _c.c_uint32, _c.c_double)
-_sig("elk_device_get_point_value", _c.c_int, _ptr, _c.c_char_p, _p(_c.c_double))
-_sig("elk_device_set_point_value", _c.c_int, _ptr, _c.c_char_p, _c.c_double)
-_sig("elk_device_get_string", _c.c_int, _ptr, _c.c_int, _c.c_uint32, _c.c_char_p, _c.c_size_t)
-_sig("elk_device_set_string", _c.c_int, _ptr, _c.c_int, _c.c_uint32, _c.c_char_p)
+_sig("elk_device_get_value", _c.c_int, _ptr, _c.c_int, _c.c_uint32, _p(ValueC))
+_sig("elk_device_set_value", _c.c_int, _ptr, _c.c_int, _c.c_uint32, _p(ValueC))
+_sig("elk_device_get_point_value", _c.c_int, _ptr, _c.c_char_p, _p(ValueC))
+_sig("elk_device_set_point_value", _c.c_int, _ptr, _c.c_char_p, _p(ValueC))
 _sig("elk_device_add_endpoint", _c.c_int, _ptr, _c.c_char_p)
 _sig("elk_device_remove_endpoint", _c.c_int, _ptr, _c.c_char_p)
 _sig("elk_device_endpoint_at", _c.c_char_p, _ptr, _c.c_size_t)

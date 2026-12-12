@@ -160,6 +160,7 @@ class LayoutTest(unittest.TestCase):
         expected.update(mine("CF", _lib.ClientFileRecordC, []))
         expected.update(mine("RQ", _lib.RequestC, []))
         expected.update(mine("FL", _lib.FaultC, [("schedule[0]", _lib._FaultStep)]))
+        expected.update(mine("VL", _lib.ValueC, [("value", _lib._ValueUnion)]))
         expected.update(mine("RI", _lib.RemoteInfoC, []))
         expected.update(mine("CU", _lib.CustomFaultC, [("schedule[0]", _lib._FaultStep)]))
         expected.update(mine("DO", _lib.DeviceOptionsC, []))
@@ -202,7 +203,8 @@ class LayoutTest(unittest.TestCase):
                   "FL": {"schedule": _lib._FaultStep},
                   "CU": {"schedule": _lib._FaultStep},
                   "I": {"faults": _lib._FaultInfo, "functions": _lib._InfoFunction},
-                  "AC": {"params": _lib._ActionParam}}
+                  "AC": {"params": _lib._ActionParam},
+                  "VL": {"value": _lib._ValueUnion}}
         for key, tag, cls in (("O", "elk_endpoint_options_t", _lib.EndpointOptionsC),
                               ("P", "elk_point_t", _lib.PointC),
                               ("PID", "elk_protocol_ids_t", _lib.ProtocolIdsC),
@@ -218,6 +220,7 @@ class LayoutTest(unittest.TestCase):
                               ("CF", "elk_client_file_record_t", _lib.ClientFileRecordC),
                               ("RQ", "elk_request_t", _lib.RequestC),
                               ("FL", "elk_fault_t", _lib.FaultC),
+                              ("VL", "elk_value_t", _lib.ValueC),
                               ("RI", "elk_remote_info_t", _lib.RemoteInfoC),
                               ("CU", "elk_custom_fault_t", _lib.CustomFaultC),
                               ("DO", "elk_device_options_t", _lib.DeviceOptionsC),
@@ -570,21 +573,19 @@ class DataTypeTest(unittest.TestCase):
         d.add_point("holding", 10, "string", length=2)
         self.assertEqual(d.read("holding", 0, 3), [0x4142, 0x4344, 0x4500])
         self.assertEqual(d.read("input", 0, 2), [0x4241, 0x0000])
-        self.assertEqual(d.get_string("holding", 0), "ABCDE")
-        self.assertEqual(d.get_string("input", 0), "AB")
-        self.assertEqual(d.get_string("holding", 10), "")
+        self.assertEqual(d.get_value("holding", 0), "ABCDE")
+        self.assertEqual(d.get_value("input", 0), "AB")
+        self.assertEqual(d.get_value("holding", 10), "")
         # A client write of raw registers updates the text.
         d.write("holding", 0, list(struct.unpack(">3H", b"Hi\0\0\0\0")))
-        self.assertEqual(d.get_string("holding", 0), "Hi")
-        d.set_string("holding", 0, "XYZ")
+        self.assertEqual(d.get_value("holding", 0), "Hi")
+        d.set_value("holding", 0, "XYZ")
         self.assertEqual(d.read("holding", 0, 3), [0x5859, 0x5A00, 0])
         d.write("holding", 0, [0x5859, 0x5A00, 0x1234])  # clients may write anything
         with self.assertRaisesRegex(ElkError, "longer than its registers"):
-            d.set_string("holding", 0, "1234567")
+            d.set_value("holding", 0, "1234567")
         with self.assertRaises(ElkError):
-            d.get_string("holding", 5)
-        with self.assertRaises(ElkError):
-            d.get_value("holding", 0)  # a string has no number
+            d.get_value("holding", 5)
         with self.assertRaises(ElkError):
             d.set_value("holding", 0, 1)
 
@@ -601,7 +602,7 @@ class DataTypeTest(unittest.TestCase):
         with self.assertRaisesRegex(ElkError, "invalid byte_order"):
             d.add_point("holding", 0, "u16", byte_order="middle")
         d.add_point("holding", 0, "string", length=123, text="x" * 246)
-        self.assertEqual(d.get_string("holding", 0), "x" * 246)
+        self.assertEqual(d.get_value("holding", 0), "x" * 246)
 
 
 class ConfigTest(unittest.TestCase):

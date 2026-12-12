@@ -1253,3 +1253,72 @@ ts_add_u16_points(elk_device_t* dev, elk_space_t space, u32 count, u16 base)
 	}
 	return true;
 }
+
+/** @brief The number an elk_value_t holds, as a double. */
+static double
+value_number(const elk_value_t* value)
+{
+	switch (value->kind)
+	{
+		case ELK_VALUE_BOOL: { return value->value.as_bool ? 1.0 : 0.0; } break;
+		case ELK_VALUE_UINT: { return (double)value->value.as_u64; } break;
+		case ELK_VALUE_INT: { return (double)value->value.as_s64; } break;
+		case ELK_VALUE_FLOAT: { return value->value.as_f64; } break;
+		default: return 0.0;
+	}
+}
+
+elk_result_t
+ts_get_number(elk_device_t* dev, elk_space_t space, uint32_t address, double* out)
+{
+	elk_value_t	value = { 0 };
+	elk_result_t	result = elk_device_get_value(dev, space, address, &value);
+
+	if (result == ELK_OK)
+		*out = value_number(&value);
+	return result;
+}
+
+elk_result_t
+ts_set_number(elk_device_t* dev, elk_space_t space, uint32_t address, double value)
+{
+	elk_value_t	in = ELK_FLOAT(value);
+
+	return elk_device_set_value(dev, space, address, &in);
+}
+
+elk_result_t
+ts_get_point_number(elk_device_t* dev, const char* name, double* out)
+{
+	elk_value_t	value = { 0 };
+	elk_result_t	result = elk_device_get_point_value(dev, name, &value);
+
+	if (result == ELK_OK)
+		*out = value_number(&value);
+	return result;
+}
+
+elk_result_t
+ts_set_point_number(elk_device_t* dev, const char* name, double value)
+{
+	elk_value_t	in = ELK_FLOAT(value);
+
+	return elk_device_set_point_value(dev, name, &in);
+}
+
+elk_result_t
+ts_get_text(elk_device_t* dev, elk_space_t space, uint32_t address, char* out, size_t size)
+{
+	elk_value_t	value = { .kind = ELK_VALUE_TEXT, .text = out, .text_size = size };
+	elk_result_t	result = elk_device_get_value(dev, space, address, &value);
+
+	return result == ELK_OK && value.kind != ELK_VALUE_TEXT ? ELK_ERR_INVALID : result;
+}
+
+elk_result_t
+ts_set_text(elk_device_t* dev, elk_space_t space, uint32_t address, const char* text)
+{
+	elk_value_t	in = ELK_TEXT(text);
+
+	return elk_device_set_value(dev, space, address, &in);
+}

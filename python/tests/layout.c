@@ -28,6 +28,7 @@ main(void)
 	typedef elk_fault_target_t FT;
 	typedef elk_custom_fault_t CU;
 	typedef elk_remote_info_t RI;
+	typedef elk_value_t VL;
 
 	SIZE(O);
 	F(O, transport); F(O, address); F(O, port); F(O, path); F(O, fd); F(O, seed);
@@ -105,6 +106,9 @@ main(void)
 	F(CU, address_filter); F(CU, address_first); F(CU, address_last); F(CU, target); F(CU, fn); F(CU, user);
 	printf("custom_fault_max %d %d %d\n", ELK_CUSTOM_FAULT_MAX, ELK_CUSTOM_FAULT_NAME_MAX,
 	       ELK_CUSTOM_FAULT_MAX_FCS);
+	SIZE(VL);
+	F(VL, kind); F(VL, value); F(VL, value.as_bool); F(VL, value.as_u64); F(VL, value.as_s64); F(VL, value.as_f64);
+	F(VL, text); F(VL, text_size);
 	SIZE(RI);
 	F(RI, name); F(RI, endpoint); F(RI, unit_id); F(RI, ok); F(RI, has_replied); F(RI, age_ms); F(RI, sent);
 	F(RI, replied); F(RI, failed); F(RI, dropped); F(RI, queued); F(RI, last_error);
