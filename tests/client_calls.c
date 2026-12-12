@@ -704,7 +704,7 @@ TEST(ClientTlsRejectsWhatItCannotTrust)
 	o = tls_options(&fixture);
 	o.transport = ELK_TRANSPORT_RTU_TCP;
 	ASSERT_EQ(elk_client_open(&o, &c), ELK_ERR_INVALID);
-	ASSERT_EQ(strstr(elk_last_error(NULL), "tcp transport") != NULL);
+	ASSERT_EQ(strstr(elk_last_error(NULL), "tcp and mqtt transports") != NULL);
 }
 
 TEST(ClientTlsAgainstPlainServerFailsCleanly)

@@ -37,6 +37,7 @@ enum
 	CLIENT_ADDR_MAX		  = 4,
 	CLIENT_TLS_PORT		  = 802,
 	CLIENT_MQTT_PORT	  = 1883,
+	CLIENT_MQTT_TLS_PORT	  = 8883,
 	CLIENT_PATH_MAX		  = 128,
 	CLIENT_ERROR_MAX	  = 256,
 };
@@ -207,9 +208,11 @@ client_new(const client_options_t* options, client_t** out)
 		client_detached_errorf("transport %d is not a client transport", (int)options->transport);
 		return ELK_ERR_INVALID;
 	}
-	if (options->tls && options->transport != ELK_TRANSPORT_TCP)
+	if (options->tls &&
+	    options->transport != ELK_TRANSPORT_TCP &&
+	    options->transport != ELK_TRANSPORT_MQTT)
 	{
-		client_detached_errorf("TLS is only available for the tcp transport");
+		client_detached_errorf("TLS is only available for the tcp and mqtt transports");
 		return ELK_ERR_INVALID;
 	}
 	if (options->tls && !net_tls_supported())
@@ -280,7 +283,7 @@ client_new(const client_options_t* options, client_t** out)
 	if (options->port == 0 && options->tls)
 		c->o.port = CLIENT_TLS_PORT;
 	if (options->port == 0 && options->transport == ELK_TRANSPORT_MQTT)
-		c->o.port = CLIENT_MQTT_PORT;
+		c->o.port = options->tls ? CLIENT_MQTT_TLS_PORT : CLIENT_MQTT_PORT;
 	if (c->o.port == 0)
 	{
 		client_detached_errorf("a port is required");

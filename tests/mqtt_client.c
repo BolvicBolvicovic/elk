@@ -8,11 +8,15 @@
 #include "elk.h"
 #include "os/os_time.h"
 #include "util/mqtt_wire.h"
+#if WITH_TLS
+#include "net/net_tls.h"
+#endif
 #include <arpa/inet.h>
 #include <netinet/in.h>
 #include <poll.h>
 #include <pthread.h>
 #include <stdatomic.h>
+#include <fcntl.h>
 #include <stdio.h>
 #include <string.h>
 #include <sys/socket.h>
@@ -279,6 +283,167 @@ broker_stop(void* arg)
 	close(b->fd);
 	b->fd = -1;
 }
+
+#if WITH_TLS
+/* A TLS front for the stub broker: accepts TLS on its own port, connects to the broker in plain and
+ * copies the bytes both ways, so the client's TLS path is tested without a TLS broker. */
+typedef struct tls_proxy_t tls_proxy_t;
+
+struct tls_proxy_t
+{
+	int		fd;
+	u16		port;
+	u16		target;		/* the stub broker's port */
+	pthread_t	thread;
+	atomic_bool	stop;
+	net_tls_ctx_t	tls;
+};
+
+static void
+nonblocking(int fd)
+{
+	fcntl(fd, F_SETFL, fcntl(fd, F_GETFL, 0) | O_NONBLOCK);
+}
+
+static bool
+proxy_handshake(net_tls_conn_t* conn, int fd, tls_proxy_t* p)
+{
+	u64	deadline = os_now_ms() + 3000;
+
+	while (!atomic_load(&p->stop) &&
+	       os_now_ms() < deadline)
+	{
+		net_tls_status_t	st = net_tls_conn_handshake(conn);
+		struct pollfd		pf = { .fd = fd, .events = POLLIN };
+
+		if (st == NET_TLS_OK)
+			return true;
+		if (st != NET_TLS_WANT_READ &&
+		    st != NET_TLS_WANT_WRITE)
+			return false;
+		if (st == NET_TLS_WANT_WRITE)
+			pf.events = POLLOUT;
+		poll(&pf, 1, 20);
+	}
+	return false;
+}
+
+static void
+proxy_serve(tls_proxy_t* p, int fd)
+{
+	struct sockaddr_in	to = { .sin_family = AF_INET, .sin_port = htons(p->target),
+				       .sin_addr.s_addr = htonl(INADDR_LOOPBACK) };
+	net_tls_conn_t*		conn;
+	int			up = socket(AF_INET, SOCK_STREAM, 0);
+
+	nonblocking(fd);
+	conn = net_tls_conn_new(&p->tls, fd, 3000);
+	if (!conn)
+	{
+		close(up);
+		return;
+	}
+	if (proxy_handshake(conn, fd, p) &&
+	    connect(up, (struct sockaddr*)&to, sizeof(to)) == 0)
+	{
+		nonblocking(up);
+		while (!atomic_load(&p->stop))
+		{
+			char		buf[1024];
+			int		n = 0;
+			struct pollfd	pf[2] = { { .fd = fd, .events = POLLIN }, { .fd = up, .events = POLLIN } };
+			net_tls_status_t st;
+
+			poll(pf, 2, 20);
+			st = net_tls_conn_read(conn, buf, sizeof(buf), &n);
+			if (st == NET_TLS_EOF ||
+			    st == NET_TLS_ERROR)
+				break;
+			if (st == NET_TLS_OK &&
+			    n > 0)
+				(void)ts_send_socket(up, (const u8*)buf, (u32)n);
+			if (pf[1].revents & POLLIN)
+			{
+				ssize_t	got = recv(up, buf, sizeof(buf), 0);
+				int	sent = 0;
+
+				if (got <= 0)
+					break;
+				while (sent < got &&
+				       !atomic_load(&p->stop))
+				{
+					int	w = 0;
+
+					st = net_tls_conn_write(conn, buf + sent, (int)got - sent, &w);
+					if (st == NET_TLS_OK)
+						sent += w;
+					else if (st != NET_TLS_WANT_READ &&
+						 st != NET_TLS_WANT_WRITE)
+						break;
+					else
+						poll(&(struct pollfd){ .fd = fd, .events = POLLIN | POLLOUT }, 1, 20);
+				}
+			}
+		}
+	}
+	net_tls_conn_close(conn);
+	close(up);
+}
+
+static void*
+proxy_thread(void* arg)
+{
+	tls_proxy_t*	p = arg;
+
+	while (!atomic_load(&p->stop))
+	{
+		struct pollfd	pf = { .fd = p->fd, .events = POLLIN };
+		int		fd;
+
+		if (poll(&pf, 1, 50) <= 0)
+			continue;
+		fd = accept(p->fd, NULL, NULL);
+		if (fd < 0)
+			continue;
+		proxy_serve(p, fd);
+		close(fd);
+	}
+	return NULL;
+}
+
+static bool
+proxy_start(tls_proxy_t* p, u16 target)
+{
+	struct sockaddr_in	addr = { .sin_family = AF_INET, .sin_addr.s_addr = htonl(INADDR_LOOPBACK) };
+	socklen_t		len = sizeof(addr);
+
+	p->target = target;
+	p->fd = socket(AF_INET, SOCK_STREAM, 0);
+	if (p->fd < 0 ||
+	    bind(p->fd, (struct sockaddr*)&addr, sizeof(addr)) != 0 ||
+	    listen(p->fd, 4) != 0 ||
+	    getsockname(p->fd, (struct sockaddr*)&addr, &len) != 0 ||
+	    !net_tls_ctx_init(&p->tls, &(net_tls_config_t){ .certificate = "tests/tls/server.pem",
+							   .private_key = "tests/tls/server.key" }))
+		return false;
+	p->port = ntohs(addr.sin_port);
+	return pthread_create(&p->thread, NULL, proxy_thread, p) == 0;
+}
+
+static void
+proxy_stop(void* arg)
+{
+	tls_proxy_t*	p = arg;
+
+	atomic_store(&p->stop, true);
+	if (p->thread)
+		pthread_join(p->thread, NULL);
+	if (p->fd >= 0)
+		close(p->fd);
+	net_tls_ctx_close(&p->tls);
+}
+#endif
+
 
 static elk_client_t*
 mqtt_client_retaining(const broker_t* b, const char* id, bool retain)
@@ -600,6 +765,42 @@ TEST(MqttClientConnectsAgainAfterTheBrokerDropsIt)
 	ASSERT_EQ(v.value.as_u16, 5);
 	ASSERT_EQ(atomic_load(&b.connects), 2);
 }
+
+#if WITH_TLS
+TEST(MqttClientTalksTlsAndChecksTheServer)
+{
+	broker_t		b = { 0 };
+	tls_proxy_t		proxy = { .fd = -1 };
+	elk_client_options_t	o = elk_client_options_defaults();
+	elk_client_t*		c = NULL;
+	elk_value_t		v;
+	elk_target_t		t = topic_target("plant/a", ELK_TYPE_U16);
+
+	retain(&b, "plant/a", "5");
+	DEFER(broker_stop, &b);
+	ASSERT_EQ(broker_start(&b));
+	DEFER(proxy_stop, &proxy);
+	ASSERT_EQ(proxy_start(&proxy, b.port));
+
+	o.transport   = ELK_TRANSPORT_MQTT;
+	o.port        = proxy.port;
+	o.timeout_ms  = 2000;
+	o.tls_enabled = true;
+	o.tls_ca_file = "tests/tls/ca.pem";
+	ASSERT_EQ(elk_client_open(&o, &c), ELK_OK);
+	DEFER(ts_defer_client_close, &c);
+	ASSERT_EQ(elk_client_read(c, 1, &t, &v), ELK_OK);
+	ASSERT_EQ(v.value.as_u16, 5);
+	elk_client_close(c);
+	c = NULL;
+
+	/* A client that does not trust the certificate gets no value. */
+	o.tls_ca_file = NULL;
+	ASSERT_EQ(elk_client_open(&o, &c), ELK_OK);
+	ASSERT_EQ(elk_client_read(c, 1, &t, &v), ELK_ERR_IO);
+	ASSERT_EQ(strstr(elk_client_last_error(c), "TLS") != NULL);
+}
+#endif
 
 TEST(MqttClientNeedsABroker)
 {

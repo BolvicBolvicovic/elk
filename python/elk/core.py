@@ -4719,7 +4719,7 @@ class AsyncClient:
     @param parity Serial Parity, a member or its name.
     @param stop_bits Serial stop bits: 1 or 2.
     @param byte_timeout_ms Stream and serial transports: longest gap between the bytes of a reply (0 = off).
-    @param tls Talk TLS (`"tcp"` transport only).
+    @param tls Talk TLS (`"tcp"` and `"mqtt"` transports; an MQTT client then defaults to port 8883).
     @param tls_ca_file PEM file of the trusted CA(s); the system trust store when None.
     @param tls_cert_file PEM client certificate, or None.
     @param tls_key_file PEM private key of `tls_cert_file`; None when the key is in that file.
