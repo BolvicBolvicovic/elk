@@ -102,10 +102,10 @@ close_ascii_tcp(void* s)
 	ascii_tcp_server_close(s);
 }
 
-static tcp_server_options_t
+static proto_server_options_t
 tcp_options(device_t** devs, u32 count, u16 port)
 {
-	return (tcp_server_options_t){
+	return (proto_server_options_t){
 		.address = "127.0.0.1",
 		.port = port,
 		.seed = 1,
@@ -121,8 +121,8 @@ TEST(ServerObjectsTwoTcpServersInOneProcess)
 	device_t*		dev_b = ts_make_holding_device(arena, 1, 0x2222);
 	tcp_server_t	sa;
 	tcp_server_t	sb;
-	tcp_server_options_t	oa = tcp_options(&dev_a, 1, ts_free_port());
-	tcp_server_options_t	ob = tcp_options(&dev_b, 1, ts_free_port());
+	proto_server_options_t	oa = tcp_options(&dev_a, 1, ts_free_port());
+	proto_server_options_t	ob = tcp_options(&dev_b, 1, ts_free_port());
 	u16			va = 0;
 	u16			vb = 0;
 	int			ca;
@@ -162,7 +162,7 @@ TEST(ServerObjectsStepZeroIsNonblockingAndWaitIsBounded)
 	arena_t*		arena = ARENA_ALLOC();
 	device_t*		dev   = ts_make_holding_device(arena, 1, 1);
 	tcp_server_t	s;
-	tcp_server_options_t	o = tcp_options(&dev, 1, ts_free_port());
+	proto_server_options_t	o = tcp_options(&dev, 1, ts_free_port());
 	u64			t0;
 	u64			elapsed;
 
@@ -189,7 +189,7 @@ TEST(ServerObjectsStopEndsSteppingAndCloseIsIdempotent)
 	device_t*		dev   = ts_make_holding_device(arena, 1, 1);
 	tcp_server_t	s;
 	tcp_server_t	again;
-	tcp_server_options_t	o = tcp_options(&dev, 1, ts_free_port());
+	proto_server_options_t	o = tcp_options(&dev, 1, ts_free_port());
 	u64			t0;
 
 	DEFER(ts_defer_arena_release, &arena);
@@ -215,7 +215,7 @@ TEST(ServerObjectsInitFailureReportsAndLeavesNothingOpen)
 	device_t*		dev   = ts_make_holding_device(arena, 1, 1);
 	tcp_server_t	first;
 	tcp_server_t	second;
-	tcp_server_options_t	o = tcp_options(&dev, 1, ts_free_port());
+	proto_server_options_t	o = tcp_options(&dev, 1, ts_free_port());
 
 	DEFER(ts_defer_arena_release, &arena);
 	ASSERT_EQ(tcp_server_init(&first, &o), ELK_OK);
@@ -252,7 +252,7 @@ TEST(ServerObjectsRunReturnsPromptlyWhenHostStopsFromSignalHandler)
 {
 	arena_t*		arena = ARENA_ALLOC();
 	device_t*		dev   = ts_make_holding_device(arena, 1, 1);
-	tcp_server_options_t	o = tcp_options(&dev, 1, ts_free_port());
+	proto_server_options_t	o = tcp_options(&dev, 1, ts_free_port());
 	pid_t			pid;
 	int			probe;
 	int			status = 0;
@@ -334,8 +334,8 @@ TEST(ServerObjectsTwoRtuServersSteppedFromHostEndOnEofOrStop)
 	rtu_server_t	sa;
 	rtu_server_t	sb;
 	rtu_server_t*		both[2] = { &sa, &sb };
-	rtu_server_options_t	oa = { .seed = 1, .frame_gap_ms = 2, .devices = &dev_a, .device_count = 1 };
-	rtu_server_options_t	ob = { .seed = 1, .frame_gap_ms = 2, .devices = &dev_b, .device_count = 1 };
+	proto_server_options_t	oa = { .seed = 1, .frame_gap_ms = 2, .devices = &dev_a, .device_count = 1 };
+	proto_server_options_t	ob = { .seed = 1, .frame_gap_ms = 2, .devices = &dev_b, .device_count = 1 };
 	u16			va = 0;
 	u16			vb = 0;
 
@@ -380,7 +380,7 @@ TEST(ServerObjectsAsciiServerSteppedFromHost)
 	device_t*		dev   = ts_make_holding_device(arena, 1, 0x0A0B);
 	int			fds[2];
 	ascii_server_t	s;
-	ascii_server_options_t	o = { .seed = 1, .devices = &dev, .device_count = 1 };
+	proto_server_options_t	o = { .seed = 1, .devices = &dev, .device_count = 1 };
 	u8			req[] = { FC_READ_HOLDING_REGISTERS, 0x00, 0x00, 0x00, 0x01 };
 	u8			resp[MODBUS_MAX_PDU];
 	u8			addr = 0;
@@ -420,9 +420,9 @@ TEST(ServerObjectsRtuTcpAndAsciiTcpStopAndReopen)
 	device_t*			dev   = ts_make_holding_device(arena, 1, 1);
 	rtu_tcp_server_t		r;
 	ascii_tcp_server_t	a;
-	rtu_tcp_server_options_t	ro = { .address = "127.0.0.1", .port = ts_free_port(),
+	proto_server_options_t	ro = { .address = "127.0.0.1", .port = ts_free_port(),
 					       .seed = 1, .devices = &dev, .device_count = 1 };
-	ascii_tcp_server_options_t	ao = { .address = "127.0.0.1", .port = ts_free_port(),
+	proto_server_options_t	ao = { .address = "127.0.0.1", .port = ts_free_port(),
 					       .seed = 1, .devices = &dev, .device_count = 1 };
 	u64				t0;
 
@@ -496,8 +496,8 @@ TEST(ServerObjectsTwoTlsServersInOneProcessKeepSeparateSessionPools)
 	device_t*		dev_b = ts_make_holding_device(arena, 1, 0x5678);
 	tcp_server_t	sa;
 	tcp_server_t	sb;
-	tcp_server_options_t	oa = tcp_options(&dev_a, 1, ts_free_port());
-	tcp_server_options_t	ob = tcp_options(&dev_b, 1, ts_free_port());
+	proto_server_options_t	oa = tcp_options(&dev_a, 1, ts_free_port());
+	proto_server_options_t	ob = tcp_options(&dev_b, 1, ts_free_port());
 	pid_t			pids[2] = { 0, 0 };
 	bool			done[2] = { false, false };
 	bool			ok[2]   = { false, false };

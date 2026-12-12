@@ -100,7 +100,7 @@ rtu_child_start_opts_flags(rtu_child_t* child, device_t** devices, u32 device_co
 	}
 	if (child->pid == 0)
 	{
-		rtu_server_options_t opts = {
+		proto_server_options_t opts = {
 			.fd           = fds[1],
 			.seed         = 1,
 			.frame_gap_ms = frame_gap_ms,
@@ -1958,7 +1958,7 @@ rtu_child_fork_char(rtu_child_t* child, int server_fd, int close_fd, device_t** 
 		return false;
 	if (child->pid == 0)
 	{
-		rtu_server_options_t opts = {
+		proto_server_options_t opts = {
 			.fd           = server_fd,
 			.seed         = 1,
 			.baud         = baud,

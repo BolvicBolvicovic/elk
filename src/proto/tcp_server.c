@@ -288,7 +288,7 @@ tcp_server_stop(tcp_server_t* server)
 }
 
 elk_result_t
-tcp_server_init(tcp_server_t* server, const tcp_server_options_t* options)
+tcp_server_init(tcp_server_t* server, const proto_server_options_t* options)
 {
 	memset(server, 0, sizeof(*server));
 	server->options = *options;
@@ -336,7 +336,7 @@ tcp_server_close(tcp_server_t* server)
 }
 
 elk_result_t
-tcp_server_run(tcp_server_t* server, const tcp_server_options_t* options)
+tcp_server_run(tcp_server_t* server, const proto_server_options_t* options)
 {
 	elk_result_t	rc = tcp_server_init(server, options);
 	s32		step;

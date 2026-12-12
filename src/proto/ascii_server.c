@@ -336,7 +336,7 @@ static const net_proto_t ascii_proto = {
 };
 
 static inline void
-ascii_log_startup(const ascii_server_options_t* options)
+ascii_log_startup(const proto_server_options_t* options)
 {
 	LOG_INFO("ASCII listening on fd %d (%u device%s). Ctrl-C to stop.",
 		 options->fd, options->device_count, options->device_count == 1 ? "" : "s");
@@ -357,7 +357,7 @@ ascii_server_stop(ascii_server_t* server)
 }
 
 elk_result_t
-ascii_server_init(ascii_server_t* server, const ascii_server_options_t* options)
+ascii_server_init(ascii_server_t* server, const proto_server_options_t* options)
 {
 	memset(server, 0, sizeof(*server));
 	server->options = *options;
@@ -380,7 +380,7 @@ ascii_server_close(ascii_server_t* server)
 }
 
 elk_result_t
-ascii_server_run(ascii_server_t* server, const ascii_server_options_t* options)
+ascii_server_run(ascii_server_t* server, const proto_server_options_t* options)
 {
 	elk_result_t	rc = ascii_server_init(server, options);
 	s32		step;

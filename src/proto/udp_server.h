@@ -7,6 +7,7 @@
 
 #include "modbus/mbap.h"
 #include "proto/proto_common.h"
+#include "proto/udp_core.h"
 #include "net/net_udp.h"
 #include "net/net_udp_dgram.h"
 #include "os/os_console.h"
@@ -15,23 +16,7 @@
 
 typedef struct elk_device_t device_t;
 typedef struct net_obs_t net_obs_t;
-typedef struct udp_server_options_t udp_server_options_t;
 typedef struct udp_server_t udp_server_t;
-
-/**
- * @brief What the server needs to run.
- *
- * Devices are borrowed, not copied.
- */
-struct udp_server_options_t
-{
-	const char*	address;
-	u16		port;
-	u32		seed;
-	device_t**	devices;
-	u32		device_count;
-	net_obs_t*	obs;		/**< metrics, request logs, HTTP endpoint; NULL = none */
-};
 
 /**
  * @brief All state of one Modbus UDP server (one MBAP ADU per datagram); the caller owns the
@@ -41,12 +26,8 @@ struct udp_server_options_t
  */
 struct udp_server_t
 {
-	udp_server_options_t	options;
-	net_dgram_t		dgram;
-	net_forward_table_t	forwards;
+	udp_core_t		core;		/**< first, see udp_core.h */
 	u8			out[MBAP_MAX_FRAME];	/**< the reply the medium sends next */
-	rng_t			rng;
-	os_stop_flag_t	stop;
 };
 
 /**
@@ -54,7 +35,7 @@ struct udp_server_t
  *
  * Returns ELK_OK, or ELK_ERR_LISTEN if it could not start.
  */
-elk_result_t	udp_server_init(udp_server_t* server, const udp_server_options_t* options);
+elk_result_t	udp_server_init(udp_server_t* server, const proto_server_options_t* options);
 
 /**
  * @brief One poll iteration, waiting at most max_wait_ms (-1 = until the next delayed response
@@ -79,6 +60,6 @@ void	udp_server_close(udp_server_t* server);
  *
  * Returns ELK_OK after a clean stop, the failure of the init, or ELK_ERR_IO if a wait failed.
  */
-elk_result_t	udp_server_run(udp_server_t* server, const udp_server_options_t* options);
+elk_result_t	udp_server_run(udp_server_t* server, const proto_server_options_t* options);
 
 #endif

@@ -353,7 +353,7 @@ ascii_tcp_server_stop(ascii_tcp_server_t* server)
 }
 
 elk_result_t
-ascii_tcp_server_init(ascii_tcp_server_t* server, const ascii_tcp_server_options_t* options)
+ascii_tcp_server_init(ascii_tcp_server_t* server, const proto_server_options_t* options)
 {
 	memset(server, 0, sizeof(*server));
 	server->options = *options;
@@ -378,18 +378,4 @@ ascii_tcp_server_close(ascii_tcp_server_t* server)
 	net_stream_close(&server->stream);
 	if (was_listening)
 		LOG_INFO("ASCII-over-TCP stopped");
-}
-
-elk_result_t
-ascii_tcp_server_run(ascii_tcp_server_t* server, const ascii_tcp_server_options_t* options)
-{
-	elk_result_t	rc = ascii_tcp_server_init(server, options);
-	s32		step;
-
-	if (rc != ELK_OK)
-		return rc;
-	while ((step = ascii_tcp_server_step(server, -1)) == ELK_STEP_CONTINUE)
-		;
-	ascii_tcp_server_close(server);
-	return step == ELK_STEP_ERROR ? ELK_ERR_IO : ELK_OK;
 }

@@ -196,7 +196,7 @@ static const net_proto_t rtu_tcp_proto = {
 };
 
 static void
-rtu_tcp_log_startup(const rtu_tcp_server_options_t* options, u32 gap_ms)
+rtu_tcp_log_startup(const proto_server_options_t* options, u32 gap_ms)
 {
 	if (options->frame_gap_ms > 0)
 		LOG_INFO("RTU-over-TCP listening on %s:%u (%u device%s), frame gap %u ms (override). Ctrl-C to stop.",
@@ -227,7 +227,7 @@ rtu_tcp_server_stop(rtu_tcp_server_t* server)
 }
 
 elk_result_t
-rtu_tcp_server_init(rtu_tcp_server_t* server, const rtu_tcp_server_options_t* options)
+rtu_tcp_server_init(rtu_tcp_server_t* server, const proto_server_options_t* options)
 {
 	memset(server, 0, sizeof(*server));
 	server->options = *options;
@@ -254,18 +254,4 @@ rtu_tcp_server_close(rtu_tcp_server_t* server)
 	net_stream_close(&server->stream);
 	if (was_listening)
 		LOG_INFO("RTU-over-TCP stopped");
-}
-
-elk_result_t
-rtu_tcp_server_run(rtu_tcp_server_t* server, const rtu_tcp_server_options_t* options)
-{
-	elk_result_t	rc = rtu_tcp_server_init(server, options);
-	s32		step;
-
-	if (rc != ELK_OK)
-		return rc;
-	while ((step = rtu_tcp_server_step(server, -1)) == ELK_STEP_CONTINUE)
-		;
-	rtu_tcp_server_close(server);
-	return step == ELK_STEP_ERROR ? ELK_ERR_IO : ELK_OK;
 }

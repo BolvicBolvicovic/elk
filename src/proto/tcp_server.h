@@ -15,7 +15,6 @@
 
 typedef struct elk_device_t device_t;
 typedef struct net_obs_t net_obs_t;
-typedef struct tcp_server_options_t tcp_server_options_t;
 typedef struct tcp_conn_t tcp_conn_t;
 typedef struct tcp_server_t tcp_server_t;
 
@@ -23,25 +22,6 @@ typedef struct tcp_server_t tcp_server_t;
 enum
 {
 	TCP_SERVER_MAX_CONNECTIONS = 32,
-};
-
-/**
- * @brief What the server needs to run.
- *
- * Devices are borrowed, not copied.
- */
-struct tcp_server_options_t
-{
-	const char*	address;
-	u16		port;
-	u32		seed;
-	u32		idle_timeout_ms;	/**< close idle connections after N ms; 0 = disabled */
-	bool		tls_enabled;		/**< wrap MBAP in TLS; borrowed settings from config_t */
-	u32		tls_handshake_timeout_ms; /**< TLS only: close handshakes older than this; 0 = disabled */
-	net_tls_config_t tls;		/**< borrowed TLS settings, used when tls_enabled */
-	device_t**	devices;
-	u32		device_count;
-	net_obs_t*	obs;		/**< metrics, request logs, HTTP endpoint; NULL = none */
 };
 
 /**
@@ -75,7 +55,7 @@ struct tcp_conn_t
  */
 struct tcp_server_t
 {
-	tcp_server_options_t	options;
+	proto_server_options_t	options;
 	net_tls_ctx_t		tls;		/**< ssl_ctx is NULL when TLS is off */
 	net_stream_t		stream;
 	rng_t			rng;
@@ -88,7 +68,7 @@ struct tcp_server_t
  *
  * Returns ELK_OK, or ELK_ERR_LISTEN if it could not start (nothing is left open then).
  */
-elk_result_t	tcp_server_init(tcp_server_t* server, const tcp_server_options_t* options);
+elk_result_t	tcp_server_init(tcp_server_t* server, const proto_server_options_t* options);
 
 /**
  * @brief One poll iteration, waiting at most max_wait_ms (-1 = until the server's own next
@@ -119,6 +99,6 @@ void	tcp_server_close(tcp_server_t* server);
  *
  * Returns ELK_OK after a clean stop, the failure of the init, or ELK_ERR_IO if a wait failed.
  */
-elk_result_t	tcp_server_run(tcp_server_t* server, const tcp_server_options_t* options);
+elk_result_t	tcp_server_run(tcp_server_t* server, const proto_server_options_t* options);
 
 #endif

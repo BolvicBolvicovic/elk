@@ -200,7 +200,7 @@ static const net_proto_t rtu_proto = {
 };
 
 static void
-rtu_log_startup(const rtu_server_options_t* options, u32 gap_ms)
+rtu_log_startup(const proto_server_options_t* options, u32 gap_ms)
 {
 	if (options->char_timing && options->baud > 0)
 		LOG_INFO("RTU listening on fd %d (%u device%s), baud %u, character timing: t1.5 %u us, t3.5 %u us. Ctrl-C to stop.",
@@ -234,7 +234,7 @@ rtu_server_stop(rtu_server_t* server)
 }
 
 elk_result_t
-rtu_server_init(rtu_server_t* server, const rtu_server_options_t* options)
+rtu_server_init(rtu_server_t* server, const proto_server_options_t* options)
 {
 	memset(server, 0, sizeof(*server));
 	server->options = *options;
@@ -262,7 +262,7 @@ rtu_server_close(rtu_server_t* server)
 }
 
 elk_result_t
-rtu_server_run(rtu_server_t* server, const rtu_server_options_t* options)
+rtu_server_run(rtu_server_t* server, const proto_server_options_t* options)
 {
 	elk_result_t	rc = rtu_server_init(server, options);
 	s32		step;
