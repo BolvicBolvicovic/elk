@@ -2,7 +2,7 @@
 
 Declare a remote on a context and the devices that context serves can write to and read from a real PLC.
 
-A *remote* is a PLC that a context is the master of; point actions and machines of a config use it with `remote-write`, `remote-read`, `remote-ok?` and `remote-age-ms` (see [Remotes](../config/remote/index.md)), and a script with \ref elk::core::Context::remote_write "Context.remote_write()", \ref elk::core::Context::remote_read "Context.remote_read()" and \ref elk::core::Context::remote "Context.remote()". \ref elk::core::Context::add_remote "Context.add_remote()" takes the arguments of a [Client](python-client.md) plus a name; it wraps the [C API](../library/library-remotes.md). \ref elk::core::Context::remove_remote "Context.remove_remote()" removes a remote that no device uses.
+A *remote* is a PLC that a context is the master of; point actions and machines of a config use it with `remote-write`, `remote-read`, `remote-ok?` and `remote-age-ms` (see [Remotes](../config/remote/index.md)), and a script with \ref elk::core::Context::remote_write "Context.remote_write()", \ref elk::core::Context::remote_read "Context.remote_read()" and \ref elk::core::Context::remote "Context.remote()". \ref elk::core::Context::add_remote "Context.add_remote()" takes a name and the settings of a [Client](python-client.md) (a \ref elk::core::ClientOptions "ClientOptions" or its fields as keywords); it wraps the [C API](../library/library-remotes.md). \ref elk::core::Context::remove_remote "Context.remove_remote()" removes a remote that no device uses.
 
 ```python
 import elk
