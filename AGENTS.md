@@ -23,7 +23,7 @@ Read the relevant docs before changing semantics or adding features:
 - **Vendored code:**
   - `vlib/` is a git submodule—never modify it or silence warnings in it.
   - `third_party/s7/` is trimmed to a reader/printer only—never add evaluation back, and never call `s7_eval*`, `s7_call*`, or `s7_load*` in `src/`.
-- **Thread safety:** Public `elk_*` functions taking a context, device, or endpoint start with `LOCK(ctx)` (`src/api/elk.c`). New blocking waits in transports must go through `net_poll()` (which unlocks around `os_wait()`). `elk_stop` and signal handlers never lock.
+- **Thread safety:** Public `elk_*` functions taking a context, device, or endpoint start with `LOCK(ctx)` (`src/api/elk_internal.h`). New blocking waits in transports must go through `net_poll()` (which unlocks around `os_wait()`). `elk_stop` and signal handlers never lock.
 - **Cross-surface parity:**
   - `include/elk.h` is the sole public C API; `make lib-check` rejects any exported symbol not prefixed with `elk_`.
   - Keep `python/` (`python/elk/_lib.py`, `core.py`, `python/tests/layout.c`, `test_asyncio.py`) in sync with every public API/struct change.
