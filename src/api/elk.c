@@ -1787,8 +1787,8 @@ point_get(elk_t* ctx, device_t* dev, u32 index, elk_value_t* out, const char* wh
 	val_t		val;
 	f64		n = 0;
 
-	if (!out)
-		return fail(ctx, ELK_ERR_INVALID, "an output pointer is required");
+	if (!dev || !out)
+		return fail(ctx, ELK_ERR_INVALID, "a device and an output pointer are required");
 	if (index == DEVICE_MAX_POINTS)
 		return fail(ctx, ELK_ERR_INVALID, "no point %s", what);
 	point = &dev->points[index];
@@ -1825,8 +1825,8 @@ point_value(elk_t* ctx, device_t* dev, u32 index, const elk_value_t* in, val_t* 
 	const f64	limit = 9007199254740992.0;
 	f64		n = 0;
 
-	if (!in)
-		return fail(ctx, ELK_ERR_INVALID, "a value is required");
+	if (!dev || !in)
+		return fail(ctx, ELK_ERR_INVALID, "a device and a value are required");
 	if (index == DEVICE_MAX_POINTS)
 		return fail(ctx, ELK_ERR_INVALID, "no point %s", what);
 	if (dev->points[index].type == VT_STRING)
@@ -1898,6 +1898,8 @@ elk_device_set_value(elk_device_t* dev, elk_space_t space, uint32_t address, con
 	elk_result_t	result = ELK_OK;
 	LOCK(ctx);
 
+	if (!dev)
+		return fail(ctx, ELK_ERR_INVALID, "a device is required");
 	if ((unsigned)space >= SPACE_COUNT)
 		return fail(ctx, ELK_ERR_INVALID, "invalid table");
 	device_tick(dev, os_now_ms());
