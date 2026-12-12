@@ -149,4 +149,29 @@ device_t*	ts_make_device(arena_t* arena, u8 unit, space_kind_t space, u32 addres
 /* Adds `count` public-API u16 points of `space` at addresses 0.., with values base + address. */
 bool	ts_add_u16_points(elk_device_t* dev, elk_space_t space, u32 count, u16 base);
 
+/** A remote write of one coil (nonzero is on) or 16-bit holding register, the shape most tests need. */
+static inline elk_result_t
+ts_remote_write16(elk_t* ctx, const char* name, uint8_t unit, elk_space_t space, uint32_t address, uint16_t value)
+{
+	elk_target_t	target = { .id.modbus = { .space = space, .address = address }, .unit = unit,
+				   .type = space == ELK_COIL ? ELK_TYPE_BOOL : ELK_TYPE_U16 };
+	elk_value_t	v = space == ELK_COIL ?
+				(elk_value_t){ .kind = ELK_VALUE_BOOL, .value.as_bool = value != 0 } :
+				(elk_value_t){ .kind = ELK_VALUE_UINT, .value.as_u64 = value };
+
+	return elk_remote_write(ctx, name, &target, &v);
+}
+
+/** A remote read of one coil, discrete input or 16-bit register into a point of `dev`. */
+static inline elk_result_t
+ts_remote_read16(elk_t* ctx, const char* name, uint8_t unit, elk_space_t space, uint32_t address,
+		 elk_device_t* dev, elk_space_t into_space, uint32_t into_address)
+{
+	elk_target_t	target = { .id.modbus = { .space = space, .address = address }, .unit = unit,
+				   .type = space == ELK_COIL || space == ELK_DISCRETE ? ELK_TYPE_BOOL : ELK_TYPE_U16 };
+
+	return elk_remote_read(ctx, name, &target, dev, into_space, into_address);
+}
+
+
 #endif

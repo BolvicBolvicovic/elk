@@ -370,7 +370,7 @@ TEST(GatewayAnswersServerBusyWhenTheRemoteQueueIsFull)
 	ASSERT_EQ(gw_start(&gw, silent.port, 30000, 1, 0, ELK_TRANSPORT_TCP));
 	/* One request in flight and 16 queued behind it fill the remote. */
 	for (uint32_t i = 0; i < 17; i++)
-		ASSERT_EQ(elk_remote_write(gw.ctx, "plc", 0, ELK_HOLDING, 3, (uint16_t)i), ELK_OK);
+		ASSERT_EQ(ts_remote_write16(gw.ctx, "plc", 0, ELK_HOLDING, 3, (uint16_t)i), ELK_OK);
 	c = open_client(gw.port, ELK_TRANSPORT_TCP, 2000);
 	DEFER(ts_defer_client_close, &c);
 	ASSERT_EQ(c != NULL);

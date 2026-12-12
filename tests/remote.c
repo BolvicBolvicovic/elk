@@ -235,7 +235,7 @@ TEST(RemoteHubRemoveKeepsTheOtherIndices)
 	ASSERT_EQ(remote_hub_nth(hub, 1) == hub->remotes[2], true);
 	ASSERT_EQ(remote_hub_nth(hub, 2) == NULL, true);
 	ASSERT_EQ(hub->ops.ok(hub, 1), false);		/* a request to the gone place fails like a down remote */
-	ASSERT_EQ(hub->ops.write(hub, 1, 0, SPACE_COIL, 0, &(val_t){ .type = VAL_BOOL, .b = true }), false);
+	ASSERT_EQ(hub->ops.write(hub, 1, &(remote_target_t){ .space = SPACE_COIL, .type = VT_BOOL }, &(val_t){ .type = VAL_BOOL, .b = true }), false);
 	remote_hub_remove(hub, 2);			/* the last one: the free place before it goes too */
 	ASSERT_EQ(hub->count, 1u);
 	remote_hub_truncate(hub, 0);
@@ -473,10 +473,10 @@ forward_coil(void* user, elk_device_t* dev, const elk_access_t* access)
 	    access->address != 0 ||
 	    !access->values[0])
 		return;
-	(void)elk_remote_write(ctx, "plc", 0, ELK_HOLDING, 5, 1);
-	(void)elk_remote_write(ctx, "plc", 0, ELK_COIL, 4, 1);
-	(void)elk_remote_read(ctx, "plc", 0, ELK_INPUT, 3, dev, ELK_HOLDING, 7);
-	(void)elk_remote_read(ctx, "plc", 0, ELK_DISCRETE, 2, dev, ELK_COIL, 6);
+	(void)ts_remote_write16(ctx, "plc", 0, ELK_HOLDING, 5, 1);
+	(void)ts_remote_write16(ctx, "plc", 0, ELK_COIL, 4, 1);
+	(void)ts_remote_read16(ctx, "plc", 0, ELK_INPUT, 3, dev, ELK_HOLDING, 7);
+	(void)ts_remote_read16(ctx, "plc", 0, ELK_DISCRETE, 2, dev, ELK_COIL, 6);
 }
 
 TEST(RemoteHostRequestsFromACallbackReachThePlc)

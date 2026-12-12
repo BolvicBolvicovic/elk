@@ -33,8 +33,11 @@ struct remote_request_t
 	bool		write;
 	u8		unit;
 	u8		space;		/**< of the remote point */
+	value_type_t	type;		/**< reads: how the registers of the reply are decoded */
+	word_order_t	order;
+	byte_order_t	byte_order;
 	u8		pdu_len;
-	u8		pdu[5];
+	u8		pdu[14];	/**< FC 16 of 4 registers is the longest: 1 + 2 + 2 + 1 + 8 */
 	remote_dest_t	dest;		/**< reads */
 	bool		forward;	/**< a forwarded request of a gateway device */
 	remote_forward_t* fwd;		/**< its slot: request sent as is, reply stored there; NULL once cancelled */

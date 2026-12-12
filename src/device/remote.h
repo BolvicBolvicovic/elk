@@ -10,9 +10,11 @@
 #define REMOTE_H
 
 #include "device/device.h"
+#include "device/encode.h"
 #include "device/value.h"
 
 typedef struct remote_dest_t remote_dest_t;
+typedef struct remote_target_t remote_target_t;
 typedef struct remote_forward_t remote_forward_t;
 typedef enum remote_forward_state_t remote_forward_state_t;
 typedef struct remote_ops_t remote_ops_t;
@@ -52,6 +54,23 @@ struct remote_forward_t
 	u8			resp[REMOTE_PDU_MAX];
 };
 
+/**
+ * @brief The point of a remote a request is about: where it is and how its registers are laid out.
+ *
+ * Only Modbus remotes take requests, so a point is a table and an address. A bit table
+ * (`SPACE_COIL`, `SPACE_DISCRETE`) has type VT_BOOL; a register table has a numeric type that
+ * takes 1, 2 or 4 registers (never VT_STRING).
+ */
+struct remote_target_t
+{
+	u8		unit;		/**< unit id sent; 0 = the remote's default */
+	u8		space;		/**< numeric space_kind_t value */
+	u32		address;
+	value_type_t	type;
+	word_order_t	order;		/**< 32- and 64-bit types */
+	byte_order_t	byte_order;
+};
+
 /** @brief What remote_ops_t::age_ms returns for a remote that never answered. */
 #define REMOTE_AGE_NEVER	4294967295.0
 
@@ -70,10 +89,10 @@ struct remote_dest_t
 struct remote_ops_t
 {
 	remote_hub_t*	hub;
-	/** @brief Queues a write of one coil or holding register; false when the request was dropped. */
-	bool	(*write)(remote_hub_t* hub, u8 remote, u8 unit, space_kind_t space, u32 address, const val_t* value);
+	/** @brief Queues a write of one coil or holding point; false when the request was dropped. */
+	bool	(*write)(remote_hub_t* hub, u8 remote, const remote_target_t* target, const val_t* value);
 	/** @brief Queues a read of one point; its value is delivered to `dest` when the reply arrives. */
-	bool	(*read)(remote_hub_t* hub, u8 remote, u8 unit, space_kind_t space, u32 address, const remote_dest_t* dest);
+	bool	(*read)(remote_hub_t* hub, u8 remote, const remote_target_t* target, const remote_dest_t* dest);
 	/** @brief True when the last request of the remote got a reply. */
 	bool	(*ok)(remote_hub_t* hub, u8 remote);
 	/** @brief Milliseconds since the last reply, REMOTE_AGE_NEVER when there was none. */

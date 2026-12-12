@@ -46,7 +46,7 @@ def forward(access):
 dev.add_point("coil", 0, "bool", 0, on_write=forward)
 ```
 
-This is the `on-write` action of the [Remotes](../config/remote/index.md) example, written as a [point callback](python-hooks.md#point-callbacks). `remote_write()` queues a write of one coil or holding register; `remote_read()` queues a read of one point and stores the reply in a point of a device of the context (a bit into a coil or discrete input, a register into a register) like a host write. `unit=` addresses another unit behind the same connection. Neither call waits for the PLC, so both are safe in a hook or callback; they raise `ElkError` for an unknown remote, a bad argument or a full queue.
+This is the `on-write` action of the [Remotes](../config/remote/index.md) example, written as a [point callback](python-hooks.md#point-callbacks). `remote_write()` queues a write of one point: a coil, a 16-bit holding register or, with `type=` and the orders (`"u32"`, `"f32"`, `word_order="low-first"` and the others of [`Client.write()`](python-client.md)), 2 or 4 registers; the value must fit the type exactly and whole numbers above 2**53 are refused for the 64-bit types. `remote_read()` queues a read of one point, decodes it with the same `type=` and orders and stores the reply in a point of a device of the context (a bit into a coil or discrete input, a register into a register) like a host write. Strings cannot go through a remote. `unit=` addresses another unit behind the same connection. Neither call waits for the PLC, so both are safe in a hook or callback; they raise `ElkError` for an unknown remote, a bad argument or a full queue.
 
 ## Read its state
 

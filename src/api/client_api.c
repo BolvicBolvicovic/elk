@@ -4,6 +4,7 @@
  *        checking over the client transport.
  */
 #include "elk.h"
+#include "api/target.h"
 #include "util/rs485.h"
 #include "client/client.h"
 #include "modbus/bytes.h"
@@ -770,50 +771,6 @@ elk_client_canopen_request(elk_client_t* client, uint8_t unit, const uint8_t* re
 	return ELK_OK;
 }
 
-/** @brief The register type of a target; the ELK_RANGED flag of a copied point type is ignored. */
-static elk_value_type_t
-target_type(const elk_target_t* t)
-{
-	return (elk_value_type_t)(t->type & ELK_TYPE_MASK);
-}
-
-/** @brief Registers a target of this type occupies; 0 for a type that has no register layout. */
-static u32
-target_registers(const elk_target_t* t)
-{
-	switch (target_type(t))
-	{
-		case ELK_TYPE_U16:
-		case ELK_TYPE_S16:
-		{
-			return 1;
-		}
-		case ELK_TYPE_U32:
-		case ELK_TYPE_S32:
-		case ELK_TYPE_F32:
-		{
-			return 2;
-		}
-		case ELK_TYPE_U64:
-		case ELK_TYPE_S64:
-		case ELK_TYPE_F64:
-		{
-			return 4;
-		}
-		case ELK_TYPE_STRING:
-		{
-			return t->length >= 1 && t->length <= 123 ? t->length : 0;
-		}
-		case ELK_TYPE_BOOL:
-		case ELK_TYPE_MASK:
-		case ELK_RANGED:
-		default:
-		{
-			return 0;
-		}
-	}
-}
-
 /**
  * @brief Checks that the target can be reached over Modbus and says whether it is a bit table.
  *
@@ -849,9 +806,6 @@ target_check(elk_client_t* client, const elk_target_t* t, bool* bits, u32* count
 	}
 	return true;
 }
-
-static bool	value_as_integer(const elk_value_t* v, bool* neg, u64* mag);
-static bool	integer_fits(elk_value_type_t type, bool neg, u64 mag);
 
 /** @brief Parses the payload of an MQTT message as the target's type into @p value. */
 static elk_result_t
@@ -907,7 +861,7 @@ mqtt_payload_to_value(elk_client_t* client, const elk_target_t* target, const u8
 			return fail(client, ELK_ERR_FRAME, "the payload '%s' is not a whole number in the range of the type", text);
 		mag = mag * 10 + (u64)(*d - '0');
 	}
-	if (!integer_fits(type, neg, mag))
+	if (!target_integer_fits(type, neg, mag))
 		return fail(client, ELK_ERR_FRAME, "the payload '%s' is not a whole number in the range of the type", text);
 	if (type == ELK_TYPE_U16 || type == ELK_TYPE_U32 || type == ELK_TYPE_U64)
 	{
@@ -963,7 +917,7 @@ mqtt_value_to_payload(elk_client_t* client, const elk_target_t* target, const el
 
 		if (value->kind == ELK_VALUE_FLOAT)
 			d = value->value.as_f64;
-		else if (value_as_integer(value, &neg, &mag))
+		else if (target_value_as_integer(value, &neg, &mag))
 			d = neg ? -(double)mag : (double)mag;
 		else
 		{
@@ -974,12 +928,12 @@ mqtt_value_to_payload(elk_client_t* client, const elk_target_t* target, const el
 	}
 	else
 	{
-		if (!value_as_integer(value, &neg, &mag))
+		if (!target_value_as_integer(value, &neg, &mag))
 		{
 			fail(client, ELK_ERR_INVALID, "an integer takes a whole number");
 			return 0;
 		}
-		if (!integer_fits(type, neg, mag))
+		if (!target_integer_fits(type, neg, mag))
 		{
 			fail(client, ELK_ERR_INVALID, "the value is outside the range of the type");
 			return 0;
@@ -1117,88 +1071,6 @@ elk_client_read(elk_client_t* client, const elk_target_t* target, elk_value_t* v
 	return ELK_OK;
 }
 
-/** @brief A number as a sign and a magnitude when it is a whole number that fits 64 bits; false otherwise. */
-static bool
-value_as_integer(const elk_value_t* v, bool* neg, u64* mag)
-{
-	switch (v->kind)
-	{
-		case ELK_VALUE_UINT:
-		{
-			*neg = false;
-			*mag = v->value.as_u64;
-			return true;
-		}
-		case ELK_VALUE_INT:
-		{
-			*neg = v->value.as_s64 < 0;
-			*mag = *neg ? (u64)0 - (u64)v->value.as_s64 : (u64)v->value.as_s64;
-			return true;
-		}
-		case ELK_VALUE_FLOAT:
-		{
-			double	f = v->value.as_f64;
-			double	g = f < 0 ? -f : f;
-
-			if (!(g < 18446744073709551616.0) ||	/* also NaN */
-			    (double)(u64)g != g)
-				return false;
-			*mag = (u64)g;
-			*neg = f < 0 && *mag != 0;
-			return true;
-		}
-		case ELK_VALUE_BOOL:
-		case ELK_VALUE_TEXT:
-		default:
-		{
-			return false;
-		}
-	}
-}
-
-/** @brief Whether the whole number sign/mag lies in the range of an integer register type. */
-static bool
-integer_fits(elk_value_type_t type, bool neg, u64 mag)
-{
-	switch (type)
-	{
-		case ELK_TYPE_U16:
-		{
-			return !neg && mag <= 0xFFFF;
-		}
-		case ELK_TYPE_S16:
-		{
-			return mag <= (neg ? 0x8000u : 0x7FFFu);
-		}
-		case ELK_TYPE_U32:
-		{
-			return !neg && mag <= 0xFFFFFFFFu;
-		}
-		case ELK_TYPE_S32:
-		{
-			return mag <= (neg ? 0x80000000u : 0x7FFFFFFFu);
-		}
-		case ELK_TYPE_U64:
-		{
-			return !neg;
-		}
-		case ELK_TYPE_S64:
-		{
-			return mag <= (neg ? (u64)1 << 63 : ((u64)1 << 63) - 1);
-		}
-		case ELK_TYPE_F32:
-		case ELK_TYPE_F64:
-		case ELK_TYPE_BOOL:
-		case ELK_TYPE_STRING:
-		case ELK_TYPE_MASK:
-		case ELK_RANGED:
-		default:
-		{
-			return false;
-		}
-	}
-}
-
 elk_result_t
 elk_client_write(elk_client_t* client, const elk_target_t* target, const elk_value_t* value)
 {
@@ -1251,7 +1123,7 @@ elk_client_write(elk_client_t* client, const elk_target_t* target, const elk_val
 
 		if (value->kind == ELK_VALUE_FLOAT)
 			d = value->value.as_f64;
-		else if (value_as_integer(value, &neg, &mag))
+		else if (target_value_as_integer(value, &neg, &mag))
 			d = neg ? -(double)mag : (double)mag;
 		else
 			return fail(client, ELK_ERR_INVALID, "a float register takes a number");
@@ -1262,9 +1134,9 @@ elk_client_write(elk_client_t* client, const elk_target_t* target, const elk_val
 		bool	neg = false;
 		u64	mag = 0;
 
-		if (!value_as_integer(value, &neg, &mag))
+		if (!target_value_as_integer(value, &neg, &mag))
 			return fail(client, ELK_ERR_INVALID, "an integer register takes a whole number");
-		if (!integer_fits(target_type(target), neg, mag))
+		if (!target_integer_fits(target_type(target), neg, mag))
 			return fail(client, ELK_ERR_INVALID, "the value is outside the range of the type");
 		if (target_type(target) == ELK_TYPE_U64 ||
 		    target_type(target) == ELK_TYPE_S64)

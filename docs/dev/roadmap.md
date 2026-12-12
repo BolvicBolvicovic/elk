@@ -109,10 +109,16 @@ report.
   the function code and encode or decode the registers; the per-function-code calls stay for raw
   registers and the other function codes. The MQTT client transport is there too: a read returns
   the retained value of a topic (one exchange, no polling, no waiting for a change; a topic with
-  none is `ELK_ERR_NO_VALUE`) and a write publishes. Still open: the publisher does not set the
-  retain flag, so elk's own topics hold nothing for a read (decide whether it should, and whether
-  per remote); TLS and authentication for the MQTT client; and the remotes (`elk_remote_write()`, `elk_remote_read()`, `remote-write`, `remote-read`),
-  which still take a Modbus unit, table and address and should take the same target.
+  none is `ELK_ERR_NO_VALUE`) and a write publishes. The remotes take the same target too:
+  `elk_remote_write()` and `elk_remote_read()` (and `Context.remote_write()`/`remote_read()`) carry a
+  target and a typed value over a Modbus remote, so a 32- or 64-bit type goes in one request of
+  2 or 4 registers; the statements stay one 16-bit register or bit for now. Still open: the
+  `remote-write`/`remote-read` statements with a type and orders (they reuse the point grammar of the
+  config), what an MQTT remote does with a request (it is a publisher today and refuses them; a
+  write to a topic and a read of a retained one would go through its own session, not the
+  publisher's), the publisher does not set the retain flag, so elk's own topics hold nothing for a
+  read (decide whether it should, and whether per remote), and TLS and authentication for the MQTT
+  client.
 - Later, not designed yet: user-defined protocols (`(define-protocol "my-protocol" ...)` in
   [profiles/test.scm](https://github.com/BolvicBolvicovic/elk/blob/main/profiles/test.scm)) so a
   private protocol can be described in config; protocols land as internal adapters first, and this
