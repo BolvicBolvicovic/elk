@@ -16,38 +16,10 @@
 #include "vlib/c_types.h"
 #include <stdbool.h>
 
-typedef struct client_options_t client_options_t;
 typedef struct client_mqtt_t client_mqtt_t;
 typedef struct client_sub_t client_sub_t;
 typedef struct elk_mailbox_t mailbox_t;
 typedef struct elk_client_t client_t;
-
-/** @brief Client settings; strings are copied by client_new(). */
-struct client_options_t
-{
-	elk_transport_t	transport;		/**< a network transport, ELK_TRANSPORT_RTU_DEVICE or ELK_TRANSPORT_ASCII_DEVICE */
-	const char*	address;		/**< IP literal or host name (resolved at connect time); NULL = 127.0.0.1 */
-	u16		port;		/**< 0 is 802 with TLS and invalid otherwise */
-	const char*	path;		/**< serial transports */
-	u32		baud;		/**< serial transports; 0 keeps the device's speed */
-	u32		data_bits;	/**< serial transports: 7 or 8 */
-	parity_t	parity;
-	u32		stop_bits;	/**< serial transports: 1 or 2 */
-	u32		timeout_ms;	/**< per attempt; 0 = 1000 */
-	u32		retries;	/**< extra attempts after a timeout */
-	u32		byte_timeout_ms; /**< stream carriers: longest gap between the bytes of a reply; 0 = off */
-	bool		tls;		/**< TLS over TCP: ELK_TRANSPORT_TCP only, needs a build with TLS */
-	const char*	tls_ca_file;	/**< PEM; NULL = the system trust store */
-	const char*	tls_cert_file;	/**< PEM client certificate, or NULL */
-	const char*	tls_key_file;	/**< PEM key; NULL = the key is in tls_cert_file */
-	const char*	tls_server_name; /**< name to check and send as SNI; NULL = address */
-	bool		tls_verify;	/**< check the server certificate */
-	const char*	client_id;	/**< ELK_TRANSPORT_MQTT: the client id, 1 to 64 bytes; NULL = "elk-client" */
-	bool		retain;		/**< ELK_TRANSPORT_MQTT: publishes set the retain flag */
-	const char*	username;	/**< ELK_TRANSPORT_MQTT: user name of the CONNECT, 1 to 127 bytes; NULL = none */
-	const char*	password;	/**< ELK_TRANSPORT_MQTT: password, 1 to 127 bytes; needs a user name; NULL = none */
-	os_rs485_t	rs485;		/**< serial modes: RS-485 direction control; other modes reject anything but RS485_OFF */
-};
 
 /** @brief Subscriptions a client holds. */
 enum
@@ -86,7 +58,7 @@ struct client_mqtt_t
  * @param out Receives the client, NULL on failure.
  * @return ELK_OK, ELK_ERR_INVALID, ELK_ERR_NOMEM or ELK_ERR_UNSUPPORTED.
  */
-elk_result_t	client_new(const client_options_t* options, client_t** out);
+elk_result_t	client_new(const elk_client_options_t* options, client_t** out);
 
 /** @brief Closes the connection and releases the client's memory; NULL is ignored. */
 void		client_free(client_t* c);

@@ -141,10 +141,10 @@ elk_probe(const elk_endpoint_options_t* options, uint8_t unit_id, uint32_t timeo
 	{
 		/* A real echo over TLS, without a client certificate and without verifying the
 		 * endpoint: the probe only asks whether the local listener is alive. */
-		client_options_t	co = { .transport            = ELK_TRANSPORT_TCP,
+		elk_client_options_t	co = { .transport            = ELK_TRANSPORT_TCP,
 					       .address         = host,
 					       .port            = options->port,
-					       .tls             = true,
+					       .tls_enabled     = true,
 					       .timeout_ms      = timeout_ms };
 		client_t*		client = NULL;
 		u8			reply[MODBUS_MAX_PDU];

@@ -33,37 +33,13 @@ elk_client_options_defaults(void)
 elk_result_t
 elk_client_open(const elk_client_options_t* options, elk_client_t** out)
 {
-	client_options_t o;
-
 	*out = NULL;
 	if (!options)
 	{
 		client_detached_errorf("options are required");
 		return ELK_ERR_INVALID;
 	}
-	o.transport       = options->transport;
-	o.address    = options->address;
-	o.port       = options->port;
-	o.path       = options->path;
-	o.baud       = options->baud;
-	o.data_bits  = options->data_bits;
-	o.parity     = (parity_t)options->parity;
-	o.stop_bits  = options->stop_bits;
-	o.tls        = options->tls_enabled;
-	o.timeout_ms = options->timeout_ms;
-	o.retries    = options->retries;
-	o.byte_timeout_ms = options->byte_timeout_ms;
-	o.tls_ca_file     = options->tls_ca_file;
-	o.tls_cert_file   = options->tls_cert_file;
-	o.tls_key_file    = options->tls_key_file;
-	o.tls_server_name = options->tls_server_name;
-	o.tls_verify      = options->tls_verify;
-	o.client_id       = options->client_id;
-	o.retain          = options->retain;
-	o.username        = options->username;
-	o.password        = options->password;
-	o.rs485           = rs485_from_public(&options->rs485);
-	return client_new(&o, out);
+	return client_new(options, out);
 }
 
 void

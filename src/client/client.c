@@ -22,6 +22,7 @@
 #include "os/os_wait.h"
 #include "util/log.h"
 #include "util/mqtt_wire.h"
+#include "util/rs485.h"
 #include "util/transport.h"
 #include "util/serial_rts.h"
 #include "vlib/arena.h"
@@ -72,7 +73,8 @@ enum
 struct elk_client_t
 {
 	arena_t*	arena;
-	client_options_t o;
+	elk_client_options_t o;
+	os_rs485_t	rs485;		/* o.rs485 in the internal type */
 	char		host[CLIENT_HOST_MAX];
 	char		path[CLIENT_PATH_MAX];
 	os_addr_t	addrs[CLIENT_ADDR_MAX];	/* the literal, or what the last resolve returned */
@@ -188,7 +190,7 @@ is_ascii(const client_t* c)
 }
 
 elk_result_t
-client_new(const client_options_t* options, client_t** out)
+client_new(const elk_client_options_t* options, client_t** out)
 {
 	arena_t*	arena;
 	client_t*	c;
@@ -208,14 +210,14 @@ client_new(const client_options_t* options, client_t** out)
 		client_detached_errorf("transport %d is not a client transport", (int)options->transport);
 		return ELK_ERR_INVALID;
 	}
-	if (options->tls &&
+	if (options->tls_enabled &&
 	    options->transport != ELK_TRANSPORT_TCP &&
 	    options->transport != ELK_TRANSPORT_MQTT)
 	{
 		client_detached_errorf("TLS is only available for the tcp and mqtt transports");
 		return ELK_ERR_INVALID;
 	}
-	if (options->tls && !net_tls_supported())
+	if (options->tls_enabled && !net_tls_supported())
 	{
 		client_detached_errorf("TLS is not available: built without TLS support");
 		return ELK_ERR_UNSUPPORTED;
@@ -231,6 +233,7 @@ client_new(const client_options_t* options, client_t** out)
 	}
 	c->arena = arena;
 	c->o     = *options;
+	c->rs485 = rs485_from_public(&options->rs485);
 	c->sock  = OS_SOCKET_INVALID;
 	c->ser   = OS_SERIAL_INVALID;
 	c->slave = OS_SERIAL_INVALID;
@@ -238,14 +241,14 @@ client_new(const client_options_t* options, client_t** out)
 		c->o.timeout_ms = CLIENT_DEFAULT_TIMEOUT_MS;
 
 	if (!is_serial(c) &&
-	    options->rs485.mode != RS485_OFF)
+	    c->rs485.mode != RS485_OFF)
 	{
 		client_detached_errorf("rs485 is only valid in the serial modes");
 		goto bad;
 	}
 	if (is_serial(c))
 	{
-		if (!os_rs485_valid(&options->rs485))
+		if (!os_rs485_valid(&c->rs485))
 		{
 			client_detached_errorf("invalid RS-485 settings (rs485 off, kernel or rts, RTS delays 0 to 100000 us, set_rts only with rts)");
 			goto bad;
@@ -267,7 +270,7 @@ client_new(const client_options_t* options, client_t** out)
 		if ((options->data_bits != 7 && options->data_bits != 8) ||
 		    (is_rtu(c) && options->data_bits != 8) ||
 		    (options->stop_bits != 1 && options->stop_bits != 2) ||
-		    options->parity > PARITY_SPACE ||
+		    options->parity > ELK_PARITY_SPACE ||
 		    (options->baud != 0 && !os_baud_is_standard(options->baud)))
 		{
 			client_detached_errorf("invalid serial line settings (8 data bits for RTU, 7 or 8 "
@@ -280,10 +283,10 @@ client_new(const client_options_t* options, client_t** out)
 	}
 
 	host = options->address ? options->address : "127.0.0.1";
-	if (options->port == 0 && options->tls)
+	if (options->port == 0 && options->tls_enabled)
 		c->o.port = CLIENT_TLS_PORT;
 	if (options->port == 0 && options->transport == ELK_TRANSPORT_MQTT)
-		c->o.port = options->tls ? CLIENT_MQTT_TLS_PORT : CLIENT_MQTT_PORT;
+		c->o.port = options->tls_enabled ? CLIENT_MQTT_TLS_PORT : CLIENT_MQTT_PORT;
 	if (c->o.port == 0)
 	{
 		client_detached_errorf("a port is required");
@@ -328,7 +331,7 @@ client_new(const client_options_t* options, client_t** out)
 			snprintf(c->mqtt.password, sizeof(c->mqtt.password), "%s", options->password);
 		snprintf(c->mqtt.id, sizeof(c->mqtt.id), "%s", id);
 	}
-	if (options->tls)
+	if (options->tls_enabled)
 	{
 		const char*		name = options->tls_server_name ? options->tls_server_name : host;
 		net_tls_client_config_t	config = { .ca_certificate = options->tls_ca_file,
@@ -484,15 +487,15 @@ step_connect(client_t* c)
 		if (is_serial(c))
 		{
 			c->ser = os_serial_open(false, "client", c->path, c->o.baud, c->o.data_bits,
-						c->o.parity, c->o.stop_bits, &c->slave, NULL, 0);
+						(parity_t)c->o.parity, c->o.stop_bits, &c->slave, NULL, 0);
 			if (c->ser == OS_SERIAL_INVALID)
 				return fail(c, ELK_ERR_IO, "cannot open serial device '%s'", c->path);
-			if (c->o.rs485.mode != RS485_OFF)
+			if (c->rs485.mode != RS485_OFF)
 			{
-				bool manual = c->o.rs485.mode == RS485_RTS;
+				bool manual = c->rs485.mode == RS485_RTS;
 
-				if (!(manual ? serial_rts_open(c->ser, &c->o.rs485) :
-					       os_serial_rs485(c->ser, &c->o.rs485)))
+				if (!(manual ? serial_rts_open(c->ser, &c->rs485) :
+					       os_serial_rs485(c->ser, &c->rs485)))
 				{
 					elk_result_t rc = fail(c, ELK_ERR_IO, "RS-485 %s refused by %s: %s",
 								  manual ? "RTS control" : "mode", c->path,
@@ -503,9 +506,9 @@ step_connect(client_t* c)
 					return rc;
 				}
 			}
-			serial_rts_init(&c->rts, c->ser, &c->o.rs485,
+			serial_rts_init(&c->rts, c->ser, &c->rs485,
 					c->o.baud ? c->o.baud : os_serial_baud(c->ser),
-					serial_char_bits(c->o.data_bits, c->o.parity, c->o.stop_bits));
+					serial_char_bits(c->o.data_bits, (parity_t)c->o.parity, c->o.stop_bits));
 			c->connected = true;
 			c->op        = OP_SEND;
 			return ELK_PENDING;
@@ -568,7 +571,7 @@ step_connect(client_t* c)
 		}
 		if (!is_datagram(c))
 			(void)os_tcp_nodelay(c->sock);
-		if (!c->o.tls)
+		if (!c->o.tls_enabled)
 		{
 			c->connected = true;
 			c->op        = OP_SEND;
