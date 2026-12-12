@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>elk — Modbus Device Simulator</title>
+<title>elk — Industrial device simulator and test toolkit</title>
 <meta name="description" content="A simulator and test toolkit for industrial devices. Describe a device in a small text file; elk serves it over Modbus and publishes it to MQTT, and tests the PLCs, gateways and SCADA around it.">
 <script>try{var t=localStorage.getItem('elk-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
 <link rel="icon" href="docs/assets/elk-logo.svg" type="image/svg+xml">
@@ -106,6 +106,7 @@
     gap: .75rem;
     align-items: center;
   }
+  .lp-hero > *, .lp-quickstart > * { min-width: 0; }
   .lp-hero-code .code {
     margin: 0;
     box-shadow: var(--shadow);
@@ -301,10 +302,10 @@
   <!-- Hero -->
   <section class="lp-hero">
     <div>
-      <span class="lp-badge">TCP &middot; UDP &middot; RTU &middot; ASCII &middot; TLS</span>
-      <h1>Simulate any Modbus device from a text file.</h1>
+      <span class="lp-badge">Modbus &middot; MQTT &middot; TLS &middot; C &middot; Python</span>
+      <h1>Simulate industrial devices from a text file.</h1>
       <p class="lp-sub">
-        Describe registers, realistic sensor behaviours, state machines, and wire faults in a concise config file. <code>elk</code> impersonates the device over network or serial so you can test your SCADA, PLC, or gateway without hardware.
+        Describe registers, realistic sensor behaviours, state machines, and wire faults in a short config file. <code>elk</code> serves the device over Modbus and publishes it to MQTT, and can act as the master of a real PLC, so you can test your SCADA, PLC, or gateway without hardware.
       </p>
       <div class="lp-cta-row">
         <a class="lp-btn lp-btn-primary" href="docs/index.html">Read the Docs</a>
@@ -317,13 +318,14 @@
       <div class="code" data-lang="scheme">
         <span class="code-lang">device.scm</span>
         <pre><code><span class="tk-c">; Serve a simulated Modbus TCP device on port 1502</span>
-(<span class="tk-k">endpoint</span> (<span class="tk-a">mode</span> tcp) (<span class="tk-a">port</span> <span class="tk-n">1502</span>))
+(<span class="tk-k">endpoint</span> <span class="tk-s">"pumps"</span> (<span class="tk-a">transport</span> tcp) (<span class="tk-a">port</span> <span class="tk-n">1502</span>))
 
-(<span class="tk-k">device</span>
-  (<span class="tk-a">name</span> <span class="tk-s">"Pump Station #1"</span>)
+(<span class="tk-k">device</span> <span class="tk-s">"pump-station-1"</span>
   (<span class="tk-a">id</span> (<span class="tk-a">modbus</span> <span class="tk-n">1</span>))
-  (<span class="tk-a">point</span> <span class="tk-s">"flow"</span> (<span class="tk-a">modbus</span> (<span class="tk-a">holding</span> <span class="tk-n">0</span>)) <span class="tk-a">readable</span> (<span class="tk-f">static</span> <span class="tk-n">42</span>))
-  (<span class="tk-a">point</span> <span class="tk-s">"level"</span> (<span class="tk-a">modbus</span> (<span class="tk-a">holding</span> <span class="tk-n">1</span>)) <span class="tk-a">readable</span> (<span class="tk-f">ramp</span> (<span class="tk-a">from</span> <span class="tk-n">0</span>) (<span class="tk-a">to</span> <span class="tk-n">100</span>) (<span class="tk-a">step</span> <span class="tk-n">10</span>) (<span class="tk-a">every-ms</span> <span class="tk-n">1000</span>)))
+  (<span class="tk-a">point</span> <span class="tk-s">"flow"</span> (<span class="tk-a">id</span> (<span class="tk-a">modbus</span> (<span class="tk-a">holding</span> <span class="tk-n">0</span>))) (<span class="tk-f">static</span> <span class="tk-n">42</span>) <span class="tk-a">readable</span> <span class="tk-a">writable</span>)
+  (<span class="tk-a">point</span> <span class="tk-s">"level"</span> (<span class="tk-a">id</span> (<span class="tk-a">modbus</span> (<span class="tk-a">holding</span> <span class="tk-n">1</span>)))
+    (<span class="tk-f">ramp</span> (<span class="tk-a">from</span> <span class="tk-n">0</span>) (<span class="tk-a">to</span> <span class="tk-n">100</span>) (<span class="tk-a">step</span> <span class="tk-n">10</span>) (<span class="tk-a">every-ms</span> <span class="tk-n">1000</span>) (<span class="tk-a">mode</span> wrap))
+    <span class="tk-a">readable</span> <span class="tk-a">writable</span>)
   (<span class="tk-a">fault</span> (<span class="tk-a">kind</span> delay) (<span class="tk-a">delay-ms</span> <span class="tk-n">150</span>) (<span class="tk-a">percent</span> <span class="tk-n">5</span>)))</code></pre>
       </div>
     </div>
@@ -362,8 +364,8 @@
   <section id="features" aria-label="Key capabilities">
     <div class="lp-grid">
       <div class="lp-card">
-        <h3>10 Transports</h3>
-        <p>Modbus TCP (with optional TLS), UDP, and RTU or ASCII over serial devices, PTYs, TCP, or UDP.</p>
+        <h3>Modbus and MQTT</h3>
+        <p>Ten Modbus transports (TCP with optional TLS, UDP, RTU and ASCII over serial, PTY, TCP or UDP), and MQTT publishing with retain, credentials and TLS.</p>
       </div>
       <div class="lp-card">
         <h3>Realistic Data &amp; State</h3>
@@ -374,8 +376,16 @@
         <p>Test client resilience with scheduled or probabilistic delays, dropped frames, exceptions, and disconnects.</p>
       </div>
       <div class="lp-card">
+        <h3>Real PLCs, too</h3>
+        <p>Use elk as the master of a real PLC, so actions and machines can drive it, with health reporting for every endpoint and remote.</p>
+      </div>
+      <div class="lp-card">
+        <h3>Observable</h3>
+        <p>Health and readiness endpoints, Prometheus metrics, JSON logs, and a runtime control API.</p>
+      </div>
+      <div class="lp-card">
         <h3>C &amp; Python Libraries</h3>
-        <p>Run as a standalone binary, Docker container, or embed the simulator and Modbus client in C and Python tests.</p>
+        <p>Run as a binary or Docker container, or embed the simulator and a Modbus client in C and Python tests.</p>
       </div>
     </div>
   </section>
