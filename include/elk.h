@@ -2906,6 +2906,7 @@ struct elk_client_options_t
 	const char*	tls_server_name; /**< TLS: name to verify and send as SNI; NULL = address */
 	bool		tls_verify;	/**< TLS: verify the server certificate (the default); false trusts anyone */
 	elk_rs485_options_t rs485;	/**< serial modes only (other modes reject anything but `mode` ELK_RS485_OFF): RS-485 direction control */
+	bool		retain;		/**< ELK_TRANSPORT_MQTT: set the retain flag of what is published (elk_client_write(), or a remote's device publishes), so the broker holds the last value for a later read */
 	const char*	client_id;	/**< ELK_TRANSPORT_MQTT: the MQTT client id, 1 to 64 bytes (a broker drops the older connection of a repeated id); NULL = "elk-client" */
 };
 
@@ -3416,7 +3417,7 @@ ELK_API elk_result_t	elk_client_read(elk_client_t* client, uint8_t unit, const e
  * value as elk_value_to_registers() does. The value must be of the type of the target: nothing is
  * converted, so there is no silent loss. The discrete and input tables are read-only.
  *
- * Over MQTT the value is published to the topic in `id.mqtt` (QoS 0, retain clear) as the text the
+ * Over MQTT the value is published to the topic in `id.mqtt` (QoS 0, with the retain flag of the options' `retain`) as the text the
  * publisher uses (`true` or `false`, decimal digits, the shortest text that parses back for a float, the
  * text itself), and a PINGREQ behind the PUBLISH checks that the broker took it.
  *

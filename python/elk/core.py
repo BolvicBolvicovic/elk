@@ -3240,7 +3240,7 @@ class Context:
                    byte_timeout_ms: int = 0, tls: bool = False, tls_ca_file: Optional[str] = None,
                    tls_cert_file: Optional[str] = None, tls_key_file: Optional[str] = None,
                    tls_server_name: Optional[str] = None, tls_verify: bool = True,
-                   rs485: Optional[Rs485Options] = None) -> RemoteInfo:
+                   rs485: Optional[Rs485Options] = None, retain: bool = False) -> RemoteInfo:
         """@brief Declares a remote: a real PLC this context is the master of (the `(remote ...)` form of a config).
 
         Point actions and machines reach it with `remote-write`, `remote-read`, `remote-ok?` and
@@ -3268,13 +3268,14 @@ class Context:
         @param tls_server_name TLS: name to verify and send as SNI; None is `address`.
         @param tls_verify TLS: verify the server certificate (the default); False trusts anyone.
         @param rs485 Serial transports: RS-485 direction control, an Rs485Options; None is off.
+        @param retain `"mqtt"` transport: set the retain flag of every publish, so the broker keeps the last value of each topic for a later read.
         @return The state of the new remote.
         @throws ElkError If the name is taken or invalid, the limit of 8 is reached, the options are invalid or
                 the address is not an IP address.
         """
         c = _client_options(transport, address, port, timeout_ms, retries, path, baud, data_bits, parity, stop_bits,
                             byte_timeout_ms, tls, tls_ca_file, tls_cert_file, tls_key_file, tls_server_name,
-                            tls_verify, rs485)
+                            tls_verify, rs485, None, retain)
         with self._lock:
             self._check_open()
             code = lib.elk_context_add_remote(self._h, _text(name), ctypes.byref(c), _u(unit, "unit", 256))
@@ -4099,7 +4100,7 @@ class Mailbox:
 
 def _client_options(transport, address, port, timeout_ms, retries, path, baud, data_bits, parity, stop_bits,
                     byte_timeout_ms, tls, tls_ca_file, tls_cert_file, tls_key_file, tls_server_name,
-                    tls_verify, rs485=None, client_id=None):
+                    tls_verify, rs485=None, client_id=None, retain=False):
     """Builds the elk_client_options_t of Client and Context.add_remote()."""
     c = _lib.ClientOptionsC()
     c.transport = int(_coerce(Transport, transport, "transport"))
@@ -4124,6 +4125,7 @@ def _client_options(transport, address, port, timeout_ms, retries, path, baud, d
         raise ElkError(f"rs485 must be an Rs485Options or None, got {rs485!r}")
     c.rs485 = (rs485 or Rs485Options())._to_c()
     c.client_id = _text(client_id)
+    c.retain = bool(retain)
     return c
 
 
@@ -4163,6 +4165,7 @@ class Client:
     @param tls_verify Check the server certificate (the default); False trusts anyone.
     @param rs485 Serial transports: RS-485 direction control, an Rs485Options (its `set_rts` callback runs on the calling thread with the client's lock held); None is off; other transports reject anything but mode off.
     @param client_id `"mqtt"` transport: the MQTT client id, 1 to 64 bytes; `"elk-client"` when None.
+    @param retain `"mqtt"` transport: set the retain flag of what `write()` publishes, so the broker keeps the last value for a later `read()`.
     @throws ElkError If the options are invalid (not an address or host name, a server-only transport, ...).
 
     `address` may be a name: it is resolved when the client connects, which blocks for as long as the
@@ -4177,12 +4180,12 @@ class Client:
                  tls_ca_file: Optional[str] = None, tls_cert_file: Optional[str] = None,
                  tls_key_file: Optional[str] = None, tls_server_name: Optional[str] = None,
                  tls_verify: bool = True, rs485: Optional[Rs485Options] = None,
-                 client_id: Optional[str] = None):
+                 client_id: Optional[str] = None, retain: bool = False):
         self._h = None
         self._lock = threading.RLock()
         c = _client_options(transport, address, port, timeout_ms, retries, path, baud, data_bits, parity,
                             stop_bits, byte_timeout_ms, tls, tls_ca_file, tls_cert_file, tls_key_file,
-                            tls_server_name, tls_verify, rs485, client_id)
+                            tls_server_name, tls_verify, rs485, client_id, retain)
         self.unit = _u(unit, "unit", 256)
         self._rs485 = rs485  # keeps the RTS callback alive
         out = ctypes.c_void_p()
@@ -4378,7 +4381,7 @@ class Client:
         @param byte_order A ByteOrder or its name.
         @param unit Unit id; the client's default when None.
         @param mqtt `"mqtt"` transport: the topic to publish to (instead of `space` and `address`); the value is
-            sent as text (`true`/`false`, decimal digits, the shortest round-trip float, the text), QoS 0, not retained.
+            sent as text (`true`/`false`, decimal digits, the shortest round-trip float, the text), QoS 0, retained when the client was opened with `retain=True`.
         @throws ElkError With Status.INVALID for a value that does not fit the target.
         @throws ModbusException If the server answered with an exception.
         """
@@ -4662,6 +4665,7 @@ class AsyncClient:
     @param tls_verify Check the server certificate (the default).
     @param rs485 Serial transports: RS-485 direction control, an Rs485Options or None (see Client).
     @param client_id `"mqtt"` transport: the MQTT client id (see Client).
+    @param retain `"mqtt"` transport: set the retain flag of what `write()` publishes (see Client).
     @throws ElkError If the options are invalid.
     """
 
@@ -4673,10 +4677,10 @@ class AsyncClient:
                  tls_ca_file: Optional[str] = None, tls_cert_file: Optional[str] = None,
                  tls_key_file: Optional[str] = None, tls_server_name: Optional[str] = None,
                  tls_verify: bool = True, rs485: Optional[Rs485Options] = None,
-                 client_id: Optional[str] = None):
+                 client_id: Optional[str] = None, retain: bool = False):
         self._client = Client(transport, address, port, unit, timeout_ms, retries, path, baud, data_bits,
                               parity, stop_bits, byte_timeout_ms, tls, tls_ca_file, tls_cert_file,
-                              tls_key_file, tls_server_name, tls_verify, rs485, client_id)
+                              tls_key_file, tls_server_name, tls_verify, rs485, client_id, retain)
         self._pool: Optional[concurrent.futures.ThreadPoolExecutor] = concurrent.futures.ThreadPoolExecutor(
             max_workers=1, thread_name_prefix="elk-client")
 

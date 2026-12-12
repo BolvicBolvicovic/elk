@@ -8,12 +8,13 @@ Publishes the MQTT points of the simulated devices to a broker when their value 
 (remote "NAME"
   (transport mqtt)
   (address "IP")   ; optional, default "127.0.0.1"
-  (port N))        ; optional, default 1883
+  (port N)         ; optional, default 1883
+  (retain #t))     ; optional, default #f
 ```
 
 ## Default
 
-`address "127.0.0.1"`, `port 1883`.
+`address "127.0.0.1"`, `port 1883`, `retain #f`.
 
 ## Valid in
 
@@ -47,7 +48,8 @@ published. No two points may publish at the same topic, compared as published: `
 `c` on two devices. The check covers the devices of earlier files of the context too.
 
 **When it publishes.** A point is published when its value changes, once per change, with QoS 0 and
-the retain flag clear. After every connection elk publishes the points once more, so a fresh broker
+the retain flag clear, or set with `(retain #t)`: then the broker keeps the last value of every topic and hands
+it to a client that subscribes later or reads it with [`elk_client_read()`](../../library/library-client.md#talking-to-an-mqtt-broker). After every connection elk publishes the points once more, so a fresh broker
 connection has the current values. Devices and points added after elk connected (another
 config file, or the C and Python calls) are published too, from the next poll on. Every changed point is published however many change at
 once: elk queues up to 16 publishes on the connection, and the rest go out as soon as the broker
@@ -78,6 +80,7 @@ request. The protocol-neutral [`error`](../faults/error.md) has no per-message c
 ## Errors
 
 - `remote 'NAME': unit-id is not valid for the mqtt transport (the publisher polls the devices itself)`: remove the client option; `timeout-ms`, `retries` and `byte-timeout-ms` give the same error.
+- `remote 'NAME': retain is only valid for the mqtt transport`: remove the key from a Modbus remote.
 - `remote 'NAME': path is not valid for the mqtt transport`: a broker is a network connection, not a serial line.
 - `remote 'NAME': tls is not valid for the mqtt transport yet`: MQTT is plain TCP for now.
 - `remote 'NAME': address 'ADDRESS' must be an IP address (a name would be resolved while the servers wait)`: write the broker address as an IP literal.

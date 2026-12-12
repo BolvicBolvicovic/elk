@@ -70,14 +70,14 @@ mqtt_connect_frame(u8* out, const char* client_id, u16 keepalive_s)
 }
 
 u32
-mqtt_publish_frame(u8* out, u32 cap, const char* topic, const u8* payload, u32 payload_len)
+mqtt_publish_frame(u8* out, u32 cap, const char* topic, const u8* payload, u32 payload_len, bool retain)
 {
 	u32	topic_len = (u32)strlen(topic);
 	u32	len = 0;
 
 	if (5 + 2 + topic_len + payload_len > cap)
 		return 0;
-	out[len++] = MQTT_PUBLISH;
+	out[len++] = (u8)(MQTT_PUBLISH | (retain ? 1 : 0));
 	len += mqtt_varint(2 + topic_len + payload_len, out + len);
 	mqtt_string(out, &len, topic, topic_len);
 	memcpy(out + len, payload, payload_len);

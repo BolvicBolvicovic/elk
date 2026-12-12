@@ -304,7 +304,7 @@ write_once(client_t* c, const char* topic, const u8* payload, u32 len)
 
 	if (st != ELK_OK)
 		return st;
-	n = mqtt_publish_frame(frame, sizeof(frame), topic, payload, len);
+	n = mqtt_publish_frame(frame, sizeof(frame), topic, payload, len, client_mqtt_state(c)->retain);
 	if (n == 0)
 	{
 		client_set_error(c, "the topic and payload of a publish take at most %d bytes", PACKET_MAX);

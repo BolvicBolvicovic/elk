@@ -69,7 +69,7 @@ config_remote_parse(form_ctx_t* ctx, s7_pointer form, arena_t* arena, config_t* 
 	static const char* const keys[] = { "transport", "address", "port", "path", "baud", "data-bits", "parity",
 					    "stop-bits", "rs485", "rts-active", "rts-delay-before-us",
 					    "rts-delay-after-us", "unit-id", "timeout-ms", "retries",
-					    "byte-timeout-ms", "tls" };
+					    "byte-timeout-ms", "tls", "retain" };
 	static const char* const network_only[] = { "address", "port", "tls" };
 	static const char* const serial_only[] = { "path", "baud", "data-bits", "parity", "stop-bits", "rs485",
 					      "rts-active", "rts-delay-before-us", "rts-delay-after-us" };
@@ -146,6 +146,8 @@ config_remote_parse(form_ctx_t* ctx, s7_pointer form, arena_t* arena, config_t* 
 		if (!form_is_absent(ctx, form_find(ctx, options, "tls")))
 			return form_fail(ctx, "remote '%s': tls is not valid for the mqtt transport yet", name);
 	}
+	else if (!form_is_absent(ctx, form_find(ctx, options, "retain")))
+		return form_fail(ctx, "remote '%s': retain is only valid for the mqtt transport", name);
 
 	if (!form_opt_int(ctx, options, "port", 1, 65535, &port) ||
 	    !form_opt_int(ctx, options, "baud", 1, 4000000, &baud) ||
@@ -158,7 +160,8 @@ config_remote_parse(form_ctx_t* ctx, s7_pointer form, arena_t* arena, config_t* 
 	    !form_opt_int(ctx, options, "timeout-ms", 1, 86400000, &timeout) ||
 	    !form_opt_int(ctx, options, "retries", 0, 10, &retries) ||
 	    !form_opt_int(ctx, options, "byte-timeout-ms", 0, 60000, &byte_timeout) ||
-	    !form_opt_string(ctx, options, "address", &text))
+	    !form_opt_string(ctx, options, "address", &text) ||
+	    !form_opt_bool(ctx, options, "retain", &r->options.retain))
 		return false;
 	if (baud > 0 && !os_baud_is_standard((u32)baud))
 		return form_fail(ctx, "remote '%s': baud must be a standard termios rate (e.g. 9600, 19200, 38400, 115200)",

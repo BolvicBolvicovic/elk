@@ -298,6 +298,8 @@ client_new(const client_options_t* options, client_t** out)
 	{
 		const char*	id = options->client_id ? options->client_id : "elk-client";
 
+		c->mqtt.retain = options->retain;
+
 		if (id[0] == '\0' ||
 		    strlen(id) > 64)
 		{

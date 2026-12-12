@@ -534,7 +534,7 @@ remote_commit(elk_t* ctx, const char* name, const elk_client_options_t* options,
 		u16	port = options->port ? options->port : 1883;
 
 		snprintf(endpoint, sizeof(endpoint), "mqtt %s:%u", options->address, port);
-		text = remote_hub_add_mqtt(&ctx->remotes, ctx->arena, name, options->address, port, 0,
+		text = remote_hub_add_mqtt(&ctx->remotes, ctx->arena, name, options->address, port, 0, options->retain,
 					   ctx->devices, &ctx->device_count, endpoint);
 	}
 	else
