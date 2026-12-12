@@ -1824,8 +1824,8 @@ point_get(elk_t* ctx, device_t* dev, u32 index, elk_value_t* out, const char* wh
 	switch (out->kind)
 	{
 		case ELK_VALUE_BOOL: { out->value.as_bool = val.type == VAL_BOOL ? val.b : val.n != 0; } break;
-		case ELK_VALUE_UINT: { out->value.as_u64 = val.n < 0 ? 0 : (u64)val.n; } break;
-		case ELK_VALUE_INT: { out->value.as_s64 = (s64)val.n; } break;
+		case ELK_VALUE_UINT: { out->value.as_u64 = val.n <= 0 ? 0 : (val.n >= 18446744073709551615.0 ? UINT64_MAX : (u64)val.n); } break;
+		case ELK_VALUE_INT: { out->value.as_s64 = val.n >= 9223372036854775807.0 ? INT64_MAX : (val.n <= -9223372036854775808.0 ? INT64_MIN : (s64)val.n); } break;
 		case ELK_VALUE_FLOAT: { out->value.as_f64 = val.type == VAL_BOOL ? (val.b ? 1.0 : 0.0) : val.n; } break;
 		default: INVALID_CODE_PATH;
 	}

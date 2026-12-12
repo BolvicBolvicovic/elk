@@ -356,13 +356,13 @@ struct elk_value_t
 };
 
 /** @brief An elk_value_t holding a bit, for a write: `elk_device_set_value(dev, space, address, &ELK_BOOL(true))`. */
-#define ELK_BOOL(v)	((elk_value_t){ .kind = ELK_VALUE_BOOL, .value.as_bool = (v) })
+#define ELK_BOOL(v)	((elk_value_t){ .kind = ELK_VALUE_BOOL, .value = { .as_bool = (v) } })
 /** @brief An elk_value_t holding an unsigned integer. */
-#define ELK_UINT(v)	((elk_value_t){ .kind = ELK_VALUE_UINT, .value.as_u64 = (v) })
+#define ELK_UINT(v)	((elk_value_t){ .kind = ELK_VALUE_UINT, .value = { .as_u64 = (v) } })
 /** @brief An elk_value_t holding a signed integer. */
-#define ELK_INT(v)	((elk_value_t){ .kind = ELK_VALUE_INT, .value.as_s64 = (v) })
+#define ELK_INT(v)	((elk_value_t){ .kind = ELK_VALUE_INT, .value = { .as_s64 = (v) } })
 /** @brief An elk_value_t holding a floating-point number. */
-#define ELK_FLOAT(v)	((elk_value_t){ .kind = ELK_VALUE_FLOAT, .value.as_f64 = (v) })
+#define ELK_FLOAT(v)	((elk_value_t){ .kind = ELK_VALUE_FLOAT, .value = { .as_f64 = (v) } })
 /** @brief An elk_value_t holding text, for a write. */
 #define ELK_TEXT(s)	((elk_value_t){ .kind = ELK_VALUE_TEXT, .text = (char*)(s) })
 
