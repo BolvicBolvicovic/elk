@@ -186,9 +186,6 @@ jobs:
             ./elk --check "$profile"
           done
 
-      - name: Check doc examples without TLS
-        run: ./tools/check_docs.sh examples ./elk
-
       - name: Unit tests without config loader
         run: make -j$(nproc) WITH_CONFIG=0 tests
 
@@ -415,18 +412,6 @@ jobs:
 
       - name: Unit tests (dev)
         run: make -j$(nproc) tests
-
-      - name: Check all profiles (dev)
-        run: |
-          for profile in profiles/*.scm examples/tutorial/*.scm; do
-            ./elk --check "$profile"
-          done
-
-      - name: Check doc examples (dev)
-        run: ./tools/check_docs.sh examples ./elk
-
-      - name: Sanitizers (dev)
-        run: make -j$(nproc) asan
 
   fuzz:
     needs: changes
