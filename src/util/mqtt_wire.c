@@ -131,3 +131,38 @@ mqtt_packet_split(const u8* buf, u32 len, u8* first, const u8** body, u32* body_
 	*used     = i + n;
 	return 1;
 }
+
+bool
+mqtt_topic_match(const char* filter, const char* topic)
+{
+	if (topic[0] == '$' &&
+	    (filter[0] == '+' || filter[0] == '#'))
+		return false;
+	for (;;)
+	{
+		if (filter[0] == '#')
+			return filter[1] == '\0';
+		if (filter[0] == '+')
+		{
+			if (filter[1] != '\0' &&
+			    filter[1] != '/')
+				return false;
+			while (*topic != '\0' &&
+			       *topic != '/')
+				topic++;
+			filter++;
+			continue;
+		}
+		if (filter[0] == '/' &&
+		    filter[1] == '#' &&
+		    filter[2] == '\0' &&
+		    topic[0] == '\0')
+			return true;	/* "a/#" matches "a" too */
+		if (filter[0] != topic[0])
+			return false;
+		if (filter[0] == '\0')
+			return true;
+		filter++;
+		topic++;
+	}
+}

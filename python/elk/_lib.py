@@ -309,6 +309,13 @@ class ValueC(ctypes.Structure):
                 ("text_size", ctypes.c_size_t)]
 
 
+class MessageC(ctypes.Structure):
+    """@brief elk_message_t: the topic, the value and the arrival time of one message of a mailbox."""
+
+    _fields_ = [("topic", ctypes.c_char * 256), ("value", ValueC), ("text", ctypes.c_char * 256),
+                ("time_ms", ctypes.c_uint64)]
+
+
 class RemoteInfoC(ctypes.Structure):
     _fields_ = [
         ("name", ctypes.c_char * 32),
@@ -668,6 +675,12 @@ _sig("elk_client_canopen_request", _c.c_int, _ptr, _c.c_uint8, _p(_c.c_uint8), _
      _p(_c.c_uint8), _c.c_size_t, _p(_c.c_size_t))
 _sig("elk_decode_frame", _c.c_int, _c.c_char_p, _c.c_size_t, _c.c_int, _c.c_int, _c.c_bool, _c.c_char_p,
      _c.c_size_t, _p(_c.c_size_t))
+_sig("elk_mailbox_create", _c.c_int, _p(_ptr))
+_sig("elk_mailbox_destroy", None, _ptr)
+_sig("elk_client_subscribe", _c.c_int, _ptr, _p(TargetC), _ptr)
+_sig("elk_client_unsubscribe", _c.c_int, _ptr, _p(TargetC), _ptr)
+_sig("elk_mailbox_receive", _c.c_int, _ptr, _c.c_uint32, _p(MessageC))
+_sig("elk_mailbox_dropped", _c.c_uint64, _ptr)
 _sig("elk_client_read", _c.c_int, _ptr, _c.c_uint8, _p(TargetC), _p(ValueC))
 _sig("elk_client_write", _c.c_int, _ptr, _c.c_uint8, _p(TargetC), _p(ValueC))
 _sig("elk_registers_to_value", _c.c_int, _p(_c.c_uint16), _c.c_size_t, _c.c_int, _c.c_int, _c.c_int, _p(ValueC))

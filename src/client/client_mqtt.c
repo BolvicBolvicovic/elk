@@ -1,11 +1,13 @@
 /**
  * @file
  * @brief MQTT 3.1.1 client calls over the stream of a client (see client/client.h): read the
- *        retained value of a topic, publish a value.
+ *        retained value of a topic, publish a value, subscribe to topics into a mailbox.
  */
 #include "client/client.h"
+#include "client/mailbox.h"
 #include "os/os_time.h"
 #include "util/mqtt_wire.h"
+#include <stdio.h>
 #include <string.h>
 
 /** @brief The largest packet handled in either direction. */
@@ -49,7 +51,36 @@ next_packet(client_t* c, u64 deadline, u8* first, u8 body[PACKET_MAX], u32* body
 	}
 }
 
+/** @brief Delivers a received PUBLISH to the mailbox of every subscription whose filter matches its topic. */
+static void
+dispatch(client_t* c, u8 first, const u8* body, u32 len)
+{
+	client_mqtt_t*	m = client_mqtt_state(c);
+	char		topic[MAILBOX_TOPIC_MAX];
+	u32		topic_len;
+	u32		at;
+
+	if ((first & 0xF0) != MQTT_PUBLISH ||
+	    len < 2)
+		return;
+	topic_len = (u32)body[0] << 8 | body[1];
+	at        = 2 + topic_len + (((first >> 1) & 3) ? 2 : 0);
+	if (at > len ||
+	    topic_len >= sizeof(topic))
+		return;
+	memcpy(topic, body + 2, topic_len);
+	topic[topic_len] = '\0';
+	for (u32 i = 0; i < CLIENT_SUBS_MAX; i++)
+	{
+		if (m->subs[i].mb &&
+		    mqtt_topic_match(m->subs[i].filter, topic))
+			mailbox_push(m->subs[i].mb, topic, body + at, len - at, m->subs[i].type, os_now_ms());
+	}
+}
+
 /** @brief Connects and sends CONNECT unless the session is up; waits for a CONNACK that accepts. */
+static elk_result_t	resubscribe(client_t* c, u64 deadline);
+
 static elk_result_t
 session_up(client_t* c, u64 deadline)
 {
@@ -87,7 +118,7 @@ session_up(client_t* c, u64 deadline)
 		return ELK_ERR_IO;
 	}
 	m->up = true;
-	return ELK_OK;
+	return resubscribe(c, deadline);
 }
 
 /** @brief True for a topic a client can name: 1 to MQTT_TOPIC_MAX bytes, no wildcards, no NUL. */
@@ -124,6 +155,7 @@ exchange(client_t* c, u64 deadline, const u8* frame, u32 frame_len, packet_fn on
 			break;
 		if ((first & 0xF0) == MQTT_PINGRESP)
 			return ELK_OK;
+		dispatch(c, first, body, len);
 		on_packet(user, first, body, len);
 	}
 	return st;
@@ -179,6 +211,19 @@ on_ignored(void* user, u8 first, const u8* body, u32 len)
 	(void)user; (void)first; (void)body; (void)len;
 }
 
+/** @brief Whether some subscription of the client has exactly this filter. */
+static bool
+filter_subscribed(const client_mqtt_t* m, const char* filter)
+{
+	for (u32 i = 0; i < CLIENT_SUBS_MAX; i++)
+	{
+		if (m->subs[i].mb &&
+		    strcmp(m->subs[i].filter, filter) == 0)
+			return true;
+	}
+	return false;
+}
+
 static elk_result_t
 read_once(client_t* c, const char* topic, u8* payload, u32 cap, u32* len)
 {
@@ -197,11 +242,15 @@ read_once(client_t* c, const char* topic, u8* payload, u32 cap, u32* len)
 	st = exchange(c, deadline, frame, n, on_subscribed, &s);
 	if (st != ELK_OK)
 		return st;
-	/* Leave nothing subscribed: the next read of the topic gets its retained message again. */
-	m->packet_id = (u16)(m->packet_id + 1 ? m->packet_id + 1 : 1);
-	n = mqtt_subscribe_frame(frame, sizeof(frame), m->packet_id, topic, true);
-	if (exchange(c, deadline, frame, n, on_ignored, NULL) != ELK_OK)
-		client_stream_close(c);
+	/* Leave nothing subscribed: the next read of the topic gets its retained message again. A
+	 * filter the client is subscribed to stays subscribed. */
+	if (!filter_subscribed(m, topic))
+	{
+		m->packet_id = (u16)(m->packet_id + 1 ? m->packet_id + 1 : 1);
+		n = mqtt_subscribe_frame(frame, sizeof(frame), m->packet_id, topic, true);
+		if (exchange(c, deadline, frame, n, on_ignored, NULL) != ELK_OK)
+			client_stream_close(c);
+	}
 	if (s.refused)
 	{
 		client_set_error(c, "the broker refused to subscribe to '%s'", topic);
@@ -284,4 +333,253 @@ client_mqtt_write(client_t* c, const char* topic, const u8* payload, u32 len)
 	    (st == ELK_ERR_IO || st == ELK_ERR_FRAME))
 		st = write_once(c, topic, payload, len);
 	return st;
+}
+
+/** @brief What the packets after a SUBSCRIBE tell: whether the broker refused that packet id. */
+typedef struct suback_t
+{
+	u16	packet_id;
+	bool	refused;
+} suback_t;
+
+static void
+on_suback(void* user, u8 first, const u8* body, u32 len)
+{
+	suback_t*	s = user;
+
+	if ((first & 0xF0) == MQTT_SUBACK &&
+	    len >= 3 &&
+	    ((u32)body[0] << 8 | body[1]) == s->packet_id &&
+	    body[2] == 0x80)
+		s->refused = true;
+}
+
+/** @brief Sends a SUBSCRIBE of @p filter and takes what follows up to the PINGRESP (retained messages are delivered). */
+static elk_result_t
+send_subscribe(client_t* c, const char* filter, u64 deadline)
+{
+	client_mqtt_t*	m = client_mqtt_state(c);
+	u8		frame[PACKET_MAX];
+	suback_t	s;
+	u32		n;
+	elk_result_t	st;
+
+	m->packet_id = (u16)(m->packet_id + 1 ? m->packet_id + 1 : 1);
+	s            = (suback_t){ .packet_id = m->packet_id };
+	n            = mqtt_subscribe_frame(frame, sizeof(frame), s.packet_id, filter, false);
+	if (n == 0)
+	{
+		client_set_error(c, "the topic filter is too long");
+		return ELK_ERR_INVALID;
+	}
+	st = exchange(c, deadline, frame, n, on_suback, &s);
+	if (st != ELK_OK)
+		return st;
+	if (s.refused)
+	{
+		client_set_error(c, "the broker refused to subscribe to '%s'", filter);
+		return ELK_ERR_IO;
+	}
+	return ELK_OK;
+}
+
+/** @brief Subscribes again to every filter of the table (after a new connection). */
+static elk_result_t
+resubscribe(client_t* c, u64 deadline)
+{
+	client_mqtt_t*	m = client_mqtt_state(c);
+
+	for (u32 i = 0; i < CLIENT_SUBS_MAX; i++)
+	{
+		elk_result_t	st;
+		bool		done = false;
+
+		if (!m->subs[i].mb)
+			continue;
+		for (u32 j = 0; j < i; j++)	/* one SUBSCRIBE per filter */
+			done = done || (m->subs[j].mb && strcmp(m->subs[j].filter, m->subs[i].filter) == 0);
+		if (done)
+			continue;
+		st = send_subscribe(c, m->subs[i].filter, deadline);
+		if (st != ELK_OK)
+		{
+			client_stream_close(c);
+			return st;
+		}
+	}
+	return ELK_OK;
+}
+
+/** @brief True for a topic filter a client can send: 1 to MQTT_TOPIC_MAX bytes without NUL; `+` and `#` allowed. */
+static bool
+filter_valid(const char* filter)
+{
+	size_t	n = filter ? strlen(filter) : 0;
+
+	return n >= 1 &&
+	       n <= MQTT_TOPIC_MAX;
+}
+
+elk_result_t
+client_mqtt_subscribe(client_t* c, const char* filter, u8 type, mailbox_t* mb)
+{
+	client_mqtt_t*	m;
+	client_sub_t*	slot = NULL;
+	u64		deadline;
+	elk_result_t	st;
+
+	if (!c ||
+	    !mb)
+		return ELK_ERR_INVALID;
+	m = client_mqtt_state(c);
+	if (!filter_valid(filter))
+	{
+		client_set_error(c, "an MQTT topic filter is 1 to %d bytes", MQTT_TOPIC_MAX);
+		return ELK_ERR_INVALID;
+	}
+	for (u32 i = 0; i < CLIENT_SUBS_MAX; i++)
+	{
+		if (m->subs[i].mb == mb &&
+		    strcmp(m->subs[i].filter, filter) == 0)
+		{
+			m->subs[i].type = type;
+			return ELK_OK;
+		}
+		if (!m->subs[i].mb &&
+		    !slot)
+			slot = &m->subs[i];
+	}
+	if (!slot)
+	{
+		client_set_error(c, "a client holds at most %d subscriptions", CLIENT_SUBS_MAX);
+		return ELK_ERR_INVALID;
+	}
+	if (!mailbox_attach(mb, c))
+	{
+		client_set_error(c, "a mailbox is fed by at most %d clients", MAILBOX_CLIENTS_MAX);
+		return ELK_ERR_INVALID;
+	}
+	deadline = os_now_ms() + client_timeout_ms(c);
+	st       = session_up(c, deadline);
+	if (st == ELK_OK)
+	{
+		snprintf(slot->filter, sizeof(slot->filter), "%s", filter);
+		slot->type = type;
+		slot->mb   = mb;
+		st         = send_subscribe(c, filter, deadline);
+		if (st != ELK_OK)
+		{
+			slot->mb = NULL;
+			if (st != ELK_ERR_IO || !m->up)
+				client_stream_close(c);
+		}
+	}
+	/* Detach the mailbox again when it feeds nothing from this client. */
+	if (st != ELK_OK)
+	{
+		bool	feeds = false;
+
+		for (u32 i = 0; i < CLIENT_SUBS_MAX; i++)
+			feeds = feeds || m->subs[i].mb == mb;
+		if (!feeds)
+			mailbox_detach(mb, c);
+	}
+	return st;
+}
+
+elk_result_t
+client_mqtt_unsubscribe(client_t* c, const char* filter, mailbox_t* mb)
+{
+	client_mqtt_t*	m;
+	client_sub_t*	sub = NULL;
+	bool		others = false;
+	bool		feeds = false;
+
+	if (!c ||
+	    !mb ||
+	    !filter)
+		return ELK_ERR_INVALID;
+	m = client_mqtt_state(c);
+	for (u32 i = 0; i < CLIENT_SUBS_MAX; i++)
+	{
+		if (m->subs[i].mb == mb &&
+		    strcmp(m->subs[i].filter, filter) == 0)
+			sub = &m->subs[i];
+	}
+	if (!sub)
+	{
+		client_set_error(c, "the client is not subscribed to '%s' for this mailbox", filter);
+		return ELK_ERR_INVALID;
+	}
+	sub->mb = NULL;
+	for (u32 i = 0; i < CLIENT_SUBS_MAX; i++)
+	{
+		others = others || (m->subs[i].mb && strcmp(m->subs[i].filter, filter) == 0);
+		feeds  = feeds || m->subs[i].mb == mb;
+	}
+	if (!feeds)
+		mailbox_detach(mb, c);
+	if (!others &&
+	    m->up)
+	{
+		u8	frame[PACKET_MAX];
+		u32	n;
+
+		m->packet_id = (u16)(m->packet_id + 1 ? m->packet_id + 1 : 1);
+		n = mqtt_subscribe_frame(frame, sizeof(frame), m->packet_id, filter, true);
+		if (exchange(c, os_now_ms() + client_timeout_ms(c), frame, n, on_ignored, NULL) != ELK_OK)
+			client_stream_close(c);
+	}
+	return ELK_OK;
+}
+
+elk_result_t
+client_mqtt_pump(client_t* c, u64 deadline_ms)
+{
+	client_mqtt_t*	m = client_mqtt_state(c);
+	u8		body[PACKET_MAX];
+	u8		first = 0;
+	u32		len = 0;
+	elk_result_t	st;
+
+	if (!m->up)
+	{
+		st = session_up(c, deadline_ms > os_now_ms() ? deadline_ms : os_now_ms() + client_timeout_ms(c));
+		return st;	/* the retained messages of the subscriptions are in the mailboxes now */
+	}
+	st = next_packet(c, deadline_ms, &first, body, &len);
+	if (st != ELK_OK)
+		return st;
+	dispatch(c, first, body, len);
+	return ELK_OK;
+}
+
+void
+client_mqtt_forget_mailbox(client_t* c, mailbox_t* mb)
+{
+	client_mqtt_t*	m = client_mqtt_state(c);
+	bool		any = false;
+
+	for (u32 i = 0; i < CLIENT_SUBS_MAX; i++)
+	{
+		if (m->subs[i].mb == mb)
+		{
+			m->subs[i].mb = NULL;
+			any = true;
+		}
+	}
+	(void)any;
+	mailbox_detach(mb, c);
+}
+
+void
+client_mqtt_release(client_t* c)
+{
+	client_mqtt_t*	m = client_mqtt_state(c);
+
+	for (u32 i = 0; i < CLIENT_SUBS_MAX; i++)
+	{
+		if (m->subs[i].mb)
+			client_mqtt_forget_mailbox(c, m->subs[i].mb);
+	}
 }

@@ -118,7 +118,9 @@ report.
   The MQTT client is there for a one-off read (the retained value of a topic, `ELK_ERR_NO_VALUE`
   when there is none) and a publish: the same `elk_client_read()` and `elk_client_write()`, with the
   topic in `id.mqtt` of the target.
-  Open: `elk_client_subscribe()` into a pull mailbox; whether the publisher should set the retain
+  `elk_client_subscribe()` feeds a pull mailbox (many topics and clients, 64 messages, the oldest
+  dropped when full, `elk_mailbox_receive()` waits on the clients).
+  Open: whether the publisher should set the retain
   flag (so elk's own topics hold a value for a read), and per remote; TLS and authentication for the
   MQTT client.
 - Later, not designed yet: user-defined protocols (`(define-protocol "my-protocol" ...)` in

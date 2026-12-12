@@ -1,11 +1,14 @@
 /**
  * @file
- * @brief What elk_client_read() and elk_client_write() do on an MQTT client: the retained value of a
- *        topic and a publish, as an elk_value_t of the type of an elk_target_t.
+ * @brief What elk_client_read() and elk_client_write() do on an MQTT client (the retained value of a
+ *        topic, a publish), and the subscriptions into a mailbox, as elk_value_t of the type of an
+ *        elk_target_t.
  */
 #include "api/client_mqtt_api.h"
 #include "elk.h"
 #include "client/client.h"
+#include "client/mailbox.h"
+#include "os/os_time.h"
 #include "util/log.h"
 #include "util/mqtt_wire.h"
 #include <stdarg.h>
@@ -29,7 +32,10 @@ fail(elk_client_t* client, elk_result_t code, const char* fmt, ...)
 	va_start(ap, fmt);
 	vsnprintf(text, sizeof(text), fmt, ap);
 	va_end(ap);
-	client_set_error(client, "%s", text);
+	if (client)
+		client_set_error(client, "%s", text);
+	else
+		client_detached_errorf("%s", text);
 	return code;
 }
 
@@ -224,4 +230,122 @@ client_value_mqtt_write(elk_client_t* client, const elk_target_t* target, const 
 		return result;
 	n = value_to_payload(client, (elk_value_type_t)((unsigned)target->type & ELK_TYPE_MASK), value, payload);
 	return n == 0 ? ELK_ERR_INVALID : client_mqtt_write(client, target->id.mqtt, payload, n);
+}
+
+/* A subscription needs a client that speaks MQTT, a topic filter in the target and a type. */
+static elk_result_t
+check_subscription(elk_client_t* client, const elk_target_t* target, elk_mailbox_t* mailbox)
+{
+	unsigned	type = target ? (unsigned)target->type & ELK_TYPE_MASK : 0;
+
+	if (!client ||
+	    !target ||
+	    !mailbox)
+		return ELK_ERR_INVALID;
+	if (client_transport(client) != ELK_TRANSPORT_MQTT)
+		return fail(client, ELK_ERR_INVALID, "this client speaks Modbus, which has no subscriptions");
+	if (!target->id.mqtt ||
+	    !target->id.mqtt[0])
+		return fail(client, ELK_ERR_INVALID, "a subscription needs id.mqtt, the topic filter");
+	if (type > ELK_TYPE_STRING)
+		return fail(client, ELK_ERR_INVALID, "the target has no valid type");
+	return ELK_OK;
+}
+
+elk_result_t
+elk_mailbox_create(elk_mailbox_t** out)
+{
+	if (!out)
+		return ELK_ERR_INVALID;
+	*out = mailbox_new();
+	if (!*out)
+		return fail(NULL, ELK_ERR_NOMEM, "out of memory creating a mailbox");
+	return ELK_OK;
+}
+
+void
+elk_mailbox_destroy(elk_mailbox_t* mailbox)
+{
+	mailbox_free(mailbox);
+}
+
+elk_result_t
+elk_client_subscribe(elk_client_t* client, const elk_target_t* target, elk_mailbox_t* mailbox)
+{
+	elk_result_t	result = check_subscription(client, target, mailbox);
+
+	if (result != ELK_OK)
+		return result;
+	return client_mqtt_subscribe(client, target->id.mqtt, (u8)((unsigned)target->type & ELK_TYPE_MASK), mailbox);
+}
+
+elk_result_t
+elk_client_unsubscribe(elk_client_t* client, const elk_target_t* target, elk_mailbox_t* mailbox)
+{
+	elk_result_t	result = check_subscription(client, target, mailbox);
+
+	if (result != ELK_OK)
+		return result;
+	return client_mqtt_unsubscribe(client, target->id.mqtt, mailbox);
+}
+
+uint64_t
+elk_mailbox_dropped(const elk_mailbox_t* mailbox)
+{
+	return mailbox ? mailbox->dropped : 0;
+}
+
+elk_result_t
+elk_mailbox_receive(elk_mailbox_t* mailbox, uint32_t timeout_ms, elk_message_t* out)
+{
+	u64		deadline;
+	elk_result_t	last = ELK_ERR_TIMEOUT;
+
+	if (!mailbox ||
+	    !out)
+		return ELK_ERR_INVALID;
+	if (mailbox->client_count == 0 &&
+	    mailbox->count == 0)
+		return fail(NULL, ELK_ERR_INVALID, "no client is subscribed into this mailbox");
+	deadline = os_now_ms() + timeout_ms;
+	for (;;)
+	{
+		mailbox_msg_t	m;
+		u64		now;
+		bool		progress = false;
+
+		while (mailbox_pop(mailbox, &m))
+		{
+			elk_value_t	value = { .text = out->text, .text_size = sizeof(out->text) };
+
+			if (payload_to_value(NULL, (elk_value_type_t)m.type, m.payload, m.len, &value) != ELK_OK)
+			{
+				mailbox->dropped++;	/* not a value of the type of its subscription */
+				continue;
+			}
+			snprintf(out->topic, sizeof(out->topic), "%s", m.topic);
+			out->value   = value;
+			out->time_ms = m.time_ms;
+			return ELK_OK;
+		}
+		now = os_now_ms();
+		/* One client is waited for until the deadline; with several, each in turn for a short slice. */
+		for (u32 i = 0; i < mailbox->client_count; i++)
+		{
+			client_t*	c = mailbox->clients[i];
+			u64		until = mailbox->client_count == 1 ? deadline : now + 10 < deadline ? now + 10 : deadline;
+			elk_result_t	result = client_mqtt_pump(c, until);
+
+			if (result == ELK_OK)
+				progress = true;
+			else if (result != ELK_ERR_TIMEOUT)
+				last = result;
+		}
+		if (progress)
+			continue;
+		if (last != ELK_ERR_TIMEOUT)
+			return last;
+		if (os_now_ms() >= deadline)
+			return fail(NULL, ELK_ERR_TIMEOUT, "no message arrived within %u ms", timeout_ms);
+	}
 }

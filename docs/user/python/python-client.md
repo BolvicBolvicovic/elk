@@ -107,7 +107,18 @@ with elk.Client(transport="mqtt", address="127.0.0.1") as c:
     c.write(mqtt="boiler/set/enable", type="bool", value=True)
 ```
 
-The payload format, the topic rules and what the publisher does about the retain flag are in [the C client](../library/library-client.md#talking-to-an-mqtt-broker). The Modbus calls raise `ElkError` on an MQTT client.
+To follow a topic instead of reading it once, subscribe into a `Mailbox`, a queue that takes the messages of many topics (and of up to 4 clients) in the order they arrive. `receive()` waits for the next one and raises `ElkError` with `Status.TIMEOUT` when none comes in time; when the mailbox is full the oldest message is dropped (`mailbox.dropped` counts them):
+
+```python
+with elk.Mailbox() as inbox, elk.Client(transport="mqtt") as c:
+    c.subscribe("boiler/+/temperature", inbox, "f32")
+    c.subscribe("boiler/alarm", inbox, "bool")
+    while True:
+        message = inbox.receive(timeout_ms=1000)       # Message(topic, value, time_ms)
+        print(message.topic, message.value)
+```
+
+Messages are read from the connection while the program waits in `receive()`, so use one thread for the mailbox and the clients that feed it (`AsyncClient.subscribe()` exists for symmetry; in asyncio run `receive()` in an executor and make no other call of the client meanwhile). The payload format, the topic rules and what the publisher does about the retain flag are in [the C client](../library/library-client.md#talking-to-an-mqtt-broker). The Modbus calls raise `ElkError` on an MQTT client.
 
 ## Against a server of the same process
 

@@ -1138,6 +1138,17 @@ ts_defer_client_close(void* client)
 }
 
 void
+ts_defer_mailbox_destroy(void* mailbox)
+{
+	elk_mailbox_t** p = mailbox;
+
+	if (*p) {
+		elk_mailbox_destroy(*p);
+		*p = NULL;
+	}
+}
+
+void
 ts_defer_close_fd(void* fd)
 {
 	int* p = fd;

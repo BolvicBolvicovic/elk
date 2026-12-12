@@ -20,7 +20,7 @@ class StubBroker:
     """A minimal MQTT 3.1.1 broker on a thread: CONNACK, SUBACK with a retained message, UNSUBACK, PINGRESP; records PUBLISH."""
 
     def __init__(self, retained):
-        self.retained, self.published, self.client_ids = dict(retained), [], []
+        self.retained, self.published, self.client_ids, self.conn = dict(retained), [], [], None
         self.sock = socket.socket()
         self.sock.bind(("127.0.0.1", 0))
         self.sock.listen(4)
@@ -29,6 +29,11 @@ class StubBroker:
 
     def close(self):
         self.sock.close()
+
+    def push(self, topic, payload):
+        """Publishes to the connected client, as a broker does when another client publishes."""
+        t, v = topic.encode(), payload.encode()
+        self.conn.sendall(self._frame(0x30, struct.pack(">H", len(t)) + t + v))
 
     def _accept(self):
         while True:
@@ -60,6 +65,7 @@ class StubBroker:
         return bytes([first, len(body)]) + body
 
     def _serve(self, conn):
+        self.conn = conn
         with conn:
             while True:
                 p = self._packet(conn)
@@ -77,9 +83,10 @@ class StubBroker:
                     n = struct.unpack(">H", body[2:4])[0]
                     topic = body[4:4 + n].decode()
                     conn.sendall(self._frame(0x90, body[:2] + b"\x00"))
-                    if topic in self.retained:
-                        t, v = topic.encode(), self.retained[topic].encode()
-                        conn.sendall(self._frame(0x30, struct.pack(">H", len(t)) + t + v))
+                    for name, payload in self.retained.items():
+                        if name == topic or (topic.endswith("/#") and name.startswith(topic[:-1])):
+                            t, v = name.encode(), payload.encode()
+                            conn.sendall(self._frame(0x30, struct.pack(">H", len(t)) + t + v))
                 elif kind == 0xA0:
                     conn.sendall(self._frame(0xB0, body[:2]))
                 elif kind == 0xC0:
@@ -696,6 +703,36 @@ class ClientTest(unittest.TestCase):
                 c.read_holding_registers(0, 1)
             self.assertEqual(c.read_holding_registers(0, 1, unit=1), [100])
 
+
+
+    def test_mqtt_subscriptions_feed_a_mailbox(self):
+        broker = StubBroker({"plant/a/temp": "21.5", "plant/flag": "true"})
+        self.addCleanup(broker.close)
+        with elk.Mailbox() as mailbox, Client(transport="mqtt", port=broker.port, timeout_ms=2000) as c:
+            c.subscribe("plant/a/#", mailbox, "f32")
+            c.subscribe("plant/flag", mailbox, "bool")
+            first = mailbox.receive(0)  # the retained messages are there at once
+            self.assertEqual((first.topic, first.value), ("plant/a/temp", 21.5))
+            self.assertIs(mailbox.receive(0).value, True)
+            with self.assertRaises(ElkError) as raised:
+                mailbox.receive(50)
+            self.assertEqual(raised.exception.status, Status.TIMEOUT)
+            broker.push("plant/a/other", "-2.5")
+            broker.push("plant/flag", "false")
+            self.assertEqual(mailbox.receive(2000).value, -2.5)
+            self.assertIs(mailbox.receive(2000).value, False)
+            self.assertEqual(mailbox.dropped, 0)
+            c.unsubscribe("plant/flag", mailbox)
+            with self.assertRaises(ElkError):
+                c.unsubscribe("plant/flag", mailbox)
+        with self.assertRaises(ElkError):
+            mailbox.receive(0)  # closed
+
+    def test_modbus_client_has_no_subscriptions(self):
+        with elk.Mailbox() as mailbox, Client(port=self.serve()) as c:
+            with self.assertRaises(ElkError) as raised:
+                c.subscribe("plant/a", mailbox)
+            self.assertEqual(raised.exception.status, Status.INVALID)
 
 
 if __name__ == "__main__":

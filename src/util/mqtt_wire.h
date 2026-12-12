@@ -60,4 +60,11 @@ u32	mqtt_subscribe_frame(u8* out, u32 cap, u16 packet_id, const char* topic, boo
  */
 int	mqtt_packet_split(const u8* buf, u32 len, u8* first, const u8** body, u32* body_len, u32* used);
 
+/**
+ * @brief Whether @p topic matches the topic filter @p filter: `+` is one level, `#` (last) is the rest.
+ *
+ * A topic that starts with `$` is not matched by a filter that starts with a wildcard.
+ */
+bool	mqtt_topic_match(const char* filter, const char* topic);
+
 #endif

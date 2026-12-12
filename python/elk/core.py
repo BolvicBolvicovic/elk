@@ -4021,6 +4021,82 @@ class DeviceIdentification(NamedTuple):
     objects: Dict[int, bytes]
 
 
+@dataclasses.dataclass(frozen=True)
+class Message:
+    """@brief One message taken from a Mailbox: the topic it came on, its value and its arrival time.
+    @param topic The topic the message was published on, as the broker sent it.
+    @param value The payload read as the type of the subscription: a bool, an int, a float or a str.
+    @param time_ms When it arrived, in now_ms() time.
+    """
+    topic: str
+    value: Union[bool, int, float, str]
+    time_ms: int
+
+
+class Mailbox:
+    """@brief A queue of received messages that subscriptions of clients feed (`elk_mailbox_t`).
+
+    Like a mail box, one mailbox takes the messages of many topics and of up to 4 clients, in the order
+    they arrive: `Client.subscribe(topic, mailbox)` adds a topic. It holds 64 messages; when it is full
+    the oldest one is dropped (`dropped` counts them), so a program that does not keep up sees the
+    latest values. Not thread-safe: use a mailbox and the clients that feed it from one thread at a
+    time. Use it as a context manager, or call close().
+    """
+
+    def __init__(self):
+        self._h = None
+        out = ctypes.c_void_p()
+        code = lib.elk_mailbox_create(ctypes.byref(out))
+        if code:
+            raise _fail(None, code, "cannot create a mailbox")
+        self._h = out.value
+
+    def _live(self):
+        if not self._h:
+            raise ElkError("mailbox is closed")
+        return self._h
+
+    def receive(self, timeout_ms: int = 1000) -> Message:
+        """@brief Takes the oldest message, waiting for one to arrive when the mailbox is empty.
+
+        The wait reads the clients that feed the mailbox (a lost connection is made again).
+        @param timeout_ms How long to wait; 0 only takes what already arrived.
+        @return The message.
+        @throws ElkError With Status.TIMEOUT when none arrived in time, Status.INVALID when nothing feeds the mailbox, Status.IO or Status.FRAME when the connection failed.
+        """
+        msg = _lib.MessageC()
+        code = lib.elk_mailbox_receive(self._live(), _u(timeout_ms, "timeout_ms", 1 << 32), ctypes.byref(msg))
+        if code:
+            raise _fail(None, code, "cannot receive a message")
+        kind = ValueType(msg.value.type & 0xFF)
+        if kind == ValueType.STRING:
+            value = msg.text.decode("latin-1")
+        else:
+            number = getattr(msg.value.value, "as_" + kind.name.lower())
+            value = bool(number) if kind == ValueType.BOOL else number
+        return Message(msg.topic.decode("latin-1"), value, msg.time_ms)
+
+    @property
+    def dropped(self) -> int:
+        """@brief Messages the mailbox lost: dropped because it was full, or a payload above 256 bytes or not a value of its type."""
+        return lib.elk_mailbox_dropped(self._live())
+
+    def close(self) -> None:
+        """@brief Destroys the mailbox; the clients that fed it forget their subscriptions into it. Idempotent."""
+        if self._h:
+            lib.elk_mailbox_destroy(self._h)
+            self._h = None
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        self.close()
+
+    def __del__(self):
+        self.close()
+
+
 def _client_options(transport, address, port, timeout_ms, retries, path, baud, data_bits, parity, stop_bits,
                     byte_timeout_ms, tls, tls_ca_file, tls_cert_file, tls_key_file, tls_server_name,
                     tls_verify, rs485=None, client_id=None):
@@ -4310,6 +4386,41 @@ class Client:
         v = _exact_value_c(kind, value)
         with self._lock:
             self._check(lib.elk_client_write(self._live(), self._unit(unit), ctypes.byref(p), ctypes.byref(v)))
+
+    def _mqtt(self, topic, type):
+        kind = _coerce(ValueType, type, "type")
+        t = _lib.TargetC()
+        t.id.mqtt = _text(topic)
+        t.type = int(kind)
+        return t, kind
+
+    def subscribe(self, topic: str, mailbox: "Mailbox", type="u16") -> None:
+        """@brief Subscribes to a topic: every message of it goes into `mailbox`, over time (`elk_client_subscribe()`).
+
+        The agnostic way to follow a value a server pushes (`read(mqtt=...)` returns one value). `topic` is
+        a filter (`+` and `#` allowed); the broker sends the retained message at once, so it is in the
+        mailbox when this returns. Messages arrive while the program calls `Mailbox.receive()` (or
+        another call of this client). The subscription is made again when the client connects again.
+        A client holds 8 subscriptions.
+        @param topic The topic filter, 1-255 bytes.
+        @param mailbox The Mailbox that receives the messages.
+        @param type A ValueType or its name: how the payloads are read; a message that is not a value of the type is dropped and counted; `"u16"` by default.
+        @throws ElkError With Status.INVALID for a client that does not speak MQTT, a bad filter or too many subscriptions; Status.IO (also a broker that refused) or Status.TIMEOUT for the broker.
+        """
+        t, _ = self._mqtt(topic, type)
+        with self._lock:
+            self._check(lib.elk_client_subscribe(self._live(), ctypes.byref(t), mailbox._live()))
+
+    def unsubscribe(self, topic: str, mailbox: "Mailbox", type="u16") -> None:
+        """@brief Ends the subscription of `topic` into `mailbox` (`elk_client_unsubscribe()`).
+        @param topic The filter given to subscribe().
+        @param mailbox The same Mailbox.
+        @param type The type given to subscribe() (any valid one).
+        @throws ElkError With Status.INVALID when the client is not subscribed to the topic for that mailbox.
+        """
+        t, _ = self._mqtt(topic, type)
+        with self._lock:
+            self._check(lib.elk_client_unsubscribe(self._live(), ctypes.byref(t), mailbox._live()))
 
     def mask_write_register(self, address: int, and_mask: int, or_mask: int,
                             unit: Optional[int] = None) -> None:
@@ -4701,6 +4812,25 @@ class AsyncClient:
         @param mqtt MQTT topic, instead of `space` and `address`.
         """
         return await self._call(self._client.write, space, address, type, value, length, word_order, byte_order, unit, mqtt)
+
+    async def subscribe(self, topic: str, mailbox: "Mailbox", type="u16") -> None:
+        """@brief Subscribes to an MQTT topic into a mailbox, see Client.subscribe().
+
+        Messages arrive while the program calls `Mailbox.receive()`, which blocks its thread: in
+        asyncio run it in an executor, and do not make another call of this client meanwhile.
+        @param topic The topic filter, 1-255 bytes.
+        @param mailbox The Mailbox that receives the messages.
+        @param type A ValueType or its name; `"u16"` by default.
+        """
+        return await self._call(self._client.subscribe, topic, mailbox, type)
+
+    async def unsubscribe(self, topic: str, mailbox: "Mailbox", type="u16") -> None:
+        """@brief Ends the subscription of an MQTT topic into a mailbox, see Client.unsubscribe().
+        @param topic The filter given to subscribe().
+        @param mailbox The same Mailbox.
+        @param type The type given to subscribe().
+        """
+        return await self._call(self._client.unsubscribe, topic, mailbox, type)
 
     async def mask_write_register(self, address: int, and_mask: int, or_mask: int,
                                   unit: Optional[int] = None) -> None:

@@ -365,6 +365,7 @@ client_free(client_t* c)
 	if (!c)
 		return;
 	disconnect(c);
+	client_mqtt_release(c);
 	net_tls_ctx_close(&c->tls_ctx);
 	arena_release(c->arena);	/* the client lives in its own arena */
 }

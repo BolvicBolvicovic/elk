@@ -125,6 +125,32 @@ elk_client_write(c, 0, &enable, &on);
 - The topic has 1 to 255 bytes and no `#` or `+`. The topics that elk's own MQTT publisher uses start with the broker's `address:port` (see [MQTT publication](../config/remote/mqtt.md)), so a read of one of its points names that root too. The publisher does not set the retain flag today, so a broker holds nothing for those topics.
 - The connection stays open between calls and is made again once when the broker closed it. `retries` and `byte_timeout_ms` do not apply, and there is no TLS or authentication yet. The Modbus per-function-code calls on an MQTT client fail with `ELK_ERR_INVALID`, and so does a target with no topic.
 
+### Following a topic: subscriptions and a mailbox
+
+A read returns one value. To follow a value that a server pushes (an MQTT topic), subscribe: @ref elk_client_subscribe "elk_client_subscribe()" adds a topic to an @ref elk_mailbox_t "elk_mailbox_t", a queue like a mail box that takes the messages of many topics (and of up to 4 clients) in the order they arrive, and @ref elk_mailbox_receive "elk_mailbox_receive()" takes them out. The target is the same @ref elk_target_t "elk_target_t": `id.mqtt` is the topic filter (`+` and `#` allowed) and `type` the type the payloads are read as.
+
+```c
+elk_mailbox_t* inbox = NULL;
+elk_message_t  message;
+elk_target_t   temperatures = { .id.mqtt = "boiler/+/temperature", .type = ELK_TYPE_F32 };
+elk_target_t   alarm        = { .id.mqtt = "boiler/alarm",         .type = ELK_TYPE_BOOL };
+
+elk_mailbox_create(&inbox);
+elk_client_subscribe(c, &temperatures, inbox);
+elk_client_subscribe(c, &alarm, inbox);
+
+while (elk_mailbox_receive(inbox, 1000, &message) == ELK_OK)
+	printf("%s = %g\n", message.topic, message.value.type == ELK_TYPE_BOOL ?
+	       (double)message.value.value.as_bool : (double)message.value.value.as_f32);
+
+elk_mailbox_destroy(inbox);
+```
+
+- The broker sends the retained message of a filter at once, so it is in the mailbox when `elk_client_subscribe()` returns. Later messages are read from the connection while the program waits in `elk_mailbox_receive()` (or makes another call of the client): there is no thread and no callback, so a program that wants callbacks drains the mailbox from its own loop. With timeout 0 it only takes what already arrived.
+- A mailbox holds 64 messages. When it is full the **oldest** message is dropped, so a program that does not keep up sees the latest values; @ref elk_mailbox_dropped "elk_mailbox_dropped()" counts the messages lost that way, those with a payload above 256 bytes and those that are not a value of the type of their subscription (they are skipped).
+- The subscriptions are made again when the connection is lost and the client connects again (the wait returns `ELK_ERR_IO` once for the loss). @ref elk_client_unsubscribe "elk_client_unsubscribe()" ends one. A client holds 8 subscriptions. A Modbus client has none: it gets `ELK_ERR_INVALID`.
+- A mailbox and the clients that feed it are used from one thread at a time. The message's `value.text` points into the message: do not copy the struct and keep using the pointer. Destroying the mailbox or closing a client in either order is safe.
+
 ### Floats, 32-bit and 64-bit integers and text
 
 Registers are raw 16-bit values. @ref elk_registers_to_value "elk_registers_to_value()" and @ref elk_value_to_registers "elk_value_to_registers()" turn them into an @ref elk_value_t and back with the same encoding the simulator uses for its points, in any of the four layouts of a 32-bit value (`ABCD` is `ELK_WORDS_HIGH_FIRST` with `ELK_BYTES_BIG`, `CDAB` is `ELK_WORDS_LOW_FIRST` with `ELK_BYTES_BIG`, `BADC` and `DCBA` use `ELK_BYTES_LITTLE`; the table is at @ref elk_point_t). They are what libmodbus calls `modbus_get_float_abcd()` and friends, for every type and order. They need no client and no context.

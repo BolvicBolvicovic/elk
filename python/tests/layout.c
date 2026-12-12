@@ -30,6 +30,7 @@ main(void)
 	typedef elk_remote_info_t RI;
 	typedef elk_value_t VL;
 	typedef elk_target_t TG;
+	typedef elk_message_t MG;
 
 	SIZE(O);
 	F(O, transport); F(O, address); F(O, port); F(O, path); F(O, fd); F(O, seed);
@@ -111,6 +112,8 @@ main(void)
 	F(VL, type); F(VL, value); F(VL, value.as_bool); F(VL, value.as_u64); F(VL, value.as_s64); F(VL, value.as_f64);
 	F(VL, value.as_u32); F(VL, value.as_s32); F(VL, value.as_f32); F(VL, value.as_u16); F(VL, value.as_s16);
 	F(VL, text); F(VL, text_size);
+	SIZE(MG);
+	F(MG, topic); F(MG, value); F(MG, text); F(MG, time_ms);
 	SIZE(TG);
 	F(TG, id); F(TG, type); F(TG, word_order); F(TG, byte_order); F(TG, length);
 	SIZE(RI);

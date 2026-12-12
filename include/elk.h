@@ -70,6 +70,8 @@ typedef struct elk_modbus_id_t elk_modbus_id_t;
 typedef struct elk_protocol_ids_t elk_protocol_ids_t;
 typedef struct elk_point_t elk_point_t;
 typedef struct elk_target_t elk_target_t;
+typedef struct elk_mailbox_t elk_mailbox_t;
+typedef struct elk_message_t elk_message_t;
 typedef enum elk_id_object_kind_t elk_id_object_kind_t;
 typedef struct elk_id_object_t elk_id_object_t;
 typedef struct elk_file_record_t elk_file_record_t;
@@ -3427,6 +3429,79 @@ ELK_API elk_result_t	elk_client_read(elk_client_t* client, uint8_t unit, const e
  */
 ELK_API elk_result_t	elk_client_write(elk_client_t* client, uint8_t unit, const elk_target_t* target,
 					    const elk_value_t* value);
+
+/**
+ * @brief One message taken from a mailbox: the topic it came on and its value.
+ *
+ * `value.text` points into this struct (`text`): do not copy the struct and keep using the pointer.
+ */
+struct elk_message_t
+{
+	char		topic[256];	/**< the topic the message was published on, as the broker sent it */
+	elk_value_t	value;		/**< the payload read as the type of the subscription; a string is in `text` */
+	char		text[256];	/**< the bytes of a string payload (and nothing else) */
+	uint64_t	time_ms;	/**< when the message arrived, in elk_now_ms() time */
+};
+
+/**
+ * @brief Creates a mailbox: a queue of received messages that subscriptions of clients feed.
+ *
+ * Like a mail box, one mailbox takes the messages of many topics and of up to 4 clients, in the order
+ * they arrive. It holds 64 messages: when it is full the oldest one is dropped (elk_mailbox_dropped()
+ * counts them), so a host that does not keep up sees the latest values. Not thread-safe: use a mailbox
+ * and the clients that feed it from one thread at a time.
+ *
+ * @param out Receives the mailbox, or NULL on failure.
+ * @return ELK_OK or ELK_ERR_NOMEM.
+ */
+ELK_API elk_result_t	elk_mailbox_create(elk_mailbox_t** out);
+
+/** @brief Destroys a mailbox; the clients that fed it forget their subscriptions into it. NULL is allowed. */
+ELK_API void		elk_mailbox_destroy(elk_mailbox_t* mailbox);
+
+/**
+ * @brief Subscribes a client to a topic: every message of the topic goes into a mailbox, over time.
+ *
+ * The agnostic way to follow a value that a server pushes (a read returns one value, see
+ * elk_client_read(); a subscription is every value, as they come). Over MQTT `target->id.mqtt` is the
+ * topic filter (`+` and `#` allowed) and `target->type` the type the payloads are read as (as for
+ * elk_client_read(); a message that is not a value of the type is dropped and counted). The broker
+ * sends the retained message of the filter at once, so it is in the mailbox when this returns. Messages
+ * arrive while the host calls elk_mailbox_receive() (or another call of the client). The subscription
+ * is made again when the connection was lost and the client connects again. A client holds 8
+ * subscriptions. Modbus has no subscriptions: a Modbus client gets ELK_ERR_INVALID.
+ *
+ * @param client A client opened with ELK_TRANSPORT_MQTT.
+ * @param target The topic filter in `id.mqtt` and the type of the payloads.
+ * @param mailbox Where the messages go.
+ * @return ELK_OK; ELK_ERR_INVALID for a NULL argument, a client that does not speak MQTT, a bad filter or type, too
+ *         many subscriptions, or too many clients feeding @p mailbox; ELK_ERR_IO (also a broker that refused),
+ *         ELK_ERR_TIMEOUT or ELK_ERR_FRAME for the broker. The message is in elk_client_last_error().
+ */
+ELK_API elk_result_t	elk_client_subscribe(elk_client_t* client, const elk_target_t* target,
+						elk_mailbox_t* mailbox);
+
+/** @brief Ends a subscription made with the same filter and mailbox; the broker is told when nothing else of the client uses the filter. */
+ELK_API elk_result_t	elk_client_unsubscribe(elk_client_t* client, const elk_target_t* target,
+						  elk_mailbox_t* mailbox);
+
+/**
+ * @brief Takes the oldest message out of a mailbox, waiting for one to arrive when it is empty.
+ *
+ * The wait reads the clients that feed the mailbox (a lost connection is made again). With timeout 0 it
+ * only takes what already arrived.
+ *
+ * @param mailbox The mailbox.
+ * @param timeout_ms How long to wait for a message; 0 does not wait.
+ * @param out Receives the message.
+ * @return ELK_OK; ELK_ERR_TIMEOUT when none arrived in time; ELK_ERR_INVALID for a NULL argument or a mailbox
+ *         that nothing feeds; ELK_ERR_IO or ELK_ERR_FRAME when the connection failed (the text is in
+ *         elk_client_last_error() of the client).
+ */
+ELK_API elk_result_t	elk_mailbox_receive(elk_mailbox_t* mailbox, uint32_t timeout_ms, elk_message_t* out);
+
+/** @brief Messages the mailbox lost: dropped because it was full, or a payload above 256 bytes or not a value of its type. */
+ELK_API uint64_t	elk_mailbox_dropped(const elk_mailbox_t* mailbox);
 
 /**
  * @brief Decodes one value from registers, the way a point of that type, word order and byte order is read.
