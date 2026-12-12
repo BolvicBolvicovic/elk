@@ -44,6 +44,8 @@ struct client_options_t
 	bool		tls_verify;	/**< check the server certificate */
 	const char*	client_id;	/**< ELK_TRANSPORT_MQTT: the client id, 1 to 64 bytes; NULL = "elk-client" */
 	bool		retain;		/**< ELK_TRANSPORT_MQTT: publishes set the retain flag */
+	const char*	username;	/**< ELK_TRANSPORT_MQTT: user name of the CONNECT, 1 to 127 bytes; NULL = none */
+	const char*	password;	/**< ELK_TRANSPORT_MQTT: password, 1 to 127 bytes; needs a user name; NULL = none */
 	os_rs485_t	rs485;		/**< serial modes: RS-485 direction control; other modes reject anything but RS485_OFF */
 };
 
@@ -71,6 +73,8 @@ struct client_mqtt_t
 	u8	rx[512];	/**< received bytes not yet taken as a packet */
 	char	id[72];		/**< the client id */
 	bool	retain;		/**< publishes set the retain flag */
+	char	username[128];	/**< empty = none */
+	char	password[128];
 };
 
 /**

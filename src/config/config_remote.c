@@ -69,7 +69,7 @@ config_remote_parse(form_ctx_t* ctx, s7_pointer form, arena_t* arena, config_t* 
 	static const char* const keys[] = { "transport", "address", "port", "path", "baud", "data-bits", "parity",
 					    "stop-bits", "rs485", "rts-active", "rts-delay-before-us",
 					    "rts-delay-after-us", "unit-id", "timeout-ms", "retries",
-					    "byte-timeout-ms", "tls", "retain" };
+					    "byte-timeout-ms", "tls", "retain", "username", "password" };
 	static const char* const network_only[] = { "address", "port", "tls" };
 	static const char* const serial_only[] = { "path", "baud", "data-bits", "parity", "stop-bits", "rs485",
 					      "rts-active", "rts-delay-before-us", "rts-delay-after-us" };
@@ -79,6 +79,8 @@ config_remote_parse(form_ctx_t* ctx, s7_pointer form, arena_t* arena, config_t* 
 	s7_pointer	options = NULL;
 	const char*	name = NULL;
 	const char*	text = NULL;
+	const char*	user = NULL;
+	const char*	pass = NULL;
 	parity_t	parity = PARITY_NONE;
 	s64		port = 0;
 	s64		baud = 0;
@@ -146,8 +148,17 @@ config_remote_parse(form_ctx_t* ctx, s7_pointer form, arena_t* arena, config_t* 
 		if (!form_is_absent(ctx, form_find(ctx, options, "tls")))
 			return form_fail(ctx, "remote '%s': tls is not valid for the mqtt transport yet", name);
 	}
-	else if (!form_is_absent(ctx, form_find(ctx, options, "retain")))
-		return form_fail(ctx, "remote '%s': retain is only valid for the mqtt transport", name);
+	else
+	{
+		static const char* const mqtt_only[] = { "retain", "username", "password" };
+
+		for (u32 i = 0; i < ARRAY_COUNT(mqtt_only); i++)
+		{
+			if (!form_is_absent(ctx, form_find(ctx, options, mqtt_only[i])))
+				return form_fail(ctx, "remote '%s': %s is only valid for the mqtt transport", name,
+						 mqtt_only[i]);
+		}
+	}
 
 	if (!form_opt_int(ctx, options, "port", 1, 65535, &port) ||
 	    !form_opt_int(ctx, options, "baud", 1, 4000000, &baud) ||
@@ -161,7 +172,22 @@ config_remote_parse(form_ctx_t* ctx, s7_pointer form, arena_t* arena, config_t* 
 	    !form_opt_int(ctx, options, "retries", 0, 10, &retries) ||
 	    !form_opt_int(ctx, options, "byte-timeout-ms", 0, 60000, &byte_timeout) ||
 	    !form_opt_string(ctx, options, "address", &text) ||
-	    !form_opt_bool(ctx, options, "retain", &r->options.retain))
+	    !form_opt_bool(ctx, options, "retain", &r->options.retain) ||
+	    !form_opt_string(ctx, options, "username", &user) ||
+	    !form_opt_string(ctx, options, "password", &pass))
+		return false;
+	if (user &&
+	    (user[0] == '\0' ||
+	     strlen(user) > 127))
+		return form_fail(ctx, "remote '%s': username is 1 to 127 bytes", name);
+	if (pass &&
+	    (pass[0] == '\0' ||
+	     strlen(pass) > 127))
+		return form_fail(ctx, "remote '%s': password is 1 to 127 bytes", name);
+	if (pass && !user)
+		return form_fail(ctx, "remote '%s': a password needs a username", name);
+	if ((user && !copy_text(ctx, arena, "username", user, 127, &r->options.username)) ||
+	    (pass && !copy_text(ctx, arena, "password", pass, 127, &r->options.password)))
 		return false;
 	if (baud > 0 && !os_baud_is_standard((u32)baud))
 		return form_fail(ctx, "remote '%s': baud must be a standard termios rate (e.g. 9600, 19200, 38400, 115200)",

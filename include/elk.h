@@ -2907,6 +2907,8 @@ struct elk_client_options_t
 	bool		tls_verify;	/**< TLS: verify the server certificate (the default); false trusts anyone */
 	elk_rs485_options_t rs485;	/**< serial modes only (other modes reject anything but `mode` ELK_RS485_OFF): RS-485 direction control */
 	bool		retain;		/**< ELK_TRANSPORT_MQTT: set the retain flag of what is published (elk_client_write(), or a remote's device publishes), so the broker holds the last value for a later read */
+	const char*	username;	/**< ELK_TRANSPORT_MQTT: user name of the CONNECT, 1 to 127 bytes; NULL = none (plain text on the wire: there is no TLS yet) */
+	const char*	password;	/**< ELK_TRANSPORT_MQTT: password of the CONNECT, 1 to 127 bytes; needs a user name; NULL = none */
 	const char*	client_id;	/**< ELK_TRANSPORT_MQTT: the MQTT client id, 1 to 64 bytes (a broker drops the older connection of a repeated id); NULL = "elk-client" */
 };
 

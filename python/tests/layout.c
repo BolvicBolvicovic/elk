@@ -91,7 +91,7 @@ main(void)
 	F(PF, fd); F(PF, events);
 	F(CO, byte_timeout_ms); F(CO, tls_ca_file); F(CO, tls_cert_file); F(CO, tls_key_file);
 	F(CO, tls_server_name); F(CO, tls_verify);
-	F(CO, rs485); F(CO, retain); F(CO, client_id);
+	F(CO, rs485); F(CO, retain); F(CO, username); F(CO, password); F(CO, client_id);
 	SIZE(CF);
 	F(CF, file); F(CF, record); F(CF, length); F(CF, values);
 	SIZE(RQ);

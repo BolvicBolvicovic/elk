@@ -21,6 +21,7 @@
 #include "os/os_time.h"
 #include "os/os_wait.h"
 #include "util/log.h"
+#include "util/mqtt_wire.h"
 #include "util/transport.h"
 #include "util/serial_rts.h"
 #include "vlib/arena.h"
@@ -301,11 +302,27 @@ client_new(const client_options_t* options, client_t** out)
 		c->mqtt.retain = options->retain;
 
 		if (id[0] == '\0' ||
-		    strlen(id) > 64)
+		    strlen(id) > MQTT_ID_MAX)
 		{
-			client_detached_errorf("an MQTT client id is 1 to 64 bytes");
+			client_detached_errorf("an MQTT client id is 1 to %d bytes", MQTT_ID_MAX);
 			goto bad;
 		}
+		if ((options->username && strlen(options->username) > MQTT_CREDENTIAL_MAX) ||
+		    (options->password && strlen(options->password) > MQTT_CREDENTIAL_MAX))
+		{
+			client_detached_errorf("an MQTT user name and password are at most %d bytes", MQTT_CREDENTIAL_MAX);
+			goto bad;
+		}
+		if (options->password && options->password[0] &&
+		    !(options->username && options->username[0]))
+		{
+			client_detached_errorf("an MQTT password needs a user name");
+			goto bad;
+		}
+		if (options->username)
+			snprintf(c->mqtt.username, sizeof(c->mqtt.username), "%s", options->username);
+		if (options->password)
+			snprintf(c->mqtt.password, sizeof(c->mqtt.password), "%s", options->password);
 		snprintf(c->mqtt.id, sizeof(c->mqtt.id), "%s", id);
 	}
 	if (options->tls)

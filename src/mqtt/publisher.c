@@ -17,7 +17,6 @@
 /** @brief MQTT control packet types (the high nibble of the fixed header). */
 enum
 {
-	MT_CONNECT	= 0x10,
 	MT_CONNACK	= 0x20,
 	MT_PUBLISH	= 0x30,
 	MT_PINGREQ	= 0xC0,
@@ -255,27 +254,16 @@ mt_ensure_watch(mqtt_publisher_t* pub)
 	}
 }
 
-/** @brief Sends the CONNECT (clean session, the client id, keep-alive). */
+/** @brief Sends the CONNECT (clean session, the client id, the credentials, keep-alive). */
 static void
 mt_send_connect(mqtt_publisher_t* pub)
 {
-	u8	frame[MQTT_PUB_FRAME_MAX];
-	u32	payload_len = (u32)strlen(pub->client_id);
-	u32	rm_len = 10 + 2 + payload_len;	/* variable header plus the client-id string */
-	u32	len = 0;
+	u8	frame[MQTT_CONNECT_MAX];
+	u32	len = mqtt_connect_frame(frame, sizeof(frame), pub->client_id, pub->username, pub->password,
+					 MQTT_PUB_KEEPALIVE_S);
 
-	frame[len++] = MT_CONNECT;
-	len += mqtt_varint(rm_len, frame + len);
-	frame[len++] = 0;
-	frame[len++] = 4;
-	memcpy(frame + len, "MQTT", 4);
-	len += 4;
-	frame[len++] = 4;		/* protocol level 4: MQTT 3.1.1 */
-	frame[len++] = 0x02;		/* clean session */
-	frame[len++] = (u8)(MQTT_PUB_KEEPALIVE_S >> 8);
-	frame[len++] = (u8)MQTT_PUB_KEEPALIVE_S;
-	mqtt_string(frame, &len, pub->client_id, payload_len);
-	if (net_tcp_out_send(&pub->out, frame, len))
+	if (len > 0 &&
+	    net_tcp_out_send(&pub->out, frame, len))
 		pub->ping_at_ms = os_now_ms() + (u64)MQTT_PUB_KEEPALIVE_S * 1000;
 }
 
@@ -332,7 +320,7 @@ mt_dispatch(mqtt_publisher_t* pub, u64 now_ms)
 
 			if (rc != 0)
 			{
-				LOG_WARN("mqtt: the broker refused the connection (return code %u)", rc);
+				LOG_WARN("mqtt: the broker refused the connection (return code %u: %s)", rc, mqtt_connack_text(rc));
 				pub->close_req = true;
 				return;
 			}
@@ -505,6 +493,10 @@ mqtt_publisher_init(mqtt_publisher_t* pub,
 	pub->options = *options;
 	rng_seed(&pub->rng, options->seed);
 	snprintf(pub->client_id, sizeof(pub->client_id), "%s", client_id);
+	if (options->username)
+		snprintf(pub->username, sizeof(pub->username), "%s", options->username);
+	if (options->password)
+		snprintf(pub->password, sizeof(pub->password), "%s", options->password);
 	snprintf(pub->root, sizeof(pub->root), "%s:%u", host, (u32)port);
 	return net_tcp_out_init(&pub->out, &MQTT_PUB_PROTO, pub, host, port, NULL, options->obs);
 }

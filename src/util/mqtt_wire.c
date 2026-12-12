@@ -48,25 +48,63 @@ mqtt_float_text(char* out, u32 cap, f64 value, bool as_float32)
 }
 
 u32
-mqtt_connect_frame(u8* out, const char* client_id, u16 keepalive_s)
+mqtt_connect_frame(u8* out, u32 cap, const char* client_id, const char* username, const char* password,
+		   u16 keepalive_s)
 {
 	u32	id_len = (u32)strlen(client_id);
+	u32	user_len = username ? (u32)strlen(username) : 0;
+	u32	pass_len = password ? (u32)strlen(password) : 0;
+	u32	remaining = 10 + 2 + id_len;
+	u8	flags = 0x02;			/* clean session */
 	u32	len = 0;
 
-	if (id_len > 64)
+	if (id_len > MQTT_ID_MAX ||
+	    user_len > MQTT_CREDENTIAL_MAX ||
+	    pass_len > MQTT_CREDENTIAL_MAX ||
+	    (pass_len > 0 && user_len == 0))	/* 3.1.1: a password needs a user name */
+		return 0;
+	if (user_len > 0)
+	{
+		flags |= 0x80;
+		remaining += 2 + user_len;
+	}
+	if (pass_len > 0)
+	{
+		flags |= 0x40;
+		remaining += 2 + pass_len;
+	}
+	if (1 + 4 + remaining > cap)
 		return 0;
 	out[len++] = MQTT_CONNECT;
-	len += mqtt_varint(10 + 2 + id_len, out + len);	/* variable header plus the client-id string */
+	len += mqtt_varint(remaining, out + len);
 	out[len++] = 0;
 	out[len++] = 4;
 	memcpy(out + len, "MQTT", 4);
 	len += 4;
 	out[len++] = 4;			/* protocol level 4: MQTT 3.1.1 */
-	out[len++] = 0x02;		/* clean session */
+	out[len++] = flags;
 	out[len++] = (u8)(keepalive_s >> 8);
 	out[len++] = (u8)keepalive_s;
 	mqtt_string(out, &len, client_id, id_len);
+	if (user_len > 0)
+		mqtt_string(out, &len, username, user_len);
+	if (pass_len > 0)
+		mqtt_string(out, &len, password, pass_len);
 	return len;
+}
+
+const char*
+mqtt_connack_text(u8 code)
+{
+	switch (code)
+	{
+	case 1: return "unacceptable protocol version";
+	case 2: return "client id rejected";
+	case 3: return "server unavailable";
+	case 4: return "bad user name or password";
+	case 5: return "not authorized";
+	default: return "unknown";
+	}
 }
 
 u32

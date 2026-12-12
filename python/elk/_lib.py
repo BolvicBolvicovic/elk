@@ -299,6 +299,8 @@ class ClientOptionsC(ctypes.Structure):
         ("tls_verify", ctypes.c_bool),
         ("rs485", Rs485OptionsC),
         ("retain", ctypes.c_bool),
+        ("username", ctypes.c_char_p),
+        ("password", ctypes.c_char_p),
         ("client_id", ctypes.c_char_p),
     ]
 

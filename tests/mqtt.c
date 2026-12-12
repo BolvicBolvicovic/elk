@@ -45,6 +45,8 @@ struct broker_t
 	atomic_uint	connects;	/**< connections accepted so far */
 	bool		mute;		/**< never answer CONNECT (set before broker_start) */
 	char		client_id[BROKER_CLIENT_MAX];
+	char		user[BROKER_CLIENT_MAX];	/**< user name and password of the CONNECT */
+	char		pass[BROKER_CLIENT_MAX];
 	char		topics[BROKER_RECORDS_MAX][BROKER_TOPIC_MAX];
 	char		payloads[BROKER_RECORDS_MAX][BROKER_PAYLOAD_MAX];
 	bool		retained[BROKER_RECORDS_MAX];	/**< the retain flag of each publish */
@@ -173,6 +175,20 @@ broker_session(broker_t* b, int fd)
 		{
 			memcpy(b->client_id, body + 12, id_len);
 			b->client_id[id_len] = '\0';
+			for (u32 at = 12 + id_len, flag = 0x80; flag != 0x20 && at + 2 <= len; flag >>= 1)
+			{
+				u32	n = (u32)body[at] << 8 | body[at + 1];
+				char*	dst = flag == 0x80 ? b->user : b->pass;
+
+				if ((body[7] & flag) == 0)
+					continue;
+				if (n >= BROKER_CLIENT_MAX ||
+				    at + 2 + n > len)
+					break;
+				memcpy(dst, body + at + 2, n);
+				dst[n] = '\0';
+				at += 2 + n;
+			}
 			atomic_store(&b->connected, true);
 		}
 	}
@@ -383,6 +399,25 @@ TEST(MqttRetainFlagIsClearUnlessTheRemoteAsksForIt)
 		ASSERT_MSG(wait_publish(ctx, &broker, topic, "3.14", WAIT_MS), "no publish, retain option %u", i);
 		ASSERT_EQ(broker.retained[0], i == 1);
 	}
+}
+
+TEST(MqttPublisherSendsTheCredentialsOfItsRemote)
+{
+	broker_t	broker;
+	elk_t*		ctx;
+	char		topic[160];
+
+	ASSERT(broker_start(&broker));
+	DEFER(broker_stop, &broker);
+	ctx = start_context_with(&broker, "(username \"operator\") (password \"s3cret\")",
+				 "(device \"boiler\" (id (modbus 1) (mqtt \"/boiler\"))\n"
+				 "  (point \"temperature\" (id (modbus (holding 0)) (mqtt \"/temperature\")) (type float32) (static 3.14)\n"
+				 "         readable))");
+	DEFER(ts_defer_destroy, &ctx);
+	snprintf(topic, sizeof(topic), "127.0.0.1:%u/boiler/temperature", (unsigned)broker.port);
+	ASSERT(wait_publish(ctx, &broker, topic, "3.14", WAIT_MS));
+	ASSERT_EQ(broker.user, "operator");
+	ASSERT_EQ(broker.pass, "s3cret");
 }
 
 TEST(MqttReconnectsWhenTheBrokerNeverAnswersConnect)
@@ -716,6 +751,12 @@ TEST(MqttConfigRejectsModbusClientOptions)
 		  "tls is not valid for the mqtt transport" },
 		{ "(remote \"b\" (transport mqtt) (address \"broker.example\"))\n(device \"d\" (id (modbus 1)))",
 		  "must be an IP address" },
+		{ "(remote \"b\" (transport mqtt) (password \"x\"))\n(device \"d\" (id (modbus 1)))",
+		  "a password needs a username" },
+		{ "(remote \"b\" (transport mqtt) (username \"\"))\n(device \"d\" (id (modbus 1)))",
+		  "username is 1 to 127 bytes" },
+		{ "(remote \"m\" (transport tcp) (port 502) (username \"u\"))\n(device \"d\" (id (modbus 1)))",
+		  "username is only valid for the mqtt transport" },
 		{ "(remote \"m\" (transport tcp) (port 502) (retain #t))\n(device \"d\" (id (modbus 1)))",
 		  "retain is only valid for the mqtt transport" },
 		{ "(endpoint \"ep\" (transport mqtt))\n(device \"d\" (id (modbus 1)))",
