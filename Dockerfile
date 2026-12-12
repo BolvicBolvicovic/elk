@@ -20,7 +20,7 @@ FROM gcr.io/distroless/base-debian13:latest@sha256:1eb7e763df3f75a0d0eab87368f04
 
 ARG VERSION=0.0.1
 LABEL org.opencontainers.image.title="elk" \
-      org.opencontainers.image.description="Modbus device simulator (TCP, UDP, RTU, ASCII) configured with a Scheme file" \
+      org.opencontainers.image.description="Industrial device simulator and test toolkit (Modbus TCP, UDP, RTU, ASCII; MQTT) configured with a Scheme file" \
       org.opencontainers.image.version="${VERSION}" \
       org.opencontainers.image.source="https://github.com/BolvicBolvicovic/elk" \
       org.opencontainers.image.licenses="MIT" \

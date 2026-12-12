@@ -2,7 +2,7 @@
 # renders the site from) to build/docs/xml and the source browser to build/docs/internals; warnings are
 # errors so the comment style stays valid.
 PROJECT_NAME           = elk
-PROJECT_BRIEF          = Modbus device simulator
+PROJECT_BRIEF          = Industrial device simulator and test toolkit
 PROJECT_LOGO           = docs/assets/elk-logo.svg
 OUTPUT_DIRECTORY       = website/docs
 INPUT                  = README.md CONTRIBUTING.md SECURITY.md NOTICE.md AGENTS.md docs/user docs/dev include src examples tests/fuzz python/elk

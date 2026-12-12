@@ -1,4 +1,4 @@
-"""Python bindings for the elk Modbus device simulator (ctypes over libelk.so)."""
+"""Python bindings for the elk device simulator and test toolkit (ctypes over libelk.so)."""
 from ._lib import VERSION as __version__
 from .core import (
     Access, AccessKind, ActionInfo, AsyncClient, Mailbox, Message, BuildDesc, BuildDevice, BuildEndpoint, BuildRemote, Client, ClientOptions, CommEventCounter, CommEventLog, DeviceIdentification, ModbusException, AccessTarget, ByteOrder, Context, BuildFunction, Call, CallKind, ModbusCall, FunctionInfo, Device, DeviceInfo, Direction, FaultInfo, Framing, CustomFault, FaultTarget, FaultTargetKind,

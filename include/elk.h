@@ -1,6 +1,6 @@
 /**
  * @file
- * @brief Public C API of the elk library: a Modbus device simulator to embed in a program.
+ * @brief Public C API of the elk library: an industrial device simulator and test toolkit to embed in a program.
  *
  * This is the only header a library user needs. It uses only <stdint.h>,
  * <stdbool.h> and <stddef.h> types and every symbol starts with elk_ or
