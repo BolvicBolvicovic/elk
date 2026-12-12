@@ -44,6 +44,13 @@
       ]
     },
     {
+      "title": "MQTT",
+      "part": "How-to guides",
+      "items": [
+        "docs/user/mqtt-publish.md"
+      ]
+    },
+    {
       "title": "Deployment",
       "part": "How-to guides",
       "items": [
