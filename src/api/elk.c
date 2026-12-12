@@ -25,6 +25,7 @@
 #include "os/os_time.h"
 #include "endpoint/endpoint.h"
 #include "util/log.h"
+#include "util/mqtt_wire.h"
 #include "tui/tui.h"
 #include "vlib/arena.h"
 #include "vlib/macros.h"
@@ -507,12 +508,10 @@ remote_open(elk_t* ctx, const char* name, const elk_client_options_t* options, u
 		    options->path ||
 		    serial)
 			return fail(ctx, ELK_ERR_INVALID, "an mqtt remote takes no serial or tls options");
-		if ((options->username && strlen(options->username) > 127) ||
-		    (options->password && strlen(options->password) > 127))
-			return fail(ctx, ELK_ERR_INVALID, "an mqtt user name and password are at most 127 bytes");
-		if (options->password && options->password[0] &&
-		    !(options->username && options->username[0]))
-			return fail(ctx, ELK_ERR_INVALID, "an mqtt password needs a user name");
+		const char*	login = mqtt_login_error(options->username, options->password);
+
+		if (login)
+			return fail(ctx, ELK_ERR_INVALID, "%s", login);
 	}
 	else if (unit_id == 0 ||
 		 (!transport_is(options->transport, TRANSPORT_MBAP) && unit_id > 247))

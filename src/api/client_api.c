@@ -97,22 +97,6 @@ call(elk_client_t* client, u8 unit, const u8* req, u32 req_len, u8* reply, u32* 
 	return client_request(client, unit, req, req_len, reply, MODBUS_MAX_PDU, reply_len);
 }
 
-/* Records the message on the client and returns `code`, so callers can `return fail(...)`:
- * ELK_ERR_INVALID for a malformed or out-of-range call, ELK_ERR_FRAME for a reply that does
- * not match the request or does not fit the caller's buffer. */
-static elk_result_t __attribute__((format(printf, 3, 4)))
-fail(elk_client_t* client, elk_result_t code, const char* fmt, ...)
-{
-	char		text[128];
-	va_list		ap;
-
-	va_start(ap, fmt);
-	vsnprintf(text, sizeof(text), fmt, ap);
-	va_end(ap);
-	client_set_error(client, "%s", text);
-	return code;
-}
-
 #define BAD_REPLY	"reply to function code 0x%02X does not match the request"
 
 elk_result_t
@@ -133,7 +117,7 @@ elk_client_request(elk_client_t* client, elk_request_t* request)
 	    request->data_len > sizeof(req) - 1 ||
 	    (request->data_len && !request->data) ||
 	    (request->reply_cap && !request->reply))
-		return fail(client, ELK_ERR_INVALID, "a request needs a function code 1-127 and at most 252 data bytes");
+		return client_fail(client, ELK_ERR_INVALID, "a request needs a function code 1-127 and at most 252 data bytes");
 	req[0] = request->function_code;
 	if (request->data_len)
 		memcpy(req + 1, request->data, request->data_len);
@@ -143,7 +127,7 @@ elk_client_request(elk_client_t* client, elk_request_t* request)
 	if (pdu_len == 0)
 		return ELK_OK;	/* broadcast */
 	if (pdu_len - 1 > request->reply_cap)
-		return fail(client, ELK_ERR_FRAME, "reply of %u data bytes does not fit the %zu-byte buffer",
+		return client_fail(client, ELK_ERR_FRAME, "reply of %u data bytes does not fit the %zu-byte buffer",
 				 pdu_len - 1, request->reply_cap);
 	if (pdu_len > 1)
 		memcpy(request->reply, pdu + 1, pdu_len - 1);
@@ -166,14 +150,14 @@ read_bits(elk_client_t* client, u8 fc, u8 unit, u16 address, u16 count, u8* valu
 	    !values ||
 	    count < 1 ||
 	    count > MB_MAX_READ_BITS)
-		return fail(client, ELK_ERR_INVALID, "read 1-%d bits from a unit other than 0 into a buffer", MB_MAX_READ_BITS);
+		return client_fail(client, ELK_ERR_INVALID, "read 1-%d bits from a unit other than 0 into a buffer", MB_MAX_READ_BITS);
 	put_be16(req + 1, address);
 	put_be16(req + 3, count);
 	err = call(client, unit, req, sizeof(req), pdu, &pdu_len);
 	if (err != ELK_OK)
 		return err;
 	if (pdu_len != 2 + bytes || pdu[1] != bytes)
-		return fail(client, ELK_ERR_FRAME, BAD_REPLY, fc);
+		return client_fail(client, ELK_ERR_FRAME, BAD_REPLY, fc);
 	for (u32 i = 0; i < count; i++)
 		values[i] = (pdu[2 + i / 8] >> (i % 8)) & 1;
 	return ELK_OK;
@@ -193,7 +177,7 @@ read_registers(elk_client_t* client, u8 fc, u8 unit, u16 address, u16 count, u16
 	    !values ||
 	    count < 1 ||
 	    count > MB_MAX_READ_REGISTERS)
-		return fail(client, ELK_ERR_INVALID, "read 1-%d registers from a unit other than 0 into a buffer",
+		return client_fail(client, ELK_ERR_INVALID, "read 1-%d registers from a unit other than 0 into a buffer",
 			      MB_MAX_READ_REGISTERS);
 	put_be16(req + 1, address);
 	put_be16(req + 3, count);
@@ -201,7 +185,7 @@ read_registers(elk_client_t* client, u8 fc, u8 unit, u16 address, u16 count, u16
 	if (err != ELK_OK)
 		return err;
 	if (pdu_len != 2u + 2u * count || pdu[1] != 2 * count)
-		return fail(client, ELK_ERR_FRAME, BAD_REPLY, fc);
+		return client_fail(client, ELK_ERR_FRAME, BAD_REPLY, fc);
 	for (u32 i = 0; i < count; i++)
 		values[i] = get_be16(pdu + 2 + 2 * i);
 	return ELK_OK;
@@ -248,7 +232,7 @@ write_echo(elk_client_t* client, u8 unit, const u8* req, u32 req_len, u32 echo_l
 	if (err != ELK_OK)
 		return err;
 	if (pdu_len != 0 && (pdu_len != echo_len || memcmp(pdu, req, echo_len) != 0))
-		return fail(client, ELK_ERR_FRAME, BAD_REPLY, req[0]);
+		return client_fail(client, ELK_ERR_FRAME, BAD_REPLY, req[0]);
 	return ELK_OK;
 }
 
@@ -296,7 +280,7 @@ elk_client_write_coils(elk_client_t* client, uint8_t unit, uint16_t address, uin
 	if (!values ||
 	    count < 1 ||
 	    count > MB_MAX_WRITE_BITS)
-		return fail(client, ELK_ERR_INVALID, "write 1-%d coils from a buffer", MB_MAX_WRITE_BITS);
+		return client_fail(client, ELK_ERR_INVALID, "write 1-%d coils from a buffer", MB_MAX_WRITE_BITS);
 	put_be16(req + 1, address);
 	put_be16(req + 3, count);
 	req[5] = (u8)bytes;
@@ -317,7 +301,7 @@ elk_client_write_registers(elk_client_t* client, uint8_t unit, uint16_t address,
 	if (!values ||
 	    count < 1 ||
 	    count > MB_MAX_WRITE_REGISTERS)
-		return fail(client, ELK_ERR_INVALID, "write 1-%d registers from a buffer", MB_MAX_WRITE_REGISTERS);
+		return client_fail(client, ELK_ERR_INVALID, "write 1-%d registers from a buffer", MB_MAX_WRITE_REGISTERS);
 	put_be16(req + 1, address);
 	put_be16(req + 3, count);
 	req[5] = (u8)(2 * count);
@@ -345,7 +329,7 @@ elk_client_read_write_registers(elk_client_t* client, uint8_t unit, uint16_t rea
 	    read_count > MB_MAX_READ_REGISTERS ||
 	    write_count < 1 ||
 	    write_count > 121)
-		return fail(client, ELK_ERR_INVALID, "read 1-%d and write 1-121 registers, from a unit other than 0, with buffers",
+		return client_fail(client, ELK_ERR_INVALID, "read 1-%d and write 1-121 registers, from a unit other than 0, with buffers",
 			      MB_MAX_READ_REGISTERS);
 	put_be16(req + 1, read_address);
 	put_be16(req + 3, read_count);
@@ -358,7 +342,7 @@ elk_client_read_write_registers(elk_client_t* client, uint8_t unit, uint16_t rea
 	if (err != ELK_OK)
 		return err;
 	if (pdu_len != 2u + 2u * read_count || pdu[1] != 2 * read_count)
-		return fail(client, ELK_ERR_FRAME, BAD_REPLY, req[0]);
+		return client_fail(client, ELK_ERR_FRAME, BAD_REPLY, req[0]);
 	for (u32 i = 0; i < read_count; i++)
 		read_values[i] = get_be16(pdu + 2 + 2 * i);
 	return ELK_OK;
@@ -399,7 +383,7 @@ elk_client_read_device_identification(elk_client_t* client, uint8_t unit, uint8_
 	    (cap && !out) ||
 	    read_code < 1 ||
 	    read_code > 4)
-		return fail(client, ELK_ERR_INVALID, "read the device identification (code 1-4) from a unit other than 0 with a length");
+		return client_fail(client, ELK_ERR_INVALID, "read the device identification (code 1-4) from a unit other than 0 with a length");
 
 	/* Every round returns at least one object and there are at most 256. */
 	for (u32 round = 0; round < 256; round++)
@@ -419,14 +403,14 @@ elk_client_read_device_identification(elk_client_t* client, uint8_t unit, uint8_
 		    pdu[2] != read_code ||
 		    (pdu[4] != 0x00 && pdu[4] != 0xFF) ||
 		    pdu[6] == 0)
-			return fail(client, ELK_ERR_FRAME, BAD_REPLY, req[0]);
+			return client_fail(client, ELK_ERR_FRAME, BAD_REPLY, req[0]);
 		used = walk_objects(pdu + 7, pdu_len - 7, pdu[6], &last_id);
 		if (used == 0 ||
 		    used != pdu_len - 7 ||
 		    (pdu[4] == 0xFF && (read_code == 4 || pdu[5] <= last_id)))
-			return fail(client, ELK_ERR_FRAME, BAD_REPLY, req[0]);
+			return client_fail(client, ELK_ERR_FRAME, BAD_REPLY, req[0]);
 		if (total + used > cap)
-			return fail(client, ELK_ERR_FRAME,
+			return client_fail(client, ELK_ERR_FRAME,
 				    "the identification objects (%zu bytes) do not fit the %zu-byte buffer", total + used, cap);
 		memcpy(out + total, pdu + 7, used);
 		total += used;
@@ -440,7 +424,7 @@ elk_client_read_device_identification(elk_client_t* client, uint8_t unit, uint8_
 		}
 		next = pdu[5];
 	}
-	return fail(client, ELK_ERR_FRAME, BAD_REPLY, FC_ENCAPSULATED_INTERFACE_TRANSPORT);
+	return client_fail(client, ELK_ERR_FRAME, BAD_REPLY, FC_ENCAPSULATED_INTERFACE_TRANSPORT);
 }
 
 elk_result_t
@@ -454,12 +438,12 @@ elk_client_read_exception_status(elk_client_t* client, uint8_t unit, uint8_t* st
 	if (!client)
 		return ELK_ERR_INVALID;
 	if (unit == 0 || !status)
-		return fail(client, ELK_ERR_INVALID, "read the exception status of a unit other than 0 into a buffer");
+		return client_fail(client, ELK_ERR_INVALID, "read the exception status of a unit other than 0 into a buffer");
 	err = call(client, unit, req, sizeof(req), pdu, &pdu_len);
 	if (err != ELK_OK)
 		return err;
 	if (pdu_len != 2)
-		return fail(client, ELK_ERR_FRAME, BAD_REPLY, req[0]);
+		return client_fail(client, ELK_ERR_FRAME, BAD_REPLY, req[0]);
 	*status = pdu[1];
 	return ELK_OK;
 }
@@ -481,7 +465,7 @@ elk_client_diagnostics(elk_client_t* client, uint8_t unit, uint16_t sub_function
 	    (cap && !out) ||
 	    data_len > sizeof(req) - 3 ||
 	    (data_len && !data))
-		return fail(client, ELK_ERR_INVALID, "send at most %zu data bytes with a reply length", sizeof(req) - 3);
+		return client_fail(client, ELK_ERR_INVALID, "send at most %zu data bytes with a reply length", sizeof(req) - 3);
 	put_be16(req + 1, sub_function);
 	if (data_len)
 		memcpy(req + 3, data, data_len);
@@ -493,9 +477,9 @@ elk_client_diagnostics(elk_client_t* client, uint8_t unit, uint16_t sub_function
 	if (pdu_len < 3 ||
 	    get_be16(pdu + 1) != sub_function ||
 	    (sub_function != 0 && pdu_len != 5))
-		return fail(client, ELK_ERR_FRAME, BAD_REPLY, req[0]);
+		return client_fail(client, ELK_ERR_FRAME, BAD_REPLY, req[0]);
 	if (pdu_len - 3 > cap)
-		return fail(client, ELK_ERR_FRAME, "reply of %u data bytes does not fit the %zu-byte buffer", pdu_len - 3, cap);
+		return client_fail(client, ELK_ERR_FRAME, "reply of %u data bytes does not fit the %zu-byte buffer", pdu_len - 3, cap);
 	if (pdu_len > 3)
 		memcpy(out, pdu + 3, pdu_len - 3);
 	*out_len = pdu_len - 3;
@@ -516,12 +500,12 @@ elk_client_get_comm_event_counter(elk_client_t* client, uint8_t unit, uint16_t* 
 	if (unit == 0 ||
 	    !status ||
 	    !event_count)
-		return fail(client, ELK_ERR_INVALID, "read the event counter of a unit other than 0 into buffers");
+		return client_fail(client, ELK_ERR_INVALID, "read the event counter of a unit other than 0 into buffers");
 	err = call(client, unit, req, sizeof(req), pdu, &pdu_len);
 	if (err != ELK_OK)
 		return err;
 	if (pdu_len != 5)
-		return fail(client, ELK_ERR_FRAME, BAD_REPLY, req[0]);
+		return client_fail(client, ELK_ERR_FRAME, BAD_REPLY, req[0]);
 	*status      = get_be16(pdu + 1);
 	*event_count = get_be16(pdu + 3);
 	return ELK_OK;
@@ -547,7 +531,7 @@ elk_client_get_comm_event_log(elk_client_t* client, uint8_t unit, uint16_t* stat
 	    !message_count ||
 	    !events_len ||
 	    (cap && !events))
-		return fail(client, ELK_ERR_INVALID, "read the event log of a unit other than 0 into buffers");
+		return client_fail(client, ELK_ERR_INVALID, "read the event log of a unit other than 0 into buffers");
 	err = call(client, unit, req, sizeof(req), pdu, &pdu_len);
 	if (err != ELK_OK)
 		return err;
@@ -556,9 +540,9 @@ elk_client_get_comm_event_log(elk_client_t* client, uint8_t unit, uint16_t* stat
 	    pdu[1] < 6 ||
 	    pdu[1] > 6 + 64 ||
 	    pdu_len != 2u + pdu[1])
-		return fail(client, ELK_ERR_FRAME, BAD_REPLY, req[0]);
+		return client_fail(client, ELK_ERR_FRAME, BAD_REPLY, req[0]);
 	if (pdu[1] - 6u > cap)
-		return fail(client, ELK_ERR_FRAME, "the event log (%u bytes) does not fit the %zu-byte buffer", pdu[1] - 6u, cap);
+		return client_fail(client, ELK_ERR_FRAME, "the event log (%u bytes) does not fit the %zu-byte buffer", pdu[1] - 6u, cap);
 	*status        = get_be16(pdu + 2);
 	*event_count   = get_be16(pdu + 4);
 	*message_count = get_be16(pdu + 6);
@@ -583,14 +567,14 @@ elk_client_report_server_id(elk_client_t* client, uint8_t unit, uint8_t* out, si
 	if (unit == 0 ||
 	    !out_len ||
 	    (cap && !out))
-		return fail(client, ELK_ERR_INVALID, "read the server id of a unit other than 0 with a length");
+		return client_fail(client, ELK_ERR_INVALID, "read the server id of a unit other than 0 with a length");
 	err = call(client, unit, req, sizeof(req), pdu, &pdu_len);
 	if (err != ELK_OK)
 		return err;
 	if (pdu_len < 2 || pdu_len != 2u + pdu[1])
-		return fail(client, ELK_ERR_FRAME, BAD_REPLY, req[0]);
+		return client_fail(client, ELK_ERR_FRAME, BAD_REPLY, req[0]);
 	if (pdu[1] > cap)
-		return fail(client, ELK_ERR_FRAME, "the server id report (%u bytes) does not fit the %zu-byte buffer", pdu[1], cap);
+		return client_fail(client, ELK_ERR_FRAME, "the server id report (%u bytes) does not fit the %zu-byte buffer", pdu[1], cap);
 	if (pdu[1])
 		memcpy(out, pdu + 2, pdu[1]);
 	*out_len = pdu[1];
@@ -623,11 +607,11 @@ elk_client_read_file_records(elk_client_t* client, uint8_t unit, const elk_clien
 	    !records ||
 	    count < 1 ||
 	    count > 35)
-		return fail(client, ELK_ERR_INVALID, "read 1-35 file records from a unit other than 0");
+		return client_fail(client, ELK_ERR_INVALID, "read 1-35 file records from a unit other than 0");
 	for (size_t i = 0; i < count; i++)
 	{
 		if (!file_record_valid(&records[i]))
-			return fail(client, ELK_ERR_INVALID, "file record %zu: file 1-65535, records 0-9999, length 1 or more, a buffer", i);
+			return client_fail(client, ELK_ERR_INVALID, "file record %zu: file 1-65535, records 0-9999, length 1 or more, a buffer", i);
 		req[used] = FILE_RECORD_REFERENCE;
 		put_be16(req + used + 1, records[i].file);
 		put_be16(req + used + 3, records[i].record);
@@ -640,7 +624,7 @@ elk_client_read_file_records(elk_client_t* client, uint8_t unit, const elk_clien
 		return err;
 	/* [14][data length] then per sub-request [1 + 2 x length][06][values] */
 	if (pdu_len < 2 || pdu_len != 2u + pdu[1])
-		return fail(client, ELK_ERR_FRAME, BAD_REPLY, req[0]);
+		return client_fail(client, ELK_ERR_FRAME, BAD_REPLY, req[0]);
 	used = 2;
 	for (size_t i = 0; i < count; i++)
 	{
@@ -649,13 +633,13 @@ elk_client_read_file_records(elk_client_t* client, uint8_t unit, const elk_clien
 		if (used + 2 + bytes > pdu_len ||
 		    pdu[used] != 1 + bytes ||
 		    pdu[used + 1] != FILE_RECORD_REFERENCE)
-			return fail(client, ELK_ERR_FRAME, BAD_REPLY, req[0]);
+			return client_fail(client, ELK_ERR_FRAME, BAD_REPLY, req[0]);
 		for (u32 v = 0; v < records[i].length; v++)
 			records[i].values[v] = get_be16(pdu + used + 2 + 2 * v);
 		used += 2 + bytes;
 	}
 	if (used != pdu_len)
-		return fail(client, ELK_ERR_FRAME, BAD_REPLY, req[0]);
+		return client_fail(client, ELK_ERR_FRAME, BAD_REPLY, req[0]);
 	return ELK_OK;
 }
 
@@ -669,14 +653,14 @@ elk_client_write_file_records(elk_client_t* client, uint8_t unit, const elk_clie
 	if (!client)
 		return ELK_ERR_INVALID;
 	if (!records || count < 1)
-		return fail(client, ELK_ERR_INVALID, "write at least one file record");
+		return client_fail(client, ELK_ERR_INVALID, "write at least one file record");
 	for (size_t i = 0; i < count; i++)
 	{
 		if (!file_record_valid(&records[i]))
-			return fail(client, ELK_ERR_INVALID, "file record %zu: file 1-65535, records 0-9999, length 1 or more, a buffer", i);
+			return client_fail(client, ELK_ERR_INVALID, "file record %zu: file 1-65535, records 0-9999, length 1 or more, a buffer", i);
 		/* The request PDU holds 253 bytes: function code, byte count and at most 251 of records. */
 		if (used + 7 + 2u * records[i].length > sizeof(req))
-			return fail(client, ELK_ERR_INVALID, "the file records do not fit one request (251 bytes)");
+			return client_fail(client, ELK_ERR_INVALID, "the file records do not fit one request (251 bytes)");
 		req[used] = FILE_RECORD_REFERENCE;
 		put_be16(req + used + 1, records[i].file);
 		put_be16(req + used + 3, records[i].record);
@@ -706,21 +690,21 @@ elk_client_read_fifo(elk_client_t* client, uint8_t unit, uint16_t address, uint1
 	if (unit == 0 ||
 	    !count ||
 	    (cap && !values))
-		return fail(client, ELK_ERR_INVALID, "read a FIFO of a unit other than 0 with a count");
+		return client_fail(client, ELK_ERR_INVALID, "read a FIFO of a unit other than 0 with a count");
 	put_be16(req + 1, address);
 	err = call(client, unit, req, sizeof(req), pdu, &pdu_len);
 	if (err != ELK_OK)
 		return err;
 	/* [18][byte count 2][FIFO count 2][values], 31 at most */
 	if (pdu_len < 5)
-		return fail(client, ELK_ERR_FRAME, BAD_REPLY, req[0]);
+		return client_fail(client, ELK_ERR_FRAME, BAD_REPLY, req[0]);
 	n = get_be16(pdu + 3);
 	if (n > 31 ||
 	    get_be16(pdu + 1) != 2 + 2 * n ||
 	    pdu_len != 5 + 2 * n)
-		return fail(client, ELK_ERR_FRAME, BAD_REPLY, req[0]);
+		return client_fail(client, ELK_ERR_FRAME, BAD_REPLY, req[0]);
 	if (n > cap)
-		return fail(client, ELK_ERR_FRAME, "the FIFO holds %u values, more than the %zu-value buffer", n, cap);
+		return client_fail(client, ELK_ERR_FRAME, "the FIFO holds %u values, more than the %zu-value buffer", n, cap);
 	for (u32 i = 0; i < n; i++)
 		values[i] = get_be16(pdu + 5 + 2 * i);
 	*count = n;
@@ -745,7 +729,7 @@ elk_client_canopen_request(elk_client_t* client, uint8_t unit, const uint8_t* re
 	    request_len > sizeof(req) - 2 ||
 	    !reply_len ||
 	    (cap && !reply))
-		return fail(client, ELK_ERR_INVALID, "send 1-%zu request bytes with a reply length", sizeof(req) - 2);
+		return client_fail(client, ELK_ERR_INVALID, "send 1-%zu request bytes with a reply length", sizeof(req) - 2);
 	memcpy(req + 2, request, request_len);
 	err = call(client, unit, req, 2 + (u32)request_len, pdu, &pdu_len);
 	if (err == ELK_ERR_EXCEPTION &&
@@ -763,9 +747,9 @@ elk_client_canopen_request(elk_client_t* client, uint8_t unit, const uint8_t* re
 	if (pdu_len < 12 ||
 	    pdu[1] != MEI_TYPE_CANOPEN ||
 	    pdu[2] != request[0])
-		return fail(client, ELK_ERR_FRAME, BAD_REPLY, req[0]);
+		return client_fail(client, ELK_ERR_FRAME, BAD_REPLY, req[0]);
 	if (pdu_len - 2 > cap)
-		return fail(client, ELK_ERR_FRAME, "reply of %u bytes does not fit the %zu-byte buffer", pdu_len - 2, cap);
+		return client_fail(client, ELK_ERR_FRAME, "reply of %u bytes does not fit the %zu-byte buffer", pdu_len - 2, cap);
 	memcpy(reply, pdu + 2, pdu_len - 2);
 	*reply_len = pdu_len - 2;
 	return ELK_OK;
@@ -804,21 +788,21 @@ target_check(elk_client_t* client, const elk_target_t* target, bool write)
 	    space != ELK_DISCRETE &&
 	    space != ELK_HOLDING &&
 	    space != ELK_INPUT)
-		return fail(client, ELK_ERR_INVALID, "the target has no Modbus table"), -1;
+		return client_fail(client, ELK_ERR_INVALID, "the target has no Modbus table"), -1;
 	if (write &&
 	    (space == ELK_DISCRETE || space == ELK_INPUT))
-		return fail(client, ELK_ERR_INVALID, "the discrete and input tables are read-only"), -1;
+		return client_fail(client, ELK_ERR_INVALID, "the discrete and input tables are read-only"), -1;
 	if (target->id.modbus.address > 0xFFFF)
-		return fail(client, ELK_ERR_INVALID, "the address %u is above 65535", target->id.modbus.address), -1;
+		return client_fail(client, ELK_ERR_INVALID, "the address %u is above 65535", target->id.modbus.address), -1;
 	if (space == ELK_COIL ||
 	    space == ELK_DISCRETE)
 		return 0;
 	width = target_registers(target);
 	if (width == 0)
-		return fail(client, ELK_ERR_INVALID, "the target's type has no register encoding "
+		return client_fail(client, ELK_ERR_INVALID, "the target's type has no register encoding "
 			    "(or a string length outside 1-123)"), -1;
 	if (target->id.modbus.address + width > 0x10000)
-		return fail(client, ELK_ERR_INVALID, "the target runs past address 65535"), -1;
+		return client_fail(client, ELK_ERR_INVALID, "the target runs past address 65535"), -1;
 	return (int)width;
 }
 
@@ -859,9 +843,9 @@ elk_client_read(elk_client_t* client, uint8_t unit, const elk_target_t* target, 
 	result = elk_registers_to_value(regs, (size_t)width, (elk_value_type_t)((unsigned)target->type & ELK_TYPE_MASK),
 					   target->word_order, target->byte_order, out);
 	if (result == ELK_ERR_NOMEM)
-		return fail(client, ELK_ERR_INVALID, "the text buffer is too small (%d bytes hold any text)", 2 * width + 1);
+		return client_fail(client, ELK_ERR_INVALID, "the text buffer is too small (%d bytes hold any text)", 2 * width + 1);
 	if (result != ELK_OK)
-		return fail(client, result, "cannot decode the registers (a text needs a buffer in the value)");
+		return client_fail(client, result, "cannot decode the registers (a text needs a buffer in the value)");
 	return ELK_OK;
 }
 
@@ -885,15 +869,15 @@ elk_client_write(elk_client_t* client, uint8_t unit, const elk_target_t* target,
 	if (width == 0)
 	{
 		if (value->type != ELK_TYPE_BOOL)
-			return fail(client, ELK_ERR_INVALID, "a coil takes a bool value");
+			return client_fail(client, ELK_ERR_INVALID, "a coil takes a bool value");
 		return elk_client_write_coil(client, unit, (uint16_t)target->id.modbus.address, value->value.as_bool);
 	}
 	if (value->type != ((unsigned)target->type & ELK_TYPE_MASK))
-		return fail(client, ELK_ERR_INVALID, "the value is not of the type of the target");
+		return client_fail(client, ELK_ERR_INVALID, "the value is not of the type of the target");
 	count = (size_t)width;
 	result = elk_value_to_registers(value, target->word_order, target->byte_order, regs, &count);
 	if (result != ELK_OK)
-		return fail(client, result, "cannot encode the value (text longer than 2 * length bytes?)");
+		return client_fail(client, result, "cannot encode the value (text longer than 2 * length bytes?)");
 	if (count == 1)
 		return elk_client_write_register(client, unit, (uint16_t)target->id.modbus.address, regs[0]);
 	return elk_client_write_registers(client, unit, (uint16_t)target->id.modbus.address, (uint16_t)count, regs);

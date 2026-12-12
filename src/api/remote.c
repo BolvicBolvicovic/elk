@@ -7,6 +7,7 @@
 #include "modbus/pdu.h"
 #include "os/os_time.h"
 #include "util/log.h"
+#include "util/name.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -209,21 +210,30 @@ remote_give(remote_hub_t* hub, u32 index)
 
 const char	REMOTE_NOMEM_TEXT[] = "out of memory while creating a remote";
 
+/* Why a remote called `name` cannot be added, or NULL. */
+static const char*
+remote_new_refusal(const remote_hub_t* hub, const char* name)
+{
+	if (!name ||
+	    !name_label_ok(name, REMOTE_NAME_MAX))
+		return "a remote name is 1 to 31 letters, digits, '.', '-' or '_'";
+	if (remote_hub_find(hub, name) != REMOTE_MAX)
+		return "a remote with this name already exists";
+	if (hub->count >= REMOTE_MAX)
+		return "too many remotes (max 8 per context)";
+	return NULL;
+}
+
 const char*
 remote_hub_add(remote_hub_t* hub, arena_t* arena, const char* name, client_t* client, u8 unit,
 	       const char* endpoint)
 {
 	remote_t* r = NULL;
 
-	if (!name ||
-	    name[0] == '\0' ||
-	    strlen(name) >= REMOTE_NAME_MAX ||
-	    strspn(name, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-_") != strlen(name))
-		return "a remote name is 1 to 31 letters, digits, '.', '-' or '_'";
-	if (remote_hub_find(hub, name) != REMOTE_MAX)
-		return "a remote with this name already exists";
-	if (hub->count >= REMOTE_MAX)
-		return "too many remotes (max 8 per context)";
+	const char*	refusal = remote_new_refusal(hub, name);
+
+	if (refusal)
+		return refusal;
 	r = remote_take(hub, arena);
 	if (!r)
 		return REMOTE_NOMEM_TEXT;
@@ -244,15 +254,10 @@ remote_hub_add_mqtt(remote_hub_t* hub, arena_t* arena, const char* name, const c
 	mqtt_publisher_options_t	opts = { .devices = devices, .device_count = device_count, .seed = seed,
 						 .retain = retain, .username = username, .password = password };
 
-	if (!name ||
-	    name[0] == '\0' ||
-	    strlen(name) >= REMOTE_NAME_MAX ||
-	    strspn(name, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-_") != strlen(name))
-		return "a remote name is 1 to 31 letters, digits, '.', '-' or '_'";
-	if (remote_hub_find(hub, name) != REMOTE_MAX)
-		return "a remote with this name already exists";
-	if (hub->count >= REMOTE_MAX)
-		return "too many remotes (max 8 per context)";
+	const char*	refusal = remote_new_refusal(hub, name);
+
+	if (refusal)
+		return refusal;
 	r = remote_take(hub, arena);
 	if (!r)
 		return REMOTE_NOMEM_TEXT;
