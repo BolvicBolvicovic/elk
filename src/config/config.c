@@ -3,6 +3,7 @@
  * @brief Loads a Scheme config file into devices and endpoint settings.
  */
 #include "config/config.h"
+#include "util/name.h"
 #include "config/config_fault.h"
 #include "config/config_device.h"
 #include "config/config_machine.h"
@@ -164,7 +165,7 @@ parse_http(form_ctx_t* ctx, s7_pointer options, arena_t* arena, config_endpoint_
 			return form_fail(ctx, "http: at most 8 allowed-host names");
 		if (!name[0] ||
 		    strlen(name) + strlen(hosts) + 2 > sizeof(hosts) ||
-		    strspn(name, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-_") != strlen(name))
+		    !name_label_ok(name, UINT32_MAX))
 			return form_fail(ctx, "http: allowed-host '%s' must be a host name of letters, digits, '.', '-' and '_' "
 					 "(no port, at most %u characters in all)", name, (u32)sizeof(hosts) - 1);
 		sprintf(hosts + strlen(hosts), "%s%s", hosts[0] ? "," : "", name);

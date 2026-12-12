@@ -230,6 +230,9 @@ u8		client_exception(const client_t* c);
 /** @brief Sets the text of client_error() for a failure detected above the transport. */
 void		client_set_error(client_t* c, const char* fmt, ...) __attribute__((format(printf, 2, 3)));
 
+/** @brief Records the message on @p c (on the thread when NULL) and returns @p code, so a caller can `return client_fail(...)`. */
+elk_result_t	client_fail(client_t* c, elk_result_t code, const char* fmt, ...) __attribute__((format(printf, 3, 4)));
+
 /** @brief Text of the last client_new() or elk_probe() failure of the calling thread. */
 const char*	client_detached_error(void);
 

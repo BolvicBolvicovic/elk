@@ -47,6 +47,12 @@ void	mqtt_float_text(char* out, u32 cap, f64 value, bool as_float32);
 u32	mqtt_connect_frame(u8* out, u32 cap, const char* client_id, const char* username, const char* password,
 			   u16 keepalive_s);
 
+/**
+ * @brief Why a user name and password cannot go into a CONNECT, or NULL: more than MQTT_CREDENTIAL_MAX bytes, or a
+ *        password with no user name. NULL or empty means not sent.
+ */
+const char*	mqtt_login_error(const char* username, const char* password);
+
 /** @brief The reason of a CONNACK return code 1 to 5 as text ("unknown" for any other). */
 const char*	mqtt_connack_text(u8 code);
 
