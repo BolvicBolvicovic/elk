@@ -21,6 +21,7 @@ class StubBroker:
 
     def __init__(self, retained):
         self.retained, self.published, self.client_ids, self.conn = dict(retained), [], [], None
+        self.retain_flags = []
         self.sock = socket.socket()
         self.sock.bind(("127.0.0.1", 0))
         self.sock.listen(4)
@@ -79,6 +80,7 @@ class StubBroker:
                 elif kind == 0x30:
                     n = struct.unpack(">H", body[:2])[0]
                     self.published.append((body[2:2 + n].decode(), body[2 + n:].decode()))
+                    self.retain_flags.append(bool(p[0] & 1))
                 elif kind == 0x80:
                     n = struct.unpack(">H", body[2:4])[0]
                     topic = body[4:4 + n].decode()
@@ -140,6 +142,15 @@ class ClientTest(unittest.TestCase):
                     self.assertEqual(c.read_write_registers(5, 2, 5, [7, 8]), [7, 8])
                     self.assertIsInstance(c.read_device_identification().objects, dict)
                     self.assertEqual(c.request(0x41, b"\x01\x02\x03"), b"\x03\x02\x01")
+
+    def test_mqtt_client_retains_what_it_publishes_only_when_asked(self):
+        broker = StubBroker({})
+        self.addCleanup(broker.close)
+        with Client(transport="mqtt", port=broker.port, timeout_ms=2000) as c:
+            c.write(mqtt="plant/a", type="u16", value=1)
+        with Client(transport="mqtt", port=broker.port, timeout_ms=2000, retain=True) as c:
+            c.write(mqtt="plant/b", type="u16", value=2)
+        self.assertEqual(broker.retain_flags, [False, True])
 
     def test_remaining_calls_in_every_network_mode(self):
         for transport in ("tcp", "udp", "rtu-tcp", "rtu-udp", "ascii-tcp", "ascii-udp"):

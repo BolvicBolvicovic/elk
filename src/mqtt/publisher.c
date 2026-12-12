@@ -83,7 +83,7 @@ mt_publish_frame(const mqtt_publisher_t* pub, const watch_event_t* event,
 
 	if (5 + 2 + topic_len + payload_len > MQTT_PUB_FRAME_MAX)
 		return false;
-	frame[len++] = MT_PUBLISH;
+	frame[len++] = (u8)(MT_PUBLISH | (pub->options.retain ? 1 : 0));
 	len += mqtt_varint(2 + topic_len + payload_len, frame + len);
 	mqtt_string(frame, &len, topic, topic_len);
 	memcpy(frame + len, payload, payload_len);

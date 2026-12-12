@@ -111,7 +111,7 @@ const char*	remote_hub_add(remote_hub_t* hub, arena_t* arena, const char* name, 
  *         memory).
  */
 const char*	remote_hub_add_mqtt(remote_hub_t* hub, arena_t* arena, const char* name,
-				    const char* host, u16 port, u32 seed,
+				    const char* host, u16 port, u32 seed, bool retain,
 				    device_t* const* devices, const u32* device_count,
 				    const char* endpoint);
 

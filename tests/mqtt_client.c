@@ -47,6 +47,7 @@ struct broker_t
 	u32		retained_count;
 	char		topics[RECORDS_MAX][TEXT_MAX];
 	char		payloads[RECORDS_MAX][TEXT_MAX];
+	bool		retained[RECORDS_MAX];
 	char		client_id[TEXT_MAX];
 };
 
@@ -103,7 +104,7 @@ static void
 send_publish(int fd, const char* topic, const char* payload)
 {
 	u8	frame[512];
-	u32	n = mqtt_publish_frame(frame, sizeof(frame), topic, (const u8*)payload, (u32)strlen(payload));
+	u32	n = mqtt_publish_frame(frame, sizeof(frame), topic, (const u8*)payload, (u32)strlen(payload), false);
 
 	ts_send_socket(fd, frame, n);
 }
@@ -144,6 +145,7 @@ session(broker_t* b, int fd, bool first_connection)
 				b->topics[slot][tl] = '\0';
 				memcpy(b->payloads[slot], body + 2 + tl, len - 2 - tl);
 				b->payloads[slot][len - 2 - tl] = '\0';
+				b->retained[slot] = (first & 1) != 0;
 				atomic_store(&b->records, slot + 1);
 			}
 			if (b->drop_second_request && first_connection && ++requests == 2)
@@ -253,7 +255,7 @@ broker_stop(void* arg)
 }
 
 static elk_client_t*
-mqtt_client(const broker_t* b, const char* id)
+mqtt_client_retaining(const broker_t* b, const char* id, bool retain)
 {
 	elk_client_options_t	o = elk_client_options_defaults();
 	elk_client_t*		c = NULL;
@@ -262,8 +264,15 @@ mqtt_client(const broker_t* b, const char* id)
 	o.port       = b->port;
 	o.timeout_ms = 2000;
 	o.client_id  = id;
+	o.retain     = retain;
 	elk_client_open(&o, &c);
 	return c;
+}
+
+static elk_client_t*
+mqtt_client(const broker_t* b, const char* id)
+{
+	return mqtt_client_retaining(b, id, false);
 }
 
 static elk_target_t
@@ -389,6 +398,28 @@ TEST(MqttClientWritesValuesAsText)
 	ASSERT_EQ(b.payloads[4], "7");
 	ASSERT_EQ(b.topics[5], "plant/set/name");
 	ASSERT_EQ(b.payloads[5], "pump 2");
+}
+
+TEST(MqttClientPublishesRetainedOnlyWhenAsked)
+{
+	broker_t	b = { 0 };
+	elk_target_t	t = topic_target("plant/set/flag", ELK_TYPE_BOOL);
+	elk_value_t	v = (elk_value_t)ELK_BOOL(true);
+	elk_client_t*	plain;
+	elk_client_t*	retaining;
+
+	DEFER(broker_stop, &b);
+	ASSERT_EQ(broker_start(&b));
+	plain = mqtt_client(&b, "plain");
+	ASSERT_EQ(elk_client_write(plain, 1, &t, &v), ELK_OK);
+	elk_client_close(plain);	/* the stub broker serves one connection at a time */
+	retaining = mqtt_client_retaining(&b, "retaining", true);
+	DEFER(ts_defer_client_close, &retaining);
+	ASSERT_EQ(elk_client_write(retaining, 1, &t, &v), ELK_OK);
+
+	ASSERT_EQ(atomic_load(&b.records), 2);
+	ASSERT_EQ(b.retained[0], false);
+	ASSERT_EQ(b.retained[1], true);
 }
 
 TEST(MqttClientRefusesWhatDoesNotFit)

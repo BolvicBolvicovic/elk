@@ -120,9 +120,7 @@ report.
   topic in `id.mqtt` of the target.
   `elk_client_subscribe()` feeds a pull mailbox (many topics and clients, 64 messages, the oldest
   dropped when full, `elk_mailbox_receive()` waits on the clients).
-  Open: whether the publisher should set the retain
-  flag (so elk's own topics hold a value for a read), and per remote; TLS and authentication for the
-  MQTT client.
+  Open: TLS and authentication for the MQTT client.
 - Later, not designed yet: user-defined protocols (`(define-protocol "my-protocol" ...)` in
   [profiles/test.scm](https://github.com/BolvicBolvicovic/elk/blob/main/profiles/test.scm)) so a
   private protocol can be described in config; protocols land as internal adapters first, and this

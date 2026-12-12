@@ -43,6 +43,7 @@ struct client_options_t
 	const char*	tls_server_name; /**< name to check and send as SNI; NULL = address */
 	bool		tls_verify;	/**< check the server certificate */
 	const char*	client_id;	/**< ELK_TRANSPORT_MQTT: the client id, 1 to 64 bytes; NULL = "elk-client" */
+	bool		retain;		/**< ELK_TRANSPORT_MQTT: publishes set the retain flag */
 	os_rs485_t	rs485;		/**< serial modes: RS-485 direction control; other modes reject anything but RS485_OFF */
 };
 
@@ -69,6 +70,7 @@ struct client_mqtt_t
 	u32	rx_len;		/**< bytes of an incomplete packet in `rx` */
 	u8	rx[512];	/**< received bytes not yet taken as a packet */
 	char	id[72];		/**< the client id */
+	bool	retain;		/**< publishes set the retain flag */
 };
 
 /**
@@ -154,7 +156,7 @@ u32		client_timeout_ms(const client_t* c);
 elk_result_t	client_mqtt_read(client_t* c, const char* topic, u8* payload, u32 cap, u32* len);
 
 /**
- * @brief Publishes @p payload on @p topic (QoS 0, retain clear) and checks with a PINGREQ that the broker took it.
+ * @brief Publishes @p payload on @p topic (QoS 0, the retain flag of the options) and checks with a PINGREQ that the broker took it.
  * @return ELK_OK, ELK_ERR_INVALID, ELK_ERR_TIMEOUT, ELK_ERR_IO or ELK_ERR_FRAME.
  */
 elk_result_t	client_mqtt_write(client_t* c, const char* topic, const u8* payload, u32 len);

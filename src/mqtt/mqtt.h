@@ -64,6 +64,7 @@ struct mqtt_publisher_options_t
 {
 	device_t* const*	devices;	/**< the context's device table (it may still grow) */
 	const u32*		device_count;
+	bool			retain;		/**< set the retain flag of every publish */
 	u32			seed;		/**< dice of the device fault decisions; 0 = fixed default */
 	net_obs_t*		obs;		/**< metrics, frame hook, link faults; NULL = none */
 };

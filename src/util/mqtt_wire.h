@@ -41,8 +41,8 @@ void	mqtt_float_text(char* out, u32 cap, f64 value, bool as_float32);
  */
 u32	mqtt_connect_frame(u8* out, const char* client_id, u16 keepalive_s);
 
-/** @brief Builds a QoS 0 PUBLISH (retain clear); returns its length, or 0 when it does not fit @p cap. */
-u32	mqtt_publish_frame(u8* out, u32 cap, const char* topic, const u8* payload, u32 payload_len);
+/** @brief Builds a QoS 0 PUBLISH, with the retain flag set when @p retain; returns its length, or 0 when it does not fit @p cap. */
+u32	mqtt_publish_frame(u8* out, u32 cap, const char* topic, const u8* payload, u32 payload_len, bool retain);
 
 /** @brief Builds a SUBSCRIBE (QoS 0) or, with @p unsubscribe, an UNSUBSCRIBE for one topic; returns its length, or 0 when it does not fit @p cap. */
 u32	mqtt_subscribe_frame(u8* out, u32 cap, u16 packet_id, const char* topic, bool unsubscribe);

@@ -47,6 +47,7 @@ struct broker_t
 	char		client_id[BROKER_CLIENT_MAX];
 	char		topics[BROKER_RECORDS_MAX][BROKER_TOPIC_MAX];
 	char		payloads[BROKER_RECORDS_MAX][BROKER_PAYLOAD_MAX];
+	bool		retained[BROKER_RECORDS_MAX];	/**< the retain flag of each publish */
 };
 
 /* 1 when all n bytes arrived, -1 when the peer closed (or the broker is stopping), 0 when the
@@ -110,7 +111,7 @@ broker_packet(broker_t* b, int fd, u8* type, u8* body, u32* len)
 }
 
 static void
-broker_record(broker_t* b, const u8* body, u32 len)
+broker_record(broker_t* b, u8 flags, const u8* body, u32 len)
 {
 	u32	topic_len = (u32)body[0] << 8 | body[1];
 	u32	slot;
@@ -130,6 +131,7 @@ broker_record(broker_t* b, const u8* body, u32 len)
 	b->topics[slot][topic_len] = '\0';
 	memcpy(b->payloads[slot], body + 2 + topic_len, payload_len);
 	b->payloads[slot][payload_len] = '\0';
+	b->retained[slot] = (flags & 1) != 0;
 	atomic_store(&b->records, slot + 1);
 }
 
@@ -182,7 +184,7 @@ broker_session(broker_t* b, int fd)
 			return;
 		switch (type & 0xF0)
 		{
-		case 0x30: { broker_record(b, body, len); } break;
+		case 0x30: { broker_record(b, type, body, len); } break;
 		case 0xC0: { (void)ts_send_socket(fd, PINGRESP, sizeof(PINGRESP)); } break;
 		case 0xD0: { } break;
 		case 0xE0: { return; }
@@ -303,7 +305,7 @@ wait_publish(elk_t* ctx, broker_t* b, const char* topic, const char* payload, u3
 
 /* A broker, a context and an endpoint that serves the device, so elk_step() drives the remote. */
 static elk_t*
-start_context(broker_t* b, const char* device)
+start_context_with(broker_t* b, const char* remote_options, const char* device)
 {
 	char		text[8192];
 	char		error[256] = "";
@@ -312,14 +314,20 @@ start_context(broker_t* b, const char* device)
 
 	snprintf(text, sizeof(text),
 		 "(endpoint \"ep\" (transport tcp) (address \"127.0.0.1\") (port %u))\n"
-		 "(remote \"broker\" (transport mqtt) (address \"127.0.0.1\") (port %u))\n%s\n",
-		 ts_free_port(), (unsigned)b->port, device);
+		 "(remote \"broker\" (transport mqtt) (address \"127.0.0.1\") (port %u) %s)\n%s\n",
+		 ts_free_port(), (unsigned)b->port, remote_options, device);
 	ctx = load(text, error, sizeof(error));
 	ASSERT_MSG(ctx != NULL, "%s", error);
 	if (!ctx)
 		return NULL;
 	ASSERT_EQ(elk_endpoint_create_from_config(ctx, &ep), ELK_OK);
 	return ctx;
+}
+
+static elk_t*
+start_context(broker_t* b, const char* device)
+{
+	return start_context_with(b, "", device);
 }
 
 static const char*
@@ -351,6 +359,30 @@ TEST(MqttPublishesOnConnectAndOnChange)
 	ASSERT(wait_publish(ctx, &broker, counter_topic(&broker, temp, sizeof(temp)), "1", WAIT_MS));
 	ASSERT(atomic_load(&broker.connected));
 	ASSERT_MSG(strcmp(broker.client_id, "broker") == 0, "client id: %s", broker.client_id);
+}
+
+TEST(MqttRetainFlagIsClearUnlessTheRemoteAsksForIt)
+{
+	static const char*	DEVICE =
+		"(device \"boiler\" (id (modbus 1) (mqtt \"/boiler\"))\n"
+		"  (point \"temperature\" (id (modbus (holding 0)) (mqtt \"/temperature\")) (type float32) (static 3.14)\n"
+		"         readable))";
+	static const char*	OPTIONS[] = { "", "(retain #t)" };
+	char			topic[160];
+
+	for (u32 i = 0; i < 2; i++)
+	{
+		broker_t	broker;
+		elk_t*		ctx;
+
+		ASSERT(broker_start(&broker));
+		DEFER(broker_stop, &broker);
+		ctx = start_context_with(&broker, OPTIONS[i], DEVICE);
+		DEFER(ts_defer_destroy, &ctx);
+		snprintf(topic, sizeof(topic), "127.0.0.1:%u/boiler/temperature", (unsigned)broker.port);
+		ASSERT_MSG(wait_publish(ctx, &broker, topic, "3.14", WAIT_MS), "no publish, retain option %u", i);
+		ASSERT_EQ(broker.retained[0], i == 1);
+	}
 }
 
 TEST(MqttReconnectsWhenTheBrokerNeverAnswersConnect)
@@ -684,6 +716,8 @@ TEST(MqttConfigRejectsModbusClientOptions)
 		  "tls is not valid for the mqtt transport" },
 		{ "(remote \"b\" (transport mqtt) (address \"broker.example\"))\n(device \"d\" (id (modbus 1)))",
 		  "must be an IP address" },
+		{ "(remote \"m\" (transport tcp) (port 502) (retain #t))\n(device \"d\" (id (modbus 1)))",
+		  "retain is only valid for the mqtt transport" },
 		{ "(endpoint \"ep\" (transport mqtt))\n(device \"d\" (id (modbus 1)))",
 		  "mqtt" },
 	};
