@@ -280,7 +280,10 @@ endpoint_open(endpoint_t* endpoint, const endpoint_options_t* options)
 	if (rc != ELK_OK)
 		endpoint_close(endpoint);
 	else
+	{
 		endpoint->obs.ready = true;
+		endpoint_health(endpoint, os_now_ms(), NULL, 0);
+	}
 	return rc;
 }
 
@@ -329,7 +332,35 @@ endpoint_step(endpoint_t* endpoint, s32 max_wait_ms)
 	log_set_prefix(endpoint->id);
 	rc = step_transport(endpoint, max_wait_ms);
 	log_set_prefix(NULL);
+	endpoint_health(endpoint, os_now_ms(), NULL, 0);
 	return rc;
+}
+
+elk_state_t
+endpoint_health(endpoint_t* endpoint, u64 now_ms, char* detail, u32 cap)
+{
+	elk_state_t	state;
+	const char*	text = "";
+
+	if (endpoint->obs.ready)
+		state = ELK_STATE_UP;
+	else if (endpoint->obs.link.restart.down)
+	{
+		state = ELK_STATE_DOWN;
+		text  = "closed by a restart fault";
+	}
+	else if (endpoint->health.state == ELK_STATE_STARTING)
+		state = ELK_STATE_STARTING;
+	else
+	{
+		state = ELK_STATE_STOPPED;
+		text  = "stopped";
+	}
+	health_note(&endpoint->health, state, now_ms);
+	if (detail &&
+	    cap > 0)
+		snprintf(detail, cap, "%s", text);
+	return state;
 }
 
 /* Steps every endpoint that has not finished, in the current phase of the group. */

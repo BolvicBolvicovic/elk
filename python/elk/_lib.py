@@ -336,6 +336,17 @@ class RemoteInfoC(ctypes.Structure):
     ]
 
 
+class HealthC(ctypes.Structure):
+    _fields_ = [
+        ("kind", ctypes.c_int),
+        ("name", ctypes.c_char * 32),
+        ("state", ctypes.c_int),
+        ("since_ms", ctypes.c_uint64),
+        ("changes", ctypes.c_uint64),
+        ("detail", ctypes.c_char * 256),
+    ]
+
+
 class ClientFileRecordC(ctypes.Structure):
     _fields_ = [
         ("file", ctypes.c_uint16),
@@ -636,6 +647,7 @@ _sig("elk_remove_remote", _c.c_int, _ptr, _c.c_char_p)
 _sig("elk_remote_count", _c.c_size_t, _ptr)
 _sig("elk_remote_info", _c.c_int, _ptr, _c.c_char_p, _p(RemoteInfoC))
 _sig("elk_remote_info_at", _c.c_int, _ptr, _c.c_size_t, _p(RemoteInfoC))
+_sig("elk_health_at", _c.c_int, _ptr, _c.c_int, _c.c_size_t, _p(HealthC))
 _sig("elk_remote_write", _c.c_int, _ptr, _c.c_char_p, _c.c_uint8, _p(TargetC), _p(ValueC))
 _sig("elk_remote_read", _c.c_int, _ptr, _c.c_char_p, _c.c_uint8, _p(TargetC), _ptr, _c.c_int, _c.c_uint32)
 _sig("elk_client_close", None, _ptr)

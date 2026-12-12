@@ -19,6 +19,7 @@
 #include "proto/udp_server.h"
 #include "device/fault.h"
 #include "os/os_serial.h"
+#include "util/health.h"
 #include "util/transport.h"
 #include "vlib/c_types.h"
 #include <stdbool.h>
@@ -112,6 +113,7 @@ struct endpoint_t
 	int		fd;		/**< opened by init in PTY/device modes, else -1 */
 	int		slave_fd;	/**< PTY slave kept open, else -1 */
 	char		pty_name[128];
+	health_track_t	health;		/**< what endpoint_health() last saw */
 };
 
 /**
@@ -171,6 +173,14 @@ s32	endpoint_group_replay(endpoint_t** endpoints, u32 count, net_poll_group_t* g
 
 /** @brief Asks the endpoint to stop; async-signal-safe, the next step returns ELK_STEP_DONE. */
 void	endpoint_stop(endpoint_t* endpoint);
+
+/**
+ * @brief The state of the endpoint now, noted in its tracker: UP while it serves, DOWN while a
+ *        restart fault holds it closed, STOPPED once it was stopped, STARTING before it served.
+ *
+ * @p detail (of @p cap bytes) receives why it is down or stopped, "" otherwise.
+ */
+elk_state_t	endpoint_health(endpoint_t* endpoint, u64 now_ms, char* detail, u32 cap);
 
 /**
  * @brief Closes the transport and any fds endpoint_init opened.

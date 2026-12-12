@@ -650,6 +650,67 @@ elk_remote_info(const elk_t* ctx, const char* name, elk_remote_info_t* out)
 	return fill_remote_info(ctx->remotes.remotes[index], out);
 }
 
+elk_result_t
+elk_health_at(const elk_t* ctx, elk_object_kind_t kind, size_t index, elk_health_t* out)
+{
+	u64	now = os_now_ms();
+	LOCK(ctx);
+
+	if (!ctx ||
+	    !out)
+		return ELK_ERR_INVALID;
+	memset(out, 0, sizeof(*out));
+	out->kind = kind;
+	if (kind == ELK_OBJECT_ENDPOINT)
+	{
+		elk_endpoint_t*	e = NULL;
+		u32		position = 0;
+
+		for (u32 i = 0; i < ELK_MAX_ENDPOINTS; i++)
+		{
+			if (!ctx->endpoints[i] ||
+			    !ctx->endpoints[i]->in_use)
+				continue;
+			if (position++ == index)
+				e = ctx->endpoints[i];
+		}
+		if (!e)
+			return ELK_ERR_INVALID;
+		snprintf(out->name, sizeof(out->name), "%s", e->strings.id);
+		out->state    = endpoint_health(&e->endpoint, now, out->detail, sizeof(out->detail));
+		out->since_ms = now - e->endpoint.health.since_ms;
+		out->changes  = e->endpoint.health.changes;
+		return ELK_OK;
+	}
+	if (kind == ELK_OBJECT_REMOTE)
+	{
+		remote_t*	r;
+
+		if (index >= remote_hub_live(&ctx->remotes))
+			return ELK_ERR_INVALID;
+		r = remote_hub_nth(&ctx->remotes, (u32)index);
+		snprintf(out->name, sizeof(out->name), "%s", r->name);
+		out->state    = remote_health(r, now, out->detail, sizeof(out->detail));
+		out->since_ms = now - r->health.since_ms;
+		out->changes  = r->health.changes;
+		return ELK_OK;
+	}
+	return ELK_ERR_INVALID;
+}
+
+const char*
+elk_state_name(elk_state_t state)
+{
+	static const char* const names[] = {
+		[ELK_STATE_STARTING] = "starting",
+		[ELK_STATE_UP]       = "up",
+		[ELK_STATE_DOWN]     = "down",
+		[ELK_STATE_STOPPED]  = "stopped",
+	};
+
+	return (unsigned)state < ARRAY_COUNT(names) ? names[state] : "unknown";
+}
+
 /* Checks the target of elk_remote_write() and elk_remote_read() and fills the one the remotes
  * take: a bit table is a bool, a register table a numeric type of 1, 2 or 4 registers. */
 static elk_result_t

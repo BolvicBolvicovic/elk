@@ -366,6 +366,19 @@ class FaultTargetKind(enum.IntEnum):
     POINT = 1
 
 
+class State(enum.IntEnum):
+    """@brief Where an endpoint or a remote is, see Health.state.
+    """
+    ## Nothing seen yet: a remote that was not asked, or a broker not yet reached.
+    STARTING = 0
+    ## An endpoint serves; a remote's last request got a reply, or the broker accepted the session.
+    UP = 1
+    ## An endpoint closed by a restart fault; a remote whose request failed or whose broker connection is lost.
+    DOWN = 2
+    ## An endpoint that was stopped.
+    STOPPED = 3
+
+
 class Status(enum.IntEnum):
     """@brief Why a call of the C library failed; see ElkError.status. Every part of the library (endpoints,
     clients, probes, the frame decoder) reports one of these codes; result_name() gives the C constant's name.
@@ -998,6 +1011,29 @@ class RemoteInfo:
         return cls(c.name.decode(errors="replace"), c.endpoint.decode(errors="replace"), c.unit_id,
                    bool(c.ok), c.age_ms if c.has_replied else None, c.sent, c.replied, c.failed,
                    c.dropped, c.queued, c.last_error.decode(errors="replace"))
+
+
+@dataclass
+class Health:
+    """@brief The health of one endpoint or remote, from Context.health().
+    @param kind `"endpoint"` or `"remote"`.
+    @param name The endpoint id or the remote name.
+    @param state Where it is, a State.
+    @param since_ms Milliseconds in that state.
+    @param changes State changes since it was created; leaving `State.STARTING` is the first.
+    @param detail Why it is down or stopped; `""` when up.
+    """
+    kind: str
+    name: str
+    state: State
+    since_ms: int
+    changes: int
+    detail: str
+
+    @classmethod
+    def _from_c(cls, c) -> "Health":
+        return cls("remote" if c.kind else "endpoint", c.name.decode(errors="replace"), State(c.state),
+                   c.since_ms, c.changes, c.detail.decode(errors="replace"))
 
 
 @dataclass
@@ -3299,6 +3335,24 @@ class Context:
                 info = _lib.RemoteInfoC()
                 if lib.elk_remote_info_at(self._h, i, ctypes.byref(info)) == 0:
                     out.append(RemoteInfo._from_c(info))
+            return out
+
+    def health(self) -> List[Health]:
+        """@brief The health of every endpoint and then every remote, so that a test that pulls one link sees
+        that object go down while the others stay up.
+        @return A snapshot, endpoints first, each kind in creation order; call again for fresh states.
+        """
+        with self._lock:
+            self._check_open()
+            out = []
+            for kind in (0, 1):
+                index = 0
+                while True:
+                    item = _lib.HealthC()
+                    if lib.elk_health_at(self._h, kind, index, ctypes.byref(item)) != 0:
+                        break
+                    out.append(Health._from_c(item))
+                    index += 1
             return out
 
     def remove_remote(self, name: str) -> None:
