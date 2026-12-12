@@ -99,7 +99,7 @@ The methods above stay for raw registers and for the function codes that are not
 
 ## Talking to an MQTT broker
 
-With `transport="mqtt"` the client talks to an MQTT broker (port 1883 by default, `client_id=` names it) and `read()` and `write()` take `mqtt="topic"` instead of the table and address. A read returns the retained message of the topic parsed as `type` (it never waits for a later publish; a topic with no retained message raises `ElkError` with `Status.NO_VALUE`), a write publishes the value as text with QoS 0:
+With `transport="mqtt"` the client talks to an MQTT broker (port 1883 by default, `client_id=` names it) and `read()` and `write()` take `mqtt="topic"` instead of the table and address. A read returns the retained message of the topic parsed as `type` (it never waits for a later publish; a topic with no retained message raises `ElkError` with `Status.NO_VALUE`), a write publishes the value as text with QoS 0 (`retain=True` on the client sets the retain flag, so the broker keeps the value for a later `read()`; `Context.add_remote(..., retain=True)` does the same for the topics elk publishes):
 
 ```python
 with elk.Client(transport="mqtt", address="127.0.0.1") as c:
