@@ -125,7 +125,7 @@ class Site:
         self.by_id = {}          # Doxygen compound id -> Page
         self.symbols = {}        # Doxygen refid -> url (API items)
         self.cur = None          # page being rendered (for error messages)
-        self.nav = []            # [(section title, [node])]; node = dict
+        self.nav = []            # [(section title, [node], part)]; node = dict
         self.apis = []           # API reference entries of the manifest ({api|pyapi} items)
 
     # ---- errors -----------------------------------------------------------------------------
@@ -188,7 +188,7 @@ class Site:
         if home is None:
             return
         home.nav_title = m.get('home_nav', '')
-        self.nav.append(('', [{'page': home}]))
+        self.nav.append(('', [{'page': home}], ''))
         for sec in m['sections']:
             nodes = []
             for item in sec['items']:
@@ -227,7 +227,7 @@ class Site:
                         nodes.append({'page': p})
                 else:
                     self.error('unknown manifest item %r' % (item,))
-            self.nav.append((sec['title'], nodes))
+            self.nav.append((sec['title'], nodes, sec.get('part', '')))
         missing = sorted(set(found) - used)
         if missing:
             self.error('pages not listed in the manifest (add them to %s): %s' %
@@ -1605,7 +1605,11 @@ class PyApi:
 def nav_html(site, cur):
     root = site.cur_root
     out = []
-    for stitle, nodes in site.nav:
+    part = ''
+    for stitle, nodes, spart in site.nav:
+        if spart != part:
+            part = spart
+            out.append('<div class="nav-part">%s</div>' % esc(part))
         if stitle:
             # every section collapses; the one holding the current page starts open (site.js
             # restores the reader's choice for the others)
@@ -1711,7 +1715,7 @@ def crumbs_for(site, page):
 
 def flat_order(site):
     out = []
-    for _, nodes in site.nav:
+    for _, nodes, _part in site.nav:
         for n in nodes:
             if 'api' in n:
                 out.extend(p for p in site.pages if p.kind == 'api' and p.api['idx'] == n['api'])

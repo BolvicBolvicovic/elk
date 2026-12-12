@@ -5,6 +5,7 @@
   "sections": [
     {
       "title": "Get started",
+      "part": "Start",
       "items": [
         "docs/user/get-started.md",
         "docs/user/features.md",
@@ -14,6 +15,7 @@
     },
     {
       "title": "Tutorial",
+      "part": "Learn",
       "items": [
         "docs/user/tutorial/tutorial-start.md",
         "docs/user/tutorial/tutorial-device.md",
@@ -28,6 +30,7 @@
     },
     {
       "title": "Profiles and import",
+      "part": "How-to guides",
       "items": [
         "docs/user/profiles/using-profiles.md",
         "docs/user/profiles/profile-catalog.md",
@@ -42,6 +45,7 @@
     },
     {
       "title": "Deployment",
+      "part": "How-to guides",
       "items": [
         "docs/user/deployment/docker.md",
         "docs/user/deployment/health-check.md",
@@ -51,7 +55,8 @@
       ]
     },
     {
-      "title": "Observability",
+      "title": "Observe, debug and control",
+      "part": "How-to guides",
       "items": [
         "docs/user/observability/http-endpoint.md",
         "docs/user/observability/web-ui.md",
@@ -151,11 +156,26 @@
               ]
             }
           ]
-        }
+        },
+        "docs/user/modbus/decoding-frames.md"
+      ]
+    },
+    {
+      "title": "Windows",
+      "part": "How-to guides",
+      "items": [
+        "docs/user/windows/windows-route.md",
+        "docs/user/windows/windows-docker.md",
+        "docs/user/windows/windows-wsl2.md",
+        "docs/user/windows/windows-networking.md",
+        "docs/user/windows/windows-serial.md",
+        "docs/user/windows/windows-native.md",
+        "docs/user/windows/windows-troubleshooting.md"
       ]
     },
     {
       "title": "Embedding in C and Python",
+      "part": "How-to guides",
       "items": [
         "docs/user/library/library-start.md",
         "docs/user/library/library-build.md",
@@ -180,124 +200,8 @@
       ]
     },
     {
-      "title": "Windows",
-      "items": [
-        "docs/user/windows/windows-route.md",
-        "docs/user/windows/windows-docker.md",
-        "docs/user/windows/windows-wsl2.md",
-        "docs/user/windows/windows-networking.md",
-        "docs/user/windows/windows-serial.md",
-        "docs/user/windows/windows-native.md",
-        "docs/user/windows/windows-troubleshooting.md"
-      ]
-    },
-    {
-      "title": "Modbus",
-      "items": [
-        "docs/user/modbus/modbus-overview.md",
-        {
-          "index": "docs/user/modbus/function-codes.md",
-          "title": "Function codes",
-          "groups": [
-            {
-              "title": "Reading",
-              "entries": [
-                "docs/user/modbus/fc01-read-coils.md",
-                "docs/user/modbus/fc02-read-discrete-inputs.md",
-                "docs/user/modbus/fc03-read-holding-registers.md",
-                "docs/user/modbus/fc04-read-input-registers.md"
-              ]
-            },
-            {
-              "title": "Writing",
-              "entries": [
-                "docs/user/modbus/fc05-write-single-coil.md",
-                "docs/user/modbus/fc06-write-single-register.md",
-                "docs/user/modbus/fc0f-write-multiple-coils.md",
-                "docs/user/modbus/fc10-write-multiple-registers.md",
-                "docs/user/modbus/fc16-mask-write-register.md",
-                "docs/user/modbus/fc17-read-write-multiple-registers.md"
-              ]
-            },
-            {
-              "title": "Status, diagnostics and identification",
-              "entries": [
-                "docs/user/modbus/fc07-read-exception-status.md",
-                "docs/user/modbus/fc08-diagnostics.md",
-                "docs/user/modbus/fc0b-get-com-event-counter.md",
-                "docs/user/modbus/fc0c-get-com-event-log.md",
-                "docs/user/modbus/fc11-report-server-id.md",
-                "docs/user/modbus/fc2b-0e-read-device-identification.md"
-              ]
-            },
-            {
-              "title": "Files, queues and CANopen",
-              "entries": [
-                "docs/user/modbus/fc14-read-file-record.md",
-                "docs/user/modbus/fc15-write-file-record.md",
-                "docs/user/modbus/fc18-read-fifo-queue.md",
-                "docs/user/modbus/fc2b-0d-canopen-general-reference.md"
-              ]
-            },
-            {
-              "title": "Custom",
-              "entries": [
-                "docs/user/modbus/user-defined-function-codes.md"
-              ]
-            }
-          ]
-        },
-        {
-          "index": "docs/user/modbus/diagnostics-subfunctions.md",
-          "title": "Diagnostics sub-functions",
-          "entries": [
-            "docs/user/modbus/diagnostics/sub-0000-return-query-data.md",
-            "docs/user/modbus/diagnostics/sub-0001-restart-communications.md",
-            "docs/user/modbus/diagnostics/sub-0002-read-diagnostic-register.md",
-            "docs/user/modbus/diagnostics/sub-0003-change-ascii-delimiter.md",
-            "docs/user/modbus/diagnostics/sub-0004-listen-only-mode.md",
-            "docs/user/modbus/diagnostics/sub-000a-clear-counters.md",
-            "docs/user/modbus/diagnostics/sub-000b-bus-message-count.md",
-            "docs/user/modbus/diagnostics/sub-000c-bus-communication-error-count.md",
-            "docs/user/modbus/diagnostics/sub-000d-bus-exception-error-count.md",
-            "docs/user/modbus/diagnostics/sub-000e-slave-message-count.md",
-            "docs/user/modbus/diagnostics/sub-000f-slave-no-response-count.md",
-            "docs/user/modbus/diagnostics/sub-0010-slave-nak-count.md",
-            "docs/user/modbus/diagnostics/sub-0011-slave-busy-count.md",
-            "docs/user/modbus/diagnostics/sub-0012-bus-character-overrun-count.md",
-            "docs/user/modbus/diagnostics/sub-0014-clear-overrun.md"
-          ]
-        },
-        "docs/user/modbus/exceptions.md",
-        "docs/user/modbus/writes.md",
-        "docs/user/modbus/unit-ids.md",
-        "docs/user/modbus/decoding-frames.md",
-        "docs/user/modbus/timing.md",
-        "docs/user/modbus/fault-effects.md"
-      ]
-    },
-    {
-      "title": "Transports",
-      "items": [
-        {
-          "index": "docs/user/transports/transports.md",
-          "title": "Transports",
-          "entries": [
-            "docs/user/transports/transport-tcp.md",
-            "docs/user/transports/transport-tls.md",
-            "docs/user/transports/transport-rtu.md",
-            "docs/user/transports/transport-ascii.md",
-            "docs/user/transports/transport-rtu-tcp.md",
-            "docs/user/transports/transport-ascii-tcp.md",
-            "docs/user/transports/transport-udp.md",
-            "docs/user/transports/transport-ascii-udp.md",
-            "docs/user/transports/transport-rtu-udp.md"
-          ]
-        }
-      ]
-    },
-    {
-      "title": "Reference",
+      "title": "Configuration",
+      "part": "Reference",
       "items": [
         "docs/user/config/format.md",
         "docs/user/config/tui.md",
@@ -419,7 +323,12 @@
           "index": "docs/user/config/points/index.md",
           "title": "Points",
           "groups": [
-            {"title": "Points", "entries": ["docs/user/config/points/point.md", "docs/user/config/points/id.md", "docs/user/config/points/type.md",
+            {
+              "title": "Points",
+              "entries": [
+                "docs/user/config/points/point.md",
+                "docs/user/config/points/id.md",
+                "docs/user/config/points/type.md",
                 "docs/user/config/points/word-order.md",
                 "docs/user/config/points/byte-order.md",
                 "docs/user/config/points/string.md",
@@ -534,8 +443,121 @@
             }
           ]
         },
-        {"page": "docs/user/config/errors.md", "errors": true, "errors_from": ["docs/user/config/format.md"]},
-        "docs/user/command-line.md",
+        {
+          "page": "docs/user/config/errors.md",
+          "errors": true,
+          "errors_from": [
+            "docs/user/config/format.md"
+          ]
+        },
+        "docs/user/command-line.md"
+      ]
+    },
+    {
+      "title": "Modbus reference",
+      "part": "Reference",
+      "items": [
+        {
+          "index": "docs/user/modbus/function-codes.md",
+          "title": "Function codes",
+          "groups": [
+            {
+              "title": "Reading",
+              "entries": [
+                "docs/user/modbus/fc01-read-coils.md",
+                "docs/user/modbus/fc02-read-discrete-inputs.md",
+                "docs/user/modbus/fc03-read-holding-registers.md",
+                "docs/user/modbus/fc04-read-input-registers.md"
+              ]
+            },
+            {
+              "title": "Writing",
+              "entries": [
+                "docs/user/modbus/fc05-write-single-coil.md",
+                "docs/user/modbus/fc06-write-single-register.md",
+                "docs/user/modbus/fc0f-write-multiple-coils.md",
+                "docs/user/modbus/fc10-write-multiple-registers.md",
+                "docs/user/modbus/fc16-mask-write-register.md",
+                "docs/user/modbus/fc17-read-write-multiple-registers.md"
+              ]
+            },
+            {
+              "title": "Status, diagnostics and identification",
+              "entries": [
+                "docs/user/modbus/fc07-read-exception-status.md",
+                "docs/user/modbus/fc08-diagnostics.md",
+                "docs/user/modbus/fc0b-get-com-event-counter.md",
+                "docs/user/modbus/fc0c-get-com-event-log.md",
+                "docs/user/modbus/fc11-report-server-id.md",
+                "docs/user/modbus/fc2b-0e-read-device-identification.md"
+              ]
+            },
+            {
+              "title": "Files, queues and CANopen",
+              "entries": [
+                "docs/user/modbus/fc14-read-file-record.md",
+                "docs/user/modbus/fc15-write-file-record.md",
+                "docs/user/modbus/fc18-read-fifo-queue.md",
+                "docs/user/modbus/fc2b-0d-canopen-general-reference.md"
+              ]
+            },
+            {
+              "title": "Custom",
+              "entries": [
+                "docs/user/modbus/user-defined-function-codes.md"
+              ]
+            }
+          ]
+        },
+        {
+          "index": "docs/user/modbus/diagnostics-subfunctions.md",
+          "title": "Diagnostics sub-functions",
+          "entries": [
+            "docs/user/modbus/diagnostics/sub-0000-return-query-data.md",
+            "docs/user/modbus/diagnostics/sub-0001-restart-communications.md",
+            "docs/user/modbus/diagnostics/sub-0002-read-diagnostic-register.md",
+            "docs/user/modbus/diagnostics/sub-0003-change-ascii-delimiter.md",
+            "docs/user/modbus/diagnostics/sub-0004-listen-only-mode.md",
+            "docs/user/modbus/diagnostics/sub-000a-clear-counters.md",
+            "docs/user/modbus/diagnostics/sub-000b-bus-message-count.md",
+            "docs/user/modbus/diagnostics/sub-000c-bus-communication-error-count.md",
+            "docs/user/modbus/diagnostics/sub-000d-bus-exception-error-count.md",
+            "docs/user/modbus/diagnostics/sub-000e-slave-message-count.md",
+            "docs/user/modbus/diagnostics/sub-000f-slave-no-response-count.md",
+            "docs/user/modbus/diagnostics/sub-0010-slave-nak-count.md",
+            "docs/user/modbus/diagnostics/sub-0011-slave-busy-count.md",
+            "docs/user/modbus/diagnostics/sub-0012-bus-character-overrun-count.md",
+            "docs/user/modbus/diagnostics/sub-0014-clear-overrun.md"
+          ]
+        },
+        "docs/user/modbus/exceptions.md"
+      ]
+    },
+    {
+      "title": "Transports",
+      "part": "Reference",
+      "items": [
+        {
+          "index": "docs/user/transports/transports.md",
+          "title": "Transports",
+          "entries": [
+            "docs/user/transports/transport-tcp.md",
+            "docs/user/transports/transport-tls.md",
+            "docs/user/transports/transport-rtu.md",
+            "docs/user/transports/transport-ascii.md",
+            "docs/user/transports/transport-rtu-tcp.md",
+            "docs/user/transports/transport-ascii-tcp.md",
+            "docs/user/transports/transport-udp.md",
+            "docs/user/transports/transport-ascii-udp.md",
+            "docs/user/transports/transport-rtu-udp.md"
+          ]
+        }
+      ]
+    },
+    {
+      "title": "API",
+      "part": "Reference",
+      "items": [
         {
           "api": "include/elk.h",
           "title": "C API"
@@ -544,19 +566,140 @@
           "pyapi": "python/elk/core.py",
           "title": "Python API",
           "groups": [
-            {"title": "Context and devices", "items": ["Context", "BuildDesc", "BuildDevice", "IdObject", "BuildEndpoint", "BuildRemote", "Device", "DeviceInfo", "PointInfo", "ModbusId", "ProtocolIds", "ActionInfo", "FaultInfo", "CustomFault", "FaultTarget", "RemoteInfo", "Health", "State", "BuildFunction", "FunctionInfo", "CallKind", "Call", "ModbusCall", "Access", "Ramp", "Sine", "Lag", "Noise", "Degradation"]},
-            {"title": "Servers", "items": ["serve", "Served", "Endpoint", "EndpointOptions", "Rs485Options", "probe", "probe_or_raise", "RtuTiming", "rtu_timing", "Frame", "Connection"]},
-            {"title": "Decoding frames", "items": ["decode_frame"]},
-            {"title": "Register values", "items": ["registers_to_value", "value_to_registers", "registers_to_text", "text_to_registers"]},
-            {"title": "Client", "items": ["Client", "AsyncClient", "ClientOptions", "Mailbox", "Message", "ModbusException", "CommEventCounter", "CommEventLog", "DeviceIdentification"]},
-            {"title": "Logging and errors", "items": ["set_log_level", "set_log_format", "set_log_sink", "library_version", "ElkError", "Status"]},
-            {"title": "Enumerations", "items": ["Space", "ValueType", "WordOrder", "ByteOrder", "RampMode", "ClockField", "AccessKind", "AccessTarget", "FrameDirection", "Framing", "Direction", "CloseReason", "Transport", "Parity", "Rs485", "TlsVersion", "FaultKind", "FaultTargetKind", "CorruptMode", "LogLevel", "LogFormat"]}
+            {
+              "title": "Context and devices",
+              "items": [
+                "Context",
+                "BuildDesc",
+                "BuildDevice",
+                "IdObject",
+                "BuildEndpoint",
+                "BuildRemote",
+                "Device",
+                "DeviceInfo",
+                "PointInfo",
+                "ModbusId",
+                "ProtocolIds",
+                "ActionInfo",
+                "FaultInfo",
+                "CustomFault",
+                "FaultTarget",
+                "RemoteInfo",
+                "Health",
+                "State",
+                "BuildFunction",
+                "FunctionInfo",
+                "CallKind",
+                "Call",
+                "ModbusCall",
+                "Access",
+                "Ramp",
+                "Sine",
+                "Lag",
+                "Noise",
+                "Degradation"
+              ]
+            },
+            {
+              "title": "Servers",
+              "items": [
+                "serve",
+                "Served",
+                "Endpoint",
+                "EndpointOptions",
+                "Rs485Options",
+                "probe",
+                "probe_or_raise",
+                "RtuTiming",
+                "rtu_timing",
+                "Frame",
+                "Connection"
+              ]
+            },
+            {
+              "title": "Decoding frames",
+              "items": [
+                "decode_frame"
+              ]
+            },
+            {
+              "title": "Register values",
+              "items": [
+                "registers_to_value",
+                "value_to_registers",
+                "registers_to_text",
+                "text_to_registers"
+              ]
+            },
+            {
+              "title": "Client",
+              "items": [
+                "Client",
+                "AsyncClient",
+                "ClientOptions",
+                "Mailbox",
+                "Message",
+                "ModbusException",
+                "CommEventCounter",
+                "CommEventLog",
+                "DeviceIdentification"
+              ]
+            },
+            {
+              "title": "Logging and errors",
+              "items": [
+                "set_log_level",
+                "set_log_format",
+                "set_log_sink",
+                "library_version",
+                "ElkError",
+                "Status"
+              ]
+            },
+            {
+              "title": "Enumerations",
+              "items": [
+                "Space",
+                "ValueType",
+                "WordOrder",
+                "ByteOrder",
+                "RampMode",
+                "ClockField",
+                "AccessKind",
+                "AccessTarget",
+                "FrameDirection",
+                "Framing",
+                "Direction",
+                "CloseReason",
+                "Transport",
+                "Parity",
+                "Rs485",
+                "TlsVersion",
+                "FaultKind",
+                "FaultTargetKind",
+                "CorruptMode",
+                "LogLevel",
+                "LogFormat"
+              ]
+            }
           ]
         }
       ]
     },
     {
+      "title": "Modbus concepts",
+      "part": "Explanation",
+      "items": [
+        "docs/user/modbus/modbus-overview.md",
+        "docs/user/modbus/writes.md",
+        "docs/user/modbus/unit-ids.md",
+        "docs/user/modbus/timing.md",
+        "docs/user/modbus/fault-effects.md"
+      ]
+    },
+    {
       "title": "Contributing",
+      "part": "Contribute",
       "items": [
         "CONTRIBUTING.md",
         "docs/dev/architecture.md",

@@ -35,6 +35,9 @@ unknown reference section or a reference entry out of order fail the build.
 }
 ```
 
+- A section may carry `"part"`: consecutive sections with the same part sit under one heading in the
+  navigation. The parts follow Diátaxis: Start, Learn (tutorials), How-to guides, Reference, Explanation and
+  Contribute; put a new page in the part that matches what the reader is doing, not in the part of its topic.
 - A string is a guide page (path relative to the repository root); `{"page": path, "title": ...}`
   overrides the title.
 - `{"index": path, "entries": [...]}` (or `"groups": [{"title", "entries"}]`) declares a reference
