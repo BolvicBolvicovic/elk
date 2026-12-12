@@ -19,7 +19,7 @@ elk binds TCP and UDP endpoints to loopback by default, so a fresh config accept
 
 ## Remotes
 
-A remote is one of two things.
+Today a remote is one of two things.
 
 **A Modbus client**, aimed at a real PLC. Your simulated device can then reach out: when a point is written, an action can write the value on to the PLC, or read from it. This is how you test the machines and gateways around a real controller with a simulated one in front.
 
@@ -40,7 +40,7 @@ Here one device is served to Modbus clients on port 1502 and published to a brok
 
 ## Why the two are separate
 
-A device does not belong to an endpoint or to a remote. The device holds the values; endpoints and remotes are doors into the context. That is why you can add a transport without touching a device, and why a device written for Modbus can be published to MQTT by adding one `(mqtt ...)` id.
+A device does not belong to an endpoint or to a remote. The device holds the values; endpoints and remotes are doors into the context. That is why you can add a transport without touching a device, and why a device written for one protocol can be given another by adding an id for it, such as an `(mqtt ...)` id.
 
 ## Health of a link
 

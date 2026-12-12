@@ -6,7 +6,7 @@ A device is the thing elk pretends to be: a pump station, a boiler, a meter. Thi
 
 Think of a device as a list of named signals. The flow of a pump, the level of a tank, a switch: each one is a **point**. The device does not care how a client asks for a point. It keeps the value, and each protocol gets its own way to find it.
 
-That is why a device carries one **id** per protocol:
+That is why a device carries an **id** for each protocol that should reach it:
 
 ```scheme
 (device "boiler"
@@ -16,7 +16,7 @@ That is why a device carries one **id** per protocol:
     (type float32) (static 3.14) readable writable))
 ```
 
-A Modbus master reads this point as holding register 0 of unit 17. An MQTT client sees it at the topic `/boiler/temperature`. Both read the same value, because there is only one point. A point can have a Modbus address, an MQTT topic, or both.
+A Modbus master reads this point as holding register 0 of unit 17. An MQTT client sees it at a topic built from the device prefix and the point topic. Both read the same value, because there is only one point. Modbus and MQTT are the protocols elk speaks today; a point carries one id for each protocol that should reach it, and none of them is required.
 
 ## From a value to registers
 
