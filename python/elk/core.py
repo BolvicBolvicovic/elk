@@ -3066,20 +3066,15 @@ class Context:
         for i, spec in enumerate(desc.remotes):
             settings = dict(spec.options)
             unit = settings.pop("unit", 1)
-            defaults = dict(transport="tcp", address="127.0.0.1", port=None, timeout_ms=1000,
-                            retries=0, path=None, baud=0, data_bits=8, parity=Parity.NONE,
-                            stop_bits=1, byte_timeout_ms=0, tls=False, tls_ca_file=None,
-                            tls_cert_file=None, tls_key_file=None, tls_server_name=None,
-                            tls_verify=True, rs485=None)
-            unknown = sorted(set(settings) - set(defaults), key=str)
+            unknown = sorted(set(settings) - {f.name for f in dataclasses.fields(ClientOptions)}, key=str)
             if unknown:
                 raise ElkError(f"remote {spec.name!r}: unknown option {', '.join(map(repr, unknown))}; "
-                               "the options are those of Context.add_remote()")
-            defaults.update(settings)
+                               "the options are those of ClientOptions")
+            options = ClientOptions(**settings)
             name = _text(spec.name)
             remotes_c[i].name = name
             remotes_c[i].unit_id = _u(unit, "unit", 256)
-            remotes_c[i].options = _client_options(**defaults)
+            remotes_c[i].options = options._to_c()
             keep.append(name)
         keep.append(remotes_c)
 
@@ -3269,59 +3264,32 @@ class Context:
             self._check_open()
             return lib.elk_device_count(self._h)
 
-    def add_remote(self, name: str, transport: Union[str, int, Transport] = "tcp", address: str = "127.0.0.1",
-                   port: Optional[int] = None, unit: int = 1, timeout_ms: int = 1000, retries: int = 0,
-                   path: Optional[str] = None, baud: int = 0, data_bits: int = 8,
-                   parity: Union[str, int, Parity] = Parity.NONE, stop_bits: int = 1,
-                   byte_timeout_ms: int = 0, tls: bool = False, tls_ca_file: Optional[str] = None,
-                   tls_cert_file: Optional[str] = None, tls_key_file: Optional[str] = None,
-                   tls_server_name: Optional[str] = None, tls_verify: bool = True,
-                   rs485: Optional[Rs485Options] = None, retain: bool = False,
-                   username: Optional[str] = None, password: Optional[str] = None) -> RemoteInfo:
+    def add_remote(self, name: str, options: Optional[ClientOptions] = None, unit: int = 1,
+                   **settings) -> RemoteInfo:
         """@brief Declares a remote: a real PLC this context is the master of (the `(remote ...)` form of a config).
 
         Point actions and machines reach it with `remote-write`, `remote-read`, `remote-ok?` and
         `remote-age-ms`. Requests are queued (16 per remote), sent one at a time and completed on
         later steps of the context's wait loop, so no server ever blocks. A remote lives until the
-        context is closed. The settings are those of Client; network transports need an IP address as
-        `address`.
+        context is closed. The settings are those of ClientOptions; network transports need an IP address as
+        `address`, and `"mqtt"` is a publisher to the broker that publishes the devices that set a MQTT prefix.
         @param name 1 to 31 letters, digits, `.`, `-` or `_`; unique in the context.
-        @param transport Framing and carrier as for Client: `"tcp"`, `"udp"`, `"rtu-tcp"`, `"rtu-udp"`, `"ascii-tcp"`, `"ascii-udp"`, `"rtu-device"`, `"ascii-device"` or `"mqtt"` (an MQTT 3.1.1 publisher to the broker at `address`/`port`; publishes the devices that set a MQTT prefix).
-        @param address IP address of the PLC (network transports); a host name is refused.
-        @param port Port of the PLC; defaults to 1502, 802 with `tls`, or 1883 for `"mqtt"`.
+        @param options The settings, a ClientOptions.
         @param unit Unit id of calls that do not name one.
-        @param timeout_ms How long to wait for each reply.
-        @param retries Extra attempts after a timeout.
-        @param path Serial transports: the device, for example `/dev/ttyUSB0`.
-        @param baud Serial transports: the speed; 0 keeps the device's.
-        @param data_bits Serial transports: 7 or 8 (RTU always uses 8).
-        @param parity Serial transports: parity.
-        @param stop_bits Serial transports: 1 or 2.
-        @param byte_timeout_ms Stream transports: longest gap between the bytes of one reply; 0 is off.
-        @param tls TLS over TCP (`"tcp"` transport only).
-        @param tls_ca_file TLS: PEM file of the CA(s) trusted; None is the system trust store.
-        @param tls_cert_file TLS: PEM client certificate.
-        @param tls_key_file TLS: PEM private key; None means it is in `tls_cert_file`.
-        @param tls_server_name TLS: name to verify and send as SNI; None is `address`.
-        @param tls_verify TLS: verify the server certificate (the default); False trusts anyone.
-        @param rs485 Serial transports: RS-485 direction control, an Rs485Options; None is off.
-        @param retain `"mqtt"` transport: set the retain flag of every publish, so the broker keeps the last value of each topic for a later read.
-        @param username `"mqtt"` transport: the user name of the CONNECT, 1 to 127 bytes.
-        @param password `"mqtt"` transport: the password of the CONNECT, 1 to 127 bytes; needs `username`. Both cross the network in clear text.
+        @param settings Fields of ClientOptions as keywords (not together with `options`).
         @return The state of the new remote.
         @throws ElkError If the name is taken or invalid, the limit of 8 is reached, the options are invalid or
                 the address is not an IP address.
         """
-        c = _client_options(transport, address, port, timeout_ms, retries, path, baud, data_bits, parity, stop_bits,
-                            byte_timeout_ms, tls, tls_ca_file, tls_cert_file, tls_key_file, tls_server_name,
-                            tls_verify, rs485, None, retain, username, password)
+        options = _client_settings(options, settings)
+        c = options._to_c()
         with self._lock:
             self._check_open()
             code = lib.elk_context_add_remote(self._h, _text(name), ctypes.byref(c), _u(unit, "unit", 256))
             if code:
                 raise _fail(self._h, code, "cannot add the remote")
-            if rs485 is not None:
-                self._remote_rs485.append(rs485)  # keeps the RTS callback alive
+            if options.rs485 is not None:
+                self._remote_rs485.append(options.rs485)  # keeps the RTS callback alive
             return self.remote(name)
 
     @property
@@ -4155,37 +4123,101 @@ class Mailbox:
         self.close()
 
 
-def _client_options(transport, address, port, timeout_ms, retries, path, baud, data_bits, parity, stop_bits,
-                    byte_timeout_ms, tls, tls_ca_file, tls_cert_file, tls_key_file, tls_server_name,
-                    tls_verify, rs485=None, client_id=None, retain=False,
-                    username=None, password=None):
-    """Builds the elk_client_options_t of Client and Context.add_remote()."""
-    c = _lib.ClientOptionsC()
-    c.transport = int(_coerce(Transport, transport, "transport"))
-    address_b, path_b = _text(address), _text(path)
-    c.address = address_b
-    if port is None:  # 0 lets the C library pick the MQTT default, 1883
-        port = 0 if c.transport == Transport.MQTT else 802 if tls else 1502
-    c.port = _u(port, "port", 1 << 16)
-    c.path = path_b
-    c.baud = _u(baud, "baud", 1 << 32)
-    c.data_bits = _u(data_bits, "data_bits", 1 << 32)
-    c.parity = int(_coerce(Parity, parity, "parity"))
-    c.stop_bits = _u(stop_bits, "stop_bits", 1 << 32)
-    c.tls_enabled = bool(tls)
-    c.timeout_ms = _u(timeout_ms, "timeout_ms", 1 << 32)
-    c.retries = _u(retries, "retries", 1 << 32)
-    c.byte_timeout_ms = _u(byte_timeout_ms, "byte_timeout_ms", 1 << 32)
-    tls_bytes = [_text(v) for v in (tls_ca_file, tls_cert_file, tls_key_file, tls_server_name)]
-    c.tls_ca_file, c.tls_cert_file, c.tls_key_file, c.tls_server_name = tls_bytes
-    c.tls_verify = bool(tls_verify)
-    if rs485 is not None and not isinstance(rs485, Rs485Options):
-        raise ElkError(f"rs485 must be an Rs485Options or None, got {rs485!r}")
-    c.rs485 = (rs485 or Rs485Options())._to_c()
-    c.client_id = _text(client_id)
-    c.retain = bool(retain)
-    c.username, c.password = _text(username), _text(password)
-    return c
+def _client_settings(options, settings):
+    """The ClientOptions of a constructor's `options` or keywords."""
+    if options is None:
+        return ClientOptions(**settings)
+    if settings:
+        raise ElkError("give the settings as a ClientOptions or as keywords, not both")
+    if not isinstance(options, ClientOptions):
+        raise ElkError(f"options must be a ClientOptions, got {options!r}")
+    return options
+
+
+@dataclass
+class ClientOptions:
+    """@brief The settings of a connection to a Modbus server or an MQTT broker: what Client, AsyncClient and
+    Context.add_remote() take as keywords, and the one place they are defined.
+
+    Network transports need an address; serial ones a path. `port` defaults to 1502, 802 with `tls`, or
+    1883 (8883 with `tls`) for `"mqtt"`.
+    @param transport Transport: a Transport or its name: `"tcp"` (default), `"udp"`, `"rtu-tcp"`, `"rtu-udp"`,
+        `"ascii-tcp"`, `"ascii-udp"`, or `"rtu-device"`/`"ascii-device"` for a serial line; `"mqtt"` for a broker (only
+        read() and write() with `mqtt=` work on a Client, the Modbus calls raise ElkError with Status.INVALID).
+    @param address IP address (or `"localhost"`, resolved when the client connects) of the server; a remote needs an IP address.
+    @param port Port of the server; network transports.
+    @param timeout_ms How long to wait for each reply.
+    @param retries Extra attempts after a timeout; any other error is not retried.
+    @param path Serial device, e.g. `"/dev/ttyUSB0"`; serial transports.
+    @param baud Serial speed; 0 keeps the device's.
+    @param data_bits Serial data bits: 7 or 8 (RTU: 8).
+    @param parity Serial Parity, a member or its name.
+    @param stop_bits Serial stop bits: 1 or 2.
+    @param byte_timeout_ms Stream and serial transports: a reply fails with Status.TIMEOUT when, once its
+        first byte arrived, no further byte comes within this many milliseconds (0 = off).
+    @param tls Talk TLS (`"tcp"` and `"mqtt"` transports, a build with TLS; otherwise ElkError with Status.UNSUPPORTED).
+    @param tls_ca_file PEM file of the CA(s) that signed the server's certificate; the system trust store when None.
+    @param tls_cert_file PEM client certificate to present, or None.
+    @param tls_key_file PEM private key of `tls_cert_file`; None when the key is in that file.
+    @param tls_server_name Name the server certificate must carry, also sent as SNI; `address` when None.
+    @param tls_verify Check the server certificate (the default); False trusts anyone.
+    @param rs485 Serial transports: RS-485 direction control, an Rs485Options (its `set_rts` callback runs on the calling thread with the client's lock held); None is off.
+    @param client_id `"mqtt"` transport: the MQTT client id, 1 to 64 bytes; `"elk-client"` when None.
+    @param retain `"mqtt"` transport: set the retain flag of what is published, so the broker keeps the last value of each topic for a later read.
+    @param username `"mqtt"` transport: the user name of the CONNECT, 1 to 127 bytes. Both it and the password cross the network in clear text without `tls`.
+    @param password `"mqtt"` transport: the password of the CONNECT, 1 to 127 bytes; needs `username`.
+    """
+
+    transport: Union[str, int, Transport] = "tcp"
+    address: str = "127.0.0.1"
+    port: Optional[int] = None
+    timeout_ms: int = 1000
+    retries: int = 0
+    path: Optional[str] = None
+    baud: int = 0
+    data_bits: int = 8
+    parity: Union[str, int, Parity] = Parity.NONE
+    stop_bits: int = 1
+    byte_timeout_ms: int = 0
+    tls: bool = False
+    tls_ca_file: Optional[str] = None
+    tls_cert_file: Optional[str] = None
+    tls_key_file: Optional[str] = None
+    tls_server_name: Optional[str] = None
+    tls_verify: bool = True
+    rs485: Optional[Rs485Options] = None
+    client_id: Optional[str] = None
+    retain: bool = False
+    username: Optional[str] = None
+    password: Optional[str] = None
+
+    def _to_c(self):
+        """Builds the elk_client_options_t."""
+        c = _lib.ClientOptionsC()
+        c.transport = int(_coerce(Transport, self.transport, "transport"))
+        c.address, c.path = _text(self.address), _text(self.path)
+        port = self.port
+        if port is None:  # 0 lets the C library pick the MQTT default
+            port = 0 if c.transport == Transport.MQTT else 802 if self.tls else 1502
+        c.port = _u(port, "port", 1 << 16)
+        c.baud = _u(self.baud, "baud", 1 << 32)
+        c.data_bits = _u(self.data_bits, "data_bits", 1 << 32)
+        c.parity = int(_coerce(Parity, self.parity, "parity"))
+        c.stop_bits = _u(self.stop_bits, "stop_bits", 1 << 32)
+        c.tls_enabled = bool(self.tls)
+        c.timeout_ms = _u(self.timeout_ms, "timeout_ms", 1 << 32)
+        c.retries = _u(self.retries, "retries", 1 << 32)
+        c.byte_timeout_ms = _u(self.byte_timeout_ms, "byte_timeout_ms", 1 << 32)
+        c.tls_ca_file, c.tls_cert_file, c.tls_key_file, c.tls_server_name = (
+            _text(v) for v in (self.tls_ca_file, self.tls_cert_file, self.tls_key_file, self.tls_server_name))
+        c.tls_verify = bool(self.tls_verify)
+        if self.rs485 is not None and not isinstance(self.rs485, Rs485Options):
+            raise ElkError(f"rs485 must be an Rs485Options or None, got {self.rs485!r}")
+        c.rs485 = (self.rs485 or Rs485Options())._to_c()
+        c.client_id = _text(self.client_id)
+        c.retain = bool(self.retain)
+        c.username, c.password = _text(self.username), _text(self.password)
+        return c
 
 
 class Client:
@@ -4201,55 +4233,22 @@ class Client:
     Modbus exception reply raises ModbusException, a missing reply ElkError with Status.TIMEOUT
     (after `retries` further attempts), other failures ElkError with Status.IO or Status.FRAME.
     In the RTU and ASCII transports unit 0 broadcasts: writes return at once, nothing is awaited.
-    @param transport Transport: a Transport or its name: `"tcp"` (default), `"udp"`, `"rtu-tcp"`, `"rtu-udp"`,
-        `"ascii-tcp"`, `"ascii-udp"`, or `"rtu-device"`/`"ascii-device"` for a serial line; `"mqtt"` for a broker (port 1883
-        by default; only read() and write() with `mqtt=` work, the Modbus calls raise ElkError with Status.INVALID).
-    @param address IP address (or `"localhost"`) of the server; network transports.
-    @param port Port of the server; network transports.
+    @param options The settings, a ClientOptions.
     @param unit Default unit id of the calls.
-    @param timeout_ms How long to wait for each reply.
-    @param retries Extra attempts after a timeout; any other error is not retried.
-    @param path Serial device, e.g. `"/dev/ttyUSB0"`; serial transports.
-    @param baud Serial speed; 0 keeps the device's.
-    @param data_bits Serial data bits: 7 or 8 (RTU: 8).
-    @param parity Serial Parity, a member or its name.
-    @param stop_bits Serial stop bits: 1 or 2.
-    @param byte_timeout_ms Stream and serial transports: a reply fails with Status.TIMEOUT when, once its
-        first byte arrived, no further byte comes within this many milliseconds (0 = off).
-    @param tls Talk TLS (`"tcp"` transport only, a build with TLS; otherwise ElkError with Status.UNSUPPORTED).
-    @param tls_ca_file PEM file of the CA(s) that signed the server's certificate; the system trust store when None.
-    @param tls_cert_file PEM client certificate to present, or None.
-    @param tls_key_file PEM private key of `tls_cert_file`; None when the key is in that file.
-    @param tls_server_name Name the server certificate must carry, also sent as SNI; `address` when None.
-    @param tls_verify Check the server certificate (the default); False trusts anyone.
-    @param rs485 Serial transports: RS-485 direction control, an Rs485Options (its `set_rts` callback runs on the calling thread with the client's lock held); None is off; other transports reject anything but mode off.
-    @param client_id `"mqtt"` transport: the MQTT client id, 1 to 64 bytes; `"elk-client"` when None.
-    @param retain `"mqtt"` transport: set the retain flag of what `write()` publishes, so the broker keeps the last value for a later `read()`.
-    @param username `"mqtt"` transport: the user name of the CONNECT, 1 to 127 bytes. It crosses the network in clear text (there is no TLS yet).
-    @param password `"mqtt"` transport: the password of the CONNECT, 1 to 127 bytes; needs `username`.
+    @param settings Fields of ClientOptions as keywords: `transport`, `address`, `port`, `timeout_ms`, `retries`, ... (not together with `options`).
     @throws ElkError If the options are invalid (not an address or host name, a server-only transport, ...).
 
     `address` may be a name: it is resolved when the client connects, which blocks for as long as the
-    resolver takes. `port` defaults to 1502, or 802 with `tls`.
+    resolver takes.
     """
 
-    def __init__(self, transport: Union[str, int, Transport] = "tcp", address: str = "127.0.0.1",
-                 port: Optional[int] = None,
-                 unit: int = 1, timeout_ms: int = 1000, retries: int = 0, path: Optional[str] = None,
-                 baud: int = 0, data_bits: int = 8, parity: Union[str, int, Parity] = Parity.NONE,
-                 stop_bits: int = 1, byte_timeout_ms: int = 0, tls: bool = False,
-                 tls_ca_file: Optional[str] = None, tls_cert_file: Optional[str] = None,
-                 tls_key_file: Optional[str] = None, tls_server_name: Optional[str] = None,
-                 tls_verify: bool = True, rs485: Optional[Rs485Options] = None,
-                 client_id: Optional[str] = None, retain: bool = False,
-                 username: Optional[str] = None, password: Optional[str] = None):
+    def __init__(self, options: Optional[ClientOptions] = None, unit: int = 1, **settings):
         self._h = None
         self._lock = threading.RLock()
-        c = _client_options(transport, address, port, timeout_ms, retries, path, baud, data_bits, parity,
-                            stop_bits, byte_timeout_ms, tls, tls_ca_file, tls_cert_file, tls_key_file,
-                            tls_server_name, tls_verify, rs485, client_id, retain, username, password)
+        options = _client_settings(options, settings)
+        c = options._to_c()
         self.unit = _u(unit, "unit", 256)
-        self._rs485 = rs485  # keeps the RTS callback alive
+        self._rs485 = options.rs485  # keeps the RTS callback alive
         out = ctypes.c_void_p()
         code = lib.elk_client_open(ctypes.byref(c), ctypes.byref(out))
         self._h = out.value
@@ -4707,46 +4706,14 @@ class AsyncClient:
         regs, coils = await asyncio.gather(c.read_holding_registers(0, 4), c.read_coils(0, 8))
     ```
     The constructor takes the arguments of Client and does not connect.
-    @param transport Transport: a Transport or its name (see Client).
-    @param address IP address of the server; network transports.
-    @param port Port of the server; network transports.
+    @param options The settings, a ClientOptions (see Client).
     @param unit Default unit id of the calls.
-    @param timeout_ms How long to wait for each reply.
-    @param retries Extra attempts after a timeout.
-    @param path Serial device; serial transports.
-    @param baud Serial speed; 0 keeps the device's.
-    @param data_bits Serial data bits: 7 or 8 (RTU: 8).
-    @param parity Serial Parity, a member or its name.
-    @param stop_bits Serial stop bits: 1 or 2.
-    @param byte_timeout_ms Stream and serial transports: longest gap between the bytes of a reply (0 = off).
-    @param tls Talk TLS (`"tcp"` and `"mqtt"` transports; an MQTT client then defaults to port 8883).
-    @param tls_ca_file PEM file of the trusted CA(s); the system trust store when None.
-    @param tls_cert_file PEM client certificate, or None.
-    @param tls_key_file PEM private key of `tls_cert_file`; None when the key is in that file.
-    @param tls_server_name Name the server certificate must carry, also sent as SNI; `address` when None.
-    @param tls_verify Check the server certificate (the default).
-    @param rs485 Serial transports: RS-485 direction control, an Rs485Options or None (see Client).
-    @param client_id `"mqtt"` transport: the MQTT client id (see Client).
-    @param retain `"mqtt"` transport: set the retain flag of what `write()` publishes (see Client).
-    @param username `"mqtt"` transport: the user name of the CONNECT (see Client).
-    @param password `"mqtt"` transport: the password of the CONNECT (see Client).
+    @param settings Fields of ClientOptions as keywords (see Client).
     @throws ElkError If the options are invalid.
     """
 
-    def __init__(self, transport: Union[str, int, Transport] = "tcp", address: str = "127.0.0.1",
-                 port: Optional[int] = None,
-                 unit: int = 1, timeout_ms: int = 1000, retries: int = 0, path: Optional[str] = None,
-                 baud: int = 0, data_bits: int = 8, parity: Union[str, int, Parity] = Parity.NONE,
-                 stop_bits: int = 1, byte_timeout_ms: int = 0, tls: bool = False,
-                 tls_ca_file: Optional[str] = None, tls_cert_file: Optional[str] = None,
-                 tls_key_file: Optional[str] = None, tls_server_name: Optional[str] = None,
-                 tls_verify: bool = True, rs485: Optional[Rs485Options] = None,
-                 client_id: Optional[str] = None, retain: bool = False,
-                 username: Optional[str] = None, password: Optional[str] = None):
-        self._client = Client(transport, address, port, unit, timeout_ms, retries, path, baud, data_bits,
-                              parity, stop_bits, byte_timeout_ms, tls, tls_ca_file, tls_cert_file,
-                              tls_key_file, tls_server_name, tls_verify, rs485, client_id, retain,
-                              username, password)
+    def __init__(self, options: Optional[ClientOptions] = None, unit: int = 1, **settings):
+        self._client = Client(options, unit, **settings)
         self._pool: Optional[concurrent.futures.ThreadPoolExecutor] = concurrent.futures.ThreadPoolExecutor(
             max_workers=1, thread_name_prefix="elk-client")
 

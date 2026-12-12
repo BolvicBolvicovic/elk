@@ -548,7 +548,7 @@
             {"title": "Servers", "items": ["serve", "Served", "Endpoint", "EndpointOptions", "Rs485Options", "probe", "probe_or_raise", "RtuTiming", "rtu_timing", "Frame", "Connection"]},
             {"title": "Decoding frames", "items": ["decode_frame"]},
             {"title": "Register values", "items": ["registers_to_value", "value_to_registers", "registers_to_text", "text_to_registers"]},
-            {"title": "Client", "items": ["Client", "AsyncClient", "Mailbox", "Message", "ModbusException", "CommEventCounter", "CommEventLog", "DeviceIdentification"]},
+            {"title": "Client", "items": ["Client", "AsyncClient", "ClientOptions", "Mailbox", "Message", "ModbusException", "CommEventCounter", "CommEventLog", "DeviceIdentification"]},
             {"title": "Logging and errors", "items": ["set_log_level", "set_log_format", "set_log_sink", "library_version", "ElkError", "Status"]},
             {"title": "Enumerations", "items": ["Space", "ValueType", "WordOrder", "ByteOrder", "RampMode", "ClockField", "AccessKind", "AccessTarget", "FrameDirection", "Framing", "Direction", "CloseReason", "Transport", "Parity", "Rs485", "TlsVersion", "FaultKind", "FaultTargetKind", "CorruptMode", "LogLevel", "LogFormat"]}
           ]
