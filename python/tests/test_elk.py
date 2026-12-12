@@ -986,7 +986,7 @@ class BuildTest(unittest.TestCase):
                 devices=[elk.BuildDevice(ids=1, endpoints=["ep"])],
                 endpoints=[{"id": "ep", "prot": 0}],
             ))
-        with self.assertRaisesRegex(ElkError, "remote 'plc': unknown option 'prot'.*add_remote") as raised:
+        with self.assertRaisesRegex(ElkError, "remote 'plc': unknown option 'prot'.*ClientOptions") as raised:
             elk.Context.build(elk.BuildDesc(remotes=[elk.BuildRemote("plc", {"prot": 4242})]))
         self.assertNotIn("_client_options", str(raised.exception))
 
