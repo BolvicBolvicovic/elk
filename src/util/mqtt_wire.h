@@ -34,6 +34,11 @@ u32	mqtt_varint(u32 len, u8 out[4]);
 /** @brief Appends an MQTT UTF-8 string (2-byte length and the bytes) to @p frame. */
 void	mqtt_string(u8* frame, u32* len, const char* text, u32 n);
 
+/** @brief Writes the payload text of a bool ("true" or "false"), a signed or an unsigned integer (decimal digits); returns its length. */
+u32	mqtt_text_bool(char* out, u32 cap, bool value);
+u32	mqtt_text_int(char* out, u32 cap, s64 value);
+u32	mqtt_text_uint(char* out, u32 cap, u64 value);
+
 /** @brief Writes the shortest text that parses back to the same value (through float for an f32 value, through double otherwise). */
 void	mqtt_float_text(char* out, u32 cap, f64 value, bool as_float32);
 
