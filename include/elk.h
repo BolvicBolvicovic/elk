@@ -58,7 +58,8 @@ typedef enum elk_space_t elk_space_t;
 typedef enum elk_value_type_t elk_value_type_t;
 typedef enum elk_word_order_t elk_word_order_t;
 typedef enum elk_byte_order_t elk_byte_order_t;
-typedef enum elk_value_kind_t elk_value_kind_t;
+typedef union elk_scalar_t elk_scalar_t;
+typedef union elk_range_t elk_range_t;
 typedef struct elk_value_t elk_value_t;
 typedef enum elk_point_kind_t elk_point_kind_t;
 typedef enum elk_corrupt_mode_t elk_corrupt_mode_t;
@@ -318,54 +319,6 @@ enum elk_byte_order_t
 	ELK_BYTES_LITTLE,	/**< bytes swapped inside every register */
 };
 
-/** @brief What an elk_value_t holds. */
-enum elk_value_kind_t
-{
-	ELK_VALUE_BOOL,		/**< a bit: `as_bool` */
-	ELK_VALUE_UINT,		/**< an unsigned integer: `as_u64` */
-	ELK_VALUE_INT,		/**< a signed integer: `as_s64` */
-	ELK_VALUE_FLOAT,	/**< a floating-point number: `as_f64` */
-	ELK_VALUE_TEXT,		/**< text: `text` */
-};
-
-/**
- * @brief One value of a point: a bit, a number or text.
- *
- * It is the one way a value goes in or out of a point (elk_device_get_value() and the other
- * `elk_device_*_value()` calls). On a read, `kind` and the member of that kind are set (the kind
- * follows the type of the point: bool, unsigned for U16/U32/U64, signed for S16/S32/S64, float
- * for F32/F64, text for a string); for text the caller sets `text` and `text_size` first, and the
- * value is written to `text` as a NUL-terminated string. On a write a bit takes a bool or any
- * number (nonzero is on), a numeric point takes a number of any kind, a string point takes text
- * (`text`; `text_size` is ignored). Values are doubles inside the library, so an integer above
- * 2^53 is refused on a write and rounded on a read.
- */
-struct elk_value_t
-{
-	elk_value_kind_t	kind;		/**< which member holds the value */
-	/** @brief The number or bit of the value, in the member of its `kind`. */
-	union
-	{
-		bool		as_bool;	/**< ELK_VALUE_BOOL */
-		uint64_t	as_u64;		/**< ELK_VALUE_UINT */
-		int64_t		as_s64;		/**< ELK_VALUE_INT */
-		double		as_f64;		/**< ELK_VALUE_FLOAT */
-	} value;				/**< the bit or number; not used for text */
-	char*			text;		/**< ELK_VALUE_TEXT: the text; a buffer of the caller on a read */
-	size_t			text_size;	/**< ELK_VALUE_TEXT, read: size of `text` (2 * length + 1 holds any text) */
-};
-
-/** @brief An elk_value_t holding a bit, for a write: `elk_device_set_value(dev, space, address, &ELK_BOOL(true))`. */
-#define ELK_BOOL(v)	((elk_value_t){ .kind = ELK_VALUE_BOOL, .value = { .as_bool = (v) } })
-/** @brief An elk_value_t holding an unsigned integer. */
-#define ELK_UINT(v)	((elk_value_t){ .kind = ELK_VALUE_UINT, .value = { .as_u64 = (v) } })
-/** @brief An elk_value_t holding a signed integer. */
-#define ELK_INT(v)	((elk_value_t){ .kind = ELK_VALUE_INT, .value = { .as_s64 = (v) } })
-/** @brief An elk_value_t holding a floating-point number. */
-#define ELK_FLOAT(v)	((elk_value_t){ .kind = ELK_VALUE_FLOAT, .value = { .as_f64 = (v) } })
-/** @brief An elk_value_t holding text, for a write. */
-#define ELK_TEXT(s)	((elk_value_t){ .kind = ELK_VALUE_TEXT, .text = (char*)(s) })
-
 /** @brief How a point's value behaves over time. */
 enum elk_point_kind_t
 {
@@ -436,8 +389,87 @@ struct elk_function_ids_t
 	uint8_t		modbus;	/**< user-defined function code, 1-127 and not one elk implements */
 };
 
-/** @brief The limits and start value of a ranged point, for the member of `elk_point_t.value.range` of type T. */
+/** @brief A struct of the limits and start value of a ranged point, for the member of elk_range_t of type T. */
 #define ELK_LIMITS(T) struct { T min, max, start; }
+
+/**
+ * @brief The number or bit of a value: the member that matches its `elk_value_type_t`.
+ *
+ * It is what a point holds as its start value (elk_point_t::value) and what a device, a client or a
+ * remote moves (elk_value_t). Set and read only the member of the type; a string has none.
+ */
+union elk_scalar_t
+{
+	uint64_t	as_u64;		/**< ELK_TYPE_U64 */
+	int64_t		as_s64;		/**< ELK_TYPE_S64 */
+	double		as_f64;		/**< ELK_TYPE_F64 */
+	uint32_t	as_u32;		/**< ELK_TYPE_U32 */
+	int32_t		as_s32;		/**< ELK_TYPE_S32 */
+	float		as_f32;		/**< ELK_TYPE_F32 */
+	uint16_t	as_u16;		/**< ELK_TYPE_U16 */
+	int16_t		as_s16;		/**< ELK_TYPE_S16 */
+	bool		as_bool;	/**< ELK_TYPE_BOOL: coils and discrete inputs */
+};
+
+/**
+ * @brief One value of a point: a type, the scalar of that type, or text. The one way a value goes
+ *        in or out of a device (elk_device_get_value() and the other `elk_device_*_value()` calls).
+ *
+ * `type` is an elk_value_type_t (the ELK_RANGED flag is ignored). On a read it is the type of the
+ * point and the member of `value` that matches it is set; for a string point (ELK_TYPE_STRING) the
+ * caller sets `text` and `text_size` first and the text is written to `text`, NUL-terminated. On a
+ * write a bit point takes a bool or any number (nonzero is on), a numeric point takes a number of
+ * any numeric type that fits it, a string point takes text (`text`; `text_size` is ignored). Values
+ * are doubles inside the library, so an integer above 2^53 is refused on a write and rounded on a
+ * read.
+ */
+struct elk_value_t
+{
+	elk_value_type_t	type;		/**< which member of `value` holds the value, or ELK_TYPE_STRING */
+	elk_scalar_t		value;		/**< the number or bit; not used for text */
+	char*			text;		/**< ELK_TYPE_STRING: the text; a buffer of the caller on a read */
+	size_t			text_size;	/**< ELK_TYPE_STRING, read: size of `text` (2 * length + 1 holds any text) */
+};
+
+/** @brief An elk_value_t holding a bit, for a write: `elk_device_set_value(dev, space, address, &ELK_BOOL(true))`. */
+#define ELK_BOOL(v)	((elk_value_t){ .type = ELK_TYPE_BOOL, .value = { .as_bool = (v) } })
+/** @brief An elk_value_t holding a u16. */
+#define ELK_U16(v)	((elk_value_t){ .type = ELK_TYPE_U16, .value = { .as_u16 = (v) } })
+/** @brief An elk_value_t holding an s16. */
+#define ELK_S16(v)	((elk_value_t){ .type = ELK_TYPE_S16, .value = { .as_s16 = (v) } })
+/** @brief An elk_value_t holding a u32. */
+#define ELK_U32(v)	((elk_value_t){ .type = ELK_TYPE_U32, .value = { .as_u32 = (v) } })
+/** @brief An elk_value_t holding an s32. */
+#define ELK_S32(v)	((elk_value_t){ .type = ELK_TYPE_S32, .value = { .as_s32 = (v) } })
+/** @brief An elk_value_t holding a float32. */
+#define ELK_F32(v)	((elk_value_t){ .type = ELK_TYPE_F32, .value = { .as_f32 = (v) } })
+/** @brief An elk_value_t holding a u64. */
+#define ELK_U64(v)	((elk_value_t){ .type = ELK_TYPE_U64, .value = { .as_u64 = (v) } })
+/** @brief An elk_value_t holding an s64. */
+#define ELK_S64(v)	((elk_value_t){ .type = ELK_TYPE_S64, .value = { .as_s64 = (v) } })
+/** @brief An elk_value_t holding a float64. */
+#define ELK_F64(v)	((elk_value_t){ .type = ELK_TYPE_F64, .value = { .as_f64 = (v) } })
+/** @brief An elk_value_t holding text, for a write. */
+#define ELK_TEXT(s)	((elk_value_t){ .type = ELK_TYPE_STRING, .text = (char*)(s) })
+
+/**
+ * @brief The limits and start value of a ranged point, in the member that matches its type.
+ *
+ * `min <= start <= max` is checked for a static point; a ramp, sine or lag point has its own start,
+ * `start` is ignored there, and its ramp bounds, sine `offset +- amplitude`, lag `initial` and
+ * constant lag goal must lie inside `min`..`max`.
+ */
+union elk_range_t
+{
+	ELK_LIMITS(uint64_t)	as_u64;	/**< ELK_TYPE_U64 */
+	ELK_LIMITS(int64_t)	as_s64;	/**< ELK_TYPE_S64 */
+	ELK_LIMITS(double)	as_f64;	/**< ELK_TYPE_F64 */
+	ELK_LIMITS(uint32_t)	as_u32;	/**< ELK_TYPE_U32 */
+	ELK_LIMITS(int32_t)	as_s32;	/**< ELK_TYPE_S32 */
+	ELK_LIMITS(float)	as_f32;	/**< ELK_TYPE_F32 */
+	ELK_LIMITS(uint16_t)	as_u16;	/**< ELK_TYPE_U16 */
+	ELK_LIMITS(int16_t)	as_s16;	/**< ELK_TYPE_S16 */
+};
 
 /**
  * @brief One data point.
@@ -470,42 +502,14 @@ struct elk_point_t
 						     the MQTT topic; a zeroed point is a
 						     coil point */
 	elk_value_type_t	type;		/**< register encoding; OR in ELK_RANGED to give the point a range
-						     (`.type = ELK_TYPE_U16 | ELK_RANGED`), see `value.range` */
+						     (`.type = ELK_TYPE_U16 | ELK_RANGED`), see `range` */
 	elk_word_order_t	word_order;	/**< 32- and 64-bit types only */
 	elk_point_kind_t	kind;		/**< static, ramp, sine, lag or clock; noise and degradation
 						     apply to the first four */
-	/** @brief The start value of ELK_POINT_STATIC: set the member that matches `type` (strings use `text`). */
-	union
-	{
-		uint64_t	as_u64;		/**< ELK_TYPE_U64 */
-		int64_t		as_s64;		/**< ELK_TYPE_S64 */
-		double		as_f64;		/**< ELK_TYPE_F64 */
-		uint32_t	as_u32;		/**< ELK_TYPE_U32 */
-		int32_t		as_s32;		/**< ELK_TYPE_S32 */
-		float		as_f32;		/**< ELK_TYPE_F32 */
-		uint16_t	as_u16;		/**< ELK_TYPE_U16 */
-		int16_t		as_s16;		/**< ELK_TYPE_S16 */
-		bool		as_bool;	/**< ELK_TYPE_BOOL: coils and discrete inputs */
-		/**
-		 * @brief With ELK_RANGED, the start value and the limits, in the member that matches the type.
-		 *
-		 * It shares its bytes with the single value above, so a ranged point has no `as_u16`: read
-		 * `range.as_u16`. `min <= start <= max` is checked for a static point; a ramp, sine or lag
-		 * point has its own start, `start` is ignored there, and its ramp bounds, sine
-		 * `offset +- amplitude`, lag `initial` and constant lag goal must lie inside `min`..`max`.
-		 */
-		union
-		{
-			ELK_LIMITS(uint64_t)	as_u64;	/**< ELK_TYPE_U64 */
-			ELK_LIMITS(int64_t)	as_s64;	/**< ELK_TYPE_S64 */
-			ELK_LIMITS(double)	as_f64;	/**< ELK_TYPE_F64 */
-			ELK_LIMITS(uint32_t)	as_u32;	/**< ELK_TYPE_U32 */
-			ELK_LIMITS(int32_t)	as_s32;	/**< ELK_TYPE_S32 */
-			ELK_LIMITS(float)	as_f32;	/**< ELK_TYPE_F32 */
-			ELK_LIMITS(uint16_t)	as_u16;	/**< ELK_TYPE_U16 */
-			ELK_LIMITS(int16_t)	as_s16;	/**< ELK_TYPE_S16 */
-		} range;				/**< ELK_RANGED */
-	} value;				/**< ELK_POINT_STATIC */
+	elk_scalar_t		value;		/**< ELK_POINT_STATIC, not ranged: the start value, in the member that
+						     matches `type` (a string uses `text`) */
+	elk_range_t		range;		/**< ELK_RANGED: the start value and the limits, in the member that
+						     matches `type`; `value` is ignored */
 	/** @brief Ramp parameters, used when `kind` is ELK_POINT_RAMP. */
 	struct
 	{
@@ -1099,8 +1103,8 @@ ELK_API elk_result_t	elk_device_write(elk_device_t* dev, elk_space_t space, uint
 /**
  * @brief Reads the decoded value of the point that starts at @p address.
  *
- * @p address is the point's first address, not an address inside it. @p out gets the kind of the
- * point's type (see elk_value_t); for a string point set `out->text` and `out->text_size` first.
+ * @p address is the point's first address, not an address inside it. @p out gets the type of the
+ * point (see elk_value_t); for a string point set `out->text` and `out->text_size` first.
  * Integers above 2^53 are rounded to the nearest double.
  *
  * @param dev Device.
@@ -1127,7 +1131,7 @@ ELK_API elk_result_t	elk_device_get_value(elk_device_t* dev, elk_space_t space,
  * @param value New value: for a bit point a bool or a number (nonzero is on), for a numeric point
  *              a number of any kind, for a string point text of at most 2 * length bytes.
  * @return ELK_OK, or ELK_ERR_INVALID if no point starts at @p address, or the value does not suit
- *         the point (its kind, its range, an integer above 2^53, a text too long). The message
+ *         the point (its type, its range, an integer above 2^53, a text too long). The message
  *         is in elk_last_error().
  */
 ELK_API elk_result_t	elk_device_set_value(elk_device_t* dev, elk_space_t space,

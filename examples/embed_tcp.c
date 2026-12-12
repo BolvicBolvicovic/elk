@@ -130,7 +130,7 @@ main(void)
 	{
 		elk_value_t value = { 0 };
 
-		if (elk_device_get_value(dev, ELK_HOLDING, 10, &value) != ELK_OK || value.value.as_u64 != 1234)
+		if (elk_device_get_value(dev, ELK_HOLDING, 10, &value) != ELK_OK || value.value.as_u16 != 1234)
 			goto done;
 	}
 	puts("read holding register 10 = 1234 over TCP");

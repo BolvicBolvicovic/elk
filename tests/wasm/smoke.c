@@ -84,7 +84,7 @@ main(void)
 	      "tcp: blocking read answered by a server of the same instance");
 	check(elk_client_write_register(c, 1, 1, 7) == ELK_OK &&
 	      elk_device_get_value(elk_find_device(g_ctx, 1), ELK_HOLDING, 1, &value) == ELK_OK &&
-	      value.kind == ELK_VALUE_UINT && value.value.as_u64 == 7, "tcp: write reaches the device");
+	      value.type == ELK_TYPE_U16 && value.value.as_u16 == 7, "tcp: write reaches the device");
 	elk_client_close(c);
 
 	c = open_client(ELK_TRANSPORT_UDP, 1503, 1000);

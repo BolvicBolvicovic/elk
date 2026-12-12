@@ -2730,27 +2730,27 @@ TEST(ApiRangedPointsKeepTheirLimitsAndStart)
 
 	/* Distinct min, start and max, so a reader that mixes up the shared bytes of `value` fails. */
 	elk_point_t	u = { .id.modbus = { .space = ELK_HOLDING, .address = 0 }, .type = ELK_TYPE_U16 | ELK_RANGED,
-			      .value.range.as_u16 = { .min = 10, .max = 90, .start = 37 }, .readable = true };
+			      .range.as_u16 = { .min = 10, .max = 90, .start = 37 }, .readable = true };
 	elk_point_t	f = { .id.modbus = { .space = ELK_HOLDING, .address = 2 }, .type = ELK_TYPE_F32 | ELK_RANGED,
-			      .value.range.as_f32 = { .min = -1.5f, .max = 8.5f, .start = 2.25f }, .readable = true };
+			      .range.as_f32 = { .min = -1.5f, .max = 8.5f, .start = 2.25f }, .readable = true };
 	elk_point_t	r = { .id.modbus = { .space = ELK_HOLDING, .address = 4 }, .type = ELK_TYPE_S16 | ELK_RANGED,
 			      .kind = ELK_POINT_RAMP, .ramp = { .from = -5, .to = 5, .step = 1, .every_ms = 100 },
-			      .value.range.as_s16 = { .min = -10, .max = 10, .start = 0 } };
+			      .range.as_s16 = { .min = -10, .max = 10, .start = 0 } };
 
 	ASSERT_EQ(elk_device_add_point(dev, &u), ELK_OK);
 	ASSERT_EQ(elk_device_add_point(dev, &f), ELK_OK);
 	ASSERT_EQ(elk_device_add_point(dev, &r), ELK_OK);
 	ASSERT_EQ(elk_device_point_at(dev, 0, &back), true);
 	ASSERT_EQ(back.type, ELK_TYPE_U16 | ELK_RANGED);
-	ASSERT_EQ(back.value.range.as_u16.min, 10);
-	ASSERT_EQ(back.value.range.as_u16.start, 37);
-	ASSERT_EQ(back.value.range.as_u16.max, 90);
+	ASSERT_EQ(back.range.as_u16.min, 10);
+	ASSERT_EQ(back.range.as_u16.start, 37);
+	ASSERT_EQ(back.range.as_u16.max, 90);
 	ASSERT_EQ(elk_device_point_at(dev, 1, &back), true);
-	ASSERT_EQ(back.value.range.as_f32.min, -1.5f);
-	ASSERT_EQ(back.value.range.as_f32.start, 2.25f);
+	ASSERT_EQ(back.range.as_f32.min, -1.5f);
+	ASSERT_EQ(back.range.as_f32.start, 2.25f);
 	ASSERT_EQ(elk_device_point_at(dev, 2, &back), true);
 	ASSERT_EQ(back.kind, ELK_POINT_RAMP);
-	ASSERT_EQ(back.value.range.as_s16.start, 0);
+	ASSERT_EQ(back.range.as_s16.start, 0);
 	ASSERT_EQ(ts_get_number(dev, ELK_HOLDING, 0, &out), ELK_OK);
 	ASSERT_EQ(out, 37.0);
 
@@ -2762,10 +2762,10 @@ TEST(ApiRangedPointsKeepTheirLimitsAndStart)
 	elk_point_t	bad = u;
 
 	bad.id.modbus.address = 10;
-	bad.value.range.as_u16 = (__typeof__(bad.value.range.as_u16)){ .min = 50, .max = 40, .start = 45 };
+	bad.range.as_u16 = (__typeof__(bad.range.as_u16)){ .min = 50, .max = 40, .start = 45 };
 	ASSERT_EQ(elk_device_add_point(dev, &bad), ELK_ERR_INVALID);
 	ASSERT_EQ(strstr(elk_last_error(ts_ctx), "min <= max") != NULL);
-	bad.value.range.as_u16 = (__typeof__(bad.value.range.as_u16)){ .min = 10, .max = 90, .start = 91 };
+	bad.range.as_u16 = (__typeof__(bad.range.as_u16)){ .min = 10, .max = 90, .start = 91 };
 	ASSERT_EQ(elk_device_add_point(dev, &bad), ELK_ERR_INVALID);
 	ASSERT_EQ(strstr(elk_last_error(ts_ctx), "start value is outside the range") != NULL);
 	bad = r;
@@ -2775,14 +2775,14 @@ TEST(ApiRangedPointsKeepTheirLimitsAndStart)
 	ASSERT_EQ(strstr(elk_last_error(ts_ctx), "ramp from and to") != NULL);
 	bad = (elk_point_t){ .id.modbus = { .space = ELK_HOLDING, .address = 10 }, .type = ELK_TYPE_U16 | ELK_RANGED,
 			     .kind = ELK_POINT_SINE, .sine = { .offset = 50, .amplitude = 45, .period_ms = 1000 },
-			     .value.range.as_u16 = { .min = 10, .max = 90 } };
+			     .range.as_u16 = { .min = 10, .max = 90 } };
 	ASSERT_EQ(elk_device_add_point(dev, &bad), ELK_ERR_INVALID);
 	ASSERT_EQ(strstr(elk_last_error(ts_ctx), "sine offset +- amplitude") != NULL);
 	bad.sine.amplitude = 40;
 	ASSERT_EQ(elk_device_add_point(dev, &bad), ELK_OK);
 	bad = (elk_point_t){ .id.modbus = { .space = ELK_HOLDING, .address = 11 }, .type = ELK_TYPE_U16 | ELK_RANGED,
 			     .kind = ELK_POINT_LAG, .lag = { .target = 95, .tau_ms = 1000 },
-			     .value.range.as_u16 = { .min = 10, .max = 90 } };
+			     .range.as_u16 = { .min = 10, .max = 90 } };
 	ASSERT_EQ(elk_device_add_point(dev, &bad), ELK_ERR_INVALID);
 	ASSERT_EQ(strstr(elk_last_error(ts_ctx), "lag goal") != NULL);
 	bad.lag.target  = 50;
@@ -2801,11 +2801,11 @@ TEST(ApiHostWritesAndTheModelStayInsideARange)
 	elk_device_t*	dev = NULL;
 	elk_point_t	level = { .id.modbus = { .space = ELK_HOLDING, .address = 0 }, .name = "level",
 				  .type = ELK_TYPE_U16 | ELK_RANGED, .readable = true,
-				  .value.range.as_u16 = { .min = 10, .max = 90, .start = 37 } };
+				  .range.as_u16 = { .min = 10, .max = 90, .start = 37 } };
 	elk_point_t	noisy = { .id.modbus = { .space = ELK_HOLDING, .address = 2 }, .type = ELK_TYPE_U16 | ELK_RANGED,
 				  .kind = ELK_POINT_RAMP, .ramp = { .from = 20, .to = 80, .step = 1, .every_ms = 10 },
 				  .noise = { .amplitude = 60, .every_ms = 1 },
-				  .value.range.as_u16 = { .min = 10, .max = 90 } };
+				  .range.as_u16 = { .min = 10, .max = 90 } };
 	uint16_t	regs[1];
 	double		value = 0;
 
@@ -3224,42 +3224,42 @@ TEST(ApiDeviceValuesAreTaggedByTheTypeOfThePoint)
 	/* A bit takes a bool or any number (nonzero is on) and reads back as a bool. */
 	ASSERT_EQ(elk_device_set_value(dev, ELK_COIL, 0, &ELK_BOOL(true)), ELK_OK);
 	ASSERT_EQ(elk_device_get_value(dev, ELK_COIL, 0, &value), ELK_OK);
-	ASSERT_EQ(value.kind, ELK_VALUE_BOOL);
+	ASSERT_EQ(value.type, ELK_TYPE_BOOL);
 	ASSERT_EQ(value.value.as_bool, true);
-	ASSERT_EQ(elk_device_set_value(dev, ELK_COIL, 0, &ELK_UINT(0)), ELK_OK);
+	ASSERT_EQ(elk_device_set_value(dev, ELK_COIL, 0, &ELK_U16(0)), ELK_OK);
 	ASSERT_EQ(elk_device_get_value(dev, ELK_COIL, 0, &value), ELK_OK);
 	ASSERT_EQ(value.value.as_bool, false);
 
-	/* An integer point reads in the kind of its signedness, whatever kind was written. */
-	ASSERT_EQ(elk_device_set_value(dev, ELK_HOLDING, 0, &ELK_FLOAT(4000000000.0)), ELK_OK);
+	/* A point reads back in its own type, whatever type was written. */
+	ASSERT_EQ(elk_device_set_value(dev, ELK_HOLDING, 0, &ELK_F64(4000000000.0)), ELK_OK);
 	ASSERT_EQ(elk_device_get_value(dev, ELK_HOLDING, 0, &value), ELK_OK);
-	ASSERT_EQ(value.kind, ELK_VALUE_UINT);
-	ASSERT_EQ(value.value.as_u64, 4000000000ull);
-	ASSERT_EQ(elk_device_set_value(dev, ELK_HOLDING, 2, &ELK_INT(-12)), ELK_OK);
+	ASSERT_EQ(value.type, ELK_TYPE_U32);
+	ASSERT_EQ(value.value.as_u32, 4000000000u);
+	ASSERT_EQ(elk_device_set_value(dev, ELK_HOLDING, 2, &ELK_S64(-12)), ELK_OK);
 	ASSERT_EQ(elk_device_get_value(dev, ELK_HOLDING, 2, &value), ELK_OK);
-	ASSERT_EQ(value.kind, ELK_VALUE_INT);
-	ASSERT_EQ(value.value.as_s64, -12);
-	ASSERT_EQ(elk_device_set_value(dev, ELK_HOLDING, 3, &ELK_FLOAT(1.5)), ELK_OK);
+	ASSERT_EQ(value.type, ELK_TYPE_S16);
+	ASSERT_EQ(value.value.as_s16, -12);
+	ASSERT_EQ(elk_device_set_value(dev, ELK_HOLDING, 3, &ELK_F32(1.5f)), ELK_OK);
 	ASSERT_EQ(elk_device_get_value(dev, ELK_HOLDING, 3, &value), ELK_OK);
-	ASSERT_EQ(value.kind, ELK_VALUE_FLOAT);
-	ASSERT_EQ(value.value.as_f64, 1.5);
+	ASSERT_EQ(value.type, ELK_TYPE_F32);
+	ASSERT_EQ(value.value.as_f32, 1.5f);
 
 	/* A string point takes and gives text, and only text. */
-	value = (elk_value_t){ .kind = ELK_VALUE_TEXT, .text = text, .text_size = sizeof(text) };
+	value = (elk_value_t){ .type = ELK_TYPE_STRING, .text = text, .text_size = sizeof(text) };
 	ASSERT_EQ(elk_device_get_value(dev, ELK_HOLDING, 5, &value), ELK_OK);
 	ASSERT_EQ(text, "AB");
 	ASSERT_EQ(elk_device_set_value(dev, ELK_HOLDING, 5, &ELK_TEXT("XY")), ELK_OK);
 	ASSERT_EQ(elk_device_get_value(dev, ELK_HOLDING, 5, &value), ELK_OK);
 	ASSERT_EQ(text, "XY");
 	ASSERT_EQ(elk_device_set_value(dev, ELK_HOLDING, 5, &ELK_TEXT("TOO LONG")), ELK_ERR_INVALID);
-	ASSERT_EQ(elk_device_set_value(dev, ELK_HOLDING, 5, &ELK_UINT(1)), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_device_set_value(dev, ELK_HOLDING, 5, &ELK_U16(1)), ELK_ERR_INVALID);
 	ASSERT_EQ(elk_device_set_value(dev, ELK_HOLDING, 3, &ELK_TEXT("1")), ELK_ERR_INVALID);
 	value.text_size = 2;
 	ASSERT_EQ(elk_device_get_value(dev, ELK_HOLDING, 5, &value), ELK_ERR_INVALID);
 
 	/* Integers above 2^53 are refused, not rounded. */
-	ASSERT_EQ(elk_device_set_value(dev, ELK_HOLDING, 0, &ELK_UINT(9007199254740993ull)), ELK_ERR_INVALID);
-	ASSERT_EQ(elk_device_set_value(dev, ELK_HOLDING, 0, &ELK_INT(-9007199254740993ll)), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_device_set_value(dev, ELK_HOLDING, 0, &ELK_U64(9007199254740993ull)), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_device_set_value(dev, ELK_HOLDING, 0, &ELK_S64(-9007199254740993ll)), ELK_ERR_INVALID);
 	ASSERT_EQ(elk_device_set_value(dev, ELK_HOLDING, 0, NULL), ELK_ERR_INVALID);
 }
 

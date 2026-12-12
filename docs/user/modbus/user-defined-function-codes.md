@@ -121,8 +121,8 @@ static void status(void* user, elk_device_t* dev, const elk_call_t* call, elk_re
 		return;
 	}
 	elk_device_get_value(dev, ELK_HOLDING, 0, &value);
-	reply->data[0] = (uint8_t)((unsigned)value.value.as_u64 >> 8);
-	reply->data[1] = (uint8_t)value.value.as_u64;
+	reply->data[0] = (uint8_t)((unsigned)value.value.as_u16 >> 8);
+	reply->data[1] = (uint8_t)value.value.as_u16;
 	reply->len = 2;
 }
 

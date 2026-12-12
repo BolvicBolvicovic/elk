@@ -56,7 +56,7 @@ on_current_read(void* user, elk_device_t* dev, const elk_access_t* a)
 	struct station*	st = user;
 
 	(void)a;
-	elk_device_set_value(dev, ELK_INPUT, IN_CURRENT, &ELK_UINT(st->pump ? 85 : 0));
+	elk_device_set_value(dev, ELK_INPUT, IN_CURRENT, &ELK_U16(st->pump ? 85 : 0));
 }
 ```
 

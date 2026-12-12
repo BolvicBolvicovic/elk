@@ -401,7 +401,7 @@ status_block(void* user, elk_device_t* dev, const elk_call_t* call, elk_reply_t*
 
 	elk_device_get_value(dev, ELK_HOLDING, 2, &mode);
 	elk_device_get_value(dev, ELK_DISCRETE, 2, &running);
-	reply->data[0] = (uint8_t)mode.value.as_u64;
+	reply->data[0] = (uint8_t)mode.value.as_u16;
 	reply->data[1] = running.value.as_bool ? 1 : 0;
 	reply->len = 2; /* the default kind, ELK_REPLY_DATA, sends the reply */
 }

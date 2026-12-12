@@ -1316,16 +1316,16 @@ def _value_c(value) -> "_lib.ValueC":
     """@brief An elk_value_t for a Python bool, int, float or str."""
     out = _lib.ValueC()
     if isinstance(value, bool):
-        out.kind, out.value.as_bool = 0, value
+        out.type, out.value.as_bool = ValueType.BOOL, value
     elif isinstance(value, int):
         if value >= 0:
-            out.kind, out.value.as_u64 = 1, value
+            out.type, out.value.as_u64 = ValueType.U64, value
         else:
-            out.kind, out.value.as_s64 = 2, value
+            out.type, out.value.as_s64 = ValueType.S64, value
     elif isinstance(value, float):
-        out.kind, out.value.as_f64 = 3, value
+        out.type, out.value.as_f64 = ValueType.F64, value
     elif isinstance(value, str):
-        out.kind, out.text = 4, value.encode("latin-1")
+        out.type, out.text = ValueType.STRING, value.encode("latin-1")
     else:
         raise TypeError(f"a value is a bool, an int, a float or a str, not {type(value).__name__}")
     return out
@@ -1341,16 +1341,11 @@ def _value_out():
 
 def _value_py(value: "_lib.ValueC", buf):
     """@brief The Python bool, int, float or str of a value read with _value_out()."""
-    kind = value.kind
-    if kind == 0:
-        return bool(value.value.as_bool)
-    if kind == 1:
-        return int(value.value.as_u64)
-    if kind == 2:
-        return int(value.value.as_s64)
-    if kind == 3:
-        return float(value.value.as_f64)
-    return buf.value.decode("latin-1")
+    kind = ValueType(value.type & 0xFF)
+    if kind == ValueType.STRING:
+        return buf.value.decode("latin-1")
+    number = getattr(value.value, "as_" + kind.name.lower())
+    return bool(number) if kind == ValueType.BOOL else number
 
 
 def _fail(handle, code, default):
@@ -4659,7 +4654,7 @@ def _set_range(p, limits, start):
     for v in (lo, hi, start):
         _set_static_value(scratch, v)
         triple.append(getattr(scratch.value, name))
-    target = getattr(p.value.range, name)
+    target = getattr(p.range, name)
     target.min, target.max, target.start = triple
     p.type |= RANGED
 
@@ -4668,7 +4663,7 @@ def _range_of(c):
     """@brief `(min, max)` of an elk_point_t read back from the library, or None."""
     if not c.type & RANGED:
         return None
-    limits = getattr(c.value.range, "as_" + ValueType(c.type & 0xFF).name.lower())
+    limits = getattr(c.range, "as_" + ValueType(c.type & 0xFF).name.lower())
     return (limits.min, limits.max)
 
 

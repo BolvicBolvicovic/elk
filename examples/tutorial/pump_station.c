@@ -268,12 +268,13 @@ host_number(elk_device_t* dev, elk_space_t space, uint32_t address, double fallb
 
 	if (elk_device_get_value(dev, space, address, &value) != ELK_OK)
 		return fallback;
-	switch (value.kind)
+	switch (value.type)
 	{
-		case ELK_VALUE_BOOL: { return value.value.as_bool ? 1.0 : 0.0; } break;
-		case ELK_VALUE_UINT: { return (double)value.value.as_u64; } break;
-		case ELK_VALUE_INT: { return (double)value.value.as_s64; } break;
-		default: return value.value.as_f64;
+		case ELK_TYPE_BOOL: { return value.value.as_bool ? 1.0 : 0.0; } break;
+		case ELK_TYPE_U16: { return value.value.as_u16; } break;
+		case ELK_TYPE_U32: { return value.value.as_u32; } break;
+		case ELK_TYPE_F32: { return value.value.as_f32; } break;
+		default: return fallback;
 	}
 }
 
@@ -287,7 +288,7 @@ on_current_read(void* user, elk_device_t* dev, const elk_access_t* a)
 	struct station*	st = user;
 
 	(void)a;
-	elk_device_set_value(dev, ELK_INPUT, IN_CURRENT, &ELK_UINT(st->pump ? 85 : 0));
+	elk_device_set_value(dev, ELK_INPUT, IN_CURRENT, &ELK_U16(st->pump ? 85 : 0));
 }
 
 /** @brief Moves the process forward by dt seconds and publishes it with host-side writes. */
@@ -349,9 +350,9 @@ simulate(struct station* st, double dt)
 
 	/* set_value makes a point host-owned: right for sensor readings clients must not write. The
 	 * motor current is not published here: its on-read callback computes it when a client asks. */
-	elk_device_set_value(dev, ELK_INPUT, IN_LEVEL, &ELK_FLOAT(st->level));
-	elk_device_set_value(dev, ELK_INPUT, IN_OUTFLOW, &ELK_FLOAT(pump ? 120.0 : 0.0));
-	elk_device_set_value(dev, ELK_INPUT, IN_RUN_SECONDS, &ELK_UINT((uint32_t)st->run_s));
+	elk_device_set_value(dev, ELK_INPUT, IN_LEVEL, &ELK_F32((float)st->level));
+	elk_device_set_value(dev, ELK_INPUT, IN_OUTFLOW, &ELK_F32(pump ? 120.0f : 0.0f));
+	elk_device_set_value(dev, ELK_INPUT, IN_RUN_SECONDS, &ELK_U32((uint32_t)st->run_s));
 	elk_device_set_value(dev, ELK_DISCRETE, DISC_HIGH, &ELK_BOOL(st->high));
 	elk_device_set_value(dev, ELK_DISCRETE, DISC_LOW, &ELK_BOOL(st->low));
 	elk_device_set_value(dev, ELK_DISCRETE, DISC_RUNNING, &ELK_BOOL(pump));
@@ -492,7 +493,7 @@ self_test(elk_endpoint_t* endpoint, const elk_endpoint_options_t* options, struc
 	uint8_t		r[260];
 	uint8_t*	pdu = r + 7;
 	char		text[32];
-	elk_value_t	site = { .kind = ELK_VALUE_TEXT };
+	elk_value_t	site = { .type = ELK_TYPE_STRING };
 	double		sp = 0;
 	double		mode = 0;
 	uint8_t		write_setpoint[] = { 0x10, 0, HOLD_SETPOINT, 0, 2, 4, 0, 0, 0, 0 };

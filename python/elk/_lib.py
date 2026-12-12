@@ -167,7 +167,7 @@ def _limits(ctype):
 
 
 class _PointRange(ctypes.Union):
-    """@brief The `value.range` union of elk_point_t: the limits and start value, by type."""
+    """@brief elk_range_t, the `range` of elk_point_t: the limits and start value, by type."""
 
     _fields_ = [("as_u64", _limits(ctypes.c_uint64)), ("as_s64", _limits(ctypes.c_int64)),
                 ("as_f64", _limits(ctypes.c_double)), ("as_u32", _limits(ctypes.c_uint32)),
@@ -176,9 +176,9 @@ class _PointRange(ctypes.Union):
 
 
 class _PointValue(ctypes.Union):
-    """@brief The `value` union of elk_point_t."""
+    """@brief elk_scalar_t, the `value` of elk_point_t and of elk_value_t: the member that matches the type."""
 
-    _fields_ = [("range", _PointRange), ("as_u64", ctypes.c_uint64), ("as_s64", ctypes.c_int64), ("as_f64", ctypes.c_double),
+    _fields_ = [("as_u64", ctypes.c_uint64), ("as_s64", ctypes.c_int64), ("as_f64", ctypes.c_double),
                 ("as_u32", ctypes.c_uint32), ("as_s32", ctypes.c_int32), ("as_f32", ctypes.c_float),
                 ("as_u16", ctypes.c_uint16), ("as_s16", ctypes.c_int16), ("as_bool", ctypes.c_bool)]
 
@@ -190,6 +190,7 @@ class PointC(ctypes.Structure):
         ("word_order", ctypes.c_int),
         ("kind", ctypes.c_int),
         ("value", _PointValue),
+        ("range", _PointRange),
         ("ramp", _Ramp),
         ("byte_order", ctypes.c_int),
         ("length", ctypes.c_uint32),
@@ -290,17 +291,10 @@ class ClientOptionsC(ctypes.Structure):
     ]
 
 
-class _ValueUnion(ctypes.Union):
-    """@brief The `value` union of elk_value_t."""
-
-    _fields_ = [("as_bool", ctypes.c_bool), ("as_u64", ctypes.c_uint64), ("as_s64", ctypes.c_int64),
-                ("as_f64", ctypes.c_double)]
-
-
 class ValueC(ctypes.Structure):
-    """@brief elk_value_t: one value of a point, tagged by `kind` (0 bool, 1 unsigned, 2 signed, 3 float, 4 text)."""
+    """@brief elk_value_t: one value of a point, tagged by `type` (an elk_value_type_t)."""
 
-    _fields_ = [("kind", ctypes.c_int), ("value", _ValueUnion), ("text", ctypes.c_char_p),
+    _fields_ = [("type", ctypes.c_int), ("value", _PointValue), ("text", ctypes.c_char_p),
                 ("text_size", ctypes.c_size_t)]
 
 

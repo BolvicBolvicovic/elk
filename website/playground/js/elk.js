@@ -15,7 +15,7 @@ export class Elk {
 		this.m = mod;
 		this.L = JSON.parse(mod.UTF8ToString(mod._wasm_layout()));
 		this.ctx = 0;
-		this.valueKind = { bool: 0, uint: 1, int: 2, float: 3, text: 4 };	// elk_value_kind_t
+		this.valueType = { u16: 0, s16: 1, u32: 2, s32: 3, f32: 4, bool: 5, u64: 6, s64: 7, f64: 8, string: 9 };	// elk_value_type_t
 	}
 
 	// Runs fn(ptr) with `size` zeroed bytes of wasm memory, freed afterwards.
@@ -80,22 +80,28 @@ export class Elk {
 		const { m, L } = this;
 		const dev = this.device(unit);
 		this.scratch(L.value.size, (v) => {
-			m.HEAP32[(v + L.value.kind) >> 2] = this.valueKind.float;
+			m.HEAP32[(v + L.value.type) >> 2] = this.valueType.f64;
 			m.HEAPF64[(v + L.value.value) >> 3] = value;
 			if (m._elk_device_set_value(dev, space, address, v) !== 0)
 				throw new Error(this.error());
 		});
 	}
 
-	// The number an elk_value_t at v holds, by its kind (elk_value_kind_t).
+	// The number an elk_value_t at v holds, by its type (elk_value_type_t).
 	valueNumber(v) {
 		const { m, L } = this;
 		const at = v + L.value.value;
-		switch (this.u32(v + L.value.kind)) {
-		case this.valueKind.bool: return m.HEAPU8[at];
-		case this.valueKind.uint: return this.u32(at) + this.u32(at + 4) * 4294967296;
-		case this.valueKind.int: return this.u32(at) + m.HEAP32[(at >> 2) + 1] * 4294967296;
-		default: return m.HEAPF64[at >> 3];
+		const view = new DataView(m.HEAPU8.buffer);
+		switch (this.u32(v + L.value.type)) {
+		case this.valueType.bool: return m.HEAPU8[at];
+		case this.valueType.u16: return view.getUint16(at, true);
+		case this.valueType.s16: return view.getInt16(at, true);
+		case this.valueType.u32: return view.getUint32(at, true);
+		case this.valueType.s32: return view.getInt32(at, true);
+		case this.valueType.f32: return view.getFloat32(at, true);
+		case this.valueType.u64: return Number(view.getBigUint64(at, true));
+		case this.valueType.s64: return Number(view.getBigInt64(at, true));
+		default: return view.getFloat64(at, true);
 		}
 	}
 

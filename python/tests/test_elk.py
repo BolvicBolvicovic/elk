@@ -87,7 +87,7 @@ class VersionTest(unittest.TestCase):
 def header_fields(text, tag):
     """Field names of `struct TAG { ... };` in elk.h; nested anonymous structs and unions
     give "outer.inner" names next to "outer"."""
-    body = re.search(r"\nstruct %s\s*\{(.*?)\n\};" % tag, text, re.S).group(1)
+    body = re.search(r"\n(?:struct|union) %s\s*\{(.*?)\n\};" % tag, text, re.S).group(1)
     body = re.sub(r"/\*.*?\*/", "", body, flags=re.S)
     stack = [[]]
     for line in body.split("\n"):
@@ -141,11 +141,7 @@ class LayoutTest(unittest.TestCase):
         expected.update(mine("P", _lib.PointC, [("ramp", _lib._Ramp), ("sine", _lib._Sine),
                                                 ("lag", _lib._Lag), ("noise", _lib._Noise),
                                                 ("degradation", _lib._Degradation),
-                                                ("value", _lib._PointValue)]))
-        base = _lib.PointC.value.offset + _lib._PointValue.range.offset
-        for name, _ in _lib._PointRange._fields_:
-            d = getattr(_lib._PointRange, name)
-            expected[f"P.value.range.{name}"] = (base + d.offset, d.size)
+                                                ("value", _lib._PointValue), ("range", _lib._PointRange)]))
         expected.update(mine("PID", _lib.ProtocolIdsC, []))
         expected.update(mine("MID", _lib.ModbusIdC, []))
         expected.update(mine("I", _lib.DeviceInfoC, [("faults[0]", _lib._FaultInfo),
@@ -160,7 +156,7 @@ class LayoutTest(unittest.TestCase):
         expected.update(mine("CF", _lib.ClientFileRecordC, []))
         expected.update(mine("RQ", _lib.RequestC, []))
         expected.update(mine("FL", _lib.FaultC, [("schedule[0]", _lib._FaultStep)]))
-        expected.update(mine("VL", _lib.ValueC, [("value", _lib._ValueUnion)]))
+        expected.update(mine("VL", _lib.ValueC, [("value", _lib._PointValue)]))
         expected.update(mine("RI", _lib.RemoteInfoC, []))
         expected.update(mine("CU", _lib.CustomFaultC, [("schedule[0]", _lib._FaultStep)]))
         expected.update(mine("DO", _lib.DeviceOptionsC, []))
@@ -199,12 +195,13 @@ class LayoutTest(unittest.TestCase):
             self.skipTest("include/elk.h not found")
         text = header.read_text()
         nested = {"P": {"ramp": _lib._Ramp, "sine": _lib._Sine, "lag": _lib._Lag, "noise": _lib._Noise,
-                        "degradation": _lib._Degradation, "value": _lib._PointValue},
+                        "degradation": _lib._Degradation, "value": _lib._PointValue,
+                        "range": _lib._PointRange},
                   "FL": {"schedule": _lib._FaultStep},
                   "CU": {"schedule": _lib._FaultStep},
                   "I": {"faults": _lib._FaultInfo, "functions": _lib._InfoFunction},
                   "AC": {"params": _lib._ActionParam},
-                  "VL": {"value": _lib._ValueUnion}}
+                  "VL": {"value": _lib._PointValue}}
         for key, tag, cls in (("O", "elk_endpoint_options_t", _lib.EndpointOptionsC),
                               ("P", "elk_point_t", _lib.PointC),
                               ("PID", "elk_protocol_ids_t", _lib.ProtocolIdsC),
@@ -243,11 +240,21 @@ class LayoutTest(unittest.TestCase):
                         have.update(f"{inner}.{n.rstrip('_')}" for n, _ in icls._fields_)
                 if key == "CL" and name == "payload":
                     have.update(["payload.modbus"] + [f"payload.modbus.{n}" for n, _ in _lib._ModbusCallC._fields_])
-                if key == "P" and name == "value":
-                    have.update(f"value.range.{n}" for n, _ in _lib._PointRange._fields_)
             laid_out = {re.sub(r"\[\d+\]", "", k[len(key) + 1:]) for k in c if k.startswith(key + ".")}
+            # `value` and `range` are named unions (elk_scalar_t, elk_range_t): checked on their own below.
+            for union in ("value", "range"):
+                if key in ("P", "VL"):
+                    have = {n for n in have if not n.startswith(union + ".")}
+                    laid_out = {n for n in laid_out if not n.startswith(union + ".")}
             self.assertEqual(want, have, f"{tag}: header and ctypes fields differ")
             self.assertEqual(want, laid_out, f"{tag}: header and layout.c fields differ")
+        for tag, cls, prefixes in (("elk_scalar_t", _lib._PointValue, ("P.value.", "VL.value.")),
+                                   ("elk_range_t", _lib._PointRange, ("P.range.",))):
+            want = header_fields(text, tag)
+            self.assertEqual(want, {n for n, _ in cls._fields_}, f"{tag}: header and ctypes fields differ")
+            for prefix in prefixes:
+                laid_out = {k[len(prefix):] for k in c if k.startswith(prefix) and k.count(".") == prefix.count(".")}
+                self.assertEqual(want, laid_out, f"{tag}: header and layout.c fields differ ({prefix})")
 
 
 class DeviceTest(unittest.TestCase):

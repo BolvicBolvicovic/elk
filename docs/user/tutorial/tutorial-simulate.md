@@ -186,8 +186,8 @@ main(void)
 		/* What a client may have written: the setpoint (holding 0), the mode (holding 2)
 		 * and the run command (coil 0). The calls below can only fail when no point starts
 		 * at the address, and the points are there, so the results are not checked. */
-		elk_value_t setpoint = { 0 };	/* a float32: value.as_f64 */
-		elk_value_t mode = { 0 };	/* a u16: value.as_u64 */
+		elk_value_t setpoint = { 0 };	/* a float32: value.as_f32 */
+		elk_value_t mode = { 0 };	/* a u16: value.as_u16 */
 		elk_value_t run_command = { 0 };	/* a coil: value.as_bool */
 
 		elk_device_get_value(dev, ELK_HOLDING, 0, &setpoint);
@@ -212,17 +212,17 @@ main(void)
 		 * manual mode (2) and the run command on. Stop: mode off (0), or auto mode and the
 		 * level below setpoint - 0.3 m, or manual mode and the run command off. */
 		if (!pump &&
-		    ((mode.value.as_u64 == 1 && level > setpoint.value.as_f64 + 0.3) ||
-		     (mode.value.as_u64 == 2 && run_command.value.as_bool)))
+		    ((mode.value.as_u16 == 1 && level > setpoint.value.as_f32 + 0.3) ||
+		     (mode.value.as_u16 == 2 && run_command.value.as_bool)))
 			pump = true;
 		else if (pump &&
-			 (mode.value.as_u64 == 0 || (mode.value.as_u64 == 1 && level < setpoint.value.as_f64 - 0.3) ||
-			  (mode.value.as_u64 == 2 && !run_command.value.as_bool)))
+			 (mode.value.as_u16 == 0 || (mode.value.as_u16 == 1 && level < setpoint.value.as_f32 - 0.3) ||
+			  (mode.value.as_u16 == 2 && !run_command.value.as_bool)))
 			pump = false;
 
 		/* Publish what the machines set. Clients can read these points but not write them. */
-		elk_device_set_value(dev, ELK_INPUT, 0, &ELK_FLOAT(level));          /* level, m */
-		elk_device_set_value(dev, ELK_INPUT, 10, &ELK_UINT(run_seconds));   /* run time, s */
+		elk_device_set_value(dev, ELK_INPUT, 0, &ELK_F32(level));          /* level, m */
+		elk_device_set_value(dev, ELK_INPUT, 10, &ELK_U32(run_seconds));   /* run time, s */
 		elk_device_set_value(dev, ELK_DISCRETE, 2, &ELK_BOOL(pump));        /* pump running */
 		elk_device_set_value(dev, ELK_DISCRETE, 0, &ELK_BOOL(level > 4));   /* the alarms machine: high */
 		elk_device_set_value(dev, ELK_DISCRETE, 1, &ELK_BOOL(level < 1));   /* and low */

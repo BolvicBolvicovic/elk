@@ -176,7 +176,7 @@ before_read(void* user, elk_device_t* dev, const elk_access_t* access)
 	}
 	/* A machine whose on-tick sets the high-level alarm: (set! (discrete 0) (> (input 0) 4)). */
 	if (elk_device_get_value(dev, ELK_INPUT, 0, &level) == ELK_OK)
-		elk_device_set_value(dev, ELK_DISCRETE, 0, &ELK_BOOL(level.value.as_f64 > 4));
+		elk_device_set_value(dev, ELK_DISCRETE, 0, &ELK_BOOL(level.value.as_f32 > 4));
 }
 ```
 

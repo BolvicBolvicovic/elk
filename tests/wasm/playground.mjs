@@ -92,7 +92,7 @@ if (python) {
 	check(!reply.error, 'a Python written hook runs on a client write');
 	rt.send({ type: 'run', nodes: [
 		{ id: 8, lang: 'scheme', source: '(endpoint "s" (port 1530))\n(device "dev-4" (id (modbus 4)) (endpoints "s") (point "h" (id (modbus (holding 0))) readable writable (static 5)))' },
-		{ id: 9, lang: 'c', source: '#include <elk.h>\nvoid setup(elk_t* ctx)\n{\n\telk_value_t v = { .kind = ELK_VALUE_FLOAT, .value.as_f64 = 6 };\n\telk_device_set_value(elk_find_device(ctx, 4), ELK_HOLDING, 0, &v);\n}\n' },
+		{ id: 9, lang: 'c', source: '#include <elk.h>\nvoid setup(elk_t* ctx)\n{\n\telk_value_t v = { .type = ELK_TYPE_F64, .value.as_f64 = 6 };\n\telk_device_set_value(elk_find_device(ctx, 4), ELK_HOLDING, 0, &v);\n}\n' },
 		{ id: 10, lang: 'python', source: 'def setup(ctx):\n    print("unit 4 holds", ctx.find_device(4).get_value("holding", 0))\n' },
 	] });
 	await rt.next((m) => m.type === 'log' && m.text === 'unit 4 holds 6');
