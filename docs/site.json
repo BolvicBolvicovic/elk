@@ -687,7 +687,17 @@
       ]
     },
     {
-      "title": "Modbus concepts",
+      "title": "Concepts",
+      "part": "Explanation",
+      "items": [
+        "docs/user/explanation/devices-and-points.md",
+        "docs/user/explanation/endpoints-and-remotes.md",
+        "docs/user/explanation/faults.md",
+        "docs/user/explanation/mqtt.md"
+      ]
+    },
+    {
+      "title": "Modbus",
       "part": "Explanation",
       "items": [
         "docs/user/modbus/modbus-overview.md",
