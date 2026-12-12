@@ -5,7 +5,7 @@
   "sections": [
     {
       "title": "Get started",
-      "part": "Start",
+      "part": "Get started",
       "items": [
         "docs/user/get-started.md",
         "docs/user/features.md",
@@ -15,7 +15,7 @@
     },
     {
       "title": "Tutorial",
-      "part": "Learn",
+      "part": "Tutorial",
       "items": [
         "docs/user/tutorial/tutorial-start.md",
         "docs/user/tutorial/tutorial-device.md",
@@ -454,7 +454,7 @@
       ]
     },
     {
-      "title": "Modbus reference",
+      "title": "Modbus protocol",
       "part": "Reference",
       "items": [
         {
@@ -699,7 +699,7 @@
     },
     {
       "title": "Contributing",
-      "part": "Contribute",
+      "part": "Contributing",
       "items": [
         "CONTRIBUTING.md",
         "docs/dev/architecture.md",
