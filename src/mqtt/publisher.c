@@ -40,18 +40,9 @@ mt_payload(const watch_event_t* event, char out[MQTT_PUB_FRAME_MAX])
 {
 	switch (event->kind)
 	{
-	case WATCH_BOOL:
-	{
-		strcpy(out, event->b ? "true" : "false");
-	} break;
-	case WATCH_INT:
-	{
-		snprintf(out, MQTT_PUB_FRAME_MAX, "%" PRId64, event->i);
-	} break;
-	case WATCH_UINT:
-	{
-		snprintf(out, MQTT_PUB_FRAME_MAX, "%" PRIu64, event->u);
-	} break;
+	case WATCH_BOOL: { mqtt_text_bool(out, MQTT_PUB_FRAME_MAX, event->b); } break;
+	case WATCH_INT: { mqtt_text_int(out, MQTT_PUB_FRAME_MAX, event->i); } break;
+	case WATCH_UINT: { mqtt_text_uint(out, MQTT_PUB_FRAME_MAX, event->u); } break;
 	case WATCH_FLOAT:
 	{
 		mqtt_float_text(out, MQTT_PUB_FRAME_MAX, event->f, event->point->type == VT_F32);

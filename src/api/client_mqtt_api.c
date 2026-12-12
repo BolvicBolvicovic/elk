@@ -189,13 +189,13 @@ value_to_payload(elk_client_t* client, elk_value_type_t type, const elk_value_t*
 			memcpy(out, value->text, n);
 			return (u32)n;
 		}
-		case ELK_TYPE_BOOL:	snprintf(text, sizeof(text), "%s", value->value.as_bool ? "true" : "false"); break;
-		case ELK_TYPE_U16:	snprintf(text, sizeof(text), "%u", (unsigned)value->value.as_u16); break;
-		case ELK_TYPE_S16:	snprintf(text, sizeof(text), "%d", (int)value->value.as_s16); break;
-		case ELK_TYPE_U32:	snprintf(text, sizeof(text), "%u", (unsigned)value->value.as_u32); break;
-		case ELK_TYPE_S32:	snprintf(text, sizeof(text), "%d", (int)value->value.as_s32); break;
-		case ELK_TYPE_U64:	snprintf(text, sizeof(text), "%llu", (unsigned long long)value->value.as_u64); break;
-		case ELK_TYPE_S64:	snprintf(text, sizeof(text), "%lld", (long long)value->value.as_s64); break;
+		case ELK_TYPE_BOOL:	mqtt_text_bool(text, sizeof(text), value->value.as_bool); break;
+		case ELK_TYPE_U16:	mqtt_text_uint(text, sizeof(text), value->value.as_u16); break;
+		case ELK_TYPE_S16:	mqtt_text_int(text, sizeof(text), value->value.as_s16); break;
+		case ELK_TYPE_U32:	mqtt_text_uint(text, sizeof(text), value->value.as_u32); break;
+		case ELK_TYPE_S32:	mqtt_text_int(text, sizeof(text), value->value.as_s32); break;
+		case ELK_TYPE_U64:	mqtt_text_uint(text, sizeof(text), value->value.as_u64); break;
+		case ELK_TYPE_S64:	mqtt_text_int(text, sizeof(text), value->value.as_s64); break;
 		case ELK_TYPE_F32:	mqtt_float_text(text, sizeof(text), (f64)value->value.as_f32, true); break;
 		case ELK_TYPE_F64:	mqtt_float_text(text, sizeof(text), value->value.as_f64, false); break;
 		default:		INVALID_CODE_PATH;
