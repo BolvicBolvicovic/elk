@@ -99,12 +99,12 @@ The methods above stay for raw registers and for the function codes that are not
 
 ## Talking to an MQTT broker
 
-With `transport="mqtt"` the client talks to an MQTT broker (port 1883 by default, `client_id=` names it) and `mqtt_read()` and `mqtt_publish()` take the topic. A read returns the retained message of the topic parsed as `type` (it never waits for a later publish; a topic with no retained message raises `ElkError` with `Status.NO_VALUE`), a publish sends the value as text with QoS 0:
+With `transport="mqtt"` the client talks to an MQTT broker (port 1883 by default, `client_id=` names it) and `read()` and `write()` take `mqtt="topic"` instead of the table and address. A read returns the retained message of the topic parsed as `type` (it never waits for a later publish; a topic with no retained message raises `ElkError` with `Status.NO_VALUE`), a write publishes the value as text with QoS 0:
 
 ```python
 with elk.Client(transport="mqtt", address="127.0.0.1") as c:
-    print(c.mqtt_read("127.0.0.1:1883/boiler/temperature", "f32"))   # 21.5
-    c.mqtt_publish("boiler/set/enable", True, "bool")
+    print(c.read(mqtt="127.0.0.1:1883/boiler/temperature", type="f32"))   # 21.5
+    c.write(mqtt="boiler/set/enable", type="bool", value=True)
 ```
 
 The payload format, the topic rules and what the publisher does about the retain flag are in [the C client](../library/library-client.md#talking-to-an-mqtt-broker). The Modbus calls raise `ElkError` on an MQTT client.

@@ -100,7 +100,7 @@ A write takes a value of the target's type and converts nothing: a `ELK_S32` val
 
 ### Talking to an MQTT broker
 
-An MQTT broker is not a Modbus server, so it has its own calls, in the way Modbus has one call per function code: @ref elk_client_mqtt_read "elk_client_mqtt_read()" and @ref elk_client_mqtt_publish "elk_client_mqtt_publish()". Open the client with `ELK_TRANSPORT_MQTT` (`address` and `port` of the broker, port 0 is 1883, `client_id` names the client, `"elk-client"` when NULL). The target is an @ref elk_target_t whose `id.mqtt` is the topic, exactly as it is on the wire, and whose `type` is the type of the payload; the value is an @ref elk_value_t "elk_value_t":
+An MQTT broker is read and written with the same two calls, @ref elk_client_read "elk_client_read()" and @ref elk_client_write "elk_client_write()": the transport of the client says which protocol is spoken. Open the client with `ELK_TRANSPORT_MQTT` (`address` and `port` of the broker, port 0 is 1883, `client_id` names the client, `"elk-client"` when NULL). The target is the same @ref elk_target_t "elk_target_t", with the topic in `id.mqtt` (exactly as it is on the wire) in place of the table and address, and `type` the type of the payload; the value is an @ref elk_value_t "elk_value_t":
 
 ```c
 elk_client_options_t o = elk_client_options_defaults();
@@ -113,17 +113,17 @@ elk_target_t enable = { .id.mqtt = "boiler/set/enable", .type = ELK_TYPE_BOOL };
 elk_value_t  v;
 elk_value_t  on = ELK_BOOL(true);
 
-if (elk_client_mqtt_read(c, &temp, &v) == ELK_ERR_NO_VALUE)
+if (elk_client_read(c, 0, &temp, &v) == ELK_ERR_NO_VALUE)
 	puts("the broker holds no value for the topic");
 else
 	printf("%g\n", v.value.as_f32);
-elk_client_mqtt_publish(c, &enable, &on);
+elk_client_write(c, 0, &enable, &on);
 ```
 
-- **Read** returns the retained message of the topic: it subscribes, takes the retained message the broker sends at once, and unsubscribes. It never waits for a later publish and never polls, so a topic with no retained message gives `ELK_ERR_NO_VALUE` right away (a PINGREQ behind the SUBSCRIBE tells that the broker has nothing to send; it does not wait for the timeout). The payload is parsed as the target's type: `true`, `false`, `1` or `0` for a bool, decimal digits for an integer (it must fit the type), a number for a float, the bytes for a string. A payload that is not that type is `ELK_ERR_FRAME`.
-- **Publish** sends the value as text with QoS 0 and the retain flag clear, then a PINGREQ checks that the broker took it: `true` or `false`, decimal digits, the shortest text that parses back to the same float, the text itself. The value is of the type of the target, as for the Modbus calls.
+- **Read** returns the retained message of the topic: it subscribes, takes the retained message the broker sends at once, and unsubscribes. It never waits for a later publish and never polls, so a topic with no retained message gives `ELK_ERR_NO_VALUE` right away (a PINGREQ behind the SUBSCRIBE tells that the broker has nothing to send; it does not wait for the timeout). The payload is parsed as the target's type: `true`, `false`, `1` or `0` for a bool, decimal digits for an integer (it must fit the type), a number for a float, the bytes for a string. A payload that is not that type is `ELK_ERR_FRAME`. `unit` is not used.
+- **Write** publishes the value as text with QoS 0 and the retain flag clear, then a PINGREQ checks that the broker took it: `true` or `false`, decimal digits, the shortest text that parses back to the same float, the text itself. The value is of the type of the target, as for Modbus.
 - The topic has 1 to 255 bytes and no `#` or `+`. The topics that elk's own MQTT publisher uses start with the broker's `address:port` (see [MQTT publication](../config/remote/mqtt.md)), so a read of one of its points names that root too. The publisher does not set the retain flag today, so a broker holds nothing for those topics.
-- The connection stays open between calls and is made again once when the broker closed it. `retries` and `byte_timeout_ms` do not apply, and there is no TLS or authentication yet. The Modbus calls on an MQTT client fail with `ELK_ERR_INVALID`, and so do these calls on a Modbus client.
+- The connection stays open between calls and is made again once when the broker closed it. `retries` and `byte_timeout_ms` do not apply, and there is no TLS or authentication yet. The Modbus per-function-code calls on an MQTT client fail with `ELK_ERR_INVALID`, and so does a target with no topic.
 
 ### Floats, 32-bit and 64-bit integers and text
 

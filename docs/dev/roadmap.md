@@ -116,7 +116,8 @@ report.
   `elk_remote_write()`/`elk_remote_read()` take an `elk_target_t` (the ids and the encoding,
   nothing of what a point simulates) and an `elk_value_t`.
   The MQTT client is there for a one-off read (the retained value of a topic, `ELK_ERR_NO_VALUE`
-  when there is none) and a publish: `elk_client_mqtt_read()`, `elk_client_mqtt_publish()`.
+  when there is none) and a publish: the same `elk_client_read()` and `elk_client_write()`, with the
+  topic in `id.mqtt` of the target.
   Open: `elk_client_subscribe()` into a pull mailbox; whether the publisher should set the retain
   flag (so elk's own topics hold a value for a read), and per remote; TLS and authentication for the
   MQTT client.

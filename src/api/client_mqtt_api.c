@@ -1,8 +1,9 @@
 /**
  * @file
- * @brief Public C client API for MQTT (include/elk.h, "Client"): the retained value of a topic and
- *        a publish, as an elk_value_t of the type of an elk_target_t.
+ * @brief What elk_client_read() and elk_client_write() do on an MQTT client: the retained value of a
+ *        topic and a publish, as an elk_value_t of the type of an elk_target_t.
  */
+#include "api/client_mqtt_api.h"
 #include "elk.h"
 #include "client/client.h"
 #include "util/log.h"
@@ -52,7 +53,7 @@ integer_fits(elk_value_type_t type, bool neg, u64 mag)
 	}
 }
 
-/* Checks the target of an MQTT call: the client speaks MQTT, the target has a topic and a type. */
+/* Checks the target of an MQTT read or write: it has a topic and a type. */
 static elk_result_t
 check(elk_client_t* client, const elk_target_t* target, const void* value)
 {
@@ -62,8 +63,6 @@ check(elk_client_t* client, const elk_target_t* target, const void* value)
 	    !target ||
 	    !value)
 		return ELK_ERR_INVALID;
-	if (client_transport(client) != ELK_TRANSPORT_MQTT)
-		return fail(client, ELK_ERR_INVALID, "this client speaks Modbus: open it with ELK_TRANSPORT_MQTT");
 	if (!target->id.mqtt ||
 	    !target->id.mqtt[0])
 		return fail(client, ELK_ERR_INVALID, "an MQTT target needs id.mqtt, the topic");
@@ -200,7 +199,7 @@ value_to_payload(elk_client_t* client, elk_value_type_t type, const elk_value_t*
 }
 
 elk_result_t
-elk_client_mqtt_read(elk_client_t* client, const elk_target_t* target, elk_value_t* out)
+client_value_mqtt_read(elk_client_t* client, const elk_target_t* target, elk_value_t* out)
 {
 	u8		payload[PAYLOAD_MAX];
 	u32		n = 0;
@@ -215,7 +214,7 @@ elk_client_mqtt_read(elk_client_t* client, const elk_target_t* target, elk_value
 }
 
 elk_result_t
-elk_client_mqtt_publish(elk_client_t* client, const elk_target_t* target, const elk_value_t* value)
+client_value_mqtt_write(elk_client_t* client, const elk_target_t* target, const elk_value_t* value)
 {
 	u8		payload[PAYLOAD_MAX];
 	u32		n = 0;

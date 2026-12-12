@@ -1004,7 +1004,7 @@ client_begin(client_t* c, u8 unit, const u8* req, u32 req_len)
 		return fail(c, ELK_ERR_INVALID, "a request is already in flight");
 	c->error[0] = '\0';
 	if (c->o.transport == ELK_TRANSPORT_MQTT)
-		return fail(c, ELK_ERR_INVALID, "this client speaks MQTT: use elk_client_mqtt_read() and elk_client_mqtt_publish()");
+		return fail(c, ELK_ERR_INVALID, "this client speaks MQTT: use elk_client_read() and elk_client_write()");
 	if (!req ||
 	    req_len == 0 ||
 	    req_len > MODBUS_MAX_PDU)

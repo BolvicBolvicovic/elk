@@ -439,22 +439,24 @@ class ClientTest(unittest.TestCase):
                              "plant/temp": "21.5", "plant/name": "boiler"})
         self.addCleanup(broker.close)
         with Client(transport="mqtt", port=broker.port, timeout_ms=2000, client_id="py-client") as c:
-            self.assertIs(c.mqtt_read("plant/flag", "bool"), True)
-            self.assertEqual(c.mqtt_read("plant/count", "u32"), 70000)
-            self.assertEqual(c.mqtt_read("plant/big", "u64"), 2 ** 64 - 1)
-            self.assertEqual(c.mqtt_read("plant/temp", "f32"), 21.5)
-            self.assertEqual(c.mqtt_read("plant/name", "string"), "boiler")
+            self.assertIs(c.read(mqtt="plant/flag", type="bool"), True)
+            self.assertEqual(c.read(mqtt="plant/count", type="u32"), 70000)
+            self.assertEqual(c.read(mqtt="plant/big", type="u64"), 2 ** 64 - 1)
+            self.assertEqual(c.read(mqtt="plant/temp", type="f32"), 21.5)
+            self.assertEqual(c.read(mqtt="plant/name", type="string"), "boiler")
             with self.assertRaises(ElkError) as raised:
-                c.mqtt_read("plant/missing", "u16")
+                c.read(mqtt="plant/missing", type="u16")
             self.assertEqual(raised.exception.status, Status.NO_VALUE)
-            c.mqtt_publish("plant/set/flag", False, "bool")
-            c.mqtt_publish("plant/set/offset", -70000, "s32")
-            c.mqtt_publish("plant/set/temp", 0.1, "f32")
-            c.mqtt_publish("plant/set/name", "pump 2", "string")
+            c.write(mqtt="plant/set/flag", type="bool", value=False)
+            c.write(mqtt="plant/set/offset", type="s32", value=-70000)
+            c.write(mqtt="plant/set/temp", type="f32", value=0.1)
+            c.write(mqtt="plant/set/name", type="string", value="pump 2")
             with self.assertRaises(ElkError):
-                c.mqtt_publish("plant/set/x", 65536, "u16")
+                c.write(mqtt="plant/set/x", type="u16", value=65536)
             with self.assertRaises(ElkError):
                 c.read("holding", 0)                                  # a Modbus target on an MQTT client
+            with self.assertRaises(ElkError):
+                c.read("holding", 0, mqtt="plant/flag", type="bool")  # both a Modbus and an MQTT target
             with self.assertRaises(ElkError):
                 c.read_holding_registers(0, 1)                    # a Modbus call on an MQTT client
         self.assertEqual(broker.client_ids, ["py-client"])

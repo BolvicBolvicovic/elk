@@ -5,6 +5,7 @@
  */
 #include "elk.h"
 #include "util/rs485.h"
+#include "api/client_mqtt_api.h"
 #include "client/client.h"
 #include "modbus/bytes.h"
 #include "modbus/mbap.h"
@@ -830,6 +831,8 @@ elk_client_read(elk_client_t* client, uint8_t unit, const elk_target_t* target, 
 	    !target ||
 	    !out)
 		return ELK_ERR_INVALID;
+	if (client_transport(client) == ELK_TRANSPORT_MQTT)
+		return client_value_mqtt_read(client, target, out);
 	width = target_check(client, target, false);
 	if (width < 0)
 		return ELK_ERR_INVALID;
@@ -871,6 +874,8 @@ elk_client_write(elk_client_t* client, uint8_t unit, const elk_target_t* target,
 	    !target ||
 	    !value)
 		return ELK_ERR_INVALID;
+	if (client_transport(client) == ELK_TRANSPORT_MQTT)
+		return client_value_mqtt_write(client, target, value);
 	width = target_check(client, target, true);
 	if (width < 0)
 		return ELK_ERR_INVALID;

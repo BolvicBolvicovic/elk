@@ -242,7 +242,7 @@ class Transport(enum.IntEnum):
     ## One RTU frame per UDP datagram.
     RTU_UDP = 11
     ## MQTT 3.1.1: a publisher to a broker (a remote transport: `(remote ... (transport mqtt))` or
-    ## Context.add_remote()), or a Client of a broker for Client.mqtt_read() and Client.mqtt_publish(); never an endpoint transport.
+    ## Context.add_remote()), or a Client of a broker for Client.read() and Client.write() with `mqtt=`; never an endpoint transport.
     MQTT = 12
 
 
@@ -394,7 +394,7 @@ class Status(enum.IntEnum):
     FRAME = 10
     ## Not an error: a stepwise operation is not finished yet (internal; no call returns it).
     PENDING = 11
-    ## The server holds no value for the target: an MQTT topic with no retained message (Client.mqtt_read()).
+    ## The server holds no value for the target: an MQTT topic with no retained message (Client.read()).
     NO_VALUE = 12
 
 
@@ -3732,12 +3732,19 @@ def _number_c(kind, value):
     return out
 
 
-def _target_c(space, address, type, length, word_order, byte_order):
-    """@brief An elk_target_t and its ValueType for the table, address, type, length and orders given."""
+def _target_c(space, address, type, length, word_order, byte_order, mqtt=None):
+    """@brief An elk_target_t and its ValueType for the table and address (Modbus) or topic (MQTT), type, length and orders given."""
     kind = _coerce(ValueType, type, "type")
     p = _lib.TargetC()
-    p.id.modbus.space = int(_coerce(Space, space, "space"))
-    p.id.modbus.address = _u(address, "address", 1 << 32)
+    if mqtt is not None:
+        if space is not None or address is not None:
+            raise ElkError("give either space and address (Modbus) or mqtt (a topic), not both", Status.INVALID)
+        p.id.mqtt = _text(mqtt)
+    else:
+        if space is None or address is None:
+            raise ElkError("a Modbus target needs space and address; an MQTT one needs mqtt=topic", Status.INVALID)
+        p.id.modbus.space = int(_coerce(Space, space, "space"))
+        p.id.modbus.address = _u(address, "address", 1 << 32)
     p.type = int(kind)
     p.word_order = int(_coerce(WordOrder, word_order, "word_order"))
     p.byte_order = int(_coerce(ByteOrder, byte_order, "byte_order"))
@@ -4059,7 +4066,7 @@ class Client:
     In the RTU and ASCII transports unit 0 broadcasts: writes return at once, nothing is awaited.
     @param transport Transport: a Transport or its name: `"tcp"` (default), `"udp"`, `"rtu-tcp"`, `"rtu-udp"`,
         `"ascii-tcp"`, `"ascii-udp"`, or `"rtu-device"`/`"ascii-device"` for a serial line; `"mqtt"` for a broker (port 1883
-        by default; only mqtt_read() and mqtt_publish() work, the Modbus calls raise ElkError with Status.INVALID).
+        by default; only read() and write() with `mqtt=` work, the Modbus calls raise ElkError with Status.INVALID).
     @param address IP address (or `"localhost"`) of the server; network transports.
     @param port Port of the server; network transports.
     @param unit Default unit id of the calls.
@@ -4246,11 +4253,12 @@ class Client:
                                                           _u(address, "address", 1 << 16),
                                                           _u(len(values), "count", 1 << 16), buf))
 
-    def _target(self, space, address, type, length, word_order, byte_order):
-        return _target_c(space, address, type, length, word_order, byte_order)
+    def _target(self, space, address, type, length, word_order, byte_order, mqtt=None):
+        return _target_c(space, address, type, length, word_order, byte_order, mqtt)
 
-    def read(self, space, address: int, type="u16", length: int = 0, word_order="high-first",
-             byte_order="big", unit: Optional[int] = None) -> Union[bool, int, float, str]:
+    def read(self, space=None, address: Optional[int] = None, type="u16", length: int = 0,
+             word_order="high-first", byte_order="big", unit: Optional[int] = None,
+             mqtt: Optional[str] = None) -> Union[bool, int, float, str]:
         """@brief Reads the value of a point as a Python value (`elk_client_read()`), in one exchange.
 
         It returns what the server holds now and never waits for a change. The registers are decoded
@@ -4263,18 +4271,22 @@ class Client:
         @param word_order A WordOrder or its name; 32- and 64-bit types.
         @param byte_order A ByteOrder or its name.
         @param unit Unit id; the client's default when None.
+        @param mqtt `"mqtt"` transport: the topic as it is on the wire (instead of `space` and `address`). The
+            value is the retained message of the topic, read as `type`: `true`/`false` for a bool, decimal
+            digits, the text of a float, or text. It never waits for a later publish.
         @return A bool, an int (exact for 64-bit types), a float or a str, by the type.
-        @throws ElkError With Status.INVALID for a target the transport cannot reach.
+        @throws ElkError With Status.INVALID for a target the transport cannot reach, Status.NO_VALUE when an MQTT topic has no retained message, Status.FRAME when its payload is not a value of the type.
         @throws ModbusException If the server answered with an exception.
         """
-        p, _ = self._target(space, address, type, length, word_order, byte_order)
+        p, _ = self._target(space, address, type, length, word_order, byte_order, mqtt)
         v, buf = _value_out()
         with self._lock:
             self._check(lib.elk_client_read(self._live(), self._unit(unit), ctypes.byref(p), ctypes.byref(v)))
         return _value_py(v, buf)
 
-    def write(self, space, address: int, type, value, length: int = 0, word_order="high-first",
-              byte_order="big", unit: Optional[int] = None) -> None:
+    def write(self, space=None, address: Optional[int] = None, type="u16", value=None, length: int = 0,
+              word_order="high-first", byte_order="big", unit: Optional[int] = None,
+              mqtt: Optional[str] = None) -> None:
         """@brief Writes a Python value to a point (`elk_client_write()`), in one exchange.
 
         A bool is written to a coil, an int or float to a numeric register type, a str to a string.
@@ -4289,52 +4301,15 @@ class Client:
         @param word_order A WordOrder or its name; 32- and 64-bit types.
         @param byte_order A ByteOrder or its name.
         @param unit Unit id; the client's default when None.
+        @param mqtt `"mqtt"` transport: the topic to publish to (instead of `space` and `address`); the value is
+            sent as text (`true`/`false`, decimal digits, the shortest round-trip float, the text), QoS 0, not retained.
         @throws ElkError With Status.INVALID for a value that does not fit the target.
         @throws ModbusException If the server answered with an exception.
         """
-        p, kind = self._target(space, address, type, length, word_order, byte_order)
+        p, kind = self._target(space, address, type, length, word_order, byte_order, mqtt)
         v = _exact_value_c(kind, value)
         with self._lock:
             self._check(lib.elk_client_write(self._live(), self._unit(unit), ctypes.byref(p), ctypes.byref(v)))
-
-    def _mqtt(self, topic, type):
-        kind = _coerce(ValueType, type, "type")
-        t = _lib.TargetC()
-        t.id.mqtt = _text(topic)
-        t.type = int(kind)
-        return t, kind
-
-    def mqtt_read(self, topic: str, type="u16") -> Union[bool, int, float, str]:
-        """@brief Reads the retained message of an MQTT topic as a Python value (`elk_client_mqtt_read()`).
-
-        It subscribes, takes the retained message the broker sends at once and unsubscribes; it never
-        waits for a later publish. The payload is the text a publisher writes: `true`/`false` for a
-        bool, decimal digits, the text of a float, or text.
-        @param topic The topic as it is on the wire, 1-255 bytes, no wildcards.
-        @param type A ValueType or its name: how the payload is read; `"u16"` by default.
-        @return A bool, an int (exact for 64-bit types), a float or a str, by the type.
-        @throws ElkError With Status.NO_VALUE when the topic has no retained message, Status.FRAME when the payload is not a value of the type, Status.INVALID for a client that does not speak MQTT or a bad topic.
-        """
-        t, _ = self._mqtt(topic, type)
-        v, buf = _value_out()
-        with self._lock:
-            self._check(lib.elk_client_mqtt_read(self._live(), ctypes.byref(t), ctypes.byref(v)))
-        return _value_py(v, buf)
-
-    def mqtt_publish(self, topic: str, value, type="u16") -> None:
-        """@brief Publishes a value to an MQTT topic (`elk_client_mqtt_publish()`), QoS 0, not retained.
-
-        The value is written as text (`true`/`false`, decimal digits, the shortest round-trip float,
-        the text) and must fit the type exactly, as for `write()`.
-        @param topic The topic, 1-255 bytes, no wildcards.
-        @param value The bool, number or text.
-        @param type A ValueType or its name; `"u16"` by default.
-        @throws ElkError With Status.INVALID for a value that does not fit or a client that does not speak MQTT.
-        """
-        t, kind = self._mqtt(topic, type)
-        v = _exact_value_c(kind, value)
-        with self._lock:
-            self._check(lib.elk_client_mqtt_publish(self._live(), ctypes.byref(t), ctypes.byref(v)))
 
     def mask_write_register(self, address: int, and_mask: int, or_mask: int,
                             unit: Optional[int] = None) -> None:
@@ -4695,8 +4670,9 @@ class AsyncClient:
         """
         await self._call(self._client.write_registers, address, values, unit)
 
-    async def read(self, space, address: int, type="u16", length: int = 0, word_order="high-first",
-                   byte_order="big", unit: Optional[int] = None) -> Union[bool, int, float, str]:
+    async def read(self, space=None, address: Optional[int] = None, type="u16", length: int = 0,
+                   word_order="high-first", byte_order="big", unit: Optional[int] = None,
+                   mqtt: Optional[str] = None) -> Union[bool, int, float, str]:
         """@brief Reads the value of a point as a Python value, see Client.read().
         @param space The table: a Space or its name.
         @param address First address of the point.
@@ -4705,12 +4681,14 @@ class AsyncClient:
         @param word_order A WordOrder or its name.
         @param byte_order A ByteOrder or its name.
         @param unit Unit id; the client's default when None.
+        @param mqtt MQTT topic, instead of `space` and `address`.
         @return A bool, an int, a float or a str, by the type.
         """
-        return await self._call(self._client.read, space, address, type, length, word_order, byte_order, unit)
+        return await self._call(self._client.read, space, address, type, length, word_order, byte_order, unit, mqtt)
 
-    async def write(self, space, address: int, type, value, length: int = 0, word_order="high-first",
-                    byte_order="big", unit: Optional[int] = None) -> None:
+    async def write(self, space=None, address: Optional[int] = None, type="u16", value=None, length: int = 0,
+                    word_order="high-first", byte_order="big", unit: Optional[int] = None,
+                    mqtt: Optional[str] = None) -> None:
         """@brief Writes a Python value to a point, see Client.write().
         @param space The table: a Space or its name; `"coil"` or `"holding"`.
         @param address First address of the point.
@@ -4720,24 +4698,9 @@ class AsyncClient:
         @param word_order A WordOrder or its name.
         @param byte_order A ByteOrder or its name.
         @param unit Unit id; the client's default when None.
+        @param mqtt MQTT topic, instead of `space` and `address`.
         """
-        return await self._call(self._client.write, space, address, type, value, length, word_order, byte_order, unit)
-
-    async def mqtt_read(self, topic: str, type="u16") -> Union[bool, int, float, str]:
-        """@brief Reads the retained message of an MQTT topic as a Python value, see Client.mqtt_read().
-        @param topic The topic, 1-255 bytes, no wildcards.
-        @param type A ValueType or its name; `"u16"` by default.
-        @return A bool, an int, a float or a str, by the type.
-        """
-        return await self._call(self._client.mqtt_read, topic, type)
-
-    async def mqtt_publish(self, topic: str, value, type="u16") -> None:
-        """@brief Publishes a value to an MQTT topic, see Client.mqtt_publish().
-        @param topic The topic, 1-255 bytes, no wildcards.
-        @param value The bool, number or text.
-        @param type A ValueType or its name; `"u16"` by default.
-        """
-        return await self._call(self._client.mqtt_publish, topic, value, type)
+        return await self._call(self._client.write, space, address, type, value, length, word_order, byte_order, unit, mqtt)
 
     async def mask_write_register(self, address: int, and_mask: int, or_mask: int,
                                   unit: Optional[int] = None) -> None:

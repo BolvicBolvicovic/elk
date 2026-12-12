@@ -1780,7 +1780,7 @@ enum elk_transport_t
 	ELK_TRANSPORT_UDP,		/**< Modbus UDP: one MBAP ADU per datagram */
 	ELK_TRANSPORT_ASCII_UDP,		/**< Modbus ASCII: one CRLF-terminated frame per datagram */
 	ELK_TRANSPORT_RTU_UDP,		/**< RTU frames, one per UDP datagram */
-	ELK_TRANSPORT_MQTT,		/**< MQTT 3.1.1 to a broker: a remote transport (a `(remote ... (transport mqtt))` or elk_context_add_remote() publishes to it) and a client transport (elk_client_open(), see elk_client_mqtt_read()); never an endpoint transport */
+	ELK_TRANSPORT_MQTT,		/**< MQTT 3.1.1 to a broker: a remote transport (a `(remote ... (transport mqtt))` or elk_context_add_remote() publishes to it) and a client transport (elk_client_open(), see elk_client_read()); never an endpoint transport */
 };
 
 /**
@@ -2877,8 +2877,8 @@ typedef struct elk_client_t		elk_client_t;
  * ELK_TRANSPORT_ASCII_DEVICE use the serial line fields. Every other mode is rejected.
  *
  * ELK_TRANSPORT_MQTT makes an MQTT 3.1.1 client of a broker at address and port (port 0 is 1883; no TLS, no
- * authentication yet): it is used with elk_client_mqtt_read() and elk_client_mqtt_publish() only, the Modbus calls
- * fail with ELK_ERR_INVALID. `retries` and `byte_timeout_ms` do not apply to it.
+ * authentication yet): it is used with elk_client_read() and elk_client_write() only (the target is the
+ * topic in `id.mqtt`), the Modbus calls fail with ELK_ERR_INVALID. `retries` and `byte_timeout_ms` do not apply to it.
  *
  * TLS (ELK_TRANSPORT_TCP only, a build with TLS): set tls_enabled; the server certificate is checked
  * against tls_ca_file (the system trust store when NULL) and tls_server_name (address when NULL), and
@@ -3358,18 +3358,20 @@ ELK_API elk_result_t	elk_client_canopen_request(elk_client_t* client, uint8_t un
  * It is the part of a point a client needs and nothing of what makes a point simulate (no range,
  * ramp, hooks or limits): the ids (the same elk_protocol_ids_t as a point and a device) and the
  * encoding of the value. Over the Modbus transports `id.modbus` is the table and the first address;
- * `id.mqtt` is not used by them. Zero-initialise it and set what you need: a zeroed target is
- * the coil table, address 0.
+ * over MQTT `id.mqtt` is the topic. The transport of the client says which id is used, so the same
+ * target works with elk_client_read() and elk_client_write() whatever the protocol. Zero-initialise it
+ * and set what you need: a zeroed target is the coil table, address 0.
  */
 struct elk_target_t
 {
-	elk_protocol_ids_t	id;		/**< the table and address (Modbus) of the value */
+	elk_protocol_ids_t	id;		/**< the table and address (Modbus) or the topic (MQTT) of the value */
 	elk_value_type_t	type;		/**< how the value is encoded, as for elk_point_t; for a bit table
 						     (ELK_COIL, ELK_DISCRETE) it is ignored and the value is an
-						     ELK_TYPE_BOOL; the ELK_RANGED flag is ignored */
-	elk_word_order_t	word_order;	/**< 32- and 64-bit types only */
-	elk_byte_order_t	byte_order;	/**< swaps the bytes of every register */
-	uint32_t		length;		/**< ELK_TYPE_STRING: registers, 1 to 123 */
+						     ELK_TYPE_BOOL; over MQTT it is the type the payload is read
+						     as; the ELK_RANGED flag is ignored */
+	elk_word_order_t	word_order;	/**< 32- and 64-bit register types only (Modbus) */
+	elk_byte_order_t	byte_order;	/**< swaps the bytes of every register (Modbus) */
+	uint32_t		length;		/**< ELK_TYPE_STRING: registers, 1 to 123 (Modbus) */
 };
 
 /**
@@ -3382,13 +3384,24 @@ struct elk_target_t
  * per-function-code calls (elk_client_read_holding_registers() and the others) stay for raw registers
  * and for the function codes beyond reading and writing a value.
  *
+ * Over MQTT (a client opened with ELK_TRANSPORT_MQTT) the target is the topic in `id.mqtt` (1 to 255
+ * bytes, no wildcards) and the type the payload is read as, and the read returns the retained message
+ * of the topic: it subscribes, takes the retained message the broker sends at once and unsubscribes. A
+ * PINGREQ behind the SUBSCRIBE tells at once that none is held, which is ELK_ERR_NO_VALUE; the read
+ * never waits for a later publish (see elk_client_subscribe() for every message of a topic over time).
+ * The payload is the text the publisher writes: `true` or `false` (also `1` and `0`) for ELK_TYPE_BOOL, a
+ * decimal number for the numeric types, the bytes as they are for ELK_TYPE_STRING; one that is not a value
+ * of the type is ELK_ERR_FRAME. The connection stays open for the next call; `unit` is not used.
+ *
  * @param client Client.
- * @param unit Unit id of the server.
+ * @param unit Unit id of the server (Modbus).
  * @param target What to read.
  * @param out Receives the type and the value; for a string set @c out->text and @c out->text_size first (2 * length + 1 bytes hold any text).
- * @return ELK_OK; ELK_ERR_INVALID for a NULL argument, a target with no Modbus table, a type that
- *         has no register encoding, a bad string length, an address that runs past 65535 or a text
- *         buffer that is too small; otherwise an error as for elk_client_request().
+ * @return ELK_OK; ELK_ERR_NO_VALUE when an MQTT topic holds no retained message; ELK_ERR_INVALID for a
+ *         NULL argument, a target with no Modbus table (or no MQTT topic), a type that has no register
+ *         encoding, a bad string length, an address that runs past 65535 or a text buffer that is too
+ *         small; ELK_ERR_FRAME for an MQTT payload that is not a value of the type; otherwise an error as
+ *         for elk_client_request() (ELK_ERR_TIMEOUT or ELK_ERR_IO for a broker).
  */
 ELK_API elk_result_t	elk_client_read(elk_client_t* client, uint8_t unit, const elk_target_t* target,
 					   elk_value_t* out);
@@ -3401,8 +3414,12 @@ ELK_API elk_result_t	elk_client_read(elk_client_t* client, uint8_t unit, const e
  * value as elk_value_to_registers() does. The value must be of the type of the target: nothing is
  * converted, so there is no silent loss. The discrete and input tables are read-only.
  *
+ * Over MQTT the value is published to the topic in `id.mqtt` (QoS 0, retain clear) as the text the
+ * publisher uses (`true` or `false`, decimal digits, the shortest text that parses back for a float, the
+ * text itself), and a PINGREQ behind the PUBLISH checks that the broker took it.
+ *
  * @param client Client.
- * @param unit Unit id of the server.
+ * @param unit Unit id of the server (Modbus).
  * @param target Where to write.
  * @param value What to write; its type is the type of @p target (a bool for a coil).
  * @return ELK_OK; ELK_ERR_INVALID for a NULL argument, a target that cannot be written, a value of
@@ -3410,43 +3427,6 @@ ELK_API elk_result_t	elk_client_read(elk_client_t* client, uint8_t unit, const e
  */
 ELK_API elk_result_t	elk_client_write(elk_client_t* client, uint8_t unit, const elk_target_t* target,
 					    const elk_value_t* value);
-
-/**
- * @brief Reads the value an MQTT broker holds for a topic: the retained message, as the type of the target.
- *
- * The protocol-specific one-off read, like the per-function-code calls of Modbus: it subscribes to
- * `target->id.mqtt`, takes the retained message the broker sends at once and unsubscribes. It never
- * waits for a later publish. A
- * PINGREQ behind the SUBSCRIBE tells at once that no message is held. The payload is the text the
- * publisher writes: `true` or `false` (also `1` and `0`) for ELK_TYPE_BOOL, a decimal number for the
- * numeric types, the bytes as they are for ELK_TYPE_STRING. The connection stays open for the next call.
- *
- * @param client A client opened with ELK_TRANSPORT_MQTT.
- * @param target The topic in `id.mqtt` (1 to 255 bytes, no wildcards) and the type of the payload; the orders and length are not used.
- * @param out Receives the type and the value; for a string set @c out->text and @c out->text_size first.
- * @return ELK_OK; ELK_ERR_NO_VALUE when the broker holds no retained message for the topic; ELK_ERR_INVALID
- *         for a NULL argument, a client that does not speak MQTT, a bad topic or type, or a buffer that is
- *         too small; ELK_ERR_FRAME for a payload that is not a value of the type; ELK_ERR_TIMEOUT or ELK_ERR_IO
- *         for the broker. The message is in elk_client_last_error().
- */
-ELK_API elk_result_t	elk_client_mqtt_read(elk_client_t* client, const elk_target_t* target,
-						elk_value_t* out);
-
-/**
- * @brief Publishes a value to an MQTT topic (QoS 0, retain clear).
- *
- * The value is of the type of the target and is written as the text the publisher uses (shortest
- * text that parses back for a float, `true` or `false` for a bool). A PINGREQ behind the PUBLISH
- * checks that the broker took it.
- *
- * @param client A client opened with ELK_TRANSPORT_MQTT.
- * @param target The topic in `id.mqtt` and the type of the value.
- * @param value What to publish; its type is the type of @p target.
- * @return ELK_OK; ELK_ERR_INVALID for a NULL argument, a client that does not speak MQTT, a bad topic, a
- *         value of another type or one that does not fit; ELK_ERR_TIMEOUT or ELK_ERR_IO for the broker.
- */
-ELK_API elk_result_t	elk_client_mqtt_publish(elk_client_t* client, const elk_target_t* target,
-						   const elk_value_t* value);
 
 /**
  * @brief Decodes one value from registers, the way a point of that type, word order and byte order is read.

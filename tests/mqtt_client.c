@@ -1,4 +1,4 @@
-/* The MQTT client (elk_client_mqtt_read()/elk_client_mqtt_publish() on an ELK_TRANSPORT_MQTT client) against a
+/* The MQTT client (elk_client_read()/elk_client_write() on an ELK_TRANSPORT_MQTT client) against a
  * stub broker on its own thread: it answers CONNECT, SUBSCRIBE (with the retained message it was
  * given), UNSUBSCRIBE and PINGREQ, and records every PUBLISH. */
 #define _GNU_SOURCE
@@ -278,37 +278,37 @@ TEST(MqttClientReadsRetainedValuesOfEveryType)
 	ASSERT_EQ(c != NULL);
 
 	t = topic_target("plant/flag", ELK_TYPE_BOOL);
-	ASSERT_EQ(elk_client_mqtt_read(c, &t, &v), ELK_OK);
+	ASSERT_EQ(elk_client_read(c, 1, &t, &v), ELK_OK);
 	ASSERT_EQ(v.type, ELK_TYPE_BOOL);
 	ASSERT_EQ(v.value.as_bool);
 	t = topic_target("plant/bit", ELK_TYPE_BOOL);
-	ASSERT_EQ(elk_client_mqtt_read(c, &t, &v), ELK_OK);
+	ASSERT_EQ(elk_client_read(c, 1, &t, &v), ELK_OK);
 	ASSERT_EQ(!v.value.as_bool);
 	t = topic_target("plant/count", ELK_TYPE_U32);
-	ASSERT_EQ(elk_client_mqtt_read(c, &t, &v), ELK_OK);
+	ASSERT_EQ(elk_client_read(c, 1, &t, &v), ELK_OK);
 	ASSERT_EQ(v.type, ELK_TYPE_U32);
 	ASSERT_EQ(v.value.as_u32, 70000);
 	t = topic_target("plant/offset", ELK_TYPE_S16);
-	ASSERT_EQ(elk_client_mqtt_read(c, &t, &v), ELK_OK);
+	ASSERT_EQ(elk_client_read(c, 1, &t, &v), ELK_OK);
 	ASSERT_EQ(v.type, ELK_TYPE_S16);
 	ASSERT_EQ(v.value.as_s16, -1234);
 	t = topic_target("plant/big", ELK_TYPE_U64);
-	ASSERT_EQ(elk_client_mqtt_read(c, &t, &v), ELK_OK);
+	ASSERT_EQ(elk_client_read(c, 1, &t, &v), ELK_OK);
 	ASSERT_EQ(v.value.as_u64 == 18446744073709551615ull);
 	t = topic_target("plant/min", ELK_TYPE_S64);
-	ASSERT_EQ(elk_client_mqtt_read(c, &t, &v), ELK_OK);
+	ASSERT_EQ(elk_client_read(c, 1, &t, &v), ELK_OK);
 	ASSERT_EQ(v.value.as_s64 == INT64_MIN);
 	t = topic_target("plant/temp", ELK_TYPE_F32);
-	ASSERT_EQ(elk_client_mqtt_read(c, &t, &v), ELK_OK);
+	ASSERT_EQ(elk_client_read(c, 1, &t, &v), ELK_OK);
 	ASSERT_EQ(v.type, ELK_TYPE_F32);
 	ASSERT_EQ(v.value.as_f32 == 21.5f);
 	t = topic_target("plant/name", ELK_TYPE_STRING);
 	v = (elk_value_t){ .text = text, .text_size = sizeof(text) };
-	ASSERT_EQ(elk_client_mqtt_read(c, &t, &v), ELK_OK);
+	ASSERT_EQ(elk_client_read(c, 1, &t, &v), ELK_OK);
 	ASSERT_EQ(v.type, ELK_TYPE_STRING);
 	ASSERT_EQ(text, "boiler");
 	v.text_size = 4;
-	ASSERT_EQ(elk_client_mqtt_read(c, &t, &v), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_client_read(c, 1, &t, &v), ELK_ERR_INVALID);
 	/* One connection served every call, under the client id. */
 	ASSERT_EQ(atomic_load(&b.connects), 1);
 	ASSERT_EQ(b.client_id, "reader-1");
@@ -327,7 +327,7 @@ TEST(MqttClientAnswersAtOnceWhenNothingIsRetained)
 	c = mqtt_client(&b, NULL);
 	DEFER(ts_defer_client_close, &c);
 	start = os_now_ms();
-	ASSERT_EQ(elk_client_mqtt_read(c, &t, &v), ELK_ERR_NO_VALUE);
+	ASSERT_EQ(elk_client_read(c, 1, &t, &v), ELK_ERR_NO_VALUE);
 	ASSERT_EQ(os_now_ms() - start < 1000);		/* not the 2000 ms timeout */
 	ASSERT_EQ(strstr(elk_client_last_error(c), "plant/none") != NULL);
 	ASSERT_EQ(b.client_id, "elk-client");
@@ -347,21 +347,21 @@ TEST(MqttClientWritesValuesAsText)
 
 	t = topic_target("plant/set/flag", ELK_TYPE_BOOL);
 	v = (elk_value_t)ELK_BOOL(true);
-	ASSERT_EQ(elk_client_mqtt_publish(c, &t, &v), ELK_OK);
+	ASSERT_EQ(elk_client_write(c, 1, &t, &v), ELK_OK);
 	t = topic_target("plant/set/offset", ELK_TYPE_S32);
 	v = (elk_value_t)ELK_S32(-70000);
-	ASSERT_EQ(elk_client_mqtt_publish(c, &t, &v), ELK_OK);
+	ASSERT_EQ(elk_client_write(c, 1, &t, &v), ELK_OK);
 	t = topic_target("plant/set/big", ELK_TYPE_U64);
 	v = (elk_value_t)ELK_U64(18446744073709551615ull);
-	ASSERT_EQ(elk_client_mqtt_publish(c, &t, &v), ELK_OK);
+	ASSERT_EQ(elk_client_write(c, 1, &t, &v), ELK_OK);
 	t = topic_target("plant/set/temp", ELK_TYPE_F32);
 	v = (elk_value_t)ELK_F32(0.1f);
-	ASSERT_EQ(elk_client_mqtt_publish(c, &t, &v), ELK_OK);
+	ASSERT_EQ(elk_client_write(c, 1, &t, &v), ELK_OK);
 	v = (elk_value_t)ELK_F32(7.0f);
-	ASSERT_EQ(elk_client_mqtt_publish(c, &t, &v), ELK_OK);
+	ASSERT_EQ(elk_client_write(c, 1, &t, &v), ELK_OK);
 	t = topic_target("plant/set/name", ELK_TYPE_STRING);
 	v = (elk_value_t)ELK_TEXT("pump 2");
-	ASSERT_EQ(elk_client_mqtt_publish(c, &t, &v), ELK_OK);
+	ASSERT_EQ(elk_client_write(c, 1, &t, &v), ELK_OK);
 
 	ASSERT_EQ(atomic_load(&b.records), 6);
 	ASSERT_EQ(b.topics[0], "plant/set/flag");
@@ -392,30 +392,30 @@ TEST(MqttClientRefusesWhatDoesNotFit)
 
 	/* A payload that is not the type: a malformed answer, nothing stored. */
 	t = topic_target("plant/word", ELK_TYPE_U16);
-	ASSERT_EQ(elk_client_mqtt_read(c, &t, &v), ELK_ERR_FRAME);
+	ASSERT_EQ(elk_client_read(c, 1, &t, &v), ELK_ERR_FRAME);
 	t = topic_target("plant/word", ELK_TYPE_BOOL);
-	ASSERT_EQ(elk_client_mqtt_read(c, &t, &v), ELK_ERR_FRAME);
+	ASSERT_EQ(elk_client_read(c, 1, &t, &v), ELK_ERR_FRAME);
 	t = topic_target("plant/big", ELK_TYPE_U16);		/* 70000 does not fit */
-	ASSERT_EQ(elk_client_mqtt_read(c, &t, &v), ELK_ERR_FRAME);
+	ASSERT_EQ(elk_client_read(c, 1, &t, &v), ELK_ERR_FRAME);
 	t = topic_target("plant/frac", ELK_TYPE_S16);		/* a fraction into an integer */
-	ASSERT_EQ(elk_client_mqtt_read(c, &t, &v), ELK_ERR_FRAME);
+	ASSERT_EQ(elk_client_read(c, 1, &t, &v), ELK_ERR_FRAME);
 	/* Arguments: no topic, a wildcard, no type. */
 	t = (elk_target_t){ .type = ELK_TYPE_U16 };
-	ASSERT_EQ(elk_client_mqtt_read(c, &t, &v), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_client_read(c, 1, &t, &v), ELK_ERR_INVALID);
 	t = topic_target("plant/+", ELK_TYPE_U16);
-	ASSERT_EQ(elk_client_mqtt_read(c, &t, &v), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_client_read(c, 1, &t, &v), ELK_ERR_INVALID);
 	t = topic_target("plant/#", ELK_TYPE_U16);
-	ASSERT_EQ(elk_client_mqtt_publish(c, &t, &ELK_U16(1)), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_client_write(c, 1, &t, &ELK_U16(1)), ELK_ERR_INVALID);
 	/* A value that does not fit the type is refused before anything is sent. */
 	t = topic_target("plant/set/x", ELK_TYPE_U16);
-	ASSERT_EQ(elk_client_mqtt_publish(c, &t, &ELK_U32(65536)), ELK_ERR_INVALID);	/* another type than the target */
-	ASSERT_EQ(elk_client_mqtt_publish(c, &t, &ELK_F32(1.5f)), ELK_ERR_INVALID);
-	ASSERT_EQ(elk_client_mqtt_publish(c, &t, &ELK_BOOL(true)), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_client_write(c, 1, &t, &ELK_U32(65536)), ELK_ERR_INVALID);	/* another type than the target */
+	ASSERT_EQ(elk_client_write(c, 1, &t, &ELK_F32(1.5f)), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_client_write(c, 1, &t, &ELK_BOOL(true)), ELK_ERR_INVALID);
 	ASSERT_EQ(atomic_load(&b.records), 0);
 	/* The Modbus calls are not for this client. */
 	ASSERT_EQ(elk_client_read_holding_registers(c, 1, 0, 1, regs), ELK_ERR_INVALID);
 	ASSERT_EQ(strstr(elk_client_last_error(c), "MQTT") != NULL);
-	/* And the MQTT calls are not for a Modbus client. */
+	/* And a topic alone is no target for a Modbus client. */
 	{
 		elk_client_t* modbus = NULL;
 		elk_client_options_t o = elk_client_options_defaults();
@@ -423,7 +423,8 @@ TEST(MqttClientRefusesWhatDoesNotFit)
 		ASSERT_EQ(elk_client_open(&o, &modbus), ELK_OK);
 		DEFER(ts_defer_client_close, &modbus);
 		t = topic_target("plant/a", ELK_TYPE_U16);
-		ASSERT_EQ(elk_client_mqtt_read(modbus, &t, &v), ELK_ERR_INVALID);
+		t.id.modbus.space = ELK_SPACE_NONE;			/* only a topic: no Modbus table */
+		ASSERT_EQ(elk_client_read(modbus, 1, &t, &v), ELK_ERR_INVALID);
 	}
 }
 
@@ -438,9 +439,9 @@ TEST(MqttClientReportsBrokerFailures)
 	ASSERT_EQ(broker_start(&b));
 	c = mqtt_client(&b, "refused");
 	DEFER(ts_defer_client_close, &c);
-	ASSERT_EQ(elk_client_mqtt_read(c, &t, &v), ELK_ERR_IO);
+	ASSERT_EQ(elk_client_read(c, 1, &t, &v), ELK_ERR_IO);
 	ASSERT_EQ(strstr(elk_client_last_error(c), "return code 5") != NULL);
-	ASSERT_EQ(elk_client_mqtt_publish(c, &t, &ELK_U16(1)), ELK_ERR_IO);
+	ASSERT_EQ(elk_client_write(c, 1, &t, &ELK_U16(1)), ELK_ERR_IO);
 }
 
 TEST(MqttClientSubscribeRefused)
@@ -454,7 +455,7 @@ TEST(MqttClientSubscribeRefused)
 	ASSERT_EQ(broker_start(&b));
 	c = mqtt_client(&b, "nosub");
 	DEFER(ts_defer_client_close, &c);
-	ASSERT_EQ(elk_client_mqtt_read(c, &t, &v), ELK_ERR_IO);
+	ASSERT_EQ(elk_client_read(c, 1, &t, &v), ELK_ERR_IO);
 	ASSERT_EQ(strstr(elk_client_last_error(c), "refused to subscribe") != NULL);
 }
 
@@ -470,11 +471,11 @@ TEST(MqttClientConnectsAgainAfterTheBrokerDropsIt)
 	ASSERT_EQ(broker_start(&b));
 	c = mqtt_client(&b, "again");
 	DEFER(ts_defer_client_close, &c);
-	ASSERT_EQ(elk_client_mqtt_read(c, &t, &v), ELK_OK);
+	ASSERT_EQ(elk_client_read(c, 1, &t, &v), ELK_OK);
 	ASSERT_EQ(atomic_load(&b.connects), 1);
 	/* The broker closes the connection when the second request arrives: the call is repeated once
 	 * on a new connection. */
-	ASSERT_EQ(elk_client_mqtt_read(c, &t, &v), ELK_OK);
+	ASSERT_EQ(elk_client_read(c, 1, &t, &v), ELK_OK);
 	ASSERT_EQ(v.value.as_u16, 5);
 	ASSERT_EQ(atomic_load(&b.connects), 2);
 }
@@ -491,7 +492,7 @@ TEST(MqttClientNeedsABroker)
 	o.timeout_ms = 300;
 	ASSERT_EQ(elk_client_open(&o, &c), ELK_OK);
 	DEFER(ts_defer_client_close, &c);
-	ASSERT_EQ(elk_client_mqtt_read(c, &t, &v), ELK_ERR_IO);
+	ASSERT_EQ(elk_client_read(c, 1, &t, &v), ELK_ERR_IO);
 	o.client_id = "";
 	ASSERT_EQ(elk_client_open(&o, &c), ELK_ERR_INVALID);
 }
