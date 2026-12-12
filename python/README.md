@@ -1,6 +1,6 @@
 # elk for Python
 
-`ctypes` bindings for the [elk](../README.md) Modbus device simulator. Standard library only,
+`ctypes` bindings for the [elk](../README.md) device simulator and test toolkit. Standard library only,
 Python 3.9 or newer, Linux only. See [docs/user/python/python-start.md](../docs/user/python/python-start.md).
 
 ```bash

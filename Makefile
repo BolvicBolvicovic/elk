@@ -541,7 +541,7 @@ install: $(PROGRAMS) lib
 	else \
 		echo 'prefix=$(PREFIX)'; echo 'libdir=$(LIBDIR)'; echo 'includedir=$(INCLUDEDIR)'; \
 	fi; \
-	echo; echo 'Name: elk'; echo 'Description: Modbus device simulator and client library'; \
+	echo; echo 'Name: elk'; echo 'Description: Industrial device simulator, test toolkit and client library'; \
 	echo 'URL: https://github.com/BolvicBolvicovic/elk'; echo 'Version: $(VERSION)'; \
 	echo 'Cflags: -I$${includedir}'; echo 'Libs: -L$${libdir} -lelk'; \
 	$(if $(filter 1,$(WITH_TLS)),echo 'Requires.private: openssl';) echo 'Libs.private: $(PC_PRIVATE_LIBS)'; \

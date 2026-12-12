@@ -1,6 +1,6 @@
 /**
  * @file
- * @brief elk: a Modbus device simulator configured with a Scheme file.
+ * @brief elk: an industrial device simulator and test toolkit configured with a Scheme file.
  *
  * A pure client of the public library API (elk.h); nothing here touches an internal module.
  */
@@ -52,7 +52,7 @@ struct cli_t
 static inline void
 print_usage(void)
 {
-	puts("elk - Modbus TCP/UDP/RTU/ASCII device simulator\n"
+	puts("elk - industrial device simulator and test toolkit (Modbus, MQTT)\n"
 	     "\n"
 	     "Usage: elk [options] CONFIG.scm\n"
 	     "       elk --decode [--framing F] [--direction D] [HEX...]\n"

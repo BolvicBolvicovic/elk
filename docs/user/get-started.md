@@ -5,7 +5,8 @@ Build elk, start a simulated device, read a register from it and change its conf
 You describe a device in a small text file. A config file is a short list of entries, each a keyword with its values in parentheses,
 nested where it helps. The syntax is inspired by Scheme, but it is plain data: there is no code to
 write, only settings to fill in. elk then pretends to be that device on the network or on a serial
-line, and you point your SCADA, PLC, gateway or test script at it.
+line (Modbus), or publishes it to an MQTT broker, and you point your SCADA, PLC, gateway or test
+script at it.
 
 ## 1. Build it
 

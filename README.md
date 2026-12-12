@@ -6,9 +6,11 @@
 
 # elk
 
-A Modbus device simulator. You describe a device in a small text file; `elk` pretends to be that
-device on the network (TCP or UDP) or on a serial byte stream. Point your SCADA, PLC, gateway or test
-script at it.
+A simulator and test toolkit for industrial devices. You describe a device in a small text file;
+`elk` pretends to be that device: it serves it over Modbus (TCP, UDP or a serial byte stream) and
+publishes it to MQTT. Point your SCADA, PLC, gateway or test script at it, or use elk as the master
+of a real PLC and as a client of a broker to test what sits around your devices. It embeds in C and
+Python.
 
 ```scheme
 (endpoint "minimal-tcp" (transport tcp) (port 1502))
@@ -27,6 +29,9 @@ profiles and change what you need.
 
 - **Ten transports:** Modbus TCP (optionally TLS), UDP, and RTU and ASCII over a serial line, a PTY,
   TCP or UDP.
+- **MQTT and real PLCs:** publish a device's points to a broker on change (with retain, credentials and TLS), read and
+  write topics with the client, and make elk the master of a real PLC so that actions and machines
+  can drive it (with health reporting for every endpoint and remote).
 - **19 function codes**, including diagnostics, file records, FIFO queues, device identification and
   your own vendor codes.
 - **Realistic data:** 16, 32 and 64-bit integers, floats, strings, any word and byte order; values that
