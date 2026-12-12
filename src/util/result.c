@@ -21,6 +21,7 @@ static const char* const RESULT_NAMES[] = {
 	[ELK_ERR_EXCEPTION]   = "ELK_ERR_EXCEPTION",
 	[ELK_ERR_FRAME]       = "ELK_ERR_FRAME",
 	[ELK_PENDING]         = "ELK_PENDING",
+	[ELK_ERR_NO_VALUE]    = "ELK_ERR_NO_VALUE",
 };
 
 const char*

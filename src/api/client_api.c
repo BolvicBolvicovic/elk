@@ -5,6 +5,7 @@
  */
 #include "elk.h"
 #include "util/rs485.h"
+#include "api/client_mqtt_api.h"
 #include "client/client.h"
 #include "modbus/bytes.h"
 #include "modbus/mbap.h"
@@ -57,6 +58,7 @@ elk_client_open(const elk_client_options_t* options, elk_client_t** out)
 	o.tls_key_file    = options->tls_key_file;
 	o.tls_server_name = options->tls_server_name;
 	o.tls_verify      = options->tls_verify;
+	o.client_id       = options->client_id;
 	o.rs485           = rs485_from_public(&options->rs485);
 	return client_new(&o, out);
 }
@@ -764,4 +766,132 @@ elk_client_canopen_request(elk_client_t* client, uint8_t unit, const uint8_t* re
 	memcpy(reply, pdu + 2, pdu_len - 2);
 	*reply_len = pdu_len - 2;
 	return ELK_OK;
+}
+
+/* The registers a target of this type takes on a server (a string: its length), or 0 for a type
+ * that has no register encoding. */
+static u32
+target_registers(const elk_target_t* target)
+{
+	switch ((elk_value_type_t)((unsigned)target->type & ELK_TYPE_MASK))
+	{
+		case ELK_TYPE_U16:
+		case ELK_TYPE_S16:	return 1;
+		case ELK_TYPE_U32:
+		case ELK_TYPE_S32:
+		case ELK_TYPE_F32:	return 2;
+		case ELK_TYPE_U64:
+		case ELK_TYPE_S64:
+		case ELK_TYPE_F64:	return 4;
+		case ELK_TYPE_STRING:	return target->length >= 1 && target->length <= 123 ? target->length : 0;
+		case ELK_TYPE_BOOL:
+		default:		return 0;
+	}
+}
+
+/* Checks the target of elk_client_read() and elk_client_write() and returns the registers of
+ * its value (0 for a bit table, where one bit is the value), or -1 after recording why not. */
+static int
+target_check(elk_client_t* client, const elk_target_t* target, bool write)
+{
+	elk_space_t	space = target->id.modbus.space;
+	u32		width = 0;
+
+	if (space != ELK_COIL &&
+	    space != ELK_DISCRETE &&
+	    space != ELK_HOLDING &&
+	    space != ELK_INPUT)
+		return fail(client, ELK_ERR_INVALID, "the target has no Modbus table"), -1;
+	if (write &&
+	    (space == ELK_DISCRETE || space == ELK_INPUT))
+		return fail(client, ELK_ERR_INVALID, "the discrete and input tables are read-only"), -1;
+	if (target->id.modbus.address > 0xFFFF)
+		return fail(client, ELK_ERR_INVALID, "the address %u is above 65535", target->id.modbus.address), -1;
+	if (space == ELK_COIL ||
+	    space == ELK_DISCRETE)
+		return 0;
+	width = target_registers(target);
+	if (width == 0)
+		return fail(client, ELK_ERR_INVALID, "the target's type has no register encoding "
+			    "(or a string length outside 1-123)"), -1;
+	if (target->id.modbus.address + width > 0x10000)
+		return fail(client, ELK_ERR_INVALID, "the target runs past address 65535"), -1;
+	return (int)width;
+}
+
+elk_result_t
+elk_client_read(elk_client_t* client, uint8_t unit, const elk_target_t* target, elk_value_t* out)
+{
+	uint16_t	regs[123];
+	uint8_t		bit = 0;
+	elk_result_t	result = ELK_OK;
+	int		width = 0;
+
+	if (!client ||
+	    !target ||
+	    !out)
+		return ELK_ERR_INVALID;
+	if (client_transport(client) == ELK_TRANSPORT_MQTT)
+		return client_value_mqtt_read(client, target, out);
+	width = target_check(client, target, false);
+	if (width < 0)
+		return ELK_ERR_INVALID;
+	if (width == 0)
+	{
+		result = target->id.modbus.space == ELK_COIL ?
+			 elk_client_read_coils(client, unit, (uint16_t)target->id.modbus.address, 1, &bit) :
+			 elk_client_read_discrete_inputs(client, unit, (uint16_t)target->id.modbus.address, 1, &bit);
+		if (result != ELK_OK)
+			return result;
+		memset(&out->value, 0, sizeof(out->value));
+		out->type           = ELK_TYPE_BOOL;
+		out->value.as_bool  = bit != 0;
+		return ELK_OK;
+	}
+	result = target->id.modbus.space == ELK_HOLDING ?
+		 elk_client_read_holding_registers(client, unit, (uint16_t)target->id.modbus.address, (uint16_t)width, regs) :
+		 elk_client_read_input_registers(client, unit, (uint16_t)target->id.modbus.address, (uint16_t)width, regs);
+	if (result != ELK_OK)
+		return result;
+	result = elk_registers_to_value(regs, (size_t)width, (elk_value_type_t)((unsigned)target->type & ELK_TYPE_MASK),
+					   target->word_order, target->byte_order, out);
+	if (result == ELK_ERR_NOMEM)
+		return fail(client, ELK_ERR_INVALID, "the text buffer is too small (%d bytes hold any text)", 2 * width + 1);
+	if (result != ELK_OK)
+		return fail(client, result, "cannot decode the registers (a text needs a buffer in the value)");
+	return ELK_OK;
+}
+
+elk_result_t
+elk_client_write(elk_client_t* client, uint8_t unit, const elk_target_t* target, const elk_value_t* value)
+{
+	uint16_t	regs[123];
+	size_t		count = 0;
+	elk_result_t	result = ELK_OK;
+	int		width = 0;
+
+	if (!client ||
+	    !target ||
+	    !value)
+		return ELK_ERR_INVALID;
+	if (client_transport(client) == ELK_TRANSPORT_MQTT)
+		return client_value_mqtt_write(client, target, value);
+	width = target_check(client, target, true);
+	if (width < 0)
+		return ELK_ERR_INVALID;
+	if (width == 0)
+	{
+		if (value->type != ELK_TYPE_BOOL)
+			return fail(client, ELK_ERR_INVALID, "a coil takes a bool value");
+		return elk_client_write_coil(client, unit, (uint16_t)target->id.modbus.address, value->value.as_bool);
+	}
+	if (value->type != ((unsigned)target->type & ELK_TYPE_MASK))
+		return fail(client, ELK_ERR_INVALID, "the value is not of the type of the target");
+	count = (size_t)width;
+	result = elk_value_to_registers(value, target->word_order, target->byte_order, regs, &count);
+	if (result != ELK_OK)
+		return fail(client, result, "cannot encode the value (text longer than 2 * length bytes?)");
+	if (count == 1)
+		return elk_client_write_register(client, unit, (uint16_t)target->id.modbus.address, regs[0]);
+	return elk_client_write_registers(client, unit, (uint16_t)target->id.modbus.address, (uint16_t)count, regs);
 }

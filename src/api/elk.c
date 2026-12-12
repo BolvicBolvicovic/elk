@@ -643,69 +643,156 @@ elk_remote_info(const elk_t* ctx, const char* name, elk_remote_info_t* out)
 	return fill_remote_info(ctx->remotes.remotes[index], out);
 }
 
-elk_result_t
-elk_remote_write(elk_t* ctx, const char* name, uint8_t unit, elk_space_t space,
-		    uint32_t address, uint16_t value)
+/* Checks the target of elk_remote_write() and elk_remote_read() and fills the one the remotes
+ * take: a bit table is a bool, a register table a numeric type of 1, 2 or 4 registers. */
+static elk_result_t
+remote_target(elk_t* ctx, const char* name, uint8_t unit, const elk_target_t* target, bool write,
+	      remote_target_t* out, u32* index)
 {
-	u32	index;
-	val_t	v;
+	elk_space_t	space = target ? target->id.modbus.space : ELK_SPACE_NONE;
+	bool		bit   = space == ELK_COIL || space == ELK_DISCRETE;
+	u32		width = 0;
+
+	if (!name ||
+	    !target)
+		return fail(ctx, ELK_ERR_INVALID, "a remote call needs a remote name and a target");
+	*index = remote_hub_find(&ctx->remotes, name);
+	if (*index == REMOTE_MAX)
+		return fail(ctx, ELK_ERR_INVALID, "unknown remote '%s'", name);
+	if (ctx->remotes.remotes[*index]->mqtt)
+		return fail(ctx, ELK_ERR_INVALID, "remote '%s' is an mqtt publisher; it takes no Modbus requests", name);
+	if (!bit &&
+	    space != ELK_HOLDING &&
+	    space != ELK_INPUT)
+		return fail(ctx, ELK_ERR_INVALID, "the target has no Modbus table");
+	if (write &&
+	    (space == ELK_DISCRETE || space == ELK_INPUT))
+		return fail(ctx, ELK_ERR_INVALID, "the discrete and input tables are read-only");
+	if (unit > 247)
+		return fail(ctx, ELK_ERR_INVALID, "a unit is 0-247");
+	if ((unsigned)target->word_order > ELK_WORDS_LOW_FIRST ||
+	    (unsigned)target->byte_order > ELK_BYTES_LITTLE)
+		return fail(ctx, ELK_ERR_INVALID, "unknown word or byte order");
+	switch ((elk_value_type_t)((unsigned)target->type & ELK_TYPE_MASK))
+	{
+		case ELK_TYPE_U16:
+		case ELK_TYPE_S16:	width = 1; break;
+		case ELK_TYPE_U32:
+		case ELK_TYPE_S32:
+		case ELK_TYPE_F32:	width = 2; break;
+		case ELK_TYPE_U64:
+		case ELK_TYPE_S64:
+		case ELK_TYPE_F64:	width = 4; break;
+		case ELK_TYPE_BOOL:
+		case ELK_TYPE_STRING:
+		default:		break;
+	}
+	if (!bit &&
+	    width == 0)
+		return fail(ctx, ELK_ERR_INVALID, "a remote carries numbers: the type of a register target is U16 to F64");
+	if (target->id.modbus.address + (bit ? 1u : width) > 0x10000)
+		return fail(ctx, ELK_ERR_INVALID, "the target runs past address 65535");
+	*out = (remote_target_t){
+		.unit       = unit,
+		.space      = (u8)space,
+		.address    = target->id.modbus.address,
+		.type       = bit ? VT_BOOL : (value_type_t)((unsigned)target->type & ELK_TYPE_MASK),
+		.order      = (word_order_t)target->word_order,
+		.byte_order = (byte_order_t)target->byte_order,
+	};
+	return ELK_OK;
+}
+
+elk_result_t
+elk_remote_write(elk_t* ctx, const char* name, uint8_t unit, const elk_target_t* target,
+		    const elk_value_t* value)
+{
+	remote_target_t	t = { 0 };
+	val_t		v;
+	u32		index = 0;
+	elk_result_t	result = ELK_OK;
 	LOCK(ctx);
 
-	if (!ctx ||
-	    !name)
+	if (!ctx)
 		return ELK_ERR_INVALID;
-	index = remote_hub_find(&ctx->remotes, name);
-	if (index == REMOTE_MAX)
-		return fail(ctx, ELK_ERR_INVALID, "unknown remote '%s'", name);
-	if (ctx->remotes.remotes[index]->mqtt)
-		return fail(ctx, ELK_ERR_INVALID, "remote '%s' is an mqtt publisher; it takes no Modbus requests", name);
-	if ((space != ELK_COIL && space != ELK_HOLDING) ||
-	    address > 0xFFFF ||
-	    unit > 247)
-		return fail(ctx, ELK_ERR_INVALID,
-			    "a remote write needs a coil or holding register at 0-65535 and a unit of 0-247");
-	v = space == ELK_COIL ? (val_t){ .type = VAL_BOOL, .b = value != 0 } :
-				   (val_t){ .type = VAL_NUM, .n = value };
-	if (!ctx->remotes.ops.write(ctx->remotes.ops.hub, (u8)index, unit, (space_kind_t)space, address, &v))
+	result = remote_target(ctx, name, unit, target, true, &t, &index);
+	if (result != ELK_OK)
+		return result;
+	if (!value)
+		return fail(ctx, ELK_ERR_INVALID, "a value is required");
+	if (t.type == VT_BOOL)
+	{
+		if (value->type != ELK_TYPE_BOOL)
+			return fail(ctx, ELK_ERR_INVALID, "a coil takes a bool value");
+		v = (val_t){ .type = VAL_BOOL, .b = value->value.as_bool };
+	}
+	else
+	{
+		f64 n = 0;
+
+		if ((unsigned)value->type != ((unsigned)target->type & ELK_TYPE_MASK))
+			return fail(ctx, ELK_ERR_INVALID, "the value is not of the type of the target");
+		switch (value->type)
+		{
+			case ELK_TYPE_U16:	n = value->value.as_u16; break;
+			case ELK_TYPE_S16:	n = value->value.as_s16; break;
+			case ELK_TYPE_U32:	n = value->value.as_u32; break;
+			case ELK_TYPE_S32:	n = value->value.as_s32; break;
+			case ELK_TYPE_F32:	n = value->value.as_f32; break;
+			case ELK_TYPE_F64:	n = value->value.as_f64; break;
+			case ELK_TYPE_U64:
+			case ELK_TYPE_S64:
+			{
+				bool neg = value->type == ELK_TYPE_S64 && value->value.as_s64 < 0;
+				u64  mag = value->type == ELK_TYPE_U64 ? value->value.as_u64 :
+					   neg ? (u64)0 - (u64)value->value.as_s64 : (u64)value->value.as_s64;
+
+				if (mag > ((u64)1 << 53))
+					return fail(ctx, ELK_ERR_INVALID,
+						    "a remote carries numbers as doubles: a 64-bit integer above 2^53 is refused");
+				n = neg ? -(f64)mag : (f64)mag;
+			} break;
+			case ELK_TYPE_BOOL:
+			case ELK_TYPE_STRING:
+			default:
+				return fail(ctx, ELK_ERR_INVALID, "the value has no register encoding");
+		}
+		v = (val_t){ .type = VAL_NUM, .n = n };
+	}
+	if (!ctx->remotes.ops.write(ctx->remotes.ops.hub, (u8)index, &t, &v))
 		return fail(ctx, ELK_ERR_INVALID, "remote '%s': request queue full", name);
 	return ELK_OK;
 }
 
 elk_result_t
-elk_remote_read(elk_t* ctx, const char* name, uint8_t unit, elk_space_t space,
-		   uint32_t address, elk_device_t* dev, elk_space_t into_space,
-		   uint32_t into_address)
+elk_remote_read(elk_t* ctx, const char* name, uint8_t unit, const elk_target_t* target,
+		   elk_device_t* dev, elk_space_t into_space, uint32_t into_address)
 {
-	u32		index;
+	remote_target_t	t = { 0 };
+	u32		index = 0;
 	u32		point;
 	remote_dest_t	dest;
+	elk_result_t	result = ELK_OK;
 	LOCK(ctx);
 
-	if (!ctx ||
-	    !name ||
-	    !dev ||
+	if (!ctx)
+		return ELK_ERR_INVALID;
+	if (!dev ||
 	    dev->owner != ctx)
-		return ctx ? fail(ctx, ELK_ERR_INVALID, "a remote read needs a remote name and a device of the context") :
-			     ELK_ERR_INVALID;
-	index = remote_hub_find(&ctx->remotes, name);
-	if (index == REMOTE_MAX)
-		return fail(ctx, ELK_ERR_INVALID, "unknown remote '%s'", name);
-	if (ctx->remotes.remotes[index]->mqtt)
-		return fail(ctx, ELK_ERR_INVALID, "remote '%s' is an mqtt publisher; it takes no Modbus requests", name);
-	if ((unsigned)space >= SPACE_COUNT ||
-	    address > 0xFFFF ||
-	    unit > 247)
-		return fail(ctx, ELK_ERR_INVALID, "a remote read needs a table, an address of 0-65535 and a unit of 0-247");
+		return fail(ctx, ELK_ERR_INVALID, "a remote read needs a device of the context");
+	result = remote_target(ctx, name, unit, target, false, &t, &index);
+	if (result != ELK_OK)
+		return result;
 	point = (unsigned)into_space < SPACE_COUNT ?
 		device_find_point(dev, (space_kind_t)into_space, into_address) : DEVICE_MAX_POINTS;
 	if (point == DEVICE_MAX_POINTS ||
 	    dev->points[point].type == VT_STRING)
 		return fail(ctx, ELK_ERR_INVALID, "the target must be the first address of a non-string point");
-	if (space_is_bit((space_kind_t)space) != space_is_bit((space_kind_t)into_space))
+	if (space_is_bit((space_kind_t)t.space) != space_is_bit((space_kind_t)into_space))
 		return fail(ctx, ELK_ERR_INVALID, "a bit is read into a coil or discrete input, a register into a register");
 	dest = (remote_dest_t){ .dev = dev, .to_point = true, .host = true, .space = (u8)into_space,
 				.address = into_address };
-	if (!ctx->remotes.ops.read(ctx->remotes.ops.hub, (u8)index, unit, (space_kind_t)space, address, &dest))
+	if (!ctx->remotes.ops.read(ctx->remotes.ops.hub, (u8)index, &t, &dest))
 		return fail(ctx, ELK_ERR_INVALID, "remote '%s': request queue full", name);
 	return ELK_OK;
 }

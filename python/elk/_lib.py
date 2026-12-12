@@ -183,6 +183,16 @@ class _PointValue(ctypes.Union):
                 ("as_u16", ctypes.c_uint16), ("as_s16", ctypes.c_int16), ("as_bool", ctypes.c_bool)]
 
 
+class TargetC(ctypes.Structure):
+    _fields_ = [
+        ("id", ProtocolIdsC),
+        ("type", ctypes.c_int),
+        ("word_order", ctypes.c_int),
+        ("byte_order", ctypes.c_int),
+        ("length", ctypes.c_uint32),
+    ]
+
+
 class PointC(ctypes.Structure):
     _fields_ = [
         ("id", ProtocolIdsC),
@@ -288,6 +298,7 @@ class ClientOptionsC(ctypes.Structure):
         ("tls_server_name", ctypes.c_char_p),
         ("tls_verify", ctypes.c_bool),
         ("rs485", Rs485OptionsC),
+        ("client_id", ctypes.c_char_p),
     ]
 
 
@@ -296,6 +307,13 @@ class ValueC(ctypes.Structure):
 
     _fields_ = [("type", ctypes.c_int), ("value", _PointValue), ("text", ctypes.c_char_p),
                 ("text_size", ctypes.c_size_t)]
+
+
+class MessageC(ctypes.Structure):
+    """@brief elk_message_t: the topic, the value and the arrival time of one message of a mailbox."""
+
+    _fields_ = [("topic", ctypes.c_char * 256), ("value", ValueC), ("text", ctypes.c_char * 256),
+                ("time_ms", ctypes.c_uint64)]
 
 
 class RemoteInfoC(ctypes.Structure):
@@ -615,8 +633,8 @@ _sig("elk_remove_remote", _c.c_int, _ptr, _c.c_char_p)
 _sig("elk_remote_count", _c.c_size_t, _ptr)
 _sig("elk_remote_info", _c.c_int, _ptr, _c.c_char_p, _p(RemoteInfoC))
 _sig("elk_remote_info_at", _c.c_int, _ptr, _c.c_size_t, _p(RemoteInfoC))
-_sig("elk_remote_write", _c.c_int, _ptr, _c.c_char_p, _c.c_uint8, _c.c_int, _c.c_uint32, _c.c_uint16)
-_sig("elk_remote_read", _c.c_int, _ptr, _c.c_char_p, _c.c_uint8, _c.c_int, _c.c_uint32, _ptr, _c.c_int, _c.c_uint32)
+_sig("elk_remote_write", _c.c_int, _ptr, _c.c_char_p, _c.c_uint8, _p(TargetC), _p(ValueC))
+_sig("elk_remote_read", _c.c_int, _ptr, _c.c_char_p, _c.c_uint8, _p(TargetC), _ptr, _c.c_int, _c.c_uint32)
 _sig("elk_client_close", None, _ptr)
 _sig("elk_client_last_error", _c.c_char_p, _ptr)
 _sig("elk_client_last_exception", _c.c_uint8, _ptr)
@@ -657,6 +675,14 @@ _sig("elk_client_canopen_request", _c.c_int, _ptr, _c.c_uint8, _p(_c.c_uint8), _
      _p(_c.c_uint8), _c.c_size_t, _p(_c.c_size_t))
 _sig("elk_decode_frame", _c.c_int, _c.c_char_p, _c.c_size_t, _c.c_int, _c.c_int, _c.c_bool, _c.c_char_p,
      _c.c_size_t, _p(_c.c_size_t))
+_sig("elk_mailbox_create", _c.c_int, _p(_ptr))
+_sig("elk_mailbox_destroy", None, _ptr)
+_sig("elk_client_subscribe", _c.c_int, _ptr, _p(TargetC), _ptr)
+_sig("elk_client_unsubscribe", _c.c_int, _ptr, _p(TargetC), _ptr)
+_sig("elk_mailbox_receive", _c.c_int, _ptr, _c.c_uint32, _p(MessageC))
+_sig("elk_mailbox_dropped", _c.c_uint64, _ptr)
+_sig("elk_client_read", _c.c_int, _ptr, _c.c_uint8, _p(TargetC), _p(ValueC))
+_sig("elk_client_write", _c.c_int, _ptr, _c.c_uint8, _p(TargetC), _p(ValueC))
 _sig("elk_registers_to_value", _c.c_int, _p(_c.c_uint16), _c.c_size_t, _c.c_int, _c.c_int, _c.c_int, _p(ValueC))
 _sig("elk_value_to_registers", _c.c_int, _p(ValueC), _c.c_int, _c.c_int, _p(_c.c_uint16), _p(_c.c_size_t))
 _sig("elk_rtu_timing", None, _c.c_uint32, _c.c_uint32, _p(_c.c_uint32), _p(_c.c_uint32))

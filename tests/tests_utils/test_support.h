@@ -133,6 +133,7 @@ bool	ts_ascii_recv_frames(int fd, u32 expected, u8* addrs, u8 (*pdus)[MODBUS_MAX
 
 void	ts_defer_destroy(void* ctx);		/* arg: a elk_t** (*arg NULL ok), reset to NULL */
 void	ts_defer_endpoint_close(void* endpoint);	/* arg: a elk_endpoint_t** (*arg NULL ok), reset to NULL */
+void	ts_defer_mailbox_destroy(void* mailbox);	/* arg: a elk_mailbox_t** (*arg NULL ok), reset to NULL */
 void	ts_defer_client_close(void* client);	/* arg: a elk_client_t** (*arg NULL ok), reset to NULL */
 void	ts_defer_close_fd(void* fd);		/* arg: an int*; closed and set to -1 when >= 0 */
 void	ts_defer_server_cleanup(void* server);	/* arg: the ts_server_t* */
@@ -156,5 +157,27 @@ elk_result_t	ts_get_point_number(elk_device_t* dev, const char* name, double* ou
 elk_result_t	ts_set_point_number(elk_device_t* dev, const char* name, double value);
 elk_result_t	ts_get_text(elk_device_t* dev, elk_space_t space, uint32_t address, char* out, size_t size);
 elk_result_t	ts_set_text(elk_device_t* dev, elk_space_t space, uint32_t address, const char* text);
+
+/** A remote write of one coil (nonzero is on) or 16-bit holding register, the shape most tests need. */
+static inline elk_result_t
+ts_remote_write16(elk_t* ctx, const char* name, uint8_t unit, elk_space_t space, uint32_t address, uint16_t value)
+{
+	elk_target_t	target = { .id.modbus = { .space = space, .address = address },
+				   .type = space == ELK_COIL ? ELK_TYPE_BOOL : ELK_TYPE_U16 };
+	elk_value_t	v = space == ELK_COIL ? (elk_value_t)ELK_BOOL(value != 0) : (elk_value_t)ELK_U16(value);
+
+	return elk_remote_write(ctx, name, unit, &target, &v);
+}
+
+/** A remote read of one coil, discrete input or 16-bit register into a point of `dev`. */
+static inline elk_result_t
+ts_remote_read16(elk_t* ctx, const char* name, uint8_t unit, elk_space_t space, uint32_t address,
+		 elk_device_t* dev, elk_space_t into_space, uint32_t into_address)
+{
+	elk_target_t	target = { .id.modbus = { .space = space, .address = address },
+				   .type = space == ELK_COIL || space == ELK_DISCRETE ? ELK_TYPE_BOOL : ELK_TYPE_U16 };
+
+	return elk_remote_read(ctx, name, unit, &target, dev, into_space, into_address);
+}
 
 #endif

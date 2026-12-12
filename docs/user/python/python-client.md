@@ -84,6 +84,42 @@ except elk.ElkError as e:
     print(e.status, e)                           # Status.TIMEOUT, ...
 ```
 
+## Reading and writing one point
+
+`read()` and `write()` move a *value* of a point instead of raw registers: they take the table, the address and the type (and `length`, `word_order`, `byte_order` where the type needs them), pick the function code and decode or encode for you (`elk_client_read()` and `elk_client_write()`). A read returns a `bool`, an `int` (exact for the 64-bit types), a `float` or a `str` by the type; a write takes the same. A write must fit the type exactly: an integer type refuses a fraction or a number outside its range (`ElkError` with `Status.INVALID`, nothing is sent), a float type rounds, and only coils and holding registers can be written. A read never waits for a change; it returns what the server holds now.
+
+```python
+c.write("holding", 10, "u64", 2**64 - 1)               # one write, four registers
+print(c.read("holding", 10, "u64"))                      # 18446744073709551615, exact
+print(c.read("holding", 40, "string", length=8))         # "ELK-1"
+c.write("coil", 0, "bool", True)
+```
+
+The methods above stay for raw registers and for the function codes that are not a read or a write of one point.
+
+## Talking to an MQTT broker
+
+With `transport="mqtt"` the client talks to an MQTT broker (port 1883 by default, `client_id=` names it) and `read()` and `write()` take `mqtt="topic"` instead of the table and address. A read returns the retained message of the topic parsed as `type` (it never waits for a later publish; a topic with no retained message raises `ElkError` with `Status.NO_VALUE`), a write publishes the value as text with QoS 0:
+
+```python
+with elk.Client(transport="mqtt", address="127.0.0.1") as c:
+    print(c.read(mqtt="127.0.0.1:1883/boiler/temperature", type="f32"))   # 21.5
+    c.write(mqtt="boiler/set/enable", type="bool", value=True)
+```
+
+To follow a topic instead of reading it once, subscribe into a `Mailbox`, a queue that takes the messages of many topics (and of up to 4 clients) in the order they arrive. `receive()` waits for the next one and raises `ElkError` with `Status.TIMEOUT` when none comes in time; when the mailbox is full the oldest message is dropped (`mailbox.dropped` counts them):
+
+```python
+with elk.Mailbox() as inbox, elk.Client(transport="mqtt") as c:
+    c.subscribe("boiler/+/temperature", inbox, "f32")
+    c.subscribe("boiler/alarm", inbox, "bool")
+    while True:
+        message = inbox.receive(timeout_ms=1000)       # Message(topic, value, time_ms)
+        print(message.topic, message.value)
+```
+
+Messages are read from the connection while the program waits in `receive()`, so use one thread for the mailbox and the clients that feed it (`AsyncClient.subscribe()` exists for symmetry; in asyncio run `receive()` in an executor and make no other call of the client meanwhile). The payload format, the topic rules and what the publisher does about the retain flag are in [the C client](../library/library-client.md#talking-to-an-mqtt-broker). The Modbus calls raise `ElkError` on an MQTT client.
+
 ## Against a server of the same process
 
 ```python

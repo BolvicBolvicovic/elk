@@ -8,6 +8,7 @@
 #include "device/machine.h"
 #include "os/os_time.h"
 #include "util/log.h"
+#include "util/mqtt_wire.h"
 #include <inttypes.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -23,34 +24,6 @@ enum
 	MT_PINGRESP	= 0xD0,
 };
 
-/** @brief Writes @p len as an MQTT remaining-length varint at @p out; returns the bytes written. */
-static u32
-mt_varint(u32 len, u8 out[4])
-{
-	u32	n = 0;
-
-	do
-	{
-		u8	byte = len % 128;
-
-		len /= 128;
-		if (len > 0)
-			byte |= 0x80;
-		out[n++] = byte;
-	} while (len > 0);
-	return n;
-}
-
-/** @brief Appends an MQTT UTF-8 string (2-byte length and the bytes) to @p frame. */
-static void
-mt_string(u8* frame, u32* len, const char* text, u32 n)
-{
-	frame[(*len)++] = (u8)(n >> 8);
-	frame[(*len)++] = (u8)n;
-	memcpy(frame + *len, text, n);
-	*len += n;
-}
-
 /** @brief The full topic of a point: the broker root, then the device prefix and point topic. */
 static u32
 mt_full_topic(const mqtt_publisher_t* pub, const device_t* dev, const point_t* point,
@@ -60,22 +33,6 @@ mt_full_topic(const mqtt_publisher_t* pub, const device_t* dev, const point_t* p
 
 	device_mqtt_path(dev->mqtt_prefix, point->mqtt_topic, path);
 	return (u32)snprintf(out, MQTT_PUB_TOPIC_MAX, "%s/%s", pub->root, path);
-}
-
-/** @brief Writes the shortest text that parses back to the same value (through float for an
- *         f32 point, through double for an f64 one). */
-static void
-mt_float_text(char* out, u32 cap, f64 value, bool as_float32)
-{
-	int	max = as_float32 ? 9 : 17;
-
-	for (int precision = 1; precision <= max; precision++)
-	{
-		snprintf(out, cap, "%.*g", precision, value);
-		if (as_float32 ? (float)strtof(out, NULL) == (float)value
-			       : strtod(out, NULL) == value)
-			return;
-	}
 }
 
 /** @brief The payload text of a watch event; returns its length. */
@@ -98,7 +55,7 @@ mt_payload(const watch_event_t* event, char out[MQTT_PUB_FRAME_MAX])
 	} break;
 	case WATCH_FLOAT:
 	{
-		mt_float_text(out, MQTT_PUB_FRAME_MAX, event->f, event->point->type == VT_F32);
+		mqtt_float_text(out, MQTT_PUB_FRAME_MAX, event->f, event->point->type == VT_F32);
 	} break;
 	default:
 	{
@@ -127,8 +84,8 @@ mt_publish_frame(const mqtt_publisher_t* pub, const watch_event_t* event,
 	if (5 + 2 + topic_len + payload_len > MQTT_PUB_FRAME_MAX)
 		return false;
 	frame[len++] = MT_PUBLISH;
-	len += mt_varint(2 + topic_len + payload_len, frame + len);
-	mt_string(frame, &len, topic, topic_len);
+	len += mqtt_varint(2 + topic_len + payload_len, frame + len);
+	mqtt_string(frame, &len, topic, topic_len);
 	memcpy(frame + len, payload, payload_len);
 	*frame_len = len + payload_len;
 	return true;
@@ -308,7 +265,7 @@ mt_send_connect(mqtt_publisher_t* pub)
 	u32	len = 0;
 
 	frame[len++] = MT_CONNECT;
-	len += mt_varint(rm_len, frame + len);
+	len += mqtt_varint(rm_len, frame + len);
 	frame[len++] = 0;
 	frame[len++] = 4;
 	memcpy(frame + len, "MQTT", 4);
@@ -317,7 +274,7 @@ mt_send_connect(mqtt_publisher_t* pub)
 	frame[len++] = 0x02;		/* clean session */
 	frame[len++] = (u8)(MQTT_PUB_KEEPALIVE_S >> 8);
 	frame[len++] = (u8)MQTT_PUB_KEEPALIVE_S;
-	mt_string(frame, &len, pub->client_id, payload_len);
+	mqtt_string(frame, &len, pub->client_id, payload_len);
 	if (net_tcp_out_send(&pub->out, frame, len))
 		pub->ping_at_ms = os_now_ms() + (u64)MQTT_PUB_KEEPALIVE_S * 1000;
 }

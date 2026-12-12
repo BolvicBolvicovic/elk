@@ -29,6 +29,8 @@ main(void)
 	typedef elk_custom_fault_t CU;
 	typedef elk_remote_info_t RI;
 	typedef elk_value_t VL;
+	typedef elk_target_t TG;
+	typedef elk_message_t MG;
 
 	SIZE(O);
 	F(O, transport); F(O, address); F(O, port); F(O, path); F(O, fd); F(O, seed);
@@ -89,7 +91,7 @@ main(void)
 	F(PF, fd); F(PF, events);
 	F(CO, byte_timeout_ms); F(CO, tls_ca_file); F(CO, tls_cert_file); F(CO, tls_key_file);
 	F(CO, tls_server_name); F(CO, tls_verify);
-	F(CO, rs485);
+	F(CO, rs485); F(CO, client_id);
 	SIZE(CF);
 	F(CF, file); F(CF, record); F(CF, length); F(CF, values);
 	SIZE(RQ);
@@ -110,6 +112,10 @@ main(void)
 	F(VL, type); F(VL, value); F(VL, value.as_bool); F(VL, value.as_u64); F(VL, value.as_s64); F(VL, value.as_f64);
 	F(VL, value.as_u32); F(VL, value.as_s32); F(VL, value.as_f32); F(VL, value.as_u16); F(VL, value.as_s16);
 	F(VL, text); F(VL, text_size);
+	SIZE(MG);
+	F(MG, topic); F(MG, value); F(MG, text); F(MG, time_ms);
+	SIZE(TG);
+	F(TG, id); F(TG, type); F(TG, word_order); F(TG, byte_order); F(TG, length);
 	SIZE(RI);
 	F(RI, name); F(RI, endpoint); F(RI, unit_id); F(RI, ok); F(RI, has_replied); F(RI, age_ms); F(RI, sent);
 	F(RI, replied); F(RI, failed); F(RI, dropped); F(RI, queued); F(RI, last_error);
