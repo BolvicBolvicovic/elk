@@ -669,7 +669,7 @@ TEST(MqttRemoteIsNoModbusTarget)
 	ASSERT_MSG(strstr(elk_last_error(ctx), "mqtt publisher") != NULL, "got: %s", elk_last_error(ctx));
 	ASSERT_EQ(elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 2 } }, "g", &dev), ELK_OK);
 	ASSERT_EQ(elk_device_set_gateway(dev, "broker", 0), ELK_ERR_INVALID);
-	ASSERT_EQ(elk_remote_write(ctx, "broker", 1, ELK_HOLDING, 0, 1), ELK_ERR_INVALID);
+	ASSERT_EQ(ts_remote_write16(ctx, "broker", 1, ELK_HOLDING, 0, 1), ELK_ERR_INVALID);
 	ASSERT_MSG(strstr(elk_last_error(ctx), "mqtt publisher") != NULL, "got: %s", elk_last_error(ctx));
 }
 

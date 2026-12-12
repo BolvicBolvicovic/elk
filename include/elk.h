@@ -2758,52 +2758,55 @@ ELK_API elk_result_t	elk_remote_info_at(const elk_t* ctx, size_t index,
 						      elk_remote_info_t* out);
 
 /**
- * @brief Queues a write of one coil (FC 05) or holding register (FC 06) of a remote; it is sent, not awaited.
+ * @brief Queues a write of one value of a remote; it is sent, not awaited.
  *
  * The host counterpart of the `remote-write` statement: it never blocks, so a hook or a point
  * callback may call it (for example a written hook or an on-write callback that forwards a
- * client write to the PLC). The writes of one remote
- * are sent in the order they were queued; the reply is only counted (elk_remote_info()).
+ * client write to the PLC). The target and the value are the ones of elk_client_write(): over
+ * Modbus a coil is one function code 05 write, a 16-bit register one function code 06 write and
+ * a 32- or 64-bit type one function code 16 write of 2 or 4 registers, laid out by the type and
+ * the orders of the target. The value is of the type of the target and nothing is converted. A
+ * remote carries numbers as doubles, so a 64-bit integer above 2^53 is refused, and a string cannot
+ * be sent. The writes of one remote are sent in the order they were queued; the reply is only
+ * counted (elk_remote_info()).
  *
  * @param ctx Context.
  * @param name Remote name.
  * @param unit Unit id to address, 1-247, or 0 for the remote's own unit id.
- * @param space ELK_COIL or ELK_HOLDING.
- * @param address Address on the remote, 0-65535.
- * @param value Coil: nonzero is on. Holding register: the raw 16-bit value.
+ * @param target What to write; the table must be ELK_COIL or ELK_HOLDING.
+ * @param value The value, of the type of @p target (a bool for a coil).
  * @return ELK_OK, or ELK_ERR_INVALID for an unknown remote, an MQTT publisher remote (it takes
- *         no Modbus requests), a bad argument or a full queue
+ *         no requests), a bad target, a value of another type or a full queue
  *         (16 requests; the request is dropped and counted). The message is in elk_last_error().
  */
 ELK_API elk_result_t	elk_remote_write(elk_t* ctx, const char* name, uint8_t unit,
-						    elk_space_t space, uint32_t address, uint16_t value);
+						    const elk_target_t* target, const elk_value_t* value);
 
 /**
- * @brief Queues a read of one point of a remote; the reply is stored in a point of a device when it arrives.
+ * @brief Queues a read of one value of a remote; the reply is stored in a point of a device when it arrives.
  *
- * The host counterpart of the `remote-read` statement: it never blocks, so a hook or a point
- * callback may call it (an access hook or an on-read callback that refreshes a point from the
- * PLC, the client getting the previous reply). The reply
- * arrives on a later step of the context and is stored like a host write: the point freezes as
- * after a client write (a ramp or other behaviour stops) and no hook or point callback runs. A reply that is an exception, a timeout or a
- * connection error stores nothing.
+ * The host counterpart of the `remote-read` statement: it never blocks, so an access hook or an
+ * on-read callback may call it (to refresh a point from the PLC, the client getting the previous
+ * reply). The reply arrives on a later step of the context and is stored like a host write: the
+ * point freezes as after a client write (a ramp or other behaviour stops) and no hook or point
+ * callback runs. The registers are decoded with the type and the orders of the target and stored
+ * as a number, so a 64-bit integer above 2^53 loses precision. A reply that is an exception, a
+ * timeout or a connection error stores nothing.
  *
  * @param ctx Context.
  * @param name Remote name.
  * @param unit Unit id to address, 1-247, or 0 for the remote's own unit id.
- * @param space Table of the remote point.
- * @param address Address on the remote, 0-65535.
+ * @param target What to read; a string type is refused.
  * @param dev Device of @p ctx that receives the value.
- * @param into_space Table of the target point: a coil or discrete input for a bit, a register for
- *        a register.
- * @param into_address First address of the target point (not a string).
- * @return ELK_OK, or ELK_ERR_INVALID for an unknown remote, an MQTT publisher remote, a bad argument, a missing or
- *         mismatched target point or a full queue. The message is in elk_last_error().
+ * @param into_space Table of the point that receives it: a coil or discrete input for a bit, a
+ *        register for a register.
+ * @param into_address First address of that point (not a string).
+ * @return ELK_OK, or ELK_ERR_INVALID for an unknown remote, an MQTT publisher remote, a bad target, a missing or
+ *         mismatched point or a full queue. The message is in elk_last_error().
  */
 ELK_API elk_result_t	elk_remote_read(elk_t* ctx, const char* name, uint8_t unit,
-						   elk_space_t space, uint32_t address,
-						   elk_device_t* dev, elk_space_t into_space,
-						   uint32_t into_address);
+						   const elk_target_t* target, elk_device_t* dev,
+						   elk_space_t into_space, uint32_t into_address);
 
 /* ---- Logging (process-wide) ---- */
 

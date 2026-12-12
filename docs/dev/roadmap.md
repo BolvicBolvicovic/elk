@@ -112,8 +112,10 @@ report.
   gets an agnostic `elk_client_subscribe()` (every message of a topic over time, into a pull
   mailbox that many topics feed and that drops its oldest message when full) and its one-off
   read and write go through a protocol-specific call, like the per-function-code calls of Modbus.
-  Done over Modbus: `elk_client_read()`/`elk_client_write()` take an `elk_target_t` (the ids and the encoding, nothing of what a point simulates).
-  Open: the remotes on the same point and value; the MQTT subscribe and publish.
+  Done over Modbus: `elk_client_read()`/`elk_client_write()` and the remote calls
+  `elk_remote_write()`/`elk_remote_read()` take an `elk_target_t` (the ids and the encoding,
+  nothing of what a point simulates) and an `elk_value_t`.
+  Open: the MQTT subscribe and publish (a pull mailbox).
 - Later, not designed yet: user-defined protocols (`(define-protocol "my-protocol" ...)` in
   [profiles/test.scm](https://github.com/BolvicBolvicovic/elk/blob/main/profiles/test.scm)) so a
   private protocol can be described in config; protocols land as internal adapters first, and this

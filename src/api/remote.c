@@ -54,38 +54,75 @@ enqueue(remote_hub_t* hub, u8 index, remote_request_t* req, u8 unit)
 }
 
 static bool
-op_write(remote_hub_t* hub, u8 remote, u8 unit, space_kind_t space, u32 address, const val_t* value)
+op_write(remote_hub_t* hub, u8 remote, const remote_target_t* target, const val_t* value)
 {
-	remote_request_t	req = { .write = true, .space = (u8)space, .pdu_len = 5 };
-	u16			raw;
+	remote_request_t	req = { .write = true, .space = target->space };
+	u32			address = target->address;
 
-	if (value->type == VAL_BOOL)
-		raw = value->b ? 0xFF00 : 0x0000;
+	if (target->type == VT_BOOL)
+	{
+		u16	raw = value->type == VAL_BOOL ? (value->b ? 0xFF00 : 0x0000) :
+					   (value->n != 0 ? 0xFF00 : 0x0000);
+
+		req.pdu[0] = FC_WRITE_SINGLE_COIL;
+		req.pdu[3] = (u8)(raw >> 8);
+		req.pdu[4] = (u8)raw;
+		req.pdu_len = 5;
+	}
 	else
-		raw = (u16)((s64)(value->n < 0 ? value->n - 0.5 : value->n + 0.5) & 0xFFFF);
-	req.pdu[0] = space == SPACE_COIL ? FC_WRITE_SINGLE_COIL : FC_WRITE_SINGLE_REGISTER;
+	{
+		u16	regs[4];
+		u32	width = value_width(target->type);
+		f64	n     = value->type == VAL_BOOL ? (f64)value->b : value->n;
+
+		/* A 16-bit register is sent raw (rounded, two's complement), so -1 and 65535 are the same register. */
+		if (width == 1)
+			regs[0] = (u16)((s64)(n < 0 ? n - 0.5 : n + 0.5) & 0xFFFF);
+		else
+			encode_value(target->type, target->order, target->byte_order, n, regs);
+		if (width == 1)
+		{
+			req.pdu[0] = FC_WRITE_SINGLE_REGISTER;
+			req.pdu[3] = (u8)(regs[0] >> 8);
+			req.pdu[4] = (u8)regs[0];
+			req.pdu_len = 5;
+		}
+		else
+		{
+			req.pdu[0] = FC_WRITE_MULTIPLE_REGISTERS;
+			req.pdu[3] = 0;
+			req.pdu[4] = (u8)width;
+			req.pdu[5] = (u8)(2 * width);
+			for (u32 i = 0; i < width; i++)
+			{
+				req.pdu[6 + 2 * i] = (u8)(regs[i] >> 8);
+				req.pdu[7 + 2 * i] = (u8)regs[i];
+			}
+			req.pdu_len = (u8)(6 + 2 * width);
+		}
+	}
 	req.pdu[1] = (u8)(address >> 8);
 	req.pdu[2] = (u8)address;
-	req.pdu[3] = (u8)(raw >> 8);
-	req.pdu[4] = (u8)raw;
-	return enqueue(hub, remote, &req, unit);
+	return enqueue(hub, remote, &req, target->unit);
 }
 
 static bool
-op_read(remote_hub_t* hub, u8 remote, u8 unit, space_kind_t space, u32 address, const remote_dest_t* dest)
+op_read(remote_hub_t* hub, u8 remote, const remote_target_t* target, const remote_dest_t* dest)
 {
 	static const u8		codes[SPACE_COUNT] = {
 		[SPACE_COIL]    = FC_READ_COILS,            [SPACE_DISCRETE] = FC_READ_DISCRETE_INPUTS,
 		[SPACE_INPUT]   = FC_READ_INPUT_REGISTERS,  [SPACE_HOLDING]  = FC_READ_HOLDING_REGISTERS,
 	};
-	remote_request_t	req = { .write = false, .space = (u8)space, .pdu_len = 5, .dest = *dest };
+	remote_request_t	req = { .write = false, .space = target->space, .type = target->type,
+					.order = target->order, .byte_order = target->byte_order,
+					.pdu_len = 5, .dest = *dest };
 
-	req.pdu[0] = codes[space];
-	req.pdu[1] = (u8)(address >> 8);
-	req.pdu[2] = (u8)address;
+	req.pdu[0] = codes[target->space];
+	req.pdu[1] = (u8)(target->address >> 8);
+	req.pdu[2] = (u8)target->address;
 	req.pdu[3] = 0;
-	req.pdu[4] = 1;
-	return enqueue(hub, remote, &req, unit);
+	req.pdu[4] = (u8)(target->type == VT_BOOL ? 1 : value_width(target->type));
+	return enqueue(hub, remote, &req, target->unit);
 }
 
 static bool
@@ -361,14 +398,19 @@ static void
 deliver(remote_t* r, const remote_request_t* req, const u8* reply, u32 len)
 {
 	const remote_dest_t*	d = &req->dest;
-	bool			bit = req->space == SPACE_COIL || req->space == SPACE_DISCRETE;
 	val_t			value;
 	bool			ok;
 
-	if (bit)
+	if (req->type == VT_BOOL)
 		value = (val_t){ .type = VAL_BOOL, .b = (reply[2] & 1) != 0 };
 	else
-		value = (val_t){ .type = VAL_NUM, .n = (f64)(((u32)reply[2] << 8) | reply[3]) };
+	{
+		u16	regs[4];
+
+		for (u32 i = 0; i < value_width(req->type); i++)
+			regs[i] = (u16)(((u32)reply[2 + 2 * i] << 8) | reply[3 + 2 * i]);
+		value = (val_t){ .type = VAL_NUM, .n = decode_value(req->type, req->order, req->byte_order, regs) };
+	}
 	(void)len;
 	if (!d->dev)	/* its device was removed while the request was in flight */
 		return;
@@ -418,10 +460,11 @@ complete(remote_t* r, elk_result_t st, const u8* reply, u32 len, u64 now_ms)
 		 !r->current.write)
 	{
 		/* A read of one point answers with a byte count and its data. */
-		bool bit = r->current.space == SPACE_COIL || r->current.space == SPACE_DISCRETE;
+		bool bit  = r->current.type == VT_BOOL;
+		u32  data = bit ? 1u : 2 * value_width(r->current.type);
 
-		if (len < (bit ? 3u : 4u) ||
-		    reply[1] != (bit ? 1u : 2u))
+		if (len < 2 + data ||
+		    reply[1] != data)
 		{
 			client_set_error(r->client, "malformed reply to a read of one point");
 			st       = ELK_ERR_FRAME;

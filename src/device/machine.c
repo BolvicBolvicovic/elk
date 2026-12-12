@@ -820,6 +820,13 @@ machine_exec_statements(device_t* dev, const machine_stmt_t* statements, const e
 		{
 		case STMT_REMOTE_READ:
 		{
+			/* A statement names a table and an address: a bit, or one 16-bit register. */
+			remote_target_t target = {
+				.unit    = stmt->remote_unit,
+				.space   = stmt->remote_space,
+				.address = stmt->remote_address,
+				.type    = space_is_bit((space_kind_t)stmt->remote_space) ? VT_BOOL : VT_U16,
+			};
 			remote_dest_t dest = {
 				.dev = dev,
 				.to_point = stmt->target_kind == TARGET_POINT,
@@ -830,12 +837,17 @@ machine_exec_statements(device_t* dev, const machine_stmt_t* statements, const e
 			};
 
 			if (dev->remote_ops)
-				(void)dev->remote_ops->read(dev->remote_ops->hub, stmt->remote, stmt->remote_unit,
-							    (space_kind_t)stmt->remote_space,
-							    stmt->remote_address, &dest);
+				(void)dev->remote_ops->read(dev->remote_ops->hub, stmt->remote, &target, &dest);
 		} break;
 		case STMT_REMOTE_WRITE:
 		{
+			remote_target_t target = {
+				.unit    = stmt->remote_unit,
+				.space   = stmt->remote_space,
+				.address = stmt->remote_address,
+				.type    = space_is_bit((space_kind_t)stmt->remote_space) ? VT_BOOL : VT_U16,
+			};
+
 			/* A holding register takes -32768..65535; the request is queued, never awaited. */
 			if (value.type == VAL_NUM &&
 			    !(value.n >= -32768.0 && value.n <= 65535.0))
@@ -844,9 +856,7 @@ machine_exec_statements(device_t* dev, const machine_stmt_t* statements, const e
 				return false;
 			}
 			if (dev->remote_ops)
-				(void)dev->remote_ops->write(dev->remote_ops->hub, stmt->remote, stmt->remote_unit,
-							     (space_kind_t)stmt->remote_space,
-							     stmt->remote_address, &value);
+				(void)dev->remote_ops->write(dev->remote_ops->hub, stmt->remote, &target, &value);
 		} break;
 		case STMT_SET:
 		{

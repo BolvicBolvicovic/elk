@@ -56,11 +56,14 @@ static void
 forward(void* user, elk_device_t* dev, const elk_access_t* access)
 {
 	elk_t* ctx = user;
+	elk_target_t setpoint = { .id.modbus = { ELK_HOLDING, 5 }, .type = ELK_TYPE_U16 };
+	elk_target_t level    = { .id.modbus = { ELK_INPUT, 3 },   .type = ELK_TYPE_U16 };
+	elk_value_t  one      = ELK_U16(1);
 
 	if (!access->values[0])		/* the coil was switched off */
 		return;
-	if (elk_remote_write(ctx, "plc", 0, ELK_HOLDING, 5, 1) != ELK_OK ||
-	    elk_remote_read(ctx, "plc", 0, ELK_INPUT, 3, dev, ELK_HOLDING, 7) != ELK_OK)
+	if (elk_remote_write(ctx, "plc", 0, &setpoint, &one) != ELK_OK ||
+	    elk_remote_read(ctx, "plc", 0, &level, dev, ELK_HOLDING, 7) != ELK_OK)
 		fprintf(stderr, "remote: %s\n", elk_last_error(ctx));
 }
 ```
@@ -69,7 +72,7 @@ forward(void* user, elk_device_t* dev, const elk_access_t* access)
 elk_point_on_write(dev, ELK_COIL, 0, forward, ctx);
 ```
 
-This is the `on-write` action of the [Remotes](../config/remote/index.md) example, written as a [point callback](library-hooks.md#per-point-callbacks). @ref elk_remote_write "elk_remote_write()" queues a write of one coil (FC 05) or holding register (FC 06); @ref elk_remote_read "elk_remote_read()" queues a read of one point and stores the reply in a point of a device of the context (a bit into a coil or discrete input, a register into a register) like a host write: the point freezes as after a client write and no hook or point callback runs. Unit 0 means the remote's own unit id. Neither call waits for the PLC, so both are safe in a hook or callback; they fail with `ELK_ERR_INVALID` for an unknown remote, a bad argument or a full queue (the request is then dropped and counted).
+This is the `on-write` action of the [Remotes](../config/remote/index.md) example, written as a [point callback](library-hooks.md#per-point-callbacks). Both calls name the point on the PLC with an @ref elk_target_t (the table, the address and the encoding, as for [elk_client_read()](library-client.md#reading-and-writing-one-point)). @ref elk_remote_write "elk_remote_write()" queues a write of one value: a coil (FC 05), a 16-bit register (FC 06) or a 32- or 64-bit register type (FC 16 of 2 or 4 registers, laid out by the type and the orders); the value is an @ref elk_value_t of the type of the target and nothing is converted. A remote carries numbers as doubles, so a 64-bit integer above 2^53 is refused, and a string cannot be sent. @ref elk_remote_read "elk_remote_read()" queues a read of one value, decodes the registers with the type and the orders of the target and stores the reply in a point of a device of the context (a bit into a coil or discrete input, a register into a register) like a host write: the point freezes as after a client write and no hook or point callback runs. Unit 0 means the remote's own unit id. Neither call waits for the PLC, so both are safe in a hook or callback; they fail with `ELK_ERR_INVALID` for an unknown remote, a bad argument or a full queue (the request is then dropped and counted).
 
 ## Read its state
 

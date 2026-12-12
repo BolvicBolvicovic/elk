@@ -3324,37 +3324,50 @@ class Context:
                 raise ElkError(f"no remote named {name!r}", Status(code))
             return RemoteInfo._from_c(info)
 
-    def remote_write(self, name: str, space, address: int, value: int, unit: Optional[int] = None) -> None:
-        """@brief Queues a write of one coil (FC 05) or holding register (FC 06) of a remote; it is sent, not awaited.
+    def remote_write(self, name: str, space, address: int, value, unit: Optional[int] = None,
+                     type="u16", word_order="high-first", byte_order="big") -> None:
+        """@brief Queues a write of one value of a remote; it is sent, not awaited (`elk_remote_write()`).
 
         The host counterpart of the `remote-write` statement: it never blocks, so a hook or a point
         callback may call it (a written hook or an on_write callback that forwards a client write to
-        the PLC). The writes of one remote are sent in the
-        order they were queued; the reply is only counted (remote()).
+        the PLC). A coil is one function code 05 write, a 16-bit register one function code 06 write
+        and a 32- or 64-bit type one function code 16 write of 2 or 4 registers. The value must fit
+        the type exactly, as for `Client.write()`. A remote carries numbers as doubles, so an int above
+        2**53 is refused for the 64-bit types, and a string cannot be sent. The writes of one remote
+        are sent in the order they were queued; the reply is only counted (remote()).
         @param name Remote name.
         @param space `"coil"` or `"holding"` (or a Space).
         @param address Address on the remote, 0-65535.
-        @param value Coil: true or nonzero is on. Holding register: the raw value 0-65535.
+        @param value Coil: true or nonzero is on. Holding: the number, of the type.
         @param unit Unit id 1-247 to address; None is the remote's own.
-        @throws ElkError If the remote is unknown or an MQTT publisher, an argument is invalid or its queue (16) is full.
+        @param type A ValueType or its name; `"u16"` by default. Ignored for a coil.
+        @param word_order A WordOrder or its name; 32- and 64-bit types.
+        @param byte_order A ByteOrder or its name.
+        @throws ElkError If the remote is unknown or an MQTT publisher, an argument is invalid, the value does not fit or its queue (16) is full.
         """
-        sp = int(_coerce(Space, space, "space"))
+        t, kind = _target_c(space, address, type, 0, word_order, byte_order)
+        if int(t.id.modbus.space) == int(Space.COIL):
+            kind = ValueType.BOOL
+            value = bool(value)
+        v = _exact_value_c(kind, value)
         with self._lock:
             self._check_open()
-            code = lib.elk_remote_write(self._h, _text(name), _u(unit or 0, "unit", 248), sp,
-                                           _u(address, "address", 65536), _u(int(value), "value", 65536))
+            code = lib.elk_remote_write(self._h, _text(name), _u(unit or 0, "unit", 248),
+                                           ctypes.byref(t), ctypes.byref(v))
             if code:
                 raise _fail(self._h, code, "cannot queue the remote write")
 
     def remote_read(self, name: str, space, address: int, device: "Device", into_space, into_address: int,
-                    unit: Optional[int] = None) -> None:
-        """@brief Queues a read of one point of a remote; the reply is stored in a point of `device` when it arrives.
+                    unit: Optional[int] = None, type="u16", word_order="high-first",
+                    byte_order="big") -> None:
+        """@brief Queues a read of one value of a remote; the reply is stored in a point of `device` when it arrives.
 
         The host counterpart of the `remote-read` statement: it never blocks, so a hook or a point
         callback may call it (an access hook or an on_read callback that refreshes a point from the
-        PLC, the client getting the previous reply). The reply is stored on a later step like a host
-        write: the point freezes as after a client write and no hook or point callback runs. An
-        exception, a timeout or a connection error stores nothing.
+        PLC, the client getting the previous reply). The registers are decoded with `type` and the
+        orders and stored on a later step like a host write: the point freezes as after a client
+        write and no hook or point callback runs. An exception, a timeout or a connection error
+        stores nothing.
         @param name Remote name.
         @param space Table of the remote point.
         @param address Address on the remote, 0-65535.
@@ -3362,15 +3375,17 @@ class Context:
         @param into_space Table of the target point: a bit table for a bit, a register table for a register.
         @param into_address First address of the target point (not a string).
         @param unit Unit id 1-247 to address; None is the remote's own.
+        @param type A ValueType or its name; `"u16"` by default. Ignored for a bit table.
+        @param word_order A WordOrder or its name; 32- and 64-bit types.
+        @param byte_order A ByteOrder or its name.
         @throws ElkError If the remote is unknown or an MQTT publisher, an argument is invalid, the target point is missing or does not match, or the queue is full.
         """
-        sp = int(_coerce(Space, space, "space"))
+        t, _ = _target_c(space, address, type, 0, word_order, byte_order)
         into = int(_coerce(Space, into_space, "space"))
         with self._lock:
             self._check_open()
-            code = lib.elk_remote_read(self._h, _text(name), _u(unit or 0, "unit", 248), sp,
-                                          _u(address, "address", 65536), device._live(), into,
-                                          _u(into_address, "address", 65536))
+            code = lib.elk_remote_read(self._h, _text(name), _u(unit or 0, "unit", 248), ctypes.byref(t),
+                                          device._live(), into, _u(into_address, "address", 65536))
             if code:
                 raise _fail(self._h, code, "cannot queue the remote read")
 
@@ -3713,6 +3728,19 @@ def _number_c(kind, value):
             number = math.copysign(math.inf, number)
         setattr(out.value, name, number)
     return out
+
+
+def _target_c(space, address, type, length, word_order, byte_order):
+    """@brief An elk_target_t and its ValueType for the table, address, type, length and orders given."""
+    kind = _coerce(ValueType, type, "type")
+    p = _lib.TargetC()
+    p.id.modbus.space = int(_coerce(Space, space, "space"))
+    p.id.modbus.address = _u(address, "address", 1 << 32)
+    p.type = int(kind)
+    p.word_order = int(_coerce(WordOrder, word_order, "word_order"))
+    p.byte_order = int(_coerce(ByteOrder, byte_order, "byte_order"))
+    p.length = _u(length, "length", 124)
+    return p, kind
 
 
 def _exact_value_c(kind, value) -> "_lib.ValueC":
@@ -4213,15 +4241,7 @@ class Client:
                                                           _u(len(values), "count", 1 << 16), buf))
 
     def _target(self, space, address, type, length, word_order, byte_order):
-        kind = _coerce(ValueType, type, "type")
-        p = _lib.TargetC()
-        p.id.modbus.space = int(_coerce(Space, space, "space"))
-        p.id.modbus.address = _u(address, "address", 1 << 32)
-        p.type = int(kind)
-        p.word_order = int(_coerce(WordOrder, word_order, "word_order"))
-        p.byte_order = int(_coerce(ByteOrder, byte_order, "byte_order"))
-        p.length = _u(length, "length", 124)
-        return p, kind
+        return _target_c(space, address, type, length, word_order, byte_order)
 
     def read(self, space, address: int, type="u16", length: int = 0, word_order="high-first",
              byte_order="big", unit: Optional[int] = None) -> Union[bool, int, float, str]:

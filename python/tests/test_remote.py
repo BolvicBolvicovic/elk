@@ -197,6 +197,67 @@ class RemoteTest(unittest.TestCase):
                 ctx.remote_read("plc", "input", 1, stranger, "holding", 7)
             self.assertEqual(ctx.remote("plc").sent + ctx.remote("plc").queued, 0)
 
+    def test_host_requests_carry_typed_values(self):
+        """A 32-bit integer and a float take two registers, laid out by the type and the orders."""
+        plc = elk.Context()
+        self.addCleanup(plc.close)
+        pdev = plc.add_device(1, "plc")
+        pdev.add_point("holding", 10, "u32", 0)
+        pdev.add_point("holding", 20, "f32", 0.0, word_order="low-first")
+        pdev.add_point("holding", 30, "s16", 0)
+        pdev.add_point("coil", 5, "bool", 0)
+        pdev.add_endpoint("ep")
+        endpoint = plc.serve(transport="tcp", port=0, id="ep").start()
+        self.addCleanup(endpoint.close)
+        ctx = elk.Context()
+        self.addCleanup(ctx.close)
+        ctx.add_remote("plc", port=endpoint.port, timeout_ms=500)
+        local = ctx.add_device(2)
+        local.add_point("holding", 1, "u32", 0)
+        local.add_point("holding", 3, "f32", 0.0)
+        local.add_endpoint("lep")  # the context's own endpoint is what steps the remote
+        own = ctx.serve(transport="tcp", port=0, id="lep").start()
+        self.addCleanup(own.close)
+        ctx.remote_write("plc", "holding", 10, 305419896, type="u32")
+        ctx.remote_write("plc", "holding", 20, 1.5, type="f32", word_order="low-first")
+        ctx.remote_write("plc", "holding", 30, -7, type="s16")
+        ctx.remote_write("plc", "coil", 5, True)
+        self.assertTrue(wait_for(lambda: pdev.get_value("coil", 5) == 1.0))
+        self.assertEqual(pdev.get_value("holding", 10), 305419896.0)
+        self.assertEqual(pdev.get_value("holding", 20), 1.5)
+        self.assertEqual(pdev.get_value("holding", 30), -7.0)
+        ctx.remote_read("plc", "holding", 10, local, "holding", 1, type="u32")
+        ctx.remote_read("plc", "holding", 20, local, "holding", 3, type="f32", word_order="low-first")
+        self.assertTrue(wait_for(lambda: local.get_value("holding", 1) == 305419896.0))
+        self.assertTrue(wait_for(lambda: local.get_value("holding", 3) == 1.5))
+        with self.assertRaises(ElkError):
+            ctx.remote_write("plc", "holding", 30, 40000, type="s16")
+        with self.assertRaises(ElkError):
+            ctx.remote_write("plc", "holding", 10, 1.5, type="u32")
+        with self.assertRaises(ElkError):
+            ctx.remote_write("plc", "holding", 10, "text", type="string")
+
+    def test_host_request_errors(self):
+        with elk.Context() as ctx, elk.Context() as other:
+            ctx.add_remote("plc", port=4242)
+            dev = ctx.add_device(1)
+            dev.add_point("holding", 7, "u16", 0)
+            stranger = other.add_device(1)
+            stranger.add_point("holding", 7, "u16", 0)
+            with self.assertRaisesRegex(ElkError, "nope"):
+                ctx.remote_write("nope", "holding", 1, 1)
+            with self.assertRaises(ElkError):
+                ctx.remote_write("plc", "input", 1, 1)
+            with self.assertRaises(ElkError):
+                ctx.remote_write("plc", "holding", 1, 70000)
+            with self.assertRaises(ElkError):
+                ctx.remote_read("plc", "coil", 1, dev, "holding", 7)
+            with self.assertRaises(ElkError):
+                ctx.remote_read("plc", "input", 1, dev, "holding", 8)
+            with self.assertRaises(ElkError):
+                ctx.remote_read("plc", "input", 1, stranger, "holding", 7)
+            self.assertEqual(ctx.remote("plc").sent + ctx.remote("plc").queued, 0)
+
     def test_errors(self):
         with elk.Context() as ctx:
             ctx.add_remote("plc", port=4242)
