@@ -93,7 +93,7 @@ TEST(AsciiTcpBadLrcIsSilentAndCountsForEveryDevice)
 	u32 pdu_len = 0;
 	int fd;
 
-	server_start("", "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable (static 1)))\n(device \"dev-2\" (id (modbus 2)) (point \"holding-0\" (id (modbus (holding 0))) readable writable (static 2)))");
+	server_start("", TS_HOLDING_DEVICE(1, 1) "(device \"dev-2\" (id (modbus 2)) (point \"holding-0\" (id (modbus (holding 0))) readable writable (static 2)))");
 	fd = connect_port(AF_INET, 100, 2000);
 	DEFER(ts_defer_close_fd, &fd);
 	ASSERT(fd >= 0);

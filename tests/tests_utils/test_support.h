@@ -145,6 +145,12 @@ void	ts_defer_remove(const char* path);	/* NULL or "" ok */
 
 /* A device (name "test") with one static u16 point; NULL on failure. */
 device_t*	ts_make_device(arena_t* arena, u8 unit, space_kind_t space, u32 address, u16 value);
+/* A config device `dev-<unit>` on Modbus unit <unit> with one readable, writable holding register 0
+ * that starts at <value>; a string literal, so devices are written side by side. */
+#define TS_HOLDING_DEVICE(unit, value)									\
+	"(device \"dev-" #unit "\" (id (modbus " #unit ")) (point \"holding-0\" (id (modbus (holding 0))) "	\
+	"readable writable (static " #value ")))\n"
+
 #define ts_make_holding_device(arena, unit, value)	ts_make_device(arena, unit, SPACE_HOLDING, 0, value)
 
 /* Adds `count` public-API u16 points of `space` at addresses 0.., with values base + address. */

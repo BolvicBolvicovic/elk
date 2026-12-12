@@ -140,7 +140,7 @@ TEST_WITH_ARG(TcpFamilyUnknownUnitGetsNoResponse, _m)
 	u32 pdu_len = 0;
 	int fd;
 
-	server_start(m, "", "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable (static 1)))\n");
+	server_start(m, "", TS_HOLDING_DEVICE(1, 1));
 	fd = connect_port();
 	DEFER(ts_defer_close_fd, &fd);
 	ASSERT(fd >= 0);
@@ -158,7 +158,7 @@ TEST_WITH_ARG(TcpFamilyBroadcastIsSilentAndNotExecuted, _m)
 	u32 pdu_len = 0;
 	int fd;
 
-	server_start(m, m->baud, "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable (static 0)))\n");
+	server_start(m, m->baud, TS_HOLDING_DEVICE(1, 0));
 	fd = connect_port();
 	DEFER(ts_defer_close_fd, &fd);
 	ASSERT(fd >= 0);
@@ -212,7 +212,7 @@ TEST_WITH_ARG(TcpFamilyFragmentedRequest, _m)
 	u32 len;
 	int fd;
 
-	server_start(m, "", "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable (static 4660)))\n");
+	server_start(m, "", TS_HOLDING_DEVICE(1, 4660));
 	fd = connect_port();
 	DEFER(ts_defer_close_fd, &fd);
 	ASSERT(fd >= 0);
@@ -385,7 +385,7 @@ TEST_WITH_ARG(TcpFamilyIdleTimeoutClosesConnection, _m)
 	int fd, probe;
 
 	server_start(m, "(idle-timeout-ms 100)",
-		     "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable (static 5)))\n");
+		     TS_HOLDING_DEVICE(1, 5));
 	fd = connect_port();
 	DEFER(ts_defer_close_fd, &fd);
 	ASSERT(fd >= 0);
@@ -407,7 +407,7 @@ TEST_WITH_ARG(TcpFamilyAnyUnitDeviceAnswersWithTheRequestAddress, _m)
 	u8 req[] = { FC_READ_HOLDING_REGISTERS, 0x00, 0x00, 0x00, 0x01 };
 	int fd;
 
-	server_start(m, "", "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable (static 11)))\n(device \"dev-2\" (id (modbus 2)) (any-unit on) (point \"holding-0\" (id (modbus (holding 0))) readable writable (static 22)))\n");
+	server_start(m, "", TS_HOLDING_DEVICE(1, 11) "(device \"dev-2\" (id (modbus 2)) (any-unit on) (point \"holding-0\" (id (modbus (holding 0))) readable writable (static 22)))\n");
 	fd = connect_port();
 	DEFER(ts_defer_close_fd, &fd);
 	ASSERT(fd >= 0);

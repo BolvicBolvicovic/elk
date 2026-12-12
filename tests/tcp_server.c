@@ -161,7 +161,7 @@ tls_check_run(const char* tls_options, int expected_status, const char* stderr_n
 
 	DEFER(ts_defer_server_cleanup, &check);
 	ASSERT_EQ(snprintf(config, sizeof(config),
-			   "(endpoint \"ep\" (transport tcp) (address \"127.0.0.1\") %s)\n(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable (static 1)))\n",
+			   "(endpoint \"ep\" (transport tcp) (address \"127.0.0.1\") %s)\n" TS_HOLDING_DEVICE(1, 1),
 			   tls_options) < (int)sizeof(config));
 	ASSERT_EQ(ts_write_config(&check, "/tmp/elk-tlscheck-XXXXXX", config));
 	ASSERT_EQ(ts_temp_file(check.stderr_path, sizeof(check.stderr_path),
@@ -390,7 +390,7 @@ TEST(NetHealthFlagProbesTheRunningServer)
 	DEFER(ts_defer_unlink, missing);
 	ASSERT(fd >= 0);
 	snprintf(text, sizeof(text),
-		 "(endpoint \"ep\" (transport tcp) (port %u))\n(device \"dev-7\" (id (modbus 7)) (point \"holding-0\" (id (modbus (holding 0))) readable writable (static 1)))\n",
+		 "(endpoint \"ep\" (transport tcp) (port %u))\n" TS_HOLDING_DEVICE(7, 1),
 		 ts_free_port());
 	ASSERT_EQ(write(fd, text, strlen(text)), (ssize_t)strlen(text));
 	ts_defer_close_fd(&fd);
@@ -785,7 +785,7 @@ TEST(NetUnitIdRoutingAndGatewayException)
 	u32	 len = 0;
 
 	ASSERT(server_start("",
-			    "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable (static 4369)))\n(device \"dev-2\" (id (modbus 2)) (point \"holding-0\" (id (modbus (holding 0))) readable writable (static 8738)))"));
+			    TS_HOLDING_DEVICE(1, 4369) "(device \"dev-2\" (id (modbus 2)) (point \"holding-0\" (id (modbus (holding 0))) readable writable (static 8738)))"));
 	DEFER(ts_defer_close_fd, &client.fd);
 	ASSERT(client_open(g_server.probe_port, NET_RECV_TIMEOUT_MS, &client));
 	ASSERT(reads_register(&client, 1, 0, 0x1111));
@@ -808,7 +808,7 @@ TEST(NetTcpUnitZeroIsNotBroadcast)
 
 	/* broadcast-execute is rejected in tcp mode, so unit 0 is just a unit id. */
 	ASSERT(server_start("",
-			    "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable (static 11)))\n(device \"dev-2\" (id (modbus 2)) (point \"holding-0\" (id (modbus (holding 0))) readable writable (static 22)))"));
+			    TS_HOLDING_DEVICE(1, 11) "(device \"dev-2\" (id (modbus 2)) (point \"holding-0\" (id (modbus (holding 0))) readable writable (static 22)))"));
 	DEFER(ts_defer_close_fd, &client.fd);
 	ASSERT(client_open(g_server.probe_port, NET_RECV_TIMEOUT_MS, &client));
 
@@ -827,7 +827,7 @@ TEST(NetAnyUnitDeviceAnswersUnknownUnitsAndExactMatchWins)
 	client_t client = { .fd = -1 };
 
 	ASSERT(server_start("",
-			    "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable (static 11)))\n(device \"dev-5\" (id (modbus 5)) (any-unit on) (point \"holding-0\" (id (modbus (holding 0))) readable writable (static 55)))"));
+			    TS_HOLDING_DEVICE(1, 11) "(device \"dev-5\" (id (modbus 5)) (any-unit on) (point \"holding-0\" (id (modbus (holding 0))) readable writable (static 55)))"));
 	DEFER(ts_defer_close_fd, &client.fd);
 	ASSERT(client_open(g_server.probe_port, NET_RECV_TIMEOUT_MS, &client));
 	/* exchange() only succeeds when the reply echoes the request's unit id */
