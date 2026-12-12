@@ -189,10 +189,14 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 2rem 0; }
   margin: 1.8rem 0 0 .6rem; padding-top: .9rem; border-top: 1px solid var(--border, rgba(127,127,127,.25));
   font-size: .8rem; font-weight: 700; letter-spacing: .04em; color: var(--fg);
 }
-.sidenav details.nav-group > summary.nav-section { margin-right: 0; padding: .2rem .6rem .2rem 0; border-radius: 6px; }
-.sidenav details.nav-group > summary.nav-section:hover { color: var(--fg-muted); }
-.sidenav details.nav-group > summary.nav-section::after { top: .55rem; right: .7rem; }
-.sidenav details.nav-group:not([open]) > summary.nav-section { margin-bottom: 0; }
+.sidenav details.nav-group > summary.nav-section {
+  margin: .1rem 0; padding: .32rem 1.8rem .32rem .6rem; border-radius: 6px;
+  font-size: .9rem; font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--fg-muted);
+}
+.sidenav details.nav-group > summary.nav-section:hover { background: var(--bg-hover); color: var(--fg); }
+.sidenav details.nav-group > summary.nav-section::after { top: .68rem; right: .7rem; }
+.sidenav details.nav-group[open] > summary.nav-section { color: var(--fg); }
+.sidenav details.nav-group > ul { margin-left: .6rem; }
 .sidenav details > summary { list-style: none; cursor: pointer; position: relative; }
 .sidenav details > summary::-webkit-details-marker { display: none; }
 .sidenav details > summary a { padding-right: 1.8rem; }
