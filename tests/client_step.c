@@ -67,7 +67,7 @@ fx_stop(void* arg)
 static client_t*
 client_open(fx_t* fx, elk_transport_t mode, u16 port, u32 timeout_ms, u32 retries)
 {
-	client_options_t	o = { .transport = mode, .address = "127.0.0.1", .port = port,
+	elk_client_options_t	o = { .transport = mode, .address = "127.0.0.1", .port = port,
 				      .timeout_ms = timeout_ms, .retries = retries };
 
 	if (fx->client)
