@@ -218,6 +218,17 @@ class ClientTest(unittest.TestCase):
                     with self.assertRaises(ElkError):
                         c.read_device_identification(read_code=7)
 
+    def test_client_options_object_and_positional_fields(self):
+        port = self.serve_typed()
+        options = elk.ClientOptions(port=port, timeout_ms=500)
+        with Client(options, unit=1) as c, Client("tcp", "127.0.0.1", port, timeout_ms=500) as d:
+            self.assertEqual(c.read("holding", 0, "s16"), -5)
+            self.assertEqual(d.read("holding", 0, "s16"), -5)
+        with self.assertRaises(ElkError):
+            Client(options, timeout_ms=1)                 # a ClientOptions and keywords
+        with self.assertRaises(TypeError):
+            Client(no_such_setting=1)
+
     def test_host_names_and_open_errors(self):
         port = self.serve()
         with Client(address="localhost", port=port) as c:

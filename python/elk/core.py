@@ -3264,8 +3264,7 @@ class Context:
             self._check_open()
             return lib.elk_device_count(self._h)
 
-    def add_remote(self, name: str, options: Optional[ClientOptions] = None, unit: int = 1,
-                   **settings) -> RemoteInfo:
+    def add_remote(self, name: str, *args, unit: int = 1, **settings) -> RemoteInfo:
         """@brief Declares a remote: a real PLC this context is the master of (the `(remote ...)` form of a config).
 
         Point actions and machines reach it with `remote-write`, `remote-read`, `remote-ok?` and
@@ -3274,14 +3273,14 @@ class Context:
         context is closed. The settings are those of ClientOptions; network transports need an IP address as
         `address`, and `"mqtt"` is a publisher to the broker that publishes the devices that set a MQTT prefix.
         @param name 1 to 31 letters, digits, `.`, `-` or `_`; unique in the context.
-        @param options The settings, a ClientOptions.
+        @param args A ClientOptions, or the leading fields of one (`transport`, `address`, `port`, ...).
         @param unit Unit id of calls that do not name one.
-        @param settings Fields of ClientOptions as keywords (not together with `options`).
+        @param settings The other fields of ClientOptions as keywords (not together with a ClientOptions).
         @return The state of the new remote.
         @throws ElkError If the name is taken or invalid, the limit of 8 is reached, the options are invalid or
                 the address is not an IP address.
         """
-        options = _client_settings(options, settings)
+        options = _client_settings(args, settings)
         c = options._to_c()
         with self._lock:
             self._check_open()
@@ -4123,15 +4122,13 @@ class Mailbox:
         self.close()
 
 
-def _client_settings(options, settings):
-    """The ClientOptions of a constructor's `options` or keywords."""
-    if options is None:
-        return ClientOptions(**settings)
-    if settings:
-        raise ElkError("give the settings as a ClientOptions or as keywords, not both")
-    if not isinstance(options, ClientOptions):
-        raise ElkError(f"options must be a ClientOptions, got {options!r}")
-    return options
+def _client_settings(args, settings):
+    """The ClientOptions of a constructor's arguments: one ClientOptions, or the fields of one."""
+    if len(args) == 1 and isinstance(args[0], ClientOptions):
+        if settings:
+            raise ElkError("give the settings as a ClientOptions or as keywords, not both")
+        return args[0]
+    return ClientOptions(*args, **settings)
 
 
 @dataclass
@@ -4233,19 +4230,19 @@ class Client:
     Modbus exception reply raises ModbusException, a missing reply ElkError with Status.TIMEOUT
     (after `retries` further attempts), other failures ElkError with Status.IO or Status.FRAME.
     In the RTU and ASCII transports unit 0 broadcasts: writes return at once, nothing is awaited.
-    @param options The settings, a ClientOptions.
+    @param args A ClientOptions, or the leading fields of one in their order (`transport`, `address`, `port`, ...).
     @param unit Default unit id of the calls.
-    @param settings Fields of ClientOptions as keywords: `transport`, `address`, `port`, `timeout_ms`, `retries`, ... (not together with `options`).
+    @param settings The other fields of ClientOptions as keywords: `timeout_ms`, `retries`, ... (not together with a ClientOptions).
     @throws ElkError If the options are invalid (not an address or host name, a server-only transport, ...).
 
     `address` may be a name: it is resolved when the client connects, which blocks for as long as the
     resolver takes.
     """
 
-    def __init__(self, options: Optional[ClientOptions] = None, unit: int = 1, **settings):
+    def __init__(self, *args, unit: int = 1, **settings):
         self._h = None
         self._lock = threading.RLock()
-        options = _client_settings(options, settings)
+        options = _client_settings(args, settings)
         c = options._to_c()
         self.unit = _u(unit, "unit", 256)
         self._rs485 = options.rs485  # keeps the RTS callback alive
@@ -4706,14 +4703,14 @@ class AsyncClient:
         regs, coils = await asyncio.gather(c.read_holding_registers(0, 4), c.read_coils(0, 8))
     ```
     The constructor takes the arguments of Client and does not connect.
-    @param options The settings, a ClientOptions (see Client).
+    @param args A ClientOptions, or the leading fields of one (see Client).
     @param unit Default unit id of the calls.
-    @param settings Fields of ClientOptions as keywords (see Client).
+    @param settings The other fields of ClientOptions as keywords (see Client).
     @throws ElkError If the options are invalid.
     """
 
-    def __init__(self, options: Optional[ClientOptions] = None, unit: int = 1, **settings):
-        self._client = Client(options, unit, **settings)
+    def __init__(self, *args, unit: int = 1, **settings):
+        self._client = Client(*args, unit=unit, **settings)
         self._pool: Optional[concurrent.futures.ThreadPoolExecutor] = concurrent.futures.ThreadPoolExecutor(
             max_workers=1, thread_name_prefix="elk-client")
 
