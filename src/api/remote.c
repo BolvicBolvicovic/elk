@@ -558,11 +558,45 @@ pump_one(remote_t* r, u64 now_ms)
 	}
 }
 
+elk_state_t
+remote_health(remote_t* r, u64 now_ms, char* detail, u32 cap)
+{
+	elk_state_t	state = ELK_STATE_STARTING;
+	const char*	text = "";
+
+	if (r->ok)
+		state = ELK_STATE_UP;
+	else if (r->mqtt)
+	{
+		/* A retry is scheduled once an attempt failed or the session was lost. */
+		if (r->ever ||
+		    r->pub.out.retry_at_ms != 0)
+		{
+			state = ELK_STATE_DOWN;
+			text  = r->ever ? "the broker connection was lost" : "the broker is not reachable";
+		}
+	}
+	else if (r->failed > 0)
+	{
+		state = ELK_STATE_DOWN;
+		text  = r->error;
+	}
+	health_note(&r->health, state, now_ms);
+	if (detail &&
+	    cap > 0)
+		snprintf(detail, cap, "%s", text);
+	return state;
+}
+
 void
 remote_hub_pump(remote_hub_t* hub, u64 now_ms)
 {
 	for (u32 i = 0; i < hub->count; i++)
+	{
 		pump_one(hub->remotes[i], now_ms);
+		if (!hub->remotes[i]->removed)
+			remote_health(hub->remotes[i], now_ms, NULL, 0);
+	}
 }
 
 u32

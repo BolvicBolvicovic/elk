@@ -3,7 +3,7 @@ from ._lib import VERSION as __version__
 from .core import (
     Access, AccessKind, ActionInfo, AsyncClient, Mailbox, Message, BuildDesc, BuildDevice, BuildEndpoint, BuildRemote, Client, CommEventCounter, CommEventLog, DeviceIdentification, ModbusException, AccessTarget, ByteOrder, Context, BuildFunction, Call, CallKind, ModbusCall, FunctionInfo, Device, DeviceInfo, Direction, FaultInfo, Framing, CustomFault, FaultTarget, FaultTargetKind,
     CloseReason, Connection, FaultKind, Frame, FrameDirection, LogFormat, LogLevel,
-    ElkError, ClockField, IdObject, CorruptMode, Degradation, Lag, Noise, Sine, Transport, ModbusId, Parity, PointInfo, ProtocolIds, Ramp, RampMode, RemoteInfo, Rs485, Rs485Options, RtuTiming, Served, Endpoint, EndpointOptions, Space,
+    ElkError, ClockField, IdObject, CorruptMode, Degradation, Lag, Noise, Sine, Transport, ModbusId, Parity, PointInfo, ProtocolIds, Ramp, RampMode, RemoteInfo, State, Health, Rs485, Rs485Options, RtuTiming, Served, Endpoint, EndpointOptions, Space,
     Status, TlsVersion, ValueType, WordOrder, decode_frame, library_version, probe, probe_or_raise, registers_to_text, registers_to_value, rtu_timing,
     serve, set_log_format, set_log_level, set_log_sink, text_to_registers, value_to_registers,
 )

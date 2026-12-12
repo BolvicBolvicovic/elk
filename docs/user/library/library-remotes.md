@@ -87,6 +87,20 @@ if (elk_remote_info(ctx, "plc", &info) == ELK_OK)
 
 @ref elk_remote_count "elk_remote_count()" and @ref elk_remote_info_at "elk_remote_info_at()" walk them in declaration order. The same numbers are on `/metrics` and `GET /api/remotes` when the HTTP endpoint is on.
 
+## Health of endpoints and remotes
+
+```c
+elk_health_t h;
+
+for (elk_object_kind_t kind = ELK_OBJECT_ENDPOINT; kind <= ELK_OBJECT_REMOTE; kind++)
+	for (size_t i = 0; elk_health_at(ctx, kind, i, &h) == ELK_OK; i++)
+		printf("%s %s: %s for %llu ms%s%s\n", kind == ELK_OBJECT_ENDPOINT ? "endpoint" : "remote",
+		       h.name, elk_state_name(h.state), (unsigned long long)h.since_ms,
+		       h.detail[0] ? ": " : "", h.detail);
+```
+
+@ref elk_health_at "elk_health_at()" reads where one endpoint or remote is: `ELK_STATE_UP` (an endpoint serves; a remote's last request got a reply, or the broker accepted the MQTT session), `ELK_STATE_DOWN` (an endpoint held closed by a [restart fault](../config/faults/restart.md); a remote whose last request failed, or whose broker connection was lost, with the reason in `detail`), `ELK_STATE_STOPPED` (an endpoint that was stopped) and `ELK_STATE_STARTING` (nothing seen yet: a remote nobody asked, a broker not reached). `since_ms` is the time in that state and `changes` counts the transitions, so a test that pulls one link sees that object go down while the others stay up. The state is noted on every step of the context and at the call, so a change shorter than one step can be missed, and a remote that is never asked anything stays `ELK_STATE_STARTING`. @ref elk_state_name "elk_state_name()" gives the name.
+
 ## See also
 
 - [Remotes](../config/remote/index.md)

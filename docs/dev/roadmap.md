@@ -97,8 +97,10 @@ report.
 ### 2. Protocol and transport separation
 
 - Supervision: the context starts, stops, restarts and reports the health of each endpoint and
-  remote on its own, so a test that pulls one link does not stop the rest. Today `elk_remove_*`
-  and the endpoint restart fault exist; there is no per-object state or health call.
+  remote on its own, so a test that pulls one link does not stop the rest. `elk_health_at()` reports
+  the state of each (up, down, stopped, starting, since when, how often it changed). Still open: restart
+  or reconnect one object (today `elk_remove_*`, the endpoint restart fault and `elk_endpoint_stop()`
+  exist), the state on `/metrics`, `/api/` and the web UI, and a state-change callback.
 - Each protocol declares which media it runs on (TCP, UDP, serial, TLS) and reuses the media from
   the precondition; no protocol owns sockets.
 - New protocols are added as adapters without touching media, devices or the endpoint facade.

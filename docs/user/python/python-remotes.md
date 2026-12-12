@@ -59,6 +59,15 @@ for r in ctx.remotes:           # in declaration order
 
 \ref elk::core::RemoteInfo "RemoteInfo" is a snapshot. `age_ms` is None before the first reply. The same numbers are on `/metrics` and `GET /api/remotes` when the HTTP endpoint is on.
 
+## Health of endpoints and remotes
+
+```python
+for h in ctx.health():          # endpoints first, then remotes
+    print(h.kind, h.name, h.state.name, h.since_ms, h.changes, h.detail)
+```
+
+\ref elk::core::Health "Health" is a snapshot, with a \ref elk::core::State "State": `UP`, `DOWN` (a restart fault closed the endpoint, a request of the remote failed or its broker connection was lost, `detail` says why), `STOPPED` or `STARTING` (nothing seen yet). A test that pulls one link sees that object go down while the others stay up. See [the C library](../library/library-remotes.md#health-of-endpoints-and-remotes) for how the state is noted.
+
 ## See also
 
 - [Remotes](../config/remote/index.md)

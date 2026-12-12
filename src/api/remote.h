@@ -14,6 +14,7 @@
 #include "device/remote.h"
 #include "mqtt/mqtt.h"
 #include "net/net_obs.h"
+#include "util/health.h"
 #include "vlib/arena.h"
 
 typedef struct remote_request_t remote_request_t;
@@ -70,6 +71,7 @@ struct remote_t
 	u64		failed;		/**< timeouts, I/O errors, malformed replies and exceptions */
 	u64		dropped;	/**< requests refused because the queue was full */
 	char		error[REMOTE_ERROR_MAX];	/**< why the last request failed; "" otherwise */
+	health_track_t	health;		/**< what remote_health() last saw */
 };
 
 /** @brief The remotes of one context and the ops devices call. */
@@ -115,6 +117,15 @@ const char*	remote_hub_add_mqtt(remote_hub_t* hub, arena_t* arena, const char* n
 				    const char* username, const char* password,
 				    device_t* const* devices, const u32* device_count,
 				    const char* endpoint);
+
+/**
+ * @brief The state of the link now, noted in its tracker: UP while the last request got a reply (an
+ *        MQTT publisher: while the broker accepted the session), DOWN once a request failed (or the
+ *        broker connection was lost or refused), STARTING before either.
+ *
+ * @p detail (of @p cap bytes) receives why it is down, "" otherwise.
+ */
+elk_state_t	remote_health(remote_t* r, u64 now_ms, char* detail, u32 cap);
 
 /** @brief Index of the remote called `name`, or REMOTE_MAX. */
 u32		remote_hub_find(const remote_hub_t* hub, const char* name);

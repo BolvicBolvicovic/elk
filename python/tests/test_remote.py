@@ -50,6 +50,18 @@ class MqttRemoteTest(unittest.TestCase):
             with self.assertRaisesRegex(ElkError, "mqtt"):
                 ctx.add_remote("serial", transport="mqtt", path="/dev/ttyUSB0")
 
+    def test_health_lists_endpoints_then_remotes(self):
+        with elk.Context() as ctx:
+            dev = ctx.add_device(1, "dev")
+            dev.add_point("holding", 0, "u16")
+            dev.add_endpoint("front")
+            ctx.serve(port=0, id="front")
+            ctx.add_remote("plc", port=free_port(), timeout_ms=200)
+            health = ctx.health()
+            self.assertEqual([(h.kind, h.name) for h in health], [("endpoint", "front"), ("remote", "plc")])
+            self.assertEqual([h.state for h in health], [elk.State.UP, elk.State.STARTING])
+            self.assertEqual(health[0].detail, "")
+
     def test_remove_remote(self):
         with elk.Context() as ctx:
             ctx.add_remote("one", port=1)

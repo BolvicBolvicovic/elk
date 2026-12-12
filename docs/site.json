@@ -544,7 +544,7 @@
           "pyapi": "python/elk/core.py",
           "title": "Python API",
           "groups": [
-            {"title": "Context and devices", "items": ["Context", "BuildDesc", "BuildDevice", "IdObject", "BuildEndpoint", "BuildRemote", "Device", "DeviceInfo", "PointInfo", "ModbusId", "ProtocolIds", "ActionInfo", "FaultInfo", "CustomFault", "FaultTarget", "RemoteInfo", "BuildFunction", "FunctionInfo", "CallKind", "Call", "ModbusCall", "Access", "Ramp", "Sine", "Lag", "Noise", "Degradation"]},
+            {"title": "Context and devices", "items": ["Context", "BuildDesc", "BuildDevice", "IdObject", "BuildEndpoint", "BuildRemote", "Device", "DeviceInfo", "PointInfo", "ModbusId", "ProtocolIds", "ActionInfo", "FaultInfo", "CustomFault", "FaultTarget", "RemoteInfo", "Health", "State", "BuildFunction", "FunctionInfo", "CallKind", "Call", "ModbusCall", "Access", "Ramp", "Sine", "Lag", "Noise", "Degradation"]},
             {"title": "Servers", "items": ["serve", "Served", "Endpoint", "EndpointOptions", "Rs485Options", "probe", "probe_or_raise", "RtuTiming", "rtu_timing", "Frame", "Connection"]},
             {"title": "Decoding frames", "items": ["decode_frame"]},
             {"title": "Register values", "items": ["registers_to_value", "value_to_registers", "registers_to_text", "text_to_registers"]},

@@ -103,6 +103,9 @@ typedef enum elk_tls_version_t elk_tls_version_t;
 typedef struct elk_endpoint_options_t elk_endpoint_options_t;
 typedef struct elk_client_options_t elk_client_options_t;
 typedef struct elk_remote_info_t elk_remote_info_t;
+typedef struct elk_health_t elk_health_t;
+typedef enum elk_state_t elk_state_t;
+typedef enum elk_object_kind_t elk_object_kind_t;
 typedef struct elk_client_file_record_t elk_client_file_record_t;
 typedef struct elk_request_t elk_request_t;
 typedef enum elk_frame_direction_t elk_frame_direction_t;
@@ -2691,6 +2694,55 @@ struct elk_remote_info_t
 	uint32_t	queued;		/**< requests waiting behind the one in flight (the queue holds 16) */
 	char		last_error[256]; /**< why the last failed request failed; "" when it did not */
 };
+
+/** @brief Where an endpoint or a remote is. */
+enum elk_state_t
+{
+	ELK_STATE_STARTING,	/**< nothing seen yet: a remote that was not asked or has not failed, a broker not yet reached */
+	ELK_STATE_UP,		/**< an endpoint serves; a remote's last request got a reply, or the broker accepted the session */
+	ELK_STATE_DOWN,		/**< an endpoint closed by a restart fault; a remote whose request failed or whose broker connection is lost */
+	ELK_STATE_STOPPED,	/**< an endpoint that was stopped */
+};
+
+/** @brief What elk_health_at() lists. */
+enum elk_object_kind_t
+{
+	ELK_OBJECT_ENDPOINT,	/**< an endpoint, in the order of elk_endpoint_at() */
+	ELK_OBJECT_REMOTE,	/**< a remote, in the order of elk_remote_info_at() */
+};
+
+/**
+ * @brief The health of one endpoint or remote, see elk_health_at().
+ *
+ * The state is what the context saw on its last step or at the call. A remote that is never
+ * asked anything stays ELK_STATE_STARTING, since no request has failed or been answered.
+ */
+struct elk_health_t
+{
+	elk_object_kind_t kind;		/**< endpoint or remote */
+	char		name[32];	/**< endpoint id or remote name */
+	elk_state_t	state;		/**< where it is */
+	uint64_t	since_ms;	/**< milliseconds in this state */
+	uint64_t	changes;	/**< state changes since it was created; leaving ELK_STATE_STARTING is the first */
+	char		detail[256];	/**< why it is down or stopped; "" when up */
+};
+
+/**
+ * @brief Reads the health of the @p index-th endpoint or remote (the same order as elk_endpoint_at()
+ *        and elk_remote_info_at()).
+ *
+ * A test that pulls one link sees that object go ELK_STATE_DOWN while the others stay up.
+ *
+ * @param ctx Context.
+ * @param kind Endpoints or remotes.
+ * @param index Position, from 0.
+ * @param out Receives the health.
+ * @return ELK_OK, or ELK_ERR_INVALID for a NULL argument, a kind that is not listed or an index past the last.
+ */
+ELK_API elk_result_t	elk_health_at(const elk_t* ctx, elk_object_kind_t kind, size_t index, elk_health_t* out);
+
+/** @brief The name of a state: "starting", "up", "down" or "stopped". */
+ELK_API const char*	elk_state_name(elk_state_t state);
 
 /**
  * @brief Declares a remote: a real PLC the context is the master of (the `(remote ...)` form of a config).
