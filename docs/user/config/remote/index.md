@@ -28,7 +28,7 @@ A [`(remote ...)`](remote.md) form declares the Modbus PLC with the options of a
 [`remote-ok?`](remote-ok.md) and [`remote-age-ms`](remote-age-ms.md) are expressions that tell the logic
 whether the PLC is alive. A C or Python program queues the same requests from its own code, a hook or point callback
 included, with `elk_remote_write()` / `elk_remote_read()` (Python `Context.remote_write()` /
-`Context.remote_read()`), and reads the state with `elk_remote_info()`: see
+`Context.remote_read()`), and reads the state with `elk_health_at()`: see
 [C](../../library/library-remotes.md) and [Python](../../python/python-remotes.md).
 
 A whole device can also be a *gateway* to a Modbus remote, which forwards every request of every function code

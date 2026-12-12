@@ -185,12 +185,12 @@ export class Elk {
 		const remotes = [];
 		for (let i = 0; i < m._elk_remote_count(this.ctx); i++) {
 			remotes.push(this.scratch(L.remote.size, (r) => {
-				m._elk_remote_info_at(this.ctx, i, r);
+				m._elk_health_at(this.ctx, 1, i, r);
 				return {
 					name: this.str(r + L.remote.name),
-					endpoint: this.str(r + L.remote.endpoint),
-					ok: this.u8(r + L.remote.ok) !== 0,
-					error: this.str(r + L.remote.last_error),
+					endpoint: this.str(r + L.remote.address),
+					ok: this.u32(r + L.remote.state) === 1,
+					error: this.str(r + L.remote.detail),
 				};
 			}));
 		}

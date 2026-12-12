@@ -577,10 +577,9 @@ remote_health(remote_t* r, u64 now_ms, char* detail, u32 cap)
 		}
 	}
 	else if (r->failed > 0)
-	{
 		state = ELK_STATE_DOWN;
-		text  = r->error;
-	}
+	if (!r->mqtt)
+		text = r->error;	/* also while up: an exception is a reply, and its text stays */
 	health_note(&r->health, state, now_ms);
 	if (detail &&
 	    cap > 0)

@@ -102,7 +102,6 @@ typedef struct elk_rs485_options_t elk_rs485_options_t;
 typedef enum elk_tls_version_t elk_tls_version_t;
 typedef struct elk_endpoint_options_t elk_endpoint_options_t;
 typedef struct elk_client_options_t elk_client_options_t;
-typedef struct elk_remote_info_t elk_remote_info_t;
 typedef struct elk_health_t elk_health_t;
 typedef enum elk_state_t elk_state_t;
 typedef enum elk_object_kind_t elk_object_kind_t;
@@ -2673,28 +2672,6 @@ ELK_API elk_result_t	elk_endpoint_set_connection_hook(elk_endpoint_t* endpoint, 
 
 /* ---- Remotes ---- */
 
-/**
- * @brief State and counters of one remote, see elk_remote_info().
- *
- * `ok` is true while the last request of the remote got a reply (a Modbus exception counts: the
- * PLC answered). `age_ms` is the time since that reply, meaningful only when `has_replied`.
- */
-struct elk_remote_info_t
-{
-	char		name[32];	/**< name actions use, e.g. "plc" */
-	char		endpoint[96];	/**< where it is, e.g. "tcp 127.0.0.1:4242" or "rtu /dev/ttyUSB0" */
-	uint8_t		unit_id;	/**< unit id of calls that do not name one */
-	bool		ok;		/**< the last request got a reply */
-	bool		has_replied;	/**< a reply has arrived at least once */
-	uint64_t	age_ms;		/**< milliseconds since the last reply; 0 when has_replied is false */
-	uint64_t	sent;		/**< requests started */
-	uint64_t	replied;	/**< requests answered without an exception */
-	uint64_t	failed;		/**< timeouts, connection errors, malformed replies and exceptions */
-	uint64_t	dropped;	/**< requests refused because the queue was full */
-	uint32_t	queued;		/**< requests waiting behind the one in flight (the queue holds 16) */
-	char		last_error[256]; /**< why the last failed request failed; "" when it did not */
-};
-
 /** @brief Where an endpoint or a remote is. */
 enum elk_state_t
 {
@@ -2708,28 +2685,38 @@ enum elk_state_t
 enum elk_object_kind_t
 {
 	ELK_OBJECT_ENDPOINT,	/**< an endpoint, in the order of elk_endpoint_at() */
-	ELK_OBJECT_REMOTE,	/**< a remote, in the order of elk_remote_info_at() */
+	ELK_OBJECT_REMOTE,	/**< a remote, in declaration order (elk_remote_count() of them) */
 };
 
 /**
- * @brief The health of one endpoint or remote, see elk_health_at().
+ * @brief The health of one endpoint or remote, see elk_health_at(): the one way to read the state of either.
  *
- * The state is what the context saw on its last step or at the call. A remote that is never
- * asked anything stays ELK_STATE_STARTING, since no request has failed or been answered.
+ * The state is what the context saw on its last step or at the call. A remote that is never asked
+ * anything stays ELK_STATE_STARTING, since no request has failed or been answered. The fields after
+ * `detail` are the remote's own counters and are 0 for an endpoint.
  */
 struct elk_health_t
 {
 	elk_object_kind_t kind;		/**< endpoint or remote */
-	char		name[32];	/**< endpoint id or remote name */
+	char		name[32];	/**< endpoint id or remote name (the name actions use, e.g. "plc") */
 	elk_state_t	state;		/**< where it is */
 	uint64_t	since_ms;	/**< milliseconds in this state */
 	uint64_t	changes;	/**< state changes since it was created; leaving ELK_STATE_STARTING is the first */
-	char		detail[256];	/**< why it is down or stopped; "" when up */
+	char		detail[256];	/**< a remote: why its last request failed, "" when it did not; an endpoint: why it is down or stopped */
+	char		address[96];	/**< a remote: where it is, e.g. "tcp 127.0.0.1:4242" or "rtu /dev/ttyUSB0"; "" for an endpoint */
+	uint8_t		unit_id;	/**< a remote: the unit id of calls that do not name one */
+	bool		has_replied;	/**< a remote: a reply has arrived at least once (a Modbus exception counts: the PLC answered) */
+	uint64_t	age_ms;		/**< a remote: milliseconds since that reply; 0 when has_replied is false */
+	uint64_t	sent;		/**< a remote: requests started */
+	uint64_t	replied;	/**< a remote: requests answered without an exception */
+	uint64_t	failed;		/**< a remote: timeouts, connection errors, malformed replies and exceptions */
+	uint64_t	dropped;	/**< a remote: requests refused because the queue was full */
+	uint32_t	queued;		/**< a remote: requests waiting behind the one in flight (the queue holds 16) */
 };
 
 /**
  * @brief Reads the health of the @p index-th endpoint or remote (the same order as elk_endpoint_at()
- *        and elk_remote_info_at()).
+ *        and the declaration order of the remotes).
  *
  * A test that pulls one link sees that object go ELK_STATE_DOWN while the others stay up.
  *
@@ -2749,7 +2736,7 @@ ELK_API const char*	elk_state_name(elk_state_t state);
  *
  * Point actions and machines of a config then reach it with `remote-write`, `remote-read`,
  * `remote-ok?` and `remote-age-ms`; a program queues the same requests with elk_remote_write()
- * and elk_remote_read() (from a hook too) and reads the state with elk_remote_info(). Requests are
+ * and elk_remote_read() (from a hook too) and reads the state with elk_health_at(). Requests are
  * queued (16 per remote), sent one at a time and completed on later steps of the context's wait
  * loop: nothing ever blocks an endpoint. The client connects lazily and reconnects after a failure.
  *
@@ -2775,7 +2762,7 @@ ELK_API elk_result_t	elk_context_add_remote(elk_t* ctx, const char* name,
  *
  * Requests still waiting for it are dropped, and a gateway request in flight is answered with
  * exception 0x0A (gateway path unavailable). The other remotes keep their position
- * in elk_remote_info_at(), shifted only by the one removed.
+ * in elk_health_at(), shifted only by the one removed.
  *
  * @param ctx Context.
  * @param name Remote name.
@@ -2793,26 +2780,6 @@ ELK_API elk_result_t	elk_remove_remote(elk_t* ctx, const char* name);
 ELK_API size_t		elk_remote_count(const elk_t* ctx);
 
 /**
- * @brief Reads the state of the remote called @p name.
- * @param ctx Context.
- * @param name Remote name.
- * @param out Receives the state.
- * @return ELK_OK, or ELK_ERR_INVALID for a NULL argument or an unknown name.
- */
-ELK_API elk_result_t	elk_remote_info(const elk_t* ctx, const char* name,
-						   elk_remote_info_t* out);
-
-/**
- * @brief Reads the state of remote number @p index, in declaration order.
- * @param ctx Context.
- * @param index Below elk_remote_count().
- * @param out Receives the state.
- * @return ELK_OK, or ELK_ERR_INVALID for a NULL argument or an index out of range.
- */
-ELK_API elk_result_t	elk_remote_info_at(const elk_t* ctx, size_t index,
-						      elk_remote_info_t* out);
-
-/**
  * @brief Queues a write of one value of a remote; it is sent, not awaited.
  *
  * The host counterpart of the `remote-write` statement: it never blocks, so a hook or a point
@@ -2823,7 +2790,7 @@ ELK_API elk_result_t	elk_remote_info_at(const elk_t* ctx, size_t index,
  * the orders of the target. The value is of the type of the target and nothing is converted. A
  * remote carries numbers as doubles, so a 64-bit integer above 2^53 is refused, and a string cannot
  * be sent. The writes of one remote are sent in the order they were queued; the reply is only
- * counted (elk_remote_info()).
+ * counted (elk_health_at()).
  *
  * @param ctx Context.
  * @param name Remote name.

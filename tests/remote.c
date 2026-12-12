@@ -418,7 +418,7 @@ TEST(RemoteWriteAndReadReachThePlc)
 	char			error[1024] = "";
 	elk_client_t*	slave;
 	elk_client_t*	direct;
-	elk_remote_info_t	info;
+	elk_health_t	info;
 	u64			start;
 
 	DEFER(svc_stop, &plc);
@@ -454,11 +454,11 @@ TEST(RemoteWriteAndReadReachThePlc)
 	ASSERT_EQ(coil_is(slave, 2, true, 2000));	/* remote-ok? */
 	ASSERT_EQ(holding_is(slave, 9, 0, 0) || coil_is(slave, 2, true, 0));
 
-	ASSERT_EQ(elk_remote_info(primary.ctx, "plc", &info), ELK_OK);
-	ASSERT_EQ(info.ok && info.has_replied && info.sent == 4 && info.replied == 4 && info.failed == 0);
-	ASSERT_EQ(info.dropped == 0 && info.queued == 0 && info.last_error[0] == '\0');
+	ASSERT_EQ(ts_remote_health(primary.ctx, "plc", &info), ELK_OK);
+	ASSERT_EQ(info.state == ELK_STATE_UP && info.has_replied && info.sent == 4 && info.replied == 4 && info.failed == 0);
+	ASSERT_EQ(info.dropped == 0 && info.queued == 0 && info.detail[0] == '\0');
 	ASSERT_EQ(strcmp(info.name, "plc") == 0 && info.unit_id == 1);
-	ASSERT_EQ((void*)strstr(info.endpoint, "tcp 127.0.0.1:"), info.endpoint);
+	ASSERT_EQ((void*)strstr(info.address, "tcp 127.0.0.1:"), info.address);
 
 }
 
@@ -488,7 +488,7 @@ TEST(RemoteHostRequestsFromACallbackReachThePlc)
 	elk_device_t*	dev = NULL;
 	elk_client_t*	slave;
 	elk_client_t*	direct;
-	elk_remote_info_t	info;
+	elk_health_t	info;
 	u64			start;
 
 	DEFER(svc_stop, &plc);
@@ -522,8 +522,8 @@ TEST(RemoteHostRequestsFromACallbackReachThePlc)
 	ASSERT_EQ(coil_is(direct, 4, true, 2000));
 	ASSERT_EQ(holding_is(slave, 7, 1234, 2000));
 	ASSERT_EQ(coil_is(slave, 6, true, 2000));
-	ASSERT_EQ(elk_remote_info(primary.ctx, "plc", &info), ELK_OK);
-	ASSERT_EQ(info.ok && info.sent == 4 && info.replied == 4 && info.failed == 0);
+	ASSERT_EQ(ts_remote_health(primary.ctx, "plc", &info), ELK_OK);
+	ASSERT_EQ(info.state == ELK_STATE_UP && info.sent == 4 && info.replied == 4 && info.failed == 0);
 }
 
 TEST(RemoteUnreachableNeverBlocksTheSlave)
@@ -533,7 +533,7 @@ TEST(RemoteUnreachableNeverBlocksTheSlave)
 	char			text[2048];
 	char			error[1024] = "";
 	elk_client_t*	slave;
-	elk_remote_info_t	info;
+	elk_health_t	info;
 	u16			main_port = ts_free_port();
 	u64			worst = 0;
 
@@ -562,8 +562,8 @@ TEST(RemoteUnreachableNeverBlocksTheSlave)
 	}
 	ASSERT_EQ(worst < 200);	/* three slave requests per round; the PLC's 3 s timeout never shows */
 
-	ASSERT_EQ(elk_remote_info(primary.ctx, "plc", &info), ELK_OK);
-	ASSERT_EQ(!info.ok && !info.has_replied);
+	ASSERT_EQ(ts_remote_health(primary.ctx, "plc", &info), ELK_OK);
+	ASSERT_EQ(info.state != ELK_STATE_UP && !info.has_replied);
 	ASSERT_EQ(info.sent, 1);			/* one in flight, the rest waits */
 	ASSERT_EQ(info.queued == 16 && info.dropped == 12 * 4 - 1 - 16);
 }
@@ -576,7 +576,7 @@ TEST(RemoteDeadPortFailsFastAndRecovers)
 	char			error[1024] = "";
 	elk_client_t*	slave;
 	elk_client_t*	direct;
-	elk_remote_info_t	info;
+	elk_health_t	info;
 	u16			main_port = ts_free_port();
 	u16			plc_port = ts_free_port();
 	u64			end;
@@ -592,11 +592,11 @@ TEST(RemoteDeadPortFailsFastAndRecovers)
 	ASSERT_EQ(elk_client_write_coil(slave, 1, 0, true), ELK_OK);
 	for (end = os_now_ms() + 2000; os_now_ms() < end;)
 	{
-		if (elk_remote_info(primary.ctx, "plc", &info) == ELK_OK && info.failed >= 4)
+		if (ts_remote_health(primary.ctx, "plc", &info) == ELK_OK && info.failed >= 4)
 			break;
 		usleep(5000);
 	}
-	ASSERT_EQ(info.failed == 4 && !info.ok && strstr(info.last_error, "connect") != NULL);
+	ASSERT_EQ(info.failed == 4 && info.state != ELK_STATE_UP && strstr(info.detail, "connect") != NULL);
 	ASSERT_EQ(coil_is(slave, 2, false, 0));
 
 	/* The PLC comes up on that port: the next requests reconnect by themselves. */

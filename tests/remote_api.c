@@ -12,18 +12,18 @@ TS_CONTEXT_PER_TEST(ts_ctx)
 TEST(RemoteApiDeclaresAndReportsRemotes)
 {
 	elk_client_options_t	o = elk_client_options_defaults();
-	elk_remote_info_t	info;
+	elk_health_t	info;
 
 	o.port = 4242;
 	ASSERT_EQ(elk_remote_count(ts_ctx), 0);
 	ASSERT_EQ(elk_context_add_remote(ts_ctx, "plc", &o, 7), ELK_OK);
 	ASSERT_EQ(elk_remote_count(ts_ctx), 1);
-	ASSERT_EQ(elk_remote_info(ts_ctx, "plc", &info), ELK_OK);
-	ASSERT_EQ(!info.ok && !info.has_replied && info.unit_id == 7 && info.sent == 0);
-	ASSERT_EQ(info.endpoint, "tcp 127.0.0.1:4242");
-	ASSERT_EQ(elk_remote_info_at(ts_ctx, 0, &info) == ELK_OK && strcmp(info.name, "plc") == 0);
-	ASSERT_EQ(elk_remote_info_at(ts_ctx, 1, &info), ELK_ERR_INVALID);
-	ASSERT_EQ(elk_remote_info(ts_ctx, "nope", &info), ELK_ERR_INVALID);
+	ASSERT_EQ(ts_remote_health(ts_ctx, "plc", &info), ELK_OK);
+	ASSERT_EQ(info.state != ELK_STATE_UP && !info.has_replied && info.unit_id == 7 && info.sent == 0);
+	ASSERT_EQ(info.address, "tcp 127.0.0.1:4242");
+	ASSERT_EQ(elk_health_at(ts_ctx, ELK_OBJECT_REMOTE, 0, &info) == ELK_OK && strcmp(info.name, "plc") == 0);
+	ASSERT_EQ(elk_health_at(ts_ctx, ELK_OBJECT_REMOTE, 1, &info), ELK_ERR_INVALID);
+	ASSERT_EQ(ts_remote_health(ts_ctx, "nope", &info), ELK_ERR_INVALID);
 
 	ASSERT_EQ(elk_context_add_remote(ts_ctx, "plc", &o, 1), ELK_ERR_INVALID);		/* duplicate */
 	ASSERT_EQ(strstr(elk_last_error(ts_ctx), "already exists") != NULL);
@@ -57,7 +57,7 @@ TEST(RemoteApiQueuesHostRequests)
 	elk_client_options_t	o = elk_client_options_defaults();
 	elk_endpoint_options_t	so = elk_endpoint_options_defaults();
 	elk_endpoint_t*	silent = NULL;
-	elk_remote_info_t	info;
+	elk_health_t	info;
 	elk_point_t		reg = { .id.modbus.space = ELK_HOLDING, .id.modbus.address = 7, .type = ELK_TYPE_U16 };
 	elk_point_t		bit = { .id.modbus.space = ELK_COIL, .id.modbus.address = 6, .type = ELK_TYPE_BOOL };
 	elk_point_t		text = { .id.modbus.space = ELK_HOLDING, .id.modbus.address = 20, .type = ELK_TYPE_STRING,
@@ -85,7 +85,7 @@ TEST(RemoteApiQueuesHostRequests)
 	ASSERT_EQ(ts_remote_write16(ts_ctx, "plc", 2, ELK_COIL, 4, 1), ELK_OK);
 	ASSERT_EQ(ts_remote_read16(ts_ctx, "plc", 0, ELK_INPUT, 3, dev, ELK_HOLDING, 7), ELK_OK);
 	ASSERT_EQ(ts_remote_read16(ts_ctx, "plc", 0, ELK_DISCRETE, 2, dev, ELK_COIL, 6), ELK_OK);
-	ASSERT_EQ(elk_remote_info(ts_ctx, "plc", &info), ELK_OK);
+	ASSERT_EQ(ts_remote_health(ts_ctx, "plc", &info), ELK_OK);
 	ASSERT_EQ(info.queued + info.sent, 4);
 
 	ASSERT_EQ(ts_remote_write16(ts_ctx, "nope", 0, ELK_HOLDING, 3, 1), ELK_ERR_INVALID);
@@ -100,7 +100,7 @@ TEST(RemoteApiQueuesHostRequests)
 	ASSERT_EQ(ts_remote_read16(ts_ctx, "plc", 0, ELK_HOLDING, 3, dev, ELK_HOLDING, 20), ELK_ERR_INVALID);	/* string */
 	ASSERT_EQ(ts_remote_read16(ts_ctx, "plc", 0, ELK_HOLDING, 3, stranger, ELK_HOLDING, 7), ELK_ERR_INVALID);
 	ASSERT_EQ(ts_remote_read16(ts_ctx, "plc", 0, ELK_HOLDING, 3, NULL, ELK_HOLDING, 7), ELK_ERR_INVALID);
-	ASSERT_EQ(elk_remote_info(ts_ctx, "plc", &info), ELK_OK);
+	ASSERT_EQ(ts_remote_health(ts_ctx, "plc", &info), ELK_OK);
 	ASSERT_EQ(info.queued + info.sent, 4);
 
 	/* The queue holds 16 behind the one in flight; the rest is refused and counted. */
@@ -108,7 +108,7 @@ TEST(RemoteApiQueuesHostRequests)
 		ASSERT_EQ(ts_remote_write16(ts_ctx, "plc", 0, ELK_HOLDING, 3, (uint16_t)i), ELK_OK);
 	ASSERT_EQ(ts_remote_write16(ts_ctx, "plc", 0, ELK_HOLDING, 3, 99), ELK_ERR_INVALID);
 	ASSERT_EQ(strstr(elk_last_error(ts_ctx), "queue full") != NULL);
-	ASSERT_EQ(elk_remote_info(ts_ctx, "plc", &info), ELK_OK);
+	ASSERT_EQ(ts_remote_health(ts_ctx, "plc", &info), ELK_OK);
 	ASSERT_EQ(info.dropped, 1);
 }
 
@@ -141,7 +141,7 @@ TEST(RemoteApiStepServesRemotesWithoutEndpointsOrDevices)
 	elk_t*			plc = NULL;
 	elk_device_t*		dev = NULL;
 	elk_client_options_t	o = elk_client_options_defaults();
-	elk_remote_info_t	info = { 0 };
+	elk_health_t	info = { 0 };
 	elk_poll_fd_t		fds[8];
 	size_t			n = 0;
 	int			timeout = -1;
@@ -166,9 +166,9 @@ TEST(RemoteApiStepServesRemotesWithoutEndpointsOrDevices)
 	{
 		ASSERT_EQ(elk_step(plc, 0), ELK_STEP_CONTINUE);
 		ASSERT_EQ(elk_step(ts_ctx, 10), ELK_STEP_CONTINUE);
-		ASSERT_EQ(elk_remote_info(ts_ctx, "plc", &info), ELK_OK);
+		ASSERT_EQ(ts_remote_health(ts_ctx, "plc", &info), ELK_OK);
 	}
-	ASSERT(info.ok && info.sent == 1);
+	ASSERT(info.state == ELK_STATE_UP && info.sent == 1);
 	ASSERT_EQ(ts_get_number(dev, ELK_HOLDING, 3, &value), ELK_OK);
 	ASSERT_EQ(value, 42.0);
 
@@ -194,7 +194,7 @@ TEST(RemoteApiRunWithoutAnEndpointWaitsWithoutTheLock)
 	elk_t*			plc = NULL;
 	elk_device_t*		dev = NULL;
 	elk_client_options_t	o = elk_client_options_defaults();
-	elk_remote_info_t	info = { 0 };
+	elk_health_t	info = { 0 };
 	pthread_t		thread;
 	uint16_t		port = 0;
 	u64			start;
@@ -211,7 +211,7 @@ TEST(RemoteApiRunWithoutAnEndpointWaitsWithoutTheLock)
 	ASSERT_EQ(pthread_create(&thread, NULL, run_context, ts_ctx), 0);
 	start = elk_now_ms();
 	for (u32 i = 0; i < 100; i++)
-		(void)elk_remote_info(ts_ctx, "plc", &info);
+		(void)ts_remote_health(ts_ctx, "plc", &info);
 	took = elk_now_ms() - start;
 	elk_stop(ts_ctx);
 	pthread_join(thread, NULL);
@@ -264,13 +264,13 @@ typed_plc_create(uint16_t* port, elk_device_t** dev)
 static void
 typed_run(elk_t* plc, uint64_t replies)
 {
-	elk_remote_info_t	info = { 0 };
+	elk_health_t	info = { 0 };
 
 	for (uint32_t i = 0; i < 600 && info.replied < replies; i++)
 	{
 		(void)elk_step(plc, 0);
 		(void)elk_step(ts_ctx, 5);
-		(void)elk_remote_info(ts_ctx, "plc", &info);
+		(void)ts_remote_health(ts_ctx, "plc", &info);
 	}
 }
 

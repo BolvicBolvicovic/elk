@@ -27,7 +27,6 @@ main(void)
 	typedef elk_fault_t FL;
 	typedef elk_fault_target_t FT;
 	typedef elk_custom_fault_t CU;
-	typedef elk_remote_info_t RI;
 	typedef elk_health_t HE;
 	typedef elk_value_t VL;
 	typedef elk_target_t TG;
@@ -118,10 +117,8 @@ main(void)
 	SIZE(TG);
 	F(TG, id); F(TG, type); F(TG, word_order); F(TG, byte_order); F(TG, length);
 	SIZE(HE);
-	F(HE, kind); F(HE, name); F(HE, state); F(HE, since_ms); F(HE, changes); F(HE, detail);
-	SIZE(RI);
-	F(RI, name); F(RI, endpoint); F(RI, unit_id); F(RI, ok); F(RI, has_replied); F(RI, age_ms); F(RI, sent);
-	F(RI, replied); F(RI, failed); F(RI, dropped); F(RI, queued); F(RI, last_error);
+	F(HE, kind); F(HE, name); F(HE, state); F(HE, since_ms); F(HE, changes); F(HE, detail); F(HE, address); F(HE, unit_id);
+	F(HE, has_replied); F(HE, age_ms); F(HE, sent); F(HE, replied); F(HE, failed); F(HE, dropped); F(HE, queued);
 	typedef elk_device_options_t DO;
 	typedef elk_remote_options_t RO;
 	typedef elk_options_t OP;

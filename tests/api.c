@@ -555,7 +555,7 @@ TEST(ApiBuildDeclaresRemotes)
 	elk_client_options_t	options = ELK_CLIENT_OPTIONS_INIT(.port = 4242);
 	elk_remote_options_t	remote = { 0 };
 	const elk_options_t	desc = { .remotes = &remote, .remote_count = 1 };
-	elk_remote_info_t	info;
+	elk_health_t	info;
 
 	remote.name = "plc";
 	remote.options = options;
@@ -563,7 +563,7 @@ TEST(ApiBuildDeclaresRemotes)
 	ASSERT_EQ(elk_build(&ctx, &desc), ELK_OK);
 	DEFER(ts_defer_destroy, &ctx);
 	ASSERT_EQ(elk_remote_count(ctx), 1);
-	ASSERT_EQ(elk_remote_info(ctx, "plc", &info), ELK_OK);
+	ASSERT_EQ(ts_remote_health(ctx, "plc", &info), ELK_OK);
 	ASSERT_EQ(info.unit_id, 3);
 }
 
@@ -2867,7 +2867,7 @@ TEST(ApiRemoveRemoteKeepsTheOthersAndRefusesWhileADeviceUsesIt)
 {
 	elk_device_t*		gateway = NULL;
 	elk_client_options_t	co      = elk_client_options_defaults();
-	elk_remote_info_t	info;
+	elk_health_t	info;
 	elk_device_info_t	dinfo;
 
 	co.port = 1;
@@ -2885,12 +2885,12 @@ TEST(ApiRemoveRemoteKeepsTheOthersAndRefusesWhileADeviceUsesIt)
 
 	ASSERT_EQ(elk_remove_remote(ts_ctx, "one"), ELK_OK);
 	ASSERT_EQ(elk_remote_count(ts_ctx), 2);
-	ASSERT_EQ(elk_remote_info(ts_ctx, "one", &info), ELK_ERR_INVALID);
-	ASSERT_EQ(elk_remote_info_at(ts_ctx, 0, &info), ELK_OK);
+	ASSERT_EQ(ts_remote_health(ts_ctx, "one", &info), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_health_at(ts_ctx, ELK_OBJECT_REMOTE, 0, &info), ELK_OK);
 	ASSERT_EQ(info.name, "two");
-	ASSERT_EQ(elk_remote_info_at(ts_ctx, 1, &info), ELK_OK);
+	ASSERT_EQ(elk_health_at(ts_ctx, ELK_OBJECT_REMOTE, 1, &info), ELK_OK);
 	ASSERT_EQ(info.name, "three");
-	ASSERT_EQ(elk_remote_info_at(ts_ctx, 2, &info), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_health_at(ts_ctx, ELK_OBJECT_REMOTE, 2, &info), ELK_ERR_INVALID);
 	/* The gateway still names its own remote: the others do not move into the freed place. */
 	ASSERT_EQ(elk_remove_remote(ts_ctx, "three"), ELK_OK);
 	ASSERT_EQ(elk_device_info(gateway, &dinfo));

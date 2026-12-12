@@ -2,7 +2,7 @@
 
 Declare a remote on a context and the devices that context serves can write to and read from a real PLC.
 
-A *remote* is a PLC that a context is the master of; point actions and machines of a config use it with `remote-write`, `remote-read`, `remote-ok?` and `remote-age-ms` (see [Remotes](../config/remote/index.md)), and a script with \ref elk::core::Context::remote_write "Context.remote_write()", \ref elk::core::Context::remote_read "Context.remote_read()" and \ref elk::core::Context::remote "Context.remote()". \ref elk::core::Context::add_remote "Context.add_remote()" takes the arguments of a [Client](python-client.md) plus a name; it wraps the [C API](../library/library-remotes.md). \ref elk::core::Context::remove_remote "Context.remove_remote()" removes a remote that no device uses.
+A *remote* is a PLC that a context is the master of; point actions and machines of a config use it with `remote-write`, `remote-read`, `remote-ok?` and `remote-age-ms` (see [Remotes](../config/remote/index.md)), and a script with \ref elk::core::Context::remote_write "Context.remote_write()", \ref elk::core::Context::remote_read "Context.remote_read()" and \ref elk::core::Context::health "Context.health()". \ref elk::core::Context::add_remote "Context.add_remote()" takes the arguments of a [Client](python-client.md) plus a name; it wraps the [C API](../library/library-remotes.md). \ref elk::core::Context::remove_remote "Context.remove_remote()" removes a remote that no device uses.
 
 ```python
 import elk
@@ -51,22 +51,15 @@ This is the `on-write` action of the [Remotes](../config/remote/index.md) exampl
 ## Read its state
 
 ```python
-info = ctx.remote("plc")
-print(info.ok, info.age_ms, info.sent, info.replied, info.failed, info.dropped, info.last_error)
-for r in ctx.remotes:           # in declaration order
-    print(r.name, r.endpoint)
-```
-
-\ref elk::core::RemoteInfo "RemoteInfo" is a snapshot. `age_ms` is None before the first reply. The same numbers are on `/metrics` and `GET /api/remotes` when the HTTP endpoint is on.
-
-## Health of endpoints and remotes
-
-```python
 for h in ctx.health():          # endpoints first, then remotes
     print(h.kind, h.name, h.state.name, h.since_ms, h.changes, h.detail)
+info = ctx.remote("plc")        # the Health of one remote
+print(info.state.name, info.age_ms, info.sent, info.replied, info.failed, info.dropped, info.detail)
+for r in ctx.remotes:           # the remotes, in declaration order
+    print(r.name, r.address)
 ```
 
-\ref elk::core::Health "Health" is a snapshot, with a \ref elk::core::State "State": `UP`, `DOWN` (a restart fault closed the endpoint, a request of the remote failed or its broker connection was lost, `detail` says why), `STOPPED` or `STARTING` (nothing seen yet). A test that pulls one link sees that object go down while the others stay up. See [the C library](../library/library-remotes.md#health-of-endpoints-and-remotes) for how the state is noted.
+\ref elk::core::Health "Health" is a snapshot and the one struct for both kinds, with a \ref elk::core::State "State": `UP`, `DOWN` (a restart fault closed the endpoint, a request of the remote failed or its broker connection was lost), `STOPPED` or `STARTING` (nothing seen yet). `remote()` and `remotes` are `health("remote")` filtered. The counters, `address`, `unit_id` and `age_ms` are for remotes (`age_ms` is None before the first reply); `detail` says why a remote's last request failed. See [the C library](../library/library-remotes.md#read-its-state) for how the state is noted. The same numbers are on `/metrics` and `GET /api/remotes` when the HTTP endpoint is on.
 
 ## See also
 

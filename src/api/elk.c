@@ -601,55 +601,6 @@ elk_remove_remote(elk_t* ctx, const char* name)
 	return ELK_OK;
 }
 
-static elk_result_t
-fill_remote_info(const remote_t* r, elk_remote_info_t* out)
-{
-	u64 now = os_now_ms();
-
-	memset(out, 0, sizeof(*out));
-	snprintf(out->name, sizeof(out->name), "%s", r->name);
-	snprintf(out->endpoint, sizeof(out->endpoint), "%s", r->endpoint);
-	out->unit_id     = r->unit;
-	out->ok          = r->ok;
-	out->has_replied = r->ever;
-	out->age_ms      = r->ever && now > r->last_ok_ms ? now - r->last_ok_ms : 0;
-	out->sent        = r->sent;
-	out->replied     = r->replied;
-	out->failed      = r->failed;
-	out->dropped     = r->dropped;
-	out->queued      = r->count;
-	snprintf(out->last_error, sizeof(out->last_error), "%s", r->error);
-	return ELK_OK;
-}
-
-elk_result_t
-elk_remote_info_at(const elk_t* ctx, size_t index, elk_remote_info_t* out)
-{
-	LOCK(ctx);
-
-	if (!ctx ||
-	    !out ||
-	    index >= remote_hub_live(&ctx->remotes))
-		return ELK_ERR_INVALID;
-	return fill_remote_info(remote_hub_nth(&ctx->remotes, (u32)index), out);
-}
-
-elk_result_t
-elk_remote_info(const elk_t* ctx, const char* name, elk_remote_info_t* out)
-{
-	u32 index;
-	LOCK(ctx);
-
-	if (!ctx ||
-	    !name ||
-	    !out)
-		return ELK_ERR_INVALID;
-	index = remote_hub_find(&ctx->remotes, name);
-	if (index == REMOTE_MAX)
-		return ELK_ERR_INVALID;
-	return fill_remote_info(ctx->remotes.remotes[index], out);
-}
-
 elk_result_t
 elk_health_at(const elk_t* ctx, elk_object_kind_t kind, size_t index, elk_health_t* out)
 {
@@ -690,9 +641,18 @@ elk_health_at(const elk_t* ctx, elk_object_kind_t kind, size_t index, elk_health
 			return ELK_ERR_INVALID;
 		r = remote_hub_nth(&ctx->remotes, (u32)index);
 		snprintf(out->name, sizeof(out->name), "%s", r->name);
-		out->state    = remote_health(r, now, out->detail, sizeof(out->detail));
-		out->since_ms = now - r->health.since_ms;
-		out->changes  = r->health.changes;
+		out->state       = remote_health(r, now, out->detail, sizeof(out->detail));
+		out->since_ms    = now - r->health.since_ms;
+		out->changes     = r->health.changes;
+		snprintf(out->address, sizeof(out->address), "%s", r->endpoint);
+		out->unit_id     = r->unit;
+		out->has_replied = r->ever;
+		out->age_ms      = r->ever && now > r->last_ok_ms ? now - r->last_ok_ms : 0;
+		out->sent        = r->sent;
+		out->replied     = r->replied;
+		out->failed      = r->failed;
+		out->dropped     = r->dropped;
+		out->queued      = r->count;
 		return ELK_OK;
 	}
 	return ELK_ERR_INVALID;

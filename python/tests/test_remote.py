@@ -102,12 +102,12 @@ class MqttRemoteTest(unittest.TestCase):
 
     def test_mqtt_remote_defaults_to_port_1883(self):
         with elk.Context() as ctx:
-            self.assertEqual(ctx.add_remote("broker", transport="mqtt").endpoint, "mqtt 127.0.0.1:1883")
-            self.assertEqual(ctx.add_remote("other", transport="mqtt", port=1884).endpoint,
+            self.assertEqual(ctx.add_remote("broker", transport="mqtt").address, "mqtt 127.0.0.1:1883")
+            self.assertEqual(ctx.add_remote("other", transport="mqtt", port=1884).address,
                              "mqtt 127.0.0.1:1884")
         ctx = elk.Context.build(elk.BuildDesc(remotes=[elk.BuildRemote("broker", {"transport": "mqtt"})]))
         self.addCleanup(ctx.close)
-        self.assertEqual(ctx.remote("broker").endpoint, "mqtt 127.0.0.1:1883")
+        self.assertEqual(ctx.remote("broker").address, "mqtt 127.0.0.1:1883")
 
 
 class RemoteTest(unittest.TestCase):
@@ -128,8 +128,8 @@ class RemoteTest(unittest.TestCase):
         ctx = elk.Context()
         self.addCleanup(ctx.close)
         info = ctx.add_remote("plc", port=plc_port, timeout_ms=500)
-        self.assertEqual((info.name, info.ok, info.age_ms, info.sent, info.unit_id), ("plc", False, None, 0, 1))
-        self.assertEqual(info.endpoint, f"tcp 127.0.0.1:{plc_port}")
+        self.assertEqual((info.name, info.state, info.age_ms, info.sent, info.unit_id), ("plc", elk.State.STARTING, None, 0, 1))
+        self.assertEqual(info.address, f"tcp 127.0.0.1:{plc_port}")
         with tempfile.NamedTemporaryFile("w", suffix=".scm", delete=False) as f:
             f.write(CONFIG)
         self.addCleanup(os.unlink, f.name)
@@ -145,7 +145,7 @@ class RemoteTest(unittest.TestCase):
             self.assertTrue(wait_for(lambda: slave.read_holding_registers(7, 1, unit=1) == [1234]))
             self.assertTrue(wait_for(lambda: slave.read_coils(2, 1, unit=1) == [True]))
         info = ctx.remote("plc")
-        self.assertTrue(info.ok)
+        self.assertEqual(info.state, elk.State.UP)
         self.assertEqual((info.sent, info.replied, info.failed, info.dropped), (2, 2, 0, 0))
         self.assertIsNotNone(info.age_ms)
         self.assertEqual([r.name for r in ctx.remotes], ["plc"])
@@ -321,8 +321,8 @@ class RemoteTest(unittest.TestCase):
             self.assertLess(time.time() - start, 0.15)
             self.assertTrue(wait_for(lambda: ctx.remote("plc").failed >= 2))
         info = ctx.remote("plc")
-        self.assertFalse(info.ok)
-        self.assertIn("connect", info.last_error)
+        self.assertNotEqual(info.state, elk.State.UP)
+        self.assertIn("connect", info.detail)
 
 
 class GatewayTest(unittest.TestCase):

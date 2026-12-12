@@ -2,7 +2,7 @@
 
 Declare a remote and your devices become the slave side of a chain: your tests talk to the context, the context talks to a real PLC.
 
-A *remote* is a PLC that a context is the master of: point actions and machines of a config write to it with `remote-write`, read it with `remote-read`, and look at `remote-ok?` and `remote-age-ms` (see [Remotes](../config/remote/index.md) for the statements); your program does the same with @ref elk_remote_write "elk_remote_write()", @ref elk_remote_read "elk_remote_read()" and @ref elk_remote_info "elk_remote_info()". A remote is declared in a config file with a `(remote ...)` form or in code with @ref elk_context_add_remote "elk_context_add_remote()"; both give the same thing. @ref elk_remove_remote "elk_remove_remote()" closes it again: it fails while a device still uses the remote (as its gateway, or in a machine, point action or custom fault of a config), so remove that device first. Requests waiting for the remote are dropped, a gateway request in flight is answered with exception 0x0A, and the other remotes keep their order.
+A *remote* is a PLC that a context is the master of: point actions and machines of a config write to it with `remote-write`, read it with `remote-read`, and look at `remote-ok?` and `remote-age-ms` (see [Remotes](../config/remote/index.md) for the statements); your program does the same with @ref elk_remote_write "elk_remote_write()", @ref elk_remote_read "elk_remote_read()" and @ref elk_health_at "elk_health_at()". A remote is declared in a config file with a `(remote ...)` form or in code with @ref elk_context_add_remote "elk_context_add_remote()"; both give the same thing. @ref elk_remove_remote "elk_remove_remote()" closes it again: it fails while a device still uses the remote (as its gateway, or in a machine, point action or custom fault of a config), so remove that device first. Requests waiting for the remote are dropped, a gateway request in flight is answered with exception 0x0A, and the other remotes keep their order.
 
 ## Declare a remote
 
@@ -77,19 +77,6 @@ This is the `on-write` action of the [Remotes](../config/remote/index.md) exampl
 ## Read its state
 
 ```c
-elk_remote_info_t info;
-
-if (elk_remote_info(ctx, "plc", &info) == ELK_OK)
-	printf("%s %s: %s, sent %llu, failed %llu, dropped %llu\n", info.name, info.endpoint,
-	       info.ok ? "up" : "down", (unsigned long long)info.sent,
-	       (unsigned long long)info.failed, (unsigned long long)info.dropped);
-```
-
-@ref elk_remote_count "elk_remote_count()" and @ref elk_remote_info_at "elk_remote_info_at()" walk them in declaration order. The same numbers are on `/metrics` and `GET /api/remotes` when the HTTP endpoint is on.
-
-## Health of endpoints and remotes
-
-```c
 elk_health_t h;
 
 for (elk_object_kind_t kind = ELK_OBJECT_ENDPOINT; kind <= ELK_OBJECT_REMOTE; kind++)
@@ -99,7 +86,11 @@ for (elk_object_kind_t kind = ELK_OBJECT_ENDPOINT; kind <= ELK_OBJECT_REMOTE; ki
 		       h.detail[0] ? ": " : "", h.detail);
 ```
 
-@ref elk_health_at "elk_health_at()" reads where one endpoint or remote is: `ELK_STATE_UP` (an endpoint serves; a remote's last request got a reply, or the broker accepted the MQTT session), `ELK_STATE_DOWN` (an endpoint held closed by a [restart fault](../config/faults/restart.md); a remote whose last request failed, or whose broker connection was lost, with the reason in `detail`), `ELK_STATE_STOPPED` (an endpoint that was stopped) and `ELK_STATE_STARTING` (nothing seen yet: a remote nobody asked, a broker not reached). `since_ms` is the time in that state and `changes` counts the transitions, so a test that pulls one link sees that object go down while the others stay up. The state is noted on every step of the context and at the call, so a change shorter than one step can be missed, and a remote that is never asked anything stays `ELK_STATE_STARTING`. @ref elk_state_name "elk_state_name()" gives the name.
+@ref elk_health_at "elk_health_at()" is the one way to read where an endpoint or a remote is, and a remote's counters. The state is `ELK_STATE_UP` (an endpoint serves; a remote's last request got a reply, a Modbus exception included, or the broker accepted the MQTT session), `ELK_STATE_DOWN` (an endpoint held closed by a [restart fault](../config/faults/restart.md); a remote whose last request failed, or whose broker connection was lost), `ELK_STATE_STOPPED` (an endpoint that was stopped) or `ELK_STATE_STARTING` (nothing seen yet: a remote nobody asked, a broker not reached). `since_ms` is the time in that state and `changes` counts the transitions, so a test that pulls one link sees that object go down while the others stay up.
+
+For a remote the same struct carries `address` (for example `tcp 127.0.0.1:4242`), `unit_id`, `has_replied` and `age_ms` (the time since the last reply), the counters `sent`, `replied`, `failed`, `dropped` and `queued`, and in `detail` why the last request failed. They are 0 or empty for an endpoint. @ref elk_remote_count "elk_remote_count()" says how many remotes there are, and they come in declaration order. The same numbers are on `/metrics` and `GET /api/remotes` when the HTTP endpoint is on.
+
+The state is noted on every step of the context and at the call, so a change shorter than one step can be missed, and a remote that is never asked anything stays `ELK_STATE_STARTING`. @ref elk_state_name "elk_state_name()" gives the name.
 
 ## See also
 

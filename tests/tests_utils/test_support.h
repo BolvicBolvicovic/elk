@@ -8,6 +8,7 @@
 #include "vlib/bits.h"
 #include "vlib/c_types.h"
 #include <stdbool.h>
+#include <string.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <sys/types.h>
@@ -178,6 +179,18 @@ ts_remote_read16(elk_t* ctx, const char* name, uint8_t unit, elk_space_t space, 
 				   .type = space == ELK_COIL || space == ELK_DISCRETE ? ELK_TYPE_BOOL : ELK_TYPE_U16 };
 
 	return elk_remote_read(ctx, name, unit, &target, dev, into_space, into_address);
+}
+
+/** The health of the remote called @p name; ELK_ERR_INVALID when the context has none of that name. */
+static inline elk_result_t
+ts_remote_health(const elk_t* ctx, const char* name, elk_health_t* out)
+{
+	for (size_t i = 0; elk_health_at(ctx, ELK_OBJECT_REMOTE, i, out) == ELK_OK; i++)
+	{
+		if (strcmp(out->name, name) == 0)
+			return ELK_OK;
+	}
+	return ELK_ERR_INVALID;
 }
 
 #endif

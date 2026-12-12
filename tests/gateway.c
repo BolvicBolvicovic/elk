@@ -184,7 +184,7 @@ TEST(GatewayForwardsReadsAndWrites)
 	uint16_t		regs[2] = { 11, 22 };
 	uint8_t			bit = 2;
 	uint8_t			exc = 0;
-	elk_remote_info_t	info;
+	elk_health_t	info;
 
 	DEFER(svc_stop, &plc);
 	DEFER(svc_stop, &gw);
@@ -207,7 +207,7 @@ TEST(GatewayForwardsReadsAndWrites)
 	ASSERT_EQ(elk_client_write_coil(c, 1, 4, true), ELK_OK);
 	ASSERT_EQ(elk_client_read_coils(c, 1, 4, 1, &bit), ELK_OK);
 	ASSERT_EQ(bit, 1);
-	ASSERT_EQ(elk_remote_info(gw.ctx, "plc", &info), ELK_OK);
+	ASSERT_EQ(ts_remote_health(gw.ctx, "plc", &info), ELK_OK);
 	ASSERT_EQ(info.sent, 5);
 	ASSERT_EQ(info.replied, 5);
 	ASSERT_EQ(info.failed, 0);
@@ -360,7 +360,7 @@ TEST(GatewayAnswersServerBusyWhenTheRemoteQueueIsFull)
 	svc_t			silent = { 0 };
 	svc_t			gw = { 0 };
 	elk_client_t*	c;
-	elk_remote_info_t	info;
+	elk_health_t	info;
 	uint16_t		v = 0;
 	uint8_t			exc = 0;
 
@@ -376,7 +376,7 @@ TEST(GatewayAnswersServerBusyWhenTheRemoteQueueIsFull)
 	ASSERT_EQ(c != NULL);
 	ASSERT_EQ(read_holding(c, 1, 3, &v, &exc), ELK_ERR_EXCEPTION);
 	ASSERT_EQ(exc, 6);
-	ASSERT_EQ(elk_remote_info(gw.ctx, "plc", &info), ELK_OK);
+	ASSERT_EQ(ts_remote_health(gw.ctx, "plc", &info), ELK_OK);
 	ASSERT_EQ(info.dropped, 1);
 }
 

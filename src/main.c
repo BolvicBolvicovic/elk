@@ -705,10 +705,10 @@ print_remotes(elk_t* ctx)
 {
 	for (size_t i = 0; i < elk_remote_count(ctx); i++)
 	{
-		elk_remote_info_t remote;
+		elk_health_t remote;
 
-		if (elk_remote_info_at(ctx, i, &remote) == ELK_OK)
-			printf("remote %s: %s, unit %u\n", remote.name, remote.endpoint, remote.unit_id);
+		if (elk_health_at(ctx, ELK_OBJECT_REMOTE, i, &remote) == ELK_OK)
+			printf("remote %s: %s, unit %u\n", remote.name, remote.address, remote.unit_id);
 	}
 }
 

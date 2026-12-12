@@ -980,48 +980,22 @@ class DeviceInfo:
 
 
 @dataclass
-class RemoteInfo:
-    """@brief State and counters of one remote (a PLC the context is the master of), from Context.remotes.
-    @param name Name the actions use, for example `"plc"`.
-    @param endpoint Where it is, for example `"tcp 127.0.0.1:4242"`.
-    @param unit_id Unit id of calls that do not name one.
-    @param ok True while the last request got a reply (a Modbus exception counts).
-    @param age_ms Milliseconds since that reply; None before the first one.
-    @param sent Requests started.
-    @param replied Requests answered without an exception.
-    @param failed Timeouts, connection errors, malformed replies and exceptions.
-    @param dropped Requests refused because the queue (16) was full.
-    @param queued Requests waiting behind the one in flight.
-    @param last_error Why the last failed request failed; `""` when it did not.
-    """
-    name: str
-    endpoint: str
-    unit_id: int
-    ok: bool
-    age_ms: Optional[int]
-    sent: int
-    replied: int
-    failed: int
-    dropped: int
-    queued: int
-    last_error: str
-
-    @classmethod
-    def _from_c(cls, c) -> "RemoteInfo":
-        return cls(c.name.decode(errors="replace"), c.endpoint.decode(errors="replace"), c.unit_id,
-                   bool(c.ok), c.age_ms if c.has_replied else None, c.sent, c.replied, c.failed,
-                   c.dropped, c.queued, c.last_error.decode(errors="replace"))
-
-
-@dataclass
 class Health:
-    """@brief The health of one endpoint or remote, from Context.health().
+    """@brief The health of one endpoint or remote (a PLC the context is the master of, or an MQTT broker), from Context.health(): the one way to read the state of either.
     @param kind `"endpoint"` or `"remote"`.
-    @param name The endpoint id or the remote name.
+    @param name The endpoint id, or the name a remote's actions use, for example `"plc"`.
     @param state Where it is, a State.
     @param since_ms Milliseconds in that state.
     @param changes State changes since it was created; leaving `State.STARTING` is the first.
-    @param detail Why it is down or stopped; `""` when up.
+    @param detail A remote: why its last request failed, `""` when it did not. An endpoint: why it is down or stopped.
+    @param address A remote: where it is, for example `"tcp 127.0.0.1:4242"`; `""` for an endpoint.
+    @param unit_id A remote: the unit id of calls that do not name one; 0 for an endpoint.
+    @param age_ms A remote: milliseconds since its last reply; None before the first one and for an endpoint.
+    @param sent A remote: requests started.
+    @param replied A remote: requests answered without an exception.
+    @param failed A remote: timeouts, connection errors, malformed replies and exceptions.
+    @param dropped A remote: requests refused because the queue (16) was full.
+    @param queued A remote: requests waiting behind the one in flight.
     """
     kind: str
     name: str
@@ -1029,11 +1003,21 @@ class Health:
     since_ms: int
     changes: int
     detail: str
+    address: str
+    unit_id: int
+    age_ms: Optional[int]
+    sent: int
+    replied: int
+    failed: int
+    dropped: int
+    queued: int
 
     @classmethod
     def _from_c(cls, c) -> "Health":
         return cls("remote" if c.kind else "endpoint", c.name.decode(errors="replace"), State(c.state),
-                   c.since_ms, c.changes, c.detail.decode(errors="replace"))
+                   c.since_ms, c.changes, c.detail.decode(errors="replace"), c.address.decode(errors="replace"),
+                   c.unit_id, c.age_ms if c.has_replied else None, c.sent, c.replied, c.failed, c.dropped,
+                   c.queued)
 
 
 @dataclass
@@ -3277,7 +3261,7 @@ class Context:
                    tls_cert_file: Optional[str] = None, tls_key_file: Optional[str] = None,
                    tls_server_name: Optional[str] = None, tls_verify: bool = True,
                    rs485: Optional[Rs485Options] = None, retain: bool = False,
-                   username: Optional[str] = None, password: Optional[str] = None) -> RemoteInfo:
+                   username: Optional[str] = None, password: Optional[str] = None) -> Health:
         """@brief Declares a remote: a real PLC this context is the master of (the `(remote ...)` form of a config).
 
         Point actions and machines reach it with `remote-write`, `remote-read`, `remote-ok?` and
@@ -3325,31 +3309,29 @@ class Context:
             return self.remote(name)
 
     @property
-    def remotes(self) -> List[RemoteInfo]:
-        """@brief The state of every remote, in declaration order (config files first as they were read).
+    def remotes(self) -> List[Health]:
+        """@brief The health of every remote, in declaration order (config files first as they were read): `health("remote")`.
         """
-        with self._lock:
-            self._check_open()
-            out = []
-            for i in range(lib.elk_remote_count(self._h)):
-                info = _lib.RemoteInfoC()
-                if lib.elk_remote_info_at(self._h, i, ctypes.byref(info)) == 0:
-                    out.append(RemoteInfo._from_c(info))
-            return out
+        return self.health("remote")
 
-    def health(self) -> List[Health]:
+    def health(self, kind: Optional[str] = None) -> List[Health]:
         """@brief The health of every endpoint and then every remote, so that a test that pulls one link sees
         that object go down while the others stay up.
+        @param kind `"endpoint"` or `"remote"` to list one kind; None lists both.
         @return A snapshot, endpoints first, each kind in creation order; call again for fresh states.
+        @throws ElkError If `kind` is not one of those.
         """
+        kinds = {"endpoint": (0,), "remote": (1,), None: (0, 1)}
+        if kind not in kinds:
+            raise ElkError(f"kind must be 'endpoint', 'remote' or None, got {kind!r}")
         with self._lock:
             self._check_open()
             out = []
-            for kind in (0, 1):
+            for number in kinds[kind]:
                 index = 0
                 while True:
                     item = _lib.HealthC()
-                    if lib.elk_health_at(self._h, kind, index, ctypes.byref(item)) != 0:
+                    if lib.elk_health_at(self._h, number, index, ctypes.byref(item)) != 0:
                         break
                     out.append(Health._from_c(item))
                     index += 1
@@ -3370,19 +3352,16 @@ class Context:
             if code:
                 raise _fail(self._h, code, f"cannot remove remote {name!r}")
 
-    def remote(self, name: str) -> RemoteInfo:
-        """@brief The state of the remote called `name`.
+    def remote(self, name: str) -> Health:
+        """@brief The health of the remote called `name`.
         @param name Remote name.
         @return A snapshot; call again for fresh counters.
         @throws ElkError If there is no such remote.
         """
-        with self._lock:
-            self._check_open()
-            info = _lib.RemoteInfoC()
-            code = lib.elk_remote_info(self._h, _text(name), ctypes.byref(info))
-            if code:
-                raise ElkError(f"no remote named {name!r}", Status(code))
-            return RemoteInfo._from_c(info)
+        for item in self.health("remote"):
+            if item.name == name:
+                return item
+        raise ElkError(f"no remote named {name!r}", Status.INVALID)
 
     def remote_write(self, name: str, space, address: int, value, unit: Optional[int] = None,
                      type="u16", word_order="high-first", byte_order="big") -> None:

@@ -319,23 +319,6 @@ class MessageC(ctypes.Structure):
                 ("time_ms", ctypes.c_uint64)]
 
 
-class RemoteInfoC(ctypes.Structure):
-    _fields_ = [
-        ("name", ctypes.c_char * 32),
-        ("endpoint", ctypes.c_char * 96),
-        ("unit_id", ctypes.c_uint8),
-        ("ok", ctypes.c_bool),
-        ("has_replied", ctypes.c_bool),
-        ("age_ms", ctypes.c_uint64),
-        ("sent", ctypes.c_uint64),
-        ("replied", ctypes.c_uint64),
-        ("failed", ctypes.c_uint64),
-        ("dropped", ctypes.c_uint64),
-        ("queued", ctypes.c_uint32),
-        ("last_error", ctypes.c_char * 256),
-    ]
-
-
 class HealthC(ctypes.Structure):
     _fields_ = [
         ("kind", ctypes.c_int),
@@ -344,6 +327,15 @@ class HealthC(ctypes.Structure):
         ("since_ms", ctypes.c_uint64),
         ("changes", ctypes.c_uint64),
         ("detail", ctypes.c_char * 256),
+        ("address", ctypes.c_char * 96),
+        ("unit_id", ctypes.c_uint8),
+        ("has_replied", ctypes.c_bool),
+        ("age_ms", ctypes.c_uint64),
+        ("sent", ctypes.c_uint64),
+        ("replied", ctypes.c_uint64),
+        ("failed", ctypes.c_uint64),
+        ("dropped", ctypes.c_uint64),
+        ("queued", ctypes.c_uint32),
     ]
 
 
@@ -645,8 +637,6 @@ _sig("elk_client_open", _c.c_int, _p(ClientOptionsC), _p(_ptr))
 _sig("elk_context_add_remote", _c.c_int, _ptr, _c.c_char_p, _p(ClientOptionsC), _c.c_uint8)
 _sig("elk_remove_remote", _c.c_int, _ptr, _c.c_char_p)
 _sig("elk_remote_count", _c.c_size_t, _ptr)
-_sig("elk_remote_info", _c.c_int, _ptr, _c.c_char_p, _p(RemoteInfoC))
-_sig("elk_remote_info_at", _c.c_int, _ptr, _c.c_size_t, _p(RemoteInfoC))
 _sig("elk_health_at", _c.c_int, _ptr, _c.c_int, _c.c_size_t, _p(HealthC))
 _sig("elk_remote_write", _c.c_int, _ptr, _c.c_char_p, _c.c_uint8, _p(TargetC), _p(ValueC))
 _sig("elk_remote_read", _c.c_int, _ptr, _c.c_char_p, _c.c_uint8, _p(TargetC), _ptr, _c.c_int, _c.c_uint32)

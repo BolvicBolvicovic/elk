@@ -123,7 +123,7 @@ const char*	remote_hub_add_mqtt(remote_hub_t* hub, arena_t* arena, const char* n
  *        MQTT publisher: while the broker accepted the session), DOWN once a request failed (or the
  *        broker connection was lost or refused), STARTING before either.
  *
- * @p detail (of @p cap bytes) receives why it is down, "" otherwise.
+ * @p detail (of @p cap bytes) receives why the last request failed (a broker remote: why it is down), "" otherwise.
  */
 elk_state_t	remote_health(remote_t* r, u64 now_ms, char* detail, u32 cap);
 
