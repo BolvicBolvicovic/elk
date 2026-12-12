@@ -122,6 +122,31 @@ options = elk.EndpointOptions(transport="rtu-tcp", port=1502)  # instead of the 
 
 [Transports](../transports/transports.md) lists the modes and what each one needs.
 
+## Publish it to a broker as well
+
+A server is only one way to reach a device. The data logger of our team reads from an MQTT broker, not from
+Modbus, so let's publish the station there too. The device does not change: it gets one more id, and elk
+gets one more connection. Because elk is the one who connects to the broker, the broker is a `remote`, not an
+endpoint:
+
+```scheme
+(endpoint "default-tcp" (transport tcp) (port 1502))
+(remote "broker" (transport mqtt) (address "127.0.0.1") (port 1883))
+
+(device "pump-station"
+  (id (modbus 1) (mqtt "/pump-station"))
+  (point "input-0" (id (modbus (input 0)) (mqtt "/level")) readable (type float32) (static 2.5))
+  (point "discrete-2" (id (modbus (discrete 2)) (mqtt "/pump-running")) readable))
+```
+
+This small config keeps two points of the station. Each has its Modbus address and now an MQTT topic. A
+client subscribed to the broker sees the values at `127.0.0.1:1883/pump-station/level` and
+`127.0.0.1:1883/pump-station/pump-running`, and a new value arrives whenever a point changes. Points without an
+`(mqtt ...)` id stay Modbus only. The details, and what to do when nothing arrives, are in
+[Publish a device to MQTT](../mqtt-publish.md); the C and Python calls are in
+[remotes in C](../library/library-remotes.md#an-mqtt-broker-is-a-remote-too) and
+[in Python](../python/python-remotes.md#an-mqtt-broker-is-a-remote-too).
+
 ## Read it with a client
 
 Any Modbus client can talk to `127.0.0.1:1502`, unit 1. The Python script above already is one: it reads the
