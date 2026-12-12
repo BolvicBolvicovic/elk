@@ -1,0 +1,168 @@
+/**
+ * @file
+ * @brief What the files of the public C API share: the context and endpoint structs, LOCK() and
+ *        the helpers they all use.
+ *
+ * Nothing outside src/api includes this.
+ */
+#ifndef API_ELK_INTERNAL_H
+#define API_ELK_INTERNAL_H
+
+#include "elk.h"
+#include "api/remote.h"
+#include "util/name.h"
+#include "util/rs485.h"
+#include "build_config.h"
+#include "client/client.h"
+#include "device/action.h"
+#include "device/device.h"
+#include "device/point_options.h"
+#include "modbus/pdu.h"
+#include "net/net_link.h"
+#include "net/net_obs.h"
+#include "proto/rtu_framer.h"
+#include "os/os_console.h"
+#include "os/os_mutex.h"
+#include "os/os_socket.h"
+#include "os/os_time.h"
+#include "endpoint/endpoint.h"
+#include "util/log.h"
+#include "util/mqtt_wire.h"
+#include "tui/tui.h"
+#include "vlib/arena.h"
+#include "vlib/macros.h"
+#if WITH_CONFIG
+#include "config/config.h"
+#include "vlib/readfile.h"
+#endif
+#include <math.h>
+#include <stdarg.h>
+#include <stdatomic.h>
+#include <stdio.h>
+#include <string.h>
+
+/**
+ * @brief An endpoint slot.
+ *
+ * Slots are reused after close because arena memory cannot be freed one by one. Strings of the
+ * options are copied into `strings` (elk_endpoint_check() validates into a stack copy of the
+ * same struct).
+ */
+struct elk_endpoint_t
+{
+	endpoint_t	endpoint;
+	elk_t*	ctx;
+	bool		in_use;
+	device_t*	devices[ENDPOINT_MAX_DEVICES];	/**< the devices this endpoint serves, fixed at creation */
+	u32		device_count;
+	elk_frame_fn	frame_fn;	/**< frame hook of the host, or NULL */
+	void*		frame_user;
+	elk_connection_fn conn_fn;	/**< connection hook of the host, or NULL */
+	void*		conn_user;
+	endpoint_options_t options;	/**< as created; its strings point into `strings` */
+	/** @brief Copies of the option strings, so they outlive the caller's buffers. */
+	struct strings_t
+	{
+		char	id[ENDPOINT_ID_MAX];
+		char	bind[ENDPOINT_BIND_MAX];
+		char	http_bind[ENDPOINT_BIND_MAX];
+		char	http_hosts[NET_OBS_HOSTS_MAX];
+		char	path[ENDPOINT_PATH_MAX];
+		char	certificate[ENDPOINT_TLS_PATH_MAX];
+		char	private_key[ENDPOINT_TLS_PATH_MAX];
+		char	ca_certificate[ENDPOINT_TLS_PATH_MAX];
+		char	tls1_2_ciphers[ENDPOINT_TLS_CIPHER_MAX];
+		char	tls1_3_ciphersuites[ENDPOINT_TLS_CIPHER_MAX];
+	} strings;
+};
+
+/** @brief State of one context: its arena, the loaded config, devices and endpoint slots. */
+struct elk_t
+{
+	arena_t*	arena;
+#if WITH_CONFIG
+	config_t	config;		/**< last loaded file: server sections only are used */
+	bool		has_config;
+#endif
+	net_poll_group_t group;		/**< scratch of the shared wait of elk_step() */
+	tui_t		tui;		/**< live register TUI, open while an endpoint asked for it */
+	remote_hub_t	remotes;	/**< PLCs the context is the master of, see elk_context_add_remote() */
+	device_t*	devices[ENDPOINT_MAX_DEVICES];
+	u32		device_count;
+	device_t*	spare[ENDPOINT_MAX_DEVICES];	/**< removed devices, taken again by elk_add_device() (the arena cannot free them) */
+	u32		spare_count;
+	os_stop_flag_t	stopped;	/**< elk_stop() was called: the next elk_step() reports done and clears it */
+	elk_endpoint_t* endpoints[ELK_MAX_ENDPOINTS];
+	char		error[1024];	/**< message of the last failed call; empty if none */
+	os_mutex_t	lock;		/**< recursive; held by every call that touches the context, released while a step waits */
+};
+
+/** @brief Locks a context (NULL is a no-op) and hands it back, for LOCK(). */
+static inline elk_t*
+lock_ctx(const elk_t* ctx)
+{
+	if (ctx)
+		os_mutex_lock(&((elk_t*)ctx)->lock);
+	return (elk_t*)ctx;
+}
+
+static inline void
+unlock_ctx(elk_t** held)
+{
+	if (*held)
+		os_mutex_unlock(&(*held)->lock);
+}
+
+/** @brief Holds the context lock until the end of the enclosing function, whatever way it returns. */
+#define LOCK(ctx)	elk_t* lock_guard_ __attribute__((cleanup(unlock_ctx))) = lock_ctx(ctx)
+
+static inline device_t*
+find_device(const elk_t* ctx, u8 unit)
+{
+	for (u32 i = 0; i < ctx->device_count; i++)
+	{
+		if (ctx->devices[i]->unit_id == unit)
+			return ctx->devices[i];
+	}
+	return NULL;
+}
+
+/** @brief Text for people about where a remote is, e.g. "tcp 127.0.0.1:4242". */
+static inline void
+describe_endpoint(const elk_client_options_t* o, char* out, size_t size)
+{
+	const char* mode = elk_transport_name(o->transport);
+
+	if (transport_is(o->transport, TRANSPORT_SERIAL))
+		snprintf(out, size, "%s %s", mode, o->path ? o->path : "");
+	else
+		snprintf(out, size, "%s%s %s:%u", mode, o->tls_enabled ? "+tls" : "",
+			 o->address ? o->address : "127.0.0.1", o->port);
+}
+
+elk_result_t	entry_fail(elk_t* ctx, elk_result_t code, const char* where);
+elk_result_t	remote_open(elk_t* ctx, const char* name, const elk_client_options_t* options,
+				    uint8_t unit_id, elk_client_t** out);
+elk_result_t	remote_commit(elk_t* ctx, const char* name, const elk_client_options_t* options,
+				      uint8_t unit_id, elk_client_t* client);
+
+/* Makes @p dev a device of @p ctx: elk_add_device() and elk_load_config() both end here. */
+static inline void
+device_adopt(elk_t* ctx, device_t* dev)
+{
+	dev->owner      = ctx;
+	dev->remote_ops = &ctx->remotes.ops;
+	ctx->devices[ctx->device_count++] = dev;
+}
+
+/** @brief Records a failure message in the context and returns the code, so callers can `return fail(...)`. */
+elk_result_t	fail(elk_t* ctx, elk_result_t code, const char* fmt, ...) __attribute__((format(printf, 3, 4)));
+
+/** @brief Maps a public endpoint fault and checks it against the transport of the endpoint. */
+elk_result_t	endpoint_fault_from_public(elk_t* ctx, elk_transport_t transport, elk_fault_kind_t kind,
+					   const elk_fault_t* in, fault_t* fault);
+
+/** @brief Creates a context whose arena reserves @p reserve bytes. */
+elk_result_t	context_create(elk_t** out, u32 reserve);
+
+#endif
