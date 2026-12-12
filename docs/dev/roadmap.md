@@ -16,6 +16,21 @@ outstanding work is listed here. When an item is done, document it there and rem
   - Native COM tests on `windows-latest`: install a com0com pair and run `tests/serial_pair.c` with
     `ELK_TEST_SERIAL_PAIR=COMx,COMy` (today COM ports are tested only under Wine, through a PTY pair).
 
+## Maintainability: repeated code and concepts
+
+The code base only grows, so every new option or transport costs more places to change. A scan (`tools/dup_report.py`, which compares lines by shape so a copy with other names still matches) finds
+1.5k repeated lines in `src/` (48k lines) and 1.6k in `tests/` (43k lines), and the list below names the repeated *concepts*, which the line scan cannot see. Ordered by what they save against what they risk; each is one PR, with the tests that exist already as the safety net.
+
+1. **The eight Modbus server modules** (`tcp`, `rtu_tcp`, `ascii_tcp`, `udp`, `rtu_udp`, `ascii_udp`, `rtu`, `ascii`) each declare their own options struct (the same `address`, `port`, `seed`, `devices`, `device_count`, `obs` and a few more), their own `init`, `step`, `stop`, `close` and `run`, and `src/endpoint/endpoint.c` has one `switch` per call over the transports plus 80 lines that copy the endpoint options into each struct. One fat server-options struct and a table of `{init, step, stop, close}` per transport removes the options structs, the switches and the copying (est. 400 to 600 lines of `src/`). The three UDP servers also repeat `datagram/deadline/tick/reset` almost line for line (about 150 lines).
+2. **One rule, several copies**: the remote-name character set is spelled out four times (`api/remote.c` twice, `config/config.c`, `config/config_remote.c`); the limits of a client id, user name and password are checked in the config loader, in `elk_context_add_remote()` and in `client_new()`; `fail(ctx, code, fmt, ...)` exists in four variants (`api/elk.c`, `api/client_api.c`, `api/client_mqtt_api.c`, `client/client.c`). Put each rule in a `util/` function that every surface calls.
+3. **The text of a value for MQTT** is built twice: `mqtt/publisher.c` (`mt_payload`) and `api/client_mqtt_api.c` (`value_to_payload`, `payload_to_value`). One pair in `util/mqtt_wire`.
+4. **Public and internal twins**: `endpoint_options_t` and `elk_endpoint_options_t` (110 lines of `options_to_public()` and `options_from_public()` in `api/elk.c`), `client_options_t` and `elk_client_options_t` (a field-by-field copy), `point_t` and `elk_point_t`. Where the layers allow it the lower layer takes the public struct, as `util/transport.h` already does for the enums.
+5. **Python option lists**: the 25 parameters of a client are written in `Client`, `AsyncClient`, `Context.add_remote()` and `_client_options()`, and each new option (the MQTT `retain`, `username`, `password` were three) touches all four. A `ClientOptions` dataclass like `EndpointOptions` is one place. `AsyncClient` also repeats the 30 methods of `Client` with their docstrings (665 lines); the docs check needs the docstrings, so only a generator that writes them could shrink it.
+6. **`src/api/elk.c` is 3.9k lines** (devices, points, faults, endpoints, remotes, hooks, config in one file): split by object, which does not shrink the code but makes each part reviewable.
+7. **Tests**: the stub MQTT broker is written twice (`tests/mqtt.c`, `tests/mqtt_client.c`, about 200 lines each); every server suite has its own `server_start()` and `client_open()` over the same `ts_` helpers (eight of each); the longest repeated runs are two 218-line blocks of `python/tests/test_client.py` (the same tests for the sync and the asyncio client), then `rtu_udp_server.c`, `rtu_server.c`, `ascii.c`, `pdu.c`, `fault_custom.c` and `api.c`, mostly cases that differ in a constant and fit a table.
+
+Run `tools/dup_report.py` before and after each of these, and when a feature adds a second copy of something.
+
 ## Documentation
 
 Rework the user docs around Diátaxis and one writing voice. Why: pages currently mix modes, so a
