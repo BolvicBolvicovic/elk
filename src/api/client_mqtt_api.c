@@ -22,23 +22,6 @@ enum
 	PAYLOAD_MAX = 256,
 };
 
-/* Records the message on the client and returns `code`, so callers can `return fail(...)`. */
-static elk_result_t __attribute__((format(printf, 3, 4)))
-fail(elk_client_t* client, elk_result_t code, const char* fmt, ...)
-{
-	char		text[160];
-	va_list		ap;
-
-	va_start(ap, fmt);
-	vsnprintf(text, sizeof(text), fmt, ap);
-	va_end(ap);
-	if (client)
-		client_set_error(client, "%s", text);
-	else
-		client_detached_errorf("%s", text);
-	return code;
-}
-
 /* Whether the whole number sign/mag lies in the range of an integer type. */
 static bool
 integer_fits(elk_value_type_t type, bool neg, u64 mag)
@@ -71,9 +54,9 @@ check(elk_client_t* client, const elk_target_t* target, const void* value)
 		return ELK_ERR_INVALID;
 	if (!target->id.mqtt ||
 	    !target->id.mqtt[0])
-		return fail(client, ELK_ERR_INVALID, "an MQTT target needs id.mqtt, the topic");
+		return client_fail(client, ELK_ERR_INVALID, "an MQTT target needs id.mqtt, the topic");
 	if (type > ELK_TYPE_STRING)
-		return fail(client, ELK_ERR_INVALID, "the target has no valid type");
+		return client_fail(client, ELK_ERR_INVALID, "the target has no valid type");
 	return ELK_OK;
 }
 
@@ -90,7 +73,7 @@ payload_to_value(elk_client_t* client, elk_value_type_t type, const u8* payload,
 	{
 		if (!value->text ||
 		    n + 1 > value->text_size)
-			return fail(client, ELK_ERR_INVALID,
+			return client_fail(client, ELK_ERR_INVALID,
 				    "the text buffer is too small: the payload takes %u bytes and a NUL", n);
 		memcpy(value->text, payload, n);
 		value->text[n] = '\0';
@@ -100,7 +83,7 @@ payload_to_value(elk_client_t* client, elk_value_type_t type, const u8* payload,
 	}
 	if (n == 0 ||
 	    n >= sizeof(text))
-		return fail(client, ELK_ERR_FRAME, "the payload is not a number or bool of at most %u bytes",
+		return client_fail(client, ELK_ERR_FRAME, "the payload is not a number or bool of at most %u bytes",
 			    (unsigned)sizeof(text) - 1);
 	memcpy(text, payload, n);
 	text[n] = '\0';
@@ -110,7 +93,7 @@ payload_to_value(elk_client_t* client, elk_value_type_t type, const u8* payload,
 	{
 		if (strcmp(text, "true") != 0 && strcmp(text, "1") != 0 &&
 		    strcmp(text, "false") != 0 && strcmp(text, "0") != 0)
-			return fail(client, ELK_ERR_FRAME, "the payload '%s' is not a bool (true, false, 1 or 0)", text);
+			return client_fail(client, ELK_ERR_FRAME, "the payload '%s' is not a bool (true, false, 1 or 0)", text);
 		value->value.as_bool = text[0] == 't' || text[0] == '1';
 		return ELK_OK;
 	}
@@ -121,7 +104,7 @@ payload_to_value(elk_client_t* client, elk_value_type_t type, const u8* payload,
 
 		if (end == text ||
 		    *end != '\0')
-			return fail(client, ELK_ERR_FRAME, "the payload '%s' is not a number", text);
+			return client_fail(client, ELK_ERR_FRAME, "the payload '%s' is not a number", text);
 		if (type == ELK_TYPE_F32)
 			value->value.as_f32 = (float)d;
 		else
@@ -131,17 +114,17 @@ payload_to_value(elk_client_t* client, elk_value_type_t type, const u8* payload,
 	neg = text[0] == '-';
 	if (text[neg] < '0' ||
 	    text[neg] > '9')
-		return fail(client, ELK_ERR_FRAME, "the payload '%s' is not a whole number", text);
+		return client_fail(client, ELK_ERR_FRAME, "the payload '%s' is not a whole number", text);
 	for (const char* d = text + neg; *d; d++)
 	{
 		if (*d < '0' ||
 		    *d > '9' ||
 		    mag > (UINT64_MAX - (u64)(*d - '0')) / 10)
-			return fail(client, ELK_ERR_FRAME, "the payload '%s' is not a whole number in the range of the type", text);
+			return client_fail(client, ELK_ERR_FRAME, "the payload '%s' is not a whole number in the range of the type", text);
 		mag = mag * 10 + (u64)(*d - '0');
 	}
 	if (!integer_fits(type, neg, mag))
-		return fail(client, ELK_ERR_FRAME, "the payload '%s' is not a whole number in the range of the type", text);
+		return client_fail(client, ELK_ERR_FRAME, "the payload '%s' is not a whole number in the range of the type", text);
 	{
 		s64	s = (s64)(neg ? (u64)0 - mag : mag);
 
@@ -171,7 +154,7 @@ value_to_payload(elk_client_t* client, elk_value_type_t type, const elk_value_t*
 
 	if ((unsigned)value->type != (unsigned)type)
 	{
-		fail(client, ELK_ERR_INVALID, "the value is not of the type of the target");
+		client_fail(client, ELK_ERR_INVALID, "the value is not of the type of the target");
 		return 0;
 	}
 	switch (type)
@@ -183,19 +166,19 @@ value_to_payload(elk_client_t* client, elk_value_type_t type, const elk_value_t*
 			if (n == 0 ||
 			    n > 200)
 			{
-				fail(client, ELK_ERR_INVALID, "a text is 1 to 200 bytes");
+				client_fail(client, ELK_ERR_INVALID, "a text is 1 to 200 bytes");
 				return 0;
 			}
 			memcpy(out, value->text, n);
 			return (u32)n;
 		}
-		case ELK_TYPE_BOOL:	snprintf(text, sizeof(text), "%s", value->value.as_bool ? "true" : "false"); break;
-		case ELK_TYPE_U16:	snprintf(text, sizeof(text), "%u", (unsigned)value->value.as_u16); break;
-		case ELK_TYPE_S16:	snprintf(text, sizeof(text), "%d", (int)value->value.as_s16); break;
-		case ELK_TYPE_U32:	snprintf(text, sizeof(text), "%u", (unsigned)value->value.as_u32); break;
-		case ELK_TYPE_S32:	snprintf(text, sizeof(text), "%d", (int)value->value.as_s32); break;
-		case ELK_TYPE_U64:	snprintf(text, sizeof(text), "%llu", (unsigned long long)value->value.as_u64); break;
-		case ELK_TYPE_S64:	snprintf(text, sizeof(text), "%lld", (long long)value->value.as_s64); break;
+		case ELK_TYPE_BOOL:	mqtt_text_bool(text, sizeof(text), value->value.as_bool); break;
+		case ELK_TYPE_U16:	mqtt_text_uint(text, sizeof(text), value->value.as_u16); break;
+		case ELK_TYPE_S16:	mqtt_text_int(text, sizeof(text), value->value.as_s16); break;
+		case ELK_TYPE_U32:	mqtt_text_uint(text, sizeof(text), value->value.as_u32); break;
+		case ELK_TYPE_S32:	mqtt_text_int(text, sizeof(text), value->value.as_s32); break;
+		case ELK_TYPE_U64:	mqtt_text_uint(text, sizeof(text), value->value.as_u64); break;
+		case ELK_TYPE_S64:	mqtt_text_int(text, sizeof(text), value->value.as_s64); break;
 		case ELK_TYPE_F32:	mqtt_float_text(text, sizeof(text), (f64)value->value.as_f32, true); break;
 		case ELK_TYPE_F64:	mqtt_float_text(text, sizeof(text), value->value.as_f64, false); break;
 		default:		INVALID_CODE_PATH;
@@ -243,12 +226,12 @@ check_subscription(elk_client_t* client, const elk_target_t* target, elk_mailbox
 	    !mailbox)
 		return ELK_ERR_INVALID;
 	if (client_transport(client) != ELK_TRANSPORT_MQTT)
-		return fail(client, ELK_ERR_INVALID, "this client speaks Modbus, which has no subscriptions");
+		return client_fail(client, ELK_ERR_INVALID, "this client speaks Modbus, which has no subscriptions");
 	if (!target->id.mqtt ||
 	    !target->id.mqtt[0])
-		return fail(client, ELK_ERR_INVALID, "a subscription needs id.mqtt, the topic filter");
+		return client_fail(client, ELK_ERR_INVALID, "a subscription needs id.mqtt, the topic filter");
 	if (type > ELK_TYPE_STRING)
-		return fail(client, ELK_ERR_INVALID, "the target has no valid type");
+		return client_fail(client, ELK_ERR_INVALID, "the target has no valid type");
 	return ELK_OK;
 }
 
@@ -259,7 +242,7 @@ elk_mailbox_create(elk_mailbox_t** out)
 		return ELK_ERR_INVALID;
 	*out = mailbox_new();
 	if (!*out)
-		return fail(NULL, ELK_ERR_NOMEM, "out of memory creating a mailbox");
+		return client_fail(NULL, ELK_ERR_NOMEM, "out of memory creating a mailbox");
 	return ELK_OK;
 }
 
@@ -306,7 +289,7 @@ elk_mailbox_receive(elk_mailbox_t* mailbox, uint32_t timeout_ms, elk_message_t* 
 		return ELK_ERR_INVALID;
 	if (mailbox->client_count == 0 &&
 	    mailbox->count == 0)
-		return fail(NULL, ELK_ERR_INVALID, "no client is subscribed into this mailbox");
+		return client_fail(NULL, ELK_ERR_INVALID, "no client is subscribed into this mailbox");
 	deadline = os_now_ms() + timeout_ms;
 	for (;;)
 	{
@@ -346,6 +329,6 @@ elk_mailbox_receive(elk_mailbox_t* mailbox, uint32_t timeout_ms, elk_message_t* 
 		if (last != ELK_ERR_TIMEOUT)
 			return last;
 		if (os_now_ms() >= deadline)
-			return fail(NULL, ELK_ERR_TIMEOUT, "no message arrived within %u ms", timeout_ms);
+			return client_fail(NULL, ELK_ERR_TIMEOUT, "no message arrived within %u ms", timeout_ms);
 	}
 }

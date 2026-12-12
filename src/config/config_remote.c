@@ -5,6 +5,8 @@
 #include "config/config_remote.h"
 #include "os/os_serial.h"
 #include "os/os_socket.h"
+#include "util/mqtt_wire.h"
+#include "util/name.h"
 #include "vlib/macros.h"
 #include <string.h>
 
@@ -81,6 +83,7 @@ config_remote_parse(form_ctx_t* ctx, s7_pointer form, arena_t* arena, config_t* 
 	const char*	text = NULL;
 	const char*	user = NULL;
 	const char*	pass = NULL;
+	const char*	login;
 	parity_t	parity = PARITY_NONE;
 	s64		port = 0;
 	s64		baud = 0;
@@ -100,9 +103,7 @@ config_remote_parse(form_ctx_t* ctx, s7_pointer form, arena_t* arena, config_t* 
 	    !s7_is_string(s7_cadr(form)))
 		return form_fail(ctx, "%s: expected (remote \"NAME\" OPTION ...)", form_text(ctx, form));
 	name = s7_string(s7_cadr(form));
-	if (!name[0] ||
-	    strlen(name) >= REMOTE_NAME_MAX ||
-	    strspn(name, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-_") != strlen(name))
+	if (!name_label_ok(name, REMOTE_NAME_MAX))
 		return form_fail(ctx, "remote: name '%s' must be 1 to %d letters, digits, '.', '-' or '_'", name,
 				 REMOTE_NAME_MAX - 1);
 	for (u32 i = 0; i < ctx->remote_count; i++)
@@ -176,16 +177,9 @@ config_remote_parse(form_ctx_t* ctx, s7_pointer form, arena_t* arena, config_t* 
 	    !form_opt_string(ctx, options, "username", &user) ||
 	    !form_opt_string(ctx, options, "password", &pass))
 		return false;
-	if (user &&
-	    (user[0] == '\0' ||
-	     strlen(user) > 127))
-		return form_fail(ctx, "remote '%s': username is 1 to 127 bytes", name);
-	if (pass &&
-	    (pass[0] == '\0' ||
-	     strlen(pass) > 127))
-		return form_fail(ctx, "remote '%s': password is 1 to 127 bytes", name);
-	if (pass && !user)
-		return form_fail(ctx, "remote '%s': a password needs a username", name);
+	login = mqtt_login_error(user, pass);
+	if (login)
+		return form_fail(ctx, "remote '%s': %s", name, login);
 	if ((user && !copy_text(ctx, arena, "username", user, 127, &r->options.username)) ||
 	    (pass && !copy_text(ctx, arena, "password", pass, 127, &r->options.password)))
 		return false;

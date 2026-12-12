@@ -34,6 +34,11 @@ u32	mqtt_varint(u32 len, u8 out[4]);
 /** @brief Appends an MQTT UTF-8 string (2-byte length and the bytes) to @p frame. */
 void	mqtt_string(u8* frame, u32* len, const char* text, u32 n);
 
+/** @brief Writes the payload text of a bool ("true" or "false"), a signed or an unsigned integer (decimal digits); returns its length. */
+u32	mqtt_text_bool(char* out, u32 cap, bool value);
+u32	mqtt_text_int(char* out, u32 cap, s64 value);
+u32	mqtt_text_uint(char* out, u32 cap, u64 value);
+
 /** @brief Writes the shortest text that parses back to the same value (through float for an f32 value, through double otherwise). */
 void	mqtt_float_text(char* out, u32 cap, f64 value, bool as_float32);
 
@@ -46,6 +51,12 @@ void	mqtt_float_text(char* out, u32 cap, f64 value, bool as_float32);
  */
 u32	mqtt_connect_frame(u8* out, u32 cap, const char* client_id, const char* username, const char* password,
 			   u16 keepalive_s);
+
+/**
+ * @brief Why a user name and password cannot go into a CONNECT, or NULL: more than MQTT_CREDENTIAL_MAX bytes, or a
+ *        password with no user name. NULL or empty means not sent.
+ */
+const char*	mqtt_login_error(const char* username, const char* password);
 
 /** @brief The reason of a CONNACK return code 1 to 5 as text ("unknown" for any other). */
 const char*	mqtt_connack_text(u8 code);

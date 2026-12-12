@@ -59,7 +59,7 @@ has taken those. The payload is the value as text: `true` or `false` for bits,
 the decimal digits for integers, the shortest round-trip form for floats and the text for string
 points.
 
-**Credentials.** `(username "U")` and `(password "P")` (1 to 127 bytes each) go into the CONNECT, so a broker that needs a login accepts the connection; a password needs a username. A broker that refuses them closes the connection, elk logs the return code and its reason (`4: bad user name or password`, `5: not authorized`) and retries with the backoff below. There is no TLS yet, so both cross the network in clear text: use them on a trusted network, and keep a config file that holds a password out of version control.
+**Credentials.** `(username "U")` and `(password "P")` (1 to 127 bytes each) go into the CONNECT, so a broker that needs a login accepts the connection; a password needs a user name. A broker that refuses them closes the connection, elk logs the return code and its reason (`4: bad user name or password`, `5: not authorized`) and retries with the backoff below. There is no TLS yet, so both cross the network in clear text: use them on a trusted network, and keep a config file that holds a password out of version control.
 
 **The connection.** elk opens the connection itself, with a clean session and the remote name as
 the client id. A TCP connection that is not established within 5 s, or whose CONNECT gets no CONNACK within 10 s,
@@ -85,7 +85,7 @@ request. The protocol-neutral [`error`](../faults/error.md) has no per-message c
 
 - `remote 'NAME': unit-id is not valid for the mqtt transport (the publisher polls the devices itself)`: remove the client option; `timeout-ms`, `retries` and `byte-timeout-ms` give the same error.
 - `remote 'NAME': retain is only valid for the mqtt transport`: remove the key from a Modbus remote; `username` and `password` give the same error.
-- `remote 'NAME': a password needs a username`, `remote 'NAME': username is 1 to 127 bytes`, `remote 'NAME': password is 1 to 127 bytes`: add or shorten the credential.
+- `remote 'NAME': an MQTT password needs a user name`, `remote 'NAME': an MQTT user name and password are at most 127 bytes`: add the user name or shorten the credential. An empty string is the same as none.
 - `remote 'NAME': path is not valid for the mqtt transport`: a broker is a network connection, not a serial line.
 - `remote 'NAME': tls is not valid for the mqtt transport yet`: MQTT is plain TCP for now.
 - `remote 'NAME': address 'ADDRESS' must be an IP address (a name would be resolved while the servers wait)`: write the broker address as an IP literal.

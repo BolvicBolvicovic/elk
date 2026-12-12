@@ -15,37 +15,8 @@
 
 typedef struct elk_device_t device_t;
 typedef struct net_obs_t net_obs_t;
-typedef struct rtu_server_options_t rtu_server_options_t;
 typedef struct rtu_conn_t rtu_conn_t;
 typedef struct rtu_server_t rtu_server_t;
-
-/**
- * @brief Options for serving Modbus RTU over a serial-like file descriptor.
- *
- * The fd is borrowed (not closed by the server). It should be connected to a PTY, serial port,
- * socketpair, or similar bidirectional byte stream. frame_gap_ms, when non-zero, is an
- * explicit inter-frame silence override. Otherwise baud is used to derive Modbus RTU t3.5; if
- * baud is also 0, RTU_DEFAULT_FRAME_GAP_MS is used. strict_t15 enables best-effort intra-frame
- * t1.5 discard checks in baud-derived auto mode; it is opt-in because read() boundaries do not
- * reflect UART timing. char_timing models the UART instead (see rtu_framer_rx_chars()) and, on a
- * handle that is not a real serial port, paces replies at the line rate. broadcast_execute runs unit-0 requests on every device without a
- * response.
- */
-struct rtu_server_options_t
-{
-	int		fd;
-	u32		seed;
-	u32		frame_gap_ms;	/**< explicit inter-frame silence override; 0 = auto */
-	u32		baud;		/**< serial baud rate for RTU timing; 0 = unknown */
-	bool		strict_t15;	/**< opt-in: discard partial frames on t1.5 gaps */
-	bool		char_timing;	/**< opt-in: character-level t1.5/t3.5 and line-rate replies; needs baud, supersedes strict_t15 */
-	bool		broadcast_execute; /**< opt-in: execute unit-0 requests on all devices */
-	os_rs485_t	rs485;		/**< only RS485_RTS is acted on here (the driver mode is set when the port opens) */
-	u32		char_bits;	/**< line bits per character (serial_char_bits()); with baud, the air time of a reply under RS485_RTS */
-	device_t**	devices;
-	u32		device_count;
-	net_obs_t*	obs;		/**< metrics, request logs, HTTP endpoint; NULL = none */
-};
 
 /** @brief The state of the serial line as seen by the RTU adapter: the framer holds receive buffer, reply and gateway forward. */
 struct rtu_conn_t
@@ -64,7 +35,7 @@ struct rtu_conn_t
  */
 struct rtu_server_t
 {
-	rtu_server_options_t	options;
+	proto_server_options_t	options;
 	rtu_framer_ctx_t	ctx;
 	rng_t			rng;
 	rtu_conn_t		conn;
@@ -79,7 +50,7 @@ struct rtu_server_t
  *
  * Returns ELK_OK.
  */
-elk_result_t	rtu_server_init(rtu_server_t* server, const rtu_server_options_t* options);
+elk_result_t	rtu_server_init(rtu_server_t* server, const proto_server_options_t* options);
 
 /**
  * @brief One poll iteration, waiting at most max_wait_ms (-1 = until the next frame/response
@@ -109,6 +80,6 @@ void	rtu_server_close(rtu_server_t* server);
  *
  * Returns ELK_OK after a clean stop, the failure of the init, or ELK_ERR_IO if a wait failed.
  */
-elk_result_t	rtu_server_run(rtu_server_t* server, const rtu_server_options_t* options);
+elk_result_t	rtu_server_run(rtu_server_t* server, const proto_server_options_t* options);
 
 #endif

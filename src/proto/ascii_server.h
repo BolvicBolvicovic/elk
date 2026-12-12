@@ -15,29 +15,8 @@
 
 typedef struct elk_device_t device_t;
 typedef struct net_obs_t net_obs_t;
-typedef struct ascii_server_options_t ascii_server_options_t;
 typedef struct ascii_conn_t ascii_conn_t;
 typedef struct ascii_server_t ascii_server_t;
-
-/**
- * @brief Options for serving Modbus ASCII over a serial-like file descriptor.
- *
- * The fd is borrowed (not closed by the server). It should be connected to a PTY, serial port,
- * socketpair, or similar bidirectional byte stream. ASCII framing is delimiter-based (CRLF),
- * so there is no frame-gap or t1.5 setting here; baud and char_bits only date the end of a reply
- * under RS485_RTS.
- */
-struct ascii_server_options_t
-{
-	int		fd;
-	u32		seed;
-	u32		baud;		/**< serial line speed, only for the air time of a reply under RS485_RTS; 0 = unknown */
-	os_rs485_t	rs485;		/**< only RS485_RTS is acted on here (the driver mode is set when the port opens) */
-	u32		char_bits;	/**< line bits per character (serial_char_bits()); with baud, the air time of a reply under RS485_RTS */
-	device_t**	devices;
-	u32		device_count;
-	net_obs_t*	obs;		/**< metrics, request logs, HTTP endpoint; NULL = none */
-};
 
 /** @brief The state of the serial line as seen by the ASCII adapter: receive buffer, reply, gateway forward. */
 struct ascii_conn_t
@@ -59,7 +38,7 @@ struct ascii_conn_t
  */
 struct ascii_server_t
 {
-	ascii_server_options_t	options;
+	proto_server_options_t	options;
 	rng_t			rng;
 	ascii_conn_t		conn;
 	net_serial_t		line;
@@ -72,7 +51,7 @@ struct ascii_server_t
  *
  * Returns ELK_OK.
  */
-elk_result_t	ascii_server_init(ascii_server_t* server, const ascii_server_options_t* options);
+elk_result_t	ascii_server_init(ascii_server_t* server, const proto_server_options_t* options);
 
 /**
  * @brief One poll iteration, waiting at most max_wait_ms (-1 = until the next response
@@ -102,6 +81,6 @@ void	ascii_server_close(ascii_server_t* server);
  *
  * Returns ELK_OK after a clean stop, the failure of the init, or ELK_ERR_IO if a wait failed.
  */
-elk_result_t	ascii_server_run(ascii_server_t* server, const ascii_server_options_t* options);
+elk_result_t	ascii_server_run(ascii_server_t* server, const proto_server_options_t* options);
 
 #endif

@@ -15,9 +15,12 @@
 #include "net/net_bind.h"
 #include "proto/proto_obs.h"
 #include "net/net_udp.h"
+#include "os/os_serial.h"
 #include "os/os_socket.h"
+#include "net/net_tls.h"
 
 typedef struct elk_device_t device_t;
+typedef struct proto_server_options_t proto_server_options_t;
 typedef struct rng_t rng_t;
 typedef struct fault_decision_t fault_decision_t;
 typedef struct net_obs_t net_obs_t;
@@ -25,6 +28,43 @@ typedef struct pending_response_t pending_response_t;
 typedef struct net_forward_t net_forward_t;
 typedef struct net_peer_forward_t net_peer_forward_t;
 typedef struct net_forward_table_t net_forward_table_t;
+
+/**
+ * @brief What any Modbus server needs to run, whatever its transport: every `*_server_init()` takes this struct
+ *        and reads the fields of its own transport.
+ *
+ * Devices and strings are borrowed, not copied. A field a transport does not use is ignored.
+ * - TCP, RTU over TCP, ASCII over TCP, UDP, RTU over UDP, ASCII over UDP: `address`, `port`.
+ * - TCP and the TCP-framed streams: `idle_timeout_ms` (0 = off); TLS (`tls_enabled`, `tls_handshake_timeout_ms`,
+ *   `tls`) is for the plain Modbus TCP server only.
+ * - RTU framing (RTU over TCP, RTU over UDP, serial RTU): `broadcast_execute` runs unit-0 requests on every
+ *   device without a response; `frame_gap_ms` (0 = auto) and `baud` set the inter-frame silence of the stream forms.
+ * - Serial lines (`rtu_server`, `ascii_server`): `fd` (borrowed, never closed), `baud`, `rs485` (only RS485_RTS is
+ *   acted on here), `char_bits` (serial_char_bits(); with `baud` the air time of a reply under RS485_RTS) and,
+ *   for RTU, `strict_t15` (discard partial frames on t1.5 gaps) and `char_timing` (character-level t1.5/t3.5 and
+ *   line-rate replies; needs `baud`, supersedes `strict_t15`).
+ */
+struct proto_server_options_t
+{
+	const char*	address;
+	u16		port;
+	int		fd;
+	u32		seed;
+	u32		idle_timeout_ms;
+	u32		frame_gap_ms;
+	u32		baud;
+	bool		strict_t15;
+	bool		char_timing;
+	bool		broadcast_execute;
+	os_rs485_t	rs485;
+	u32		char_bits;
+	bool		tls_enabled;
+	u32		tls_handshake_timeout_ms;
+	net_tls_config_t tls;
+	device_t**	devices;
+	u32		device_count;
+	net_obs_t*	obs;		/**< metrics, request logs, HTTP endpoint; NULL = none */
+};
 
 /**
  * @brief Shared delayed-response slot for byte-stream servers.

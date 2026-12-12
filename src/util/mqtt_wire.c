@@ -33,6 +33,24 @@ mqtt_string(u8* frame, u32* len, const char* text, u32 n)
 	*len += n;
 }
 
+u32
+mqtt_text_bool(char* out, u32 cap, bool value)
+{
+	return (u32)snprintf(out, cap, "%s", value ? "true" : "false");
+}
+
+u32
+mqtt_text_int(char* out, u32 cap, s64 value)
+{
+	return (u32)snprintf(out, cap, "%lld", (long long)value);
+}
+
+u32
+mqtt_text_uint(char* out, u32 cap, u64 value)
+{
+	return (u32)snprintf(out, cap, "%llu", (unsigned long long)value);
+}
+
 void
 mqtt_float_text(char* out, u32 cap, f64 value, bool as_float32)
 {
@@ -91,6 +109,21 @@ mqtt_connect_frame(u8* out, u32 cap, const char* client_id, const char* username
 	if (pass_len > 0)
 		mqtt_string(out, &len, password, pass_len);
 	return len;
+}
+
+const char*
+mqtt_login_error(const char* username, const char* password)
+{
+	size_t	user_len = username ? strlen(username) : 0;
+	size_t	pass_len = password ? strlen(password) : 0;
+
+	if (user_len > MQTT_CREDENTIAL_MAX ||
+	    pass_len > MQTT_CREDENTIAL_MAX)
+		return "an MQTT user name and password are at most 127 bytes";
+	if (pass_len > 0 &&
+	    user_len == 0)
+		return "an MQTT password needs a user name";
+	return NULL;
 }
 
 const char*

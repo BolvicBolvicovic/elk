@@ -15,7 +15,6 @@
 
 typedef struct elk_device_t device_t;
 typedef struct net_obs_t net_obs_t;
-typedef struct rtu_tcp_server_options_t rtu_tcp_server_options_t;
 typedef struct rtu_tcp_conn_t rtu_tcp_conn_t;
 typedef struct rtu_tcp_server_t rtu_tcp_server_t;
 
@@ -23,29 +22,6 @@ typedef struct rtu_tcp_server_t rtu_tcp_server_t;
 enum
 {
 	RTU_TCP_MAX_CONNECTIONS = 32,
-};
-
-/**
- * @brief Modbus RTU-over-TCP server options.
- *
- * Devices are borrowed, not copied. RTU frames (addr+PDU+CRC) are transported over TCP
- * connections. frame_gap_ms/baud follow the same RTU timing rules as the byte-stream RTU
- * server. strict_t15 is intentionally not supported for RTU-over-TCP: TCP read() boundaries do
- * not reflect UART character timing. broadcast_execute runs unit-0 requests on every device
- * without a response.
- */
-struct rtu_tcp_server_options_t
-{
-	const char*	address;
-	u16		port;
-	u32		seed;
-	u32		idle_timeout_ms;
-	u32		frame_gap_ms;
-	u32		baud;
-	bool		broadcast_execute; /**< opt-in: execute unit-0 requests on all devices */
-	device_t**	devices;
-	u32		device_count;
-	net_obs_t*	obs;		/**< metrics, request logs, HTTP endpoint; NULL = none */
 };
 
 /** @brief One RTU-over-TCP client: the medium's connection and the RTU framer (adapter state). */
@@ -62,7 +38,7 @@ struct rtu_tcp_conn_t
  */
 struct rtu_tcp_server_t
 {
-	rtu_tcp_server_options_t	options;
+	proto_server_options_t	options;
 	rtu_framer_ctx_t		ctx;
 	net_stream_t			stream;
 	u32				gap_ms;
@@ -76,7 +52,7 @@ struct rtu_tcp_server_t
  *
  * Returns ELK_OK, or ELK_ERR_LISTEN if it could not start.
  */
-elk_result_t	rtu_tcp_server_init(rtu_tcp_server_t* server, const rtu_tcp_server_options_t* options);
+elk_result_t	rtu_tcp_server_init(rtu_tcp_server_t* server, const proto_server_options_t* options);
 
 /**
  * @brief One poll iteration, waiting at most max_wait_ms (-1 = until the next deadline, at
@@ -99,12 +75,5 @@ void	rtu_tcp_server_stop(rtu_tcp_server_t* server);
  * Idempotent after init.
  */
 void	rtu_tcp_server_close(rtu_tcp_server_t* server);
-
-/**
- * @brief Init, step until stopped, close; no signal handlers are installed.
- *
- * Returns ELK_OK after a clean stop, the failure of the init, or ELK_ERR_IO if a wait failed.
- */
-elk_result_t	rtu_tcp_server_run(rtu_tcp_server_t* server, const rtu_tcp_server_options_t* options);
 
 #endif
