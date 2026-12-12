@@ -170,6 +170,14 @@ class ClientTest(unittest.TestCase):
         with self.assertRaises(ElkError):
             Client(transport="mqtt", port=broker.port, password="no user")
 
+    def test_mqtt_client_tls_fails_against_a_plain_broker(self):
+        broker = StubBroker({"plant/a": "1"})
+        self.addCleanup(broker.close)
+        with self.assertRaises(ElkError):
+            with Client(transport="mqtt", port=broker.port, timeout_ms=500, tls=True,
+                        tls_ca_file="tests/tls/ca.pem") as c:
+                c.read(mqtt="plant/a", type="u16")
+
     def test_remaining_calls_in_every_network_mode(self):
         for transport in ("tcp", "udp", "rtu-tcp", "rtu-udp", "ascii-tcp", "ascii-udp"):
             with self.subTest(transport=transport):

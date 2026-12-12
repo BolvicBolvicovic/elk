@@ -2878,11 +2878,11 @@ typedef struct elk_client_t		elk_client_t;
  * ELK_TRANSPORT_ASCII_TCP and ELK_TRANSPORT_ASCII_UDP use address and port; ELK_TRANSPORT_RTU_DEVICE and
  * ELK_TRANSPORT_ASCII_DEVICE use the serial line fields. Every other mode is rejected.
  *
- * ELK_TRANSPORT_MQTT makes an MQTT 3.1.1 client of a broker at address and port (port 0 is 1883; no TLS, no
- * authentication yet): it is used with elk_client_read() and elk_client_write() only (the target is the
+ * ELK_TRANSPORT_MQTT makes an MQTT 3.1.1 client of a broker at address and port (port 0 is 1883, or 8883 with
+ * tls_enabled; username and password log in): it is used with elk_client_read() and elk_client_write() only (the target is the
  * topic in `id.mqtt`), the Modbus calls fail with ELK_ERR_INVALID. `retries` and `byte_timeout_ms` do not apply to it.
  *
- * TLS (ELK_TRANSPORT_TCP only, a build with TLS): set tls_enabled; the server certificate is checked
+ * TLS (ELK_TRANSPORT_TCP and ELK_TRANSPORT_MQTT clients, a build with TLS): set tls_enabled; the server certificate is checked
  * against tls_ca_file (the system trust store when NULL) and tls_server_name (address when NULL), and
  * tls_cert_file/tls_key_file present a client certificate. Port 0 then means 802.
  */
@@ -2896,7 +2896,7 @@ struct elk_client_options_t
 	uint32_t	data_bits;	/**< serial modes: 7 or 8 (RTU always uses 8) */
 	elk_parity_t	parity;		/**< serial modes */
 	uint32_t	stop_bits;	/**< serial modes: 1 or 2 */
-	bool		tls_enabled;	/**< TLS over TCP: ELK_TRANSPORT_TCP only; ELK_ERR_UNSUPPORTED in a build without TLS */
+	bool		tls_enabled;	/**< TLS over TCP: ELK_TRANSPORT_TCP and ELK_TRANSPORT_MQTT clients (not an MQTT remote); ELK_ERR_UNSUPPORTED in a build without TLS */
 	uint32_t	timeout_ms;	/**< how long to wait for each reply */
 	uint32_t	retries;	/**< extra attempts after a timeout; other errors are never retried */
 	uint32_t	byte_timeout_ms; /**< stream modes: longest gap between the bytes of one reply, 0 = off */
@@ -2907,7 +2907,7 @@ struct elk_client_options_t
 	bool		tls_verify;	/**< TLS: verify the server certificate (the default); false trusts anyone */
 	elk_rs485_options_t rs485;	/**< serial modes only (other modes reject anything but `mode` ELK_RS485_OFF): RS-485 direction control */
 	bool		retain;		/**< ELK_TRANSPORT_MQTT: set the retain flag of what is published (elk_client_write(), or a remote's device publishes), so the broker holds the last value for a later read */
-	const char*	username;	/**< ELK_TRANSPORT_MQTT: user name of the CONNECT, 1 to 127 bytes; NULL = none (plain text on the wire: there is no TLS yet) */
+	const char*	username;	/**< ELK_TRANSPORT_MQTT: user name of the CONNECT, 1 to 127 bytes; NULL = none (plain text on the wire unless tls_enabled) */
 	const char*	password;	/**< ELK_TRANSPORT_MQTT: password of the CONNECT, 1 to 127 bytes; needs a user name; NULL = none */
 	const char*	client_id;	/**< ELK_TRANSPORT_MQTT: the MQTT client id, 1 to 64 bytes (a broker drops the older connection of a repeated id); NULL = "elk-client" */
 };
