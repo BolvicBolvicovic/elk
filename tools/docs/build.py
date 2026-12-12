@@ -1610,7 +1610,9 @@ def nav_html(site, cur):
         if spart != part:
             part = spart
             out.append('<div class="nav-part">%s</div>' % esc(part))
-        if stitle:
+        # a part with a single section shows its pages under the part heading, with no
+        # section heading repeating it
+        if stitle and sum(1 for _, _, q in site.nav if q == spart) > 1:
             # every section collapses; the one holding the current page starts open (site.js
             # restores the reader's choice for the others)
             here = any(cur is n.get('page') or cur in (n.get('children') or []) or
@@ -1646,7 +1648,7 @@ def nav_html(site, cur):
                 out.append('<li><a href="%s"%s>%s</a></li>' %
                            (esc(root + p.url), cur_attr(cur, p), (getattr(p, 'nav_title', '') and esc(p.nav_title)) or p.title_html or esc(p.title)))
         out.append('</ul>')
-        if stitle:
+        if stitle and sum(1 for _, _, q in site.nav if q == spart) > 1:
             out.append('</details>')
     return ''.join(out)
 
