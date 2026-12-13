@@ -40,7 +40,7 @@ characters each, and read-only: a client that writes it gets exception 02.
   (point "level-setpoint" (id (modbus (holding 0))) readable writable (type float32) (static 2.5)
     (unit "m") (note "level the pump holds in auto mode (registers 0 and 1)"))
   (point "mode" (id (modbus (holding 2))) readable writable (type u16) (static 1)
-    (note "0 off, 1 auto, 2 manual"))
+    (range (min 0) (max 2)) (note "0 off, 1 auto, 2 manual"))
   (point "site-name" (id (modbus (holding 10))) readable (type string) (length 8) (static "NORTH-01")
     (note "8 registers of two characters, read-only"))
 
@@ -93,8 +93,8 @@ static const elk_point_t points[] = {
 	  .type = ELK_TYPE_F32, .value.as_f32 = 2.5, .readable = true,
 	  .unit = "m", .note = "level the pump holds in auto mode (registers 0 and 1)" },
 	{ .name = "mode", .id = { .modbus = { ELK_HOLDING, 2 } },
-	  .type = ELK_TYPE_U16, .value.as_u16 = 1, .readable = true,
-	  .note = "0 off, 1 auto, 2 manual" },
+	  .type = ELK_TYPE_U16 | ELK_RANGED, .range.as_u16 = { .min = 0, .max = 2, .start = 1 },
+	  .readable = true, .note = "0 off, 1 auto, 2 manual" },
 	{ .name = "site-name", .id = { .modbus = { ELK_HOLDING, 10 } },
 	  .type = ELK_TYPE_STRING, .length = 8, .text = "NORTH-01", .readable = true, .read_only = true,
 	  .note = "8 registers of two characters, read-only" },
@@ -194,7 +194,7 @@ points = [
     {"name": "level-setpoint", "modbus": ("holding", 0), "type": "f32", "value": 2.5,
      "readable": True, "writable": True,
      "unit": "m", "note": "level the pump holds in auto mode (registers 0 and 1)"},
-    {"name": "mode", "modbus": ("holding", 2), "type": "u16", "value": 1,
+    {"name": "mode", "modbus": ("holding", 2), "type": "u16", "value": 1, "range": (0, 2),
      "readable": True, "writable": True,
      "note": "0 off, 1 auto, 2 manual"},
     {"name": "site-name", "modbus": ("holding", 10), "type": "string", "length": 8, "text": "NORTH-01",

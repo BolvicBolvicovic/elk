@@ -12,7 +12,7 @@
   (point "level-setpoint" (id (modbus (holding 0))) readable writable (type float32) (static 2.5)
     (unit "m") (note "level the pump holds in auto mode (registers 0 and 1)"))
   (point "mode" (id (modbus (holding 2))) readable writable (type u16) (static 1)
-    (note "0 off, 1 auto, 2 manual"))
+    (range (min 0) (max 2)) (note "0 off, 1 auto, 2 manual"))
   (point "site-name" (id (modbus (holding 10))) readable (type string) (length 8) (static "NORTH-01")
     (note "8 registers of two characters, read-only"))
   (point "run-command" (id (modbus (coil 0))) readable writable
