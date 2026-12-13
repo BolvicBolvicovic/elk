@@ -702,6 +702,7 @@
         "docs/user/explanation/devices-and-points.md",
         "docs/user/explanation/endpoints-and-remotes.md",
         "docs/user/explanation/faults.md",
+        "docs/user/explanation/supervision.md",
         "docs/user/explanation/mqtt.md"
       ]
     },
