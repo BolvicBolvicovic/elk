@@ -29,6 +29,14 @@
       ]
     },
     {
+      "title": "Testing with elk",
+      "part": "How-to guides",
+      "items": [
+        "docs/user/howto/test-a-plc.md",
+        "docs/user/howto/run-in-ci.md"
+      ]
+    },
+    {
       "title": "Profiles and import",
       "part": "How-to guides",
       "items": [
