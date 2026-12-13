@@ -101,8 +101,8 @@ export const templates = {
 (device "sensor"
   (id (modbus 1))
   (endpoints "plc")
-  (point "holding-0" (id (modbus (holding 0))) readable writable (static 42) (note "Setpoint"))
-  (point "input-0" (id (modbus (input 0))) readable (sine (offset 50) (amplitude 5) (period-ms 10000)) (note "Level")))
+  (point "setpoint" (id (modbus (holding 0))) readable writable (static 42) (note "Setpoint"))
+  (point "level" (id (modbus (input 0))) readable (sine (offset 50) (amplitude 5) (period-ms 10000)) (note "Level")))
 `,
 	},
 };
@@ -131,10 +131,16 @@ export const examples = [
 (device "pump-station-1"
   (id (modbus 1))
   (endpoints "pump-tcp")
-  (point "holding-0" (id (modbus (holding 0))) readable writable (static 42) (note "Setpoint"))
-  (point "holding-1" (id (modbus (holding 1))) readable writable (ramp (from 0) (to 100) (step 10) (every-ms 1000) (mode wrap)) (note "Flow"))
-  (point "input-0" (id (modbus (input 0))) readable (type float32) (sine (offset 50) (amplitude 5) (period-ms 60000)) (note "Pressure"))
-  (point "coil-0" (id (modbus (coil 0))) readable writable (static 1) (note "Running"))
+  (point "setpoint" (id (modbus (holding 0))) readable writable (static 42)
+    (note "Flow the pump aims for"))
+  (point "flow" (id (modbus (holding 1))) readable writable
+    (ramp (from 0) (to 100) (step 10) (every-ms 1000) (mode wrap))
+    (unit "m3/h") (note "Moves by itself; a client write freezes it"))
+  (point "pressure" (id (modbus (input 0))) readable (type float32)
+    (sine (offset 50) (amplitude 5) (period-ms 60000))
+    (unit "bar") (note "Swings around 50"))
+  (point "running" (id (modbus (coil 0))) readable writable (static 1)
+    (note "1 while the pump runs"))
   (fault (kind delay) (delay-ms 150) (percent 5)))
 `,
 		}],
@@ -147,11 +153,15 @@ export const examples = [
 (endpoint "udp" (transport udp) (port 1503))
 
 (device "tank" (id (modbus 1)) (endpoints "tcp")
-  (point "holding-0" (id (modbus (holding 0))) readable writable (ramp (from 0) (to 1000) (step 25) (every-ms 500)) (note "Level")))
+  (point "level" (id (modbus (holding 0))) readable writable
+    (ramp (from 0) (to 1000) (step 25) (every-ms 500))
+    (unit "mm") (note "Fills and wraps")))
 
 (device "valve" (id (modbus 2)) (endpoints "udp")
-  (point "coil-0" (id (modbus (coil 0))) readable writable (static 0) (note "Open"))
-  (point "holding-0" (id (modbus (holding 0))) readable writable (static 30) (note "Position %")))
+  (point "open" (id (modbus (coil 0))) readable writable (static 0)
+    (note "1 opens the valve"))
+  (point "position" (id (modbus (holding 0))) readable writable (static 30)
+    (unit "%") (note "How far the valve is open")))
 `,
 		}],
 	},
