@@ -71,17 +71,15 @@ with elk.Context() as ctx:
         # A client for 127.0.0.1:1502; every call below talks to unit 1.
         with elk.Client(address="127.0.0.1", port=1502, unit=1) as plc:
             # Holding registers 0 and 1: the setpoint, a float32 in two registers.
-            registers = plc.read_holding_registers(0, 2)
-            setpoint = elk.registers_to_value(registers, "f32")
-            print(f"setpoint: registers {registers} = {setpoint} m")
+            setpoint = plc.read("holding", 0, "f32")
+            print(f"setpoint: {setpoint} m")
 
             # Holding registers 10 to 17: the site name, 8 registers of two characters.
-            name_registers = plc.read_holding_registers(10, 8)
-            print("site name:", elk.registers_to_text(name_registers))
+            print("site name:", plc.read("holding", 10, "string", length=8))
 
             # Writing the read-only site name is refused with Modbus exception 02.
             try:
-                plc.write_register(10, 0x4F4B)
+                plc.write("holding", 10, "u16", 0x4F4B)
             except elk.ModbusException as exc:
                 print("write to the site name refused: exception", exc.code)
 
@@ -175,35 +173,32 @@ main(void)
 	}
 
 	/* Holding registers 0 and 1 of unit 1: the setpoint, a float32 in two registers. */
-	uint16_t registers[2] = { 0, 0 };
+	elk_target_t setpoint_at = { .id.modbus = { ELK_HOLDING, 0 }, .type = ELK_TYPE_F32 };
 	elk_value_t setpoint = { 0 };
 
-	if (elk_client_read_holding_registers(plc, 1, 0, 2, registers) != ELK_OK)
+	if (elk_client_read(plc, 1, &setpoint_at, &setpoint) != ELK_OK)
 	{
 		fprintf(stderr, "error: %s\n", elk_client_last_error(plc));
 		return 1;
 	}
-	elk_registers_to_value(registers, 2, ELK_TYPE_F32, ELK_WORDS_HIGH_FIRST,
-				  ELK_BYTES_BIG, &setpoint);
-	printf("setpoint: registers %u %u = %.1f m\n", (unsigned)registers[0], (unsigned)registers[1],
-	       setpoint.value.as_f32);
+	printf("setpoint: %.1f m\n", setpoint.value.as_f32);
 
 	/* Holding registers 10 to 17 of unit 1: the site name, 8 registers of two characters. */
-	uint16_t name_registers[8] = { 0, 0, 0, 0, 0, 0, 0, 0 };
+	elk_target_t name_at = { .id.modbus = { ELK_HOLDING, 10 }, .type = ELK_TYPE_STRING, .length = 8 };
 	char site[17] = "";
 	elk_value_t name = { .text = site, .text_size = sizeof site };
 
-	if (elk_client_read_holding_registers(plc, 1, 10, 8, name_registers) != ELK_OK)
+	if (elk_client_read(plc, 1, &name_at, &name) != ELK_OK)
 	{
 		fprintf(stderr, "error: %s\n", elk_client_last_error(plc));
 		return 1;
 	}
-	elk_registers_to_value(name_registers, 8, ELK_TYPE_STRING, ELK_WORDS_HIGH_FIRST,
-				  ELK_BYTES_BIG, &name);
 	printf("site name: %s\n", site);
 
 	/* Writing the read-only site name is refused with Modbus exception 02. */
-	if (elk_client_write_register(plc, 1, 10, 0x4F4B) != ELK_OK)
+	elk_target_t first_char = { .id.modbus = { ELK_HOLDING, 10 }, .type = ELK_TYPE_U16 };
+
+	if (elk_client_write(plc, 1, &first_char, &ELK_U16(0x4F4B)) != ELK_OK)
 		printf("write to the site name refused: exception %u\n",
 		       (unsigned)elk_client_last_exception(plc));
 
@@ -215,23 +210,23 @@ main(void)
 Build it like the server, start `./serve` in one terminal and run `./read` in another. It prints:
 
 ```text
-setpoint: registers 16416 0 = 2.5 m
+setpoint: 2.5 m
 site name: NORTH-01
 write to the site name refused: exception 2
 ```
 
-The Python script prints the same three lines (its register list is written `[16416, 0]`), then the
+The Python script prints the same three lines then the
 health check:
 
 ```text
-setpoint: registers [16416, 0] = 2.5 m
+setpoint: 2.5 m
 site name: NORTH-01
 write to the site name refused: exception 2
 health check: True
 ```
 
-`16416 0` are the two registers `0x4020 0x0000` of the float32 2.5, high word first. The write to the site
-name is refused with exception 02, as for an address with no point at all: see [client
+A float32 takes two registers, so the setpoint is holding 0 and 1: the call reads both and decodes them. The
+write to the site name is refused with exception 02, as for an address with no point at all: see [client
 writes](../config/behaviours/client-writes.md) and [Modbus exceptions](../modbus/exceptions.md). The client
 calls are those of the [C client](../library/library-client.md) and the [Python
 client](../python/python-client.md).

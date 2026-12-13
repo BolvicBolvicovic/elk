@@ -48,15 +48,15 @@ class ServeTest(AsyncTestCase):
         async with ctx.serve(port=0, id="ep").running() as endpoint:
             port = endpoint.port
             async with AsyncClient(port=port) as c:
-                self.assertEqual(await c.read_holding_registers(0, 1), [1234])
-                await c.write_register(1, 77)
-                self.assertEqual(await c.read_holding_registers(0, 2), [1234, 77])
-                await c.write_coil(0, False)
-                self.assertEqual(await c.read_coils(0, 1), [False])
+                self.assertEqual(await c.read("holding", 0, "u16", count=1), [1234])
+                await c.write("holding", 1, "u16", 77)
+                self.assertEqual(await c.read("holding", 0, "u16", count=2), [1234, 77])
+                await c.write("coil", 0, "bool", False)
+                self.assertEqual(await c.read("coil", 0, "bool", count=1), [False])
                 await c.write("holding", 0, "u16", 4321, unit=1)
                 self.assertEqual(await c.read("holding", 0, "u16", unit=1), 4321)
                 with self.assertRaises(ModbusException) as raised:
-                    await c.read_holding_registers(500, 1)
+                    await c.read("holding", 500, "u16", count=1)
                 self.assertEqual(raised.exception.code, 2)
         self.assertTrue(port_is_free(port))
 
@@ -65,7 +65,7 @@ class ServeTest(AsyncTestCase):
         async with ctx.serve(port=0, id="ep").running() as endpoint:
             port = endpoint.port
             async with AsyncClient(port=port) as c:
-                results = await asyncio.gather(*[c.read_holding_registers(0, 1) for _ in range(20)])
+                results = await asyncio.gather(*[c.read("holding", 0, "u16", count=1) for _ in range(20)])
         self.assertEqual(results, [[1234]] * 20)
 
     async def test_loop_stays_responsive_while_serving(self):
@@ -87,7 +87,7 @@ class ServeTest(AsyncTestCase):
         task = asyncio.ensure_future(ctx.serve_all())
         try:
             async with AsyncClient(port=tcp_port) as a, AsyncClient(transport="udp", port=udp_port) as b:
-                got = await asyncio.gather(a.read_holding_registers(0, 1), b.read_holding_registers(0, 1))
+                got = await asyncio.gather(a.read("holding", 0, "u16", count=1), b.read("holding", 0, "u16", count=1))
             self.assertEqual(got, [[1234], [1234]])
         finally:
             task.cancel()
@@ -101,8 +101,8 @@ class ServeTest(AsyncTestCase):
         second, _ = self.make_ctx(2)
         async with first.serve(port=0, id="ep").running() as e1, second.serve(port=0, id="ep").running() as e2:
             async with AsyncClient(port=e1.port) as a, AsyncClient(port=e2.port) as b:
-                self.assertEqual(await a.read_holding_registers(0, 1), [1])
-                self.assertEqual(await b.read_holding_registers(0, 1), [2])
+                self.assertEqual(await a.read("holding", 0, "u16", count=1), [1])
+                self.assertEqual(await b.read("holding", 0, "u16", count=1), [2])
 
     async def test_serve_all_ends_when_every_server_stopped(self):
         ctx, dev = self.make_ctx()
@@ -131,7 +131,7 @@ class ServeTest(AsyncTestCase):
         async with ctx.serve(port=0, id="ep").running() as endpoint:
             port = endpoint.port
             async with AsyncClient(port=port) as c:
-                await c.read_holding_registers(0, 1)
+                await c.read("holding", 0, "u16", count=1)
         self.assertEqual(threads, [threading.get_ident()])
 
     async def test_hook_can_refresh_the_value_it_serves(self):
@@ -140,7 +140,7 @@ class ServeTest(AsyncTestCase):
         async with ctx.serve(port=0, id="ep").running() as endpoint:
             port = endpoint.port
             async with AsyncClient(port=port) as c:
-                self.assertEqual(await c.read_holding_registers(0, 1), [4321])
+                self.assertEqual(await c.read("holding", 0, "u16", count=1), [4321])
 
     async def test_hook_exception_is_answered_and_serving_goes_on(self):
         ctx, dev = self.make_ctx()
@@ -158,9 +158,9 @@ class ServeTest(AsyncTestCase):
             async with AsyncClient(port=port) as c:
                 with redirect_stderr(errors):
                     with self.assertRaises(ModbusException) as raised:
-                        await c.read_holding_registers(0, 1)
+                        await c.read("holding", 0, "u16", count=1)
                 self.assertEqual(raised.exception.code, 4)
-                self.assertEqual(await c.read_holding_registers(0, 1), [1234])
+                self.assertEqual(await c.read("holding", 0, "u16", count=1), [1234])
         self.assertIn("boom", errors.getvalue())
 
     async def test_point_callback_runs_in_the_loop_thread(self):
@@ -170,7 +170,7 @@ class ServeTest(AsyncTestCase):
         async with ctx.serve(port=0, id="ep").running() as endpoint:
             port = endpoint.port
             async with AsyncClient(port=port) as c:
-                await c.read_holding_registers(2, 1)
+                await c.read("holding", 2, "u16", count=1)
         self.assertEqual(threads, [threading.get_ident()])
 
     async def test_point_callback_can_refresh_the_value_it_serves(self):
@@ -179,7 +179,7 @@ class ServeTest(AsyncTestCase):
         async with ctx.serve(port=0, id="ep").running() as endpoint:
             port = endpoint.port
             async with AsyncClient(port=port) as c:
-                self.assertEqual(await c.read_holding_registers(2, 1), [4321])
+                self.assertEqual(await c.read("holding", 2, "u16", count=1), [4321])
 
     async def test_point_callback_exception_is_printed_and_serving_goes_on(self):
         ctx, dev = self.make_ctx()
@@ -196,8 +196,8 @@ class ServeTest(AsyncTestCase):
             port = endpoint.port
             async with AsyncClient(port=port) as c:
                 with redirect_stderr(errors):
-                    self.assertEqual(await c.read_holding_registers(2, 1), [1234])
-                    self.assertEqual(await c.read_holding_registers(2, 1), [1234])
+                    self.assertEqual(await c.read("holding", 2, "u16", count=1), [1234])
+                    self.assertEqual(await c.read("holding", 2, "u16", count=1), [1234])
         self.assertIn("boom", errors.getvalue())
         self.assertEqual(len(calls), 2)
 
@@ -207,12 +207,12 @@ class ServeTest(AsyncTestCase):
         port = endpoint.port
         task = asyncio.ensure_future(endpoint.serve())
         async with AsyncClient(port=port) as c:
-            self.assertEqual(await c.read_holding_registers(0, 1), [1234])
+            self.assertEqual(await c.read("holding", 0, "u16", count=1), [1234])
             task.cancel()
             with self.assertRaises(asyncio.CancelledError):
                 await task
             with self.assertRaises(ElkError):
-                await c.read_holding_registers(0, 1)
+                await c.read("holding", 0, "u16", count=1)
         self.assertEqual(endpoint.step(0), 1)  # the stop was seen
         endpoint.close()
         self.assertTrue(port_is_free(port))
@@ -243,7 +243,7 @@ class ServeTest(AsyncTestCase):
         task = asyncio.ensure_future(endpoint.serve())
         async with AsyncClient(port=port, timeout_ms=200) as c:
             with self.assertRaises(ElkError):  # the stop wins over the reply
-                await c.write_register(1, 5)
+                await c.write("holding", 1, "u16", 5)
         self.assertEqual(await asyncio.wait_for(task, 3), 0)
 
     async def test_a_server_cannot_run_twice(self):
@@ -294,7 +294,7 @@ class ServeTest(AsyncTestCase):
         async with ctx.serve(port=0, id="ep").running(poll_interval=0.002) as endpoint:
             port = endpoint.port
             async with AsyncClient(port=port) as c:
-                self.assertEqual(await c.read_holding_registers(0, 1), [1234])
+                self.assertEqual(await c.read("holding", 0, "u16", count=1), [1234])
 
 
 class RemainingCallsTest(AsyncTestCase):
@@ -323,19 +323,19 @@ class ThreadedServerTest(AsyncTestCase):
         port = endpoint.port
         self.addCleanup(endpoint.close)
         async with AsyncClient(port=port) as c:
-            self.assertEqual(await c.read_holding_registers(0, 1), [1234])
-            await c.write_registers(0, [5, 6])
-            self.assertEqual(await c.read_holding_registers(0, 2), [5, 6])
+            self.assertEqual(await c.read("holding", 0, "u16", count=1), [1234])
+            await c.write("holding", 0, "u16", [5, 6])
+            self.assertEqual(await c.read("holding", 0, "u16", count=2), [5, 6])
 
     async def test_async_client_errors(self):
         c = AsyncClient(port=free_port(), timeout_ms=200)
         with self.assertRaises(ElkError) as raised:
-            await c.read_holding_registers(0, 1)
+            await c.read("holding", 0, "u16", count=1)
         self.assertEqual(raised.exception.status, elk.Status.IO)
         await c.close()
         await c.close()
         with self.assertRaises(ElkError):
-            await c.read_holding_registers(0, 1)
+            await c.read("holding", 0, "u16", count=1)
 
     async def test_unit_and_request(self):
         ctx, _ = self.make_ctx()
@@ -344,9 +344,9 @@ class ThreadedServerTest(AsyncTestCase):
         self.addCleanup(endpoint.close)
         async with AsyncClient(port=port, unit=9) as c:
             with self.assertRaises(ModbusException) as raised:
-                await c.read_holding_registers(0, 1)  # no device with unit 9
+                await c.read("holding", 0, "u16", count=1)  # no device with unit 9
             self.assertEqual(raised.exception.code, 11)
-            self.assertEqual(await c.read_holding_registers(0, 1, unit=1), [1234])
+            self.assertEqual(await c.read("holding", 0, "u16", count=1, unit=1), [1234])
             self.assertEqual(await c.request(3, b"\x00\x00\x00\x01", unit=1), b"\x02\x04\xd2")
             self.assertIn(0, (await c.read_device_identification(unit=1)).objects)
 

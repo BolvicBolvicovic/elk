@@ -108,15 +108,16 @@ report.
 - New protocols are added as adapters without touching media, devices or the endpoint facade.
 - The client is application-protocol agnostic as well: one `elk_client_*` should read a Modbus
   register, an MQTT topic or whatever another supported protocol exposes, with the protocol taken
-  from the client options instead of from the function name. Today the client is Modbus-shaped
-  (`elk_client_read_holding_registers()`, `elk_client_write_coils()`, ...) with
-  `elk_client_request()` as the generic escape hatch, so check whether it really is agnostic and
-  settle a protocol-neutral request/response shape before freezing it.
+  from the client options instead of from the function name. The other Modbus function codes
+  (`elk_client_mask_write_register()`, ...) are still Modbus-shaped, with `elk_client_request()` as
+  the generic escape hatch, so check whether the client really is agnostic and settle a
+  protocol-neutral request/response shape before freezing it.
   Review decisions: a value is one type, an `elk_value_t` (the point's `type` and `value` union,
   `elk_scalar_t`), shared by the device side and the client; a subscription is not a read, so MQTT
   gets an agnostic `elk_client_subscribe()` (every message of a topic over time, into a pull
   mailbox that many topics feed and that drops its oldest message when full).
-  Done over Modbus: `elk_client_read()`/`elk_client_write()` and the remote calls
+  Done over Modbus: `elk_client_read()`/`elk_client_write()` (a block of raw registers or bits is a
+  `count` of `ELK_TYPE_U16` or `ELK_TYPE_BOOL`) and the remote calls
   `elk_remote_write()`/`elk_remote_read()` take an `elk_target_t` (the ids and the encoding,
   nothing of what a point simulates) and an `elk_value_t`.
   The MQTT client is there for a one-off read (the retained value of a topic, `ELK_ERR_NO_VALUE`

@@ -458,7 +458,7 @@ rts_client_exchange(u32 baud, u32 timeout_ms, bool peer_answers, elk_result_t wa
 	ASSERT_EQ(bus.events[0].transmit, false);
 
 	ASSERT_EQ(pthread_create(&thread, NULL, peer_run, &peer), 0);
-	rc = elk_client_read_holding_registers(c, 1, 0, 1, regs);
+	rc = ts_read_holding_registers(c, 1, 0, 1, regs);
 	atomic_store(&peer.stop, true);
 	pthread_join(thread, NULL);
 	ASSERT_MSG(rc == want, "result %d (%s)", (int)rc, elk_client_last_error(c));

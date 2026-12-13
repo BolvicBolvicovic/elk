@@ -186,8 +186,7 @@ with elk.Context() as ctx:
     with ctx.serve_config().start():
         with elk.Client(port=1502, unit=1) as plc:
             threading.Event().wait(3.5)  # wait a few seconds, as a SCADA screen would
-            registers = plc.read_input_registers(10, 2)
-            print("pump run time:", elk.registers_to_value(registers, "u32"), "s")
+            print("pump run time:", plc.read("input", 10, "u32"), "s")
 
     stop.set()    # stop the thread before the context is closed
     counter.join()

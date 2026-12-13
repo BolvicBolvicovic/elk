@@ -103,11 +103,11 @@ The model calls the device from its thread while the endpoint thread answers cli
 The example puts the station in auto mode, lets the thread run until the pump starts (`wait_for()` polls a condition for up to three seconds), then switches the mode off over Modbus:
 
 ```python
-plc.write_registers(MODE, [AUTO])
+plc.write("holding", MODE, "u16", [AUTO])
 process.start(speed=600.0)          # ten simulated minutes per second
 wait_for(lambda: plc.discrete(RUNNING)[0] == 1)
 print("auto mode: pump running =", bool(plc.discrete(RUNNING)[0]))
-plc.write_registers(MODE, [OFF])
+plc.write("holding", MODE, "u16", [OFF])
 wait_for(lambda: plc.discrete(RUNNING)[0] == 0)
 process.stop()
 print("mode off: pump running =", bool(plc.discrete(RUNNING)[0]))

@@ -167,33 +167,6 @@ read_registers(elk_client_t* client, u8 fc, u8 unit, u16 address, u16 count, u16
 	return ELK_OK;
 }
 
-elk_result_t
-elk_client_read_coils(elk_client_t* client, uint8_t unit, uint16_t address, uint16_t count, uint8_t* values)
-{
-	return read_bits(client, FC_READ_COILS, unit, address, count, values);
-}
-
-elk_result_t
-elk_client_read_discrete_inputs(elk_client_t* client, uint8_t unit, uint16_t address, uint16_t count,
-				   uint8_t* values)
-{
-	return read_bits(client, FC_READ_DISCRETE_INPUTS, unit, address, count, values);
-}
-
-elk_result_t
-elk_client_read_holding_registers(elk_client_t* client, uint8_t unit, uint16_t address, uint16_t count,
-				     uint16_t* values)
-{
-	return read_registers(client, FC_READ_HOLDING_REGISTERS, unit, address, count, values);
-}
-
-elk_result_t
-elk_client_read_input_registers(elk_client_t* client, uint8_t unit, uint16_t address, uint16_t count,
-				   uint16_t* values)
-{
-	return read_registers(client, FC_READ_INPUT_REGISTERS, unit, address, count, values);
-}
-
 /* FC 05, 06, 15, 16, 21 and 22 echo the first echo_len request bytes. */
 static elk_result_t
 write_echo(elk_client_t* client, u8 unit, const u8* req, u32 req_len, u32 echo_len)
@@ -212,8 +185,8 @@ write_echo(elk_client_t* client, u8 unit, const u8* req, u32 req_len, u32 echo_l
 	return ELK_OK;
 }
 
-elk_result_t
-elk_client_write_coil(elk_client_t* client, uint8_t unit, uint16_t address, bool on)
+static elk_result_t
+write_coil(elk_client_t* client, uint8_t unit, uint16_t address, bool on)
 {
 	u8 req[5] = { FC_WRITE_SINGLE_COIL };
 
@@ -222,8 +195,8 @@ elk_client_write_coil(elk_client_t* client, uint8_t unit, uint16_t address, bool
 	return write_echo(client, unit, req, sizeof(req), sizeof(req));
 }
 
-elk_result_t
-elk_client_write_register(elk_client_t* client, uint8_t unit, uint16_t address, uint16_t value)
+static elk_result_t
+write_register(elk_client_t* client, uint8_t unit, uint16_t address, uint16_t value)
 {
 	u8 req[5] = { FC_WRITE_SINGLE_REGISTER };
 
@@ -244,8 +217,8 @@ elk_client_mask_write_register(elk_client_t* client, uint8_t unit, uint16_t addr
 	return write_echo(client, unit, req, sizeof(req), sizeof(req));
 }
 
-elk_result_t
-elk_client_write_coils(elk_client_t* client, uint8_t unit, uint16_t address, uint16_t count,
+static elk_result_t
+write_coils(elk_client_t* client, uint8_t unit, uint16_t address, uint16_t count,
 			  const uint8_t* values)
 {
 	u8	req[6 + (MB_MAX_WRITE_BITS + 7) / 8] = { FC_WRITE_MULTIPLE_COILS };
@@ -266,8 +239,8 @@ elk_client_write_coils(elk_client_t* client, uint8_t unit, uint16_t address, uin
 	return write_echo(client, unit, req, 6 + bytes, 5);
 }
 
-elk_result_t
-elk_client_write_registers(elk_client_t* client, uint8_t unit, uint16_t address, uint16_t count,
+static elk_result_t
+write_registers(elk_client_t* client, uint8_t unit, uint16_t address, uint16_t count,
 			      const uint16_t* values)
 {
 	u8 req[6 + 2 * MB_MAX_WRITE_REGISTERS] = { FC_WRITE_MULTIPLE_REGISTERS };
@@ -821,9 +794,8 @@ elk_client_read(elk_client_t* client, uint8_t unit, const elk_target_t* target, 
 		return ELK_ERR_INVALID;
 	if (width == 0)
 	{
-		result = target->id.modbus.space == ELK_COIL ?
-			 elk_client_read_coils(client, unit, (uint16_t)target->id.modbus.address, (uint16_t)count, bits) :
-			 elk_client_read_discrete_inputs(client, unit, (uint16_t)target->id.modbus.address, (uint16_t)count, bits);
+		result = read_bits(client, target->id.modbus.space == ELK_COIL ? FC_READ_COILS : FC_READ_DISCRETE_INPUTS,
+				   unit, (uint16_t)target->id.modbus.address, (uint16_t)count, bits);
 		if (result != ELK_OK)
 			return result;
 		for (u32 i = 0; i < count; i++)
@@ -834,9 +806,8 @@ elk_client_read(elk_client_t* client, uint8_t unit, const elk_target_t* target, 
 		}
 		return ELK_OK;
 	}
-	result = target->id.modbus.space == ELK_HOLDING ?
-		 elk_client_read_holding_registers(client, unit, (uint16_t)target->id.modbus.address, (uint16_t)((u32)width * count), regs) :
-		 elk_client_read_input_registers(client, unit, (uint16_t)target->id.modbus.address, (uint16_t)((u32)width * count), regs);
+	result = read_registers(client, target->id.modbus.space == ELK_HOLDING ? FC_READ_HOLDING_REGISTERS : FC_READ_INPUT_REGISTERS,
+				unit, (uint16_t)target->id.modbus.address, (uint16_t)((u32)width * count), regs);
 	if (result != ELK_OK)
 		return result;
 	type = (elk_value_type_t)((unsigned)target->type & ELK_TYPE_MASK);
@@ -879,8 +850,8 @@ elk_client_write(elk_client_t* client, uint8_t unit, const elk_target_t* target,
 			bits[i] = value[i].value.as_bool;
 		}
 		if (count == 1)
-			return elk_client_write_coil(client, unit, (uint16_t)target->id.modbus.address, bits[0]);
-		return elk_client_write_coils(client, unit, (uint16_t)target->id.modbus.address, (uint16_t)count, bits);
+			return write_coil(client, unit, (uint16_t)target->id.modbus.address, bits[0]);
+		return write_coils(client, unit, (uint16_t)target->id.modbus.address, (uint16_t)count, bits);
 	}
 	for (u32 i = 0; i < count; i++)
 	{
@@ -896,7 +867,7 @@ elk_client_write(elk_client_t* client, uint8_t unit, const elk_target_t* target,
 			width = (int)used;
 	}
 	if (count * (u32)width == 1)
-		return elk_client_write_register(client, unit, (uint16_t)target->id.modbus.address, regs[0]);
-	return elk_client_write_registers(client, unit, (uint16_t)target->id.modbus.address,
+		return write_register(client, unit, (uint16_t)target->id.modbus.address, regs[0]);
+	return write_registers(client, unit, (uint16_t)target->id.modbus.address,
 					     (uint16_t)(count * (u32)width), regs);
 }

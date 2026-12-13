@@ -92,24 +92,24 @@ A failed open has no client yet to own its message, so the library keeps it per 
 
 ## Read and write
 
-Every call takes the unit id of the server to ask, and returns an @ref elk_result_t "elk_result_t". Reads fill a buffer we pass in: bits as one byte each (0 or 1), registers as raw 16-bit values.
+Every call takes the unit id of the server to ask, and returns an @ref elk_result_t "elk_result_t". Bits and registers move with two calls, @ref elk_client_read "elk_client_read()" and @ref elk_client_write "elk_client_write()". The other function codes have a call each, listed [below](#one-call-per-function-code).
 
 ```c
-uint16_t regs[4];
-uint8_t  bits[8];
+elk_target_t holding = { .id.modbus = { ELK_HOLDING, 0 }, .type = ELK_TYPE_U16, .count = 4 };
+elk_value_t  regs[4];
 
-if (elk_client_read_holding_registers(c, 1, 0, 4, regs) != ELK_OK)
+if (elk_client_read(c, 1, &holding, regs) != ELK_OK)		/* four raw registers: function code 03 */
 	fprintf(stderr, "read: %s\n", elk_client_last_error(c));
 
-elk_client_read_coils(c, 1, 0, 8, bits);
-elk_client_write_register(c, 1, 10, 500);
-elk_client_write_registers(c, 1, 20, 2, (uint16_t[]){ 0x41C8, 0x0000 });	/* the float 25.0, by hand */
+holding.id.modbus.address = 10;
+holding.count = 0;						/* zero is one value */
+elk_client_write(c, 1, &holding, &ELK_U16(500));			/* function code 06 */
 elk_client_mask_write_register(c, 1, 30, 0x00FF, 0x0F00);
 ```
 
 ### Reading and writing one point
 
-@ref elk_client_read "elk_client_read()" and @ref elk_client_write "elk_client_write()" move the *value* of a point, one exchange each, instead of raw registers.
+@ref elk_client_read "elk_client_read()" and @ref elk_client_write "elk_client_write()" move the *value* of a point, one exchange each. A raw register is a value of type `ELK_TYPE_U16`.
 
 The target is an @ref elk_target_t "elk_target_t". It holds the ids (`id.modbus` is the table and the first address, the same @ref elk_protocol_ids_t as a point) and the register layout (`type`, `word_order`, `byte_order`, `length`, as at @ref elk_point_t) and `count`. It has nothing of what makes a point simulate, so a program that only talks to a server never fills in a point.
 
@@ -148,7 +148,7 @@ block.count = 2;
 elk_client_write(c, 1, &block, (elk_value_t[]){ ELK_F32(1.5f), ELK_F32(2.5f) });	/* function code 16, four registers */
 ```
 
-A request takes at most 125 registers or 2000 bits to read and 123 registers or 1968 bits to write, counting the registers of every value. A larger count, a string with `count` above 1, and a block over an MQTT client or a remote are refused with `ELK_ERR_INVALID` before anything is sent. The per-function-code calls below stay for the function codes beyond reading and writing values.
+A request takes at most 125 registers or 2000 bits to read and 123 registers or 1968 bits to write, counting the registers of every value. A larger count, a string with `count` above 1, and a block over an MQTT client or a remote are refused with `ELK_ERR_INVALID` before anything is sent. The calls [below](#one-call-per-function-code) cover the function codes beyond reading and writing values.
 
 An MQTT broker is read and written with the same two calls, but its rules differ (topics, retained messages, subscriptions). They have [a page of their own](library-mqtt-client.md).
 
@@ -164,12 +164,18 @@ elk_value_t temperature = { 0 };
 elk_value_t setpoint = ELK_F32(25.0f);
 size_t      count = 2;
 
-elk_client_read_holding_registers(c, 1, 0, 2, regs);
+elk_target_t raw = { .id.modbus = { ELK_HOLDING, 0 }, .type = ELK_TYPE_U16, .count = 2 };
+elk_value_t  words[2];
+
+elk_client_read(c, 1, &raw, words);
+regs[0] = words[0].value.as_u16;
+regs[1] = words[1].value.as_u16;
 elk_registers_to_value(regs, 2, ELK_TYPE_F32, ELK_WORDS_LOW_FIRST, ELK_BYTES_BIG, &temperature);
 /* temperature.value.as_f32 */
 
 elk_value_to_registers(&setpoint, ELK_WORDS_LOW_FIRST, ELK_BYTES_BIG, regs, &count);
-elk_client_write_registers(c, 1, 20, (uint16_t)count, regs);
+raw.id.modbus.address = 20;
+elk_client_write(c, 1, &raw, (elk_value_t[]){ ELK_U16(regs[0]), ELK_U16(regs[1]) });
 ```
 
 The value keeps its own type. A 64-bit integer is exact (`value.as_u64`, `value.as_s64`) and a float keeps its bit pattern. Nothing is converted, clamped or rounded on the way (the Python helpers do clamp and round).
@@ -180,18 +186,10 @@ The only failures are `ELK_ERR_INVALID` (a NULL argument, a type with no registe
 
 ### One call per function code
 
-Here is every typed call, with the function code it sends:
+Here is every call, with the function code it sends. @ref elk_client_read "elk_client_read()" and @ref elk_client_write "elk_client_write()" pick theirs from the table and the count: 01 to 04 to read, 05 and 06 for one coil or register, 15 and 16 for a block.
 
 | Call | Function code |
 |---|---|
-| @ref elk_client_read_coils "elk_client_read_coils()" | 01 |
-| @ref elk_client_read_discrete_inputs "elk_client_read_discrete_inputs()" | 02 |
-| @ref elk_client_read_holding_registers "elk_client_read_holding_registers()" | 03 |
-| @ref elk_client_read_input_registers "elk_client_read_input_registers()" | 04 |
-| @ref elk_client_write_coil "elk_client_write_coil()" | 05 |
-| @ref elk_client_write_register "elk_client_write_register()" | 06 |
-| @ref elk_client_write_coils "elk_client_write_coils()" | 15 |
-| @ref elk_client_write_registers "elk_client_write_registers()" | 16 |
 | @ref elk_client_mask_write_register "elk_client_mask_write_register()" | 22 |
 | @ref elk_client_read_write_registers "elk_client_read_write_registers()" | 23 |
 | @ref elk_client_read_exception_status "elk_client_read_exception_status()" | 07 |
@@ -260,7 +258,9 @@ In every typed call, a Modbus exception is `ELK_ERR_EXCEPTION` with the code in 
 | `ELK_ERR_INVALID` | a bad argument; nothing was sent |
 
 ```c
-if (elk_client_read_holding_registers(c, 1, 5000, 1, regs) == ELK_ERR_EXCEPTION)
+holding.id.modbus.address = 5000;
+holding.count = 1;
+if (elk_client_read(c, 1, &holding, regs) == ELK_ERR_EXCEPTION)
 	printf("exception %u\n", elk_client_last_exception(c));   /* 2: illegal data address */
 ```
 

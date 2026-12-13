@@ -10,11 +10,11 @@ A Client is a Modbus master. It is independent of every \ref elk::core::Context 
 import elk
 
 with elk.Client(transport="tcp", address="127.0.0.1", port=1502, unit=1, timeout_ms=1000) as c:
-    print(c.read_holding_registers(0, 4))        # [100, 101, 102, 103]
-    c.write_register(10, 500)
-    c.write_registers(20, [0x41C8, 0x0000])
+    print(c.read("holding", 0, "u16", count=4))        # [100, 101, 102, 103]
+    c.write("holding", 10, "u16", 500)
+    c.write("holding", 20, "u16", [0x41C8, 0x0000])
     c.mask_write_register(30, 0x00FF, 0x0F00)
-    print(c.read_coils(0, 8))                    # [False, True, ...]
+    print(c.read("coil", 0, "bool", count=8))                    # [False, True, ...]
     print(c.request(0x41, b"\x01"))              # any function code: the reply data as bytes
 ```
 
@@ -28,18 +28,18 @@ The constructor takes these settings:
 
 The client connects on the first call (or on \ref elk::core::Client::connect "connect()"), and again on the first call after a connection error.
 
-Here is every method, with the function code it sends:
+Bits and registers move with `read()` and `write()`, which pick the function code from the table and the count (the first section below, [Reading and writing one point](#reading-and-writing-one-point), has them in full). The other function codes have a method each. Here is every call, with the function code it sends:
 
-| Method | Function code | Returns |
+| Call | Function code | Returns |
 |---|---|---|
-| `read_coils(address, count)` | 01 | list of bool |
-| `read_discrete_inputs(address, count)` | 02 | list of bool |
-| `read_holding_registers(address, count)` | 03 | list of int |
-| `read_input_registers(address, count)` | 04 | list of int |
-| `write_coil(address, value)` | 05 | |
-| `write_register(address, value)` | 06 | |
-| `write_coils(address, values)` | 15 | |
-| `write_registers(address, values)` | 16 | |
+| `read("coil", address, "bool", count=n)` | 01 | list of bool |
+| `read("discrete", address, "bool", count=n)` | 02 | list of bool |
+| `read("holding", address, "u16", count=n)` | 03 | list of int |
+| `read("input", address, "u16", count=n)` | 04 | list of int |
+| `write("coil", address, "bool", value)` | 05 | |
+| `write("holding", address, "u16", value)` | 06 | |
+| `write("coil", address, "bool", [values])` | 15 | |
+| `write("holding", address, "u16", [values])` | 16 | |
 | `mask_write_register(address, and_mask, or_mask)` | 22 | |
 | `read_write_registers(read_address, read_count, write_address, values)` | 23 | list of int |
 | `read_exception_status()` | 07 | int |
@@ -70,10 +70,10 @@ Registers are raw 16-bit values. Four helpers turn them into numbers and text an
 - \ref elk::core::registers_to_text "registers_to_text()" and \ref elk::core::text_to_registers "text_to_registers()" do the same for ASCII text.
 
 ```python
-regs = c.read_holding_registers(0, 2)
+regs = c.read("holding", 0, "u16", count=2)
 temperature = elk.registers_to_value(regs, "f32", word_order="low-first")   # 25.0
-c.write_registers(20, elk.value_to_registers(25.0, "f32", word_order="low-first"))
-print(elk.registers_to_text(c.read_holding_registers(40, 8)))
+c.write("holding", 20, "u16", elk.value_to_registers(25.0, "f32", word_order="low-first"))
+print(elk.registers_to_text(c.read("holding", 40, "u16", count=8)))
 ```
 
 ## Byte timeout and TLS
@@ -85,7 +85,7 @@ TLS is `Client(tls=True, tls_ca_file=..., tls_cert_file=..., tls_key_file=..., t
 ```python
 with elk.Client(address="plc.example", tls=True, tls_ca_file="ca.pem",
                    tls_cert_file="client.pem", tls_key_file="client.key") as c:
-    print(c.read_holding_registers(0, 4))
+    print(c.read("holding", 0, "u16", count=4))
 ```
 
 ## Errors
@@ -101,7 +101,7 @@ Everything else is an `ElkError` whose `status` says what happened:
 
 ```python
 try:
-    c.read_holding_registers(5000, 1)
+    c.read("holding", 5000, "u16", count=1)
 except elk.ModbusException as e:
     print("exception", e.code)                   # 2: illegal data address
 except elk.ElkError as e:
@@ -153,7 +153,7 @@ with elk.Context() as ctx:
     dev.add_endpoint("main")
     with ctx.serve(id="main", port=0).start() as endpoint:   # steps on a background thread
         with elk.Client(port=endpoint.port) as c:
-            assert c.read_holding_registers(0, 1) == [1234]
+            assert c.read("holding", 0, "u16", count=1) == [1234]
 ```
 
 The endpoint serves the devices that list its id (`add_endpoint`), and `port=0` picks a free port.
@@ -164,7 +164,7 @@ A Client takes its own lock per call, so threads may share one, though it handle
 
 ## From asyncio
 
-\ref elk::core::AsyncClient "AsyncClient" has the same constructor and methods as coroutines (`await c.read_holding_registers(0, 4)`), and never blocks the event loop. See [asyncio](python-asyncio.md).
+\ref elk::core::AsyncClient "AsyncClient" has the same constructor and methods as coroutines (`await c.read("holding", 0, "u16", count=4)`), and never blocks the event loop. See [asyncio](python-asyncio.md).
 
 ## Where next
 

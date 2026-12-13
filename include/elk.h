@@ -3105,102 +3105,6 @@ struct elk_request_t
 ELK_API elk_result_t	elk_client_request(elk_client_t* client, elk_request_t* request);
 
 /**
- * @brief Reads coils (function code 01).
- * @param client Client.
- * @param unit Unit id.
- * @param address First coil.
- * @param count Number of coils, 1-2000.
- * @param values Receives @p count values, one byte each, 0 or 1.
- * @return ELK_OK or an error as for elk_client_request().
- */
-ELK_API elk_result_t	elk_client_read_coils(elk_client_t* client, uint8_t unit, uint16_t address,
-							 uint16_t count, uint8_t* values);
-
-/**
- * @brief Reads discrete inputs (function code 02).
- * @param client Client.
- * @param unit Unit id.
- * @param address First input.
- * @param count Number of inputs, 1-2000.
- * @param values Receives @p count values, one byte each, 0 or 1.
- * @return ELK_OK or an error as for elk_client_request().
- */
-ELK_API elk_result_t	elk_client_read_discrete_inputs(elk_client_t* client, uint8_t unit,
-								   uint16_t address, uint16_t count, uint8_t* values);
-
-/**
- * @brief Reads holding registers (function code 03).
- * @param client Client.
- * @param unit Unit id.
- * @param address First register.
- * @param count Number of registers, 1-125.
- * @param values Receives @p count raw 16-bit values.
- * @return ELK_OK or an error as for elk_client_request().
- */
-ELK_API elk_result_t	elk_client_read_holding_registers(elk_client_t* client, uint8_t unit,
-								     uint16_t address, uint16_t count, uint16_t* values);
-
-/**
- * @brief Reads input registers (function code 04).
- * @param client Client.
- * @param unit Unit id.
- * @param address First register.
- * @param count Number of registers, 1-125.
- * @param values Receives @p count raw 16-bit values.
- * @return ELK_OK or an error as for elk_client_request().
- */
-ELK_API elk_result_t	elk_client_read_input_registers(elk_client_t* client, uint8_t unit,
-								   uint16_t address, uint16_t count, uint16_t* values);
-
-/**
- * @brief Writes one coil (function code 05).
- * @param client Client.
- * @param unit Unit id; 0 broadcasts in the RTU and ASCII modes.
- * @param address Coil.
- * @param on The new state.
- * @return ELK_OK or an error as for elk_client_request(); ELK_ERR_FRAME when the echo
- *         differs from the request.
- */
-ELK_API elk_result_t	elk_client_write_coil(elk_client_t* client, uint8_t unit, uint16_t address,
-							 bool on);
-
-/**
- * @brief Writes one holding register (function code 06).
- * @param client Client.
- * @param unit Unit id; 0 broadcasts in the RTU and ASCII modes.
- * @param address Register.
- * @param value The new raw value.
- * @return ELK_OK or an error as for elk_client_request(); ELK_ERR_FRAME when the echo
- *         differs from the request.
- */
-ELK_API elk_result_t	elk_client_write_register(elk_client_t* client, uint8_t unit, uint16_t address,
-							     uint16_t value);
-
-/**
- * @brief Writes consecutive coils (function code 15).
- * @param client Client.
- * @param unit Unit id; 0 broadcasts in the RTU and ASCII modes.
- * @param address First coil.
- * @param count Number of coils, 1-1968.
- * @param values @p count values, one byte each; nonzero is on.
- * @return ELK_OK or an error as for elk_client_request().
- */
-ELK_API elk_result_t	elk_client_write_coils(elk_client_t* client, uint8_t unit, uint16_t address,
-							  uint16_t count, const uint8_t* values);
-
-/**
- * @brief Writes consecutive holding registers (function code 16).
- * @param client Client.
- * @param unit Unit id; 0 broadcasts in the RTU and ASCII modes.
- * @param address First register.
- * @param count Number of registers, 1-123.
- * @param values @p count raw 16-bit values.
- * @return ELK_OK or an error as for elk_client_request().
- */
-ELK_API elk_result_t	elk_client_write_registers(elk_client_t* client, uint8_t unit,
-							      uint16_t address, uint16_t count, const uint16_t* values);
-
-/**
  * @brief Changes bits of a holding register (function code 22): new = (old AND and_mask) OR
  *        (or_mask AND NOT and_mask).
  * @param client Client.
@@ -3448,8 +3352,8 @@ struct elk_target_t
  * With `target->count` above 1 it reads that many values from consecutive addresses in one exchange
  * and @p out is an array of @c count values: ELK_TYPE_BOOL gives a block of bits, ELK_TYPE_U16 a block of
  * raw registers (the orders still apply), another number type a block of 2- or 4-register values. The
- * per-function-code calls (elk_client_read_holding_registers() and the others) stay for the function
- * codes beyond reading and writing values.
+ * calls for the function codes beyond reading and writing values (elk_client_mask_write_register() and
+ * the others) stay separate.
  *
  * Over MQTT (a client opened with ELK_TRANSPORT_MQTT) the target is the topic in `id.mqtt` (1 to 255
  * bytes, no wildcards) and the type the payload is read as, and the read returns the retained message

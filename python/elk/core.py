@@ -3699,7 +3699,7 @@ def registers_to_value(registers, type=ValueType.U16, word_order=WordOrder.HIGH_
     client read from a elk server. The four usual layouts of 32-bit values are `ABCD`
     (`HIGH_FIRST`, `BIG`), `CDAB` (`LOW_FIRST`, `BIG`), `BADC` (`HIGH_FIRST`, `LITTLE`) and `DCBA`
     (`LOW_FIRST`, `LITTLE`). Only as many registers as the type uses are read (1, 2 or 4).
-    @param registers The raw 16-bit register values, low address first, as `Client.read_holding_registers()` returns them.
+    @param registers The raw 16-bit register values, low address first, as `Client.read(..., "u16", count=N)` returns them.
     @param type A ValueType or its name (`"f32"`, `"s64"`...); `U16` by default. Not `BOOL` or `STRING`.
     @param word_order A WordOrder or its name: which register of a 32 or 64-bit value comes first.
     @param byte_order A ByteOrder or its name; `LITTLE` swaps the two bytes of every register.
@@ -3824,7 +3824,7 @@ def value_to_registers(value, type=ValueType.U16, word_order=WordOrder.HIGH_FIRS
     @param type A ValueType or its name; `U16` by default. Not `BOOL` or `STRING`.
     @param word_order A WordOrder or its name: which register of a 32 or 64-bit value comes first.
     @param byte_order A ByteOrder or its name; `LITTLE` swaps the two bytes of every register.
-    @return The registers (1, 2 or 4 ints), low address first, ready for `Client.write_registers()`.
+    @return The registers (1, 2 or 4 ints), low address first, ready for `Client.write(..., "u16", registers)`.
     @throws ElkError For a type that is not numeric or an unknown order.
     """
     kind, _, word, byte = _value_args(type, word_order, byte_order)
@@ -4301,99 +4301,6 @@ class Client:
         with self._lock:
             self._check(lib.elk_client_connect(self._live()))
 
-    def _read_bits(self, fn, address, count, unit):
-        buf = (ctypes.c_uint8 * max(_u(count, "count", 1 << 16), 1))()
-        with self._lock:
-            self._check(fn(self._live(), self._unit(unit), _u(address, "address", 1 << 16), count, buf))
-        return [bool(b) for b in buf[:count]]
-
-    def _read_registers(self, fn, address, count, unit):
-        buf = (ctypes.c_uint16 * max(_u(count, "count", 1 << 16), 1))()
-        with self._lock:
-            self._check(fn(self._live(), self._unit(unit), _u(address, "address", 1 << 16), count, buf))
-        return list(buf[:count])
-
-    def read_coils(self, address: int, count: int, unit: Optional[int] = None) -> List[bool]:
-        """@brief Reads coils (function code 01).
-        @param address First coil.
-        @param count Number of coils, 1-2000.
-        @param unit Unit id; the client's default when None.
-        @return `count` booleans.
-        """
-        return self._read_bits(lib.elk_client_read_coils, address, count, unit)
-
-    def read_discrete_inputs(self, address: int, count: int, unit: Optional[int] = None) -> List[bool]:
-        """@brief Reads discrete inputs (function code 02).
-        @param address First input.
-        @param count Number of inputs, 1-2000.
-        @param unit Unit id; the client's default when None.
-        @return `count` booleans.
-        """
-        return self._read_bits(lib.elk_client_read_discrete_inputs, address, count, unit)
-
-    def read_holding_registers(self, address: int, count: int, unit: Optional[int] = None) -> List[int]:
-        """@brief Reads holding registers (function code 03).
-        @param address First register.
-        @param count Number of registers, 1-125.
-        @param unit Unit id; the client's default when None.
-        @return `count` raw 16-bit values.
-        """
-        return self._read_registers(lib.elk_client_read_holding_registers, address, count, unit)
-
-    def read_input_registers(self, address: int, count: int, unit: Optional[int] = None) -> List[int]:
-        """@brief Reads input registers (function code 04).
-        @param address First register.
-        @param count Number of registers, 1-125.
-        @param unit Unit id; the client's default when None.
-        @return `count` raw 16-bit values.
-        """
-        return self._read_registers(lib.elk_client_read_input_registers, address, count, unit)
-
-    def write_coil(self, address: int, value: bool, unit: Optional[int] = None) -> None:
-        """@brief Writes one coil (function code 05).
-        @param address Coil.
-        @param value The new state.
-        @param unit Unit id; the client's default when None.
-        """
-        with self._lock:
-            self._check(lib.elk_client_write_coil(self._live(), self._unit(unit),
-                                                     _u(address, "address", 1 << 16), bool(value)))
-
-    def write_register(self, address: int, value: int, unit: Optional[int] = None) -> None:
-        """@brief Writes one holding register (function code 06).
-        @param address Register.
-        @param value The new raw value, 0-65535.
-        @param unit Unit id; the client's default when None.
-        """
-        with self._lock:
-            self._check(lib.elk_client_write_register(self._live(), self._unit(unit),
-                                                         _u(address, "address", 1 << 16),
-                                                         _u(value, "value", 1 << 16)))
-
-    def write_coils(self, address: int, values: Sequence[bool], unit: Optional[int] = None) -> None:
-        """@brief Writes consecutive coils (function code 15).
-        @param address First coil.
-        @param values The new states, 1-1968.
-        @param unit Unit id; the client's default when None.
-        """
-        buf = (ctypes.c_uint8 * max(len(values), 1))(*[1 if v else 0 for v in values])
-        with self._lock:
-            self._check(lib.elk_client_write_coils(self._live(), self._unit(unit),
-                                                      _u(address, "address", 1 << 16),
-                                                      _u(len(values), "count", 1 << 16), buf))
-
-    def write_registers(self, address: int, values: Sequence[int], unit: Optional[int] = None) -> None:
-        """@brief Writes consecutive holding registers (function code 16).
-        @param address First register.
-        @param values The new raw values, 1-123, each 0-65535.
-        @param unit Unit id; the client's default when None.
-        """
-        buf = (ctypes.c_uint16 * max(len(values), 1))(*[_u(v, "value", 1 << 16) for v in values])
-        with self._lock:
-            self._check(lib.elk_client_write_registers(self._live(), self._unit(unit),
-                                                          _u(address, "address", 1 << 16),
-                                                          _u(len(values), "count", 1 << 16), buf))
-
     def _target(self, space, address, type, length, word_order, byte_order, mqtt=None, count=None):
         return _target_c(space, address, type, length, word_order, byte_order, mqtt, count)
 
@@ -4719,7 +4626,7 @@ class AsyncClient:
 
     ```python
     async with elk.AsyncClient(port=1502) as c:
-        regs, coils = await asyncio.gather(c.read_holding_registers(0, 4), c.read_coils(0, 8))
+        regs, coils = await asyncio.gather(c.read("holding", 0, "u16", count=4), c.read("coil", 0, "bool", count=8))
     ```
     The constructor takes the arguments of Client and does not connect.
     @param args A ClientOptions, or the leading fields of one (see Client).
@@ -4765,74 +4672,6 @@ class AsyncClient:
         @throws ElkError With Status.IO if the connection fails.
         """
         await self._call(self._client.connect)
-
-    async def read_coils(self, address: int, count: int, unit: Optional[int] = None) -> List[bool]:
-        """@brief Reads coils (function code 01), see Client.read_coils().
-        @param address First coil.
-        @param count Number of coils, 1-2000.
-        @param unit Unit id; the client's default when None.
-        @return `count` booleans.
-        """
-        return await self._call(self._client.read_coils, address, count, unit)
-
-    async def read_discrete_inputs(self, address: int, count: int, unit: Optional[int] = None) -> List[bool]:
-        """@brief Reads discrete inputs (function code 02), see Client.read_discrete_inputs().
-        @param address First input.
-        @param count Number of inputs, 1-2000.
-        @param unit Unit id; the client's default when None.
-        @return `count` booleans.
-        """
-        return await self._call(self._client.read_discrete_inputs, address, count, unit)
-
-    async def read_holding_registers(self, address: int, count: int, unit: Optional[int] = None) -> List[int]:
-        """@brief Reads holding registers (function code 03), see Client.read_holding_registers().
-        @param address First register.
-        @param count Number of registers, 1-125.
-        @param unit Unit id; the client's default when None.
-        @return `count` raw 16-bit values.
-        """
-        return await self._call(self._client.read_holding_registers, address, count, unit)
-
-    async def read_input_registers(self, address: int, count: int, unit: Optional[int] = None) -> List[int]:
-        """@brief Reads input registers (function code 04), see Client.read_input_registers().
-        @param address First register.
-        @param count Number of registers, 1-125.
-        @param unit Unit id; the client's default when None.
-        @return `count` raw 16-bit values.
-        """
-        return await self._call(self._client.read_input_registers, address, count, unit)
-
-    async def write_coil(self, address: int, value: bool, unit: Optional[int] = None) -> None:
-        """@brief Writes one coil (function code 05), see Client.write_coil().
-        @param address Coil.
-        @param value On or off.
-        @param unit Unit id; the client's default when None.
-        """
-        await self._call(self._client.write_coil, address, value, unit)
-
-    async def write_register(self, address: int, value: int, unit: Optional[int] = None) -> None:
-        """@brief Writes one holding register (function code 06), see Client.write_register().
-        @param address Register.
-        @param value Raw 16-bit value.
-        @param unit Unit id; the client's default when None.
-        """
-        await self._call(self._client.write_register, address, value, unit)
-
-    async def write_coils(self, address: int, values: Sequence[bool], unit: Optional[int] = None) -> None:
-        """@brief Writes several coils (function code 15), see Client.write_coils().
-        @param address First coil.
-        @param values The values, 1-1968.
-        @param unit Unit id; the client's default when None.
-        """
-        await self._call(self._client.write_coils, address, values, unit)
-
-    async def write_registers(self, address: int, values: Sequence[int], unit: Optional[int] = None) -> None:
-        """@brief Writes several holding registers (function code 16), see Client.write_registers().
-        @param address First register.
-        @param values The raw values, 1-123.
-        @param unit Unit id; the client's default when None.
-        """
-        await self._call(self._client.write_registers, address, values, unit)
 
     async def read(self, space=None, address: Optional[int] = None, type="u16", length: int = 0,
                    word_order="high-first", byte_order="big", unit: Optional[int] = None,

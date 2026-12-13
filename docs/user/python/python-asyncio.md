@@ -21,7 +21,7 @@ async def main():
         dev.add_endpoint("main")                            # the endpoint "main" serves this device
         async with ctx.serve(id="main", port=0).running() as endpoint:   # a task of this loop
             async with elk.AsyncClient(port=endpoint.port) as plc:
-                print(await plc.read_holding_registers(0, 1))   # [1234]
+                print(await plc.read("holding", 0, "u16", count=1))   # [1234]
             dev.set_value("holding", 0, 99)                 # host calls work as usual
 
 asyncio.run(main())
@@ -78,8 +78,8 @@ Endpoints of different contexts are separate tasks, each with its own `serve()` 
 
 ```python
 async with elk.AsyncClient(address="127.0.0.1", port=1502, unit=1) as c:
-    regs, coils = await asyncio.gather(c.read_holding_registers(0, 4), c.read_coils(0, 8))
-    await c.write_register(10, 500)
+    regs, coils = await asyncio.gather(c.read("holding", 0, "u16", count=4), c.read("coil", 0, "bool", count=8))
+    await c.write("holding", 10, "u16", 500)
 ```
 
 The C client blocks, so every AsyncClient owns one worker thread and runs each call on it. This has five consequences:

@@ -199,7 +199,7 @@ TEST(HostThreadsAndClientShareARunningServer)
 	{
 		uint16_t regs[2] = { 0, 0 };
 
-		if (elk_client_read_holding_registers(client, 1, 0, 2, regs) != ELK_OK ||
+		if (ts_read_holding_registers(client, 1, 0, 2, regs) != ELK_OK ||
 		    regs[0] >= 60000 ||
 		    regs[1] >= 60000)
 			reads_ok = false;
@@ -227,8 +227,8 @@ TEST(CallbacksMayCallBackIntoTheContext)
 	client = client_for(&fixture);
 	ASSERT_EQ(client != NULL);
 	DEFER(ts_defer_client_close, &client);
-	ASSERT_EQ(elk_client_read_holding_registers(client, 1, 0, 1, regs), ELK_OK);
-	ASSERT_EQ(elk_client_read_holding_registers(client, 1, 0, 1, regs), ELK_OK);
+	ASSERT_EQ(ts_read_holding_registers(client, 1, 0, 1, regs), ELK_OK);
+	ASSERT_EQ(ts_read_holding_registers(client, 1, 0, 1, regs), ELK_OK);
 	ASSERT_EQ(atomic_load(&fixture.hook_calls), 2);
 	ASSERT_EQ(ts_get_number(fixture.dev, ELK_HOLDING, 2, &value) == ELK_OK && value == 2);
 	{
@@ -313,7 +313,7 @@ poll_thread(void* arg)
 	{
 		uint16_t reg = 0;
 
-		p->ok = elk_client_read_holding_registers(client, 1, 2, 1, &reg) == ELK_OK;
+		p->ok = ts_read_holding_registers(client, 1, 2, 1, &reg) == ELK_OK;
 	}
 	elk_client_close(client);
 	return NULL;

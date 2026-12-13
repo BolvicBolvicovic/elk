@@ -139,11 +139,11 @@ class RemoteTest(unittest.TestCase):
         port = endpoint.port
 
         with Client(port=port) as slave, Client(port=plc_port) as direct:
-            self.assertEqual(slave.read_coils(2, 1, unit=1), [False])
-            slave.write_coil(0, True, unit=1)
-            self.assertTrue(wait_for(lambda: direct.read_holding_registers(5, 1, unit=1) == [7]))
-            self.assertTrue(wait_for(lambda: slave.read_holding_registers(7, 1, unit=1) == [1234]))
-            self.assertTrue(wait_for(lambda: slave.read_coils(2, 1, unit=1) == [True]))
+            self.assertEqual(slave.read("coil", 2, "bool", count=1, unit=1), [False])
+            slave.write("coil", 0, "bool", True, unit=1)
+            self.assertTrue(wait_for(lambda: direct.read("holding", 5, "u16", count=1, unit=1) == [7]))
+            self.assertTrue(wait_for(lambda: slave.read("holding", 7, "u16", count=1, unit=1) == [1234]))
+            self.assertTrue(wait_for(lambda: slave.read("coil", 2, "bool", count=1, unit=1) == [True]))
         info = ctx.remote("plc")
         self.assertTrue(info.ok)
         self.assertEqual((info.sent, info.replied, info.failed, info.dropped), (2, 2, 0, 0))
@@ -172,10 +172,10 @@ class RemoteTest(unittest.TestCase):
         port = endpoint.port
         with Client(port=port) as slave, Client(port=plc_port) as direct:
             start = time.time()
-            slave.write_coil(0, True, unit=1)
+            slave.write("coil", 0, "bool", True, unit=1)
             self.assertLess(time.time() - start, 0.15)
-            self.assertTrue(wait_for(lambda: direct.read_holding_registers(5, 1, unit=1) == [7]))
-            self.assertTrue(wait_for(lambda: slave.read_holding_registers(7, 1, unit=1) == [1234]))
+            self.assertTrue(wait_for(lambda: direct.read("holding", 5, "u16", count=1, unit=1) == [7]))
+            self.assertTrue(wait_for(lambda: slave.read("holding", 7, "u16", count=1, unit=1) == [1234]))
         self.assertEqual(ctx.remote("plc").replied, 2)
 
     def test_callbacks_forward_to_the_plc(self):
@@ -317,7 +317,7 @@ class RemoteTest(unittest.TestCase):
         port = endpoint.port
         with Client(port=port) as slave:
             start = time.time()
-            slave.write_coil(0, True, unit=1)
+            slave.write("coil", 0, "bool", True, unit=1)
             self.assertLess(time.time() - start, 0.15)
             self.assertTrue(wait_for(lambda: ctx.remote("plc").failed >= 2))
         info = ctx.remote("plc")
@@ -353,10 +353,10 @@ class GatewayTest(unittest.TestCase):
         port = endpoint.port
 
         with Client(port=port) as client:
-            self.assertEqual(client.read_holding_registers(3, 1, unit=5), [77])
+            self.assertEqual(client.read("holding", 3, "u16", count=1, unit=5), [77])
             self.assertEqual(client.request(8, b"\x00\x00\x12\x34", unit=5), b"\x00\x00\x12\x34")
             with self.assertRaises(ElkError):
-                client.read_holding_registers(99, 1, unit=5)   # the PLC's exception 02
+                client.read("holding", 99, "u16", count=1, unit=5)   # the PLC's exception 02
         self.assertEqual(ctx.remote("plc").sent, 3)
 
         dev.set_gateway(None)

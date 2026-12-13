@@ -132,20 +132,20 @@ class ClientTest(unittest.TestCase):
             with self.subTest(transport=transport):
                 port = self.serve(transport)
                 with Client(transport=transport, port=port, timeout_ms=500) as c:
-                    self.assertEqual(c.read_holding_registers(0, 3), [100, 101, 102])
-                    self.assertEqual(c.read_input_registers(1, 2), [201, 202])
-                    self.assertEqual(c.read_coils(0, 4), [False, True, False, True])
-                    self.assertEqual(c.read_discrete_inputs(0, 3), [True, False, True])
-                    c.write_coil(0, True)
-                    self.assertEqual(c.read_coils(0, 2), [True, True])
-                    c.write_register(0, 0xBEEF)
-                    self.assertEqual(c.read_holding_registers(0, 1), [0xBEEF])
-                    c.write_coils(2, [True, False, True])
-                    self.assertEqual(c.read_coils(2, 3), [True, False, True])
-                    c.write_registers(5, [1, 2, 3])
-                    self.assertEqual(c.read_holding_registers(5, 3), [1, 2, 3])
+                    self.assertEqual(c.read("holding", 0, "u16", count=3), [100, 101, 102])
+                    self.assertEqual(c.read("input", 1, "u16", count=2), [201, 202])
+                    self.assertEqual(c.read("coil", 0, "bool", count=4), [False, True, False, True])
+                    self.assertEqual(c.read("discrete", 0, "bool", count=3), [True, False, True])
+                    c.write("coil", 0, "bool", True)
+                    self.assertEqual(c.read("coil", 0, "bool", count=2), [True, True])
+                    c.write("holding", 0, "u16", 0xBEEF)
+                    self.assertEqual(c.read("holding", 0, "u16", count=1), [0xBEEF])
+                    c.write("coil", 2, "bool", [True, False, True])
+                    self.assertEqual(c.read("coil", 2, "bool", count=3), [True, False, True])
+                    c.write("holding", 5, "u16", [1, 2, 3])
+                    self.assertEqual(c.read("holding", 5, "u16", count=3), [1, 2, 3])
                     c.mask_write_register(20, 0x00FF, 0x0F00)
-                    self.assertEqual(c.read_holding_registers(20, 1), [0x0FF0])
+                    self.assertEqual(c.read("holding", 20, "u16", count=1), [0x0FF0])
                     self.assertEqual(c.read_write_registers(5, 2, 5, [7, 8]), [7, 8])
                     self.assertIsInstance(c.read_device_identification().objects, dict)
                     self.assertEqual(c.request(0x41, b"\x01\x02\x03"), b"\x03\x02\x01")
@@ -232,7 +232,7 @@ class ClientTest(unittest.TestCase):
     def test_host_names_and_open_errors(self):
         port = self.serve()
         with Client(address="localhost", port=port) as c:
-            self.assertEqual(c.read_holding_registers(0, 1), [100])
+            self.assertEqual(c.read("holding", 0, "u16", count=1), [100])
         c = Client(address="no-such-host.invalid", port=port)
         with self.assertRaisesRegex(ElkError, "no-such-host.invalid"):
             c.connect()
@@ -267,14 +267,14 @@ class ClientTest(unittest.TestCase):
         with Client(port=port, timeout_ms=3000, byte_timeout_ms=100) as c:
             started = time.monotonic()
             with self.assertRaisesRegex(ElkError, "stalled") as cm:
-                c.read_holding_registers(0, 1)
+                c.read("holding", 0, "u16", count=1)
             self.assertEqual(cm.exception.status, Status.TIMEOUT)
             self.assertLess(time.monotonic() - started, 0.5)
         t.join()
         t = threading.Thread(target=serve, args=(0.2,))
         t.start()
         with Client(port=port, timeout_ms=3000) as c:
-            self.assertEqual(c.read_holding_registers(0, 1), [42])
+            self.assertEqual(c.read("holding", 0, "u16", count=1), [42])
         t.join()
 
     def test_tls(self):
@@ -296,26 +296,26 @@ class ClientTest(unittest.TestCase):
         port = endpoint.port
         with Client(port=port, tls=True, tls_ca_file="tests/tls/ca.pem", tls_cert_file="tests/tls/client.pem",
                     tls_key_file="tests/tls/client.key") as c:
-            self.assertEqual(c.read_holding_registers(0, 1), [77])
+            self.assertEqual(c.read("holding", 0, "u16", count=1), [77])
         with Client(port=port, tls=True, tls_ca_file="tests/tls/ca.pem", tls_cert_file="tests/tls/client.pem",
                     tls_key_file="tests/tls/client.key", tls_server_name="wrong.example") as c:
             with self.assertRaisesRegex(ElkError, "hostname mismatch"):
-                c.read_holding_registers(0, 1)
+                c.read("holding", 0, "u16", count=1)
         with Client(port=port, tls=True, tls_ca_file="tests/tls/ca.pem") as c:
             with self.assertRaises(ElkError) as cm:
-                c.read_holding_registers(0, 1)
+                c.read("holding", 0, "u16", count=1)
             self.assertEqual(cm.exception.status, Status.IO)
 
     def test_exception_timeout_and_arguments(self):
         port = self.serve()
         with Client(port=port, timeout_ms=150, retries=1) as c:
             with self.assertRaises(ModbusException) as cm:
-                c.read_holding_registers(5000, 1)
+                c.read("holding", 5000, "u16", count=1)
             self.assertEqual(cm.exception.code, 2)
             self.assertEqual(cm.exception.status, Status.EXCEPTION)
             self.assertIsInstance(cm.exception, ElkError)
             with self.assertRaises(ModbusException) as cm:
-                c.read_holding_registers(0, 1, unit=9)
+                c.read("holding", 0, "u16", count=1, unit=9)
             self.assertEqual(cm.exception.code, 11)
             with self.assertRaises(ModbusException) as cm:
                 c.request(0x43)
@@ -323,13 +323,13 @@ class ClientTest(unittest.TestCase):
             with self.assertRaises(ElkError) as cm:
                 c.request(0x42)
             self.assertEqual(cm.exception.status, Status.TIMEOUT)
-            self.assertEqual(c.read_holding_registers(1, 1), [101])  # reconnected after the timeout
+            self.assertEqual(c.read("holding", 1, "u16", count=1), [101])  # reconnected after the timeout
             with self.assertRaises(ElkError):
-                c.read_holding_registers(0, 0)
+                c.read("holding", 0, "u16", count=0)
             with self.assertRaises(ElkError):
-                c.read_holding_registers(70000, 1)
+                c.read("holding", 70000, "u16", count=1)
             with self.assertRaises(ElkError):
-                c.write_register(0, 70000)
+                c.write("holding", 0, "u16", 70000)
 
     def test_rs485(self):
         self.assertEqual(elk.Rs485.KERNEL, 1)
@@ -393,7 +393,7 @@ class ClientTest(unittest.TestCase):
             self.assertEqual([e[0] for e in events], [False])
             thread.start()
             with self.assertRaises(ElkError) as cm:  # nobody answers
-                c.read_holding_registers(0, 1)
+                c.read("holding", 0, "u16", count=1)
             thread.join()
             self.assertEqual(cm.exception.status, Status.TIMEOUT)
         self.assertEqual([e[0] for e in events], [False, True, False])
@@ -413,14 +413,14 @@ class ClientTest(unittest.TestCase):
         c.close()
         c.close()
         with self.assertRaisesRegex(ElkError, "closed"):
-            c.read_coils(0, 1)
+            c.read("coil", 0, "bool", count=1)
 
     def test_default_unit(self):
         port = self.serve()
         with Client(port=port, unit=9) as c:
             with self.assertRaises(ModbusException):
-                c.read_holding_registers(0, 1)
-            self.assertEqual(c.read_holding_registers(0, 1, unit=1), [100])
+                c.read("holding", 0, "u16", count=1)
+            self.assertEqual(c.read("holding", 0, "u16", count=1, unit=1), [100])
 
 
     def serve_typed(self):
@@ -527,7 +527,7 @@ class ClientTest(unittest.TestCase):
             with self.assertRaises(ElkError):
                 c.read("holding", 0, mqtt="plant/flag", type="bool")  # both a Modbus and an MQTT target
             with self.assertRaises(ElkError):
-                c.read_holding_registers(0, 1)                    # a Modbus call on an MQTT client
+                c.read("holding", 0, "u16", count=1)                    # a Modbus call on an MQTT client
         self.assertEqual(broker.client_ids, ["py-client"])
         self.assertEqual(broker.published, [("plant/set/flag", "false"), ("plant/set/offset", "-70000"),
                                             ("plant/set/temp", "0.1"), ("plant/set/name", "pump 2")])

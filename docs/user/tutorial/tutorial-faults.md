@@ -125,13 +125,13 @@ with elk.Context() as ctx:
             # Make every answer an exception 06 (endpoint device busy).
             dev.set_fault("error", code=6)
             try:
-                plc.read_holding_registers(0, 2)
+                plc.read("holding", 0, "u16", count=2)
             except elk.ModbusException as exc:
                 print("with the fault: exception", exc.code)
 
             # Clear the fault: the station answers normally again.
             dev.clear_fault("error")
-            print("without the fault:", plc.read_holding_registers(0, 2))
+            print("without the fault:", plc.read("holding", 0, "u16", count=2))
             print("faults on the device:", sorted(dev.info().faults))
 ```
 
@@ -268,13 +268,13 @@ with elk.Context() as ctx:
             # Make every answer an exception 06 (endpoint device busy).
             control("PUT", "/api/devices/1/faults/error", '{"code": 6, "percent": 100}')
             try:
-                plc.read_holding_registers(0, 2)
+                plc.read("holding", 0, "u16", count=2)
             except elk.ModbusException as exc:
                 print("with the fault: exception", exc.code)
 
             # Clear the fault: the station answers normally again.
             control("DELETE", "/api/devices/1/faults/error")
-            print("without the fault:", plc.read_holding_registers(0, 2))
+            print("without the fault:", plc.read("holding", 0, "u16", count=2))
 ```
 
 The Python script uses the control API itself, with `urllib`, and prints:

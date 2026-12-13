@@ -119,7 +119,7 @@ check(r.labels.includes('port') && !r.labels.includes('retries') && !r.labels.in
 r = complete('python', 'import elk\nctx = elk.Context()\ndev = ctx.add_device(1)\ndev.add_p|');
 check(r.labels.includes('add_point') && r.result.options.every((o) => o.detail.startsWith('Device.')), 'Python: dev = ctx.add_device() gives Device members');
 r = complete('python', 'import elk\nc = elk.Client("tcp")\nc.read_h|');
-check(r.labels.includes('read_holding_registers') && r.result.options.every((o) => o.detail.startsWith('Client.')), 'Python: c = elk.Client() gives Client members');
+check(r.labels.includes('mask_write_register') && r.result.options.every((o) => o.detail.startsWith('Client.')), 'Python: c = elk.Client() gives Client members');
 r = complete('python', 'elk.Cl|');
 check(r.labels.includes('Client') && r.labels.includes('Context'), 'Python: package names after elk.');
 
@@ -156,9 +156,9 @@ const perFn = 'import elk\ndef a():\n\tdev = elk.Device(1)\n\tdev.add_p|\ndef b(
 r = complete('python', perFn.replace('\tdev.read_h|', '\tdev.read_h'));
 check(r.labels.includes('add_point') && r.result.options.every((o) => o.detail.startsWith('Device.')), 'Python: x. resolves the assignment in the first function');
 r = complete('python', perFn.replace('\tdev.add_p|', '\tdev.add_p').replace(/read_h\|/, 'read_h|'));
-check(r.labels.includes('read_holding_registers') && r.result.options.every((o) => o.detail.startsWith('Client.')), 'Python: x. resolves the assignment in the second function');
+check(r.labels.includes('mask_write_register') && r.result.options.every((o) => o.detail.startsWith('Client.')), 'Python: x. resolves the assignment in the second function');
 r = complete('python', 'def f(thing: elk.Client):\n\tthing.read_h|');
-check(r.labels.includes('read_holding_registers') && r.result.options.every((o) => o.detail.startsWith('Client.')), 'Python: x. uses a parameter annotated elk.Client');
+check(r.labels.includes('mask_write_register') && r.result.options.every((o) => o.detail.startsWith('Client.')), 'Python: x. uses a parameter annotated elk.Client');
 r = complete('python', 'from elk import Device\ndef f(thing: Device):\n\tthing.add_p|');
 check(r.labels.includes('add_point') && r.result.options.every((o) => o.detail.startsWith('Device.')), 'Python: x. uses a parameter annotated Device');
 check(detail('def f(thing: elk.Client):\n\tth|', 'thing') === 'param (Client)', 'Python: a known class shows in the detail');

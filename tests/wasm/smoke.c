@@ -50,6 +50,29 @@ open_client(elk_transport_t transport, uint16_t port, uint32_t timeout_ms)
 	return elk_client_open(&o, &c) == ELK_OK ? c : NULL;
 }
 
+/** Reads count (at most 2) holding registers of unit 1 as raw values. */
+static elk_result_t
+read_holding(elk_client_t* c, uint16_t address, uint32_t count, uint16_t* out)
+{
+	elk_target_t	target = { .id.modbus = { ELK_HOLDING, address }, .type = ELK_TYPE_U16, .count = count };
+	elk_value_t	values[2];
+	elk_result_t	result = elk_client_read(c, 1, &target, values);
+
+	for (uint32_t i = 0; result == ELK_OK && i < count; i++)
+		out[i] = values[i].value.as_u16;
+	return result;
+}
+
+/** Writes one holding register of unit 1. */
+static elk_result_t
+write_holding(elk_client_t* c, uint16_t address, uint16_t value)
+{
+	elk_target_t	target = { .id.modbus = { ELK_HOLDING, address }, .type = ELK_TYPE_U16 };
+	elk_value_t	v = ELK_U16(value);
+
+	return elk_client_write(c, 1, &target, &v);
+}
+
 /** A blocking call from inside a step cannot step again: it must time out, not recurse or hang. */
 static void
 on_written(void* user, elk_device_t* dev, const elk_access_t* access)
@@ -60,7 +83,7 @@ on_written(void* user, elk_device_t* dev, const elk_access_t* access)
 	(void)user;
 	(void)dev;
 	(void)access;
-	g_nested = c ? elk_client_read_holding_registers(c, 1, 0, 1, &v) : ELK_ERR_IO;
+	g_nested = c ? read_holding(c, 0, 1, &v) : ELK_ERR_IO;
 	elk_client_close(c);
 }
 
@@ -80,32 +103,32 @@ main(void)
 	check(wasm_attach(g_ctx), "attach the context to the runtime");
 
 	c = open_client(ELK_TRANSPORT_TCP, 1502, 1000);
-	check(c && elk_client_read_holding_registers(c, 1, 0, 1, v) == ELK_OK && v[0] == 42,
+	check(c && read_holding(c, 0, 1, v) == ELK_OK && v[0] == 42,
 	      "tcp: blocking read answered by a server of the same instance");
-	check(elk_client_write_register(c, 1, 1, 7) == ELK_OK &&
+	check(write_holding(c, 1, 7) == ELK_OK &&
 	      elk_device_get_value(elk_find_device(g_ctx, 1), ELK_HOLDING, 1, &value) == ELK_OK &&
 	      value.type == ELK_TYPE_U16 && value.value.as_u16 == 7, "tcp: write reaches the device");
 	elk_client_close(c);
 
 	c = open_client(ELK_TRANSPORT_UDP, 1503, 1000);
-	check(c && elk_client_read_holding_registers(c, 1, 0, 2, v) == ELK_OK && v[0] == 42 && v[1] == 7,
+	check(c && read_holding(c, 0, 2, v) == ELK_OK && v[0] == 42 && v[1] == 7,
 	      "udp: blocking read");
 	elk_client_close(c);
 
 	c = open_client(ELK_TRANSPORT_RTU_TCP, 1504, 1000);
-	check(c && elk_client_read_holding_registers(c, 1, 0, 1, v) == ELK_OK && v[0] == 42,
+	check(c && read_holding(c, 0, 1, v) == ELK_OK && v[0] == 42,
 	      "rtu-tcp: blocking read");
 	elk_client_close(c);
 
 	c = open_client(ELK_TRANSPORT_TCP, 1599, 1000);
-	check(c && elk_client_read_holding_registers(c, 1, 0, 1, v) != ELK_OK,
+	check(c && read_holding(c, 0, 1, v) != ELK_OK,
 	      "nothing listens: the request fails");
 	elk_client_close(c);
 
 	check(elk_point_on_write(elk_find_device(g_ctx, 1), ELK_HOLDING, 1, on_written, NULL) == ELK_OK,
 	      "install a point on-write callback");
 	c = open_client(ELK_TRANSPORT_TCP, 1502, 1000);
-	check(c && elk_client_write_register(c, 1, 1, 8) == ELK_OK, "write that runs the callback");
+	check(c && write_holding(c, 1, 8) == ELK_OK, "write that runs the callback");
 	check(g_nested == ELK_ERR_TIMEOUT, "a blocking call inside a step times out");
 	elk_client_close(c);
 

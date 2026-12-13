@@ -26,16 +26,12 @@ test, so a CI system can use it as it is.
 static elk_result_t
 read_level(elk_client_t* plc, double* level)
 {
-	uint16_t registers[2] = { 0, 0 };
-	elk_result_t result = elk_client_read_input_registers(plc, 1, 0, 2, registers);
-
+	elk_target_t at = { .id.modbus = { ELK_INPUT, 0 }, .type = ELK_TYPE_F32 };
 	elk_value_t value = { 0 };
+	elk_result_t result = elk_client_read(plc, 1, &at, &value);
 
-	if (result != ELK_OK)
-		return result;
-	result = elk_registers_to_value(registers, 2, ELK_TYPE_F32, ELK_WORDS_HIGH_FIRST,
-					   ELK_BYTES_BIG, &value);
-	*level = value.value.as_f32;
+	if (result == ELK_OK)
+		*level = value.value.as_f32;
 	return result;
 }
 
@@ -118,8 +114,7 @@ import elk
 
 def read_level(plc):
     """The code under test: read the tank level (input registers 0 and 1, a float32) in metres."""
-    registers = plc.read_input_registers(0, 2)
-    return elk.registers_to_value(registers, "f32")
+    return plc.read("input", 0, "f32")
 
 
 class StationTest(unittest.TestCase):

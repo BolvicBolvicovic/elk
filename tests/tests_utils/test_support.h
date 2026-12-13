@@ -131,6 +131,103 @@ bool	ts_ascii_recv_frames(int fd, u32 expected, u8* addrs, u8 (*pdus)[MODBUS_MAX
 	PRE_TEST() { ASSERT_EQ(elk_create(&var), ELK_OK); }		\
 	POST_TEST() { ts_defer_destroy(&var); }
 
+/* Block reads and writes of one table with elk_client_read() and elk_client_write(), in the shape the
+ * tests use: raw 16-bit registers and one byte per bit. A count of 0 is an error here (in a target it
+ * means 1), and a block of one register is written with function code 06, not 16. */
+static inline elk_result_t
+ts_client_read(elk_client_t* client, uint8_t unit, elk_space_t space, uint16_t address, uint16_t count,
+	       void* out)
+{
+	elk_value_t	values[2000];
+	elk_target_t	target = { .id.modbus = { space, address }, .count = count };
+	bool		bits = space == ELK_COIL || space == ELK_DISCRETE;
+	elk_result_t	result;
+
+	if (count == 0)
+		return ELK_ERR_INVALID;
+	target.type = bits ? ELK_TYPE_BOOL : ELK_TYPE_U16;
+	result = elk_client_read(client, unit, &target, values);
+	for (uint16_t i = 0; result == ELK_OK && i < count; i++)
+	{
+		if (bits)
+			((uint8_t*)out)[i] = values[i].value.as_bool;
+		else
+			((uint16_t*)out)[i] = values[i].value.as_u16;
+	}
+	return result;
+}
+
+static inline elk_result_t
+ts_read_coils(elk_client_t* c, uint8_t unit, uint16_t address, uint16_t count, uint8_t* out)
+{
+	return ts_client_read(c, unit, ELK_COIL, address, count, out);
+}
+
+static inline elk_result_t
+ts_read_discrete_inputs(elk_client_t* c, uint8_t unit, uint16_t address, uint16_t count, uint8_t* out)
+{
+	return ts_client_read(c, unit, ELK_DISCRETE, address, count, out);
+}
+
+static inline elk_result_t
+ts_read_holding_registers(elk_client_t* c, uint8_t unit, uint16_t address, uint16_t count, uint16_t* out)
+{
+	return ts_client_read(c, unit, ELK_HOLDING, address, count, out);
+}
+
+static inline elk_result_t
+ts_read_input_registers(elk_client_t* c, uint8_t unit, uint16_t address, uint16_t count, uint16_t* out)
+{
+	return ts_client_read(c, unit, ELK_INPUT, address, count, out);
+}
+
+static inline elk_result_t
+ts_client_write(elk_client_t* client, uint8_t unit, elk_space_t space, uint16_t address, uint16_t count,
+		const void* in)
+{
+	elk_value_t	values[1968];
+	elk_target_t	target = { .id.modbus = { space, address }, .count = count };
+	bool		bits = space == ELK_COIL;
+
+	if (count == 0 ||
+	    !in ||
+	    count > 1968)
+		return ELK_ERR_INVALID;
+	target.type = bits ? ELK_TYPE_BOOL : ELK_TYPE_U16;
+	for (uint16_t i = 0; i < count; i++)
+	{
+		values[i] = bits ? (elk_value_t)ELK_BOOL(((const uint8_t*)in)[i] != 0) :
+				   (elk_value_t)ELK_U16(((const uint16_t*)in)[i]);
+	}
+	return elk_client_write(client, unit, &target, values);
+}
+
+static inline elk_result_t
+ts_write_coil(elk_client_t* c, uint8_t unit, uint16_t address, bool on)
+{
+	uint8_t bit = on;
+
+	return ts_client_write(c, unit, ELK_COIL, address, 1, &bit);
+}
+
+static inline elk_result_t
+ts_write_register(elk_client_t* c, uint8_t unit, uint16_t address, uint16_t value)
+{
+	return ts_client_write(c, unit, ELK_HOLDING, address, 1, &value);
+}
+
+static inline elk_result_t
+ts_write_coils(elk_client_t* c, uint8_t unit, uint16_t address, uint16_t count, const uint8_t* in)
+{
+	return ts_client_write(c, unit, ELK_COIL, address, count, in);
+}
+
+static inline elk_result_t
+ts_write_registers(elk_client_t* c, uint8_t unit, uint16_t address, uint16_t count, const uint16_t* in)
+{
+	return ts_client_write(c, unit, ELK_HOLDING, address, count, in);
+}
+
 void	ts_defer_destroy(void* ctx);		/* arg: a elk_t** (*arg NULL ok), reset to NULL */
 void	ts_defer_endpoint_close(void* endpoint);	/* arg: a elk_endpoint_t** (*arg NULL ok), reset to NULL */
 void	ts_defer_mailbox_destroy(void* mailbox);	/* arg: a elk_mailbox_t** (*arg NULL ok), reset to NULL */

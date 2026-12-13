@@ -77,8 +77,8 @@ Now a client (`plc`, the example's `Client`) writes an out-of-range setpoint, th
 plc.write_f32(SETPOINT, 9.0)              # a write is never refused: the callback repairs it
 print("setpoint after:", plc.read_f32(3, SETPOINT))
 plc.write_f32(SETPOINT, 3.0)
-plc.write_register(MODE, MANUAL)
-plc.write_coil(RUN_COMMAND, False)
+plc.write("holding", MODE, "u16", MANUAL)
+plc.write("coil", RUN_COMMAND, "bool", False)
 print("audit:", guards.audit)
 ```
 
@@ -175,8 +175,8 @@ except ModbusException as exc:
     print("setpoint 9.0 m:", exc)
 plc.write_f32(SETPOINT, 3.0)
 print("setpoint now:", plc.read_f32(3, SETPOINT))
-plc.write_register(MODE, MANUAL)
-plc.write_coil(RUN_COMMAND, False)
+plc.write("holding", MODE, "u16", MANUAL)
+plc.write("coil", RUN_COMMAND, "bool", False)
 print("audit:", policy.audit)
 ```
 
