@@ -26,7 +26,7 @@ Can be repeated.
 ```scheme
 (device "device-3" (id (modbus 3))
   (note "Temperatures in 0.1 degrees C")
-  (point "input-1" (id (modbus (input 0))) readable (type s16) (static 600) (note "water temperature")))
+  (point "water-temperature" (id (modbus (input 0))) readable (type s16) (static 600) (note "water temperature")))
 ```
 
 ## See also

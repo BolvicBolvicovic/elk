@@ -59,7 +59,7 @@ by `elk_step()` and `elk_run()` (and so by a Python `Endpoint.serve()` or `Conte
 (tui 250)
 
 (endpoint "tcp" (transport tcp) (port 1502))
-(device "device-1" (id (modbus 1)) (point "holding-1" (id (modbus (holding 0))) readable writable (ramp (from 0) (to 100) (step 1) (every-ms 100))))
+(device "device-1" (id (modbus 1)) (point "level" (id (modbus (holding 0))) readable writable (ramp (from 0) (to 100) (step 1) (every-ms 100))))
 ```
 
 ## See also
