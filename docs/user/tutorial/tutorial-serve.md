@@ -113,7 +113,7 @@ endpoint:
 
 ```scheme
 (endpoint "tcp" (transport tcp) (port 1502))
-(remote "broker" (transport mqtt) (address "127.0.0.1") (port 1883))
+(remote "broker" (transport mqtt) (port 1883))
 
 (device "pump-station"
   (id (modbus 1) (mqtt "/pump-station"))
@@ -121,6 +121,9 @@ endpoint:
     (unit "m"))
   (point "pump-running" (id (modbus (discrete 2)) (mqtt "/pump-running")) readable))
 ```
+
+The remote names no `address`, so it is `127.0.0.1`, as for the endpoint: we expect the broker on this
+computer. Write `(address "192.168.1.20")` when it runs elsewhere.
 
 This small config keeps two points of the station. Each has its Modbus address and now an MQTT topic. A
 client subscribed to the broker sees the values at `127.0.0.1:1883/pump-station/level` and
