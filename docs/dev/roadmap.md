@@ -47,7 +47,6 @@ The modes now each have pages. Still open:
 
 - Label what is Modbus-only: `decoding-frames.md` and the intros of `get-started.md` and the first
   tutorial page still read as if Modbus were the whole product.
-- Link tutorial step 3 to `explanation/how-elk-runs.md` once that page is on `main`.
 
 Writing style, on every page:
 
