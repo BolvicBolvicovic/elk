@@ -224,6 +224,13 @@
       ]
     },
     {
+      "title": "Protocols",
+      "part": "Reference",
+      "items": [
+        "docs/user/protocols.md"
+      ]
+    },
+    {
       "title": "Configuration",
       "part": "Reference",
       "items": [
