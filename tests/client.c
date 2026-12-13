@@ -758,6 +758,77 @@ TEST(ClientWritesEveryTypeAsAValue)
 	ASSERT_EQ(!back.value.as_bool);
 }
 
+TEST(ClientValueCallsMoveBlocksWithCount)
+{
+	elk_client_t*	c;
+	fx_t		fixture = { 0 };
+	elk_value_t	v[4];
+	elk_value_t	big[130];
+	elk_target_t	t;
+
+	DEFER(fx_stop, &fixture);
+	ASSERT_EQ(fx_start(&fixture, ELK_TRANSPORT_TCP));
+	c = client_for(&fixture, 0);
+	DEFER(ts_defer_client_close, &c);
+
+	/* A block of raw registers is U16 with a count: holding 0-3 are 100-103. */
+	t = target(ELK_HOLDING, 0, ELK_TYPE_U16);
+	t.count = 4;
+	ASSERT_EQ(elk_client_read(c, 1, &t, v), ELK_OK);
+	for (int i = 0; i < 4; i++)
+		ASSERT_EQ(v[i].value.as_u16, 100 + i);
+
+	/* Bits: coils 0-3 are off, on, off, on. */
+	t = target(ELK_COIL, 0, ELK_TYPE_BOOL);
+	t.count = 4;
+	ASSERT_EQ(elk_client_read(c, 1, &t, v), ELK_OK);
+	ASSERT_EQ(v[0].type, ELK_TYPE_BOOL);
+	ASSERT_EQ(!v[0].value.as_bool);
+	ASSERT_EQ(v[1].value.as_bool);
+
+	/* A block of two-register values, written then read back. */
+	t = target(ELK_HOLDING, 4, ELK_TYPE_U32);
+	t.count = 2;
+	v[0] = (elk_value_t)ELK_U32(70000);
+	v[1] = (elk_value_t)ELK_U32(4000000000u);
+	ASSERT_EQ(elk_client_write(c, 1, &t, v), ELK_OK);
+	ASSERT_EQ(elk_client_read(c, 1, &t, &v[2]), ELK_OK);
+	ASSERT_EQ(v[2].value.as_u32, 70000u);
+	ASSERT_EQ(v[3].value.as_u32, 4000000000u);
+
+	/* Raw registers back, and a block of coils. */
+	t = target(ELK_HOLDING, 4, ELK_TYPE_U16);
+	t.count = 4;
+	ASSERT_EQ(elk_client_read(c, 1, &t, v), ELK_OK);
+	ASSERT_EQ(v[0].value.as_u16, 1);
+	ASSERT_EQ(v[1].value.as_u16, 0x1170);
+	t = target(ELK_COIL, 8, ELK_TYPE_BOOL);
+	t.count = 2;
+	v[0] = (elk_value_t)ELK_BOOL(true);
+	v[1] = (elk_value_t)ELK_BOOL(false);
+	ASSERT_EQ(elk_client_write(c, 1, &t, v), ELK_OK);
+	ASSERT_EQ(elk_client_read(c, 1, &t, &v[2]), ELK_OK);
+	ASSERT_EQ(v[2].value.as_bool);
+	ASSERT_EQ(!v[3].value.as_bool);
+
+	/* Refused before anything is sent: too many for one request, a string block, a bad write. */
+	t = target(ELK_HOLDING, 0, ELK_TYPE_U16);
+	t.count = 126;
+	ASSERT_EQ(elk_client_read(c, 1, &t, big), ELK_ERR_INVALID);
+	t.count = 124;
+	ASSERT_EQ(elk_client_write(c, 1, &t, big), ELK_ERR_INVALID);
+	t = target(ELK_HOLDING, 0, ELK_TYPE_U64);
+	t.count = 32;
+	ASSERT_EQ(elk_client_read(c, 1, &t, big), ELK_ERR_INVALID);
+	t = target(ELK_HOLDING, 119, ELK_TYPE_STRING);
+	t.length = 4;
+	t.count = 2;
+	ASSERT_EQ(elk_client_read(c, 1, &t, big), ELK_ERR_INVALID);
+	t = target(ELK_INPUT, 0, ELK_TYPE_U16);
+	t.count = 2;
+	ASSERT_EQ(elk_client_write(c, 1, &t, big), ELK_ERR_INVALID);
+}
+
 TEST(ClientValueCallsRefuseWhatDoesNotFit)
 {
 	elk_client_t*	c;

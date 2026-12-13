@@ -57,6 +57,8 @@ check(elk_client_t* client, const elk_target_t* target, const void* value)
 		return client_fail(client, ELK_ERR_INVALID, "an MQTT target needs id.mqtt, the topic");
 	if (type > ELK_TYPE_STRING)
 		return client_fail(client, ELK_ERR_INVALID, "the target has no valid type");
+	if (target->count > 1)
+		return client_fail(client, ELK_ERR_INVALID, "an MQTT target is one value: count must be 0 or 1");
 	return ELK_OK;
 }
 
@@ -232,6 +234,8 @@ check_subscription(elk_client_t* client, const elk_target_t* target, elk_mailbox
 		return client_fail(client, ELK_ERR_INVALID, "a subscription needs id.mqtt, the topic filter");
 	if (type > ELK_TYPE_STRING)
 		return client_fail(client, ELK_ERR_INVALID, "the target has no valid type");
+	if (target->count > 1)
+		return client_fail(client, ELK_ERR_INVALID, "an MQTT target is one value: count must be 0 or 1");
 	return ELK_OK;
 }
 

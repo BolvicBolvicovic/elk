@@ -111,7 +111,7 @@ elk_client_mask_write_register(c, 1, 30, 0x00FF, 0x0F00);
 
 @ref elk_client_read "elk_client_read()" and @ref elk_client_write "elk_client_write()" move the *value* of a point, one exchange each, instead of raw registers.
 
-The target is an @ref elk_target_t "elk_target_t". It holds the ids (`id.modbus` is the table and the first address, the same @ref elk_protocol_ids_t as a point) and the register layout (`type`, `word_order`, `byte_order`, `length`, as at @ref elk_point_t). It has nothing of what makes a point simulate, so a program that only talks to a server never fills in a point.
+The target is an @ref elk_target_t "elk_target_t". It holds the ids (`id.modbus` is the table and the first address, the same @ref elk_protocol_ids_t as a point) and the register layout (`type`, `word_order`, `byte_order`, `length`, as at @ref elk_point_t) and `count`. It has nothing of what makes a point simulate, so a program that only talks to a server never fills in a point.
 
 The call picks the function code (01, 02, 03 or 04 to read; 05, 06 or 16 to write). It decodes or encodes the registers with @ref elk_registers_to_value "elk_registers_to_value()" and @ref elk_value_to_registers "elk_value_to_registers()". The value is an @ref elk_value_t, the type the device calls use, so a 64-bit integer is exact.
 
@@ -132,7 +132,23 @@ A write takes a value of the target's type and converts nothing. These are refus
 - text longer than `2 * length` bytes;
 - a non-bool for a coil.
 
-Only coils and holding registers can be written. A coil or discrete input reads as `ELK_TYPE_BOOL` whatever `type` says. A read never waits for a change; it returns what the server holds now. The per-function-code calls below stay for raw registers and for the function codes beyond reading and writing a point.
+Only coils and holding registers can be written. A coil or discrete input reads as `ELK_TYPE_BOOL` whatever `type` says. A read never waits for a change; it returns what the server holds now.
+
+### Blocks and raw registers
+
+`count` is zero in a zeroed target, which means one value. To move a block we set it, and pass an array of that many values: one request reads or writes them all. The type says what each value is, so a block of raw registers is a block of `ELK_TYPE_U16`, and a block of bits is a block of `ELK_TYPE_BOOL`.
+
+```c
+elk_target_t block = { .id.modbus = { ELK_HOLDING, 0 }, .type = ELK_TYPE_U16, .count = 4 };
+elk_value_t  regs[4];
+
+elk_client_read(c, 1, &block, regs);		/* function code 03: regs[i].value.as_u16 */
+block.type  = ELK_TYPE_F32;
+block.count = 2;
+elk_client_write(c, 1, &block, (elk_value_t[]){ ELK_F32(1.5f), ELK_F32(2.5f) });	/* function code 16, four registers */
+```
+
+A request takes at most 125 registers or 2000 bits to read and 123 registers or 1968 bits to write, counting the registers of every value. A larger count, a string with `count` above 1, and a block over an MQTT client or a remote are refused with `ELK_ERR_INVALID` before anything is sent. The per-function-code calls below stay for the function codes beyond reading and writing values.
 
 An MQTT broker is read and written with the same two calls, but its rules differ (topics, retained messages, subscriptions). They have [a page of their own](library-mqtt-client.md).
 

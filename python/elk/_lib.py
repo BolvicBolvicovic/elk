@@ -190,6 +190,7 @@ class TargetC(ctypes.Structure):
         ("word_order", ctypes.c_int),
         ("byte_order", ctypes.c_int),
         ("length", ctypes.c_uint32),
+        ("count", ctypes.c_uint32),
     ]
 
 

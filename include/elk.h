@@ -3417,7 +3417,8 @@ ELK_API elk_result_t	elk_client_canopen_request(elk_client_t* client, uint8_t un
  * encoding of the value. Over the Modbus transports `id.modbus` is the table and the first address;
  * over MQTT `id.mqtt` is the topic. The transport of the client says which id is used, so the same
  * target works with elk_client_read() and elk_client_write() whatever the protocol. Zero-initialise it
- * and set what you need: a zeroed target is the coil table, address 0.
+ * and set what you need: a zeroed target is one coil at address 0. Every option is zero by default, so
+ * the simple case stays short; `count` and the orders are where a caller gets specific.
  */
 struct elk_target_t
 {
@@ -3429,6 +3430,11 @@ struct elk_target_t
 	elk_word_order_t	word_order;	/**< 32- and 64-bit register types only (Modbus) */
 	elk_byte_order_t	byte_order;	/**< swaps the bytes of every register (Modbus) */
 	uint32_t		length;		/**< ELK_TYPE_STRING: registers, 1 to 123 (Modbus) */
+	uint32_t		count;		/**< how many consecutive values: 0 is 1 (Modbus only, never a string). elk_client_read()
+						     and elk_client_write() take an array of @c count values; with ELK_TYPE_U16
+						     that is a block of raw registers, with ELK_TYPE_BOOL a block of bits. At
+						     most 2000 bits or 125 registers a read, 1968 bits or 123 registers a
+						     write */
 };
 
 /**
@@ -3437,9 +3443,13 @@ struct elk_target_t
  * Over the Modbus transports a coil or discrete input is read with function code 01 or 02 and is an
  * ELK_TYPE_BOOL; holding and input registers with 03 or 04, decoded the way elk_registers_to_value()
  * does with the type, orders and length of the target (see the table at elk_point_t). It never waits
- * for the value to change and never polls: it returns what the server holds now. The
- * per-function-code calls (elk_client_read_holding_registers() and the others) stay for raw registers
- * and for the function codes beyond reading and writing a value.
+ * for the value to change and never polls: it returns what the server holds now.
+ *
+ * With `target->count` above 1 it reads that many values from consecutive addresses in one exchange
+ * and @p out is an array of @c count values: ELK_TYPE_BOOL gives a block of bits, ELK_TYPE_U16 a block of
+ * raw registers (the orders still apply), another number type a block of 2- or 4-register values. The
+ * per-function-code calls (elk_client_read_holding_registers() and the others) stay for the function
+ * codes beyond reading and writing values.
  *
  * Over MQTT (a client opened with ELK_TRANSPORT_MQTT) the target is the topic in `id.mqtt` (1 to 255
  * bytes, no wildcards) and the type the payload is read as, and the read returns the retained message
@@ -3453,7 +3463,7 @@ struct elk_target_t
  * @param client Client.
  * @param unit Unit id of the server (Modbus).
  * @param target What to read.
- * @param out Receives the type and the value; for a string set @c out->text and @c out->text_size first (2 * length + 1 bytes hold any text).
+ * @param out Receives the type and the value, or an array of `target->count` of them; for a string set @c out->text and @c out->text_size first (2 * length + 1 bytes hold any text).
  * @return ELK_OK; ELK_ERR_NO_VALUE when an MQTT topic holds no retained message; ELK_ERR_INVALID for a
  *         NULL argument, a target with no Modbus table (or no MQTT topic), a type that has no register
  *         encoding, a bad string length, an address that runs past 65535 or a text buffer that is too
@@ -3478,7 +3488,8 @@ ELK_API elk_result_t	elk_client_read(elk_client_t* client, uint8_t unit, const e
  * @param client Client.
  * @param unit Unit id of the server (Modbus).
  * @param target Where to write.
- * @param value What to write; its type is the type of @p target (a bool for a coil).
+ * @param value What to write; its type is the type of @p target (a bool for a coil). With `target->count`
+ *        above 1 an array of @c count values, written in one exchange (function code 15 or 16).
  * @return ELK_OK; ELK_ERR_INVALID for a NULL argument, a target that cannot be written, a value of
  *         another type or text that does not fit; otherwise an error as for elk_client_request().
  */

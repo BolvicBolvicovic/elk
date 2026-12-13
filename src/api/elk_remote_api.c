@@ -267,6 +267,8 @@ remote_target(elk_t* ctx, const char* name, uint8_t unit, const elk_target_t* ta
 		return fail(ctx, ELK_ERR_INVALID, "the discrete and input tables are read-only");
 	if (unit > 247)
 		return fail(ctx, ELK_ERR_INVALID, "a unit is 0-247");
+	if (target->count > 1)
+		return fail(ctx, ELK_ERR_INVALID, "a remote moves one value: count must be 0 or 1");
 	if ((unsigned)target->word_order > ELK_WORDS_LOW_FIRST ||
 	    (unsigned)target->byte_order > ELK_BYTES_LITTLE)
 		return fail(ctx, ELK_ERR_INVALID, "unknown word or byte order");

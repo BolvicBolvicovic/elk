@@ -469,6 +469,20 @@ class ClientTest(unittest.TestCase):
             c.write("coil", 0, "bool", False)
             self.assertIs(c.read("coil", 0, "bool"), False)
 
+    def test_read_and_write_blocks_with_count(self):
+        with Client(port=self.serve_typed(), timeout_ms=500) as c:
+            self.assertEqual(c.read("holding", 1, "u16", count=2), [1, 4464])  # the u32 70000, raw
+            c.write("holding", 1, "u16", [1, 4465])  # raw registers
+            self.assertEqual(c.read("holding", 1, "u32"), 70001)
+            self.assertEqual(c.read("holding", 1, "u32", count=1), [70001])
+            self.assertEqual(c.read("coil", 0, "bool", count=1), [True])
+            with self.assertRaises(ElkError):
+                c.read("holding", 0, "u16", count=126)
+            with self.assertRaises(ElkError):
+                c.read("holding", 0, "u16", count=0)
+            with self.assertRaises(ElkError):
+                c.read("holding", 13, "string", length=4, count=2)
+
     def test_read_and_write_refuse_what_does_not_fit(self):
         with Client(port=self.serve_typed(), timeout_ms=500) as c:
             for args in (("holding", 0, "s16", 32768), ("holding", 0, "s16", 1.5),

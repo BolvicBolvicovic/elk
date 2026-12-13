@@ -123,7 +123,20 @@ print(c.read("holding", 40, "string", length=8))         # "ELK-1"
 c.write("coil", 0, "bool", True)
 ```
 
-The methods above stay for raw registers and for the function codes that are not a read or a write of one point.
+### Blocks and raw registers
+
+To move several values in one request we give `count` to `read()`, or a list to `write()`. The result of a read is a list. The type says what each value is: `"u16"` is a raw register, `"bool"` a bit, `"f32"` two registers.
+
+```python
+print(c.read("holding", 0, "u16", count=4))              # [100, 101, 102, 103], the raw registers
+print(c.read("coil", 0, "bool", count=8))                # eight bits
+c.write("holding", 20, "f32", [1.5, 2.5])                # one write of four registers
+c.write("holding", 30, "u16", [0x41C8, 0x0000])          # raw registers, as they are
+```
+
+A request takes at most 125 registers or 2000 bits to read, and 123 registers or 1968 bits to write. A string is always one value.
+
+The methods above stay for the function codes that are not a read or a write of values.
 
 ## Talking to an MQTT broker
 
