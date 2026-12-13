@@ -10,6 +10,8 @@ behaviours from the time whenever they are needed, so the result does not depend
 - **C**: the program describes the same behaviours as points ([`elk_point_t`](../library/library-device.md#behaviours)) of an `elk_build()` description, and what the machines do is plain C in its server loop: it reads what clients wrote and publishes the measurements with `set_value`.
 - **Python**: the same, with `sine`, `lag` and `noise` in the point dictionaries of a `Context.build()` description and a loop of the script.
 
+How elk keeps time, and why a value does not depend on who asks, is told in [How elk runs](../explanation/how-elk-runs.md).
+
 Machines are how a config holds logic without code. A program already has code, so it plays the plant
 itself; the [hooks and point callbacks](tutorial-guard.md) of step 4 are its way to react at the moment
 a request arrives, as machines and actions do.
