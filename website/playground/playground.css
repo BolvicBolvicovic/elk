@@ -117,8 +117,32 @@ body.pg {
 .pg-log-warn, .pg-log-error { color: var(--amber); }
 .pg-log-error { font-weight: 600; }
 
+/* Narrow screens: one column. The code comes first, then what runs, then the one-off request. */
 @media (max-width: 900px) {
-  body.pg { height: auto; }
-  .pg-main { grid-template-columns: 1fr; }
-  .pg-code { border-right: 0; border-bottom: 1px solid var(--line); height: 60vh; }
+  body.pg { height: auto; min-height: 100vh; }
+  .pg-main { grid-template-columns: minmax(0, 1fr); }
+  .pg-code { border-right: 0; border-bottom: 1px solid var(--line); height: 55vh; min-width: 0; }
+  .pg-view { min-width: 0; }
+  .pg-editor { min-width: 0; }
+}
+
+@media (max-width: 600px) {
+  .pg-bar { padding: .4rem .6rem; gap: .4rem .6rem; }
+  .pg-title { display: none; }
+  .pg-home { margin-right: auto; }
+  .pg-field { display: flex; align-items: center; gap: .4rem; order: 3; flex: 1 1 100%; }
+  .pg-field select { flex: 1; min-width: 0; }
+  .pg-status { min-width: 0; order: 4; flex: 1 1 auto; }
+  .pg-help { order: 5; }
+  /* Finger-sized controls; 16px keeps iOS from zooming into a field on focus. */
+  .pg button, .pg select, .pg input { min-height: 2.5rem; font-size: 1rem; }
+  .pg-nodes { padding: .4rem; }
+  .pg-code { height: 50vh; min-height: 18rem; }
+  .pg-graph { min-height: 10rem; }
+  .pg-client { padding: .5rem .6rem; }
+  .pg-client strong { flex: 1 1 100%; }
+  .pg-client select, .pg-client label, .pg-client input { min-width: 0; }
+  .pg-client input { width: 4.5rem; }
+  .pg-client button[type="submit"] { margin-left: auto; }
+  .pg-log { height: 11rem; padding: .5rem .6rem; }
 }
