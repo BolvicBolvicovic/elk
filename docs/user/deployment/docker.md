@@ -1,10 +1,12 @@
 # Run elk in Docker
 
-elk ships a `Dockerfile`. The image runs as an unprivileged user, needs no writable filesystem and no capabilities, and has a built-in health check.
+In this guide you build the elk image, run it, and then change what it runs: your own config, a profile, a serial device. elk ships a `Dockerfile`. The image runs as an unprivileged user, needs no writable filesystem and no capabilities, and has a built-in health check.
 
 On Windows, see [Docker Desktop](../windows/windows-docker.md) for the networking details.
 
 ## Build and run
+
+Let's start with the plainest case: build the image and run it with the default config.
 
 ```bash
 docker build --build-arg VERSION=0.0.1 -t elk:0.0.1 .
@@ -18,7 +20,7 @@ example). Build with `podman build --format docker ...`: the default OCI image f
 
 ## Use your own config
 
-The container runs `/etc/elk/elk.scm` by default. Run a profile or your own config instead:
+The container runs `/etc/elk/elk.scm` by default. You can run a profile or your own config instead:
 
 ```bash
 docker run --rm -p 127.0.0.1:1502:1502 elk:0.0.1 /usr/share/elk/profiles/power-meter.scm
@@ -32,7 +34,7 @@ certificates and keys are mounted the same way and referenced by absolute path i
 
 ## The server must bind 0.0.0.0
 
-elk binds `127.0.0.1` by default, which inside a container is unreachable through a published
+There is one catch when you bring your own config. elk binds `127.0.0.1` by default, which inside a container is unreachable through a published
 port. The container config therefore sets `(address "0.0.0.0")`; any config you mount, and any profile
 you run, needs the same (use a copy with `(address "0.0.0.0")`). This opens the port to everything that can reach the container, so publish it to loopback
 (`-p 127.0.0.1:1502:1502`) unless remote clients are intended.
@@ -48,6 +50,8 @@ modes create a pseudo-terminal that exists only inside the container. Neither ca
 `--health`.
 
 ## What is in the image
+
+You do not need this section to run elk, but it helps when you want to know what the container can and cannot do.
 
 | Path | Content |
 |---|---|

@@ -1,6 +1,6 @@
 # Health check
 
-`elk --health CONFIG.scm [--timeout-ms N]` asks a running server whether it answers. It is what the Docker image uses as its `HEALTHCHECK`.
+Is the server you started still answering? `elk --health CONFIG.scm [--timeout-ms N]` asks a running server exactly that, and it is what the Docker image uses as its `HEALTHCHECK`.
 
 It loads the config, then sends one real Modbus request to the server the `(endpoint ...)` section
 describes and exits 0 if it is answered, 1 otherwise. The reason goes to stderr, for example
@@ -18,6 +18,8 @@ describes and exits 0 if it is answered, 1 otherwise. The reason goes to stderr,
   answered). A refused connection, a timeout, a closed connection or a malformed reply is unhealthy.
 
 ## What it cannot check
+
+A health check is only as good as what it asks, so it is worth knowing where it stops.
 
 - **TLS with required client certificates is only connect-tested.** For a `tcp` server with
   `(tls ...)` that does not require client certificates (`(require-client-certificate off)`) the
