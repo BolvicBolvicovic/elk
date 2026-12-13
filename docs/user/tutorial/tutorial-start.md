@@ -76,23 +76,26 @@ The programs do not release memory when they stop on an error: the operating sys
 One device, Modbus unit id 1, named "pump-station". Addresses are protocol addresses, counted from 0
 (register 40001 of a PLC manual is address 0 of the holding table).
 
-| Table | Address | Type | Meaning |
-|---|---|---|---|
-| holding | 0-1 | float32 | level setpoint (m), default 2.5, writable |
-| holding | 2 | u16 | mode: 0 off, 1 auto, 2 manual (default 1) |
-| holding | 10-17 | string, 8 registers | site name, `NORTH-01`, read-only |
-| coil | 0 | bit | pump run command (manual mode) |
-| discrete | 0 | bit | high-level alarm |
-| discrete | 1 | bit | low-level alarm |
-| discrete | 2 | bit | pump running |
-| input | 0-1 | float32 | tank level (m) |
-| input | 2-3 | float32 | outflow (m3/h) |
-| input | 4 | u16 | motor current, 0.1 A |
-| input | 6-7 | float32 | inlet temperature (degrees C), moves by itself |
-| input | 10-11 | u32 | pump run seconds |
-| input | 20-21 | u32 | wall clock, unix seconds |
-| file 1 | records 0-1 | u16 | event log |
-| FIFO | 0 | u16, up to 31 | alarm history |
+| Point | Table | Address | Type | Meaning |
+|---|---|---|---|---|
+| `level-setpoint` | holding | 0-1 | float32 | level setpoint (m), default 2.5, writable |
+| `mode` | holding | 2 | u16 | mode: 0 off, 1 auto, 2 manual (default 1) |
+| `site-name` | holding | 10-17 | string, 8 registers | site name, `NORTH-01`, read-only |
+| `run-command` | coil | 0 | bit | pump run command (manual mode) |
+| `high-level-alarm` | discrete | 0 | bit | high-level alarm |
+| `low-level-alarm` | discrete | 1 | bit | low-level alarm |
+| `pump-running` | discrete | 2 | bit | pump running |
+| `tank-level` | input | 0-1 | float32 | tank level (m) |
+| `outflow` | input | 2-3 | float32 | outflow (m3/h) |
+| `motor-current` | input | 4 | u16 | motor current, 0.1 A |
+| `inlet-temperature` | input | 6-7 | float32 | inlet temperature (degrees C), moves by itself |
+| `run-seconds` | input | 10-11 | u32 | pump run seconds |
+| `wall-clock` | input | 20-21 | u32 | wall clock, unix seconds |
+| | file 1 | records 0-1 | u16 | event log |
+| | FIFO 0 | | u16, up to 31 | alarm history |
+
+Every point has a name that says what it is, so the tutorial, the tools and your own code all call it
+the same thing; its unit and a note with the detail travel with it.
 
 ## The steps
 

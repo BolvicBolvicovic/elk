@@ -8,9 +8,10 @@ created are not served, so build the devices first.
 
 ## Start the server
 
-Pick the address to listen on and the transport (Modbus TCP here). The default, and what the examples
-write out, is `127.0.0.1` port 1502: only this computer can connect. Use `0.0.0.0` only when you want
-other computers to reach the station.
+The `(endpoint ...)` of `station.scm` says where to listen and with which transport (Modbus TCP here).
+The default, and what the file writes out, is `127.0.0.1` port 1502: only this computer can connect. Use
+the address `0.0.0.0` only when you want other computers to reach the station. The device lists no
+endpoint, so the endpoint of the file serves it.
 
 ```bash
 ./elk station.scm
@@ -33,22 +34,10 @@ main(void)
 		return 1;
 	}
 
-	/* Load the device from the file of step 1 (the same device the code of step 1 builds). */
-	if (elk_load_config(ctx, "station.scm") != ELK_OK)
-	{
-		fprintf(stderr, "error: %s\n", elk_last_error(ctx));
-		return 1;
-	}
-
-	/* Where to listen. These are the defaults, written out: Modbus TCP on the port 1502,
-	 * reachable from this computer only ("0.0.0.0" would open it to the network). */
-	elk_endpoint_options_t options = elk_endpoint_options_defaults();
-
-	options.transport = ELK_TRANSPORT_TCP;
-	options.address = "127.0.0.1";
-	options.port = 1502;
-
-	if (elk_endpoint_create(ctx, &options, &server) != ELK_OK)
+	/* Load the device and the (endpoint ...) of the file of step 1: the same device the code of
+	 * step 1 builds, served on Modbus TCP, port 1502, from this computer only. */
+	if (elk_load_config(ctx, "station.scm") != ELK_OK
+	    || elk_endpoint_create_from_config(ctx, &server) != ELK_OK)
 	{
 		fprintf(stderr, "error: %s\n", elk_last_error(ctx));
 		return 1;
@@ -72,15 +61,13 @@ main(void)
 import elk
 
 with elk.Context() as ctx:
-    # Load the device from the file of step 1 (the same device the code of step 1 builds).
+    # Load the device and the (endpoint ...) of the file of step 1: the same device the code of
+    # step 1 builds, served on Modbus TCP, port 1502, from this computer only.
     ctx.load_config("station.scm")
-
-    # Where to listen: Modbus TCP on port 1502, reachable from this computer only
-    # ("0.0.0.0" would open it to the network).
-    options = elk.EndpointOptions(transport="tcp", address="127.0.0.1", port=1502)
+    server = ctx.serve_config()
 
     # start() serves on a background thread, so the script can go on and be the client.
-    with ctx.serve(options).start():
+    with server.start():
         # A client for 127.0.0.1:1502; every call below talks to unit 1.
         with elk.Client(address="127.0.0.1", port=1502, unit=1) as plc:
             # Holding registers 0 and 1: the setpoint, a float32 in two registers.
@@ -98,27 +85,22 @@ with elk.Context() as ctx:
             except elk.ModbusException as exc:
                 print("write to the site name refused: exception", exc.code)
 
-        print("health check:", elk.probe(options, 1, 1000))  # True while the server answers
+        print("health check:", elk.probe(ctx.config_endpoint_options(), 1, 1000))  # True while the server answers
 ```
 
 - **Scheme / Bash.** The `elk` program reads the `(endpoint ...)` form of the file and serves until you press Ctrl-C. Add `--check` to validate the file without opening a port.
-- **C.** @ref elk_endpoint_options_defaults "elk_endpoint_options_defaults()" returns the same defaults as a config file. @ref elk_endpoint_create "elk_endpoint_create()" opens the port: it fails with `ELK_ERR_LISTEN` when the port is in use. Your program runs the server itself with @ref elk_endpoint_step "elk_endpoint_step()"; the steps after this one put their own work in that loop. Ctrl-C ends the program at once: [step 8](tutorial-ship.md) shows a clean shutdown.
-- **Python.** \ref elk::core::Context::serve "Context.serve()" makes the server and \ref elk::core::Endpoint::start "Endpoint.start()" runs it on a background thread, so the script continues and can be a client of its own server.
+- **C.** @ref elk_load_config "elk_load_config()" reads the file and @ref elk_endpoint_create_from_config "elk_endpoint_create_from_config()" opens the port of its `(endpoint ...)`: it fails with `ELK_ERR_LISTEN` when the port is in use. A program that has no config describes the endpoint as an @ref elk_endpoint_options_t "elk_endpoint_options_t" instead, with an `id` that the devices list, see [Serving from C](../library/library-serve.md). Your program runs the server itself with @ref elk_endpoint_step "elk_endpoint_step()"; the steps after this one put their own work in that loop. Ctrl-C ends the program at once: [step 8](tutorial-ship.md) shows a clean shutdown.
+- **Python.** \ref elk::core::Context::serve_config "Context.serve_config()" makes the server of the file's endpoint (\ref elk::core::Context::serve "Context.serve()" does the same from `EndpointOptions` with an `id`) and \ref elk::core::Endpoint::start "Endpoint.start()" runs it on a background thread, so the script continues and can be a client of its own server.
 
 The same devices can be served over any other transport (Modbus UDP, RTU or ASCII over TCP, a serial line
-or a PTY) by changing only the `transport`; the devices do not change. For example, RTU frames over TCP:
+or a PTY) by changing only the `transport` of the endpoint; the devices do not change. For example, RTU frames over TCP:
 
 ```scheme
-(endpoint "rtu-tcp" (transport rtu-tcp) (port 1502))
+(endpoint "tcp" (transport rtu-tcp) (port 1502))
 ```
 
-```c
-options.transport = ELK_TRANSPORT_RTU_TCP; /* in serve.c above, before elk_endpoint_create() */
-```
-
-```python
-options = elk.EndpointOptions(transport="rtu-tcp", port=1502)  # instead of the options of serve.py above
-```
+The C and Python programs above read that line from the file, so they serve RTU over TCP without a
+change.
 
 [Transports](../transports/transports.md) lists the modes and what each one needs.
 
@@ -130,13 +112,14 @@ gets one more connection. Because elk is the one who connects to the broker, the
 endpoint:
 
 ```scheme
-(endpoint "default-tcp" (transport tcp) (port 1502))
+(endpoint "tcp" (transport tcp) (port 1502))
 (remote "broker" (transport mqtt) (address "127.0.0.1") (port 1883))
 
 (device "pump-station"
   (id (modbus 1) (mqtt "/pump-station"))
-  (point "input-0" (id (modbus (input 0)) (mqtt "/level")) readable (type float32) (static 2.5))
-  (point "discrete-2" (id (modbus (discrete 2)) (mqtt "/pump-running")) readable))
+  (point "tank-level" (id (modbus (input 0)) (mqtt "/level")) readable (type float32) (static 2.5)
+    (unit "m"))
+  (point "pump-running" (id (modbus (discrete 2)) (mqtt "/pump-running")) readable))
 ```
 
 This small config keeps two points of the station. Each has its Modbus address and now an MQTT topic. A
