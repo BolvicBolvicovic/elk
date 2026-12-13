@@ -1,9 +1,11 @@
 # Transports
 
-`(endpoint "NAME" (transport ...))` selects how clients reach the simulator: one of ten transports, from Modbus TCP to RTU frames on a serial line. One page per transport.
+An endpoint is where clients connect to elk, and `(endpoint "NAME" (transport ...))` selects how. Today every endpoint transport carries Modbus, in ten flavours from Modbus TCP to RTU frames on a serial line. The page for each transport is linked below.
 
-A config selects exactly one transport. Every transport serves the same devices and the same
-[function codes](../modbus/function-codes.md); only the framing and the transport differ.
+A config selects exactly one transport for each endpoint. Every transport serves the same devices and the same
+[function codes](../modbus/function-codes.md); only the framing and the carrier differ.
+
+Note that an endpoint is only half of the picture. When elk connects *out* to something, for example to publish to an MQTT broker, that is a [remote](../config/remote/index.md) and has its own transport, which is not listed here. See [endpoints and remotes](../explanation/endpoints-and-remotes.md) for the difference.
 
 | Transport | Framing | Endpoint entries allowed with `transport` |
 |---|---|---|
