@@ -59,6 +59,13 @@
       ]
     },
     {
+      "part": "How-to guides",
+      "title": "Troubleshooting",
+      "items": [
+        "docs/user/troubleshooting.md"
+      ]
+    },
+    {
       "title": "Deployment",
       "part": "How-to guides",
       "items": [
@@ -709,9 +716,12 @@
       "items": [
         "docs/user/explanation/devices-and-points.md",
         "docs/user/explanation/endpoints-and-remotes.md",
+        "docs/user/explanation/how-elk-runs.md",
+        "docs/user/explanation/machines-and-actions.md",
         "docs/user/explanation/faults.md",
         "docs/user/explanation/supervision.md",
-        "docs/user/explanation/mqtt.md"
+        "docs/user/explanation/mqtt.md",
+        "docs/user/glossary.md"
       ]
     },
     {

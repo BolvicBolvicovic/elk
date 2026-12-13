@@ -1,15 +1,12 @@
 # Building from options
 
-`elk_build()` creates a whole context from one `elk_options_t` instead of a sequence of
-`elk_add_device()`, `elk_device_add_point()` and `elk_endpoint_create()` calls. The options are
-plain data, so they can be `static const`; the build copies what it keeps.
+In this chapter we create a whole context from one `elk_options_t`, instead of a sequence of `elk_add_device()`, `elk_device_add_point()` and `elk_endpoint_create()` calls. The options are plain data, so they can be `static const`. The build copies what it keeps.
 
 ```c
 elk_result_t elk_build(elk_t** out, const elk_options_t* options);
 ```
 
-The context is first (`&ctx`), as in every constructor of the C API. The arrays in the options are
-read during the call and not kept.
+The context is first (`&ctx`), as in every constructor of the C API. The arrays in the options are read during the call and not kept.
 
 ## Options
 
@@ -26,8 +23,7 @@ struct elk_options_t
 };
 ```
 
-A device holds its protocol ids, its points, the ids of the endpoints that serve it, its device
-faults and `any_unit`:
+A device holds its protocol ids, its points, the ids of the endpoints that serve it, its device faults and `any_unit`:
 
 ```c
 struct elk_device_options_t
@@ -66,27 +62,23 @@ struct elk_device_options_t
 };
 ```
 
-The fields after `custom_fault_count` are the data forms of a config: `(file ...)`, `(fifo ...)`,
-`(canopen-object ...)`, the [identification](../config/device/identification.md) strings and
-`(device-id-object ...)`, and the status bytes. An identification object is `{ id, value }`: an
-`elk_id_object_kind_t` such as `ELK_ID_VENDOR_NAME`, or 128-255 for an extended object. Listing an
-id twice fails, as does anything the matching `elk_device_add_*` call rejects
-(`devices[boiler].fifos[1]: ...`).
+The fields after `custom_fault_count` are the data forms of a config: `(file ...)`, `(fifo ...)`, `(canopen-object ...)`, the [identification](../config/device/identification.md) strings and `(device-id-object ...)`, and the status bytes.
 
-An endpoint entry is `elk_endpoint_options_t`, the same options `elk_endpoint_create()` takes.
-Use `ELK_ENDPOINT_OPTIONS_INIT(...)` (or `elk_endpoint_options_defaults()` in non-static options)
-to start from the config defaults, then set `id`, the transport and its fields; the fields can also
-be listed in the initializer itself, `ELK_ENDPOINT_OPTIONS_INIT(.id = "plc", .port = 1502)`, and
-calling it with no field gives the defaults. Listing a field that has a default re-initializes it,
-which clang and gcc report under `-Wextra` (`-Winitializer-overrides` and `-Woverride-init`); a
-file that does it adds `#pragma GCC diagnostic ignored "-Woverride-init"`, as vlib's arena tests
-do for `ARENA_ALLOC` overrides. Its `faults` field carries the endpoint faults, which
-`elk_endpoint_create()` sets once the endpoint runs (the delay, drop, disconnect, corrupt and
-restart kinds, indexed by `elk_fault_kind_t`); a fault that does not apply closes the endpoint and
-fails the call with `faults[error]`.
+An identification object is `{ id, value }`. The id is an `elk_id_object_kind_t` such as `ELK_ID_VENDOR_NAME`, or 128-255 for an extended object. Listing an id twice fails, as does anything the matching `elk_device_add_*` call rejects (`devices[boiler].fifos[1]: ...`).
 
-A remote is a real PLC the context is the master of, the same connection
-`elk_context_add_remote()` declares:
+### Endpoints
+
+An endpoint entry is an `elk_endpoint_options_t`, the same options `elk_endpoint_create()` takes. We use `ELK_ENDPOINT_OPTIONS_INIT(...)` (or `elk_endpoint_options_defaults()` in non-static options) to start from the config defaults. Then we set `id`, the transport and its fields.
+
+The fields can also be listed in the initializer itself, as in `ELK_ENDPOINT_OPTIONS_INIT(.id = "plc", .port = 1502)`. Calling it with no field gives the defaults.
+
+Listing a field that has a default re-initializes it, and clang and gcc report that under `-Wextra` (`-Winitializer-overrides` and `-Woverride-init`). A file that does it adds `#pragma GCC diagnostic ignored "-Woverride-init"`, as vlib's arena tests do for `ARENA_ALLOC` overrides.
+
+The `faults` field carries the endpoint faults, which `elk_endpoint_create()` sets once the endpoint runs: the delay, drop, disconnect, corrupt and restart kinds, indexed by `elk_fault_kind_t`. A fault that does not apply closes the endpoint and fails the call with `faults[error]`.
+
+### Remotes
+
+A remote is a real PLC the context is the master of. It is the same connection `elk_context_add_remote()` declares:
 
 ```c
 struct elk_remote_options_t
@@ -97,46 +89,51 @@ struct elk_remote_options_t
 };
 ```
 
-Start `options` from `ELK_CLIENT_OPTIONS_INIT(...)` (or `elk_client_options_defaults()`), listing
-the fields to change as for the endpoint initializer, or set them afterwards; network transports
-need an IP literal as address. Remotes are declared before the endpoints and connect lazily, so a
-build never waits for a PLC.
+We start `options` from `ELK_CLIENT_OPTIONS_INIT(...)` (or `elk_client_options_defaults()`), listing the fields to change as for the endpoint initializer, or we set them afterwards. Network transports need an IP literal as address.
 
-A function is `{ name, id, fn, user }`, the callback form of `(function ...)`;
-it is registered with `elk_device_add_function()`, so a failure names
-`devices[boiler].functions[0]`. A custom fault is an `elk_custom_fault_t` from
-`elk_custom_fault_defaults()` with a name and a handler, set with
-`elk_device_set_custom_fault()`; a failure names `devices[boiler].custom_faults[0]`.
+Remotes are declared before the endpoints and connect lazily, so a build never waits for a PLC.
 
-A device with a `gateway` forwards every request to that remote (`(gateway "REMOTE")` in a config)
-and takes no points, exactly as `elk_device_set_gateway()` requires; a failure names
-`devices[gw].gateway`.
+### Functions, custom faults and gateways
 
-The build order is devices, points, function codes, custom faults, `any_unit`, endpoint bindings,
-remotes, gateways, endpoints
-(each with its faults, applied as `elk_endpoint_create()` does), then device faults (so a fault is
-checked against the transports that will carry it).
-Options with no endpoints build a device-only context, exactly as a config without
-`(endpoint ...)` does.
+- A function is `{ name, id, fn, user }`, the callback form of `(function ...)`. It is registered with `elk_device_add_function()`, so a failure names `devices[boiler].functions[0]`.
+- A custom fault is an `elk_custom_fault_t` from `elk_custom_fault_defaults()` with a name and a handler. It is set with `elk_device_set_custom_fault()`, and a failure names `devices[boiler].custom_faults[0]`.
+- A device with a `gateway` forwards every request to that remote (`(gateway "REMOTE")` in a config). It takes no points, exactly as `elk_device_set_gateway()` requires. A failure names `devices[gw].gateway`.
+
+### Build order
+
+The build runs in this order:
+
+1. devices;
+2. points;
+3. function codes;
+4. custom faults;
+5. `any_unit`;
+6. endpoint bindings;
+7. remotes;
+8. gateways;
+9. endpoints, each with its faults, applied as `elk_endpoint_create()` does;
+10. device faults, so a fault is checked against the transports that will carry it.
+
+Options with no endpoints build a device-only context, exactly as a config without `(endpoint ...)` does.
+
+### What a build rejects
 
 A build rejects what a config rejects:
-- a device endpoint id that names no endpoint of the description (that device would be served
-  by nothing);
+
+- a device endpoint id that names no endpoint of the description (that device would be served by nothing);
 - a unit id of 0 or 248-255 on an RTU or ASCII endpoint (a zeroed device is unit 0);
-- two devices of one endpoint with the same unit id, or both with `any_unit` (devices of separate
-  endpoints may each have it);
+- two devices of one endpoint with the same unit id, or both with `any_unit` (devices of separate endpoints may each have it);
 - two custom faults of one device with the same name;
-- two points of one device with the same name or MQTT topic, a point name that is not 1 to 63
-  lowercase letters, digits or `-`, and a point with an MQTT topic on a device without a prefix;
+- two points of one device with the same name or MQTT topic, a point name that is not 1 to 63 lowercase letters, digits or `-`, and a point with an MQTT topic on a device without a prefix;
 - two serial endpoints on one serial device path.
 
 ## Errors
 
-A failed build destroys the half-built context, sets `*out` to NULL and leaves the reason in
-`elk_last_error(NULL)`. The message names the entry as the description does, by its name when it
-has one and by its index otherwise (a point by its `name`; its MQTT topic is not its name). The result
-code is the one of the failing call: a remote that cannot be added reports `ELK_ERR_NOMEM` or
-`ELK_ERR_UNSUPPORTED` where that is the cause, `ELK_ERR_INVALID` for a bad description:
+A failed build destroys the half-built context, sets `*out` to NULL and leaves the reason in `elk_last_error(NULL)`.
+
+The message names the entry as the description does: by its name when it has one, and by its index otherwise. A point is named by its `name`, not by its MQTT topic.
+
+The result code is the one of the failing call. A remote that cannot be added reports `ELK_ERR_NOMEM` or `ELK_ERR_UNSUPPORTED` where that is the cause, and `ELK_ERR_INVALID` for a bad description. These are some messages:
 
 ```text
 devices[boiler].points[temperature]: holding 0: address overlaps another point
@@ -172,29 +169,26 @@ ctx = elk.Context.build(elk.BuildDesc(
 ))
 ```
 
-Each point is a dictionary of `Device.add_point()` options, so ramps, models, callbacks and the
-other point features work as they do there. A `BuildRemote` is a name plus the keyword arguments
-of `Context.add_remote()`; `Context.remotes` then lists it like one added directly. An endpoint
-entry is a `BuildEndpoint` with the same options as `Context.serve()` and its endpoint faults; a
-plain `EndpointOptions` or options dictionary still works. Endpoints are created but not started,
-as with `Context.serve()`: drive them with `Context.serve_all()`, `Endpoint.step()` or
-`Endpoint.start()`; `Context.endpoints` returns the created `Endpoint` objects, so their faults
-can be changed later. A `BuildDevice` also takes the data fields: `file_records=[(file, record,
-values)]`, `fifos=[(address, values)]`, `canopen_objects=[(node, index, subindex, data)]`,
-`device_id_objects={elk.IdObject.VENDOR_NAME: "acme"}`, `server_id`, `run_indicator`, `server_id_additional_data`,
-`exception_status`, `com_status` and `com_event_log`. On failure `Context.build()` closes the half-built context and raises
-`ElkError`.
+Each point is a dictionary of `Device.add_point()` options, so ramps, models, callbacks and the other point features work as they do there.
+
+The other entries work like this:
+
+- A `BuildRemote` is a name plus the keyword arguments of `Context.add_remote()`. `Context.remotes` then lists it like one added directly.
+- An endpoint entry is a `BuildEndpoint` with the same options as `Context.serve()` and its endpoint faults. A plain `EndpointOptions` or options dictionary still works.
+- Endpoints are created but not started, as with `Context.serve()`. We drive them with `Context.serve_all()`, `Endpoint.step()` or `Endpoint.start()`. `Context.endpoints` returns the created `Endpoint` objects, so their faults can be changed later.
+- A `BuildDevice` also takes the data fields: `file_records=[(file, record, values)]`, `fifos=[(address, values)]`, `canopen_objects=[(node, index, subindex, data)]`, `device_id_objects={elk.IdObject.VENDOR_NAME: "acme"}`, `server_id`, `run_indicator`, `server_id_additional_data`, `exception_status`, `com_status` and `com_event_log`.
+
+On failure, `Context.build()` closes the half-built context and raises `ElkError`.
 
 ## Current scope
 
-This is the first slice of the declarative path. It covers devices, points, device faults, endpoint
-bindings, endpoint options, endpoint faults and remotes, including the terminal UI interval, and
-the device data above. Compared with a config, links are still missing from the options.
+This is the first slice of the declarative path. It covers devices, points, device faults, endpoint bindings, endpoint options, endpoint faults and remotes, including the terminal UI interval, and the device data above.
 
-Machines and point actions are config forms only. A program gets the same effects with the point
-callbacks (`on_read`, `on_write`) and the device hooks.
+Machines and point actions are config forms only. A program gets the same effects with the point callbacks (`on_read`, `on_write`) and the device hooks.
 
 ## Example
+
+Here is a complete program. It builds one device with one point and a delay fault, serves it on port 1502 and runs until stopped:
 
 ```c
 #include <elk.h>

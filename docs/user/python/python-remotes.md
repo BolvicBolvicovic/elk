@@ -1,8 +1,10 @@
 # Putting a real PLC behind your simulated device from Python
 
-Declare a remote on a context and the devices that context serves can write to and read from a real PLC.
+In this chapter we declare a remote on a context, and the devices that context serves can write to and read from a real PLC.
 
-A *remote* is a PLC that a context is the master of; point actions and machines of a config use it with `remote-write`, `remote-read`, `remote-ok?` and `remote-age-ms` (see [Remotes](../config/remote/index.md)), and a script with \ref elk::core::Context::remote_write "Context.remote_write()", \ref elk::core::Context::remote_read "Context.remote_read()" and \ref elk::core::Context::remote "Context.remote()". \ref elk::core::Context::add_remote "Context.add_remote()" takes a name and the settings of a [Client](python-client.md) (a \ref elk::core::ClientOptions "ClientOptions" or its fields as keywords); it wraps the [C API](../library/library-remotes.md). \ref elk::core::Context::remove_remote "Context.remove_remote()" removes a remote that no device uses.
+A *remote* is a PLC that a context is the master of. A config uses it from point actions and machines with `remote-write`, `remote-read`, `remote-ok?` and `remote-age-ms` (see [Remotes](../config/remote/index.md)). A script uses \ref elk::core::Context::remote_write "Context.remote_write()", \ref elk::core::Context::remote_read "Context.remote_read()" and \ref elk::core::Context::remote "Context.remote()".
+
+\ref elk::core::Context::add_remote "Context.add_remote()" takes a name and the settings of a [Client](python-client.md), either a \ref elk::core::ClientOptions "ClientOptions" or its fields as keywords. It wraps the [C API](../library/library-remotes.md). \ref elk::core::Context::remove_remote "Context.remove_remote()" removes a remote that no device uses.
 
 ```python
 import elk
@@ -13,15 +15,15 @@ ctx.load_config("device-with-actions.scm")        # its actions name "plc"
 server = ctx.serve_config().start()               # its (endpoint ...) section
 ```
 
-Declare the remote before you load a config that uses it. A device built in code is served by an endpoint once it lists the endpoint's id (`dev.add_endpoint("main")`, then `ctx.serve(id="main", ...)`). Nothing is connected until the first request, the remote reconnects by itself after a failure, and no request ever blocks a server: requests are queued (16 per remote), sent one at a time and completed while the context's servers wait.
+We declare the remote before we load a config that uses it. A device built in code is served by an endpoint once it lists the endpoint's id (`dev.add_endpoint("main")`, then `ctx.serve(id="main", ...)`).
+
+Nothing is connected until the first request, and the remote reconnects by itself after a failure. No request ever blocks a server: requests are queued (16 per remote), sent one at a time and completed while the context's servers wait.
 
 ## An MQTT broker is a remote too
 
-`transport="mqtt"` makes the remote a publisher instead of a Modbus client (the config's
-[`(remote (transport mqtt))`](../config/remote/mqtt.md)): the context connects to the broker and pushes
-the points that have a device prefix and an `mqtt` topic whenever their value changes. It takes no
-Modbus client options (`unit`, `timeout_ms`, `retries`, `tls`, `path`), so pass only `address` and
-`port` (defaults `127.0.0.1:1883`).
+`transport="mqtt"` makes the remote a publisher instead of a Modbus client (the config's [`(remote (transport mqtt))`](../config/remote/mqtt.md)). The context connects to the broker, and pushes the points that have a device prefix and an `mqtt` topic whenever their value changes.
+
+It takes no Modbus client options (`unit`, `timeout_ms`, `retries`, `tls`, `path`), so we pass only `address` and `port` (defaults `127.0.0.1:1883`).
 
 ```python
 ctx.add_remote("broker", transport="mqtt", address="127.0.0.1", port=1883)
@@ -46,7 +48,19 @@ def forward(access):
 dev.add_point("coil", 0, "bool", 0, on_write=forward)
 ```
 
-This is the `on-write` action of the [Remotes](../config/remote/index.md) example, written as a [point callback](python-hooks.md#point-callbacks). `remote_write()` queues a write of one value and `remote_read()` a read of one: a coil or discrete input, a 16-bit register by default, or a 32- or 64-bit register with `type=` (`"u32"`, `"f32"`, `"s64"`...) and `word_order=` and `byte_order=` (a write is one function code 16 request of 2 or 4 registers). A write must fit the type exactly, as for `Client.write()`, and a 64-bit int above 2**53 is refused. `remote_read()` decodes the reply with the same type and stores the reply in a point of a device of the context (a bit into a coil or discrete input, a register into a register) like a host write. `unit=` addresses another unit behind the same connection. Neither call waits for the PLC, so both are safe in a hook or callback; they raise `ElkError` for an unknown remote, a bad argument or a full queue.
+This is the `on-write` action of the [Remotes](../config/remote/index.md) example, written as a [point callback](python-hooks.md#point-callbacks).
+
+`remote_write()` queues a write of one value, and `remote_read()` a read of one. They address:
+
+- a coil or discrete input;
+- a 16-bit register by default;
+- a 32- or 64-bit register with `type=` (`"u32"`, `"f32"`, `"s64"`...) and `word_order=` and `byte_order=`. A write is one function code 16 request of 2 or 4 registers.
+
+A write must fit the type exactly, as for `Client.write()`, and a 64-bit int above 2**53 is refused. `unit=` addresses another unit behind the same connection.
+
+`remote_read()` decodes the reply with the same type, and stores it in a point of a device of the context like a host write: a bit into a coil or discrete input, a register into a register.
+
+Neither call waits for the PLC, so both are safe in a hook or callback. They raise `ElkError` for an unknown remote, a bad argument or a full queue.
 
 ## Read its state
 
@@ -66,7 +80,14 @@ for h in ctx.health():          # endpoints first, then remotes
     print(h.kind, h.name, h.state.name, h.since_ms, h.changes, h.detail)
 ```
 
-\ref elk::core::Health "Health" is a snapshot, with a \ref elk::core::State "State": `UP`, `DOWN` (a restart fault closed the endpoint, a request of the remote failed or its broker connection was lost, `detail` says why), `STOPPED` or `STARTING` (nothing seen yet). A test that pulls one link sees that object go down while the others stay up. See [the C library](../library/library-remotes.md#health-of-endpoints-and-remotes) for how the state is noted.
+\ref elk::core::Health "Health" is a snapshot, with a \ref elk::core::State "State":
+
+- `UP`;
+- `DOWN`: a restart fault closed the endpoint, a request of the remote failed, or its broker connection was lost. `detail` says why.
+- `STOPPED`;
+- `STARTING`: nothing seen yet.
+
+A test that pulls one link sees that object go down while the others stay up. See [the C library](../library/library-remotes.md#health-of-endpoints-and-remotes) for how the state is noted.
 
 ## See also
 

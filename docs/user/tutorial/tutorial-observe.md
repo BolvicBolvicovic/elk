@@ -53,7 +53,15 @@ main(void)
 		return 1;
 	}
 
-	elk_endpoint_options_t options = elk_endpoint_options_defaults();
+	/* Start from the endpoint of station.scm (Modbus TCP on 127.0.0.1:1502) and add the HTTP
+	 * side to it. */
+	elk_endpoint_options_t options;
+
+	if (elk_config_endpoint_options(ctx, &options) != ELK_OK)
+	{
+		fprintf(stderr, "error: %s\n", elk_last_error(ctx));
+		return 1;
+	}
 
 	/* The HTTP endpoint on 127.0.0.1:9102 and the web UI on its front page. The web UI also
 	 * switches the control API on; neither has a password, so keep them on 127.0.0.1. */
@@ -97,10 +105,13 @@ elk.set_log_sink(lambda level, message: print(f"[{level.name.lower()}] {message}
 with elk.Context() as ctx:
     ctx.load_config("station.scm")
 
-    # The HTTP endpoint on 127.0.0.1:9102 and the web UI on its front page. The web UI also
-    # switches the control API on; neither has a password, so keep them on 127.0.0.1.
-    options = elk.EndpointOptions(port=1502, http_address="127.0.0.1", http_port=9102,
-                                   http_ui=True)
+    # Start from the endpoint of station.scm (Modbus TCP on 127.0.0.1:1502) and add the HTTP
+    # endpoint on 127.0.0.1:9102 and the web UI on its front page. The web UI also switches the
+    # control API on; neither has a password, so keep them on 127.0.0.1.
+    options = ctx.config_endpoint_options()
+    options.http_address = "127.0.0.1"
+    options.http_port = 9102
+    options.http_ui = True
 
     with ctx.serve(options).start() as server:
         with elk.Client(port=1502, unit=1) as plc:
@@ -169,15 +180,15 @@ pipeline:
 In a program, logging is process-wide. By default the library writes `INFO` and `WARN` lines to the error
 output. The programs above set a *log sink*, a function that receives each line instead (@ref elk_set_log_sink "elk_set_log_sink()" in
 C, \ref elk::core::set_log_sink "set_log_sink()" in Python), and the level `debug`, which adds one line per
-request. With the sink the output of the programs starts like this:
+request. With the sink the output of the programs starts like this (the `[tcp]` is the id of the endpoint):
 
 ```text
-[info] HTTP endpoint on 127.0.0.1:9102 (/healthz, /readyz, /metrics)
-[warn] HTTP control API enabled on 127.0.0.1:9102: anyone who can reach this port can change device state and faults
-[info] listening on 127.0.0.1:1502 (1 device). Ctrl-C to stop.
-[debug] client 127.0.0.1:59536 connected
-[debug] tcp 127.0.0.1:59536 unit=1 fc=0x03 -> ok
-[debug] tcp 127.0.0.1:59536 unit=1 fc=0x04 -> ok
+[info] [tcp] HTTP endpoint on 127.0.0.1:9102 (/healthz, /readyz, /metrics)
+[warn] [tcp] HTTP control API enabled on 127.0.0.1:9102: anyone who can reach this port can change device state and faults
+[info] [tcp] listening on 127.0.0.1:1502 (1 device). Ctrl-C to stop.
+[debug] [tcp] client 127.0.0.1:59536 connected
+[debug] [tcp] tcp 127.0.0.1:59536 unit=1 fc=0x03 -> ok
+[debug] [tcp] tcp 127.0.0.1:59536 unit=1 fc=0x04 -> ok
 ```
 
 To get JSON lines from a program, switch the format with `elk_set_log_format(ELK_LOG_JSON)` in C or

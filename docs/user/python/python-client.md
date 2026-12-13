@@ -1,8 +1,8 @@
 # Reading and writing a Modbus server from Python
 
-Use \ref elk::core::Client "Client" to read and write a Modbus server from a script or a test, without a third-party Modbus library.
+In this chapter we use \ref elk::core::Client "Client" to read and write a Modbus server from a script or a test, without a third-party Modbus library.
 
-A Client is a Modbus master. It is independent of every \ref elk::core::Context "Context" and \ref elk::core::Endpoint "Endpoint": it writes to an endpoint over the wire, so it can query a server that runs in the same process on its background thread, the `elk` binary, or a real device. It wraps the [C client](../library/library-client.md).
+A Client is a Modbus master. It is independent of every \ref elk::core::Context "Context" and \ref elk::core::Endpoint "Endpoint": it writes to an endpoint over the wire. So it can query a server that runs in the same process on its background thread, the `elk` binary, or a real device. It wraps the [C client](../library/library-client.md).
 
 ## Connect and call
 
@@ -18,7 +18,17 @@ with elk.Client(transport="tcp", address="127.0.0.1", port=1502, unit=1, timeout
     print(c.request(0x41, b"\x01"))              # any function code: the reply data as bytes
 ```
 
-`mode` is `"tcp"`, `"udp"`, `"rtu-tcp"`, `"rtu-udp"`, `"ascii-tcp"`, `"ascii-udp"`, or `"rtu-device"` and `"ascii-device"` with `path`, `baud`, `data_bits`, `parity` and `stop_bits` for a serial line (and `rs485=Rs485Options(...)`, with `mode`, `rts_active_low`, `rts_delay_before_us`, `rts_delay_after_us` and `set_rts`, for an RS-485 bus, see [RS-485](../transports/transport-rtu.md#rs-485)). `host` is an IP address or a host name; a name is resolved when the client connects (see [the C client](../library/library-client.md)). `unit` is the default unit id; every call takes `unit=` to ask another one. The client connects on the first call (or on \ref elk::core::Client::connect "connect()") and again on the first call after a connection error. `retries` repeats a call that timed out.
+The constructor takes these settings:
+
+- `transport` is `"tcp"`, `"udp"`, `"rtu-tcp"`, `"rtu-udp"`, `"ascii-tcp"`, `"ascii-udp"`, or `"rtu-device"` and `"ascii-device"` for a serial line.
+- A serial line also takes `path`, `baud`, `data_bits`, `parity` and `stop_bits`, and for an RS-485 bus `rs485=Rs485Options(...)` with `mode`, `rts_active_low`, `rts_delay_before_us`, `rts_delay_after_us` and `set_rts`. See [RS-485](../transports/transport-rtu.md#rs-485).
+- `address` is an IP address or a host name. A name is resolved when the client connects (see [the C client](../library/library-client.md)).
+- `unit` is the default unit id. Every call takes `unit=` to ask another one.
+- `retries` repeats a call that timed out.
+
+The client connects on the first call (or on \ref elk::core::Client::connect "connect()"), and again on the first call after a connection error.
+
+Here is every method, with the function code it sends:
 
 | Method | Function code | Returns |
 |---|---|---|
@@ -44,7 +54,9 @@ with elk.Client(transport="tcp", address="127.0.0.1", port=1502, unit=1, timeout
 | `read_device_identification(read_code=1, object_id=0)` | 43 (MEI 14) | `DeviceIdentification(conformity, objects)` |
 | `request(function_code, data=b"")` | any | the reply data as bytes |
 
-`read_device_identification()` follows up a server that says more objects follow, so a device with many objects is read completely. `canopen_request()` takes and returns the raw bytes after `2B 0D`; a failure of the CANopen service raises \ref elk::core::ModbusException "ModbusException" with `code == 255` and the failure bytes in `.data`.
+`read_device_identification()` follows up a server that says more objects follow, so a device with many objects is read completely.
+
+`canopen_request()` takes and returns the raw bytes after `2B 0D`. A failure of the CANopen service raises \ref elk::core::ModbusException "ModbusException" with `code == 255` and the failure bytes in `.data`.
 
 ```python
 print(c.read_file_records([(1, 0, 2), (1, 4, 1)]))     # [[10, 11], [14]]
@@ -52,7 +64,10 @@ print(c.read_fifo(100))                                  # [4660, 22136, 42]
 print(c.read_device_identification(3).objects)           # every object, however many replies it took
 ```
 
-Registers are raw 16-bit values. \ref elk::core::registers_to_value "registers_to_value()" and \ref elk::core::value_to_registers "value_to_registers()" decode and encode numbers with the encoding of the simulator's points, for every type and every word and byte order (`ABCD` is `high-first` with `big`, `CDAB` is `low-first` with `big`, `BADC` and `DCBA` use `little`); \ref elk::core::registers_to_text "registers_to_text()" and \ref elk::core::text_to_registers "text_to_registers()" do the same for ASCII text. 64-bit integers are exact.
+Registers are raw 16-bit values. Four helpers turn them into numbers and text and back:
+
+- \ref elk::core::registers_to_value "registers_to_value()" and \ref elk::core::value_to_registers "value_to_registers()" decode and encode numbers with the encoding of the simulator's points, for every type and every word and byte order. `ABCD` is `high-first` with `big`, `CDAB` is `low-first` with `big`, and `BADC` and `DCBA` use `little`. 64-bit integers are exact.
+- \ref elk::core::registers_to_text "registers_to_text()" and \ref elk::core::text_to_registers "text_to_registers()" do the same for ASCII text.
 
 ```python
 regs = c.read_holding_registers(0, 2)
@@ -63,7 +78,9 @@ print(elk.registers_to_text(c.read_holding_registers(40, 8)))
 
 ## Byte timeout and TLS
 
-`byte_timeout_ms=50` fails a call with `Status.TIMEOUT` when, once the first byte of a reply has arrived, no further byte comes within 50 ms (stream and serial modes; `timeout_ms` still bounds the whole wait). TLS is `Client(tls=True, tls_ca_file=..., tls_cert_file=..., tls_key_file=..., tls_server_name=..., tls_verify=True)` in `"tcp"` mode, with port 802 by default; the server is verified against `tls_ca_file` (the system trust store when omitted) and `tls_server_name` (`address` when omitted). A library built without TLS raises `ElkError` with `Status.UNSUPPORTED`. See [the C client](../library/library-client.md) for the details.
+`byte_timeout_ms=50` fails a call with `Status.TIMEOUT` when, once the first byte of a reply has arrived, no further byte comes within 50 ms. It applies to stream and serial modes, and `timeout_ms` still bounds the whole wait.
+
+TLS is `Client(tls=True, tls_ca_file=..., tls_cert_file=..., tls_key_file=..., tls_server_name=..., tls_verify=True)` in `"tcp"` mode, with port 802 by default. The server is verified against `tls_ca_file` (the system trust store when omitted) and `tls_server_name` (`address` when omitted). A library built without TLS raises `ElkError` with `Status.UNSUPPORTED`. See [the C client](../library/library-client.md) for the details.
 
 ```python
 with elk.Client(address="plc.example", tls=True, tls_ca_file="ca.pem",
@@ -73,7 +90,14 @@ with elk.Client(address="plc.example", tls=True, tls_ca_file="ca.pem",
 
 ## Errors
 
-A Modbus exception raises \ref elk::core::ModbusException "ModbusException", a subclass of \ref elk::core::ElkError "ElkError", with the exception code in `.code`. Everything else is a `ElkError` whose `status` says what happened: `Status.TIMEOUT` (no reply, after the retries), `Status.IO` (connect, send or receive failed, or the server closed the connection), `Status.FRAME` (a malformed reply) or `Status.INVALID` (a bad argument, nothing sent).
+A Modbus exception raises \ref elk::core::ModbusException "ModbusException", a subclass of \ref elk::core::ElkError "ElkError", with the exception code in `.code`.
+
+Everything else is an `ElkError` whose `status` says what happened:
+
+- `Status.TIMEOUT`: no reply, after the retries.
+- `Status.IO`: connect, send or receive failed, or the server closed the connection.
+- `Status.FRAME`: a malformed reply.
+- `Status.INVALID`: a bad argument, nothing sent.
 
 ```python
 try:
@@ -86,7 +110,11 @@ except elk.ElkError as e:
 
 ## Reading and writing one point
 
-`read()` and `write()` move a *value* of a point instead of raw registers: they take the table, the address and the type (and `length`, `word_order`, `byte_order` where the type needs them), pick the function code and decode or encode for you (`elk_client_read()` and `elk_client_write()`). A read returns a `bool`, an `int` (exact for the 64-bit types), a `float` or a `str` by the type; a write takes the same. A write must fit the type exactly: an integer type refuses a fraction or a number outside its range (`ElkError` with `Status.INVALID`, nothing is sent), a float type rounds, and only coils and holding registers can be written. A read never waits for a change; it returns what the server holds now.
+`read()` and `write()` move a *value* of a point instead of raw registers (`elk_client_read()` and `elk_client_write()` in C). They take the table, the address and the type, and `length`, `word_order` and `byte_order` where the type needs them. They pick the function code and decode or encode for us.
+
+A read returns a `bool`, an `int` (exact for the 64-bit types), a `float` or a `str`, by the type. A write takes the same.
+
+A write must fit the type exactly. An integer type refuses a fraction or a number outside its range (`ElkError` with `Status.INVALID`, nothing is sent). A float type rounds. Only coils and holding registers can be written. A read never waits for a change; it returns what the server holds now.
 
 ```python
 c.write("holding", 10, "u64", 2**64 - 1)               # one write, four registers
@@ -99,7 +127,7 @@ The methods above stay for raw registers and for the function codes that are not
 
 ## Talking to an MQTT broker
 
-The same client talks to an MQTT broker when you pass `transport="mqtt"`; that has [a page of its own](python-mqtt-client.md).
+The same client talks to an MQTT broker when we pass `transport="mqtt"`. That has [a page of its own](python-mqtt-client.md).
 
 ## Against a server of the same process
 
@@ -115,11 +143,15 @@ with elk.Context() as ctx:
             assert c.read_holding_registers(0, 1) == [1234]
 ```
 
-The endpoint serves the devices that list its id (`add_endpoint`), and `port=0` picks a free port. The server must be started (`start()`): the client blocks until the reply arrives, so it cannot share the thread that steps the server. A Client takes its own lock per call, so threads may share one, though it handles one request at a time; use one Client per thread to talk in parallel.
+The endpoint serves the devices that list its id (`add_endpoint`), and `port=0` picks a free port.
+
+The server must be started (`start()`). The client blocks until the reply arrives, so it cannot share the thread that steps the server.
+
+A Client takes its own lock per call, so threads may share one, though it handles one request at a time. We use one Client per thread to talk in parallel.
 
 ## From asyncio
 
-\ref elk::core::AsyncClient "AsyncClient" has the same constructor and methods as coroutines (`await c.read_holding_registers(0, 4)`) and never blocks the event loop; see [asyncio](python-asyncio.md).
+\ref elk::core::AsyncClient "AsyncClient" has the same constructor and methods as coroutines (`await c.read_holding_registers(0, 4)`), and never blocks the event loop. See [asyncio](python-asyncio.md).
 
 ## Where next
 

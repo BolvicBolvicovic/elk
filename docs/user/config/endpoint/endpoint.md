@@ -52,7 +52,7 @@ address, port and protocol (TCP and UDP ports are separate), or open the same se
 
 ```scheme
 (endpoint "tcp" (transport tcp) (port 1502) (address "127.0.0.1") (seed 1))
-(device "device-1" (id (modbus 1)) (point "holding-1" (id (modbus (holding 0))) readable writable (static 1)))
+(device "device-1" (id (modbus 1)) (point "status" (id (modbus (holding 0))) readable writable (static 1)))
 ```
 
 Several endpoints in one file:
@@ -60,7 +60,7 @@ Several endpoints in one file:
 ```scheme
 (endpoint "plant"  (transport tcp) (port 1502))
 (endpoint "legacy" (transport udp) (port 1502))
-(device "device-1" (id (modbus 1)) (endpoints "plant" "legacy") (point "holding-1" (id (modbus (holding 0))) readable writable (static 1)))
+(device "device-1" (id (modbus 1)) (endpoints "plant" "legacy") (point "status" (id (modbus (holding 0))) readable writable (static 1)))
 ```
 
 ## See also

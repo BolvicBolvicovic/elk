@@ -42,7 +42,7 @@ A point marked `writable` accepts writes from a client. A point can also run an 
 
 ## Machines
 
-When a value depends on other values, a behaviour is not enough. A **machine** is a small state machine written in the config: a motor that is stopped, starts when a point says so, and trips when the current climbs too high. Machines are how a config holds logic without code. The [tutorial](../tutorial/tutorial-simulate.md) builds one.
+When a value depends on other values, a behaviour is not enough. A **machine** is a small state machine written in the config: a motor that is stopped, starts when a point says so, and trips when the current climbs too high. Machines are how a config holds logic without code. [Machines and actions](machines-and-actions.md) explains when to use one, and the [tutorial](../tutorial/tutorial-simulate.md) builds one.
 
 ## See also
 

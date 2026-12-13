@@ -1,8 +1,12 @@
 # Putting a real PLC behind your simulated device from C
 
-Declare a remote and your devices become the slave side of a chain: your tests talk to the context, the context talks to a real PLC.
+In this chapter we declare a remote, and our devices become the slave side of a chain: our tests talk to the context, and the context talks to a real PLC.
 
-A *remote* is a PLC that a context is the master of: point actions and machines of a config write to it with `remote-write`, read it with `remote-read`, and look at `remote-ok?` and `remote-age-ms` (see [Remotes](../config/remote/index.md) for the statements); your program does the same with @ref elk_remote_write "elk_remote_write()", @ref elk_remote_read "elk_remote_read()" and @ref elk_remote_info "elk_remote_info()". A remote is declared in a config file with a `(remote ...)` form or in code with @ref elk_context_add_remote "elk_context_add_remote()"; both give the same thing. @ref elk_remove_remote "elk_remove_remote()" closes it again: it fails while a device still uses the remote (as its gateway, or in a machine, point action or custom fault of a config), so remove that device first. Requests waiting for the remote are dropped, a gateway request in flight is answered with exception 0x0A, and the other remotes keep their order.
+A *remote* is a PLC that a context is the master of. A config reaches it from point actions and machines with `remote-write` and `remote-read`, and looks at it with `remote-ok?` and `remote-age-ms` (see [Remotes](../config/remote/index.md) for the statements). A program does the same with @ref elk_remote_write "elk_remote_write()", @ref elk_remote_read "elk_remote_read()" and @ref elk_remote_info "elk_remote_info()".
+
+We declare a remote in a config file with a `(remote ...)` form, or in code with @ref elk_context_add_remote "elk_context_add_remote()". Both give the same thing.
+
+@ref elk_remove_remote "elk_remove_remote()" closes a remote again. It fails while a device still uses the remote, as its gateway or in a machine, point action or custom fault of a config, so we remove that device first. Requests waiting for the remote are dropped, a gateway request in flight is answered with exception 0x0A, and the other remotes keep their order.
 
 ## Declare a remote
 
@@ -16,17 +20,15 @@ if (elk_context_add_remote(ctx, "plc", &o, 1) != ELK_OK)    /* unit id 1 */
 	fprintf(stderr, "remote: %s\n", elk_last_error(ctx));
 ```
 
-The options are those of a [client](library-client.md), TLS and serial lines included. Nothing is connected yet: the remote connects on its first request and reconnects by itself after a failure. A context holds up to @ref ELK_MAX_REMOTES remotes and they live until @ref elk_destroy "elk_destroy()".
+The options are those of a [client](library-client.md), TLS and serial lines included. Nothing is connected yet: the remote connects on its first request, and reconnects by itself after a failure. A context holds up to @ref ELK_MAX_REMOTES remotes, and they live until @ref elk_destroy "elk_destroy()".
 
-Declare the remote before you load a config that uses it: the actions of the file are checked against the remotes the context already has (and against those the file declares itself). A file may not declare a name the context has.
+We declare the remote before we load a config that uses it. The actions of the file are checked against the remotes the context already has, and against those the file declares itself. A file may not declare a name the context has.
 
 ## An MQTT broker is a remote too
 
-`ELK_TRANSPORT_MQTT` makes the remote a publisher instead of a Modbus client (the config's
-[`(remote (transport mqtt))`](../config/remote/mqtt.md)): the context connects to the broker and pushes the
-points that have a device prefix (@ref elk_device_set_mqtt_prefix "elk_device_set_mqtt_prefix()") and
-an `id.mqtt` whenever their value changes. It takes no Modbus client options (no unit, timeout,
-TLS or serial line), so set only `address` and `port`:
+`ELK_TRANSPORT_MQTT` makes the remote a publisher instead of a Modbus client (the config's [`(remote (transport mqtt))`](../config/remote/mqtt.md)). The context connects to the broker, and pushes the points that have a device prefix (@ref elk_device_set_mqtt_prefix "elk_device_set_mqtt_prefix()") and an `id.mqtt` whenever their value changes.
+
+It takes no Modbus client options (no unit, timeout, TLS or serial line), so we set only `address` and `port`:
 
 ```c
 elk_client_options_t o = elk_client_options_defaults();
@@ -45,9 +47,18 @@ elk_device_set_mqtt_prefix(dev, "/boiler");
 
 ## It runs inside your step loop
 
-Requests are queued (16 per remote), sent one at a time and completed while the context waits: @ref elk_step "elk_step()", @ref elk_run "elk_run()", @ref elk_endpoint_step "elk_endpoint_step()" and the descriptors of @ref elk_poll_fds "elk_poll_fds()" (the table includes the sockets of the requests in flight) all drive them. Nothing blocks a server, however slow or dead the PLC is. A program that waits on its own loop with `elk_poll_fds()` therefore wakes when a reply arrives, and one that never steps the context never talks to the PLC.
+Requests are queued (16 per remote), sent one at a time and completed while the context waits. Four calls drive them:
+
+- @ref elk_step "elk_step()";
+- @ref elk_run "elk_run()";
+- @ref elk_endpoint_step "elk_endpoint_step()";
+- the descriptors of @ref elk_poll_fds "elk_poll_fds()", whose table includes the sockets of the requests in flight.
+
+Nothing blocks a server, however slow or dead the PLC is. A program that waits on its own loop with `elk_poll_fds()` wakes when a reply arrives. A program that never steps the context never talks to the PLC.
 
 ## Queue requests from your code
+
+Here is a point callback that forwards a coil to the PLC:
 
 ```c
 /* The on_write callback of the coil: a client switches coil 0 on, the PLC gets holding 5 = 1,
@@ -72,7 +83,21 @@ forward(void* user, elk_device_t* dev, const elk_access_t* access)
 elk_point_on_write(dev, ELK_COIL, 0, forward, ctx);
 ```
 
-This is the `on-write` action of the [Remotes](../config/remote/index.md) example, written as a [point callback](library-hooks.md#per-point-callbacks). Both calls name the point on the PLC with an @ref elk_target_t (the table, the address and the encoding, as for [elk_client_read()](library-client.md#reading-and-writing-one-point)). @ref elk_remote_write "elk_remote_write()" queues a write of one value: a coil (FC 05), a 16-bit register (FC 06) or a 32- or 64-bit register type (FC 16 of 2 or 4 registers, laid out by the type and the orders); the value is an @ref elk_value_t of the type of the target and nothing is converted. A remote carries numbers as doubles, so a 64-bit integer above 2^53 is refused, and a string cannot be sent. @ref elk_remote_read "elk_remote_read()" queues a read of one value, decodes the registers with the type and the orders of the target and stores the reply in a point of a device of the context (a bit into a coil or discrete input, a register into a register) like a host write: the point freezes as after a client write and no hook or point callback runs. Unit 0 means the remote's own unit id. Neither call waits for the PLC, so both are safe in a hook or callback; they fail with `ELK_ERR_INVALID` for an unknown remote, a bad argument or a full queue (the request is then dropped and counted).
+This is the `on-write` action of the [Remotes](../config/remote/index.md) example, written as a [point callback](library-hooks.md#per-point-callbacks). Both calls name the point on the PLC with an @ref elk_target_t (the table, the address and the encoding, as for [elk_client_read()](library-client.md#reading-and-writing-one-point)).
+
+@ref elk_remote_write "elk_remote_write()" queues a write of one value. It sends:
+
+- a coil, as FC 05;
+- a 16-bit register, as FC 06;
+- a 32- or 64-bit register type, as FC 16 of 2 or 4 registers, laid out by the type and the orders.
+
+The value is an @ref elk_value_t of the type of the target, and nothing is converted. A remote carries numbers as doubles, so a 64-bit integer above 2^53 is refused, and a string cannot be sent.
+
+@ref elk_remote_read "elk_remote_read()" queues a read of one value. It decodes the registers with the type and the orders of the target, and stores the reply in a point of a device of the context: a bit into a coil or discrete input, a register into a register. The store works like a host write, so the point freezes as after a client write, and no hook or point callback runs.
+
+Unit 0 means the remote's own unit id.
+
+Neither call waits for the PLC, so both are safe in a hook or callback. They fail with `ELK_ERR_INVALID` for an unknown remote, a bad argument or a full queue. In the last case the request is dropped and counted.
 
 ## Read its state
 
@@ -85,7 +110,7 @@ if (elk_remote_info(ctx, "plc", &info) == ELK_OK)
 	       (unsigned long long)info.failed, (unsigned long long)info.dropped);
 ```
 
-@ref elk_remote_count "elk_remote_count()" and @ref elk_remote_info_at "elk_remote_info_at()" walk them in declaration order. The same numbers are on `/metrics` and `GET /api/remotes` when the HTTP endpoint is on.
+@ref elk_remote_count "elk_remote_count()" and @ref elk_remote_info_at "elk_remote_info_at()" walk the remotes in declaration order. The same numbers are on `/metrics` and `GET /api/remotes` when the HTTP endpoint is on.
 
 ## Health of endpoints and remotes
 
@@ -99,7 +124,16 @@ for (elk_object_kind_t kind = ELK_OBJECT_ENDPOINT; kind <= ELK_OBJECT_REMOTE; ki
 		       h.detail[0] ? ": " : "", h.detail);
 ```
 
-@ref elk_health_at "elk_health_at()" reads where one endpoint or remote is: `ELK_STATE_UP` (an endpoint serves; a remote's last request got a reply, or the broker accepted the MQTT session), `ELK_STATE_DOWN` (an endpoint held closed by a [restart fault](../config/faults/restart.md); a remote whose last request failed, or whose broker connection was lost, with the reason in `detail`), `ELK_STATE_STOPPED` (an endpoint that was stopped) and `ELK_STATE_STARTING` (nothing seen yet: a remote nobody asked, a broker not reached). `since_ms` is the time in that state and `changes` counts the transitions, so a test that pulls one link sees that object go down while the others stay up. The state is noted on every step of the context and at the call, so a change shorter than one step can be missed, and a remote that is never asked anything stays `ELK_STATE_STARTING`. @ref elk_state_name "elk_state_name()" gives the name.
+@ref elk_health_at "elk_health_at()" reads where one endpoint or remote is. The state is one of these:
+
+- `ELK_STATE_UP`: an endpoint serves, or a remote's last request got a reply, or the broker accepted the MQTT session.
+- `ELK_STATE_DOWN`: an endpoint held closed by a [restart fault](../config/faults/restart.md), or a remote whose last request failed or whose broker connection was lost. The reason is in `detail`.
+- `ELK_STATE_STOPPED`: an endpoint that was stopped.
+- `ELK_STATE_STARTING`: nothing seen yet, such as a remote nobody asked or a broker not reached.
+
+`since_ms` is the time in that state, and `changes` counts the transitions. So a test that pulls one link sees that object go down while the others stay up.
+
+The state is noted on every step of the context and at the call. A change shorter than one step can therefore be missed, and a remote that is never asked anything stays `ELK_STATE_STARTING`. @ref elk_state_name "elk_state_name()" gives the name of a state.
 
 ## See also
 

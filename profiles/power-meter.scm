@@ -20,21 +20,21 @@
 (device "three-phase-power-meter"
   (id (modbus 1))
 
-  (point "input-0" (id (modbus (input 0))) readable (type float32) (ramp (from 228) (to 232) (step 0.5) (every-ms 2000) (mode bounce)))
-  (point "input-2" (id (modbus (input 2))) readable (type float32) (ramp (from 229) (to 233) (step 0.5) (every-ms 2300) (mode bounce)))
-  (point "input-4" (id (modbus (input 4))) readable (type float32) (ramp (from 227) (to 231) (step 0.5) (every-ms 2600) (mode bounce)))
+  (point "voltage-l1" (id (modbus (input 0))) (unit "V") readable (type float32) (ramp (from 228) (to 232) (step 0.5) (every-ms 2000) (mode bounce)))
+  (point "voltage-l2" (id (modbus (input 2))) (unit "V") readable (type float32) (ramp (from 229) (to 233) (step 0.5) (every-ms 2300) (mode bounce)))
+  (point "voltage-l3" (id (modbus (input 4))) (unit "V") readable (type float32) (ramp (from 227) (to 231) (step 0.5) (every-ms 2600) (mode bounce)))
 
-  (point "input-6" (id (modbus (input 6))) readable (type float32) (ramp (from 4.0) (to 6.0) (step 0.1) (every-ms 1500) (mode bounce)))
-  (point "input-8" (id (modbus (input 8))) readable (type float32) (ramp (from 4.2) (to 6.4) (step 0.1) (every-ms 1700) (mode bounce)))
-  (point "input-10" (id (modbus (input 10))) readable (type float32) (ramp (from 3.8) (to 5.8) (step 0.1) (every-ms 1900) (mode bounce)))
+  (point "current-l1" (id (modbus (input 6))) (unit "A") readable (type float32) (ramp (from 4.0) (to 6.0) (step 0.1) (every-ms 1500) (mode bounce)))
+  (point "current-l2" (id (modbus (input 8))) (unit "A") readable (type float32) (ramp (from 4.2) (to 6.4) (step 0.1) (every-ms 1700) (mode bounce)))
+  (point "current-l3" (id (modbus (input 10))) (unit "A") readable (type float32) (ramp (from 3.8) (to 5.8) (step 0.1) (every-ms 1900) (mode bounce)))
 
-  (point "input-12" (id (modbus (input 12))) readable (type float32) (ramp (from 2800) (to 3600) (step 50) (every-ms 1500) (mode bounce)))
-  (point "input-14" (id (modbus (input 14))) readable (type float32) (ramp (from 49.95) (to 50.05) (step 0.01) (every-ms 3000) (mode bounce)))
-  (point "input-16" (id (modbus (input 16))) readable (type float32) (static 0.97))
-  (point "input-18" (id (modbus (input 18))) readable (type float32) (ramp (from 1000) (to 100000) (step 0.5) (every-ms 1000) (mode wrap)))
+  (point "active-power" (id (modbus (input 12))) (unit "W") readable (type float32) (ramp (from 2800) (to 3600) (step 50) (every-ms 1500) (mode bounce)))
+  (point "frequency" (id (modbus (input 14))) (unit "Hz") readable (type float32) (ramp (from 49.95) (to 50.05) (step 0.01) (every-ms 3000) (mode bounce)))
+  (point "power-factor" (id (modbus (input 16))) readable (type float32) (static 0.97))
+  (point "energy" (id (modbus (input 18))) (unit "kWh") (note "Counts up") readable (type float32) (ramp (from 1000) (to 100000) (step 0.5) (every-ms 1000) (mode wrap)))
 
-  (point "holding-0" (id (modbus (holding 0))) readable writable (static 1))
-  (point "holding-1" (id (modbus (holding 1))) readable writable (static 15))
+  (point "ct-ratio" (id (modbus (holding 0))) (note "Current transformer ratio") readable writable (static 1))
+  (point "demand-period" (id (modbus (holding 1))) (unit "min") readable writable (static 15))
 
-  (point "coil-0" (id (modbus (coil 0))) readable writable (static off))
-  (point "discrete-0" (id (modbus (discrete 0))) readable (static off)))
+  (point "reset-energy" (id (modbus (coil 0))) (note "Write on to reset the energy counter") readable writable (static off))
+  (point "phase-loss" (id (modbus (discrete 0))) (note "Phase-loss alarm") readable (static off)))

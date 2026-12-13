@@ -72,6 +72,41 @@ relies on:
   summary used by the search index and meta description.
 - Titles may use backticks, as in a heading that names a config form.
 
+## Voice
+
+The guide pages (Get started, Tutorial, How-to guides, Explanation) are written in the voice of
+[The Rust Programming Language](https://doc.rust-lang.org/book/): a friendly guide who builds
+something with the reader. Reference entries stay terse and exact; the rules below are for everything
+else. They are checked by a human reviewer, not by a script.
+
+- **Open with the goal.** The first paragraph says what the reader will have at the end of the page and
+  why they would want it ("In this guide we build the image, run it and then change what it runs").
+  A page does not open with a feature list or a table.
+- **Walk with the reader.** Use "we" for what you do together ("Let's start the server") and "you" for
+  choices that are theirs ("If your PLC reads 40001, use address 0"). Use active verbs and the present
+  tense. Do not write "the user", "one should" or "it is possible to".
+- **Build, then explain.** Show a small complete example first, then explain the two or three lines
+  that matter, and only those. Add a feature to the example one step at a time rather than showing the
+  final file and explaining all of it.
+- **Show the output.** Every command is followed by what it prints, in a `text` block. When a likely
+  mistake produces an error, show the error and say what to change, next to the step that causes it.
+- **One idea per paragraph.** A paragraph has two to four sentences and teaches one thing. A paragraph
+  of more than a hundred words, or one that lists every field of a struct, belongs in the reference
+  (the generated C and Python API pages already hold it) or in a table.
+- **Name things once.** Introduce a term in italics the first time and link it to the glossary; use
+  the same word afterwards (*device*, *point*, *endpoint*, *remote*, never a second name for one of
+  them). Give the name of a point for what it is, not for its address, and put the detail in
+  `(note ...)`.
+- **Stay protocol-neutral unless the page is about a protocol.** A page about devices, points,
+  faults, machines, the library or the tools says "a client" and "a request", and uses Modbus and MQTT
+  as examples, not as the subject. Pages about one protocol say so in their title and first sentence.
+- **Keep asides short.** Use a `> **Note:**`, `> **Tip:**` or `> **Warning:**` callout for one idea that
+  interrupts the flow, and no more than two in a page.
+- **End with a way forward.** A tutorial step ends with a short recap and the next step. A how-to ends
+  with the page that continues it. Do not end on a list of links without a sentence of context.
+- **No filler.** Do not write "simply", "just", "easily", "of course" or "obviously": if a step needs
+  twenty lines, say so. No marketing and no comparison with other tools on a technical page.
+
 ## Reference entries and indexes
 
 A reference **entry** is one config key, behaviour, fault kind, function code, and so on. It is a

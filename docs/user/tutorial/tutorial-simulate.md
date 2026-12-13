@@ -3,12 +3,12 @@
 > **Summary:** Make the station move like a plant: the tank fills, the pump runs in auto or manual mode, the alarms follow the level and the motor current follows the pump, described in the config or computed by your own program.
 
 So far every value is fixed. The *process* behind the tables (water in, water out, a motor drawing
-current) is yours to model. All three routes can describe it and let elk compute it, at the moment a
-request arrives; nothing runs between requests:
+current) is yours to model. All three routes can describe it, and elk computes the values of the
+behaviours from the time whenever they are needed, so the result does not depend on how often a client polls:
 
 - **Scheme / Bash**: the config file holds the behaviours of the points (sine, lag, noise, clock) and two *machines*, small state machines that own some points.
-- **C**: the program adds the same behaviours as points ([`elk_point_t`](../library/library-device.md#behaviours)), and what the machines do is plain C in its server loop: it reads what clients wrote and publishes the measurements with `set_value`.
-- **Python**: the same, with `add_point(sine=..., lag=..., noise=...)` and a loop of the script.
+- **C**: the program describes the same behaviours as points ([`elk_point_t`](../library/library-device.md#behaviours)) of an `elk_build()` description, and what the machines do is plain C in its server loop: it reads what clients wrote and publishes the measurements with `set_value`.
+- **Python**: the same, with `sine`, `lag` and `noise` in the point dictionaries of a `Context.build()` description and a loop of the script.
 
 Machines are how a config holds logic without code. A program already has code, so it plays the plant
 itself; the [hooks and point callbacks](tutorial-guard.md) of step 4 are its way to react at the moment
@@ -24,42 +24,55 @@ All routes model the same plant:
 ## The model
 
 Save this as `pump-station.scm`. It is the device of step 1 with live values and two *machines*. The C
-and Python programs below build the same device in code and run the same process themselves.
+and Python programs below describe the same device in code and run the same process themselves.
 
 ```scheme
 ; pump-station.scm - the pump station of step 1 with live values and a process behind them.
+; Machines address values by table and address, so the comments below say which point is meant.
 
 (endpoint "tcp" (transport tcp) (port 1502) (seed 7))
 
 (device "pump-station"
   (id (modbus 1))
+  (note "A tank, one pump and their alarms, as the SCADA of the site sees them")
 
   ; Holding registers, coil and discrete inputs: as in step 1.
-  (point "holding-1" (id (modbus (holding 0))) readable writable (type float32) (static 2.5))      ; level setpoint in metres
-  (point "holding-2" (id (modbus (holding 2))) readable writable (type u16) (static 1))            ; mode: 0 off, 1 auto, 2 manual
-  (point "holding-3" (id (modbus (holding 10))) readable (type string) (length 8) (static "NORTH-01"))
-  (point "coil-1" (id (modbus (coil 0))) readable writable)                                     ; pump run command (manual mode)
-  (point "discrete-1" (id (modbus (discrete 0))) readable)                                 ; high-level alarm, set by the alarms machine
-  (point "discrete-2" (id (modbus (discrete 1))) readable)                                 ; low-level alarm, set by the alarms machine
-  (point "discrete-3" (id (modbus (discrete 2))) readable)                                 ; pump running, set by the pump machine
+  (point "level-setpoint" (id (modbus (holding 0))) readable writable (type float32) (static 2.5)
+    (unit "m") (note "level the pump holds in auto mode (registers 0 and 1)"))
+  (point "mode" (id (modbus (holding 2))) readable writable (type u16) (static 1)
+    (range (min 0) (max 2)) (note "0 off, 1 auto, 2 manual"))
+  (point "site-name" (id (modbus (holding 10))) readable (type string) (length 8) (static "NORTH-01")
+    (note "8 registers of two characters, read-only"))
+  (point "run-command" (id (modbus (coil 0))) readable writable
+    (note "starts and stops the pump in manual mode"))
+  (point "high-level-alarm" (id (modbus (discrete 0))) readable
+    (note "set by the alarms machine"))
+  (point "low-level-alarm" (id (modbus (discrete 1))) readable
+    (note "set by the alarms machine"))
+  (point "pump-running" (id (modbus (discrete 2))) readable
+    (note "set by the pump machine"))
 
-  ; Tank level in metres and pump run time in seconds: the pump machine below writes them.
-  (point "input-1" (id (modbus (input 0))) readable (type float32) (static 2.5))
-  (point "input-2" (id (modbus (input 10))) readable (type u32) (static 0))
+  ; Tank level and pump run time: the pump machine below writes them.
+  (point "tank-level" (id (modbus (input 0))) readable (type float32) (static 2.5)
+    (unit "m") (note "written by the pump machine"))
+  (point "run-seconds" (id (modbus (input 10))) readable (type u32) (static 0)
+    (unit "s") (note "written by the pump machine"))
 
-  ; Outflow in m3/h: 40 plus or minus 6 over a two-minute period, with some random noise.
-  (point "input-3" (id (modbus (input 2))) readable (type float32)
+  ; 40 plus or minus 6 over a two-minute period, with some random noise.
+  (point "outflow" (id (modbus (input 2))) readable (type float32)
     (sine (offset 40) (amplitude 6) (period-ms 120000))
-    (noise (amplitude 0.8) (every-ms 500) (distribution gaussian)))
+    (noise (amplitude 0.8) (every-ms 500) (distribution gaussian))
+    (unit "m3/h"))
 
-  ; Motor current in tenths of an ampere: heads for 12.0 A (120) while "pump running" is on
-  ; and back to 0 when it is off, closing 63% of the gap every 1.5 seconds.
-  (point "input-4" (id (modbus (input 4))) readable (type u16)
+  ; Heads for 12.0 A (120) while "pump-running" is on and back to 0 when it is off, closing 63%
+  ; of the gap every 1.5 seconds.
+  (point "motor-current" (id (modbus (input 4))) readable (type u16)
     (lag (target (discrete 2)) (tau-ms 1500) (gain 120))
-    (noise (amplitude 2) (every-ms 250)))
+    (noise (amplitude 2) (every-ms 250))
+    (note "tenths of an ampere"))
 
-  ; Wall clock, seconds since 1970.
-  (point "input-5" (id (modbus (input 20))) readable (type u32) (clock unix))
+  (point "wall-clock" (id (modbus (input 20))) readable (type u32) (clock unix)
+    (note "registers 20 and 21"))
 
   ; The pump. The tank gains 2 cm per second while the pump is stopped and loses 4 cm per
   ; second while it runs. (elapsed-ms) is the time since the machine last ran.
@@ -68,16 +81,18 @@ and Python programs below build the same device in code and run the same process
     (var seconds 0)
 
     (state stopped
-      (on-enter (set! (discrete 2) #f))
-      (on-tick (set! (input 0) (min 5 (+ (input 0) (/ (* 0.02 (elapsed-ms)) 1000))))))
+      (on-enter (set! (discrete 2) #f))                 ; pump-running
+      (on-tick (set! (input 0)                          ; tank-level
+                     (min 5 (+ (input 0) (/ (* 0.02 (elapsed-ms)) 1000))))))
     (state running
       (on-enter (set! (discrete 2) #t))
       (on-tick (set! (input 0) (max 0 (- (input 0) (/ (* 0.04 (elapsed-ms)) 1000))))
                (set! seconds (+ seconds (/ (elapsed-ms) 1000)))
-               (set! (input 10) seconds)))
+               (set! (input 10) seconds)))              ; run-seconds
 
-    ; Start: auto mode (holding 2 = 1) and the level above setpoint + 0.3 m, or manual mode
-    ; (holding 2 = 2) and the run command coil on.
+    ; Start: auto mode (mode 1) and the level above setpoint + 0.3 m, or manual mode (mode 2)
+    ; and the run command on. Here (holding 2) is mode, (holding 0) level-setpoint, (input 0)
+    ; tank-level and (coil 0) run-command.
     (transition stopped running
       (when (or (and (= (holding 2) 1) (> (input 0) (+ (holding 0) 0.3)))
                 (and (= (holding 2) 2) (coil 0)))))
@@ -92,82 +107,102 @@ and Python programs below build the same device in code and run the same process
   (machine alarms
     (initial watching)
     (state watching
-      (on-tick (set! (discrete 0) (> (input 0) 4))
-               (set! (discrete 1) (< (input 0) 1))))))
+      (on-tick (set! (discrete 0) (> (input 0) 4))      ; high-level-alarm, tank-level
+               (set! (discrete 1) (< (input 0) 1))))))  ; low-level-alarm
 ```
 
 ```c
-/* simulate.c - build the pump station with live values and a process behind them, and serve it. */
+/* simulate.c - describe the pump station with live values, serve it and play the process. */
 #include <stdbool.h>
 #include <stdio.h>
 #include "elk.h"
 
+/* As in step 1: the points a client writes, the ones the program drives, and three that move by
+ * themselves (outflow, motor current and the wall clock). */
+static const elk_point_t points[] = {
+	{ .name = "level-setpoint", .id = { .modbus = { ELK_HOLDING, 0 } },
+	  .type = ELK_TYPE_F32, .value.as_f32 = 2.5, .readable = true,
+	  .unit = "m", .note = "level the pump holds in auto mode (registers 0 and 1)" },
+	{ .name = "mode", .id = { .modbus = { ELK_HOLDING, 2 } },
+	  .type = ELK_TYPE_U16 | ELK_RANGED, .range.as_u16 = { .min = 0, .max = 2, .start = 1 },
+	  .readable = true, .note = "0 off, 1 auto, 2 manual" },
+	{ .name = "site-name", .id = { .modbus = { ELK_HOLDING, 10 } },
+	  .type = ELK_TYPE_STRING, .length = 8, .text = "NORTH-01", .readable = true, .read_only = true,
+	  .note = "8 registers of two characters, read-only" },
+	{ .name = "run-command", .id = { .modbus = { ELK_COIL, 0 } },
+	  .type = ELK_TYPE_BOOL, .readable = true,
+	  .note = "starts and stops the pump in manual mode" },
+	{ .name = "high-level-alarm", .id = { .modbus = { ELK_DISCRETE, 0 } },
+	  .type = ELK_TYPE_BOOL, .readable = true, .note = "set by the program" },
+	{ .name = "low-level-alarm", .id = { .modbus = { ELK_DISCRETE, 1 } },
+	  .type = ELK_TYPE_BOOL, .readable = true, .note = "set by the program" },
+	{ .name = "pump-running", .id = { .modbus = { ELK_DISCRETE, 2 } },
+	  .type = ELK_TYPE_BOOL, .readable = true, .note = "set by the program" },
+	{ .name = "tank-level", .id = { .modbus = { ELK_INPUT, 0 } },
+	  .type = ELK_TYPE_F32, .value.as_f32 = 2.5, .readable = true,
+	  .unit = "m", .note = "set by the program" },
+	{ .name = "run-seconds", .id = { .modbus = { ELK_INPUT, 10 } },
+	  .type = ELK_TYPE_U32, .readable = true,
+	  .unit = "s", .note = "set by the program" },
+
+	/* 40 plus or minus 6 over a two-minute period, with some gaussian noise. */
+	{ .name = "outflow", .id = { .modbus = { ELK_INPUT, 2 } },
+	  .type = ELK_TYPE_F32, .readable = true,
+	  .kind = ELK_POINT_SINE, .sine = { .offset = 40, .amplitude = 6, .period_ms = 120000 },
+	  .noise = { .amplitude = 0.8, .every_ms = 500, .gaussian = true },
+	  .unit = "m3/h" },
+
+	/* Heads for 12.0 A (120) while "pump-running" (discrete 2) is on and back to 0 when it is
+	 * off, closing 63% of the gap every 1.5 seconds. */
+	{ .name = "motor-current", .id = { .modbus = { ELK_INPUT, 4 } },
+	  .type = ELK_TYPE_U16, .readable = true,
+	  .kind = ELK_POINT_LAG,
+	  .lag = { .target_is_point = true, .target_space = ELK_DISCRETE, .target_address = 2,
+		   .tau_ms = 1500, .gain = 120 },
+	  .noise = { .amplitude = 2, .every_ms = 250 },
+	  .note = "tenths of an ampere" },
+
+	{ .name = "wall-clock", .id = { .modbus = { ELK_INPUT, 20 } },
+	  .type = ELK_TYPE_U32, .readable = true,
+	  .kind = ELK_POINT_CLOCK, .clock_field = ELK_CLOCK_UNIX,
+	  .note = "registers 20 and 21" },
+};
+
+static const char* const endpoint_ids[] = { "tcp" };
+
+static const elk_device_options_t devices[] = {
+	{
+		.name = "pump-station",
+		.id = { .modbus = { .address = 1 } },
+		.points = points, .point_count = sizeof points / sizeof points[0],
+		.endpoints = endpoint_ids, .endpoint_count = 1,
+	},
+};
+
 int
 main(void)
 {
-	elk_t* ctx = NULL;
-	elk_device_t* dev = NULL;
-	elk_endpoint_t* server = NULL;
+	/* Modbus TCP on 127.0.0.1:1502, as in the config; seed 7 makes the random parts repeat on
+	 * every run. */
+	elk_endpoint_options_t endpoint = elk_endpoint_options_defaults();
 
-	if (elk_create(&ctx) != ELK_OK)
+	endpoint.id = "tcp";
+	endpoint.seed = 7;
+
+	const elk_options_t options = {
+		.devices = devices, .device_count = 1,
+		.endpoints = &endpoint, .endpoint_count = 1,
+	};
+	elk_t* ctx = NULL;
+
+	if (elk_build(&ctx, &options) != ELK_OK)
 	{
 		fprintf(stderr, "error: %s\n", elk_last_error(NULL));
 		return 1;
 	}
-	if (elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "pump-station", &dev) != ELK_OK)
-	{
-		fprintf(stderr, "error: %s\n", elk_last_error(ctx));
-		return 1;
-	}
 
-	elk_point_t points[] = {
-		/* As in step 1: the points a client writes, and the ones the program drives. */
-		{ .id = { .modbus = { .space = ELK_HOLDING, .address = 0 } }, .type = ELK_TYPE_F32, .value.as_f32 = 2.5 },  /* setpoint, m */
-		{ .id = { .modbus = { .space = ELK_HOLDING, .address = 2 } }, .type = ELK_TYPE_U16, .value.as_u16 = 1 },    /* mode */
-		{ .id = { .modbus = { .space = ELK_HOLDING, .address = 10 } }, .type = ELK_TYPE_STRING, .length = 8,
-		  .text = "NORTH-01", .read_only = true },                                         /* site name */
-		{ .id = { .modbus = { .space = ELK_COIL, .address = 0 } }, .type = ELK_TYPE_BOOL },                  /* run command */
-		{ .id = { .modbus = { .space = ELK_DISCRETE, .address = 0 } }, .type = ELK_TYPE_BOOL },              /* high alarm */
-		{ .id = { .modbus = { .space = ELK_DISCRETE, .address = 1 } }, .type = ELK_TYPE_BOOL },              /* low alarm */
-		{ .id = { .modbus = { .space = ELK_DISCRETE, .address = 2 } }, .type = ELK_TYPE_BOOL },              /* pump running */
-		{ .id = { .modbus = { .space = ELK_INPUT, .address = 0 } }, .type = ELK_TYPE_F32, .value.as_f32 = 2.5 },    /* level, m */
-		{ .id = { .modbus = { .space = ELK_INPUT, .address = 10 } }, .type = ELK_TYPE_U32, .value.as_u32 = 0 },     /* run seconds */
-
-		/* Outflow in m3/h: 40 plus or minus 6 over a two-minute period, with some gaussian noise. */
-		{ .id = { .modbus = { .space = ELK_INPUT, .address = 2 } }, .type = ELK_TYPE_F32, .kind = ELK_POINT_SINE,
-		  .sine = { .offset = 40, .amplitude = 6, .period_ms = 120000 },
-		  .noise = { .amplitude = 0.8, .every_ms = 500, .gaussian = true } },
-
-		/* Motor current in tenths of an ampere: heads for 12.0 A (120) while "pump running" is on
-		 * and back to 0 when it is off, closing 63% of the gap every 1.5 seconds. */
-		{ .id = { .modbus = { .space = ELK_INPUT, .address = 4 } }, .type = ELK_TYPE_U16, .kind = ELK_POINT_LAG,
-		  .lag = { .target_is_point = true, .target_space = ELK_DISCRETE, .target_address = 2,
-			   .tau_ms = 1500, .gain = 120 },
-		  .noise = { .amplitude = 2, .every_ms = 250 } },
-
-		/* Wall clock, seconds since 1970. */
-		{ .id = { .modbus = { .space = ELK_INPUT, .address = 20 } }, .type = ELK_TYPE_U32, .kind = ELK_POINT_CLOCK,
-		  .clock_field = ELK_CLOCK_UNIX },
-	};
-
-	for (size_t i = 0; i < sizeof points / sizeof points[0]; i++)
-	{
-		if (elk_device_add_point(dev, &points[i]) != ELK_OK)
-		{
-			fprintf(stderr, "error: %s\n", elk_last_error(ctx));
-			return 1;
-		}
-	}
-
-	/* seed 7 makes the random parts repeat on every run. */
-	elk_endpoint_options_t options = elk_endpoint_options_defaults();
-
-	options.seed = 7;
-	if (elk_endpoint_create(ctx, &options, &server) != ELK_OK)
-	{
-		fprintf(stderr, "error: %s\n", elk_last_error(ctx));
-		return 1;
-	}
+	elk_device_t* dev = elk_device_at(ctx, 0);
+	elk_endpoint_t* server = elk_endpoint_at(ctx, 0);
 
 	/* The state of the process, kept by the program: what the machines of the config keep. */
 	double level = 2.5;      /* tank level in metres */
@@ -221,11 +256,11 @@ main(void)
 			pump = false;
 
 		/* Publish what the machines set. Clients can read these points but not write them. */
-		elk_device_set_value(dev, ELK_INPUT, 0, &ELK_F32(level));          /* level, m */
-		elk_device_set_value(dev, ELK_INPUT, 10, &ELK_U32(run_seconds));   /* run time, s */
-		elk_device_set_value(dev, ELK_DISCRETE, 2, &ELK_BOOL(pump));        /* pump running */
-		elk_device_set_value(dev, ELK_DISCRETE, 0, &ELK_BOOL(level > 4));   /* the alarms machine: high */
-		elk_device_set_value(dev, ELK_DISCRETE, 1, &ELK_BOOL(level < 1));   /* and low */
+		elk_device_set_value(dev, ELK_INPUT, 0, &ELK_F32(level));          /* tank-level */
+		elk_device_set_value(dev, ELK_INPUT, 10, &ELK_U32(run_seconds));   /* run-seconds */
+		elk_device_set_value(dev, ELK_DISCRETE, 2, &ELK_BOOL(pump));        /* pump-running */
+		elk_device_set_value(dev, ELK_DISCRETE, 0, &ELK_BOOL(level > 4));   /* high-level-alarm */
+		elk_device_set_value(dev, ELK_DISCRETE, 1, &ELK_BOOL(level < 1));   /* low-level-alarm */
 	}
 
 	elk_destroy(ctx);
@@ -234,33 +269,63 @@ main(void)
 ```
 
 ```python
-# simulate.py - build the pump station with live values and a process behind them, and serve it.
+# simulate.py - describe the pump station with live values, serve it and play the process.
 import time
 import elk
 
-with elk.Context() as ctx:
-    dev = ctx.add_device(1, "pump-station")
+# As in step 1: the points a client writes, the ones the script drives, and three that move by
+# themselves (outflow, motor current and the wall clock).
+points = [
+    {"name": "level-setpoint", "modbus": ("holding", 0), "type": "f32", "value": 2.5,
+     "readable": True, "writable": True,
+     "unit": "m", "note": "level the pump holds in auto mode (registers 0 and 1)"},
+    {"name": "mode", "modbus": ("holding", 2), "type": "u16", "value": 1, "range": (0, 2),
+     "readable": True, "writable": True,
+     "note": "0 off, 1 auto, 2 manual"},
+    {"name": "site-name", "modbus": ("holding", 10), "type": "string", "length": 8, "text": "NORTH-01",
+     "readable": True,
+     "note": "8 registers of two characters, read-only"},
+    {"name": "run-command", "modbus": ("coil", 0), "type": "bool",
+     "readable": True, "writable": True,
+     "note": "starts and stops the pump in manual mode"},
+    {"name": "high-level-alarm", "modbus": ("discrete", 0), "type": "bool",
+     "readable": True, "note": "set by the script"},
+    {"name": "low-level-alarm", "modbus": ("discrete", 1), "type": "bool",
+     "readable": True, "note": "set by the script"},
+    {"name": "pump-running", "modbus": ("discrete", 2), "type": "bool",
+     "readable": True, "note": "set by the script"},
+    {"name": "tank-level", "modbus": ("input", 0), "type": "f32", "value": 2.5,
+     "readable": True, "unit": "m", "note": "set by the script"},
+    {"name": "run-seconds", "modbus": ("input", 10), "type": "u32",
+     "readable": True, "unit": "s", "note": "set by the script"},
 
-    # As in step 1: the points a client writes, and the ones the script drives.
-    dev.add_point("holding", 0, "f32", 2.5)   # level setpoint in metres
-    dev.add_point("holding", 2, "u16", 1)     # mode: 0 off, 1 auto, 2 manual
-    dev.add_point("holding", 10, "string", length=8, text="NORTH-01", read_only=True)
-    dev.add_point("coil", 0, "bool", 0)       # pump run command
-    dev.add_point("discrete", 0, "bool", 0)   # high-level alarm
-    dev.add_point("discrete", 1, "bool", 0)   # low-level alarm
-    dev.add_point("discrete", 2, "bool", 0)   # pump running
-    dev.add_point("input", 0, "f32", 2.5)     # tank level in metres
-    dev.add_point("input", 10, "u32", 0)      # pump run time in seconds
+    # 40 plus or minus 6 over a two-minute period, with some gaussian noise.
+    {"name": "outflow", "modbus": ("input", 2), "type": "f32", "readable": True,
+     "sine": elk.Sine(40, 6, 120000),
+     "noise": elk.Noise(0.8, every_ms=500, distribution="gaussian"),
+     "unit": "m3/h"},
 
-    # Outflow in m3/h: 40 plus or minus 6 over a two-minute period, with some gaussian noise.
-    dev.add_point("input", 2, "f32", sine=elk.Sine(40, 6, 120000),
-                  noise=elk.Noise(0.8, every_ms=500, distribution="gaussian"))
-    # Motor current in tenths of an ampere: heads for 12.0 A (120) while "pump running" is on
-    # and back to 0 when it is off, closing 63% of the gap every 1.5 seconds.
-    dev.add_point("input", 4, "u16", lag=elk.Lag(("discrete", 2), 1500, gain=120),
-                  noise=elk.Noise(2, every_ms=250))
-    # Wall clock, seconds since 1970.
-    dev.add_point("input", 20, "u32", clock="unix")
+    # Heads for 12.0 A (120) while "pump-running" (discrete 2) is on and back to 0 when it is off,
+    # closing 63% of the gap every 1.5 seconds.
+    {"name": "motor-current", "modbus": ("input", 4), "type": "u16", "readable": True,
+     "lag": elk.Lag(("discrete", 2), 1500, gain=120),
+     "noise": elk.Noise(2, every_ms=250),
+     "note": "tenths of an ampere"},
+
+    {"name": "wall-clock", "modbus": ("input", 20), "type": "u32", "readable": True,
+     "clock": "unix", "note": "registers 20 and 21"},
+]
+
+station = elk.BuildDevice(name="pump-station", ids=1, points=points, endpoints=["tcp"])
+
+# Modbus TCP on 127.0.0.1:1502, as in the config; seed 7 makes the random parts repeat on every run.
+description = elk.BuildDesc(
+    devices=[station],
+    endpoints=[elk.EndpointOptions(id="tcp", port=1502, seed=7)],
+)
+
+with elk.Context.build(description) as ctx:
+    dev = ctx.devices[0]
 
     # The state of the process, kept by the script: what the machines of the config keep.
     level = 2.5               # tank level in metres
@@ -270,8 +335,7 @@ with elk.Context() as ctx:
     shown = last
 
     try:
-        # seed 7 makes the random parts repeat on every run.
-        with ctx.serve(elk.EndpointOptions(port=1502, seed=7)).start():  # serves on a background thread
+        with ctx.endpoints[0].start():  # serves on a background thread
             while True:
                 time.sleep(0.1)
                 now = time.monotonic()
@@ -303,11 +367,11 @@ with elk.Context() as ctx:
                     pump = False
 
                 # Publish what the machines set. Clients can read these points but not write them.
-                dev.set_value("input", 0, level)           # level, m
-                dev.set_value("input", 10, run_seconds)    # run time, s
-                dev.set_value("discrete", 2, pump)         # pump running
-                dev.set_value("discrete", 0, level > 4)    # the alarms machine: high
-                dev.set_value("discrete", 1, level < 1)    # and low
+                dev.set_value("input", 0, level)           # tank-level
+                dev.set_value("input", 10, run_seconds)    # run-seconds
+                dev.set_value("discrete", 2, pump)         # pump-running
+                dev.set_value("discrete", 0, level > 4)    # high-level-alarm
+                dev.set_value("discrete", 1, level < 1)    # low-level-alarm
 
                 if now - shown >= 1:   # show the tank once a second
                     shown = now
@@ -316,15 +380,16 @@ with elk.Context() as ctx:
         pass                  # Ctrl-C ends the script; the with blocks have closed everything
 ```
 
-- **Scheme / Bash.** `sine` and `noise` make the outflow wander around 40 m3/h, and `lag` makes the motor current follow the "pump running" bit like a real motor ([`sine`](../config/behaviours/sine.md), [`noise`](../config/behaviours/noise.md), [`lag`](../config/behaviours/lag.md), [`clock`](../config/behaviours/clock.md)). `(seed 7)` makes the random parts repeat on every run ([`seed`](../config/endpoint/seed.md)). The `pump` machine is the control logic: its `transition` lines read the mode, the setpoint and the coil that a client can write, and `elapsed-ms` is the time since the machine last ran, so the result does not depend on how often a client polls. See [machines](../config/machines/index.md) and [expressions](../config/machines/expressions.md).
-- **C.** The behaviours are fields of the point: `.kind = ELK_POINT_SINE` with `.sine`, `.kind = ELK_POINT_LAG` with `.lag` (here following the discrete input 2, the "pump running" bit), and `.noise`, which also works on a static, ramp or lag point. A lag with no `gain` set has gain 1; here `.gain = 120` turns the bit into tenths of an ampere. `options.seed` is the `(seed 7)` of the config. The machines become the loop around @ref elk_endpoint_step "elk_endpoint_step()": the program keeps their state in its own variables, reads what a client may have written with @ref elk_device_get_value "elk_device_get_value()", and publishes what the machines would set with @ref elk_device_set_value "elk_device_set_value()". Both take the table and the first address of the point.
-- **Python.** The same, with the `Sine`, `Lag` and `Noise` classes (dicts work too), \ref elk::core::Device::get_value "Device.get_value()" and \ref elk::core::Device::set_value "Device.set_value()". The server runs on its own thread, and the loop of the script is the plant. `Ctrl-C` ends the script.
+- **Scheme / Bash.** `sine` and `noise` make the outflow wander around 40 m3/h, and `lag` makes the motor current follow the "pump running" bit like a real motor ([`sine`](../config/behaviours/sine.md), [`noise`](../config/behaviours/noise.md), [`lag`](../config/behaviours/lag.md), [`clock`](../config/behaviours/clock.md)). `(seed 7)` makes the random parts repeat on every run ([`seed`](../config/endpoint/seed.md)). The points keep the names of step 1, but a machine addresses a value by its table and address, so a comment next to each address says which point it is. The `pump` machine is the control logic: its `transition` lines read the mode, the setpoint and the coil that a client can write, and `elapsed-ms` is the time since the machine last ran, so the result does not depend on how often a client polls. See [machines](../config/machines/index.md) and [expressions](../config/machines/expressions.md).
+- **C.** The points are the same data as in step 1, and the behaviours are fields of the point: `.kind = ELK_POINT_SINE` with `.sine`, `.kind = ELK_POINT_LAG` with `.lag` (here following the discrete input 2, the "pump running" bit), and `.noise`, which also works on a static, ramp or lag point. A lag with no `gain` set has gain 1; here `.gain = 120` turns the bit into tenths of an ampere. `endpoint.seed` is the `(seed 7)` of the config, and the endpoint comes out of the same description, so `elk_endpoint_at(ctx, 0)` hands it over once @ref elk_build "elk_build()" has made the context. The machines become the loop around @ref elk_endpoint_step "elk_endpoint_step()": the program keeps their state in its own variables, reads what a client may have written with @ref elk_device_get_value "elk_device_get_value()", and publishes what the machines would set with @ref elk_device_set_value "elk_device_set_value()". Both take the table and the first address of the point.
+- **Python.** The same, with the `Sine`, `Lag` and `Noise` classes (dicts work too) in the point dictionaries, `ctx.endpoints[0]` for the endpoint of the description, \ref elk::core::Device::get_value "Device.get_value()" and \ref elk::core::Device::set_value "Device.set_value()". The server runs on its own thread, and the loop of the script is the plant. `Ctrl-C` ends the script.
 
 If you load `pump-station.scm` with `elk_load_config()` / `Context.load_config()` in a C or Python
 program instead, you get the same station from the file, machines included: use whichever you prefer.
-The loop works the same on a device loaded from a file without machines, such as `station.scm` of step 1.
-A machine runs at the moment a request arrives; a program that wants exactly that does its computing in
-an [access hook](../library/library-device.md#machines-and-actions-in-code) instead of its loop.
+The loop works the same on a device loaded from a file without machines, such as `station.scm` of step 1 (the points are there, so only the loop is yours).
+The machines of a config advance on every step of the `elk` program, not only when a request arrives; a
+program that wants its computing to run at the moment of a request does it in an
+[access hook](../library/library-device.md#machines-and-actions-in-code) instead of its loop.
 
 ## Watch it run
 
