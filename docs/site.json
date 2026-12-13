@@ -719,6 +719,7 @@
         "docs/user/explanation/how-elk-runs.md",
         "docs/user/explanation/machines-and-actions.md",
         "docs/user/explanation/faults.md",
+        "docs/user/explanation/supervision.md",
         "docs/user/explanation/mqtt.md",
         "docs/user/glossary.md"
       ]
