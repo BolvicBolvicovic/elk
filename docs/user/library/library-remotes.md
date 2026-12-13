@@ -104,5 +104,5 @@ for (elk_object_kind_t kind = ELK_OBJECT_ENDPOINT; kind <= ELK_OBJECT_REMOTE; ki
 ## See also
 
 - [Remotes](../config/remote/index.md)
-- [Talking to a Modbus server from C](library-client.md)
+- [Reading and writing a Modbus server from C](library-client.md)
 - [Python](../python/python-remotes.md)

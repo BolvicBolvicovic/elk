@@ -118,7 +118,7 @@ with elk.Mailbox() as inbox, elk.Client(transport="mqtt") as c:
         print(message.topic, message.value)
 ```
 
-Messages are read from the connection while the program waits in `receive()`, so use one thread for the mailbox and the clients that feed it (`AsyncClient.subscribe()` exists for symmetry; in asyncio run `receive()` in an executor and make no other call of the client meanwhile). The payload format, the topic rules and what the publisher does about the retain flag are in [the C client](../library/library-client.md#talking-to-an-mqtt-broker). The Modbus calls raise `ElkError` on an MQTT client.
+Messages are read from the connection while the program waits in `receive()`, so use one thread for the mailbox and the clients that feed it (`AsyncClient.subscribe()` exists for symmetry; in asyncio run `receive()` in an executor and make no other call of the client meanwhile). The payload format, the topic rules and what the publisher does about the retain flag are in [the C client](../library/library-mqtt-client.md). The Modbus calls raise `ElkError` on an MQTT client.
 
 ## Against a server of the same process
 
@@ -142,7 +142,7 @@ The endpoint serves the devices that list its id (`add_endpoint`), and `port=0` 
 
 ## Where next
 
-- [Talking to a Modbus server from C](../library/library-client.md) for the C API under it.
+- [Reading and writing a Modbus server from C](../library/library-client.md) for the C API under it.
 - [Using elk in an asyncio program](python-asyncio.md) to serve in the event loop and use `AsyncClient`.
 - [Testing with pytest or unittest](python-testing.md) to use a Client and a server in one test.
 - [User-defined function codes](../modbus/user-defined-function-codes.md#calling-a-user-defined-code-with-the-elk-client) for `request()` with a vendor code.

@@ -193,6 +193,7 @@
         "docs/user/library/library-endpoint-faults.md",
         "docs/user/library/library-lifetimes.md",
         "docs/user/library/library-client.md",
+        "docs/user/library/library-mqtt-client.md",
         "docs/user/library/library-remotes.md",
         "docs/user/python/python-start.md",
         "docs/user/python/python-device.md",
