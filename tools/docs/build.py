@@ -1604,22 +1604,13 @@ class PyApi:
 
 def nav_html(site, cur):
     root = site.cur_root
-    out = []
-    part = ''
-    for stitle, nodes, spart in site.nav:
-        if spart != part:
-            part = spart
-            out.append('<div class="nav-part">%s</div>' % esc(part))
-        # a part with a single section shows its pages under the part heading, with no
-        # section heading repeating it
-        if stitle and sum(1 for _, _, q in site.nav if q == spart) > 1:
-            # every section collapses; the one holding the current page starts open (site.js
-            # restores the reader's choice for the others)
-            here = any(cur is n.get('page') or cur in (n.get('children') or []) or
-                       (cur.kind == 'api' and cur.api['idx'] == n.get('api')) for n in nodes)
-            out.append('<details class="nav-group" data-key="%s"%s><summary class="nav-section">%s</summary>' %
-                       (esc(stitle), ' open' if here else '', esc(stitle)))
-        out.append('<ul>')
+
+    def has(nodes):
+        return any(cur is n.get('page') or cur in (n.get('children') or []) or
+                   (cur.kind == 'api' and cur.api['idx'] == n.get('api')) for n in nodes)
+
+    def items(nodes):
+        out = ['<ul>']
         for n in nodes:
             if 'api' in n:
                 api_pages = [p for p in site.pages if p.kind == 'api' and p.api['idx'] == n['api']]
@@ -1648,8 +1639,33 @@ def nav_html(site, cur):
                 out.append('<li><a href="%s"%s>%s</a></li>' %
                            (esc(root + p.url), cur_attr(cur, p), (getattr(p, 'nav_title', '') and esc(p.nav_title)) or p.title_html or esc(p.title)))
         out.append('</ul>')
-        if stitle and sum(1 for _, _, q in site.nav if q == spart) > 1:
-            out.append('</details>')
+        return ''.join(out)
+
+    # one collapsible group per part; a part with several sections nests them as collapsible
+    # groups too (site.js restores the reader's choice; the group holding the current page opens)
+    parts = []
+    for stitle, nodes, spart in site.nav:
+        if parts and parts[-1][0] == spart and spart:
+            parts[-1][1].append((stitle, nodes))
+        else:
+            parts.append((spart, [(stitle, nodes)]))
+    out = []
+    for part, secs in parts:
+        if not part:
+            out.append(items(secs[0][1]))
+            continue
+        here = any(has(nodes) for _, nodes in secs)
+        out.append('<details class="nav-group nav-part" data-key="%s"%s><summary class="nav-section">%s</summary>' %
+                   (esc(part), ' open' if here else '', esc(part)))
+        if len(secs) == 1:
+            out.append(items(secs[0][1]))
+        else:
+            for stitle, nodes in secs:
+                out.append('<details class="nav-group nav-sub" data-key="%s/%s"%s><summary class="nav-section">%s</summary>' %
+                           (esc(part), esc(stitle), ' open' if has(nodes) else '', esc(stitle)))
+                out.append(items(nodes))
+                out.append('</details>')
+        out.append('</details>')
     return ''.join(out)
 
 
