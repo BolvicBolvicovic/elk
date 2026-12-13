@@ -803,8 +803,8 @@ target_check(elk_client_t* client, const elk_target_t* target, bool write, u32* 
 elk_result_t
 elk_client_read(elk_client_t* client, uint8_t unit, const elk_target_t* target, elk_value_t* out)
 {
-	uint16_t	regs[125];
-	uint8_t		bits[2000];
+	uint16_t	regs[125] = { 0 };
+	uint8_t		bits[2000] = { 0 };
 	elk_value_type_t type;
 	elk_result_t	result = ELK_OK;
 	u32		count = 0;
