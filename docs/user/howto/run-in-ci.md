@@ -52,7 +52,7 @@ until [ "$(docker inspect -f '{{.State.Health.Status}}' plant)" = healthy ]; do 
 docker rm -f plant
 ```
 
-The image has a health check built in, so `docker inspect` reports `healthy` when the server answers. Remember that a config inside a container must bind `0.0.0.0` (see [Docker](../deployment/docker.md#the-server-must-bind-0-0-0-0)), and that the mounted file must be readable by UID 10001.
+The image has a health check built in, so `docker inspect` reports `healthy` when the server answers. Remember that a config inside a container must bind `0.0.0.0` (see [Docker](../deployment/docker.md)), and that the mounted file must be readable by UID 10001.
 
 ## Way 3: the library inside the test
 
