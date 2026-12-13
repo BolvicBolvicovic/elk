@@ -40,9 +40,8 @@ main(void)
 		return 1;
 	}
 
-	elk_endpoint_options_t options = elk_endpoint_options_defaults();
-
-	if (elk_endpoint_create(ctx, &options, &server) != ELK_OK)
+	/* The endpoint of station.scm: Modbus TCP on 127.0.0.1:1502. */
+	if (elk_endpoint_create_from_config(ctx, &server) != ELK_OK)
 	{
 		fprintf(stderr, "error: %s\n", elk_last_error(ctx));
 		return 1;
@@ -76,7 +75,7 @@ signal.signal(signal.SIGTERM, lambda signum, frame: stop.set())
 
 with elk.Context() as ctx:
     ctx.load_config("station.scm")
-    with ctx.serve(elk.EndpointOptions(port=1502)).start():
+    with ctx.serve_config().start():
         stop.wait()  # sleeps until a signal sets the event
 
 # Leaving the with blocks closed the server, then the context.
@@ -138,9 +137,8 @@ main(void)
 		return 1;
 	}
 
-	elk_endpoint_options_t options = elk_endpoint_options_defaults();
-
-	if (elk_endpoint_create(ctx, &options, &server) != ELK_OK)
+	/* The endpoint of station.scm: Modbus TCP on 127.0.0.1:1502. */
+	if (elk_endpoint_create_from_config(ctx, &server) != ELK_OK)
 	{
 		fprintf(stderr, "error: %s\n", elk_last_error(ctx));
 		return 1;
@@ -185,7 +183,7 @@ with elk.Context() as ctx:
     counter = threading.Thread(target=count_seconds)
     counter.start()
 
-    with ctx.serve(elk.EndpointOptions(port=1502)).start():
+    with ctx.serve_config().start():
         with elk.Client(port=1502, unit=1) as plc:
             threading.Event().wait(3.5)  # wait a few seconds, as a SCADA screen would
             registers = plc.read_input_registers(10, 2)

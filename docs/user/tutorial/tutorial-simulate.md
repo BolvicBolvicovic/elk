@@ -3,8 +3,8 @@
 > **Summary:** Make the station move like a plant: the tank fills, the pump runs in auto or manual mode, the alarms follow the level and the motor current follows the pump, described in the config or computed by your own program.
 
 So far every value is fixed. The *process* behind the tables (water in, water out, a motor drawing
-current) is yours to model. All three routes can describe it and let elk compute it, at the moment a
-request arrives; nothing runs between requests:
+current) is yours to model. All three routes can describe it, and elk computes the values of the
+behaviours from the time whenever they are needed, so the result does not depend on how often a client polls:
 
 - **Scheme / Bash**: the config file holds the behaviours of the points (sine, lag, noise, clock) and two *machines*, small state machines that own some points.
 - **C**: the program describes the same behaviours as points ([`elk_point_t`](../library/library-device.md#behaviours)) of an `elk_build()` description, and what the machines do is plain C in its server loop: it reads what clients wrote and publishes the measurements with `set_value`.
@@ -387,8 +387,9 @@ with elk.Context.build(description) as ctx:
 If you load `pump-station.scm` with `elk_load_config()` / `Context.load_config()` in a C or Python
 program instead, you get the same station from the file, machines included: use whichever you prefer.
 The loop works the same on a device loaded from a file without machines, such as `station.scm` of step 1 (the points are there, so only the loop is yours).
-A machine runs at the moment a request arrives; a program that wants exactly that does its computing in
-an [access hook](../library/library-device.md#machines-and-actions-in-code) instead of its loop.
+The machines of a config advance on every step of the `elk` program, not only when a request arrives; a
+program that wants its computing to run at the moment of a request does it in an
+[access hook](../library/library-device.md#machines-and-actions-in-code) instead of its loop.
 
 ## Watch it run
 

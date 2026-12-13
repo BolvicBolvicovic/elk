@@ -89,9 +89,8 @@ main(void)
 		return 1;
 	}
 
-	elk_endpoint_options_t options = elk_endpoint_options_defaults();
-
-	if (elk_endpoint_create(ctx, &options, &server) != ELK_OK)
+	/* The endpoint of station.scm: Modbus TCP on 127.0.0.1:1502. */
+	if (elk_endpoint_create_from_config(ctx, &server) != ELK_OK)
 	{
 		fprintf(stderr, "error: %s\n", elk_last_error(ctx));
 		return 1;
@@ -121,7 +120,7 @@ with elk.Context() as ctx:
     # replaces the percent: its steps are (wait in ms, number of requests).
     dev.set_fault("sensor-disconnect", schedule=[(5000, 100)])
 
-    with ctx.serve(elk.EndpointOptions(port=1502)).start():
+    with ctx.serve_config().start():
         with elk.Client(port=1502, unit=1) as plc:
             # Make every answer an exception 06 (endpoint device busy).
             dev.set_fault("error", code=6)
@@ -139,6 +138,7 @@ with elk.Context() as ctx:
 - **Scheme / Bash.** The two `(fault ...)` forms above, in the `(device ...)` form.
 - **C.** @ref elk_fault_defaults "elk_fault_defaults()" returns the defaults of a kind (every answer, no schedule, corrupt mode `pdu`); set the fields the kind needs (`delay_ms`, `code`, `mode`) and `percent` or a `schedule`. @ref elk_device_set_fault "elk_device_set_fault()" checks the fault like the config loader does (a delay needs `delay_ms` from 1 to 60000, an error fault takes an optional `code`, a schedule excludes a percent, and so on) and replaces the fault of that kind the device had; @ref elk_device_clear_fault "elk_device_clear_fault()" removes it and fails with `ELK_ERR_INVALID` when that kind is not set. The change applies from the next request.
 - **Python.** \ref elk::core::Device::set_fault "Device.set_fault()" takes the kind (a name or a `FaultKind`) and the options of the config form as arguments: `percent`, `delay_ms`, `code`, `mode` and `schedule`, a list of `(after_ms, count)` steps. \ref elk::core::Device::clear_fault "Device.clear_fault()" removes the fault (`ElkError` when it is not set). A mistake raises `ElkError` with the reason.
+- **Describing it up front.** A program that describes its whole context as data (step 1) puts the same faults in the description: the `faults` of an `elk_device_options_t` (Python `BuildDevice(faults={"delay": {...}})`) and of an `elk_endpoint_options_t`. The calls above are for changing a device that is already running.
 
 The Python script is its own client and prints:
 
@@ -205,7 +205,15 @@ main(void)
 		return 1;
 	}
 
-	elk_endpoint_options_t options = elk_endpoint_options_defaults();
+	/* Start from the endpoint of station.scm (Modbus TCP on 127.0.0.1:1502) and add the HTTP
+	 * side to it. */
+	elk_endpoint_options_t options;
+
+	if (elk_config_endpoint_options(ctx, &options) != ELK_OK)
+	{
+		fprintf(stderr, "error: %s\n", elk_last_error(ctx));
+		return 1;
+	}
 
 	/* The HTTP endpoint on 127.0.0.1:9102 with the control API under /api/. The control API has
 	 * no password: keep it on 127.0.0.1. */
@@ -247,10 +255,13 @@ def control(method, path, body=None):
 with elk.Context() as ctx:
     ctx.load_config("station.scm")
 
-    # The HTTP endpoint on 127.0.0.1:9102 with the control API under /api/. The control API
-    # has no password: keep it on 127.0.0.1.
-    options = elk.EndpointOptions(port=1502, http_address="127.0.0.1", http_port=9102,
-                                   http_control=True)
+    # Start from the endpoint of station.scm (Modbus TCP on 127.0.0.1:1502) and add the HTTP
+    # endpoint on 127.0.0.1:9102 with the control API under /api/. The control API has no
+    # password: keep it on 127.0.0.1.
+    options = ctx.config_endpoint_options()
+    options.http_address = "127.0.0.1"
+    options.http_port = 9102
+    options.http_control = True
 
     with ctx.serve(options).start():
         with elk.Client(port=1502, unit=1) as plc:
