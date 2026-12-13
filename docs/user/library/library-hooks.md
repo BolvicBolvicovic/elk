@@ -21,6 +21,8 @@ elk_point_on_write(st.dev, ELK_COIL, COIL_RUN, on_run_write, &st);
 
 Each point has its own callback, so the program does not switch on addresses inside one function. The real controller does not accept every setpoint, but a callback cannot refuse a write — the write is applied before the callback runs, and only a device-wide access hook ([below](#the-device-wide-access-hook)) can end a request, before the point side runs — so the station repairs instead: the on-write callback of the setpoint puts the last good value back when the client wrote something out of range, and logs the accepted changes in the event log (below) instead of polling the register every tick:
 
+> **Tip:** When the rule is only "stay between two numbers", you do not need a callback to enforce it. Give the point a `range` (`.type = ELK_TYPE_F32 | ELK_RANGED` and `.range.as_f32 = { .min = 0.5, .max = 4.5, .start = 2.5 }`): a Modbus write outside it is refused with exception 03 before any callback runs, and nothing of the request is stored. The repair below is the pattern for a rule that a range cannot say, and it keeps the callback useful for the audit log.
+
 ```c
 static void
 on_setpoint_write(void* user, elk_device_t* dev, const elk_access_t* a)
