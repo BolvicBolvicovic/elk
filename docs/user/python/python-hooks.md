@@ -7,6 +7,12 @@ Attach a callback to a point that reacts after a client write, refresh a value j
 The real controller does not accept every write, but a Python callback cannot refuse one: the write
 is applied before the callback runs, and only a device-wide access hook ([below](#the-access-hook))
 can end a request, before the point side runs. The simulated station repairs instead.
+
+> **Tip:** When the rule is only "stay between two numbers", you do not need a callback to enforce it.
+> Give the point a range (`range=(0.5, 4.5)` in `add_point()`): a Modbus write outside it is refused
+> with exception 03 before any callback runs, and nothing of the request is stored. The repair below is
+> the pattern for a rule that a range cannot say, and it keeps the callback useful for the audit log.
+
 \ref elk::core::Device::add_point "Device.add_point()" attaches the callbacks where the point is
 declared: `on_write=...` runs after a Modbus client write that touches the point was applied (the
 equivalent of pymodbus `setValues`), `on_read=...` runs when a client reads the point, before the
