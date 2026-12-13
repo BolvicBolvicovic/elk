@@ -12,9 +12,9 @@
 (device "flow-meter"
   (id (modbus 1))
 
-  (point "input-0" (id (modbus (input 0))) readable (type float32) (ramp (from 10) (to 50) (step 0.5) (every-ms 1000) (mode bounce)))
-  (point "input-2" (id (modbus (input 2))) readable (type float32) (ramp (from 14.5) (to 16.5) (step 0.1) (every-ms 4000) (mode bounce)))
-  (point "input-4" (id (modbus (input 4))) readable (type u32)     (ramp (from 0) (to 4000000000) (step 1) (every-ms 1000) (mode wrap)))
+  (point "flow-rate" (id (modbus (input 0))) (unit "m3/h") readable (type float32) (ramp (from 10) (to 50) (step 0.5) (every-ms 1000) (mode bounce)))
+  (point "fluid-temperature" (id (modbus (input 2))) (unit "C") readable (type float32) (ramp (from 14.5) (to 16.5) (step 0.1) (every-ms 4000) (mode bounce)))
+  (point "totalizer" (id (modbus (input 4))) (unit "m3") (note "Totalizer, 32-bit unsigned") readable (type u32)     (ramp (from 0) (to 4000000000) (step 1) (every-ms 1000) (mode wrap)))
 
-  (point "coil-0" (id (modbus (coil 0))) readable writable (static off))
-  (point "discrete-0" (id (modbus (discrete 0))) readable (static off)))
+  (point "reset-totalizer" (id (modbus (coil 0))) (note "Write on to reset the totalizer") readable writable (static off))
+  (point "empty-pipe" (id (modbus (discrete 0))) (note "Empty-pipe alarm") readable (static off)))

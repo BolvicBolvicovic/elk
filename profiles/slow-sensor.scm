@@ -14,4 +14,4 @@
   (id (modbus 1))
   (fault (kind delay) (delay-ms 1500) (percent 30))
 
-  (point "input-0" (id (modbus (input 0))) readable (type s16) (ramp (from 200) (to 250) (step 1) (every-ms 2000) (mode bounce))))
+  (point "temperature" (id (modbus (input 0))) (note "Temperature (0.1 C)") readable (type s16) (ramp (from 200) (to 250) (step 1) (every-ms 2000) (mode bounce))))

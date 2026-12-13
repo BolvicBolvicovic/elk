@@ -32,16 +32,16 @@
   (id (modbus 1))
 
   ; A setpoint you can write from the UI or from a Modbus client.
-  (point "holding-0" (id (modbus (holding 0))) readable writable (type s16) (static 450) (note "Setpoint (0.1 C)"))
+  (point "setpoint" (id (modbus (holding 0))) readable writable (type s16) (static 450) (note "Setpoint (0.1 C)"))
 
   ; Follows the setpoint (lag model) with a little noise: change the setpoint and watch it move.
-  (point "input-0" (id (modbus (input 0))) readable (type s16)
+  (point "temperature" (id (modbus (input 0))) (note "Follows the setpoint (0.1 C)") readable (type s16)
     (lag (target (holding 0)) (tau-ms 20000) (initial 200))
     (noise (amplitude 1.0) (every-ms 500) (distribution gaussian)))
 
   ; A ramp: rises 1 % every 500 ms and bounces back at the ends.
-  (point "input-1" (id (modbus (input 1))) readable (ramp (from 0) (to 100) (step 1) (every-ms 500) (mode bounce)))
+  (point "tank-level" (id (modbus (input 1))) (unit "%") readable (ramp (from 0) (to 100) (step 1) (every-ms 500) (mode bounce)))
 
   ; A sine model: a smooth wave to look at in the Plot view.
-  (point "input-2" (id (modbus (input 2))) readable (type s16)
+  (point "supply-wave" (id (modbus (input 2))) (note "Sine, period 30 s") readable (type s16)
     (sine (offset 0) (amplitude 1000) (period-ms 30000))))

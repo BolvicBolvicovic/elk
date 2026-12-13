@@ -43,7 +43,7 @@ Raw Modbus ASCII frames on a TCP listen socket: `:` + hex + `CR LF`, no MBAP hea
 
 ```scheme
 (endpoint "ascii-tcp" (transport ascii-tcp) (port 1502) (address "0.0.0.0") (idle-timeout-ms 5000))
-(device "ascii-over-tcp" (id (modbus 1)) (point "holding-1" (id (modbus (holding 0))) readable writable (static 42)))
+(device "ascii-over-tcp" (id (modbus 1)) (point "answer" (id (modbus (holding 0))) readable writable (static 42) (note "Always 42")))
 ```
 
 ## See also
