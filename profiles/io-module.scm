@@ -12,12 +12,12 @@
 (device "remote-io-module"
   (id (modbus 1))
 
-  (point "discrete-0" (id (modbus (discrete 0))) readable (count 8) (static off))
-  (point "discrete-8" (id (modbus (discrete 8))) readable (count 8) (static on))
+  (point "inputs-low" (id (modbus (discrete 0))) (note "Digital inputs 0 to 7, off") readable (count 8) (static off))
+  (point "inputs-high" (id (modbus (discrete 8))) (note "Digital inputs 8 to 15, on") readable (count 8) (static on))
 
-  (point "coil-0" (id (modbus (coil 0))) readable writable (count 16) (static off))
+  (point "outputs" (id (modbus (coil 0))) (note "Digital outputs 0 to 15") readable writable (count 16) (static off))
 
-  (point "input-0" (id (modbus (input 0))) readable (ramp (from 4000) (to 20000) (step 160) (every-ms 1000) (mode bounce)))
-  (point "input-1" (id (modbus (input 1))) readable (count 7) (static 12000))
+  (point "analog-in-0" (id (modbus (input 0))) (unit "uA") (note "Analog input 0, sweeps 4 to 20 mA") readable (ramp (from 4000) (to 20000) (step 160) (every-ms 1000) (mode bounce)))
+  (point "analog-in-rest" (id (modbus (input 1))) (unit "uA") (note "Analog inputs 1 to 7, fixed at 12 mA") readable (count 7) (static 12000))
 
-  (point "holding-0" (id (modbus (holding 0))) readable writable (count 4) (static 4000)))
+  (point "analog-out" (id (modbus (holding 0))) (unit "uA") (note "Analog outputs 0 to 3") readable writable (count 4) (static 4000)))

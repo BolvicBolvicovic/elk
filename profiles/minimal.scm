@@ -11,5 +11,5 @@
 (device "minimal-example"
   (id (modbus 1))
 
-  (point "holding-0" (id (modbus (holding 0))) readable writable (static 42))
-  (point "holding-1" (id (modbus (holding 1))) readable writable (ramp (from 0) (to 100) (step 10) (every-ms 1000) (mode wrap))))
+  (point "answer" (id (modbus (holding 0))) (note "Always 42") readable writable (static 42))
+  (point "sweep" (id (modbus (holding 1))) (note "Counts 0 to 100 in steps of 10") readable writable (ramp (from 0) (to 100) (step 10) (every-ms 1000) (mode wrap))))
