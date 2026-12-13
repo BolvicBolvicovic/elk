@@ -95,7 +95,7 @@ case's prefix into `(modbus "HEX")` and a bare action became `(on (modbus "") AC
 ```scheme
 (device "device-1"
   (id (modbus 1))
-  (point "holding-1" (id (modbus (holding 0))) readable writable (count 2) (static 7))
+  (point "status" (id (modbus (holding 0))) readable writable (count 2) (static 7))
   (function "vendor-info"
     (id (modbus #x41))
     (on (modbus "01") (reply "04 56 45 4E 44"))   ; request 41 01 -> 41 04 56 45 4E 44
