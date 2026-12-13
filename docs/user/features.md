@@ -53,7 +53,7 @@ Go further: [Faults](explanation/faults.md) and [the fault reference](config/fau
 elk speaks two protocols today, and the device does not change when you add the second: a device and a
 point carry one *id* for each protocol that should reach them.
 
-- **Modbus** is served on every transport an endpoint has: TCP (optionally TLS-wrapped), UDP, and RTU or ASCII frames on a PTY, a serial device, a TCP byte stream or UDP datagrams. Up to 32 TCP connections at a time; the UDP modes answer any number of peers on one socket. It answers the standard function codes, the public diagnostics subfunctions, device identification and CANopen SDO access, and you can add function codes of your own with `(function ...)`.
+- **Modbus** is served on TCP (optionally TLS-wrapped), UDP, and RTU or ASCII frames on a PTY, a serial device, a TCP byte stream or UDP datagrams. It answers the standard function codes and takes your own with `(function ...)`; [Modbus support](modbus/modbus-overview.md) has the full list.
 - **MQTT** is published to a broker (MQTT 3.1.1, QoS 0) when a value changes, with an optional retain flag, a user name and a password. elk is the client of the broker, so the broker is a *remote*. The C and Python clients can also read and write topics, with TLS.
 
 Go further: [Endpoints and remotes](explanation/endpoints-and-remotes.md), [Transports](transports/transports.md),
