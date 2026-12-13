@@ -2,7 +2,7 @@
 
 Link the elk library into your own program: create devices, serve them over any transport from your own loop, move their values from the host side and veto or react to client requests.
 
-The `elk` binary is one front end. The same code is a static and a shared library with a small C API, so a program can be a Modbus test harness. The API itself is described in the @ref elk.h "C API reference". The [pumping station tutorial](../tutorial/tutorial-start.md) builds one realistic harness step by step, with the C code next to the config and the Python version; the pages below are the reference for what it uses.
+The `elk` binary is one front end. The same code is a static and a shared library with a small C API, so a program can be a test harness for whatever talks to a device. The API itself is described in the @ref elk.h "C API reference". The [pumping station tutorial](../tutorial/tutorial-start.md) builds one realistic harness step by step, with the C code next to the config and the Python version; the pages below are the reference for what it uses.
 
 From Python, see [Using elk from Python](../python/python-start.md): a `ctypes` package over `libelk.so`.
 

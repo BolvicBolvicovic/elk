@@ -1,20 +1,94 @@
 # What elk does
 
-The features at a glance: what elk can serve and publish, how a device behaves, how to break it, how to watch it, and how to embed it. Protocols are listed one per row; today they are Modbus and MQTT.
+elk pretends to be an industrial device, so that the things around it (a SCADA screen, a PLC, a gateway,
+a data logger, your own test) have something to talk to. This page walks through what you can do with
+it, in the order you will probably want to do it: describe a device, make it move, break it on purpose,
+reach it over a protocol, watch it and embed it. Each section ends with the page that goes further.
 
-| Feature | Details |
-|---|---|
-| Modbus | Modbus TCP (optionally TLS-wrapped) and Modbus UDP; Modbus RTU and Modbus ASCII over a PTY/serial device, a TCP byte stream, or UDP datagrams (one frame per datagram). Function codes 01, 02, 03, 04, 05, 06, 07, 08 (public diagnostics subfunctions 0x0000-0x0004, 0x000A-0x0012, 0x0014), 11, 12, 15, 16, 17, 20, 21, 22, 23, 24, 43 (MEI 14 and MEI 13 CANopen SDO upload/download). Exceptions 01, 02, 03, 0B; fault injection adds 04-08 and 0A. User-defined function codes (`(function ...)`: fixed reply, echo, exception, live registers or no response). |
-| MQTT | elk publishes the points of a device to a broker (MQTT 3.1.1, QoS 0) when their value changes, with an optional retain flag and a user name and password. The publisher has no TLS yet; the C and Python client can also read and write topics, with TLS. See [MQTT](explanation/mqtt.md). |
-| Data | Coils, discrete inputs, input registers, holding registers. 16, 32 and 64-bit integers, float32/float64, ASCII strings, word and byte order (ABCD, CDAB, BADC, DCBA). |
-| Behaviours | **static** (fixed value), **ramp** (moves over time: wrap, bounce or hold), **sine**, **clock** (a wall-clock field: year, month, day, weekday, hour, minute, second or unix time), **lag** (first-order lag towards a number or another point, e.g. a heater following its setpoint), an optional **noise** modifier (uniform or gaussian, reproducible), an optional **degradation** modifier (drift, growing noise, stuck value and read failure with exception 04 over time, healed by a restart), and **machine** (bounded scripted state machine, see the [config reference](config/machines/index.md)). |
-| Fault | Repeatable per device, one definition per kind: **delay**, **drop**, **error** (a Modbus exception; on MQTT the publish is suppressed), **corrupt** (PDU, register or checksum), **restart**, **sensor-disconnect**, and **disconnect** (TCP-family modes only), each firing by percent chance or a non-repeating `after-ms`/`count` schedule (max 8 steps). |
-| Devices | Up to 16 devices on one port or line, told apart by unit id. |
-| Clients | Up to 32 TCP connections at a time; UDP modes answer any number of peers on one socket. A delayed response never blocks other clients. |
-| Writes | Clients can write coils and holding registers that have the `writable` flag. Writing a ramp freezes it at the written value. |
-| Observability | `(endpoint (http ...))` serves `/healthz`, `/readyz` and Prometheus `/metrics`; `--log-format json` writes one JSON object per log line, with structured request events under `-v`. `(http (control on))` adds an opt-in JSON API to read and write registers and set or clear faults while the server runs. |
-| Remotes | `(remote "plc" ...)` makes elk the master of a real PLC behind its slave side: actions and machines `remote-write`, `remote-read` and check `remote-ok?` without ever blocking a server, so you see how the PLC behaves when its master acts on problematic devices. |
-| Embedding | `libelk.a` / `libelk.so` with a small C API (`include/elk.h`), and a Python package on top of it (`python/`, for pytest and scripts); both include a client for every Modbus network transport and serial line, and for MQTT brokers, with typed calls, raw requests, timeouts, retries and reconnects; the `elk` binary is itself a client of the C API. |
+## Describe a device
+
+A device is a list of named *points*: the level of a tank, a switch, a setpoint. You write them in a
+small config file, with a type, a start value and the unit and note a person needs, and elk serves
+them. A point can be a bit or a 16, 32 or 64-bit integer, a float32 or float64, or a string, with the
+word and byte order (ABCD, CDAB, BADC, DCBA) of the real device when a protocol lays values out in
+registers. Up to 16 devices share one endpoint, told apart by their id.
+
+Clients can write the points you mark `writable`; writing a point that moves by itself freezes it at the
+written value, which is how a test changes a sensor. A point without `writable` refuses every client
+write. A point with a `range` refuses a write outside its limits.
+
+Go further: [Devices and points](explanation/devices-and-points.md), [the config format](config/format.md),
+[ready-made profiles](profiles/using-profiles.md) and [importing a register map](import/import-overview.md).
+
+## Make it move
+
+A point has one *behaviour* that decides its value at each moment:
+
+- `static` holds a fixed value.
+- `ramp` climbs between two numbers and wraps, bounces or holds.
+- `sine` swings around a centre.
+- `lag` follows a number or another point the way a heater follows its setpoint.
+- `clock` shows a field of the wall-clock time (year, month, day, weekday, hour, minute, second or unix time).
+
+`noise` (uniform or gaussian, reproducible with a seed) and `degradation` (drift, growing noise, a stuck
+value, a read failure after some time, healed by a restart) can be added on top. When a value depends
+on other values, a *machine* holds the logic: a bounded, scripted state machine that owns some points,
+and a point *action* runs statements when a client reads or writes a point.
+
+Go further: [behaviours](config/behaviours/index.md), [machines](config/machines/index.md),
+[actions](config/actions/index.md), and [step 3 of the tutorial](tutorial/tutorial-simulate.md).
+
+## Break it on purpose
+
+A real device answers late, answers wrongly or stops answering. A *fault* does the same, one definition
+per kind and device: `delay`, `drop`, `error`, `corrupt`, `restart`, `sensor-disconnect` and, on
+TCP-like transports, `disconnect`. Each one fires by percent chance or by a schedule of up to eight
+steps (`after-ms` and `count`), and a delayed answer never blocks other clients. `error` is protocol
+neutral: Modbus answers an exception, MQTT suppresses the publish.
+
+Go further: [Faults](explanation/faults.md) and [the fault reference](config/faults/index.md).
+
+## Reach it over a protocol
+
+elk speaks two protocols today, and the device does not change when you add the second: a device and a
+point carry one *id* for each protocol that should reach them.
+
+- **Modbus** is served on every transport an endpoint has: TCP (optionally TLS-wrapped), UDP, and RTU or ASCII frames on a PTY, a serial device, a TCP byte stream or UDP datagrams. Up to 32 TCP connections at a time; the UDP modes answer any number of peers on one socket. It answers the standard function codes, the public diagnostics subfunctions, device identification and CANopen SDO access, and you can add function codes of your own with `(function ...)`.
+- **MQTT** is published to a broker (MQTT 3.1.1, QoS 0) when a value changes, with an optional retain flag, a user name and a password. elk is the client of the broker, so the broker is a *remote*. The C and Python clients can also read and write topics, with TLS.
+
+Go further: [Endpoints and remotes](explanation/endpoints-and-remotes.md), [Transports](transports/transports.md),
+[Modbus support](modbus/modbus-overview.md), [MQTT](explanation/mqtt.md) and
+[Publish a device to MQTT](mqtt-publish.md).
+
+## Test what sits around the device
+
+`(remote "plc" ...)` makes elk the master of a real PLC. Actions and machines `remote-write`,
+`remote-read` and check `remote-ok?` without ever blocking a server, so you see how the PLC behaves when
+its master acts on problematic devices.
+
+Go further: [the remote reference](config/remote/index.md).
+
+## Watch it
+
+An optional HTTP endpoint serves `/healthz`, `/readyz` and Prometheus `/metrics`. `--web` adds a web UI
+with the live value of every point, `--tui` a terminal view, `-v` a log line for every request and
+`--log-format json` one JSON object per log line. `(http (control on))` adds an opt-in JSON API to read
+and write points and to set or clear faults while elk runs, and `elk --decode` turns a captured Modbus
+frame into a readable breakdown.
+
+Go further: [Health, readiness and metrics](observability/http-endpoint.md), [the web UI](observability/web-ui.md),
+[Logs](observability/logs.md), [the control API](observability/api/control-api.md) and
+[Decoding frames](modbus/decoding-frames.md).
+
+## Embed it
+
+`libelk.a` and `libelk.so` have a small C API (`include/elk.h`), and a Python package sits on top of it,
+for pytest and scripts. Both can describe a whole context as data, serve it from your own loop, move
+values from the host side, react to client requests with hooks, and talk back with a client for every
+Modbus network transport and serial line and for MQTT brokers, with typed calls, raw requests, timeouts,
+retries and reconnects. The `elk` program is itself a client of the C API.
+
+Go further: [Embedding elk in C](library/library-start.md) and [Using elk from Python](python/python-start.md).
 
 ## How it is built
 
@@ -24,15 +98,7 @@ while the config is read. Linux first (the OS calls live in `src/os`); the binar
 [Docker Desktop or WSL2](windows/windows-route.md), or try the experimental
 [native build](windows/windows-native.md) of the network transports and COM ports.
 
-## Where to read more
+## Next
 
-New here? The [pumping station tutorial](tutorial/tutorial-start.md) walks through most of these features.
-
-| Feature | Page |
-|---|---|
-| Modbus | [Modbus support](modbus/modbus-overview.md), [Function codes](modbus/function-codes.md), [Transports](transports/transports.md) |
-| MQTT | [MQTT](explanation/mqtt.md), [Publish a device to MQTT](mqtt-publish.md), [MQTT remote reference](config/remote/mqtt.md) |
-| Concepts | [Devices and points](explanation/devices-and-points.md), [Endpoints and remotes](explanation/endpoints-and-remotes.md), [Faults](explanation/faults.md) |
-| Data, behaviours, faults | [Config reference](config/format.md), [Faults on the wire](modbus/fault-effects.md) |
-| Observability | [Health, readiness and metrics](observability/http-endpoint.md), [Metrics](observability/metrics/metrics.md), [Control API](observability/api/control-api.md), [Logs](observability/logs.md) |
-| Embedding | [Embedding elk in C](library/library-start.md), [Using elk from Python](python/python-start.md), [C client](library/library-client.md), [Python client](python/python-client.md) |
+New here? The [pumping station tutorial](tutorial/tutorial-start.md) walks through most of what is on
+this page, and the [glossary](glossary.md) names the words it uses.
