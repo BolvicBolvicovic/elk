@@ -1,12 +1,14 @@
 # Devices and points in C
 
-Create a context, add the pumping-station device to it and describe its points, strings, ramps, a clock field, an event log and a FIFO, either in code or from a config file.
+In this chapter we build the pumping-station device with the C library. We create a context, add the device, describe its points (strings, ramps, a clock field), give it faults, an event log and a FIFO, and then see how the same device looks when it comes from a config file.
 
 ## Context and device
 
-Everything the library allocates belongs to a context, created with @ref elk_create "elk_create()" and released with @ref elk_destroy "elk_destroy()". A context holds up to `ELK_MAX_DEVICES` devices; each device has one unit id, the address a client puts in its requests. Memory comes from an arena owned by the context, so there is no per-device free and no `malloc` in the library.
+Everything the library allocates belongs to a context. We create one with @ref elk_create "elk_create()" and release it with @ref elk_destroy "elk_destroy()". Memory comes from an arena the context owns, so there is no per-device free, and the library never calls `malloc`.
 
-`main()` creates the context, and `build_device()` adds the device to it and stores the handle in `st->dev` (`unit` is 1 unless `--unit` says otherwise):
+A context holds up to `ELK_MAX_DEVICES` devices. Each device has one unit id, which is the address a client puts in its requests.
+
+In the tutorial program, `main()` creates the context, and `build_device()` adds the device and stores the handle in `st->dev` (`unit` is 1 unless `--unit` says otherwise):
 
 ```c
 elk_t* ctx = NULL;
@@ -15,11 +17,23 @@ elk_create(&ctx);                /* in main() */
 error = elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = unit } }, "pump-station", &st->dev);
 ```
 
-Every fallible call returns a @ref elk_result_t "elk_result_t": `ELK_OK` or the reason. A call that makes an object (@ref elk_create "elk_create()", @ref elk_add_device "elk_add_device()", @ref elk_endpoint_create "elk_endpoint_create()", @ref elk_client_open "elk_client_open()") hands it back through its last parameter, which is set to NULL on failure. @ref elk_add_device "elk_add_device()" fails on a name that is too long or has characters other than lowercase letters, digits and `-` or when the context has 16 devices. The text of the failure is kept by the context: @ref elk_last_error "elk_last_error(ctx)". That is why `build_device()` simply returns what `elk_add_device()` returned.
+Every fallible call returns an @ref elk_result_t "elk_result_t": `ELK_OK`, or the reason it failed. A call that makes an object (@ref elk_create "elk_create()", @ref elk_add_device "elk_add_device()", @ref elk_endpoint_create "elk_endpoint_create()", @ref elk_client_open "elk_client_open()") hands it back through its last parameter, and sets that parameter to NULL on failure.
+
+@ref elk_add_device "elk_add_device()" fails when the name is too long or has characters other than lowercase letters, digits and `-`, and when the context already has 16 devices. The context keeps the text of the failure: @ref elk_last_error "elk_last_error(ctx)". That is why `build_device()` simply returns what `elk_add_device()` returned.
 
 ## Points
 
-A point is a @ref elk_point_t "elk_point_t": zero-initialise it and set what you need. Its protocol ids are an @ref elk_protocol_ids_t "elk_protocol_ids_t" in `id`: `id.modbus.space` and `id.modbus.address` are its Modbus mapping, `id.mqtt` its MQTT topic (the same struct addresses a device, with the unit id in `id.modbus.address` and the MQTT prefix in `id.mqtt`). A zeroed point is a static 0 of type u16 in the coil table, so bit points need `type = ELK_TYPE_BOOL`. The start value goes in the member of `value` that matches `type` (`value.as_u16`, `value.as_s32`, `value.as_f32`, `value.as_bool`, ...); a string uses `text`. A mapped point is invisible to Modbus clients until `readable` is set (and refuses their writes unless it is a coil or holding register with `read_only` left 0), so points a client should see set `.readable = true`. `name` is optional: it names the point for humans and for MQTT, like `(point "NAME" ...)` in a config; `id.modbus.space = ELK_SPACE_NONE` keeps a point unmapped, visible only to the host, which reaches it by name with @ref elk_device_get_point_value "elk_device_get_point_value()" and @ref elk_device_set_point_value "elk_device_set_point_value()" (`on_read` and `on_write` need a mapping). `build_device()` lists the station's points in an array of designated initializers and adds them in a loop with @ref elk_device_add_point "elk_device_add_point()". These four entries are the setpoint (a float32 starting at 2.5), the mode (a u16 starting at auto), the run command (a coil) and the run seconds (a u32):
+A point is an @ref elk_point_t "elk_point_t". We zero-initialise it and set only what we need.
+
+Its protocol ids live in `id`, an @ref elk_protocol_ids_t "elk_protocol_ids_t". `id.modbus.space` and `id.modbus.address` are the Modbus mapping, and `id.mqtt` is the MQTT topic. The same struct addresses a device: the unit id goes in `id.modbus.address` and the MQTT prefix in `id.mqtt`.
+
+A zeroed point is a static 0 of type u16 in the coil table, so a bit point needs `type = ELK_TYPE_BOOL`. The start value goes in the member of `value` that matches `type` (`value.as_u16`, `value.as_s32`, `value.as_f32`, `value.as_bool`, ...). A string uses `text`.
+
+A mapped point is invisible to Modbus clients until `readable` is set. It also refuses their writes, unless it is a coil or a holding register with `read_only` left at 0. So a point a client should see gets `.readable = true`.
+
+`name` is optional. It names the point for humans and for MQTT, like `(point "NAME" ...)` in a config. Setting `id.modbus.space = ELK_SPACE_NONE` leaves a point unmapped: only the host sees it, by name, with @ref elk_device_get_point_value "elk_device_get_point_value()" and @ref elk_device_set_point_value "elk_device_set_point_value()". (`on_read` and `on_write` need a mapping.)
+
+`build_device()` lists the station's points as an array of designated initializers and adds them in a loop with @ref elk_device_add_point "elk_device_add_point()". Here are four of them: the setpoint (a float32 starting at 2.5), the mode (a u16 starting at auto), the run command (a coil) and the run seconds (a u32):
 
 ```c
 { .name = "setpoint", .id = { .modbus = { .space = ELK_HOLDING, .address = HOLD_SETPOINT } },
@@ -43,15 +57,17 @@ for (size_t i = 0; i < sizeof(points) / sizeof(points[0]); i++)
 }
 ```
 
-A float32 or u32 occupies two registers, so setpoint (holding 0-1) and mode (holding 2) sit side by side without overlapping; the library rejects overlaps and addresses above 65535. The types are `U16`, `S16`, `U32`, `S32`, `F32`, `BOOL`, `U64`, `S64`, `F64` and `STRING`.
+A float32 or u32 occupies two registers. That is why the setpoint (holding 0-1) and the mode (holding 2) sit side by side without overlapping. The library rejects overlaps and addresses above 65535.
 
-- `word_order` (32- and 64-bit types) says which register holds the most significant part; `byte_order` swaps the two bytes of every register. Together they give the ABCD, CDAB, BADC and DCBA layouts tabulated in @ref elk_point_t "the point struct". The station uses the defaults (big-endian words and bytes, the common case).
-- Decoded access goes through a `double` inside the library, so `u64` and `s64` above 2^53 round in `value`, @ref elk_device_get_value "elk_device_get_value()" and ramps; the raw register functions are exact, and so is a static point's start value given in `elk_point_t::value.as_u64` or `value.as_s64`.
-- Code built against an older header keeps working when it zero-initialises the struct, because fields were only ever appended.
+The types are `U16`, `S16`, `U32`, `S32`, `F32`, `BOOL`, `U64`, `S64`, `F64` and `STRING`. A few details are worth knowing:
+
+- `word_order` (32- and 64-bit types) says which register holds the most significant part. `byte_order` swaps the two bytes of every register. Together they give the ABCD, CDAB, BADC and DCBA layouts tabulated in @ref elk_point_t "the point struct". The station uses the defaults, big-endian words and bytes.
+- Decoded access goes through a `double` inside the library. A `u64` or `s64` above 2^53 therefore rounds in `value`, in @ref elk_device_get_value "elk_device_get_value()" and in ramps. The raw register functions are exact, and so is the start value of a static point given in `value.as_u64` or `value.as_s64`.
+- Code built against an older header keeps working if it zero-initialises the struct, because fields are only ever appended.
 
 ## A read-only string
 
-The site name is a string point: `length` registers of two ASCII characters, holding or input table only, initial `text` copied (at most `2 * length` bytes, NUL padded). It is one more entry of the same array, with `read_only` set:
+The site name is a string point. It has `length` registers of two ASCII characters each, lives in the holding or input table only, and starts with `text` (at most `2 * length` bytes, NUL padded). It is one more entry of the same array, with `read_only` set:
 
 ```c
 { .name = "site-name", .id = { .modbus = { .space = ELK_HOLDING, .address = HOLD_SITE } },
@@ -59,17 +75,28 @@ The site name is a string point: `length` registers of two ASCII characters, hol
   .readable = true, .read_only = true },
 ```
 
-`read_only` (coils and holding registers only) makes every Modbus write that touches the point fail with exception 02, the same as a mapped point without the `writable` flag in a config. The self-test (a mode of the tutorial program that sends requests to its own endpoint, see [Run it](library-start.md#run-it)) tries to write the site name with function code 16 and prints:
+`read_only` (coils and holding registers only) makes every Modbus write that touches the point fail with exception 02. A config gets the same result from a mapped point without the `writable` flag.
+
+The tutorial program has a self-test mode that sends requests to its own endpoint (see [Run it](library-start.md#run-it)). It tries to write the site name with function code 16 and prints:
 
 ```text
   ok   FC 16 on the read-only site name: exception 02
 ```
 
-Host code can still change a read-only point, which is what lets the station update things clients must not write; [host writes](library-simulate.md) shows how.
+Host code can still change a read-only point. That is how the station updates values clients must not write; [host writes](library-simulate.md) shows how.
 
 ## Behaviours
 
-Not everything needs the host to move it. A point of `kind = ELK_POINT_RAMP` follows a ramp over time, evaluated when it is read, `ELK_POINT_SINE` follows a sine wave, `ELK_POINT_LAG` a first-order lag towards a goal, and `ELK_POINT_CLOCK` shows a field of the wall clock. `noise` and `degradation` modify a static, ramp, sine or lag value. All of them mean what the config forms of the same names mean ([ramp](../config/behaviours/ramp.md), [sine](../config/behaviours/sine.md), [lag](../config/behaviours/lag.md), [noise](../config/behaviours/noise.md), [degradation](../config/behaviours/degradation.md), [clock](../config/behaviours/clock.md)). In the station, the inlet temperature (input 6) climbs from 12 to 18 degrees in steps of 0.5 every second and bounces back, and input 20 shows the current minute of the hour in UTC:
+Not every value needs the host to move it. A point can follow a behaviour, which is evaluated when the point is read:
+
+- `kind = ELK_POINT_RAMP` follows a ramp over time.
+- `ELK_POINT_SINE` follows a sine wave.
+- `ELK_POINT_LAG` follows a first-order lag towards a goal.
+- `ELK_POINT_CLOCK` shows a field of the wall clock.
+
+`noise` and `degradation` modify a static, ramp, sine or lag value. Each behaviour means what the config form of the same name means: [ramp](../config/behaviours/ramp.md), [sine](../config/behaviours/sine.md), [lag](../config/behaviours/lag.md), [noise](../config/behaviours/noise.md), [degradation](../config/behaviours/degradation.md) and [clock](../config/behaviours/clock.md).
+
+In the station, the inlet temperature (input 6) climbs from 12 to 18 degrees in steps of 0.5 every second and bounces back. Input 20 shows the current minute of the hour in UTC:
 
 ```c
 { .name = "inlet-temp", .id = { .modbus = { .space = ELK_INPUT, .address = IN_INLET_TEMP } },
@@ -80,9 +107,11 @@ Not everything needs the host to move it. A point of `kind = ELK_POINT_RAMP` fol
   .clock_field = ELK_CLOCK_MINUTE, .clock_utc = true },
 ```
 
-`mode` is `ELK_RAMP_WRAP`, `BOUNCE` or `HOLD`. A clock point needs an integer register type (`ELK_CLOCK_UNIX` needs 32 bits). Every behaviour stops being automatic if something writes it: a client write turns it into a static value, and a host @ref elk_device_set_value "elk_device_set_value()" makes it host-owned.
+A ramp `mode` is `ELK_RAMP_WRAP`, `BOUNCE` or `HOLD`. A clock point needs an integer register type, and `ELK_CLOCK_UNIX` needs 32 bits.
 
-The other behaviours are a struct each in the point. This outflow wanders around 40 m3/h with some gaussian noise, and this motor current follows the "pump running" bit with a lag (a `gain` of 0 means 1, and `every_ms` of 0 means 1000):
+A behaviour stops being automatic as soon as something writes the point. A client write turns it into a static value, and a host @ref elk_device_set_value "elk_device_set_value()" makes it host-owned.
+
+The other behaviours are a struct each in the point. The outflow below wanders around 40 m3/h with some gaussian noise. The motor current follows the "pump running" bit with a lag (a `gain` of 0 means 1, and an `every_ms` of 0 means 1000):
 
 ```c
 { .id = { .modbus = { .space = ELK_INPUT, .address = 2 } }, .type = ELK_TYPE_F32, .kind = ELK_POINT_SINE,
@@ -93,11 +122,17 @@ The other behaviours are a struct each in the point. This outflow wanders around
            .tau_ms = 1500, .gain = 120 } },
 ```
 
-A lag follows either a constant (`.target`) or another point. The followed point may be added before or after the lag, and one that does not exist reads as 0; a point cannot follow itself. `degradation` ages a sensor: `.degradation = { .after_ms = 3600000, .drift_per_hour = 6, .has_fail = true, .fail_after_ms = 21600000 }` drifts after an hour and fails reads with exception 04 after six. @ref elk_device_add_point "elk_device_add_point()" rejects what the config loader would reject (a period outside 1 to 86400000, a negative noise amplitude, noise on a bit, a point that follows itself, ...), and @ref elk_device_point_at "elk_device_point_at()" reports the parameters back.
+A lag follows either a constant (`.target`) or another point. The followed point may be added before or after the lag. One that does not exist reads as 0, and a point cannot follow itself.
+
+`degradation` ages a sensor. With `.degradation = { .after_ms = 3600000, .drift_per_hour = 6, .has_fail = true, .fail_after_ms = 21600000 }`, the point drifts after an hour and fails reads with exception 04 after six.
+
+@ref elk_device_add_point "elk_device_add_point()" rejects what the config loader would reject: a period outside 1 to 86400000, a negative noise amplitude, noise on a bit, a point that follows itself, and so on. @ref elk_device_point_at "elk_device_point_at()" reports the parameters back.
 
 ## Faults
 
-A fault changes what the device does with an answer: it arrives late, never arrives, becomes an error, is corrupted, closes the connection, restarts the device or makes the sensors fail. A @ref elk_fault_t "elk_fault_t" has the options of the config `(fault ...)` form ([reference](../config/faults/index.md)); start from @ref elk_fault_defaults "elk_fault_defaults()" and set what the kind needs:
+A fault changes what the device does with an answer. The answer can arrive late, never arrive, become an error or be corrupted. The fault can also close the connection, restart the device or make the sensors fail.
+
+An @ref elk_fault_t "elk_fault_t" has the options of the config `(fault ...)` form ([reference](../config/faults/index.md)). We start from @ref elk_fault_defaults "elk_fault_defaults()" and set what the kind needs:
 
 ```c
 elk_fault_t busy = elk_fault_defaults(ELK_FAULT_ERROR);
@@ -108,11 +143,27 @@ if (elk_set_fault(dev, ELK_FAULT_ERROR, &busy) != ELK_OK)
 	fprintf(stderr, "error: %s\n", elk_last_error(ctx));
 ```
 
-@ref elk_set_fault "elk_set_fault()" (the same call sets a [endpoint fault](library-endpoint-faults.md); it expands to @ref elk_device_set_fault "elk_device_set_fault()" for a device) replaces the fault of that kind (from a config or an earlier call) and takes effect with the next request; @ref elk_clear_fault "elk_clear_fault()" removes it (`ELK_ERR_INVALID` when that kind is not set). A fixed, repeatable failure uses a schedule instead of a percent: set `schedule_count` (at most `ELK_FAULT_MAX_STEPS`) and the `after_ms` and `count` of each step, and leave `percent` at 0. The call fails with `ELK_ERR_INVALID` for what the config loader would reject, and for a fault that an endpoint already serving the device cannot honour (`disconnect` on UDP or serial, `checksum` corruption on Modbus TCP or UDP); an endpoint created later is not checked. Faults set this way are listed by @ref elk_device_info "elk_device_info()" like the ones of a config, and the HTTP control API ([step 5 of the tutorial](../tutorial/tutorial-faults.md)) sets and clears the same faults from outside.
+@ref elk_set_fault "elk_set_fault()" replaces the fault of that kind, whether it came from a config or from an earlier call, and takes effect with the next request. The same call sets an [endpoint fault](library-endpoint-faults.md); for a device it expands to @ref elk_device_set_fault "elk_device_set_fault()". @ref elk_clear_fault "elk_clear_fault()" removes a fault, and returns `ELK_ERR_INVALID` when that kind is not set.
+
+A fixed, repeatable failure uses a schedule instead of a percent. We set `schedule_count` (at most `ELK_FAULT_MAX_STEPS`) and the `after_ms` and `count` of each step, and leave `percent` at 0.
+
+The call fails with `ELK_ERR_INVALID` for what the config loader would reject. It also fails for a fault that an endpoint already serving the device cannot honour, such as `disconnect` on UDP or serial, or `checksum` corruption on Modbus TCP or UDP. An endpoint created later is not checked.
+
+Faults set this way show up in @ref elk_device_info "elk_device_info()" like the ones from a config. The HTTP control API ([step 5 of the tutorial](../tutorial/tutorial-faults.md)) sets and clears the same faults from outside.
 
 ### Custom faults
 
-The built-in faults only alter the response. A custom fault is a handler of yours that runs before a matching request is processed, so it can change the values the request then reads, for example to break a relation between two points. A @ref elk_custom_fault_t "elk_custom_fault_t" has a name, a trigger (`percent`, `every` and `fire`, or a schedule), optional function code filters, a target (the whole device, or one point) and the handler `fn` with your own `user` pointer; start from @ref elk_custom_fault_defaults "elk_custom_fault_defaults()". This example keeps holding 1 at the value of holding 0 except while the fault fires, when holding 1 holds a frozen value:
+The built-in faults only alter the response. A custom fault is a handler of ours that runs before a matching request is processed. It can change the values the request then reads, for example to break a relation between two points.
+
+An @ref elk_custom_fault_t "elk_custom_fault_t" has these parts:
+
+- a name;
+- a trigger: `percent`, `every` and `fire`, or a schedule;
+- optional function code filters;
+- a target: the whole device, or one point;
+- the handler `fn`, with our own `user` pointer.
+
+We start from @ref elk_custom_fault_defaults "elk_custom_fault_defaults()". The example below keeps holding 1 at the value of holding 0, except while the fault fires: then holding 1 holds a frozen value.
 
 ```c
 typedef struct { uint16_t frozen; } station_t;
@@ -147,15 +198,41 @@ if (elk_device_set_custom_fault(dev, &fault) != ELK_OK)
 	fprintf(stderr, "%s\n", elk_last_error(ctx));
 ```
 
-The handler is called for every matching request, with `fired` telling whether the trigger fired, so it can undo what it did when the fault stops firing. A request matches when it passes the function code filter and, for a device target, the address filter (`address_filter`, `address_first`, `address_last`), or, for a point target, when it reads or writes the point's table and addresses. A request that does not match never advances the trigger and never calls the handler. Requests without a table range (diagnostics, identification, file records, FIFO, CANopen, user function codes) only match a device target without an address filter. Broadcasts, devices in listen-only mode and gateway devices never decide a custom fault.
+The handler is called for every matching request, and `fired` tells whether the trigger fired. That lets it undo what it did when the fault stops firing.
 
-The handler runs on the thread that steps the endpoint, with the context lock held, so it must not block or step or close the endpoint. It may call the other `elk_device_*` functions on the device; they take the host path, so no hook, point callback or point action runs, and a write behaves like a host write. `access` describes the request (`values` and `data` are NULL, because the request is not processed yet). The request is always served normally afterwards; when `fired` is true and the handler returns something other than `ELK_OK`, one line is logged at the debug level. Custom faults run in install order, before the built-in faults are decided.
+A request matches when it passes the function code filter and one more test. For a device target, the test is the address filter (`address_filter`, `address_first`, `address_last`). For a point target, the request must read or write the point's table and addresses. A request that does not match never advances the trigger and never calls the handler.
 
-@ref elk_device_set_custom_fault "elk_device_set_custom_fault()" replaces the custom fault of the same name (its trigger progress restarts) or adds one (a device has at most `ELK_CUSTOM_FAULT_MAX`) and takes effect with the next request. It fails with `ELK_ERR_INVALID` for an invalid fault, a missing handler, a point target that is not the first address of a configured point, a full table, and when it is called from inside a custom fault handler (so is @ref elk_device_clear_custom_fault "elk_device_clear_custom_fault()"). The latter removes one by name (an unknown name is `ELK_ERR_INVALID`), and @ref elk_device_custom_fault_count "elk_device_custom_fault_count()" with @ref elk_device_custom_fault_at "elk_device_custom_fault_at()" lists the custom faults of a device, `fn` and `user` as you set them (`fn` is NULL for a fault that comes from a config). A config can describe custom faults with statements instead of a handler: see the [`(fault (kind custom) ...)` form](../config/faults/custom.md).
+Requests without a table range (diagnostics, identification, file records, FIFO, CANopen, user function codes) only match a device target without an address filter. Broadcasts, devices in listen-only mode and gateway devices never decide a custom fault.
+
+Some rules for the handler:
+
+- It runs on the thread that steps the endpoint, with the context lock held. It must not block, and it must not step or close the endpoint.
+- It may call the other `elk_device_*` functions on the device. They take the host path, so no hook, point callback or point action runs, and a write behaves like a host write.
+- `access` describes the request. Its `values` and `data` are NULL, because the request is not processed yet.
+- The request is always served normally afterwards. When `fired` is true and the handler returns something other than `ELK_OK`, one line is logged at the debug level.
+- Custom faults run in install order, before the built-in faults are decided.
+
+@ref elk_device_set_custom_fault "elk_device_set_custom_fault()" replaces the custom fault of the same name (its trigger progress restarts) or adds a new one. A device has at most `ELK_CUSTOM_FAULT_MAX`. The change takes effect with the next request.
+
+The call fails with `ELK_ERR_INVALID` in these cases:
+
+- the fault is invalid, or has no handler;
+- a point target is not the first address of a configured point;
+- the table is full;
+- the call comes from inside a custom fault handler. The same is true of @ref elk_device_clear_custom_fault "elk_device_clear_custom_fault()".
+
+That second function removes a fault by name, and an unknown name is `ELK_ERR_INVALID`. @ref elk_device_custom_fault_count "elk_device_custom_fault_count()" and @ref elk_device_custom_fault_at "elk_device_custom_fault_at()" list the custom faults of a device, with `fn` and `user` as we set them. `fn` is NULL for a fault that comes from a config.
+
+A config can describe custom faults with statements instead of a handler: see the [`(fault (kind custom) ...)` form](../config/faults/custom.md).
 
 ## Machines and actions in code
 
-A config file has [machines](../config/machines/index.md) and [point actions](../config/actions/index.md) so that it can hold some logic without code. A program already has code, so it gets the same effects with [hooks](library-hooks.md) — device-wide access and written hooks, and per-point callbacks — functions of yours that elk calls on a Modbus client request or when a client reads or writes one point, and with its own step loop. A machine and an action run at the moment a request arrives, and so does a point's `on_read` callback — before the table value is served:
+A config file has [machines](../config/machines/index.md) and [point actions](../config/actions/index.md), so that it can hold some logic without code. A program already has code, so it gets the same effects another way:
+
+- [hooks](library-hooks.md): device-wide access and written hooks, and per-point callbacks. These are functions of ours that elk calls on a Modbus client request, or when a client reads or writes one point.
+- its own step loop.
+
+A machine and an action run at the moment a request arrives, and so does a point's `on_read` callback, before the table value is served. Here is a callback that does what an on-read action and a machine would do in a config:
 
 ```c
 /* Runs when a client reads the point: what an on-read action and a machine of a config would do. */
@@ -185,7 +262,7 @@ if (elk_point_on_read(dev, ELK_HOLDING, 20, before_read, NULL) != ELK_OK)
 	fprintf(stderr, "error: %s\n", elk_last_error(ctx));
 ```
 
-What a config writes in its own language, and what a program uses instead:
+The table shows what a config writes in its own language, and what a program uses instead:
 
 | Config | C |
 |---|---|
@@ -200,11 +277,17 @@ What a config writes in its own language, and what a program uses instead:
 | [`remote-ok?`](../config/remote/remote-ok.md), [`remote-age-ms`](../config/remote/remote-age-ms.md) | @ref elk_remote_info "elk_remote_info()" |
 | [`function`](../config/device/function.md) cases | @ref elk_device_add_function "elk_device_add_function()" with a callback |
 
-Hooks and callbacks run on the thread that steps the endpoint, with the context locked: keep them short and never block. Like actions, they run only for Modbus client requests, so the host writes they make do not call them again. A device that comes from a config file keeps its machines and actions, and a program may add hooks or point callbacks to it as well; @ref elk_device_action_at "elk_device_action_at()" and @ref elk_device_set_action_param "elk_device_set_action_param()" inspect and tune the actions of a loaded config. [Step 3 of the tutorial](../tutorial/tutorial-simulate.md) builds the same pump station with machines in a config and with hooks and callbacks in C and Python.
+Hooks and callbacks run on the thread that steps the endpoint, with the context locked, so we keep them short and never block in them. Like actions, they run only for Modbus client requests. The host writes they make do not call them again.
+
+A device that comes from a config file keeps its machines and actions, and a program may add hooks or point callbacks to it as well. @ref elk_device_action_at "elk_device_action_at()" and @ref elk_device_set_action_param "elk_device_set_action_param()" inspect and tune the actions of a loaded config.
+
+[Step 3 of the tutorial](../tutorial/tutorial-simulate.md) builds the same pump station with machines in a config, and with hooks and callbacks in C and Python.
 
 ## Gateway devices
 
-A gateway device (config: [`(gateway ...)`](../config/device/gateway.md)) has no tables of its own: every request it receives, of any function code (user-defined codes and FC 08 included), is forwarded as is to a [remote](library-remotes.md), a real PLC of the context, and the PLC's reply goes back to the client. Declare the remote first, then point the device at it:
+A gateway device (config: [`(gateway ...)`](../config/device/gateway.md)) has no tables of its own. Every request it receives, of any function code (user-defined codes and FC 08 included), is forwarded as is to a [remote](library-remotes.md), a real PLC of the context. The PLC's reply goes back to the client.
+
+We declare the remote first, then point the device at it:
 
 ```c
 elk_client_options_t plc = elk_client_options_defaults();
@@ -221,12 +304,19 @@ ctx.add_remote("plc", address="192.168.1.20", timeout_ms=500)
 dev.set_gateway("plc")           # unit=0: send the unit id of each request; set_gateway(None) turns it off
 ```
 
+What to expect from a gateway device:
+
 - The unit id sent to the PLC is the one given to @ref elk_device_set_gateway "elk_device_set_gateway()", or the unit of the client's request when it is 0.
-- The endpoint never blocks: the connection of the client waits for the reply (it reads no next request and is not closed as idle meanwhile), every other connection and endpoint of the context keeps being served.
-- The PLC's exceptions pass through unchanged. When the PLC does not answer within the remote's `timeout-ms` (and retries) the client gets exception 0x0B, when it cannot be reached or answers garbage 0x0A, and when the remote's queue of 16 requests, shared with actions and [`elk_remote_write()`](library-remotes.md), is full 0x06.
-- The [faults](#faults) of the gateway device apply to the forwarded reply like to a local one: they are decided when the reply is ready, the request is always forwarded, and a delay counts from the moment the PLC's reply arrived. The request is recorded by the metrics and the access log when it completes.
-- A gateway device has no points, machines or functions: @ref elk_device_add_point "elk_device_add_point()" and @ref elk_device_add_function "elk_device_add_function()" fail on it, and @ref elk_device_set_gateway "elk_device_set_gateway()" fails on a device that has any. @ref elk_device_info "elk_device_info()" reports the remote in `gateway` and `gateway_unit`.
-- Every transport forwards. A connection (`tcp`, `rtu-tcp`, `ascii-tcp`) waits for the reply before it reads its next request, like for a delayed reply, and a serial line (`rtu`, `ascii` on a PTY, device or fd) handles one forwarded request at a time: frames that arrive while it waits are ignored (logged at debug level, not counted as communication errors) and a broadcast (unit 0) is not forwarded, it keeps its usual no-reply behaviour. The datagram transports (`udp`, `rtu-udp`, `ascii-udp`) keep up to 8 forwarded requests per endpoint at once, each remembering its client; a ninth gets exception 0x06 until one completes.
+- The endpoint never blocks. The connection of the client waits for the reply: it reads no next request, and it is not closed as idle meanwhile. Every other connection and endpoint of the context keeps being served.
+- The PLC's exceptions pass through unchanged. If the PLC does not answer within the remote's `timeout-ms` (and retries), the client gets exception 0x0B. If it cannot be reached or answers garbage, the client gets 0x0A. If the remote's queue of 16 requests is full, the client gets 0x06. Actions and [`elk_remote_write()`](library-remotes.md) share that queue.
+- The [faults](#faults) of the gateway device apply to the forwarded reply as they would to a local one. They are decided when the reply is ready, the request is always forwarded, and a delay counts from the moment the PLC's reply arrived. The metrics and the access log record the request when it completes.
+- A gateway device has no points, machines or functions. @ref elk_device_add_point "elk_device_add_point()" and @ref elk_device_add_function "elk_device_add_function()" fail on it, and @ref elk_device_set_gateway "elk_device_set_gateway()" fails on a device that has any. @ref elk_device_info "elk_device_info()" reports the remote in `gateway` and `gateway_unit`.
+
+Every transport forwards, each in its own way:
+
+- A connection (`tcp`, `rtu-tcp`, `ascii-tcp`) waits for the reply before it reads its next request, as it does for a delayed reply.
+- A serial line (`rtu`, `ascii` on a PTY, device or fd) handles one forwarded request at a time. Frames that arrive while it waits are ignored (logged at debug level, not counted as communication errors). A broadcast (unit 0) is not forwarded, and keeps its usual no-reply behaviour.
+- The datagram transports (`udp`, `rtu-udp`, `ascii-udp`) keep up to 8 forwarded requests per endpoint at once, each remembering its client. A ninth gets exception 0x06 until one completes.
 
 ## File records and a FIFO
 
@@ -237,11 +327,29 @@ error = elk_device_add_file_record(st->dev, LOG_FILE, 1, LOG_RECORDS, zeros);
 return error != ELK_OK ? error : elk_device_add_fifo(st->dev, FIFO_ADDRESS, 0, NULL);
 ```
 
-@ref elk_device_add_file_record "elk_device_add_file_record()" adds the file records (clients read them with FC 14 and write them with FC 15), and @ref elk_device_add_fifo "elk_device_add_fifo()" adds the queue (clients read it with FC 18); the last two arguments are the initial number of values and their array, here none. A file holds records numbered up to 9999, added in ranges of 1 to 126 records that must not overlap (at most 16 files and 64 ranges per file); a FIFO holds up to 31 values, and storage always has room for all 31 so it can grow later. CANopen objects for FC 2B/0D work the same way with @ref elk_device_add_canopen_object "elk_device_add_canopen_object()". [Step 4 of the tutorial](../tutorial/tutorial-guard.md) fills these from a program.
+@ref elk_device_add_file_record "elk_device_add_file_record()" adds the file records. Clients read them with FC 14 and write them with FC 15. @ref elk_device_add_fifo "elk_device_add_fifo()" adds the queue, which clients read with FC 18. Its last two arguments are the initial number of values and their array, here none.
+
+The limits are these:
+
+- A file holds records numbered up to 9999, added in ranges of 1 to 126 records that must not overlap. There are at most 16 files and 64 ranges per file.
+- A FIFO holds up to 31 values. Storage always has room for all 31, so it can grow later.
+
+CANopen objects for FC 2B/0D work the same way, with @ref elk_device_add_canopen_object "elk_device_add_canopen_object()". [Step 4 of the tutorial](../tutorial/tutorial-guard.md) fills these from a program.
 
 ## Building the device from a config file
 
-The same station can be written as a config file (see [the tutorial](../tutorial/tutorial-start.md)). @ref elk_load_config "elk_load_config()" adds the devices of a file to the context and remembers its `(endpoint ...)` section; on failure the context is unchanged and `elk_last_error(ctx)` says why, starting with `PATH:LINE: ` for the form at fault (`line LINE: ` for the text variant). @ref elk_load_config_text "elk_load_config_text()" does the same with the text of a config already in memory (an editor buffer, a string in a test). Everything a config describes, a program can also build: points and behaviours with @ref elk_device_add_point "elk_device_add_point()", faults with @ref elk_device_set_fault "elk_device_set_fault()", functions with @ref elk_device_add_function "elk_device_add_function()", and what machines and actions do with hooks and point callbacks ([above](#machines-and-actions-in-code)). Code-built and loaded devices can be mixed in one context.
+The same station can be written as a config file (see [the tutorial](../tutorial/tutorial-start.md)). @ref elk_load_config "elk_load_config()" adds the devices of a file to the context and remembers its `(endpoint ...)` section. On failure the context is unchanged, and `elk_last_error(ctx)` says why, starting with `PATH:LINE: ` for the form at fault (`line LINE: ` for the text variant).
+
+@ref elk_load_config_text "elk_load_config_text()" does the same with the text of a config already in memory, such as an editor buffer or a string in a test.
+
+Everything a config describes, a program can also build:
+
+- points and behaviours, with @ref elk_device_add_point "elk_device_add_point()";
+- faults, with @ref elk_device_set_fault "elk_device_set_fault()";
+- functions, with @ref elk_device_add_function "elk_device_add_function()";
+- what machines and actions do, with hooks and point callbacks ([above](#machines-and-actions-in-code)).
+
+Code-built and loaded devices can be mixed in one context.
 
 The tutorial program takes `--config FILE`. `main()` loads the file before it builds the station, so the station is added next to the devices of the file. In the excerpt, `config` is the path from the command line, `options` the endpoint options the program will use (step 2) and `from_config` a temporary of the same type:
 
@@ -252,7 +360,9 @@ if (elk_config_endpoint_options(ctx, &from_config) == ELK_OK)
     options = from_config;       /* the file's (endpoint ...) section as options */
 ```
 
-@ref elk_config_endpoint_options "elk_config_endpoint_options()" fails when the file has no `(endpoint ...)` section; otherwise it fills a @ref elk_endpoint_options_t "elk_endpoint_options_t", so a harness can reuse the transport settings of a profile. Run the self-test with the two-device profile shipped in the repository, and move the station to unit 10 because the profile already owns units 1 and 2:
+@ref elk_config_endpoint_options "elk_config_endpoint_options()" fails when the file has no `(endpoint ...)` section. Otherwise it fills an @ref elk_endpoint_options_t "elk_endpoint_options_t", so a harness can reuse the transport settings of a profile.
+
+Let's run the self-test with the two-device profile shipped in the repository. The profile already owns units 1 and 2, so we move the station to unit 10:
 
 ```bash
 ./pump_station --self-test --unit 10 --config profiles/two-devices.scm
@@ -264,5 +374,4 @@ device "pump-station", unit 10: 3 holding, 6 input, 1 coil, 3 discrete points
 serving 3 device(s) on 127.0.0.1:41347
 ```
 
-@ref elk_device_set_any_unit "elk_device_set_any_unit()" makes one device answer every unit id nobody else has, like `(any-unit on)`.
-
+One more call is worth knowing: @ref elk_device_set_any_unit "elk_device_set_any_unit()" makes one device answer every unit id nobody else has, like `(any-unit on)`.
