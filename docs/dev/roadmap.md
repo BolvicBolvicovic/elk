@@ -43,19 +43,11 @@ Four modes, never mixed on one page:
 | Reference | "What are the exact parameters?" | Fast lookup and exact truth | Storytelling, tutorial filler |
 | Explanation | "Why is it designed this way?" | A mental model | Step-by-step command checklists |
 
-- Getting started: a minimal program that answers one Modbus request, copy-pasteable commands and
-  the expected output.
-- Tutorials: one small project from scratch (for example a simulated meter served over TCP and read
-  with pymodbus), complete and runnable.
-- How-to: one page per real task (TLS, a serial PTY, a config-driven simulation, Python asyncio,
-  Docker deployment), assuming the basics.
-- Reference and explanation: the generated API, config and CLI reference stays exact; the concept
-  pages (architecture, transports, faults) keep the design rationale. The two stay separate.
-- The home page (`README.md`, the site home in `docs/site.json`) and the Doxygen project brief must
-  be realigned with what elk is aiming for: a simulation and verification framework that speaks
-  several protocols, not a Modbus device emulator. Today `README.md` opens with "A Modbus device
-  simulator." and the Doxygen brief repeats it, which undersells the endpoints, remotes, MQTT side
-  and the library.
+The modes now each have pages. Still open:
+
+- Label what is Modbus-only: `decoding-frames.md` and the intros of `get-started.md` and the first
+  tutorial page still read as if Modbus were the whole product.
+- Link tutorial step 3 to `explanation/how-elk-runs.md` once that page is on `main`.
 
 Writing style, on every page:
 
