@@ -1,8 +1,10 @@
 # Endpoint faults
 
-Delay, drop, corrupt or cut the replies of a whole endpoint, or restart the endpoint, whatever device answers and whatever protocol it speaks.
+In this chapter we delay, drop, corrupt or cut the replies of a whole endpoint, or restart the endpoint, whatever device answers and whatever protocol it speaks.
 
-A *device fault* ([`fault`](../config/faults/fault.md), @ref elk_set_fault "elk_set_fault()" on a device) belongs to one device: it changes the response that device builds for a request. A *endpoint fault* belongs to the endpoint, the endpoint that carries the frames. It does not look at the request or the device, only at each reply frame about to leave, and damages the bytes on the wire. Use it to test how a client copes with a flaky connection or line, with the same endpoint and devices.
+A *device fault* ([`fault`](../config/faults/fault.md), @ref elk_set_fault "elk_set_fault()" on a device) belongs to one device. It changes the response that device builds for a request.
+
+An *endpoint fault* belongs to the endpoint, the part that carries the frames. It does not look at the request or the device, only at each reply frame about to leave, and it damages the bytes on the wire. We use it to test how a client copes with a flaky connection or line, with the same endpoint and devices.
 
 There are five kinds, all set with the same call as a device fault, @ref elk_set_fault "elk_set_fault()", given an endpoint:
 
@@ -14,7 +16,9 @@ There are five kinds, all set with the same call as a device fault, @ref elk_set
 | `ELK_FAULT_CORRUPT` | one byte of the frame is flipped (XOR `0xFF`) | all |
 | `ELK_FAULT_RESTART` | it is never written and the endpoint restarts: every connection (reason `ELK_CLOSE_RESTART_FAULT`) and the listener, socket or line go down for `delay_ms` (0 to 60000), then it serves again at the same address; the devices keep their state | all |
 
-Any other kind (`error`, `sensor-disconnect`) is a device fault and is refused with `ELK_ERR_INVALID`, as is `disconnect` on a mode without connections (UDP, serial lines).
+Any other kind (`error`, `sensor-disconnect`) is a device fault, and is refused with `ELK_ERR_INVALID`. So is `disconnect` on a mode without connections (UDP, serial lines).
+
+Here is how we set and clear them:
 
 ```c
 elk_fault_t lag = elk_fault_defaults(ELK_FAULT_DELAY);
@@ -34,22 +38,36 @@ elk_endpoint_set_fault(endpoint, ELK_FAULT_DROP, &lose);
 elk_endpoint_clear_fault(endpoint, ELK_FAULT_DELAY);
 ```
 
-`ELK_FAULT_RESTART` on an endpoint is not the `ELK_FAULT_RESTART` of a device (a power cycle of that device, which resets its points and machines and keeps the connection): its `delay_ms` is the down time, which a device refuses (non-zero) with `ELK_ERR_INVALID`, and it leaves the devices as they are.
+`ELK_FAULT_RESTART` on an endpoint is not the `ELK_FAULT_RESTART` of a device. The device one is a power cycle of that device: it resets its points and machines and keeps the connection. The endpoint one has a `delay_ms` that is the down time, and it leaves the devices as they are. A device refuses a non-zero `delay_ms` with `ELK_ERR_INVALID`.
 
-The options are those of @ref elk_fault_t "elk_fault_t": a `percent` per reply, or a schedule (`after_ms` and `count` per step, the first step counted from the moment the fault was set). `mode` must stay `ELK_CORRUPT_PDU`, because an endpoint fault corrupts bytes, not registers or checksums. @ref elk_endpoint_set_fault "elk_endpoint_set_fault()" replaces the endpoint fault of that kind and takes effect with the next reply; @ref elk_endpoint_clear_fault "elk_endpoint_clear_fault()" removes it (`ELK_ERR_INVALID` when that kind is not set), and @ref elk_endpoint_fault "elk_endpoint_fault()" reads it back as @ref elk_fault_t "elk_fault_t" (it returns false when that fault is not set). Endpoint faults belong to the running endpoint and are forgotten when the endpoint is closed. A config describes them with `(fault ...)` inside `(endpoint ...)`, the same form as a device fault, see [`(endpoint (fault ...))`](../config/endpoint/fault.md): the endpoint created from the config starts with them set, through the same checks as this call.
+## Options and calls
+
+The options are those of @ref elk_fault_t "elk_fault_t": a `percent` per reply, or a schedule (`after_ms` and `count` per step, the first step counted from the moment the fault was set). `mode` must stay `ELK_CORRUPT_PDU`, because an endpoint fault corrupts bytes, not registers or checksums.
+
+Three calls manage the faults:
+
+- @ref elk_endpoint_set_fault "elk_endpoint_set_fault()" replaces the endpoint fault of that kind, and takes effect with the next reply.
+- @ref elk_endpoint_clear_fault "elk_endpoint_clear_fault()" removes it. It returns `ELK_ERR_INVALID` when that kind is not set.
+- @ref elk_endpoint_fault "elk_endpoint_fault()" reads it back as an @ref elk_fault_t "elk_fault_t". It returns false when that fault is not set.
+
+Endpoint faults belong to the running endpoint, and are forgotten when the endpoint is closed.
+
+A config describes them with `(fault ...)` inside `(endpoint ...)`, the same form as a device fault: see [`(endpoint (fault ...))`](../config/endpoint/fault.md). The endpoint created from the config starts with them set, through the same checks as this call.
 
 ## What the fault acts on
 
-- It acts once per reply frame, after the device faults, after the response was encoded and after the [frame hook](library-hooks.md) saw it. The hook therefore sees the frame as the endpoint built it, and `elk_frames_total{direction="sent"}` counts it, even when the endpoint then drops it. `elk_bytes_total{direction="sent"}` counts only the bytes really written.
-- `corrupt` damages the frame as it goes on the wire (MBAP header, unit, PDU, or the CRC or LRC of an RTU or ASCII frame), so the client usually sees a bad frame or a wrong value; which byte is chosen by the dice. A request that gets no reply at all (a broadcast, a device `drop`) has no frame to damage.
-- Delays add up: a device `delay` of 200 ms and an endpoint `delay` of 200 ms hold the reply for 400 ms in all. On a serial line with RS-485 control the turnaround starts when the held reply is released.
-- `disconnect` closes the connection instead of writing the reply, like the device fault of the same name; the [connection hook](library-hooks.md) reports `ELK_CLOSE_DISCONNECT_FAULT`.
-- `restart` closes every connection and the listener (TCP, TLS), the socket (UDP) or silences the line (serial) for `delay_ms`, then opens it again at the same address and port; see [`(endpoint (fault (kind restart)))`](../config/endpoint/fault-restart.md) for each mode. A listener or socket that cannot be opened again (the port was taken meanwhile) is retried every 500 ms and the endpoint stays down; the HTTP `GET /api/endpoint/faults` shows `down` and `reopen_failures`. A serial line keeps its descriptor (a PTY or a host fd cannot be reopened reliably) and discards what arrives while down.
-- Every kind counts in `elk_endpoint_faults_total{kind="..."}` ([metrics](../observability/metrics/elk-endpoint-faults-total.md)): one per reply the fault acted on. When several kinds fire for the same reply, `restart` wins over `disconnect`, `disconnect` over `drop`, and `drop` over `delay` and `corrupt`, and only the winner counts.
+- It acts once per reply frame: after the device faults, after the response was encoded and after the [frame hook](library-hooks.md) saw it. The hook therefore sees the frame as the endpoint built it, and `elk_frames_total{direction="sent"}` counts it, even when the endpoint then drops it. `elk_bytes_total{direction="sent"}` counts only the bytes really written.
+- `corrupt` damages the frame as it goes on the wire: the MBAP header, the unit, the PDU, or the CRC or LRC of an RTU or ASCII frame. The client usually sees a bad frame or a wrong value. The dice choose the byte. A request that gets no reply at all (a broadcast, a device `drop`) has no frame to damage.
+- Delays add up. A device `delay` of 200 ms and an endpoint `delay` of 200 ms hold the reply for 400 ms in all. On a serial line with RS-485 control, the turnaround starts when the held reply is released.
+- `disconnect` closes the connection instead of writing the reply, like the device fault of the same name. The [connection hook](library-hooks.md) reports `ELK_CLOSE_DISCONNECT_FAULT`.
+- `restart` closes every connection and the listener (TCP, TLS), the socket (UDP), or silences the line (serial) for `delay_ms`. Then it opens it again at the same address and port. See [`(endpoint (fault (kind restart)))`](../config/endpoint/fault-restart.md) for each mode.
+- A listener or socket that cannot be opened again, because the port was taken meanwhile, is retried every 500 ms, and the endpoint stays down. The HTTP `GET /api/endpoint/faults` shows `down` and `reopen_failures`.
+- A serial line keeps its descriptor, because a PTY or a host fd cannot be reopened reliably, and discards what arrives while down.
+- Every kind counts in `elk_endpoint_faults_total{kind="..."}` ([metrics](../observability/metrics/elk-endpoint-faults-total.md)): one per reply the fault acted on. When several kinds fire for the same reply, `restart` wins over `disconnect`, `disconnect` over `drop`, and `drop` over `delay` and `corrupt`. Only the winner counts.
 
 ## Determinism
 
-A percent roll or a corrupt byte uses a random generator seeded from the endpoint's `seed` option, so the same seed and the same traffic give the same faults. The endpoint faults have a generator of their own: adding or removing an endpoint fault never changes which requests a device fault hits.
+A percent roll or a corrupt byte uses a random generator seeded from the endpoint's `seed` option, so the same seed and the same traffic give the same faults. The endpoint faults have a generator of their own. Adding or removing an endpoint fault therefore never changes which requests a device fault hits.
 
 ## Python
 
@@ -63,6 +81,6 @@ endpoint.fault("delay")    # {'percent': 30, 'delay_ms': 800}, or None when it i
 
 `Endpoint.set_fault()` takes the same arguments as `Device.set_fault()` (`code` must stay 0) and raises `ElkError` for what the C call refuses. `Endpoint.fault()` returns the same keyword arguments, or None.
 
-Python reads the ones a loaded config describes with `Context.config_endpoint_faults()` (C: `elk_config_endpoint_fault()`).
+Python reads the faults a loaded config describes with `Context.config_endpoint_faults()` (C: `elk_config_endpoint_fault()`).
 
 The [HTTP control API](../observability/api/api-set-fault.md) sets, lists and clears the same faults on `/api/endpoint/faults`, with the body and answers of a device fault.
