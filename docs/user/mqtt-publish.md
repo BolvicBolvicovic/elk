@@ -70,4 +70,4 @@ The full list of errors is in the [MQTT remote reference](config/remote/mqtt.md#
 ## Next
 
 - Break the publish on purpose with a [fault](explanation/faults.md): a `delay` holds each message, a `drop` suppresses it.
-- Read the topics from your own program with the [C](library/library-mqtt-client.md) or [Python](python/python-client.md#talking-to-an-mqtt-broker) client.
+- Read the topics from your own program with the [C](library/library-mqtt-client.md) or [Python](python/python-mqtt-client.md) client.

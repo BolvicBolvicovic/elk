@@ -59,5 +59,5 @@ elk_mailbox_destroy(inbox);
 
 - [Publish a device to MQTT](../mqtt-publish.md) for the sending side, which you can point this client at.
 - [MQTT publication](../config/remote/mqtt.md) for the exact topics and payloads elk publishes.
-- [Talking to an MQTT broker from Python](../python/python-client.md#talking-to-an-mqtt-broker) for the same calls in Python.
+- [Talking to an MQTT broker from Python](../python/python-mqtt-client.md) for the same calls in Python.
 - [Reading and writing a Modbus server from C](library-client.md) for the options, errors and threading rules that every client shares.

@@ -71,5 +71,5 @@ for h in ctx.health():          # endpoints first, then remotes
 ## See also
 
 - [Remotes](../config/remote/index.md)
-- [Talking to a Modbus server from Python](python-client.md)
+- [Reading and writing a Modbus server from Python](python-client.md)
 - [C](../library/library-remotes.md)

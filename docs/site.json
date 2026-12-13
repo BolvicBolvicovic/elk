@@ -203,6 +203,7 @@
         "docs/user/python/python-lifetimes.md",
         "docs/user/python/python-testing.md",
         "docs/user/python/python-client.md",
+        "docs/user/python/python-mqtt-client.md",
         "docs/user/python/python-asyncio.md",
         "docs/user/python/python-remotes.md"
       ]
