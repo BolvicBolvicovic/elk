@@ -1,6 +1,6 @@
 # Transports
 
-An endpoint is where clients connect to elk, and `(endpoint "NAME" (transport ...))` selects how. Today every endpoint transport carries Modbus, in ten flavours from Modbus TCP to RTU frames on a serial line. The page for each transport is linked below.
+An endpoint is where clients connect to elk, and `(endpoint "NAME" (transport ...))` selects how the bytes travel: over TCP or UDP, on a serial line, with or without TLS. The protocol on top of the transport is Modbus today, in ten flavours from Modbus TCP to RTU frames on a serial line; a new protocol will use the same carriers. The page for each transport is linked below.
 
 A config selects exactly one transport for each endpoint. Every transport serves the same devices and the same
 [function codes](../modbus/function-codes.md); only the framing and the carrier differ.

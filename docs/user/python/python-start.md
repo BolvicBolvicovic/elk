@@ -1,8 +1,8 @@
 # Using elk from Python
 
-Build simulated Modbus devices in Python, serve them from a background thread and test your own client code against them, with a `ctypes` package over `libelk.so`.
+Build simulated devices in Python, serve them from a background thread and test your own client code against them, with a `ctypes` package over `libelk.so`.
 
-You maintain a SCADA screen, a data logger or some control code that talks Modbus to a device, and the
+You maintain a SCADA screen, a data logger or some control code that talks to a device (over Modbus, in the examples), and the
 real device is not on your desk. The `elk` Python package builds the device, serves it, lets the
 host program move its values, enforces the rules of the real controller, shows what your client does
 and turns it all into automated tests. The [pumping station tutorial](../tutorial/tutorial-start.md)
