@@ -174,4 +174,6 @@ context per test, simulated time as a function, `probe()` for readiness, asserti
 
 ## Next
 
+With a fresh station for every test, a fault set by the test and your client run against it in CI, the station works as a fixture. One step is left: stopping it cleanly and shipping it.
+
 - [Step 8: Stop it and ship it](tutorial-ship.md)

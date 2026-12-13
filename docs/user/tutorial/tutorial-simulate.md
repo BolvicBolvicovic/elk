@@ -412,4 +412,6 @@ hooks and point callbacks that do the same in C and Python.
 
 ## Next
 
+The station now behaves like a plant: the tank fills, the pump follows its mode, and the alarms and the motor current follow along. Next, you will make it refuse what the real PLC would refuse.
+
 - [Step 4: Guard clients and keep records](tutorial-guard.md)

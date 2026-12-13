@@ -187,4 +187,6 @@ See [Logs](../observability/logs.md) for the fields.
 
 ## Next
 
+You can now watch the station while a client talks to it. Next, you will turn all of this into tests of your own code.
+
 - [Step 7: Test your client](tutorial-test.md)
