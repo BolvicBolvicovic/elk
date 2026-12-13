@@ -1,6 +1,6 @@
 # Docker Compose
 
-`deploy/docker-compose.yml` builds the image and runs it hardened, with the config mounted from the repository.
+If you already use Compose, one file gets you a hardened elk. `deploy/docker-compose.yml` builds the image and runs it with the config mounted from the repository.
 
 It builds the image, publishes 1502 on loopback, bind-mounts `deploy/docker/elk.scm` over the
 default config, and sets `user`, `read_only`, `cap_drop: [ALL]`, `no-new-privileges`, the health

@@ -314,4 +314,6 @@ Python](../python/python-lifetimes.md#runtime-control).
 
 ## Next
 
+You can now make the station slow, silent or wrong, and from outside the process too. Next, you will look at what your client does to it.
+
 - [Step 6: Observe it](tutorial-observe.md)

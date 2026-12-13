@@ -1,6 +1,6 @@
 # Kubernetes
 
-`deploy/kubernetes/elk.yaml` holds a ConfigMap with the config, a one-replica Deployment and a ClusterIP Service.
+To run elk in a cluster you need three objects, and `deploy/kubernetes/elk.yaml` holds all of them: a ConfigMap with the config, a one-replica Deployment and a ClusterIP Service.
 
 Build the image and push it to a registry the cluster can pull from, change `image:` to match, then:
 

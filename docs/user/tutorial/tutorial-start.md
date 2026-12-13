@@ -7,9 +7,11 @@ their desk (or they do not want a test to open its valves), and they want to tes
 something that behaves like it, including alarms, refused writes, slow answers and an event log. This
 tutorial builds that something. It takes about an hour for one route.
 
-You need to know Modbus and your own equipment. You do not need to know elk, C or Python well: every
-code block is a complete file that you can copy, build and run, and the comments in it say what each line
-means in Modbus terms.
+You need to know your own equipment and, because this station speaks Modbus to its SCADA, what a Modbus
+register is. You do not need to know elk, C or Python well: every code block is a complete file that you can
+copy, build and run, and the comments in it say what each line means in Modbus terms. Modbus is the
+protocol of the station's map below; a device is not tied to it, and [step 2](tutorial-serve.md) publishes
+the same station to an MQTT broker too.
 
 The station has one tank and one pump. The tank fills at a steady rate and the pump drains it. In auto
 mode the pump starts when the level is a little above the setpoint and stops a little below it; in

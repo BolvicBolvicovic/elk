@@ -482,4 +482,6 @@ Python](../python/python-hooks.md#watching-and-rewriting-frames). `elk --decode`
 
 ## Next
 
+The station now refuses what the real controller refuses, and it keeps the records a data logger reads. What is left is to make it fail on purpose, because a client that only ever sees a perfect device is not tested.
+
 - [Step 5: Break it on purpose](tutorial-faults.md)

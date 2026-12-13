@@ -1,12 +1,13 @@
 # Get started
 
-Build elk, start a simulated device, read a register from it and change its config. About five minutes.
+Let's build elk, start a simulated device, read a value from it and then change the device. It takes about five minutes.
 
 You describe a device in a small text file. A config file is a short list of entries, each a keyword with its values in parentheses,
 nested where it helps. The syntax is inspired by Scheme, but it is plain data: there is no code to
-write, only settings to fill in. elk then pretends to be that device on the network or on a serial
-line (Modbus), or publishes it to an MQTT broker, and you point your SCADA, PLC, gateway or test
-script at it.
+write, only settings to fill in. elk then pretends to be that device. Today it can serve the device over
+Modbus, on the network or on a serial line, and publish it to an MQTT broker. You point your SCADA, PLC,
+gateway or test script at it. This page uses Modbus TCP, because it needs nothing but elk itself; the
+[MQTT guide](mqtt-publish.md) does the same with a broker.
 
 ## 1. Build it
 
@@ -36,9 +37,9 @@ A profile is a ready-made config for one kind of device. Start the smallest one:
 
 It serves Modbus TCP on `127.0.0.1:1502`. Leave it running.
 
-## 3. Read a register
+## 3. Read a value
 
-In another terminal, use the small client that ships with elk:
+In another terminal, use the small Modbus client that ships with elk:
 
 ```bash
 ./tools/modbus_probe.py holding 0 2    # -> [42, <a value that moves>]
@@ -47,8 +48,8 @@ In another terminal, use the small client that ships with elk:
 Holding register 0 always returns 42; register 1 counts 0, 10, 20 ... 100 and starts again, one step
 per second. Run the command again and the second value changes.
 
-`tools/modbus_probe.py` is a small Modbus TCP client. Any other client works too: point it at
-`127.0.0.1:1502`, unit id 1. The RTU, ASCII and UDP modes need a client that speaks their framing.
+`tools/modbus_probe.py` is a small Modbus TCP client. Any Modbus TCP client works too: point it at
+`127.0.0.1:1502`, unit id 1. The other Modbus transports (RTU, ASCII and UDP) need a client that speaks their framing.
 
 ## 4. Change the config
 
@@ -86,12 +87,14 @@ it and read the new points:
 ./tools/modbus_probe.py holding 0 1                # -> [1234]
 ```
 
-Only the points you configure exist. A client that reads any other address gets Modbus exception 02.
+Only the points you configure exist. A Modbus client that reads any other address gets exception 02.
 
 ## Where to go next
 
 - Follow the [pumping station tutorial](tutorial/tutorial-start.md): a full simulated device with behaviours, a
   machine, faults, the web UI and the control API.
+- Read how the pieces fit: [devices and points](explanation/devices-and-points.md), [endpoints and remotes](explanation/endpoints-and-remotes.md).
+- Publish the same device to a broker: [Publish a device to MQTT](mqtt-publish.md).
 - Copy a [profile](profiles/using-profiles.md) that is close to your device, or
   [import a register map](import/import-overview.md).
 - Add behaviour and faults: the [config reference](config/format.md).

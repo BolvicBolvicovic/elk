@@ -241,4 +241,6 @@ More on the API side: [points in C](../library/library-device.md), [points in Py
 
 ## Next
 
+You now have a device that clients can address, with a point for every register, coil and record of the table. It does not move yet, and nothing serves it. Next, you will serve it and read it back.
+
 - [Step 2: Serve it and read it](tutorial-serve.md)

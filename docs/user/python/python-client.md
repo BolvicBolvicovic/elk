@@ -1,4 +1,4 @@
-# Talking to a Modbus server from Python
+# Reading and writing a Modbus server from Python
 
 Use \ref elk::core::Client "Client" to read and write a Modbus server from a script or a test, without a third-party Modbus library.
 
@@ -99,26 +99,7 @@ The methods above stay for raw registers and for the function codes that are not
 
 ## Talking to an MQTT broker
 
-With `transport="mqtt"` the client talks to an MQTT broker (port 1883 by default, `client_id=` names it) and `read()` and `write()` take `mqtt="topic"` instead of the table and address. A read returns the retained message of the topic parsed as `type` (it never waits for a later publish; a topic with no retained message raises `ElkError` with `Status.NO_VALUE`), a write publishes the value as text with QoS 0 (`retain=True` on the client sets the retain flag, so the broker keeps the value for a later `read()`; `Context.add_remote(..., retain=True)` does the same for the topics elk publishes): `username=` and `password=` log in (they cross the network in clear text unless `tls=True`, which also moves the default port to 8883; the checks are those of the [TLS client](python-client.md#byte-timeout-and-tls)), and a broker that refuses them raises `ElkError` with `Status.IO` and the reason in the message.
-
-```python
-with elk.Client(transport="mqtt", address="127.0.0.1") as c:
-    print(c.read(mqtt="127.0.0.1:1883/boiler/temperature", type="f32"))   # 21.5
-    c.write(mqtt="boiler/set/enable", type="bool", value=True)
-```
-
-To follow a topic instead of reading it once, subscribe into a `Mailbox`, a queue that takes the messages of many topics (and of up to 4 clients) in the order they arrive. `receive()` waits for the next one and raises `ElkError` with `Status.TIMEOUT` when none comes in time; when the mailbox is full the oldest message is dropped (`mailbox.dropped` counts them):
-
-```python
-with elk.Mailbox() as inbox, elk.Client(transport="mqtt") as c:
-    c.subscribe("boiler/+/temperature", inbox, "f32")
-    c.subscribe("boiler/alarm", inbox, "bool")
-    while True:
-        message = inbox.receive(timeout_ms=1000)       # Message(topic, value, time_ms)
-        print(message.topic, message.value)
-```
-
-Messages are read from the connection while the program waits in `receive()`, so use one thread for the mailbox and the clients that feed it (`AsyncClient.subscribe()` exists for symmetry; in asyncio run `receive()` in an executor and make no other call of the client meanwhile). The payload format, the topic rules and what the publisher does about the retain flag are in [the C client](../library/library-client.md#talking-to-an-mqtt-broker). The Modbus calls raise `ElkError` on an MQTT client.
+The same client talks to an MQTT broker when you pass `transport="mqtt"`; that has [a page of its own](python-mqtt-client.md).
 
 ## Against a server of the same process
 
@@ -142,7 +123,8 @@ The endpoint serves the devices that list its id (`add_endpoint`), and `port=0` 
 
 ## Where next
 
-- [Talking to a Modbus server from C](../library/library-client.md) for the C API under it.
+- [Talking to an MQTT broker from Python](python-mqtt-client.md) for the same client against a broker.
+- [Reading and writing a Modbus server from C](../library/library-client.md) for the C API under it.
 - [Using elk in an asyncio program](python-asyncio.md) to serve in the event loop and use `AsyncClient`.
 - [Testing with pytest or unittest](python-testing.md) to use a Client and a server in one test.
 - [User-defined function codes](../modbus/user-defined-function-codes.md#calling-a-user-defined-code-with-the-elk-client) for `request()` with a vendor code.

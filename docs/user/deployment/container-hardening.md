@@ -1,6 +1,6 @@
 # Container hardening and limits
 
-The image needs nothing special from the container runtime, so it can run with a read-only root filesystem, no capabilities and tight resource limits.
+This page shows how to lock the container down, and why that costs elk nothing. The image needs nothing special from the container runtime, so it can run with a read-only root filesystem, no capabilities and tight resource limits.
 
 ## Non-root, read-only, no capabilities
 
@@ -19,6 +19,8 @@ docker run -d --name elk --read-only --cap-drop ALL --security-opt no-new-privil
 ```
 
 ## Resource limits
+
+Limits are the other half of hardening. Here is what elk actually uses.
 
 elk is single-threaded (one `poll` loop), allocates only from mmap arenas created at start-up,
 and allocates nothing per request. Measured on Linux with the `minimal` profile: about 10 MB

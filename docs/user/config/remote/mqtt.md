@@ -51,7 +51,7 @@ published. No two points may publish at the same topic, compared as published: `
 
 **When it publishes.** A point is published when its value changes, once per change, with QoS 0 and
 the retain flag clear, or set with `(retain #t)`: then the broker keeps the last value of every topic and hands
-it to a client that subscribes later or reads it with [`elk_client_read()`](../../library/library-client.md#talking-to-an-mqtt-broker). After every connection elk publishes the points once more, so a fresh broker
+it to a client that subscribes later or reads it with [`elk_client_read()`](../../library/library-mqtt-client.md). After every connection elk publishes the points once more, so a fresh broker
 connection has the current values. Devices and points added after elk connected (another
 config file, or the C and Python calls) are published too, from the next poll on. Every changed point is published however many change at
 once: elk queues up to 16 publishes on the connection, and the rest go out as soon as the broker
