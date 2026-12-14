@@ -66,7 +66,7 @@ the byte order only.
 
 ## Where next
 
-With addresses and types settled, the importer has everything a point needs. The first page shows the options that bring it all together.
+With addresses and types settled, the importer has everything a point needs. [Importing a CSV register map](import-csv.md) lists the columns and options that bring them together.
 
 - [Importing a CSV register map](import-csv.md)
 - [Address base and Modicon addresses](import-csv-addresses.md)
