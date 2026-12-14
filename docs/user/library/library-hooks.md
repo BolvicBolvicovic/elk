@@ -31,8 +31,6 @@ Each point has its own callback, so the program does not switch on addresses ins
 
 The real controller does not accept every setpoint, but a callback cannot refuse a write. The write is applied before the callback runs, and only a device-wide access hook ([below](#the-device-wide-access-hook)) can end a request, before the point side runs. So the station repairs instead. The on-write callback of the setpoint puts the last good value back when the client wrote something out of range. It also logs the accepted changes in the event log, instead of polling the register every tick:
 
-> **Tip:** When the rule is only "stay between two numbers", you do not need a callback to enforce it. Give the point a `range` (`.type = ELK_TYPE_F32 | ELK_RANGED` and `.range.as_f32 = { .min = 0.5, .max = 4.5, .start = 2.5 }`): a Modbus write outside it is refused with exception 03 before any callback runs, and nothing of the request is stored. The repair below is the pattern for a rule that a range cannot say, and it keeps the callback useful for the audit log.
-
 ```c
 static void
 on_setpoint_write(void* user, elk_device_t* dev, const elk_access_t* a)
@@ -58,6 +56,8 @@ on_setpoint_write(void* user, elk_device_t* dev, const elk_access_t* a)
 	elk_device_write(dev, ELK_HOLDING, HOLD_SETPOINT, 2, regs);	/* put the good value back */
 }
 ```
+
+> **Tip:** When the rule is only "stay between two numbers", you do not need a callback to enforce it. Give the point a `range` (`.type = ELK_TYPE_F32 | ELK_RANGED` and `.range.as_f32 = { .min = 0.5, .max = 4.5, .start = 2.5 }`): a Modbus write outside it is refused with exception 03 before any callback runs, and nothing of the request is stored. The repair below is the pattern for a rule that a range cannot say, and it keeps the callback useful for the audit log.
 
 The on-read callback of the motor current refreshes the value at request time. The client always reads the current of the running pump, however slow the host loop is:
 
@@ -300,3 +300,7 @@ elk_endpoint_set_connection_hook(endpoint, on_connection, NULL);
 - `id` is the same in the open and the close event, and the endpoint never reuses it, so a reused connection slot gets a new id. `peer` is `ip:port`, as in the log lines and in `elk_frame_t.peer`, and is valid only during the call.
 
 The hook runs with the context lock held, on the thread that steps or closes the endpoint. It must not block, and it must not close or step the endpoint; it may call `elk_*` functions. An endpoint has one hook, a new one replaces it and NULL removes it. It is not part of a config.
+
+## Where next
+
+You can now react to every request, and watch the frames and connections around it. [Lifetimes and threading](library-lifetimes.md) says when a hook may run, and who owns what you hand to the library.
