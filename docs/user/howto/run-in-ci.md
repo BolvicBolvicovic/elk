@@ -79,5 +79,7 @@ with elk.Context() as ctx:
 
 ## Where next
 
+You can now start a simulated device in a pipeline, wait for it and stop it. The pages below build a pair of devices to start this way, and run several containers together.
+
 - [Test a PLC program against a simulated plant](test-a-plc.md) builds a pair of devices you can start the same way.
 - [Run elk in Docker Compose](../deployment/docker-compose.md) starts several containers together.
