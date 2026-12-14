@@ -1,29 +1,12 @@
 # Using elk from Python
 
-Build simulated devices in Python, serve them from a background thread and test your own client code against them, with a `ctypes` package over `libelk.so`.
+In this chapter we use the `elk` Python package to build a simulated device, serve it from a background thread and test our own client code against it. The package is a `ctypes` layer over `libelk.so`.
 
-You maintain a SCADA screen, a data logger or some control code that talks to a device (over Modbus, in the examples), and the
-real device is not on your desk. The `elk` Python package builds the device, serves it, lets the
-host program move its values, enforces the rules of the real controller, shows what your client does
-and turns it all into automated tests. The [pumping station tutorial](../tutorial/tutorial-start.md)
-walks through one realistic program in config, C and Python; the complete Python program is
-[`examples/python/pump_station.py`](https://github.com/BolvicBolvicovic/elk/blob/main/examples/python/pump_station.py),
-with a small Modbus TCP client,
-[`modbus_tcp.py`](https://github.com/BolvicBolvicovic/elk/blob/main/examples/python/modbus_tcp.py),
-that stands in for your own client code.
+Say you maintain a SCADA screen, a data logger or some control code that talks to a device (over Modbus, in the examples), and the real device is not on your desk. The package builds the device, serves it, lets the host program move its values, enforces the rules of the real controller, shows what your client does and turns it all into automated tests.
 
-The names of the classes and methods link to the \ref core.py "Python API" reference, which is
-generated from the docstrings of the package; these pages do not repeat it.
+The [pumping station tutorial](../tutorial/tutorial-start.md) walks through one realistic program in config, C and Python. The complete Python program is [`examples/python/pump_station.py`](https://github.com/BolvicBolvicovic/elk/blob/main/examples/python/pump_station.py), with a small Modbus TCP client, [`modbus_tcp.py`](https://github.com/BolvicBolvicovic/elk/blob/main/examples/python/modbus_tcp.py), that stands in for your own client code.
 
-## Pages
-
-- [Devices and points](python-device.md): points of every kind, strings, behaviours (ramp, sine, lag, noise, degradation), faults, machines and actions from config text, file records, a FIFO, a device from a config file.
-- [Serving](python-serve.md): endpoint options and transports, `serve`, probing.
-- [Host writes](python-simulate.md): host writes against client writes.
-- [Hooks](python-hooks.md): the device-wide access and written hooks, the per-point on-read/on-write callbacks, a vendor function code, frame and connection hooks.
-- [Logs, control, threads and lifetimes](python-lifetimes.md)
-- [Testing](python-testing.md): unittest and pytest fixtures.
-- [The Python client](python-client.md) and [asyncio](python-asyncio.md).
+The names of the classes and methods link to the \ref core.py "Python API" reference, which is generated from the docstrings of the package. The pages of this chapter do not repeat it.
 
 ## Install
 
@@ -60,9 +43,21 @@ PYTHONPATH=python python3 examples/python/pump_station.py
 The program runs every step of the tutorial in order, prints what they show and exits with status 0
 when all its checks pass (each prints an `ok` line).
 
+## The chapter in order
+
+Read the pages in this order, or jump to the one you need:
+
+1. [Devices and points](python-device.md) builds the device: points of every kind, strings, behaviours, faults, file records, a FIFO, and devices from a config file.
+2. [Serving](python-serve.md) gives it endpoint options and a transport, and shows `serve` and probing.
+3. [Host writes](python-simulate.md) moves values from the program, and shows how a host write differs from a client write.
+4. [Hooks](python-hooks.md) reacts to clients: access and written hooks, point callbacks, a vendor function code, frame and connection hooks.
+5. [Logs, control, threads and lifetimes](python-lifetimes.md) says when to stop and who owns what.
+6. [Testing](python-testing.md) turns the station into a `unittest` or pytest fixture.
+7. [The Python client](python-client.md) and [asyncio](python-asyncio.md) talk to a server from Python.
+
 ## Where next
 
-You now have a station, a client and a test in Python. The reference lists every class, the tutorial builds the same station in config, C and Python, and the C chapter shows what sits under the package.
+You now have the package installed and a program that runs every step of the tutorial. [Devices and points](python-device.md) is the first page of the chapter. The reference lists every class, and the C chapter shows what sits under the package.
 
 - \ref core.py "Python API reference"
 - [Pumping station tutorial](../tutorial/tutorial-start.md)
