@@ -618,6 +618,7 @@
                 "FaultTarget",
                 "RemoteInfo",
                 "Health",
+                "StateChange",
                 "State",
                 "BuildFunction",
                 "FunctionInfo",
