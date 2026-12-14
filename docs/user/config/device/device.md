@@ -31,7 +31,7 @@ common function codes.
 
 | Entry | What it does |
 |---|---|
-| [`(id (modbus N))`](id.md) | Modbus unit id (slave address), optional MQTT prefix; required |
+| [`(id (modbus N))`](id.md) | Modbus unit id (slave address), optional MQTT prefix; a device with no id only simulates |
 | [`(any-unit on)`](any-unit.md) | Also answer every unit id no other device has |
 | [`(note "Text")`](note.md) | A comment kept for humans |
 | [`(exception-status N)`](exception-status.md) | Byte returned by FC 07 |

@@ -12,8 +12,9 @@ elk_add_device(elk_t* ctx, const elk_protocol_ids_t* ids, const char* name, elk_
 
 	*out = NULL;
 	if (!ids ||
-	    ids->modbus.address > 255)
-		return fail(ctx, ELK_ERR_INVALID, "a device needs an id with a Modbus unit id of 0-255");
+	    (ids->modbus.address > 255 &&
+	     ids->modbus.address != ELK_NO_UNIT_ID))
+		return fail(ctx, ELK_ERR_INVALID, "a device's Modbus unit id is 0-255, or ELK_NO_UNIT_ID for none");
 	if (ids->mqtt &&
 	    ids->mqtt[0] &&
 	    !device_mqtt_prefix_ok(ids->mqtt))
@@ -39,7 +40,8 @@ elk_add_device(elk_t* ctx, const elk_protocol_ids_t* ids, const char* name, elk_
 		dev = device_new(ctx->arena, os_now_ms());
 	if (!dev)
 		return fail(ctx, ELK_ERR_NOMEM, "out of memory while creating a device");
-	dev->unit_id = (u8)ids->modbus.address;
+	dev->has_unit_id = ids->modbus.address != ELK_NO_UNIT_ID;
+	dev->unit_id     = dev->has_unit_id ? (u8)ids->modbus.address : 0;
 	if (ids->mqtt)
 		strcpy(dev->mqtt_prefix, ids->mqtt);
 	strcpy(dev->name, name ? name : "unnamed");
@@ -67,6 +69,13 @@ elk_device_add_endpoint(elk_device_t* dev, const char* id)
 	error = device_add_endpoint(dev, id);
 	if (error)
 		return fail(ctx, ELK_ERR_INVALID, "%s", error);
+	if (dev->endpoint_count != count &&
+	    !dev->has_unit_id)
+	{
+		dev->endpoint_count = count;
+		return fail(ctx, ELK_ERR_INVALID, "device '%s' has no unit id, so endpoint '%s' cannot serve it",
+			    dev->name, id);
+	}
 	if (dev->endpoint_count != count)
 	{
 		/* Another device with this unit id may already be served by `id`. */
@@ -196,6 +205,7 @@ elk_device_info(const elk_device_t* dev, elk_device_info_t* out)
 	memset(out, 0, sizeof(*out));
 	out->name    = dev->name;
 	out->unit_id = dev->unit_id;
+	out->has_unit_id = dev->has_unit_id;
 	out->any_unit = dev->any_unit;
 	for (u32 i = 0; i < dev->point_count; i++)
 	{

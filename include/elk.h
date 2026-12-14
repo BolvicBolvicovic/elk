@@ -55,6 +55,7 @@
 #include <stdint.h>
 
 typedef enum elk_space_t elk_space_t;
+typedef enum elk_unit_id_t elk_unit_id_t;
 typedef enum elk_value_type_t elk_value_type_t;
 typedef enum elk_word_order_t elk_word_order_t;
 typedef enum elk_byte_order_t elk_byte_order_t;
@@ -359,10 +360,16 @@ enum elk_ramp_mode_t
 	ELK_RAMP_HOLD,	/**< stay on the last value */
 };
 
+/** @brief The unit id of a device that has none. */
+enum elk_unit_id_t
+{
+	ELK_NO_UNIT_ID = 256,	/**< the device has no Modbus unit id: it simulates, and no Modbus endpoint can serve it */
+};
+
 /**
  * @brief The Modbus id of a device or a point.
  *
- * A device is addressed by its unit id: `address` is 0-255 and `space` is ELK_SPACE_NONE. A
+ * A device is addressed by its unit id: `address` is 0-255 (or ELK_NO_UNIT_ID) and `space` is ELK_SPACE_NONE. A
  * point is addressed by the table it lives in and its first address; an unmapped point has
  * `space` ELK_SPACE_NONE and no address.
  */
@@ -631,7 +638,9 @@ struct elk_point_t
  * in one context, which holds up to ELK_MAX_DEVICES devices.
  *
  * @param ctx Context.
- * @param id Protocol ids of the device: `id->modbus.address` is its Modbus unit id (0-255) and
+ * @param id Protocol ids of the device: `id->modbus.address` is its Modbus unit id (0-255, or
+ *        ELK_NO_UNIT_ID for a device that has none: it simulates, and no endpoint can serve it until
+ *        it has one) and
  *        `id->mqtt` its MQTT topic prefix (NULL for none); `id->modbus.space` is ignored.
  *        Two devices may use one unit id only when they are assigned to different endpoints
  *        (elk_device_add_endpoint()); elk_endpoint_create() and elk_device_add_endpoint()
@@ -639,7 +648,7 @@ struct elk_point_t
  * @param name Device name, copied, 1 to 63 lowercase letters, digits or '-' (as in a config file), unique in the context; NULL means
  *        "unnamed" (any number of devices may be added without a name).
  * @param out Receives the device, or NULL on failure.
- * @return ELK_OK, ELK_ERR_INVALID for a NULL @p id, a unit id above 255, an invalid or too
+ * @return ELK_OK, ELK_ERR_INVALID for a NULL @p id, a unit id above 255 other than ELK_NO_UNIT_ID, an invalid or too
  *         long MQTT prefix, a name that is too long or has other characters, a name another device of the context already
  *         has or when ELK_MAX_DEVICES is reached, or
  *         ELK_ERR_NOMEM. The message is in elk_last_error().
@@ -798,7 +807,8 @@ ELK_API elk_fault_t	elk_fault_defaults(elk_fault_kind_t kind);
 struct elk_device_info_t
 {
 	const char*	name;			/**< borrowed from the device */
-	uint8_t		unit_id;		/**< Modbus unit id */
+	uint8_t		unit_id;		/**< Modbus unit id; 0 when `has_unit_id` is false */
+	bool		has_unit_id;		/**< the device has a Modbus unit id */
 	bool		any_unit;		/**< also answers every unit id no other device has */
 	uint32_t	point_count[ELK_SPACE_COUNT];	/**< points per elk_space_t */
 	/** @brief One fault slot of the device. */

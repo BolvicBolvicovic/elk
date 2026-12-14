@@ -438,14 +438,15 @@ TEST(ConfigDefaults)
 	ASSERT_EQ(loaded.devices[0]->endpoint_count, 0);
 }
 
-TEST(ConfigDeviceRequiresUnitId)
+TEST(ConfigDeviceUnitIdIsOptionalUntilAnEndpointServesIt)
 {
 	ts_loaded_t	config = { 0 };
 
 	static const struct cfg_case cases[] = {
-		{ "(device \"pump\" (point \"holding-0\" (id (modbus (holding 0))) readable writable))", "device 'pump': missing (id (modbus UNIT))" },
+		{ "(device \"pump\" (point \"holding-0\" (id (modbus (holding 0))) readable writable)) (endpoint \"ep\" (transport tcp))", "device 'pump': endpoint 'ep' serves it, but it has no (id (modbus UNIT))" },
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable)) (device \"dev\" (point \"holding-1\" (id (modbus (holding 1))) readable writable)) (endpoint \"ep\" (transport tcp))", "no (id (modbus UNIT))" },
+		{ "(device \"dev\" (id))", "the id needs (modbus UNIT) or (mqtt" },
 		{ "(device)", "expected (device \"NAME\" ...)" },
-		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable)) (device \"dev\" (point \"holding-1\" (id (modbus (holding 1))) readable writable))", "missing (id (modbus UNIT))" },
 		{ "(device \"dev-1\" (id (modbus 1)) (id (modbus 2)) (point \"holding-0\" (id (modbus (holding 0))) readable writable))", "id is given more than once" },
 		{ "(device \"boiler\" (id (modbus 1)) (point \"p\" (id (modbus (holding 0))) readable))\n"
 		  "(device \"boiler\" (id (modbus 2)) (point \"p\" (id (modbus (holding 0))) readable))",
@@ -454,6 +455,14 @@ TEST(ConfigDeviceRequiresUnitId)
 	run_cases(cases, ARRAY_COUNT(cases));
 	config = load_ok("(device \"dev-0\" (id (modbus 0)) (point \"holding-0\" (id (modbus (holding 0))) readable writable))");
 	ASSERT_EQ(config.devices[0]->unit_id, 0);
+	ASSERT_EQ(config.devices[0]->has_unit_id, true);
+
+	/* A device with no id, or only an MQTT prefix, has no unit id: it simulates. */
+	config = load_ok("(device \"pump\" (point \"level\" (static 2.5) (unit \"m\")))");
+	ASSERT_EQ(config.devices[0]->has_unit_id, false);
+	config = load_ok("(device \"pump\" (id (mqtt \"/pump\")) (point \"level\" (id (mqtt \"/level\")) (static 2.5)))");
+	ASSERT_EQ(config.devices[0]->has_unit_id, false);
+	ASSERT_EQ(strcmp(config.devices[0]->mqtt_prefix, "/pump"), 0);
 }
 
 TEST(ConfigAnyUnitDefaultsOffAllowsOneDevice)
@@ -972,8 +981,8 @@ TEST(ConfigErrorNamesTheLineOfTheForm)
 	char	e[512] = "";
 
 	/* An error about the form as a whole is on the line of its head, not where it ends. */
-	load_error("\n\n(device\n  \"a\")\n", e, sizeof(e));
-	ASSERT_MSG(strncmp(e, "line 3: device 'a': missing (id (modbus UNIT))", 46) == 0, "got: %s", e);
+	load_error("\n\n(device\n  \"a\")\n(endpoint \"ep\" (transport tcp))", e, sizeof(e));
+	ASSERT_MSG(strncmp(e, "line 3: device 'a': endpoint 'ep' serves it", 43) == 0, "got: %s", e);
 	load_error("(device \"dev-1\" (id (modbus 1)))\n\n(frob 1)", e, sizeof(e));
 	ASSERT_MSG(strncmp(e, "line 3: unknown top-level form 'frob'", 37) == 0, "got: %s", e);
 

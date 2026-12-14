@@ -322,6 +322,7 @@ struct elk_device_t
 	char		name[DEVICE_NAME_MAX];
 	char		mqtt_prefix[DEVICE_MQTT_PREFIX_MAX];	/**< topic prefix of the device's MQTT registrations; "" = the device is not published over MQTT */
 	u8		unit_id;
+	bool		has_unit_id;		/**< the device has a Modbus unit id; false = it has no protocol id and no Modbus endpoint can serve it */
 	bool		any_unit;		/**< also answers every unit id no other device has */
 	u32		endpoint_count;		/**< names in `endpoints`; 0 = the device lists no endpoint and no endpoint serves it */
 	char		endpoints[DEVICE_MAX_ENDPOINTS][DEVICE_ENDPOINT_NAME_MAX];	/**< ids of the endpoints that serve the device */

@@ -154,10 +154,21 @@ point_text(const device_t* dev, const point_t* point, bool json, char* value, u3
 	value[used]   = '\0';
 }
 
+/* The unit id of a device as text, or `none` when it has no Modbus unit id. */
+static const char*
+unit_text(const device_t* dev, const char* none, char* out, size_t size)
+{
+	if (!dev->has_unit_id)
+		return none;
+	snprintf(out, size, "%u", dev->unit_id);
+	return out;
+}
+
 void
 tui_render_lines(tui_t* tui, device_t* const* devices, u32 count, bool all, u64 now_ms, FILE* out)
 {
 	char value[TUI_VALUE_MAX];
+	char id_text[8];
 
 	for (u32 d = 0; d < count && d < TUI_MAX_DEVICES; d++)
 	{
@@ -189,8 +200,8 @@ tui_render_lines(tui_t* tui, device_t* const* devices, u32 count, bool all, u64 
 				if (point->space == SPACE_NONE &&
 				    point->name)
 					log_json_escape(name, sizeof(name), point->name);
-				fprintf(out, "{\"modbus_id\":%u,\"space\":\"%s\",\"address\":%u,%s%s%s\"value\":%s%s%s%s%s%s%s}\n",
-					dev->unit_id, space_name(point->space), point->address,
+				fprintf(out, "{\"modbus_id\":%s,\"space\":\"%s\",\"address\":%u,%s%s%s\"value\":%s%s%s%s%s%s%s}\n",
+					unit_text(dev, "null", id_text, sizeof(id_text)), space_name(point->space), point->address,
 					name[0] ? "\"name\":\"" : "", name, name[0] ? "\"," : "", value,
 					point->unit ? ",\"unit\":\"" : "", unit,
 					point->unit ? "\"" : "",
@@ -202,7 +213,8 @@ tui_render_lines(tui_t* tui, device_t* const* devices, u32 count, bool all, u64 
 
 				/* An unmapped point has no address: its name (if any) takes the place of one. */
 				snprintf(addr, sizeof(addr), "%u", point->address);
-				fprintf(out, "unit %u %s %s = %s%s%s%s%s\n", dev->unit_id, space_name(point->space),
+				fprintf(out, "unit %s %s %s = %s%s%s%s%s\n", unit_text(dev, "-", id_text, sizeof(id_text)),
+					space_name(point->space),
 					point->space != SPACE_NONE ? addr : point->name ? point->name : "-", value,
 					point->unit ? " " : "",
 					point->unit ? point->unit : "",
@@ -241,6 +253,7 @@ tui_render_table(tui_t* tui, device_t* const* devices, u32 count, u32 rows, u32 
 		  u64 now_ms, char* out, u32 size)
 {
 	char		value[TUI_VALUE_MAX];
+	char		id_text[8];
 	char		achieved[48] = "-";
 	os_civil_t	civil        = { 0 };
 	u32		len          = 0;
@@ -320,8 +333,8 @@ tui_render_table(tui_t* tui, device_t* const* devices, u32 count, u32 rows, u32 
 			if (point->note)
 				snprintf(label + strlen(label), sizeof(label) - strlen(label), "%s", point->note);
 			point_text(dev, point, false, value, sizeof(value));
-			put_line(out, &len, size, true, cols, "%-4u  %-8s  %5s  %-6s  %-*s%s%s", dev->unit_id,
-				 space_name(point->space), addr, TYPE_NAMES[point->type], (int)width, value,
+			put_line(out, &len, size, true, cols, "%-4s  %-8s  %5s  %-6s  %-*s%s%s",
+				 unit_text(dev, "-", id_text, sizeof(id_text)), space_name(point->space), addr, TYPE_NAMES[point->type], (int)width, value,
 				 notes ? "  " : "", label);
 			tui->height++;
 		}

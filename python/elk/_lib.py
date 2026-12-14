@@ -30,6 +30,7 @@ class DeviceInfoC(ctypes.Structure):
     _fields_ = [
         ("name", ctypes.c_char_p),
         ("unit_id", ctypes.c_uint8),
+        ("has_unit_id", ctypes.c_bool),
         ("any_unit", ctypes.c_bool),
         ("point_count", ctypes.c_uint32 * 4),
         ("faults", _FaultInfo * 7),

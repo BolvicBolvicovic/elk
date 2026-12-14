@@ -299,6 +299,30 @@ TEST(ApiEndpointCreateAppliesFaults)
 	ASSERT_EQ(got.delay_ms, 10);
 }
 
+TEST(ApiDeviceWithoutUnitIdSimulatesButNoEndpointServesIt)
+{
+	elk_device_t*			device = NULL;
+	elk_endpoint_t*			endpoint = NULL;
+	elk_device_info_t		info;
+	elk_endpoint_options_t		options = ELK_ENDPOINT_OPTIONS_INIT(.id = "ep", .port = 0);
+	elk_protocol_ids_t		none = { .modbus = { .address = ELK_NO_UNIT_ID } };
+
+	ASSERT_EQ(elk_add_device(ts_ctx, &none, "pump", &device), ELK_OK);
+	ASSERT(elk_device_info(device, &info));
+	ASSERT_EQ(info.has_unit_id, false);
+	ASSERT(elk_find_device(ts_ctx, 0) == NULL);
+	ASSERT_EQ(elk_device_add_endpoint(device, "ep"), ELK_ERR_INVALID);
+	ASSERT(strstr(elk_last_error(ts_ctx), "no unit id") != NULL);
+
+	/* So no endpoint can ever serve it. */
+	ASSERT_EQ(elk_endpoint_create(ts_ctx, &options, &endpoint), ELK_ERR_INVALID);
+	ASSERT(endpoint == NULL);
+	ASSERT(strstr(elk_last_error(ts_ctx), "no device is assigned") != NULL);
+
+	/* A second device without a unit id does not conflict with the first. */
+	ASSERT_EQ(elk_add_device(ts_ctx, &none, "pump-2", &device), ELK_OK);
+}
+
 TEST(ApiEndpointCreateRejectsAnInvalidFault)
 {
 	elk_device_t*			device = NULL;
@@ -1763,7 +1787,7 @@ TEST(ApiRejectsBadInput)
 	ASSERT_EQ(elk_add_device(ts_ctx, &(elk_protocol_ids_t){ .modbus = { .address = 2 } }, "ok", &(elk_device_t*){ NULL }), ELK_OK);
 	ASSERT_EQ(elk_add_device(ts_ctx, NULL, "no id", &(elk_device_t*){ NULL }) != ELK_OK &&
 		  strstr(elk_last_error(ts_ctx), "unit id") != NULL);
-	ASSERT_EQ(elk_add_device(ts_ctx, &(elk_protocol_ids_t){ .modbus = { .address = 256 } }, "big", &(elk_device_t*){ NULL }) != ELK_OK);
+	ASSERT_EQ(elk_add_device(ts_ctx, &(elk_protocol_ids_t){ .modbus = { .address = 257 } }, "big", &(elk_device_t*){ NULL }) != ELK_OK);
 	ASSERT_EQ(elk_add_device(ts_ctx, &(elk_protocol_ids_t){ .modbus = { .address = 3 }, .mqtt = "a/+" }, "bad", &(elk_device_t*){ NULL }) != ELK_OK &&
 		  strstr(elk_last_error(ts_ctx), "prefix") != NULL);
 
