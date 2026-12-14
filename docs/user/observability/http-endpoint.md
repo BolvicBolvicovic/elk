@@ -20,7 +20,7 @@ port. The endpoint is served by the same loop that answers Modbus requests.
 | Path | Answer |
 |---|---|
 | `/healthz` | `200 ok` whenever the server loop runs. If the loop stalls, the request times out, so it suits a liveness probe. |
-| `/readyz` | `200 ready` while the server accepts requests; `503 not ready` before it starts and while it stops. Use it as a readiness probe. |
+| `/readyz` | `200 ready` while the server accepts requests; `503 not ready` before it starts, while it stops, and while a [restart fault](../config/endpoint/fault-restart.md) holds the endpoint closed. Use it as a readiness probe. |
 | `/metrics` | The [metrics](metrics/metrics.md), in the Prometheus text format. |
 
 Other paths get 404 and methods other than GET and HEAD get 405. The optional
