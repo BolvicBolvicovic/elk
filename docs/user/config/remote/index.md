@@ -78,8 +78,9 @@ and its siblings), on [`GET /api/remotes`](../../observability/api/api-list-remo
 - A machine calls its remote statements on every tick, and it ticks on every step of the loop (about every
   10 ms while the context has devices, see [How elk runs](../../explanation/how-elk-runs.md)), whether or
   not a client is connected. Guard them with `when` and a variable so one is queued only when needed.
-- Remote statements in [point actions](../actions/index.md) run only for Modbus client requests, not for host
-  reads and writes (library, control API, web UI). A program's own `elk_remote_write()` and
+- Remote statements in [point actions](../actions/index.md) and in a machine's
+  [`on-write`](../machines/on-write.md) handlers run only for Modbus client requests, not for host reads and
+  writes (library, control API, web UI). A program's own `elk_remote_write()` and
   `elk_remote_read()` calls are queued whenever it makes them.
 
 ## See also

@@ -2,7 +2,10 @@
 
 When values are computed, when responses go out, and how many clients are served at once.
 
-- Values are computed from the clock when a request arrives. There is no background thread.
+- A value that moves by itself (a ramp, a sine wave) is computed from the clock, so it is right when a
+  request arrives however often the client polls. A machine advances on every step of the loop (about every
+  10 ms while the context has devices), so it runs with no client connected. There is no background
+  thread: the loop that steps the endpoints does all of it, see [How elk runs](../explanation/how-elk-runs.md).
 - Responses are sent as soon as they are ready, unless a `delay` fault holds them. A `disconnect`
   fault closes the client connection instead of sending the suppressed response.
 - One connection handles one request at a time; many connections are served concurrently, up to 32
