@@ -1,6 +1,6 @@
 # Talking to an MQTT broker from C
 
-This page shows how to read, write and follow topics on an MQTT broker from your own C program, which is a handy way to test the receiving side of what elk publishes. The protocols elk speaks today are Modbus and MQTT, and the client speaks both through the same calls, so most of what you know from [reading and writing a Modbus server](library-client.md) carries over.
+In this page we read, write and follow topics on an MQTT broker from our own C program, which is a handy way to test the receiving side of what elk publishes. The protocols elk speaks today are Modbus and MQTT, and the client speaks both through the same calls, so most of what you know from [reading and writing a Modbus server](library-client.md) carries over.
 
 ## Open a client for a broker
 
@@ -24,10 +24,34 @@ else
 elk_client_write(c, 0, &enable, &on);
 ```
 
-- **Read** returns the retained message of the topic: it subscribes, takes the retained message the broker sends at once, and unsubscribes. It never waits for a later publish and never polls, so a topic with no retained message gives `ELK_ERR_NO_VALUE` right away (a PINGREQ behind the SUBSCRIBE tells that the broker has nothing to send; it does not wait for the timeout). The payload is parsed as the target's type: `true`, `false`, `1` or `0` for a bool, decimal digits for an integer (it must fit the type), a number for a float, the bytes for a string. A payload that is not that type is `ELK_ERR_FRAME`. `unit` is not used.
-- **Write** publishes the value as text with QoS 0 and the retain flag of the options (`retain`, clear by default), then a PINGREQ checks that the broker took it: `true` or `false`, decimal digits, the shortest text that parses back to the same float, the text itself. The value is of the type of the target, as for Modbus.
-- The topic has 1 to 255 bytes and no `#` or `+`. The topics that elk's own MQTT publisher uses start with the broker's `address:port` (see [MQTT publication](../config/remote/mqtt.md)), so a read of one of its points names that root too. The publisher of a remote sets the retain flag only when the remote has `(retain #t)`; without it a broker holds nothing for those topics and a read gives `ELK_ERR_NO_VALUE`.
-- The connection stays open between calls and is made again once when the broker closed it. `retries` and `byte_timeout_ms` do not apply. With `tls_enabled` the connection is TLS (port 0 means 8883) and the server is checked as described in [TLS](library-client.md#tls). `username` and `password` (1 to 127 bytes each, a password needs a user name) go into the CONNECT; a broker that refuses them gives `ELK_ERR_IO` with the return code and its reason (`4: bad user name or password`, `5: not authorized`) in `elk_client_last_error()`. Without `tls_enabled` they cross the network in clear text, so use them on a trusted network only. The publisher of an MQTT remote has no TLS yet. The Modbus per-function-code calls on an MQTT client fail with `ELK_ERR_INVALID`, and so does a target with no topic.
+### Read
+
+A read returns the retained message of the topic. It subscribes, takes the retained message that the broker sends at once, and unsubscribes. It never waits for a later publish, so a topic with no retained message gives `ELK_ERR_NO_VALUE` right away: a PINGREQ behind the SUBSCRIBE tells that the broker has nothing to send, so the call does not wait for the timeout. `unit` is not used.
+
+The payload is parsed as the target's type:
+
+- `true`, `false`, `1` or `0` for a bool;
+- decimal digits for an integer, which must fit the type;
+- a number for a float;
+- the bytes for a string.
+
+A payload that is not of that type gives `ELK_ERR_FRAME`.
+
+### Write
+
+A write publishes the value as text with QoS 0 and the retain flag of the options (`retain`, clear by default), then a PINGREQ checks that the broker took it. The text is `true` or `false`, decimal digits, the shortest text that parses back to the same float, or the text itself. The value is of the type of the target, as for Modbus.
+
+### Topics
+
+A topic has 1 to 255 bytes and no `#` or `+`. The topics that elk's own MQTT publisher uses start with the broker's `address:port` (see [MQTT publication](../config/remote/mqtt.md)), so a read of one of its points names that root too. The publisher of a remote sets the retain flag only when the remote has `(retain #t)`: without it a broker holds nothing for those topics, and a read gives `ELK_ERR_NO_VALUE`.
+
+### The connection
+
+The connection stays open between calls, and is made again once when the broker closed it. `retries` and `byte_timeout_ms` do not apply.
+
+- **TLS.** With `tls_enabled` the connection is TLS (port 0 means 8883), and the server is checked as described in [TLS](library-client.md#tls). The publisher of an MQTT remote has no TLS yet.
+- **Credentials.** `username` and `password` (1 to 127 bytes each, and a password needs a user name) go into the CONNECT. A broker that refuses them gives `ELK_ERR_IO`, with the return code and its reason in `elk_client_last_error()`: `4: bad user name or password` or `5: not authorized`. Without TLS they cross the network in clear text, so use them on a trusted network only.
+- **Modbus calls.** The Modbus per-function-code calls on an MQTT client fail with `ELK_ERR_INVALID`, and so does a target with no topic.
 
 ## Follow a topic
 
