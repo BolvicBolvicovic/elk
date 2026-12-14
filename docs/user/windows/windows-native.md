@@ -1,6 +1,6 @@
 # Native Windows build (experimental)
 
-A native `elk.exe` that runs the network transports and serial COM ports without WSL2 or Docker, and `elk.dll` for embedding it from C or Python. It is experimental: the network transports and TLS are tested on Windows, COM ports under Wine.
+In this page you download and run a native `elk.exe`, which runs the network transports and serial COM ports without WSL2 or Docker, and `elk.dll` for embedding it from C or Python. It is experimental: the network transports and TLS are tested on Windows, COM ports under Wine.
 
 ## Download
 
@@ -89,7 +89,9 @@ without TLS under Wine on Linux. COM ports are tested under Wine, where two link
 null-modem cable between COM5 and COM6: a server on one end, a client on the other, in RTU and ASCII.
 Only the tests that need a PTY or termios stay Linux-only.
 
-## See also
+## Where next
+
+If the native build does not fit, the route page lists the other ways to run elk on Windows, and the build page shows how to build it yourself.
 
 - [Running elk on Windows](windows-route.md)
 - [Build from source](../building.md)
