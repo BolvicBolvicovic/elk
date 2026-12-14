@@ -249,7 +249,9 @@ int main(void)
 }
 ```
 
-## See also
+## Where next
+
+You can now describe a whole context as data. The next two chapters go through its parts: the devices and their points, then the endpoints that serve them.
 
 - [Devices and points](library-device.md)
 - [Endpoints](library-serve.md)
