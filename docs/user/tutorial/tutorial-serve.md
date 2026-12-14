@@ -2,9 +2,7 @@
 
 > **Summary:** Start the server on Modbus TCP port 1502, check that it answers and read the station with a client, the way your own code will.
 
-A server shows the devices of its context to Modbus clients over one transport. In this step the device
-comes from the `station.scm` file of [step 1](tutorial-device.md). Devices added after the server was
-created are not served, so build the devices first.
+In this step the device comes from the `station.scm` file of [step 1](tutorial-device.md).
 
 ## Start the server
 

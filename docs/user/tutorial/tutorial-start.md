@@ -94,9 +94,6 @@ One device, Modbus unit id 1, named "pump-station". Addresses are protocol addre
 | | file 1 | records 0-1 | u16 | event log |
 | | FIFO 0 | | u16, up to 31 | alarm history |
 
-Every point has a name that says what it is, so the tutorial, the tools and your own code all call it
-the same thing; its unit and a note with the detail travel with it.
-
 ## The steps
 
 | Step | What you do |

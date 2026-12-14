@@ -6,18 +6,6 @@ In this step we describe the pump station as data and check what we built. At th
 station of the [start page](tutorial-start.md#the-station) as a file `station.scm`, and as a program that
 builds it in code. The later steps load `station.scm`, so save it even if you follow the C or Python route.
 
-A client sees a device only through four tables of up to 65536 addresses each (coils, discrete inputs,
-input registers, holding registers) plus, for the function codes that are not tables, file records and
-FIFO queues. Only the points we describe exist: every other address is undefined, and a client that
-touches it gets Modbus exception 02 (illegal data address). A device is reached through its unit id, the
-address a client puts in its requests.
-
-All three routes describe the station rather than assemble it: we write down what exists, and elk builds
-it. That is why every point has a *name* that says what it is, such as `tank-level`, and a *note* and a
-*unit* for the details a person needs, instead of a name made of its address and a comment next to it.
-The name, the unit and the note travel with the point: the terminal UI, the web UI and the host API show
-them, a comment is lost.
-
 ## Start with one point
 
 Let's begin with the smallest station that elk accepts: one device with Modbus unit id 1 and one point, the
