@@ -36,7 +36,9 @@ limits:
 
 Raise the memory limit for very large configs (many devices, machines or file records).
 
-## See also
+## Where next
+
+The same limits go into a Compose file or a cluster manifest. Those pages show how.
 
 - [Run elk in Docker](docker.md)
 - [Docker Compose](docker-compose.md)
