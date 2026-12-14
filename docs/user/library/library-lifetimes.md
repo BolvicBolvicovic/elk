@@ -1,6 +1,6 @@
 # Logging, shutdown, lifetimes and threading in C
 
-In this chapter we route the library's log lines, read metrics, stop cleanly on Ctrl-C, and learn which thread may touch what.
+In this chapter we route the library's log lines, read metrics, stop cleanly on Ctrl-C, and learn which thread may touch what. At the end your program can start, run and stop without leaking a thread or a socket.
 
 ## Logging
 
@@ -179,6 +179,8 @@ There is no build or runtime switch. An uncontended lock costs tens of nanosecon
 The [Python package](../python/python-lifetimes.md#threads-and-locks) adds its own lock per context on top, and an optional stepping thread.
 
 ## Where next
+
+A program that stops cleanly is ready to be shipped. These pages cover what the program reads, where it runs and how to see it:
 
 - [Config reference](../config/format.md) for what `elk_load_config()` reads (and what a program does instead with [hooks](library-hooks.md): [machines and actions in code](library-device.md#machines-and-actions-in-code)), and [profiles](../profiles/using-profiles.md) to load with `elk_load_config`.
 - [Transports](../transports/transports.md) for the serial, PTY and fd modes, and [TLS](../transports/transport-tls.md) to serve Modbus TCP over TLS from `elk_endpoint_options_t`.
