@@ -15,7 +15,7 @@ elk_ready
 
 ## Behaviour
 
-- The value is 1 while the server accepts requests and 0 before it starts and while it stops, the same state `/readyz` reports.
+- The value is 1 while the server accepts requests and 0 before it starts, while it stops and while a [restart fault](../../config/endpoint/fault-restart.md) holds the endpoint closed, the same state `/readyz` reports.
 
 ## Examples
 
