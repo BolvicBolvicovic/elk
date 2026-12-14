@@ -260,13 +260,15 @@ endpoint_health(endpoint_t* endpoint, u64 now_ms, char* detail, u32 cap)
 	elk_state_t	state;
 	const char*	text = "";
 
-	if (endpoint->obs.ready)
-		state = ELK_STATE_UP;
-	else if (endpoint->obs.link.restart.down)
+	if (endpoint->obs.ready &&
+	    endpoint->obs.link.restart.down)
 	{
+		/* A restart fault closes the listener but leaves the endpoint ready: the fault, not a stop, holds it down. */
 		state = ELK_STATE_DOWN;
 		text  = "closed by a restart fault";
 	}
+	else if (endpoint->obs.ready)
+		state = ELK_STATE_UP;
 	else if (endpoint->health.state == ELK_STATE_STARTING)
 		state = ELK_STATE_STARTING;
 	else
