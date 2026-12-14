@@ -2,19 +2,12 @@
 
 > **Summary:** Make the station move like a plant: the tank fills, the pump runs in auto or manual mode, the alarms follow the level and the motor current follows the pump, described in the config or computed by your own program.
 
-So far every value is fixed. The *process* behind the tables (water in, water out, a motor drawing
-current) is yours to model. All three routes can describe it, and elk computes the values of the
-behaviours from the time whenever they are needed, so the result does not depend on how often a client polls:
+So far every value is fixed. This step models the *process* behind the tables (water in, water out, a motor
+drawing current):
 
 - **Scheme / Bash**: the config file holds the behaviours of the points (sine, lag, noise, clock) and two *machines*, small state machines that own some points.
 - **C**: the program describes the same behaviours as points ([`elk_point_t`](../library/library-device.md#behaviours)) of an `elk_build()` description, and what the machines do is plain C in its server loop: it reads what clients wrote and publishes the measurements with `set_value`.
 - **Python**: the same, with `sine`, `lag` and `noise` in the point dictionaries of a `Context.build()` description and a loop of the script.
-
-How elk keeps time, and why a value does not depend on who asks, is told in [How elk runs](../explanation/how-elk-runs.md).
-
-Machines are how a config holds logic without code. A program already has code, so it plays the plant
-itself; the [hooks and point callbacks](tutorial-guard.md) of step 4 are its way to react at the moment
-a request arrives, as machines and actions do.
 
 All routes model the same plant:
 

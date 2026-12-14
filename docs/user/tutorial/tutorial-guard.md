@@ -8,14 +8,9 @@ are declared and need no code:
 - A point with a **range** (`(range (min 0) (max 2))` in a config, `ELK_RANGED` and `.range` in C, `range=(0, 2)` in Python) refuses a Modbus write that would leave it outside its limits with exception 03 (illegal data value), and nothing of that request is written. The mode of the station has one since step 1.
 - A point without `writable` refuses every client write with exception 02 (illegal data address), like the site name.
 
-What a range cannot say is where the code comes in. In C and Python, two kinds of *hooks*, functions of
-your program that elk calls on a Modbus client request, cover the rest:
-
-- The *access hook* runs before a client request touches the device. It returns 0 to let the request through, or a Modbus exception code to refuse it, for a rule that depends on more than one value (a setpoint that may not change while the pump runs, say). A refused write changes nothing. This tutorial does not need one, because the range already refuses the bad modes; [hooks in C](../library/library-hooks.md#the-device-wide-access-hook) shows it.
-- The *written hook* runs after a client write was accepted and stored. This step uses it for the records.
-
-Hooks see only what a Modbus client does. Your own `set_value` and `write` calls (step 3) never call them,
-so a hook can change the device without calling itself again.
+In C and Python, *hooks*, functions of your program that elk calls on a Modbus client request, cover the
+rest. This step uses the *written hook*, which runs after a client write was accepted and stored. Hooks
+see only what a Modbus client does: your own `set_value` and `write` calls (step 3) never call them.
 
 A config has no hooks, because it holds no code of yours. What it has instead is
 [point actions](../config/actions/index.md): statements attached to a point with `on-read` and `on-write`
@@ -458,15 +453,6 @@ faults, counters and metrics apply. A C callback sets `reply->len` (in Python it
 with a code to refuse (in Python an int), and `ELK_REPLY_NONE` (Python `None`) to stay silent. The rules are in
 [functions](../modbus/user-defined-function-codes.md) and
 [`function`](../config/device/function.md).
-
-## Watching traffic
-
-Two more hooks exist only in C and Python, and a config has no equivalent for rewriting or dropping
-frames: a *frame hook* per server shows every frame the server receives and
-sends and lets a test rewrite or drop them, and a *connection hook* tells you when a client connects or
-leaves. For plain watching, `elk -v` logs every request ([step 6](tutorial-observe.md)). See [hooks in C](../library/library-hooks.md#watching-and-rewriting-frames) and [hooks in
-Python](../python/python-hooks.md#watching-and-rewriting-frames). `elk --decode` and
-[`elk_decode_frame()`](../modbus/decoding-frames.md) turn captured bytes into text.
 
 ## Next
 
