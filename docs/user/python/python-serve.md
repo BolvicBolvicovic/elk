@@ -97,9 +97,9 @@ The `Endpoint` (or `Client`, or the context for a remote) keeps the callback ali
 
 ## Where next
 
-Once the station is served, you can probe it, move its values, and test against it. The C chapter has the same calls, and the tutorial step runs them in order.
+Once the station is served, you can probe it, move its values, and test against it. [Host writes](python-simulate.md) is the next page. The C chapter has the same calls, and the tutorial step runs them in order.
 
-- [Serving from C](../library/library-serve.md)
-- [Tutorial step 2: Choose a protocol and serve it](../tutorial/tutorial-serve.md)
-- [Health, readiness and metrics endpoint](../observability/http-endpoint.md)
+- [Serving from C](../library/library-serve.md) has the same calls in C.
+- [Tutorial step 2: Choose a protocol and serve it](../tutorial/tutorial-serve.md) serves the station over Modbus and MQTT.
+- [Health, readiness and metrics endpoint](../observability/http-endpoint.md) describes the HTTP endpoint the example turned on.
 - \ref core.py "Python API reference"
