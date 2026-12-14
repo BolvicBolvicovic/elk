@@ -72,7 +72,9 @@ The system CA bundle shipped in the base is not used: elk reads only the CA file
 own config. To move to a newer base, change the digest in the runtime `FROM` line (and the build
 stage's tag and digest together if the Debian release changes) and the `base.name` label.
 
-## See also
+## Where next
+
+The image runs. Next you can check that it stays healthy, lock it down further, or run it with other containers.
 
 - [Health check](health-check.md)
 - [Container hardening and limits](container-hardening.md)
