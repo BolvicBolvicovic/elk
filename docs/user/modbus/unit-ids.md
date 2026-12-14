@@ -31,7 +31,9 @@ and `--check` rejects them when it reads such a transport.
   rejected at load time.
 - **MBAP** (`tcp`, `udp`): unit 0 is just a unit id and is never a broadcast.
 
-## See also
+## Where next
+
+Unit ids matter most on serial lines, where several devices share one wire. The RTU and ASCII pages show the framing, and the endpoint reference lists the keys.
 
 - [Modbus RTU](../transports/transport-rtu.md)
 - [Modbus ASCII](../transports/transport-ascii.md)
