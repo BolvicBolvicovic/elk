@@ -98,6 +98,6 @@ The `Endpoint` (or `Client`, or the context for a remote) keeps the callback ali
 ## See also
 
 - [Serving from C](../library/library-serve.md)
-- [Tutorial step 2: Serve it and read it](../tutorial/tutorial-serve.md)
+- [Tutorial step 2: Choose a protocol and serve it](../tutorial/tutorial-serve.md)
 - [Health, readiness and metrics endpoint](../observability/http-endpoint.md)
 - \ref core.py "Python API reference"

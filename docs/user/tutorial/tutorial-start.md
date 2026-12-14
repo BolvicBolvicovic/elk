@@ -10,8 +10,8 @@ tutorial builds that something. It takes about an hour for one route.
 You need to know your own equipment and, because this station speaks Modbus to its SCADA, what a Modbus
 register is. You do not need to know elk, C or Python well: every code block is a complete file that you can
 copy, build and run, and the comments in it say what each line means in Modbus terms. Modbus is the
-protocol of the station's map below; a device is not tied to it, and [step 2](tutorial-serve.md) publishes
-the same station to an MQTT broker too.
+protocol of the station's map below; a device is not tied to it, and [step 2](tutorial-serve.md) lets you
+choose Modbus TCP or an MQTT broker.
 
 The station has one tank and one pump. The tank fills at a steady rate and the pump drains it. In auto
 mode the pump starts when the level is a little above the setpoint and stops a little below it; in
@@ -99,7 +99,7 @@ One device, Modbus unit id 1, named "pump-station". Addresses are protocol addre
 | Step | What you do |
 |---|---|
 | [1. Build the device](tutorial-device.md) | the points above, in a config and in code |
-| [2. Serve it and read it](tutorial-serve.md) | start the server, read it with a client |
+| [2. Choose a protocol and serve it](tutorial-serve.md) | Modbus TCP or MQTT: start the server, read it with a client, publish to a broker |
 | [3. Make it behave](tutorial-simulate.md) | the tank fills and the pump runs |
 | [4. Guard clients and keep records](tutorial-guard.md) | refused writes, an event log, a FIFO, a vendor function code |
 | [5. Break it on purpose](tutorial-faults.md) | slow and failing answers, set from a test |
