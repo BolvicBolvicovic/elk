@@ -375,3 +375,7 @@ serving 3 device(s) on 127.0.0.1:41347
 ```
 
 One more call is worth knowing: @ref elk_device_set_any_unit "elk_device_set_any_unit()" makes one device answer every unit id nobody else has, like `(any-unit on)`.
+
+## Where next
+
+The device is built, but nothing serves it yet. [Endpoints](library-serve.md) gives it an address and a loop, and [host writes](library-simulate.md) shows how the program moves its values once it is served.
