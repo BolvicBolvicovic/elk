@@ -60,7 +60,9 @@ PYTHONPATH=python python3 examples/python/pump_station.py
 The program runs every step of the tutorial in order, prints what they show and exits with status 0
 when all its checks pass (each prints an `ok` line).
 
-## See also
+## Where next
+
+You now have a station, a client and a test in Python. The reference lists every class, the tutorial builds the same station in config, C and Python, and the C chapter shows what sits under the package.
 
 - \ref core.py "Python API reference"
 - [Pumping station tutorial](../tutorial/tutorial-start.md)
