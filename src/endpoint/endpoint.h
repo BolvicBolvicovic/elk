@@ -83,6 +83,7 @@ struct endpoint_options_t
 	const fault_set_t* faults;		/**< endpoint faults to set at start (delay, drop, disconnect, corrupt, restart only); NULL = none */
 	device_t**	devices;
 	u32		device_count;
+	const health_sink_t* health_sink;	/**< where state changes go (see health.h); NULL = nowhere */
 };
 
 /**

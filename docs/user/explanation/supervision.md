@@ -62,6 +62,8 @@ remote   plc     starting   147 ms  changes=0
 
 `pumps` is `stopped` and the other two did not move. The C call is the same shape; the [remotes page](../library/library-remotes.md#health-of-endpoints-and-remotes) has the loop.
 
+If you would rather be told than ask, install a state hook: `elk_set_state_hook()` in C, `Context.set_state_hook()` in Python. It is called for every change of every endpoint and remote, with the state it left, the state it entered and the reason.
+
 The numbers are a snapshot. The state is noted on every step of the context and when you call, so a change shorter than one step can be missed. Call again for a fresh one.
 
 ## How one failure stays small
@@ -80,7 +82,6 @@ Supervision is partial today. These are open, so plan around them:
 
 - elk does not restart or reconnect one object on request. You can remove one (`elk_remove_endpoint()`, `elk_remove_remote()`), stop an endpoint, or use the endpoint restart fault, which closes and reopens it after a delay.
 - The state of a remote is on `/metrics` ([`elk_remote_state`](../observability/metrics/elk-remote-state.md)) and in the [control API](../observability/api/api-list-remotes.md). The state of an endpoint is not, and neither is anything in the web UI.
-- There is no callback that tells your program when a state changes. Poll `health()`, or watch `changes`.
 
 The [roadmap](https://github.com/BolvicBolvicovic/elk/blob/main/docs/dev/roadmap.md) tracks them.
 

@@ -40,7 +40,7 @@ write device values. Endpoint.stop() takes no lock. Logging is process-wide (set
 ## C equivalents
 
 The classes mirror `elk.h`: Context is `elk_create`/`elk_destroy`, Context.load_config
-`elk_load_config`, Context.add_device/find_device `elk_add_device`/`elk_find_device`,
+`elk_load_config`, Context.add_device/find_device `elk_add_device`/`elk_find_device`, Context.set_state_hook `elk_set_state_hook`,
 Device.add_point `elk_device_add_point`, Device.read/write `elk_device_read/write` (raw
 registers), Device.get_value/set_value `elk_device_get_value/set_value` (decoded), Device.get_point_value/set_point_value `elk_device_get_point_value/set_point_value` (decoded, by name),
 Device.set_access_hook
@@ -1039,6 +1039,24 @@ class Health:
     def _from_c(cls, c) -> "Health":
         return cls("remote" if c.kind else "endpoint", c.name.decode(errors="replace"), State(c.state),
                    c.since_ms, c.changes, c.detail.decode(errors="replace"))
+
+
+@dataclass
+class StateChange:
+    """@brief One change of state, passed to the hook of Context.set_state_hook().
+    @param kind `"endpoint"` or `"remote"`.
+    @param name The endpoint id or the remote name.
+    @param previous The State it left; `State.STARTING` for the first change.
+    @param state The State it entered.
+    @param changes State changes of this object so far, this one included.
+    @param detail Why it is down or stopped; `""` when up.
+    """
+    kind: str
+    name: str
+    previous: State
+    state: State
+    changes: int
+    detail: str
 
 
 @dataclass
@@ -2975,6 +2993,7 @@ class Context:
         self._waiter: Optional[_Waiter] = None
         self._serving_all = False
         self._build_refs: List[Any] = []  # objects the description kept alive after elk_build()
+        self._state_ref = None  # the C callback object, alive while the state hook is installed
 
     @classmethod
     def _adopt(cls, handle: int) -> "Context":
@@ -2982,6 +3001,7 @@ class Context:
         self = cls.__new__(cls)
         self._lock = threading.RLock()
         self._h = handle
+        self._state_ref = None
         self._endpoints: List[Endpoint] = []
         self._remote_rs485: List[Rs485Options] = []
         self._devices: Dict[int, Device] = {}
@@ -3308,6 +3328,45 @@ class Context:
                 if lib.elk_remote_info_at(self._h, i, ctypes.byref(info)) == 0:
                     out.append(RemoteInfo._from_c(info))
             return out
+
+    def set_state_hook(self, hook: Optional[Callable[[StateChange], None]]) -> None:
+        """@brief Runs `hook(change)` whenever an endpoint or a remote of this context changes state; None removes it.
+
+        The first change of an object (leaving `State.STARTING`) is reported too, so there is no need to poll
+        `health()`. A change is noticed when the context steps or when `health()` is read, so one shorter than
+        a step can be missed; `Endpoint.stop()` is noticed on the next step. Changes before the hook was
+        installed are not reported.
+
+        The hook runs on the thread that noticed the change with the context lock held, so it must not
+        block, and must not step, close or remove an endpoint or a remote. An exception it raises is printed
+        with its traceback. A context has one hook; a new one replaces it.
+
+        ```python
+        ctx.set_state_hook(lambda c: print(c.kind, c.name, c.previous.name, "->", c.state.name, c.detail))
+        ```
+        @param hook A callable taking a StateChange; None removes the hook.
+        @throws ElkError If the hook cannot be installed.
+        """
+        with self._lock:
+            self._check_open()
+            if hook is None:
+                if lib.elk_set_state_hook(self._h, ctypes.cast(None, _lib.STATE_FN), None):
+                    raise ElkError("cannot remove the state hook")
+                self._state_ref = None
+                return
+
+            def trampoline(_user, change):
+                c = change.contents
+                try:
+                    hook(StateChange("remote" if c.kind else "endpoint", _decode(c.name) or "",
+                                     State(c.from_), State(c.to), c.changes, _decode(c.detail) or ""))
+                except BaseException:  # an exception must not unwind into C
+                    traceback.print_exc()
+
+            ref = _lib.STATE_FN(trampoline)
+            if lib.elk_set_state_hook(self._h, ref, None):
+                raise ElkError("cannot install the state hook")
+            self._state_ref = ref
 
     def health(self) -> List[Health]:
         """@brief The health of every endpoint and then every remote, so that a test that pulls one link sees

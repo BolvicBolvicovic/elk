@@ -135,6 +135,26 @@ for (elk_object_kind_t kind = ELK_OBJECT_ENDPOINT; kind <= ELK_OBJECT_REMOTE; ki
 
 The state is noted on every step of the context and at the call. A change shorter than one step can therefore be missed, and a remote that is never asked anything stays `ELK_STATE_STARTING`. @ref elk_state_name "elk_state_name()" gives the name of a state.
 
+### Hearing about a change
+
+```c
+static void
+on_state(void* user, const elk_state_change_t* c)
+{
+	(void)user;
+	printf("%s %s: %s -> %s %s\n", c->kind == ELK_OBJECT_ENDPOINT ? "endpoint" : "remote", c->name,
+	       elk_state_name(c->from), elk_state_name(c->to), c->detail);
+}
+
+elk_set_state_hook(ctx, on_state, NULL);
+```
+
+```text
+remote plc: starting -> down connect 127.0.0.1:1502: Connection refused
+```
+
+@ref elk_set_state_hook "elk_set_state_hook()" calls your function once for every change of every endpoint and remote, the first one (leaving `ELK_STATE_STARTING`) included, so you need not poll. It runs with the context lock held, on the thread that noticed the change, so it must not block or step, close or remove an endpoint or a remote. A change is noticed when the context steps or when you call `elk_health_at()`; `elk_endpoint_stop()` never locks, so the stop shows on the next step. Changes before you installed the hook are not reported: read them with `elk_health_at()`. A context has one hook.
+
 ## See also
 
 - [Remotes](../config/remote/index.md)

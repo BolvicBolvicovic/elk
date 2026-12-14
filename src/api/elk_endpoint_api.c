@@ -263,6 +263,7 @@ create_endpoint(elk_t* ctx, endpoint_options_t o, elk_endpoint_t** out)
 
 	o.devices      = s->devices;
 	o.device_count = s->device_count;
+	o.health_sink  = &ctx->health_sink;
 	rc = endpoint_init(&s->endpoint, &o);
 	switch (rc)
 	{

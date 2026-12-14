@@ -105,6 +105,7 @@ typedef struct elk_endpoint_options_t elk_endpoint_options_t;
 typedef struct elk_client_options_t elk_client_options_t;
 typedef struct elk_remote_info_t elk_remote_info_t;
 typedef struct elk_health_t elk_health_t;
+typedef struct elk_state_change_t elk_state_change_t;
 typedef enum elk_state_t elk_state_t;
 typedef enum elk_object_kind_t elk_object_kind_t;
 typedef struct elk_client_file_record_t elk_client_file_record_t;
@@ -2737,6 +2738,30 @@ struct elk_health_t
 	char		detail[256];	/**< why it is down or stopped; "" when up */
 };
 
+/** @brief One change of state of an endpoint or a remote, see elk_set_state_hook(). */
+struct elk_state_change_t
+{
+	elk_object_kind_t kind;		/**< endpoint or remote */
+	const char*	name;		/**< endpoint id or remote name; valid only during the call */
+	elk_state_t	from;		/**< the state it left; ELK_STATE_STARTING for the first change */
+	elk_state_t	to;		/**< the state it entered */
+	uint64_t	changes;	/**< state changes of this object so far, this one included (the same count as elk_health_t) */
+	const char*	detail;		/**< why it is down or stopped, "" when up; valid only during the call */
+};
+
+/**
+ * @brief State hook: told when an endpoint or a remote changes state.
+ *
+ * It runs on the thread that noticed the change (the one stepping the context, or the one that
+ * called elk_health_at()) with the context lock held. It may call `elk_*`
+ * functions that read, must not block, and must not step, close or remove an endpoint or a remote.
+ * The change and its strings are valid only during the call.
+ *
+ * @param user Pointer given to elk_set_state_hook().
+ * @param change The change.
+ */
+typedef void (*elk_state_fn)(void* user, const elk_state_change_t* change);
+
 /**
  * @brief Reads the health of the @p index-th endpoint or remote (the same order as elk_endpoint_at()
  *        and elk_remote_info_at()).
@@ -2750,6 +2775,24 @@ struct elk_health_t
  * @return ELK_OK, or ELK_ERR_INVALID for a NULL argument, a kind that is not listed or an index past the last.
  */
 ELK_API elk_result_t	elk_health_at(const elk_t* ctx, elk_object_kind_t kind, size_t index, elk_health_t* out);
+
+/**
+ * @brief Installs (or, with @p fn NULL, removes) the state hook of a context.
+ *
+ * The hook is called once for every change of state of every endpoint and remote of the context,
+ * the first one (leaving ELK_STATE_STARTING) included, so a program need not poll elk_health_at().
+ * A change is noticed when the context steps or when elk_health_at() reads the state, not at the
+ * moment elk_endpoint_stop() or a signal handler runs (they never lock); one shorter than a step can
+ * be missed, as with elk_health_at(). Removing an endpoint or a remote reports nothing. A context has one hook; a new one
+ * replaces it. Changes that happened before it was installed are not reported; read them with
+ * elk_health_at().
+ *
+ * @param ctx Context.
+ * @param fn Hook, or NULL to remove it.
+ * @param user Passed back to @p fn.
+ * @return ELK_OK, or ELK_ERR_INVALID if @p ctx is NULL.
+ */
+ELK_API elk_result_t	elk_set_state_hook(elk_t* ctx, elk_state_fn fn, void* user);
 
 /** @brief The name of a state: "starting", "up", "down" or "stopped". */
 ELK_API const char*	elk_state_name(elk_state_t state);
