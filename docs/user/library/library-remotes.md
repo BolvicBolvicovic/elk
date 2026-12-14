@@ -155,7 +155,9 @@ remote plc: starting -> down connect 127.0.0.1:1502: Connection refused
 
 @ref elk_set_state_hook "elk_set_state_hook()" calls your function once for every change of every endpoint and remote, the first one (leaving `ELK_STATE_STARTING`) included, so you need not poll. It runs with the context lock held, on the thread that noticed the change, so it must not block or step, close or remove an endpoint or a remote. A change is noticed when the context steps or when you call `elk_health_at()`; `elk_endpoint_stop()` never locks, so the stop shows on the next step. Changes before you installed the hook are not reported: read them with `elk_health_at()`. A context has one hook.
 
-## See also
+## Where next
+
+A remote is the client side of a server. The config page lists its options, and the client pages show the same calls when your program makes them itself.
 
 - [Remotes](../config/remote/index.md)
 - [Reading and writing a Modbus server from C](library-client.md)
