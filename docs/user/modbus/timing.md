@@ -21,7 +21,9 @@ When values are computed, when responses go out, and how many clients are served
 - RTU byte-stream transports find frame boundaries with inter-frame timing; see
   [Modbus RTU](../transports/transport-rtu.md).
 
-## See also
+## Where next
+
+Timing decides what a client observes when a fault is on. The fault page shows what each fault does on the wire, and the TCP page shows the transport the numbers come from.
 
 - [Faults on the wire](fault-effects.md)
 - [Modbus TCP](../transports/transport-tcp.md)
