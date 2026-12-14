@@ -146,6 +146,14 @@ net_obs_connection(net_obs_t* obs, bool opened)
 		obs->metrics.connections_active--;
 }
 
+/* Serving: started, not stopping, and not held closed by a restart fault. */
+static bool
+net_obs_serving(const net_obs_t* obs)
+{
+	return obs->ready &&
+	       !obs->link.restart.down;
+}
+
 /* Appends to a bounded buffer; `*used` past `size` marks an overflow. */
 void
 net_obs_put(char* out, u32 size, u32* used, const char* fmt, ...)
@@ -195,7 +203,7 @@ net_obs_render_metrics(const net_obs_t* obs, char* out, u32 size)
 	    ELK_VERSION_MAJOR, ELK_VERSION_MINOR, ELK_VERSION_PATCH,
 	    obs->transport ? obs->transport : "");
 	net_obs_put(out, size, &used, "# HELP elk_ready 1 while the server accepts requests.\n"
-			      "# TYPE elk_ready gauge\nelk_ready %d\n", obs->ready ? 1 : 0);
+			      "# TYPE elk_ready gauge\nelk_ready %d\n", net_obs_serving(obs) ? 1 : 0);
 	net_obs_put(out, size, &used, "# HELP elk_start_time_seconds Server start time, Unix seconds.\n"
 			      "# TYPE elk_start_time_seconds gauge\nelk_start_time_seconds %llu\n",
 	    (unsigned long long)obs->start_unix_s);
@@ -592,9 +600,11 @@ http_respond(net_obs_t* obs, struct net_http_conn_t* conn, int forced)
 		body_len = (u32)snprintf(body, cap, "ok\n");
 	else if (strcmp(path, "/readyz") == 0)
 	{
-		if (!obs->ready)
+		bool serving = net_obs_serving(obs);
+
+		if (!serving)
 			code = 503;
-		body_len = (u32)snprintf(body, cap, obs->ready ? "ready\n" : "not ready\n");
+		body_len = (u32)snprintf(body, cap, serving ? "ready\n" : "not ready\n");
 	}
 	else if (strcmp(path, "/metrics") == 0)
 	{
