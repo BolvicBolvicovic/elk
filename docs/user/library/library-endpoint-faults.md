@@ -1,6 +1,6 @@
 # Endpoint faults
 
-In this chapter we delay, drop, corrupt or cut the replies of a whole endpoint, or restart the endpoint, whatever device answers and whatever protocol it speaks.
+In this chapter we delay, drop, corrupt or cut the replies of a whole endpoint, or restart the endpoint, whatever device answers and whatever protocol it speaks. At the end you can test how a client copes with a flaky connection without touching a device.
 
 A *device fault* ([`fault`](../config/faults/fault.md), @ref elk_set_fault "elk_set_fault()" on a device) belongs to one device. It changes the response that device builds for a request.
 
@@ -84,3 +84,7 @@ endpoint.fault("delay")    # {'percent': 30, 'delay_ms': 800}, or None when it i
 Python reads the faults a loaded config describes with `Context.config_endpoint_faults()` (C: `elk_config_endpoint_fault()`).
 
 The [HTTP control API](../observability/api/api-set-fault.md) sets, lists and clears the same faults on `/api/endpoint/faults`, with the body and answers of a device fault.
+
+## Where next
+
+Endpoint faults damage the wire, and device faults change the answer. [Faults](../explanation/faults.md) explains how the two fit together, and [Step 5 of the tutorial](../tutorial/tutorial-faults.md) sets both from a test.
