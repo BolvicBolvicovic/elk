@@ -63,10 +63,10 @@ class PumpStationTest(unittest.TestCase):
 
     def test_alarms_event_log_and_fifo(self):
         process = self.station.process
-        self.plc.write_register(ps.MODE, ps.MANUAL)
+        self.plc.write("holding", ps.MODE, "u16", ps.MANUAL)
         self.run_until(lambda: process.high)
         self.assertTrue(read_status(self.plc)["high"])
-        self.plc.write_coil(ps.RUN_COMMAND, True)
+        self.plc.write("coil", ps.RUN_COMMAND, "bool", True)
         self.run_until(lambda: process.low)
         self.assertEqual(self.plc.fifo(ps.ALARM_FIFO), [ps.EV_HIGH_ON, ps.EV_LOW_ON])
 ```

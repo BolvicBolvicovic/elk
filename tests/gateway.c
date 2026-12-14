@@ -168,7 +168,7 @@ open_client(u16 port, elk_transport_t mode, u32 timeout_ms)
 static elk_result_t
 read_holding(elk_client_t* c, uint8_t unit, uint16_t address, uint16_t* value, uint8_t* exception)
 {
-	elk_result_t rc = elk_client_read_holding_registers(c, unit, address, 1, value);
+	elk_result_t rc = ts_read_holding_registers(c, unit, address, 1, value);
 
 	*exception = rc == ELK_ERR_EXCEPTION ? elk_client_last_exception(c) : 0;
 	return rc;
@@ -198,14 +198,14 @@ TEST(GatewayForwardsReadsAndWrites)
 
 	ASSERT_EQ(read_holding(c, 1, 3, &v, &exc), ELK_OK);
 	ASSERT_EQ(v, 77);
-	ASSERT_EQ(elk_client_write_register(c, 1, 5, 4321), ELK_OK);
-	ASSERT_EQ(elk_client_read_holding_registers(direct, 1, 5, 1, &v), ELK_OK);
+	ASSERT_EQ(ts_write_register(c, 1, 5, 4321), ELK_OK);
+	ASSERT_EQ(ts_read_holding_registers(direct, 1, 5, 1, &v), ELK_OK);
 	ASSERT_EQ(v, 4321);
-	ASSERT_EQ(elk_client_write_registers(c, 1, 5, 1, regs), ELK_OK);
-	ASSERT_EQ(elk_client_read_holding_registers(direct, 1, 5, 1, &v), ELK_OK);
+	ASSERT_EQ(ts_write_registers(c, 1, 5, 1, regs), ELK_OK);
+	ASSERT_EQ(ts_read_holding_registers(direct, 1, 5, 1, &v), ELK_OK);
 	ASSERT_EQ(v, 11);
-	ASSERT_EQ(elk_client_write_coil(c, 1, 4, true), ELK_OK);
-	ASSERT_EQ(elk_client_read_coils(c, 1, 4, 1, &bit), ELK_OK);
+	ASSERT_EQ(ts_write_coil(c, 1, 4, true), ELK_OK);
+	ASSERT_EQ(ts_read_coils(c, 1, 4, 1, &bit), ELK_OK);
 	ASSERT_EQ(bit, 1);
 	ASSERT_EQ(elk_remote_info(gw.ctx, "plc", &info), ELK_OK);
 	ASSERT_EQ(info.sent, 5);
@@ -411,9 +411,9 @@ TEST(GatewayRepliesGetTheFaultsOfTheGatewayDevice)
 
 	/* The exception replaces the reply, the request still reached the PLC. */
 	ASSERT_EQ(elk_device_set_fault(gw.dev, ELK_FAULT_ERROR, &error), ELK_OK);
-	ASSERT_EQ(elk_client_write_register(c, 1, 5, 9), ELK_ERR_EXCEPTION);
+	ASSERT_EQ(ts_write_register(c, 1, 5, 9), ELK_ERR_EXCEPTION);
 	ASSERT_EQ(elk_client_last_exception(c), 4);
-	ASSERT_EQ(elk_client_read_holding_registers(direct, 1, 5, 1, &v), ELK_OK);
+	ASSERT_EQ(ts_read_holding_registers(direct, 1, 5, 1, &v), ELK_OK);
 	ASSERT_EQ(v, 9);
 }
 
@@ -469,7 +469,7 @@ TEST(GatewayForwardsOnEveryNetworkTransport)
 
 		ASSERT_EQ(read_holding(c, 1, 3, &v, &exc), ELK_OK);
 		ASSERT_EQ(v, 77);
-		ASSERT_EQ(elk_client_write_register(c, 1, 5, 4321), ELK_OK);
+		ASSERT_EQ(ts_write_register(c, 1, 5, 4321), ELK_OK);
 		ASSERT_EQ(read_holding(c, 1, 5, &v, &exc), ELK_OK);
 		ASSERT_EQ(v, 4321);
 		/* The PLC's own exception comes back as it is, and the next request still works. */

@@ -19,7 +19,7 @@ Let's look at what each call does:
 - `username=` and `password=` log in. A broker that refuses them raises `ElkError` with `Status.IO` and the reason in the message.
 - `tls=True` encrypts the connection and moves the default port to 8883. The checks are those of the [TLS client](python-client.md#byte-timeout-and-tls). Without it, the user name and password cross the network in clear text.
 
-The Modbus calls, such as `read_holding_registers()`, raise `ElkError` on an MQTT client.
+The Modbus-only calls, such as `read_write_registers()`, raise `ElkError` on an MQTT client, and so does a `count` in `read()`.
 
 ## Follow a topic
 

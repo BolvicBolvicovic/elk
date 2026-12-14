@@ -406,7 +406,7 @@ TEST(MqttClientRefusesWhatDoesNotFit)
 	ASSERT_EQ(elk_client_write(c, 1, &t, &ELK_BOOL(true)), ELK_ERR_INVALID);
 	ASSERT_EQ(atomic_load(&b.records), 0);
 	/* The Modbus calls are not for this client. */
-	ASSERT_EQ(elk_client_read_holding_registers(c, 1, 0, 1, regs), ELK_ERR_INVALID);
+	ASSERT_EQ(ts_read_holding_registers(c, 1, 0, 1, regs), ELK_ERR_INVALID);
 	ASSERT_EQ(strstr(elk_client_last_error(c), "MQTT") != NULL);
 	/* And a topic alone is no target for a Modbus client. */
 	{

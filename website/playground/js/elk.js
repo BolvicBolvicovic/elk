@@ -250,19 +250,28 @@ export class Elk {
 			if (m._elk_client_open(o, out) !== 0) throw new Error(this.str(m._elk_last_error(0)));
 			const c = this.ptr(out);
 			try {
-				return this.scratch(2 * 125, (buf) => {
-					const call = {
-						1: () => m._elk_client_read_coils(c, unit, address, count, buf),
-						2: () => m._elk_client_read_discrete_inputs(c, unit, address, count, buf),
-						3: () => m._elk_client_read_holding_registers(c, unit, address, count, buf),
-						4: () => m._elk_client_read_input_registers(c, unit, address, count, buf),
-						5: () => m._elk_client_write_coil(c, unit, address, value ? 1 : 0),
-						6: () => m._elk_client_write_register(c, unit, address, value),
-					}[fc];
-					if (call() !== 0) throw new Error(this.str(m._elk_client_last_error(c)));
-					return fc <= 2 ? Array.from(m.HEAPU8.subarray(buf, buf + count))
-						       : fc <= 4 ? Array.from(m.HEAPU16.subarray(buf >> 1, (buf >> 1) + count)) : [];
-				});
+				// One elk_client_read() or elk_client_write() of `count` values of one table: bits for the
+				// coil and discrete tables, raw 16-bit registers for the others.
+				const space = L.spaces.indexOf({ 1: 'coil', 2: 'discrete', 3: 'holding', 4: 'input', 5: 'coil', 6: 'holding' }[fc]);
+				const bits = fc === 1 || fc === 2 || fc === 5;
+				const write = fc >= 5;
+				const n = write ? 1 : count;
+				return this.scratch(L.target.size, (t) => this.scratch(L.value.size * n, (v) => {
+					m.HEAPU8.fill(0, t, t + L.target.size);
+					m.HEAPU8.fill(0, v, v + L.value.size * n);
+					m.HEAP32[(t + L.target.space) >> 2] = space;
+					m.HEAP32[(t + L.target.address) >> 2] = address;
+					m.HEAP32[(t + L.target.type) >> 2] = this.valueType[bits ? 'bool' : 'u16'];
+					m.HEAP32[(t + L.target.count) >> 2] = n;
+					if (write) {
+						m.HEAP32[(v + L.value.type) >> 2] = this.valueType[bits ? 'bool' : 'u16'];
+						if (bits) m.HEAPU8[v + L.value.value] = value ? 1 : 0;
+						else m.HEAPU16[(v + L.value.value) >> 1] = value;
+					}
+					const result = write ? m._elk_client_write(c, unit, t, v) : m._elk_client_read(c, unit, t, v);
+					if (result !== 0) throw new Error(this.str(m._elk_client_last_error(c)));
+					return write ? [] : Array.from({ length: n }, (_, i) => this.valueNumber(v + i * L.value.size));
+				}));
 			} finally {
 				m._elk_client_close(c);
 			}

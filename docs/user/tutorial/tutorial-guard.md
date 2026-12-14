@@ -226,13 +226,13 @@ with elk.Context() as ctx:
         with elk.Client(port=1502, unit=1) as plc:
             # A mode that does not exist is refused with exception 03 ...
             try:
-                plc.write_register(2, 7)
+                plc.write("holding", 2, "u16", 7)
             except elk.ModbusException as exc:
                 print("mode 7 refused: exception", exc.code)
 
             # ... and a valid one is accepted, then recorded.
-            plc.write_register(2, 2)
-            plc.write_register(2, 1)
+            plc.write("holding", 2, "u16", 2)
+            plc.write("holding", 2, "u16", 1)
 
             # File 1, records 0 and 1: (file, first record, number of records).
             print("event log:", plc.read_file_records([(1, 0, 2)])[0])
@@ -305,12 +305,14 @@ main(void)
 	}
 
 	/* A mode that does not exist is refused with exception 03 ... */
-	if (elk_client_write_register(plc, 1, 2, 7) != ELK_OK)
+	elk_target_t mode = { .id.modbus = { ELK_HOLDING, 2 }, .type = ELK_TYPE_U16 };
+
+	if (elk_client_write(plc, 1, &mode, &ELK_U16(7)) != ELK_OK)
 		printf("mode 7 refused: exception %u\n", (unsigned)elk_client_last_exception(plc));
 
 	/* ... and a valid one is accepted, then recorded. */
-	elk_client_write_register(plc, 1, 2, 2);
-	elk_client_write_register(plc, 1, 2, 1);
+	elk_client_write(plc, 1, &mode, &ELK_U16(2));
+	elk_client_write(plc, 1, &mode, &ELK_U16(1));
 
 	/* File 1, records 0 and 1: the event log. */
 	uint16_t event_log[2] = { 0, 0 };

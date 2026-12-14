@@ -154,7 +154,7 @@ holding_is(elk_client_t* c, uint16_t address, uint16_t want, u32 within_ms)
 	{
 		uint16_t v = 0xFFFF;
 
-		if (elk_client_read_holding_registers(c, 1, address, 1, &v) == ELK_OK && v == want)
+		if (ts_read_holding_registers(c, 1, address, 1, &v) == ELK_OK && v == want)
 			return true;
 		if (os_now_ms() > end)
 			return false;
@@ -168,7 +168,7 @@ coil_is(elk_client_t* c, uint16_t address, bool want, u32 within_ms)
 	{
 		uint8_t v = 2;
 
-		if (elk_client_read_coils(c, 1, address, 1, &v) == ELK_OK && v == want)
+		if (ts_read_coils(c, 1, address, 1, &v) == ELK_OK && v == want)
 			return true;
 		if (os_now_ms() > end)
 			return false;
@@ -445,7 +445,7 @@ TEST(RemoteWriteAndReadReachThePlc)
 	ASSERT_EQ(elk_remote_count(primary.ctx), 1);
 
 	start = os_now_ms();
-	ASSERT_EQ(elk_client_write_coil(slave, 1, 0, true), ELK_OK);
+	ASSERT_EQ(ts_write_coil(slave, 1, 0, true), ELK_OK);
 	ASSERT_EQ(os_now_ms() - start < 150);		/* the slave answered without waiting for the PLC */
 	ASSERT_EQ(holding_is(direct, 5, 1, 2000));	/* remote-write */
 	ASSERT_EQ(coil_is(direct, 4, true, 2000));
@@ -516,7 +516,7 @@ TEST(RemoteHostRequestsFromACallbackReachThePlc)
 	ASSERT_EQ(slave != NULL && direct != NULL);
 
 	start = os_now_ms();
-	ASSERT_EQ(elk_client_write_coil(slave, 1, 0, true), ELK_OK);
+	ASSERT_EQ(ts_write_coil(slave, 1, 0, true), ELK_OK);
 	ASSERT_EQ(os_now_ms() - start < 150);		/* the callback queued, it did not wait for the PLC */
 	ASSERT_EQ(holding_is(direct, 5, 1, 2000));
 	ASSERT_EQ(coil_is(direct, 4, true, 2000));
@@ -554,9 +554,9 @@ TEST(RemoteUnreachableNeverBlocksTheSlave)
 		uint8_t		coil = 9;
 		uint16_t	age = 0;
 
-		ASSERT_EQ(elk_client_write_coil(slave, 1, 0, true), ELK_OK);
-		ASSERT_EQ(elk_client_read_coils(slave, 1, 2, 1, &coil) == ELK_OK && coil == 0);
-		ASSERT_EQ(elk_client_read_holding_registers(slave, 1, 9, 1, &age), ELK_OK);
+		ASSERT_EQ(ts_write_coil(slave, 1, 0, true), ELK_OK);
+		ASSERT_EQ(ts_read_coils(slave, 1, 2, 1, &coil) == ELK_OK && coil == 0);
+		ASSERT_EQ(ts_read_holding_registers(slave, 1, 9, 1, &age), ELK_OK);
 		if (os_now_ms() - t > worst)
 			worst = os_now_ms() - t;
 	}
@@ -589,7 +589,7 @@ TEST(RemoteDeadPortFailsFastAndRecovers)
 	slave = open_client(primary.port);
 	DEFER(ts_defer_client_close, &slave);
 	ASSERT_EQ(slave != NULL);
-	ASSERT_EQ(elk_client_write_coil(slave, 1, 0, true), ELK_OK);
+	ASSERT_EQ(ts_write_coil(slave, 1, 0, true), ELK_OK);
 	for (end = os_now_ms() + 2000; os_now_ms() < end;)
 	{
 		if (elk_remote_info(primary.ctx, "plc", &info) == ELK_OK && info.failed >= 4)
@@ -622,7 +622,7 @@ TEST(RemoteDeadPortFailsFastAndRecovers)
 	direct = open_client(plc_port);
 	DEFER(ts_defer_client_close, &direct);
 	ASSERT_EQ(direct != NULL);
-	ASSERT_EQ(elk_client_write_coil(slave, 1, 0, true), ELK_OK);
+	ASSERT_EQ(ts_write_coil(slave, 1, 0, true), ELK_OK);
 	ASSERT_EQ(holding_is(direct, 5, 1, 2000));
 	ASSERT_EQ(coil_is(slave, 2, true, 2000));
 }
@@ -700,7 +700,7 @@ TEST(RemoteDeclaredWithTheApiIsUsableFromAConfig)
 	direct = open_client(plc.port);
 	DEFER(ts_defer_client_close, &direct);
 	ASSERT_EQ(slave != NULL && direct != NULL);
-	ASSERT_EQ(elk_client_write_coil(slave, 1, 0, true), ELK_OK);
+	ASSERT_EQ(ts_write_coil(slave, 1, 0, true), ELK_OK);
 	ASSERT_EQ(holding_is(direct, 5, 9, 2000));
 }
 
@@ -757,7 +757,7 @@ TEST(GatewayDeviceFromAConfigForwardsToTheRemote)
 	c = open_client(port);
 	DEFER(ts_defer_client_close, &c);
 	ASSERT_EQ(c != NULL);
-	ASSERT_EQ(elk_client_read_holding_registers(c, 5, 3, 1, &v), ELK_OK);
+	ASSERT_EQ(ts_read_holding_registers(c, 5, 3, 1, &v), ELK_OK);
 	ASSERT_EQ(v, 77);
 }
 
@@ -802,7 +802,7 @@ TEST(GatewayConfigUsesTheIndexAfterTheRemotesTheContextHad)
 	c = open_client(gw.port);
 	DEFER(ts_defer_client_close, &c);
 	ASSERT_EQ(c != NULL);
-	ASSERT_EQ(elk_client_read_holding_registers(c, 5, 3, 1, &v), ELK_OK);
+	ASSERT_EQ(ts_read_holding_registers(c, 5, 3, 1, &v), ELK_OK);
 	ASSERT_EQ(v, 77);
 }
 
@@ -862,7 +862,7 @@ TEST(RemoteStateIsOnTheMetricsAndTheControlApi)
 
 	ASSERT_EQ(http_get(http_port, "/api/remotes", body, sizeof(body)));
 	ASSERT_EQ(strstr(body, "\"name\":\"plc\",\"ok\":false,\"age_ms\":null,\"sent\":0") != NULL);
-	ASSERT_EQ(elk_client_write_coil(slave, 1, 0, true), ELK_OK);
+	ASSERT_EQ(ts_write_coil(slave, 1, 0, true), ELK_OK);
 	for (u64 end = os_now_ms() + 2000; os_now_ms() < end; usleep(5000))
 	{
 		ASSERT_EQ(http_get(http_port, "/api/remotes", body, sizeof(body)));

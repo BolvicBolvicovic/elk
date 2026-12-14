@@ -115,8 +115,8 @@ with elk.Context() as ctx:
 
     with ctx.serve(options).start() as server:
         with elk.Client(port=1502, unit=1) as plc:
-            plc.read_holding_registers(0, 2)  # one request, so there is something to count
-            plc.read_input_registers(0, 2)
+            plc.read("holding", 0, "u16", count=2)  # one request, so there is something to count
+            plc.read("input", 0, "u16", count=2)
 
         # The same text as http://127.0.0.1:9102/metrics.
         print(server.metrics())

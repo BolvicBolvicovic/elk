@@ -127,24 +127,24 @@ pair_round_trip(elk_transport_t mode)
 	DEFER(ts_defer_client_close, &c);
 	ASSERT_EQ(elk_client_connect(c), ELK_OK);
 
-	ASSERT_EQ(elk_client_read_holding_registers(c, 1, 0, PAIR_HOLDING_COUNT, regs), ELK_OK);
+	ASSERT_EQ(ts_read_holding_registers(c, 1, 0, PAIR_HOLDING_COUNT, regs), ELK_OK);
 	for (u32 i = 0; i < PAIR_HOLDING_COUNT; i++)
 		ASSERT_EQ(regs[i], PAIR_HOLDING_BASE + i);
 
-	ASSERT_EQ(elk_client_write_register(c, 1, 0, 42), ELK_OK);
+	ASSERT_EQ(ts_write_register(c, 1, 0, 42), ELK_OK);
 	ASSERT_EQ(elk_device_read(dev, ELK_HOLDING, 0, 1, regs), ELK_OK);
 	ASSERT_EQ(regs[0], 42);
 
-	ASSERT_EQ(elk_client_write_registers(c, 1, 2, 2, w), ELK_OK);
+	ASSERT_EQ(ts_write_registers(c, 1, 2, 2, w), ELK_OK);
 	ASSERT_EQ(elk_device_read(dev, ELK_HOLDING, 2, 2, regs), ELK_OK);
 	ASSERT_EQ(regs[0], 7);
 	ASSERT_EQ(regs[1], 8);
 
-	ASSERT_EQ(elk_client_read_coils(c, 1, 0, PAIR_COIL_COUNT, coils), ELK_OK);
+	ASSERT_EQ(ts_read_coils(c, 1, 0, PAIR_COIL_COUNT, coils), ELK_OK);
 	for (u32 i = 0; i < PAIR_COIL_COUNT; i++)
 		ASSERT_EQ(coils[i], i % 2);
 
-	ASSERT_EQ(elk_client_read_holding_registers(c, 1, 900, 1, regs), ELK_ERR_EXCEPTION);
+	ASSERT_EQ(ts_read_holding_registers(c, 1, 900, 1, regs), ELK_ERR_EXCEPTION);
 	ASSERT_EQ(elk_client_last_exception(c), 2);
 }
 

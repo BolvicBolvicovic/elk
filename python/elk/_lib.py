@@ -190,6 +190,7 @@ class TargetC(ctypes.Structure):
         ("word_order", ctypes.c_int),
         ("byte_order", ctypes.c_int),
         ("length", ctypes.c_uint32),
+        ("count", ctypes.c_uint32),
     ]
 
 
@@ -655,18 +656,6 @@ _sig("elk_client_last_error", _c.c_char_p, _ptr)
 _sig("elk_client_last_exception", _c.c_uint8, _ptr)
 _sig("elk_client_connect", _c.c_int, _ptr)
 _sig("elk_client_request", _c.c_int, _ptr, _p(RequestC))
-_sig("elk_client_read_coils", _c.c_int, _ptr, _c.c_uint8, _c.c_uint16, _c.c_uint16, _p(_c.c_uint8))
-_sig("elk_client_read_discrete_inputs", _c.c_int, _ptr, _c.c_uint8, _c.c_uint16, _c.c_uint16,
-     _p(_c.c_uint8))
-_sig("elk_client_read_holding_registers", _c.c_int, _ptr, _c.c_uint8, _c.c_uint16, _c.c_uint16,
-     _p(_c.c_uint16))
-_sig("elk_client_read_input_registers", _c.c_int, _ptr, _c.c_uint8, _c.c_uint16, _c.c_uint16,
-     _p(_c.c_uint16))
-_sig("elk_client_write_coil", _c.c_int, _ptr, _c.c_uint8, _c.c_uint16, _c.c_bool)
-_sig("elk_client_write_register", _c.c_int, _ptr, _c.c_uint8, _c.c_uint16, _c.c_uint16)
-_sig("elk_client_write_coils", _c.c_int, _ptr, _c.c_uint8, _c.c_uint16, _c.c_uint16, _p(_c.c_uint8))
-_sig("elk_client_write_registers", _c.c_int, _ptr, _c.c_uint8, _c.c_uint16, _c.c_uint16,
-     _p(_c.c_uint16))
 _sig("elk_client_mask_write_register", _c.c_int, _ptr, _c.c_uint8, _c.c_uint16, _c.c_uint16,
      _c.c_uint16)
 _sig("elk_client_read_write_registers", _c.c_int, _ptr, _c.c_uint8, _c.c_uint16, _c.c_uint16,

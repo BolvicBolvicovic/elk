@@ -548,7 +548,7 @@ TEST(ClientByteTimeout)
 	c = raw_client(&raw, 3000, 100);
 	ASSERT_EQ(c != NULL);
 	start = os_now_ms();
-	ASSERT_EQ(elk_client_read_holding_registers(c, 1, 0, 1, &v), ELK_ERR_TIMEOUT);
+	ASSERT_EQ(ts_read_holding_registers(c, 1, 0, 1, &v), ELK_ERR_TIMEOUT);
 	ASSERT_EQ(os_now_ms() - start < 450);
 	ASSERT_EQ(strstr(elk_client_last_error(c), "stalled") != NULL);
 	raw_stop(&raw);
@@ -561,7 +561,7 @@ TEST(ClientByteTimeout)
 		raw.stall_ms = 200;
 		ASSERT_EQ(raw_start(&raw));
 		c = raw_client(&raw, 3000, byte_timeout);
-		ASSERT_EQ(elk_client_read_holding_registers(c, 1, 0, 1, &v) == ELK_OK && v == 0x2A);
+		ASSERT_EQ(ts_read_holding_registers(c, 1, 0, 1, &v) == ELK_OK && v == 0x2A);
 		raw_stop(&raw);
 	}
 
@@ -571,7 +571,7 @@ TEST(ClientByteTimeout)
 	ASSERT_EQ(raw_start(&raw));
 	c = raw_client(&raw, 3000, 50);
 	v = 0;
-	ASSERT_EQ(elk_client_read_holding_registers(c, 1, 0, 1, &v) == ELK_OK && v == 0x2A);
+	ASSERT_EQ(ts_read_holding_registers(c, 1, 0, 1, &v) == ELK_OK && v == 0x2A);
 	raw_stop(&raw);
 }
 
@@ -591,13 +591,13 @@ TEST(ClientHostNames)
 	o.timeout_ms = 1000;
 	ASSERT_EQ(elk_client_open(&o, &c), ELK_OK);
 	DEFER(ts_defer_client_close, &c);
-	ASSERT_EQ(elk_client_read_holding_registers(c, 1, 3, 1, &v) == ELK_OK && v == 103);
-	ASSERT_EQ(elk_client_read_holding_registers(c, 1, 4, 1, &v) == ELK_OK && v == 104);
+	ASSERT_EQ(ts_read_holding_registers(c, 1, 3, 1, &v) == ELK_OK && v == 103);
+	ASSERT_EQ(ts_read_holding_registers(c, 1, 4, 1, &v) == ELK_OK && v == 104);
 
 	o.address = "LocalHost";
 	ts_defer_client_close(&c);
 	ASSERT_EQ(elk_client_open(&o, &c), ELK_OK);
-	ASSERT_EQ(elk_client_read_holding_registers(c, 1, 3, 1, &v) == ELK_OK && v == 103);
+	ASSERT_EQ(ts_read_holding_registers(c, 1, 3, 1, &v) == ELK_OK && v == 103);
 
 	/* Resolution happens at connect time: opening a client for an unknown name works. */
 	o.address = "no-such-host.invalid";
@@ -671,7 +671,7 @@ TEST(ClientTlsRejectsWhatItCannotTrust)
 	o.tls_ca_file = TLS_CLIENT_CERT;
 	ASSERT_EQ(elk_client_open(&o, &c), ELK_OK);
 	DEFER(ts_defer_client_close, &c);
-	ASSERT_EQ(elk_client_read_holding_registers(c, 1, 0, 1, &v), ELK_ERR_IO);
+	ASSERT_EQ(ts_read_holding_registers(c, 1, 0, 1, &v), ELK_ERR_IO);
 	ASSERT_EQ(strstr(elk_client_last_error(c), "certificate verify failed") != NULL);
 
 	/* A name the certificate does not carry. */
@@ -679,14 +679,14 @@ TEST(ClientTlsRejectsWhatItCannotTrust)
 	o.tls_server_name = "wrong.example";
 	ts_defer_client_close(&c);
 	ASSERT_EQ(elk_client_open(&o, &c), ELK_OK);
-	ASSERT_EQ(elk_client_read_holding_registers(c, 1, 0, 1, &v), ELK_ERR_IO);
+	ASSERT_EQ(ts_read_holding_registers(c, 1, 0, 1, &v), ELK_ERR_IO);
 	ASSERT_EQ(strstr(elk_client_last_error(c), "hostname mismatch") != NULL);
 
 	/* ... which is fine when verification is off. */
 	o.tls_verify = false;
 	ts_defer_client_close(&c);
 	ASSERT_EQ(elk_client_open(&o, &c), ELK_OK);
-	ASSERT_EQ(elk_client_read_holding_registers(c, 1, 0, 1, &v) == ELK_OK && v == 100);
+	ASSERT_EQ(ts_read_holding_registers(c, 1, 0, 1, &v) == ELK_OK && v == 100);
 
 	/* The endpoint requires a client certificate and this client has none. */
 	o = tls_options(&fixture);
@@ -694,7 +694,7 @@ TEST(ClientTlsRejectsWhatItCannotTrust)
 	o.tls_key_file  = NULL;
 	ts_defer_client_close(&c);
 	ASSERT_EQ(elk_client_open(&o, &c), ELK_OK);
-	ASSERT_EQ(elk_client_read_holding_registers(c, 1, 0, 1, &v), ELK_ERR_IO);
+	ASSERT_EQ(ts_read_holding_registers(c, 1, 0, 1, &v), ELK_ERR_IO);
 	ASSERT_EQ(elk_client_last_error(c)[0] != '\0');
 
 	/* Missing or invalid files fail the open. */
@@ -721,7 +721,7 @@ TEST(ClientTlsAgainstPlainServerFailsCleanly)
 	o.timeout_ms = 500;
 	ASSERT_EQ(elk_client_open(&o, &c), ELK_OK);
 	DEFER(ts_defer_client_close, &c);
-	r = elk_client_read_holding_registers(c, 1, 0, 1, &v);
+	r = ts_read_holding_registers(c, 1, 0, 1, &v);
 	ASSERT_EQ(r == ELK_ERR_IO || r == ELK_ERR_TIMEOUT);
 }
 

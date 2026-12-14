@@ -232,42 +232,42 @@ exercise_all_calls(elk_client_t* c)
 	size_t		n = 0;
 	uint8_t		reply[8];
 
-	ASSERT_EQ(elk_client_read_holding_registers(c, 1, 0, 5, regs), ELK_OK);
+	ASSERT_EQ(ts_read_holding_registers(c, 1, 0, 5, regs), ELK_OK);
 	for (int i = 0; i < 5; i++)
 		ASSERT_EQ(regs[i], 100 + i);
-	ASSERT_EQ(elk_client_read_input_registers(c, 1, 1, 3, regs), ELK_OK);
+	ASSERT_EQ(ts_read_input_registers(c, 1, 1, 3, regs), ELK_OK);
 	ASSERT_EQ(regs[0] == 201 && regs[1] == 202 && regs[2] == 203);
-	ASSERT_EQ(elk_client_read_coils(c, 1, 0, COIL_COUNT, bits), ELK_OK);
+	ASSERT_EQ(ts_read_coils(c, 1, 0, COIL_COUNT, bits), ELK_OK);
 	for (int i = 0; i < COIL_COUNT; i++)
 		ASSERT_EQ(bits[i], (i & 1));
-	ASSERT_EQ(elk_client_read_discrete_inputs(c, 1, 0, 8, bits), ELK_OK);
+	ASSERT_EQ(ts_read_discrete_inputs(c, 1, 0, 8, bits), ELK_OK);
 	for (int i = 0; i < 8; i++)
 		ASSERT_EQ(bits[i], !(i & 1));
 
-	ASSERT_EQ(elk_client_write_coil(c, 1, 0, true), ELK_OK);
-	ASSERT_EQ(elk_client_read_coils(c, 1, 0, 2, bits), ELK_OK);
+	ASSERT_EQ(ts_write_coil(c, 1, 0, true), ELK_OK);
+	ASSERT_EQ(ts_read_coils(c, 1, 0, 2, bits), ELK_OK);
 	ASSERT_EQ(bits[0] == 1 && bits[1] == 1);
-	ASSERT_EQ(elk_client_write_register(c, 1, 0, 0xBEEF), ELK_OK);
-	ASSERT_EQ(elk_client_read_holding_registers(c, 1, 0, 1, regs), ELK_OK);
+	ASSERT_EQ(ts_write_register(c, 1, 0, 0xBEEF), ELK_OK);
+	ASSERT_EQ(ts_read_holding_registers(c, 1, 0, 1, regs), ELK_OK);
 	ASSERT_EQ(regs[0], 0xBEEF);
 
 	{
 		uint8_t on[11] = { 1, 0, 1, 1, 0, 0, 0, 1, 1, 1, 0 };
 
-		ASSERT_EQ(elk_client_write_coils(c, 1, 2, 11, on), ELK_OK);
-		ASSERT_EQ(elk_client_read_coils(c, 1, 2, 11, bits), ELK_OK);
+		ASSERT_EQ(ts_write_coils(c, 1, 2, 11, on), ELK_OK);
+		ASSERT_EQ(ts_read_coils(c, 1, 2, 11, bits), ELK_OK);
 		ASSERT_EQ(bits, on, 11);
 	}
 	{
 		uint16_t w[3] = { 11, 22, 33 };
 
-		ASSERT_EQ(elk_client_write_registers(c, 1, 10, 3, w), ELK_OK);
-		ASSERT_EQ(elk_client_read_holding_registers(c, 1, 10, 3, regs), ELK_OK);
+		ASSERT_EQ(ts_write_registers(c, 1, 10, 3, w), ELK_OK);
+		ASSERT_EQ(ts_read_holding_registers(c, 1, 10, 3, regs), ELK_OK);
 		ASSERT_EQ(regs, w, sizeof(w));
 	}
-	ASSERT_EQ(elk_client_write_register(c, 1, 20, 0x00F0), ELK_OK);
+	ASSERT_EQ(ts_write_register(c, 1, 20, 0x00F0), ELK_OK);
 	ASSERT_EQ(elk_client_mask_write_register(c, 1, 20, 0x00FF, 0x0F00), ELK_OK);
-	ASSERT_EQ(elk_client_read_holding_registers(c, 1, 20, 1, regs), ELK_OK);
+	ASSERT_EQ(ts_read_holding_registers(c, 1, 20, 1, regs), ELK_OK);
 	ASSERT_EQ(regs[0], 0x0FF0);
 	{
 		uint16_t w[2] = { 7, 8 };
@@ -348,17 +348,17 @@ TEST(ClientArgumentChecks)
 	elk_client_open(&o, &c);
 	DEFER(ts_defer_client_close, &c);
 	ASSERT_EQ(c != NULL);
-	ASSERT_EQ(elk_client_read_holding_registers(c, 1, 0, 0, regs), ELK_ERR_INVALID);
-	ASSERT_EQ(elk_client_read_holding_registers(c, 1, 0, 126, regs), ELK_ERR_INVALID);
-	ASSERT_EQ(elk_client_read_holding_registers(c, 0, 0, 1, regs), ELK_ERR_INVALID);
+	ASSERT_EQ(ts_read_holding_registers(c, 1, 0, 0, regs), ELK_ERR_INVALID);
+	ASSERT_EQ(ts_read_holding_registers(c, 1, 0, 126, regs), ELK_ERR_INVALID);
+	ASSERT_EQ(ts_read_holding_registers(c, 0, 0, 1, regs), ELK_ERR_INVALID);
 	ASSERT_EQ(strlen(elk_client_last_error(c)) > 0);
-	ASSERT_EQ(elk_client_read_coils(c, 1, 0, 2001, bits), ELK_ERR_INVALID);
-	ASSERT_EQ(elk_client_write_registers(c, 1, 0, 124, regs), ELK_ERR_INVALID);
-	ASSERT_EQ(elk_client_write_coils(c, 1, 0, 1969, bits), ELK_ERR_INVALID);
+	ASSERT_EQ(ts_read_coils(c, 1, 0, 2001, bits), ELK_ERR_INVALID);
+	ASSERT_EQ(ts_write_registers(c, 1, 0, 124, regs), ELK_ERR_INVALID);
+	ASSERT_EQ(ts_write_coils(c, 1, 0, 1969, bits), ELK_ERR_INVALID);
 	ASSERT_EQ(ask(c, 0, NULL, 0, NULL, 0, &n), ELK_ERR_INVALID);
 	ASSERT_EQ(n, 0);
 	ASSERT_EQ(elk_client_request(c, NULL), ELK_ERR_INVALID);
-	ASSERT_EQ(elk_client_read_coils(NULL, 1, 0, 1, bits), ELK_ERR_INVALID);
+	ASSERT_EQ(ts_read_coils(NULL, 1, 0, 1, bits), ELK_ERR_INVALID);
 	/* nothing was sent, so no endpoint was ever reached */
 }
 
@@ -413,13 +413,13 @@ TEST(ClientExceptionReply)
 	c = client_for(&fixture, 0);
 	DEFER(ts_defer_client_close, &c);
 	ASSERT_EQ(c != NULL);
-	ASSERT_EQ(elk_client_read_holding_registers(c, 1, 5000, 1, regs), ELK_ERR_EXCEPTION);
+	ASSERT_EQ(ts_read_holding_registers(c, 1, 5000, 1, regs), ELK_ERR_EXCEPTION);
 	ASSERT_EQ(elk_client_last_exception(c), 2);
 	ASSERT_EQ(strstr(elk_client_last_error(c), "exception 0x02") != NULL);
 	/* an exception is an answer: the connection stays usable */
-	ASSERT_EQ(elk_client_read_holding_registers(c, 1, 1, 1, regs) == ELK_OK && regs[0] == 101);
-	ASSERT_EQ(elk_client_write_register(c, 1, 5000, 1), ELK_ERR_EXCEPTION);
-	ASSERT_EQ(elk_client_read_holding_registers(c, 9, 0, 1, regs), ELK_ERR_EXCEPTION);
+	ASSERT_EQ(ts_read_holding_registers(c, 1, 1, 1, regs) == ELK_OK && regs[0] == 101);
+	ASSERT_EQ(ts_write_register(c, 1, 5000, 1), ELK_ERR_EXCEPTION);
+	ASSERT_EQ(ts_read_holding_registers(c, 9, 0, 1, regs), ELK_ERR_EXCEPTION);
 	ASSERT_EQ(elk_client_last_exception(c), 11);	/* unknown unit: gateway target */
 	ASSERT_EQ(ask(c, 0x7F, NULL, 0, reply, sizeof(reply), &n), ELK_ERR_EXCEPTION);
 	ASSERT_EQ(elk_client_last_exception(c) == 1 && n == 0);
@@ -446,7 +446,7 @@ TEST(ClientTimeoutRetriesAndRecovery)
 	ASSERT_EQ(atomic_load(&fixture.silent_hits), 3);	/* the call and its two retries */
 	ASSERT_EQ(strstr(elk_client_last_error(c), "no reply") != NULL);
 	/* the connection was dropped with the timeout, so the next call reconnects and works */
-	ASSERT_EQ(elk_client_read_holding_registers(c, 1, 2, 1, regs) == ELK_OK && regs[0] == 102);
+	ASSERT_EQ(ts_read_holding_registers(c, 1, 2, 1, regs) == ELK_OK && regs[0] == 102);
 
 	/* retries are per call: 1 + 5 attempts */
 	ts_defer_client_close(&c);
@@ -467,7 +467,7 @@ TEST(ClientUdpTimeoutThenWorks)
 	c = client_for(&fixture, 0);
 	DEFER(ts_defer_client_close, &c);
 	ASSERT_EQ(ask(c, SILENT_FC, NULL, 0, NULL, 0, &n), ELK_ERR_TIMEOUT);
-	ASSERT_EQ(elk_client_read_holding_registers(c, 1, 3, 1, regs) == ELK_OK && regs[0] == 103);
+	ASSERT_EQ(ts_read_holding_registers(c, 1, 3, 1, regs) == ELK_OK && regs[0] == 103);
 }
 
 TEST(ClientReconnectsAfterServerRestart)
@@ -480,18 +480,18 @@ TEST(ClientReconnectsAfterServerRestart)
 	ASSERT_EQ(fx_start(&fixture, ELK_TRANSPORT_TCP));
 	c = client_for(&fixture, 0);
 	DEFER(ts_defer_client_close, &c);
-	ASSERT_EQ(elk_client_read_holding_registers(c, 1, 0, 1, regs), ELK_OK);
+	ASSERT_EQ(ts_read_holding_registers(c, 1, 0, 1, regs), ELK_OK);
 
 	server_down(&fixture);
-	ASSERT_EQ(elk_client_read_holding_registers(c, 1, 0, 1, regs), ELK_ERR_IO);
+	ASSERT_EQ(ts_read_holding_registers(c, 1, 0, 1, regs), ELK_ERR_IO);
 	ASSERT_EQ(strlen(elk_client_last_error(c)) > 0);
 	/* nobody listens: connecting fails too, and says so */
-	ASSERT_EQ(elk_client_read_holding_registers(c, 1, 0, 1, regs), ELK_ERR_IO);
+	ASSERT_EQ(ts_read_holding_registers(c, 1, 0, 1, regs), ELK_ERR_IO);
 	ASSERT_EQ(elk_client_connect(c), ELK_ERR_IO);
 	ASSERT_EQ(strstr(elk_client_last_error(c), "connect") != NULL);
 
 	ASSERT_EQ(server_up(&fixture));
-	ASSERT_EQ(elk_client_read_holding_registers(c, 1, 4, 1, regs) == ELK_OK && regs[0] == 104);
+	ASSERT_EQ(ts_read_holding_registers(c, 1, 4, 1, regs) == ELK_OK && regs[0] == 104);
 }
 
 TEST(ClientRawRequestAndBroadcast)
@@ -516,8 +516,8 @@ TEST(ClientRawRequestAndBroadcast)
 	ASSERT_EQ(n, 0);
 	ASSERT_EQ(ask(c, CUSTOM_FC, data, 253, reply, sizeof(reply), &n), ELK_ERR_INVALID);
 	/* unit 0 broadcasts on RTU: sent, nothing awaited, nothing executed (broadcast-execute is off) */
-	ASSERT_EQ(elk_client_write_register(c, 0, 0, 1), ELK_OK);
-	ASSERT_EQ(elk_client_read_holding_registers(c, 1, 0, 1, regs) == ELK_OK && regs[0] == 100);
+	ASSERT_EQ(ts_write_register(c, 0, 0, 1), ELK_OK);
+	ASSERT_EQ(ts_read_holding_registers(c, 1, 0, 1, regs) == ELK_OK && regs[0] == 100);
 }
 
 /* A client over a serial line: the endpoint's PTY slave is a device path. */
@@ -557,11 +557,11 @@ serial_round_trip(elk_transport_t server_mode, elk_transport_t client_mode)
 	elk_client_open(&co, &c);
 	DEFER(ts_defer_client_close, &c);
 	ASSERT_EQ(c != NULL);
-	ASSERT_EQ(elk_client_read_holding_registers(c, 1, 0, 2, regs), ELK_OK);
+	ASSERT_EQ(ts_read_holding_registers(c, 1, 0, 2, regs), ELK_OK);
 	ASSERT_EQ(regs[0] == 4242 && regs[1] == 4242);
-	ASSERT_EQ(elk_client_write_registers(c, 1, 1, 1, &w), ELK_OK);
-	ASSERT_EQ(elk_client_read_holding_registers(c, 1, 0, 2, regs) == ELK_OK && regs[1] == 77);
-	ASSERT_EQ(elk_client_read_holding_registers(c, 1, 900, 1, regs), ELK_ERR_EXCEPTION);
+	ASSERT_EQ(ts_write_registers(c, 1, 1, 1, &w), ELK_OK);
+	ASSERT_EQ(ts_read_holding_registers(c, 1, 0, 2, regs) == ELK_OK && regs[1] == 77);
+	ASSERT_EQ(ts_read_holding_registers(c, 1, 900, 1, regs), ELK_ERR_EXCEPTION);
 	ASSERT_EQ(elk_client_last_exception(c), 2);
 }
 
@@ -610,9 +610,9 @@ TEST(ClientIsIndependentOfAnyContext)
 	DEFER(ts_defer_client_close, &a);
 	b = client_for(&fixture, 0);
 	DEFER(ts_defer_client_close, &b);
-	ASSERT_EQ(elk_client_read_holding_registers(a, 1, 6, 1, x) == ELK_OK && x[0] == 106);
-	ASSERT_EQ(elk_client_read_holding_registers(b, 1, 7, 1, y) == ELK_OK && y[0] == 107);
-	ASSERT_EQ(elk_client_read_holding_registers(a, 1, 6, 1, x), ELK_OK);
+	ASSERT_EQ(ts_read_holding_registers(a, 1, 6, 1, x) == ELK_OK && x[0] == 106);
+	ASSERT_EQ(ts_read_holding_registers(b, 1, 7, 1, y) == ELK_OK && y[0] == 107);
+	ASSERT_EQ(ts_read_holding_registers(a, 1, 6, 1, x), ELK_OK);
 }
 
 /* A target on the fixture: where a value is and how it is encoded. */
@@ -756,6 +756,77 @@ TEST(ClientWritesEveryTypeAsAValue)
 	ASSERT_EQ(elk_client_write(c, 1, &t, &v), ELK_OK);
 	ASSERT_EQ(elk_client_read(c, 1, &t, &back), ELK_OK);
 	ASSERT_EQ(!back.value.as_bool);
+}
+
+TEST(ClientValueCallsMoveBlocksWithCount)
+{
+	elk_client_t*	c;
+	fx_t		fixture = { 0 };
+	elk_value_t	v[4];
+	elk_value_t	big[130];
+	elk_target_t	t;
+
+	DEFER(fx_stop, &fixture);
+	ASSERT_EQ(fx_start(&fixture, ELK_TRANSPORT_TCP));
+	c = client_for(&fixture, 0);
+	DEFER(ts_defer_client_close, &c);
+
+	/* A block of raw registers is U16 with a count: holding 0-3 are 100-103. */
+	t = target(ELK_HOLDING, 0, ELK_TYPE_U16);
+	t.count = 4;
+	ASSERT_EQ(elk_client_read(c, 1, &t, v), ELK_OK);
+	for (int i = 0; i < 4; i++)
+		ASSERT_EQ(v[i].value.as_u16, 100 + i);
+
+	/* Bits: coils 0-3 are off, on, off, on. */
+	t = target(ELK_COIL, 0, ELK_TYPE_BOOL);
+	t.count = 4;
+	ASSERT_EQ(elk_client_read(c, 1, &t, v), ELK_OK);
+	ASSERT_EQ(v[0].type, ELK_TYPE_BOOL);
+	ASSERT_EQ(!v[0].value.as_bool);
+	ASSERT_EQ(v[1].value.as_bool);
+
+	/* A block of two-register values, written then read back. */
+	t = target(ELK_HOLDING, 4, ELK_TYPE_U32);
+	t.count = 2;
+	v[0] = (elk_value_t)ELK_U32(70000);
+	v[1] = (elk_value_t)ELK_U32(4000000000u);
+	ASSERT_EQ(elk_client_write(c, 1, &t, v), ELK_OK);
+	ASSERT_EQ(elk_client_read(c, 1, &t, &v[2]), ELK_OK);
+	ASSERT_EQ(v[2].value.as_u32, 70000u);
+	ASSERT_EQ(v[3].value.as_u32, 4000000000u);
+
+	/* Raw registers back, and a block of coils. */
+	t = target(ELK_HOLDING, 4, ELK_TYPE_U16);
+	t.count = 4;
+	ASSERT_EQ(elk_client_read(c, 1, &t, v), ELK_OK);
+	ASSERT_EQ(v[0].value.as_u16, 1);
+	ASSERT_EQ(v[1].value.as_u16, 0x1170);
+	t = target(ELK_COIL, 8, ELK_TYPE_BOOL);
+	t.count = 2;
+	v[0] = (elk_value_t)ELK_BOOL(true);
+	v[1] = (elk_value_t)ELK_BOOL(false);
+	ASSERT_EQ(elk_client_write(c, 1, &t, v), ELK_OK);
+	ASSERT_EQ(elk_client_read(c, 1, &t, &v[2]), ELK_OK);
+	ASSERT_EQ(v[2].value.as_bool);
+	ASSERT_EQ(!v[3].value.as_bool);
+
+	/* Refused before anything is sent: too many for one request, a string block, a bad write. */
+	t = target(ELK_HOLDING, 0, ELK_TYPE_U16);
+	t.count = 126;
+	ASSERT_EQ(elk_client_read(c, 1, &t, big), ELK_ERR_INVALID);
+	t.count = 124;
+	ASSERT_EQ(elk_client_write(c, 1, &t, big), ELK_ERR_INVALID);
+	t = target(ELK_HOLDING, 0, ELK_TYPE_U64);
+	t.count = 32;
+	ASSERT_EQ(elk_client_read(c, 1, &t, big), ELK_ERR_INVALID);
+	t = target(ELK_HOLDING, 119, ELK_TYPE_STRING);
+	t.length = 4;
+	t.count = 2;
+	ASSERT_EQ(elk_client_read(c, 1, &t, big), ELK_ERR_INVALID);
+	t = target(ELK_INPUT, 0, ELK_TYPE_U16);
+	t.count = 2;
+	ASSERT_EQ(elk_client_write(c, 1, &t, big), ELK_ERR_INVALID);
 }
 
 TEST(ClientValueCallsRefuseWhatDoesNotFit)

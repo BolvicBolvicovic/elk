@@ -47,11 +47,14 @@ void setup(elk_t* ctx)
 /* Runs every second while the playground runs. */
 void tick(void)
 {
-	uint16_t value[2] = { 0 };
+	elk_target_t setpoint_at = { .id.modbus = { ELK_HOLDING, 0 }, .type = ELK_TYPE_U16 };
+	elk_target_t level_at = { .id.modbus = { ELK_INPUT, 0 }, .type = ELK_TYPE_U16 };
+	elk_value_t setpoint;
+	elk_value_t level;
 
-	if (elk_client_read_holding_registers(client, 2, 0, 1, value) == ELK_OK &&
-	    elk_client_read_input_registers(client, 2, 0, 1, value + 1) == ELK_OK)
-		printf("setpoint %u, level %u\\n", value[0], value[1]);
+	if (elk_client_read(client, 2, &setpoint_at, &setpoint) == ELK_OK &&
+	    elk_client_read(client, 2, &level_at, &level) == ELK_OK)
+		printf("setpoint %u, level %u\\n", setpoint.value.as_u16, level.value.as_u16);
 	else
 		printf("read failed: %s\\n", elk_client_last_error(client));
 }
@@ -83,8 +86,8 @@ def setup(ctx):
 
 def tick():
     """Runs every second while the playground runs."""
-    setpoint = client.read_holding_registers(0, 1)[0]
-    temperature = client.read_input_registers(0, 1)[0]
+    setpoint = client.read("holding", 0, "u16")
+    temperature = client.read("input", 0, "u16")
     print(f"setpoint {setpoint}, temperature {temperature}")
 `;
 
