@@ -42,8 +42,9 @@ A remote shows its [state](../explanation/supervision.md#the-four-states) (`star
 faults](../library/library-endpoint-faults.md) as chips (also ones set by a config or the library;
 a chip shows the fault's percent, or "scheduled" for one that fires by its
 [schedule](../config/faults/schedule.md)) and has a **+ endpoint fault** form that sets and clears them [over the API](api/api-set-fault.md).
-A click on a device card (or its **open** button) opens that device's page. While the overview is
-shown, the graph reads
+A click on a device card (or its **open** button) opens that device's page.
+
+While the overview is shown, the graph reads
 [List devices](api/api-list-devices.md), [List remotes](api/api-list-remotes.md), [List endpoints](api/api-list-endpoints.md), [List endpoint
 faults](api/api-list-faults.md) and the [metrics](metrics/metrics.md) every second; it stops with
 **Pause**. A device page reads only its own points.
