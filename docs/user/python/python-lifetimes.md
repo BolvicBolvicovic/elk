@@ -125,7 +125,7 @@ Who runs where:
 - \ref elk::core::Endpoint::step "Endpoint.step()" does one poll iteration for a loop of our own, for example a single-threaded test that interleaves client calls and `step()`.
 - The **hooks and point callbacks** and the **log sink** run on the thread that steps the endpoint, with the lock held. The lock is reentrant, so a hook or callback may call the methods of its device. Both must be short, and must not wait for another thread that wants the context.
 - \ref elk::core::probe "probe()" blocks the caller and takes no lock, so it works while a started endpoint runs. It cannot probe an endpoint that the same thread steps.
-- Our own model thread (as above) is just another caller: it holds the lock for the duration of each call, not between them.
+- Our own model thread (as above) is another caller like any other: it holds the lock for the duration of each call, not between them.
 
 ## Shutdown
 
