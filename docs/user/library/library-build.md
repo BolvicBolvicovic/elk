@@ -1,6 +1,80 @@
 # Building from options
 
-In this chapter we create a whole context from one `elk_options_t`, instead of a sequence of `elk_add_device()`, `elk_device_add_point()` and `elk_endpoint_create()` calls. The options are plain data, so they can be `static const`. The build copies what it keeps.
+In this chapter we create a whole context from one value, an `elk_options_t`, instead of a sequence of `elk_add_device()`, `elk_device_add_point()` and `elk_endpoint_create()` calls. The options are plain data, so they can be `static const`, and the build copies what it keeps.
+
+Let's start with a complete program. It describes one device with one point and a delay fault, serves it on port 1502 and runs until you stop it:
+
+```c
+#include <elk.h>
+#include <stdio.h>
+
+static const elk_point_t points[] = {
+    {
+        .name = "temperature",
+        .id = { .modbus = { ELK_HOLDING, 0 }, .mqtt = "/temperature" },
+        .type = ELK_TYPE_F32,
+        .value.as_f32 = 21.5,
+        .readable = true,
+    },
+};
+
+static const char* const endpoint_ids[] = { "plc" };
+
+static const elk_fault_t delay = { .percent = 10, .delay_ms = 250 };
+static const elk_fault_t* const faults[ELK_FAULT_KIND_COUNT] = {
+    [ELK_FAULT_DELAY] = &delay,
+};
+
+int main(void)
+{
+    elk_endpoint_options_t endpoint = ELK_ENDPOINT_OPTIONS_INIT();
+    const elk_device_options_t devices[] = {
+        {
+            .name = "boiler",
+            .id = { .modbus = { .address = 1 }, .mqtt = "/boiler" },
+            .points = points,
+            .point_count = 1,
+            .endpoints = endpoint_ids,
+            .endpoint_count = 1,
+            .faults = faults,
+        },
+    };
+    elk_t* ctx = NULL;
+    elk_result_t result;
+
+    endpoint.id = "plc";
+    endpoint.port = 1502;
+    const elk_options_t options = {
+        .devices = devices,
+        .device_count = 1,
+        .endpoints = &endpoint,
+        .endpoint_count = 1,
+    };
+
+    result = elk_build(&ctx, &options);
+    if (result != ELK_OK) {
+        fprintf(stderr, "build: %s\n", elk_last_error(NULL));
+        return 1;
+    }
+    result = (elk_result_t)elk_run(ctx);
+    elk_destroy(ctx);
+    return result == ELK_OK ? 0 : 1;
+}
+```
+
+Build it as [Embedding elk in C](library-start.md#build-and-link) shows, run it, and read the point from another terminal:
+
+```bash
+./tools/modbus_probe.py holding 0 2 --as float32
+```
+
+```text
+[21.5]
+```
+
+The program has three parts. The point and the fault are static data; the device options tie them to the endpoint id `"plc"`; and `elk_build()` turns the whole description into a running context, or fails with a message in `elk_last_error(NULL)`. The rest of this page goes through what the description can hold.
+
+## The call
 
 ```c
 elk_result_t elk_build(elk_t** out, const elk_options_t* options);
@@ -8,7 +82,7 @@ elk_result_t elk_build(elk_t** out, const elk_options_t* options);
 
 The context is first (`&ctx`), as in every constructor of the C API. The arrays in the options are read during the call and not kept.
 
-## Options
+## What the options hold
 
 ```c
 struct elk_options_t
@@ -186,68 +260,6 @@ On failure, `Context.build()` closes the half-built context and raises `ElkError
 This is the first slice of the declarative path. It covers devices, points, device faults, endpoint bindings, endpoint options, endpoint faults and remotes, including the terminal UI interval, and the device data above.
 
 Machines and point actions are config forms only. A program gets the same effects with the point callbacks (`on_read`, `on_write`) and the device hooks.
-
-## Example
-
-Here is a complete program. It builds one device with one point and a delay fault, serves it on port 1502 and runs until stopped:
-
-```c
-#include <elk.h>
-#include <stdio.h>
-
-static const elk_point_t points[] = {
-    {
-        .name = "temperature",
-        .id = { .modbus = { ELK_HOLDING, 0 }, .mqtt = "/temperature" },
-        .type = ELK_TYPE_F32,
-        .value.as_f32 = 21.5,
-        .readable = true,
-    },
-};
-
-static const char* const endpoint_ids[] = { "plc" };
-
-static const elk_fault_t delay = { .percent = 10, .delay_ms = 250 };
-static const elk_fault_t* const faults[ELK_FAULT_KIND_COUNT] = {
-    [ELK_FAULT_DELAY] = &delay,
-};
-
-int main(void)
-{
-    elk_endpoint_options_t endpoint = ELK_ENDPOINT_OPTIONS_INIT();
-    const elk_device_options_t devices[] = {
-        {
-            .name = "boiler",
-            .id = { .modbus = { .address = 1 }, .mqtt = "/boiler" },
-            .points = points,
-            .point_count = 1,
-            .endpoints = endpoint_ids,
-            .endpoint_count = 1,
-            .faults = faults,
-        },
-    };
-    elk_t* ctx = NULL;
-    elk_result_t result;
-
-    endpoint.id = "plc";
-    endpoint.port = 1502;
-    const elk_options_t options = {
-        .devices = devices,
-        .device_count = 1,
-        .endpoints = &endpoint,
-        .endpoint_count = 1,
-    };
-
-    result = elk_build(&ctx, &options);
-    if (result != ELK_OK) {
-        fprintf(stderr, "build: %s\n", elk_last_error(NULL));
-        return 1;
-    }
-    result = (elk_result_t)elk_run(ctx);
-    elk_destroy(ctx);
-    return result == ELK_OK ? 0 : 1;
-}
-```
 
 ## Where next
 
