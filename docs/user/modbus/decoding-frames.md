@@ -8,7 +8,8 @@ elk counterpart of the message decoder that pymodbus ships. The same decoder is 
 @ref elk_decode_frame "elk_decode_frame()", and a Python one, `elk.decode_frame()`.
 
 It decodes Modbus only. elk has no decoder for the other protocol it speaks, MQTT, so a packet from a
-broker is not recognised.
+broker is not recognised: it comes out as a malformed Modbus frame, with `framing_reason: no framing
+validates; assumed the closest one`.
 
 ## Giving it frames
 
