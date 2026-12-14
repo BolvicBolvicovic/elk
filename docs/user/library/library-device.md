@@ -19,7 +19,7 @@ error = elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = unit }
 
 Every fallible call returns an @ref elk_result_t "elk_result_t": `ELK_OK`, or the reason it failed. A call that makes an object (@ref elk_create "elk_create()", @ref elk_add_device "elk_add_device()", @ref elk_endpoint_create "elk_endpoint_create()", @ref elk_client_open "elk_client_open()") hands it back through its last parameter, and sets that parameter to NULL on failure.
 
-@ref elk_add_device "elk_add_device()" fails when the name is too long or has characters other than lowercase letters, digits and `-`, and when the context already has 16 devices. The context keeps the text of the failure: @ref elk_last_error "elk_last_error(ctx)". That is why `build_device()` simply returns what `elk_add_device()` returned.
+@ref elk_add_device "elk_add_device()" fails when the name is too long or has characters other than lowercase letters, digits and `-`, and when the context already has 16 devices. The context keeps the text of the failure: @ref elk_last_error "elk_last_error(ctx)". That is why `build_device()` returns what `elk_add_device()` returned.
 
 ## Points
 
