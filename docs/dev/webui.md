@@ -51,7 +51,7 @@ which `main.js` wires. The comment at the top of each file lists its exports and
 | `writer.js` | dom, api, session | the write form |
 | `graph.js` | dom | the graph of what runs (columns of cards, the lines between them, per-card logs, clickable cards), shared with the playground |
 | `endpoint_faults.js` | dom | the endpoint fault chips and form of a server card, shared with the playground |
-| `overview.js` | dom, api, session, graph, endpoint_faults | the overview page: draws the graph from the devices, remotes, endpoint faults and metrics |
+| `overview.js` | dom, api, session, graph, endpoint_faults | the overview page: draws the graph from the devices, remotes, endpoint states, endpoint faults and metrics |
 | `poll.js` | dom, api, codec, session, table, plot, faults | the timer, the batched reads, the rate |
 | `main.js` | all | wiring, the pages (overview, or a device on `#device/UNIT`), header controls, tabs, device tiles, start-up |
 
