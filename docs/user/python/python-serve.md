@@ -95,7 +95,9 @@ It is called with `False` when the port opens, and with `True` and `False` aroun
 
 The `Endpoint` (or `Client`, or the context for a remote) keeps the callback alive. See [RS-485](../transports/transport-rtu.md#rs-485).
 
-## See also
+## Where next
+
+Once the station is served, you can probe it, move its values, and test against it. The C chapter has the same calls, and the tutorial step runs them in order.
 
 - [Serving from C](../library/library-serve.md)
 - [Tutorial step 2: Choose a protocol and serve it](../tutorial/tutorial-serve.md)
