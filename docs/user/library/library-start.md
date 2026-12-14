@@ -76,7 +76,9 @@ The options belong to the tutorial program, not to elk; they are parsed by its o
 - `--self-test` makes the program its own Modbus client: it serves the station, sends a series of requests to itself, prints one `ok` or `FAIL` line for each check and exits 0 when every check passed. The tutorial quotes those lines to show what each API call does on the wire.
 - `--config FILE` loads a config file first (see [devices and points](library-device.md#building-the-device-from-a-config-file)), `--unit N` moves the station to another unit id so it can coexist with the devices of that file, `--http PORT` turns on the web UI and `--verbose` logs every request.
 
-## See also
+## Where next
+
+The pages of this chapter take one program from an empty context to a served, simulated station. The API reference lists every call, and the tutorial runs the same program step by step.
 
 - @ref elk.h "C API reference"
 - [Using elk from Python](../python/python-start.md)
