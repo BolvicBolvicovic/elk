@@ -46,7 +46,9 @@ A device does not belong to an endpoint or to a remote. The device holds the val
 
 A program that embeds elk can ask for the health of each endpoint and remote. A test that pulls one link then does not stop the others. The state is not yet on `/metrics`, the control API or the web UI.
 
-## See also
+## Where next
+
+Endpoints and remotes carry a device to the outside. The pages below explain the device they carry, how MQTT uses a remote, and the keys that configure both.
 
 - [Devices and points](devices-and-points.md)
 - [MQTT](mqtt.md)
