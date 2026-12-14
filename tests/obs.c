@@ -196,6 +196,13 @@ TEST(ObsHttpServesHealthReadinessAndMetrics)
 		  strstr(resp, "\nelk_ready 1\n") != NULL);
 	ASSERT_EQ(http_get(&obs, port, "HEAD /metrics HTTP/1.1\r\n\r\n", resp, sizeof(resp)));
 	ASSERT_EQ(strstr(resp, "Content-Length: ") != NULL && strstr(resp, "elk_ready") == NULL);
+	/* A restart fault holds the listener closed: not ready until it reopens. */
+	obs.link.restart.down = true;
+	ASSERT_EQ(http_get(&obs, port, "GET /readyz HTTP/1.1\r\n\r\n", resp, sizeof(resp)));
+	ASSERT_EQ(strncmp(resp, "HTTP/1.1 503 ", 13) == 0);
+	ASSERT_EQ(http_get(&obs, port, "GET /metrics HTTP/1.1\r\n\r\n", resp, sizeof(resp)));
+	ASSERT_EQ(strstr(resp, "\nelk_ready 0\n") != NULL);
+	obs.link.restart.down = false;
 	ASSERT_EQ(http_get(&obs, port, "GET /other HTTP/1.1\r\n\r\n", resp, sizeof(resp)));
 	ASSERT_EQ(strncmp(resp, "HTTP/1.1 404 ", 13) == 0);
 	ASSERT_EQ(http_get(&obs, port, "POST /metrics HTTP/1.1\r\n\r\n", resp, sizeof(resp)));
