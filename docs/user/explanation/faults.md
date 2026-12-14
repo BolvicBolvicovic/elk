@@ -47,7 +47,9 @@ An endpoint can have faults too: `delay`, `drop`, `disconnect`, `corrupt` and `r
 
 When none of the kinds fits, a config can define up to four named **custom** faults, and a C or Python program can supply its own handler that runs before the request is processed. See the [config reference](../config/faults/index.md) for both.
 
-## See also
+## Where next
+
+Faults only make sense next to the device they act on. The tutorial step shows how to set them, and the page on devices explains what they change.
 
 - [Devices and points](devices-and-points.md)
 - [Tutorial, step 5: break it on purpose](../tutorial/tutorial-faults.md)
