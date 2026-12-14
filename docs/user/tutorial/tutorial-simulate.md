@@ -18,11 +18,11 @@ All routes model the same plant:
 
 ## The model
 
-Save this as `pump-station.scm`. It is the device of step 1 with live values and two *machines*. The C
+Save this as `pump-station.scm`. It is the device of steps 1 and 2 with live values and two *machines*. The C
 and Python programs below describe the same device in code and run the same process themselves.
 
 ```scheme
-; pump-station.scm - the pump station of step 1 with live values and a process behind them.
+; pump-station.scm - the pump station of steps 1 and 2 with live values and a process behind them.
 ; Machines address values by table and address, so the comments below say which point is meant.
 
 (endpoint "tcp" (transport tcp) (port 1502) (seed 7))
@@ -31,7 +31,7 @@ and Python programs below describe the same device in code and run the same proc
   (id (modbus 1))
   (note "A tank, one pump and their alarms, as the SCADA of the site sees them")
 
-  ; Holding registers, coil and discrete inputs: as in step 1.
+  ; Holding registers, coil and discrete inputs: as in step 2.
   (point "level-setpoint" (id (modbus (holding 0))) readable writable (type float32) (static 2.5)
     (unit "m") (note "level the pump holds in auto mode (registers 0 and 1)"))
   (point "mode" (id (modbus (holding 2))) readable writable (type u16) (static 1)
@@ -112,7 +112,7 @@ and Python programs below describe the same device in code and run the same proc
 #include <stdio.h>
 #include "elk.h"
 
-/* As in step 1: the points a client writes, the ones the program drives, and three that move by
+/* As in step 2: the points a client writes, the ones the program drives, and three that move by
  * themselves (outflow, motor current and the wall clock). */
 static const elk_point_t points[] = {
 	{ .name = "level-setpoint", .id = { .modbus = { ELK_HOLDING, 0 } },
@@ -268,7 +268,7 @@ main(void)
 import time
 import elk
 
-# As in step 1: the points a client writes, the ones the script drives, and three that move by
+# As in step 2: the points a client writes, the ones the script drives, and three that move by
 # themselves (outflow, motor current and the wall clock).
 points = [
     {"name": "level-setpoint", "modbus": ("holding", 0), "type": "f32", "value": 2.5,
@@ -376,12 +376,12 @@ with elk.Context.build(description) as ctx:
 ```
 
 - **Scheme / Bash.** `sine` and `noise` make the outflow wander around 40 m3/h, and `lag` makes the motor current follow the "pump running" bit like a real motor ([`sine`](../config/behaviours/sine.md), [`noise`](../config/behaviours/noise.md), [`lag`](../config/behaviours/lag.md), [`clock`](../config/behaviours/clock.md)). `(seed 7)` makes the random parts repeat on every run ([`seed`](../config/endpoint/seed.md)). The points keep the names of step 1, but a machine addresses a value by its table and address, so a comment next to each address says which point it is. The `pump` machine is the control logic: its `transition` lines read the mode, the setpoint and the coil that a client can write, and `elapsed-ms` is the time since the machine last ran, so the result does not depend on how often a client polls. See [machines](../config/machines/index.md) and [expressions](../config/machines/expressions.md).
-- **C.** The points are the same data as in step 1, and the behaviours are fields of the point: `.kind = ELK_POINT_SINE` with `.sine`, `.kind = ELK_POINT_LAG` with `.lag` (here following the discrete input 2, the "pump running" bit), and `.noise`, which also works on a static, ramp or lag point. A lag with no `gain` set has gain 1; here `.gain = 120` turns the bit into tenths of an ampere. `endpoint.seed` is the `(seed 7)` of the config, and the endpoint comes out of the same description, so `elk_endpoint_at(ctx, 0)` hands it over once @ref elk_build "elk_build()" has made the context. The machines become the loop around @ref elk_endpoint_step "elk_endpoint_step()": the program keeps their state in its own variables, reads what a client may have written with @ref elk_device_get_value "elk_device_get_value()", and publishes what the machines would set with @ref elk_device_set_value "elk_device_set_value()". Both take the table and the first address of the point.
+- **C.** The points are the same data as in steps 1 and 2, and the behaviours are fields of the point: `.kind = ELK_POINT_SINE` with `.sine`, `.kind = ELK_POINT_LAG` with `.lag` (here following the discrete input 2, the "pump running" bit), and `.noise`, which also works on a static, ramp or lag point. A lag with no `gain` set has gain 1; here `.gain = 120` turns the bit into tenths of an ampere. `endpoint.seed` is the `(seed 7)` of the config, and the endpoint comes out of the same description, so `elk_endpoint_at(ctx, 0)` hands it over once @ref elk_build "elk_build()" has made the context. The machines become the loop around @ref elk_endpoint_step "elk_endpoint_step()": the program keeps their state in its own variables, reads what a client may have written with @ref elk_device_get_value "elk_device_get_value()", and publishes what the machines would set with @ref elk_device_set_value "elk_device_set_value()". Both take the table and the first address of the point.
 - **Python.** The same, with the `Sine`, `Lag` and `Noise` classes (dicts work too) in the point dictionaries, `ctx.endpoints[0]` for the endpoint of the description, \ref elk::core::Device::get_value "Device.get_value()" and \ref elk::core::Device::set_value "Device.set_value()". The server runs on its own thread, and the loop of the script is the plant. `Ctrl-C` ends the script.
 
 If you load `pump-station.scm` with `elk_load_config()` / `Context.load_config()` in a C or Python
 program instead, you get the same station from the file, machines included: use whichever you prefer.
-The loop works the same on a device loaded from a file without machines, such as `station.scm` of step 1 (the points are there, so only the loop is yours).
+The loop works the same on a device loaded from a file without machines, such as `station.scm` of step 2 (the points are there, so only the loop is yours).
 The machines of a config advance on every step of the `elk` program, not only when a request arrives; a
 program that wants its computing to run at the moment of a request does it in an
 [access hook](../library/library-device.md#machines-and-actions-in-code) instead of its loop.
@@ -414,7 +414,7 @@ and the level climbs again. The other values:
 ```
 
 The outflow wanders around 40 and the wall clock counts seconds since 1970. (This step leaves out the
-inlet temperature ramp, the event log and the FIFO of step 1.)
+inlet temperature ramp, the event log and the FIFO of step 2.)
 
 ## Start the pump by hand
 

@@ -98,7 +98,7 @@ One device, Modbus unit id 1, named "pump-station". Addresses are protocol addre
 
 | Step | What you do |
 |---|---|
-| [1. Build the device](tutorial-device.md) | the points above, in a config and in code |
+| [1. Build the device](tutorial-device.md) | the points above, with no protocol yet, in a config and in code |
 | [2. Choose a protocol and serve it](tutorial-serve.md) | Modbus TCP or MQTT: start the server, read it with a client, publish to a broker |
 | [3. Make it behave](tutorial-simulate.md) | the tank fills and the pump runs |
 | [4. Guard clients and keep records](tutorial-guard.md) | refused writes, an event log, a FIFO, a vendor function code |
@@ -110,7 +110,7 @@ One device, Modbus unit id 1, named "pump-station". Addresses are protocol addre
 ## Run the finished station
 
 The finished config, [`examples/tutorial/pump-station.scm`](https://github.com/BolvicBolvicovic/elk/blob/main/examples/tutorial/pump-station.scm),
-is steps 1, 3, 5 and 6 together. If you want to see where you are going, run it:
+is steps 1 to 3, 5 and 6 together. If you want to see where you are going, run it:
 
 ```bash
 ./elk examples/tutorial/pump-station.scm

@@ -39,7 +39,7 @@ reference](../config/faults/index.md).
 ## The same faults from code
 
 A program that holds the device sets the same two faults with one call each. The programs load
-`station.scm` of step 1 (the faults are not in that file), set the faults and serve:
+`station.scm` of step 2 (the faults are not in that file), set the faults and serve:
 
 ```c
 /* faults.c - serve the pump station with two faults set from code. */
@@ -301,7 +301,7 @@ curl -s -X PUT -d '{"value":4.5}' localhost:9102/api/devices/1/input/0/value
 ```
 
 (With `pump-station.scm` of step 3 the high-level alarm turns on, the `pump` machine starts the pump and the
-level falls again from 4.5; with `station.scm` of step 1 it stays at 4.5.) Faults are set and cleared the same way ([set](../observability/api/api-set-fault.md),
+level falls again from 4.5; with `station.scm` of step 2 it stays at 4.5.) Faults are set and cleared the same way ([set](../observability/api/api-set-fault.md),
 [clear](../observability/api/api-clear-fault.md)). Here the test makes every answer exception 06 (endpoint
 device busy), to find out what its client does, then clears the fault:
 
