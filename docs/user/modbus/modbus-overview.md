@@ -1,6 +1,6 @@
 # Modbus support
 
-What the simulator speaks: which function codes it answers, over which transports, and what it leaves out.
+This page tells you what the simulator speaks over Modbus: which function codes it answers, over which transports, and what it leaves out. Read it when you need to know whether your client will get an answer.
 
 elk answers 19 function codes on [ten transports](../transports/transports.md).
 Everything else gets exception 01, unless a device defines the code itself with a
