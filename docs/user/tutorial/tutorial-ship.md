@@ -2,6 +2,8 @@
 
 > **Summary:** Stop the station cleanly on Ctrl-C or on a shutdown, let a second thread update it while the server runs, and run the config route in a container.
 
+In this last step we make the station behave well as a process: it stops when it is told to, it can be updated from another thread while it serves, and it runs in a container where a test environment or a CI job can start it. At the end you can hand the station to someone who has never seen this tutorial.
+
 ## Stopping
 
 The `elk` program stops on SIGINT (Ctrl-C) and SIGTERM with exit status 0, which is what `docker stop`
@@ -227,7 +229,7 @@ stop rules above.
 
 ## Where next
 
-Congratulations: you have built a pumping station, served it, made it behave, guarded it, broken it, watched it, tested against it and shipped it. Here is where to go from here.
+You have built a pumping station, served it, made it behave, guarded it, broken it, watched it, tested against it and shipped it. Here is where to go from here, by what you want to do next.
 
 - Send the same values to an MQTT broker as well, with [Publish a device to MQTT](../mqtt-publish.md).
 - Start from a [profile](../profiles/using-profiles.md) instead of a blank file, or [import a register map](../import/import-overview.md) from a CSV.
