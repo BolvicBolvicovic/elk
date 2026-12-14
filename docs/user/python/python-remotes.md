@@ -105,6 +105,6 @@ remote plc starting -> down connect 127.0.0.1:1502: Connection refused
 
 A remote is a server your station calls out to. The config page lists its options, the client page shows the same calls made by hand, and the C chapter has the C version.
 
-- [Remotes](../config/remote/index.md)
-- [Reading and writing a Modbus server from Python](python-client.md)
-- [C](../library/library-remotes.md)
+- [Remotes](../config/remote/index.md) lists the options and the statements of a config.
+- [Reading and writing a Modbus server from Python](python-client.md) shows the client calls that a remote makes for you.
+- [Remotes in C](../library/library-remotes.md) has the same calls in C.
