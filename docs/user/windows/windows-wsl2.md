@@ -37,15 +37,11 @@ make python
 pip install ./python
 ```
 
-## Next
-
-- [Reaching elk from Windows](windows-networking.md): the default `address` only accepts local
-  clients, and a Windows program is not the same machine as WSL2 in every network transport.
-- [Serial devices](windows-serial.md)
-
 ## Where next
 
-From here elk is a Linux program in a Linux shell. The build page covers the options, and the route page shows the other ways to run it on Windows.
+From here elk is a Linux program in a Linux shell. The default `address` only accepts local clients, and a Windows program is not the same machine as WSL2 in every network transport, so the next page matters if you connect from Windows.
 
-- [Running elk on Windows](windows-route.md)
-- [Build from source](../building.md)
+- [Reaching elk from Windows](windows-networking.md) says which `address` to use and which to connect to.
+- [Serial devices](windows-serial.md) covers a USB serial adapter attached to WSL.
+- [Running elk on Windows](windows-route.md) shows the other ways to run it.
+- [Build from source](../building.md) lists the build options.
