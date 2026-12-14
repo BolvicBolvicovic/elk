@@ -8,23 +8,100 @@ broker. Each section stands alone, and you can follow either or both.
 
 ## Modbus TCP
 
-### Start the server
+### Give the points their places
 
-Add the `(endpoint ...)` to the end of `station.scm`. It says where to listen and with which transport
-(Modbus TCP here). The default, and what the line writes out, is `127.0.0.1` port 1502: only this computer
-can connect. Use the address `0.0.0.0` only when you want other computers to reach the station. The device
-lists no endpoint, so the endpoint of the file serves it.
+A Modbus client sees a device only through four tables of up to 65536 addresses each (coils and discrete
+inputs, which are on/off, and input and holding registers, which are 16-bit) plus, for the function codes
+that are not tables, file records and FIFO queues. Only what we place exists: every other address is
+undefined, and a client that touches it gets Modbus exception 02 (illegal data address). A device is reached
+through its unit id, the address a client puts in its requests. So the file of step 1 changes in these
+places, with the table and address of every point taken from the map of the
+[start page](tutorial-start.md#the-station):
+
+- The device gets `(id (modbus 1))`, its unit id.
+- Each point gets `(id (modbus (TABLE ADDRESS)))`. A float32 takes two registers (the high word comes
+  first, the usual layout), so the setpoint occupies holding 0 and 1.
+- `readable` lets a client read the point, and `writable` (coils and holding registers only) lets it
+  change it. Without them a client can neither read nor write the point; the site name is readable only, so
+  a client that writes it gets exception 02. The bits are coils and discrete inputs, which are on/off
+  already, so they lose their `(type bool)`.
+- The event log is *file* 1 and the alarm history the *FIFO* queue 0, records that clients read with
+  function codes 0x14, 0x15 and 0x18 ([`file`](../config/device/file.md), [`fifo`](../config/device/fifo.md)).
+- The `(endpoint ...)` at the end says where to listen and with which transport (Modbus TCP here).
+
+Here is the whole file. Save it as `station.scm` over the file of step 1, even if you follow the C or
+Python route: the later steps load it.
 
 ```scheme
+; station.scm - the pump station, for Modbus TCP.
+; Addresses are Modbus addresses, counted from 0: address 0 of the holding table is the
+; register a PLC manual calls 40001.
+
+(device "pump-station"
+  (id (modbus 1))
+  (note "A tank, one pump and their alarms, as the SCADA of the site sees them")
+
+  ; Settings: a client can read and write them.
+  (point "level-setpoint" (id (modbus (holding 0))) readable writable (type float32) (static 2.5)
+    (unit "m") (note "level the pump holds in auto mode (registers 0 and 1)"))
+  (point "mode" (id (modbus (holding 2))) readable writable (type u16) (static 1)
+    (range (min 0) (max 2)) (note "0 off, 1 auto, 2 manual"))
+  (point "site-name" (id (modbus (holding 10))) readable (type string) (length 8) (static "NORTH-01")
+    (note "8 registers of two characters, read-only"))
+
+  ; Command: an on/off point a client can switch.
+  (point "run-command" (id (modbus (coil 0))) readable writable
+    (note "starts and stops the pump in manual mode"))
+
+  ; Alarms and status: on/off points a client can only read.
+  (point "high-level-alarm" (id (modbus (discrete 0))) readable)
+  (point "low-level-alarm" (id (modbus (discrete 1))) readable)
+  (point "pump-running" (id (modbus (discrete 2))) readable)
+
+  ; Measurements: a client can only read them.
+  (point "tank-level" (id (modbus (input 0))) readable (type float32) (static 2.5)
+    (unit "m") (note "registers 0 and 1"))
+  (point "outflow" (id (modbus (input 2))) readable (type float32) (static 40)
+    (unit "m3/h") (note "registers 2 and 3"))
+  (point "motor-current" (id (modbus (input 4))) readable (type u16) (static 0)
+    (note "tenths of an ampere"))
+  (point "run-seconds" (id (modbus (input 10))) readable (type u32) (static 0)
+    (unit "s") (note "pump run time, registers 10 and 11"))
+
+  ; Moves by itself, without any code of yours: from 12 to 18 and back, 0.5 degrees per second.
+  (point "inlet-temperature" (id (modbus (input 6))) readable (type float32)
+    (ramp (from 12) (to 18) (step 0.5) (every-ms 1000) (mode bounce))
+    (unit "degC") (note "registers 6 and 7"))
+
+  ; Seconds since 1 January 1970.
+  (point "wall-clock" (id (modbus (input 20))) readable (type u32) (clock unix)
+    (note "registers 20 and 21"))
+
+  ; Event log: file 1 has the records 0 and 1.
+  (file 1 (record 0 0 0))
+
+  ; Alarm history: FIFO 0, empty to start with.
+  (fifo 0 (values)))
+
 (endpoint "tcp" (transport tcp) (port 1502))
 ```
+
+In C and Python the same changes are the `id`, `readable` and `read_only` fields and the `file_records` and
+`fifos` of the device description ([points in C](../library/library-device.md), [points in
+Python](../python/python-device.md)); the programs of the next steps load the file instead.
+
+### Start the server
+
+The endpoint of `station.scm` says where to listen. The default, and what the line writes out, is `127.0.0.1`
+port 1502: only this computer can connect. Use the address `0.0.0.0` only when you want other computers to
+reach the station. The device lists no endpoint, so the endpoint of the file serves it.
 
 ```bash
 ./elk station.scm
 ```
 
 ```c
-/* serve.c - serve the pump station of step 1 over Modbus TCP until the process is killed. */
+/* serve.c - serve the pump station over Modbus TCP until the process is killed. */
 #include <stdio.h>
 #include "elk.h"
 
@@ -40,8 +117,8 @@ main(void)
 		return 1;
 	}
 
-	/* Load the device and the (endpoint ...) of station.scm: the same device the code of
-	 * step 1 builds, served on Modbus TCP, port 1502, from this computer only. */
+	/* Load the device and the (endpoint ...) of station.scm: the device of step 1 with the
+	 * places of this step, served on Modbus TCP, port 1502, from this computer only. */
 	if (elk_load_config(ctx, "station.scm") != ELK_OK
 	    || elk_endpoint_create_from_config(ctx, &server) != ELK_OK)
 	{
@@ -63,12 +140,12 @@ main(void)
 ```
 
 ```python
-# serve.py - serve the pump station of step 1 and read it with a Modbus client.
+# serve.py - serve the pump station and read it with a Modbus client.
 import elk
 
 with elk.Context() as ctx:
-    # Load the device and the (endpoint ...) of station.scm: the same device the code of
-    # step 1 builds, served on Modbus TCP, port 1502, from this computer only.
+    # Load the device and the (endpoint ...) of station.scm: the device of step 1 with the
+    # places of this step, served on Modbus TCP, port 1502, from this computer only.
     ctx.load_config("station.scm")
     server = ctx.serve_config()
 
@@ -228,23 +305,22 @@ steps the server must not call it: use `elk --health`, or call it from another p
 
 ## MQTT
 
-The data logger of our team reads from an MQTT broker. The device does not change: each point gets an
-MQTT topic next to its place in the device, and elk gets one connection. Because elk is the one who
+The data logger of our team reads from an MQTT broker. The device of step 1 needs no Modbus for that: its
+points get an MQTT topic and the device a topic prefix, and elk gets one connection. Because elk is the one who
 connects to the broker, the broker is a `remote`, not an endpoint:
 
 ```scheme
 (remote "broker" (transport mqtt) (port 1883))
 
 (device "pump-station"
-  (id (modbus 1) (mqtt "/pump-station"))
-  (point "tank-level" (id (modbus (input 0)) (mqtt "/level")) readable (type float32) (static 2.5)
-    (unit "m"))
-  (point "pump-running" (id (modbus (discrete 2)) (mqtt "/pump-running")) readable))
+  (id (mqtt "/pump-station"))
+  (point "tank-level" (id (mqtt "/level")) (type float32) (static 2.5) (unit "m"))
+  (point "pump-running" (id (mqtt "/pump-running")) (type bool)))
 ```
 
 The remote names no `address`, so it is `127.0.0.1`: we expect the broker on this computer. Write `(address "192.168.1.20")` when it runs elsewhere.
 
-This small config keeps two points of the station. Each has its place in the device and an MQTT topic. A
+This small config keeps two points of the station. Each has an MQTT topic. A
 client subscribed to the broker sees the values at `127.0.0.1:1883/pump-station/level` and
 `127.0.0.1:1883/pump-station/pump-running`, and a new value arrives whenever a point changes. Points without an
 `(mqtt ...)` id are not published. The details, and what to do when nothing arrives, are in

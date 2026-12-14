@@ -26,7 +26,7 @@ where they stop:
 | Write file records and FIFO queues | yes | no: statements reach points and variables only |
 | Plain refusal of every write | no need | a mapped point without `writable`, exception 02 |
 
-`file` and `fifo` data (step 1) and `function` (below) are config forms too.
+`file` and `fifo` data (step 2) and `function` (below) are config forms too.
 
 ## Refuse writes and record them
 
@@ -35,14 +35,14 @@ The station of this step has one rule and two records:
 - A write of the mode (holding 2) with a value above 2 is refused with exception 03 (illegal data value). That is the range of the `mode` point, which `station.scm` has had since step 1.
 - After an accepted write of the mode, the event log (file 1) holds the number of mode changes in record 0 and the latest mode in record 1, and the alarm history (FIFO 0) holds the last modes, up to 31 of them.
 
-The C and Python programs below load `station.scm` of step 1 and then play both the station and a client
+The C and Python programs below load `station.scm` of step 2 and then play both the station and a client
 that tries it. For the C route the client is a second program, `try_guard.c`. The config route cannot
 write the two records (see the table above), so its station, `guard.scm`, keeps the number of accepted
 mode changes and the latest mode in two more input registers, 30 and 31, in place of the file and the
 FIFO, with an action.
 
 ```scheme
-; guard.scm - the pump station of step 1, with the mode counted by an action.
+; guard.scm - the pump station of step 2, with the mode counted by an action.
 ; Addresses are protocol addresses, counted from 0: address 0 of the holding table is the
 ; register a PLC manual calls 40001.
 

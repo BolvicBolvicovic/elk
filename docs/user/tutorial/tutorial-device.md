@@ -1,21 +1,23 @@
 # Step 1: Build the device
 
-> **Summary:** Describe the pump station device as data, with a named point for every value, flag and record of the table in the tutorial start page, in a config file or in code, and check what you built. Nothing serves it yet.
+> **Summary:** Describe the pump station device as data, with a named point for every value and flag of the table in the tutorial start page, in a config file or in code, and check what you built. It has no protocol yet and nothing serves it.
 
-In this step we describe the pump station as data and check what we built. Nothing talks to it yet:
-step 2 chooses how clients reach it. At the end you have the whole station of the
-[start page](tutorial-start.md#the-station) as a file `station.scm`, and as a program that builds it in code. The later steps load `station.scm`, so save it even if you follow the C or Python route.
+In this step we describe the pump station as data and check what we built. The device is its points and
+nothing else: no address, no protocol, nothing a client could connect to. Step 2 chooses how clients
+reach it and gives the points what that protocol needs. At the end of this step you have the station of the
+[start page](tutorial-start.md#the-station) as a file `station.scm`, and as a program that builds it in
+code. The later steps load `station.scm`, so save it even if you follow the C or Python route.
 
 ## Start with one point
 
-Let's begin with the smallest station that elk accepts: one device and one point, the level setpoint. In the config route we save this as `station.scm`; in C and Python the same description is
-data that we hand to elk, and the program prints what elk built.
+Let's begin with the smallest station that elk accepts: one device and one point, the level setpoint. In
+the config route we save this as `station.scm`; in C and Python the same description is data that we hand
+to elk, and the program prints what elk built.
 
 ```scheme
 (device "pump-station"
-  (id (modbus 1))
-  (point "level-setpoint" (id (modbus (holding 0))) readable writable (type float32) (static 2.5)
-    (unit "m") (note "level the pump holds in auto mode (registers 0 and 1)")))
+  (point "level-setpoint" (type float32) (static 2.5)
+    (unit "m") (note "level the pump holds in auto mode")))
 ```
 
 ```c
@@ -23,16 +25,20 @@ data that we hand to elk, and the program prints what elk built.
 #include <stdio.h>
 #include "elk.h"
 
+/* The id of a point that no protocol knows about. (A zeroed id would place it in a table.) */
+#define UNMAPPED .id = { .modbus = { ELK_SPACE_NONE } }
+
 static const elk_point_t points[] = {
-	{ .name = "level-setpoint", .id = { .modbus = { ELK_HOLDING, 0 } },
-	  .type = ELK_TYPE_F32, .value.as_f32 = 2.5, .readable = true,
-	  .unit = "m", .note = "level the pump holds in auto mode (registers 0 and 1)" },
+	{ .name = "level-setpoint", UNMAPPED,
+	  .type = ELK_TYPE_F32, .value.as_f32 = 2.5, .unit = "m",
+	  .note = "level the pump holds in auto mode" },
 };
 
 static const elk_device_options_t devices[] = {
 	{
 		.name = "pump-station",
-		.id = { .modbus = { .address = 1 } },
+		/* No unit id: the device has no protocol at all. */
+		.id = { .modbus = { .address = ELK_NO_UNIT_ID } },
 		.points = points, .point_count = sizeof points / sizeof points[0],
 	},
 };
@@ -40,22 +46,26 @@ static const elk_device_options_t devices[] = {
 int
 main(void)
 {
+	/* The whole context in one value. It has no endpoint yet: step 2 serves it. */
 	const elk_options_t options = { .devices = devices, .device_count = 1 };
 	elk_t* ctx = NULL;
 	elk_device_info_t info;
-	uint32_t points_built = 0;
+	elk_point_t point;
+	uint32_t point_count = 0;
 
 	if (elk_build(&ctx, &options) != ELK_OK)
 	{
 		fprintf(stderr, "error: %s\n", elk_last_error(NULL));
 		return 1;
 	}
+
 	elk_device_info(elk_device_at(ctx, 0), &info);
-	for (int space = 0; space < ELK_SPACE_COUNT; space++)
+	while (elk_device_point_at(elk_device_at(ctx, 0), point_count, &point))
 	{
-		points_built += info.point_count[space];
+		point_count++;
 	}
-	printf("device \"%s\", %u points\n", info.name, (unsigned)points_built);
+	printf("device \"%s\", points: %u\n", info.name, (unsigned)point_count);
+
 	elk_destroy(ctx);
 	return 0;
 }
@@ -66,16 +76,14 @@ main(void)
 import elk
 
 points = [
-    {"name": "level-setpoint", "modbus": ("holding", 0), "type": "f32", "value": 2.5,
-     "readable": True, "writable": True,
-     "unit": "m", "note": "level the pump holds in auto mode (registers 0 and 1)"},
+    {"name": "level-setpoint", "type": "f32", "value": 2.5, "unit": "m",
+     "note": "level the pump holds in auto mode"},
 ]
 
-station = elk.BuildDevice(name="pump-station", ids=1, points=points)
+station = elk.BuildDevice(name="pump-station", ids=None, points=points)  # ids=None: no protocol at all
 
 with elk.Context.build(elk.BuildDesc(devices=[station])) as ctx:
-    info = ctx.devices[0].info()
-    print(f"device {info.name!r}, {sum(info.point_counts.values())} points")
+    print(f"device 'pump-station', points: {len(ctx.devices[0].points())}")
 ```
 
 Now we check what we built. The config route asks `elk` to read the file; nothing is opened. The C and
@@ -91,242 +99,156 @@ config OK
 ```
 
 ```text
-device "pump-station", 1 points
-device 'pump-station', 1 points
+device "pump-station", points: 1
+device 'pump-station', points: 1
 ```
 
 The first block is the config's check, the second the line of the C program and then of the Python script.
 
-A point has a name, a start value (2.5), a unit and a note, and an `id`, its place in the device: the
-[start page](tutorial-start.md#the-station) lists the place of every point. `readable` and `writable` say
-what a client may later do with it; without them a client can neither read nor change it.
+A point has a name, a type, a start value (`static 2.5`), a unit and a note. The unit and the note travel
+with the point: the terminal UI and the web UI show them, a comment in the file is lost. The device has no
+`(id ...)`, and that is the whole point of this step: nothing here depends on a protocol.
 
 ## Add the mode, the site name and the run command
 
-The mode comes next. A range makes the device refuse any value but 0, 1 or 2. The site name is a text that
-a client can read but not change. The run command is an on/off point a client can switch. We add these
-entries to the device, after the setpoint:
+The mode comes next. A range keeps it between 0 and 2, whatever tries to set it. The site name is text:
+`(length 8)` leaves room for 16 characters. The run command is an on/off flag, a point of `(type bool)`.
+We add these entries to the device, after the setpoint:
 
 ```scheme
-  (point "mode" (id (modbus (holding 2))) readable writable (type u16) (static 1)
-    (range (min 0) (max 2)) (note "0 off, 1 auto, 2 manual"))
-  (point "site-name" (id (modbus (holding 10))) readable (type string) (length 8) (static "NORTH-01")
-    (note "8 registers of two characters, read-only"))
-  (point "run-command" (id (modbus (coil 0))) readable writable
-    (note "starts and stops the pump in manual mode"))
+  (point "mode" (static 1) (range (min 0) (max 2)) (note "0 off, 1 auto, 2 manual"))
+  (point "site-name" (type string) (length 8) (static "NORTH-01") (note "site name"))
+  (point "run-command" (type bool) (note "starts and stops the pump in manual mode"))
 ```
 
 ```c
-	{ .name = "mode", .id = { .modbus = { ELK_HOLDING, 2 } },
+	{ .name = "mode", UNMAPPED,
 	  .type = ELK_TYPE_U16 | ELK_RANGED, .range.as_u16 = { .min = 0, .max = 2, .start = 1 },
-	  .readable = true, .note = "0 off, 1 auto, 2 manual" },
-	{ .name = "site-name", .id = { .modbus = { ELK_HOLDING, 10 } },
-	  .type = ELK_TYPE_STRING, .length = 8, .text = "NORTH-01", .readable = true, .read_only = true,
-	  .note = "8 registers of two characters, read-only" },
-	{ .name = "run-command", .id = { .modbus = { ELK_COIL, 0 } },
-	  .type = ELK_TYPE_BOOL, .readable = true,
-	  .note = "starts and stops the pump in manual mode" },
+	  .note = "0 off, 1 auto, 2 manual" },
+	{ .name = "site-name", UNMAPPED,
+	  .type = ELK_TYPE_STRING, .length = 8, .text = "NORTH-01", .note = "site name" },
+	{ .name = "run-command", UNMAPPED,
+	  .type = ELK_TYPE_BOOL, .note = "starts and stops the pump in manual mode" },
 ```
 
 ```python
-    {"name": "mode", "modbus": ("holding", 2), "type": "u16", "value": 1, "range": (0, 2),
-     "readable": True, "writable": True,
-     "note": "0 off, 1 auto, 2 manual"},
-    {"name": "site-name", "modbus": ("holding", 10), "type": "string", "length": 8, "text": "NORTH-01",
-     "readable": True,
-     "note": "8 registers of two characters, read-only"},
-    {"name": "run-command", "modbus": ("coil", 0), "type": "bool",
-     "readable": True, "writable": True,
-     "note": "starts and stops the pump in manual mode"},
+    {"name": "mode", "type": "u16", "value": 1, "range": (0, 2), "note": "0 off, 1 auto, 2 manual"},
+    {"name": "site-name", "type": "string", "length": 8, "text": "NORTH-01", "note": "site name"},
+    {"name": "run-command", "type": "bool", "note": "starts and stops the pump in manual mode"},
 ```
 
 Run the check again. The config still says `config OK` and the programs count what we added: four points.
 
 ```text
-device "pump-station", 4 points
-device 'pump-station', 4 points
+device "pump-station", points: 4
+device 'pump-station', points: 4
 ```
 
 ## Add the measurements and the alarms
 
-A client can only read the rest: three alarm flags and four measurements. The shape is the same, and
-there is no `writable`:
+The rest are three alarm flags and four measurements. The shape is the same:
 
 ```scheme
-  (point "high-level-alarm" (id (modbus (discrete 0))) readable)
-  (point "low-level-alarm" (id (modbus (discrete 1))) readable)
-  (point "pump-running" (id (modbus (discrete 2))) readable)
-
-  (point "tank-level" (id (modbus (input 0))) readable (type float32) (static 2.5)
-    (unit "m") (note "registers 0 and 1"))
-  (point "outflow" (id (modbus (input 2))) readable (type float32) (static 40)
-    (unit "m3/h") (note "registers 2 and 3"))
-  (point "motor-current" (id (modbus (input 4))) readable (type u16) (static 0)
-    (note "tenths of an ampere"))
-  (point "run-seconds" (id (modbus (input 10))) readable (type u32) (static 0)
-    (unit "s") (note "pump run time, registers 10 and 11"))
+  (point "high-level-alarm" (type bool))
+  (point "low-level-alarm" (type bool))
+  (point "pump-running" (type bool))
+  (point "tank-level" (type float32) (static 2.5) (unit "m"))
+  (point "outflow" (type float32) (static 40) (unit "m3/h"))
+  (point "motor-current" (static 0) (note "tenths of an ampere"))
+  (point "run-seconds" (type u32) (static 0) (unit "s") (note "pump run time"))
 ```
 
 ```c
-	{ .name = "high-level-alarm", .id = { .modbus = { ELK_DISCRETE, 0 } },
-	  .type = ELK_TYPE_BOOL, .readable = true },
-	{ .name = "low-level-alarm", .id = { .modbus = { ELK_DISCRETE, 1 } },
-	  .type = ELK_TYPE_BOOL, .readable = true },
-	{ .name = "pump-running", .id = { .modbus = { ELK_DISCRETE, 2 } },
-	  .type = ELK_TYPE_BOOL, .readable = true },
-
-	{ .name = "tank-level", .id = { .modbus = { ELK_INPUT, 0 } },
-	  .type = ELK_TYPE_F32, .value.as_f32 = 2.5, .readable = true,
-	  .unit = "m", .note = "registers 0 and 1" },
-	{ .name = "outflow", .id = { .modbus = { ELK_INPUT, 2 } },
-	  .type = ELK_TYPE_F32, .value.as_f32 = 40, .readable = true,
-	  .unit = "m3/h", .note = "registers 2 and 3" },
-	{ .name = "motor-current", .id = { .modbus = { ELK_INPUT, 4 } },
-	  .type = ELK_TYPE_U16, .readable = true,
-	  .note = "tenths of an ampere" },
-	{ .name = "run-seconds", .id = { .modbus = { ELK_INPUT, 10 } },
-	  .type = ELK_TYPE_U32, .readable = true,
-	  .unit = "s", .note = "pump run time, registers 10 and 11" },
+	{ .name = "high-level-alarm", UNMAPPED, .type = ELK_TYPE_BOOL },
+	{ .name = "low-level-alarm", UNMAPPED, .type = ELK_TYPE_BOOL },
+	{ .name = "pump-running", UNMAPPED, .type = ELK_TYPE_BOOL },
+	{ .name = "tank-level", UNMAPPED, .type = ELK_TYPE_F32, .value.as_f32 = 2.5, .unit = "m" },
+	{ .name = "outflow", UNMAPPED, .type = ELK_TYPE_F32, .value.as_f32 = 40, .unit = "m3/h" },
+	{ .name = "motor-current", UNMAPPED, .type = ELK_TYPE_U16, .note = "tenths of an ampere" },
+	{ .name = "run-seconds", UNMAPPED, .type = ELK_TYPE_U32, .unit = "s", .note = "pump run time" },
 ```
 
 ```python
-    {"name": "high-level-alarm", "modbus": ("discrete", 0), "type": "bool", "readable": True},
-    {"name": "low-level-alarm", "modbus": ("discrete", 1), "type": "bool", "readable": True},
-    {"name": "pump-running", "modbus": ("discrete", 2), "type": "bool", "readable": True},
-
-    {"name": "tank-level", "modbus": ("input", 0), "type": "f32", "value": 2.5, "readable": True,
-     "unit": "m", "note": "registers 0 and 1"},
-    {"name": "outflow", "modbus": ("input", 2), "type": "f32", "value": 40, "readable": True,
-     "unit": "m3/h", "note": "registers 2 and 3"},
-    {"name": "motor-current", "modbus": ("input", 4), "type": "u16", "readable": True,
-     "note": "tenths of an ampere"},
-    {"name": "run-seconds", "modbus": ("input", 10), "type": "u32", "readable": True,
-     "unit": "s", "note": "pump run time, registers 10 and 11"},
+    {"name": "high-level-alarm", "type": "bool"},
+    {"name": "low-level-alarm", "type": "bool"},
+    {"name": "pump-running", "type": "bool"},
+    {"name": "tank-level", "type": "f32", "value": 2.5, "unit": "m"},
+    {"name": "outflow", "type": "f32", "value": 40, "unit": "m3/h"},
+    {"name": "motor-current", "type": "u16", "value": 0, "note": "tenths of an ampere"},
+    {"name": "run-seconds", "type": "u32", "value": 0, "unit": "s", "note": "pump run time"},
 ```
 
 ```text
-device "pump-station", 11 points
-device 'pump-station', 11 points
+device "pump-station", points: 11
+device 'pump-station', points: 11
 ```
 
-## Add what moves by itself and the records
+## Add what moves by itself
 
-Two more points need no code to be alive, and two more entries are records instead of points:
+Two more points need no code to be alive:
 
 ```scheme
-  ; From 12 to 18 and back, 0.5 degrees per second.
-  (point "inlet-temperature" (id (modbus (input 6))) readable (type float32)
-    (ramp (from 12) (to 18) (step 0.5) (every-ms 1000) (mode bounce))
-    (unit "degC") (note "registers 6 and 7"))
-
-  ; Seconds since 1 January 1970.
-  (point "wall-clock" (id (modbus (input 20))) readable (type u32) (clock unix)
-    (note "registers 20 and 21"))
-
-  ; Event log: file 1 has the records 0 and 1. Alarm history: FIFO 0, empty to start with.
-  (file 1 (record 0 0 0))
-  (fifo 0 (values)))
+  (point "inlet-temperature" (type float32) (ramp (from 12) (to 18) (step 0.5) (every-ms 1000) (mode bounce))
+    (unit "degC"))
+  (point "wall-clock" (type u32) (clock unix))
 ```
 
 ```c
-	/* In the points array: from 12 to 18 and back, 0.5 degrees per second. */
-	{ .name = "inlet-temperature", .id = { .modbus = { ELK_INPUT, 6 } },
-	  .type = ELK_TYPE_F32, .readable = true,
-	  .kind = ELK_POINT_RAMP,
+	{ .name = "inlet-temperature", UNMAPPED,
+	  .type = ELK_TYPE_F32, .kind = ELK_POINT_RAMP,
 	  .ramp = { .from = 12, .to = 18, .step = 0.5, .every_ms = 1000, .mode = ELK_RAMP_BOUNCE },
-	  .unit = "degC", .note = "registers 6 and 7" },
-	/* Seconds since 1 January 1970 (UTC). */
-	{ .name = "wall-clock", .id = { .modbus = { ELK_INPUT, 20 } },
-	  .type = ELK_TYPE_U32, .readable = true,
-	  .kind = ELK_POINT_CLOCK, .clock_field = ELK_CLOCK_UNIX,
-	  .note = "registers 20 and 21" },
-
-	/* Next to the points array: the event log, file 1 with the records 0 and 1, and the alarm history,
-	 * FIFO 0, empty to start with. The device options get .file_records and .fifos. */
-	static const uint16_t event_log[] = { 0, 0 };
-	static const elk_file_record_t files[] = {
-		{ .file = 1, .record = 0, .count = 2, .values = event_log },
-	};
-	static const elk_fifo_t fifos[] = {
-		{ .address = 0, .count = 0 },
-	};
+	  .unit = "degC" },
+	{ .name = "wall-clock", UNMAPPED,
+	  .type = ELK_TYPE_U32, .kind = ELK_POINT_CLOCK, .clock_field = ELK_CLOCK_UNIX },
 ```
 
 ```python
-    # In the points list: from 12 to 18 and back, 0.5 degrees per second.
-    {"name": "inlet-temperature", "modbus": ("input", 6), "type": "f32", "readable": True,
+    {"name": "inlet-temperature", "type": "f32",
      "ramp": {"from": 12, "to": 18, "step": 0.5, "every_ms": 1000, "mode": "bounce"},
-     "unit": "degC", "note": "registers 6 and 7"},
-    # Seconds since 1 January 1970 (UTC).
-    {"name": "wall-clock", "modbus": ("input", 20), "type": "u32", "readable": True,
-     "clock": "unix", "note": "registers 20 and 21"},
-
-    # In the BuildDevice: the event log, file 1 with the records 0 and 1, and the alarm history, FIFO 0.
-    #     file_records=[(1, 0, [0, 0])],
-    #     fifos=[(0, [])],
+     "unit": "degC"},
+    {"name": "wall-clock", "type": "u32", "clock": "unix"},
 ```
 
 The inlet temperature is a *ramp*: it climbs in steps of 0.5 every second, then comes back, and the value
-is computed when a client reads it, so nothing of yours has to run ([`ramp`](../config/behaviours/ramp.md)).
-The wall clock is a *clock* point ([`clock`](../config/behaviours/clock.md)). The event log is *file* 1
-([`file`](../config/device/file.md)) and the alarm history is the *FIFO* queue 0
-([`fifo`](../config/device/fifo.md)): records that clients read, not points.
+is computed when something reads it, so nothing of yours has to run ([`ramp`](../config/behaviours/ramp.md)).
+The wall clock is a *clock* point ([`clock`](../config/behaviours/clock.md)).
 
 ## The whole station
 
-Here is everything together, as one file per route. The config is the `station.scm` that the later steps load,
-so save it even if you follow the C or Python route. The C and Python programs hold the same description as data,
-entry for entry, build it and print what was built.
+Here is everything together, as one file per route. The config is the `station.scm` that step 2 extends,
+so save it even if you follow the C or Python route. The C and Python programs hold the same description as
+data, entry for entry, build it and print what was built.
 
 ```scheme
-; station.scm - the pump station: one device, no endpoint yet (step 2 adds it).
-; The id of a point is its place in the device, counted from 0.
+; station.scm - the pump station: one device and its points, no protocol yet.
+; Step 2 gives the points their places for the protocol you choose.
 
 (device "pump-station"
-  (id (modbus 1))
-  (note "A tank, one pump and their alarms, as the SCADA of the site sees them")
+  (note "A tank, one pump and their alarms, as the operators of the site see them")
 
-  ; Settings: a client can read and write them.
-  (point "level-setpoint" (id (modbus (holding 0))) readable writable (type float32) (static 2.5)
-    (unit "m") (note "level the pump holds in auto mode (registers 0 and 1)"))
-  (point "mode" (id (modbus (holding 2))) readable writable (type u16) (static 1)
-    (range (min 0) (max 2)) (note "0 off, 1 auto, 2 manual"))
-  (point "site-name" (id (modbus (holding 10))) readable (type string) (length 8) (static "NORTH-01")
-    (note "8 registers of two characters, read-only"))
+  ; Settings and commands.
+  (point "level-setpoint" (type float32) (static 2.5)
+    (unit "m") (note "level the pump holds in auto mode"))
+  (point "mode" (static 1) (range (min 0) (max 2)) (note "0 off, 1 auto, 2 manual"))
+  (point "site-name" (type string) (length 8) (static "NORTH-01") (note "site name"))
+  (point "run-command" (type bool) (note "starts and stops the pump in manual mode"))
 
-  ; Command: an on/off point a client can switch.
-  (point "run-command" (id (modbus (coil 0))) readable writable
-    (note "starts and stops the pump in manual mode"))
+  ; Alarms and status.
+  (point "high-level-alarm" (type bool))
+  (point "low-level-alarm" (type bool))
+  (point "pump-running" (type bool))
 
-  ; Alarms and status: on/off points a client can only read.
-  (point "high-level-alarm" (id (modbus (discrete 0))) readable)
-  (point "low-level-alarm" (id (modbus (discrete 1))) readable)
-  (point "pump-running" (id (modbus (discrete 2))) readable)
+  ; Measurements.
+  (point "tank-level" (type float32) (static 2.5) (unit "m"))
+  (point "outflow" (type float32) (static 40) (unit "m3/h"))
+  (point "motor-current" (static 0) (note "tenths of an ampere"))
+  (point "run-seconds" (type u32) (static 0) (unit "s") (note "pump run time"))
 
-  ; Measurements: a client can only read them.
-  (point "tank-level" (id (modbus (input 0))) readable (type float32) (static 2.5)
-    (unit "m") (note "registers 0 and 1"))
-  (point "outflow" (id (modbus (input 2))) readable (type float32) (static 40)
-    (unit "m3/h") (note "registers 2 and 3"))
-  (point "motor-current" (id (modbus (input 4))) readable (type u16) (static 0)
-    (note "tenths of an ampere"))
-  (point "run-seconds" (id (modbus (input 10))) readable (type u32) (static 0)
-    (unit "s") (note "pump run time, registers 10 and 11"))
-
-  ; Moves by itself, without any code of yours: from 12 to 18 and back, 0.5 degrees per second.
-  (point "inlet-temperature" (id (modbus (input 6))) readable (type float32)
-    (ramp (from 12) (to 18) (step 0.5) (every-ms 1000) (mode bounce))
-    (unit "degC") (note "registers 6 and 7"))
-
-  ; Seconds since 1 January 1970.
-  (point "wall-clock" (id (modbus (input 20))) readable (type u32) (clock unix)
-    (note "registers 20 and 21"))
-
-  ; Event log: file 1 has the records 0 and 1.
-  (file 1 (record 0 0 0))
-
-  ; Alarm history: FIFO 0, empty to start with.
-  (fifo 0 (values)))
+  ; Move by themselves, without any code of yours: from 12 to 18 and back, 0.5 degrees per second;
+  ; seconds since 1 January 1970.
+  (point "inlet-temperature" (type float32) (ramp (from 12) (to 18) (step 0.5) (every-ms 1000) (mode bounce))
+    (unit "degC"))
+  (point "wall-clock" (type u32) (clock unix)))
 ```
 
 ```c
@@ -334,78 +256,43 @@ entry for entry, build it and print what was built.
 #include <stdio.h>
 #include "elk.h"
 
-/* One entry per point, like the (point ...) forms of station.scm: the name, the id, the
- * type, the start value and what a person using the station needs.
- * The access flags: readable lets a client read it; a holding register or coil is writable
- * unless it says read_only. */
+/* The id of a point that no protocol knows about. (A zeroed id would place it in a table.) */
+#define UNMAPPED .id = { .modbus = { ELK_SPACE_NONE } }
+
+/* One entry per point, like the (point ...) forms of station.scm: the name, the type, the start
+ * value and what a person using the station needs. */
 static const elk_point_t points[] = {
-	{ .name = "level-setpoint", .id = { .modbus = { ELK_HOLDING, 0 } },
-	  .type = ELK_TYPE_F32, .value.as_f32 = 2.5, .readable = true,
-	  .unit = "m", .note = "level the pump holds in auto mode (registers 0 and 1)" },
-	{ .name = "mode", .id = { .modbus = { ELK_HOLDING, 2 } },
+	{ .name = "level-setpoint", UNMAPPED,
+	  .type = ELK_TYPE_F32, .value.as_f32 = 2.5, .unit = "m",
+	  .note = "level the pump holds in auto mode" },
+	{ .name = "mode", UNMAPPED,
 	  .type = ELK_TYPE_U16 | ELK_RANGED, .range.as_u16 = { .min = 0, .max = 2, .start = 1 },
-	  .readable = true, .note = "0 off, 1 auto, 2 manual" },
-	{ .name = "site-name", .id = { .modbus = { ELK_HOLDING, 10 } },
-	  .type = ELK_TYPE_STRING, .length = 8, .text = "NORTH-01", .readable = true, .read_only = true,
-	  .note = "8 registers of two characters, read-only" },
-
-	{ .name = "run-command", .id = { .modbus = { ELK_COIL, 0 } },
-	  .type = ELK_TYPE_BOOL, .readable = true,
-	  .note = "starts and stops the pump in manual mode" },
-
-	{ .name = "high-level-alarm", .id = { .modbus = { ELK_DISCRETE, 0 } },
-	  .type = ELK_TYPE_BOOL, .readable = true },
-	{ .name = "low-level-alarm", .id = { .modbus = { ELK_DISCRETE, 1 } },
-	  .type = ELK_TYPE_BOOL, .readable = true },
-	{ .name = "pump-running", .id = { .modbus = { ELK_DISCRETE, 2 } },
-	  .type = ELK_TYPE_BOOL, .readable = true },
-
-	{ .name = "tank-level", .id = { .modbus = { ELK_INPUT, 0 } },
-	  .type = ELK_TYPE_F32, .value.as_f32 = 2.5, .readable = true,
-	  .unit = "m", .note = "registers 0 and 1" },
-	{ .name = "outflow", .id = { .modbus = { ELK_INPUT, 2 } },
-	  .type = ELK_TYPE_F32, .value.as_f32 = 40, .readable = true,
-	  .unit = "m3/h", .note = "registers 2 and 3" },
-	{ .name = "motor-current", .id = { .modbus = { ELK_INPUT, 4 } },
-	  .type = ELK_TYPE_U16, .readable = true,
-	  .note = "tenths of an ampere" },
-	{ .name = "run-seconds", .id = { .modbus = { ELK_INPUT, 10 } },
-	  .type = ELK_TYPE_U32, .readable = true,
-	  .unit = "s", .note = "pump run time, registers 10 and 11" },
-
-	/* Moves by itself, without any code of yours: from 12 to 18 and back, 0.5 degrees per second. */
-	{ .name = "inlet-temperature", .id = { .modbus = { ELK_INPUT, 6 } },
-	  .type = ELK_TYPE_F32, .readable = true,
-	  .kind = ELK_POINT_RAMP,
+	  .note = "0 off, 1 auto, 2 manual" },
+	{ .name = "site-name", UNMAPPED,
+	  .type = ELK_TYPE_STRING, .length = 8, .text = "NORTH-01", .note = "site name" },
+	{ .name = "run-command", UNMAPPED,
+	  .type = ELK_TYPE_BOOL, .note = "starts and stops the pump in manual mode" },
+	{ .name = "high-level-alarm", UNMAPPED, .type = ELK_TYPE_BOOL },
+	{ .name = "low-level-alarm", UNMAPPED, .type = ELK_TYPE_BOOL },
+	{ .name = "pump-running", UNMAPPED, .type = ELK_TYPE_BOOL },
+	{ .name = "tank-level", UNMAPPED, .type = ELK_TYPE_F32, .value.as_f32 = 2.5, .unit = "m" },
+	{ .name = "outflow", UNMAPPED, .type = ELK_TYPE_F32, .value.as_f32 = 40, .unit = "m3/h" },
+	{ .name = "motor-current", UNMAPPED, .type = ELK_TYPE_U16, .note = "tenths of an ampere" },
+	{ .name = "run-seconds", UNMAPPED, .type = ELK_TYPE_U32, .unit = "s", .note = "pump run time" },
+	{ .name = "inlet-temperature", UNMAPPED,
+	  .type = ELK_TYPE_F32, .kind = ELK_POINT_RAMP,
 	  .ramp = { .from = 12, .to = 18, .step = 0.5, .every_ms = 1000, .mode = ELK_RAMP_BOUNCE },
-	  .unit = "degC", .note = "registers 6 and 7" },
-
-	/* Seconds since 1 January 1970 (UTC). */
-	{ .name = "wall-clock", .id = { .modbus = { ELK_INPUT, 20 } },
-	  .type = ELK_TYPE_U32, .readable = true,
-	  .kind = ELK_POINT_CLOCK, .clock_field = ELK_CLOCK_UNIX,
-	  .note = "registers 20 and 21" },
-};
-
-/* Event log: file 1 has the records 0 and 1,
- * both starting at 0. */
-static const uint16_t event_log[] = { 0, 0 };
-static const elk_file_record_t files[] = {
-	{ .file = 1, .record = 0, .count = 2, .values = event_log },
-};
-
-/* Alarm history: FIFO 0, empty to start with. */
-static const elk_fifo_t fifos[] = {
-	{ .address = 0, .count = 0 },
+	  .unit = "degC" },
+	{ .name = "wall-clock", UNMAPPED,
+	  .type = ELK_TYPE_U32, .kind = ELK_POINT_CLOCK, .clock_field = ELK_CLOCK_UNIX },
 };
 
 static const elk_device_options_t devices[] = {
 	{
 		.name = "pump-station",
-		.id = { .modbus = { .address = 1 } },
+		/* No unit id: the device has no protocol at all. */
+		.id = { .modbus = { .address = ELK_NO_UNIT_ID } },
 		.points = points, .point_count = sizeof points / sizeof points[0],
-		.file_records = files, .file_record_count = 1,
-		.fifos = fifos, .fifo_count = 1,
 	},
 };
 
@@ -416,7 +303,8 @@ main(void)
 	const elk_options_t options = { .devices = devices, .device_count = 1 };
 	elk_t* ctx = NULL;
 	elk_device_info_t info;
-	uint32_t points_built = 0;
+	elk_point_t point;
+	uint32_t point_count = 0;
 
 	if (elk_build(&ctx, &options) != ELK_OK)
 	{
@@ -425,11 +313,11 @@ main(void)
 	}
 
 	elk_device_info(elk_device_at(ctx, 0), &info);
-	for (int space = 0; space < ELK_SPACE_COUNT; space++)
+	while (elk_device_point_at(elk_device_at(ctx, 0), point_count, &point))
 	{
-		points_built += info.point_count[space];
+		point_count++;
 	}
-	printf("device \"%s\", %u points\n", info.name, (unsigned)points_built);
+	printf("device \"%s\", points: %u\n", info.name, (unsigned)point_count);
 
 	elk_destroy(ctx);
 	return 0;
@@ -440,68 +328,36 @@ main(void)
 # step1.py - describe the pump station as data, build it and print what was built.
 import elk
 
-# One entry per point, like the (point ...) forms of station.scm: the name, the id, the
-# type, the start value and what a person using the station needs.
+# One entry per point, like the (point ...) forms of station.scm: the name, the type, the start
+# value and what a person using the station needs.
 points = [
-    {"name": "level-setpoint", "modbus": ("holding", 0), "type": "f32", "value": 2.5,
-     "readable": True, "writable": True,
-     "unit": "m", "note": "level the pump holds in auto mode (registers 0 and 1)"},
-    {"name": "mode", "modbus": ("holding", 2), "type": "u16", "value": 1, "range": (0, 2),
-     "readable": True, "writable": True,
-     "note": "0 off, 1 auto, 2 manual"},
-    {"name": "site-name", "modbus": ("holding", 10), "type": "string", "length": 8, "text": "NORTH-01",
-     "readable": True,
-     "note": "8 registers of two characters, read-only"},
-
-    {"name": "run-command", "modbus": ("coil", 0), "type": "bool",
-     "readable": True, "writable": True,
-     "note": "starts and stops the pump in manual mode"},
-
-    {"name": "high-level-alarm", "modbus": ("discrete", 0), "type": "bool", "readable": True},
-    {"name": "low-level-alarm", "modbus": ("discrete", 1), "type": "bool", "readable": True},
-    {"name": "pump-running", "modbus": ("discrete", 2), "type": "bool", "readable": True},
-
-    {"name": "tank-level", "modbus": ("input", 0), "type": "f32", "value": 2.5, "readable": True,
-     "unit": "m", "note": "registers 0 and 1"},
-    {"name": "outflow", "modbus": ("input", 2), "type": "f32", "value": 40, "readable": True,
-     "unit": "m3/h", "note": "registers 2 and 3"},
-    {"name": "motor-current", "modbus": ("input", 4), "type": "u16", "readable": True,
-     "note": "tenths of an ampere"},
-    {"name": "run-seconds", "modbus": ("input", 10), "type": "u32", "readable": True,
-     "unit": "s", "note": "pump run time, registers 10 and 11"},
-
-    # Moves by itself, without any code of yours: from 12 to 18 and back, 0.5 degrees per second.
-    {"name": "inlet-temperature", "modbus": ("input", 6), "type": "f32", "readable": True,
+    {"name": "level-setpoint", "type": "f32", "value": 2.5, "unit": "m",
+     "note": "level the pump holds in auto mode"},
+    {"name": "mode", "type": "u16", "value": 1, "range": (0, 2), "note": "0 off, 1 auto, 2 manual"},
+    {"name": "site-name", "type": "string", "length": 8, "text": "NORTH-01", "note": "site name"},
+    {"name": "run-command", "type": "bool", "note": "starts and stops the pump in manual mode"},
+    {"name": "high-level-alarm", "type": "bool"},
+    {"name": "low-level-alarm", "type": "bool"},
+    {"name": "pump-running", "type": "bool"},
+    {"name": "tank-level", "type": "f32", "value": 2.5, "unit": "m"},
+    {"name": "outflow", "type": "f32", "value": 40, "unit": "m3/h"},
+    {"name": "motor-current", "type": "u16", "value": 0, "note": "tenths of an ampere"},
+    {"name": "run-seconds", "type": "u32", "value": 0, "unit": "s", "note": "pump run time"},
+    {"name": "inlet-temperature", "type": "f32",
      "ramp": {"from": 12, "to": 18, "step": 0.5, "every_ms": 1000, "mode": "bounce"},
-     "unit": "degC", "note": "registers 6 and 7"},
-
-    # Seconds since 1 January 1970 (UTC).
-    {"name": "wall-clock", "modbus": ("input", 20), "type": "u32", "readable": True,
-     "clock": "unix", "note": "registers 20 and 21"},
+     "unit": "degC"},
+    {"name": "wall-clock", "type": "u32", "clock": "unix"},
 ]
 
-station = elk.BuildDevice(
-    name="pump-station",
-    ids=1,                      # the id of the device
-    points=points,
-    # Event log: file 1 has the records 0 and 1,
-    # both starting at 0.
-    file_records=[(1, 0, [0, 0])],
-    # Alarm history: FIFO 0, empty to start with.
-    fifos=[(0, [])],
-)
+station = elk.BuildDevice(name="pump-station", ids=None, points=points)  # ids=None: no protocol at all
 
-# The whole context in one value. It has no endpoint yet: step 2 serves it.
 with elk.Context.build(elk.BuildDesc(devices=[station])) as ctx:
-    info = ctx.devices[0].info()
-    print(f"device {info.name!r}, {sum(info.point_counts.values())} points")
+    print(f"device 'pump-station', points: {len(ctx.devices[0].points())}")
 ```
 
-- **Scheme / Bash.** A config is a list of entries, each a keyword with values in parentheses, see the [config format](../config/format.md). Text after a `;` is a comment for the reader of the file; what a person using the station needs to know goes in [`(unit ...)` and `(note ...)`](../config/points/point.md), which the tools show. [`(type ...)`](../config/points/type.md) defaults to `u16`, a point with no behaviour is a static one, and a mapped point without the bare `readable` and `writable` flags refuses client reads and writes.
-- **C.** The description is plain data, so it can be `static const`: a point is an @ref elk_point_t "elk_point_t", a device an @ref elk_device_options_t "elk_device_options_t" and the whole context an @ref elk_options_t "elk_options_t", which @ref elk_build "elk_build()" turns into a context ([building from options](../library/library-build.md)). @ref elk_destroy "elk_destroy()" releases everything the library allocated. Fields you leave out are zero, which means a static value of 0; bits need `.type = ELK_TYPE_BOOL`. As in a config, a point answers client reads only with `.readable = true`; unlike a config, a coil or holding register accepts client writes unless it says `.read_only = true`.
-- **Python.** A point is a dictionary of the options of `Device.add_point()`, a device an `elk.BuildDevice` and the whole context an `elk.BuildDesc`, which `Context.build()` turns into a context; leaving its `with` block releases everything. The type of a point is a name such as `"f32"`, `"u16"`, `"bool"` or `"string"`, and a wrong name raises `ElkError` with the list of the valid ones. As in a config, a point needs `"readable": True` for client reads and `"writable": True` for client writes.
-
-Overlapping points and addresses above 65535 are rejected.
+- **Scheme / Bash.** A config is a list of entries, each a keyword with values in parentheses, see the [config format](../config/format.md). Text after a `;` is a comment for the reader of the file; what a person using the station needs to know goes in [`(unit ...)` and `(note ...)`](../config/points/point.md), which the tools show. [`(type ...)`](../config/points/type.md) defaults to `u16`, and a point with no behaviour is a static one.
+- **C.** The description is plain data, so it can be `static const`: a point is an @ref elk_point_t "elk_point_t", a device an @ref elk_device_options_t "elk_device_options_t" and the whole context an @ref elk_options_t "elk_options_t", which @ref elk_build "elk_build()" turns into a context ([building from options](../library/library-build.md)). @ref elk_destroy "elk_destroy()" releases everything the library allocated. Fields you leave out are zero, which means a static value of 0, and an id of zero would place the point in a protocol's tables: the `UNMAPPED` id and `ELK_NO_UNIT_ID` say there is none. Flags need `.type = ELK_TYPE_BOOL`.
+- **Python.** A point is a dictionary of the options of `Device.add_point()`, a device an `elk.BuildDevice` and the whole context an `elk.BuildDesc`, which `Context.build()` turns into a context; leaving its `with` block releases everything. `ids=None` and a point without a `modbus` entry say there is no protocol. The type of a point is a name such as `"f32"`, `"u16"`, `"bool"` or `"string"`, and a wrong name raises `ElkError` with the list of the valid ones.
 
 ## Check what you built
 
@@ -519,21 +375,27 @@ config OK
 The C program prints this line:
 
 ```text
-device "pump-station", 13 points
+device "pump-station", points: 13
 ```
 
 and the Python script this one:
 
 ```text
-device 'pump-station', 13 points
+device 'pump-station', points: 13
 ```
 
 Plain `--check` prints nothing when the file is valid; a mistake is reported with its file and line, see
-[config errors](../config/errors.md). The names, units and notes you wrote are what you see when the
-station runs: `./elk --tui station.scm` shows every value with its unit and its note
-(`unit 1 input 0 = 2.5 m  # registers 0 and 1`), and [step 6](tutorial-observe.md) shows the web UI,
-where the same names, units and notes are columns. The same facts come from @ref elk_device_info "elk_device_info()"
-and \ref elk::core::Device::info "Device.info()".
+[config errors](../config/errors.md). To see the station live, run `./elk --tui station.scm`: it shows every value with its unit and its note, and the
+inlet temperature and the wall clock move. The place of a point is `unit - none` for now:
+
+```text
+unit - none level-setpoint = 2.5 m  # level the pump holds in auto mode
+unit - none mode = 1  # 0 off, 1 auto, 2 manual
+```
+
+Step 2 gives each point its place. [Step 6](tutorial-observe.md) shows the web UI, where the same names, units and notes are
+columns. The same facts come from @ref elk_device_info "elk_device_info()" and
+\ref elk::core::Device::info "Device.info()".
 
 ## Load a config in code
 
@@ -548,6 +410,6 @@ More on the API side: [points in C](../library/library-device.md), [points in Py
 
 ## Next
 
-You now have a device with a point for every value, flag and record of the table. It does not move yet, and nothing serves it. Next, you will choose how clients reach it and serve it.
+You now have a device with a point for every value and flag of the table. It does not move much yet, it has no protocol and nothing serves it. Next, you will choose how clients reach it and serve it.
 
 - [Step 2: Choose a protocol and serve it](tutorial-serve.md)
