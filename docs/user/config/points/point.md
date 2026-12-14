@@ -123,12 +123,15 @@ client sees. It is shown in the `NOTE` column of the [terminal UI](../tui.md)
 With `(count N)` the N points share the note. A `(note ...)` written directly in the device is
 documentation only and is not shown.
 
-Coils and discrete inputs are always on/off; do not give them a `type`. They can only be
-`(static on/off)`.
+Coils and discrete inputs are always on/off, so they need no `type`; `(type bool)` is accepted there
+and says the same. They can only be `(static on/off)`. A point with no `(id (modbus ...))` is an on/off
+flag when it is `(type bool)`.
 
 ## Errors
 
 - `expected (point "NAME" ...) with the point name in double quotes`: the name is missing or not a quoted string.
+- `coils and discrete inputs are always on/off: remove (type ...) or write (type bool)`: a coil or discrete point has no other type.
+- `(type bool) is for coils, discrete inputs and unmapped points, not for registers`: map the point to a coil or discrete table, remove its `(id (modbus ...))`, or give it a register type.
 - `the point name 'X' must be 1 to 63 lowercase letters, digits or '-'`: use a lowercase name with dashes.
 - `point: readable is given more than once` / `point: writable is given more than once`: keep one of each.
 - `point: unknown option 'statik'. Allowed: ...`: typo. The message lists the valid names.
