@@ -29,7 +29,9 @@ Anything else gets a warning and no endpoint section.
   With `--all-devices` only the assigned unit ids answer.
 - Bit addresses above coil 65535.
 
-## See also
+## Where next
+
+The servers are the part of a pymodbus file that is not a register map. For the registers themselves, and for how to run the result, read on.
 
 - [Importing a pymodbus simulator file](import-pymodbus.md)
 - [Transports](../transports/transports.md)
