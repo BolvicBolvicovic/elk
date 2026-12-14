@@ -75,11 +75,13 @@ and its siblings), on [`GET /api/remotes`](../../observability/api/api-list-remo
   01, 02, 03 or 04 for a count of 1.
 - A read delivers 0 to 65535 for a register (a signed 16-bit point stores it as the point's type) and a
   boolean for a coil or a discrete input.
-- A machine calls its remote statements on every tick, which is every request your tests make (there is
-  no background thread); guard them with `when` and a variable so one is queued only when needed.
-- Remote statements do not run for host reads and writes (library, control API, web UI): actions and
-  machine ticks run only for Modbus client requests, as always. A program's own `elk_remote_write()`
-  and `elk_remote_read()` calls are queued whenever it makes them.
+- A machine calls its remote statements on every tick, and it ticks on every step of the loop (about every
+  10 ms while the context has devices, see [How elk runs](../../explanation/how-elk-runs.md)), whether or
+  not a client is connected. Guard them with `when` and a variable so one is queued only when needed.
+- Remote statements in [point actions](../actions/index.md) and in a machine's
+  [`on-write`](../machines/on-write.md) handlers run only for Modbus client requests, not for host reads and
+  writes (library, control API, web UI). A program's own `elk_remote_write()` and
+  `elk_remote_read()` calls are queued whenever it makes them.
 
 ## See also
 
