@@ -66,7 +66,9 @@ Fault overlays of a state machine follow the same transport restrictions as devi
 modes reject `disconnect` overlays too, and a `checksum` overlay is rejected in `tcp` mode even if its
 state is never active.
 
-## See also
+## Where next
+
+Each fault changes what travels on the wire. The exception codes and diagnostic counters explain what a client sees, and the fault reference lists the keys.
 
 - [Exception codes](exceptions.md)
 - [Diagnostics sub-functions](diagnostics-subfunctions.md)
