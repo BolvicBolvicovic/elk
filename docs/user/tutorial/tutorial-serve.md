@@ -330,4 +330,6 @@ client subscribed to the broker sees the values at `127.0.0.1:1883/pump-station/
 
 ## Next
 
+The station now answers clients, over Modbus TCP, to an MQTT broker, or both, but every value still stands still. In the next step you make it move.
+
 - [Step 3: Make it behave](tutorial-simulate.md)
