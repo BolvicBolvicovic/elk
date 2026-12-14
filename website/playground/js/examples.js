@@ -4,27 +4,33 @@
 const cDevice = `#include <elk.h>
 #include <stdio.h>
 
-/* Runs once when you press Run: add devices and servers to the shared context. */
+/* The device is data: its points, then the endpoint that serves it. */
+static const elk_point_t points[] = {
+	{
+		.id = { .modbus = { .space = ELK_HOLDING, .address = 0 } },
+		.name = "setpoint", .note = "Setpoint", .readable = true, .value.as_u16 = 42,
+	},
+	{
+		.id = { .modbus = { .space = ELK_INPUT, .address = 0 } },
+		.name = "level", .note = "Level", .readable = true, .kind = ELK_POINT_RAMP,
+		.ramp = { .from = 0, .to = 100, .step = 5, .every_ms = 1000 },
+	},
+};
+
+/* Runs once when you press Run: build the description into the shared context. */
 void setup(elk_t* ctx)
 {
-	elk_device_t*	dev = NULL;
-	elk_endpoint_t*	server = NULL;
-	elk_endpoint_options_t	options = elk_endpoint_options_defaults();
-	elk_point_t		setpoint = { .id = { .modbus = { .space = ELK_HOLDING, .address = 0 } },
-					     .value.as_u16 = 42, .note = "Setpoint", .name = "setpoint", .readable = true };
-	elk_point_t		level = {
-		.id = { .modbus = { .space = ELK_INPUT, .address = 0 } }, .kind = ELK_POINT_RAMP, .note = "Level",
-		.ramp = { .from = 0, .to = 100, .step = 5, .every_ms = 1000 },
-		.name = "level", .readable = true,
-	};
+	elk_endpoint_options_t	boiler = elk_endpoint_options_defaults();
+	elk_device_t*		dev = NULL;
+	elk_endpoint_t*		server = NULL;
 
+	boiler.id = "boiler";
+	boiler.port = 1510;
 	elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 2 } }, "boiler", &dev);
-	elk_device_add_point(dev, &setpoint);
-	elk_device_add_point(dev, &level);
-	elk_device_add_endpoint(dev, "boiler");
-	options.id = "boiler";
-	options.port = 1510;
-	if (elk_endpoint_create(ctx, &options, &server) != ELK_OK)
+	for (size_t i = 0; i < sizeof(points) / sizeof(points[0]); i++)
+		elk_device_add_point(dev, &points[i]);
+	elk_device_add_endpoint(dev, boiler.id);
+	if (elk_endpoint_create(ctx, &boiler, &server) != ELK_OK)
 		printf("cannot start the server: %s\\n", elk_last_error(ctx));
 }
 `;
@@ -63,14 +69,30 @@ void tick(void)
 const pyDevice = `import elk
 
 
+def log_write(access):
+    print(f"a client wrote {list(access.values)} to holding {access.address}")
+
+
+# The device is data: its unit id, its points and the server that serves it.
+CHILLER = {
+    "unit": 3,
+    "name": "chiller",
+    "server": {"id": "chiller", "port": 1520},
+    "points": [
+        {"space": "holding", "address": 0, "value": 7, "note": "Setpoint", "on_write": log_write},
+        {"space": "input", "address": 0, "note": "Temperature",
+         "ramp": {"from": 0, "to": 50, "step": 1, "every_ms": 1000}},
+    ],
+}
+
+
 def setup(ctx):
-    """Runs once when you press Run: add devices and servers to the shared context."""
-    dev = ctx.add_device(3, "chiller")
-    dev.add_point("holding", 0, value=7, note="Setpoint",
-                  on_write=lambda access: print(f"a client wrote {list(access.values)} to holding {access.address}"))
-    dev.add_point("input", 0, ramp={"from": 0, "to": 50, "step": 1, "every_ms": 1000}, note="Temperature")
-    dev.add_endpoint("chiller")
-    ctx.serve(id="chiller", port=1520)
+    """Runs once when you press Run: build the description into the shared context."""
+    dev = ctx.add_device(CHILLER["unit"], CHILLER["name"])
+    for point in CHILLER["points"]:
+        dev.add_point(**point)
+    dev.add_endpoint(CHILLER["server"]["id"])
+    ctx.serve(**CHILLER["server"])
 `;
 
 const pyClient = `import elk
