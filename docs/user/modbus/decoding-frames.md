@@ -1,6 +1,6 @@
 # Decoding frames
 
-Turn a captured Modbus frame (hex from a packet capture, a serial log or a frame hook) into a readable breakdown of its ADU and PDU fields.
+In this page you turn a captured Modbus frame (hex from a packet capture, a serial log or a frame hook) into a readable breakdown of its ADU and PDU fields.
 
 `elk --decode` reads no config and starts no server. It handles every function code elk answers,
 in the three ADU formats (MBAP for Modbus TCP and UDP, RTU, ASCII), request or response. It is the
@@ -238,7 +238,9 @@ result, not an exception: check `ok`.
 - Only the data is decoded: nothing is checked against a device (an address that does not exist, a
   value out of the point's range), and a request cannot be matched with its response.
 
-## See also
+## Where next
+
+The decoder uses the same tables as the server. The pages below explain the codes it prints, and the hook that hands it a frame.
 
 - [Function codes](function-codes.md)
 - [Exception codes](exceptions.md)
