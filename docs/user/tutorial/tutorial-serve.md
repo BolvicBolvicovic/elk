@@ -1,15 +1,23 @@
-# Step 2: Serve it and read it
+# Step 2: Choose a protocol and serve it
 
-> **Summary:** Start the server on Modbus TCP port 1502, check that it answers and read the station with a client, the way your own code will.
+> **Summary:** Choose how clients reach the station: serve it over Modbus TCP on port 1502, check that it answers and read it with a client, or publish it to an MQTT broker, or both.
 
-In this step the device comes from the `station.scm` file of [step 1](tutorial-device.md).
+The device of [step 1](tutorial-device.md) does not depend on a protocol. This step gives it one, and the
+protocols below are equal choices: the SCADA of the site speaks Modbus, the data logger reads from an MQTT
+broker. Each section stands alone, and you can follow either or both.
 
-## Start the server
+## Modbus TCP
 
-The `(endpoint ...)` of `station.scm` says where to listen and with which transport (Modbus TCP here).
-The default, and what the file writes out, is `127.0.0.1` port 1502: only this computer can connect. Use
-the address `0.0.0.0` only when you want other computers to reach the station. The device lists no
-endpoint, so the endpoint of the file serves it.
+### Start the server
+
+Add the `(endpoint ...)` to the end of `station.scm`. It says where to listen and with which transport
+(Modbus TCP here). The default, and what the line writes out, is `127.0.0.1` port 1502: only this computer
+can connect. Use the address `0.0.0.0` only when you want other computers to reach the station. The device
+lists no endpoint, so the endpoint of the file serves it.
+
+```scheme
+(endpoint "tcp" (transport tcp) (port 1502))
+```
 
 ```bash
 ./elk station.scm
@@ -32,7 +40,7 @@ main(void)
 		return 1;
 	}
 
-	/* Load the device and the (endpoint ...) of the file of step 1: the same device the code of
+	/* Load the device and the (endpoint ...) of station.scm: the same device the code of
 	 * step 1 builds, served on Modbus TCP, port 1502, from this computer only. */
 	if (elk_load_config(ctx, "station.scm") != ELK_OK
 	    || elk_endpoint_create_from_config(ctx, &server) != ELK_OK)
@@ -59,7 +67,7 @@ main(void)
 import elk
 
 with elk.Context() as ctx:
-    # Load the device and the (endpoint ...) of the file of step 1: the same device the code of
+    # Load the device and the (endpoint ...) of station.scm: the same device the code of
     # step 1 builds, served on Modbus TCP, port 1502, from this computer only.
     ctx.load_config("station.scm")
     server = ctx.serve_config()
@@ -88,8 +96,8 @@ with elk.Context() as ctx:
 - **C.** @ref elk_load_config "elk_load_config()" reads the file and @ref elk_endpoint_create_from_config "elk_endpoint_create_from_config()" opens the port of its `(endpoint ...)`: it fails with `ELK_ERR_LISTEN` when the port is in use. A program that has no config describes the endpoint as an @ref elk_endpoint_options_t "elk_endpoint_options_t" instead, with an `id` that the devices list, see [Serving from C](../library/library-serve.md). Your program runs the server itself with @ref elk_endpoint_step "elk_endpoint_step()"; the steps after this one put their own work in that loop. Ctrl-C ends the program at once: [step 8](tutorial-ship.md) shows a clean shutdown.
 - **Python.** \ref elk::core::Context::serve_config "Context.serve_config()" makes the server of the file's endpoint (\ref elk::core::Context::serve "Context.serve()" does the same from `EndpointOptions` with an `id`) and \ref elk::core::Endpoint::start "Endpoint.start()" runs it on a background thread, so the script continues and can be a client of its own server.
 
-The same devices can be served over any other transport (Modbus UDP, RTU or ASCII over TCP, a serial line
-or a PTY) by changing only the `transport` of the endpoint; the devices do not change. For example, RTU frames over TCP:
+The same device can be served over any other Modbus transport (UDP, RTU or ASCII over TCP, a serial line
+or a PTY) by changing only the `transport` of the endpoint. For example, RTU frames over TCP:
 
 ```scheme
 (endpoint "tcp" (transport rtu-tcp) (port 1502))
@@ -100,36 +108,7 @@ change.
 
 [Transports](../transports/transports.md) lists the modes and what each one needs.
 
-## Publish it to a broker as well
-
-A server is only one way to reach a device. The data logger of our team reads from an MQTT broker, not from
-Modbus, so let's publish the station there too. The device does not change: it gets one more id, and elk
-gets one more connection. Because elk is the one who connects to the broker, the broker is a `remote`, not an
-endpoint:
-
-```scheme
-(endpoint "tcp" (transport tcp) (port 1502))
-(remote "broker" (transport mqtt) (port 1883))
-
-(device "pump-station"
-  (id (modbus 1) (mqtt "/pump-station"))
-  (point "tank-level" (id (modbus (input 0)) (mqtt "/level")) readable (type float32) (static 2.5)
-    (unit "m"))
-  (point "pump-running" (id (modbus (discrete 2)) (mqtt "/pump-running")) readable))
-```
-
-The remote names no `address`, so it is `127.0.0.1`, as for the endpoint: we expect the broker on this
-computer. Write `(address "192.168.1.20")` when it runs elsewhere.
-
-This small config keeps two points of the station. Each has its Modbus address and now an MQTT topic. A
-client subscribed to the broker sees the values at `127.0.0.1:1883/pump-station/level` and
-`127.0.0.1:1883/pump-station/pump-running`, and a new value arrives whenever a point changes. Points without an
-`(mqtt ...)` id stay Modbus only. The details, and what to do when nothing arrives, are in
-[Publish a device to MQTT](../mqtt-publish.md); the C and Python calls are in
-[remotes in C](../library/library-remotes.md#an-mqtt-broker-is-a-remote-too) and
-[in Python](../python/python-remotes.md#an-mqtt-broker-is-a-remote-too).
-
-## Read it with a client
+### Read it with a client
 
 Any Modbus client can talk to `127.0.0.1:1502`, unit 1. The Python script above already is one: it reads the
 setpoint (holding 0-1, a float32 in two registers) and the site name (holding 10-17), and tries to write
@@ -232,7 +211,7 @@ writes](../config/behaviours/client-writes.md) and [Modbus exceptions](../modbus
 calls are those of the [C client](../library/library-client.md) and the [Python
 client](../python/python-client.md).
 
-## Check that the server answers
+### Check that the server answers
 
 `elk --health station.scm` sends one real Modbus request (function code 08, echo) to the first device
 and exits with status 0 when it answers. It works against the Scheme / Bash server and against the C and
@@ -246,6 +225,32 @@ The Python script above ends with the same check as a function, \ref elk::core::
 @ref elk_probe "elk_probe()" is the same check, but it waits for the answer, so the thread that
 steps the server must not call it: use `elk --health`, or call it from another process or thread. See
 [Health check](../deployment/health-check.md).
+
+## MQTT
+
+The data logger of our team reads from an MQTT broker. The device does not change: each point gets an
+MQTT topic next to its place in the device, and elk gets one connection. Because elk is the one who
+connects to the broker, the broker is a `remote`, not an endpoint:
+
+```scheme
+(remote "broker" (transport mqtt) (port 1883))
+
+(device "pump-station"
+  (id (modbus 1) (mqtt "/pump-station"))
+  (point "tank-level" (id (modbus (input 0)) (mqtt "/level")) readable (type float32) (static 2.5)
+    (unit "m"))
+  (point "pump-running" (id (modbus (discrete 2)) (mqtt "/pump-running")) readable))
+```
+
+The remote names no `address`, so it is `127.0.0.1`: we expect the broker on this computer. Write `(address "192.168.1.20")` when it runs elsewhere.
+
+This small config keeps two points of the station. Each has its place in the device and an MQTT topic. A
+client subscribed to the broker sees the values at `127.0.0.1:1883/pump-station/level` and
+`127.0.0.1:1883/pump-station/pump-running`, and a new value arrives whenever a point changes. Points without an
+`(mqtt ...)` id are not published. The details, and what to do when nothing arrives, are in
+[Publish a device to MQTT](../mqtt-publish.md); the C and Python calls are in
+[remotes in C](../library/library-remotes.md#an-mqtt-broker-is-a-remote-too) and
+[in Python](../python/python-remotes.md#an-mqtt-broker-is-a-remote-too).
 
 ## Next
 

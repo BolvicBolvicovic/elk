@@ -1,20 +1,17 @@
 # Step 1: Build the device
 
-> **Summary:** Describe the pump station device as data, with its unit id and a named point for every register, coil and record of the table in the tutorial start page, in a config file or in code, and check what you built.
+> **Summary:** Describe the pump station device as data, with a named point for every value, flag and record of the table in the tutorial start page, in a config file or in code, and check what you built. Nothing serves it yet.
 
-In this step we describe the pump station as data and check what we built. At the end you have the whole
-station of the [start page](tutorial-start.md#the-station) as a file `station.scm`, and as a program that
-builds it in code. The later steps load `station.scm`, so save it even if you follow the C or Python route.
+In this step we describe the pump station as data and check what we built. Nothing talks to it yet:
+step 2 chooses how clients reach it. At the end you have the whole station of the
+[start page](tutorial-start.md#the-station) as a file `station.scm`, and as a program that builds it in code. The later steps load `station.scm`, so save it even if you follow the C or Python route.
 
 ## Start with one point
 
-Let's begin with the smallest station that elk accepts: one device with Modbus unit id 1 and one point, the
-level setpoint. In the config route we save this as `station.scm`; in C and Python the same description is
+Let's begin with the smallest station that elk accepts: one device and one point, the level setpoint. In the config route we save this as `station.scm`; in C and Python the same description is
 data that we hand to elk, and the program prints what elk built.
 
 ```scheme
-(endpoint "tcp" (transport tcp) (port 1502))
-
 (device "pump-station"
   (id (modbus 1))
   (point "level-setpoint" (id (modbus (holding 0))) readable writable (type float32) (static 2.5)
@@ -46,6 +43,7 @@ main(void)
 	const elk_options_t options = { .devices = devices, .device_count = 1 };
 	elk_t* ctx = NULL;
 	elk_device_info_t info;
+	uint32_t points_built = 0;
 
 	if (elk_build(&ctx, &options) != ELK_OK)
 	{
@@ -53,10 +51,11 @@ main(void)
 		return 1;
 	}
 	elk_device_info(elk_device_at(ctx, 0), &info);
-	printf("device \"%s\", unit %u: %u holding, %u input, %u coil, %u discrete points\n",
-	       info.name, (unsigned)info.unit_id, (unsigned)info.point_count[ELK_HOLDING],
-	       (unsigned)info.point_count[ELK_INPUT], (unsigned)info.point_count[ELK_COIL],
-	       (unsigned)info.point_count[ELK_DISCRETE]);
+	for (int space = 0; space < ELK_SPACE_COUNT; space++)
+	{
+		points_built += info.point_count[space];
+	}
+	printf("device \"%s\", %u points\n", info.name, (unsigned)points_built);
 	elk_destroy(ctx);
 	return 0;
 }
@@ -76,10 +75,10 @@ station = elk.BuildDevice(name="pump-station", ids=1, points=points)
 
 with elk.Context.build(elk.BuildDesc(devices=[station])) as ctx:
     info = ctx.devices[0].info()
-    print(f"device {info.name!r}, unit {info.unit_id}, points per table: {info.point_counts}")
+    print(f"device {info.name!r}, {sum(info.point_counts.values())} points")
 ```
 
-Now we check what we built. The config route asks `elk` to read the file without opening a port; the C and
+Now we check what we built. The config route asks `elk` to read the file; nothing is opened. The C and
 Python programs run and print one line.
 
 ```bash
@@ -87,33 +86,26 @@ Python programs run and print one line.
 ```
 
 ```text
-[tcp] 1 device on 127.0.0.1:1502
-  unit 1   pump-station                     coils 0, discrete 0, input 0, holding 1, fault: none
+1 device, no endpoint: the config only simulates the devices
 config OK
 ```
 
 ```text
-device "pump-station", unit 1: 1 holding, 0 input, 0 coil, 0 discrete points
-device 'pump-station', unit 1, points per table: {'coil': 0, 'discrete': 0, 'input': 0, 'holding': 1}
+device "pump-station", 1 points
+device 'pump-station', 1 points
 ```
 
 The first block is the config's check, the second the line of the C program and then of the Python script.
 
-Three parts of the point matter. The unit id is 1. The point has a name, a place, `(holding 0)`, which is
-address 0 of the holding table, and a start value, 2.5. A float32 takes two registers (the high word comes
-first, the usual layout), so the setpoint occupies holding 0 and 1. `readable` lets a client read the point
-and `writable` lets it change it; without them a mapped point refuses client reads and writes. (In C a
-holding register or coil accepts writes unless the point says `.read_only = true`.)
+A point has a name, a start value (2.5), a unit and a note, and an `id`, its place in the device: the
+[start page](tutorial-start.md#the-station) lists the place of every point. `readable` and `writable` say
+what a client may later do with it; without them a client can neither read nor change it.
 
-The endpoint has no `address`, and the output shows where it listens anyway: `127.0.0.1` is the default,
-so only this computer can connect.
+## Add the mode, the site name and the run command
 
-## Add the holding registers and the coil
-
-The mode comes next, at holding 2, right after the setpoint. A range makes the device refuse a client that
-writes anything but 0, 1 or 2. The site name is a string of 8 registers, two characters each, and
-read-only: a client that writes it gets exception 02. The run command is a coil, a bit a client can switch.
-We add these entries to the device, after the setpoint:
+The mode comes next. A range makes the device refuse any value but 0, 1 or 2. The site name is a text that
+a client can read but not change. The run command is an on/off point a client can switch. We add these
+entries to the device, after the setpoint:
 
 ```scheme
   (point "mode" (id (modbus (holding 2))) readable writable (type u16) (static 1)
@@ -148,18 +140,17 @@ We add these entries to the device, after the setpoint:
      "note": "starts and stops the pump in manual mode"},
 ```
 
-Run the check again. The counts follow what we added: three holding points and one coil.
+Run the check again. The config still says `config OK` and the programs count what we added: four points.
 
 ```text
-  unit 1   pump-station                     coils 1, discrete 0, input 0, holding 3, fault: none
-device "pump-station", unit 1: 3 holding, 0 input, 1 coil, 0 discrete points
-device 'pump-station', unit 1, points per table: {'coil': 1, 'discrete': 0, 'input': 0, 'holding': 3}
+device "pump-station", 4 points
+device 'pump-station', 4 points
 ```
 
 ## Add the measurements and the alarms
 
-A client can only read the rest: three alarm bits (discrete inputs) and four measurements (input
-registers). The shape is the same, only the table changes, and there is no `writable`:
+A client can only read the rest: three alarm flags and four measurements. The shape is the same, and
+there is no `writable`:
 
 ```scheme
   (point "high-level-alarm" (id (modbus (discrete 0))) readable)
@@ -214,9 +205,8 @@ registers). The shape is the same, only the table changes, and there is no `writ
 ```
 
 ```text
-  unit 1   pump-station                     coils 1, discrete 3, input 4, holding 3, fault: none
-device "pump-station", unit 1: 3 holding, 4 input, 1 coil, 3 discrete points
-device 'pump-station', unit 1, points per table: {'coil': 1, 'discrete': 3, 'input': 4, 'holding': 3}
+device "pump-station", 11 points
+device 'pump-station', 11 points
 ```
 
 ## Add what moves by itself and the records
@@ -278,12 +268,9 @@ Two more points need no code to be alive, and two more entries are records inste
 
 The inlet temperature is a *ramp*: it climbs in steps of 0.5 every second, then comes back, and the value
 is computed when a client reads it, so nothing of yours has to run ([`ramp`](../config/behaviours/ramp.md)).
-The wall clock is a *clock* point ([`clock`](../config/behaviours/clock.md)). The event log is *file* 1,
-which clients read with function code 0x14 and write with 0x15 ([`file`](../config/device/file.md)). The
-alarm history is the *FIFO* queue 0, which clients read with function code 0x18
-([`fifo`](../config/device/fifo.md)). Some old meters send the two registers of a float32 low word first;
-that is a [word order](../config/points/word-order.md) setting of the point, with a
-[byte order](../config/points/byte-order.md) setting next to it.
+The wall clock is a *clock* point ([`clock`](../config/behaviours/clock.md)). The event log is *file* 1
+([`file`](../config/device/file.md)) and the alarm history is the *FIFO* queue 0
+([`fifo`](../config/device/fifo.md)): records that clients read, not points.
 
 ## The whole station
 
@@ -292,17 +279,14 @@ so save it even if you follow the C or Python route. The C and Python programs h
 entry for entry, build it and print what was built.
 
 ```scheme
-; station.scm - the pump station: one device with Modbus unit id 1.
-; Addresses are protocol addresses, counted from 0: address 0 of the holding table is the
-; register a PLC manual calls 40001.
-
-(endpoint "tcp" (transport tcp) (port 1502))
+; station.scm - the pump station: one device, no endpoint yet (step 2 adds it).
+; The id of a point is its place in the device, counted from 0.
 
 (device "pump-station"
   (id (modbus 1))
   (note "A tank, one pump and their alarms, as the SCADA of the site sees them")
 
-  ; Holding registers: a client can read and write them.
+  ; Settings: a client can read and write them.
   (point "level-setpoint" (id (modbus (holding 0))) readable writable (type float32) (static 2.5)
     (unit "m") (note "level the pump holds in auto mode (registers 0 and 1)"))
   (point "mode" (id (modbus (holding 2))) readable writable (type u16) (static 1)
@@ -310,16 +294,16 @@ entry for entry, build it and print what was built.
   (point "site-name" (id (modbus (holding 10))) readable (type string) (length 8) (static "NORTH-01")
     (note "8 registers of two characters, read-only"))
 
-  ; Coil: one bit a client can switch.
+  ; Command: an on/off point a client can switch.
   (point "run-command" (id (modbus (coil 0))) readable writable
     (note "starts and stops the pump in manual mode"))
 
-  ; Discrete inputs: bits a client can only read.
+  ; Alarms and status: on/off points a client can only read.
   (point "high-level-alarm" (id (modbus (discrete 0))) readable)
   (point "low-level-alarm" (id (modbus (discrete 1))) readable)
   (point "pump-running" (id (modbus (discrete 2))) readable)
 
-  ; Input registers: measurements a client can only read.
+  ; Measurements: a client can only read them.
   (point "tank-level" (id (modbus (input 0))) readable (type float32) (static 2.5)
     (unit "m") (note "registers 0 and 1"))
   (point "outflow" (id (modbus (input 2))) readable (type float32) (static 40)
@@ -338,10 +322,10 @@ entry for entry, build it and print what was built.
   (point "wall-clock" (id (modbus (input 20))) readable (type u32) (clock unix)
     (note "registers 20 and 21"))
 
-  ; Event log, read and written with function codes 0x14 and 0x15: file 1 has the records 0 and 1.
+  ; Event log: file 1 has the records 0 and 1.
   (file 1 (record 0 0 0))
 
-  ; Alarm history, read with function code 0x18: FIFO 0, empty to start with.
+  ; Alarm history: FIFO 0, empty to start with.
   (fifo 0 (values)))
 ```
 
@@ -350,8 +334,8 @@ entry for entry, build it and print what was built.
 #include <stdio.h>
 #include "elk.h"
 
-/* One entry per point, like the (point ...) forms of station.scm: the name, the table and the
- * first address, the type, the start value and what a person reading the register map needs.
+/* One entry per point, like the (point ...) forms of station.scm: the name, the id, the
+ * type, the start value and what a person using the station needs.
  * The access flags: readable lets a client read it; a holding register or coil is writable
  * unless it says read_only. */
 static const elk_point_t points[] = {
@@ -403,14 +387,14 @@ static const elk_point_t points[] = {
 	  .note = "registers 20 and 21" },
 };
 
-/* Event log, read and written with function codes 0x14 and 0x15: file 1 has the records 0 and 1,
+/* Event log: file 1 has the records 0 and 1,
  * both starting at 0. */
 static const uint16_t event_log[] = { 0, 0 };
 static const elk_file_record_t files[] = {
 	{ .file = 1, .record = 0, .count = 2, .values = event_log },
 };
 
-/* Alarm history, read with function code 0x18: FIFO 0, empty to start with. */
+/* Alarm history: FIFO 0, empty to start with. */
 static const elk_fifo_t fifos[] = {
 	{ .address = 0, .count = 0 },
 };
@@ -432,6 +416,7 @@ main(void)
 	const elk_options_t options = { .devices = devices, .device_count = 1 };
 	elk_t* ctx = NULL;
 	elk_device_info_t info;
+	uint32_t points_built = 0;
 
 	if (elk_build(&ctx, &options) != ELK_OK)
 	{
@@ -440,10 +425,11 @@ main(void)
 	}
 
 	elk_device_info(elk_device_at(ctx, 0), &info);
-	printf("device \"%s\", unit %u: %u holding, %u input, %u coil, %u discrete points\n",
-	       info.name, (unsigned)info.unit_id, (unsigned)info.point_count[ELK_HOLDING],
-	       (unsigned)info.point_count[ELK_INPUT], (unsigned)info.point_count[ELK_COIL],
-	       (unsigned)info.point_count[ELK_DISCRETE]);
+	for (int space = 0; space < ELK_SPACE_COUNT; space++)
+	{
+		points_built += info.point_count[space];
+	}
+	printf("device \"%s\", %u points\n", info.name, (unsigned)points_built);
 
 	elk_destroy(ctx);
 	return 0;
@@ -454,8 +440,8 @@ main(void)
 # step1.py - describe the pump station as data, build it and print what was built.
 import elk
 
-# One entry per point, like the (point ...) forms of station.scm: the name, the table and the
-# first address, the type, the start value and what a person reading the register map needs.
+# One entry per point, like the (point ...) forms of station.scm: the name, the id, the
+# type, the start value and what a person using the station needs.
 points = [
     {"name": "level-setpoint", "modbus": ("holding", 0), "type": "f32", "value": 2.5,
      "readable": True, "writable": True,
@@ -496,19 +482,19 @@ points = [
 
 station = elk.BuildDevice(
     name="pump-station",
-    ids=1,                      # Modbus unit id 1
+    ids=1,                      # the id of the device
     points=points,
-    # Event log, read and written with function codes 0x14 and 0x15: file 1 has the records 0 and 1,
+    # Event log: file 1 has the records 0 and 1,
     # both starting at 0.
     file_records=[(1, 0, [0, 0])],
-    # Alarm history, read with function code 0x18: FIFO 0, empty to start with.
+    # Alarm history: FIFO 0, empty to start with.
     fifos=[(0, [])],
 )
 
 # The whole context in one value. It has no endpoint yet: step 2 serves it.
 with elk.Context.build(elk.BuildDesc(devices=[station])) as ctx:
     info = ctx.devices[0].info()
-    print(f"device {info.name!r}, unit {info.unit_id}, points per table: {info.point_counts}")
+    print(f"device {info.name!r}, {sum(info.point_counts.values())} points")
 ```
 
 - **Scheme / Bash.** A config is a list of entries, each a keyword with values in parentheses, see the [config format](../config/format.md). Text after a `;` is a comment for the reader of the file; what a person using the station needs to know goes in [`(unit ...)` and `(note ...)`](../config/points/point.md), which the tools show. [`(type ...)`](../config/points/type.md) defaults to `u16`, a point with no behaviour is a static one, and a mapped point without the bare `readable` and `writable` flags refuses client reads and writes.
@@ -526,21 +512,20 @@ Run the whole config through the same check as before, or run the program:
 ```
 
 ```text
-[tcp] 1 device on 127.0.0.1:1502
-  unit 1   pump-station                     coils 1, discrete 3, input 6, holding 3, fault: none
+1 device, no endpoint: the config only simulates the devices
 config OK
 ```
 
 The C program prints this line:
 
 ```text
-device "pump-station", unit 1: 3 holding, 6 input, 1 coil, 3 discrete points
+device "pump-station", 13 points
 ```
 
 and the Python script this one:
 
 ```text
-device 'pump-station', unit 1, points per table: {'coil': 1, 'discrete': 3, 'input': 6, 'holding': 3}
+device 'pump-station', 13 points
 ```
 
 Plain `--check` prints nothing when the file is valid; a mistake is reported with its file and line, see
@@ -563,6 +548,6 @@ More on the API side: [points in C](../library/library-device.md), [points in Py
 
 ## Next
 
-You now have a device that clients can address, with a point for every register, coil and record of the table. It does not move yet, and nothing serves it. Next, you will serve it and read it back.
+You now have a device with a point for every value, flag and record of the table. It does not move yet, and nothing serves it. Next, you will choose how clients reach it and serve it.
 
-- [Step 2: Serve it and read it](tutorial-serve.md)
+- [Step 2: Choose a protocol and serve it](tutorial-serve.md)
