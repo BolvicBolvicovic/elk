@@ -9,8 +9,9 @@ tutorial builds that something. It takes about an hour for one route.
 
 You need to know your own equipment and, because this station speaks Modbus to its SCADA, what a Modbus
 register is. You do not need to know elk, C or Python well: every code block is a complete file that you can
-copy, build and run, and the comments in it say what each line means in Modbus terms. Modbus is the
-protocol of the station's map below: its addresses are Modbus addresses, and the clients that read and
+copy, build and run, and the comments in it say what each line means in Modbus terms.
+
+Modbus is the protocol of the station's map below: its addresses are Modbus addresses, and the clients that read and
 write them are Modbus clients. A device is not tied to a protocol: [step 1](tutorial-device.md) describes
 the station with none, and [step 2](tutorial-serve.md) lets you choose Modbus TCP, an MQTT broker or both.
 
@@ -123,7 +124,9 @@ and [`examples/python/pump_station.py`](https://github.com/BolvicBolvicovic/elk/
 The tutorial pages do not quote them: read them after the tutorial, when you want to see how the pieces
 fit in a real program.
 
-## See also
+## Where to go from here
+
+Start with [step 1](tutorial-device.md). If you want a reference while you work, these pages hold the details that the steps leave out:
 
 - [Embedding elk in C](../library/library-start.md) and [Using elk from Python](../python/python-start.md): build, install and reference pages.
 - [Config reference](../config/format.md)
