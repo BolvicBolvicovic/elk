@@ -6,6 +6,7 @@
 #include "os/os_time.h"
 #include "tests/tests_utils/tls_client.h"
 #include <signal.h>
+#include <poll.h>
 #include <stdio.h>
 #include <string.h>
 #include <sys/socket.h>
@@ -561,12 +562,16 @@ http_get_stepping(elk_t* ctx, u16 port, const char* path, char* out, size_t cap)
 	}
 	for (u32 i = 0; i < 20 && len == 0; i++)
 	{
-		ssize_t n;
+		struct pollfd pfd = { .fd = fd, .events = POLLIN };
 
 		(void)elk_step(ctx, 5);
-		n = recv(fd, out, cap - 1, MSG_DONTWAIT);
-		if (n > 0)
-			len = (size_t)n;
+		if (poll(&pfd, 1, 0) > 0)
+		{
+			ssize_t n = recv(fd, out, cap - 1, 0);
+
+			if (n > 0)
+				len = (size_t)n;
+		}
 	}
 	out[len] = '\0';
 	close(fd);
