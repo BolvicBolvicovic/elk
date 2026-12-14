@@ -1,6 +1,6 @@
 # Health, readiness and metrics endpoint
 
-An optional HTTP endpoint answers health and readiness probes and serves Prometheus metrics. It is off by default.
+In this page we turn on the HTTP endpoint, so that an orchestrator can ask whether elk is alive and ready, and Prometheus can scrape what it counts. The endpoint is off by default.
 
 Add `(http ...)` to the `(endpoint ...)` section, in any mode:
 
@@ -64,7 +64,9 @@ scrape_configs:
 
 In Kubernetes, use `/readyz` and `/healthz` as probes; see [Kubernetes](../deployment/kubernetes.md).
 
-## See also
+## Where next
+
+Metrics say what the endpoint counts, the control API changes the simulation while it runs, and the logs say what happened to one request.
 
 - [Metrics](metrics/metrics.md)
 - [Runtime control API](api/control-api.md)
