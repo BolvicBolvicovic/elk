@@ -255,6 +255,26 @@ net_obs_render_metrics(const net_obs_t* obs, char* out, u32 size)
 	if (obs->section.render_tail)
 		obs->section.render_tail(obs->section.user, out, size, &used);
 
+	if (obs->wait_hook.endpoints)
+	{
+		net_endpoint_stat_t	stats[NET_OBS_ENDPOINTS_MAX];
+		u32			n = obs->wait_hook.endpoints(obs->wait_hook.host, stats, NET_OBS_ENDPOINTS_MAX,
+								     os_now_ms());
+
+		if (n > 0)
+		{
+			static const char* const states[] = { "starting", "up", "down", "stopped" };
+
+			net_obs_put(out, size, &used, "# HELP elk_endpoint_state 1 for the state an endpoint of the context is in: starting, up, down or stopped.\n"
+					      "# TYPE elk_endpoint_state gauge\n");
+			for (u32 i = 0; i < n; i++)
+			{
+				for (u32 k = 0; k < ARRAY_COUNT(states); k++)
+					net_obs_put(out, size, &used, "elk_endpoint_state{endpoint=\"%s\",state=\"%s\"} %d\n",
+					    stats[i].name, states[k], strcmp(stats[i].state, states[k]) == 0);
+			}
+		}
+	}
 	if (obs->wait_hook.remotes)
 	{
 		net_remote_stat_t	stats[NET_OBS_REMOTES_MAX];
@@ -267,6 +287,16 @@ net_obs_render_metrics(const net_obs_t* obs, char* out, u32 size)
 					      "# TYPE elk_remote_up gauge\n");
 			for (u32 i = 0; i < n; i++)
 				net_obs_put(out, size, &used, "elk_remote_up{remote=\"%s\"} %d\n", stats[i].name, stats[i].ok);
+			net_obs_put(out, size, &used, "# HELP elk_remote_state 1 for the state a remote is in: starting, up or down.\n"
+					      "# TYPE elk_remote_state gauge\n");
+			for (u32 i = 0; i < n; i++)
+			{
+				static const char* const states[] = { "starting", "up", "down" };
+
+				for (u32 k = 0; k < ARRAY_COUNT(states); k++)
+					net_obs_put(out, size, &used, "elk_remote_state{remote=\"%s\",state=\"%s\"} %d\n",
+					    stats[i].name, states[k], strcmp(stats[i].state, states[k]) == 0);
+			}
 			net_obs_put(out, size, &used, "# HELP elk_remote_reply_age_seconds Time since a remote PLC last answered (absent before the first reply).\n"
 					      "# TYPE elk_remote_reply_age_seconds gauge\n");
 			for (u32 i = 0; i < n; i++)

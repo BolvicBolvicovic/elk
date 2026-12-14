@@ -134,6 +134,15 @@ Who runs where:
 - The context managers do this for us. Leaving `with ctx.serve(...).start() as endpoint:` closes the endpoint, and leaving `with elk.Context() as ctx:` closes the context (endpoints first).
 - The package installs no signal handlers. A script that should stop on Ctrl-C catches `KeyboardInterrupt` in the main thread and leaves its `with` blocks.
 
+## Restart
+
+```python
+endpoint.restart()               # clients reconnect, counters stay
+endpoint.restart(reset=True)     # a fresh history as well
+```
+
+\ref elk::core::Endpoint::restart "restart()" closes the endpoint and opens it again with the options it was created with: the clients are dropped and the same port listens again. A stopped endpoint is revived, but a thread that `stop()` joined is not started again, so call `start()` after it. The faults, hooks and devices stay, and so do the `/metrics` counters and the state history unless `reset` is true. A running thread keeps stepping; it holds the context lock between steps, so the restart waits for the step in progress. If the port cannot be opened again it raises `ElkError` and the endpoint stays closed, in the state `STOPPED`. See [the C library](../library/library-lifetimes.md#restarting-an-endpoint).
+
 ## Lifetimes
 
 - The C memory of a context lives until `Context.close()`. The Python objects (`Device`, `Endpoint`) are handles that raise `ElkError` once their context is closed. `Context.remove_device()` is the one earlier release: it removes a device that no open endpoint serves, and its `Device` handle raises `ElkError` afterwards.

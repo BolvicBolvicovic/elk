@@ -861,7 +861,10 @@ TEST(RemoteStateIsOnTheMetricsAndTheControlApi)
 	ASSERT_EQ(slave != NULL);
 
 	ASSERT_EQ(http_get(http_port, "/api/remotes", body, sizeof(body)));
-	ASSERT_EQ(strstr(body, "\"name\":\"plc\",\"ok\":false,\"age_ms\":null,\"sent\":0") != NULL);
+	ASSERT_EQ(strstr(body, "\"name\":\"plc\",\"state\":\"starting\",\"ok\":false,\"age_ms\":null,\"sent\":0") != NULL);
+	ASSERT_EQ(http_get(http_port, "/metrics", body, sizeof(body)));
+	ASSERT_EQ(strstr(body, "elk_remote_state{remote=\"plc\",state=\"starting\"} 1\n") != NULL);
+	ASSERT_EQ(strstr(body, "elk_remote_state{remote=\"plc\",state=\"up\"} 0\n") != NULL);
 	ASSERT_EQ(ts_write_coil(slave, 1, 0, true), ELK_OK);
 	for (u64 end = os_now_ms() + 2000; os_now_ms() < end; usleep(5000))
 	{
@@ -869,12 +872,50 @@ TEST(RemoteStateIsOnTheMetricsAndTheControlApi)
 		if (strstr(body, "\"ok\":true") != NULL)
 			break;
 	}
+	ASSERT_EQ(strstr(body, "\"state\":\"up\",\"ok\":true") != NULL);
 	ASSERT_EQ(strstr(body, "\"ok\":true") != NULL && strstr(body, "\"sent\":1,\"ok_replies\":1,\"failed\":0") != NULL);
 	ASSERT_EQ(http_get(http_port, "/metrics", body, sizeof(body)));
 	ASSERT_EQ(strstr(body, "elk_remote_up{remote=\"plc\"} 1\n") != NULL);
+	ASSERT_EQ(strstr(body, "elk_remote_state{remote=\"plc\",state=\"up\"} 1\n") != NULL);
+	ASSERT_EQ(strstr(body, "elk_remote_state{remote=\"plc\",state=\"down\"} 0\n") != NULL);
 	ASSERT_EQ(strstr(body, "elk_remote_reply_age_seconds{remote=\"plc\"} ") != NULL);
 	ASSERT_EQ(strstr(body, "elk_remote_requests_total{remote=\"plc\",result=\"ok\"} 1\n") != NULL);
 	ASSERT_EQ(strstr(body, "elk_remote_requests_total{remote=\"plc\",result=\"dropped\"} 0\n") != NULL);
+}
+
+TEST(EndpointStateIsOnTheMetricsAndTheControlApi)
+{
+	svc_t		primary = { 0 };
+	char		text[1024];
+	char		error[1024] = "";
+	char		body[8192];
+	u16		http_port = ts_free_port();
+
+	snprintf(text, sizeof(text),
+		 "(endpoint \"front\" (transport tcp) (port %u) (http (port %u) (control on)))\n"
+		 "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable))\n",
+		 ts_free_port(), http_port);
+	DEFER(svc_stop, &primary);
+	ASSERT_EQ(main_start(&primary, text, error, sizeof(error)));
+	{
+		elk_endpoint_options_t	so = elk_endpoint_options_defaults();
+		elk_endpoint_t*		back = NULL;
+		elk_device_t*		dev;
+
+		ASSERT_EQ(elk_add_device(primary.ctx, &(elk_protocol_ids_t){ .modbus = { .address = 2 } }, "dev-2", &dev), ELK_OK);
+		ASSERT_EQ(elk_device_add_endpoint(dev, "back"), ELK_OK);
+		so.id   = "back";
+		so.port = ts_free_port();
+		ASSERT_MSG(elk_endpoint_create(primary.ctx, &so, &back) == ELK_OK, "%s", elk_last_error(primary.ctx));
+	}
+
+	ASSERT_EQ(http_get(http_port, "/api/endpoints", body, sizeof(body)));
+	ASSERT_EQ(strstr(body, "\"name\":\"front\",\"state\":\"up\"") != NULL);
+	ASSERT_EQ(strstr(body, "\"name\":\"back\",\"state\":\"up\"") != NULL);
+	ASSERT_EQ(http_get(http_port, "/metrics", body, sizeof(body)));
+	ASSERT_EQ(strstr(body, "elk_endpoint_state{endpoint=\"front\",state=\"up\"} 1\n") != NULL);
+	ASSERT_EQ(strstr(body, "elk_endpoint_state{endpoint=\"back\",state=\"up\"} 1\n") != NULL);
+	ASSERT_EQ(strstr(body, "elk_endpoint_state{endpoint=\"back\",state=\"stopped\"} 0\n") != NULL);
 }
 
 TEST(RemoveRemoteIsRefusedWhileAMachineOrActionNamesIt)

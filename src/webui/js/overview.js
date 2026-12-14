@@ -1,6 +1,7 @@
 /* The overview page: this server, its connected clients, its devices and the context's remotes,
-   drawn by graph.js from /api/devices, /api/remotes, /api/endpoint/faults and /metrics, read again
-   every second while the overview is on screen, not paused and the tab is visible. A click on a
+   drawn by graph.js from /api/devices, /api/remotes, /api/endpoints, /api/endpoint/faults and /metrics, read again
+   every second while the overview is on screen, not paused and the tab is visible. The server card
+   lists the state of each endpoint of the context and a remote card shows its state. A click on a
    device card opens its page. The server card's endpoint fault controls are the shared module.
    Exports: init(hooks), load(). Hooks: select(unit). */
 const overview = (function (dom, api, session, graph, endpointFaults) {
@@ -34,7 +35,7 @@ const overview = (function (dom, api, session, graph, endpointFaults) {
     }).catch(function (e) { dom.say("message", e.message); });
   }
 
-  function draw(devices, remotes, metrics, faultList) {
+  function draw(devices, remotes, endpoints, metrics, faultList) {
     var info = samples(metrics, "elk_info")[0];
     var transport = info ? (/transport="([^"]*)"/.exec(info.labels) || [])[1] : "";
     var connections = sum(metrics, "elk_connections_active");
@@ -43,9 +44,14 @@ const overview = (function (dom, api, session, graph, endpointFaults) {
     var faults = faultList.map(function (f) {
       return { name: f.kind, percent: f.percent, scheduled: f.scheduled, delay_ms: f.delay_ms };
     });
+    var states = endpoints.map(function (e) {
+      return { text: e.name + ": " + e.state + (e.detail ? " (" + e.detail + ")" : ""), cls: "faint" };
+    });
     var server = { id: "server", kind: "server", title: "this server", links: units, count: requests,
+                   bad: endpoints.some(function (e) { return e.state === "down" || e.state === "stopped"; }),
                    lines: [{ text: transport || "server", cls: "mono" },
-                           { text: plural(connections, "connection") + " · " + plural(requests, "request"), cls: "faint" }],
+                           { text: plural(connections, "connection") + " · " + plural(requests, "request"), cls: "faint" }]
+                     .concat(endpoints.length > 1 ? states : []),
                    body: [endpointFaults.controls(faults, setFault, clearFault)] };
     var clients = connections ? [{ id: "clients", kind: "client", title: "Modbus clients", links: ["server"],
                                    lines: [{ text: connections + " connected", cls: "faint" }] }] : [];
@@ -65,8 +71,8 @@ const overview = (function (dom, api, session, graph, endpointFaults) {
                  lines: [{ text: "unit " + d.unit, cls: "faint" }, { text: counts.join(" · ") || "no points", cls: "faint" }] };
       }) },
       { title: "Remotes", cards: remotes.map(function (r) {
-        return { id: "remote:" + r.name, kind: "remote", title: r.name, bad: !r.ok, count: r.sent,
-                 lines: [{ text: r.last_error || (r.ok ? "replying" : "no reply yet"), cls: "faint" },
+        return { id: "remote:" + r.name, kind: "remote", title: r.name, bad: r.state === "down", count: r.sent,
+                 lines: [{ text: r.state + (r.last_error ? ": " + r.last_error : r.state === "starting" ? ": no request yet" : ""), cls: "faint" },
                          { text: r.sent + " sent · " + r.ok_replies + " ok · " + r.failed + " failed", cls: "faint" }] };
       }) },
     ]);
@@ -79,9 +85,10 @@ const overview = (function (dom, api, session, graph, endpointFaults) {
     Promise.all([
       api.call("GET", "/api/devices"),
       api.call("GET", "/api/remotes"),
+      api.call("GET", "/api/endpoints"),
       fetch("/metrics").then(function (r) { return r.ok ? r.text() : ""; }),
       api.call("GET", "/api/endpoint/faults"),
-    ]).then(function (r) { draw(r[0], r[1], r[2], r[3].faults || []); })
+    ]).then(function (r) { draw(r[0], r[1], r[2], r[3], r[4].faults || []); })
       .catch(function () { /* the poller of the table reports a lost server */ })
       .then(function () { busy = false; });
   }

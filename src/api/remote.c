@@ -238,6 +238,9 @@ remote_hub_add(remote_hub_t* hub, arena_t* arena, const char* name, client_t* cl
 	if (!r)
 		return REMOTE_NOMEM_TEXT;
 	strcpy(r->name, name);
+	r->health.kind = ELK_OBJECT_REMOTE;
+	r->health.name = r->name;
+	r->health.sink = hub->health_sink;
 	r->client = client;
 	r->unit   = unit;
 	snprintf(r->endpoint, sizeof(r->endpoint), "%s", endpoint);
@@ -262,6 +265,9 @@ remote_hub_add_mqtt(remote_hub_t* hub, arena_t* arena, const char* name, const c
 	if (!r)
 		return REMOTE_NOMEM_TEXT;
 	strcpy(r->name, name);
+	r->health.kind = ELK_OBJECT_REMOTE;
+	r->health.name = r->name;
+	r->health.sink = hub->health_sink;
 	r->mqtt = true;
 	if (!mqtt_publisher_init(&r->pub, &opts, host, port, name))
 		return "the broker address does not resolve";
@@ -586,7 +592,7 @@ remote_health(remote_t* r, u64 now_ms, char* detail, u32 cap)
 		state = ELK_STATE_DOWN;
 		text  = r->error;
 	}
-	health_note(&r->health, state, now_ms);
+	health_note(&r->health, state, text, now_ms);
 	if (detail &&
 	    cap > 0)
 		snprintf(detail, cap, "%s", text);
@@ -647,7 +653,7 @@ wait_remotes(remote_hub_t* hub, net_remote_stat_t* out, u32 cap, u64 now_ms)
 
 	for (u32 i = 0; i < hub->count && n < cap; i++)
 	{
-		const remote_t* r = hub->remotes[i];
+		remote_t*	r = hub->remotes[i];
 
 		if (r->removed)
 			continue;
@@ -662,6 +668,7 @@ wait_remotes(remote_hub_t* hub, net_remote_stat_t* out, u32 cap, u64 now_ms)
 			.queued   = r->mqtt ? 0 : r->count,
 		};
 		snprintf(out[n].name, sizeof(out[n].name), "%s", r->name);
+		snprintf(out[n].state, sizeof(out[n].state), "%s", elk_state_name(remote_health(r, now_ms, NULL, 0)));
 		snprintf(out[n].error, sizeof(out[n].error), "%s", r->error);
 		n++;
 	}

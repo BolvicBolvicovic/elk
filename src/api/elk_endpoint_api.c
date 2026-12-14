@@ -231,6 +231,49 @@ options_to_public(const endpoint_options_t* o)
 	};
 }
 
+/* The state of every endpoint of the context, for the metrics and the control API of any of them. */
+static u32
+wait_endpoints(void* host, net_endpoint_stat_t* out, u32 cap, u64 now_ms)
+{
+	const elk_t*	ctx = host;
+	u32		n   = 0;
+
+	for (u32 i = 0; i < ELK_MAX_ENDPOINTS && n < cap; i++)
+	{
+		elk_endpoint_t*	e = ctx->endpoints[i];
+		elk_state_t	state;
+
+		if (!e ||
+		    !e->in_use)
+			continue;
+		out[n] = (net_endpoint_stat_t){ .since_ms = 0 };
+		state  = endpoint_health(&e->endpoint, now_ms, out[n].detail, sizeof(out[n].detail));
+		snprintf(out[n].name, sizeof(out[n].name), "%s", e->strings.id);
+		snprintf(out[n].state, sizeof(out[n].state), "%s", elk_state_name(state));
+		out[n].since_ms = now_ms - e->endpoint.health.since_ms;
+		out[n].changes  = e->endpoint.health.changes;
+		n++;
+	}
+	return n;
+}
+
+static u32	frame_trampoline(void* user, net_frame_dir_t dir, const char* peer, u8* data, u32 len, u32 capacity);
+static void	conn_trampoline(void* user, u64 id, const char* peer, net_close_reason_t reason);
+
+/* What the context adds to an endpoint once endpoint_init() opened it (which clears the struct). */
+static void
+wire_endpoint(elk_t* ctx, elk_endpoint_t* s)
+{
+	s->endpoint.obs.lock                = &ctx->lock;
+	s->endpoint.obs.wait_hook           = remote_hub_wait_hook(&ctx->remotes);
+	s->endpoint.obs.wait_hook.host      = ctx;
+	s->endpoint.obs.wait_hook.endpoints = wait_endpoints;
+	s->endpoint.obs.frame_fn            = s->frame_fn ? frame_trampoline : NULL;
+	s->endpoint.obs.frame_user          = s;
+	s->endpoint.obs.conn_fn             = s->conn_fn ? conn_trampoline : NULL;
+	s->endpoint.obs.conn_user           = s;
+}
+
 /** @brief Common tail of both create functions; the failure message is left in the context. */
 static elk_result_t
 create_endpoint(elk_t* ctx, endpoint_options_t o, elk_endpoint_t** out)
@@ -263,6 +306,7 @@ create_endpoint(elk_t* ctx, endpoint_options_t o, elk_endpoint_t** out)
 
 	o.devices      = s->devices;
 	o.device_count = s->device_count;
+	o.health_sink  = &ctx->health_sink;
 	rc = endpoint_init(&s->endpoint, &o);
 	switch (rc)
 	{
@@ -289,14 +333,63 @@ create_endpoint(elk_t* ctx, endpoint_options_t o, elk_endpoint_t** out)
 		o.http_port = endpoint_http_port(&s->endpoint);
 	s->ctx        = ctx;
 	s->options    = o;
-	s->endpoint.obs.lock = &ctx->lock;
-	s->endpoint.obs.wait_hook = remote_hub_wait_hook(&ctx->remotes);
 	s->in_use     = true;
 	s->frame_fn   = NULL;
 	s->frame_user = NULL;
 	s->conn_fn    = NULL;
 	s->conn_user  = NULL;
+	wire_endpoint(ctx, s);
 	*out = s;
+	return ELK_OK;
+}
+
+elk_result_t
+elk_endpoint_restart(elk_endpoint_t* endpoint, const elk_restart_options_t* options)
+{
+	elk_t*		ctx = endpoint ? endpoint->ctx : NULL;
+	LOCK(ctx);
+	endpoint_t*	e;
+	endpoint_options_t o;
+	net_link_t	link;
+	health_track_t	health;
+	__typeof__(endpoint->endpoint.obs.metrics) metrics;
+	elk_result_t	rc;
+	bool		reset = options && options->reset;
+
+	if (!endpoint ||
+	    !endpoint->in_use)
+		return fail(ctx, ELK_ERR_INVALID, "an endpoint is required");
+	e = &endpoint->endpoint;
+	endpoint_close(e);
+	endpoint_health(e, os_now_ms(), NULL, 0);	/* the stop is a change the hook hears */
+	link    = e->obs.link;
+	metrics = e->obs.metrics;
+	health  = e->health;
+	o              = endpoint->options;
+	o.faults       = NULL;			/* the ones set since then are in `link` */
+	o.health_sink  = NULL;			/* the track is put back below, then the change is noted */
+	rc = endpoint_init(e, &o);
+	if (reset)
+	{
+		for (u32 k = 0; k < NET_LINK_KINDS; k++)
+			link.fired[k] = 0;
+		link.restart.failures = 0;
+		memset(&metrics, 0, sizeof(metrics));
+		health = (health_track_t){ 0 };
+	}
+	link.restart.down = false;
+	e->obs.link       = link;
+	metrics.connections_active = 0;
+	e->obs.metrics    = metrics;
+	health.kind       = ELK_OBJECT_ENDPOINT;
+	health.name       = e->id;
+	health.sink       = &ctx->health_sink;
+	e->health         = health;
+	wire_endpoint(ctx, endpoint);
+	if (rc != ELK_OK)
+		return fail(ctx, rc, "cannot reopen the %s endpoint; it stays closed, restart it again or remove it",
+			    elk_transport_name(o.transport));
+	endpoint_health(e, os_now_ms(), NULL, 0);
 	return ELK_OK;
 }
 

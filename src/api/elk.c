@@ -130,6 +130,7 @@ context_create(elk_t** out, u32 reserve)
 	}
 	ctx->arena      = arena;
 	remote_hub_init(&ctx->remotes);
+	ctx->remotes.health_sink = &ctx->health_sink;
 	*out = ctx;
 	return ELK_OK;
 }

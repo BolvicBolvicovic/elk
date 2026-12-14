@@ -349,6 +349,21 @@ class HealthC(ctypes.Structure):
     ]
 
 
+class StateChangeC(ctypes.Structure):
+    _fields_ = [
+        ("kind", ctypes.c_int),
+        ("name", ctypes.c_char_p),
+        ("from_", ctypes.c_int),
+        ("to", ctypes.c_int),
+        ("changes", ctypes.c_uint64),
+        ("detail", ctypes.c_char_p),
+    ]
+
+
+class RestartOptionsC(ctypes.Structure):
+    _fields_ = [("reset", ctypes.c_bool)]
+
+
 class ClientFileRecordC(ctypes.Structure):
     _fields_ = [
         ("file", ctypes.c_uint16),
@@ -430,6 +445,7 @@ class ConnectionC(ctypes.Structure):
 ACCESS_FN = ctypes.CFUNCTYPE(ctypes.c_uint8, ctypes.c_void_p, ctypes.c_void_p, ctypes.POINTER(AccessC))
 FRAME_FN = ctypes.CFUNCTYPE(ctypes.c_size_t, ctypes.c_void_p, ctypes.c_void_p, ctypes.POINTER(FrameC))
 CONNECTION_FN = ctypes.CFUNCTYPE(None, ctypes.c_void_p, ctypes.c_void_p, ctypes.POINTER(ConnectionC))
+STATE_FN = ctypes.CFUNCTYPE(None, ctypes.c_void_p, ctypes.POINTER(StateChangeC))
 WRITTEN_FN = ctypes.CFUNCTYPE(None, ctypes.c_void_p, ctypes.c_void_p, ctypes.POINTER(AccessC))
 class _ModbusCallC(ctypes.Structure):
     _fields_ = [("unit_id", ctypes.c_uint8), ("function_code", ctypes.c_uint8),
@@ -649,6 +665,8 @@ _sig("elk_remove_remote", _c.c_int, _ptr, _c.c_char_p)
 _sig("elk_remote_count", _c.c_size_t, _ptr)
 _sig("elk_remote_info", _c.c_int, _ptr, _c.c_char_p, _p(RemoteInfoC))
 _sig("elk_remote_info_at", _c.c_int, _ptr, _c.c_size_t, _p(RemoteInfoC))
+_sig("elk_endpoint_restart", _c.c_int, _ptr, _p(RestartOptionsC))
+_sig("elk_set_state_hook", _c.c_int, _ptr, STATE_FN, _ptr)
 _sig("elk_health_at", _c.c_int, _ptr, _c.c_int, _c.c_size_t, _p(HealthC))
 _sig("elk_remote_write", _c.c_int, _ptr, _c.c_char_p, _c.c_uint8, _p(TargetC), _p(ValueC))
 _sig("elk_remote_read", _c.c_int, _ptr, _c.c_char_p, _c.c_uint8, _p(TargetC), _ptr, _c.c_int, _c.c_uint32)

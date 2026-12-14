@@ -40,14 +40,14 @@ write device values. Endpoint.stop() takes no lock. Logging is process-wide (set
 ## C equivalents
 
 The classes mirror `elk.h`: Context is `elk_create`/`elk_destroy`, Context.load_config
-`elk_load_config`, Context.add_device/find_device `elk_add_device`/`elk_find_device`,
+`elk_load_config`, Context.add_device/find_device `elk_add_device`/`elk_find_device`, Context.set_state_hook `elk_set_state_hook`,
 Device.add_point `elk_device_add_point`, Device.read/write `elk_device_read/write` (raw
 registers), Device.get_value/set_value `elk_device_get_value/set_value` (decoded), Device.get_point_value/set_point_value `elk_device_get_point_value/set_point_value` (decoded, by name),
 Device.set_access_hook
 `elk_device_set_access_hook`, Device.set_written_hook `elk_device_set_written_hook`,
 Device.point_on_read/point_on_write `elk_point_on_read`/`elk_point_on_write`, Device.set_mqtt_prefix `elk_device_set_mqtt_prefix`, Device.add_function `elk_device_add_function`, Device.set_fault/clear_fault `elk_device_set_fault`/`elk_device_clear_fault`, Device.set_custom_fault/clear_custom_fault/custom_faults `elk_device_set_custom_fault`/`elk_device_clear_custom_fault`/`elk_device_custom_fault_at`, Device.info `elk_device_info`, Device.points `elk_device_point_at`, Device.actions `elk_device_action_at`, Device.set_action_param/get_action_param `elk_device_set_action_param`/`elk_device_get_action_param`, Context.serve
 `elk_endpoint_create`, Context.serve_config `elk_endpoint_create_from_config`, Context.config_endpoint_faults `elk_config_endpoint_fault`, Endpoint.step/run/stop/close
-`elk_endpoint_step/run/stop/close`, Endpoint.metrics `elk_endpoint_metrics`, Endpoint.set_frame_hook `elk_endpoint_set_frame_hook`, Endpoint.set_connection_hook `elk_endpoint_set_connection_hook`, Endpoint.set_fault/clear_fault `elk_endpoint_set_fault`/`elk_endpoint_clear_fault`, probe `elk_probe`,
+`elk_endpoint_step/run/stop/close`, Endpoint.metrics `elk_endpoint_metrics`, Endpoint.restart `elk_endpoint_restart`, Endpoint.set_frame_hook `elk_endpoint_set_frame_hook`, Endpoint.set_connection_hook `elk_endpoint_set_connection_hook`, Endpoint.set_fault/clear_fault `elk_endpoint_set_fault`/`elk_endpoint_clear_fault`, probe `elk_probe`,
 Client `elk_client_*` (a Modbus master, independent of every Context), decode_frame `elk_decode_frame`, rtu_timing `elk_rtu_timing` and the set_log_* functions `elk_set_log_level/format/sink`.
 
 ## Limits
@@ -1039,6 +1039,24 @@ class Health:
     def _from_c(cls, c) -> "Health":
         return cls("remote" if c.kind else "endpoint", c.name.decode(errors="replace"), State(c.state),
                    c.since_ms, c.changes, c.detail.decode(errors="replace"))
+
+
+@dataclass
+class StateChange:
+    """@brief One change of state, passed to the hook of Context.set_state_hook().
+    @param kind `"endpoint"` or `"remote"`.
+    @param name The endpoint id or the remote name.
+    @param previous The State it left; `State.STARTING` for the first change.
+    @param state The State it entered.
+    @param changes State changes of this object so far, this one included.
+    @param detail Why it is down or stopped; `""` when up.
+    """
+    kind: str
+    name: str
+    previous: State
+    state: State
+    changes: int
+    detail: str
 
 
 @dataclass
@@ -2828,6 +2846,30 @@ class Endpoint:
         self._connection_ref = ref
 
     @_locked
+    def restart(self, reset: bool = False) -> None:
+        """@brief Closes the endpoint and opens it again with the options it was created with.
+
+        Every client connection and the listener (or serial line) close and open again on the same address and
+        port, so a client sees a server that went away and came back. A stopped endpoint is revived, but a
+        thread that stop() joined is not started again: call start() for that. The faults, hooks and devices stay;
+        the counters of `/metrics` and the state history of `Context.health()` stay too, unless `reset` is true.
+        A state hook hears `UP` to `STOPPED` and back to `UP`. A running thread keeps stepping: it holds the
+        context lock between steps, so the restart waits for the step in progress.
+
+        ```python
+        endpoint.restart()               # clients reconnect, counters stay
+        endpoint.restart(reset=True)     # a fresh history as well
+        ```
+        @param reset Also start the counters and the state history afresh.
+        @throws ElkError If the endpoint is closed or cannot listen again; it then stays closed (state
+            `STOPPED`): call restart() again or close() it.
+        """
+        options = _lib.RestartOptionsC(bool(reset))
+        code = lib.elk_endpoint_restart(self._live(), ctypes.byref(options))
+        if code:
+            raise _fail(self._ctx._h, code, "cannot restart the endpoint")
+
+    @_locked
     def metrics(self) -> str:
         """@brief Prometheus text of this endpoint's counters (the same as `/metrics`).
         @return The text exposition.
@@ -2975,6 +3017,7 @@ class Context:
         self._waiter: Optional[_Waiter] = None
         self._serving_all = False
         self._build_refs: List[Any] = []  # objects the description kept alive after elk_build()
+        self._state_ref = None  # the C callback object, alive while the state hook is installed
 
     @classmethod
     def _adopt(cls, handle: int) -> "Context":
@@ -2982,6 +3025,7 @@ class Context:
         self = cls.__new__(cls)
         self._lock = threading.RLock()
         self._h = handle
+        self._state_ref = None
         self._endpoints: List[Endpoint] = []
         self._remote_rs485: List[Rs485Options] = []
         self._devices: Dict[int, Device] = {}
@@ -3308,6 +3352,45 @@ class Context:
                 if lib.elk_remote_info_at(self._h, i, ctypes.byref(info)) == 0:
                     out.append(RemoteInfo._from_c(info))
             return out
+
+    def set_state_hook(self, hook: Optional[Callable[[StateChange], None]]) -> None:
+        """@brief Runs `hook(change)` whenever an endpoint or a remote of this context changes state; None removes it.
+
+        The first change of an object (leaving `State.STARTING`) is reported too, so there is no need to poll
+        `health()`. A change is noticed when the context steps or when `health()` is read, so one shorter than
+        a step can be missed; `Endpoint.stop()` is noticed on the next step. Changes before the hook was
+        installed are not reported.
+
+        The hook runs on the thread that noticed the change with the context lock held, so it must not
+        block, and must not step, close or remove an endpoint or a remote. An exception it raises is printed
+        with its traceback. A context has one hook; a new one replaces it.
+
+        ```python
+        ctx.set_state_hook(lambda c: print(c.kind, c.name, c.previous.name, "->", c.state.name, c.detail))
+        ```
+        @param hook A callable taking a StateChange; None removes the hook.
+        @throws ElkError If the hook cannot be installed.
+        """
+        with self._lock:
+            self._check_open()
+            if hook is None:
+                if lib.elk_set_state_hook(self._h, ctypes.cast(None, _lib.STATE_FN), None):
+                    raise ElkError("cannot remove the state hook")
+                self._state_ref = None
+                return
+
+            def trampoline(_user, change):
+                c = change.contents
+                try:
+                    hook(StateChange("remote" if c.kind else "endpoint", _decode(c.name) or "",
+                                     State(c.from_), State(c.to), c.changes, _decode(c.detail) or ""))
+                except BaseException:  # an exception must not unwind into C
+                    traceback.print_exc()
+
+            ref = _lib.STATE_FN(trampoline)
+            if lib.elk_set_state_hook(self._h, ref, None):
+                raise ElkError("cannot install the state hook")
+            self._state_ref = ref
 
     def health(self) -> List[Health]:
         """@brief The health of every endpoint and then every remote, so that a test that pulls one link sees

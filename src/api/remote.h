@@ -82,6 +82,7 @@ struct remote_hub_t
 	remote_t*	spare[REMOTE_MAX];	/**< remotes that left the table, taken again by the next add (the arena cannot free them) */
 	u32		spare_count;
 	remote_ops_t	ops;
+	const health_sink_t* health_sink;	/**< where the state changes of the remotes go, or NULL */
 };
 
 /** @brief Prepares an empty hub whose ops operate on itself. */

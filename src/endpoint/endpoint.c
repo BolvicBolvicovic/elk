@@ -58,6 +58,9 @@ endpoint_open(endpoint_t* endpoint, const endpoint_options_t* options)
 	if (options->id)
 		snprintf(endpoint->id, sizeof(endpoint->id), "%s", options->id);
 	log_set_prefix(endpoint->id);
+	endpoint->health.kind   = ELK_OBJECT_ENDPOINT;
+	endpoint->health.name   = endpoint->id;
+	endpoint->health.sink   = options->health_sink;
 	endpoint->transport     = options->transport;
 	endpoint->fd       = -1;
 	endpoint->slave_fd = -1;
@@ -271,7 +274,7 @@ endpoint_health(endpoint_t* endpoint, u64 now_ms, char* detail, u32 cap)
 		state = ELK_STATE_STOPPED;
 		text  = "stopped";
 	}
-	health_note(&endpoint->health, state, now_ms);
+	health_note(&endpoint->health, state, text, now_ms);
 	if (detail &&
 	    cap > 0)
 		snprintf(detail, cap, "%s", text);

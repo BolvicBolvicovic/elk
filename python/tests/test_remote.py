@@ -62,6 +62,43 @@ class MqttRemoteTest(unittest.TestCase):
             self.assertEqual([h.state for h in health], [elk.State.UP, elk.State.STARTING])
             self.assertEqual(health[0].detail, "")
 
+    def test_state_hook_reports_changes(self):
+        seen = []
+        with elk.Context() as ctx:
+            ctx.set_state_hook(seen.append)
+            dev = ctx.add_device(1, "dev")
+            dev.add_point("holding", 0, "u16")
+            dev.add_endpoint("front")
+            endpoint = ctx.serve(port=0, id="front")
+            self.assertEqual([(c.kind, c.name, c.previous, c.state, c.changes, c.detail) for c in seen],
+                             [("endpoint", "front", elk.State.STARTING, elk.State.UP, 1, "")])
+            endpoint.stop()
+            ctx.health()
+            self.assertEqual((seen[-1].state, seen[-1].detail), (elk.State.STOPPED, "stopped"))
+            ctx.set_state_hook(None)
+            count = len(seen)
+            ctx.health()
+            self.assertEqual(len(seen), count)
+
+    def test_endpoint_restart_keeps_the_port_and_the_history(self):
+        seen = []
+        with elk.Context() as ctx:
+            dev = ctx.add_device(1, "dev")
+            dev.add_point("holding", 0, "u16")
+            dev.add_endpoint("front")
+            endpoint = ctx.serve(port=0, id="front").start()
+            port = endpoint.port
+            ctx.set_state_hook(seen.append)
+            endpoint.restart()
+            self.assertEqual(endpoint.port, port)
+            self.assertEqual([c.state for c in seen], [elk.State.STOPPED, elk.State.UP])
+            self.assertEqual(ctx.health()[0].changes, 3)
+            endpoint.restart(reset=True)
+            self.assertEqual(ctx.health()[0].changes, 1)
+            endpoint.close()
+            with self.assertRaisesRegex(ElkError, "closed"):
+                endpoint.restart()
+
     def test_remove_remote(self):
         with elk.Context() as ctx:
             ctx.add_remote("one", port=1)

@@ -227,6 +227,17 @@ elk_health_at(const elk_t* ctx, elk_object_kind_t kind, size_t index, elk_health
 	return ELK_ERR_INVALID;
 }
 
+elk_result_t
+elk_set_state_hook(elk_t* ctx, elk_state_fn fn, void* user)
+{
+	LOCK(ctx);
+
+	if (!ctx)
+		return ELK_ERR_INVALID;
+	ctx->health_sink = (health_sink_t){ .fn = fn, .user = user };
+	return ELK_OK;
+}
+
 const char*
 elk_state_name(elk_state_t state)
 {

@@ -29,6 +29,8 @@ main(void)
 	typedef elk_custom_fault_t CU;
 	typedef elk_remote_info_t RI;
 	typedef elk_health_t HE;
+	typedef elk_state_change_t SC;
+	typedef elk_restart_options_t RO2;
 	typedef elk_value_t VL;
 	typedef elk_target_t TG;
 	typedef elk_message_t MG;
@@ -117,6 +119,10 @@ main(void)
 	F(MG, topic); F(MG, value); F(MG, text); F(MG, time_ms);
 	SIZE(TG);
 	F(TG, id); F(TG, type); F(TG, word_order); F(TG, byte_order); F(TG, length); F(TG, count);
+	SIZE(RO2);
+	F(RO2, reset);
+	SIZE(SC);
+	F(SC, kind); F(SC, name); F(SC, from); F(SC, to); F(SC, changes); F(SC, detail);
 	SIZE(HE);
 	F(HE, kind); F(HE, name); F(HE, state); F(HE, since_ms); F(HE, changes); F(HE, detail);
 	SIZE(RI);

@@ -89,6 +89,18 @@ for h in ctx.health():          # endpoints first, then remotes
 
 A test that pulls one link sees that object go down while the others stay up. See [the C library](../library/library-remotes.md#health-of-endpoints-and-remotes) for how the state is noted.
 
+### Hearing about a change
+
+```python
+ctx.set_state_hook(lambda c: print(c.kind, c.name, c.previous.name, "->", c.state.name, c.detail))
+```
+
+```text
+remote plc starting -> down connect 127.0.0.1:1502: Connection refused
+```
+
+\ref elk::core::Context::set_state_hook "set_state_hook()" runs your callable with a \ref elk::core::StateChange "StateChange" for every change of every endpoint and remote, so you need not poll `health()`. It runs on the thread that noticed the change with the context lock held, so it must not block or step, close or remove an endpoint or a remote. See [the C library](../library/library-remotes.md#hearing-about-a-change) for when a change is noticed.
+
 ## See also
 
 - [Remotes](../config/remote/index.md)

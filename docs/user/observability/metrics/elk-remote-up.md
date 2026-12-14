@@ -28,4 +28,5 @@ elk_remote_up{remote="plc"} 1
 
 - [Metrics endpoint](../http-endpoint.md)
 - [Metrics](metrics.md)
+- [`elk_remote_state`](elk-remote-state.md)
 - [`elk_remote_reply_age_seconds`](elk-remote-reply-age-seconds.md)

@@ -309,8 +309,8 @@ list_remotes(const net_obs_t* obs, char* out, u32 cap)
 		char error[2 * sizeof(stats[0].error) + 2];
 
 		log_json_escape(error, sizeof(error), stats[i].error);
-		put(out, cap, &used, "%s{\"name\":\"%s\",\"ok\":%s,\"age_ms\":", i ? "," : "", stats[i].name,
-		    stats[i].ok ? "true" : "false");
+		put(out, cap, &used, "%s{\"name\":\"%s\",\"state\":\"%s\",\"ok\":%s,\"age_ms\":", i ? "," : "",
+		    stats[i].name, stats[i].state, stats[i].ok ? "true" : "false");
 		if (stats[i].replied)
 			put(out, cap, &used, "%llu", (unsigned long long)stats[i].age_ms);
 		else
@@ -320,6 +320,31 @@ list_remotes(const net_obs_t* obs, char* out, u32 cap)
 		    (unsigned long long)stats[i].sent, (unsigned long long)stats[i].answered,
 		    (unsigned long long)stats[i].failed, (unsigned long long)stats[i].dropped,
 		    stats[i].queued, error);
+	}
+	put(out, cap, &used, "]");
+	return used;
+}
+
+static u32
+list_endpoints(const net_obs_t* obs, char* out, u32 cap)
+{
+	net_endpoint_stat_t	stats[NET_OBS_ENDPOINTS_MAX];
+	u32			n = obs->wait_hook.endpoints ?
+				    obs->wait_hook.endpoints(obs->wait_hook.host, stats, NET_OBS_ENDPOINTS_MAX,
+							     os_now_ms()) : 0;
+	u32			used = 0;
+
+	put(out, cap, &used, "[");
+	for (u32 i = 0; i < n; i++)
+	{
+		char name[2 * sizeof(stats[0].name) + 2];
+		char detail[2 * sizeof(stats[0].detail) + 2];
+
+		log_json_escape(name, sizeof(name), stats[i].name);
+		log_json_escape(detail, sizeof(detail), stats[i].detail);
+		put(out, cap, &used, "%s{\"name\":\"%s\",\"state\":\"%s\",\"since_ms\":%llu,\"changes\":%llu,"
+				     "\"detail\":\"%s\"}", i ? "," : "", name, stats[i].state,
+		    (unsigned long long)stats[i].since_ms, (unsigned long long)stats[i].changes, detail);
 	}
 	put(out, cap, &used, "]");
 	return used;
@@ -748,6 +773,16 @@ proto_control_handle(void* user, const char* method, const char* path, const cha
 		if (!get)
 			return fail(out, cap, status, 405, "method not allowed");
 		used = list_remotes(obs, out, cap);
+		*status = 200;
+		return used < cap ? used : fail(out, cap, status, 500, "response too large");
+	}
+	if (nseg == 1 &&
+	    seg_len[0] == 9 &&
+	    memcmp(seg[0], "endpoints", 9) == 0)
+	{
+		if (!get)
+			return fail(out, cap, status, 405, "method not allowed");
+		used = list_endpoints(obs, out, cap);
 		*status = 200;
 		return used < cap ? used : fail(out, cap, status, 500, "response too large");
 	}
