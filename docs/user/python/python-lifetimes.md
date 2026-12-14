@@ -149,7 +149,9 @@ endpoint.restart(reset=True)     # a fresh history as well
 - The package keeps the hooks, sinks and function callbacks we install alive for as long as they are set, so we do not need to hold a reference ourselves. A hook is not part of a config, and goes away with its device or endpoint.
 - A fallible call raises \ref elk::core::ElkError "ElkError", carrying the status code and the message of the C library (`elk_last_error`).
 
-## See also
+## Where next
+
+You now know when a station starts, stops and who owns what. The C chapter has the same rules, the tutorial step ships the station, and the metrics reference lists what the control API reads.
 
 - [Lifetimes and threading in C](../library/library-lifetimes.md)
 - [Tutorial step 8: Stop it and ship it](../tutorial/tutorial-ship.md)
