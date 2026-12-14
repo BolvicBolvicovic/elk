@@ -284,7 +284,9 @@ endpoint.set_connection_hook(lambda c: print(c.id, c.peer, "open" if c.connected
 
 It fires for the `tcp`, `rtu-tcp` and `ascii-tcp` modes. On the other modes it is accepted and never called. Every announced connection gets exactly one close event, also when the endpoint is closed with clients connected. The rules are in [connection hooks in C](../library/library-hooks.md#watching-connections).
 
-## See also
+## Where next
+
+Hooks let your code decide what a client sees. The C chapter shows the same hooks, the tutorial step uses them to guard the station, and the Modbus pages say what a hook can and cannot change on the wire.
 
 - [Hooks in C](../library/library-hooks.md)
 - [Tutorial step 4: Guard clients and keep records](../tutorial/tutorial-guard.md)
