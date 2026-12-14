@@ -23,6 +23,7 @@ typedef enum net_poll_phase_t net_poll_phase_t;
 typedef struct net_poll_group_t net_poll_group_t;
 typedef struct net_wait_hook_t net_wait_hook_t;
 typedef struct net_remote_stat_t net_remote_stat_t;
+typedef struct net_endpoint_stat_t net_endpoint_stat_t;
 /** @brief The remotes of an API context (src/api/remote.h), opaque to this layer. */
 typedef struct remote_hub_t remote_hub_t;
 
@@ -39,6 +40,7 @@ enum
 	NET_OBS_HOSTS_COUNT	= 8,	/**< most allowed Host names */
 	NET_OBS_HTTP_TIMEOUT_MS	= 2000,	/**< a connection must be done within this */
 	NET_OBS_REMOTES_MAX	= 8,	/**< remotes shown by the metrics and the control API */
+	NET_OBS_ENDPOINTS_MAX	= 16,	/**< endpoints shown by the metrics and the control API */
 	NET_OBS_POLL_MAX	= 64,	/**< transport fds plus endpoint fds per wait */
 	NET_OBS_GROUP_MAX	= 512,	/**< most entries one shared group wait takes (8 servers of 38 entries each fit) */
 };
@@ -138,6 +140,16 @@ struct net_remote_stat_t
 	char	error[256];	/**< why the last request failed; "" otherwise */
 };
 
+/** @brief State of one endpoint of the context, for the metrics and the control API. */
+struct net_endpoint_stat_t
+{
+	char	name[32];
+	char	state[16];	/**< "starting", "up", "down" or "stopped", as elk_state_name() spells it */
+	u64	since_ms;	/**< in that state */
+	u64	changes;	/**< state changes so far */
+	char	detail[64];	/**< why it is down or stopped; "" otherwise */
+};
+
 /**
  * @brief Lets the host add descriptors to every wait of a server and run its own non-blocking
  *        work when the wait returns (the API uses it to step the remotes of a context), and
@@ -156,6 +168,9 @@ struct net_wait_hook_t
 	void	(*ready)(remote_hub_t* hub, u64 now_ms);
 	/** @brief Fills the state of the remotes for the metrics and the control API; returns how many. */
 	u32	(*remotes)(remote_hub_t* hub, net_remote_stat_t* out, u32 cap, u64 now_ms);
+	void*	host;		/**< passed to `endpoints`: the context, opaque to this layer */
+	/** @brief Fills the state of every endpoint of the context for the metrics and the control API; returns how many. */
+	u32	(*endpoints)(void* host, net_endpoint_stat_t* out, u32 cap, u64 now_ms);
 };
 
 /**

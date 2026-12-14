@@ -134,6 +134,7 @@
             {
               "title": "Remotes",
               "entries": [
+                "docs/user/observability/metrics/elk-endpoint-state.md",
                 "docs/user/observability/metrics/elk-remote-state.md",
                 "docs/user/observability/metrics/elk-remote-up.md",
                 "docs/user/observability/metrics/elk-remote-reply-age-seconds.md",
@@ -176,6 +177,12 @@
               "title": "Remotes",
               "entries": [
                 "docs/user/observability/api/api-list-remotes.md"
+              ]
+            },
+            {
+              "title": "Endpoints",
+              "entries": [
+                "docs/user/observability/api/api-list-endpoints.md"
               ]
             }
           ]

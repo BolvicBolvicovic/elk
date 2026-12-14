@@ -231,6 +231,32 @@ options_to_public(const endpoint_options_t* o)
 	};
 }
 
+/* The state of every endpoint of the context, for the metrics and the control API of any of them. */
+static u32
+wait_endpoints(void* host, net_endpoint_stat_t* out, u32 cap, u64 now_ms)
+{
+	const elk_t*	ctx = host;
+	u32		n   = 0;
+
+	for (u32 i = 0; i < ELK_MAX_ENDPOINTS && n < cap; i++)
+	{
+		elk_endpoint_t*	e = ctx->endpoints[i];
+		elk_state_t	state;
+
+		if (!e ||
+		    !e->in_use)
+			continue;
+		out[n] = (net_endpoint_stat_t){ .since_ms = 0 };
+		state  = endpoint_health(&e->endpoint, now_ms, out[n].detail, sizeof(out[n].detail));
+		snprintf(out[n].name, sizeof(out[n].name), "%s", e->strings.id);
+		snprintf(out[n].state, sizeof(out[n].state), "%s", elk_state_name(state));
+		out[n].since_ms = now_ms - e->endpoint.health.since_ms;
+		out[n].changes  = e->endpoint.health.changes;
+		n++;
+	}
+	return n;
+}
+
 /** @brief Common tail of both create functions; the failure message is left in the context. */
 static elk_result_t
 create_endpoint(elk_t* ctx, endpoint_options_t o, elk_endpoint_t** out)
@@ -292,6 +318,8 @@ create_endpoint(elk_t* ctx, endpoint_options_t o, elk_endpoint_t** out)
 	s->options    = o;
 	s->endpoint.obs.lock = &ctx->lock;
 	s->endpoint.obs.wait_hook = remote_hub_wait_hook(&ctx->remotes);
+	s->endpoint.obs.wait_hook.host      = ctx;
+	s->endpoint.obs.wait_hook.endpoints = wait_endpoints;
 	s->in_use     = true;
 	s->frame_fn   = NULL;
 	s->frame_user = NULL;

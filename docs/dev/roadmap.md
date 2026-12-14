@@ -102,8 +102,8 @@ report.
   remote on its own, so a test that pulls one link does not stop the rest. `elk_health_at()` reports
   the state of each (up, down, stopped, starting, since when, how often it changed). Still open: restart
   or reconnect one object (today `elk_remove_*`, the endpoint restart fault and `elk_endpoint_stop()`
-  exist), the state of an endpoint on `/metrics` and `/api/`, and the state in the web UI. The state-change
-  callback is `elk_set_state_hook()`. The state of a remote is on `/metrics` (`elk_remote_state`) and in `/api/remotes`.
+  exist), and the state in the web UI. The state-change
+  callback is `elk_set_state_hook()`. The state of a remote and of an endpoint is on `/metrics` (`elk_remote_state`, `elk_endpoint_state`) and in `/api/remotes` and `/api/endpoints`.
 - Each protocol declares which media it runs on (TCP, UDP, serial, TLS) and reuses the media from
   the precondition; no protocol owns sockets.
 - New protocols are added as adapters without touching media, devices or the endpoint facade.
