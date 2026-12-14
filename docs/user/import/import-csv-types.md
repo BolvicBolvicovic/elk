@@ -64,7 +64,9 @@ the byte order only.
   register values and does not scale, so put the raw value in the default: for 230.4 V with scale 0.1,
   the default is `2304`.
 
-## See also
+## Where next
+
+With addresses and types settled, the importer has everything a point needs. The first page shows the options that bring it all together.
 
 - [Importing a CSV register map](import-csv.md)
 - [Address base and Modicon addresses](import-csv-addresses.md)
