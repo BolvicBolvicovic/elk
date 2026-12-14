@@ -4,9 +4,12 @@ Let's build elk, start a simulated device, read a value from it and then change 
 
 You describe a device in a small text file. A config file is a short list of entries, each a keyword with its values in parentheses,
 nested where it helps. The syntax is inspired by Scheme, but it is plain data: there is no code to
-write, only settings to fill in. elk then pretends to be that device. Today it can serve the device over
-Modbus, on the network or on a serial line, and publish it to an MQTT broker. You point your SCADA, PLC,
-gateway or test script at it. This page uses Modbus TCP, because it needs nothing but elk itself; the
+write, only settings to fill in. elk then pretends to be that device. A device is a set of named points
+that does not depend on a protocol; today elk can serve it over Modbus, on the network or on a serial
+line, and publish it to an MQTT broker. You point your SCADA, PLC, gateway or test script at it.
+
+This page is the Modbus route: the profile, the client in step 3 and the `(modbus ...)` addresses in the
+config are Modbus, over Modbus TCP because it needs nothing but elk itself. The
 [MQTT guide](mqtt-publish.md) does the same with a broker.
 
 ## 1. Build it
@@ -37,7 +40,7 @@ A profile is a ready-made config for one kind of device. Start the smallest one:
 
 It serves Modbus TCP on `127.0.0.1:1502`. Leave it running.
 
-## 3. Read a value
+## 3. Read a value (Modbus)
 
 In another terminal, use the small Modbus client that ships with elk:
 
