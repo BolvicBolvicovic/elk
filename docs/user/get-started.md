@@ -76,9 +76,15 @@ Check it without starting the server:
 ./elk --check=verbose my-device.scm
 ```
 
-`--check=verbose` prints the same summary as a normal start (plain `--check` prints nothing unless the file is wrong) (transport, devices, point counts, faults) and
-validates the endpoint settings, including TLS files, without opening any socket or device. Then run
-it and read the new points:
+`--check=verbose` prints the summary a normal start prints (the transport, the devices, the point counts and the faults) and checks the endpoint settings, including TLS files, without opening any socket. Plain `--check` prints nothing unless the file is wrong.
+
+```text
+[tcp] 1 device on 127.0.0.1:1502
+  unit 1   my-first-device                  coils 1, discrete 0, input 1, holding 2, fault: none
+config OK
+```
+
+Now run it and read the new points:
 
 ```bash
 ./elk my-device.scm
@@ -93,6 +99,8 @@ it and read the new points:
 Only the points you configure exist. A Modbus client that reads any other address gets exception 02.
 
 ## Where to go next
+
+You have built elk, served a device, read it with a client and described a device of your own. What you do next depends on what you want from elk:
 
 - Follow the [pumping station tutorial](tutorial/tutorial-start.md): a full simulated device with behaviours, a
   machine, faults, the web UI and the control API.
