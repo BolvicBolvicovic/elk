@@ -14,7 +14,9 @@ To use your own config, change the bind mount in the file to point at it. If it 
 inside the container, change the `healthcheck:` too, so it checks the same config. See
 [Health check](health-check.md).
 
-## See also
+## Where next
+
+Compose runs the image on one machine. To run it in a cluster, the manifest and the hardening notes are next.
 
 - [Run elk in Docker](docker.md)
 - [Container hardening and limits](container-hardening.md)
