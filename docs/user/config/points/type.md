@@ -1,11 +1,13 @@
 # `(point (type ...))`
 
-Sets how a register point is encoded: integer, float or string, in one to four registers.
+Sets how a register point is encoded: integer, float or string, in one to four registers. `bool` is
+the type of an on/off point: a coil or discrete point has it already, and an unmapped point needs it
+to be a flag.
 
 ## Syntax
 
 ```scheme
-(type u16|s16|u32|s32|float32|u64|s64|float64|string)
+(type u16|s16|u32|s32|float32|u64|s64|float64|string|bool)
 ```
 
 ## Default
@@ -29,6 +31,7 @@ Sets how a register point is encoded: integer, float or string, in one to four r
 | `s64` | 4 | -9223372036854775808 to 9223372036854775807 |
 | `float64` | 4 | IEEE 754 double precision |
 | `string` | `(length N)` | N registers of text, see [strings](string.md) |
+| `bool` | none (a bit) | on/off: coil and discrete points, or a point with no Modbus mapping |
 
 Integer register values are rounded to the nearest whole number and limited to the range of the type.
 `float32` and `float64` can represent `NaN`, `+inf.0`, and `-inf.0` (useful as invalid-sensor

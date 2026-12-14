@@ -17,10 +17,10 @@
 typedef struct item_entry_t item_entry_t;
 typedef struct id_member_t id_member_t;
 
-/** @brief Value types as the config spells them; VT_BOOL is implied by coils and discrete inputs. */
+/** @brief Value types as the config spells them; `bool` is implied by coils and discrete inputs and is how an unmapped point is an on/off flag. */
 static const char* const TYPE_NAMES[] = {
 	[VT_U16] = "u16", [VT_S16] = "s16", [VT_U32] = "u32", [VT_S32] = "s32", [VT_F32] = "float32",
-	[VT_U64] = "u64", [VT_S64] = "s64", [VT_F64] = "float64", [VT_STRING] = "string",
+	[VT_BOOL] = "bool", [VT_U64] = "u64", [VT_S64] = "s64", [VT_F64] = "float64", [VT_STRING] = "string",
 };
 static const char* const CLOCK_NAMES[] = {
 	[CLOCKF_YEAR] = "year", [CLOCKF_MONTH] = "month", [CLOCKF_DAY] = "day", [CLOCKF_WEEKDAY] = "weekday",
@@ -1002,22 +1002,37 @@ parse_behaviour(form_ctx_t* ctx, s7_pointer options, bool is_bit, elk_point_t* p
 	return true;
 }
 
-/** @brief Reads (type ...), (word-order ...), (byte-order ...), (length ...) and (padding ...). */
+/**
+ * @brief Reads (type ...), (word-order ...), (byte-order ...), (length ...) and (padding ...).
+ *
+ * `is_bit` says the point lives in a coil or discrete table; `(type bool)` also makes it one when
+ * the point is unmapped, and `registers` says the point lives in a register table.
+ */
 static bool
-parse_encoding(form_ctx_t* ctx, s7_pointer options, bool is_bit, elk_point_t* point, char* padding)
+parse_encoding(form_ctx_t* ctx, s7_pointer options, bool* is_bit, bool registers, elk_point_t* point,
+	       char* padding)
 {
+	bool	given = !form_is_absent(ctx, form_find(ctx, options, "type"));
 	u32	type  = 0;
 	u32	order = WORDS_HIGH_FIRST;
 	u32	bytes = BYTES_BIG;
 	u32	spaced = 0;
 	s64	length  = 0;
 
-	point->type = is_bit ? ELK_TYPE_BOOL : ELK_TYPE_U16;
-	if (is_bit && !form_is_absent(ctx, form_find(ctx, options, "type")))
-		return form_fail(ctx, "coils and discrete inputs are always on/off: remove (type ...)");
-
 	if (!form_opt_choice(ctx, options, "type", TYPE_NAMES, ARRAY_COUNT(TYPE_NAMES), &type))
 		return false;
+	if (*is_bit &&
+	    given &&
+	    type != VT_BOOL)
+		return form_fail(ctx, "coils and discrete inputs are always on/off: remove (type ...) or write (type bool)");
+	if (!*is_bit &&
+	    given &&
+	    type == VT_BOOL)
+	{
+		if (registers)
+			return form_fail(ctx, "(type bool) is for coils, discrete inputs and unmapped points, not for registers");
+		*is_bit = true;
+	}
 
 	if (!form_opt_choice(ctx, options, "word-order", WORD_ORDER_NAMES, WORDS_COUNT, &order))
 		return false;
@@ -1025,11 +1040,11 @@ parse_encoding(form_ctx_t* ctx, s7_pointer options, bool is_bit, elk_point_t* po
 	if (!form_opt_choice(ctx, options, "byte-order", BYTE_ORDER_NAMES, BYTES_COUNT, &bytes))
 		return false;
 
-	if (is_bit &&
+	if (*is_bit &&
 	    !form_is_absent(ctx, form_find(ctx, options, "byte-order")))
 		return form_fail(ctx, "coils and discrete inputs are single bits: remove (byte-order ...)");
 
-	point->type       = is_bit ? ELK_TYPE_BOOL : (elk_value_type_t)type;
+	point->type       = *is_bit ? ELK_TYPE_BOOL : (elk_value_type_t)type;
 	point->word_order = (elk_word_order_t)order;
 	point->byte_order = (elk_byte_order_t)bytes;
 
@@ -1078,6 +1093,7 @@ parse_point(form_ctx_t* ctx, s7_pointer item, device_t* dev)
 	bool		readable = false;
 	bool		writable = false;
 	space_kind_t	space   = SPACE_NONE;
+	bool		bit     = false;
 	u32		base    = 0;
 	u32		width   = 0;
 
@@ -1115,6 +1131,7 @@ parse_point(form_ctx_t* ctx, s7_pointer item, device_t* dev)
 	}
 	space = (space_kind_t)in.id.modbus.space;
 	base  = space == SPACE_NONE ? 0 : in.id.modbus.address;
+	bit   = space_is_bit(space);
 
 	for (s7_pointer p = options; s7_is_pair(p); p = s7_cdr(p))
 	{
@@ -1148,10 +1165,10 @@ parse_point(form_ctx_t* ctx, s7_pointer item, device_t* dev)
 	in.read_only = (space == SPACE_COIL ||
 			space == SPACE_HOLDING) && !writable;
 
-	if (!parse_encoding(ctx, options, space_is_bit(space), &in, &padding))
+	if (!parse_encoding(ctx, options, &bit, space == SPACE_INPUT || space == SPACE_HOLDING, &in, &padding))
 		return false;
 
-	if (!parse_behaviour(ctx, options, space_is_bit(space), &in))
+	if (!parse_behaviour(ctx, options, bit, &in))
 		return false;
 
 	{

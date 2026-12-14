@@ -177,6 +177,30 @@ TEST(ConfigCountExpandsConsecutiveAddresses)
 	ASSERT_FAILURE(device_read(config.devices[0], SPACE_HOLDING, 14, 1, out));
 }
 
+TEST(ConfigTypeBoolMakesAnUnmappedPointAFlag)
+{
+	ts_loaded_t	config = { 0 };
+	elk_point_t	point;
+
+	static const struct cfg_case cases[] = {
+		{ "(device \"d\" (point \"a\" (id (modbus (holding 0))) (type bool)))", "not for registers" },
+		{ "(device \"d\" (point \"a\" (id (modbus (input 0))) (type bool)))", "not for registers" },
+		{ "(device \"d\" (point \"a\" (id (modbus (coil 0))) (type u16)))", "or write (type bool)" },
+		{ "(device \"d\" (point \"a\" (type bool) (ramp (from 0) (to 1) (step 1) (every-ms 100))))", "can only be (static on/off)" },
+		{ "(device \"d\" (point \"a\" (type bool) (noise (amplitude 1))))", "cannot have (noise" },
+	};
+	run_cases(cases, ARRAY_COUNT(cases));
+
+	config = load_ok("(device \"d\" (point \"flag\" (type bool) (static on)) (point \"off\" (type bool))"
+			 " (point \"alarm\" (id (modbus (discrete 0))) (type bool) readable))");
+	ASSERT(elk_device_point_at(config.devices[0], 0, &point));
+	ASSERT_EQ(point.type, ELK_TYPE_BOOL);
+	ASSERT_EQ(point.id.modbus.space, ELK_SPACE_NONE);
+	ASSERT_EQ(point.value.as_bool, false);	/* point_at leaves the value to elk_device_get_value() */
+	ASSERT(elk_device_point_at(config.devices[0], 2, &point));
+	ASSERT_EQ(point.id.modbus.space, ELK_DISCRETE);
+}
+
 TEST(ConfigPointNoteIsKeptAndSharedByCount)
 {
 	ts_loaded_t	config = { 0 };
