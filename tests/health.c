@@ -542,3 +542,84 @@ TEST(RestartTlsEndpointFailsWithoutItsCertificateAndSucceedsOnceItIsBack)
 	ASSERT_EQ(h.state, ELK_STATE_UP);
 }
 #endif
+
+/* One HTTP request on loopback while stepping the context; the whole response in out. */
+static bool
+http_get_stepping(elk_t* ctx, u16 port, const char* path, char* out, size_t cap)
+{
+	char	request[128];
+	int	fd = ts_connect_loopback(port, AF_INET, 1000);
+	size_t	len = 0;
+
+	if (fd < 0)
+		return false;
+	snprintf(request, sizeof(request), "GET %s HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n", path);
+	if (send(fd, request, strlen(request), MSG_NOSIGNAL) != (ssize_t)strlen(request))
+	{
+		close(fd);
+		return false;
+	}
+	for (u32 i = 0; i < 20 && len == 0; i++)
+	{
+		ssize_t n;
+
+		(void)elk_step(ctx, 5);
+		n = recv(fd, out, cap - 1, MSG_DONTWAIT);
+		if (n > 0)
+			len = (size_t)n;
+	}
+	out[len] = '\0';
+	close(fd);
+	return len > 0;
+}
+
+TEST(ReadyzAndMetricsReportNotReadyWhileARestartFaultHoldsTheEndpointDown)
+{
+	elk_endpoint_t*	e;
+	elk_device_t*	dev;
+	elk_fault_t	fault = elk_fault_defaults(ELK_FAULT_RESTART);
+	elk_endpoint_options_t o = elk_endpoint_options_defaults();
+	const u8	request[] = { 3, 0, 0, 0, 1 };
+	char		body[4096];
+	u16		http_port = ts_free_port();
+	int		client;
+
+	ASSERT_EQ(elk_add_device(ts_ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "d", &dev), ELK_OK);
+	ASSERT(ts_add_u16_points(dev, ELK_HOLDING, 1, 5));
+	ASSERT_EQ(elk_device_add_endpoint(dev, "front"), ELK_OK);
+	o.id           = "front";
+	o.port         = ts_free_port();
+	o.http_address = "127.0.0.1";
+	o.http_port    = http_port;
+	ASSERT_EQ(elk_endpoint_create(ts_ctx, &o, &e), ELK_OK);
+	fault.delay_ms = 400;
+	ASSERT_EQ(elk_endpoint_set_fault(e, ELK_FAULT_RESTART, &fault), ELK_OK);
+
+	ASSERT(http_get_stepping(ts_ctx, http_port, "/readyz", body, sizeof(body)));
+	ASSERT(strstr(body, "HTTP/1.1 200") != NULL);
+
+	client = ts_connect_loopback(o.port, AF_INET, 1000);
+	ASSERT(client >= 0);
+	DEFER(ts_defer_close_fd, &client);
+	for (u32 i = 0; i < 3; i++)
+		(void)elk_step(ts_ctx, 5);
+	ASSERT(ts_mbap_send(client, 1, ts_next_tid(), request, sizeof(request)));
+	for (u32 i = 0; i < 5; i++)
+		(void)elk_step(ts_ctx, 5);
+	ASSERT(ts_wait_eof(client, 1000));
+
+	/* The HTTP listener is its own socket: it keeps answering while the Modbus one is closed. */
+	ASSERT(http_get_stepping(ts_ctx, http_port, "/readyz", body, sizeof(body)));
+	ASSERT(strstr(body, "HTTP/1.1 503") != NULL);
+	ASSERT(http_get_stepping(ts_ctx, http_port, "/metrics", body, sizeof(body)));
+	ASSERT(strstr(body, "\nelk_ready 0\n") != NULL);
+
+	for (u32 i = 0; i < 200; i++)
+	{
+		if (http_get_stepping(ts_ctx, http_port, "/readyz", body, sizeof(body)) &&
+		    strstr(body, "HTTP/1.1 200") != NULL)
+			break;
+		(void)elk_step(ts_ctx, 10);
+	}
+	ASSERT(strstr(body, "HTTP/1.1 200") != NULL);	/* the listener is back */
+}
