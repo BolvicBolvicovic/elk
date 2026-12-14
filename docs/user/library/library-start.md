@@ -1,24 +1,24 @@
 # Embedding elk in C
 
-Link the elk library into your own program: create devices, serve them over any transport from your own loop, move their values from the host side and veto or react to client requests.
+In this chapter we link the elk library into our own program. By the end, the program creates devices, serves them from its own loop, moves their values, and reacts to what clients do, so it can stand in for whatever a device talks to.
 
-The `elk` binary is one front end. The same code is a static and a shared library with a small C API, so a program can be a test harness for whatever talks to a device. The API itself is described in the @ref elk.h "C API reference". The [pumping station tutorial](../tutorial/tutorial-start.md) builds one realistic harness step by step, with the C code next to the config and the Python version; the pages below are the reference for what it uses.
+The `elk` binary is one front end. The same code is a static and a shared library with a small C API, and the [pumping station tutorial](../tutorial/tutorial-start.md) builds one realistic program with it, step by step, with the C code next to the config and the Python version. The pages of this chapter explain what that program uses; the @ref elk.h "C API reference" lists every call. From Python, see [Using elk from Python](../python/python-start.md), a `ctypes` package over `libelk.so`.
 
-From Python, see [Using elk from Python](../python/python-start.md): a `ctypes` package over `libelk.so`.
+## The chapter in order
 
-## Pages
+Read the pages in this order, or jump to the one you need:
 
-- [Building from options](library-build.md): `elk_build()` and the static `elk_options_t`.
-- [Devices and points](library-device.md): context, points of every type, strings, behaviours (ramp, sine, lag, noise, degradation), faults, machines and actions from config text, file records, FIFOs, devices from a config file.
-- [Endpoints](library-serve.md): options, several endpoints, your own loop or event loop, probing, the HTTP endpoint.
-- [Host writes](library-simulate.md): client writes against host writes, decoded and raw values, strings.
-- [Hooks](library-hooks.md): the device-wide access and written hooks, the per-point on-read/on-write callbacks, vendor function codes, frame and connection hooks.
-- [Logging, shutdown, lifetimes and threading](library-lifetimes.md)
-- [The C client](library-client.md)
+1. [Building from options](library-build.md) describes a whole context as data: `elk_build()` and the static `elk_options_t`.
+2. [Devices and points](library-device.md) builds the device: points of every type, behaviours, faults, file records and FIFOs, and devices that come from a config file.
+3. [Endpoints](library-serve.md) serves it: the options, several endpoints, your own loop or event loop, probing, and the HTTP endpoint.
+4. [Host writes](library-simulate.md) moves values from the program, and shows how a host write differs from a client write.
+5. [Hooks](library-hooks.md) reacts to clients: access and written hooks, point callbacks, vendor function codes, frame and connection hooks.
+6. [Logging, shutdown, lifetimes and threading](library-lifetimes.md) says when to stop and who owns what.
+7. [The C client](library-client.md) turns the program into a client of a server or a broker.
 
 ## Build and link
 
-You need two things: the header [`include/elk.h`](https://github.com/BolvicBolvicovic/elk/blob/main/include/elk.h) (the whole API; it needs only `<stdint.h>`, `<stdbool.h>` and `<stddef.h>`) and the library, either static (`libelk.a`) or shared (`libelk.so`, `libelk.dylib` on macOS). Both libraries contain the whole simulator, including the config parser, so nothing else of elk is needed. The shared library exports only `elk_*` symbols.
+You need two things. The first is the header [`include/elk.h`](https://github.com/BolvicBolvicovic/elk/blob/main/include/elk.h), which is the whole API and needs only `<stdint.h>`, `<stdbool.h>` and `<stddef.h>`. The second is the library, either static (`libelk.a`) or shared (`libelk.so`, `libelk.dylib` on macOS). Both contain the whole simulator, including the config parser, so nothing else of elk is needed, and the shared library exports only `elk_*` symbols.
 
 The release tarball ships them as `lib/libelk.a`, `lib/libelk.so` and `include/elk.h`. From a source checkout, build them with
 
@@ -43,9 +43,11 @@ cc $(pkg-config --cflags elk) pump_station.c $(pkg-config --libs elk) -o pump_st
 cc $(pkg-config --cflags elk) pump_station.c $(pkg-config --static --libs elk) -o pump_station   # --static also adds -lm and OpenSSL
 ```
 
-A library built without TLS (`make WITH_TLS=0`) needs neither `-lssl` nor `-lcrypto`, and creating an endpoint with `tls_enabled` then fails with an error. A library built without the config loader (`make WITH_CONFIG=0`) has the same header and symbols, but @ref elk_load_config "elk_load_config()" returns `ELK_ERR_UNSUPPORTED` and @ref elk_endpoint_create_from_config "elk_endpoint_create_from_config()" returns NULL, both with `built without config support` in `elk_last_error()`. See [Build from source](../building.md) for all build options.
+Two build options change what the library does. A library built without TLS (`make WITH_TLS=0`) needs neither `-lssl` nor `-lcrypto`, and creating an endpoint with `tls_enabled` fails with an error. A library built without the config loader (`make WITH_CONFIG=0`) has the same header and symbols, but @ref elk_load_config "elk_load_config()" returns `ELK_ERR_UNSUPPORTED` and @ref elk_endpoint_create_from_config "elk_endpoint_create_from_config()" returns NULL, both with `built without config support` in `elk_last_error()`. [Build from source](../building.md) lists every option.
 
-With a shared library, `LD_LIBRARY_PATH` works instead of the rpath. The version is available at run time from @ref elk_version "elk_version()" and at compile time from `ELK_VERSION_MAJOR`, `ELK_VERSION_MINOR` and `ELK_VERSION_PATCH`. The tutorial program is POSIX (it uses `fork` and `poll`); the library API is the same in the [native Windows build](../windows/windows-native.md).
+With a shared library, `LD_LIBRARY_PATH` works instead of the rpath. The version is available at run time from @ref elk_version "elk_version()" and at compile time from `ELK_VERSION_MAJOR`, `ELK_VERSION_MINOR` and `ELK_VERSION_PATCH`.
+
+The tutorial program is POSIX (it uses `fork` and `poll`); the library API is the same in the [native Windows build](../windows/windows-native.md).
 
 ## Run it
 
@@ -67,9 +69,9 @@ level 2.25 m, pump ON, events 9, client writes 0 ok / 0 refused
 stopping
 ```
 
-Point your client at `127.0.0.1:1502`, unit 1, while it runs.
+While it runs, point your client at `127.0.0.1:1502`, unit 1.
 
-The options belong to the tutorial program, not to elk; they are parsed by its own `main()`:
+The options belong to the tutorial program, not to elk; its own `main()` parses them:
 
 - `--port N` sets the Modbus TCP port and `--seconds N` stops the program after N seconds (the default is to run until Ctrl-C).
 - `--speed X` (default 10) scales the simulated time.
@@ -78,7 +80,7 @@ The options belong to the tutorial program, not to elk; they are parsed by its o
 
 ## Where next
 
-The pages of this chapter take one program from an empty context to a served, simulated station. The API reference lists every call, and the tutorial runs the same program step by step.
+You now have the library linked and a program that serves a station. [Building from options](library-build.md) is the next page: it describes a whole context in one value. The API reference lists every call, and the tutorial runs the same program step by step.
 
 - @ref elk.h "C API reference"
 - [Using elk from Python](../python/python-start.md)
