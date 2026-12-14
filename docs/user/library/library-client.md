@@ -1,6 +1,6 @@
 # Reading and writing a Modbus server from C
 
-In this chapter we use the elk client to read and write a Modbus server with one call per function code. The server can be a real device, the `elk` binary or a server of our own process.
+In this chapter we use the elk client to read and write a Modbus server. We open a client, read and write values with two calls, and then reach the function codes that have a call of their own. The server can be a real device, the `elk` binary or a server of our own process.
 
 The server side of the library simulates devices. The client side does the opposite: it is a Modbus master that sends requests to an endpoint and returns the replies.
 
@@ -30,61 +30,6 @@ if (elk_client_open(&o, &c) != ELK_OK)
 | `ELK_TRANSPORT_RTU_DEVICE`, `ASCII_DEVICE` (a serial line) | `path`, `baud`, `data_bits`, `parity`, `stop_bits`, and for an RS-485 bus the `rs485` member (a @ref elk_rs485_options_t "elk_rs485_options_t": `mode`, `rts_active_low`, `rts_delay_before_us`, `rts_delay_after_us`, `set_rts`, `set_rts_user`) |
 
 The other modes are for servers, and the client refuses them.
-
-For an RS-485 bus, `rs485.mode` is one of three values:
-
-- `ELK_RS485_OFF` (the default).
-- `ELK_RS485_KERNEL`, which asks the serial driver to toggle RTS around each transmission. A driver that cannot do it fails the first call with `ELK_ERR_IO` and a message naming the device.
-- `ELK_RS485_RTS`, where the client toggles RTS itself (see [RS-485](../transports/transport-rtu.md#rs-485)).
-
-Any other mode with `rs485.mode` set is refused with `ELK_ERR_INVALID`.
-
-The delays are 0 to 100000 microseconds. In the `RTS` mode they are exact, and the reply timeout starts when RTS has been released, not when the request was written, so a slow baud rate does not eat it.
-
-`rs485.set_rts` replaces the RTS line, as described for [servers](library-serve.md#rs-485-from-code). It works only with `ELK_RS485_RTS` and gives `ELK_ERR_INVALID` otherwise. The client calls it on the thread that makes the call (or steps the remote), and it must not block.
-
-### Host names
-
-`address` is an IP literal or a host name (letters, digits, `-`, `_` and `.`). IP literals are never resolved. A name is resolved with `getaddrinfo` at connect time, not when the client is opened, and again on every reconnect, so a changed address is picked up.
-
-IPv4 and IPv6 addresses are both used. The client tries them in the resolver's order, gives each an equal share of what is left of `timeout_ms`, and the first that accepts the connection wins.
-
-Resolution blocks the calling thread for as long as the system resolver takes. That is its own timeout, which `timeout_ms` cannot cut short, and the time it takes counts against the deadline. A name that does not resolve fails the connecting call with `ELK_ERR_IO` (`cannot resolve host 'NAME'`).
-
-### Byte timeout
-
-`timeout_ms` bounds the whole wait for a reply. `byte_timeout_ms` (0 = off, the default) additionally bounds the silence inside a reply on the stream modes: TCP, RTU and ASCII over TCP, serial lines and TLS.
-
-Once the first byte of a reply has arrived, a gap longer than `byte_timeout_ms` before the next byte fails the call with `ELK_ERR_TIMEOUT` (`reply from unit N stalled: no byte for N ms`), without waiting for `timeout_ms`.
-
-It never applies before the first byte, because a slow device is `timeout_ms`'s business. It does not apply to the UDP modes either, where a reply is one datagram. It is a timeout like any other: the connection is closed, and the call is retried when `retries` allows.
-
-### TLS
-
-We set `tls_enabled` to talk Modbus TCP over TLS. The transport is `ELK_TRANSPORT_TCP`, or `ELK_TRANSPORT_MQTT` for a broker, and port 0 then means 802 (8883 for MQTT). The handshake runs when the connection is made, within `timeout_ms`, and verifies the server by default:
-
-```c
-elk_client_options_t o = elk_client_options_defaults();
-o.tls_enabled   = true;
-o.port          = 802;
-o.address      = "plc.example";          /* also the name the certificate must carry (and the SNI) */
-o.tls_ca_file   = "ca.pem";               /* the CA that signed the server certificate */
-o.tls_cert_file = "client.pem";           /* only when the server requires a client certificate */
-o.tls_key_file  = "client.key";           /* NULL when the key is in tls_cert_file */
-```
-
-| Field | Meaning |
-|---|---|
-| `tls_ca_file` | PEM file of the trusted CA(s); NULL uses the system trust store |
-| `tls_cert_file`, `tls_key_file` | the client certificate and key to present (mutual TLS) |
-| `tls_server_name` | the name the server certificate must carry, also sent as SNI; NULL uses `address`. An IP literal is checked against the certificate's IP addresses |
-| `tls_verify` | true by default; false accepts any certificate and any name (no protection against an impostor) |
-
-TLS 1.2 and 1.3 are used.
-
-A failed handshake fails the connecting call with `ELK_ERR_IO` and a message such as `TLS handshake with 127.0.0.1:802 failed: ... certificate verify failed (hostname mismatch)`. The causes are an untrusted or expired certificate, a name that does not match, or a server that speaks plain Modbus.
-
-When the server requires a certificate and the client has none, TLS 1.3 reports it on the first read, so the failure comes with that call. Bad or missing files make @ref elk_client_open "elk_client_open()" fail. A library built without TLS (`WITH_TLS=0`, and every Windows build) fails the open with `ELK_ERR_UNSUPPORTED`.
 
 @ref elk_client_open "elk_client_open()" only checks the options and allocates. The first call makes the connection. We call @ref elk_client_connect "elk_client_connect()" to connect at once and learn early that the endpoint is not there.
 
@@ -208,6 +153,67 @@ The quantities are the protocol's limits: 2000 bits or 125 registers per read, 1
 
 The client checks the reply. A write must echo its request, a read must return the number of values asked for, and every typed call checks the lengths and echoes of its reply. Otherwise the call fails with `ELK_ERR_FRAME`.
 
+## More client options
+
+The options above are enough for a plain TCP server. The rest of this section covers a serial bus, a host name, a stalled reply and TLS.
+
+### RS-485
+
+For an RS-485 bus, `rs485.mode` is one of three values:
+
+- `ELK_RS485_OFF` (the default).
+- `ELK_RS485_KERNEL`, which asks the serial driver to toggle RTS around each transmission. A driver that cannot do it fails the first call with `ELK_ERR_IO` and a message naming the device.
+- `ELK_RS485_RTS`, where the client toggles RTS itself (see [RS-485](../transports/transport-rtu.md#rs-485)).
+
+Any other mode with `rs485.mode` set is refused with `ELK_ERR_INVALID`.
+
+The delays are 0 to 100000 microseconds. In the `RTS` mode they are exact, and the reply timeout starts when RTS has been released, not when the request was written, so a slow baud rate does not eat it.
+
+`rs485.set_rts` replaces the RTS line, as described for [servers](library-serve.md#rs-485-from-code). It works only with `ELK_RS485_RTS` and gives `ELK_ERR_INVALID` otherwise. The client calls it on the thread that makes the call (or steps the remote), and it must not block.
+
+### Host names
+
+`address` is an IP literal or a host name (letters, digits, `-`, `_` and `.`). IP literals are never resolved. A name is resolved with `getaddrinfo` at connect time, not when the client is opened, and again on every reconnect, so a changed address is picked up.
+
+IPv4 and IPv6 addresses are both used. The client tries them in the resolver's order, gives each an equal share of what is left of `timeout_ms`, and the first that accepts the connection wins.
+
+Resolution blocks the calling thread for as long as the system resolver takes. That is its own timeout, which `timeout_ms` cannot cut short, and the time it takes counts against the deadline. A name that does not resolve fails the connecting call with `ELK_ERR_IO` (`cannot resolve host 'NAME'`).
+
+### Byte timeout
+
+`timeout_ms` bounds the whole wait for a reply. `byte_timeout_ms` (0 = off, the default) additionally bounds the silence inside a reply on the stream modes: TCP, RTU and ASCII over TCP, serial lines and TLS.
+
+Once the first byte of a reply has arrived, a gap longer than `byte_timeout_ms` before the next byte fails the call with `ELK_ERR_TIMEOUT` (`reply from unit N stalled: no byte for N ms`), without waiting for `timeout_ms`.
+
+It never applies before the first byte, because a slow device is `timeout_ms`'s business. It does not apply to the UDP modes either, where a reply is one datagram. It is a timeout like any other: the connection is closed, and the call is retried when `retries` allows.
+
+### TLS
+
+We set `tls_enabled` to talk Modbus TCP over TLS. The transport is `ELK_TRANSPORT_TCP`, or `ELK_TRANSPORT_MQTT` for a broker, and port 0 then means 802 (8883 for MQTT). The handshake runs when the connection is made, within `timeout_ms`, and verifies the server by default:
+
+```c
+elk_client_options_t o = elk_client_options_defaults();
+o.tls_enabled   = true;
+o.port          = 802;
+o.address      = "plc.example";          /* also the name the certificate must carry (and the SNI) */
+o.tls_ca_file   = "ca.pem";               /* the CA that signed the server certificate */
+o.tls_cert_file = "client.pem";           /* only when the server requires a client certificate */
+o.tls_key_file  = "client.key";           /* NULL when the key is in tls_cert_file */
+```
+
+| Field | Meaning |
+|---|---|
+| `tls_ca_file` | PEM file of the trusted CA(s); NULL uses the system trust store |
+| `tls_cert_file`, `tls_key_file` | the client certificate and key to present (mutual TLS) |
+| `tls_server_name` | the name the server certificate must carry, also sent as SNI; NULL uses `address`. An IP literal is checked against the certificate's IP addresses |
+| `tls_verify` | true by default; false accepts any certificate and any name (no protection against an impostor) |
+
+TLS 1.2 and 1.3 are used.
+
+A failed handshake fails the connecting call with `ELK_ERR_IO` and a message such as `TLS handshake with 127.0.0.1:802 failed: ... certificate verify failed (hostname mismatch)`. The causes are an untrusted or expired certificate, a name that does not match, or a server that speaks plain Modbus.
+
+When the server requires a certificate and the client has none, TLS 1.3 reports it on the first read, so the failure comes with that call. Bad or missing files make @ref elk_client_open "elk_client_open()" fail. A library built without TLS (`WITH_TLS=0`, and every Windows build) fails the open with `ELK_ERR_UNSUPPORTED`.
+
 ## Diagnostics, logs, files, FIFOs, CANopen and identification
 
 The rarer function codes have typed calls too. The ones that return data fill buffers we pass in, with a capacity and a length out parameter.
@@ -285,6 +291,8 @@ A call blocks the calling thread until the reply or the deadline. So a client mu
 [examples/client_function_code.c](https://github.com/BolvicBolvicovic/elk/blob/main/examples/client_function_code.c) runs a server with a vendor function code on a thread and calls it from a client. `make lib-check` builds and runs it against both libraries. It is walked through in [user-defined function codes](../modbus/user-defined-function-codes.md#calling-a-user-defined-code-with-the-elk-client). The client is also what the [Python client](../python/python-client.md) wraps.
 
 ## Where next
+
+The client is the other end of everything this chapter served. Choose the page by what you want to talk to:
 
 - [Talking to an MQTT broker from C](library-mqtt-client.md) for the same client against a broker.
 - [Python client](../python/python-client.md) for the same calls from Python.
