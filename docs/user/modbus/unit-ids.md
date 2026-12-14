@@ -29,7 +29,7 @@ and `--check` rejects them when it reads such a transport.
   disconnects do not apply because there is no response.
 - **ASCII transports**: broadcast frames are received but never executed. `broadcast-execute` is
   rejected at load time.
-- **MBAP** (`tcp`, `udp`): unit 0 is just a unit id and is never a broadcast.
+- **MBAP** (`tcp`, `udp`): unit 0 is an ordinary unit id and is never a broadcast.
 
 ## Where next
 
