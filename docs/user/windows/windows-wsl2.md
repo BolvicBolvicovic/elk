@@ -1,6 +1,6 @@
 # WSL2
 
-Install a Linux distribution in WSL2, build elk there and run it.
+In this page you install a Linux distribution in WSL2, build elk there and run it, the way you would on a Linux machine.
 
 ## Set up
 
@@ -43,7 +43,9 @@ pip install ./python
   clients, and a Windows program is not the same machine as WSL2 in every network transport.
 - [Serial devices](windows-serial.md)
 
-## See also
+## Where next
+
+From here elk is a Linux program in a Linux shell. The build page covers the options, and the route page shows the other ways to run it on Windows.
 
 - [Running elk on Windows](windows-route.md)
 - [Build from source](../building.md)
