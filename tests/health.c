@@ -3,8 +3,13 @@
 #include "vtest.h"
 #include "elk.h"
 #include "tests/tests_utils/test_support.h"
+#include "os/os_time.h"
+#include "tests/tests_utils/tls_client.h"
+#include <signal.h>
+#include <stdio.h>
 #include <string.h>
 #include <sys/socket.h>
+#include <sys/wait.h>
 #include <unistd.h>
 
 TS_CONTEXT_PER_TEST(ts_ctx)
@@ -330,3 +335,210 @@ TEST(RestartRevivesAStoppedEndpointAndRefusesWhatIsNotOne)
 	ASSERT_EQ(elk_health_at(ts_ctx, ELK_OBJECT_ENDPOINT, 0, &h), ELK_OK);
 	ASSERT_EQ(h.state, ELK_STATE_UP);
 }
+
+TEST(EndpointHeldClosedByARestartFaultIsDownUntilItReopens)
+{
+	elk_endpoint_t*	e;
+	elk_device_t*	dev;
+	elk_fault_t	fault = elk_fault_defaults(ELK_FAULT_RESTART);
+	elk_endpoint_options_t o;
+	elk_health_t	h;
+	seen_t		seen = { 0 };
+	const u8	request[] = { 3, 0, 0, 0, 1 };
+	u16		tid = ts_next_tid();
+	int		client;
+
+	ASSERT_EQ(elk_add_device(ts_ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "d", &dev), ELK_OK);
+	ASSERT(ts_add_u16_points(dev, ELK_HOLDING, 1, 5));
+	ASSERT_EQ(elk_device_add_endpoint(dev, "front"), ELK_OK);
+	e = serve(ts_ctx, "front");
+	ASSERT_MSG(e != NULL, "%s", elk_last_error(ts_ctx));
+	ASSERT_EQ(elk_endpoint_options(e, &o), ELK_OK);
+	fault.delay_ms = 300;
+	ASSERT_EQ(elk_endpoint_set_fault(e, ELK_FAULT_RESTART, &fault), ELK_OK);
+	ASSERT_EQ(elk_set_state_hook(ts_ctx, on_state, &seen), ELK_OK);
+
+	client = ts_connect_loopback(o.port, AF_INET, 1000);
+	ASSERT(client >= 0);
+	DEFER(ts_defer_close_fd, &client);
+	for (u32 i = 0; i < 3; i++)
+		(void)elk_step(ts_ctx, 5);
+	ASSERT(ts_mbap_send(client, 1, tid, request, sizeof(request)));
+	for (u32 i = 0; i < 5; i++)
+		(void)elk_step(ts_ctx, 5);
+	ASSERT(ts_wait_eof(client, 1000));		/* the reply was not written: the connection closed */
+
+	ASSERT_EQ(elk_health_at(ts_ctx, ELK_OBJECT_ENDPOINT, 0, &h), ELK_OK);
+	ASSERT_EQ(h.state, ELK_STATE_DOWN);
+	ASSERT_EQ(h.detail, "closed by a restart fault");
+	ASSERT_EQ(seen.count, 1);
+	ASSERT_EQ(seen.from[0], ELK_STATE_UP);
+	ASSERT_EQ(seen.to[0], ELK_STATE_DOWN);
+
+	for (u32 i = 0; i < 200 && h.state != ELK_STATE_UP; i++)
+	{
+		(void)elk_step(ts_ctx, 10);
+		ASSERT_EQ(elk_health_at(ts_ctx, ELK_OBJECT_ENDPOINT, 0, &h), ELK_OK);
+	}
+	ASSERT_EQ(h.state, ELK_STATE_UP);		/* the listener is back */
+	ASSERT_EQ(h.changes, 3);			/* up, down, up */
+	ASSERT_EQ(seen.count, 2);
+	ASSERT_EQ(seen.to[1], ELK_STATE_UP);
+}
+
+/* One FC 03 of register 0 as a datagram to a UDP endpoint, stepped here: true when it reads back `expect`. */
+static bool
+read_register_udp(elk_t* ctx, u16 port, u16 expect)
+{
+	const u8	request[] = { 3, 0, 0, 0, 1 };
+	u8		reply[MODBUS_MAX_PDU];
+	u32		len = 0;
+	u16		tid = ts_next_tid();
+	int		fd = ts_udp_loopback(port, AF_INET, 1000);
+	bool		ok = false;
+
+	if (fd < 0)
+		return false;
+	if (ts_mbap_send(fd, 1, tid, request, sizeof(request)))
+	{
+		for (u32 i = 0; i < 20 && !ok; i++)
+		{
+			(void)elk_step(ctx, 5);
+			ok = ts_udp_mbap_recv(fd, 1, tid, reply, &len, 20) &&
+			     len == 4 &&
+			     ((reply[2] << 8) | reply[3]) == expect;
+		}
+	}
+	close(fd);
+	return ok;
+}
+
+TEST(RestartReopensAUdpEndpointOnTheSamePort)
+{
+	elk_endpoint_options_t	so = elk_endpoint_options_defaults();
+	elk_endpoint_t*		e;
+	elk_device_t*		dev;
+	elk_health_t		h;
+
+	ASSERT_EQ(elk_add_device(ts_ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "d", &dev), ELK_OK);
+	ASSERT(ts_add_u16_points(dev, ELK_HOLDING, 1, 31));
+	ASSERT_EQ(elk_device_add_endpoint(dev, "dgram"), ELK_OK);
+	so.id        = "dgram";
+	so.transport = ELK_TRANSPORT_UDP;
+	so.port      = ts_free_port();
+	ASSERT_MSG(elk_endpoint_create(ts_ctx, &so, &e) == ELK_OK, "%s", elk_last_error(ts_ctx));
+	ASSERT(read_register_udp(ts_ctx, so.port, 31));
+	ASSERT_EQ(elk_endpoint_restart(e, NULL), ELK_OK);
+	ASSERT(read_register_udp(ts_ctx, so.port, 31));
+	ASSERT_EQ(elk_health_at(ts_ctx, ELK_OBJECT_ENDPOINT, 0, &h), ELK_OK);
+	ASSERT_EQ(h.state, ELK_STATE_UP);
+	ASSERT_EQ(h.changes, 3);
+}
+
+#if WITH_TLS
+#define TLS_CA		"tests/tls/ca.pem"
+#define TLS_CERT	"tests/tls/server.pem"
+#define TLS_KEY		"tests/tls/server.key"
+#define TLS_CLIENT_CERT	"tests/tls/client.pem"
+#define TLS_CLIENT_KEY	"tests/tls/client.key"
+
+static bool
+copy_file(const char* from, const char* to)
+{
+	char	buf[4096];
+	FILE*	in = fopen(from, "rb");
+	FILE*	out = fopen(to, "wb");
+	size_t	n;
+	bool	ok = in && out;
+
+	while (ok && (n = fread(buf, 1, sizeof(buf), in)) > 0)
+		ok = fwrite(buf, 1, n, out) == n;
+	if (in)
+		fclose(in);
+	if (out)
+		fclose(out);
+	return ok;
+}
+
+/* One FC 03 over TLS from a forked client (it blocks in the handshake), while this process steps the context. */
+static bool
+read_register_tls(elk_t* ctx, u16 port, u16 expect)
+{
+	const u8	request[] = { 3, 0, 0, 0, 1 };
+	pid_t		pid = fork();
+	u64		deadline = os_now_ms() + 5000;
+	int		status = 0;
+
+	if (pid < 0)
+		return false;
+	if (pid == 0)
+	{
+		tls_client_t	client = { .fd = -1, .ssl = NULL };
+		u8		frame[260];
+		u8		raw[7 + 4];
+		u32		n = ts_mbap_encode(frame, 1, 7, request, sizeof(request));
+		bool		ok;
+
+		ok = tls_client_open(port, TLS_CLIENT_CERT, TLS_CLIENT_KEY, TLS_CA, &client) &&
+		     tls_client_write_all(&client, frame, n) &&
+		     tls_client_read_exact(&client, raw, sizeof(raw)) &&
+		     raw[7] == 3 &&
+		     (u16)((raw[9] << 8) | raw[10]) == expect;
+		tls_client_close(&client);
+		_exit(ok ? 0 : 1);
+	}
+	while (os_now_ms() < deadline)
+	{
+		(void)elk_step(ctx, 1);
+		if (waitpid(pid, &status, WNOHANG) == pid)
+			return WIFEXITED(status) && WEXITSTATUS(status) == 0;
+	}
+	kill(pid, SIGKILL);
+	waitpid(pid, &status, 0);
+	return false;
+}
+
+TEST(RestartTlsEndpointFailsWithoutItsCertificateAndSucceedsOnceItIsBack)
+{
+	elk_endpoint_options_t	so = elk_endpoint_options_defaults();
+	elk_endpoint_t*		e;
+	elk_device_t*		dev;
+	elk_health_t		h;
+	char			cert[64];
+	char			key[64];
+
+	ASSERT(ts_temp_file(cert, sizeof(cert), "/tmp/elk-health-cert-XXXXXX"));
+	DEFER(ts_defer_unlink, cert);
+	ASSERT(ts_temp_file(key, sizeof(key), "/tmp/elk-health-key-XXXXXX"));
+	DEFER(ts_defer_unlink, key);
+	ASSERT(copy_file(TLS_CERT, cert) && copy_file(TLS_KEY, key));
+	ASSERT_EQ(elk_add_device(ts_ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "d", &dev), ELK_OK);
+	ASSERT(ts_add_u16_points(dev, ELK_HOLDING, 1, 64));
+	ASSERT_EQ(elk_device_add_endpoint(dev, "secure"), ELK_OK);
+	so.id                             = "secure";
+	so.port                           = ts_free_port();
+	so.tls_enabled                    = true;
+	so.tls_certificate                = cert;
+	so.tls_private_key                = key;
+	so.tls_ca_certificate             = TLS_CA;
+	so.tls_require_client_certificate = true;
+	ASSERT_MSG(elk_endpoint_create(ts_ctx, &so, &e) == ELK_OK, "%s", elk_last_error(ts_ctx));
+	ASSERT(read_register_tls(ts_ctx, so.port, 64));
+
+	ASSERT_EQ(elk_endpoint_restart(e, NULL), ELK_OK);		/* the files are there: it serves again */
+	ASSERT(read_register_tls(ts_ctx, so.port, 64));
+
+	ASSERT_EQ(unlink(cert), 0);
+	ASSERT(elk_endpoint_restart(e, NULL) != ELK_OK);
+	ASSERT(strstr(elk_last_error(ts_ctx), "cannot reopen") != NULL);
+	ASSERT_EQ(elk_health_at(ts_ctx, ELK_OBJECT_ENDPOINT, 0, &h), ELK_OK);
+	ASSERT_EQ(h.state, ELK_STATE_STOPPED);
+	ASSERT(elk_endpoint_restart(e, NULL) != ELK_OK);		/* closed twice, still safe, still refused */
+
+	ASSERT(copy_file(TLS_CERT, cert));
+	ASSERT_EQ(elk_endpoint_restart(e, NULL), ELK_OK);		/* the retry works */
+	ASSERT(read_register_tls(ts_ctx, so.port, 64));
+	ASSERT_EQ(elk_health_at(ts_ctx, ELK_OBJECT_ENDPOINT, 0, &h), ELK_OK);
+	ASSERT_EQ(h.state, ELK_STATE_UP);
+}
+#endif
