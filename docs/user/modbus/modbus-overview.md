@@ -74,6 +74,8 @@ dynamically or persisted, plus the limits below.
 
 ## Related pages
 
+These pages go deeper into the parts of Modbus that a simulation depends on:
+
 - [Transports](../transports/transports.md): framing, options and limits of each transport.
 - [Unit ids and broadcast](unit-ids.md), [Writes are all-or-nothing](writes.md), [Request timing](timing.md).
 - [Decoding frames](decoding-frames.md): `elk --decode` explains a captured frame field by field.
