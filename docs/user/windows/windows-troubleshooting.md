@@ -1,6 +1,6 @@
 # Windows troubleshooting
 
-The usual reasons elk is not reachable from Windows, and the sources of the networking advice.
+When elk is running but your Windows program cannot reach it, one of the causes below is usually the reason. The page ends with the sources of the networking advice.
 
 - **Port already in use.** elk fails to bind when another program already uses the port. In NAT
   mode the WSL port is separate from Windows ports; in mirrored mode and with Docker Desktop the
@@ -30,7 +30,9 @@ The usual reasons elk is not reachable from Windows, and the sources of the netw
 - [Docker port publishing](https://docs.docker.com/engine/network/port-publishing/) (`-p`, `/udp`, host address)
 - [com0com and hub4com](https://sourceforge.net/projects/com0com/)
 
-## See also
+## Where next
+
+If the cause is the address, the networking page explains which one to use. If it is the route, the route page lists the choices.
 
 - [Reaching elk from Windows](windows-networking.md)
 - [Running elk on Windows](windows-route.md)
