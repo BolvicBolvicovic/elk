@@ -1,6 +1,6 @@
 # Request timing
 
-When values are computed, when responses go out, and how many clients are served at once.
+In this page you learn when values are computed, when responses go out, and how many clients are served at once, so you can predict what a client sees.
 
 - A value that moves by itself (a ramp, a sine wave) is computed from the clock, so it is right when a
   request arrives however often the client polls. A machine advances on every step of the loop (about every
