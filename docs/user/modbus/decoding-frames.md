@@ -7,6 +7,10 @@ in the three ADU formats (MBAP for Modbus TCP and UDP, RTU, ASCII), request or r
 elk counterpart of the message decoder that pymodbus ships. The same decoder is a C function,
 @ref elk_decode_frame "elk_decode_frame()", and a Python one, `elk.decode_frame()`.
 
+It decodes Modbus only. elk has no decoder for the other protocol it speaks, MQTT, so a packet from a
+broker is not recognised: it comes out as a malformed Modbus frame, with `framing_reason: no framing
+validates; assumed the closest one`.
+
 ## Giving it frames
 
 ```bash

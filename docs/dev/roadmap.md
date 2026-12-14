@@ -43,10 +43,7 @@ Four modes, never mixed on one page:
 | Reference | "What are the exact parameters?" | Fast lookup and exact truth | Storytelling, tutorial filler |
 | Explanation | "Why is it designed this way?" | A mental model | Step-by-step command checklists |
 
-The modes now each have pages. Still open:
-
-- Label what is Modbus-only: `decoding-frames.md` and the intros of `get-started.md` and the first
-  tutorial page still read as if Modbus were the whole product.
+The modes now each have pages.
 
 Writing style, on every page:
 
