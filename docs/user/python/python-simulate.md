@@ -23,7 +23,9 @@ The station has two sources of change, and elk keeps them apart:
 are the raw-register versions (they behave as a client request, without the network), useful to
 check the encoding.
 
-## See also
+## Where next
+
+The loop that drives the plant is ordinary Python. The C version, the tutorial step and the reference show the same calls.
 
 - [Host writes in C](../library/library-simulate.md)
 - [Tutorial step 3: Make it behave](../tutorial/tutorial-simulate.md)
