@@ -2,9 +2,10 @@
 
 > **Summary:** Make the station slow, silent or wrong the way a real PLC sometimes is: faults in the config, set from C and Python, scripted failures that repeat on every run, and the HTTP control API that sets faults and sensor values from outside while the server runs.
 
-elk injects faults: late answers, dropped answers, exceptions, corrupted frames, disconnects, restarts
-and a failing sensor. A fault acts on the answer, never on how a request is processed. You can set one
-in three ways, and they do the same:
+In this step we make the station fail the way a real PLC sometimes does: slow, silent or wrong. elk
+injects faults: late answers, dropped answers, exceptions, corrupted frames, disconnects, restarts and a
+failing sensor. A fault acts on the answer, never on how a request is processed. You can set one in three
+ways, and they do the same:
 
 - In the **config file**, as a `(fault ...)` form of the device.
 - From a **C or Python program**, with `elk_set_fault()` / `Device.set_fault()` on the device it holds. Every option of the config form is a field or an argument.
