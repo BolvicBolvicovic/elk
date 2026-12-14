@@ -85,7 +85,9 @@ Supervision is partial today. These are open, so plan around them:
 
 The [roadmap](https://github.com/BolvicBolvicovic/elk/blob/main/docs/dev/roadmap.md) tracks them.
 
-## See also
+## Where next
+
+Supervision builds on endpoints and remotes. The pages below cover the probe a container runs, how to break a link on purpose, and the calls for remotes in C and Python.
 
 - [Endpoints and remotes](endpoints-and-remotes.md)
 - [Health check](../deployment/health-check.md): the probe for a container
