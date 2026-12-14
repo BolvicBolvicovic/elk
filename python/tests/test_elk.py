@@ -344,6 +344,16 @@ class DeviceTest(unittest.TestCase):
         with self.assertRaisesRegex(ElkError, "unit id 1 .* already used .* endpoint 'a'"):
             twin.add_endpoint("a")
 
+    def test_device_without_unit_id_simulates_but_no_endpoint_serves_it(self):
+        pump = self.ctx.add_device(None, "pump")
+        self.assertIsNone(pump.info().unit_id)
+        self.assertIsNone(pump.unit_id)
+        self.assertIsNone(self.ctx.find_device(0))
+        with self.assertRaisesRegex(ElkError, "no unit id"):
+            pump.add_endpoint("ep")
+        with elk.Context.build(elk.BuildDesc(devices=[elk.BuildDevice(name="plant", ids=None)])) as built:
+            self.assertIsNone(built.devices[0].info().unit_id)
+
     def test_any_unit(self):
         other = self.ctx.add_device(2)
         separate = self.ctx.add_device(3, "separate")

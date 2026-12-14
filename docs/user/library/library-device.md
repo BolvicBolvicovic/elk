@@ -6,7 +6,7 @@ In this chapter we build the pumping-station device with the C library. We creat
 
 Everything the library allocates belongs to a context. We create one with @ref elk_create "elk_create()" and release it with @ref elk_destroy "elk_destroy()". Memory comes from an arena the context owns, so there is no per-device free, and the library never calls `malloc`.
 
-A context holds up to `ELK_MAX_DEVICES` devices. Each device has one unit id, which is the address a client puts in its requests.
+A context holds up to `ELK_MAX_DEVICES` devices. Each device has at most one unit id, which is the address a client puts in its requests; a device without one only simulates, and no endpoint serves it.
 
 In the tutorial program, `main()` creates the context, and `build_device()` adds the device and stores the handle in `st->dev` (`unit` is 1 unless `--unit` says otherwise):
 
@@ -25,7 +25,7 @@ Every fallible call returns an @ref elk_result_t "elk_result_t": `ELK_OK`, or th
 
 A point is an @ref elk_point_t "elk_point_t". We zero-initialise it and set only what we need.
 
-Its protocol ids live in `id`, an @ref elk_protocol_ids_t "elk_protocol_ids_t". `id.modbus.space` and `id.modbus.address` are the Modbus mapping, and `id.mqtt` is the MQTT topic. The same struct addresses a device: the unit id goes in `id.modbus.address` and the MQTT prefix in `id.mqtt`.
+Its protocol ids live in `id`, an @ref elk_protocol_ids_t "elk_protocol_ids_t". `id.modbus.space` and `id.modbus.address` are the Modbus mapping, and `id.mqtt` is the MQTT topic. The same struct addresses a device: the unit id goes in `id.modbus.address` (`ELK_NO_UNIT_ID` for a device that has none) and the MQTT prefix in `id.mqtt`.
 
 A zeroed point is a static 0 of type u16 in the coil table, so a bit point needs `type = ELK_TYPE_BOOL`. The start value goes in the member of `value` that matches `type` (`value.as_u16`, `value.as_s32`, `value.as_f32`, `value.as_bool`, ...). A string uses `text`.
 

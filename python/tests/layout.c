@@ -70,7 +70,7 @@ main(void)
 	F(P, name); F(P, readable);
 
 	SIZE(I);
-	F(I, name); F(I, unit_id); F(I, any_unit); F(I, point_count); F(I, faults); F(I, function_count);
+	F(I, name); F(I, unit_id); F(I, has_unit_id); F(I, any_unit); F(I, point_count); F(I, faults); F(I, function_count);
 	F(I, functions); F(I, gateway); F(I, gateway_unit);
 	F(I, faults[0].present); F(I, faults[0].scheduled); F(I, faults[0].percent);
 	F(I, faults[0].delay_ms); F(I, faults[0].code);

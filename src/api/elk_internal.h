@@ -121,7 +121,8 @@ find_device(const elk_t* ctx, u8 unit)
 {
 	for (u32 i = 0; i < ctx->device_count; i++)
 	{
-		if (ctx->devices[i]->unit_id == unit)
+		if (ctx->devices[i]->has_unit_id &&
+		    ctx->devices[i]->unit_id == unit)
 			return ctx->devices[i];
 	}
 	return NULL;

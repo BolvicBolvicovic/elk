@@ -1,17 +1,18 @@
 # `(device (id ...))`
 
-Sets the per-protocol addresses of the device: its Modbus unit id and, optionally, its MQTT topic
-prefix.
+Sets the per-protocol addresses of the device: its Modbus unit id and its MQTT topic prefix. Both
+are optional: a device with no id simulates its points and nothing more.
 
 ## Syntax
 
 ```scheme
-(id (modbus UNIT) [(mqtt "/prefix")])
+(id [(modbus UNIT)] [(mqtt "/prefix")])
 ```
 
 ## Default
 
-none (required, at most once per device)
+none: a device with no `(id ...)` has no protocol id, so it only simulates its points. Give it
+`(modbus UNIT)` before an endpoint serves it. At most once per device.
 
 ## Valid in
 
@@ -26,6 +27,11 @@ Modbus serial specification. In `rtu-pty`, `rtu-device`, `rtu-tcp`, `ascii-pty`,
 `rtu-udp` also use 1-247.) Unit ids must be unique among the devices of one endpoint; with several
 endpoints the same id may be used on different ones (see [endpoints](endpoints.md)).
 
+A device without `(modbus UNIT)`, or without any `(id ...)`, has no unit id. It builds, checks and
+simulates its points (the host API, the terminal view and MQTT see them), but no Modbus endpoint can
+serve it: a config whose endpoint serves such a device is rejected, and so is
+`elk_device_add_endpoint()`. Add the unit id when you choose Modbus.
+
 **(mqtt "/prefix")** is optional and only matters when the context publishes points over MQTT: the
 topics of the device's points (their `(id (mqtt "/topic"))`, see [point](../points/point.md)) are
 published below this prefix. The full topic of a point is
@@ -39,11 +45,11 @@ The prefix is 1 to 127 bytes and may not contain the wildcards `+` or `#`.
 ## Errors
 
 - `(id ...): expected (id (modbus UNIT)) or (id (modbus UNIT) (mqtt "/prefix"))`: the id form is incomplete.
-- `(id ...): the id needs (modbus UNIT): Modbus clients address the device by its unit id`: add the `(modbus UNIT)` part.
+- `(id ...): the id needs (modbus UNIT) or (mqtt "/prefix")`: the id form is empty; give it a part or leave it out.
 - `(id (modbus ...)): expected (modbus UNIT) with a whole number between 0 and 255`: the unit id is missing or out of range.
 - `(id ...): the mqtt prefix must be 1 to 127 bytes without '+' or '#'`: use a literal topic prefix.
 - `devices 'A' and 'B' both use unit-id N`: give each device its own unit id.
-- `device 'A': missing (id (modbus UNIT)); every device must set its Modbus unit id`: add `(id (modbus N))` to the device.
+- `device 'A': endpoint 'E' serves it, but it has no (id (modbus UNIT))`: Modbus clients address a device by its unit id, so add `(id (modbus N))`, or list other endpoints with [`(endpoints ...)`](endpoints.md).
 - `device 'A': unit-id N is not valid for RTU/ASCII (allowed: 1-247; 0 is broadcast, 248-255 reserved)`: pick a unit id the serial mode allows.
 
 ## Examples

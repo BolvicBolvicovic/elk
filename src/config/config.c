@@ -477,6 +477,14 @@ check_endpoint_devices(form_ctx_t* ctx, const config_t* config)
 		if (n == 0)
 			return form_fail_line(ctx, (s32)ep->line, "endpoint '%s' serves no device; add (endpoints \"%s\") to a device",
 					 ep->options.id, ep->options.id);
+		for (u32 i = 0; i < n; i++)
+		{
+			/* Clients address devices by unit id, so it is never implied. */
+			if (!devs[i]->has_unit_id)
+				return form_fail_line(ctx, device_line(config, devs[i]),
+						 "device '%s': endpoint '%s' serves it, but it has no (id (modbus UNIT)); add one, or list other endpoints with (endpoints ...)",
+						 devs[i]->name, ep->options.id);
+		}
 		for (u32 i = 1; i < n; i++)
 		{
 			const device_t*	same = device_find_unit_conflict(devs, i, devs[i]);

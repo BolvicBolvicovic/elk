@@ -503,6 +503,9 @@ def _decode(value: Optional[bytes]) -> Optional[str]:
     return None if value is None else os.fsdecode(value)
 
 
+_NO_UNIT_ID = 256  # ELK_NO_UNIT_ID: the unit id of a device that has none
+
+
 def _protocol_ids_c(ids: "ProtocolIds") -> "_lib.ProtocolIdsC":
     """Fills the ctypes mirror of elk_protocol_ids_t."""
     c = _lib.ProtocolIdsC()
@@ -877,13 +880,15 @@ class ProtocolIds:
     mqtt: Optional[str] = None
 
     @classmethod
-    def device(cls, unit_id: int, mqtt: Optional[str] = None) -> "ProtocolIds":
+    def device(cls, unit_id: Optional[int] = None, mqtt: Optional[str] = None) -> "ProtocolIds":
         """@brief The ids of a device: a Modbus unit id and an optional MQTT prefix.
-        @param unit_id Modbus unit id, 0-255.
+        @param unit_id Modbus unit id, 0-255; None for a device that has none: it simulates, and no
+            Modbus endpoint can serve it until it has one.
         @param mqtt MQTT topic prefix of the device's points, or None.
         @return The ids.
         """
-        return cls(ModbusId(Space.NONE, _u(unit_id, "unit_id", 256)), mqtt)
+        address = _NO_UNIT_ID if unit_id is None else _u(unit_id, "unit_id", 256)
+        return cls(ModbusId(Space.NONE, address), mqtt)
 
     @classmethod
     def point(cls, space: Union[Space, str], address: int = 0,
@@ -961,7 +966,7 @@ class ActionInfo:
 class DeviceInfo:
     """@brief What Device.info() returns.
     @param name Device name.
-    @param unit_id Unit id.
+    @param unit_id Unit id; None when the device has none.
     @param any_unit True when the device also answers unit ids no other device has.
     @param point_counts Number of points per table, keyed `"coil"`, `"discrete"`, `"input"`, `"holding"`.
     @param faults The configured faults only, keyed by kind name (for example `"delay"`, `"sensor-disconnect"`).
@@ -970,7 +975,7 @@ class DeviceInfo:
     @param gateway_unit Unit id sent to that remote; 0 means the unit of each request.
     """
     name: str
-    unit_id: int
+    unit_id: Optional[int]
     any_unit: bool
     point_counts: Dict[str, int]
     faults: Dict[str, FaultInfo]
@@ -1198,7 +1203,7 @@ class BuildDevice:
     option the Python API already has (ramp, sine, lag, clock, noise, degradation, callbacks, ...)
     works in a build.
     @param name Device name (1 to 63 lowercase letters, digits or "-"); None leaves it unnamed.
-    @param ids A ProtocolIds, or a Modbus unit id; 0 by default.
+    @param ids A ProtocolIds, a Modbus unit id, or None for a device without a unit id; 0 by default.
     @param points Point keyword dictionaries, in definition order.
     @param endpoints Ids of the endpoints that serve the device.
     @param faults Device faults by kind name (for example `"delay"`), each a dictionary of
@@ -1221,7 +1226,7 @@ class BuildDevice:
     @param com_event_log Event bytes of Get Comm Event Log (FC 12).
     """
     name: Optional[str] = None
-    ids: Union[ProtocolIds, int] = 0
+    ids: Union[ProtocolIds, int, None] = 0
     points: Sequence[Mapping[str, Any]] = ()
     endpoints: Sequence[str] = ()
     faults: Mapping[str, Mapping[str, Any]] = field(default_factory=dict)
@@ -1486,8 +1491,8 @@ class Device:
 
     @property
     @_locked
-    def unit_id(self) -> int:
-        """@brief The unit id of the device.
+    def unit_id(self) -> Optional[int]:
+        """@brief The unit id of the device, or None when it has none.
         """
         return self.info().unit_id
 
@@ -2343,7 +2348,7 @@ class Device:
                      for i in range(min(c.function_count, 8))]
         return DeviceInfo(
             name=_decode(c.name) or "",
-            unit_id=c.unit_id,
+            unit_id=c.unit_id if c.has_unit_id else None,
             any_unit=bool(c.any_unit),
             point_counts={Space(i).name.lower(): c.point_count[i] for i in range(4)},
             faults=faults,
@@ -3011,11 +3016,11 @@ class Context:
             d.name = name
             keep.append(name)
             ids = spec.ids
-            if isinstance(ids, int) and not isinstance(ids, bool):
+            if ids is None or (isinstance(ids, int) and not isinstance(ids, bool)):
                 ids = ProtocolIds.device(ids)
             if not isinstance(ids, ProtocolIds):
-                raise ElkError(f"ids must be a ProtocolIds or a unit id, got {ids!r}")
-            _u((ids.modbus or ModbusId()).address, "unit_id", 256)
+                raise ElkError(f"ids must be a ProtocolIds, a unit id or None, got {ids!r}")
+            _u((ids.modbus or ModbusId()).address, "unit_id", _NO_UNIT_ID + 1)
             ids_c = _protocol_ids_c(ids)
             ids_c.mqtt = _text(ids.mqtt) if ids.mqtt is not None else None
             d.id = ids_c
@@ -3192,13 +3197,13 @@ class Context:
             if code:
                 raise _fail(self._h, code, "cannot set the terminal UI")
 
-    def add_device(self, ids: Union[ProtocolIds, int], name: Optional[str] = None) -> Device:
+    def add_device(self, ids: Union[ProtocolIds, int, None], name: Optional[str] = None) -> Device:
         """@brief Adds an empty device.
 
         Devices may share a unit id as long as they are served by different endpoints: the conflict
         is reported by Device.add_endpoint() when both are assigned to the same endpoint.
-        @param ids Its ProtocolIds (a Modbus unit id of 0-255 and an optional MQTT prefix), or
-            just the unit id.
+        @param ids Its ProtocolIds (a Modbus unit id of 0-255 and an optional MQTT prefix), just the
+            unit id, or None for a device that has none (no Modbus endpoint can serve it).
         @param name Optional name (1 to 63 lowercase letters, digits or "-"), shown in logs and by Device.info().
         @return The Device.
         @throws ElkError If the unit id is above 255, the MQTT prefix is invalid or too long, the name
@@ -3206,11 +3211,11 @@ class Context:
         """
         with self._lock:
             self._check_open()
-            if isinstance(ids, int) and not isinstance(ids, bool):
+            if ids is None or (isinstance(ids, int) and not isinstance(ids, bool)):
                 ids = ProtocolIds.device(ids)
             if not isinstance(ids, ProtocolIds):
-                raise ElkError(f"ids must be a ProtocolIds or a unit id, got {ids!r}")
-            _u((ids.modbus or ModbusId()).address, "unit_id", 256)
+                raise ElkError(f"ids must be a ProtocolIds, a unit id or None, got {ids!r}")
+            _u((ids.modbus or ModbusId()).address, "unit_id", _NO_UNIT_ID + 1)
             c = _protocol_ids_c(ids)
             out = ctypes.c_void_p()
             code = lib.elk_add_device(self._h, ctypes.byref(c), _text(name), ctypes.byref(out))

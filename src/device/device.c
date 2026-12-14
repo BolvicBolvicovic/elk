@@ -89,6 +89,8 @@ device_find_unit_conflict(device_t* const* devices, u32 count, const device_t* d
 	for (u32 i = 0; i < count; i++)
 	{
 		if (devices[i] != dev &&
+		    devices[i]->has_unit_id &&
+		    dev->has_unit_id &&
 		    devices[i]->unit_id == dev->unit_id &&
 		    device_shares_endpoint(devices[i], dev))
 			return devices[i];
@@ -130,6 +132,7 @@ static void
 device_init(device_t* dev, u64 start_ms)
 {
 	dev->unit_id          = 1;
+	dev->has_unit_id      = true;
 	dev->run_indicator    = 0xFF;
 	dev->start_ms         = start_ms;
 	dev->now_ms           = start_ms;

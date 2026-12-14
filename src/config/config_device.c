@@ -251,13 +251,17 @@ parse_device_id(form_ctx_t* ctx, s7_pointer item, device_t* dev)
 	if (!parse_id(ctx, item, &ids))
 		return false;
 	modbus = form_find(ctx, s7_cdr(item), "modbus");
-	if (form_is_absent(ctx, modbus))
-		return form_fail(ctx, "%s: the id needs (modbus UNIT): Modbus clients address the device by its unit id",
-				 form_text(ctx, item));
-	if (ids.modbus.space != ELK_SPACE_NONE)
-		return form_fail(ctx, "%s: expected (modbus UNIT) with a whole number between 0 and 255",
-				 form_text(ctx, modbus));
-	dev->unit_id = (u8)ids.modbus.address;
+	if (form_is_absent(ctx, modbus) &&
+	    !ids.mqtt)
+		return form_fail(ctx, "%s: the id needs (modbus UNIT) or (mqtt \"/prefix\")", form_text(ctx, item));
+	if (!form_is_absent(ctx, modbus))
+	{
+		if (ids.modbus.space != ELK_SPACE_NONE)
+			return form_fail(ctx, "%s: expected (modbus UNIT) with a whole number between 0 and 255",
+					 form_text(ctx, modbus));
+		dev->unit_id     = (u8)ids.modbus.address;
+		dev->has_unit_id = true;
+	}
 	if (ids.mqtt)
 	{
 		if (!device_mqtt_prefix_ok(ids.mqtt))
@@ -1831,6 +1835,8 @@ config_parse_device(form_ctx_t* ctx, s7_pointer form, arena_t* arena,
 
 	if (!dev)
 		return form_fail(ctx, "out of memory while creating a device");
+	/* A device has no protocol id until (id ...) gives it one. */
+	dev->has_unit_id = false;
 
 	if (s7_list_length(ctx->sc, form) < 2 || !s7_is_string(s7_cadr(form)))
 		return form_fail(ctx, "%s: expected (device \"NAME\" ...) with the device name in double quotes",
@@ -1860,11 +1866,6 @@ config_parse_device(form_ctx_t* ctx, s7_pointer form, arena_t* arena,
 	     dev->function_count > 0))
 		return form_fail(ctx, "device '%s': a gateway device forwards everything, so it cannot also have "
 				 "points, machines or function codes", dev->name);
-	/* Clients address devices by unit id, so it is never implied. */
-	if (!has_id)
-		return form_fail(ctx, "device '%s': missing (id (modbus UNIT)); every device must set its Modbus unit id",
-				 dev->name);
-
 	if (!check_lag_targets(ctx, dev, 0))
 		return false;
 	/* Duplicate point names and topics were rejected by device_add_point(). */

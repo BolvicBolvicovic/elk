@@ -122,6 +122,7 @@ A build rejects what a config rejects:
 
 - a device endpoint id that names no endpoint of the description (that device would be served by nothing);
 - a unit id of 0 or 248-255 on an RTU or ASCII endpoint (a zeroed device is unit 0);
+- a device with `.id.modbus.address = ELK_NO_UNIT_ID` (no unit id) assigned to an endpoint;
 - two devices of one endpoint with the same unit id, or both with `any_unit` (devices of separate endpoints may each have it);
 - two custom faults of one device with the same name;
 - two points of one device with the same name or MQTT topic, a point name that is not 1 to 63 lowercase letters, digits or `-`, and a point with an MQTT topic on a device without a prefix;
