@@ -2,30 +2,9 @@
 
 In this chapter we pick a transport, create an endpoint, and step it from the program's own loop instead of handing the thread over.
 
-An endpoint (`elk_endpoint_t*`, created below) exposes the devices of the context over one transport. It serves the devices the context has at the moment the endpoint is created. Devices added later are not served, so we build the devices first, as in [devices and points](library-device.md). A context holds up to `ELK_MAX_ENDPOINTS` endpoints.
+An endpoint (`elk_endpoint_t*`, created below) exposes the devices of the context over one transport. It serves the devices the context has at the moment the endpoint is created. Devices added later are not served, so we build the devices first, as in [devices and points](library-device.md). A context holds up to `ELK_MAX_ENDPOINTS` endpoints, and the section on [several endpoints](#several-endpoints) shows how to share the devices between them.
 
-## Several endpoints
-
-To put devices on endpoints, we give each endpoint an `id` in its options, and then assign devices with @ref elk_device_add_endpoint "elk_device_add_endpoint()". We do this before creating the endpoints. Calling it again puts a device on several endpoints.
-
-Three calls help to inspect and undo assignments:
-
-- @ref elk_device_remove_endpoint "elk_device_remove_endpoint()" drops an assignment. It cannot drop one while an open endpoint serves the device, so we remove the endpoint first.
-- @ref elk_device_endpoint_at "elk_device_endpoint_at()" lists the assignments of a device.
-- @ref elk_endpoint_device_at "elk_endpoint_device_at()" lists the devices an endpoint was created with. An endpoint keeps them.
-
-An endpoint serves only the devices that list its id. A device that lists none is served by no endpoint and is only simulated. Unit ids must be unique per endpoint, so two devices of the context may share one when they are on different endpoints.
-
-All endpoints of the context live in the context's arena (see [lifetimes](library-lifetimes.md)). Two calls drive them together:
-
-- @ref elk_step "elk_step()" runs one frame: it ticks every device of the context and polls all the endpoints.
-- @ref elk_run "elk_run()" runs frames of at most 10 ms until stopped, with or without an endpoint.
-
-@ref elk_stop "elk_stop()" stops them all, and also ends a device-only simulation. It ends that run, not the context: the step that reports the stop uses it up. A later `elk_step()` or `elk_run()` simulates the devices again and serves endpoints created since (we close the stopped ones first).
-
-After @ref elk_load_config "elk_load_config()" of a file with several `(endpoint ...)` forms, @ref elk_config_endpoint_count "elk_config_endpoint_count()" says how many there are, and @ref elk_endpoint_create_from_config_at "elk_endpoint_create_from_config_at()" creates each one. `elk_endpoint_create_from_config()` creates the first.
-
-@ref elk_endpoint_at "elk_endpoint_at()" lists the running endpoints of a context in creation order. @ref elk_endpoint_options "elk_endpoint_options()" returns the options an endpoint was created with, so a host can show what runs even when other code created it.
+We start with one endpoint: its options, a check, the call that creates it, and the loop that steps it.
 
 ## Options
 
@@ -55,7 +34,7 @@ A few rules apply to the options:
 
 - Which fields a transport reads is listed on @ref elk_endpoint_options_t "the options struct". Fields a transport does not use are ignored. Strings we pass are copied.
 - The serial device transports also read `rs485`, an @ref elk_rs485_options_t "elk_rs485_options_t" (`mode`, `rts_active_low`, `rts_delay_before_us`, `rts_delay_after_us`, `set_rts`, `set_rts_user`). It controls the direction of an RS-485 bus, by the driver or by elk; see [RS-485](../transports/transport-rtu.md#rs-485) and [below](#rs-485-from-code). `elk_endpoint_check()` refuses `rs485.mode` in any other transport with `ELK_ERR_INVALID`, and a driver without RS-485 support makes `elk_endpoint_create()` fail with `ELK_ERR_SERIAL`.
-- We set `port` (or `http_port`) to 0 to let the OS pick a free port. @ref elk_endpoint_options "elk_endpoint_options()" of the created endpoint then reports the port it got, the same in every TCP-family and UDP transport, with or without TLS. A restart fault reopens the endpoint on that port. A config still requires 1 to 65535.
+- We set `port` (or `http_port`) to 0 to let the OS pick a free port. @ref elk_endpoint_options "elk_endpoint_options()" of the created endpoint then reports the port it got, in every TCP-family and UDP transport, with or without TLS. A restart fault reopens the endpoint on that port. A config still requires 1 to 65535.
 - TCP-family and UDP listeners bind to loopback unless we set `address` to `0.0.0.0` on purpose.
 - `address` (and `http_address`) is an IP address or a host name. A name is resolved with `getaddrinfo` when the endpoint is created or checked (`elk_endpoint_check`), IPv4 addresses first, and the first address that binds is used. A name that does not resolve fails with `ELK_ERR_INVALID` (`address 'NAME' is not an IP address and does not resolve to one`). Resolution blocks the calling thread for as long as the system resolver takes.
 
@@ -215,6 +194,29 @@ With `--self-test` the program prints:
   ok   elk_probe answers from a child process
 ```
 
+## Several endpoints
+
+To put devices on endpoints, we give each endpoint an `id` in its options, and then assign devices with @ref elk_device_add_endpoint "elk_device_add_endpoint()". We do this before creating the endpoints. Calling it again puts a device on several endpoints.
+
+Three calls help to inspect and undo assignments:
+
+- @ref elk_device_remove_endpoint "elk_device_remove_endpoint()" drops an assignment. It cannot drop one while an open endpoint serves the device, so we remove the endpoint first.
+- @ref elk_device_endpoint_at "elk_device_endpoint_at()" lists the assignments of a device.
+- @ref elk_endpoint_device_at "elk_endpoint_device_at()" lists the devices an endpoint was created with. An endpoint keeps them.
+
+An endpoint serves only the devices that list its id. A device that lists none is served by no endpoint and is only simulated. Unit ids must be unique per endpoint, so two devices of the context may share one when they are on different endpoints.
+
+All endpoints of the context live in the context's arena (see [lifetimes](library-lifetimes.md)). Two calls drive them together:
+
+- @ref elk_step "elk_step()" runs one frame: it ticks every device of the context and polls all the endpoints.
+- @ref elk_run "elk_run()" runs frames of at most 10 ms until stopped, with or without an endpoint.
+
+@ref elk_stop "elk_stop()" stops them all, and also ends a device-only simulation. It ends that run, not the context: the step that reports the stop uses it up. A later `elk_step()` or `elk_run()` simulates the devices again and serves endpoints created since (we close the stopped ones first).
+
+After @ref elk_load_config "elk_load_config()" of a file with several `(endpoint ...)` forms, @ref elk_config_endpoint_count "elk_config_endpoint_count()" says how many there are, and @ref elk_endpoint_create_from_config_at "elk_endpoint_create_from_config_at()" creates each one. `elk_endpoint_create_from_config()` creates the first.
+
+@ref elk_endpoint_at "elk_endpoint_at()" lists the running endpoints of a context in creation order. @ref elk_endpoint_options "elk_endpoint_options()" returns the options an endpoint was created with, so a host can show what runs even when other code created it.
+
 ## An HTTP endpoint and the web UI
 
 The options also carry the observability endpoint. With `--http PORT`, the tutorial program sets three fields before creating the endpoint (`http_port` is the number from the command line):
@@ -239,3 +241,7 @@ The HTTP endpoint is part of the same step loop. We keep it on loopback, since t
 @ref elk_set_tui "elk_set_tui()" (10 to 60000; 0 = off) shows the points of all the devices of the context while it is stepped. It draws a table in place when stdout is a terminal, and text or JSON lines otherwise (a full snapshot, then changes). It is the same view as `elk --tui`. See [tui](../config/tui.md).
 
 It is a setting of the context, not of an endpoint, so it also works with no endpoint. @ref elk_step "elk_step()" and @ref elk_run "elk_run()" draw it, and the log lines go below the table while it is on. A host log sink installed with @ref elk_set_log_sink "elk_set_log_sink()" keeps them.
+
+## Where next
+
+The endpoint now serves the device from your loop. [Host writes](library-simulate.md) shows how the program moves values while clients read them, and [hooks](library-hooks.md) shows how it reacts to what they send.
