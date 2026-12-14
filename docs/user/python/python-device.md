@@ -226,7 +226,9 @@ A config is the shortest way to describe a device that needs no code of ours. Th
 
 To mix both, we load a file into a context we already have with \ref elk::core::Context::load_config "Context.load_config()". Its `(endpoint ...)` section is then available from \ref elk::core::Context::config_endpoint_options "Context.config_endpoint_options()", which [serving](python-serve.md) uses. \ref elk::core::Context::load_config_text "Context.load_config_text()" takes the text of a config instead of a path.
 
-## See also
+## Where next
+
+Points are the data of the station. The next steps serve them, make them move and react to clients. The C chapter shows the same calls, and the reference lists every field.
 
 - [Devices and points in C](../library/library-device.md)
 - [Tutorial step 1: Build the device](../tutorial/tutorial-device.md)
