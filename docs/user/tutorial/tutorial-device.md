@@ -410,6 +410,6 @@ More on the API side: [points in C](../library/library-device.md), [points in Py
 
 ## Next
 
-You now have a device with a point for every value and flag of the table. It does not move much yet, it has no protocol and nothing serves it. Next, you will choose how clients reach it and serve it.
+You now have a device with a point for every value and flag of the table. It does not move yet, it has no protocol and nothing serves it. In the next step you choose how clients reach it and serve it.
 
 - [Step 2: Choose a protocol and serve it](tutorial-serve.md)
