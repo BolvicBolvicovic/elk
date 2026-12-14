@@ -150,7 +150,9 @@ Frame hooks, which show and rewrite what an endpoint sends, are covered in [hook
 - [Runtime control API](../observability/api/control-api.md) and the [web UI](../observability/web-ui.md).
 - [Importing from CSV and pymodbus](../import/import-overview.md): generate the device from your register list.
 
-## See also
+## Where next
+
+A fresh station per test needs the habits of this page and little else. The start page shows the package, the lifetimes page the rules for threads and shutdown, and the tutorial step builds the first test.
 
 - [Using elk from Python](python-start.md)
 - [Logs, control, threads and lifetimes](python-lifetimes.md)
