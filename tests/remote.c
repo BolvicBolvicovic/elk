@@ -861,7 +861,10 @@ TEST(RemoteStateIsOnTheMetricsAndTheControlApi)
 	ASSERT_EQ(slave != NULL);
 
 	ASSERT_EQ(http_get(http_port, "/api/remotes", body, sizeof(body)));
-	ASSERT_EQ(strstr(body, "\"name\":\"plc\",\"ok\":false,\"age_ms\":null,\"sent\":0") != NULL);
+	ASSERT_EQ(strstr(body, "\"name\":\"plc\",\"state\":\"starting\",\"ok\":false,\"age_ms\":null,\"sent\":0") != NULL);
+	ASSERT_EQ(http_get(http_port, "/metrics", body, sizeof(body)));
+	ASSERT_EQ(strstr(body, "elk_remote_state{remote=\"plc\",state=\"starting\"} 1\n") != NULL);
+	ASSERT_EQ(strstr(body, "elk_remote_state{remote=\"plc\",state=\"up\"} 0\n") != NULL);
 	ASSERT_EQ(ts_write_coil(slave, 1, 0, true), ELK_OK);
 	for (u64 end = os_now_ms() + 2000; os_now_ms() < end; usleep(5000))
 	{
@@ -869,9 +872,12 @@ TEST(RemoteStateIsOnTheMetricsAndTheControlApi)
 		if (strstr(body, "\"ok\":true") != NULL)
 			break;
 	}
+	ASSERT_EQ(strstr(body, "\"state\":\"up\",\"ok\":true") != NULL);
 	ASSERT_EQ(strstr(body, "\"ok\":true") != NULL && strstr(body, "\"sent\":1,\"ok_replies\":1,\"failed\":0") != NULL);
 	ASSERT_EQ(http_get(http_port, "/metrics", body, sizeof(body)));
 	ASSERT_EQ(strstr(body, "elk_remote_up{remote=\"plc\"} 1\n") != NULL);
+	ASSERT_EQ(strstr(body, "elk_remote_state{remote=\"plc\",state=\"up\"} 1\n") != NULL);
+	ASSERT_EQ(strstr(body, "elk_remote_state{remote=\"plc\",state=\"down\"} 0\n") != NULL);
 	ASSERT_EQ(strstr(body, "elk_remote_reply_age_seconds{remote=\"plc\"} ") != NULL);
 	ASSERT_EQ(strstr(body, "elk_remote_requests_total{remote=\"plc\",result=\"ok\"} 1\n") != NULL);
 	ASSERT_EQ(strstr(body, "elk_remote_requests_total{remote=\"plc\",result=\"dropped\"} 0\n") != NULL);

@@ -309,8 +309,8 @@ list_remotes(const net_obs_t* obs, char* out, u32 cap)
 		char error[2 * sizeof(stats[0].error) + 2];
 
 		log_json_escape(error, sizeof(error), stats[i].error);
-		put(out, cap, &used, "%s{\"name\":\"%s\",\"ok\":%s,\"age_ms\":", i ? "," : "", stats[i].name,
-		    stats[i].ok ? "true" : "false");
+		put(out, cap, &used, "%s{\"name\":\"%s\",\"state\":\"%s\",\"ok\":%s,\"age_ms\":", i ? "," : "",
+		    stats[i].name, stats[i].state, stats[i].ok ? "true" : "false");
 		if (stats[i].replied)
 			put(out, cap, &used, "%llu", (unsigned long long)stats[i].age_ms);
 		else

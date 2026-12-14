@@ -127,6 +127,7 @@ struct net_remote_stat_t
 {
 	char	name[32];
 	bool	ok;		/**< the last request got a reply */
+	char	state[16];	/**< "starting", "up" or "down", as elk_state_name() spells it */
 	bool	replied;	/**< a reply has arrived at least once */
 	u64	age_ms;		/**< since that reply */
 	u64	sent;

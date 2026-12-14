@@ -134,6 +134,7 @@
             {
               "title": "Remotes",
               "entries": [
+                "docs/user/observability/metrics/elk-remote-state.md",
                 "docs/user/observability/metrics/elk-remote-up.md",
                 "docs/user/observability/metrics/elk-remote-reply-age-seconds.md",
                 "docs/user/observability/metrics/elk-remote-requests-total.md"

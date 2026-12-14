@@ -267,6 +267,16 @@ net_obs_render_metrics(const net_obs_t* obs, char* out, u32 size)
 					      "# TYPE elk_remote_up gauge\n");
 			for (u32 i = 0; i < n; i++)
 				net_obs_put(out, size, &used, "elk_remote_up{remote=\"%s\"} %d\n", stats[i].name, stats[i].ok);
+			net_obs_put(out, size, &used, "# HELP elk_remote_state 1 for the state a remote is in: starting, up or down.\n"
+					      "# TYPE elk_remote_state gauge\n");
+			for (u32 i = 0; i < n; i++)
+			{
+				static const char* const states[] = { "starting", "up", "down" };
+
+				for (u32 k = 0; k < ARRAY_COUNT(states); k++)
+					net_obs_put(out, size, &used, "elk_remote_state{remote=\"%s\",state=\"%s\"} %d\n",
+					    stats[i].name, states[k], strcmp(stats[i].state, states[k]) == 0);
+			}
 			net_obs_put(out, size, &used, "# HELP elk_remote_reply_age_seconds Time since a remote PLC last answered (absent before the first reply).\n"
 					      "# TYPE elk_remote_reply_age_seconds gauge\n");
 			for (u32 i = 0; i < n; i++)

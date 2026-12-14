@@ -647,7 +647,7 @@ wait_remotes(remote_hub_t* hub, net_remote_stat_t* out, u32 cap, u64 now_ms)
 
 	for (u32 i = 0; i < hub->count && n < cap; i++)
 	{
-		const remote_t* r = hub->remotes[i];
+		remote_t*	r = hub->remotes[i];
 
 		if (r->removed)
 			continue;
@@ -662,6 +662,7 @@ wait_remotes(remote_hub_t* hub, net_remote_stat_t* out, u32 cap, u64 now_ms)
 			.queued   = r->mqtt ? 0 : r->count,
 		};
 		snprintf(out[n].name, sizeof(out[n].name), "%s", r->name);
+		snprintf(out[n].state, sizeof(out[n].state), "%s", elk_state_name(remote_health(r, now_ms, NULL, 0)));
 		snprintf(out[n].error, sizeof(out[n].error), "%s", r->error);
 		n++;
 	}
