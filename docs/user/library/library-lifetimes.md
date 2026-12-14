@@ -99,6 +99,17 @@ done:
 
 @ref elk_remove_endpoint "elk_remove_endpoint()" closes the transport and releases the handle. Client connections are dropped, a file descriptor we passed in stays open, and the slot is reused by the next create. @ref elk_destroy "elk_destroy()" closes every endpoint still open and releases all the memory, devices included. Both accept NULL.
 
+## Restarting an endpoint
+
+```c
+elk_endpoint_restart(endpoint, NULL);                                   /* clients reconnect, counters stay */
+elk_endpoint_restart(endpoint, &(elk_restart_options_t){ .reset = true });  /* a fresh history too */
+```
+
+@ref elk_endpoint_restart "elk_endpoint_restart()" closes the endpoint and opens it again with the options it was created with: the clients are dropped, and the same address and port listen again (a port 0 request keeps the port the OS picked). It also revives an endpoint that was stopped. The faults, hooks and devices stay. `/metrics` counters and the state history stay too, unless `reset` is set, and a [state hook](library-remotes.md#hearing-about-a-change) hears `up` to `stopped` and back to `up`.
+
+The options struct is zero-initialised: a zero field is the default, so `NULL` and `{0}` mean the same. If the port cannot be opened again (another program took it), the call returns the error, the endpoint stays closed in the state `stopped`, and we call it again or remove the endpoint. Like removing an endpoint, it must not run while another thread is in a step that waits on this endpoint: we call it from the stepping thread between steps, or stop and join that thread first.
+
 ## Lifetimes
 
 Five rules say what lives how long.
@@ -154,7 +165,7 @@ The access and written hooks, the point callbacks, the frame and connection hook
 
 ### Not covered
 
-- @ref elk_destroy "elk_destroy()" and @ref elk_remove_endpoint "elk_remove_endpoint()" free what other threads may be using. We stop the endpoint, wait for the thread that steps it (join it), and only then close.
+- @ref elk_endpoint_restart "elk_endpoint_restart()", @ref elk_destroy "elk_destroy()" and @ref elk_remove_endpoint "elk_remove_endpoint()" change or free what other threads may be using. We stop the endpoint, wait for the thread that steps it (join it), and only then close.
 - A client is used by one thread at a time. We use one client per thread to talk in parallel (see [the client](library-client.md#threads-and-the-server)).
 - The message of `elk_last_error(ctx)` is shared by the threads of a context, so another thread's failure can replace it before we read it. The return code is always ours.
 - Log level, format and sink are process-wide. We set them before starting threads.

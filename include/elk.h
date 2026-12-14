@@ -106,6 +106,7 @@ typedef struct elk_client_options_t elk_client_options_t;
 typedef struct elk_remote_info_t elk_remote_info_t;
 typedef struct elk_health_t elk_health_t;
 typedef struct elk_state_change_t elk_state_change_t;
+typedef struct elk_restart_options_t elk_restart_options_t;
 typedef enum elk_state_t elk_state_t;
 typedef enum elk_object_kind_t elk_object_kind_t;
 typedef struct elk_client_file_record_t elk_client_file_record_t;
@@ -2775,6 +2776,33 @@ typedef void (*elk_state_fn)(void* user, const elk_state_change_t* change);
  * @return ELK_OK, or ELK_ERR_INVALID for a NULL argument, a kind that is not listed or an index past the last.
  */
 ELK_API elk_result_t	elk_health_at(const elk_t* ctx, elk_object_kind_t kind, size_t index, elk_health_t* out);
+
+/** @brief Options of elk_endpoint_restart(); all zero is the default. */
+struct elk_restart_options_t
+{
+	bool		reset;		/**< also start the counters and the state history afresh; false keeps them */
+};
+
+/**
+ * @brief Closes an endpoint and opens it again with the options it was created with.
+ *
+ * Every client connection and the listener, socket or line close and open again on the same address
+ * and port (a port 0 request keeps the port the OS picked), so a client sees a server that went away and
+ * came back. It also revives an endpoint that was stopped. The faults set on the endpoint, its hooks and the
+ * devices it serves stay. The counters of `/metrics` and the state history of elk_health_at() stay unless
+ * @p options asks to reset them; the state hook hears `up` to `stopped` and back to `up`.
+ *
+ * The step of an endpoint that waits on another thread has the context lock released, so, like
+ * elk_remove_endpoint(), this must not run while such a step is in progress: call it from the stepping
+ * thread between steps, or stop and join that thread first. A TLS endpoint needs its certificate files again.
+ *
+ * @param endpoint Endpoint.
+ * @param options Options, or NULL for the defaults.
+ * @return ELK_OK, or ELK_ERR_INVALID for a NULL or removed endpoint, or the error elk_endpoint_create()
+ *         gives for the listen or serial failure. After a failure the endpoint stays closed (state
+ *         `stopped`); restart it again or remove it. The message is in elk_last_error().
+ */
+ELK_API elk_result_t	elk_endpoint_restart(elk_endpoint_t* endpoint, const elk_restart_options_t* options);
 
 /**
  * @brief Installs (or, with @p fn NULL, removes) the state hook of a context.

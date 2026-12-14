@@ -47,7 +47,7 @@ Device.set_access_hook
 `elk_device_set_access_hook`, Device.set_written_hook `elk_device_set_written_hook`,
 Device.point_on_read/point_on_write `elk_point_on_read`/`elk_point_on_write`, Device.set_mqtt_prefix `elk_device_set_mqtt_prefix`, Device.add_function `elk_device_add_function`, Device.set_fault/clear_fault `elk_device_set_fault`/`elk_device_clear_fault`, Device.set_custom_fault/clear_custom_fault/custom_faults `elk_device_set_custom_fault`/`elk_device_clear_custom_fault`/`elk_device_custom_fault_at`, Device.info `elk_device_info`, Device.points `elk_device_point_at`, Device.actions `elk_device_action_at`, Device.set_action_param/get_action_param `elk_device_set_action_param`/`elk_device_get_action_param`, Context.serve
 `elk_endpoint_create`, Context.serve_config `elk_endpoint_create_from_config`, Context.config_endpoint_faults `elk_config_endpoint_fault`, Endpoint.step/run/stop/close
-`elk_endpoint_step/run/stop/close`, Endpoint.metrics `elk_endpoint_metrics`, Endpoint.set_frame_hook `elk_endpoint_set_frame_hook`, Endpoint.set_connection_hook `elk_endpoint_set_connection_hook`, Endpoint.set_fault/clear_fault `elk_endpoint_set_fault`/`elk_endpoint_clear_fault`, probe `elk_probe`,
+`elk_endpoint_step/run/stop/close`, Endpoint.metrics `elk_endpoint_metrics`, Endpoint.restart `elk_endpoint_restart`, Endpoint.set_frame_hook `elk_endpoint_set_frame_hook`, Endpoint.set_connection_hook `elk_endpoint_set_connection_hook`, Endpoint.set_fault/clear_fault `elk_endpoint_set_fault`/`elk_endpoint_clear_fault`, probe `elk_probe`,
 Client `elk_client_*` (a Modbus master, independent of every Context), decode_frame `elk_decode_frame`, rtu_timing `elk_rtu_timing` and the set_log_* functions `elk_set_log_level/format/sink`.
 
 ## Limits
@@ -2844,6 +2844,30 @@ class Endpoint:
         if lib.elk_endpoint_set_connection_hook(handle, ref, None):
             raise ElkError("cannot install the connection hook")
         self._connection_ref = ref
+
+    @_locked
+    def restart(self, reset: bool = False) -> None:
+        """@brief Closes the endpoint and opens it again with the options it was created with.
+
+        Every client connection and the listener (or serial line) close and open again on the same address and
+        port, so a client sees a server that went away and came back. A stopped endpoint is revived, but a
+        thread that stop() joined is not started again: call start() for that. The faults, hooks and devices stay;
+        the counters of `/metrics` and the state history of `Context.health()` stay too, unless `reset` is true.
+        A state hook hears `UP` to `STOPPED` and back to `UP`. A running thread keeps stepping: it holds the
+        context lock between steps, so the restart waits for the step in progress.
+
+        ```python
+        endpoint.restart()               # clients reconnect, counters stay
+        endpoint.restart(reset=True)     # a fresh history as well
+        ```
+        @param reset Also start the counters and the state history afresh.
+        @throws ElkError If the endpoint is closed or cannot listen again; it then stays closed (state
+            `STOPPED`): call restart() again or close() it.
+        """
+        options = _lib.RestartOptionsC(bool(reset))
+        code = lib.elk_endpoint_restart(self._live(), ctypes.byref(options))
+        if code:
+            raise _fail(self._ctx._h, code, "cannot restart the endpoint")
 
     @_locked
     def metrics(self) -> str:

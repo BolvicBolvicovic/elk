@@ -100,9 +100,10 @@ report.
 
 - Supervision: the context starts, stops, restarts and reports the health of each endpoint and
   remote on its own, so a test that pulls one link does not stop the rest. `elk_health_at()` reports
-  the state of each (up, down, stopped, starting, since when, how often it changed). Still open: restart
-  or reconnect one object (today `elk_remove_*`, the endpoint restart fault and `elk_endpoint_stop()`
-  exist). The state-change
+  the state of each (up, down, stopped, starting, since when, how often it changed). Still open: reconnect
+  one remote (`elk_remove_remote()` is the only way today). `elk_endpoint_restart()` restarts an
+  endpoint, with an `elk_restart_options_t` whose zero value is the default (`reset` starts the
+  counters and the state history afresh); the remote's reconnect takes the same options. The state-change
   callback is `elk_set_state_hook()`. The state of a remote and of an endpoint is on `/metrics` (`elk_remote_state`, `elk_endpoint_state`) and in `/api/remotes` and `/api/endpoints`.
 - Each protocol declares which media it runs on (TCP, UDP, serial, TLS) and reuses the media from
   the precondition; no protocol owns sockets.

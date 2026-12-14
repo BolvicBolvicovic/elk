@@ -4,6 +4,8 @@
 #include "elk.h"
 #include "tests/tests_utils/test_support.h"
 #include <string.h>
+#include <sys/socket.h>
+#include <unistd.h>
 
 TS_CONTEXT_PER_TEST(ts_ctx)
 
@@ -218,4 +220,113 @@ TEST(HealthRemoteGoesDownWhileTheOtherStaysUp)
 	ASSERT_EQ(h.state, ELK_STATE_DOWN);
 	ASSERT_EQ(h.changes, 1);
 	ASSERT(h.detail[0] != '\0');
+}
+
+/* One FC 03 over a new connection to the endpoint, stepped here: true when the register reads back. */
+static bool
+read_register(elk_t* ctx, u16 port, u16 expect)
+{
+	const u8	request[] = { 3, 0, 0, 0, 1 };
+	u8		reply[MODBUS_MAX_PDU];
+	u32		len = 0;
+	u16		tid = ts_next_tid();
+	int		fd = ts_connect_loopback(port, AF_INET, 1000);
+	bool		ok = false;
+
+	if (fd < 0)
+		return false;
+	for (u32 i = 0; i < 3; i++)
+		(void)elk_step(ctx, 5);		/* accepts */
+	if (ts_mbap_send(fd, 1, tid, request, sizeof(request)))
+	{
+		for (u32 i = 0; i < 20 && !ok; i++)
+		{
+			(void)elk_step(ctx, 5);
+			ok = ts_mbap_recv(fd, 1, tid, reply, &len, 20) &&
+			     len == 4 &&
+			     reply[0] == 3 &&
+			     ((reply[2] << 8) | reply[3]) == expect;
+		}
+	}
+	close(fd);
+	return ok;
+}
+
+TEST(RestartDropsTheClientsAndServesAgainOnTheSamePort)
+{
+	elk_endpoint_options_t	so = elk_endpoint_options_defaults();
+	elk_endpoint_options_t	after;
+	elk_endpoint_t*		e;
+	elk_device_t*		dev;
+	elk_health_t		h;
+	seen_t			seen = { 0 };
+	int			client;
+
+	ASSERT_EQ(elk_add_device(ts_ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "d", &dev), ELK_OK);
+	ASSERT(ts_add_u16_points(dev, ELK_HOLDING, 1, 77));
+	ASSERT_EQ(elk_device_add_endpoint(dev, "front"), ELK_OK);
+	so.id   = "front";
+	so.port = ts_free_port();
+	ASSERT_EQ(elk_endpoint_create(ts_ctx, &so, &e), ELK_OK);
+	ASSERT_EQ(elk_set_state_hook(ts_ctx, on_state, &seen), ELK_OK);
+	ASSERT(read_register(ts_ctx, so.port, 77));
+
+	client = ts_connect_loopback(so.port, AF_INET, 1000);
+	ASSERT(client >= 0);
+	DEFER(ts_defer_close_fd, &client);
+	for (u32 i = 0; i < 3; i++)
+		(void)elk_step(ts_ctx, 5);
+	ASSERT_EQ(elk_endpoint_restart(e, NULL), ELK_OK);
+	ASSERT(ts_wait_eof(client, 1000));		/* the open connection was closed */
+	ASSERT(read_register(ts_ctx, so.port, 77));	/* and the same port serves again */
+	ASSERT_EQ(elk_endpoint_options(e, &after), ELK_OK);
+	ASSERT_EQ(after.port, so.port);
+
+	ASSERT_EQ(elk_health_at(ts_ctx, ELK_OBJECT_ENDPOINT, 0, &h), ELK_OK);
+	ASSERT_EQ(h.state, ELK_STATE_UP);
+	ASSERT_EQ(h.changes, 3);		/* up, stopped, up: the history stays */
+	ASSERT_EQ(seen.count, 2);
+	ASSERT_EQ(seen.to[0], ELK_STATE_STOPPED);
+	ASSERT_EQ(seen.to[1], ELK_STATE_UP);
+	ASSERT_EQ(seen.changes[1], 3);
+}
+
+TEST(RestartResetStartsTheHistoryAfresh)
+{
+	elk_endpoint_t*	e;
+	elk_endpoint_t*	other;
+	elk_device_t*	dev;
+	elk_health_t	h;
+
+	ASSERT_EQ(elk_add_device(ts_ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "d", &dev), ELK_OK);
+	ASSERT_EQ(elk_device_add_endpoint(dev, "front"), ELK_OK);
+	ASSERT_EQ(elk_device_add_endpoint(dev, "back"), ELK_OK);
+	e = serve(ts_ctx, "front");
+	other = serve(ts_ctx, "back");
+	ASSERT_MSG(e != NULL && other != NULL, "%s", elk_last_error(ts_ctx));
+	ASSERT_EQ(elk_endpoint_restart(e, &(elk_restart_options_t){ .reset = true }), ELK_OK);
+	ASSERT_EQ(elk_health_at(ts_ctx, ELK_OBJECT_ENDPOINT, 0, &h), ELK_OK);
+	ASSERT_EQ(h.state, ELK_STATE_UP);
+	ASSERT_EQ(h.changes, 1);		/* a fresh history: starting to up */
+	ASSERT_EQ(elk_health_at(ts_ctx, ELK_OBJECT_ENDPOINT, 1, &h), ELK_OK);
+	ASSERT_EQ(h.changes, 1);		/* the other endpoint is not touched */
+}
+
+TEST(RestartRevivesAStoppedEndpointAndRefusesWhatIsNotOne)
+{
+	elk_endpoint_t*	e;
+	elk_device_t*	dev;
+	elk_health_t	h;
+
+	ASSERT_EQ(elk_endpoint_restart(NULL, NULL), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_add_device(ts_ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "d", &dev), ELK_OK);
+	ASSERT_EQ(elk_device_add_endpoint(dev, "front"), ELK_OK);
+	e = serve(ts_ctx, "front");
+	ASSERT_MSG(e != NULL, "%s", elk_last_error(ts_ctx));
+	elk_endpoint_stop(e);
+	ASSERT_EQ(elk_endpoint_step(e, 0), ELK_STEP_DONE);
+	ASSERT_EQ(elk_endpoint_restart(e, NULL), ELK_OK);
+	ASSERT_EQ(elk_endpoint_step(e, 0), ELK_STEP_CONTINUE);
+	ASSERT_EQ(elk_health_at(ts_ctx, ELK_OBJECT_ENDPOINT, 0, &h), ELK_OK);
+	ASSERT_EQ(h.state, ELK_STATE_UP);
 }

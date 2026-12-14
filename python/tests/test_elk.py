@@ -159,6 +159,7 @@ class LayoutTest(unittest.TestCase):
         expected.update(mine("VL", _lib.ValueC, [("value", _lib._PointValue)]))
         expected.update(mine("TG", _lib.TargetC, []))
         expected.update(mine("MG", _lib.MessageC, []))
+        expected.update(mine("RO2", _lib.RestartOptionsC, []))
         expected.update(mine("SC", _lib.StateChangeC, []))
         expected.update(mine("HE", _lib.HealthC, []))
         expected.update(mine("RI", _lib.RemoteInfoC, []))
@@ -224,6 +225,7 @@ class LayoutTest(unittest.TestCase):
                               ("VL", "elk_value_t", _lib.ValueC),
                               ("TG", "elk_target_t", _lib.TargetC),
                               ("MG", "elk_message_t", _lib.MessageC),
+                              ("RO2", "elk_restart_options_t", _lib.RestartOptionsC),
                               ("SC", "elk_state_change_t", _lib.StateChangeC),
                               ("HE", "elk_health_t", _lib.HealthC),
                               ("RI", "elk_remote_info_t", _lib.RemoteInfoC),
