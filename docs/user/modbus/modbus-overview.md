@@ -1,6 +1,6 @@
 # Modbus support
 
-What the simulator speaks: which function codes it answers, over which transports, and what it leaves out.
+This page tells you what the simulator speaks over Modbus: which function codes it answers, over which transports, and what it leaves out. Read it when you need to know whether your client will get an answer.
 
 elk answers 19 function codes on [ten transports](../transports/transports.md).
 Everything else gets exception 01, unless a device defines the code itself with a
@@ -73,6 +73,8 @@ dynamically or persisted, plus the limits below.
   literals such as `fe80::1%eth0` are rejected.
 
 ## Related pages
+
+These pages go deeper into the parts of Modbus that a simulation depends on:
 
 - [Transports](../transports/transports.md): framing, options and limits of each transport.
 - [Unit ids and broadcast](unit-ids.md), [Writes are all-or-nothing](writes.md), [Request timing](timing.md).

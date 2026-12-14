@@ -1,6 +1,6 @@
 # Request timing
 
-When values are computed, when responses go out, and how many clients are served at once.
+In this page you learn when values are computed, when responses go out, and how many clients are served at once, so you can predict what a client sees.
 
 - A value that moves by itself (a ramp, a sine wave) is computed from the clock, so it is right when a
   request arrives however often the client polls. A machine advances on every step of the loop (about every
@@ -21,7 +21,9 @@ When values are computed, when responses go out, and how many clients are served
 - RTU byte-stream transports find frame boundaries with inter-frame timing; see
   [Modbus RTU](../transports/transport-rtu.md).
 
-## See also
+## Where next
+
+Timing decides what a client observes when a fault is on. The fault page shows what each fault does on the wire, and the TCP page shows the transport the numbers come from.
 
 - [Faults on the wire](fault-effects.md)
 - [Modbus TCP](../transports/transport-tcp.md)

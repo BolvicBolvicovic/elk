@@ -27,34 +27,6 @@ The code base only grows, so every new option or transport costs more places to 
 
 Run `tools/dup_report.py` before and after each of these, and when a feature adds a second copy of something.
 
-## Documentation
-
-Rework the user docs around Diátaxis and one writing voice. Why: pages currently mix modes, so a
-reader who wants a working context in five minutes meets architecture, and a reader who wants an
-exact signature meets a tutorial.
-
-Four modes, never mixed on one page:
-
-| Mode | Reader's question | Goal | Avoid |
-| --- | --- | --- | --- |
-| Getting started | "Does this work quickly?" | A first working result in under 5 minutes | Long architecture essays, heavy setup |
-| Tutorial | "Show me how to build something." | Learn by doing one complete flow | Skipping steps, dumping API specs |
-| How-to | "How do I solve this problem?" | A reliable recipe for the task | Teaching the basics again |
-| Reference | "What are the exact parameters?" | Fast lookup and exact truth | Storytelling, tutorial filler |
-| Explanation | "Why is it designed this way?" | A mental model | Step-by-step command checklists |
-
-The modes now each have pages.
-
-Writing style, on every page:
-
-- Lead with code, then explain the two or three lines that matter.
-- Second person and active verbs: "Create an endpoint", not "An endpoint should be created".
-- Show the expected output after a command, and the one failure a reader is likely to hit next to
-  the step that causes it.
-- Paragraphs of two to four sentences; use tables, bullets and callouts so a page skims well.
-- No "simply", "just" or "easily": if a step needs twenty lines, say so.
-- No marketing or comparisons on technical pages.
-
 ## Long term: industrial simulation and verification framework
 
 Next target once every item above is done. Goal: a C-native framework that simulates industrial

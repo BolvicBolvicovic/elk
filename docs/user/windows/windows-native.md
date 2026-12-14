@@ -1,6 +1,6 @@
 # Native Windows build (experimental)
 
-A native `elk.exe` that runs the network transports and serial COM ports without WSL2 or Docker, and `elk.dll` for embedding it from C or Python. It is experimental: the network transports and TLS are tested on Windows, COM ports under Wine.
+In this page you download and run a native `elk.exe`, which runs the network transports and serial COM ports without WSL2 or Docker, and `elk.dll` for embedding it from C or Python. It is experimental: the network transports and TLS are tested on Windows, COM ports under Wine.
 
 ## Download
 
@@ -19,13 +19,13 @@ The static library does not contain OpenSSL: a program that links `lib/libelk.a`
 OpenSSL itself (`pkg-config --static --libs openssl` gives the libraries).
 `elk.dll` needs nothing besides Windows.
 
-The Python package finds `elk.dll` next to its sources or through `ELK_LIB`.
+The Python package finds `elk.dll` next to its sources or through `ELK_LIB`. The programs use Winsock 2 and need Windows 10 or later (or Wine).
 
-`make PLATFORM=win32 WITH_TLS=0` builds it with MinGW-w64, cross-compiling from Linux
-(`x86_64-w64-mingw32-gcc`, `x86_64-w64-mingw32-ar`; `CROSS=` selects another toolchain prefix, and
-`CROSS=` empty uses the plain `gcc` and `ar` of an MSYS2 MinGW shell on Windows). It
-produces `elk.exe` (statically linked, it needs no MinGW DLLs), `libelk.win32.a`, `elk.dll`
-with its import library `libelk.dll.a`, and `elk-tests.exe`.
+## Build it yourself
+
+If you want a build that the release zip does not give you, `make PLATFORM=win32 WITH_TLS=0` builds it with MinGW-w64, cross-compiling from Linux (`x86_64-w64-mingw32-gcc`, `x86_64-w64-mingw32-ar`). `CROSS=` selects another toolchain prefix, and an empty `CROSS=` uses the plain `gcc` and `ar` of an MSYS2 MinGW shell on Windows.
+
+The build produces `elk.exe` (statically linked, it needs no MinGW DLLs), `libelk.win32.a`, `elk.dll` with its import library `libelk.dll.a`, and `elk-tests.exe`.
 
 `WITH_TLS=1` adds TLS with OpenSSL, found through the toolchain's `pkg-config`
 (`x86_64-w64-mingw32-pkg-config` when cross-compiling, plain `pkg-config` with `CROSS=`), and
@@ -35,8 +35,7 @@ both `elk.exe` and `elk.dll`, so neither needs an OpenSSL DLL. In an MSYS2 MINGW
 ```sh
 pacman -S make mingw-w64-x86_64-gcc mingw-w64-x86_64-openssl mingw-w64-x86_64-pkgconf
 make PLATFORM=win32 CROSS= WITH_TLS=1
-``` The programs use Winsock 2 and need
-Windows 10 or later (or Wine).
+```
 
 ## What works
 
@@ -89,7 +88,9 @@ without TLS under Wine on Linux. COM ports are tested under Wine, where two link
 null-modem cable between COM5 and COM6: a server on one end, a client on the other, in RTU and ASCII.
 Only the tests that need a PTY or termios stay Linux-only.
 
-## See also
+## Where next
+
+If the native build does not fit, the route page lists the other ways to run elk on Windows, and the build page shows how to build it yourself.
 
 - [Running elk on Windows](windows-route.md)
 - [Build from source](../building.md)

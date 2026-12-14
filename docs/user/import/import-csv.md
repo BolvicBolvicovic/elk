@@ -1,5 +1,7 @@
 # Importing a CSV register map
 
+In this page we turn a CSV table of registers, such as one exported from a vendor manual, into an elk config. You run one command, and the importer reads the table, names each point and writes the device.
+
 ```bash
 ./tools/elk_import.py csv MAP.csv [options]
 ```
@@ -81,7 +83,9 @@ made with:
 
 A test regenerates the committed files and fails if they differ, so they always match the tool.
 
-## See also
+## Where next
+
+Two parts of the table need more care than the rest: how the importer reads addresses, and how it reads types and layouts.
 
 - [Address base and Modicon addresses](import-csv-addresses.md)
 - [Data types, byte layout and values](import-csv-types.md)

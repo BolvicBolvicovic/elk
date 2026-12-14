@@ -2,6 +2,8 @@
 
 > **Summary:** See what your client does to the station: the web UI, the health and readiness endpoints, Prometheus metrics and request logs, from the `elk` program, from C and from Python.
 
+In this step we look at the station from the outside, the way you will when a test of your client fails: a web page that shows every value, two endpoints that say whether the server is alive, counters that say what clients asked, and a log of each request. At the end you can answer "what did my client send, and what did the station do with it?" without a debugger.
+
 The HTTP endpoint is the `http` entry of the `(endpoint ...)` form in a config, and part of the endpoint
 options in code. The web UI and the control API of [step 5](tutorial-faults.md) have no password: keep
 the endpoint on `127.0.0.1`.

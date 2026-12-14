@@ -1,6 +1,6 @@
 # Web UI
 
-A browser UI is served by the HTTP endpoint. It is one self-contained page (no external resources,
+In this page we open the browser UI and use it to watch a running server and change it. The UI is served by the HTTP endpoint. It is one self-contained page (no external resources,
 no frameworks) over the [control API](api/control-api.md) that shows and changes a running server:
 tables and values, and faults. It is off by default.
 
@@ -33,17 +33,20 @@ the plot selection, which belongs to the device.
 
 ### See what runs
 
-The overview draws the server as a graph, the same one as the
-[playground](../playground.md): the connected Modbus clients, this server (its transport, open
-connections and answered requests), its devices (unit id and points per table) and the context's
-[remotes](../config/remote/index.md) (sent, ok and failed requests, the last error). A line goes from
-the clients to the server and from the server to each device; it lights up while requests come in.
-A remote shows its [state](../explanation/supervision.md#the-four-states) (`starting`, `up` or `down`, with the last error) and is marked when it is down. The server card lists the state of every endpoint of the context when there are several, is marked when one is down or stopped, and lists its [endpoint
-faults](../library/library-endpoint-faults.md) as chips (also ones set by a config or the library;
-a chip shows the fault's percent, or "scheduled" for one that fires by its
-[schedule](../config/faults/schedule.md)) and has a **+ endpoint fault** form that sets and clears them [over the API](api/api-set-fault.md).
-A click on a device card (or its **open** button) opens that device's page. While the overview is
-shown, the graph reads
+The overview draws the server as a graph, the same one as the [playground](../playground.md). It has four kinds of node:
+
+- **Clients**: the connected Modbus clients.
+- **The server**: its transport, its open connections and its answered requests.
+- **Devices**: the unit id and the points per table of each one.
+- **Remotes**: sent, ok and failed requests, and the last error. A remote shows its [state](../explanation/supervision.md#the-four-states) (`starting`, `up` or `down`) and is marked when it is down.
+
+A line goes from the clients to the server and from the server to each device, and it lights up while requests come in. The [remotes](../config/remote/index.md) are those of the context.
+
+The server card lists the state of every endpoint of the context when there are several, and is marked when one is down or stopped. It also lists the [endpoint faults](../library/library-endpoint-faults.md) as chips, including ones set by a config or the library. A chip shows the fault's percent, or "scheduled" for one that fires by its [schedule](../config/faults/schedule.md). The **+ endpoint fault** form sets and clears them [over the API](api/api-set-fault.md).
+
+A click on a device card (or its **open** button) opens that device's page.
+
+While the overview is shown, the graph reads
 [List devices](api/api-list-devices.md), [List remotes](api/api-list-remotes.md), [List endpoints](api/api-list-endpoints.md), [List endpoint
 faults](api/api-list-faults.md) and the [metrics](metrics/metrics.md) every second; it stops with
 **Pause**. A device page reads only its own points.
@@ -145,7 +148,9 @@ page also check each request:
 
 `/healthz`, `/readyz` and `/metrics` are never checked, so probes and Prometheus can use any name.
 
-## See also
+## Where next
+
+The UI is a front end for the control API, which a script can use directly. The pages below describe the endpoint it runs on, the API behind it and the command-line switch that turns it on.
 
 - [Health, readiness and metrics endpoint](http-endpoint.md)
 - [Runtime control API](api/control-api.md)

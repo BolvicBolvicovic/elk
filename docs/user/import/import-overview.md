@@ -1,6 +1,6 @@
 # Importing a register map
 
-If you already have a register map, do not retype it. `tools/elk_import.py` turns a CSV table or a pymodbus simulator file into a elk config.
+If you already have a register map, do not retype it. `tools/elk_import.py` turns a CSV table or a pymodbus simulator file into an elk config.
 
 It needs Python 3.9 or newer and nothing else (no pip packages, no elk library).
 
@@ -35,7 +35,9 @@ and write nothing.
 
 Exit status: 0 success, 1 errors, warnings under `--strict` or a failed `--check`, 2 bad arguments.
 
-## See also
+## Where next
+
+Each source has its own page, and the config you get is an ordinary file you can edit. Start from the page of your format, then read the config reference to add behaviours.
 
 - [Write your own profile](../profiles/write-your-own-profile.md)
 - [Config reference](../config/format.md)

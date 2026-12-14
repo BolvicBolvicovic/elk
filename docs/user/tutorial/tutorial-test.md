@@ -2,9 +2,9 @@
 
 > **Summary:** Use the station as a test fixture: a fresh simulated plant for every test, a fault or a sensor value set by the test, and your own client code run against it in CI.
 
-The point of all this is to test *your* code: the SCADA screen, the data logger. The tests below check one
-small function that reads the tank level, standing in for your own code. The routes differ in who starts
-the station:
+In this step we use the station to test *your* code: the SCADA screen, the data logger. The tests below
+check one small function that reads the tank level, standing in for your own code. The routes differ in
+who starts the station:
 
 - **Scheme / Bash**: a server process, started before the test and stopped after it. The script waits with `elk --health` until the station answers.
 - **C**: the same, with a test program written with the C client. The test program is a client only; the station is the `elk` program or your own server program.

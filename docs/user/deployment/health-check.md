@@ -58,7 +58,9 @@ Prometheus `/metrics`); publish it with `-p 127.0.0.1:9102:9102`. The image keep
 `HEALTHCHECK` because it has no HTTP client. See
 [Health, readiness and metrics endpoint](../observability/http-endpoint.md).
 
-## See also
+## Where next
+
+The check is one small command. The pages below show where it runs, and what it asks of the server.
 
 - [Run elk in Docker](docker.md)
 - [Command line](../command-line.md)

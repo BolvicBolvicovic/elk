@@ -153,10 +153,14 @@ elk_set_state_hook(ctx, on_state, NULL);
 remote plc: starting -> down connect 127.0.0.1:1502: Connection refused
 ```
 
-@ref elk_set_state_hook "elk_set_state_hook()" calls your function once for every change of every endpoint and remote, the first one (leaving `ELK_STATE_STARTING`) included, so you need not poll. It runs with the context lock held, on the thread that noticed the change, so it must not block or step, close or remove an endpoint or a remote. A change is noticed when the context steps or when you call `elk_health_at()`; `elk_endpoint_stop()` never locks, so the stop shows on the next step. Changes before you installed the hook are not reported: read them with `elk_health_at()`. A context has one hook.
+@ref elk_set_state_hook "elk_set_state_hook()" calls your function once for every change of every endpoint and remote, the first one (leaving `ELK_STATE_STARTING`) included, so you need not poll. A context has one hook.
 
-## See also
+The hook runs with the context lock held, on the thread that noticed the change, so it must not block or step, close or remove an endpoint or a remote. A change is noticed when the context steps or when you call `elk_health_at()`; `elk_endpoint_stop()` never locks, so the stop shows on the next step. Changes before you installed the hook are not reported: read them with `elk_health_at()`.
 
-- [Remotes](../config/remote/index.md)
-- [Reading and writing a Modbus server from C](library-client.md)
-- [Python](../python/python-remotes.md)
+## Where next
+
+A remote is the client side of a server. The pages below cover its config form, the client calls it is built on, and the same chapter in Python.
+
+- [Remotes](../config/remote/index.md) lists the options and the statements of a config.
+- [Reading and writing a Modbus server from C](library-client.md) shows the client calls that a remote makes for you.
+- [Remotes in Python](../python/python-remotes.md) has the same calls in Python.

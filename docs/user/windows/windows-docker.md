@@ -1,6 +1,6 @@
 # Docker Desktop
 
-Build the image from a PowerShell prompt and publish the port. What you publish with `-p` decides who can connect.
+In this page you build the image from a PowerShell prompt and publish its port, so that a Windows program can reach elk. What you publish with `-p` decides who can connect.
 
 Build and run the image as described in [Run elk in Docker](../deployment/docker.md), from a
 checkout of the repository:
@@ -35,7 +35,9 @@ client.
 A container reaches a program running on Windows through the name `host.docker.internal`. elk is a
 server, so you rarely need this.
 
-## See also
+## Where next
+
+Publishing a port is half of the job: the other half is choosing the address your program connects to.
 
 - [Reaching elk from Windows](windows-networking.md)
 - [Running elk on Windows](windows-route.md)

@@ -25,7 +25,9 @@ kubectl apply -f deploy/kubernetes/elk.yaml
 Run one replica per simulated plant: every replica holds its own device state, so a Service in front
 of several replicas would answer from different devices.
 
-## See also
+## Where next
+
+The probes of the manifest use the endpoint below. The other pages cover the check itself and the limits the pod runs under.
 
 - [Health, readiness and metrics endpoint](../observability/http-endpoint.md)
 - [Health check](health-check.md)

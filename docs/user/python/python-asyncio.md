@@ -94,7 +94,9 @@ The C client blocks, so every AsyncClient owns one worker thread and runs each c
 
 [examples/python/asyncio_endpoint.py](https://github.com/BolvicBolvicovic/elk/blob/main/examples/python/asyncio_endpoint.py) serves a device in the loop next to a ticker task that moves a value. It reads the value with an `AsyncClient`, installs point callbacks and serves a TCP and a UDP endpoint with `serve_all()`. `make python-examples` runs it.
 
-## See also
+## Where next
+
+asyncio changes who runs the loop, not what the station does. The server page shows the threaded endpoint, the client page the synchronous client, and the C chapter the loop you drive yourself.
 
 - [Serving from Python](python-serve.md) for the threaded endpoint.
 - [Talking to a Modbus endpoint from Python](python-client.md) for the synchronous client.

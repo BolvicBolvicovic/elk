@@ -2,31 +2,20 @@
 
 > **Summary:** Make the station refuse what the real PLC would refuse, keep an event log and an alarm history that clients can read, and answer a vendor function code: refusals are declared with a range in every route, records and the vendor code come from hooks in C and Python and from point actions and `function` in a config.
 
-The real controller does not accept every write, and it keeps records a data logger reads. Two things
-are declared and need no code:
+In this step we make the station refuse what the real controller refuses, and keep the records a data
+logger reads. We do it in three parts: a rule that refuses a bad write, two records that a client can
+read back, and a vendor function code the station answers.
+
+Two refusals are declared and need no code:
 
 - A point with a **range** (`(range (min 0) (max 2))` in a config, `ELK_RANGED` and `.range` in C, `range=(0, 2)` in Python) refuses a Modbus write that would leave it outside its limits with exception 03 (illegal data value), and nothing of that request is written. The mode of the station has one since step 1.
 - A point without `writable` refuses every client write with exception 02 (illegal data address), like the site name.
 
-In C and Python, *hooks*, functions of your program that elk calls on a Modbus client request, cover the
-rest. This step uses the *written hook*, which runs after a client write was accepted and stored. Hooks
-see only what a Modbus client does: your own `set_value` and `write` calls (step 3) never call them.
-
-A config has no hooks, because it holds no code of yours. What it has instead is
-[point actions](../config/actions/index.md): statements attached to a point with `on-read` and `on-write`
-that run when a client reads or writes it. They cover part of what the hooks do here, and the page says
-where they stop:
-
-| | Hooks (C, Python) | Actions (config) |
-|---|---|---|
-| Refuse a write with exception 03 when the value is outside limits | not needed: a range does it | not needed: a range does it |
-| Refuse a write with an exception code of your choice, from any rule | yes, the access hook | no: an action runs after the write was stored and can only put another value back |
-| React after an accepted write | yes, the written hook | yes, `on-write` |
-| Write other points | yes | yes, with `set!` |
-| Write file records and FIFO queues | yes | no: statements reach points and variables only |
-| Plain refusal of every write | no need | a mapped point without `writable`, exception 02 |
-
-`file` and `fifo` data (step 2) and `function` (below) are config forms too.
+The records need code. In C and Python, *hooks*, functions of your program that elk calls on a Modbus
+client request, cover them. This step uses the *written hook*, which runs after a client write was
+accepted and stored. Hooks see only what a Modbus client does: your own `set_value` and `write` calls
+(step 3) never call them. A config holds no code of yours, so its route uses actions instead, as the
+example below shows.
 
 ## Refuse writes and record them
 
@@ -37,7 +26,7 @@ The station of this step has one rule and two records:
 
 The C and Python programs below load `station.scm` of step 2 and then play both the station and a client
 that tries it. For the C route the client is a second program, `try_guard.c`. The config route cannot
-write the two records (see the table above), so its station, `guard.scm`, keeps the number of accepted
+write the two records (see the table after the example), so its station, `guard.scm`, keeps the number of accepted
 mode changes and the latest mode in two more input registers, 30 and 31, in place of the file and the
 FIFO, with an action.
 
@@ -247,6 +236,22 @@ including the per-point `on_read`/`on_write` callbacks — which run next to a p
 unlike the access hook, cannot refuse a request — and the hooks for file records and FIFO reads:
 [hooks in C](../library/library-hooks.md) and [hooks in
 Python](../python/python-hooks.md).
+
+### Hooks and actions side by side
+
+A config has no hooks. What it has instead is
+[point actions](../config/actions/index.md): statements attached to a point with `on-read` and `on-write`
+that run when a client reads or writes it. They cover part of what the hooks do here, and the page says
+where they stop:
+
+| | Hooks (C, Python) | Actions (config) |
+|---|---|---|
+| Refuse a write with exception 03 when the value is outside limits | not needed: a range does it | not needed: a range does it |
+| Refuse a write with an exception code of your choice, from any rule | yes, the access hook | no: an action runs after the write was stored and can only put another value back |
+| React after an accepted write | yes, the written hook | yes, `on-write` |
+| Write other points | yes | yes, with `set!` |
+| Write file records and FIFO queues | yes | no: statements reach points and variables only |
+| Plain refusal of every write | no need | a mapped point without `writable`, exception 02 |
 
 ## Try it
 

@@ -28,7 +28,7 @@ A config has one `(endpoint ...)` section and one or more `(device ...)` section
 (device "placeholder" (id (modbus 1)) (point "answer" (id (modbus (holding 0))) readable writable (static 1)))
 ```
 
-`mode tcp` is Modbus TCP, `port` is where it listens (1502 avoids the privileged port 502) and
+`transport tcp` is Modbus TCP, `port` is where it listens (1502 avoids the privileged port 502) and
 `address` is the interface. `127.0.0.1` keeps the simulator reachable from your own machine only; use
 `"0.0.0.0"` when another machine or a container port mapping must reach it. Other modes
 (`rtu-tcp`, `udp`, serial, ...) are described in [Endpoint](../config/endpoint/endpoint.md). The second
@@ -93,7 +93,9 @@ exception 02. The full list of point keys is in the [config reference](../config
 - **Test failures.** Add `(fault (kind drop) (percent 10))` to any profile to test how your client
   handles timeouts, or `(kind delay)` for slow answers.
 
-## See also
+## Where next
+
+Once the profile runs, the pages below help with the parts that are left: choosing a closer starting point, or faults that act on the wire.
 
 - [Profile catalog](profile-catalog.md)
 - [Using a profile](using-profiles.md)

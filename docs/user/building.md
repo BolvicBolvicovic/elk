@@ -1,6 +1,8 @@
 # Build from source
 
-`make` builds `./elk`. This page lists the build options: compiler, optimization level, TLS and the config loader.
+In this page we build elk from source, and then change the build: the compiler, the optimization
+level, TLS and the config loader. Plain `make` is enough for most readers, so start there and come back
+when you need an option.
 
 The `vlib/` directory is a git submodule: clone with `git clone --recurse-submodules`, or run
 `git submodule update --init` in an existing clone (`make` stops with a clear error otherwise).
@@ -9,7 +11,7 @@ The `vlib/` directory is a git submodule: clone with `git clone --recurse-submod
 make -j$(nproc)        # builds ./elk (TLS enabled when OpenSSL headers are found)
 ```
 
-Compilation is safe to parallelize, so `-j$(nproc)` gives a faster clean build.
+Compilation is safe to parallelize, so `-j$(nproc)` gives a faster clean build. When it ends, `./elk` exists in the directory.
 
 ## Compiler and linker
 
@@ -92,28 +94,29 @@ The shared library's soname is plain `libelk.so`: while the library is pre-1.0 t
 
 ## macOS
 
-`make` builds `./elk` with Apple clang, on Intel and Apple Silicon. The Apple linker needs no hardening
-flags (PIE, relro and bind-now are its defaults), and archives get deterministic timestamps through
-`ZERO_AR_DATE=1`. For TLS install OpenSSL and pkg-config with Homebrew and point pkg-config at it
-(`PKG_CONFIG_PATH=$(brew --prefix openssl@3)/lib/pkgconfig`). `make tests WHAT=c` runs the C tests; install
-coreutils with Homebrew first (the runner uses `gtimeout`). `make lib` also builds the shared library
-`libelk.dylib` (install name `@rpath/libelk.dylib`; the examples carry an `@loader_path` rpath, a program
-you build needs `-Wl,-rpath,<dir>` or `DYLD_LIBRARY_PATH`), and `make lib-check` requires it to export only
-`elk_*` symbols (`nm -gU`). `make install` installs `libelk.dylib` instead of the `.so`. macOS cannot link
-a fully static executable, so `pkg-config --static --libs elk` there links `libelk.a` into the program
-while the system libraries (and OpenSSL, if you do not point at its static archives) stay dynamic.
-`make python` copies `libelk.dylib` into the package. Linux's bit-for-bit reproducible builds
-([release](../dev/release.md)) are not claimed for macOS, and `make dist` stays Linux-only.
+On macOS, `make` builds `./elk` with Apple clang, on Intel and Apple Silicon. The Apple linker needs no
+hardening flags (PIE, relro and bind-now are its defaults), and archives get deterministic timestamps
+through `ZERO_AR_DATE=1`. Four things differ from Linux:
+
+- **TLS.** Install OpenSSL and pkg-config with Homebrew and point pkg-config at it: `PKG_CONFIG_PATH=$(brew --prefix openssl@3)/lib/pkgconfig`.
+- **Tests.** `make tests WHAT=c` needs coreutils from Homebrew, because the runner uses `gtimeout`.
+- **The shared library** is `libelk.dylib`, with the install name `@rpath/libelk.dylib`. The examples carry an `@loader_path` rpath; a program you build needs `-Wl,-rpath,<dir>` or `DYLD_LIBRARY_PATH`. `make lib-check` requires it to export only `elk_*` symbols (`nm -gU`), `make install` installs it instead of the `.so`, and `make python` copies it into the package.
+- **Static linking.** macOS cannot link a fully static executable, so `pkg-config --static --libs elk` links `libelk.a` into your program while the system libraries (and OpenSSL, if you do not point at its static archives) stay dynamic.
+
+Linux's bit-for-bit reproducible builds ([release](../dev/release.md)) are not claimed for macOS, and `make dist` stays Linux-only.
 
 ## FreeBSD and other BSDs
 
-The Makefile needs GNU make: install `gmake` (`pkg install gmake pkgconf`) and run `gmake` wherever this page
-says `make`. FreeBSD's base clang and OpenSSL are enough (`gmake` builds `./elk`, `gmake tests WHAT=c` runs the
-C tests, including the shared and static library, the examples and an install check); `-lutil` is linked
-for `openpty` and `-pthread` for the threads of the tests and examples (a program linking `libelk.a`
-gets `-lutil` from `pkg-config --static`). `make install` and the Python package (`make python-tests`, against `libelk.so`) work as on Linux;
-PTY checks of the modem lines (RTS) are skipped on FreeBSD, whose PTYs refuse them in a way the tests cannot
-tell from a real failure. CI builds and tests FreeBSD in a VM. DragonFly, NetBSD and OpenBSD share the code paths but are untested.
+The Makefile needs GNU make: install `gmake` (`pkg install gmake pkgconf`) and run `gmake` wherever this
+page says `make`. FreeBSD's base clang and OpenSSL are enough: `gmake` builds `./elk`, and `gmake tests WHAT=c`
+runs the C tests, including the shared and static library, the examples and an install check.
+
+`-lutil` is linked for `openpty` and `-pthread` for the threads of the tests and examples; a program linking
+`libelk.a` gets `-lutil` from `pkg-config --static`. `make install` and the Python package
+(`make python-tests`, against `libelk.so`) work as on Linux. The PTY checks of the modem lines (RTS) are
+skipped on FreeBSD, whose PTYs refuse them in a way the tests cannot tell from a real failure.
+
+CI builds and tests FreeBSD in a VM. DragonFly, NetBSD and OpenBSD share the code paths but are untested.
 
 ## Libraries, Python, Windows
 
@@ -125,4 +128,5 @@ tell from a real failure. CI builds and tests FreeBSD in a VM. DragonFly, NetBSD
 
 Packaging, reproducible builds and the release process are maintainer topics, described in
 [Release process](../dev/release.md). Running the tests and the other checks is described in
-[Contributing](../../CONTRIBUTING.md).
+[Contributing](../../CONTRIBUTING.md). If you only wanted a working `./elk`, go back to
+[Get started](get-started.md) and run your first device.

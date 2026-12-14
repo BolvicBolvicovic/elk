@@ -24,7 +24,9 @@ address. For Modicon numbers `--base` applies after the first digit is removed (
 - A bit address such as `40001.3` is not supported: the row is skipped with a warning.
 - A table cell, when present, wins over the Modicon prefix (with a warning if they disagree).
 
-## See also
+## Where next
+
+Addresses decide which table a point lands in. The type columns decide how many registers it takes.
 
 - [Importing a CSV register map](import-csv.md)
 - [Data types, byte layout and values](import-csv-types.md)

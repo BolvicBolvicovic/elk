@@ -1,6 +1,6 @@
 # Running elk on Windows
 
-elk is a Linux program. On Windows you run it in a Linux environment that Windows provides: Docker Desktop or WSL2.
+In this page you choose how to run elk on Windows. elk is a Linux program, so on Windows you run it in a Linux environment that Windows provides: Docker Desktop or WSL2.
 
 Docker Desktop and WSL2 (Windows Subsystem for Linux 2) both run the normal Linux build. An
 experimental [native Windows build](windows-native.md) of the network transports and COM ports exists too
@@ -20,6 +20,8 @@ simplest route is the native build, which opens the COM port as Windows sees it.
 need a PTY or want to edit and rebuild elk on Linux.
 
 ## Next steps
+
+Once you have picked a route, its page takes you from nothing to a running server. The last two pages help when something goes wrong.
 
 - [Docker Desktop](windows-docker.md): build the image, publish ports.
 - [WSL2](windows-wsl2.md): install and build.

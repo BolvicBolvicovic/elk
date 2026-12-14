@@ -18,8 +18,9 @@ All routes model the same plant:
 
 ## The model
 
-Save this as `pump-station.scm`. It is the device of steps 1 and 2 with live values and two *machines*. The C
-and Python programs below describe the same device in code and run the same process themselves.
+Let's build `pump-station.scm` in three parts, in one file. It is the device of steps 1 and 2 with live values and two *machines*. The C and Python programs further down describe the same device in code and run the same process themselves.
+
+First the points. Most are those of step 2. Three are new: the outflow wanders by itself, the motor current follows the "pump running" bit, and the wall clock shows the time. The tank level and the run time are plain points for now, and the machines of the next parts write them:
 
 ```scheme
 ; pump-station.scm - the pump station of steps 1 and 2 with live values and a process behind them.
@@ -69,6 +70,14 @@ and Python programs below describe the same device in code and run the same proc
   (point "wall-clock" (id (modbus (input 20))) readable (type u32) (clock unix)
     (note "registers 20 and 21"))
 
+  ; ... the machines go here
+```
+
+Two things to notice. `(lag (target (discrete 2)) ...)` follows another point, so the current rises and falls with `pump-running` without a line of logic. And `(noise ...)` is added on top of a behaviour, not instead of it.
+
+Next the pump. A *machine* is a small state machine that owns some points: it writes them on every step, and client writes to them are refused. This one has two states and two transitions. Append it inside the `(device ...)` form, after the points:
+
+```scheme
   ; The pump. The tank gains 2 cm per second while the pump is stopped and loses 4 cm per
   ; second while it runs. (elapsed-ms) is the time since the machine last ran.
   (machine pump
@@ -97,7 +106,13 @@ and Python programs below describe the same device in code and run the same proc
       (when (or (= (holding 2) 0)
                 (and (= (holding 2) 1) (< (input 0) (- (holding 0) 0.3)))
                 (and (= (holding 2) 2) (not (coil 0)))))))
+```
 
+`on-tick` runs on every step while the machine is in that state, and `(elapsed-ms)` is the time since the machine last ran, so the tank gains and loses level at the same rate whatever the step length. A `transition` fires when its `when` expression is true. Addresses such as `(holding 2)` are the mode, the setpoint and the run command that clients write.
+
+Last the alarms, a second machine with one state, and the parentheses that close the device:
+
+```scheme
   ; The alarms: high above 4 m, low below 1 m.
   (machine alarms
     (initial watching)

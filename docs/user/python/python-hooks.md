@@ -6,11 +6,6 @@ In this chapter we attach callbacks to a station. We react after a client write,
 
 The real controller does not accept every write, but a Python callback cannot refuse one. The write is applied before the callback runs, and only a device-wide access hook ([below](#the-access-hook)) can end a request, before the point side runs. So the simulated station repairs instead.
 
-> **Tip:** When the rule is only "stay between two numbers", you do not need a callback to enforce it.
-> Give the point a range (`range=(0.5, 4.5)` in `add_point()`): a Modbus write outside it is refused
-> with exception 03 before any callback runs, and nothing of the request is stored. The repair below is
-> the pattern for a rule that a range cannot say, and it keeps the callback useful for the audit log.
-
 \ref elk::core::Device::add_point "Device.add_point()" attaches the callbacks where the point is declared. There are two:
 
 - `on_write=...` runs after a Modbus client write that touches the point was applied. It is the equivalent of pymodbus `setValues`.
@@ -49,6 +44,11 @@ class Guards:
         self.dev.write("holding", SETPOINT,
                        list(struct.unpack(">HH", struct.pack(">f", self.last_setpoint))))
 ```
+
+> **Tip:** When the rule is only "stay between two numbers", you do not need a callback to enforce it.
+> Give the point a range (`range=(0.5, 4.5)` in `add_point()`): a Modbus write outside it is refused
+> with exception 03 before any callback runs, and nothing of the request is stored. The repair below is
+> the pattern for a rule that a range cannot say, and it keeps the callback useful for the audit log.
 
 The callbacks are attached with the points. They only run once an endpoint serves the device:
 
@@ -284,7 +284,9 @@ endpoint.set_connection_hook(lambda c: print(c.id, c.peer, "open" if c.connected
 
 It fires for the `tcp`, `rtu-tcp` and `ascii-tcp` modes. On the other modes it is accepted and never called. Every announced connection gets exactly one close event, also when the endpoint is closed with clients connected. The rules are in [connection hooks in C](../library/library-hooks.md#watching-connections).
 
-## See also
+## Where next
+
+Hooks let your code decide what a client sees. The C chapter shows the same hooks, the tutorial step uses them to guard the station, and the Modbus pages say what a hook can and cannot change on the wire.
 
 - [Hooks in C](../library/library-hooks.md)
 - [Tutorial step 4: Guard clients and keep records](../tutorial/tutorial-guard.md)

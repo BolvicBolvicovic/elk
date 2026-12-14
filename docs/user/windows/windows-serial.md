@@ -1,6 +1,6 @@
 # Serial devices on Windows
 
-Serial modes (`rtu-device`, `ascii-device`) run either in the native Windows build, which opens a COM
+In this page you connect elk to a serial line on Windows. The serial modes (`rtu-device`, `ascii-device`) run either in the native Windows build, which opens a COM
 port directly, or in WSL2 with a USB serial adapter attached to it. Tools that only speak COM ports
 can reach elk through a serial-to-TCP bridge.
 
@@ -78,7 +78,9 @@ The bridge carries the raw RTU or ASCII frames, which is what `rtu-tcp` and `asc
 elk needs no serial hardware. The baud rate set in the tool has no effect on the TCP link, and
 timing-sensitive RTU clients may see frames split differently than on a real wire.
 
-## See also
+## Where next
+
+A serial bridge is a TCP connection to elk, so the TCP transports below are the ones it speaks. The native build and WSL2 pages say how each route is set up.
 
 - [Modbus RTU over TCP](../transports/transport-rtu-tcp.md)
 - [Modbus ASCII over TCP](../transports/transport-ascii-tcp.md)

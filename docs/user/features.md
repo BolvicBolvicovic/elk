@@ -92,11 +92,11 @@ Go further: [Embedding elk in C](library/library-start.md) and [Using elk from P
 
 ## How it is built
 
-Plain C (gnu11) with the [vlib](https://github.com/BolvicBolvicovic/vlib) toolchain. All memory comes
+elk is plain C (gnu11) with the [vlib](https://github.com/BolvicBolvicovic/vlib) toolchain. All memory comes
 from vlib arenas; the embedded s7 interpreter manages its own memory internally and is only alive
-while the config is read. Linux first (the OS calls live in `src/os`); the binary and the C tests also build and run on macOS and FreeBSD (and the library, `make install` and Python; see [Build from source](building.md#macos) and [FreeBSD](building.md#freebsd-and-other-bsds)); on Windows run it in
-[Docker Desktop or WSL2](windows/windows-route.md), or try the experimental
-[native build](windows/windows-native.md) of the network transports and COM ports.
+while the config is read.
+
+Linux comes first, and the OS calls live in `src/os`. The binary and the C tests also build and run on macOS and FreeBSD, and so do the library, `make install` and Python ([macOS](building.md#macos), [FreeBSD](building.md#freebsd-and-other-bsds)). On Windows, run elk in [Docker Desktop or WSL2](windows/windows-route.md), or try the experimental [native build](windows/windows-native.md) of the network transports and COM ports.
 
 ## Next
 

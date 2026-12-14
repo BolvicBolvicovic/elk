@@ -144,15 +144,13 @@ Frame hooks, which show and rewrite what an endpoint sends, are covered in [hook
 
 ## Where next
 
+A fresh station per test needs the habits of this page and little else. The pages below cover the package, the rules for threads and shutdown, and the tutorial step that builds the first test, and the references at the end hold the rest.
+
+- [Using elk from Python](python-start.md) shows the package and how to install it.
+- [Logs, control, threads and lifetimes](python-lifetimes.md) has the rules for threads and shutdown.
+- [Tutorial step 7: Test your client](../tutorial/tutorial-test.md) builds the first test.
 - The \ref core.py "Python API" is the complete reference.
 - [Config reference](../config/format.md): machines, faults and schedules for behaviour that code should not carry.
 - [Profiles](https://github.com/BolvicBolvicovic/elk/tree/main/profiles): ready-made devices to serve with `elk.serve(config=...)`.
 - [Runtime control API](../observability/api/control-api.md) and the [web UI](../observability/web-ui.md).
 - [Importing from CSV and pymodbus](../import/import-overview.md): generate the device from your register list.
-
-## See also
-
-- [Using elk from Python](python-start.md)
-- [Logs, control, threads and lifetimes](python-lifetimes.md)
-- [Tutorial step 7: Test your client](../tutorial/tutorial-test.md)
-- \ref core.py "Python API reference"

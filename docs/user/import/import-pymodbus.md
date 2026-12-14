@@ -80,9 +80,11 @@ pymodbus declares it as `"action": "timestamp"` on a `uint16` entry (it also wor
 a `uint32` or `float32`). When a client reads that cell, pymodbus overwrites the seven cells from
 there on with year, month, weekday and so on, so the six following cells have to exist in the file
 (declared as plain `uint16` cells, usually in the same range) and are rewritten whatever they hold.
-The importer makes the seven cells at A..A+6 clock points and warns about every declared cell it
-replaces and about cells that are not declared. A range such as `[A, A+6]` with the action puts the
-action on every cell; the importer keeps one block starting at A and warns about the others.
+The importer makes the seven cells at A..A+6 clock points. It warns about every declared cell it
+replaces and about cells that are not declared.
+
+A range such as `[A, A+6]` with the action puts the action on every cell; the importer keeps one block
+starting at A and warns about the others.
 
 Two differences remain. pymodbus writes the month as 0-11 (`month - 1`), a `(clock month)` point
 shows 1-12; the importer warns, and the client has to subtract 1 (or ignore it). pymodbus refreshes

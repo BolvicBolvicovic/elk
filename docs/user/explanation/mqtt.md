@@ -48,7 +48,9 @@ A username and password are supported. TLS is not: with credentials, both cross 
 
 The C and Python client can read and write topics on a broker, which makes it a way to test the receiving side from code. See [talking to an MQTT broker in C](../library/library-mqtt-client.md).
 
-## See also
+## Where next
+
+MQTT uses the same device as every other protocol. The pages below explain the device, the remote that carries it, and the exact payloads in the reference.
 
 - [Devices and points](devices-and-points.md)
 - [Endpoints and remotes](endpoints-and-remotes.md)

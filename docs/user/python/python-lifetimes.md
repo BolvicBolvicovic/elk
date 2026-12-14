@@ -125,7 +125,7 @@ Who runs where:
 - \ref elk::core::Endpoint::step "Endpoint.step()" does one poll iteration for a loop of our own, for example a single-threaded test that interleaves client calls and `step()`.
 - The **hooks and point callbacks** and the **log sink** run on the thread that steps the endpoint, with the lock held. The lock is reentrant, so a hook or callback may call the methods of its device. Both must be short, and must not wait for another thread that wants the context.
 - \ref elk::core::probe "probe()" blocks the caller and takes no lock, so it works while a started endpoint runs. It cannot probe an endpoint that the same thread steps.
-- Our own model thread (as above) is just another caller: it holds the lock for the duration of each call, not between them.
+- Our own model thread (as above) is another caller like any other: it holds the lock for the duration of each call, not between them.
 
 ## Shutdown
 
@@ -149,7 +149,9 @@ endpoint.restart(reset=True)     # a fresh history as well
 - The package keeps the hooks, sinks and function callbacks we install alive for as long as they are set, so we do not need to hold a reference ourselves. A hook is not part of a config, and goes away with its device or endpoint.
 - A fallible call raises \ref elk::core::ElkError "ElkError", carrying the status code and the message of the C library (`elk_last_error`).
 
-## See also
+## Where next
+
+You now know when a station starts, stops and who owns what. The C chapter has the same rules, the tutorial step ships the station, and the metrics reference lists what the control API reads.
 
 - [Lifetimes and threading in C](../library/library-lifetimes.md)
 - [Tutorial step 8: Stop it and ship it](../tutorial/tutorial-ship.md)

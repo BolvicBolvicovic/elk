@@ -1,6 +1,6 @@
 # Logs
 
-Logs go to stderr, as plain text or as one JSON object per line.
+In this page we read what elk logs: where the lines go, how to get one line per request, and how to switch to JSON so that a test can parse them. Logs go to stderr, as plain text or as one JSON object per line.
 
 `-v` / `--verbose` adds one `DEBUG` line per request and per TCP connect and disconnect.
 `--log-format json` writes every line as a JSON object instead of text:
@@ -40,7 +40,9 @@ Connection lines have `"event":"connect"` or `"event":"disconnect"` with `transp
 A program that embeds the library selects the format with `elk_set_log_format()`; a log sink then
 receives the whole JSON object as its message. See [Lifetimes and threading](../library/library-lifetimes.md).
 
-## See also
+## Where next
+
+Logs say what happened to each request. Metrics count it, and the command line decides how much is logged.
 
 - [Metrics](metrics/metrics.md)
 - [Command line](../command-line.md)

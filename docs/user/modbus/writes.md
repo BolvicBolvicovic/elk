@@ -39,7 +39,9 @@ The host side (the C library, the control API, machines) writes with `device_wri
 read-only points can be written there. See [host writes in the C tutorial](../library/library-simulate.md) and the
 [control API](../observability/api/control-api.md).
 
-## See also
+## Where next
+
+A refused write leaves the device untouched. The exception codes say why it was refused, and the points reference says which points can be written.
 
 - [Exception codes](exceptions.md)
 - [Config reference: data points](../config/points/index.md)

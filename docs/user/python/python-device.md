@@ -6,7 +6,9 @@ In this chapter we build the pumping-station device with Python. We create a con
 
 A \ref elk::core::Context "Context" owns devices and endpoints. We use it as a context manager, so everything is released on exit.
 
-\ref elk::core::Context::add_device "Context.add_device()" takes a name and the protocol ids of the device, and returns a \ref elk::core::Device "Device", the handle every later call uses. The ids are a \ref elk::core::ProtocolIds "ProtocolIds" whose Modbus unit id is the address a client puts in its requests, or just the unit id; `None` makes a device with no unit id, which only simulates and which no endpoint serves. `ProtocolIds.device(unit_id, "/prefix")` builds the ids of a device, and `ProtocolIds.point(space, address, "/topic")` those of a point.
+\ref elk::core::Context::add_device "Context.add_device()" takes a name and the protocol ids of the device, and returns a \ref elk::core::Device "Device", the handle every later call uses.
+
+The ids are a \ref elk::core::ProtocolIds "ProtocolIds" whose Modbus unit id is the address a client puts in its requests, or just the unit id. `None` makes a device with no unit id, which only simulates and which no endpoint serves. `ProtocolIds.device(unit_id, "/prefix")` builds the ids of a device, and `ProtocolIds.point(space, address, "/topic")` those of a point.
 
 \ref elk::core::Context::remove_device "Context.remove_device()" removes a device that no open endpoint serves. The Device object raises `ElkError` afterwards, and its unit id and name can be used again.
 
@@ -226,8 +228,11 @@ A config is the shortest way to describe a device that needs no code of ours. Th
 
 To mix both, we load a file into a context we already have with \ref elk::core::Context::load_config "Context.load_config()". Its `(endpoint ...)` section is then available from \ref elk::core::Context::config_endpoint_options "Context.config_endpoint_options()", which [serving](python-serve.md) uses. \ref elk::core::Context::load_config_text "Context.load_config_text()" takes the text of a config instead of a path.
 
-## See also
+## Where next
 
-- [Devices and points in C](../library/library-device.md)
-- [Tutorial step 1: Build the device](../tutorial/tutorial-device.md)
+Points are the data of the station. The next steps serve them, make them move and react to clients. The C chapter shows the same calls, and the reference lists every field.
+
+- [Serving from Python](python-serve.md) is the next page: it gives the device an address.
+- [Devices and points in C](../library/library-device.md) has the same calls in C.
+- [Tutorial step 1: Build the device](../tutorial/tutorial-device.md) builds the same station in a config, in C and in Python.
 - \ref core.py "Python API reference"

@@ -1,6 +1,6 @@
 # WSL2
 
-Install a Linux distribution in WSL2, build elk there and run it.
+In this page you install a Linux distribution in WSL2, build elk there and run it, the way you would on a Linux machine.
 
 ## Set up
 
@@ -37,13 +37,11 @@ make python
 pip install ./python
 ```
 
-## Next
+## Where next
 
-- [Reaching elk from Windows](windows-networking.md): the default `address` only accepts local
-  clients, and a Windows program is not the same machine as WSL2 in every network transport.
-- [Serial devices](windows-serial.md)
+From here elk is a Linux program in a Linux shell. The default `address` only accepts local clients, and a Windows program is not the same machine as WSL2 in every network transport, so the next page matters if you connect from Windows.
 
-## See also
-
-- [Running elk on Windows](windows-route.md)
-- [Build from source](../building.md)
+- [Reaching elk from Windows](windows-networking.md) says which `address` to use and which to connect to.
+- [Serial devices](windows-serial.md) covers a USB serial adapter attached to WSL.
+- [Running elk on Windows](windows-route.md) shows the other ways to run it.
+- [Build from source](../building.md) lists the build options.

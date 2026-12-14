@@ -37,7 +37,9 @@ for example `(endpoint "rtu-pty" (transport rtu-pty))` or `(endpoint "udp" (tran
 ./elk -v profiles/slow-sensor.scm
 ```
 
-## See also
+## Where next
+
+You can now start a profile and bend it to the device you have. To keep the changes, copy it and describe your own device, or look for a closer starting point.
 
 - [Profile catalog](profile-catalog.md)
 - [Write your own profile](write-your-own-profile.md)

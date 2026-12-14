@@ -1,6 +1,6 @@
 # Reaching elk from Windows
 
-Which `(address ...)` to use, and which address to connect to, for WSL2 in NAT mode, WSL2 in mirrored mode and Docker Desktop.
+In this page you pick the `(address ...)` elk listens on, and the address your Windows program connects to, for WSL2 in NAT mode, WSL2 in mirrored mode and Docker Desktop.
 
 The default `address` is `127.0.0.1`: only programs on the same machine can connect. A Windows program
 and elk in WSL2 are not the same machine unless WSL localhost forwarding or mirrored mode makes
@@ -78,7 +78,9 @@ connect to WSL from your LAN. `localhostForwarding` is ignored.
   `Set-NetFirewallHyperVVMSetting -Name '{40E0AC32-46A5-438A-A0B2-2B479E8F2E90}' -DefaultInboundAction Allow`.
   The normal Windows firewall rules apply as well.
 
-## See also
+## Where next
+
+If a connection still fails, the next page lists the usual causes. The Docker page shows how the published port ties in.
 
 - [Docker Desktop](windows-docker.md)
 - [Troubleshooting](windows-troubleshooting.md)

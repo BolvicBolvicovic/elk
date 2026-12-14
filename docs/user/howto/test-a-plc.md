@@ -110,6 +110,8 @@ While the PLC answers, the point is true. Once a request times out (after its re
 
 ## Where next
 
+You now have a simulated device that talks to a PLC and reports the state of the link. The pages below list the statements in full, run a pair like this in a pipeline, and let a machine act on the link.
+
 - [remote-write](../config/remote/remote-write.md), [remote-read](../config/remote/remote-read.md) and [remote-ok?](../config/remote/remote-ok.md) list every option and error.
-- [Test elk in CI](run-in-ci.md) shows how to run a pair like this in a pipeline.
+- [Run elk in CI](run-in-ci.md) shows how to run a pair like this in a pipeline.
 - Machines can call a remote too, for example a pump that stops when the PLC stops answering. See [machines](../config/machines/index.md).
