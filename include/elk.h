@@ -755,7 +755,8 @@ enum elk_corrupt_mode_t
 /**
  * @brief One fault, the same options as a config `(fault ...)` form.
  *
- * Start from elk_fault_defaults() and change what you need. A fault fires on `percent` of the
+ * A zeroed struct is the default: every response (`percent` 0 means 100), corrupt mode pdu, no
+ * schedule. A fault fires on `percent` of the
  * responses, or by a fixed schedule when `schedule_count` is not 0 (then `percent` must be 0): the
  * first step starts `after_ms` after the device started (or last restarted), fires for `count`
  * consecutive requests, and every later step starts `after_ms` after the request that completed the
@@ -763,7 +764,7 @@ enum elk_corrupt_mode_t
  */
 struct elk_fault_t
 {
-	uint32_t		percent;	/**< chance per request, 0 to 100 (not with a schedule) */
+	uint32_t		percent;	/**< chance per request, 1 to 100; 0 = 100 (0 with a schedule) */
 	uint32_t		delay_ms;	/**< ELK_FAULT_DELAY: 1 to 60000, required; ELK_FAULT_RESTART of an endpoint (elk_endpoint_set_fault()): the down time, 0 to 60000, 0 = reopen at the next step */
 	uint8_t			code;		/**< ELK_FAULT_ERROR only: 1-8, 10 or 11; 0 = the protocol default (Modbus: 04) */
 	elk_corrupt_mode_t	mode;		/**< ELK_FAULT_CORRUPT only; ignored by other kinds */
@@ -775,14 +776,6 @@ struct elk_fault_t
 		uint32_t	count;		/**< consecutive requests the step affects, 1 to 1000000 */
 	} schedule[ELK_FAULT_MAX_STEPS];
 };
-
-/**
- * @brief Returns the defaults of a fault of one kind: `percent` 100, no schedule, corrupt mode pdu,
- *        and `delay_ms` and `code` 0 (set the one the kind needs).
- * @param kind Fault kind; an invalid kind returns the same defaults.
- * @return The defaults.
- */
-ELK_API elk_fault_t	elk_fault_defaults(elk_fault_kind_t kind);
 
 /**
  * @brief A snapshot of what a device is made of.
@@ -1369,9 +1362,9 @@ typedef elk_result_t (*elk_fault_fn)(void* user, elk_t* ctx, const char* device,
 /**
  * @brief A user-defined fault: a named trigger, request filters, a target and a handler.
  *
- * Start from elk_custom_fault_defaults(), set `name` and `fn`, and change what you need.
- * Exactly one trigger: `percent` (default 100), a schedule (`schedule_count` not 0, then
- * `percent` must stay 100) or `every` (not 0, then `percent` must stay 100). With `every` N and
+ * A zeroed struct is the default: set `name` and `fn` and change what you need.
+ * Exactly one trigger: `percent` (0 = 100), a schedule (`schedule_count` not 0, then
+ * `percent` must stay 0 or 100) or `every` (not 0, then `percent` must stay 0 or 100). With `every` N and
  * `fire` K, the first K of each N consecutive matching requests fire. A request matches when it
  * passes the function code filter and, for a DEVICE target, the address filter, or, for a POINT
  * target, when it reads or writes the point's table and addresses. Requests that do not match
@@ -1381,9 +1374,9 @@ typedef elk_result_t (*elk_fault_fn)(void* user, elk_t* ctx, const char* device,
 struct elk_custom_fault_t
 {
 	char			name[ELK_CUSTOM_FAULT_NAME_MAX];	/**< unique per device; 1 to 31 of letters, digits, `_` and `-` */
-	uint32_t		percent;	/**< chance per matching request, 0 to 100 (100 with `every` or a schedule) */
+	uint32_t		percent;	/**< chance per matching request, 1 to 100; 0 = 100 (0 or 100 with `every` or a schedule) */
 	uint32_t		every;		/**< 0 (off) or 2 to 65535 */
-	uint32_t		fire;		/**< with `every`: 1 to every-1, how many of each `every` requests fire */
+	uint32_t		fire;		/**< with `every`: 1 to every-1, how many of each `every` requests fire; 0 = 1 */
 	uint32_t		schedule_count;	/**< 0 (no schedule) to ELK_FAULT_MAX_STEPS */
 	/** @brief One step of the schedule, as in elk_fault_t. */
 	struct
@@ -1400,13 +1393,6 @@ struct elk_custom_fault_t
 	elk_fault_fn		fn;		/**< the handler; required */
 	void*			user;		/**< passed back to `fn`; may be NULL */
 };
-
-/**
- * @brief Returns the defaults of a custom fault: empty name, `percent` 100, `fire` 1, no
- *        schedule, no filters, a DEVICE target and no handler (set `name` and `fn`).
- * @return The defaults.
- */
-ELK_API elk_custom_fault_t	elk_custom_fault_defaults(void);
 
 /**
  * @brief Sets a custom fault on a device: replaces the one of the same name (its trigger progress

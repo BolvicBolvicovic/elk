@@ -48,10 +48,16 @@ decide(elk_t* ctx, const char* device, const u8* req, u32 len)
 
 TEST(ToolboxFaultDefaults)
 {
-	elk_fault_t f = elk_fault_defaults(ELK_FAULT_DELAY);
+	elk_t*		ctx    = ts_ctx;
+	const char*	device = new_device(ctx);
+	elk_device_info_t	info;
+	elk_fault_t	f = { 0 };
 
-	ASSERT_EQ(f.percent == 100 && f.delay_ms == 0 && f.code == 0);
-	ASSERT_EQ(f.mode == ELK_CORRUPT_PDU && f.schedule_count == 0);
+	/* A zeroed fault is a drop of every response: percent 0 means 100. */
+	ASSERT_EQ(elk_device_set_fault(ctx, device, ELK_FAULT_DROP, &f), ELK_OK);
+	ASSERT_EQ(elk_device_info(ctx, device, &info));
+	ASSERT_EQ(info.faults[ELK_FAULT_DROP].percent, 100);
+	ASSERT_EQ(info.faults[ELK_FAULT_DROP].scheduled, false);
 }
 
 TEST(ToolboxSetAndClearFaultChangeTheResponse)
@@ -59,7 +65,7 @@ TEST(ToolboxSetAndClearFaultChangeTheResponse)
 	elk_t*		ctx    = ts_ctx;
 	const char*	device = new_device(ctx);
 	elk_device_info_t	info;
-	elk_fault_t		f = elk_fault_defaults(ELK_FAULT_ERROR);
+	elk_fault_t		f = { 0 };
 	elk_point_t		p = { .name = "p", .id.modbus.space = ELK_HOLDING, .id.modbus.address = 0, .type = ELK_TYPE_U16, .value.as_u16 = 7, .readable = true };
 
 	ASSERT_EQ(elk_device_add_point(ctx, device, &p) == ELK_OK);
@@ -85,22 +91,22 @@ TEST(ToolboxSetAndClearFaultChangeTheResponse)
 	ASSERT_EQ(decide(ctx, device, READ_HOLDING, sizeof(READ_HOLDING)).exception_code, 4);
 	ASSERT_EQ(elk_device_info(ctx, device, &info) && info.faults[ELK_FAULT_ERROR].code == 0);
 
-	f = elk_fault_defaults(ELK_FAULT_DELAY);
+	f = (elk_fault_t){ 0 };
 	f.delay_ms = 250;
 	ASSERT_EQ(elk_device_set_fault(ctx, device, ELK_FAULT_DELAY, &f), ELK_OK);
 	ASSERT_EQ(decide(ctx, device, READ_HOLDING, sizeof(READ_HOLDING)).delay_ms, 250);
 
-	f = elk_fault_defaults(ELK_FAULT_DROP);
+	f = (elk_fault_t){ 0 };
 	f.percent = 0;
 	ASSERT_EQ(elk_device_set_fault(ctx, device, ELK_FAULT_DROP, &f), ELK_OK);
-	ASSERT_EQ(!decide(ctx, device, READ_HOLDING, sizeof(READ_HOLDING)).drop);	/* 0 percent never fires */
+	ASSERT_EQ(decide(ctx, device, READ_HOLDING, sizeof(READ_HOLDING)).drop);	/* 0 percent means 100 */
 
-	f = elk_fault_defaults(ELK_FAULT_CORRUPT);
+	f = (elk_fault_t){ 0 };
 	f.mode = ELK_CORRUPT_REGISTER;
 	ASSERT_EQ(elk_device_set_fault(ctx, device, ELK_FAULT_CORRUPT, &f), ELK_OK);
 	ASSERT_EQ(decide(ctx, device, READ_HOLDING, sizeof(READ_HOLDING)).corrupt != 0);
 
-	f = elk_fault_defaults(ELK_FAULT_SENSOR_DISCONNECT);
+	f = (elk_fault_t){ 0 };
 	ASSERT_EQ(elk_device_set_fault(ctx, device, ELK_FAULT_SENSOR_DISCONNECT, &f), ELK_OK);
 	ASSERT_EQ(decide(ctx, device, READ_HOLDING, sizeof(READ_HOLDING)).sensor_disconnect);
 
@@ -114,7 +120,7 @@ TEST(ToolboxFaultScheduleFiresForItsCountOnly)
 {
 	elk_t*		ctx    = ts_ctx;
 	const char*	device = new_device(ctx);
-	elk_fault_t		f = elk_fault_defaults(ELK_FAULT_DROP);
+	elk_fault_t		f = { 0 };
 	elk_device_info_t	info;
 	elk_point_t		p = { .name = "p", .id.modbus.space = ELK_HOLDING, .id.modbus.address = 0, .type = ELK_TYPE_U16, .readable = true };
 
@@ -159,7 +165,7 @@ TEST(ToolboxSetFaultRejectsInvalidFaults)
 
 	for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); i++)
 	{
-		f = elk_fault_defaults(ELK_FAULT_DROP);
+		f = (elk_fault_t){ 0 };
 		f.percent = cases[i].percent;
 		f.delay_ms = cases[i].delay_ms;
 		f.code = (uint8_t)cases[i].code;
@@ -175,7 +181,7 @@ TEST(ToolboxSetFaultRejectsInvalidFaults)
 		ASSERT_EQ(strstr(elk_last_error(ts_ctx), cases[i].why) != NULL);
 	}
 	test_case = 0;
-	f = elk_fault_defaults(ELK_FAULT_DROP);
+	f = (elk_fault_t){ 0 };
 	ASSERT_EQ(elk_device_set_fault(NULL, NULL, ELK_FAULT_DROP, &f), ELK_ERR_INVALID);
 	ASSERT_EQ(elk_device_set_fault(ctx, device, ELK_FAULT_DROP, NULL), ELK_ERR_INVALID);
 	ASSERT_EQ(elk_device_clear_fault(ctx, device, ELK_FAULT_KIND_COUNT), ELK_ERR_INVALID);
@@ -188,7 +194,7 @@ TEST(ToolboxFaultsAreCheckedAgainstTheServersOfTheDevice)
 	const char*	device = new_device(ctx);
 	elk_endpoint_options_t	o = elk_endpoint_options_defaults();
 	const char*	endpoint = NULL;
-	elk_fault_t		f = elk_fault_defaults(ELK_FAULT_DISCONNECT);
+	elk_fault_t		f = { 0 };
 	elk_point_t		p = { .name = "p", .id.modbus.space = ELK_HOLDING, .id.modbus.address = 0, .type = ELK_TYPE_U16, .value.as_u16 = 0x1234, .readable = true };
 	u8			resp[MODBUS_MAX_PDU];
 	u32			len = 0;
@@ -203,7 +209,7 @@ TEST(ToolboxFaultsAreCheckedAgainstTheServersOfTheDevice)
 	ASSERT_EQ(ts_endpoint_create(ts_ctx, &o, &endpoint), ELK_OK);
 	ASSERT_EQ(elk_device_set_fault(ctx, device, ELK_FAULT_DISCONNECT, &f), ELK_ERR_INVALID);
 	ASSERT_EQ(strstr(elk_last_error(ts_ctx), "disconnect") != NULL);
-	f = elk_fault_defaults(ELK_FAULT_CORRUPT);
+	f = (elk_fault_t){ 0 };
 	f.mode = ELK_CORRUPT_CHECKSUM;
 	ASSERT_EQ(elk_device_set_fault(ctx, device, ELK_FAULT_CORRUPT, &f), ELK_ERR_INVALID);
 	elk_remove_endpoint(ts_ctx, endpoint);
@@ -213,7 +219,7 @@ TEST(ToolboxFaultsAreCheckedAgainstTheServersOfTheDevice)
 	o.id = "tcp";
 	o.port = ts_free_port();
 	ASSERT_EQ(ts_endpoint_create(ts_ctx, &o, &endpoint), ELK_OK);
-	f = elk_fault_defaults(ELK_FAULT_DISCONNECT);
+	f = (elk_fault_t){ 0 };
 	ASSERT_EQ(elk_device_set_fault(ctx, device, ELK_FAULT_DISCONNECT, &f), ELK_OK);
 	fd = ts_connect_loopback(o.port, AF_INET, 1000);
 	ASSERT_EQ(fd >= 0);

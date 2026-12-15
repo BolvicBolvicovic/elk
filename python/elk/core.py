@@ -1429,6 +1429,8 @@ def _fault_struct(percent, delay_ms, code, mode, schedule):
         raise ElkError("a schedule has at most 8 steps")
     if steps and percent is not None:
         raise ElkError("percent cannot be combined with a schedule")
+    if percent == 0:
+        raise ElkError("percent must be 1-100 (a 0% fault is no fault: use clear_fault)")
     c.percent = 0 if steps else _u(100 if percent is None else percent, "percent", 1 << 32)
     c.delay_ms = _u(delay_ms, "delay_ms", 1 << 32)
     c.code = _u(code, "code", 256)
@@ -1793,7 +1795,7 @@ class Device:
 
         The options are those of a config `(fault ...)` form. The fault applies from the next request.
         @param kind A FaultKind or its name: `"delay"`, `"drop"`, `"error"`, `"corrupt"`, `"disconnect"`, `"restart"` or `"sensor-disconnect"`.
-        @param percent Chance per request, 0-100; default 100. Not with `schedule`.
+        @param percent Chance per request, 1-100; default 100. Not with `schedule`.
         @param delay_ms `delay` only: milliseconds 1-60000, required.
         @param code `error` only: the Modbus exception code 1-8, 10 or 11; 0 (default) answers exception 04.
         @param mode `corrupt` only: a CorruptMode or `"pdu"` (default), `"register"` or `"checksum"`.
@@ -1844,7 +1846,7 @@ class Device:
         @param name Name of 1-31 letters, digits, `_` and `-`.
         @param handler A callable `(device, target, access, fired)`: the Device, the FaultTarget, the Access of the matching request (`values` and `data` are None) and whether the trigger fired. It returns None (success) or a Status or int (0 is success); anything else, or an exception (printed with its traceback), counts as a failure. A failure of a fired request is only logged at the debug level.
         @param target A FaultTarget; None means the whole device.
-        @param percent Chance per matching request, 0-100. Not with `every` or `schedule`.
+        @param percent Chance per matching request, 1-100. Not with `every` or `schedule`.
         @param every N (2-65535): of each N consecutive matching requests the first `fire` fire.
         @param fire With `every`: 1 to every-1 (default 1).
         @param schedule A list of steps, each `(after_ms, count)` or `{"after_ms": ..., "count": ...}` (at most 8), as for set_fault().
@@ -1869,6 +1871,8 @@ class Device:
         if len(raw) > 31:
             raise ElkError("custom fault name must be at most 31 characters")
         c.name = raw
+        if percent == 0:
+            raise ElkError("percent must be 1-100 (a 0% fault never fires)")
         c.percent = _u(100 if percent is None else percent, "percent", 1 << 32)
         c.every = _u(every, "every", 1 << 32)
         c.fire = _u(fire, "fire", 1 << 32)
@@ -2716,7 +2720,7 @@ class Endpoint:
         of this endpoint, after the frame hook, on the bytes on the wire. It adds to the faults of the
         devices. It applies from the next reply; the dice use the endpoint's seed on a stream of their own.
         @param kind A FaultKind or its name: `"delay"` (hold the reply `delay_ms` longer), `"drop"` (never write it), `"disconnect"` (close the connection; `tcp`, `rtu-tcp` and `ascii-tcp` only), `"corrupt"` (flip one byte of the frame) or `"restart"` (do not write the reply, close every connection and the listener, socket or line for `delay_ms`, then serve again at the same address; the devices keep their state; a serial line is kept open and its input discarded while down).
-        @param percent Chance per reply, 0-100; default 100. Not with `schedule`.
+        @param percent Chance per reply, 1-100; default 100. Not with `schedule`.
         @param delay_ms `delay`: milliseconds 1-60000, required. `restart`: how long the endpoint stays down, milliseconds 0-60000; 0 (default) reopens at the next step.
         @param code Must stay 0: an endpoint fault has no exception code.
         @param mode Only `"pdu"` (default, the corrupt kind flips a byte of the frame); other modes do not apply to an endpoint.

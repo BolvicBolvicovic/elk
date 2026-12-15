@@ -146,7 +146,7 @@ export class Elk {
 		const F = this.L.fault;
 		const { h, dev } = this.device(unit);
 		const rc = this.scratch(F.size, (f) => {
-			this.m._elk_fault_defaults(f, kind);
+			this.m.HEAPU8.fill(0, f, f + F.size);
 			if (percent !== undefined) this.m.HEAP32[(f + F.percent) >> 2] = percent;
 			if (delay_ms !== undefined) this.m.HEAP32[(f + F.delay_ms) >> 2] = delay_ms;
 			if (code !== undefined) this.m.HEAPU8[f + F.code] = code;
@@ -178,7 +178,7 @@ export class Elk {
 		const F = this.L.fault;
 		const { h, endpoint } = this.endpointAt(index);
 		const rc = this.scratch(F.size, (f) => {
-			this.m._elk_fault_defaults(f, kind);
+			this.m.HEAPU8.fill(0, f, f + F.size);
 			if (percent !== undefined) this.m.HEAP32[(f + F.percent) >> 2] = percent;
 			if (delay_ms !== undefined) this.m.HEAP32[(f + F.delay_ms) >> 2] = delay_ms;
 			return this.m._elk_endpoint_set_fault(h, endpoint, kind, f);

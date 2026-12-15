@@ -51,11 +51,11 @@ class FaultTest(unittest.TestCase):
         self.dev.set_fault("error", code=2)
         self.assertEqual(mbap_read(sock, 1, 0), ("exception", 2))
 
-    def test_percent_zero_never_fires_and_delay_is_reported(self):
-        self.dev.set_fault("drop", percent=0)
+    def test_percent_zero_is_rejected_and_delay_is_reported(self):
+        with self.assertRaises(ElkError):
+            self.dev.set_fault("drop", percent=0)
         self.dev.set_fault("delay", delay_ms=250, percent=40)
         faults = self.dev.info().faults
-        self.assertEqual(faults["drop"].percent, 0)
         self.assertEqual((faults["delay"].delay_ms, faults["delay"].percent), (250, 40))
         sock = self.serve()
         self.assertEqual(mbap_read(sock, 1, 0), [0x1234])
@@ -80,7 +80,7 @@ class FaultTest(unittest.TestCase):
 
     def test_sensor_disconnect_and_restart_kinds_are_accepted(self):
         self.dev.set_fault("sensor-disconnect")
-        self.dev.set_fault(elk.FaultKind.RESTART, percent=0)
+        self.dev.set_fault(elk.FaultKind.RESTART)
         self.assertEqual(sorted(self.dev.info().faults), ["restart", "sensor-disconnect"])
 
     def test_invalid_faults_raise(self):
