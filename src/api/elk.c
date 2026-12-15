@@ -156,7 +156,7 @@ elk_destroy(elk_t* ctx)
 	for (u32 i = 0; i < ELK_MAX_ENDPOINTS; i++)
 	{
 		if (ctx->endpoints[i] && ctx->endpoints[i]->in_use)
-			elk_remove_endpoint(ctx->endpoints[i]);
+			elk_remove_endpoint(ctx, ctx->endpoints[i]->strings.id);
 	}
 	tui_close(&ctx->tui);
 	remote_hub_close(&ctx->remotes);
@@ -361,9 +361,13 @@ elk_rtu_timing(uint32_t baud, uint32_t frame_gap_ms, uint32_t* t35_us, uint32_t*
 }
 
 int
-elk_endpoint_step(elk_endpoint_t* endpoint, int max_wait_ms)
+elk_endpoint_step(elk_t* ctx, const char* name, int max_wait_ms)
 {
-	LOCK(endpoint ? endpoint->ctx : NULL);
+	LOCK(ctx);
+	elk_endpoint_t*	endpoint = find_endpoint_named(ctx, name);
+
+	if (!endpoint)
+		return ELK_STEP_ERROR;
 	return endpoint_step(&endpoint->endpoint, max_wait_ms);
 }
 
@@ -483,14 +487,14 @@ poll_fds_of(elk_t* ctx, endpoint_t* const* endpoints, u32 n, elk_poll_fd_t* out,
 }
 
 elk_result_t
-elk_endpoint_poll_fds(elk_endpoint_t* endpoint, elk_poll_fd_t* out, size_t cap, size_t* count,
+elk_endpoint_poll_fds(elk_t* ctx, const char* name, elk_poll_fd_t* out, size_t cap, size_t* count,
 		       int* timeout_ms)
 {
 	endpoint_t*	one;
-	LOCK(endpoint ? endpoint->ctx : NULL);
+	LOCK(ctx);
+	elk_endpoint_t*	endpoint = find_endpoint_named(ctx, name);
 
 	if (!endpoint ||
-	    !endpoint->in_use ||
 	    !count ||
 	    !timeout_ms ||
 	    (!out && cap))
@@ -543,9 +547,12 @@ elk_poll_fds(elk_t* ctx, elk_poll_fd_t* out, size_t cap, size_t* count, int* tim
 }
 
 void
-elk_endpoint_stop(elk_endpoint_t* endpoint)
+elk_endpoint_stop(elk_t* ctx, const char* name)
 {
-	endpoint_stop(&endpoint->endpoint);
+	elk_endpoint_t*	endpoint = find_endpoint_named(ctx, name);
+
+	if (endpoint)
+		endpoint_stop(&endpoint->endpoint);
 }
 
 void
@@ -560,24 +567,26 @@ elk_stop(elk_t* ctx)
 	}
 }
 
-static elk_endpoint_t* volatile* g_stop_slot;
+static elk_t* volatile* g_stop_slot;
+static char g_stop_endpoint[ENDPOINT_ID_MAX];
 static elk_t* volatile* g_stop_ctx_slot;
 
 static inline void
 stop_from_signal(void)
 {
-	elk_endpoint_t*	endpoint = g_stop_slot ? *g_stop_slot : NULL;
+	elk_t*		endpoint_ctx = g_stop_slot ? *g_stop_slot : NULL;
 	elk_t*		ctx    = g_stop_ctx_slot ? *g_stop_ctx_slot : NULL;
 
-	if (endpoint)
-		elk_endpoint_stop(endpoint);
+	if (endpoint_ctx)
+		elk_endpoint_stop(endpoint_ctx, g_stop_endpoint);
 	if (ctx)
 		elk_stop(ctx);
 }
 
 void
-elk_stop_on_signals(elk_endpoint_t* volatile* slot)
+elk_stop_on_signals(elk_t* volatile* slot, const char* endpoint)
 {
+	snprintf(g_stop_endpoint, sizeof(g_stop_endpoint), "%s", endpoint ? endpoint : "");
 	g_stop_slot = slot;
 	os_console_on_stop(stop_from_signal);
 }
@@ -674,24 +683,29 @@ elk_run(elk_t* ctx)
 }
 
 int
-elk_endpoint_run(elk_endpoint_t* endpoint)
+elk_endpoint_run(elk_t* ctx, const char* name)
 {
 	int rc;
 
-	while ((rc = elk_endpoint_step(endpoint, -1)) == ELK_STEP_CONTINUE)
+	while ((rc = elk_endpoint_step(ctx, name, -1)) == ELK_STEP_CONTINUE)
 		;
 	{
-		LOCK(endpoint->ctx);
-		endpoint_close(&endpoint->endpoint);
+		LOCK(ctx);
+		elk_endpoint_t*	endpoint = find_endpoint_named(ctx, name);
+
+		if (endpoint)
+			endpoint_close(&endpoint->endpoint);
 	}
 	return rc == ELK_STEP_ERROR ? 1 : 0;
 }
 
 void
-elk_remove_endpoint(elk_endpoint_t* endpoint)
+elk_remove_endpoint(elk_t* ctx, const char* name)
 {
-	LOCK(endpoint ? endpoint->ctx : NULL);
-	if (!endpoint || !endpoint->in_use)
+	LOCK(ctx);
+	elk_endpoint_t*	endpoint = find_endpoint_named(ctx, name);
+
+	if (!endpoint)
 		return;
 	endpoint_close(&endpoint->endpoint);
 	endpoint->in_use = false;

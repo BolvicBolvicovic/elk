@@ -29,7 +29,7 @@ typedef struct raw_t raw_t;
 struct fx_t
 {
 	elk_t*		ctx;
-	elk_endpoint_t*	endpoint;
+	const char*	endpoint;
 	elk_transport_t		transport;
 	u16			port;
 	bool			tls;		/* serve TLS with client certificates required */
@@ -61,7 +61,7 @@ server_thread(void* arg)
 	fx_t* fx = arg;
 
 	while (!atomic_load(&fx->stop))
-		(void)elk_endpoint_step(fx->endpoint, 5);
+		(void)elk_endpoint_step(fx->ctx, fx->endpoint, 5);
 	return NULL;
 }
 
@@ -81,7 +81,7 @@ server_up(fx_t* fx)
 		o.tls_ca_certificate             = TLS_CA;
 		o.tls_require_client_certificate = true;
 	}
-	elk_endpoint_create(fx->ctx, &o, &fx->endpoint);
+	ts_endpoint_create(fx->ctx, &o, &fx->endpoint);
 	if (!fx->endpoint)
 		return false;
 	atomic_store(&fx->stop, false);
@@ -132,7 +132,7 @@ fx_stop(void* arg)
 		fx->serving = false;
 	}
 	if (fx->endpoint)
-		elk_remove_endpoint(fx->endpoint);
+		elk_remove_endpoint(fx->ctx, fx->endpoint);
 	fx->endpoint = NULL;
 	if (fx->ctx)
 		elk_destroy(fx->ctx);
@@ -755,7 +755,7 @@ TEST(ProbeEchoesOverTls)
 	o.tls_certificate = TLS_CERT;
 	o.tls_private_key = TLS_KEY;
 	o.tls_require_client_certificate = false;
-	elk_endpoint_create(fixture.ctx, &o, &fixture.endpoint);
+	ts_endpoint_create(fixture.ctx, &o, &fixture.endpoint);
 	ASSERT_EQ(fixture.endpoint != NULL);
 	atomic_store(&fixture.stop, false);
 	fixture.serving = pthread_create(&fixture.thread, NULL, server_thread, &fixture) == 0;
@@ -816,7 +816,7 @@ TEST(ClientConfiguredValuesAndDeviceIdFollowUp)
 	FILE*			f;
 	u16			port = ts_free_port();
 	elk_t*		ctx = NULL;
-	elk_endpoint_t*	endpoint = NULL;
+	const char*	endpoint = NULL;
 	elk_client_t*	c;
 	uint8_t			status8 = 0;
 	uint8_t			buf[1024];
@@ -845,7 +845,7 @@ TEST(ClientConfiguredValuesAndDeviceIdFollowUp)
 	fixture.ctx = ctx;
 	DEFER(fx_stop, &fixture);
 	ASSERT_EQ(elk_load_config(ctx, path), ELK_OK);
-	ASSERT_EQ(elk_endpoint_create_from_config(ctx, &endpoint), ELK_OK);
+	ASSERT_EQ(ts_endpoint_create_from_config(ctx, &endpoint), ELK_OK);
 	fixture.endpoint = endpoint;
 	atomic_store(&fixture.stop, false);
 	fixture.serving = pthread_create(&fixture.thread, NULL, server_thread, &fixture) == 0;

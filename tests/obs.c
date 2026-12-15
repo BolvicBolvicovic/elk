@@ -1193,12 +1193,12 @@ metric_value(const char* text, const char* name, const char* direction)
 }
 
 static wire_counts_t
-wire_counts(elk_endpoint_t* endpoint)
+wire_counts(elk_t* ctx, const char* endpoint)
 {
 	static char	text[40000];
 	wire_counts_t	c = { { (u64)-1, (u64)-1 }, { (u64)-1, (u64)-1 } };
 
-	if (elk_endpoint_metrics(endpoint, text, sizeof(text)) == 0)
+	if (elk_endpoint_metrics(ctx, endpoint, text, sizeof(text)) == 0)
 		return c;
 	c.frames[0] = metric_value(text, "elk_frames_total", "received");
 	c.frames[1] = metric_value(text, "elk_frames_total", "sent");
@@ -1209,7 +1209,7 @@ wire_counts(elk_endpoint_t* endpoint)
 
 /* Steps the endpoint until fd is readable. */
 static bool
-wire_pump(elk_endpoint_t* endpoint, int fd)
+wire_pump(elk_t* ctx, const char* endpoint, int fd)
 {
 	u64 deadline = os_now_ms() + 2000;
 
@@ -1217,7 +1217,7 @@ wire_pump(elk_endpoint_t* endpoint, int fd)
 	{
 		struct pollfd pfd = { .fd = fd, .events = POLLIN };
 
-		(void)elk_endpoint_step(endpoint, 1);
+		(void)elk_endpoint_step(ctx, endpoint, 1);
 		if (poll(&pfd, 1, 0) > 0)
 			return true;
 	}
@@ -1238,7 +1238,7 @@ wire_setup(elk_t* ctx)
 
 TEST(ObsCountsFramesAndBytesOnTcp)
 {
-	elk_endpoint_t*		endpoint = NULL;
+	const char*		endpoint = NULL;
 	elk_endpoint_options_t	o = elk_endpoint_options_defaults();
 	wire_counts_t		c;
 	u8			resp[MODBUS_MAX_PDU];
@@ -1248,18 +1248,17 @@ TEST(ObsCountsFramesAndBytesOnTcp)
 	wire_setup(ts_ctx);
 	o.id = "ep";
 	o.port = ts_free_port();
-	ASSERT_EQ(elk_endpoint_create(ts_ctx, &o, &endpoint), ELK_OK);
-	DEFER(ts_defer_endpoint_close, &endpoint);
+	ASSERT_EQ(ts_endpoint_create(ts_ctx, &o, &endpoint), ELK_OK);
 	fd = ts_connect_loopback(o.port, AF_INET, 1000);
 	DEFER(ts_defer_close_fd, &fd);
 	ASSERT(fd >= 0);
 	for (u16 tid = 1; tid <= 3; tid++)
 	{
 		ASSERT_EQ(ts_mbap_send(fd, 3, tid, WIRE_READ, sizeof(WIRE_READ)));
-		ASSERT_EQ(wire_pump(endpoint, fd));
+		ASSERT_EQ(wire_pump(ts_ctx, endpoint, fd));
 		ASSERT_EQ(ts_mbap_recv(fd, 3, tid, resp, &len, 1000));
 	}
-	c = wire_counts(endpoint);
+	c = wire_counts(ts_ctx, endpoint);
 	ASSERT_EQ(c.frames[0], 3);
 	ASSERT_EQ(c.frames[1], 3);
 	ASSERT_EQ(c.bytes[0], 3 * 12);	/* 7 byte MBAP header + 5 byte PDU */
@@ -1268,7 +1267,7 @@ TEST(ObsCountsFramesAndBytesOnTcp)
 
 TEST(ObsCountsFramesAndBytesOnUdp)
 {
-	elk_endpoint_t*		endpoint = NULL;
+	const char*		endpoint = NULL;
 	elk_endpoint_options_t	o = elk_endpoint_options_defaults();
 	wire_counts_t		c;
 	u8			resp[MODBUS_MAX_PDU];
@@ -1279,18 +1278,17 @@ TEST(ObsCountsFramesAndBytesOnUdp)
 	o.id = "ep";
 	o.transport = ELK_TRANSPORT_UDP;
 	o.port = ts_free_port();
-	ASSERT_EQ(elk_endpoint_create(ts_ctx, &o, &endpoint), ELK_OK);
-	DEFER(ts_defer_endpoint_close, &endpoint);
+	ASSERT_EQ(ts_endpoint_create(ts_ctx, &o, &endpoint), ELK_OK);
 	fd = ts_udp_loopback(o.port, AF_INET, 1000);
 	DEFER(ts_defer_close_fd, &fd);
 	ASSERT(fd >= 0);
 	for (u16 tid = 1; tid <= 2; tid++)
 	{
 		ASSERT_EQ(ts_mbap_send(fd, 3, tid, WIRE_READ, sizeof(WIRE_READ)));
-		ASSERT_EQ(wire_pump(endpoint, fd));
+		ASSERT_EQ(wire_pump(ts_ctx, endpoint, fd));
 		ASSERT_EQ(ts_udp_mbap_recv(fd, 3, tid, resp, &len, 1000));
 	}
-	c = wire_counts(endpoint);
+	c = wire_counts(ts_ctx, endpoint);
 	ASSERT_EQ(c.frames[0], 2);
 	ASSERT_EQ(c.frames[1], 2);
 	ASSERT_EQ(c.bytes[0], 2 * 12);
@@ -1299,7 +1297,7 @@ TEST(ObsCountsFramesAndBytesOnUdp)
 
 TEST(ObsCountsFramesAndBytesOnTheSerialLine)
 {
-	elk_endpoint_t*		endpoint = NULL;
+	const char*		endpoint = NULL;
 	elk_endpoint_options_t	o = elk_endpoint_options_defaults();
 	wire_counts_t		c;
 	u8			resp[MODBUS_MAX_PDU];
@@ -1315,15 +1313,14 @@ TEST(ObsCountsFramesAndBytesOnTheSerialLine)
 	o.transport         = ELK_TRANSPORT_RTU_FD;
 	o.fd           = pair[1];
 	o.frame_gap_ms = 2;
-	ASSERT_EQ(elk_endpoint_create(ts_ctx, &o, &endpoint), ELK_OK);
-	DEFER(ts_defer_endpoint_close, &endpoint);
+	ASSERT_EQ(ts_endpoint_create(ts_ctx, &o, &endpoint), ELK_OK);
 	for (u32 i = 0; i < 2; i++)
 	{
 		ASSERT_EQ(ts_rtu_send(pair[0], 3, WIRE_READ, sizeof(WIRE_READ), true));
-		ASSERT_EQ(wire_pump(endpoint, pair[0]));
+		ASSERT_EQ(wire_pump(ts_ctx, endpoint, pair[0]));
 		ASSERT_EQ(ts_rtu_recv(pair[0], &addr, resp, &len, 500, true));
 	}
-	c = wire_counts(endpoint);
+	c = wire_counts(ts_ctx, endpoint);
 	ASSERT_EQ(c.frames[0], 2);
 	ASSERT_EQ(c.frames[1], 2);
 	ASSERT_EQ(c.bytes[0], 2 * 8);	/* unit, 5 byte PDU, CRC */
@@ -1331,8 +1328,9 @@ TEST(ObsCountsFramesAndBytesOnTheSerialLine)
 }
 
 static size_t
-drop_sent_frames(void* user, elk_endpoint_t* endpoint, elk_frame_t* frame)
+drop_sent_frames(void* user, elk_t* ctx, const char* endpoint, elk_frame_t* frame)
 {
+	(void)ctx;
 	(void)user;
 	(void)endpoint;
 	return frame->direction == ELK_FRAME_SENT ? 0 : frame->len;
@@ -1340,7 +1338,7 @@ drop_sent_frames(void* user, elk_endpoint_t* endpoint, elk_frame_t* frame)
 
 TEST(ObsDoesNotCountSentFramesTheHookDrops)
 {
-	elk_endpoint_t*		endpoint = NULL;
+	const char*		endpoint = NULL;
 	elk_endpoint_options_t	o = elk_endpoint_options_defaults();
 	wire_counts_t		c;
 	int			fd;
@@ -1348,18 +1346,17 @@ TEST(ObsDoesNotCountSentFramesTheHookDrops)
 	wire_setup(ts_ctx);
 	o.id = "ep";
 	o.port = ts_free_port();
-	ASSERT_EQ(elk_endpoint_create(ts_ctx, &o, &endpoint), ELK_OK);
-	DEFER(ts_defer_endpoint_close, &endpoint);
-	ASSERT_EQ(elk_endpoint_set_frame_hook(endpoint, drop_sent_frames, NULL), ELK_OK);
+	ASSERT_EQ(ts_endpoint_create(ts_ctx, &o, &endpoint), ELK_OK);
+	ASSERT_EQ(elk_endpoint_set_frame_hook(ts_ctx, endpoint, drop_sent_frames, NULL), ELK_OK);
 	fd = ts_connect_loopback(o.port, AF_INET, 1000);
 	DEFER(ts_defer_close_fd, &fd);
 	ASSERT(fd >= 0);
 	ASSERT_EQ(ts_mbap_send(fd, 3, 1, WIRE_READ, sizeof(WIRE_READ)));
-	for (u64 deadline = os_now_ms() + 2000; wire_counts(endpoint).frames[0] != 1 && os_now_ms() < deadline;)
-		(void)elk_endpoint_step(endpoint, 5);
+	for (u64 deadline = os_now_ms() + 2000; wire_counts(ts_ctx, endpoint).frames[0] != 1 && os_now_ms() < deadline;)
+		(void)elk_endpoint_step(ts_ctx, endpoint, 5);
 	for (u32 i = 0; i < 5; i++)	/* give a reply, if any, time to go out */
-		(void)elk_endpoint_step(endpoint, 5);
-	c = wire_counts(endpoint);
+		(void)elk_endpoint_step(ts_ctx, endpoint, 5);
+	c = wire_counts(ts_ctx, endpoint);
 	ASSERT_EQ(c.frames[0], 1);
 	ASSERT_EQ(c.frames[1], 0);
 	ASSERT_EQ(c.bytes[0], 12);

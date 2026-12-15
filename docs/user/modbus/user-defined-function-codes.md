@@ -126,12 +126,14 @@ static void status(void* user, elk_t* ctx, const char* device, const elk_call_t*
 	reply->len = 2;
 }
 
-static void* serve(void* server) { elk_endpoint_run(server); return NULL; }
+struct server { elk_t* ctx; const char* id; };
+
+static void* serve(void* arg) { struct server* s = arg; elk_endpoint_run(s->ctx, s->id); return NULL; }
 
 int main(void)
 {
 	elk_t* ctx = NULL;
-	elk_endpoint_t* server = NULL;
+	struct server server = { 0 };
 	elk_client_t* client = NULL;
 	elk_point_t point = { .name = "status", .id = { .modbus = { .space = ELK_HOLDING, .address = 0 } }, .type = ELK_TYPE_U16, .value.as_u16 = 1234 };
 	elk_endpoint_options_t so = elk_endpoint_options_defaults();
@@ -146,17 +148,19 @@ int main(void)
 	elk_device_add_point(ctx, "meter", &point);
 	elk_device_add_function(ctx, "meter", &(elk_function_t){ .name = "status", .id.modbus = 0x41, .fn = status });
 	so.port = co.port = 1502;                       /* the file asks the kernel for a free port */
-	elk_endpoint_create(ctx, &so, &server);
-	pthread_create(&thread, NULL, serve, server);   /* the server has its own thread ... */
+	so.id = "tcp";
+	elk_endpoint_create(ctx, &so);
+	server = (struct server){ ctx, so.id };
+	pthread_create(&thread, NULL, serve, &server);   /* the server has its own thread ... */
 
 	elk_client_open(&co, &client);               /* ... the client only knows host and port */
 	if (elk_client_request(client, &request) == ELK_OK)
 		printf("0x41 -> %d\n", (reply[0] << 8) | reply[1]);   /* 1234 */
 
 	elk_client_close(client);
-	elk_endpoint_stop(server);                     /* lock-free: any thread or a signal handler */
+	elk_endpoint_stop(ctx, server.id);                  /* lock-free: any thread or a signal handler */
 	pthread_join(thread, NULL);
-	elk_remove_endpoint(server);
+	elk_remove_endpoint(ctx, server.id);
 	elk_destroy(ctx);
 	return 0;
 }

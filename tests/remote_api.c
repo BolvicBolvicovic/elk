@@ -54,7 +54,7 @@ TEST(RemoteApiQueuesHostRequests)
 	elk_t*		other = NULL;
 	elk_client_options_t	o = elk_client_options_defaults();
 	elk_endpoint_options_t	so = elk_endpoint_options_defaults();
-	elk_endpoint_t*	silent = NULL;
+	const char*	silent = NULL;
 	elk_remote_info_t	info;
 	elk_point_t		reg = { .name = "reg", .id.modbus.space = ELK_HOLDING, .id.modbus.address = 7, .type = ELK_TYPE_U16 };
 	elk_point_t		bit = { .name = "bit", .id.modbus.space = ELK_COIL, .id.modbus.address = 6, .type = ELK_TYPE_BOOL };
@@ -74,7 +74,7 @@ TEST(RemoteApiQueuesHostRequests)
 	so.id = "ep";
 	so.port = ts_free_port();
 	ASSERT_EQ(so.port != 0);
-	ASSERT_EQ(elk_endpoint_create(other, &so, &silent), ELK_OK);
+	ASSERT_EQ(ts_endpoint_create(other, &so, &silent), ELK_OK);
 	o.port = so.port;
 	o.timeout_ms = 60000;
 	ASSERT_EQ(elk_context_add_remote(ts_ctx, "plc", &o, 1), ELK_OK);
@@ -115,7 +115,7 @@ static elk_t*
 plc_create(uint16_t* port)
 {
 	elk_t*			plc = NULL;
-	elk_endpoint_t*		endpoint = NULL;
+	const char*		endpoint = NULL;
 	elk_endpoint_options_t	so = elk_endpoint_options_defaults();
 	elk_point_t		reg = { .name = "reg", .id.modbus.space = ELK_HOLDING, .id.modbus.address = 3, .type = ELK_TYPE_U16 };
 
@@ -126,7 +126,7 @@ plc_create(uint16_t* port)
 	if (elk_add_device(plc, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "plc") != ELK_OK ||
 	    elk_device_add_point(plc, "plc", &reg) != ELK_OK ||
 	    elk_device_add_endpoint(plc, "plc", "ep") != ELK_OK ||
-	    elk_endpoint_create(plc, &so, &endpoint) != ELK_OK)
+	    ts_endpoint_create(plc, &so, &endpoint) != ELK_OK)
 	{
 		elk_destroy(plc);
 		return NULL;
@@ -219,7 +219,7 @@ static elk_t*
 typed_plc_create(uint16_t* port)
 {
 	elk_t*			plc = NULL;
-	elk_endpoint_t*		endpoint = NULL;
+	const char*		endpoint = NULL;
 	elk_endpoint_options_t	so = elk_endpoint_options_defaults();
 	elk_point_t		points[] = {
 		{ .name = "holding-10", .id.modbus = { ELK_HOLDING, 10 }, .type = ELK_TYPE_U32, .readable = true },
@@ -248,7 +248,7 @@ typed_plc_create(uint16_t* port)
 		}
 	}
 	if (elk_device_add_endpoint(plc, "plc", "ep") != ELK_OK ||
-	    elk_endpoint_create(plc, &so, &endpoint) != ELK_OK)
+	    ts_endpoint_create(plc, &so, &endpoint) != ELK_OK)
 	{
 		elk_destroy(plc);
 		return NULL;

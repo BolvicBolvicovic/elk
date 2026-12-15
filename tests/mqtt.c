@@ -69,7 +69,7 @@ start_context_with(mqtt_broker_t* b, const char* remote_options, const char* dev
 	char		text[8192];
 	char		error[256] = "";
 	elk_t*		ctx;
-	elk_endpoint_t*	ep = NULL;
+	const char*	ep = NULL;
 
 	snprintf(text, sizeof(text),
 		 "(endpoint \"ep\" (transport tcp) (address \"127.0.0.1\") (port %u))\n"
@@ -79,7 +79,7 @@ start_context_with(mqtt_broker_t* b, const char* remote_options, const char* dev
 	ASSERT_MSG(ctx != NULL, "%s", error);
 	if (!ctx)
 		return NULL;
-	ASSERT_EQ(elk_endpoint_create_from_config(ctx, &ep), ELK_OK);
+	ASSERT_EQ(ts_endpoint_create_from_config(ctx, &ep), ELK_OK);
 	return ctx;
 }
 

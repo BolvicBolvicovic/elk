@@ -25,7 +25,7 @@ elk_fault_t lag = elk_fault_defaults(ELK_FAULT_DELAY);
 
 lag.delay_ms = 800;
 lag.percent  = 30;                  /* three replies in ten */
-if (elk_endpoint_set_fault(endpoint, ELK_FAULT_DELAY, &lag) != ELK_OK)
+if (elk_endpoint_set_fault(ctx, endpoint, ELK_FAULT_DELAY, &lag) != ELK_OK)
 	fprintf(stderr, "error: %s\n", elk_last_error(ctx));
 
 elk_fault_t lose = elk_fault_defaults(ELK_FAULT_DROP);
@@ -33,9 +33,9 @@ elk_fault_t lose = elk_fault_defaults(ELK_FAULT_DROP);
 lose.percent = 0;                   /* a schedule replaces the percent */
 lose.schedule_count = 1;
 lose.schedule[0].count = 2;         /* the first two replies are lost, then all is well */
-elk_endpoint_set_fault(endpoint, ELK_FAULT_DROP, &lose);
+elk_endpoint_set_fault(ctx, endpoint, ELK_FAULT_DROP, &lose);
 
-elk_endpoint_clear_fault(endpoint, ELK_FAULT_DELAY);
+elk_endpoint_clear_fault(ctx, endpoint, ELK_FAULT_DELAY);
 ```
 
 `ELK_FAULT_RESTART` on an endpoint is not the `ELK_FAULT_RESTART` of a device. The device one is a power cycle of that device: it resets its points and machines and keeps the connection. The endpoint one has a `delay_ms` that is the down time, and it leaves the devices as they are. A device refuses a non-zero `delay_ms` with `ELK_ERR_INVALID`.

@@ -85,7 +85,7 @@ export class Elk {
 		}
 		const count = this.m._elk_config_endpoint_count(h);
 		for (let i = 0; i < count; i++) {
-			const rc = this.scratch(4, (out) => this.m._elk_endpoint_create_from_config_at(h, i, out));
+			const rc = this.m._elk_endpoint_create_from_config_at(h, i);
 			if (rc !== 0) throw new Error(this.error(h));
 		}
 	}
@@ -173,14 +173,14 @@ export class Elk {
 			this.m._elk_fault_defaults(f, kind);
 			if (percent !== undefined) this.m.HEAP32[(f + F.percent) >> 2] = percent;
 			if (delay_ms !== undefined) this.m.HEAP32[(f + F.delay_ms) >> 2] = delay_ms;
-			return this.m._elk_endpoint_set_fault(endpoint, kind, f);
+			return this.m._elk_endpoint_set_fault(h, endpoint, kind, f);
 		});
 		if (rc !== 0) throw new Error(this.error(h));
 	}
 
 	clearEndpointFault(index, kind) {
 		const { h, endpoint } = this.endpointAt(index);
-		if (this.m._elk_endpoint_clear_fault(endpoint, kind) !== 0)
+		if (this.m._elk_endpoint_clear_fault(h, endpoint, kind) !== 0)
 			throw new Error(this.error(h));
 	}
 
@@ -194,18 +194,18 @@ export class Elk {
 		for (const c of this.contexts) {
 			for (let i = 0, s; (s = m._elk_endpoint_at(c.h, i)); i++) {
 				servers.push(this.scratch(L.endpoint.size, (o) => {
-					m._elk_endpoint_options(s, o);
+					m._elk_endpoint_options(c.h, s, o);
 					const faults = [];
 					this.scratch(L.fault.size, (f) => {
 						for (let k = 0; k < L.faults.length; k++) {
 							this.m.HEAPU8.fill(0, f, f + L.fault.size);
-							if (!m._elk_endpoint_fault(s, k, f)) continue;
+							if (!m._elk_endpoint_fault(c.h, s, k, f)) continue;
 							faults.push({ kind: k, name: L.faults[k], percent: this.u32(f + L.fault.percent),
 								      scheduled: this.u32(f + L.fault.schedule_count) > 0,
 								      delay_ms: this.u32(f + L.fault.delay_ms) });
 						}
 					});
-					const metrics = this.scratch(32768, (b) => (m._elk_endpoint_metrics(s, b, 32768), this.str(b)));
+					const metrics = this.scratch(32768, (b) => (m._elk_endpoint_metrics(c.h, s, b, 32768), this.str(b)));
 					let requests = 0;
 					for (const [, n] of metrics.matchAll(/^elk_responses_total\{[^}]*\} (\d+)/gm)) requests += Number(n);
 					return {

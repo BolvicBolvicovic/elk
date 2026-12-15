@@ -138,7 +138,7 @@ rs485_server_attempt(elk_transport_t mode, const char* path, elk_rs485_t rs485, 
 		     const char* error_part)
 {
 	elk_t*		ctx = NULL;
-	elk_endpoint_t*	endpoint = NULL;
+	const char*	endpoint = NULL;
 	elk_endpoint_options_t	o = elk_endpoint_options_defaults();
 
 	ASSERT_EQ(elk_create(&ctx), ELK_OK);
@@ -150,8 +150,7 @@ rs485_server_attempt(elk_transport_t mode, const char* path, elk_rs485_t rs485, 
 	o.path  = path;
 	o.baud  = 19200;
 	o.rs485.mode = rs485;
-	ASSERT_EQ(elk_endpoint_create(ctx, &o, &endpoint), want);
-	DEFER(ts_defer_endpoint_close, &endpoint);
+	ASSERT_EQ(ts_endpoint_create(ctx, &o, &endpoint), want);
 	if (error_part)
 		ASSERT_MSG(strstr(elk_last_error(ctx), error_part) != NULL, "error: %s", elk_last_error(ctx));
 }
@@ -319,7 +318,7 @@ rts_server_exchange(elk_transport_t mode, const u8* request, u32 request_len)
 	pty_t			p = pty_open();
 	rts_bus_t		bus = { .drain = true };
 	elk_t*		ctx = NULL;
-	elk_endpoint_t*	endpoint = NULL;
+	const char*	endpoint = NULL;
 	elk_endpoint_options_t	o = elk_endpoint_options_defaults();
 	u64			t0;
 	u64			air_us;
@@ -337,8 +336,7 @@ rts_server_exchange(elk_transport_t mode, const u8* request, u32 request_len)
 	o.path  = p.name;
 	o.baud  = BUS_BAUD;
 	o.rs485 = bus_options(&bus);
-	ASSERT_EQ(elk_endpoint_create(ctx, &o, &endpoint), ELK_OK);
-	DEFER(ts_defer_endpoint_close, &endpoint);
+	ASSERT_EQ(ts_endpoint_create(ctx, &o, &endpoint), ELK_OK);
 	/* The line starts in the receive state. */
 	ASSERT_EQ(bus.count, 1);
 	ASSERT_EQ(bus.events[0].transmit, false);
@@ -347,7 +345,7 @@ rts_server_exchange(elk_transport_t mode, const u8* request, u32 request_len)
 	t0 = os_now_us();
 	while (bus.count < 3 &&
 	       os_now_us() - t0 < 3000000)
-		(void)elk_endpoint_step(endpoint, 5);
+		(void)elk_endpoint_step(ctx, endpoint, 5);
 	ASSERT_EQ(bus.count, 3);
 	ASSERT_EQ(bus.events[1].transmit, true);
 	ASSERT_EQ(bus.events[2].transmit, false);
@@ -361,7 +359,7 @@ rts_server_exchange(elk_transport_t mode, const u8* request, u32 request_len)
 		   (unsigned long long)(RTS_BEFORE_US + air_us + RTS_AFTER_US));
 	/* The endpoint is idle again and RTS stays released. */
 	for (u32 i = 0; i < 5; i++)
-		(void)elk_endpoint_step(endpoint, 5);
+		(void)elk_endpoint_step(ctx, endpoint, 5);
 	ASSERT_EQ(bus.count, 3);
 #endif
 }

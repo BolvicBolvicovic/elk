@@ -26,7 +26,7 @@ typedef struct fx_t fx_t;
 struct fx_t
 {
 	elk_t*		ctx;
-	elk_endpoint_t*	endpoint;
+	const char*	endpoint;
 	elk_transport_t		transport;
 	u16			port;
 	pthread_t		thread;
@@ -87,7 +87,7 @@ server_thread(void* arg)
 	fx_t* fx = arg;
 
 	while (!atomic_load(&fx->stop))
-		(void)elk_endpoint_step(fx->endpoint, 5);
+		(void)elk_endpoint_step(fx->ctx, fx->endpoint, 5);
 	return NULL;
 }
 
@@ -99,7 +99,7 @@ server_up(fx_t* fx)
 	o.id   = "ep";
 	o.transport = fx->transport;
 	o.port = fx->port;
-	elk_endpoint_create(fx->ctx, &o, &fx->endpoint);
+	ts_endpoint_create(fx->ctx, &o, &fx->endpoint);
 	if (!fx->endpoint)
 		return false;
 	atomic_store(&fx->stop, false);
@@ -118,7 +118,7 @@ server_down(fx_t* fx)
 		pthread_join(fx->thread, NULL);
 		fx->serving = false;
 	}
-	elk_remove_endpoint(fx->endpoint);
+	elk_remove_endpoint(fx->ctx, fx->endpoint);
 	fx->endpoint = NULL;
 }
 
@@ -541,14 +541,14 @@ serial_round_trip(elk_transport_t server_mode, elk_transport_t client_mode)
 	ASSERT_EQ(elk_device_add_point(ctx, "serial", &p), ELK_OK);
 	so.transport    = server_mode;
 	so.id      = "ep";
-	elk_endpoint_create(ctx, &so, &fixture.endpoint);
+	ts_endpoint_create(ctx, &so, &fixture.endpoint);
 	ASSERT_EQ(fixture.endpoint != NULL);
 	atomic_store(&fixture.stop, false);
 	fixture.serving = pthread_create(&fixture.thread, NULL, server_thread, &fixture) == 0;
 	ASSERT_EQ(fixture.serving);
 
 	co.transport       = client_mode;
-	co.path       = elk_endpoint_pty_name(fixture.endpoint);
+	co.path       = elk_endpoint_pty_name(ctx, fixture.endpoint);
 	co.timeout_ms = 2000;
 	elk_client_open(&co, &c);
 	DEFER(ts_defer_client_close, &c);

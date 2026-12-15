@@ -18,7 +18,7 @@ enum
 
 /* Host loop: ask what to wait on, poll() it, step without blocking. */
 static void
-host_wait_step(elk_t* ctx, elk_endpoint_t* endpoint)
+host_wait_step(elk_t* ctx, const char* endpoint)
 {
 	elk_poll_fd_t	fds[TABLE_MAX];
 	struct pollfd		p[TABLE_MAX];
@@ -26,7 +26,7 @@ host_wait_step(elk_t* ctx, elk_endpoint_t* endpoint)
 	int			timeout = -1;
 
 	if (endpoint)
-		ASSERT_EQ(elk_endpoint_poll_fds(endpoint, fds, TABLE_MAX, &n, &timeout), ELK_OK);
+		ASSERT_EQ(elk_endpoint_poll_fds(ctx, endpoint, fds, TABLE_MAX, &n, &timeout), ELK_OK);
 	else
 		ASSERT_EQ(elk_poll_fds(ctx, fds, TABLE_MAX, &n, &timeout), ELK_OK);
 	ASSERT(timeout >= 0 && timeout <= 1000);
@@ -36,13 +36,13 @@ host_wait_step(elk_t* ctx, elk_endpoint_t* endpoint)
 							  ((fds[i].events & ELK_POLL_OUT) ? POLLOUT : 0)) };
 	(void)poll(p, (nfds_t)n, timeout > 200 ? 200 : timeout);
 	if (endpoint)
-		(void)elk_endpoint_step(endpoint, 0);
+		(void)elk_endpoint_step(ctx, endpoint, 0);
 	else
 		(void)elk_step(ctx, 0);
 }
 
 static bool
-ask(int fd, elk_t* ctx, elk_endpoint_t* endpoint, uint16_t value)
+ask(int fd, elk_t* ctx, const char* endpoint, uint16_t value)
 {
 	const u8	req[] = { 0, 1, 0, 0, 0, 6, 1, 3, 0, 0, 0, 1 };
 	u8		rsp[11];
@@ -63,7 +63,7 @@ ask(int fd, elk_t* ctx, elk_endpoint_t* endpoint, uint16_t value)
 }
 
 static elk_t*
-make(elk_endpoint_t** endpoints, uint16_t* ports, int count)
+make(const char** endpoints, uint16_t* ports, int count)
 {
 	elk_t*		ctx;
 	elk_point_t		pt = { .name = "pt", .id.modbus.space = ELK_HOLDING, .id.modbus.address = 0, .type = ELK_TYPE_U16, .value.as_u16 = 0x1234, .readable = true };
@@ -81,14 +81,14 @@ make(elk_endpoint_t** endpoints, uint16_t* ports, int count)
 		ports[i] = ts_free_port();
 		o.id     = id;
 		o.port   = ports[i];
-		elk_endpoint_create(ctx, &o, &endpoints[i]);
+		ts_endpoint_create(ctx, &o, &endpoints[i]);
 	}
 	return ctx;
 }
 
 TEST(PollFdsServerServesAClient)
 {
-	elk_endpoint_t*	s[1];
+	const char*	s[1];
 	uint16_t		port[1];
 	elk_t*		ctx = make(s, port, 1);
 	elk_poll_fd_t	fds[TABLE_MAX];
@@ -98,23 +98,23 @@ TEST(PollFdsServerServesAClient)
 
 	DEFER(ts_defer_destroy, &ctx);
 	ASSERT(s[0] != NULL);
-	ASSERT_EQ(elk_endpoint_poll_fds(s[0], fds, TABLE_MAX, &n, &timeout), ELK_OK);
+	ASSERT_EQ(elk_endpoint_poll_fds(ctx, s[0], fds, TABLE_MAX, &n, &timeout), ELK_OK);
 	ASSERT_EQ(n, 1);
 	ASSERT_EQ(fds[0].events, ELK_POLL_IN);
 	ASSERT(timeout > 0 && timeout <= 1000);
-	ASSERT_EQ(elk_endpoint_poll_fds(s[0], NULL, 0, &n, &timeout), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_endpoint_poll_fds(ctx, s[0], NULL, 0, &n, &timeout), ELK_ERR_INVALID);
 	ASSERT_EQ(n, 1);
 	fd = ts_connect_loopback(port[0], AF_INET, 1000);
 	DEFER(ts_defer_close_fd, &fd);
 	ASSERT(fd >= 0);
 	ASSERT(ask(fd, ctx, s[0], 0x1234));
-	ASSERT_EQ(elk_endpoint_poll_fds(s[0], fds, TABLE_MAX, &n, &timeout), ELK_OK);
+	ASSERT_EQ(elk_endpoint_poll_fds(ctx, s[0], fds, TABLE_MAX, &n, &timeout), ELK_OK);
 	ASSERT_EQ(n, 2);	/* listener and the client connection */
 }
 
 TEST(PollFdsContextServesTwoServers)
 {
-	elk_endpoint_t*	s[2];
+	const char*	s[2];
 	uint16_t		port[2];
 	elk_t*		ctx = make(s, port, 2);
 	elk_poll_fd_t	fds[TABLE_MAX];
@@ -139,7 +139,7 @@ TEST(PollFdsContextServesTwoServers)
 
 TEST(PollFdsStopMeansStepNow)
 {
-	elk_endpoint_t*	s[1];
+	const char*	s[1];
 	uint16_t		port[1];
 	elk_t*		ctx = make(s, port, 1);
 	elk_poll_fd_t	fds[TABLE_MAX];
@@ -160,7 +160,7 @@ TEST(PollFdsStopMeansStepNow)
  * elk_run() ticks them; a lone endpoint step does not tick devices and keeps its own deadline. */
 TEST(PollFdsWithDevicesWakesEveryFrame)
 {
-	elk_endpoint_t*	s[1];
+	const char*	s[1];
 	uint16_t	port[1];
 	elk_t*		ctx = make(s, port, 1);
 	elk_poll_fd_t	fds[TABLE_MAX];
@@ -171,6 +171,6 @@ TEST(PollFdsWithDevicesWakesEveryFrame)
 	ASSERT_EQ(elk_poll_fds(ctx, fds, TABLE_MAX, &n, &timeout), ELK_OK);
 	ASSERT_EQ(n, 1);
 	ASSERT_MSG(timeout > 0 && timeout <= 10, "timeout %d", timeout);
-	ASSERT_EQ(elk_endpoint_poll_fds(s[0], fds, TABLE_MAX, &n, &timeout), ELK_OK);
+	ASSERT_EQ(elk_endpoint_poll_fds(ctx, s[0], fds, TABLE_MAX, &n, &timeout), ELK_OK);
 	ASSERT_MSG(timeout > 10, "timeout %d", timeout);
 }

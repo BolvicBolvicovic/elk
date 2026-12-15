@@ -18,18 +18,14 @@ needs. A program of your own installs no signal handlers unless you ask:
 #include <stdio.h>
 #include "elk.h"
 
-/* The signal handler of the library stops the server stored here. It must be a global. */
-static elk_endpoint_t* volatile running_server = NULL;
+/* The signal handler of the library reads the context from here. It must be a global. */
+static elk_t* volatile running_ctx = NULL;
 
 int
 main(void)
 {
 	elk_t* ctx = NULL;
-	elk_endpoint_t* server = NULL;
-
-	/* From now on SIGINT (Ctrl-C) and SIGTERM (what `docker stop` sends) stop the server that
-	 * is stored in running_server. Call this once, before creating the server. */
-	elk_stop_on_signals(&running_server);
+	const char* server = NULL;
 
 	if (elk_create(&ctx) != ELK_OK)
 	{
@@ -43,19 +39,25 @@ main(void)
 	}
 
 	/* The endpoint of station.scm: Modbus TCP on 127.0.0.1:1502. */
-	if (elk_endpoint_create_from_config(ctx, &server) != ELK_OK)
+	if (elk_endpoint_create_from_config(ctx) != ELK_OK)
 	{
 		fprintf(stderr, "error: %s\n", elk_last_error(ctx));
 		return 1;
 	}
-	running_server = server; /* the signals can stop it now */
+
+	server = elk_endpoint_at(ctx, 0);
+
+	/* From now on SIGINT (Ctrl-C) and SIGTERM (what `docker stop` sends) stop the server
+	 * with that id, in the context stored in running_ctx. Call this once. */
+	elk_stop_on_signals(&running_ctx, server);
+	running_ctx = ctx; /* the signals can stop it now */
 
 	/* After a signal, elk_endpoint_step() returns ELK_STEP_DONE and the loop ends. */
-	while (elk_endpoint_step(server, 100) == ELK_STEP_CONTINUE)
+	while (elk_endpoint_step(ctx, server, 100) == ELK_STEP_CONTINUE)
 	{
 	}
 
-	running_server = NULL;
+	running_ctx = NULL;
 	elk_destroy(ctx); /* closes the server and frees everything */
 	printf("stopped cleanly\n");
 	return 0;
@@ -84,7 +86,7 @@ with elk.Context() as ctx:
 print("stopped cleanly")
 ```
 
-- **C.** @ref elk_stop_on_signals "elk_stop_on_signals()" makes SIGINT and SIGTERM stop the server whose address is in the variable you give it. The variable must be a global, and it must stay valid as long as the process runs. @ref elk_destroy "elk_destroy()" closes the server and frees everything.
+- **C.** @ref elk_stop_on_signals "elk_stop_on_signals()" makes SIGINT and SIGTERM stop the server whose id you give it, in the context held by the variable you also give. The variable must be a global, and it must stay valid as long as the process runs. @ref elk_destroy "elk_destroy()" closes the server and frees everything.
 - **Python.** The script sets an event when a signal arrives, and leaving the `with` blocks closes the server, then the context. Stop your own threads before the context is closed.
 
 Press Ctrl-C, or run `kill -TERM` on the process: each prints `stopped cleanly`, and the library logs
@@ -127,7 +129,7 @@ int
 main(void)
 {
 	elk_t* ctx = NULL;
-	elk_endpoint_t* server = NULL;
+	const char* server = NULL;
 
 	if (elk_create(&ctx) != ELK_OK)
 	{
@@ -141,11 +143,13 @@ main(void)
 	}
 
 	/* The endpoint of station.scm: Modbus TCP on 127.0.0.1:1502. */
-	if (elk_endpoint_create_from_config(ctx, &server) != ELK_OK)
+	if (elk_endpoint_create_from_config(ctx) != ELK_OK)
 	{
 		fprintf(stderr, "error: %s\n", elk_last_error(ctx));
 		return 1;
 	}
+
+	server = elk_endpoint_at(ctx, 0);
 
 	pthread_t counter;
 
@@ -156,7 +160,7 @@ main(void)
 	}
 
 	/* This thread only serves. Press Ctrl-C to stop the whole program. */
-	while (elk_endpoint_step(server, 100) == ELK_STEP_CONTINUE)
+	while (elk_endpoint_step(ctx, server, 100) == ELK_STEP_CONTINUE)
 	{
 	}
 

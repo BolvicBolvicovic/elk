@@ -124,9 +124,10 @@ elk_device_remove_endpoint(elk_t* ctx, const char* device, const char* id)
 }
 
 const char*
-elk_endpoint_device_at(const elk_endpoint_t* endpoint, size_t index)
+elk_endpoint_device_at(elk_t* ctx, const char* name, size_t index)
 {
-	LOCK(endpoint ? endpoint->ctx : NULL);
+	LOCK(ctx);
+	const elk_endpoint_t*	endpoint = find_endpoint_named(ctx, name);
 
 	return endpoint && endpoint->in_use && index < endpoint->device_count ? endpoint->devices[index]->name : NULL;
 }
