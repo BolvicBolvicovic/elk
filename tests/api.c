@@ -476,7 +476,7 @@ TEST(ApiBuildAppliesTheChecksOfAConfig)
 {
 	const char*		endpoints[] = { "ep", "ep-typo" };
 	elk_point_t		points[2] = { holding(0, 1), holding(1, 2) };
-	elk_custom_fault_t	faults[2] = { elk_custom_fault_defaults(), elk_custom_fault_defaults() };
+	elk_custom_fault_t	faults[2] = { { 0 }, { 0 } };
 	elk_device_options_t	devices[2] = {
 		{ .name = "a", .id.modbus.address = 1, .endpoints = endpoints, .endpoint_count = 1 },
 		{ .name = "b", .id.modbus.address = 2, .endpoints = endpoints, .endpoint_count = 1 },
@@ -671,7 +671,7 @@ TEST(ApiBuildNamesAnInvalidFunction)
 TEST(ApiBuildDeclaresCustomFaults)
 {
 	elk_t*			ctx = NULL;
-	elk_custom_fault_t	fault = elk_custom_fault_defaults();
+	elk_custom_fault_t	fault = { 0 };
 	elk_custom_fault_t	got;
 	const elk_device_options_t device = {
 		.name = "d",
@@ -693,7 +693,7 @@ TEST(ApiBuildDeclaresCustomFaults)
 TEST(ApiBuildNamesAnInvalidCustomFault)
 {
 	elk_t*			ctx = NULL;
-	elk_custom_fault_t	fault = elk_custom_fault_defaults();	/* no handler */
+	elk_custom_fault_t	fault = { 0 };	/* no handler */
 	const elk_device_options_t device = {
 		.name = "d",
 		.custom_faults = &fault,

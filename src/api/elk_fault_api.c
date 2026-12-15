@@ -4,13 +4,6 @@
  */
 #include "api/elk_internal.h"
 
-elk_fault_t
-elk_fault_defaults(elk_fault_kind_t kind)
-{
-	(void)kind;
-	return (elk_fault_t){ .percent = 100, .mode = ELK_CORRUPT_PDU };
-}
-
 /* Maps the public fault of one kind onto a fault_t, checking what does not depend on a mode. */
 static elk_result_t
 fault_from_public(elk_t* ctx, elk_fault_kind_t kind, const elk_fault_t* in, fault_t* fault)
@@ -32,7 +25,7 @@ fault_from_public(elk_t* ctx, elk_fault_kind_t kind, const elk_fault_t* in, faul
 	*fault = (fault_t){ 0 };
 	fault->delay_ms       = in->delay_ms;
 	fault->error_code = in->code;
-	fault->percent        = in->schedule_count != 0 ? 100 : in->percent;
+	fault->percent        = in->schedule_count != 0 || in->percent == 0 ? 100 : in->percent;
 	fault->corrupt_mode   = kind == ELK_FAULT_CORRUPT ? (fault_corrupt_mode_t)(in->mode + 1) :
 				FAULT_CORRUPT_NONE;
 	for (u32 i = 0; i < in->schedule_count; i++)
@@ -272,16 +265,6 @@ custom_fault_trampoline(void* user, device_t* dev, const fault_target_t* in_targ
 	return holder->fn(holder->user, dev->owner, dev->name, &target, &access, fired) == ELK_OK;
 }
 
-elk_custom_fault_t
-elk_custom_fault_defaults(void)
-{
-	elk_custom_fault_t out = { 0 };
-
-	out.percent = 100;
-	out.fire    = 1;
-	return out;
-}
-
 elk_result_t
 elk_device_set_custom_fault(elk_t* ctx, const char* device, const elk_custom_fault_t* in)
 {
@@ -309,9 +292,9 @@ elk_device_set_custom_fault(elk_t* ctx, const char* device, const elk_custom_fau
 	if ((unsigned)in->target.kind >= ELK_FAULT_TARGET_COUNT)
 		return fail(ctx, ELK_ERR_INVALID, "invalid custom fault target kind");
 	memcpy(fault.name, in->name, sizeof(fault.name));
-	fault.percent        = in->percent;
+	fault.percent        = in->percent == 0 ? 100 : in->percent;
 	fault.every          = in->every;
-	fault.fire           = in->fire;
+	fault.fire           = in->fire == 0 ? 1 : in->fire;
 	fault.schedule_count = (u8)in->schedule_count;
 	for (u32 i = 0; i < in->schedule_count; i++)
 	{

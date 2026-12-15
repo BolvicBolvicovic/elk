@@ -336,7 +336,7 @@ TEST(RestartRevivesAStoppedEndpointAndRefusesWhatIsNotOne)
 TEST(EndpointHeldClosedByARestartFaultIsDownUntilItReopens)
 {
 	const char*	e;
-	elk_fault_t	fault = elk_fault_defaults(ELK_FAULT_RESTART);
+	elk_fault_t	fault = { 0 };
 	elk_endpoint_options_t o;
 	elk_health_t	h;
 	seen_t		seen = { 0 };
@@ -574,7 +574,7 @@ http_get_stepping(elk_t* ctx, u16 port, const char* path, char* out, size_t cap)
 TEST(ReadyzAndMetricsReportNotReadyWhileARestartFaultHoldsTheEndpointDown)
 {
 	const char*	e;
-	elk_fault_t	fault = elk_fault_defaults(ELK_FAULT_RESTART);
+	elk_fault_t	fault = { 0 };
 	elk_endpoint_options_t o = elk_endpoint_options_defaults();
 	const u8	request[] = { 3, 0, 0, 0, 1 };
 	char		body[4096];

@@ -55,8 +55,9 @@ pump(elk_t* ctx, const char* endpoint, u32 ms)
 static elk_fault_t
 fault(elk_fault_kind_t kind, u32 percent)
 {
-	elk_fault_t f = elk_fault_defaults(kind);
+	elk_fault_t f = { 0 };
 
+	(void)kind;
 	f.percent = percent;
 	return f;
 }
@@ -460,7 +461,7 @@ TEST(LinkRestartOnTheSerialLineGoesSilentThenAnswersAgain)
 TEST(LinkScheduleFiresOnExactlyTheFirstReplies)
 {
 	const char*	endpoint;
-	elk_fault_t	f = elk_fault_defaults(ELK_FAULT_DROP);
+	elk_fault_t	f = { 0 };
 	u8		reply[TCP_REPLY_LEN];
 	u16		port;
 	int		fd;

@@ -131,10 +131,10 @@ A lag follows either a constant (`.target`) or another point. The followed point
 
 A fault changes what the device does with an answer. The answer can arrive late, never arrive, become an error or be corrupted. The fault can also close the connection, restart the device or make the sensors fail.
 
-An @ref elk_fault_t "elk_fault_t" has the options of the config `(fault ...)` form ([reference](../config/faults/index.md)). We start from @ref elk_fault_defaults "elk_fault_defaults()" and set what the kind needs:
+An @ref elk_fault_t "elk_fault_t" has the options of the config `(fault ...)` form ([reference](../config/faults/index.md)). We start from a zeroed struct and set what the kind needs:
 
 ```c
-elk_fault_t busy = elk_fault_defaults(ELK_FAULT_ERROR);
+elk_fault_t busy = { 0 };
 
 busy.code = 6;      /* server device busy */
 busy.percent = 30;  /* three answers in ten */
@@ -162,7 +162,7 @@ An @ref elk_custom_fault_t "elk_custom_fault_t" has these parts:
 - a target: the whole device, or one point;
 - the handler `fn`, with our own `user` pointer.
 
-We start from @ref elk_custom_fault_defaults "elk_custom_fault_defaults()". The example below keeps holding 1 at the value of holding 0, except while the fault fires: then holding 1 holds a frozen value.
+We start from a zeroed struct. The example below keeps holding 1 at the value of holding 0, except while the fault fires: then holding 1 holds a frozen value.
 
 ```c
 typedef struct { uint16_t frozen; } station_t;
@@ -184,7 +184,7 @@ decouple(void* user, elk_t* ctx, const char* device, const elk_fault_target_t* t
 }
 
 static station_t station = { .frozen = 777 };
-elk_custom_fault_t fault = elk_custom_fault_defaults();
+elk_custom_fault_t fault = { 0 };
 
 snprintf(fault.name, sizeof(fault.name), "decouple");
 fault.target.kind          = ELK_FAULT_TARGET_POINT;

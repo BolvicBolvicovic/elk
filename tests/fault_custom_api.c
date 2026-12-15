@@ -63,7 +63,7 @@ record_fn(void* user, elk_t* ctx, const char* device, const elk_fault_target_t* 
 	  const elk_access_t* access, bool fired)
 {
 	seen_t*			seen  = user;
-	elk_custom_fault_t	other = elk_custom_fault_defaults();
+	elk_custom_fault_t	other = { 0 };
 
 	seen->calls++;
 	seen->fired_calls += fired ? 1 : 0;
@@ -80,7 +80,7 @@ record_fn(void* user, elk_t* ctx, const char* device, const elk_fault_target_t* 
 static elk_custom_fault_t
 custom(const char* name, elk_fault_fn fn, void* user)
 {
-	elk_custom_fault_t f = elk_custom_fault_defaults();
+	elk_custom_fault_t f = { 0 };
 
 	snprintf(f.name, sizeof(f.name), "%s", name);
 	f.fn   = fn;
@@ -90,10 +90,19 @@ custom(const char* name, elk_fault_fn fn, void* user)
 
 TEST(CustomFaultApiDefaults)
 {
-	elk_custom_fault_t f = elk_custom_fault_defaults();
+	seen_t			seen = { 0 };
+	elk_custom_fault_t	f = custom("zero", record_fn, &seen);
+	elk_custom_fault_t	back = { 0 };
 
-	ASSERT_EQ(f.percent, 100);
-	ASSERT_EQ(f.fire, 1);
+	ASSERT_EQ(four_registers(ts_ctx), true);
+	/* percent 0 means 100 and fire 0 means 1; the stored fault reports the effective values. */
+	ASSERT_EQ(f.percent, 0);
+	ASSERT_EQ(f.fire, 0);
+	ASSERT_EQ(elk_device_set_custom_fault(ts_ctx, "faults", &f), ELK_OK);
+	ASSERT_EQ(elk_device_custom_fault_at(ts_ctx, "faults", 0, &back), true);
+	ASSERT_EQ(back.percent, 100);
+	ASSERT_EQ(back.fire, 1);
+	f = (elk_custom_fault_t){ 0 };
 	ASSERT_EQ(f.every, 0);
 	ASSERT_EQ(f.schedule_count, 0);
 	ASSERT_EQ(f.fc_count, 0);

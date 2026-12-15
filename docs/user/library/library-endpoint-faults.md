@@ -21,14 +21,14 @@ Any other kind (`error`, `sensor-disconnect`) is a device fault, and is refused 
 Here is how we set and clear them:
 
 ```c
-elk_fault_t lag = elk_fault_defaults(ELK_FAULT_DELAY);
+elk_fault_t lag = { 0 };
 
 lag.delay_ms = 800;
 lag.percent  = 30;                  /* three replies in ten */
 if (elk_endpoint_set_fault(ctx, endpoint, ELK_FAULT_DELAY, &lag) != ELK_OK)
 	fprintf(stderr, "error: %s\n", elk_last_error(ctx));
 
-elk_fault_t lose = elk_fault_defaults(ELK_FAULT_DROP);
+elk_fault_t lose = { 0 };
 
 lose.percent = 0;                   /* a schedule replaces the percent */
 lose.schedule_count = 1;
