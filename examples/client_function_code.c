@@ -60,7 +60,7 @@ status(void* user, elk_t* ctx, const char* device, const elk_call_t* call, elk_r
 	reply->len     = 2;
 }
 
-/* What the server thread runs. */
+/** @brief What the server thread runs: the context and the id of its endpoint. */
 struct server
 {
 	elk_t*		ctx;
