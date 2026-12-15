@@ -223,7 +223,7 @@ main(void)
 	elk_client_t* plc = NULL;
 
 	/* The client defaults are TCP to 127.0.0.1:1502, the address of the server of this step. */
-	elk_client_options_t options = elk_client_options_defaults();
+	elk_client_options_t options = { 0 };
 
 	if (elk_client_open(&options, &plc) != ELK_OK)
 	{

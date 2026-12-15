@@ -120,7 +120,7 @@ TEST(ApiZeroedEndpointOptionsAreTheDefaults)
 
 TEST(ApiResultAndModeNames)
 {
-	elk_client_options_t	c = elk_client_options_defaults();
+	elk_client_options_t	c = { 0 };
 	elk_client_t*	client = NULL;
 
 	ASSERT_EQ(elk_result_name(ELK_OK), "ELK_OK");
@@ -584,7 +584,7 @@ TEST(ApiEndpointRejectsASerialDeviceInUse)
 TEST(ApiBuildDeclaresRemotes)
 {
 	elk_t*			ctx = NULL;
-	elk_client_options_t	options = ELK_CLIENT_OPTIONS_INIT(.port = 4242);
+	elk_client_options_t	options = { .port = 4242 };
 	elk_remote_options_t	remote = { 0 };
 	const elk_options_t	desc = { .remotes = &remote, .remote_count = 1 };
 	elk_remote_info_t	info;
@@ -602,7 +602,7 @@ TEST(ApiBuildDeclaresRemotes)
 TEST(ApiBuildDeclaresAGateway)
 {
 	elk_t*				ctx = NULL;
-	elk_client_options_t		options = ELK_CLIENT_OPTIONS_INIT(.port = 4242);
+	elk_client_options_t		options = { .port = 4242 };
 	elk_remote_options_t		remote = { .name = "plc", .options = options, .unit_id = 1 };
 	const elk_device_options_t	device = {
 		.name = "gw",
@@ -714,7 +714,7 @@ TEST(ApiBuildNamesAnInvalidCustomFault)
 TEST(ApiBuildNamesAnInvalidRemote)
 {
 	elk_t*			ctx = NULL;
-	elk_client_options_t	options = ELK_CLIENT_OPTIONS_INIT(.port = 4242);
+	elk_client_options_t	options = { .port = 4242 };
 	elk_remote_options_t	remote = { 0 };
 	const elk_options_t	desc = { .remotes = &remote, .remote_count = 1 };
 
@@ -768,7 +768,7 @@ TEST(ApiBuildNamesAFailingPointByName)
 TEST(ApiBuildKeepsTheCodeOfAFailedRemote)
 {
 	elk_t*			ctx = NULL;
-	elk_client_options_t	options = ELK_CLIENT_OPTIONS_INIT(.port = 4242, .tls_enabled = true);
+	elk_client_options_t	options = { .port = 4242, .tls_enabled = true };
 	elk_remote_options_t	remote = { .name = "plc", .unit_id = 1 };
 	const elk_options_t	desc = { .remotes = &remote, .remote_count = 1 };
 
@@ -2863,7 +2863,7 @@ TEST(ApiRemovedDevicesAreReusedAndStartClean)
 
 TEST(ApiRemoveRemoteKeepsTheOthersAndRefusesWhileADeviceUsesIt)
 {
-	elk_client_options_t	co      = elk_client_options_defaults();
+	elk_client_options_t	co      = { 0 };
 	elk_remote_info_t	info;
 	elk_device_info_t	dinfo;
 

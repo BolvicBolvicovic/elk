@@ -8,10 +8,10 @@ An @ref elk_client_t "elk_client_t" is independent of every @ref elk_t "elk_t" a
 
 ## Open a client
 
-We start from @ref elk_client_options_defaults "elk_client_options_defaults()" (TCP to `127.0.0.1:1502`, 1000 ms timeout, no retries), change what we need and open the client:
+We start from a zeroed @ref elk_client_options_t "elk_client_options_t" (TCP to `127.0.0.1:1502`, 1000 ms timeout, no retries), change what we need and open the client:
 
 ```c
-elk_client_options_t o = elk_client_options_defaults();
+elk_client_options_t o = { 0 };
 o.transport  = ELK_TRANSPORT_RTU_TCP;   /* or TCP, UDP, RTU_UDP, ASCII_TCP, ASCII_UDP */
 o.address    = "192.168.1.20";        /* an IP address or a host name */
 o.port       = 502;
@@ -192,7 +192,7 @@ It never applies before the first byte, because a slow device is `timeout_ms`'s 
 We set `tls_enabled` to talk Modbus TCP over TLS. The transport is `ELK_TRANSPORT_TCP`, or `ELK_TRANSPORT_MQTT` for a broker, and port 0 then means 802 (8883 for MQTT). The handshake runs when the connection is made, within `timeout_ms`, and verifies the server by default:
 
 ```c
-elk_client_options_t o = elk_client_options_defaults();
+elk_client_options_t o = { 0 };
 o.tls_enabled   = true;
 o.port          = 802;
 o.address      = "plc.example";          /* also the name the certificate must carry (and the SNI) */
@@ -206,7 +206,7 @@ o.tls_key_file  = "client.key";           /* NULL when the key is in tls_cert_fi
 | `tls_ca_file` | PEM file of the trusted CA(s); NULL uses the system trust store |
 | `tls_cert_file`, `tls_key_file` | the client certificate and key to present (mutual TLS) |
 | `tls_server_name` | the name the server certificate must carry, also sent as SNI; NULL uses `address`. An IP literal is checked against the certificate's IP addresses |
-| `tls_verify` | true by default; false accepts any certificate and any name (no protection against an impostor) |
+| `tls_insecure` | false by default (the server is verified); true accepts any certificate and any name (no protection against an impostor) |
 
 TLS 1.2 and 1.3 are used.
 

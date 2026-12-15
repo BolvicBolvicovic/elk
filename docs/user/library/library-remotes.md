@@ -11,7 +11,7 @@ We declare a remote in a config file with a `(remote ...)` form, or in code with
 ## Declare a remote
 
 ```c
-elk_client_options_t o = elk_client_options_defaults();
+elk_client_options_t o = { 0 };
 o.address    = "192.168.1.20";   /* an IP address: a name would be resolved while the servers wait */
 o.port       = 502;
 o.timeout_ms = 500;
@@ -31,7 +31,7 @@ We declare the remote before we load a config that uses it. The actions of the f
 It takes no Modbus client options (no unit, timeout, TLS or serial line), so we set only `address` and `port`:
 
 ```c
-elk_client_options_t o = elk_client_options_defaults();
+elk_client_options_t o = { 0 };
 o.transport = ELK_TRANSPORT_MQTT;
 o.address = "127.0.0.1";
 o.port    = 1883;

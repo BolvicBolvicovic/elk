@@ -206,7 +206,7 @@ fx_stop(void* arg)
 static elk_client_t*
 client_for(const fx_t* fx, uint32_t retries)
 {
-	elk_client_options_t o      = elk_client_options_defaults();
+	elk_client_options_t o      = { 0 };
 	elk_client_t*	client = NULL;
 
 	o.transport       = fx->transport;
@@ -286,11 +286,7 @@ exercise_all_calls(elk_client_t* c)
 
 TEST(ClientOptionsAndOpenErrors)
 {
-	elk_client_options_t o = elk_client_options_defaults();
-
-	ASSERT_EQ(o.transport == ELK_TRANSPORT_TCP && o.port == 1502 && strcmp(o.address, "127.0.0.1") == 0);
-	ASSERT_EQ(o.timeout_ms == 1000 && o.retries == 0 && o.data_bits == 8 && o.stop_bits == 1);
-	ASSERT_EQ(o.byte_timeout_ms == 0 && !o.tls_enabled && o.tls_verify && o.tls_ca_file == NULL);
+	elk_client_options_t o = { 0 };
 
 	ASSERT_EQ(elk_client_open(NULL, &(elk_client_t*){ NULL }) != ELK_OK);
 	ASSERT_EQ(strlen(elk_last_error(NULL)) > 0);
@@ -300,9 +296,6 @@ TEST(ClientOptionsAndOpenErrors)
 	ASSERT_EQ(strstr(elk_last_error(NULL), "not an ip!") != NULL);
 	o.address = "127.0.0.1";
 
-	o.port = 0;
-	ASSERT_EQ(elk_client_open(&o, &(elk_client_t*){ NULL }) != ELK_OK);
-	o.port = 1502;
 
 	o.transport = ELK_TRANSPORT_RTU_PTY;
 	ASSERT_EQ(elk_client_open(&o, &(elk_client_t*){ NULL }) != ELK_OK);
@@ -336,7 +329,7 @@ TEST(ClientOptionsAndOpenErrors)
 
 TEST(ClientArgumentChecks)
 {
-	elk_client_options_t o = elk_client_options_defaults();
+	elk_client_options_t o = { 0 };
 	elk_client_t*	c = NULL;
 	uint16_t		regs[200];
 	uint8_t			bits[2100];
@@ -524,7 +517,7 @@ serial_round_trip(elk_transport_t server_mode, elk_transport_t client_mode)
 	elk_t*		ctx = NULL;
 	elk_point_t		p = { .name = "p", .id.modbus.space = ELK_HOLDING, .id.modbus.address = 0, .type = ELK_TYPE_U16, .value.as_u16 = 4242, .readable = true };
 	elk_endpoint_options_t so = { 0 };
-	elk_client_options_t co = elk_client_options_defaults();
+	elk_client_options_t co = { 0 };
 	elk_client_t*	c = NULL;
 	uint16_t		regs[2];
 	uint16_t		w = 77;
@@ -578,7 +571,7 @@ TEST(ClientSerialAsciiOverPty)
 #ifndef _WIN32	/* serial ports and PTYs do not exist on Windows */
 TEST(ClientSerialDeviceMissing)
 {
-	elk_client_options_t o = elk_client_options_defaults();
+	elk_client_options_t o = { 0 };
 	elk_client_t*	c;
 
 	o.transport = ELK_TRANSPORT_RTU_DEVICE;

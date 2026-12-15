@@ -187,7 +187,7 @@ proxy_stop(void* arg)
 static elk_client_t*
 mqtt_client_retaining(const mqtt_broker_t* b, const char* id, bool retain)
 {
-	elk_client_options_t	o = elk_client_options_defaults();
+	elk_client_options_t	o = { 0 };
 	elk_client_t*		c = NULL;
 
 	o.transport  = ELK_TRANSPORT_MQTT;
@@ -202,7 +202,7 @@ mqtt_client_retaining(const mqtt_broker_t* b, const char* id, bool retain)
 static elk_client_t*
 mqtt_client_as(const mqtt_broker_t* b, const char* user, const char* pass)
 {
-	elk_client_options_t	o = elk_client_options_defaults();
+	elk_client_options_t	o = { 0 };
 	elk_client_t*		c = NULL;
 
 	o.transport  = ELK_TRANSPORT_MQTT;
@@ -411,7 +411,7 @@ TEST(MqttClientRefusesWhatDoesNotFit)
 	/* And a topic alone is no target for a Modbus client. */
 	{
 		elk_client_t* modbus = NULL;
-		elk_client_options_t o = elk_client_options_defaults();
+		elk_client_options_t o = { 0 };
 
 		ASSERT_EQ(elk_client_open(&o, &modbus), ELK_OK);
 		DEFER(ts_defer_client_close, &modbus);
@@ -441,7 +441,7 @@ TEST(MqttClientSendsItsCredentialsAndReportsARefusal)
 {
 	mqtt_broker_t		b = { .want_user = "operator", .want_pass = "s3cret" };
 	elk_client_t*		c;
-	elk_client_options_t	o = elk_client_options_defaults();
+	elk_client_options_t	o = { 0 };
 	elk_value_t		v;
 	elk_target_t		t = topic_target("plant/a", ELK_TYPE_U16);
 
@@ -510,7 +510,7 @@ TEST(MqttClientTalksTlsAndChecksTheServer)
 {
 	mqtt_broker_t		b = { 0 };
 	tls_proxy_t		proxy = { .fd = -1 };
-	elk_client_options_t	o = elk_client_options_defaults();
+	elk_client_options_t	o = { 0 };
 	elk_client_t*		c = NULL;
 	elk_value_t		v;
 	elk_target_t		t = topic_target("plant/a", ELK_TYPE_U16);
@@ -543,7 +543,7 @@ TEST(MqttClientTalksTlsAndChecksTheServer)
 
 TEST(MqttClientNeedsABroker)
 {
-	elk_client_options_t	o = elk_client_options_defaults();
+	elk_client_options_t	o = { 0 };
 	elk_client_t*		c = NULL;
 	elk_value_t		v;
 	elk_target_t		t = topic_target("plant/a", ELK_TYPE_U16);
@@ -722,7 +722,7 @@ TEST(MqttSubscribeRefusesWhatCannotBeServed)
 	mqtt_broker_t	b = { .refuse_subscribe = true };
 	elk_client_t*	c;
 	elk_client_t*	modbus = NULL;
-	elk_client_options_t o = elk_client_options_defaults();
+	elk_client_options_t o = { 0 };
 	elk_mailbox_t*	mb = NULL;
 	elk_message_t	m;
 	elk_target_t	t = filter_target("plant/n", ELK_TYPE_U16);

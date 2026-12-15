@@ -163,7 +163,7 @@ struct elk_remote_options_t
 };
 ```
 
-We start `options` from `ELK_CLIENT_OPTIONS_INIT(...)` (or `elk_client_options_defaults()`), listing the fields to change as for the endpoint initializer, or we set them afterwards. Network transports need an IP literal as address.
+We start `options` from a zeroed `elk_client_options_t` (or list the fields in the initializer), and set the transport and its fields. Network transports need an IP literal as address.
 
 Remotes are declared before the endpoints and connect lazily, so a build never waits for a PLC.
 

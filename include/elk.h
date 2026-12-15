@@ -2940,8 +2940,8 @@ ELK_API void		elk_set_log_format(elk_log_format_t format);
 typedef struct elk_client_t		elk_client_t;
 
 /**
- * @brief Client settings. Start from elk_client_options_defaults(); fields a transport does not use
- *        are ignored.
+ * @brief Client settings. A zeroed struct is the default: TCP to 127.0.0.1:1502, 1000 ms timeout, no
+ *        retries, 8N1, TLS verified. Fields a transport does not use are ignored.
  *
  * Modes: ELK_TRANSPORT_TCP, ELK_TRANSPORT_UDP, ELK_TRANSPORT_RTU_TCP, ELK_TRANSPORT_RTU_UDP,
  * ELK_TRANSPORT_ASCII_TCP and ELK_TRANSPORT_ASCII_UDP use address and port; ELK_TRANSPORT_RTU_DEVICE and
@@ -2953,27 +2953,27 @@ typedef struct elk_client_t		elk_client_t;
  *
  * TLS (ELK_TRANSPORT_TCP and ELK_TRANSPORT_MQTT clients, a build with TLS): set tls_enabled; the server certificate is checked
  * against tls_ca_file (the system trust store when NULL) and tls_server_name (address when NULL), and
- * tls_cert_file/tls_key_file present a client certificate. Port 0 then means 802.
+ * tls_cert_file/tls_key_file present a client certificate. Port 0 then means 802 (1502 without TLS).
  */
 struct elk_client_options_t
 {
 	elk_transport_t	transport;		/**< transport */
-	const char*	address;	/**< network transports: IP literal or host name (resolved at connect time) */
-	uint16_t	port;		/**< network transports; 0 is 802 with TLS */
+	const char*	address;	/**< network transports: IP literal or host name (resolved at connect time); NULL = 127.0.0.1 */
+	uint16_t	port;		/**< network transports; 0 = the protocol default: 1502, 802 with TLS, 1883 for MQTT (8883 with TLS) */
 	const char*	path;		/**< serial modes: the device, e.g. /dev/ttyUSB0 */
 	uint32_t	baud;		/**< serial modes; 0 keeps the device's speed */
-	uint32_t	data_bits;	/**< serial modes: 7 or 8 (RTU always uses 8) */
+	uint32_t	data_bits;	/**< serial modes: 0 = 8, or 7 or 8 (RTU always uses 8) */
 	elk_parity_t	parity;		/**< serial modes */
-	uint32_t	stop_bits;	/**< serial modes: 1 or 2 */
+	uint32_t	stop_bits;	/**< serial modes: 0 = 1, or 1 or 2 */
 	bool		tls_enabled;	/**< TLS over TCP: ELK_TRANSPORT_TCP and ELK_TRANSPORT_MQTT clients (not an MQTT remote); ELK_ERR_UNSUPPORTED in a build without TLS */
-	uint32_t	timeout_ms;	/**< how long to wait for each reply */
+	uint32_t	timeout_ms;	/**< how long to wait for each reply; 0 = 1000 */
 	uint32_t	retries;	/**< extra attempts after a timeout; other errors are never retried */
 	uint32_t	byte_timeout_ms; /**< stream modes: longest gap between the bytes of one reply, 0 = off */
 	const char*	tls_ca_file;	/**< TLS: PEM file of the CA(s) trusted; NULL = the system trust store */
 	const char*	tls_cert_file;	/**< TLS: PEM client certificate, or NULL */
 	const char*	tls_key_file;	/**< TLS: PEM private key; NULL = the key is in tls_cert_file */
 	const char*	tls_server_name; /**< TLS: name to verify and send as SNI; NULL = address */
-	bool		tls_verify;	/**< TLS: verify the server certificate (the default); false trusts anyone */
+	bool		tls_insecure;	/**< TLS: trust any server certificate and name (default: verify them) */
 	elk_rs485_options_t rs485;	/**< serial modes only (other modes reject anything but `mode` ELK_RS485_OFF): RS-485 direction control */
 	bool		retain;		/**< ELK_TRANSPORT_MQTT: set the retain flag of what is published (elk_client_write(), or a remote's device publishes), so the broker holds the last value for a later read */
 	const char*	username;	/**< ELK_TRANSPORT_MQTT: user name of the CONNECT, 1 to 127 bytes; NULL = none (plain text on the wire unless tls_enabled) */
@@ -2982,26 +2982,10 @@ struct elk_client_options_t
 };
 
 /**
- * @brief Initializer for elk_client_options_t with the defaults of elk_client_options_defaults().
- *
- * Use it for remote options that are static or const, and list the fields to change after it:
- * `elk_client_options_t o = ELK_CLIENT_OPTIONS_INIT(.port = 502);`. Called with no field it is
- * just the defaults. Overriding a default warns under -Wextra exactly as ELK_ENDPOINT_OPTIONS_INIT
- * does; see its documentation for the pragma.
- */
-#define ELK_CLIENT_OPTIONS_INIT(...) \
-	((elk_client_options_t){ \
-		.transport = ELK_TRANSPORT_TCP, .address = "127.0.0.1", .port = 1502, \
-		.data_bits = 8, .parity = ELK_PARITY_NONE, .stop_bits = 1, \
-		.timeout_ms = 1000, .tls_verify = true, \
-		__VA_ARGS__ \
-	})
-
-/**
  * @brief One remote of an elk_options_t: a real PLC the context is the master of.
  *
- * The counterpart of the `(remote ...)` form and of elk_context_add_remote(). Start `options` from
- * ELK_CLIENT_OPTIONS_INIT() (or elk_client_options_defaults()) and set the transport and its fields;
+ * The counterpart of the `(remote ...)` form and of elk_context_add_remote(). Start `options` from a
+ * zeroed struct and set the transport and its fields;
  * network transports need an IP literal as address, since a name would be resolved while the
  * endpoints wait.
  */
@@ -3014,15 +2998,6 @@ struct elk_remote_options_t
 };
 
 /**
- * @brief Returns the client defaults.
- *
- * TCP to 127.0.0.1:1502, 1000 ms timeout, no byte timeout, no retries, 8N1, TLS off (with
- * certificate verification on).
- * @return Default options.
- */
-ELK_API elk_client_options_t	elk_client_options_defaults(void);
-
-/**
  * @brief Creates a Modbus client (master) for one endpoint.
  *
  * A client is independent of every elk_t and endpoint: it only talks to an endpoint over the
@@ -3032,7 +3007,7 @@ ELK_API elk_client_options_t	elk_client_options_defaults(void);
  * thread at a time; use one client per thread to talk in parallel. A host name is resolved at
  * connect time, which blocks for as long as the resolver takes. The library's logging (elk_set_log_sink()) stays process-wide.
  *
- * @param options Settings; strings are copied. Start from elk_client_options_defaults().
+ * @param options Settings; strings are copied.
  * @param out Receives the client, or NULL on failure.
  * @return ELK_OK, ELK_ERR_INVALID for invalid options (unknown or endpoint-only mode, a host
  *         that is not an IP address, no port, a bad serial line), ELK_ERR_UNSUPPORTED for TLS or

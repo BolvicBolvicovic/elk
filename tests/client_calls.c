@@ -142,7 +142,7 @@ fx_stop(void* arg)
 static elk_client_t*
 client_for(fx_t* fx)
 {
-	elk_client_options_t o = elk_client_options_defaults();
+	elk_client_options_t o = { 0 };
 
 	o.transport       = fx->transport;
 	o.port       = fx->port;
@@ -281,7 +281,7 @@ TEST(ClientRemainingCallsOverNetworkModes)
 
 TEST(ClientRemainingCallsArgumentChecks)
 {
-	elk_client_options_t o = elk_client_options_defaults();
+	elk_client_options_t o = { 0 };
 	elk_client_t*	c = NULL;
 	uint8_t			buf[300];
 	uint16_t		v[40];
@@ -447,7 +447,7 @@ raw_reply(raw_t* r, const u8* pdu, u32 len)
 static elk_client_t*
 raw_client(raw_t* r, uint32_t timeout_ms, uint32_t byte_timeout_ms)
 {
-	elk_client_options_t o = elk_client_options_defaults();
+	elk_client_options_t o = { 0 };
 
 	o.port            = r->port;
 	o.timeout_ms      = timeout_ms;
@@ -576,7 +576,7 @@ TEST(ClientByteTimeout)
 
 TEST(ClientHostNames)
 {
-	elk_client_options_t	o = elk_client_options_defaults();
+	elk_client_options_t	o = { 0 };
 	elk_client_t*	c = NULL;
 	uint16_t		v = 0;
 
@@ -616,7 +616,7 @@ TEST(ClientHostNames)
 static elk_client_options_t
 tls_options(const fx_t* fx)
 {
-	elk_client_options_t o = elk_client_options_defaults();
+	elk_client_options_t o = { 0 };
 
 	o.port          = fx->port;
 	o.tls_enabled   = true;
@@ -680,7 +680,7 @@ TEST(ClientTlsRejectsWhatItCannotTrust)
 	ASSERT_EQ(strstr(elk_client_last_error(c), "hostname mismatch") != NULL);
 
 	/* ... which is fine when verification is off. */
-	o.tls_verify = false;
+	o.tls_insecure = true;
 	ts_defer_client_close(&c);
 	ASSERT_EQ(elk_client_open(&o, &c), ELK_OK);
 	ASSERT_EQ(ts_read_holding_registers(c, 1, 0, 1, &v) == ELK_OK && v == 100);
@@ -724,7 +724,7 @@ TEST(ClientTlsAgainstPlainServerFailsCleanly)
 
 TEST(ClientTlsDefaultPort)
 {
-	elk_client_options_t	o = elk_client_options_defaults();
+	elk_client_options_t	o = { 0 };
 	elk_client_t*	c = NULL;
 
 	o.port        = 0;
@@ -732,8 +732,6 @@ TEST(ClientTlsDefaultPort)
 	o.tls_ca_file = TLS_CA;
 	ASSERT_EQ(elk_client_open(&o, &c), ELK_OK);
 	DEFER(ts_defer_client_close, &c);
-	o.tls_enabled = false;
-	ASSERT_EQ(elk_client_open(&o, &c), ELK_ERR_INVALID);
 }
 
 TEST(ProbeEchoesOverTls)
@@ -779,7 +777,7 @@ TEST(ProbeEchoesOverTls)
 
 TEST(ClientTlsNeedsATlsBuild)
 {
-	elk_client_options_t	o = elk_client_options_defaults();
+	elk_client_options_t	o = { 0 };
 	elk_client_t*	c = NULL;
 
 	o.tls_enabled = true;
@@ -852,7 +850,7 @@ TEST(ClientConfiguredValuesAndDeviceIdFollowUp)
 	ASSERT_EQ(fixture.serving);
 
 	{
-		elk_client_options_t o = elk_client_options_defaults();
+		elk_client_options_t o = { 0 };
 
 		o.port = port;
 		elk_client_open(&o, &c);

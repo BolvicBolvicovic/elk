@@ -59,7 +59,7 @@ parse_tls(form_ctx_t* ctx, s7_pointer options, arena_t* arena, elk_remote_option
 	    (name && !copy_text(ctx, arena, "tls server-name", name, 255, &r->options.tls_server_name)))
 		return false;
 	r->options.tls_enabled = true;
-	r->options.tls_verify  = verify;
+	r->options.tls_insecure = !verify;
 	return true;
 }
 #endif
@@ -113,7 +113,7 @@ config_remote_parse(form_ctx_t* ctx, s7_pointer form, arena_t* arena, config_t* 
 	}
 
 	r = &config->remotes[config->remote_count];
-	*r = (elk_remote_options_t){ .options = { .tls_verify = true } };
+	*r = (elk_remote_options_t){ 0 };
 	if (!copy_text(ctx, arena, "name", name, REMOTE_NAME_MAX - 1, &r->name))
 		return false;
 	options = s7_cddr(form);

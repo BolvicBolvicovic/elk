@@ -148,6 +148,7 @@ elk_probe(const elk_endpoint_options_t* options, uint8_t unit_id, uint32_t timeo
 					       .address         = host,
 					       .port            = port,
 					       .tls_enabled     = true,
+					       .tls_insecure    = true,
 					       .timeout_ms      = timeout_ms };
 		client_t*		client = NULL;
 		u8			reply[MODBUS_MAX_PDU];

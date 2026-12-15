@@ -104,7 +104,7 @@ TEST(StateHookReportsEachChangeOfAnEndpointOnce)
 TEST(StateHookReportsARemoteGoingDown)
 {
 	seen_t			seen = { 0 };
-	elk_client_options_t	o = elk_client_options_defaults();
+	elk_client_options_t	o = { 0 };
 	elk_health_t		h;
 
 	o.port       = ts_free_port();		/* nothing listens there */
@@ -175,7 +175,7 @@ TEST(HealthRemoteGoesDownWhileTheOtherStaysUp)
 {
 	elk_t*			plc = NULL;
 	const char*		plc_endpoint;
-	elk_client_options_t	o = elk_client_options_defaults();
+	elk_client_options_t	o = { 0 };
 	elk_health_t		h;
 
 	ASSERT_EQ(elk_create(&plc), ELK_OK);

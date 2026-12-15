@@ -298,7 +298,7 @@ class ClientOptionsC(ctypes.Structure):
         ("tls_cert_file", ctypes.c_char_p),
         ("tls_key_file", ctypes.c_char_p),
         ("tls_server_name", ctypes.c_char_p),
-        ("tls_verify", ctypes.c_bool),
+        ("tls_insecure", ctypes.c_bool),
         ("rs485", Rs485OptionsC),
         ("retain", ctypes.c_bool),
         ("username", ctypes.c_char_p),
@@ -654,7 +654,6 @@ _sig("elk_config_endpoint_options", _c.c_int, _ptr, _p(EndpointOptionsC))
 _sig("elk_config_endpoint_fault", _c.c_bool, _ptr, _c.c_size_t, _c.c_int, _p(FaultC))
 _sig("elk_endpoint_check", _c.c_int, _ptr, _p(EndpointOptionsC))
 _sig("elk_probe", _c.c_int, _p(EndpointOptionsC), _c.c_uint8, _c.c_uint32)
-_sig("elk_client_options_defaults", ClientOptionsC)
 _sig("elk_client_open", _c.c_int, _p(ClientOptionsC), _p(_ptr))
 _sig("elk_context_add_remote", _c.c_int, _ptr, _c.c_char_p, _p(ClientOptionsC), _c.c_uint8)
 _sig("elk_remove_remote", _c.c_int, _ptr, _c.c_char_p)

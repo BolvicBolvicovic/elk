@@ -39,7 +39,7 @@ int
 main(void)
 {
 	elk_client_t* plc = NULL;
-	elk_client_options_t options = elk_client_options_defaults(); /* TCP to 127.0.0.1:1502 */
+	elk_client_options_t options = { 0 }; /* TCP to 127.0.0.1:1502 */
 	double level = 0;
 
 	if (elk_client_open(&options, &plc) != ELK_OK)

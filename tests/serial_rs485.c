@@ -220,7 +220,7 @@ rts_nop(void* user, bool transmit)
 TEST(ApiRs485CallbackNeedsRtsMode)
 {
 	elk_endpoint_options_t	o = { 0 };
-	elk_client_options_t	co = elk_client_options_defaults();
+	elk_client_options_t	co = { 0 };
 	elk_client_t*	c = NULL;
 
 	ASSERT_EQ(elk_add_device(ts_ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "d"), ELK_OK);
@@ -427,7 +427,7 @@ rts_client_exchange(u32 baud, u32 timeout_ms, bool peer_answers, elk_result_t wa
 	pty_t			p = pty_open();
 	peer_t			peer = { .request_len = 8 };
 	rts_bus_t		bus = { .drain = false };
-	elk_client_options_t	o = elk_client_options_defaults();
+	elk_client_options_t	o = { 0 };
 	elk_client_t*	c = NULL;
 	pthread_t		thread;
 	uint16_t		regs[1] = { 0 };
@@ -495,7 +495,7 @@ TEST(ApiRs485RtsClientTimeoutStartsAtRelease)
 TEST(ApiRs485ClientKernelModeFailsOnPty)
 {
 	pty_t			p = pty_open();
-	elk_client_options_t	o = elk_client_options_defaults();
+	elk_client_options_t	o = { 0 };
 	elk_client_t*	c = NULL;
 
 	DEFER(pty_close, &p);
@@ -515,7 +515,7 @@ TEST(ApiRs485ClientKernelModeFailsOnPty)
 TEST(ApiRs485ClientRtsModeFailsOnPty)
 {
 	pty_t			p = pty_open();
-	elk_client_options_t	o = elk_client_options_defaults();
+	elk_client_options_t	o = { 0 };
 	elk_client_t*	c = NULL;
 
 	DEFER(pty_close, &p);
@@ -544,7 +544,7 @@ TEST(ApiRs485ClientRtsModeFailsOnPty)
 
 TEST(ApiRs485ClientRejectsNonSerialModes)
 {
-	elk_client_options_t	o = elk_client_options_defaults();
+	elk_client_options_t	o = { 0 };
 	elk_client_t*	c = NULL;
 
 	o.rs485.mode = ELK_RS485_KERNEL;

@@ -83,7 +83,7 @@ main(void)
 	elk_point_t		point   = { .id.modbus.space = ELK_HOLDING, .id.modbus.address = 0, .type = ELK_TYPE_U16, .value.as_u16 = 1234,
 					     .name = "holding-0", .readable = true };
 	elk_endpoint_options_t	so      = { 0 };
-	elk_client_options_t	co      = elk_client_options_defaults();
+	elk_client_options_t	co      = { 0 };
 	struct server	server;
 	elk_client_t*	client  = NULL;
 	pthread_t		thread;

@@ -15,21 +15,6 @@
 #include <stdio.h>
 #include <string.h>
 
-elk_client_options_t
-elk_client_options_defaults(void)
-{
-	return (elk_client_options_t){
-		.transport       = ELK_TRANSPORT_TCP,
-		.address    = "127.0.0.1",
-		.port       = 1502,
-		.data_bits  = 8,
-		.parity     = ELK_PARITY_NONE,
-		.stop_bits  = 1,
-		.timeout_ms = 1000,
-		.tls_verify = true,
-	};
-}
-
 elk_result_t
 elk_client_open(const elk_client_options_t* options, elk_client_t** out)
 {

@@ -40,7 +40,7 @@ check(bool ok, const char* what)
 static elk_client_t*
 open_client(elk_transport_t transport, uint16_t port, uint32_t timeout_ms)
 {
-	elk_client_options_t	o = elk_client_options_defaults();
+	elk_client_options_t	o = { 0 };
 	elk_client_t*	c = NULL;
 
 	o.transport       = transport;

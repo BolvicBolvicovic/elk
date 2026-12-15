@@ -91,7 +91,7 @@ pair_round_trip(elk_transport_t mode)
 	char			b[256];
 	pair_t			fixture = { 0 };
 	elk_endpoint_options_t so = { 0 };
-	elk_client_options_t co = elk_client_options_defaults();
+	elk_client_options_t co = { 0 };
 	elk_client_t*	c = NULL;
 	uint16_t		regs[PAIR_HOLDING_COUNT];
 	uint16_t		w[2] = { 7, 8 };
@@ -166,7 +166,7 @@ TEST(SerialPairMissingPortFailsAtConnect)
 #else
 	const char*		path = "/nonexistent/tty";
 #endif
-	elk_client_options_t o = elk_client_options_defaults();
+	elk_client_options_t o = { 0 };
 	elk_client_t*	c = NULL;
 
 	o.transport = ELK_TRANSPORT_RTU_DEVICE;

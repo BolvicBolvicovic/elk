@@ -11,7 +11,7 @@ TS_CONTEXT_PER_TEST(ts_ctx)
 
 TEST(RemoteApiDeclaresAndReportsRemotes)
 {
-	elk_client_options_t	o = elk_client_options_defaults();
+	elk_client_options_t	o = { 0 };
 	elk_remote_info_t	info;
 
 	o.port = 4242;
@@ -35,8 +35,6 @@ TEST(RemoteApiDeclaresAndReportsRemotes)
 	ASSERT_EQ(elk_context_add_remote(ts_ctx, "x", &o, 1), ELK_ERR_INVALID);
 	ASSERT_EQ(strstr(elk_last_error(ts_ctx), "IP address") != NULL);
 	o.address = "127.0.0.1";
-	o.port = 0;
-	ASSERT_EQ(elk_context_add_remote(ts_ctx, "x", &o, 1), ELK_ERR_INVALID);
 	o.port = 1;
 	for (u32 i = 1; i < ELK_MAX_REMOTES; i++)
 	{
@@ -52,7 +50,7 @@ TEST(RemoteApiDeclaresAndReportsRemotes)
 TEST(RemoteApiQueuesHostRequests)
 {
 	elk_t*		other = NULL;
-	elk_client_options_t	o = elk_client_options_defaults();
+	elk_client_options_t	o = { 0 };
 	elk_endpoint_options_t	so = { 0 };
 	const char*	silent = NULL;
 	elk_remote_info_t	info;
@@ -137,7 +135,7 @@ plc_create(uint16_t* port)
 TEST(RemoteApiStepServesRemotesWithoutEndpointsOrDevices)
 {
 	elk_t*			plc = NULL;
-	elk_client_options_t	o = elk_client_options_defaults();
+	elk_client_options_t	o = { 0 };
 	elk_remote_info_t	info = { 0 };
 	elk_poll_fd_t		fds[8];
 	size_t			n = 0;
@@ -189,7 +187,7 @@ run_context(void* arg)
 TEST(RemoteApiRunWithoutAnEndpointWaitsWithoutTheLock)
 {
 	elk_t*			plc = NULL;
-	elk_client_options_t	o = elk_client_options_defaults();
+	elk_client_options_t	o = { 0 };
 	elk_remote_info_t	info = { 0 };
 	pthread_t		thread;
 	uint16_t		port = 0;
@@ -273,7 +271,7 @@ typed_run(elk_t* plc, uint64_t replies)
 TEST(RemoteApiWritesAndReadsTypedValues)
 {
 	elk_t*			plc = NULL;
-	elk_client_options_t	o = elk_client_options_defaults();
+	elk_client_options_t	o = { 0 };
 	uint16_t		port = 0;
 	double			value = 0;
 	elk_target_t		u32t = { .id.modbus = { ELK_HOLDING, 10 }, .type = ELK_TYPE_U32 };

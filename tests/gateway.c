@@ -117,7 +117,7 @@ gw_start_on(svc_t* s, u16 plc_port, u32 timeout_ms, uint8_t unit, uint8_t upstre
 	    int fd)
 {
 	elk_endpoint_options_t	o  = { 0 };
-	elk_client_options_t	co = elk_client_options_defaults();
+	elk_client_options_t	co = { 0 };
 
 	memset(s, 0, sizeof(*s));
 	s->port = ts_free_port();
@@ -151,7 +151,7 @@ gw_start(svc_t* s, u16 plc_port, u32 timeout_ms, uint8_t unit, uint8_t upstream_
 static elk_client_t*
 open_client(u16 port, elk_transport_t mode, u32 timeout_ms)
 {
-	elk_client_options_t	o = elk_client_options_defaults();
+	elk_client_options_t	o = { 0 };
 	elk_client_t*	c = NULL;
 
 	o.transport       = mode;
@@ -645,7 +645,7 @@ TEST(GatewayForwardsOnSerialLinesAndIgnoresFramesWhileWaiting)
 
 TEST(GatewaySetupRules)
 {
-	elk_client_options_t	co = elk_client_options_defaults();
+	elk_client_options_t	co = { 0 };
 	elk_device_info_t	info;
 	elk_point_t		p = { .name = "p", .id.modbus.space = ELK_HOLDING, .id.modbus.address = 1, .type = ELK_TYPE_U16, .readable = true };
 

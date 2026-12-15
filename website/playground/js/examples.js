@@ -53,7 +53,7 @@ static elk_client_t* client;
 /* This node adds nothing, so it has no setup(). Runs every second while the playground runs. */
 void loop(elk_t* ctx)
 {
-	elk_client_options_t options = elk_client_options_defaults();
+	elk_client_options_t options = { 0 };
 	elk_target_t setpoint_at = { .id.modbus = { ELK_HOLDING, 0 }, .type = ELK_TYPE_U16 };
 	elk_target_t level_at = { .id.modbus = { ELK_INPUT, 0 }, .type = ELK_TYPE_U16 };
 	elk_value_t setpoint;
