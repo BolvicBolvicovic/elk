@@ -136,6 +136,8 @@ build_device(elk_t* ctx, const elk_device_options_t* d, const char* device_where
 	if (result != ELK_OK)
 		return entry_fail(ctx, result, device_where);
 	dev = find_device_named(ctx, d->name);
+	if (!dev)
+		return entry_fail(ctx, ELK_ERR_INVALID, device_where);
 	for (u32 j = 0; j < d->point_count; j++)
 	{
 		entry_where(where, sizeof(where), device_where, "points", d->points[j].name, j);
