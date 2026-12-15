@@ -45,7 +45,7 @@ svc_thread(void* arg)
 static bool
 add_point(elk_device_t* dev, elk_space_t space, uint32_t address, double value)
 {
-	elk_point_t p = { .id.modbus.space = space, .id.modbus.address = address,
+	elk_point_t p = { .name = ts_point_name(space, address), .id.modbus.space = space, .id.modbus.address = address,
 			     .type = space == ELK_COIL || space == ELK_DISCRETE ? ELK_TYPE_BOOL : ELK_TYPE_U16,
 			     .readable = true };
 

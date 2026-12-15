@@ -352,7 +352,7 @@ TEST(MqttPublishesPointsAndDevicesAddedLater)
 	elk_device_t*	dev;
 	elk_device_t*	late = NULL;
 	char		topic[160];
-	elk_point_t	pt = { .id = { .modbus = { .space = ELK_HOLDING, .address = 5 }, .mqtt = "/late" },
+	elk_point_t	pt = { .name = "pt", .id = { .modbus = { .space = ELK_HOLDING, .address = 5 }, .mqtt = "/late" },
 			       .type = ELK_TYPE_U16, .kind = ELK_POINT_STATIC, .value.as_u16 = 42 };
 
 	ASSERT(mqtt_broker_start(&broker));
@@ -422,12 +422,13 @@ TEST(MqttApiRefusesTopicsThatPublishAtOnePlace)
 {
 	elk_device_t*	a = NULL;
 	elk_device_t*	b = NULL;
-	elk_point_t	pt = { .id = { .modbus = { .space = ELK_HOLDING, .address = 0 }, .mqtt = "/t" },
+	elk_point_t	pt = { .name = "pt", .id = { .modbus = { .space = ELK_HOLDING, .address = 0 }, .mqtt = "/t" },
 			       .type = ELK_TYPE_U16, .kind = ELK_POINT_STATIC };
 
 	/* No prefix yet: the topics of one device still may not collide. */
 	ASSERT_EQ(elk_add_device(ts_ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "a", &a), ELK_OK);
 	ASSERT_EQ(elk_device_add_point(a, &pt), ELK_OK);
+	pt.name = "pt2";
 	pt.id.modbus.address = 1;
 	pt.id.mqtt = "t";
 	ASSERT_EQ(elk_device_add_point(a, &pt), ELK_ERR_INVALID);
@@ -441,6 +442,7 @@ TEST(MqttApiRefusesTopicsThatPublishAtOnePlace)
 	ASSERT_EQ(elk_device_set_mqtt_prefix(b, "x/"), ELK_ERR_INVALID);
 	ASSERT_MSG(strstr(elk_last_error(ts_ctx), "same mqtt topic 'x/t'") != NULL, "got: %s", elk_last_error(ts_ctx));
 	ASSERT_EQ(elk_device_set_mqtt_prefix(b, "/y"), ELK_OK);
+	pt.name = "pt3";
 	pt.id.modbus.address = 2;
 	pt.id.mqtt = "../t";
 	ASSERT_EQ(elk_device_add_point(b, &pt), ELK_OK);

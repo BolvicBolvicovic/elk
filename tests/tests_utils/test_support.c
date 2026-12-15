@@ -1251,12 +1251,24 @@ ts_make_device(arena_t* arena, u8 unit, space_kind_t space, u32 address, u16 val
 	return device_add_point(dev, &p) == NULL ? dev : NULL;
 }
 
+const char*
+ts_point_name(elk_space_t space, uint32_t address)
+{
+	static const char*	tables[] = { "none", "coil", "discrete", "input", "holding" };
+	static char		names[16][32];
+	static unsigned		next;
+	char*			name = names[next++ % 16];
+
+	snprintf(name, sizeof(names[0]), "%s-%u", (unsigned)space < 5 ? tables[space] : "table", address);
+	return name;
+}
+
 bool
 ts_add_u16_points(elk_device_t* dev, elk_space_t space, u32 count, u16 base)
 {
 	for (u32 i = 0; i < count; i++)
 	{
-		elk_point_t p = { .id.modbus.space = space, .id.modbus.address = i, .type = ELK_TYPE_U16, .value.as_u16 = base + i,
+		elk_point_t p = { .name = ts_point_name(space, i), .id.modbus.space = space, .id.modbus.address = i, .type = ELK_TYPE_U16, .value.as_u16 = base + i,
 				  .readable = true };
 
 		if (elk_device_add_point(dev, &p) != ELK_OK)

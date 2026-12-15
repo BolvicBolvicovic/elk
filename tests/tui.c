@@ -16,7 +16,7 @@ make_device(elk_t* ctx, uint8_t unit, uint32_t points)
 	elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = unit } }, "d", &dev);
 	for (uint32_t i = 0; i < points; i++)
 	{
-		elk_point_t p = { .id.modbus.space = ELK_HOLDING, .id.modbus.address = i, .type = ELK_TYPE_U16, .value.as_u16 = 100 + i, .readable = true };
+		elk_point_t p = { .name = ts_point_name(ELK_HOLDING, i), .id.modbus.space = ELK_HOLDING, .id.modbus.address = i, .type = ELK_TYPE_U16, .value.as_u16 = 100 + i, .readable = true };
 
 		elk_device_add_point(dev, &p);
 	}
@@ -98,9 +98,9 @@ TEST(ViewShowsPointNotes)
 	elk_device_t* dev = NULL;
 	device_t*	devices[1];
 	tui_t		tui = { .interval_ms = 1000, .table = true, .shown = shown };
-	elk_point_t	p = { .id.modbus.space = ELK_HOLDING, .id.modbus.address = 0, .type = ELK_TYPE_U16, .value.as_u16 = 5,
+	elk_point_t	p = { .name = "p", .id.modbus.space = ELK_HOLDING, .id.modbus.address = 0, .type = ELK_TYPE_U16, .value.as_u16 = 5,
 			      .note = "Setpoint \"C\"", .unit = "bar", .readable = true };
-	elk_point_t	q = { .id.modbus.space = ELK_HOLDING, .id.modbus.address = 1, .type = ELK_TYPE_U16, .value.as_u16 = 6, .readable = true };
+	elk_point_t	q = { .name = "q", .id.modbus.space = ELK_HOLDING, .id.modbus.address = 1, .type = ELK_TYPE_U16, .value.as_u16 = 6, .readable = true };
 	elk_point_t	back;
 	char		text[512];
 	FILE*		f = tmpfile();

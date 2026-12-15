@@ -23,7 +23,7 @@ four_registers(elk_t* ctx)
 		return NULL;
 	for (uint32_t i = 0; i < 4; i++)
 	{
-		elk_point_t p = { .id.modbus.space = ELK_HOLDING, .id.modbus.address = i, .type = ELK_TYPE_U16,
+		elk_point_t p = { .name = ts_point_name(ELK_HOLDING, i), .id.modbus.space = ELK_HOLDING, .id.modbus.address = i, .type = ELK_TYPE_U16,
 				     .value.as_u16 = 10.0 * (i + 1), .readable = true };
 
 		if (elk_device_add_point(dev, &p) != ELK_OK)

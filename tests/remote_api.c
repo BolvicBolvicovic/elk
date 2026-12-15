@@ -58,9 +58,9 @@ TEST(RemoteApiQueuesHostRequests)
 	elk_endpoint_options_t	so = elk_endpoint_options_defaults();
 	elk_endpoint_t*	silent = NULL;
 	elk_remote_info_t	info;
-	elk_point_t		reg = { .id.modbus.space = ELK_HOLDING, .id.modbus.address = 7, .type = ELK_TYPE_U16 };
-	elk_point_t		bit = { .id.modbus.space = ELK_COIL, .id.modbus.address = 6, .type = ELK_TYPE_BOOL };
-	elk_point_t		text = { .id.modbus.space = ELK_HOLDING, .id.modbus.address = 20, .type = ELK_TYPE_STRING,
+	elk_point_t		reg = { .name = "reg", .id.modbus.space = ELK_HOLDING, .id.modbus.address = 7, .type = ELK_TYPE_U16 };
+	elk_point_t		bit = { .name = "bit", .id.modbus.space = ELK_COIL, .id.modbus.address = 6, .type = ELK_TYPE_BOOL };
+	elk_point_t		text = { .name = "text", .id.modbus.space = ELK_HOLDING, .id.modbus.address = 20, .type = ELK_TYPE_STRING,
 					 .length = 2, .text = "ab" };
 
 	ASSERT_EQ(elk_create(&other), ELK_OK);
@@ -119,7 +119,7 @@ plc_create(uint16_t* port, elk_device_t** dev)
 	elk_t*			plc = NULL;
 	elk_endpoint_t*		endpoint = NULL;
 	elk_endpoint_options_t	so = elk_endpoint_options_defaults();
-	elk_point_t		reg = { .id.modbus.space = ELK_HOLDING, .id.modbus.address = 3, .type = ELK_TYPE_U16 };
+	elk_point_t		reg = { .name = "reg", .id.modbus.space = ELK_HOLDING, .id.modbus.address = 3, .type = ELK_TYPE_U16 };
 
 	if (elk_create(&plc) != ELK_OK)
 		return NULL;
@@ -226,12 +226,12 @@ typed_plc_create(uint16_t* port, elk_device_t** dev)
 	elk_endpoint_t*		endpoint = NULL;
 	elk_endpoint_options_t	so = elk_endpoint_options_defaults();
 	elk_point_t		points[] = {
-		{ .id.modbus = { ELK_HOLDING, 10 }, .type = ELK_TYPE_U32, .readable = true },
-		{ .id.modbus = { ELK_HOLDING, 20 }, .type = ELK_TYPE_F32, .word_order = ELK_WORDS_LOW_FIRST,
+		{ .name = "holding-10", .id.modbus = { ELK_HOLDING, 10 }, .type = ELK_TYPE_U32, .readable = true },
+		{ .name = "holding-20", .id.modbus = { ELK_HOLDING, 20 }, .type = ELK_TYPE_F32, .word_order = ELK_WORDS_LOW_FIRST,
 		  .readable = true },
-		{ .id.modbus = { ELK_HOLDING, 30 }, .type = ELK_TYPE_S16, .readable = true },
-		{ .id.modbus = { ELK_COIL, 5 },     .type = ELK_TYPE_BOOL, .readable = true },
-		{ .id.modbus = { ELK_HOLDING, 40 }, .type = ELK_TYPE_S64, .readable = true },
+		{ .name = "holding-30", .id.modbus = { ELK_HOLDING, 30 }, .type = ELK_TYPE_S16, .readable = true },
+		{ .name = "coil-5", .id.modbus = { ELK_COIL, 5 },     .type = ELK_TYPE_BOOL, .readable = true },
+		{ .name = "holding-40", .id.modbus = { ELK_HOLDING, 40 }, .type = ELK_TYPE_S64, .readable = true },
 	};
 
 	if (elk_create(&plc) != ELK_OK)
@@ -292,9 +292,9 @@ TEST(RemoteApiWritesAndReadsTypedValues)
 	elk_value_t		half = ELK_F32(1.5f);
 	elk_value_t		minus = ELK_S16(-7);
 	elk_value_t		on = ELK_BOOL(true);
-	elk_point_t		wide = { .id.modbus = { ELK_HOLDING, 1 }, .type = ELK_TYPE_U32 };
-	elk_point_t		real = { .id.modbus = { ELK_HOLDING, 3 }, .type = ELK_TYPE_F32 };
-	elk_point_t		small = { .id.modbus = { ELK_HOLDING, 5 }, .type = ELK_TYPE_S16 };
+	elk_point_t		wide = { .name = "wide", .id.modbus = { ELK_HOLDING, 1 }, .type = ELK_TYPE_U32 };
+	elk_point_t		real = { .name = "real", .id.modbus = { ELK_HOLDING, 3 }, .type = ELK_TYPE_F32 };
+	elk_point_t		small = { .name = "small", .id.modbus = { ELK_HOLDING, 5 }, .type = ELK_TYPE_S16 };
 
 	plc = typed_plc_create(&port, &dev);
 	DEFER(ts_defer_destroy, &plc);

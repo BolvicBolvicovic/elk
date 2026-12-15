@@ -184,7 +184,7 @@ TEST(HealthRemoteGoesDownWhileTheOtherStaysUp)
 	ASSERT_EQ(elk_create(&plc), ELK_OK);
 	DEFER(ts_defer_destroy, &plc);
 	ASSERT_EQ(elk_add_device(plc, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "plc", &dev), ELK_OK);
-	ASSERT_EQ(elk_device_add_point(dev, &(elk_point_t){ .id.modbus = { ELK_HOLDING, 3 }, .type = ELK_TYPE_U16 }),
+	ASSERT_EQ(elk_device_add_point(dev, &(elk_point_t){ .name = "pt1", .id.modbus = { ELK_HOLDING, 3 }, .type = ELK_TYPE_U16 }),
 		  ELK_OK);
 	ASSERT_EQ(elk_device_add_endpoint(dev, "ep"), ELK_OK);
 	plc_endpoint = serve(plc, "ep");

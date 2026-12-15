@@ -62,7 +62,7 @@ svc_stop(void* arg)
 static bool
 add_point(elk_device_t* dev, elk_space_t space, uint32_t address, double value)
 {
-	elk_point_t p = { .id.modbus.space = space, .id.modbus.address = address,
+	elk_point_t p = { .name = ts_point_name(space, address), .id.modbus.space = space, .id.modbus.address = address,
 			     .type = space == ELK_COIL || space == ELK_DISCRETE ? ELK_TYPE_BOOL : ELK_TYPE_U16,
 			     .readable = true };
 
@@ -652,7 +652,7 @@ TEST(GatewaySetupRules)
 	elk_device_t*	plain = NULL;
 	elk_client_options_t	co = elk_client_options_defaults();
 	elk_device_info_t	info;
-	elk_point_t		p = { .id.modbus.space = ELK_HOLDING, .id.modbus.address = 1, .type = ELK_TYPE_U16, .readable = true };
+	elk_point_t		p = { .name = "p", .id.modbus.space = ELK_HOLDING, .id.modbus.address = 1, .type = ELK_TYPE_U16, .readable = true };
 
 	co.port = 1;
 	ASSERT_EQ(elk_context_add_remote(ts_ctx, "plc", &co, 1), ELK_OK);

@@ -618,9 +618,8 @@ struct elk_point_t
 						    for none; see elk_point_on_write(); needs a Modbus mapping */
 	void*		on_write_user;	/**< passed back to `on_write` */
 	const char*	name;		/**< point name: 1 to 63 lowercase letters, digits or '-',
-						    copied; NULL (default) leaves the point unnamed;
-						    elk_device_point_at() returns it (NULL for unnamed
-						    points) */
+						    copied; required, and unique on the device;
+						    elk_device_add_point() fails without it */
 	bool		readable;	/**< a mapped point answers Modbus client reads (FC 01-04);
 						    default (and forced for unmapped points) false: client
 						    reads of its address answer exception 02; host reads
@@ -647,11 +646,10 @@ struct elk_point_t
  *        Two devices may use one unit id only when they are assigned to different endpoints
  *        (elk_device_add_endpoint()); elk_endpoint_create() and elk_device_add_endpoint()
  *        fail when two devices of one endpoint have the same id.
- * @param name Device name, copied, 1 to 63 lowercase letters, digits or '-' (as in a config file), unique in the context; NULL means
- *        "unnamed" (any number of devices may be added without a name).
+ * @param name Device name, copied, 1 to 63 lowercase letters, digits or '-' (as in a config file), unique in the context; required.
  * @param out Receives the device, or NULL on failure.
  * @return ELK_OK, ELK_ERR_INVALID for a NULL @p id, a unit id above 255 other than ELK_NO_UNIT_ID, an invalid or too
- *         long MQTT prefix, a name that is too long or has other characters, a name another device of the context already
+ *         long MQTT prefix, a NULL name, a name that is too long or has other characters, a name another device of the context already
  *         has or when ELK_MAX_DEVICES is reached, or
  *         ELK_ERR_NOMEM. The message is in elk_last_error().
  */
@@ -1074,7 +1072,8 @@ ELK_API bool		elk_device_point_at(const elk_device_t* dev, uint32_t index,
  * @brief Adds a point to a device.
  * @param dev Device.
  * @param point Point description; copied.
- * @return ELK_OK, or ELK_ERR_INVALID for an invalid point: type does not fit the space,
+ * @return ELK_OK, or ELK_ERR_INVALID for an invalid point: a missing, malformed or duplicate
+ *         name (the name is the key of a point on its device), type does not fit the space,
  *         overlapping or out-of-range address, bad ramp, or an MQTT topic that publishes where
  *         another point does (an equivalent topic of the same device, such as "/t" and "t", or,
  *         once the device has a prefix, the same full topic as a point of another device). The
@@ -1160,7 +1159,7 @@ ELK_API elk_result_t	elk_device_set_value(elk_device_t* dev, elk_space_t space,
  * @brief Reads the decoded value of the point called @p name, mapped or not.
  *
  * This is the way to reach a point without a Modbus mapping, which has no table and address.
- * It also works on mapped points. If two points share a name the first one is read. The value is
+ * It also works on mapped points. Point names are unique on a device. The value is
  * as for elk_device_get_value().
  *
  * @param dev Device.
@@ -1988,12 +1987,12 @@ struct elk_canopen_object_t
 /**
  * @brief One device of an elk_options_t: its ids, points, endpoint bindings and faults.
  *
- * A zero-initialised device is unnamed, unit 0, with no points, endpoints or faults. The arrays
+ * A zero-initialised device has no name, which elk_build() refuses: set `name`. It has unit 0, with no points, endpoints or faults. The arrays
  * are read during elk_build() and not kept.
  */
 struct elk_device_options_t
 {
-	const char*		name;		/**< name, copied; NULL means "unnamed" */
+	const char*		name;		/**< name, copied; required */
 	elk_protocol_ids_t	id;		/**< Modbus unit id and MQTT prefix */
 	const elk_point_t*	points;		/**< points, copied in order */
 	uint32_t		point_count;	/**< number of entries in `points` */

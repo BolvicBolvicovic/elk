@@ -251,6 +251,9 @@ device_t*	ts_make_device(arena_t* arena, u8 unit, space_kind_t space, u32 addres
 #define ts_make_holding_device(arena, unit, value)	ts_make_device(arena, unit, SPACE_HOLDING, 0, value)
 
 /* Adds `count` public-API u16 points of `space` at addresses 0.., with values base + address. */
+/** @brief A point name made of a table and an address ("holding-3"), valid until 16 more calls. */
+const char*	ts_point_name(elk_space_t space, uint32_t address);
+
 bool	ts_add_u16_points(elk_device_t* dev, elk_space_t space, u32 count, u16 base);
 
 /* The point value calls with a plain double or a text: what most tests need of an elk_value_t. */

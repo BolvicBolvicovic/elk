@@ -131,17 +131,17 @@ static bool
 add_typed_points(elk_device_t* dev)
 {
 	elk_point_t pts[] = {
-		{ .id.modbus = { ELK_HOLDING, 100 }, .type = ELK_TYPE_S16, .value.as_s16 = -5 },
-		{ .id.modbus = { ELK_HOLDING, 101 }, .type = ELK_TYPE_U32, .value.as_u32 = 70000 },
-		{ .id.modbus = { ELK_HOLDING, 103 }, .type = ELK_TYPE_S32, .value.as_s32 = -70000 },
-		{ .id.modbus = { ELK_HOLDING, 105 }, .type = ELK_TYPE_F32, .value.as_f32 = 1.5f },
-		{ .id.modbus = { ELK_HOLDING, 107 }, .type = ELK_TYPE_U64, .value.as_u64 = 9007199254740993ull },
-		{ .id.modbus = { ELK_HOLDING, 111 }, .type = ELK_TYPE_S64, .value.as_s64 = -9007199254740993ll },
-		{ .id.modbus = { ELK_HOLDING, 115 }, .type = ELK_TYPE_F64, .value.as_f64 = 2.25 },
-		{ .id.modbus = { ELK_HOLDING, 119 }, .type = ELK_TYPE_STRING, .length = 4, .text = "hello" },
-		{ .id.modbus = { ELK_HOLDING, 123 }, .type = ELK_TYPE_U32, .word_order = ELK_WORDS_LOW_FIRST, .value.as_u32 = 123456 },
-		{ .id.modbus = { ELK_HOLDING, 125 }, .type = ELK_TYPE_U16, .byte_order = ELK_BYTES_LITTLE, .value.as_u16 = 0x1234 },
-		{ .id.modbus = { ELK_COIL, 100 }, .type = ELK_TYPE_BOOL, .value.as_bool = true },
+		{ .name = "holding-100", .id.modbus = { ELK_HOLDING, 100 }, .type = ELK_TYPE_S16, .value.as_s16 = -5 },
+		{ .name = "holding-101", .id.modbus = { ELK_HOLDING, 101 }, .type = ELK_TYPE_U32, .value.as_u32 = 70000 },
+		{ .name = "holding-103", .id.modbus = { ELK_HOLDING, 103 }, .type = ELK_TYPE_S32, .value.as_s32 = -70000 },
+		{ .name = "holding-105", .id.modbus = { ELK_HOLDING, 105 }, .type = ELK_TYPE_F32, .value.as_f32 = 1.5f },
+		{ .name = "holding-107", .id.modbus = { ELK_HOLDING, 107 }, .type = ELK_TYPE_U64, .value.as_u64 = 9007199254740993ull },
+		{ .name = "holding-111", .id.modbus = { ELK_HOLDING, 111 }, .type = ELK_TYPE_S64, .value.as_s64 = -9007199254740993ll },
+		{ .name = "holding-115", .id.modbus = { ELK_HOLDING, 115 }, .type = ELK_TYPE_F64, .value.as_f64 = 2.25 },
+		{ .name = "holding-119", .id.modbus = { ELK_HOLDING, 119 }, .type = ELK_TYPE_STRING, .length = 4, .text = "hello" },
+		{ .name = "holding-123", .id.modbus = { ELK_HOLDING, 123 }, .type = ELK_TYPE_U32, .word_order = ELK_WORDS_LOW_FIRST, .value.as_u32 = 123456 },
+		{ .name = "holding-125", .id.modbus = { ELK_HOLDING, 125 }, .type = ELK_TYPE_U16, .byte_order = ELK_BYTES_LITTLE, .value.as_u16 = 0x1234 },
+		{ .name = "coil-100", .id.modbus = { ELK_COIL, 100 }, .type = ELK_TYPE_BOOL, .value.as_bool = true },
 	};
 
 	for (size_t i = 0; i < sizeof(pts) / sizeof(pts[0]); i++)
@@ -176,14 +176,14 @@ fx_start(fx_t* fx, elk_transport_t mode)
 		return false;
 	for (uint32_t i = 0; i < COIL_COUNT; i++)
 	{
-		elk_point_t p = { .id.modbus.space = ELK_COIL, .id.modbus.address = i, .type = ELK_TYPE_BOOL, .value.as_bool = i & 1, .readable = true };
+		elk_point_t p = { .name = ts_point_name(ELK_COIL, i), .id.modbus.space = ELK_COIL, .id.modbus.address = i, .type = ELK_TYPE_BOOL, .value.as_bool = i & 1, .readable = true };
 
 		if (elk_device_add_point(dev, &p) != ELK_OK)
 			return false;
 	}
 	for (uint32_t i = 0; i < 8; i++)
 	{
-		elk_point_t p = { .id.modbus.space = ELK_DISCRETE, .id.modbus.address = i, .type = ELK_TYPE_BOOL, .value.as_bool = !(i & 1), .readable = true };
+		elk_point_t p = { .name = ts_point_name(ELK_DISCRETE, i), .id.modbus.space = ELK_DISCRETE, .id.modbus.address = i, .type = ELK_TYPE_BOOL, .value.as_bool = !(i & 1), .readable = true };
 
 		if (elk_device_add_point(dev, &p) != ELK_OK)
 			return false;
@@ -526,7 +526,7 @@ serial_round_trip(elk_transport_t server_mode, elk_transport_t client_mode)
 {
 	elk_t*		ctx = NULL;
 	elk_device_t*	dev = NULL;
-	elk_point_t		p = { .id.modbus.space = ELK_HOLDING, .id.modbus.address = 0, .type = ELK_TYPE_U16, .value.as_u16 = 4242, .readable = true };
+	elk_point_t		p = { .name = "p", .id.modbus.space = ELK_HOLDING, .id.modbus.address = 0, .type = ELK_TYPE_U16, .value.as_u16 = 4242, .readable = true };
 	elk_endpoint_options_t so = elk_endpoint_options_defaults();
 	elk_client_options_t co = elk_client_options_defaults();
 	elk_client_t*	c = NULL;
@@ -541,6 +541,7 @@ serial_round_trip(elk_transport_t server_mode, elk_transport_t client_mode)
 	ASSERT_EQ(dev != NULL);
 	ASSERT_EQ(elk_device_add_endpoint(dev, "ep"), ELK_OK);
 	ASSERT_EQ(elk_device_add_point(dev, &p), ELK_OK);
+	p.name = "second";
 	p.id.modbus.address = 1;
 	ASSERT_EQ(elk_device_add_point(dev, &p), ELK_OK);
 	so.transport    = server_mode;
