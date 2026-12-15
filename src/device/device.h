@@ -359,6 +359,7 @@ struct elk_device_t
 	u32		generation;		/**< counts device_reset(): the same pointer with another generation is another device */
 	u32		point_count;
 	point_t*	points;			/**< DEVICE_MAX_POINTS entries */
+	struct name_map* point_names;		/**< name of each named point -> its index in `points` */
 	u32		file_count;
 	device_file_t*	files;			/**< DEVICE_MAX_FILES entries */
 	u32		fifo_count;

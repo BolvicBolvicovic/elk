@@ -272,7 +272,7 @@ ifeq ($(PLATFORM),win32)
 TEST_SRCS   := $(filter-out $(TESTS_POSIX_ONLY),$(TEST_SRCS))
 endif
 # vtest.c defines the arena implementation itself, so the project's is left out.
-TEST_OBJS   = $(filter-out $(SRC_DIR)/util/arena_impl$(OBJEXT),$(SRCS:.c=$(OBJEXT))) $(TEST_MAIN:.c=$(OBJEXT)) $(TEST_SRCS:.c=$(OBJEXT))
+TEST_OBJS   = $(filter-out $(SRC_DIR)/util/arena_impl$(OBJEXT) $(SRC_DIR)/util/swissmap_impl$(OBJEXT),$(SRCS:.c=$(OBJEXT))) $(TEST_MAIN:.c=$(OBJEXT)) $(TEST_SRCS:.c=$(OBJEXT))
 
 # Everything but main.c, plus s7 so the library is self-contained.
 LIB_OBJS    = $(SRCS:.c=$(OBJEXT)) $(CFG_S7_OBJ)

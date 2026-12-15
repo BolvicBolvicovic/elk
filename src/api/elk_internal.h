@@ -11,6 +11,7 @@
 #include "elk.h"
 #include "api/remote.h"
 #include "util/name.h"
+#include "util/name_map.h"
 #include "util/rs485.h"
 #include "build_config.h"
 #include "client/client.h"
@@ -90,6 +91,7 @@ struct elk_t
 	remote_hub_t	remotes;	/**< PLCs the context is the master of, see elk_context_add_remote() */
 	device_t*	devices[ENDPOINT_MAX_DEVICES];
 	u32		device_count;
+	name_map*	device_names;	/**< name of each device -> its index in `devices`; see device_adopt() */
 	device_t*	spare[ENDPOINT_MAX_DEVICES];	/**< removed devices, taken again by elk_add_device() (the arena cannot free them) */
 	u32		spare_count;
 	os_stop_flag_t	stopped;	/**< elk_stop() was called: the next elk_step() reports done and clears it */
@@ -148,12 +150,22 @@ elk_result_t	remote_open(elk_t* ctx, const char* name, const elk_client_options_
 elk_result_t	remote_commit(elk_t* ctx, const char* name, const elk_client_options_t* options,
 				      uint8_t unit_id, elk_client_t* client);
 
+/** @brief The device of @p ctx called @p name, or NULL. */
+static inline device_t*
+find_device_named(const elk_t* ctx, const char* name)
+{
+	const u32*	index = name ? name_map_get(ctx->device_names, name) : NULL;
+
+	return index ? ctx->devices[*index] : NULL;
+}
+
 /* Makes @p dev a device of @p ctx: elk_add_device() and elk_load_config() both end here. */
 static inline void
 device_adopt(elk_t* ctx, device_t* dev)
 {
 	dev->owner      = ctx;
 	dev->remote_ops = &ctx->remotes.ops;
+	name_map_put(ctx->device_names, dev->name, ctx->device_count);
 	ctx->devices[ctx->device_count++] = dev;
 }
 

@@ -129,6 +129,13 @@ context_create(elk_t** out, u32 reserve)
 		return ELK_ERR_NOMEM;
 	}
 	ctx->arena      = arena;
+	ctx->device_names = name_map_new(arena, ENDPOINT_MAX_DEVICES);
+	if (!ctx->device_names)
+	{
+		arena_release(arena);
+		client_detached_errorf("out of memory mapping the context arena");
+		return ELK_ERR_NOMEM;
+	}
 	remote_hub_init(&ctx->remotes);
 	ctx->remotes.health_sink = &ctx->health_sink;
 	*out = ctx;
@@ -229,6 +236,12 @@ load_config(elk_t* ctx, const char* text, const char* source)
 		{
 			fail(ctx, ELK_ERR_CONFIG, "unit id %u is already used by another device",
 			     loaded.devices[i]->unit_id);
+			goto done;
+		}
+		if (find_device_named(ctx, loaded.devices[i]->name))
+		{
+			fail(ctx, ELK_ERR_CONFIG, "device name '%s' is already used by another device",
+			     loaded.devices[i]->name);
 			goto done;
 		}
 	}
