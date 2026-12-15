@@ -118,11 +118,10 @@ The other behaviours are a struct each in the point. The outflow below wanders a
   .sine = { .offset = 40, .amplitude = 6, .period_ms = 120000 },
   .noise = { .amplitude = 0.8, .every_ms = 500, .gaussian = true } },
 { .id = { .modbus = { .space = ELK_INPUT, .address = 4 } }, .type = ELK_TYPE_U16, .kind = ELK_POINT_LAG,
-  .lag = { .target_is_point = true, .target_space = ELK_DISCRETE, .target_address = 2,
-           .tau_ms = 1500, .gain = 120 } },
+  .lag = { .target_point = "running", .tau_ms = 1500, .gain = 120 } },
 ```
 
-A lag follows either a constant (`.target`) or another point. The followed point may be added before or after the lag. One that does not exist reads as 0, and a point cannot follow itself.
+A lag follows either a constant (`.target`) or another point. The followed point is named by `target_point`. It must be a mapped point that the device already has when the lag is added, so we add it first (@ref elk_device_add_point "elk_device_add_point()" refuses a lag whose target is missing, unmapped or the lag itself). @ref elk_device_point_at "elk_device_point_at()" reports the name back.
 
 `degradation` ages a sensor. With `.degradation = { .after_ms = 3600000, .drift_per_hour = 6, .has_fail = true, .fail_after_ms = 21600000 }`, the point drifts after an hour and fails reads with exception 04 after six.
 
@@ -189,8 +188,7 @@ elk_custom_fault_t fault = elk_custom_fault_defaults();
 
 snprintf(fault.name, sizeof(fault.name), "decouple");
 fault.target.kind          = ELK_FAULT_TARGET_POINT;
-fault.target.point.space   = ELK_HOLDING;
-fault.target.point.address = 1;   /* the first address of a configured point */
+fault.target.point.name    = "holding-1";   /* a mapped point of the device, by name */
 fault.every                = 4;   /* the first of every four requests that touch it fires */
 fault.fn                   = decouple;
 fault.user                 = &station;

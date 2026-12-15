@@ -263,7 +263,7 @@ TEST(ToolboxSineAndLagPoints)
 	ASSERT_EQ(elk_device_add_point(ctx, device, &p), ELK_OK);
 	p = (elk_point_t){ .name = "pt3", .id.modbus.space = ELK_INPUT, .id.modbus.address = 1, .type = ELK_TYPE_U16,
 			      .kind = ELK_POINT_LAG,
-			      .lag = { .target_is_point = true, .target_space = ELK_HOLDING, .target_address = 1,
+			      .lag = { .target_point = "pt2",
 				       .tau_ms = 86400000, .has_initial = true, .initial = 100 }, .readable = true };
 	ASSERT_EQ(elk_device_add_point(ctx, device, &p), ELK_OK);
 	ASSERT_EQ(ts_get_number(ctx, device, ELK_INPUT, 1, &v) == ELK_OK && v >= 100 && v <= 101);
@@ -279,7 +279,7 @@ TEST(ToolboxSineAndLagPoints)
 	ASSERT_EQ(elk_device_point_at(ctx, device, 0, &p) && p.kind == ELK_POINT_SINE);
 	ASSERT_EQ(p.sine.offset == 200 && p.sine.amplitude == 30 && p.sine.period_ms == 86400000);
 	ASSERT_EQ(elk_device_point_at(ctx, device, 2, &p) && p.kind == ELK_POINT_LAG);
-	ASSERT_EQ(p.lag.target_is_point && p.lag.target_address == 1 && p.lag.tau_ms == 86400000);
+	ASSERT_EQ(p.lag.target_point && strcmp(p.lag.target_point, "pt2") == 0 && p.lag.tau_ms == 86400000);
 	ASSERT_EQ(p.lag.has_initial && p.lag.initial == 100 && p.lag.gain == 1);
 }
 
@@ -321,15 +321,12 @@ TEST(ToolboxSineAndLagRejectBadParameters)
 	lag.lag.tau_ms = 0;
 	ASSERT_EQ(elk_device_add_point(ctx, device, &lag), ELK_ERR_INVALID);
 	lag.lag.tau_ms = 1000;
-	lag.lag.target_is_point = true;
-	lag.lag.target_space = ELK_INPUT;
-	lag.lag.target_address = 0;
+	lag.lag.target_point = lag.name;
 	ASSERT_EQ(elk_device_add_point(ctx, device, &lag), ELK_ERR_INVALID);	/* follows itself */
 	ASSERT_EQ(strstr(elk_last_error(ts_ctx), "itself") != NULL);
-	lag.lag.target_address = 70000;
+	lag.lag.target_point = "nosuch";
 	ASSERT_EQ(elk_device_add_point(ctx, device, &lag), ELK_ERR_INVALID);
-	lag.lag.target_is_point = false;
-	lag.lag.target_address = 0;
+	lag.lag.target_point = NULL;
 	lag.lag.target = 1.0 / 0.0;
 	ASSERT_EQ(elk_device_add_point(ctx, device, &lag), ELK_ERR_INVALID);
 }

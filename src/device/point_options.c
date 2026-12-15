@@ -7,7 +7,7 @@
 #include "vlib/macros.h"
 
 const char*
-point_from_public(const elk_point_t* in, point_t* out)
+point_from_public(const elk_point_t* in, const lag_follow_t* follow, point_t* out)
 {
 	point_t		point = { 0 };
 	unsigned	kind_bits = (unsigned)in->type & ELK_TYPE_MASK;
@@ -92,14 +92,15 @@ point_from_public(const elk_point_t* in, point_t* out)
 		}
 		else
 		{
-			if ((unsigned)in->lag.target_space >= SPACE_COUNT ||
-			    in->lag.target_address >= 65536)
+			if (follow &&
+			    ((unsigned)follow->space >= SPACE_COUNT ||
+			     follow->address >= 65536))
 				return "lag target has an invalid table or address";
 			model->shape           = MODEL_LAG;
-			model->target_is_point = in->lag.target_is_point;
-			model->target_value    = in->lag.target_is_point ? 0 : in->lag.target;
-			model->target_space    = (u32)in->lag.target_space;
-			model->target_address  = in->lag.target_address;
+			model->target_is_point = follow != NULL;
+			model->target_value    = follow ? 0 : in->lag.target;
+			model->target_space    = follow ? (u32)follow->space : 0;
+			model->target_address  = follow ? follow->address : 0;
 			model->tau_ms          = in->lag.tau_ms;
 			model->has_initial     = in->lag.has_initial;
 			model->initial         = in->lag.has_initial ? in->lag.initial : 0;

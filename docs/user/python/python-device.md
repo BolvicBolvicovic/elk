@@ -86,7 +86,7 @@ The other behaviours are arguments of `add_point()` too, as the classes \ref elk
 dev.add_point("input", 2, "f32", sine=elk.Sine(40, 6, 120000),
               noise=elk.Noise(0.8, every_ms=500, distribution="gaussian"))
 # Motor current in tenths of an ampere: follows the "pump running" bit, 63% of the gap every 1.5 s.
-dev.add_point("input", 4, "u16", lag=elk.Lag(("discrete", 2), 1500, gain=120))
+dev.add_point("input", 4, "u16", lag=elk.Lag("discrete-2", 1500, gain=120))
 # A sensor that drifts after an hour and fails its reads (exception 04) after six.
 dev.add_point("input", 8, "u16", 500,
               degradation=elk.Degradation(after_ms=3_600_000, drift_per_hour=6, fail_after_ms=21_600_000))
@@ -129,7 +129,7 @@ dev.custom_faults()                  # [CustomFault(name="decouple", handler=<fu
 dev.clear_custom_fault("decouple")
 ```
 
-The handler gets four things: the `Device`, the `FaultTarget` (`FaultTarget.device()` or `FaultTarget.point(space, address)`, the first address of a configured point), the `Access` of the matching request (`values` is None) and `fired`.
+The handler gets four things: the `Device`, the `FaultTarget` (`FaultTarget.device()` or `FaultTarget.point(name)`, a mapped point by name), the `Access` of the matching request (`values` is None) and `fired`.
 
 It is called for every matching request, fired or not, so it can undo what it did. It returns None for success, or a `Status` or int (not 0) for a failure. An exception raised by the handler is printed with its traceback and counts as a failure. The request is served normally either way.
 

@@ -693,13 +693,13 @@ class Lag:
     """@brief A first-order lag: the point closes 63% of the distance to its goal every `tau_ms`.
 
     The goal is `gain * target + offset`. Anywhere a Lag is accepted a dict with the same keys works.
-    @param target A number, or `(space, address)` to follow the point that starts there (a bit counts as 0 or 1); it cannot be the point itself, and one that does not exist reads as 0.
+    @param target A number, or the name of the point to follow (a bit counts as 0 or 1). The followed point must be mapped and already on the device when this one is added, and cannot be the point itself.
     @param tau_ms Time constant, 1-86400000.
     @param initial Value at start and after a restart; None starts at the goal.
     @param gain Multiplier of the target.
     @param offset Added to `gain * target`.
     """
-    target: Union[float, Tuple[Union[str, int, Space], int]]
+    target: Union[float, str]
     tau_ms: int
     initial: Optional[float] = None
     gain: float = 1.0
@@ -759,12 +759,10 @@ class FaultInfo:
 class FaultTarget:
     """@brief What a custom fault acts on; build it with FaultTarget.device() or FaultTarget.point().
     @param kind DEVICE or POINT.
-    @param space POINT: the table of the point; None for DEVICE.
-    @param address POINT: the first address of the point; 0 for DEVICE.
+    @param name POINT: the name of the point; None for DEVICE.
     """
     kind: FaultTargetKind = FaultTargetKind.DEVICE
-    space: Optional[Space] = None
-    address: int = 0
+    name: Optional[str] = None
 
     @classmethod
     def device(cls) -> "FaultTarget":
@@ -774,13 +772,12 @@ class FaultTarget:
         return cls()
 
     @classmethod
-    def point(cls, space, address: int) -> "FaultTarget":
-        """@brief One configured point, named by its table and first address; only requests touching it match.
-        @param space A Space or its name.
-        @param address The first address of the point (not an address inside it).
+    def point(cls, name: str) -> "FaultTarget":
+        """@brief One mapped point, named; only requests touching it match.
+        @param name The point's name.
         @return A POINT target.
         """
-        return cls(FaultTargetKind.POINT, _coerce(Space, space, "table"), address)
+        return cls(FaultTargetKind.POINT, str(name))
 
 
 @dataclass
@@ -1842,7 +1839,7 @@ class Device:
             else:
                 dev.write("holding", 1, dev.read("holding", 0, 1))   # and follows holding 0 again
 
-        dev.set_custom_fault("decouple", decouple, target=elk.FaultTarget.point("holding", 1), every=4)
+        dev.set_custom_fault("decouple", decouple, target=elk.FaultTarget.point("holding-1"), every=4)
         ```
         @param name Name of 1-31 letters, digits, `_` and `-`.
         @param handler A callable `(device, target, access, fired)`: the Device, the FaultTarget, the Access of the matching request (`values` and `data` are None) and whether the trigger fired. It returns None (success) or a Status or int (0 is success); anything else, or an exception (printed with its traceback), counts as a failure. A failure of a fired request is only logged at the debug level.
@@ -1904,14 +1901,13 @@ class Device:
                 raise ElkError(f"target must be a FaultTarget, got {target!r}")
             c.target.kind = int(_coerce(FaultTargetKind, target.kind, "target kind"))
             if target.kind == FaultTargetKind.POINT:
-                c.target.point.space = int(_coerce(Space, target.space, "table"))
-                c.target.point.address = _u(target.address, "target address", 1 << 32)
+                c.target.point.name = _text(target.name)
 
         def trampoline(_user, _ctx, _dev, target_ptr, access_ptr, fired):
             try:
                 t = target_ptr.contents
                 if t.kind == FaultTargetKind.POINT:
-                    py_target = FaultTarget(FaultTargetKind.POINT, Space(t.point.space), t.point.address)
+                    py_target = FaultTarget(FaultTargetKind.POINT, _decode(t.point.name))
                 else:
                     py_target = FaultTarget()
                 a = access_ptr.contents
@@ -1952,7 +1948,7 @@ class Device:
         while lib.elk_device_custom_fault_at(*self._live(), len(out), ctypes.byref(c)):
             name = c.name.decode()
             if c.target.kind == FaultTargetKind.POINT:
-                target = FaultTarget(FaultTargetKind.POINT, Space(c.target.point.space), c.target.point.address)
+                target = FaultTarget(FaultTargetKind.POINT, _decode(c.target.point.name))
             else:
                 target = FaultTarget()
             ref = self._fault_refs.get(name)
@@ -2353,8 +2349,7 @@ class Device:
                 if kind == "sine" else None
             lag = None
             if kind == "lag":
-                target = (Space(c.lag.target_space), c.lag.target_address) if c.lag.target_is_point \
-                    else c.lag.target
+                target = _decode(c.lag.target_point) if c.lag.target_point else c.lag.target
                 lag = Lag(target, c.lag.tau_ms, c.lag.initial if c.lag.has_initial else None,
                           c.lag.gain, c.lag.offset)
             noise = Noise(c.noise.amplitude, c.noise.every_ms,
@@ -5195,14 +5190,13 @@ def _point_c(*args, ids=None, space=None, address=None, name=None, type=_UNSET, 
     elif lag is not None:
         g = _from_dict(Lag, lag, "lag")
         p.kind = 6
-        if isinstance(g.target, (tuple, list)):
-            if len(g.target) != 2:
-                raise ElkError("a lag target is a number or (space, address)")
-            p.lag.target_is_point = True
-            p.lag.target_space = int(_coerce(Space, g.target[0], "lag target space"))
-            p.lag.target_address = _u(g.target[1], "lag target address", 65536)
+        if isinstance(g.target, str):
+            p.lag.target_point = _text(g.target)
         else:
-            p.lag.target = float(g.target)
+            try:
+                p.lag.target = float(g.target)
+            except (TypeError, ValueError):
+                raise ElkError(f"a lag target is a number or a point name, got {g.target!r}") from None
         p.lag.tau_ms = _u(g.tau_ms, "lag tau_ms", 1 << 32)
         if g.initial is not None:
             p.lag.has_initial = True

@@ -235,13 +235,13 @@ class BehaviourTest(unittest.TestCase):
     def test_lag_follows_a_point_and_a_constant(self):
         self.dev.add_point("holding", 1, "u16", 400)
         self.dev.add_point("input", 1, "u16",
-                           lag=elk.Lag(("holding", 1), 86400000, initial=100))
+                           lag=elk.Lag("holding-1", 86400000, initial=100))
         self.dev.add_point("input", 2, "u16", lag={"target": 5, "tau_ms": 1000, "gain": 2, "offset": 1})
         self.assertIn(self.dev.get_value("input-1"), (100, 101))
         self.assertEqual(self.dev.get_value("input-2"), 11)
         info = self.dev.points()[1]
         self.assertEqual(info.kind, "lag")
-        self.assertEqual(info.lag.target, (elk.Space.HOLDING, 1))
+        self.assertEqual(info.lag.target, "holding-1")
         self.assertEqual((info.lag.tau_ms, info.lag.initial, info.lag.gain), (86400000, 100, 1))
         self.assertIsNone(self.dev.points()[2].lag.initial)
 
@@ -295,11 +295,11 @@ class BehaviourTest(unittest.TestCase):
         with self.assertRaises(ElkError):
             d.add_point("coil", 0, "bool", sine=elk.Sine(0, 1, 1000))
         with self.assertRaisesRegex(ElkError, "itself"):
-            d.add_point("holding", 0, "u16", lag=elk.Lag(("holding", 0), 1000))
+            d.add_point("holding", 0, "u16", lag=elk.Lag("holding-0", 1000))
         with self.assertRaises(ElkError):
             d.add_point("holding", 0, "u16", lag=elk.Lag(1, 0))
         with self.assertRaisesRegex(ElkError, "target"):
-            d.add_point("holding", 0, "u16", lag=elk.Lag(("holding", 1, 2), 1000))
+            d.add_point("holding", 0, "u16", lag=elk.Lag(["holding-1"], 1000))
         with self.assertRaises(ElkError):
             d.add_point("holding", 0, "u16", noise=elk.Noise(-1))
         with self.assertRaisesRegex(ElkError, "noise distribution"):
@@ -339,7 +339,7 @@ class CustomFaultTest(unittest.TestCase):
     def test_handler_sees_target_access_and_fired(self):
         seen = []
         self.dev.set_custom_fault("watch", lambda dev, target, access, fired: seen.append((dev, target, access, fired)),
-                                  target=elk.FaultTarget.point("holding", 2), every=2)
+                                  target=elk.FaultTarget.point("holding-2"), every=2)
         sock = self.serve()
         self.assertEqual(mbap_read(sock, 1, 2, 1), [30])
         self.assertEqual(mbap_read(sock, 1, 1, 2), [20, 30])
@@ -347,7 +347,7 @@ class CustomFaultTest(unittest.TestCase):
         self.assertEqual(len(seen), 2)
         dev, target, access, fired = seen[0]
         self.assertIs(dev, self.dev)
-        self.assertEqual(target, elk.FaultTarget.point(elk.Space.HOLDING, 2))
+        self.assertEqual(target, elk.FaultTarget.point("holding-2"))
         self.assertEqual((access.kind, access.space, access.address, access.count, access.function_code),
                          (elk.AccessKind.READ, elk.Space.HOLDING, 2, 1, 3))
         self.assertIsNone(access.values)
@@ -361,7 +361,7 @@ class CustomFaultTest(unittest.TestCase):
             else:
                 dev.write("holding", 1, dev.read("holding", 0, 1))
 
-        self.dev.set_custom_fault("decouple", decouple, target=elk.FaultTarget.point("holding", 1), every=2)
+        self.dev.set_custom_fault("decouple", decouple, target=elk.FaultTarget.point("holding-1"), every=2)
         self.dev.write("holding", 0, [55])
         sock = self.serve()
         self.assertEqual(mbap_read(sock, 1, 1), [777])
@@ -408,9 +408,7 @@ class CustomFaultTest(unittest.TestCase):
             self.dev.set_custom_fault("x", noop, target="holding")
         self.dev.clear_custom_fault("d")
         with self.assertRaisesRegex(ElkError, "point"):
-            self.dev.set_custom_fault("x", noop, target=elk.FaultTarget.point("holding", 9))
-        with self.assertRaisesRegex(ElkError, "table"):
-            elk.FaultTarget.point("nope", 1)
+            self.dev.set_custom_fault("x", noop, target=elk.FaultTarget.point("holding-9"))
 
     def test_a_handler_cannot_change_custom_faults(self):
         errors = []

@@ -756,7 +756,7 @@ parse_sine(form_ctx_t* ctx, s7_pointer item, elk_point_t* point)
 
 /** @brief Reads (target NUMBER) or (target (holding|input|coil|discrete ADDRESS)). */
 static bool
-parse_lag_target(form_ctx_t* ctx, s7_pointer options, elk_point_t* point)
+parse_lag_target(form_ctx_t* ctx, s7_pointer options, elk_point_t* point, lag_follow_t* follow, bool* follows)
 {
 	s7_pointer	form  = form_find(ctx, options, "target");
 	s7_pointer	value = NULL;
@@ -795,9 +795,9 @@ parse_lag_target(form_ctx_t* ctx, s7_pointer options, elk_point_t* point)
 		if (address < 0 || address > 65535)
 			return form_fail(ctx, "%s: address must be between 0 and 65535",
 					 form_text(ctx, value));
-		point->lag.target_is_point = true;
-		point->lag.target_space    = (elk_space_t)space;
-		point->lag.target_address  = (u32)address;
+		*follows        = true;
+		follow->space   = space;
+		follow->address = (u32)address;
 		return true;
 	}
 	return form_fail(ctx, "%s: expected a number or a point like (holding 1)",
@@ -805,7 +805,7 @@ parse_lag_target(form_ctx_t* ctx, s7_pointer options, elk_point_t* point)
 }
 
 static bool
-parse_lag(form_ctx_t* ctx, s7_pointer item, elk_point_t* point)
+parse_lag(form_ctx_t* ctx, s7_pointer item, elk_point_t* point, lag_follow_t* follow, bool* follows)
 {
 	FORM_SCOPE(ctx, item);
 	static const char* const keys[] = { "target", "tau-ms", "initial", "gain", "offset" };
@@ -815,7 +815,7 @@ parse_lag(form_ctx_t* ctx, s7_pointer item, elk_point_t* point)
 	point->lag.gain = 1.0;
 	if (!form_check_keys(ctx, options, keys, ARRAY_COUNT(keys), "lag") ||
 	    !form_need(ctx, options, "tau-ms", "lag") ||
-	    !parse_lag_target(ctx, options, point))
+	    !parse_lag_target(ctx, options, point, follow, follows))
 		return false;
 
 	point->lag.has_initial = !form_is_absent(ctx, form_find(ctx, options, "initial"));
@@ -923,7 +923,8 @@ parse_degradation(form_ctx_t* ctx, s7_pointer item, bool is_bit, elk_point_t* po
  * With none of the four, the point is a static 0.
  */
 static bool
-parse_behaviour(form_ctx_t* ctx, s7_pointer options, bool is_bit, elk_point_t* point)
+parse_behaviour(form_ctx_t* ctx, s7_pointer options, bool is_bit, elk_point_t* point, lag_follow_t* follow,
+	        bool* follows)
 {
 	static const char* const names[] = { "static", "ramp", "sine", "lag", "clock" };
 	s7_pointer	found[ARRAY_COUNT(names)];
@@ -986,7 +987,7 @@ parse_behaviour(form_ctx_t* ctx, s7_pointer options, bool is_bit, elk_point_t* p
 		return false;
 	if (!form_is_absent(ctx, found[2]) && !parse_sine(ctx, found[2], point))
 		return false;
-	if (!form_is_absent(ctx, found[3]) && !parse_lag(ctx, found[3], point))
+	if (!form_is_absent(ctx, found[3]) && !parse_lag(ctx, found[3], point, follow, follows))
 		return false;
 	if (!form_is_absent(ctx, found[4]) && !parse_clock(ctx, found[4], point))
 		return false;
@@ -1079,6 +1080,8 @@ parse_point(form_ctx_t* ctx, s7_pointer item, device_t* dev)
 	static const char* const flags[] = { "readable", "writable" };
 	s7_pointer	options = s7_cddr(item);
 	elk_point_t	in      = { .id.modbus.space = ELK_SPACE_NONE };
+	lag_follow_t	follow  = { 0 };
+	bool		follows = false;
 	point_t		point   = { 0 };
 	s7_pointer	id      = NULL;
 	const char*	name    = NULL;
@@ -1168,7 +1171,7 @@ parse_point(form_ctx_t* ctx, s7_pointer item, device_t* dev)
 	if (!parse_encoding(ctx, options, &bit, space == SPACE_INPUT || space == SPACE_HOLDING, &in, &padding))
 		return false;
 
-	if (!parse_behaviour(ctx, options, bit, &in))
+	if (!parse_behaviour(ctx, options, bit, &in, &follow, &follows))
 		return false;
 
 	{
@@ -1195,7 +1198,7 @@ parse_point(form_ctx_t* ctx, s7_pointer item, device_t* dev)
 		return false;
 
 	/* The same conversion elk_device_add_point() uses. */
-	invalid = point_from_public(&in, &point);
+	invalid = point_from_public(&in, follows ? &follow : NULL, &point);
 	if (invalid)
 		return form_fail(ctx, "point '%s': %s", name, invalid);
 	/* The pad byte is the one thing elk_point_t does not say: a program pads its text itself. */

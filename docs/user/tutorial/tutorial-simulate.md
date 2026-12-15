@@ -167,8 +167,7 @@ static const elk_point_t points[] = {
 	{ .name = "motor-current", .id = { .modbus = { ELK_INPUT, 4 } },
 	  .type = ELK_TYPE_U16, .readable = true,
 	  .kind = ELK_POINT_LAG,
-	  .lag = { .target_is_point = true, .target_space = ELK_DISCRETE, .target_address = 2,
-		   .tau_ms = 1500, .gain = 120 },
+	  .lag = { .target_point = "pump-running", .tau_ms = 1500, .gain = 120 },
 	  .noise = { .amplitude = 2, .every_ms = 250 },
 	  .note = "tenths of an ampere" },
 
@@ -318,7 +317,7 @@ points = [
     # Heads for 12.0 A (120) while "pump-running" (discrete 2) is on and back to 0 when it is off,
     # closing 63% of the gap every 1.5 seconds.
     {"name": "motor-current", "modbus": ("input", 4), "type": "u16", "readable": True,
-     "lag": elk.Lag(("discrete", 2), 1500, gain=120),
+     "lag": elk.Lag("pump-running", 1500, gain=120),
      "noise": elk.Noise(2, every_ms=250),
      "note": "tenths of an ampere"},
 
