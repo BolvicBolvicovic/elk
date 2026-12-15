@@ -117,9 +117,9 @@ class Process:
 
     def tick(self, dt):
         dev = self.dev
-        setpoint = dev.get_value("holding", SETPOINT)
-        mode = int(dev.get_value("holding", MODE))
-        level = dev.get_value("input", LEVEL)
+        setpoint = dev.get_value("setpoint")
+        mode = int(dev.get_value("mode"))
+        level = dev.get_value("level")
         was_running = self.pump
         if mode == AUTO:
             if level >= setpoint + 0.25:
@@ -127,25 +127,25 @@ class Process:
             elif level <= setpoint - 0.25:
                 self.pump = False
         elif mode == MANUAL:
-            self.pump = bool(dev.get_value("coil", RUN_COMMAND))
+            self.pump = bool(dev.get_value("run-command"))
         else:
             self.pump = False
         outflow = PUMP_FLOW if self.pump else 0.0
-        inflow = dev.get_value("input", INFLOW)
+        inflow = dev.get_value("inflow")
         level = min(max(level + (inflow - outflow) / 3600.0 * dt / TANK_AREA, 0.0), TANK_HEIGHT)
         if self.pump:
             self.seconds += dt
-        dev.set_value("input", LEVEL, level)
-        dev.set_value("input", OUTFLOW, outflow)
-        dev.set_value("input", RUN_SECONDS, int(self.seconds))
-        dev.set_value("discrete", RUNNING, self.pump)
+        dev.set_value("level", level)
+        dev.set_value("outflow", outflow)
+        dev.set_value("run-seconds", int(self.seconds))
+        dev.set_value("running", self.pump)
         if self.pump != was_running:
             self.event(EV_PUMP_ON if self.pump else EV_PUMP_OFF)
         high, low = level >= HIGH_LEVEL, level <= LOW_LEVEL
-        for now, before, on, off, address in ((high, self.high, EV_HIGH_ON, EV_HIGH_OFF, HIGH_ALARM),
-                                              (low, self.low, EV_LOW_ON, EV_LOW_OFF, LOW_ALARM)):
+        for now, before, on, off, name in ((high, self.high, EV_HIGH_ON, EV_HIGH_OFF, "high-alarm"),
+                                           (low, self.low, EV_LOW_ON, EV_LOW_OFF, "low-alarm")):
             if now != before:
-                dev.set_value("discrete", address, now)
+                dev.set_value(name, now)
                 self.event(on if now else off)
         self.high, self.low = high, low
 
@@ -229,8 +229,8 @@ class Guards:
         """The on_read callback of the motor current: computed from the pump at request time."""
         if self.process is None:
             return
-        current = round(10 * (10 + 2 * self.dev.get_value("input", LEVEL))) if self.process.pump else 0
-        self.dev.set_value("input", CURRENT, current)
+        current = round(10 * (10 + 2 * self.dev.get_value("level"))) if self.process.pump else 0
+        self.dev.set_value("current", current)
 
 
 def add_status_block(dev, process, guards):
@@ -244,9 +244,9 @@ def add_status_block(dev, process, guards):
         if call.modbus.data != b"\x01":
             return 3
         flags = process.high | (process.low << 1) | (process.pump << 2)
-        return struct.pack(">BBBHHH", 1, int(dev.get_value("holding", MODE)), flags,
-                           round(dev.get_value("input", LEVEL) * 100),
-                           round(dev.get_value("input", OUTFLOW) * 10), guards.repaired)
+        return struct.pack(">BBBHHH", 1, int(dev.get_value("mode")), flags,
+                           round(dev.get_value("level") * 100),
+                           round(dev.get_value("outflow") * 10), guards.repaired)
 
     dev.add_function("status-block", status, modbus=FC_STATUS_BLOCK)
 
@@ -280,7 +280,7 @@ def running_station():
         process = Process(dev)
         guards.process = process
         add_status_block(dev, process, guards)
-        dev.set_value("input", INFLOW, 40.0)        # no ramp: the same level curve on every run
+        dev.set_value("inflow", 40.0)        # no ramp: the same level curve on every run
         dev.add_endpoint("ep")
         options = elk.EndpointOptions(port=0, id="ep", http_address="127.0.0.1",
                                        http_port=0, http_control=True)
@@ -317,7 +317,7 @@ def main():
     dev, guards = build_station(ctx)
     info = dev.info()
     print(f"{info.name!r}, unit {info.unit_id}, points per table: {info.point_counts}")
-    print("site name from the host:", dev.get_value("holding", SITE_NAME))
+    print("site name from the host:", dev.get_value("site-name"))
     try:
         dev.add_point("spare", modbus=("holding", 1))   # overlaps the setpoint's second register
     except elk.ElkError as exc:
@@ -332,7 +332,7 @@ def main():
             print("config_text:", plc.holding(0))
             check("an inline config serves its value", plc.holding(0) == [7])
     with elk.serve(config=str(ROOT / "profiles" / "flow-meter.scm"), port=0) as srv:
-        srv.device(1).set_value("input", 0, 12.5)
+        srv.device(1).set_value("flow-rate", 12.5)
         with Client(srv.port) as meter:
             print("flow meter from profiles/flow-meter.scm:", meter.read_f32(4, 0), "m3/h")
             check("the profile serves the value set by the host", meter.read_f32(4, 0) == 12.5)
@@ -383,7 +383,7 @@ def main():
             print("RTU timing at 19200 baud:", elk.rtu_timing(19200))
         # Step 3: simulate the process from the host.
         heading("3. Simulate the process")
-        dev.set_value("input", INFLOW, 40.0)       # pin the ramp: set_value takes the point over
+        dev.set_value("inflow", 40.0)       # pin the ramp: set_value takes the point over
         time.sleep(1.1)
         check("set_value pins the ramp at 40", plc.read_f32(4, INFLOW, low_first=True) == 40.0)
         print("minute  level  pump  run-s")
@@ -409,7 +409,7 @@ def main():
         plc.write_register(MODE, MANUAL)
         plc.write_coil(RUN_COMMAND, False)
         print("audit:", guards.audit)
-        check("the setpoint changed", dev.get_value("holding", SETPOINT) == 3.0)
+        check("the setpoint changed", dev.get_value("setpoint") == 3.0)
         check("two writes repaired", guards.repaired == 2)
 
         # Alarms: in manual mode with the pump stopped the tank fills up.

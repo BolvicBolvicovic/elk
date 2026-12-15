@@ -120,7 +120,7 @@ count_seconds(void* argument)
 	for (int seconds = 1; ; seconds++)
 	{
 		sleep(1);
-		elk_device_set_value(ctx, device, ELK_INPUT, 10, &ELK_U32(seconds));
+		elk_device_set_value(ctx, device, "run-seconds", &ELK_U32(seconds));
 	}
 	return NULL;
 }
@@ -185,7 +185,7 @@ with elk.Context() as ctx:
         seconds = 0
         while not stop.wait(1.0):  # waits one second, or returns True as soon as stop is set
             seconds += 1
-            dev.set_value("input", 10, seconds)
+            dev.set_value("run-seconds", seconds)
 
     counter = threading.Thread(target=count_seconds)
     counter.start()

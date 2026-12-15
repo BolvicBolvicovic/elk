@@ -42,7 +42,7 @@ write device values. Endpoint.stop() takes no lock. Logging is process-wide (set
 The classes mirror `elk.h`: Context is `elk_create`/`elk_destroy`, Context.load_config
 `elk_load_config`, Context.add_device/find_device `elk_add_device`/`elk_find_device`, Context.set_state_hook `elk_set_state_hook`,
 Device.add_point `elk_device_add_point`, Device.read/write `elk_device_read/write` (raw
-registers), Device.get_value/set_value `elk_device_get_value/set_value` (decoded), Device.get_point_value/set_point_value `elk_device_get_point_value/set_point_value` (decoded, by name),
+registers), Device.get_value/set_value `elk_device_get_value/set_value` (decoded, by point name) (decoded, by name),
 Device.set_access_hook
 `elk_device_set_access_hook`, Device.set_written_hook `elk_device_set_written_hook`,
 Device.point_on_read/point_on_write `elk_point_on_read`/`elk_point_on_write`, Device.set_mqtt_prefix `elk_device_set_mqtt_prefix`, Device.add_function `elk_device_add_function`, Device.set_fault/clear_fault `elk_device_set_fault`/`elk_device_clear_fault`, Device.set_custom_fault/clear_custom_fault/custom_faults `elk_device_set_custom_fault`/`elk_device_clear_custom_fault`/`elk_device_custom_fault_at`, Device.info `elk_device_info`, Device.points `elk_device_point_at`, Device.actions `elk_device_action_at`, Device.set_action_param/get_action_param `elk_device_set_action_param`/`elk_device_get_action_param`, Context.serve
@@ -108,7 +108,7 @@ class Space(enum.IntEnum):
     ## Read/write 16-bit registers.
     HOLDING = 3
     ## No Modbus mapping: the point keeps its value in itself; address-based reads and writes and
-    ## Modbus clients cannot reach it; use get_point_value() and set_point_value(). add_point() uses it for a point with neither `modbus` nor
+    ## Modbus clients cannot reach it; use get_value() and set_value(). add_point() uses it for a point with neither `modbus` nor
     ## `space`/`address`.
     NONE = 4
 
@@ -1494,7 +1494,7 @@ class Device:
         self._access_ref = None  # the C callback object, alive while the hook is installed
         self._written_ref = None  # same for the post-write hook
         self._point_refs = []  # C callback objects of add_point(on_read=/on_write=), alive as long as the device
-        self._point_cb_refs = {}  # (space, address, on_read) -> C callback object installed by point_on_read/write
+        self._point_cb_refs = {}  # (point name, on_read) -> C callback object installed by point_on_read/write
         self._function_refs = []  # C callback objects of add_function(), alive as long as the device
         self._fault_refs = {}  # name -> (C callback object, handler) of each installed custom fault
 
@@ -1539,7 +1539,7 @@ class Device:
         The first argument is the point name (1 to 63 lowercase letters, digits or `-`, like the
         config; required, except in the legacy form below, which names the point after its table
         and address, like `holding-0`). Without `modbus` and without `space`/`address` the
-        point is unmapped (`Space.NONE`): it keeps its value in itself and only get_point_value()/set_point_value()
+        point is unmapped (`Space.NONE`): it keeps its value in itself and only get_value()/set_value()
         (by name), the TUI and the MQTT publisher reach it. on_read and on_write need a mapping. `modbus=(space, address)` maps it into a Modbus table; a dict
         `{"space": "holding", "address": 0}` works too.
 
@@ -1618,28 +1618,27 @@ class Device:
         return _point_callback(hook)
 
 
-    def _set_point_callback(self, space, address, fn, on_read: bool):
+    def _set_point_callback(self, point, fn, on_read: bool):
         """Installs, replaces or clears a per-point callback through the C API."""
-        space = int(_coerce(Space, space, "space"))
-        address = _u(address, "address", 65536)
+        point = _text(point)
         ref = None
         if fn is not None:
             if not callable(fn):
                 raise ElkError(f"callback must be callable or None, got {fn!r}")
             ref = self._point_callback(fn)
-        code = (lib.elk_point_on_read if on_read else lib.elk_point_on_write)(*self._live(), space, address,
+        code = (lib.elk_point_on_read if on_read else lib.elk_point_on_write)(*self._live(), point,
             ref if ref is not None else ctypes.cast(None, _lib.POINT_FN), None)
         if code:
             raise _fail(self._ctx._h, code, "cannot set the point callback")
         # The C side copied the function pointer; keep the ctypes object (and its closure) alive
         # while it is installed, and let a replaced or removed one go.
         if ref is not None:
-            self._point_cb_refs[(space, address, on_read)] = ref
+            self._point_cb_refs[(point, on_read)] = ref
         else:
-            self._point_cb_refs.pop((space, address, on_read), None)
+            self._point_cb_refs.pop((point, on_read), None)
 
     @_locked
-    def point_on_read(self, space, address, fn) -> None:
+    def point_on_read(self, point, fn) -> None:
         """@brief Sets, replaces or clears the on-read callback of an existing point.
 
         Runs `fn(access)` when a Modbus client reads the point, before the table value is served,
@@ -1647,27 +1646,25 @@ class Device:
         (a config file, a machine). A new call replaces the callback; `fn=None` removes it. The
         callback must be callable, or None. See the on_read parameter of add_point() for what the
         callback receives and may do.
-        @param space The table: a Space or its name.
-        @param address First address of the point.
+        @param point The point's name.
         @param fn The callback `fn(access)`, or None to remove it.
-        @throws ElkError If no point starts at `address` in `space`, or the callback is neither callable nor None.
+        @throws ElkError If no point has that name, or the callback is neither callable nor None.
         """
-        self._set_point_callback(space, address, fn, True)
+        self._set_point_callback(point, fn, True)
 
     @_locked
-    def point_on_write(self, space, address, fn) -> None:
+    def point_on_write(self, point, fn) -> None:
         """@brief Sets, replaces or clears the on-write callback of an existing point.
 
         Runs `fn(access)` after a Modbus client write that touches the point was applied, before
         the response is sent, like `add_point(..., on_write=...)`: it attaches one to a point that
         was created elsewhere (a config file, a machine). A new call replaces the callback;
         `fn=None` removes it. See point_on_read() and the on_write parameter of add_point().
-        @param space The table: a Space or its name.
-        @param address First address of the point.
+        @param point The point's name.
         @param fn The callback `fn(access)`, or None to remove it.
-        @throws ElkError If no point starts at `address` in `space`, or the callback is neither callable nor None.
+        @throws ElkError If no point has that name, or the callback is neither callable nor None.
         """
-        self._set_point_callback(space, address, fn, False)
+        self._set_point_callback(point, fn, False)
 
     @_locked
     def read(self, space, address, count=1) -> List[int]:
@@ -1715,66 +1712,35 @@ class Device:
                               "not fit, or the point is driven by a machine or the host")
 
     @_locked
-    def get_value(self, space, address):
-        """@brief The decoded value of the point that starts at `address`.
-        @param space The table.
-        @param address First address of the point.
+    def get_value(self, point):
+        """@brief The decoded value of the point called `point`, mapped or not.
+
+        This is also how the host reaches an unmapped point (`Space.NONE`), which has no table and address.
+        @param point The point's name.
         @return A bool for a bit point, an int for an integer point, a float for a float point, a str
                 (Latin-1) for a string point.
-        @throws ElkError If no point starts there.
-        """
-        space = int(_coerce(Space, space, "space"))
-        address = _u(address, "address", 65536)
-        out, buf = _value_out()
-        if lib.elk_device_get_value(*self._live(), space, address, ctypes.byref(out)):
-            raise ElkError(f"no point starts at {Space(space).name.lower()} {address}")
-        return _value_py(out, buf)
-
-    @_locked
-    def set_value(self, space, address, value) -> None:
-        """@brief Sets the decoded value of the point that starts at `address` from the host.
-
-        A numeric point becomes host-owned: a ramp or model stops moving it and a later client write does
-        not change it. This is how a test or simulation drives a process value. `read_only` is ignored.
-        A string point is not made host-owned: clients can still write it.
-        @param space The table.
-        @param address First address of the point.
-        @param value A bool or a number (nonzero is on for a bit point), or a str for a string point.
-        @throws ElkError If no point starts there, the value does not suit the point (its kind, its range,
-                an integer above 2^53, a text longer than its registers).
-        """
-        space = int(_coerce(Space, space, "space"))
-        address = _u(address, "address", 65536)
-        code = lib.elk_device_set_value(*self._live(), space, address, ctypes.byref(_value_c(value)))
-        if code:
-            raise _fail(self._ctx._h, code, f"no point starts at {Space(space).name.lower()} {address}")
-
-    @_locked
-    def get_point_value(self, name: str):
-        """@brief The decoded value of the point called `name`, mapped or not.
-
-        This is how the host reaches an unmapped point (`Space.NONE`), which has no table and address.
-        @param name The point's name.
-        @return The value, as for get_value().
         @throws ElkError If no point has that name.
         """
         out, buf = _value_out()
-        if lib.elk_device_get_point_value(*self._live(), str(name).encode(), ctypes.byref(out)):
-            raise ElkError(f"no point named {name!r}")
+        if lib.elk_device_get_value(*self._live(), _text(point), ctypes.byref(out)):
+            raise ElkError(f"no point named {point!r}")
         return _value_py(out, buf)
 
     @_locked
-    def set_point_value(self, name: str, value) -> None:
-        """@brief Sets the decoded value of the point called `name` from the host, mapped or not.
+    def set_value(self, point, value) -> None:
+        """@brief Sets the decoded value of the point called `point` from the host, mapped or not.
 
-        Like set_value(): a numeric point becomes host-owned and no callback or action runs.
-        @param name The point's name.
-        @param value The new value, as for set_value().
-        @throws ElkError If no point has that name, or the value does not suit it.
+        A numeric point becomes host-owned: a ramp or model stops moving it and a later client write does
+        not change it. This is how a test or simulation drives a process value. `read_only` is ignored.
+        A string point is not made host-owned: clients can still write it. No callback or action runs.
+        @param point The point's name.
+        @param value A bool or a number (nonzero is on for a bit point), or a str for a string point.
+        @throws ElkError If no point has that name, or the value does not suit the point (its kind, its
+                range, an integer above 2^53, a text longer than its registers).
         """
-        code = lib.elk_device_set_point_value(*self._live(), str(name).encode(), ctypes.byref(_value_c(value)))
+        code = lib.elk_device_set_value(*self._live(), _text(point), ctypes.byref(_value_c(value)))
         if code:
-            raise _fail(self._ctx._h, code, f"no point named {name!r}")
+            raise _fail(self._ctx._h, code, f"no point named {point!r}")
 
     @_locked
     def set_any_unit(self, on: bool = True) -> None:
@@ -2056,7 +2022,7 @@ class Device:
         ```python
         def hook(access):
             if access.kind == elk.AccessKind.READ:
-                dev.set_value("holding", 0, read_sensor())   # refresh just before the client reads
+                dev.set_value("holding-0", read_sensor())   # refresh just before the client reads
             elif access.values[0] > 1000:
                 return 3                                      # illegal data value
 
@@ -2116,7 +2082,7 @@ class Device:
         ```python
         def written(access):
             if access.space == elk.Space.HOLDING and access.address == 0:
-                dev.set_value("holding", 1, access.values[0])   # mirror the command into a status register
+                dev.set_value("holding-1", access.values[0])   # mirror the command into a status register
 
         dev.set_written_hook(written)
         ```
@@ -2166,7 +2132,7 @@ class Device:
         def status(call):
             if call.modbus.data[:1] != b"\x01":
                 return 3                                  # illegal data value
-            return struct.pack(">H", int(dev.get_value("holding", 0)))
+            return struct.pack(">H", int(dev.get_value("holding-0")))
 
         dev.add_function("status", status, modbus=0x41)
         ```
@@ -2423,47 +2389,42 @@ class Device:
         return out
 
     @_locked
-    def set_action_param(self, space, address, event, name, value) -> None:
+    def set_action_param(self, point, event, name, value) -> None:
         """@brief Changes a parameter of a point action; the new value is used from the action's next run.
 
         A device restart keeps the current value. A boolean parameter takes a bool, 0 or 1.
-        @param space The table of the point the action is attached to: a Space or its name.
-        @param address Address of that point.
+        @param point Name of the point the action is attached to.
         @param event `"read"` or `"write"`.
         @param name The parameter name.
         @param value A bool or a finite number.
         @throws ElkError If no such action or parameter exists, or the value does not fit it.
         """
-        sp = int(_coerce(Space, space, "space"))
-        addr = _u(address, "address", 65536)
         if event not in ("read", "write"):
             raise ElkError("event must be 'read' or 'write'")
-        code = lib.elk_device_set_action_param(*self._live(), sp, addr, event == "write",
+        code = lib.elk_device_set_action_param(*self._live(), _text(point), event == "write",
                                                   name.encode(), float(value))
         if code != 0:
             raise _fail(self._ctx._h, code, "cannot set action parameter")
 
     @_locked
-    def get_action_param(self, space, address, event, name) -> Union[bool, float]:
+    def get_action_param(self, point, event, name) -> Union[bool, float]:
         """@brief Reads the current value of a point action parameter.
-        @param space The table of the point the action is attached to: a Space or its name.
-        @param address Address of that point.
+        @param point Name of the point the action is attached to.
         @param event `"read"` or `"write"`.
         @param name The parameter name.
         @return A bool for a boolean parameter, else a float.
         @throws ElkError If no such action or parameter exists.
         """
-        sp = int(_coerce(Space, space, "space"))
-        addr = _u(address, "address", 65536)
         if event not in ("read", "write"):
             raise ElkError("event must be 'read' or 'write'")
         out = ctypes.c_double()
-        code = lib.elk_device_get_action_param(*self._live(), sp, addr, event == "write",
+        code = lib.elk_device_get_action_param(*self._live(), _text(point), event == "write",
                                                   name.encode(), ctypes.byref(out))
         if code != 0:
             raise _fail(self._ctx._h, code, "cannot read action parameter")
+        info = next((p for p in self.points() if p.name == point), None)
         for a in self.actions():
-            if a.space == sp and a.address == addr and a.event == event:
+            if info is not None and a.space == info.space and a.address == info.address and a.event == event:
                 if isinstance(a.params.get(name), bool):
                     return out.value != 0
         return out.value
@@ -3481,7 +3442,7 @@ class Context:
             if code:
                 raise _fail(self._h, code, "cannot queue the remote write")
 
-    def remote_read(self, name: str, space, address: int, device: "Device", into_space, into_address: int,
+    def remote_read(self, name: str, space, address: int, device: "Device", point: str,
                     unit: Optional[int] = None, type="u16", word_order="high-first",
                     byte_order="big") -> None:
         """@brief Queues a read of one value of a remote; the reply is stored in a point of `device` when it arrives.
@@ -3496,8 +3457,7 @@ class Context:
         @param space Table of the remote point.
         @param address Address on the remote, 0-65535.
         @param device Device of this context that receives the value.
-        @param into_space Table of the target point: a bit table for a bit, a register table for a register.
-        @param into_address First address of the target point (not a string).
+        @param point Name of the target point of `device`: mapped, not a string, in a bit table for a bit, in a register table for a register.
         @param unit Unit id 1-247 to address; None is the remote's own.
         @param type A ValueType or its name; `"u16"` by default. Ignored for a bit table.
         @param word_order A WordOrder or its name; 32- and 64-bit types.
@@ -3505,13 +3465,12 @@ class Context:
         @throws ElkError If the remote is unknown or an MQTT publisher, an argument is invalid, the target point is missing or does not match, or the queue is full.
         """
         t, _ = _target_c(space, address, type, 0, word_order, byte_order)
-        into = int(_coerce(Space, into_space, "space"))
         with self._lock:
             self._check_open()
             if not isinstance(device, Device) or device._ctx is not self:
                 raise ElkError("device must be a Device of this context")
             code = lib.elk_remote_read(self._h, _text(name), _u(unit or 0, "unit", 248), ctypes.byref(t),
-                                          device._live()[1], into, _u(into_address, "address", 65536))
+                                          device._live()[1], _text(point))
             if code:
                 raise _fail(self._h, code, "cannot queue the remote read")
 
@@ -4072,7 +4031,7 @@ def serve(config=None, config_text: Optional[str] = None, **options):
 
     ```python
     with elk.serve(config="profiles/minimal.scm", port=0) as srv:
-        srv.device(1).set_value("holding", 0, 1234)   # a client on srv.port now reads 1234
+        srv.device(1).set_value("holding-0", 1234)   # a client on srv.port now reads 1234
     ```
     @param config Path to a config file; this or `config_text` is required.
     @param config_text The config as text (written to a temporary file); not with `config`.

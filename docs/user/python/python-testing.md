@@ -24,7 +24,7 @@ def running_station():
         dev, guards = build_station(ctx)
         process = Process(dev)
         guards.process = process
-        dev.set_value("input", INFLOW, 40.0)        # no ramp: the same level curve on every run
+        dev.set_value("inflow", 40.0)        # no ramp: the same level curve on every run
         dev.add_endpoint("ep")
         options = elk.EndpointOptions(port=0, id="ep", http_address="127.0.0.1",
                                        http_port=0, http_control=True)
@@ -120,7 +120,7 @@ And here are tests that use it, parametrized:
 def test_bad_setpoints_are_repaired(station, setpoint):
     with station.client() as plc:
         plc.write_f32(ps.SETPOINT, setpoint)   # a write is never refused; the callback repairs it
-    assert station.dev.get_value("holding", ps.SETPOINT) == 2.5
+    assert station.dev.get_value("setpoint") == 2.5
 ```
 
 pytest is not a dependency of elk, so `make python-examples` runs only the unittest file. To run everything, the unittest tests too, we install pytest and run it:

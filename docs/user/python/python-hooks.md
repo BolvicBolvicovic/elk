@@ -60,8 +60,8 @@ dev.add_point("holding", MODE, "u16", AUTO, on_write=guards.mode_written)
 A point that was created elsewhere, such as in a config file or by a machine, gets its callbacks afterwards. We use \ref elk::core::Device::point_on_read "Device.point_on_read()" and \ref elk::core::Device::point_on_write "Device.point_on_write()", named like the C \ref elk_point_on_read "elk_point_on_read()" and \ref elk_point_on_write "elk_point_on_write()". They take the point's table and first address, set or replace a callback, and `None` removes one:
 
 ```python
-dev.point_on_write("holding", MODE, guards.mode_written)   # a config-loaded point
-dev.point_on_read("input", CURRENT, None)                  # remove it again
+dev.point_on_write("mode", guards.mode_written)   # a config-loaded point
+dev.point_on_read("current", None)                  # remove it again
 ```
 
 The callback receives an \ref elk::core::Access "Access". It holds:
@@ -94,8 +94,8 @@ An `on_read` callback refreshes a value at request time. The example computes th
 ```python
 def current_read(self, access):
     """The on_read callback of the motor current: computed from the pump at request time."""
-    current = round(10 * (10 + 2 * self.dev.get_value("input", LEVEL))) if self.process.pump else 0
-    self.dev.set_value("input", CURRENT, current)
+    current = round(10 * (10 + 2 * self.dev.get_value("level"))) if self.process.pump else 0
+    self.dev.set_value("current", current)
 
 dev.add_point("input", CURRENT, "u16", 0, on_read=guards.current_read)
 ```
@@ -226,9 +226,9 @@ def status(call):
     if call.modbus.data != b"\x01":
         return 3                                  # an int is a Modbus exception code
     flags = process.high | (process.low << 1) | (process.pump << 2)
-    return struct.pack(">BBBHHH", 1, int(dev.get_value("holding", MODE)), flags,
-                       round(dev.get_value("input", LEVEL) * 100),
-                       round(dev.get_value("input", OUTFLOW) * 10), guards.repaired)
+    return struct.pack(">BBBHHH", 1, int(dev.get_value("mode")), flags,
+                       round(dev.get_value("level") * 100),
+                       round(dev.get_value("outflow") * 10), guards.repaired)
 
 dev.add_function("status-block", status, modbus=FC_STATUS_BLOCK)
 ```

@@ -503,8 +503,8 @@ u32		device_find_point_named(const device_t* dev, const char* name);
 /** @brief Reads the decoded value of point @p index, mapped or not; fails on strings. */
 bool		device_get_point_at(const device_t* dev, u32 index, val_t* out);
 
-/** @brief device_set_point_host() for point @p index, mapped or not. */
-bool		device_set_point_host_at(device_t* dev, u32 index, const val_t* in);
+/** @brief device_set_point() for point @p index, mapped or not: the point becomes host-owned. */
+bool		device_set_point_at(device_t* dev, u32 index, const val_t* in);
 
 /**
  * @brief Moves every ramp to its value at `now_ms`.

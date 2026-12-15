@@ -43,7 +43,7 @@ def forward(access):
     """A client switches coil 0 on: the PLC gets holding 5 = 1, and holding 7 receives input 3 of the PLC."""
     if access.values[0]:
         ctx.remote_write("plc", "holding", 5, 1)
-        ctx.remote_read("plc", "input", 3, dev, "holding", 7)
+        ctx.remote_read("plc", "input", 3, dev, "holding-7")
 
 dev.add_point("coil", 0, "bool", 0, on_write=forward)
 ```
@@ -58,7 +58,7 @@ This is the `on-write` action of the [Remotes](../config/remote/index.md) exampl
 
 A write must fit the type exactly, as for `Client.write()`, and a 64-bit int above 2**53 is refused. `unit=` addresses another unit behind the same connection.
 
-`remote_read()` decodes the reply with the same type, and stores it in a point of a device of the context like a host write: a bit into a coil or discrete input, a register into a register.
+`remote_read()` decodes the reply with the same type, and stores it in the point of a device of the context that its `point` argument names, like a host write: a bit into a coil or discrete input, a register into a register.
 
 Neither call waits for the PLC, so both are safe in a hook or callback. They raise `ElkError` for an unknown remote, a bad argument or a full queue.
 

@@ -305,6 +305,8 @@ bool	ts_add_u16_points(elk_t* ctx, const char* device, elk_space_t space, u32 co
 /* The point value calls with a plain double or a text: what most tests need of an elk_value_t. */
 elk_result_t	ts_get_number(elk_t* ctx, const char* device, elk_space_t space, uint32_t address, double* out);
 elk_result_t	ts_set_number(elk_t* ctx, const char* device, elk_space_t space, uint32_t address, double value);
+/** Name of the point that starts at `address` in `space` of `device`, or NULL when none does. The string is the library's. */
+const char*	ts_find_point(elk_t* ctx, const char* device, elk_space_t space, uint32_t address);
 elk_result_t	ts_get_point_number(elk_t* ctx, const char* device, const char* name, double* out);
 elk_result_t	ts_set_point_number(elk_t* ctx, const char* device, const char* name, double value);
 elk_result_t	ts_get_text(elk_t* ctx, const char* device, elk_space_t space, uint32_t address, char* out, size_t size);
@@ -329,7 +331,8 @@ ts_remote_read16(elk_t* ctx, const char* name, uint8_t unit, elk_space_t space, 
 	elk_target_t	target = { .id.modbus = { .space = space, .address = address },
 				   .type = space == ELK_COIL || space == ELK_DISCRETE ? ELK_TYPE_BOOL : ELK_TYPE_U16 };
 
-	return elk_remote_read(ctx, name, unit, &target, device, into_space, into_address);
+	return elk_remote_read(ctx, name, unit, &target, device,
+			       ts_find_point(ctx, device, into_space, into_address));
 }
 
 #endif

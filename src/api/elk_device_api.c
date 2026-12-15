@@ -317,7 +317,7 @@ point_hook_install(device_t* dev, device_point_fn* slot_fn, void** slot_user,
  *        @p address; the context lock is held.
  */
 static elk_result_t
-point_on_event(elk_t* ctx, const char* device, elk_space_t space, uint32_t address,
+point_on_event(elk_t* ctx, const char* device, const char* point,
 	       action_event_t event, elk_point_fn fn, void* user)
 {
 	u32	index = 0;
@@ -326,12 +326,11 @@ point_on_event(elk_t* ctx, const char* device, elk_space_t space, uint32_t addre
 
 	if (!dev)
 		return fail(ctx, ELK_ERR_INVALID, "no device is named '%s'", device ? device : "(null)");
-	if ((unsigned)space >= SPACE_COUNT)
-		return fail(ctx, ELK_ERR_INVALID, "a valid table is required");
-	index = device_find_point(dev, (space_kind_t)space, address);
+	if (!point)
+		return fail(ctx, ELK_ERR_INVALID, "a point name is required");
+	index = device_find_point_named(dev, point);
 	if (index == DEVICE_MAX_POINTS)
-		return fail(ctx, ELK_ERR_INVALID, "no point starts at %s %u",
-			    space_name((space_kind_t)space), address);
+		return fail(ctx, ELK_ERR_INVALID, "no point is named '%s'", point);
 	if (event == ACTION_ON_READ)
 		return point_hook_install(dev, &dev->points[index].on_read,
 					  &dev->points[index].on_read_user, fn, user);
@@ -483,26 +482,29 @@ elk_device_action_at(elk_t* ctx, const char* device, uint32_t index, elk_action_
 }
 
 elk_result_t
-elk_device_set_action_param(elk_t* ctx, const char* device, elk_space_t space, uint32_t address,
-			       bool on_write, const char* name, double value)
+elk_device_set_action_param(elk_t* ctx, const char* device, const char* point, bool on_write,
+			    const char* name, double value)
 {
 	action_event_t	event = on_write ? ACTION_ON_WRITE : ACTION_ON_READ;
 	val_t		current = { 0 };
 	val_t		next = { 0 };
+	u32		index;
 	LOCK(ctx);
 	device_t*	dev = find_device_named(ctx, device);
 
 	if (!dev)
 		return fail(ctx, ELK_ERR_INVALID, "no device is named '%s'", device ? device : "(null)");
 
-	if (!dev ||
-	    !name ||
-	    (unsigned)space >= SPACE_COUNT)
-		return fail(ctx, ELK_ERR_INVALID, "device, space and parameter name are required");
-	if (!device_action_param_get(dev, (space_kind_t)space, address, event, name, &current))
+	if (!point ||
+	    !name)
+		return fail(ctx, ELK_ERR_INVALID, "a point name and a parameter name are required");
+	index = device_find_point_named(dev, point);
+	if (index == DEVICE_MAX_POINTS)
+		return fail(ctx, ELK_ERR_INVALID, "no point is named '%s'", point);
+	if (!device_action_param_get(dev, dev->points[index].space, dev->points[index].address, event, name, &current))
 	{
-		return fail(ctx, ELK_ERR_INVALID, "no parameter '%s' on the %s action at %s %u", name,
-			    on_write ? "on-write" : "on-read", space_name((space_kind_t)space), address);
+		return fail(ctx, ELK_ERR_INVALID, "no parameter '%s' on the %s action of point '%s'", name,
+			    on_write ? "on-write" : "on-read", point);
 	}
 	if (!isfinite(value))
 		return fail(ctx, ELK_ERR_INVALID, "parameter value must be a finite number");
@@ -516,31 +518,34 @@ elk_device_set_action_param(elk_t* ctx, const char* device, elk_space_t space, u
 	}
 	else
 		next.n = value;
-	device_action_param_set(dev, (space_kind_t)space, address, event, name, &next);
+	device_action_param_set(dev, dev->points[index].space, dev->points[index].address, event, name, &next);
 	return ELK_OK;
 }
 
 elk_result_t
-elk_device_get_action_param(elk_t* ctx, const char* device, elk_space_t space, uint32_t address,
-			       bool on_write, const char* name, double* out)
+elk_device_get_action_param(elk_t* ctx, const char* device, const char* point, bool on_write,
+			    const char* name, double* out)
 {
 	val_t		v = { 0 };
+	u32		index;
 	LOCK(ctx);
 	device_t*	dev = find_device_named(ctx, device);
 
 	if (!dev)
 		return fail(ctx, ELK_ERR_INVALID, "no device is named '%s'", device ? device : "(null)");
 
-	if (!dev ||
+	if (!point ||
 	    !name ||
-	    !out ||
-	    (unsigned)space >= SPACE_COUNT)
-		return fail(ctx, ELK_ERR_INVALID, "device, space, parameter name and output are required");
-	if (!device_action_param_get(dev, (space_kind_t)space, address,
+	    !out)
+		return fail(ctx, ELK_ERR_INVALID, "a point name, a parameter name and an output are required");
+	index = device_find_point_named(dev, point);
+	if (index == DEVICE_MAX_POINTS)
+		return fail(ctx, ELK_ERR_INVALID, "no point is named '%s'", point);
+	if (!device_action_param_get(dev, dev->points[index].space, dev->points[index].address,
 				     on_write ? ACTION_ON_WRITE : ACTION_ON_READ, name, &v))
 	{
-		return fail(ctx, ELK_ERR_INVALID, "no parameter '%s' on the %s action at %s %u", name,
-			    on_write ? "on-write" : "on-read", space_name((space_kind_t)space), address);
+		return fail(ctx, ELK_ERR_INVALID, "no parameter '%s' on the %s action of point '%s'", name,
+			    on_write ? "on-write" : "on-read", point);
 	}
 	*out = v.type == VAL_BOOL ? (v.b ? 1 : 0) : v.n;
 	return ELK_OK;
@@ -767,58 +772,7 @@ point_value(elk_t* ctx, device_t* dev, u32 index, const elk_value_t* in, val_t* 
 }
 
 elk_result_t
-elk_device_get_value(elk_t* ctx, const char* device, elk_space_t space, uint32_t address, elk_value_t* out)
-{
-	char	what[48];
-	LOCK(ctx);
-	device_t*	dev = find_device_named(ctx, device);
-
-	if (!dev)
-		return fail(ctx, ELK_ERR_INVALID, "no device is named '%s'", device ? device : "(null)");
-
-	if ((unsigned)space >= SPACE_COUNT)
-		return fail(ctx, ELK_ERR_INVALID, "invalid table");
-	device_tick(dev, os_now_ms());
-	snprintf(what, sizeof(what), "starts at address %u", address);
-	return point_get(ctx, dev, device_find_point(dev, (space_kind_t)space, address), out, what);
-}
-
-elk_result_t
-elk_device_set_value(elk_t* ctx, const char* device, elk_space_t space, uint32_t address, const elk_value_t* value)
-{
-	val_t		val = { 0 };
-	char		what[48];
-	u32		index = 0;
-	elk_result_t	result = ELK_OK;
-	LOCK(ctx);
-	device_t*	dev = find_device_named(ctx, device);
-
-	if (!dev)
-		return fail(ctx, ELK_ERR_INVALID, "no device is named '%s'", device ? device : "(null)");
-
-	if (!dev)
-		return fail(ctx, ELK_ERR_INVALID, "a device is required");
-	if ((unsigned)space >= SPACE_COUNT)
-		return fail(ctx, ELK_ERR_INVALID, "invalid table");
-	device_tick(dev, os_now_ms());
-	snprintf(what, sizeof(what), "starts at address %u", address);
-	index  = device_find_point(dev, (space_kind_t)space, address);
-	result = point_value(ctx, dev, index, value, &val, what);
-	if (result != ELK_OK)
-		return result;
-	if (dev->points[index].type == VT_STRING)
-	{
-		if (!device_set_string(dev, (space_kind_t)space, address, value->text))
-			return fail(ctx, ELK_ERR_INVALID, "the text is longer than its registers (point at address %u)", address);
-		return ELK_OK;
-	}
-	if (!device_set_point(dev, (space_kind_t)space, address, &val))
-		return fail(ctx, ELK_ERR_INVALID, "no point %s", what);
-	return ELK_OK;
-}
-
-elk_result_t
-elk_device_get_point_value(elk_t* ctx, const char* device, const char* name, elk_value_t* out)
+elk_device_get_value(elk_t* ctx, const char* device, const char* name, elk_value_t* out)
 {
 	char	what[DEVICE_POINT_NAME_MAX + 16];
 	LOCK(ctx);
@@ -836,7 +790,7 @@ elk_device_get_point_value(elk_t* ctx, const char* device, const char* name, elk
 }
 
 elk_result_t
-elk_device_set_point_value(elk_t* ctx, const char* device, const char* name, const elk_value_t* value)
+elk_device_set_value(elk_t* ctx, const char* device, const char* name, const elk_value_t* value)
 {
 	val_t		val = { 0 };
 	char		what[DEVICE_POINT_NAME_MAX + 16];
@@ -863,7 +817,7 @@ elk_device_set_point_value(elk_t* ctx, const char* device, const char* name, con
 			return fail(ctx, ELK_ERR_INVALID, "the text is longer than its registers (point %s)", what);
 		return ELK_OK;
 	}
-	if (!device_set_point_host_at(dev, index, &val))
+	if (!device_set_point_at(dev, index, &val))
 		return fail(ctx, ELK_ERR_INVALID, "no point %s", what);
 	return ELK_OK;
 }
@@ -1184,17 +1138,15 @@ elk_device_set_written_hook(elk_t* ctx, const char* device, elk_written_fn fn, v
 }
 
 elk_result_t
-elk_point_on_read(elk_t* ctx, const char* device, elk_space_t space, uint32_t address,
-		  elk_point_fn fn, void* user)
+elk_point_on_read(elk_t* ctx, const char* device, const char* point, elk_point_fn fn, void* user)
 {
-	return point_on_event(ctx, device, space, address, ACTION_ON_READ, fn, user);
+	return point_on_event(ctx, device, point, ACTION_ON_READ, fn, user);
 }
 
 elk_result_t
-elk_point_on_write(elk_t* ctx, const char* device, elk_space_t space, uint32_t address,
-		   elk_point_fn fn, void* user)
+elk_point_on_write(elk_t* ctx, const char* device, const char* point, elk_point_fn fn, void* user)
 {
-	return point_on_event(ctx, device, space, address, ACTION_ON_WRITE, fn, user);
+	return point_on_event(ctx, device, point, ACTION_ON_WRITE, fn, user);
 }
 
 elk_result_t

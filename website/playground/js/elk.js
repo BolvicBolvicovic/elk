@@ -107,10 +107,18 @@ export class Elk {
 	setValue(unit, space, address, value) {
 		const { m, L } = this;
 		const { h, dev } = this.device(unit);
+		const name = this.scratch(L.point.size, (p) => {
+			for (let i = 0; m._elk_device_point_at(h, dev, i, p); i++) {
+				if (this.u32(p + L.point.space) === space && this.u32(p + L.point.address) === address)
+					return this.ptr(p + L.point.name);
+			}
+			return 0;
+		});
+		if (!name) throw new Error(`no point at ${L.spaces[space]} ${address}`);
 		this.scratch(L.value.size, (v) => {
 			m.HEAP32[(v + L.value.type) >> 2] = this.valueType.f64;
 			m.HEAPF64[(v + L.value.value) >> 3] = value;
-			if (m._elk_device_set_value(h, dev, space, address, v) !== 0)
+			if (m._elk_device_set_value(h, dev, name, v) !== 0)
 				throw new Error(this.error(h));
 		});
 	}
@@ -263,7 +271,7 @@ export class Elk {
 				const space = this.u32(p + L.point.space);
 				const address = this.u32(p + L.point.address);
 				m.HEAPU8.fill(0, v, v + L.value.size);
-				const got = m._elk_device_get_value(h, d, space, address, v) === 0;
+				const got = m._elk_device_get_value(h, d, this.ptr(p + L.point.name), v) === 0;
 				info.points.push({ space, spaceName: L.spaces[space], address,
 						   note: this.str(this.ptr(p + L.point.note)),
 						   readOnly: this.u8(p + L.point.read_only) !== 0,

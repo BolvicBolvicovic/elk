@@ -252,13 +252,13 @@ before_read(void* user, elk_t* ctx, const char* device, const elk_access_t* acce
 		elk_device_write(ctx, device, ELK_HOLDING, 20, 1, &count);
 	}
 	/* A machine whose on-tick sets the high-level alarm: (set! (discrete 0) (> (input 0) 4)). */
-	if (elk_device_get_value(ctx, device, ELK_INPUT, 0, &level) == ELK_OK)
-		elk_device_set_value(ctx, device, ELK_DISCRETE, 0, &ELK_BOOL(level.value.as_f32 > 4));
+	if (elk_device_get_value(ctx, device, "input-0", &level) == ELK_OK)
+		elk_device_set_value(ctx, device, "discrete-0", &ELK_BOOL(level.value.as_f32 > 4));
 }
 ```
 
 ```c
-if (elk_point_on_read(ctx, device, ELK_HOLDING, 20, before_read, NULL) != ELK_OK)
+if (elk_point_on_read(ctx, device, "holding-20", before_read, NULL) != ELK_OK)
 	fprintf(stderr, "error: %s\n", elk_last_error(ctx));
 ```
 

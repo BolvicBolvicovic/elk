@@ -389,8 +389,8 @@ status_block(void* user, elk_t* ctx, const char* device, const elk_call_t* call,
 	elk_value_t mode = { 0 };
 	elk_value_t running = { 0 };
 
-	elk_device_get_value(ctx, device, ELK_HOLDING, 2, &mode);
-	elk_device_get_value(ctx, device, ELK_DISCRETE, 2, &running);
+	elk_device_get_value(ctx, device, "mode", &mode);
+	elk_device_get_value(ctx, device, "pump-running", &running);
 	reply->data[0] = (uint8_t)mode.value.as_u16;
 	reply->data[1] = running.value.as_bool ? 1 : 0;
 	reply->len = 2; /* the default kind, ELK_REPLY_DATA, sends the reply */
@@ -403,8 +403,8 @@ status_block(void* user, elk_t* ctx, const char* device, const elk_call_t* call,
         number 1. The reply is two bytes: the mode, then 1 if the pump runs and 0 if not."""
         if call.modbus.data != b"\x01":
             return 3  # exception 03: only block 1 exists
-        mode = int(dev.get_value("holding", 2))
-        running = int(dev.get_value("discrete", 2))
+        mode = int(dev.get_value("mode"))
+        running = int(dev.get_value("pump-running"))
         return bytes([mode, running])  # bytes are the reply; an int is the exception code to answer
 
     dev.add_function("status-block", status_block, modbus=0x41)

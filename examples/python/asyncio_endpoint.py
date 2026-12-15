@@ -36,12 +36,12 @@ async def main() -> int:
         async with endpoint.running():
             async def ticker():
                 for n in range(1, 4):
-                    dev.set_value("holding", 0, 100 + n)                   # the host side, in the loop
+                    dev.set_value("holding-0", 100 + n)                   # the host side, in the loop
                     await asyncio.sleep(0.05)
 
             async with elk.AsyncClient(port=port) as plc:
                 await asyncio.gather(ticker(), plc.write("holding", 1, "u16", 7))
-                check("write seen by the host", dev.get_value("holding", 1), 7)
+                check("write seen by the host", dev.get_value("holding-1"), 7)
                 check("value the ticker left", await plc.read("holding", 0, "u16", count=2), [103, 7])
                 try:
                     await plc.read("holding", 5000, "u16", count=1)

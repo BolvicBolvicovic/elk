@@ -136,7 +136,7 @@ class ServeTest(AsyncTestCase):
 
     async def test_hook_can_refresh_the_value_it_serves(self):
         ctx, dev = self.make_ctx()
-        dev.set_access_hook(lambda access: dev.set_value("holding", 0, 4321))
+        dev.set_access_hook(lambda access: dev.set_value("holding-0", 4321))
         async with ctx.serve(port=0, id="ep").running() as endpoint:
             port = endpoint.port
             async with AsyncClient(port=port) as c:
@@ -175,7 +175,7 @@ class ServeTest(AsyncTestCase):
 
     async def test_point_callback_can_refresh_the_value_it_serves(self):
         ctx, dev = self.make_ctx()
-        dev.add_point("holding", 2, "u16", 0, on_read=lambda access: dev.set_value("holding", 2, 4321))
+        dev.add_point("holding", 2, "u16", 0, on_read=lambda access: dev.set_value("holding-2", 4321))
         async with ctx.serve(port=0, id="ep").running() as endpoint:
             port = endpoint.port
             async with AsyncClient(port=port) as c:

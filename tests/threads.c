@@ -223,7 +223,7 @@ TEST(CallbacksMayCallBackIntoTheContext)
 
 	DEFER(fx_cleanup, &fixture);
 	ASSERT_EQ(fx_start(&fixture));
-	ASSERT_EQ(elk_point_on_read(fixture.ctx, fixture.device, ELK_HOLDING, 0, reentrant_read, &fixture), ELK_OK);
+	ASSERT_EQ(elk_point_on_read(fixture.ctx, fixture.device, ts_find_point(fixture.ctx, fixture.device, ELK_HOLDING, 0), reentrant_read, &fixture), ELK_OK);
 	ASSERT_EQ(elk_device_add_function(fixture.ctx, fixture.device, &(elk_function_t){ .name = "reentrant", .id.modbus = CUSTOM_FC, .fn = reentrant_fc, .user = &fixture }), ELK_OK);
 	client = client_for(&fixture);
 	ASSERT_EQ(client != NULL);
@@ -343,7 +343,7 @@ TEST(TuiTicksDevicesForwardOnly)
 		"    (state a (on-tick (set! total (+ total (elapsed-ms))) (set! (holding 0) total)))))"), ELK_OK);
 	fx.device = "d";
 	ASSERT_EQ(elk_device_add_endpoint(fx.ctx, fx.device, "ep"), ELK_OK);
-	ASSERT_EQ(elk_point_on_read(fx.ctx, fx.device, ELK_HOLDING, 2, slow_read, NULL), ELK_OK);
+	ASSERT_EQ(elk_point_on_read(fx.ctx, fx.device, ts_find_point(fx.ctx, fx.device, ELK_HOLDING, 2), slow_read, NULL), ELK_OK);
 	ASSERT_EQ(elk_set_tui(fx.ctx, 50), ELK_OK);
 	o.id   = "ep";
 	o.port = fx.port;

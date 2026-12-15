@@ -235,9 +235,9 @@ main(void)
 		elk_value_t mode = { 0 };	/* a u16: value.as_u16 */
 		elk_value_t run_command = { 0 };	/* a coil: value.as_bool */
 
-		elk_device_get_value(ctx, device, ELK_HOLDING, 0, &setpoint);
-		elk_device_get_value(ctx, device, ELK_HOLDING, 2, &mode);
-		elk_device_get_value(ctx, device, ELK_COIL, 0, &run_command);
+		elk_device_get_value(ctx, device, "level-setpoint", &setpoint);
+		elk_device_get_value(ctx, device, "mode", &mode);
+		elk_device_get_value(ctx, device, "run-command", &run_command);
 
 		/* The on-tick of each state: the tank gains 2 cm per second while the pump is stopped
 		 * and loses 4 cm per second while it runs. */
@@ -266,11 +266,11 @@ main(void)
 			pump = false;
 
 		/* Publish what the machines set. Clients can read these points but not write them. */
-		elk_device_set_value(ctx, device, ELK_INPUT, 0, &ELK_F32(level));          /* tank-level */
-		elk_device_set_value(ctx, device, ELK_INPUT, 10, &ELK_U32(run_seconds));   /* run-seconds */
-		elk_device_set_value(ctx, device, ELK_DISCRETE, 2, &ELK_BOOL(pump));        /* pump-running */
-		elk_device_set_value(ctx, device, ELK_DISCRETE, 0, &ELK_BOOL(level > 4));   /* high-level-alarm */
-		elk_device_set_value(ctx, device, ELK_DISCRETE, 1, &ELK_BOOL(level < 1));   /* low-level-alarm */
+		elk_device_set_value(ctx, device, "tank-level", &ELK_F32(level));          /* tank-level */
+		elk_device_set_value(ctx, device, "run-seconds", &ELK_U32(run_seconds));   /* run-seconds */
+		elk_device_set_value(ctx, device, "pump-running", &ELK_BOOL(pump));        /* pump-running */
+		elk_device_set_value(ctx, device, "high-level-alarm", &ELK_BOOL(level > 4));   /* high-level-alarm */
+		elk_device_set_value(ctx, device, "low-level-alarm", &ELK_BOOL(level < 1));   /* low-level-alarm */
 	}
 
 	elk_destroy(ctx);
@@ -354,9 +354,9 @@ with elk.Context.build(description) as ctx:
 
                 # What a client may have written: the setpoint (holding 0), the mode (holding 2)
                 # and the run command (coil 0).
-                setpoint = dev.get_value("holding", 0)
-                mode = dev.get_value("holding", 2)
-                run_command = dev.get_value("coil", 0)
+                setpoint = dev.get_value("level-setpoint")
+                mode = dev.get_value("mode")
+                run_command = dev.get_value("run-command")
 
                 # The on-tick of each state: the tank gains 2 cm per second while the pump is
                 # stopped and loses 4 cm per second while it runs.
@@ -377,11 +377,11 @@ with elk.Context.build(description) as ctx:
                     pump = False
 
                 # Publish what the machines set. Clients can read these points but not write them.
-                dev.set_value("input", 0, level)           # tank-level
-                dev.set_value("input", 10, run_seconds)    # run-seconds
-                dev.set_value("discrete", 2, pump)         # pump-running
-                dev.set_value("discrete", 0, level > 4)    # high-level-alarm
-                dev.set_value("discrete", 1, level < 1)    # low-level-alarm
+                dev.set_value("tank-level", level)           # tank-level
+                dev.set_value("run-seconds", run_seconds)    # run-seconds
+                dev.set_value("pump-running", pump)         # pump-running
+                dev.set_value("high-level-alarm", level > 4)    # high-level-alarm
+                dev.set_value("low-level-alarm", level < 1)    # low-level-alarm
 
                 if now - shown >= 1:   # show the tank once a second
                     shown = now

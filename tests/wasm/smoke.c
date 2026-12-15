@@ -107,7 +107,7 @@ main(void)
 	check(c && read_holding(c, 0, 1, v) == ELK_OK && v[0] == 42,
 	      "tcp: blocking read answered by a server of the same instance");
 	check(write_holding(c, 1, 7) == ELK_OK &&
-	      elk_device_get_value(g_ctx, elk_device_at(g_ctx, 0), ELK_HOLDING, 1, &value) == ELK_OK &&
+	      elk_device_get_value(g_ctx, elk_device_at(g_ctx, 0), "holding-1", &value) == ELK_OK &&
 	      value.type == ELK_TYPE_U16 && value.value.as_u16 == 7, "tcp: write reaches the device");
 	elk_client_close(c);
 
@@ -126,7 +126,7 @@ main(void)
 	      "nothing listens: the request fails");
 	elk_client_close(c);
 
-	check(elk_point_on_write(g_ctx, elk_device_at(g_ctx, 0), ELK_HOLDING, 1, on_written, NULL) == ELK_OK,
+	check(elk_point_on_write(g_ctx, elk_device_at(g_ctx, 0), "holding-1", on_written, NULL) == ELK_OK,
 	      "install a point on-write callback");
 	c = open_client(ELK_TRANSPORT_TCP, 1502, 1000);
 	check(c && write_holding(c, 1, 8) == ELK_OK, "write that runs the callback");

@@ -16,10 +16,10 @@ with elk.Context() as ctx:
 
     level = 2.0
     for second in range(3):
-        setpoint = dev.get_value("holding", 0)          # what a client wrote, decoded
+        setpoint = dev.get_value("holding-0")          # what a client wrote, decoded
         level += (setpoint - level) * 0.5               # the process model
-        dev.set_value("input", 0, level)                # publish the measurement
-        print(f"t={second + 1} s  setpoint {setpoint}  level {dev.get_value('input', 0):.3f}")
+        dev.set_value("input-0", level)                # publish the measurement
+        print(f"t={second + 1} s  setpoint {setpoint}  level {dev.get_value('input-0'):.3f}")
 ```
 
 ```text

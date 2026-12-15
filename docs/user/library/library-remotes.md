@@ -74,13 +74,13 @@ forward(void* user, elk_t* ctx, const char* device, const elk_access_t* access)
 	if (!access->values[0])		/* the coil was switched off */
 		return;
 	if (elk_remote_write(ctx, "plc", 0, &setpoint, &one) != ELK_OK ||
-	    elk_remote_read(ctx, "plc", 0, &level, device, ELK_HOLDING, 7) != ELK_OK)
+	    elk_remote_read(ctx, "plc", 0, &level, device, "holding-7") != ELK_OK)
 		fprintf(stderr, "remote: %s\n", elk_last_error(ctx));
 }
 ```
 
 ```c
-elk_point_on_write(ctx, "main", ELK_COIL, 0, forward, NULL);
+elk_point_on_write(ctx, "main", "coil-0", forward, NULL);
 ```
 
 This is the `on-write` action of the [Remotes](../config/remote/index.md) example, written as a [point callback](library-hooks.md#per-point-callbacks). Both calls name the point on the PLC with an @ref elk_target_t (the table, the address and the encoding, as for [elk_client_read()](library-client.md#reading-and-writing-one-point)).
@@ -93,7 +93,7 @@ This is the `on-write` action of the [Remotes](../config/remote/index.md) exampl
 
 The value is an @ref elk_value_t of the type of the target, and nothing is converted. A remote carries numbers as doubles, so a 64-bit integer above 2^53 is refused, and a string cannot be sent.
 
-@ref elk_remote_read "elk_remote_read()" queues a read of one value. It decodes the registers with the type and the orders of the target, and stores the reply in a point of a device of the context: a bit into a coil or discrete input, a register into a register. The store works like a host write, so the point freezes as after a client write, and no hook or point callback runs.
+@ref elk_remote_read "elk_remote_read()" queues a read of one value. It decodes the registers with the type and the orders of the target, and stores the reply in a point of a device of the context, named by its last argument: a bit into a coil or discrete input, a register into a register. The store works like a host write, so the point freezes as after a client write, and no hook or point callback runs.
 
 Unit 0 means the remote's own unit id.
 

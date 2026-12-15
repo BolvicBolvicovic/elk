@@ -161,6 +161,7 @@ wasm_layout(void)
 	emit("},\"point\":{\"size\":%zu", sizeof(elk_point_t));
 	emit(",\"space\":%zu,\"address\":%zu", offsetof(elk_point_t, id.modbus.space),
 	     offsetof(elk_point_t, id.modbus.address));
+	FIELD(elk_point_t, name);
 	FIELD(elk_point_t, type);
 	FIELD(elk_point_t, kind);
 	FIELD(elk_point_t, read_only);

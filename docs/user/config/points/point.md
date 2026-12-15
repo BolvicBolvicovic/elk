@@ -56,8 +56,8 @@ says "40001", that is address `0` of the holding table; "40101" is `100`.
 
 **A point without `(modbus ...)` is unmapped**: it keeps its value in itself (`ELK_SPACE_NONE` /
 `Space.NONE`) and no Modbus client can reach it. The host reads and writes it by name with
-`elk_device_get_point_value()` / `elk_device_set_point_value()` (Python `get_point_value()` /
-`set_point_value()`), an MQTT publisher publishes it and `--tui` shows it with its name. Machine
+`elk_device_get_value()` / `elk_device_set_value()` (Python `get_value()` /
+`set_value()`), an MQTT publisher publishes it and `--tui` shows it with its name. Machine
 expressions and point actions address values by table and address, so they cannot use it.
 
 **Readable and writable** decide what a Modbus client may do with a mapped point. Without the bare
@@ -102,7 +102,7 @@ fails with the point's name otherwise. A bool, string or clock point refuses a r
   refused on the first: write all of a ranged point's registers in one request. A write the point
   refuses for another reason (read-only, machine-driven, undefined address) keeps answering exception 02.
   The C and Python writes of the host (`elk_device_write()`, `elk_device_set_value()`,
-  `elk_device_set_point_value()`) fail with an error, and the HTTP value writes answer 422.
+  `elk_device_set_value()`) fail with an error, and the HTTP value writes answer 422.
 - **The model saturates at it.** A ramp, sine or lag with noise or degradation drift never leaves the
   range; it sticks at `min` or `max` like a sensor at the end of its span.
 - **What is not checked:** machines and point actions (their `set!` and `(set ...)`), so a machine can

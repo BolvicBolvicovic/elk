@@ -120,7 +120,7 @@ static void status(void* user, elk_t* ctx, const char* device, const elk_call_t*
 		reply->code = 3;
 		return;
 	}
-	elk_device_get_value(ctx, device, ELK_HOLDING, 0, &value);
+	elk_device_get_value(ctx, device, "holding-0", &value);
 	reply->data[0] = (uint8_t)((unsigned)value.value.as_u16 >> 8);
 	reply->data[1] = (uint8_t)value.value.as_u16;
 	reply->len = 2;

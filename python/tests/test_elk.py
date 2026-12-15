@@ -386,14 +386,14 @@ class DeviceTest(unittest.TestCase):
         self.assertEqual(d.read("holding", 1, 2), [0x3FC0, 0])
         self.assertEqual(d.read("holding", 3, 2), [0x5678, 0x1234])
         self.assertEqual(d.read("coil", 0, 1), [1])
-        self.assertEqual(d.get_value("holding", 1), 1.5)
-        self.assertEqual(d.get_value("input", 0), -5)
+        self.assertEqual(d.get_value("holding-1"), 1.5)
+        self.assertEqual(d.get_value("input-0"), -5)
         d.write("holding", 0, [7])
-        self.assertEqual(d.get_value("holding", 0), 7)
+        self.assertEqual(d.get_value("holding-0"), 7)
         d.write("input", 0, 0xFFFB)  # the host plays the physical side
-        self.assertEqual(d.get_value("input", 0), -5)
-        d.set_value("holding", 1, 2.25)
-        self.assertEqual(d.get_value("holding", 1), 2.25)
+        self.assertEqual(d.get_value("input-0"), -5)
+        d.set_value("holding-1", 2.25)
+        self.assertEqual(d.get_value("holding-1"), 2.25)
         self.assertEqual(d.read("holding", 0, 0), [])
         info = d.info()
         self.assertEqual(info.unit_id, 1)
@@ -477,7 +477,7 @@ class DeviceTest(unittest.TestCase):
         self.dev.add_point("holding", 0, "u16",
                            ramp={"from": 10, "to": 20, "step": 5, "every_ms": 60000, "mode": "hold"})
         self.dev.add_point("holding", 1, "u16", ramp=elk.Ramp(1, 9, 2, 1000, "bounce"))
-        self.assertEqual(self.dev.get_value("holding", 0), 10)
+        self.assertEqual(self.dev.get_value("holding-0"), 10)
         self.assertEqual(self.dev.read("holding", 1, 1), [1])
         with self.assertRaises(ElkError):
             self.dev.add_point("holding", 2, "u16", ramp={"from": 0, "to": 1, "step": 0, "every_ms": 1})
@@ -487,8 +487,8 @@ class DeviceTest(unittest.TestCase):
     def test_clock(self):
         self.dev.add_point("holding", 0, "u16", clock="year", clock_utc=True)
         self.dev.add_point("holding", 1, "u32", clock="unix")
-        self.assertGreaterEqual(self.dev.get_value("holding", 0), 2024)
-        self.assertGreater(self.dev.get_value("holding", 1), 1_700_000_000)
+        self.assertGreaterEqual(self.dev.get_value("holding-0"), 2024)
+        self.assertGreater(self.dev.get_value("holding-1"), 1_700_000_000)
         with self.assertRaisesRegex(ElkError, "32-bit"):
             self.dev.add_point("holding", 5, "u16", clock="unix")
         with self.assertRaises(ElkError):
@@ -509,10 +509,10 @@ class DeviceTest(unittest.TestCase):
             d.write("holding", 100, [1])
         with self.assertRaises(ElkError):
             d.write("holding", 0, [70000])
-        with self.assertRaisesRegex(ElkError, "no point starts"):
-            d.get_value("holding", 100)
+        with self.assertRaisesRegex(ElkError, "no point named"):
+            d.get_value("holding-100")
         with self.assertRaises(ElkError):
-            d.set_value("holding", 100, 1)
+            d.set_value("holding-100", 1)
         with self.assertRaises(ElkError):
             d.read("holding", 70000, 1)
 
@@ -561,9 +561,9 @@ class DataTypeTest(unittest.TestCase):
                         self.assertEqual(self.dev.read("holding", address, width), want)
                         if name in ("u64", "s64"):
                             # Above 2^53 the decoded value is a double; compare as one.
-                            self.assertEqual(self.dev.get_value("holding", address), float(value))
+                            self.assertEqual(self.dev.get_value(f"holding-{address}"), float(value))
                         else:
-                            self.assertEqual(self.dev.get_value("holding", address),
+                            self.assertEqual(self.dev.get_value(f"holding-{address}"),
                                              struct.unpack(fmt, struct.pack(fmt, value))[0])
                     address += width
 
@@ -583,8 +583,8 @@ class DataTypeTest(unittest.TestCase):
         d = self.dev
         d.add_point("holding", 0, "f64", 0, word_order="low-first", byte_order="little")
         d.write("holding", 0, self.registers(struct.pack(">d", 99.5), "low-first", "little"))
-        self.assertEqual(d.get_value("holding", 0), 99.5)
-        d.set_value("holding", 0, -7.25)  # claims the point for the host
+        self.assertEqual(d.get_value("holding-0"), 99.5)
+        d.set_value("holding-0", -7.25)  # claims the point for the host
         want = self.registers(struct.pack(">d", -7.25), "low-first", "little")
         self.assertEqual(d.read("holding", 0, 4), want)
 
@@ -600,21 +600,21 @@ class DataTypeTest(unittest.TestCase):
         d.add_point("holding", 10, "string", length=2)
         self.assertEqual(d.read("holding", 0, 3), [0x4142, 0x4344, 0x4500])
         self.assertEqual(d.read("input", 0, 2), [0x4241, 0x0000])
-        self.assertEqual(d.get_value("holding", 0), "ABCDE")
-        self.assertEqual(d.get_value("input", 0), "AB")
-        self.assertEqual(d.get_value("holding", 10), "")
+        self.assertEqual(d.get_value("holding-0"), "ABCDE")
+        self.assertEqual(d.get_value("input-0"), "AB")
+        self.assertEqual(d.get_value("holding-10"), "")
         # A client write of raw registers updates the text.
         d.write("holding", 0, list(struct.unpack(">3H", b"Hi\0\0\0\0")))
-        self.assertEqual(d.get_value("holding", 0), "Hi")
-        d.set_value("holding", 0, "XYZ")
+        self.assertEqual(d.get_value("holding-0"), "Hi")
+        d.set_value("holding-0", "XYZ")
         self.assertEqual(d.read("holding", 0, 3), [0x5859, 0x5A00, 0])
         d.write("holding", 0, [0x5859, 0x5A00, 0x1234])  # clients may write anything
         with self.assertRaisesRegex(ElkError, "longer than its registers"):
-            d.set_value("holding", 0, "1234567")
+            d.set_value("holding-0", "1234567")
         with self.assertRaises(ElkError):
-            d.get_value("holding", 5)
+            d.get_value("holding-5")
         with self.assertRaises(ElkError):
-            d.set_value("holding", 0, 1)
+            d.set_value("holding-0", 1)
 
     def test_string_errors(self):
         d = self.dev
@@ -629,7 +629,7 @@ class DataTypeTest(unittest.TestCase):
         with self.assertRaisesRegex(ElkError, "invalid byte_order"):
             d.add_point("holding", 0, "u16", byte_order="middle")
         d.add_point("holding", 0, "string", length=123, text="x" * 246)
-        self.assertEqual(d.get_value("holding", 0), "x" * 246)
+        self.assertEqual(d.get_value("holding-0"), "x" * 246)
 
 
 class ConfigTest(unittest.TestCase):
@@ -645,7 +645,7 @@ class ConfigTest(unittest.TestCase):
                 self.assertEqual(caught.exception.status, elk.Status.INVALID)
                 ctx.load_config(path)
                 self.assertEqual(ctx.config_endpoint_options().port, port)
-                self.assertEqual(ctx.find_device(7).get_value("holding", 0), 42)
+                self.assertEqual(ctx.find_device(7).get_value("p0"), 42)
                 with ctx.serve_config().start() as endpoint:
                     with socket.create_connection(("127.0.0.1", port), timeout=2) as sock:
                         self.assertEqual(mbap_read(sock, 7, 0), [42])
@@ -688,7 +688,7 @@ class ConfigTest(unittest.TestCase):
         with elk.Context() as ctx:
             ctx.load_config_text(CONFIG.format(port=port))
             self.assertEqual(ctx.config_endpoint_options().port, port)
-            self.assertEqual(ctx.find_device(7).get_value("holding", 0), 42)
+            self.assertEqual(ctx.find_device(7).get_value("p0"), 42)
         with elk.Context() as ctx:
             with self.assertRaises(ElkError) as caught:
                 ctx.load_config_text("(device \"dev-6\" (id (modbus 1)) (point \"p\" (id (modbus (holding 0))) (statik 1)))")
@@ -898,8 +898,8 @@ class BuildTest(unittest.TestCase):
         self.addCleanup(ctx.close)
         self.assertEqual(len(ctx.devices), 1)
         dev = ctx.devices[0]
-        self.assertEqual(dev.get_value("holding", 0), 42)
-        self.assertEqual(dev.get_value("input", 3), 9)
+        self.assertEqual(dev.get_value("level"), 42)
+        self.assertEqual(dev.get_value("input-3"), 9)
         self.assertEqual(dev.info().faults["delay"].delay_ms, 10)
         self.assertEqual(len(ctx.running_endpoints), 1)
         self.assertNotEqual(ctx.running_endpoints[0].port, 0)
@@ -1022,7 +1022,7 @@ class EndpointTest(unittest.TestCase):
             port = endpoint.port
             with socket.create_connection(("127.0.0.1", port), timeout=2) as sock:
                 self.assertEqual(mbap_read(sock, 1, 0, 2), [100, 5])
-                dev.set_value("holding", 0, 200)
+                dev.set_value("holding-0", 200)
                 self.assertEqual(mbap_read(sock, 1, 0), [200])
                 dev.write("holding", 1, [300])  # register 0 is host-owned after set_value
                 self.assertEqual(mbap_read(sock, 1, 1), [300])
@@ -1188,27 +1188,27 @@ class ActionParamTest(unittest.TestCase):
                              [(elk.Space.COIL, 4, "write", ""), (elk.Space.HOLDING, 0, "read", "gate")])
             self.assertEqual(actions[0].params, {})
             self.assertEqual(actions[1].params, {"on": True, "level": 1.5})
-            dev.set_action_param("holding", 0, "read", "level", 7)
-            self.assertEqual(dev.get_action_param("holding", 0, "read", "level"), 7.0)
-            dev.set_action_param(elk.Space.HOLDING, 0, "read", "on", False)
-            self.assertIs(dev.get_action_param("holding", 0, "read", "on"), False)
-            dev.set_action_param("holding", 0, "read", "on", 1)
+            dev.set_action_param("reg", "read", "level", 7)
+            self.assertEqual(dev.get_action_param("reg", "read", "level"), 7.0)
+            dev.set_action_param("reg", "read", "on", False)
+            self.assertIs(dev.get_action_param("reg", "read", "on"), False)
+            dev.set_action_param("reg", "read", "on", 1)
             self.assertEqual(dev.actions()[1].params, {"on": True, "level": 7.0})
 
     def test_param_errors(self):
         with elk.Context() as ctx, tempfile.TemporaryDirectory() as tmp:
             dev = self.load(ctx, tmp)
-            for args, text in ((("holding", 0, "read", "nope", 1), "no parameter 'nope'"),
-                               (("holding", 0, "write", "on", 1), "no parameter 'on'"),
-                               (("holding", 0, "read", "on", 2), "takes 0 or 1"),
-                               (("holding", 0, "read", "level", float("nan")), "finite")):
+            for args, text in ((("reg", "read", "nope", 1), "no parameter 'nope'"),
+                               (("reg", "write", "on", 1), "no parameter 'on'"),
+                               (("reg", "read", "on", 2), "takes 0 or 1"),
+                               (("reg", "read", "level", float("nan")), "finite")):
                 with self.assertRaisesRegex(ElkError, text) as caught:
                     dev.set_action_param(*args)
                 self.assertEqual(caught.exception.status, elk.Status.INVALID)
             with self.assertRaises(ElkError):
-                dev.set_action_param("holding", 0, "later", "on", 1)
-            with self.assertRaisesRegex(ElkError, "no parameter"):
-                dev.get_action_param("holding", 9, "read", "on")
+                dev.set_action_param("reg", "later", "on", 1)
+            with self.assertRaisesRegex(ElkError, "no point"):
+                dev.get_action_param("nosuch", "read", "on")
 
     def test_http_actions(self):
         import urllib.request
@@ -1219,7 +1219,7 @@ class ActionParamTest(unittest.TestCase):
                                          data=b'{"name":"level","value":3}',
                                          headers={"Content-Type": "application/json"})
             urllib.request.urlopen(req, timeout=5).close()
-            self.assertEqual(srv.device(1).get_action_param("holding", 0, "read", "level"), 3.0)
+            self.assertEqual(srv.device(1).get_action_param("reg", "read", "level"), 3.0)
             with urllib.request.urlopen(base, timeout=5) as r:
                 listing = json.load(r)
             self.assertIsNone(listing["next"])
@@ -1236,7 +1236,7 @@ class ControlApiTest(unittest.TestCase):
                 devices = json.load(r)
             self.assertEqual(devices[0]["unit"], 7)
             self.assertEqual(devices[0]["name"], "cfg")
-            srv.device(7).set_value("holding", 0, 55)
+            srv.device(7).set_value("p0", 55)
             with urllib.request.urlopen(base + "/7/holding/0", timeout=5) as r:
                 self.assertEqual(json.load(r), {"values": [55]})
 
@@ -1301,11 +1301,11 @@ class ServeHelperTest(unittest.TestCase):
             self.assertEqual([p.range for p in dev.points()], [(10, 90), None, (-1.5, 8.5), (-10, 10)])
             self.assertEqual([p.type for p in dev.points()],
                              [elk.ValueType.U16, elk.ValueType.U16, elk.ValueType.F32, elk.ValueType.S16])
-            self.assertEqual(dev.get_value("holding", 0), 37)
+            self.assertEqual(dev.get_value("holding-0"), 37)
             with self.assertRaisesRegex(ElkError, "outside"):
-                dev.set_value("holding", 0, 95)
-            dev.set_value("holding", 0, 90)
-            self.assertEqual(dev.get_value("holding", 0), 90)
+                dev.set_value("holding-0", 95)
+            dev.set_value("holding-0", 90)
+            self.assertEqual(dev.get_value("holding-0"), 90)
             with self.assertRaisesRegex(ElkError, "start value is outside"):
                 dev.add_point("holding", 8, "u16", 95, range=(10, 90))
             with self.assertRaisesRegex(ElkError, "min <= max"):
@@ -1325,7 +1325,7 @@ class ServeHelperTest(unittest.TestCase):
             with self.assertRaisesRegex(ElkError, "read-only"):
                 dev.add_point("input", 0, "u16", 1, read_only=True)
             dev.write("holding", 0, 9)  # the host may write read-only points
-            dev.set_value("holding", 0, 10)
+            dev.set_value("holding-0", 10)
             self.assertEqual(dev.read("holding", 0, 1), [10])
             options = elk.EndpointOptions(transport="tcp", port=0, id="ep")
             with ctx.serve(options).start() as endpoint:
@@ -1346,7 +1346,7 @@ class ServeHelperTest(unittest.TestCase):
             self.assertGreater(srv.port, 0)
             with socket.create_connection(("127.0.0.1", srv.port), timeout=2) as sock:
                 self.assertEqual(mbap_read(sock, 7, 0), [42])
-                srv.device(7).set_value("holding", 0, 43)
+                srv.device(7).set_value("p0", 43)
                 self.assertEqual(mbap_read(sock, 7, 0), [43])
             thread = srv.endpoint._thread
             with self.assertRaises(ElkError):
@@ -1432,8 +1432,8 @@ class AccessHookTest(unittest.TestCase):
             def hook(access):
                 seen.append(access)
                 if access.kind == elk.AccessKind.READ:
-                    dev.set_value("holding", 0, 500 + len(seen))  # reentrant: the lock is an RLock
-                    dev.get_value("holding", 1)
+                    dev.set_value("holding-0", 500 + len(seen))  # reentrant: the lock is an RLock
+                    dev.get_value("holding-1")
 
             dev.set_access_hook(hook)
             with ctx.serve(port=0, id="ep").start() as endpoint:
@@ -1466,7 +1466,7 @@ class AccessHookTest(unittest.TestCase):
                 seen.append((access.kind, access.function_code, access.address, access.values))
                 if mode["v"] == "raise":
                     raise RuntimeError("boom")
-                dev.set_value("holding", 1, access.values[0] + 1)  # reentrant host write, no recursion
+                dev.set_value("holding-1", access.values[0] + 1)  # reentrant host write, no recursion
 
             def veto(access):
                 return 6 if access.kind == elk.AccessKind.WRITE and access.values[0] == 99 else None
@@ -1478,7 +1478,7 @@ class AccessHookTest(unittest.TestCase):
                 with socket.create_connection(("127.0.0.1", port), timeout=2) as sock:
                     self.assertEqual(self.raw_write(sock, 1, 0, 7), 7)
                     self.assertEqual(seen, [(elk.AccessKind.WRITE, 6, 0, [7])])
-                    self.assertEqual(dev.get_value("holding", 1), 8)
+                    self.assertEqual(dev.get_value("holding-1"), 8)
                     self.assertEqual(self.raw_write(sock, 1, 0, 99), ("exception", 6))
                     self.assertEqual(len(seen), 1)
                     dev.write("holding", 0, [5])  # host write: not reported
@@ -1519,11 +1519,11 @@ class AccessHookTest(unittest.TestCase):
 
             def hook(access):
                 # Runs before the point's (on-read ...) action: the value is not updated yet.
-                seen.append(dev.get_value("holding", 0))
+                seen.append(dev.get_value("counter"))
 
             from elk import _lib
             fn = dev._point_callback(hook)  # attach to the config-defined point through the C API
-            self.assertEqual(_lib.lib.elk_point_on_read(*dev._live(), int(elk.Space.HOLDING), 0, fn, None), 0)
+            self.assertEqual(_lib.lib.elk_point_on_read(*dev._live(), b"counter", fn, None), 0)
             with socket.create_connection(("127.0.0.1", srv.port), timeout=2) as sock:
                 self.assertEqual(mbap_read(sock, 1, 0), [100])
                 self.assertEqual(mbap_read(sock, 1, 0), [200])
@@ -1538,8 +1538,8 @@ class AccessHookTest(unittest.TestCase):
             dev = srv.device(1)
             seen = []
             # The point comes from the config file; the callback is attached afterwards.
-            dev.point_on_read("input", 10, lambda access: seen.append(("read", dev.get_value("input", 10))))
-            dev.point_on_write("holding", 0, lambda access: seen.append(("write", dev.read("holding", 0))))
+            dev.point_on_read("i10", lambda access: seen.append(("read", dev.get_value("i10"))))
+            dev.point_on_write("h0", lambda access: seen.append(("write", dev.read("holding", 0))))
             with socket.create_connection(("127.0.0.1", srv.port), timeout=2) as sock:
                 self.assertEqual(mbap_read(sock, 1, 10, fc=4), [5])
                 self.assertEqual(self.raw_write(sock, 1, 0, 7), 7)
@@ -1551,14 +1551,14 @@ class AccessHookTest(unittest.TestCase):
             dev.add_point("holding", 0, "u16", 1)
             dev.add_endpoint("ep")
             seen = []
-            dev.point_on_write("holding", 0, lambda access: seen.append("first"))
-            dev.point_on_write("holding", 0, lambda access: seen.append("second"))  # replaces
+            dev.point_on_write("holding-0", lambda access: seen.append("first"))
+            dev.point_on_write("holding-0", lambda access: seen.append("second"))  # replaces
             with ctx.serve(port=0, id="ep").start() as endpoint:
                 with socket.create_connection(("127.0.0.1", endpoint.port), timeout=2) as sock:
                     self.assertEqual(self.raw_write(sock, 1, 0, 2), 2)
                     self.assertEqual(seen, ["second"])
                     seen.clear()
-                    dev.point_on_write("holding", 0, None)  # clears
+                    dev.point_on_write("holding-0", None)  # clears
                     self.assertEqual(self.raw_write(sock, 1, 0, 3), 3)
                     self.assertEqual(seen, [])
 
@@ -1567,13 +1567,13 @@ class AccessHookTest(unittest.TestCase):
             dev = ctx.add_device(1)
             dev.add_point("holding", 0, "u16", 1)
             for _ in range(100):
-                dev.point_on_read("holding", 0, lambda access: None)
-                dev.point_on_read("holding", 0, lambda access: None)  # replaces
-                dev.point_on_write("holding", 0, lambda access: None)
-                dev.point_on_read("holding", 0, None)
-                dev.point_on_write("holding", 0, None)
+                dev.point_on_read("holding-0", lambda access: None)
+                dev.point_on_read("holding-0", lambda access: None)  # replaces
+                dev.point_on_write("holding-0", lambda access: None)
+                dev.point_on_read("holding-0", None)
+                dev.point_on_write("holding-0", None)
             self.assertEqual(len(dev._point_cb_refs), 0)
-            dev.point_on_read("holding", 0, lambda access: None)
+            dev.point_on_read("holding-0", lambda access: None)
             self.assertEqual(len(dev._point_cb_refs), 1)
 
     def test_unmapped_points_are_reached_by_name(self):
@@ -1581,13 +1581,13 @@ class AccessHookTest(unittest.TestCase):
             dev = ctx.add_device(1)
             dev.add_point("scratch", type="f32", value=1.5)
             dev.add_point("mapped", modbus=("holding", 4), value=9)
-            self.assertEqual(dev.get_point_value("scratch"), 1.5)
-            dev.set_point_value("scratch", -7.25)
-            self.assertEqual(dev.get_point_value("scratch"), -7.25)
-            dev.set_point_value("mapped", 12)
-            self.assertEqual(dev.get_value("holding", 4), 12)
+            self.assertEqual(dev.get_value("scratch"), 1.5)
+            dev.set_value("scratch", -7.25)
+            self.assertEqual(dev.get_value("scratch"), -7.25)
+            dev.set_value("mapped", 12)
+            self.assertEqual(dev.get_value("mapped"), 12)
             with self.assertRaises(ElkError):
-                dev.get_point_value("nosuch")
+                dev.get_value("nosuch")
             with self.assertRaises(ElkError):  # no client can reach an unmapped point
                 dev.add_point("hooked", on_read=lambda access: None)
 
@@ -1596,9 +1596,9 @@ class AccessHookTest(unittest.TestCase):
             dev = ctx.add_device(1)
             dev.add_point("holding", 0, "u16", 1)
             with self.assertRaises(ElkError):  # no point starts there
-                dev.point_on_read("holding", 5, lambda access: None)
+                dev.point_on_read("holding-5", lambda access: None)
             with self.assertRaises(ElkError):
-                dev.point_on_write("holding", 0, "not callable")
+                dev.point_on_write("holding-0", "not callable")
 
     def test_range_access_calls_each_point_once_in_address_order(self):
         seen = []
@@ -1795,7 +1795,7 @@ class FunctionTest(unittest.TestCase):
                     raise RuntimeError("boom")
                 if request == b"\x03":
                     return b"x" * 253
-                return bytes(reversed(request)) + bytes([int(dev.get_value("holding", 0))])  # reentrant
+                return bytes(reversed(request)) + bytes([int(dev.get_value("holding-0"))])  # reentrant
 
             dev.add_function("status", status, modbus=0x41)
             self.assertEqual(dev.info().functions, [elk.FunctionInfo("status", 0x41)])
@@ -2002,8 +2002,8 @@ class LockTest(unittest.TestCase):
             def worker():
                 try:
                     for i in range(200):
-                        dev.set_value("holding", 0, i)
-                        dev.get_value("holding", 0)
+                        dev.set_value("p0", i)
+                        dev.get_value("p0")
                 except Exception as exc:  # pragma: no cover
                     errors.append(exc)
 
