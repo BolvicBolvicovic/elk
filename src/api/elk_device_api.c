@@ -26,11 +26,8 @@ elk_add_device(elk_t* ctx, const elk_protocol_ids_t* ids, const char* name, elk_
 	    !name_ok(name, DEVICE_NAME_MAX))
 		return fail(ctx, ELK_ERR_INVALID, "the device name must be 1 to %d lowercase letters, digits or '-'",
 			    DEVICE_NAME_MAX - 1);
-	for (u32 i = 0; i < ctx->device_count; i++)
-	{
-		if (strcmp(ctx->devices[i]->name, name) == 0)
-			return fail(ctx, ELK_ERR_INVALID, "device name '%s' is already used", name);
-	}
+	if (find_device_named(ctx, name))
+		return fail(ctx, ELK_ERR_INVALID, "device name '%s' is already used", name);
 	if (ctx->spare_count)
 	{
 		dev = ctx->spare[--ctx->spare_count];
@@ -190,6 +187,10 @@ elk_remove_device(elk_device_t* dev)
 	for (u32 i = index + 1; i < ctx->device_count; i++)
 		ctx->devices[i - 1] = ctx->devices[i];
 	ctx->devices[--ctx->device_count] = NULL;
+	/* The devices after the removed one moved up, so their indexes changed. */
+	name_map_clear(ctx->device_names);
+	for (u32 i = 0; i < ctx->device_count; i++)
+		name_map_put(ctx->device_names, ctx->devices[i]->name, i);
 	if (ctx->spare_count < ENDPOINT_MAX_DEVICES)
 		ctx->spare[ctx->spare_count++] = dev;
 	return ELK_OK;

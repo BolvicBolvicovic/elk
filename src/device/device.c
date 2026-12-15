@@ -7,6 +7,7 @@
 #include "device/machine.h"
 #include "os/os_time.h"
 #include "util/name.h"
+#include "util/name_map.h"
 #include <math.h>
 #include <string.h>
 
@@ -155,6 +156,10 @@ device_new(arena_t* arena, u64 start_ms)
 	if (!dev->points)
 		return NULL;
 
+	dev->point_names = name_map_new(arena, DEVICE_MAX_POINTS);
+	if (!dev->point_names)
+		return NULL;
+
 	dev->files = ARENA_PUSH_ARRAY_ALIGNED(arena, device_file_t, DEVICE_MAX_FILES, _Alignof(device_file_t));
 	if (!dev->files)
 		return NULL;
@@ -181,6 +186,7 @@ device_reset(device_t* dev, u64 start_ms)
 		u32				generation;
 		arena_t*			arena;
 		point_t*			points;
+		name_map*			point_names;
 		device_file_t*			files;
 		device_fifo_t*			fifos;
 		device_canopen_object_t*	canopen_objects;
@@ -188,7 +194,7 @@ device_reset(device_t* dev, u64 start_ms)
 		struct machine_system_t*	machines;
 		struct action_system_t*		actions;
 		void*				custom_holders;
-	} keep = { dev->generation + 1, dev->arena, dev->points, dev->files, dev->fifos, dev->canopen_objects, dev->functions,
+	} keep = { dev->generation + 1, dev->arena, dev->points, dev->point_names, dev->files, dev->fifos, dev->canopen_objects, dev->functions,
 		   dev->machines, dev->actions, dev->custom_holders };
 
 	/* Tables and the storage allocated on first use are zeroed again, so they hold what new ones do. */
@@ -206,6 +212,8 @@ device_reset(device_t* dev, u64 start_ms)
 	dev->generation      = keep.generation;
 	dev->arena           = keep.arena;
 	dev->points          = keep.points;
+	dev->point_names     = keep.point_names;
+	name_map_clear(dev->point_names);
 	dev->files           = keep.files;
 	dev->fifos           = keep.fifos;
 	dev->canopen_objects = keep.canopen_objects;
@@ -482,6 +490,10 @@ validate_point(const device_t* dev, const point_t* point)
 	if (dev->point_count >= DEVICE_MAX_POINTS)
 		return "too many points on one device (max 8192)";
 
+	if (point->name &&
+	    name_map_get(dev->point_names, point->name))
+		return "another point of the device has this name";
+
 	/* Topics are compared as published: "/t" and "t" are one topic. */
 	char	path[DEVICE_MQTT_PATH_MAX];
 	char	other_path[DEVICE_MQTT_PATH_MAX];
@@ -492,10 +504,6 @@ validate_point(const device_t* dev, const point_t* point)
 	{
 		const point_t*	other = &dev->points[i];
 
-		if (point->name &&
-		    other->name &&
-		    strcmp(other->name, point->name) == 0)
-			return "another point of the device has this name";
 		if (!point->mqtt_topic ||
 		    !other->mqtt_topic)
 			continue;
@@ -810,6 +818,8 @@ device_add_point(device_t* dev, const point_t* point)
 	dev->points[index].words = words;
 	dev->points[index].configured_kind = point->kind;
 	dev->point_count++;
+	if (name)
+		name_map_put(dev->point_names, name, index);
 
 	if (mapped)
 	{
@@ -1091,13 +1101,9 @@ device_value_in_limits(const device_t* dev, u32 index, f64 value)
 u32
 device_find_point_named(const device_t* dev, const char* name)
 {
-	for (u32 i = 0; name && i < dev->point_count; i++)
-	{
-		if (dev->points[i].name &&
-		    strcmp(dev->points[i].name, name) == 0)
-			return i;
-	}
-	return DEVICE_MAX_POINTS;
+	const u32*	index = name ? name_map_get(dev->point_names, name) : NULL;
+
+	return index ? *index : DEVICE_MAX_POINTS;
 }
 
 bool

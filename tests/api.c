@@ -4740,3 +4740,27 @@ TEST(ApiNamesAreRequiredAndUnique)
 	p.name = "pressure";
 	ASSERT_EQ(elk_device_add_point(dev, &p), ELK_OK);
 }
+
+TEST(ApiDeviceNamesStayFindableAcrossRemovals)
+{
+	elk_device_t*	a = NULL;
+	elk_device_t*	b = NULL;
+	elk_device_t*	c = NULL;
+	elk_point_t	p = holding(0, 7);
+
+	ASSERT_EQ(elk_add_device(ts_ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "a", &a), ELK_OK);
+	ASSERT_EQ(elk_add_device(ts_ctx, &(elk_protocol_ids_t){ .modbus = { .address = 2 } }, "b", &b), ELK_OK);
+	ASSERT_EQ(elk_add_device(ts_ctx, &(elk_protocol_ids_t){ .modbus = { .address = 3 } }, "c", &c), ELK_OK);
+	ASSERT_EQ(elk_remove_device(a), ELK_OK);
+	/* The devices moved up one place: their names must still be taken, and the removed one is free. */
+	ASSERT_EQ(elk_add_device(ts_ctx, &(elk_protocol_ids_t){ .modbus = { .address = 4 } }, "b", &(elk_device_t*){ NULL }), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_add_device(ts_ctx, &(elk_protocol_ids_t){ .modbus = { .address = 4 } }, "c", &(elk_device_t*){ NULL }), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_add_device(ts_ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "a", &a), ELK_OK);
+
+	/* A point is found by name, and a reused device starts without the names of its earlier life. */
+	ASSERT_EQ(elk_device_add_point(a, &p), ELK_OK);
+	ASSERT_EQ(elk_device_add_point(a, &p), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_remove_device(a), ELK_OK);
+	ASSERT_EQ(elk_add_device(ts_ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "a", &a), ELK_OK);
+	ASSERT_EQ(elk_device_add_point(a, &p), ELK_OK);
+}
